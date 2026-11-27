@@ -3,13 +3,13 @@ extends "res://scripts/modes/mode.gd"
 
 const PADS := [
 	["moving", "MOVING\nDAY", Color(0.9, 0.5, 0.2)],
-	["cake", "WEDDING\nCAKE", Color(0.95, 0.6, 0.8)],
-	["grandma", "GRANDMA\nEXPRESS", Color(0.6, 0.5, 0.9)],
 	["elevator", "ELEVATOR\nOF DOOM", Color(0.85, 0.2, 0.2)],
+	["hotpotato", "HOT\nPOTATO", Color(1.0, 0.45, 0.1)],
+	["derby", "CART\nDERBY", Color(0.3, 0.6, 0.95)],
 ]
 const PAD_Z := -7.0
 const PAD_HALF := 1.7
-const COMING_SOON := "COMING SOON\nCart Derby\nMower Sumo\nOffice Chair Grand Prix\nBathtub Rally\nTow Truck Tug of War\nFurniture Mechs\nTrebuchet Neighbors\nGarage Rockets\nDuct Tape Bridge\nCardboard Castle Siege\nAquarium Transfer\nHot Potato Bomb Squad\nInflatable Fight Club\nRagdoll Firefighters"
+const COMING_SOON := "COMING SOON\nMower Sumo\nOffice Chair Grand Prix\nBathtub Rally\nTow Truck Tug of War\nFurniture Mechs\nTrebuchet Neighbors\nGarage Rockets\nDuct Tape Bridge\nCardboard Castle Siege\nAquarium Transfer\nInflatable Fight Club\nRagdoll Firefighters\n\nTry the vehicles! Q / Y"
 
 var countdown := -1.0
 var voted := 0
@@ -52,6 +52,11 @@ func build_static() -> void:
 
 
 func server_start() -> void:
+	# Joyride corner: try out the vehicles while waiting.
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-14, 0.7, 12)), {"kind": "cart"})
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-12, 0.7, 12)), {"kind": "chair"})
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-9.5, 0.7, 12)), {"kind": "mower"})
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-6.5, 0.8, 13)), {"kind": "tub"})
 	for i in 5:
 		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0}, Vector3(-6 + i * 0.9, 0.5, 10))
 	game.spawn("prop", Vector3(3, 1, 2), {"shape": "sphere", "radius": 0.45, "color": Color(1, 0.3, 0.3), "mass": 1.0, "bounce": 0.8, "fragility": 0.0})

@@ -89,6 +89,8 @@ func on_tape(_a, _b) -> void:
 # ------------------------------------------------------------------ helpers
 
 func respawn(p, where = null) -> void:
+	if p.vehicle != null and is_instance_valid(p.vehicle):
+		p.vehicle.eject(false)
 	var pos: Vector3 = where if where != null else spawn_point(p.peer_id, randi() % 4) + Vector3.UP * 0.5
 	p.global_transform = Transform3D(Basis(), pos)
 	p.linear_velocity = Vector3.ZERO

@@ -14,8 +14,8 @@ const KINDS := {
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
-	"cake": preload("res://scripts/modes/cake.gd"),
-	"grandma": preload("res://scripts/modes/grandma.gd"),
+	"hotpotato": preload("res://scripts/modes/hot_potato.gd"),
+	"derby": preload("res://scripts/modes/cart_derby.gd"),
 	"elevator": preload("res://scripts/modes/elevator.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }

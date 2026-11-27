@@ -11,11 +11,17 @@ var in_truck := 0.0
 var broken := 0
 var _scan_t := 0.0
 var _finished_early := false
+# Grandma is asleep in her recliner and must be moved too. Jostle her and she wakes up swinging.
+var grandma_id := -1
+var annoyance := 0.0
+var awake_t := 0.0
+var wakeups := 0
+var _slap_t := 0.0
 
 
 func _init() -> void:
 	title = "MOVING DAY"
-	blurb = "Get the furniture into the truck.\nYou get paid for whatever survives."
+	blurb = "Get everything into the truck. Paid for whatever survives.\nGrandma is asleep in the back room. She's coming too."
 	time_left = 180.0
 	spawn_center = Vector3(0, 1.3, 8.5)
 	cam_offset = Vector3(0, 12, 10)
@@ -108,6 +114,73 @@ func server_start() -> void:
 		{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
 	], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, Vector3(0.6, fy + 0.36, -4.6))
 
+	_add("Wedding Cake (don't ask)", {"parts": [
+		{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
+		{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
+		{"shape": "cyl", "radius": 0.3, "height": 0.26, "offset": Vector3(0, 0.47, 0), "color": Color(1, 0.85, 0.92)},
+		{"shape": "cyl", "radius": 0.18, "height": 0.24, "offset": Vector3(0, 0.72, 0), "color": WHITE},
+	], "mass": 18.0, "value": 1500, "fragility": 2.5, "label_h": 1.3}, Vector3(-1.8, fy + 0.05, 1.8))
+	var lav := Color(0.65, 0.55, 0.85)
+	var chair := Color(0.45, 0.3, 0.25)
+	var g = game.spawn("prop", Vector3(2.6, fy + 0.26, -2.2), {"parts": [
+		{"size": Vector3(1.0, 0.5, 1.0), "color": chair},
+		{"size": Vector3(1.0, 1.0, 0.25), "offset": Vector3(0, 0.6, 0.45), "color": chair.darkened(0.1)},
+		{"size": Vector3(0.18, 0.3, 1.0), "offset": Vector3(-0.5, 0.35, 0), "color": chair.darkened(0.15)},
+		{"size": Vector3(0.18, 0.3, 1.0), "offset": Vector3(0.5, 0.35, 0), "color": chair.darkened(0.15)},
+		{"shape": "cyl", "radius": 0.26, "height": 0.6, "offset": Vector3(0, 0.55, 0.1), "color": lav, "nocol": true},
+		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.02, 0.08), "color": Color(1.0, 0.82, 0.7), "nocol": true},
+		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.1, 0.16), "color": Color(0.85, 0.85, 0.88), "nocol": true},
+	], "mass": 75.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5,
+		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"]})
+	grandma_id = g.eid
+
+
+func _grandma():
+	var g = game.entities.get(grandma_id)
+	return g if g != null and is_instance_valid(g) else null
+
+
+func on_prop_jolt(prop, dv: float) -> void:
+	if prop.eid == grandma_id and awake_t <= 0.0:
+		annoyance += (dv - 1.2) * 16.0
+
+
+func _grandma_tick(dt: float) -> void:
+	var g = _grandma()
+	if g == null:
+		return
+	if awake_t > 0.0:
+		awake_t -= dt
+		_slap_t -= dt
+		if _slap_t <= 0.0:
+			_slap_t = 0.7
+			g.apply_central_impulse(Vector3.UP * 2.5 * g.mass)
+			for p in players():
+				var to: Vector3 = p.global_position - g.global_position
+				if to.length() < 3.0 and p.vehicle == null:
+					to.y = 0.0
+					p.apply_central_impulse((to.normalized() * 6.0 + Vector3.UP * 3.0) * p.mass)
+					p.knock(1.2)
+		if awake_t <= 0.0:
+			g.state = 0
+			annoyance = 0.0
+			game.announce("Grandma fell back asleep.")
+	else:
+		annoyance = maxf(0.0, annoyance - 7.0 * dt)
+		if annoyance >= 100.0:
+			awake_t = 5.0
+			_slap_t = 0.0
+			wakeups += 1
+			g.state = 1
+			game.announce("GRANDMA IS AWAKE AND FURIOUS", true)
+
+
+func _grandma_bonus() -> int:
+	var g = _grandma()
+	if g == null or not in_box(g.global_position, TRUCK_LO, TRUCK_HI):
+		return 0
+	return maxi(0, 1500 - wakeups * 400)
+
 
 func _add(pname: String, d: Dictionary, pos: Vector3) -> void:
 	var p := furniture(pname, d, pos)
@@ -126,6 +199,7 @@ func _alive_props() -> Array:
 
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
+	_grandma_tick(dt)
 	_scan_t -= dt
 	if _scan_t > 0:
 		return
@@ -141,12 +215,12 @@ func server_tick(dt: float) -> void:
 	for p in alive:
 		alive_value += p.value
 	broken = total - alive_value
-	if loaded > 0 and loaded == alive.size():
+	if loaded > 0 and loaded == alive.size() and _grandma_bonus() > 0:
 		_finished_early = true
 
 
 func on_prop_fell(prop) -> void:
-	if props.has(prop.eid):
+	if props.has(prop.eid) or prop.eid == grandma_id:
 		reset_prop(prop, Vector3(0, 2, 8))
 	else:
 		super.on_prop_fell(prop)
@@ -161,6 +235,7 @@ func hud() -> Dictionary:
 		"In truck: $%d" % int(in_truck),
 		"Broken: $%d" % broken,
 		"House total: $%d" % total,
+		"Grandma: %s (woken %dx)" % ["IN TRUCK" if _grandma_bonus() > 0 else ("AWAKE!" if awake_t > 0 else "zzz"), wakeups],
 	]}
 
 
@@ -180,7 +255,9 @@ func results_text() -> String:
 	elif pct >= 0.3:
 		rating = "The client is calling a lawyer."
 	var lines := ["MOVING DAY: DONE" + (" (EARLY!)" if _finished_early else ""), "",
-		"Delivered: $%d of $%d" % [int(in_truck), total], "Broken: $%d" % broken, rating, ""]
+		"Delivered: $%d of $%d" % [int(in_truck), total], "Broken: $%d" % broken,
+		("Grandma tip: $%d (woken %dx)" % [_grandma_bonus(), wakeups]) if _grandma_bonus() > 0 else "Grandma was left behind. She is calling everyone.",
+		rating, ""]
 	if not credit_by.is_empty():
 		var best := top_of(credit_by)
 		lines.append("Employee of the month: %s ($%d loaded)" % [pname_of(best), int(credit_by[best])])
