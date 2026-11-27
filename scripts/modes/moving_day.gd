@@ -1,0 +1,190 @@
+extends "res://scripts/modes/mode.gd"
+## Carry the furniture out of the house and into the truck. Paid for whatever survives.
+
+const FLOOR_Y := 0.5
+const TRUCK_LO := Vector3(-1.75, 0.85, 14.0)
+const TRUCK_HI := Vector3(1.75, 4.5, 21.0)
+
+var props: Array = []  # entity ids
+var total := 0
+var in_truck := 0.0
+var broken := 0
+var _scan_t := 0.0
+var _finished_early := false
+
+
+func _init() -> void:
+	title = "MOVING DAY"
+	blurb = "Get the furniture into the truck.\nYou get paid for whatever survives."
+	time_left = 180.0
+	spawn_center = Vector3(0, 1.3, 8.5)
+	cam_offset = Vector3(0, 12, 10)
+
+
+func build_static() -> void:
+	Build.box(self, Vector3(70, 1, 60), Vector3(0, -0.5, 5), GRASS)
+	Build.box(self, Vector3(70, 0.02, 10), Vector3(0, 0.01, 17.5), ASPHALT, Vector3.ZERO, false)
+	Build.box(self, Vector3(70, 0.02, 1.5), Vector3(0, 0.02, 11.6), Color(0.7, 0.7, 0.68), Vector3.ZERO, false)
+	# House
+	Build.box(self, Vector3(14, FLOOR_Y, 10), Vector3(0, FLOOR_Y * 0.5, 0), Color(0.6, 0.45, 0.3))
+	var h := 2.2
+	Build.wall(self, -7, -5, 7, -5, FLOOR_Y, h, WALL)
+	Build.wall(self, -7, -5, -7, 5, FLOOR_Y, h, WALL)
+	Build.wall(self, 7, -5, 7, 5, FLOOR_Y, h, WALL)
+	Build.wall(self, -7, 5, -0.8, 5, FLOOR_Y, h, WALL_SEE)
+	Build.wall(self, 0.8, 5, 7, 5, FLOOR_Y, h, WALL_SEE)
+	Build.wall(self, -7, -0.5, 2.5, -0.5, FLOOR_Y, h, WALL)
+	Build.wall(self, 4.0, -0.5, 7, -0.5, FLOOR_Y, h, WALL)
+	Build.ramp(self, 3.0, 2.0, FLOOR_Y, Vector3(0, FLOOR_Y * 0.5 - 0.1, 6.0), 0, Color(0.6, 0.6, 0.6))
+	Build.box(self, Vector3(4, 0.02, 3), Vector3(-4.5, FLOOR_Y + 0.01, 2.5), Color(0.5, 0.25, 0.45), Vector3.ZERO, false)
+	Build.label(self, "LIVING ROOM", Vector3(3, 0.52, 2.5), 40, Color(1, 1, 1, 0.5), false).rotation_degrees.x = -90
+	Build.label(self, "BACK ROOM", Vector3(2, 0.52, -2.0), 40, Color(1, 1, 1, 0.5), false).rotation_degrees.x = -90
+	# Truck
+	Build.box(self, Vector3(3.5, 0.3, 7), Vector3(0, 0.85, 17.5), Color(0.85, 0.85, 0.85))
+	Build.wall(self, -1.85, 14, -1.85, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
+	Build.wall(self, 1.85, 14, 1.85, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
+	Build.wall(self, -1.95, 21, 1.95, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
+	Build.box(self, Vector3(3.5, 2.4, 2.2), Vector3(0, 1.3, 22.3), Color(0.95, 0.5, 0.15))
+	Build.box(self, Vector3(3.2, 0.9, 0.05), Vector3(0, 1.9, 23.42), Color(0.5, 0.7, 0.9), Vector3.ZERO, false)
+	for x in [-1.6, 1.6]:
+		for z in [15.0, 20.0, 22.5]:
+			Build.cyl(self, 0.45, 0.35, Vector3(x, 0.45, z), BLACK, Vector3(0, 0, 90), false)
+	Build.ramp(self, 2.4, 3.0, 1.0, Vector3(0, 0.4, 12.5), 180, Color(0.55, 0.55, 0.58))
+	Build.label(self, "TRUCK", Vector3(0, 4.2, 17.5), 72, Color(1, 0.8, 0.4))
+	Build.label(self, "LOAD IT UP", Vector3(0, 3.6, 17.5), 40)
+	# Neighborhood junk
+	for i in 6:
+		Build.box(self, Vector3(1.2, 1.0, 1.2), Vector3(-30 + i * 12, 0.5, -12), Color(0.2, 0.5, 0.2))
+	Build.cyl(self, 0.2, 3.5, Vector3(9, 1.75, 11), Color(0.4, 0.3, 0.2))
+
+
+func server_start() -> void:
+	var fy := FLOOR_Y
+	var red := Color(0.62, 0.16, 0.16)
+	_add("Couch", {"parts": [
+		{"size": Vector3(2.0, 0.45, 0.9), "color": red},
+		{"size": Vector3(2.0, 0.5, 0.2), "offset": Vector3(0, 0.45, 0.35), "color": red.darkened(0.1)},
+		{"size": Vector3(0.2, 0.3, 0.9), "offset": Vector3(-0.9, 0.35, 0), "color": red.darkened(0.1)},
+		{"size": Vector3(0.2, 0.3, 0.9), "offset": Vector3(0.9, 0.35, 0), "color": red.darkened(0.1)},
+	], "mass": 45.0, "value": 300, "fragility": 0.8}, Vector3(-4.5, fy + 0.23, 3.4))
+	_add("TV Stand", {"size": Vector3(1.6, 0.5, 0.45), "color": WOOD, "mass": 20.0, "value": 100, "fragility": 0.6}, Vector3(-4.5, fy + 0.25, 0.1))
+	_add("TV", {"size": Vector3(1.3, 0.75, 0.1), "color": BLACK, "mass": 15.0, "value": 900, "fragility": 3.0}, Vector3(-4.5, fy + 0.88, 0.1))
+	_add("Lamp", {"parts": [
+		{"shape": "cyl", "radius": 0.05, "height": 1.4, "color": Color(0.3, 0.3, 0.3)},
+		{"shape": "cyl", "radius": 0.22, "height": 0.06, "offset": Vector3(0, -0.67, 0), "color": Color(0.3, 0.3, 0.3)},
+		{"shape": "cyl", "radius": 0.28, "height": 0.3, "offset": Vector3(0, 0.6, 0), "color": Color(1, 0.95, 0.75)},
+	], "mass": 5.0, "value": 120, "fragility": 3.0, "label_h": 1.3}, Vector3(-6.3, fy + 0.71, 4.3))
+	_add("Fish Tank", {"parts": [
+		{"size": Vector3(1.0, 0.6, 0.5), "color": Color(0.5, 0.8, 1.0, 0.5)},
+		{"shape": "sphere", "radius": 0.07, "offset": Vector3(0.2, 0.05, 0), "color": Color(1, 0.5, 0.1), "nocol": true},
+		{"shape": "sphere", "radius": 0.06, "offset": Vector3(-0.25, -0.1, 0.05), "color": Color(1, 0.8, 0.1), "nocol": true},
+	], "mass": 30.0, "value": 600, "fragility": 5.0}, Vector3(1.8, fy + 0.31, 4.3))
+	_add("Bookshelf", {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, Vector3(5.5, fy + 0.91, 4.6))
+	_add("Grandfather Clock", {"parts": [
+		{"size": Vector3(0.5, 2.0, 0.4), "color": DARK_WOOD},
+		{"shape": "cyl", "radius": 0.17, "height": 0.04, "offset": Vector3(0, 0.65, -0.21), "rot": Vector3(90, 0, 0), "color": WHITE, "nocol": true},
+	], "mass": 40.0, "value": 700, "fragility": 2.0, "label_h": 1.5}, Vector3(6.3, fy + 1.01, 1.5))
+	for i in 4:
+		_add("Box", {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8}, Vector3(1.4 + (i % 2) * 0.6, fy + 0.26 + (i / 2) * 0.52, 1.6))
+	_add("Gaming PC", {"parts": [
+		{"size": Vector3(0.25, 0.5, 0.5), "color": Color(0.12, 0.12, 0.14)},
+		{"size": Vector3(0.02, 0.4, 0.4), "offset": Vector3(0.13, 0, 0), "color": Color(1, 0.2, 0.9), "nocol": true},
+	], "mass": 12.0, "value": 2500, "fragility": 3.0, "label_h": 0.9}, Vector3(3.6, fy + 0.26, 3.0))
+	# Back room
+	_add("Piano", {"parts": [
+		{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
+		{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
+	], "mass": 150.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(-4.5, fy + 0.61, -4.3))
+	_add("Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 80.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.8, fy + 0.91, -4.2))
+	_add("Microwave", {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, Vector3(4.6, fy + 0.16, -4.3))
+	_add("Bed Frame", {"size": Vector3(1.5, 0.4, 2.1), "color": WOOD, "mass": 35.0, "value": 150, "fragility": 0.6}, Vector3(-1.2, fy + 0.21, -2.8))
+	_add("Mattress", {"size": Vector3(1.4, 0.3, 2.0), "color": Color(0.7, 0.8, 0.95), "mass": 25.0, "value": 200, "fragility": 0.2}, Vector3(-1.2, fy + 0.58, -2.8))
+	_add("Toilet", {"parts": [
+		{"size": Vector3(0.45, 0.4, 0.55), "color": WHITE},
+		{"size": Vector3(0.45, 0.4, 0.2), "offset": Vector3(0, 0.4, 0.25), "color": WHITE},
+	], "mass": 30.0, "value": 250, "fragility": 2.5}, Vector3(2.4, fy + 0.21, -4.4))
+	_add("Priceless Painting", {"parts": [
+		{"size": Vector3(1.0, 0.7, 0.06), "color": Color(0.85, 0.65, 0.2)},
+		{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
+	], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, Vector3(0.6, fy + 0.36, -4.6))
+
+
+func _add(pname: String, d: Dictionary, pos: Vector3) -> void:
+	var p := furniture(pname, d, pos)
+	props.append(p.eid)
+	total += int(d["value"])
+
+
+func _alive_props() -> Array:
+	var out: Array = []
+	for id in props:
+		var p = game.entities.get(id)
+		if p != null and is_instance_valid(p) and not p.dead:
+			out.append(p)
+	return out
+
+
+func server_tick(dt: float) -> void:
+	super.server_tick(dt)
+	_scan_t -= dt
+	if _scan_t > 0:
+		return
+	_scan_t = 0.25
+	in_truck = 0.0
+	var alive := _alive_props()
+	var loaded := 0
+	for p in alive:
+		if in_box(p.global_position, TRUCK_LO, TRUCK_HI):
+			in_truck += p.value * p.health
+			loaded += 1
+	var alive_value := 0
+	for p in alive:
+		alive_value += p.value
+	broken = total - alive_value
+	if loaded > 0 and loaded == alive.size():
+		_finished_early = true
+
+
+func on_prop_fell(prop) -> void:
+	if props.has(prop.eid):
+		reset_prop(prop, Vector3(0, 2, 8))
+	else:
+		super.on_prop_fell(prop)
+
+
+func is_over() -> bool:
+	return time_left == 0.0 or _finished_early
+
+
+func hud() -> Dictionary:
+	return {"title": title, "timer": time_left, "lines": [
+		"In truck: $%d" % int(in_truck),
+		"Broken: $%d" % broken,
+		"House total: $%d" % total,
+	]}
+
+
+func results_text() -> String:
+	credit_by.clear()
+	for p in _alive_props():
+		if in_box(p.global_position, TRUCK_LO, TRUCK_HI):
+			var who: int = p.get_meta("last_toucher", 0)
+			if who != 0:
+				credit_by[who] = credit_by.get(who, 0.0) + p.value * p.health
+	var pct := in_truck / maxf(1.0, float(total))
+	var rating := "You have been banned from the moving industry."
+	if pct >= 0.9:
+		rating = "Five stars. Suspiciously good."
+	elif pct >= 0.6:
+		rating = "The client is... fine with this."
+	elif pct >= 0.3:
+		rating = "The client is calling a lawyer."
+	var lines := ["MOVING DAY: DONE" + (" (EARLY!)" if _finished_early else ""), "",
+		"Delivered: $%d of $%d" % [int(in_truck), total], "Broken: $%d" % broken, rating, ""]
+	if not credit_by.is_empty():
+		var best := top_of(credit_by)
+		lines.append("Employee of the month: %s ($%d loaded)" % [pname_of(best), int(credit_by[best])])
+	if not damage_by.is_empty():
+		var worst := top_of(damage_by)
+		lines.append("FIRED: %s ($%d in damages)" % [pname_of(worst), int(damage_by[worst])])
+	return "\n".join(PackedStringArray(lines))

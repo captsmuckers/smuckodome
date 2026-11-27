@@ -1,0 +1,416 @@
+extends Node
+## The match. Lives at /root/Main/Game on every peer.
+## Server: simulates all physics, runs the mode, sends snapshots + HUD.
+## Clients: send inputs, show puppets that follow snapshots.
+
+const HudScript = preload("res://scripts/ui/hud.gd")
+const KINDS := {
+	"player": preload("res://scripts/entities/player.gd"),
+	"prop": preload("res://scripts/entities/prop.gd"),
+	"kinematic": preload("res://scripts/entities/kinematic.gd"),
+}
+const MODES := {
+	"lobby": preload("res://scripts/modes/lobby.gd"),
+	"moving": preload("res://scripts/modes/moving_day.gd"),
+	"cake": preload("res://scripts/modes/cake.gd"),
+	"grandma": preload("res://scripts/modes/grandma.gd"),
+	"elevator": preload("res://scripts/modes/elevator.gd"),
+}
+const SNAP_INTERVAL := 1.0 / 30.0
+const HUD_INTERVAL := 0.2
+const RESULTS_TIME := 10.0
+
+var world: Node3D
+var mode: Node3D = null
+var mode_id := ""
+var entities := {}         # entity id -> node
+var spawn_log := {}        # server: entity id -> [kind, xform, data], replayed to late joiners
+var players_by_peer := {}  # peer id -> player node
+var inputs := {}           # server: peer id -> {"m": Vector2, "b": int}
+var next_id := 1
+var is_server := false
+var bot := false
+var hud: CanvasLayer = null
+var cam: Camera3D = null
+
+var _snap_t := 0.0
+var _hud_t := 0.0
+var _state := "play"
+var _results_t := 0.0
+var _pending_mode := ""
+var _bot_t := 0.0
+var _bot_m := Vector2.ZERO
+var _bot_b := 0
+var _dbg_t := 0.0
+
+
+func _ready() -> void:
+	is_server = multiplayer.is_server()
+	world = Node3D.new()
+	world.name = "World"
+	add_child(world)
+	if not Net.dedicated:
+		_setup_view()
+	if is_server:
+		Net.player_joined.connect(_on_player_joined)
+		Net.player_left.connect(_on_player_left)
+		var first := Net.start_mode if MODES.has(Net.start_mode) else "lobby"
+		server_load_mode(first)
+
+
+func _setup_view() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.32, 0.52, 0.92)
+	sm.sky_horizon_color = Color(0.75, 0.85, 1.0)
+	sm.ground_horizon_color = Color(0.75, 0.85, 1.0)
+	sm.ground_bottom_color = Color(0.3, 0.35, 0.3)
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.shadow_enabled = true
+	sun.light_energy = 1.1
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.fov = 55
+	add_child(cam)
+	cam.position = Vector3(0, 12, 12)
+	cam.current = true
+	hud = HudScript.new()
+	add_child(hud)
+
+
+# ------------------------------------------------------------------ modes
+
+func request_mode(id: String) -> void:
+	_pending_mode = id
+
+
+func server_load_mode(id: String) -> void:
+	_state = "play"
+	_bcast("_c_load_mode", [id])
+	_c_load_mode(id)
+	if Net.short_rounds and mode.time_left > 0:
+		mode.time_left = 15.0
+	mode.server_start()
+	for pid in Net.players.keys():
+		spawn_player(pid)
+	Net.log_line("Mode: %s" % mode.title)
+	if id != "lobby":
+		announce("%s\n%s" % [mode.title, mode.blurb], true)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_load_mode(id: String) -> void:
+	if mode:
+		mode.free()
+	entities.clear()
+	players_by_peer.clear()
+	if is_server:
+		spawn_log.clear()
+	mode_id = id
+	mode = MODES[id].new()
+	mode.name = "Mode"
+	mode.game = self
+	world.add_child(mode)
+	mode.build_static()
+	if hud:
+		hud.show_results("")
+	if cam:
+		cam.global_position = mode.cam_focus + mode.cam_offset
+
+
+# ------------------------------------------------------------------ entities
+
+func spawn(kind: String, where, data := {}) -> Node3D:
+	var xf: Transform3D = where if where is Transform3D else Transform3D(Basis(), where)
+	var id := next_id
+	next_id += 1
+	spawn_log[id] = [kind, xf, data]
+	var n := _make(id, kind, xf, data)
+	_bcast("_c_spawn", [id, kind, xf, data])
+	return n
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_spawn(id: int, kind: String, xf: Transform3D, data: Dictionary) -> void:
+	if mode:
+		_make(id, kind, xf, data)
+
+
+func _make(id: int, kind: String, xf: Transform3D, data: Dictionary) -> Node3D:
+	var n: Node3D = KINDS[kind].new()
+	n.name = "E%d" % id
+	n.eid = id
+	n.game = self
+	n.puppet = not is_server
+	n.setup(data)
+	mode.add_child(n)
+	n.global_transform = xf
+	entities[id] = n
+	if kind == "player":
+		players_by_peer[data["peer"]] = n
+	if n.puppet:
+		n.make_puppet()
+	return n
+
+
+func despawn(id: int) -> void:
+	if not entities.has(id):
+		return
+	spawn_log.erase(id)
+	_c_despawn(id)
+	_bcast("_c_despawn", [id])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_despawn(id: int) -> void:
+	var n = entities.get(id)
+	entities.erase(id)
+	if n == null:
+		return
+	for pid in players_by_peer.keys():
+		if players_by_peer[pid] == n:
+			players_by_peer.erase(pid)
+	n.queue_free()
+
+
+func spawn_player(pid: int) -> void:
+	if not Net.players.has(pid) or players_by_peer.has(pid):
+		return
+	var info: Dictionary = Net.players[pid]
+	var idx := Net.players.keys().find(pid)
+	var p := spawn("player", mode.spawn_point(pid, idx), {"peer": pid, "name": info.name, "color": info.color})
+	mode.on_player_spawned(p)
+
+
+func _on_player_joined(pid: int) -> void:
+	if pid == 1:
+		return
+	rpc_id(pid, "_c_load_mode", mode_id)
+	for id in spawn_log:
+		var s: Array = spawn_log[id]
+		rpc_id(pid, "_c_spawn", id, s[0], s[1], s[2])
+	spawn_player(pid)
+	announce("%s joined" % Net.players[pid].name)
+
+
+func _on_player_left(pid: int) -> void:
+	if players_by_peer.has(pid):
+		var p = players_by_peer[pid]
+		p.knock(0.0)
+		despawn(p.eid)
+	inputs.erase(pid)
+
+
+# ------------------------------------------------------------------ loop
+
+func _physics_process(dt: float) -> void:
+	if is_server and _pending_mode != "":
+		var m := _pending_mode
+		_pending_mode = ""
+		server_load_mode(m)
+		return
+	_send_local_input(dt)
+	if not is_server or mode == null:
+		return
+	if _state == "play":
+		mode.server_tick(dt)
+		_check_falls()
+		if mode_id != "lobby" and mode.is_over():
+			_state = "results"
+			_results_t = RESULTS_TIME
+			var txt: String = mode.results_text()
+			Net.log_line("Round over:\n" + txt)
+			show_results(txt)
+	elif _state == "results":
+		_check_falls()
+		_results_t -= dt
+		if _results_t <= 0:
+			request_mode("lobby")
+	_snap_t += dt
+	if _snap_t >= SNAP_INTERVAL:
+		_snap_t = 0.0
+		_send_snapshot()
+	_hud_t += dt
+	if _hud_t >= HUD_INTERVAL:
+		_hud_t = 0.0
+		var h: Dictionary = mode.hud()
+		if _state == "results":
+			h["timer"] = -1.0
+			h["center"] = ""
+		if hud:
+			hud.set_hud(h)
+		_bcast("_c_hud", [h])
+
+
+func _check_falls() -> void:
+	for pid in players_by_peer.keys():
+		var p = players_by_peer[pid]
+		if is_instance_valid(p) and p.global_position.y < mode.kill_y:
+			mode.on_player_fell(p)
+	for id in entities.keys():
+		var n = entities[id]
+		if is_instance_valid(n) and not n.has_meta("is_player") and n.global_position.y < mode.kill_y - 10.0:
+			mode.on_prop_fell(n)
+
+
+func _send_local_input(dt: float) -> void:
+	if Net.dedicated:
+		return
+	var m := Vector2.ZERO
+	var b := 0
+	if bot:
+		_bot_t -= dt
+		if _bot_t <= 0:
+			_bot_t = randf_range(0.5, 1.5)
+			_bot_m = Vector2(randf_range(-1, 1), randf_range(-1, 1)).limit_length(1.0)
+			_bot_b = (1 if randf() < 0.2 else 0) | (2 if randf() < 0.5 else 0) | (4 if randf() < 0.3 else 0)
+		m = _bot_m
+		b = _bot_b
+	elif get_window().has_focus():
+		m = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		if Input.is_action_pressed("jump"):
+			b |= 1
+		if Input.is_action_pressed("grab"):
+			b |= 2
+		if Input.is_action_pressed("slap"):
+			b |= 4
+		if Input.is_action_pressed("use"):
+			b |= 8
+	if is_server:
+		inputs[1] = {"m": m, "b": b}
+	else:
+		rpc_id(1, "_s_input", m, b)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _s_input(m: Vector2, b: int) -> void:
+	var pid := multiplayer.get_remote_sender_id()
+	if Net.players.has(pid):
+		inputs[pid] = {"m": m.limit_length(1.0), "b": b}
+
+
+func _send_snapshot() -> void:
+	var ids := PackedInt32Array()
+	var f := PackedFloat32Array()
+	var fl := PackedInt32Array()
+	for id in entities:
+		var n = entities[id]
+		if not n.net_sync:
+			continue
+		var t: Transform3D = n.global_transform
+		var q := t.basis.get_rotation_quaternion()
+		ids.append(id)
+		fl.append(n.net_flags)
+		f.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
+	if ids.size() > 0:
+		_bcast("_c_snap", [ids, f, fl])
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _c_snap(ids: PackedInt32Array, f: PackedFloat32Array, fl: PackedInt32Array) -> void:
+	for i in ids.size():
+		var n = entities.get(ids[i])
+		if n:
+			var o := i * 7
+			n.net_apply(Vector3(f[o], f[o + 1], f[o + 2]), Quaternion(f[o + 3], f[o + 4], f[o + 5], f[o + 6]).normalized(), fl[i])
+
+
+func _debug_status(dt: float) -> void:
+	_dbg_t += dt
+	if _dbg_t < 4.0 or mode == null:
+		return
+	_dbg_t = 0.0
+	var ps: Array = []
+	for pid in players_by_peer:
+		var p = players_by_peer[pid]
+		if is_instance_valid(p):
+			ps.append("%s@(%.1f,%.1f,%.1f)" % [p.pname, p.global_position.x, p.global_position.y, p.global_position.z])
+	Net.log_line("[%s] mode=%s entities=%d players: %s" % ["server" if is_server else "client", mode_id, entities.size(), " ".join(PackedStringArray(ps))])
+
+
+func _process(dt: float) -> void:
+	if Net.debug:
+		_debug_status(dt)
+	if cam == null or mode == null:
+		return
+	var focus: Vector3 = mode.cam_focus
+	if not mode.cam_fixed:
+		var me = players_by_peer.get(multiplayer.get_unique_id())
+		if is_instance_valid(me):
+			focus = me.global_position
+	var off: Vector3 = mode.cam_offset
+	cam.global_position = cam.global_position.lerp(focus + off, 1.0 - exp(-4.0 * dt))
+	cam.look_at(cam.global_position - off, Vector3.UP)
+
+
+# ------------------------------------------------------------------ events from entities (server)
+
+func on_prop_damaged(prop, lost: float) -> void:
+	if mode == null:
+		return
+	var who: int = prop.get_meta("last_toucher", 0)
+	if prop.value > 0:
+		mode.on_prop_damaged(prop, prop.value * lost, who)
+		if prop.health <= 0.0:
+			var culprit: String = mode.pname_of(who) if who != 0 else "Physics"
+			announce("%s broke the %s! (-$%d)" % [culprit, prop.pname, prop.value])
+
+
+func on_prop_jolt(prop, dv: float) -> void:
+	if mode:
+		mode.on_prop_jolt(prop, dv)
+
+
+func on_slap(a, b) -> void:
+	if mode:
+		mode.on_slap(a, b)
+
+
+# ------------------------------------------------------------------ messaging
+
+## Send an RPC to every registered client (never to peers still connecting).
+func _bcast(method: String, args: Array) -> void:
+	for pid in Net.players.keys():
+		if pid != 1:
+			callv("rpc_id", [pid, method] + args)
+
+
+func announce(text: String, big := false) -> void:
+	if hud:
+		hud.announce(text, big)
+	_bcast("_c_announce", [text, big])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_announce(text: String, big: bool) -> void:
+	if hud:
+		hud.announce(text, big)
+
+
+func show_results(text: String) -> void:
+	if hud:
+		hud.show_results(text)
+	_bcast("_c_results", [text])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_results(text: String) -> void:
+	if hud:
+		hud.show_results(text)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _c_hud(h: Dictionary) -> void:
+	if hud:
+		hud.set_hud(h)

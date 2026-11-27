@@ -1,0 +1,208 @@
+extends RigidBody3D
+## Any physics object: furniture, cakes, grandmas, bees, debris.
+## Takes damage from sudden velocity changes, shatters at 0 health.
+
+const Build = preload("res://scripts/build.gd")
+const BREAK_DV := 3.5
+
+var game
+var eid := 0
+var puppet := false
+var net_sync := true
+var net_flags := 100
+
+var pname := ""
+var value := 0
+var fragility := 1.0
+var health := 1.0
+var state := 0  # mode-defined status (e.g. grandma awake), shown by the status label
+var ai := ""
+var life := -1.0
+var data := {}
+var dead := false
+var last_v := Vector3.ZERO
+
+var _meshes: Array = []
+var _base: Array = []
+var _label: Label3D = null
+var _status: Label3D = null
+var _label_h := 1.2
+var _shown_hp := -1
+var _shown_state := -1
+var _tgt_pos := Vector3.ZERO
+var _tgt_rot := Quaternion.IDENTITY
+var _ai_t := 0.0
+
+
+func setup(d: Dictionary) -> void:
+	data = d
+	pname = d.get("name", "")
+	value = int(d.get("value", 0))
+	fragility = float(d.get("fragility", 1.0))
+	ai = d.get("ai", "")
+	life = float(d.get("life", -1.0))
+	mass = float(d.get("mass", 10.0))
+	gravity_scale = float(d.get("gravity", 1.0))
+	linear_damp = float(d.get("damp", 0.05))
+	angular_damp = float(d.get("adamp", 0.4))
+	_label_h = float(d.get("label_h", 1.2))
+	var pm := PhysicsMaterial.new()
+	pm.friction = float(d.get("friction", 0.7))
+	pm.bounce = float(d.get("bounce", 0.05))
+	physics_material_override = pm
+	if d.get("nograb", false):
+		set_meta("nograb", true)
+	if d.get("lock_tilt", false):
+		axis_lock_angular_x = true
+		axis_lock_angular_z = true
+	var parts: Array = d.get("parts", [])
+	if parts.is_empty():
+		parts = [d]
+	_meshes = Build.add_parts(self, parts, not Net.dedicated)
+	if d.has("vel"):
+		linear_velocity = d["vel"]
+		last_v = linear_velocity
+	if Net.dedicated:
+		return
+	if value > 0:
+		for mi in _meshes:
+			var mt: StandardMaterial3D = mi.material_override.duplicate()
+			mi.material_override = mt
+			_base.append(mt.albedo_color)
+		_label = Build.label(self, "", Vector3.ZERO, 22, Color(1, 1, 0.8, 0.85))
+		_label.outline_size = 8
+		_label.top_level = true
+	if d.has("status"):
+		_status = Build.label(self, "", Vector3.ZERO, 44, Color(1, 0.7, 0.9))
+		_status.top_level = true
+		_status.no_depth_test = true
+
+
+func make_puppet() -> void:
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+	_tgt_pos = global_position
+	_tgt_rot = global_basis.get_rotation_quaternion()
+
+
+func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
+	_tgt_pos = p
+	_tgt_rot = q
+	net_flags = fl
+
+
+func _physics_process(dt: float) -> void:
+	if puppet:
+		var a := 1.0 - exp(-18.0 * dt)
+		global_position = global_position.lerp(_tgt_pos, a)
+		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
+		_update_visual()
+		return
+	if dead:
+		return
+	var dv := (linear_velocity - last_v).length()
+	last_v = linear_velocity
+	if dv > 1.2:
+		game.on_prop_jolt(self, dv)
+	if fragility > 0.0 and dv > BREAK_DV:
+		var before := health
+		health = maxf(0.0, health - (dv - BREAK_DV) * 0.07 * fragility)
+		game.on_prop_damaged(self, before - health)
+		if health <= 0.0:
+			_shatter()
+			return
+	if life > 0.0:
+		life -= dt
+		if life <= 0.0:
+			dead = true
+			game.despawn(eid)
+			return
+	if ai != "":
+		_ai_step(dt)
+	net_flags = int(round(health * 100.0)) | (state << 8)
+	_update_visual()
+
+
+func _shatter() -> void:
+	dead = true
+	var c: Color = data.get("color", Color(0.6, 0.6, 0.6))
+	var parts: Array = data.get("parts", [])
+	if not parts.is_empty():
+		c = parts[0].get("color", c)
+	for i in 5:
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.5, 1.5), randf_range(-1, 1))
+		game.spawn("prop", global_position + dir * 0.25, {
+			"size": Vector3.ONE * randf_range(0.15, 0.32), "color": c.darkened(0.25),
+			"mass": 1.0, "fragility": 0.0, "life": 6.0, "vel": dir * 4.0,
+		})
+	game.despawn(eid)
+
+
+func _nearest_player():
+	var best = null
+	var bd := 1e9
+	for p in game.players_by_peer.values():
+		if not is_instance_valid(p) or p.eliminated:
+			continue
+		var d: float = p.global_position.distance_squared_to(global_position)
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+func _ai_step(dt: float) -> void:
+	_ai_t -= dt
+	match ai:
+		"bee":
+			var tgt = _nearest_player()
+			if tgt == null:
+				return
+			var to: Vector3 = tgt.global_position + Vector3.UP * 0.4 - global_position
+			var k := Time.get_ticks_msec() * 0.008 + eid
+			var wob := Vector3(sin(k * 1.3), cos(k * 1.7), sin(k * 2.1))
+			apply_central_force((to.normalized() * 14.0 + wob * 8.0) * mass)
+			if to.length() < 0.9 and _ai_t <= 0.0:
+				_ai_t = 0.5
+				var push := Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)).normalized()
+				tgt.apply_central_impulse(push * 2.5 * tgt.mass)
+		"hop":
+			if _ai_t <= 0.0:
+				_ai_t = randf_range(0.6, 1.4)
+				apply_central_impulse(Vector3(randf_range(-3, 3), 5.5, randf_range(-3, 3)) * mass)
+				apply_torque_impulse(Vector3(0, randf_range(-2, 2), 0) * mass)
+		"chase":
+			var t = game.entities.get(int(data.get("target", -1)))
+			if t == null or not is_instance_valid(t):
+				return
+			var to: Vector3 = t.global_position - global_position
+			to.y = 0.0
+			var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
+			apply_central_force((to.normalized() * 6.5 - hv) * 6.0 * mass)
+			if to.length() < 1.6 and _ai_t <= 0.0:
+				_ai_t = 1.6
+				apply_central_impulse((to.normalized() * 4.0 + Vector3.UP * 4.0) * mass)
+
+
+func _update_visual() -> void:
+	if Net.dedicated:
+		return
+	var hp: int = (net_flags & 255) if puppet else int(round(health * 100.0))
+	var st: int = (net_flags >> 8) if puppet else state
+	if hp != _shown_hp and not _base.is_empty():
+		_shown_hp = hp
+		var dmg := (100 - hp) / 100.0
+		for i in _meshes.size():
+			_meshes[i].material_override.albedo_color = _base[i].lerp(Color(0.2, 0.1, 0.1), dmg * 0.7)
+		if _label:
+			_label.text = "%s\n$%d" % [pname, int(value * hp / 100.0)]
+	if _label:
+		_label.global_position = global_position + Vector3.UP * _label_h
+	if _status:
+		if st != _shown_state:
+			_shown_state = st
+			var texts: Array = data.get("status", [])
+			_status.text = texts[st] if st < texts.size() else ""
+		_status.global_position = global_position + Vector3.UP * (_label_h + 0.4)
