@@ -3,7 +3,9 @@ extends RigidBody3D
 ## clients show a frozen puppet that follows snapshots.
 
 const Build = preload("res://scripts/build.gd")
-const SPEED := 5.0
+const SPEED := 5.5
+const ACCEL := 14.0
+const AIR_ACCEL := 3.0
 const STRENGTH := 420.0  # max grab force (N): ~40 kg alone, heavier stuff needs friends
 const JUMP := 5.2
 const PLAYER_GRAB_LIMIT := 3.0
@@ -26,6 +28,10 @@ var slap_anim := 0.0
 var grab_target = null
 var grab_local := Vector3.ZERO
 var grab_time := 0.0
+var grab_yaw := 0.0
+var grab_cand = null
+var grab_lock := false  # after a throw, let go of the button before grabbing again
+var vehicle = null
 var prev_buttons := 0
 var last_v := Vector3.ZERO
 
@@ -36,6 +42,7 @@ var _eyes: Node3D
 var _pupils: Array = []
 var _ko: Label3D
 var _label: Label3D
+var _marker: Label3D = null
 var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
 var _last_pos := Vector3.ZERO
@@ -95,7 +102,9 @@ func _physics_process(dt: float) -> void:
 		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
 	else:
 		_server_step(dt)
-		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0)
+		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0)
+		if is_instance_valid(grab_cand) and grab_cand.get("eid") != null:
+			net_flags |= int(grab_cand.eid) << 8
 	_animate(dt)
 
 
@@ -109,50 +118,77 @@ func _server_step(dt: float) -> void:
 	knocked = maxf(knocked - dt, 0.0)
 	slap_cd = maxf(slap_cd - dt, 0.0)
 	slap_anim = maxf(slap_anim - dt, 0.0)
+	grab_cand = null
+
+	if vehicle != null:
+		if not is_instance_valid(vehicle):
+			unseat(false)
+		elif pressed & 8:
+			vehicle.eject(false)
+		elif pressed & 4:
+			vehicle.action()
+		return
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
 	var dv := (linear_velocity - last_v).length()
 	last_v = linear_velocity
-	if dv > 7.0 and knocked <= 0.0:
-		knock(1.3)
+	if dv > 9.0 and knocked <= 0.0:
+		knock(1.0)
 
 	var ground = _ground()
 	if knocked <= 0.0:
-		# Self-righting spring. Loose on purpose: the wobble is the game.
-		var up := global_basis.y
-		apply_torque(up.cross(Vector3.UP) * 1400.0 - angular_velocity * 140.0)
+		var av := angular_velocity
+		# Self-righting spring on pitch/roll only. Loose on purpose: the wobble is the game.
+		apply_torque(global_basis.y.cross(Vector3.UP) * 1400.0 - Vector3(av.x, 0, av.z) * 140.0)
 		if mv.length_squared() > 0.01:
 			facing = mv.normalized()
+		# Yaw is driven directly so turning feels instant.
 		var fwd := -global_basis.z
 		fwd.y = 0.0
 		if fwd.length_squared() > 0.01:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
-			apply_torque(Vector3.UP * err * 220.0)
-		var spd := SPEED * (0.65 if grab_target else 1.0)
+			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5), av.z)
+		var spd := SPEED * (0.7 if grab_target else 1.0)
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
-		var accel := 10.0
+		var accel := ACCEL
 		if ground == null:
-			accel = 2.5
+			accel = AIR_ACCEL
 		elif ground.get_meta("slippery", false):
 			accel = 0.8
 		apply_central_force((mv * spd - hv) * accel * mass)
 		if (pressed & 1) and ground != null:
 			apply_central_impulse(Vector3.UP * JUMP * mass)
 
-	# Grab / carry / throw / slap
 	if not is_instance_valid(grab_target):
 		grab_target = null
+	# Hold-to-grab: keep reaching while the button is held, so you can walk into things.
+	if not (b & 2):
+		grab_lock = false
 	if (b & 2) and knocked <= 0.0:
-		if grab_target == null and (pressed & 2):
-			_try_grab()
+		if grab_target == null and not grab_lock:
+			var c = _grab_candidate()
+			if c != null:
+				_grab(c)
 	else:
 		_release()
 	if grab_target:
 		_carry(dt)
 		if grab_target and (pressed & 4):
 			_throw()
-	elif (pressed & 4) and slap_cd <= 0.0 and knocked <= 0.0:
-		_slap()
+		elif grab_target and (pressed & 8) and game.mode.allow_tape:
+			_tape()
+	else:
+		if knocked <= 0.0:
+			grab_cand = _grab_candidate()
+		if (pressed & 4) and slap_cd <= 0.0 and knocked <= 0.0:
+			_slap()
+		elif (pressed & 8) and knocked <= 0.0:
+			_try_enter_vehicle()
+
+
+func strength() -> float:
+	# Solo players get double strength so every mode is testable alone.
+	return STRENGTH * (2.0 if Net.players.size() <= 1 else 1.0)
 
 
 func _ground() -> Object:
@@ -173,7 +209,7 @@ func _query(center: Vector3, r: float) -> Array:
 	q.exclude = [get_rid()]
 	var seen := {}
 	var out: Array = []
-	for h in get_world_3d().direct_space_state.intersect_shape(q, 24):
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 32):
 		var c = h["collider"]
 		if c is RigidBody3D and not seen.has(c):
 			seen[c] = true
@@ -181,20 +217,26 @@ func _query(center: Vector3, r: float) -> Array:
 	return out
 
 
-func _try_grab() -> void:
-	var hand := global_position + facing * 0.75 + Vector3.UP * 0.1
-	var best: RigidBody3D = null
-	var bd := 1e9
-	for c in _query(hand, 0.75):
-		if c.get_meta("nograb", false):
+## Best thing to grab: close and in front. Shown to the player as a marker.
+func _grab_candidate():
+	var best = null
+	var bs := 1e9
+	for c in _query(global_position + facing * 0.6 + Vector3.DOWN * 0.1, 1.0):
+		if c.get_meta("nograb", false) or c.get("vehicle") != null and c.vehicle != null:
 			continue
-		var d: float = c.global_position.distance_to(hand)
-		if d < bd:
-			bd = d
+		var to: Vector3 = c.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		var ang := 0.0 if d < 0.05 else facing.angle_to(to / d)
+		var score := d + ang * 0.7
+		if score < bs:
+			bs = score
 			best = c
-	if best == null:
-		return
-	# Grab point: where a ray from the chest toward the object hits its surface.
+	return best
+
+
+func _grab(best) -> void:
+	var hand := global_position + facing * 0.75 + Vector3.UP * 0.1
 	var gp := hand
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.1, best.global_position)
 	q.exclude = [get_rid()]
@@ -204,8 +246,13 @@ func _try_grab() -> void:
 	grab_target = best
 	grab_local = best.to_local(gp)
 	grab_time = 0.0
+	grab_yaw = best.global_basis.get_euler().y - _yaw_of(facing)
 	best.set_meta("grabbers", int(best.get_meta("grabbers", 0)) + 1)
 	best.set_meta("last_toucher", peer_id)
+
+
+static func _yaw_of(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z)
 
 
 func _release() -> void:
@@ -219,7 +266,7 @@ func _carry(dt: float) -> void:
 	var t = grab_target
 	var gp: Vector3 = t.to_global(grab_local)
 	var hold := global_position + facing * 0.9 + Vector3.UP * 0.45
-	if gp.distance_to(hold) > 2.2:
+	if gp.distance_to(hold) > 2.4:
 		_release()
 		return
 	if t.has_meta("is_player"):
@@ -232,15 +279,28 @@ func _carry(dt: float) -> void:
 	var rel: Vector3 = t.linear_velocity + t.angular_velocity.cross(r) - linear_velocity
 	var n := maxi(1, int(t.get_meta("grabbers", 1)))
 	var f := (hold - gp) * (120.0 * m) - rel * (18.0 * m) + Vector3.UP * (m * 9.8 / n)
-	f = f.limit_length(STRENGTH)
+	f = f.limit_length(strength())
 	t.apply_force(f, r)
-	apply_central_force(-f * 0.6)
+	apply_central_force(-f * 0.5)
 	t.set_meta("last_toucher", peer_id)
+	if t.has_meta("is_player"):
+		return
+	# Keep the object level, and turning with you when you carry it alone.
+	var q_cur: Quaternion = t.global_basis.get_rotation_quaternion()
+	var yaw: float = _yaw_of(facing) + grab_yaw if n == 1 else t.global_basis.get_euler().y
+	var q_err := Quaternion(Vector3.UP, yaw) * q_cur.inverse()
+	if q_err.w < 0.0:
+		q_err = Quaternion(-q_err.x, -q_err.y, -q_err.z, -q_err.w)
+	var err := Vector3(q_err.x, q_err.y, q_err.z) * 2.0
+	var inertia := m * 0.35
+	var tq: Vector3 = (err * 40.0 - t.angular_velocity * 9.0) * inertia
+	t.apply_torque(tq.limit_length(strength() * 0.6 / n))
 
 
 func _throw() -> void:
 	var t = grab_target
 	_release()
+	grab_lock = true
 	var m := minf(t.mass, 35.0)
 	t.apply_central_impulse((facing * 7.0 + Vector3.UP * 3.5) * m)
 	if t.has_meta("is_player"):
@@ -249,16 +309,78 @@ func _throw() -> void:
 
 
 func _slap() -> void:
-	slap_cd = 0.45
+	slap_cd = 0.4
 	slap_anim = 0.25
-	for c in _query(global_position + facing * 0.8, 0.7):
+	for c in _query(global_position + facing * 0.8, 0.75):
 		if c.has_meta("is_player"):
+			if c.vehicle != null:
+				continue
 			c.apply_central_impulse((facing * 6.0 + Vector3.UP * 2.5) * c.mass)
-			c.knock(1.0)
+			c.knock(0.8)
 			game.on_slap(self, c)
 		else:
 			c.apply_central_impulse((facing * 5.0 + Vector3.UP * 2.0) * minf(c.mass, 25.0))
 			c.set_meta("last_toucher", peer_id)
+
+
+## Duct tape: weld the held object to whatever it is touching.
+func _tape() -> void:
+	var t = grab_target
+	if t.has_meta("is_player"):
+		return
+	var rad: float = t.get("radius") if t.get("radius") != null else 0.6
+	var best = null
+	var bd := 1e9
+	for c in _query(t.global_position, rad + 0.3):
+		if c == t or c.has_meta("is_player"):
+			continue
+		var d: float = c.global_position.distance_to(t.global_position)
+		if d < bd:
+			bd = d
+			best = c
+	if best == null:
+		game.announce("Nothing to tape it to!")
+		return
+	game.tape(t, best)
+
+
+func _try_enter_vehicle() -> void:
+	var best = null
+	var bd := 2.6
+	for v in game.vehicles():
+		if v.driver != null:
+			continue
+		var d: float = v.global_position.distance_to(global_position)
+		if d < bd:
+			bd = d
+			best = v
+	if best:
+		best.enter(self)
+
+
+func seat_in(v) -> void:
+	_release()
+	vehicle = v
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+
+
+func unseat(fling: bool) -> void:
+	var v = vehicle
+	vehicle = null
+	freeze = false
+	collision_layer = 1
+	collision_mask = 1
+	if is_instance_valid(v):
+		global_transform = Transform3D(Basis(), v.global_position + v.global_basis.x * 1.3 + Vector3.UP * 0.8)
+		linear_velocity = v.linear_velocity * 0.8
+		if fling:
+			linear_velocity += Vector3.UP * 7.0 + v.linear_velocity.normalized() * 3.0
+			knock(1.5)
+	angular_velocity = Vector3.ZERO
+	last_v = linear_velocity
 
 
 # ------------------------------------------------------------------ visuals
@@ -336,6 +458,9 @@ func _animate(dt: float) -> void:
 	var ko := (net_flags & 2) != 0
 	var slapping := (net_flags & 4) != 0
 	var out := (net_flags & 8) != 0
+	var seated := (net_flags & 16) != 0
+	if seated:
+		_speed = 0.0
 	var swing := sin(_t * 11.0) * clampf(_speed / 5.0, 0.0, 1.0) * 0.9
 	var tl := swing
 	var tr := -swing
@@ -346,7 +471,7 @@ func _animate(dt: float) -> void:
 		tr = cos(_t * 19.0) * 1.5
 		zl = -0.8
 		zr = 0.8
-	elif grabbing:
+	elif grabbing or seated:
 		tl = PI * 0.5
 		tr = PI * 0.5
 	if slapping:
@@ -364,3 +489,19 @@ func _animate(dt: float) -> void:
 		p.position = Vector3((-0.12 if i == 0 else 0.12) + sin(_t * 17.0 + i) * j, 0.6 + cos(_t * 13.0 + i * 2.0) * j, -0.33)
 	_label.text = pname + (" (out)" if out else "")
 	_label.global_position = global_position + Vector3.UP * 1.35
+	_update_marker()
+
+
+## Only your own player shows what you're about to grab.
+func _update_marker() -> void:
+	if peer_id != multiplayer.get_unique_id():
+		return
+	if _marker == null:
+		_marker = Build.label(self, "GRAB", Vector3.ZERO, 36, Color(1, 0.9, 0.2))
+		_marker.top_level = true
+		_marker.no_depth_test = true
+	var cid := net_flags >> 8
+	var c = game.entities.get(cid) if cid > 0 else null
+	_marker.visible = c != null and is_instance_valid(c) and (net_flags & 1) == 0
+	if _marker.visible:
+		_marker.global_position = c.global_position + Vector3.UP * 0.9

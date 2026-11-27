@@ -1,0 +1,224 @@
+extends RigidBody3D
+## Drivable junk: shopping carts, ride-on mowers, office chairs, bathtubs, tow trucks.
+## Arcade handling: the vehicle turns toward where the stick points and drives that way
+## (no tank controls, since the camera is fixed). Jump = boost, Slap = vehicle action, Use = get out.
+## Hard hits eject the driver.
+
+const Build = preload("res://scripts/build.gd")
+
+const PRESETS := {
+	"cart": {
+		"mass": 40.0, "speed": 9.0, "accel": 6.0, "turn": 3.4, "grip": 5.0, "ride_h": 0.55,
+		"seat": Vector3(0, 1.05, 0.35),
+		"parts": [
+			{"size": Vector3(0.9, 0.55, 1.3), "offset": Vector3(0, 0.25, 0), "color": Color(0.75, 0.78, 0.8)},
+			{"size": Vector3(0.9, 0.05, 1.3), "offset": Vector3(0, -0.25, 0), "color": Color(0.5, 0.5, 0.55), "nocol": true},
+			{"size": Vector3(0.9, 0.06, 0.06), "offset": Vector3(0, 0.7, 0.75), "color": Color(0.9, 0.2, 0.2), "nocol": true},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(-0.38, -0.42, -0.55), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.38, -0.42, -0.55), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(-0.38, -0.42, 0.55), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.38, -0.42, 0.55), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
+	"mower": {
+		"mass": 120.0, "speed": 5.5, "accel": 4.0, "turn": 2.4, "grip": 8.0, "ride_h": 0.5,
+		"seat": Vector3(0, 0.95, 0.25),
+		"parts": [
+			{"size": Vector3(1.1, 0.5, 1.7), "offset": Vector3(0, 0.1, 0), "color": Color(0.2, 0.55, 0.2)},
+			{"size": Vector3(0.6, 0.35, 0.6), "offset": Vector3(0, 0.45, -0.45), "color": Color(0.85, 0.75, 0.2), "nocol": true},
+			{"shape": "sphere", "radius": 0.28, "offset": Vector3(-0.5, -0.25, 0.55), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.28, "offset": Vector3(0.5, -0.25, 0.55), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.18, "offset": Vector3(-0.45, -0.35, -0.6), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.18, "offset": Vector3(0.45, -0.35, -0.6), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
+	"chair": {
+		"mass": 15.0, "speed": 7.5, "accel": 5.0, "turn": 6.0, "grip": 1.5, "ride_h": 0.45,
+		"seat": Vector3(0, 0.85, 0.05),
+		"parts": [
+			{"shape": "cyl", "radius": 0.35, "height": 0.12, "offset": Vector3(0, 0.15, 0), "color": Color(0.15, 0.15, 0.18)},
+			{"size": Vector3(0.6, 0.6, 0.1), "offset": Vector3(0, 0.5, 0.3), "color": Color(0.15, 0.15, 0.18), "nocol": true},
+			{"shape": "cyl", "radius": 0.05, "height": 0.4, "offset": Vector3(0, -0.1, 0), "color": Color(0.5, 0.5, 0.5), "nocol": true},
+			{"shape": "sphere", "radius": 0.1, "offset": Vector3(0, -0.33, 0), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
+	"tub": {
+		"mass": 90.0, "speed": 7.0, "accel": 4.5, "turn": 2.8, "grip": 3.0, "ride_h": 0.55,
+		"seat": Vector3(0, 0.85, 0.1),
+		"parts": [
+			{"size": Vector3(0.9, 0.55, 1.7), "offset": Vector3(0, 0.15, 0), "color": Color(0.96, 0.96, 0.98)},
+			{"size": Vector3(0.7, 0.05, 1.5), "offset": Vector3(0, 0.43, 0), "color": Color(0.5, 0.75, 1.0, 0.8), "nocol": true},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(-0.35, -0.35, -0.7), "color": Color(0.8, 0.7, 0.2)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.35, -0.35, -0.7), "color": Color(0.8, 0.7, 0.2)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(-0.35, -0.35, 0.7), "color": Color(0.8, 0.7, 0.2)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.35, -0.35, 0.7), "color": Color(0.8, 0.7, 0.2)},
+		],
+	},
+	"towtruck": {
+		"mass": 400.0, "speed": 7.0, "accel": 3.5, "turn": 1.8, "grip": 9.0, "ride_h": 0.7,
+		"seat": Vector3(0, 1.55, -0.6),
+		"parts": [
+			{"size": Vector3(1.8, 0.8, 3.6), "offset": Vector3(0, 0.2, 0), "color": Color(0.9, 0.55, 0.1)},
+			{"size": Vector3(1.7, 0.8, 1.2), "offset": Vector3(0, 0.9, -0.8), "color": Color(0.9, 0.55, 0.1)},
+			{"size": Vector3(0.2, 1.2, 0.2), "offset": Vector3(0, 1.0, 1.4), "color": Color(0.3, 0.3, 0.3), "nocol": true},
+			{"shape": "sphere", "radius": 0.4, "offset": Vector3(-0.8, -0.3, -1.2), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.4, "offset": Vector3(0.8, -0.3, -1.2), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.4, "offset": Vector3(-0.8, -0.3, 1.2), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.4, "offset": Vector3(0.8, -0.3, 1.2), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
+}
+
+var game
+var eid := 0
+var puppet := false
+var net_sync := true
+var net_flags := 0
+
+var kind := "cart"
+var driver = null
+var top_speed := 9.0
+var accel := 6.0
+var turn_rate := 3.4
+var grip := 5.0
+var ride_h := 0.55
+var seat := Vector3.ZERO
+var radius := 1.0
+var boost_t := 0.0
+var boost_cd := 0.0
+var action_cd := 0.0
+var last_v := Vector3.ZERO
+var prev_buttons := 0
+var data := {}
+var _tgt_pos := Vector3.ZERO
+var _tgt_rot := Quaternion.IDENTITY
+
+
+func setup(d: Dictionary) -> void:
+	data = d
+	kind = d.get("kind", "cart")
+	var p: Dictionary = PRESETS[kind]
+	mass = p["mass"] * float(d.get("mass_mult", 1.0))
+	top_speed = p["speed"]
+	accel = p["accel"]
+	turn_rate = p["turn"]
+	grip = p["grip"]
+	ride_h = p["ride_h"]
+	seat = p["seat"]
+	can_sleep = false
+	angular_damp = 1.5
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.35
+	pm.bounce = 0.1
+	physics_material_override = pm
+	var parts: Array = p["parts"].duplicate(true)
+	if d.has("color"):
+		parts[0]["color"] = d["color"]
+	Build.add_parts(self, parts, not Net.dedicated)
+	radius = Build.parts_radius(parts)
+	set_meta("is_vehicle", true)
+
+
+func make_puppet() -> void:
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+	_tgt_pos = global_position
+	_tgt_rot = global_basis.get_rotation_quaternion()
+
+
+func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
+	_tgt_pos = p
+	_tgt_rot = q
+	net_flags = fl
+
+
+func enter(p) -> bool:
+	if driver != null:
+		return false
+	driver = p
+	p.seat_in(self)
+	prev_buttons = int(game.inputs.get(p.peer_id, {}).get("b", 0))
+	return true
+
+
+func eject(fling: bool) -> void:
+	var p = driver
+	driver = null
+	if is_instance_valid(p):
+		p.unseat(fling)
+
+
+## Slap while driving: a ramming lunge for carts/tubs, a big honk-shove for trucks.
+func action() -> void:
+	if action_cd > 0.0:
+		return
+	action_cd = 1.2
+	var fwd := -global_basis.z
+	apply_central_impulse(fwd * 5.0 * mass + Vector3.UP * 1.0 * mass)
+	game.fx("poof", global_position - fwd * 0.8, 0.6)
+
+
+func _physics_process(dt: float) -> void:
+	if puppet:
+		var a := 1.0 - exp(-20.0 * dt)
+		global_position = global_position.lerp(_tgt_pos, a)
+		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
+		return
+	if driver != null and not is_instance_valid(driver):
+		driver = null
+	var dv := (linear_velocity - last_v).length()
+	last_v = linear_velocity
+	if driver != null and dv > 11.0:
+		eject(true)  # crash!
+	boost_t = maxf(boost_t - dt, 0.0)
+	boost_cd = maxf(boost_cd - dt, 0.0)
+	action_cd = maxf(action_cd - dt, 0.0)
+
+	var av := angular_velocity
+	# Mostly self-righting, so you only flip on big hits.
+	apply_torque(global_basis.y.cross(Vector3.UP) * mass * 30.0 - Vector3(av.x, 0, av.z) * mass * 5.0)
+
+	var m := Vector2.ZERO
+	var b := 0
+	if driver != null:
+		var inp: Dictionary = game.inputs.get(driver.peer_id, {})
+		m = inp.get("m", Vector2.ZERO)
+		b = inp.get("b", 0)
+	var pressed := b & ~prev_buttons
+	prev_buttons = b
+
+	if _on_ground():
+		var fwd := -global_basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var right := Vector3(-fwd.z, 0, fwd.x)
+		var mv := Vector3(m.x, 0, m.y)
+		var throttle := 0.0
+		var want_yaw := 0.0
+		if mv.length() > 0.15:
+			var desired := mv.normalized()
+			var err := fwd.signed_angle_to(desired, Vector3.UP)
+			want_yaw = clampf(err * 4.0, -turn_rate, turn_rate)
+			throttle = mv.length() * clampf(cos(err), 0.25, 1.0)
+		angular_velocity = Vector3(av.x, lerpf(av.y, want_yaw, 0.2), av.z)
+		var vf := linear_velocity.dot(fwd)
+		var vr := linear_velocity.dot(right)
+		var target := throttle * top_speed * (1.7 if boost_t > 0.0 else 1.0)
+		apply_central_force(fwd * (target - vf) * accel * mass)
+		apply_central_force(-right * vr * grip * mass)
+		if (pressed & 1) and boost_cd <= 0.0 and driver != null:
+			boost_t = 0.7
+			boost_cd = 2.5
+			game.fx("poof", global_position + fwd * -1.0, 0.8)
+
+	if driver != null:
+		driver.global_transform = global_transform * Transform3D(Basis(), seat)
+	net_flags = 1 if driver != null else 0
+
+
+func _on_ground() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - global_basis.y * (ride_h + 0.35))
+	q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()

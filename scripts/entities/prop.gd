@@ -20,6 +20,7 @@ var ai := ""
 var life := -1.0
 var data := {}
 var dead := false
+var radius := 0.5  # rough size, used by tape and grab logic
 var last_v := Vector3.ZERO
 
 var _meshes: Array = []
@@ -59,6 +60,7 @@ func setup(d: Dictionary) -> void:
 	if parts.is_empty():
 		parts = [d]
 	_meshes = Build.add_parts(self, parts, not Net.dedicated)
+	radius = Build.parts_radius(parts)
 	if d.has("vel"):
 		linear_velocity = d["vel"]
 		last_v = linear_velocity
@@ -106,9 +108,11 @@ func _physics_process(dt: float) -> void:
 	last_v = linear_velocity
 	if dv > 1.2:
 		game.on_prop_jolt(self, dv)
-	if fragility > 0.0 and dv > BREAK_DV:
+	# Bumps while someone is carrying it hurt less than drops and throws.
+	var limit := BREAK_DV + (2.0 if int(get_meta("grabbers", 0)) > 0 else 0.0)
+	if fragility > 0.0 and dv > limit:
 		var before := health
-		health = maxf(0.0, health - (dv - BREAK_DV) * 0.07 * fragility)
+		health = maxf(0.0, health - (dv - limit) * 0.07 * fragility)
 		game.on_prop_damaged(self, before - health)
 		if health <= 0.0:
 			_shatter()

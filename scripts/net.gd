@@ -23,6 +23,7 @@ var last_error := ""
 var start_mode := "lobby"
 var short_rounds := false  # debug: rounds last 15 s
 var debug := false  # periodic status lines
+var lab := ""  # control-lab scenario name
 var _color_i := 0
 
 

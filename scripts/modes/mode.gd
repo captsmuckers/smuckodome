@@ -23,6 +23,9 @@ var spawn_center := Vector3(0, 1.5, 0)
 var time_left := -1.0
 var damage_by := {}  # peer -> dollars of damage caused
 var credit_by := {}  # peer -> dollars of good work
+var scores := {}     # peer -> points (competitive modes)
+var lives := {}      # peer -> lives left (elimination modes)
+var allow_tape := false
 
 
 func build_static() -> void:
@@ -76,6 +79,10 @@ func on_prop_jolt(_prop, _dv: float) -> void:
 
 
 func on_slap(_a, _b) -> void:
+	pass
+
+
+func on_tape(_a, _b) -> void:
 	pass
 
 
@@ -136,3 +143,42 @@ func top_of(d: Dictionary) -> int:
 func furniture(pname: String, d: Dictionary, pos: Vector3, yaw := 0.0) -> Node3D:
 	d["name"] = pname
 	return game.spawn("prop", Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), pos), d)
+
+
+# ------------------------------------------------------------------ competitive helpers
+
+func add_score(pid: int, n: float) -> void:
+	scores[pid] = scores.get(pid, 0.0) + n
+
+
+## Lines like "1. Alex  12" sorted high to low.
+func ranking(d: Dictionary, fmt := "%d") -> Array:
+	var ids := d.keys()
+	ids.sort_custom(func(a, b): return d[a] > d[b])
+	var out: Array = []
+	for i in ids.size():
+		out.append(("%d. %s  " + fmt) % [i + 1, pname_of(ids[i]), d[ids[i]]])
+	return out
+
+
+func alive_count() -> int:
+	var n := 0
+	for pid in lives:
+		if lives[pid] > 0 and game.players_by_peer.has(pid):
+			n += 1
+	return n
+
+
+func lives_text() -> String:
+	var parts: Array = []
+	for pid in lives:
+		if game.players_by_peer.has(pid):
+			parts.append("%s %s" % [pname_of(pid), "x".repeat(lives[pid]) if lives[pid] > 0 else "OUT"])
+	return "   ".join(PackedStringArray(parts))
+
+
+## Seat a player in a fresh vehicle at pos.
+func give_vehicle(p, kind: String, pos: Vector3, yaw := 0.0):
+	var v = game.spawn("vehicle", Transform3D(Basis(Vector3.UP, yaw), pos), {"kind": kind, "color": p.color})
+	v.enter(p)
+	return v

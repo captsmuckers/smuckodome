@@ -4,10 +4,12 @@ extends Node
 ## Clients: send inputs, show puppets that follow snapshots.
 
 const HudScript = preload("res://scripts/ui/hud.gd")
+const Fx = preload("res://scripts/fx.gd")
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
 	"prop": preload("res://scripts/entities/prop.gd"),
 	"kinematic": preload("res://scripts/entities/kinematic.gd"),
+	"vehicle": preload("res://scripts/entities/vehicle.gd"),
 }
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
@@ -15,6 +17,7 @@ const MODES := {
 	"cake": preload("res://scripts/modes/cake.gd"),
 	"grandma": preload("res://scripts/modes/grandma.gd"),
 	"elevator": preload("res://scripts/modes/elevator.gd"),
+	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0
 const HUD_INTERVAL := 0.2
@@ -167,6 +170,11 @@ func _make(id: int, kind: String, xf: Transform3D, data: Dictionary) -> Node3D:
 func despawn(id: int) -> void:
 	if not entities.has(id):
 		return
+	var n = entities[id]
+	if n.has_meta("is_vehicle") and n.driver != null:
+		n.eject(false)
+	elif n.has_meta("is_player") and n.vehicle != null and is_instance_valid(n.vehicle):
+		n.vehicle.driver = null
 	spawn_log.erase(id)
 	_c_despawn(id)
 	_bcast("_c_despawn", [id])
@@ -375,6 +383,51 @@ func on_prop_jolt(prop, dv: float) -> void:
 func on_slap(a, b) -> void:
 	if mode:
 		mode.on_slap(a, b)
+
+
+func vehicles() -> Array:
+	var out: Array = []
+	for n in entities.values():
+		if is_instance_valid(n) and n.has_meta("is_vehicle"):
+			out.append(n)
+	return out
+
+
+## Duct tape: weld two bodies together with a locked joint (server only).
+## Taping a player-carried object onto a cart is how mechs, trebuchets and rockets get built.
+func tape(a, b) -> void:
+	if a == b or not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	var j := Generic6DOFJoint3D.new()
+	mode.add_child(j)
+	j.global_position = (a.global_position + b.global_position) * 0.5
+	j.node_a = j.get_path_to(a)
+	j.node_b = j.get_path_to(b)
+	j.set_meta("tape", [a.eid, b.eid])
+	a.set_meta("taped", int(a.get_meta("taped", 0)) + 1)
+	b.set_meta("taped", int(b.get_meta("taped", 0)) + 1)
+	fx("tape", j.global_position, 1.0)
+	mode.on_tape(a, b)
+
+
+## Remove every tape joint touching this body.
+func untape(a) -> void:
+	for j in mode.get_children():
+		if j is Generic6DOFJoint3D and j.has_meta("tape") and (a.eid in j.get_meta("tape")):
+			j.queue_free()
+	a.set_meta("taped", 0)
+
+
+func fx(kind: String, pos: Vector3, size := 1.0) -> void:
+	if not Net.dedicated and mode:
+		Fx.spawn(mode, kind, pos, size)
+	_bcast("_c_fx", [kind, pos, size])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_fx(kind: String, pos: Vector3, size: float) -> void:
+	if mode:
+		Fx.spawn(mode, kind, pos, size)
 
 
 # ------------------------------------------------------------------ messaging

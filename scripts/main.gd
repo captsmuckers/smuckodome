@@ -25,6 +25,7 @@ func _ready() -> void:
 	Net.start_mode = str(opts.get("mode", "lobby"))
 	Net.short_rounds = opts.has("short")
 	Net.debug = opts.has("debug")
+	Net.lab = str(opts.get("lab", ""))
 	var port := int(opts.get("port", Net.DEFAULT_PORT))
 	if opts.has("name"):
 		Net.local_name = str(opts["name"])

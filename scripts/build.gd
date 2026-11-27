@@ -149,3 +149,20 @@ static func add_parts(body: Node3D, parts: Array, visual := true) -> Array:
 			body.add_child(mi)
 			meshes.append(mi)
 	return meshes
+
+
+## Rough bounding radius of a part list (for tape/grab range).
+static func parts_radius(parts: Array) -> float:
+	var r := 0.2
+	for p in parts:
+		var off: Vector3 = p.get("offset", Vector3.ZERO)
+		var ext := 0.0
+		match p.get("shape", "box"):
+			"cyl":
+				ext = maxf(float(p["radius"]), float(p["height"]) * 0.5)
+			"sphere":
+				ext = float(p["radius"])
+			_:
+				ext = (p["size"] as Vector3).length() * 0.5
+		r = maxf(r, off.length() + ext)
+	return r
