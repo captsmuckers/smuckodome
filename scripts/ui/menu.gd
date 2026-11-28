@@ -418,8 +418,11 @@ func _controls_card() -> Control:
 	var C = preload("res://scripts/controls.gd")
 	var rows := [["Move", "%s%s%s%s / left stick" % [C.text_for("move_up").get_slice(" /", 0), C.text_for("move_left").get_slice(" /", 0),
 		C.text_for("move_down").get_slice(" /", 0), C.text_for("move_right").get_slice(" /", 0)]]]
-	for a in ["jump", "grab", "slap", "use", "menu"]:
-		rows.append([C.DEFAULTS[a][0], "%s  ·  %s" % [C.text_for(a), C.text_for(a, true)]])
+	rows.append(["Camera / zoom", "Mouse, wheel  ·  Right stick, D-pad"])
+	var short := {"jump": "Jump / boost", "grab": "Grab (hold)", "slap": "Slap / throw", "use": "Interact", "sprint": "Sprint",
+		"vote": "Vote (lobby)", "scores": "How to play", "menu": "Pause"}
+	for a in ["jump", "grab", "slap", "use", "sprint", "vote", "scores", "menu"]:
+		rows.append([short[a], "%s  ·  %s" % [C.text_for(a).get_slice(" /", 0), C.text_for(a, true).get_slice(" /", 0)]])
 	for row in rows:
 		var k := Label.new()
 		k.text = row[0]

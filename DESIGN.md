@@ -65,7 +65,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 
 ### 5. Hot Tub Rally (crew ride, co-op)
 - **Goal:** a hot tub on wheels with 4 seats rolls down a winding suburban hill. Best time in 150 s, run as many heats as you like. The driver rotates every heat.
-- **Needs two:** the driver only steers. Passengers press Jump to **PADDLE**, and a crew paddling in sync goes much faster. The finish time drops by 1.5 s for every crew member still aboard.
+- **Needs two:** the driver drives. Passengers press Grab (left click / RT) to **PADDLE**, and a crew paddling in sync goes much faster. The finish time drops by 1.5 s for every crew member still aboard.
 - **Messing with friends:** passengers can shove each other out with Slap, and big crashes fling the crew. Anyone thrown out runs downhill after the tub and climbs back in with Use.
 - **Awards:** best heat, and who shoved the most crewmates overboard.
 

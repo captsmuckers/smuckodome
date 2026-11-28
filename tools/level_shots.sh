@@ -1,0 +1,24 @@
+#!/bin/sh
+# Pictures of every level for the lobby vote cards: ui/levels/<mode>.png (muted, closes by itself).
+#   tools/level_shots.sh [mode ...]
+cd "$(dirname "$0")/.."
+PORT=${LAB_PORT:-7795}
+cam() {
+  case "$1" in
+    moving) echo "-16,18,0,2,1,0" ;;
+    elevator) echo "14,14,14,0,0,-4" ;;
+    bombs) echo "0,12,26,0,-1,0" ;;
+    fire) echo "0,14,30,0,2,-4" ;;
+    bridge) echo "0,18,26,0,0,0" ;;
+    hottub) echo "40,45,10,4,10,-70" ;;
+    tug) echo "0,16,24,0,0,0" ;;
+    siege) echo "0,26,30,0,0,0" ;;
+    derby) echo "0,30,36,0,-10,0" ;;
+    *) echo "" ;;
+  esac
+}
+for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby}; do
+  c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
+  timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca \
+    --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"
+done

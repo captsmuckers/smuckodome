@@ -680,7 +680,7 @@ func _update_prompt() -> void:
 		var v = _seated_vehicle()
 		var driving: bool = v != null and global_position.distance_to(v.global_transform * v.seat) < 0.5
 		if driving:
-			parts = ["%s %s" % [k.call("jump"), "Boost" if v.kind != "hottub" else "Hop"], "%s Ram" % k.call("slap"), "W/S gas/brake, A/D steer", "%s Get out" % k.call("use")]
+			parts = [hud.drive_text(), "%s Boost" % k.call("jump"), "%s Ram" % k.call("slap"), "%s Get out" % k.call("use")]
 		else:
 			parts = ["%s Paddle (together!)" % k.call("grab"), "%s Shove a crewmate" % k.call("slap"), "%s Get out" % k.call("use")]
 		if game.mode and game.mode.has_method("drive_prompt_for"):

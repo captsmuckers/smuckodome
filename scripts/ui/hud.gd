@@ -22,6 +22,8 @@ var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return st
 const Looks = preload("res://scripts/looks.gd")
 var _picker: Control
 var _picker_l: Label
+const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
+var _vote: Control
 var _pick_i := 0
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
 
@@ -79,9 +81,18 @@ func _ready() -> void:
 	_build_pause()
 	_build_intro()
 	_build_picker()
+	_vote = VoteMenu.new()
+	add_child(_vote)
 	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
 	_prompt.offset_bottom = -44
 	_prompt.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+	if OS.get_cmdline_user_args().has("--no-hud"):   # clean screenshots (vote-card pictures)
+		visible = false
+		for c in get_children():
+			if c is CanvasItem:
+				c.visible = false
+	if OS.get_cmdline_user_args().has("--open-vote"):   # screenshots
+		get_tree().create_timer(1.5).timeout.connect(_vote.open)
 	if OS.get_cmdline_user_args().has("--open-picker"):   # screenshots
 		get_tree().create_timer(1.5).timeout.connect(_open_picker)
 	if OS.get_cmdline_user_args().has("--open-pause"):   # screenshots
@@ -163,7 +174,11 @@ func _set_paused(on: bool) -> void:
 
 ## True while a menu is open: the game sends no movement then.
 func blocking() -> bool:
-	return _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible)
+	return _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible) or (_vote != null and _vote.visible)
+
+
+func close_vote() -> void:
+	_vote.visible = false
 
 
 # ------------------------------------------------------------------ mirror booth look picker
@@ -278,10 +293,17 @@ func key_of(action: String) -> String:
 	return t
 
 
+## Driving controls in words, for the device you're using.
+func drive_text() -> String:
+	if Controls.using_pad:
+		return "%s/%s gas/brake, left stick steer" % [Controls.text_for("grab", true).get_slice(" /", 0), Controls.text_for("brake", true).get_slice(" /", 0)]
+	return "%s/%s gas/brake, %s/%s steer" % [key_of("move_up"), key_of("move_down"), key_of("move_left"), key_of("move_right")]
+
+
 func _fill(text: String) -> String:
-	for a in ["grab", "slap", "use", "jump"]:
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote"]:
 		text = text.replace("{%s}" % a, key_of(a))
-	return text
+	return text.replace("{drive}", drive_text())
 
 
 func _build_intro() -> void:
@@ -425,6 +447,11 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 
 
 func set_hud(h: Dictionary) -> void:
+	if h.has("votes"):
+		var ls: Array = h.get("lines", [])
+		_vote.show_votes(h.votes, (ls[1] if ls.size() > 1 else "") + ("   " + str(h.center) if str(h.get("center", "")) != "" else ""))
+	elif _vote.visible:
+		close_vote()
 	if h.has("intro"):
 		var it: Dictionary = h.intro
 		_intro_from_server = true
@@ -471,6 +498,8 @@ func _refresh_players() -> void:
 func _process(dt: float) -> void:
 	_esc_t = maxf(_esc_t - dt, 0.0)
 	_picker_tick()
+	for l in [_title, _timer, _lines, _center]:
+		l.visible = not _vote.visible
 	# Hold Tab / Back: the how-to-play card for this game.
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
 	if tab and not _intro.visible and not _intro_from_server:
@@ -486,7 +515,7 @@ func _process(dt: float) -> void:
 	# Keep the cursor in the window while playing (Steam's controller-as-mouse can't wander off
 	# to other monitors); free it in menus, on the results screen and when the window isn't focused.
 	var want := Input.MOUSE_MODE_CAPTURED if get_window().has_focus() and not blocking() and not _results.visible else Input.MOUSE_MODE_VISIBLE
-	if _picker.visible:
+	if _picker.visible or _vote.visible:
 		want = Input.MOUSE_MODE_VISIBLE
 	if OS.get_cmdline_user_args().has("--bot") or DisplayServer.get_name() == "headless" or _no_capture:
 		want = Input.MOUSE_MODE_VISIBLE
@@ -498,6 +527,17 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _vote.visible:
+		if e.is_action_pressed("vote") or e.is_action_pressed("menu") or e.is_action_pressed("ui_cancel"):
+			close_vote()
+			get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("vote"):
+		var gv = get_node_or_null("/root/Main/Game")
+		if gv != null and gv.mode_id == "lobby":
+			_vote.open()
+			get_viewport().set_input_as_handled()
+			return
 	if _picker.visible:
 		if e.is_action_pressed("move_left") or e.is_action_pressed("ui_left"):
 			_pick_step(-1)
