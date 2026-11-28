@@ -44,13 +44,14 @@ const CARDS := {
 		"team": "Co-op",
 	},
 	"derby": {
-		"goal": "Last cart rolling wins. Knock everyone off the roof.",
+		"goal": "Last cart rolling wins. Knock everyone off the garage roof.",
 		"how": [
-			"You start in a cart: W/S (RT/LT) gas and brake, A/D (stick) steer, {jump} boost, {slap} ram.",
-			"Big crashes throw you out. {use} near an empty cart (or mower) to hop in.",
+			"W/S (RT/LT) gas and brake, A/D (stick) steer, {jump} boost, {slap} ram. Big crashes throw you out: {use} to hop back in.",
+			"Drive through a ? crate for a power-up, fire it with Shift / LB: OIL SLICK, ROCKET, SHOCKWAVE or PIE CANNON.",
+			"The edge crumbles away (yellow slabs are about to go), the lift rises and drops, and Security never brakes.",
 			"Three lives. Out of lives? Throw pies from the balcony.",
 		],
-		"tip": "Mowers are heavier. Heavier wins arguments.",
+		"tip": "Mowers are heavier. Rockets are heavier still.",
 		"team": "Free-for-all",
 	},
 	"hottub": {

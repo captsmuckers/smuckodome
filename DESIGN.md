@@ -59,9 +59,23 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** most dunks, and who launched the most guests.
 
 ### 4. Cart Derby (ram, free-for-all), built
-- **Goal:** last cart rolling.
-- **Mower Sumo:** mowers are the heavy spares.
+- **Goal:** last cart rolling (3 lives). If time runs out, the most lives left wins.
+- **The roof:** a parking-garage roof with two raised **mezzanines** (ramps at both ends), a center **lift** that
+  flashes, rises to mezzanine height (boost-jump across to it), holds, then drops fast, and a **security car** that
+  patrols the lane round the lift and never brakes. Concrete pillars to bounce off, heavy **parked cars** on the edge
+  that you can shove (onto people).
+- **It gets tighter:** the outer ring of slabs starts crumbling at 0:22 (a slab shakes and flashes yellow, then
+  drops, taking whatever's on it), the next ring from 1:16. The inner deck and mezzanines never go.
+- **Power-ups:** drive through a ? crate to hold one, fire it with Sprint (Shift / LB, free while driving):
+  **oil slick** (dropped behind, spins out whoever drives through), **rocket** (huge boost, 2.5x mass for 1.6 s),
+  **shockwave** (blasts carts within 6 m away), **pie cannon** (three pies forward that shove carts). What you hold
+  floats over your head and shows in the HUD.
+- **Mower Sumo:** mowers are the heavy spares; empty carts keep appearing for anyone thrown out.
 - **Out players:** the WRECKED balcony has pies. Hitting a cart shoves it sideways.
+- **Awards:** last cart rolling, Wrecking ball (most knocked off, credited by last hit), Pie cannoneer, Best heckler;
+  shame for driving off all by yourself.
+- **Lab:** `derby` (8 AI drivers, full round), `derby_abilities` (each power-up measured), `derby_crumble`.
+  `--derby-bots=N` adds AI drivers to a normal round (screenshots / solo testing).
 
 ### 5. Hot Tub Rally (crew ride, co-op)
 - **Goal:** a hot tub on wheels with 4 seats rolls down a winding suburban hill. Best time in 150 s, run as many heats as you like. The driver rotates every heat.
