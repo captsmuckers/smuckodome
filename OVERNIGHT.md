@@ -36,7 +36,11 @@ Live on GitHub. Restart start-server.bat on the server to pull it. Friends' game
 - **Watch Bots:** main menu > Watch Bots (pick a game + 2-12 bots) or `tools/watch.sh [mode] [bots]`; "Watch only"
   to spectate friends. Q/E cycle players, F free camera.
 - Prompts/hints switch live between keyboard/mouse and controller wording; Settings tabs no longer overflow.
-- In progress: voice effects, Prop Hunt, lobby toys (karts, balloons, courts...), 6 design docs in docs/designs/.
+- **Voice effects** (ghost when out, muffled in water, zapped, helium balloon in Yard Sale; Grandma hears you).
+- **JUST A LAMP** (prop hunt, 1 vs All): disguise as house/yard objects; hunters grab or throw tennis balls.
+- **Lobby toy yard:** garage karts, toy rack (balloons, paint marker, foam rocket, blower), hoop, bowling, cornhole, tin cans.
+- 6 design docs in docs/designs/ (not built yet).
+- Not yet run since these last merges: the full test suite + network run of every game.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
