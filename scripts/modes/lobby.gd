@@ -8,7 +8,14 @@ const GAMES := [
 	["fire", "FIRE WARS", "Teams"], ["bridge", "DUCT TAPE BRIDGE", "Teams"], ["hottub", "HOT TUB RALLY", "Crews"],
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"], ["derby", "CART DERBY", "Free-for-all"],
 ]
+## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
+const QUICK := []
+## Vote menu filters: "all", "quick", or a game type. A random vote can be limited to one: "random:Teams".
+const FILTERS := [["all", "All"], ["quick", "Quick"], ["Teams", "Teams"], ["Free-for-all", "Free-for-all"],
+	["Co-op", "Co-op"], ["Crews", "Crews"], ["1 vs All", "1 vs All"]]
 const VOTE_TIME := 5.0
+## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
+static var last_played := ""
 const COMING_SOON := "HOUSE RULES\n\nV (pad: Y)  vote for a game\nE (X)  hop in / mirror\nLeft click (RT)  grab\nRight click (RB)  slap, throw\nSpace (A)  jump\nTab (Back)  how to play\n\nWork together.\nBlame each other."
 
 var countdown := -1.0
@@ -124,6 +131,13 @@ func server_tick(dt: float) -> void:
 	# Headless test (--lab=vote): the host votes for the last game and expects it to load.
 	if Net.lab == "vote" and not votes.has(1) and game.players_by_peer.has(1):
 		cast(1, GAMES[GAMES.size() - 1][0])
+	# --lab=vote_random: a random Teams vote must load a Teams game other than the last one played.
+	if Net.lab == "vote_random" and not votes.has(1) and game.players_by_peer.has(1):
+		last_played = "tug"
+		cast(1, "random")
+		if votes.get(1, "") != "random":
+			print("LAB vote_random FAIL: a plain random vote was refused")
+		cast(1, "random:Teams")
 	_tally(dt)
 
 
@@ -140,7 +154,7 @@ func cast_vote(id: String) -> void:
 
 
 func cast(pid: int, id: String) -> void:
-	var ok := id == "random"
+	var ok := id.begins_with("random") and not pool(filter_of(id)).is_empty()
 	for g in GAMES:
 		if g[0] == id:
 			ok = true
@@ -153,7 +167,41 @@ func _name_of(id: String) -> String:
 	for g in GAMES:
 		if g[0] == id:
 			return g[1]
-	return "SURPRISE ME"
+	return random_name(id)
+
+
+## "random" -> "all", "random:Teams" -> "Teams".
+static func filter_of(random_id: String) -> String:
+	return random_id.get_slice(":", 1) if random_id.contains(":") else "all"
+
+
+## "RANDOM", "RANDOM TEAMS GAME", "RANDOM QUICK GAME"...
+static func random_name(id: String) -> String:
+	var f := filter_of(id)
+	if f == "" or f == "all":
+		return "RANDOM GAME"
+	return "RANDOM %s GAME" % f.to_upper()
+
+
+static func is_quick(id: String) -> bool:
+	return QUICK.has(id)
+
+
+## Mode ids that match a filter ("all"/"" = everything, "quick", or a type).
+static func pool(filter: String) -> Array:
+	var out: Array = []
+	for g in GAMES:
+		if filter == "" or filter == "all" or (filter == "quick" and QUICK.has(g[0])) or g[2] == filter:
+			out.append(g[0])
+	return out
+
+
+## A random game from a filter, never the one you just played (unless it's the only one).
+static func random_pick(filter: String) -> String:
+	var ids := pool(filter)
+	if ids.size() > 1:
+		ids.erase(last_played)
+	return ids[randi() % ids.size()] if not ids.is_empty() else str(GAMES[0][0])
 
 
 func _tally(dt: float) -> void:
@@ -171,19 +219,31 @@ func _tally(dt: float) -> void:
 			countdown = -1.0
 			var pick := _leader_id
 			votes.clear()
+			last_played = pick
+			if Net.lab.begins_with("vote"):
+				print("LAB %s %s" % [Net.lab, JSON.stringify({"picked": pick, "random": _leader_random, "type": type_of(pick)})])
+				var tree := get_tree()
+				tree.create_timer(4.0).timeout.connect(tree.quit)   # give the picked mode time to load
 			game.request_mode(pick)
 	else:
 		countdown = -1.0
 		_leader_id = ""
+		_leader_random = false
 
 
-## Most votes wins; ties (and "surprise me") are settled at random.
+static func type_of(id: String) -> String:
+	for g in GAMES:
+		if g[0] == id:
+			return g[2]
+	return ""
+
+
+## Most votes wins; ties are settled at random. "Random" is an option like any other: if it wins,
+## a random game from its filter is picked (and the countdown says so).
 func _winner() -> String:
 	var counts := {}
 	for pid in votes:
 		var id: String = votes[pid]
-		if id == "random":
-			id = GAMES[randi() % GAMES.size()][0]
 		counts[id] = counts.get(id, 0) + 1
 	var best := 0
 	var tied: Array = []
@@ -193,10 +253,15 @@ func _winner() -> String:
 			tied = [id]
 		elif counts[id] == best:
 			tied.append(id)
-	return tied[randi() % tied.size()] if not tied.is_empty() else GAMES[0][0]
+	var win: String = tied[randi() % tied.size()] if not tied.is_empty() else str(GAMES[0][0])
+	_leader_random = win.begins_with("random")
+	if _leader_random:
+		win = random_pick(filter_of(win))
+	return win
 
 
 var _leader_id := ""
+var _leader_random := false
 
 
 ## The prompt your own client shows while standing in the mirror booth.
@@ -216,7 +281,7 @@ func is_over() -> bool:
 func hud() -> Dictionary:
 	var center := ""
 	if countdown >= 0 and _leader_id != "":
-		center = "%s in %d" % [_name_of(_leader_id), ceili(countdown)]
+		center = ("Random pick: %s in %d" if _leader_random else "%s in %d") % [_name_of(_leader_id), ceili(countdown)]
 	var by_game := {}
 	for pid in votes:
 		var id: String = votes[pid]
