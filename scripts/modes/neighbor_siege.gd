@@ -45,6 +45,8 @@ var shots := {}
 
 
 func _init() -> void:
+	cam_dist = 11.0
+	cam_pitch = -30.0
 	title = "NEIGHBOR SIEGE"
 	blurb = "BUILD a fort round your gnome (Use = tape). Then load the catapult bucket\nand STOMP the pad together (Jump). Two stompers = on target. Ride it to invade!"
 	time_left = 210.0
@@ -434,6 +436,21 @@ func on_splat(prop, body) -> void:
 	if body == gnomes[0] or body == gnomes[1]:
 		body.apply_central_impulse(prop.last_v * prop.mass)
 	count_pie_hit(prop, body)
+
+
+## Client prompts: on the stomp pad / in the bucket (geometry only; works on clients).
+func prompt_for(p) -> String:
+	for t in 2:
+		var f := _f(t)
+		var pad := _pivot(t) + Vector3(f * (ARM_PAD - 0.45), 0.5, 0)
+		var bucket := _pivot(t) + Vector3(-f * ARM_BUCKET, -0.3, 0)
+		var d: Vector3 = p.global_position - pad
+		if Vector2(d.x, d.z).length() < 1.0 and d.y > -0.5 and d.y < 2.0:
+			return "{jump} STOMP!  (2 people at once = on target)"
+		var e: Vector3 = p.global_position - bucket
+		if Vector2(e.x, e.z).length() < 0.9 and e.y < 2.0:
+			return "You're in the bucket: get a teammate to STOMP the pad to launch you!"
+	return ""
 
 
 func is_over() -> bool:

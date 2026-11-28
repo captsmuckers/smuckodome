@@ -3,6 +3,16 @@ extends RefCounted
 ## {grab} {slap} {use} {jump} become the player's own buttons.
 
 const CARDS := {
+	"lobby": {
+		"goal": "The backyard. Hang out, then stand on a pad to vote for the next game.",
+		"how": [
+			"Move with WASD / left stick; the camera follows. Mouse / right stick looks around, wheel zooms.",
+			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
+			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone's on a pad, the vote starts.",
+		],
+		"tip": "{grab} grabs, {slap} slaps. The trash cans are load-bearing comedy.",
+		"team": "Lobby",
+	},
 	"moving": {
 		"goal": "Get the furniture into the truck. You get paid for whatever survives.",
 		"how": [
@@ -18,7 +28,7 @@ const CARDS := {
 		"how": [
 			"The floor tilts toward where everyone stands. Spread out to keep it level!",
 			"Every few floors something goes wrong: bees, a piano, an earthquake...",
-			"Fell off? Throw pies at the survivors from the balcony ({grab}, then {slap} to throw).",
+			"Fell off? Throw pies at the survivors from the balcony ({grab}, then aim and {slap}).",
 		],
 		"tip": "One person running to a railing can tip the whole group.",
 		"team": "Co-op",
@@ -26,7 +36,7 @@ const CARDS := {
 	"bombs": {
 		"goal": "Bombs are falling on a birthday party. Dunk them in the pool before they blow.",
 		"how": [
-			"Hold {grab} to pick up a bomb, {slap} to throw it.",
+			"Hold {grab} to pick up a bomb. {slap} throws it where the camera aims (look up to lob).",
 			"A bomb burns your hands after a couple of seconds. Pass it along!",
 			"The big MEGA BOMB near the end needs two carriers.",
 		],
@@ -36,7 +46,7 @@ const CARDS := {
 	"derby": {
 		"goal": "Last cart rolling wins. Knock everyone off the roof.",
 		"how": [
-			"You start in a cart: steer with the stick / WASD, {jump} to boost, {slap} to ram.",
+			"You start in a cart: W/S (RT/LT) gas and brake, A/D (stick) steer, {jump} boost, {slap} ram.",
 			"Big crashes throw you out. {use} near an empty cart (or mower) to hop in.",
 			"Three lives. Out of lives? Throw pies from the balcony.",
 		],
@@ -46,7 +56,7 @@ const CARDS := {
 	"hottub": {
 		"goal": "Race a hot tub on wheels down the hill. Best time wins.",
 		"how": [
-			"The driver steers. Everyone else: tap {jump} to paddle. In sync = much faster.",
+			"The driver steers like a car (W/S gas/brake, A/D steer). Crew: tap {grab} to paddle. Together = much faster.",
 			"{use} to climb in or out. The driver changes every heat.",
 			"Fell out? Run after the tub and hop back in. Crew still aboard at the finish shaves time.",
 		],
@@ -66,8 +76,8 @@ const CARDS := {
 	"fire": {
 		"goal": "The house is on fire. Put it out and rescue the cats.",
 		"how": [
-			"Grab a hose ({grab}) and hold {slap} to spray. Two people on one hose = steady aim.",
-			"Step back to reach the upstairs windows.",
+			"Grab a hose ({grab}) and hold {slap} to spray where the camera aims. Two on one hose = steady.",
+			"Look up to reach the upstairs windows.",
 			"Cats jump out of burning windows. Catch them and bring them to the cat lady.",
 		],
 		"tip": "Water knocks people over. Hosing your friends is a hobby here.",
@@ -76,7 +86,7 @@ const CARDS := {
 	"tug": {
 		"goal": "Red vs Blue: pull the flag past your line. Best of 3.",
 		"how": [
-			"Hold {grab} on the rope and walk backwards.",
+			"Hold {grab} on the rope and walk away from the middle.",
 			"Press {jump} while holding = HEAVE. Teammates heaving on the same beat get a big bonus.",
 			"{use} tapes the rope to your stump. Final round: tow trucks.",
 		],

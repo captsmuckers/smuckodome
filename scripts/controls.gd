@@ -7,22 +7,50 @@ const CFG := "user://settings.cfg"
 
 ## action -> [label, keyboard/mouse codes, controller codes]
 const DEFAULTS := {
-	"move_up": ["Move up", ["k:%d" % KEY_W, "k:%d" % KEY_UP], ["a:%d:-1" % JOY_AXIS_LEFT_Y]],
-	"move_down": ["Move down", ["k:%d" % KEY_S, "k:%d" % KEY_DOWN], ["a:%d:1" % JOY_AXIS_LEFT_Y]],
+	"move_up": ["Move forward", ["k:%d" % KEY_W, "k:%d" % KEY_UP], ["a:%d:-1" % JOY_AXIS_LEFT_Y]],
+	"move_down": ["Move back", ["k:%d" % KEY_S, "k:%d" % KEY_DOWN], ["a:%d:1" % JOY_AXIS_LEFT_Y]],
 	"move_left": ["Move left", ["k:%d" % KEY_A, "k:%d" % KEY_LEFT], ["a:%d:-1" % JOY_AXIS_LEFT_X]],
 	"move_right": ["Move right", ["k:%d" % KEY_D, "k:%d" % KEY_RIGHT], ["a:%d:1" % JOY_AXIS_LEFT_X]],
-	"jump": ["Jump", ["k:%d" % KEY_SPACE], ["b:%d" % JOY_BUTTON_A]],
-	"grab": ["Grab (hold)", ["k:%d" % KEY_E, "k:%d" % KEY_SHIFT, "m:%d" % MOUSE_BUTTON_LEFT], ["b:%d" % JOY_BUTTON_RIGHT_SHOULDER, "a:%d:1" % JOY_AXIS_TRIGGER_RIGHT]],
-	"slap": ["Slap / throw", ["k:%d" % KEY_F, "m:%d" % MOUSE_BUTTON_RIGHT], ["b:%d" % JOY_BUTTON_X, "a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
-	"use": ["Use / tape / vehicles", ["k:%d" % KEY_Q], ["b:%d" % JOY_BUTTON_Y]],
+	"jump": ["Jump / boost", ["k:%d" % KEY_SPACE], ["b:%d" % JOY_BUTTON_A]],
+	"grab": ["Grab (hold) / paddle", ["m:%d" % MOUSE_BUTTON_LEFT], ["a:%d:1" % JOY_AXIS_TRIGGER_RIGHT]],
+	"slap": ["Slap / throw / ram", ["m:%d" % MOUSE_BUTTON_RIGHT], ["b:%d" % JOY_BUTTON_RIGHT_SHOULDER]],
+	"use": ["Interact (get in, tape...)", ["k:%d" % KEY_E], ["b:%d" % JOY_BUTTON_X]],
+	"sprint": ["Sprint", ["k:%d" % KEY_SHIFT], ["b:%d" % JOY_BUTTON_LEFT_SHOULDER]],
+	"brake": ["Brake / reverse (driving)", [], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
+	"scores": ["How to play / scores (hold)", ["k:%d" % KEY_TAB], ["b:%d" % JOY_BUTTON_BACK]],
+	"zoom_in": ["Camera zoom in", ["m:%d" % MOUSE_BUTTON_WHEEL_UP], ["b:%d" % JOY_BUTTON_DPAD_UP]],
+	"zoom_out": ["Camera zoom out", ["m:%d" % MOUSE_BUTTON_WHEEL_DOWN], ["b:%d" % JOY_BUTTON_DPAD_DOWN]],
+	"look_left": ["Look left", [], ["a:%d:-1" % JOY_AXIS_RIGHT_X]],
+	"look_right": ["Look right", [], ["a:%d:1" % JOY_AXIS_RIGHT_X]],
+	"look_up": ["Look up", [], ["a:%d:-1" % JOY_AXIS_RIGHT_Y]],
+	"look_down": ["Look down", [], ["a:%d:1" % JOY_AXIS_RIGHT_Y]],
 	"menu": ["Pause menu", ["k:%d" % KEY_ESCAPE], ["b:%d" % JOY_BUTTON_START]],
 }
-const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "menu"]
+## The old layout's saved bindings (E grab / F slap / Q use) are dropped once: the scheme changed.
+const SCHEME := 2
+const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "sprint", "brake", "scores",
+	"zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu"]
+
+
+## Which device the player touched last, so prompts show the right buttons.
+static var using_pad := false
+
+
+static func note_event(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		using_pad = true
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 4.0):
+		using_pad = false
 
 
 static func setup() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(CFG)
+	if int(cfg.get_value("controls", "scheme", 1)) != SCHEME:
+		if cfg.has_section("controls"):
+			cfg.erase_section("controls")
+		cfg.set_value("controls", "scheme", SCHEME)
+		cfg.save(CFG)
 	for action in ORDER:
 		var kb: Array = cfg.get_value("controls", action + ".kb", DEFAULTS[action][1])
 		var pad: Array = cfg.get_value("controls", action + ".pad", DEFAULTS[action][2])
@@ -67,7 +95,7 @@ static func code_of(e: InputEvent) -> String:
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
 		return "k:%d" % k
-	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		return "m:%d" % e.button_index
 	if e is InputEventJoypadButton and e.pressed:
 		return "b:%d" % e.button_index
@@ -99,6 +127,7 @@ static func reset() -> void:
 	cfg.load(CFG)
 	if cfg.has_section("controls"):
 		cfg.erase_section("controls")
+	cfg.set_value("controls", "scheme", SCHEME)
 	cfg.save(CFG)
 	setup()
 
@@ -117,8 +146,9 @@ static func describe(code: String) -> String:
 			var s := OS.get_keycode_string(int(p[1]))
 			return s if s != "" else "Key %s" % p[1]
 		"m":
-			return {MOUSE_BUTTON_LEFT: "Left mouse", MOUSE_BUTTON_RIGHT: "Right mouse", MOUSE_BUTTON_MIDDLE: "Middle mouse",
-				MOUSE_BUTTON_XBUTTON1: "Mouse 4", MOUSE_BUTTON_XBUTTON2: "Mouse 5"}.get(int(p[1]), "Mouse %s" % p[1])
+			return {MOUSE_BUTTON_LEFT: "Left click", MOUSE_BUTTON_RIGHT: "Right click", MOUSE_BUTTON_MIDDLE: "Middle click",
+				MOUSE_BUTTON_XBUTTON1: "Mouse 4", MOUSE_BUTTON_XBUTTON2: "Mouse 5", MOUSE_BUTTON_WHEEL_UP: "Wheel up",
+				MOUSE_BUTTON_WHEEL_DOWN: "Wheel down"}.get(int(p[1]), "Mouse %s" % p[1])
 		"b":
 			return PAD_NAMES.get(int(p[1]), "Button %s" % p[1])
 		"a":
@@ -145,6 +175,8 @@ static func describe(code: String) -> String:
 static func text_for(action: String, pad := false) -> String:
 	var b := bindings(action)
 	var parts: Array = []
+	if (b[1] if pad else b[0]).is_empty():
+		return "-"
 	for c in (b[1] if pad else b[0]):
 		parts.append(describe(str(c)))
 	return " / ".join(PackedStringArray(parts))

@@ -15,8 +15,10 @@ Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
 
 You only download once. When the server gets new mini-games, the game updates itself.
 
-Controls: move WASD / left stick, jump Space / A, grab (hold) E / Shift / LMB / RT, slap or throw F / RMB / X,
-use / tape / vehicles Q / Y. Esc twice to leave.
+Controls: WASD / left stick move (relative to the camera), mouse / right stick camera, Space / A jump,
+left click / RT grab, right click / RB slap or throw (aimed), E / X interact, Shift / LB sprint,
+Tab / Back how to play, Esc / Start pause. Vehicles: W/S or RT/LT gas/brake, A/D or stick steer.
+All rebindable in Settings > Controls.
 
 ## Modes
 Each mode is built around a different verb, and most are co-op: work together, blame each other.
@@ -48,15 +50,21 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 
 
 ## Controls
-| | Keyboard/mouse | Gamepad |
+The camera orbits behind your character; you move relative to it. Everything is rebindable in Settings > Controls,
+and on-screen prompts show the buttons for whatever you're using.
+
+| | Keyboard + mouse | Controller |
 |---|---|---|
-| Move | WASD / arrows | Left stick |
+| Move | WASD | Left stick |
+| Camera / zoom | Mouse / wheel | Right stick / D-pad |
 | Jump (boost in vehicles) | Space | A |
-| Grab (hold; a yellow GRAB marker shows the target) | E, Shift, LMB | RT, RB |
-| Slap / throw while holding / ram in vehicles / spray (hold) with a hose | F, RMB | X, LT |
-| Use: get in/out of vehicles, tape held object (or rip its tape) | Q | Y |
-| Jump while holding the rope = HEAVE; Jump as hot tub crew = PADDLE | Space | A |
-| Leave | Esc twice | Start twice |
+| Grab (hold) / paddle in the hot tub | Left click | RT |
+| Slap / throw where you aim / ram / spray a hose | Right click | RB |
+| Interact: get in/out, tape, rip tape, mirror | E | X |
+| Sprint | Shift | LB |
+| Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
+| How to play (hold) | Tab | Back |
+| Pause | Esc | Start |
 
 Solo players get double carrying strength so every mode can be tried alone.
 

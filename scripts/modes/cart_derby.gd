@@ -17,6 +17,8 @@ var _pie_t := 0.0
 
 
 func _init() -> void:
+	cam_dist = 8.0
+	cam_pitch = -18.0
 	title = "CART DERBY"
 	blurb = "Ram everyone off the roof.\nJump = boost   Slap = ram   Q / Y = hop out or in"
 	kill_y = -5.0

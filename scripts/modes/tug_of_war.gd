@@ -28,6 +28,8 @@ var _winner := -1
 
 
 func _init() -> void:
+	cam_dist = 11.0
+	cam_pitch = -30.0
 	title = "TUG OF WAR"
 	blurb = "Pull the flag past your line. JUMP while holding = HEAVE (in sync with your team!).\nSlap them off the rope. Use = tape the rope to your stump."
 	time_left = 180.0
@@ -234,6 +236,16 @@ func on_tape(_a, _b, by := 0) -> void:
 func on_untape(_a, by: int) -> void:
 	rips[by] = rips.get(by, 0) + 1
 	game.announce("%s ripped the tape!" % pname_of(by))
+
+
+## Client prompt while holding the rope.
+func prompt_for(p) -> String:
+	if not (int(p.net_flags) & 1):
+		return ""
+	for s in rope:
+		if is_instance_valid(s) and s.global_position.distance_to(p.global_position) < 1.6:
+			return "{jump} HEAVE (on the same beat as your team!)"
+	return ""
 
 
 func is_over() -> bool:

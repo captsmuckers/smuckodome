@@ -38,6 +38,8 @@ var _stripes: Array = []
 
 
 func _init() -> void:
+	cam_dist = 10.0
+	cam_pitch = -40.0
 	title = "ELEVATOR OF DOOM"
 	blurb = "Ride it down %d floors together.\nIt tilts toward the weight: SPREAD OUT." % FLOORS
 	kill_y = -3.0

@@ -20,6 +20,8 @@ var _slap_t := 0.0
 
 
 func _init() -> void:
+	cam_dist = 8.0
+	cam_pitch = -25.0
 	title = "MOVING DAY"
 	blurb = "Get everything into the truck. Paid for whatever survives.\nGrandma is asleep in the back room. She's coming too."
 	time_left = 180.0

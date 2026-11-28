@@ -318,7 +318,7 @@ func _update_visual() -> void:
 	if _label:
 		_label.global_position = global_position + Vector3.UP * _label_h
 	if not _stream.is_empty():
-		_update_stream(st == 1)
+		_update_stream(st >= 1)
 	if _hose_line:
 		var a: Vector3 = data["anchor"]
 		var b := global_position
@@ -348,11 +348,11 @@ const SPRAY_SPEED := 15.0
 const SPRAY_UP := 0.75
 
 
-static func spray_points(xf: Transform3D, n: int, dt: float) -> Array:
+static func spray_points(xf: Transform3D, n: int, dt: float, up := SPRAY_UP) -> Array:
 	var fwd := -xf.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var v := (fwd + Vector3.UP * SPRAY_UP).normalized() * SPRAY_SPEED
+	var v := (fwd + Vector3.UP * up).normalized() * SPRAY_SPEED
 	var p0 := xf.origin + fwd * 0.5
 	var out: Array = []
 	for i in n:
@@ -379,7 +379,9 @@ func _build_stream() -> void:
 
 
 func _update_stream(on: bool) -> void:
-	var pts := spray_points(global_transform, _stream.size(), 0.07)
+	# Hose state: 0 off, else 1 + aim height * 40 (set by the mode from the holder's camera).
+	var st: int = (net_flags >> 8) if puppet else state
+	var pts := spray_points(global_transform, _stream.size(), 0.07, (st - 1) / 40.0 if st > 1 else SPRAY_UP)
 	var jit := fmod(Time.get_ticks_msec() * 0.001, 0.07)
 	for i in _stream.size():
 		var mi: MeshInstance3D = _stream[i]

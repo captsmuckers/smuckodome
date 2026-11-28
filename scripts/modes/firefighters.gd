@@ -36,6 +36,8 @@ var _burned := false
 
 
 func _init() -> void:
+	cam_dist = 8.5
+	cam_pitch = -18.0
 	title = "RAGDOLL FIREFIGHTERS"
 	blurb = "Grab a hose + HOLD SLAP to spray. Two on a nozzle = steady.\nStep back to reach upstairs. Catch the cats!"
 	time_left = 150.0
@@ -188,7 +190,7 @@ func server_tick(dt: float) -> void:
 		if d.length() > TETHER:
 			h.apply_central_force(-d.normalized() * (d.length() - TETHER) * 900.0)
 		var spraying: bool = now - float(h.get_meta("spray_t", -10.0)) < 0.12
-		h.state = 1 if spraying else 0
+		h.state = (1 + int(float(h.get_meta("spray_up", h.SPRAY_UP)) * 40.0)) if spraying else 0
 	var ph := lab_tick(dt)
 	if ph != "":
 		var me = game.players_by_peer.get(1)
@@ -197,7 +199,7 @@ func server_tick(dt: float) -> void:
 		lab_m["held"] = me != null and me.grab_target == hoses[1]
 		if me != null and ph == "spray":
 			lab_m["holder_pushed_m"] = me.global_position.distance_to(lab_m["_start"])
-			lab_m["spraying"] = hoses[1].state == 1
+			lab_m["spraying"] = hoses[1].state >= 1
 		if fire[slot] <= 0.0 and not lab_m.has("out_after_s"):
 			lab_m["out_after_s"] = _t
 	if lab_tl.is_empty() and lab_m.has("_start"):
@@ -224,7 +226,10 @@ func on_tool(p, tool, dt: float) -> void:
 	else:
 		tool.apply_central_force(-fwd * 120.0)
 	# Follow the arc until it hits the house or the ground.
-	var pts: Array = tool.spray_points(tool.global_transform, 14, 0.07)
+	# Aim up / down with the camera: from the lawn to the upstairs windows.
+	var up := clampf(tool.SPRAY_UP + float(p.aim.y) * 1.6, 0.1, 1.8)
+	tool.set_meta("spray_up", up)
+	var pts: Array = tool.spray_points(tool.global_transform, 14, 0.07, up)
 	var space: PhysicsDirectSpaceState3D = tool.get_world_3d().direct_space_state
 	var prev: Vector3 = tool.global_position
 	var used: Array = []

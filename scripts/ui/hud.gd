@@ -15,6 +15,13 @@ var _intro_tip: Label
 var _intro_foot: Label
 var _intro_id := ""
 var _intro_manual := false
+var _prompt: Label
+var _tab_card := false
+var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--screenshot"))
+const Looks = preload("res://scripts/looks.gd")
+var _picker: Control
+var _picker_l: Label
+var _pick_i := 0
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
 
 var _title: Label
@@ -70,14 +77,23 @@ func _ready() -> void:
 	_refresh_players()
 	_build_pause()
 	_build_intro()
+	_build_picker()
+	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
+	_prompt.offset_bottom = -44
+	_prompt.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+	if OS.get_cmdline_user_args().has("--open-picker"):   # screenshots
+		get_tree().create_timer(1.5).timeout.connect(_open_picker)
 	if OS.get_cmdline_user_args().has("--open-pause"):   # screenshots
 		_set_paused.call_deferred(true)
 
 
+func set_prompt(text: String) -> void:
+	if _prompt:
+		_prompt.text = text
+
+
 func refresh_hint() -> void:
-	_hint.text = "Jump %s  |  Grab (hold) %s  |  Slap / throw %s  |  Use %s  |  Pause %s" % [
-		Controls.text_for("jump").get_slice(" /", 0), Controls.text_for("grab").get_slice(" /", 0),
-		Controls.text_for("slap").get_slice(" /", 0), Controls.text_for("use").get_slice(" /", 0), Controls.text_for("menu").get_slice(" /", 0)]
+	_hint.text = "Mouse / right stick: camera    %s: how to play    %s: pause" % [key_of("scores"), key_of("menu")]
 
 
 ## Esc / Start: Resume, Settings, Leave. (Online, so the game keeps going underneath.)
@@ -146,20 +162,118 @@ func _set_paused(on: bool) -> void:
 
 ## True while a menu is open: the game sends no movement then.
 func blocking() -> bool:
-	return _pause.visible or _settings != null or (_intro.visible and _intro_manual)
+	return _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible)
+
+
+# ------------------------------------------------------------------ mirror booth look picker
+
+func _build_picker() -> void:
+	_picker = Control.new()
+	_picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_picker.theme = UI.make()
+	_picker.visible = false
+	add_child(_picker)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	box.position = Vector2(-230, -170)
+	box.size = Vector2(460, 60)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_picker.add_child(box)
+	for spec in [["<", -1], ["", 0], [">", 1]]:
+		if spec[1] == 0:
+			var p := PanelContainer.new()
+			var ps := UI.box(UI.CREAM, 14, 4, 6)
+			ps.content_margin_left = 20
+			ps.content_margin_right = 20
+			ps.content_margin_top = 8
+			ps.content_margin_bottom = 8
+			p.add_theme_stylebox_override("panel", ps)
+			p.custom_minimum_size = Vector2(300, 0)
+			_picker_l = Label.new()
+			_picker_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_picker_l.add_theme_font_override("font", UI.bold())
+			_picker_l.add_theme_font_size_override("font_size", 26)
+			p.add_child(_picker_l)
+			box.add_child(p)
+		else:
+			var b := Button.new()
+			b.text = spec[0]
+			b.custom_minimum_size = Vector2(56, 56)
+			UI.paint(b, UI.YELLOW, UI.INK, 26)
+			b.pressed.connect(_pick_step.bind(spec[1]))
+			box.add_child(b)
+
+
+func _open_picker() -> void:
+	var g = get_node_or_null("/root/Main/Game")
+	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	if me == null:
+		return
+	_pick_i = maxi(0, Looks.index_of(Looks.resolve(str(me.look), me.pname)))
+	_picker.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_pick_show()
+
+
+func _close_picker() -> void:
+	_picker.visible = false
+	var g = get_node_or_null("/root/Main/Game")
+	if g and g.rig:
+		g.rig.override_xf = null
+
+
+func _pick_step(d: int) -> void:
+	_pick_i = posmod(_pick_i + d, Looks.LIST.size())
+	var look: String = Looks.LIST[_pick_i][0]
+	if multiplayer.is_server():
+		Net.change_look(multiplayer.get_unique_id(), look)
+	else:
+		Net.set_look.rpc_id(1, look)
+	Net.local_look = look
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	cfg.set_value("net", "look", look)
+	cfg.save("user://settings.cfg")
+	Audio.ui("click")
+	_pick_show()
+
+
+func _pick_show() -> void:
+	_picker_l.text = Looks.LIST[_pick_i][1]
+	set_prompt("%s / %s  pick     %s  done" % [key_of("move_left"), key_of("move_right"), key_of("use")])
+
+
+func _picker_tick() -> void:
+	if not _picker.visible:
+		return
+	var g = get_node_or_null("/root/Main/Game")
+	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	if me == null or not is_instance_valid(me):
+		_close_picker()
+		return
+	# Close-up: the camera turns round to look you in the face.
+	var face: Vector3 = me.global_position + Vector3.UP * 0.25
+	var front: Vector3 = -me.global_basis.z
+	front.y = 0.0
+	front = front.normalized() if front.length() > 0.1 else Vector3(0, 0, 1)
+	g.rig.override_xf = Transform3D(Basis(), face + front * 3.8 + Vector3.UP * 0.5).looking_at(face + Vector3.UP * 0.1, Vector3.UP)
 
 
 # ------------------------------------------------------------------ how-to-play card
 
-func _key(action: String) -> String:
-	var kb := Controls.text_for(action).get_slice(" /", 0)
-	var pad := Controls.text_for(action, true).get_slice(" /", 0)
-	return "%s (%s)" % [kb, pad] if pad != "" else kb
+## The button for an action on the device you're using right now ("E", "Left click", "X", "RT").
+func key_of(action: String) -> String:
+	var t := Controls.text_for(action, Controls.using_pad).get_slice(" /", 0)
+	if t == "-":
+		t = Controls.text_for(action, not Controls.using_pad).get_slice(" /", 0)
+	return t
 
 
 func _fill(text: String) -> String:
 	for a in ["grab", "slap", "use", "jump"]:
-		text = text.replace("{%s}" % a, _key(a))
+		text = text.replace("{%s}" % a, key_of(a))
 	return text
 
 
@@ -287,7 +401,7 @@ func show_how_to_play() -> void:
 	_intro_id = ""
 	_intro_manual = true
 	_show_intro(g.mode_id, g.mode.title if g.mode else "")
-	_intro_foot.text = "Press %s to close" % _key("menu")
+	_intro_foot.text = "Press %s to close" % key_of("menu")
 
 
 func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
@@ -307,7 +421,7 @@ func set_hud(h: Dictionary) -> void:
 	if h.has("intro"):
 		var it: Dictionary = h.intro
 		_show_intro(str(it.id), str(h.get("title", "")))
-		_intro_foot.text = "Starting in %d   ·   Ready %d/%d  (press %s to skip)" % [it.t, it.ready, it.total, _key("jump")]
+		_intro_foot.text = "Starting in %d   ·   Ready %d/%d  (press %s to skip)" % [it.t, it.ready, it.total, key_of("jump")]
 	elif _intro.visible and not _intro_manual:
 		_intro.visible = false
 		Audio.ui("round_start")
@@ -344,10 +458,25 @@ func _refresh_players() -> void:
 
 func _process(dt: float) -> void:
 	_esc_t = maxf(_esc_t - dt, 0.0)
+	_picker_tick()
+	# Hold Tab / Back: the how-to-play card for this game.
+	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
+	if tab and not _intro.visible:
+		var g = get_node_or_null("/root/Main/Game")
+		if g != null and g.mode != null:
+			_intro_id = ""
+			_show_intro(g.mode_id, g.mode.title)
+			_intro_foot.text = "(release %s to close)" % key_of("scores")
+			_tab_card = true
+	elif not tab and _tab_card:
+		_tab_card = false
+		_intro.visible = false
 	# Keep the cursor in the window while playing (Steam's controller-as-mouse can't wander off
 	# to other monitors); free it in menus, on the results screen and when the window isn't focused.
 	var want := Input.MOUSE_MODE_CAPTURED if get_window().has_focus() and not blocking() and not _results.visible else Input.MOUSE_MODE_VISIBLE
-	if OS.get_cmdline_user_args().has("--bot") or DisplayServer.get_name() == "headless":
+	if _picker.visible:
+		want = Input.MOUSE_MODE_VISIBLE
+	if OS.get_cmdline_user_args().has("--bot") or DisplayServer.get_name() == "headless" or _no_capture:
 		want = Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want:
 		Input.mouse_mode = want
@@ -357,6 +486,22 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _picker.visible:
+		if e.is_action_pressed("move_left") or e.is_action_pressed("ui_left"):
+			_pick_step(-1)
+		elif e.is_action_pressed("move_right") or e.is_action_pressed("ui_right"):
+			_pick_step(1)
+		elif e.is_action_pressed("use") or e.is_action_pressed("menu") or e.is_action_pressed("jump"):
+			_close_picker()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("use"):
+		var g = get_node_or_null("/root/Main/Game")
+		var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+		if me != null and g.mode != null and g.mode.has_method("in_wardrobe") and g.mode.in_wardrobe(me):
+			_open_picker()
+			get_viewport().set_input_as_handled()
+			return
 	if e.is_action_pressed("menu") and _intro_manual and _intro.visible:
 		_intro.visible = false
 		_intro_manual = false

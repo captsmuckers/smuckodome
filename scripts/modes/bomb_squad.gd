@@ -29,6 +29,8 @@ var _mega_done := false
 
 
 func _init() -> void:
+	cam_dist = 9.0
+	cam_pitch = -30.0
 	title = "BOMB SQUAD"
 	blurb = "Throw the bombs in the POOL before they blow up the party.\nHot hands: pass it on!"
 	kill_y = -6.0

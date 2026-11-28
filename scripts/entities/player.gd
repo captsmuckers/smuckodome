@@ -29,6 +29,9 @@ var team := -1
 var hat := Color(0, 0, 0, 0)
 
 var facing := Vector3(0, 0, -1)
+var aim := Vector3(0, 0, -1)          # where this player's camera points (server; from input "a")
+var aim_flat := Vector3(0, 0, -1)
+const SPRINT := 1.45
 var knocked := 0.0
 var slap_cd := 0.0
 var slap_anim := 0.0
@@ -123,6 +126,14 @@ func _server_step(dt: float) -> void:
 	var inp: Dictionary = game.inputs.get(peer_id, {})
 	var m: Vector2 = inp.get("m", Vector2.ZERO)
 	var b: int = inp.get("b", 0)
+	if inp.has("a"):
+		aim = inp["a"]
+		var af := Vector3(aim.x, 0, aim.z)
+		if af.length() > 0.1:
+			aim_flat = af.normalized()
+	else:
+		aim = facing
+		aim_flat = facing
 	var pressed := b & ~prev_buttons
 	prev_buttons = b
 	var mv := Vector3(m.x, 0, m.y)
@@ -142,8 +153,8 @@ func _server_step(dt: float) -> void:
 		else:
 			if pressed & 4:
 				vehicle.shove(self)
-			if pressed & 1:
-				vehicle.paddle(self)
+			if pressed & 3:
+				vehicle.paddle(self)   # left click or jump
 		return
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
@@ -164,6 +175,8 @@ func _server_step(dt: float) -> void:
 			to.y = 0.0
 			if to.length() > 0.1:
 				facing = to.normalized()
+		elif grab_target != null and is_instance_valid(grab_target) and inp.has("a"):
+			facing = aim_flat   # carrying: face where you aim, walk any direction
 		elif mv.length_squared() > 0.01:
 			facing = mv.normalized()
 		# Yaw is driven directly so turning feels instant.
@@ -173,6 +186,8 @@ func _server_step(dt: float) -> void:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
 			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5), av.z)
 		var spd := SPEED * (0.7 if grab_target else 1.0)
+		if (b & 16) and grab_target == null and ground != null:
+			spd *= SPRINT
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
 		var accel := ACCEL
 		if ground == null:
@@ -249,13 +264,13 @@ func _query(center: Vector3, r: float) -> Array:
 func _grab_candidate():
 	var best = null
 	var bs := 1e9
-	for c in _query(global_position + facing * 0.6 + Vector3.DOWN * 0.1, 1.0):
+	for c in _query(global_position + aim_flat * 0.6 + Vector3.DOWN * 0.1, 1.0):
 		if c.get_meta("nograb", false) or c.get("vehicle") != null and c.vehicle != null:
 			continue
 		var to: Vector3 = c.global_position - global_position
 		to.y = 0.0
 		var d := to.length()
-		var ang := 0.0 if d < 0.05 else facing.angle_to(to / d)
+		var ang := 0.0 if d < 0.05 else aim_flat.angle_to(to / d)
 		var score := d + ang * 0.7
 		if score < bs:
 			bs = score
@@ -332,13 +347,16 @@ func _throw() -> void:
 	_release()
 	grab_lock = true
 	var m := minf(t.mass, 35.0)
-	t.apply_central_impulse((facing * 7.0 + Vector3.UP * 3.5) * m)
+	# Thrown where the camera aims: look up to lob, level to fling.
+	var up := 3.5 + clampf(aim.y, -0.3, 0.8) * 8.0
+	t.apply_central_impulse((aim_flat * 7.0 + Vector3.UP * up) * m)
 	if t.has_meta("is_player"):
 		t.knock(1.5)
 	slap_anim = 0.25
 
 
 func _slap() -> void:
+	facing = aim_flat   # slap where you're looking
 	slap_cd = 0.4
 	slap_anim = 0.25
 	for c in _query(global_position + facing * 0.8, 0.75):
@@ -612,6 +630,7 @@ func _animate(dt: float) -> void:
 		p.position = Vector3((-0.12 if i == 0 else 0.12) + sin(_t * 17.0 + i) * j, 0.6 + cos(_t * 13.0 + i * 2.0) * j, -0.33)
 	_label.text = pname + (" (out)" if out else "")
 	_label.global_position = global_position + Vector3.UP * 1.35
+	_label.visible = peer_id != multiplayer.get_unique_id()   # your own name tag just gets in the way
 	_update_marker()
 
 
@@ -640,13 +659,70 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 		_char.scale = Vector3.ONE * 0.97   # (benched players are shown on the balcony; nothing else needed)
 	_label.text = pname + (" (out)" if out else "")
 	_label.global_position = global_position + Vector3.UP * 1.35
+	_label.visible = peer_id != multiplayer.get_unique_id()   # your own name tag just gets in the way
 	_update_marker()
+
+
+## What you can do right now, as a prompt at the bottom of the screen (your own player only).
+func _update_prompt() -> void:
+	var hud = game.hud
+	if hud == null:
+		return
+	var k := func(a: String) -> String: return "[%s]" % hud.key_of(a)
+	var parts: Array = []
+	var seated := (net_flags & 16) != 0
+	if seated:
+		var v = _seated_vehicle()
+		var driving: bool = v != null and global_position.distance_to(v.global_transform * v.seat) < 0.5
+		if driving:
+			parts = ["%s %s" % [k.call("jump"), "Boost" if v.kind != "hottub" else "Hop"], "%s Ram" % k.call("slap"), "W/S gas/brake, A/D steer", "%s Get out" % k.call("use")]
+		else:
+			parts = ["%s Paddle (together!)" % k.call("grab"), "%s Shove a crewmate" % k.call("slap"), "%s Get out" % k.call("use")]
+	elif net_flags & 1:
+		parts = ["%s Throw (aim with the camera)" % k.call("slap")]
+		if game.mode and game.mode.allow_tape:
+			parts.append("%s Tape it to what it's touching" % k.call("use"))
+		parts.append("let go of %s to drop" % hud.key_of("grab"))
+	else:
+		var cid := net_flags >> 8
+		var c = game.entities.get(cid) if cid > 0 else null
+		if c != null and is_instance_valid(c):
+			var nm: String = str(c.get("pname")) if c.get("pname") else ""
+			parts.append("%s Grab %s" % [k.call("grab"), nm if nm != "" else "it"])
+		var near_v = _near_vehicle()
+		if near_v != null:
+			parts.append("%s Hop in" % k.call("use"))
+	if not seated and game.mode and game.mode.has_method("prompt_for"):
+		var extra: String = game.mode.prompt_for(self)
+		if extra != "":
+			parts.push_front(extra.replace("{use}", k.call("use")).replace("{jump}", k.call("jump")).replace("{grab}", k.call("grab")).replace("{slap}", k.call("slap")))
+	hud.set_prompt("    ".join(PackedStringArray(parts)))
+
+
+func _seated_vehicle():
+	var best = null
+	var bd := 3.0
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.has_meta("is_vehicle"):
+			var d: float = e.global_position.distance_to(global_position)
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
+
+func _near_vehicle():
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.has_meta("is_vehicle") and e.global_position.distance_to(global_position) < 2.6:
+			return e
+	return null
 
 
 ## Only your own player shows what you're about to grab.
 func _update_marker() -> void:
 	if peer_id != multiplayer.get_unique_id():
 		return
+	_update_prompt()
 	if _marker == null:
 		_marker = Build.label(self, "GRAB", Vector3.ZERO, 36, Color(1, 0.9, 0.2))
 		_marker.top_level = true

@@ -7,6 +7,8 @@ const HudScript = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
+const CameraRig = preload("res://scripts/camera_rig.gd")
+var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
 	"prop": preload("res://scripts/entities/prop.gd"),
@@ -92,11 +94,10 @@ func _setup_view() -> void:
 	sun.add_to_group("sun")
 	sun.light_energy = 1.1
 	add_child(sun)
-	cam = Camera3D.new()
-	cam.fov = 55
-	add_child(cam)
-	cam.position = Vector3(0, 12, 12)
-	cam.current = true
+	rig = CameraRig.new()
+	rig.game = self
+	add_child(rig)
+	cam = rig.cam
 	hud = HudScript.new()
 	add_child(hud)
 
@@ -140,6 +141,8 @@ func _c_load_mode(id: String) -> void:
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
+	if rig != null:
+		rig.reset_for(mode)
 	Audio.music("lobby" if id == "lobby" else "round")
 	if hud:
 		hud.show_results("")
@@ -338,10 +341,15 @@ func _check_falls() -> void:
 			mode.on_prop_fell(n)
 
 
+## Inputs sent to the server: m = move direction in the world (camera-relative already),
+## r = the raw stick (vehicles steer with it), a = where the camera aims, b = buttons
+## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint).
 func _send_local_input(dt: float) -> void:
 	if Net.dedicated:
 		return
 	var m := Vector2.ZERO
+	var r := Vector2.ZERO
+	var aim := Vector3(0, 0, -1)
 	var b := 0
 	if bot:
 		_bot_t -= dt
@@ -350,9 +358,14 @@ func _send_local_input(dt: float) -> void:
 			_bot_m = Vector2(randf_range(-1, 1), randf_range(-1, 1)).limit_length(1.0)
 			_bot_b = (1 if randf() < 0.2 else 0) | (2 if randf() < 0.5 else 0) | (4 if randf() < 0.3 else 0)
 		m = _bot_m
+		r = _bot_m
+		aim = Vector3(_bot_m.x, 0, _bot_m.y)
 		b = _bot_b
 	elif get_window().has_focus() and not (hud and hud.blocking()):
-		m = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		r = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		m = rig.to_world(r) if rig != null else r
+		if rig != null:
+			aim = rig.aim()
 		if Input.is_action_pressed("jump"):
 			b |= 1
 		if Input.is_action_pressed("grab"):
@@ -361,17 +374,23 @@ func _send_local_input(dt: float) -> void:
 			b |= 4
 		if Input.is_action_pressed("use"):
 			b |= 8
+		if Input.is_action_pressed("sprint"):
+			b |= 16
+		if Input.is_action_pressed("brake"):
+			b |= 32
+	elif rig != null:
+		aim = rig.aim()
 	if is_server:
-		inputs[1] = {"m": m, "b": b}
+		inputs[1] = {"m": m, "r": r, "a": aim, "b": b}
 	else:
-		rpc_id(1, "_s_input", m, b)
+		rpc_id(1, "_s_input", m, r, aim, b)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _s_input(m: Vector2, b: int) -> void:
+func _s_input(m: Vector2, r: Vector2, aim: Vector3, b: int) -> void:
 	var pid := multiplayer.get_remote_sender_id()
 	if Net.players.has(pid):
-		inputs[pid] = {"m": m.limit_length(1.0), "b": b}
+		inputs[pid] = {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b}
 
 
 func _send_snapshot() -> void:
@@ -416,21 +435,11 @@ func _debug_status(dt: float) -> void:
 func _process(dt: float) -> void:
 	if Net.debug:
 		_debug_status(dt)
-	if cam == null or mode == null:
+	if rig == null or mode == null:
 		return
 	if _shot_cam.size() == 6:   # --cam=x,y,z,tx,ty,tz (screenshots)
-		cam.global_position = Vector3(_shot_cam[0], _shot_cam[1], _shot_cam[2])
-		cam.look_at(Vector3(_shot_cam[3], _shot_cam[4], _shot_cam[5]), Vector3.UP)
-		return
-	var focus: Vector3 = mode.cam_focus
-	var mp := multiplayer.multiplayer_peer
-	if not mode.cam_fixed and mp != null and mp.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
-		var me = players_by_peer.get(multiplayer.get_unique_id())
-		if is_instance_valid(me):
-			focus = me.global_position
-	var off: Vector3 = mode.cam_offset
-	cam.global_position = cam.global_position.lerp(focus + off, 1.0 - exp(-4.0 * dt))
-	cam.look_at(cam.global_position - off, Vector3.UP)
+		rig.override_xf = Transform3D(Basis(), Vector3(_shot_cam[0], _shot_cam[1], _shot_cam[2])).looking_at(Vector3(_shot_cam[3], _shot_cam[4], _shot_cam[5]), Vector3.UP)
+		rig.cam.global_transform = rig.override_xf
 
 
 # ------------------------------------------------------------------ events from entities (server)

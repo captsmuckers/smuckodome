@@ -35,6 +35,8 @@ var _assigned := {}        # peer -> tub index
 
 
 func _init() -> void:
+	cam_dist = 9.0
+	cam_pitch = -16.0
 	title = "HOT TUB RALLY"
 	blurb = "Driver steers. Crew: JUMP to paddle (in sync = FAST).\nSlap shoves a crewmate out. Fell out? Run after it and hop back in."
 	kill_y = -25.0

@@ -223,6 +223,10 @@ func _screenshot(path: String, delay: float) -> void:
 	get_tree().quit()
 
 
+func _input(e: InputEvent) -> void:
+	Controls.note_event(e)
+
+
 func _parse_args() -> Dictionary:
 	var d := {}
 	for a in OS.get_cmdline_user_args():

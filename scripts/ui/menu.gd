@@ -67,10 +67,9 @@ func _ready() -> void:
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	cols.add_child(left)
 	_logo = Control.new()
-	_logo.custom_minimum_size = Vector2(540, 250)
+	_logo.custom_minimum_size = Vector2(540, 280)
 	left.add_child(_logo)
 	_make_logo(_logo)
-	left.add_child(_look_picker())
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	left.add_child(spacer)
@@ -373,7 +372,7 @@ func _make_logo(holder: Control) -> void:
 		var l := Label.new()
 		l.text = ["SMUCKO", "DOME"][i]
 		l.add_theme_font_override("font", UI.bold())
-		l.add_theme_font_size_override("font_size", 100)
+		l.add_theme_font_size_override("font_size", 112)
 		l.add_theme_color_override("font_color", UI.YELLOW if i == 0 else Color.WHITE)
 		l.add_theme_color_override("font_outline_color", UI.INK)
 		l.add_theme_constant_override("outline_size", 26)
@@ -381,7 +380,7 @@ func _make_logo(holder: Control) -> void:
 		l.add_theme_constant_override("shadow_offset_x", 0)
 		l.add_theme_constant_override("shadow_offset_y", 10)
 		l.add_theme_constant_override("shadow_outline_size", 26)
-		l.position = Vector2(i * 60, i * 95)
+		l.position = Vector2(i * 66, i * 106)
 		words.add_child(l)
 	_sticker = PanelContainer.new()
 	var ss := UI.box(UI.RED, 12, 4, 5)
@@ -396,7 +395,7 @@ func _make_logo(holder: Control) -> void:
 	tl.add_theme_font_size_override("font_size", 30)
 	tl.add_theme_color_override("font_color", Color.WHITE)
 	_sticker.add_child(tl)
-	_sticker.position = Vector2(260, 200)
+	_sticker.position = Vector2(290, 226)
 	_sticker.rotation_degrees = 4.0
 	holder.add_child(_sticker)
 	_sticker.pivot_offset = Vector2(130, 28)

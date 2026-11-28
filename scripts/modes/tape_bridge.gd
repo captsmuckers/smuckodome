@@ -24,6 +24,8 @@ var across := 0
 
 
 func _init() -> void:
+	cam_dist = 9.0
+	cam_pitch = -28.0
 	title = "DUCT TAPE BRIDGE"
 	blurb = "Build a bridge to the BBQ. Hold junk against a stake/rock/other junk + USE = tape.\nGet EVERYONE across, plus the grill and the cooler."
 	kill_y = -2.0

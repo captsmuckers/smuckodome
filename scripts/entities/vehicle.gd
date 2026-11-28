@@ -348,10 +348,13 @@ func _physics_process(dt: float) -> void:
 	apply_torque(global_basis.y.cross(Vector3.UP) * mass * 30.0 - Vector3(av.x, 0, av.z) * mass * 5.0)
 
 	var m := Vector2.ZERO
+	var raw = null       # player clients send the raw stick: car-style driving
 	var b := 0
 	if driver != null:
 		var inp: Dictionary = game.inputs.get(driver.peer_id, {})
 		m = inp.get("m", Vector2.ZERO)
+		if inp.has("r"):
+			raw = inp["r"]
 		b = inp.get("b", 0)
 	var pressed := b & ~prev_buttons
 	prev_buttons = b
@@ -364,7 +367,21 @@ func _physics_process(dt: float) -> void:
 		var mv := Vector3(m.x, 0, m.y)
 		var throttle := 0.0
 		var want_yaw := 0.0
-		if mv.length() > 0.15:
+		if raw != null:
+			# W/S = gas / brake + reverse, A/D = steer (reversed when backing up, like a car)
+			var r: Vector2 = raw
+			throttle = -r.y
+			if b & 2:
+				throttle = maxf(throttle, 1.0)     # RT / left click = gas
+			if b & 32:
+				throttle = minf(throttle, -1.0)    # LT = brake / reverse
+			if throttle < 0.0:
+				throttle *= 0.5
+			var steer := -r.x * (1.0 if throttle >= -0.05 else -1.0)
+			var spd := absf(linear_velocity.dot(fwd))
+			want_yaw = steer * turn_rate * clampf(0.35 + spd / 4.0, 0.35, 1.0)
+		elif mv.length() > 0.15:
+			# (bots and test autopilots: steer toward a direction)
 			var desired := mv.normalized()
 			var err := fwd.signed_angle_to(desired, Vector3.UP)
 			want_yaw = clampf(err * 4.0, -turn_rate, turn_rate)
@@ -375,7 +392,10 @@ func _physics_process(dt: float) -> void:
 		var target := throttle * top_speed * (1.7 if boost_t > 0.0 else 1.0)
 		var push := (target - vf) * accel * mass
 		if coast:
-			push = maxf(push, 0.0) if throttle > 0.0 else 0.0
+			if throttle < -0.05:
+				push = -vf * 1.2 * mass   # brake
+			else:
+				push = maxf(push, 0.0) if throttle > 0.0 else 0.0
 		apply_central_force(fwd * push)
 		apply_central_force(-right * vr * grip * mass)
 		if (pressed & 1) and boost_cd <= 0.0 and driver != null:

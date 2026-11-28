@@ -97,6 +97,35 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Ammo:** a neighbor tosses more junk into a yard that runs low.
 - **Awards:** gnome slayer (stompers credited for the air strike), hand-delivered (slap knockdowns), frequent flyer, architect, saboteur, OWN GOAL.
 
+## Controls (orbit camera behind your character)
+Keyboard + mouse / controller, everywhere on foot:
+
+| Action | Keyboard + mouse | Controller |
+|---|---|---|
+| Move (relative to the camera) | WASD | left stick |
+| Camera | mouse | right stick |
+| Zoom | wheel | D-pad up/down |
+| Jump | Space | A |
+| Grab (hold) / paddle | left click | RT |
+| Slap / throw where you aim / ram | right click | RB |
+| Interact (get in, tape, mirror) | E | X |
+| Sprint | Shift | LB |
+| How to play (hold) | Tab | Back |
+| Pause | Esc | Start |
+
+On-screen prompts always show what you can do right now, with the device you last touched.
+
+Per game:
+- **Moving Day**: carry; you face where you aim while carrying, so you can walk sideways through doors.
+- **Elevator**: balance; camera starts high (-40°) to see the whole platform. Pies are aimed throws.
+- **Bomb Squad**: aimed throws into the pool (look up to lob).
+- **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
+- **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
+- **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
+- **Firefighters**: hose sprays where the camera aims, up for the upstairs windows.
+- **Tug of War**: hold the rope, Space to HEAVE on the team's beat (prompt while holding).
+- **Neighbor Siege**: Space on the pad to STOMP (prompt shows on the pad); ride the bucket to invade.
+
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats.
 - **Multi-seat vehicles:** passengers, paddling, shoving crewmates out.

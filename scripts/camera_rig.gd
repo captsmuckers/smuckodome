@@ -1,0 +1,154 @@
+extends Node3D
+## Third-person orbit camera that follows your character (or your vehicle).
+## Mouse (while captured) / right stick orbit it, wheel / D-pad zoom. A spring arm keeps it out of walls.
+## In a vehicle it swings in behind the vehicle unless you've looked around in the last moment.
+## Also turns your stick into a world direction ("move away from the camera") and gives the aim.
+
+const PITCH_MIN := -70.0
+const PITCH_MAX := 0.0
+const DIST_MIN := 2.5
+const DIST_MAX := 16.0
+const CFG := "user://settings.cfg"
+
+var game
+var cam: Camera3D
+var arm: SpringArm3D
+var yaw := 0.0            # radians; 0 = camera behind, looking toward -Z
+var pitch := -22.0        # degrees
+var dist := 7.5
+var sens := 0.25          # degrees per pixel
+var pad_sens := 160.0     # degrees per second at full stick
+var invert_y := false
+var _last_look := -10.0
+var _t := 0.0
+var override_xf = null    # Transform3D: a close-up (e.g. the mirror booth) takes over the camera
+var close_cam: Camera3D   # used for close-ups (the spring arm owns the main camera's transform)
+var _captured_at := -10.0
+var _was_captured := false
+
+
+func _ready() -> void:
+	arm = SpringArm3D.new()
+	arm.collision_mask = 1
+	var sh := SphereShape3D.new()
+	sh.radius = 0.25
+	arm.shape = sh
+	arm.margin = 0.15
+	add_child(arm)
+	cam = Camera3D.new()
+	cam.fov = 62
+	arm.add_child(cam)
+	cam.current = true
+	close_cam = Camera3D.new()
+	close_cam.fov = 50
+	close_cam.top_level = true
+	add_child(close_cam)
+	var cfg := ConfigFile.new()
+	cfg.load(CFG)
+	sens = float(cfg.get_value("controls", "mouse_sens", sens))
+	pad_sens = float(cfg.get_value("controls", "pad_sens", pad_sens))
+	invert_y = bool(cfg.get_value("controls", "invert_y", invert_y))
+
+
+## A mode's preferred starting view (distance, pitch, yaw) whenever a new mode loads.
+func reset_for(mode) -> void:
+	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
+	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0
+	yaw = float(mode.get("cam_yaw")) if mode.get("cam_yaw") != null else 0.0
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		# The first moment after the cursor gets captured brings one big fake jump: ignore it.
+		if _t - _captured_at < 0.25:
+			return
+		var rel: Vector2 = e.relative.limit_length(120.0)
+		yaw -= deg_to_rad(rel.x * sens)
+		pitch = clampf(pitch - rel.y * sens * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
+		_last_look = _t
+	elif e.is_action_pressed("zoom_in"):
+		dist = clampf(dist * 0.88, DIST_MIN, DIST_MAX)
+	elif e.is_action_pressed("zoom_out"):
+		dist = clampf(dist * 1.14, DIST_MIN, DIST_MAX)
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if cap and not _was_captured:
+		_captured_at = _t
+	_was_captured = cap
+	if game == null or game.mode == null:
+		return
+	var blocked: bool = game.hud != null and game.hud.blocking()
+	if not blocked and get_window().has_focus():
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if look.length() > 0.05:
+			yaw -= deg_to_rad(look.x * pad_sens * dt)
+			pitch = clampf(pitch - look.y * pad_sens * 0.6 * dt * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
+			_last_look = _t
+	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	var focus: Vector3 = game.mode.cam_focus
+	var excl: Array = []
+	if me != null and is_instance_valid(me):
+		focus = me.global_position + Vector3.UP * 0.9
+		excl.append(me.get_rid())
+		var v = _vehicle_of(me)
+		if v != null:
+			excl.append(v.get_rid())
+			# Chase cam: drift behind the vehicle unless you're looking around.
+			if _t - _last_look > 1.2:
+				var vf: Vector3 = -v.global_basis.z
+				var want := atan2(-vf.x, -vf.z)
+				yaw = lerp_angle(yaw, want, 1.0 - exp(-2.5 * dt))
+	arm.clear_excluded_objects()
+	for r in excl:
+		arm.add_excluded_object(r)
+	global_position = global_position.lerp(focus, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(focus) < 12.0 else focus
+	if override_xf != null:
+		if not close_cam.current:
+			close_cam.global_transform = cam.global_transform
+			close_cam.current = true
+		close_cam.global_transform = close_cam.global_transform.interpolate_with(override_xf, 1.0 - exp(-8.0 * dt))
+		return
+	if close_cam.current:
+		cam.current = true
+	rotation = Vector3(deg_to_rad(pitch), yaw, 0)
+	arm.spring_length = dist
+
+
+func _vehicle_of(p):
+	# On clients the seated flag is synced (bit 16); find the vehicle we're sitting in by distance.
+	if not (int(p.net_flags) & 16):
+		return null
+	if p.vehicle != null and is_instance_valid(p.vehicle):
+		return p.vehicle
+	var best = null
+	var bd := 3.0
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.has_meta("is_vehicle"):
+			var d: float = e.global_position.distance_to(p.global_position)
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
+
+## Stick/WASD (x right, y down = back) -> world direction on the ground, relative to the camera.
+func to_world(stick: Vector2) -> Vector2:
+	var w := Basis(Vector3.UP, yaw) * Vector3(stick.x, 0, stick.y)
+	return Vector2(w.x, w.z)
+
+
+## Where the camera looks (for throws, slaps and the hose).
+func aim() -> Vector3:
+	return -cam.global_basis.z
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(CFG)
+	cfg.set_value("controls", "mouse_sens", sens)
+	cfg.set_value("controls", "pad_sens", pad_sens)
+	cfg.set_value("controls", "invert_y", invert_y)
+	cfg.save(CFG)
