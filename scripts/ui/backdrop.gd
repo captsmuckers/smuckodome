@@ -4,6 +4,7 @@ extends Node3D
 
 const Build = preload("res://scripts/build.gd")
 const LobbyMode = preload("res://scripts/modes/lobby.gd")
+const Lighting = preload("res://scripts/lighting.gd")
 const CENTER := Vector3(0, 1.0, -5.0)
 
 var cam: Camera3D
@@ -15,28 +16,9 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.52, 0.92)
-	sm.sky_horizon_color = Color(0.8, 0.88, 1.0)
-	sm.ground_horizon_color = Color(0.8, 0.88, 1.0)
-	sm.ground_bottom_color = Color(0.3, 0.35, 0.3)
-	sky.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -40, 0)
-	sun.shadow_enabled = true
-	sun.add_to_group("sun")
-	sun.light_energy = 1.15
-	add_child(sun)
+	# Same sky / sun / grade as the game (scripts/lighting.gd), lobby tweaks included.
+	Lighting.setup(self)
+	Lighting.for_mode(get_tree(), "lobby")
 	cam = Camera3D.new()
 	cam.fov = 50
 	add_child(cam)

@@ -217,7 +217,9 @@ func restart_game() -> void:
 ## --screenshot=FILE.png [--shot-delay=S]: save what's on screen after S seconds, then quit (design checks).
 func _screenshot(path: String, delay: float) -> void:
 	await get_tree().create_timer(delay).timeout
-	await RenderingServer.frame_post_draw
+	# (frame_post_draw sometimes never fires while other windows render; two process frames is enough)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(path)
 	Net.log_line("Saved screenshot " + path)
 	get_tree().quit()

@@ -216,15 +216,15 @@ func build_static() -> void:
 	for t in 2:
 		var pv := _pivot(t)
 		var col: Color = TEAM_COLORS[t]
-		Build.label(self, TEAM_NAMES[t] + " YARD", _yard(t, Vector2(12, -9), 4.5), 100, col)
-		Build.label(self, "BUCKET", Vector3(pv.x - _f(t) * ARM_BUCKET, 2.4, -1.3), 36, gold)
+		Build.banner(self, TEAM_NAMES[t] + " YARD", _yard(t, Vector2(9, -11.5)), col, 0.0, 90, 2.0)
+		Build.hint(self, "BUCKET", Vector3(pv.x - _f(t) * ARM_BUCKET, 2.0, -1.3), 28, gold)
 		# The gunner post: a post with a wheel beside the catapult.
 		var cp := _seat_pos(t)
 		Build.box(self, Vector3(0.2, 1.1, 0.2), cp + Vector3(0, 0.55, -0.6), DARK_WOOD)
 		Build.cyl(self, 0.38, 0.08, cp + Vector3(0, 1.15, -0.6), col.darkened(0.2), Vector3(90, 0, 0), false)
 		Build.box(self, Vector3(0.08, 0.5, 0.08), cp + Vector3(0, 1.15, -0.45), WHITE, Vector3.ZERO, false)
 		Build.box(self, Vector3(1.4, 0.02, 1.4), cp + Vector3(0, 0.01, 0), col.darkened(0.45), Vector3.ZERO, false)
-		Build.label(self, "GUNNER", cp + Vector3(0, 2.1, -0.6), 44, gold)
+		Build.hint(self, "GUNNER", cp + Vector3(0, 1.9, -0.6), 32, gold, 16.0)
 		# Gnome birdbaths, each with four corner posts the hut pieces snap to.
 		for i in 3:
 			var gh := _gnome_home(t, i)
@@ -249,9 +249,9 @@ func build_static() -> void:
 					Build.box(self, Vector3(0.36, 0.4, 0.28), sp + Vector3(0, 0.7, 0), Color(0.75, 0.78, 0.82), Vector3.ZERO, false)
 				"toilet":
 					Build.model(self, "furniture/toilet", sp + Vector3(0, 0.5, 0), Vector3(0.6, 0.7, 0.7))
-			Build.label(self, "%s  $%d" % [it["name"], it["cost"]], sp + Vector3(0, 2.0, 0), 40, it["color"])
-			Build.label(self, it["what"], sp + Vector3(0, 1.6, 0), 26, WHITE)
-		Build.label(self, "SHOP (drops into your bucket)", _yard(t, Vector2(13.9, -11.3), 2.8), 34, gold)
+			Build.hint(self, "%s  $%d" % [it["name"], it["cost"]], sp + Vector3(0, 1.75, 0), 30, it["color"], 11.0)
+			Build.hint(self, it["what"], sp + Vector3(0, 1.45, 0), 22, WHITE, 11.0)
+		Build.board(self, "SHOP\ndrops into your bucket", _yard(t, Vector2(13.9, -11.5)), 0.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
 	# Kenney neighbourhood around the play area (visual only)
 	Build.surround(self, Vector3(0, 0, 0), Vector2(21, 12), 17, "nwe")
 	if not Net.dedicated:

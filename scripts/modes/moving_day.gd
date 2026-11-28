@@ -84,7 +84,7 @@ func build_static() -> void:
 		_build_house(t)
 		# loading ramp from the lawn up to where the tailgate parks
 		Build.ramp(self, 2.6, 2.4, 0.75, Vector3(-1.9, 0.33, _s(t) * LANE), -90.0, Color(0.55, 0.55, 0.58))
-		Build.label(self, TEAM_NAMES[t] + " MOVERS", Vector3(-8, 5.2, _s(t) * (HOUSE_FRONT + 0.2)), 70, TEAM_COLORS[t])
+		Build.banner(self, TEAM_NAMES[t] + " MOVERS", Vector3(-8.6, 0, _s(t) * (HOUSE_FRONT - 0.8)), TEAM_COLORS[t], 0.0 if t == 0 else 180.0, 64, 2.2)
 	_build_road()
 	Build.surround(self, Vector3(-4, 0, 0), Vector2(26, 20), 11, "nsw")
 
@@ -124,7 +124,7 @@ func _build_house(t: int) -> void:
 			Build.wall(self, -4.0, cz, 0.0, cz, fl, hh, col.darkened(0.08))   # bedroom wall, wide gap
 	# a little stoop and a path to the curb
 	Build.box(self, Vector3(2.4, FLOOR_Y, 1.0), Vector3(0, FLOOR_Y * 0.5 - 0.02, f - s * 0.5), Color(0.62, 0.62, 0.6))
-	Build.label(self, "UPSTAIRS", Vector3(-5.2, FLOOR2_Y + 1.6, b - s * 1.0), 34, Color(1, 1, 1, 0.8))
+	Build.hint(self, "UPSTAIRS", Vector3(-5.2, FLOOR2_Y + 1.4, b - s * 1.0), 28, Color(1, 1, 1, 0.85))
 
 
 ## The drive: east along the street, out to the new houses. Bumps, a hill, parked cars and cones
@@ -153,7 +153,7 @@ func _build_road() -> void:
 		Build.box(self, Vector3(FINISH_X - 25.0, 0.35, 0.4), Vector3((25.0 + FINISH_X) * 0.5 + 2.5, 0.17, side * (w * 0.5 + 0.2)), Color(0.8, 0.8, 0.78))
 	# the new houses
 	Build.box(self, Vector3(16, 0.02, w), Vector3(FINISH_X + 4, 0.03, 0), Color(0.95, 0.95, 0.95, 0.5), Vector3.ZERO, false)
-	Build.label(self, "NEW HOUSES\nPARK HERE", Vector3(FINISH_X + 4, 5.5, 0), 90, Color(1, 0.9, 0.4))
+	Build.banner(self, "NEW HOUSES\nPARK HERE", Vector3(FINISH_X + 12.6, 0, 0), Color(0.85, 0.6, 0.1), -90.0, 90, 2.4)
 	for t in 2:
 		Build.model(self, "suburban/building-type-" + ["d", "n"][t], Vector3(FINISH_X + 4, 0, _s(t) * (LANE + 12.0)), Vector3(13, 0, 0), 0.0 if t == 1 else 180.0)
 	Build.surround(self, Vector3((25.0 + FINISH_X) * 0.5 + 6.0, 0, 0), Vector2((FINISH_X - 25.0) * 0.5 + 4.0, w * 0.5 + 6.0), 21, "nse", 7.0)

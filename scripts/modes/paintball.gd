@@ -196,7 +196,7 @@ func build_static() -> void:
 		Build.barrier(self, Vector3(0.3, 3.0, 4), Vector3(-14.2, 3.6, dz + s * 0.6))
 		Build.barrier(self, Vector3(0.3, 3.0, 4), Vector3(14.2, 3.6, dz + s * 0.6))
 		Build.barrier(self, Vector3(30, 3.0, 0.3), Vector3(0, 3.6, dz + s * 2.3))
-		Build.label(self, "HECKLER DECK\nthrow water balloons", Vector3(0, 4.4, dz + s * 1.5), 40, Color(0.7, 0.9, 1.0))
+		Build.hint(self, "HECKLER DECK\nthrow water balloons", Vector3(0, 4.0, dz + s * 1.5), 30, Color(0.7, 0.9, 1.0))
 	# Bases: tarp, paint bucket
 	for t in 2:
 		var b: Vector3 = BASES[t]
@@ -205,7 +205,7 @@ func build_static() -> void:
 		if Build.model(self, "survival/bucket", bucket, Vector3(0, 0.7, 0)) == null:
 			Build.cyl(self, 0.35, 0.6, bucket + Vector3(0, 0.3, 0), TEAM_COLORS[t], Vector3.ZERO, false)
 		Build.cyl(self, 0.3, 0.05, bucket + Vector3(0, 0.62, 0), TEAM_COLORS[t], Vector3.ZERO, false)
-		Build.label(self, TEAM_NAMES[t] + " BASE\nstand here to refill paint", b + Vector3(0, 2.8, 0), 44, TEAM_COLORS[t].lightened(0.3))
+		Build.paint(self, TEAM_NAMES[t] + "\nBASE", b + Vector3(0, 0.012, 0), 110, TEAM_COLORS[t].lightened(0.55), 90.0 if t == 0 else -90.0)
 	# Kiddie pool in the middle: slippery, but it washes paint off you
 	var pool_floor := Build.box(self, Vector3(POOL_R * 2, 0.06, POOL_R * 2), POOL + Vector3(0, 0.03, 0), Color(0.3, 0.6, 0.95))
 	pool_floor.set_meta("slippery", true)
@@ -218,12 +218,11 @@ func build_static() -> void:
 	Build.box(self, Vector3(4.0, 2.4, 2.6), Vector3(0, 1.2, -8.8), Color(0.62, 0.45, 0.3))
 	Build.box(self, Vector3(4.6, 0.25, 3.2), Vector3(0, 2.5, -8.8), Color(0.35, 0.22, 0.15), Vector3(0, 0, 0), true)
 	Build.box(self, Vector3(1.0, 1.8, 0.05), Vector3(0, 0.9, -7.47), DARK_WOOD, Vector3.ZERO, false)
-	Build.label(self, "SHED", Vector3(0, 2.0, -7.4), 40, Color(1, 0.95, 0.8), false)
 	# Trampolines
 	for tp in TRAMPS:
 		Build.cyl(self, TRAMP_R, TRAMP_TOP, tp + Vector3(0, TRAMP_TOP * 0.5, 0), Color(0.15, 0.15, 0.18))
 		Build.cyl(self, TRAMP_R + 0.12, 0.06, tp + Vector3(0, TRAMP_TOP + 0.02, 0), Color(0.2, 0.55, 0.95), Vector3.ZERO, false)
-		Build.label(self, "BOING", tp + Vector3(0, TRAMP_TOP + 0.08, 0), 46, Color(1, 1, 1, 0.8), false).rotation_degrees.x = -90
+		Build.paint(self, "BOING", tp + Vector3(0, TRAMP_TOP + 0.06, 0), 46, Color(1, 1, 1, 0.8))
 	# Sprinkler heads (flush with the lawn until they come on)
 	for s in SPRINKLERS:
 		Build.cyl(self, 0.12, 0.1, s + Vector3(0, 0.05, 0), Color(0.3, 0.3, 0.3), Vector3.ZERO, false)
@@ -1311,7 +1310,7 @@ func _c_state(st: Dictionary, w: Vector3, rain: bool, sprk: float, heads: Array)
 	if _rain:
 		_rain.emitting = rain
 		for l in get_tree().get_nodes_in_group("sun"):
-			l.light_energy = 0.45 if rain else 1.1
+			l.light_energy = float(l.get_meta("base_energy", 1.1)) * (0.4 if rain else 1.0)
 	if _leaves:
 		_leaves.emitting = w.length() > 0.1
 		if w.length() > 0.1:

@@ -45,7 +45,7 @@ func build_static() -> void:
 	Build.box(self, Vector3(ARENA * 2, 1, ARENA * 2), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(ARENA, ARENA), 3)   # neighbours' houses and trees outside the fence
 	Build.cyl(self, POOL_R, 0.5, POOL + Vector3(0, 0.25, 0), Color(0.3, 0.65, 0.95), Vector3.ZERO, false)
-	Build.label(self, "KIDDIE POOL", POOL + Vector3(0, 2.2, 0), 64, Color.WHITE)
+	Build.board(self, "KIDDIE POOL", POOL + Vector3(0, 0, -POOL_R - 0.6))   # a real sign, not floating text
 	Build.fence_wall(self, Vector3(ARENA * 2, 1.2, 0.2), Vector3(0, 0.6, -ARENA))
 	Build.fence_wall(self, Vector3(ARENA * 2, 1.2, 0.2), Vector3(0, 0.6, ARENA))
 	Build.fence_wall(self, Vector3(0.2, 1.2, ARENA * 2), Vector3(-ARENA, 0.6, 0))

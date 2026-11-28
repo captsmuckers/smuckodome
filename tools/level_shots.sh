@@ -17,6 +17,7 @@ cam() {
     kart) echo "6,16,24,0,0,-24" ;;
     lunch) echo "0,58,26,0,0,2" ;;
     paintball) echo "0,22,30,0,0,0" ;;
+    tltw) echo "-6,17,20,-22,0,-3" ;;
     *) echo "" ;;
   esac
 }
@@ -24,10 +25,11 @@ cam() {
 extra() {
   case "$1" in
     kart) echo "--track=court" ;;
+    tltw) echo "--tltw-demo" ;;
     *) echo "" ;;
   esac
 }
-for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball lunch}; do
+for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball lunch tltw}; do
   c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
   timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca $(extra "$m") \
     --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"

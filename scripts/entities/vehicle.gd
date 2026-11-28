@@ -237,6 +237,10 @@ func setup(d: Dictionary) -> void:
 	if not Net.dedicated and d.has("tag"):
 		var l := Build.label(self, str(d["tag"]), Vector3(0, float(d.get("tag_h", 2.6)), 0), 90, d.get("color", Color.WHITE).lightened(0.3))
 		l.no_depth_test = true
+		l.fixed_size = true   # a small constant-size team tag (the team flag on the tub does the rest)
+		l.pixel_size = 0.0011
+		l.font_size = 40
+		l.outline_size = 12
 
 
 func make_puppet() -> void:
