@@ -171,6 +171,48 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** sharpshooter, eliminator, heckler of the year, action hero (dives), untouchable; shame: human canvas, friendly fire, lost a marker to a dog.
 - **Test:** `./lab.sh paintball_1v1 paintball_3v3 paintball paintball_bighead` (6v6 bots; bighead = host grabs a BIG HEAD crate). `--pb-problems=mower,storm` forces the problem rotation.
 
+### 11. Lunch Wars (tech war, teams, the long main event), first playable
+Inspired by tech-war custom maps (Warcraft III "Preschool Tech Wars" style): factories, tiers, sends that raise income,
+towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `scripts/modes/lunch_wars.gd` (mode id `lunch`).
+- **Goal (15-20 min):** steal the other team's LUNCH BOX from inside their clubhouse and carry it to your own PICNIC BLANKET
+  (in front of your clubhouse). By the 20:00 bell: the clubhouse with more walls standing wins (equal = draw). The results
+  screen reads out a random sad lunch ("BLUE stole: a soggy tuna sandwich and a damp napkin").
+- **Teams:** 3v3 by default, up to 6v6 (`--team-size=N`, or the lobby sets `LunchWars.next_team_size`). Bots fill every
+  empty slot: real player bodies with fake inputs (peer ids < 0). A joining player takes over a bot's slot (toy box,
+  tier, wallet); a leaver's slot goes back to a bot.
+- **Map:** long mirrored backyard on x. Each home yard: clubhouse (12 taped walls round the lunch pedestal, door facing the
+  road), 6 factory plots (one per player, each with an UPGRADE and a SEND pad), a TOY STORE (4 pads, one per tree),
+  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, a NAP TENT (respawn). Between them: the wide
+  MAIN ROAD (sandbox in the middle slows walkers) and the narrow BACK ALLEY behind hedges, joined by a playground pocket
+  with a kiddie pool (soaks soft toys, shorts robots).
+- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Picking a tree,
+  upgrading (anyone can chip in on a teammate's pad), sending, towers, reinforcing, super weapons. Broken walls fall off
+  as grabbable pieces; carry one near any gap in your own clubhouse and it snaps in (no aiming, no tape).
+- **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),
+  60% personal wallet, 40% team pot. Sends cost now and add +$2 per tick forever. Batteries from broken toys and
+  knocked-out kids (bots drop more). Tearing a wall off pays the team pot; the team that has lost more walls gets a
+  catch-up bonus and 25% off towers.
+- **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
+  kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
+  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). Upgrade costs
+  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 30 per team (sends may go 10 over).
+- **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
+  Dart towers pop fliers; sprinklers soak and knock back soft and electric toys; smash toys open walls.
+- **Kids:** 100 HP (bots 60). Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
+  Heal at home. Slaps hurt toys (and chip walls and towers a little).
+- **Heist:** only kids carry the lunch. It's heavy (about half speed, no sprint) and any slap drops it. Enemy toys switch to
+  the carrier. A defender touching a dropped lunch sends it home; left alone it goes home after 10 s (20 s late).
+- **Phases:** 0:40 pick (auto-pick after), 8:00 super weapons unlock (TEACHER'S WHISTLE freezes their toys 5 s; RECESS
+  BELL makes yours charge 15 s; 90 s cooldowns), 16:00 SUDDEN RECESS (spawns twice as fast, walls take 50% more).
+- **Bots:** pick missing trees, upgrade slowly (save for tiers, rarely send), build towers and reinforce from the pot,
+  defend the clubhouse, carry fallen walls back, return a dropped lunch, chase thieves, fight near their toys' front.
+  Never steal. They path through the lane mouths and the playground cut-through.
+- **Awards:** Lunch thief, Recess monitor (returns), Tycoon (allowance), Generous (chipped in), Contractor (walls taped
+  back), Bot bully, Toy breaker; shame: Dropped the lunch.
+- **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
+  `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
+  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall).
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
@@ -200,6 +242,7 @@ Per game:
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: E at the crank, then the stick aims (moves the landing ring); Space on the pad to STOMP; E on a shop pad buys; hold LMB/RT as junk lands to catch it; ride the bucket to invade.
 - **Backyard Paintball**: hold right click / RB to fire (aim assist), Shift / LB to sprint, E / X to dive; out players grab + throw water balloons.
+- **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats.

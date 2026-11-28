@@ -35,6 +35,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
 | Neighbor Siege | launch (teams) | Tape a fort round your 3 gnomes, aim the catapult with its crank (a trajectory arc shows the landing), then stomp together: weight on the pad = range. Spend allowance on junk machines (ammo, forts, wind-up robots, a mega toilet). Catch incoming junk. Knock all 3 of theirs. |
+| Lunch Wars | tech war (teams, 15-20 min) | Pick a toy box, upgrade it, send armies down two lanes, build towers from the team pot. Break into their clubhouse, steal their LUNCH and carry it to your picnic blanket. Bots fill empty slots. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
 ### Smuckbucks and the mirror shop

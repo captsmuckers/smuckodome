@@ -1,0 +1,2260 @@
+extends "res://scripts/modes/mode.gd"
+## LUNCH WARS (Teams, the long "main event", 15-20 min). Inspired by tech-war custom maps.
+##
+## Each player owns one TOY BOX (a factory). It spawns toys that march down two lanes (the wide MAIN
+## ROAD and the narrow BACK ALLEY) and fight the other team's toys, kids and towers. Toys open the
+## enemy clubhouse walls; only a kid can steal the LUNCH BOX inside and carry it to their own PICNIC
+## BLANKET (in front of their own clubhouse). No steal by the bell: the clubhouse with more walls standing wins.
+##
+## Everything is a pad + interact (no build menus, very little precise placing):
+##   TOY STORE pads (pick your tree), UPGRADE / SEND pads on your factory plot, TOWER plots,
+##   REINFORCE / WHISTLE / BELL pads (team pot). Broken walls fall off; carry one back to any gap
+##   in your clubhouse and it snaps in by itself.
+## Money: allowance every 10 s, 60% to your wallet, 40% to the team pot. Sends cost money now and
+## raise your allowance for the rest of the match. Broken toys and knocked-out kids drop batteries.
+## Bots fill every empty slot (real player bodies with fake inputs, peer ids < 0). They are weaker,
+## build slowly, wander the lanes and never steal. A joining player takes over a bot's slot.
+
+const MATCH_TIME := 1200.0
+const PICK_TIME := 40.0
+const RECESS_LEFT := 240.0       # sudden recess for the last 4 minutes
+const SUPER_LEFT := 720.0        # super weapons unlock 8 minutes in
+const TICK := 10.0               # allowance period
+const TEAM_ALLOWANCE := 36.0     # per tick, split between a team's players (same total at 3v3 and 6v6)
+const PERSONAL := 0.6
+const BOT_ALLOWANCE := 0.7
+const SUPPLY_CAP := 30
+const UP_COST := [0, 60, 110, 200]          # [tier] -> price of the next tier
+const SEND_COST := [0, 25, 35, 50, 70]      # [tier]
+const SEND_BONUS := 2.0                     # allowance per tick, forever
+const WAVE_T := [0.0, 12.0, 14.0, 16.0, 18.0]
+const TOWER_COST := {"dart": 50, "sprinkler": 60}
+const REINFORCE_COST := [70, 120, 180]
+const SUPER_COST := {"whistle": 100, "bell": 120}
+const SUPER_CD := 90.0
+const KID_HP := 100.0
+const BOT_HP := 60.0
+const NAP := 5.0
+const NAP_LATE := 8.0
+const PIECE_HP := 200.0
+const TOWER_HP := 450.0
+const LUNCH_BACK := 10.0
+const LUNCH_BACK_LATE := 20.0
+
+# ------------------------------------------------------------------ layout (ax = distance from the middle line)
+const HOME := Vector2(45, 0)         # clubhouse centre / lunch pedestal
+const CLUB := 3.0                    # clubhouse half size
+const TABLE := Vector2(39, 5.5)      # picnic table: bring their lunch here
+const NAP_TENT := Vector2(50, 12)
+const PLOTS := [Vector2(35, 11), Vector2(39.5, 11), Vector2(44, 11), Vector2(35, -10.5), Vector2(39.5, -10.5), Vector2(44, -10.5)]
+const STORE := [Vector2(51.5, -6.0), Vector2(51.5, -2.0), Vector2(51.5, 2.0), Vector2(51.5, 6.0)]
+const TOWER_PLOTS := [[Vector2(31.5, 4.5), "dart"], [Vector2(31.5, -4.5), "sprinkler"], [Vector2(31.5, -12.0), "dart"], [Vector2(38.5, -1.5), "sprinkler"]]
+const PAD_REINFORCE := Vector2(49.5, -9.5)
+const PAD_WHISTLE := Vector2(49.5, -13.0)
+const PAD_BELL := Vector2(49.5, -16.5)
+const PAD_R := 0.9
+const ROAD_Z := 6.0
+const ALLEY_Z := -16.25
+const POOL := Vector2(0, -10.5)
+const POOL_R := 2.3
+const SANDBOX := Vector2(4.0, 5.0)    # half size, centred on the middle of the road
+
+# ------------------------------------------------------------------ toys
+const TREES := ["BLOCKS", "PLUSHIES", "SCIENCE KIT", "ARTS & CRAFTS"]
+const TREE_BLURB := ["sturdy, smash buildings", "cheap bouncy swarms", "robots and rockets", "fliers and glue"]
+const TREE_COLORS := [Color(0.98, 0.78, 0.2), Color(1.0, 0.6, 0.82), Color(0.4, 0.9, 0.62), Color(0.62, 0.78, 1.0)]
+const UNITS := [
+	[
+		{"name": "Brick Buddy", "hp": 60, "dmg": 8, "atk": "bonk", "arm": "hard", "spd": 2.2, "rng": 1.2, "cd": 1.0, "mass": 14, "size": Vector3(0.6, 0.6, 0.6), "sup": 1},
+		{"name": "Brick Lobber", "hp": 70, "dmg": 9, "atk": "smash", "arm": "hard", "spd": 2.0, "rng": 6.0, "cd": 2.0, "mass": 16, "size": Vector3(0.65, 0.8, 0.65), "sup": 2, "ranged": true},
+		{"name": "Brick Tank", "hp": 230, "dmg": 16, "atk": "smash", "arm": "hard", "spd": 1.5, "rng": 1.4, "cd": 1.4, "mass": 40, "size": Vector3(1.0, 0.8, 1.2), "sup": 3},
+		{"name": "BRICK GOLEM", "hp": 700, "dmg": 40, "atk": "smash", "arm": "hard", "spd": 1.4, "rng": 1.8, "cd": 1.6, "mass": 80, "size": Vector3(1.3, 2.0, 1.3), "sup": 6, "boss": true},
+	],
+	[
+		{"name": "Fluff Pup", "hp": 30, "dmg": 5, "atk": "bonk", "arm": "soft", "spd": 3.0, "rng": 1.0, "cd": 0.7, "mass": 6, "size": Vector3(0.5, 0.5, 0.5), "sup": 1, "n": 2, "small": true},
+		{"name": "Bouncy Bunny", "hp": 70, "dmg": 9, "atk": "bonk", "arm": "soft", "spd": 2.8, "rng": 1.1, "cd": 0.9, "mass": 9, "size": Vector3(0.6, 0.7, 0.6), "sup": 2, "hop": true},
+		{"name": "Healing Teddy", "hp": 130, "dmg": 4, "atk": "bonk", "arm": "soft", "spd": 2.0, "rng": 1.2, "cd": 1.0, "mass": 16, "size": Vector3(0.8, 0.9, 0.8), "sup": 3, "heal": 7.0},
+		{"name": "MEGA TEDDY", "hp": 900, "dmg": 25, "atk": "bonk", "arm": "soft", "spd": 1.5, "rng": 1.9, "cd": 1.4, "mass": 70, "size": Vector3(1.6, 1.9, 1.6), "sup": 6, "boss": true, "hug": true},
+	],
+	[
+		{"name": "Wind-up Robot", "hp": 55, "dmg": 9, "atk": "bonk", "arm": "elec", "spd": 2.2, "rng": 1.2, "cd": 0.9, "mass": 12, "size": Vector3(0.55, 0.75, 0.5), "sup": 1, "small": true},
+		{"name": "Soda Rocket", "hp": 45, "dmg": 45, "atk": "smash", "arm": "hard", "spd": 3.2, "rng": 7.0, "cd": 1.0, "mass": 8, "size": Vector3(0.4, 0.9, 0.4), "sup": 2, "ranged": true, "once": true},
+		{"name": "Magnet Tank", "hp": 210, "dmg": 12, "atk": "bonk", "arm": "elec", "spd": 1.6, "rng": 1.4, "cd": 1.2, "mass": 40, "size": Vector3(1.0, 0.7, 1.1), "sup": 3, "magnet": true},
+		{"name": "MECHA-DINO", "hp": 750, "dmg": 30, "atk": "smash", "arm": "elec", "spd": 1.5, "rng": 2.0, "cd": 1.8, "mass": 80, "size": Vector3(1.2, 1.8, 2.0), "sup": 6, "boss": true, "stomp": true},
+	],
+	[
+		{"name": "Paper Plane", "hp": 28, "dmg": 6, "atk": "pop", "arm": "fly", "spd": 4.0, "rng": 1.2, "cd": 0.8, "mass": 3, "size": Vector3(0.5, 0.25, 0.7), "sup": 1, "fly": 1.3, "small": true},
+		{"name": "Glue Gunner", "hp": 80, "dmg": 7, "atk": "squirt", "arm": "soft", "spd": 2.2, "rng": 5.0, "cd": 1.5, "mass": 12, "size": Vector3(0.6, 0.8, 0.6), "sup": 2, "ranged": true, "glue": true},
+		{"name": "Paper Crane", "hp": 40, "dmg": 8, "atk": "pop", "arm": "fly", "spd": 3.4, "rng": 1.5, "cd": 0.9, "mass": 3, "size": Vector3(0.5, 0.3, 0.6), "sup": 1, "n": 3, "fly": 2.4},
+		{"name": "ORIGAMI DRAGON", "hp": 600, "dmg": 30, "atk": "smash", "arm": "fly", "spd": 1.8, "rng": 4.0, "cd": 1.8, "mass": 40, "size": Vector3(1.4, 0.8, 2.2), "sup": 6, "boss": true, "fly": 3.2, "ranged": true},
+	],
+]
+## Damage multiplier: attack type -> armour type. "bldg" = walls and towers, "kid" = players.
+const MULT := {
+	"bonk": {"hard": 1.4, "soft": 1.0, "elec": 1.0, "fly": 0.25, "bldg": 0.5, "kid": 1.0},
+	"squirt": {"hard": 0.6, "soft": 1.5, "elec": 1.8, "fly": 1.0, "bldg": 0.3, "kid": 0.8},
+	"pop": {"hard": 0.5, "soft": 1.0, "elec": 0.8, "fly": 2.0, "bldg": 0.3, "kid": 0.8},
+	"smash": {"hard": 0.7, "soft": 0.6, "elec": 0.7, "fly": 0.4, "bldg": 2.0, "kid": 0.8},
+	"slap": {"hard": 0.8, "soft": 1.2, "elec": 1.0, "fly": 1.2, "bldg": 0.4, "kid": 1.0},
+}
+const HP_TEXT := ["", "[####-]", "[###--]", "[##---]", "[#----]"]
+const BOT_NAMES := ["Timmy", "Ava", "Bobby", "Zoe", "Max", "Lily", "Gus", "Ruby", "Ollie", "Mia", "Finn", "Ivy"]
+const SAD_ADJ := ["a soggy", "a squashed", "a lukewarm", "a suspicious", "a crustless", "a slightly licked", "a damp", "a very sad"]
+const SAD_FOOD := ["tuna sandwich", "PB&J", "banana", "juice box", "cheese stick", "pudding cup", "fish-stick wrap", "egg salad sandwich"]
+const SAD_DETAIL := ["and a damp napkin", "that has seen things", "and three cold fries", "and a note from Mom", "crushed flat",
+	"and a yogurt that exploded in transit", "with the crusts cut off wrong", "and half a carrot"]
+
+# ------------------------------------------------------------------ server state
+static var next_team_size := 0        # set by the lobby before loading (0 = default / command line)
+var team_size := 3
+var slots: Array = [[], []]           # per team: {pid, bot, name, tree, tier, funded, wallet, bonus, plot, fac, wave_t, waves}
+var pot := [0.0, 0.0]
+var pieces: Array = [[], []]          # per team: {pos, size, eid, hp, max, on}
+var piece_of := {}                    # eid -> [team, index]
+var lunch: Array = [null, null]
+var lunch_state := [0, 0]             # 0 home, 1 carried by the enemy, 2 dropped
+var lunch_drop_t := [0.0, 0.0]
+var lunch_carriers: Array = [[], []]
+var toys := {}                        # eid -> toy dict
+var supply := [0, 0]
+var towers: Array = [[null, null, null, null], [null, null, null, null]]   # per plot: {eid, kind, hp, max, cd}
+var batteries := {}                   # eid -> $ value
+var kid_hp := {}
+var kid_hurt := {}                    # pid -> clock of the last hit
+var reinforce := [0, 0]
+var super_cd: Array = [{"whistle": 0.0, "bell": 0.0}, {"whistle": 0.0, "bell": 0.0}]
+var frozen_until := [0.0, 0.0]        # this team's toys are frozen until...
+var bell_until := [0.0, 0.0]          # this team's toys charge until...
+var _clock := 0.0
+var _tick_t := TICK
+var _winner := -1
+var _win_by := 0
+var _win_text := ""
+var _bot_seq := 0
+var _prev_b := {}
+var _prev_cd := {}
+var _cs := {}                          # client state (also used by the host's own prompt)
+var _cs_t := 0.0
+var _recess := false
+var _supers_on := false
+var _banner := ""
+var _banner_t := 0.0
+var _tie_pieces := [0, 0]
+var _peak_toys := [0, 0]
+
+# results / awards (peer -> count)
+var thief_pid := 0
+var returns := {}
+var chipped := {}
+var repairs := {}
+var bot_kos := {}
+var drops := {}
+var toy_kills := {}
+var kid_kos := {}
+var spent := {}
+var walls_torn := [0, 0]
+var toys_made := [0, 0]
+var toys_broken := [0, 0]
+
+
+func _init() -> void:
+	title = "LUNCH WARS"
+	blurb = "Toy factories, two lanes, one lunch box. Pick a toy box, upgrade it, send armies,\nthen steal their LUNCH and carry it to your PICNIC TABLE."
+	time_left = MATCH_TIME
+	kill_y = -6.0
+	cam_dist = 12.0
+	cam_pitch = -34.0
+	cam_offset = Vector3(0, 30, 24)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--team-size="):
+			team_size = clampi(int(a.substr(12)), 1, 6)
+	if next_team_size > 0:
+		team_size = clampi(next_team_size, 1, 6)
+	if Net.lab == "lunch_6v6":
+		team_size = 6
+
+
+# ------------------------------------------------------------------ geometry (same on every peer)
+
+## RED (team 0) lives on -x and attacks toward +x.
+func _f(t: int) -> float:
+	return 1.0 if t == 0 else -1.0
+
+
+func _at(t: int, v: Vector2, y := 0.0) -> Vector3:
+	return Vector3(-_f(t) * v.x, y, v.y)
+
+
+func _near2(a: Vector3, b: Vector3, r: float) -> bool:
+	return Vector2(a.x - b.x, a.z - b.z).length_squared() < r * r
+
+
+func _on(p, t: int, v: Vector2, r := PAD_R) -> bool:
+	var pos: Vector3 = p.global_position
+	return _near2(pos, _at(t, v), r) and pos.y < 2.5
+
+
+## Which half a point is in: 0 = RED's side, 1 = BLUE's.
+func _side(pos: Vector3) -> int:
+	return 0 if pos.x < 0.0 else 1
+
+
+func _in_yard(pos: Vector3, t: int) -> bool:
+	return _side(pos) == t and absf(pos.x) > 30.0
+
+
+func _upgrade_pad(t: int, i: int) -> Vector2:
+	var pl: Vector2 = PLOTS[i]
+	return pl + Vector2(-1.15, -2.3 * signf(pl.y))
+
+
+func _send_pad(t: int, i: int) -> Vector2:
+	var pl: Vector2 = PLOTS[i]
+	return pl + Vector2(1.15, -2.3 * signf(pl.y))
+
+
+func _slot_pos(t: int, i: int) -> Vector3:
+	return pieces[t][i].pos
+
+
+## Clubhouse wall slots: 3 per side. Front faces the road (the middle one is the door).
+func _wall_layout() -> Array:
+	var out: Array = []
+	var fx := HOME.x - CLUB
+	var bx := HOME.x + CLUB
+	for z in [-2.0, 0.0, 2.0]:
+		out.append([Vector2(fx, z), Vector3(0.3, 2.2, 2.0), z == 0.0])
+	for z in [-2.0, 0.0, 2.0]:
+		out.append([Vector2(bx, z), Vector3(0.3, 2.2, 2.0), false])
+	for x in [HOME.x - 2.0, HOME.x, HOME.x + 2.0]:
+		out.append([Vector2(x, CLUB), Vector3(2.0, 2.2, 0.3), false])
+		out.append([Vector2(x, -CLUB), Vector3(2.0, 2.2, 0.3), false])
+	return out
+
+
+func _lane_pts(t: int, lane: int, off: float) -> Array:
+	var e := 1 - t
+	if lane == 0:
+		return [_at(t, Vector2(33, off * 0.5)), Vector3(0, 0, off), _at(e, Vector2(33, off * 0.5)), _at(e, Vector2(HOME.x - CLUB - 1.5, off * 0.4))]
+	return [_at(t, Vector2(33, ALLEY_Z + off * 0.3)), _at(e, Vector2(33, ALLEY_Z + off * 0.3)), _at(e, Vector2(40, -7)), _at(e, Vector2(HOME.x, -CLUB - 1.3))]
+
+
+func spawn_point(pid: int, idx: int) -> Vector3:
+	var t: int = teams.get(pid, idx % 2)
+	return _at(t, NAP_TENT + Vector2((idx % 3) * 1.3 - 1.3, (idx / 3 % 3) * 1.1 - 1.1), 1.2)
+
+
+func build_static() -> void:
+	Build.box(self, Vector3(112, 1, 38), Vector3(0, -0.5, -3), GRASS)
+	# Main road (asphalt) and the back alley (gravel).
+	Build.box(self, Vector3(62, 0.02, ROAD_Z * 2), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
+	Build.box(self, Vector3(62, 0.02, 4.5), Vector3(0, 0.01, ALLEY_Z), Color(0.5, 0.47, 0.42), Vector3.ZERO, false)
+	for i in 15:
+		Build.box(self, Vector3(1.6, 0.03, 0.15), Vector3(-28 + i * 4.0, 0.02, 0), Color(0.95, 0.85, 0.3), Vector3.ZERO, false)
+	var hedge := Color(0.2, 0.45, 0.18)
+	var hh := 1.7
+	# Hedges between the lanes (the alley has its own fences).
+	Build.box(self, Vector3(60, hh, 0.6), Vector3(0, hh * 0.5, ROAD_Z + 1.0), hedge)
+	for s in [-1.0, 1.0]:
+		Build.box(self, Vector3(24, hh, 0.6), Vector3(s * 18.0, hh * 0.5, -ROAD_Z - 1.0), hedge)
+		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 6.0, hh * 0.5, -10.5), hedge)       # playground sides
+		Build.box(self, Vector3(28.5, hh, 0.6), Vector3(s * 15.75, hh * 0.5, -14.0), hedge)   # alley north (gap in the middle)
+		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 30.0, hh * 0.5, -10.5), hedge)     # closes the block between road and alley
+		Build.box(self, Vector3(0.6, hh, 8.0), Vector3(s * 30.0, hh * 0.5, 11.0), hedge)      # north of the road
+		Build.box(self, Vector3(0.6, hh, 2.5), Vector3(s * 30.0, hh * 0.5, -19.75), hedge)    # south of the alley
+	Build.fence_wall(self, Vector3(60, 1.4, 0.2), Vector3(0, 0.7, ALLEY_Z - 2.25), Color(0.6, 0.5, 0.4))
+	# Outer fences.
+	Build.fence_wall(self, Vector3(110, 1.4, 0.2), Vector3(0, 0.7, 15.0))
+	Build.fence_wall(self, Vector3(110, 1.4, 0.2), Vector3(0, 0.7, -21.0))
+	Build.fence_wall(self, Vector3(0.2, 1.4, 36), Vector3(-55, 0.7, -3))
+	Build.fence_wall(self, Vector3(0.2, 1.4, 36), Vector3(55, 0.7, -3))
+	# Stuff in the blocked-off squares (visual only).
+	for s in [-1.0, 1.0]:
+		for i in 3:
+			Build.model(self, "nature/tree_oak", Vector3(s * (11.0 + i * 7.0), 0, 11.0), Vector3(0, 5, 0), i * 70.0)
+			Build.model(self, "nature/tree_default", Vector3(s * (12.0 + i * 6.5), 0, -10.5), Vector3(0, 4, 0), i * 50.0)
+	# The playground: sandbox on the road, kiddie pool in the pocket between the road and the alley.
+	Build.box(self, Vector3(SANDBOX.x * 2, 0.04, SANDBOX.y * 2), Vector3(0, 0.02, 0), Color(0.93, 0.83, 0.55), Vector3.ZERO, false)
+	Build.label(self, "SANDBOX (slow)", Vector3(0, 1.5, 3.5), 56, Color(0.95, 0.85, 0.6))
+	Build.cyl(self, POOL_R, 0.3, Vector3(POOL.x, 0.15, POOL.y), Color(0.3, 0.65, 0.95), Vector3.ZERO, false)
+	Build.label(self, "KIDDIE POOL\n(soaks toys, shorts robots)", Vector3(POOL.x, 2.0, POOL.y), 48, Color(0.7, 0.9, 1.0))
+	Build.label(self, "MAIN ROAD", Vector3(-15, 2.6, 0), 90, Color(1, 1, 1, 0.8))
+	Build.label(self, "MAIN ROAD", Vector3(15, 2.6, 0), 90, Color(1, 1, 1, 0.8))
+	Build.label(self, "BACK ALLEY (sneaky)", Vector3(0, 2.4, ALLEY_Z), 72, Color(0.95, 0.9, 0.75))
+	var gold := Color(1, 0.9, 0.4)
+	for t in 2:
+		var col: Color = TEAM_COLORS[t]
+		var tn: String = TEAM_NAMES[t]
+		# Yard ground tint.
+		Build.box(self, Vector3(24, 0.02, 34), _at(t, Vector2(43, -3), 0.012), col.lerp(GRASS, 0.82), Vector3.ZERO, false)
+		Build.label(self, tn + " CLUBHOUSE", _at(t, HOME, 4.2), 90, col)
+		# Lunch pedestal inside the clubhouse, and the floor.
+		Build.box(self, Vector3(CLUB * 2, 0.04, CLUB * 2), _at(t, HOME, 0.02), WOOD.lightened(0.2), Vector3.ZERO, false)
+		Build.cyl(self, 0.45, 0.8, _at(t, HOME, 0.4), WHITE)
+		# Picnic blanket: where you bring THEIR lunch. Flat (walk right onto it), checkered in team colours.
+		var tp := _at(t, TABLE)
+		for ix in 4:
+			for iz in 4:
+				var chk: Color = col if (ix + iz) % 2 == 0 else WHITE
+				Build.box(self, Vector3(0.9, 0.03, 0.9), tp + Vector3(-1.35 + ix * 0.9, 0.02, -1.35 + iz * 0.9), chk, Vector3.ZERO, false)
+		Build.model(self, "food/pie", tp + Vector3(0.9, 0.03, 0.9), Vector3(0.5, 0, 0))
+		Build.model(self, "food/soda-can", tp + Vector3(-1.0, 0.03, 1.0), Vector3(0, 0.25, 0))
+		Build.label(self, "%s PICNIC BLANKET\nbring THEIR lunch here!" % tn, tp + Vector3(0, 2.2, 0), 52, gold)
+		# Factory plots with their two pads.
+		for i in PLOTS.size():
+			var pl := _at(t, PLOTS[i])
+			Build.box(self, Vector3(3.0, 0.03, 3.0), pl + Vector3(0, 0.015, 0), Color(0.45, 0.32, 0.2), Vector3.ZERO, false)
+			_pad(_at(t, _upgrade_pad(t, i)), Color(0.4, 0.9, 0.4), "UPGRADE")
+			_pad(_at(t, _send_pad(t, i)), Color(1.0, 0.55, 0.2), "SEND")
+		# Toy store (pick your toy box).
+		Build.label(self, "TOY STORE\npick your toy box", _at(t, Vector2(53.5, 0), 3.2), 60, gold)
+		for i in 4:
+			_pad(_at(t, STORE[i]), TREE_COLORS[i], "%s\n%s" % [TREES[i], TREE_BLURB[i]], 40)
+		# Tower plots.
+		for tp2 in TOWER_PLOTS:
+			var ppos := _at(t, tp2[0])
+			Build.box(self, Vector3(2.0, 0.03, 2.0), ppos + Vector3(0, 0.015, 0), Color(0.5, 0.5, 0.55), Vector3.ZERO, false)
+			Build.label(self, "%s TOWER\nplot ($%d team)" % [str(tp2[1]).to_upper(), TOWER_COST[tp2[1]]], ppos + Vector3(0, 1.0, 0), 34, Color(0.85, 0.85, 0.9))
+		# Team pads.
+		_pad(_at(t, PAD_REINFORCE), Color(0.85, 0.7, 0.45), "REINFORCE WALLS\n(team pot)")
+		_pad(_at(t, PAD_WHISTLE), Color(0.95, 0.95, 0.4), "TEACHER'S WHISTLE\nfreeze their toys")
+		_pad(_at(t, PAD_BELL), Color(0.95, 0.5, 0.5), "RECESS BELL\nyour toys charge")
+		# Nap tent.
+		var nt := _at(t, NAP_TENT)
+		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
+		Build.label(self, "NAP TENT", nt + Vector3(0, 2.8, 0), 52, col.lightened(0.3))
+	Build.surround(self, Vector3(0, 0, -3), Vector2(55, 18), 23)
+
+
+func _pad(at: Vector3, c: Color, text: String, size := 44) -> void:
+	Build.cyl(self, PAD_R, 0.06, at + Vector3(0, 0.03, 0), c, Vector3.ZERO, false)
+	Build.label(self, text, at + Vector3(0, 1.6, 0), size, c.lightened(0.2))
+
+
+# ------------------------------------------------------------------ setup
+
+func server_start() -> void:
+	var humans := Net.players.size()
+	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, 6)
+	for t in 2:
+		for i in team_size:
+			slots[t].append(_new_slot(t, i))
+		_build_clubhouse(t)
+		_spawn_lunch(t)
+	pot = [20.0, 20.0]
+	_lab_setup()
+
+
+func _new_slot(t: int, i: int) -> Dictionary:
+	_bot_seq += 1
+	var bid := -_bot_seq
+	var nm: String = "Bot " + BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()]
+	teams[bid] = t
+	return {"pid": bid, "bot": true, "name": nm, "tree": -1, "tier": 0, "funded": 0.0, "wallet": 15.0, "bonus": 0.0,
+		"plot": i, "fac": 0, "wave_t": 4.0, "waves": 0, "body": false, "brain": {}}
+
+
+## A human gets a team the moment they spawn: the team with fewer humans, taking over one of its bots.
+func spawn_data(pid: int) -> Dictionary:
+	var s = _slot_of(pid)
+	if s == null:
+		var hn := [0, 0]
+		for t in 2:
+			for x in slots[t]:
+				if not x.bot:
+					hn[t] += 1
+		var t := 0 if hn[0] <= hn[1] else 1
+		s = _take_bot_slot(t, pid)
+		if s == null:
+			s = _take_bot_slot(1 - t, pid)
+		if s == null:
+			teams[pid] = t   # both teams full of people: a helper with no factory
+	var tt: int = teams.get(pid, 0)
+	return {"team": tt, "hat": TEAM_COLORS[tt]}
+
+
+func _take_bot_slot(t: int, pid: int):
+	for i in range(slots[t].size() - 1, -1, -1):
+		var s: Dictionary = slots[t][i]
+		if s.bot:
+			var old: int = s.pid
+			if game.players_by_peer.has(old):
+				game.despawn(game.players_by_peer[old].eid)
+			game.inputs.erase(old)
+			teams.erase(old)
+			s.pid = pid
+			s.bot = false
+			s.name = pname_of(pid)
+			s.brain = {}
+			teams[pid] = t
+			_refresh_factory(t, s)
+			if _clock > 0.0:
+				game.announce("%s took over %s's toy box" % [s.name, _bot_name_from(old)])
+			return s
+	if slots[t].size() < 6:
+		var s := _new_slot(t, slots[t].size())
+		teams.erase(s.pid)
+		s.pid = pid
+		s.bot = false
+		s.name = pname_of(pid)
+		teams[pid] = t
+		slots[t].append(s)
+		return s
+	return null
+
+
+func _bot_name_from(_pid: int) -> String:
+	return "a bot"
+
+
+func on_player_spawned(p) -> void:
+	kid_hp[p.peer_id] = BOT_HP if p.peer_id < 0 else KID_HP
+
+
+func _slot_of(pid: int):
+	for t in 2:
+		for s in slots[t]:
+			if s.pid == pid:
+				return s
+	return null
+
+
+func _slot_team(s: Dictionary) -> int:
+	return 0 if slots[0].has(s) else 1
+
+
+func pname_of(pid: int) -> String:
+	if pid < 0:
+		for t in 2:
+			for s in slots[t]:
+				if s.pid == pid:
+					return s.name
+		return "a bot"
+	return super.pname_of(pid)
+
+
+func _spawn_bot_body(t: int, s: Dictionary) -> void:
+	var pos := _at(t, NAP_TENT + Vector2(randf_range(-1.5, 1.5), randf_range(-1.2, 1.2)), 1.2)
+	var col := Color.from_hsv(randf(), 0.55, 0.9)
+	var p = game.spawn("player", pos, {"peer": s.pid, "name": s.name, "color": col, "look": "", "outfit": {}, "team": t, "hat": TEAM_COLORS[t]})
+	s.body = true
+	kid_hp[s.pid] = BOT_HP
+
+
+## Slots whose person left become bots; bot slots without a body get one.
+func _slots_tick() -> void:
+	for t in 2:
+		for s in slots[t]:
+			if not s.bot and s.pid > 0 and not game.players_by_peer.has(s.pid) and not Net.players.has(s.pid):
+				var was: String = s.name
+				_bot_seq += 1
+				s.pid = -_bot_seq
+				s.bot = true
+				s.name = "Bot " + BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()]
+				s.body = false
+				teams[s.pid] = t
+				_refresh_factory(t, s)
+				game.announce("%s left: %s takes over the toy box" % [was, s.name])
+			if s.bot and not game.players_by_peer.has(s.pid):
+				_spawn_bot_body(t, s)
+
+
+# ------------------------------------------------------------------ clubhouse and lunch
+
+func _piece_hp() -> float:
+	return PIECE_HP * (0.6 + 0.4 * team_size / 3.0) * (1.0 + 0.25 * 0)
+
+
+func _build_clubhouse(t: int) -> void:
+	var lay := _wall_layout()
+	for i in lay.size():
+		var l: Array = lay[i]
+		var pos := _at(t, l[0], 1.1)
+		var mx := _piece_hp()
+		pieces[t].append({"pos": pos, "size": l[1], "eid": 0, "hp": mx, "max": mx, "on": true, "door": l[2]})
+		_spawn_piece(t, i)
+
+
+func _spawn_piece(t: int, i: int) -> void:
+	var pc: Dictionary = pieces[t][i]
+	var col: Color = TEAM_COLORS[t].lerp(WALL, 0.55)
+	if pc.door:
+		col = WOOD
+	var e = game.spawn("prop", pc.pos, {"size": pc.size, "color": col, "frozen": true, "nograb": true, "mass": 15.0,
+		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "door" if pc.door else "wall"], "status": HP_TEXT, "label_h": 0.6, "friction": 0.8})
+	e.set_meta("piece", t)
+	pc.eid = e.eid
+	piece_of[e.eid] = [t, i]
+
+
+func _pieces_up(t: int) -> int:
+	var n := 0
+	for pc in pieces[t]:
+		if pc.on:
+			n += 1
+	return n
+
+
+func _hp_state(hp: float, mx: float) -> int:
+	if hp >= mx - 0.5:
+		return 0
+	return clampi(1 + int((1.0 - hp / mx) * 4.0), 1, 4)
+
+
+func _damage_piece(t: int, i: int, dmg: float, by_team: int) -> void:
+	var pc: Dictionary = pieces[t][i]
+	if not pc.on:
+		return
+	if _recess:
+		dmg *= 1.5
+	pc.hp -= dmg
+	var e = game.entities.get(pc.eid)
+	if e == null or not is_instance_valid(e):
+		return
+	e.state = _hp_state(pc.hp, pc.max)
+	if pc.hp <= 0.0:
+		pc.on = false
+		pc.hp = 0.0
+		e.state = 0
+		e.freeze = false
+		e.remove_meta("nograb")
+		var out: Vector3 = e.global_position - _at(t, HOME, 1.1)
+		out.y = 0.0
+		e.apply_central_impulse((out.normalized() * 3.5 + Vector3.UP * 2.5) * e.mass)
+		game.fx("poof", e.global_position, 1.2)
+		walls_torn[by_team] += 1
+		pot[by_team] += 15.0
+		game.announce("%s tore a %s off %s's clubhouse! (%d/%d left)" % [TEAM_NAMES[by_team], "door" if pc.door else "wall", TEAM_NAMES[t], _pieces_up(t), pieces[t].size()])
+
+
+## A team's loose wall, carried near any gap in its own clubhouse, snaps back in.
+func _repair_tick() -> void:
+	for eid in piece_of.keys():
+		var e = game.entities.get(eid)
+		var info: Array = piece_of[eid]
+		var t: int = info[0]
+		var pc: Dictionary = pieces[t][info[1]]
+		if pc.on or e == null or not is_instance_valid(e):
+			continue
+		var holder := 0
+		for p in players():
+			if p.grab_target == e and teams.get(p.peer_id, -1) == t:
+				holder = p.peer_id
+		if holder == 0:
+			continue
+		var best := -1
+		var bd := 2.0
+		for j in pieces[t].size():
+			var q: Dictionary = pieces[t][j]
+			if q.on:
+				continue
+			var d := Vector2(e.global_position.x - q.pos.x, e.global_position.z - q.pos.z).length()
+			if d < bd:
+				bd = d
+				best = j
+		if best < 0:
+			continue
+		for p in players():
+			if p.grab_target == e:
+				p._release()
+		# The piece takes the gap's place (pieces are interchangeable within a team).
+		var q: Dictionary = pieces[t][best]
+		if info[1] != best:
+			# The gap's own fallen piece (if any) now belongs to this piece's old gap.
+			var other: int = q.eid
+			pieces[t][info[1]].eid = other
+			if piece_of.has(other):
+				piece_of[other] = [t, info[1]]
+		piece_of.erase(eid)
+		game.despawn(eid)
+		q.max = _piece_hp() * (1.0 + 0.25 * reinforce[t])
+		q.hp = q.max * 0.6
+		q.on = true
+		_spawn_piece(t, best)
+		var ne = game.entities.get(q.eid)
+		if ne != null:
+			ne.state = _hp_state(q.hp, q.max)
+		repairs[holder] = repairs.get(holder, 0) + 1
+		game.fx("tape", q.pos, 1.2)
+		game.announce("%s taped a wall back on (%s %d/%d)" % [pname_of(holder), TEAM_NAMES[t], _pieces_up(t), pieces[t].size()])
+
+
+func _spawn_lunch(t: int) -> void:
+	var col: Color = TEAM_COLORS[t]
+	var tn: String = TEAM_NAMES[t]
+	lunch[t] = game.spawn("prop", _at(t, HOME, 1.1), {"parts": [
+		{"size": Vector3(0.8, 0.45, 0.5), "color": col},
+		{"size": Vector3(0.82, 0.08, 0.52), "offset": Vector3(0, 0.12, 0), "color": WHITE, "nocol": true},
+		{"size": Vector3(0.4, 0.1, 0.08), "offset": Vector3(0, 0.3, 0), "color": BLACK},
+	], "mass": 20.0, "fragility": 0.0, "name": tn + " LUNCH BOX", "friction": 0.9, "label_h": 0.9,
+		"status": [tn + "'S LUNCH", tn + "'S LUNCH: STOLEN!", tn + "'S LUNCH (dropped)"]})
+	lunch[t].set_meta("lunch", t)
+
+
+func _lunch_home(t: int) -> void:
+	var e = lunch[t]
+	for p in players():
+		if p.grab_target == e:
+			p._release()
+	reset_prop(e, _at(t, HOME, 1.1))
+	lunch_state[t] = 0
+	e.state = 0
+	lunch_carriers[t] = []
+
+
+func _lunch_tick(dt: float) -> void:
+	for t in 2:
+		var e = lunch[t]
+		if e == null or not is_instance_valid(e):
+			_spawn_lunch(t)
+			continue
+		var holders: Array = []
+		var own_touch := 0
+		for p in players():
+			var pt: int = teams.get(p.peer_id, -1)
+			if p.grab_target == e:
+				if pt == t:
+					own_touch = p.peer_id
+				else:
+					holders.append(p)
+		var pos: Vector3 = e.global_position
+		var home := _at(t, HOME, 1.1)
+		# Your own team can't run off with it: touching it sends it home.
+		if own_touch != 0:
+			if lunch_state[t] != 0:
+				returns[own_touch] = returns.get(own_touch, 0) + 1
+				game.announce("%s saved %s's lunch!" % [pname_of(own_touch), TEAM_NAMES[t]])
+			_lunch_home(t)
+			continue
+		if not holders.is_empty():
+			if lunch_state[t] != 1:
+				game.announce("%s HAS %s'S LUNCH! (%s)" % [TEAM_NAMES[1 - t], TEAM_NAMES[t], pname_of(holders[0].peer_id)], true)
+			lunch_state[t] = 1
+			e.state = 1
+			var ids: Array = []
+			for p in holders:
+				ids.append(p.peer_id)
+				# Heavy: the carrier walks slowly (two carriers share the load).
+				var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
+				p.apply_central_force(-hv * (1.6 if holders.size() == 1 else 0.5) * p.mass)
+			lunch_carriers[t] = ids
+		elif lunch_state[t] == 1:
+			lunch_state[t] = 2
+			e.state = 2
+			lunch_drop_t[t] = 0.0
+			for pid in lunch_carriers[t]:
+				drops[pid] = drops.get(pid, 0) + 1
+		# Scored? Their lunch on our picnic table.
+		var u := 1 - t
+		if lunch_state[t] != 0 and _near2(pos, _at(u, TABLE), 2.0) and pos.y < 3.0:
+			_winner = u
+			thief_pid = int(lunch_carriers[t][0]) if not lunch_carriers[t].is_empty() else 0
+			_win_text = "%s stole %s's lunch!" % [TEAM_NAMES[u], TEAM_NAMES[t]] + (" (%s carried it home)" % pname_of(thief_pid) if thief_pid != 0 else "")
+			game.announce(_win_text, true)
+			continue
+		if lunch_state[t] == 2:
+			lunch_drop_t[t] += dt
+			for p in players():
+				if teams.get(p.peer_id, -1) == t and p.knocked <= 0.0 and p.global_position.distance_to(pos) < 1.5:
+					returns[p.peer_id] = returns.get(p.peer_id, 0) + 1
+					game.announce("%s returned %s's lunch!" % [pname_of(p.peer_id), TEAM_NAMES[t]])
+					_lunch_home(t)
+					break
+			if lunch_state[t] == 2 and lunch_drop_t[t] > (LUNCH_BACK_LATE if _recess else LUNCH_BACK):
+				game.announce("%s's lunch went back home by itself" % TEAM_NAMES[t])
+				_lunch_home(t)
+		elif lunch_state[t] == 0 and pos.distance_to(home) > 1.5 and int(e.get_meta("grabbers", 0)) == 0:
+			reset_prop(e, home)
+
+
+# ------------------------------------------------------------------ factories and toys
+
+func _fac_parts(tree: int, t: int) -> Array:
+	var c: Color = TREE_COLORS[tree]
+	return [
+		{"size": Vector3(1.8, 1.2, 1.8), "color": c},
+		{"size": Vector3(1.9, 0.25, 1.9), "offset": Vector3(0, 0.7, 0), "color": TEAM_COLORS[t], "nocol": true},
+		{"shape": "cyl", "radius": 0.25, "height": 1.0, "offset": Vector3(0.5, 1.2, 0.5), "color": c.darkened(0.3), "nocol": true},
+	]
+
+
+func _refresh_factory(t: int, s: Dictionary) -> void:
+	if s.tree < 0:
+		return
+	if s.fac != 0:
+		game.despawn(s.fac)
+	var texts: Array = []
+	for k in 5:
+		texts.append("%s's %s\ntier %d" % [s.name, TREES[s.tree], k] if k > 0 else "")
+	var e = game.spawn("prop", _at(t, PLOTS[s.plot], 0.6), {"parts": _fac_parts(s.tree, t), "frozen": true, "nograb": true,
+		"mass": 50.0, "fragility": 0.0, "name": "%s's %s" % [s.name, TREES[s.tree]], "status": texts, "label_h": 1.6})
+	e.state = s.tier
+	s.fac = e.eid
+
+
+func _pick(t: int, s: Dictionary, tree: int) -> void:
+	if s.tree >= 0:
+		return
+	s.tree = tree
+	s.tier = 1
+	s.wave_t = 3.0
+	_refresh_factory(t, s)
+	game.fx("poof", _at(t, PLOTS[s.plot], 1.0), 1.5)
+	if not s.bot:
+		game.announce("%s picked %s" % [s.name, TREES[tree]])
+
+
+func _missing_tree(t: int) -> int:
+	var have := [0, 0, 0, 0]
+	for s in slots[t]:
+		if s.tree >= 0:
+			have[s.tree] += 1
+	var best := 0
+	for i in 4:
+		if have[i] < have[best] or (have[i] == have[best] and randf() < 0.3):
+			best = i
+	return best
+
+
+func _toy_parts(t: int, tree: int, u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	var c: Color = TREE_COLORS[tree]
+	var tc: Color = TEAM_COLORS[t]
+	var band := {"size": Vector3(s.x * 1.04, s.y * 0.2, s.z * 1.04), "offset": Vector3(0, -s.y * 0.05, 0), "color": tc, "nocol": true}
+	match tree:
+		0:
+			return [{"size": s, "color": c}, band,
+				{"shape": "cyl", "radius": s.x * 0.18, "height": 0.12, "offset": Vector3(s.x * 0.22, s.y * 0.55, s.z * 0.22), "color": c.lightened(0.2), "nocol": true},
+				{"shape": "cyl", "radius": s.x * 0.18, "height": 0.12, "offset": Vector3(-s.x * 0.22, s.y * 0.55, -s.z * 0.22), "color": c.lightened(0.2), "nocol": true}]
+		1:
+			return [{"shape": "sphere", "radius": s.y * 0.5, "color": c}, band,
+				{"shape": "sphere", "radius": s.y * 0.16, "offset": Vector3(s.x * 0.3, s.y * 0.45, 0), "color": c.darkened(0.15), "nocol": true},
+				{"shape": "sphere", "radius": s.y * 0.16, "offset": Vector3(-s.x * 0.3, s.y * 0.45, 0), "color": c.darkened(0.15), "nocol": true}]
+		2:
+			return [{"size": s, "color": c}, band,
+				{"shape": "cyl", "radius": 0.04, "height": 0.4, "offset": Vector3(0, s.y * 0.5 + 0.2, 0), "color": BLACK, "nocol": true},
+				{"shape": "sphere", "radius": 0.08, "offset": Vector3(0, s.y * 0.5 + 0.42, 0), "color": Color(1, 0.3, 0.2), "nocol": true}]
+		_:
+			if u.has("fly"):
+				return [{"size": Vector3(s.x * 0.4, s.y, s.z), "color": c},
+					{"size": Vector3(s.x * 1.8, 0.05, s.z * 0.55), "color": c.lightened(0.3), "nocol": true},
+					{"size": Vector3(s.x * 0.42, s.y * 0.3, s.z * 0.3), "offset": Vector3(0, 0, s.z * 0.45), "color": tc, "nocol": true}]
+			return [{"size": s, "color": c}, band,
+				{"shape": "cyl", "radius": 0.08, "height": 0.5, "offset": Vector3(0, 0, -s.z * 0.6), "rot": Vector3(90, 0, 0), "color": WHITE, "nocol": true}]
+
+
+func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
+	var u: Dictionary = UNITS[tree][tier - 1]
+	var d := {"parts": _toy_parts(t, tree, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
+		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "status": HP_TEXT, "label_h": u.size.y * 0.5 + 0.3}
+	var y: float = u.size.y * 0.5 + 0.05
+	if u.has("fly"):
+		d["gravity"] = 0.0
+		d["damp"] = 0.6
+		y = u.fly
+	var e = game.spawn("prop", Vector3(pos.x, y, pos.z), d)
+	var small: bool = u.get("small", false)
+	var lane := 1 if small and randf() < 0.4 else 0
+	var off := randf_range(-3.0, 3.0) if lane == 0 else randf_range(-1.0, 1.0)
+	toys[e.eid] = {"b": e, "t": t, "tree": tree, "tier": tier, "u": u, "hp": float(u.hp), "max": float(u.hp), "lane": lane,
+		"wp": 0, "pts": _lane_pts(t, lane, off), "cd": randf() * 0.5, "tgt": null, "re": 0.0, "owner": owner, "stuck": 0.0, "hop": randf() * 2.0}
+	e.set_meta("toy", t)
+	supply[t] += int(u.sup)
+	toys_made[t] += 1
+
+
+func _factories_tick(dt: float) -> void:
+	for t in 2:
+		for s in slots[t]:
+			if s.tree < 0:
+				continue
+			s.wave_t -= dt * (2.0 if _recess else 1.0)
+			if s.wave_t > 0.0:
+				continue
+			var tier: int = s.tier
+			if tier == 4 and s.waves % 3 != 2:
+				tier = 3      # the boss comes every third wave; tier 3 toys in between
+			var u: Dictionary = UNITS[s.tree][tier - 1]
+			var n: int = u.get("n", 1)
+			if supply[t] + int(u.sup) * n > SUPPLY_CAP:
+				s.wave_t = 1.0
+				continue
+			s.wave_t = WAVE_T[s.tier]
+			s.waves += 1
+			var base := _at(t, PLOTS[s.plot]) + Vector3(_f(t) * 1.6, 0, -signf(PLOTS[s.plot].y) * 1.6)
+			for k in n:
+				_spawn_toy(t, s.tree, tier, base + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), s.pid)
+
+
+func _send(t: int, s: Dictionary, payer: Dictionary) -> void:
+	var tier: int = mini(s.tier, 3)
+	var u: Dictionary = UNITS[s.tree][tier - 1]
+	var n: int = 3 * int(u.get("n", 1))
+	var base := _at(t, PLOTS[s.plot]) + Vector3(_f(t) * 1.6, 0, -signf(PLOTS[s.plot].y) * 1.6)
+	for k in n:
+		if supply[t] + int(u.sup) > SUPPLY_CAP + 10:
+			break
+		_spawn_toy(t, s.tree, tier, base + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), payer.pid)
+	payer.bonus += SEND_BONUS
+	game.fx("poof", base + Vector3.UP, 1.4)
+
+
+func _kill_toy(id: int, by_team: int, by_pid := 0, drop := true) -> void:
+	var d: Dictionary = toys[id]
+	toys.erase(id)
+	supply[d.t] = maxi(0, supply[d.t] - int(d.u.sup))
+	toys_broken[d.t] += 1
+	var e = d.b
+	if is_instance_valid(e):
+		game.fx("poof", e.global_position, 0.6 + 0.3 * d.tier)
+		if drop:
+			_battery(e.global_position, 2 + d.tier * (3 if d.u.get("boss", false) else 1))
+		game.despawn(e.eid)
+	if by_pid != 0:
+		toy_kills[by_pid] = toy_kills.get(by_pid, 0) + 1
+
+
+func _battery(pos: Vector3, value: int) -> void:
+	var big := value >= 10
+	var e = game.spawn("prop", Vector3(pos.x, 0.5, pos.z), {"parts": [
+		{"shape": "cyl", "radius": 0.16 if not big else 0.28, "height": 0.36 if not big else 0.5, "color": Color(0.2, 0.2, 0.22)},
+		{"shape": "cyl", "radius": 0.17 if not big else 0.29, "height": 0.12, "offset": Vector3(0, 0.1, 0), "color": Color(1, 0.85, 0.1), "nocol": true},
+	], "mass": 1.0, "fragility": 0.0, "nograb": true, "life": 30.0, "name": "$%d" % value})
+	batteries[e.eid] = value
+
+
+func _batteries_tick() -> void:
+	for id in batteries.keys():
+		var e = game.entities.get(id)
+		if e == null or not is_instance_valid(e):
+			batteries.erase(id)
+			continue
+		for p in players():
+			if p.knocked <= 0.0 and p.global_position.distance_to(e.global_position) < 1.3:
+				var s = _slot_of(p.peer_id)
+				if s != null:
+					s.wallet += batteries[id]
+				else:
+					pot[teams.get(p.peer_id, 0)] += batteries[id]
+				game.fx("tape", e.global_position, 0.5)
+				batteries.erase(id)
+				game.despawn(id)
+				break
+
+
+func _armor_of(tgt) -> String:
+	if tgt.has_meta("is_player"):
+		return "kid"
+	if toys.has(tgt.eid):
+		return toys[tgt.eid].u.arm
+	return "bldg"
+
+
+## What a toy wants to hit: the lunch thief first, then whatever is near.
+func _pick_target(d: Dictionary, pos: Vector3):
+	var t: int = d.t
+	var u: Dictionary = d.u
+	var e := 1 - t
+	var melee: bool = not u.get("ranged", false) and not u.has("fly")
+	if lunch_state[t] == 1:
+		for pid in lunch_carriers[t]:
+			var c = game.players_by_peer.get(pid)
+			if c != null and is_instance_valid(c) and c.global_position.distance_to(pos) < 25.0:
+				return c
+	var best = null
+	var bd := 1e9
+	var smash: bool = u.atk == "smash"
+	var toy_r: float = 5.0 if not u.get("ranged", false) else u.rng + 1.0
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t or not is_instance_valid(o.b):
+			continue
+		if melee and o.u.get("fly", 0.0) >= 2.0:
+			continue    # ground melee can't reach high fliers
+		var dd: float = o.b.global_position.distance_to(pos)
+		if dd < toy_r and dd + (4.0 if smash else 0.0) < bd:
+			bd = dd + (4.0 if smash else 0.0)
+			best = o.b
+	for p in players():
+		if teams.get(p.peer_id, -1) != e or p.knocked > 0.0 or _in_tent(p, e):
+			continue
+		var dd: float = p.global_position.distance_to(pos)
+		if dd < 4.5 and dd + 0.5 < bd:
+			bd = dd + 0.5
+			best = p
+	var sieging: bool = d.wp >= d.pts.size()
+	var bldg_r := 30.0 if sieging else (9.0 if smash else 6.0)
+	for i in 4:
+		var tw = towers[e][i]
+		if tw == null:
+			continue
+		var b = game.entities.get(tw.eid)
+		if b == null:
+			continue
+		var dd: float = b.global_position.distance_to(pos)
+		if dd < bldg_r and dd - (3.0 if smash else 0.0) < bd:
+			bd = dd - (3.0 if smash else 0.0)
+			best = b
+	if sieging or _near2(pos, _at(e, HOME), 12.0):
+		for i in pieces[e].size():
+			var pc: Dictionary = pieces[e][i]
+			if not pc.on:
+				continue
+			var dd: float = pc.pos.distance_to(pos) + (0.0 if pc.door else 1.0)
+			if dd < bldg_r and dd - (3.0 if smash else 0.0) < bd:
+				bd = dd - (3.0 if smash else 0.0)
+				best = game.entities.get(pc.eid)
+	return best
+
+
+func _valid_target(d: Dictionary, tgt) -> bool:
+	if tgt == null or not is_instance_valid(tgt):
+		return false
+	if tgt.has_meta("is_player"):
+		return tgt.knocked <= 0.0 and teams.get(tgt.peer_id, -1) == 1 - d.t
+	if tgt.has_meta("toy"):
+		return toys.has(tgt.eid)
+	if tgt.has_meta("piece"):
+		var info = piece_of.get(tgt.eid)
+		return info != null and pieces[info[0]][info[1]].on
+	return tgt.has_meta("tower")
+
+
+func _toys_tick(dt: float) -> void:
+	for id in toys.keys():
+		if not toys.has(id):
+			continue
+		var d: Dictionary = toys[id]
+		var e = d.b
+		if not is_instance_valid(e):
+			toys.erase(id)
+			supply[d.t] = maxi(0, supply[d.t] - int(d.u.sup))
+			continue
+		var u: Dictionary = d.u
+		var t: int = d.t
+		var pos: Vector3 = e.global_position
+		var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+		# Fliers hover at their height.
+		if u.has("fly"):
+			e.apply_central_force(Vector3(0, (float(u.fly) - pos.y) * 30.0 - e.linear_velocity.y * 6.0, 0) * e.mass)
+		# Kiddie pool: soaks soft toys, shorts robots.
+		if _near2(pos, Vector3(POOL.x, 0, POOL.y), POOL_R) and pos.y < 1.5:
+			var soak: float = {"elec": 25.0, "soft": 10.0}.get(u.arm, 3.0)
+			if _hurt_toy(id, soak * dt, -1):
+				continue
+		if int(e.get_meta("grabbers", 0)) > 0:
+			continue     # held by a kid: just dangles
+		if _clock < frozen_until[t]:
+			e.linear_velocity = Vector3(0, e.linear_velocity.y, 0)
+			continue
+		# Healing teddy.
+		if u.has("heal"):
+			for oid in toys:
+				var o: Dictionary = toys[oid]
+				if o.t == t and o.hp < o.max and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < 4.0:
+					o.hp = minf(o.max, o.hp + float(u.heal) * dt)
+					o.b.state = _hp_state(o.hp, o.max)
+			for p in players():
+				if teams.get(p.peer_id, -1) == t and p.global_position.distance_to(pos) < 4.0:
+					kid_hp[p.peer_id] = minf(_max_hp(p.peer_id), kid_hp.get(p.peer_id, KID_HP) + float(u.heal) * 0.6 * dt)
+		# Magnet tank: drags enemy toys (and a dropped lunch box) in.
+		if u.get("magnet", false):
+			for oid in toys:
+				var o: Dictionary = toys[oid]
+				if o.t != t and is_instance_valid(o.b):
+					var to: Vector3 = pos - o.b.global_position
+					if to.length() < 6.0 and to.length() > 1.2:
+						o.b.apply_central_force(Vector3(to.x, 0, to.z).normalized() * 6.0 * o.b.mass)
+			var lb = lunch[1 - t]
+			if lunch_state[1 - t] == 2 and is_instance_valid(lb) and lb.global_position.distance_to(pos) < 6.0:
+				var to2: Vector3 = pos - lb.global_position
+				lb.apply_central_force(Vector3(to2.x, 0, to2.z).normalized() * 8.0 * lb.mass)
+		d.cd -= dt
+		d.re -= dt
+		if d.re <= 0.0 or not _valid_target(d, d.tgt):
+			d.re = randf_range(0.3, 0.5)
+			d.tgt = _pick_target(d, pos)
+		var goal: Vector3
+		var tgt = d.tgt
+		var spd: float = u.spd * (1.8 if _clock < bell_until[t] else 1.0)
+		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y and not u.has("fly"):
+			spd *= 0.5
+		if e.has_meta("glued") and float(e.get_meta("glued")) > _clock:
+			spd *= 0.45
+		var stop := false
+		if _valid_target(d, tgt):
+			goal = tgt.global_position
+			var reach: float = float(u.rng) + (0.5 if tgt.has_meta("is_player") else _radius_of(tgt))
+			if _near2(pos, goal, reach) and absf(goal.y - pos.y) < 2.5 + (float(u.fly) if u.has("fly") else 0.0):
+				stop = true
+				if d.cd <= 0.0:
+					d.cd = float(u.cd)
+					_attack(id, d, tgt)
+					if not toys.has(id):
+						continue
+		else:
+			d.tgt = null
+			var pts: Array = d.pts
+			while d.wp < pts.size() and _near2(pos, pts[d.wp], 2.5):
+				d.wp += 1
+			if d.wp < pts.size():
+				goal = pts[d.wp]
+			else:
+				goal = _at(1 - t, HOME)
+		var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+		var want := Vector3.ZERO if stop or to.length() < 0.3 else to.normalized() * spd
+		e.apply_central_force((want - hv) * 8.0 * e.mass)
+		# Face where it walks.
+		var fwd: Vector3 = -e.global_basis.z
+		fwd.y = 0.0
+		if to.length() > 0.2 and fwd.length() > 0.1:
+			e.angular_velocity.y = clampf(fwd.normalized().signed_angle_to(to.normalized(), Vector3.UP) * 4.0, -4.0, 4.0)
+		# Stuck on a fence or a pile of toys: hop.
+		d.hop -= dt
+		if u.get("hop", false) and d.hop <= 0.0 and not stop:
+			d.hop = randf_range(1.2, 2.0)
+			e.apply_central_impulse(Vector3.UP * 4.5 * e.mass)
+		if not stop and want.length() > 0.5 and hv.length() < 0.3:
+			d.stuck += dt
+			if d.stuck > 1.5:
+				d.stuck = 0.0
+				var side := Vector3(-to.z, 0, to.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+				e.apply_central_impulse((Vector3.UP * 3.5 + side * 2.0) * e.mass)
+		else:
+			d.stuck = maxf(0.0, d.stuck - dt)
+
+
+func _radius_of(tgt) -> float:
+	if tgt.has_meta("piece") or tgt.has_meta("tower"):
+		return 1.1
+	if toys.has(tgt.eid):
+		var s: Vector3 = toys[tgt.eid].u.size
+		return maxf(s.x, s.z) * 0.5
+	return 0.5
+
+
+func _attack(id: int, d: Dictionary, tgt) -> void:
+	var u: Dictionary = d.u
+	var dmg: float = float(u.dmg) * float(MULT[u.atk][_armor_of(tgt)])
+	var pos: Vector3 = d.b.global_position
+	if u.get("ranged", false):
+		game.fx("boom" if u.atk == "smash" and (u.get("once", false) or u.get("boss", false)) else ("splat" if u.get("glue", false) else "poof"), tgt.global_position + Vector3.UP * 0.4, 0.6)
+	if u.get("stomp", false):
+		game.fx("boom", pos, 1.2)
+		for oid in toys.keys():
+			var o: Dictionary = toys[oid]
+			if o.t != d.t and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < 3.0 and o.b != tgt:
+				_hurt_toy(oid, dmg * 0.5, d.t, d.owner)
+	_deal(tgt, dmg, d.t, d.owner, pos, u)
+	if u.get("once", false) and toys.has(id):
+		_kill_toy(id, 1 - d.t, 0, false)
+
+
+## Damage anything: an enemy toy, kid, tower or clubhouse piece.
+func _deal(tgt, dmg: float, by_team: int, by_pid: int, from: Vector3, u := {}) -> void:
+	if tgt.has_meta("is_player"):
+		var push: Vector3 = tgt.global_position - from
+		push.y = 0.0
+		var big: bool = u.get("boss", false)
+		tgt.apply_central_impulse((push.normalized() * (3.0 if big else 1.5) + Vector3.UP * (2.0 if big else 0.8)) * tgt.mass)
+		if u.get("hug", false):
+			tgt.knock(1.5)
+		elif big:
+			tgt.knock(0.6)
+		_hurt_kid(tgt, dmg, by_team, by_pid)
+	elif tgt.has_meta("toy"):
+		var push2: Vector3 = tgt.global_position - from
+		push2.y = 0.0
+		tgt.apply_central_impulse((push2.normalized() * 1.5 + Vector3.UP * 0.6) * minf(tgt.mass, 30.0))
+		if u.get("glue", false):
+			tgt.set_meta("glued", _clock + 3.0)
+		_hurt_toy(tgt.eid, dmg, by_team, by_pid)
+	elif tgt.has_meta("piece"):
+		var info = piece_of.get(tgt.eid)
+		if info != null:
+			_damage_piece(info[0], info[1], dmg, by_team)
+	elif tgt.has_meta("tower"):
+		_damage_tower(tgt, dmg, by_team)
+
+
+## Returns true if the toy broke.
+func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
+	if not toys.has(id):
+		return true
+	var d: Dictionary = toys[id]
+	d.hp -= dmg
+	if d.hp <= 0.0:
+		_kill_toy(id, by_team, by_pid)
+		return true
+	d.b.state = _hp_state(d.hp, d.max)
+	return false
+
+
+func _max_hp(pid: int) -> float:
+	return BOT_HP if pid < 0 else KID_HP
+
+
+func _in_tent(p, t: int) -> bool:
+	return _near2(p.global_position, _at(t, NAP_TENT), 3.0)
+
+
+func _hurt_kid(p, dmg: float, by_team: int, by_pid: int) -> void:
+	var pid: int = p.peer_id
+	if teams.get(pid, -1) == by_team:
+		return
+	kid_hurt[pid] = _clock
+	kid_hp[pid] = kid_hp.get(pid, _max_hp(pid)) - dmg
+	if kid_hp[pid] > 0.0:
+		return
+	# Knocked out: drop everything, nap in the tent.
+	var t: int = teams.get(pid, 0)
+	_battery(p.global_position, 12 if pid < 0 else 6)
+	if pid < 0 and by_pid > 0:
+		bot_kos[by_pid] = bot_kos.get(by_pid, 0) + 1
+	if by_pid != 0:
+		kid_kos[by_pid] = kid_kos.get(by_pid, 0) + 1
+	game.fx("poof", p.global_position, 1.0)
+	p._release()
+	respawn(p, _at(t, NAP_TENT + Vector2(randf_range(-1.4, 1.4), randf_range(-1.0, 1.0)), 1.2))
+	p.knock(NAP_LATE if _recess else NAP)
+	kid_hp[pid] = _max_hp(pid)
+	if pid > 0:
+		game.announce("%s got knocked out (nap time)" % pname_of(pid))
+
+
+func _kids_tick(dt: float) -> void:
+	for p in players():
+		var pid: int = p.peer_id
+		if not kid_hp.has(pid):
+			kid_hp[pid] = _max_hp(pid)
+		# Heal at home when nobody has hit you for a bit.
+		if _clock - float(kid_hurt.get(pid, -10.0)) > 4.0 and _in_yard(p.global_position, teams.get(pid, 0)):
+			kid_hp[pid] = minf(_max_hp(pid), kid_hp[pid] + 6.0 * dt)
+		# Sandbox drags your feet.
+		var pos: Vector3 = p.global_position
+		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y:
+			var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
+			p.apply_central_force(-hv * 9.0 * p.mass)
+		# A new slap (slap_cd jumps up): hit toys, towers and walls in front.
+		var cd: float = p.slap_cd
+		if cd > float(_prev_cd.get(pid, 0.0)) + 0.1:
+			_kid_slap(p)
+		_prev_cd[pid] = cd
+
+
+func _kid_slap(p) -> void:
+	var t: int = teams.get(p.peer_id, -1)
+	if t < 0:
+		return
+	var c: Vector3 = p.global_position + p.facing * 0.8
+	var dmg := 14.0 if p.peer_id > 0 else 8.0
+	for id in toys.keys():
+		if not toys.has(id):
+			continue
+		var d: Dictionary = toys[id]
+		if d.t == t or not is_instance_valid(d.b):
+			continue
+		var bp: Vector3 = d.b.global_position
+		if _near2(bp, c, 1.0 + _radius_of(d.b)) and absf(bp.y - c.y) < 1.4:
+			_hurt_toy(id, dmg * float(MULT.slap[d.u.arm]), t, p.peer_id)
+	var e := 1 - t
+	for i in 4:
+		var tw = towers[e][i]
+		if tw != null:
+			var b = game.entities.get(tw.eid)
+			if b != null and _near2(b.global_position, c, 1.6):
+				_damage_tower(b, dmg * MULT.slap.bldg, t)
+	for i in pieces[e].size():
+		var pc: Dictionary = pieces[e][i]
+		if pc.on and _near2(pc.pos, c, 1.4):
+			_damage_piece(e, i, dmg * MULT.slap.bldg, t)
+
+
+func on_slap(a, b) -> void:
+	var ta: int = teams.get(a.peer_id, -1)
+	var tb: int = teams.get(b.peer_id, -1)
+	if ta >= 0 and tb >= 0 and ta != tb:
+		_hurt_kid(b, 15.0 if a.peer_id > 0 else 9.0, ta, a.peer_id)
+
+
+# ------------------------------------------------------------------ towers and team pads
+
+func _build_tower(t: int, i: int) -> void:
+	var kind: String = TOWER_PLOTS[i][1]
+	var col: Color = TEAM_COLORS[t]
+	var parts: Array
+	if kind == "dart":
+		parts = [{"size": Vector3(0.9, 2.2, 0.9), "color": Color(0.85, 0.85, 0.9)},
+			{"size": Vector3(1.2, 0.4, 1.2), "offset": Vector3(0, 1.2, 0), "color": col, "nocol": true},
+			{"shape": "cyl", "radius": 0.1, "height": 0.9, "offset": Vector3(0, 1.3, -0.5), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true}]
+	else:
+		parts = [{"shape": "cyl", "radius": 0.5, "height": 1.2, "color": Color(0.3, 0.6, 0.9)},
+			{"shape": "cyl", "radius": 0.8, "height": 0.15, "offset": Vector3(0, 0.7, 0), "color": col, "nocol": true},
+			{"shape": "cyl", "radius": 0.08, "height": 0.6, "offset": Vector3(0, 1.0, 0), "color": WHITE, "nocol": true}]
+	var y := 1.1 if kind == "dart" else 0.6
+	var e = game.spawn("prop", _at(t, TOWER_PLOTS[i][0], y), {"parts": parts, "frozen": true, "nograb": true, "mass": 50.0,
+		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "DART TOWER" if kind == "dart" else "SPRINKLER"], "status": HP_TEXT, "label_h": 1.2})
+	e.set_meta("tower", [t, i])
+	var mx := TOWER_HP * (0.6 + 0.4 * team_size / 3.0)
+	towers[t][i] = {"eid": e.eid, "kind": kind, "hp": mx, "max": mx, "cd": 0.5}
+
+
+func _damage_tower(b, dmg: float, by_team: int) -> void:
+	var ti: Array = b.get_meta("tower")
+	var tw = towers[ti[0]][ti[1]]
+	if tw == null or tw.eid != b.eid:
+		return
+	tw.hp -= dmg
+	b.state = _hp_state(tw.hp, tw.max)
+	if tw.hp <= 0.0:
+		towers[ti[0]][ti[1]] = null
+		game.fx("boom", b.global_position, 1.0)
+		game.despawn(b.eid)
+		pot[by_team] += 20.0
+		game.announce("%s smashed %s's %s" % [TEAM_NAMES[by_team], TEAM_NAMES[ti[0]], "dart tower" if tw.kind == "dart" else "sprinkler"])
+
+
+func _towers_tick(dt: float) -> void:
+	for t in 2:
+		for i in 4:
+			var tw = towers[t][i]
+			if tw == null:
+				continue
+			var b = game.entities.get(tw.eid)
+			if b == null:
+				towers[t][i] = null
+				continue
+			tw.cd -= dt
+			if tw.cd > 0.0:
+				continue
+			var pos: Vector3 = b.global_position
+			if tw.kind == "dart":
+				var best = null
+				var bd := 10.0
+				for id in toys:
+					var o: Dictionary = toys[id]
+					if o.t == t or not is_instance_valid(o.b):
+						continue
+					var dd: float = o.b.global_position.distance_to(pos) - (3.0 if o.u.has("fly") else 0.0)
+					if dd < bd:
+						bd = dd
+						best = o
+				if best != null:
+					tw.cd = 0.8
+					game.fx("poof", best.b.global_position, 0.35)
+					_hurt_toy(best.b.eid, 20.0 * float(MULT.pop[best.u.arm]), t)
+				else:
+					for p in players():
+						if teams.get(p.peer_id, -1) == 1 - t and p.knocked <= 0.0 and p.global_position.distance_to(pos) < 9.0:
+							tw.cd = 1.2
+							game.fx("poof", p.global_position, 0.35)
+							_hurt_kid(p, 6.0, t, 0)
+							break
+			else:
+				var hit := false
+				for id in toys.keys():
+					if not toys.has(id):
+						continue
+					var o: Dictionary = toys[id]
+					if o.t == t or not is_instance_valid(o.b):
+						continue
+					var to: Vector3 = o.b.global_position - pos
+					if to.length() < 5.0:
+						hit = true
+						var arm: String = o.u.arm
+						var mb = o.b
+						mb.apply_central_impulse((Vector3(to.x, 0, to.z).normalized() * 3.0 + Vector3.UP * 1.0) * minf(mb.mass, 30.0))
+						_hurt_toy(id, 18.0 * float(MULT.squirt[arm]), t)
+				for p in players():
+					var to2: Vector3 = p.global_position - pos
+					if teams.get(p.peer_id, -1) == 1 - t and to2.length() < 5.0:
+						hit = true
+						p.apply_central_impulse((Vector3(to2.x, 0, to2.z).normalized() * 4.0 + Vector3.UP * 2.0) * p.mass)
+						p.knock(0.5)
+				if hit:
+					tw.cd = 1.5
+					game.fx("splash", pos + Vector3.UP * 1.0, 1.6)
+
+
+func _super(t: int, kind: String) -> void:
+	super_cd[t][kind] = _clock + SUPER_CD
+	if kind == "whistle":
+		frozen_until[1 - t] = _clock + 5.0
+		_banner = "%s BLEW THE TEACHER'S WHISTLE! %s toys freeze" % [TEAM_NAMES[t], TEAM_NAMES[1 - t]]
+	else:
+		bell_until[t] = _clock + 15.0
+		_banner = "%s RANG THE RECESS BELL! %s toys charge" % [TEAM_NAMES[t], TEAM_NAMES[t]]
+	_banner_t = 4.0
+	game.announce(_banner, true)
+
+
+# ------------------------------------------------------------------ interact (pads)
+
+func _interact_tick() -> void:
+	for p in players():
+		var pid: int = p.peer_id
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		var pressed := b & ~int(_prev_b.get(pid, 0))
+		_prev_b[pid] = b
+		if (pressed & 8) and p.knocked <= 0.0 and p.grab_target == null:
+			_use(p)
+
+
+func _pay(s: Dictionary, amount: float) -> void:
+	s.wallet -= amount
+	spent[s.pid] = spent.get(s.pid, 0.0) + amount
+
+
+func _use(p) -> void:
+	var pid: int = p.peer_id
+	var t: int = teams.get(pid, -1)
+	if t < 0:
+		return
+	var me = _slot_of(pid)
+	# Toy store.
+	for i in 4:
+		if _on(p, t, STORE[i]):
+			if me != null and me.tree < 0:
+				_pick(t, me, i)
+			return
+	# Factory plots.
+	for s in slots[t]:
+		if s.tree < 0:
+			continue
+		if _on(p, t, _upgrade_pad(t, s.plot)):
+			if s.tier >= 4 or me == null:
+				return
+			var need: float = UP_COST[s.tier] - s.funded
+			var give := minf(need, floorf(me.wallet))
+			if give < 1.0:
+				return
+			_pay(me, give)
+			s.funded += give
+			if me != s:
+				chipped[pid] = chipped.get(pid, 0.0) + give
+			if s.funded >= UP_COST[s.tier] - 0.01:
+				s.funded = 0.0
+				s.tier += 1
+				s.wave_t = minf(s.wave_t, 2.0)
+				var fe = game.entities.get(s.fac)
+				if fe != null:
+					fe.state = s.tier
+				game.fx("poof", _at(t, PLOTS[s.plot], 1.5), 2.0)
+				game.announce("%s's %s is tier %d: %s%s" % [s.name, TREES[s.tree], s.tier, UNITS[s.tree][s.tier - 1].name, " (BOSS!)" if s.tier == 4 else ""], s.tier == 4)
+			return
+		if _on(p, t, _send_pad(t, s.plot)):
+			if me == null:
+				return
+			var cost: int = SEND_COST[s.tier]
+			if me.wallet >= cost:
+				_pay(me, cost)
+				_send(t, s, me)
+			return
+	# Towers.
+	for i in 4:
+		if _on(p, t, TOWER_PLOTS[i][0], 1.2) and towers[t][i] == null:
+			var cost2: float = TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _behind(t) else 1.0)
+			if pot[t] >= cost2:
+				pot[t] -= cost2
+				_build_tower(t, i)
+				game.announce("%s built a %s" % [pname_of(pid), "dart tower" if TOWER_PLOTS[i][1] == "dart" else "sprinkler"])
+			return
+	if _on(p, t, PAD_REINFORCE) and reinforce[t] < 3 and pot[t] >= REINFORCE_COST[reinforce[t]]:
+		pot[t] -= REINFORCE_COST[reinforce[t]]
+		reinforce[t] += 1
+		for pc in pieces[t]:
+			pc.max = _piece_hp() * (1.0 + 0.25 * reinforce[t])
+			if pc.on:
+				pc.hp = pc.max
+				var pe = game.entities.get(pc.eid)
+				if pe != null:
+					pe.state = 0
+		game.announce("%s reinforced %s's clubhouse (level %d): walls fixed up and tougher" % [pname_of(pid), TEAM_NAMES[t], reinforce[t]])
+		return
+	for k in [["whistle", PAD_WHISTLE], ["bell", PAD_BELL]]:
+		if _on(p, t, k[1]) and _supers_on and _clock >= super_cd[t][k[0]] and pot[t] >= SUPER_COST[k[0]]:
+			pot[t] -= SUPER_COST[k[0]]
+			_super(t, k[0])
+			return
+
+
+func _behind(t: int) -> bool:
+	return _pieces_up(t) < _pieces_up(1 - t) - 1
+
+
+# ------------------------------------------------------------------ economy
+
+func _allowance_tick(dt: float) -> void:
+	_tick_t -= dt
+	if _tick_t > 0.0:
+		return
+	_tick_t = TICK
+	for t in 2:
+		var n: int = maxi(1, slots[t].size())
+		for s in slots[t]:
+			var a: float = _allowance(t, s)
+			s.wallet += a * PERSONAL
+			pot[t] += a * (1.0 - PERSONAL)
+		if _behind(t):
+			pot[t] += 3.0 * (_pieces_up(1 - t) - _pieces_up(t))
+
+
+func _allowance(t: int, s: Dictionary) -> float:
+	var n: int = maxi(1, slots[t].size())
+	return TEAM_ALLOWANCE / n * (BOT_ALLOWANCE if s.bot else 1.0) * _econ + s.bonus
+
+
+# ------------------------------------------------------------------ bots
+## Bots are player bodies with fake inputs. Weaker (slower, less health, clumsy slaps), slow builders,
+## wander the lanes, defend and repair, return a dropped lunch, never steal.
+
+func _bots_tick(dt: float) -> void:
+	for t in 2:
+		for s in slots[t]:
+			if s.bot or (s.pid == 1 and _autopilot):
+				_bot(t, s, dt)
+
+
+func _bot(t: int, s: Dictionary, dt: float) -> void:
+	var p = game.players_by_peer.get(s.pid)
+	if p == null or not is_instance_valid(p):
+		return
+	var br: Dictionary = s.brain
+	if br.is_empty():
+		br.merge({"think": randf() * 1.0, "goal": p.global_position, "do": "", "tgt": null, "slap_t": 0.0, "pb": 0,
+			"pick_at": randf_range(3.0, 12.0), "lane": 0 if randf() < 0.75 else 1, "front": randf_range(-4, 2), "wander": 0.0})
+	var pos: Vector3 = p.global_position
+	var b := 0
+	br.think -= dt
+	if br.think <= 0.0:
+		br.think = randf_range(0.4, 0.8)
+		_bot_plan(t, s, p, br)
+	var goal: Vector3 = br.goal
+	var tgt = br.tgt
+	if br.do == "fight" and tgt != null and is_instance_valid(tgt):
+		goal = tgt.global_position
+	goal = _bot_route(pos, goal)
+	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+	var m := Vector2.ZERO
+	var close := 0.5 if br.do in ["pad", "repair_go", "lunch"] else 1.0
+	if to.length() > close:
+		m = Vector2(to.x, to.z).normalized() * (0.8 if s.bot else 1.0)
+	var aim: Vector3 = Vector3(to.x, 0, to.z).normalized() if to.length() > 0.1 else p.facing
+	# Stuck on a tower, a fence end or a pile of toys: sidestep and hop.
+	var hvb := Vector2(p.linear_velocity.x, p.linear_velocity.z).length()
+	if m.length() > 0.3 and hvb < 0.5 and p.knocked <= 0.0 and p.grab_target == null:
+		br.stuck = float(br.get("stuck", 0.0)) + dt
+	else:
+		br.stuck = maxf(0.0, float(br.get("stuck", 0.0)) - dt * 2.0)
+	if float(br.stuck) > 1.2:
+		br.stuck = 0.0
+		br.side_t = 0.9
+		br.side = Vector2(-m.y, m.x) * (1.0 if randf() < 0.5 else -1.0)
+	if float(br.get("side_t", 0.0)) > 0.0:
+		br.side_t -= dt
+		m = (br.side as Vector2 + m * 0.3).normalized() * 0.9
+		if (int(br.pb) & 1) == 0 and randf() < 0.1:
+			b |= 1
+	br.slap_t -= dt
+	match br.do:
+		"pad":
+			if (int(br.pb) & 8) == 0 and _near2(pos, br.goal, 0.75):
+				b |= 8
+				br.do = "done"
+				br.think = 0.5
+		"fight":
+			if tgt != null and is_instance_valid(tgt) and _near2(pos, tgt.global_position, 1.4) and br.slap_t <= 0.0:
+				br.slap_t = randf_range(0.9, 1.6) if s.bot else 0.6
+				aim = Vector3(to.x, 0, to.z).normalized() if to.length() > 0.05 else aim
+				if (int(br.pb) & 4) == 0:
+					b |= 4
+		"repair_go":
+			var pe = game.entities.get(int(br.get("piece", 0)))
+			if pe != null and is_instance_valid(pe) and _near2(pos, pe.global_position, 1.6):
+				b |= 2
+		"repair_carry":
+			b |= 2
+	br.pb = b
+	game.inputs[s.pid] = {"m": m, "r": m, "a": aim, "b": b}
+
+
+## Where a point is: a yard, the road, the alley, or the playground pocket between them.
+func _zone(p: Vector3) -> String:
+	if absf(p.x) >= 30.6:
+		return "yard0" if p.x < 0.0 else "yard1"
+	if p.z < -13.6:
+		return "alley"
+	if absf(p.x) < 6.0 and p.z < -6.6:
+		return "pocket"
+	return "road"
+
+
+## Next point to walk to on the way to goal: lanes join only at the yard mouths and the playground.
+func _bot_route(pos: Vector3, goal: Vector3) -> Vector3:
+	var a := _zone(pos)
+	var b := _zone(goal)
+	if a == b:
+		return _detour(pos, goal) if a.begins_with("yard") else goal
+	if a.begins_with("yard"):
+		var lane_z := ALLEY_Z if b == "alley" else clampf(goal.z, -4.5, 4.5)
+		if b.begins_with("yard") or b == "pocket":
+			lane_z = clampf(pos.z, -4.5, 4.5)
+		return _detour(pos, Vector3(signf(pos.x) * 29.0, 0, lane_z))
+	if b.begins_with("yard"):
+		if a == "pocket":
+			return Vector3(clampf(pos.x, -3.0, 3.0), 0, -4.0)
+		var z := ALLEY_Z if a == "alley" else clampf(pos.z, -4.5, 4.5)
+		return Vector3(signf(goal.x) * 32.0, 0, z)
+	match a:
+		"road":
+			if absf(pos.x) > 4.5:
+				return Vector3(clampf(pos.x, -3.0, 3.0), 0, clampf(pos.z, -4.0, 4.0))
+			return goal if b == "pocket" else Vector3(0, 0, -8.5)
+		"alley":
+			if absf(pos.x) > 1.0:
+				return Vector3(0, 0, ALLEY_Z)
+			return Vector3(0, 0, -9.0) if b == "road" else goal
+		_:
+			if b == "alley":
+				return Vector3(0, 0, -12.0) if absf(pos.x) > 1.0 else Vector3(0, 0, ALLEY_Z - 0.5)
+			return Vector3(clampf(pos.x, -3.0, 3.0), 0, -4.0)
+
+
+## Inside a yard: walk round the clubhouse instead of into it.
+func _detour(pos: Vector3, goal: Vector3) -> Vector3:
+	var side := _side(pos)
+	var c := _at(side, HOME)
+	var h := CLUB + 0.7
+	if absf(pos.x - c.x) < CLUB and absf(pos.z) < CLUB:
+		return goal    # inside (a thief): out through the gap
+	if not _seg_hits_box(Vector2(pos.x, pos.z), Vector2(goal.x, goal.z), Vector2(c.x, c.z), h):
+		return goal
+	var s := signf(pos.z + goal.z)
+	if s == 0.0:
+		s = 1.0
+	var zc := s * (CLUB + 1.4)
+	var c1 := Vector3(c.x - (CLUB + 1.4), 0, zc)
+	var c2 := Vector3(c.x + (CLUB + 1.4), 0, zc)
+	var near := c1 if absf(pos.x - c1.x) < absf(pos.x - c2.x) else c2
+	var far := c2 if near == c1 else c1
+	return far if _near2(pos, near, 1.2) else near
+
+
+func _seg_hits_box(a: Vector2, b: Vector2, c: Vector2, h: float) -> bool:
+	var lo := c - Vector2(h, h)
+	var hi := c + Vector2(h, h)
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	for k in 2:
+		var dk := d[k]
+		if absf(dk) < 1e-6:
+			if a[k] < lo[k] or a[k] > hi[k]:
+				return false
+			continue
+		var u0 := (lo[k] - a[k]) / dk
+		var u1 := (hi[k] - a[k]) / dk
+		if u0 > u1:
+			var tmp := u0
+			u0 = u1
+			u1 = tmp
+		t0 = maxf(t0, u0)
+		t1 = minf(t1, u1)
+		if t0 > t1:
+			return false
+	return true
+
+
+func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
+	var pos: Vector3 = p.global_position
+	br.tgt = null
+	# Picking a toy box.
+	if s.tree < 0:
+		if _clock > br.pick_at:
+			var tr := _missing_tree(t)
+			br.do = "pad"
+			br.goal = _at(t, STORE[tr])
+			br.pick_tree = tr
+		else:
+			br.do = "idle"
+			br.goal = pos
+		return
+	# Carrying a wall: take it to the nearest gap.
+	if p.grab_target != null and is_instance_valid(p.grab_target) and p.grab_target.has_meta("piece"):
+		var gap := _nearest_gap(t, pos)
+		if gap != Vector3.INF:
+			br.do = "repair_carry"
+			var dir := (gap - _at(t, HOME, 1.1))
+			dir.y = 0
+			br.goal = gap + dir.normalized() * 0.7
+			return
+	# Own lunch in trouble: chase the thief / touch it.
+	var lb = lunch[t]
+	if lunch_state[t] == 1:
+		for pid in lunch_carriers[t]:
+			var c = game.players_by_peer.get(pid)
+			if c != null and c.global_position.distance_to(pos) < 40.0:
+				br.do = "fight"
+				br.tgt = c
+				return
+	if lunch_state[t] == 2 and is_instance_valid(lb) and lb.global_position.distance_to(pos) < 45.0:
+		br.do = "lunch"
+		br.goal = lb.global_position
+		return
+	# Enemy toys at our clubhouse: defend.
+	var home := _at(t, HOME)
+	var threat = _nearest_enemy(t, home, 14.0)
+	if threat != null and pos.distance_to(home) < 40.0:
+		br.do = "fight"
+		br.tgt = threat
+		return
+	# Fallen walls near home: pick one up.
+	if randf() < 0.6 and _pieces_up(t) < pieces[t].size():
+		var best = null
+		var bd := 18.0
+		for eid in piece_of:
+			var info: Array = piece_of[eid]
+			if info[0] != t or pieces[t][info[1]].on:
+				continue
+			var pe = game.entities.get(eid)
+			if pe == null:
+				continue
+			var dd: float = pe.global_position.distance_to(pos)
+			if dd < bd and int(pe.get_meta("grabbers", 0)) == 0:
+				bd = dd
+				best = pe
+		if best != null:
+			br.do = "repair_go"
+			br.piece = best.eid
+			br.goal = best.global_position
+			return
+	# Something to slap right next to us: do that first.
+	var close_e = _nearest_enemy(t, pos, 4.0)
+	if close_e != null:
+		br.do = "fight"
+		br.tgt = close_e
+		return
+	# Shopping (slowly): upgrade when rich, sometimes send, sometimes a tower.
+	if br.do == "pad" and _clock < float(br.get("pad_until", 0.0)) and _pad_still_useful(t, s, br.goal):
+		return
+	br.pad_until = _clock + 18.0
+	var rich: float = 1.25 if s.bot else 1.0
+	if s.tier < 4 and s.wallet >= (UP_COST[s.tier] - s.funded) * rich and randf() < (0.5 if s.bot else 1.0):
+		br.do = "pad"
+		br.goal = _at(t, _upgrade_pad(t, s.plot))
+		return
+	var save: float = (UP_COST[s.tier] - s.funded) if s.tier < 4 else 0.0
+	if s.tier >= 2 and s.wallet >= SEND_COST[s.tier] + save * 0.8 and randf() < (0.08 if s.bot else 0.25):
+		br.do = "pad"
+		br.goal = _at(t, _send_pad(t, s.plot))
+		return
+	if pot[t] >= 90.0 and randf() < 0.15:
+		for i in 4:
+			if towers[t][i] == null:
+				br.do = "pad"
+				br.goal = _at(t, TOWER_PLOTS[i][0])
+				return
+	if reinforce[t] < 3 and pot[t] >= REINFORCE_COST[reinforce[t]] + 30.0 and _pieces_up(t) >= pieces[t].size() - 1 and _walls_hurt(t) and randf() < 0.2:
+		br.do = "pad"
+		br.goal = _at(t, PAD_REINFORCE)
+		return
+	if _supers_on and randf() < 0.2:
+		if _clock >= super_cd[t].whistle and pot[t] >= SUPER_COST.whistle + 20 and _nearest_enemy_toy_count(t, _at(t, HOME), 16.0) >= 5:
+			br.do = "pad"
+			br.goal = _at(t, PAD_WHISTLE)
+			return
+		if _clock >= super_cd[t].bell and pot[t] >= SUPER_COST.bell + 20 and supply[t] >= 18:
+			br.do = "pad"
+			br.goal = _at(t, PAD_BELL)
+			return
+	# Fight in the lane: near our toys' front, slap the nearest enemy thing.
+	var near = _nearest_enemy(t, pos, 9.0)
+	if near != null:
+		br.do = "fight"
+		br.tgt = near
+		return
+	br.do = "walk"
+	br.wander -= 0.6
+	if br.wander <= 0.0:
+		br.wander = randf_range(6.0, 14.0)
+		br.lane = 0 if randf() < 0.75 else 1
+		br.front = randf_range(-6.0, 6.0)
+	var fx: float = _front_x(t, br.lane) + _f(t) * 1.5 + br.front * 0.5
+	fx = clampf(fx, -27.0, 27.0)
+	br.goal = Vector3(fx, 0, randf_range(-3, 3) if br.lane == 0 else ALLEY_Z)
+
+
+func _pad_still_useful(t: int, s: Dictionary, goal: Vector3) -> bool:
+	for i in 4:
+		if _near2(goal, _at(t, TOWER_PLOTS[i][0]), 0.5):
+			return towers[t][i] == null
+	if _near2(goal, _at(t, _upgrade_pad(t, s.plot)), 0.5):
+		return s.tier < 4 and s.wallet >= 1.0
+	return true
+
+
+func _walls_hurt(t: int) -> bool:
+	var lost := 0.0
+	for pc in pieces[t]:
+		lost += pc.max - pc.hp
+	return lost > _piece_hp() * 1.5
+
+
+func _nearest_enemy_toy_count(t: int, pos: Vector3, r: float) -> int:
+	var n := 0
+	for id in toys:
+		var d: Dictionary = toys[id]
+		if d.t != t and is_instance_valid(d.b) and _near2(d.b.global_position, pos, r):
+			n += 1
+	return n
+
+
+## How far this team's toys have pushed (x), per lane. Defaults to just past the middle.
+func _front_x(t: int, lane: int) -> float:
+	var best := -_f(t) * 8.0
+	for id in toys:
+		var d: Dictionary = toys[id]
+		if d.t == t and d.lane == lane and is_instance_valid(d.b):
+			var x: float = d.b.global_position.x
+			if (x - best) * _f(t) > 0.0:
+				best = x
+	return best
+
+
+func _nearest_enemy(t: int, pos: Vector3, r: float):
+	var best = null
+	var bd := r
+	for id in toys:
+		var d: Dictionary = toys[id]
+		if d.t == t or not is_instance_valid(d.b) or float(d.u.get("fly", 0.0)) >= 2.0:
+			continue
+		var dd: float = d.b.global_position.distance_to(pos)
+		if dd < bd:
+			bd = dd
+			best = d.b
+	for p in players():
+		if teams.get(p.peer_id, -1) == 1 - t and p.knocked <= 0.0:
+			var dd: float = p.global_position.distance_to(pos) + 1.5
+			if dd < bd:
+				bd = dd
+				best = p
+	return best
+
+
+func _nearest_gap(t: int, pos: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var bd := 1e9
+	for pc in pieces[t]:
+		if pc.on:
+			continue
+		var dd: float = pc.pos.distance_to(pos)
+		if dd < bd:
+			bd = dd
+			best = pc.pos
+	return best
+
+
+# ------------------------------------------------------------------ the loop
+
+var _econ := 1.0
+var _autopilot := false
+var _quiet := false        # labs: no bots moving, no toys
+
+
+func server_tick(dt: float) -> void:
+	_clock += dt
+	if Net.lab.begins_with("lunch"):
+		_lab_tick(dt)    # first, so scripted inputs are seen by the pads this tick
+	if _winner < 0:
+		time_left = maxf(0.0, time_left - dt)
+	_slots_tick()
+	if not _recess and time_left <= RECESS_LEFT:
+		_recess = true
+		_banner = "SUDDEN RECESS! Toys spawn twice as fast, walls are weaker"
+		_banner_t = 5.0
+		game.announce(_banner, true)
+	if not _supers_on and time_left <= SUPER_LEFT:
+		_supers_on = true
+		game.announce("Super weapons unlocked: TEACHER'S WHISTLE and RECESS BELL (team pads)", true)
+	# Pick phase: anyone without a toy box by the end gets one.
+	if _clock > PICK_TIME and not _quiet:
+		for t in 2:
+			for s in slots[t]:
+				if s.tree < 0:
+					_pick(t, s, _missing_tree(t))
+					if not s.bot:
+						game.announce("%s got %s (pick faster next time!)" % [s.name, TREES[s.tree]])
+	if not _quiet:
+		_bots_tick(dt)
+	_interact_tick()
+	_allowance_tick(dt)
+	if not _quiet:
+		_factories_tick(dt)
+	_toys_tick(dt)
+	_towers_tick(dt)
+	_kids_tick(dt)
+	_batteries_tick()
+	_repair_tick()
+	_lunch_tick(dt)
+	_banner_t -= dt
+	for t in 2:
+		_peak_toys[t] = maxi(_peak_toys[t], supply[t])
+	_cs_t -= dt
+	if _cs_t <= 0.0:
+		_cs_t = 0.25
+		_cs = _client_state()
+		for pid in Net.players.keys():
+			if pid != 1:
+				rpc_id(pid, "_c_state", _cs)
+
+
+func is_over() -> bool:
+	if Net.lab.begins_with("lunch") and not _lab_done:
+		return false
+	return _winner >= 0 or time_left == 0.0
+
+
+func on_player_fell(p) -> void:
+	var t: int = teams.get(p.peer_id, 0)
+	respawn(p, _at(t, NAP_TENT, 1.2))
+
+
+func on_prop_fell(prop) -> void:
+	if prop.has_meta("piece"):
+		var t: int = prop.get_meta("piece")
+		reset_prop(prop, _at(t, HOME + Vector2(-CLUB - 2.0, 0), 1.0))
+		return
+	if prop.has_meta("lunch"):
+		_lunch_home(int(prop.get_meta("lunch")))
+		return
+	if toys.has(prop.eid):
+		_kill_toy(prop.eid, 1 - toys[prop.eid].t)
+		return
+	super.on_prop_fell(prop)
+
+
+func _exit_tree() -> void:
+	if game == null:
+		return
+	for k in game.inputs.keys():
+		if int(k) < 0:
+			game.inputs.erase(k)
+
+
+# ------------------------------------------------------------------ HUD, client state, prompts
+
+func hud() -> Dictionary:
+	var lines: Array = []
+	for t in 2:
+		lines.append("%s%s walls %d/%d  toys %d  pot $%d" % [TEAM_NAMES[t], " " if t == 0 else "", _pieces_up(t), pieces[t].size(), supply[t], int(pot[t])])
+	lines.append("allowance in %d s" % ceili(_tick_t))
+	if _clock < PICK_TIME:
+		lines.append("PICK A TOY BOX! (%d s)" % ceili(PICK_TIME - _clock))
+	elif _recess:
+		lines.append("SUDDEN RECESS!")
+	var center := ""
+	for t in 2:
+		if lunch_state[t] == 1:
+			center = "%s HAS %s'S LUNCH!" % [TEAM_NAMES[1 - t], TEAM_NAMES[t]]
+		elif lunch_state[t] == 2 and center == "":
+			center = "%s'S LUNCH IS ON THE GROUND!" % TEAM_NAMES[t]
+	if center == "" and _banner_t > 0.0:
+		center = _banner
+	return {"title": title, "timer": time_left, "lines": lines, "center": center}
+
+
+func _client_state() -> Dictionary:
+	var me := {}
+	var plots := [[], []]
+	for t in 2:
+		for i in PLOTS.size():
+			plots[t].append([])
+		for s in slots[t]:
+			me[s.pid] = [int(s.wallet), int(_allowance(t, s)), s.tree, s.tier]
+			if s.plot < PLOTS.size():
+				plots[t][s.plot] = [s.name, s.tree, s.tier, int(s.funded), s.pid]
+	var tw := [[], []]
+	for t in 2:
+		for i in 4:
+			tw[t].append(towers[t][i] != null)
+	var sup := [[], []]
+	for t in 2:
+		for k in ["whistle", "bell"]:
+			sup[t].append(-1 if not _supers_on else maxi(0, ceili(super_cd[t][k] - _clock)))
+	return {"me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
+		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate()}
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _c_state(d: Dictionary) -> void:
+	_cs = d
+
+
+func prompt_for(p) -> String:
+	if _cs.is_empty():
+		return ""
+	var t: int = p.team
+	if t < 0:
+		return ""
+	var mine: Array = _cs.me.get(p.peer_id, [])
+	var wal := "$%d (+%d every 10 s)" % [mine[0], int(mine[1] * PERSONAL)] if not mine.is_empty() else ""
+	var tree: int = mine[2] if not mine.is_empty() else -1
+	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
+	if held != null and is_instance_valid(held):
+		if held.has_meta("lunch") or str(held.get("pname")).ends_with("LUNCH BOX"):
+			if str(held.get("pname")).begins_with(TEAM_NAMES[1 - t]):
+				return "=RUN IT TO YOUR PICNIC BLANKET! (heavy; a slap makes you drop it)"
+		if str(held.get("pname")).begins_with(TEAM_NAMES[t]) and (str(held.get("pname")).ends_with("wall") or str(held.get("pname")).ends_with("door")):
+			return "Carry it to a GAP in your clubhouse: it snaps in by itself"
+	var pot_t: int = _cs.pot[t]
+	for i in 4:
+		if _on(p, t, STORE[i]):
+			if tree < 0:
+				return "{use} PICK %s (%s)   %s" % [TREES[i], TREE_BLURB[i], wal]
+			return "You already have %s   %s" % [TREES[tree], wal]
+	var plots: Array = _cs.plots[t]
+	for i in plots.size():
+		var pl: Array = plots[i]
+		if pl.is_empty() or int(pl[1]) < 0:
+			continue
+		var whose: String = "your" if int(pl[4]) == p.peer_id else "%s's" % pl[0]
+		var tier: int = pl[2]
+		if _on(p, t, _upgrade_pad(t, i)):
+			if tier >= 4:
+				return "%s %s is maxed (tier 4)   %s" % [whose.capitalize(), TREES[pl[1]], wal]
+			var cost: int = UP_COST[tier]
+			return "{use} put money toward %s tier %d: %s ($%d/$%d)   %s" % [whose, tier + 1, UNITS[pl[1]][tier].name, pl[3], cost, wal]
+		if _on(p, t, _send_pad(t, i)):
+			var st: int = mini(tier, 3)
+			return "{use} SEND 3x %s now ($%d, +$%d allowance for the rest of the game)   %s" % [UNITS[pl[1]][st - 1].name, SEND_COST[tier], int(SEND_BONUS * PERSONAL), wal]
+	for i in 4:
+		if _on(p, t, TOWER_PLOTS[i][0], 1.2):
+			if _cs.tw[t][i]:
+				return "Your %s guards this plot   %s" % ["dart tower" if TOWER_PLOTS[i][1] == "dart" else "sprinkler", wal]
+			var c: int = int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0))
+			return "{use} build a %s ($%d from the team pot, $%d in it)" % ["DART TOWER (anti-air)" if TOWER_PLOTS[i][1] == "dart" else "SPRINKLER (soaks + knockback)", c, pot_t]
+	if _on(p, t, PAD_REINFORCE):
+		var lv: int = _cs.rf[t]
+		if lv >= 3:
+			return "Walls fully reinforced"
+		return "{use} REINFORCE + fix all walls ($%d team pot, $%d in it)" % [REINFORCE_COST[lv], pot_t]
+	for k in [[0, PAD_WHISTLE, "TEACHER'S WHISTLE: freeze their toys 5 s", "whistle"], [1, PAD_BELL, "RECESS BELL: your toys charge 15 s", "bell"]]:
+		if _on(p, t, k[1]):
+			var cdv: int = _cs.sup[t][k[0]]
+			if cdv < 0:
+				return "%s unlocks 8 minutes in" % k[2]
+			if cdv > 0:
+				return "%s: ready in %d s" % [k[2], cdv]
+			return "{use} %s ($%d team pot, $%d in it)" % [k[2], SUPER_COST[k[3]], pot_t]
+	if tree < 0 and _cs.pick:
+		return "Go to the TOY STORE behind your clubhouse and pick a toy box ({use} on a pad)   %s" % wal
+	if _cs.ls[1 - t] == 0:
+		return "%s   {slap} toys for batteries. Break their walls, steal their LUNCH." % wal
+	return wal
+
+
+# ------------------------------------------------------------------ results
+
+func _sad_lunch() -> String:
+	return "%s %s %s" % [SAD_ADJ[randi() % SAD_ADJ.size()], SAD_FOOD[randi() % SAD_FOOD.size()], SAD_DETAIL[randi() % SAD_DETAIL.size()]]
+
+
+func _humans(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		if int(k) > 0:
+			out[k] = d[k]
+	return out
+
+
+func results_text() -> String:
+	var lines: Array = []
+	var w := _winner
+	if w < 0:
+		var a := _pieces_up(0)
+		var b := _pieces_up(1)
+		_tie_pieces = [a, b]
+		w = 0 if a > b else (1 if b > a else -1)
+		if w >= 0:
+			lines.append("THE BELL! %s WINS with more clubhouse standing (%d vs %d)" % [TEAM_NAMES[w], maxi(a, b), mini(a, b)])
+		else:
+			lines.append("THE BELL! A DRAW (%d walls each). Everyone eats their own sad lunch." % a)
+	else:
+		lines.append("%s WINS! %s" % [TEAM_NAMES[w], _win_text])
+		lines.append("%s stole: %s." % [TEAM_NAMES[w], _sad_lunch()])
+	if w >= 0:
+		var ids: Array = []
+		for pid in team_ids(w):
+			if pid > 0:
+				ids.append(pid)
+		note_all(ids, "Lunch Wars win")
+	lines.append("Toys made: RED %d, BLUE %d.  Walls torn off: RED %d, BLUE %d" % [toys_made[0], toys_made[1], walls_torn[0], walls_torn[1]])
+	lines.append("")
+	if thief_pid > 0:
+		lines.append("Lunch thief: %s" % pname_of(thief_pid))
+		note(thief_pid, "Lunch thief", "fame")
+	award(lines, _humans(returns), "Recess monitor: %s (%d lunch returns)")
+	var inc := {}
+	for t in 2:
+		for s in slots[t]:
+			if not s.bot:
+				inc[s.pid] = _allowance(t, s)
+	award(lines, inc, "Tycoon: %s ($%d allowance)")
+	award(lines, _humans(chipped), "Generous: %s ($%d chipped in)")
+	award(lines, _humans(repairs), "Contractor: %s (%d walls taped back on)")
+	award(lines, _humans(bot_kos), "Bot bully: %s (%d bots knocked out)")
+	award(lines, _humans(toy_kills), "Toy breaker: %s (%d toys)")
+	award(lines, _humans(drops), "Dropped the lunch: %s (%d times)", "shame")
+	return "\n".join(PackedStringArray(lines))
+
+
+# ------------------------------------------------------------------ labs (headless tests)
+
+var _lab_done := false
+var _lab_phase := 0
+var _lab_clk := 0.0
+var _lab_x := {}
+
+
+func _lab_setup() -> void:
+	if not Net.lab.begins_with("lunch"):
+		return
+	_lab_done = false
+	match Net.lab:
+		"lunch", "lunch_bots":
+			_autopilot = true
+			_econ = 4.0
+			time_left = 150.0 if Net.lab == "lunch_bots" else 90.0
+		"lunch_6v6":
+			_autopilot = true
+			_econ = 4.0
+			time_left = 60.0
+		_:
+			_quiet = true
+
+
+func _lab_tick(dt: float) -> void:
+	_lab_clk += dt
+	var host = game.players_by_peer.get(1)
+	match Net.lab:
+		"lunch", "lunch_bots":
+			lab_m["toys_now"] = supply[0] + supply[1]
+			if OS.has_environment("LW_DEBUG") and fmod(_clock, 10.0) < dt:
+				var hist := {}
+				var xs: Array = []
+				for t in 2:
+					for s in slots[t]:
+						var br: Dictionary = s.brain
+						hist[br.get("do", "?")] = hist.get(br.get("do", "?"), 0) + 1
+						var bp = game.players_by_peer.get(s.pid)
+						if bp != null:
+							xs.append("%d:%.0f,%.0f/%d" % [t, bp.global_position.x, bp.global_position.z, int(kid_hp.get(s.pid, 0))])
+				print("DBG t=%.0f do=%s kids=%s sup=%s pot=%s" % [_clock, hist, " ".join(PackedStringArray(xs)), supply, pot])
+			if time_left <= 0.0 or _winner >= 0:
+				var tiers: Array = []
+				for t in 2:
+					for s in slots[t]:
+						tiers.append(s.tier)
+				lab_m["tiers"] = tiers
+				lab_m["made"] = toys_made.duplicate()
+				lab_m["broken"] = toys_broken.duplicate()
+				lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
+				lab_m["peak"] = _peak_toys.duplicate()
+				lab_m["kos"] = kid_kos.size()
+				lab_m["repairs"] = repairs.values().reduce(func(a, b): return a + b, 0)
+				lab_m["towers"] = 8 - towers[0].count(null) - towers[1].count(null)
+				lab_m["reinforce"] = reinforce.duplicate()
+				lab_m["pot"] = [int(pot[0]), int(pot[1])]
+				lab_m["t"] = _clock
+				_lab_done = true
+				lab_report()
+		"lunch_6v6":
+			var us := Time.get_ticks_usec()
+			lab_m["_n"] = lab_m.get("_n", 0) + 1
+			if _lab_clk > 1.0 and _lab_phase == 0:
+				_lab_phase = 1
+				for t in 2:
+					for s in slots[t]:
+						if s.tree < 0:
+							_pick(t, s, _missing_tree(t))
+						s.tier = 3
+			if time_left <= 0.0:
+				lab_m["slots"] = [slots[0].size(), slots[1].size()]
+				lab_m["peak"] = _peak_toys.duplicate()
+				lab_m["ents"] = game.entities.size()
+				lab_m["fps"] = Engine.get_frames_per_second()
+				lab_m["t"] = _clock
+				_lab_done = true
+				lab_report()
+		"lunch_pick":
+			_lab_pick(host)
+		"lunch_siege":
+			_lab_siege()
+		"lunch_heist":
+			_lab_heist(host, dt)
+		"lunch_repair":
+			_lab_repair(host)
+
+
+## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
+## Towers should break toys; the rest should open RED's walls.
+func _lab_siege() -> void:
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				_build_tower(0, 0)
+				_build_tower(0, 3)
+				for i in 8:
+					_spawn_toy(1, 0, 1, _at(0, Vector2(24 + (i % 4) * 1.2, -2 + (i / 4) * 1.5)), -1)
+				for i in 4:
+					_spawn_toy(1, 0, 2, _at(0, Vector2(20 + i * 1.2, 2)), -1)
+				_spawn_toy(1, 1, 4, _at(0, Vector2(18, 0)), -1)
+				for id in toys:
+					toys[id].wp = 2
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if _lab_clk > 45.0 or _pieces_up(0) <= pieces[0].size() - 3:
+				lab_m["walls_left"] = _pieces_up(0)
+				lab_m["broken"] = toys_broken[1]
+				lab_m["towers_left"] = 2 - towers[0].count(null) + 2
+				lab_m["alive"] = toys.size()
+				lab_m["t"] = _lab_clk
+				_lab_done = true
+				lab_report()
+
+
+## Pick a tree on the store pad, fund tier 2 (two presses: half from a bot "teammate"), send a wave.
+func _lab_pick(host) -> void:
+	var s = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				respawn(host, _at(0, STORE[2], 1.0))
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.4 and _lab_clk < 0.5 else 0}
+			if _lab_clk > 0.8:
+				lab_m["tree"] = TREES[s.tree] if s.tree >= 0 else "none"
+				s.wallet = 40.0
+				respawn(host, _at(0, _upgrade_pad(0, s.plot), 1.0))
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.3 and _lab_clk < 0.4) or (_lab_clk > 0.7 and _lab_clk < 0.8) else 0}
+			if _lab_clk > 0.5 and _lab_clk < 0.6:
+				lab_m["funded_after_40"] = s.funded
+				s.wallet = 100.0
+			if _lab_clk > 1.2:
+				lab_m["tier"] = s.tier
+				lab_m["wallet_left"] = s.wallet
+				respawn(host, _at(0, _send_pad(0, s.plot), 1.0))
+				lab_m["_sup0"] = supply[0]
+				lab_m["_bonus0"] = s.bonus
+				_lab_phase = 3
+				_lab_clk = 0.0
+		3:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.4 and _lab_clk < 0.5 else 0}
+			if _lab_clk > 1.0:
+				lab_m["sent_supply"] = supply[0] - int(lab_m["_sup0"])
+				lab_m["bonus"] = s.bonus - float(lab_m["_bonus0"])
+				lab_m["allowance"] = _allowance(0, s)
+				_lab_done = true
+				lab_report()
+
+
+## Rip BLUE's door off, start next to BLUE's lunch, grab it and carry it home through the door and down the road.
+func _lab_heist(host, dt: float) -> void:
+	var ln = lunch[1]
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				for i in pieces[1].size():
+					if pieces[1][i].door:
+						_damage_piece(1, i, 99999.0, 0)
+				# Freeze every toy factory out of it: just the carry.
+				respawn(host, _at(1, HOME + Vector2(-0.9, 0), 1.0))
+				host.facing = Vector3(1, 0, 0)
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			var to: Vector3 = ln.global_position - host.global_position
+			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(to.x, 0, to.z).normalized(), "b": 2}
+			if host.grab_target == ln:
+				lab_m["grabbed"] = true
+				_lab_phase = 2
+				_lab_clk = 0.0
+				_lab_x["start"] = host.global_position
+			elif _lab_clk > 3.0:
+				lab_m["grabbed"] = false
+				_lab_done = true
+				lab_report()
+		2:
+			var goal := _bot_route(host.global_position, _at(0, TABLE))
+			if host.global_position.x > HOME.x - CLUB - 0.5:
+				goal = _at(1, Vector2(HOME.x - CLUB - 2.0, 0))
+			var to2: Vector3 = goal - host.global_position
+			game.inputs[1] = {"m": Vector2(to2.x, to2.z).normalized(), "a": Vector3(to2.x, 0, to2.z).normalized(), "b": 2}
+			if OS.has_environment("LW_DEBUG") and fmod(_lab_clk, 2.0) < dt:
+				print("DBG t=%.1f pos=%s goal=%s v=%.2f lunch=%s held=%s" % [_lab_clk, host.global_position, goal, host.linear_velocity.length(), ln.global_position, host.grab_target == ln])
+			if _lab_clk > 8.0 and _lab_clk < 8.0 + dt * 1.5:
+				lab_m["carry_speed"] = Vector2(host.linear_velocity.x, host.linear_velocity.z).length()
+			if _winner >= 0 or _lab_clk > 70.0:
+				lab_m["winner"] = _winner
+				lab_m["thief"] = thief_pid
+				lab_m["carry_time"] = _lab_clk
+				lab_m["state"] = lunch_state[1]
+				_lab_done = true
+				lab_report()
+
+
+## Knock a RED wall off, pick it up and walk it back to the gap: it should snap in.
+func _lab_repair(host) -> void:
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				_damage_piece(0, 6, 99999.0, 1)   # back-side north piece
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if _lab_clk > 2.0:
+				var e = game.entities.get(pieces[0][6].eid)
+				_lab_x["piece"] = e
+				lab_m["fell_dist"] = e.global_position.distance_to(pieces[0][6].pos)
+				respawn(host, e.global_position + (e.global_position - _at(0, HOME, 1.0)).normalized() * 1.2 + Vector3.UP * 0.2)
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			var e = _lab_x["piece"]
+			if not is_instance_valid(e):
+				_lab_phase = 4
+				return
+			var to: Vector3 = e.global_position - host.global_position
+			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(to.x, 0, to.z).normalized(), "b": 2}
+			if host.grab_target == e:
+				_lab_phase = 3
+				_lab_clk = 0.0
+			elif _lab_clk > 3.0:
+				lab_m["grabbed"] = false
+				_lab_done = true
+				lab_report()
+		3:
+			var gap: Vector3 = pieces[0][6].pos
+			var out := (gap - _at(0, HOME, 1.1))
+			out.y = 0.0
+			var goal := gap + out.normalized() * 0.9
+			var to2: Vector3 = goal - host.global_position
+			game.inputs[1] = {"m": Vector2(to2.x, to2.z).normalized() * (1.0 if to2.length() > 0.4 else 0.0), "a": -out.normalized(), "b": 2}
+			if _pieces_up(0) == pieces[0].size():
+				_lab_phase = 4
+			elif _lab_clk > 15.0:
+				lab_m["snapped"] = false
+				_lab_done = true
+				lab_report()
+		4:
+			lab_m["snapped"] = _pieces_up(0) == pieces[0].size()
+			lab_m["repairs"] = repairs.get(1, 0)
+			lab_m["hp"] = pieces[0][6].hp / pieces[0][6].max
+			_lab_done = true
+			lab_report()
