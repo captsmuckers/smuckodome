@@ -9,6 +9,7 @@ const GAMES := [
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"],
 	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],
 	["lunch", "LUNCH WARS", "Teams"],
+	["ltw", "LINE TOWER WARS", "Free-for-all"],
 	["tltw", "TEAM LINE TOWER WARS", "Teams"],
 ]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.

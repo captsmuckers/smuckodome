@@ -129,8 +129,8 @@ func _init() -> void:
 	blurb = "Every player owns a backyard. Maze it with yard gadgets, send pests next door, last yard standing wins."
 	time_left = MATCH_TIME
 	kill_y = -8.0
-	cam_dist = 13.0
-	cam_pitch = -46.0
+	cam_dist = 16.0   # pulled back: you need to see your whole maze
+	cam_pitch = -55.0
 	cam_offset = Vector3(0, 26, 22)
 
 
@@ -359,7 +359,10 @@ func _build_yard(i: int) -> void:
 		Build.label(self, "%s\n$%d  +%d income" % [cd.name, cd.cost, cd.inc], Vector3(cx + DRIVE_X, 1.45, pz), 30, pc.lightened(0.3))
 	if not Net.dedicated:
 		var signs := {}
-		signs["owner"] = Build.label(self, "", Vector3(cx, 7.5, HALF_L + 6.0), 80, col.lightened(0.25))
+		# Owner sign: up over the house, constant small on-screen size, so it never covers your own yard.
+		signs["owner"] = Build.label(self, "", Vector3(cx, 9.5, HALF_L + 9.0), 80, col.lightened(0.25))
+		(signs["owner"] as Label3D).fixed_size = true
+		(signs["owner"] as Label3D).pixel_size = 0.0006
 		signs["gate"] = Build.label(self, "", Vector3(cx, 3.3, GATE_Z - 0.6), 46, Color(1, 0.85, 0.6))
 		signs["send"] = Build.label(self, "", Vector3(cx + DRIVE_X, 2.6, -11.6), 40, Color(1, 0.75, 0.4))
 		_signs.append(signs)
@@ -1622,6 +1625,7 @@ func _c_state(d: Dictionary) -> void:
 			if int(_cl[j][6]) == i and _cl[j][3]:
 				from = j
 		(s.owner as Label3D).text = "%s'S YARD\n%s" % [str(me[1]).to_upper(), ("%d lives   income %d" % [me[2], me[5]]) if me[3] else "OVERRUN"]
+		(s.owner as Label3D).visible = i != _lane_of_pid(multiplayer.get_unique_id())   # your own: the HUD has it
 		(s.gate as Label3D).text = ("PESTS FROM %s" % str(_cl[from][1]).to_upper()) if from >= 0 and me[3] else ""
 		var t: int = me[6]
 		(s.send as Label3D).text = ("SEND BOARD\nto %s >" % str(_cl[t][1]).to_upper()) if t >= 0 and me[3] else "SEND BOARD"

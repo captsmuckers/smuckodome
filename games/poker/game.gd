@@ -1928,6 +1928,10 @@ func _build_vis(n: int) -> void:
 		v.act_l = Build.label(_vis, "", d * 1.32 + Vector3(0, TY + 0.4, 0), 30, Color(0.7, 1, 0.7))
 		v.eq_l = Build.label(_vis, "", d * 1.68 + Vector3(0, TY + 0.55, 0), 44, Color(1, 1, 0.4))
 		v.tt_l = Build.label(_vis, "", chair_pos(i, n) + Vector3(0, 2.7, 0), 30, Color(1, 1, 1))
+		_small(v.chips_l, 0.0008)
+		_small(v.act_l, 0.0009)
+		_small(v.eq_l, 0.0011)
+		_small(v.tt_l, 0.0009)
 		v.tt_l.no_depth_test = true
 		v.wob = 0
 		v.wob_t = 0.0
@@ -1937,6 +1941,10 @@ func _build_vis(n: int) -> void:
 		_comm.append(_make_card(_vis, Vector3(-0.6 + k * 0.3, TY + 0.005, 0.08), 0.0, BOARD_SIZE))
 	_pot_mm = _chips_mm(_vis, Vector3(0, TY, -0.62))
 	_pot_l = Build.label(_vis, "", Vector3(0, TY + 0.55, -0.62), 34, Color(1, 0.9, 0.4))
+	# Table text at a constant, modest on-screen size: the seated camera is close to the felt,
+	# and world-sized labels piled up over the betting panel.
+	for l in [_pot_l]:
+		_small(l, 0.0011)
 	_btn = Node3D.new()
 	_vis.add_child(_btn)
 	var bm := MeshInstance3D.new()
@@ -2457,3 +2465,13 @@ func _s_spy_report(rep: Dictionary) -> void:
 	var ok := bad.is_empty() and hands >= 5 and int(rep.packets) > 20
 	print("LAB poker_noleak %s%s" % ["" if ok else "FAIL ", JSON.stringify(m)])
 	game.get_tree().quit()
+
+
+
+## Constant on-screen size for table labels (see the note where the pot label is made).
+static func _small(l: Label3D, px: float) -> void:
+	if l == null:
+		return
+	l.fixed_size = true
+	l.pixel_size = px
+	l.outline_size = 10

@@ -37,6 +37,8 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
 | Neighbor Siege | launch (teams) | Snap a hut together round each of your 3 gnomes, then take the GUNNER post: the stick slides the landing ring onto their gnome, jump fires (the bucket reloads itself). Spend allowance at the shop on one-shot specials (watermelon, bowling ball, wind-up robot, THE TOILET) dropped into your bucket. Catch incoming junk. Knock all 3 of theirs. |
 | Lunch Wars | tech war (teams, 15-20 min) | Pick a toy box, upgrade it, send armies down two lanes, build towers from the team pot. Break into their clubhouse, steal their LUNCH and carry it to your picnic blanket. Bots fill empty slots. |
+| Line Tower Wars | tower defense (free-for-all, ~18 min) | Your own backyard: build gadgets (sprinklers, ball launchers, BBQs, kiddie pools, trampolines) to maze the pests; send pests to the next yard to raise your income. Last yard standing wins. |
+| Team Line Tower Wars | tower defense (teams, ~15 min) | RED vs BLUE rows of backyards, shared flamingo lives, sends across the street, HOA chip-ins for team upgrades. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
 ### Smuckbucks and the mirror shop
