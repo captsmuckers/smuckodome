@@ -281,6 +281,54 @@ func give_vehicle(p, kind: String, pos: Vector3, yaw := 0.0):
 	return v
 
 
+# ------------------------------------------------------------------ voice (scripts/voice.gd)
+## Server side; listener-side effects, nothing extra on the wire. Effects: Voice.EFFECTS
+## (helium, panic, muffled, radio, ghost, zapped).
+
+## Hook, polled by the server 5x a second: what this player sounds like right now ("" = normal).
+## voice_effect() wins over it. Default: eliminated / out of lives = ghost.
+func voice_fx(pid: int) -> String:
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p != null and is_instance_valid(p) and p.eliminated:
+		return "ghost"
+	return "ghost" if lives.has(pid) and int(lives[pid]) <= 0 else ""
+
+
+## Make a speaker sound like `fx_name` until cleared (or this mode ends).
+func voice_effect(pid: int, fx_name: String) -> void:
+	var v = _voice_node()
+	if v != null:
+		v.set_effect(pid, fx_name)
+
+
+func clear_voice_effect(pid: int) -> void:
+	var v = _voice_node()
+	if v != null:
+		v.clear_effect(pid)
+
+
+## Recent loudness of a speaker, RMS 0..1 (0 = silent; the test tone ~0.3, speech ~0.03-0.2). Bots: 0.
+func voice_level(pid: int) -> float:
+	var v = _voice_node()
+	return v.level(pid) if v != null else 0.0
+
+
+## Megaphones: this speaker is heard `metres` further (0 = normal again).
+func voice_range_boost(pid: int, metres: float) -> void:
+	var v = _voice_node()
+	if v != null:
+		v.set_range_boost(pid, metres)
+
+
+## A room that echoes voices (call from build_static; a box centred at `center`).
+func echo_zone(center: Vector3, size: Vector3, amount := 0.6) -> Area3D:
+	return load("res://scripts/voice.gd").echo_zone(self, center, size, amount)
+
+
+func _voice_node():
+	return game.get_node_or_null("Voice") if game != null else null
+
+
 # ------------------------------------------------------------------ teams
 
 ## Balanced team for a newcomer (or their existing team).

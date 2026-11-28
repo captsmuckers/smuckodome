@@ -84,6 +84,7 @@ const KINDS := {
 	"guitar": ["Guitar", 40, 5.0, 0.6, 2],
 	"speaker": ["Speaker", 35, 10.0, 0.5, 2],
 	"tv": ["TV", 60, 18.0, 0.5, 2],
+	"balloon": ["Helium balloon", 5, 0.5, 0.0, 1],   # holding it gives you a helium voice
 	"flamingo": ["Golden Flamingo", 120, 14.0, 0.0, 0],
 }
 
@@ -288,6 +289,13 @@ func _item_data(kind: String) -> Dictionary:
 				{"shape": "cyl", "radius": 0.08, "height": 0.02, "offset": Vector3(0, 0.065, 0.02), "color": Color(0.1, 0.08, 0.06), "nocol": true},
 			]
 			d["label_h"] = 0.45
+		"balloon":
+			d["parts"] = [
+				{"shape": "box", "size": Vector3(0.16, 0.12, 0.16), "offset": Vector3(0, -0.4, 0), "color": Color(0.55, 0.55, 0.6)},
+				{"shape": "cyl", "radius": 0.012, "height": 0.6, "offset": Vector3(0, -0.06, 0), "color": Color(0.95, 0.95, 0.95), "nocol": true},
+				{"shape": "sphere", "radius": 0.26, "offset": Vector3(0, 0.44, 0), "color": Color(1.0, 0.3, 0.55)},
+			]
+			d["label_h"] = 0.85
 		"flamingo":
 			d["parts"] = [
 				{"shape": "sphere", "radius": 0.28, "color": GOLD},
@@ -415,6 +423,17 @@ func _reprice(it, value: int, suffix: String) -> Node3D:
 		if is_instance_valid(p):
 			p._grab(n)
 	return n
+
+
+## Holding the helium balloon = helium voice.
+func voice_fx(pid: int) -> String:
+	var p = game.players_by_peer.get(pid)
+	if p != null and is_instance_valid(p):
+		var g = p.grab_target
+		var d = g.get("data") if g != null and is_instance_valid(g) else null
+		if d is Dictionary and str(d.get("kind", "")) == "balloon":
+			return "helium"
+	return super(pid)
 
 
 func _holders(it) -> Array:

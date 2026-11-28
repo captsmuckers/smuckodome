@@ -48,9 +48,10 @@ func _ready() -> void:
 	_mark.size = Vector2(3, 22)
 	mv.add_child(_mark)
 	_slider(g, "Voice volume (others)", 0.0, 1.0, float(VoicePrefs.pref("voice_vol")), "voice_vol", func(v): return "%d%%" % int(round(v * 100)))
+	settings._check(g, "Voice effects", bool(VoicePrefs.pref("fx_on")), func(on): VoicePrefs.set_pref("fx_on", on))
 	settings._check(g, "Text chat", bool(VoicePrefs.pref("chat_on")), func(on): VoicePrefs.set_pref("chat_on", on))
 	var info := Label.new()
-	info.text = "Keys (Controls tab): chat %s, team chat %s, push to talk %s. Tab switches All / Team while typing. Mute someone from the pause menu (%s).\nOpen mic sends when the level passes the red mark." % [
+	info.text = "Keys (Controls tab): chat %s, team chat %s, push to talk %s. Tab switches All / Team while typing. Mute someone from the pause menu (%s).\nOpen mic sends when the level passes the red mark. Voice effects: games make people sound underwater, on helium, ghostly... (off = everyone as they are)." % [
 		Controls.text_for("chat").get_slice(" /", 0), Controls.text_for("chat_team"), ptt, Controls.text_for("menu")]
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_theme_font_size_override("font_size", 13)

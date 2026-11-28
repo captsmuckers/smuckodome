@@ -94,6 +94,35 @@ static func decode(data: PackedByteArray) -> PackedFloat32Array:
 	return pcm
 
 
+## Loudness (RMS, 0..1) of an encoded frame, from its first `n` samples only (each frame carries its
+## own start state, so this is a quarter of a full decode). The server uses it for voice_level().
+static func level(data: PackedByteArray, n := 160) -> float:
+	if data.size() < 3:
+		return 0.0
+	var pred := data[0] | (data[1] << 8)
+	if pred >= 32768:
+		pred -= 65536
+	var index := clampi(data[2], 0, 88)
+	n = mini(n, (data.size() - 3) * 2)
+	var s := 0.0
+	for i in n:
+		var byte := data[3 + (i >> 1)]
+		var code := (byte >> 4) if i & 1 else (byte & 15)
+		var step: int = STEPS[index]
+		var dq := step >> 3
+		if code & 4:
+			dq += step
+		if code & 2:
+			dq += step >> 1
+		if code & 1:
+			dq += step >> 2
+		pred = clampi(pred - dq if code & 8 else pred + dq, -32768, 32767)
+		index = clampi(index + INDEX[code], 0, 88)
+		var v := pred / 32768.0
+		s += v * v
+	return sqrt(s / maxi(n, 1))
+
+
 ## Resample stereo frames at `from_rate` to 16 kHz mono (a box filter: averages the input samples
 ## inside each output sample, which is a cheap low-pass against aliasing). Keeps state between calls.
 class Resampler:

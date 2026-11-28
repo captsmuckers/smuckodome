@@ -139,6 +139,13 @@ func alive_ids() -> Array:
 	return everyone()
 
 
+## Out of the round (not in alive_ids) = ghost voice, while the round runs and just after it.
+func voice_fx(pid: int) -> String:
+	if phase in ["play", "post"] and everyone().has(pid) and not alive_ids().has(pid):
+		return "ghost"
+	return super(pid)
+
+
 # ------------------------------------------------------------------ the round machine
 
 func spawn_data(pid: int) -> Dictionary:

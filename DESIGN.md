@@ -385,6 +385,12 @@ Voice is proximity (3D, ~28 m) by default in every mode, so it doubles as a game
 only the people near you hear it. Team games can switch to team-only or team + nearby (Settings > Voice). The lobby is
 proximity too; the results screen lets everyone hear everyone.
 
+Voice effects (heard by everyone else; Settings > Voice can turn them off): out of the round in any round game = ghost;
+Patio Panic in the pool and Hot Tub Rally overboard = muffled; Fuse Box zapped = robotic; Yard Sale's helium balloon
+(a $5 item) = helium while you hold it. The Fuse Box garage and the Ready or Not shed echo. Voice as a mechanic:
+in Grandma's Nap, kids talking loudly within 9 m of her chair fill a wake-up meter (full = a "*whispering*" ping; a
+shout startles her awake); in Ready or Not a hider talking within 10 m of a seeker rustles.
+
 On-screen prompts always show what you can do right now, with the device you last touched.
 
 Per game:
