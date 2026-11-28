@@ -4,7 +4,7 @@ name: LAWN CHAIRS
 type: Free-for-all
 quick: true
 effort: M
-status: designed
+status: review
 ---
 # Lawn Chairs (Free-for-all, best of 3)
 
