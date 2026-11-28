@@ -1,0 +1,523 @@
+# SMUCKO'S: the basement casino (design only)
+
+Status: design for review. Nothing is built. Written 2026-11-28 against master `be04359`, the
+`claude/lobby-toys` worktree (`scripts/lobby/yard.gd` layout) and the voice-effects work in progress
+(`scripts/voice.gd` in the text+voice worktree: `EFFECTS`, `mode.voice_fx(pid)`, range boosts, `echo_zone()`).
+
+The user's ask: a casino in the lobby with poker, blackjack, slots, roulette, craps, pachinko and more, plus
+a bar where drinking makes your character drunk, which affects your vision, your voice and your movement.
+
+---
+
+## 0. Decisions in one screen
+
+| Question | Recommendation |
+|---|---|
+| Where | **A separate interior, "Smucko's", in Grandma's basement**, reached through cellar doors on the front of the house. It is not part of the yard. |
+| Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Chips never turn into Smuckbucks one-for-one. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. Nobody can ever lose a Smuckbuck in the casino. |
+| Poker / Blackjack | **Keep both match games as they are.** Add a drop-in **casino blackjack table** that reuses `games/blackjack/rules.gd`. A drop-in poker table comes last (M5), reusing `games/poker/cards.gd`. Don't merge them: a match game has a clock, a winner and hijinks, while a casino table is something you idle at. |
+| Games (in build order) | Bar (+ Scratchers), Slots, Roulette (walk-on layout, real ball), Craps (you throw real dice), the Big Spin wheel, the Snail Derby on the bar top, Pachinko, the Human Peg Drop, Blackjack, then Poker. |
+| Drunk | A server-side **Buzz** meter from 0 to 100 with 4 levels. Vision effects are client-only and capped, with a Full / Reduced / Off setting. Voice uses 2 new voice effects heard by everyone. Movement gets sway, input lag, overshoot and stumbles through one small player hook. Buzz wears off by itself; water and coffee speed that up. |
+| Carry into matches | **No.** Buzz resets to 0 when a match loads. The only leftover: a player who was Wasted gets hiccups (sound + a tiny hop, no control effect) for the first 20 s of the next match. |
+
+---
+
+## 1. Where it goes, and why
+
+The lobby yard is already full: the lobby-toys layout runs x -32..32, z -20..28, with the grab school (NW),
+kart track (W), garage (SW), toy rack, trampoline, basketball (NE) and bowling (E). A casino needs about
+30 x 24 m of tables. Squeezing it into the yard would break both.
+
+**The entrance:** a pair of slanted cellar doors (bulkhead doors) against the house, between the Hall of Fame board and the
+basketball court, at about **(6, 0, -18.5)**. Above them goes a neon marquee, **SMUCKO'S**, with a flashing arrow and a
+little chaser-light frame. (The orchestrator owns `lobby.gd`; the lobby-toys session should check that spot is free.)
+Walk onto the doors and press {use}: the screen fades for 0.4 s and you appear at the foot of the basement stairs.
+The exit is the door at the top of the inside stairs, and it works the same way.
+
+**The interior is built far away from the yard, at `CASINO = Vector3(0, 0, -160)`:**
+- **Voice:** proximity voice reaches 28 m, so the casino becomes its own voice room for free. Karaoke doesn't blast
+  the kart track, and a table can hear its own trash talk. An `echo_zone()` gives the room a little reverb.
+- **Lighting:** the room can be moody without changing the yard. See "Look" below.
+- **The camera:** the room is a **toy diorama box with an open top** (walls about 3.2 m high, no ceiling collider). The
+  orbit camera never fights a ceiling, and it matches the "toy diorama" art direction. Hanging lamps on cables and a
+  ceiling-fan prop hang from an invisible rig, as visual-only meshes with no collision.
+- **Teardown:** like the lobby toys, the casino is a child part of the lobby (the `scripts/lobby/part.gd` pattern), so it is
+  freed with the lobby when a match loads, and nothing leaks into a game.
+
+**Votes:** the vote menu (V / Y) works from anywhere, so casino players vote as usual. When a vote locks, a **last-call
+bell** rings in the casino and the bartender shouts "LAST CALL!" (one HUD line, no popup). When the match loads,
+every open bet is **refunded**: chips held by a table go back to their owners first, so a lobby teardown never eats a bet.
+
+---
+
+## 2. The money question
+
+### What we're protecting
+Smuckbucks are earned by playing matches and spent on wearables. If a friend loses the 400 Smuckbucks they were saving
+for the jetpack at a roulette wheel, they'll hate the casino and stop going in. Gambling is only fun here if
+**the downside is play money and the upside is bragging rights plus a small treat.**
+
+### The options considered
+1. **Smuckbucks directly.** Rejected: losing them hurts, which is the problem above.
+2. **Smuckbucks to chips one way (buy chips), chips never back.** Rejected: it's the same loss with an extra step.
+3. **Free chips with a conversion cap** (for example 100 chips = 1 Smuckbuck, up to 50 a day). It works, but it turns the casino into a
+   grind ("farm slots for 50 bucks"), and a grind is the opposite of fun.
+4. **Free chips + a prize counter + a capped nightly leaderboard prize.** **Recommended.**
+
+### The design
+- **Casino chips** are a second balance in the same server wallet file (`chips`, `chips_day`, `chip_stats`). They are
+  saved and signed exactly like coins (`Wallet.signed_copy` gains the `chips` field), so the backup/restore flow covers them.
+- **The daily top-up:** the first time you walk into the casino each server day (the day resets at 06:00 server time), a
+  balance below 1,000 is topped up to 1,000. A balance above 1,000 is left alone, so a big winner keeps their pile. The
+  bartender slides your stack across the bar ("Morning, sunshine").
+- **The pity stack:** bust out, and Grandma hands you 100 chips at most once every 10 minutes ("Don't tell your mother.").
+  Going broke never locks you out of the fun for long.
+- **What chips buy:**
+  - **Drinks and Scratchers** at the bar (cheap: 10 to 50).
+  - **The prize counter** (a wire cage by the stage with prizes on pegboards): casino-only wearables priced in chips,
+    for example a green **dealer visor** (5k), **fuzzy dice necklace** (10k), **gold chain** (25k), **sequin jacket** (50k)
+    and **golden toilet hat** (250k, the "you are a legend" item). They're added to `scripts/cosmetics.gd` with
+    `"currency": "chips"`. They show in the mirror shop as "Prize counter only", and the mirror can still wear them.
+  - **Nothing else.** Chips can't be bought with Smuckbucks, can't be given to another player, and can't be turned into
+    Smuckbucks.
+- **The nightly High Rollers payout (the only Smuckbucks link):** at the 06:00 reset the server pays, straight into wallet
+  files whether players are online or not:
+  - +40 for the biggest stack of the night, +25 for 2nd, +15 for 3rd;
+  - +20 for "**DOWN BAD**", the most chips lost in one night ("chaos pays", like shame awards);
+  - +15 for "**THE HOUSE THANKS YOU**", the most drinks bought.
+
+  That's at most 115 Smuckbucks a night across the whole group, about one match's worth. The board on the casino wall shows
+  the night so far (stack, biggest single win, most lost, most drinks). It needs at least 2 players who played that
+  night, so nobody can farm it solo.
+- **The daily stack only goes to profiles that have finished at least one match**, so a fresh profile code can't farm it.
+
+### Server authority and anti-cheat (all games)
+- **Every outcome is made on the server:** RNG from a `RandomNumberGenerator` seeded with `Crypto.generate_random_bytes`,
+  physics results read from server bodies, the pachinko/peg simulations run only on the server. Clients only draw.
+- **Bets go through one RPC:** `casino_bet(table_id, kind, amount)`. The server checks that:
+  - the table exists and is taking bets right now (in its betting window);
+  - the player is in range of the table (inside its zone);
+  - `kind` is a legal bet for that table and `amount` is one of the table's chip steps;
+  - the total is at or below the player's balance and the table limit;
+  - the player sends no more than 8 bet RPCs a second.
+
+  Anything else is dropped silently and logged once. The chips leave your balance **at the moment you bet**, into that
+  table's **escrow**; payouts come from the resolution. Teardown or a crashed table refunds the escrow.
+- **Hidden information** reuses the existing no-leak rules: the blackjack hole card is never sent, and poker hole cards
+  are only sent to their owner. The labs `bj_holecard` and `poker_noleak` are reused for the casino tables.
+- **Physical outcomes have validity rules** (dice must be thrown and must tumble, the roulette ball must settle in a
+  pocket), so you can't just place a die on a 6. Interfering is **legal and encouraged** (it's the blame engine), as long as it
+  happens through physics. See each game below.
+- **Wallet writes:** after every resolution, plus a 5 s debounce for the busy tables (slots, pachinko), so 12 people
+  spamming slots don't write 12 files a second.
+
+---
+
+## 3. The games
+
+Every game follows the house rules: **no new buttons** ({grab} {slap} {use} {jump} {sprint} {choose}), the prompt line
+says what to press, the table state is shown **on a world board above the table** (not a popup), and only big wins (20x
+and up) get a single casino-wide line, at most one every 10 s.
+
+### Cast (NPCs; simple Kenney character dummies with a few animations)
+- **Grandma**: the house. She deals blackjack (and poker later), hands out the pity stack, and glares.
+- **Grandpa Earl**: the bartender. He's half deaf: press {use} at the bar to order, **or just shout** (the server's voice
+  `level(pid)` above a threshold while you're at the bar) to jump the queue. "WHAT? OH, A SUDS."
+- **Aunt Dot**: the croupier at roulette and the Big Spin. She has a long rake and a whistle, and calls "No more bets!"
+- **Cousin Dale**: the craps stickman. He has a hook stick, fetches dice that flew off the table, and trash-talks the shooter.
+- **Uncle Rick**: the bouncer at the door. He throws troublemakers out (see Bar fights).
+- **The Regulars**: 3 ambient patrons so the room feels alive with 2 players. One never leaves slot machine #4,
+  one cheers at craps, one is asleep at the bar. They can be slapped, they get drunk, and they cheer at big wins. They
+  never bet real chips.
+
+### 3.1 Slots ("ONE-ARMED BANDITS")
+- **The look:** a row of 8 chunky toy slot machines along the west wall, each a different candy colour, with a big ball-topped
+  lever arm on the side and a blinking light on top. The reel symbols are local in-jokes: **gnome, flamingo, pie, Biscuit,
+  Grandma's dentures, lucky horseshoe, and the GOLDEN TOILET** (a nod to Neighbor Siege).
+- **Play:** {use} sits you on the stool. {grab} changes your bet (10 / 25 / 50 / 100). {slap} **yanks the lever**: the arm swings,
+  the reels spin and stop one by one with a clunk. The result is server RNG; the reels are just the animation for it.
+- **The maths:** a fixed paytable with a return of about 96%. Any 2 Biscuits pay 2x; 3 of a kind pays 5x to 50x; 3 golden
+  toilets pays the **progressive jackpot**. The jackpot starts at 5,000, and 3% of every slot bet goes into it. It's
+  shown on a big counter above the row.
+- **Physical comedy:**
+  - **The jackpot sprays.** It pays 80% straight to the winner, and the other 20% bursts out of the machine as real chip props
+    rolling across the floor. **Anyone can pick those up**: carry them to the cashier window (or just touch them) to bank
+    them. Watching 6 friends dive for your jackpot is the point.
+  - **Kicking the machine.** {slap} on someone else's machine while their reels are spinning re-rolls one reel that hasn't
+    stopped yet. It's neutral on average, but it's a perfect way to start an argument. The machine shows "BUMPED BY ALEX" for 3 s.
+  - **Drunk players** sometimes miss the lever and slap the stool next to them.
+
+### 3.2 Roulette ("THE BIG WHEEL OF MAYBE")
+- **The look:** in the middle of the room, a **giant 4 m wheel** on a raised platform, so everyone can watch it from anywhere,
+  with a bowling-ball-sized ball. In front of it, a **walk-on betting layout**: a 10 x 4 m floor mat, like a giant board game, with
+  squares for every number, RED, BLACK, ODD, EVEN, 1-9 and 10-18.
+- **Simplified rules:** 19 pockets, 0 and 1 to 18, so the pockets are bigger and the physics more reliable. Bets: a single number
+  pays 17:1, red/black, odd/even and the halves pay 1:1, and 0 takes the even-money bets.
+- **Betting is walking:** stand on a square and press {use} to drop a chip **token** there (25 a press, {grab} changes the
+  step). The token is a real prop in your player colour, with your name on its label.
+  - **Other people can kick your tokens onto other squares** (body bumps, slaps, thrown stuff) until Aunt Dot blows the whistle:
+    "NO MORE BETS". Then the tokens freeze, and the square each one sits on is its bet. **Who it pays doesn't change: only
+    the square does.** You bet on red, Dale's cousin kicked your stack onto 13, 13 came in, and now you owe him a drink.
+  - The server only reads token positions at the whistle. A token kicked off the mat is "a donation to the house" and is
+    lost, which is a shame award waiting to happen.
+- **The spin:** Aunt Dot spins the wheel (an `AnimatableBody3D` slowing down over time) and flicks the ball (a real
+  Jolt `RigidBody3D` with high friction) against the spin. The ball rattles over real pocket dividers.
+  - The server calls the pocket when the ball's speed relative to the wheel stays under 0.2 m/s for 1 s.
+  - Failsafes: at 14 s Dot taps the wheel (an impulse); at 20 s the pocket under the ball wins.
+  - A clear dome (an invisible collider) covers the wheel during the spin, so nobody can grab the ball.
+- **Comedy:** each player may **slap the platform once per spin**. That shakes the wheel and gives the ball a small random kick
+  (neutral on average; Dot glares). The whole room yelling at a bouncing ball is the game.
+
+### 3.3 Craps ("BACKYARD CRAPS")
+- **The look:** a sunken felt pit (6 x 3 m), with a padded back wall covered in rubber pyramids, **oversized fuzzy dice** (0.3 m) and
+  Dale's hook stick. The bet zones are floor pads around the rail: **PASS** (with the shooter) and **DON'T PASS** (against).
+- **Simplified rules:** come-out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the POINT (a big puck on the felt).
+  Then roll the point again before a 7 to win; a 7 first is "seven out", and the dice pass to the next shooter. Only 2 bets, both 1:1.
+  Everyone shows up to bet **on the shooter**, so the whole table cheers or groans together: one person, everyone's fate.
+- **Shooting with the real grab/throw:** the shooter is whoever stands on the SHOOTER pad. Grab the dice (they come as a pair), wind up with
+  {slap} as usual (the arc and ring show), and throw.
+  - **A roll counts if:** both dice left the shooter's hand at 3 m/s or more, hit the back wall, and each turned at least
+    360°. Then the server reads each die's up face once both are asleep (or after 4 s).
+  - **A cocked die** (no face within 15° of up) means "NO ROLL", and Dale hands them back.
+  - **Off the table** ("DICE OFF THE TABLE!") means Dale walks over, hooks them and hands them back.
+  - **Placing a die** (setting it down instead of throwing it) never counts.
+- **Legal chaos:** once the dice are thrown, anything that knocks them still counts: a slap to the rail, a thrown mug, a friend
+  diving into the pit. The board says who touched the dice last. **Blowing on the dice:** while the shooter holds them,
+  anyone next to them can press {use} to blow (a puff sound and sparkles, no effect, all superstition).
+- **Drunk shooters** get aim jitter, so dice fly into the bar a lot more.
+
+### 3.4 The Big Spin (a money-wheel game, also called Big Six)
+- **The look:** a 3.5 m upright carnival wheel on the east wall, with pegs and a leather flapper that clacks.
+- **Segments:** 1x (lots), 2x, 5x, 10x, 20x, two **SMUCK** segments (40x) and one **GRANDMA** segment: it pays 10x, and
+  Grandma buys everyone at the wheel a drink.
+- **Betting:** 7 coloured floor pads, one per symbol; stand on one and press {use} to add 25.
+- **The spin:** any player may be the spinner. Grab the handle and do a hold-{slap} throw: the wind-up strength sets the spin
+  speed, **plus a random 0-35% from the server**, so a skilled spinner can't aim it. The wheel is a server-side 1D sim
+  (angle, speed, friction, peg ticks), sent to clients as start state + seed, so every client animates it exactly. A drunk
+  spinner may fall into the wheel.
+
+### 3.5 Snail Derby (horse-race betting, on the bar top)
+- **The look:** a little 6-lane racetrack inlaid down the length of the 12 m bar top. **Wind-up toy snails** with numbered shells
+  race every 2 minutes. A tote board above the bar shows the odds (2:1 to 8:1, each snail with a "form" line:
+  "Gary: hates loud noises").
+- **Betting:** 6 coasters at the end of the bar, one per lane; face one and press {use} to bet 25 on that snail.
+- **The race:** server random-walk speeds, plus events: a snail tips over and spins, Biscuit jumps onto the bar and licks one, a snail
+  just stops to "rest". It's sent as seed + event list; clients play it out.
+- **Rigging is legal.** Snails are light physics props on the bar top. Slide a mug into the favourite, slap the bar, throw a pie.
+  Grandpa Earl sighs. The tote board lists "Interference: 3 (Alex x2)" after the race. Friends who bet against each other sit
+  at the same bar. Perfect.
+
+### 3.6 Pachinko ("PEGGY'S PACHINKO")
+- **The look:** 3 tall upright toy pinball-style cabinets (2.6 m, with a glass front, brass pegs, flashing tulip pockets and a little
+  spinning windmill), at the end of the slot row.
+- **Play:** stand at a cabinet. Hold {grab} = auto-fire one ball every 0.5 s (each ball costs 1 chip). {choose} up/down turns the launch
+  knob (power). Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
+  pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
+- **Physics without lag:** the balls are a **server-side 2D circle simulation on the cabinet's board plane** (pegs as circles, the
+  windmill as a spinning arm), not Jolt bodies. It's cheap (100+ balls), it never gets stuck (balls sleeping on a peg get a nudge), and it
+  can't desync. The server sends ball positions as one small array per cabinet at 15 Hz; clients interpolate and draw
+  instanced spheres. The result is decided by the server sim.
+- **Comedy:**
+  - **Nudging:** {slap} the cabinet to shake every ball in it (impulse in the sim). 3 slaps within 10 s = **TILT**: the lights die,
+    10 s lockout, and a sad trombone.
+  - You can slap **someone else's** cabinet during their FEVER. It doesn't tilt them, but it does scatter their balls.
+
+### 3.7 The Human Peg Drop (a giant peg-board drop, the room's spectacle)
+- **The look:** a 9 m peg board in the north-east corner, past the diorama wall height so it shows from the yard-side
+  stairs. Big padded pegs, a glass front, a ladder up the back, and 7 prize slots at the bottom: 0x, 1x, 3x, **10x**, 3x, 1x, 0x.
+- **Play:** pay 50 at the top of the ladder, choose where to jump off along the top edge, and **jump in yourself**. Your
+  character becomes the ball (knocked/limp state for the whole ride) and bounces down the pegs. The slot you land in pays.
+  - Others can climb up and **jump in after you** to knock you sideways. 2 people in at once? Both get paid by their own slot.
+  - **Physics:** the player body is real Jolt, which is the whole point (players are already physics bodies). Pegs are
+    spaced 1.8 m so a 0.9 m capsule can't wedge. If a player is stuck for 3 s, a padded boot pushes them. The slot is read when the player stays in
+    a slot sensor for 0.5 s.
+  - Drunk players take the express lane (more bounce).
+
+### 3.8 Blackjack (the casino table)
+- One drop-in table near the door, **dealt by Grandma**, reusing `games/blackjack/rules.gd` (pure functions, already unit-tested)
+  and the same seated controls as the match game: {grab} hit, {slap} stand, {jump} double, {sprint} split.
+- **Differences from the match:** no hand count or clock. Hands run continuously, every 25 s or once everyone seated has
+  locked a bet. Casino chips, with table steps of 10 / 25 / 50 / 100 / 250. No loans (that's the pity stack). It keeps the
+  light hijinks (slap a chair, dozing-Grandma peek) but drops the hot seat and double-or-nothing so it plays fair over time.
+- The match game **BACKYARD BLACKJACK stays in the vote list unchanged**: it's a competitive 10 minute event with a winner and
+  awards, which a drop-in table can't be.
+
+### 3.9 Poker (later, M5)
+- A **back room** off the main floor (through a beaded curtain) with one 6-seat table, reusing `games/poker/cards.gd`.
+  It's a drop-in cash game: sit with a 1,000 buy-in, blinds 10/20 that never rise, and stand up whenever you like.
+- It needs 2+ humans. Bots don't play for casino chips (bots taking a friend's chips is no fun, and bots losing them is a
+  printing press).
+- **Chip-dumping risk** (an alt profile losing to a main): small blinds, a 2,000 cap on a buy-in, and the leaderboard prizes being
+  small make it not worth it.
+- **BACKYARD POKER the match game also stays.** Same reasons.
+
+### 3.10 Scratchers (pull tabs; a tiny bar impulse buy)
+- Grandpa Earl sells a scratch card for 10. It's a held card prop with 3 silver panels; {use} while holding it scratches one panel
+  (a scrape sound, and the panel's symbol appears on the card's label). 3 matching = win (2x to 50x, about 90% return). It's
+  quick, social ("scratch it for me") and cheap to build. Litter the floor with losing tickets.
+
+### Parked (not in the plan)
+- **A coin pusher**: great physics, but it's dozens of coin bodies with a big network cost; if wanted, use the pachinko 2D-sim
+  approach. Park it until the room proves popular.
+- **Bingo, keno, baccarat**: they're slow or just menus, with no physics hook. Skip them.
+
+---
+
+## 4. The bar ("EARL'S")
+
+### Ordering and drinking
+- A 12 m counter along the east wall (with the Snail Derby track inlaid), 8 stools that are seats like the blackjack chairs, a
+  back shelf of glowing bottles (generic toy bottles: **no real brands, no real drink names**), a neon "EARL'S" sign and
+  a tip jar.
+- {use} at the counter opens a tiny drink picker (the vote-menu style: {choose} to move, {jump} to buy, {slap} to close). Or just
+  shout. Earl slides the drink down the bar: the mug is a **real prop that slides along the slippery counter** and stops
+  near you, or sometimes, if Earl is "having a day", flies off the end.
+- **Drinking:** pick the mug up ({grab}), then {use} = a sip (3 sips a mug, each adds a third of the drink's effect, with a
+  hand-to-mouth animation and a gulp sound). Empty mugs can be thrown like any prop.
+- **Sliding a drink to a friend:** set a full mug on the counter and slap it, and it slides down the bar. Whoever grabs it owns it.
+  **Buy a round** (in the picker, 10 chips times the number of people at the bar): Earl slides one to everyone.
+
+### The drinks
+| Drink | Price | Buzz | Extra |
+|---|---|---|---|
+| **Suds** (a foamy mug) | 10 | +12 | You get a foam moustache for 20 s |
+| **Bubbly** (a fizzy flute) | 15 | +15 | Giggly hiccups for a while |
+| **Swamp Juice** (green, glowing) | 20 | +5 to +30, random | "Earl's mystery recipe" |
+| **Hot Sauce Shot** | 25 | +20 | You breathe a puff of fire 5 s later (cosmetic, plus a small shove to whoever's in front of you) |
+| **Moon Milk** (it floats) | 30 | +15 | Floaty jumps (low gravity) for 15 s |
+| **The Grandma** (her punch, in a teapot) | 50 | +35 | Only sold if Grandma likes you (you didn't get caught cheating today) |
+| **Water** | free | -15 over 10 s | Clears hiccups |
+| **Coffee** | 5 | -30 over 15 s | Jitters: the "panic" voice effect and a little faster turning for 15 s |
+| **Pickle juice** | 5 | 0 | Cures hiccups right away. Disgusting face. |
+
+### The Buzz meter (server-side, per player)
+`buzz` from 0 to 100, kept on the server in the casino part and synced as one byte per player (only when it changes by 1 or more).
+
+| Level | Buzz | Vision (only your screen) | Voice (everyone hears it) | Movement (server) | Others see |
+|---|---|---|---|---|---|
+| Sober | 0-19 | nothing | dry | normal | |
+| **Tipsy** | 20-44 | warm tint, saturation +10% | `tipsy`: pitch 0.96, faint chorus | slight drift while moving (sway 0.10) | rosy-cheek glow, a little bubble trail |
+| **Buzzed** | 45-69 | + gentle camera roll ±1.5°, slow colour drift, light double vision (offset 0.4% of the screen) | `drunk`: pitch wobbling slowly 0.90-0.98, chorus, low-pass at 3 kHz (mushy) | sway 0.22, 0.10 s input lag, less grip (overshoot), slower turning | visibly wobbly, "hic!" bubbles |
+| **Wasted** | 70-89 | + roll ±3°, double vision 0.9%, edge blur, a slow FOV "breathing" ±2° | `drunk` turned up: pitch 0.86-0.97, more chorus, a slight slapback | sway 0.35, 0.20 s lag, a weak self-righting spring (big wobble), **sprinting can trip you** (15% a second → you fall over for 1.2 s) | stumbling, swirly eyes on the name tag |
+| **Legless** | 90+ | the screen fades to black for the nap | snoring (others hear a snore loop from you) | **you pass out**: you fall over for 8 s and wake at buzz 60 | you're a limp body; others can carry you (and will) |
+
+**Caps** (what keeps this fun and not nauseating):
+- Camera roll is never more than 3°. Double vision is never more than 0.9% of the screen. The FOV change is never more than 2°.
+- Every wobble uses smooth, irregular noise (no strong single rhythm) at low amplitude.
+- There is **no forced camera yaw/pitch drift**, so your aim stays yours. The only aim effect is a little jitter added to throws.
+- Input lag is never more than 0.2 s, and sway never more than 0.35 of stick strength.
+- Passing out is the hard ceiling: you can't drink past Legless; Earl cuts you off ("You're done, pal.") for 60 s afterwards.
+
+**Sobering up:** buzz drops by 1 every 3 s on its own (Wasted to sober in about 3.5 minutes, roughly one match's lobby gap).
+Water and coffee speed it up (see the table). A nap (passing out) resets you to 60.
+
+**Hiccups:** at Tipsy and above, every 6-20 s: a hiccup sound from you (3D), a tiny 0.25 m hop, and a "hic!" bubble. At Wasted, a hiccup
+in the middle of a sentence also adds a 0.3 s pitch jump to your voice. Water or pickle juice clears them.
+
+**Accessibility:** a new setting, **Settings > Video > Screen effects: Full / Reduced / Off** (default **Full**, already capped
+as above). Reduced = only the tint and vignette, with no roll, no double vision, no FOV change. Off = nothing on screen except a small mug
+icon. The same setting quiets any future screen shake. It only changes **your own screen**: others still hear your voice and see you
+stumble, and the movement effects always apply (they're the game, not a camera effect).
+
+### How each effect is built
+- **Vision** (client only, never networked): a full-screen `ColorRect` with a `canvas_item` shader on the HUD canvas layer,
+  sampling `hint_screen_texture`. It adds a tint plus hue drift, a vignette, double vision (the screen sampled again at a noise-driven
+  offset, 35% blend) and a 5-tap edge blur. The roll and FOV breathing come from a small `extra_roll` / `extra_fov` pair added to
+  `scripts/camera_rig.gd`. That's a shared file, so it's a two-line hook for the orchestrator. Every value is driven by your own buzz
+  byte (smoothed).
+- **Voice** (the voice-effects API, listener side): add `tipsy` and `drunk` to `Voice.EFFECTS`. The lobby's
+  `voice_fx(pid)` hook returns `tipsy` / `drunk` / `""` from the casino's buzz table (Legless = the snore loop plays instead).
+  The pitch wobble is a `_process` that moves `AudioEffectPitchShift.pitch_scale` on the shared `drunk` bus. Everyone who is
+  drunk shares the bus, so they wobble in sync, which is honestly funnier. If Voice effects are off in a player's settings,
+  they hear everyone dry, as designed.
+- **Movement** (server): one small hook in `scripts/entities/player.gd` (a shared file, so it's for the orchestrator/grab-overhaul
+  owner): a generic `p.mods` dictionary `{"sway": 0.0, "lag": 0.0, "grip": 1.0, "upright": 1.0}` that `_server_step`
+  applies to `mv` (a lag ring buffer + a perpendicular noise wander, even while standing still), to `accel` (grip), to the
+  self-righting torque (upright: 1400 down to 800 at Wasted, which makes the built-in wobble bigger), and to the yaw lerp. The casino
+  part writes `p.mods` from buzz; anything else that wants "dizzy" or "slippery" later can reuse it. Trips and passing out
+  use the existing `p.knock(t)`.
+- **Grab/slap/throw:** at Buzzed and above, a grab misses 20% of the time ("grabs the air"), throws get aim jitter up to 8°, and
+  slaps turn into haymakers (below).
+
+### Bar comedy
+- **Bar fights:** at Wasted, your {slap} becomes a **haymaker**: 1.5x the knockback, a slower wind-up, and a 35% chance to whiff,
+  spin around and fall over yourself.
+- **Uncle Rick (the bouncer):** knock 3 different people over within 20 s, or pass out **on the craps table**, and Rick
+  walks over, grabs you, carries you up the stairs and **throws you out into the yard**. You're "86'd" for 60 s: the cellar doors won't open
+  for you and they show a little sign with your name. It's clear, it's fair, and it's very funny to watch.
+- **Toasts:** when 3 or more people within 3 m take a sip within 2 s of each other: **CHEERS!** A clink sound, confetti, and the house gives
+  each of them 10 chips (once a minute each). No new button: everyone just presses {use} together, and voice chat does the
+  counting ("one, two, three...").
+- **Karaoke:** a little stage on the north wall with a mic stand, a spotlight and a disco ball. Step on the stage mark and you
+  get a **voice range boost to the whole room** plus a dedicated echo zone. No lyrics on screen (no copyright problems, no popups);
+  people sing whatever. A **tomato bucket** by the stage stocks pies (`stock_pies`) for the audience. Drunk karaoke with the
+  slur effect is the headline feature of the whole casino.
+- **Carrying the passed-out:** a Legless player is a limp body, so friends can carry them onto the Human Peg Drop ladder. Yes.
+
+### Does drunk carry into the next match?
+**No, apart from a tiny bit.** Buzz is set to 0 when a match loads (the lobby part is freed, and the matches never read
+buzz). Movement, vision and voice are all sober. The tiny bit: anyone who was Wasted or worse when the vote locked
+gets **hiccups for the first 20 s of the match**: a sound and a hop, no control effect, and a "hic!" bubble everyone sees.
+It's a callback joke, and it can't decide anyone's match. (Carrying real effects into matches would make the casino a way
+to sabotage yourself or, worse, a reason to avoid it before an important game.)
+
+### Tone
+This is cartoon party drinking among adult friends: mugs of foam, a glowing green swamp drink, a teapot of Grandma's punch.
+No real brands, no real drink names, no realistic bottles or labels, no drink counts on the scoreboard beyond the jokey "THE HOUSE
+THANKS YOU". Water and coffee are on the menu and free or cheap.
+
+---
+
+## 5. The look and the layout
+
+### The floor plan (interior 30 x 24 m, centred on `CASINO = (0, 0, -160)`; north at the top)
+```
+ +-----------------------------------------------------------------------------+
+ | PRIZE CAGE    [  KARAOKE STAGE  ]   HIGH ROLLERS board      HUMAN PEG DROP  |
+ |  (chips ->                (disco ball)                         (9 m board,  |
+ |   wearables)                                                    ladder)     |
+ | S                                                                         B |
+ | L   PACHINKO x3          +-----------+                 BIG SPIN (wall)    A |
+ | O                        |  ROULETTE |                                    R |
+ | T                        |  wheel on |                 SNAIL DERBY tote   | |
+ | S   (8 machines,         |  platform |                                    E |
+ |  jackpot counter)        +-----------+                 stools  stools     A |
+ |                         [ walk-on bet mat ]            Earl's back shelf  R |
+ |                                                                           L |
+ |   BLACKJACK (Grandma)          CRAPS PIT (Dale)          bead curtain ->   '|
+ |                                                          POKER back room S |
+ |  Uncle Rick  [STAIRS up to the yard / cellar doors]       (M5)             |
+ +-----------------------------------------------------------------------------+
+```
+- **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the
+  blinking slots on the left. Everything is visible from the door, so there's no confusion about what's in here.
+- **The style:** the same toy diorama look as the yard, with a casino palette: deep green felt, burgundy carpet with a gold
+  pattern (one tiled texture), warm brass, candy-coloured machines. Kenney furniture models for stools, the bar counter,
+  lamps and plants; everything new (wheels, slot cabinets, pachinko) is built from simple shapes with the project's toon materials,
+  so it fits next to the Kenney pieces. Neon signs are emissive text labels with glow.
+- **Lighting** (client side, coordinated with the look-lighting owner): when your character is inside the casino zone, your
+  camera gets a **casino `Environment` override** (`Camera3D.environment`: darker ambient light, stronger glow, a warm grade) and the sun's
+  energy is turned down on your machine. Warm `OmniLight3D`s hang over each table. Outside, nothing changes. It costs nothing
+  on the dedicated server.
+- **Sound:** a quiet lounge loop (own track, low volume, only inside), slot jingles, the roulette ball rattle, the dice clatter,
+  Earl's grumbles. Every sound is 3D at its table so the room has a soundscape, not a wall of noise.
+
+### HUD and prompts (placeholders only; no new buttons, no popups)
+- **The top-right wallet** shows the chip count next to Smuckbucks, but **only inside the casino** (`chip` icon + number).
+- **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
+- **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
+  - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
+  - Slots: `{use} sit` → `{slap} pull the lever · {grab} bet 25 · {use} stand up`
+  - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
+  - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
+  - Big Spin: `{use} bet 25 on 5x` / `grab the handle, hold {slap} to spin it`
+  - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
+  - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
+  - Peg Drop: `{use} pay 50 and climb` → at the top: `{jump} jump in`
+- **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
+  High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
+- **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
+  event feed, at most one every 10 s.
+
+---
+
+## 6. Networking
+
+- **The shape:** `scripts/lobby/casino.gd` is one lobby part (the `part.gd` pattern from lobby-toys: `build()` on every peer,
+  `server_start()`, `tick(dt)`, `prompt(p)`, with the part's own RPC helper). Each game is a small class in
+  `scripts/lobby/casino/` (`slots.gd`, `roulette.gd`, `craps.gd`, `wheel.gd`, `derby.gd`, `pachinko.gd`, `pegdrop.gd`,
+  `bar.gd`, `blackjack.gd`), owned by the casino part. `build()` is deterministic (no `randf()`), like every level.
+- **State:** each table keeps a small dictionary and sends it **reliably when it changes** (phase, timer end time, bets as
+  `[pid, kind, amount]`, results). Joiners get every table's state once.
+- **Physics bodies** (the roulette ball, the dice, chip props, mugs, roulette tokens, derby snails, players on the Peg Drop) are
+  normal entities through `game.spawn`, synced by the existing snapshots. Chip props are capped at 60 in the room; any extra are
+  paid out directly.
+- **Simulated on the server, drawn on clients:** the pachinko balls (a 15 Hz position array per cabinet, unreliable, only sent to
+  peers within 15 m), the Big Spin and the Snail Derby (start state + seed + an event list, played back the same way on every client).
+- **Wallet:** the new `chips` fields and two RPCs, `casino_bet` and `casino_order` (a drink), both validated as in section 2.
+  The `_c_wallet` message gets the chip count.
+- **Bandwidth goal:** under 8 KB/s extra per player with 12 people in the casino (checked by `casino_load`).
+
+---
+
+## 7. Labs (headless, `./lab.sh <name>`)
+
+1. **`casino_wallet`**:
+   - The daily top-up: to 1,000, only once a day, and never lowering a balance above 1,000.
+   - Pity stack timing.
+   - Bets come out of the balance into escrow; a teardown refunds them.
+   - **Rejected bets:** over the balance, outside the betting window, out of range, a negative or odd amount, a bad table id, too many in a second.
+   - A signed backup restores chips; an edited one is ignored.
+   - The nightly payout pays the right people the right amounts, once.
+2. **`casino_odds`**: 200k slot spins, 50k Scratchers and 20k pachinko balls (sim only, fast) land inside their
+   target returns (±1.5%). 300 real Jolt roulette spins at 4x physics speed: every spin resolves within 20 s, and a chi-square test
+   over the 19 pockets passes. 200 Big Spin sims match the segment weights.
+3. **`casino_dice`**: a bot shooter throws 300 times. Every throw resolves to a valid total, a NO ROLL or OFF THE TABLE within 6 s. Placed
+   dice never count. A forced cocked die gets re-rolled. The pass/don't-pass maths for a scripted sequence of rolls is right.
+4. **`drunk`**: a scripted drink sequence hits each level at the right buzz. Decay, water and coffee rates are right. Legless knocks you out for 8 s,
+   wakes you at 60 and starts the 60 s cut-off. `voice_fx` returns the right effect. `p.mods` is right for each level. A match load
+   resets buzz to 0, and Wasted players get the 20 s hiccups only. Screen effects Off draws nothing.
+5. **`casino_load`**: 12 bots spread over every table, slots and pachinko on auto-fire, 3 on the Peg Drop, for 5 minutes. Checks the entity count,
+   the bytes per player per second (goal under 8 KB/s extra), no stuck pachinko balls, no stuck Peg Drop players, and
+   wallet writes per second.
+
+---
+
+## 8. Build plan (each milestone is playable and shippable on its own)
+
+| Milestone | What's in it | Labs |
+|---|---|---|
+| **M0: the room** | Cellar doors + marquee, the interior diorama, the casino lighting override, NPC placeholders, chips in the wallet + daily top-up + pity stack, the chip HUD, High Rollers board (display only), last-call bell, teardown refunds | `casino_wallet` (partly) |
+| **M1: Earl's bar** | Ordering + shouting, sliding mugs, sips, the drink list, Buzz + levels, the vision shader + **Screen effects setting**, the `camera_rig` and `player.gd` hooks, `tipsy`/`drunk` voice effects, hiccups, passing out, haymakers, Uncle Rick, toasts, Scratchers | `drunk` |
+| **M2: the classics** | Slots (incl. jackpot spray and kicking), Roulette (walk-on mat, real ball, kicking tokens), the prize counter (casino-only wearables), the nightly payout | `casino_odds`, `casino_wallet` (full) |
+| **M3: the loud ones** | Craps (real dice, Dale), the Big Spin, the Snail Derby on the bar | `casino_dice` |
+| **M4: spectacle** | Pachinko (2D sim), the Human Peg Drop, the casino blackjack table, karaoke stage + tomato bucket, the Regulars | `casino_load`, `bj_holecard` re-run on the casino table |
+| **M5: the back room** | Drop-in poker table, chip-dumping caps, polish from playtests | `poker_noleak` re-run on the casino table |
+
+M1 comes before the games on purpose: the user called the bar out by name, and it's the part that makes the whole room
+funny even with only 2 people in it.
+
+---
+
+## 9. Risks and open questions (each with a recommended answer)
+
+1. **Will friends feel cheated losing chips?** It can't hurt much: chips are free daily, the pity stack exists, and Smuckbucks only ever go
+   *up* from the casino. **Recommendation:** ship as designed. If someone still feels bad, add a "Grandma's loan" one-tap refill.
+2. **Should anyone be able to buy chips with Smuckbucks?** **No, never.** That's the one door that brings real loss back.
+3. **Is drunk vision nauseating?** It might be for some people, even capped. **Recommendation:** keep the caps above, keep the default
+   **Full**, and put the Screen effects setting where it's easy to find (Settings > Video, and mentioned once on the casino's
+   how-to-play card). If anyone in a playtest feels sick, switch the default to Reduced.
+4. **Isn't a lot of drinking a bad look?** It's cartoon and generic by design (section 4, Tone). Water and coffee are on the menu.
+   **Recommendation:** fine for this group as designed. No real brands, ever.
+5. **Should physical meddling count in the outcomes?** Yes. Kicking roulette tokens, knocking dice and rigging snail races is the
+   game: chips are play money, and the meddler gets blamed by name on the board. The only hard rules are the validity
+   checks (thrown dice, a settled ball) that stop *placing* an outcome. **Recommendation:** keep it legal.
+6. **Will people hide in the casino and slow down votes?** The 30 s vote window already caps it, and the last-call bell tells
+   them. **Recommendation:** nothing more is needed. If it's a problem, add "the casino closes" (the lights go up) 10 s before the
+   match loads.
+7. **Roulette physics reliability (Jolt).** The ball could hop out or stall. **Recommendation:** the big wheel and big ball, the invisible
+   dome, the timed taps and the fallback call, all proven by `casino_odds` before M2 ships. If it can't pass,
+   fall back to a 2D sim like pachinko and draw it on the 3D wheel.
+8. **Do the shared files need touching?** Yes, but only small hooks: `player.gd` (`p.mods`), `camera_rig.gd` (`extra_roll`/`extra_fov`),
+   `wallet.gd`/`net.gd` (the `chips` fields, two RPCs), `voice.gd` (two effects), `cosmetics.gd` (the chip-priced items), the settings
+   page (one option), `lobby.gd` (create the casino part + the door). **Recommendation:** the orchestrator lands the hooks in one small
+   commit before M0/M1, and everything else lives in `scripts/lobby/casino*`.
+9. **Lobby-toys overlap.** The door spot (6, 0, -18.5) is between the Hall of Fame and the basketball court on the lobby-toys map.
+   **Recommendation:** the lobby-toys session confirms it's clear. If not, the door can go on the side of the house
+   instead.
+10. **A shared drunk-voice bus means everyone wobbles in sync.** **Recommendation:** keep it (it's funnier and cheaper). Per-speaker
+    buses only if it sounds bad in a playtest.
+11. **Bots at money tables?** **No.** Bots don't play for casino chips anywhere (no printing press, no robot stealing your chips).
+    The Regulars are ambiance only. Lab bots use a lab-only chip account.
+12. **Hidden scams** (alt profiles feeding a main through poker). **Recommendation:** the small poker caps, no chip gifting, a daily stack
+    only after a finished match, and small nightly prizes. Among friends, that's enough.
+
+---
+
+## 10. The pitch (5 lines, for a phone)
+
+1. **SMUCKO'S**: a basement casino under Grandma's house, down the cellar doors in the lobby.
+2. Slots that spray jackpot chips onto the floor, a giant roulette wheel you bet on by standing on a mat (friends kick your chips), and craps with fuzzy dice you actually throw.
+3. Pachinko, a carnival wheel, snail races on the bar top, and a giant peg board you jump down yourself.
+4. Earl's bar: drinks make your screen wobble, your voice slur for everyone, and your legs give out. Uncle Rick throws out the brawlers, and there's karaoke with tomatoes.
+5. Free chips every day, so nobody loses Smuckbucks, and winners get bragging rights, casino-only hats and a small nightly prize.
