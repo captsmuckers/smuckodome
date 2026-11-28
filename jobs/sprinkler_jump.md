@@ -4,7 +4,7 @@ name: SPRINKLER JUMP
 type: Free-for-all
 quick: true
 effort: S
-status: open
+status: review
 ---
 # Sprinkler Jump (Free-for-all, best of 3)
 
