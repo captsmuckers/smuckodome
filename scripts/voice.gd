@@ -187,7 +187,7 @@ func _process(dt: float) -> void:
 	transmitting = _tx_hold > 0.0
 	var now := Time.get_ticks_msec() / 1000.0
 	for pid in _outs.keys():
-		if not Net.players.has(pid):
+		if not Net.players.has(pid) and not Net.spectators.has(pid):
 			for o in _outs[pid].values():
 				o.player.queue_free()
 			_outs.erase(pid)
@@ -232,7 +232,7 @@ func _s_frame(mode: int, data: PackedByteArray) -> void:
 	if not multiplayer.is_server():
 		return
 	var pid := multiplayer.get_remote_sender_id()
-	if not Net.players.has(pid) or data.size() != VoiceCodec.BYTES:
+	if not (Net.players.has(pid) or Net.spectators.has(pid)) or data.size() != VoiceCodec.BYTES:
 		return
 	var sec := Time.get_ticks_msec() / 1000
 	var c: Array = _in_count.get(pid, [sec, 0])
@@ -265,7 +265,7 @@ func relay_targets(from: int, mode: int) -> Array:
 	if st < 0:
 		mode = PROX
 	var everyone: bool = game.get("_state") == "results"
-	for to in Net.players.keys():
+	for to in Net.audience():   # spectators (no body) hear everyone flat; see the header
 		if to == from:
 			continue
 		if everyone:

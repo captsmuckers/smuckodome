@@ -113,6 +113,32 @@ talking is listed top right.
 
 Solo players get double carrying strength so every mode can be tried alone.
 
+## Watch bots (spectator mode)
+Watch a match without playing, as a playtest or just for fun.
+
+- **In the game:** main menu > **Watch Bots**: pick a game (or *Lobby*, where the bots vote, play, come back and
+  vote again; or *Random*) and 2-12 bots, then **Start watching**. The game starts a local headless server and the
+  bots as background copies of itself and joins as a spectator; leaving (Esc > Leave) or quitting stops them.
+- **Watch friends:** tick **Watch only** (above the lobby list) before JOIN or Direct Connect: you join without a
+  character and aren't counted for teams, rounds, votes or Smuckbucks.
+- **From a terminal:** `tools/watch.sh [mode] [bots=6]` (no mode = the lobby; `random` = a random game;
+  `--port=N`, `--short` for 15 s rounds, `--free-cam`). It opens one window; close it and the server and bots stop.
+  Logs go to `/tmp/smuckodome_watch_<pid>/`. Same thing without the script: `godot --path . -- --watch-bots[=MODE] --bots=N`.
+
+| Spectator keys | |
+|---|---|
+| Next / previous player | Q / E, Left / Right (pad: LB / RB) |
+| Jump to player 1-10 | 1-9, 0 |
+| Orbit / zoom | mouse / wheel (as usual) |
+| Free camera on / off | F (pad: X) |
+| Free camera | WASD (left stick) move, mouse (right stick) look, Space / Ctrl up / down, Shift fast |
+
+How it works: spectators are kept in `Net.spectators`, never in `Net.players`, so no mode code counts them;
+broadcasts go to `Net.audience()` (players + spectators). `--bot` clients vote in the lobby (`--bot-vote=ID`,
+default random) and, in games with a `bot_input()` (every round-based add-on game) or their own AI (Lunch Wars,
+Line Tower Wars, Team LTW), the server plays them with it. Code: `scripts/spectator.gd`, `scripts/watch.gd`,
+`scripts/ui/watch_menu.gd`. Labs: `./lab.sh spectate spectate_teams spectate_rounds spectate_cycle`.
+
 ## Control lab
 `./lab.sh` runs scripted scenarios headless and prints metrics. Control scenarios (turn, carry_box, carry_cake,
 carry_couch, slap, throw, drive, tape) run in the lab mode. Grab scenarios play like a real client (taps, wind-ups,
@@ -179,7 +205,7 @@ godot --path .                                       # menu (Direct Connect / Ho
 ```
 
 Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--pass=X`, `--mode=moving|elevator|bombs|fire|bridge|hottub|tug|siege|derby|lab`,
-`--short` (15 s rounds), `--bot` (random inputs), `--debug` (status every 4 s), `--browse=ADDR [--create=NAME | --room=NAME]`,
+`--short` (15 s rounds), `--bot` (a test bot; `--bot-vote=ID`), `--spectate` (watch only, `--free-cam`), `--debug` (status every 4 s), `--browse=ADDR [--create=NAME | --room=NAME]`,
 `--menu-test=ADDR:PORT` (headless menu check), `--no-patch` / `--patch=FILE` / `--use-patch` (content pack loading).
 
 ## Layout

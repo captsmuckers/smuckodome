@@ -10,6 +10,7 @@ const UI = preload("res://scripts/ui/theme.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Looks = preload("res://scripts/looks.gd")
 const SettingsScript = preload("res://scripts/ui/settings.gd")
+const WatchMenu = preload("res://scripts/ui/watch_menu.gd")
 const Models = preload("res://scripts/models.gd")
 const REFRESH := 5.0
 
@@ -111,6 +112,15 @@ func _ready() -> void:
 	var auto := _caption("updates by itself", 12)
 	auto.add_theme_color_override("font_color", Color(UI.MUTED, 0.8))
 	lh.add_child(auto)
+	var spec_cb := CheckBox.new()   # JOIN / Direct Connect as a spectator (no body, not counted)
+	spec_cb.text = "Watch only"
+	spec_cb.tooltip_text = "JOIN and Direct Connect as a spectator: no character, just watch"
+	spec_cb.flat = true
+	spec_cb.add_theme_font_size_override("font_size", 13)
+	spec_cb.add_theme_color_override("font_color", UI.MUTED)
+	Net.spectating = false
+	spec_cb.toggled.connect(func(on): Net.spectating = on)
+	lh.add_child(spec_cb)
 	var well := PanelContainer.new()
 	var ws := UI.box(Color(UI.INK, 0.06), 14, 0, 0)
 	ws.content_margin_left = 8
@@ -170,7 +180,8 @@ func _ready() -> void:
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
 	for spec in [["Direct Connect", "Join a game server at Server:Port directly (no lobby list)", _direct],
-			["Host Here", "Run a game on this computer; friends Direct Connect to you", _host]]:
+			["Host Here", "Run a game on this computer; friends Direct Connect to you", _host],
+			["Watch Bots", "Bots play a match on this computer while you watch (pick the game and how many)", func(): WatchMenu.open(self)]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.tooltip_text = spec[1]
@@ -236,6 +247,8 @@ func _ready() -> void:
 		if a.begins_with("--open-settings="):   # screenshots
 			var st = SettingsScript.open(self)
 			st._show.call_deferred(a.substr(16))
+	if OS.get_cmdline_user_args().has("--open-watch"):   # screenshots
+		WatchMenu.open.call_deferred(self)
 	Audio.music("menu")
 	if OS.get_cmdline_user_args().has("--menu-preview"):
 		# Design check: sample lobbies, no network.

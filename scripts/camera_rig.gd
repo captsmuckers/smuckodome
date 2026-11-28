@@ -25,6 +25,7 @@ var override_xf = null    # Transform3D: a close-up (e.g. the mirror booth) take
 var close_cam: Camera3D   # used for close-ups (the spring arm owns the main camera's transform)
 var _captured_at := -10.0
 var _was_captured := false
+var watch_peer := 0       # spectators: follow this peer's body instead of your own (scripts/spectator.gd)
 
 
 func _ready() -> void:
@@ -88,7 +89,7 @@ func _process(dt: float) -> void:
 			pitch = clampf(pitch - look.y * pad_sens * 0.6 * dt * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
 			_last_look = _t
 	var connected: bool = multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
-	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if connected else null   # (not after a disconnect)
+	var me = game.players_by_peer.get(watch_peer if watch_peer != 0 else multiplayer.get_unique_id()) if connected else null   # (not after a disconnect)
 	var focus: Vector3 = game.mode.cam_focus
 	var excl: Array = []
 	if me != null and is_instance_valid(me):

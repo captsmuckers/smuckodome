@@ -3,7 +3,10 @@ extends Node
 ##   --server [--port=9960]           dedicated server (use with --headless)
 ##   --host [--name=X]                listen server: host and play
 ##   --join=ADDRESS [--port=] [--name=]
-##   --bot                            random inputs (testing)
+##   --bot                            random inputs (testing); votes in the lobby (--bot-vote=ID, default random)
+##   --spectate                       join to watch only: no body (scripts/spectator.gd; --free-cam starts in free-fly)
+##   --watch-bots[=MODE] [--bots=N]   what Main menu > Watch Bots does (local server + bots, join to watch)
+##   --close-when-unwatched           server: quit once the last spectator leaves (tools/watch.sh, scripts/watch.gd)
 ##   --mode=moving|elevator|bombs|derby|hottub|bridge|fire|tug|siege|lab first mode the server loads
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
@@ -25,6 +28,7 @@ const BrowserScript = preload("res://scripts/browser.gd")
 const ServerPanel = preload("res://scripts/server/panel.gd")
 const AudioScript = preload("res://scripts/audio.gd")
 const Video = preload("res://scripts/video.gd")
+const Watch = preload("res://scripts/watch.gd")
 
 var menu: Control = null
 var game: Node = null
@@ -49,6 +53,8 @@ func _ready() -> void:
 		Net.local_name = str(opts["name"])
 	Net.local_pass = str(opts.get("pass", ""))
 	Net.local_look = str(opts.get("look", ""))   # --look=character-male-c (tests)
+	if opts.has("spectate"):
+		Net.spectating = true
 	var headless_role: bool = opts.has("server") or opts.has("directory") or opts.has("browse") or opts.has("host") or opts.has("join")
 	if opts.has("server-gui") or (OS.has_feature("server_gui") and not headless_role):
 		# "SmuckoDome Server.exe": the room manager with a window.
@@ -123,11 +129,17 @@ func _ready() -> void:
 		Net.idle_exit = float(opts.get("idle-exit", 0))
 		Net.dir_port = int(opts.get("dir-port", 0))
 		Net.log_line("SmuckoDome dedicated server listening on UDP port %d%s" % [port, (" (room '%s')" % Net.room_name) if Net.room_name != "" else ""])
+		if opts.has("close-when-unwatched"):
+			add_child(Watch.Guard.new())
 		_start_game()
 	elif opts.has("host"):
 		host_game(Net.local_name, port)
 	elif opts.has("join"):
 		join_game(Net.local_name, str(opts["join"]), port)
+	elif opts.has("watch-bots"):   # = Main menu > Watch Bots: --watch-bots[=MODE] [--bots=N]
+		var wport := Watch.start(str(opts["watch-bots"]) if opts["watch-bots"] is String else "lobby", int(opts.get("bots", 6)), int(opts.get("port", 0)))
+		Net.spectating = true
+		get_tree().create_timer(2.5).timeout.connect(func(): join_game(Net.local_name, "127.0.0.1", wport))
 	else:
 		_show_menu()
 	if opts.has("screenshot"):
@@ -270,9 +282,14 @@ func join_game(pname: String, address: String, port: int) -> void:
 
 func _on_connected() -> void:
 	_start_game()
+	if Net.spectating:   # watch only: no body, no look, no wallet
+		Net.register_spectator.rpc_id(1, Net.local_name, Net.local_pass, Boot.content_version())
+		return
 	Net.register.rpc_id(1, Net.local_name, Net.local_pass, Boot.content_version())
 	Net.set_look.rpc_id(1, Net.local_look)
 	Net.wallet_hello.rpc_id(1, Net.Wallet.local_token(), Net.Wallet.my_copies())
+	if opts.has("bot"):
+		Net.i_am_bot.rpc_id(1)
 
 
 func _on_failed(msg: String) -> void:
@@ -296,8 +313,11 @@ func _start_game() -> void:
 	game.name = "Game"
 	game.bot = opts.has("bot")
 	add_child(game)
+	if game.bot:
+		game.add_child(Watch.BotVoter.new(str(opts.get("bot-vote", "random"))))
 
 
 func leave() -> void:
+	Watch.stop()   # Watch bots: the local server + bots go too
 	Net.close()
 	get_tree().reload_current_scene()

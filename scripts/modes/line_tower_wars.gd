@@ -390,7 +390,7 @@ func server_start() -> void:
 			n = 4
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
 	_setup_lanes(n)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and multiplayer.get_peers().has(pid):
 			rpc_id(pid, "_c_setup", n)
 			_synced[pid] = true   # (anyone not connected yet gets it from _sync_tick)
@@ -507,7 +507,7 @@ func _lanes_tick() -> void:
 
 ## New peers (late joiners) get the yard count and every grid.
 func _sync_tick() -> void:
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid == 1 or _synced.has(pid):
 			continue
 		if not multiplayer.get_peers().has(pid):
@@ -517,7 +517,7 @@ func _sync_tick() -> void:
 		for L in lanes:
 			rpc_id(pid, "_c_grid", L.i, L.kinds, L.lvls)
 	for pid in _synced.keys():
-		if not Net.players.has(pid):
+		if not Net.audience().has(pid):
 			_synced.erase(pid)
 
 
@@ -1128,7 +1128,7 @@ func _bot_plan(i: int) -> Array:
 
 func _bots_tick(dt: float) -> void:
 	for L in lanes:
-		if L.alive and (L.bot or (_autopilot and L.pid == 1)):
+		if L.alive and (L.bot or (_autopilot and L.pid == 1) or Net.is_bot(L.pid)):   # (--bot clients too)
 			_bot(L, dt)
 
 

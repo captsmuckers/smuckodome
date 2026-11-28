@@ -10,6 +10,7 @@ signal players_updated
 signal logged(line: String)
 signal look_changed(id: int)
 signal wallet_changed(earned: int, msg: String)   # client: my Smuckbucks / items changed
+signal spectator_joined(id: int)                   # server: a watcher connected (scripts/spectator.gd)
 
 const Looks = preload("res://scripts/looks.gd")
 const Wallet = preload("res://scripts/wallet.gd")
@@ -24,6 +25,11 @@ const PALETTE := [
 ]
 
 var players := {}  # peer id -> {"name": String, "color": Color}
+## Watchers (--spectate / "Watch only"): connected peers with no body. Kept OUT of `players` on purpose,
+## so no mode, team, round, vote or payout ever counts them; broadcasts use audience() instead.
+var spectators := {}  # peer id -> {"name": String}
+var spectating := false  # client: I joined to watch
+const MAX_SPECTATORS := 4
 var dedicated := false
 var local_name := "Player"
 var last_error := ""
@@ -54,7 +60,7 @@ func _ready() -> void:
 
 func host(port: int, as_dedicated: bool) -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, MAX_PLAYERS)
+	var err := peer.create_server(port, MAX_PLAYERS + MAX_SPECTATORS)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
@@ -130,6 +136,7 @@ func close() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
+	spectators.clear()
 	dedicated = false
 	_color_i = 0
 
@@ -223,7 +230,7 @@ func host_name() -> String:
 
 
 func _sync() -> void:
-	for pid in players:
+	for pid in audience():
 		if pid != 1:
 			rpc_id(pid, "_c_players", players)
 	players_updated.emit()
@@ -252,6 +259,56 @@ func change_look(id: int, look: String) -> void:
 	look_changed.emit(id)
 
 
+## Everyone who should receive broadcasts: players and spectators.
+func audience() -> Array:
+	return players.keys() + spectators.keys()
+
+
+## Client -> server instead of register(): "I only want to watch". Same version / password checks.
+@rpc("any_peer", "call_remote", "reliable")
+func register_spectator(pname: String, pw: String, ver: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if players.has(id) or spectators.has(id):
+		return
+	var mine := Boot.content_version()
+	var why := ""
+	if ver != mine and ver != "dev" and mine != "dev":
+		why = "Your game is version %s but this lobby runs %s. Restart the game to update." % [ver, mine]
+	elif room_pass != "" and pw != room_pass:
+		why = "Wrong password for '%s'." % room_name
+	elif spectators.size() >= MAX_SPECTATORS:
+		why = "This lobby already has %d spectators." % MAX_SPECTATORS
+	if why != "":
+		rpc_id(id, "_c_rejected", why)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if multiplayer.multiplayer_peer:
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+		return
+	add_spectator(id, pname)
+
+
+func add_spectator(id: int, pname: String) -> void:
+	spectators[id] = {"name": pname.strip_edges().substr(0, 16)}
+	log_line("%s is watching (spectator, peer %d)." % [spectators[id].name, id])
+	if multiplayer.get_peers().has(id):
+		rpc_id(id, "_c_players", players)
+	spectator_joined.emit(id)
+
+
+## Client -> server: "I'm a --bot". The server then drives me with the mode's bot_input() if it has one.
+@rpc("any_peer", "call_remote", "reliable")
+func i_am_bot() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and players.has(id):
+		players[id]["bot"] = true
+
+
+func is_bot(pid: int) -> bool:
+	return bool(players.get(pid, {}).get("bot", false))
+
+
 @rpc("authority", "call_remote", "reliable")
 func _c_rejected(msg: String) -> void:
 	_rejected = msg
@@ -264,6 +321,9 @@ func _c_players(p: Dictionary) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	if multiplayer.is_server() and spectators.erase(id):
+		log_line("A spectator left (peer %d)." % id)
+		return
 	if not multiplayer.is_server() or not players.has(id):
 		return
 	log_line("%s left." % players[id].name)

@@ -1653,7 +1653,7 @@ func _private(pub: Dictionary, pid: int) -> Dictionary:
 func _broadcast() -> void:
 	var pub := _public()
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		var d := _private(pub, pid)
 		if pid == 1 and not Net.dedicated:
 			_c_state(d)

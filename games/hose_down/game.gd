@@ -965,7 +965,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 ## balloon at anyone hiding behind cover. Shuffles along the roof toward its target.
 func _bot_it(pid: int, p, t: float) -> Dictionary:
 	var br: Dictionary = _bs.get(pid, {})
-	if br.is_empty():
+	if not br.has("re"):   # (a runner last round has a runner brain)
 		br = {"tgt": 0, "re": 0.0, "jit": Vector3.ZERO}
 		_bs[pid] = br
 	br["re"] = float(br["re"]) - 0.0167
@@ -1013,7 +1013,7 @@ func _bot_it(pid: int, p, t: float) -> Dictionary:
 ## sidesteps when it's getting wet, mashes {use} at the bell. After ringing it keeps running as a decoy.
 func _bot_runner(pid: int, p, t: float) -> Dictionary:
 	var br: Dictionary = _bs.get(pid, {})
-	if br.is_empty():
+	if not br.has("lane"):   # (or an IT brain from last round)
 		br = {"lane": (pid * 7 + round_n) % LANES.size(), "wp": 0, "wait": 0.0, "last": p.global_position, "stuck": 0.0, "side": 1.0 if pid % 2 == 0 else -1.0}
 		_bs[pid] = br
 	if phase != "play":

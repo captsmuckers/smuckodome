@@ -113,7 +113,7 @@ func color_of(pid: int) -> Color:
 
 ## Server.
 func _say(pid: int, text: String, team: bool) -> void:
-	if not Net.players.has(pid):
+	if not Net.players.has(pid) and not Net.spectators.has(pid):
 		return
 	text = clean(text)
 	if text == "":
@@ -127,9 +127,10 @@ func _say(pid: int, text: String, team: bool) -> void:
 	_sent[pid] = times
 	var t := team_of_peer(pid)
 	var kind := TEAM if team and t >= 0 else ALL
-	var line := [kind, pid, str(Net.players[pid].name), color_of(pid), text]
+	var who: String = str(Net.players[pid].name) if Net.players.has(pid) else "%s (watching)" % str(Net.spectators[pid].get("name", "?"))
+	var line := [kind, pid, who, color_of(pid), text]
 	Net.log_line("[%s] %s: %s" % ["team %d" % t if kind == TEAM else "all", line[2], text])
-	for to in Net.players.keys():
+	for to in Net.audience():   # spectators read chat too
 		if kind == TEAM and team_of_peer(to) != t:
 			continue
 		_deliver(to, line)
@@ -139,7 +140,7 @@ func _say(pid: int, text: String, team: bool) -> void:
 func system(text: String) -> void:
 	if not multiplayer.is_server():
 		return
-	for to in Net.players.keys():
+	for to in Net.audience():
 		_deliver(to, [SYSTEM, 0, "", Color.WHITE, text])
 
 

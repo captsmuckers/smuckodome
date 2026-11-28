@@ -656,7 +656,7 @@ func _send_state() -> void:
 	if not Net.dedicated:
 		_c_state(d)
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and peers.has(pid):
 			rpc_id(pid, "_c_state", d)
 
@@ -671,7 +671,7 @@ func _broadcast_zap(k: int, i: int, eid: int) -> void:
 	if not Net.dedicated:
 		_c_zap(k, i, eid)
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and peers.has(pid):
 			rpc_id(pid, "_c_zap", k, i, eid)
 

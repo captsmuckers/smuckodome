@@ -677,7 +677,7 @@ func _broadcast_state() -> void:
 func _fx_all(method: String, args: Array) -> void:
 	if not Net.dedicated:
 		callv(method, args)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and multiplayer.get_peers().has(pid):
 			callv("rpc_id", [pid, method] + args)
 

@@ -1049,7 +1049,7 @@ func _send_state() -> void:
 				_lab["npc_moved"] = true
 	if not Net.dedicated:
 		_c_table(st)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and multiplayer.get_peers().has(pid):
 			rpc_id(pid, "_c_table", st)
 
