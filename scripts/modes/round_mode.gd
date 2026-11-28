@@ -46,6 +46,13 @@ func _init() -> void:
 	title = str(_meta().get("name", title))
 
 
+## Games that override _init() without super() skipped the line above and showed "MODE" on the HUD.
+## _notification runs at every level of the script hierarchy, so this catches them.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PARENTED and title == "MODE":
+		title = str(_meta().get("name", title))
+
+
 # ------------------------------------------------------------------ hooks (override these)
 
 func setup_round(_n: int) -> void:
@@ -268,8 +275,7 @@ func hud() -> Dictionary:
 	var center := ""
 	if phase == "countdown":
 		center = "ROUND %d  ·  %d" % [round_n, ceili(_phase_t)]
-	elif phase == "post":
-		center = _round_result_text()
+	# (post phase: the result is already the big announcement; repeating it here showed it twice)
 	return {"title": title, "timer": round_left if phase == "play" else -1.0, "lines": lines, "center": center}
 
 
