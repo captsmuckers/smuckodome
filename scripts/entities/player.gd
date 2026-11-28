@@ -295,8 +295,8 @@ func _grab(best) -> void:
 	grab_local = best.to_local(gp)
 	grab_time = 0.0
 	grab_yaw = best.global_basis.get_euler().y - _yaw_of(facing)
-	if best.has_meta("tool"):
-		grab_yaw = 0.0  # tools point where you face
+	if best.has_meta("tool") and not best.has_meta("haul"):
+		grab_yaw = 0.0  # tools point where you face (a rope you heave is a tool, but stays a rope)
 	best.set_meta("grabbers", int(best.get_meta("grabbers", 0)) + 1)
 	best.set_meta("last_toucher", peer_id)
 
@@ -337,7 +337,7 @@ func _carry(dt: float) -> void:
 		return
 	# Keep the object level, and turning with you when you carry it alone.
 	var q_cur: Quaternion = t.global_basis.get_rotation_quaternion()
-	var yaw: float = _yaw_of(facing) + grab_yaw if (n == 1 or t.has_meta("tool")) else t.global_basis.get_euler().y
+	var yaw: float = _yaw_of(facing) + grab_yaw if (n == 1 or t.has_meta("tool") and not t.has_meta("haul")) else t.global_basis.get_euler().y
 	var q_err := Quaternion(Vector3.UP, yaw) * q_cur.inverse()
 	if q_err.w < 0.0:
 		q_err = Quaternion(-q_err.x, -q_err.y, -q_err.z, -q_err.w)
@@ -699,6 +699,9 @@ func _update_prompt() -> void:
 			parts.append("%s Hop in" % k.call("use"))
 	if not seated and game.mode and game.mode.has_method("prompt_for"):
 		var extra: String = game.mode.prompt_for(self)
+		if extra.begins_with("="):
+			parts.clear()   # "=..." from the mode replaces the default prompt (e.g. a held rope can't be thrown)
+			extra = extra.substr(1)
 		if extra != "":
 			parts.push_front(extra.replace("{use}", k.call("use")).replace("{jump}", k.call("jump")).replace("{grab}", k.call("grab")).replace("{slap}", k.call("slap")))
 	hud.set_prompt("    ".join(PackedStringArray(parts)))

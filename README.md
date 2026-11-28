@@ -33,7 +33,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Ragdoll Firefighters | spray (co-op) | Hoses buck unless two people hold them. Fires spread. Catch the cats. |
 | Duct Tape Bridge | build (co-op) | Tape junk across a storm drain, then get everyone, the grill and the cooler over. |
 | Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
-| Tug of War | pull (teams) | RED vs BLUE. Heave in sync, slap them off the rope, tape it to your stump. Trucks in the final round. |
+| Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
 | Neighbor Siege | launch (teams) | Tape a fort round your gnome, then stomp the seesaw catapult together: 1 stomper = short, 2 = on target, 3+ = long. Ride the bucket to invade. First to 3 gnomes. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
