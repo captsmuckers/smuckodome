@@ -491,6 +491,8 @@ func throw_landing(p0: Vector3, v0: Vector3, t = null) -> Vector3:
 	var ex := [get_rid()]
 	if t != null and is_instance_valid(t):
 		ex.append(t.get_rid())
+		for o in game.taped_group(t):   # things taped to it fly with it (a stacked tower): not obstacles
+			ex.append(o.get_rid())
 	# Follow its lowest point, so the ring marks where it actually touches down.
 	var low := 0.15
 	if t != null and is_instance_valid(t) and not t.has_meta("is_player"):

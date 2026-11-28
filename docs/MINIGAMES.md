@@ -119,6 +119,12 @@ Formats:
 - **1 vs All**: all 3 rounds are always played, so everyone gets a turn at being IT. If the clock
   runs out, the crowd wins by default; the IT has to *do* something to win (`end_round(it_ids())`).
 
+## Textures and images (important)
+Content updates ship your folder's raw `.png` files, but not Godot's imported versions. `load("res://games/<id>/x.png")`
+works on your machine (the editor imported it) and fails on everyone else's. Load images with a fallback that reads the
+raw PNG (`FileAccess.get_file_as_bytes` + `Image.load_png_from_buffer` + `ImageTexture.create_from_image`); see
+`atlas()` in `games/blackjack/game.gd`. 3D models (`.glb`) are fine: `scripts/models.gd` already falls back.
+
 ## Building the world
 
 Everything is built in code. Look at `games/_template/game.gd` and the built-in modes in
