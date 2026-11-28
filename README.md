@@ -79,7 +79,8 @@ process on its own port, so lobbies can't lag or crash each other; empty ones cl
 | TCP 9980 | content downloads (or put it behind an HTTPS proxy, see `server/windows/README-SERVER.txt`) |
 
 ```
-tools/release.sh                 # build/release/server (Windows server folder) + build/release/client
+tools/publish.sh "what changed"  # build, push, GitHub release (content.pck + zips) marked latest
+tools/release.sh                 # just build: build/release/server (Windows server folder) + build/release/client
 tools/deploy.sh SSH_HOST C:/SmuckoDome    # push a new content.pck; the manager picks it up in ~5 s
 godot --headless --path . -- --browse=SERVER   # list lobbies from the command line
 ```
