@@ -335,7 +335,6 @@ func server_tick(dt: float) -> void:
 			"kart_jump":
 				fill = 2
 		_add_cpus(fill)
-		game.announce(T.blurb)
 	_drop_gone()
 	_lab_tick(dt)
 	T.tick(dt)
@@ -352,7 +351,7 @@ func server_tick(dt: float) -> void:
 			for r in racers:
 				r.kart.locked = false
 				r.lap_t0 = 0.0
-			game.announce("GO! %d laps of %s. Drift for boosts!" % [laps, T.title], true)
+			game.announce("GO!", true)
 			snd2("kart_go", 0.9)
 		for r in racers:
 			_hold_controls(r)
@@ -576,16 +575,9 @@ func _lap_done(r: Dictionary) -> void:
 		r.fin_t = race_t
 		r.item = ""
 		_fin_order.append(r)
-		var place := _fin_order.size()
 		if _first_fin_t < 0.0:
 			_first_fin_t = race_t
-			game.announce("%s WINS THE CUL-DE-SAC CUP! (%s)" % [r.name, _clock_str(race_t)], true)
-			if racers.size() > 1:
-				game.announce("Everyone else: 30 seconds!")
-		else:
-			game.announce("%s finishes %s (%s)" % [r.name, _ord(place), _clock_str(race_t)])
-	elif r.laps == laps - 1:
-		game.announce("%s: FINAL LAP" % r.name)
+			game.announce("%s WINS!%s" % [r.name, "  Everyone else: 30 s" if racers.size() > 1 else ""], true)
 
 
 func _rank() -> void:
@@ -649,7 +641,6 @@ func _respawn(r: Dictionary, fell: bool) -> void:
 	if fell:
 		lab_m["fell"] = lab_m.get("fell", 0) + 1
 		game.fx("splash", Vector3(pos.x, T.fall_y + 0.5, pos.y), 1.5)
-		game.announce("%s went for a swim" % r.name)
 	if r.p.vehicle != v:
 		v.enter(r.p)
 
@@ -1026,7 +1017,6 @@ func _use_item(r: Dictionary) -> void:
 			gnomes.append([g, r.pid])
 		"coupon":
 			_boost(r, 1.6, 1.4)
-			game.announce("%s used a COUPON: 50%% off their lap time" % r.name)
 		"blower":
 			game.fx("steam", at + fwd * 3.0 + Vector3.UP * 0.5, 1.2)
 			game.fx("steam", at + fwd * 7.0 + Vector3.UP * 0.5, 1.8)
@@ -1046,12 +1036,9 @@ func _use_item(r: Dictionary) -> void:
 					var d2: Vector3 = e.global_position - at
 					if d2.length() < 14.0 and d2.normalized().dot(fwd) > 0.6:
 						e.apply_central_impulse((fwd * 8.0 + Vector3.UP * 4.0) * e.mass)
-			if hit == 0:
-				game.announce("%s leaf-blowered nobody. The lawn looks great though." % r.name)
 		"jet":
 			r.jet_t = 3.0
 			snd("fire", at, 1.4)
-			game.announce("%s strapped the leaf blower on backwards!" % r.name)
 		"cart":
 			var spd := maxf(v.linear_velocity.dot(fwd), 0.0) + 14.0
 			var c = game.spawn("prop", Transform3D(Basis(Vector3.UP, yaw), at + fwd * 2.4 + Vector3.UP * 0.3), {"mass": 30.0,
@@ -1065,7 +1052,6 @@ func _use_item(r: Dictionary) -> void:
 				{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.32, -0.05, 0.45), "color": BLACK, "nocol": true},
 			]})
 			carts.append([c, r.pid, 0.0, 0, {}, maxf(spd, 22.0)])
-			game.announce("%s let go of a RUNAWAY CART" % r.name)
 		"lemonade":
 			var pd = game.spawn("prop", _drop_pos(at, -fwd * 2.8, 0.04), {"frozen": true, "nograb": true, "fragility": 0.0, "name": "",
 				"parts": [{"shape": "cyl", "radius": 2.0, "height": 0.03, "color": Color(1.0, 0.92, 0.35, 0.8), "nocol": true},
@@ -1080,7 +1066,6 @@ func _use_item(r: Dictionary) -> void:
 				"parts": [{"shape": "cyl", "radius": 1.25, "height": 0.35, "color": Color(1.0, 0.45, 0.7, 0.55), "nocol": true},
 				{"shape": "cyl", "radius": 0.95, "height": 0.4, "color": Color(1.0, 1.0, 1.0, 0.25), "nocol": true}]})
 			snd("kart_pop", at, 0.7, 1.4)
-			game.announce("%s put on a POOL FLOATIE (blocks one hit)" % r.name)
 		"horn":
 			snd("kart_horn", at, 2.0)
 			game.fx("poof", at + Vector3.UP * 0.6, 3.5)
@@ -1114,11 +1099,7 @@ func _use_item(r: Dictionary) -> void:
 				game.fx("poof", o.kart.global_position + Vector3.UP * 1.5, 0.8)
 				snd("kart_hit", o.kart.global_position, 0.8, 0.8)
 			lab_m["hoa_fined"] = lab_m.get("hoa_fined", 0) + fined
-			if fined > 0:
-				game.announce("%s mailed an HOA LETTER: %d kart%s ahead fined for long grass" % [r.name, fined, "" if fined == 1 else "s"])
-				r.pies_hit += fined
-			else:
-				game.announce("%s mailed an HOA LETTER to nobody" % r.name)
+			r.pies_hit += fined
 		"decoy":
 			var home := _drop_pos(at, -fwd * 3.0, 1.1)
 			var dc = game.spawn("prop", home, {"size": Vector3(0.9, 0.9, 0.9), "nocol": true, "frozen": true, "nograb": true,
@@ -1245,9 +1226,6 @@ func _items_tick(dt: float) -> void:
 				var by = by_pid.get(s[1])
 				if by != null and by.pid != o.pid:
 					by.pies_hit += 1
-					game.announce("%s slipped on %s's lemonade" % [o.name, by.name])
-				else:
-					game.announce("%s slipped on some lemonade" % o.name)
 	# Fake yard sales: they look just like the real thing (almost)
 	var spin := Basis(Vector3.UP, -_clock * 2.0) * Basis(Vector3.RIGHT, 0.4)
 	for dc in decoys.duplicate():
@@ -1292,7 +1270,6 @@ func _shield_pop(o: Dictionary) -> bool:
 	if is_instance_valid(o.kart):
 		game.fx("poof", o.kart.global_position + Vector3.UP * 0.4, 1.4)
 		snd("kart_pop", o.kart.global_position, 1.2)
-	game.announce("%s's pool floatie popped" % o.name)
 	lab_m["shield_pops"] = lab_m.get("shield_pops", 0) + 1
 	return true
 
@@ -1313,9 +1290,6 @@ func _spin(o: Dictionary, t: float, by, how: String) -> bool:
 	snd("kart_hit", o.kart.global_position, 1.0)
 	if by != null and by is Dictionary and by.pid != o.pid:
 		by.pies_hit += 1
-		game.announce("%s got %s by %s" % [o.name, how, by.name])
-	else:
-		game.announce("%s got %s" % [o.name, how])
 	return true
 
 
@@ -1398,6 +1372,8 @@ func drive_prompt_for(_p) -> String:
 	if _me.is_empty():
 		return ""
 	var head := "%s of %d   Lap %d/%d" % [_ord(int(_me.pos)), int(_me.n), int(_me.lap), int(_me.get("laps", LAPS))]
+	if int(_me.lap) == int(_me.get("laps", LAPS)) and int(_me.get("laps", LAPS)) > 1 and _me.state == "race":
+		head += "  FINAL LAP"
 	if _me.fin:
 		return "%s   FINISHED! Victory lap: enjoy the neighbourhood" % _ord(int(_me.pos))
 	if _me.state == "grid":

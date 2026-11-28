@@ -178,6 +178,8 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Sound:** every kart has an engine (a putter whose pitch follows its speed) and a tyre squeal when it slides
   (client-side from each kart's own motion); drift charge blips, boost whoosh, item pickup, spin-out and hit sounds,
   air horn, countdown beeps, the minivan's reverse beeper, the garage doors. `audio/kart_*`.
+- **Pop-ups:** only the countdown, GO and the winner (with "everyone else: 30 s"). Everything else is in your own
+  prompt line: position, lap (FINAL LAP), item, drift level, floatie, WHOA / lemonade / fined.
 - **Rules:** checkpoints in order (shortcut-proof), water or stuck = back to the last waypoint. Once someone finishes
   the rest get 30 s; the round ends when every human is done.
 - **Awards:** win (best human), podium, fastest lap, Drift royalty, Menace to the neighbourhood (karts hit), Knows a

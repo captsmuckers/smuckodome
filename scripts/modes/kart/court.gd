@@ -216,7 +216,6 @@ func tick(dt: float) -> void:
 		s = 1.0 - smoothstep(6.5, 8.5, cyc)
 	van.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(lerpf(14.0, 3.2, s), 0.8, -44))
 	if cyc > 3.0 and cyc < 3.0 + dt:
-		m.game.announce("(beep beep beep) Dad is backing out on Elm St")
 		m.snd("kart_beepback", van.global_position, 1.0)
 
 
@@ -232,4 +231,3 @@ func on_kart(r: Dictionary, pos: Vector2) -> void:
 		v.linear_velocity = Vector3(v.linear_velocity.x, 9.0, v.linear_velocity.z)
 		m.game.fx("poof", v.global_position, 0.8)
 		m.snd("jump", v.global_position, 1.4, 0.6)
-		m.game.announce("%s: BOING" % r.name)

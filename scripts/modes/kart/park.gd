@@ -507,5 +507,3 @@ func tick(dt: float) -> void:
 	var p := MOWER_A.lerp(MOWER_B, s)
 	var dir := (MOWER_B - MOWER_A).normalized() * (1.0 if cyc < 8.0 else -1.0)
 	mower.global_transform = Transform3D(Basis(Vector3.UP, yaw_of(dir)), g3(p, 0.75))
-	if absf(cyc - 0.5) < dt * 0.5 or absf(cyc - 8.5) < dt * 0.5:
-		m.game.announce("The park mower is crossing Sledding Hill")
