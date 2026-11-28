@@ -38,7 +38,7 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,20,0,0,0.5",
-	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd"],
+	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd"],   # cookout_hands: WIP (real-player tap/ghost/wind-up), not passing yet
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -382,6 +382,47 @@ func on_use_held(p, held) -> bool:
 	return true
 
 
+## Tap-grab placing (the ghost) moves only the held body: bring the tower along, and a piece set down on
+## a tray's top gets stacked, the same as {use}.
+func on_placed(p, t) -> void:
+	var k := _kind(t)
+	if k == "tray":
+		_reseat(t)
+	elif k != "" and not t.has_meta("on_tray") and (phase == "play" or Net.lab != ""):
+		var tray = _snap_target(t.global_position)
+		if tray != null:
+			snap(tray, t, p.peer_id)
+
+
+## Caught a flying tray: its tower stops with it.
+func on_catch(_p, t) -> void:
+	if _kind(t) == "tray":
+		t.set_meta("snap_t", clock)
+		for id in stacks.get(t.eid, []):
+			var e = _ent(id)
+			if e != null:
+				e.linear_velocity = t.linear_velocity
+				e.angular_velocity = Vector3.ZERO
+				e.last_v = e.linear_velocity
+
+
+## Put every layer back on its tray, square and still (after the tray was set down somewhere).
+func _reseat(tray) -> void:
+	var y := 0.03
+	for id in stacks.get(tray.eid, []):
+		var e = _ent(id)
+		if e == null:
+			continue
+		var h := float(e.data.h)
+		e.global_transform = Transform3D(tray.global_basis, tray.to_global(Vector3(0, y + h * 0.5, 0)))
+		e.linear_velocity = tray.linear_velocity
+		e.angular_velocity = Vector3.ZERO
+		e.last_v = e.linear_velocity
+		_lean.erase(e.eid)
+		y += h
+	tray.set_meta("snap_t", clock)
+
+
 func _snap_target(at: Vector3):
 	var best = null
 	var bd := 1e9
@@ -416,6 +457,7 @@ func snap(tray, piece, by: int) -> void:
 	piece.angular_velocity = Vector3.ZERO
 	piece.last_v = piece.linear_velocity
 	game.tape(piece, below, by)
+	tray.set_meta("taped", 0)   # the tray itself counts as untaped, so tap-grab can place the tower with the ghost
 	list.append(piece.eid)
 	piece.set_meta("on_tray", tray.eid)
 	piece.set_meta("nograb", true)
@@ -579,6 +621,7 @@ func _steady(tray, list: Array, up: Vector3) -> void:
 			break
 	if holder == null:
 		return
+	tray.set_meta("thr", [holder.peer_id, holder.charge, holder.scripted])   # for _released: how it was thrown
 	var tm: float = tray.mass + m
 	var yb := Basis(Vector3.UP, tray.global_basis.get_euler().y)
 	var hold: Vector3 = holder.global_position + holder.facing * 0.9 + Vector3.UP * 0.45
@@ -605,9 +648,13 @@ func _released(tray, list: Array) -> void:
 			bodies.append(e)
 	var vv: Vector3 = p / m
 	# A real throw ({slap}): the whole tower flies where the thrower aims, like a lone tray would.
-	var q = game.players_by_peer.get(int(tray.get_meta("last_toucher", 0)))
+	var th: Array = tray.get_meta("thr", [0, -1.0, true])
+	var q = game.players_by_peer.get(int(th[0]))
 	if q != null and is_instance_valid(q) and q.slap_anim > 0.0:
-		vv = (q.aim_flat * 7.0 + Vector3.UP * (3.5 + clampf(q.aim.y, -0.3, 0.8) * 8.0)) * THROW_K
+		if th[2]:   # bots / lab scripts: the old instant throw, scaled for a tower
+			vv = (q.aim_flat * 7.0 + Vector3.UP * (3.5 + clampf(q.aim.y, -0.3, 0.8) * 8.0)) * THROW_K
+		else:       # players: the wind-up throw, exactly along the arc their screen showed (sized for the tray)
+			vv = q.throw_velocity(clampf(float(th[1]) / q.CHARGE_T, 0.0, 1.0), tray)
 	for b in bodies:
 		b.linear_velocity = vv
 		b.angular_velocity = Vector3.ZERO
@@ -788,7 +835,7 @@ func tower_kinds(tray) -> Array:
 
 func _hatch(w: int) -> Array:
 	var s := side(w)
-	return [Vector3(minf(s * 14.25, s * 15.4), 0.95, 4.1), Vector3(maxf(s * 14.25, s * 15.4), 2.1, 5.9)]
+	return [Vector3(minf(s * 14.0, s * 15.4), 0.95, 4.1), Vector3(maxf(s * 14.0, s * 15.4), 2.1, 5.9)]
 
 
 func _tick_windows() -> void:
@@ -1781,6 +1828,7 @@ func _fetch(p, bm: Dictionary, t: float, e) -> Dictionary:
 		# Bots aim as precisely as a player with a camera: take exactly the item they're reaching for.
 		if p.grab_target == null and not p.grab_lock and p.knocked <= 0.0 and e.global_position.distance_to(p.global_position) < 1.6:
 			p._grab(e)
+			p.grab_mode = 2   # bots hold by the button (the overhaul's _grab keeps it if grab wasn't down last tick)
 		bm.tries = int(bm.tries) + 1
 		if int(bm.tries) > 90:
 			bm.ban[e.eid] = clock + 6.0
@@ -1903,6 +1951,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_bots_tick(dt)
 		"cookout_crowd":
 			_lab_crowd(dt)
+		"cookout_hands":
+			_lab_hands(dt)
 
 
 func _expect(key: String, got, want) -> void:
@@ -2091,8 +2141,8 @@ func _lab_grill(dt: float) -> void:
 func _patty_near(at: Vector3):
 	for id in ings:
 		var e = _ent(id)
-		if e != null and _kind(e) == "patty" and e.global_position.distance_to(at) < 0.35:
-			return e
+		if e != null and _kind(e) == "patty" and int(e.get_meta("grabbers", 0)) == 0 and e.global_position.distance_to(at) < 0.35:
+			return e   # (not the held one: the new carry holds it close to patty 0)
 	return null
 
 
@@ -2100,7 +2150,7 @@ func _count_grill() -> int:
 	var n := 0
 	for id in ings:
 		var e = _ent(id)
-		if e != null and _kind(e) == "patty" and _on_grill(e):
+		if e != null and _kind(e) == "patty" and _on_grill(e) and int(e.get_meta("grabbers", 0)) == 0:
 			n += 1
 	return n
 
@@ -2271,3 +2321,128 @@ func _lab_crowd(dt: float) -> void:
 		bad.append("no burger served")
 	lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
 	lab_report()
+
+
+## Real-player hands (input with an "r" stick, so the tap-to-keep grab, the ghost and wind-up throws):
+## (a) tap-grab a tower and carry it, (b) tap again to set it down on the table with the ghost,
+## (c) tap-grab a cheese and ghost-place it on the tower = stacked, (d) ghost-place a raw patty on the
+## grill, (e) carry the tower to 4 m from the window and wind up a throw into it.
+func _pin(m: Vector2, a: Vector3, b: int) -> Dictionary:
+	return {"m": m, "r": Vector2.ZERO, "a": a.normalized(), "b": b}
+
+
+func _look_at(h, at: Vector3) -> Vector3:
+	return at - (h.global_position + Vector3.UP * 0.5)
+
+
+func _lab_hands(dt: float) -> void:
+	var h = _host()
+	if h == null:
+		return
+	var tray = _ent(trays[0][0])
+	match _ls:
+		"":
+			_set_board(["CHEESY", "PLAIN", "RED ONE"])
+			_lab_tower(0, 0, ["bun_b", "patty"])
+			respawn(h, Vector3(-TABLE_X, 1.0, TABLE_Z + 1.6))
+			_lab_go("a_tap")
+		"a_tap":
+			# Tap grab (0.1 s) looking at the tray from 1.6 m.
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, tray.global_position), 2 if _lt > 0.2 and _lt < 0.3 else 0)
+			if _lt > 0.9:
+				_expect("a_kept", h.grab_target == tray and h.grab_mode == 3, true)
+				_lab_go("a_walk")
+		"a_walk":
+			var to := _flat(Vector3(-TABLE_X - 2.5, 0, TABLE_Z + 3.0) - h.global_position)
+			game.inputs[1] = _pin(to.normalized() if to.length() > 0.15 else Vector2.ZERO, _lab_turn(Vector3(0, 0, -1), dt), 0)
+			if _lt > 3.0:
+				_expect("a_carried_layers", stacks[tray.eid].size(), 2)
+				respawn(h, Vector3(-TABLE_X, 1.0, TABLE_Z + 1.5))
+				_lab_go("b_aim")
+		"b_aim":
+			# Point at the table and tap: the ghost sets the tower down there.
+			var spot := Vector3(-TABLE_X + 0.4, 0.94, TABLE_Z)
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, spot), 2 if _lt > 0.8 and _lt < 0.9 else 0)
+			if _lt > 0.8 and h.grab_target == null and not _lx.has("b_at"):
+				_lx.b_at = _lt
+			if _lt > 2.5:
+				_expect("b_placed_on_table", h.grab_target == null and absf(tray.global_position.y - 0.96) < 0.1 \
+						and _flat(tray.global_position - Vector3(-TABLE_X, 0, TABLE_Z)).length() < 1.5, true)
+				_expect("b_layers_kept", stacks[tray.eid].size(), 2)
+				var c := spawn_ing("cheese", h.global_position + h.aim_flat * 0.9 + Vector3.UP * 0.2, 0)
+				c.gravity_scale = 0.0
+				_lx.cheese = c.eid
+				_lab_go("c_tap")
+		"c_tap":
+			var c = _ent(_lx.cheese)
+			if c == null:
+				return
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, c.global_position), 2 if _lt > 0.2 and _lt < 0.3 else 0)
+			if c.get_meta("grabbers", 0) > 0:
+				c.gravity_scale = 1.0
+			if _lt > 0.8:
+				_lab_go("c_place")
+		"c_place":
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, _top_point(tray)), 2 if _lt > 0.6 and _lt < 0.7 else 0)
+			if _lt > 1.6:
+				_expect("c_stacked_by_ghost", stacks[tray.eid].size(), 3)
+				respawn(h, Vector3(-2.3, 1.0, 1.4))
+				var pt := spawn_ing("patty", Vector3(-1.5, 1.4, 1.4), 0)
+				pt.gravity_scale = 0.0
+				_lx.patty = pt.eid
+				_lab_go("d_tap")
+		"d_tap":
+			var pt = _ent(_lx.patty)
+			if pt == null:
+				return
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, pt.global_position), 2 if _lt > 0.2 and _lt < 0.3 else 0)
+			if pt.get_meta("grabbers", 0) > 0:
+				pt.gravity_scale = 1.0
+			if _lt > 0.8:
+				_lab_go("d_place")
+		"d_place":
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, Vector3(-0.9, 0.95, 0.2)), 2 if _lt > 0.6 and _lt < 0.7 else 0)
+			if _lt > 1.6:
+				var pt = _patty_near(Vector3(-0.9, 1.0, 0.2))
+				_expect("d_patty_on_grill", pt != null and _on_grill(pt), true)
+				_lab_tower(0, 0, ["bun_t"])   # finish a PLAIN for the throw
+				respawn(h, Vector3(-TABLE_X, 1.0, TABLE_Z + 1.6))
+				_lx.pts0 = team_pts[0]
+				_lab_go("e_tap")
+		"e_tap":
+			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, tray.global_position), 2 if _lt > 0.2 and _lt < 0.3 else 0)
+			if _lt > 0.9:
+				_lab_go("e_walk")
+		"e_walk":
+			var to := _flat(Vector3(-WIN_X + 4.0, 0, WIN_Z) - h.global_position)
+			game.inputs[1] = _pin(to.normalized() * minf(1.0, to.length()) if to.length() > 0.1 else Vector2.ZERO, _lab_turn(Vector3(-1, 0, 0), dt), 0)
+			if to.length() < 0.15 or _lt > 6.0:
+				_lab_go("e_wind")
+		"e_wind":
+			# Wind up (hold {slap}) for the charge the arc says lands in the hatch, then let go.
+			game.inputs[1] = _pin(Vector2.ZERO, Vector3(-1, 0, 0), 0)
+			if _lt < 0.1:
+				return
+			if not _lx.has("e_c"):
+				var best := 0.0
+				var be := 1e9
+				for ci in 21:
+					var cc := ci / 20.0
+					var land: Vector3 = h.throw_landing(tray.global_position, h.throw_velocity(cc, tray), tray)
+					var e := _flat(land - Vector3(-WIN_X, 0, WIN_Z)).length() + absf(land.y - 1.2)
+					if e < be:
+						be = e
+						best = cc
+				_lx.e_c = best
+			var hold_t: float = float(_lx.e_c) * 0.6   # player.gd CHARGE_T
+			game.inputs[1] = _pin(Vector2.ZERO, Vector3(-1, 0, 0), 4 if _lt > 0.15 and _lt < 0.15 + hold_t + 0.01 else 0)
+			if _lt > 0.4 + hold_t:
+				_lab_go("e_fly")
+		"e_fly":
+			game.inputs[1] = _pin(Vector2.ZERO, Vector3(-1, 0, 0), 0)
+			if tray != null:
+				lab_m["e_tray_x"] = snappedf(tray.global_position.x, 0.01)
+			if team_pts[0] > int(_lx.pts0) or _lt > 3.0:
+				_expect("e_thrown_scored", team_pts[0] - int(_lx.pts0), 2)
+				lab_m["e_charge"] = snappedf(float(_lx.e_c), 0.01)
+				lab_report()
