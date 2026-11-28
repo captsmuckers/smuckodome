@@ -275,19 +275,20 @@ func build_static() -> void:
 			Build.model(self, "nature/tree_default", Vector3(s * (12.0 + i * 6.5), 0, -10.5), Vector3(0, 4, 0), i * 50.0)
 	# The playground: sandbox on the road, kiddie pool in the pocket between the road and the alley.
 	Build.box(self, Vector3(SANDBOX.x * 2, 0.04, SANDBOX.y * 2), Vector3(0, 0.02, 0), Color(0.93, 0.83, 0.55), Vector3.ZERO, false)
-	Build.label(self, "SANDBOX (slow)", Vector3(0, 1.5, 3.5), 56, Color(0.95, 0.85, 0.6))
+	Build.paint(self, "SANDBOX (slow)", Vector3(0, 0.04, 3.2), 64, Color(0.6, 0.5, 0.3))
 	Build.cyl(self, POOL_R, 0.3, Vector3(POOL.x, 0.15, POOL.y), Color(0.3, 0.65, 0.95), Vector3.ZERO, false)
-	Build.label(self, "KIDDIE POOL\n(soaks toys, shorts robots)", Vector3(POOL.x, 2.0, POOL.y), 48, Color(0.7, 0.9, 1.0))
-	Build.label(self, "MAIN ROAD", Vector3(-15, 2.6, 0), 90, Color(1, 1, 1, 0.8))
-	Build.label(self, "MAIN ROAD", Vector3(15, 2.6, 0), 90, Color(1, 1, 1, 0.8))
-	Build.label(self, "BACK ALLEY (sneaky)", Vector3(0, 2.4, ALLEY_Z), 72, Color(0.95, 0.9, 0.75))
+	Build.hint(self, "KIDDIE POOL\n(soaks toys, shorts robots)", Vector3(POOL.x, 1.6, POOL.y), 30, Color(0.7, 0.9, 1.0))
+	Build.paint(self, "MAIN ROAD", Vector3(-15, 0.02, 0), 120, Color(1, 1, 1, 0.7), -90.0)
+	Build.paint(self, "MAIN ROAD", Vector3(15, 0.02, 0), 120, Color(1, 1, 1, 0.7), 90.0)
+	Build.paint(self, "BACK ALLEY", Vector3(-12, 0.02, ALLEY_Z), 90, Color(0.95, 0.9, 0.75, 0.8), -90.0)
+	Build.paint(self, "BACK ALLEY", Vector3(12, 0.02, ALLEY_Z), 90, Color(0.95, 0.9, 0.75, 0.8), 90.0)
 	var gold := Color(1, 0.9, 0.4)
 	for t in 2:
 		var col: Color = TEAM_COLORS[t]
 		var tn: String = TEAM_NAMES[t]
 		# Yard ground tint.
 		Build.box(self, Vector3(24, 0.02, 34), _at(t, Vector2(43, -3), 0.012), col.lerp(GRASS, 0.82), Vector3.ZERO, false)
-		Build.label(self, tn + " CLUBHOUSE", _at(t, HOME, 4.2), 90, col)
+		Build.banner(self, tn + " CLUBHOUSE", _at(t, HOME + Vector2(-CLUB - 1.2, -CLUB - 1.8)), col, 90.0 if t == 0 else -90.0, 64)
 		# Lunch pedestal inside the clubhouse, and the floor.
 		Build.box(self, Vector3(CLUB * 2, 0.04, CLUB * 2), _at(t, HOME, 0.02), WOOD.lightened(0.2), Vector3.ZERO, false)
 		Build.cyl(self, 0.45, 0.8, _at(t, HOME, 0.4), WHITE)
@@ -299,7 +300,7 @@ func build_static() -> void:
 				Build.box(self, Vector3(0.9, 0.03, 0.9), tp + Vector3(-1.35 + ix * 0.9, 0.02, -1.35 + iz * 0.9), chk, Vector3.ZERO, false)
 		Build.model(self, "food/pie", tp + Vector3(0.9, 0.03, 0.9), Vector3(0.5, 0, 0))
 		Build.model(self, "food/soda-can", tp + Vector3(-1.0, 0.03, 1.0), Vector3(0, 0.25, 0))
-		Build.label(self, "%s PICNIC BLANKET\nbring THEIR lunch here!" % tn, tp + Vector3(0, 2.2, 0), 52, gold)
+		Build.board(self, "PICNIC BLANKET\nbring THEIR lunch here!", tp + Vector3(0, 0, 2.5), 180.0, 40, Build.SIGN_INK, col.lerp(WHITE, 0.6), 1.0)
 		# Factory plots with their two pads.
 		for i in PLOTS.size():
 			var pl := _at(t, PLOTS[i])
@@ -307,14 +308,14 @@ func build_static() -> void:
 			_pad(_at(t, _upgrade_pad(t, i)), Color(0.4, 0.9, 0.4), "UPGRADE")
 			_pad(_at(t, _send_pad(t, i)), Color(1.0, 0.55, 0.2), "SEND")
 		# Toy store (pick your toy box).
-		Build.label(self, "TOY STORE\npick your toy box", _at(t, Vector2(53.5, 0), 3.2), 60, gold)
+		Build.board(self, "TOY STORE\npick your toy box", _at(t, Vector2(54.2, 0)), 90.0 if t == 0 else -90.0, 48, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.3)
 		for i in 4:
 			_pad(_at(t, STORE[i]), TREE_COLORS[i], "%s\n%s" % [TREES[i], TREE_BLURB[i]], 40)
 		# Tower plots.
 		for tp2 in TOWER_PLOTS:
 			var ppos := _at(t, tp2[0])
 			Build.box(self, Vector3(2.0, 0.03, 2.0), ppos + Vector3(0, 0.015, 0), Color(0.5, 0.5, 0.55), Vector3.ZERO, false)
-			Build.label(self, "%s TOWER\nplot ($%d team)" % [str(tp2[1]).to_upper(), TOWER_COST[tp2[1]]], ppos + Vector3(0, 1.0, 0), 34, Color(0.85, 0.85, 0.9))
+			Build.hint(self, "%s TOWER\nplot ($%d team)" % [str(tp2[1]).to_upper(), TOWER_COST[tp2[1]]], ppos + Vector3(0, 1.0, 0), 26, Color(0.85, 0.85, 0.9))
 		# Team pads.
 		_pad(_at(t, PAD_REINFORCE), Color(0.85, 0.7, 0.45), "REINFORCE WALLS\n(team pot)")
 		_pad(_at(t, PAD_WHISTLE), Color(0.95, 0.95, 0.4), "TEACHER'S WHISTLE\nfreeze their toys")
@@ -322,13 +323,12 @@ func build_static() -> void:
 		# Nap tent.
 		var nt := _at(t, NAP_TENT)
 		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
-		Build.label(self, "NAP TENT", nt + Vector3(0, 2.8, 0), 52, col.lightened(0.3))
 	Build.surround(self, Vector3(0, 0, -3), Vector2(55, 18), 23)
 
 
 func _pad(at: Vector3, c: Color, text: String, size := 44) -> void:
 	Build.cyl(self, PAD_R, 0.06, at + Vector3(0, 0.03, 0), c, Vector3.ZERO, false)
-	Build.label(self, text, at + Vector3(0, 1.6, 0), size, c.lightened(0.2))
+	Build.hint(self, text, at + Vector3(0, 1.3, 0), int(size * 0.7), c.lightened(0.2))
 
 
 # ------------------------------------------------------------------ setup
@@ -481,7 +481,7 @@ func _spawn_piece(t: int, i: int) -> void:
 	if pc.door:
 		col = WOOD
 	var e = game.spawn("prop", pc.pos, {"size": pc.size, "color": col, "frozen": true, "nograb": true, "mass": 15.0,
-		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "door" if pc.door else "wall"], "status": HP_TEXT, "label_h": 0.6, "friction": 0.8})
+		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "door" if pc.door else "wall"], "status": HP_TEXT, "status_near": 30.0, "label_h": 0.6, "friction": 0.8})
 	e.set_meta("piece", t)
 	pc.eid = e.eid
 	piece_of[e.eid] = [t, i]
@@ -587,7 +587,7 @@ func _spawn_lunch(t: int) -> void:
 		{"size": Vector3(0.82, 0.08, 0.52), "offset": Vector3(0, 0.12, 0), "color": WHITE, "nocol": true},
 		{"size": Vector3(0.4, 0.1, 0.08), "offset": Vector3(0, 0.3, 0), "color": BLACK},
 	], "mass": 20.0, "fragility": 0.0, "name": tn + " LUNCH BOX", "friction": 0.9, "label_h": 0.9,
-		"status": [tn + "'S LUNCH", tn + "'S LUNCH: STOLEN!", tn + "'S LUNCH (dropped)"]})
+		"status": [tn + "'S LUNCH", tn + "'S LUNCH: STOLEN!", tn + "'S LUNCH (dropped)"], "status_far": true})
 	lunch[t].set_meta("lunch", t)
 
 
@@ -746,7 +746,7 @@ func _toy_parts(t: int, tree: int, u: Dictionary) -> Array:
 func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
 	var u: Dictionary = UNITS[tree][tier - 1]
 	var d := {"parts": _toy_parts(t, tree, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
-		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "status": HP_TEXT, "label_h": u.size.y * 0.5 + 0.3}
+		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "status": HP_TEXT, "status_near": 20.0, "label_h": u.size.y * 0.5 + 0.3}
 	var y: float = u.size.y * 0.5 + 0.05
 	if u.has("fly"):
 		d["gravity"] = 0.0
@@ -1193,7 +1193,7 @@ func _build_tower(t: int, i: int) -> void:
 			{"shape": "cyl", "radius": 0.08, "height": 0.6, "offset": Vector3(0, 1.0, 0), "color": WHITE, "nocol": true}]
 	var y := 1.1 if kind == "dart" else 0.6
 	var e = game.spawn("prop", _at(t, TOWER_PLOTS[i][0], y), {"parts": parts, "frozen": true, "nograb": true, "mass": 50.0,
-		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "DART TOWER" if kind == "dart" else "SPRINKLER"], "status": HP_TEXT, "label_h": 1.2})
+		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "DART TOWER" if kind == "dart" else "SPRINKLER"], "status": HP_TEXT, "status_near": 20.0, "label_h": 1.2})
 	e.set_meta("tower", [t, i])
 	var mx := TOWER_HP * (0.6 + 0.4 * team_size / 3.0)
 	towers[t][i] = {"eid": e.eid, "kind": kind, "hp": mx, "max": mx, "cd": 0.5}

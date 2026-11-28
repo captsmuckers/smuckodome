@@ -84,7 +84,7 @@ func _build_bridges() -> void:
 	Build.box(m, Vector3(3.2, 0.3, span), Vector3(96, -0.15, cz), WOOD)
 	for k in 8:
 		Build.box(m, Vector3(3.2, 0.03, 0.12), Vector3(96, 0.02, CREEK_Z.x - 1.2 + k * 1.4), DARK_WOOD, Vector3.ZERO, false)
-	Build.label(m, "FOOTBRIDGE\nno karts (please)", Vector3(99.5, 2.2, CREEK_Z.x - 3.0), 36, Color(0.9, 0.9, 1))
+	Build.hint(m, "FOOTBRIDGE\nno karts (please)", Vector3(99.5, 2.2, CREEK_Z.x - 3.0), 36, Color(0.9, 0.9, 1), 35.0)
 
 
 func _build_ring() -> void:
@@ -99,7 +99,7 @@ func _build_ring() -> void:
 	for k in 6:
 		var a := k * TAU / 6.0
 		Build.model(m, BUSHES_RING[k % BUSHES_RING.size()], c + Vector3(cos(a) * 7.5, 0.6, sin(a) * 7.5), Vector3(0, 1.0, 0), k * 50.0)
-	Build.label(m, "MAPLE COURT\n(cul-de-sac)", c + Vector3(0, 4.0, 0), 64, Color(1, 1, 0.7))
+	Build.hint(m, "MAPLE COURT\n(cul-de-sac)", c + Vector3(0, 4.0, 0), 64, Color(1, 1, 0.7), 35.0)
 
 
 func _build_hedge_jump() -> void:
@@ -116,15 +116,15 @@ func _build_hedge_jump() -> void:
 				placed += 1
 		if placed == 0:
 			Build.box(m, Vector3(2.0, 1.6, W + 6), Vector3(HEDGE_X, 0.8, z), Color(0.2, 0.45, 0.2), Vector3.ZERO, false)
-	Build.label(m, "THE HENDERSONS' HEDGE\nPLEASE DO NOT JUMP", Vector3(HEDGE_X + 1.0, 3.6, z), 56, Color(0.7, 1, 0.6))
+	Build.hint(m, "THE HENDERSONS' HEDGE\nPLEASE DO NOT JUMP", Vector3(HEDGE_X + 1.0, 3.6, z), 56, Color(0.7, 1, 0.6), 35.0)
 
 
 func _build_backyard() -> void:
 	var t := w3(TRAMPOLINE)
 	Build.cyl(m, 2.0, 0.3, t + Vector3(0, 0.15, 0), Color(0.2, 0.4, 0.9))
 	Build.cyl(m, 1.75, 0.05, t + Vector3(0, 0.32, 0), Color(0.08, 0.08, 0.1), Vector3.ZERO, false)
-	Build.label(m, "BOING", t + Vector3(0, 2.0, 0), 48, Color(0.6, 0.8, 1))
-	Build.label(m, "SHORTCUT?\n(private property)", Vector3(127, 2.6, -9), 44, Color(1, 0.7, 0.5))
+	Build.hint(m, "BOING", t + Vector3(0, 2.0, 0), 48, Color(0.6, 0.8, 1), 35.0)
+	Build.hint(m, "SHORTCUT?\n(private property)", Vector3(127, 2.6, -9), 44, Color(1, 0.7, 0.5), 35.0)
 	var pts: Array = shortcuts[0].pts
 	for i in [1, 2]:
 		var a: Vector2 = pts[i]
