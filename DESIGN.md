@@ -90,12 +90,19 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Final round:** each team gets a **tow truck**.
 
 ### 9. Neighbor Siege (launch, teams)
-- **Goal:** Red and Blue yards with a tall fence between them, and a prized gnome on a birdbath in each yard. Knock theirs off to score. First to 3.
-- **Build phase (45 s):** tape a fort of boxes, planks, doors and bins around your gnome. The catapults stay locked.
-- **Needs two:** load the seesaw bucket, then **stomp** the pad (Jump on it). Stomps within 0.4 s add up: 1 stomper lands short (at the enemy ramp), 2 in sync land on the gnome, 3 or more overshoot. Bigger teams have to decide who sits out.
-- **Messing with friends:** players can't climb the fence, so the only way into the enemy yard is **riding the bucket** ("AIR MAIL"). Once you're over, slap their gnome, rip their tape, or grab a defender and load them into their own bucket. Watermelons splat. One recliner per pile.
-- **Ammo:** a neighbor tosses more junk into a yard that runs low.
-- **Awards:** gnome slayer (stompers credited for the air strike), hand-delivered (slap knockdowns), frequent flyer, architect, saboteur, OWN GOAL.
+- **Goal:** Red and Blue yards with a tall fence between them. **Three gnomes** per yard on birdbaths in a front, middle and back row. Knock all three of theirs, or more than they knock by the bell (4 min). Downed gnomes stay down.
+- **Build phase (30 s):** tape a fort round your gnomes: boxes, sandbags, planks, doors, bins, a trash-can lid, a bouncy mattress (shots bounce off it). The catapults stay locked.
+- **Aim:** a **crank** beside each catapult. Press Use at it, then push the stick toward where the landing ring should go (camera-relative). The whole turntable turns ±32°. Every peer draws the **trajectory arc** and a landing ring with the weight on it ("2 MIDDLE"). It's exact: launched stuff flies without drag.
+- **Needs two:** stomp the pad (Jump). The **weight** on the pad sets the range: each stomper in the 0.4 s window, plus each **sandbag** lying on the pad, counts 1. 1 = front row, 2 = middle, 3 = back, 4+ = over the back fence. Sandbags make 1v1 work (one player + two sandbags reaches the back row) and turn fort pieces into a trade-off. Sandbags ride the pad through the swing, so the counterweight stays loaded.
+- **Ammo:** cinder blocks, tires, flamingos, a recliner, plus effect ammo that goes off when launched or thrown: **watermelon** (splat, knocks people over), **water balloon** (wide splash), **bowling ball** (rips tape off whatever it hits: smashes forts), **firework** (explodes on impact or on a fuse and untapes nearby pieces).
+- **Defense:** hold Grab as enemy junk arrives to **catch** it (then throw it back). Holding a **trash-can lid** bats incoming junk away and makes you immune to splashes.
+- **Allowance (from Preschool Tech Wars, a WC3 tech-war map):** each team earns $ over time. **Spending raises your income** (+$0.25/s per upgrade), and everything you launch that lands in their yard pays $1 ($2 for a person), so attacking and investing fund each other. Catches +$3, blocks +$2, knocking a gnome +$10, losing one +$15 (pity money). Three shop pads per yard (Use to buy):
+  - **SCIENCE FAIR** 1-3 ($20/35/50): your junk machine (the neighbor tossing stuff over) drops ammo faster and better: melons + balloons, then bowling balls, then fireworks.
+  - **ARTS & CRAFTS** 1-3: a second machine drops fort supplies by your gnomes (boxes + sandbags, then doors + lids, then mattresses). Level 3 adds a **sprinkler tower** that soaks invaders near your gnomes (the defensive tower).
+  - **SHOW & TELL** ($40, needs both at 2): the "hero" / end-game artillery. A toilet drops into your bucket and blows a 4.5 m crater: knocks everyone, untapes every fort piece.
+- **Messing with friends:** players can't climb the fence, so the only way into the enemy yard is **riding the bucket** ("AIR MAIL"). Once over, slap their gnomes, rip their tape, steal their sandbags, or take **their crank** and turn their catapult away.
+- **Awards:** gnome slayer, hand-delivered, safe hands (catches), lid lord (blocks), artillery officer (crank time), frequent flyer, stomp enthusiast, big spender, architect, saboteur, Soggy (sprinklered, shame), OWN GOAL.
+- **Labs:** `siege` (2 stomps, middle gnome), `siege_solo` (1, front), `siege_ride` (rider, front), `siege_bags` (1 + 2 sandbags, back), `siege_aim` (cranks onto the middle gnome with the stick, then fires), `siege_1v1` / `siege_3v3` (scripted teams play a whole match).
 
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
@@ -124,7 +131,7 @@ Per game:
 - **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
 - **Firefighters**: hose sprays where the camera aims, up for the upstairs windows.
 - **Tug of War**: hold the rope, Space to HEAVE on the team's beat (prompt while holding).
-- **Neighbor Siege**: Space on the pad to STOMP (prompt shows on the pad); ride the bucket to invade.
+- **Neighbor Siege**: E at the crank, then the stick aims (moves the landing ring); Space on the pad to STOMP; E on a shop pad buys; hold LMB/RT as junk lands to catch it; ride the bucket to invade.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats.
