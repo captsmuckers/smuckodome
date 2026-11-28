@@ -43,15 +43,22 @@ func _ready() -> void:
 	m.add_child(v)
 
 	var t := Label.new()
-	t.text = "SUBURBAN DISASTER"
+	t.text = "SMUCKODOME"
 	t.add_theme_font_size_override("font_size", 40)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	var sub := Label.new()
-	sub.text = "a physics party game of questionable quality   (content %s)" % Boot.content_version()
+	sub.text = "Smuck Happens."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.modulate = Color(1, 1, 1, 0.6)
+	sub.add_theme_font_size_override("font_size", 22)
+	sub.modulate = Color(1, 0.8, 0.5)
 	v.add_child(sub)
+	var ver := Label.new()
+	ver.text = "content %s" % Boot.content_version()
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ver.modulate = Color(1, 1, 1, 0.4)
+	ver.add_theme_font_size_override("font_size", 12)
+	v.add_child(ver)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)

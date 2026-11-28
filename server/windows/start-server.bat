@@ -1,11 +1,11 @@
 @echo off
-rem Suburban Disaster room manager. Leave this window open, or run it at startup (see README-SERVER.txt).
+rem SmuckoDome room manager. Leave this window open, or run it at startup (see README-SERVER.txt).
 rem Friends' games talk to UDP 7777, lobbies use UDP 7778-7787, updates download over TCP 7790.
 rem To update the game: copy the new content.pck over the old one. The manager notices within 5 s.
 cd /d "%~dp0"
-set EXE=SuburbanDisaster.console.exe
+set EXE=SmuckoDome.console.exe
 if not exist %EXE% (
-  echo Missing SuburbanDisaster.console.exe - copy the whole server folder from the release.
+  echo Missing SmuckoDome.console.exe - copy the whole server folder from the release.
   pause
   exit /b 1
 )

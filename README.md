@@ -1,4 +1,5 @@
-# Suburban Disaster
+# SmuckoDome
+*Smuck Happens.*
 
 A wobbly physics party game. One cursed neighborhood, lots of short modes.
 Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
@@ -67,7 +68,7 @@ process on its own port, so lobbies can't lag or crash each other; empty ones cl
 
 ```
 tools/release.sh                 # build/release/server (Windows server folder) + build/release/client
-tools/deploy.sh SSH_HOST C:/SuburbanDisaster    # push a new content.pck; the manager picks it up in ~5 s
+tools/deploy.sh SSH_HOST C:/SmuckoDome    # push a new content.pck; the manager picks it up in ~5 s
 godot --headless --path . -- --browse=SERVER   # list lobbies from the command line
 ```
 

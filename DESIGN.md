@@ -1,4 +1,4 @@
-# Suburban Disaster: mode design
+# SmuckoDome: mode design
 
 ## The rule
 Each mode gets **one core verb** that no other mode uses as its main verb.

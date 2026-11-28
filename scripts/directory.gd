@@ -5,7 +5,7 @@ extends Node
 ##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
 ## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
 ## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager on the same pack:
-##   SuburbanDisaster.console.exe --headless -- --patch=content.pck --directory --content=content.pck
+##   SmuckoDome.console.exe --headless -- --patch=content.pck --directory --content=content.pck
 ## Friends' games talk to it over plain UDP (small JSON packets) to list rooms and create new ones.
 ## Each room is its own headless game-server process on its own port, so rooms can't lag or crash each other.
 ## Rooms send a heartbeat every 2 s; rooms that die or go quiet are dropped.

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Copy the latest content pack to the Windows server over SSH. The room manager picks it up within 5 s.
-#   tools/deploy.sh SSH_HOST [REMOTE_DIR]      e.g. tools/deploy.sh gamebox C:/SuburbanDisaster
+#   tools/deploy.sh SSH_HOST [REMOTE_DIR]      e.g. tools/deploy.sh gamebox C:/SmuckoDome
 set -e
 cd "$(dirname "$0")/.."
 HOST=${1:?usage: tools/deploy.sh SSH_HOST [REMOTE_DIR]}
-DIR=${2:-C:/SuburbanDisaster}
+DIR=${2:-C:/SmuckoDome}
 PCK=build/release/server/content.pck
 [ -f "$PCK" ] || tools/release.sh
 scp "$PCK" "$HOST:$DIR/content.pck.new"

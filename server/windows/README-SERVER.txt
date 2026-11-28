@@ -1,4 +1,4 @@
-SUBURBAN DISASTER: WINDOWS SERVER
+SMUCKODOME: WINDOWS SERVER
 =================================
 
 What runs here
@@ -7,9 +7,9 @@ What runs here
   Empty lobbies close themselves after 5 minutes.
 
 One-time setup
-  0. Friends get the game from the release's client folder (SuburbanDisaster.exe, or the Linux build).
+  0. Friends get the game from the release's client folder (SmuckoDome.exe, or the Linux build).
      They only ever download that once; new mini-games arrive automatically.
-  1. Put this folder somewhere permanent, e.g. C:\SuburbanDisaster
+  1. Put this folder somewhere permanent, e.g. C:\SmuckoDome
   2. Right-click open-firewall.bat, "Run as administrator".
   3. On the router, forward to this PC:  UDP 7777-7787  and  TCP 7790
   4. Double-click start-server.bat.
@@ -33,5 +33,5 @@ Start with Windows
   action: start-server.bat, "Start in": this folder.
 
 Check it from another PC
-  SuburbanDisaster.console.exe --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
+  SmuckoDome.console.exe --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
   or open  http://gaming.yourdomain.com:7790/version  in a browser.

@@ -61,7 +61,7 @@ func _ready() -> void:
 		Net.room_pass = str(opts.get("pass", ""))
 		Net.idle_exit = float(opts.get("idle-exit", 0))
 		Net.dir_port = int(opts.get("dir-port", 0))
-		Net.log_line("Suburban Disaster dedicated server listening on UDP port %d%s" % [port, (" (room '%s')" % Net.room_name) if Net.room_name != "" else ""])
+		Net.log_line("SmuckoDome dedicated server listening on UDP port %d%s" % [port, (" (room '%s')" % Net.room_name) if Net.room_name != "" else ""])
 		_start_game()
 	elif opts.has("host"):
 		host_game(Net.local_name, port)

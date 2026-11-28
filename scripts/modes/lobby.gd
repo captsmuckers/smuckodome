@@ -48,8 +48,9 @@ func build_static() -> void:
 		var z := _pad_z(i)
 		Build.box(self, Vector3(PAD_HALF * 2, 0.1, PAD_HALF * 2), Vector3(x, 0.05, z), PADS[i][2])
 		Build.label(self, PADS[i][1], Vector3(x, 1.6, z), 40, PADS[i][2].lightened(0.4))
-	Build.label(self, "SUBURBAN DISASTER", Vector3(0, 8.0, -15), 160, Color(1, 0.95, 0.6))
-	Build.label(self, "Stand on a pad to vote for the next game", Vector3(0, 6.2, -15), 60)
+	Build.label(self, "SMUCKODOME", Vector3(0, 8.4, -15), 160, Color(1, 0.95, 0.6))
+	Build.label(self, "Smuck Happens.", Vector3(0, 7.2, -15), 64, Color(1, 0.75, 0.45))
+	Build.label(self, "Stand on a pad to vote for the next game", Vector3(0, 6.2, -15), 50)
 	# House facade behind the yard
 	Build.box(self, Vector3(16, 6, 1), Vector3(0, 3, -18.5), WALL)
 	Build.box(self, Vector3(17, 0.6, 3), Vector3(0, 6.3, -18), Color(0.55, 0.2, 0.2))
