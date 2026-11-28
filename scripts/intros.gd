@@ -112,13 +112,14 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"siege": {
-		"goal": "Red vs Blue: knock the other team's gnome off its birdbath. First to 3.",
+		"goal": "Red vs Blue: knock all 3 of their gnomes off their birdbaths (or more than them by the bell).",
 		"how": [
-			"First 45 s: build a fort round your gnome. Hold junk against junk + {use} to tape.",
-			"Then load junk into your catapult bucket and stomp the pad together ({jump}).",
-			"One stomper = short. Two in sync = on target. Three = way long.",
+			"First 30 s: tape a fort round your gnomes. Hold junk against junk + {use}.",
+			"Load the bucket, take the CRANK ({use}) and push the stick to move the landing ring.",
+			"STOMP the pad ({jump}) together. Weight = range: 1 front row, 2 middle, 3 back. Sandbags on the pad count.",
+			"Spend allowance at your shop pads: SCIENCE FAIR (ammo), ARTS & CRAFTS (forts), SHOW & TELL (mega shot).",
 		],
-		"tip": "Stand in the bucket yourself to get launched into their yard.",
+		"tip": "Hold {grab} as junk lands on you to catch it and throw it back. A trash-can lid blocks shots.",
 		"team": "Teams",
 	},
 }
