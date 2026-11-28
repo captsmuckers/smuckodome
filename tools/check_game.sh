@@ -22,6 +22,9 @@ trap 'rm -f "$log"' EXIT
 echo "Checking games/$id"
 [ -f "games/$id/game.gd" ] || { bad "games/$id/game.gd is missing (tools/new_game.sh makes one)"; exit 1; }
 
+# 0. Not just the template
+if grep -q "KIDDIE POOL" "games/$id/game.gd"; then bad "games/$id/game.gd is still the template's kiddie-pool game: replace it with yours"; fi
+
 # 1. Scope
 if git rev-parse --verify -q master >/dev/null; then
   base=$(git merge-base master HEAD)
