@@ -11,7 +11,7 @@ const OSTools = preload("res://scripts/server/os_tools.gd")
 const DEFAULTS := {
 	"port": 9960, "lobby_lo": 9961, "lobby_hi": 9979, "http_port": 9980, "max_rooms": 19, "idle_min": 5,
 	"auto_update": true, "repo": "captsmuckers/smuckodome", "content_url": "",
-	"start_minimized": false, "close_to_tray": true, "public_name": "",
+	"start_minimized": false, "close_to_tray": false, "public_name": "",
 }
 const SRC_COLORS := [Color("8ecae6"), Color("b5e48c"), Color("ffafcc"), Color("ffc8a2"), Color("cdb4db"), Color("a0e7e5")]
 
@@ -146,8 +146,9 @@ func _ask_quit() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _quitting:
-		if _opt("close_to_tray") and tray != null:
+		if _opt("close_to_tray"):
 			_hide_to_tray()
+			show_toast("Still running (Settings: closing the window keeps it running). Use Stop server to quit.")
 		else:
 			_ask_quit()
 
@@ -198,17 +199,18 @@ func _tray_icon() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## Minimize, then hide (Windows can refuse to hide the main window; then it just stays minimized,
+## still in the taskbar, and the tray icon still works).
 func _hide_to_tray() -> void:
+	get_window().mode = Window.MODE_MINIMIZED
 	if tray != null:
-		get_window().hide()
-	else:
-		get_window().mode = Window.MODE_MINIMIZED
+		get_window().hide.call_deferred()
 
 
 func _show_window() -> void:
 	get_window().show()
-	if get_window().mode == Window.MODE_MINIMIZED:
-		get_window().mode = Window.MODE_WINDOWED
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().move_to_foreground()
 	get_window().grab_focus()
 
 
@@ -249,7 +251,6 @@ func _build() -> void:
 	for page in ["Dashboard", "Settings"]:
 		var b := Button.new()
 		b.text = page
-		b.toggle_mode = true
 		b.size_flags_vertical = SIZE_SHRINK_CENTER
 		b.pressed.connect(_show_page.bind(page))
 		head.add_child(b)
@@ -690,7 +691,6 @@ static func _esc(s: String) -> String:
 func _show_page(name: String) -> void:
 	for k in pages:
 		pages[k].visible = k == name
-		tabs[k].button_pressed = k == name
 		UI.paint(tabs[k], UI.YELLOW if k == name else Color("3d335a"), UI.INK if k == name else UI.CREAM, 15)
 
 

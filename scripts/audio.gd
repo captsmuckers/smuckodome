@@ -45,6 +45,10 @@ func _ready() -> void:
 	for bus in volumes:
 		volumes[bus] = float(cfg.get_value("audio", bus, volumes[bus]))
 		_apply(bus)
+	# Test and screenshot runs (opened by tools, not people) stay silent.
+	var args := Array(OS.get_cmdline_user_args())
+	if args.has("--mute") or args.has("--bot") or args.any(func(x): return str(x).begins_with("--screenshot") or str(x).begins_with("--menu-test") or str(x).begins_with("--lab")):
+		AudioServer.set_bus_mute(0, true)
 	for n in POOL_3D:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"

@@ -30,11 +30,24 @@ static func autostart_supported() -> bool:
 	return OS.get_name() in ["Windows", "Linux", "FreeBSD"]
 
 
+## PowerShell with the script base64-encoded: no quoting can break, even with spaces in paths.
+static func _ps(script: String, out: Array = []) -> int:
+	var enc := Marshalls.raw_to_base64(script.to_utf16_buffer())
+	return OS.execute("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], out, true)
+
+
+static func _ps_quote(s: String) -> String:
+	return "'" + s.replace("'", "''") + "'"
+
+
+const RUN_PS := "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+
 static func autostart_enabled() -> bool:
 	match OS.get_name():
 		"Windows":
-			var out: Array = []
-			return OS.execute("reg", ["query", RUN_KEY, "/v", APP_NAME], out, true) == 0
+			return _ps("if (Get-ItemProperty -Path %s -Name %s -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" \
+				% [_ps_quote(RUN_PS), _ps_quote(APP_NAME)]) == 0
 		"Linux", "FreeBSD":
 			return FileAccess.file_exists(_autostart_desktop())
 	return false
@@ -45,11 +58,13 @@ static func set_autostart(on: bool) -> String:
 	match OS.get_name():
 		"Windows":
 			var out: Array = []
+			var key := _ps_quote(RUN_PS)
 			var code: int
 			if on:
-				code = OS.execute("reg", ["add", RUN_KEY, "/v", APP_NAME, "/t", "REG_SZ", "/d", _launch_cmd(), "/f"], out, true)
+				code = _ps("New-ItemProperty -Path %s -Name %s -Value %s -PropertyType String -Force | Out-Null; exit 0" \
+					% [key, _ps_quote(APP_NAME), _ps_quote(_launch_cmd())], out)
 			else:
-				code = OS.execute("reg", ["delete", RUN_KEY, "/v", APP_NAME, "/f"], out, true)
+				code = _ps("Remove-ItemProperty -Path %s -Name %s -ErrorAction SilentlyContinue; exit 0" % [key, _ps_quote(APP_NAME)], out)
 			return "" if code == 0 else "Windows said: %s" % "".join(PackedStringArray(out)).strip_edges()
 		"Linux", "FreeBSD":
 			if on:
@@ -73,8 +88,9 @@ static func open_firewall(udp_lo: int, udp_hi: int, tcp: int) -> String:
 		+ "netsh advfirewall firewall delete rule name=\"SmuckoDome (updates TCP)\" & " \
 		+ "netsh advfirewall firewall add rule name=\"SmuckoDome (game UDP)\" dir=in action=allow protocol=UDP localport=%d-%d & " % [udp_lo, udp_hi] \
 		+ "netsh advfirewall firewall add rule name=\"SmuckoDome (updates TCP)\" dir=in action=allow protocol=TCP localport=%d" % tcp
-	var ps := "Start-Process cmd -Verb RunAs -WindowStyle Hidden -ArgumentList '/c %s'" % cmd.replace("'", "''")
-	OS.create_process("powershell", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+	var ps := "Start-Process cmd -Verb RunAs -WindowStyle Hidden -ArgumentList %s" % _ps_quote("/c " + cmd)
+	var enc := Marshalls.raw_to_base64(ps.to_utf16_buffer())
+	OS.create_process("powershell", ["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", enc])
 	return ""
 
 
