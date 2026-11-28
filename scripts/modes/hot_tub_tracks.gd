@@ -31,14 +31,14 @@ const TRACKS := {
 			[0, 0.8, 3.0, "cans"],
 			[1, 0.5, 0.0, "ramp"],
 			[2, 0.3, 3.0, "car"], [2, 0.75, -3.0, "boxes"],
-			[3, 0.25, 1.0, "pool"], [3, 0.75, -2.5, "cans"],
+			[3, 0.25, -3.0, "pool"], [3, 0.75, -2.5, "cans"],
 			[4, 0.7, -3.0, "car"], [4, 0.75, 2.5, "boxes"],
 			[5, 0.35, 0.0, "ramp"],
 			[6, 0.3, -2.5, "cans"], [6, 0.8, 3.1, "car"],
 			[7, 0.55, 0.0, "boxes"],
 		],
 		"dynamic": [
-			[0, 0.45, "crosser"], [1, 0.15, "roller"], [2, 0.55, "spinner"], [3, 0.5, "crosser"],
+			[0, 0.45, "crosser"], [1, 0.15, "roller"], [3, 0.5, "crosser"],
 			[5, 0.15, "roller"], [5, 0.7, "spinner"], [6, 0.55, "crosser"], [7, 0.3, "spinner"], [8, 0.2, "roller"],
 		],
 		## Which side curbs exist per segment [left, right] (gaps = shortcuts into the void)

@@ -1105,17 +1105,17 @@ func hud() -> Dictionary:
 			continue
 		var st := ""
 		if fin[t] >= 0.0:
-			st = "FINISHED %.1f s" % fin[t]
+			st = "done %.1f s" % fin[t]
 		else:
-			st = "%d m to go" % maxi(0, int(_course_len - progress(v.global_position)))
-		lines.append("%s tub: %s driving, %d aboard   %s" % [TEAM_NAMES[t], pname_of_any(driver_pid(t)), v.crew().size(), st])
+			st = "%d m left" % maxi(0, int(_course_len - progress(v.global_position)))
+		lines.append("%s: %s  ·  %d aboard  ·  %s" % [TEAM_NAMES[t], pname_of_any(driver_pid(t)), v.crew().size(), st])
 	if state == "run" and run_winner < 0:
 		var gap := progress(tubs[0].global_position) - progress(tubs[1].global_position)
 		lines.append("dead even" if absf(gap) < 2.0 else "%s leads by %d m" % [TEAM_NAMES[0 if gap > 0.0 else 1], int(absf(gap))])
 	var center := ""
 	if state == "count" and state_t <= 3.0:
 		center = "%d" % ceili(state_t)
-	return {"title": "%s: %s" % [title, TR.name] if not TR.is_empty() else title, "timer": time_left, "lines": lines, "center": center}
+	return {"title": str(TR.name) if not TR.is_empty() else title, "timer": time_left, "lines": lines, "center": center}
 
 
 func results_text() -> String:
