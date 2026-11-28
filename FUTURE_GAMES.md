@@ -76,3 +76,12 @@ window. Steal the other team's patties. Most burgers served wins the round.
 Teams on ride-on mowers paint the lawn their colour (a grid of grass cells). Ramming stalls the other team's mower.
 Biggest share of lawn wins the round.
 - Reuses: the mower vehicle and {drive}.
+
+## Batch 2 (2026-11-29)
+| # | Game | Format | Inspired by | Effort |
+|---|------|--------|-------------|--------|
+| 11 | Patio Panic | FFA | Hexagon Heat (MP2) | S |
+| 12 | Fuse Box | FFA | Bowser's Big Blast (MP2) | S |
+| 13 | Ready or Not | 1 vs All | Hide and Sneak (MP3) | M |
+| 14 | Bucket Brigade | Teams | Pump, Pump and Away (MP4), team version | M |
+Briefs: `jobs/<id>.md`.
