@@ -948,6 +948,7 @@ func _ready() -> void:
 		return
 	_ui = CanvasLayer.new()
 	_ui.layer = 2
+	_ui.visible = not OS.get_cmdline_user_args().has("--no-hud")   # clean vote-card pictures
 	add_child(_ui)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_CENTER_TOP)
