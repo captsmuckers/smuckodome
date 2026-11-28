@@ -2,25 +2,38 @@ extends "res://scripts/modes/mode.gd"
 ## Co-op crew racing. A hot tub on wheels, four seats, one winding suburban hill.
 ## Driver steers. Crew presses Jump to PADDLE: paddle in sync and you fly.
 ## Crew can shove each other overboard (Slap). Anyone who falls out can run after it and climb back in (Use).
-## Run as many heats as you can in the time. Every crew member still aboard at the finish takes 1.5 s off.
+## Three heats per crew (the driver rotates); the best heat counts. Every crew member still aboard at the
+## finish takes 1.5 s off. Moving hazards: cars backing across the road, giant sprinklers, rolling bins.
 
 const WP := [
-	Vector3(0, 16, 0), Vector3(0, 13, -35), Vector3(18, 10.5, -55), Vector3(18, 8, -85),
-	Vector3(-4, 5.5, -105), Vector3(-4, 3, -132), Vector3(10, 1.2, -148), Vector3(10, 0, -165),
+	Vector3(0, 20, 0), Vector3(0, 17.5, -30), Vector3(18, 15, -48), Vector3(18, 12.5, -76),
+	Vector3(-6, 10, -94), Vector3(-6, 7.5, -116), Vector3(14, 5, -132), Vector3(14, 3, -154),
+	Vector3(-2, 1.4, -170), Vector3(-2, 0, -190),
 ]
+const HEATS := 3
+const HEAT_MAX := 75.0     # longer than this = DNF for that heat
 const ROAD_W := 9.0
 const CREW_BONUS := 1.5
 ## [segment, t along it, lateral offset, kind]
 const OBSTACLES := [
-	[0, 0.55, -2.0, "car"], [0, 0.8, 2.5, "cans"],
+	[0, 0.8, 2.5, "cans"],
 	[1, 0.5, 0.0, "ramp"],
-	[2, 0.3, 2.5, "car"], [2, 0.55, -2.5, "boxes"], [2, 0.8, 1.0, "pool"],
-	[3, 0.5, -1.5, "cans"], [3, 0.6, 2.8, "car"],
-	[4, 0.35, 0.0, "ramp"], [4, 0.7, -2.5, "car"], [4, 0.75, 2.0, "boxes"],
-	[5, 0.5, 0.0, "cans"],
+	[2, 0.3, 2.5, "car"], [2, 0.75, -2.5, "boxes"],
+	[3, 0.25, 1.0, "pool"], [3, 0.75, -2.0, "cans"],
+	[4, 0.7, -2.5, "car"], [4, 0.75, 2.0, "boxes"],
+	[5, 0.35, 0.0, "ramp"],
+	[6, 0.3, -2.0, "cans"], [6, 0.8, 2.6, "car"],
+	[7, 0.55, 0.0, "boxes"],
+]
+## Moving hazards: [segment, t, kind]
+##   crosser: a car backing out across the road and back; spinner: a giant lawn sprinkler arm;
+##   roller: garbage bins rolling down the hill at you every few seconds.
+const DYNAMIC := [
+	[0, 0.45, "crosser"], [1, 0.15, "roller"], [2, 0.55, "spinner"], [3, 0.5, "crosser"],
+	[5, 0.15, "roller"], [5, 0.7, "spinner"], [6, 0.55, "crosser"], [7, 0.3, "spinner"], [8, 0.2, "roller"],
 ]
 ## Which side curbs exist per segment [left, right] (gaps = shortcuts into the void)
-const CURBS := [[1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 1]]
+const CURBS := [[1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [1, 1]]
 
 var tubs: Array = []       # vehicle nodes
 var crews: Array = []      # per tub: Array of peer ids
@@ -32,6 +45,10 @@ var best_line := {}        # tub index -> description
 var shoves := {}           # peer -> crewmates shoved overboard
 var synced := {}           # peer -> synced paddles
 var _assigned := {}        # peer -> tub index
+var times: Array = []      # per tub: Array of heat times (-1 = DNF)
+var movers: Array = []     # [kinematic node, kind, base Transform3D, right Vector3, phase]
+var _roll_t := 0.0
+var _hz_t := 0.0
 
 
 func _init() -> void:
@@ -40,7 +57,7 @@ func _init() -> void:
 	title = "HOT TUB RALLY"
 	blurb = "Driver steers. Crew: JUMP to paddle (in sync = FAST).\nSlap shoves a crewmate out. Fell out? Run after it and hop back in."
 	kill_y = -25.0
-	time_left = 180.0
+	time_left = 420.0
 	cam_offset = Vector3(0, 12, 11)
 
 
@@ -115,6 +132,7 @@ func build_static() -> void:
 
 
 func server_start() -> void:
+	_spawn_hazards()
 	for o in OBSTACLES:
 		var pos := road_point(o[0], o[1], o[2])
 		match o[3]:
@@ -126,6 +144,52 @@ func server_start() -> void:
 				for k in 6:
 					game.spawn("prop", pos + Vector3((k % 3) * 0.6 - 0.6, 0.35 + (k / 3) * 0.55, 0), {"size": Vector3(0.5, 0.5, 0.5),
 						"color": Color(0.72, 0.56, 0.36), "mass": 4.0, "fragility": 0.0})
+
+
+func _spawn_hazards() -> void:
+	for dz in DYNAMIC:
+		var pos := road_point(dz[0], dz[1], 0.0)
+		var fr := _seg_frame(dz[0])
+		var right: Vector3 = fr.right
+		var fwd: Vector3 = fr.f
+		var yaw := atan2(-fwd.x, -fwd.z)
+		match dz[2]:
+			"crosser":
+				var k = game.spawn("kinematic", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), {"parts": [
+					{"size": Vector3(4.0, 1.0, 1.8), "color": Color(0.85, 0.3, 0.25)},
+					{"size": Vector3(2.0, 0.6, 1.6), "offset": Vector3(-0.3, 0.8, 0), "color": Color(0.6, 0.8, 0.95)},
+				]})
+				movers.append([k, "crosser", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), right, randf() * TAU])
+			"spinner":
+				var k2 = game.spawn("kinematic", Transform3D(Basis(), pos + Vector3.UP * 0.55), {"parts": [
+					{"size": Vector3(ROAD_W - 1.0, 0.25, 0.3), "color": Color(0.95, 0.85, 0.2)},
+					{"shape": "cyl", "radius": 0.35, "height": 0.6, "offset": Vector3(0, -0.2, 0), "color": Color(0.3, 0.3, 0.32)},
+				]})
+				movers.append([k2, "spinner", Transform3D(Basis(), pos + Vector3.UP * 0.55), right, randf() * TAU])
+			"roller":
+				movers.append([null, "roller", Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * 1.2), fwd, randf() * 3.0])
+
+
+## Moving hazards, every server tick.
+func _hazard_tick(dt: float) -> void:
+	_hz_t += dt
+	for m in movers:
+		match m[1]:
+			"crosser":
+				# backs out across the road and pulls back in, pausing at each end
+				var s := clampf(sin(_hz_t * 0.9 + m[4]) * 1.6, -1.0, 1.0)
+				m[0].global_transform = Transform3D((m[2] as Transform3D).basis, (m[2] as Transform3D).origin + (m[3] as Vector3) * s * 3.2)
+			"spinner":
+				m[0].global_transform = Transform3D(Basis(Vector3.UP, _hz_t * 1.3 + m[4]), (m[2] as Transform3D).origin)
+			"roller":
+				m[4] -= dt
+				if m[4] <= 0.0:
+					m[4] = randf_range(3.5, 6.0)
+					var xf: Transform3D = m[2]
+					var lat: Vector3 = Vector3(-(m[3] as Vector3).z, 0, (m[3] as Vector3).x) * randf_range(-2.5, 2.5)
+					game.spawn("prop", xf.origin + lat, {"shape": "cyl", "radius": 0.42, "height": 0.95, "rot": Vector3(0, 0, 90),
+						"color": Color(0.3, 0.42, 0.32), "mass": 25.0, "fragility": 0.0, "life": 12.0, "name": "",
+						"model": "furniture/trashcan", "vel": (m[3] as Vector3) * 6.0})
 
 
 func _start_xf(ti: int) -> Transform3D:
@@ -142,6 +206,7 @@ func _ensure_tub(ti: int) -> void:
 		tub_state.append("wait")
 		tub_t.append(0.0)
 		heat_n.append(0)
+		times.append([])
 
 
 func spawn_point(_pid: int, idx: int) -> Vector3:
@@ -244,6 +309,11 @@ func _lab_drive(dt: float) -> void:
 	var me = game.players_by_peer.get(1)
 	if me == null:
 		return
+	if me.vehicle == null and tub_state[0] == "run":
+		# thrown out by a hazard: a real player runs back and hops in; the autopilot just hops in
+		lab_m["ejected"] = lab_m.get("ejected", 0) + 1
+		respawn(me, v.global_position + Vector3.UP * 1.5)
+		v.enter(me)
 	var tgt: Vector3 = WP[mini(_lab_wp, WP.size() - 1)]
 	var to := Vector2(tgt.x - v.global_position.x, tgt.z - v.global_position.z)
 	if to.length() < 6.0 and _lab_wp < WP.size() - 1:
@@ -278,6 +348,7 @@ func _lab_drive(dt: float) -> void:
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_lab_drive(dt)
+	_hazard_tick(dt)
 	for ti in tubs.size():
 		var v = tubs[ti]
 		match tub_state[ti]:
@@ -293,6 +364,12 @@ func server_tick(dt: float) -> void:
 					game.announce("GO GO GO", true)
 			"run":
 				tub_t[ti] += dt
+				if tub_t[ti] > HEAT_MAX:
+					game.announce("Tub %d: out of time (DNF)" % (ti + 1), true)
+					times[ti].append(-1.0)
+					tub_state[ti] = "done"
+					tub_t[ti] = 3.0
+					continue
 				# Wedged on a parked car? Give it a shove back onto the road.
 				while _stuck.size() <= ti:
 					_stuck.append(0.0)
@@ -316,7 +393,12 @@ func server_tick(dt: float) -> void:
 				tub_t[ti] -= dt
 				if tub_t[ti] <= 0.0:
 					heat_n[ti] += 1
-					_reset_heat(ti)
+					if heat_n[ti] >= HEATS:
+						tub_state[ti] = "over"
+						v.eject_all(false)
+						game.announce("Tub %d is done: best %s" % [ti + 1, ("%.1fs" % best[ti]) if best.has(ti) else "no finish"], true)
+					else:
+						_reset_heat(ti)
 	for p in players():
 		if p.vehicle == null and p.global_position.y < _road_y(p.global_position) - 5.0:
 			respawn(p, _rescue_point(p.global_position))
@@ -332,6 +414,7 @@ func _finish(ti: int) -> void:
 		who.append(p.pname)
 	var line := "%.1fs (raw %.1fs, %d aboard: %s)" % [adj, raw, aboard, ", ".join(PackedStringArray(who))]
 	game.announce("FINISH! %.1fs with %d aboard" % [adj, aboard], true)
+	times[ti].append(adj)
 	if not best.has(ti) or adj < best[ti]:
 		best[ti] = adj
 		best_line[ti] = line
@@ -342,6 +425,17 @@ func _finish(ti: int) -> void:
 	await get_tree().create_timer(1.5).timeout
 	if is_instance_valid(v):
 		v.linear_damp = 0.45
+
+
+func is_over() -> bool:
+	if time_left == 0.0:
+		return true
+	if tubs.is_empty():
+		return false
+	for st in tub_state:
+		if st != "over" and st != "wait":
+			return false
+	return tub_state.has("over")
 
 
 func on_player_fell(p) -> void:
@@ -371,8 +465,8 @@ func hud() -> Dictionary:
 	for ti in tubs.size():
 		var v = tubs[ti]
 		var st: String = tub_state[ti]
-		var t := "%.1fs" % tub_t[ti] if st == "run" else ("starting" if st == "count" else ("finished" if st == "done" else "waiting"))
-		lines.append("Tub %d: %s  crew aboard %d  best %s" % [ti + 1, t, v.crew().size(), ("%.1fs" % best[ti]) if best.has(ti) else "-"])
+		var t := "%.1fs" % tub_t[ti] if st == "run" else ("starting" if st == "count" else ("finished" if st == "done" else ("all heats done" if st == "over" else "waiting")))
+		lines.append("Tub %d  heat %d/%d: %s   aboard %d   best %s" % [ti + 1, mini(heat_n[ti] + 1, HEATS), HEATS, t, v.crew().size(), ("%.1fs" % best[ti]) if best.has(ti) else "-"])
 	return {"title": title, "timer": time_left, "lines": lines}
 
 
@@ -380,10 +474,24 @@ func results_text() -> String:
 	var lines: Array = ["HOT TUB RALLY", ""]
 	if best.is_empty():
 		lines.append("Nobody finished. The tub is somewhere in the valley.")
-	for ti in best:
-		lines.append("Tub %d best: %s" % [ti + 1, best_line[ti]])
+	var order := best.keys()
+	order.sort_custom(func(a, b): return best[a] < best[b])
+	for ti in order:
+		var hs: Array = []
+		for x in times[ti]:
+			hs.append("DNF" if x < 0.0 else "%.1fs" % x)
+		lines.append("Tub %d: best %s   heats: %s" % [ti + 1, best_line[ti], "  ".join(PackedStringArray(hs))])
 	lines.append("")
-	if not best.is_empty():
+	if order.size() > 1:
+		var win: int = order[0]
+		lines.append("TUB %d WINS" % (win + 1))
+		lines.append("")
+		var ids: Array = []
+		for pid in crews[win]:
+			if game.players_by_peer.has(pid):
+				ids.append(pid)
+		note_all(ids, "Won the rally")
+	elif not best.is_empty():
 		note_all(everyone(), "Finished the rally")
 	award(lines, synced, "Paddle captain: %s (%d synced strokes)")
 	award(lines, shoves, "Mutineer: %s (shoved %d crewmates overboard)", "shame")

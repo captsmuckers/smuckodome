@@ -54,14 +54,14 @@ const CARDS := {
 		"team": "Free-for-all",
 	},
 	"hottub": {
-		"goal": "Race a hot tub on wheels down the hill. Best time wins.",
+		"goal": "Race a hot tub on wheels down the hill. 3 heats each, your best time counts.",
 		"how": [
-			"The driver steers like a car (W/S gas/brake, A/D steer). Crew: tap {grab} to paddle. Together = much faster.",
-			"{use} to climb in or out. The driver changes every heat.",
-			"Fell out? Run after the tub and hop back in. Crew still aboard at the finish shaves time.",
+			"The driver steers like a car (W/S gas/brake, A/D steer). The driver changes every heat.",
+			"Crew: tap {grab} to paddle. Together = much faster. Everyone still aboard at the finish takes 1.5 s off.",
+			"Watch out: cars backing across the road, giant sprinklers, and bins rolling down the hill.",
 		],
 		"tip": "{slap} shoves a crewmate overboard. Mutiny is a valid strategy.",
-		"team": "Co-op",
+		"team": "Crews",
 	},
 	"bridge": {
 		"goal": "Build a bridge over the canal to the BBQ, then get everyone (and the grill) across.",
