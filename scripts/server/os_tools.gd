@@ -78,10 +78,34 @@ static func open_firewall(udp_lo: int, udp_hi: int, tcp: int) -> String:
 	return ""
 
 
+## This PC's address on the home network. Skips virtual adapters (WSL / Hyper-V / VPNs / Docker)
+## and prefers the usual home ranges: 192.168.x first, then 10.x, then 172.16-31.x.
+const VIRTUAL := ["vethernet", "wsl", "hyper-v", "virtualbox", "vmware", "docker", "tailscale", "zerotier",
+	"hamachi", "loopback", "bluetooth", "vpn", "tap", "tun", "virbr", "br-", "veth"]
+
+
+static func _private_rank(a: String) -> int:
+	if a.begins_with("192.168."):
+		return 0
+	if a.begins_with("10."):
+		return 1
+	if a.begins_with("172.") and int(a.get_slice(".", 1)) >= 16 and int(a.get_slice(".", 1)) <= 31:
+		return 2
+	return -1
+
+
 static func lan_addresses() -> Array:
-	var out: Array = []
-	for a in IP.get_local_addresses():
-		if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.get_slice(".", 1)) >= 16 and int(a.get_slice(".", 1)) <= 31):
-			out.append(a)
-	out.sort()
-	return out
+	var real: Array = []
+	var virt: Array = []
+	for itf in IP.get_local_interfaces():
+		var label := (str(itf.get("friendly", "")) + " " + str(itf.get("name", ""))).to_lower()
+		var is_virtual := false
+		for v in VIRTUAL:
+			if v in label:
+				is_virtual = true
+		for a in itf.get("addresses", []):
+			if _private_rank(a) >= 0:
+				(virt if is_virtual else real).append(a)
+	var pick: Array = real if not real.is_empty() else virt
+	pick.sort_custom(func(x, y): return _private_rank(x) < _private_rank(y) or (_private_rank(x) == _private_rank(y) and x < y))
+	return pick
