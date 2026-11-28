@@ -116,12 +116,11 @@ const CARDS := {
 	"siege": {
 		"goal": "Red vs Blue: knock all 3 of their gnomes off their birdbaths (or more than them by the bell).",
 		"how": [
-			"First 30 s: tape a fort round your gnomes. Hold junk against junk + {use}.",
-			"Load the bucket, take the CRANK ({use}) and push the stick to move the landing ring.",
-			"STOMP the pad ({jump}) together. Weight = range: 1 front row, 2 middle, 3 back. Sandbags on the pad count.",
-			"Spend allowance at your shop pads: SCIENCE FAIR (ammo), ARTS & CRAFTS (forts), SHOW & TELL (mega shot).",
+			"First 20 s: build huts. Carry a box, door or plank to one of your gnomes and press {use}: it snaps on.",
+			"Be the GUNNER: {use} at the post, the stick slides the ring onto their gnome, {jump} FIRES. It reloads itself.",
+			"Allowance buys one special shot at your SHOP: watermelon, bowling ball, wind-up robot, THE TOILET.",
 		],
-		"tip": "Hold {grab} as junk lands on you to catch it and throw it back. A trash-can lid blocks shots.",
+		"tip": "Hold {grab} as junk lands on you to catch it. Climb in the bucket to get fired over: AIR MAIL.",
 		"team": "Teams",
 	},
 	"lunch": {

@@ -35,7 +35,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Duct Tape Bridge | build (teams) | RED vs BLUE: carry junk from a shared pile, the ghost snaps it into place, Use tapes it. Whole team + grill + cooler at your BBQ first. The drain keeps rising. |
 | Hot Tub Rally | crew race (teams) | RED tub vs BLUE tub down a hill, best of 3. One driver each; the crew paddles on the STROKE beat. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
-| Neighbor Siege | launch (teams) | Tape a fort round your 3 gnomes, aim the catapult with its crank (a trajectory arc shows the landing), then stomp together: weight on the pad = range. Spend allowance on junk machines (ammo, forts, wind-up robots, a mega toilet). Catch incoming junk. Knock all 3 of theirs. |
+| Neighbor Siege | launch (teams) | Snap a hut together round each of your 3 gnomes, then take the GUNNER post: the stick slides the landing ring onto their gnome, jump fires (the bucket reloads itself). Spend allowance at the shop on one-shot specials (watermelon, bowling ball, wind-up robot, THE TOILET) dropped into your bucket. Catch incoming junk. Knock all 3 of theirs. |
 | Lunch Wars | tech war (teams, 15-20 min) | Pick a toy box, upgrade it, send armies down two lanes, build towers from the team pot. Break into their clubhouse, steal their LUNCH and carry it to your picnic blanket. Bots fill empty slots. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
@@ -108,7 +108,7 @@ camera aim): grab_tap (tap, carry, tap to place at the ghost), place_stack / pla
 wall), throw_tap / throw_full (distance, landing vs the arc's ring), grab_pick (aim picks the right box of 5), catch,
 grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Mode scenarios run inside their mode: hose, hose_up (fires
 put out), molotov (a throw over the fence lights a window, a dummy hoses it out), fire_wall (nobody crosses the fence), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
-tug (rope stability), siege / siege_solo / siege_ride / siege_aim / siege_bags / siege_toilet / siege_robot (catapult range and aim), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
+tug (rope stability), siege / siege_solo / siege_aim / siege_ride / siege_load / siege_fort / siege_hut / siege_toilet / siege_robot (gunner, loading, huts, shop), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 
 ## Networking
 The server simulates all physics; clients only send inputs and draw what the server sends.
