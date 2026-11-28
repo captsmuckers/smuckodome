@@ -14,6 +14,7 @@ const QUICK := []
 const FILTERS := [["all", "All"], ["quick", "Quick"], ["Teams", "Teams"], ["Free-for-all", "Free-for-all"],
 	["Co-op", "Co-op"], ["Crews", "Crews"], ["1 vs All", "1 vs All"]]
 const VOTE_TIME := 5.0
+const Registry = preload("res://scripts/registry.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
 const COMING_SOON := "HOUSE RULES\n\nV (pad: Y)  vote for a game\nE (X)  hop in / mirror\nLeft click (RT)  grab\nRight click (RB)  slap, throw\nSpace (A)  jump\nTab (Back)  how to play\n\nWork together.\nBlame each other."
@@ -130,7 +131,7 @@ func server_tick(dt: float) -> void:
 		game.set_board(Net.board_text())
 	# Headless test (--lab=vote): the host votes for the last game and expects it to load.
 	if Net.lab == "vote" and not votes.has(1) and game.players_by_peer.has(1):
-		cast(1, GAMES[GAMES.size() - 1][0])
+		cast(1, GAMES[GAMES.size() - 1][0])   # (built-in on purpose: always there)
 	# --lab=vote_random: a random Teams vote must load a Teams game other than the last one played.
 	if Net.lab == "vote_random" and not votes.has(1) and game.players_by_peer.has(1):
 		last_played = "tug"
@@ -155,7 +156,7 @@ func cast_vote(id: String) -> void:
 
 func cast(pid: int, id: String) -> void:
 	var ok := id.begins_with("random") and not pool(filter_of(id)).is_empty()
-	for g in GAMES:
+	for g in all_games():
 		if g[0] == id:
 			ok = true
 	if ok and Net.players.has(pid):
@@ -164,10 +165,15 @@ func cast(pid: int, id: String) -> void:
 
 
 func _name_of(id: String) -> String:
-	for g in GAMES:
+	for g in all_games():
 		if g[0] == id:
 			return g[1]
 	return random_name(id)
+
+
+## Built-in games (GAMES) and add-on games from games/<id>/ (scripts/registry.gd), as [id, NAME, type].
+static func all_games() -> Array:
+	return GAMES + Registry.game_rows()
 
 
 ## "random" -> "all", "random:Teams" -> "Teams".
@@ -184,14 +190,14 @@ static func random_name(id: String) -> String:
 
 
 static func is_quick(id: String) -> bool:
-	return QUICK.has(id)
+	return QUICK.has(id) or Registry.is_quick(id)
 
 
 ## Mode ids that match a filter ("all"/"" = everything, "quick", or a type).
 static func pool(filter: String) -> Array:
 	var out: Array = []
-	for g in GAMES:
-		if filter == "" or filter == "all" or (filter == "quick" and QUICK.has(g[0])) or g[2] == filter:
+	for g in all_games():
+		if filter == "" or filter == "all" or (filter == "quick" and is_quick(g[0])) or g[2] == filter:
 			out.append(g[0])
 	return out
 
@@ -232,7 +238,7 @@ func _tally(dt: float) -> void:
 
 
 static func type_of(id: String) -> String:
-	for g in GAMES:
+	for g in all_games():
 		if g[0] == id:
 			return g[2]
 	return ""

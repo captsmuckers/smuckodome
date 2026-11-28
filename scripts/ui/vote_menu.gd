@@ -120,7 +120,7 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("v_separation", 10)
 	_grid.size_flags_horizontal = SIZE_EXPAND_FILL
 	_scroll.add_child(_grid)
-	for gm in Lobby.GAMES:
+	for gm in Lobby.all_games():
 		_grid.add_child(_tile(gm[0], gm[1], gm[2]))
 	body.add_child(_details())
 	_set_filter("all")
@@ -223,6 +223,8 @@ func _details() -> Control:
 ## Level picture: Godot's import, or the raw file from a content update. Falls back to a plain colour.
 func _picture(id: String) -> Texture2D:
 	var path := "res://ui/levels/%s.png" % id
+	if not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
+		path = "res://games/%s/level.png" % id   # add-on games keep their picture in their folder
 	if ResourceLoader.exists(path):
 		var t = load(path)
 		if t is Texture2D:
@@ -259,11 +261,11 @@ func _show(id: String) -> void:
 		return
 	var title := ""
 	var kind := ""
-	for gm in Lobby.GAMES:
+	for gm in Lobby.all_games():
 		if gm[0] == id:
 			title = gm[1]
 			kind = gm[2]
-	var card: Dictionary = Intros.CARDS.get(id, {})
+	var card: Dictionary = Intros.card(id)
 	_d_img.texture = _picture(id)
 	_d_name.text = title
 	_d_tag.text = _tag_text(id, kind)
@@ -373,7 +375,7 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 
 
 func _title_of(id: String) -> String:
-	for gm in Lobby.GAMES:
+	for gm in Lobby.all_games():
 		if gm[0] == id:
 			return gm[1]
 	return Lobby.random_name(id)

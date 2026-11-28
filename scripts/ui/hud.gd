@@ -380,14 +380,14 @@ func _build_intro() -> void:
 
 
 func _show_intro(id: String, title: String) -> void:
-	if not Intros.CARDS.has(id):
+	if not Intros.has_card(id):
 		return
 	var was := _intro.visible
 	_intro.visible = true
 	if id == _intro_id and was:
 		return
 	_intro_id = id
-	var c: Dictionary = Intros.CARDS[id]
+	var c: Dictionary = Intros.card(id)
 	_intro_title.text = title
 	_intro_team.text = str(c.get("team", "")).to_upper()
 	_intro_goal.text = _fill(str(c.goal))
@@ -424,7 +424,7 @@ func _show_intro(id: String, title: String) -> void:
 ## Pause menu > How to play.
 func show_how_to_play() -> void:
 	var g = get_node_or_null("/root/Main/Game")
-	if g == null or not Intros.CARDS.has(g.mode_id):
+	if g == null or not Intros.has_card(g.mode_id):
 		announce("The lobby: stand on a pad to vote for a game.")
 		return
 	_intro_id = ""

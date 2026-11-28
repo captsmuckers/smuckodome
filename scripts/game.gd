@@ -15,6 +15,7 @@ const KINDS := {
 	"kinematic": preload("res://scripts/entities/kinematic.gd"),
 	"vehicle": preload("res://scripts/entities/vehicle.gd"),
 }
+const Registry = preload("res://scripts/registry.gd")
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
@@ -67,7 +68,7 @@ func _ready() -> void:
 		Net.look_changed.connect(_on_look_changed)
 		Net.player_joined.connect(_on_player_joined)
 		Net.player_left.connect(_on_player_left)
-		var first := Net.start_mode if MODES.has(Net.start_mode) else "lobby"
+		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
 		server_load_mode(first)
 
 
@@ -104,6 +105,15 @@ func _setup_view() -> void:
 
 # ------------------------------------------------------------------ modes
 
+## Built-in modes (MODES) plus add-on games from games/<id>/ (scripts/registry.gd).
+func has_mode(id: String) -> bool:
+	return MODES.has(id) or Registry.has(id)
+
+
+func mode_script(id: String) -> GDScript:
+	return MODES[id] if MODES.has(id) else Registry.script_of(id)
+
+
 func request_mode(id: String) -> void:
 	_pending_mode = id
 
@@ -120,7 +130,7 @@ func server_load_mode(id: String) -> void:
 	Net.log_line("Mode: %s" % mode.title)
 	# How-to-play card first: the round waits (players can move around) until it runs out
 	# or everyone presses Jump.
-	if id != "lobby" and Intros.CARDS.has(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
+	if id != "lobby" and Intros.has_card(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
 		_state = "intro"
 		_intro_t = INTRO_TIME
 		_ready_set.clear()
@@ -136,7 +146,7 @@ func _c_load_mode(id: String) -> void:
 	if is_server:
 		spawn_log.clear()
 	mode_id = id
-	mode = MODES[id].new()
+	mode = mode_script(id).new()
 	mode.name = "Mode"
 	mode.game = self
 	world.add_child(mode)

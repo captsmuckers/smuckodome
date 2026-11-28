@@ -2,6 +2,21 @@ extends RefCounted
 ## How-to-play cards shown before each round (and from the pause menu).
 ## {grab} {slap} {use} {jump} {sprint} {vote} become the player's own buttons; {drive} the driving controls.
 
+const Registry = preload("res://scripts/registry.gd")
+
+
+## The card for a mode: built-ins below, add-on games from their META.card (games/<id>/game.gd).
+static func card(id: String) -> Dictionary:
+	if CARDS.has(id):
+		return CARDS[id]
+	var m := Registry.meta(id)
+	return m.get("card", {})
+
+
+static func has_card(id: String) -> bool:
+	return not card(id).is_empty()
+
+
 const CARDS := {
 	"lobby": {
 		"goal": "The backyard. Mess around, then press {vote} to vote for the next game.",

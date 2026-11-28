@@ -3,6 +3,8 @@
 Physics party game, Godot 4.7.2 + Jolt, all GDScript (levels are built in code). Server-authoritative ENet
 multiplayer. See README.md (overview, controls, networking) and DESIGN.md (every mode, controls per game).
 
+Add-on mini-games: `games/<id>/` folders (docs/MINIGAMES.md, AGENTS.md). Jobs for other agents: `jobs/`.
+
 ## Hard rules
 - **Never open a visible window that steals focus or plays sound unasked.** Test headless. If you need to *see*
   something, take a screenshot run (it is muted automatically):
