@@ -42,10 +42,15 @@ func _ready() -> void:
 		game.hud.add_child(box)
 		if OS.get_cmdline_user_args().has("--chat-demo"):   # screenshots: a few lines, box open
 			get_tree().create_timer(1.5).timeout.connect(_demo)
-		if OS.get_cmdline_user_args().has("--voice-settings-demo"):   # screenshots: Settings > Voice
+		# screenshots: --voice-settings-demo (Settings > Voice) or --settings-demo=Video|Audio|Voice|Controls|Profile
+		var page := "Voice" if OS.get_cmdline_user_args().has("--voice-settings-demo") else ""
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--settings-demo="):
+				page = str(a).get_slice("=", 1)
+		if page != "":
 			get_tree().create_timer(1.5).timeout.connect(func():
 				var s = load("res://scripts/ui/settings.gd").open(game.hud)
-				s._show("Voice"))
+				s._show(page))
 	if Net.lab.begins_with("chat_") or Net.lab.begins_with("voice_"):
 		lab = load("res://scripts/chat_lab.gd").new()
 		lab.name = "Lab"

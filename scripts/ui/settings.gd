@@ -189,6 +189,10 @@ func _option(g: Control, label: String, items: Array, current, on_pick: Callable
 	_row_label(g, label)
 	var o := OptionButton.new()
 	o.custom_minimum_size = Vector2(320, 40)
+	# Long entries (microphone device names) used to stretch the whole page past the panel.
+	o.fit_to_longest_item = false
+	o.clip_text = true
+	o.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for i in items.size():
 		o.add_item(str(items[i][1]), i)
 		if items[i][0] == current or (items[i][0] is float and current is float and absf(items[i][0] - current) < 0.01):
@@ -299,10 +303,16 @@ func _fill_controls() -> void:
 		_controls_box.add_child(l)
 	for action in Controls.ORDER:
 		_row_label(_controls_box, Controls.DEFAULTS[action][0])
+		# Long action names ("Grab (tap: pick up / place, hold: hang on) / paddle") wrap instead of
+		# pushing the binding columns past the panel's right edge.
+		var al: Label = _controls_box.get_child(_controls_box.get_child_count() - 1)
+		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		al.custom_minimum_size = Vector2(290, 0)
+		al.size_flags_horizontal = SIZE_EXPAND_FILL
 		for col in ["kb", "pad"]:
 			var b := Button.new()
 			b.text = Controls.text_for(action, col == "pad")
-			b.custom_minimum_size = Vector2(225, 36)
+			b.custom_minimum_size = Vector2(210, 36)
 			b.clip_text = true
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b.add_theme_font_size_override("font_size", 14)
