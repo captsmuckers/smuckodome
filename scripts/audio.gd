@@ -26,7 +26,8 @@ var _n2 := 0
 var _music: AudioStreamPlayer
 var _music_name := ""
 var _last := {}        # event -> time last played (rate limit)
-var volumes := {"SFX": 0.8, "UI": 0.7, "Music": 0.45}
+var _test_muted := false
+var volumes := {"Master": 0.7, "SFX": 0.7, "UI": 0.55, "Music": 0.35}
 
 
 func _ready() -> void:
@@ -49,6 +50,7 @@ func _ready() -> void:
 	var args := Array(OS.get_cmdline_user_args())
 	if args.has("--mute") or args.has("--bot") or args.any(func(x): return str(x).begins_with("--screenshot") or str(x).begins_with("--menu-test") or str(x).begins_with("--lab")):
 		AudioServer.set_bus_mute(0, true)
+		_test_muted = true
 	for n in POOL_3D:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
@@ -117,6 +119,8 @@ static func get_volume(bus: String) -> float:
 # ------------------------------------------------------------------ internals
 
 func _apply(bus: String) -> void:
+	if bus == "Master" and AudioServer.is_bus_mute(0) and _test_muted:
+		return
 	var idx := AudioServer.get_bus_index(bus)
 	if idx >= 0:
 		var v: float = volumes[bus]

@@ -1,0 +1,271 @@
+extends Control
+## Settings window (Video / Audio / Controls). Opened from the main menu and the in-game pause menu:
+##   SettingsScript.open(parent)
+## Esc / Start closes it (unless it's waiting for a key to rebind).
+
+signal closed
+
+const UI = preload("res://scripts/ui/theme.gd")
+const Audio = preload("res://scripts/audio.gd")
+const Controls = preload("res://scripts/controls.gd")
+const Video = preload("res://scripts/video.gd")
+
+var pages := {}
+var tabs := {}
+var _listen: Array = []     # [action, "kb"/"pad", button] while waiting for a key
+var _controls_box: GridContainer
+var _res_opt: OptionButton
+var _first: Control
+
+
+static func open(parent: Node) -> Control:
+	var s = load("res://scripts/ui/settings.gd").new()
+	parent.add_child(s)
+	return s
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	theme = UI.make()
+	mouse_filter = MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(UI.INK, 0.55)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(cc)
+	var card := PanelContainer.new()
+	var cs := UI.box(UI.CREAM, 22, 4, 8)
+	cs.content_margin_left = 24
+	cs.content_margin_right = 24
+	cs.content_margin_top = 18
+	cs.content_margin_bottom = 18
+	card.add_theme_stylebox_override("panel", cs)
+	card.custom_minimum_size = Vector2(820, 540)
+	cc.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	v.add_child(head)
+	var t := Label.new()
+	t.text = "SETTINGS"
+	t.add_theme_font_override("font", UI.bold())
+	t.add_theme_font_size_override("font_size", 30)
+	t.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(t)
+	for p in ["Video", "Audio", "Controls"]:
+		var b := Button.new()
+		b.text = p
+		b.pressed.connect(_show.bind(p))
+		head.add_child(b)
+		tabs[p] = b
+	var close := Button.new()
+	close.text = "Done"
+	UI.paint(close, UI.GREEN, Color.WHITE, 17)
+	close.pressed.connect(_close)
+	head.add_child(close)
+	var stack := Control.new()
+	stack.size_flags_vertical = SIZE_EXPAND_FILL
+	v.add_child(stack)
+	pages["Video"] = _video()
+	pages["Audio"] = _audio()
+	pages["Controls"] = _controls()
+	for k in pages:
+		pages[k].set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		stack.add_child(pages[k])
+	_show("Video")
+	for b in find_children("*", "BaseButton", true, false):
+		b.pressed.connect(func(): Audio.ui("click"))
+
+
+func _show(p: String) -> void:
+	for k in pages:
+		pages[k].visible = k == p
+		UI.paint(tabs[k], UI.YELLOW if k == p else UI.PAPER, UI.INK, 16)
+	tabs[p].grab_focus()
+
+
+func _close() -> void:
+	closed.emit()
+	queue_free()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if _listen.is_empty() and e.is_action_pressed("menu"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+# ------------------------------------------------------------------ pages
+
+func _grid() -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("v_separation", 12)
+	return g
+
+
+func _row_label(g: Control, text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", UI.bold())
+	l.add_theme_font_size_override("font_size", 17)
+	l.custom_minimum_size = Vector2(210, 0)
+	g.add_child(l)
+
+
+func _option(g: Control, label: String, items: Array, current, on_pick: Callable) -> OptionButton:
+	_row_label(g, label)
+	var o := OptionButton.new()
+	o.custom_minimum_size = Vector2(320, 40)
+	for i in items.size():
+		o.add_item(str(items[i][1]), i)
+		if items[i][0] == current or (items[i][0] is float and current is float and absf(items[i][0] - current) < 0.01):
+			o.select(i)
+	o.item_selected.connect(func(i): on_pick.call(items[i][0]))
+	g.add_child(o)
+	return o
+
+
+func _check(g: Control, label: String, on: bool, on_toggle: Callable) -> CheckButton:
+	_row_label(g, label)
+	var c := CheckButton.new()
+	c.button_pressed = on
+	c.toggled.connect(on_toggle)
+	g.add_child(c)
+	return c
+
+
+func _video() -> Control:
+	var g := _grid()
+	var tree := get_tree()
+	_option(g, "Window", Video.MODES, Video.get_value("mode"), func(v):
+		Video.set_value(tree, "mode", v)
+		_res_opt.disabled = v != "windowed")
+	var res: Array = []
+	for r in Video.RESOLUTIONS:
+		res.append([r, r.replace("x", " x ")])
+	_res_opt = _option(g, "Window size", res, Video.get_value("resolution"), func(v): Video.set_value(tree, "resolution", v))
+	_res_opt.disabled = Video.get_value("mode") != "windowed"
+	_check(g, "VSync (no tearing)", Video.get_value("vsync"), func(on): Video.set_value(tree, "vsync", on))
+	_option(g, "Frame rate limit", Video.FPS, int(Video.get_value("max_fps")), func(v): Video.set_value(tree, "max_fps", v))
+	_option(g, "3D resolution", Video.SCALES, float(Video.get_value("scale")), func(v): Video.set_value(tree, "scale", v))
+	_option(g, "Anti-aliasing", Video.MSAA, int(Video.get_value("msaa")), func(v): Video.set_value(tree, "msaa", v))
+	_check(g, "Shadows", Video.get_value("shadows"), func(on): Video.set_value(tree, "shadows", on))
+	return g
+
+
+func _audio() -> Control:
+	var g := _grid()
+	for spec in [["Master", "Master"], ["Sound effects", "SFX"], ["Music", "Music"], ["Menus and announcer", "UI"]]:
+		_row_label(g, spec[0])
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		g.add_child(h)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.custom_minimum_size = Vector2(300, 30)
+		sl.value = Audio.get_volume(spec[1])
+		var pct := Label.new()
+		pct.custom_minimum_size = Vector2(50, 0)
+		pct.text = "%d%%" % int(round(sl.value * 100))
+		var bus: String = spec[1]
+		sl.value_changed.connect(func(val):
+			Audio.set_volume(bus, val)
+			pct.text = "%d%%" % int(round(val * 100))
+			if bus != "Music":
+				Audio.ui("click", 1.0))
+		h.add_child(sl)
+		h.add_child(pct)
+	return g
+
+
+func _controls() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	_controls_box = GridContainer.new()
+	_controls_box.columns = 3
+	_controls_box.add_theme_constant_override("h_separation", 14)
+	_controls_box.add_theme_constant_override("v_separation", 8)
+	_controls_box.size_flags_horizontal = SIZE_EXPAND_FILL
+	sc.add_child(_controls_box)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	var hint := Label.new()
+	hint.text = "Click a binding, then press the new key / mouse button / controller button. Esc cancels."
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", UI.MUTED)
+	hint.size_flags_horizontal = SIZE_EXPAND_FILL
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(hint)
+	var reset := Button.new()
+	reset.text = "Reset to defaults"
+	UI.paint(reset, UI.RED, Color.WHITE, 15)
+	reset.pressed.connect(func():
+		Controls.reset()
+		_fill_controls())
+	h.add_child(reset)
+	_fill_controls()
+	return v
+
+
+func _fill_controls() -> void:
+	for c in _controls_box.get_children():
+		c.queue_free()
+	for head in ["ACTION", "KEYBOARD / MOUSE", "CONTROLLER"]:
+		var l := Label.new()
+		l.text = head
+		l.add_theme_font_override("font", UI.bold())
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", UI.MUTED)
+		_controls_box.add_child(l)
+	for action in Controls.ORDER:
+		_row_label(_controls_box, Controls.DEFAULTS[action][0])
+		for col in ["kb", "pad"]:
+			var b := Button.new()
+			b.text = Controls.text_for(action, col == "pad")
+			b.custom_minimum_size = Vector2(225, 36)
+			b.clip_text = true
+			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			b.add_theme_font_size_override("font_size", 14)
+			b.pressed.connect(_start_listen.bind(action, col, b))
+			_controls_box.add_child(b)
+
+
+func _start_listen(action: String, col: String, b: Button) -> void:
+	b.text = "Press a %s..." % ("controller button" if col == "pad" else "key or mouse button")
+	UI.paint(b, UI.YELLOW, UI.INK, 14)
+	# start next frame so the click that opened this doesn't bind itself
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_listen = [action, col, b]
+
+
+func _input(e: InputEvent) -> void:
+	if _listen.is_empty():
+		return
+	if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE and _listen[0] != "menu":
+		# Esc cancels (unless you're rebinding the pause key itself)
+		get_viewport().set_input_as_handled()
+		_listen = []
+		_fill_controls()
+		return
+	var code := Controls.code_of(e)
+	if code == "":
+		return
+	if (_listen[1] == "pad") != Controls.is_pad(code):
+		return   # keyboard column takes keys/mouse, controller column takes the pad
+	get_viewport().set_input_as_handled()
+	Controls.rebind(_listen[0], code)
+	_listen = []
+	_fill_controls.call_deferred()

@@ -34,6 +34,7 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, -40, 0)
 	sun.shadow_enabled = true
+	sun.add_to_group("sun")
 	sun.light_energy = 1.15
 	add_child(sun)
 	cam = Camera3D.new()

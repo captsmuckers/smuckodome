@@ -24,6 +24,7 @@ const DirectoryScript = preload("res://scripts/directory.gd")
 const BrowserScript = preload("res://scripts/browser.gd")
 const ServerPanel = preload("res://scripts/server/panel.gd")
 const AudioScript = preload("res://scripts/audio.gd")
+const Video = preload("res://scripts/video.gd")
 
 var menu: Control = null
 var game: Node = null
@@ -35,6 +36,7 @@ func _ready() -> void:
 	var snd := AudioScript.new()
 	snd.name = "Audio"
 	add_child(snd)
+	Video.apply.call_deferred(get_tree())
 	opts = _parse_args()
 	Net.connected.connect(_on_connected)
 	Net.failed.connect(_on_failed)
@@ -72,6 +74,17 @@ func _ready() -> void:
 					first = false
 				root.free()
 			print("MODEL %s err=%d size=%s anims=%s" % [path.get_file(), err, aabb.size, names])
+		get_tree().quit()
+		return
+	if opts.has("controls-check"):   # dev: rebind -> InputMap -> reset
+		Controls.rebind("jump", "k:%d" % KEY_J)
+		var has_j := false
+		for e in InputMap.action_get_events("jump"):
+			if e is InputEventKey and e.physical_keycode == KEY_J:
+				has_j = true
+		var txt := Controls.text_for("jump")
+		Controls.reset()
+		print("CONTROLS rebind_ok=%s text=%s after_reset=%s pad=%s" % [has_j, txt, Controls.text_for("jump"), Controls.text_for("grab", true)])
 		get_tree().quit()
 		return
 	if opts.has("audio-check"):   # which sounds this build can load

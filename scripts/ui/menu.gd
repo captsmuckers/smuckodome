@@ -9,6 +9,7 @@ const BackdropScript = preload("res://scripts/ui/backdrop.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Looks = preload("res://scripts/looks.gd")
+const SettingsScript = preload("res://scripts/ui/settings.gd")
 const Models = preload("res://scripts/models.gd")
 const REFRESH := 5.0
 
@@ -31,7 +32,6 @@ var _test := ""   # --menu-test=ADDR: headless check that drives the menu from c
 var _logo: Control
 var _sticker: Control
 var _t := 0.0
-var _sound_panel: Control
 var look := ""
 var _look_l: Label
 var _preview_world: Node3D
@@ -184,20 +184,17 @@ func _ready() -> void:
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(sp2)
-	var snd_b := Button.new()
-	snd_b.text = "Sound"
-	UI.paint(snd_b, UI.PAPER, UI.INK, 15)
-	snd_b.pressed.connect(func(): _sound_panel.visible = not _sound_panel.visible)
-	h.add_child(snd_b)
+	var set_b := Button.new()
+	set_b.text = "Settings"
+	UI.paint(set_b, UI.PAPER, UI.INK, 15)
+	set_b.pressed.connect(func(): SettingsScript.open(self))
+	h.add_child(set_b)
 	var quit := Button.new()
 	quit.text = "Quit"
 	UI.paint(quit, UI.PAPER, UI.INK, 15)
 	quit.pressed.connect(func(): get_tree().quit())
 	h.add_child(quit)
 
-	_sound_panel = _make_sound_panel()
-	v.add_child(_sound_panel)
-	v.move_child(_sound_panel, v.get_child_count() - 2)
 
 	var ver := Label.new()
 	ver.text = "content %s" % Boot.content_version()
@@ -236,6 +233,10 @@ func _ready() -> void:
 			_test = a.substr(12)
 			addr_e.text = _test
 	_wire_sounds(self)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--open-settings="):   # screenshots
+			var st = SettingsScript.open(self)
+			st._show.call_deferred(a.substr(16))
 	Audio.music("menu")
 	if OS.get_cmdline_user_args().has("--menu-preview"):
 		# Design check: sample lobbies, no network.
@@ -263,37 +264,6 @@ func _wire_sounds(root: Node) -> void:
 			b.mouse_entered.connect(func():
 				if not b.disabled:
 					Audio.ui("hover", 0.5))
-
-
-func _make_sound_panel() -> Control:
-	var p := PanelContainer.new()
-	var ps := UI.box(UI.PAPER, 14, 3, 0)
-	ps.content_margin_left = 14
-	ps.content_margin_right = 14
-	ps.content_margin_top = 8
-	ps.content_margin_bottom = 8
-	p.add_theme_stylebox_override("panel", ps)
-	p.visible = false
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 14)
-	p.add_child(g)
-	for spec in [["Effects", "SFX"], ["Interface", "UI"], ["Music", "Music"]]:
-		g.add_child(_caption(spec[0].to_upper(), 13))
-		var sl := HSlider.new()
-		sl.min_value = 0.0
-		sl.max_value = 1.0
-		sl.step = 0.05
-		sl.value = Audio.get_volume(spec[1])
-		sl.custom_minimum_size = Vector2(260, 24)
-		sl.size_flags_horizontal = SIZE_EXPAND_FILL
-		var bus: String = spec[1]
-		sl.value_changed.connect(func(val):
-			Audio.set_volume(bus, val)
-			if bus != "Music":
-				Audio.ui("click", 1.0))
-		g.add_child(sl)
-	return p
 
 
 ## LOOK: a spinning 3D preview of your character with < > to pick ("Surprise me" = from your name).
@@ -446,8 +416,12 @@ func _controls_card() -> Control:
 	g.add_theme_constant_override("h_separation", 18)
 	g.add_theme_constant_override("v_separation", 1)
 	p.add_child(g)
-	for row in [["Move", "WASD / left stick"], ["Jump", "Space / A"], ["Grab (hold)", "E, Shift, LMB / RT, RB"],
-			["Slap, throw", "F, RMB / X, LT"], ["Use, tape, vehicles", "Q / Y"], ["Leave", "Esc twice"]]:
+	var C = preload("res://scripts/controls.gd")
+	var rows := [["Move", "%s%s%s%s / left stick" % [C.text_for("move_up").get_slice(" /", 0), C.text_for("move_left").get_slice(" /", 0),
+		C.text_for("move_down").get_slice(" /", 0), C.text_for("move_right").get_slice(" /", 0)]]]
+	for a in ["jump", "grab", "slap", "use", "menu"]:
+		rows.append([C.DEFAULTS[a][0], "%s  ·  %s" % [C.text_for(a), C.text_for(a, true)]])
+	for row in rows:
 		var k := Label.new()
 		k.text = row[0]
 		k.add_theme_font_override("font", UI.bold())

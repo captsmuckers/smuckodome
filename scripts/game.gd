@@ -88,6 +88,7 @@ func _setup_view() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.shadow_enabled = true
+	sun.add_to_group("sun")
 	sun.light_energy = 1.1
 	add_child(sun)
 	cam = Camera3D.new()
@@ -315,7 +316,7 @@ func _send_local_input(dt: float) -> void:
 			_bot_b = (1 if randf() < 0.2 else 0) | (2 if randf() < 0.5 else 0) | (4 if randf() < 0.3 else 0)
 		m = _bot_m
 		b = _bot_b
-	elif get_window().has_focus():
+	elif get_window().has_focus() and not (hud and hud.blocking()):
 		m = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if Input.is_action_pressed("jump"):
 			b |= 1
