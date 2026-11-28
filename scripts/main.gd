@@ -8,10 +8,19 @@ extends Node
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s
+## Room manager (the always-on server; see directory.gd):
+##   --directory [--port=7777] [--rooms=7778-7787] [--max-rooms=10] [--idle-exit=300]
+## Room servers get --room=NAME --pass=X --idle-exit=S --dir-port=P from the manager.
+## Server browser from the command line:
+##   --browse=ADDRESS [--port=7777]   list lobbies and quit
+##     [--create=NAME] [--pass=X]     ...or make a lobby and join it
+##     [--room=NAME] [--pass=X]       ...or join a lobby by name
 
 const Controls = preload("res://scripts/controls.gd")
 const GameScript = preload("res://scripts/game.gd")
 const MenuScript = preload("res://scripts/ui/menu.gd")
+const DirectoryScript = preload("res://scripts/directory.gd")
+const BrowserScript = preload("res://scripts/browser.gd")
 
 var menu: Control = null
 var game: Node = null
@@ -30,13 +39,29 @@ func _ready() -> void:
 	var port := int(opts.get("port", Net.DEFAULT_PORT))
 	if opts.has("name"):
 		Net.local_name = str(opts["name"])
+	Net.local_pass = str(opts.get("pass", ""))
+	if opts.has("directory"):
+		var d := DirectoryScript.new()
+		d.name = "Directory"
+		add_child(d)
+		if d.setup(opts) != OK:
+			push_error("Could not open the room manager port %d" % port)
+			get_tree().quit(1)
+		return
+	if opts.has("browse"):
+		_browse()
+		return
 	if opts.has("server"):
 		var err := Net.host(port, true)
 		if err != OK:
 			push_error("Could not start server on port %d: %s" % [port, error_string(err)])
 			get_tree().quit(1)
 			return
-		Net.log_line("Suburban Disaster dedicated server listening on UDP port %d" % port)
+		Net.room_name = str(opts.get("room", ""))
+		Net.room_pass = str(opts.get("pass", ""))
+		Net.idle_exit = float(opts.get("idle-exit", 0))
+		Net.dir_port = int(opts.get("dir-port", 0))
+		Net.log_line("Suburban Disaster dedicated server listening on UDP port %d%s" % [port, (" (room '%s')" % Net.room_name) if Net.room_name != "" else ""])
 		_start_game()
 	elif opts.has("host"):
 		host_game(Net.local_name, port)
@@ -44,6 +69,39 @@ func _ready() -> void:
 		join_game(Net.local_name, str(opts["join"]), port)
 	else:
 		_show_menu()
+
+
+## Command-line server browser (also how the bot tests find lobbies).
+func _browse() -> void:
+	var b := BrowserScript.new()
+	add_child(b)
+	var addr := str(opts["browse"])
+	var dport := int(opts.get("port", Net.DEFAULT_PORT))
+	b.error.connect(func(msg):
+		Net.log_line(msg)
+		get_tree().quit(1))
+	if not b.open(addr, dport):
+		return
+	if opts.has("create"):
+		b.created.connect(func(rp, rn):
+			Net.log_line("Lobby '%s' is on port %d. Joining." % [rn, rp])
+			join_game(Net.local_name, addr, rp))
+		b.create(str(opts["create"]), Net.local_pass)
+		return
+	b.rooms_listed.connect(func(rooms):
+		if opts.has("room"):
+			for r in rooms:
+				if str(r.name).to_lower() == str(opts["room"]).to_lower():
+					join_game(Net.local_name, addr, int(r.port))
+					return
+			Net.log_line("No lobby called '%s'." % opts["room"])
+			get_tree().quit(1)
+			return
+		Net.log_line("%d lobbies on %s:" % [rooms.size(), addr])
+		for r in rooms:
+			Net.log_line("  %s  %d/%d  %s%s  (port %d)" % [r.name, r.players, r.max, r.mode, "  [password]" if r.locked else "", r.port])
+		get_tree().quit())
+	b.list()
 
 
 func _parse_args() -> Dictionary:
@@ -84,7 +142,7 @@ func join_game(pname: String, address: String, port: int) -> void:
 
 func _on_connected() -> void:
 	_start_game()
-	Net.register.rpc_id(1, Net.local_name)
+	Net.register.rpc_id(1, Net.local_name, Net.local_pass)
 
 
 func _on_failed(msg: String) -> void:
@@ -93,7 +151,7 @@ func _on_failed(msg: String) -> void:
 
 func _fail(msg: String) -> void:
 	Net.log_line(msg)
-	if opts.has("join") or opts.has("host"):
+	if opts.has("join") or opts.has("host") or opts.has("browse"):
 		get_tree().quit(1)
 		return
 	Net.last_error = msg

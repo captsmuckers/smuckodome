@@ -24,13 +24,23 @@ var start_mode := "lobby"
 var short_rounds := false  # debug: rounds last 15 s
 var debug := false  # periodic status lines
 var lab := ""  # control-lab scenario name
+# Rooms (a game server started by the room manager)
+var room_name := ""
+var room_pass := ""
+var local_pass := ""      # client: password to send when joining
+var idle_exit := 0.0      # >0: quit after this many seconds with nobody connected
+var dir_port := 0         # >0: send heartbeats to the room manager on this local port
+var _idle := 0.0
+var _beat_t := 0.0
+var _beat := PacketPeerUDP.new()
+var _rejected := ""
 var _color_i := 0
 
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(func(): connected.emit())
 	multiplayer.connection_failed.connect(func(): failed.emit("Could not connect to the server."))
-	multiplayer.server_disconnected.connect(func(): failed.emit("Disconnected from the server."))
+	multiplayer.server_disconnected.connect(func(): failed.emit(_rejected if _rejected != "" else "Disconnected from the server."))
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 
 
@@ -40,6 +50,7 @@ func host(port: int, as_dedicated: bool) -> Error:
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
+	_port = port
 	dedicated = as_dedicated
 	if not dedicated:
 		_add_player(1, local_name)
@@ -55,6 +66,32 @@ func join(address: String, port: int) -> Error:
 	return OK
 
 
+func _process(dt: float) -> void:
+	if not dedicated:
+		return
+	if idle_exit > 0.0:
+		_idle = _idle + dt if players.is_empty() else 0.0
+		if _idle > idle_exit:
+			log_line("Nobody here for %d s. Closing room '%s'." % [int(idle_exit), room_name])
+			get_tree().quit()
+			return
+	if dir_port > 0:
+		_beat_t -= dt
+		if _beat_t <= 0.0:
+			_beat_t = 2.0
+			if not _beat.is_socket_connected():
+				_beat.connect_to_host("127.0.0.1", dir_port)
+			var g = get_tree().root.get_node_or_null("Main/Game")
+			var mode_title := "LOBBY"
+			if g != null and g.mode != null:
+				mode_title = g.mode.title
+			_beat.put_packet(JSON.stringify({"op": "beat", "port": _port, "name": room_name, "players": players.size(),
+				"max": MAX_PLAYERS, "mode": mode_title, "locked": room_pass != ""}).to_utf8_buffer())
+
+
+var _port := 0
+
+
 func close() -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
@@ -65,11 +102,18 @@ func close() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func register(pname: String) -> void:
+func register(pname: String, pw: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if players.has(id):
+		return
+	if room_pass != "" and pw != room_pass:
+		log_line("Wrong password from peer %d (%s)" % [id, pname])
+		rpc_id(id, "_c_rejected", "Wrong password for '%s'." % room_name)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if multiplayer.multiplayer_peer:
+				multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
 	pname = pname.strip_edges().substr(0, 16)
 	if pname == "":
@@ -90,6 +134,11 @@ func _sync() -> void:
 		if pid != 1:
 			rpc_id(pid, "_c_players", players)
 	players_updated.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_rejected(msg: String) -> void:
+	_rejected = msg
 
 
 @rpc("authority", "call_remote", "reliable")
