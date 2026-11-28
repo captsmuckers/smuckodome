@@ -4,7 +4,7 @@ name: DRIVEWAY AVALANCHE
 type: 1 vs All
 quick: true
 effort: M
-status: open
+status: review
 ---
 # Driveway Avalanche (1 vs All, best of 3)
 
