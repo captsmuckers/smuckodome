@@ -35,7 +35,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 | Garage Rockets | build vehicle | Parked: could become a Siege ammo type |
 | Furniture Mechs | build vehicle | Cut: the controls would be too complex for a party game |
 | Inflatable Fight Club | brawl | Cut: same verb as Derby. A bouncy floor could become an Elevator event |
-| Ragdoll Firefighters | spray | **Kept**: hoses that need two people, fires that spread, cats to catch |
+| Ragdoll Firefighters | spray | **Became Fire Wars** (teams): molotovs at their house, hoses for yours, cats to catch |
 
 ## The lineup
 
@@ -76,12 +76,15 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Messing with friends:** grab a taped piece and press Use to **rip the tape**. A neighbor's sprinkler sweeps the canal.
 - **Awards:** master builder (most tape), saboteur (most rips).
 
-### 7. Ragdoll Firefighters (spray, co-op)
-- **Goal:** a house is on fire and the fires spread between windows. Hoses are tethered to hydrants.
-- **Needs two:** one person alone can't keep a hose steady because it whips around. Two people on the nozzle keep it steady.
-- **Cats:** cats appear in burning windows and jump. Catch them and carry them to their owner.
-- **Messing with friends:** water knocks people over, so hose your friends.
-- **Awards:** house value saved, cats rescued, most friends hosed.
+### 7. Fire Wars (spray, teams)
+- **Goal:** Red and Blue houses face each other across a street, $20,000 each. Most house value left after 2.5 min wins; a house that burns down loses on the spot.
+- **Attack:** grab a molotov from your team's crate (it refills; bigger teams refill faster, the team that's behind a bit faster still), aim with the camera, throw. A window hit lights that room, a wall hit lights the nearest room, a miss leaves a burning puddle that knocks people over.
+- **Defend:** fires grow and spread room to room (upstairs catches more often) and burn money the whole time. Two hoses per yard, tethered to hydrants: hold the nozzle, hold slap to spray where you look. One holder wobbles a little, two hold it steady and put fires out faster.
+- **Messing with people:** water knocks enemies flat (and they drop what they carry). Teammates only fall if you really keep at it. Throwing at your own house counts as an OWN GOAL.
+- **Cats:** cats appear in burning windows (either house) and jump. Catch them and bring them to the cat lady at the end of the street: +$1,500 for your team.
+- **Solo:** with nobody on a team, their neighbour lobs molotovs for them.
+- **Awards:** win for the team, Arsonist (most of their house burned), Fire chief (fires out), Water cannon (enemies hosed flat), Human torch maker, Cat rescuer; shame for OWN GOAL and hosing teammates.
+- **Labs:** `hose`, `hose_up` (fires out from the lawn / upstairs), `molotov` (a throw lights the target window, a dummy hoses it out), `fire_1v1`, `fire_3v3` (bots play a full round). `--lab=fire_demo` keeps both houses burning for screenshots.
 
 ### 8. Tug of War (pull, teams)
 - **Goal:** Red vs Blue across a mud pit, best of 3.
@@ -122,7 +125,7 @@ Per game:
 - **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
 - **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
-- **Firefighters**: hose sprays where the camera aims, up for the upstairs windows.
+- **Fire Wars**: molotovs are aimed throws (look up = further); the hose sprays where the camera aims, up for the upstairs windows. Prompts say which.
 - **Tug of War**: hold the rope, Space to HEAVE on the team's beat (prompt while holding).
 - **Neighbor Siege**: Space on the pad to STOMP (prompt shows on the pad); ride the bucket to invade.
 

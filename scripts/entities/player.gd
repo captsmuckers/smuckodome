@@ -699,6 +699,9 @@ func _update_prompt() -> void:
 			parts.append("%s Hop in" % k.call("use"))
 	if not seated and game.mode and game.mode.has_method("prompt_for"):
 		var extra: String = game.mode.prompt_for(self)
+		if extra.begins_with("="):
+			parts.clear()   # "=..." from the mode replaces the default prompt (e.g. a held rope can't be thrown)
+			extra = extra.substr(1)
 		if extra != "":
 			parts.push_front(extra.replace("{use}", k.call("use")).replace("{jump}", k.call("jump")).replace("{grab}", k.call("grab")).replace("{slap}", k.call("slap")))
 	hud.set_prompt("    ".join(PackedStringArray(parts)))

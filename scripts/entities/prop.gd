@@ -33,7 +33,9 @@ var _shown_state := -1
 var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
 var _ai_t := 0.0
-var _stream: Array = []
+var _water = null          # hose stream (Fx.Water), client visual
+var _fire = null           # attached flames (data "fx": window / ground / wick), client visual
+const Fx = preload("res://scripts/fx.gd")
 var _hose_line: MeshInstance3D = null
 var _armed := false
 const Audio = preload("res://scripts/audio.gd")
@@ -131,7 +133,12 @@ func setup(d: Dictionary) -> void:
 		_status.top_level = true
 		_status.no_depth_test = true
 	if d.get("tool", "") == "hose":
-		_build_stream()
+		_water = Fx.Water.new()
+		add_child(_water)
+	if d.has("fx"):
+		_fire = Fx.Fire.new(str(d["fx"]))
+		add_child(_fire)
+		_fire.position = d.get("fx_at", Vector3.ZERO)
 	if d.has("anchor"):
 		_hose_line = MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -218,7 +225,7 @@ func _on_splat(body: Node) -> void:
 		body.apply_central_impulse(v.normalized() * 2.5 * body.mass)
 	game.on_splat(self, body)
 	dead = true
-	game.fx("splat", global_position, 0.8)
+	game.fx(str(data.get("splat_fx", "splat")), global_position, 0.8)
 	game.despawn(eid)
 
 
@@ -317,8 +324,10 @@ func _update_visual() -> void:
 			_label.text = "%s\n$%d" % [pname, int(value * hp / 100.0)]
 	if _label:
 		_label.global_position = global_position + Vector3.UP * _label_h
-	if not _stream.is_empty():
+	if _water != null:
 		_update_stream(st >= 1)
+	if _fire != null:
+		_fire.drive(hp / 100.0, st / 100.0)   # fires: health = intensity, state = soot left on the wall
 	if _hose_line:
 		var a: Vector3 = data["anchor"]
 		var b := global_position
@@ -361,34 +370,31 @@ static func spray_points(xf: Transform3D, n: int, dt: float, up := SPRAY_UP) -> 
 	return out
 
 
-func _build_stream() -> void:
-	var sm := SphereMesh.new()
-	sm.radius = 0.16
-	sm.height = 0.32
-	sm.radial_segments = 8
-	sm.rings = 4
-	var m := Build.mat(Color(0.5, 0.75, 1.0, 0.6))
-	for i in 14:
-		var mi := MeshInstance3D.new()
-		mi.mesh = sm
-		mi.material_override = m
-		mi.top_level = true
-		mi.visible = false
-		add_child(mi)
-		_stream.append(mi)
-
-
 func _update_stream(on: bool) -> void:
 	# Hose state: 0 off, else 1 + aim height * 40 (set by the mode from the holder's camera).
+	if on != _water._on:
+		_water.set_on(on)
+	if not on:
+		return
 	var st: int = (net_flags >> 8) if puppet else state
-	var pts := spray_points(global_transform, _stream.size(), 0.07, (st - 1) / 40.0 if st > 1 else SPRAY_UP)
-	var jit := fmod(Time.get_ticks_msec() * 0.001, 0.07)
-	for i in _stream.size():
-		var mi: MeshInstance3D = _stream[i]
-		mi.visible = on
-		if on:
-			mi.global_position = pts[i] + Vector3(sin(i * 3.1 + jit * 90.0), 0, cos(i * 2.3 + jit * 70.0)) * 0.06
-			mi.scale = Vector3.ONE * (0.6 + i * 0.07)
+	var up := (st - 1) / 40.0 if st > 1 else SPRAY_UP
+	var pts := spray_points(global_transform, 16, 0.07, up)
+	# Cut the stream where it hits the world (walls, ground). Same rule as the server's spray.
+	var space := get_world_3d().direct_space_state
+	var prev := global_position
+	var hit_i: int = pts.size()
+	var hit_pos: Vector3 = pts[pts.size() - 1]
+	for i in pts.size():
+		var rq := PhysicsRayQueryParameters3D.create(prev, pts[i])
+		rq.exclude = [get_rid()]
+		rq.collision_mask = 1
+		var hit := space.intersect_ray(rq)
+		if not hit.is_empty() and not (hit["collider"] is RigidBody3D):
+			hit_i = i
+			hit_pos = hit["position"]
+			break
+		prev = pts[i]
+	_water.show_arc(global_transform, pts, hit_i, hit_pos, up)
 
 
 # ------------------------------------------------------------------ sound (client-side, from motion)
