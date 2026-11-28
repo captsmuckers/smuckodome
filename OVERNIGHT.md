@@ -26,7 +26,7 @@ Live on GitHub. Restart start-server.bat on the server to pull it. Friends' game
 - Tower Wars: build with a menu on the tile you stand on; bots fill empty yards.
 
 ## Being built now (batch 2, not in v0.8.0)
-Patio Panic (FFA), Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams). Briefs in `jobs/`.
+Patio Panic (FFA, merged: tests + 6-bot net smoke pass), Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams). Briefs in `jobs/`.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
