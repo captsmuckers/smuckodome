@@ -4,6 +4,9 @@ const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
 const SettingsScript = preload("res://scripts/ui/settings.gd")
 const VoicePlayers = preload("res://scripts/ui/voice_players.gd")
+## Fired when the player switches between keyboard/mouse and a controller (menus re-word their hints).
+signal device_changed
+
 var _pause: Control
 var _settings: Control = null
 const Intros = preload("res://scripts/intros.gd")
@@ -119,8 +122,15 @@ func set_prompt(text: String) -> void:
 		_prompt.text = text
 
 
+var _hint_pad := false
+
+
 func refresh_hint() -> void:
-	_hint.text = "Mouse / right stick: camera    %s: how to play    %s: chat    %s: talk    %s: pause" % [key_of("scores"), key_of("chat"), key_of("voice_ptt"), key_of("menu")]
+	_hint_pad = Controls.using_pad
+	if _hint_pad:
+		_hint.text = "Right stick: camera    %s: how to play    %s: pause" % [key_of("scores"), key_of("menu")]
+	else:
+		_hint.text = "Mouse: camera    %s: how to play    %s: chat    %s: talk    %s: pause" % [key_of("scores"), key_of("chat"), key_of("voice_ptt"), key_of("menu")]
 
 
 ## Esc / Start: Resume, Settings, Leave. (Online, so the game keeps going underneath.)
@@ -303,8 +313,17 @@ func drive_text() -> String:
 
 
 func _fill(text: String) -> String:
-	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate"]:
+	if not "{" in text:
+		return text
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores"]:
 		text = text.replace("{%s}" % a, key_of(a))
+	text = text.replace("{talk}", key_of("voice_ptt"))
+	var pad := Controls.using_pad
+	text = text.replace("{move}", "left stick" if pad else "%s%s%s%s" % [key_of("move_up"), key_of("move_left"), key_of("move_down"), key_of("move_right")])
+	text = text.replace("{camera}", "right stick" if pad else "the mouse")
+	text = text.replace("{zoom}", "the D-pad" if pad else "the mouse wheel")
+	text = text.replace("{choose}", "the stick" if pad else "%s/%s" % [key_of("move_up"), key_of("move_down")])
+	text = text.replace("{aim}", "the stick" if pad else "%s%s%s%s" % [key_of("move_up"), key_of("move_left"), key_of("move_down"), key_of("move_right")])
 	return text.replace("{drive}", drive_text())
 
 
@@ -470,8 +489,8 @@ func set_hud(h: Dictionary) -> void:
 	_title.text = h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
-	_lines.text = "\n".join(PackedStringArray(h.get("lines", [])))
-	_center.text = h.get("center", "")
+	_lines.text = _fill("\n".join(PackedStringArray(h.get("lines", []))))
+	_center.text = _fill(str(h.get("center", "")))
 	_set_bars(h.get("bars", []))
 
 
@@ -528,7 +547,7 @@ func _set_bars(bars: Array) -> void:
 
 func announce(text: String, big := false) -> void:
 	Audio.ui("announce_big" if big else "announce", 0.9)
-	_ann.text = text
+	_ann.text = _fill(text)
 	_ann.add_theme_font_size_override("font_size", 52 if big else 32)
 	_ann.modulate.a = 1.0
 	_ann_t = 3.5 if big else 2.5
@@ -556,6 +575,13 @@ func _process(dt: float) -> void:
 	if _coins_l.visible:
 		_coins_l.text = "$%d Smuckbucks" % int(Net.my_wallet.get("coins", 0))
 	_esc_t = maxf(_esc_t - dt, 0.0)
+	if Controls.using_pad != _hint_pad:
+		refresh_hint()   # switched between keyboard/mouse and controller: re-word everything on screen
+		device_changed.emit()
+		if _intro.visible and _intro_id != "":
+			var iid := _intro_id
+			_intro_id = ""
+			_show_intro(iid, _intro_title.text)
 	_picker_tick()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible

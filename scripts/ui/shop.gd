@@ -108,9 +108,24 @@ func _label(text: String, size: int, color: Color) -> Label:
 	return l
 
 
+func _welcome() -> String:
+	return "Try things on for free, buy what you like." + ("  LB / RB: tabs, A: pick, X: done." if Controls.using_pad else "")
+
+
+var _pad_shown := false
+
+
+func _process(_dt: float) -> void:
+	if visible and Controls.using_pad != _pad_shown:
+		_pad_shown = Controls.using_pad
+		if _msg.text.begins_with("Try things on"):
+			_msg.text = _welcome()
+
+
 func open() -> void:
+	_pad_shown = Controls.using_pad
 	preview = ""
-	_msg.text = "Try things on for free, buy what you like." + ("  LB / RB: tabs, A: pick, X: done." if Controls.using_pad else "")
+	_msg.text = _welcome()
 	set_tab(tab)
 	for a in OS.get_cmdline_user_args():   # screenshots: --shop-tab=head --shop-try=strawhat
 		if a.begins_with("--shop-tab="):

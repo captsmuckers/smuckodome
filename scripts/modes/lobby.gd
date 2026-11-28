@@ -455,7 +455,7 @@ func hud() -> Dictionary:
 	return {
 		"title": "LOBBY",
 		"timer": -1.0,
-		"lines": ["Press V (controller: Y) to vote for the next game",
+		"lines": ["Press {vote} to vote for the next game",
 			"%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
 			("Host: %s (can press Start now in the vote menu)" % Net.host_name()) if Net.host_name() != "" and total > 1 else ""],
 		"center": center,

@@ -49,6 +49,8 @@ static func note_event(e: InputEvent) -> void:
 
 
 static func setup() -> void:
+	if OS.get_cmdline_user_args().has("--pad"):
+		using_pad = true   # screenshots/tests: show controller wording without a controller
 	var cfg := ConfigFile.new()
 	cfg.load(CFG)
 	if int(cfg.get_value("controls", "scheme", 1)) != SCHEME:

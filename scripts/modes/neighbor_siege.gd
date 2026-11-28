@@ -1429,12 +1429,12 @@ func prompt_for(p) -> String:
 		var yaw := _cl_yaw(t)
 		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
-				return "GUNNER: the stick slides the ring. Catapults unlock after the BUILD.  {use} get off"
-			return "GUNNER: the stick slides the ring onto a gnome.  {jump} FIRE   {use} get off"
+				return "GUNNER: {aim} slides the ring. Catapults unlock after the BUILD.  {use} get off"
+			return "GUNNER: {aim} slides the ring onto a gnome.  {jump} FIRE   {use} get off"
 		if _near2(pos, _seat_pos(t), 1.1):
 			if t != my_t:
 				return "Their catapult. {slap} their gunner off it!"
-			return "{use} Be the GUNNER (aim with the stick, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
+			return "{use} Be the GUNNER (aim with {aim}, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
 		if _near2(pos, _rest_bucket(t, yaw), 0.9) and pos.y < 2.6:
 			return "You're in the bucket: your gunner can fire you over. AIR MAIL!" if t == my_t else ""
 		var si := _shop_at(pos, t)

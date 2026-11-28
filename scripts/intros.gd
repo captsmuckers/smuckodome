@@ -21,7 +21,7 @@ const CARDS := {
 	"lobby": {
 		"goal": "The backyard. Mess around, then press {vote} to vote for the next game.",
 		"how": [
-			"Move with WASD / left stick; the camera follows. Mouse / right stick looks around, wheel / D-pad zooms, {sprint} sprints.",
+			"Move with {move}; the camera follows. {camera} looks around, {zoom} zooms, {sprint} sprints.",
 			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
 			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone has voted, the winner starts in 5 s.",
 		],
@@ -117,7 +117,7 @@ const CARDS := {
 		"goal": "Red vs Blue: knock all 3 of their gnomes off their birdbaths (or more than them by the bell).",
 		"how": [
 			"First 20 s: build huts. Carry a box, door or plank to one of your gnomes and press {use}: it snaps on.",
-			"Be the GUNNER: {use} at the post, the stick slides the ring onto their gnome, {jump} FIRES. It reloads itself.",
+			"Be the GUNNER: {use} at the post, {aim} slides the ring onto their gnome, {jump} FIRES. It reloads itself.",
 			"Allowance buys one special shot at your SHOP: watermelon, bowling ball, wind-up robot, THE TOILET.",
 		],
 		"tip": "Hold {grab} as junk lands on you to catch it. Climb in the bucket to get fired over: AIR MAIL.",
@@ -150,7 +150,7 @@ const CARDS := {
 	"ltw": {
 		"goal": "Every player owns a backyard. Pests walk in your GATE and try to get in your BACK DOOR. Last yard standing wins.",
 		"how": [
-			"Stand on a lawn tile and press {use}: a menu builds a gadget there (W/S or stick to choose, {use} / {jump} OK, {slap} close).",
+			"Stand on a lawn tile and press {use}: a menu builds a gadget there ({choose} to choose, {use} / {jump} OK, {slap} close).",
 			"Gadgets block the lawn: build a MAZE so pests walk past more of them. You can never close the path (the white dots show it).",
 			"SEND BOARD on your driveway: {use} on a pad sends pests to the NEXT yard. Costs gold now, raises your INCOME forever (paid every 12 s).",
 			"{use} on a gadget to upgrade or sell it. Only BALL LAUNCHERS hit drones. Grills roast raccoons, sprinklers short out mowers.",

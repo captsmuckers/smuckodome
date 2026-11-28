@@ -77,13 +77,21 @@ const META := {
 
 | Placeholder | Keyboard / mouse | Controller | In the game |
 |---|---|---|---|
-| (move) | WASD | left stick | walk, relative to the camera |
+| {move} | WASD | left stick | walk, relative to the camera |
 | {jump} | Space | A | jump; boost in vehicles |
 | {grab} | hold left click | hold RT | grab / carry; gas in vehicles |
 | {slap} | right click | RB | slap; throw what you're holding where the camera looks; ram |
 | {use} | E | X | interact: sit, get in/out, tape |
 | {sprint} | Shift | LB | run faster |
 | {drive} | W/S, A/D | RT/LT, stick | the whole driving line |
+| {rotate} / {vote} | Q / V | LT / Y | turn what you carry / vote |
+| {choose} | W/S | the stick | pick in a menu |
+| {aim} | WASD | the stick | when movement aims something (a turret) |
+| {camera} / {zoom} | the mouse / the wheel | right stick / D-pad | camera |
+
+Never write key or button names yourself ("left click", "RT", "the stick"): use a placeholder. The text
+switches live between keyboard/mouse and controller wording, in prompts, HUD lines, the how-to-play card
+and announcements. Test the controller wording with `--pad` on a screenshot run.
 
 On the server each player's input is `game.inputs[peer] = {"m": Vector2 move, "a": Vector3 aim,
 "b": buttons}`. Button bits: 1 jump, 2 grab, 4 slap, 8 use, 16 sprint, 32 brake. Use these when a game

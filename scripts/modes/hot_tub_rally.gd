@@ -91,7 +91,7 @@ func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -16.0
 	title = "HOT TUB RALLY"
-	blurb = "RED tub vs BLUE tub: first to the bottom wins the run. Best of 3.\nDriver drives. Crew: left click / RT to PADDLE on the beat."
+	blurb = "RED tub vs BLUE tub: first to the bottom wins the run. Best of 3.\nDriver drives. Crew: {grab} to PADDLE on the beat."
 	kill_y = -25.0
 	time_left = 330.0
 	cam_offset = Vector3(0, 12, 11)

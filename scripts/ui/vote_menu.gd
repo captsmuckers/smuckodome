@@ -222,7 +222,8 @@ func _details() -> Control:
 	_d_votes = _label("", 14, UI.GREEN.darkened(0.25), true)
 	_d_votes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_d_votes)
-	var hint := _label("Click (or A) to vote. Change your mind any time.", 12, UI.MUTED, false)
+	var hint := _label(_vote_hint(), 12, UI.MUTED, false)
+	hint.name = "VoteHint"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
 	return p
@@ -338,8 +339,29 @@ func _focus_first() -> void:
 			return
 
 
+func _vote_hint() -> String:
+	return ("A to vote, LB / RB to filter." if Controls.using_pad else "Click to vote.") + " Change your mind any time."
+
+
+var _pad_shown := false
+
+
+## Re-word the hints the moment the player switches between mouse and controller.
+func _process(_dt: float) -> void:
+	if not visible or Controls.using_pad == _pad_shown:
+		return
+	_pad_shown = Controls.using_pad
+	var hint = find_child("PadHint", true, false)
+	if hint != null:
+		hint.visible = _pad_shown
+	var vh = find_child("VoteHint", true, false)
+	if vh != null:
+		vh.text = _vote_hint()
+
+
 func open() -> void:
 	visible = true
+	_pad_shown = not Controls.using_pad   # force a refresh next frame
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var hint = find_child("PadHint", true, false)
 	if hint != null:

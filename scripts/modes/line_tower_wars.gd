@@ -1471,7 +1471,7 @@ func prompt_for(p) -> String:
 	if _cl.is_empty():
 		return ""
 	if not _menu.is_empty():
-		return "=W/S or stick: choose    {use} / {jump}: OK    {slap}: close"
+		return "={choose}: choose    {use} / {jump}: OK    {slap}: close"
 	var li := _lane_of_pid(p.peer_id)
 	if li < 0:
 		return "You're watching. Next round you get a yard!"
