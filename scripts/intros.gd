@@ -64,14 +64,14 @@ const CARDS := {
 		"team": "Crews",
 	},
 	"bridge": {
-		"goal": "Build a bridge over the canal to the BBQ, then get everyone (and the grill) across.",
+		"goal": "RED vs BLUE: bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",
 		"how": [
-			"Hold junk against a stake, rock, or other junk and press {use} to tape it.",
-			"Tape both ends! A plank taped at one end snaps when someone stands on it.",
-			"The grill is heavy: carry it together. Don't forget the cooler.",
+			"Grab junk from the shared pile in the middle ({grab}) and carry it to your lane.",
+			"A ghost shows where it goes: it snaps to your stakes, the pier and your bridge. Green = both ends, solid.",
+			"{use} tapes it down. Yellow (one end) snaps when someone stands on it. The water keeps rising.",
 		],
-		"tip": "Press {use} on taped junk to rip the tape off. Your friends will love that.",
-		"team": "Co-op",
+		"tip": "Grab THEIR bridge + {use} rips the tape. Then {slap} chucks it in the drain.",
+		"team": "Teams",
 	},
 	"fire": {
 		"goal": "The house is on fire. Put it out and rescue the cats.",

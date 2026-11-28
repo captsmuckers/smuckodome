@@ -1,166 +1,156 @@
 extends "res://scripts/modes/mode.gd"
-## Co-op building. A canal between you and the BBQ.
-## Tape junk to the orange stakes, the rock, and each other (hold it against something, press Use).
-## Press Use on something already taped (with nothing new to stick it to) to RIP the tape off.
-## Tape bends a little. A piece taped at only one end can't hold a person: it snaps.
-## Get everyone across, plus the grill and the cooler.
+## RED vs BLUE bridge race over a storm drain that keeps filling up.
+## One shared junk pile in the middle. Grab a plank / barn door / ladder and carry it to your lane: a ghost
+## shows where it will go (it snaps to your stakes, the pier, and junk you've already taped, and turns with
+## your aim). The Use action tapes it down at every contact. Use while holding a taped piece RIPS it off;
+## the Slap action then throws it.
+## First team with everyone across, plus its grill and its cooler at its BBQ, wins.
 
-const CANAL := 3.5            # canal spans z in [-CANAL, CANAL]
-const PARTY_Z := -5.0         # far yard party zone: z < PARTY_Z
-const SPRINKLER_PIVOT := Vector3(-12.5, 0.45, 0)
+const CANAL := 3.0                 # canal spans z in [-CANAL, CANAL]
+const LANES := [-6.0, 6.0]         # lane centre x per team
+const STAKE_DX := [-1.2, 0.0, 1.2] # stakes per bank, per lane
+const PIER_DEPTH := 1.2
+const ROUND := 240.0
+const WATER_START := -1.6
+const ZONE_HALF := Vector3(2.6, 3.0, 2.0)
 
-var grill_id := -1
-var cooler_id := -1
-var junk: Array = []
-var sprinkler = null
-var _junk_t := 30.0
-var _t := 0.0
-var _done_early := false
-var tapes := {}   # peer -> tape pieces placed
-var rips := {}    # peer -> tape ripped
+var water = null
+var water_y := WATER_START
+var grills := [-1, -1]
+var coolers := [-1, -1]
+var junk: Array = []               # junk entity ids (server)
+var placed_by := {}                # peer -> pieces placed
+var rips := {}                     # peer -> tape ripped (enemy pieces)
+var self_rips := {}                # peer -> own team's pieces ripped
+var dunks := {}                    # peer -> falls into the drain
 var snaps := 0
 var lost := 0
-var across := 0
+var across := [0, 0]
+var winner := -1
+var _junk_t := 35.0
+var _t := 0.0
+var _sog := {}                     # junk id -> seconds under water
+var _wet := {}                     # junk id -> seconds loose in the canal
+var _flood_said := false
+
+# client-side ghost
+var _ghost: MeshInstance3D = null
+var _ghost_mat: StandardMaterial3D = null
+var _tape_marks: Array = []
+var _local_plan := {}
 
 
 func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -28.0
 	title = "DUCT TAPE BRIDGE"
-	blurb = "Build a bridge to the BBQ. Hold junk against a stake/rock/other junk + USE = tape.\nGet EVERYONE across, plus the grill and the cooler."
-	kill_y = -2.0
-	time_left = 210.0
+	blurb = "RED vs BLUE. Grab junk from the middle pile and carry it to your lane: a ghost shows where it goes, Use tapes it there.\nEveryone + your grill + your cooler at your BBQ first wins."
+	kill_y = -3.0
+	time_left = ROUND
 	allow_tape = true
 	tape_flex_deg = 7.0
 	tape_snap_load = 900.0
 	tape_snap_time = 0.5
-	spawn_center = Vector3(1.95, 1.3, 7.5)
+	spawn_center = Vector3(0, 1.3, 6.0)
 	cam_offset = Vector3(0, 13, 11)
 
 
+func spawn_data(pid: int) -> Dictionary:
+	return team_spawn_data(pid)
+
+
+func spawn_point(pid: int, idx: int) -> Vector3:
+	var t := team_of(pid)
+	return Vector3(LANES[t] + ((idx / 2) % 3 - 1) * 1.3, 1.3, 6.0 + (idx / 6) * 1.3)
+
+
+func _home(t: int) -> Vector3:
+	return Vector3(LANES[t] + randf_range(-1.5, 1.5), 1.3, CANAL + 3.0)
+
+
+func _zone(t: int) -> Vector3:
+	return Vector3(LANES[t], 0.0, -CANAL - 5.0)
+
+
+# ------------------------------------------------------------------ the yard (every peer)
+
 func build_static() -> void:
 	var dirt := Color(0.45, 0.35, 0.25)
-	# Near yard and far yard
-	Build.box(self, Vector3(30, 1, 12), Vector3(0, -0.5, CANAL + 6), GRASS)
-	Build.box(self, Vector3(30, 1, 12), Vector3(0, -0.5, -CANAL - 6), GRASS)
-	# Canal walls and floor
-	Build.box(self, Vector3(30, 4, 0.4), Vector3(0, -3, CANAL - 0.2), dirt)
-	Build.box(self, Vector3(30, 4, 0.4), Vector3(0, -3, -CANAL + 0.2), dirt)
+	Build.box(self, Vector3(30, 1, 10), Vector3(0, -0.5, CANAL + 5), GRASS)
+	Build.box(self, Vector3(30, 1, 10), Vector3(0, -0.5, -CANAL - 5), GRASS)
+	Build.box(self, Vector3(30, 5, 0.4), Vector3(0, -2.5, CANAL - 0.2), dirt)
+	Build.box(self, Vector3(30, 5, 0.4), Vector3(0, -2.5, -CANAL + 0.2), dirt)
 	Build.box(self, Vector3(30, 0.3, CANAL * 2), Vector3(0, -5, 0), dirt.darkened(0.3))
-	Build.box(self, Vector3(30, 0.05, CANAL * 2), Vector3(0, -1.8, 0), Color(0.35, 0.55, 0.6, 0.75), Vector3.ZERO, false)
-	Build.label(self, "STORM DRAIN\n(do not fall in)", Vector3(9, -1.7, 0), 50, Color(0.8, 0.95, 1.0), false).rotation_degrees.x = -90
-	# Fences at the yard ends
-	for z in [CANAL + 12.0, -CANAL - 12.0]:
+	for z in [CANAL + 10.0, -CANAL - 10.0]:
 		Build.fence_wall(self, Vector3(30, 1.4, 0.2), Vector3(0, 0.7, z))
 	for x in [-15.0, 15.0]:
-		Build.fence_wall(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, CANAL + 6))
-		Build.fence_wall(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, -CANAL - 6))
-	# The party on the far side
-	Build.box(self, Vector3(10, 0.02, 6), Vector3(0, 0.01, PARTY_Z - 4), Color(0.9, 0.5, 0.6, 0.6), Vector3.ZERO, false)
-	Build.label(self, "BBQ PARTY\nbring the grill + cooler here", Vector3(0, 3.0, PARTY_Z - 4), 56, Color(1, 0.8, 0.5))
-	Build.box(self, Vector3(2.5, 0.8, 1.0), Vector3(-5.5, 0.4, PARTY_Z - 6.0), WHITE)
-	# Sprinkler base
-	Build.cyl(self, 0.4, 0.5, SPRINKLER_PIVOT + Vector3(0, -0.2, 0), Color(0.3, 0.3, 0.3))
-	# Kenney neighbourhood around the play area (visual only)
-	Build.surround(self, Vector3(0, 0, 0), Vector2(15, 15.5), 15, "nwe")
+		for s in [1.0, -1.0]:
+			Build.fence_wall(self, Vector3(0.2, 1.4, 10), Vector3(x, 0.7, s * (CANAL + 5)))
+	# Hedge between the two BBQs, and a strip down the middle of the canal nobody can build on.
+	Build.box(self, Vector3(0.8, 1.0, 9.0), Vector3(0, 0.5, -CANAL - 5.5), Color(0.2, 0.45, 0.2))
+	Build.label(self, "STORM DRAIN\n(it's filling up)", Vector3(0, 0.6, 0), 44, Color(0.8, 0.95, 1.0))
+	for t in 2:
+		var c: Color = TEAM_COLORS[t]
+		var zc := _zone(t)
+		Build.box(self, Vector3(ZONE_HALF.x * 2, 0.02, ZONE_HALF.z * 2), zc + Vector3(0, 0.01, 0), Color(c.r, c.g, c.b, 0.45), Vector3.ZERO, false)
+		Build.label(self, "%s BBQ\ngrill + cooler here" % TEAM_NAMES[t], zc + Vector3(0, 2.6, -1.0), 52, c.lightened(0.3))
+		Build.model(self, "furniture/table", zc + Vector3(0, 0, -1.4), Vector3(1.8, 0.8, 0.9))
+		Build.model(self, "food/burger", zc + Vector3(-0.4, 0.8, -1.4), Vector3(0.3, 0.2, 0.3))
+		Build.model(self, "food/hot-dog", zc + Vector3(0.4, 0.8, -1.4), Vector3(0.3, 0.15, 0.3))
+		Build.label(self, "%s TEAM" % TEAM_NAMES[t], Vector3(LANES[t], 2.2, CANAL + 1.2), 60, c.lightened(0.2))
+	Build.label(self, "JUNK PILE", Vector3(0, 2.0, CANAL + 3.0), 50, Color(1, 0.9, 0.6))
+	var n0 := get_child_count()
+	Build.surround(self, Vector3(0, 0, 0), Vector2(15, 13.5), 15, "nwe")
+	# surround()'s first child is its big decorative ground plane: sink it so it doesn't cover the drain.
+	if get_child_count() > n0:
+		(get_child(n0) as Node3D).position.y = -5.4
+
 
 func server_start() -> void:
-	# Fence posts on both banks and one rock in the middle: things to tape to.
-	for x in [-8.0, -4.0, 0.0, 4.0, 8.0]:
-		for z in [CANAL + 0.25, -CANAL - 0.25]:
-			_anchor("Stake", {"parts": [
-				{"size": Vector3(0.6, 0.3, 0.6), "color": Color(0.55, 0.55, 0.6)},
-				{"shape": "cyl", "radius": 0.12, "height": 0.5, "offset": Vector3(0, 0.25, 0), "color": Color(1, 0.6, 0.1), "nocol": true},
-			]}, Vector3(x, -0.1, z))
-	_anchor("Rock", {"shape": "cyl", "radius": 0.9, "height": 4.6, "color": Color(0.5, 0.5, 0.52), "model": "nature/rock_tallA"}, Vector3(0.0, -2.5, 0))
-	_anchor("Rock", {"shape": "cyl", "radius": 0.7, "height": 4.4, "color": Color(0.48, 0.47, 0.5), "model": "nature/rock_tallA", "model_yaw": 90.0}, Vector3(-8.0, -2.6, 0.3))
-	# The junk pile
-	for i in 5:
-		_junk("Plank", {"size": Vector3(3.4, 0.12, 0.5), "color": WOOD, "mass": 14.0}, Vector3(-7 + i * 1.0, 0.2 + i * 0.13, 8))
-	_junk("Door", {"size": Vector3(2.1, 0.08, 0.9), "color": Color(0.9, 0.9, 0.85), "mass": 18.0}, Vector3(4, 0.15, 7))
-	_junk("Door", {"size": Vector3(2.1, 0.08, 0.9), "color": Color(0.6, 0.3, 0.2), "mass": 18.0}, Vector3(4, 0.3, 9))
-	_junk("Ladder", {"parts": [
-		{"size": Vector3(3.8, 0.1, 0.08), "offset": Vector3(0, 0, -0.25), "color": Color(0.75, 0.75, 0.78)},
-		{"size": Vector3(3.8, 0.1, 0.08), "offset": Vector3(0, 0, 0.25), "color": Color(0.75, 0.75, 0.78)},
-		{"size": Vector3(3.6, 0.06, 0.46), "color": Color(0.75, 0.75, 0.78, 0.0), "nocol": false},
-	], "mass": 10.0}, Vector3(8, 0.2, 7))
-	_junk("Pallet", {"size": Vector3(1.2, 0.15, 1.2), "color": Color(0.7, 0.55, 0.35), "mass": 12.0}, Vector3(10, 0.2, 9))
-	_junk("Pallet", {"size": Vector3(1.2, 0.15, 1.2), "color": Color(0.7, 0.55, 0.35), "mass": 12.0}, Vector3(10, 0.4, 9))
-	_junk("Mattress", {"size": Vector3(2.0, 0.25, 1.4), "color": Color(0.7, 0.8, 0.95), "mass": 20.0, "bounce": 0.6}, Vector3(-10, 0.2, 10))
+	for t in 2:
+		for dx in STAKE_DX:
+			for s in [1.0, -1.0]:
+				var d := {"parts": [
+					{"size": Vector3(0.6, 0.3, 0.6), "color": Color(0.55, 0.55, 0.6)},
+					{"shape": "cyl", "radius": 0.07, "height": 0.7, "offset": Vector3(0.38, 0.4, 0), "color": TEAM_COLORS[t], "nocol": true},
+				], "sock": [Vector3(0, 0.15, -0.3 * s)], "team": t}
+				_anchor(d, Vector3(LANES[t] + dx, -0.1, s * (CANAL + 0.25)))
+		# Concrete pier in the middle of the lane
+		var socks: Array = []
+		for dx in STAKE_DX:
+			for s in [1.0, -1.0]:
+				socks.append(Vector3(dx, 2.5, s * (PIER_DEPTH * 0.5 - 0.18)))
+		_anchor({"parts": [
+			{"size": Vector3(3.8, 5.0, PIER_DEPTH), "color": Color(0.62, 0.62, 0.65)},
+			{"size": Vector3(3.8, 0.04, 0.12), "offset": Vector3(0, 2.51, 0), "color": TEAM_COLORS[t], "nocol": true},
+		], "sock": socks, "team": t}, Vector3(LANES[t], -2.45, 0))
+	# Junk pile (shared, in the middle)
+	for i in 8:
+		_junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD.darkened(i * 0.04), 14.0, Vector3(0, 0.08, CANAL + 3.6 + i * 0.62))
 	for i in 3:
-		_junk("Box", {"size": Vector3(0.6, 0.6, 0.6), "color": Color(0.72, 0.56, 0.36), "mass": 4.0}, Vector3(-3 + i * 0.7, 0.35, 11))
-	var g = furniture("THE GRILL", {"parts": [
-		{"size": Vector3(1.0, 0.5, 0.6), "offset": Vector3(0, 0.45, 0), "color": BLACK},
-		{"size": Vector3(0.9, 0.45, 0.5), "offset": Vector3(0, -0.05, 0), "color": Color(0.25, 0.25, 0.25)},
-		{"shape": "sphere", "radius": 0.12, "offset": Vector3(0, 0.78, 0), "color": Color(0.4, 0.4, 0.4), "nocol": true},
-	], "mass": 60.0, "value": 500, "fragility": 0.5, "label_h": 1.4}, Vector3(-1, 0.6, 10))
-	grill_id = g.eid
-	var c = furniture("The Cooler", {"size": Vector3(0.8, 0.5, 0.5), "color": Color(0.2, 0.5, 0.9), "mass": 25.0, "value": 200, "fragility": 0.8, "label_h": 0.9}, Vector3(1.5, 0.3, 10))
-	cooler_id = c.eid
-	sprinkler = game.spawn("kinematic", SPRINKLER_PIVOT, {"parts": [
-		{"size": Vector3(9.0, 0.25, 0.25), "offset": Vector3(4.5, 0.3, 0), "color": Color(0.9, 0.85, 0.2)},
-		{"shape": "cyl", "radius": 0.2, "height": 0.6, "color": Color(0.3, 0.3, 0.3)},
+		_junk("Barn door", Vector3(3.0, 0.1, 1.0), Color(0.62, 0.22, 0.18).lightened(i * 0.08), 18.0, Vector3(-3.6, 0.07 + i * 0.12, CANAL + 6.0), PI * 0.5)
+	for i in 2:
+		_junk("Ladder", Vector3(3.8, 0.1, 0.58), Color(0.75, 0.75, 0.78), 9.0, Vector3(3.6, 0.07 + i * 0.12, CANAL + 6.0), PI * 0.5)
+	var solo := Net.players.size() <= 2
+	for t in 2:
+		var tn: String = TEAM_NAMES[t].capitalize()
+		var g = furniture("%s grill" % tn, {"parts": [
+			{"size": Vector3(1.0, 0.5, 0.6), "offset": Vector3(0, 0.45, 0), "color": BLACK},
+			{"size": Vector3(0.9, 0.45, 0.5), "offset": Vector3(0, -0.05, 0), "color": Color(0.25, 0.25, 0.25)},
+			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0, 0.78, 0), "color": TEAM_COLORS[t], "nocol": true},
+		], "mass": 30.0 if solo else 55.0, "value": 0, "fragility": 0.0, "label_h": 1.4}, Vector3(LANES[t] + 2.6, 0.6, CANAL + 5.5))
+		grills[t] = g.eid
+		var c = furniture("%s cooler" % tn, {"parts": [
+			{"size": Vector3(0.8, 0.5, 0.5), "color": TEAM_COLORS[t].lerp(WHITE, 0.3)},
+			{"size": Vector3(0.82, 0.08, 0.52), "offset": Vector3(0, 0.27, 0), "color": WHITE, "nocol": true},
+		], "mass": 20.0, "value": 0, "fragility": 0.0, "label_h": 0.9}, Vector3(LANES[t] - 2.6, 0.3, CANAL + 5.5))
+		coolers[t] = c.eid
+	water = game.spawn("kinematic", Vector3(0, WATER_START, 0), {"parts": [
+		{"size": Vector3(30, 0.06, CANAL * 2 - 0.1), "color": Color(0.3, 0.5, 0.6, 0.78), "nocol": true},
 	]})
 
 
-var _lab_planks: Array = []
-var _anchors: Array = []
-
-
-func on_player_spawned(p) -> void:
-	if p.peer_id != 1 or not Net.lab.begins_with("bridge"):
-		return
-	_junk_t = 1e9
-	# Pre-built bridge at x=0: plank near-post -> rock -> plank -> far-post (or one cantilever plank).
-	var y := 0.08
-	var p1 = game.spawn("prop", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, y, 2.0)), {"size": Vector3(3.4, 0.12, 0.5), "color": WOOD, "mass": 14.0, "fragility": 0.0})
-	_lab_planks.append(p1)
-	var post_near = _anchor_at(Vector3(0, -0.1, CANAL + 0.25))
-	var post_far = _anchor_at(Vector3(0, -0.1, -CANAL - 0.25))
-	var rock = _anchor_at(Vector3(0, -2.5, 0))
-	game.tape(p1, post_near, 1)
-	if Net.lab == "bridge":
-		game.tape(p1, rock, 1)
-		var p2 = game.spawn("prop", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, y, -2.0)), {"size": Vector3(3.4, 0.12, 0.5), "color": WOOD, "mass": 14.0, "fragility": 0.0})
-		_lab_planks.append(p2)
-		game.tape(p2, rock, 1)
-		game.tape(p2, post_far, 1)
-	respawn(p, Vector3(0, 1.3, 6.0))
-	var up := Vector2(0, -1)
-	if Net.lab == "bridge_idle":
-		lab_run([[6.0, Vector2.ZERO, 0, "idle"]])
-	else:
-		lab_run([[0.5, Vector2.ZERO, 0, "idle"], [4.0, up * 0.6, 0, "walk"], [1.5, Vector2.ZERO, 0, "stand"]])
-
-
-func _anchor_at(pos: Vector3):
-	for e in game.entities.values():
-		if is_instance_valid(e) and e is RigidBody3D and e.freeze and e.global_position.distance_to(pos) < 0.3:
-			return e
-	return null
-
-
-func _lab_measure(dt: float) -> void:
-	var ph := lab_tick(dt)
-	if ph == "":
-		return
-	var me = game.players_by_peer.get(1)
-	lab_m["snaps"] = snaps
-	lab_m["joints"] = game.tape_joints().size()
-	for jt in game.tape_joints():
-		lab_m["max_load"] = maxf(lab_m.get("max_load", 0.0), float(jt.get_meta("load", 0.0)))
-	if me:
-		lab_m["min_z"] = minf(lab_m.get("min_z", 99.0), me.global_position.z)
-		lab_m["fell"] = lab_m.get("fell", false) or me.global_position.y < -0.5
-	for i in _lab_planks.size():
-		var pl = _lab_planks[i]
-		if is_instance_valid(pl):
-			var k := "plank%d_max_tilt" % i
-			lab_m[k] = maxf(lab_m.get(k, 0.0), rad_to_deg(pl.global_basis.y.angle_to(Vector3.UP)))
-			lab_m["plank%d_min_y" % i] = minf(lab_m.get("plank%d_min_y" % i, 9.0), pl.global_position.y)
-
-
-func _anchor(pname: String, d: Dictionary, pos: Vector3) -> void:
+func _anchor(d: Dictionary, pos: Vector3) -> void:
 	d["frozen"] = true
 	d["nograb"] = true
 	d["fragility"] = 0.0
@@ -169,85 +159,372 @@ func _anchor(pname: String, d: Dictionary, pos: Vector3) -> void:
 	game.spawn("prop", pos, d)
 
 
-func _junk(pname: String, d: Dictionary, pos: Vector3) -> void:
-	d["fragility"] = 0.0
-	var j = game.spawn("prop", pos, d)
-	j.set_meta("junk", pname)
+func _junk(pname: String, span: Vector3, col: Color, mass: float, pos: Vector3, yaw := 0.0):
+	var d := {"name": pname, "size": span, "color": col, "mass": mass, "fragility": 0.0, "span": span, "junk": pname}
+	if pname == "Ladder":
+		d.erase("size")
+		d["parts"] = [
+			{"size": Vector3(span.x, 0.1, 0.08), "offset": Vector3(0, 0, -0.25), "color": col},
+			{"size": Vector3(span.x, 0.1, 0.08), "offset": Vector3(0, 0, 0.25), "color": col},
+			{"size": Vector3(span.x - 0.1, 0.06, 0.46), "color": Color(col.r, col.g, col.b, 0.0)},
+		]
+		for k in 9:
+			d["parts"].append({"size": Vector3(0.06, 0.07, 0.5), "offset": Vector3(-1.6 + k * 0.4, 0.02, 0), "color": col, "nocol": true})
+	var j = game.spawn("prop", Transform3D(Basis(Vector3.UP, yaw), pos), d)
 	junk.append(j.eid)
+	return j
 
+
+# ------------------------------------------------------------------ snapping (shared by server + client ghost)
+
+## Mode state a client can see: prop.state rides in net_flags. Junk: 0 loose, 1 + team = taped down.
+static func _st(e) -> int:
+	return (int(e.net_flags) >> 8) if e.puppet else int(e.state)
+
+
+## Every point something can be taped to: stake tops, the piers, the ends of junk that's taped down.
+func sockets(skip) -> Array:
+	var out: Array = []
+	for e in game.entities.values():
+		if not is_instance_valid(e) or e == skip or e.get("data") == null:
+			continue
+		var d: Dictionary = e.data
+		if d.has("sock"):
+			for o in d.sock:
+				out.append({"p": e.global_position + o, "b": e, "junk": false})
+		elif d.has("span") and _st(e) > 0:
+			var sp: Vector3 = d.span
+			for sx in [-1.0, 1.0]:
+				out.append({"p": e.to_global(Vector3(sx * (sp.x * 0.5 - 0.2), sp.y * 0.5, 0)), "b": e, "junk": true})
+	return out
+
+
+## Where the held piece would go if you pressed Use now. {} = nowhere to stick it.
+## Picks the support nearest to the spot in front of you, then (if one is in range and roughly where
+## you're aiming) a second support for the far end: then the piece spans the two, solid.
+func plan(pos: Vector3, aim: Vector3, piece) -> Dictionary:
+	if piece == null or not is_instance_valid(piece) or not piece.data.has("span"):
+		return {}
+	var sp: Vector3 = piece.data.span
+	var L := sp.x
+	var af := Vector3(aim.x, 0, aim.z)
+	if af.length() < 0.1:
+		return {}
+	af = af.normalized()
+	var reach := pos + af * 1.4
+	var feet := pos.y - 0.85
+	var socks := sockets(piece)
+	# Centres of pieces already taped down: don't drop a new one on top of them.
+	var taken: Array = []
+	for e in game.entities.values():
+		if is_instance_valid(e) and e != piece and e.get("data") != null and e.data.has("span") and _st(e) > 0:
+			taken.append(e.global_position)
+	var best := {}
+	var best_s := 1e9
+	for a in socks:
+		var da := Vector2(a.p.x - reach.x, a.p.z - reach.z).length() + (0.3 if a.junk else 0.0)
+		if da > 2.0 or absf(a.p.y - feet) > 1.5:
+			continue
+		var b = null
+		var bs := 1e9
+		for s in socks:
+			if s.b != null and s.b == a.b:
+				continue
+			var v: Vector3 = s.p - a.p
+			var h := Vector2(v.x, v.z).length()
+			if h < 0.45 * L or h > L - 0.25 or absf(v.y) > 0.7:
+				continue
+			var ang := af.angle_to(Vector3(v.x, 0, v.z) / h)
+			if ang > deg_to_rad(35.0):
+				continue
+			if _taken(taken, (a.p + s.p) * 0.5):
+				continue
+			# prefer straight across the canal: diagonals leave gaps
+			var sc := ang + absf(h - (L - 0.5)) * 0.15 + absf(v.x) / h * 0.4 + (0.2 if s.junk else 0.0)
+			if sc < bs:
+				bs = sc
+				b = s
+		if b == null and _taken(taken, a.p + af * (L * 0.5 - 0.25)):
+			continue
+		var total := da + (bs * 0.5 if b != null else 1.2)
+		if total < best_s:
+			best_s = total
+			best = {"a": a, "b": b}
+	if best.is_empty():
+		return {}
+	var a: Dictionary = best.a
+	var dir := af
+	var center: Vector3 = a.p + af * (L * 0.5 - 0.25)
+	if best.b != null:
+		dir = (best.b.p - a.p).normalized()
+		center = (a.p + best.b.p) * 0.5
+	var z := dir.cross(Vector3.UP).normalized()
+	var y := z.cross(dir)
+	var basis := Basis(dir, y, z)
+	center += y * (sp.y * 0.5 + 0.015)
+	best["xf"] = Transform3D(basis, center)
+	best["solid"] = best.b != null
+	return best
+
+
+static func _taken(taken: Array, c: Vector3) -> bool:
+	for t in taken:
+		if Vector2(t.x - c.x, t.z - c.z).length() < 0.45 and absf(t.y - c.y) < 0.5:
+			return true
+	return false
+
+
+## The thing a player is holding, as every peer sees it (net_flags carries the held id while holding).
+func held_of(p):
+	if p == null or not is_instance_valid(p) or not (int(p.net_flags) & 1):
+		return null
+	var e = game.entities.get(int(p.net_flags) >> 8)
+	return e if e != null and is_instance_valid(e) else null
+
+
+# ------------------------------------------------------------------ Use while holding (server)
+
+## Called by player.gd when a player presses Use while holding something. true = handled.
+func on_use_held(p, t) -> bool:
+	if t.get("data") == null or not t.data.has("span"):
+		return true   # grills and coolers don't get taped to things here
+	if _st(t) > 0 or int(t.get_meta("taped", 0)) > 0:
+		var own := _st(t) == 1 + int(p.team)
+		game.untape(t, p.peer_id)
+		t.state = 0
+		if own:
+			self_rips[p.peer_id] = self_rips.get(p.peer_id, 0) + 1
+		return true
+	var pl := plan(p.global_position, p.aim_flat, t)
+	if pl.is_empty():
+		return true
+	place(t, pl, p.peer_id, int(p.team))
+	return true
+
+
+## Put a piece where the plan says and tape it to everything it rests on.
+func place(t, pl: Dictionary, by: int, team: int) -> int:
+	for q in players():
+		if q.grab_target == t:
+			q._release()
+			q.grab_lock = true
+	t.global_transform = pl.xf
+	t.linear_velocity = Vector3.ZERO
+	t.angular_velocity = Vector3.ZERO
+	t.last_v = Vector3.ZERO
+	var bodies: Array = []
+	var sq := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = (t.data.span as Vector3) + Vector3(0.1, 0.12, 0.06)
+	sq.shape = box
+	sq.transform = pl.xf
+	sq.exclude = [t.get_rid()]
+	for h in get_world_3d().direct_space_state.intersect_shape(sq, 32):
+		var c = h["collider"]
+		if c == null or bodies.has(c):
+			continue
+		if c is RigidBody3D and c.get("data") != null and (c.data.has("sock") or (c.data.has("span") and _st(c) > 0)):
+			bodies.append(c)
+	for s in [pl.a, pl.b]:
+		if s != null and s.b != null and not bodies.has(s.b):
+			bodies.append(s.b)
+	var n := 0
+	for b in bodies:
+		game.tape(t, b, by)
+		n += 1
+	t.state = 1 + team
+	if by != 0:
+		placed_by[by] = placed_by.get(by, 0) + 1
+	return n
+
+
+# ------------------------------------------------------------------ ghost preview (client, your own player)
+
+func _process(_dt: float) -> void:
+	if Net.dedicated or game == null:
+		return
+	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var t = held_of(me)
+	_local_plan = {}
+	if t != null and t.get("data") != null and t.data.has("span") and _st(t) == 0:
+		var aim: Vector3 = game.rig.aim() if game.rig != null else me.aim_flat
+		_local_plan = plan(me.global_position, aim, t)
+	_show_ghost(t)
+
+
+func _show_ghost(t) -> void:
+	if _ghost == null:
+		_ghost = MeshInstance3D.new()
+		_ghost.mesh = BoxMesh.new()
+		_ghost_mat = StandardMaterial3D.new()
+		_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_ghost.material_override = _ghost_mat
+		_ghost.top_level = true
+		add_child(_ghost)
+		for i in 2:
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.3, 0.05, 0.55)
+			m.mesh = bm
+			m.material_override = Build.mat(Color(0.85, 0.85, 0.88))
+			m.top_level = true
+			add_child(m)
+			_tape_marks.append(m)
+	var on := not _local_plan.is_empty()
+	_ghost.visible = on
+	for m in _tape_marks:
+		m.visible = false
+	if not on:
+		return
+	(_ghost.mesh as BoxMesh).size = (t.data.span as Vector3) + Vector3(0.02, 0.02, 0.02)
+	_ghost.global_transform = _local_plan.xf
+	_ghost_mat.albedo_color = Color(0.3, 1.0, 0.45, 0.42) if _local_plan.solid else Color(1.0, 0.8, 0.15, 0.42)
+	var ends: Array = [_local_plan.a, _local_plan.b]
+	for i in 2:
+		if ends[i] != null:
+			_tape_marks[i].visible = true
+			_tape_marks[i].global_transform = Transform3D(_local_plan.xf.basis, ends[i].p + _local_plan.xf.basis.y * 0.15)
+
+
+func prompt_for(p) -> String:
+	var t = held_of(p)
+	if t == null:
+		return ""
+	if t.get("data") == null or not t.data.has("span"):
+		if t.eid in grills or t.eid in coolers:
+			return "Take it over the bridge to your BBQ"
+		return ""
+	var st := _st(t)
+	if st > 0:
+		return "{use} RIP the tape off" + ("  (that's YOUR team's!)" if st == 1 + int(p.team) else "") + "    {slap} chuck it"
+	if _local_plan.is_empty():
+		return "Get to a stake, the pier or your bridge: the ghost shows where it goes"
+	if _local_plan.solid:
+		return "{use} Tape it down (both ends: solid)"
+	return "{use} Tape it down (one end only: it snaps if you stand on it)"
+
+
+# ------------------------------------------------------------------ round
 
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_t += dt
-	_lab_measure(dt)
-	# The sprinkler wakes up after a while and sweeps the left side of the canal.
-	if sprinkler:
-		var on := _t > 40.0 and fmod(_t, 20.0) < 12.0
-		var ang := sin(_t * 0.9) * deg_to_rad(55.0) if on else 0.0
-		sprinkler.global_transform = Transform3D(Basis(Vector3.UP, ang), SPRINKLER_PIVOT + (Vector3.ZERO if on else Vector3.DOWN * 2.0))
-	# The neighbor keeps throwing junk over the fence.
+	_lab_tick(dt)
+	# The storm drain fills up. Slowly, then not slowly.
+	var k := clampf(_t / ROUND, 0.0, 1.0)
+	water_y = lerpf(WATER_START, -0.25, k / 0.8) if k < 0.8 else lerpf(-0.25, 0.14, (k - 0.8) / 0.2)
+	if water:
+		water.global_position = Vector3(0, water_y, 0)
+	if not _flood_said and k >= 0.8:
+		_flood_said = true
+		game.announce("FLASH FLOOD! The tape is getting soggy!", true)
+	# The neighbor keeps throwing junk over the fence onto the pile.
 	_junk_t -= dt
 	if _junk_t <= 0.0:
-		_junk_t = 30.0
-		game.announce("The neighbor threw more junk over the fence")
+		_junk_t = 35.0
+		game.announce("The neighbor threw more junk on the pile")
 		for i in 2:
-			var j = game.spawn("prop", Vector3(randf_range(-8, 8), 4.0, CANAL + 10.5), {"size": Vector3(3.4, 0.12, 0.5),
-				"color": WOOD.darkened(randf() * 0.3), "mass": 14.0, "fragility": 0.0, "vel": Vector3(0, 1, -4)})
-			junk.append(j.eid)
-	# Anything that sinks into the storm drain is swept away.
+			var j = _junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD.darkened(randf() * 0.3), 14.0, Vector3(randf_range(-1.5, 1.5), 3.0 + i, CANAL + 6.0))
+			j.linear_velocity = Vector3(0, 0, -1)
+	# Junk: loose in the drain = swept away; taped but under water = soggy, the tape lets go.
 	for id in junk.duplicate():
 		var e = game.entities.get(id)
-		if e != null and is_instance_valid(e) and e.global_position.y < -2.6:
-			on_prop_fell(e)
-	for id in [grill_id, cooler_id]:
-		var e = game.entities.get(id)
-		if e != null and is_instance_valid(e) and e.global_position.y < -2.6:
-			on_prop_fell(e)
-	# Win check
-	across = 0
-	var all_across := true
-	for p in players():
-		if p.global_position.z < -CANAL - 0.5 and p.global_position.y > -0.5:
-			across += 1
+		if e == null or not is_instance_valid(e):
+			junk.erase(id)
+			continue
+		if e.state > 0 and int(e.get_meta("taped", 0)) == 0:
+			e.state = 0
+		var in_canal: bool = absf(e.global_position.z) < CANAL - 0.1
+		if e.state == 0 and in_canal and e.global_position.y < water_y + 0.05:
+			_wet[id] = _wet.get(id, 0.0) + dt
+			if _wet[id] > 1.0:
+				lost += 1
+				junk.erase(id)
+				game.fx("splash", Vector3(e.global_position.x, water_y, e.global_position.z), 0.8)
+				game.untape(e)
+				game.despawn(id)
+			continue
+		_wet.erase(id)
+		if e.state > 0 and e.global_position.y < water_y + 0.03:
+			_sog[id] = _sog.get(id, 0.0) + dt
+			if _sog[id] > 2.5:
+				_sog.erase(id)
+				game.untape(e)
+				e.state = 0
+				game.announce("Soggy tape let go of a %s" % str(e.data.get("junk", "piece")).to_lower())
 		else:
-			all_across = false
-	if all_across and across > 0 and _in_party(grill_id) and _in_party(cooler_id):
-		_done_early = true
+			_sog.erase(id)
+	# People and BBQ stuff in the water
+	for p in players():
+		if absf(p.global_position.z) < CANAL - 0.2 and p.global_position.y < water_y + 0.4:
+			on_player_fell(p)
+	for t in 2:
+		for id in [grills[t], coolers[t]]:
+			var e = game.entities.get(id)
+			if e != null and is_instance_valid(e) and absf(e.global_position.z) < CANAL - 0.2 and e.global_position.y < water_y + 0.15:
+				on_prop_fell(e)
+	# Score
+	for t in 2:
+		across[t] = 0
+		var team := team_players(t)
+		for p in team:
+			if _is_across(p):
+				across[t] += 1
+		if winner < 0 and not team.is_empty() and across[t] == team.size() and _in_zone(grills[t], t) and _in_zone(coolers[t], t):
+			winner = t
+			game.announce("%s TEAM IS EATING!" % TEAM_NAMES[t], true)
 
 
-func _in_party(id: int) -> bool:
+func _is_across(p) -> bool:
+	return p.global_position.z < -CANAL - 0.3 and p.global_position.y > -0.5
+
+
+func _in_zone(id: int, t: int) -> bool:
 	var e = game.entities.get(id)
-	return e != null and is_instance_valid(e) and e.global_position.z < PARTY_Z and e.global_position.y > -0.5
+	if e == null or not is_instance_valid(e):
+		return false
+	var d: Vector3 = e.global_position - _zone(t)
+	return absf(d.x) < ZONE_HALF.x and absf(d.z) < ZONE_HALF.z and e.global_position.y > -0.5
+
+
+func _points(t: int) -> int:
+	return across[t] + (1 if _in_zone(grills[t], t) else 0) + (1 if _in_zone(coolers[t], t) else 0)
 
 
 func on_player_fell(p) -> void:
-	game.fx("splash", Vector3(p.global_position.x, -1.8, p.global_position.z), 1.2)
+	game.fx("splash", Vector3(p.global_position.x, water_y, p.global_position.z), 1.2)
 	game.announce("%s fell in the storm drain" % p.pname)
-	respawn(p, Vector3(randf_range(-4, 4), 1.3, CANAL + 4.0))
+	dunks[p.peer_id] = dunks.get(p.peer_id, 0) + 1
+	respawn(p, _home(maxi(0, int(p.team))))
 
 
 func on_prop_fell(prop) -> void:
-	if prop.eid == grill_id or prop.eid == cooler_id:
-		game.untape(prop)
-		reset_prop(prop, Vector3(randf_range(-2, 2), 0.8, CANAL + 6.0))
-		game.announce("%s fell in. Fished it out." % prop.pname)
-		return
+	for t in 2:
+		if prop.eid == grills[t] or prop.eid == coolers[t]:
+			game.untape(prop)
+			for q in players():
+				if q.grab_target == prop:
+					q._release()
+			reset_prop(prop, Vector3(LANES[t] + randf_range(-1, 1), 0.8, CANAL + 6.0))
+			game.fx("splash", Vector3(prop.global_position.x, water_y, prop.global_position.z), 0.8)
+			game.announce("The %s fell in. Fished it out." % prop.pname.to_lower())
+			return
 	if junk.has(prop.eid):
 		lost += 1
 		junk.erase(prop.eid)
 		game.untape(prop)
-		game.fx("splash", Vector3(prop.global_position.x, -1.8, prop.global_position.z), 0.8)
 	super.on_prop_fell(prop)
 
 
-func on_tape(_a, _b, by := 0) -> void:
-	if by != 0:
-		tapes[by] = tapes.get(by, 0) + 1
-
-
 func on_untape(a, by: int) -> void:
-	rips[by] = rips.get(by, 0) + 1
-	game.announce("%s ripped the tape off the %s" % [pname_of(by), a.get_meta("junk", "thing").to_lower()])
+	var st := int(a.state)
+	var tn := ""
+	if st > 0:
+		tn = TEAM_NAMES[st - 1] + "'s "
+	if st > 0 and game.players_by_peer.has(by) and int(game.players_by_peer[by].team) != st - 1:
+		rips[by] = rips.get(by, 0) + 1
+	game.announce("%s ripped the tape off %s%s" % [pname_of(by), tn, str(a.data.get("junk", "thing")).to_lower()])
 
 
 func on_tape_snap(_a, _b) -> void:
@@ -255,29 +532,390 @@ func on_tape_snap(_a, _b) -> void:
 
 
 func is_over() -> bool:
-	return time_left == 0.0 or _done_early
+	if Net.lab in ["bridge_1v1", "bridge_3v3"]:
+		_lab_sim_end()
+	return time_left == 0.0 or winner >= 0
 
 
 func hud() -> Dictionary:
-	return {"title": title, "timer": time_left, "lines": [
-		"Across: %d / %d" % [across, players().size()],
-		"Grill: %s   Cooler: %s" % ["AT PARTY" if _in_party(grill_id) else "not yet", "AT PARTY" if _in_party(cooler_id) else "not yet"],
-		"Tape snapped: %d   Junk lost: %d" % [snaps, lost],
-	]}
+	var lines: Array = []
+	for t in 2:
+		lines.append("%s  across %d/%d   grill %s   cooler %s" % [TEAM_NAMES[t], across[t], team_players(t).size(),
+			"OK" if _in_zone(grills[t], t) else "--", "OK" if _in_zone(coolers[t], t) else "--"])
+	var rise := water_y - WATER_START
+	lines.append("Water +%.1f m%s" % [rise, "   FLOODING!" if _flood_said else ""])
+	return {"title": title, "timer": time_left, "lines": lines}
 
 
 func results_text() -> String:
 	var lines: Array = ["DUCT TAPE BRIDGE", ""]
-	if _done_early:
-		lines.append("EVERYONE MADE IT with %ds to spare!" % int(time_left))
-		lines.append("The burgers are on. Nobody asks about the bridge.")
-		note_all(everyone(), "Bridge crew")
+	var w := winner
+	if w < 0:
+		var p0 := _points(0)
+		var p1 := _points(1)
+		w = 0 if p0 > p1 else (1 if p1 > p0 else -1)
+		lines.append("Time! RED %d - %d BLUE (people across + grill + cooler at the BBQ)" % [p0, p1])
 	else:
-		lines.append("%d of %d made it across." % [across, players().size()])
-		lines.append("Grill: %s   Cooler: %s" % ["delivered" if _in_party(grill_id) else "MISSING", "delivered" if _in_party(cooler_id) else "MISSING"])
-		lines.append("The party ate chips. Just chips.")
-	lines.append("Tape snapped %d times, %d pieces of junk lost to the drain." % [snaps, lost])
+		lines.append("%s TEAM got everyone and the BBQ across with %ds to spare!" % [TEAM_NAMES[w], int(time_left)])
+	if w >= 0:
+		lines.append("%s WINS. The other team eats chips. Just chips." % TEAM_NAMES[w])
+		note_all(team_ids(w), "Bridge winners")
+	else:
+		lines.append("A draw. Everyone eats chips.")
+	lines.append("Tape snapped %d times, %d pieces of junk swept away." % [snaps, lost])
 	lines.append("")
-	award(lines, tapes, "Master builder: %s (%d tapes)")
-	award(lines, rips, "Saboteur: %s (ripped %d)", "shame")
+	award(lines, placed_by, "Master builder: %s (%d pieces taped)")
+	award(lines, rips, "Saboteur: %s (ripped %d of theirs)")
+	award(lines, self_rips, "Own goal: %s (ripped %d of their own team's)", "shame")
+	award(lines, dunks, "Swimmer: %s (fell in %d times)", "shame")
 	return "\n".join(PackedStringArray(lines))
+
+
+# ------------------------------------------------------------------ labs (headless)
+## bridge / bridge_cantilever / bridge_idle: a pre-built span, walk on it (tape holds / snaps / stays put).
+## bridge_place: carry a plank to the bank, Use = it snaps stake->pier; a second one pier->far bank; walk over.
+## bridge_1v1 / bridge_3v3: dummy bots play a whole round (fetch junk, build, carry the BBQ across).
+
+var _lab_planks: Array = []
+var _lt := 0.0
+var _lab_step := 0
+var _bots := {}   # peer -> brain dict
+
+
+func on_player_spawned(p) -> void:
+	if p.peer_id != 1 or not Net.lab.begins_with("bridge"):
+		return
+	_junk_t = 1e9
+	teams[1] = 0
+	p.team = 0
+	var lab := Net.lab
+	if lab in ["bridge", "bridge_cantilever", "bridge_idle"]:
+		var x: float = LANES[0]
+		var near = _stake_at(Vector3(x, 0, CANAL + 0.25))
+		var far = _stake_at(Vector3(x, 0, -CANAL - 0.25))
+		var p1 = _junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD, 14.0, Vector3(x, 3, 8))
+		_lab_planks.append(p1)
+		if lab == "bridge_cantilever":
+			# One plank taped only at the bank, sticking out over the water.
+			var pl := plan(Vector3(x, 0.95, CANAL + 1.2), Vector3(0, 0, -1), p1)
+			pl.b = null
+			var dir := Vector3(0, 0, -1)
+			var z := dir.cross(Vector3.UP)
+			pl.xf = Transform3D(Basis(dir, z.cross(dir), z), near.global_position + near.data.sock[0] + dir * 1.45 + Vector3.UP * 0.075)
+			place(p1, pl, 0, 0)
+		else:
+			place(p1, plan(Vector3(x, 0.95, CANAL + 1.2), Vector3(0, 0, -1), p1), 0, 0)
+			var p2 = _junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD, 14.0, Vector3(x, 3, 9))
+			_lab_planks.append(p2)
+			place(p2, plan(Vector3(x, 0.95, 1.0), Vector3(0, 0, -1), p2), 0, 0)
+		lab_m["tapes"] = game.tape_joints().size()
+		lab_m["far_ok"] = far != null
+		respawn(p, Vector3(x, 1.3, CANAL + 2.5))
+		if lab == "bridge_idle":
+			lab_run([[6.0, Vector2.ZERO, 0, "idle"]])
+		else:
+			lab_run([[0.5, Vector2.ZERO, 0, "idle"], [4.0, Vector2(0, -0.6), 0, "walk"], [1.5, Vector2.ZERO, 0, "stand"]])
+	elif lab == "bridge_place":
+		respawn(p, Vector3(LANES[0], 1.3, CANAL + 1.6))
+	elif lab == "bridge_1v1" or lab == "bridge_3v3":
+		time_left = ROUND
+		var n := 1 if lab == "bridge_1v1" else 3
+		_bots[1] = {"i": 0}
+		for i in n * 2 - 1:
+			var pid := 900 + i
+			var t := 1 if i % 2 == 0 else 0
+			teams[pid] = t
+			var d = game.spawn("player", spawn_point(pid, i + 1), {"peer": pid, "name": "Bot%d" % i, "color": Color.GRAY, "team": t, "hat": TEAM_COLORS[t]})
+			_bots[pid] = {"i": team_ids(t).size() - 1}
+		for t in 2:
+			var g = game.entities.get(grills[t])
+			g.mass = 30.0 if n == 1 else 55.0
+
+
+func _stake_at(pos: Vector3):
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.get("data") != null and e.data.has("sock") and Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z).length() < 0.3:
+			return e
+	return null
+
+
+func _lab_tick(dt: float) -> void:
+	if not Net.lab.begins_with("bridge"):
+		return
+	_lt += dt
+	match Net.lab:
+		"bridge_place":
+			_lab_place(dt)
+		"bridge_1v1", "bridge_3v3":
+			_lab_sim(dt)
+		_:
+			_lab_measure(dt)
+
+
+func _lab_measure(dt: float) -> void:
+	var ph := lab_tick(dt)
+	if ph == "":
+		return
+	var me = game.players_by_peer.get(1)
+	lab_m["snaps"] = snaps
+	for jt in game.tape_joints():
+		lab_m["max_load"] = maxf(lab_m.get("max_load", 0.0), float(jt.get_meta("load", 0.0)))
+	if me:
+		lab_m["min_z"] = minf(lab_m.get("min_z", 99.0), me.global_position.z)
+		lab_m["fell"] = lab_m.get("fell", false) or dunks.size() > 0
+	for i in _lab_planks.size():
+		var pl = _lab_planks[i]
+		if is_instance_valid(pl):
+			var k := "plank%d_max_tilt" % i
+			lab_m[k] = maxf(lab_m.get(k, 0.0), rad_to_deg(pl.global_basis.y.angle_to(Vector3.UP)))
+			lab_m["plank%d_min_y" % i] = minf(lab_m.get("plank%d_min_y" % i, 9.0), pl.global_position.y)
+
+
+## Snapping placement, as a player would do it: grab a plank lying at your feet, aim over the canal, Use.
+func _lab_place(_dt: float) -> void:
+	var me = game.players_by_peer.get(1)
+	if me == null:
+		return
+	var x: float = LANES[0]
+	# First piece: aimed a bit off-axis on purpose (it should still snap straight). Second: from the pier.
+	var aim := Vector3(0.25, -0.3, -1).normalized() if _lab_step < 4 else Vector3(0.05, -0.3, -1).normalized()
+	var inp := {"m": Vector2.ZERO, "a": aim, "b": 0}
+	match _lab_step:
+		0:
+			if _lt > 0.5:
+				_lab_planks.append(_junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD, 14.0, me.global_position + Vector3(0, -0.6, -0.9), 0.4))
+				_lab_step = 1
+				_lt = 0
+		1, 4:
+			inp.b = 2
+			if _lt > 1.0:
+				lab_m["held%d" % (_lab_step / 3)] = me.grab_target == _lab_planks[-1]
+				lab_m["ghost%d_solid" % (_lab_step / 3)] = plan(me.global_position, aim, me.grab_target).get("solid", false)
+				_lab_step += 1
+				_lt = 0
+		2, 5:
+			inp.b = 2 | 8
+			_lab_step += 1
+			_lt = 0
+		3:
+			var pl = _lab_planks[0]
+			lab_m["p0_tapes"] = int(pl.get_meta("taped", 0))
+			lab_m["p0_z"] = pl.global_position.z
+			lab_m["p0_x_off"] = pl.global_position.x - x
+			lab_m["p0_yaw_err"] = rad_to_deg(pl.global_basis.x.angle_to(Vector3(0, 0, -1)))
+			lab_m["p0_released"] = me.grab_target == null
+			# walk out onto it, to the pier
+			inp.m = Vector2(0, -0.6)
+			if me.global_position.z < 1.0:
+				respawn(me, Vector3(x, me.global_position.y, me.global_position.z))
+				_lab_planks.append(_junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD, 14.0, me.global_position + Vector3(0, -0.6, -0.9), 0.0))
+				_lab_step = 4
+				_lt = 0
+			elif _lt > 6.0:
+				_lab_done()
+		6:
+			if _lt > 0.2 and lab_m.get("p1_tapes", -1) < 0:
+				var pl = _lab_planks[1]
+				lab_m["p1_tapes"] = int(pl.get_meta("taped", 0))
+				lab_m["p1_z"] = pl.global_position.z
+				lab_m["p1_x_off"] = pl.global_position.x - x
+				lab_m["p1_yaw_err"] = rad_to_deg(pl.global_basis.x.angle_to(Vector3(0, 0, -1)))
+			if dunks.size() > 0 and not lab_m.has("fell_at"):
+				lab_m["fell_at"] = str(me.global_position)
+			inp.m = Vector2(0, -0.6)
+			lab_m["max_x_drift"] = maxf(lab_m.get("max_x_drift", 0.0), absf(me.global_position.x - x))
+			lab_m["min_z"] = minf(lab_m.get("min_z", 99.0), me.global_position.z)
+			if me.global_position.z < -CANAL - 1.0 or _lt > 5.0:
+				_lab_done()
+	game.inputs[1] = inp
+
+
+func _lab_done() -> void:
+	lab_m["snaps"] = snaps
+	lab_m["fell"] = dunks.size() > 0
+	lab_m["joints"] = game.tape_joints().size()
+	lab_report()
+
+
+# ---- bot round: every player is a simple bot. Fetch, build, then haul the BBQ over.
+
+const SLOTS := [[0.0, 1], [0.0, -1], [1.2, 1], [1.2, -1], [-1.2, 1], [-1.2, -1]]
+
+
+func _slot_filled(t: int, s: Array) -> bool:
+	var want := Vector3(LANES[t] + s[0], 0.1, s[1] * (CANAL * 0.5 + 0.05))
+	for id in junk:
+		var e = game.entities.get(id)
+		if e != null and is_instance_valid(e) and _st(e) > 0 and Vector2(e.global_position.x - want.x, e.global_position.z - want.z).length() < 0.6:
+			return true
+	return false
+
+
+func _lab_sim(dt: float) -> void:
+	for t in 2:
+		var need := 2 if team_players(t).size() == 1 else 4
+		var built := 0
+		for i in need:
+			if _slot_filled(t, SLOTS[i]):
+				built += 1
+		var key := "t%d_built_at" % t
+		if built >= need and not lab_m.has(key):
+			lab_m[key] = _t
+	for pid in _bots:
+		var p = game.players_by_peer.get(pid)
+		if p != null and is_instance_valid(p):
+			game.inputs[pid] = _bot_think(p, _bots[pid], dt)
+	_lab_sim_end()
+
+
+func _lab_sim_end() -> void:
+	if winner >= 0 or time_left == 0.0 or _t > ROUND - 0.1:
+		lab_m["winner"] = winner
+		lab_m["time"] = _t
+		for t in 2:
+			lab_m["t%d_points" % t] = _points(t)
+			lab_m["t%d_across" % t] = across[t]
+			var n := 0
+			for id in junk:
+				var e = game.entities.get(id)
+				if e != null and is_instance_valid(e) and _st(e) == 1 + t:
+					n += 1
+			lab_m["t%d_placed" % t] = n
+		lab_m["snaps"] = snaps
+		lab_m["lost"] = lost
+		var falls := 0
+		for k in dunks:
+			falls += dunks[k]
+		lab_m["falls"] = falls
+		lab_report()
+
+
+func _steer(p, to: Vector3) -> Vector2:
+	var d: Vector3 = to - p.global_position
+	d.y = 0
+	if d.length() < 0.15:
+		return Vector2.ZERO
+	return Vector2(d.x, d.z).normalized() * clampf(d.length() * 1.5, 0.35, 1.0)
+
+
+func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
+	var t := int(p.team)
+	var c: float = LANES[t]
+	var need := 2 if team_players(t).size() == 1 else 4
+	var deck_x := c + (0.6 if need == 4 else 0.0)
+	var held = p.grab_target
+	var inp := {"m": Vector2.ZERO, "a": Vector3(0, -0.3, -1).normalized(), "b": 0}
+	br["cd"] = maxf(0.0, br.get("cd", 0.0) - dt)
+	var slot = null
+	for i in need:
+		if not _slot_filled(t, SLOTS[i]):
+			slot = SLOTS[i]
+			break
+	if held != null and held.get("data") != null and held.data.has("span") and _st(held) == 0 and slot == null:
+		return inp   # let go: the bridge is done
+	if held != null and held.get("data") != null and held.data.has("span") and _st(held) == 0:
+		# Carry it to the slot's standing spot, then Use.
+		var sx: float = c + slot[0]
+		var stand := Vector3(sx, 0, CANAL + 1.3) if slot[1] > 0 else Vector3(sx, 0, 1.15)
+		var via := Vector3(sx, 0, CANAL + 1.3)
+		inp.b = 2
+		var pos: Vector3 = p.global_position
+		var target := stand
+		if slot[1] < 0 and pos.z > CANAL + 0.4 and absf(pos.x - sx) > 0.25:
+			target = via
+		inp.m = _steer(p, target)
+		if Vector2(pos.x - stand.x, pos.z - stand.z).length() < 0.3:
+			br["at"] = br.get("at", 0.0) + dt
+			if br.at > 0.5 and br.cd <= 0.0:
+				inp.b = 2 | 8
+				br["at"] = 0.0
+				br["cd"] = 0.6
+		else:
+			br["at"] = 0.0
+		return inp
+	if slot != null:
+		# Fetch the nearest loose junk on our side of the canal.
+		var best = null
+		var bd := 1e9
+		for id in junk:
+			var e = game.entities.get(id)
+			if e == null or not is_instance_valid(e) or _st(e) > 0 or e.global_position.z < CANAL + 0.5:
+				continue
+			if int(e.get_meta("grabbers", 0)) > 0 and e != held:
+				continue
+			var d: float = e.global_position.distance_to(p.global_position)
+			if d < bd:
+				bd = d
+				best = e
+		if best == null:
+			return inp
+		var tp: Vector3 = best.global_position
+		var dd: Vector3 = tp - p.global_position
+		dd.y = 0
+		inp.a = (dd.normalized() + Vector3(0, -0.3, 0)).normalized() if dd.length() > 0.1 else inp.a
+		inp.m = _steer(p, tp) if dd.length() > 0.9 else Vector2.ZERO
+		# Grab it (let go first if we're holding the wrong thing or still locked from the last piece).
+		if dd.length() < 1.3 and held == null and not p.grab_lock:
+			inp.b = 2
+		return inp
+	# Bridge done: haul the BBQ stuff. Two on the grill (if there are two), the rest on the cooler.
+	var items := [grills[t], coolers[t]]
+	var mine = null
+	var idx := int(br.i)
+	var team_n := team_players(t).size()
+	var order: Array = []
+	for id in items:
+		if not _in_zone(id, t):
+			order.append(id)
+	if order.is_empty():
+		inp.m = _steer(p, _zone(t) + Vector3((idx - 1) * 0.8, 0, 0.5))
+		return inp
+	if team_n >= 3:
+		mine = order[0] if idx < 2 or order.size() == 1 else order[1]
+	else:
+		mine = order[0]
+	var item = game.entities.get(mine)
+	if item == null:
+		return inp
+	var pos: Vector3 = p.global_position
+	var side := (-0.55 if idx % 2 == 0 else 0.55) if (team_n >= 2 and mine == grills[t]) else 0.0
+	if held == item:
+		inp.b = 2
+		var goal := _zone(t)
+		var ip: Vector3 = item.global_position
+		var lane := Vector3(deck_x + side, 0, 0)
+		if ip.z > CANAL + 0.3 and absf(ip.x - deck_x) > 0.4:
+			inp.m = _steer(p, Vector3(lane.x, 0, CANAL + 1.8))
+		elif p.global_position.z > -CANAL - 0.8:
+			# On the bridge: hold the deck line, slowly.
+			inp.m = Vector2((lane.x - p.global_position.x) * 2.5, -1.0).limit_length(1.0) * 0.6
+		else:
+			inp.m = _steer(p, goal + Vector3(side, 0, 0))
+			if Vector2(ip.x - goal.x, ip.z - goal.z).length() < 1.0:
+				inp.b = 0
+		inp.a = Vector3(0, -0.2, -1).normalized()
+		return inp
+	if held != null:
+		return inp   # holding something else: drop it
+	# Walk back over if we're on the far side
+	if pos.z < CANAL + 0.6 and item.global_position.z > 0:
+		if pos.z > -CANAL - 0.9:
+			inp.m = Vector2((deck_x - pos.x) * 2.5, 1.0).limit_length(1.0) * 0.7
+		elif absf(pos.x - deck_x) > 0.25:
+			inp.m = _steer(p, Vector3(deck_x, 0, -CANAL - 1.4))
+		else:
+			inp.m = Vector2(0, 0.7)
+		return inp
+	var ip2: Vector3 = item.global_position
+	var grab_at := ip2 + Vector3(side, 0, 0.9)
+	var dd2: Vector3 = ip2 - pos
+	dd2.y = 0
+	# Come at it from behind (the side away from the canal), going round it rather than through it.
+	if pos.z < ip2.z + 0.4 and Vector2(pos.x - ip2.x, pos.z - ip2.z).length() < 1.6:
+		inp.m = _steer(p, ip2 + Vector3(1.4 if pos.x >= ip2.x else -1.4, 0, 0.6))
+	else:
+		inp.m = _steer(p, grab_at)
+	if Vector2(pos.x - grab_at.x, pos.z - grab_at.z).length() < 0.5 and not p.grab_lock:
+		inp.a = (dd2.normalized() + Vector3(0, -0.3, 0)).normalized()
+		inp.b = 2
+	return inp

@@ -29,7 +29,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 | Office Chair Grand Prix | race | Merged into Hot Tub Rally |
 | Bathtub Rally | race | **Reworked as Hot Tub Rally**: one hot tub, four seats, crew co-op downhill run |
 | Tow Truck Tug of War | pull | **Kept as Tug of War** (teams); tow trucks arrive in the final round |
-| Duct Tape Bridge | build | **Kept**: tape junk across a canal, then get everyone and the grill over |
+| Duct Tape Bridge | build (teams) | **Reworked**: RED vs BLUE, ghost-snap placement, shared junk pile, rising water |
 | Trebuchet Neighbors | launch | **Became Neighbor Siege** (a seesaw catapult that needs synced stomps) |
 | Cardboard Castle Siege | build + launch | Merged: the fort-building phase of Neighbor Siege |
 | Garage Rockets | build vehicle | Parked: could become a Siege ammo type |
@@ -69,12 +69,13 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Messing with friends:** passengers can shove each other out with Slap, and big crashes fling the crew. Anyone thrown out runs downhill after the tub and climbs back in with Use.
 - **Awards:** best heat, and who shoved the most crewmates overboard.
 
-### 6. Duct Tape Bridge (build, co-op)
-- **Goal:** a canal separates you from the BBQ. Tape planks, doors and ladders to the fence posts and to each other, then get everyone across, plus the grill (heavy) and the cooler.
-- **Needs two:** the grill needs two people, and planks are long and awkward.
-- **Physics:** tape flexes. Overload a joint and it **snaps**.
-- **Messing with friends:** grab a taped piece and press Use to **rip the tape**. A neighbor's sprinkler sweeps the canal.
-- **Awards:** master builder (most tape), saboteur (most rips).
+### 6. Duct Tape Bridge (build, teams)
+- **Goal:** RED vs BLUE race across a storm drain. Each team has its own lane (3 stakes on each bank and a concrete pier in the middle) and its own grill + cooler. First team with **everyone across and the grill and cooler in its BBQ zone** wins. At time-out: most people across + items delivered wins (tie = draw). 240 s.
+- **Building is easy:** one shared junk pile in the middle (8 planks, 3 barn doors, 2 ladders; the neighbor throws 2 more planks on it every 35 s). Carry a piece to your lane and a **ghost** shows where it'll go: it snaps from the support nearest the spot in front of you (stake, pier, or the end of a piece already taped) to a second support roughly where you aim, straight across preferred. **Green** = both ends supported, solid. **Yellow** = one end only: it snaps if someone stands on it. **Use** (E / X) puts it exactly there and tapes it at every contact.
+- **Needs two:** with 2+ per team the grill is 55 kg (two carriers, so build the deck two pieces wide); a 1-person team gets a 30 kg grill.
+- **Rising water:** the drain fills over the round, then a flash flood in the last 20%. Loose junk in the water is swept away for good; taped junk under water goes soggy and lets go. Fall in and you respawn on your own bank; the grill/cooler gets fished out to your yard.
+- **Messing with friends:** grab the other team's taped piece + **Use** = rip the tape, then **Slap** (right click / RB) throws it in the drain. Fight over the pile.
+- **Awards:** master builder (most pieces taped), saboteur (ripped most of theirs), shame for own goals (ripping your own team's) and the swimmer (most falls).
 
 ### 7. Ragdoll Firefighters (spray, co-op)
 - **Goal:** a house is on fire and the fires spread between windows. Hoses are tethered to hydrants.
@@ -121,7 +122,7 @@ Per game:
 - **Bomb Squad**: aimed throws into the pool (look up to lob).
 - **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
-- **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
+- **Duct Tape Bridge**: carry a piece, aim where it should go (the ghost snaps), E tapes it; E on taped junk rips it, right click throws.
 - **Firefighters**: hose sprays where the camera aims, up for the upstairs windows.
 - **Tug of War**: hold the rope, Space to HEAVE on the team's beat (prompt while holding).
 - **Neighbor Siege**: Space on the pad to STOMP (prompt shows on the pad); ride the bucket to invade.
