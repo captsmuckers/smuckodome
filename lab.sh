@@ -1,6 +1,16 @@
 #!/bin/sh
 # Run control-feel scenarios headless and print metrics. Usage: ./lab.sh [scenario ...]
 cd "$(dirname "$0")"
-for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape}; do
-  timeout 60 godot --headless --path . --fixed-fps 60 -- --host --name=Lab --mode=lab --lab="$s" 2>&1 | grep -E "^LAB|SCRIPT ERROR|ERROR:" | grep -v "Jolt"
+# Control scenarios run in the lab mode; mode scenarios run inside their own mode.
+mode_of() {
+  case "$1" in
+    hose|hose_up) echo fire ;;
+    bridge|bridge_cantilever|bridge_idle) echo bridge ;;
+    tub|tub_crew) echo hottub ;;
+    tug) echo tug ;;
+    *) echo lab ;;
+  esac
+}
+for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug}; do
+  timeout 90 godot --headless --path . --fixed-fps 60 -- --host --name=Lab --mode="$(mode_of "$s")" --lab="$s" 2>&1 | grep -E "^LAB|SCRIPT ERROR|ERROR:" | grep -v "Jolt"
 done

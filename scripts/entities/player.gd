@@ -20,6 +20,8 @@ var peer_id := 0
 var pname := ""
 var color := Color.WHITE
 var eliminated := false
+var team := -1
+var hat := Color(0, 0, 0, 0)
 
 var facing := Vector3(0, 0, -1)
 var knocked := 0.0
@@ -54,6 +56,8 @@ func setup(d: Dictionary) -> void:
 	peer_id = d["peer"]
 	pname = d["name"]
 	color = d["color"]
+	hat = d.get("hat", Color(0, 0, 0, 0))
+	team = int(d.get("team", -1))
 	mass = 60.0
 	can_sleep = false
 	angular_damp = 1.0
@@ -67,6 +71,7 @@ func setup(d: Dictionary) -> void:
 	cs.shape = cap
 	add_child(cs)
 	set_meta("is_player", true)
+	collision_mask = 3  # layer 2 = player-only barriers (pies fly over them, people can't)
 	_t = randf() * 10.0
 	if not Net.dedicated:
 		_build_visual()
@@ -124,9 +129,15 @@ func _server_step(dt: float) -> void:
 		if not is_instance_valid(vehicle):
 			unseat(false)
 		elif pressed & 8:
-			vehicle.eject(false)
-		elif pressed & 4:
-			vehicle.action()
+			vehicle.remove(self, false)
+		elif vehicle.driver == self:
+			if pressed & 4:
+				vehicle.action()
+		else:
+			if pressed & 4:
+				vehicle.shove(self)
+			if pressed & 1:
+				vehicle.paddle(self)
 		return
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
@@ -140,7 +151,14 @@ func _server_step(dt: float) -> void:
 		var av := angular_velocity
 		# Self-righting spring on pitch/roll only. Loose on purpose: the wobble is the game.
 		apply_torque(global_basis.y.cross(Vector3.UP) * 1400.0 - Vector3(av.x, 0, av.z) * 140.0)
-		if mv.length_squared() > 0.01:
+		var hauling: bool = grab_target != null and is_instance_valid(grab_target) and grab_target.has_meta("haul")
+		if hauling:
+			# Ropes: keep facing the rope and walk backwards while you pull.
+			var to: Vector3 = grab_target.to_global(grab_local) - global_position
+			to.y = 0.0
+			if to.length() > 0.1:
+				facing = to.normalized()
+		elif mv.length_squared() > 0.01:
 			facing = mv.normalized()
 		# Yaw is driven directly so turning feels instant.
 		var fwd := -global_basis.z
@@ -173,7 +191,11 @@ func _server_step(dt: float) -> void:
 		_release()
 	if grab_target:
 		_carry(dt)
-		if grab_target and (pressed & 4):
+		var tool: String = grab_target.get_meta("tool", "") if grab_target else ""
+		if grab_target and tool != "":
+			if b & 4:
+				game.mode.on_tool(self, grab_target, dt)
+		elif grab_target and (pressed & 4):
 			_throw()
 		elif grab_target and (pressed & 8) and game.mode.allow_tape:
 			_tape()
@@ -247,6 +269,8 @@ func _grab(best) -> void:
 	grab_local = best.to_local(gp)
 	grab_time = 0.0
 	grab_yaw = best.global_basis.get_euler().y - _yaw_of(facing)
+	if best.has_meta("tool"):
+		grab_yaw = 0.0  # tools point where you face
 	best.set_meta("grabbers", int(best.get_meta("grabbers", 0)) + 1)
 	best.set_meta("last_toucher", peer_id)
 
@@ -266,7 +290,7 @@ func _carry(dt: float) -> void:
 	var t = grab_target
 	var gp: Vector3 = t.to_global(grab_local)
 	var hold := global_position + facing * 0.9 + Vector3.UP * 0.45
-	if gp.distance_to(hold) > 2.4:
+	if gp.distance_to(hold) > (3.2 if t.has_meta("haul") else 2.4):
 		_release()
 		return
 	if t.has_meta("is_player"):
@@ -287,7 +311,7 @@ func _carry(dt: float) -> void:
 		return
 	# Keep the object level, and turning with you when you carry it alone.
 	var q_cur: Quaternion = t.global_basis.get_rotation_quaternion()
-	var yaw: float = _yaw_of(facing) + grab_yaw if n == 1 else t.global_basis.get_euler().y
+	var yaw: float = _yaw_of(facing) + grab_yaw if (n == 1 or t.has_meta("tool")) else t.global_basis.get_euler().y
 	var q_err := Quaternion(Vector3.UP, yaw) * q_cur.inverse()
 	if q_err.w < 0.0:
 		q_err = Quaternion(-q_err.x, -q_err.y, -q_err.z, -q_err.w)
@@ -324,6 +348,7 @@ func _slap() -> void:
 
 
 ## Duct tape: weld the held object to whatever it is touching.
+## Nothing new to tape it to? Then rip off the tape that's already on it.
 func _tape() -> void:
 	var t = grab_target
 	if t.has_meta("is_player"):
@@ -332,26 +357,39 @@ func _tape() -> void:
 	var best = null
 	var bd := 1e9
 	for c in _query(t.global_position, rad + 0.3):
-		if c == t or c.has_meta("is_player"):
+		if c == t or c.has_meta("is_player") or game.taped_together(t, c):
 			continue
 		var d: float = c.global_position.distance_to(t.global_position)
 		if d < bd:
 			bd = d
 			best = c
 	if best == null:
-		game.announce("Nothing to tape it to!")
+		if int(t.get_meta("taped", 0)) > 0:
+			game.untape(t, peer_id)
+		else:
+			game.announce("Nothing to tape it to!")
 		return
-	game.tape(t, best)
+	game.tape(t, best, peer_id)
 
 
 func _try_enter_vehicle() -> void:
 	var best = null
 	var bd := 2.6
 	for v in game.vehicles():
-		if v.driver != null:
+		if v.driver != null or v.data.get("no_drive", false):
 			continue
 		var d: float = v.global_position.distance_to(global_position)
 		if d < bd:
+			bd = d
+			best = v
+	if best:
+		best.enter(self)
+		return
+	# Driver seat taken? Hop in as crew.
+	bd = 2.6
+	for v in game.vehicles():
+		var d: float = v.global_position.distance_to(global_position)
+		if d < bd and v.free_seat() >= 0:
 			bd = d
 			best = v
 	if best:
@@ -372,9 +410,9 @@ func unseat(fling: bool) -> void:
 	vehicle = null
 	freeze = false
 	collision_layer = 1
-	collision_mask = 1
+	collision_mask = 3
 	if is_instance_valid(v):
-		global_transform = Transform3D(Basis(), v.global_position + v.global_basis.x * 1.3 + Vector3.UP * 0.8)
+		global_transform = Transform3D(Basis(), v.exit_point(self) if v.has_method("exit_point") else v.global_position + Vector3.UP * 1.5)
 		linear_velocity = v.linear_velocity * 0.8
 		if fling:
 			linear_velocity += Vector3.UP * 7.0 + v.linear_velocity.normalized() * 3.0
@@ -407,6 +445,9 @@ func _build_visual() -> void:
 	_visual.add_child(_ko)
 	_arm_l = _arm(-0.46)
 	_arm_r = _arm(0.46)
+	if hat.a > 0.0:
+		_mesh(_visual, _sphere(0.22), Vector3(0, 0.82, 0), hat).scale = Vector3(1, 0.6, 1)
+		_mesh(_visual, CylinderMesh.new(), Vector3(0, 0.75, 0), hat).scale = Vector3(0.55, 0.03, 0.55)
 	_label = Build.label(self, pname, Vector3.ZERO, 40, color.lightened(0.5))
 	_label.top_level = true
 	_label.no_depth_test = true

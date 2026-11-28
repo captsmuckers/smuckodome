@@ -1,0 +1,101 @@
+# Suburban Disaster: mode design
+
+## The rule
+Each mode gets **one core verb** that no other mode uses as its main verb.
+If two ideas share a verb, they become one mode, or one of them becomes an item or event inside another mode.
+
+## What makes it co-op chaos
+Every mode is checked against the same four questions:
+
+1. **Shared goal.** The group wins or loses together. Teams are the exception, and even then the chaos comes from your own teammates.
+2. **Needs two people.** Something in the mode only works when people coordinate: heavy items, holding a hose steady, syncing a heave, filling the passenger seats. Coordination under physics is where the comedy comes from.
+3. **Easy to mess with friends.** You can sabotage, but it's never required: slap, throw a friend, rip tape, hose your buddy, shove a passenger out. The round's awards make the troublemaker famous.
+4. **Out players stay in.** Nobody spends a round staring at a wall. Eliminated players become hecklers with pies, or they respawn and run back.
+
+The results screen always blames someone by name (FIRED, MVP, "most guests launched").
+
+## Re-assessment of every idea
+
+| Original idea | Verb | Verdict |
+|---|---|---|
+| Ragdoll Moving Company | carry | **Kept as Moving Day** |
+| Wedding Cake | carry | Merged: it's an item in Moving Day |
+| Grandma Transport | carry | Merged: sleeping Grandma is an item in Moving Day |
+| Aquarium Transfer | carry | Merged: the fish tank is in Moving Day |
+| Elevator of Doom | survive | **Kept, reworked as BALANCE**: the floor tilts toward where everyone stands |
+| Hot Potato Bomb Squad | throw | **Reworked as Bomb Squad**: co-op, dunk the bombs in the pool before the party blows up |
+| Shopping Cart Demolition Derby | ram | **Kept as the one free-for-all brawl** (palate cleanser between co-op rounds) |
+| Lawnmower Sumo | ram | Merged into Cart Derby: mowers show up as the heavy option |
+| Office Chair Grand Prix | race | Merged into Hot Tub Rally |
+| Bathtub Rally | race | **Reworked as Hot Tub Rally**: one hot tub, four seats, crew co-op downhill run |
+| Tow Truck Tug of War | pull | **Kept as Tug of War** (teams); tow trucks arrive in the final round |
+| Duct Tape Bridge | build | **Kept**: tape junk across a canal, then get everyone and the grill over |
+| Trebuchet Neighbors | launch | Parked: will become Neighbor Siege |
+| Cardboard Castle Siege | build + launch | Parked: Neighbor Siege (team build + launch) |
+| Garage Rockets | build vehicle | Parked: may become a Siege ammo type |
+| Furniture Mechs | build vehicle | Cut: the controls would be too complex for a party game |
+| Inflatable Fight Club | brawl | Cut: same verb as Derby. A bouncy floor could become an Elevator event |
+| Ragdoll Firefighters | spray | **Kept**: hoses that need two people, fires that spread, cats to catch |
+
+## The lineup
+
+### 1. Moving Day (carry, co-op), built
+- **Goal:** everything into the truck, paid for what survives.
+- **Needs two:** the piano, fridge and couch are too heavy for one person, and the cake has to be kept level.
+- **Messing with friends:** sleeping Grandma wakes up if you jostle her and slaps everyone. Throwing the TV.
+- **Awards:** Employee of the Month, FIRED.
+
+### 2. Elevator of Doom (balance, co-op)
+- **Goal:** ride the open platform down 20 floors. Everyone who survives gets paid.
+- **Needs two:** the platform tilts toward the group's centre of weight, so people have to spread out and counter-balance. One person running to grab a railing tips the whole group.
+- **Events:** bees, piano, earthquake, mariachi band, greased floor, no railings, bowling balls, and **OVERWEIGHT** (tilt doubled).
+- **Out players:** the balcony has pies to throw at the survivors.
+- **Awards:** survivors, the heckler with the most pie hits.
+
+### 3. Bomb Squad (throw/dunk, co-op)
+- **Goal:** bombs keep dropping into a backyard birthday party. Throw them into the pool before they blow up. Blasts launch guests and damage the house.
+- **Needs two:** a bomb burns your hands after 2 s, so long trips need a pass chain. The late-game MEGA BOMB needs two people to carry.
+- **Messing with friends:** pass the bomb to a friend who isn't looking. Blasts throw players into the pool.
+- **Awards:** most dunks, and who launched the most guests.
+
+### 4. Cart Derby (ram, free-for-all), built
+- **Goal:** last cart rolling.
+- **Mower Sumo:** mowers are the heavy spares.
+- **Out players:** the WRECKED balcony has pies. Hitting a cart shoves it sideways.
+
+### 5. Hot Tub Rally (crew ride, co-op)
+- **Goal:** a hot tub on wheels with 4 seats rolls down a winding suburban hill. Best time in 150 s, run as many heats as you like. The driver rotates every heat.
+- **Needs two:** the driver only steers. Passengers press Jump to **PADDLE**, and a crew paddling in sync goes much faster. The finish time drops by 1.5 s for every crew member still aboard.
+- **Messing with friends:** passengers can shove each other out with Slap, and big crashes fling the crew. Anyone thrown out runs downhill after the tub and climbs back in with Use.
+- **Awards:** best heat, and who shoved the most crewmates overboard.
+
+### 6. Duct Tape Bridge (build, co-op)
+- **Goal:** a canal separates you from the BBQ. Tape planks, doors and ladders to the fence posts and to each other, then get everyone across, plus the grill (heavy) and the cooler.
+- **Needs two:** the grill needs two people, and planks are long and awkward.
+- **Physics:** tape flexes. Overload a joint and it **snaps**.
+- **Messing with friends:** grab a taped piece and press Use to **rip the tape**. A neighbor's sprinkler sweeps the canal.
+- **Awards:** master builder (most tape), saboteur (most rips).
+
+### 7. Ragdoll Firefighters (spray, co-op)
+- **Goal:** a house is on fire and the fires spread between windows. Hoses are tethered to hydrants.
+- **Needs two:** one person alone can't keep a hose steady because it whips around. Two people on the nozzle keep it steady.
+- **Cats:** cats appear in burning windows and jump. Catch them and carry them to their owner.
+- **Messing with friends:** water knocks people over, so hose your friends.
+- **Awards:** house value saved, cats rescued, most friends hosed.
+
+### 8. Tug of War (pull, teams)
+- **Goal:** Red vs Blue across a mud pit, best of 3.
+- **Needs two:** press Jump while holding the rope to **HEAVE**. Teammates who heave within the same beat get a big SYNCED bonus.
+- **Messing with friends:** slap opponents off the rope, tape the rope to your tree stump, rip the other team's tape.
+- **Final round:** each team gets a **tow truck**.
+
+### Later: Neighbor Siege (build + launch, teams)
+Two yards and a fence. Tape a cardboard fort around your gnome, then fling junk over the fence with a seesaw catapult.
+
+## Shared systems these need
+- **Teams:** `mode.team_of()` and hats.
+- **Multi-seat vehicles:** passengers, paddling, shoving crewmates out.
+- **Tools:** held props with their own Slap action (hose).
+- **Projectiles:** `splat` props (pies).
+- **Frozen anchors:** posts, stumps, fires.
+- **Tape:** flex, snapping, ripping.

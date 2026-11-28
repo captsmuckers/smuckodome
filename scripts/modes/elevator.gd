@@ -1,15 +1,18 @@
 extends "res://scripts/modes/mode.gd"
 ## A tiny open elevator drops 20 floors. Every floor, something terrible happens.
-## Fall off and you're out. Last one standing wins.
+## Co-op BALANCE: the platform tilts toward wherever the weight is, so the crew has to spread out.
+## Fall off and you're out, but the balcony has pies to throw at the survivors.
 
-const EVENTS := ["BEES", "PIANO", "TILT", "EARTHQUAKE", "MARIACHI BAND", "GREASED FLOOR", "NO RAILINGS", "BOWLING BALL RAIN"]
+const EVENTS := ["BEES", "PIANO", "TILT", "EARTHQUAKE", "MARIACHI BAND", "GREASED FLOOR", "NO RAILINGS", "BOWLING BALL RAIN", "OVERWEIGHT"]
+const TILT_PER_M := 8.0    # degrees of tilt per metre of off-centre weight
+const TILT_MAX := 22.0
 const RAILS := [
 	[Vector3(5.2, 1.0, 0.15), Vector3(0, 0.65, -2.55)],
 	[Vector3(5.2, 1.0, 0.15), Vector3(0, 0.65, 2.55)],
 	[Vector3(0.15, 1.0, 5.2), Vector3(-2.55, 0.65, 0)],
 	[Vector3(0.15, 1.0, 5.2), Vector3(2.55, 0.65, 0)],
 ]
-const BALCONY := Vector3(0, 3.2, -11.0)
+const BALCONY := Vector3(0, 3.2, -7.2)
 const FLOORS := 20
 
 var floor_n := FLOORS
@@ -28,12 +31,15 @@ var started_with := 0
 var _begun := false
 var _t := 0.0
 var event_name := ""
+var weight_tilt := Vector3.ZERO
+var overweight_t := 0.0
+var _pie_t := 0.0
 var _stripes: Array = []
 
 
 func _init() -> void:
 	title = "ELEVATOR OF DOOM"
-	blurb = "Survive %d floors.\nLast one standing wins." % FLOORS
+	blurb = "Ride it down %d floors together.\nIt tilts toward the weight: SPREAD OUT." % FLOORS
 	kill_y = -3.0
 	cam_fixed = true
 	cam_focus = Vector3(0, 0.5, -1.0)
@@ -55,7 +61,8 @@ func build_static() -> void:
 	Build.box(self, Vector3(8, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.45), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3), BALCONY + Vector3(-4, 0.5, 0), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3), BALCONY + Vector3(4, 0.5, 0), Color(0.6, 0.6, 0.6))
-	Build.label(self, "ELIMINATED", BALCONY + Vector3(0, 2.4, -0.5), 64, Color(1, 0.4, 0.4))
+	Build.label(self, "HECKLERS\n(throw pies!)", BALCONY + Vector3(0, 2.6, -0.5), 56, Color(1, 0.4, 0.4))
+	Build.barrier(self, Vector3(8, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.6))
 	# Floor stripes that scroll upward so it feels like falling (visual only, every peer animates its own)
 	if not Net.dedicated:
 		for i in 12:
@@ -112,13 +119,30 @@ func server_tick(dt: float) -> void:
 		if not game.players_by_peer.has(pid):
 			alive.erase(pid)  # disconnected
 
-	# Platform motion: constant rattle plus event tilts
+	# Platform motion: constant rattle, event tilts, and tilt toward the weight.
 	tilt_t -= dt
 	if tilt_t <= 0.0:
 		tilt_target = Vector3.ZERO
+	overweight_t = maxf(0.0, overweight_t - dt)
+	var moment := Vector3.ZERO
+	for n in game.entities.values():
+		if not is_instance_valid(n) or not (n is RigidBody3D) or n.freeze:
+			continue
+		var pos: Vector3 = n.global_position
+		if absf(pos.x) > 2.7 or absf(pos.z) > 2.7 or pos.y < -0.5 or pos.y > 3.0:
+			continue
+		if n.has_meta("is_player") and n.eliminated:
+			continue
+		moment += Vector3(pos.x, 0, pos.z) * (n.mass / 60.0)
+	var gain := TILT_PER_M * (2.2 if overweight_t > 0.0 else 1.0) / 3.0
+	var wt := Vector3(deg_to_rad(clampf(moment.z * gain, -TILT_MAX, TILT_MAX)), 0, deg_to_rad(clampf(-moment.x * gain, -TILT_MAX, TILT_MAX)))
+	weight_tilt = weight_tilt.lerp(wt, 1.0 - exp(-2.0 * dt))
 	tilt = tilt.lerp(tilt_target, 1.0 - exp(-3.0 * dt))
+	var t_all := tilt + weight_tilt
+	t_all.x = clampf(t_all.x, -deg_to_rad(28.0), deg_to_rad(28.0))
+	t_all.z = clampf(t_all.z, -deg_to_rad(28.0), deg_to_rad(28.0))
 	var shake := Vector3(sin(_t * 37.0) * 0.02, sin(_t * 23.0) * 0.03, cos(_t * 31.0) * 0.02)
-	var xf := Transform3D(Basis.from_euler(tilt), shake)
+	var xf := Transform3D(Basis.from_euler(t_all), shake)
 	platform.global_transform = xf
 	norail_t = maxf(0.0, norail_t - dt)
 	for i in 4:
@@ -129,6 +153,13 @@ func server_tick(dt: float) -> void:
 		grease_t -= dt
 		if grease_t <= 0.0:
 			platform.set_slippery(false)
+
+	# Hecklers get pies.
+	_pie_t -= dt
+	if _pie_t <= 0.0:
+		_pie_t = 2.5
+		if alive.size() < started_with:
+			stock_pies(BALCONY + Vector3(0, 0.1, 0.4), 5, 3.0)
 
 	floor_t -= dt
 	if floor_t <= 0.0 and floor_n > 0:
@@ -178,6 +209,9 @@ func _event() -> void:
 			platform.set_slippery(true)
 		"NO RAILINGS":
 			norail_t = 6.0
+		"OVERWEIGHT":
+			overweight_t = 7.0
+			game.announce("BALANCE IT OR ELSE")
 		"BOWLING BALL RAIN":
 			for i in 6:
 				game.spawn("prop", Vector3(randf_range(-2, 2), 8.0 + i * 1.5, randf_range(-2, 2)), {
@@ -188,8 +222,6 @@ func _event() -> void:
 func is_over() -> bool:
 	if floor_n <= 0:
 		return true
-	if started_with >= 2 and alive.size() <= 1:
-		return true
 	return started_with >= 1 and alive.is_empty()
 
 
@@ -197,18 +229,34 @@ func hud() -> Dictionary:
 	var names: Array = []
 	for pid in alive:
 		names.append(pname_of(pid))
+	var lean := rad_to_deg(weight_tilt.length())
 	return {"title": title, "timer": -1.0, "lines": [
 		"Floor: %d" % floor_n,
-		"Still standing: %s" % ", ".join(PackedStringArray(names)),
+		"Riding: %s" % ", ".join(PackedStringArray(names)),
+		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 12.0 else ""],
 	], "center": ""}
+
+
+func on_splat(prop, body) -> void:
+	count_pie_hit(prop, body)
 
 
 func results_text() -> String:
 	var names: Array = []
 	for pid in alive:
 		names.append(pname_of(pid))
-	if names.size() == 1 and started_with >= 2:
-		return "LAST ONE STANDING:\n%s\n\nThe elevator inspector has been notified." % names[0]
-	if names.size() > 0:
-		return "GROUND FLOOR!\n\nSurvivors: %s\n\nPlease exit the elevator in an orderly fashion." % ", ".join(PackedStringArray(names))
-	return "NOBODY SURVIVED THE ELEVATOR.\n\nThe building is up for sale."
+	var lines: Array = []
+	if floor_n <= 0 and names.size() > 0:
+		lines.append("GROUND FLOOR! %d of %d made it" % [names.size(), started_with])
+		lines.append("")
+		lines.append("Hazard pay goes to: %s" % ", ".join(PackedStringArray(names)))
+		if names.size() == started_with and started_with > 1:
+			lines.append("NOBODY FELL. The inspector is suspicious.")
+	else:
+		lines.append("NOBODY SURVIVED THE ELEVATOR.")
+		lines.append("The building is up for sale.")
+	if not pie_hits.is_empty():
+		var best := top_of(pie_hits)
+		lines.append("")
+		lines.append("Heckler of the day: %s (%d pies landed)" % [pname_of(best), pie_hits[best]])
+	return "\n".join(PackedStringArray(lines))

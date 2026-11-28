@@ -54,6 +54,24 @@ const PRESETS := {
 			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.35, -0.35, 0.7), "color": Color(0.8, 0.7, 0.2)},
 		],
 	},
+	"hottub": {
+		"mass": 160.0, "speed": 7.5, "accel": 4.0, "turn": 2.6, "grip": 4.0, "ride_h": 0.6,
+		"coast": true, "damp": 0.3, "paddle": 0.6, "friction": 0.12,
+		"seat": Vector3(-0.5, 1.0, -0.5),
+		"seats": [Vector3(0.5, 1.0, -0.5), Vector3(-0.5, 1.0, 0.5), Vector3(0.5, 1.0, 0.5)],
+		"parts": [
+			{"size": Vector3(2.2, 0.3, 2.2), "offset": Vector3(0, -0.1, 0), "color": Color(0.55, 0.38, 0.25)},
+			{"size": Vector3(2.2, 0.7, 0.2), "offset": Vector3(0, 0.4, -1.0), "color": Color(0.55, 0.38, 0.25)},
+			{"size": Vector3(2.2, 0.7, 0.2), "offset": Vector3(0, 0.4, 1.0), "color": Color(0.55, 0.38, 0.25)},
+			{"size": Vector3(0.2, 0.7, 1.8), "offset": Vector3(-1.0, 0.4, 0), "color": Color(0.55, 0.38, 0.25)},
+			{"size": Vector3(0.2, 0.7, 1.8), "offset": Vector3(1.0, 0.4, 0), "color": Color(0.55, 0.38, 0.25)},
+			{"size": Vector3(1.8, 0.05, 1.8), "offset": Vector3(0, 0.55, 0), "color": Color(0.4, 0.8, 1.0, 0.7), "nocol": true},
+			{"shape": "sphere", "radius": 0.3, "offset": Vector3(-0.85, -0.3, -0.85), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.3, "offset": Vector3(0.85, -0.3, -0.85), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.3, "offset": Vector3(-0.85, -0.3, 0.85), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.3, "offset": Vector3(0.85, -0.3, 0.85), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
 	"towtruck": {
 		"mass": 400.0, "speed": 7.0, "accel": 3.5, "turn": 1.8, "grip": 9.0, "ride_h": 0.7,
 		"seat": Vector3(0, 1.55, -0.6),
@@ -83,6 +101,13 @@ var turn_rate := 3.4
 var grip := 5.0
 var ride_h := 0.55
 var seat := Vector3.ZERO
+var seats: Array = []       # passenger seat offsets
+var passengers: Array = []  # player or null per passenger seat
+var _paddle_t := {}         # peer -> time of last paddle
+var _shove_cd := 0.0
+var _clock := 0.0
+var coast := false    # engine never brakes: downhill and paddling build real speed
+var paddle_k := 1.0
 var radius := 1.0
 var boost_t := 0.0
 var boost_cd := 0.0
@@ -105,10 +130,16 @@ func setup(d: Dictionary) -> void:
 	grip = p["grip"]
 	ride_h = p["ride_h"]
 	seat = p["seat"]
+	seats = p.get("seats", [])
+	coast = p.get("coast", false)
+	paddle_k = p.get("paddle", 1.0)
+	linear_damp = p.get("damp", 0.0)
+	passengers.resize(seats.size())
+	passengers.fill(null)
 	can_sleep = false
 	angular_damp = 1.5
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.35
+	pm.friction = p.get("friction", 0.35)
 	pm.bounce = 0.1
 	physics_material_override = pm
 	var parts: Array = p["parts"].duplicate(true)
@@ -135,19 +166,120 @@ func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
 
 
 func enter(p) -> bool:
-	if driver != null:
+	if driver == null and not data.get("no_drive", false):
+		driver = p
+		p.seat_in(self)
+		prev_buttons = int(game.inputs.get(p.peer_id, {}).get("b", 0))
+		return true
+	var i := free_seat()
+	if i < 0:
 		return false
-	driver = p
+	passengers[i] = p
 	p.seat_in(self)
-	prev_buttons = int(game.inputs.get(p.peer_id, {}).get("b", 0))
 	return true
 
 
-func eject(fling: bool) -> void:
-	var p = driver
-	driver = null
+func free_seat() -> int:
+	for i in passengers.size():
+		if passengers[i] == null or not is_instance_valid(passengers[i]):
+			return i
+	return -1
+
+
+func crew() -> Array:
+	var out: Array = []
+	if driver != null and is_instance_valid(driver):
+		out.append(driver)
+	for q in passengers:
+		if q != null and is_instance_valid(q):
+			out.append(q)
+	return out
+
+
+## Take one rider out (driver or passenger).
+func remove(p, fling: bool) -> void:
+	if p == driver:
+		driver = null
+	else:
+		var i := passengers.find(p)
+		if i < 0:
+			return
+		passengers[i] = null
 	if is_instance_valid(p):
 		p.unseat(fling)
+
+
+## Forget a rider without moving them (they were despawned or respawned).
+func forget(p) -> void:
+	if p == driver:
+		driver = null
+	var i := passengers.find(p)
+	if i >= 0:
+		passengers[i] = null
+
+
+func eject(fling: bool) -> void:
+	if driver != null:
+		remove(driver, fling)
+
+
+func eject_all(fling: bool) -> void:
+	for q in crew():
+		remove(q, fling)
+
+
+func seat_of(p) -> Vector3:
+	if p == driver:
+		return seat
+	var i := passengers.find(p)
+	return seats[i] if i >= 0 else seat
+
+
+## Where a rider lands when they get out: beside their own seat.
+func exit_point(p) -> Vector3:
+	var s0 := seat_of(p)
+	var side := Vector3(signf(s0.x) if absf(s0.x) > 0.05 else 1.0, 0, 0)
+	return global_transform * (Vector3(s0.x, 0, s0.z) + side * (radius * 0.6 + 0.4) + Vector3.UP * 0.8)
+
+
+## Passenger Slap: shove the nearest crewmate overboard.
+func shove(p) -> void:
+	if _shove_cd > 0.0:
+		return
+	var me := global_transform * seat_of(p)
+	var best = null
+	var bd := 1e9
+	for q in crew():
+		if q == p:
+			continue
+		var d := me.distance_to(global_transform * seat_of(q))
+		if d < bd:
+			bd = d
+			best = q
+	if best == null:
+		return
+	_shove_cd = 0.5
+	remove(best, true)
+	game.fx("poof", best.global_position, 0.6)
+	game.mode.on_shove(p, best)
+
+
+## Passenger Jump: paddle. Crewmates paddling in sync push much harder.
+func paddle(p) -> void:
+	var last: float = _paddle_t.get(p.peer_id, -10.0)
+	if _clock - last < 0.35:
+		return
+	_paddle_t[p.peer_id] = _clock
+	var synced := 0
+	for q in crew():
+		if q != p and _clock - float(_paddle_t.get(q.peer_id, -10.0)) < 0.3:
+			synced += 1
+	var fwd := -global_basis.z
+	fwd.y = 0.0
+	var k := paddle_k * (1.0 + synced * 0.8)
+	apply_central_impulse(fwd.normalized() * k * mass)
+	game.fx("splash", global_transform * seat_of(p) + Vector3.DOWN * 0.3, 0.3 + synced * 0.2)
+	game.mode.on_paddle(p, self, synced)
 
 
 ## Slap while driving: a ramming lunge for carts/tubs, a big honk-shove for trucks.
@@ -168,10 +300,18 @@ func _physics_process(dt: float) -> void:
 		return
 	if driver != null and not is_instance_valid(driver):
 		driver = null
+	for i in passengers.size():
+		if passengers[i] != null and not is_instance_valid(passengers[i]):
+			passengers[i] = null
+	_clock += dt
+	_shove_cd = maxf(_shove_cd - dt, 0.0)
 	var dv := (linear_velocity - last_v).length()
 	last_v = linear_velocity
-	if driver != null and dv > 11.0:
+	if dv > 11.0:
 		eject(true)  # crash!
+		for q in passengers.duplicate():
+			if q != null and randf() < 0.6:
+				remove(q, true)
 	boost_t = maxf(boost_t - dt, 0.0)
 	boost_cd = maxf(boost_cd - dt, 0.0)
 	action_cd = maxf(action_cd - dt, 0.0)
@@ -206,7 +346,10 @@ func _physics_process(dt: float) -> void:
 		var vf := linear_velocity.dot(fwd)
 		var vr := linear_velocity.dot(right)
 		var target := throttle * top_speed * (1.7 if boost_t > 0.0 else 1.0)
-		apply_central_force(fwd * (target - vf) * accel * mass)
+		var push := (target - vf) * accel * mass
+		if coast:
+			push = maxf(push, 0.0) if throttle > 0.0 else 0.0
+		apply_central_force(fwd * push)
 		apply_central_force(-right * vr * grip * mass)
 		if (pressed & 1) and boost_cd <= 0.0 and driver != null:
 			boost_t = 0.7
@@ -215,6 +358,9 @@ func _physics_process(dt: float) -> void:
 
 	if driver != null:
 		driver.global_transform = global_transform * Transform3D(Basis(), seat)
+	for i in passengers.size():
+		if passengers[i] != null:
+			passengers[i].global_transform = global_transform * Transform3D(Basis(), seats[i])
 	net_flags = 1 if driver != null else 0
 
 

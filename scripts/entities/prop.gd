@@ -33,6 +33,9 @@ var _shown_state := -1
 var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
 var _ai_t := 0.0
+var _stream: Array = []
+var _hose_line: MeshInstance3D = null
+var _armed := false
 
 
 func setup(d: Dictionary) -> void:
@@ -56,6 +59,15 @@ func setup(d: Dictionary) -> void:
 	if d.get("lock_tilt", false):
 		axis_lock_angular_x = true
 		axis_lock_angular_z = true
+	if d.get("frozen", false):
+		freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		freeze = true
+	if d.has("tool"):
+		set_meta("tool", d["tool"])
+	if d.get("splat", false) and not puppet:
+		contact_monitor = true
+		max_contacts_reported = 2
+		body_entered.connect(_on_splat)
 	var parts: Array = d.get("parts", [])
 	if parts.is_empty():
 		parts = [d]
@@ -78,6 +90,18 @@ func setup(d: Dictionary) -> void:
 		_status = Build.label(self, "", Vector3.ZERO, 44, Color(1, 0.7, 0.9))
 		_status.top_level = true
 		_status.no_depth_test = true
+	if d.get("tool", "") == "hose":
+		_build_stream()
+	if d.has("anchor"):
+		_hose_line = MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.05
+		cm.bottom_radius = 0.05
+		cm.height = 1.0
+		_hose_line.mesh = cm
+		_hose_line.material_override = Build.mat(Color(0.75, 0.2, 0.15))
+		_hose_line.top_level = true
+		add_child(_hose_line)
 
 
 func make_puppet() -> void:
@@ -106,6 +130,13 @@ func _physics_process(dt: float) -> void:
 		return
 	var dv := (linear_velocity - last_v).length()
 	last_v = linear_velocity
+	if contact_monitor:
+		# Splat only after being thrown (held, then let go) or when spawned already flying.
+		if int(get_meta("grabbers", 0)) > 0:
+			_armed = false
+			set_meta("was_held", true)
+		elif get_meta("was_held", false) or data.has("vel"):
+			_armed = true
 	if dv > 1.2:
 		game.on_prop_jolt(self, dv)
 	# Bumps while someone is carrying it hurt less than drops and throws.
@@ -127,6 +158,25 @@ func _physics_process(dt: float) -> void:
 		_ai_step(dt)
 	net_flags = int(round(health * 100.0)) | (state << 8)
 	_update_visual()
+
+
+## Pies and other thrown junk: splat on whatever they hit once flying fast enough.
+func _on_splat(body: Node) -> void:
+	if dead or not _armed:
+		return
+	var v := last_v
+	if v.length() < 3.0:
+		return
+	if body.has_meta("is_player"):
+		if body.vehicle == null:
+			body.apply_central_impulse((v.normalized() * 3.0 + Vector3.UP * 1.5) * body.mass)
+			body.knock(0.7)
+	elif body.has_meta("is_vehicle"):
+		body.apply_central_impulse(v.normalized() * 2.5 * body.mass)
+	game.on_splat(self, body)
+	dead = true
+	game.fx("splat", global_position, 0.8)
+	game.despawn(eid)
 
 
 func _shatter() -> void:
@@ -177,6 +227,23 @@ func _ai_step(dt: float) -> void:
 				_ai_t = randf_range(0.6, 1.4)
 				apply_central_impulse(Vector3(randf_range(-3, 3), 5.5, randf_range(-3, 3)) * mass)
 				apply_torque_impulse(Vector3(0, randf_range(-2, 2), 0) * mass)
+		"wander":
+			# Party guests: mill about near home, stay upright unless launched.
+			var home: Vector3 = data.get("home", Vector3.ZERO)
+			if _ai_t <= 0.0:
+				_ai_t = randf_range(1.5, 3.5)
+				var a := randf() * TAU
+				set_meta("wdir", Vector3(cos(a), 0, sin(a)) if randf() < 0.7 else Vector3.ZERO)
+			var wdir: Vector3 = get_meta("wdir", Vector3.ZERO)
+			var to_home := home - global_position
+			to_home.y = 0.0
+			if to_home.length() > 4.0:
+				wdir = to_home.normalized()
+			var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
+			var up := global_basis.y
+			if up.dot(Vector3.UP) > 0.3 or hv.length() < 1.0:
+				apply_central_force((wdir * 1.4 - hv) * 3.0 * mass)
+			apply_torque(up.cross(Vector3.UP) * mass * 25.0 - angular_velocity * mass * 3.0)
 		"chase":
 			var t = game.entities.get(int(data.get("target", -1)))
 			if t == null or not is_instance_valid(t):
@@ -204,9 +271,73 @@ func _update_visual() -> void:
 			_label.text = "%s\n$%d" % [pname, int(value * hp / 100.0)]
 	if _label:
 		_label.global_position = global_position + Vector3.UP * _label_h
+	if not _stream.is_empty():
+		_update_stream(st == 1)
+	if _hose_line:
+		var a: Vector3 = data["anchor"]
+		var b := global_position
+		var mid := (a + b) * 0.5
+		var ln := a.distance_to(b)
+		_hose_line.visible = ln > 0.3
+		if _hose_line.visible:
+			var y := (b - a) / ln
+			var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+			var z := x.cross(y)
+			_hose_line.global_transform = Transform3D(Basis(x, y * ln, z), mid)
+	if data.get("hp_scale", false) and not _meshes.is_empty():
+		var sc := clampf(hp / 100.0, 0.05, 1.0) * (1.0 + sin(Time.get_ticks_msec() * 0.02 + eid) * 0.08)
+		for mi in _meshes:
+			mi.scale = Vector3.ONE * sc
 	if _status:
 		if st != _shown_state:
 			_shown_state = st
 			var texts: Array = data.get("status", [])
 			_status.text = texts[st] if st < texts.size() else ""
 		_status.global_position = global_position + Vector3.UP * (_label_h + 0.4)
+
+
+# ------------------------------------------------------------------ hose stream (client visual)
+
+const SPRAY_SPEED := 15.0
+const SPRAY_UP := 0.75
+
+
+static func spray_points(xf: Transform3D, n: int, dt: float) -> Array:
+	var fwd := -xf.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var v := (fwd + Vector3.UP * SPRAY_UP).normalized() * SPRAY_SPEED
+	var p0 := xf.origin + fwd * 0.5
+	var out: Array = []
+	for i in n:
+		var t := (i + 1) * dt
+		out.append(p0 + v * t + Vector3.DOWN * 4.9 * t * t)
+	return out
+
+
+func _build_stream() -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.16
+	sm.height = 0.32
+	sm.radial_segments = 8
+	sm.rings = 4
+	var m := Build.mat(Color(0.5, 0.75, 1.0, 0.6))
+	for i in 14:
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = m
+		mi.top_level = true
+		mi.visible = false
+		add_child(mi)
+		_stream.append(mi)
+
+
+func _update_stream(on: bool) -> void:
+	var pts := spray_points(global_transform, _stream.size(), 0.07)
+	var jit := fmod(Time.get_ticks_msec() * 0.001, 0.07)
+	for i in _stream.size():
+		var mi: MeshInstance3D = _stream[i]
+		mi.visible = on
+		if on:
+			mi.global_position = pts[i] + Vector3(sin(i * 3.1 + jit * 90.0), 0, cos(i * 2.3 + jit * 70.0)) * 0.06
+			mi.scale = Vector3.ONE * (0.6 + i * 0.07)

@@ -166,3 +166,18 @@ static func parts_radius(parts: Array) -> float:
 				ext = (p["size"] as Vector3).length() * 0.5
 		r = maxf(r, off.length() + ext)
 	return r
+
+
+## Invisible wall that only blocks players (layer 2), so thrown stuff passes through.
+static func barrier(parent: Node, size: Vector3, pos: Vector3) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 2
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	sb.add_child(cs)
+	sb.position = pos
+	parent.add_child(sb)
+	return sb

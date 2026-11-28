@@ -14,9 +14,13 @@ const KINDS := {
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
-	"hotpotato": preload("res://scripts/modes/hot_potato.gd"),
-	"derby": preload("res://scripts/modes/cart_derby.gd"),
 	"elevator": preload("res://scripts/modes/elevator.gd"),
+	"bombs": preload("res://scripts/modes/bomb_squad.gd"),
+	"derby": preload("res://scripts/modes/cart_derby.gd"),
+	"hottub": preload("res://scripts/modes/hot_tub_rally.gd"),
+	"bridge": preload("res://scripts/modes/tape_bridge.gd"),
+	"fire": preload("res://scripts/modes/firefighters.gd"),
+	"tug": preload("res://scripts/modes/tug_of_war.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0
@@ -171,10 +175,10 @@ func despawn(id: int) -> void:
 	if not entities.has(id):
 		return
 	var n = entities[id]
-	if n.has_meta("is_vehicle") and n.driver != null:
-		n.eject(false)
+	if n.has_meta("is_vehicle"):
+		n.eject_all(false)
 	elif n.has_meta("is_player") and n.vehicle != null and is_instance_valid(n.vehicle):
-		n.vehicle.driver = null
+		n.vehicle.forget(n)
 	spawn_log.erase(id)
 	_c_despawn(id)
 	_bcast("_c_despawn", [id])
@@ -197,7 +201,9 @@ func spawn_player(pid: int) -> void:
 		return
 	var info: Dictionary = Net.players[pid]
 	var idx := Net.players.keys().find(pid)
-	var p := spawn("player", mode.spawn_point(pid, idx), {"peer": pid, "name": info.name, "color": info.color})
+	var d := {"peer": pid, "name": info.name, "color": info.color}
+	d.merge(mode.spawn_data(pid), true)
+	var p := spawn("player", mode.spawn_point(pid, idx), d)
 	mode.on_player_spawned(p)
 
 
@@ -233,6 +239,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if _state == "play":
 		mode.server_tick(dt)
+		_check_tape(dt)
 		_check_falls()
 		if mode_id != "lobby" and mode.is_over():
 			_state = "results"
@@ -393,9 +400,10 @@ func vehicles() -> Array:
 	return out
 
 
-## Duct tape: weld two bodies together with a locked joint (server only).
-## Taping a player-carried object onto a cart is how mechs, trebuchets and rockets get built.
-func tape(a, b) -> void:
+## Duct tape: weld two bodies together with a joint (server only).
+## Modes can make tape flexible (mode.tape_flex_deg) and breakable (mode.tape_snap):
+## a joint bent past its flex for too long snaps.
+func tape(a, b, by := 0) -> void:
 	if a == b or not is_instance_valid(a) or not is_instance_valid(b):
 		return
 	var j := Generic6DOFJoint3D.new()
@@ -403,19 +411,122 @@ func tape(a, b) -> void:
 	j.global_position = (a.global_position + b.global_position) * 0.5
 	j.node_a = j.get_path_to(a)
 	j.node_b = j.get_path_to(b)
+	var flex := deg_to_rad(mode.tape_flex_deg)
+	if flex > 0.0:
+		# Flexible tape: bends a few degrees each way, so long taped chains sag and wobble.
+		for ax in ["x", "y", "z"]:
+			j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, -flex)
+			j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, flex)
 	j.set_meta("tape", [a.eid, b.eid])
+	j.set_meta("pivot", _attach_point(a, b.global_position))
+	j.set_meta("rest", a.global_basis.get_rotation_quaternion().inverse() * b.global_basis.get_rotation_quaternion())
+	j.set_meta("by", by)
+	j.set_meta("strain", 0.0)
 	a.set_meta("taped", int(a.get_meta("taped", 0)) + 1)
 	b.set_meta("taped", int(b.get_meta("taped", 0)) + 1)
 	fx("tape", j.global_position, 1.0)
-	mode.on_tape(a, b)
+	mode.on_tape(a, b, by)
 
 
-## Remove every tape joint touching this body.
-func untape(a) -> void:
+func tape_joints() -> Array:
+	var out: Array = []
+	if mode == null:
+		return out
 	for j in mode.get_children():
-		if j is Generic6DOFJoint3D and j.has_meta("tape") and (a.eid in j.get_meta("tape")):
-			j.queue_free()
+		if j is Generic6DOFJoint3D and j.has_meta("tape") and not j.is_queued_for_deletion():
+			out.append(j)
+	return out
+
+
+func taped_together(a, b) -> bool:
+	for j in tape_joints():
+		var ids: Array = j.get_meta("tape")
+		if a.eid in ids and b.eid in ids:
+			return true
+	return false
+
+
+func _drop_joint(j) -> void:
+	for id in j.get_meta("tape"):
+		var n = entities.get(id)
+		if n != null and is_instance_valid(n):
+			n.set_meta("taped", maxi(0, int(n.get_meta("taped", 1)) - 1))
+	j.queue_free()
+
+
+## Remove every tape joint touching this body. by = who ripped it (0 = it snapped or got cleaned up).
+func untape(a, by := 0) -> void:
+	var n := 0
+	for j in tape_joints():
+		if a.eid in j.get_meta("tape"):
+			_drop_joint(j)
+			n += 1
 	a.set_meta("taped", 0)
+	if n > 0:
+		fx("poof", a.global_position, 0.5)
+		if by != 0:
+			mode.on_untape(a, by)
+
+
+## Where a taped body is held: the point on it nearest the thing it's taped to.
+func _attach_point(a, toward: Vector3) -> Vector3:
+	var size = a.data.get("size") if a.get("data") != null else null
+	if size == null:
+		return a.global_position.lerp(toward, 0.5)
+	var h: Vector3 = size * 0.5
+	var l: Vector3 = a.to_local(toward)
+	return a.to_global(Vector3(clampf(l.x, -h.x, h.x), clampf(l.y, -h.y, h.y), clampf(l.z, -h.z, h.z)))
+
+
+## Tape strength (mode.tape_snap_load > 0): something taped at only ONE point is a cantilever.
+## If the weight on it (its own, plus people and heavy stuff standing on it) times the distance
+## from the tape is more than the tape can take, it snaps. Tape both ends and it holds.
+func _check_tape(dt: float) -> void:
+	if mode.tape_snap_load <= 0.0:
+		return
+	var count := {}
+	var joints := tape_joints()
+	for j in joints:
+		for id in j.get_meta("tape"):
+			count[id] = int(count.get(id, 0)) + 1
+	var space := world.get_world_3d().direct_space_state
+	for j in joints:
+		var ids: Array = j.get_meta("tape")
+		var a = entities.get(ids[0])
+		var b = entities.get(ids[1])
+		if a == null or b == null or not is_instance_valid(a) or not is_instance_valid(b):
+			_drop_joint(j)
+			continue
+		if a.freeze or int(count.get(a.eid, 0)) >= 2:
+			j.set_meta("strain", 0.0)
+			continue
+		var pivot: Vector3 = j.get_meta("pivot")
+		var hp := Vector2(pivot.x, pivot.z)
+		var moment: float = a.mass * 9.8 * hp.distance_to(Vector2(a.global_position.x, a.global_position.z))
+		for n in entities.values():
+			if not is_instance_valid(n) or not (n is RigidBody3D) or n == a or n.freeze or n.mass < 10.0:
+				continue
+			if n.global_position.distance_to(a.global_position) > 5.0:
+				continue
+			var q := PhysicsRayQueryParameters3D.create(n.global_position, n.global_position + Vector3.DOWN * 1.3)
+			q.exclude = [n.get_rid()]
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty() and hit["collider"] == a:
+				moment += n.mass * 9.8 * hp.distance_to(Vector2(n.global_position.x, n.global_position.z))
+		j.set_meta("load", moment)
+		var strain: float = j.get_meta("strain")
+		strain = strain + dt if moment > mode.tape_snap_load else maxf(0.0, strain - dt)
+		j.set_meta("strain", strain)
+		if strain > mode.tape_snap_time:
+			fx("poof", j.global_position, 0.8)
+			announce("*RRRIP* The tape snapped! (tape both ends)")
+			_drop_joint(j)
+			mode.on_tape_snap(a, b)
+
+
+func on_splat(prop, body) -> void:
+	if mode:
+		mode.on_splat(prop, body)
 
 
 func fx(kind: String, pos: Vector3, size := 1.0) -> void:

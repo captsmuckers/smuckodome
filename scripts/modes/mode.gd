@@ -26,6 +26,12 @@ var credit_by := {}  # peer -> dollars of good work
 var scores := {}     # peer -> points (competitive modes)
 var lives := {}      # peer -> lives left (elimination modes)
 var allow_tape := false
+var tape_flex_deg := 0.0     # >0: tape bends this much
+var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...
+var tape_snap_time := 0.4    # ...held for this long
+var teams := {}              # peer -> 0/1 (team modes)
+const TEAM_NAMES := ["RED", "BLUE"]
+const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 
 
 func build_static() -> void:
@@ -82,15 +88,45 @@ func on_slap(_a, _b) -> void:
 	pass
 
 
-func on_tape(_a, _b) -> void:
+func on_tape(_a, _b, _by := 0) -> void:
 	pass
+
+
+func on_untape(_a, _by: int) -> void:
+	pass
+
+
+func on_tape_snap(_a, _b) -> void:
+	pass
+
+
+## Holding a tool (hose...) and holding Slap.
+func on_tool(_p, _tool, _dt: float) -> void:
+	pass
+
+
+func on_shove(_a, _b) -> void:
+	pass
+
+
+func on_paddle(_p, _v, _synced: int) -> void:
+	pass
+
+
+func on_splat(_prop, _body) -> void:
+	pass
+
+
+## Extra spawn data for a player entity (team hats...).
+func spawn_data(_pid: int) -> Dictionary:
+	return {}
 
 
 # ------------------------------------------------------------------ helpers
 
 func respawn(p, where = null) -> void:
 	if p.vehicle != null and is_instance_valid(p.vehicle):
-		p.vehicle.eject(false)
+		p.vehicle.remove(p, false)
 	var pos: Vector3 = where if where != null else spawn_point(p.peer_id, randi() % 4) + Vector3.UP * 0.5
 	p.global_transform = Transform3D(Basis(), pos)
 	p.linear_velocity = Vector3.ZERO
@@ -184,3 +220,101 @@ func give_vehicle(p, kind: String, pos: Vector3, yaw := 0.0):
 	var v = game.spawn("vehicle", Transform3D(Basis(Vector3.UP, yaw), pos), {"kind": kind, "color": p.color})
 	v.enter(p)
 	return v
+
+
+# ------------------------------------------------------------------ teams
+
+## Balanced team for a newcomer (or their existing team).
+func team_of(pid: int) -> int:
+	if not teams.has(pid):
+		var n := [0, 0]
+		for k in teams:
+			n[teams[k]] += 1
+		teams[pid] = 0 if n[0] <= n[1] else 1
+	return teams[pid]
+
+
+func team_spawn_data(pid: int) -> Dictionary:
+	var t := team_of(pid)
+	return {"team": t, "hat": TEAM_COLORS[t]}
+
+
+func team_players(t: int) -> Array:
+	var out: Array = []
+	for p in players():
+		if teams.get(p.peer_id, -1) == t:
+			out.append(p)
+	return out
+
+
+# ------------------------------------------------------------------ hecklers
+
+## Keep a pile of pies on a balcony so knocked-out players can throw them.
+var _pie_pile: Array = []
+var pie_hits := {}  # peer -> hits
+
+
+func stock_pies(at: Vector3, n := 4, spread := 3.0) -> void:
+	var live: Array = []
+	for id in _pie_pile:
+		var e = game.entities.get(id)
+		if e != null and is_instance_valid(e):
+			live.append(id)
+	_pie_pile = live
+	while _pie_pile.size() < n:
+		var pie = game.spawn("prop", at + Vector3(randf_range(-spread, spread), 0.4, randf_range(-0.6, 0.6)), {"parts": [
+			{"shape": "cyl", "radius": 0.28, "height": 0.1, "color": Color(0.8, 0.6, 0.3)},
+			{"shape": "cyl", "radius": 0.24, "height": 0.1, "offset": Vector3(0, 0.08, 0), "color": Color(1, 0.97, 0.9), "nocol": true},
+		], "mass": 1.5, "fragility": 0.0, "splat": true, "name": "", "bounce": 0.0})
+		_pie_pile.append(pie.eid)
+
+
+func count_pie_hit(prop, body) -> void:
+	if not body.has_meta("is_player"):
+		return
+	var who: int = prop.get_meta("last_toucher", 0)
+	if who != 0 and who != body.peer_id:
+		pie_hits[who] = pie_hits.get(who, 0) + 1
+		game.announce("%s got pied by %s" % [body.pname, pname_of(who)])
+
+
+# ------------------------------------------------------------------ in-mode lab (headless tests)
+## A mode can script the host player: lab_run([[secs, Vector2 move, buttons, label], ...]).
+## Each tick lab_tick() feeds the inputs and returns the current label ("" when done).
+
+var lab_tl: Array = []
+var lab_m := {}
+var _lab_i := 0
+var _lab_t := 0.0
+
+
+func lab_run(tl: Array) -> void:
+	lab_tl = tl
+	_lab_i = 0
+	_lab_t = 0.0
+
+
+func lab_tick(dt: float) -> String:
+	if lab_tl.is_empty():
+		return ""
+	if _lab_i >= lab_tl.size():
+		lab_report()
+		return ""
+	var st: Array = lab_tl[_lab_i]
+	game.inputs[1] = {"m": st[1], "b": st[2]}
+	_lab_t += dt
+	if _lab_t >= st[0]:
+		_lab_i += 1
+		_lab_t = 0.0
+	return st[3]
+
+
+func lab_report() -> void:
+	for k in lab_m.keys():
+		if str(k).begins_with("_"):
+			lab_m.erase(k)
+		elif lab_m[k] is float:
+			lab_m[k] = snappedf(lab_m[k], 0.01)
+	print("LAB %s %s" % [Net.lab, JSON.stringify(lab_m)])
+	lab_tl = []
+	game.get_tree().quit()

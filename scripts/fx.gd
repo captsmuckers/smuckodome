@@ -25,6 +25,18 @@ static func spawn(parent: Node, kind: String, pos: Vector3, size := 1.0) -> void
 			color = Color(0.75, 0.75, 0.8, 0.9)
 			grow = 1.2
 			life = 0.3
+		"splat":
+			color = Color(1.0, 0.95, 0.85, 0.95)
+			grow = 2.2
+			life = 0.35
+		"fire":
+			color = Color(1.0, 0.4, 0.05, 0.8)
+			grow = 3.0
+			life = 0.5
+		"steam":
+			color = Color(0.85, 0.85, 0.9, 0.6)
+			grow = 3.5
+			life = 0.6
 		"splash":
 			color = Color(0.4, 0.7, 1.0, 0.8)
 			grow = 3.0

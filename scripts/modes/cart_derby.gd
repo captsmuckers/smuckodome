@@ -2,6 +2,8 @@ extends "res://scripts/modes/mode.gd"
 ## Shopping cart demolition derby on a parking garage roof.
 ## Steer toward where you point. Jump = boost, Slap = ram lunge, Use = hop out / hop in.
 ## Hard crashes throw you out of your cart. Fall off the roof = lose a life.
+## The one free-for-all brawl. Spare rides alternate carts and heavy mowers (Mower Sumo).
+## Wrecked players heckle from the balcony with pies.
 
 const LIVES := 3
 const HALF := 13.0
@@ -10,6 +12,8 @@ const BALCONY := Vector3(0, 3.0, -19.0)
 var _begun := false
 var started_with := 0
 var _spare_t := 0.0
+var _spares := 0
+var _pie_t := 0.0
 
 
 func _init() -> void:
@@ -45,7 +49,8 @@ func build_static() -> void:
 	# Wrecked-carts balcony
 	Build.box(self, Vector3(10, 0.4, 3), BALCONY + Vector3(0, -0.2, 0), concrete)
 	Build.box(self, Vector3(10, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.45), Color(0.6, 0.6, 0.6))
-	Build.label(self, "WRECKED", BALCONY + Vector3(0, 2.4, -0.5), 64, Color(1, 0.5, 0.3))
+	Build.label(self, "WRECKED\n(throw pies!)", BALCONY + Vector3(0, 2.6, -0.5), 56, Color(1, 0.5, 0.3))
+	Build.barrier(self, Vector3(10, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.6))
 	Build.label(self, "LEVEL 5 - ROOF", Vector3(0, 4.5, -HALF), 72, Color(1, 0.9, 0.3))
 
 
@@ -57,7 +62,7 @@ func server_start() -> void:
 		game.spawn("prop", Vector3(9.0 + (i % 2) * 0.6, 0.3 + (i / 2) * 0.55, -9.0), {
 			"size": Vector3(0.5, 0.5, 0.5), "mass": 5.0, "fragility": 0.0, "color": Color(0.7, 0.55, 0.35)})
 	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, 0.8), Vector3(-10, 0.7, 10)), {"kind": "cart"})
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -0.8), Vector3(10, 0.7, 10)), {"kind": "cart"})
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -0.8), Vector3(10, 0.7, 10)), {"kind": "mower"})
 
 
 func _face_center(pos: Vector3) -> float:
@@ -112,7 +117,13 @@ func server_tick(dt: float) -> void:
 		if empty < 2:
 			var a := randf() * TAU
 			var pos := Vector3(cos(a) * 6.0, 2.0, sin(a) * 6.0)
-			game.spawn("vehicle", Transform3D(Basis(Vector3.UP, _face_center(pos)), pos), {"kind": "cart"})
+			_spares += 1
+			game.spawn("vehicle", Transform3D(Basis(Vector3.UP, _face_center(pos)), pos), {"kind": "mower" if _spares % 2 == 0 else "cart"})
+	_pie_t -= dt
+	if _pie_t <= 0.0:
+		_pie_t = 2.5
+		if alive_count() < started_with:
+			stock_pies(BALCONY + Vector3(0, 0.1, 0.4), 5, 4.0)
 
 
 func is_over() -> bool:
@@ -123,6 +134,13 @@ func is_over() -> bool:
 	if started_with >= 2:
 		return alive_count() <= 1
 	return alive_count() == 0
+
+
+func on_splat(prop, body) -> void:
+	if body.has_meta("is_vehicle") and body.driver != null:
+		count_pie_hit(prop, body.driver)
+	else:
+		count_pie_hit(prop, body)
 
 
 func hud() -> Dictionary:
@@ -140,4 +158,8 @@ func results_text() -> String:
 		lines.append("")
 	lines.append("Lives left:")
 	lines.append_array(ranking(lives))
+	if not pie_hits.is_empty():
+		var best := top_of(pie_hits)
+		lines.append("")
+		lines.append("Best heckler: %s (%d pies)" % [pname_of(best), pie_hits[best]])
 	return "\n".join(PackedStringArray(lines))
