@@ -4,7 +4,7 @@ name: YARD SALE
 type: Free-for-all
 quick: true
 effort: S
-status: open
+status: review
 ---
 # Yard Sale (Free-for-all, best of 3)
 
