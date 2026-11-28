@@ -73,13 +73,13 @@ const CARDS := {
 		"team": "Free-for-all",
 	},
 	"hottub": {
-		"goal": "RED tub vs BLUE tub, side by side down the hill. First tub to the bottom wins the run. Best of 3.",
+		"goal": "RED tub vs BLUE tub, side by side down the hill. First tub to the bottom wins the run. Best of 3. A different course every match: MAPLE HILL, STORM DRAIN or THE BACK NINE.",
 		"how": [
 			"Your hat and your tub are your team's colour. One of you is the DRIVER: {drive}, {jump} boost, {slap} rams the other tub.",
 			"Everyone else is CREW: tap {grab} to PADDLE when the bar hits STROKE. The whole crew on the same beat = a huge surge.",
 			"Thrown out? You climb back into your tub after 2 s. The driver changes every run.",
 		],
-		"tip": "{slap} as crew shoves a crewmate overboard. Mutiny is a valid strategy.",
+		"tip": "STORM DRAIN: the RAMP or the PIPE, your call. BACK NINE: stay out of the sand, the pond and the rough. {slap} as crew shoves a crewmate overboard.",
 		"team": "Teams",
 	},
 	"bridge": {
