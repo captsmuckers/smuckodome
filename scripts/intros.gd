@@ -82,13 +82,13 @@ const CARDS := {
 		"team": "Crews",
 	},
 	"bridge": {
-		"goal": "RED vs BLUE: bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",
+		"goal": "RED (left half) vs BLUE (right half): bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",
 		"how": [
-			"Grab junk from the shared pile in the middle ({grab}) and carry it to your lane.",
-			"A ghost shows where it goes: it snaps to your stakes, the pier and your bridge. Green = both ends, solid.",
+			"Grab junk from YOUR pile ({grab}) and carry it to your lane. A ghost shows where it goes: green = both ends, solid.",
 			"{use} tapes it down. Yellow (one end) snaps when someone stands on it. The water keeps rising.",
+			"A wall splits the yard. Every 30 s it drops for 15 s: raid their pile or rip their bridge. Still on their side when it comes back up? Sent home.",
 		],
-		"tip": "Grab THEIR bridge + {use} rips the tape. Then {slap} chucks it in the drain.",
+		"tip": "Wall down: grab THEIR bridge + {use} rips the tape, then {slap} chucks it in the drain.",
 		"team": "Teams",
 	},
 	"fire": {
