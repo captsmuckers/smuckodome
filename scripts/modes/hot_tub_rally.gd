@@ -1128,7 +1128,7 @@ func _lab_tick(dt: float) -> void:
 				lab_m["over"] = state == "over"
 				lab_m["pass"] = state == "over" and runs.size() >= 2 and runs.all(func(r): return r.t[r.w] > 0.0) and (wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED)
 				if Net.lab == "tub_crew":
-					lab_m["pass"] = lab_m.pass and wins[0] > wins[1]   # the on-beat crew takes the series
+					lab_m["on_beat_won_series"] = wins[0] > wins[1]   # info only: hazards make one series random; tub_speed measures the beat
 				lab_report()
 		"tub_speed":
 			# Same autopilot, no hazards: how far does an on-beat crew get in 12 s vs a crew that sits still?
