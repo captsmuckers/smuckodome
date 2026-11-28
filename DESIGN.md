@@ -46,11 +46,14 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** Employee of the Month, FIRED.
 
 ### 2. Elevator of Doom (balance, co-op)
-- **Goal:** ride the open platform down 20 floors. Everyone who survives gets paid.
-- **Needs two:** the platform tilts toward the group's centre of weight, so people have to spread out and counter-balance. One person running to grab a railing tips the whole group.
-- **Events:** bees, piano, earthquake, mariachi band, greased floor, no railings, bowling balls, and **OVERWEIGHT** (tilt doubled).
-- **Out players:** the balcony has pies to throw at the survivors.
-- **Awards:** survivors, the heckler with the most pie hits.
+- **Goal:** ride the open platform down 10 floors (about 72 s). Everyone still on it when it lands gets paid.
+- **Pace:** floors get shorter (8.6 s down to 5.4 s) and the shaft scrolls faster every floor. The last floor is a 3 s free fall (low gravity, the platform swinging) that ends in a SLAM.
+- **Needs two:** the platform tilts hard toward the group's centre of weight (12° per player-metre, up to 26°) and riders slide downhill, so the crew has to spread out and counter-balance. Run to one side and everyone slides after you.
+- **Shrinking floor:** the floor is 16 tiles. From floor 8 a tile cracks every floor (often one somebody is standing on): it turns brown, wobbles and sags for 1.8 s, then drops. 8 tiles are left at the bottom.
+- **Events:** one per floor, two at once from floor 5: bees, piano, tilt, earthquake, mariachi band, greased floor (the lean halves while it lasts), no railings, bowling balls, OVERWEIGHT (tilt doubled), FRIDGE DELIVERY (120 kg lands on one edge: push it off or balance it) and WIND (gusts push everyone one way). At floor 5 one railing drops for good.
+- **Out players:** the balcony has pies to throw at the survivors (aimed throws).
+- **Awards:** survivors (win), Counterweight (most time on the light side balancing the crowd), heckler with the most pie hits, and First off the elevator (shame).
+- **Lab:** `elev_tilt` (lean from one rider at the edge, a crowd with no rails), `elev_tiles` (a crack drops the rider standing on it), `elev_run` (a full round with simple balancing bots).
 
 ### 3. Bomb Squad (throw/dunk, co-op)
 - **Goal:** bombs keep dropping into a backyard birthday party. A **PARTY meter** (top-left, 100%) is the whole game: survive 2 minutes with it above 0. Blasts on the deck drain it (base 5), more for every guest launched (+3) and a lot near the house (up to +12). Dunks top it up (+2, +3 more for a **SWISH**: a lob from 6 m or farther). Meter at 0 = PARTY OVER, the round ends early. Solo drains are 20% gentler.
