@@ -1551,7 +1551,7 @@ func _lab_jump(dt: float) -> void:
 		for k in 2:
 			var r: Dictionary = racers[k]
 			var f: Vector2 = ((sc.pts[0] as Vector2) - start).normalized()
-			var at := start + Vector2(-f.y, f.x) * (k * 2.0 - 1.0) * 1.5
+			var at := start + Vector2(-f.y, f.x) * (k * 2.0 - 1.0) * 1.5 - f * (k * 8.0)   # one behind the other: no bumping
 			reset_prop(r.kart, T.g3(at, 0.9))
 			r.kart.global_transform = Transform3D(Basis(Vector3.UP, T.yaw_of(f)), T.g3(at, 0.9))
 			r.route = [start] + sc.pts + [T.wp[sc.to], T.wp[sc.to + 1]]

@@ -16,6 +16,10 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	var files: Array = []
 	_walk("res://", files)
+	# Imported assets: changed models/textures/sounds keep their file names, and friends' .exes already
+	# hold imports of the OLD versions. Shipping the .import files plus .godot/imported makes the update
+	# win (without them a re-imported character or recoloured texture would silently stay old).
+	_walk_imported("res://.godot/imported", files)
 	for extra in ["res://.godot/uid_cache.bin", "res://.godot/global_script_class_cache.cfg"]:
 		if FileAccess.file_exists(extra):
 			files.append(extra)
@@ -57,5 +61,16 @@ func _walk(dir: String, out: Array) -> void:
 		if not (dir == "res://" and SKIP_DIRS.has(sub)):   # top-level only (scripts/server is game code)
 			_walk(dir.path_join(sub), out)
 	for fn in d.get_files():
-		if fn.ends_with(".glb") or (fn.ends_with(".png") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".ogg") or fn.ends_with(".gd") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
+		if (fn.ends_with(".import") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games") or dir.begins_with("res://audio"))) or fn.ends_with(".glb") or (fn.ends_with(".png") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".ogg") or fn.ends_with(".gd") or fn.ends_with(".gdshader") or fn.ends_with(".gdshaderinc") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
 			out.append(dir.path_join(fn))
+
+
+
+func _walk_imported(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	for fn in d.get_files():
+		if fn.ends_with(".md5"):
+			continue   # editor bookkeeping only
+		out.append(dir.path_join(fn))
