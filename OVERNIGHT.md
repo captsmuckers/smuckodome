@@ -32,7 +32,11 @@ Live on GitHub. Restart start-server.bat on the server to pull it. Friends' game
   their name on the HUD; round results were shown twice.
 - Hot Tub Rally now has 3 courses that rotate each match: Maple Hill Drive (stuck spots fixed), Storm Drain Run
   (creek with a jump, a ramp/pipe split and banked hairpins), The Back Nine (golf course: sand traps, pond, carts).
-- In progress: text + voice chat (push-to-talk, proximity, team voice), voice effects, a "Watch bots" spectator mode.
+- **Text + voice chat:** Enter chat, Y team chat, hold T to talk (proximity 3D voice, team-only option), Settings > Voice.
+- **Watch Bots:** main menu > Watch Bots (pick a game + 2-12 bots) or `tools/watch.sh [mode] [bots]`; "Watch only"
+  to spectate friends. Q/E cycle players, F free camera.
+- Prompts/hints switch live between keyboard/mouse and controller wording; Settings tabs no longer overflow.
+- In progress: voice effects, Prop Hunt, lobby toys (karts, balloons, courts...), 6 design docs in docs/designs/.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
