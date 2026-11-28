@@ -119,6 +119,31 @@ var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
 
 
+## Kenney models drawn over each vehicle's physics shapes: [model, yaw]
+const LOOKS := {"mower": ["car/tractor", 180.0], "chair": ["furniture/chairDesk", 180.0],
+	"tub": ["furniture/bathtub", 90.0], "hottub": ["furniture/bathtub", 90.0], "towtruck": ["car/truck", 180.0]}
+const Models = preload("res://scripts/models.gd")
+
+
+func _use_model(meshes: Array) -> void:
+	if not LOOKS.has(kind) or meshes.is_empty():
+		return
+	var box := AABB()
+	var first := true
+	for mi in meshes:
+		var m := mi as MeshInstance3D
+		var b := m.transform * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var yaw: float = LOOKS[kind][1]
+	var fit := box.size
+	if absf(fmod(yaw, 180.0)) > 45.0:
+		fit = Vector3(fit.z, fit.y, fit.x)
+	if Models.place(self, LOOKS[kind][0], Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, true) != null:
+		for mi in meshes:
+			mi.visible = false
+
+
 func setup(d: Dictionary) -> void:
 	data = d
 	kind = d.get("kind", "cart")
@@ -145,9 +170,11 @@ func setup(d: Dictionary) -> void:
 	var parts: Array = p["parts"].duplicate(true)
 	if d.has("color"):
 		parts[0]["color"] = d["color"]
-	Build.add_parts(self, parts, not Net.dedicated)
+	var meshes := Build.add_parts(self, parts, not Net.dedicated)
 	radius = Build.parts_radius(parts)
 	set_meta("is_vehicle", true)
+	if not Net.dedicated and not d.get("plain", false):
+		_use_model(meshes)
 
 
 func make_puppet() -> void:

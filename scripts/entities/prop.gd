@@ -39,6 +39,8 @@ var _armed := false
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 var _model: Node3D = null
+var _extra: Array = []      # extra models (e.g. Grandma sitting in her recliner)
+var _walker := false        # character model that walks when it moves
 
 
 ## Draw a Kenney model in place of the primitive shapes, stretched to the same bounding box
@@ -56,12 +58,22 @@ func _use_model(name: String, yaw: float, uniform: bool) -> void:
 	var fit := box.size
 	if absf(fmod(yaw, 180.0)) > 45.0:
 		fit = Vector3(fit.z, fit.y, fit.x)
+	if name.begins_with("characters/"):
+		fit = Vector3(0, box.size.y * 1.15, 0)   # people: as tall as the prop, whatever their width
 	var h := Models.place(self, name, Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, not uniform)
 	if h == null:
 		return
 	_model = h
 	for mi in _meshes:
 		mi.visible = false
+	if Models.play(h, "idle") != null and ai != "":
+		_walker = true
+	for e in data.get("extra", []):
+		var x := Models.place(self, str(e.name), e.get("pos", Vector3.ZERO), Vector3(0, float(e.get("h", 1.0)), 0), float(e.get("yaw", 0.0)))
+		if x != null:
+			_extra.append(x)
+			if e.has("anim"):
+				Models.play(x, str(e.anim))
 
 
 func setup(d: Dictionary) -> void:
@@ -149,6 +161,8 @@ func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
 
 func _physics_process(dt: float) -> void:
 	_sound_tick(dt, 3.5, mass)
+	if _walker:
+		Models.play(_model, "walk" if Vector2(_snd_v.x, _snd_v.z).length() > 0.4 else "idle")
 	if puppet:
 		var a := 1.0 - exp(-18.0 * dt)
 		global_position = global_position.lerp(_tgt_pos, a)
@@ -291,6 +305,9 @@ func _update_visual() -> void:
 		return
 	var hp: int = (net_flags & 255) if puppet else int(round(health * 100.0))
 	var st: int = (net_flags >> 8) if puppet else state
+	if not _extra.is_empty() and st != _shown_state:
+		for x in _extra:
+			Models.play(x, "attack-melee-right" if st == 1 else "sit")
 	if hp != _shown_hp and not _base.is_empty():
 		_shown_hp = hp
 		var dmg := (100 - hp) / 100.0

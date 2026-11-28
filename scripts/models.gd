@@ -113,3 +113,19 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 	# bottom-centre of the model on the holder's origin
 	n.position = -Vector3((b.position.x + b.size.x * 0.5) * s.x, b.position.y * s.y, (b.position.z + b.size.z * 0.5) * s.z)
 	return holder
+
+
+## Play an animation on a placed model (characters); returns its AnimationPlayer or null.
+static func play(node: Node, anim: String, loop := true, blend := 0.2) -> AnimationPlayer:
+	if node == null:
+		return null
+	var aps := node.find_children("*", "AnimationPlayer", true, false)
+	if aps.is_empty():
+		return null
+	var ap: AnimationPlayer = aps[0]
+	if ap.has_animation(anim):
+		if loop:
+			ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+		if ap.current_animation != anim:
+			ap.play(anim, blend)
+	return ap

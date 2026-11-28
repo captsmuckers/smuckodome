@@ -66,9 +66,14 @@ func build_static() -> void:
 	# Cat lady and her carrier
 	Build.box(self, Vector3(2.4, 0.05, 2.4), CAT_LADY + Vector3(0, 0.03, 0), Color(1.0, 0.6, 0.8, 0.6), Vector3.ZERO, false)
 	Build.label(self, "CAT LADY\nbring cats here", CAT_LADY + Vector3(0, 2.6, 0), 52, Color(1, 0.7, 0.9))
-	Build.cyl(self, 0.3, 1.1, CAT_LADY + Vector3(-1.6, 0.55, 0), Color(0.6, 0.4, 0.7))
-	Build.cyl(self, 0.22, 0.4, CAT_LADY + Vector3(-1.6, 1.3, 0), Color(1.0, 0.82, 0.7))
-	Build.cyl(self, 0.26, 0.15, CAT_LADY + Vector3(-1.6, 1.55, 0), Color(0.8, 0.8, 0.85))
+	var lady := Build.model(self, "characters/character-female-b", CAT_LADY + Vector3(-1.6, 0, 0), Vector3(0, 1.7, 0), 90.0)
+	if lady != null:
+		Build.Models.play(lady, "idle")
+		Build.collider(self, Vector3(0.6, 1.7, 0.6), CAT_LADY + Vector3(-1.6, 0.85, 0))
+	else:
+		Build.cyl(self, 0.3, 1.1, CAT_LADY + Vector3(-1.6, 0.55, 0), Color(0.6, 0.4, 0.7))
+		Build.cyl(self, 0.22, 0.4, CAT_LADY + Vector3(-1.6, 1.3, 0), Color(1.0, 0.82, 0.7))
+		Build.cyl(self, 0.26, 0.15, CAT_LADY + Vector3(-1.6, 1.55, 0), Color(0.8, 0.8, 0.85))
 
 
 func server_start() -> void:

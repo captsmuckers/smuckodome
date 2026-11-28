@@ -9,6 +9,7 @@ const POOL_HI := Vector3(3.0, -0.35, 2.5)
 const HOUSE_Z := -HALF
 const HOLD_LIMIT := 2.0
 const GUESTS := ["Uncle Rick", "Aunt Deb", "The Clown", "Birthday Kid", "Neighbor Gary"]
+const GUEST_LOOKS := ["character-male-f", "character-female-e", "character-male-c", "character-female-a", "character-male-a"]
 const GUEST_COLORS := [Color(0.3, 0.5, 0.3), Color(0.8, 0.3, 0.6), Color(1, 1, 1), Color(0.3, 0.7, 1), Color(0.6, 0.5, 0.3)]
 
 var bombs := {}        # entity id -> fuse seconds left
@@ -77,7 +78,7 @@ func server_start() -> void:
 			{"shape": "sphere", "radius": 0.25, "offset": Vector3(0, 0.75, 0), "color": Color(1.0, 0.82, 0.7)},
 			{"shape": "cyl", "radius": 0.12, "height": 0.35, "offset": Vector3(0, 1.1, 0), "color": Color(1, 0.3, 0.6), "nocol": true},
 		], "mass": 50.0, "fragility": 0.0, "ai": "wander", "home": home, "name": "", "label_h": 1.6,
-			"status": [GUESTS[i]], "friction": 0.9})
+			"status": [GUESTS[i]], "friction": 0.9, "model": "characters/" + GUEST_LOOKS[i], "model_uniform": true, "model_yaw": 180.0})
 		guests.append(g.eid)
 		guest_home[g.eid] = home
 	for i in 3:

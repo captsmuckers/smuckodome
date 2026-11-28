@@ -2,7 +2,8 @@ extends RefCounted
 ## Display settings (Settings > Video). Saved in user://settings.cfg [video], applied at startup.
 
 const CFG := "user://settings.cfg"
-const DEFAULTS := {"mode": "windowed", "resolution": "1600x900", "vsync": true, "max_fps": 0,
+## Testing default is windowed. For the public release switch "mode" to "borderless" (fullscreen).
+const DEFAULTS := {"mode": "windowed", "resolution": "1920x1080", "vsync": true, "max_fps": 0,
 	"scale": 1.0, "msaa": 2, "shadows": true}
 const MODES := [["windowed", "Windowed"], ["borderless", "Borderless fullscreen"], ["fullscreen", "Fullscreen"]]
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
@@ -32,20 +33,27 @@ static func apply(tree: SceneTree) -> void:
 	var mode := str(get_value("mode"))
 	match mode:
 		"fullscreen":
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			vp.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
 		"borderless":
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			vp.mode = Window.MODE_FULLSCREEN
 		_:
-			if DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			if vp.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+				vp.mode = Window.MODE_WINDOWED
 			var r := str(get_value("resolution")).split("x")
-			if r.size() == 2 and not OS.get_cmdline_args().has("--resolution"):
+			var shot := false   # screenshot/test runs keep the size they were given
+			for a in OS.get_cmdline_user_args():
+				if a.begins_with("--screenshot") or a.begins_with("--menu-test") or a == "--bot":
+					shot = true
+			if r.size() == 2 and not shot:
 				var want := Vector2i(int(r[0]), int(r[1]))
 				var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 				want = want.min(screen.size)
-				if DisplayServer.window_get_size() != want:
-					DisplayServer.window_set_size(want)
-					DisplayServer.window_set_position(screen.position + (screen.size - want) / 2)
+				# Resize through the root Window (not DisplayServer directly) so the 3D view and UI
+				# resize with it; otherwise the picture stays the old size until the window moves.
+				var win := tree.root
+				if win.size != want:
+					win.size = want
+					win.position = screen.position + (screen.size - want) / 2
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_value("vsync") else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(get_value("max_fps"))
 	vp.scaling_3d_scale = float(get_value("scale"))

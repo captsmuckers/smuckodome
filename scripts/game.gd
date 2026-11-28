@@ -119,7 +119,7 @@ func server_load_mode(id: String) -> void:
 	Net.log_line("Mode: %s" % mode.title)
 	# How-to-play card first: the round waits (players can move around) until it runs out
 	# or everyone presses Jump.
-	if id != "lobby" and Intros.CARDS.has(id) and Net.lab == "" and not Net.short_rounds:
+	if id != "lobby" and Intros.CARDS.has(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
 		_state = "intro"
 		_intro_t = INTRO_TIME
 		_ready_set.clear()
@@ -303,6 +303,11 @@ func _physics_process(dt: float) -> void:
 
 
 const INTRO_TIME := 14.0
+var _shot_cam: Array = (func():
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam="):
+			return Array(a.substr(6).split_floats(","))
+	return []).call()
 var _intro_t := 0.0
 var _ready_set := {}
 var _intro_prev := {}
@@ -412,6 +417,10 @@ func _process(dt: float) -> void:
 	if Net.debug:
 		_debug_status(dt)
 	if cam == null or mode == null:
+		return
+	if _shot_cam.size() == 6:   # --cam=x,y,z,tx,ty,tz (screenshots)
+		cam.global_position = Vector3(_shot_cam[0], _shot_cam[1], _shot_cam[2])
+		cam.look_at(Vector3(_shot_cam[3], _shot_cam[4], _shot_cam[5]), Vector3.UP)
 		return
 	var focus: Vector3 = mode.cam_focus
 	var mp := multiplayer.multiplayer_peer

@@ -76,6 +76,11 @@ func _ready() -> void:
 			print("MODEL %s err=%d size=%s anims=%s" % [path.get_file(), err, aabb.size, names])
 		get_tree().quit()
 		return
+	if opts.has("video-check"):   # dev: does the view follow the window after apply()?
+		await get_tree().create_timer(1.0).timeout
+		print("VIDEO window=%s root=%s visible_rect=%s mode=%d" % [DisplayServer.window_get_size(), get_tree().root.size, get_viewport().get_visible_rect().size, get_tree().root.mode])
+		get_tree().quit()
+		return
 	if opts.has("controls-check"):   # dev: rebind -> InputMap -> reset
 		Controls.rebind("jump", "k:%d" % KEY_J)
 		var has_j := false

@@ -131,7 +131,9 @@ func server_start() -> void:
 		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.02, 0.08), "color": Color(1.0, 0.82, 0.7), "nocol": true},
 		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.1, 0.16), "color": Color(0.85, 0.85, 0.88), "nocol": true},
 	], "mass": 75.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5,
-		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"]})
+		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"],
+		"model": "furniture/loungeChair", "model_yaw": 180.0,
+		"extra": [{"name": "characters/character-female-f", "pos": Vector3(0, 0.0, 0.0), "h": 1.45, "yaw": 180.0, "anim": "sit"}]})
 	grandma_id = g.eid
 
 
