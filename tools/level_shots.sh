@@ -19,9 +19,16 @@ cam() {
     *) echo "" ;;
   esac
 }
+# Extra args per mode (the kart card always shows the classic track)
+extra() {
+  case "$1" in
+    kart) echo "--track=court" ;;
+    *) echo "" ;;
+  esac
+}
 for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball}; do
   c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
-  timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca \
+  timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca $(extra "$m") \
     --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"
 done
 # Re-import so the game uses the new pictures (it caches imported textures).
