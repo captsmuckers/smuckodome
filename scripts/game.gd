@@ -517,7 +517,19 @@ func _s_input(m: Vector2, r: Vector2, aim: Vector3, b: int) -> void:
 		inputs[pid] = {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b}
 
 
+## 30 times a second: positions of everything that moved, in chunks that fit one network packet
+## (an unreliable packet bigger than the MTU gets fragmented, and losing any fragment loses all of it).
+## Things that didn't move are skipped, with a full refresh every second so late joiners and lost
+## packets catch up.
+const SNAP_CHUNK := 32          # entities per packet: 32 * 36 bytes + overhead < 1392
+const SNAP_FULL_EVERY := 30     # snapshots between full refreshes
+var _snap_last := {}            # id -> [origin, quat, flags] last sent
+var _snap_n := 0
+
+
 func _send_snapshot() -> void:
+	_snap_n += 1
+	var full := _snap_n % SNAP_FULL_EVERY == 0
 	var ids := PackedInt32Array()
 	var f := PackedFloat32Array()
 	var fl := PackedInt32Array()
@@ -527,11 +539,26 @@ func _send_snapshot() -> void:
 			continue
 		var t: Transform3D = n.global_transform
 		var q := t.basis.get_rotation_quaternion()
+		if not full:
+			var last = _snap_last.get(id)
+			if last != null and int(last[2]) == int(n.net_flags) and (last[0] as Vector3).distance_squared_to(t.origin) < 0.000004 \
+					and absf((last[1] as Quaternion).dot(q)) > 0.99999:
+				continue
+		_snap_last[id] = [t.origin, q, n.net_flags]
 		ids.append(id)
 		fl.append(n.net_flags)
 		f.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
+		if ids.size() >= SNAP_CHUNK:
+			_bcast("_c_snap", [ids, f, fl])
+			ids = PackedInt32Array()
+			f = PackedFloat32Array()
+			fl = PackedInt32Array()
 	if ids.size() > 0:
 		_bcast("_c_snap", [ids, f, fl])
+	if full:
+		for id in _snap_last.keys():
+			if not entities.has(id):
+				_snap_last.erase(id)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
