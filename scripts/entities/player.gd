@@ -666,8 +666,8 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 ## What you can do right now, as a prompt at the bottom of the screen (your own player only).
 func _update_prompt() -> void:
 	var hud = game.hud
-	if hud == null:
-		return
+	if hud == null or hud.blocking():
+		return   # a menu (e.g. the mirror picker) owns the prompt line
 	var k := func(a: String) -> String: return "[%s]" % hud.key_of(a)
 	var parts: Array = []
 	var seated := (net_flags & 16) != 0

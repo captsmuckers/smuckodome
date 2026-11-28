@@ -223,6 +223,9 @@ func _close_picker() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	if g and g.rig:
 		g.rig.override_xf = null
+	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	if me != null and is_instance_valid(me) and me._visual != null:
+		me._visual.rotation = Vector3.ZERO
 
 
 func _pick_step(d: int) -> void:
@@ -254,12 +257,15 @@ func _picker_tick() -> void:
 	if me == null or not is_instance_valid(me):
 		_close_picker()
 		return
-	# Close-up: the camera turns round to look you in the face.
-	var face: Vector3 = me.global_position + Vector3.UP * 0.25
-	var front: Vector3 = -me.global_basis.z
-	front.y = 0.0
-	front = front.normalized() if front.length() > 0.1 else Vector3(0, 0, 1)
-	g.rig.override_xf = Transform3D(Basis(), face + front * 3.8 + Vector3.UP * 0.5).looking_at(face + Vector3.UP * 0.1, Vector3.UP)
+	# Close-up from the booth's open side (never behind the mirror), and your character turns to
+	# face it (only on your screen; the server's body doesn't move).
+	var chest: Vector3 = me.global_position
+	var booth: Vector3 = g.mode.WARDROBE if g.mode.get("WARDROBE") != null else me.global_position
+	var cam_pos: Vector3 = Vector3(chest.x, chest.y + 0.9, booth.z + 4.6)
+	g.rig.override_xf = Transform3D(Basis(), cam_pos).looking_at(chest + Vector3.UP * 0.15, Vector3.UP)
+	if me._visual != null:
+		var d: Vector3 = cam_pos - me.global_position
+		me._visual.global_rotation = Vector3(0, atan2(-d.x, -d.z), 0)
 
 
 # ------------------------------------------------------------------ how-to-play card

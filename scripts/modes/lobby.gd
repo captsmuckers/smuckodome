@@ -85,7 +85,7 @@ func build_static() -> void:
 			Vector3(0, 0.01, 3.0 - i * 2.2), Vector3(0, 0, 2.2), 0.0 if i % 2 == 0 else 180.0)
 	# Wardrobe: stand on the pad, press Use to change your look
 	Build.box(self, Vector3(3.2, 0.08, 3.2), WARDROBE + Vector3(0, 0.04, 0), Color(0.65, 0.4, 0.85))
-	Build.label(self, "MIRROR\nwalk in to change your look", WARDROBE + Vector3(0, 2.7, -1.2), 40, Color(0.95, 0.85, 1.0))
+	Build.label(self, "MIRROR\nchange your look", WARDROBE + Vector3(0, 2.3, -1.4), 28, Color(0.95, 0.85, 1.0))
 	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-1.2, 0, -1.3), Vector3(0, 2.0, 0))
 	Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(0.3, 0.6, -1.55), Vector3(0, 1.8, 0))
 	# Coming-soon board
@@ -124,11 +124,18 @@ func server_start() -> void:
 
 var _board_t := 0.0
 const WARDROBE := Vector3(-5.5, 0, 3.5)
+var _booth_test_done := false
 const Looks = preload("res://scripts/looks.gd")
 var _prev_b := {}
 
 
 func server_tick(dt: float) -> void:
+	if not _booth_test_done and OS.get_cmdline_user_args().has("--in-booth"):   # screenshots
+		var me = game.players_by_peer.get(1)
+		if me != null:
+			_booth_test_done = true
+			respawn(me, WARDROBE + Vector3(0, 1.0, 0.3))
+			me.facing = Vector3(0, 0, -1)
 	_board_t -= dt
 	if _board_t <= 0.0:
 		_board_t = 2.0   # resend now and then so late joiners see it
