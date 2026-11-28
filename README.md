@@ -107,7 +107,7 @@ carry_couch, slap, throw, drive, tape) run in the lab mode. Grab scenarios play 
 camera aim): grab_tap (tap, carry, tap to place at the ghost), place_stack / place_wall (ghost on a crate / in front of a
 wall), throw_tap / throw_full (distance, landing vs the arc's ring), grab_pick (aim picks the right box of 5), catch,
 grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Mode scenarios run inside their mode: hose, hose_up (fires
-put out), molotov (a throw lights a window, a dummy hoses it out), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
+put out), molotov (a throw over the fence lights a window, a dummy hoses it out), fire_wall (nobody crosses the fence), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
 tug (rope stability), siege / siege_solo / siege_ride / siege_aim / siege_bags / siege_toilet / siege_robot (catapult range and aim), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 
 ## Networking
