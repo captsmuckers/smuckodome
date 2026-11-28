@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the tileable surface detail textures in textures/surfaces/ (our own art, CC0).
+"""Makes the tileable surface detail textures in models/surfaces/ (our own art, CC0).
 
 They are soft greyscale "detail" maps (about 0.75..1.0) that Build.mat multiplies with the level's palette
 colour, so one grass texture serves every green and one plank texture every brown. Painted-toy look on
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 N = 256
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "textures", "surfaces")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "surfaces")
 rng = np.random.default_rng(7)
 
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5pp0c6x8nyox"
-path="res://.godot/imported/brick.png-b097e2b07239ae8bb905c1dde483dcd8.ctex"
+uid="uid://cqnkbhjtbkbe6"
+path="res://.godot/imported/tiles.png-dba85e2d870e46f67dab98b102e6f222.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/brick.png"
-dest_files=["res://.godot/imported/brick.png-b097e2b07239ae8bb905c1dde483dcd8.ctex"]
+source_file="res://models/surfaces/tiles.png"
+dest_files=["res://.godot/imported/tiles.png-dba85e2d870e46f67dab98b102e6f222.ctex"]
 
 [params]
 

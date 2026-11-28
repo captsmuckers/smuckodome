@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cgbmx0ggxwmhe"
-path="res://.godot/imported/dirt.png-4e772d11697e70a7d1d3061a1f189577.ctex"
+uid="uid://bc0mkljblefqx"
+path="res://.godot/imported/grain.png-663cd9a2c1f8f2dfdb3b2c7ede90cc79.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/dirt.png"
-dest_files=["res://.godot/imported/dirt.png-4e772d11697e70a7d1d3061a1f189577.ctex"]
+source_file="res://models/surfaces/grain.png"
+dest_files=["res://.godot/imported/grain.png-663cd9a2c1f8f2dfdb3b2c7ede90cc79.ctex"]
 
 [params]
 

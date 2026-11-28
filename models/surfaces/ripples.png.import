@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvp0hsvlg2uts"
-path="res://.godot/imported/paint.png-a6053fe094dd12766d20225bd83e386d.ctex"
+uid="uid://dnkv8olnu8mve"
+path="res://.godot/imported/ripples.png-46859e06d0bc6a93b25f3c7ba865cfac.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/paint.png"
-dest_files=["res://.godot/imported/paint.png-a6053fe094dd12766d20225bd83e386d.ctex"]
+source_file="res://models/surfaces/ripples.png"
+dest_files=["res://.godot/imported/ripples.png-46859e06d0bc6a93b25f3c7ba865cfac.ctex"]
 
 [params]
 

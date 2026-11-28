@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0em8unc4ou08"
-path="res://.godot/imported/tiles.png-ef6ff3d78936bf05298e16c7c1a6783a.ctex"
+uid="uid://y3dsn146hd1l"
+path="res://.godot/imported/asphalt.png-8c8b343b94aa14b8f4a75539519bcacf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/tiles.png"
-dest_files=["res://.godot/imported/tiles.png-ef6ff3d78936bf05298e16c7c1a6783a.ctex"]
+source_file="res://models/surfaces/asphalt.png"
+dest_files=["res://.godot/imported/asphalt.png-8c8b343b94aa14b8f4a75539519bcacf.ctex"]
 
 [params]
 

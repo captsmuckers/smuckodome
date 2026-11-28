@@ -1,4 +1,0 @@
-Surface textures (textures/surfaces/*.png): made for SmuckoDome by tools/gen_surfaces.py (procedural), CC0.
-Shaders (shaders/*.gdshader): written for SmuckoDome, CC0.
-Kenney colormaps in models/*/Textures were recoloured into the game's palette by tools/grade_colormaps.py
-(originals: Kenney, www.kenney.nl, Creative Commons Zero (CC0)).

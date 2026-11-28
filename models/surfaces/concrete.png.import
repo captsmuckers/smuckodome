@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yw66ubj5cocg"
-path="res://.godot/imported/ripples.png-7087e849117f7e300ab1dd148d7f3932.ctex"
+uid="uid://ypohusny11wq"
+path="res://.godot/imported/concrete.png-cc3f9438860c4592ff932388003c4c8e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/ripples.png"
-dest_files=["res://.godot/imported/ripples.png-7087e849117f7e300ab1dd148d7f3932.ctex"]
+source_file="res://models/surfaces/concrete.png"
+dest_files=["res://.godot/imported/concrete.png-cc3f9438860c4592ff932388003c4c8e.ctex"]
 
 [params]
 

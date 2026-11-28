@@ -9,8 +9,9 @@ static var _mats := {}
 # (grass, planks, asphalt, brick, siding...) picked from its colour, mapped in metres (triplanar,
 # object space) so big boxes never stretch and moving props don't swim. Soft two-tone (toon) light +
 # a thin warm ink outline on small/medium things ties them to the Kenney models, which get the same
-# treatment in models.gd. Textures: textures/surfaces (tools/gen_surfaces.py). Physics is untouched.
-const SURF := "res://textures/surfaces/"
+# treatment in models.gd. Textures: models/surfaces (tools/gen_surfaces.py); the two shaders are inline below
+# so content updates (which ship .gd and raw .png only) carry them. Physics is untouched.
+const SURF := "res://models/surfaces/"
 # Semantic colours (same values as Mode.GRASS etc.) -> surface. Anything else is classified by hue.
 const _EXACT := [[Color(0.36, 0.62, 0.28), "grass"], [Color(0.22, 0.22, 0.24), "asphalt"], [Color(0.93, 0.88, 0.78), "siding"],
 	[Color(0.55, 0.38, 0.22), "planks"], [Color(0.32, 0.2, 0.12), "planks"], [Color(0.95, 0.95, 0.95), "paint"],
@@ -45,9 +46,23 @@ static func _style() -> String:
 
 static func surface_tex(n: String) -> Texture2D:
 	if not _tex.has(n):
-		var p := SURF + n + ".png"
-		_tex[n] = load(p) if ResourceLoader.exists(p) else null
+		_tex[n] = png(SURF + n + ".png")
 	return _tex[n]
+
+
+## A texture from a .png: the imported one, or (a content update that arrived without Godot's import
+## files) the raw PNG read straight from the pack, with mipmaps. Null if it isn't there.
+static func png(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		var t = load(path)
+		if t is Texture2D:
+			return t
+	var buf := FileAccess.get_file_as_bytes(path)
+	var img := Image.new()
+	if buf.size() == 0 or img.load_png_from_buffer(buf) != OK:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## Which painted surface a colour gets.
@@ -146,11 +161,72 @@ static func toon(m: BaseMaterial3D) -> void:
 			m.metallic_specular = 0.25
 
 
+static var _shaders := {}
+
+
+static func _shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		_shaders[code] = sh
+	return _shaders[code]
+
+
+const OUTLINE_SHADER := """// Ink outline for the "toy" look (scripts/build.gd ink()). Used as material_overlay: the back faces,
+// pushed out along the normal by an amount that grows with distance, so the line stays about the same
+// width on screen whatever the model's scale. One extra cheap unlit pass per outlined mesh.
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_opaque, shadows_disabled;
+
+uniform vec4 ink : source_color = vec4(0.2, 0.13, 0.11, 1.0);
+uniform float width = 0.0035;
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	float d = clamp(length(CAMERA_POSITION_WORLD - wp), 2.0, 45.0);
+	wp += wn * width * d;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
+}
+
+void fragment() {
+	ALBEDO = ink.rgb;
+}"""
+
+const WATER_SHADER := """// Cartoon water for see-through blue boxes/cylinders (scripts/build.gd water_mat()).
+// Two drifting copies of a soft noise make wobbly light lines; edges get a bit brighter.
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_toon, specular_toon;
+
+uniform vec4 tint : source_color = vec4(0.3, 0.6, 0.95, 0.7);
+uniform sampler2D ripples : hint_default_white, filter_linear_mipmap, repeat_enable;
+
+varying vec3 wpos;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv = wpos.xz * 0.22;
+	float a = texture(ripples, uv + TIME * vec2(0.021, 0.013)).r;
+	float b = texture(ripples, uv * 1.31 + vec2(0.37, 0.11) - TIME * vec2(0.015, 0.024)).r;
+	float x = a + b - 1.0;
+	float lines = (1.0 - smoothstep(0.0, 0.04 + fwidth(x) * 1.5, abs(x))) * clamp(1.0 - fwidth(x) * 6.0, 0.0, 1.0);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float hi = clamp(lines * 0.55 + fres * 0.35, 0.0, 1.0);
+	ALBEDO = mix(tint.rgb, vec3(0.9, 0.97, 1.0), hi);
+	ALPHA = mix(tint.a, 0.95, hi);
+	ROUGHNESS = 0.35;
+	SPECULAR = 0.5;
+}"""
+
+
 ## The ink outline (material_overlay; constant-ish pixel width at any model scale).
 static func outline_mat() -> ShaderMaterial:
 	if _outline == null:
 		_outline = ShaderMaterial.new()
-		_outline.shader = load("res://shaders/outline.gdshader")
+		_outline.shader = _shader(OUTLINE_SHADER)
 	return _outline
 
 
@@ -166,7 +242,7 @@ static func water_mat(c: Color) -> Material:
 	var k := c.to_html()
 	if not _water.has(k):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/water.gdshader")
+		m.shader = _shader(WATER_SHADER)
 		var g := grade(c)
 		m.set_shader_parameter("tint", Color(g.r, g.g, g.b, clampf(c.a + 0.1, 0.5, 0.9)))
 		m.set_shader_parameter("ripples", surface_tex("ripples"))

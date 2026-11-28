@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdwtd06uisfuj"
-path="res://.godot/imported/leaves.png-e1cbc4779834e5648d3aff33b4d705c6.ctex"
+uid="uid://b84qfnwnm2ft3"
+path="res://.godot/imported/planks.png-2b32ad2889fa4c9a3d12f680c8f38020.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/leaves.png"
-dest_files=["res://.godot/imported/leaves.png-e1cbc4779834e5648d3aff33b4d705c6.ctex"]
+source_file="res://models/surfaces/planks.png"
+dest_files=["res://.godot/imported/planks.png-2b32ad2889fa4c9a3d12f680c8f38020.ctex"]
 
 [params]
 

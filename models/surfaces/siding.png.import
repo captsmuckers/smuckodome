@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b163s0pwbw2qs"
-path="res://.godot/imported/siding.png-22165804e52e17b654b445668b948500.ctex"
+uid="uid://dqx8g6irullt8"
+path="res://.godot/imported/siding.png-3c8d36c358d7824fd133a3db1068c3b0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/siding.png"
-dest_files=["res://.godot/imported/siding.png-22165804e52e17b654b445668b948500.ctex"]
+source_file="res://models/surfaces/siding.png"
+dest_files=["res://.godot/imported/siding.png-3c8d36c358d7824fd133a3db1068c3b0.ctex"]
 
 [params]
 

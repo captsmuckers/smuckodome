@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5w7p05dtgbms"
-path="res://.godot/imported/grain.png-84eb07de17ac86a982682507ef845dcf.ctex"
+uid="uid://cqxq5lnsofuxb"
+path="res://.godot/imported/brick.png-75ed5fb4f2e193a3a1d4f7994b500cf2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/surfaces/grain.png"
-dest_files=["res://.godot/imported/grain.png-84eb07de17ac86a982682507ef845dcf.ctex"]
+source_file="res://models/surfaces/brick.png"
+dest_files=["res://.godot/imported/brick.png-75ed5fb4f2e193a3a1d4f7994b500cf2.ctex"]
 
 [params]
 
