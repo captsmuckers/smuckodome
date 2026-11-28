@@ -119,6 +119,12 @@ Formats:
 - **1 vs All**: all 3 rounds are always played, so everyone gets a turn at being IT. If the clock
   runs out, the crowd wins by default; the IT has to *do* something to win (`end_round(it_ids())`).
 
+## Textures and images (important)
+Content updates ship your folder's raw `.png` files, but not Godot's imported versions. `load("res://games/<id>/x.png")`
+works on your machine (the editor imported it) and fails on everyone else's. Load images with a fallback that reads the
+raw PNG (`FileAccess.get_file_as_bytes` + `Image.load_png_from_buffer` + `ImageTexture.create_from_image`); see
+`atlas()` in `games/blackjack/game.gd`. 3D models (`.glb`) are fine: `scripts/models.gd` already falls back.
+
 ## Building the world
 
 Everything is built in code. Look at `games/_template/game.gd` and the built-in modes in
@@ -132,8 +138,16 @@ Build.fence_wall(self, size, pos)                  # wooden fence that also bloc
 Build.surround(self, center, Vector2(half_x, half_z), seed)   # houses + trees around your yard
 Build.model(self, "furniture/loungeSofa", pos, fit_size, yaw) # a Kenney model (looks only)
 Build.collider(self, size, pos, yaw)               # invisible blocker to go with a model
-Build.label(self, "TEXT", pos, 64, color)          # floating sign
+Build.board(self, "TEXT", ground_pos, yaw)        # a real sign: board on posts, text on both faces
+Build.banner(self, "RED BASE", ground_pos, team_color, yaw)   # team-coloured board on tall poles
+Build.paint(self, "TEXT", pos, 96, color)          # text painted flat on the ground
+Build.hint(self, "how-to text", pos)               # small floating text, only when you're close
 ```
+Avoid big floating `Build.label` billboards: a field of text hanging in the air looks cheap. Name places with
+a board or ground paint, explain things on the how-to-play card, and keep floating text for short hints that
+only show up close. Prop `"status"` text is shown small and only up close too; a later state with a "!" in it
+(an alarm like "!! BOOM SOON !!") shows from anywhere. `"status_far": true` always shows it,
+`"status_near": 25.0` changes the distance.
 Models: `models/<kit>/<name>.glb` (kits: furniture, suburban, food, nature, car, holiday, survival...).
 The physics shape is always simple boxes and cylinders, and the model only sits on top.
 

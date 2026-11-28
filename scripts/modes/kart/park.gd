@@ -399,7 +399,7 @@ func _build_trail() -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_drape_ribbon(st, _miters(pts, sc.w * 0.5, false), 0.1, DIRT, false)
 		_mesh(st)
-	Build.label(m, "BMX TRAIL\n(bikes only)", g3(pts[0] + Vector2(-5, 2), 2.6), 44, Color(1, 0.8, 0.5))
+	Build.hint(m, "BMX TRAIL\n(bikes only)", g3(pts[0] + Vector2(-5, 2), 2.6), 44, Color(1, 0.8, 0.5), 35.0)
 
 
 func _build_jump() -> void:
@@ -411,7 +411,7 @@ func _build_jump() -> void:
 	Build.ramp(m, 6.0, 6.0, top_y - base_y, Vector3((base.x + RAMP_TOP.x) * 0.5, (base_y + top_y) * 0.5 - 0.1, (base.y + RAMP_TOP.y) * 0.5), yaw, Color(0.78, 0.62, 0.4))
 	# a solid block under the lip (kept below the ramp surface) so you can't drive under it
 	Build.box(m, Vector3(6.0, top_y - y + 0.2, 0.6), Vector3(RAMP_TOP.x, (top_y + y) * 0.5 - 0.5, RAMP_TOP.y) - w3(JUMP_DIR * 0.6), DARK_WOOD, Vector3(0, yaw, 0))
-	Build.label(m, "DUCK POND JUMP\nboost or swim", Vector3(base.x + 5.0, y + 3.2, base.y), 48, Color(0.6, 0.9, 1))
+	Build.hint(m, "DUCK POND JUMP\nboost or swim", Vector3(base.x + 5.0, y + 3.2, base.y), 48, Color(0.6, 0.9, 1), 35.0)
 	# lily pads and ducks (visual)
 	for k in 5:
 		var a := k * 1.3
@@ -452,9 +452,9 @@ func _build_scenery() -> void:
 	for k in 3:
 		Build.model(m, "holiday/bench", g3(lk + Vector2(k * 3.0 - 3.0, -2.0)), Vector3(2.0, 0, 0), 180.0)
 	Build.cyl(m, 0.08, 1.3, g3(lk + Vector2(5, 0), 0.65), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
-	Build.label(m, "LOOKOUT POINT", g3(lk, 3.5), 56, Color(1, 1, 0.7))
+	Build.hint(m, "LOOKOUT POINT", g3(lk, 3.5), 56, Color(1, 1, 0.7), 35.0)
 	# Sledding Hill sign
-	Build.label(m, "SLEDDING HILL\n(no sleds in summer)", g3(Vector2(88, -118), 3.0), 48, Color(0.8, 0.95, 1))
+	Build.hint(m, "SLEDDING HILL\n(no sleds in summer)", g3(Vector2(88, -118), 3.0), 48, Color(0.8, 0.95, 1), 35.0)
 	# Playground by the pond: swings and a slide (solid)
 	var pg := Vector2(50, 52)
 	for x in [-2.0, 2.0]:
@@ -463,7 +463,7 @@ func _build_scenery() -> void:
 	Build.box(m, Vector3(4.3, 0.15, 0.15), g3(pg, 2.6), Color(0.9, 0.3, 0.2), Vector3.ZERO, false)
 	Build.box(m, Vector3(1.2, 2.0, 1.2), g3(pg + Vector2(7, 0), 1.0), Color(0.3, 0.6, 0.95))
 	Build.ramp(m, 1.0, 3.0, 2.0, g3(pg + Vector2(7, 2.6), 1.0), 180.0, Color(0.95, 0.8, 0.2))
-	Build.label(m, "PLAYGROUND", g3(pg, 3.6), 48, Color(1, 0.9, 0.5))
+	Build.hint(m, "PLAYGROUND", g3(pg, 3.6), 48, Color(1, 0.9, 0.5), 35.0)
 	# The bandstand inside the last hairpin
 	var bs := Vector2(16, 46)
 	Build.cyl(m, 3.2, 0.6, g3(bs, 0.3), Color(0.92, 0.9, 0.85))
@@ -471,9 +471,9 @@ func _build_scenery() -> void:
 		var a := k * TAU / 6.0
 		Build.cyl(m, 0.12, 2.6, g3(bs + Vector2(cos(a), sin(a)) * 2.8, 1.9), WHITE, Vector3.ZERO, false)
 	Build.cyl(m, 3.5, 0.3, g3(bs, 3.3), Color(0.75, 0.25, 0.2), Vector3.ZERO, false)
-	Build.label(m, "BANDSTAND", g3(bs, 4.6), 48, Color(1, 0.9, 0.9))
-	Build.label(m, "PINECONE PARK\nest. 1962", g3(Vector2(-10, -20), 3.0), 56, Color(0.8, 1, 0.7))
-	Build.label(m, "SWITCHBACKS\ndrift 'em", g3(Vector2(-84, -90), 3.0), 48, Color(1, 0.85, 0.5))
+	Build.hint(m, "BANDSTAND", g3(bs, 4.6), 48, Color(1, 0.9, 0.9), 35.0)
+	Build.hint(m, "PINECONE PARK\nest. 1962", g3(Vector2(-10, -20), 3.0), 56, Color(0.8, 1, 0.7), 35.0)
+	Build.hint(m, "SWITCHBACKS\ndrift 'em", g3(Vector2(-84, -90), 3.0), 48, Color(1, 0.85, 0.5), 35.0)
 
 
 # ------------------------------------------------------------------ server

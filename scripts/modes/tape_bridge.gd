@@ -220,19 +220,16 @@ func build_static() -> void:
 	# The wall itself is a server entity (it moves); here: the slot it sinks into, painted hazard yellow.
 	for s in [1.0, -1.0]:
 		Build.box(self, Vector3(WALL_THICK + 0.3, 0.02, 10), Vector3(0, 0.01, s * (CANAL + 5)), Color(0.95, 0.8, 0.1), Vector3.ZERO, false)
-	Build.label(self, "STORM DRAIN\n(it's filling up)", Vector3(-1.9, 0.6, 0), 40, Color(0.8, 0.95, 1.0))
-	Build.label(self, "STORM DRAIN\n(it's filling up)", Vector3(1.9, 0.6, 0), 40, Color(0.8, 0.95, 1.0))
 	for t in 2:
 		var c: Color = TEAM_COLORS[t]
 		var zc := _zone(t)
 		Build.box(self, Vector3(ZONE_HALF.x * 2, 0.02, ZONE_HALF.z * 2), zc + Vector3(0, 0.01, 0), Color(c.r, c.g, c.b, 0.45), Vector3.ZERO, false)
-		Build.label(self, "%s BBQ\ngrill + cooler here" % TEAM_NAMES[t], zc + Vector3(0, 2.6, -1.0), 52, c.lightened(0.3))
+		Build.board(self, "%s BBQ\ngrill + cooler here" % TEAM_NAMES[t], zc + Vector3(0, 0, -2.3), 0.0, 44, Color(1, 1, 1), c.darkened(0.1), 1.1)
 		Build.model(self, "furniture/table", zc + Vector3(0, 0, -1.4), Vector3(1.8, 0.8, 0.9))
 		Build.model(self, "food/burger", zc + Vector3(-0.4, 0.8, -1.4), Vector3(0.3, 0.2, 0.3))
 		Build.model(self, "food/hot-dog", zc + Vector3(0.4, 0.8, -1.4), Vector3(0.3, 0.15, 0.3))
-		Build.label(self, "%s TEAM\nbuild here" % TEAM_NAMES[t], Vector3(LANES[t], 2.4, CANAL + 1.2), 60, c.lightened(0.2))
-		Build.label(self, "%s JUNK" % TEAM_NAMES[t], Vector3(_pile_x(t), 1.6, CANAL + 3.0), 44, c.lightened(0.45))
-		Build.label(self, "%s SIDE" % TEAM_NAMES[t], Vector3(signf(LANES[t]) * 7.5, 0.5, CANAL + 9.3), 64, c)
+		Build.paint(self, "%s TEAM\nbuild here" % TEAM_NAMES[t], Vector3(LANES[t], 0.02, CANAL + 1.4), 64, c.lightened(0.2))
+		Build.paint(self, "%s SIDE" % TEAM_NAMES[t], Vector3(signf(LANES[t]) * 7.5, 0.02, CANAL + 7.5), 110, c)
 	var n0 := get_child_count()
 	Build.surround(self, Vector3(0, 0, 0), Vector2(15, 13.5), 15, "nwe")
 	# surround()'s first child is its big decorative ground plane: sink it so it doesn't cover the drain.

@@ -125,13 +125,27 @@ func setup(d: Dictionary) -> void:
 			var mt: StandardMaterial3D = mi.material_override.duplicate()
 			mi.material_override = mt
 			_base.append(mt.albedo_color)
-		_label = Build.label(self, "", Vector3.ZERO, 22, Color(1, 1, 0.8, 0.85))
-		_label.outline_size = 8
+		# Price tags only show up close (and never right in the camera's face).
+		_label = Build.label(self, "", Vector3.ZERO, 30, Color(1, 1, 0.8, 0.9))
+		_label.fixed_size = true   # constant on-screen size: never a wall of text in front of the camera
+		_label.pixel_size = 0.0009
+		_label.outline_size = 10
 		_label.top_level = true
+		Build.fade_near(_label, 10.5)   # ~3 m in front of you with the default camera
 	if d.has("status"):
-		_status = Build.label(self, "", Vector3.ZERO, 44, Color(1, 0.7, 0.9))
+		_status = Build.label(self, "", Vector3.ZERO, 34, Color(1, 0.7, 0.9))
+		_status.fixed_size = true
+		_status.pixel_size = 0.001
+		_status.outline_size = 12
 		_status.top_level = true
 		_status.no_depth_test = true
+		if d.get("status_flat", false):   # written on a board: world-sized, faces +Z, hidden behind things
+			_status.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			_status.fixed_size = false
+			_status.pixel_size = 0.006
+			_status.no_depth_test = false
+			_status.outline_size = 0
+			_status.modulate = Color(0.95, 0.95, 0.88)   # chalk
 	if d.get("tool", "") == "hose":
 		_water = Fx.Water.new()
 		add_child(_water)
@@ -348,7 +362,21 @@ func _update_visual() -> void:
 			_shown_state = st
 			var texts: Array = data.get("status", [])
 			_status.text = texts[st] if st < texts.size() else ""
+			_style_status(st)
 		_status.global_position = global_position + Vector3.UP * (_label_h + 0.4)
+
+
+## Status text is quiet by default: small, and only when you're near (`status_near` m from the camera,
+## default 14). An alarm (a later state with a "!", e.g. "!! BOOM SOON !!", "STOLEN!") shows from
+## anywhere and a bit bigger. `status_far: true` always shows it (order boards, the lunch in Lunch Wars);
+## `status_flat: true` writes it flat on a board facing +Z instead of floating (Cookout Line's orders).
+func _style_status(st: int) -> void:
+	var alarm := st > 0 and _status.text.contains("!")
+	if alarm or data.get("status_far", false):
+		_status.visibility_range_end = 0.0
+	else:
+		Build.fade_near(_status, float(data.get("status_near", 14.0)))
+	_status.font_size = 30 if data.get("status_flat", false) else (40 if alarm else 32)
 
 
 # ------------------------------------------------------------------ hose stream (client visual)

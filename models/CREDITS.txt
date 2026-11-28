@@ -1,1 +1,2 @@
 Models: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
+Surface textures in models/surfaces: our own (CC0), see models/surfaces/CREDITS.txt. Kenney colormaps recoloured to the house palette (tools/grade_colormaps.py).

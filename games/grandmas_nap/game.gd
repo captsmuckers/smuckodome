@@ -216,10 +216,10 @@ func build_static() -> void:
 	_build_kitchen()
 	_build_hallway()
 	var sign_c := Color(1, 0.95, 0.8)
-	Build.label(self, "BEDROOM", Vector3(-7.5, 3.2, -1.5), 48, sign_c)
-	Build.label(self, "LIVING ROOM", Vector3(0, 3.2, -5.8), 48, sign_c)
-	Build.label(self, "KITCHEN", Vector3(7.5, 3.2, -1.5), 48, sign_c)
-	Build.label(self, "HALLWAY", Vector3(-6.0, 3.0, 2.5), 40, sign_c)
+	Build.hint(self, "BEDROOM", Vector3(-7.5, 2.8, -1.5), 34, sign_c, 14.0)
+	Build.hint(self, "LIVING ROOM", Vector3(0, 2.8, -5.8), 34, sign_c, 14.0)
+	Build.hint(self, "KITCHEN", Vector3(7.5, 2.8, -1.5), 34, sign_c, 14.0)
+	Build.hint(self, "HALLWAY", Vector3(-6.0, 2.6, 2.5), 30, sign_c, 12.0)
 
 
 func _build_creaks() -> void:
@@ -274,7 +274,7 @@ func _build_bedroom() -> void:
 	Build.box(self, Vector3(3.2, 0.04, 1.75), Vector3(c.x, 0.65, c.y + 0.55), Color(0.3, 0.5, 0.85, 0.85), Vector3(50, 0, 0), false)
 	for k in 3:
 		Build.box(self, Vector3(0.5, 0.2, 0.35), Vector3(c.x - 1.0 + k, 0.12, c.y - 1.2), Color(1, 1, 1), Vector3(0, k * 20.0, 0), false)
-	Build.label(self, "BLANKET FORT", Vector3(c.x, 2.2, c.y), 64, Color(1, 0.85, 0.4))
+	Build.hint(self, "BLANKET FORT", Vector3(c.x, 2.0, c.y), 36, Color(1, 0.85, 0.4))
 
 
 func _build_living() -> void:
@@ -285,7 +285,6 @@ func _build_living() -> void:
 	Build.box(self, Vector3(0.7, 2.2, 0.5), Vector3(-2.6, 1.1, -4.2), DARK_WOOD)
 	Build.cyl(self, 0.24, 0.04, Vector3(-2.6, 1.8, -3.93), Color(0.96, 0.93, 0.85), Vector3(90, 0, 0), false)
 	Build.box(self, Vector3(0.06, 0.6, 0.02), Vector3(-2.6, 0.9, -3.94), Color(0.85, 0.7, 0.25), Vector3.ZERO, false)
-	Build.label(self, "tick", Vector3(-2.6, 2.5, -4.2), 28, Color(0.9, 0.85, 0.7))
 	_deco("furniture/bookcaseClosedWide", Vector3(2.6, 0, -6.6), Vector3(1.4, 2.0, 0.5), 0.0, Vector3(1.4, 2.0, 0.5))
 	_deco("furniture/pottedPlant", Vector3(2.3, 0, -3.0), Vector3(0.6, 1.9, 0.6), 0.0, Vector3(0.6, 1.9, 0.6))
 	_deco("furniture/sideTable", Vector3(-2.4, 0, -1.4), Vector3(0.5, 0.55, 0.5), 0.0, Vector3(0.5, 0.55, 0.5))
@@ -300,7 +299,7 @@ func _build_kitchen() -> void:
 	Build.cyl(self, 0.27, 0.06, JAR + Vector3(0, 0.43, 0), Color(0.85, 0.25, 0.2), Vector3.ZERO, false)
 	for k in 3:
 		Build.cyl(self, 0.17, 0.06, JAR + Vector3(0.02 * k, 0.06 + k * 0.08, 0), COOKIE, Vector3(0, 0, 8 * k), false)
-	Build.label(self, "COOKIES", JAR + Vector3(0, 1.1, 0), 56, Color(1, 0.8, 0.45))
+	Build.hint(self, "COOKIES", JAR + Vector3(0, 1.0, 0), 40, Color(1, 0.8, 0.45), 30.0)
 	_deco("furniture/kitchenStove", Vector3(6.4, 0, -7.45), Vector3(0.9, 0.95, 0.8), 0.0, Vector3(0.9, 0.95, 0.8))
 	_deco("furniture/kitchenFridge", Vector3(10.45, 0, -5.4), Vector3(0.8, 2.0, 0.8), -90.0, Vector3(0.8, 2.0, 0.8))
 	_deco("furniture/table", Vector3(7.0, 0, -2.5), Vector3(1.6, 0.75, 1.0), 0.0, Vector3(1.6, 0.75, 1.0))

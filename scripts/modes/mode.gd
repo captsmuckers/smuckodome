@@ -11,6 +11,9 @@ const WOOD := Color(0.55, 0.38, 0.22)
 const DARK_WOOD := Color(0.32, 0.2, 0.12)
 const WHITE := Color(0.95, 0.95, 0.95)
 const BLACK := Color(0.08, 0.08, 0.08)
+# Surfaces: Build draws each colour with a painted texture picked from it (GRASS = lawn, ASPHALT = road with
+# edge lines on long strips, WALL = siding, WOOD/DARK_WOOD = planks, greys = concrete, brick reds = brick).
+const WATER := Color(0.3, 0.6, 1.0, 0.6)   # flat see-through water (animated), for pools and ponds
 
 var game
 var title := "MODE"

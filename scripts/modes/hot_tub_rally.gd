@@ -196,12 +196,19 @@ func build_static() -> void:
 	for t in 2:
 		var x := -LANE if t == 0 else LANE
 		Build.box(self, Vector3(3.2, 0.03, 4.0), WP[0] + Vector3(x, 0.02, 1.5), TEAM_COLORS[t].darkened(0.2), Vector3.ZERO, false)
-		Build.label(self, TEAM_NAMES[t], WP[0] + Vector3(x, 3.0, 4.5), 80, TEAM_COLORS[t].lightened(0.3))
-	Build.label(self, "FIRST TO THE BOTTOM WINS", WP[0] + Vector3(0, 4.5, -10.0), 60, Color(1, 1, 0.6))
+		Build.paint(self, TEAM_NAMES[t], WP[0] + Vector3(x, 0.03, 2.6), 100, TEAM_COLORS[t].lightened(0.45))
 	var fin_p: Vector3 = WP[WP.size() - 1]
 	Build.box(self, Vector3(18, 0.4, 16), fin_p + Vector3(0, -0.2, -4), Color(0.4, 0.4, 0.42))
 	Build.box(self, Vector3(18, 0.05, 1.0), fin_p + Vector3(0, 0.03, 0), WHITE, Vector3.ZERO, false)
-	Build.label(self, "FINISH", fin_p + Vector3(0, 4.5, 0), 110, Color(1, 0.5, 0.8))
+	# FINISH banner strung between the two posts (text on both faces).
+	Build.box(self, Vector3(17.0, 1.1, 0.08), fin_p + Vector3(0, 3.4, 0), Color(1, 0.45, 0.75), Vector3.ZERO, false)
+	for back in [false, true]:
+		var fl := Build.label(self, "FINISH", fin_p + Vector3(0, 3.4, -0.05 if back else 0.05), 110, Color(1, 1, 1), false)
+		fl.pixel_size = 0.008
+		fl.outline_size = 0
+		fl.shaded = true
+		fl.double_sided = false
+		fl.rotation_degrees.y = 180.0 if back else 0.0
 	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(-8.5, 2, 0), WHITE)
 	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(8.5, 2, 0), WHITE)
 	Build.box(self, Vector3(18, 0.6, 0.3), fin_p + Vector3(0, 4, 0), Color(1, 0.4, 0.7))
@@ -214,8 +221,9 @@ func build_static() -> void:
 		var yaw := rad_to_deg(atan2(-(fr.f as Vector3).x, -(fr.f as Vector3).z))
 		match o[3]:
 			"car":
-				Build.box(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, [Color(0.8, 0.8, 0.3), Color(0.3, 0.6, 0.3), Color(0.9, 0.9, 0.9)][int(o[0]) % 3], Vector3(0, yaw, 0))
-				Build.box(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, Color(0.6, 0.8, 0.95), Vector3(0, yaw, 0))
+				Build.collider(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, yaw)
+				Build.collider(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, yaw)
+				Build.model(self, "car/" + ["taxi", "suv", "van"][int(o[0]) % 3], pos, Vector3(1.8, 1.8, 4.0), yaw, true)
 			"ramp":
 				Build.box(self, Vector3(4.0, 0.2, 3.0), pos + Vector3.UP * 0.35, Color(0.7, 0.45, 0.2), Vector3(14, yaw, 0))
 			"pool":

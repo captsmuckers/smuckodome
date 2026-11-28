@@ -220,6 +220,7 @@ func _video() -> Control:
 	_option(g, "Frame rate limit", Video.FPS, int(Video.get_value("max_fps")), func(v): Video.set_value(tree, "max_fps", v))
 	_option(g, "3D resolution", Video.SCALES, float(Video.get_value("scale")), func(v): Video.set_value(tree, "scale", v))
 	_option(g, "Anti-aliasing", Video.MSAA, int(Video.get_value("msaa")), func(v): Video.set_value(tree, "msaa", v))
+	_option(g, "Graphics quality", Video.QUALITY, str(Video.get_value("quality")), func(v): Video.set_value(tree, "quality", v))
 	_check(g, "Shadows", Video.get_value("shadows"), func(on): Video.set_value(tree, "shadows", on))
 	return g
 

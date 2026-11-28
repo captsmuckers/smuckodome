@@ -142,15 +142,14 @@ func build_static() -> void:
 		Build.box(self, Vector3(48, 0.12, 0.8), Vector3(0, 0.06, s * 4.4), tc.darkened(0.15), Vector3.ZERO, false)
 		Build.box(self, Vector3(48, 0.03, 0.9), Vector3(0, 0.025, s * 0.6), tc, Vector3.ZERO, false)
 		for x in [-13.0, 0.0, 13.0]:
-			var l := Build.label(self, "%s SIDE" % TEAM_NAMES[t], Vector3(x, 0.05, s * 2.3), 220, tc.lightened(0.15), false)
-			l.rotation_degrees = Vector3(-90, 180.0 if t == 0 else 0.0, 0)   # readable from your own side
+			Build.paint(self, "%s SIDE" % TEAM_NAMES[t], Vector3(x, 0.035, s * 2.3), 220, tc.lightened(0.15), 180.0 if t == 0 else 0.0)   # readable from your own side
 		_build_house(t)
 	_build_fence()
 	# The cat lady sits on the fence at the end of the street, with a drop-off pad on each side.
 	for t in 2:
 		var pad := cat_pad(t)
 		Build.box(self, Vector3(2.6, 0.05, 2.6), pad + Vector3(0, 0.04, 0), Color(1.0, 0.6, 0.8, 0.6), Vector3.ZERO, false)
-		Build.label(self, "CAT LADY\nbring cats here: +%d%%" % int(CAT_REPAIR), pad + Vector3(0, 2.8, 0), 44, Color(1, 0.7, 0.9))
+		Build.board(self, "CAT LADY\ncats here: +%d%%" % int(CAT_REPAIR), pad + Vector3(signf(CAT_LADY_X) * 1.5, 0, 0), 90.0, 34, Build.SIGN_INK, Color(1, 0.85, 0.93), 1.0)
 	var lady := Build.model(self, "characters/character-female-b", Vector3(CAT_LADY_X - 1.9, 0, 0), Vector3(0, 1.7, 0), 90.0)
 	if lady != null:
 		Build.Models.play(lady, "idle")
@@ -223,7 +222,6 @@ func _build_house(t: int) -> void:
 	# A path from the door to the street, painted in the team colour.
 	var path_len := FRONT_Z - 4.8
 	Build.box(self, Vector3(1.4, 0.03, path_len), Vector3(-2.25, 0.02, -f * (4.8 + path_len * 0.5)), team_c.darkened(0.25), Vector3.ZERO, false)
-	Build.label(self, "%s HOUSE" % TEAM_NAMES[t], Vector3(0, WALL_H + rise + 1.6, fz), 120, team_c.lightened(0.2))
 	# Yard: hydrants, the molotov crate, side fences, bushes.
 	for hx in HYDRANT_X:
 		var h := Vector3(hx, 0, -f * HYDRANT_Z)
@@ -238,7 +236,7 @@ func _build_house(t: int) -> void:
 		Build.cyl(self, 0.09, 0.3, c + Vector3(-0.5 + k * 0.25, 0.65, 0.1 * (k % 2)), Color(0.3, 0.6, 0.32, 0.9), Vector3.ZERO, false)
 	# A painted ring on the lawn shows where you restock.
 	Build.cyl(self, CRATE_R, 0.02, c + Vector3(0, 0.015, 0), Color(team_c, 0.35), Vector3.ZERO, false)
-	Build.label(self, "MOLOTOVS\nwalk here to stock up", c + Vector3(0, 1.6, 0), 44, team_c.lightened(0.35))
+	Build.hint(self, "MOLOTOVS\nwalk here to stock up", c + Vector3(0, 1.5, 0), 30, team_c.lightened(0.35))
 	for sx in [-1.0, 1.0]:
 		Build.fence_line(self, Vector3(sx * 11.5, 0, -f * 4.9), Vector3(sx * 11.5, 0, fz - f * DEPTH))
 	for bx in [-6.2, 6.2]:

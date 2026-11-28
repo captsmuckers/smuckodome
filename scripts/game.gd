@@ -8,6 +8,7 @@ const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
+const Lighting = preload("res://scripts/lighting.gd")
 var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
@@ -30,6 +31,8 @@ const MODES := {
 	"lunch": preload("res://scripts/modes/lunch_wars.gd"),
 	"kart": preload("res://scripts/modes/kart_race.gd"),
 	"paintball": preload("res://scripts/modes/paintball.gd"),
+	"tltw": preload("res://scripts/modes/team_line_tower_wars.gd"),
+	"ltw": preload("res://scripts/modes/line_tower_wars.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0
@@ -76,28 +79,8 @@ func _ready() -> void:
 
 
 func _setup_view() -> void:
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.52, 0.92)
-	sm.sky_horizon_color = Color(0.75, 0.85, 1.0)
-	sm.ground_horizon_color = Color(0.75, 0.85, 1.0)
-	sm.ground_bottom_color = Color(0.3, 0.35, 0.3)
-	sky.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.shadow_enabled = true
-	sun.add_to_group("sun")
-	sun.light_energy = 1.1
-	add_child(sun)
+	# Sky, sun, ambient, fog, AO and colour grade: scripts/lighting.gd (quality from Settings > Video).
+	Lighting.setup(self)
 	rig = CameraRig.new()
 	rig.game = self
 	add_child(rig)
@@ -154,6 +137,7 @@ func _c_load_mode(id: String) -> void:
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
+	Lighting.for_mode(get_tree(), id, mode)
 	if rig != null:
 		rig.reset_for(mode)
 	Audio.music("lobby" if id == "lobby" else "round")
@@ -517,7 +501,19 @@ func _s_input(m: Vector2, r: Vector2, aim: Vector3, b: int) -> void:
 		inputs[pid] = {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b}
 
 
+## 30 times a second: positions of everything that moved, in chunks that fit one network packet
+## (an unreliable packet bigger than the MTU gets fragmented, and losing any fragment loses all of it).
+## Things that didn't move are skipped, with a full refresh every second so late joiners and lost
+## packets catch up.
+const SNAP_CHUNK := 32          # entities per packet: 32 * 36 bytes + overhead < 1392
+const SNAP_FULL_EVERY := 30     # snapshots between full refreshes
+var _snap_last := {}            # id -> [origin, quat, flags] last sent
+var _snap_n := 0
+
+
 func _send_snapshot() -> void:
+	_snap_n += 1
+	var full := _snap_n % SNAP_FULL_EVERY == 0
 	var ids := PackedInt32Array()
 	var f := PackedFloat32Array()
 	var fl := PackedInt32Array()
@@ -527,11 +523,26 @@ func _send_snapshot() -> void:
 			continue
 		var t: Transform3D = n.global_transform
 		var q := t.basis.get_rotation_quaternion()
+		if not full:
+			var last = _snap_last.get(id)
+			if last != null and int(last[2]) == int(n.net_flags) and (last[0] as Vector3).distance_squared_to(t.origin) < 0.000004 \
+					and absf((last[1] as Quaternion).dot(q)) > 0.99999:
+				continue
+		_snap_last[id] = [t.origin, q, n.net_flags]
 		ids.append(id)
 		fl.append(n.net_flags)
 		f.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
+		if ids.size() >= SNAP_CHUNK:
+			_bcast("_c_snap", [ids, f, fl])
+			ids = PackedInt32Array()
+			f = PackedFloat32Array()
+			fl = PackedInt32Array()
 	if ids.size() > 0:
 		_bcast("_c_snap", [ids, f, fl])
+	if full:
+		for id in _snap_last.keys():
+			if not entities.has(id):
+				_snap_last.erase(id)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
@@ -641,6 +652,29 @@ func taped_together(a, b) -> bool:
 		if a.eid in ids and b.eid in ids:
 			return true
 	return false
+
+
+## Every body taped to `a`, directly or through others (not `a` itself).
+func taped_group(a) -> Array:
+	var seen := {a.eid: true}
+	var todo: Array = [a.eid]
+	var out: Array = []
+	var joints := tape_joints()
+	while not todo.is_empty():
+		var id = todo.pop_back()
+		for j in joints:
+			var ids: Array = j.get_meta("tape")
+			if not id in ids:
+				continue
+			for o in ids:
+				if seen.has(o):
+					continue
+				seen[o] = true
+				todo.append(o)
+				var n = entities.get(o)
+				if n != null and is_instance_valid(n):
+					out.append(n)
+	return out
 
 
 func _drop_joint(j) -> void:

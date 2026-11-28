@@ -9,6 +9,8 @@ const GAMES := [
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"],
 	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],
 	["lunch", "LUNCH WARS", "Teams"],
+	["ltw", "LINE TOWER WARS", "Free-for-all"],
+	["tltw", "TEAM LINE TOWER WARS", "Teams"],
 ]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
 const QUICK := []
@@ -54,7 +56,7 @@ func build_static() -> void:
 			Build.box(self, Vector3(0.2, 1.0, 40), Vector3(20 * s, 0.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
 	Build.label(self, "SMUCKODOME", Vector3(0, 10.5, -17), 160, Color(1, 0.95, 0.6))
 	Build.label(self, "Smuck Happens.", Vector3(0, 9.3, -17), 64, Color(1, 0.75, 0.45))
-	Build.label(self, "Press V (controller: Y) to vote for the next game", Vector3(0, 7.8, -17), 48, Color(1, 1, 1, 0.95))
+	# (the vote hint lives on the HUD; no floating sign for it)
 	# The house behind the yard (model) or the old facade
 	if Build.model(self, "suburban/building-type-b", Vector3(0, 0, -27), Vector3(20, 0, 0), 0.0) == null:
 		Build.box(self, Vector3(16, 6, 1), Vector3(0, 3, -18.5), WALL)
@@ -77,7 +79,8 @@ func build_static() -> void:
 			Vector3(0, 0.01, 3.0 - i * 2.2), Vector3(0, 0, 2.2), 0.0 if i % 2 == 0 else 180.0)
 	# Wardrobe: stand on the pad, press Use to change your look
 	Build.box(self, Vector3(5.2, 0.08, 3.2), WARDROBE + Vector3(0, 0.04, 0), Color(0.65, 0.4, 0.85))
-	Build.label(self, "MIRROR\nchange your look", WARDROBE + Vector3(0, 2.3, -1.4), 28, Color(0.95, 0.85, 1.0))
+	Build.board(self, "MIRROR", WARDROBE + Vector3(0, 0, -2.1), 0.0, 40, Build.SIGN_INK, Build.SIGN_FACE, 2.7)
+	Build.hint(self, "press Use to change your look", WARDROBE + Vector3(0, 1.9, 0.4), 26, Color(0.95, 0.85, 1.0), 7.0)
 	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-2.3, 0, -1.3), Vector3(0, 2.0, 0))
 	for mx in [-1.0, 1.0]:
 		Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(mx, 0.6, -1.55), Vector3(0, 1.8, 0))

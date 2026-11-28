@@ -73,7 +73,7 @@ var _eyes: Node3D
 var _pupils: Array = []
 var _ko: Label3D
 var _label: Label3D
-var _marker: Label3D = null
+var _marker: MeshInstance3D = null
 var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
 var _last_pos := Vector3.ZERO
@@ -491,6 +491,8 @@ func throw_landing(p0: Vector3, v0: Vector3, t = null) -> Vector3:
 	var ex := [get_rid()]
 	if t != null and is_instance_valid(t):
 		ex.append(t.get_rid())
+		for o in game.taped_group(t):   # things taped to it fly with it (a stacked tower): not obstacles
+			ex.append(o.get_rid())
 	# Follow its lowest point, so the ring marks where it actually touches down.
 	var low := 0.15
 	if t != null and is_instance_valid(t) and not t.has_meta("is_player"):
@@ -897,9 +899,7 @@ func _build_model() -> bool:
 	if hat.a > 0.0:
 		_mesh(_visual, _sphere(0.2), Vector3(0, BODY_H * 0.5 + 0.02, 0), hat).scale = Vector3(1, 0.55, 1)
 		_mesh(_visual, CylinderMesh.new(), Vector3(0, BODY_H * 0.5 - 0.04, 0), hat).scale = Vector3(0.5, 0.03, 0.5)
-	_label = Build.label(self, pname, Vector3.ZERO, 40, color.lightened(0.5))
-	_label.top_level = true
-	_label.no_depth_test = true
+	_make_tag()
 	return true
 
 
@@ -947,9 +947,7 @@ func _build_visual() -> void:
 	if hat.a > 0.0:
 		_mesh(_visual, _sphere(0.22), Vector3(0, 0.82, 0), hat).scale = Vector3(1, 0.6, 1)
 		_mesh(_visual, CylinderMesh.new(), Vector3(0, 0.75, 0), hat).scale = Vector3(0.55, 0.03, 0.55)
-	_label = Build.label(self, pname, Vector3.ZERO, 40, color.lightened(0.5))
-	_label.top_level = true
-	_label.no_depth_test = true
+	_make_tag()
 
 
 func _arm(x: float) -> Node3D:
@@ -1047,9 +1045,7 @@ func _animate(dt: float) -> void:
 		var p: MeshInstance3D = _pupils[i]
 		var j := clampf(_speed / 6.0, 0.0, 1.0) * 0.03
 		p.position = Vector3((-0.12 if i == 0 else 0.12) + sin(_t * 17.0 + i) * j, 0.6 + cos(_t * 13.0 + i * 2.0) * j, -0.33)
-	_label.text = pname + (" (out)" if out else "")
-	_label.global_position = global_position + Vector3.UP * 1.35
-	_label.visible = peer_id != multiplayer.get_unique_id()   # your own name tag just gets in the way
+	_update_tag(out)
 	_update_marker()
 
 
@@ -1084,9 +1080,7 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 	_char.visible = true
 	if out:
 		_char.scale = Looks.build_of(Looks.resolve(look, pname)) * 0.97  # (benched players are shown on the balcony; nothing else needed)
-	_label.text = pname + (" (out)" if out else "")
-	_label.global_position = global_position + Vector3.UP * 1.35
-	_label.visible = peer_id != multiplayer.get_unique_id()   # your own name tag just gets in the way
+	_update_tag(out)
 	_update_marker()
 
 
@@ -1162,20 +1156,80 @@ func _near_vehicle():
 	return null
 
 
-## Only your own player shows what you're about to grab.
+# ------------------------------------------------------------------ name tag + grab marker (client)
+const TAG_NEAR := 11.0     # other players' names show within this many metres of you...
+const TAG_FADE := 3.0      # ...fading out over the last few metres. Teammates always show.
+
+
+## Name tags: small, constant on-screen size, no outline clutter.
+func _make_tag() -> void:
+	_label = Build.label(self, pname, Vector3.ZERO, 40, color.lightened(0.5))
+	_label.top_level = true
+	_label.fixed_size = true        # same size on screen at any distance (like a real game's name tag)
+	_label.pixel_size = 0.0009
+	_label.outline_size = 12
+	_label.outline_modulate = Color(0, 0, 0, 0.55)
+
+
+## Your own tag is hidden; teammates' always show (through walls); everyone else only up close.
+func _update_tag(out: bool) -> void:
+	var t := pname + (" (out)" if out else "")
+	if _label.text != t:
+		_label.text = t
+	_label.global_position = global_position + Vector3.UP * 1.35
+	var me_id := multiplayer.get_unique_id()
+	if peer_id == me_id:
+		_label.visible = false
+		return
+	var me = game.players_by_peer.get(me_id) if game != null else null
+	var mate: bool = me != null and is_instance_valid(me) and team >= 0 and me.team == team
+	var a := 1.0
+	if not mate:
+		var from := Vector3.INF
+		if me != null and is_instance_valid(me):
+			from = me.global_position
+		else:   # spectating / no body: measure from the camera instead
+			var cam := get_viewport().get_camera_3d()
+			if cam != null:
+				from = cam.global_position
+		var d := global_position.distance_to(from) if from != Vector3.INF else 0.0
+		a = clampf((TAG_NEAR - d) / TAG_FADE, 0.0, 1.0)
+	_label.visible = a > 0.01
+	_label.no_depth_test = mate
+	_label.modulate.a = a * (0.6 if out else 1.0)
+	_label.outline_modulate.a = a * 0.55
+
+
+## Only your own player shows what you're about to grab: a small bobbing arrow over it (the bottom
+## prompt already says "{grab} Grab X", so no text here).
 func _update_marker() -> void:
 	if peer_id != multiplayer.get_unique_id():
 		return
 	_update_prompt()
 	if _marker == null:
-		_marker = Build.label(self, "GRAB", Vector3.ZERO, 36, Color(1, 0.9, 0.2))
+		_marker = MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.13
+		cm.bottom_radius = 0.0
+		cm.height = 0.22
+		cm.radial_segments = 4
+		_marker.mesh = cm
+		var mm := StandardMaterial3D.new()
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.albedo_color = Color(1, 0.9, 0.2)
+		mm.no_depth_test = true
+		mm.render_priority = 1
+		_marker.material_override = mm
+		_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_marker.top_level = true
-		_marker.no_depth_test = true
+		add_child(_marker)
 	var cid := net_flags >> 8
 	var c = game.entities.get(cid) if cid > 0 else null
 	_marker.visible = c != null and is_instance_valid(c) and (net_flags & 1) == 0
 	if _marker.visible:
-		_marker.global_position = c.global_position + Vector3.UP * (0.45 + _size_of(c))
+		var bob := sin(Time.get_ticks_msec() * 0.006) * 0.06
+		_marker.global_position = c.global_position + Vector3.UP * (0.4 + _size_of(c) + bob)
+		_marker.rotation.y = Time.get_ticks_msec() * 0.002
 
 
 # ------------------------------------------------------------------ sound (client-side, from motion)
