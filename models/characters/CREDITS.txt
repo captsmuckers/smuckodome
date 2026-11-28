@@ -1,0 +1,6 @@
+Characters: Kenney (www.kenney.nl), CC0 - "Animated Characters Bundle" (characterMedium body, skins and
+animations) plus two skins from "Animated Characters Protagonists" (skaterMaleA, skaterFemaleA).
+Converted to self-contained GLB with Blender by tools/characters/build_characters.py: animations retargeted from
+Kenney's idle-rested animation files onto the T-posed body, renamed to the game's names (idle, walk, sprint,
+jump, die, attack-melee-right, drive, ...) and extra poses added (holding-both, holding-walk, sit, fall).
+The file names are the old Mini Characters ids so saved looks and modes that name a look keep working.

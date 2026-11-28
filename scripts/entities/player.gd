@@ -874,12 +874,13 @@ func _build_model() -> bool:
 	_visual = Node3D.new()
 	add_child(_visual)
 	holder.reparent(_visual, false)
+	holder.scale = Looks.build_of(pick)   # stockier / slighter builds (visual only; the capsule is the same)
 	_char = holder
 	Cosmetics.dress(holder, outfit)
 	var aps := holder.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty():
 		_anim = aps[0]
-		for n in ["idle", "walk", "sprint", "holding-both", "sit", "drive", "fall"]:
+		for n in ["idle", "walk", "sprint", "holding-both", "holding-walk", "sit", "drive", "fall", "crouch", "crouch-walk"]:
 			if _anim.has_animation(n):
 				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	var ring := MeshInstance3D.new()
@@ -1064,7 +1065,12 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 	elif vy < -3.0:
 		_play("fall")
 	elif grabbing:
-		_play("holding-both", clampf(_speed / 3.0, 0.4, 1.4))
+		# arms out front; legs walk only when moving (old rig: one "holding-both" for both)
+		var hw := _anim != null and _anim.has_animation("holding-walk")
+		if hw and _speed > 0.5:
+			_play("holding-walk", clampf(_speed / 2.5, 0.6, 1.6))
+		else:
+			_play("holding-both", 1.0 if hw else clampf(_speed / 3.0, 0.4, 1.4))
 	elif _speed > 3.8:
 		_play("sprint", clampf(_speed / 5.5, 0.7, 1.4))
 	elif _speed > 0.5:
@@ -1073,7 +1079,7 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 		_play("idle")
 	_char.visible = true
 	if out:
-		_char.scale = Vector3.ONE * 0.97   # (benched players are shown on the balcony; nothing else needed)
+		_char.scale = Looks.build_of(Looks.resolve(look, pname)) * 0.97  # (benched players are shown on the balcony; nothing else needed)
 	_update_tag(out)
 	_update_marker()
 

@@ -1,0 +1,14 @@
+[
+ {"id": "character-male-a", "skin": "casualMaleA"},
+ {"id": "character-female-a", "skin": "casualFemaleA", "brown_skin": true},
+ {"id": "character-male-b", "skin": "businessMaleA"},
+ {"id": "character-female-b", "skin": "casualFemaleB"},
+ {"id": "character-male-c", "skin": "farmerA"},
+ {"id": "character-female-c", "skin": "athleteFemaleRed"},
+ {"id": "character-male-d", "skin": "skaterMaleA"},
+ {"id": "character-female-d", "skin": "skaterFemaleA"},
+ {"id": "character-male-e", "skin": "athleteMaleBlue", "brown_skin": true},
+ {"id": "character-female-e", "skin": "athleteFemaleYellow", "brown_skin": true},
+ {"id": "character-male-f", "skin": "businessMaleB", "brown_skin": true},
+ {"id": "character-female-f", "skin": "farmerB"}
+]
