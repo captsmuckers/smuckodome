@@ -28,6 +28,7 @@ const MODES := {
 	"tug": preload("res://scripts/modes/tug_of_war.gd"),
 	"siege": preload("res://scripts/modes/neighbor_siege.gd"),
 	"kart": preload("res://scripts/modes/kart_race.gd"),
+	"paintball": preload("res://scripts/modes/paintball.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0

@@ -163,6 +163,14 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Lab:** `./lab.sh kart` (8 CPU-driven karts, host included, full race), `kart_solo` (1 human + 3 CPUs),
   `kart_drift` (drift charge and boost speed).
 
+### 10. Backyard Paintball (shoot, teams)
+- **Goal:** Red vs Blue in a fenced backyard, best of 3 rounds (first to 2; a round ends when a team is wiped out, or at 90 s: more players standing wins, then less paint on them).
+- **Shooting:** everyone carries a marker (mode-side, no prop to hold). Hold Slap to fire paintballs (5/s, 30 per hopper) where the camera aims. They're real arcing blobs. The default camera pitch fires level; look up to lob over cover. A soft aim assist (9°) snaps onto a visible enemy and solves the arc, so it plays well on a pad. A reticle shows where the shot lands, or a [ ] on the locked target. Sprint works as everywhere (Shift / LB); Use = **dive** (ragdoll dodge).
+- **Hits:** each hit shoves and staggers you and leaves paint on you. 3 hits = OUT: you get launched, then go up on a **heckler deck**. Hecklers lob **water balloons** that wash a hit off teammates and knock enemies flat. Refill paint on your base tarp; the kiddie pool washes a hit off (slowly, in the open). Trampolines bounce you over the hedges.
+- **Problems (the point):** each round gets a different one at 8 s, and a second one joins at 45 s. Sprinklers (rotating jets knock you over and wash paint), Biscuit the dog (steals a marker; grab him or paint him to make him drop it, then grab the marker), the leaf blower (warning, then a gust; hide behind cover; paint drifts), the robo-mower (drives lanes, eats hedges, launches people), a thunderstorm (slippery grass, lightning rings), supply drops (touch a crate: RAPID FIRE, MEGA BALLS, or BIG HEAD: the other team's heads swell up for 15 s and are much easier to hit).
+- **Awards:** sharpshooter, eliminator, heckler of the year, action hero (dives), untouchable; shame: human canvas, friendly fire, lost a marker to a dog.
+- **Test:** `./lab.sh paintball_1v1 paintball_3v3 paintball paintball_bighead` (6v6 bots; bighead = host grabs a BIG HEAD crate). `--pb-problems=mower,storm` forces the problem rotation.
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
@@ -191,6 +199,7 @@ Per game:
 - **Fire Wars**: molotovs are aimed throws (look up = further); the hose sprays where the camera aims, up for the upstairs windows. Prompts say which.
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: E at the crank, then the stick aims (moves the landing ring); Space on the pad to STOMP; E on a shop pad buys; hold LMB/RT as junk lands to catch it; ride the bucket to invade.
+- **Backyard Paintball**: hold right click / RB to fire (aim assist), Shift / LB to sprint, E / X to dive; out players grab + throw water balloons.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats.
