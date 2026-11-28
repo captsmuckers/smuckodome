@@ -1,0 +1,1389 @@
+extends "res://scripts/modes/round_mode.gd"
+## YOGA BALL SUMO: everyone rides a big exercise ball and tries to knock everyone else off.
+## Last one on wins the round, best of 3. Replaced Cart Derby ("we've already got 2 driving games").
+##
+## Before the match everyone rolls around a little practice yard and votes for the arena by rolling
+## onto one of three pads: POOL COVER (the cover sags toward the crowd, off = splash), TRAMPOLINE
+## (bouncy, high hops, the safety net comes down first) or PATIO DECK (square, on stilts, junk rolls
+## out of the house). On every arena the edge crumbles away ring by ring, the floor tilts toward
+## wherever the crowd is, junk rolls across, and a pop-up sprinkler arm starts sweeping the middle.
+##
+## Ball controls (no new buttons): move rolls (camera-relative, real momentum), {jump} hops,
+## {slap} dashes (a bump that hits much harder), hold {grab} to brace (heavy and hard to push, but
+## slow; a dash into a braced ball bounces off). Knocked-out players land on the lawn and throw pies
+## from the pie tables: a pie gives a ball a real shove, and an assist counts.
+##
+## The ball is a "ball" vehicle (scripts/entities/vehicle.gd preset); its handling lives here in
+## vehicle_step(), which vehicle.gd calls on the server.
+## Labs: bumper_knock (knock physics), bumper_pies, bumper_vote, bumper_pool / bumper_tramp /
+## bumper_deck (8 bots play a whole match on that arena). --bumper-map=pool|tramp|deck skips the vote.
+
+const META := {
+	"id": "bumper",
+	"name": "YOGA BALL SUMO",
+	"type": "Free-for-all",
+	"quick": true,
+	"players": [2, 12],
+	"author": "SmuckoDome",
+	"card": {
+		"goal": "Ride your yoga ball and knock everyone else off. Last one on wins the round. Best of 3.",
+		"how": [
+			"Move to roll (it keeps its momentum). {jump} hops, {slap} dashes into people.",
+			"Hold {grab} to brace: heavy and hard to shove, but slow.",
+			"The edge crumbles, the floor tilts, junk rolls in. Knocked off? Throw pies at the survivors.",
+		],
+		"tip": "Bracing on the edge is a great plan until the edge falls off.",
+		"team": "Free-for-all",
+	},
+	"shot_cam": "0,15,19,0,0,0",
+	"labs": ["bumper_knock", "bumper_pies", "bumper_vote", "bumper_pool", "bumper_tramp", "bumper_deck"],
+}
+
+## The arenas. c = center on the lawn, y = height of the playing surface.
+const MAPS := {
+	"pool": {"name": "POOL COVER", "c": Vector3(0, 0, 0), "y": 1.6, "shape": "round", "tilt": 9.0,
+		"bounce": 0.3, "jump": 6.5, "cols": [Color(0.2, 0.45, 0.85), Color(0.25, 0.55, 0.95)], "center": Color(0.12, 0.3, 0.65)},
+	"tramp": {"name": "TRAMPOLINE", "c": Vector3(160, 0, 0), "y": 1.2, "shape": "round", "tilt": 5.0,
+		"bounce": 0.8, "jump": 9.5, "cols": [Color(0.13, 0.13, 0.15), Color(0.2, 0.2, 0.23)], "center": Color(0.9, 0.3, 0.2)},
+	"deck": {"name": "PATIO DECK", "c": Vector3(-160, 0, 0), "y": 3.0, "shape": "square", "tilt": 6.0,
+		"bounce": 0.2, "jump": 6.5, "cols": [Color(0.62, 0.43, 0.26), Color(0.55, 0.37, 0.22)], "center": Color(0.68, 0.5, 0.32)},
+}
+const MAP_IDS := ["pool", "tramp", "deck"]
+const HALL := Vector3(0, 0, 160)
+const PADS := [Vector3(-8, 0, -3), Vector3(0, 0, -6), Vector3(8, 0, -3)]   # pool, tramp, deck (relative to HALL)
+const PAD_R := 2.6
+const VOTE_TIME := 15.0
+
+const RINGS := [3.0, 5.5, 8.0, 10.5]   # center disc radius, then the outer edge of each ring
+const SEGS := [10, 14, 18]             # tiles per ring (round arenas)
+const R_MAX := 10.5
+const BALL_R := 0.8
+const SEAT_H := 1.45
+const WARN := 1.8
+const SPR_R := 5.0                     # sprinkler arm reach
+
+# Ball handling
+const TOP := 8.0          # top rolling speed (m/s)
+const ACCEL := 16.0
+const AIR := 0.35
+const DASH := 7.5         # added speed
+const DASH_CD := 1.6
+const DASH_T := 0.45
+const JUMP_CD := 0.55
+const BRACE_MASS := 2.6
+const MAX_SPEED := 16.0
+# Ball-on-ball hits
+const PUNCH := 0.55       # extra speed for the victim per m/s of closing speed
+const RECOIL := 0.3
+const DASH_HIT := 1.5
+const BRACED := 0.35
+
+const BOT_NAMES := ["Bouncy", "Pilates", "Sumo", "Rolly", "Squish", "Wobbles", "Boing", "Doughnut"]
+const PIE := {"parts": [
+	{"shape": "cyl", "radius": 0.28, "height": 0.1, "color": Color(0.8, 0.6, 0.3)},
+	{"shape": "cyl", "radius": 0.24, "height": 0.1, "offset": Vector3(0, 0.08, 0), "color": Color(1, 0.97, 0.9), "nocol": true},
+], "mass": 1.5, "fragility": 0.0, "splat": true, "name": "", "bounce": 0.0}
+
+var map_id := "pool"
+var M: Dictionary = MAPS["pool"]
+var voting := false
+var _vote_t := 0.0
+var _all_on_t := 0.0
+var votes := {}            # pid -> map id (while voting)
+
+var balls := {}            # ball eid -> {pid, node, mass, jump_cd, dash_cd, dash_t, prev_b, yaw}
+var ball_of := {}          # pid -> ball node
+var _prev_v := {}          # ball eid -> velocity last tick
+var _pair_cd := {}         # "a:b" -> clock until they can punch again
+var last_hit := {}         # victim pid -> [attacker pid, clock, "ball"/"pie"]
+var out_order: Array = []  # pids knocked out this round, in order
+
+var tiles: Array = []      # {node, ring, state, t, xf (local), fall_xf}
+var _rings_left: Array = []  # per ring: crumble order (tile indexes)
+var _ring_at: Array = []     # per ring: clock when it starts crumbling
+var _ring_on := -1
+var _next_tile := 0.0
+var _tile_every := 1.0
+var nets: Array = []       # trampoline net panels {node, xf, state, t}
+var _net_at := 8.0
+var arena_basis := Basis()
+var tilt_deg := 0.0
+var max_tilt_seen := 0.0
+var sprinkler = null
+var _spr_h := -0.7
+var _spr_ang := 0.0
+var _spr_dir := 1.0
+var _spr_on := false
+var _spr_flip := 0.0
+var _spr_fx := 0.0
+var junk: Array = []
+var _junk_t := 0.0
+var _pie_t := 0.0
+var _tables: Array = []    # pie table positions (world)
+var _piles: Array = []     # per table: pie eids
+var _clock := 0.0          # seconds of play this round
+var _outer := 2            # outermost ring used this round (index into RINGS, 1..3)
+
+# Stats
+var knockoffs := {}        # pid -> balls knocked off
+var assists := {}          # pid -> pie assists
+var pie_ball_hits := {}    # pid -> pies that hit a ball
+var self_falls := {}       # pid -> fell off with no help
+var dashes := {}           # pid -> dashes
+var tiles_fallen := 0
+var junk_rolled := 0
+var _stats_round_winners: Array = []
+
+# Bots (labs / --bumper-bots)
+var my_bots: Array = []
+var _bt := 0.0
+var _lab_done := false
+var _lab := {}
+
+
+func _init() -> void:
+	title = str(META.name)
+	round_time = 75.0
+	cam_dist = 11.0
+	cam_pitch = -30.0
+	kill_y = -12.0
+	spawn_center = HALL + Vector3(0, 1.5, 6)
+
+
+func _set_map(id: String) -> void:
+	map_id = id
+	M = MAPS[id]
+
+
+func _center() -> Vector3:
+	return M.c + Vector3(0, M.y, 0)
+
+
+func _arena_xf() -> Transform3D:
+	return Transform3D(arena_basis, _center())
+
+
+func _local(pos: Vector3) -> Vector3:
+	return _arena_xf().affine_inverse() * pos
+
+
+func pname_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return Net.players[pid].name
+	var p = game.players_by_peer.get(pid) if game else null
+	if p != null and is_instance_valid(p):
+		return p.pname
+	return "someone"
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_stats_round_winners.append(", ".join(PackedStringArray(winners.map(func(w): return pname_of(w)))) if not winners.is_empty() else "-")
+	super.end_round(winners)
+
+
+func spawn_point(_pid: int, idx: int) -> Vector3:
+	return HALL + Vector3(-7.0 + (idx % 8) * 2.0, 1.2, 6.0 + (idx / 8) * 2.0)
+
+
+# ------------------------------------------------------------------ the world (every peer)
+
+func build_static() -> void:
+	_build_hall()
+	for id in MAP_IDS:
+		var m: Dictionary = MAPS[id]
+		var c: Vector3 = m.c
+		Build.box(self, Vector3(64, 1, 64), c + Vector3(0, -0.5, 0), GRASS)
+		Build.surround(self, c, Vector2(24, 24), 21 + MAP_IDS.find(id), "nswe", 6.0)
+		# Spectators stay on the lawn (player-only wall: balls, pies and junk go straight through)
+		for i in 24:
+			var a := i * TAU / 24.0
+			var bp := c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 2.2) + Vector3(0, 4, 0)
+			var bar := Build.barrier(self, Vector3(3.2, 8, 0.3), bp)
+			bar.rotation.y = PI * 0.5 - a
+		# Pie tables
+		for i in 4:
+			var a := (i + 0.5) * TAU / 4.0
+			var tp := c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 4.0)
+			Build.box(self, Vector3(1.6, 0.8, 0.9), tp + Vector3(0, 0.4, 0), WOOD, Vector3(0, rad_to_deg(PI * 0.5 - a), 0))
+			Build.label(self, "PIES", tp + Vector3(0, 1.9, 0), 48, Color(1, 0.85, 0.6))
+		Build.label(self, str(m.name), c + Vector3(0, m.y + 6.5, -R_MAX - 1.0), 120, Color(1, 0.95, 0.7))
+		match id:
+			"pool":
+				_build_pool(m)
+			"tramp":
+				_build_tramp(m)
+			"deck":
+				_build_deck(m)
+
+
+func _build_hall() -> void:
+	var h := HALL
+	Build.box(self, Vector3(30, 1, 22), h + Vector3(0, -0.5, 0), GRASS)
+	Build.surround(self, h, Vector2(15, 11), 9, "nswe", 4.0)
+	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, -11))
+	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, 11))
+	Build.fence_wall(self, Vector3(0.2, 1.3, 22), h + Vector3(-15, 0.65, 0))
+	Build.fence_wall(self, Vector3(0.2, 1.3, 22), h + Vector3(15, 0.65, 0))
+	for i in 3:
+		var m: Dictionary = MAPS[MAP_IDS[i]]
+		var p: Vector3 = h + PADS[i]
+		Build.cyl(self, PAD_R, 0.06, p + Vector3(0, 0.03, 0), m.cols[1].lightened(0.15), Vector3.ZERO, false)
+		Build.cyl(self, PAD_R * 0.8, 0.07, p + Vector3(0, 0.035, 0), m.center, Vector3.ZERO, false)
+		Build.label(self, str(m.name), p + Vector3(0, 2.6, 0), 80, Color(1, 0.95, 0.7))
+	Build.label(self, "ROLL ONTO AN ARENA TO VOTE", h + Vector3(0, 4.5, -10), 90, Color(1, 1, 1))
+
+
+func _build_pool(m: Dictionary) -> void:
+	var c: Vector3 = m.c
+	var wall_r := R_MAX + 0.35
+	# Above-ground pool: the wall (looks only, so balls fall in), low water, a ladder and loungers
+	for i in 36:
+		var a := i * TAU / 36.0
+		var p := c + Vector3(cos(a), 0, sin(a)) * wall_r + Vector3(0, (m.y - 0.15) * 0.5, 0)
+		Build.box(self, Vector3(1.9, m.y - 0.15, 0.15), p, Color(0.85, 0.88, 0.92), Vector3(0, rad_to_deg(PI * 0.5 - a), 0), false)
+		var rim := c + Vector3(cos(a), 0, sin(a)) * wall_r + Vector3(0, m.y - 0.12, 0)
+		Build.box(self, Vector3(1.95, 0.08, 0.4), rim, Color(0.3, 0.5, 0.8), Vector3(0, rad_to_deg(PI * 0.5 - a), 0), false)
+	Build.cyl(self, wall_r - 0.1, 0.05, c + Vector3(0, 0.6, 0), Color(0.35, 0.7, 0.95, 0.85), Vector3.ZERO, false)
+	for k in 2:
+		var lx := (R_MAX + 0.9) * (1 if k == 0 else -1)
+		Build.box(self, Vector3(0.08, m.y + 0.6, 0.08), c + Vector3(lx, (m.y + 0.6) * 0.5, -0.4), WHITE, Vector3.ZERO, false)
+		Build.box(self, Vector3(0.08, m.y + 0.6, 0.08), c + Vector3(lx, (m.y + 0.6) * 0.5, 0.4), WHITE, Vector3.ZERO, false)
+	for i in 4:
+		var a := i * TAU / 4.0
+		Build.model(self, "furniture/loungeChair", c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 6.5), Vector3(0.8, 0, 0), rad_to_deg(-a) + 90.0)
+
+
+func _build_tramp(m: Dictionary) -> void:
+	var c: Vector3 = m.c
+	# Padding ring and legs (looks only), and the net poles
+	for i in 30:
+		var a := i * TAU / 30.0
+		var p := c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 0.25) + Vector3(0, m.y - 0.05, 0)
+		Build.box(self, Vector3(2.3, 0.2, 0.6), p, Color(0.15, 0.45, 0.9), Vector3(0, rad_to_deg(PI * 0.5 - a), 0), false)
+	for i in 8:
+		var a := i * TAU / 8.0
+		var lp := c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 0.3)
+		Build.box(self, Vector3(0.12, m.y, 0.12), lp + Vector3(0, m.y * 0.5, 0), Color(0.55, 0.55, 0.6), Vector3.ZERO, false)
+		Build.box(self, Vector3(0.1, 2.4, 0.1), lp + Vector3(0, m.y + 1.2, 0), Color(0.55, 0.55, 0.6), Vector3.ZERO, false)
+	for i in 3:
+		Build.model(self, "nature/tree_oak", c + Vector3(-18 + i * 18, 0, -17), Vector3(0, 7, 0), i * 70.0)
+
+
+func _build_deck(m: Dictionary) -> void:
+	var c: Vector3 = m.c
+	# Stilts, a hillside falling away to the south, the house wall and sliding door to the north
+	for x in [-9.0, -3.0, 3.0, 9.0]:
+		for z in [-9.0, -3.0, 3.0, 9.0]:
+			Build.box(self, Vector3(0.3, m.y, 0.3), c + Vector3(x, m.y * 0.5, z), DARK_WOOD, Vector3.ZERO, false)
+	Build.box(self, Vector3(30, 8, 0.5), c + Vector3(0, 4.0, -R_MAX - 3.2), Color(0.85, 0.8, 0.7), Vector3.ZERO, false)
+	Build.box(self, Vector3(4, 2.4, 0.1), c + Vector3(0, m.y + 1.2, -R_MAX - 2.9), Color(0.6, 0.8, 0.95, 0.6), Vector3.ZERO, false)
+	Build.label(self, "THE HOUSE", c + Vector3(0, m.y + 3.0, -R_MAX - 2.8), 70, Color(0.3, 0.2, 0.15), false)
+	Build.model(self, "survival/barrel", c + Vector3(6, 0, -R_MAX - 1.5), Vector3(0, 1.0, 0))
+	Build.model(self, "nature/rock_largeA", c + Vector3(-12, 0, 9), Vector3(0, 2.0, 0))
+	Build.model(self, "nature/tree_fat", c + Vector3(14, 0, 12), Vector3(0, 6.0, 0))
+
+
+# ------------------------------------------------------------------ the arena floor (server)
+
+## Tiles for one round: [ring, local transform, parts]. ring 0 = the center (never falls).
+func _layout() -> Array:
+	var out: Array = []
+	var cols: Array = M.cols
+	if M.shape == "round":
+		out.append([0, Transform3D(Basis(), Vector3(0, -0.25, 0)), [{"shape": "cyl", "radius": RINGS[0], "height": 0.5, "color": M.center}]])
+		for k in range(1, _outer + 1):
+			var r0: float = RINGS[k - 1]
+			var r1: float = RINGS[k]
+			var n: int = SEGS[k - 1]
+			var mid := (r0 + r1) * 0.5
+			var w := TAU * (r0 + (r1 - r0) * 0.8) / n
+			for i in n:
+				var ang := (i + 0.5) * TAU / n
+				var pos := Vector3(cos(ang), 0, sin(ang)) * mid + Vector3(0, -0.25 + (i % 2) * 0.004, 0)
+				var col: Color = cols[(i + k) % 2]
+				out.append([k, Transform3D(Basis(Vector3.UP, PI * 0.5 - ang), pos), [{"size": Vector3(w, 0.5, r1 - r0), "color": col}]])
+	else:
+		var h0: float = RINGS[0]
+		var parts := [{"size": Vector3(h0 * 2, 0.5, h0 * 2), "color": M.center}]
+		for i in 6:
+			parts.append({"size": Vector3(0.05, 0.02, h0 * 2), "offset": Vector3(-h0 + (i + 0.5) * h0 / 3.0, 0.26, 0), "color": DARK_WOOD, "nocol": true})
+		out.append([0, Transform3D(Basis(), Vector3(0, -0.25, 0)), parts])
+		for k in range(1, _outer + 1):
+			var r0: float = RINGS[k - 1]
+			var r1: float = RINGS[k]
+			var mid := (r0 + r1) * 0.5
+			var dep := r1 - r0
+			var idx := 0
+			for s in [-1.0, 1.0]:
+				var n_ns := ceili(r1 * 2.0 / 3.0)
+				for i in n_ns:
+					var w := r1 * 2.0 / n_ns
+					out.append([k, Transform3D(Basis(), Vector3(-r1 + (i + 0.5) * w, -0.25 + (idx % 2) * 0.004, s * mid)), _boards(Vector3(w, 0.5, dep), true, cols[idx % 2])])
+					idx += 1
+				var n_ew := ceili(r0 * 2.0 / 3.0)
+				for i in n_ew:
+					var w := r0 * 2.0 / n_ew
+					out.append([k, Transform3D(Basis(), Vector3(s * mid, -0.25 + (idx % 2) * 0.004, -r0 + (i + 0.5) * w)), _boards(Vector3(dep, 0.5, w), false, cols[idx % 2])])
+					idx += 1
+	return out
+
+
+func _boards(sz: Vector3, along_x: bool, col: Color) -> Array:
+	var parts: Array = [{"size": sz, "color": col}]
+	var across: float = sz.z if along_x else sz.x
+	var nb := int(across / 0.5)
+	for i in range(1, nb):
+		var o := -across * 0.5 + i * across / nb
+		parts.append({"size": Vector3(sz.x, 0.02, 0.04) if along_x else Vector3(0.04, 0.02, sz.z),
+			"offset": Vector3(0, 0.26, o) if along_x else Vector3(o, 0.26, 0), "color": DARK_WOOD, "nocol": true})
+	return parts
+
+
+func _build_floor() -> void:
+	for tl in tiles:
+		if is_instance_valid(tl.node):
+			game.despawn(tl.node.eid)
+	for nt in nets:
+		if is_instance_valid(nt.node):
+			game.despawn(nt.node.eid)
+	tiles.clear()
+	nets.clear()
+	arena_basis = Basis()
+	tilt_deg = 0.0
+	var by_ring: Array = []
+	for k in 4:
+		by_ring.append([])
+	var xf := _arena_xf()
+	for t in _layout():
+		var node = game.spawn("kinematic", xf * t[1], {"parts": t[2], "friction": 0.9})
+		node.physics_material_override.bounce = M.bounce
+		tiles.append({"node": node, "ring": t[0], "state": "solid", "t": 0.0, "xf": t[1]})
+		by_ring[t[0]].append(tiles.size() - 1)
+	# Crumble order: a bite that grows both ways from a random spot
+	_rings_left = [[], [], [], []]
+	for k in range(1, _outer + 1):
+		var ids: Array = by_ring[k]
+		var n := ids.size()
+		var s := randi() % n
+		var order: Array = [ids[s]]
+		for j in range(1, n):
+			var step := (j + 1) / 2 * (1 if j % 2 == 1 else -1)
+			order.append(ids[posmod(s + step, n)])
+		_rings_left[k] = order
+	_ring_at = [1e9, 58.0, 36.0, 13.0]
+	if _outer == 2:
+		_ring_at = [1e9, 50.0, 13.0, 1e9]
+	_ring_on = -1
+	if Net.lab in ["bumper_knock", "bumper_pies"]:
+		_ring_at = [1e9, 1e9, 1e9, 1e9]
+	# Trampoline safety net: comes down panel by panel before the edge goes
+	if map_id == "tramp":
+		var edge: float = RINGS[_outer]
+		var n := 20 if _outer == 3 else 16
+		for i in n:
+			var a := (i + 0.5) * TAU / n
+			var w := TAU * edge / n + 0.1
+			var lx := Transform3D(Basis(Vector3.UP, PI * 0.5 - a), Vector3(cos(a), 0, sin(a)) * (edge + 0.15) + Vector3(0, 1.1, 0))
+			var node = game.spawn("kinematic", xf * lx, {"parts": [{"size": Vector3(w, 2.2, 0.1), "color": Color(0.05, 0.05, 0.08, 0.45)}], "friction": 0.3})
+			node.physics_material_override.bounce = 0.6
+			nets.append({"node": node, "xf": lx, "state": "up", "t": 0.0})
+		nets.shuffle()
+		_net_at = 7.0 if not Net.lab in ["bumper_knock", "bumper_pies"] else 1e9
+
+
+func _edge() -> float:
+	for k in range(_outer, 0, -1):
+		var any := false
+		for tl in tiles:
+			if tl.ring == k and tl.state in ["solid", "warn"]:
+				any = true
+				break
+		if any:
+			return RINGS[k]
+	return RINGS[0]
+
+
+## How far a local position is inside the current edge (negative = outside).
+func _inside(lp: Vector3) -> float:
+	var e := _edge()
+	if M.shape == "square":
+		return e - maxf(absf(lp.x), absf(lp.z))
+	return e - Vector2(lp.x, lp.z).length()
+
+
+func _floor_tick(dt: float) -> void:
+	var playing := phase == "play"
+	if playing:
+		# Start the next ring (outermost first); sooner when few are left
+		var alive := _alive().size()
+		if _ring_on < 0 or _rings_left[_ring_on].is_empty():
+			for k in range(_outer, 0, -1):
+				if _rings_left[k].is_empty():
+					continue
+				var at: float = _ring_at[k]
+				if alive <= 3 and _ring_on > 0 and _rings_left[_ring_on].is_empty():
+					at = minf(at, _next_tile + 3.0)
+				if _clock >= at:
+					_ring_on = k
+					_tile_every = (20.0 if k > 1 else 16.0) / _rings_left[k].size()
+					_next_tile = _clock
+					game.announce("THE EDGE IS GOING!" if k == _outer else "MORE OF THE FLOOR IS GOING!", true)
+				break
+		if _ring_on > 0 and not _rings_left[_ring_on].is_empty() and _clock >= _next_tile:
+			var ti: int = _rings_left[_ring_on].pop_front()
+			tiles[ti].state = "warn"
+			tiles[ti].t = WARN
+			_tint(tiles[ti].node, true)
+			var every := _tile_every * (0.5 if alive <= 2 else 0.7 if alive <= 3 else 1.0)
+			_next_tile = _clock + every
+		# Trampoline net
+		if not nets.is_empty() and _clock >= _net_at:
+			for nt in nets:
+				if nt.state == "up":
+					nt.state = "fall"
+					if nt == nets[0]:
+						game.announce("THE SAFETY NET IS COMING DOWN!", true)
+					break
+			_net_at = _clock + 0.7
+		# Tilt toward the crowd (the pool cover sags, the deck creaks, the trampoline dips)
+		var sum := Vector3.ZERO
+		var n := 0
+		for b in _alive_balls():
+			var lp := _local(b.global_position)
+			sum += Vector3(lp.x, 0, lp.z)
+			n += 1
+		var cm := sum / maxf(n, 2.0) / R_MAX
+		var max_now := lerpf(2.5, float(M.tilt), clampf(_clock / 55.0, 0.0, 1.0))
+		var want_deg := minf(cm.length() * 2.2 * max_now, max_now)
+		var want := Basis()
+		if cm.length() > 0.01 and want_deg > 0.05:
+			want = Basis(Vector3.UP.cross(cm.normalized()).normalized(), deg_to_rad(want_deg))
+		arena_basis = Basis(arena_basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), clampf(dt * 0.9, 0.0, 1.0)))
+		tilt_deg = rad_to_deg(arena_basis.get_rotation_quaternion().get_angle())
+		max_tilt_seen = maxf(max_tilt_seen, tilt_deg)
+	var xf := _arena_xf()
+	for tl in tiles:
+		var nd = tl.node
+		if tl.state == "gone" or not is_instance_valid(nd):
+			continue
+		match tl.state:
+			"solid":
+				nd.global_transform = xf * tl.xf
+			"warn":
+				tl.t -= dt
+				var j := 0.05 if int(_clock * 20.0) % 2 == 0 else -0.05
+				nd.global_transform = xf * Transform3D(tl.xf.basis, tl.xf.origin + Vector3(j, 0, -j))
+				if tl.t <= 0.0:
+					tl.state = "fall"
+					tl.t = 0.0
+					tl["fall_xf"] = nd.global_transform
+					tiles_fallen += 1
+					game.fx("poof", nd.global_position, 1.4)
+			"fall":
+				tl.t += dt
+				var drop: float = 0.5 * 14.0 * tl.t * tl.t
+				var f: Transform3D = tl.fall_xf
+				var out := Vector3(f.origin.x - xf.origin.x, 0, f.origin.z - xf.origin.z).normalized()
+				nd.global_transform = Transform3D(Basis(out.cross(Vector3.UP).normalized(), -tl.t * 0.8) * f.basis, f.origin + Vector3.DOWN * drop)
+				if drop > 14.0:
+					tl.state = "gone"
+					game.despawn(nd.eid)
+	for nt in nets:
+		var nd = nt.node
+		if nt.state == "gone" or not is_instance_valid(nd):
+			continue
+		if nt.state == "fall":
+			nt.t += dt
+			if nt.t > 1.2:
+				nt.state = "gone"
+				game.despawn(nd.eid)
+				continue
+		nd.global_transform = xf * Transform3D(nt.xf.basis, nt.xf.origin + Vector3.DOWN * nt.t * nt.t * 4.0)
+
+
+func _tint(n, on: bool) -> void:
+	if n == null or not is_instance_valid(n):
+		return
+	n.net_flags = 1 if on else 0
+	if n.has_method("_tint"):
+		n._tint()
+
+
+# ------------------------------------------------------------------ hazards (server)
+
+func _sprinkler_tick(dt: float) -> void:
+	if sprinkler == null or not is_instance_valid(sprinkler):
+		return
+	if phase == "play" and not _spr_on and _clock >= (32.0 if Net.lab != "bumper_spr" else 0.0) and not Net.lab in ["bumper_knock", "bumper_pies"]:
+		_spr_on = true
+		_spr_flip = _clock + 12.0
+		game.announce("THE SPRINKLER'S ON! Hop over it", true)
+	var want_h := 0.25 if _spr_on else -0.7
+	_spr_h = move_toward(_spr_h, want_h, dt * 0.8)
+	if _spr_on:
+		if _clock >= _spr_flip:
+			_spr_flip = _clock + randf_range(9.0, 14.0)
+			_spr_dir = -_spr_dir
+			game.announce("The sprinkler reversed!")
+		var spd := lerpf(1.1, 2.2, clampf((_clock - 32.0) / 40.0, 0.0, 1.0))
+		_spr_ang += _spr_dir * spd * dt
+		_spr_fx -= dt
+		if _spr_fx <= 0.0:
+			_spr_fx = 0.35
+			var tip := _arena_xf() * (Basis(Vector3.UP, _spr_ang) * Vector3(SPR_R, 0.6, 0))
+			game.fx("splash", tip, 0.35)
+	sprinkler.global_transform = _arena_xf() * Transform3D(Basis(Vector3.UP, _spr_ang), Vector3(0, _spr_h, 0))
+
+
+func _junk_tick(dt: float) -> void:
+	for j in junk.duplicate():
+		if not is_instance_valid(j):
+			junk.erase(j)
+		elif j.global_position.y < M.y - 6.0:
+			junk.erase(j)
+			game.despawn(j.eid)
+	if phase != "play" or _clock < 17.0 or Net.lab in ["bumper_knock", "bumper_pies"]:
+		return
+	_junk_t -= dt
+	if _junk_t > 0.0 or junk.size() >= 2:
+		return
+	_junk_t = randf_range(5.5, 9.0)
+	var a := randf() * TAU
+	var e := _edge()
+	var from := Vector3(cos(a), 0, sin(a)) * (e + 1.2) + Vector3(0, 1.0, 0)
+	if map_id == "deck":
+		from = Vector3(randf_range(-6, 6), 1.0, -e - 1.2)   # out of the sliding door
+	var to := Vector3(randf_range(-2.5, 2.5), 0.5, randf_range(-2.5, 2.5))
+	var xf := _arena_xf()
+	var wp := xf * from
+	var dir := (xf.basis * (to - from)).normalized()
+	var d: Dictionary
+	var kinds := {"pool": ["beachball", "beachball", "tire"], "tramp": ["ball", "tire", "beachball"], "deck": ["grill", "cooler", "tire", "barrel"]}
+	match (kinds[map_id] as Array).pick_random():
+		"beachball":
+			d = {"parts": [{"shape": "sphere", "radius": 0.75, "color": Color(1, 0.9, 0.3)},
+				{"shape": "cyl", "radius": 0.76, "height": 0.3, "color": Color(0.95, 0.25, 0.25), "nocol": true}],
+				"mass": 7.0, "bounce": 0.7, "name": "BEACH BALL"}
+		"ball":
+			d = {"shape": "sphere", "radius": 0.45, "mass": 6.0, "bounce": 0.8, "color": Color(0.95, 0.95, 0.95)}
+		"tire":
+			d = {"shape": "cyl", "radius": 0.45, "height": 0.3, "mass": 22.0, "color": Color(0.1, 0.1, 0.1), "rot": Vector3(90, 0, 0), "name": "TIRE"}
+		"grill":
+			d = {"size": Vector3(0.8, 1.0, 0.6), "mass": 45.0, "color": Color(0.15, 0.15, 0.17), "name": "GRILL"}
+		"cooler":
+			d = {"size": Vector3(0.9, 0.55, 0.55), "mass": 30.0, "color": Color(0.2, 0.5, 0.9), "name": "COOLER"}
+		_:
+			d = {"shape": "cyl", "radius": 0.35, "height": 0.9, "mass": 18.0, "color": Color(0.3, 0.45, 0.7), "rot": Vector3(90, 0, 0), "model": "survival/barrel", "name": "BARREL"}
+	d.merge({"fragility": 0.0, "nograb": true, "life": 10.0, "vel": dir * randf_range(7.0, 9.0)})
+	var yaw := atan2(dir.x, dir.z)
+	var j = game.spawn("prop", Transform3D(Basis(Vector3.UP, yaw), wp), d)
+	junk.append(j)
+	junk_rolled += 1
+	if junk_rolled == 1 or randf() < 0.3:
+		game.announce("INCOMING: %s!" % (str(d.get("name", "JUNK")) if str(d.get("name", "")) != "" else "JUNK"))
+
+
+# ------------------------------------------------------------------ balls
+
+func _give_ball(p, pos: Vector3) -> void:
+	_drop_ball(p.peer_id)
+	var v = game.spawn("vehicle", Transform3D(Basis(), pos), {"kind": "ball", "color": p.color, "no_exit": true, "plain": true})
+	balls[v.eid] = {"pid": p.peer_id, "node": v, "mass": v.mass, "jump_cd": 0.0, "dash_cd": 0.0, "dash_t": 0.0,
+		"prev_b": int(game.inputs.get(p.peer_id, {}).get("b", 0)), "yaw": atan2(pos.x - _center().x, pos.z - _center().z)}
+	ball_of[p.peer_id] = v
+	v.angular_damp = 0.3   # (vehicles default to 1.5, which fights the roll)
+	v.enter(p)
+	p.eliminated = false
+
+
+func _drop_ball(pid: int) -> void:
+	var v = ball_of.get(pid)
+	ball_of.erase(pid)
+	if v != null and is_instance_valid(v):
+		balls.erase(v.eid)
+		_prev_v.erase(v.eid)
+		game.despawn(v.eid)
+
+
+func _alive_balls() -> Array:
+	var out: Array = []
+	for pid in ball_of:
+		var v = ball_of[pid]
+		if is_instance_valid(v):
+			out.append(v)
+	return out
+
+
+func _alive() -> Array:
+	var out: Array = []
+	for pid in ball_of:
+		if is_instance_valid(ball_of[pid]) and game.players_by_peer.has(pid):
+			out.append(pid)
+	return out
+
+
+var _probe: SphereShape3D = null
+
+
+## Touching anything that isn't another ball, below the middle (a ray alone falls through tile seams).
+func _on_ground(v) -> bool:
+	if _probe == null:
+		_probe = SphereShape3D.new()
+		_probe.radius = BALL_R * 0.7
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _probe
+	q.transform = Transform3D(Basis(), v.global_position + Vector3.DOWN * (BALL_R * 0.3 + 0.15))
+	q.exclude = [v.get_rid()]
+	for hit in v.get_world_3d().direct_space_state.intersect_shape(q, 4):
+		var c = hit.get("collider")
+		if c != null and not (c.has_meta("is_vehicle") or c.has_meta("is_player")):
+			return true
+	return false
+
+
+## Called by vehicle.gd on the server for every vehicle. Returns true for our balls (handled here).
+func vehicle_step(v, dt: float) -> bool:
+	var st = balls.get(v.eid)
+	if st == null:
+		return false
+	v.action_cd = 1.0   # vehicle.action() (the cart ram) never fires; Slap is our dash
+	var d = v.driver
+	v.net_flags = 1 if d != null else 0
+	if d == null or not is_instance_valid(d):
+		return true
+	var inp: Dictionary = game.inputs.get(st.pid, {})
+	var m: Vector2 = inp.get("m", Vector2.ZERO)
+	var b: int = int(inp.get("b", 0))
+	if phase == "countdown" and not voting:
+		m = Vector2.ZERO
+		b = 0
+	var pressed: int = b & ~int(st.prev_b)
+	st.prev_b = b
+	st.jump_cd = maxf(st.jump_cd - dt, 0.0)
+	st.dash_cd = maxf(st.dash_cd - dt, 0.0)
+	st.dash_t = maxf(st.dash_t - dt, 0.0)
+	var ground := _on_ground(v)
+	var brace := (b & 2) != 0
+	st["brace"] = brace
+	v.mass = st.mass * (BRACE_MASS if brace else 1.0)
+	v.linear_damp = 1.4 if brace and ground else 0.12
+	var mv := Vector3(m.x, 0, m.y).limit_length(1.0)
+	var vel: Vector3 = v.linear_velocity
+	var flat := Vector3(vel.x, 0, vel.z)
+	if mv.length() > 0.05:
+		var dir := mv.normalized()
+		var along := flat.dot(dir)
+		var k := ACCEL * (1.0 if ground else AIR) * (0.3 if brace else 1.0)
+		if along < 0.0:
+			k *= 1.6   # turning around is quick
+		var room := clampf((TOP - along) / (TOP * 0.35), 0.0, 1.6)
+		v.apply_central_force(dir * mv.length() * k * room * v.mass)
+		# a little sideways grip so steering feels responsive (still slidey)
+		var side := flat - dir * along
+		v.apply_central_force(-side * (1.2 if ground else 0.3) * v.mass)
+	if (pressed & 1) and ground and st.jump_cd <= 0.0:
+		st.jump_cd = JUMP_CD
+		v.linear_velocity = Vector3(vel.x, maxf(vel.y, 0.0) + float(M.jump), vel.z)
+		game.fx("poof", v.global_position + Vector3.DOWN * BALL_R, 0.5)
+	if (pressed & 4) and st.dash_cd <= 0.0 and not brace:
+		var dd := mv.normalized() if mv.length() > 0.2 else (flat.normalized() if flat.length() > 1.0 else Vector3(sin(st.yaw), 0, cos(st.yaw)) * -1.0)
+		st.dash_cd = DASH_CD
+		st.dash_t = DASH_T
+		v.linear_velocity += dd * DASH + Vector3.UP * (0.8 if ground else 0.0)
+		dashes[st.pid] = dashes.get(st.pid, 0) + 1
+		game.fx("poof", v.global_position - dd * 0.9, 0.8)
+	flat = Vector3(v.linear_velocity.x, 0, v.linear_velocity.z)
+	var cap := MAX_SPEED
+	if float(st.get("soak_t", 0.0)) > 0.0:
+		st.soak_t -= dt
+		cap = float(st.soak_cap)
+	if flat.length() > cap:
+		var f2 := flat.normalized() * cap
+		v.linear_velocity = Vector3(f2.x, v.linear_velocity.y, f2.z)
+	if flat.length() > 0.8:
+		st.yaw = lerp_angle(st.yaw, atan2(-flat.x, -flat.z), clampf(dt * 6.0, 0.0, 1.0))
+	elif mv.length() > 0.2:
+		st.yaw = lerp_angle(st.yaw, atan2(-mv.x, -mv.z), clampf(dt * 6.0, 0.0, 1.0))
+	var bob := sin(_bt * 9.0 + st.pid) * 0.03 if ground else 0.0
+	d.global_transform = Transform3D(Basis(Vector3.UP, st.yaw), v.global_position + Vector3.UP * (SEAT_H - (0.12 if brace else 0.0) + bob))
+	return true
+
+
+## Ball-on-ball: make hits punchy. Uses last tick's velocities (before the physics resolved the contact).
+func _contacts_tick() -> void:
+	var list := _alive_balls()
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			var a = list[i]
+			var b = list[j]
+			var dpos: Vector3 = b.global_position - a.global_position
+			var dist := dpos.length()
+			if dist > BALL_R * 2.0 + 0.15 or dist < 0.01:
+				continue
+			var key := "%d:%d" % [mini(a.eid, b.eid), maxi(a.eid, b.eid)]
+			if _clock < float(_pair_cd.get(key, -1.0)):
+				continue
+			var n := dpos / dist
+			var va: Vector3 = _prev_v.get(a.eid, a.linear_velocity)
+			var vb: Vector3 = _prev_v.get(b.eid, b.linear_velocity)
+			var rel := (va - vb).dot(n)
+			if rel < 1.2:
+				continue
+			_pair_cd[key] = _clock + 0.3
+			var sa = balls.get(a.eid)
+			var sb = balls.get(b.eid)
+			if sa == null or sb == null:
+				continue
+			var ca := maxf(va.dot(n), 0.0)
+			var cb := maxf(-vb.dot(n), 0.0)
+			_punch(a, sa, b, sb, n, rel, ca, cb)
+
+
+func _punch(a, sa: Dictionary, b, sb: Dictionary, n: Vector3, rel: float, ca: float, cb: float) -> void:
+	var flat_n := Vector3(n.x, 0, n.z).normalized() if Vector3(n.x, 0, n.z).length() > 0.1 else n
+	var head_on := minf(ca, cb) > 0.4 * maxf(ca, cb)
+	var att = a if ca >= cb else b
+	var vic = b if ca >= cb else a
+	var s_att: Dictionary = sa if ca >= cb else sb
+	var s_vic: Dictionary = sb if ca >= cb else sa
+	var away := flat_n if att == a else -flat_n   # from attacker to victim
+	var kv := PUNCH
+	var ka := RECOIL
+	if head_on:
+		kv = PUNCH * 0.7
+		ka = PUNCH * 0.7
+	if float(s_att.dash_t) > 0.0:
+		kv *= DASH_HIT
+		ka *= 0.5
+	if s_vic.get("brace", false):
+		kv *= BRACED
+		ka *= 1.6
+	if s_att.get("brace", false):
+		ka *= BRACED
+	var dv_v := rel * kv
+	var dv_a := rel * ka
+	vic.linear_velocity += away * dv_v + Vector3.UP * minf(dv_v * 0.22, 2.5)
+	if s_vic.get("brace", false):
+		# planted: for a moment it can't be knocked faster than this (the physics hit included)
+		s_vic["soak_t"] = 0.15
+		s_vic["soak_cap"] = dv_v + 1.5
+		var lv: Vector3 = vic.linear_velocity
+		var fl := Vector3(lv.x, 0, lv.z).limit_length(dv_v + 1.5)
+		vic.linear_velocity = Vector3(fl.x, lv.y, fl.z)
+	att.linear_velocity += -away * dv_a + Vector3.UP * minf(dv_a * 0.15, 1.5)
+	last_hit[s_vic.pid] = [s_att.pid, _clock, "ball"]
+	if head_on:
+		last_hit[s_att.pid] = [s_vic.pid, _clock, "ball"]
+	var mid: Vector3 = (a.global_position + b.global_position) * 0.5
+	game.fx("poof", mid, clampf(rel / 6.0, 0.4, 1.6))
+	if Net.lab == "bumper_knock":
+		_lab["_last_rel"] = rel
+
+
+# ------------------------------------------------------------------ the round (server)
+
+func server_start() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bumper-map=") and MAPS.has(a.get_slice("=", 1)):
+			_set_map(a.get_slice("=", 1))
+			voting = false
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
+		_set_map(Net.lab.trim_prefix("bumper_"))
+	var skip := Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_knock", "bumper_pies"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bumper-map="):
+			skip = true
+	sprinkler = null
+	if Net.lab == "smoke":
+		_spawn_bots()
+	_spawn_my_bots()
+	if skip:
+		_begin_match()
+		return
+	voting = true
+	_vote_t = VOTE_TIME
+	var i := 0
+	for p in players():
+		respawn(p, spawn_point(p.peer_id, i))
+		_give_ball(p, spawn_point(p.peer_id, i))
+		i += 1
+	game.announce("PICK THE ARENA: roll onto one!", true)
+
+
+func _spawn_my_bots() -> void:
+	var n := 0
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
+		n = 7
+	elif Net.lab == "bumper_vote":
+		n = 5
+	elif Net.lab in ["bumper_knock", "bumper_pies"]:
+		n = 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bumper-bots="):
+			n = clampi(int(a.get_slice("=", 1)), 0, 8)
+	for k in n:
+		var pid := 920 + k
+		var d := spawn_data(pid)
+		d.merge({"peer": pid, "name": BOT_NAMES[k], "color": Color.from_hsv(fmod(k * 0.13 + 0.05, 1.0), 0.65, 0.95)})
+		game.spawn("player", spawn_point(pid, k + 1), d)
+		my_bots.append(pid)
+
+
+func _begin_match() -> void:
+	voting = false
+	if Net.short_rounds:
+		round_time = minf(round_time, 12.0)
+	if Net.lab in ["bumper_knock", "bumper_pies"]:
+		round_time = 999.0
+	_next_round()
+
+
+func on_player_spawned(p) -> void:
+	if voting:
+		var sp := spawn_point(p.peer_id, players().size())
+		respawn(p, sp)
+		_give_ball(p, sp)
+	elif phase == "countdown" and round_n > 0:
+		var pos := round_spawn(p.peer_id, players().size())
+		respawn(p, pos)
+		_give_ball(p, pos)
+	elif round_n > 0:
+		_to_lawn(p)
+
+
+func round_spawn(_pid: int, i: int) -> Vector3:
+	var n := maxf(players().size(), 2.0)
+	var r := clampf(2.5 + n * 0.55, 4.0, RINGS[_outer] - 1.6)
+	var a := TAU * i / n + PI * 0.5
+	return _arena_xf() * Vector3(cos(a) * r, BALL_R + 0.25, sin(a) * r)
+
+
+func setup_round(_n: int) -> void:
+	_clock = 0.0
+	out_order.clear()
+	last_hit.clear()
+	_pair_cd.clear()
+	_outer = 3 if players().size() >= 5 else 2
+	_build_floor()
+	if sprinkler == null or not is_instance_valid(sprinkler):
+		sprinkler = game.spawn("kinematic", _arena_xf() * Transform3D(Basis(), Vector3(0, -0.7, 0)), {"parts": [
+			{"size": Vector3(SPR_R * 2.0, 0.3, 0.3), "color": Color(0.95, 0.85, 0.2)},
+			{"shape": "cyl", "radius": 0.35, "height": 0.5, "color": Color(0.2, 0.6, 0.3), "nocol": true},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(-SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)}], "friction": 0.2})
+	_spr_on = false
+	_spr_h = -0.7
+	_spr_ang = randf() * TAU
+	for j in junk:
+		if is_instance_valid(j):
+			game.despawn(j.eid)
+	junk.clear()
+	_junk_t = 3.0
+	_tables.clear()
+	_piles.clear()
+	for i in 4:
+		var a := (i + 0.5) * TAU / 4.0
+		_tables.append(M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 4.0) + Vector3(0, 1.0, 0))
+		_piles.append([])
+	var i := 0
+	for p in players():
+		_give_ball(p, round_spawn(p.peer_id, i))
+		i += 1
+	if round_n == 1:
+		game.announce("%s!" % M.name, true)
+	_lab_setup()
+
+
+func server_tick(dt: float) -> void:
+	_bt += dt
+	_bots_tick(dt)
+	if voting:
+		_drive_bots(dt)
+		_vote_tick(dt)
+		_record_v()
+		return
+	super.server_tick(dt)
+	if phase == "play":
+		_clock += dt
+	_floor_tick(dt)
+	_sprinkler_tick(dt)
+	_junk_tick(dt)
+	_contacts_tick()
+	_outs_tick()
+	_pies_tick(dt)
+	_record_v()
+	_lab_tick(dt)
+
+
+func _record_v() -> void:
+	for v in _alive_balls():
+		_prev_v[v.eid] = v.linear_velocity
+
+
+func round_tick(_dt: float) -> void:
+	var alive := _alive()
+	var n := players().size()
+	if n >= 2 and alive.size() <= 1 and not Net.lab in ["bumper_knock", "bumper_pies"]:
+		end_round(alive)
+	elif n == 1 and alive.is_empty():
+		end_round([])
+
+
+## Fell off (below the floor plane) -> out, onto the lawn with the pie throwers.
+func _outs_tick() -> void:
+	var outs: Array = []
+	for pid in ball_of.keys():
+		var v = ball_of[pid]
+		if not is_instance_valid(v):
+			ball_of.erase(pid)
+			continue
+		var lp := _local(v.global_position)
+		# out = sunk below the floor plane, or past the edge and not up in the air
+		var past := _inside(lp) < -0.3 and lp.y < BALL_R * 0.6
+		if lp.y > -0.35 and not past and v.global_position.y > kill_y + 2.0:
+			continue
+		outs.append([pid, lp.y + _inside(lp), v.global_position])
+	if outs.is_empty():
+		return
+	# The last ones on all went off in the same moment: whoever hung on best still wins it.
+	var survivor := -1
+	if phase == "play" and players().size() >= 2 and outs.size() >= _alive().size() and not Net.lab in ["bumper_knock", "bumper_pies"]:
+		var best := -1e9
+		for o in outs:
+			if float(o[1]) > best:
+				best = o[1]
+				survivor = o[0]
+	for o in outs:
+		var pid: int = o[0]
+		var p = game.players_by_peer.get(pid)
+		_knocked_out(pid, o[2])
+		if p != null and is_instance_valid(p):
+			_to_lawn(p)
+	if survivor >= 0:
+		game.announce("%s hung on a split second longer!" % pname_of(survivor), true)
+		end_round([survivor])
+
+
+func _knocked_out(pid: int, where: Vector3) -> void:
+	_drop_ball(pid)
+	game.fx("splash" if map_id == "pool" else "poof", where, 1.6)
+	if phase != "play":
+		return
+	out_order.append(pid)
+	var hit: Array = last_hit.get(pid, [0, -100.0, ""])
+	var by := ""
+	if _clock - float(hit[1]) < 4.0 and int(hit[0]) != pid and int(hit[0]) != 0:
+		var who: int = hit[0]
+		if str(hit[2]) == "pie":
+			assists[who] = assists.get(who, 0) + 1
+			by = " (pied off by %s!)" % pname_of(who)
+		else:
+			knockoffs[who] = knockoffs.get(who, 0) + 1
+			add_points(who, 1.0)
+			by = " (thanks to %s)" % pname_of(who)
+	else:
+		self_falls[pid] = self_falls.get(pid, 0) + 1
+	var left := _alive().size()
+	game.announce("%s is OFF%s%s" % [pname_of(pid), by, ("  ·  %d left" % left) if left > 1 else ""], left <= 2)
+
+
+func _to_lawn(p) -> void:
+	var a := randf() * TAU
+	respawn(p, M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 5.0) + Vector3(0, 1.2, 0))
+	p.eliminated = true
+
+
+func on_player_fell(p) -> void:
+	if ball_of.has(p.peer_id):
+		return   # _outs_tick handles riders
+	if voting:
+		_give_ball(p, spawn_point(p.peer_id, 0))
+	else:
+		_to_lawn(p)
+
+
+func timeout_winners() -> Array:
+	var alive := _alive()
+	if alive.size() <= 1:
+		return alive
+	var best := -1.0
+	for pid in alive:
+		best = maxf(best, float(round_points.get(pid, 0.0)))
+	var out: Array = []
+	for pid in alive:
+		if float(round_points.get(pid, 0.0)) == best:
+			out.append(pid)
+	return out
+
+
+# ------------------------------------------------------------------ pies (knocked-out players)
+
+func _pies_tick(dt: float) -> void:
+	_pie_t -= dt
+	if _pie_t > 0.0 or _tables.is_empty():
+		return
+	_pie_t = 2.0
+	if out_order.is_empty() and Net.lab != "bumper_pies":
+		return
+	for i in _tables.size():
+		var live: Array = []
+		for id in _piles[i]:
+			var e = game.entities.get(id)
+			if e != null and is_instance_valid(e) and e.global_position.distance_to(_tables[i]) < 2.5:
+				live.append(id)
+		_piles[i] = live
+		while _piles[i].size() < 3:
+			var pie = game.spawn("prop", _tables[i] + Vector3(randf_range(-0.5, 0.5), 0.1 + _piles[i].size() * 0.12, randf_range(-0.2, 0.2)), PIE)
+			_piles[i].append(pie.eid)
+
+
+func on_splat(prop, body) -> void:
+	count_pie_hit(prop, body)
+	if not body.has_meta("is_vehicle"):
+		return
+	var st = balls.get(body.eid)
+	if st == null:
+		return
+	var v: Vector3 = prop.last_v
+	var flat := Vector3(v.x, 0, v.z)
+	if flat.length() < 0.5:
+		flat = body.global_position - prop.global_position
+		flat.y = 0
+	body.linear_velocity += flat.normalized() * 3.5 + Vector3.UP * 1.0   # on top of the prop's own 2.5 m/s shove
+	var who: int = prop.get_meta("last_toucher", 0)
+	if who != 0 and who != st.pid:
+		last_hit[st.pid] = [who, _clock, "pie"]
+		pie_ball_hits[who] = pie_ball_hits.get(who, 0) + 1
+		game.announce("%s pied %s's ball!" % [pname_of(who), pname_of(st.pid)])
+
+
+# ------------------------------------------------------------------ the arena vote (before the match)
+
+func _vote_tick(dt: float) -> void:
+	_vote_t -= dt
+	votes.clear()
+	var everyone_on := true
+	for p in players():
+		var v = ball_of.get(p.peer_id)
+		var pos: Vector3 = v.global_position if v != null and is_instance_valid(v) else p.global_position
+		var on := ""
+		for i in 3:
+			var d: Vector3 = pos - (HALL + PADS[i])
+			if Vector2(d.x, d.z).length() < PAD_R:
+				on = MAP_IDS[i]
+		if on == "":
+			everyone_on = false
+		else:
+			votes[p.peer_id] = on
+	_all_on_t = _all_on_t + dt if everyone_on and not players().is_empty() else 0.0
+	if _vote_t > 0.0 and _all_on_t < 2.5:
+		return
+	var count := {}
+	for pid in votes:
+		count[votes[pid]] = count.get(votes[pid], 0) + 1
+	var pick: String = MAP_IDS.pick_random()
+	if not count.is_empty():
+		var best: int = count.values().max()
+		var tied: Array = []
+		for id in count:
+			if count[id] == best:
+				tied.append(id)
+		pick = tied.pick_random()
+	_set_map(pick)
+	game.announce("TO THE %s!" % M.name, true)
+	if Net.lab == "bumper_vote":
+		lab_m = {"map": pick, "votes": count.duplicate(), "t": snappedf(VOTE_TIME - _vote_t, 0.1)}
+		if pick != "tramp":
+			lab_m["FAIL"] = "expected tramp"
+		lab_report()
+		return
+	_begin_match()
+
+
+# ------------------------------------------------------------------ HUD, prompts, results
+
+func hud() -> Dictionary:
+	if voting:
+		var count := {}
+		for pid in votes:
+			count[votes[pid]] = count.get(votes[pid], 0) + 1
+		var lines: Array = ["Roll onto an arena to vote:"]
+		for id in MAP_IDS:
+			lines.append("  %s  %d" % [MAPS[id].name, count.get(id, 0)])
+		return {"title": title, "timer": maxf(_vote_t, 0.0), "lines": lines, "center": "PICK THE ARENA  ·  %d" % ceili(maxf(_vote_t, 0.0))}
+	return super.hud()
+
+
+func round_lines() -> Array:
+	var lines: Array = ["%s  ·  still on: %d" % [M.name, _alive().size()]]
+	if not knockoffs.is_empty():
+		var best := top_of(knockoffs)
+		lines.append("Most knock-offs: %s %d" % [pname_of(best), knockoffs[best]])
+	return lines
+
+
+func drive_prompt_for(_p) -> String:
+	return "Move to roll    {jump} Hop    {slap} Dash    hold {grab} Brace"
+
+
+func prompt_for(p) -> String:
+	if p.eliminated:
+		return "Grab a pie from a table and {slap} it at a ball: a hit shoves it"
+	return ""
+
+
+func extra_results() -> Array:
+	var lines: Array = ["Arena: %s" % M.name]
+	award(lines, knockoffs, "Sumo champion: %s (%d knock-offs)")
+	award(lines, assists, "Heckler of the year: %s (%d pie knock-offs)")
+	award(lines, pie_ball_hits, "Pie artillery: %s (%d balls hit)")
+	award(lines, self_falls, "Rolled off by themself: %s (%d)", "shame")
+	return lines
+
+
+# ------------------------------------------------------------------ bots
+
+func bot_input(pid: int, t: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return {}
+	var v = ball_of.get(pid)
+	if voting:
+		var want: int = (pid + int(t / 20.0)) % 3
+		if Net.lab == "bumper_vote":
+			want = 1 if pid in [920, 921, 922] else 2 if pid in [923, 924] else 0
+		var to: Vector3 = HALL + PADS[want] - (v.global_position if v != null and is_instance_valid(v) else p.global_position)
+		var m := Vector2(to.x, to.z).limit_length(1.0)
+		if Vector2(to.x, to.z).length() < 1.2:
+			m = Vector2.ZERO
+		return {"m": m, "r": m, "a": Vector3(m.x, 0, m.y), "b": 2 if Vector2(to.x, to.z).length() < 1.5 else 0}
+	if v == null or not is_instance_valid(v):
+		return _bot_spectator(p, t)
+	var me: Vector3 = v.global_position
+	var lp := _local(me)
+	var inside := _inside(lp)
+	var target = null
+	var bd := 1e9
+	for o in _alive_balls():
+		if o == v:
+			continue
+		var d: float = o.global_position.distance_to(me)
+		if d < bd:
+			bd = d
+			target = o
+	var want := Vector3.ZERO
+	if target != null:
+		want = target.global_position - me
+		# aim a bit behind them (relative to the center) to push them outward
+		var tc: Vector3 = target.global_position - _center()
+		want += Vector3(tc.x, 0, tc.z).normalized() * 0.6
+	var to_c := _center() - me
+	to_c.y = 0
+	var danger := clampf((2.2 - inside) / 2.2, 0.0, 1.0)
+	var dirv := Vector3(want.x, 0, want.z).normalized() * (1.0 - danger) + to_c.normalized() * danger * 1.6
+	# wander a bit so they don't all clump
+	dirv += Vector3(sin(t * 0.7 + pid), 0, cos(t * 0.9 + pid * 1.3)) * 0.25
+	var m := Vector2(dirv.x, dirv.z).limit_length(1.0)
+	var b := 0
+	var r := fmod(t * 1.37 + pid * 0.31, 1.0)
+	if target != null and bd < 3.4 and danger < 0.5 and r < 0.12:
+		b |= 4
+	if danger > 0.6 and r > 0.8:
+		b |= 2   # brace at the edge
+	# hop the sprinkler
+	if _spr_on and sprinkler != null and is_instance_valid(sprinkler):
+		var rr := Vector2(lp.x, lp.z).length()
+		if rr < SPR_R + 0.6:
+			var my_a := atan2(-lp.z, lp.x)
+			var diff := wrapf(my_a - _spr_ang * 1.0, -PI, PI)
+			var ahead := absf(wrapf(diff, -PI * 0.5, PI * 0.5))
+			if ahead < 0.45:
+				b |= 1
+	if fmod(t + pid * 0.7, 6.0) < 0.05:
+		b |= 1
+	return {"m": m, "r": m, "a": Vector3(m.x, 0, m.y), "b": b}
+
+
+func _bot_spectator(p, t: float) -> Dictionary:
+	if _tables.is_empty():
+		return {}
+	var holding = p.grab_target if is_instance_valid(p.grab_target) else null
+	if holding == null:
+		var best: Vector3 = _tables[0]
+		for tp in _tables:
+			if tp.distance_to(p.global_position) < best.distance_to(p.global_position):
+				best = tp
+		var to: Vector3 = best - p.global_position
+		var m := Vector2(to.x, to.z).limit_length(1.0)
+		return {"m": m, "r": m, "a": Vector3(m.x, 0, m.y), "b": 2 if Vector2(to.x, to.z).length() < 1.6 and fmod(t, 1.0) < 0.6 else 0}
+	var balls_now := _alive_balls()
+	if balls_now.is_empty():
+		return {"b": 2}
+	var tgt: Vector3 = balls_now[p.peer_id % balls_now.size()].global_position
+	var to2: Vector3 = tgt - p.global_position
+	var aim := Vector3(to2.x, 0, to2.z).normalized() + Vector3.UP * 0.35
+	var b := 2 | (4 if fmod(t + p.peer_id, 1.5) < 0.1 else 0)
+	return {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": aim.normalized(), "b": b}
+
+
+func _bots_tick(_dt: float) -> void:
+	for pid in my_bots:
+		if Net.lab in ["bumper_knock", "bumper_pies"]:
+			continue
+		game.inputs[pid] = bot_input(pid, _bt)
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_vote"]:
+		game.inputs[1] = bot_input(1, _bt)
+
+
+# ------------------------------------------------------------------ labs
+
+func _lab_setup() -> void:
+	if not Net.lab in ["bumper_knock", "bumper_pies"]:
+		return
+	_lab = {"step": 0, "t": 0.0}
+	lab_m = {}
+
+
+func _place(v, local: Vector3) -> void:
+	v.global_transform = Transform3D(Basis(), _arena_xf() * local)
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	_prev_v[v.eid] = Vector3.ZERO
+
+
+func _hspeed(v) -> float:
+	return Vector2(v.linear_velocity.x, v.linear_velocity.z).length()
+
+
+func _lab_tick(dt: float) -> void:
+	if _lab_done:
+		return
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
+		if phase == "done" or (phase == "post" and _phase_t <= dt and _match_decided()):
+			_lab_done = true
+			var w := match_winners()
+			lab_m = {"map": map_id, "rounds": round_n, "winners": w.size(), "round_winners": _stats_round_winners,
+				"knockoffs": _sum(knockoffs), "self_falls": _sum(self_falls), "dashes": _sum(dashes), "tiles_fell": tiles_fallen,
+				"junk": junk_rolled, "max_tilt": max_tilt_seen, "sprinkler": _spr_on, "t": _bt, "results_chars": results_text().length()}
+			if w.is_empty():
+				lab_m["FAIL"] = "no match winner"
+			elif _sum(knockoffs) == 0:
+				lab_m["FAIL"] = "nobody knocked anybody off"
+			lab_report()
+		elif _bt > 400.0:
+			_lab_done = true
+			print("LAB %s FAIL: the match never ended" % Net.lab)
+			game.get_tree().quit()
+		return
+	if phase != "play" or _lab.is_empty():
+		return
+	var host = ball_of.get(1)
+	var dummy = ball_of.get(920)
+	if Net.lab == "bumper_knock":
+		_lab_knock(dt, host, dummy)
+	elif Net.lab == "bumper_pies":
+		_lab_pies(dt, dummy)
+
+
+## Host rolls into a still ball: plain roll, dash, dash into a braced ball, and a head-on dash.
+## Each number is how far the hit ball goes in the half second after the hit (m).
+func _lab_knock(dt: float, host, dummy) -> void:
+	if host == null or dummy == null or not is_instance_valid(host) or not is_instance_valid(dummy):
+		lab_m["FAIL"] = "missing balls"
+		lab_report()
+		return
+	var tries := ["plain", "dash", "braced", "headon"]
+	var step: int = _lab.step
+	if step >= tries.size():
+		var plain: float = lab_m.plain
+		var dash: float = lab_m.dash
+		var braced: float = lab_m.braced
+		if dash < 3.5:
+			lab_m["FAIL"] = "dash hit too weak"
+		elif dash < plain * 1.25:
+			lab_m["FAIL"] = "dash isn't stronger than a plain bump"
+		elif braced > dash * 0.6:
+			lab_m["FAIL"] = "bracing doesn't help"
+		lab_report()
+		return
+	var kind: String = tries[step]
+	_lab.t += dt
+	if _lab.t < 0.05:
+		_place(host, Vector3(-5.5, BALL_R + 0.05, 0))
+		_place(dummy, Vector3(0.5 if kind != "headon" else 4.5, BALL_R + 0.05, 0))
+		_lab["max"] = 0.0
+		_lab["hit_at"] = -1.0
+		_lab["dashed"] = false
+		balls[host.eid].dash_cd = 0.0
+		balls[dummy.eid].dash_cd = 0.0
+		return
+	var hb := 0
+	var hm := Vector2(1, 0)
+	if kind != "plain" and not _lab.dashed and dummy.global_position.distance_to(host.global_position) < 3.2:
+		hb = 4
+		_lab.dashed = true
+	game.inputs[1] = {"m": hm, "b": hb}
+	var db := 2 if kind == "braced" else 0
+	game.inputs[920] = {"m": Vector2(-1, 0) if kind == "headon" else Vector2.ZERO, "b": db}
+	if _lab.hit_at < 0.0 and dummy.global_position.distance_to(host.global_position) < BALL_R * 2.0 + 0.1:
+		_lab.hit_at = _lab.t
+		lab_m["%s_closing" % kind] = host.linear_velocity.length()
+		_lab["from"] = dummy.global_position if kind != "headon" else host.global_position
+	if _lab.hit_at >= 0.0:
+		if _lab.t - _lab.hit_at > 0.5:
+			# how far the hit ball travelled in the half second after the hit (head-on: the host)
+			var moved: Vector3 = (dummy.global_position if kind != "headon" else host.global_position) - _lab.from
+			lab_m[kind] = Vector2(moved.x, moved.z).length()
+			_lab.step += 1
+			_lab.t = 0.0
+	elif _lab.t > 4.0:
+		lab_m[kind] = 0.0
+		_lab.step += 1
+		_lab.t = 0.0
+
+
+## A pie thrown by the (knocked-out) host hits a still ball: it should shove it, and count as a hit.
+func _lab_pies(dt: float, dummy) -> void:
+	if dummy == null or not is_instance_valid(dummy):
+		lab_m["FAIL"] = "no ball"
+		lab_report()
+		return
+	_lab.t += dt
+	var host = game.players_by_peer.get(1)
+	if _lab.step == 0:
+		if ball_of.has(1):
+			_drop_ball(1)
+			_to_lawn(host)
+		_place(dummy, Vector3(0, BALL_R + 0.05, 0))
+		var from := _arena_xf() * Vector3(-4.0, BALL_R + 0.6, 0)
+		var aim: Vector3 = (dummy.global_position - from).normalized()
+		var pie = game.spawn("prop", from, PIE.merged({"vel": aim * 13.0}))
+		pie.set_meta("last_toucher", 1)
+		_lab.step = 1
+		_lab.t = 0.0
+		_lab["max"] = 0.0
+		return
+	game.inputs[920] = {}
+	_lab.max = maxf(_lab.max, _hspeed(dummy))
+	if _lab.t > 1.2:
+		lab_m = {"ball_speed": _lab.max, "credited": int(pie_ball_hits.get(1, 0)), "lawn_pies": _count_pies()}
+		if _lab.max < 4.0:
+			lab_m["FAIL"] = "a pie barely moves a ball"
+		elif int(pie_ball_hits.get(1, 0)) != 1:
+			lab_m["FAIL"] = "the pie hit wasn't credited"
+		lab_report()
+
+
+func _count_pies() -> int:
+	var n := 0
+	for pile in _piles:
+		n += pile.size()
+	return n
+
+
+func _sum(d: Dictionary) -> int:
+	var s := 0
+	for k in d:
+		s += int(d[k])
+	return s

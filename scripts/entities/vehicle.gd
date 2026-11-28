@@ -103,6 +103,16 @@ const PRESETS := {
 			{"shape": "sphere", "radius": 0.5, "offset": Vector3(1.3, -0.5, 3.2), "color": Color(0.1, 0.1, 0.1)},
 		],
 	},
+	# Yoga ball (games/bumper): the mode drives it through vehicle_step(), this only sets the body up.
+	"ball": {
+		"mass": 30.0, "speed": 8.0, "accel": 16.0, "turn": 0.0, "grip": 0.0, "ride_h": 0.8,
+		"friction": 0.9, "bounce": 0.35, "damp": 0.12,
+		"seat": Vector3(0, 1.45, 0),
+		"parts": [
+			{"shape": "sphere", "radius": 0.8, "color": Color(0.9, 0.4, 0.6)},
+			{"shape": "cyl", "radius": 0.805, "height": 0.08, "offset": Vector3.ZERO, "color": Color(1, 1, 1), "nocol": true},
+		],
+	},
 	"towtruck": {
 		"mass": 400.0, "speed": 7.0, "accel": 3.5, "turn": 1.8, "grip": 9.0, "ride_h": 0.7,
 		"seat": Vector3(0, 1.55, -0.6),
@@ -198,7 +208,7 @@ func setup(d: Dictionary) -> void:
 	angular_damp = 1.5
 	var pm := PhysicsMaterial.new()
 	pm.friction = p.get("friction", 0.35)
-	pm.bounce = 0.1
+	pm.bounce = p.get("bounce", 0.1)
 	physics_material_override = pm
 	var parts: Array = p["parts"].duplicate(true)
 	if d.has("color"):
@@ -364,6 +374,9 @@ func _physics_process(dt: float) -> void:
 		if passengers[i] != null and not is_instance_valid(passengers[i]):
 			passengers[i] = null
 	_clock += dt
+	# A mode can drive a vehicle itself (yoga balls in games/bumper); true = handled.
+	if game.mode != null and game.mode.has_method("vehicle_step") and game.mode.vehicle_step(self, dt):
+		return
 	_shove_cd = maxf(_shove_cd - dt, 0.0)
 	var dv := (linear_velocity - last_v).length()
 	last_v = linear_velocity

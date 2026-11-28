@@ -64,24 +64,38 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** Pool MVP (dunks), Longest lob, Launched the most guests (shame), the Clown's favourite target (shame). Win = "Party saved" for everyone.
 - **Lab:** `bombs` (sticky grab/pass/cannonball, aimed SWISH lob, splitter, balloon pop, house+guest drain), `bombs_guests` (each saboteur lands on the host), `bombs_solo` / `bombs_crowd` (full round with 1 or 4 random players: idle teams lose around 1:10-1:40). `bombs_show` sets up a busy moment for `--screenshot`.
 
-### 4. Cart Derby (ram, free-for-all), built
-- **Goal:** last cart rolling (3 lives). If time runs out, the most lives left wins.
-- **The roof:** a parking-garage roof with two raised **mezzanines** (ramps at both ends), a center **lift** that
-  flashes, rises to mezzanine height (boost-jump across to it), holds, then drops fast, and a **security car** that
-  patrols the lane round the lift and never brakes. Concrete pillars to bounce off, heavy **parked cars** on the edge
-  that you can shove (onto people).
-- **It gets tighter:** the outer ring of slabs starts crumbling at 0:22 (a slab shakes and flashes yellow, then
-  drops, taking whatever's on it), the next ring from 1:16. The inner deck and mezzanines never go.
-- **Power-ups:** drive through a ? crate to hold one, fire it with Sprint (free while driving):
-  **oil slick** (dropped behind, spins out whoever drives through), **rocket** (huge boost, 2.5x mass for 1.6 s),
-  **shockwave** (blasts carts within 6 m away), **pie cannon** (three pies forward that shove carts). What you hold
-  floats over your head and shows in the HUD.
-- **Mower Sumo:** mowers are the heavy spares; empty carts keep appearing for anyone thrown out.
-- **Out players:** the WRECKED balcony has pies. Hitting a cart shoves it sideways.
-- **Awards:** last cart rolling, Wrecking ball (most knocked off, credited by last hit), Pie cannoneer, Best heckler;
-  shame for driving off all by yourself.
-- **Lab:** `derby` (8 AI drivers, full round), `derby_abilities` (each power-up measured), `derby_crumble`.
-  `--derby-bots=N` adds AI drivers to a normal round (screenshots / solo testing).
+### 4. Yoga Ball Sumo (bump, free-for-all), built: replaced Cart Derby
+Add-on game `games/bumper/` (kit format, `META.card` is the how-to-play card). Cart Derby left the vote list after
+the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in `scripts/modes/cart_derby.gd`.
+- **Goal:** everyone rides a big exercise ball. Knock everyone else off; last one on wins the round, best of 3.
+  If the last few go off in the same moment, whoever hung on best wins it. At the buzzer: most knock-offs among
+  the survivors.
+- **Pick the arena:** before the match everyone rolls around a fenced practice yard and votes by rolling onto a pad
+  (15 s, ends early once everyone is on one; ties are random). Doubles as a controls warm-up.
+  - **POOL COVER:** a round above-ground pool with a striped cover. It sags hardest toward the crowd (up to 9°).
+    Off = splash.
+  - **TRAMPOLINE:** bouncy mat, much higher hops. A safety net rings it at the start and comes down panel by
+    panel from 0:07.
+  - **PATIO DECK:** a square deck on stilts by the house. Junk rolls out of the sliding door.
+- **Ball handling:** move rolls (camera-relative; real momentum, quick to turn around, slidey). {jump} hops.
+  {slap} dashes (+7.5 m/s, 1.6 s cooldown): a dash hit lands about 1.5x harder. Hold {grab} to **brace**: 2.6x
+  heavier, slow, and a hit can't knock you faster than a fraction of its force (dashing into a braced ball bounces
+  you back). Hits are punched up on top of the physics (extra speed from closing speed, with a small pop upward).
+- **It gets nastier:** the edge crumbles ring by ring (outer ring from 0:13, then 0:36 and 0:58; with 4 or fewer
+  players the arena starts one ring smaller). Tiles flash yellow and shake, then drop; it's faster with 2-3 left.
+  The floor **tilts** toward wherever the balls are (more as the round goes on). **Junk** rolls across from 0:17
+  (beach balls, tires, a grill, a cooler, a barrel). A pop-up **sprinkler** arm starts sweeping the middle at
+  0:32; hop it. It speeds up and sometimes reverses.
+- **Knocked out:** you land on the lawn (a player-only wall keeps you off the arena) with four pie tables.
+  A pie hitting a ball shoves it about 4 m/s, and if that ball goes off within 4 s you get the assist.
+- **Awards:** Sumo champion (knock-offs, credited by the last hit within 4 s), Heckler of the year (pie
+  knock-offs), Pie artillery (balls hit); shame for rolling off by yourself.
+- **Engine bits:** a `ball` preset in `vehicle.gd`, and a `vehicle_step(v, dt)` mode hook (vehicle.gd asks the
+  mode first, so the handling lives in the game). Riders are seated (`no_exit`).
+- **Lab:** `bumper_knock` (how far a hit ball travels in 0.5 s: plain bump ~2.2 m, dash ~5.4 m, dash into a
+  braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_vote` (bots vote, majority
+  wins), `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
+  winner and knock-offs). `--bumper-map=pool|tramp|deck` skips the vote; `--bumper-bots=N` adds bots.
 
 ### 5. Hot Tub Rally (crew ride, co-op)
 - **Goal:** a hot tub on wheels with 4 seats rolls down a winding suburban hill. Best time in 150 s, run as many heats as you like. The driver rotates every heat.

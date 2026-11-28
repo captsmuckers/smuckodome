@@ -108,6 +108,9 @@ Issues from live playtests. Items marked FIXED are done on master; the rest are 
 ### Cart Derby
 - Rework it into a bumper-balls game (everyone on a ball on a platform, knock each other off). We already
   have 2 driving games.
+  - BUILT on branch claude/bumper-balls-9cb6a8: YOGA BALL SUMO, `games/bumper/` (3 arenas picked by a pre-match
+    vote: pool cover, trampoline, patio deck). The user chose: all three arenas, all four hazards (shrinking
+    edge, tilt, rolling junk, sprinkler), no power-ups, knocked-out players throw pies that shove balls.
 
 ### Moving Day
 - Not tested this time. Review it and think about possible improvements.
