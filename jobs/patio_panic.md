@@ -4,7 +4,7 @@ name: PATIO PANIC
 type: Free-for-all
 quick: true
 effort: S
-status: open
+status: review
 ---
 # Patio Panic (Free-for-all, best of 3)
 
