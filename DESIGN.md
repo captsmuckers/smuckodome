@@ -377,7 +377,13 @@ Keyboard + mouse / controller, everywhere on foot:
 | Interact (get in, tape, mirror) | E | X |
 | Sprint | Shift | LB |
 | How to play (hold) | Tab | Back |
-| Pause | Esc | Start |
+| Pause (+ per-player voice mute) | Esc | Start |
+| Text chat / team chat | Enter / Y | - |
+| Push to talk | T (hold) | - |
+
+Voice is proximity (3D, ~28 m) by default in every mode, so it doubles as a game mechanic: shout across the yard and
+only the people near you hear it. Team games can switch to team-only or team + nearby (Settings > Voice). The lobby is
+proximity too; the results screen lets everyone hear everyone.
 
 On-screen prompts always show what you can do right now, with the device you last touched.
 

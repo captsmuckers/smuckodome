@@ -8,6 +8,10 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7")
 run/flush_stdout_on_print=true
 
+[audio]
+
+driver/enable_input=true
+
 [autoload]
 
 Boot="*res://scripts/boot.gd"

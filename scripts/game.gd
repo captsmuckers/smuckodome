@@ -9,6 +9,8 @@ const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Lighting = preload("res://scripts/lighting.gd")
+const ChatScript = preload("res://scripts/chat.gd")
+const VoiceScript = preload("res://scripts/voice.gd")
 var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
@@ -76,6 +78,12 @@ func _ready() -> void:
 		Net.player_left.connect(_on_player_left)
 		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
 		server_load_mode(first)
+	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
+	for s in [["Chat", ChatScript], ["Voice", VoiceScript]]:
+		var n: Node = s[1].new()
+		n.name = s[0]
+		n.game = self
+		add_child(n)
 
 
 func _setup_view() -> void:

@@ -3,6 +3,7 @@ const Audio = preload("res://scripts/audio.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
 const SettingsScript = preload("res://scripts/ui/settings.gd")
+const VoicePlayers = preload("res://scripts/ui/voice_players.gd")
 var _pause: Control
 var _settings: Control = null
 const Intros = preload("res://scripts/intros.gd")
@@ -119,7 +120,7 @@ func set_prompt(text: String) -> void:
 
 
 func refresh_hint() -> void:
-	_hint.text = "Mouse / right stick: camera    %s: how to play    %s: pause" % [key_of("scores"), key_of("menu")]
+	_hint.text = "Mouse / right stick: camera    %s: how to play    %s: chat    %s: talk    %s: pause" % [key_of("scores"), key_of("chat"), key_of("voice_ptt"), key_of("menu")]
 
 
 ## Esc / Start: Resume, Settings, Leave. (Online, so the game keeps going underneath.)
@@ -183,6 +184,7 @@ func _build_pause() -> void:
 		b.pressed.connect(sp[2])
 		b.pressed.connect(func(): Audio.ui("click"))
 		v.add_child(b)
+	v.add_child(VoicePlayers.new())   # per-player voice mute
 
 
 func _set_paused(on: bool) -> void:
@@ -199,7 +201,7 @@ func _set_paused(on: bool) -> void:
 
 ## True while a menu is open: the game sends no movement then.
 func blocking() -> bool:
-	return _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible) or (_vote != null and _vote.visible)
+	return (has_node("ChatBox") and $ChatBox.typing) or _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible) or (_vote != null and _vote.visible)
 
 
 func close_vote() -> void:

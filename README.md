@@ -99,7 +99,17 @@ and on-screen prompts show the buttons for whatever you're using.
 | Sprint | Shift | LB |
 | Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
 | How to play (hold) | Tab | Back |
-| Pause | Esc | Start |
+| Pause (also: mute players' voices) | Esc | Start |
+| Text chat (Tab switches All / Team, Enter sends, Esc closes) | Enter | - |
+| Team chat | Y | - |
+| Push to talk (voice) | T (hold) | - (bind one) |
+
+**Chat.** Recent lines fade in the bottom-left corner; the whole history shows while typing, and nothing you type moves
+you or fires a bind. Names are in team colours in team matches. **Voice** is push-to-talk by default and proximity-based:
+you hear people within ~28 m, from their character in 3D. Settings > Voice: push to talk / open mic (with a sensitivity
+mark on a live level meter) / off; who hears you (people near you / your team only / both, team voice is flat, not 3D);
+microphone; mic and voice volume; text chat on/off. An ON AIR mic shows bottom right while you transmit, and whoever is
+talking is listed top right.
 
 Solo players get double carrying strength so every mode can be tried alone.
 
@@ -114,6 +124,26 @@ tug (rope stability), siege / siege_solo / siege_aim / siege_ride / siege_load /
 
 ## Networking
 The server simulates all physics; clients only send inputs and draw what the server sends.
+
+### Text and voice chat
+`scripts/chat.gd` and `scripts/voice.gd` live under the Game node on every peer; the server relays both.
+- **Text**: reliable RPC to the server, which strips control/bidi characters, cuts to 120 characters, rate-limits
+  (5 lines per 4 s), stamps the real name + colour and sends it to everyone (All) or the sender's team (Team).
+  Join/leave lines are system messages. The client escapes BBCode before showing anything.
+- **Voice**: mic -> muted "Mic" bus with an AudioEffectCapture (`scripts/mic.gd`, needs
+  `audio/driver/enable_input=true`) -> 16 kHz mono -> 40 ms frames -> IMA ADPCM in GDScript (`scripts/voice_codec.gd`,
+  323 bytes a frame, ~34 dB SNR on a test tone, every frame decodable on its own) -> server on **ENet channel 2**
+  (unreliable_ordered, apart from snapshots/input on channel 1). The server relays each frame only to who should hear it:
+  proximity = characters within 28 m (3D, faded by hand to 0 at 28 m); team = teammates anywhere (flat); both = the two.
+  Fallbacks: lobby = proximity; results screen = everyone, flat; spectators without a character hear everyone flat and
+  are heard by other spectators. Receivers decode into an AudioStreamGenerator per speaker with an 80 ms jitter cushion.
+  You never get your own voice back; mutes are local. Servers, bots, headless and tool runs never open a mic.
+- **Bandwidth**: ~8.1 KB/s payload, **~8.7 KB/s (~70 kbit/s) on the wire per speaker per listener** (measured by
+  `./lab.sh voice_relay`; + ~0.7 KB/s IP/UDP headers). The server uploads that once per listener in range, e.g.
+  3 people talking at once to 11 listeners = ~2.3 Mbit/s up; idle costs nothing.
+- Tests: `./lab.sh chat_relay chat_block voice_codec voice_relay` (the network ones start their own headless clients;
+  `--voice-test-tone` makes a client talk a 440 Hz tone, `--voice-mode=team|both` picks the voice mode).
+  Screenshots: `--chat-demo`, `--voice-settings-demo`.
 
 ### The always-on server (room manager)
 One machine runs the **room manager** (`--directory`). Friends type its address into the menu, see the lobbies,
