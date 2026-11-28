@@ -84,10 +84,11 @@ func build_static() -> void:
 		Build.model(self, "suburban/path-stones-long" if i % 2 == 0 else "suburban/path-stones-messy",
 			Vector3(0, 0.01, 3.0 - i * 2.2), Vector3(0, 0, 2.2), 0.0 if i % 2 == 0 else 180.0)
 	# Wardrobe: stand on the pad, press Use to change your look
-	Build.box(self, Vector3(3.2, 0.08, 3.2), WARDROBE + Vector3(0, 0.04, 0), Color(0.65, 0.4, 0.85))
+	Build.box(self, Vector3(5.2, 0.08, 3.2), WARDROBE + Vector3(0, 0.04, 0), Color(0.65, 0.4, 0.85))
 	Build.label(self, "MIRROR\nchange your look", WARDROBE + Vector3(0, 2.3, -1.4), 28, Color(0.95, 0.85, 1.0))
-	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-1.2, 0, -1.3), Vector3(0, 2.0, 0))
-	Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(0.3, 0.6, -1.55), Vector3(0, 1.8, 0))
+	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-2.3, 0, -1.3), Vector3(0, 2.0, 0))
+	for mx in [-1.0, 1.0]:
+		Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(mx, 0.6, -1.55), Vector3(0, 1.8, 0))
 	# Coming-soon board
 	Build.box(self, Vector3(0.3, 5.5, 4.5), Vector3(14, 2.75, 2), DARK_WOOD)
 	var l := Build.label(self, COMING_SOON, Vector3(13.8, 2.9, 2), 34, Color(1, 1, 0.85), false)
@@ -178,7 +179,7 @@ func server_tick(dt: float) -> void:
 ## The prompt your own client shows while standing in the mirror booth.
 func in_wardrobe(p) -> bool:
 	var d: Vector3 = p.global_position - WARDROBE
-	return absf(d.x) < 1.6 and absf(d.z) < 1.6 and d.y < 2.5
+	return absf(d.x) < 2.6 and absf(d.z) < 1.6 and d.y < 2.5
 
 
 func prompt_for(p) -> String:
