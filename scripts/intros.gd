@@ -135,6 +135,18 @@ const CARDS := {
 		"tip": "No steal by the bell? The clubhouse with more walls standing wins. Touch your own dropped lunch to send it home.",
 		"team": "Teams",
 	},
+	"ltw": {
+		"goal": "Every player owns a backyard. Pests walk in your GATE and try to get in your BACK DOOR. Last yard standing wins.",
+		"how": [
+			"Stand on a lawn tile and press {use}: a menu builds a gadget there (W/S or stick to choose, {use} / {jump} OK, {slap} close).",
+			"Gadgets block the lawn: build a MAZE so pests walk past more of them. You can never close the path (the white dots show it).",
+			"SEND BOARD on your driveway: {use} on a pad sends pests to the NEXT yard. Costs gold now, raises your INCOME forever (paid every 12 s).",
+			"{use} on a gadget to upgrade or sell it. Only BALL LAUNCHERS hit drones. Grills roast raccoons, sprinklers short out mowers.",
+			"Every pest that gets in costs lives (the ice cream truck costs 5). Pests get tougher with time; RUSH HOUR at 13:00 sends extras at everyone.",
+		],
+		"tip": "Send early: income wins long games. But a yard with no maze loses lives fast. Your panel (top right) shows what's coming.",
+		"team": "Free-for-all",
+	},
 	"kart": {
 		"goal": "3 laps in a go-kart on one of three tracks: the cul-de-sac, the hillside park or the back alleys. First across the line wins.",
 		"how": [

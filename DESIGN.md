@@ -265,6 +265,52 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
   (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall).
 
+### 12. Line Tower Wars (maze + send, free-for-all), first playable
+Inspired by the "line tower wars" custom maps (each player defends their own lane and sends creeps into the next one).
+Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: `team_line_tower_wars.gd` (`tltw`, separate session).
+- **Goal (12-20 min):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
+  the ice cream truck 5). If every human yard is overrun the match ends (the bots "split the block"); at 20:00 the
+  most lives wins (then income).
+- **Map:** one fenced backyard per player side by side (4 by default, more if more humans join, up to 12; `--lanes=N`).
+  Each yard: a GATE at the far end (pests come in), an 11 x 18 checkered lawn grid (1.3 m tiles), a patio and the house
+  (back door = the exit), a DRIVEWAY with the SEND BOARD (6 pads). Fences keep everyone in their own yard.
+- **Building (no ghost placing, no carrying):** stand on a tile, Use opens a small menu (the stick / W/S moves the
+  cursor, Use or Jump picks, Slap closes; you stand still while it's open). It remembers your last gadget, so mazing is
+  Use, Use. On a gadget the same menu upgrades (3 levels) or sells (75% back). The tile under you is outlined green
+  (buildable), red (would block / gate tiles) or yellow (gadget), with a range ring. White dots show the pests' path.
+- **Mazing rule:** gadgets block their tile. A build that would cut the gate off from the door, trap a pest, or land on
+  a pest is refused (with the reason). Pests path with 8-direction Dijkstra, no corner cutting. Flying drones ignore it.
+- **Gadgets:** SPRINKLER $10 (cheap maze filler, water), BALL LAUNCHER $35 (long range, the only anti-air, impact),
+  BBQ GRILL $45 (splash fire), KIDDIE POOL $30 (slows 35-60% + a little water), TRAMPOLINE $40 (bounces a pest 2-4
+  tiles back up the path; not the truck). Damage vs armour (`MULT`): water shorts metal, impact cracks ceramic,
+  fire roasts fur.
+- **Pests (sends):** GARDEN GNOME $6 (+1 income, ceramic), RACCOON $12 (+2, fast, fur, 0:45), ROBO MOWER $25 (+3,
+  tank, metal, 2:30), DELIVERY DRONE $30 (+3, flies, 4:00), FLAMINGO FLOCK $45 (+4, five at once, 5:30), ICE CREAM
+  TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
+  Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives.
+- **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
+  (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
+  every yard every 20 s, so matches end.
+- **HUD:** left: who sends to whom (lives), income timer, next unlock, rush hour. Right (your own panel): lives (flashes
+  when something gets in), gold, income and countdown, what's coming at you and who sent it, who you send to, maze length.
+  Pests have health bars; gadgets shoot visible water / balls / flames.
+- **Bots** fill every empty yard (player bodies that walk to the tile or pad before acting; a joining human takes over a
+  bot yard, a leaver's yard goes back to a bot). They follow a serpentine maze plan (5 walls with alternating gaps,
+  specials in the middle), keep about half their spending in gadgets (more when sent at / leaking), add launchers when
+  drones show up, and send the rest (drones if the target has no air defence).
+- **Network:** pests are not entities. The server sends one packed byte array 10x/s (10 bytes per pest + 4 per shot);
+  every peer draws them itself (and interpolates). Gadgets are a per-yard byte grid sent reliably on change; late joiners
+  get the setup + every grid. 12 yards at peak: ~12 entities (the players), ~22 kB/s per client.
+- **Awards:** win, Tycoon (income), Exterminator (pests), Worst neighbor (lives taken by your sends), Architect
+  (longest maze); shame: Leaky (pests that got in).
+- **Labs:** `ltw_path` (a full wall is refused, the bot maze is 2.5x the straight path, a gnome walks it to the door),
+  `ltw_kill` (a maze with upgrades stops 20 gnomes + 6 raccoons + 3 mowers, nothing gets in), `ltw_send` (gold, income,
+  payout, the next yard gets them, a locked pest is refused, a knocked-out yard is skipped), `ltw_menu` (the real
+  controls: Use opens, the stick moves the cursor, builds a launcher, upgrades it, Slap closes, a pad sends, you don't
+  drift while choosing), `ltw_bots` (4 bots incl. the host, 6x sim speed: must end with a winner between 8 and 21 min;
+  tuned runs end at 17-18 min), `ltw_load` (12 yards, 600 s in, rich bots: entity count + packet size).
+  `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way.
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
