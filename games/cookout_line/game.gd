@@ -38,7 +38,7 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,20,0,0,0.5",
-	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd"],   # cookout_hands: WIP (real-player tap/ghost/wind-up), not passing yet
+	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd", "cookout_hands"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -2353,11 +2353,12 @@ func _lab_hands(dt: float) -> void:
 				_expect("a_kept", h.grab_target == tray and h.grab_mode == 3, true)
 				_lab_go("a_walk")
 		"a_walk":
-			var to := _flat(Vector3(-TABLE_X - 2.5, 0, TABLE_Z + 3.0) - h.global_position)
-			game.inputs[1] = _pin(to.normalized() if to.length() > 0.15 else Vector2.ZERO, _lab_turn(Vector3(0, 0, -1), dt), 0)
-			if _lt > 3.0:
+			# Walk away with it, then back to the table (no respawn: that would pull it out of your hands).
+			var goal := Vector3(-TABLE_X - 2.5, 0, TABLE_Z + 3.0) if _lt < 2.0 else Vector3(-TABLE_X, 0, TABLE_Z + 1.5)
+			var to := _flat(goal - h.global_position)
+			game.inputs[1] = _pin(to.normalized() * minf(1.0, to.length() * 1.5) if to.length() > 0.1 else Vector2.ZERO, _lab_turn(Vector3(0, 0, -1), dt), 0)
+			if _lt > 4.5:
 				_expect("a_carried_layers", stacks[tray.eid].size(), 2)
-				respawn(h, Vector3(-TABLE_X, 1.0, TABLE_Z + 1.5))
 				_lab_go("b_aim")
 		"b_aim":
 			# Point at the table and tap: the ghost sets the tower down there.
@@ -2412,6 +2413,7 @@ func _lab_hands(dt: float) -> void:
 		"e_tap":
 			game.inputs[1] = _pin(Vector2.ZERO, _look_at(h, tray.global_position), 2 if _lt > 0.2 and _lt < 0.3 else 0)
 			if _lt > 0.9:
+				_lab_log("e_tap holds %s mode %d tray at %s host %s" % [_kind(h.grab_target) if h.grab_target else "nothing", h.grab_mode, str(tray.global_position.snappedf(0.01)), str(h.global_position.snappedf(0.01))])
 				_lab_go("e_walk")
 		"e_walk":
 			var to := _flat(Vector3(-WIN_X + 4.0, 0, WIN_Z) - h.global_position)
@@ -2435,7 +2437,7 @@ func _lab_hands(dt: float) -> void:
 						best = cc
 				_lx.e_c = best
 			var hold_t: float = float(_lx.e_c) * 0.6   # player.gd CHARGE_T
-			game.inputs[1] = _pin(Vector2.ZERO, Vector3(-1, 0, 0), 4 if _lt > 0.15 and _lt < 0.15 + hold_t + 0.01 else 0)
+			game.inputs[1] = _pin(Vector2.ZERO, Vector3(-1, 0, 0), 4 if _lt > 0.15 and _lt < 0.15 + hold_t + 0.03 else 0)
 			if _lt > 0.4 + hold_t:
 				_lab_go("e_fly")
 		"e_fly":

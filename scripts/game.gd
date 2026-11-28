@@ -670,6 +670,29 @@ func taped_together(a, b) -> bool:
 	return false
 
 
+## Every body taped to `a`, directly or through others (not `a` itself).
+func taped_group(a) -> Array:
+	var seen := {a.eid: true}
+	var todo: Array = [a.eid]
+	var out: Array = []
+	var joints := tape_joints()
+	while not todo.is_empty():
+		var id = todo.pop_back()
+		for j in joints:
+			var ids: Array = j.get_meta("tape")
+			if not id in ids:
+				continue
+			for o in ids:
+				if seen.has(o):
+					continue
+				seen[o] = true
+				todo.append(o)
+				var n = entities.get(o)
+				if n != null and is_instance_valid(n):
+					out.append(n)
+	return out
+
+
 func _drop_joint(j) -> void:
 	for id in j.get_meta("tape"):
 		var n = entities.get(id)
