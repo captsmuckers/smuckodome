@@ -1,21 +1,14 @@
 extends "res://scripts/modes/mode.gd"
 ## Backyard hangout. Stand on a pad to vote; when everyone is on a pad the vote starts.
 
-const PADS := [
-	["moving", "MOVING\nDAY", Color(0.9, 0.5, 0.2)],
-	["elevator", "ELEVATOR\nOF DOOM", Color(0.85, 0.2, 0.2)],
-	["bombs", "BOMB\nSQUAD", Color(1.0, 0.45, 0.1)],
-	["fire", "RAGDOLL\nFIREFIGHTERS", Color(0.95, 0.3, 0.1)],
-	["bridge", "DUCT TAPE\nBRIDGE", Color(0.7, 0.7, 0.75)],
-	["hottub", "HOT TUB\nRALLY", Color(0.3, 0.75, 0.9)],
-	["tug", "TUG OF\nWAR (teams)", Color(0.6, 0.4, 0.9)],
-	["derby", "CART DERBY\n(free-for-all)", Color(0.3, 0.6, 0.95)],
-	["siege", "NEIGHBOR\nSIEGE (teams)", Color(0.4, 0.75, 0.3)],
+## Games you can vote for: [mode id, name, type]. Descriptions come from scripts/intros.gd,
+## pictures from res://ui/levels/<id>.png.
+const GAMES := [
+	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Co-op"], ["bombs", "BOMB SQUAD", "Co-op"],
+	["fire", "FIRE WARS", "Teams"], ["bridge", "DUCT TAPE BRIDGE", "Teams"], ["hottub", "HOT TUB RALLY", "Crews"],
+	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"], ["derby", "CART DERBY", "Free-for-all"],
 ]
-const PER_ROW := 5
-const PAD_Z := -7.0
-const ROW_GAP := 5.5
-const PAD_HALF := 1.7
+const VOTE_TIME := 5.0
 const COMING_SOON := "HOUSE RULES\n\nCo-op modes:\nwork together,\nblame each other.\n\nTeam modes:\nhats show sides.\n\nTry the vehicles!\nQ / Y"
 
 var countdown := -1.0
@@ -30,14 +23,6 @@ func _init() -> void:
 	title = "LOBBY"
 	spawn_center = Vector3(0, 1.3, 4)
 	cam_offset = Vector3(0, 11, 11)
-
-
-func _pad_x(i: int) -> float:
-	return ((i % PER_ROW) - (PER_ROW - 1) * 0.5) * 6.0
-
-
-func _pad_z(i: int) -> float:
-	return PAD_Z - (i / PER_ROW) * ROW_GAP
 
 
 func build_static() -> void:
@@ -55,14 +40,9 @@ func build_static() -> void:
 		for s in [-1, 1]:   # no models: the old white walls
 			Build.box(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 20 * s), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
 			Build.box(self, Vector3(0.2, 1.0, 40), Vector3(20 * s, 0.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
-	for i in PADS.size():
-		var x := _pad_x(i)
-		var z := _pad_z(i)
-		Build.box(self, Vector3(PAD_HALF * 2, 0.1, PAD_HALF * 2), Vector3(x, 0.05, z), PADS[i][2])
-		Build.label(self, PADS[i][1], Vector3(x, 1.6, z), 40, PADS[i][2].lightened(0.4))
 	Build.label(self, "SMUCKODOME", Vector3(0, 10.5, -17), 160, Color(1, 0.95, 0.6))
 	Build.label(self, "Smuck Happens.", Vector3(0, 9.3, -17), 64, Color(1, 0.75, 0.45))
-	Build.label(self, "Stand on a pad to vote for the next game", Vector3(0, 0.4, -2.5), 40, Color(1, 1, 1, 0.9), false).rotation_degrees.x = -90
+	Build.label(self, "Press V (controller: Y) to vote for the next game", Vector3(0, 7.8, -17), 48, Color(1, 1, 1, 0.95))
 	# The house behind the yard (model) or the old facade
 	if Build.model(self, "suburban/building-type-b", Vector3(0, 0, -27), Vector3(20, 0, 0), 0.0) == null:
 		Build.box(self, Vector3(16, 6, 1), Vector3(0, 3, -18.5), WALL)
@@ -141,39 +121,82 @@ func server_tick(dt: float) -> void:
 	if _board_t <= 0.0:
 		_board_t = 2.0   # resend now and then so late joiners see it
 		game.set_board(Net.board_text())
-	# Headless test (--lab=vote): stand the host on the last pad (second row) and expect that mode to load.
-	if Net.lab == "vote":
-		var me = game.players_by_peer.get(1)
-		if me != null and me.global_position.distance_to(Vector3(_pad_x(PADS.size() - 1), 1.0, _pad_z(PADS.size() - 1))) > 1.0:
-			respawn(me, Vector3(_pad_x(PADS.size() - 1), 1.0, _pad_z(PADS.size() - 1)))
-	var counts := []
-	counts.resize(PADS.size())
-	counts.fill(0)
-	voted = 0
-	total = 0
-	for p in players():
-		total += 1
-		for i in PADS.size():
-			var pos: Vector3 = p.global_position
-			if absf(pos.x - _pad_x(i)) < PAD_HALF and absf(pos.z - _pad_z(i)) < PAD_HALF and pos.y < 3.0:
-				counts[i] += 1
-				voted += 1
-				break
-	if total > 0 and voted == total:
+	# Headless test (--lab=vote): the host votes for the last game and expects it to load.
+	if Net.lab == "vote" and not votes.has(1) and game.players_by_peer.has(1):
+		cast(1, GAMES[GAMES.size() - 1][0])
+	_tally(dt)
+
+
+# ------------------------------------------------------------------ voting (menu: scripts/ui/vote_menu.gd)
+
+var votes := {}      # peer -> mode id ("random" = surprise me)
+
+
+## Client -> server: "I vote for this game". (The host calls cast() directly.)
+@rpc("any_peer", "call_remote", "reliable")
+func cast_vote(id: String) -> void:
+	if multiplayer.is_server():
+		cast(multiplayer.get_remote_sender_id(), id)
+
+
+func cast(pid: int, id: String) -> void:
+	var ok := id == "random"
+	for g in GAMES:
+		if g[0] == id:
+			ok = true
+	if ok and Net.players.has(pid):
+		votes[pid] = id
+		game.announce("%s votes %s" % [pname_of(pid), _name_of(id)])
+
+
+func _name_of(id: String) -> String:
+	for g in GAMES:
+		if g[0] == id:
+			return g[1]
+	return "SURPRISE ME"
+
+
+func _tally(dt: float) -> void:
+	for pid in votes.keys():
+		if not game.players_by_peer.has(pid):
+			votes.erase(pid)
+	total = players().size()
+	voted = votes.size()
+	if total > 0 and voted >= total:
 		if countdown < 0:
-			countdown = 5.0
+			countdown = VOTE_TIME
+			_leader_id = _winner()
 		countdown -= dt
-		var best := 0
-		for i in PADS.size():
-			if counts[i] > counts[best]:
-				best = i
-		_leader = best
 		if countdown <= 0:
 			countdown = -1.0
-			game.request_mode(PADS[best][0])
+			var pick := _leader_id
+			votes.clear()
+			game.request_mode(pick)
 	else:
 		countdown = -1.0
-		_leader = -1
+		_leader_id = ""
+
+
+## Most votes wins; ties (and "surprise me") are settled at random.
+func _winner() -> String:
+	var counts := {}
+	for pid in votes:
+		var id: String = votes[pid]
+		if id == "random":
+			id = GAMES[randi() % GAMES.size()][0]
+		counts[id] = counts.get(id, 0) + 1
+	var best := 0
+	var tied: Array = []
+	for id in counts:
+		if counts[id] > best:
+			best = counts[id]
+			tied = [id]
+		elif counts[id] == best:
+			tied.append(id)
+	return tied[randi() % tied.size()] if not tied.is_empty() else GAMES[0][0]
+
+
+var _leader_id := ""
 
 
 ## The prompt your own client shows while standing in the mirror booth.
@@ -192,11 +215,18 @@ func is_over() -> bool:
 
 func hud() -> Dictionary:
 	var center := ""
-	if countdown >= 0 and _leader >= 0:
-		center = "%s in %d" % [PADS[_leader][1].replace("\n", " "), ceili(countdown)]
+	if countdown >= 0 and _leader_id != "":
+		center = "%s in %d" % [_name_of(_leader_id), ceili(countdown)]
+	var by_game := {}
+	for pid in votes:
+		var id: String = votes[pid]
+		if not by_game.has(id):
+			by_game[id] = []
+		by_game[id].append(pname_of(pid))
 	return {
 		"title": "LOBBY",
 		"timer": -1.0,
-		"lines": ["Stand on a pad to vote", "%d / %d voted" % [voted, total]],
+		"lines": ["Press V (controller: Y) to vote for the next game", "%d / %d voted" % [voted, total]],
 		"center": center,
+		"votes": by_game,
 	}

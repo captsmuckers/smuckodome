@@ -4,11 +4,11 @@ extends RefCounted
 
 const CARDS := {
 	"lobby": {
-		"goal": "The backyard. Hang out, then stand on a pad to vote for the next game.",
+		"goal": "The backyard. Mess around, then press V (controller: Y) to vote for the next game.",
 		"how": [
 			"Move with WASD / left stick; the camera follows. Mouse / right stick looks around, wheel zooms.",
 			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
-			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone's on a pad, the vote starts.",
+			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone has voted, the winner starts in 5 s.",
 		],
 		"tip": "{grab} grabs, {slap} slaps. The trash cans are load-bearing comedy.",
 		"team": "Lobby",
