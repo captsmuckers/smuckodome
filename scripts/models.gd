@@ -49,7 +49,46 @@ static func spawn(name: String) -> Node3D:
 	var n := ps.instantiate() as Node3D
 	if n != null and not _aabbs.has(name):
 		_aabbs[name] = bounds(n)
+	if n != null:
+		stylise(n)
 	return n
+
+
+static var _styled := {}   # Kenney material -> its house-style copy
+static var _build: GDScript = null
+
+
+## The house look on a model: the same soft toon light, warm grade and ink outline as code-built boxes
+## (scripts/build.gd). Materials are shared, so each Kenney material is converted once.
+static func stylise(root: Node) -> void:
+	if _build == null:
+		_build = load("res://scripts/build.gd")
+	if _build.call("_style") == "flat":
+		return
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_surface_override_material(i)
+			if src == null:
+				src = mi.mesh.surface_get_material(i)
+			if src is BaseMaterial3D:
+				mi.set_surface_override_material(i, _styled_copy(src))
+
+
+static func _styled_copy(src: BaseMaterial3D) -> BaseMaterial3D:
+	if _styled.has(src):
+		return _styled[src]
+	if _styled.values().has(src):
+		return src
+	var m: BaseMaterial3D = src.duplicate()
+	if m.albedo_texture == null:   # colormaps are graded on disk (tools/grade_colormaps.py)
+		m.albedo_color = _build.call("grade", m.albedo_color)
+	m.metallic = 0.0
+	_build.call("toon", m)
+	_styled[src] = m
+	return m
 
 
 ## Combined mesh bounds in the node's own space.
@@ -112,7 +151,15 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 	n.scale = s
 	# bottom-centre of the model on the holder's origin
 	n.position = -Vector3((b.position.x + b.size.x * 0.5) * s.x, b.position.y * s.y, (b.position.z + b.size.z * 0.5) * s.z)
+	# Ink outline on things big enough to read (flowers and tiny bits skip it: it's an extra draw each).
+	if not no_ink and maxf(b.size.x * s.x, maxf(b.size.y * s.y, b.size.z * s.z)) >= 0.6:
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			_build.call("ink", mi, 0.0)
 	return holder
+
+
+## Set while placing background scenery (Build.surround) so it skips outlines.
+static var no_ink := false
 
 
 ## Play an animation on a placed model (characters); returns its AnimationPlayer or null.

@@ -214,8 +214,9 @@ func build_static() -> void:
 		var yaw := rad_to_deg(atan2(-(fr.f as Vector3).x, -(fr.f as Vector3).z))
 		match o[3]:
 			"car":
-				Build.box(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, [Color(0.8, 0.8, 0.3), Color(0.3, 0.6, 0.3), Color(0.9, 0.9, 0.9)][int(o[0]) % 3], Vector3(0, yaw, 0))
-				Build.box(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, Color(0.6, 0.8, 0.95), Vector3(0, yaw, 0))
+				Build.collider(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, yaw)
+				Build.collider(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, yaw)
+				Build.model(self, "car/" + ["taxi", "suv", "van"][int(o[0]) % 3], pos, Vector3(1.8, 1.8, 4.0), yaw, true)
 			"ramp":
 				Build.box(self, Vector3(4.0, 0.2, 3.0), pos + Vector3.UP * 0.35, Color(0.7, 0.45, 0.2), Vector3(14, yaw, 0))
 			"pool":

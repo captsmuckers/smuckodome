@@ -187,6 +187,18 @@ func _use_model(meshes: Array) -> void:
 			mi.visible = false
 
 
+## Dark sphere wheels on code-built vehicles -> Kenney tyres (visual only; the sphere stays the physics).
+func _tyres(parts: Array, meshes: Array) -> void:
+	for i in mini(parts.size(), meshes.size()):
+		var p: Dictionary = parts[i]
+		var mi := meshes[i] as MeshInstance3D
+		if p.get("shape", "box") != "sphere" or not mi.visible or (p.get("color", Color.WHITE) as Color).v > 0.2:
+			continue
+		var r := float(p["radius"])
+		if Models.place(self, "car/debris-tire", p.get("offset", Vector3.ZERO) - Vector3(0, r, 0), Vector3(0, r * 2.0, 0)) != null:
+			mi.visible = false
+
+
 func setup(d: Dictionary) -> void:
 	data = d
 	kind = d.get("kind", "cart")
@@ -218,6 +230,7 @@ func setup(d: Dictionary) -> void:
 	set_meta("is_vehicle", true)
 	if not Net.dedicated and not d.get("plain", false):
 		_use_model(meshes)
+		_tyres(parts, meshes)
 	# Optional extras a mode can ask for (Hot Tub Rally: a team flag + a "RED" tag over the tub).
 	if not Net.dedicated and d.has("deco"):
 		Build.add_parts(self, d["deco"], true)
