@@ -1,9 +1,13 @@
 #!/bin/sh
-# Publish an update: build everything, push the code, and make a GitHub release
+# Publish an update: build everything, push the code, and make a GitHub release vX.Y.Z
 # (content.pck + Windows/Linux/server zips) marked as latest.
-#   tools/publish.sh ["release notes"]          notes default to the commit list since the last release
-#   tools/publish.sh --deploy SSH_HOST [DIR] ["notes"]   also copy content.pck to the server over SSH
-# Server update afterwards: replace content.pck in the server folder with the one from the release.
+#   tools/publish.sh [patch|minor|major] ["release notes"]
+#     patch (default): fixes        0.3.0 -> 0.3.1
+#     minor:           new stuff    0.3.0 -> 0.4.0
+#     major:           big changes  0.3.0 -> 1.0.0
+#   notes default to the commit list since the last release
+#   tools/publish.sh --deploy SSH_HOST [DIR] [patch|minor|major] ["notes"]   also copy content.pck over SSH
+# The server installs it by itself the next time it starts.
 set -e
 cd "$(dirname "$0")/.."
 DEPLOY_HOST=""
@@ -13,6 +17,8 @@ if [ "$1" = "--deploy" ]; then
   shift 2
   case "$1" in [A-Za-z]:/*|/*) DEPLOY_DIR=$1; shift ;; esac
 fi
+BUMP=patch
+case "$1" in patch|minor|major) BUMP=$1; shift ;; esac
 NOTES_IN=$1
 
 if ! git diff --quiet HEAD || [ -n "$(git status --porcelain)" ]; then
@@ -20,9 +26,11 @@ if ! git diff --quiet HEAD || [ -n "$(git status --porcelain)" ]; then
 fi
 command -v gh >/dev/null || { echo "Needs the GitHub CLI (gh)."; exit 1; }
 
-V="$(date +%Y.%m.%d-%H%M)-$(git rev-parse --short HEAD)"
-TAG="v$(date +%Y.%m.%d-%H%M)"
-PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+V=$(tools/version.sh next "$BUMP")
+TAG="v$V"
+PREV="v$(tools/version.sh latest)"
+git rev-parse -q --verify "refs/tags/$PREV" >/dev/null || PREV=""
+git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "Tag $TAG already exists."; exit 1; }
 
 tools/release.sh "$V" | grep -E "Version|MISSING"
 
@@ -55,7 +63,7 @@ NOTES="$CHANGES
 
 **Players:** already have the game? It updates itself, nothing to do. New players: download the zip for your system, unzip, run, type the server address, Refresh.
 
-**Server:** replace \`content.pck\` in the server folder with the one attached here (picked up within ~5 s, no restart). Fresh install: \`SmuckoDome-server-windows.zip\`.
+**Server:** restart \`start-server.bat\`; it installs this release by itself. Fresh install: \`SmuckoDome-server-windows.zip\`.
 
 Content version \`$V\`"
 
@@ -69,4 +77,4 @@ if [ -n "$DEPLOY_HOST" ]; then
   tools/deploy.sh "$DEPLOY_HOST" ${DEPLOY_DIR:+"$DEPLOY_DIR"}
 fi
 echo "Published $TAG (content $V)."
-echo "Next: put build/content.pck (or the release's content.pck) into the server folder."
+echo "Next: restart start-server.bat on the server; it pulls $TAG from GitHub."

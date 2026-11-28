@@ -258,6 +258,29 @@ func _http_tick() -> void:
 
 # ------------------------------------------------------------------ self-update from GitHub releases
 
+## Semantic versions: "1.2.3" > "1.2.3-dev.abc" > "1.2.2". Anything else ("dev", or the old
+## date-style "2026.11.27-2212-...") counts as 0.0.0, so it always takes a real release.
+static func _ver_key(v: String) -> Array:
+	var core := v.strip_edges().trim_prefix("v").get_slice("+", 0)
+	var pre := ""
+	if core.contains("-"):
+		pre = core.substr(core.find("-") + 1)
+		core = core.get_slice("-", 0)
+	var p := core.split(".")
+	if p.size() != 3 or not (p[0].is_valid_int() and p[1].is_valid_int() and p[2].is_valid_int()) or int(p[0]) >= 1000:
+		return [0, 0, 0, 0]
+	return [int(p[0]), int(p[1]), int(p[2]), 1 if pre == "" else 0]
+
+
+static func is_newer(a: String, b: String) -> bool:
+	var ka := _ver_key(a)
+	var kb := _ver_key(b)
+	for i in 4:
+		if ka[i] != kb[i]:
+			return ka[i] > kb[i]
+	return false
+
+
 func _new_req() -> HTTPRequest:
 	var r := HTTPRequest.new()
 	r.timeout = 30.0
@@ -297,8 +320,7 @@ func _on_release_info(result: int, code: int, _h: PackedStringArray, body: Packe
 		return
 	var remote := m.get_string(1)
 	var mine := Boot.content_version()
-	# Versions start with the date (YYYY.MM.DD-HHMM-commit), so newer sorts later.
-	if mine != "dev" and remote <= mine:
+	if not is_newer(remote, mine):
 		_update_done("" if remote == mine else "GitHub has %s, running newer %s; keeping it" % [remote, mine])
 		return
 	var url := ""

@@ -4,10 +4,10 @@
 #   client/windows/  SmuckoDome.exe for friends
 #   client/linux/    SmuckoDome.x86_64 for friends
 # The exes carry this release's content version, so a fresh install doesn't need to update straight away.
-#   tools/release.sh [version]
+#   tools/release.sh [version]     (default: next patch + -dev.<commit>; tools/publish.sh passes the real one)
 set -e
 cd "$(dirname "$0")/.."
-V=${1:-$(date +%Y.%m.%d-%H%M)-$(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo "-dirty")}
+V=${1:-$(tools/version.sh dev)$(git diff --quiet HEAD || echo ".dirty")}
 OUT=build/release
 rm -rf "$OUT"
 mkdir -p "$OUT/server" "$OUT/client/windows" "$OUT/client/linux"
