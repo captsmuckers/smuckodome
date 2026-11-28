@@ -39,13 +39,13 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"elevator": {
-		"goal": "Ride the open elevator down 10 floors without falling off. It gets faster every floor.",
+		"goal": "Ride the open elevator down 10 floors to G without falling off. Everyone still on at G wins.",
 		"how": [
-			"The floor tilts hard toward where everyone stands, and you slide downhill. Spread out!",
-			"Something goes wrong every floor, two things from floor 5: bees, a fridge, wind, grease...",
-			"Floor tiles crack, wobble and drop. Step off the cracked ones fast.",
+			"It tilts toward the weight and you slide downhill. Keep the RED DOT on the floor inside the GREEN ring: spread out!",
+			"The first floor is a safety demo: watch the crash-test dummy. Then something goes wrong every floor.",
+			"Cracked tiles drop: step off them. Low beam: {jump}. Glowing tiles: get off. Trap door: leave the middle.",
 			"The last floor is a free fall. Be on a tile when it slams.",
-			"Fell off? Throw pies at the riders from the balcony ({grab}, then aim and {slap}).",
+			"Fell off? Pies on the balcony ({grab}, aim, {slap}): 2 hits on riders and you're back on, once. {use} on a DOOM button sends a hijink down.",
 		],
 		"tip": "If the crowd runs one way, go the other way: you're the counterweight.",
 		"team": "Co-op",

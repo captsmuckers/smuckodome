@@ -6,7 +6,7 @@ PORT=${LAB_PORT:-7795}
 cam() {
   case "$1" in
     moving) echo "-16,18,0,2,1,0" ;;
-    elevator) echo "14,14,14,0,0,-4" ;;
+    elevator) echo "9,9,10,0,1,-4" ;;
     bombs) echo "0,12,26,0,-1,0" ;;
     fire) echo "-24,22,3,2,1,0" ;;
     bridge) echo "0,18,26,0,0,0" ;;

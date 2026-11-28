@@ -22,7 +22,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 | Wedding Cake | carry | Merged: it's an item in Moving Day |
 | Grandma Transport | carry | Merged: sleeping Grandma is an item in Moving Day |
 | Aquarium Transfer | carry | Merged: the fish tank is in Moving Day |
-| Elevator of Doom | survive | **Kept, reworked as BALANCE**: the floor tilts toward where everyone stands |
+| Elevator of Doom | survive | **Kept, reworked as BALANCE**: the floor tilts toward where everyone stands; grows with the crew |
 | Hot Potato Bomb Squad | throw | **Reworked as Bomb Squad**: co-op, dunk the bombs in the pool before the party blows up |
 | Shopping Cart Demolition Derby | ram | **Kept as the one free-for-all brawl** (palate cleanser between co-op rounds) |
 | Lawnmower Sumo | ram | Merged into Cart Derby: mowers show up as the heavy option |
@@ -46,14 +46,16 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** Employee of the Month, FIRED.
 
 ### 2. Elevator of Doom (balance, co-op)
-- **Goal:** ride the open platform down 10 floors (about 72 s). Everyone still on it when it lands gets paid.
+- **Goal:** ride the open platform down 10 floors (about 78 s) to G. Everyone still on it when it lands gets paid.
+- **Size:** the floor grows with the crew: 4x4 tiles (5.2 m) for up to 4 riders, 5x5 for 5-6, 6x6 for 7-9, 7x7 (9.1 m) for 10-12. The camera starts farther out on the bigger floors; the balcony is 12 m wide.
+- **Teaching it in 10 seconds:** a **red dot** on the floor shows where the crew's weight is pulling (at the edge = full lean) and a **green ring** in the middle is "safe" (under 8°). The back wall repeats it on a LEAN gauge and has a **FLOOR dial** whose needle creeps from 10 to a green **G = YOU WIN**. The first floor is a 9 s **SAFETY DEMO** with no hazards: a crash-test dummy (110 kg) lands on the right edge and the floor tips toward it ("IT TIPS TOWARD THE WEIGHT"), the right railing drops and he is shoved off ("FALL OFF = YOU'RE OUT"), and he reappears on the balcony; then "LAST ONES ON AT G WIN". Riders slide only a little while it tips and not at all while that railing is down, so nobody dies to the demo.
 - **Pace:** floors get shorter (8.6 s down to 5.4 s) and the shaft scrolls faster every floor. The last floor is a 3 s free fall (low gravity, the platform swinging) that ends in a SLAM.
-- **Needs two:** the platform tilts hard toward the group's centre of weight (12° per player-metre, up to 26°) and riders slide downhill, so the crew has to spread out and counter-balance. Run to one side and everyone slides after you.
-- **Shrinking floor:** the floor is 16 tiles. From floor 8 a tile cracks every floor (often one somebody is standing on): it turns brown, wobbles and sags for 1.8 s, then drops. 8 tiles are left at the bottom.
-- **Events:** one per floor, two at once from floor 5: bees, piano, tilt, earthquake, mariachi band, greased floor (the lean halves while it lasts), no railings, bowling balls, OVERWEIGHT (tilt doubled), FRIDGE DELIVERY (120 kg lands on one edge: push it off or balance it) and WIND (gusts push everyone one way). At floor 5 one railing drops for good.
-- **Out players:** the balcony has pies to throw at the survivors (aimed throws).
-- **Awards:** survivors (win), Counterweight (most time on the light side balancing the crowd), heckler with the most pie hits, and First off the elevator (shame).
-- **Lab:** `elev_tilt` (lean from one rider at the edge, a crowd with no rails), `elev_tiles` (a crack drops the rider standing on it), `elev_run` (a full round with simple balancing bots).
+- **Needs two:** the platform tilts hard toward the group's centre of weight (12° per player-metre on the 4x4 floor, scaled down on bigger floors so one rider at the edge leans every size the same; up to 26°) and riders slide downhill, so the crew has to spread out and counter-balance.
+- **Shrinking floor:** from floor 8 one tile cracks every floor (two on the 6x6 and 7x7), often one somebody is standing on: it turns brown, wobbles and sags for 1.8 s, then drops. It stops at 35% of the tiles.
+- **Events:** one per floor, two from floor 5, three on the last three floors when 7+ riders are left. Old: bees, piano, tilt, earthquake, mariachi band, greased floor (the lean halves while it lasts), no railings, bowling balls, OVERWEIGHT (tilt doubled), FRIDGE DELIVERY (120 kg on one edge) and WIND. New, for the bigger floors: **LOW BEAM** (a girder sweeps across at shin height: jump it or get herded to one side), **TRAP DOOR** (the middle tiles shake for 1.2 s, then swing open for 2.5 s: the one place everybody likes to stand), **BOUNCY FLOOR** (everyone gets bounced every second), **BEACH BALLS** (big light balls roll downhill into people), **LARGE UNCLE** (150 kg who shuffles toward the low side: shove him off), **THE FLOOR IS LAVA** (one half glows for 1.5 s, then launches whoever stands on it for 3 s: everyone crowds the other half and it tips), **TELEPORTER MALFUNCTION** (every rider swaps spots with the next) and **SEESAW** (the floor rocks back and forth). Event spawns scale with the floor. At floor 5 one railing drops for good.
+- **Out players (hecklers):** the balcony has pies (aimed throws). **2 pie hits on riders puts you back on the platform, once per round** (not from floor 2 down). Three **DOOM buttons** at the back of the balcony ({use}): DROP STUFF (piano, fridge, bowling balls, beach balls, uncle), SHAKE IT (earthquake, tilt, seesaw, bouncy, wind) and CHAOS (bees, mariachi, grease, teleporter, low beam, lava, trap door, overweight); each recharges for 12 s (the cap sits pressed in) and they don't work during the demo or the free fall.
+- **Awards:** survivors (win), Counterweight (most time on the light side balancing the crowd), heckler with the most pie hits, Agent of doom (most buttons pressed), Comeback kid (pied back on and made it to G), and First off the elevator (shame).
+- **Lab:** `elev_tilt` (lean from one rider at the edge, a crowd with no rails), `elev_tiles` (a crack drops the rider standing on it), `elev_run` / `elev_mid` / `elev_crowd` (a full round with 4 / 6 / 12 simple balancing bots on the 4x4 / 5x5 / 7x7 floor), `elev_demo` (the safety demo with riders standing still: the dummy tips it, ends up on the balcony, nobody else falls), `elev_events` (each new hijink in turn with 6 bots), `elev_heckle` (fall off, press a DOOM button, recharge blocks a second press, 2 pie hits put you back on).
 
 ### 3. Bomb Squad (throw/dunk, co-op)
 - **Goal:** bombs keep dropping into a backyard birthday party. A **PARTY meter** (top-left, 100%) is the whole game: survive 2 minutes with it above 0. Blasts on the deck drain it (base 5), more for every guest launched (+3) and a lot near the house (up to +12). Dunks top it up (+2, +3 more for a **SWISH**: a lob from 6 m or farther). Meter at 0 = PARTY OVER, the round ends early. Solo drains are 20% gentler.
@@ -191,7 +193,7 @@ On-screen prompts always show what you can do right now, with the device you las
 
 Per game:
 - **Moving Day**: carry; you face where you aim while carrying, so you can walk sideways through doors.
-- **Elevator**: balance; camera starts high (-40°) to see the whole platform. Pies are aimed throws.
+- **Elevator**: balance; camera starts high (-42°, farther out on the bigger floors) to see the whole platform. Pies are aimed throws.
 - **Bomb Squad**: aimed throws into the pool (look up to lob); sticky bombs pass by bumping a friend.
 - **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
