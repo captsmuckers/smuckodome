@@ -28,7 +28,7 @@ const META := {
 		"tip": "Any burger in your window is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
 		"team": "Teams",
 	},
-	"shot_cam": "0,17,15,0,0,-0.5",
+	"shot_cam": "0,21,20,0,0,0.5",
 	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd"],
 }
 
@@ -50,6 +50,7 @@ const MAX_LAYERS := 8
 const SWIPE_R := 1.2
 const SWIPE_CD := 0.5
 const LOOSE_LIFE := 25.0
+const BELT_STALE := 12.0     # a full belt drops its oldest item after it sat this long
 const MAX_ING := 90
 const PTS_PERFECT := 2
 const PTS_SLOPPY := 1
@@ -205,8 +206,9 @@ func _station(t: int, s: float, tc: Color) -> void:
 	for k in 6:
 		Build.box(self, Vector3(0.92, 0.01, 0.12), Vector3(s * BELT_X, 0.905, -8.5 + k), Color(0.45, 0.45, 0.48), Vector3.ZERO, false)
 	for dx in [-0.54, 0.54]:
-		Build.box(self, Vector3(0.08, 0.15, 6.0), Vector3(s * BELT_X + dx, 0.975, -6.0), Color(0.7, 0.7, 0.72))
-	Build.box(self, Vector3(1.0, 0.3, 0.1), Vector3(s * BELT_X, 1.05, -2.95), tc)
+		Build.box(self, Vector3(0.08, 0.08, 6.0), Vector3(s * BELT_X + dx, 0.94, -6.0), Color(0.7, 0.7, 0.72))
+	# Low lips only: anything taller traps the end pile and rips things out of your hands.
+	Build.box(self, Vector3(1.0, 0.12, 0.1), Vector3(s * BELT_X, 0.96, -2.95), tc)
 	Build.box(self, Vector3(2.0, 2.2, 1.2), Vector3(s * BELT_X, 1.1, -9.6), WALL)
 	Build.box(self, Vector3(1.0, 0.7, 0.05), Vector3(s * BELT_X, 1.25, -8.98), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
 	Build.box(self, Vector3(2.2, 0.15, 1.4), Vector3(s * BELT_X, 2.25, -9.6), tc)
@@ -291,6 +293,7 @@ func spawn_ing(kind: String, where, stage := 0, from := -1) -> Node3D:
 	e.state = stage
 	e.set_meta("from", from)
 	ings[e.eid] = clock
+	e.set_meta("born", clock)
 	return e
 
 
@@ -882,16 +885,45 @@ func _belt_box(t: int) -> Array:
 	return [Vector3(x - 0.5, 0.85, -9.1), Vector3(x + 0.5, 1.7, -2.85)]
 
 
+func _clear_stale_belt(t: int) -> void:
+	var bb := _belt_box(t)
+	var oldest := -1
+	var ot := 1e9
+	for id in ings:
+		var e = _ent(id)
+		if e == null or e.has_meta("on_tray") or int(e.get_meta("grabbers", 0)) > 0 or not in_box(e.global_position, bb[0], bb[1]):
+			continue
+		var born := float(e.get_meta("born", 0.0))
+		if born < ot:
+			ot = born
+			oldest = id
+	if oldest >= 0 and clock - ot > BELT_STALE:
+		_poof_ing(oldest)
+
+
+## The belt deals one burger at a time from the open orders (patties first: they need the grill), in a
+## random order of orders, plus one spare topping.
 func _refill_deck(t: int) -> void:
-	var d: Array = []
+	var groups: Array = []
 	for o in board:
 		if o.has("name"):
-			d.append("bun_b")
-			d.append("bun_t")
-			d.append_array(o.mid)
+			var g: Array = []
+			for k in o.mid:
+				if k == "patty":
+					g.append(k)
+			g.append("bun_b")
+			for k in o.mid:
+				if k != "patty":
+					g.append(k)
+			g.append("bun_t")
+			groups.append(g)
+	groups.shuffle()
+	var d: Array = []
+	for g in groups:
+		d.append_array(g)
 	var spares := ["cheese", "lettuce", "tomato"] + (["pickle"] if round_n >= 2 else [])
-	d.append(spares[randi() % spares.size()])
-	d.shuffle()
+	d.insert(randi() % (d.size() + 1), spares[randi() % spares.size()])
+	d.reverse()   # dealt with pop_back()
 	decks[t] = d
 
 
@@ -913,7 +945,10 @@ func _tick_belts(dt: float) -> void:
 		belt_t[t] -= dt
 		if belt_t[t] <= 0.0:
 			belt_t[t] = belt_dt[t] * (0.5 if last_call else 1.0)
-			if on >= belt_cap[t] or ings.size() >= MAX_ING:
+			if on >= belt_cap[t]:
+				_clear_stale_belt(t)   # a full belt nobody takes from: the kitchen takes back the oldest
+				continue
+			if ings.size() >= MAX_ING:
 				continue
 			if decks[t].is_empty():
 				_refill_deck(t)
@@ -928,10 +963,26 @@ func _on_grill(e) -> bool:
 	return in_box(e.global_position, GRATE_LO, GRATE_HI)
 
 
+func _over_grill(e) -> bool:
+	var p: Vector3 = e.global_position
+	return p.y < 2.6 and in_box(p, Vector3(GRATE_LO.x, 0.5, GRATE_LO.z), Vector3(GRATE_HI.x, 2.6, GRATE_HI.z))
+
+
 func _tick_grill(dt: float) -> void:
 	for id in ings.keys():
 		var e = _ent(id)
-		if e == null or _kind(e) != "patty" or e.has_meta("on_tray") or not _on_grill(e):
+		if e == null or _kind(e) != "patty" or e.has_meta("on_tray"):
+			continue
+		# Let go of a patty at the grill's edge (you can't reach the middle): it slides onto the grate.
+		if int(e.get_meta("grabbers", 0)) > 0:
+			e.set_meta("held_now", true)
+		elif e.get_meta("held_now", false):
+			e.remove_meta("held_now")
+			var ep: Vector3 = e.global_position
+			if ep.y > 0.9 and ep.y < 2.6 and absf(ep.x) < GRATE_HI.x + 0.7 and absf(ep.z) < GRATE_HI.z + 0.7 and not _on_grill(e):
+				var to := Vector3(clampf(ep.x, -1.1, 1.1), ep.y, clampf(ep.z, -0.45, 0.45)) - ep
+				e.linear_velocity = Vector3(to.x, 0, to.z) * 3.0 + Vector3.UP * 1.5
+		if not _on_grill(e):
 			continue
 		ings[id] = clock
 		if int(e.get_meta("grabbers", 0)) > 0:
@@ -1252,6 +1303,7 @@ func _client_tower_near(p) -> bool:
 # ------------------------------------------------------------------ bots
 
 var _bm := {}
+var _tray_order := {}   # tray eid -> the order name its bot crew is building
 const BOT_TURN := 3.0   # rad/s a bot turns while carrying a tower
 var bot_resets := [0, 0]
 const OBST := [
@@ -1341,15 +1393,41 @@ func _bot_tray(pid: int):
 	return _ent(trays[t][k % trays[t].size()])
 
 
-func _fit_order(tower: Array) -> Array:
+## The order a bot builds: one the tower fits, preferring one whose next layer it can get now (or a
+## patty), then the oldest.
+func _crew(pid: int, tray) -> Array:
+	var crew: Array = []
+	for q in team_players(team_of(pid)):
+		if _bm.has(q.peer_id) and _bot_tray(q.peer_id) == tray:
+			crew.append(q.peer_id)
+	crew.sort()
+	return crew
+
+
+func _crew_role(pid: int, tray) -> int:
+	return _crew(pid, tray).find(pid)
+
+
+func _crew_size(pid: int, tray) -> int:
+	return _crew(pid, tray).size()
+
+
+func _fit_order(tower: Array, p = null) -> Array:
 	var best: Array = []
-	var born := 1e9
+	var bs := 1e9
 	for o in board:
 		if not o.has("name"):
 			continue
 		var full := full_of(o)
-		if tower.size() <= full.size() and full.slice(0, tower.size()) == tower and float(o.born) < born:
-			born = float(o.born)
+		if tower.size() > full.size() or full.slice(0, tower.size()) != tower:
+			continue
+		var sc := float(o.born)
+		if p != null and tower.size() < full.size():
+			var nk: String = full[tower.size()]
+			if nk != "patty" and _nearest_ing(p, nk, -1, _bm.get(p.peer_id, {"ban": {}})) == null:
+				sc += 1000.0
+		if sc < bs:
+			bs = sc
 			best = full
 	return best
 
@@ -1384,6 +1462,12 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 	var team := team_of(pid)
 	var s := side(team)
 	var held = p.grab_target if is_instance_valid(p.grab_target) else null
+	if Net.lab != "":
+		var lh = _ent(int(bm.get("lh", -1)))
+		if held == null and lh != null and int(bm.get("lb", 0)) & 2:
+			_lab_log("%d lost %s at %s, player %s" % [pid, _jkind(lh), str(lh.global_position.snappedf(0.01)), str(p.global_position.snappedf(0.01))])
+		bm.lh = held.eid if held != null else -1
+		bm.lb = int(game.inputs.get(pid, {}).get("b", 0))
 	var tray = _bot_tray(pid)
 	# Stuck: no progress for 8 s -> drop everything and start over.
 	var sig := "%s|%s|%d" % [str(held.eid) if held != null else "-", str(tray.eid) if tray != null else "-", stacks.get(tray.eid, []).size() if tray != null else 0]
@@ -1397,7 +1481,7 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 		bot_resets[team] += 1
 		return {"m": Vector2.ZERO, "b": 0}
 	# A bit of sabotage: one bot in four goes to slap the other team's tower now and then.
-	if pid % 4 == 2 and held == null and fmod(t + pid, 25.0) < 5.0:
+	if held == null and _crew_role(pid, tray) >= 2 and fmod(t + pid, 25.0) < 5.0:
 		var et = null
 		var ed := 1e9
 		for id in trays[1 - team]:
@@ -1421,7 +1505,20 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 		var e = _ent(id)
 		if e != null:
 			tower.append(_jkind(e))
-	var order := _fit_order(tower)
+	# The crew on a tray sticks to one order while it's open and the tower still fits it.
+	var order: Array = []
+	var committed: String = _tray_order.get(tray.eid, "")
+	for o in board:
+		if o.has("name") and o.name == committed:
+			var full := full_of(o)
+			if tower.size() <= full.size() and full.slice(0, tower.size()) == tower:
+				order = full
+	if order.is_empty():
+		order = _fit_order(tower, p)
+		_tray_order[tray.eid] = ""
+		for o in board:
+			if o.has("name") and full_of(o) == order:
+				_tray_order[tray.eid] = o.name
 	# Work the tray from whichever side of the table you're on (the back faces the belt).
 	var tray_front: Vector3 = tray.global_position + Vector3(0, 0, 1.0 if p.global_position.z > tray.global_position.z - 0.2 else -1.0)
 	if tray.global_position.distance_to(_slot_pos(team, int(tray.data.slot), trays[team].size())) > 1.5 and int(tray.get_meta("grabbers", 0)) == 0:
@@ -1441,13 +1538,8 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 	var remaining: Array = order.slice(tower.size())
 	# Roles on a tray (bots only): 0 = chef (fetches the layers in order), 1 = griller (keeps patties
 	# cooking and brings them over), more = extra hands. A lone bot does both jobs.
-	var crew: Array = []
-	for q in team_players(team):
-		if _bm.has(q.peer_id) and _bot_tray(q.peer_id) == tray:
-			crew.append(q.peer_id)
-	crew.sort()
-	var role := crew.find(pid)
-	var solo := crew.size() < 2
+	var role := _crew_role(pid, tray)
+	var solo := _crew_size(pid, tray) < 2
 	var next: String = order[tower.size()] if not complete else ""
 	# ---- holding something
 	if held != null:
@@ -1502,7 +1594,7 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 		if hk == "patty" and remaining.has("patty") and t - float(bm.hold_t) < 12.0:
 			bm.want = "patty"   # a cooked patty for later: hold it by the tray until it's its turn
 			var out: Vector3 = (tray_front - tray.global_position).normalized()
-			var r := _walk(p, bm, t, tray_front + out * 0.6 + Vector3(-s * 1.4, 0, 0), 0.3)
+			var r := _walk(p, bm, t, tray_front + out * 1.4, 0.3, -out)
 			r.b = int(r.b) | 2
 			return r
 		# Grabbed the wrong thing: toss it away from the tray (so it isn't grabbed again); after a few misses
@@ -1524,9 +1616,8 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 	var cooking := 0
 	for id in ings:
 		var e = _ent(id)
-		if e != null and _kind(e) == "patty" and _stage(e) == 0 and _on_grill(e) and int(e.get_meta("from", -1)) == team:
+		if e != null and _kind(e) == "patty" and _stage(e) == 0 and _over_grill(e) and int(e.get_meta("from", -1)) == team:
 			cooking += 1
-	var grill_job := role == 1 or solo
 	# Griller: a cooked patty is needed (now or later) -> take one off the grill; keep two cooking.
 	if role == 1 or (solo and next == "patty"):
 		if remaining.has("patty"):
@@ -1534,7 +1625,12 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 			if cp != null:
 				bm.want = "patty"
 				return _fetch(p, bm, t, cp)
-		if cooking < (2 if role == 1 else 1):
+		var ready := 0
+		for id in ings:
+			var e = _ent(id)
+			if e != null and _kind(e) == "patty" and _stage(e) == 1 and not e.has_meta("on_tray") and e.global_position.x * s > 0.0:
+				ready += 1
+		if cooking + ready < remaining.count("patty") + (1 if role == 1 else 0):
 			var rp = _nearest_ing(p, "patty", 0, bm, true)
 			if rp != null:
 				bm.want = "raw"
@@ -1589,8 +1685,8 @@ func _nearest_ing(p, kind: String, stage: int, bm: Dictionary, own_belt := false
 		var pos: Vector3 = e.global_position
 		if pos.y < -0.5 or absf(pos.x) > 14.6 or absf(pos.z) > 9.6:
 			continue
-		if stage == 0 and _on_grill(e):
-			continue   # already cooking
+		if stage == 0 and _over_grill(e):
+			continue   # already cooking (or dropping onto the grate)
 		if own_belt and int(e.get_meta("from", -1)) != team:
 			continue
 		var d: float = pos.distance_to(p.global_position)
@@ -1610,13 +1706,16 @@ func _fetch(p, bm: Dictionary, t: float, e) -> Dictionary:
 		bm.goal = e.eid
 		bm.tries = 0
 	var to := _flat(e.global_position - p.global_position)
-	if to.length() < 1.25:
+	var slow: bool = _flat(p.linear_velocity).length() < 0.4
+	if to.length() < 0.8 or (to.length() < 1.3 and slow and t - float(bm.get("near_t", t)) > 0.4):
 		var r := _aim_at(p, e.global_position, 2)
 		bm.tries = int(bm.tries) + 1
 		if int(bm.tries) > 90:
 			bm.ban[e.eid] = clock + 6.0
 			bm.tries = 0
 		return r
+	if to.length() >= 1.3:
+		bm.near_t = t
 	return _walk(p, bm, t, e.global_position, 0.0)
 
 
