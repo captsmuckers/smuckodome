@@ -4,7 +4,7 @@ name: BUCKET BRIGADE
 type: Teams
 quick: true
 effort: M
-status: open
+status: review
 ---
 # Bucket Brigade (Teams, best of 3)
 
