@@ -24,13 +24,15 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"elevator": {
-		"goal": "Ride the open elevator all the way down without falling off.",
+		"goal": "Ride the open elevator down 10 floors without falling off. It gets faster every floor.",
 		"how": [
-			"The floor tilts toward where everyone stands. Spread out to keep it level!",
-			"Every few floors something goes wrong: bees, a piano, an earthquake...",
-			"Fell off? Throw pies at the survivors from the balcony ({grab}, then aim and {slap}).",
+			"The floor tilts hard toward where everyone stands, and you slide downhill. Spread out!",
+			"Something goes wrong every floor, two things from floor 5: bees, a fridge, wind, grease...",
+			"Floor tiles crack, wobble and drop. Step off the cracked ones fast.",
+			"The last floor is a free fall. Be on a tile when it slams.",
+			"Fell off? Throw pies at the riders from the balcony ({grab}, then aim and {slap}).",
 		],
-		"tip": "One person running to a railing can tip the whole group.",
+		"tip": "If the crowd runs one way, go the other way: you're the counterweight.",
 		"team": "Co-op",
 	},
 	"bombs": {
