@@ -23,6 +23,9 @@ mode_of() {
     tltw|tltw_*) echo tltw ;;
     ltw|ltw_*) echo ltw ;;
     chat_*|voice_*) echo lobby ;;
+    spectate|spectate_cycle) echo lobby ;;
+    spectate_teams) echo tug ;;
+    spectate_rounds) echo hose_down ;;
     *) echo lab ;;
   esac
 }
