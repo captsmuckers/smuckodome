@@ -62,13 +62,20 @@ func build_static() -> void:
 		Build.box(self, Vector3(1.8, 1.4, 0.05), Vector3(x, 2.6, HOUSE_Z + 0.03), Color(0.6, 0.8, 1.0), Vector3.ZERO, false)
 	Build.label(self, "HAPPY BIRTHDAY", Vector3(0, 4.3, HOUSE_Z + 0.1), 72, Color(1, 0.5, 0.8), false)
 	# Fence on the sides only; the front edge drops to the lawn below
-	Build.box(self, Vector3(0.2, 1.0, HALF * 2), Vector3(-HALF, 0.5, 0), Color(0.95, 0.95, 0.9))
-	Build.box(self, Vector3(0.2, 1.0, HALF * 2), Vector3(HALF, 0.5, 0), Color(0.95, 0.95, 0.9))
+	Build.fence_wall(self, Vector3(0.2, 1.0, HALF * 2), Vector3(-HALF, 0.5, 0))
+	Build.fence_wall(self, Vector3(0.2, 1.0, HALF * 2), Vector3(HALF, 0.5, 0))
 	Build.box(self, Vector3(40, 0.2, 30), Vector3(0, -3.0, 20), GRASS)
 	# Party stuff
 	Build.box(self, Vector3(2.5, 0.8, 1.0), Vector3(-5.5, 0.4, -6.5), Color(0.95, 0.95, 0.95))
+	Build.model(self, "food/cake-birthday", Vector3(-5.5, 0.8, -6.5), Vector3(0, 0.55, 0))
+	Build.model(self, "food/burger", Vector3(-4.6, 0.8, -6.4), Vector3(0, 0.22, 0))
+	Build.model(self, "food/soda-can", Vector3(-6.5, 0.8, -6.3), Vector3(0, 0.22, 0))
+	for k in 4:
+		Build.model(self, "holiday/" + ["present-a-cube", "present-b-round", "present-a-rectangle", "present-a-cube"][k],
+			Vector3(-7.5 + k * 0.7, 0, -7.4 + (k % 2) * 0.4), Vector3(0, 0.45 + (k % 2) * 0.2, 0), k * 37.0)
 	Build.cyl(self, 0.5, 0.9, Vector3(6, 0.45, -6.5), BLACK)
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, -3.0, (35.0 - HALF) * 0.5), Vector2(HALF + 6.0, (35.0 + HALF) * 0.5), 12, "swe")
 
 func server_start() -> void:
 	for i in GUESTS.size():

@@ -51,6 +51,62 @@ static func fence_line(parent: Node, a: Vector3, b: Vector3, kind := "suburban/f
 		model(parent, kind, p, Vector3(d.length() / n, h, 0), yaw, true)
 
 
+const HOUSES := ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e",
+	"building-type-f", "building-type-h", "building-type-j", "building-type-k", "building-type-n", "building-type-o",
+	"building-type-s", "building-type-t", "building-type-u"]
+const TREES := ["nature/tree_oak", "nature/tree_default", "nature/tree_detailed", "nature/tree_fat", "nature/tree_simple", "suburban/tree-large"]
+const BUSHES := ["nature/plant_bush", "nature/plant_bushLarge", "nature/plant_bushDetailed", "nature/flower_redA", "nature/flower_yellowA", "nature/flower_purpleA"]
+
+
+## A suburban neighbourhood around a play area (visual only): houses set back from each edge facing
+## in, trees between them, bushes along the edge, and a lawn under it all. sides: which edges get
+## houses ("n" = -z, "s" = +z, "w" = -x, "e" = +x).
+static func surround(parent: Node, center: Vector3, half: Vector2, seed_n := 1, sides := "nswe", gap := 9.0) -> void:
+	if Net.dedicated:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_n
+	box(parent, Vector3(half.x * 2 + 90, 0.1, half.y * 2 + 90), center + Vector3(0, -0.12, 0), Color(0.33, 0.58, 0.26), Vector3.ZERO, false)
+	var specs := {"n": [Vector3(0, 0, -1), Vector3(1, 0, 0), half.x, half.y, 0.0],
+		"s": [Vector3(0, 0, 1), Vector3(1, 0, 0), half.x, half.y, 180.0],
+		"w": [Vector3(-1, 0, 0), Vector3(0, 0, 1), half.y, half.x, 90.0],
+		"e": [Vector3(1, 0, 0), Vector3(0, 0, 1), half.y, half.x, -90.0]}
+	for sd in sides:
+		var sp: Array = specs[sd]
+		var out: Vector3 = sp[0]
+		var along: Vector3 = sp[1]
+		var len: float = sp[2] + 8.0
+		var depth: float = sp[3]
+		var t := -len
+		while t <= len:
+			var base := center + out * (depth + gap + 6.0) + along * t
+			if rng.randf() < 0.85:
+				model(parent, "suburban/" + HOUSES[rng.randi() % HOUSES.size()], base, Vector3(rng.randf_range(11, 14), 0, 0), sp[4])
+			var tp := center + out * (depth + gap * 0.45) + along * (t + 8.0 + rng.randf_range(-2, 2))
+			if absf(t + 8.0) <= len:
+				model(parent, TREES[rng.randi() % TREES.size()], tp, Vector3(0, rng.randf_range(5.0, 8.0), 0), rng.randf() * 360.0)
+			for k in 2:
+				var bp := center + out * (depth + rng.randf_range(1.2, 3.0)) + along * (t + rng.randf_range(-6, 6))
+				model(parent, BUSHES[rng.randi() % BUSHES.size()], bp, Vector3(0, rng.randf_range(0.6, 1.3), 0), rng.randf() * 360.0)
+			t += 16.0
+
+
+## A wall that looks like a picket fence (collider + fence models), or a plain box without models.
+static func fence_wall(parent: Node, size: Vector3, pos: Vector3, color := Color(0.95, 0.95, 0.9)) -> void:
+	if Net.dedicated or not Models.exists("suburban/fence"):
+		box(parent, size, pos, color)
+		return
+	collider(parent, size, pos)
+	var along_x := size.x >= size.z
+	var half := (size.x if along_x else size.z) * 0.5
+	var ground := pos.y - size.y * 0.5
+	var a := pos + (Vector3(-half, 0, 0) if along_x else Vector3(0, 0, -half))
+	var b := pos + (Vector3(half, 0, 0) if along_x else Vector3(0, 0, half))
+	a.y = ground
+	b.y = ground
+	fence_line(parent, a, b, "suburban/fence", 1.75, maxf(size.y, 0.9))
+
+
 static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, rot_deg := Vector3.ZERO, collide := true) -> Node3D:
 	var root: Node3D
 	if collide:

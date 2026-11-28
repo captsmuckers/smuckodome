@@ -48,6 +48,8 @@ func _init() -> void:
 func build_static() -> void:
 	Build.box(self, Vector3(40, 1, 34), Vector3(0, -0.5, 2), GRASS)
 	Build.box(self, Vector3(40, 0.02, 5), Vector3(0, 0.01, 13), ASPHALT, Vector3.ZERO, false)
+	if Build.model(self, "car/firetruck", Vector3(13, 0, 13.2), Vector3(7.5, 0, 0), 90.0) != null:
+		Build.collider(self, Vector3(7, 3, 2.6), Vector3(13, 1.5, 13.2))
 	# House: two storeys, windows on the front
 	Build.box(self, Vector3(14, 7, 8), Vector3(0, 3.5, HOUSE_Z - 4), Color(0.85, 0.8, 0.7))
 	Build.box(self, Vector3(15, 0.6, 9), Vector3(0, 7.2, HOUSE_Z - 4), Color(0.45, 0.2, 0.18))
@@ -74,7 +76,8 @@ func build_static() -> void:
 		Build.cyl(self, 0.3, 1.1, CAT_LADY + Vector3(-1.6, 0.55, 0), Color(0.6, 0.4, 0.7))
 		Build.cyl(self, 0.22, 0.4, CAT_LADY + Vector3(-1.6, 1.3, 0), Color(1.0, 0.82, 0.7))
 		Build.cyl(self, 0.26, 0.15, CAT_LADY + Vector3(-1.6, 1.55, 0), Color(0.8, 0.8, 0.85))
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, 0, 2), Vector2(20, 17), 13, "swe")
 
 func server_start() -> void:
 	for i in SLOTS.size():

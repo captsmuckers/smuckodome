@@ -52,15 +52,16 @@ func build_static() -> void:
 	Build.label(self, "WRECKED\n(throw pies!)", BALCONY + Vector3(0, 2.6, -0.5), 56, Color(1, 0.5, 0.3))
 	Build.barrier(self, Vector3(10, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.6))
 	Build.label(self, "LEVEL 5 - ROOF", Vector3(0, 4.5, -HALF), 72, Color(1, 0.9, 0.3))
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, -30.0, 0), Vector2(28, 28), 14)
 
 func server_start() -> void:
 	for i in 10:
 		game.spawn("prop", Vector3(randf_range(-10, 10), 0.4, randf_range(-10, 10)), {
-			"shape": "cyl", "radius": 0.2, "height": 0.7, "mass": 2.0, "fragility": 0.0, "color": Color(1, 0.45, 0.1)})
+			"shape": "cyl", "radius": 0.2, "height": 0.7, "mass": 2.0, "fragility": 0.0, "color": Color(1, 0.45, 0.1), "model": "car/cone"})
 	for i in 6:
 		game.spawn("prop", Vector3(9.0 + (i % 2) * 0.6, 0.3 + (i / 2) * 0.55, -9.0), {
-			"size": Vector3(0.5, 0.5, 0.5), "mass": 5.0, "fragility": 0.0, "color": Color(0.7, 0.55, 0.35)})
+			"size": Vector3(0.5, 0.5, 0.5), "mass": 5.0, "fragility": 0.0, "color": Color(0.7, 0.55, 0.35), "model": "survival/box"})
 	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, 0.8), Vector3(-10, 0.7, 10)), {"kind": "cart"})
 	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -0.8), Vector3(10, 0.7, 10)), {"kind": "mower"})
 

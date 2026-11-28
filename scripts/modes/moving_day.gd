@@ -30,6 +30,9 @@ func _init() -> void:
 func build_static() -> void:
 	Build.box(self, Vector3(70, 1, 60), Vector3(0, -0.5, 5), GRASS)
 	Build.box(self, Vector3(70, 0.02, 10), Vector3(0, 0.01, 17.5), ASPHALT, Vector3.ZERO, false)
+	for c in [["car/sedan", -22.0, 90.0], ["car/suv", -14.0, -90.0], ["car/van", 16.0, 90.0], ["car/hatchback-sports", 25.0, -90.0]]:
+		if Build.model(self, c[0], Vector3(c[1], 0, 20.5), Vector3(4.6, 0, 0), c[2]) != null:
+			Build.collider(self, Vector3(4.4, 1.6, 2.0), Vector3(c[1], 0.8, 20.5))
 	Build.box(self, Vector3(70, 0.02, 1.5), Vector3(0, 0.02, 11.6), Color(0.7, 0.7, 0.68), Vector3.ZERO, false)
 	# House
 	Build.box(self, Vector3(14, FLOOR_Y, 10), Vector3(0, FLOOR_Y * 0.5, 0), Color(0.6, 0.45, 0.3))
@@ -62,7 +65,8 @@ func build_static() -> void:
 	for i in 6:
 		Build.box(self, Vector3(1.2, 1.0, 1.2), Vector3(-30 + i * 12, 0.5, -12), Color(0.2, 0.5, 0.2))
 	Build.cyl(self, 0.2, 3.5, Vector3(9, 1.75, 11), Color(0.4, 0.3, 0.2))
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, 0, 5), Vector2(35, 30), 11)
 
 func server_start() -> void:
 	var fy := FLOOR_Y

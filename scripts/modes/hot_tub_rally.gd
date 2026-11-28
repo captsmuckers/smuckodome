@@ -79,7 +79,10 @@ func build_static() -> void:
 		# lawns and houses either side, far below the road so falling off hurts
 		for side in [-1.0, 1.0]:
 			var hp: Vector3 = (a + b) * 0.5 + (fr.right as Vector3) * side * 13.0
-			Build.box(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), [WALL, Color(0.8, 0.85, 0.95), Color(0.95, 0.85, 0.75)][i % 3], Vector3(0, yaw, 0))
+			if Build.model(self, "suburban/" + Build.HOUSES[(i * 3 + int(side + 1)) % Build.HOUSES.size()], Vector3(hp.x, hp.y - 6.0, hp.z), Vector3(7, 0, 0), yaw + (90.0 if side > 0 else -90.0)) != null:
+				Build.collider(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), yaw)
+			else:
+				Build.box(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), [WALL, Color(0.8, 0.85, 0.95), Color(0.95, 0.85, 0.75)][i % 3], Vector3(0, yaw, 0))
 	for i in range(1, WP.size() - 1):
 		Build.cyl(self, ROAD_W * 0.5, 0.2, WP[i] + Vector3.DOWN * 0.1, asphalt)
 	# Start and finish pads

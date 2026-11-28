@@ -88,9 +88,9 @@ func build_static() -> void:
 	Build.barrier(self, Vector3(0.6, BARRIER_H, 24), Vector3(0, BARRIER_H * 0.5, 0))
 	# Yard edges: low fences you can fall over.
 	for z in [-12.0, 12.0]:
-		Build.box(self, Vector3(42, 0.8, 0.15), Vector3(0, 0.4, z), WHITE)
+		Build.fence_wall(self, Vector3(42, 0.8, 0.15), Vector3(0, 0.4, z))
 	for x in [-21.0, 21.0]:
-		Build.box(self, Vector3(0.15, 0.8, 24), Vector3(x, 0.4, 0), WHITE)
+		Build.fence_wall(self, Vector3(0.15, 0.8, 24), Vector3(x, 0.4, 0))
 	for t in 2:
 		var f := _f(t)
 		var pv := _pivot(t)
@@ -109,7 +109,8 @@ func build_static() -> void:
 		Build.cyl(self, 0.18, 0.9, Vector3(gh.x, 0.45, 0), WHITE)
 		Build.cyl(self, 0.6, 0.12, Vector3(gh.x, 0.94, 0), WHITE)
 		Build.box(self, Vector3(3.0, 0.02, 3.0), Vector3(gh.x, 0.01, 0), col.darkened(0.3), Vector3.ZERO, false)
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, 0, 0), Vector2(21, 12), 17, "nwe")
 
 func server_start() -> void:
 	for t in 2:
@@ -161,14 +162,14 @@ func _fort_kit(t: int) -> void:
 const AMMO := [
 	{"name": "", "size": Vector3(0.45, 0.22, 0.22), "color": Color(0.6, 0.6, 0.62), "mass": 15.0},
 	{"name": "", "shape": "sphere", "radius": 0.16, "color": Color(0.15, 0.2, 0.5), "mass": 7.0},
-	{"name": "", "shape": "sphere", "radius": 0.26, "color": Color(0.2, 0.55, 0.2), "mass": 6.0, "splat": true},
-	{"name": "", "shape": "cyl", "radius": 0.35, "height": 0.25, "rot": Vector3(90, 0, 0), "color": Color(0.1, 0.1, 0.1), "mass": 9.0, "bounce": 0.5},
+	{"name": "", "shape": "sphere", "radius": 0.26, "color": Color(0.2, 0.55, 0.2), "mass": 6.0, "splat": true, "model": "food/watermelon"},
+	{"name": "", "shape": "cyl", "radius": 0.35, "height": 0.25, "rot": Vector3(90, 0, 0), "color": Color(0.1, 0.1, 0.1), "mass": 9.0, "bounce": 0.5, "model": "car/debris-tire"},
 	{"name": "", "parts": [
 		{"shape": "cyl", "radius": 0.03, "height": 0.6, "color": Color(0.2, 0.2, 0.2)},
 		{"size": Vector3(0.35, 0.2, 0.12), "offset": Vector3(0, 0.38, 0), "color": Color(1, 0.4, 0.7)},
 		{"shape": "cyl", "radius": 0.03, "height": 0.3, "offset": Vector3(0.15, 0.55, 0), "color": Color(1, 0.4, 0.7), "nocol": true},
 	], "mass": 2.0},
-	{"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": Color(0.5, 0.3, 0.25), "mass": 30.0},
+	{"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": Color(0.5, 0.3, 0.25), "mass": 30.0, "model": "furniture/loungeChair"},
 ]
 
 

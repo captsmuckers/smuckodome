@@ -58,13 +58,14 @@ func build_static() -> void:
 		Build.box(self, Vector3(0.25, 0.04, 20), Vector3(side * WIN_X, 0.03, 0), TEAM_COLORS[t], Vector3.ZERO, false)
 		Build.label(self, TEAM_NAMES[t], Vector3(side * 12, 3.0, -6), 110, TEAM_COLORS[t])
 		Build.label(self, "pull the flag\npast this line", Vector3(side * WIN_X, 0.06, 4.5), 36, TEAM_COLORS[t].lightened(0.3), false).rotation_degrees.x = -90
-	Build.box(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, -10), Color(0.95, 0.95, 0.9))
-	Build.box(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 10), Color(0.95, 0.95, 0.9))
-
+	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, -10))
+	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 10))
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, 0, 0), Vector2(20, 10), 16, "nwe")
 
 func server_start() -> void:
 	for t in 2:
-		game.spawn("prop", STUMPS[t], {"shape": "cyl", "radius": 0.6, "height": 1.0, "color": DARK_WOOD,
+		game.spawn("prop", STUMPS[t], {"shape": "cyl", "radius": 0.6, "height": 1.0, "color": DARK_WOOD, "model": "nature/stump_round",
 			"frozen": true, "nograb": true, "fragility": 0.0, "mass": 500.0})
 	_make_rope()
 

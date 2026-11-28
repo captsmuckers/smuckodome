@@ -49,17 +49,18 @@ func build_static() -> void:
 	Build.label(self, "STORM DRAIN\n(do not fall in)", Vector3(9, -1.7, 0), 50, Color(0.8, 0.95, 1.0), false).rotation_degrees.x = -90
 	# Fences at the yard ends
 	for z in [CANAL + 12.0, -CANAL - 12.0]:
-		Build.box(self, Vector3(30, 1.4, 0.2), Vector3(0, 0.7, z), Color(0.95, 0.95, 0.9))
+		Build.fence_wall(self, Vector3(30, 1.4, 0.2), Vector3(0, 0.7, z))
 	for x in [-15.0, 15.0]:
-		Build.box(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, CANAL + 6), Color(0.95, 0.95, 0.9))
-		Build.box(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, -CANAL - 6), Color(0.95, 0.95, 0.9))
+		Build.fence_wall(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, CANAL + 6))
+		Build.fence_wall(self, Vector3(0.2, 1.4, 12), Vector3(x, 0.7, -CANAL - 6))
 	# The party on the far side
 	Build.box(self, Vector3(10, 0.02, 6), Vector3(0, 0.01, PARTY_Z - 4), Color(0.9, 0.5, 0.6, 0.6), Vector3.ZERO, false)
 	Build.label(self, "BBQ PARTY\nbring the grill + cooler here", Vector3(0, 3.0, PARTY_Z - 4), 56, Color(1, 0.8, 0.5))
 	Build.box(self, Vector3(2.5, 0.8, 1.0), Vector3(-5.5, 0.4, PARTY_Z - 6.0), WHITE)
 	# Sprinkler base
 	Build.cyl(self, 0.4, 0.5, SPRINKLER_PIVOT + Vector3(0, -0.2, 0), Color(0.3, 0.3, 0.3))
-
+	# Kenney neighbourhood around the play area (visual only)
+	Build.surround(self, Vector3(0, 0, 0), Vector2(15, 15.5), 15, "nwe")
 
 func server_start() -> void:
 	# Fence posts on both banks and one rock in the middle: things to tape to.
@@ -69,8 +70,8 @@ func server_start() -> void:
 				{"size": Vector3(0.6, 0.3, 0.6), "color": Color(0.55, 0.55, 0.6)},
 				{"shape": "cyl", "radius": 0.12, "height": 0.5, "offset": Vector3(0, 0.25, 0), "color": Color(1, 0.6, 0.1), "nocol": true},
 			]}, Vector3(x, -0.1, z))
-	_anchor("Rock", {"shape": "cyl", "radius": 0.9, "height": 4.6, "color": Color(0.5, 0.5, 0.52)}, Vector3(0.0, -2.5, 0))
-	_anchor("Rock", {"shape": "cyl", "radius": 0.7, "height": 4.4, "color": Color(0.48, 0.47, 0.5)}, Vector3(-8.0, -2.6, 0.3))
+	_anchor("Rock", {"shape": "cyl", "radius": 0.9, "height": 4.6, "color": Color(0.5, 0.5, 0.52), "model": "nature/rock_tallA"}, Vector3(0.0, -2.5, 0))
+	_anchor("Rock", {"shape": "cyl", "radius": 0.7, "height": 4.4, "color": Color(0.48, 0.47, 0.5), "model": "nature/rock_tallA", "model_yaw": 90.0}, Vector3(-8.0, -2.6, 0.3))
 	# The junk pile
 	for i in 5:
 		_junk("Plank", {"size": Vector3(3.4, 0.12, 0.5), "color": WOOD, "mass": 14.0}, Vector3(-7 + i * 1.0, 0.2 + i * 0.13, 8))
