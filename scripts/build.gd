@@ -61,6 +61,8 @@ static func surface_of(c: Color) -> String:
 	if s < 0.22:
 		if v < 0.2:
 			return "asphalt"
+		if v < 0.4:
+			return "brick"   # dark grey walls read as cinder block
 		return "concrete" if v < 0.8 else "paint"
 	if h >= 0.17 and h <= 0.45 and s > 0.3 and v < 0.85:
 		return "leaves" if v < 0.5 else "grass"
