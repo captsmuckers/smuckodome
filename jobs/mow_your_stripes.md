@@ -4,7 +4,7 @@ name: MOW YOUR STRIPES
 type: Teams
 quick: true
 effort: M
-status: open
+status: review
 ---
 # Mow Your Stripes (Teams, best of 3)
 
