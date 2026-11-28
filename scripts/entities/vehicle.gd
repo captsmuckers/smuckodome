@@ -208,6 +208,12 @@ func setup(d: Dictionary) -> void:
 	set_meta("is_vehicle", true)
 	if not Net.dedicated and not d.get("plain", false):
 		_use_model(meshes)
+	# Optional extras a mode can ask for (Hot Tub Rally: a team flag + a "RED" tag over the tub).
+	if not Net.dedicated and d.has("deco"):
+		Build.add_parts(self, d["deco"], true)
+	if not Net.dedicated and d.has("tag"):
+		var l := Build.label(self, str(d["tag"]), Vector3(0, float(d.get("tag_h", 2.6)), 0), 90, d.get("color", Color.WHITE).lightened(0.3))
+		l.no_depth_test = true
 
 
 func make_puppet() -> void:

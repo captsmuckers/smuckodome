@@ -72,14 +72,14 @@ const CARDS := {
 		"team": "Free-for-all",
 	},
 	"hottub": {
-		"goal": "Race a hot tub on wheels down the hill. 3 heats each, your best time counts.",
+		"goal": "RED tub vs BLUE tub, side by side down the hill. First tub to the bottom wins the run. Best of 3.",
 		"how": [
-			"The driver steers like a car ({drive}, {jump} boost). The driver changes every heat.",
-			"Crew: tap {grab} to paddle. Together = much faster. Everyone still aboard at the finish takes 1.5 s off.",
-			"Watch out: cars backing across the road, giant sprinklers, and bins rolling down the hill.",
+			"Your hat and your tub are your team's colour. One of you is the DRIVER: {drive}, {jump} boost, {slap} rams the other tub.",
+			"Everyone else is CREW: tap {grab} to PADDLE when the bar hits STROKE. The whole crew on the same beat = a huge surge.",
+			"Thrown out? You climb back into your tub after 2 s. The driver changes every run.",
 		],
-		"tip": "{slap} shoves a crewmate overboard. Mutiny is a valid strategy.",
-		"team": "Crews",
+		"tip": "{slap} as crew shoves a crewmate overboard. Mutiny is a valid strategy.",
+		"team": "Teams",
 	},
 	"bridge": {
 		"goal": "RED vs BLUE: bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",

@@ -32,7 +32,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Bomb Squad | throw/dunk (co-op) | Bombs fall on a birthday party. Dunk them in the pool. Hot hands: pass it on. |
 | Fire Wars | spray (teams) | RED vs BLUE houses: throw molotovs at theirs, hose your own fires, hose their throwers. Catch the cats. |
 | Duct Tape Bridge | build (teams) | RED vs BLUE: carry junk from a shared pile, the ghost snaps it into place, Use tapes it. Whole team + grill + cooler at your BBQ first. The drain keeps rising. |
-| Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
+| Hot Tub Rally | crew race (teams) | RED tub vs BLUE tub down a hill, best of 3. One driver each; the crew paddles on the STROKE beat. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
 | Neighbor Siege | launch (teams) | Tape a fort round your 3 gnomes, aim the catapult with its crank (a trajectory arc shows the landing), then stomp together: weight on the pad = range. Spend allowance on junk machines (ammo, forts, wind-up robots, a mega toilet). Catch incoming junk. Knock all 3 of theirs. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |

@@ -1,28 +1,48 @@
 extends "res://scripts/modes/mode.gd"
-## Co-op crew racing. A hot tub on wheels, four seats, one winding suburban hill.
-## Driver drives like a car (gas/brake + steer, Jump = boost). Crew presses Grab (left click / RT) to PADDLE: in sync
-## and you fly. Crew can shove each other overboard (Slap / right click). Fell out? Run after it and hop back in (Use / E).
-## Three heats per crew (the driver rotates); the best heat counts. Every crew member still aboard at the
-## finish takes 1.5 s off. Moving hazards: cars backing across the road, giant sprinklers, rolling bins.
+## HOT TUB RALLY: the RED tub vs the BLUE tub, side by side down one winding suburban hill.
+## First tub over the finish line wins the run. Best of 3 runs; the driver changes every run.
+## One job per seat:
+##   DRIVER (one per tub): drives like a car ({drive}), Jump = boost, Slap = RAM (a lunge: shove the other tub).
+##   CREW (everyone else): Grab (left click / RT) = PADDLE on the STROKE beat (a bar on screen). On the beat is a
+##     real surge, bigger with every crewmate on the same beat. Off the beat is a feeble splash.
+##     Slap shoves the nearest crewmate overboard.
+## Overboard (shoved, crashed, fell off)? You climb back into your own tub by yourself after 2 s.
+## Only one team has people (or the teams are uneven)? The Hendersons, a CPU family, fill the seats.
+## Moving hazards: cars backing across the road, giant sprinklers, rolling bins.
 
 const WP := [
 	Vector3(0, 20, 0), Vector3(0, 17.5, -30), Vector3(18, 15, -48), Vector3(18, 12.5, -76),
 	Vector3(-6, 10, -94), Vector3(-6, 7.5, -116), Vector3(14, 5, -132), Vector3(14, 3, -154),
 	Vector3(-2, 1.4, -170), Vector3(-2, 0, -190),
 ]
-const HEATS := 3
-const HEAT_MAX := 75.0     # longer than this = DNF for that heat
-const ROAD_W := 9.0
-const CREW_BONUS := 1.5
+const RUNS := 3
+const WINS_NEEDED := 2
+const RUN_MAX := 70.0      # nobody at the bottom by then: the tub further down wins the run
+const END_GAP := 6.0       # after the winner crosses, the other tub gets this long to finish
+const ROAD_W := 11.0       # two tubs side by side, plus hazards
+const LANE := 2.8          # start positions: RED left, BLUE right
+const REBOARD := 2.0       # seconds overboard before you climb back in
+const BEAT := 1.0          # seconds per STROKE
+const EARLY := 0.15        # a stroke this early still counts...
+const LATE := 0.25         # ...and this late (network lag)
+const STROKE := 1.1        # m/s an on-beat stroke adds
+const STROKE_CREW := 0.55  # ...plus this for every crewmate already on the same beat
+const STROKE_TOP := 20.0   # strokes fade out toward this speed (m/s)
+const TUB_ENGINE := 6.0    # the engine alone (no crew paddling) tops out here
+const TUB_DAMP := 0.1      # less drag than the preset: the crew's speed carries
+const PADDLE_BASE := 0.03  # vehicle.gd's own per-stroke push for our tubs: a splash, so mashing doesn't pay
+const CPU_NAMES := ["Mr. Henderson", "Mrs. Henderson", "Henderson Jr.", "Grandpa Henderson", "Cousin Dale", "Aunt Pam", "Lil Henderson"]
+const Audio = preload("res://scripts/audio.gd")
+
 ## [segment, t along it, lateral offset, kind]
 const OBSTACLES := [
-	[0, 0.8, 2.5, "cans"],
+	[0, 0.8, 3.0, "cans"],
 	[1, 0.5, 0.0, "ramp"],
-	[2, 0.3, 2.5, "car"], [2, 0.75, -2.5, "boxes"],
-	[3, 0.25, 1.0, "pool"], [3, 0.75, -2.0, "cans"],
-	[4, 0.7, -2.5, "car"], [4, 0.75, 2.0, "boxes"],
+	[2, 0.3, 3.0, "car"], [2, 0.75, -3.0, "boxes"],
+	[3, 0.25, 1.0, "pool"], [3, 0.75, -2.5, "cans"],
+	[4, 0.7, -3.0, "car"], [4, 0.75, 2.5, "boxes"],
 	[5, 0.35, 0.0, "ramp"],
-	[6, 0.3, -2.0, "cans"], [6, 0.8, 2.6, "car"],
+	[6, 0.3, -2.5, "cans"], [6, 0.8, 3.1, "car"],
 	[7, 0.55, 0.0, "boxes"],
 ]
 ## Moving hazards: [segment, t, kind]
@@ -35,30 +55,46 @@ const DYNAMIC := [
 ## Which side curbs exist per segment [left, right] (gaps = shortcuts into the void)
 const CURBS := [[1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [1, 1]]
 
-var tubs: Array = []       # vehicle nodes
-var crews: Array = []      # per tub: Array of peer ids
-var tub_state: Array = []  # "count" | "run" | "done"
-var tub_t: Array = []      # count-down or run time
-var heat_n: Array = []     # heats run per tub
-var best := {}             # tub index -> best adjusted time
-var best_line := {}        # tub index -> description
+var tubs := [null, null]   # team -> vehicle
+var crew := [[], []]       # team -> peer ids, in driving order
+var cpu := {}              # peer -> paddle style ("beat" | "mash" | "none") for CPU riders
+var state := "intro"       # intro -> count -> run -> after -> ... -> over
+var state_t := 0.0
+var run_n := 0             # current run (0-based)
+var run_t := 0.0
+var wins := [0, 0]
+var fin := [-1.0, -1.0]    # finish time per tub this run (-1 = not yet)
+var run_winner := -1
+var runs: Array = []       # [{"w": team, "t": [t0, t1], "drv": [name0, name1], "how": ""}]
+var out_t := {}            # peer -> seconds overboard
+var strokes := {}          # peer -> on-beat strokes (award)
 var shoves := {}           # peer -> crewmates shoved overboard
-var synced := {}           # peer -> synced paddles
-var _assigned := {}        # peer -> tub index
-var times: Array = []      # per tub: Array of heat times (-1 = DNF)
+var overboard := {}        # peer -> times thrown out (shame)
+var won_drivers := {}      # peer -> runs won as driver
 var movers: Array = []     # [kinematic node, kind, base Transform3D, right Vector3, phase]
-var _roll_t := 0.0
+var _clock := 0.0
 var _hz_t := 0.0
+var _stuck := [0.0, 0.0]
+var _stuck_p := [0.0, 0.0]
+var _beat_k := {}          # peer -> beat index of their last on-beat stroke
+var _beat_crew := [{}, {}] # team -> {beat index: crew on it}
+var _auto_wp := [1, 1]     # autopilot waypoint per tub
+var _me_t := 0.0
+var _cpu_n := 0
+var _cpu_tried := {}     # CPU peer -> beat index it last decided on
+var _course_len := 0.0
 
 
 func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -16.0
 	title = "HOT TUB RALLY"
-	blurb = "Driver drives. Crew: left click / RT to paddle (in sync = FAST).\nRight click shoves a crewmate out. Fell out? Run after it and hop back in (E)."
+	blurb = "RED tub vs BLUE tub: first to the bottom wins the run. Best of 3.\nDriver drives. Crew: left click / RT to PADDLE on the beat."
 	kill_y = -25.0
-	time_left = 420.0
+	time_left = 330.0
 	cam_offset = Vector3(0, 12, 11)
+	for i in WP.size() - 1:
+		_course_len += _seg_frame(i).len
 
 
 func _seg_frame(i: int) -> Dictionary:
@@ -70,9 +106,55 @@ func _seg_frame(i: int) -> Dictionary:
 	return {"a": a, "b": b, "f": f, "right": Vector3(-f.z, 0, f.x), "len": horiz}
 
 
+## How much to shorten segment i's curb on side sgn at the end it shares with segment j.
+## (Curb side sgn sits at bx.x * sgn, and bx.x is the left of travel, so sgn +1 = left.)
+func _inside_trim(i: int, j: int, sgn: float) -> float:
+	if j < 0 or j >= WP.size() - 1:
+		return 0.0
+	var fi: Vector3 = _seg_frame(i).f
+	var fj: Vector3 = _seg_frame(j).f
+	var a := fi.signed_angle_to(fj, Vector3.UP) if j > i else fj.signed_angle_to(fi, Vector3.UP)
+	# a > 0: the road turns left (CCW) at that corner, so the left side (sgn +1) is the inside
+	if absf(a) < 0.05 or signf(a) != sgn:
+		return 0.0
+	return ROAD_W * 0.5 * tan(absf(a) * 0.5) + 0.6
+
+
 func road_point(i: int, t: float, lat: float) -> Vector3:
 	var fr := _seg_frame(i)
 	return (fr.a as Vector3).lerp(fr.b, t) + (fr.right as Vector3) * lat
+
+
+## A spot on the road a distance s along the course, lat metres to the right, facing downhill.
+func road_xf(s: float, lat: float) -> Transform3D:
+	var acc := 0.0
+	for i in WP.size() - 1:
+		var fr := _seg_frame(i)
+		if s <= acc + fr.len or i == WP.size() - 2:
+			var p := road_point(i, clampf((s - acc) / fr.len, 0.0, 1.0), lat)
+			var f: Vector3 = fr.f
+			return Transform3D(Basis(Vector3.UP, atan2(-f.x, -f.z)), p)
+		acc += fr.len
+	return Transform3D(Basis(), WP[0])
+
+
+## Metres along the course (0 at the start, _course_len at the finish).
+func progress(pos: Vector3) -> float:
+	var best_d := 1e9
+	var best_s := 0.0
+	var acc := 0.0
+	for i in WP.size() - 1:
+		var fr := _seg_frame(i)
+		var a: Vector3 = fr.a
+		var rel := Vector3(pos.x - a.x, 0, pos.z - a.z)
+		var t := clampf(rel.dot(fr.f) / fr.len, 0.0, 1.0)
+		var p := road_point(i, t, 0.0)
+		var d := Vector2(pos.x - p.x, pos.z - p.z).length()
+		if d < best_d:
+			best_d = d
+			best_s = acc + t * fr.len
+		acc += fr.len
+	return best_s
 
 
 func build_static() -> void:
@@ -93,27 +175,36 @@ func build_static() -> void:
 		for side in 2:
 			if CURBS[i][side] == 0:
 				continue
-			var off := bx.x * (ROAD_W * 0.5) * (-1.0 if side == 0 else 1.0) + bx.y * 0.3
-			Build.box(self, Vector3(0.4, 0.5, slope), mid + off, Color(0.85, 0.85, 0.8), Vector3(ang, yaw, 0))
+			# On the inside of a corner the curb would poke into the road before/after it: trim it there.
+			var sgn := -1.0 if side == 0 else 1.0
+			var trim := [_inside_trim(i, i - 1, sgn), _inside_trim(i, i + 1, sgn)]
+			var length: float = slope - trim[0] - trim[1]
+			var shift: float = (trim[0] - trim[1]) * 0.5   # bx.z points downhill
+			var off := bx.x * (ROAD_W * 0.5) * sgn + bx.y * 0.3 + bx.z * shift
+			Build.box(self, Vector3(0.4, 0.5, length), mid + off, Color(0.85, 0.85, 0.8), Vector3(ang, yaw, 0))
 		# lawns and houses either side, far below the road so falling off hurts
 		for side in [-1.0, 1.0]:
-			var hp: Vector3 = (a + b) * 0.5 + (fr.right as Vector3) * side * 13.0
+			var hp: Vector3 = (a + b) * 0.5 + (fr.right as Vector3) * side * 14.0
 			if Build.model(self, "suburban/" + Build.HOUSES[(i * 3 + int(side + 1)) % Build.HOUSES.size()], Vector3(hp.x, hp.y - 6.0, hp.z), Vector3(7, 0, 0), yaw + (90.0 if side > 0 else -90.0)) != null:
 				Build.collider(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), yaw)
 			else:
 				Build.box(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), [WALL, Color(0.8, 0.85, 0.95), Color(0.95, 0.85, 0.75)][i % 3], Vector3(0, yaw, 0))
 	for i in range(1, WP.size() - 1):
 		Build.cyl(self, ROAD_W * 0.5, 0.2, WP[i] + Vector3.DOWN * 0.1, asphalt)
-	# Start and finish pads
-	Build.box(self, Vector3(12, 0.4, 10), WP[0] + Vector3(0, -0.2, 4.0), asphalt)
-	Build.label(self, "START", WP[0] + Vector3(0, 4.0, 2.0), 90, Color(1, 1, 0.6))
-	var fin: Vector3 = WP[WP.size() - 1]
-	Build.box(self, Vector3(16, 0.4, 16), fin + Vector3(0, -0.2, -4), Color(0.4, 0.4, 0.42))
-	Build.box(self, Vector3(16, 0.05, 1.0), fin + Vector3(0, 0.03, 0), WHITE, Vector3.ZERO, false)
-	Build.label(self, "FINISH", fin + Vector3(0, 4.5, 0), 110, Color(1, 0.5, 0.8))
-	Build.box(self, Vector3(0.3, 4, 0.3), fin + Vector3(-7.5, 2, 0), WHITE)
-	Build.box(self, Vector3(0.3, 4, 0.3), fin + Vector3(7.5, 2, 0), WHITE)
-	Build.box(self, Vector3(16, 0.6, 0.3), fin + Vector3(0, 4, 0), Color(1, 0.4, 0.7))
+	# Start pad: a RED lane and a BLUE lane
+	Build.box(self, Vector3(14, 0.4, 10), WP[0] + Vector3(0, -0.2, 4.0), asphalt)
+	for t in 2:
+		var x := -LANE if t == 0 else LANE
+		Build.box(self, Vector3(3.2, 0.03, 4.0), WP[0] + Vector3(x, 0.02, 1.5), TEAM_COLORS[t].darkened(0.2), Vector3.ZERO, false)
+		Build.label(self, TEAM_NAMES[t], WP[0] + Vector3(x, 3.0, 4.5), 80, TEAM_COLORS[t].lightened(0.3))
+	Build.label(self, "FIRST TO THE BOTTOM WINS", WP[0] + Vector3(0, 4.5, -10.0), 60, Color(1, 1, 0.6))
+	var fin_p: Vector3 = WP[WP.size() - 1]
+	Build.box(self, Vector3(18, 0.4, 16), fin_p + Vector3(0, -0.2, -4), Color(0.4, 0.4, 0.42))
+	Build.box(self, Vector3(18, 0.05, 1.0), fin_p + Vector3(0, 0.03, 0), WHITE, Vector3.ZERO, false)
+	Build.label(self, "FINISH", fin_p + Vector3(0, 4.5, 0), 110, Color(1, 0.5, 0.8))
+	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(-8.5, 2, 0), WHITE)
+	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(8.5, 2, 0), WHITE)
+	Build.box(self, Vector3(18, 0.6, 0.3), fin_p + Vector3(0, 4, 0), Color(1, 0.4, 0.7))
 	# The valley floor
 	Build.box(self, Vector3(200, 0.2, 260), Vector3(5, -12, -80), GRASS, Vector3.ZERO, false)
 	# Static obstacles
@@ -123,7 +214,7 @@ func build_static() -> void:
 		var yaw := rad_to_deg(atan2(-(fr.f as Vector3).x, -(fr.f as Vector3).z))
 		match o[3]:
 			"car":
-				Build.box(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, [Color(0.8, 0.2, 0.2), Color(0.2, 0.4, 0.8), Color(0.9, 0.9, 0.9)][int(o[0]) % 3], Vector3(0, yaw, 0))
+				Build.box(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, [Color(0.8, 0.8, 0.3), Color(0.3, 0.6, 0.3), Color(0.9, 0.9, 0.9)][int(o[0]) % 3], Vector3(0, yaw, 0))
 				Build.box(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, Color(0.6, 0.8, 0.95), Vector3(0, yaw, 0))
 			"ramp":
 				Build.box(self, Vector3(4.0, 0.2, 3.0), pos + Vector3.UP * 0.35, Color(0.7, 0.45, 0.2), Vector3(14, yaw, 0))
@@ -131,9 +222,27 @@ func build_static() -> void:
 				Build.cyl(self, 1.6, 0.3, pos + Vector3.UP * 0.15, Color(0.3, 0.7, 1.0))
 
 
+## Team colour on the tub so nobody wonders which one is theirs: a coloured skirt, a flag at the back
+## (the front is where the driver sits, -Z), and the team name floating over it.
+func _tub_deco(t: int) -> Array:
+	var c: Color = TEAM_COLORS[t]
+	return [
+		{"size": Vector3(2.35, 0.3, 0.1), "offset": Vector3(0, 0.05, -1.15), "color": c, "nocol": true},
+		{"size": Vector3(2.35, 0.3, 0.1), "offset": Vector3(0, 0.05, 1.15), "color": c, "nocol": true},
+		{"size": Vector3(0.1, 0.3, 2.35), "offset": Vector3(-1.15, 0.05, 0), "color": c, "nocol": true},
+		{"size": Vector3(0.1, 0.3, 2.35), "offset": Vector3(1.15, 0.05, 0), "color": c, "nocol": true},
+		{"shape": "cyl", "radius": 0.04, "height": 2.2, "offset": Vector3(0.95, 1.1, 1.0), "color": WHITE, "nocol": true},
+		{"size": Vector3(0.05, 0.6, 0.9), "offset": Vector3(0.95, 1.9, 1.45), "color": c, "nocol": true},
+		# headlights: the front at a glance
+		{"shape": "sphere", "radius": 0.14, "offset": Vector3(-0.6, 0.25, -1.2), "color": Color(1, 1, 0.7), "nocol": true},
+		{"shape": "sphere", "radius": 0.14, "offset": Vector3(0.6, 0.25, -1.2), "color": Color(1, 1, 0.7), "nocol": true},
+	]
+
+
 func server_start() -> void:
-	_spawn_hazards()
-	for o in OBSTACLES:
+	if Net.lab != "tub_speed":
+		_spawn_hazards()
+	for o in ([] if Net.lab == "tub_speed" else OBSTACLES):
 		var pos := road_point(o[0], o[1], o[2])
 		match o[3]:
 			"cans":
@@ -144,6 +253,17 @@ func server_start() -> void:
 				for k in 6:
 					game.spawn("prop", pos + Vector3((k % 3) * 0.6 - 0.6, 0.35 + (k / 3) * 0.55, 0), {"size": Vector3(0.5, 0.5, 0.5),
 						"color": Color(0.72, 0.56, 0.36), "mass": 4.0, "fragility": 0.0})
+	for t in 2:
+		var v = game.spawn("vehicle", _start_xf(t), {"kind": "hottub", "color": TEAM_COLORS[t], "deco": _tub_deco(t),
+			"tag": TEAM_NAMES[t], "tag_h": 3.0})
+		v.paddle_k = PADDLE_BASE
+		v.top_speed = TUB_ENGINE
+		v.linear_damp = TUB_DAMP
+		# Up to 12 players: two more riders squeeze onto the side rims (6 per tub).
+		v.seats = v.seats + [Vector3(-1.0, 1.25, 0.0), Vector3(1.0, 1.25, 0.0)]
+		v.passengers.resize(v.seats.size())
+		v.freeze = true
+		tubs[t] = v
 
 
 func _spawn_hazards() -> void:
@@ -156,13 +276,13 @@ func _spawn_hazards() -> void:
 		match dz[2]:
 			"crosser":
 				var k = game.spawn("kinematic", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), {"parts": [
-					{"size": Vector3(4.0, 1.0, 1.8), "color": Color(0.85, 0.3, 0.25)},
+					{"size": Vector3(4.0, 1.0, 1.8), "color": Color(0.85, 0.55, 0.2)},
 					{"size": Vector3(2.0, 0.6, 1.6), "offset": Vector3(-0.3, 0.8, 0), "color": Color(0.6, 0.8, 0.95)},
 				]})
 				movers.append([k, "crosser", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), right, randf() * TAU])
 			"spinner":
 				var k2 = game.spawn("kinematic", Transform3D(Basis(), pos + Vector3.UP * 0.55), {"parts": [
-					{"size": Vector3(ROAD_W - 1.0, 0.25, 0.3), "color": Color(0.95, 0.85, 0.2)},
+					{"size": Vector3(7.0, 0.25, 0.3), "color": Color(0.95, 0.85, 0.2)},   # leaves a tub-wide gap at each curb
 					{"shape": "cyl", "radius": 0.35, "height": 0.6, "offset": Vector3(0, -0.2, 0), "color": Color(0.3, 0.3, 0.32)},
 				]})
 				movers.append([k2, "spinner", Transform3D(Basis(), pos + Vector3.UP * 0.55), right, randf() * TAU])
@@ -178,79 +298,463 @@ func _hazard_tick(dt: float) -> void:
 			"crosser":
 				# backs out across the road and pulls back in, pausing at each end
 				var s := clampf(sin(_hz_t * 0.9 + m[4]) * 1.6, -1.0, 1.0)
-				m[0].global_transform = Transform3D((m[2] as Transform3D).basis, (m[2] as Transform3D).origin + (m[3] as Vector3) * s * 3.2)
+				m[0].global_transform = Transform3D((m[2] as Transform3D).basis, (m[2] as Transform3D).origin + (m[3] as Vector3) * s * 3.8)
 			"spinner":
 				m[0].global_transform = Transform3D(Basis(Vector3.UP, _hz_t * 1.3 + m[4]), (m[2] as Transform3D).origin)
 			"roller":
+				if state != "run":
+					continue
 				m[4] -= dt
 				if m[4] <= 0.0:
 					m[4] = randf_range(3.5, 6.0)
 					var xf: Transform3D = m[2]
-					var lat: Vector3 = Vector3(-(m[3] as Vector3).z, 0, (m[3] as Vector3).x) * randf_range(-2.5, 2.5)
+					var lat: Vector3 = Vector3(-(m[3] as Vector3).z, 0, (m[3] as Vector3).x) * randf_range(-3.5, 3.5)
 					game.spawn("prop", xf.origin + lat, {"shape": "cyl", "radius": 0.42, "height": 0.95, "rot": Vector3(0, 0, 90),
 						"color": Color(0.3, 0.42, 0.32), "mass": 25.0, "fragility": 0.0, "life": 12.0, "name": "",
 						"model": "furniture/trashcan", "vel": (m[3] as Vector3) * 6.0})
 
 
-func _start_xf(ti: int) -> Transform3D:
-	var off := Vector3((ti - (tubs.size() - 1) * 0.5) * 3.5, 0.9, 1.5)
-	return Transform3D(Basis(), WP[0] + off)
+# ------------------------------------------------------------------ crews
+
+## Balance teams by humans only (the Hendersons make up the numbers).
+func team_of(pid: int) -> int:
+	if not teams.has(pid):
+		var n := [0, 0]
+		for k in teams:
+			if not cpu.has(k):
+				n[teams[k]] += 1
+		teams[pid] = 0 if n[0] <= n[1] else 1
+	return teams[pid]
 
 
-func _ensure_tub(ti: int) -> void:
-	while tubs.size() <= ti:
-		var idx := tubs.size()
-		var v = game.spawn("vehicle", WP[0] + Vector3(idx * 3.5, 0.9, 1.5), {"kind": "hottub", "color": [Color(0.55, 0.38, 0.25), Color(0.3, 0.35, 0.5), Color(0.5, 0.25, 0.3)][idx % 3]})
-		tubs.append(v)
-		crews.append([])
-		tub_state.append("wait")
-		tub_t.append(0.0)
-		heat_n.append(0)
-		times.append([])
+func spawn_data(pid: int) -> Dictionary:
+	return team_spawn_data(pid)
 
 
-func spawn_point(_pid: int, idx: int) -> Vector3:
-	return WP[0] + Vector3((idx % 4) * 1.4 - 2.1, 1.3, 5.5 + (idx / 4) * 1.4)
+func spawn_point(pid: int, idx: int) -> Vector3:
+	var t := team_of(pid)
+	return WP[0] + Vector3((-LANE if t == 0 else LANE) + (idx % 2) * 1.2 - 0.6, 1.3, 5.5 + (idx / 2) * 1.2)
+
+
+func _start_xf(t: int) -> Transform3D:
+	return Transform3D(Basis(), WP[0] + Vector3(-LANE if t == 0 else LANE, 0.9, 1.5))
 
 
 func on_player_spawned(p) -> void:
-	var ti := _assigned.size() / 4
-	_assigned[p.peer_id] = ti
-	_ensure_tub(ti)
-	crews[ti].append(p.peer_id)
-	if tub_state[ti] == "wait" or tub_state[ti] == "count":
-		_reset_heat(ti)
+	var t := team_of(p.peer_id)
+	if not crew[t].has(p.peer_id):
+		crew[t].append(p.peer_id)
+		_drop_cpu(t)
+	out_t[p.peer_id] = 0.0
+	if state == "count":
+		_board(p, t, false)
+	elif state == "run":
+		out_t[p.peer_id] = REBOARD   # hop straight in
 
 
-## Put the whole crew back in their tub at the top; the driver rotates every heat.
-func _reset_heat(ti: int) -> void:
-	var v = tubs[ti]
-	v.eject_all(false)
-	var xf := _start_xf(ti)
-	v.global_transform = xf
-	v.linear_velocity = Vector3.ZERO
-	v.angular_velocity = Vector3.ZERO
-	v.last_v = Vector3.ZERO
-	var crew: Array = []
-	for pid in crews[ti]:
+func _crew_players(t: int) -> Array:
+	var out: Array = []
+	for pid in crew[t]:
 		var p = game.players_by_peer.get(pid)
 		if p != null and is_instance_valid(p):
-			crew.append(p)
-	if crew.is_empty():
-		tub_state[ti] = "wait"
+			out.append(p)
+	return out
+
+
+func _humans(t: int) -> int:
+	var n := 0
+	for p in _crew_players(t):
+		if not cpu.has(p.peer_id):
+			n += 1
+	return n
+
+
+func is_cpu(pid: int) -> bool:
+	return cpu.has(pid)
+
+
+## The Hendersons fill a crew so both tubs have the same headcount (at least a driver each).
+func _fill_cpus() -> void:
+	var want := maxi(1, maxi(_crew_players(0).size(), _crew_players(1).size()))
+	for t in 2:
+		while _crew_players(t).size() < want:
+			_add_cpu(t, "beat")
+
+
+func _add_cpu(t: int, style: String):
+	var pid := 900 + _cpu_n
+	var nm: String = CPU_NAMES[_cpu_n % CPU_NAMES.size()]
+	_cpu_n += 1
+	teams[pid] = t
+	cpu[pid] = style
+	var p = game.spawn("player", spawn_point(pid, crew[t].size()), {"peer": pid, "name": nm, "color": Color.from_hsv(randf(), 0.5, 0.85),
+		"team": t, "hat": TEAM_COLORS[t]})
+	crew[t].append(pid)
+	out_t[pid] = 0.0
+	return p
+
+
+## A human joined team t: one of the Hendersons on that crew goes home (a paddler before the driver).
+func _drop_cpu(t: int) -> void:
+	var pick := -1
+	for pid in crew[t]:
+		if cpu.has(pid) and (pick < 0 or pid != driver_pid(t)):
+			pick = pid
+	if pick < 0:
 		return
-	var d: int = heat_n[ti] % crew.size()
-	var order: Array = crew.slice(d) + crew.slice(0, d)
-	for p in order:
-		if p.vehicle != null and is_instance_valid(p.vehicle):
-			p.vehicle.remove(p, false)
-		p.global_transform = Transform3D(Basis(), xf.origin + Vector3.UP * 1.5)
-		v.enter(p)
-	v.freeze = true
-	tub_state[ti] = "count"
-	tub_t[ti] = 3.5
-	if order.size() > 0:
-		game.announce("Heat %d: %s drives" % [heat_n[ti] + 1, order[0].pname])
+	var q = game.players_by_peer.get(pick)
+	crew[t].erase(pick)
+	cpu.erase(pick)
+	teams.erase(pick)
+	if q != null and is_instance_valid(q):
+		if q.vehicle != null and is_instance_valid(q.vehicle):
+			q.vehicle.remove(q, false)
+		game.despawn(q.eid)
+
+
+func driver_pid(t: int) -> int:
+	var c: Array = []
+	for pid in crew[t]:
+		if game.players_by_peer.has(pid) and is_instance_valid(game.players_by_peer[pid]):
+			c.append(pid)
+	if c.is_empty():
+		return -1
+	# humans take the wheel first; a CPU drives only if the crew has nobody else
+	var humans: Array = c.filter(func(pid): return not cpu.has(pid) or Net.lab == "tub_show")
+	var pool: Array = humans if not humans.is_empty() else c
+	return pool[run_n % pool.size()]
+
+
+## Seat a rider in their own tub: the designated driver at the wheel, everyone else on a crew seat.
+func _board(p, t: int, fx := true) -> bool:
+	var v = tubs[t]
+	if v == null or not is_instance_valid(v):
+		return false
+	if p.vehicle == v:
+		return true
+	if p.vehicle != null and is_instance_valid(p.vehicle):
+		p.vehicle.remove(p, false)
+	var as_driver: bool = p.peer_id == driver_pid(t)
+	if as_driver and v.driver != null and is_instance_valid(v.driver):
+		var q = v.driver
+		v.remove(q, false)
+		_seat_crew(v, q)
+	p.global_transform = Transform3D(Basis(), v.global_position + Vector3.UP * 1.5)
+	var ok: bool = v.enter(p) if as_driver else _seat_crew(v, p)
+	if ok and fx:
+		game.fx("splash", v.global_position + Vector3.UP * 0.8, 0.7)
+	return ok
+
+
+func _seat_crew(v, p) -> bool:
+	var had: bool = v.data.has("no_drive")
+	v.data["no_drive"] = true
+	var ok: bool = v.enter(p)
+	if not had:
+		v.data.erase("no_drive")
+	return ok
+
+
+## Everyone back up the hill, crews aboard, tubs frozen for the countdown.
+func _start_run() -> void:
+	state = "count"
+	state_t = 3.5
+	run_t = 0.0
+	fin = [-1.0, -1.0]
+	run_winner = -1
+	_beat_crew = [{}, {}]
+	_auto_wp = [1, 1]
+	_stuck = [0.0, 0.0]
+	_stuck_p = [0.0, 0.0]
+	for t in 2:
+		var v = tubs[t]
+		v.eject_all(false)
+		reset_prop(v, Vector3.ZERO)
+		v.global_transform = _start_xf(t)
+		v.freeze = true
+		var d := driver_pid(t)
+		var order: Array = _crew_players(t)
+		order.sort_custom(func(a, b): return a.peer_id == d and b.peer_id != d)
+		for p in order:
+			out_t[p.peer_id] = 0.0
+			_board(p, t, false)
+	var names: Array = []
+	for t in 2:
+		names.append("%s: %s drives" % [TEAM_NAMES[t], pname_of_any(driver_pid(t))])
+	game.announce("RUN %d of %d. %s" % [run_n + 1, RUNS, "   ".join(PackedStringArray(names))], true)
+
+
+func pname_of_any(pid: int) -> String:
+	var p = game.players_by_peer.get(pid)
+	return p.pname if p != null and is_instance_valid(p) else "nobody"
+
+
+## Riders in the wrong seat get fixed: stowaways in the other tub are thrown out, and the wheel always
+## belongs to this run's driver.
+func _fix_seats(t: int) -> void:
+	var v = tubs[t]
+	for q in v.crew():
+		if teams.get(q.peer_id, -1) != t:
+			v.remove(q, true)
+			game.announce("No stowaways! %s got tossed out of the %s tub" % [q.pname, TEAM_NAMES[t]])
+	var d := driver_pid(t)
+	if v.driver != null and is_instance_valid(v.driver) and v.driver.peer_id != d:
+		var q = v.driver
+		v.remove(q, false)
+		var dp = game.players_by_peer.get(d)
+		if dp != null and is_instance_valid(dp) and dp.vehicle == v:
+			v.remove(dp, false)
+			v.enter(dp)
+		_seat_crew(v, q)
+
+
+## Overboard riders climb back into their own tub after REBOARD seconds.
+func _reboard_tick(dt: float) -> void:
+	for t in 2:
+		_fix_seats(t)
+		for p in _crew_players(t):
+			var pid: int = p.peer_id
+			if p.vehicle == tubs[t]:
+				out_t[pid] = 0.0
+				continue
+			if out_t.get(pid, 0.0) == 0.0 and state == "run" and not cpu.has(pid):
+				overboard[pid] = overboard.get(pid, 0) + 1
+			out_t[pid] = out_t.get(pid, 0.0) + dt
+			if out_t[pid] >= REBOARD:
+				if _board(p, t):
+					out_t[pid] = 0.0
+
+
+# ------------------------------------------------------------------ stroke beat
+
+func beat_phase() -> float:
+	return fmod(_clock, BEAT)
+
+
+func on_paddle(p, v, _synced: int) -> void:
+	var t: int = tubs.find(v)
+	if t < 0 or state != "run":
+		return
+	# Every stroke belongs to the nearest beat, and the first one decides it: early mashing wastes the beat.
+	var k := roundi(_clock / BEAT)
+	if _beat_k.get(p.peer_id, -1) == k:
+		return
+	_beat_k[p.peer_id] = k
+	var off := _clock - k * BEAT
+	if off < -EARLY or off > LATE:
+		lab_m["off_beat"] = lab_m.get("off_beat", 0) + 1
+		return
+	var n: int = _beat_crew[t].get(k, 0)
+	_beat_crew[t][k] = n + 1
+	var fwd: Vector3 = -v.global_basis.z
+	fwd.y = 0.0
+	var fade := clampf(1.0 - v.linear_velocity.length() / STROKE_TOP, 0.15, 1.0)   # a flying tub can't go much faster
+	v.apply_central_impulse(fwd.normalized() * (STROKE + STROKE_CREW * n) * fade * v.mass)
+	game.fx("splash", v.global_transform * v.seat_of(p) + Vector3.DOWN * 0.2, 0.5 + n * 0.25)
+	if not cpu.has(p.peer_id):
+		strokes[p.peer_id] = strokes.get(p.peer_id, 0) + 1
+	lab_m["on_beat"] = lab_m.get("on_beat", 0) + 1
+
+
+## CPU crew paddle: "beat" strokes on the beat (mostly), "mash" every 0.36 s whatever the beat.
+func _cpu_paddle(dt: float) -> void:
+	if state != "run":
+		return
+	var since := beat_phase()
+	for t in 2:
+		var v = tubs[t]
+		for q in v.passengers:
+			if q == null or not is_instance_valid(q) or not cpu.has(q.peer_id):
+				continue
+			match cpu[q.peer_id]:
+				"beat":
+					var k := roundi(_clock / BEAT)
+					if since > 0.02 and since < 0.12 and _cpu_tried.get(q.peer_id, -1) != k:
+						_cpu_tried[q.peer_id] = k
+						if randf() < 0.85:
+							v.paddle(q)
+				"mash":
+					v.paddle(q)
+
+
+# ------------------------------------------------------------------ driving (CPU + lab autopilot)
+
+## Steer down the course: aim at the next waypoint, dodge parked cars / the pool, stay in our lane.
+func _auto_drive(t: int, pid: int, skill := 1.0) -> void:
+	var v = tubs[t]
+	if v == null or v.driver == null or not is_instance_valid(v.driver) or v.driver.peer_id != pid:
+		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
+		return
+	var wi: int = _auto_wp[t]
+	var lane := -2.0 if t == 0 else 2.0   # keep to our side of the road
+	var tgt: Vector3 = road_point(clampi(wi - 1, 0, WP.size() - 2), 1.0, lane)
+	var to := Vector2(tgt.x - v.global_position.x, tgt.z - v.global_position.z)
+	if to.length() < 10.0 and wi < WP.size() - 1:
+		_auto_wp[t] = wi + 1
+	var seg := clampi(_auto_wp[t] - 1, 0, WP.size() - 2)
+	for o in OBSTACLES:
+		if o[0] != seg or not (o[3] in ["car", "pool"]):
+			continue
+		var op := road_point(o[0], o[1], o[2])
+		var ahead := Vector2(op.x - v.global_position.x, op.z - v.global_position.z)
+		var fr := _seg_frame(seg)
+		var along := ahead.dot(Vector2(fr.f.x, fr.f.z))
+		if along > -2.0 and along < 14.0:
+			var lat := -3.0 * signf(o[2]) if absf(o[2]) > 0.5 else 3.0
+			var aim := road_point(seg, clampf(o[1] + 0.05, 0.0, 1.0), lat)
+			to = Vector2(aim.x - v.global_position.x, aim.z - v.global_position.z)
+			break
+	# Car-style inputs, like a player: steer toward the aim, brake for the corner ahead if too fast.
+	var fwd: Vector3 = -v.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var desired := Vector3(to.x, 0, to.y).normalized()
+	var err := fwd.signed_angle_to(desired, Vector3.UP)
+	var steer := clampf(err * 2.0, -1.0, 1.0)
+	var spd: float = v.linear_velocity.length()
+	var thr := skill
+	var wn: int = _auto_wp[t]
+	if wn >= 1 and wn < WP.size() - 1:
+		var a: Vector3 = WP[wn - 1]
+		var c: Vector3 = WP[wn]
+		var e: Vector3 = WP[wn + 1]
+		var turn := Vector3(c.x - a.x, 0, c.z - a.z).angle_to(Vector3(e.x - c.x, 0, e.z - c.z))
+		var vmax := lerpf(16.0, 8.0, clampf(turn / (PI * 0.5), 0.0, 1.0))
+		if Vector2(c.x - v.global_position.x, c.z - v.global_position.z).length() < 18.0 and spd > vmax:
+			thr = -1.0
+	if absf(err) > 0.9 and spd > 7.0:
+		thr = -1.0
+	var b := 1 if thr > 0.9 and absf(err) < 0.25 and fmod(_clock + t * 1.5, 3.0) < 0.1 else 0
+	# (braking flips the steering in vehicle.gd, as when reversing)
+	game.inputs[pid] = {"m": Vector2(desired.x, desired.z), "r": Vector2(-steer if thr >= 0.0 else steer, -thr), "b": b}
+
+
+# ------------------------------------------------------------------ the loop
+
+func server_tick(dt: float) -> void:
+	super.server_tick(dt)
+	_clock += dt
+	_hazard_tick(dt)
+	_lab_tick(dt)
+	match state:
+		"intro":
+			_fill_cpus()
+			_start_run()
+		"count":
+			state_t -= dt   # (the HUD shows the big 3-2-1)
+			if state_t <= 0.0:
+				for t in 2:
+					tubs[t].freeze = false
+				state = "run"
+				game.announce("GO GO GO! First tub to the bottom wins", true)
+		"run":
+			run_t += dt
+			for t in 2:
+				_tub_tick(t, dt)
+			if run_winner >= 0:
+				state_t -= dt
+				if state_t <= 0.0 or (fin[0] >= 0.0 and fin[1] >= 0.0):
+					_end_run()
+			elif run_t > RUN_MAX:
+				var p0 := progress(tubs[0].global_position)
+				var p1 := progress(tubs[1].global_position)
+				run_winner = 0 if p0 >= p1 else 1
+				wins[run_winner] += 1
+				_note_driver_win(run_winner)
+				game.announce("TIME! %s was further down the hill: %s wins run %d" % [TEAM_NAMES[run_winner], TEAM_NAMES[run_winner], run_n + 1], true)
+				_end_run()
+		"after":
+			state_t -= dt
+			if state_t <= 0.0:
+				run_n += 1
+				if wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED or run_n >= RUNS:
+					state = "over"
+					state_t = 3.0
+					for t in 2:
+						tubs[t].eject_all(false)
+				else:
+					_start_run()
+		"over":
+			state_t -= dt
+	if state in ["count", "run"]:
+		_reboard_tick(dt)
+	_cpu_paddle(dt)
+	for t in 2:
+		var d := driver_pid(t)
+		if cpu.has(d) and not Net.lab in ["tub_crew", "tub_speed"]:
+			var lead := progress(tubs[t].global_position) - progress(tubs[1 - t].global_position)
+			_auto_drive(t, d, 0.75 if lead > 12.0 else (0.92 if lead > 0.0 else 1.0))
+	for p in players():
+		if p.vehicle == null and p.global_position.y < _road_y(p.global_position) - 5.0:
+			respawn(p, _rescue_point(p.global_position))
+	_me_t -= dt
+	if _me_t <= 0.0:
+		_me_t = 0.2
+		_send_me()
+
+
+func _tub_tick(t: int, dt: float) -> void:
+	var v = tubs[t]
+	if fin[t] >= 0.0:
+		return
+	# Wedged on a parked car? Give it a shove back onto the road.
+	var pr := progress(v.global_position)
+	if pr > _stuck_p[t] + 1.5 or v.driver == null:
+		_stuck_p[t] = pr
+		_stuck[t] = 0.0
+	_stuck[t] += dt
+	if _stuck[t] > 3.0:
+		# Wedged (a parked car, a sprinkler, the curb)? The neighbours lift it a few metres down the road.
+		_stuck[t] = 0.0
+		var xf := road_xf(minf(pr + 6.0, _course_len - 2.0), -2.0 if t == 0 else 2.0)
+		reset_prop(v, xf.origin + Vector3.UP * 0.9)
+		v.global_transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 0.9)
+		_stuck_p[t] = pr + 6.0
+		game.announce("*heave-ho* the neighbours un-wedge the %s tub" % TEAM_NAMES[t])
+		lab_m["unstuck"] = lab_m.get("unstuck", 0) + 1
+	var fin_p: Vector3 = WP[WP.size() - 1]
+	if Vector2(v.global_position.x - fin_p.x, v.global_position.z - fin_p.z).length() < 9.0 and v.global_position.z < fin_p.z + 1.0:
+		_finish(t)
+	elif v.global_position.y < _road_y(v.global_position) - 4.0:
+		game.announce("The %s tub went over the edge!" % TEAM_NAMES[t])
+		if OS.has_environment("TUB_TRACE"):
+			print("RESET %s t=%.1f pos=%s vel=%s prog=%.0f drv=%s" % [TEAM_NAMES[t], run_t, v.global_position.snappedf(0.1), v.linear_velocity.snappedf(0.1), progress(v.global_position), v.driver != null])
+		lab_m["resets_" + TEAM_NAMES[t]] = lab_m.get("resets_" + TEAM_NAMES[t], 0) + 1
+		lab_m["reset_wp_" + TEAM_NAMES[t]] = lab_m.get("reset_wp_" + TEAM_NAMES[t], []) + [_nearest_wp(v.global_position)]
+		var rx := road_xf(maxf(progress(v.global_position) - 4.0, 0.0), -2.0 if t == 0 else 2.0)
+		reset_prop(v, rx.origin + Vector3.UP * 1.0)
+		v.global_transform = Transform3D(rx.basis, rx.origin + Vector3.UP * 1.0)
+
+
+func _finish(t: int) -> void:
+	fin[t] = run_t
+	var v = tubs[t]
+	v.linear_damp = 3.0
+	if run_winner < 0:
+		run_winner = t
+		wins[t] += 1
+		_note_driver_win(t)
+		state_t = END_GAP
+		game.announce("%s WINS RUN %d!  (%s %d - %d %s)" % [TEAM_NAMES[t], run_n + 1, TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]], true)
+	else:
+		game.announce("%s finishes %.1f s behind" % [TEAM_NAMES[t], fin[t] - fin[run_winner]])
+	await get_tree().create_timer(1.5).timeout
+	if is_instance_valid(v):
+		v.linear_damp = TUB_DAMP
+
+
+func _note_driver_win(t: int) -> void:
+	var d := driver_pid(t)
+	if d >= 0 and not cpu.has(d):
+		won_drivers[d] = won_drivers.get(d, 0) + 1
+
+
+func _end_run() -> void:
+	runs.append({"w": run_winner, "t": fin.duplicate(), "drv": [pname_of_any(driver_pid(0)), pname_of_any(driver_pid(1))]})
+	state = "after"
+	state_t = 3.5
+	if wins[0] < WINS_NEEDED and wins[1] < WINS_NEEDED and run_n + 1 < RUNS:
+		game.announce("%s %d - %d %s. Back to the top: the driver changes" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]], true)
 
 
 func _nearest_wp(pos: Vector3) -> int:
@@ -286,156 +790,8 @@ func _rescue_point(pos: Vector3) -> Vector3:
 	return WP[i] + Vector3.UP * 1.4
 
 
-var _lab_wp := 1
-var _auto_t := 0.0
-var _stuck := []
-
-
-## Headless test (--lab=tub): autopilot the host down the course and report the run.
-func _lab_drive(dt: float) -> void:
-	if not Net.lab.begins_with("tub") or tubs.is_empty():
-		return
-	if Net.lab == "tub_crew" and _auto_t == 0.0:
-		for k in 3:
-			var d = game.spawn("player", WP[0] + Vector3(k, 2, 4), {"peer": 900 + k, "name": "Crew%d" % k, "color": Color.GRAY})
-			crews[0].append(900 + k)
-		_reset_heat(0)
-	if Net.lab == "tub_crew":
-		# Crew paddles together twice a second.
-		for k in 3:
-			game.inputs[900 + k] = {"m": Vector2.ZERO, "b": 1 if fmod(_auto_t, 0.5) < 0.05 else 0}
-	_auto_t += dt
-	var v = tubs[0]
-	var me = game.players_by_peer.get(1)
-	if me == null:
-		return
-	if me.vehicle == null and tub_state[0] == "run":
-		# thrown out by a hazard: a real player runs back and hops in; the autopilot just hops in
-		lab_m["ejected"] = lab_m.get("ejected", 0) + 1
-		respawn(me, v.global_position + Vector3.UP * 1.5)
-		v.enter(me)
-	var tgt: Vector3 = WP[mini(_lab_wp, WP.size() - 1)]
-	var to := Vector2(tgt.x - v.global_position.x, tgt.z - v.global_position.z)
-	if to.length() < 6.0 and _lab_wp < WP.size() - 1:
-		_lab_wp += 1
-	# Dodge the next parked car / ramp on this segment.
-	var seg := _lab_wp - 1
-	for o in OBSTACLES:
-		if o[0] != seg or not (o[3] in ["car", "pool"]):
-			continue
-		var op := road_point(o[0], o[1], o[2])
-		var ahead := Vector2(op.x - v.global_position.x, op.z - v.global_position.z)
-		var fr := _seg_frame(seg)
-		var along := ahead.dot(Vector2(fr.f.x, fr.f.z))
-		if along > -2.0 and along < 14.0:
-			var lat := -2.6 * signf(o[2]) if absf(o[2]) > 0.5 else 2.6
-			var aim := road_point(seg, clampf(o[1] + 0.05, 0.0, 1.0), lat)
-			to = Vector2(aim.x - v.global_position.x, aim.z - v.global_position.z)
-			break
-	var b := 1 if fmod(_auto_t, 3.0) < 0.1 else 0
-	game.inputs[1] = {"m": to.normalized(), "b": b}
-	lab_m["max_speed"] = maxf(lab_m.get("max_speed", 0.0), v.linear_velocity.length())
-	lab_m["wp_reached"] = _lab_wp
-	lab_m["driver_seated"] = me.vehicle == v
-	if tub_state[0] == "done" or _auto_t > 60.0:
-		lab_m["finished"] = tub_state[0] == "done"
-		lab_m["best"] = best.get(0, -1.0)
-		lab_m["run_time"] = _auto_t
-		lab_m["aboard"] = v.crew().size()
-		lab_report()
-
-
-func server_tick(dt: float) -> void:
-	super.server_tick(dt)
-	_lab_drive(dt)
-	_hazard_tick(dt)
-	for ti in tubs.size():
-		var v = tubs[ti]
-		match tub_state[ti]:
-			"count":
-				var before := ceili(tub_t[ti])
-				tub_t[ti] -= dt
-				if ceili(tub_t[ti]) != before and tub_t[ti] > 0.0 and before <= 3:
-					game.announce("%d" % ceili(tub_t[ti]))
-				if tub_t[ti] <= 0.0:
-					v.freeze = false
-					tub_state[ti] = "run"
-					tub_t[ti] = 0.0
-					game.announce("GO GO GO", true)
-			"run":
-				tub_t[ti] += dt
-				if tub_t[ti] > HEAT_MAX:
-					game.announce("Tub %d: out of time (DNF)" % (ti + 1), true)
-					times[ti].append(-1.0)
-					tub_state[ti] = "done"
-					tub_t[ti] = 3.0
-					continue
-				# Wedged on a parked car? Give it a shove back onto the road.
-				while _stuck.size() <= ti:
-					_stuck.append(0.0)
-				_stuck[ti] = _stuck[ti] + dt if v.linear_velocity.length() < 0.6 and v.driver != null else 0.0
-				if _stuck[ti] > 2.5:
-					_stuck[ti] = 0.0
-					var i := mini(_nearest_wp(v.global_position) + 1, WP.size() - 1)
-					var aim: Vector3 = WP[i] - v.global_position
-					v.apply_central_impulse((Vector3(aim.x, 0, aim.z).normalized() * 3.0 + Vector3.UP * 5.0) * v.mass)
-					v.apply_torque_impulse(Vector3.UP * 0.6 * v.mass)
-					game.announce("*heave-ho* (unstuck)")
-				var fin: Vector3 = WP[WP.size() - 1]
-				if Vector2(v.global_position.x - fin.x, v.global_position.z - fin.z).length() < 7.5 and v.global_position.z < fin.z + 1.0:
-					_finish(ti)
-				elif v.global_position.y < _road_y(v.global_position) - 4.0:
-					game.announce("The hot tub went over the edge!")
-					lab_m["resets"] = lab_m.get("resets", 0) + 1
-					var rp := _rescue_point(v.global_position)
-					reset_prop(v, rp + Vector3.UP * 0.2)
-			"done":
-				tub_t[ti] -= dt
-				if tub_t[ti] <= 0.0:
-					heat_n[ti] += 1
-					if heat_n[ti] >= HEATS:
-						tub_state[ti] = "over"
-						v.eject_all(false)
-						game.announce("Tub %d is done: best %s" % [ti + 1, ("%.1fs" % best[ti]) if best.has(ti) else "no finish"], true)
-					else:
-						_reset_heat(ti)
-	for p in players():
-		if p.vehicle == null and p.global_position.y < _road_y(p.global_position) - 5.0:
-			respawn(p, _rescue_point(p.global_position))
-
-
-func _finish(ti: int) -> void:
-	var v = tubs[ti]
-	var aboard: int = v.crew().size()
-	var raw: float = tub_t[ti]
-	var adj := maxf(0.0, raw - aboard * CREW_BONUS)
-	var who: Array = []
-	for p in v.crew():
-		who.append(p.pname)
-	var line := "%.1fs (raw %.1fs, %d aboard: %s)" % [adj, raw, aboard, ", ".join(PackedStringArray(who))]
-	game.announce("FINISH! %.1fs with %d aboard" % [adj, aboard], true)
-	times[ti].append(adj)
-	if not best.has(ti) or adj < best[ti]:
-		best[ti] = adj
-		best_line[ti] = line
-		game.announce("NEW BEST!")
-	tub_state[ti] = "done"
-	tub_t[ti] = 4.0
-	v.linear_damp = 3.0
-	await get_tree().create_timer(1.5).timeout
-	if is_instance_valid(v):
-		v.linear_damp = 0.45
-
-
 func is_over() -> bool:
-	if time_left == 0.0:
-		return true
-	if tubs.is_empty():
-		return false
-	for st in tub_state:
-		if st != "over" and st != "wait":
-			return false
-	return tub_state.has("over")
+	return time_left == 0.0 or (state == "over" and state_t <= 0.0)
 
 
 func on_player_fell(p) -> void:
@@ -450,49 +806,368 @@ func on_prop_fell(prop) -> void:
 
 
 func on_shove(a, b) -> void:
-	shoves[a.peer_id] = shoves.get(a.peer_id, 0) + 1
+	if not cpu.has(a.peer_id):
+		shoves[a.peer_id] = shoves.get(a.peer_id, 0) + 1
 	game.announce("%s shoved %s overboard!" % [a.pname, b.pname])
 
 
-func on_paddle(p, _v, n: int) -> void:
-	lab_m["paddles"] = lab_m.get("paddles", 0) + 1
-	if n > 0:
-		synced[p.peer_id] = synced.get(p.peer_id, 0) + 1
-
-
 func hud() -> Dictionary:
-	var lines: Array = []
-	for ti in tubs.size():
-		var v = tubs[ti]
-		var st: String = tub_state[ti]
-		var t := "%.1fs" % tub_t[ti] if st == "run" else ("starting" if st == "count" else ("finished" if st == "done" else ("all heats done" if st == "over" else "waiting")))
-		lines.append("Tub %d  heat %d/%d: %s   aboard %d   best %s" % [ti + 1, mini(heat_n[ti] + 1, HEATS), HEATS, t, v.crew().size(), ("%.1fs" % best[ti]) if best.has(ti) else "-"])
-	return {"title": title, "timer": time_left, "lines": lines}
+	var lines: Array = ["%s %d - %d %s      Run %d of %d (first to %d)" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1],
+		mini(run_n + 1, RUNS), RUNS, WINS_NEEDED]]
+	for t in 2:
+		var v = tubs[t]
+		if v == null:
+			continue
+		var st := ""
+		if fin[t] >= 0.0:
+			st = "FINISHED %.1f s" % fin[t]
+		else:
+			st = "%d m to go" % maxi(0, int(_course_len - progress(v.global_position)))
+		lines.append("%s tub: %s driving, %d aboard   %s" % [TEAM_NAMES[t], pname_of_any(driver_pid(t)), v.crew().size(), st])
+	if state == "run" and run_winner < 0:
+		var gap := progress(tubs[0].global_position) - progress(tubs[1].global_position)
+		lines.append("dead even" if absf(gap) < 2.0 else "%s leads by %d m" % [TEAM_NAMES[0 if gap > 0.0 else 1], int(absf(gap))])
+	var center := ""
+	if state == "count" and state_t <= 3.0:
+		center = "%d" % ceili(state_t)
+	return {"title": title, "timer": time_left, "lines": lines, "center": center}
 
 
 func results_text() -> String:
-	var lines: Array = ["HOT TUB RALLY", ""]
-	if best.is_empty():
-		lines.append("Nobody finished. The tub is somewhere in the valley.")
-	var order := best.keys()
-	order.sort_custom(func(a, b): return best[a] < best[b])
-	for ti in order:
-		var hs: Array = []
-		for x in times[ti]:
-			hs.append("DNF" if x < 0.0 else "%.1fs" % x)
-		lines.append("Tub %d: best %s   heats: %s" % [ti + 1, best_line[ti], "  ".join(PackedStringArray(hs))])
+	var lines: Array = ["HOT TUB RALLY", "", "%s %d - %d %s" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]]]
+	var w := -1
+	if wins[0] != wins[1]:
+		w = 0 if wins[0] > wins[1] else 1
+		lines.append("THE %s TUB WINS" % TEAM_NAMES[w])
+	else:
+		lines.append("A DRAW. Everybody back in the tub.")
 	lines.append("")
-	if order.size() > 1:
-		var win: int = order[0]
-		lines.append("TUB %d WINS" % (win + 1))
-		lines.append("")
+	var fastest := -1.0
+	var fast_line := ""
+	for i in runs.size():
+		var r: Dictionary = runs[i]
+		var rw: int = r.w
+		var tt: Array = r.t
+		var lose := 1 - rw
+		var by := ("by %.1f s" % (tt[lose] - tt[rw])) if tt[rw] >= 0.0 and tt[lose] >= 0.0 else ("(%s never made it down)" % TEAM_NAMES[lose] if tt[rw] >= 0.0 else "on time")
+		lines.append("Run %d: %s %s   (%s drove)" % [i + 1, TEAM_NAMES[rw], by, r.drv[rw]])
+		for t in 2:
+			if tt[t] >= 0.0 and (fastest < 0.0 or tt[t] < fastest):
+				fastest = tt[t]
+				fast_line = "Fastest run: %.1f s, the %s tub with %s driving" % [tt[t], TEAM_NAMES[t], r.drv[t]]
+	if fast_line != "":
+		lines.append(fast_line)
+	lines.append("")
+	if w >= 0:
 		var ids: Array = []
-		for pid in crews[win]:
-			if game.players_by_peer.has(pid):
-				ids.append(pid)
+		for p in _crew_players(w):
+			if not cpu.has(p.peer_id):
+				ids.append(p.peer_id)
 		note_all(ids, "Won the rally")
-	elif not best.is_empty():
-		note_all(everyone(), "Finished the rally")
-	award(lines, synced, "Paddle captain: %s (%d synced strokes)")
+	award(lines, won_drivers, "Wheelman: %s (won %d runs at the wheel)")
+	award(lines, strokes, "Stroke captain: %s (%d strokes on the beat)")
 	award(lines, shoves, "Mutineer: %s (shoved %d crewmates overboard)", "shame")
+	award(lines, overboard, "Man overboard: %s (thrown out %d times)", "shame")
 	return "\n".join(PackedStringArray(lines))
+
+
+# ------------------------------------------------------------------ client: job banner, prompt, stroke bar
+
+var _me := {}
+
+
+## Each player's own job (team, seat, overboard timer) and the beat phase, for the banner and prompt.
+func _send_me() -> void:
+	for t in 2:
+		var d := driver_pid(t)
+		for p in _crew_players(t):
+			var pid: int = p.peer_id
+			if cpu.has(pid):
+				continue
+			var job := "out"
+			if p.vehicle == tubs[t]:
+				job = "driver" if tubs[t].driver == p else "crew"
+			var m := {"t": t, "job": job, "drv": pid == d, "st": state, "ph": beat_phase(), "out": maxf(0.0, REBOARD - out_t.get(pid, 0.0)),
+				"tub_eid": tubs[t].eid}
+			if pid == 1 or (multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()):
+				_c_me(m)
+			elif Net.players.has(pid):
+				rpc_id(pid, "_c_me", m)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _c_me(d: Dictionary) -> void:
+	_me = d
+	if game != null and not game.is_server:
+		# keep the local stroke clock in step with the server's
+		var diff := wrapf(float(d.ph) - _since, -BEAT * 0.5, BEAT * 0.5)
+		if absf(diff) > 0.06:
+			_since = fposmod(float(d.ph), BEAT)
+
+
+func drive_prompt_for(_p) -> String:
+	if _me.is_empty():
+		return ""
+	var tn: String = TEAM_NAMES[int(_me.t)]
+	if _me.st == "over" or _me.st == "after":
+		return "%s tub. Hold on, back to the top..." % tn if _me.st == "after" else "%s tub" % tn
+	if _me.job == "driver":
+		return "YOU DRIVE THE %s TUB:  {drive}   [{jump}] Boost   [{slap}] RAM the other tub" % tn
+	return "%s CREW:  [{grab}] PADDLE when the bar hits STROKE   [{slap}] Shove a crewmate out" % tn
+
+
+func prompt_for(_p) -> String:
+	if _me.is_empty() or not (_me.st in ["count", "run"]):
+		return ""
+	if _me.job == "out":
+		return "=OVERBOARD! Climbing back into the %s tub in %.1f s..." % [TEAM_NAMES[int(_me.t)], float(_me.out)]
+	return ""
+
+
+var _ui: CanvasLayer
+var _banner: Label
+var _bar: Control
+var _target: ColorRect
+var _notes: Array = []
+var _fb: Label
+var _fb_t := 0.0
+var _since := 0.0
+var _flash := 0.0
+
+
+func _ready() -> void:
+	if Net.dedicated:
+		return
+	_ui = CanvasLayer.new()
+	_ui.layer = 2
+	add_child(_ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	root.position = Vector2(0, 112)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(root)
+	_banner = Label.new()
+	_banner.add_theme_font_size_override("font_size", 30)
+	_banner.add_theme_constant_override("outline_size", 8)
+	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.size = Vector2(800, 40)
+	_banner.position = Vector2(-400, 0)
+	root.add_child(_banner)
+	_bar = Control.new()
+	_bar.position = Vector2(0, 46)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_bar)
+	var track := ColorRect.new()
+	track.color = Color(0, 0, 0, 0.35)
+	track.size = Vector2(440, 8)
+	track.position = Vector2(-220, 16)
+	_bar.add_child(track)
+	for i in 4:
+		var n := ColorRect.new()
+		n.color = Color(0.6, 0.9, 1.0, 0.9)
+		n.size = Vector2(10, 30)
+		_bar.add_child(n)
+		_notes.append(n)
+	_target = ColorRect.new()
+	_target.size = Vector2(72, 40)
+	_target.pivot_offset = Vector2(36, 20)
+	_target.position = Vector2(-36, 0)
+	_bar.add_child(_target)
+	var lbl := Label.new()
+	lbl.text = "STROKE"
+	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_color_override("font_color", Color(0.02, 0.1, 0.2))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.size = Vector2(72, 40)
+	_target.add_child(lbl)
+	_fb = Label.new()
+	_fb.add_theme_font_size_override("font_size", 26)
+	_fb.add_theme_constant_override("outline_size", 6)
+	_fb.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_fb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fb.size = Vector2(400, 34)
+	_fb.position = Vector2(-200, 44)
+	_bar.add_child(_fb)
+	_banner.visible = false
+	_bar.visible = false
+
+
+func _process(dt: float) -> void:
+	if _ui == null or game == null:
+		return
+	var prev := _since
+	if game.is_server:
+		_since = beat_phase()
+	else:
+		_since = fmod(_since + dt, BEAT)
+	if _since < prev:
+		_flash = 1.0
+		if not _me.is_empty() and _me.job == "crew" and _me.st == "run":
+			Audio.ui("click", 0.6)
+	if _me.is_empty() or _me.st == "over":
+		_banner.visible = false
+		_bar.visible = false
+		return
+	var t := int(_me.t)
+	_banner.visible = true
+	var job: String = _me.job
+	if job == "out":
+		_banner.text = "OVERBOARD! Back in the %s tub in %.1f s" % [TEAM_NAMES[t], float(_me.out)]
+	else:
+		_banner.text = "YOU: %s %s" % [TEAM_NAMES[t], "DRIVER" if job == "driver" else "CREW  (paddle on STROKE)"]
+	_banner.add_theme_color_override("font_color", TEAM_COLORS[t].lightened(0.35))
+	_bar.visible = job == "crew" and (_me.st == "run" or _me.st == "count")
+	if not _bar.visible:
+		return
+	var ph := clampf(_since / BEAT, 0.0, 1.0)
+	for i in 4:
+		var n: ColorRect = _notes[i]
+		var lead := float(i / 2)
+		var dist := (1.0 - ph + lead) * 105.0 + 36.0
+		var s := -1.0 if i % 2 == 0 else 1.0
+		n.position = Vector2(s * dist - 5.0, 5)
+		n.modulate.a = 1.0 if lead == 0.0 else 0.45
+	_flash = maxf(0.0, _flash - dt * 4.0)
+	_target.color = TEAM_COLORS[t].lightened(0.45).lerp(Color(1, 1, 1), _flash)
+	_target.scale = Vector2.ONE * (1.0 + _flash * 0.35)
+	if Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("jump"):
+		var off := _since if _since < BEAT * 0.5 else _since - BEAT
+		if off >= -EARLY and off <= LATE:
+			_feedback("STROKE!", Color(0.5, 1, 0.4))
+		elif off < 0.0:
+			_feedback("too early", Color(0.8, 0.8, 0.8))
+		else:
+			_feedback("too late", Color(0.8, 0.8, 0.8))
+	_fb_t = maxf(0.0, _fb_t - dt)
+	_fb.modulate.a = clampf(_fb_t * 2.0, 0.0, 1.0)
+
+
+func _feedback(text: String, c: Color) -> void:
+	_fb.text = text
+	_fb.add_theme_color_override("font_color", c)
+	_fb_t = 0.8
+
+
+# ------------------------------------------------------------------ headless tests
+## --lab=tub        the host (autopilot) drives RED alone vs a CPU Henderson driving BLUE. Both reach the bottom,
+##                  a winner is called, the round runs to the end (best of 3).
+## --lab=tub_crew   4 v 4, identical autopilot drivers. RED's crew paddles ON the beat, BLUE's crew mashes.
+##                  RED should take the best of 3 (single runs are noisy: hazards, crashes).
+## --lab=tub_reboard  host drives, a crewmate gets shoved out mid-run: back aboard within REBOARD + a bit;
+##                  a stowaway in the other tub gets thrown out; a late joiner goes to BLUE (fewer humans),
+##                  sends one Henderson home and is aboard within REBOARD.
+## --lab=tub_speed  no hazards, same autopilot: an on-beat crew vs an idle one (TUB_RED / TUB_BLUE env pick
+##                  the styles: beat, mash, none). On the beat should cover 20%+ more road in 12 s.
+## --lab=tub_show   (screenshots) the host rides in a RED crew seat behind a CPU driver.
+
+var _lab_clock := 0.0
+var _lab_shoved := false
+var _lab_out_at := -1.0
+var _lab_victim = null
+var _lab_joiner = null
+var _lab_join_at := 0.0
+
+
+func _lab_tick(dt: float) -> void:
+	if not Net.lab.begins_with("tub") or tubs[0] == null:
+		return
+	_lab_clock += dt
+	if state == "intro":
+		match Net.lab:
+			"tub_crew":
+				for k in 3:
+					_add_cpu(0, OS.get_environment("TUB_RED") if OS.has_environment("TUB_RED") else "beat")
+				for k in 4:
+					_add_cpu(1, OS.get_environment("TUB_BLUE") if OS.has_environment("TUB_BLUE") else "mash")
+			"tub_show":
+				# (screenshots) the host rides as RED crew behind a CPU driver
+				crew[0].erase(1)
+				for k in 2:
+					_add_cpu(0, "beat")
+				crew[0].append(1)
+				for k in 3:
+					_add_cpu(1, "beat")
+			"tub_speed":
+				for k in 3:
+					_add_cpu(0, OS.get_environment("TUB_RED") if OS.has_environment("TUB_RED") else "beat")
+				for k in 4:
+					_add_cpu(1, OS.get_environment("TUB_BLUE") if OS.has_environment("TUB_BLUE") else "none")
+			"tub_reboard":
+				for k in 2:
+					_add_cpu(0, "none")
+				_add_cpu(1, "none")
+				_add_cpu(1, "none")
+	var me = game.players_by_peer.get(1)
+	if me != null and state in ["count", "run"] and driver_pid(0) == 1:
+		_auto_drive(0, 1)
+	if Net.lab in ["tub_crew", "tub_speed"] and state != "intro":
+		# BLUE's CPU driver gets the same autopilot as the host
+		_auto_drive(1, driver_pid(1))
+	lab_m["teams"] = [_crew_players(0).size(), _crew_players(1).size()]
+	if OS.has_environment("TUB_TRACE") and state == "run" and fmod(_lab_clock, 0.5) < dt:
+		for t in 2:
+			var v = tubs[t]
+			print("TRACE %.0f %s p=%.0f pos=%s v=%.1f wp=%d aboard=%d drv=%s inp=%s" % [run_t, TEAM_NAMES[t], progress(v.global_position), v.global_position.snappedf(0.1), v.linear_velocity.length(), _auto_wp[t], v.crew().size(), v.driver != null, game.inputs.get(driver_pid(t), {})])
+	lab_m["wins"] = wins.duplicate()
+	match Net.lab:
+		"tub", "tub_crew":
+			if runs.size() > 0 and not lab_m.has("run1"):
+				lab_m["run1"] = {"winner": TEAM_NAMES[runs[0].w], "t": [snappedf(runs[0].t[0], 0.1), snappedf(runs[0].t[1], 0.1)]}
+			if state == "over" or _lab_clock > 230.0:
+				lab_m["runs"] = runs.map(func(r): return [TEAM_NAMES[r.w], snappedf(r.t[0], 0.1), snappedf(r.t[1], 0.1)])
+				lab_m["over"] = state == "over"
+				lab_m["pass"] = state == "over" and runs.size() >= 2 and runs.all(func(r): return r.t[r.w] > 0.0) and (wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED)
+				if Net.lab == "tub_crew":
+					lab_m["pass"] = lab_m.pass and wins[0] > wins[1]   # the on-beat crew takes the series
+				lab_report()
+		"tub_speed":
+			# Same autopilot, no hazards: how far does an on-beat crew get in 12 s vs a crew that sits still?
+			if state == "run" and run_t >= 12.0:
+				var d0 := progress(tubs[0].global_position)
+				var d1 := progress(tubs[1].global_position)
+				lab_m["metres"] = [snappedf(d0, 0.1), snappedf(d1, 0.1)]
+				lab_m["gain"] = snappedf(d0 / maxf(d1, 1.0), 0.01)
+				lab_m["pass"] = d0 > d1 * 1.2
+				lab_report()
+		"tub_reboard":
+			if state != "run":
+				return
+			var v = tubs[0]
+			if not _lab_shoved and run_t > 4.0 and v.passengers.size() > 0:
+				var victim = null
+				for q in v.passengers:
+					if q != null and is_instance_valid(q):
+						victim = q
+				if victim != null:
+					v.shove(me)   # host shoves the nearest crewmate
+					for q in _crew_players(0):
+						if q.vehicle != v:
+							_lab_victim = q
+					_lab_shoved = true
+					_lab_out_at = run_t
+					lab_m["shoved_out"] = _lab_victim != null
+					# and a BLUE rider jumps into the RED tub
+					var blue = _crew_players(1).filter(func(p): return p.vehicle == tubs[1] and p != tubs[1].driver)
+					if not blue.is_empty():
+						tubs[1].remove(blue[0], false)
+						_seat_crew(v, blue[0])
+			if _lab_shoved and run_t > _lab_out_at + 0.2 and not lab_m.has("stowaway_out"):
+				lab_m["stowaway_out"] = v.crew().filter(func(p): return teams.get(p.peer_id, -1) == 1).is_empty()
+			if _lab_shoved and not lab_m.has("back_in") and _lab_victim != null and _lab_victim.vehicle == v:
+				lab_m["back_in"] = snappedf(run_t - _lab_out_at, 0.1)
+			if _lab_shoved and _lab_joiner == null and (lab_m.has("back_in") or run_t > _lab_out_at + 6.0):
+				# a late joiner (a "human": not a CPU) lands on the team with fewer humans and takes a Henderson's seat
+				lab_m["_blue_cpus_before"] = crew[1].filter(func(pid): return cpu.has(pid)).size()
+				_lab_joiner = game.spawn("player", spawn_point(990, 0), {"peer": 990, "name": "Latecomer", "color": Color.GRAY})
+				on_player_spawned(_lab_joiner)
+				_lab_join_at = run_t
+			if _lab_joiner != null and (_lab_joiner.vehicle != null or run_t > _lab_join_at + 4.0):
+				lab_m["joiner_team"] = TEAM_NAMES[teams.get(990, 0)]
+				lab_m["joiner_aboard"] = _lab_joiner.vehicle == tubs[1]
+				lab_m["blue_cpus"] = crew[1].filter(func(pid): return cpu.has(pid)).size()
+				lab_m["overboard"] = overboard.duplicate()
+				lab_m["pass"] = lab_m.get("shoved_out", false) and lab_m.get("stowaway_out", false) and lab_m.has("back_in") \
+					and float(lab_m.back_in) <= REBOARD + 0.5 and lab_m.joiner_aboard and lab_m.blue_cpus == lab_m._blue_cpus_before - 1
+				lab_report()
