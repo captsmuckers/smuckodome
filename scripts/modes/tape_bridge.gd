@@ -434,6 +434,11 @@ func held_of(p):
 
 # ------------------------------------------------------------------ Use while holding (server)
 
+## Grab overhaul hook: bridge pieces use this mode's own snap ghost (Use), not the generic place ghost.
+func place_plan(_p, t):
+	return {} if t.get("data") != null and t.data.has("span") else null
+
+
 ## Called by player.gd when a player presses Use while holding something. true = handled.
 func on_use_held(p, t) -> bool:
 	if t.get("data") == null or not t.data.has("span"):

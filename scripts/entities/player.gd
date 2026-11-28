@@ -7,6 +7,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
+const HandFx = preload("res://scripts/entities/hand_fx.gd")
 var look := ""
 var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
@@ -15,7 +16,16 @@ const ACCEL := 14.0
 const AIR_ACCEL := 3.0
 const STRENGTH := 420.0  # max grab force (N): ~40 kg alone, heavier stuff needs friends
 const JUMP := 5.2
-const PLAYER_GRAB_LIMIT := 3.0
+const PLAYER_GRAB_LIMIT := 5.0   # seconds you can hold a person (they shorten it by mashing jump)
+const REACH := 2.0               # grab reach: from your chest to the near side of the thing
+const TAP := 0.3                 # a grab press shorter than this keeps the thing in your hands
+const CHARGE_T := 0.6            # throw wind-up to full power
+const THROW_MIN := 3.5           # throw speed (m/s) for a tap ...
+const THROW_MAX := 15.0          # ... and a full wind-up (light things; heavy ones go slower)
+const PLACE_REACH := 3.0         # how far away you can set something down
+const ROT_STEP := PI / 4.0       # rotate key turns what you carry by 45 degrees
+## Labs: use the real multiplayer grab strength even when playing alone.
+static var party_strength := false
 
 var game
 var eid := 0
@@ -43,6 +53,15 @@ var grab_time := 0.0
 var grab_yaw := 0.0
 var grab_cand = null
 var grab_lock := false  # after a throw, let go of the button before grabbing again
+## How you hold it: 0 nothing, 1 just grabbed (button still down), 2 held by the button (let go = drop),
+## 3 kept in your hands after a tap (tap grab again = place it).
+var grab_mode := 0
+var charge := -1.0      # throw wind-up in seconds while the throw button is held (-1 = not winding up)
+var scripted := false   # input from a bot or lab script (no "r" stick): old hold-to-carry, instant throws
+var hand := {}          # own player, client side: what the server says your hands are doing (ghost / arc)
+var _hand_fx = null
+var _hand_n := 0
+var _hand_on := false
 var vehicle = null
 var prev_buttons := 0
 var last_v := Vector3.ZERO
@@ -160,6 +179,7 @@ func _server_step(dt: float) -> void:
 				vehicle.shove(self)
 			if pressed & 3:
 				vehicle.paddle(self)   # left click or jump
+		_send_hand()
 		return
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
@@ -208,30 +228,69 @@ func _server_step(dt: float) -> void:
 		if (pressed & 1) and ground != null:
 			apply_central_impulse(Vector3.UP * JUMP * mass)
 
+	# Someone has hold of you: mash jump to wriggle free sooner.
+	if (pressed & 1) and int(get_meta("grabbers", 0)) > 0:
+		for q in game.players_by_peer.values():
+			if is_instance_valid(q) and q.grab_target == self:
+				q.grab_time += 0.6
+
+	# Grab button: tap = pick it up and keep it (tap again to place it), hold = hang on while held.
+	# Bots and lab scripts (no "r" in their input) keep the old hold-to-carry and instant throws.
+	scripted = not inp.has("r")
 	if not is_instance_valid(grab_target):
 		grab_target = null
-	# Hold-to-grab: keep reaching while the button is held, so you can walk into things.
+	if grab_target == null:
+		grab_mode = 0
+		charge = -1.0
 	if not (b & 2):
 		grab_lock = false
-	if (b & 2) and knocked <= 0.0:
-		if grab_target == null and not grab_lock:
-			var c = _grab_candidate()
-			if c != null:
-				_grab(c)
-	else:
+	if grab_target != null and knocked > 0.0:
 		_release()
+	elif grab_target != null:
+		if grab_mode == 1:
+			if not (b & 2):
+				if scripted:
+					_release()
+				else:
+					grab_mode = 3
+			elif scripted or grab_time > TAP:
+				grab_mode = 2
+		elif grab_mode == 2 and not (b & 2):
+			_release()
+		elif grab_mode == 3 and (pressed & 2):
+			put_down()
+	elif (b & 2) and knocked <= 0.0 and not grab_lock:
+		# Keep reaching while the button is held, so you can walk into things (or catch them).
+		var c = _grab_candidate()
+		if c != null:
+			_grab(c)
+	if grab_target and scripted:
+		_carry(dt)   # bots/labs: the old order (carry, then act), so their tuned throws and placements stay the same
 	if grab_target:
-		_carry(dt)
-		var tool: String = grab_target.get_meta("tool", "") if grab_target else ""
-		if grab_target and tool != "":
+		var tool: String = grab_target.get_meta("tool", "")
+		if tool != "":
 			if b & 4:
 				game.mode.on_tool(self, grab_target, dt)
-		elif grab_target and (pressed & 4):
-			_throw()
-		elif grab_target and (pressed & 8) and game.mode.allow_tape:
-			# A mode can take over Use-while-holding (Duct Tape Bridge: snap placement).
-			if not (game.mode.has_method("on_use_held") and game.mode.on_use_held(self, grab_target)):
-				_tape()
+		elif scripted:
+			if pressed & 4:
+				_throw_legacy()
+			elif (pressed & 8) and game.mode.allow_tape:
+				_use_held()
+		else:
+			if (pressed & 4) and charge < 0.0:
+				charge = 0.0
+			if charge >= 0.0:
+				if b & 4:
+					charge += dt
+				else:
+					throw(clampf(charge / CHARGE_T, 0.0, 1.0))
+			if grab_target and (pressed & (32 | 64)):
+				grab_yaw += ROT_STEP   # rotate key (Q / LT): turn what you carry
+			if grab_target and (pressed & 8) and game.mode.allow_tape:
+				_use_held()
+		# Carry after throwing/placing, so a thrown thing doesn't get this tick's carry force too.
+		if grab_target and not scripted:
+			_carry(dt)
 	else:
 		if knocked <= 0.0:
 			grab_cand = _grab_candidate()
@@ -239,11 +298,12 @@ func _server_step(dt: float) -> void:
 			_slap()
 		elif (pressed & 8) and knocked <= 0.0:
 			_try_enter_vehicle()
+	_send_hand()
 
 
 func strength() -> float:
 	# Solo players get double strength so every mode is testable alone.
-	return STRENGTH * (2.0 if Net.players.size() <= 1 else 1.0)
+	return STRENGTH * (2.0 if Net.players.size() <= 1 and not party_strength else 1.0)
 
 
 func _ground() -> Object:
@@ -272,8 +332,49 @@ func _query(center: Vector3, r: float) -> Array:
 	return out
 
 
-## Best thing to grab: close and in front. Shown to the player as a marker.
+static func _size_of(c) -> float:
+	if c.has_meta("is_player"):
+		return 0.4
+	var r = c.get("radius")
+	return float(r) if r != null else 0.5
+
+
+## Coming at you fast: a catch.
+func _flying_at_me(c) -> bool:
+	var v: Vector3 = c.linear_velocity - linear_velocity
+	return v.length() > 5.0 and v.dot(global_position - c.global_position) > 0.0
+
+
+## Best thing to grab: what your camera points at, within reach (about 2 m). Things flying at you
+## count from a bit further, so you can catch them. Shown to the player as a marker.
 func _grab_candidate():
+	if scripted:
+		return _grab_candidate_legacy()
+	var chest := global_position + Vector3.UP * 0.3
+	var look := aim if aim.length() > 0.1 else aim_flat
+	var best = null
+	var bs := 1e9
+	for c in _query(chest + aim_flat * 1.0, REACH + 0.9):
+		if c.get_meta("nograb", false) or c.freeze or c.get("vehicle") != null and c.vehicle != null:
+			continue
+		var to: Vector3 = c.global_position - chest
+		var d := maxf(0.0, to.length() - _size_of(c))   # about the distance to its near side
+		var flying := _flying_at_me(c)
+		if d > REACH + (0.6 if flying else 0.0):
+			continue
+		var flat := Vector3(to.x, 0, to.z)
+		if flat.length() > 0.5 and aim_flat.angle_to(flat) > deg_to_rad(100.0):
+			continue   # behind you
+		var ang := 0.0 if to.length() < 0.05 else look.angle_to(to.normalized())
+		var score := d * 0.6 + ang * 1.2 - (1.5 if flying else 0.0)
+		if score < bs:
+			bs = score
+			best = c
+	return best
+
+
+## The old pick (bots and lab scripts are tuned for it): close and in front, about 1.5 m.
+func _grab_candidate_legacy():
 	var best = null
 	var bs := 1e9
 	for c in _query(global_position + aim_flat * 0.6 + Vector3.DOWN * 0.1, 1.0):
@@ -291,16 +392,28 @@ func _grab_candidate():
 
 
 func _grab(best) -> void:
-	var hand := global_position + facing * 0.75 + Vector3.UP * 0.1
-	var gp := hand
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.1, best.global_position)
+	var chest := global_position + Vector3.UP * 0.3
+	var gp: Vector3 = best.global_position
+	var q := PhysicsRayQueryParameters3D.create(chest, best.global_position)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty() and hit["collider"] == best:
 		gp = hit["position"]
+	if _flying_at_me(best):
+		# Caught it: it stops dead in your hands.
+		best.linear_velocity = linear_velocity
+		best.angular_velocity *= 0.2
+		if best.get("last_v") != null:
+			best.last_v = best.linear_velocity
+		game.fx("poof", gp, 0.5)
+		if game.mode.has_method("on_catch"):
+			game.mode.on_catch(self, best)
 	grab_target = best
 	grab_local = best.to_local(gp)
 	grab_time = 0.0
+	charge = -1.0
+	# A mode can hand you something (a catch) while you aren't pressing grab: then it stays in your hands.
+	grab_mode = 1 if (prev_buttons & 2) else 3
 	grab_yaw = best.global_basis.get_euler().y - _yaw_of(facing)
 	if best.has_meta("tool") and not best.has_meta("haul"):
 		grab_yaw = 0.0  # tools point where you face (a rope you heave is a tool, but stays a rope)
@@ -316,6 +429,8 @@ func _release() -> void:
 	if is_instance_valid(grab_target):
 		grab_target.set_meta("grabbers", maxi(0, int(grab_target.get_meta("grabbers", 1)) - 1))
 	grab_target = null
+	grab_mode = 0
+	charge = -1.0
 
 
 func _carry(dt: float) -> void:
@@ -323,7 +438,9 @@ func _carry(dt: float) -> void:
 	var t = grab_target
 	var gp: Vector3 = t.to_global(grab_local)
 	var hold := global_position + facing * 0.9 + Vector3.UP * 0.45
-	if gp.distance_to(hold) > (3.2 if t.has_meta("haul") else 2.4):
+	# A little extra slack just after grabbing: things up to 2 m away get pulled in (magnet).
+	var slack := 3.2 if t.has_meta("haul") else (REACH + 1.0 if grab_time < 0.6 else 2.4)
+	if gp.distance_to(hold) > slack:
 		_release()
 		return
 	if t.has_meta("is_player"):
@@ -354,17 +471,256 @@ func _carry(dt: float) -> void:
 	t.apply_torque(tq.limit_length(strength() * 0.6 / n))
 
 
-func _throw() -> void:
+# ------------------------------------------------------------------ throwing
+
+## Launch velocity for a throw with wind-up c (0 = tap, 1 = full): along your camera, tipped up a bit
+## so looking level gives a nice lob. Light things fly furthest; people fly well (it's a party game).
+func throw_velocity(c: float, t = null) -> Vector3:
+	if t == null:
+		t = grab_target
+	var pitch := clampf(asin(clampf(aim.y, -1.0, 1.0)) + 0.35, -0.35, 1.15)
+	var dir := aim_flat * cos(pitch) + Vector3.UP * sin(pitch)
+	var m: float = t.mass if t != null else 5.0
+	var k := 0.75 if t != null and t.has_meta("is_player") else clampf(sqrt(10.0 / maxf(m, 0.1)), 0.35, 1.0)
+	return dir * lerpf(THROW_MIN, THROW_MAX, c) * k + Vector3(linear_velocity.x, 0, linear_velocity.z) * 0.5
+
+
+## Where a throw from `p0` at `v0` comes down (what the arc preview shows).
+func throw_landing(p0: Vector3, v0: Vector3, t = null) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var ex := [get_rid()]
+	if t != null and is_instance_valid(t):
+		ex.append(t.get_rid())
+	# Follow its lowest point, so the ring marks where it actually touches down.
+	var low := 0.15
+	if t != null and is_instance_valid(t) and not t.has_meta("is_player"):
+		var bs := local_box(t).size
+		low = minf(bs.x, minf(bs.y, bs.z)) * 0.5
+	elif t != null:
+		low = 0.85
+	var p := p0 + Vector3.DOWN * low
+	var v := v0
+	var drag: float = 1.0 - (0.1 + (t.linear_damp if t != null and is_instance_valid(t) else 0.0)) * 0.05   # project + body damping
+	for i in 60:
+		var nv := (v + Vector3.DOWN * 9.8 * 0.05) * drag
+		var np := p + (v + nv) * 0.5 * 0.05
+		var q := PhysicsRayQueryParameters3D.create(p, np)
+		q.exclude = ex
+		q.collision_mask = 1
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return hit["position"]
+		p = np
+		v = nv
+	return p
+
+
+## Throw what you hold. c = wind-up 0..1.
+func throw(c: float) -> void:
+	var t = grab_target
+	var v := throw_velocity(c, t)
+	_release()
+	grab_lock = true
+	t.linear_velocity = v
+	t.angular_velocity *= 0.3
+	if t.get("last_v") != null and not t.has_meta("is_player"):
+		t.last_v = v   # the throw itself isn't a bump
+	if t.has_meta("is_player"):
+		t.knock(1.5)
+	slap_anim = 0.25
+
+
+## The old instant throw (bots and lab scripts aim for this one).
+func _throw_legacy() -> void:
 	var t = grab_target
 	_release()
 	grab_lock = true
 	var m := minf(t.mass, 35.0)
-	# Thrown where the camera aims: look up to lob, level to fling.
 	var up := 3.5 + clampf(aim.y, -0.3, 0.8) * 8.0
 	t.apply_central_impulse((aim_flat * 7.0 + Vector3.UP * up) * m)
 	if t.has_meta("is_player"):
 		t.knock(1.5)
 	slap_anim = 0.25
+
+
+## Bots: throw what you hold so it lands on `to` (as a perfectly judged wind-up would).
+func throw_at(to: Vector3) -> void:
+	var t = grab_target
+	if t == null:
+		return
+	var flat := Vector3(to.x - global_position.x, 0, to.z - global_position.z)
+	if flat.length() > 0.05:
+		aim_flat = flat.normalized()
+	var best_c := 1.0
+	var aim_at_best := aim
+	var best_e := 1e9
+	for pi in 6:
+		for ci in 11:
+			aim = (aim_flat * cos(pi * 0.15) + Vector3.UP * sin(pi * 0.15)).normalized()
+			var c := ci / 10.0
+			var land := throw_landing(t.global_position, throw_velocity(c, t), t)
+			var e := land.distance_to(to)
+			if e < best_e:
+				best_e = e
+				best_c = c
+				aim_at_best = aim
+	aim = aim_at_best
+	throw(best_c)
+
+
+
+# ------------------------------------------------------------------ placing
+
+## Collision box of a body in its own frame (cached).
+static func local_box(t) -> AABB:
+	if t.has_meta("_lbox"):
+		return t.get_meta("_lbox")
+	var bb := AABB()
+	var first := true
+	for c in t.get_children():
+		if not (c is CollisionShape3D) or c.shape == null:
+			continue
+		var s: Shape3D = c.shape
+		var b := AABB(Vector3.ONE * -0.25, Vector3.ONE * 0.5)
+		if s is BoxShape3D:
+			b = AABB(-s.size * 0.5, s.size)
+		elif s is SphereShape3D:
+			b = AABB(Vector3.ONE * -s.radius, Vector3.ONE * s.radius * 2.0)
+		elif s is CylinderShape3D:
+			b = AABB(Vector3(-s.radius, -s.height * 0.5, -s.radius), Vector3(s.radius * 2.0, s.height, s.radius * 2.0))
+		elif s is CapsuleShape3D:
+			b = AABB(Vector3(-s.radius, -s.height * 0.5, -s.radius), Vector3(s.radius * 2.0, s.height, s.radius * 2.0))
+		elif s is ConvexPolygonShape3D and s.points.size() > 0:
+			b = AABB(s.points[0], Vector3.ZERO)
+			for pt in s.points:
+				b = b.expand(pt)
+		b = c.transform * b
+		bb = b if first else bb.merge(b)
+		first = false
+	if first:
+		bb = AABB(Vector3.ONE * -0.25, Vector3.ONE * 0.5)
+	t.set_meta("_lbox", bb)
+	return bb
+
+
+## Can this be set down with the ghost? (Not people, tools, ropes, or things taped to something.)
+func can_place(t) -> bool:
+	if t == null or not is_instance_valid(t) or t.has_meta("is_player") or t.has_meta("tool") or t.has_meta("haul"):
+		return false
+	if t.has_meta("noplace") or int(t.get_meta("taped", 0)) > 0 or not game.mode.allow_place:
+		return false
+	return true
+
+
+## Where the thing you carry would be set down: on the surface your camera points at (within 3 m),
+## sitting upright, turned the way you carry it, stacked on whatever is there.
+## {"xf": Transform3D, "box": AABB, "ok": bool} or {} when it can't be placed at all.
+func place_plan(t = null) -> Dictionary:
+	if t == null:
+		t = grab_target
+	if not can_place(t):
+		return {}
+	if game.mode.has_method("place_plan"):
+		var mp = game.mode.place_plan(self, t)
+		if mp != null:
+			return mp
+	var box := local_box(t)
+	var basis := Basis(Vector3.UP, _yaw_of(facing) + grab_yaw)
+	var space := get_world_3d().direct_space_state
+	var ex := [get_rid(), t.get_rid()]
+	var eye := global_position + Vector3.UP * 0.5
+	var look := aim if aim.length() > 0.1 else (aim_flat + Vector3.DOWN * 0.5).normalized()
+	var rq := PhysicsRayQueryParameters3D.create(eye, eye + look * (PLACE_REACH + 1.5))
+	rq.exclude = ex
+	rq.collision_mask = 1
+	var hit := space.intersect_ray(rq)
+	var p: Vector3 = hit["position"] if not hit.is_empty() else eye + look * 2.0
+	var feet := global_position.y - 0.85
+	var half := Vector2(box.size.x, box.size.z).length() * 0.5
+	var flat := Vector3(p.x - global_position.x, 0, p.z - global_position.z)
+	var dir := flat.normalized() if flat.length() > 0.05 else aim_flat
+	var d := flat.length()
+	if not hit.is_empty() and (hit["normal"] as Vector3).y < 0.5:
+		d -= half + 0.05   # looking at a wall: set it down in front of the wall
+	d = clampf(d, 0.45 + half, PLACE_REACH)
+	var xz := global_position + dir * d
+	var top := maxf(p.y, feet) if d < PLACE_REACH else feet + 0.3
+	var shape := BoxShape3D.new()
+	shape.size = (box.size - Vector3.ONE * 0.04).max(Vector3.ONE * 0.05)
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = shape
+	sq.exclude = ex
+	sq.collision_mask = 1
+	var off := basis * box.get_center()
+	var ok := false
+	var rest := Vector3.ZERO
+	for lift: float in [box.size.y * 0.5 + 0.8, box.size.y * 0.5 + 0.06]:
+		var start := Vector3(xz.x, top + lift, xz.z)
+		var motion: Vector3 = Vector3.DOWN * (lift + 2.5)
+		sq.transform = Transform3D(basis, start)
+		sq.motion = motion
+		var r := space.cast_motion(sq)
+		if r.size() < 2 or r[0] <= 0.0 and r[1] <= 0.0:
+			continue   # starts inside something: try lower
+		if r[0] >= 1.0:
+			break      # nothing under it within reach (a ledge, the canal)
+		rest = start + motion * r[0]
+		ok = true
+		break
+	var bottom := rest.y - box.size.y * 0.5
+	if ok and (bottom - feet > 2.3 or bottom - feet < -2.0):
+		ok = false
+	if not ok:
+		rest = Vector3(xz.x, maxf(top, feet) + box.size.y * 0.5, xz.z)
+	return {"xf": Transform3D(basis, rest - off + Vector3.UP * 0.02), "box": box, "ok": ok}
+
+
+## Tap grab while you have something in your hands: set it down where the ghost is (or just let go).
+func put_down() -> void:
+	var t = grab_target
+	var pl := place_plan(t)
+	if pl.get("ok", false):
+		set_down(t, pl.xf)
+	else:
+		_release()
+		t.linear_velocity = linear_velocity * 0.5
+	grab_lock = true
+
+
+## Put a body exactly at `xf`, still. Everyone holding it lets go.
+func set_down(t, xf: Transform3D) -> void:
+	for q in game.players_by_peer.values():
+		if is_instance_valid(q) and q.grab_target == t:
+			q._release()
+			q.grab_lock = true
+	t.global_transform = xf
+	t.linear_velocity = Vector3.ZERO
+	t.angular_velocity = Vector3.ZERO
+	if t.get("last_v") != null:
+		t.last_v = Vector3.ZERO
+	t.set_meta("last_toucher", peer_id)
+	game.fx("poof", xf.origin, 0.35)
+	if game.mode.has_method("on_placed"):
+		game.mode.on_placed(self, t)
+
+
+## Use while holding: a mode can take it over (Duct Tape Bridge snaps planks). Otherwise: set it
+## down at the ghost and tape it to what it lands on/against ("place + tape"); with no ghost, tape
+## it where it is.
+func _use_held() -> void:
+	var t = grab_target
+	if game.mode.has_method("on_use_held") and game.mode.on_use_held(self, t):
+		return
+	if t.has_meta("is_player"):
+		return
+	if not scripted:
+		var pl := place_plan(t)
+		if pl.get("ok", false):
+			set_down(t, pl.xf)
+			grab_lock = true
+			_tape(t, false)
+			return
+	_tape(t, true)
 
 
 func _slap() -> void:
@@ -383,10 +739,9 @@ func _slap() -> void:
 			c.set_meta("last_toucher", peer_id)
 
 
-## Duct tape: weld the held object to whatever it is touching.
-## Nothing new to tape it to? Then rip off the tape that's already on it.
-func _tape() -> void:
-	var t = grab_target
+## Duct tape: weld `t` to whatever it is touching.
+## Nothing new to tape it to? Then rip off the tape that's already on it (if `rip`).
+func _tape(t, rip: bool) -> void:
 	if t.has_meta("is_player"):
 		return
 	var rad: float = t.get("radius") if t.get("radius") != null else 0.6
@@ -400,12 +755,54 @@ func _tape() -> void:
 			bd = d
 			best = c
 	if best == null:
-		if int(t.get_meta("taped", 0)) > 0:
+		if rip and int(t.get_meta("taped", 0)) > 0:
 			game.untape(t, peer_id)
-		else:
+		elif rip:
 			game.announce("Nothing to tape it to!")
 		return
 	game.tape(t, best, peer_id)
+
+
+# ------------------------------------------------------------------ hands: ghost + throw arc (own screen)
+
+## Tell the holder's screen what their hands are doing: where a tap would place it (ghost),
+## or where a throw would land (arc). Server -> that player, ~20 times a second.
+func _send_hand() -> void:
+	if not Net.players.has(peer_id):
+		return
+	_hand_n += 1
+	var on: bool = grab_target != null and is_instance_valid(grab_target)
+	if not on and not _hand_on:
+		return
+	if on and _hand_n % 3 != 0:
+		return
+	_hand_on = on
+	var h := {"gm": grab_mode if on else 0}
+	if on and grab_target.get_meta("tool", "") == "":
+		if charge >= 0.0:
+			var c := clampf(charge / CHARGE_T, 0.0, 1.0) if charge >= 0.0 else 0.0
+			var p0: Vector3 = grab_target.global_position
+			var v0 := throw_velocity(c)
+			h["arc"] = [p0, v0, throw_landing(p0, v0, grab_target), c]
+		elif grab_mode == 3:
+			var pl := place_plan()
+			if not pl.is_empty():
+				h["ghost"] = [pl.xf, pl.box, pl.ok]
+	if peer_id == multiplayer.get_unique_id():
+		_c_hand(h)
+	else:
+		rpc_id(peer_id, "_c_hand", h)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func _c_hand(h: Dictionary) -> void:
+	hand = h
+	if Net.dedicated:
+		return
+	if _hand_fx == null:
+		_hand_fx = HandFx.new()
+		add_child(_hand_fx)
+	_hand_fx.show_hand(h)
 
 
 func _try_enter_vehicle() -> void:
@@ -707,10 +1104,20 @@ func _update_prompt() -> void:
 			if dp != "":
 				parts = [hud._fill(dp)]
 	elif net_flags & 1:
-		parts = ["%s Throw (aim with the camera)" % k.call("slap")]
-		if game.mode and game.mode.allow_tape and not game.mode.has_method("on_use_held"):
-			parts.append("%s Tape it to what it's touching" % k.call("use"))
-		parts.append("let go of %s to drop" % hud.key_of("grab"))
+		var gm := int(hand.get("gm", 3))
+		var g: Array = hand.get("ghost", [])
+		if not hand.get("arc", []).is_empty():
+			parts = ["let go of %s to THROW (follow the arc)" % hud.key_of("slap")]
+		elif gm == 2:
+			parts = ["%s Throw (hold to throw further)" % k.call("slap"), "let go of %s to drop" % hud.key_of("grab"),
+				"(tap %s to keep it in your hands)" % hud.key_of("grab")]
+		else:
+			parts = ["%s %s" % [k.call("grab"), ("Place it (green ghost)" if g[2] else "Put down (no room there)") if not g.is_empty() else "Let go"],
+				"%s Throw (hold to throw further)" % k.call("slap")]
+			if not g.is_empty():
+				parts.append("%s Turn" % k.call("rotate"))
+			if game.mode and game.mode.allow_tape and not game.mode.has_method("on_use_held"):
+				parts.append("%s %s" % [k.call("use"), "Place + tape" if not g.is_empty() and g[2] else "Tape it to what it's touching"])
 	else:
 		var cid := net_flags >> 8
 		var c = game.entities.get(cid) if cid > 0 else null
@@ -762,7 +1169,7 @@ func _update_marker() -> void:
 	var c = game.entities.get(cid) if cid > 0 else null
 	_marker.visible = c != null and is_instance_valid(c) and (net_flags & 1) == 0
 	if _marker.visible:
-		_marker.global_position = c.global_position + Vector3.UP * 0.9
+		_marker.global_position = c.global_position + Vector3.UP * (0.45 + _size_of(c))
 
 
 # ------------------------------------------------------------------ sound (client-side, from motion)

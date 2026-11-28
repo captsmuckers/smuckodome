@@ -30,6 +30,10 @@ var credit_by := {}  # peer -> dollars of good work
 var scores := {}     # peer -> points (competitive modes)
 var lives := {}      # peer -> lives left (elimination modes)
 var allow_tape := false
+## Carried things can be set down exactly with the ghost (tap grab). Optional hooks:
+##   place_plan(p, t) -> null (use the ghost) or {} (no placing) or {"xf", "box", "ok"} (your own spot)
+##   on_placed(p, t)  after someone sets a thing down;  on_catch(p, t) after someone catches a flying thing
+var allow_place := true
 var tape_flex_deg := 0.0     # >0: tape bends this much
 var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...
 var tape_snap_time := 0.4    # ...held for this long

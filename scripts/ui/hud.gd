@@ -299,7 +299,7 @@ func drive_text() -> String:
 
 
 func _fill(text: String) -> String:
-	for a in ["grab", "slap", "use", "jump", "sprint", "vote"]:
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate"]:
 		text = text.replace("{%s}" % a, key_of(a))
 	return text.replace("{drive}", drive_text())
 
