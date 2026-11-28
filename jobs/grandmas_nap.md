@@ -4,7 +4,7 @@ name: GRANDMA'S NAP
 type: 1 vs All
 quick: true
 effort: M
-status: designed
+status: review
 ---
 # Grandma's Nap (1 vs All, best of 3)
 
