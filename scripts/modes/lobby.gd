@@ -9,7 +9,7 @@ const GAMES := [
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"], ["derby", "CART DERBY", "Free-for-all"],
 ]
 const VOTE_TIME := 5.0
-const COMING_SOON := "HOUSE RULES\n\nCo-op modes:\nwork together,\nblame each other.\n\nTeam modes:\nhats show sides.\n\nTry the vehicles!\nQ / Y"
+const COMING_SOON := "HOUSE RULES\n\nV (pad: Y)  vote for a game\nE (X)  hop in / mirror\nLeft click (RT)  grab\nRight click (RB)  slap, throw\nSpace (A)  jump\nTab (Back)  how to play\n\nWork together.\nBlame each other."
 
 var countdown := -1.0
 var voted := 0
