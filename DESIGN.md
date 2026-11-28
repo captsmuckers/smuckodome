@@ -90,10 +90,23 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** house value saved, cats rescued, most friends hosed.
 
 ### 8. Tug of War (pull, teams)
-- **Goal:** Red vs Blue across a mud pit, best of 3.
-- **Needs two:** press Jump while holding the rope to **HEAVE**. Teammates who heave within the same beat get a big SYNCED bonus.
-- **Messing with friends:** slap opponents off the rope, tape the rope to your tree stump, rip the other team's tape.
-- **Final round:** each team gets a **tow truck**.
+- **Goal:** Red vs Blue across a mud pit, best of 3 (3 minutes; if time runs out, the flag's side breaks a tie).
+- **Pulling:** hold the rope (grab) and walk away from the middle: your legs make the tension (a mode-side leash, so
+  you don't slide hand over hand). Even teams just pulling stay dead even. A smaller team pulls harder per head, so 2 can hold 3.
+- **Needs two:** a drum keeps a 0.8 s beat (mallet by the fence + a beat bar under the timer; notes slide into the
+  BOOM). Slap/throw (RMB / RB) while holding the rope = **HEAVE**, once per beat. On the beat (-0.12/+0.2 s) is
+  real, off it is a feeble tug, mashing gets nothing. A team's heave power each beat grows with the **square** of
+  the share of the team that hit it (x1.3 for the full crew), so one person alone barely moves a 3-player rope and
+  a full crew lurches the whole rope ~0.8 m. Full crew vs full crew is a stalemate. Space just jumps.
+- **Mud:** the middle 6 m is slippery: dragged in there you have no footing and your heaves count half.
+- **Messing with friends:** water balloons (3 by each stump, restocked): let go of the rope, throw one, and anyone
+  within the splash drops the rope. Slap still works. Tape: Use while holding the rope next to your stump (or truck)
+  tapes it there; next to theirs rips their tape. On-beat heaves from the other team tear a tape loose
+  (3 per enemy player).
+- **Final round:** each team gets a **tow truck**; tape the rope to it.
+- **Awards:** drum major (on-beat heaves), heave captain (full-crew heaves), water bomber, tape ripper, rules lawyer (shame).
+- **Tests:** `./lab.sh tug` (3v3 synced crew beats mashers), `tug_1v1`, `tug_2v3` (handicap holds, then sync wins),
+  `tug_even` (two full crews: stalemate), `tug_balloon`, `tug_tape`.
 
 ### 9. Neighbor Siege (launch, teams)
 - **Goal:** Red and Blue yards with a tall fence between them, and a prized gnome on a birdbath in each yard. Knock theirs off to score. First to 3.
@@ -129,7 +142,7 @@ Per game:
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
 - **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
 - **Firefighters**: hose sprays where the camera aims, up for the upstairs windows.
-- **Tug of War**: hold the rope, Space to HEAVE on the team's beat (prompt while holding).
+- **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: Space on the pad to STOMP (prompt shows on the pad); ride the bucket to invade.
 
 ## Shared systems these need

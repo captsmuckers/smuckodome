@@ -103,11 +103,12 @@ const CARDS := {
 	"tug": {
 		"goal": "Red vs Blue: pull the flag past your line. Best of 3.",
 		"how": [
-			"Hold {grab} on the rope and walk away from the middle.",
-			"Press {jump} while holding = HEAVE. Teammates heaving on the same beat get a big bonus.",
-			"{use} tapes the rope to your stump. Final round: tow trucks.",
+			"Hold {grab} on the rope and walk away from the middle. Your legs do the pulling.",
+			"{slap} = HEAVE. Time it to the drum's BOOM (bar at the top). The whole team on the same BOOM = huge.",
+			"Water balloons by your stump: let go, grab one, {slap} to throw. A soaked player drops the rope.",
+			"{use} next to your stump tapes the rope down; next to theirs, rips their tape. Final round: tow trucks.",
 		],
-		"tip": "Slap the other team off the rope. Rip their tape off their stump.",
+		"tip": "Don't get dragged into the mud: no footing there. {jump} just jumps.",
 		"team": "Teams",
 	},
 	"siege": {
