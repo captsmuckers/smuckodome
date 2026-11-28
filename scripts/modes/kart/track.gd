@@ -215,7 +215,7 @@ func build_start() -> void:
 		Build.box(m, Vector3(W + 2.0, 0.8, 0.3), Vector3(0, y + 4.5, 0), Color(0.9, 0.2, 0.3), Vector3.ZERO, false)
 	for side: float in [-1.0, 1.0]:
 		Build.collider(m, Vector3(0.5, 5, 0.5), Vector3(side * (W * 0.5 + 0.8), y + 2.5, 0))
-	Build.label(m, title, Vector3(0, y + 6.2, 0), 110, Color(1, 0.85, 0.3))
+	Build.hint(m, title, Vector3(0, y + 6.2, 0), 110, Color(1, 0.85, 0.3), 45.0)
 	for i in 8:
 		var g := grid_pos(i)
 		Build.box(m, Vector3(1.8, 0.02, 0.12), Vector3(g.x, g.y - 0.685, g.z - 1.2), WHITE, Vector3.ZERO, false)
@@ -229,8 +229,15 @@ func build_signs() -> void:
 		var sp := c + rt * (W * 0.5 + 1.2)
 		var y := ground_h(sp)
 		Build.box(m, Vector3(0.1, 1.2, 0.1), w3(sp, y + 0.6), DARK_WOOD, Vector3.ZERO, false)
-		Build.box(m, Vector3(1.6, 0.8, 0.06), w3(sp, y + 1.4), Color(1.0, 0.95, 0.5), Vector3(0, rad_to_deg(yaw_of(rt)) + 90.0, 0), false)
-		Build.label(m, "YARD SALE\nEVERYTHING FREE", w3(sp, y + 2.3), 40, Color(1, 0.9, 0.3))
+		var sy := rad_to_deg(yaw_of(rt)) + 90.0
+		Build.box(m, Vector3(1.6, 0.8, 0.06), w3(sp, y + 1.4), Color(1.0, 0.95, 0.5), Vector3(0, sy, 0), false)
+		for back in [false, true]:   # the words go on the board itself, both faces
+			var bl := Build.label(m, "YARD SALE\nEVERYTHING FREE", w3(sp, y + 1.4) + Basis(Vector3.UP, deg_to_rad(sy)) * Vector3(0, 0, -0.035 if back else 0.035), 28, Color(0.75, 0.15, 0.1), false)
+			bl.pixel_size = 0.006
+			bl.outline_size = 0
+			bl.shaded = true
+			bl.double_sided = false
+			bl.rotation_degrees.y = sy + (180.0 if back else 0.0)
 
 
 ## Where the item boxes of every row sit.

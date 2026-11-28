@@ -226,14 +226,14 @@ func build_static() -> void:
 	Build.box(self, Vector3(bw, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.65), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(-bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
-	Build.label(self, "HECKLERS: throw pies!\n2 hits = you're back on (once)", BALCONY + Vector3(0, 2.2, -1.6), 40, Color(1, 0.45, 0.4))
+	Build.hint(self, "HECKLERS: throw pies!\n2 hits = you're back on (once)", BALCONY + Vector3(0, 2.0, -1.6), 30, Color(1, 0.45, 0.4), 14.0)
 	Build.barrier(self, Vector3(bw, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.8))
 	Build.model(self, "furniture/trashcan", BALCONY + Vector3(-5.4, 0, -1.1), Vector3(0, 0.8, 0))
 	Build.model(self, "furniture/plantSmall1", BALCONY + Vector3(5.4, 0, -1.1), Vector3(0, 0.6, 0))
 	for i in 3:
 		var b := BALCONY + Vector3(DOOM_X[i], 0, -1.1)
 		Build.box(self, Vector3(1.1, 0.5, 1.1), b + Vector3(0, 0.25, 0), Color(0.85, 0.75, 0.2))
-		Build.label(self, DOOM_NAMES[i], b + Vector3(0, 1.4, 0), 40, Color(1, 0.9, 0.3))
+		Build.hint(self, DOOM_NAMES[i], b + Vector3(0, 1.2, 0), 30, Color(1, 0.9, 0.3), 14.0)
 	# Under the balcony: the lean gauge (where the weight is: keep the ball in the green) and the floor dial (G = WIN).
 	Build.box(self, Vector3(9.6, 0.5, 0.2), BALCONY + Vector3(0, -0.45, 1.75), Color(0.35, 0.35, 0.4), Vector3.ZERO, false)
 	for x in [GAUGE_POS.x, DIAL_POS.x]:

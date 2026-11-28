@@ -4,11 +4,13 @@ extends RefCounted
 const CFG := "user://settings.cfg"
 ## Testing default is windowed. For the public release switch "mode" to "borderless" (fullscreen).
 const DEFAULTS := {"mode": "windowed", "resolution": "1920x1080", "vsync": true, "max_fps": 0,
-	"scale": 1.0, "msaa": 2, "shadows": true}
+	"scale": 1.0, "msaa": 2, "shadows": true, "quality": "medium"}
 const MODES := [["windowed", "Windowed"], ["borderless", "Borderless fullscreen"], ["fullscreen", "Fullscreen"]]
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 const FPS := [[0, "Unlimited"], [30, "30"], [60, "60"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]]
 const SCALES := [[0.5, "50% (fastest)"], [0.67, "67%"], [0.75, "75%"], [0.85, "85%"], [1.0, "100% (sharpest)"]]
+## Graphics quality preset (shadow cascades/softness, SSAO, SSIL, bloom): scripts/lighting.gd.
+const QUALITY := [["low", "Low (fastest)"], ["medium", "Medium"], ["high", "High (prettiest)"]]
 const MSAA := [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]
 
 
@@ -67,3 +69,4 @@ static func apply_shadows(tree: SceneTree) -> void:
 	var on := bool(get_value("shadows"))
 	for l in tree.get_nodes_in_group("sun"):
 		(l as Light3D).shadow_enabled = on
+	load("res://scripts/lighting.gd").apply_quality(tree)

@@ -206,8 +206,7 @@ func build_static() -> void:
 			var a := (i + 0.5) * TAU / 4.0
 			var tp := c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 4.0)
 			Build.box(self, Vector3(1.6, 0.8, 0.9), tp + Vector3(0, 0.4, 0), WOOD, Vector3(0, rad_to_deg(PI * 0.5 - a), 0))
-			Build.label(self, "PIES", tp + Vector3(0, 1.9, 0), 48, Color(1, 0.85, 0.6))
-		Build.label(self, str(m.name), c + Vector3(0, m.y + 6.5, -R_MAX - 1.0), 120, Color(1, 0.95, 0.7))
+			Build.hint(self, "PIES", tp + Vector3(0, 1.5, 0), 32, Color(1, 0.85, 0.6))
 		match id:
 			"pool":
 				_build_pool(m)
@@ -230,8 +229,8 @@ func _build_hall() -> void:
 		var p: Vector3 = h + PADS[i]
 		Build.cyl(self, PAD_R, 0.06, p + Vector3(0, 0.03, 0), m.cols[1].lightened(0.15), Vector3.ZERO, false)
 		Build.cyl(self, PAD_R * 0.8, 0.07, p + Vector3(0, 0.035, 0), m.center, Vector3.ZERO, false)
-		Build.label(self, str(m.name), p + Vector3(0, 2.6, 0), 80, Color(1, 0.95, 0.7))
-	Build.label(self, "ROLL ONTO AN ARENA TO VOTE", h + Vector3(0, 4.5, -10), 90, Color(1, 1, 1))
+		Build.board(self, str(m.name), p + Vector3(0, 0, -PAD_R - 0.5), 0.0, 96, Build.SIGN_INK, m.cols[1].lightened(0.55), 0.9)
+	Build.board(self, "ROLL ONTO AN ARENA TO VOTE", h + Vector3(0, 0, -10.5), 0.0, 90, Build.SIGN_INK, Build.SIGN_FACE, 1.4)
 
 
 func _build_pool(m: Dictionary) -> void:

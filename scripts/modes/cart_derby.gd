@@ -166,7 +166,7 @@ func build_static() -> void:
 		Build.ramp(self, 3.5, 3.6, MEZZ_H, Vector3(-6.8, MEZZ_H * 0.5, zc), -90, Color(0.75, 0.42, 0.2))
 		for i in 4:
 			Build.box(self, Vector3(0.12, 0.02, 2.6), Vector3(-3.75 + i * 2.5, MEZZ_H + 0.01, zc), WHITE, Vector3.ZERO, false)
-		Build.label(self, "LEVEL 6", Vector3(0, MEZZ_H + 0.02, zc + s * 1.2), 90, PAINT, false).rotation_degrees = Vector3(-90, 0, 0)
+		Build.paint(self, "LEVEL 6", Vector3(0, MEZZ_H + 0.005, zc + s * 1.2), 90, PAINT)
 	# Concrete pillars beside the lift (something to bounce off)
 	for x in [-5.0, 5.0]:
 		Build.box(self, Vector3(0.9, 3.2, 0.9), Vector3(x, 1.6, 0), dark)
@@ -181,9 +181,10 @@ func build_static() -> void:
 	Build.box(self, Vector3(10, 0.4, 3), BALCONY + Vector3(0, -0.2, 0), CONCRETE)
 	Build.box(self, Vector3(10, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.45), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.6, 30, 0.6), BALCONY + Vector3(0, -15.4, -1.0), dark, Vector3.ZERO, false)
-	Build.label(self, "WRECKED\n(throw pies!)", BALCONY + Vector3(0, 2.6, -0.5), 56, Color(1, 0.5, 0.3))
+	Build.hint(self, "WRECKED\n(throw pies!)", BALCONY + Vector3(0, 2.2, -0.5), 32, Color(1, 0.5, 0.3), 14.0)
 	Build.barrier(self, Vector3(10, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.6))
-	Build.label(self, "P  ROOF", Vector3(0, 6.0, -16.5), 110, PAINT)
+	Build.box(self, Vector3(4.6, 1.5, 0.1), Vector3(0, 6.0, -16.58), Color(0.12, 0.2, 0.4), Vector3.ZERO, false)   # garage sign board
+	Build.label(self, "P  ROOF", Vector3(0, 6.0, -16.5), 110, PAINT, false).outline_size = 0
 	# Kenney neighbourhood around the garage (visual only), and a few cars parked down on the street
 	Build.surround(self, Vector3(0, -27.0, 0), Vector2(30, 30), 14)
 	var street := ["car/sedan", "car/taxi", "car/van", "car/suv", "car/delivery", "car/hatchback-sports"]

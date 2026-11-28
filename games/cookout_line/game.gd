@@ -182,7 +182,10 @@ func build_static() -> void:
 		Build.box(self, Vector3(0.15, 3.4, 0.15), Vector3(x, 1.7, -5.1), DARK_WOOD)
 	Build.box(self, Vector3(4.0, 1.9, 0.12), Vector3(0, 2.75, -5.1), Color(0.15, 0.2, 0.17))
 	Build.box(self, Vector3(4.2, 0.12, 0.2), Vector3(0, 3.75, -5.1), DARK_WOOD)
-	Build.label(self, "ORDERS", Vector3(0, 4.15, -5.0), 72, Color(1, 0.95, 0.7))
+	var hdr := Build.label(self, "ORDERS", Vector3(0, 3.42, -5.03), 48, Color(1, 0.95, 0.7), false)   # chalk on the board
+	hdr.pixel_size = 0.007
+	hdr.outline_size = 0
+	hdr.double_sided = false
 	# Dressing: picnic tables, string lights, lanterns.
 	for x in [-4.5, 4.5]:
 		Build.model(self, "furniture/table", Vector3(x, 0, 8.4), Vector3(2.2, 0, 0))
@@ -204,8 +207,12 @@ func _station(t: int, s: float, tc: Color) -> void:
 	Build.box(self, Vector3(1.0, 0.08, 2.4), Vector3(s * 14.6, 2.5, WIN_Z), tc, Vector3(0, 0, -s * 12), false)
 	for z in [4.0, 6.0]:
 		Build.box(self, Vector3(0.12, 2.4, 0.12), Vector3(s * 14.95, 1.2, z), WALL, Vector3.ZERO, false)
-	Build.label(self, "%s WINDOW" % name, Vector3(s * 14.3, 3.1, WIN_Z), 72, tc.lightened(0.35))
-	Build.label(self, "serve here", Vector3(s * 14.3, 2.75, WIN_Z), 40, Color(1, 1, 0.85))
+	var sv := Build.label(self, "SERVE HERE", Vector3(s * 14.83, 2.2, WIN_Z), 44, tc.darkened(0.35), false)   # painted on the lintel
+	sv.pixel_size = 0.006
+	sv.outline_size = 0
+	sv.shaded = true
+	sv.double_sided = false
+	sv.rotation_degrees.y = -s * 90.0
 	Build.collider(self, Vector3(0.2, 2.4, 1.8), Vector3(s * 15.6, 1.2, WIN_Z))
 	Build.model(self, "food/burger", Vector3(s * 15.2, 1.0, WIN_Z + 0.7), Vector3(0, 0.25, 0))
 	var folks := ["characters/character-male-b", "characters/character-female-c", "characters/character-male-e"] if t == 0 else ["characters/character-female-a", "characters/character-male-d", "characters/character-female-f"]
@@ -223,11 +230,11 @@ func _station(t: int, s: float, tc: Color) -> void:
 	Build.box(self, Vector3(2.0, 2.2, 1.2), Vector3(s * BELT_X, 1.1, -9.6), WALL)
 	Build.box(self, Vector3(1.0, 0.7, 0.05), Vector3(s * BELT_X, 1.25, -8.98), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
 	Build.box(self, Vector3(2.2, 0.15, 1.4), Vector3(s * BELT_X, 2.25, -9.6), tc)
-	Build.label(self, "%s KITCHEN" % name, Vector3(s * BELT_X, 2.9, -9.3), 56, tc.lightened(0.35))
+	Build.hint(self, "%s KITCHEN" % name, Vector3(s * BELT_X, 2.8, -9.3), 32, tc.lightened(0.35), 14.0)
 	# Prep table where the trays sit.
 	Build.box(self, Vector3(2.8, 0.9, 1.2), Vector3(s * TABLE_X, 0.45, TABLE_Z), WOOD)
 	Build.box(self, Vector3(2.9, 0.04, 1.3), Vector3(s * TABLE_X, 0.92, TABLE_Z), Color(0.9, 0.88, 0.82), Vector3.ZERO, false)
-	Build.label(self, "%s PREP" % name, Vector3(s * TABLE_X, 3.0, TABLE_Z - 0.6), 40, tc.lightened(0.35))
+	Build.hint(self, "%s PREP" % name, Vector3(s * TABLE_X, 2.0, TABLE_Z - 0.6), 28, tc.lightened(0.35))
 	Build.model(self, "furniture/trashcan", Vector3(s * 7.6, 0, -0.3), Vector3(0, 0.9, 0))
 
 
@@ -239,8 +246,7 @@ func _grill() -> void:
 	Build.box(self, Vector3(0.12, 0.012, 1.4), Vector3(0, 0.956, 0.0), Color(0.9, 0.35, 0.1), Vector3(0, 90, 0), false)
 	Build.box(self, Vector3(0.4, 1.4, 0.4), Vector3(1.3, 1.55, -1.05), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
 	Build.box(self, Vector3(3.2, 0.25, 0.06), Vector3(0, 1.0, -0.83), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
-	Build.label(self, "GRILL", Vector3(0, 2.6, 0), 64, Color(1, 0.75, 0.4))
-	Build.label(self, "brown = done   black = BURNT", Vector3(0, 2.2, 0), 34, Color(1, 1, 0.85))
+	Build.hint(self, "brown = done   black = BURNT", Vector3(0, 1.9, 0), 28, Color(1, 1, 0.85))
 	Build.model(self, "food/bottle-ketchup", Vector3(-1.45, 0.85, 0.65), Vector3(0, 0.3, 0))
 	Build.model(self, "food/soda-can", Vector3(1.45, 0.85, 0.65), Vector3(0, 0.15, 0))
 
@@ -1236,7 +1242,7 @@ func _update_board_prop() -> void:
 	if _board_prop >= 0:
 		game.despawn(_board_prop)
 	var e = game.spawn("prop", Vector3(0, 2.0, -5.0), {"parts": [{"shape": "box", "size": Vector3(0.1, 0.1, 0.1), "color": Color(0.15, 0.2, 0.17), "nocol": true}],
-		"frozen": true, "nograb": true, "mass": 1.0, "fragility": 0.0, "status": [_board_text()], "label_h": 0.4})
+		"frozen": true, "nograb": true, "mass": 1.0, "fragility": 0.0, "status": [_board_text()], "status_far": true, "status_flat": true, "label_h": 0.4})
 	_board_prop = e.eid
 
 

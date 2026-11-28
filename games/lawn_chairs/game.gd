@@ -27,7 +27,7 @@ const META := {
 		"how": [
 			"Keep moving while the radio plays. When it cuts out, press {use} next to a chair.",
 			"Hold {grab} on a sitter and drag, or yank the chair away. {slap} back at whoever grabs you.",
-			"Out? Stay and ruin it: {grab}, {slap}, and throw chairs over the fence with {slap}.",
+			"Out? Stay and ruin it: {grab}, {slap}, and hold {slap} to throw chairs over the fence.",
 		],
 		"tip": "The radio doesn't always mean it. Neither does Biscuit.",
 		"team": "Free-for-all",
@@ -167,16 +167,20 @@ func build_static() -> void:
 	# the sofa that is NOT a chair
 	Build.model(self, "furniture/loungeSofa", Vector3(-7, 0, 3), Vector3(2.0, 0, 0), 90.0)
 	Build.collider(self, Vector3(0.9, 0.8, 2.0), Vector3(-7, 0.4, 3))
-	Build.label(self, "NOT A CHAIR", Vector3(-7, 1.6, 3), 40, Color(1, 0.85, 0.6))
+	Build.hint(self, "NOT A CHAIR", Vector3(-7, 1.4, 3), 30, Color(1, 0.85, 0.6))
 	# Biscuit's doghouse (door faces the yard, +Z)
 	Build.box(self, Vector3(1.0, 0.8, 1.0), DOGHOUSE + Vector3(0, 0.4, 0), WOOD)
 	Build.box(self, Vector3(1.2, 0.08, 0.72), DOGHOUSE + Vector3(0, 0.98, -0.26), DARK_WOOD, Vector3(-35, 0, 0))
 	Build.box(self, Vector3(1.2, 0.08, 0.72), DOGHOUSE + Vector3(0, 0.98, 0.26), DARK_WOOD, Vector3(35, 0, 0))
 	Build.box(self, Vector3(0.42, 0.5, 0.02), DOGHOUSE + Vector3(0, 0.27, 0.51), BLACK, Vector3.ZERO, false)
-	Build.label(self, "BISCUIT", DOGHOUSE + Vector3(0, 1.6, 0), 40, Color(1, 0.9, 0.7))
+	var plate := Build.label(self, "BISCUIT", DOGHOUSE + Vector3(0, 0.66, 0.515), 22, Color(1, 0.92, 0.75), false)   # name over the door
+	plate.pixel_size = 0.006
+	plate.outline_size = 0
+	plate.shaded = true
+	plate.double_sided = false
 	for sx in [-1.0, 1.0]:
 		Build.model(self, "furniture/pottedPlant", Vector3(sx * 5.8, 0, 0), Vector3(0, 1.0, 0))
-	Build.label(self, "LAWN CHAIRS", Vector3(0, 3.2, -9.2), 96)
+	Build.board(self, "LAWN CHAIRS", Vector3(0, 0, -9.2), 0.0, 72, Build.SIGN_INK, Build.SIGN_FACE, 1.7)
 
 
 # ------------------------------------------------------------------ layout helpers
@@ -1027,7 +1031,7 @@ func _process(_dt: float) -> void:
 
 func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
-		return "You're out: {grab} and {slap} the people still sitting. Throw chairs over the fence."
+		return "You're out: {grab} and {slap} the people still sitting. Hold {slap} to throw chairs over the fence."
 	var pos: Vector3 = player.global_position
 	var near_free = null
 	var near_occ = null
@@ -1261,10 +1265,9 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				aim = fence - pos
 				b |= 2
 				if _flat(pos, fence) < 1.8:
-					aim_up = 0.45
-					b |= slap_bit
-					if slap_bit:
-						mem["throw"] = false
+					# a well judged wind-up (a tap only tosses it 3 m now): land it past the fence
+					p.throw_at(fence + (fence - Vector3(pos.x, 0, pos.z)).normalized() * 3.0)
+					mem["throw"] = false
 			else:
 				var c = _free_chair_near(pos, 99.0)
 				if c != null:
@@ -1532,8 +1535,10 @@ func _lab_twists() -> void:
 			var held: bool = h.grab_target == _lab_chair
 			if held and not _l.has("held"):
 				_l["held"] = _now
-			var thr: bool = _l.has("held") and _now - float(_l["held"]) > 0.4 and _now - float(_l["held"]) < 0.45
-			var aim := Vector3(1, 0.45, 0) if _l.has("held") else Vector3(1, 0, 0)
+			# like a real player: hold {slap} about half a second to wind up, then let go
+			var since: float = _now - float(_l["held"]) if _l.has("held") else 0.0
+			var thr: bool = since > 0.4 and since < 0.75
+			var aim := Vector3(1, 0.2, 0) if _l.has("held") else Vector3(1, 0, 0)
 			_li[h.peer_id] = _go(h, h.global_position, 2 | (4 if thr else 0), aim)
 			if not is_instance_valid(_lab_chair) or _lt > 4.0:
 				lab_m["fence_despawned"] = not is_instance_valid(_lab_chair) and int(fence_throws.get(h.peer_id, 0)) > 0
