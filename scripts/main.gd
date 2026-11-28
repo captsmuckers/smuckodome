@@ -4,7 +4,7 @@ extends Node
 ##   --host [--name=X]                listen server: host and play
 ##   --join=ADDRESS [--port=] [--name=]
 ##   --bot                            random inputs (testing)
-##   --mode=moving|elevator|bombs|derby|hottub|bridge|fire|tug|lab first mode the server loads
+##   --mode=moving|elevator|bombs|derby|hottub|bridge|fire|tug|siege|lab first mode the server loads
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s

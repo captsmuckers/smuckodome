@@ -21,6 +21,7 @@ const MODES := {
 	"bridge": preload("res://scripts/modes/tape_bridge.gd"),
 	"fire": preload("res://scripts/modes/firefighters.gd"),
 	"tug": preload("res://scripts/modes/tug_of_war.gd"),
+	"siege": preload("res://scripts/modes/neighbor_siege.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0

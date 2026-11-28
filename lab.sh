@@ -8,9 +8,11 @@ mode_of() {
     bridge|bridge_cantilever|bridge_idle) echo bridge ;;
     tub|tub_crew) echo hottub ;;
     tug) echo tug ;;
+    vote) echo lobby ;;
+    siege|siege_solo|siege_ride) echo siege ;;
     *) echo lab ;;
   esac
 }
-for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug}; do
+for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug siege siege_solo siege_ride}; do
   timeout 90 godot --headless --path . --fixed-fps 60 -- --host --name=Lab --mode="$(mode_of "$s")" --lab="$s" 2>&1 | grep -E "^LAB|SCRIPT ERROR|ERROR:" | grep -v "Jolt"
 done

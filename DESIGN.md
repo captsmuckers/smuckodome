@@ -30,9 +30,9 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 | Bathtub Rally | race | **Reworked as Hot Tub Rally**: one hot tub, four seats, crew co-op downhill run |
 | Tow Truck Tug of War | pull | **Kept as Tug of War** (teams); tow trucks arrive in the final round |
 | Duct Tape Bridge | build | **Kept**: tape junk across a canal, then get everyone and the grill over |
-| Trebuchet Neighbors | launch | Parked: will become Neighbor Siege |
-| Cardboard Castle Siege | build + launch | Parked: Neighbor Siege (team build + launch) |
-| Garage Rockets | build vehicle | Parked: may become a Siege ammo type |
+| Trebuchet Neighbors | launch | **Became Neighbor Siege** (a seesaw catapult that needs synced stomps) |
+| Cardboard Castle Siege | build + launch | Merged: the fort-building phase of Neighbor Siege |
+| Garage Rockets | build vehicle | Parked: could become a Siege ammo type |
 | Furniture Mechs | build vehicle | Cut: the controls would be too complex for a party game |
 | Inflatable Fight Club | brawl | Cut: same verb as Derby. A bouncy floor could become an Elevator event |
 | Ragdoll Firefighters | spray | **Kept**: hoses that need two people, fires that spread, cats to catch |
@@ -89,8 +89,13 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Messing with friends:** slap opponents off the rope, tape the rope to your tree stump, rip the other team's tape.
 - **Final round:** each team gets a **tow truck**.
 
-### Later: Neighbor Siege (build + launch, teams)
-Two yards and a fence. Tape a cardboard fort around your gnome, then fling junk over the fence with a seesaw catapult.
+### 9. Neighbor Siege (launch, teams)
+- **Goal:** Red and Blue yards with a tall fence between them, and a prized gnome on a birdbath in each yard. Knock theirs off to score. First to 3.
+- **Build phase (45 s):** tape a fort of boxes, planks, doors and bins around your gnome. The catapults stay locked.
+- **Needs two:** load the seesaw bucket, then **stomp** the pad (Jump on it). Stomps within 0.4 s add up: 1 stomper lands short (at the enemy ramp), 2 in sync land on the gnome, 3 or more overshoot. Bigger teams have to decide who sits out.
+- **Messing with friends:** players can't climb the fence, so the only way into the enemy yard is **riding the bucket** ("AIR MAIL"). Once you're over, slap their gnome, rip their tape, or grab a defender and load them into their own bucket. Watermelons splat. One recliner per pile.
+- **Ammo:** a neighbor tosses more junk into a yard that runs low.
+- **Awards:** gnome slayer (stompers credited for the air strike), hand-delivered (slap knockdowns), frequent flyer, architect, saboteur, OWN GOAL.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats.

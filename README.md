@@ -17,6 +17,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Duct Tape Bridge | build (co-op) | Tape junk across a storm drain, then get everyone, the grill and the cooler over. |
 | Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE. Heave in sync, slap them off the rope, tape it to your stump. Trucks in the final round. |
+| Neighbor Siege | launch (teams) | Tape a fort round your gnome, then stomp the seesaw catapult together: 1 stomper = short, 2 = on target, 3+ = long. Ride the bucket to invade. First to 3 gnomes. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
 ### Shared systems
@@ -30,7 +31,6 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 - **Teams** (`mode.team_of()`, `team_spawn_data()`): balanced RED/BLUE with hats.
 - **Lives / scores / rankings / spectator benching** in `mode.gd`. **FX**: boom, poof, splash, splat, fire, steam, tape.
 
-Parked for later: Neighbor Siege (team build + launch, from Trebuchet Neighbors / Cardboard Castle / Garage Rockets).
 
 ## Controls
 | | Keyboard/mouse | Gamepad |
@@ -49,7 +49,7 @@ Solo players get double carrying strength so every mode can be tried alone.
 `./lab.sh` runs scripted scenarios headless and prints metrics. Control scenarios (turn, carry_box, carry_cake,
 carry_couch, slap, throw, drive, tape) run in the lab mode. Mode scenarios run inside their mode: hose, hose_up (fires
 put out), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), tub, tub_crew (solo vs paddling crew run),
-tug (rope stability). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
+tug (rope stability), siege / siege_solo / siege_ride (catapult range). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 
 ## Networking
 The server simulates all physics; clients only send inputs and draw what the server sends.
@@ -64,7 +64,7 @@ SuburbanDisaster.exe --headless -- --server --port=7777     # exported build on 
 godot --path .            # menu: enter the server address, Join
 ```
 
-Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--mode=moving|elevator|bombs|fire|bridge|hottub|tug|derby|lab`,
+Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--mode=moving|elevator|bombs|fire|bridge|hottub|tug|siege|derby|lab`,
 `--short` (15 s rounds), `--bot` (random inputs), `--debug` (status every 4 s).
 
 ## Layout

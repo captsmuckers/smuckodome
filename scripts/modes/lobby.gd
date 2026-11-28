@@ -10,12 +10,13 @@ const PADS := [
 	["hottub", "HOT TUB\nRALLY", Color(0.3, 0.75, 0.9)],
 	["tug", "TUG OF\nWAR (teams)", Color(0.6, 0.4, 0.9)],
 	["derby", "CART DERBY\n(free-for-all)", Color(0.3, 0.6, 0.95)],
+	["siege", "NEIGHBOR\nSIEGE (teams)", Color(0.4, 0.75, 0.3)],
 ]
-const PER_ROW := 4
+const PER_ROW := 5
 const PAD_Z := -7.0
 const ROW_GAP := 5.5
 const PAD_HALF := 1.7
-const COMING_SOON := "COMING SOON\nNeighbor Siege\n(build a fort,\nfling junk over\nthe fence)\n\nCo-op modes:\nwork together,\nblame each other.\n\nTry the vehicles!\nQ / Y"
+const COMING_SOON := "HOUSE RULES\n\nCo-op modes:\nwork together,\nblame each other.\n\nTeam modes:\nhats show sides.\n\nTry the vehicles!\nQ / Y"
 
 var countdown := -1.0
 var voted := 0
@@ -84,6 +85,11 @@ func server_start() -> void:
 
 
 func server_tick(dt: float) -> void:
+	# Headless test (--lab=vote): stand the host on the last pad (second row) and expect that mode to load.
+	if Net.lab == "vote":
+		var me = game.players_by_peer.get(1)
+		if me != null and me.global_position.distance_to(Vector3(_pad_x(PADS.size() - 1), 1.0, _pad_z(PADS.size() - 1))) > 1.0:
+			respawn(me, Vector3(_pad_x(PADS.size() - 1), 1.0, _pad_z(PADS.size() - 1)))
 	var counts := []
 	counts.resize(PADS.size())
 	counts.fill(0)
@@ -93,7 +99,7 @@ func server_tick(dt: float) -> void:
 		total += 1
 		for i in PADS.size():
 			var pos: Vector3 = p.global_position
-			if absf(pos.x - _pad_x(i)) < PAD_HALF and absf(pos.z - PAD_Z) < PAD_HALF and pos.y < 3.0:
+			if absf(pos.x - _pad_x(i)) < PAD_HALF and absf(pos.z - _pad_z(i)) < PAD_HALF and pos.y < 3.0:
 				counts[i] += 1
 				voted += 1
 				break
