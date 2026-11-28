@@ -1,5 +1,5 @@
 extends "res://scripts/modes/mode.gd"
-## Backyard hangout. Stand on a pad to vote; when everyone is on a pad the vote starts.
+## Backyard hangout: run around, mess around, and vote for the next game in the vote menu (V / Y).
 
 ## Games you can vote for: [mode id, name, type]. Descriptions come from scripts/intros.gd,
 ## pictures from res://ui/levels/<id>.png.
