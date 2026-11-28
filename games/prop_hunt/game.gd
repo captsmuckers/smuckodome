@@ -1,0 +1,1841 @@
+extends "res://scripts/modes/round_mode.gd"
+## JUST A LAMP: a SmuckoDome mini-game (1 vs All, best of 3). Made with the mini-game kit: docs/MINIGAMES.md.
+##
+## Prop hunt in a cluttered suburban house with no roof (garage, kitchen, living room, bathroom, patio,
+## gnome garden). PROPS look at a piece of scenery and press {use} to BECOME it: its model, a matching
+## box collider and a speed to match (a fridge waddles, a bucket scoots). {grab} locks you in place
+## (no wobble, no turning). Standing still is silent; shuffling near a hunter SCRAPES (sound + dust).
+## Every prop TAUNTS on its own every 20 s (squeak, giggle, honk, boing, kazoo), every 10 s for the last
+## quarter of props alive and the last 20 s of the round. {slap} taunts on purpose (resets your timer).
+## The HUNTER (7+ players: two) counts on the driveway with a black screen for the head start, then
+## hunts. {grab} checks a suspect: a real prop-player is TAGGED (they pop back into a person with a cone
+## hat and help hunt); a real piece of scenery BUZZES and stuns the hunter (1.5 s, +0.75 s per miss this
+## round, max 4.5 s), so grabbing everything is a losing plan. Hunters can also throw tennis balls (pile
+## on the driveway): a ball that hits a prop-player makes it squeak and knocks it over (unless locked).
+## All props tagged: the hunters win the round. Anyone still hidden at the buzzer: they win it.
+##
+## Why 1 vs All (not Teams): it's the kit's rotating format, so 3 rounds give 3 (or 6) different
+## hunters, tagged props stay in the game as helpers, and 1-2 hunters vs a crowd of fakes is what makes
+## the house feel full. With Teams, 6 v 6 hunters would sweep 90 objects in seconds.
+##
+## Sync: the disguise is mode state, not new entity data. The server broadcasts {pid: kind index} in
+## this mode's 10 Hz state packet (a handful of ints) and once more right away on every change; each
+## client builds the model under that player's puppet and hides the body (player._visual). The collider
+## swap (a BoxShape3D on the player's own CollisionShape3D) only happens on the server, where the
+## physics runs. Unfound props' name tags are hidden from hunters with the render-layer trick from Ready
+## or Not (Label3D.layers = 0; player.gd never touches it).
+##
+## What to tune: ROUND_TIME, HEADSTART, TAUNT_*, STUN_*, KINDS (sizes / speed), LAYOUT (where things are).
+## Labs: ph_disguise (become a chair, change into a plant, lock; collider + speed + client visual),
+## ph_wrong (grabbing real scenery stuns the hunter, nobody tagged), ph_tag (grabbing a disguised prop
+## tags it, the hunter wins), ph_taunt (taunts fire on their own, faster for the last prop), ph_hide (a
+## still, locked prop next to its cluster survives a hunter circling 3 m away and wins), ph_match
+## (8 players, 2 hunters, a whole bot match ends with a winner).
+## Debug (screenshots, server side): --ph-bots=N (N bot players), --ph-it=host|client|bots (who hunts),
+## --ph-auto (every prop instantly disguises next to a cluster and locks), --ph-kind=gnome (that cluster),
+## --ph-headstart=S, --ph-host-bot (bots drive the host).
+## Not done / ideas: a talking prop could make a noise cue once a voice-level API exists (none on master).
+## Real scenery has its own mass, prop-players weigh 60 kg: bumping a "bucket" that doesn't budge is a
+## tell (kept on purpose: it's physics detective work). Bot hunters never throw balls.
+
+const META := {
+	"id": "prop_hunt",
+	"name": "JUST A LAMP",
+	"type": "1 vs All",
+	"quick": false,
+	"players": [2, 12],
+	"author": "Claude",
+	"card": {
+		"goal": "Props: be furniture until the clock runs out. Hunter: find (grab) every fake before time's up.",
+		"how": [
+			"Props: look at a chair, lamp, gnome, grill... and press {use} to become it. {grab} locks you in place.",
+			"Stand still and you're silent, but every prop squeaks a taunt every 20 s. {slap} taunts on purpose.",
+			"Hunter: {grab} a suspect. A real prop is tagged and joins you. Real furniture stuns you. Throw balls to test.",
+		],
+		"tip": "Three identical lamps in a corner is a lamp shop. Four is a hiding spot.",
+		"team": "1 vs All",
+	},
+	"shot_cam": "2,24,20,-2,0,-4",
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match"],
+}
+
+const Audio = preload("res://scripts/audio.gd")
+const Fx = preload("res://scripts/fx.gd")
+const Models = preload("res://scripts/models.gd")
+const DIR := "res://games/prop_hunt/"
+
+# ---------------------------------------------------------------- tuning knobs
+const ROUND_TIME := 90.0      # includes the head start
+const HEADSTART := 22.0       # seconds after GO the hunter still counts (plus the 3 s countdown)
+const TAUNT_T := 20.0         # every prop taunts this often...
+const TAUNT_FAST := 10.0      # ...this often for the last quarter alive, and in the last LATE_T seconds
+const LATE_T := 20.0
+const TAUNT_MIN_GAP := 2.0    # {slap} taunts at most this often
+const STUN_BASE := 1.5        # wrong grab: stunned this long...
+const STUN_STEP := 0.75       # ...plus this per earlier miss this round...
+const STUN_MAX := 4.5         # ...up to this
+const SCRAPE_SPEED := 1.3     # a disguised prop moving faster than this...
+const SCRAPE_R := 10.0        # ...this close to a hunter scrapes
+const SCRAPE_CD := 0.8
+const USE_R := 4.5            # {use} reaches things this far (and within USE_ANG of where you look)
+const USE_ANG := 26.0
+const USE_CD := 0.8
+const BALL_HIT_V := 5.5
+const N_BALLS := 6
+
+# ---------------------------------------------------------------- what you can be
+## size = the box (and the collider of a disguised player); model fits inside it, uniformly scaled.
+const GNOME_PARTS := [
+	{"shape": "cyl", "radius": 0.17, "height": 0.34, "offset": Vector3(0, -0.205, 0), "color": Color(0.25, 0.4, 0.85)},
+	{"shape": "cyl", "radius": 0.176, "height": 0.04, "offset": Vector3(0, -0.07, 0), "color": Color(0.12, 0.1, 0.08), "nocol": true},
+	{"shape": "sphere", "radius": 0.12, "offset": Vector3(0, 0.07, 0), "color": Color(0.98, 0.8, 0.66)},
+	{"shape": "sphere", "radius": 0.1, "offset": Vector3(0, 0.0, -0.08), "color": Color(0.97, 0.97, 0.95), "nocol": true},
+	{"shape": "sphere", "radius": 0.035, "offset": Vector3(0, 0.08, -0.12), "color": Color(0.95, 0.55, 0.5), "nocol": true},
+	{"shape": "cyl", "radius": 0.115, "height": 0.14, "offset": Vector3(0, 0.24, 0), "color": Color(0.88, 0.15, 0.12)},
+	{"shape": "cyl", "radius": 0.06, "height": 0.065, "offset": Vector3(0, 0.3425, 0), "color": Color(0.88, 0.15, 0.12), "nocol": true},
+]
+const GRILL_PARTS := [
+	{"shape": "box", "size": Vector3(0.5, 0.04, 0.5), "offset": Vector3(0, -0.455, 0), "color": Color(0.5, 0.5, 0.52)},
+	{"shape": "cyl", "radius": 0.025, "height": 0.45, "offset": Vector3(0.2, -0.25, 0.12), "color": Color(0.15, 0.15, 0.16), "nocol": true},
+	{"shape": "cyl", "radius": 0.025, "height": 0.45, "offset": Vector3(-0.2, -0.25, 0.12), "color": Color(0.15, 0.15, 0.16), "nocol": true},
+	{"shape": "cyl", "radius": 0.025, "height": 0.45, "offset": Vector3(0, -0.25, -0.22), "color": Color(0.15, 0.15, 0.16), "nocol": true},
+	{"shape": "cyl", "radius": 0.33, "height": 0.28, "offset": Vector3(0, 0.12, 0), "color": Color(0.12, 0.12, 0.13)},
+	{"shape": "sphere", "radius": 0.3, "offset": Vector3(0, 0.17, 0), "color": Color(0.14, 0.14, 0.15), "nocol": true},
+	{"shape": "box", "size": Vector3(0.18, 0.04, 0.05), "offset": Vector3(0, 0.44, 0), "color": Color(0.8, 0.8, 0.82), "nocol": true},
+]
+const KINDS := [
+	{"id": "chair", "label": "Chair", "model": "furniture/chair", "size": Vector3(0.43, 1.0, 0.43), "mass": 12.0, "speed": 0.95},
+	{"id": "lamp", "label": "Lamp", "model": "furniture/lampRoundFloor", "size": Vector3(0.28, 1.6, 0.33), "mass": 10.0, "speed": 0.9},
+	{"id": "toilet", "label": "Toilet", "model": "furniture/toilet", "size": Vector3(0.56, 0.81, 0.86), "mass": 40.0, "speed": 0.75},
+	{"id": "bin", "label": "Trash can", "model": "furniture/trashcan", "size": Vector3(0.5, 1.03, 0.56), "mass": 14.0, "speed": 0.9},
+	{"id": "plant", "label": "Plant", "model": "furniture/pottedPlant", "size": Vector3(0.36, 1.11, 0.41), "mass": 14.0, "speed": 0.9},
+	{"id": "box", "label": "Box", "model": "furniture/cardboardBoxClosed", "size": Vector3(0.51, 0.67, 0.51), "mass": 10.0, "speed": 1.0},
+	{"id": "fridge", "label": "Fridge", "model": "furniture/kitchenFridge", "size": Vector3(0.86, 1.84, 0.58), "mass": 90.0, "speed": 0.55},
+	{"id": "stove", "label": "Stove", "model": "furniture/kitchenStove", "size": Vector3(0.86, 0.9, 0.9), "mass": 70.0, "speed": 0.6},
+	{"id": "washer", "label": "Washer", "model": "furniture/washer", "size": Vector3(0.78, 0.94, 0.78), "mass": 70.0, "speed": 0.6},
+	{"id": "tv", "label": "TV", "model": "furniture/televisionVintage", "size": Vector3(0.82, 0.54, 0.54), "mass": 18.0, "speed": 0.85},
+	{"id": "speaker", "label": "Speaker", "model": "furniture/speaker", "size": Vector3(0.27, 1.15, 0.27), "mass": 12.0, "speed": 0.95},
+	{"id": "barrel", "label": "Barrel", "model": "survival/barrel", "size": Vector3(0.61, 0.89, 0.61), "mass": 40.0, "speed": 0.75},
+	{"id": "bucket", "label": "Bucket", "model": "survival/bucket", "size": Vector3(0.32, 0.42, 0.32), "mass": 6.0, "speed": 1.05},
+	{"id": "cone", "label": "Cone", "model": "car/cone", "size": Vector3(0.57, 0.71, 0.57), "mass": 6.0, "speed": 1.0},
+	{"id": "tire", "label": "Tire", "model": "car/debris-tire", "size": Vector3(0.39, 0.66, 0.66), "mass": 15.0, "speed": 0.9},
+	{"id": "gnome", "label": "Gnome", "parts": GNOME_PARTS, "size": Vector3(0.36, 0.75, 0.36), "mass": 14.0, "speed": 1.0},
+	{"id": "grill", "label": "Grill", "parts": GRILL_PARTS, "size": Vector3(0.7, 0.95, 0.7), "mass": 30.0, "speed": 0.8},
+	{"id": "lounger", "label": "Lounge chair", "model": "furniture/loungeChair", "size": Vector3(0.88, 0.83, 0.74), "mass": 16.0, "speed": 0.8},
+	{"id": "microwave", "label": "Microwave", "model": "furniture/kitchenMicrowave", "size": Vector3(0.58, 0.36, 0.46), "mass": 14.0, "speed": 1.0},
+]
+enum { CHAIR, LAMP, TOILET, BIN, PLANT, BOX, FRIDGE, STOVE, WASHER, TV, SPEAKER, BARREL, BUCKET, CONE, TIRE, GNOME, GRILL, LOUNGER, MICROWAVE }
+
+# ---------------------------------------------------------------- the house (no roof) and yard
+const H := 2.4               # wall height
+const X0 := -17.0
+const X1 := 17.0
+const ZB := -13.0            # back wall of the house
+const ZF := -1.0             # front wall of the house (patio side)
+const ZY := 13.0             # yard fence (street side)
+const COUNTER_TOP := 0.9
+const CAB_TOP := 0.62
+const KITCHEN_TABLE := Vector3(-2.0, 0, -6.5)
+const PATIO_TABLE := Vector3(-6.0, 0, 1.7)
+const BALLS_AT := Vector3(11.8, 0, 9.8)
+const COUNT_Z := 11.6
+const COUNT_X := [[9.0], [8.0, 10.0]]
+const TAUNTS := ["taunt_squeak", "taunt_giggle", "taunt_honk", "taunt_boing", "taunt_kazoo"]
+## Doors in the front wall (x of the middle, half width) per room, for bot routing.
+const DOORS := {"living": [-12.0, 1.5], "kitchen": [-2.0, 1.5], "garage": [10.0, 3.5]}
+const BATH_DOOR := Vector3(-13.8, 0, -9.0)
+const WANDER := [Vector3(-12, 0, -6), Vector3(-15, 0, -11), Vector3(-2, 0, -9), Vector3(-2, 0, -3), Vector3(8, 0, -9),
+	Vector3(14, 0, -4), Vector3(-12, 0, 2), Vector3(-1, 0, 2), Vector3(-9, 0, 8), Vector3(3, 0, 9), Vector3(14, 0, 9), Vector3(-14, 0, 10)]
+
+## Every piece of real scenery: [kind, x, z, yaw, base_y (optional: on a counter / cabinet)]
+const LAYOUT := [
+	# Living room: chairs along the west wall, lamps in the corners, plants, TVs and speakers, moving boxes.
+	[CHAIR, -16.4, -7.0, -90.0], [CHAIR, -16.4, -6.2, -90.0], [CHAIR, -16.4, -5.4, -90.0], [CHAIR, -15.4, -4.4, 180.0],
+	[LAMP, -16.5, -8.3, 0.0], [LAMP, -7.6, -12.5, 0.0], [LAMP, -7.6, -1.6, 0.0], [LAMP, -16.5, -1.6, 0.0], [LAMP, -9.0, -12.5, 0.0],
+	[PLANT, -14.3, -1.6, 0.0], [PLANT, -9.7, -1.6, 0.0], [PLANT, -7.6, -4.0, 0.0], [PLANT, -7.6, -9.6, 0.0],
+	[TV, -12.0, -12.55, 0.0, CAB_TOP], [TV, -9.6, -10.9, 20.0], [TV, -10.5, -10.6, -15.0],
+	[SPEAKER, -13.5, -12.55, 0.0], [SPEAKER, -10.5, -12.55, 0.0], [SPEAKER, -8.3, -12.5, 0.0],
+	[BOX, -15.8, -3.2, 10.0], [BOX, -15.1, -2.9, -20.0], [BOX, -15.6, -2.4, 40.0],
+	# Bathroom.
+	[TOILET, -16.45, -10.5, -90.0], [PLANT, -13.5, -12.5, 0.0], [BIN, -16.5, -9.55, 0.0],
+	# Kitchen: stoves and a row of fridges on the back wall, microwaves on the counters, table and chairs.
+	[STOVE, -3.95, -12.5, 0.0], [STOVE, -3.05, -12.5, 0.0], [FRIDGE, 0.05, -12.6, 0.0], [FRIDGE, 0.95, -12.6, 0.0], [FRIDGE, 1.85, -12.6, 0.0],
+	[MICROWAVE, -6.0, -12.5, 0.0, COUNTER_TOP], [MICROWAVE, -5.2, -12.5, 0.0, COUNTER_TOP], [MICROWAVE, -1.5, -12.5, 0.0, COUNTER_TOP],
+	[CHAIR, -2.6, -5.55, 0.0], [CHAIR, -1.4, -5.55, 0.0], [CHAIR, -2.6, -7.45, 180.0], [CHAIR, -1.4, -7.45, 180.0],
+	[CHAIR, -3.45, -6.5, -90.0], [CHAIR, -0.55, -6.5, 90.0],
+	[BIN, -6.4, -2.0, 0.0], [BIN, -5.75, -1.9, 0.0], [PLANT, 2.4, -1.8, 0.0], [BIN, 2.5, -10.6, 0.0],
+	# Garage: boxes in front of the shelves, barrels, tires, buckets, cones, washers, bins, junk.
+	[BOX, 4.6, -11.6, 0.0], [BOX, 5.25, -11.55, 15.0], [BOX, 5.9, -11.65, -10.0], [BOX, 4.9, -10.9, 30.0],
+	[BOX, 5.65, -10.85, 0.0], [BOX, 6.5, -10.95, -25.0], [BOX, 7.4, -11.6, 5.0],
+	[BARREL, 15.9, -12.1, 0.0], [BARREL, 15.9, -11.3, 0.0], [BARREL, 15.15, -12.15, 0.0], [BARREL, 15.95, -10.5, 0.0],
+	[TIRE, 8.6, -11.7, 0.0], [TIRE, 9.25, -11.7, 0.0], [TIRE, 8.7, -10.95, 80.0], [TIRE, 9.6, -10.9, 95.0],
+	[BUCKET, 4.4, -3.0, 0.0], [BUCKET, 4.9, -2.6, 30.0], [BUCKET, 4.3, -2.2, 0.0], [BUCKET, 5.4, -3.3, 60.0],
+	[CONE, 15.6, -3.0, 0.0], [CONE, 15.95, -2.2, 0.0], [CONE, 15.2, -2.35, 0.0],
+	[WASHER, 15.9, -7.6, -90.0], [WASHER, 15.9, -6.7, -90.0], [BIN, 15.9, -5.3, 0.0], [BIN, 15.9, -4.6, 0.0],
+	[TOILET, 7.8, -4.0, 160.0], [LAMP, 4.0, -9.2, 0.0], [CHAIR, 8.7, -3.3, 30.0],
+	# Patio: grills, loungers, the patio set, plants.
+	[GRILL, 0.6, 0.8, 0.0], [GRILL, 1.7, 0.7, 0.0], [GRILL, 2.5, 1.8, 0.0],
+	[LOUNGER, -15.5, 2.6, 0.0], [LOUNGER, -14.3, 2.6, 0.0], [LOUNGER, -13.1, 2.6, 0.0],
+	[CHAIR, -6.6, 0.8, 0.0], [CHAIR, -5.4, 0.8, 0.0], [CHAIR, -6.6, 2.6, 180.0], [CHAIR, -5.4, 2.6, 180.0],
+	[PLANT, -9.4, -0.2, 0.0], [PLANT, -8.6, -0.2, 0.0], [PLANT, -16.4, -0.2, 0.0], [GNOME, -10.2, 3.6, 20.0], [BIN, 2.6, 3.5, 0.0],
+	# Yard: the gnome garden, buckets by the hose, cones on the driveway, bins at the curb.
+	[GNOME, -11.0, 8.2, 10.0], [GNOME, -10.1, 9.6, -25.0], [GNOME, -9.2, 8.4, 5.0], [GNOME, -8.3, 9.8, 30.0],
+	[GNOME, -7.4, 8.3, -10.0], [GNOME, -10.7, 10.6, 15.0], [GNOME, -7.8, 10.7, -30.0], [GNOME, -9.2, 11.2, 0.0],
+	[PLANT, -2.6, 6.2, 0.0], [PLANT, -1.9, 6.6, 0.0], [BUCKET, 2.8, 9.5, 0.0], [BUCKET, 3.3, 9.9, 40.0],
+	[CONE, 5.4, 4.0, 0.0], [CONE, 5.4, 7.0, 0.0], [CONE, 5.4, 10.0, 0.0],
+	[BIN, 15.8, 11.7, 0.0], [BIN, 15.05, 11.8, 0.0], [BIN, 16.0, 10.9, 0.0],
+]
+
+const CARPET := Color(0.62, 0.48, 0.42)
+const TILE := Color(0.86, 0.86, 0.82)
+const CONCRETE := Color(0.6, 0.6, 0.62)
+const BATH_TILE := Color(0.7, 0.82, 0.88)
+const STONE := Color(0.7, 0.67, 0.62)
+const DRIVE := Color(0.42, 0.42, 0.44)
+const COUNTER := Color(0.82, 0.8, 0.76)
+const SOIL := Color(0.38, 0.27, 0.18)
+const BALL := Color(0.8, 0.95, 0.25)
+
+# ---------------------------------------------------------------- server state
+var found: Array = []          # tagged props this round (they help hunt)
+var _disg := {}                # pid -> kind index (disguised props)
+var _locked := {}              # pid -> true
+var _orig_shape := {}          # pid -> [Shape3D, Vector3]
+var _taunt_t := {}             # pid -> seconds to the next forced taunt
+var _last_taunt := {}          # pid -> _now of the last taunt
+var _use_cd := {}
+var _scrape_cd := {}
+var _miss := {}                # pid -> wrong grabs this round
+var _raw_b := {}               # pid -> last raw buttons seen (edge detection)
+var _decoys: Array = []        # eids of the real scenery
+var _balls: Array = []
+var _noises: Array = []        # [{pos, t}] recent taunts / scrapes / squeaks (bot hunters listen)
+var _bs := {}                  # bot brains
+var _slots := {}               # pid -> slot pos (bot props)
+var _play_t := 0.0
+var _released := false
+var _st_t := 0.0
+var _now := 0.0
+var _shot_bots: Array = []
+var _shot_t := 0.0
+var _headstart := HEADSTART
+# results
+var tags_by := {}
+var survived := {}
+var wrong_by := {}
+var taunts_by := {}
+var hit_by := {}
+var _side := {"it": 0, "crowd": 0}
+
+# ---------------------------------------------------------------- client state
+var _cl := {}
+var _blind: CanvasLayer = null
+var _blind_lbl: Label = null
+var _cones := {}
+var _tag_hidden := {}
+var _looks := {}               # pid -> [kind, holder]
+var _me_arrow: MeshInstance3D = null
+var _cam_round := -1
+var _was_hiding := false
+var _streams := {}
+var _sfx_players: Array = []
+var _sfx_i := 0
+
+
+func _init() -> void:
+	super._init()
+	round_time = ROUND_TIME
+	cam_dist = 8.0
+	cam_pitch = -42.0
+	spawn_center = Vector3(0, 1.0, 6.0)
+	kill_y = -6.0
+
+
+# ================================================================== the level (every peer)
+
+func build_static() -> void:
+	Build.box(self, Vector3(X1 - X0 + 6.0, 1, ZY - ZB + 6.0), Vector3(0, -0.55, 0), GRASS)
+	Build.surround(self, Vector3(0, 0, 0), Vector2(X1 + 0.5, ZY + 0.5), 41, "swe")
+	# Floors (top at y = 0)
+	Build.box(self, Vector3(10.0, 0.1, 12.0), Vector3(-12.0, -0.05, -7.0), CARPET)
+	Build.box(self, Vector3(4.0, 0.12, 4.0), Vector3(-15.0, -0.04, -11.0), BATH_TILE)
+	Build.box(self, Vector3(10.0, 0.1, 12.0), Vector3(-2.0, -0.05, -7.0), TILE)
+	Build.box(self, Vector3(14.0, 0.1, 12.0), Vector3(10.0, -0.05, -7.0), CONCRETE)
+	Build.box(self, Vector3(20.0, 0.1, 5.0), Vector3(-7.0, -0.05, 1.5), STONE)
+	Build.box(self, Vector3(8.0, 0.1, 14.0), Vector3(10.0, -0.05, 6.0), DRIVE)
+	_build_walls()
+	_build_fixtures()
+	_build_yard()
+	Build.paint(self, "COUNT HERE", Vector3(9.0, 0.03, COUNT_Z - 1.6), 64, WHITE)
+
+
+func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, fallback := Color(0, 0, 0, 0), stretch := false) -> void:
+	if Build.model(self, name, pos, fit, yaw, stretch) == null and not Net.dedicated and fallback.a > 0.0:
+		Build.box(self, fit, pos + Vector3(0, fit.y * 0.5, 0), fallback, Vector3.ZERO, false)
+
+
+func _build_walls() -> void:
+	# Back and side walls solid; the front wall (toward the yard and the usual camera) see-through.
+	Build.wall(self, X0, ZB, X1, ZB, 0.0, H, WALL, 0.2)
+	Build.wall(self, X0, ZB, X0, ZF, 0.0, H, WALL, 0.2)
+	Build.wall(self, X1, ZB, X1, ZF, 0.0, H, WALL, 0.2)
+	for seg in [[X0, -13.5], [-10.5, -3.5], [-0.5, 6.5], [13.5, X1]]:
+		Build.wall(self, seg[0], ZF, seg[1], ZF, 0.0, H, WALL_SEE, 0.2)
+	# Interior walls with doorways (z -8..-6).
+	for x in [-7.0, 3.0]:
+		Build.wall(self, x, ZB, x, -8.0, 0.0, H, WALL, 0.2)
+		Build.wall(self, x, -6.0, x, ZF, 0.0, H, WALL, 0.2)
+	# Bathroom in the living room's back corner (door at the corner).
+	Build.wall(self, X0, -9.0, -14.6, -9.0, 0.0, H, WALL, 0.2)
+	Build.wall(self, -13.0, ZB, -13.0, -9.0, 0.0, H, WALL, 0.2)
+	# Nobody climbs out: player-only barriers over the walls and fences.
+	Build.barrier(self, Vector3(X1 - X0, 6.0, 0.3), Vector3(0, 3.0, ZB))
+	Build.barrier(self, Vector3(X1 - X0, 6.0, 0.3), Vector3(0, 3.0, ZY))
+	for sx in [X0, X1]:
+		Build.barrier(self, Vector3(0.3, 6.0, ZY - ZB), Vector3(sx, 3.0, (ZY + ZB) * 0.5))
+		Build.fence_wall(self, Vector3(0.2, 1.4, ZY - ZF), Vector3(sx, 0.7, (ZY + ZF) * 0.5))
+	Build.fence_wall(self, Vector3(X1 - X0, 1.4, 0.2), Vector3(0, 0.7, ZY))
+	Build.board(self, "GARAGE", Vector3(15.0, 0, -0.4), 0.0, 30)
+
+
+func _build_fixtures() -> void:
+	# Living room: TV cabinet, sofa facing it, rug, bookcase.
+	_deco("furniture/cabinetTelevision", Vector3(-12.0, 0, -12.6), Vector3(2.0, 0, 0), 0.0, WOOD)
+	Build.collider(self, Vector3(2.0, CAB_TOP, 0.62), Vector3(-12.0, CAB_TOP * 0.5, -12.6))
+	_deco("furniture/loungeSofaLong", Vector3(-12.0, 0, -6.6), Vector3(3.0, 0, 0), 180.0, Color(0.4, 0.55, 0.7))
+	Build.collider(self, Vector3(3.0, 0.9, 1.1), Vector3(-12.0, 0.45, -6.6))
+	_deco("furniture/rugRectangle", Vector3(-12.0, 0.01, -9.4), Vector3(3.4, 0, 0))
+	_deco("furniture/bookcaseOpen", Vector3(-16.6, 0, -11.6), Vector3(0, 2.0, 0), -90.0, WOOD)
+	Build.collider(self, Vector3(0.6, 2.0, 1.0), Vector3(-16.6, 1.0, -11.6))
+	# Bathroom: tub.
+	_deco("furniture/bathtub", Vector3(-15.0, 0, -12.4), Vector3(2.2, 0, 0), 0.0, WHITE)
+	Build.collider(self, Vector3(2.2, 0.8, 1.05), Vector3(-15.0, 0.4, -12.4))
+	# Kitchen: counters on the back wall, the table.
+	for c in [[-6.6, -4.45], [-2.55, -0.45]]:
+		var w: float = c[1] - c[0]
+		Build.box(self, Vector3(w, COUNTER_TOP, 0.9), Vector3((c[0] + c[1]) * 0.5, COUNTER_TOP * 0.5, -12.5), COUNTER)
+	_deco("furniture/table", KITCHEN_TABLE, Vector3(2.0, 0, 0), 0.0, WOOD)
+	Build.collider(self, Vector3(2.0, 0.78, 1.05), KITCHEN_TABLE + Vector3(0, 0.39, 0))
+	# Garage: shelves, the car, a workbench.
+	Build.box(self, Vector3(5.0, 2.0, 0.5), Vector3(6.0, 1.0, -12.7), DARK_WOOD)
+	for y in [0.6, 1.3]:
+		Build.box(self, Vector3(5.0, 0.06, 0.55), Vector3(6.0, y, -12.4), WOOD, Vector3.ZERO, false)
+	_deco("car/sedan", Vector3(11.5, 0, -7.2), Vector3(0, 0, 4.2), 0.0, Color(0.7, 0.2, 0.2))
+	Build.collider(self, Vector3(1.9, 1.4, 4.2), Vector3(11.5, 0.7, -7.2))
+	Build.box(self, Vector3(2.4, 0.9, 0.8), Vector3(12.2, 0.45, -12.5), WOOD)
+	# Patio: umbrella table.
+	_deco("furniture/tableRound", PATIO_TABLE, Vector3(1.4, 0, 0), 0.0, WOOD)
+	Build.collider(self, Vector3(1.2, 0.75, 1.2), PATIO_TABLE + Vector3(0, 0.38, 0))
+	Build.cyl(self, 0.05, 2.4, PATIO_TABLE + Vector3(0, 1.2, 0), WHITE, Vector3.ZERO, false)
+	Build.cyl(self, 1.5, 0.1, PATIO_TABLE + Vector3(0, 2.4, 0), Color(0.95, 0.4, 0.3), Vector3.ZERO, false)
+
+
+func _build_yard() -> void:
+	Build.box(self, Vector3(5.6, 0.08, 4.4), Vector3(-9.2, -0.02, 9.6), SOIL, Vector3.ZERO, false)
+	for f in [[-11.6, 7.6, "nature/flower_redA"], [-6.9, 7.8, "nature/flower_yellowA"], [-6.9, 11.4, "nature/flower_purpleA"], [-11.6, 11.5, "nature/flower_yellowA"]]:
+		_deco(str(f[2]), Vector3(f[0], 0, f[1]), Vector3(0, 0.5, 0))
+	Build.board(self, "GNOME GARDEN", Vector3(-9.2, 0, 7.0), 0.0, 30)
+	_deco("nature/tree_oak", Vector3(-14.5, 0, 10.0), Vector3(0, 6.0, 0), 0.0, Color(0.3, 0.55, 0.25))
+	Build.cyl(self, 0.35, 3.0, Vector3(-14.5, 1.5, 10.0), DARK_WOOD, Vector3.ZERO, true).visible = false
+	for b in [[-3.5, 11.9], [-1.5, 12.0], [0.5, 11.9]]:
+		_deco("nature/plant_bushLarge", Vector3(b[0], 0, b[1]), Vector3(1.6, 1.2, 1.4), 0.0, Color(0.25, 0.5, 0.22))
+		Build.collider(self, Vector3(1.5, 1.1, 1.2), Vector3(b[0], 0.55, b[1]))
+	_deco("survival/bucket", BALLS_AT + Vector3(1.0, 0, 0.4), Vector3(0, 0.5, 0))
+	Build.paint(self, "BALLS", BALLS_AT + Vector3(0, 0.03, 0.9), 44, WHITE)
+
+
+# ================================================================== helpers (both sides)
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+static func room_of(p: Vector3) -> String:
+	if p.z >= ZF:
+		return "yard"
+	if p.x < -7.0:
+		return "bath" if p.x < -13.0 and p.z < -9.0 else "living"
+	return "kitchen" if p.x < 3.0 else "garage"
+
+
+func _player(pid: int):
+	var p = game.players_by_peer.get(pid)
+	return p if p != null and is_instance_valid(p) else null
+
+
+func _nm(pid: int) -> String:
+	var p = _player(pid)
+	return str(p.pname) if p != null else pname_of(pid)
+
+
+func _names(ids: Array) -> String:
+	var n: Array = []
+	for pid in ids:
+		n.append(_nm(pid))
+	return ", ".join(PackedStringArray(n))
+
+
+func _present_its() -> Array:
+	return _its.filter(func(x): return _player(x) != null)
+
+
+func is_hunter(pid: int) -> bool:
+	return is_it(pid) or found.has(pid)
+
+
+func _props() -> Array:
+	var out: Array = []
+	for p in players():
+		if not is_hunter(p.peer_id):
+			out.append(p)
+	return out
+
+
+func _hunters() -> Array:
+	var out: Array = []
+	for p in players():
+		if is_hunter(p.peer_id):
+			out.append(p)
+	return out
+
+
+func hiding() -> bool:
+	return phase == "countdown" or (phase == "play" and not _released)
+
+
+static func kind_of(e) -> int:
+	var d = e.get("data")
+	if d is Dictionary and (d as Dictionary).has("kind"):
+		return int(d["kind"])
+	return -1
+
+
+func _arg(name: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a == "--" + name:
+			return "1"
+		if a.begins_with("--" + name + "="):
+			return a.substr(name.length() + 3)
+	return ""
+
+
+func _fx_all(method: String, args: Array) -> void:
+	if not Net.dedicated:
+		callv(method, args)
+	for pid in Net.players.keys():
+		if pid != 1:
+			callv("rpc_id", [pid, method] + args)
+
+
+func _count_spot(k: int) -> Vector3:
+	var xs: Array = COUNT_X[clampi(_its.size(), 1, 2) - 1]
+	return Vector3(xs[mini(k, xs.size() - 1)], 0.95, COUNT_Z)
+
+
+func _prop_spot(i: int) -> Vector3:
+	return Vector3(-4.0 + (i % 6) * 1.6, 1.0, 5.2 + float(i / 6 % 2) * 1.6)
+
+
+## What {use} would copy from pos looking along aim: the best real-scenery object in reach (or null).
+## Horizontal aim only (the orbit camera looks down a lot). Both sides (the client shows the prompt).
+func use_target(pos: Vector3, aim: Vector3):
+	var chest := pos + Vector3.UP * 0.3
+	var af := Vector3(aim.x, 0, aim.z)
+	if af.length() < 0.05:
+		return null
+	af = af.normalized()
+	var best = null
+	var bs := INF
+	for e in game.entities.values():
+		if not is_instance_valid(e) or kind_of(e) < 0:
+			continue
+		var to: Vector3 = e.global_position - chest
+		var flat := Vector3(to.x, 0, to.z)
+		var d := flat.length()
+		if d > USE_R or absf(to.y) > 2.5:
+			continue
+		var ang := 0.0 if d < 0.05 else af.angle_to(flat / d)
+		if ang > deg_to_rad(USE_ANG) and d > 1.3:
+			continue
+		var sc := ang * 3.0 + d * 0.25
+		if sc < bs:
+			bs = sc
+			best = e
+	return best
+
+
+# ================================================================== round machine hooks
+
+func server_start() -> void:
+	match Net.lab:
+		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide": _lab_bots(1)
+		"ph_taunt": _lab_bots(2)
+		"ph_match": _lab_bots(7)
+	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt"]:
+		_headstart = 3.0
+	if _arg("ph-headstart") != "":
+		_headstart = float(_arg("ph-headstart"))
+	if Net.lab == "ph_hide":
+		round_time = _headstart + 25.0
+	elif Net.lab == "ph_taunt":
+		round_time = _headstart + 66.0
+	super.server_start()
+	if Net.short_rounds:
+		_headstart = minf(_headstart, round_time * 0.3)
+	var n := int(_arg("ph-bots"))
+	for k in n:
+		var pid := 950 + k
+		game.spawn("player", _prop_spot(k + 1), {"peer": pid, "name": "Kid%d" % (k + 1), "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+		_shot_bots.append(pid)
+
+
+func _lab_bots(n: int) -> void:
+	for k in n:
+		var pid := 900 + k
+		game.spawn("player", _prop_spot(k + 1), {"peer": pid, "name": "Bot" + "ABCDEFGHIJK"[k], "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+		_bots.append(pid)
+
+
+func _forced_its() -> Array:
+	match Net.lab:
+		"ph_wrong", "ph_tag": return [1]
+		"ph_disguise", "ph_hide": return [900]
+		"ph_taunt": return [901]
+	match _arg("ph-it"):
+		"host": return [1]
+		"bots": return _shot_bots.slice(0, 1)
+		"client":
+			for pid in everyone():
+				if pid != 1 and not _shot_bots.has(pid):
+					return [pid]
+	return []
+
+
+func _pick_its() -> void:
+	super._pick_its()
+	var f := _forced_its()
+	if not f.is_empty():
+		var other: Array = _its.filter(func(x): return not f.has(x))
+		_its = f if _its.size() < 2 or other.is_empty() else [f[0], other[0]]
+
+
+## The clock ran out: every prop still unfound wins the round.
+func timeout_winners() -> Array:
+	var out: Array = []
+	for p in _props():
+		out.append(p.peer_id)
+	return out
+
+
+func round_spawn(pid: int, i: int) -> Vector3:
+	var k := _its.find(pid)
+	if k >= 0:
+		return _count_spot(k)
+	return _prop_spot(i)
+
+
+func spawn_point(pid: int, idx: int) -> Vector3:
+	return round_spawn(pid, idx)
+
+
+func on_player_spawned(p) -> void:
+	if _released and phase == "play" and not is_it(p.peer_id) and not found.has(p.peer_id):
+		found.append(p.peer_id)   # joined mid-hunt: help hunt
+	respawn(p, round_spawn(p.peer_id, players().size()))
+
+
+func on_player_fell(p) -> void:
+	respawn(p, _prop_spot(randi() % 12))
+
+
+func on_prop_fell(prop) -> void:
+	if _balls.has(prop.eid):
+		reset_prop(prop, BALLS_AT + Vector3(randf_range(-0.6, 0.6), 0.4, randf_range(-0.4, 0.4)))
+
+
+func setup_round(_n: int) -> void:
+	for p in players():
+		_undisguise(p)
+	found.clear()
+	_disg.clear()
+	_locked.clear()
+	_taunt_t.clear()
+	_last_taunt.clear()
+	_use_cd.clear()
+	_scrape_cd.clear()
+	_miss.clear()
+	_noises.clear()
+	_bs.clear()
+	_slots.clear()
+	_play_t = 0.0
+	_released = false
+	_reset_scenery()
+	_broadcast_state()
+
+
+## Real scenery back where it belongs (spawned once; missing pieces respawn).
+func _reset_scenery() -> void:
+	var live: Array = []
+	for i in LAYOUT.size():
+		var row: Array = LAYOUT[i]
+		var k: int = row[0]
+		var kd: Dictionary = KINDS[k]
+		var size: Vector3 = kd["size"]
+		var base: float = float(row[4]) if row.size() > 4 else 0.0
+		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(float(row[3]))), Vector3(row[1], base + size.y * 0.5 + 0.02, row[2]))
+		var e = game.entities.get(_decoys[i]) if i < _decoys.size() else null
+		if e == null or not is_instance_valid(e):
+			var d := {"name": kd["label"], "kind": k, "mass": kd["mass"], "fragility": 0.0, "friction": 0.9,
+				"damp": 0.4, "adamp": 1.5, "bounce": 0.0}
+			if kd.has("model"):
+				d["parts"] = [{"shape": "box", "size": size, "color": Color(0.7, 0.7, 0.7)}]
+				d["model"] = kd["model"]
+				d["model_uniform"] = true
+			else:
+				d["parts"] = kd["parts"]
+			e = game.spawn("prop", xf, d)
+			e.set_meta("decoy", true)
+		else:
+			e.global_transform = xf
+			e.linear_velocity = Vector3.ZERO
+			e.angular_velocity = Vector3.ZERO
+			e.last_v = Vector3.ZERO
+		live.append(e.eid)
+	_decoys = live
+	var bl: Array = []
+	for i in N_BALLS:
+		var b = game.entities.get(_balls[i]) if i < _balls.size() else null
+		var at := BALLS_AT + Vector3(-0.9 + (i % 3) * 0.45, 0.2, -0.3 + (i / 3) * 0.45)
+		if b == null or not is_instance_valid(b):
+			b = game.spawn("prop", at, {"name": "Tennis ball", "parts": [{"shape": "sphere", "radius": 0.12, "color": BALL}],
+				"mass": 0.6, "fragility": 0.0, "bounce": 0.55, "ball": true})
+		else:
+			reset_prop(b, at)
+		bl.append(b.eid)
+	_balls = bl
+
+
+## Round 1 of the base class picks the hunter before anyone has spawned: pick once people are here.
+func _ensure_its() -> void:
+	if phase == "done" or phase == "post":
+		return
+	if _its.is_empty() and everyone().size() >= 2:
+		if _arg("ph-it") == "client" and _forced_its().is_empty():
+			return   # (debug) wait for the screenshot client
+		_pick_its()
+		var i := 0
+		for p in players():
+			respawn(p, round_spawn(p.peer_id, i) + Vector3.UP * 0.3)
+			i += 1
+		game.announce("HUNTER: " + _names(_its), true)
+	elif phase == "play" and not _its.is_empty() and _present_its().is_empty() and not Net.lab.begins_with("ph_"):
+		end_round(timeout_winners())   # the hunter left
+
+
+func server_tick(dt: float) -> void:
+	_now += dt
+	_ensure_its()
+	if _arg("ph-auto") != "" and (phase == "countdown" or phase == "play") and not _released and not _its.is_empty():
+		var want := -1
+		for k in KINDS.size():
+			if KINDS[k]["id"] == _arg("ph-kind"):
+				want = k
+		for p in _props():
+			if not _disg.has(p.peer_id):
+				auto_hide(p, want)
+	super.server_tick(dt)
+	_st_t -= dt
+	if _st_t <= 0.0:
+		_st_t = 0.1
+		_broadcast_state()
+
+
+func _drive_bots(dt: float) -> void:
+	super._drive_bots(dt)
+	if phase != "done":
+		_shot_t += dt
+		for pid in _shot_bots:
+			game.inputs[pid] = bot_input(pid, _shot_t)
+		if not _shot_bots.is_empty() and _arg("ph-host-bot") != "":
+			game.inputs[1] = bot_input(1, _shot_t)
+		_lab_drive(dt)
+	_hold_hunters()
+	_filter_inputs(dt)
+
+
+## While props hide, hunters can't move or press anything and stay on the counting spot.
+func _hold_hunters() -> void:
+	if not hiding():
+		return
+	for k in _its.size():
+		var p = _player(_its[k])
+		if p == null:
+			continue
+		game.inputs[p.peer_id] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 0, "_f": true}
+		var spot := _count_spot(k)
+		if p.grab_target != null:
+			p._release()
+		if _flat(p.global_position, spot) > 0.35 or p.global_position.y > 2.0:
+			respawn(p, spot)
+		p.facing = Vector3(0, 0, 1)
+
+
+## Every player's buttons pass through here before player.gd sees them. Props: {use} disguises, {grab}
+## locks, {slap} taunts; none of them reach player.gd (props never grab or slap). Movement is scaled by
+## what you are. Hunters: no empty-handed slap (it would be a free, penalty-free test).
+func _filter_inputs(_dt: float) -> void:
+	if phase == "done":
+		return
+	for p in players():
+		var pid: int = p.peer_id
+		var inp: Dictionary = game.inputs.get(pid, {})
+		if inp.is_empty():
+			continue
+		var fresh := not inp.has("_f")
+		var b: int = int(inp.get("b", 0))
+		var raw: int = b if fresh else int(_raw_b.get(pid, 0))
+		var pressed := (raw & ~int(_raw_b.get(pid, 0))) if fresh else 0
+		_raw_b[pid] = raw
+		var out := inp.duplicate()
+		out["_f"] = true
+		if is_hunter(pid):
+			if p.grab_target == null:
+				b &= ~4
+			out["b"] = b
+			game.inputs[pid] = out
+			continue
+		if phase == "play" or phase == "countdown":
+			if pressed & 8:
+				_try_disguise(p)
+			if (pressed & 2) and _disg.has(pid):
+				_set_lock(p, not _locked.has(pid))
+			if (pressed & 4) and _released and _now - float(_last_taunt.get(pid, -99.0)) > TAUNT_MIN_GAP:
+				_taunt(p, true)
+		b &= ~(2 | 4 | 8)
+		var m: Vector2 = inp.get("m", Vector2.ZERO)
+		if _disg.has(pid):
+			var kd: Dictionary = KINDS[_disg[pid]]
+			m *= float(kd["speed"])
+			if float(kd["speed"]) < 0.7:
+				b &= ~1   # fridges don't jump
+		if _locked.has(pid):
+			m = Vector2.ZERO
+			b &= ~(1 | 16)
+			if p.grab_target != null:
+				p._release()
+		out["m"] = m
+		out["b"] = b
+		game.inputs[pid] = out
+
+
+func _try_disguise(p) -> void:
+	var pid: int = p.peer_id
+	if _now < float(_use_cd.get(pid, 0.0)) or p.knocked > 0.0:
+		return
+	var aim: Vector3 = p.aim if p.aim.length() > 0.1 else p.facing
+	var t = use_target(p.global_position, aim)
+	if t == null:
+		return
+	_use_cd[pid] = _now + USE_CD
+	_disguise(p, kind_of(t), t)
+
+
+func _shape_of(p) -> CollisionShape3D:
+	for c in p.get_children():
+		if c is CollisionShape3D:
+			return c
+	return null
+
+
+func _disguise(p, k: int, src = null) -> void:
+	var pid: int = p.peer_id
+	var cs := _shape_of(p)
+	if cs == null:
+		return
+	if not _orig_shape.has(pid):
+		_orig_shape[pid] = [cs.shape, cs.position]
+	var size: Vector3 = KINDS[k]["size"]
+	var bs := BoxShape3D.new()
+	bs.size = size * Vector3(0.95, 1.0, 0.95)
+	cs.shape = bs
+	cs.position = Vector3(0, -0.85 + size.y * 0.5, 0)
+	var was: bool = _disg.has(pid)
+	_disg[pid] = k
+	if src != null and is_instance_valid(src):
+		var f: Vector3 = -src.global_basis.z
+		f.y = 0.0
+		if f.length() > 0.1:
+			f = f.normalized()
+			p.facing = f
+			p.global_basis = Basis(Vector3.UP, atan2(-f.x, -f.z))
+			p.angular_velocity = Vector3.ZERO
+	if _locked.has(pid):
+		_set_lock(p, false)
+	_sound("poof", p.global_position, 0.8, 1.3)
+	_fx_all("_c_puff", [p.global_position, "poof"])
+	if not was:
+		_taunt_t[pid] = randf_range(8.0, TAUNT_T)
+	lab_m["disguises"] = int(lab_m.get("disguises", 0)) + 1
+	_broadcast_state()
+
+
+func _undisguise(p) -> void:
+	var pid: int = p.peer_id
+	var cs := _shape_of(p)
+	if cs != null and _orig_shape.has(pid):
+		cs.shape = _orig_shape[pid][0]
+		cs.position = _orig_shape[pid][1]
+	_disg.erase(pid)
+	_set_lock(p, false)
+
+
+func _set_lock(p, on: bool) -> void:
+	var pid: int = p.peer_id
+	if on:
+		_locked[pid] = true
+		p.angular_velocity = Vector3.ZERO
+		p.global_basis = Basis(Vector3.UP, p.global_rotation.y)
+	else:
+		_locked.erase(pid)
+	p.axis_lock_angular_x = on
+	p.axis_lock_angular_y = on
+	p.axis_lock_angular_z = on
+
+
+func end_round(winners: Array) -> void:
+	if phase != "play":
+		return
+	var it_won := not winners.is_empty() and is_it(winners[0])
+	_side["it" if it_won else "crowd"] += 1
+	for pid in winners:
+		if not is_it(pid):
+			survived[pid] = survived.get(pid, 0) + 1
+	super.end_round(winners)
+	_lab_round_end(winners, it_won)
+
+
+# ================================================================== the game (server)
+
+func round_tick(dt: float) -> void:
+	_play_t += dt
+	if not _released and _play_t >= _headstart:
+		_released = true
+		game.announce("READY OR NOT... THE HUNT IS ON!", true)
+		for p in _hunters():
+			_sound("jingle", p.global_position, 1.2, 0.8)
+		for p in _props():
+			if not _taunt_t.has(p.peer_id):
+				_taunt_t[p.peer_id] = randf_range(8.0, TAUNT_T)
+	if _released:
+		_tick_checks()
+		_tick_taunts(dt)
+		_tick_scrapes(dt)
+		_tick_balls()
+	_lab_measure(dt)
+	if phase == "play" and _released and _props().is_empty() and not _present_its().is_empty():
+		game.announce("EVERY PROP FOUND!", true)
+		end_round(_present_its())
+
+
+## A hunter holding something: a prop-player is tagged, real scenery buzzes and stuns the hunter.
+func _tick_checks() -> void:
+	for h in _hunters():
+		var t = h.grab_target
+		if t == null or not is_instance_valid(t):
+			continue
+		if t.has_meta("is_player"):
+			var tid: int = int(t.peer_id)
+			if not is_hunter(tid):
+				h._release()
+				_tag(tid, h.peer_id)
+		elif t.has_meta("decoy"):
+			_wrong(h, t)
+
+
+func _wrong(h, t) -> void:
+	var pid: int = h.peer_id
+	var n: int = int(_miss.get(pid, 0))
+	_miss[pid] = n + 1
+	wrong_by[pid] = wrong_by.get(pid, 0) + 1
+	var stun := minf(STUN_BASE + STUN_STEP * n, STUN_MAX)
+	h.knock(stun)   # (knock lets go of it too)
+	_play_sfx("buzz", t.global_position + Vector3.UP * 0.5, 1.0)
+	_fx_all("_c_puff", [t.global_position + Vector3.UP * 0.4, "dust"])
+	_tell(pid, "JUST A %s. Stunned %.1f s" % [str(KINDS[kind_of(t)]["label"]).to_upper(), stun])
+	lab_m["wrong"] = int(lab_m.get("wrong", 0)) + 1
+	lab_m["last_stun"] = stun
+
+
+func _tag(pid: int, by: int) -> void:
+	if found.has(pid):
+		return
+	found.append(pid)
+	tags_by[by] = tags_by.get(by, 0) + 1
+	var p = _player(pid)
+	if p != null:
+		var was: int = int(_disg.get(pid, -1))
+		_undisguise(p)
+		p.knock(0.6)
+		p.apply_central_impulse(Vector3.UP * 3.0 * p.mass)
+		_play_sfx("ding", p.global_position + Vector3.UP, 1.0)
+		_fx_all("_c_puff", [p.global_position + Vector3.UP * 0.6, "tag"])
+		var what: String = (" (the %s)" % str(KINDS[was]["label"]).to_lower()) if was >= 0 else ""
+		var left := _props().size()
+		game.announce("FOUND %s%s! (by %s)  %d still hiding" % [_nm(pid), what, _nm(by), left], left > 0)
+	_bs.erase(pid)
+	_taunt_t.erase(pid)
+	lab_m["tags"] = int(lab_m.get("tags", 0)) + 1
+	_broadcast_state()
+
+
+func _taunt_gap() -> float:
+	var alive := _props().size()
+	var total := alive + found.size()
+	if alive <= maxi(1, ceili(total * 0.25)) and total > 1 or round_left <= LATE_T:
+		return TAUNT_FAST
+	return TAUNT_T
+
+
+func _tick_taunts(dt: float) -> void:
+	var gap := _taunt_gap()
+	for p in _props():
+		var pid: int = p.peer_id
+		var t := float(_taunt_t.get(pid, gap)) - dt
+		t = minf(t, gap)   # the pace picks up the moment you're one of the last
+		if t <= 0.0:
+			_taunt(p, false)
+			t = gap
+		_taunt_t[pid] = t
+
+
+func _taunt(p, on_purpose: bool) -> void:
+	var pid: int = p.peer_id
+	var pos: Vector3 = p.global_position + Vector3.UP * 0.2
+	var s: String = TAUNTS[randi() % TAUNTS.size()]
+	_play_sfx(s, pos, randf_range(0.9, 1.15))
+	_fx_all("_c_puff", [pos + Vector3.UP * 0.4, "note"])
+	_noises.append({"pos": p.global_position, "t": _now})
+	_last_taunt[pid] = _now
+	_taunt_t[pid] = _taunt_gap()
+	if on_purpose:
+		taunts_by[pid] = taunts_by.get(pid, 0) + 1
+	var tl: Array = lab_m.get("_taunts", [])
+	tl.append([pid, snappedf(_play_t, 0.01), on_purpose])
+	lab_m["_taunts"] = tl
+
+
+## Shuffling near a hunter scrapes (sound + dust). Standing still is silent.
+func _tick_scrapes(dt: float) -> void:
+	_noises = _noises.filter(func(n): return _now - float(n["t"]) < 6.0)
+	var hs := _hunters()
+	for p in _props():
+		var pid: int = p.peer_id
+		_scrape_cd[pid] = float(_scrape_cd.get(pid, 0.0)) - dt
+		if not _disg.has(pid) or float(_scrape_cd[pid]) > 0.0:
+			continue
+		if Vector2(p.linear_velocity.x, p.linear_velocity.z).length() < SCRAPE_SPEED:
+			continue
+		var near := false
+		for h in hs:
+			if h.global_position.distance_to(p.global_position) < SCRAPE_R:
+				near = true
+		if not near:
+			continue
+		_scrape_cd[pid] = SCRAPE_CD
+		_noises.append({"pos": p.global_position, "t": _now})
+		_play_sfx("scrape", p.global_position, randf_range(0.85, 1.2))
+		_fx_all("_c_puff", [p.global_position + Vector3.DOWN * 0.7, "dust"])
+		lab_m["scrapes"] = int(lab_m.get("scrapes", 0)) + 1
+
+
+## A thrown ball that hits a prop-player: squeak, puff, and it falls over (unless locked).
+func _tick_balls() -> void:
+	for id in _balls:
+		var b = game.entities.get(id)
+		if b == null or not is_instance_valid(b) or int(b.get_meta("grabbers", 0)) > 0:
+			continue
+		if b.linear_velocity.length() < BALL_HIT_V or _now < float(b.get_meta("hit_cd", 0.0)):
+			continue
+		var by: int = int(b.get_meta("last_toucher", 0))
+		if not is_hunter(by):
+			continue
+		for p in _props():
+			if not _disg.has(p.peer_id):
+				continue
+			var size: Vector3 = KINDS[_disg[p.peer_id]]["size"]
+			var lp: Vector3 = p.global_transform.affine_inverse() * b.global_position - Vector3(0, -0.85 + size.y * 0.5, 0)
+			var half := size * 0.5 + Vector3.ONE * 0.2
+			if absf(lp.x) < half.x and absf(lp.y) < half.y and absf(lp.z) < half.z:
+				b.set_meta("hit_cd", _now + 0.6)
+				hit_by[by] = hit_by.get(by, 0) + 1
+				_play_sfx("taunt_squeak", p.global_position, 1.5)
+				_fx_all("_c_puff", [p.global_position + Vector3.UP * 0.3, "note"])
+				_noises.append({"pos": p.global_position, "t": _now})
+				if not _locked.has(p.peer_id):
+					p.knock(0.5)
+				lab_m["ball_hits"] = int(lab_m.get("ball_hits", 0)) + 1
+				break
+
+
+func round_lines() -> Array:
+	var out: Array = []
+	if hiding():
+		out.append("Hiding time: %d" % ceili(_headstart - _play_t + (_phase_t if phase == "countdown" else 0.0)))
+	out.append("Props still hidden: %d" % _props().size())
+	if not found.is_empty():
+		out.append("Found: " + _names(found))
+	return out
+
+
+func hud() -> Dictionary:
+	var d := super.hud()
+	if phase == "play" and not _released:
+		d["center"] = "HIDE!  %d" % ceili(_headstart - _play_t)
+	return d
+
+
+func extra_results() -> Array:
+	var lines: Array = ["Hunter rounds: %d   Prop rounds: %d" % [_side["it"], _side["crowd"]]]
+	award(lines, survived, "Best in show: %s (%d rounds never found)")
+	award(lines, tags_by, "Bloodhound: %s (%d tags)")
+	award(lines, taunts_by, "Show-off: %s (%d taunts on purpose)")
+	award(lines, hit_by, "Good arm: %s (%d ball hits)")
+	award(lines, wrong_by, "Hands off the lamp: %s (%d wrong grabs)", "shame")
+	return lines
+
+
+# ================================================================== sync + client side
+
+func _broadcast_state() -> void:
+	var hl := 0.0
+	if phase == "countdown":
+		hl = _headstart + _phase_t
+	elif phase == "play" and not _released:
+		hl = _headstart - _play_t
+	var tt := {}
+	for pid in _taunt_t:
+		tt[pid] = ceili(float(_taunt_t[pid]))
+	_fx_all("_c_state", [{"its": _its, "f": found, "d": _disg, "lk": _locked.keys(), "tt": tt, "hl": snappedf(hl, 0.1),
+		"hide": hiding(), "ph": phase, "n": round_n}])
+
+
+func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
+	_fx_all("_c_sound", [event, pos, size, pitch])
+
+
+func _play_sfx(name: String, pos: Vector3, pitch: float) -> void:
+	_fx_all("_c_sfx", [name, pos, pitch])
+
+
+## A one-line message on one player's screen.
+func _tell(pid: int, text: String) -> void:
+	if pid == 1 and not Net.dedicated:
+		_c_tell(text)
+	elif Net.players.has(pid) and pid != 1:
+		rpc_id(pid, "_c_tell", text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_tell(text: String) -> void:
+	if game != null and game.hud != null:
+		game.hud.announce(text, false)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _c_state(d: Dictionary) -> void:
+	_cl = d
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
+	Audio.at(event, pos, size, pitch)
+
+
+## This game's own sounds (taunts, buzzer, ding, scrape: synthesised .ogg files in this folder), loaded
+## from raw bytes so they work in content updates too.
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx(name: String, pos: Vector3, pitch: float) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	if not _streams.has(name):
+		var bytes := FileAccess.get_file_as_bytes(DIR + name + ".ogg")
+		_streams[name] = AudioStreamOggVorbis.load_from_buffer(bytes) if not bytes.is_empty() else null
+	var st = _streams[name]
+	if st == null:
+		Audio.at("poof", pos, 0.8, 1.6)
+		return
+	if _sfx_players.is_empty():
+		for k in 6:
+			var ap := AudioStreamPlayer3D.new()
+			ap.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+			ap.unit_size = 7.0
+			ap.max_distance = 45.0
+			add_child(ap)
+			_sfx_players.append(ap)
+	var ap: AudioStreamPlayer3D = _sfx_players[_sfx_i]
+	_sfx_i = (_sfx_i + 1) % _sfx_players.size()
+	ap.stream = st
+	ap.global_position = pos
+	ap.pitch_scale = pitch
+	ap.play()
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_puff(pos: Vector3, kind: String) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	var cols: Array
+	var o := {"one_shot": true, "burst": 0.95, "life": 0.9, "sphere": 0.4, "spread": 70.0, "grav": Vector3(0, -2.5, 0), "damp": 2.0}
+	match kind:
+		"note":
+			cols = [[0.0, Color(1.0, 0.95, 0.4, 1.0)], [0.5, Color(1.0, 0.5, 0.8, 0.9)], [1.0, Color(0.5, 0.8, 1.0, 0.0)]]
+			o.merge({"amount": 14, "vel": [2.0, 3.5], "scale": [0.12, 0.22], "colors": cols, "grav": Vector3(0, 1.0, 0), "life": 1.2})
+		"dust":
+			cols = [[0.0, Color(0.75, 0.68, 0.55, 0.7)], [1.0, Color(0.7, 0.65, 0.55, 0.0)]]
+			o.merge({"amount": 10, "vel": [0.8, 1.6], "scale": [0.3, 0.6], "colors": cols, "grav": Vector3(0, 0.5, 0)})
+		"poof":
+			cols = [[0.0, Color(1, 1, 1, 0.85)], [1.0, Color(0.9, 0.9, 1.0, 0.0)]]
+			o.merge({"amount": 18, "vel": [1.5, 3.0], "scale": [0.3, 0.6], "colors": cols, "grav": Vector3(0, 0.5, 0), "sphere": 0.6})
+		_:
+			cols = [[0.0, Color(1.0, 0.6, 0.15, 0.95)], [1.0, Color(1.0, 0.9, 0.4, 0.0)]]
+			o.merge({"amount": 20, "vel": [2.5, 4.5], "scale": [0.15, 0.3], "colors": cols})
+	var p := Fx.emitter(o)
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+func _my_id() -> int:
+	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+
+
+func _cl_hunter(pid: int) -> bool:
+	return (_cl.get("its", []) as Array).has(pid) or (_cl.get("f", []) as Array).has(pid)
+
+
+func _cl_kind(pid: int) -> int:
+	var d: Dictionary = _cl.get("d", {})
+	return int(d.get(pid, -1))
+
+
+func prompt_for(p) -> String:
+	if _cl.is_empty():
+		return ""
+	var pid: int = p.peer_id
+	var its: Array = _cl.get("its", [])
+	if its.is_empty() or _cl.get("ph", "") in ["post", "done"]:
+		return ""
+	var hl := ceili(float(_cl.get("hl", 0.0)))
+	var hiding_now: bool = _cl.get("hide", false)
+	if _cl_hunter(pid):
+		if its.has(pid) and hiding_now:
+			return "=Counting... %d   (no peeking)" % hl
+		if p.net_flags & 1:
+			return ""   # holding a ball: the usual throw prompt
+		var cid: int = p.net_flags >> 8
+		var c = game.entities.get(cid) if cid > 0 else null
+		var lead := "You're found: help hunt! " if not its.has(pid) else ""
+		if c != null and is_instance_valid(c):
+			var k := kind_of(c)
+			if c.has_meta("is_player"):
+				k = _cl_kind(c.peer_id)
+				if k < 0:
+					return "=%s{grab} Tag %s" % [lead, c.pname]
+			if k >= 0:
+				return "=%s{grab} Check the %s (real furniture stuns you)" % [lead, str(KINDS[k]["label"]).to_lower()]
+			return "=%s{grab} Pick up the ball, {slap} throw it at a suspect" % lead
+		return "=%sFind the fakes. Listen for taunts. {grab} checks a suspect" % lead
+	var k := _cl_kind(pid)
+	var tt: int = int((_cl.get("tt", {}) as Dictionary).get(pid, -1))
+	var taunt := ("   Taunt in %d" % tt) if tt >= 0 and not hiding_now else ""
+	var cand = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing)
+	var change := ""
+	if cand != null and kind_of(cand) != k:
+		change = "{use} Become the %s   " % str(KINDS[kind_of(cand)]["label"]).to_lower()
+	if k < 0:
+		if change != "":
+			return "=" + change + ("(%d s to hide)" % hl if hiding_now else "")
+		return "=HIDE! Look at a chair, lamp, gnome... and press {use} to become it" + ("   %d s" % hl if hiding_now else "")
+	var label := str(KINDS[k]["label"]).to_upper()
+	if (_cl.get("lk", []) as Array).has(pid):
+		return "=LOCKED: you're a %s. {grab} unlock   %s{slap} taunt%s" % [label, change, taunt]
+	return "=You're a %s. {grab} lock in place   %s{slap} taunt%s" % [label, change, taunt]
+
+
+func _process(_dt: float) -> void:
+	if game == null or Net.dedicated or _cl.is_empty():
+		return
+	var me := _my_id()
+	var its: Array = _cl.get("its", [])
+	var done: bool = _cl.get("ph", "") == "done"
+	_update_blind(its.has(me) and bool(_cl.get("hide", false)) and not done)
+	_update_tags(_cl_hunter(me) and not done and not its.is_empty())
+	_update_looks(done)
+	_update_cones(done)
+	_update_marker(me)
+	var rn: int = int(_cl.get("n", 0))
+	if rn != _cam_round and game.rig != null and not its.is_empty():
+		_cam_round = rn
+		game.rig.yaw = PI if its.has(me) else 0.0
+		game.rig.pitch = -10.0 if its.has(me) else cam_pitch
+		if its.has(me) and game.hud != null:
+			game.hud.announce("You're the HUNTER. Eyes shut... no peeking!", true)
+	var hide_now: bool = bool(_cl.get("hide", false))
+	if game.rig != null and its.has(me):
+		if hide_now:
+			game.rig.yaw = PI
+		elif _was_hiding:
+			game.rig.yaw = 0.0   # eyes open: turn around to the house
+			game.rig.pitch = cam_pitch
+	_was_hiding = hide_now
+
+
+func _update_blind(on: bool) -> void:
+	if _blind == null:
+		if not on:
+			return
+		_blind = CanvasLayer.new()
+		_blind.layer = 0
+		add_child(_blind)
+		var bg := ColorRect.new()
+		bg.color = Color(0.02, 0.02, 0.04, 1.0)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_blind.add_child(bg)
+		var box := VBoxContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.add_child(box)
+		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		box.anchor_top = 0.6
+		_blind_lbl = Label.new()
+		_blind_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_blind_lbl.add_theme_font_size_override("font_size", 64)
+		_blind_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		box.add_child(_blind_lbl)
+		var sub := Label.new()
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.add_theme_font_size_override("font_size", 26)
+		sub.add_theme_color_override("font_color", Color(0.75, 0.78, 0.9))
+		sub.text = "Eyes shut. Somewhere in that house, the furniture is moving."
+		box.add_child(sub)
+	_blind.visible = on
+	if on:
+		var hl := ceili(float(_cl.get("hl", 0.0)))
+		_blind_lbl.text = "COUNTING...  %d" % hl if hl > 0 else "READY OR NOT..."
+
+
+## Hunters never see an unfound prop's name tag (it would float over the lamp). Render layer 0 = drawn
+## by no camera; player.gd only ever changes the tag's visible/modulate, so this sticks.
+func _update_tags(i_hunt: bool) -> void:
+	var want := {}
+	if i_hunt:
+		for p in game.players_by_peer.values():
+			if is_instance_valid(p) and not _cl_hunter(p.peer_id) and p.peer_id != _my_id():
+				want[p.peer_id] = p
+	for pid in _tag_hidden.keys():
+		if not want.has(pid):
+			var l = _tag_hidden[pid]
+			if l != null and is_instance_valid(l):
+				l.layers = 1
+			_tag_hidden.erase(pid)
+	for pid in want:
+		var l = want[pid].get("_label")
+		if l is Label3D:
+			l.layers = 0
+			_tag_hidden[pid] = l
+
+
+func is_tag_hidden(pid: int) -> bool:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return false
+	var l = p.get("_label")
+	return l is Label3D and (l as Label3D).layers == 0
+
+
+## Disguised players: their body hidden, the object built under their puppet (same fit as the scenery).
+func _update_looks(done: bool) -> void:
+	var me := _my_id()
+	for p in game.players_by_peer.values():
+		if not is_instance_valid(p):
+			continue
+		var pid: int = p.peer_id
+		var want := -1 if done or _cl_hunter(pid) else _cl_kind(pid)
+		var cur: Array = _looks.get(pid, [-1, null])
+		if int(cur[0]) == want and (want < 0 or is_instance_valid(cur[1])):
+			continue
+		if cur[1] != null and is_instance_valid(cur[1]):
+			cur[1].queue_free()
+		var vis = p.get("_visual")
+		if want < 0:
+			_looks.erase(pid)
+			if vis is Node3D:
+				vis.visible = true
+			continue
+		if vis is Node3D:
+			vis.visible = false
+		_looks[pid] = [want, make_look(p, want)]
+	for pid in _looks.keys():
+		if _player(pid) == null:
+			_looks.erase(pid)
+	# Your own disguise gets a small arrow over it (on your screen only), so you can find yourself.
+	var mine = _player(me)
+	var show := mine != null and _looks.has(me)
+	if show and _me_arrow == null:
+		_me_arrow = MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.12
+		cm.bottom_radius = 0.0
+		cm.height = 0.24
+		cm.radial_segments = 4
+		_me_arrow.mesh = cm
+		var mm := StandardMaterial3D.new()
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.albedo_color = Color(1, 1, 1, 0.75)
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_me_arrow.material_override = mm
+		_me_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_me_arrow.top_level = true
+		add_child(_me_arrow)
+	if _me_arrow != null:
+		_me_arrow.visible = show
+		if show:
+			var size: Vector3 = KINDS[int(_looks[me][0])]["size"]
+			_me_arrow.global_position = mine.global_position + Vector3.UP * (-0.85 + size.y + 0.45 + sin(Time.get_ticks_msec() * 0.005) * 0.05)
+
+
+## The yellow "you'd grab this" arrow (player.gd, your own screen only). Props: it points at what {use}
+## would turn you into instead. Hunters: over a disguised player it sits where it would over the real
+## thing (player.gd puts it over the body's centre, which would float higher than over real scenery).
+func _update_marker(me: int) -> void:
+	var p = _player(me)
+	if p == null or not (p.get("_marker") is MeshInstance3D):
+		return
+	var mk: MeshInstance3D = p._marker
+	var bob := sin(Time.get_ticks_msec() * 0.006) * 0.06
+	if not _cl_hunter(me):
+		var c = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing) if _cl.get("ph", "") in ["countdown", "play"] else null
+		mk.visible = c != null and kind_of(c) != _cl_kind(me)
+		if mk.visible:
+			mk.global_position = c.global_position + Vector3.UP * (0.4 + float(c.radius) + bob)
+		return
+	if not mk.visible:
+		return
+	var cid: int = p.net_flags >> 8
+	var c = game.entities.get(cid) if cid > 0 else null
+	if c != null and is_instance_valid(c) and c.has_meta("is_player") and _cl_kind(c.peer_id) >= 0:
+		var kd: Dictionary = KINDS[_cl_kind(c.peer_id)]
+		var size: Vector3 = kd["size"]
+		var r: float = Build.parts_radius(kd["parts"]) if kd.has("parts") else size.length() * 0.5
+		mk.global_position = c.global_position + Vector3.UP * (-0.85 + size.y * 0.5 + 0.4 + r + bob)
+
+
+func make_look(p: Node3D, k: int) -> Node3D:
+	var kd: Dictionary = KINDS[k]
+	var size: Vector3 = kd["size"]
+	var holder := Node3D.new()
+	holder.name = "Disguise"
+	p.add_child(holder)
+	holder.position = Vector3(0, -0.85 + size.y * 0.5, 0)
+	if kd.has("model"):
+		if Models.place(holder, str(kd["model"]), Vector3(0, -size.y * 0.5, 0), size, 0.0, false) == null:
+			Build.add_parts(holder, [{"shape": "box", "size": size, "color": Color(0.7, 0.7, 0.7), "nocol": true}], true)
+	else:
+		var parts: Array = []
+		for pt in kd["parts"]:
+			var q: Dictionary = (pt as Dictionary).duplicate()
+			q["nocol"] = true
+			parts.append(q)
+		Build.add_parts(holder, parts, true)
+	return holder
+
+
+## Hunters and helpers wear a traffic-cone hat (no floating text needed).
+func _update_cones(done: bool) -> void:
+	for pid in _cones.keys():
+		var p = game.players_by_peer.get(pid)
+		if done or p == null or not is_instance_valid(p) or not _cl_hunter(pid):
+			_cones[pid].queue_free()
+			_cones.erase(pid)
+	if done:
+		return
+	for p in game.players_by_peer.values():
+		if not is_instance_valid(p) or not _cl_hunter(p.peer_id):
+			continue
+		var c: MeshInstance3D = _cones.get(p.peer_id)
+		if c == null:
+			c = _make_cone((_cl.get("its", []) as Array).has(p.peer_id))
+			_cones[p.peer_id] = c
+		c.global_position = p.global_position + Vector3.UP * 1.12
+		c.rotation = Vector3(0, p.rotation.y, 0)
+
+
+func _make_cone(big: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.03
+	cm.bottom_radius = 0.24 if big else 0.18
+	cm.height = 0.5 if big else 0.36
+	cm.radial_segments = 12
+	mi.mesh = cm
+	mi.material_override = Build.mat(Color(1.0, 0.45, 0.08))
+	var band := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = cm.bottom_radius * 0.62
+	bm.bottom_radius = cm.bottom_radius * 0.72
+	bm.height = cm.height * 0.16
+	bm.radial_segments = 12
+	band.mesh = bm
+	band.material_override = Build.mat(WHITE)
+	band.position = Vector3(0, cm.height * 0.08, 0)
+	mi.add_child(band)
+	mi.top_level = true
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+func _exit_tree() -> void:
+	for pid in _tag_hidden:
+		var l = _tag_hidden[pid]
+		if l != null and is_instance_valid(l):
+			l.layers = 1
+	_tag_hidden.clear()
+
+
+# ================================================================== bots
+
+func bot_input(pid: int, t: float) -> Dictionary:
+	var p = _player(pid)
+	if p == null:
+		return {}
+	if is_hunter(pid):
+		return _bot_hunter(pid, p, t)
+	return _bot_prop(pid, p, t)
+
+
+func _brain(pid: int) -> Dictionary:
+	if not _bs.has(pid):
+		_bs[pid] = {"slot": {}, "tgt": 0, "checked": {}, "goal": Vector3.INF, "re": 0.0, "since": 0.0, "stuck": 0.0, "noise_t": -10.0, "tick": 0}
+	return _bs[pid]
+
+
+## Next point to walk to from pos toward goal, through the room doors (the walls have few gaps).
+func _route(pos: Vector3, goal: Vector3) -> Vector3:
+	var a := room_of(pos)
+	var b := room_of(goal)
+	if a == b:
+		return goal
+	if a == "bath":
+		return BATH_DOOR + Vector3(0, 0, -0.9) if pos.z < -9.6 and absf(pos.x - BATH_DOOR.x) > 0.5 else BATH_DOOR + Vector3(0, 0, 1.0)
+	if b == "bath" and a == "living":
+		return BATH_DOOR + Vector3(0, 0, 1.0) if pos.z > -8.6 and absf(pos.x - BATH_DOOR.x) > 0.5 else BATH_DOOR + Vector3(0, 0, -1.0)
+	if a != "yard":
+		var d: Array = DOORS[a]
+		if pos.z < ZF - 0.8 and absf(pos.x - float(d[0])) > float(d[1]) - 0.5:
+			return Vector3(d[0], 0, ZF - 1.0)
+		return Vector3(d[0], 0, ZF + 1.0)
+	var dd: Array = DOORS["living" if b == "bath" else b]
+	if pos.z > ZF + 0.3 and absf(pos.x - float(dd[0])) > float(dd[1]) - 0.5:
+		return Vector3(dd[0], 0, ZF + 1.0)
+	return Vector3(dd[0], 0, ZF - 1.2)
+
+
+func _steer(br: Dictionary, p, goal: Vector3, sprint: bool) -> Dictionary:
+	var pos: Vector3 = p.global_position
+	var to := _route(pos, goal)
+	var d := Vector2(to.x - pos.x, to.z - pos.z)
+	if d.length() < 0.3:
+		return {"m": Vector2.ZERO, "a": p.facing, "b": 0}
+	var m := d.normalized() * clampf(d.length() / 1.0, 0.3, 1.0)
+	var b := 16 if sprint and d.length() > 2.0 else 0
+	var hv := Vector2(p.linear_velocity.x, p.linear_velocity.z).length()
+	br["stuck"] = float(br["stuck"]) + 0.0167 if hv < 0.35 else 0.0
+	if float(br["stuck"]) > 0.8:
+		b |= 1
+		br["stuck"] = -0.4
+		m = m.rotated(randf_range(-1.3, 1.3))
+	return {"m": m, "a": Vector3(m.x, 0, m.y), "b": b}
+
+
+func _decoy_nodes() -> Array:
+	var out: Array = []
+	for id in _decoys:
+		var e = game.entities.get(id)
+		if e != null and is_instance_valid(e):
+			out.append(e)
+	return out
+
+
+## A free spot next to a cluster of the same thing: {"src": decoy, "kind": k, "pos": Vector3}.
+func find_slot(pid: int, want_kind := -1, near := Vector3.INF) -> Dictionary:
+	var ds := _decoy_nodes()
+	var cands: Array = []
+	for e in ds:
+		var k := kind_of(e)
+		if want_kind >= 0 and k != want_kind:
+			continue
+		var n := 0
+		for o in ds:
+			if o != e and kind_of(o) == k and _flat(o.global_position, e.global_position) < 3.5:
+				n += 1
+		if n >= 2:
+			cands.append(e)
+	cands.shuffle()
+	if near != Vector3.INF:
+		cands.sort_custom(func(a, b): return _flat(a.global_position, near) < _flat(b.global_position, near))
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for e in cands:
+		var k := kind_of(e)
+		var size: Vector3 = KINDS[k]["size"]
+		var r := maxf(size.x, size.z) + 0.25
+		var a0 := randf() * TAU
+		for i in 10:
+			var a := a0 + TAU * i / 10.0
+			var pos: Vector3 = e.global_position + Vector3(cos(a), 0, sin(a)) * r
+			pos.y = 0.0
+			if pos.x < X0 + 0.6 or pos.x > X1 - 0.6 or pos.z < ZB + 0.6 or pos.z > ZY - 0.6 or absf(pos.z - ZF) < 0.7:
+				continue
+			var taken := false
+			for q in _slots:
+				if q != pid and _flat(_slots[q], pos) < 1.1:
+					taken = true
+			if taken:
+				continue
+			var qp := PhysicsShapeQueryParameters3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = size + Vector3(0.1, -0.1, 0.1)
+			qp.shape = bs
+			qp.transform = Transform3D(Basis(), pos + Vector3(0, size.y * 0.5 + 0.08, 0))
+			qp.collision_mask = 1
+			var blocked := false
+			for h in space.intersect_shape(qp, 8):
+				if not (h["collider"] as Node).has_meta("is_player"):
+					blocked = true
+			if blocked:
+				continue
+			_slots[pid] = pos
+			return {"src": e, "kind": k, "pos": pos}
+	return {}
+
+
+## Debug / labs: disguise as k next to a cluster of k right now, and lock.
+func auto_hide(p, want_kind := -1, near := Vector3.INF) -> bool:
+	var s := find_slot(p.peer_id, want_kind, near)
+	if s.is_empty():
+		return false
+	respawn(p, (s["pos"] as Vector3) + Vector3.UP * 0.9)
+	_disguise(p, s["kind"], s["src"])
+	_set_lock(p, true)
+	_brain(p.peer_id)["slot"] = s
+	return true
+
+
+func _bot_prop(pid: int, p, _t: float) -> Dictionary:
+	var br := _brain(pid)
+	br["tick"] = int(br["tick"]) + 1
+	var s: Dictionary = br["slot"]
+	if s.is_empty() or not is_instance_valid(s.get("src")):
+		s = find_slot(pid)
+		br["slot"] = s
+		if s.is_empty():
+			return {"m": Vector2.ZERO, "b": 0}
+	var src = s["src"]
+	if not _disg.has(pid):
+		var sp: Vector3 = src.global_position
+		if _flat(p.global_position, sp) > 1.6 or room_of(p.global_position) != room_of(sp):
+			return _steer(br, p, sp, true)
+		var to: Vector3 = sp - p.global_position
+		return {"m": Vector2.ZERO, "a": to.normalized(), "b": 8 if int(br["tick"]) % 2 == 0 else 0}
+	var slot: Vector3 = s["pos"]
+	br["since"] = float(br["since"]) + 0.0167
+	if _flat(p.global_position, slot) > 0.35 and not _locked.has(pid) and float(br["since"]) < 12.0:
+		var out := _steer(br, p, slot, false)
+		if _flat(p.global_position, slot) < 1.0:
+			out["m"] = (out["m"] as Vector2) * 0.5
+		return out
+	if not _locked.has(pid):
+		return {"m": Vector2.ZERO, "b": 2 if int(br["tick"]) % 2 == 0 else 0}
+	return {"m": Vector2.ZERO, "b": 0}
+
+
+func _bot_hunter(pid: int, p, _t: float) -> Dictionary:
+	var br := _brain(pid)
+	if hiding() or p.knocked > 0.0:
+		br["tgt"] = 0
+		return {"m": Vector2.ZERO, "b": 0}
+	var pos: Vector3 = p.global_position
+	br["re"] = float(br["re"]) - 0.0167
+	var tgt = game.entities.get(int(br["tgt"])) if int(br["tgt"]) != 0 else null
+	if tgt != null and (not is_instance_valid(tgt) or tgt.has_meta("is_player") and is_hunter(tgt.peer_id)):
+		tgt = null
+		br["tgt"] = 0
+	if tgt == null and float(br["re"]) <= 0.0:
+		br["re"] = 0.4
+		tgt = _bot_pick(br, pos)
+		br["tgt"] = tgt.eid if tgt != null else 0
+		br["since"] = 0.0
+		if tgt == null:
+			for n in _noises:
+				if float(n["t"]) > float(br["noise_t"]) and _flat(n["pos"], pos) < 25.0:
+					br["noise_t"] = n["t"]
+					br["goal"] = n["pos"]
+	if tgt != null:
+		br["since"] = float(br["since"]) + 0.0167
+		var tp: Vector3 = tgt.global_position
+		if p.grab_target == tgt or float(br["since"]) > 9.0:
+			(br["checked"] as Dictionary)[tgt.eid] = true
+			br["tgt"] = 0
+			return {"m": Vector2.ZERO, "b": 0}
+		if _flat(pos, tp) < 1.35 and room_of(pos) == room_of(tp):
+			var to: Vector3 = tp - pos
+			return {"m": Vector2(to.x, to.z).normalized() * 0.3, "a": Vector3(to.x, 0, to.z).normalized(), "b": 2}
+		return _steer(br, p, tp, true)
+	var goal: Vector3 = br["goal"]
+	if goal == Vector3.INF or _flat(goal, pos) < 1.0:
+		goal = WANDER[randi() % WANDER.size()]
+		br["goal"] = goal
+	return _steer(br, p, goal, false)
+
+
+## Is this thing somewhere real scenery of its kind doesn't start? (Bot hunters remember the house.)
+func _off_spot(e) -> bool:
+	var k := kind_of(e) if not e.has_meta("is_player") else int(_disg.get(e.peer_id, -1))
+	if k < 0:
+		return true
+	for row in LAYOUT:
+		if int(row[0]) == k and _flat(e.global_position, Vector3(row[1], 0, row[2])) < 0.6:
+			return false
+	return true
+
+
+## Bot hunters pick a suspect: nearby things in the same room, the closer and the noisier the likelier.
+## A small nudge toward real prop-players (they're "a bit off"), so they're right sometimes, not always.
+func _bot_pick(br: Dictionary, pos: Vector3):
+	var checked: Dictionary = br["checked"]
+	var best = null
+	var bs := 4.5
+	var cands: Array = _decoy_nodes()
+	for p in _props():
+		cands.append(p)
+	for e in cands:
+		if checked.has(e.eid):
+			continue
+		var ep: Vector3 = e.global_position
+		var d := _flat(ep, pos)
+		var is_p: bool = e.has_meta("is_player")
+		if is_p and not _disg.has(e.peer_id) and d < 14.0:
+			return e   # a person standing in the open
+		if d > 9.0 or room_of(ep) != room_of(pos):
+			continue
+		var sc := d * 0.45 + randf() * 4.0
+		if is_p:
+			sc -= 0.5
+		if _off_spot(e):
+			sc -= 2.5   # "there weren't five chairs here before" (also fooled by knocked-over furniture)
+		for n in _noises:
+			if _now - float(n["t"]) < 6.0 and _flat(n["pos"], ep) < 2.5:
+				sc -= 4.0
+		if sc < bs:
+			bs = sc
+			best = e
+	return best
+
+
+# ================================================================== labs
+
+func _lab_drive(_dt: float) -> void:
+	if not Net.lab.begins_with("ph_"):
+		return
+	var host = _player(1)
+	var ht := _play_t - _headstart
+	match Net.lab:
+		"ph_disguise":
+			var inp := {"m": Vector2.ZERO, "b": 0}
+			if phase == "play" and host != null:
+				var t := _play_t
+				var chair := Vector3(-1.4, 0, -5.55)
+				if t < 0.6:
+					respawn(host, Vector3(-1.4, 0.95, -3.6))
+				elif t < 1.4:
+					inp = {"m": Vector2.ZERO, "a": (chair - host.global_position).normalized(), "b": 8 if t > 1.0 else 0}
+				elif t > 3.0 and t < 3.1:
+					respawn(host, Vector3(1.6, 0.95, -2.4))
+				elif t > 3.3 and t < 4.2:
+					var plant := Vector3(2.4, 0, -1.8)
+					inp = {"m": Vector2.ZERO, "a": (plant - host.global_position).normalized(), "b": 8 if t > 3.8 else 0}
+				elif t > 5.0 and t < 5.6:
+					inp = {"m": Vector2(-1, 0) if t < 5.5 else Vector2.ZERO, "b": 0}
+				elif t > 5.6 and t < 6.0:
+					inp = {"m": Vector2.ZERO, "b": 2 if t < 5.8 else 0}
+				elif t > 6.2:
+					inp = {"m": Vector2(0, 1), "b": 0}   # locked: this should do nothing
+			game.inputs[1] = inp
+		"ph_wrong", "ph_tag":
+			game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+			var bot = _player(900)
+			if phase == "play" and bot != null and not _disg.has(900) and not found.has(900):
+				respawn(bot, (Vector3(-8.0, 0.95, 4.0) if Net.lab == "ph_wrong" else Vector3(-2.0, 0.95, -4.75)))
+				_disguise(bot, CHAIR, null)
+				_set_lock(bot, true)
+			var inp := {"m": Vector2.ZERO, "b": 0}
+			if _released and host != null:
+				if ht < 0.1:
+					respawn(host, Vector3(-2.0, 0.95, -3.6))
+				else:
+					var target: Vector3 = Vector3(-2.6, 0, -5.55) if Net.lab == "ph_wrong" else bot.global_position
+					var to: Vector3 = target - host.global_position
+					to.y = 0.0
+					var m := Vector2(to.x, to.z).normalized() * 0.4 if to.length() > 1.0 else Vector2.ZERO
+					inp = {"m": m, "a": to.normalized(), "b": 2 if ht > 0.6 and ht < 0.9 else 0}
+			game.inputs[1] = inp
+		"ph_taunt":
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+			game.inputs[901] = {"m": Vector2.ZERO, "b": 0}
+			if phase == "play" and host != null and not _disg.has(1) and not found.has(1):
+				auto_hide(host, CHAIR)
+				var b = _player(900)
+				if b != null:
+					auto_hide(b, GNOME)
+			if _released and ht > 42.0 and not found.has(900) and _player(900) != null:
+				_tag(900, 901)
+				lab_m["tagged_at"] = snappedf(_play_t, 0.01)
+		"ph_hide":
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			if phase == "play" and host != null and not _disg.has(1):
+				auto_hide(host, CHAIR, PATIO_TABLE)
+				lab_m["host_kind"] = KINDS[_disg.get(1, 0)]["id"]
+			var bot = _player(900)
+			if bot != null and _released and host != null and not lab_m.has("_moved_in"):
+				lab_m["_moved_in"] = true
+				respawn(bot, Vector3(host.global_position.x, 0.95, host.global_position.z + 3.2))
+			if bot != null and _released and host != null:
+				var c := Vector3(host.global_position.x, 0, host.global_position.z)
+				var rel: Vector3 = bot.global_position - c
+				var ang := atan2(rel.z, rel.x) + 0.6
+				var goal := c + Vector3(cos(ang), 0, sin(ang)) * 3.0
+				var to: Vector3 = goal - bot.global_position
+				var m := Vector2(to.x, to.z).limit_length(1.0)
+				game.inputs[900] = {"m": m, "a": Vector3(m.x, 0, m.y), "b": 0}
+			elif bot != null:
+				game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+
+
+func _lab_measure(_dt: float) -> void:
+	if not Net.lab.begins_with("ph_"):
+		return
+	var host = _player(1)
+	var ht := _play_t - _headstart
+	match Net.lab:
+		"ph_disguise":
+			if host == null:
+				return
+			if _play_t > 2.6 and not lab_m.has("first"):
+				lab_m["first"] = KINDS[_disg.get(1, 0)]["id"] if _disg.has(1) else "none"
+				var cs := _shape_of(host)
+				lab_m["collider"] = str((cs.shape as BoxShape3D).size) if cs != null and cs.shape is BoxShape3D else "capsule"
+				lab_m["body_hidden"] = host.get("_visual") != null and not host._visual.visible
+				lab_m["look_built"] = host.has_node("Disguise")
+				lab_m["synced_kind"] = _cl_kind(1)
+			if _play_t > 4.8 and not lab_m.has("second"):
+				lab_m["second"] = KINDS[_disg.get(1, 0)]["id"] if _disg.has(1) else "none"
+				lab_m["synced_kind2"] = _cl_kind(1)
+				var cs := _shape_of(host)
+				lab_m["collider2"] = str((cs.shape as BoxShape3D).size) if cs != null and cs.shape is BoxShape3D else "capsule"
+				lab_m["_p0"] = host.global_position
+			if _play_t > 5.45 and not lab_m.has("plant_walk_mps"):
+				lab_m["plant_walk_mps"] = Vector2(host.linear_velocity.x, host.linear_velocity.z).length()
+			if _play_t > 6.2 and not lab_m.has("locked"):
+				lab_m["locked"] = _locked.has(1) and host.axis_lock_angular_y
+				lab_m["_p1"] = host.global_position
+			if _play_t > 7.5:
+				lab_m["moved_while_locked_m"] = _flat(host.global_position, lab_m["_p1"])
+				var ok: bool = lab_m["first"] == "chair" and lab_m["second"] == "plant" and lab_m["body_hidden"] and lab_m["look_built"] \
+					and int(lab_m["synced_kind"]) == CHAIR and int(lab_m["synced_kind2"]) == PLANT and lab_m["locked"] \
+					and float(lab_m["moved_while_locked_m"]) < 0.15 and float(lab_m["plant_walk_mps"]) > 3.5 and float(lab_m["plant_walk_mps"]) < 5.2
+				if not ok:
+					lab_m["FAIL"] = "disguise / sync / lock didn't work"
+				lab_report()
+		"ph_wrong":
+			if _released and ht > 2.2 and host != null:
+				lab_m["host_found_anything"] = found.size()
+				lab_m["holding"] = host.grab_target != null
+				if int(lab_m.get("wrong", 0)) != 1 or not lab_m.has("_stunned") or found.size() != 0:
+					lab_m["FAIL"] = "grabbing a real chair should stun the hunter once and tag nobody"
+				lab_report()
+			elif _released and host != null and host.knocked > 0.5:
+				lab_m["_stunned"] = true
+				lab_m["stunned_s"] = maxf(float(lab_m.get("stunned_s", 0.0)), snappedf(host.knocked, 0.01))
+		"ph_tag":
+			if _released and ht > 6.0:
+				lab_m["FAIL"] = "the hunter never tagged the disguised prop"
+				lab_report()
+		"ph_hide":
+			var bot = _player(900)
+			if host == null or bot == null or not _released:
+				return
+			if ht > 2.0:
+				lab_m["closest_m"] = minf(float(lab_m.get("closest_m", 99.0)), _flat(bot.global_position, host.global_position))
+			lab_m["host_moved_m"] = maxf(float(lab_m.get("host_moved_m", 0.0)), _flat(host.global_position, lab_m.get("_p0", host.global_position)))
+			if not lab_m.has("_p0"):
+				lab_m["_p0"] = host.global_position
+
+
+func _lab_round_end(winners: Array, it_won: bool) -> void:
+	var tl: Array = lab_m.get("_taunts", [])
+	match Net.lab:
+		"ph_tag":
+			lab_m["winner"] = "hunter" if it_won else "props"
+			lab_m["found"] = found.size()
+			lab_m["tag_s_after_release"] = snappedf(_play_t - _headstart, 0.01)
+			if not it_won or found.size() != 1 or int(lab_m.get("wrong", 0)) != 0 or _disg.has(900):
+				lab_m["FAIL"] = "a grab on the disguised prop didn't tag it / win the round"
+			lab_report()
+		"ph_hide":
+			lab_m["winner"] = "props" if not it_won else "hunter"
+			lab_m["host_won"] = winners.has(1)
+			lab_m["scrapes"] = int(lab_m.get("scrapes", 0))
+			lab_m["host_taunts"] = tl.filter(func(x): return x[0] == 1).size()
+			if not winners.has(1) or int(lab_m["scrapes"]) != 0 or int(lab_m["host_taunts"]) < 1 \
+					or float(lab_m.get("closest_m", 99.0)) > 4.0 or float(lab_m.get("host_moved_m", 0.0)) > 0.3:
+				lab_m["FAIL"] = "a still, locked prop should survive a close hunter (and stay silent apart from taunts)"
+			lab_report()
+		"ph_taunt":
+			var tag_t := float(lab_m.get("tagged_at", 999.0))
+			var mine: Array = tl.filter(func(x): return x[0] == 1).map(func(x): return float(x[1]))
+			var bot: Array = tl.filter(func(x): return x[0] == 900).map(func(x): return float(x[1]))
+			lab_m["host_taunts_at"] = mine
+			lab_m["bot_taunts_at"] = bot
+			var before: Array = mine.filter(func(x): return x < tag_t)
+			var after: Array = mine.filter(func(x): return x > tag_t)
+			var gaps_before: Array = []
+			for i in range(1, before.size()):
+				gaps_before.append(snappedf(before[i] - before[i - 1], 0.01))
+			var gaps_after: Array = []
+			for i in range(1, after.size()):
+				gaps_after.append(snappedf(after[i] - after[i - 1], 0.01))
+			lab_m["gaps_before"] = gaps_before
+			lab_m["gaps_after"] = gaps_after
+			var ok := before.size() >= 1 and bot.size() >= 1 and after.size() >= 2 and winners.has(1)
+			for g in gaps_before:
+				ok = ok and absf(g - TAUNT_T) < 0.3
+			for g in gaps_after:
+				ok = ok and absf(g - TAUNT_FAST) < 0.3
+			if not ok:
+				lab_m["FAIL"] = "taunts should fire every %d s, every %d s for the last prop" % [TAUNT_T, TAUNT_FAST]
+			lab_report()
+		"ph_match":
+			lab_m["players"] = everyone().size()
+			lab_m["hunters"] = _its.size()
+			lab_m["r%d" % round_n] = ("hunters" if it_won else "props") + " (%d found, %d left, %d wrong grabs, %d taunts)" % [found.size(), _props().size(), int(lab_m.get("wrong", 0)), tl.size()]
+			lab_m["wrong"] = 0
+			lab_m["_taunts"] = []
+			if round_n >= ROUNDS:
+				var w := match_winners()
+				lab_m["match_winners"] = w.size()
+				lab_m["disguises"] = int(lab_m.get("disguises", 0))
+				if w.is_empty() or _its.size() != 2 or int(lab_m["disguises"]) < 6:
+					lab_m["FAIL"] = "no match winner (or not two hunters with 8 players, or bots never disguised)"
+				lab_report()
