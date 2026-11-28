@@ -4,18 +4,18 @@ cd "$(dirname "$0")"
 # Control scenarios run in the lab mode; mode scenarios run inside their own mode.
 mode_of() {
   case "$1" in
-    hose|hose_up) echo fire ;;
-    bridge|bridge_cantilever|bridge_idle|bridge_place|bridge_1v1|bridge_3v3) echo bridge ;;
-    hose|hose_up|molotov|fire_1v1|fire_3v3) echo fire ;;
+    hose|hose_up|molotov|fire_*) echo fire ;;
+    bridge|bridge_*) echo bridge ;;
     tub|tub_crew) echo hottub ;;
-    kart|kart_solo|kart_drift) echo kart ;;
-    tug) echo tug ;;
+    tug|tug_*) echo tug ;;
     vote|vote_random) echo lobby ;;
-    elev_tilt|elev_tiles|elev_run) echo elevator ;;
-    tug|tug_1v1|tug_2v3|tug_even|tug_balloon|tug_tape) echo tug ;;
+    elev_*) echo elevator ;;
     movers|movers_ride) echo moving ;;
-    siege|siege_solo|siege_ride) echo siege ;;
-    bombs|bombs_guests|bombs_crowd|bombs_solo) echo bombs ;;
+    siege|siege_*) echo siege ;;
+    bombs|bombs_*) echo bombs ;;
+    derby|derby_*) echo derby ;;
+    kart|kart_*) echo kart ;;
+    paintball|paintball_*) echo paintball ;;
     *) echo lab ;;
   esac
 }

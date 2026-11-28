@@ -8,17 +8,21 @@ cam() {
     moving) echo "-16,18,0,2,1,0" ;;
     elevator) echo "14,14,14,0,0,-4" ;;
     bombs) echo "0,12,26,0,-1,0" ;;
-    fire) echo "0,14,30,0,2,-4" ;;
+    fire) echo "-24,22,3,2,1,0" ;;
     bridge) echo "0,18,26,0,0,0" ;;
     hottub) echo "40,45,10,4,10,-70" ;;
     tug) echo "0,16,24,0,0,0" ;;
     siege) echo "0,26,30,0,0,0" ;;
     derby) echo "0,30,36,0,-10,0" ;;
+    kart) echo "6,16,24,0,0,-24" ;;
+    paintball) echo "0,22,30,0,0,0" ;;
     *) echo "" ;;
   esac
 }
-for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby}; do
+for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball}; do
   c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
   timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca \
     --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"
 done
+# Re-import so the game uses the new pictures (it caches imported textures).
+timeout 120 godot --headless --path . --import >/dev/null 2>&1

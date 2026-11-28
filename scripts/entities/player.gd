@@ -711,7 +711,7 @@ func _update_prompt() -> void:
 			parts.clear()   # "=..." from the mode replaces the default prompt (e.g. a held rope can't be thrown)
 			extra = extra.substr(1)
 		if extra != "":
-			parts.push_front(extra.replace("{use}", k.call("use")).replace("{jump}", k.call("jump")).replace("{grab}", k.call("grab")).replace("{slap}", k.call("slap")))
+			parts.push_front(hud._fill(extra))   # {grab} {slap} {use} {jump} {sprint} {vote} {drive}
 	hud.set_prompt("    ".join(PackedStringArray(parts)))
 
 

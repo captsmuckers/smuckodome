@@ -7,6 +7,7 @@ const GAMES := [
 	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Co-op"], ["bombs", "BOMB SQUAD", "Co-op"],
 	["fire", "FIRE WARS", "Teams"], ["bridge", "DUCT TAPE BRIDGE", "Teams"], ["hottub", "HOT TUB RALLY", "Crews"],
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"], ["derby", "CART DERBY", "Free-for-all"],
+	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],
 ]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
 const QUICK := []
