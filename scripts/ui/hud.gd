@@ -41,6 +41,7 @@ var _results: CenterContainer
 var _results_l: Label
 var _ann_t := 0.0
 var _esc_t := 0.0
+var _bars: Array = []   # [[bg, fill, label], ...]: optional team bars beside the timer (hud key "bars")
 
 
 func _ready() -> void:
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_title.offset_top = 8
 	_timer = _label(42, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_TOP)
 	_timer.offset_top = 44
+	_make_bars()
 	_lines = _label(22, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP)
 	_lines.offset_left = 16
 	_lines.offset_top = 12
@@ -455,6 +457,58 @@ func set_hud(h: Dictionary) -> void:
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
 	_lines.text = "\n".join(PackedStringArray(h.get("lines", [])))
 	_center.text = h.get("center", "")
+	_set_bars(h.get("bars", []))
+
+
+## Two bars flanking the timer, for team modes: [{"text", "v" (0..1), "c" (Color)}, {...}].
+## The left one drains toward the timer, the right one away from it. Hidden without "bars".
+func _make_bars() -> void:
+	for i in 2:
+		var bg := ColorRect.new()
+		bg.color = Color(0, 0, 0, 0.5)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.anchor_left = 0.5
+		bg.anchor_right = 0.5
+		bg.offset_left = -330.0 if i == 0 else 70.0
+		bg.offset_right = -70.0 if i == 0 else 330.0
+		bg.offset_top = 52
+		bg.offset_bottom = 84
+		bg.visible = false
+		var fill := ColorRect.new()
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.anchor_top = 0.0
+		fill.anchor_bottom = 1.0
+		bg.add_child(fill)
+		var l := Label.new()
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_constant_override("outline_size", 8)
+		l.add_theme_color_override("font_outline_color", Color.BLACK)
+		bg.add_child(l)
+		add_child(bg)
+		_bars.append([bg, fill, l])
+
+
+func _set_bars(bars: Array) -> void:
+	for i in _bars.size():
+		var bg: ColorRect = _bars[i][0]
+		bg.visible = i < bars.size() and not _vote.visible
+		if not bg.visible:
+			continue
+		var b: Dictionary = bars[i]
+		var v := clampf(float(b.get("v", 0.0)), 0.0, 1.0)
+		var fill: ColorRect = _bars[i][1]
+		fill.color = b.get("c", Color.WHITE)
+		fill.anchor_left = 1.0 - v if i == 0 else 0.0
+		fill.anchor_right = 1.0 if i == 0 else v
+		fill.offset_left = 0
+		fill.offset_right = 0
+		fill.offset_top = 0
+		fill.offset_bottom = 0
+		(_bars[i][2] as Label).text = str(b.get("text", ""))
 
 
 func announce(text: String, big := false) -> void:

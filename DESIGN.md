@@ -35,7 +35,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 | Garage Rockets | build vehicle | Parked: could become a Siege ammo type |
 | Furniture Mechs | build vehicle | Cut: the controls would be too complex for a party game |
 | Inflatable Fight Club | brawl | Cut: same verb as Derby. A bouncy floor could become an Elevator event |
-| Ragdoll Firefighters | spray | **Became Fire Wars** (teams): molotovs at their house, hoses for yours, cats to catch |
+| Ragdoll Firefighters | spray | **Became Fire Wars** (teams, fence down the street): molotov ammo at their house, hoses for yours, cats to catch |
 
 ## The lineup
 
@@ -98,14 +98,15 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** master builder (most pieces taped), saboteur (ripped most of theirs), shame for own goals (ripping your own team's) and the swimmer (most falls).
 
 ### 7. Fire Wars (spray, teams)
-- **Goal:** Red and Blue houses face each other across a street, $20,000 each. Most house value left after 2.5 min wins; a house that burns down loses on the spot.
-- **Attack:** grab a molotov from your team's crate (it refills; bigger teams refill faster, the team that's behind a bit faster still), aim with the camera, throw. A window hit lights that room, a wall hit lights the nearest room, a miss leaves a burning puddle that knocks people over.
-- **Defend:** fires grow and spread room to room (upstairs catches more often) and burn money the whole time. Two hoses per yard, tethered to hydrants: hold the nozzle, hold slap to spray where you look. One holder wobbles a little, two hold it steady and put fires out faster.
-- **Messing with people:** water knocks enemies flat (and they drop what they carry). Teammates only fall if you really keep at it. Throwing at your own house counts as an OWN GOAL.
-- **Cats:** cats appear in burning windows (either house) and jump. Catch them and bring them to the cat lady at the end of the street: +$1,500 for your team.
+- **Goal:** Red and Blue houses face each other across a street. Each house has **100% health**. Most house left after **2 min** wins; a house at 0% burns down and loses on the spot. The HUD shows both as team-coloured bars beside the timer, live.
+- **Teams you can't miss:** a tall chain-link fence with team pennants runs down the middle of the street. Players can't cross it (anyone launched over is sent home); molotovs fly over, water goes through, cats squeeze through. Houses, roofs, curbs, door paths, "RED SIDE" road paint, the hose and crate signs, hats, and the ring and name under each player are in the team colour. At the start everyone gets "You're on RED..." and the round calls out halfway-burned houses, one minute left and 15 s.
+- **Attack (no grabbing):** everyone starts with 3 bottles. Walk into the ring round your team's MOLOTOVS crate to stock up (3 bottles, one every 0.45 s). Tap slap to lob one where the camera looks (look up = higher = further; an orange ring shows where it lands). While you carry bottles, slap doesn't slap people. A window hit lights that room, a wall hit lights the nearest room, a miss leaves a burning puddle that knocks people over.
+- **Defend:** fires grow and spread room to room (upstairs catches more often). Every burning room drains 0.25%/s, rising to 0.6%/s fully ablaze, the same for both houses (a house fully ablaze burns down in about 30 s; a quick hose-out costs 1-2%). Two hoses per yard, tethered to hydrants: Use next to one takes it (your team's only), hold slap to spray where you look (look up for upstairs), Use again puts it down; getting knocked down drops it.
+- **Messing with people:** water knocks enemies flat through the fence, and a hosed thrower's bottle smashes at their own feet. Teammates only fall if you really keep at it. Throwing at your own house counts as an OWN GOAL.
+- **Cats:** cats appear in burning windows and jump into that yard. Catch them and bring them to the cat lady's pad on your side of the fence (end of the street): +5% for your house (up to 100%).
 - **Solo:** with nobody on a team, their neighbour lobs molotovs for them.
-- **Awards:** win for the team, Arsonist (most of their house burned), Fire chief (fires out), Water cannon (enemies hosed flat), Human torch maker, Cat rescuer; shame for OWN GOAL and hosing teammates.
-- **Labs:** `hose`, `hose_up` (fires out from the lawn / upstairs), `molotov` (a throw lights the target window, a dummy hoses it out), `fire_1v1`, `fire_3v3` (bots play a full round). `--lab=fire_demo` keeps both houses burning for screenshots.
+- **Awards:** win for the team, Arsonist (most % of their house burned), Fire chief (fires out), Water cannon (enemies hosed flat), Human torch maker, Cat rescuer; shame for OWN GOAL and hosing teammates.
+- **Labs:** `hose`, `hose_up` (Use takes the hose, fires out from the lawn / upstairs), `molotov` (a throw over the fence lights the target window, a dummy hoses it out), `fire_wall` (sprinting and jumping at the fence never crosses it; restock time), `fire_1v1`, `fire_3v3` (bots play a full round). `--lab=fire_demo` keeps both houses burning for screenshots.
 
 ### 8. Tug of War (pull, teams)
 - **Goal:** Red vs Blue across a mud pit, best of 3 (3 minutes; if time runs out, the flag's side breaks a tie).
@@ -196,7 +197,7 @@ Per game:
 - **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
 - **Duct Tape Bridge**: carry a piece, aim where it should go (the ghost snaps), E tapes it; E on taped junk rips it, right click throws.
-- **Fire Wars**: molotovs are aimed throws (look up = further); the hose sprays where the camera aims, up for the upstairs windows. Prompts say which.
+- **Fire Wars**: no grabbing. Stock molotovs at your crate, slap throws one where the camera aims (look up = further, a ring shows the landing). Use takes / puts down a hose; hold slap to spray, look up for the upstairs windows. Prompts say which.
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: E at the crank, then the stick aims (moves the landing ring); Space on the pad to STOMP; E on a shop pad buys; hold LMB/RT as junk lands to catch it; ride the bucket to invade.
 - **Backyard Paintball**: hold right click / RB to fire (aim assist), Shift / LB to sprint, E / X to dive; out players grab + throw water balloons.

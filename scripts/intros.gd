@@ -92,13 +92,13 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"fire": {
-		"goal": "FIRE WARS. Red vs Blue: burn their house, save yours. Most house left after 2.5 min wins.",
+		"goal": "FIRE WARS. RED vs BLUE across the fence: burn their house, save yours. Most house left after 2 min wins.",
 		"how": [
-			"Take a molotov from your crate ({grab}). {slap} throws it where the camera looks: look up to throw further.",
-			"Your house on fire? Grab a hose ({grab}) and hold {slap} to spray where you look (look up for upstairs).",
-			"Fires spread room to room. A house that burns down loses on the spot.",
+			"Walk past your MOLOTOVS crate to stock up (3). {slap} throws one where the camera looks: look up = further. The ring shows where it lands.",
+			"Your house on fire? {use} next to your HOSE takes it. Hold {slap} to spray (look up for upstairs). {use} puts it down.",
+			"Each house has 100%. Every burning room drains it, and fires spread. Hit 0% and you lose on the spot.",
 		],
-		"tip": "Water knocks people flat: hose their throwers. Catch cats from burning windows and bring them to the cat lady: +$1500.",
+		"tip": "Water goes through the fence: hose their throwers flat and their bottles smash at their feet. Cats from burning windows -> cat lady = +5%.",
 		"team": "Teams",
 	},
 	"tug": {
