@@ -125,13 +125,13 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"kart": {
-		"goal": "3 laps round the neighbourhood in a go-kart. First across the line wins the Cul-de-sac Cup.",
+		"goal": "3 laps in a go-kart on one of three tracks: the cul-de-sac, the hillside park or the back alleys. First across the line wins.",
 		"how": [
-			"{drive}. Grass is SLOW; the backyard shortcut isn't.",
-			"Hold {sprint} or {jump} while turning to DRIFT. Keep turning, then let go for a boost (longer = bigger).",
-			"Drive through the YARD SALE boxes for an item, {slap} to use it: pies, sprinklers, gnomes, leaf blowers, coupons.",
+			"{drive}. Grass is SLOW; the shortcuts aren't (BMX trail, garage, pool deck, backyard).",
+			"Hold {sprint} or {jump} while turning to DRIFT. Keep turning: blue, orange, pink sparks. Let go for a boost.",
+			"YARD SALE boxes give items, {slap} to use: pies, runaway carts, sprinklers, lemonade, floaties, air horns, HOA letters...",
 		],
-		"tip": "The further back you are, the better the yard sale. Mind Dad's minivan on Elm St.",
+		"tip": "The further back you are, the better the yard sale. The duck pond jump needs a boost.",
 		"team": "Free-for-all",
 	},
 	"paintball": {

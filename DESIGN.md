@@ -148,26 +148,52 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Labs:** `siege` (2 stomps, middle gnome), `siege_solo` (1, front), `siege_ride` (rider, front), `siege_bags` (1 + 2 sandbags, back), `siege_aim` (cranks onto the middle gnome with the stick, then fires), `siege_1v1` / `siege_3v3` (scripted teams play a whole match).
 
 ### 10. Cul-de-sac Cup (kart race, free-for-all), built
-- **Goal:** 3 laps round the neighbourhood in a go-kart (~600 m a lap, ~45-50 s). First across the line wins.
-- **Track:** Elm St north past Dad's minivan backing out of his driveway, 240 degrees round the Maple Court
-  cul-de-sac island, east down Hedge Row and over the Hendersons' hedge (ramp jump, the whole road), south on Oak
-  Ave over the creek bridge, west on Birch Ln, back over the creek to the line. **Backyard shortcut** off Oak Ave:
-  past the trampoline (BOING), over a 3 m footbridge with no railings, onto Birch Ln. Saves ~20 m if you don't
-  swim. Grass is slow (55%); the shortcut path isn't.
-- **Controls:** W/S or RT/LT gas/brake, A/D or stick steer. **Drift:** hold Shift/LB or Space/A while turning
-  (it hops); while drifting the kart always curves into the drift and the stick tightens or widens it. Let go for a
-  boost: 0.8 s of drift = small, 1.7 s = big. **Items:** RMB/RB (or E/X). You can't get out of a kart.
-- **Items** (from spinning YARD SALE boxes, 4 rows): flying pie (thrown ahead, homes a little), lawn sprinkler
-  (trap dropped behind), garden gnome (heavy roadblock dropped behind), coupon (boost), leaf blower (cone blast
-  ahead), blower jetpack (3 s rocket, ignores grass, bowls karts over). Hits spin you out for about a second.
-- **Rubber band:** items by position (leaders get traps, the back gets blowers and jetpacks); the back of the pack
-  is up to 6% quicker. CPU neighbours (filling the grid to 4) ease off when ahead of every human, push when behind.
-- **Rules:** checkpoints in order (shortcut-proof), creek or stuck = back to the last waypoint. Once someone
-  finishes the rest get 30 s; the round ends when every human is done.
-- **Awards:** win (best human), podium, fastest lap, Drift royalty, Menace to the neighbourhood (karts spun out);
-  shame: Gnome magnet (spun out most), Took the scenic route (most checkpoint returns).
-- **Lab:** `./lab.sh kart` (8 CPU-driven karts, host included, full race), `kart_solo` (1 human + 3 CPUs),
-  `kart_drift` (drift charge and boost speed).
+- **Goal:** 3 laps in a go-kart (~550-625 m a lap, ~45-55 s). First across the line wins.
+- **Tracks:** one of three, picked at random each race (never the same one twice in a row; the server picks and
+  tells every client, late joiners too). Code: `scripts/modes/kart/` (`track.gd` base, one file per track).
+  - **Maple Court** (the classic, wide and fast): Elm St north past Dad's minivan backing out of his driveway
+    (beep beep beep), 240 degrees round the cul-de-sac island, east down Hedge Row and over the Hendersons' hedge
+    (ramp jump), south on Oak Ave over the creek, west on Birch Ln. Shortcut: the backyard (trampoline, footbridge
+    with no railings).
+  - **Pinecone Park** (the hillside): a heightmap hill built in code with the road pressed into it. Two switchback
+    hairpins up the hill (drift them), the ridge past the lookout, the long descent down Sledding Hill over the
+    whoops (the park mower crosses it), round the duck pond and the bandstand hairpin. Shortcuts: the BMX dirt trail
+    straight up between the switchbacks (rollers, 80% speed), and the **Duck Pond Jump**: a plywood ramp over the
+    pond that you only clear with a boost (drift boost, coupon, jetpack); without one you swim.
+  - **Back Alley 500** (backyards and alleys, tight): 8 m alleys between fences, nine right-angle corners, a chicane
+    and a side alley, garbage day (truck parked half across the long alley, bins everywhere). Shortcuts: through the
+    Kowalskis' garage (doors open 4 s, shut 2.5 s: time it or bonk), and along the Nguyens' pool deck (cuts the
+    chicane; fall in the pool = back to the deck's start).
+- **Controls:** W/S or RT/LT gas/brake, A/D or stick steer. **Drift:** hold Shift/LB or Space/A while turning (a short
+  hop); while drifting the kart always curves into the drift and the stick tightens or widens it. Keep it going for
+  blue (0.7 s), orange (1.5 s), pink (2.4 s) sparks; let go for a 0.45 / 0.8 / 1.25 s boost. **Items:** RMB/RB (or E/X).
+  You can't get out of a kart.
+- **Handling:** high grip outside drifts (it goes where you point it), sharper steering at low speed, steadier at full
+  speed, slight stick curve for pads, a little air control on jumps, and the kart levels with the ground on hills and
+  ramps (mode-side torque; vehicle.gd untouched). Grass slows you gently instead of like glue.
+- **Items** (12, from spinning YARD SALE boxes; a 0.9 s "rummaging" roll first): flying pie (thrown ahead, homes a
+  little), runaway cart (rolls straight, bounces off walls, bowls through up to 3 karts), leaf blower (cone blast
+  ahead), air horn (blasts everyone within 8 m and clears traps round you), HOA letter (everyone ahead is fined: 70%
+  speed for 3 s), lawn sprinkler (trap behind), garden gnome (heavy roadblock behind), lemonade spill (puddle behind:
+  no grip for 1.4 s, 3 uses), fake yard sale (a decoy box behind), pool floatie (blocks one hit for 12 s), coupon
+  (boost), blower jetpack (3 s rocket, ignores grass, bowls karts over). Hits spin you out for about a second.
+- **Rubber band:** items by position (leaders get traps and floaties, the back gets jetpacks, carts and HOA letters);
+  the back of the pack is up to 6% quicker. CPU neighbours (filling the grid to 4) ease off when ahead of every human,
+  push when behind; they follow the road with a look-ahead point, steer round the van/mower/truck, take shortcuts now
+  and then, fake-drift tight corners for a small boost, and fire items at karts actually in front of them.
+- **Sound:** every kart has an engine (a putter whose pitch follows its speed) and a tyre squeal when it slides
+  (client-side from each kart's own motion); drift charge blips, boost whoosh, item pickup, spin-out and hit sounds,
+  air horn, countdown beeps, the minivan's reverse beeper, the garage doors. `audio/kart_*`.
+- **Pop-ups:** only the countdown, GO and the winner (with "everyone else: 30 s"). Everything else is in your own
+  prompt line: position, lap (FINAL LAP), item, drift level, floatie, WHOA / lemonade / fined.
+- **Rules:** checkpoints in order (shortcut-proof), water or stuck = back to the last waypoint. Once someone finishes
+  the rest get 30 s; the round ends when every human is done.
+- **Awards:** win (best human), podium, fastest lap, Drift royalty, Menace to the neighbourhood (karts hit), Knows a
+  shortcut; shame: Gnome magnet (spun out most), Took the scenic route (most trips back to a checkpoint).
+- **Labs:** `kart` (8 CPU-driven karts, host included, full race on Maple Court), `kart_solo` (1 human + 3 CPUs),
+  `kart_drift` (drift reaches pink, boost speed), `kart_court` / `kart_park` / `kart_alley` (6 karts, 1 lap, half of
+  them take every shortcut; all must finish), `kart_jump` (the pond jump: boosted kart lands, unboosted one swims),
+  `kart_items` (every item against a parked target). Screenshots: `--track=court|park|alley` forces a track.
 
 ### 10. Backyard Paintball (shoot, teams)
 - **Goal:** Red vs Blue in a fenced backyard, best of 3 rounds (first to 2; a round ends when a team is wiped out, or at 90 s: more players standing wins, then less paint on them).
