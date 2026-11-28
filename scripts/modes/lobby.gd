@@ -141,6 +141,83 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
+	if Net.lab == "fitting" and not _fitted:
+		_fitting()
+	if Net.lab == "shop" and game.players_by_peer.has(1):
+		_shop_lab(dt)
+
+
+## --lab=shop: the host buys, gets refused, takes off, re-wears, earns, and the wallet survives a reload.
+var _shop_t := 0.0
+var _shop_step := 0
+var _shop_m := {}
+func _shop_lab(dt: float) -> void:
+	_shop_t += dt
+	if _shop_t < 0.5:
+		return
+	_shop_t = 0.0
+	var e: Dictionary = Net._wallets.get(1, {})
+	if e.is_empty():
+		print("LAB shop FAIL: the host has no wallet")
+		game.get_tree().quit()
+		return
+	var me = game.players_by_peer.get(1)
+	match _shop_step:
+		0:
+			e.w.coins = 150
+			e.w.owned = []
+			e.w.outfit = {}
+			Net.shop_do(1, "buy", "ballcap", "")
+		1:
+			_shop_m["after_buy"] = int(e.w.coins)
+			_shop_m["wearing"] = str(me.outfit.get("head", ""))
+			_shop_m["client_coins"] = int(Net.my_wallet.get("coins", -1))
+			Net.shop_do(1, "buy", "jetpack", "")
+		2:
+			_shop_m["after_refused"] = int(e.w.coins)
+			Net.shop_do(1, "wear", "", "head")
+		3:
+			_shop_m["after_takeoff"] = str(me.outfit.get("head", ""))
+			Net.shop_do(1, "wear", "tophat", "head")
+			Net.shop_do(1, "wear", "ballcap", "head")
+		4:
+			_shop_m["rewear"] = str(me.outfit.get("head", ""))
+			Net.record_round([[1, "Winner", "win"], [1, "Most damage", "shame"]])
+		5:
+			_shop_m["after_round"] = int(e.w.coins)
+			var back := Net.Wallet.load_wallet(e.key)
+			_shop_m["reloaded"] = int(back.coins)
+			_shop_m["reloaded_owned"] = ",".join(PackedStringArray(back.owned))
+			var ok: bool = _shop_m.after_buy == 90 and _shop_m.wearing == "ballcap" and _shop_m.client_coins == 90 \
+				and _shop_m.after_refused == 90 and _shop_m.after_takeoff == "" and _shop_m.rewear == "ballcap" \
+				and _shop_m.after_round == 150 and _shop_m.reloaded == 150 and _shop_m.reloaded_owned == "ballcap"
+			_shop_m["ok"] = ok
+			print("LAB shop %s" % JSON.stringify(_shop_m))
+			game.get_tree().quit()
+	_shop_step += 1
+
+
+## Screenshot test for wearables (--lab=fitting --fit=head|face|back): a row of dummies, one item each.
+var _fitted := false
+func _fitting() -> void:
+	_fitted = true
+	const Cosmetics = preload("res://scripts/cosmetics.gd")
+	var slot := "head"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fit="):
+			slot = a.get_slice("=", 1)
+	var ids: Array = Cosmetics.in_slot(slot)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fit-ids="):
+			ids = Array(a.get_slice("=", 1).split(","))
+			slot = Cosmetics.slot_of(ids[0])
+	for i in ids.size():
+		var pos := Vector3(-6.0 + (i % 6) * 2.2, 1.0, -1.0 - (i / 6) * 3.0)
+		var yaw := PI if slot != "back" else -PI * 0.3
+		var p = game.spawn("player", Transform3D(Basis(Vector3.UP, yaw), pos), {"peer": 950 + i, "name": str(ids[i]), "color": Color.GRAY,
+			"look": Looks.LIST[i % Looks.LIST.size()][0], "outfit": {Cosmetics.slot_of(ids[i]): ids[i]}})
+		p.facing = -p.global_basis.z
+		p.freeze = true
 
 
 # ------------------------------------------------------------------ voting (menu: scripts/ui/vote_menu.gd)

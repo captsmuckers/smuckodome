@@ -227,7 +227,7 @@ func spawn_player(pid: int) -> void:
 		return
 	var info: Dictionary = Net.players[pid]
 	var idx := Net.players.keys().find(pid)
-	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", "")}
+	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", ""), "outfit": info.get("outfit", {})}
 	d.merge(mode.spawn_data(pid), true)
 	var p := spawn("player", mode.spawn_point(pid, idx), d)
 	mode.on_player_spawned(p)
@@ -241,7 +241,7 @@ func _on_look_changed(pid: int) -> void:
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, old.global_rotation.y), old.global_position + Vector3.UP * 0.1)
 	despawn(old.eid)
 	var info: Dictionary = Net.players[pid]
-	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", "")}
+	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", ""), "outfit": info.get("outfit", {})}
 	d.merge(mode.spawn_data(pid), true)
 	var p := spawn("player", xf, d)
 	mode.on_player_spawned(p)

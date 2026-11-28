@@ -37,6 +37,19 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Neighbor Siege | launch (teams) | Tape a fort round your 3 gnomes, aim the catapult with its crank (a trajectory arc shows the landing), then stomp together: weight on the pad = range. Spend allowance on junk machines (ammo, forts, wind-up robots, a mega toilet). Catch incoming junk. Knock all 3 of theirs. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
+### Smuckbucks and the mirror shop
+- Every finished game pays everyone who played: +10 for playing, +30 for a win, +15 per award, +20 per shame award.
+  New players start with $150. The coin count shows top-right in the lobby.
+- The mirror booth in the lobby is the shop: Body (free character picks), Hats, Face, Back, 37 wearables
+  (`scripts/cosmetics.gd`, models in `models/wear/`). Try things on for free (only you see it), buy, wear, take off.
+  Wearables ride the head / torso bones, so they move with every animation. `--lab=fitting --fit=head|face|back`
+  lines up dummies for a screenshot when tuning a fit.
+- **Saved on the server** that hosts the lobby, one file per player in `user://wallets/` (on Windows:
+  `%APPDATA%\Godot\app_userdata\SmuckoDome\wallets`). Keyed by a random profile code each game makes the first
+  time it runs, not by name. Settings > Profile shows the code so players can move to a new PC or survive a reinstall.
+  Updates never touch wallets, and items removed from the catalog stay owned. Back that folder up now and then.
+- Host Here lobbies keep their own wallets on the host's PC; the real economy is the SmuckoDome server.
+
 ### Shared systems
 - **Vehicles** (`scripts/entities/vehicle.gd`): cart, mower, office chair, bathtub, hot tub (4 seats), tow truck.
   Car-style: gas/brake (W/S, RT/LT), steer (A/D, stick), Jump = boost, Slap (right click / RB) = ram,

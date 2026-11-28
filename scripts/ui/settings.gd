@@ -56,7 +56,7 @@ func _ready() -> void:
 	t.add_theme_font_size_override("font_size", 30)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(t)
-	for p in ["Video", "Audio", "Controls"]:
+	for p in ["Video", "Audio", "Controls", "Profile"]:
 		var b := Button.new()
 		b.text = p
 		b.pressed.connect(_show.bind(p))
@@ -73,6 +73,7 @@ func _ready() -> void:
 	pages["Video"] = _video()
 	pages["Audio"] = _audio()
 	pages["Controls"] = _controls()
+	pages["Profile"] = _profile()
 	for k in pages:
 		pages[k].set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		stack.add_child(pages[k])
@@ -100,6 +101,70 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 # ------------------------------------------------------------------ pages
+
+const Wallet = preload("res://scripts/wallet.gd")
+
+
+## Your Smuckbucks and wearables are saved on the server under this code. Keep it to move to a
+## new PC (or after reinstalling): paste it here and rejoin.
+func _profile() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var info := Label.new()
+	info.text = "Your Smuckbucks and everything you've bought are saved on the server, under your profile code.\nYour name doesn't matter. Playing on a new PC, or reinstalled? Copy this code first, then paste it there."
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_font_size_override("font_size", 16)
+	v.add_child(info)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var code := Label.new()
+	code.text = _pretty(Wallet.local_token())
+	code.add_theme_font_override("font", UI.bold())
+	code.add_theme_font_size_override("font_size", 22)
+	code.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(code)
+	var copy := Button.new()
+	copy.text = "Copy"
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(Wallet.local_token())
+		copy.text = "Copied!")
+	row.add_child(copy)
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
+	v.add_child(row2)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Paste a profile code from your other PC"
+	edit.size_flags_horizontal = SIZE_EXPAND_FILL
+	row2.add_child(edit)
+	var use := Button.new()
+	use.text = "Use this code"
+	row2.add_child(use)
+	var msg := Label.new()
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(msg)
+	use.pressed.connect(func():
+		var t := edit.text.strip_edges().replace("-", "").replace(" ", "").to_lower()
+		if t.length() != 32 or not t.is_valid_hex_number():
+			msg.text = "That doesn't look like a profile code (32 letters and numbers)."
+			return
+		var cfg := ConfigFile.new()
+		cfg.load("user://settings.cfg")
+		cfg.set_value("profile", "old_token", Wallet.local_token())
+		cfg.set_value("profile", "token", t)
+		cfg.save("user://settings.cfg")
+		code.text = _pretty(t)
+		edit.text = ""
+		msg.text = "Done. Leave and rejoin the lobby to load that profile. (Your old code is kept in settings.cfg as old_token, just in case.)")
+	return v
+
+
+func _pretty(t: String) -> String:
+	var parts: Array = []
+	for i in range(0, t.length(), 4):
+		parts.append(t.substr(i, 4).to_upper())
+	return "-".join(PackedStringArray(parts))
+
 
 func _grid() -> GridContainer:
 	var g := GridContainer.new()

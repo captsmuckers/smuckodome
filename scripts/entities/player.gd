@@ -6,7 +6,9 @@ const Build = preload("res://scripts/build.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
+const Cosmetics = preload("res://scripts/cosmetics.gd")
 var look := ""
+var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
 const SPEED := 5.5
 const ACCEL := 14.0
@@ -67,6 +69,7 @@ func setup(d: Dictionary) -> void:
 	hat = d.get("hat", Color(0, 0, 0, 0))
 	team = int(d.get("team", -1))
 	look = str(d.get("look", ""))
+	outfit = Cosmetics.clean(d.get("outfit", {}))
 	mass = 60.0
 	can_sleep = false
 	angular_damp = 1.0
@@ -473,6 +476,7 @@ func _build_model() -> bool:
 	add_child(_visual)
 	holder.reparent(_visual, false)
 	_char = holder
+	Cosmetics.dress(holder, outfit)
 	var aps := holder.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty():
 		_anim = aps[0]
@@ -499,6 +503,14 @@ func _build_model() -> bool:
 	_label.top_level = true
 	_label.no_depth_test = true
 	return true
+
+
+## Re-dress this body on this screen only (the mirror's try-on). The real outfit comes from the server.
+func redress(o: Dictionary) -> void:
+	if _char == null:
+		return
+	Cosmetics.undress(_char)
+	Cosmetics.dress(_char, Cosmetics.clean(o))
 
 
 func _play(n: String, speed := 1.0) -> void:

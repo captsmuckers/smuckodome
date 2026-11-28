@@ -21,8 +21,11 @@ var _intro_from_server := false
 var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--screenshot"))
 const Looks = preload("res://scripts/looks.gd")
 var _picker: Control
+var _shop: Control
+var _coins_l: Label
 var _picker_l: Label
 const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
+const Shop = preload("res://scripts/ui/shop.gd")
 var _vote: Control
 var _pick_i := 0
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
@@ -81,6 +84,14 @@ func _ready() -> void:
 	_build_pause()
 	_build_intro()
 	_build_picker()
+	# Smuckbucks: shown in the lobby; a toast when a game pays out.
+	_coins_l = _label(24, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_TOP)
+	_coins_l.offset_right = -20
+	_coins_l.offset_top = 14
+	_coins_l.add_theme_color_override("font_color", Color("9ef01a"))
+	Net.wallet_changed.connect(func(earned: int, _msg: String):
+		if earned > 0:
+			announce("+%d Smuckbucks" % earned, false))
 	_vote = VoteMenu.new()
 	add_child(_vote)
 	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
@@ -190,36 +201,9 @@ func _build_picker() -> void:
 	_picker.theme = UI.make()
 	_picker.visible = false
 	add_child(_picker)
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	box.position = Vector2(-230, -170)
-	box.size = Vector2(460, 60)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_picker.add_child(box)
-	for spec in [["<", -1], ["", 0], [">", 1]]:
-		if spec[1] == 0:
-			var p := PanelContainer.new()
-			var ps := UI.box(UI.CREAM, 14, 4, 6)
-			ps.content_margin_left = 20
-			ps.content_margin_right = 20
-			ps.content_margin_top = 8
-			ps.content_margin_bottom = 8
-			p.add_theme_stylebox_override("panel", ps)
-			p.custom_minimum_size = Vector2(300, 0)
-			_picker_l = Label.new()
-			_picker_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_picker_l.add_theme_font_override("font", UI.bold())
-			_picker_l.add_theme_font_size_override("font_size", 26)
-			p.add_child(_picker_l)
-			box.add_child(p)
-		else:
-			var b := Button.new()
-			b.text = spec[0]
-			b.custom_minimum_size = Vector2(56, 56)
-			UI.paint(b, UI.YELLOW, UI.INK, 26)
-			b.pressed.connect(_pick_step.bind(spec[1]))
-			box.add_child(b)
+	_shop = Shop.new()
+	_shop.on_look = _set_look
+	_picker.add_child(_shop)
 
 
 func _open_picker() -> void:
@@ -230,10 +214,12 @@ func _open_picker() -> void:
 	_pick_i = maxi(0, Looks.index_of(Looks.resolve(str(me.look), me.pname)))
 	_picker.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_shop.open()
 	_pick_show()
 
 
 func _close_picker() -> void:
+	_shop.closed()
 	_picker.visible = false
 	var g = get_node_or_null("/root/Main/Game")
 	if g and g.rig:
@@ -243,8 +229,8 @@ func _close_picker() -> void:
 		me._visual.rotation = Vector3.ZERO
 
 
-func _pick_step(d: int) -> void:
-	_pick_i = posmod(_pick_i + d, Looks.LIST.size())
+func _set_look(i: int) -> void:
+	_pick_i = posmod(i, Looks.LIST.size())
 	var look: String = Looks.LIST[_pick_i][0]
 	if multiplayer.is_server():
 		Net.change_look(multiplayer.get_unique_id(), look)
@@ -260,8 +246,7 @@ func _pick_step(d: int) -> void:
 
 
 func _pick_show() -> void:
-	_picker_l.text = Looks.LIST[_pick_i][1]
-	set_prompt("%s / %s  pick     %s  done" % [key_of("move_left"), key_of("move_right"), key_of("use")])
+	set_prompt("")   # the mirror panel explains itself
 
 
 func _picker_tick() -> void:
@@ -277,7 +262,8 @@ func _picker_tick() -> void:
 	var chest: Vector3 = me.global_position
 	var booth: Vector3 = g.mode.WARDROBE if g.mode.get("WARDROBE") != null else me.global_position
 	var cam_pos: Vector3 = Vector3(chest.x, chest.y + 0.9, booth.z + 4.6)
-	g.rig.override_xf = Transform3D(Basis(), cam_pos).looking_at(chest + Vector3.UP * 0.15, Vector3.UP)
+	# Look a bit to the right of the character so they stand on the left, clear of the shop panel.
+	g.rig.override_xf = Transform3D(Basis(), cam_pos).looking_at(chest + Vector3(1.35, 0.25, 0), Vector3.UP)
 	if me._visual != null:
 		var d: Vector3 = cam_pos - me.global_position
 		me._visual.global_rotation = Vector3(0, atan2(-d.x, -d.z), 0)
@@ -496,10 +482,14 @@ func _refresh_players() -> void:
 
 
 func _process(dt: float) -> void:
+	var gm = get_node_or_null("/root/Main/Game")
+	_coins_l.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible
+	if _coins_l.visible:
+		_coins_l.text = "$%d Smuckbucks" % int(Net.my_wallet.get("coins", 0))
 	_esc_t = maxf(_esc_t - dt, 0.0)
 	_picker_tick()
 	for l in [_title, _timer, _lines, _center]:
-		l.visible = not _vote.visible
+		l.visible = not _vote.visible and not _picker.visible
 	# Hold Tab / Back: the how-to-play card for this game.
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
 	if tab and not _intro.visible and not _intro_from_server:
@@ -539,11 +529,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if _picker.visible:
-		if e.is_action_pressed("move_left") or e.is_action_pressed("ui_left"):
-			_pick_step(-1)
-		elif e.is_action_pressed("move_right") or e.is_action_pressed("ui_right"):
-			_pick_step(1)
-		elif e.is_action_pressed("use") or e.is_action_pressed("menu") or e.is_action_pressed("jump"):
+		if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+			_shop.tab_step(1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
+		elif e.is_action_pressed("use") or e.is_action_pressed("menu") or e.is_action_pressed("ui_cancel"):
 			_close_picker()
 		get_viewport().set_input_as_handled()
 		return

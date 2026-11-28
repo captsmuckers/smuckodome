@@ -1,0 +1,4 @@
+Wearables (hats, glasses, backpacks...) from Kenney (www.kenney.nl), CC0:
+Animated Characters Bundle accessories, Mini Characters, Prototype Kit, Holiday Kit, Car Kit, Food Kit,
+Graveyard Kit. Converted to self-contained GLB and re-centred with Blender (tools/convert_wear.py idea:
+join meshes, apply transforms, base at origin).

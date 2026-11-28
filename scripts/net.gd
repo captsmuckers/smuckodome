@@ -9,8 +9,11 @@ signal player_left(id: int)
 signal players_updated
 signal logged(line: String)
 signal look_changed(id: int)
+signal wallet_changed(earned: int, msg: String)   # client: my Smuckbucks / items changed
 
 const Looks = preload("res://scripts/looks.gd")
+const Wallet = preload("res://scripts/wallet.gd")
+const Cosmetics = preload("res://scripts/cosmetics.gd")
 
 const DEFAULT_PORT := 9960
 const MAX_PLAYERS := 12
@@ -172,9 +175,11 @@ func _name_taken(pname: String) -> bool:
 
 
 func _add_player(id: int, pname: String) -> void:
-	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()], "look": local_look if id == 1 else ""}
+	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()], "look": local_look if id == 1 else "", "outfit": {}}
 	_color_i += 1
 	log_line("%s joined (peer %d). %d player(s) online." % [pname, id, players.size()])
+	if id == 1:
+		_wallet_open(1, Wallet.local_token())   # the host's own wallet (Host Here)
 	_sync()
 	player_joined.emit(id)
 
@@ -225,6 +230,7 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	log_line("%s left." % players[id].name)
 	players.erase(id)
+	_wallets.erase(id)
 	_sync()
 	player_left.emit(id)
 
@@ -238,6 +244,7 @@ const POINTS := {"win": 3, "fame": 1, "shame": 0}
 
 func record_round(awarded: Array) -> void:
 	rounds_played += 1
+	_pay_round(awarded)
 	for a in awarded:
 		var pid: int = a[0]
 		if not players.has(pid):
@@ -319,3 +326,112 @@ func _dir_send(d: Dictionary) -> void:
 	if not _beat.is_socket_connected():
 		_beat.connect_to_host("127.0.0.1", dir_port)
 	_beat.put_packet(JSON.stringify(d).to_utf8_buffer())
+
+
+# ------------------------------------------------------------------ Smuckbucks + the mirror shop
+## Server: peer -> {"key", "w": wallet}. Wallet files: scripts/wallet.gd. Items: scripts/cosmetics.gd.
+var _wallets := {}
+## Client: my own wallet as the server last sent it ({"coins", "owned", "outfit"}).
+var my_wallet := {}
+
+
+## Client -> server, right after register(): "here's my wallet token".
+@rpc("any_peer", "call_remote", "reliable")
+func wallet_hello(token: String) -> void:
+	if multiplayer.is_server():
+		_wallet_open(multiplayer.get_remote_sender_id(), token)
+
+
+func _wallet_open(pid: int, token: String) -> void:
+	if not players.has(pid) or token.length() < 16 or token.length() > 128:
+		return
+	var key := Wallet.key_of(token)
+	var w := Wallet.load_wallet(key)
+	w.name = players[pid].name
+	_wallets[pid] = {"key": key, "w": w}
+	Wallet.save_wallet(key, w)
+	_dress(pid)
+	_send_wallet(pid, 0, "")
+
+
+## Client -> server: buy (if needed) and wear an item.
+@rpc("any_peer", "call_remote", "reliable")
+func shop_buy(id: String) -> void:
+	if multiplayer.is_server():
+		shop_do(multiplayer.get_remote_sender_id(), "buy", id, "")
+
+
+## Client -> server: wear something you own ("" = take off that slot).
+@rpc("any_peer", "call_remote", "reliable")
+func shop_wear(slot: String, id: String) -> void:
+	if multiplayer.is_server():
+		shop_do(multiplayer.get_remote_sender_id(), "wear", id, slot)
+
+
+## Server (the host calls it directly for itself).
+func shop_do(pid: int, what: String, id: String, slot: String) -> void:
+	if pid == 0:
+		pid = 1
+	if not _wallets.has(pid):
+		return
+	var e: Dictionary = _wallets[pid]
+	var had: int = int(e.w.coins)
+	var err := Wallet.buy(e.w, id) if what == "buy" else Wallet.wear(e.w, slot, id)
+	if err == "":
+		Wallet.save_wallet(e.key, e.w)
+		if what == "buy" and int(e.w.coins) < had:
+			log_line("%s bought %s" % [players[pid].name, Cosmetics.ITEMS[id].name])
+		_dress(pid)
+	_send_wallet(pid, 0, err)
+
+
+func _dress(pid: int) -> void:
+	var outfit: Dictionary = _wallets[pid].w.outfit.duplicate()
+	if players[pid].get("outfit", {}) == outfit:
+		return
+	players[pid].outfit = outfit
+	_sync()
+	look_changed.emit(pid)   # the lobby re-dresses you where you stand
+
+
+## After every finished game: everyone who played earns Smuckbucks (more for awards).
+func _pay_round(awarded: Array) -> void:
+	for pid in players:
+		if not _wallets.has(pid):
+			continue
+		var e: Dictionary = _wallets[pid]
+		var n := Wallet.earnings(pid, awarded)
+		e.w.coins = int(e.w.coins) + n
+		e.w.earned = int(e.w.get("earned", 0)) + n
+		Wallet.save_wallet(e.key, e.w)
+		_send_wallet(pid, n, "")
+
+
+func _send_wallet(pid: int, earned: int, msg: String) -> void:
+	var w: Dictionary = _wallets[pid].w
+	var mine := {"coins": int(w.coins), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate()}
+	if pid == 1 and multiplayer.is_server() and not dedicated:
+		_c_wallet(mine, earned, msg)
+	elif pid != 1:
+		rpc_id(pid, "_c_wallet", mine, earned, msg)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_wallet(w: Dictionary, earned: int, msg: String) -> void:
+	my_wallet = w
+	wallet_changed.emit(earned, msg)
+
+
+## Client side helpers for the shop UI.
+func shop_request_buy(id: String) -> void:
+	if multiplayer.is_server():
+		shop_do(1, "buy", id, "")
+	else:
+		shop_buy.rpc_id(1, id)
+
+
+func shop_request_wear(slot: String, id: String) -> void:
+	if multiplayer.is_server():
+		shop_do(1, "wear", id, slot)
+	else:
+		shop_wear.rpc_id(1, slot, id)

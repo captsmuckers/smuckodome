@@ -270,6 +270,7 @@ func _on_connected() -> void:
 	_start_game()
 	Net.register.rpc_id(1, Net.local_name, Net.local_pass, Boot.content_version())
 	Net.set_look.rpc_id(1, Net.local_look)
+	Net.wallet_hello.rpc_id(1, Net.Wallet.local_token())
 
 
 func _on_failed(msg: String) -> void:
