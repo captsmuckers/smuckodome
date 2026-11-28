@@ -167,16 +167,20 @@ func build_static() -> void:
 	# the sofa that is NOT a chair
 	Build.model(self, "furniture/loungeSofa", Vector3(-7, 0, 3), Vector3(2.0, 0, 0), 90.0)
 	Build.collider(self, Vector3(0.9, 0.8, 2.0), Vector3(-7, 0.4, 3))
-	Build.label(self, "NOT A CHAIR", Vector3(-7, 1.6, 3), 40, Color(1, 0.85, 0.6))
+	Build.hint(self, "NOT A CHAIR", Vector3(-7, 1.4, 3), 30, Color(1, 0.85, 0.6))
 	# Biscuit's doghouse (door faces the yard, +Z)
 	Build.box(self, Vector3(1.0, 0.8, 1.0), DOGHOUSE + Vector3(0, 0.4, 0), WOOD)
 	Build.box(self, Vector3(1.2, 0.08, 0.72), DOGHOUSE + Vector3(0, 0.98, -0.26), DARK_WOOD, Vector3(-35, 0, 0))
 	Build.box(self, Vector3(1.2, 0.08, 0.72), DOGHOUSE + Vector3(0, 0.98, 0.26), DARK_WOOD, Vector3(35, 0, 0))
 	Build.box(self, Vector3(0.42, 0.5, 0.02), DOGHOUSE + Vector3(0, 0.27, 0.51), BLACK, Vector3.ZERO, false)
-	Build.label(self, "BISCUIT", DOGHOUSE + Vector3(0, 1.6, 0), 40, Color(1, 0.9, 0.7))
+	var plate := Build.label(self, "BISCUIT", DOGHOUSE + Vector3(0, 0.66, 0.515), 22, Color(1, 0.92, 0.75), false)   # name over the door
+	plate.pixel_size = 0.006
+	plate.outline_size = 0
+	plate.shaded = true
+	plate.double_sided = false
 	for sx in [-1.0, 1.0]:
 		Build.model(self, "furniture/pottedPlant", Vector3(sx * 5.8, 0, 0), Vector3(0, 1.0, 0))
-	Build.label(self, "LAWN CHAIRS", Vector3(0, 3.2, -9.2), 96)
+	Build.board(self, "LAWN CHAIRS", Vector3(0, 0, -9.2), 0.0, 72, Build.SIGN_INK, Build.SIGN_FACE, 1.7)
 
 
 # ------------------------------------------------------------------ layout helpers

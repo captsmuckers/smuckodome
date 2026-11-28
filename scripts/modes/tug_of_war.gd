@@ -89,16 +89,15 @@ func build_static() -> void:
 		var x := sin(i * 2.3) * 1.6
 		var c := Build.cyl(self, 0.6 + fmod(i * 0.37, 0.5), 0.02, Vector3(x, 0.06, z), Color(0.3, 0.24, 0.17), Vector3.ZERO, false)
 		c.scale = Vector3(1.6, 1, 1)
-	Build.label(self, "MUD", Vector3(0, 0.08, 6.5), 90, Color(0.55, 0.42, 0.28), false).rotation_degrees.x = -90
 	for t in 2:
 		var side := -1.0 if t == 0 else 1.0
 		Build.box(self, Vector3(0.25, 0.04, 20), Vector3(side * WIN_X, 0.03, 0), TEAM_COLORS[t], Vector3.ZERO, false)
-		Build.label(self, TEAM_NAMES[t], Vector3(side * 12, 3.0, -6), 110, TEAM_COLORS[t])
-		Build.label(self, "pull the flag\npast this line", Vector3(side * WIN_X, 0.06, 4.5), 36, TEAM_COLORS[t].lightened(0.3), false).rotation_degrees.x = -90
-		Build.label(self, "water\nballoons", Vector3(side * 13.0, 1.6, 3.0), 40, Color(0.5, 0.85, 1.0))
+		Build.banner(self, TEAM_NAMES[t], Vector3(side * 12, 0, -9.4), TEAM_COLORS[t], 0.0, 110)
+		Build.paint(self, "pull the flag\npast this line", Vector3(side * WIN_X, 0.05, 4.5), 36, TEAM_COLORS[t].lightened(0.3))
+		Build.hint(self, "water balloons", Vector3(side * 13.0, 1.3, 3.0), 30, Color(0.5, 0.85, 1.0))
 	# The drum (the mallet is a synced prop, see _make_drum)
 	Build.box(self, Vector3(0.1, 0.1, 0.1), DRUM + Vector3(0, 0.05, 0), DARK_WOOD, Vector3.ZERO, false)
-	Build.label(self, "HEAVE ON THE BOOM", DRUM + Vector3(0, 2.6, 0), 56, Color(1, 0.9, 0.3))
+	Build.hint(self, "HEAVE ON THE BOOM", DRUM + Vector3(0, 2.0, 0), 34, Color(1, 0.9, 0.3), 14.0)
 	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, -10))
 	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 10))
 	# Kenney neighbourhood around the play area (visual only)

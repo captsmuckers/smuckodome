@@ -99,8 +99,7 @@ func build_static() -> void:
 	Build.box(self, Vector3(HALF - POOL_HI.x, 0.4, pw), Vector3((HALF + POOL_HI.x) * 0.5, -0.2, pc), deck)
 	Build.box(self, Vector3(POOL_HI.x - POOL_LO.x, 0.2, pw), Vector3(0, -2.1, pc), Color(0.3, 0.6, 0.9))
 	Build.box(self, Vector3(POOL_HI.x - POOL_LO.x, 0.02, pw), Vector3(0, -0.6, pc), Color(0.35, 0.7, 1.0, 0.55), Vector3.ZERO, false)
-	Build.label(self, "POOL", Vector3(0, -0.5, pc), 96, Color(0.8, 0.95, 1.0), false).rotation_degrees.x = -90
-	Build.label(self, "DUNK BOMBS HERE", Vector3(0, 1.4, pc), 40, Color(0.6, 0.9, 1.0))
+	Build.board(self, "DUNK BOMBS HERE", Vector3(POOL_LO.x + 1.2, 0, POOL_LO.z - 0.55), 0.0, 44, Build.SIGN_INK, Color(0.75, 0.9, 1.0), 0.9)
 	# Pool rim so the target reads from far away
 	var rim := Color(0.92, 0.92, 0.95)
 	Build.box(self, Vector3(POOL_HI.x - POOL_LO.x + 0.6, 0.06, 0.3), Vector3(0, 0.03, POOL_LO.z - 0.15), rim, Vector3.ZERO, false)
@@ -112,7 +111,8 @@ func build_static() -> void:
 	Build.box(self, Vector3(HALF * 2 + 1, 0.5, 2.5), Vector3(0, 5.2, HOUSE_Z - 0.3), Color(0.55, 0.2, 0.2))
 	for x in [-5.0, 0.0, 5.0]:
 		Build.box(self, Vector3(1.8, 1.4, 0.05), Vector3(x, 2.6, HOUSE_Z + 0.03), Color(0.6, 0.8, 1.0), Vector3.ZERO, false)
-	Build.label(self, "HAPPY BIRTHDAY", Vector3(0, 4.3, HOUSE_Z + 0.1), 72, Color(1, 0.5, 0.8), false)
+	Build.box(self, Vector3(6.6, 1.0, 0.05), Vector3(0, 4.3, HOUSE_Z + 0.06), Color(1, 0.97, 0.9), Vector3.ZERO, false)   # banner cloth
+	Build.label(self, "HAPPY BIRTHDAY", Vector3(0, 4.3, HOUSE_Z + 0.1), 72, Color(0.95, 0.3, 0.6), false).outline_size = 0
 	# Fence on the sides only; the front edge drops to the lawn below
 	Build.fence_wall(self, Vector3(0.2, 1.0, HALF * 2), Vector3(-HALF, 0.5, 0))
 	Build.fence_wall(self, Vector3(0.2, 1.0, HALF * 2), Vector3(HALF, 0.5, 0))

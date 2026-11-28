@@ -188,6 +188,85 @@ static func label(parent: Node, text: String, pos: Vector3, size := 64, color :=
 	return l
 
 
+# ------------------------------------------------------------------ world text without the clutter
+# Floating billboard text everywhere reads as cheap. Pick the least floaty one that still does the job:
+#   board()  a real board on posts, text painted on both faces (place names, "DUNK HERE")
+#   banner() a team-coloured board on tall poles (team sides, team bases)
+#   paint()  text painted flat on the ground (zones, lanes, lines)
+#   hint()   small floating help text that only shows when you're close (pads, shop items)
+
+const SIGN_FACE := Color(0.95, 0.91, 0.8)
+const SIGN_INK := Color(0.22, 0.15, 0.1)
+const SIGN_WOOD := Color(0.45, 0.32, 0.2)
+const SIGN_PX := 0.006
+
+
+## Text size in metres for a sign/paint label of this font size and pixel size.
+static func text_size(text: String, size: int, px: float) -> Vector2:
+	var f := ThemeDB.fallback_font
+	var s := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size)
+	return s * px
+
+
+## A board on two posts at ground point `pos`, facing +Z turned by `yaw_deg`, text on both faces.
+## Visual only (no collider). Returns the sign's root node.
+static func board(parent: Node, text: String, pos: Vector3, yaw_deg := 0.0, size := 40, ink := SIGN_INK,
+		face := SIGN_FACE, h := 1.2, post := SIGN_WOOD) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	parent.add_child(root)
+	var ts := text_size(text, size, SIGN_PX)
+	var w := ts.x * 1.1 + 0.3
+	var th := ts.y + 0.16
+	var cy := h + th * 0.5
+	box(root, Vector3(w, th, 0.07), Vector3(0, cy, 0), face, Vector3.ZERO, false)
+	box(root, Vector3(w + 0.08, 0.06, 0.09), Vector3(0, h + th + 0.03, 0), post, Vector3.ZERO, false)
+	for sx in [-1.0, 1.0]:
+		box(root, Vector3(0.09, h + th, 0.09), Vector3(sx * (w * 0.5 - 0.12), (h + th) * 0.5, -0.07), post, Vector3.ZERO, false)
+	for back in [false, true]:
+		var l := label(root, text, Vector3(0, cy, -0.04 if back else 0.04), size, ink, false)
+		l.pixel_size = SIGN_PX
+		l.outline_size = 0
+		l.shaded = true
+		l.double_sided = false
+		if back:
+			l.rotation_degrees.y = 180
+	return root
+
+
+## A team-coloured banner on two tall poles (text in white), for team sides and bases.
+static func banner(parent: Node, text: String, pos: Vector3, team_color: Color, yaw_deg := 0.0, size := 72, h := 2.4) -> Node3D:
+	return board(parent, text, pos, yaw_deg, size, Color(1, 1, 1), team_color.darkened(0.1), h, Color(0.75, 0.75, 0.78))
+
+
+## Text painted flat on the ground at `pos` (readable from +Z, turned by `yaw_deg`).
+static func paint(parent: Node, text: String, pos: Vector3, size := 96, color := Color.WHITE, yaw_deg := 0.0) -> Label3D:
+	var l := label(parent, text, pos + Vector3(0, 0.015, 0), size, Color(color, color.a * 0.85), false)
+	l.rotation_degrees = Vector3(-90, yaw_deg, 0)
+	l.outline_size = 0
+	l.shaded = true
+	l.double_sided = false
+	return l
+
+
+## Small floating help text that only shows when the camera is within `near` metres (it fades out).
+## The orbit camera sits ~7.5 m behind you, so near = 12 means "you're standing a few steps away".
+static func hint(parent: Node, text: String, pos: Vector3, size := 30, color := Color(1, 1, 0.9), near := 12.0) -> Label3D:
+	var l := label(parent, text, pos, size, color)
+	l.pixel_size = 0.008
+	l.outline_size = 10
+	fade_near(l, near)
+	return l
+
+
+## Make any geometry (a Label3D, a marker) show only when the camera is within `near` metres.
+static func fade_near(g: GeometryInstance3D, near: float) -> void:
+	g.visibility_range_end = near
+	g.visibility_range_end_margin = 2.5
+	g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
 ## Adds collision shapes + meshes to a physics body from a list of part dictionaries:
 ## {"shape": "box"|"cyl"|"sphere", "size"|"radius"+"height", "offset", "rot", "color", "nocol"}
 static func add_parts(body: Node3D, parts: Array, visual := true) -> Array:
