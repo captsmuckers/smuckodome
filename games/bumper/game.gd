@@ -1050,7 +1050,7 @@ func on_splat(prop, body) -> void:
 	if flat.length() < 0.5:
 		flat = body.global_position - prop.global_position
 		flat.y = 0
-	body.linear_velocity += flat.normalized() * 3.5 + Vector3.UP * 1.0   # on top of the prop's own 2.5 m/s shove
+	body.linear_velocity += flat.normalized() * 4.5 + Vector3.UP * 1.0   # on top of the prop's own shove
 	var who: int = prop.get_meta("last_toucher", 0)
 	if who != 0 and who != st.pid:
 		last_hit[st.pid] = [who, _clock, "pie"]
