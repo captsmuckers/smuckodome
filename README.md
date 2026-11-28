@@ -34,7 +34,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Duct Tape Bridge | build (teams) | RED vs BLUE: carry junk from a shared pile, the ghost snaps it into place, Use tapes it. Whole team + grill + cooler at your BBQ first. The drain keeps rising. |
 | Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
-| Neighbor Siege | launch (teams) | Tape a fort round your 3 gnomes, aim the catapult with its crank (a trajectory arc shows the landing), then stomp together: weight on the pad = range. Spend allowance on junk machines (ammo, forts, wind-up robots, a mega toilet). Catch incoming junk. Knock all 3 of theirs. |
+| Neighbor Siege | launch (teams) | Snap a hut together round each of your 3 gnomes, then take the GUNNER post: the stick slides the landing ring onto their gnome, jump fires (the bucket reloads itself). Spend allowance at the shop on one-shot specials (watermelon, bowling ball, wind-up robot, THE TOILET) dropped into your bucket. Catch incoming junk. Knock all 3 of theirs. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
 ### Smuckbucks and the mirror shop
@@ -94,7 +94,7 @@ Solo players get double carrying strength so every mode can be tried alone.
 `./lab.sh` runs scripted scenarios headless and prints metrics. Control scenarios (turn, carry_box, carry_cake,
 carry_couch, slap, throw, drive, tape) run in the lab mode. Mode scenarios run inside their mode: hose, hose_up (fires
 put out), molotov (a throw lights a window, a dummy hoses it out), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
-tug (rope stability), siege / siege_solo / siege_ride / siege_aim / siege_bags / siege_toilet / siege_robot (catapult range and aim), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
+tug (rope stability), siege / siege_solo / siege_aim / siege_ride / siege_load / siege_fort / siege_hut / siege_toilet / siege_robot (gunner, loading, huts, shop), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 
 ## Networking
 The server simulates all physics; clients only send inputs and draw what the server sends.

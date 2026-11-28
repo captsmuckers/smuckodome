@@ -1,82 +1,86 @@
 extends "res://scripts/modes/mode.gd"
 ## Teams. Two back yards, one tall fence, THREE garden gnomes each (front, middle, back).
-## BUILD (30 s): tape a fort round your gnomes out of boxes, sandbags, planks, doors, bins, a mattress.
-## SIEGE: load junk (or a teammate) into the bucket, aim with the CRANK (interact at it, then push the stick toward
-## where you want the landing ring), then STOMP the pad (jump on it). The trajectory arc shows the landing.
-## Weight on the pad sets the range: each stomper or sandbag lying on the pad = 1.
-## 1 = front gnome row, 2 = middle, 3 = back, 4+ = over the back fence.
-## Allowance (team money, a nod to Preschool Tech Wars): spend it on two auto-producing "junk machines"
-## (SCIENCE FAIR = better ammo, ARTS & CRAFTS = fort supplies + a sprinkler tower) and, with both
-## upgraded, SHOW & TELL: a mega shot. Knock all 3 of their gnomes, or more than them by the bell.
+## BUILD (20 s): carry fort pieces to one of your gnomes and press Use (or just drop them there): each one
+##   snaps into the next free slot of a little hut round the gnome (roof first, then walls). Snapped pieces
+##   stay put until a shot knocks them loose; grabbing one pulls it off again.
+## SIEGE: one GUNNER per catapult. Use at the gunner post, then the stick slides the landing ring anywhere in
+##   their yard and Jump fires. The bucket reloads itself from your junk pile (junk that lands in your yard
+##   becomes yours). Teammates load special ammo (Use while holding it by the bucket) or climb in: AIR MAIL.
+## ALLOWANCE: team money from time, hits and catches. Shop pads sell one shot each, dropped straight into
+##   your bucket: watermelon, bowling ball, wind-up robot, THE TOILET.
+## Knock all 3 of their gnomes, or more than they knock by the bell.
 
-const BUILD_TIME := 30.0
+const BUILD_TIME := 20.0
 const ROUND_TIME := 240.0
 const PIVOT_X := 7.0       # catapult pivot distance from the fence
 const PIVOT_Y := 1.0
-const ARM_PAD := 1.6       # pivot -> pad tip (toward the enemy)
+const ARM_PAD := 1.6       # pivot -> front end (toward the enemy)
 const ARM_BUCKET := 2.2    # pivot -> bucket (away from the enemy)
-const REST_R := 17.0       # resting arm angle (pad up, bucket down)
+const REST_R := 17.0       # resting arm angle (front up, bucket down)
 const FIRE_R := -28.0
-const STOMP_WINDOW := 0.4
 const LAUNCH_ANGLE := 55.0
-const RELOAD := 2.5
+const RELOAD := 4.0
 const FENCE_H := 2.0
 const BARRIER_H := 4.0
-const AIM_MAX := 32.0      # crank range either side, degrees
-const CRANK_SPEED := 24.0  # degrees per second at full stick
 const TARGET_Y := 1.3
-# Gnomes in yard coordinates: x = distance from the fence, z. Ranges below are tuned to them.
+const AIM_SPEED := 10.0    # m/s the landing ring slides at full stick
+const TURN_SPEED := 90.0   # deg/s the turntable follows it (a sudden jump would swat the bucket)
+const AIM_NEAR := 2.5      # ring limits in their yard: distance from the fence...
+const AIM_FAR := 19.5
+const AIM_SIDE := 10.5     # ...and to either side
+# Gnomes in yard coordinates: x = distance from the fence, z.
 const GNOMES := [Vector2(8.0, -6.0), Vector2(13.0, 6.0), Vector2(17.5, -2.0)]
 const GNOME_NAMES := ["FRONT", "MIDDLE", "BACK"]
-# Landing distance from the catapult pivot for a weight of 1, 2, 3, 4+ (front, middle, back gnome, long).
-const RANGES := [16.16, 20.88, 24.58, 29.0]
-const CRANK_SPOT := Vector2(-0.3, 3.3)   # relative to the pivot (x toward the enemy)
-# Allowance shop (yard coordinates) and prices.
-const SHOP_SCI := Vector2(11.5, -10.3)
-const SHOP_ART := Vector2(10.0, 10.3)
-const SHOP_SHOW := Vector2(19.3, 8.5)
-const TECH_COST := [20, 35, 50]
-const SHOW_COST := 40
-const INCOME := 1.0          # $ per second per team during the siege (starting rate)
-const INVEST := 0.25         # each upgrade bought adds this much income
-const DELIVERY := 1.0        # each launched thing that lands in the enemy yard pays this
-const BUILD_INCOME := 0.5
-const AMMO_CAP := 12         # per yard
-const FORT_CAP := 30         # extra fort pieces per yard
+const SEAT_SPOT := Vector2(-0.3, 3.3)   # the gunner post, relative to the pivot (x toward the enemy)
+const INCOME := 0.75       # $ per second per team during the siege
+const BUILD_INCOME := 0.25
+const DELIVERY := 1.0      # each launched thing that lands in their yard pays this
+const AMMO_CAP := 10       # junk per team before the pile stops refilling
+const JUNK_EVERY := 6.0
+const LOAD_R := 6.0        # the bucket reloads itself from junk this close
+const SNAP_R := 2.6        # how close to a gnome a fort piece snaps on
+const ROOF_Y := 2.32       # underside of the hut roof (a gnome's hat tops out at ~2.15)
+const WALL_Y := 1.55
+# Fort slots round each gnome, in fill order: [kind, x toward the enemy, z].
+# Shots aimed at a gnome cross roof height ~0.7 m in front of it, so the first roof sits forward of it.
+const SLOTS := [["roof", 0.5, 0.0], ["front", 1.2, 0.0], ["roof", -0.45, 0.0], ["side", 0.0, -1.2], ["side", 0.0, 1.2], ["back", -1.2, 0.0]]
+# The allowance shop: one shot each, dropped straight into your bucket.
+const SHOP := [
+	{"id": "melon", "name": "WATERMELON", "cost": 10, "what": "splat! knocks people over", "at": Vector2(10.0, -10.2), "color": Color(0.35, 0.85, 0.35)},
+	{"id": "bowling", "name": "BOWLING BALL", "cost": 20, "what": "smashes fort pieces", "at": Vector2(12.6, -10.2), "color": Color(0.6, 0.5, 1.0)},
+	{"id": "robot", "name": "WIND-UP ROBOT", "cost": 25, "what": "walks to a gnome, shoves it", "at": Vector2(15.2, -10.2), "color": Color(0.8, 0.85, 0.95)},
+	{"id": "toilet", "name": "THE TOILET", "cost": 50, "what": "flattens a whole fort", "at": Vector2(17.8, -10.2), "color": Color(1.0, 0.85, 0.2)},
+]
 
-var cats: Array = []       # per team: {arm, base, r, swing, cd, stomps, first, aim, carry, crank}
+var cats: Array = []       # per team: {arm, base, r, swing, cd, aim, dist, tgt, gunner, yaw_prev, load_t}
 var gnomes: Array = [[], []]
 var down: Array = [[false, false, false], [false, false, false]]
+var slots: Array = []      # [team][gnome][slot] -> snapped piece or null
 var points := [0, 0]
 var money := [0.0, 0.0]
-var income := [INCOME, INCOME]   # $ per second; every upgrade raises it (invest to earn)
-var sci := [0, 0]          # SCIENCE FAIR level 0-3
-var art := [0, 0]          # ARTS & CRAFTS level 0-3
 var _build_t := BUILD_TIME
 var _clock := 0.0
 var _prev_b := {}
+var _raw := {}             # peer -> {m, b} read before the gunner's input was pinned
+var _held_prev := {}       # peer -> what they held last tick (dropping a fort piece by a gnome snaps it)
 var _gnome_touch: Array = []    # per team, per gnome: [peer, time]
 var _last_shot := [{}, {}]      # per team: {"t", "by"}
-var _sci_t := [4.0, 4.0]
-var _art_t := [6.0, 6.0]
-var _spray_t := [0.0, 0.0]
+var _junk_t := [3.0, 3.0]
 var _winner := -1
-var _flying: Array = []    # [body, launch time, team, shot id]
+var _flying: Array = []    # [body, launch time, team]
 var _shot_id := 0
-var _crank_m := {}         # peer -> last move read while cranking
 # awards
 var gnome_kills := {}
 var hand_delivered := {}
 var own_goals := {}
 var air_miles := {}
-var tapes := {}
+var snaps := {}
+var wrecks := {}
 var rips := {}
 var shots := {}
 var catches := {}
 var blocks := {}
-var aimers := {}
 var spenders := {}
-var sprayed := {}
 var robot_kills := [0, 0]
 
 
@@ -84,11 +88,10 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -30.0
 	title = "NEIGHBOR SIEGE"
-	blurb = "BUILD a fort round your 3 gnomes (hold junk against junk + interact = tape). Then load the bucket,\naim it with the CRANK (interact, then push the stick), and jump on the pad to STOMP. Weight on the pad = range."
+	blurb = "BUILD: carry boxes, doors and planks to your gnomes; interact snaps them into a hut.\nSIEGE: interact at the GUNNER post, slide the ring onto their gnome, jump to FIRE."
 	time_left = ROUND_TIME
 	kill_y = -6.0
-	allow_tape = true
-	tape_flex_deg = 5.0
+	allow_tape = true   # so Use-while-holding reaches on_use_held (snapping and loading; no free taping)
 	cam_focus = Vector3(0, 0, 0)
 	cam_offset = Vector3(0, 24, 19)
 
@@ -117,8 +120,8 @@ func _gnome_home(t: int, i: int) -> Vector3:
 	return _yard(t, GNOMES[i], 1.0)
 
 
-func _crank_pos(t: int) -> Vector3:
-	return _pivot(t) + Vector3(_f(t) * CRANK_SPOT.x, -PIVOT_Y, CRANK_SPOT.y)
+func _seat_pos(t: int) -> Vector3:
+	return _pivot(t) + Vector3(_f(t) * SEAT_SPOT.x, -PIVOT_Y, SEAT_SPOT.y)
 
 
 func _dir(yaw: float) -> Vector3:
@@ -133,30 +136,32 @@ func _rest_bucket(t: int, yaw: float) -> Vector3:
 	return _arm_xf_y(t, yaw, REST_R) * Vector3(-ARM_BUCKET, 0.3, 0)
 
 
-func _rest_pad(t: int, yaw: float) -> Vector3:
-	return _arm_xf_y(t, yaw, REST_R) * Vector3(ARM_PAD - 0.45, 0.2, 0)
+## Where team t's ring may go: inside the other yard, clear of the fence.
+func _clamp_tgt(t: int, v: Vector3) -> Vector3:
+	var f := _f(t)
+	return Vector3(f * clampf(v.x * f, AIM_NEAR, AIM_FAR), 0, clampf(v.z, -AIM_SIDE, AIM_SIDE))
 
 
-func _range(w: int) -> float:
-	return RANGES[clampi(w, 1, 4) - 1]
-
-
-## The shot for a given aim and weight: [start, velocity, landing point, flight time]. Deterministic,
+## The shot for a given aim and distance: [start, velocity, landing point, flight time]. Deterministic,
 ## so the arc every peer draws is exactly where the junk goes.
-func _shot(t: int, yaw: float, w: int) -> Array:
+func _shot(t: int, yaw: float, dist: float) -> Array:
 	var from := _rest_bucket(t, yaw)
-	var dir := _dir(yaw)
-	var target := _pivot(t) + dir * _range(w)
+	var target := _pivot(t) + _dir(yaw) * dist
 	target.y = TARGET_Y
+	var vel := _vel_to(from, target)
+	var hv := Vector2(vel.x, vel.z).length()
+	return [from, vel, target, Vector2(target.x - from.x, target.z - from.z).length() / maxf(hv, 0.1)]
+
+
+## Launch velocity (at LAUNCH_ANGLE, no drag) that lands at target.
+func _vel_to(from: Vector3, target: Vector3) -> Vector3:
 	var flat := Vector3(target.x - from.x, 0, target.z - from.z)
 	var d := flat.length()
 	var th := deg_to_rad(LAUNCH_ANGLE)
-	var g := _g()
 	var dy := target.y - from.y
 	var den := 2.0 * cos(th) * cos(th) * (d * tan(th) - dy)
-	var v := sqrt(g * d * d / maxf(den, 0.1))
-	var vel := flat.normalized() * v * cos(th) + Vector3.UP * v * sin(th)
-	return [from, vel, target, d / (v * cos(th))]
+	var v := sqrt(_g() * d * d / maxf(den, 0.1))
+	return flat.normalized() * v * cos(th) + Vector3.UP * v * sin(th)
 
 
 func _g() -> float:
@@ -167,9 +172,22 @@ func _near2(a: Vector3, b: Vector3, r: float) -> bool:
 	return Vector2(a.x - b.x, a.z - b.z).length() < r
 
 
-func _on_pad_at(pos: Vector3, pad: Vector3, lo := -0.2, hi := 1.8) -> bool:
-	var d: Vector3 = pos - pad
-	return Vector2(d.x, d.z).length() < 0.95 and d.y > lo and d.y < hi
+## A fort slot's centre (roof slots: the underside; the piece sits on it).
+func _slot_pos(t: int, gi: int, k: int) -> Vector3:
+	var s: Array = SLOTS[k]
+	var g := _gnome_home(t, gi)
+	return Vector3(g.x + _f(t) * float(s[1]), ROOF_Y if s[0] == "roof" else WALL_Y, g.z + float(s[2]))
+
+
+func _shop_pos(t: int, i: int) -> Vector3:
+	return _yard(t, SHOP[i]["at"])
+
+
+func _shop_at(pos: Vector3, t: int) -> int:
+	for i in SHOP.size():
+		if _near2(pos, _shop_pos(t, i), 1.0):
+			return i
+	return -1
 
 
 func spawn_data(pid: int) -> Dictionary:
@@ -196,39 +214,49 @@ func build_static() -> void:
 		Build.fence_wall(self, Vector3(0.15, 0.8, 24), Vector3(x, 0.4, 0))
 	var gold := Color(1, 0.9, 0.4)
 	for t in 2:
-		var f := _f(t)
 		var pv := _pivot(t)
 		var col: Color = TEAM_COLORS[t]
 		Build.label(self, TEAM_NAMES[t] + " YARD", _yard(t, Vector2(12, -9), 4.5), 100, col)
-		# Launch deck next to the pad, with a ramp up from the fence side.
-		Build.box(self, Vector3(1.7, 1.45, 3.4), Vector3(pv.x + f * 2.55, 0.725, 0), WOOD)
-		Build.ramp(self, 2.0, 2.8, 1.45, Vector3(pv.x + f * 4.8, 0.725, 0), 90.0 if f > 0 else -90.0, WOOD.lightened(0.1))
-		Build.label(self, "STOMP\n(jump here together)", Vector3(pv.x + f * 1.4, 3.1, 0), 40, gold)
-		Build.label(self, "LOAD", Vector3(pv.x - f * ARM_BUCKET, 2.4, -1.3), 40, gold)
-		# The crank: a post with a wheel beside the catapult.
-		var cp := _crank_pos(t)
+		Build.label(self, "BUCKET", Vector3(pv.x - _f(t) * ARM_BUCKET, 2.4, -1.3), 36, gold)
+		# The gunner post: a post with a wheel beside the catapult.
+		var cp := _seat_pos(t)
 		Build.box(self, Vector3(0.2, 1.1, 0.2), cp + Vector3(0, 0.55, -0.6), DARK_WOOD)
 		Build.cyl(self, 0.38, 0.08, cp + Vector3(0, 1.15, -0.6), col.darkened(0.2), Vector3(90, 0, 0), false)
 		Build.box(self, Vector3(0.08, 0.5, 0.08), cp + Vector3(0, 1.15, -0.45), WHITE, Vector3.ZERO, false)
 		Build.box(self, Vector3(1.4, 0.02, 1.4), cp + Vector3(0, 0.01, 0), col.darkened(0.45), Vector3.ZERO, false)
-		Build.label(self, "CRANK\n(aim)", cp + Vector3(0, 2.1, -0.6), 40, gold)
-		# Three gnome birdbaths.
+		Build.label(self, "GUNNER", cp + Vector3(0, 2.1, -0.6), 44, gold)
+		# Gnome birdbaths, each with four corner posts the hut pieces snap to.
 		for i in 3:
 			var gh := _gnome_home(t, i)
 			Build.cyl(self, 0.18, 0.9, Vector3(gh.x, 0.45, gh.z), WHITE)
 			Build.cyl(self, 0.6, 0.12, Vector3(gh.x, 0.94, gh.z), WHITE)
-			Build.box(self, Vector3(3.0, 0.02, 3.0), Vector3(gh.x, 0.01, gh.z), col.darkened(0.3), Vector3.ZERO, false)
-		# Allowance shop pads.
-		for s in [[SHOP_SCI, "SCIENCE FAIR\n(better ammo)", Color(0.35, 0.8, 1.0)],
-				[SHOP_ART, "ARTS & CRAFTS\n(fort supplies)", Color(1.0, 0.55, 0.85)],
-				[SHOP_SHOW, "SHOW & TELL\n(mega shot)", Color(1.0, 0.85, 0.2)]]:
-			var sp := _yard(t, s[0])
-			Build.cyl(self, 0.9, 0.06, sp + Vector3(0, 0.03, 0), s[2], Vector3.ZERO, false)
-			_shop_labels[t].append(Build.label(self, s[1], sp + Vector3(0, 1.9, 0), 52, s[2]))
+			Build.box(self, Vector3(3.2, 0.02, 3.2), Vector3(gh.x, 0.01, gh.z), col.darkened(0.3), Vector3.ZERO, false)
+			for cx in [-1.25, 1.25]:
+				for cz in [-1.25, 1.25]:
+					Build.box(self, Vector3(0.09, ROOF_Y, 0.09), Vector3(gh.x + cx, ROOF_Y * 0.5, gh.z + cz), WOOD.lightened(0.2), Vector3.ZERO, false)
+		# The allowance shop: one pad per item, its price and what it does on the sign.
+		for i in SHOP.size():
+			var it: Dictionary = SHOP[i]
+			var sp := _shop_pos(t, i)
+			Build.cyl(self, 0.9, 0.06, sp + Vector3(0, 0.03, 0), it["color"], Vector3.ZERO, false)
+			Build.cyl(self, 0.25, 0.5, sp + Vector3(0, 0.25, 0), WHITE, Vector3.ZERO, false)
+			match it["id"]:
+				"melon":
+					Build.model(self, "food/watermelon", sp + Vector3(0, 0.5, 0), Vector3(0.5, 0.5, 0.5))
+				"bowling":
+					Build.cyl(self, 0.2, 0.38, sp + Vector3(0, 0.69, 0), Color(0.12, 0.1, 0.3), Vector3.ZERO, false)
+				"robot":
+					Build.box(self, Vector3(0.36, 0.4, 0.28), sp + Vector3(0, 0.7, 0), Color(0.75, 0.78, 0.82), Vector3.ZERO, false)
+				"toilet":
+					Build.model(self, "furniture/toilet", sp + Vector3(0, 0.5, 0), Vector3(0.6, 0.7, 0.7))
+			Build.label(self, "%s  $%d" % [it["name"], it["cost"]], sp + Vector3(0, 2.0, 0), 40, it["color"])
+			Build.label(self, it["what"], sp + Vector3(0, 1.6, 0), 26, WHITE)
+		Build.label(self, "SHOP (drops into your bucket)", _yard(t, Vector2(13.9, -11.3), 2.8), 34, gold)
 	# Kenney neighbourhood around the play area (visual only)
 	Build.surround(self, Vector3(0, 0, 0), Vector2(21, 12), 17, "nwe")
 	if not Net.dedicated:
 		_build_arcs()
+		_build_ghosts()
 
 
 func server_start() -> void:
@@ -245,7 +273,7 @@ func server_start() -> void:
 		]})
 		arm.sync_to_physics = false   # teleporting the arm must not sweep people across the yard
 		arm.global_transform = _arm_xf_y(t, y, REST_R)
-		# Turntable: the frame turns with the crank (visual; the arm carries the collision).
+		# Turntable: the frame turns with the aim (visual; the arm carries the collision).
 		var base = game.spawn("kinematic", Transform3D(Basis(Vector3.UP, y), Vector3(_pivot(t).x, 0, 0)), {"parts": [
 			{"shape": "cyl", "radius": 0.9, "height": 0.12, "offset": Vector3(0, 0.06, 0), "color": DARK_WOOD.lightened(0.15), "nocol": true},
 			{"size": Vector3(0.3, PIVOT_Y, 0.2), "offset": Vector3(0, PIVOT_Y * 0.5 - 0.1, 0.75), "color": DARK_WOOD, "nocol": true},
@@ -253,10 +281,17 @@ func server_start() -> void:
 			{"shape": "cyl", "radius": 0.07, "height": 1.7, "offset": Vector3(0, PIVOT_Y, 0), "rot": Vector3(90, 0, 0), "color": Color(0.5, 0.5, 0.55), "nocol": true},
 		]})
 		base.sync_to_physics = false
-		cats.append({"arm": arm, "base": base, "r": REST_R, "swing": 0.0, "cd": 0.0, "stomps": [], "first": -1.0, "aim": 0.0, "carry": [], "crank": 0})
+		var tgt := _clamp_tgt(t, Vector3(_f(t) * 12.0, 0, 0))
+		cats.append({"arm": arm, "base": base, "r": REST_R, "swing": 0.0, "cd": 0.0, "aim": 0.0, "aim_want": 0.0, "dist": 0.0,
+			"tgt": tgt, "gunner": 0, "yaw_prev": y, "load_t": 0.0})
+		_aim_at_tgt(t)
+		cats[t].aim = cats[t].aim_want
+		cats[t].yaw_prev = _yaw(t)
 		var touch: Array = []
+		var sl: Array = []
 		for i in 3:
 			touch.append([0, -10.0])
+			sl.append([null, null, null, null, null, null])
 			gnomes[t].append(game.spawn("prop", _gnome_home(t, i) + Vector3(0, 0.5, 0), {"name": "%s %s Gnome" % [TEAM_NAMES[t].capitalize(), GNOME_NAMES[i].capitalize()],
 				"parts": [
 					{"shape": "cyl", "radius": 0.26, "height": 0.5, "color": Color(0.3, 0.45, 0.9) if t == 1 else Color(0.25, 0.6, 0.3)},
@@ -264,10 +299,13 @@ func server_start() -> void:
 					{"shape": "sphere", "radius": 0.17, "offset": Vector3(0, 0.25, -0.12), "color": WHITE, "nocol": true},
 					{"shape": "cyl", "radius": 0.15, "height": 0.4, "offset": Vector3(0, 0.68, 0), "color": TEAM_COLORS[t]},
 				], "mass": 12.0, "nograb": true, "fragility": 0.0, "friction": 0.9, "label_h": 1.3}))
+		for g in gnomes[t]:
+			g.set_meta("gnome", t)
 		_gnome_touch.append(touch)
+		slots.append(sl)
 		_fort_kit(t)
-		for i in 6:
-			_ammo(t, AMMO_JUNK[i % AMMO_JUNK.size()] if i % 2 == 0 else AMMO_TIER1[i % AMMO_TIER1.size()])
+		for i in 5:
+			_ammo(t, AMMO_JUNK[i % AMMO_JUNK.size()])
 	_sync_flags()
 
 
@@ -275,7 +313,7 @@ func server_start() -> void:
 
 const FORT := {
 	"box": {"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": Color(0.78, 0.62, 0.4), "mass": 3.0, "model": "furniture/cardboardBoxClosed"},
-	"sandbag": {"name": "", "size": Vector3(0.75, 0.32, 0.45), "color": Color(0.72, 0.62, 0.42), "mass": 25.0, "friction": 1.0, "sandbag": true},
+	"sandbag": {"name": "", "size": Vector3(0.75, 0.32, 0.45), "color": Color(0.72, 0.62, 0.42), "mass": 25.0, "friction": 1.0},
 	"plank": {"name": "", "size": Vector3(2.4, 0.12, 0.4), "color": WOOD, "mass": 10.0},
 	"door": {"name": "", "size": Vector3(2.0, 0.08, 0.9), "color": Color(0.9, 0.9, 0.85), "mass": 16.0},
 	"bin": {"name": "", "shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.3, 0.4, 0.35), "mass": 8.0, "model": "furniture/trashcan"},
@@ -290,30 +328,29 @@ const FORT := {
 func _piece(t: int, kind: String, pos: Vector3, from_sky := false) -> Node3D:
 	var d: Dictionary = FORT[kind].duplicate(true)
 	d["fragility"] = 0.0
+	if not d.get("shield", false):
+		d["fort"] = true   # clients read this from the spawn data (prompts)
 	var p = game.spawn("prop", pos + (Vector3.UP * 5.0 if from_sky else Vector3.ZERO), d)
 	p.set_meta("fort", t)
-	if d.get("sandbag", false):
-		p.set_meta("sandbag", true)
 	if d.get("shield", false):
 		p.set_meta("shield", true)
 	return p
 
 
+## Each gnome starts with four pieces lying beside it; a few extras sit mid-yard.
 func _fort_kit(t: int) -> void:
 	for i in 3:
 		var g := _gnome_home(t, i)
-		var toward := Vector3(_f(t), 0, 0)   # the enemy side
-		_piece(t, "box", g + toward * 1.6 + Vector3(0, -0.5, -0.6))
-		_piece(t, "box", g + toward * 1.6 + Vector3(0, -0.5, 0.6))
-		_piece(t, "sandbag", g + toward * 1.0 + Vector3(0, -0.8, 1.5))
-	for i in 3:
-		_piece(t, "plank", _yard(t, Vector2(15.5, 9.0), 0.15 + i * 0.14))
-	for i in 2:
-		_piece(t, "door", _yard(t, Vector2(5.5, -9.0 + i * 1.2), 0.1))
-		_piece(t, "bin", _yard(t, Vector2(16.0, -6.0 + i * 1.0), 0.5))
-		_piece(t, "sandbag", _yard(t, Vector2(PIVOT_X + 2.6, -2.4 - i * 0.6), 0.2))
+		var side := 1.0 if GNOMES[i].y < 0.0 else -1.0   # toward the middle of the yard
+		var back := Vector3(-_f(t), 0, 0)
+		_piece(t, "door", Vector3(g.x, 0.1, g.z + side * 2.2) + back * 0.6)
+		_piece(t, "box", Vector3(g.x, 0.5, g.z + side * 2.3) - back * 0.8)
+		_piece(t, "box", Vector3(g.x, 0.5, g.z + side * 2.3) + back * 1.8)
+		_piece(t, "plank", Vector3(g.x, 0.15, g.z + side * 3.2))
+	_piece(t, "mattress", _yard(t, Vector2(12.5, -3.5), 0.2))
+	_piece(t, "bin", _yard(t, Vector2(14.5, -5.0), 0.5))
+	_piece(t, "sandbag", _yard(t, Vector2(14.5, 2.0), 0.2))
 	_piece(t, "lid", _yard(t, Vector2(4.5, 6.0), 0.4))
-	_piece(t, "mattress", _yard(t, Vector2(10.0, -7.5), 0.2))
 
 
 func _count(t: int, meta: String) -> int:
@@ -322,6 +359,188 @@ func _count(t: int, meta: String) -> int:
 		if is_instance_valid(e) and e.has_meta(meta) and e.get_meta(meta) is int and int(e.get_meta(meta)) == t:
 			n += 1
 	return n
+
+
+func _dims(d: Dictionary) -> Vector3:
+	if d.has("size"):
+		return d["size"]
+	var r := float(d.get("radius", 0.4))
+	return Vector3(r * 2.0, float(d.get("height", 0.8)), r * 2.0)
+
+
+## Where a piece sits in a slot: walls stand up (longest side along the wall), roofs lie flat.
+func _slot_xf(t: int, gi: int, k: int, piece) -> Transform3D:
+	var kind: String = SLOTS[k][0]
+	var fwd := Vector3(_f(t), 0, 0)
+	var side := Vector3(0, 0, 1)
+	var d: Dictionary = piece.data
+	var dims := _dims(d)
+	var pos := _slot_pos(t, gi, k)
+	var b := Basis()
+	if d.get("shape", "box") == "cyl" and kind != "roof":
+		b = Basis()   # bins stand upright in a wall
+	else:
+		var ax := [0, 1, 2]
+		ax.sort_custom(func(a, c): return dims[a] > dims[c])   # longest, middle, shortest
+		var want: Array
+		match kind:
+			"roof":
+				want = [side, fwd, Vector3.UP]
+			"side":
+				want = [fwd, Vector3.UP, side]
+			_:
+				want = [side, Vector3.UP, fwd]
+		var cols := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+		for i in 3:
+			cols[ax[i]] = want[i]
+		b = Basis(cols[0], cols[1], cols[2])
+		if b.determinant() < 0.0:
+			b.z = -b.z
+		if kind == "roof":
+			pos.y += dims[ax[2]] * 0.5
+	return Transform3D(b, pos)
+
+
+func _free_slot(t: int, gi: int) -> int:
+	for k in SLOTS.size():
+		var s = slots[t][gi][k]
+		if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
+			return k
+	return -1
+
+
+## The nearest standing gnome of team t within SNAP_R of pos (-1: none).
+func _gnome_near(t: int, pos: Vector3) -> int:
+	var best := -1
+	var bd := SNAP_R
+	for i in 3:
+		if down[t][i]:
+			continue
+		var d := Vector2(pos.x - _gnome_home(t, i).x, pos.z - _gnome_home(t, i).z).length()
+		if d < bd:
+			bd = d
+			best = i
+	return best
+
+
+## Snap a fort piece into gnome gi's next free slot. It freezes there until a shot knocks it loose.
+func _snap(piece, t: int, gi: int, by := 0) -> bool:
+	var k := _free_slot(t, gi)
+	if k < 0:
+		return false
+	for q in players():
+		if q.grab_target == piece:
+			q._release()
+			q.grab_lock = true
+	game.untape(piece)
+	# Teleport first, then freeze STATIC: a kinematic freeze would sweep it into the slot and swat the gnome.
+	piece.freeze = false
+	piece.global_transform = _slot_xf(t, gi, k, piece)
+	piece.linear_velocity = Vector3.ZERO
+	piece.angular_velocity = Vector3.ZERO
+	piece.last_v = Vector3.ZERO
+	piece.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	piece.freeze = true
+	piece.set_meta("slot", [t, gi, k])
+	piece.set_meta("hp", 3 if piece.data.get("bounce", 0.0) > 0.5 else 2)   # hits it takes; the mattress takes 3
+	slots[t][gi][k] = piece
+	game.fx("tape", piece.global_position, 1.0)
+	if by != 0:
+		snaps[by] = snaps.get(by, 0) + 1
+	return true
+
+
+## Knock a snapped piece loose. push = its new velocity.
+func _unslot(piece, push := Vector3.ZERO) -> void:
+	if not is_instance_valid(piece) or not piece.has_meta("slot"):
+		return
+	var s: Array = piece.get_meta("slot")
+	slots[s[0]][s[1]][s[2]] = null
+	piece.remove_meta("slot")
+	piece.remove_meta("hp")
+	piece.freeze = false
+	piece.linear_velocity = push.limit_length(9.0)
+	piece.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+	piece.last_v = piece.linear_velocity
+	game.fx("poof", piece.global_position, 0.6)
+
+
+## A shot hits a snapped piece: the first hit only rattles it, the second knocks it loose (the mattress
+## takes three). by = the gunner.
+func _hit_piece(piece, v: Vector3, by: int) -> void:
+	if piece.has_meta("hp") and int(piece.get_meta("hp")) > 1:
+		piece.set_meta("hp", int(piece.get_meta("hp")) - 1)
+		game.fx("poof", piece.global_position, 0.4)
+		if piece.data.get("bounce", 0.0) > 0.5:
+			game.announce("BOING! The mattress roof held")
+		return
+	_unslot(piece, v * 0.35 + Vector3.UP * 2.0)
+	if by != 0 and teams.get(by, -1) != int(piece.get_meta("fort", -1)):
+		wrecks[by] = wrecks.get(by, 0) + 1
+
+
+## Knock loose every snapped piece within r of pos. Returns how many.
+func _smash(pos: Vector3, r: float, push: float, by: int) -> int:
+	var n := 0
+	for t in 2:
+		for gi in 3:
+			for k in SLOTS.size():
+				var s = slots[t][gi][k]
+				if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
+					continue
+				var away: Vector3 = s.global_position - pos
+				if away.length() > r:
+					continue
+				away.y = 0.0
+				s.remove_meta("hp")
+				_hit_piece(s, (away.normalized() if away.length() > 0.05 else Vector3.ZERO) * push / 0.35, by)
+				n += 1
+	return n
+
+
+## Use while holding something (player.gd calls this). Near your bucket: load it. Near your gnome: snap it on.
+func on_use_held(p, held) -> bool:
+	if not is_instance_valid(held):
+		return true
+	var t := team_of(p.peer_id)
+	var bucket := _rest_bucket(t, _yaw(t))
+	if _near2(p.global_position, bucket, 2.6) and not held.has_meta("slot"):
+		for q in players():
+			if q.grab_target == held:
+				q._release()
+				q.grab_lock = true
+		if held.has_meta("is_player"):
+			respawn(held, bucket + Vector3(0, 0.9, 0))
+		else:
+			game.untape(held)
+			reset_prop(held, bucket + Vector3(0, 0.55, 0))
+		game.fx("poof", bucket + Vector3.UP * 0.5, 0.5)
+		return true
+	if held.has_meta("fort") and not held.has_meta("shield"):
+		var gi := _gnome_near(t, p.global_position)
+		if gi >= 0 and not _snap(held, t, gi, p.peer_id):
+			game.announce("That gnome's hut is finished. Try another gnome")
+	return true   # no free taping in this mode
+
+
+## Fort pieces dropped by a gnome snap on; grabbing a snapped piece pulls it off.
+func _hands_tick() -> void:
+	for p in players():
+		var cur = p.grab_target if is_instance_valid(p.grab_target) else null
+		var prev = _held_prev.get(p.peer_id)
+		_held_prev[p.peer_id] = cur
+		if cur != null and cur.has_meta("slot"):
+			var ft := int(cur.get_meta("fort", -1))
+			_unslot(cur)
+			if ft >= 0 and ft != team_of(p.peer_id):
+				rips[p.peer_id] = rips.get(p.peer_id, 0) + 1
+				game.announce("%s is ripping up the %s fort!" % [p.pname, TEAM_NAMES[ft]])
+		if prev != null and prev != cur and is_instance_valid(prev) and prev.has_meta("fort") \
+				and not prev.has_meta("shield") and not prev.has_meta("slot") and not prev.freeze:
+			var t := team_of(p.peer_id)
+			var gi := _gnome_near(t, prev.global_position)
+			if gi >= 0 and _near2(prev.global_position, _gnome_home(t, gi), 2.0):
+				_snap(prev, t, gi, p.peer_id)
 
 
 # ------------------------------------------------------------------ ammo
@@ -336,12 +555,7 @@ const AMMO := {
 	], "mass": 2.0},
 	"recliner": {"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": Color(0.5, 0.3, 0.25), "mass": 30.0, "model": "furniture/loungeChair"},
 	"melon": {"name": "Watermelon", "shape": "sphere", "radius": 0.26, "color": Color(0.2, 0.55, 0.2), "mass": 6.0, "model": "food/watermelon", "boom": "melon"},
-	"balloon": {"name": "Water balloon", "shape": "sphere", "radius": 0.22, "color": Color(0.3, 0.6, 1.0, 0.85), "mass": 1.5, "boom": "balloon"},
 	"bowling": {"name": "Bowling ball", "shape": "sphere", "radius": 0.2, "color": Color(0.12, 0.1, 0.3), "mass": 12.0, "boom": "bowling"},
-	"firework": {"name": "Firework", "parts": [
-		{"shape": "cyl", "radius": 0.09, "height": 0.55, "color": Color(0.9, 0.15, 0.15)},
-		{"shape": "cyl", "radius": 0.02, "height": 0.25, "offset": Vector3(0, 0.38, 0), "color": Color(0.9, 0.85, 0.5), "nocol": true},
-	], "mass": 2.0, "boom": "firework"},
 	"robot": {"name": "Wind-up robot", "parts": [
 		{"size": Vector3(0.4, 0.45, 0.3), "offset": Vector3(0, 0.1, 0), "color": Color(0.75, 0.78, 0.82)},
 		{"size": Vector3(0.3, 0.22, 0.25), "offset": Vector3(0, 0.45, 0), "color": Color(0.85, 0.85, 0.9)},
@@ -352,26 +566,12 @@ const AMMO := {
 	"toilet": {"name": "THE TOILET", "size": Vector3(0.7, 0.8, 0.9), "color": WHITE, "mass": 30.0, "model": "furniture/toilet", "boom": "toilet"},
 }
 const AMMO_JUNK := ["block", "tire", "flamingo", "block", "tire", "recliner"]
-const AMMO_TIER1 := ["melon", "balloon"]
-const AMMO_TIER2 := ["bowling", "robot"]
-const AMMO_TIER3 := ["firework"]
-
-
-## Science Fair level decides what the junk machine drops.
-func _ammo_pool(t: int) -> Array:
-	var pool: Array = ["block", "tire", "flamingo"]
-	if sci[t] >= 1:
-		pool += AMMO_TIER1 + AMMO_TIER1
-	if sci[t] >= 2:
-		pool += AMMO_TIER2 + AMMO_TIER2
-	if sci[t] >= 3:
-		pool += AMMO_TIER3 + AMMO_TIER3 + AMMO_TIER3
-	return pool
 
 
 func _ammo(t: int, kind: String, from_sky := false, at = null) -> Node3D:
 	var d: Dictionary = AMMO[kind].duplicate(true)
 	d["fragility"] = 0.0
+	d["ammo"] = true   # clients read this from the spawn data (prompts)
 	var pos: Vector3 = at if at != null else _yard(t, Vector2(PIVOT_X + ARM_BUCKET + 1.6 + randi() % 2 * 0.9, randf_range(-2.4, 2.4)), 0.4)
 	if from_sky:
 		pos.y += 6.0
@@ -405,10 +605,10 @@ func _ammo_contact(body: Node, p) -> void:
 	var kind: String = p.get_meta("boom")
 	if kind == "bowling":
 		if body is RigidBody3D and not body.has_meta("is_player"):
-			if int(body.get_meta("taped", 0)) > 0:
-				game.untape(body, by)
+			if _smash(p.global_position, 1.0, 6.0, by) > 0:
 				game.announce("STRIKE! A bowling ball smashed through the fort")
-			body.apply_central_impulse(p.last_v * p.mass * 1.5)
+			if not body.freeze:
+				body.apply_central_impulse(p.last_v * p.mass * 1.5)
 			game.fx("poof", p.global_position, 0.8)
 		return
 	_burst(kind, p.global_position, by)
@@ -421,30 +621,17 @@ func _ammo_contact(body: Node, p) -> void:
 
 
 func _burst(kind: String, pos: Vector3, by: int) -> void:
-	var radius := 1.4
+	var radius := 1.6
 	var push := 5.0
 	var knock_t := 1.6
-	var untape_r := 0.0
 	match kind:
 		"melon":
 			game.fx("splat", pos, 1.8)
-		"balloon":
-			radius = 2.6
-			push = 3.5
-			knock_t = 1.2
-			game.fx("splash", pos, 2.0)
-		"firework":
-			radius = 3.0
-			push = 8.0
-			knock_t = 1.8
-			untape_r = 2.0
-			game.fx("boom", pos, 1.0)
-			game.fx("fire", pos + Vector3.UP * 0.5, 1.2)
 		"toilet":
 			radius = 4.5
 			push = 10.0
 			knock_t = 2.2
-			untape_r = 4.0
+			_smash(pos, 4.0, 7.0, by)
 			game.fx("boom", pos, 2.2)
 			game.fx("splash", pos, 3.5)
 			game.announce("THE TOILET HAS LANDED", true)
@@ -463,6 +650,8 @@ func _burst(kind: String, pos: Vector3, by: int) -> void:
 		var away: Vector3 = b.global_position - pos
 		away.y = 0.0
 		var out := (away.normalized() if away.length() > 0.05 else Vector3.ZERO) * push + Vector3.UP * push * 0.5
+		if kind != "toilet" and b.has_meta("gnome"):
+			continue   # a melon splash knocks people over, not gnomes off their birdbaths
 		if b.has_meta("is_player"):
 			if b.vehicle != null or _shielded(b):
 				continue
@@ -470,13 +659,11 @@ func _burst(kind: String, pos: Vector3, by: int) -> void:
 			b.apply_central_impulse(out * b.mass)
 			knocked.append(b.pname)
 		else:
-			if untape_r > 0.0 and away.length() < untape_r and int(b.get_meta("taped", 0)) > 0:
-				game.untape(b, by)
 			b.apply_central_impulse(out * minf(b.mass, 40.0) * 0.6)
 			if by != 0:
 				b.set_meta("last_toucher", by)
 	if knocked.size() >= 2 and kind != "toilet":
-		game.announce("%s took out %d people!" % [kind.capitalize(), knocked.size()])
+		game.announce("SPLAT! The %s took out %d people!" % [kind, knocked.size()])
 
 
 ## Holding a trash-can lid: splashes don't knock you over and you can bat incoming junk away.
@@ -490,200 +677,202 @@ func _yaw(t: int) -> float:
 	return _base_yaw(t) + deg_to_rad(cats[t].aim)
 
 
-func _pad_pos(t: int) -> Vector3:
-	return cats[t].arm.global_transform * Vector3(ARM_PAD - 0.45, 0.2, 0)
-
-
-func _on_pad(p, t: int) -> bool:
-	return _on_pad_at(p.global_position, _pad_pos(t))
-
-
-func _bags_on_pad(t: int) -> Array:
-	var out: Array = []
-	var pad := _rest_pad(t, _yaw(t))
-	for e in game.entities.values():
-		if is_instance_valid(e) and e.has_meta("sandbag") and not e.freeze and int(e.get_meta("grabbers", 0)) == 0 \
-				and _on_pad_at(e.global_position, pad, -0.5, 1.2):
-			out.append(e)
-	return out
-
-
-func _stomp_tick(dt: float) -> void:
-	for p in players():
-		var b: int = game.inputs.get(p.peer_id, {}).get("b", 0)
-		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
-		_prev_b[p.peer_id] = b
-		if p.knocked > 0.0 or p.vehicle != null:
-			continue
-		if pressed & 8:
-			_use_pressed(p)
-		if not (pressed & 1):
-			continue
-		for t in 2:
-			if _on_pad(p, t):
-				var c: Dictionary = cats[t]
-				if _build_t > 0.0:
-					game.announce("Catapults unlock in %d s. BUILD!" % int(ceil(_build_t)))
-				elif c.cd <= 0.0 and not c.stomps.has(p.peer_id):
-					c.stomps.append(p.peer_id)
-					if c.first < 0.0:
-						c.first = _clock
-	for t in 2:
-		var c: Dictionary = cats[t]
-		c.cd = maxf(0.0, c.cd - dt)
-		if c.first >= 0.0 and _clock - c.first >= STOMP_WINDOW:
-			_fire(t, c.stomps.duplicate())
-			c.stomps.clear()
-			c.first = -1.0
-		# Arm animation: snap forward, ease back.
-		if c.swing > 0.0:
-			c.swing = maxf(0.0, c.swing - dt)
-			var k: float = 1.0 - c.swing / 1.8
-			if k < 0.12:
-				c.r = lerpf(REST_R, FIRE_R, k / 0.12)
-			else:
-				c.r = lerpf(FIRE_R, REST_R, smoothstep(0.35, 1.0, k))
-			if k > 0.35:
-				c.arm.collision_layer = 1
-		c.arm.global_transform = _arm_xf_y(t, _yaw(t), c.r)
-		c.base.global_transform = Transform3D(Basis(Vector3.UP, _yaw(t)), Vector3(_pivot(t).x, 0, 0))
-		# Sandbags ride the pad through the swing, so the counterweight stays put.
-		for cw in c.carry:
-			if is_instance_valid(cw[0]):
-				cw[0].global_transform = c.arm.global_transform * cw[1]
-		if c.swing <= 0.0 and not c.carry.is_empty():
-			for cw in c.carry:
-				if is_instance_valid(cw[0]):
-					cw[0].freeze = false
-					cw[0].linear_velocity = Vector3.ZERO
-					cw[0].angular_velocity = Vector3.ZERO
-			c.carry.clear()
-
-
-func _use_pressed(p) -> void:
-	if p.grab_target != null:
-		return
-	for t in 2:
-		var c: Dictionary = cats[t]
-		if c.crank == p.peer_id:
-			_crank_off(t)
-			return
-		if c.crank == 0 and _near2(p.global_position, _crank_pos(t), 1.1):
-			c.crank = p.peer_id
-			_crank_m.erase(p.peer_id)
-			var mine := team_of(p.peer_id) == t
-			game.announce("%s is at the %s crank%s" % [p.pname, TEAM_NAMES[t], "" if mine else " (sabotage!)"])
-			return
-		var shop := _shop_at(p.global_position, t)
-		if shop != "":
-			_buy(t, shop, p.peer_id)
-			return
-
-
-func _crank_off(t: int) -> void:
-	cats[t].crank = 0
-
-
-func _crank_tick(dt: float) -> void:
-	for t in 2:
-		var c: Dictionary = cats[t]
-		if c.crank == 0:
-			continue
-		var p = game.players_by_peer.get(c.crank)
-		if p == null or not is_instance_valid(p) or p.knocked > 0.0 or p.grab_target != null or p.vehicle != null \
-				or not _near2(p.global_position, _crank_pos(t), 1.8):
-			_crank_off(t)
-			continue
-		var inp: Dictionary = game.inputs.get(p.peer_id, {})
-		if inp.get("b", 0) & 1:
-			_crank_off(t)
-			continue
-		# The stick pushes the landing ring around (camera-relative), and doesn't walk you away.
-		var m: Vector2 = inp.get("m", Vector2.ZERO)
-		if inp.has("_crank"):
-			m = _crank_m.get(p.peer_id, Vector2.ZERO)
-		else:
-			_crank_m[p.peer_id] = m
-			inp["_crank"] = true
-		inp["m"] = Vector2.ZERO
-		var y := _yaw(t)
-		var side := Vector3(-sin(y), 0, -cos(y))   # d(dir)/d(yaw)
-		var rate := Vector3(m.x, 0, m.y).dot(side)
-		if absf(rate) > 0.05:
-			c.aim = clampf(c.aim + rate * CRANK_SPEED * dt, -AIM_MAX, AIM_MAX)
-			aimers[p.peer_id] = aimers.get(p.peer_id, 0.0) + dt
-		var spot := _crank_pos(t)
-		var hv := Vector3(spot.x - p.global_position.x, 0, spot.z - p.global_position.z) * 6.0
-		p.linear_velocity = Vector3(hv.x, p.linear_velocity.y, hv.z)
-		p.facing = Vector3(0, 0, -1)
-
-
-func _fire(t: int, by: Array) -> void:
+## Turn the turntable to face the ring and set the range to reach it.
+func _aim_at_tgt(t: int) -> void:
 	var c: Dictionary = cats[t]
-	var bags := _bags_on_pad(t)
-	var n := by.size()
-	var w := n + bags.size()
-	var sh := _shot(t, _yaw(t), w)
-	var from: Vector3 = sh[0]
-	var vel: Vector3 = sh[1]
-	_shot_id += 1
+	var d: Vector3 = c.tgt - _pivot(t)
+	c.dist = Vector2(d.x, d.z).length()
+	c.aim_want = rad_to_deg(wrapf(atan2(-d.z, d.x) - _base_yaw(t), -PI, PI))
+
+
+func _aim_settled(t: int) -> bool:
+	return absf(float(cats[t].aim_want) - float(cats[t].aim)) < 0.3
+
+
+## Bodies sitting in the bucket (free props and people; not snapped pieces, gnomes or held things).
+func _bucket(t: int, yaw: float) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new()
 	s.radius = 0.95
 	q.shape = s
-	q.transform = Transform3D(Basis(), from + Vector3.UP * 0.35)
-	var flown := 0
-	var seen := {}
+	q.transform = Transform3D(Basis(), _rest_bucket(t, yaw) + Vector3.UP * 0.35)
+	var out: Array = []
 	var all_gnomes: Array = gnomes[0] + gnomes[1]
 	for h in get_world_3d().direct_space_state.intersect_shape(q, 32):
 		var body = h["collider"]
-		if not (body is RigidBody3D) or seen.has(body) or body.freeze or all_gnomes.has(body):
+		if not (body is RigidBody3D) or out.has(body) or body.freeze or all_gnomes.has(body):
 			continue
-		seen[body] = true
 		if body.has_meta("is_player"):
 			if body.vehicle != null:
 				continue
+		elif int(body.get_meta("grabbers", 0)) > 0:
+			continue
+		out.append(body)
+	return out
+
+
+## Input as the player sent it (the gunner's gets pinned after we read it, so remember the raw copy).
+func _read(p) -> Dictionary:
+	var inp: Dictionary = game.inputs.get(p.peer_id, {})
+	if inp.has("_gun"):
+		return _raw.get(p.peer_id, {"m": Vector2.ZERO, "b": 0})
+	var r := {"m": inp.get("m", Vector2.ZERO), "b": int(inp.get("b", 0))}
+	_raw[p.peer_id] = r
+	return r
+
+
+func _input_tick(dt: float) -> void:
+	for p in players():
+		var r := _read(p)
+		var b: int = r.b
+		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
+		_prev_b[p.peer_id] = b
+		if p.knocked > 0.0 or p.vehicle != null:
+			continue
+		if (pressed & 8) and p.grab_target == null:
+			_use_pressed(p)
+		if pressed & 1:
+			for t in 2:
+				if cats[t].gunner == p.peer_id:
+					_fire(t, p.peer_id)
+	for t in 2:
+		_gun_tick(t, dt)
+
+
+func _use_pressed(p) -> void:
+	for t in 2:
+		var c: Dictionary = cats[t]
+		if c.gunner == p.peer_id:
+			c.gunner = 0
+			return
+		if _near2(p.global_position, _seat_pos(t), 1.1):
+			if team_of(p.peer_id) != t:
+				game.announce("That's the %s catapult. Slap their gunner off it instead!" % TEAM_NAMES[t])
+			elif c.gunner != 0:
+				game.announce("%s is already the %s gunner" % [pname_of(c.gunner), TEAM_NAMES[t]])
+			else:
+				c.gunner = p.peer_id
+				game.announce("%s is the %s GUNNER" % [p.pname, TEAM_NAMES[t]])
+			return
+		var si := _shop_at(p.global_position, t)
+		if si >= 0:
+			_buy(t, si, p.peer_id)
+			return
+
+
+## The gunner: pinned to the post, the stick slides the ring around their yard (camera-relative).
+func _gun_tick(t: int, dt: float) -> void:
+	var c: Dictionary = cats[t]
+	if c.gunner == 0:
+		return
+	var p = game.players_by_peer.get(c.gunner)
+	if p == null or not is_instance_valid(p) or p.knocked > 0.0 or p.grab_target != null or p.vehicle != null \
+			or not _near2(p.global_position, _seat_pos(t), 1.8):
+		c.gunner = 0
+		return
+	var m: Vector2 = _read(p).m
+	var inp: Dictionary = game.inputs.get(p.peer_id, {})
+	if game.inputs.has(p.peer_id):
+		inp["_gun"] = true
+		inp["m"] = Vector2.ZERO
+		inp["b"] = int(_raw[p.peer_id].b) & ~1   # Jump fires; it doesn't hop you off the post
+	if m.length() > 0.05:
+		c.tgt = _clamp_tgt(t, c.tgt + Vector3(m.x, 0, m.y) * AIM_SPEED * dt)
+		_aim_at_tgt(t)
+	var spot := _seat_pos(t)
+	var hv := Vector3(spot.x - p.global_position.x, 0, spot.z - p.global_position.z) * 6.0
+	p.linear_velocity = Vector3(hv.x, p.linear_velocity.y, hv.z)
+	p.facing = Vector3(_f(t), 0, 0)
+
+
+func _fire(t: int, pid: int) -> void:
+	var c: Dictionary = cats[t]
+	if _build_t > 0.0:
+		game.announce("Catapults unlock in %d s. BUILD your fort!" % int(ceil(_build_t)))
+		return
+	if c.cd > 0.0 or c.swing > 0.0:
+		return
+	var sh := _shot(t, _yaw(t), c.dist)
+	var from: Vector3 = sh[0]
+	var target: Vector3 = sh[2]
+	_shot_id += 1
+	var flown := 0
+	for body in _bucket(t, _yaw(t)):
+		if body.has_meta("is_player"):
 			body.knock(3.0)
 			air_miles[body.peer_id] = air_miles.get(body.peer_id, 0) + 1
 			game.announce("%s is AIR MAIL!" % body.pname, true)
 		else:
-			if int(body.get_meta("grabbers", 0)) > 0:
-				continue
 			game.untape(body)
-			body.set_meta("last_toucher", by[0] if n > 0 else 0)
+			body.set_meta("last_toucher", pid)
 		body.set_meta("live", _shot_id)
 		body.set_meta("live_team", t)
 		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 		body.linear_damp = 0.0
 		_flying.append([body, _clock, t])
-		body.linear_velocity = vel
+		body.linear_velocity = _vel_to(body.global_position, target)   # everything in the bucket lands on the ring
 		body.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
 		body.last_v = body.linear_velocity
 		flown += 1
-	for pid in by:
-		shots[pid] = shots.get(pid, 0) + 1
-		var p = game.players_by_peer.get(pid)
-		if p != null and is_instance_valid(p):
-			p.apply_central_impulse(Vector3.DOWN * 2.0 * p.mass)
-	c.carry.clear()
-	for bag in bags:
-		bag.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-		bag.freeze = true
-		c.carry.append([bag, c.arm.global_transform.affine_inverse() * bag.global_transform])
-	_last_shot[t] = {"t": _clock, "by": by}
+	shots[pid] = shots.get(pid, 0) + 1
+	_last_shot[t] = {"t": _clock, "by": [pid]}
 	c.swing = 1.8
 	c.cd = RELOAD
 	c.arm.collision_layer = 0   # don't bat the payload while it swings
-	game.fx("poof", from, 1.0 + w * 0.3)
-	var how: String = ["", "FRONT ROW", "MIDDLE ROW", "BACK ROW", "WAY LONG"][mini(w, 4)]
-	var extra := " (+%d sandbag%s)" % [bags.size(), "" if bags.size() == 1 else "s"] if bags.size() > 0 else ""
+	game.fx("poof", from, 1.3)
 	if flown == 0:
-		game.announce("%s fired an empty bucket. Load it first!" % TEAM_NAMES[t])
-	else:
-		game.announce("%s: %d-stomp%s launch! %s" % [TEAM_NAMES[t], n, extra, how])
+		game.announce("%s fired an empty bucket! It reloads from the junk pile" % TEAM_NAMES[t])
 
 
-## Launched stuff flies without drag (so the arc is honest) until it lands; fireworks pop on a fuse.
+func _cat_tick(t: int, dt: float) -> void:
+	var c: Dictionary = cats[t]
+	c.cd = maxf(0.0, c.cd - dt)
+	# Arm animation: snap forward, ease back.
+	if c.swing > 0.0:
+		c.swing = maxf(0.0, c.swing - dt)
+		var k: float = 1.0 - c.swing / 1.8
+		if k < 0.12:
+			c.r = lerpf(REST_R, FIRE_R, k / 0.12)
+		else:
+			c.r = lerpf(FIRE_R, REST_R, smoothstep(0.35, 1.0, k))
+		if k > 0.35:
+			c.arm.collision_layer = 1
+	if c.swing <= 0.0:
+		c.aim = move_toward(float(c.aim), float(c.aim_want), TURN_SPEED * dt)
+	var y := _yaw(t)
+	if absf(y - float(c.yaw_prev)) > 0.0001 and c.swing <= 0.0:
+		# Turning the turntable carries what's in the bucket round with it.
+		var rot := Basis(Vector3.UP, y - float(c.yaw_prev))
+		var pv := _pivot(t)
+		for b in _bucket(t, c.yaw_prev):
+			b.global_position = pv + rot * (b.global_position - pv)
+			if not b.has_meta("is_player"):
+				b.global_basis = rot * b.global_basis
+	c.yaw_prev = y
+	c.arm.global_transform = _arm_xf_y(t, y, c.r)
+	c.base.global_transform = Transform3D(Basis(Vector3.UP, y), Vector3(_pivot(t).x, 0, 0))
+	# The bucket reloads itself from your junk pile once the arm is back.
+	c.load_t -= dt
+	if c.load_t <= 0.0 and c.swing <= 0.0:
+		c.load_t = 0.5
+		if _bucket(t, y).is_empty():
+			var bucket := _rest_bucket(t, y)
+			var best = null
+			var bd := LOAD_R
+			for e in game.entities.values():
+				if not is_instance_valid(e) or not e.has_meta("ammo") or int(e.get_meta("ammo")) != t or e.has_meta("live") \
+						or e.get("dead") or e.freeze or int(e.get_meta("grabbers", 0)) > 0:
+					continue
+				var d: float = e.global_position.distance_to(bucket)
+				if d < bd:
+					bd = d
+					best = e
+			if best != null:
+				reset_prop(best, bucket + Vector3(0, 0.55, 0))
+				game.fx("poof", bucket + Vector3.UP * 0.5, 0.4)
+
+
+## Launched stuff flies without drag (so the arc is honest) until it lands, knocking fort pieces loose.
 func _flight_tick() -> void:
 	var keep: Array = []
 	for fl in _flying:
@@ -691,33 +880,69 @@ func _flight_tick() -> void:
 		if not is_instance_valid(b) or b.get("dead"):
 			continue
 		var age: float = _clock - float(fl[1])
-		if b.get_meta("boom", "") == "firework" and age > 3.4 and b.has_meta("live"):
-			_burst("firework", b.global_position, b.get_meta("last_toucher", 0))
-			b.dead = true
-			game.despawn(b.eid)
-			continue
 		if age > 0.5 and (b.linear_velocity.length() < 3.0 or age > 6.0):
 			_landed(b)
 			continue
-		if b.has_meta("live") and age > 0.3 and _defend(b, int(fl[2])):
-			continue
+		if b.has_meta("live") and age > 0.3:
+			_fort_hits(b)
+			if _defend(b, int(fl[2])):
+				continue
 		keep.append(fl)
 	_flying = keep
 
 
-func _landed(b) -> void:
+func _fort_hits(b) -> void:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = 0.55
+	q.shape = s
+	q.transform = Transform3D(Basis(), b.global_position)
+	var hit: Array = b.get_meta("hit", [])
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var piece = h["collider"]
+		if piece is RigidBody3D and piece.has_meta("slot") and not hit.has(piece.eid):
+			hit.append(piece.eid)
+			_hit_piece(piece, b.last_v, int(b.get_meta("last_toucher", 0)))
+	# A direct hit on a gnome knocks it off, however light the junk (the ring on a gnome = a hit).
+	var bp: Vector3 = b.global_position
+	var reach := 0.3 + _reach(b)
+	for t in 2:
+		for i in 3:
+			var g = gnomes[t][i]
+			if down[t][i] or not is_instance_valid(g) or hit.has(g.eid) or bp.distance_to(g.global_position) > reach:
+				continue
+			hit.append(g.eid)
+			var flat := Vector3(b.last_v.x, 0, b.last_v.z)
+			g.apply_central_impulse((flat.normalized() * 3.0 + Vector3.UP * 1.0) * g.mass)
+	b.set_meta("hit", hit)
+
+
+## Roughly how far a thing sticks out from its centre (for direct hits).
+func _reach(b) -> float:
 	if b.has_meta("is_player"):
-		b.linear_damp_mode = RigidBody3D.DAMP_MODE_COMBINE
-		b.linear_damp = 0.0
-	else:
-		b.linear_damp_mode = RigidBody3D.DAMP_MODE_COMBINE
-		b.linear_damp = float(b.data.get("damp", 0.05))
+		return 0.4
+	var d = b.get("data")
+	if not (d is Dictionary):
+		return 0.2
+	if d.has("size"):
+		return clampf((d["size"] as Vector3)[(d["size"] as Vector3).max_axis_index()] * 0.4, 0.15, 0.45)
+	return clampf(float(d.get("radius", 0.2)), 0.15, 0.45)
+
+
+func _landed(b) -> void:
+	b.linear_damp_mode = RigidBody3D.DAMP_MODE_COMBINE
+	b.linear_damp = 0.0 if b.has_meta("is_player") else float(b.data.get("damp", 0.05))
+	b.remove_meta("hit")
 	if b.has_meta("live"):
 		b.remove_meta("live")
 		# Delivery pay: junk (or a teammate) that lands in the enemy yard earns allowance.
 		var lt: int = b.get_meta("live_team", -1)
-		if lt >= 0 and (b.global_position.x > 0.5) == (lt == 0) and absf(b.global_position.x) < 21.0 and absf(b.global_position.z) < 12.0:
+		var inside: bool = absf(b.global_position.x) < 21.0 and absf(b.global_position.z) < 12.0
+		if lt >= 0 and (b.global_position.x > 0.5) == (lt == 0) and inside:
 			money[lt] += DELIVERY * (2.0 if b.has_meta("is_player") else 1.0)
+	# Junk that lands in a yard belongs to that yard now: send it back!
+	if b.has_meta("ammo") and absf(b.global_position.x) > 0.5:
+		b.set_meta("ammo", 0 if b.global_position.x < 0.0 else 1)
 
 
 ## Defenders: grab (hold the button) right as junk arrives to CATCH it; a trash-can lid bats it away.
@@ -743,7 +968,7 @@ func _defend(b, launch_team: int) -> bool:
 				_landed(b)
 				return true
 			continue
-		var held: int = game.inputs.get(p.peer_id, {}).get("b", 0)
+		var held: int = int(_read(p).b)
 		if (held & 2) and p.grab_target == null and d < 1.7:
 			b.linear_velocity = p.linear_velocity
 			b.angular_velocity = Vector3.ZERO
@@ -757,105 +982,38 @@ func _defend(b, launch_team: int) -> bool:
 	return false
 
 
-# ------------------------------------------------------------------ allowance & junk machines
+# ------------------------------------------------------------------ allowance & shop
 
-func _shop_at(pos: Vector3, t: int) -> String:
-	if _near2(pos, _yard(t, SHOP_SCI), 1.0):
-		return "sci"
-	if _near2(pos, _yard(t, SHOP_ART), 1.0):
-		return "art"
-	if _near2(pos, _yard(t, SHOP_SHOW), 1.0):
-		return "show"
-	return ""
-
-
-func _buy(t: int, what: String, pid: int) -> bool:
+func _buy(t: int, i: int, pid: int) -> bool:
 	if team_of(pid) != t:
 		game.announce("That's the %s shop. Spend your own allowance!" % TEAM_NAMES[t])
 		return false
-	var cost := 0
-	match what:
-		"sci":
-			if sci[t] >= 3:
-				game.announce("SCIENCE FAIR is maxed out")
-				return false
-			cost = TECH_COST[sci[t]]
-		"art":
-			if art[t] >= 3:
-				game.announce("ARTS & CRAFTS is maxed out")
-				return false
-			cost = TECH_COST[art[t]]
-		"show":
-			if sci[t] < 2 or art[t] < 2:
-				game.announce("SHOW & TELL needs SCIENCE FAIR 2 and ARTS & CRAFTS 2")
-				return false
-			cost = SHOW_COST
+	var it: Dictionary = SHOP[i]
+	var cost: int = it["cost"]
 	if money[t] < cost:
-		game.announce("%s needs $%d (has $%d)" % [TEAM_NAMES[t], cost, int(money[t])])
+		game.announce("%s costs $%d. %s has $%d" % [it["name"], cost, TEAM_NAMES[t], int(money[t])])
 		return false
 	money[t] -= cost
-	income[t] += INVEST
 	spenders[pid] = spenders.get(pid, 0) + cost
-	match what:
-		"sci":
-			sci[t] += 1
-			game.announce("%s bought SCIENCE FAIR %d: %s" % [TEAM_NAMES[t], sci[t], ["", "watermelons + water balloons", "bowling balls + WIND-UP ROBOTS", "fireworks"][sci[t]]], true)
-			_sci_t[t] = 0.5
-		"art":
-			art[t] += 1
-			game.announce("%s bought ARTS & CRAFTS %d: %s" % [TEAM_NAMES[t], art[t], ["", "boxes + sandbags", "doors + lids", "mattresses + SPRINKLER"][art[t]]], true)
-			_art_t[t] = 0.5
-		"show":
-			_ammo(t, "toilet", true, _rest_bucket(t, _yaw(t)) + Vector3.UP * 0.6)
-			game.announce("%s's SHOW & TELL: a TOILET drops into the bucket. Stomp it over!" % TEAM_NAMES[t], true)
+	_ammo(t, it["id"], false, _rest_bucket(t, _yaw(t)) + Vector3(0, 0.7, 0))
+	game.announce("%s bought %s: it's in the bucket. FIRE!" % [TEAM_NAMES[t], it["name"]], it["id"] == "toilet")
 	_sync_flags()
 	return true
 
 
-func _machines_tick(dt: float) -> void:
+func _money_tick(dt: float) -> void:
 	for t in 2:
-		money[t] += dt * (BUILD_INCOME if _build_t > 0.0 else income[t])
-		# Science Fair junk machine: ammo drops by the bucket.
-		_sci_t[t] -= dt
-		if _sci_t[t] <= 0.0:
-			_sci_t[t] = 9.0 - sci[t] * 1.5
+		money[t] += dt * (BUILD_INCOME if _build_t > 0.0 else INCOME)
+		# The junk pile tops itself up.
+		_junk_t[t] -= dt
+		if _junk_t[t] <= 0.0:
+			_junk_t[t] = JUNK_EVERY
 			if _count(t, "ammo") < AMMO_CAP:
-				var pool := _ammo_pool(t)
-				_ammo(t, pool[randi() % pool.size()], true)
-		# Arts & Crafts machine: fort supplies by a random gnome.
-		if art[t] >= 1:
-			_art_t[t] -= dt
-			if _art_t[t] <= 0.0:
-				_art_t[t] = 11.0 - art[t] * 1.5
-				if _count(t, "fort") < FORT_CAP + 20:
-					var kinds: Array = ["box", "box", "sandbag"]
-					if art[t] >= 2:
-						kinds += ["door", "lid"]
-					if art[t] >= 3:
-						kinds += ["mattress", "sandbag"]
-					var g := _gnome_home(t, randi() % 3)
-					_piece(t, kinds[randi() % kinds.size()], g + Vector3(_f(t) * randf_range(1.0, 2.0), 0.0, randf_range(-1.5, 1.5)), true)
-		# ARTS & CRAFTS 3: a sprinkler tower soaks invaders near your gnomes.
-		if art[t] >= 3:
-			_spray_t[t] -= dt
-			if _spray_t[t] <= 0.0:
-				_spray_t[t] = 1.5
-				for p in players():
-					if team_of(p.peer_id) == t or p.vehicle != null or p.knocked > 0.0:
-						continue
-					if (p.global_position.x < 0.0) != (t == 0):
-						continue   # not in our yard
-					for i in 3:
-						if _near2(p.global_position, _gnome_home(t, i), 5.0):
-							p.knock(0.7)
-							p.apply_central_impulse((Vector3(_f(t), 0, 0) * 5.0 + Vector3.UP * 2.5) * p.mass)
-							game.fx("splash", p.global_position, 1.2)
-							sprayed[p.peer_id] = sprayed.get(p.peer_id, 0) + 1
-							break
+				_ammo(t, AMMO_JUNK[randi() % AMMO_JUNK.size()], true)
 
 
-## Wind-up robots (the "units" of a tech war): once they land in the other yard they march on the
-## nearest standing gnome and shove it, until they run down (20 s), get grabbed, or get knocked flat.
+## Wind-up robots: once they land in the other yard they march on the nearest standing gnome and shove it,
+## until they run down (20 s), get grabbed, or get knocked flat. Short enough to duck under hut walls.
 const ROBOT_WIND := 20.0
 
 
@@ -863,11 +1021,11 @@ func _robot_tick(dt: float) -> void:
 	for e in game.entities.values():
 		if not is_instance_valid(e) or not e.has_meta("robot") or e.has_meta("live") or e.get("dead"):
 			continue
-		var owner_t: int = e.get_meta("ammo")
 		var pos: Vector3 = e.global_position
-		var enemy := 1 - owner_t
-		if (pos.x < 0.0) != (enemy == 0) or int(e.get_meta("grabbers", 0)) > 0:
-			continue   # only marches in their yard, and not while someone holds it
+		var enemy := 0 if pos.x < 0.0 else 1   # it works for whoever's yard it isn't in...
+		var owner_t: int = int(e.get_meta("robot_team", e.get_meta("ammo")))
+		if enemy == owner_t or int(e.get_meta("grabbers", 0)) > 0:
+			continue   # ...so only marches in their yard, and not while someone holds it
 		var marched: float = e.get_meta("robot")
 		if marched > ROBOT_WIND:
 			continue
@@ -891,7 +1049,6 @@ func _robot_tick(dt: float) -> void:
 		var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
 		e.apply_central_force((to.normalized() * 1.3 - hv) * 8.0 * e.mass)
 		e.apply_torque(up.cross(Vector3.UP) * e.mass * 4.0 - e.angular_velocity * e.mass * 0.5)
-		# Face where it walks (yaw).
 		var fwd: Vector3 = -e.global_basis.z
 		fwd.y = 0.0
 		if fwd.length() > 0.1:
@@ -909,16 +1066,17 @@ func _robot_tick(dt: float) -> void:
 					g.set_meta("robot_push", [owner_t, _clock])
 
 
-## Clients can't see the server's state, so the catapult turntable carries it in its net flags:
-## bit1-2 Science, bit3-4 Crafts, bit5 locked, bit6 reloading, bit7 crank in use, bit8+ allowance.
-## (Bit 0 tints kinematics yellow, so it stays clear.)
+## Clients can't see the server's state, so the catapult pieces carry it in their net flags.
+## Turntable: bit5 locked (build), bit6 reloading, bit7 gunner on, bit8+ allowance.
+## Arm: bit1+ range in decimetres. (Bit 0 tints kinematics yellow, so it stays clear.)
 func _sync_flags() -> void:
 	for t in 2:
 		if t >= cats.size():
 			return
 		var c: Dictionary = cats[t]
-		c.base.net_flags = (sci[t] << 1) | (art[t] << 3) | ((1 if _build_t > 0.0 else 0) << 5) \
-			| ((1 if c.cd > 0.0 else 0) << 6) | ((1 if c.crank != 0 else 0) << 7) | (mini(int(money[t]), 999) << 8)
+		c.base.net_flags = ((1 if _build_t > 0.0 else 0) << 5) | ((1 if c.cd > 0.0 or c.swing > 0.0 else 0) << 6) \
+			| ((1 if c.gunner != 0 else 0) << 7) | (clampi(int(money[t]), 0, 999) << 8)
+		c.arm.net_flags = int(round(float(c.dist) * 10.0)) << 1
 
 
 # ------------------------------------------------------------------ gnomes
@@ -944,7 +1102,20 @@ func _gnome_tick() -> void:
 func _gnome_down(t: int, i: int) -> void:
 	var other := 1 - t
 	down[t][i] = true
+	if Net.lab != "":
+		var hp: Array = []
+		for k in SLOTS.size():
+			var sp = slots[t][i][k]
+			hp.append(int(sp.get_meta("hp", 0)) if sp != null and is_instance_valid(sp) and sp.has_meta("slot") else 0)
+		lab_m["huts"] = lab_m.get("huts", []) + [str(hp)]
 	game.fx("boom", gnomes[t][i].global_position, 0.7)
+	# The hut falls apart.
+	for k in SLOTS.size():
+		var s = slots[t][i][k]
+		if s != null and is_instance_valid(s):
+			var away: Vector3 = s.global_position - _gnome_home(t, i)
+			away.y = 0.0
+			_unslot(s, away.normalized() * 2.0 + Vector3.UP * 2.0)
 	var credit := ""
 	var touch: Array = _gnome_touch[t][i]
 	var shot: Dictionary = _last_shot[other]
@@ -952,7 +1123,8 @@ func _gnome_down(t: int, i: int) -> void:
 	if int(rp[0]) == other and _clock - float(rp[1]) < 2.0:
 		credit = "a wind-up robot got it"
 		robot_kills[other] += 1
-	elif _clock - float(touch[1]) < 2.5 and game.players_by_peer.has(int(touch[0])):
+	elif _clock - float(touch[1]) < 2.5 and game.players_by_peer.has(int(touch[0])) \
+			and not (not shot.is_empty() and _clock - float(shot.t) < 8.0 and shot.by.has(int(touch[0]))):
 		var pid: int = touch[0]
 		if teams.get(pid, -1) == t:
 			own_goals[pid] = own_goals.get(pid, 0) + 1
@@ -966,9 +1138,11 @@ func _gnome_down(t: int, i: int) -> void:
 			gnome_kills[pid] = gnome_kills.get(pid, 0) + 1
 			names.append(pname_of(pid))
 		credit = "air strike by " + " + ".join(PackedStringArray(names)) if not names.is_empty() else "air strike"
+	if Net.lab != "":
+		lab_m["kills"] = lab_m.get("kills", []) + ["%.0f %s %s" % [_clock, GNOME_NAMES[i], credit.get_slice(" by", 0)]]
 	points[other] += 1
-	money[other] += 10.0
-	money[t] += 15.0   # pity allowance for the team that lost one
+	money[other] += 5.0
+	money[t] += 5.0   # pity allowance for the team that lost one
 	game.announce("%s's %s GNOME IS DOWN! (%s)  %s %d - %d %s" % [TEAM_NAMES[t], GNOME_NAMES[i], credit if credit != "" else "who did that?",
 		TEAM_NAMES[0], points[0], points[1], TEAM_NAMES[1]], true)
 	if points[other] >= 3:
@@ -986,13 +1160,15 @@ func server_tick(dt: float) -> void:
 	if _build_t > 0.0:
 		_build_t -= dt
 		if _build_t <= 0.0:
-			game.announce("SIEGE! Load the bucket, aim with the crank, stomp the pad.", true)
-	_crank_tick(dt)
-	_stomp_tick(dt)
+			game.announce("SIEGE! Get on the GUNNER post, slide the ring onto a gnome, jump to FIRE.", true)
+	_input_tick(dt)
+	for t in 2:
+		_cat_tick(t, dt)
+	_hands_tick()
 	_gnome_tick()
 	_flight_tick()
 	_robot_tick(dt)
-	_machines_tick(dt)
+	_money_tick(dt)
 	_sync_flags()
 
 
@@ -1000,27 +1176,15 @@ func on_player_fell(p) -> void:
 	respawn(p, spawn_point(p.peer_id, randi() % 6))
 
 
-func on_tape(_a, _b, by := 0) -> void:
-	if by != 0:
-		tapes[by] = tapes.get(by, 0) + 1
-
-
-func on_untape(_a, by: int) -> void:
-	if by != 0:
-		rips[by] = rips.get(by, 0) + 1
-		var t: int = teams.get(by, -1)
-		if t >= 0 and absf(_a.global_position.x) > 1.0 and (_a.global_position.x > 0) == (t == 0):
-			game.announce("%s is ripping up the %s fort!" % [pname_of(by), TEAM_NAMES[1 - t]])
-
-
-# ------------------------------------------------------------------ client side: arcs, prompts
+# ------------------------------------------------------------------ client side: arcs, ghosts, camera, prompts
 
 var _cl_base := [null, null]
-var _shop_labels: Array = [[], []]
 var _cl_arm := [null, null]
 var _arc_dots: Array = [[], []]
 var _arc_ring := [null, null]
 var _arc_label := [null, null]
+var _ghosts: Array = []    # [team][gnome][slot] -> MeshInstance3D
+var _gun_cam := false
 const ARC_DOTS := 30
 
 
@@ -1058,6 +1222,37 @@ func _build_arcs() -> void:
 		_arc_label[t] = l
 
 
+## See-through outlines of the free hut slots round your own gnomes.
+func _build_ghosts() -> void:
+	for t in 2:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var col: Color = TEAM_COLORS[t].lightened(0.5)
+		m.albedo_color = Color(col.r, col.g, col.b, 0.3)
+		var per: Array = []
+		for gi in 3:
+			var row: Array = []
+			for k in SLOTS.size():
+				var bm := BoxMesh.new()
+				match SLOTS[k][0]:
+					"roof":
+						bm.size = Vector3(0.9, 0.08, 1.8)
+					"side":
+						bm.size = Vector3(1.8, 0.9, 0.08)
+					_:
+						bm.size = Vector3(0.08, 0.9, 1.8)
+				var mi := MeshInstance3D.new()
+				mi.mesh = bm
+				mi.material_override = m
+				mi.position = _slot_pos(t, gi, k) + (Vector3.UP * 0.04 if SLOTS[k][0] == "roof" else Vector3.ZERO)
+				mi.visible = false
+				add_child(mi)
+				row.append(mi)
+			per.append(row)
+		_ghosts.append(per)
+
+
 ## Find the synced catapult pieces by where they sit (arm origin at the pivot, turntable on the ground).
 func _cl_find(t: int) -> void:
 	if _cl_base[t] != null and is_instance_valid(_cl_base[t]) and _cl_arm[t] != null and is_instance_valid(_cl_arm[t]):
@@ -1089,44 +1284,56 @@ func _cl_yaw(t: int) -> float:
 	return atan2(-bx.z, bx.x)
 
 
-## Weight that a stomp would put on the pad right now: sandbags lying on it + people standing on it (at least 1).
-func _cl_weight(t: int, yaw: float) -> int:
-	var pad := _rest_pad(t, yaw)
-	var people := 0
-	var bags := 0
+func _cl_dist(t: int) -> float:
+	_cl_find(t)
+	var d := float(int(_cl_arm[t].net_flags) >> 1) / 10.0 if _cl_arm[t] != null else 0.0
+	return d if d > 1.0 else PIVOT_X + 12.0
+
+
+func _cl_me():
+	if game == null or not multiplayer.has_multiplayer_peer():
+		return null
+	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	return me if me != null and is_instance_valid(me) else null
+
+
+func _cl_team(p) -> int:
+	return p.team if p.get("team") != null and p.team >= 0 else 0
+
+
+## True when something (not a person) sits in team t's bucket, as this peer sees it.
+func _cl_loaded(t: int, yaw: float) -> bool:
+	var b := _rest_bucket(t, yaw) + Vector3.UP * 0.35
 	for e in game.entities.values():
-		if not is_instance_valid(e):
-			continue
-		if e.has_meta("is_player"):
-			if _on_pad_at(e.global_position, pad):
-				people += 1
-		elif e.get("data") is Dictionary and e.data.get("sandbag", false) and _on_pad_at(e.global_position, pad, -0.5, 1.2):
-			bags += 1
-	return bags + maxi(1, people)
+		if is_instance_valid(e) and e is RigidBody3D and e.global_position.distance_to(b) < 0.95:
+			return true
+	return false
 
 
 func _process(_dt: float) -> void:
 	if Net.dedicated or game == null or _arc_ring[0] == null:
 		return
+	var me = _cl_me()
+	var gun_t := -1
 	for t in 2:
 		var fl := _cl_flags(t)
-		if _cl_base[t] != null:
-			_shop_text(t, fl)
-		var show: bool = _cl_base[t] != null and not (fl & 32)
+		var yaw := _cl_yaw(t)
+		if me != null and (fl & 128) and _cl_team(me) == t and _near2(me.global_position, _seat_pos(t), 0.8):
+			gun_t = t
+		var show: bool = _cl_base[t] != null
 		if not show:
 			for d in _arc_dots[t]:
 				d.visible = false
 			_arc_ring[t].visible = false
 			_arc_label[t].visible = false
 			continue
-		var yaw := _cl_yaw(t)
-		var w := _cl_weight(t, yaw)
-		var sh := _shot(t, yaw, w)
+		var sh := _shot(t, yaw, _cl_dist(t))
 		var from: Vector3 = sh[0]
 		var vel: Vector3 = sh[1]
 		var tl: float = sh[3]
 		var g := _g()
-		var dim: bool = (fl & 64) != 0
+		var locked: bool = (fl & 32) != 0
+		var dim: bool = locked or (fl & 64) != 0
 		for i in ARC_DOTS:
 			var s := tl * float(i + 1) / float(ARC_DOTS + 1)
 			var d: MeshInstance3D = _arc_dots[t][i]
@@ -1137,61 +1344,107 @@ func _process(_dt: float) -> void:
 		_arc_ring[t].position = Vector3(land.x, 0.08, land.z)
 		_arc_label[t].visible = true
 		_arc_label[t].position = Vector3(land.x, 1.9, land.z)
-		_arc_label[t].text = "%d %s" % [w, ["", "FRONT", "MIDDLE", "BACK", "LONG"][mini(w, 4)]] + ("  (reloading)" if dim else "")
+		var state := "READY"
+		if locked:
+			state = "LOCKED (build)"
+		elif fl & 64:
+			state = "reloading"
+		elif not _cl_loaded(t, yaw):
+			state = "bucket empty"
+		_arc_label[t].text = "%s %s" % [TEAM_NAMES[t], state]
+	_ghost_tick(me)
+	# The gunner's camera: high behind the catapult, the whole enemy yard in view; the stick slides the ring.
+	var rig = game.get("rig")
+	if rig != null:
+		if gun_t >= 0:
+			var f := _f(gun_t)
+			rig.override_xf = Transform3D(Basis(), Vector3(-f * 9.0, 13.0, 0)).looking_at(Vector3(f * 10.5, 0, 0), Vector3.UP)
+			rig.yaw = atan2(-f, 0.0)
+			_gun_cam = true
+		elif _gun_cam:
+			rig.override_xf = null
+			_gun_cam = false
 
 
-## Shop signs show each junk machine's current level and the next price (from the synced flags).
-func _shop_text(t: int, fl: int) -> void:
-	if _shop_labels[t].size() < 3:
+func _ghost_tick(me) -> void:
+	if _ghosts.is_empty():
 		return
-	var s := (fl >> 1) & 3
-	var a := (fl >> 3) & 3
-	var stars := func(n: int) -> String: return "*".repeat(n) + "-".repeat(3 - n)
-	_shop_labels[t][0].text = "SCIENCE FAIR [%s]\n%s" % [stars.call(s), "maxed" if s >= 3 else "$%d: %s" % [TECH_COST[s], ["melons + balloons", "bowling + robots", "fireworks"][s]]]
-	_shop_labels[t][1].text = "ARTS & CRAFTS [%s]\n%s" % [stars.call(a), "maxed" if a >= 3 else "$%d: %s" % [TECH_COST[a], ["boxes + sandbags", "doors + lids", "mattress + sprinkler"][a]]]
-	_shop_labels[t][2].text = "SHOW & TELL\n%s" % ("$%d: mega toilet" % SHOW_COST if s >= 2 and a >= 2 else "needs both at 2")
+	var my_t: int = _cl_team(me) if me != null else -1
+	# Everything near my gnomes, once per frame.
+	var near: Array = []
+	if my_t >= 0:
+		for e in game.entities.values():
+			if not is_instance_valid(e) or not (e is RigidBody3D):
+				continue
+			var ep: Vector3 = e.global_position
+			for gi in 3:
+				if _near2(ep, _gnome_home(my_t, gi), 2.0):
+					near.append(ep)
+					break
+	for t in 2:
+		for gi in 3:
+			var standing := false
+			if t == my_t:
+				var h := _gnome_home(t, gi)
+				for ep in near:
+					if _near2(ep, h, 0.45) and ep.y > 1.0 and ep.y < 1.8:
+						standing = true
+						break
+			for k in SLOTS.size():
+				var gh: MeshInstance3D = _ghosts[t][gi][k]
+				if not standing:
+					gh.visible = false
+					continue
+				var sp := _slot_pos(t, gi, k)
+				var taken := false
+				for ep in near:
+					var dy: float = ep.y - sp.y
+					if _near2(ep, sp, 0.3) and dy > -0.3 and dy < 0.7:
+						taken = true
+						break
+				gh.visible = not taken
 
 
 ## Client prompts (geometry + the synced turntable flags; works on clients).
 func prompt_for(p) -> String:
 	var pos: Vector3 = p.global_position
-	var my_t: int = p.team if p.get("team") != null and p.team >= 0 else 0
+	var my_t := _cl_team(p)
+	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
+	if held != null and is_instance_valid(held) and held.get("data") is Dictionary:
+		var d: Dictionary = held.data
+		if d.get("shield", false):
+			return "Shield up: incoming junk bounces off you, splashes can't knock you"
+		if _near2(pos, _rest_bucket(my_t, _cl_yaw(my_t)), 2.6):
+			return "{use} Load it into the bucket"
+		if d.get("fort", false):
+			for gi in 3:
+				if _near2(pos, _gnome_home(my_t, gi), SNAP_R):
+					return "{use} Snap it onto this gnome's hut (or just drop it here)"
+			return "Carry it to one of your gnomes: {use} snaps it onto the hut"
+		if d.get("ammo", false) or held.has_meta("is_player"):
+			return "Carry it to your BUCKET and {use} to load it.  {slap} throws it"
+		return ""
 	for t in 2:
 		var fl := _cl_flags(t)
 		var yaw := _cl_yaw(t)
-		if _on_pad_at(pos, _rest_pad(t, yaw), -0.5, 2.0):
+		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
-				return "Catapult locked: BUILD your fort first!"
-			var w := _cl_weight(t, yaw)
-			return "{jump} STOMP!  Weight %d = %s row. More stompers or sandbags on the pad = further" % [w, ["", "FRONT", "MIDDLE", "BACK", "LONG"][mini(w, 4)]]
+				return "GUNNER: the stick slides the ring. Catapults unlock after the BUILD.  {use} get off"
+			return "GUNNER: the stick slides the ring onto a gnome.  {jump} FIRE   {use} get off"
+		if _near2(pos, _seat_pos(t), 1.1):
+			if t != my_t:
+				return "Their catapult. {slap} their gunner off it!"
+			return "{use} Be the GUNNER (aim with the stick, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
 		if _near2(pos, _rest_bucket(t, yaw), 0.9) and pos.y < 2.6:
-			return "You're in the bucket: get a teammate to STOMP the pad to launch you!"
-		if _near2(pos, _crank_pos(t), 0.7) and fl & 128:
-			return "CRANKING: push the stick toward where the ring should land.  {use}/{jump} let go"
-		if _near2(pos, _crank_pos(t), 1.1):
-			return "{use} Take the crank (aim the catapult)" + ("" if t == my_t else "  ...THEIR crank. Sabotage!")
-		var shop := _shop_at(pos, t)
-		if shop != "":
+			return "You're in the bucket: your gunner can fire you over. AIR MAIL!" if t == my_t else ""
+		var si := _shop_at(pos, t)
+		if si >= 0:
 			if t != my_t:
 				return "That's the other team's shop."
-			var s := (fl >> 1) & 3
-			var a := (fl >> 3) & 3
-			var cash := fl >> 8
-			match shop:
-				"sci":
-					return "SCIENCE FAIR %d/3 (maxed)" % s if s >= 3 else "{use} SCIENCE FAIR %d: $%d (you have $%d). Unlocks %s" % [s + 1, TECH_COST[s], cash, ["melons + water balloons", "bowling balls + wind-up robots", "fireworks"][s]]
-				"art":
-					return "ARTS & CRAFTS %d/3 (maxed)" % a if a >= 3 else "{use} ARTS & CRAFTS %d: $%d (you have $%d). Drops %s" % [a + 1, TECH_COST[a], cash, ["boxes + sandbags", "doors + lids", "mattresses + a SPRINKLER tower"][a]]
-				"show":
-					if s < 2 or a < 2:
-						return "SHOW & TELL needs SCIENCE FAIR 2 + ARTS & CRAFTS 2"
-					return "{use} SHOW & TELL: $%d (you have $%d). A mega TOILET in your bucket" % [SHOW_COST, cash]
-	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
-	if held != null and is_instance_valid(held) and held.get("data") is Dictionary:
-		if held.data.get("shield", false):
-			return "Shield up: incoming junk bounces off, splashes can't knock you"
-		if held.data.get("sandbag", false):
-			return "Sandbag: drop it on your stomp pad = +1 range"
+			var it: Dictionary = SHOP[si]
+			return "{use} Buy %s for $%d (you have $%d): %s. It drops into your bucket" % [it["name"], it["cost"], fl >> 8, it["what"]]
+	if _cl_flags(my_t) & 32:
+		return "BUILD: {grab} a box, door or plank and carry it to one of your gnomes"
 	return ""
 
 
@@ -1210,14 +1463,14 @@ func _dots(t: int) -> String:
 
 func hud() -> Dictionary:
 	var lines: Array = ["RED %d - %d BLUE  (knock all 3)" % [points[0], points[1]],
-		"RED [%s] $%d +%.2f/s" % [_dots(0), int(money[0]), income[0]],
-		"BLUE [%s] $%d +%.2f/s" % [_dots(1), int(money[1]), income[1]]]
+		"RED gnomes [%s]  $%d" % [_dots(0), int(money[0])],
+		"BLUE gnomes [%s]  $%d" % [_dots(1), int(money[1])]]
 	if _build_t > 0.0:
-		lines.append("BUILD YOUR FORT: %d s" % int(ceil(_build_t)))
-		lines.append("junk against junk + interact = tape")
+		lines.append("BUILD YOUR FORTS: %d s" % int(ceil(_build_t)))
+		lines.append("carry pieces to a gnome, interact = snap on")
 	else:
-		lines.append("CRANK to aim, STOMP to fire")
-		lines.append("weight 1/2/3 = front/middle/back row")
+		lines.append("GUNNER post: slide the ring, jump = FIRE")
+		lines.append("spend $ at the SHOP: it drops in your bucket")
 	return {"title": title, "timer": time_left, "lines": lines}
 
 
@@ -1239,29 +1492,32 @@ func results_text() -> String:
 	lines.append("")
 	award(lines, gnome_kills, "Gnome slayer: %s (%d air strikes)")
 	award(lines, hand_delivered, "Hand-delivered: %s (%d gnomes knocked off in person)")
+	award(lines, wrecks, "Wrecking ball: %s (%d fort pieces knocked loose)")
 	award(lines, catches, "Safe hands: %s (%d catches)")
 	award(lines, blocks, "Lid lord: %s (%d blocks)")
-	award(lines, aimers, "Artillery officer: %s (%d s on the crank)")
+	award(lines, shots, "Artillery officer: %s (%d shots fired)")
 	award(lines, air_miles, "Frequent flyer: %s (launched %d times)")
-	award(lines, shots, "Stomp enthusiast: %s (%d stomps)")
+	award(lines, snaps, "Architect: %s (%d fort pieces snapped on)")
 	award(lines, spenders, "Big spender: %s ($%d of allowance)")
-	award(lines, tapes, "Architect: %s (%d tape)")
-	award(lines, rips, "Saboteur: %s (ripped %d tape)")
-	award(lines, sprayed, "Soggy: %s (sprinklered %d times)", "shame")
+	award(lines, rips, "Saboteur: %s (ripped off %d of their fort pieces)")
 	award(lines, own_goals, "OWN GOAL: %s (%d)", "shame")
 	return "\n".join(PackedStringArray(lines))
 
 
 # ------------------------------------------------------------------ headless lab
-## --lab=siege       host + 1 teammate stomp together (weight 2) at the MIDDLE gnome, cinder block
-## --lab=siege_solo  host stomps alone (weight 1) at the FRONT gnome
-## --lab=siege_ride  host sits in the bucket, a teammate stomps alone: lands in the front row
-## --lab=siege_aim   host takes the crank and steers the ring onto the MIDDLE gnome with the stick,
-##                   then a 2-stomp knocks it off
-## --lab=siege_bags  host alone + 2 sandbags on the pad (weight 3) at the BACK gnome
-## --lab=siege_toilet buys SHOW & TELL and 2-stomps the toilet at the MIDDLE gnome
+## --lab=siege       a new player: walks to the GUNNER post, takes it, slides the ring onto the MIDDLE gnome
+##                   with the stick and fires the junk the bucket loaded by itself (time_to_fire < 10 s)
+## --lab=siege_solo  same at the FRONT gnome
+## --lab=siege_aim   same at the BACK gnome (the far corner)
+## --lab=siege_ride  host sits in the bucket, a teammate gunner fires at the FRONT gnome: AIR MAIL
+## --lab=siege_load  host grabs a watermelon by the bucket and presses Use: it loads; then it's fired
+## --lab=siege_fort  host (BLUE) snaps 3 pieces onto the middle gnome with Use and drops a 4th by it;
+##                   RED fires at it until it falls: the fort soaks hits (shots_to_kill > 1)
+## --lab=siege_hut   a full 6-piece hut round their FRONT gnome soaks recliner shots (shots_to_kill >= 4)
+## --lab=siege_toilet host buys THE TOILET at the shop; a full hut round their middle gnome gets flattened
 ## --lab=siege_robot a red wind-up robot dropped in the blue yard marches on the middle gnome
-## --lab=siege_1v1 / siege_3v3  scripted teams play 100 s: load, aim, stomp, buy upgrades
+## --lab=siege_1v1 / siege_3v3  scripted teams build, fire, rebuild and shop for 130 s
+## --lab=siege_view / siege_gunview  screenshot setups (never report); gunview puts the host on the GUNNER post
 
 var _lab_proj = null
 var _lab_fired := -1.0
@@ -1270,6 +1526,7 @@ var _lab_phase := 0
 var _lab_go := 0.0
 var _lab_gnome := 1
 var _lab_bots: Array = []
+var _lab_piece = null
 
 
 func _lab_aim_at(t: int, i: int) -> float:
@@ -1283,156 +1540,356 @@ func _lab_siege(dt: float) -> void:
 	var me = game.players_by_peer.get(1)
 	if me == null:
 		return
-	if not lab_m.has("_aimed") and not Net.lab in ["siege_aim", "siege_1v1", "siege_3v3", "siege_robot"]:
-		# Aim first, load later: snapping the arm round in one frame swats whatever sits in the bucket.
-		lab_m["_aimed"] = true
-		_lab_gnome = {"siege": 1, "siege_solo": 0, "siege_ride": 0, "siege_bags": 2, "siege_toilet": 1}[Net.lab]
-		cats[0].aim = _lab_aim_at(0, _lab_gnome)
-		_stomp_tick(0.0)
 	if _clock < 0.3:
 		return
-	if Net.lab == "siege_1v1" or Net.lab == "siege_3v3":
-		_lab_match(dt, me)
+	match Net.lab:
+		"siege_1v1", "siege_3v3":
+			_lab_match(dt, me)
+		"siege_view", "siege_gunview":
+			_lab_view()
+		"siege_robot":
+			_lab_robot()
+		"siege", "siege_solo", "siege_aim":
+			_lab_gunner(dt, me)
+		"siege_fort":
+			_lab_fort(me)
+		"siege_hut":
+			_lab_hut()
+		_:
+			_lab_shot(me)
+
+
+## Track a launched thing against its predicted landing and the gnome it was aimed at.
+func _lab_track(t: int) -> void:
+	if _lab_fired < 0.0 and cats[t].swing > 0.0:
+		_lab_fired = _clock
+		lab_m["_pred"] = _shot(t, _yaw(t), cats[t].dist)[2]
+	if _lab_fired > 0.0 and is_instance_valid(_lab_proj):
+		var pos: Vector3 = _lab_proj.global_position
+		lab_m["max_y"] = maxf(lab_m.get("max_y", 0.0), snappedf(pos.y, 0.01))
+		var gp: Vector3 = gnomes[1 - t][_lab_gnome].global_position
+		lab_m["gnome_miss"] = minf(lab_m.get("gnome_miss", 99.0), snappedf(pos.distance_to(gp), 0.01))
+		if absf(pos.x) < 0.4:
+			lab_m["y_at_fence"] = snappedf(pos.y, 0.01)
+		if not lab_m.has("land_err"):
+			var pred: Vector3 = lab_m["_pred"]
+			if pos.y < pred.y + 0.4 and _lab_proj.linear_velocity.y < 0.0 and _clock - _lab_fired > 0.4:
+				lab_m["land_err"] = snappedf(Vector2(pos.x - pred.x, pos.z - pred.z).length(), 0.01)
+				lab_m["flight_s"] = snappedf(_clock - _lab_fired, 0.01)
+
+
+func _lab_done(t: int) -> bool:
+	var settled: bool = lab_m.has("flight_s") and _clock - _lab_fired > lab_m["flight_s"] + 2.0
+	if settled or _clock > 25.0:
+		lab_m["gnome_aimed"] = GNOME_NAMES[_lab_gnome]
+		lab_m["gnome_down"] = down[1 - t][_lab_gnome]
+		lab_m["knocked"] = points[t]
+		lab_report()
+		return true
+	return false
+
+
+## A new player, start to finish through real inputs: walk to the post, Use, steer the ring, Jump.
+func _lab_gunner(dt: float, me) -> void:
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[1] = 0
+		me.team = 0
+		_lab_gnome = {"siege": 1, "siege_solo": 0, "siege_aim": 2}[Net.lab]
+		respawn(me, spawn_point(1, 0))
+		# A cinder block in the bucket, so the result doesn't hang on which junk the pile happened to drop.
+		for e in _bucket(0, _yaw(0)):
+			reset_prop(e, _yard(0, Vector2(12.0, 0.0), 0.5))
+		_ammo(0, "block", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.4, 0))
+		lab_m["_t0"] = _clock
+		_lab_phase = 1
 		return
-	if Net.lab == "siege_view":
-		# Screenshot setup (never reports): siege phase, some upgrades, both catapults aimed.
-		if not lab_m.has("_v"):
-			lab_m["_v"] = true
-			_build_t = 0.0
-			sci[0] = 2
-			art[0] = 1
-			sci[1] = 1
-			money = [42.0, 17.0]
-			cats[0].aim = _lab_aim_at(0, 1)
-			cats[1].aim = _lab_aim_at(1, 0)
-			_piece(0, "sandbag", _rest_pad(0, _yaw(0)) + Vector3(0, 0.4, 0))
-			_ammo(0, "melon", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.4, 0))
-			_ammo(1, "robot", false, _gnome_home(1, 0) + Vector3(-2.5, -0.5, 1.0))
-		return
-	if Net.lab == "siege_robot":
-		if _lab_proj == null:
-			_build_t = 0.0
-			var g := _gnome_home(1, 1)
-			_lab_proj = _ammo(0, "robot", false, Vector3(g.x - 4.0, 0.5, g.z - 3.0))
-			lab_m["start_dist"] = Vector2(4, 3).length()
-		elif down[1][1] or _clock > 20.0:
-			lab_m["gnome_down"] = down[1][1]
-			lab_m["robot_kills"] = robot_kills[0]
-			lab_m["t"] = _clock
-			lab_report()
-		return
+	var m := Vector2.ZERO
+	var b := 0
+	var seat := _seat_pos(0)
+	match _lab_phase:
+		1:   # walk to the post
+			var to := Vector2(seat.x - me.global_position.x, seat.z - me.global_position.z)
+			if to.length() < 0.5:
+				_lab_phase = 2
+			else:
+				m = to.normalized()
+		2:   # take it
+			b = 8
+			_lab_phase = 3
+		3:   # steer the ring onto the gnome
+			if cats[0].gunner != 1:
+				lab_m["error"] = "didn't get the post"
+				lab_report()
+				return
+			lab_m["took_post"] = true
+			var g := _gnome_home(1, _lab_gnome)
+			var err := Vector2(g.x - cats[0].tgt.x, g.z - cats[0].tgt.z)
+			lab_m["post_drift"] = maxf(lab_m.get("post_drift", 0.0), snappedf(Vector2(me.global_position.x - seat.x, me.global_position.z - seat.z).length(), 0.01))
+			if err.length() < 0.12:
+				_lab_phase = 4
+				lab_m["ring_err"] = snappedf(err.length(), 0.01)
+			else:
+				m = err.normalized() * clampf(err.length() / 2.0, 0.15, 1.0)
+		4:   # fire
+			if cats[0].cd <= 0.0 and _aim_settled(0) and not _bucket(0, _yaw(0)).is_empty():
+				var load: Array = _bucket(0, _yaw(0))
+				_lab_proj = load[0]
+				lab_m["ammo"] = str(_lab_proj.data.get("model", _lab_proj.data.get("name", "")))
+				lab_m["ammo_kg"] = _lab_proj.mass
+				b = 1
+				lab_m["time_to_fire"] = snappedf(_clock - float(lab_m["_t0"]), 0.01)
+				_lab_phase = 5
+		_:
+			pass
+	game.inputs[1] = {"m": m, "b": b}
+	_lab_track(0)
+	if _lab_phase >= 5:
+		_lab_done(0)
+	elif _clock > 25.0:
+		lab_m["error"] = "never fired (phase %d)" % _lab_phase
+		lab_report()
+
+
+## Shots fired by a teammate gunner (peer 900): ride, load, toilet.
+func _lab_shot(me) -> void:
+	var c: Dictionary = cats[0]
 	if _lab_dummy == null:
 		_build_t = 0.0
 		teams[1] = 0
 		me.team = 0
-		var solo: bool = Net.lab in ["siege_solo", "siege_bags"]
-		if Net.lab == "siege_aim":
-			_lab_gnome = 1
-		var pad := _pad_pos(0)
+		teams[900] = 0
+		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Dummy", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		c.gunner = 900
+		_lab_gnome = 0 if Net.lab == "siege_ride" else 1
+		c.tgt = _clamp_tgt(0, _gnome_home(1, _lab_gnome))
+		_aim_at_tgt(0)
+		c.load_t = 99.0   # no auto-loading: these labs load by hand
 		var bucket := _rest_bucket(0, _yaw(0))
-		if not solo:
-			teams[900] = 0
-			_lab_dummy = game.spawn("player", pad + Vector3(0, 0.9, 0.35), {"peer": 900, "name": "Dummy", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
-		else:
-			_lab_dummy = me
-		if Net.lab == "siege_bags":
-			for i in 2:
-				_piece(0, "sandbag", pad + Vector3(0.0, 0.35 + i * 0.4, 0.3 - i * 0.6))
-		if Net.lab == "siege_ride":
-			respawn(me, bucket + Vector3(0, 0.9, 0))
-			_lab_proj = me
-		elif Net.lab == "siege_aim":
-			respawn(me, _crank_pos(0) + Vector3(0, 1.0, 0))
-			_lab_dummy.global_position = pad + Vector3(0, 0.9, 0.35)
-			_lab_proj = game.spawn("prop", bucket + Vector3(0, 0.3, 0), {"name": "", "size": Vector3(0.45, 0.22, 0.22), "color": Color.GRAY, "mass": 15.0, "fragility": 0.0})
-		elif Net.lab == "siege_toilet":
-			respawn(me, pad + Vector3(0, 0.9, -0.35))
-			money[0] = 999.0
-			sci[0] = 2
-			art[0] = 2
-			lab_m["bought"] = _buy(0, "show", 1)
-			for e in game.entities.values():
-				if is_instance_valid(e) and e.get_meta("boom", "") == "toilet":
-					_lab_proj = e
-			for e in game.entities.values():
-				if is_instance_valid(e) and e.has_meta("fort") and int(e.get_meta("fort")) == 1 and absf(e.global_position.x - _gnome_home(1, 1).x) < 3.0:
-					game.tape(e, gnomes[1][1])   # a fort piece taped near the target, to see it ripped off
-					lab_m["_taped"] = e
-					break
-			_lab_go = 2.5
-		else:
-			respawn(me, pad + Vector3(0, 0.9, -0.35))
-			_lab_proj = game.spawn("prop", bucket + Vector3(0, 0.3, 0), {"name": "", "size": Vector3(0.45, 0.22, 0.22), "color": Color.GRAY, "mass": 15.0, "fragility": 0.0})
-		_lab_go = 1.5
+		match Net.lab:
+			"siege_ride":
+				_lab_phase = 10   # climb in once the arm has turned
+				_lab_go = 99.0
+			"siege_load":
+				_lab_proj = _ammo(0, "melon", false, me.global_position)
+				respawn(me, bucket + Vector3(-_f(0) * 1.6, 1.0, 0.8))
+				reset_prop(_lab_proj, me.global_position + Vector3(0, 0, -0.7))
+				_lab_go = 99.0
+			"siege_toilet":
+				money[0] = 60.0
+				respawn(me, _shop_pos(0, 3) + Vector3(0, 1.0, 0))
+				for k in SLOTS.size():
+					var kinds := ["door", "box", "door", "box", "box", "plank"]
+					_snap(_piece(1, kinds[k], _gnome_home(1, 1) + Vector3(0, 3, 4)), 1, 1)
+				lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1, 1)
+				_lab_go = 99.0
 		return
-	var stompers: Array = [] if Net.lab == "siege_ride" else [me]
-	if _lab_dummy != me:
-		stompers.append(_lab_dummy)
-	var m := Vector2.ZERO
+	if not _aim_settled(0):
+		return   # let the turntable turn first (it carries the bucket round; a snap would swat it)
 	var b := 0
-	if Net.lab == "siege_aim" and _lab_phase < 3:
-		# Phase 0: take the crank. 1: steer by the error. 2: let go and get on the pad.
-		var want := _lab_aim_at(0, _lab_gnome)
+	if _lab_phase == 10:
+		respawn(me, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.9, 0))
+		_lab_proj = me
+		_lab_phase = 11
+		_lab_go = _clock + 1.2
+	if Net.lab == "siege_load" and _lab_phase < 3:
+		# Grab the melon, then Use by the bucket.
 		if _lab_phase == 0:
-			b = 8 if _clock > 0.6 and _clock < 0.65 else 0
-			if cats[0].crank == 1:
-				_lab_phase = 1
-				lab_m["crank_taken"] = true
-				lab_m["aim_start"] = cats[0].aim
+			me._grab(_lab_proj)
+			_lab_phase = 1
+			b = 2
 		elif _lab_phase == 1:
-			var err: float = want - cats[0].aim
-			var y := _yaw(0)
-			var side := Vector3(-sin(y), 0, -cos(y))
-			var k := signf(err) * clampf(absf(err) / 4.0, 0.15, 1.0)
-			m = Vector2(side.x, side.z) * k
-			lab_m["crank_drift"] = maxf(lab_m.get("crank_drift", 0.0), Vector2(me.global_position.x - _crank_pos(0).x, me.global_position.z - _crank_pos(0).z).length())
-			if absf(err) < 0.15:
-				_lab_phase = 2
-				lab_m["aim_end"] = cats[0].aim
-				lab_m["aim_want"] = want
-				lab_m["crank_s"] = _clock
-				b = 8
-		elif _lab_phase == 2:
-			lab_m["crank_released"] = cats[0].crank == 0
-			respawn(me, _pad_pos(0) + Vector3(0, 0.9, -0.35))
+			b = 2 | 8
+			_lab_phase = 2
+		else:
+			lab_m["loaded"] = _bucket(0, _yaw(0)).has(_lab_proj)
+			lab_m["holding"] = me.grab_target != null
 			_lab_phase = 3
 			_lab_go = _clock + 1.0
-	var jump := (_lab_phase >= 3 or Net.lab != "siege_aim") and _clock > _lab_go and _clock < _lab_go + 0.05
-	for p in [me, _lab_dummy]:
-		game.inputs[p.peer_id] = {"m": m if p == me else Vector2.ZERO, "b": (1 if (jump and stompers.has(p)) else 0) | (b if p == me else 0)}
-	if _lab_fired < 0.0 and cats[0].swing > 0.0:
+		game.inputs[1] = {"m": Vector2.ZERO, "b": b}
+	if Net.lab == "siege_toilet" and _lab_phase == 0:
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 8}
+		_lab_phase = 1
+		return
+	if Net.lab == "siege_toilet" and _lab_phase == 1:
+		lab_m["money_left"] = int(money[0])
+		for e in _bucket(0, _yaw(0)):
+			if e.get_meta("boom", "") == "toilet":
+				_lab_proj = e
+		lab_m["toilet_in_bucket"] = _lab_proj != null
+		_lab_phase = 2
+		_lab_go = _clock + 1.0
+	var jump := _clock > _lab_go and _clock < _lab_go + 0.05
+	game.inputs[900] = {"m": Vector2.ZERO, "b": 1 if jump else 0}
+	if Net.lab == "siege_load" and _lab_phase >= 3 and _lab_fired > 0.0 and not lab_m.has("melon_burst"):
+		if not is_instance_valid(_lab_proj) or _lab_proj.get("dead"):
+			lab_m["melon_burst"] = true
+	if Net.lab == "siege_toilet" and _lab_fired > 0.0:
+		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1, 1)
+	if Net.lab == "siege_ride" and _lab_fired > 0.0:
+		lab_m["air_mail"] = air_miles.get(1, 0)
+	if is_instance_valid(_lab_proj) and not _lab_proj.get("dead"):
+		_lab_track(0)
+	elif _lab_fired < 0.0 and c.swing > 0.0:
 		_lab_fired = _clock
-		lab_m["stompers"] = _last_shot[0].get("by", []).size()
-		lab_m["weight"] = lab_m["stompers"] + cats[0].carry.size()
-		var pred: Vector3 = _shot(0, _yaw(0), int(lab_m["weight"]))[2]
-		lab_m["_pred"] = pred
-	if _lab_fired > 0.0 and is_instance_valid(_lab_proj):
-		var pos: Vector3 = _lab_proj.global_position
-		lab_m["max_y"] = maxf(lab_m.get("max_y", 0.0), pos.y)
-		var gp: Vector3 = gnomes[1][_lab_gnome].global_position
-		lab_m["gnome_miss"] = minf(lab_m.get("gnome_miss", 99.0), pos.distance_to(gp))
-		if not lab_m.has("_gp0"):
-			lab_m["_gp0"] = gp
-		lab_m["gnome_moved"] = gp.distance_to(lab_m["_gp0"])
-		if absf(pos.x) < 0.4:
-			lab_m["y_at_fence"] = pos.y
-		if not lab_m.has("land_err"):
-			var pred: Vector3 = lab_m["_pred"]
-			if pos.y < pred.y + 0.4 and _lab_proj.linear_velocity.y < 0.0 and _clock - _lab_fired > 0.4:
-				lab_m["land_err"] = Vector2(pos.x - pred.x, pos.z - pred.z).length()
-				lab_m["flight_s"] = _clock - _lab_fired
-	var settled: bool = lab_m.has("flight_s") and _clock - _lab_fired > lab_m["flight_s"] + 2.0
-	if settled or _clock > 14.0:
-		lab_m["gnome_aimed"] = GNOME_NAMES[_lab_gnome]
-		lab_m["gnome_down"] = down[1][_lab_gnome]
-		lab_m["blue_down"] = points[0]
-		if lab_m.has("_taped"):
-			lab_m["fort_untaped"] = int(lab_m["_taped"].get_meta("taped", 0)) == 0
+	if Net.lab == "siege_load" and _lab_fired > 0.0 and not lab_m.has("flight_s") and lab_m.get("melon_burst", false):
+		lab_m["flight_s"] = snappedf(_clock - _lab_fired, 0.01)
+	_lab_done(0)
+
+
+func _free_slot_count(t: int, gi: int) -> int:
+	var n := 0
+	for k in SLOTS.size():
+		var s = slots[t][gi][k]
+		if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
+			n += 1
+	return n
+
+
+## BLUE builds round its middle gnome by hand (Use, and a drop), then RED shells it until it falls.
+func _lab_fort(me) -> void:
+	var c: Dictionary = cats[0]
+	var home := _gnome_home(1, 1)
+	if _lab_dummy == null:
+		_build_t = 0.0
+		teams[1] = 1
+		me.team = 1
+		teams[900] = 0
+		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Gunner", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		c.gunner = 900
+		c.tgt = _clamp_tgt(0, home)
+		_aim_at_tgt(0)
+		_lab_gnome = 1
+		respawn(me, home + Vector3(0, 0.3, 2.4))
+		me.facing = Vector3(0, 0, 1)   # beside the hut, toward the middle of the yard
+		_lab_phase = 0
+		lab_m["shots"] = 0
+		return
+	var b := 0
+	if _lab_phase < 8:
+		# Even phases: a piece appears in my hands. Odd: Use (or, for the last one, let go).
+		var kinds := ["door", "box", "mattress", "box"]
+		var n := _lab_phase / 2
+		if _lab_phase % 2 == 0:
+			me.facing = Vector3(0, 0, 1)
+			_lab_piece = _piece(1, kinds[n], me.global_position + me.facing * 0.9 + Vector3(0, 0.3, 0))
+			me._grab(_lab_piece)
+			b = 2
+		elif n < 3:
+			b = 2 | 8
+		else:
+			reset_prop(_lab_piece, home + Vector3(0, 0.2, 1.6))   # carried up to the gnome...
+			b = 0   # ...and just dropped
+		_lab_phase += 1
+		game.inputs[1] = {"m": Vector2.ZERO, "b": b}
+		return
+	if _lab_phase == 8:
+		respawn(me, spawn_point(1, 0))
+		_lab_phase = 9
+	elif _lab_phase == 9:
+		lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1, 1)
+		lab_m["dropped_snapped"] = is_instance_valid(_lab_piece) and _lab_piece.has_meta("slot")
+		_lab_phase = 10
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	# RED fires whenever it's ready, at the gnome, until it falls (or 8 shots).
+	var ready: bool = c.cd <= 0.0 and c.swing <= 0.0 and _aim_settled(0) and not _bucket(0, _yaw(0)).is_empty()
+	var fire: bool = ready and not down[1][1] and int(lab_m["shots"]) < 8
+	game.inputs[900] = {"m": Vector2.ZERO, "b": 1 if fire else 0}
+	if fire:
+		lab_m["shots"] = int(lab_m["shots"]) + 1
+		if int(lab_m["shots"]) == 1:
+			lab_m["_t1"] = _clock
+	if lab_m.has("_t1") and not lab_m.has("after_1") and _clock - float(lab_m["_t1"]) > 3.2:
+		lab_m["after_1"] = {"gnome_down": down[1][1], "hut_left": SLOTS.size() - _free_slot_count(1, 1)}
+	if down[1][1] and not lab_m.has("shots_to_kill"):
+		lab_m["shots_to_kill"] = lab_m["shots"]
+	if (down[1][1] and _clock - float(lab_m.get("_t1", _clock)) > 1.0) or _clock > 50.0:
+		lab_m["gnome_down"] = down[1][1]
+		lab_m["wrecks"] = wrecks.get(900, 0)
 		lab_report()
 
 
-## Scripted teams: every reload, put the nearest ammo in the bucket, aim at a standing gnome,
-## stomp with as much weight as the team has (sandbags make up the rest), buy upgrades when rich.
+## A full hut (6 pieces) round BLUE's FRONT gnome; RED fires recliners (30 kg) at the gnome until it falls.
+func _lab_hut() -> void:
+	var c: Dictionary = cats[0]
+	_lab_gnome = 0
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[900] = 0
+		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Gunner", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		c.gunner = 900
+		c.tgt = _clamp_tgt(0, _gnome_home(1, 0))
+		_aim_at_tgt(0)
+		c.load_t = 99.0
+		for kind in ["door", "box", "mattress", "box", "box", "plank"]:
+			_snap(_piece(1, kind, _gnome_home(1, 0) + Vector3(0, 4, 3)), 1, 0)
+		for e in _bucket(0, _yaw(0)):
+			reset_prop(e, _yard(0, Vector2(12.0, 0.0), 0.5))
+		lab_m["shots"] = 0
+		lab_m["hut"] = []
+		_lab_phase = 1
+		return
+	if not _aim_settled(0):
+		return
+	game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+	if c.cd <= 0.0 and c.swing <= 0.0 and not down[1][0] and int(lab_m["shots"]) < 12:
+		if _bucket(0, _yaw(0)).is_empty():
+			_ammo(0, "recliner", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.6, 0))
+			return
+		game.inputs[900] = {"m": Vector2.ZERO, "b": 1}
+		lab_m["shots"] = int(lab_m["shots"]) + 1
+		lab_m["_shot_t"] = _clock
+	if lab_m.has("_shot_t") and _clock - float(lab_m["_shot_t"]) > 3.9 and _clock - float(lab_m["_shot_t"]) < 3.92:
+		var hp: Array = []
+		for k in SLOTS.size():
+			var sp = slots[1][0][k]
+			hp.append(int(sp.get_meta("hp", 0)) if sp != null and is_instance_valid(sp) and sp.has_meta("slot") else 0)
+		lab_m["hut"].append("".join(PackedStringArray(hp.map(func(x): return str(x)))))
+	if down[1][0] or int(lab_m["shots"]) >= 12 and c.cd <= 0.0:
+		lab_m["gnome_down"] = down[1][0]
+		lab_m["shots_to_kill"] = lab_m["shots"] if down[1][0] else -1
+		lab_report()
+
+
+func _lab_robot() -> void:
+	if _lab_proj == null:
+		_build_t = 0.0
+		var g := _gnome_home(1, 1)
+		_lab_proj = _ammo(0, "robot", false, Vector3(g.x - 4.0, 0.5, g.z - 3.0))
+		lab_m["start_dist"] = Vector2(4, 3).length()
+	elif down[1][1] or _clock > 20.0:
+		lab_m["gnome_down"] = down[1][1]
+		lab_m["robot_kills"] = robot_kills[0]
+		lab_m["t"] = snappedf(_clock, 0.01)
+		lab_report()
+
+
+## Screenshot setup (never reports): siege phase, a half-built hut, both catapults aimed, a gunner.
+func _lab_view() -> void:
+	if lab_m.has("_v"):
+		return
+	lab_m["_v"] = true
+	_build_t = 0.0
+	money = [42.0, 17.0]
+	cats[0].tgt = _clamp_tgt(0, _gnome_home(1, 1))
+	cats[1].tgt = _clamp_tgt(1, _gnome_home(0, 0))
+	_aim_at_tgt(0)
+	_aim_at_tgt(1)
+	for kind in ["door", "mattress", "box", "box"]:
+		_snap(_piece(0, kind, _gnome_home(0, 0) + Vector3(0, 3, 4)), 0, 0)
+	for kind in ["door", "box"]:
+		_snap(_piece(1, kind, _gnome_home(1, 1) + Vector3(0, 3, 4)), 1, 1)
+	var me = game.players_by_peer.get(1)
+	if me != null and Net.lab == "siege_gunview":
+		teams[1] = 0
+		me.team = 0
+		respawn(me, _seat_pos(0) + Vector3(0, 0.9, 0))
+		cats[0].gunner = 1
+
+
+## Scripted teams: build for 20 s (snapping kit pieces), then each team's gunner fires at a standing gnome
+## whenever it's loaded, with a little aim wobble; the rest rebuild a loose piece every few seconds and the
+## team buys from the shop when it can afford something.
 func _lab_match(dt: float, me) -> void:
 	var per := 1 if Net.lab == "siege_1v1" else 3
 	if _lab_bots.is_empty():
@@ -1445,74 +1902,79 @@ func _lab_match(dt: float, me) -> void:
 			teams[pid] = t
 			_lab_bots.append(game.spawn("player", spawn_point(pid, i), {"peer": pid, "name": "Bot%d" % i, "color": Color.GRAY, "team": t, "hat": TEAM_COLORS[t]}))
 		lab_m["players"] = _lab_bots.size()
-		_lab_go = BUILD_TIME + 0.5
+		lab_m["built"] = [0, 0]
+		lab_m["bought"] = [0, 0]
+		lab_m["_build_t"] = [0.0, 0.0]
 		return
 	for p in _lab_bots:
 		if is_instance_valid(p):
 			game.inputs[p.peer_id] = {"m": Vector2.ZERO, "b": 0}
-	if _clock < _lab_go or _winner >= 0:
-		if _winner >= 0 or _clock > 130.0:
-			_lab_end()
+	if _winner >= 0 or _clock > 130.0:
+		_lab_end()
 		return
-	# Every 3 s each team takes a turn.
-	var step := int((_clock - _lab_go) / 3.0)
-	var ph := fmod(_clock - _lab_go, 3.0)
 	for t in 2:
 		var crew: Array = []
 		for p in _lab_bots:
 			if is_instance_valid(p) and team_of(p.peer_id) == t:
 				crew.append(p)
+		# Builders: one loose piece snapped on every (1.6 s during the build, 6 s after) per builder.
+		var builders := crew.size() if _build_t > 0.0 else maxi(1, crew.size() - 1)
+		lab_m["_build_t"][t] -= dt
+		if lab_m["_build_t"][t] <= 0.0:
+			lab_m["_build_t"][t] = (1.6 if _build_t > 0.0 else 6.0) / float(builders)
+			if per == 1 and _build_t <= 0.0:
+				lab_m["_build_t"][t] = 9.0   # a lone player is mostly busy gunning
+			var gi := -1
+			var most := 0
+			for i in 3:
+				if not down[t][i] and _free_slot_count(t, i) > most:
+					most = _free_slot_count(t, i)
+					gi = i
+			if gi >= 0:
+				for e in game.entities.values():
+					if is_instance_valid(e) and e.has_meta("fort") and int(e.get_meta("fort")) == t and not e.has_meta("shield") \
+							and not e.has_meta("slot") and not e.freeze and absf(e.global_position.x) < 21.0:
+						if _snap(e, t, gi, crew[0].peer_id):
+							lab_m["built"][t] += 1
+						break
+		if _build_t > 0.0:
+			continue
+		var c: Dictionary = cats[t]
+		var gunner = crew[0]
+		if c.gunner != gunner.peer_id:
+			respawn(gunner, _seat_pos(t) + Vector3(0, 0.9, 0))
+			c.gunner = gunner.peer_id
+		# Shop: buy the dearest thing it can afford, now and then.
+		for i in range(SHOP.size() - 1, -1, -1):
+			if money[t] >= SHOP[i]["cost"] + 5 and randf() < 0.02:
+				if _buy(t, i, gunner.peer_id):
+					lab_m["bought"][t] += 1
+					lab_m["items"] = lab_m.get("items", []) + [SHOP[i]["id"]]
+				break
 		var standing: Array = []
 		for i in 3:
 			if not down[1 - t][i]:
 				standing.append(i)
 		if standing.is_empty():
 			continue
-		var gi: int = standing[step % standing.size()]
-		if ph < dt * 1.5:
-			for what in ["show", "sci", "art"]:
-				_buy(t, what, crew[0].peer_id)
-			cats[t].aim = _lab_aim_at(t, gi)
-			# Load: nearest own ammo into the bucket.
-			var bucket := _rest_bucket(t, _yaw(t))
-			var best = null
-			var bd := 1e9
-			for e in game.entities.values():
-				if is_instance_valid(e) and e.has_meta("ammo") and int(e.get_meta("ammo")) == t and not e.has_meta("live") and not e.get("dead"):
-					var d: float = e.global_position.distance_to(bucket)
-					if d < bd:
-						bd = d
-						best = e
-			if best != null:
-				reset_prop(best, bucket + Vector3(0, 0.4, 0))
-				lab_m["loaded_%d" % t] = lab_m.get("loaded_%d" % t, 0) + 1
-			var need := gi + 1
-			var stompers := mini(need, crew.size())
-			for k in crew.size():
-				if k < stompers:
-					respawn(crew[k], _pad_pos(t) + Vector3(0, 0.9, (k - 1) * 0.35))
-				else:
-					respawn(crew[k], spawn_point(crew[k].peer_id, k))
-			var bags := _bags_on_pad(t).size()
-			for k in maxi(0, need - stompers - bags):
-				_piece(t, "sandbag", _pad_pos(t) + Vector3(0, 0.35, 0.25 - k * 0.5))
-			lab_m["_stompers_%d" % t] = stompers
-		elif ph > 0.8 and ph < 0.8 + dt * 1.5:
-			for k in int(lab_m.get("_stompers_%d" % t, 0)):
-				game.inputs[crew[k].peer_id] = {"m": Vector2.ZERO, "b": 1}
-	if _clock > 130.0:
-		_lab_end()
+		if c.cd <= 0.0 and c.swing <= 0.0 and not _bucket(t, _yaw(t)).is_empty():
+			if not c.has("_bot_aimed"):
+				var g := _gnome_home(1 - t, standing[randi() % standing.size()])
+				c.tgt = _clamp_tgt(t, g + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7)))
+				_aim_at_tgt(t)
+				c["_bot_aimed"] = true
+			elif _aim_settled(t):
+				game.inputs[gunner.peer_id] = {"m": Vector2.ZERO, "b": 1}
+				c.erase("_bot_aimed")
 
 
 func _lab_end() -> void:
 	lab_m["red_pts"] = points[0]
 	lab_m["blue_pts"] = points[1]
 	lab_m["winner"] = TEAM_NAMES[_winner] if _winner >= 0 else "-"
-	lab_m["t"] = _clock
-	lab_m["sci"] = sci.duplicate()
-	lab_m["art"] = art.duplicate()
+	lab_m["t"] = snappedf(_clock, 0.1)
 	lab_m["money"] = [int(money[0]), int(money[1])]
 	lab_m["shots"] = shots.values().reduce(func(a, b): return a + b, 0)
-	lab_m["fort_pieces"] = [_count(0, "fort"), _count(1, "fort")]
+	lab_m["wrecks"] = wrecks.values().reduce(func(a, b): return a + b, 0)
 	lab_m["ammo"] = [_count(0, "ammo"), _count(1, "ammo")]
 	lab_report()
