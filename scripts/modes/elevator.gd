@@ -569,7 +569,7 @@ func hud() -> Dictionary:
 func prompt_for(p) -> String:
 	if not (int(p.net_flags) & 8):
 		return ""
-	return "" if (int(p.net_flags) & 1) else "Grab a pie ({grab}), aim, throw it at the riders ({slap})"
+	return "" if (int(p.net_flags) & 1) else "{grab} Grab a pie, aim, {slap} throw it at the riders"
 
 
 func on_splat(prop, body) -> void:
