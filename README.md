@@ -27,7 +27,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 
 | Mode | Verb | Goal |
 |---|---|---|
-| Lobby | hang out | Slap friends, joyride the cart/chair/mower/tub/hot tub. Stand on a pad to vote. |
+| Lobby | hang out | A toy yard: go-karts in the garage, helium balloons, paint markers, a foam rocket launcher, a leaf blower, a trampoline, a basketball hoop, bowling, cornhole and tin cans to knock down. Vote from the vote menu. |
 | Moving Day | carry (co-op) | Get everything into the truck: furniture, a cake, and sleeping Grandma (don't wake her). |
 | Elevator of Doom | balance (co-op) | 20 floors. The platform tilts toward the weight, so spread out. Fallen players throw pies. |
 | Bomb Squad | throw/dunk (co-op) | Bombs fall on a birthday party. Dunk them in the pool. Hot hands: pass it on. |

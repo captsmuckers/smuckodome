@@ -23,7 +23,15 @@ const VOTE_WINDOW := 30.0
 const Registry = preload("res://scripts/registry.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
-const COMING_SOON := "HOUSE RULES\n\nV (pad: Y)  vote for a game\nE (X)  hop in / mirror\nLeft click (RT)  grab\nRight click (RB)  slap, throw\nSpace (A)  jump\nTab (Back)  how to play\n\nWork together.\nBlame each other."
+## The toy yard (scripts/lobby/): layout, garage + toy rack, courts, throw games. Child nodes with the
+## same names on every peer (their RPCs line up); all freed with the lobby when a match loads.
+const Yard = preload("res://scripts/lobby/yard.gd")
+const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
+	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")]]
+var toys
+var courts
+var throws
+var yard_lab
 
 var countdown := -1.0
 var voted := 0
@@ -40,20 +48,22 @@ func _init() -> void:
 
 
 func build_static() -> void:
-	Build.box(self, Vector3(40, 1, 40), Vector3(0, -0.5, 0), GRASS)
+	var c := Yard.CENTER
+	var sz := Yard.SIZE
+	Build.box(self, Vector3(sz.x, 1, sz.z), c + Vector3(0, -0.5, 0), GRASS)
 	# Street-level ground beyond the fence, so the neighbors' houses stand on something
-	Build.box(self, Vector3(120, 0.2, 120), Vector3(0, -0.12, 0), GRASS.darkened(0.12), Vector3.ZERO, false)
+	Build.box(self, Vector3(150, 0.2, 150), c + Vector3(0, -0.12, 0), GRASS.darkened(0.12), Vector3.ZERO, false)
 	# Picket fence (models) with invisible walls
 	for s in [-1, 1]:
-		Build.collider(self, Vector3(40, 1.2, 0.3), Vector3(0, 0.6, 20 * s))
-		Build.collider(self, Vector3(0.3, 1.2, 40), Vector3(20 * s, 0.6, 0))
-	var c := [Vector3(-20, 0, -20), Vector3(20, 0, -20), Vector3(20, 0, 20), Vector3(-20, 0, 20)]
+		Build.collider(self, Vector3(sz.x, 1.2, 0.3), c + Vector3(0, 0.6, sz.z * 0.5 * s))
+		Build.collider(self, Vector3(0.3, 1.2, sz.z), c + Vector3(sz.x * 0.5 * s, 0.6, 0))
+	var k4 := [Vector3(Yard.X0, 0, Yard.Z0), Vector3(Yard.X1, 0, Yard.Z0), Vector3(Yard.X1, 0, Yard.Z1), Vector3(Yard.X0, 0, Yard.Z1)]
 	for k in 4:
-		Build.fence_line(self, c[k], c[(k + 1) % 4])
+		Build.fence_line(self, k4[k], k4[(k + 1) % 4])
 	if Net.dedicated or not Build.Models.exists("suburban/fence"):
 		for s in [-1, 1]:   # no models: the old white walls
-			Build.box(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 20 * s), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
-			Build.box(self, Vector3(0.2, 1.0, 40), Vector3(20 * s, 0.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
+			Build.box(self, Vector3(sz.x, 1.0, 0.2), c + Vector3(0, 0.5, sz.z * 0.5 * s), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
+			Build.box(self, Vector3(0.2, 1.0, sz.z), c + Vector3(sz.x * 0.5 * s, 0.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
 	Build.label(self, "SMUCKODOME", Vector3(0, 10.5, -17), 160, Color(1, 0.95, 0.6))
 	Build.label(self, "Smuck Happens.", Vector3(0, 9.3, -17), 64, Color(1, 0.75, 0.45))
 	# (the vote hint lives on the HUD; no floating sign for it)
@@ -63,13 +73,13 @@ func build_static() -> void:
 		Build.box(self, Vector3(17, 0.6, 3), Vector3(0, 6.3, -18), Color(0.55, 0.2, 0.2))
 		Build.box(self, Vector3(1.6, 2.6, 0.2), Vector3(0, 1.3, -17.9), DARK_WOOD)
 	# Neighbors
-	var nb := [["suburban/building-type-e", Vector3(-30, 0, -8), 90.0], ["suburban/building-type-k", Vector3(-30, 0, 10), 90.0],
-		["suburban/building-type-n", Vector3(30, 0, -8), -90.0], ["suburban/building-type-s", Vector3(30, 0, 10), -90.0],
-		["suburban/building-type-g", Vector3(-24, 0, -30), 0.0], ["suburban/building-type-t", Vector3(24, 0, -30), 0.0]]
+	var nb := [["suburban/building-type-e", Vector3(-42, 0, -6), 90.0], ["suburban/building-type-k", Vector3(-42, 0, 16), 90.0],
+		["suburban/building-type-n", Vector3(42, 0, -6), -90.0], ["suburban/building-type-s", Vector3(42, 0, 16), -90.0],
+		["suburban/building-type-g", Vector3(-26, 0, -30), 0.0], ["suburban/building-type-t", Vector3(26, 0, -30), 0.0]]
 	for h in nb:
 		Build.model(self, h[0], h[1], Vector3(14, 0, 0), h[2])
 	# Trees with solid trunks, planters, a stepping-stone path to the pads
-	for t in [Vector3(-17, 0, -17), Vector3(17, 0, -17), Vector3(17.5, 0, 16), Vector3(-17.5, 0, 4), Vector3(16, 0, 3)]:
+	for t in [Vector3(-13, 0, -18.5), Vector3(13, 0, -18.5), Vector3(15, 0, 25.5), Vector3(19.5, 0, 12.5), Vector3(-1.5, 0, 25.5)]:
 		if Build.model(self, "suburban/tree-large", t, Vector3(0, 7.5, 0), randf() * 360.0) != null:
 			Build.collider(self, Vector3(0.7, 3, 0.7), t + Vector3(0, 1.5, 0))
 	for p in [Vector3(-6, 0, -19), Vector3(6, 0, -19)]:
@@ -84,34 +94,40 @@ func build_static() -> void:
 	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-2.3, 0, -1.3), Vector3(0, 2.0, 0))
 	for mx in [-1.0, 1.0]:
 		Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(mx, 0.6, -1.55), Vector3(0, 1.8, 0))
-	# Coming-soon board
-	Build.box(self, Vector3(0.3, 5.5, 4.5), Vector3(14, 2.75, 2), DARK_WOOD)
-	var l := Build.label(self, COMING_SOON, Vector3(13.8, 2.9, 2), 34, Color(1, 1, 0.85), false)
-	l.rotation_degrees.y = -90
 	# Hall of Fame board (text comes from the server's party ledger)
 	Build.box(self, Vector3(6.5, 6.0, 0.3), Vector3(-13.5, 3.0, -15.0), DARK_WOOD)
 	var board := Build.label(self, "HALL OF FAME", Vector3(-13.5, 3.2, -14.8), 30, Color(1, 0.95, 0.75), false)
 	board.name = "Board"
-	# Grill and a sad kiddie pool for vibes
+	# Grill and a sad kiddie pool for vibes (the pool washes paint off)
 	Build.cyl(self, 0.5, 0.9, Vector3(-12, 0.45, 6), BLACK)
 	Build.cyl(self, 1.8, 0.35, Vector3(-11, 0.17, -1), Color(0.3, 0.7, 1.0))
+	# The toy yard
+	Yard.build(self)
+	for pt in PARTS:
+		var n: Node3D = pt[1].new()
+		n.name = pt[0]
+		n.mode = self
+		n.game = game
+		add_child(n)
+		n.build()
+	toys = get_node("Toys")
+	courts = get_node("Courts")
+	throws = get_node("Throws")
+	yard_lab = get_node("YardLab")
 
 
 func server_start() -> void:
-	# Joyride corner: try out the vehicles while waiting.
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-14, 0.7, 12)), {"kind": "cart"})
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-12, 0.7, 12)), {"kind": "chair"})
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-9.5, 0.7, 12)), {"kind": "mower"})
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-6.5, 0.8, 13)), {"kind": "tub"})
-	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI), Vector3(-2.5, 0.9, 13.5)), {"kind": "hottub"})
-	for i in 5:
-		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-6 + i * 0.9, 0.5, 10))
+	# Garage vehicles, rack toys, balls, pins, beanbags and cans live in scripts/lobby/.
+	for n in [toys, courts, throws, yard_lab]:
+		n.server_start()
+	for i in 3:
+		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-4 + i * 0.9, 0.5, 12))
 	game.spawn("prop", Vector3(3, 1, 2), {"shape": "sphere", "radius": 0.45, "color": Color(1, 0.3, 0.3), "mass": 1.0, "bounce": 0.8, "fragility": 0.0})
 	game.spawn("prop", Vector3(-3, 1, 2), {"shape": "sphere", "radius": 0.45, "color": Color(0.3, 0.5, 1), "mass": 1.0, "bounce": 0.8, "fragility": 0.0})
 	for i in 6:
-		game.spawn("prop", Vector3(8 + (i % 3) * 0.6, 0.3 + (i / 3) * 0.55, -2), {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.7, 0.55, 0.35), "mass": 5.0, "fragility": 0.0, "model": "furniture/cardboardBoxClosed"})
+		game.spawn("prop", Vector3(16 + (i % 3) * 0.6, 0.3 + (i / 3) * 0.55, 4), {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.7, 0.55, 0.35), "mass": 5.0, "fragility": 0.0, "model": "furniture/cardboardBoxClosed"})
 	for i in 3:
-		game.spawn("prop", Vector3(-8 + i * 1.5, 0.4, 12), {"parts": [
+		game.spawn("prop", Vector3(-8 + i * 1.5, 0.4, 15), {"parts": [
 			{"shape": "cyl", "radius": 0.18, "height": 0.5, "color": Color(0.2, 0.4, 0.9)},
 			{"shape": "sphere", "radius": 0.16, "offset": Vector3(0, 0.35, 0), "color": Color(1, 0.85, 0.7)},
 			{"shape": "cyl", "radius": 0.02, "height": 0.35, "offset": Vector3(0, 0.6, 0), "color": Color(0.9, 0.1, 0.1), "nocol": true},
@@ -155,6 +171,8 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
+	for n in [yard_lab, toys, courts, throws]:   # (lab first: it sets the host's input for this tick)
+		n.tick(dt)
 	if Net.lab == "fitting" and not _fitted:
 		_fitting()
 	if Net.lab == "shop" and game.players_by_peer.has(1):
@@ -434,8 +452,37 @@ func in_wardrobe(p) -> bool:
 	return absf(d.x) < 2.6 and absf(d.z) < 1.6 and d.y < 2.5
 
 
+## Client: the prompt line for your own player. A toy part can start with "=" (it replaces the default
+## carry prompt, e.g. a held paint marker can't be thrown).
 func prompt_for(p) -> String:
-	return "{use} Change your look" if in_wardrobe(p) else ""
+	var out: Array = []
+	var eq := false
+	if in_wardrobe(p):
+		out.append("{use} Change your look")
+	for n in [toys, courts, throws]:
+		var s: String = n.prompt(p)
+		if s.begins_with("="):
+			eq = true
+			s = s.substr(1)
+		if s != "":
+			out.append(s)
+	var txt := "    ".join(PackedStringArray(out))
+	return "=" + txt if eq else txt
+
+
+# ------------------------------------------------------------------ toy hooks (see scripts/lobby/)
+
+func on_tool(p, t, dt: float) -> void:
+	toys.on_tool(p, t, dt)
+
+
+func on_slap(a, b) -> void:
+	toys.on_slap(a, b)
+
+
+func on_splat(prop, body) -> void:
+	toys.on_splat(prop, body)
+
 
 
 func is_over() -> bool:

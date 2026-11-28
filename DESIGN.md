@@ -363,6 +363,34 @@ Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: section 
   tuned runs end at 17-18 min), `ltw_load` (12 yards, 600 s in, rich bots: entity count + packet size).
   `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way.
 
+### Lobby: the toy yard (hang out between games)
+The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
+friends. There is no tutorial: the hoop, the lane, cornhole and the cans are how people learn tap-to-keep and
+the charged throw, and each has a short hint sign naming the buttons for your device (`key_hint`, e.g. "Hold {slap} to
+throw further"). 64 x 48 m, laid out round the spawn so the spawn, the mirror booth and the
+signpost stay in the middle (`scripts/lobby/yard.gd` has the map and every position):
+
+| Where | What | Code |
+|---|---|---|
+| SW | **Garage**: 4 go-karts plus the cart, office chair and mower in painted bays (tub + hot tub outside). Use to hop in. A vehicle upside down for 3 s, or left empty away from its bay for 25 s, drives itself home. A dirt oval with a tyre island to lap. | `toys.gd` |
+| E of spawn | **Toy rack**: a workbench of toys. Anything left lying around for 15 s goes back to the rack. Gone (popped, fell off the world) = a fresh one in 3 s. | `toys.gd` |
+| | *Helium balloons* (4 on a post): grab one and it ties itself to you. 1 floats you up slowly, 2 faster, 3 (the limit) fastest; you hover at a hard ceiling (8 m). Use lets one go (it floats off and comes back); with none left you come down gently. A slap, a paint ball or a rocket pops one. | |
+| | *Paint markers* (2): Backyard Paintball's aim and paint. Hold Slap to fire. Cosmetic splats plus a nudge, nothing else. 25 shots; put it back on the rack to refill (OUT OF PAINT tells you). The kiddie pool washes paint off. | |
+| | *Foam rocket launcher*: a slow rocket, a big comedy knock-back blast (5 m, launches people, pops balloons), 2.5 s reload. No damage. Rocket jumps work. | |
+| | *Leaf blower*: hold Slap to push people and stuff in a cone (blows balloon people sideways). *Frisbees* (2): light, glide. | |
+| E of spawn | **Trampoline**: everything bounces. | `toys.gd` |
+| NE | **Basketball half-court**: 2 balls, a slightly big rim. A ball dropping through the rim scores (SWISH if it touches nothing, else BUCKET) with a personal streak; a shot that hits the ground first ends it. A chalkboard shows the best streak. | `courts.gd` |
+| E | **Bowling**: a 6-pin lane with bumpers (no gutter balls). Roll or throw the ball: pins are counted after it reaches them, fallen pins are swept for the second ball, STRIKE / SPARE get a moment, then the pins reset. Pins knocked over by hand reset after 4 s; the ball comes back to the return. | `courts.gd` |
+| NW | **Throw games**, thrown at from one line with 4 beanbags (they walk back to the line by themselves). *Cornhole*: a raised board with a hole, in the hole +3, on the board +1, first to 21 (personal tally). *Tin cans*: 5 cans on a plank; knock them all off for a little moment, then they stand back up (also after 8 s of nothing). | `throws.gd` |
+
+- **Networking**: everything is server-side; toys are ordinary props/vehicles in the snapshots (about 45 entities
+  plus players; only moving ones are sent). Each area is a child node of the lobby (`Toys`, `Courts`, `Throws`)
+  with the same name on every peer, so their client RPCs (paint, boards, your own ammo/balloon count) line up.
+- **Never leaks**: the whole lobby (toys, balloons on people, paint) is freed when a match loads (`yard_cleanup` lab).
+- **Prompts** use placeholders only ({grab} {slap} {use} {rotate}); a held tool replaces the default carry prompt.
+- Labs (`./lab.sh yard_*`): kart, balloon, rpg, paint, hoop, bowl, cornhole, cans, cleanup. `--lab=yard_show` (not in
+  lab.sh, never quits) floats the host on 3 balloons for screenshots.
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
