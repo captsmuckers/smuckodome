@@ -4,7 +4,7 @@ name: READY OR NOT
 type: 1 vs All
 quick: false
 effort: M
-status: open
+status: review
 ---
 # Ready or Not (1 vs All, best of 3)
 
