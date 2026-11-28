@@ -188,6 +188,7 @@ func _make(id: int, kind: String, xf: Transform3D, data: Dictionary) -> Node3D:
 	n.game = self
 	n.puppet = not is_server
 	n.setup(data)
+	n.transform = xf   # place it before it enters the physics space, or it starts at the origin for a step
 	mode.add_child(n)
 	n.global_transform = xf
 	entities[id] = n

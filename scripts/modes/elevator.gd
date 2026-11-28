@@ -1,44 +1,68 @@
 extends "res://scripts/modes/mode.gd"
-## A tiny open elevator drops 10 floors in about 75 s, faster every floor. Every floor something
-## terrible happens (two things from floor 5 down), and the floor tiles crack and fall away.
-## Co-op BALANCE: the platform tilts hard toward wherever the weight is, so the crew has to spread
-## out over the tiles that are left. The last floor is a free fall that ends in a SLAM.
-## Fall off and you're out, but the balcony has pies to throw at the survivors.
+## An open elevator drops 10 floors, faster every floor. The platform grows with the crew (4x4 tiles for up
+## to 4 riders, up to 7x7 for 10-12). Co-op BALANCE: it tilts hard toward wherever the weight is, so the
+## crew has to spread out over the tiles that are left. A red dot on the floor (and a gauge on the back wall)
+## shows where the weight is: keep it inside the green ring.
+## The first floor is a SAFETY DEMO: a crash-test dummy lands on one edge, the floor tips toward it, the
+## railing drops and the dummy slides off to the balcony. Then every floor something terrible happens
+## (more from floor 5 down, more for big crews) and tiles crack and fall away. The last floor is a free fall
+## that ends in a SLAM. Fall off and you're a heckler: throw pies (2 hits on riders = back on, once) and
+## press the DOOM buttons on the balcony to send hijinks down.
 
 const EVENTS := ["BEES", "PIANO", "TILT", "EARTHQUAKE", "MARIACHI BAND", "GREASED FLOOR", "NO RAILINGS",
-	"BOWLING BALL RAIN", "OVERWEIGHT", "FRIDGE DELIVERY", "WIND"]
-const TILT_PER_M := 12.0   # degrees of tilt per metre of off-centre weight (one 60 kg player); was 8
+	"BOWLING BALL RAIN", "OVERWEIGHT", "FRIDGE DELIVERY", "WIND",
+	"LOW BEAM", "TRAP DOOR", "BOUNCY FLOOR", "BEACH BALLS", "LARGE UNCLE", "THE FLOOR IS LAVA",
+	"TELEPORTER MALFUNCTION", "SEESAW"]
+const TILT_PER_M := 12.0   # degrees of tilt per metre of off-centre weight (one 60 kg player) on the 4x4 floor
 const TILT_MAX := 26.0
-const TILT_ALL := 28.0
-const SLIDE := 2.5         # downhill push on riders, x gravity along the slope     # weight + event tilt together
-const RAILS := [
-	[Vector3(5.2, 1.0, 0.15), Vector3(0, 0.65, -2.55)],
-	[Vector3(5.2, 1.0, 0.15), Vector3(0, 0.65, 2.55)],
-	[Vector3(0.15, 1.0, 5.2), Vector3(-2.55, 0.65, 0)],
-	[Vector3(0.15, 1.0, 5.2), Vector3(2.55, 0.65, 0)],
-]
-const BALCONY := Vector3(0, 3.2, -7.2)
+const TILT_ALL := 28.0     # weight + event tilt together
+const SAFE_DEG := 8.0      # the green ring: lean below this is safe
+const SLIDE := 2.5         # downhill push on riders, x gravity along the slope
+const BALCONY := Vector3(0, 3.2, -8.8)
+const BALCONY_W := 12.0
 const FLOORS := 10
-const GRID := 4
 const TILE := 1.3
-const MIN_TILES := 5
 const CRACK_TIME := 1.8    # warning before a cracked tile drops
 const START_DELAY := 3.0
+const DEMO_TIME := 9.0     # the first floor: the safety demo
 const FREEFALL_TIME := 3.2
 const SETTLE_TIME := 2.5
 const CW_POS := Vector3(-8.6, 0, -13.2)   # counterweight: its spin carries the descent speed to clients
 const TILE_COL := Color(0.45, 0.45, 0.5)
 const CRACK_COL := Color(0.72, 0.36, 0.22)
+const LAVA_COL := Color(1.0, 0.3, 0.05)
+const GAUGE_POS := Vector3(-3.3, 1.75, -7.0)   # hung under the balcony, facing the riders:
+const DIAL_POS := Vector3(3.3, 1.75, -7.0)     # the lean gauge (left) and the floor dial (right)
+const GAUGE_R := 1.05
+const DOOM_X := [-3.0, 0.0, 3.0]
+const DOOM_NAMES := ["DROP STUFF", "SHAKE IT", "CHAOS"]
+const DOOM_POOLS := [
+	["PIANO", "FRIDGE DELIVERY", "BOWLING BALL RAIN", "BEACH BALLS", "LARGE UNCLE"],
+	["EARTHQUAKE", "TILT", "SEESAW", "BOUNCY FLOOR", "WIND"],
+	["BEES", "MARIACHI BAND", "GREASED FLOOR", "TELEPORTER MALFUNCTION", "LOW BEAM", "THE FLOOR IS LAVA", "TRAP DOOR", "OVERWEIGHT"]]
+const DOOM_CD := 12.0
+const COMEBACK_HITS := 2
+const LAVA_WARN := 1.5
+const LAVA_ON := 3.0
+const TRAP_WARN := 1.2
+const TRAP_OPEN := 2.5
+const BEAM_TIME := 3.4
 
+var grid := 4
+var half := 2.6
 var floor_n := FLOORS
 var floor_t := START_DELAY
 var platform_xf := Transform3D()
-var tiles: Array = []        # [GRID*GRID] entity or null
-var tile_state: Array = []   # 0 intact, 1 cracked, 2 gone
+var tiles: Array = []        # [grid*grid] entity or null
+var tile_state: Array = []   # 0 intact, 1 cracked, 2 gone, 3 trap door, 4 lava
 var tile_crack_t: Array = []
-var frame = null             # cables
+var frame = null             # cables, steel frame, the green ring
+var dot = null               # the red weight dot on the floor
+var gauge_ball = null        # the same, on the back wall
+var needle = null            # floor dial
 var counterweight = null
 var rails: Array = []
+var rail_def: Array = []     # [size, local pos]
 var rail_drop := [0.0, 0.0, 0.0, 0.0]
 var rail_gone := -1
 var tilt := Vector3.ZERO
@@ -69,6 +93,33 @@ var tile_drops := {}         # peer -> tiles that fell out from under them
 var _stripes: Array = []
 var _cw_node = null          # client: the counterweight puppet
 var _vis_speed := 4.0
+# safety demo
+var demo := true
+var _demo_step := 0
+var _dummy = null
+# new hijinks
+var seesaw_t := 0.0
+var seesaw_axis := Vector3.RIGHT
+var bounce_t := 0.0
+var _bounce_next := 0.0
+var beam = null
+var beam_t := -1.0
+var beam_axis := 0
+var beam_dir := 1.0
+var trap_t := -1.0
+var trap_tiles: Array = []
+var lava_t := -1.0
+var lava_tiles: Array = []
+var _lava_cd := {}
+var _uncles: Array = []
+# hecklers
+var doom_caps: Array = []
+var doom_cd := [0.0, 0.0, 0.0]
+var doom_presses := {}       # peer -> buttons pressed
+var _prev_b := {}
+var comeback_hits := {}      # peer -> pie hits on riders since falling off
+var came_back := {}          # peer -> true (once per round)
+var _caps_client: Array = []
 
 # lab
 var _lab_noevents := false
@@ -77,13 +128,38 @@ var _lab_started := false
 var _lab_events := 0
 var _lab_recent := ""
 var _lab_floor := 0
+var _lab_ev_i := 0
+var _lab_ev_t := 0.0
+var _last_pos := {}
+
+
+## Floor size for a crew: 4x4 tiles up to 4 riders, 5x5 for 5-6, 6x6 for 7-9, 7x7 for 10-12.
+static func grid_for(n: int) -> int:
+	if n <= 4:
+		return 4
+	if n <= 6:
+		return 5
+	if n <= 9:
+		return 6
+	return 7
+
+
+static func _lab_crew() -> int:
+	match Net.lab:
+		"elev_crowd":
+			return 12
+		"elev_events", "elev_mid":
+			return 6
+		"elev_heckle":
+			return 3
+	return 4
 
 
 func _init() -> void:
-	cam_dist = 10.0
-	cam_pitch = -40.0
+	_set_grid(grid_for(_lab_crew() if Net.lab.begins_with("elev") else Net.players.size()))
+	cam_pitch = -42.0
 	title = "ELEVATOR OF DOOM"
-	blurb = "Ride it down %d floors together.\nIt tilts toward the weight: SPREAD OUT." % FLOORS
+	blurb = "Ride it down %d floors together.\nIt tilts toward the weight: keep the RED DOT in the GREEN ring." % FLOORS
 	kill_y = -3.0
 	cam_fixed = true
 	cam_focus = Vector3(0, 0.5, -1.0)
@@ -91,35 +167,93 @@ func _init() -> void:
 	spawn_center = Vector3(0, 1.3, 0)
 
 
+func _set_grid(g: int) -> void:
+	grid = g
+	half = g * TILE * 0.5
+	cam_dist = 10.0 + (g - 4) * 1.4
+	var r := half - 0.05
+	rail_def = [
+		[Vector3(2 * r, 1.0, 0.15), Vector3(0, 0.65, -r)],
+		[Vector3(2 * r, 1.0, 0.15), Vector3(0, 0.65, r)],
+		[Vector3(0.15, 1.0, 2 * r), Vector3(-r, 0.65, 0)],
+		[Vector3(0.15, 1.0, 2 * r), Vector3(r, 0.65, 0)],
+	]
+
+
+func min_tiles() -> int:
+	return maxi(5, int(grid * grid * 0.35))
+
+
+## Tile centres for spawning, nearest the middle first, opposite pairs next to each other (balanced).
+func _spawn_spots() -> Array:
+	var rings := {}
+	for i in grid * grid:
+		var c := _tile_local(i)
+		var d := snappedf(Vector2(c.x, c.z).length(), 0.01)
+		if not rings.has(d):
+			rings[d] = []
+		rings[d].append(c)
+	var keys := rings.keys()
+	keys.sort()
+	var out: Array = []
+	for d in keys:
+		var ring: Array = rings[d]
+		ring.sort_custom(func(a, b): return atan2(a.z, a.x) < atan2(b.z, b.x))
+		var n := ring.size()
+		var h := n / 2
+		for j in h:
+			out.append(ring[j])
+			out.append(ring[j + h])
+		if n % 2 == 1:
+			out.append(ring[n - 1])
+	return out
+
+
 func spawn_point(_pid: int, idx: int) -> Vector3:
-	# tile centres (never on a seam): the inner four first, then round the edge
-	var c := [Vector2(-0.65, -0.65), Vector2(0.65, 0.65), Vector2(0.65, -0.65), Vector2(-0.65, 0.65),
-		Vector2(-1.95, 0.65), Vector2(1.95, -0.65), Vector2(0.65, 1.95), Vector2(-0.65, -1.95)]
-	var v: Vector2 = c[idx % c.size()]
-	return Vector3(v.x, 1.3, v.y)
+	var spots := _spawn_spots()
+	var v: Vector3 = spots[idx % spots.size()]
+	return Vector3(v.x, 1.3, v.z)
 
 
 func build_static() -> void:
 	var shaft := Color(0.25, 0.25, 0.3)
-	Build.box(self, Vector3(0.5, 60, 24), Vector3(-10, 0, -4), shaft, Vector3.ZERO, false)
-	Build.box(self, Vector3(0.5, 60, 24), Vector3(10, 0, -4), shaft, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.5, 60, 26), Vector3(-10, 0, -3), shaft, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.5, 60, 26), Vector3(10, 0, -3), shaft, Vector3.ZERO, false)
 	Build.box(self, Vector3(20, 60, 0.5), Vector3(0, 0, -14), shaft.darkened(0.2), Vector3.ZERO, false)
-	# Loser balcony
-	Build.box(self, Vector3(8, 0.4, 3), BALCONY + Vector3(0, -0.2, 0), Color(0.5, 0.5, 0.55))
-	Build.box(self, Vector3(8, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.45), Color(0.6, 0.6, 0.6))
-	Build.box(self, Vector3(0.15, 1.0, 3), BALCONY + Vector3(-4, 0.5, 0), Color(0.6, 0.6, 0.6))
-	Build.box(self, Vector3(0.15, 1.0, 3), BALCONY + Vector3(4, 0.5, 0), Color(0.6, 0.6, 0.6))
-	Build.label(self, "HECKLERS\n(throw pies!)", BALCONY + Vector3(0, 2.6, -0.5), 56, Color(1, 0.4, 0.4))
-	Build.barrier(self, Vector3(8, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.6))
-	Build.model(self, "furniture/trashcan", BALCONY + Vector3(-3.4, 0, -0.9), Vector3(0, 0.8, 0))
-	Build.model(self, "furniture/plantSmall1", BALCONY + Vector3(3.4, 0, -0.9), Vector3(0, 0.6, 0))
-	Build.model(self, "food/pie", BALCONY + Vector3(0, 0, -1.0), Vector3(0, 0.2, 0))
+	# Loser balcony, with the DOOM buttons at the back
+	var bw := BALCONY_W
+	Build.box(self, Vector3(bw, 0.4, 3.4), BALCONY + Vector3(0, -0.2, 0), Color(0.5, 0.5, 0.55))
+	Build.box(self, Vector3(bw, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.65), Color(0.6, 0.6, 0.6))
+	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(-bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
+	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
+	Build.label(self, "HECKLERS: throw pies!\n2 hits = you're back on (once)", BALCONY + Vector3(0, 2.2, -1.6), 40, Color(1, 0.45, 0.4))
+	Build.barrier(self, Vector3(bw, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.8))
+	Build.model(self, "furniture/trashcan", BALCONY + Vector3(-5.4, 0, -1.1), Vector3(0, 0.8, 0))
+	Build.model(self, "furniture/plantSmall1", BALCONY + Vector3(5.4, 0, -1.1), Vector3(0, 0.6, 0))
+	for i in 3:
+		var b := BALCONY + Vector3(DOOM_X[i], 0, -1.1)
+		Build.box(self, Vector3(1.1, 0.5, 1.1), b + Vector3(0, 0.25, 0), Color(0.85, 0.75, 0.2))
+		Build.label(self, DOOM_NAMES[i], b + Vector3(0, 1.4, 0), 40, Color(1, 0.9, 0.3))
+	# Under the balcony: the lean gauge (where the weight is: keep the ball in the green) and the floor dial (G = WIN).
+	Build.box(self, Vector3(9.6, 0.5, 0.2), BALCONY + Vector3(0, -0.45, 1.75), Color(0.35, 0.35, 0.4), Vector3.ZERO, false)
+	for x in [GAUGE_POS.x, DIAL_POS.x]:
+		Build.box(self, Vector3(0.08, 0.5, 0.08), Vector3(x, GAUGE_POS.y + GAUGE_R + 0.2, GAUGE_POS.z - 0.05), Color(0.2, 0.2, 0.2), Vector3.ZERO, false)
+	Build.cyl(self, GAUGE_R, 0.1, GAUGE_POS, Color(0.12, 0.12, 0.14), Vector3(90, 0, 0), false)
+	Build.cyl(self, GAUGE_R * SAFE_DEG / TILT_MAX, 0.12, GAUGE_POS + Vector3(0, 0, 0.01), Color(0.25, 0.7, 0.3), Vector3(90, 0, 0), false)
+	Build.label(self, "LEAN: keep the dot\nin the green", GAUGE_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
+	Build.cyl(self, GAUGE_R, 0.1, DIAL_POS, Color(0.12, 0.12, 0.14), Vector3(90, 0, 0), false)
+	Build.label(self, "FLOOR\nG = YOU WIN", DIAL_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
+	for f in range(FLOORS, -1, -1):
+		var a := PI * float(f) / FLOORS
+		var txt := "G" if f == 0 else str(f)
+		Build.label(self, txt, DIAL_POS + Vector3(cos(a), sin(a), 0) * GAUGE_R * 0.82 + Vector3(0, 0, 0.1),
+			26 if f > 0 else 44, Color(0.4, 1, 0.4) if f == 0 else Color(1, 1, 1), false)
 	# Floor stripes that scroll upward so it feels like falling (visual only, every peer animates its own,
 	# at the speed the counterweight's spin reports).
 	if not Net.dedicated:
 		for i in 12:
 			for x in [-9.7, 9.7]:
-				_stripes.append(Build.box(self, Vector3(0.1, 0.3, 24), Vector3(x, -20 + i * 4.0, -4), Color(0.9, 0.75, 0.2), Vector3.ZERO, false))
+				_stripes.append(Build.box(self, Vector3(0.1, 0.3, 26), Vector3(x, -20 + i * 4.0, -3), Color(0.9, 0.75, 0.2), Vector3.ZERO, false))
 			_stripes.append(Build.box(self, Vector3(19, 0.25, 0.1), Vector3(0, -20 + i * 4.0 + 2.0, -13.7), Color(0.75, 0.6, 0.15), Vector3.ZERO, false))
 
 
@@ -141,24 +275,58 @@ func _process(dt: float) -> void:
 
 
 func server_start() -> void:
-	var parts: Array = []
-	for x in [-2.4, 2.4]:
-		for z in [-2.4, 2.4]:
-			parts.append({"size": Vector3(0.06, 30, 0.06), "color": Color(0.2, 0.2, 0.2), "nocol": true, "offset": Vector3(x, 15, z)})
-	# a thin steel frame under the tiles so holes read as holes
-	for s in [-1, 1]:
-		parts.append({"size": Vector3(5.3, 0.12, 0.12), "color": Color(0.3, 0.3, 0.33), "nocol": true, "offset": Vector3(0, -0.2, s * 2.6)})
-		parts.append({"size": Vector3(0.12, 0.12, 5.3), "color": Color(0.3, 0.3, 0.33), "nocol": true, "offset": Vector3(s * 2.6, -0.2, 0)})
-	frame = game.spawn("kinematic", Vector3.ZERO, {"parts": parts})
-	for i in GRID * GRID:
-		tiles.append(game.spawn("kinematic", _tile_local(i), {"parts": [_tile_part(TILE_COL)]}))
-		tile_state.append(0)
-		tile_crack_t.append(0.0)
-	for r in RAILS:
-		rails.append(game.spawn("kinematic", r[1], {"parts": [{"size": r[0], "color": Color(0.85, 0.7, 0.2)}]}))
+	_build_platform()
 	counterweight = game.spawn("kinematic", CW_POS + Vector3(0, 8, 0), {"parts": [
 		{"shape": "cyl", "radius": 0.45, "height": 2.2, "color": Color(0.35, 0.32, 0.3), "nocol": true},
 		{"shape": "cyl", "radius": 0.03, "height": 30, "offset": Vector3(0, 16, 0), "color": Color(0.2, 0.2, 0.2), "nocol": true}]})
+	gauge_ball = game.spawn("kinematic", GAUGE_POS + Vector3(0, 0, 0.15), {"parts": [
+		{"shape": "sphere", "radius": 0.17, "color": Color(1, 0.15, 0.1), "nocol": true}]})
+	needle = game.spawn("kinematic", DIAL_POS, {"parts": [
+		{"size": Vector3(0.1, GAUGE_R * 0.62, 0.05), "offset": Vector3(0, GAUGE_R * 0.31, 0.12), "color": Color(1, 0.2, 0.15), "nocol": true},
+		{"shape": "cyl", "radius": 0.14, "height": 0.1, "rot": Vector3(90, 0, 0), "offset": Vector3(0, 0, 0.12), "color": Color(0.9, 0.9, 0.9), "nocol": true}]})
+	for i in 3:
+		doom_caps.append(game.spawn("kinematic", _cap_pos(i, false), {"parts": [
+			{"shape": "cyl", "radius": 0.42, "height": 0.22, "color": Color(0.95, 0.12, 0.1)}]}))
+
+
+func _cap_pos(i: int, down: bool) -> Vector3:
+	return BALCONY + Vector3(DOOM_X[i], 0.6 - (0.14 if down else 0.0), -1.1)
+
+
+## Frame, tiles, rails and the weight dot for the current grid size (rebuilt if the crew grew before the start).
+func _build_platform() -> void:
+	for e in [frame, dot] + tiles + rails:
+		if e != null and is_instance_valid(e):
+			game.despawn(e.eid)
+	tiles = []
+	tile_state = []
+	tile_crack_t = []
+	rails = []
+	var parts: Array = []
+	var c := half - 0.2
+	for x in [-c, c]:
+		for z in [-c, c]:
+			parts.append({"size": Vector3(0.06, 30, 0.06), "color": Color(0.2, 0.2, 0.2), "nocol": true, "offset": Vector3(x, 15, z)})
+	# a thin steel frame under the tiles so holes read as holes
+	for s in [-1, 1]:
+		parts.append({"size": Vector3(2 * half + 0.1, 0.12, 0.12), "color": Color(0.3, 0.3, 0.33), "nocol": true, "offset": Vector3(0, -0.2, s * half)})
+		parts.append({"size": Vector3(0.12, 0.12, 2 * half + 0.1), "color": Color(0.3, 0.3, 0.33), "nocol": true, "offset": Vector3(s * half, -0.2, 0)})
+	# the green ring: keep the red dot inside it
+	var rr := half * SAFE_DEG / TILT_MAX
+	for k in 20:
+		var a := TAU * k / 20.0
+		parts.append({"size": Vector3(0.1, 0.03, rr * TAU / 20.0 * 0.8), "color": Color(0.2, 0.95, 0.3), "nocol": true,
+			"offset": Vector3(cos(a) * rr, 0.17, sin(a) * rr), "rot": Vector3(0, -rad_to_deg(a), 0)})
+	frame = game.spawn("kinematic", platform_xf, {"parts": parts})
+	for i in grid * grid:
+		tiles.append(game.spawn("kinematic", platform_xf * _tile_local(i), {"parts": [_tile_part(TILE_COL)]}))
+		tile_state.append(0)
+		tile_crack_t.append(0.0)
+	for r in rail_def:
+		rails.append(game.spawn("kinematic", platform_xf * r[1], {"parts": [{"size": r[0], "color": Color(0.85, 0.7, 0.2)}]}))
+	dot = game.spawn("kinematic", platform_xf * Vector3(0, 0.18, 0), {"parts": [
+		{"shape": "cyl", "radius": 0.3, "height": 0.04, "color": Color(1, 0.12, 0.08), "nocol": true},
+		{"shape": "cyl", "radius": 0.12, "height": 0.05, "color": Color(1, 1, 1), "nocol": true}]})
 
 
 func _tile_part(c: Color) -> Dictionary:
@@ -174,39 +342,56 @@ func _cracked_parts() -> Array:
 
 
 func _tile_local(i: int) -> Vector3:
-	return Vector3((i % GRID - 1.5) * TILE, 0, (i / GRID - 1.5) * TILE)
+	var o := (grid - 1) * 0.5
+	return Vector3((i % grid - o) * TILE, 0, (i / grid - o) * TILE)
 
 
 func _tile_at(pos: Vector3) -> int:
 	var lp := platform_xf.affine_inverse() * pos
-	var gx := int(floor(lp.x / TILE + 2.0))
-	var gz := int(floor(lp.z / TILE + 2.0))
-	if gx < 0 or gx >= GRID or gz < 0 or gz >= GRID:
+	var gx := int(floor(lp.x / TILE + grid * 0.5))
+	var gz := int(floor(lp.z / TILE + grid * 0.5))
+	if gx < 0 or gx >= grid or gz < 0 or gz >= grid:
 		return -1
-	return gz * GRID + gx
+	return gz * grid + gx
+
+
+func _on_platform(pos: Vector3, top := 1.8) -> bool:
+	return absf(pos.x) < half + 0.2 and absf(pos.z) < half + 0.2 and pos.y > -0.5 and pos.y < top
 
 
 func on_player_spawned(p) -> void:
 	if _begun:
 		p.eliminated = true
-		respawn(p, BALCONY + Vector3(randf_range(-3, 3), 1.2, 0))
+		respawn(p, _balcony_spot())
 	else:
 		alive[p.peer_id] = true
+
+
+func _balcony_spot() -> Vector3:
+	return BALCONY + Vector3(randf_range(-BALCONY_W / 2 + 1, BALCONY_W / 2 - 1), 1.2, 0.3)
 
 
 func on_player_fell(p) -> void:
 	p.gravity_scale = 1.0
 	if p.eliminated:
-		respawn(p, BALCONY + Vector3(randf_range(-3, 3), 1.2, 0))
+		respawn(p, _balcony_spot())
 		return
 	alive.erase(p.peer_id)
 	p.eliminated = true
+	comeback_hits[p.peer_id] = 0
 	if Net.lab != "":
-		print("ELEV fell %d t=%.1f floor=%d events=%s tiles=%d" % [p.peer_id, _t, floor_n, _lab_recent.replace(" ", "_"), intact_tiles()])
+		print("ELEV fell %d t=%.1f floor=%d events=%s tiles=%d at=%s" % [p.peer_id, _t, floor_n, _lab_recent.replace(" ", "_"), intact_tiles(), _last_pos.get(p.peer_id, Vector3.ZERO).snapped(Vector3.ONE * 0.1)])
 	if first_off == 0:
 		first_off = p.peer_id
 	game.announce("%s is OUT!" % p.pname)
-	respawn(p, BALCONY + Vector3(randf_range(-3, 3), 1.2, 0))
+	respawn(p, _balcony_spot())
+
+
+func on_prop_fell(prop) -> void:
+	if prop == _dummy:
+		_dummy = null
+	_uncles.erase(prop)
+	game.despawn(prop.eid)
 
 
 func _riders() -> Array:
@@ -224,8 +409,8 @@ func server_tick(dt: float) -> void:
 			return
 		_lab_started = true
 		_lab_setup()
+	_lab_tick_elev(dt)   # first: the host's lab inputs must be in place before the buttons are read
 	_tick(dt)
-	_lab_tick_elev(dt)
 
 
 func _tick(dt: float) -> void:
@@ -235,21 +420,40 @@ func _tick(dt: float) -> void:
 			return  # wait for someone to ride
 		_begun = true
 		started_with = alive.size()
-		game.announce("GOING DOWN", true)
+		if grid_for(started_with) > grid:
+			# more riders joined than the floor was built for: build a bigger one under them
+			_set_grid(grid_for(started_with))
+			_build_platform()
+			var spots := _spawn_spots()
+			var k := 0
+			for p in _riders():
+				respawn(p, Vector3(spots[k % spots.size()].x, 1.3, spots[k % spots.size()].z))
+				k += 1
+		if demo:
+			floor_t = DEMO_TIME
+			game.announce("SAFETY DEMO", true)
+			game.announce("Watch the crash-test dummy. The RED DOT shows where the weight is.")
+		else:
+			game.announce("GOING DOWN", true)
 	for pid in alive.keys():
 		if not game.players_by_peer.has(pid):
 			alive.erase(pid)  # disconnected
+		elif Net.lab != "" and game.players_by_peer[pid].global_position.y > -0.3:
+			_last_pos[pid] = game.players_by_peer[pid].global_position
 
 	_move_platform(dt)
 	_tick_tiles(dt)
 	_tick_hazards(dt)
+	_tick_hecklers(dt)
+	if demo and floor_n == FLOORS:
+		_tick_demo()
 
 	# Hecklers get pies.
 	_pie_t -= dt
 	if _pie_t <= 0.0:
 		_pie_t = 2.0
 		if alive.size() < started_with:
-			stock_pies(BALCONY + Vector3(0, 0.1, 0.4), 6, 3.0)
+			stock_pies(BALCONY + Vector3(0, 0.1, 0.6), clampi(started_with - alive.size() + 3, 4, 10), BALCONY_W * 0.4)
 
 	if freefall_t > 0.0:
 		_tick_freefall(dt)
@@ -268,21 +472,73 @@ func _tick(dt: float) -> void:
 			return
 		floor_t = floor_time(k)
 		game.announce("FLOOR %d" % floor_n)
+		if _dummy != null and is_instance_valid(_dummy):
+			_send_dummy_to_balcony()
 		if not _lab_noevents:
-			_event()
-			if k >= 5:
+			for j in events_for(k, alive.size()):
 				_event()
 			if k == 5:
 				rail_gone = randi() % 4
 				game.announce("THE DOORS ARE STUCK OPEN", true)
 			if k >= 2:
-				_cracks_due += 1
+				_cracks_due += 1 + (grid - 4) / 2
 				_crack_at = _t + 1.5 + randf() * 1.5
+
+
+## How many things go wrong on floor k (1..9): one, two from floor 5, three on the last floors for big crews.
+static func events_for(k: int, riders: int) -> int:
+	return 1 + (1 if k >= 5 else 0) + (1 if k >= 7 and riders >= 7 else 0)
+
+
+# ------------------------------------------------------------------ the safety demo (first floor)
+
+func _tick_demo() -> void:
+	var e := DEMO_TIME - floor_t
+	var side := Vector3(half - 0.55, 0, 0)    # the right edge (as the camera sees it)
+	if _demo_step == 0 and e >= 0.8:
+		_demo_step = 1
+		_dummy = game.spawn("prop", platform_xf * (side + Vector3.UP * 3.0), {"size": Vector3(0.5, 1.6, 0.4),
+			"color": Color(1, 0.85, 0.2), "model": "characters/character-male-c", "mass": 110.0, "fragility": 0.0,
+			"name": "", "nograb": true, "friction": 0.6, "lock_tilt": true, "ai": "dummy"})
+	elif _demo_step == 1 and e >= 2.2:
+		_demo_step = 2
+		game.announce("IT TIPS TOWARD THE WEIGHT", true)
+		game.announce("Balance it: stand on the OTHER side!")
+	elif _demo_step == 2 and e >= 4.8:
+		_demo_step = 3
+		game.announce("FALL OFF = YOU'RE OUT", true)
+		game.announce("(then you heckle from the balcony)")
+	elif _demo_step == 3 and e >= 7.2:
+		_demo_step = 4
+		game.announce("LAST ONES ON AT G WIN", true)
+		game.announce("Floor %d: here we go." % (FLOORS - 1))
+	# the railing on the dummy's side drops and he gets shoved off
+	if _demo_step >= 3 and _demo_step < 4 and _dummy != null and is_instance_valid(_dummy):
+		rail_drop[3] = move_toward(rail_drop[3], 3.0, 0.2)
+		var out: Vector3 = platform_xf.basis.x
+		_dummy.apply_central_force((out * 5.0 - Vector3(_dummy.linear_velocity.x, 0, _dummy.linear_velocity.z)) * 4.0 * _dummy.mass)
+	if _dummy != null and is_instance_valid(_dummy) and _dummy.global_position.y < -1.5:
+		_send_dummy_to_balcony()
+
+
+func _send_dummy_to_balcony() -> void:
+	game.fx("poof", _dummy.global_position, 1.0)
+	game.despawn(_dummy.eid)
+	_dummy = null
+	game.spawn("prop", BALCONY + Vector3(-BALCONY_W / 2 + 0.8, 0.9, -1.0), {"size": Vector3(0.5, 1.6, 0.4),
+		"color": Color(1, 0.85, 0.2), "model": "characters/character-male-c", "mass": 110.0, "fragility": 0.0,
+		"name": "", "nograb": true, "frozen": true})
+	if Net.lab == "elev_demo":
+		lab_m["dummy_on_balcony_t"] = DEMO_TIME - floor_t if floor_n == FLOORS else 99.0
 
 
 ## Platform motion: rattle that grows as it speeds up, event tilts, and the tilt toward the weight.
 func _move_platform(dt: float) -> void:
 	tilt_t -= dt
+	if seesaw_t > 0.0:
+		seesaw_t -= dt
+		tilt_target = seesaw_axis * deg_to_rad(13.0) * (1.0 if sin(_t * 2.4) > 0.0 else -1.0)
+		tilt_t = 0.1
 	if tilt_t <= 0.0:
 		tilt_target = Vector3.ZERO
 	overweight_t = maxf(0.0, overweight_t - dt)
@@ -291,13 +547,14 @@ func _move_platform(dt: float) -> void:
 		if not is_instance_valid(n) or not (n is RigidBody3D) or n.freeze:
 			continue
 		var pos: Vector3 = n.global_position
-		if absf(pos.x) > 2.7 or absf(pos.z) > 2.7 or pos.y < -0.5 or pos.y > 3.0:
+		if absf(pos.x) > half + 0.1 or absf(pos.z) > half + 0.1 or pos.y < -0.5 or pos.y > 3.0:
 			continue
 		if n.has_meta("is_player") and n.eliminated:
 			continue
 		moment += Vector3(pos.x, 0, pos.z) * (n.mass / 60.0)
+	# A bigger floor has longer levers: scale so one rider at the edge leans it the same on every size.
 	# grease already makes you slide on any slope, so the platform leans less while it lasts
-	var gain := TILT_PER_M * (2.0 if overweight_t > 0.0 else 1.0) * (0.5 if grease_t > 0.0 else 1.0) / 3.0
+	var gain := TILT_PER_M * (2.6 / half) * (2.0 if overweight_t > 0.0 else 1.0) * (0.5 if grease_t > 0.0 else 1.0) / 3.0
 	var wt := Vector3(deg_to_rad(clampf(moment.z * gain, -TILT_MAX, TILT_MAX)), 0, deg_to_rad(clampf(-moment.x * gain, -TILT_MAX, TILT_MAX)))
 	weight_tilt = weight_tilt.lerp(wt, 1.0 - exp(-3.0 * dt))
 	tilt = tilt.lerp(tilt_target, 1.0 - exp(-3.0 * dt))
@@ -308,19 +565,34 @@ func _move_platform(dt: float) -> void:
 	var shake := Vector3(sin(_t * 37.0) * 0.02, sin(_t * 23.0) * 0.03, cos(_t * 31.0) * 0.02) * amp
 	platform_xf = Transform3D(Basis.from_euler(t_all), shake)
 	frame.global_transform = platform_xf
+	# the weight dot: where the crew's weight is pulling, out to the edge at full lean
+	var lean := Vector2(-rad_to_deg(weight_tilt.z), rad_to_deg(weight_tilt.x)) / TILT_MAX
+	dot.global_transform = platform_xf * Transform3D(Basis(), Vector3(lean.x * (half - 0.35), 0.18, lean.y * (half - 0.35)))
+	gauge_ball.global_position = GAUGE_POS + Vector3(lean.x * GAUGE_R * 0.85, -lean.y * GAUGE_R * 0.85, 0.15)
+	# the floor dial: the needle creeps from this floor toward the next one, G at the end
+	var fdur := floor_time(FLOORS - floor_n) if floor_n < FLOORS else (DEMO_TIME if demo and _begun else START_DELAY)
+	var dial_f := float(floor_n - 1) + clampf(floor_t / maxf(fdur, 0.1), 0.0, 1.0)
+	if freefall_t > 0.0 or landed:
+		dial_f = 0.0
+	var ang := PI * clampf(dial_f, 0.0, FLOORS) / FLOORS
+	needle.global_transform = Transform3D(Basis(Vector3.BACK, ang - PI / 2), DIAL_POS)
 	norail_t = maxf(0.0, norail_t - dt)
 	for i in 4:
 		var want := 3.0 if (norail_t > 0.0 or i == rail_gone) else 0.0
-		rail_drop[i] = move_toward(rail_drop[i], want, dt * 6.0)
-		rails[i].global_transform = platform_xf * Transform3D(Basis(), RAILS[i][1] + Vector3.DOWN * rail_drop[i])
+		if not (demo and floor_n == FLOORS and i == 3 and _demo_step == 3):
+			rail_drop[i] = move_toward(rail_drop[i], want, dt * 6.0)
+		rails[i].global_transform = platform_xf * Transform3D(Basis(), rail_def[i][1] + Vector3.DOWN * rail_drop[i])
 	counterweight.global_transform = Transform3D(Basis(Vector3.UP, minf(speed, 60.0) / 20.0), CW_POS + Vector3(0, 8.0 + sin(_t * 0.3) * 3.0, 0))
 	# Riders slide downhill: the player controller would otherwise hold any slope.
 	var up := platform_xf.basis.y
 	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
+	# the safety demo only teaches: riders slide a little while it tips, not at all while the railing is down
+	var slide := 0.0 if grease_t > 0.0 else SLIDE
+	if demo and floor_n == FLOORS:
+		slide *= 0.4 if _demo_step < 3 else 0.0
 	for p in _riders():
-		var pos: Vector3 = p.global_position
-		if absf(pos.x) < 2.8 and absf(pos.z) < 2.8 and pos.y > -0.5 and pos.y < 1.8 and p.vehicle == null:
-			p.apply_central_force(downhill * 9.8 * (0.0 if grease_t > 0.0 else SLIDE) * p.mass)
+		if _on_platform(p.global_position) and p.vehicle == null:
+			p.apply_central_force(downhill * 9.8 * slide * p.mass)
 	# Counter-balancing award: standing on the opposite side of where the weight is.
 	if moment.length() > 0.8:
 		for p in _riders():
@@ -333,10 +605,39 @@ func _tick_tiles(dt: float) -> void:
 		_cracks_due -= 1
 		_crack_at = _t + 0.9
 		_crack(_pick_tile())
+	var trap_ang := 0.0
+	if trap_t >= 0.0:
+		trap_t += dt
+		var o := trap_t - TRAP_WARN
+		trap_ang = clampf(minf(o / 0.35, (TRAP_OPEN + 0.5 - o) / 0.5), 0.0, 1.0) * deg_to_rad(100.0)
+		if trap_t >= TRAP_WARN + TRAP_OPEN + 0.5:
+			trap_t = -1.0
+			for i in trap_tiles:
+				if tile_state[i] == 3:
+					tile_state[i] = 0
+					_flag(i, false)
+			trap_tiles.clear()
+	if lava_t >= 0.0:
+		lava_t += dt
+		if lava_t - dt < LAVA_WARN and lava_t >= LAVA_WARN:
+			for i in lava_tiles:
+				if tile_state[i] == 4:
+					_reskin(i, [_tile_part(LAVA_COL)])
+			game.announce("HOT HOT HOT", true)
+		if lava_t >= LAVA_WARN + LAVA_ON:
+			lava_t = -1.0
+			for i in lava_tiles:
+				if tile_state[i] == 4:
+					tile_state[i] = 0
+					_reskin(i, [_tile_part(TILE_COL)])
+			lava_tiles.clear()
 	for i in tiles.size():
 		match tile_state[i]:
-			0:
-				tiles[i].global_transform = platform_xf * Transform3D(Basis(), _tile_local(i))
+			0, 4:
+				var jit := Vector3.ZERO
+				if tile_state[i] == 4 and lava_t < LAVA_WARN:
+					jit = Vector3(0, absf(sin(_t * 30.0 + i)) * 0.04, 0)
+				tiles[i].global_transform = platform_xf * Transform3D(Basis(), _tile_local(i) + jit)
 			1:
 				tile_crack_t[i] -= dt
 				var k: float = 1.0 - tile_crack_t[i] / CRACK_TIME
@@ -345,19 +646,42 @@ func _tick_tiles(dt: float) -> void:
 				tiles[i].global_transform = platform_xf * Transform3D(sag, _tile_local(i) + jit + Vector3.DOWN * 0.12 * k)
 				if tile_crack_t[i] <= 0.0:
 					_drop_tile(i)
+			3:
+				# a trap door: shakes while it warns, then swings down on its hinge (the tile's -z edge)
+				var c := _tile_local(i)
+				var hinge := c + Vector3(0, 0, -TILE * 0.5)
+				var sh := Vector3(sin(_t * 50.0 + i), 0, 0) * 0.03 if trap_t < TRAP_WARN else Vector3.ZERO
+				var xf := Transform3D(Basis(), hinge) * Transform3D(Basis(Vector3.RIGHT, trap_ang), c - hinge + sh)
+				tiles[i].global_transform = platform_xf * xf
+
+
+func _flag(i: int, on: bool) -> void:
+	if tiles[i] == null:
+		return
+	tiles[i].net_flags = 1 if on else 0
+	if not Net.dedicated:
+		tiles[i]._tint()
+
+
+func _reskin(i: int, parts: Array) -> void:
+	var xf: Transform3D = tiles[i].global_transform
+	game.despawn(tiles[i].eid)
+	tiles[i] = game.spawn("kinematic", xf, {"parts": parts})
+	if grease_t > 0.0:
+		tiles[i].set_slippery(true)
 
 
 func intact_tiles() -> int:
 	var n := 0
 	for s in tile_state:
-		if s == 0:
+		if s == 0 or s >= 3:
 			n += 1
 	return n
 
 
 ## Which tile cracks next: usually one somebody is standing on (move!), otherwise the outer ring first.
 func _pick_tile() -> int:
-	if intact_tiles() <= MIN_TILES:
+	if intact_tiles() <= min_tiles():
 		return -1
 	var under: Array = []
 	for p in _riders():
@@ -371,9 +695,9 @@ func _pick_tile() -> int:
 	for i in tiles.size():
 		if tile_state[i] != 0:
 			continue
-		var gx := i % GRID
-		var gz := i / GRID
-		if gx == 0 or gz == 0 or gx == GRID - 1 or gz == GRID - 1:
+		var gx := i % grid
+		var gz := i / grid
+		if gx == 0 or gz == 0 or gx == grid - 1 or gz == grid - 1:
 			outer.append(i)
 		else:
 			inner.append(i)
@@ -386,12 +710,8 @@ func _crack(i: int) -> void:
 		return
 	tile_state[i] = 1
 	tile_crack_t[i] = CRACK_TIME
-	var xf: Transform3D = tiles[i].global_transform
-	game.despawn(tiles[i].eid)
-	tiles[i] = game.spawn("kinematic", xf, {"parts": _cracked_parts()})
-	if grease_t > 0.0:
-		tiles[i].set_slippery(true)
-	game.fx("poof", xf.origin + Vector3.UP * 0.2, 0.5)
+	_reskin(i, _cracked_parts())
+	game.fx("poof", tiles[i].global_position + Vector3.UP * 0.2, 0.5)
 
 
 func _drop_tile(i: int) -> void:
@@ -423,6 +743,47 @@ func _tick_hazards(dt: float) -> void:
 		var gust := 0.6 + 0.4 * sin(_t * 3.0)
 		for p in _riders():
 			p.apply_central_force(wind_dir * (2.0 if grease_t > 0.0 else 5.0) * gust * p.mass)
+	if bounce_t > 0.0:
+		bounce_t -= dt
+		_bounce_next -= dt
+		if _bounce_next <= 0.0:
+			_bounce_next = 1.1
+			game.fx("poof", platform_xf.origin, 1.5)
+			for p in _riders():
+				if _on_platform(p.global_position, 1.4) and p.linear_velocity.y < 1.0:
+					var side := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 1.2
+					p.apply_central_impulse((Vector3.UP * 6.5 + side) * p.mass)
+	if beam_t >= 0.0:
+		beam_t += dt
+		var k := clampf((beam_t - 0.9) / BEAM_TIME, 0.0, 1.0)   # sits at the edge for a moment first
+		var s := lerpf(-half - 0.6, half + 0.6, k) * beam_dir
+		var lp := Vector3(s, 0.45, 0) if beam_axis == 0 else Vector3(0, 0.45, s)
+		beam.global_transform = platform_xf * Transform3D(Basis(Vector3.UP, 0.0 if beam_axis == 0 else PI / 2), lp)
+		if beam_t >= BEAM_TIME + 1.2:
+			game.despawn(beam.eid)
+			beam = null
+			beam_t = -1.0
+	if lava_t >= LAVA_WARN:
+		for p in _riders():
+			var t := _tile_at(p.global_position)
+			if t >= 0 and lava_tiles.has(t) and tile_state[t] == 4 and _on_platform(p.global_position, 1.3) and _t >= _lava_cd.get(p.peer_id, 0.0):
+				_lava_cd[p.peer_id] = _t + 0.8
+				var away := -Vector3(_tile_local(t).x, 0, _tile_local(t).z).normalized()
+				p.apply_central_impulse((Vector3.UP * 6.0 + away * 2.5) * p.mass)
+				p.knock(0.4)
+				game.fx("poof", p.global_position, 0.6)
+	# Large Uncle shuffles toward the low side of the floor (he does not care about your balance)
+	for u in _uncles.duplicate():
+		if not is_instance_valid(u):
+			_uncles.erase(u)
+			continue
+		var up := platform_xf.basis.y
+		var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
+		downhill.y = 0.0
+		var want: Vector3 = downhill.normalized() * 1.1 if downhill.length() > 0.02 else -Vector3(u.global_position.x, 0, u.global_position.z).normalized() * 0.6
+		var hv := Vector3(u.linear_velocity.x, 0, u.linear_velocity.z)
+		if _on_platform(u.global_position, 2.5):
+			u.apply_central_force((want - hv) * 3.0 * u.mass)
 
 
 func _start_freefall() -> void:
@@ -468,22 +829,33 @@ func _next_event() -> String:
 	return e
 
 
-func _event() -> void:
-	var e := _next_event()
+func _rnd_on(margin := 0.6) -> Vector3:
+	var r := half - margin
+	return Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+
+
+func _event(forced := "", dur_cap := 99.0) -> String:
+	var e := forced if forced != "" else _next_event()
+	# hijinks that need something to work on
+	if e == "TELEPORTER MALFUNCTION" and alive.size() < 2:
+		e = "BEES"
+	if (e == "TRAP DOOR" and trap_t >= 0.0) or (e == "THE FLOOR IS LAVA" and lava_t >= 0.0) or (e == "LOW BEAM" and beam != null):
+		e = "BOWLING BALL RAIN"
 	_lab_events += 1
 	_lab_recent = e if _lab_recent == "" or _lab_floor != floor_n else _lab_recent + "+" + e
 	_lab_floor = floor_n
 	event_name = e
-	game.announce(e, true)
-	var dur := floor_t + 1.0
+	if forced == "":
+		game.announce(e, true)
+	var dur := minf(floor_t + 1.0, dur_cap)
 	match e:
 		"BEES":
-			for i in 8:
-				game.spawn("prop", Vector3(randf_range(-2, 2), 3.0 + randf() * 2.0, randf_range(-2, 2)), {
+			for i in 6 + grid:
+				game.spawn("prop", _rnd_on(0.8) + Vector3.UP * (3.0 + randf() * 2.0), {
 					"shape": "sphere", "radius": 0.15, "color": Color(1, 0.85, 0.1), "mass": 0.5,
 					"ai": "bee", "gravity": 0.0, "damp": 2.0, "life": dur + 2.0, "fragility": 0.0, "name": ""})
 		"PIANO":
-			game.spawn("prop", Vector3(randf_range(-1.5, 1.5), 12, randf_range(-1.5, 1.5)), {"parts": [
+			game.spawn("prop", _rnd_on(1.1) + Vector3.UP * 12, {"parts": [
 				{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
 				{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
 			], "mass": 200.0, "life": dur, "fragility": 0.0, "name": ""})
@@ -497,10 +869,10 @@ func _event() -> void:
 				p.knock(0.6)
 		"MARIACHI BAND":
 			var who := ["characters/character-male-a", "characters/character-female-b", "characters/character-male-d", "characters/character-female-e"]
-			for i in 4:
-				game.spawn("prop", Vector3(randf_range(-1.8, 1.8), 2.5, randf_range(-1.8, 1.8)), {"parts": [
+			for i in 4 + (grid - 4):
+				game.spawn("prop", _rnd_on(0.8) + Vector3.UP * 2.5, {"parts": [
 					{"size": Vector3(0.45, 1.1, 0.35), "color": Color(0.9, 0.3, 0.2)},
-				], "model": who[i], "mass": 10.0, "ai": "hop", "life": dur + 3.0, "bounce": 0.3, "fragility": 0.0, "name": ""})
+				], "model": who[i % who.size()], "mass": 10.0, "ai": "hop", "life": dur + 3.0, "bounce": 0.3, "fragility": 0.0, "name": ""})
 		"GREASED FLOOR":
 			grease_t = minf(dur, 5.0)
 			_set_grease(true)
@@ -510,21 +882,23 @@ func _event() -> void:
 			overweight_t = dur
 			game.announce("BALANCE IT OR ELSE")
 		"BOWLING BALL RAIN":
-			for i in 5:
-				game.spawn("prop", Vector3(randf_range(-2, 2), 8.0 + i * 1.5, randf_range(-2, 2)), {
+			for i in 3 + grid / 2:
+				game.spawn("prop", _rnd_on(0.6) + Vector3.UP * (8.0 + i * 1.5), {
 					"shape": "sphere", "radius": 0.3, "color": Color(0.15, 0.1, 0.3), "mass": 12.0,
 					"life": dur + 2.0, "bounce": 0.2, "fragility": 0.0, "name": ""})
 		"FRIDGE DELIVERY":
 			# 120 kg on one edge: twice a person. Shove it off or counter-balance it.
 			var a := randi() % 4
-			var spot: Vector3 = [Vector3(-1.9, 0, randf_range(-1.5, 1.5)), Vector3(1.9, 0, randf_range(-1.5, 1.5)),
-				Vector3(randf_range(-1.5, 1.5), 0, -1.9), Vector3(randf_range(-1.5, 1.5), 0, 1.9)][a]
+			var r := half - 0.7
+			var w := half - 1.1
+			var spot: Vector3 = [Vector3(-r, 0, randf_range(-w, w)), Vector3(r, 0, randf_range(-w, w)),
+				Vector3(randf_range(-w, w), 0, -r), Vector3(randf_range(-w, w), 0, r)][a]
 			game.spawn("prop", spot + Vector3.UP * 7.0, {"size": Vector3(0.8, 1.7, 0.75), "color": WHITE,
 				"model": "furniture/kitchenFridge", "mass": 120.0, "life": 20.0, "fragility": 0.0, "name": "", "friction": 0.9})
 		"WIND":
 			var ang := randf() * TAU
 			wind_dir = Vector3(cos(ang), 0, sin(ang))
-			wind_t = dur
+			wind_t = minf(dur, 6.0)
 			var names := {Vector3.RIGHT: "LEFT", Vector3.LEFT: "RIGHT", Vector3.BACK: "THE BALCONY", Vector3.FORWARD: "THE FRONT"}
 			var best := Vector3.RIGHT
 			for d in names:
@@ -533,16 +907,163 @@ func _event() -> void:
 			game.announce("WIND FROM %s" % names[best])
 			# junk blowing through so you can see which way it goes
 			for i in 5:
-				game.spawn("prop", -wind_dir * 6.0 + Vector3(randf_range(-2, 2), 1.0 + randf() * 2.0, randf_range(-2, 2)), {
+				game.spawn("prop", -wind_dir * (half + 3.5) + Vector3(randf_range(-2, 2), 1.0 + randf() * 2.0, randf_range(-2, 2)), {
 					"size": Vector3(0.4, 0.02, 0.3), "color": Color(0.9, 0.9, 0.85), "mass": 0.3, "gravity": 0.1,
 					"damp": 0.2, "life": 4.0, "fragility": 0.0, "name": "", "nograb": true, "vel": wind_dir * 7.0})
+		"LOW BEAM":
+			# a girder sweeps across the floor at shin height: JUMP it or get herded to one side
+			beam_axis = randi() % 2
+			beam_dir = 1.0 if randf() < 0.5 else -1.0
+			beam_t = 0.0
+			beam = game.spawn("kinematic", platform_xf * Vector3(-half * beam_dir, 0.45, 0), {"parts": [
+				{"size": Vector3(0.25, 0.25, 2 * half + 0.6), "color": Color(0.95, 0.45, 0.1)},
+				{"size": Vector3(0.27, 0.08, 2 * half + 0.62), "offset": Vector3(0, 0.0, 0), "color": BLACK, "nocol": true}]})
+			game.announce("JUMP!")
+		"TRAP DOOR":
+			# the middle opens up: the one place everybody likes to stand
+			var rad := TILE * (1.5 if grid >= 7 else 1.05)
+			trap_tiles.clear()
+			for i in tiles.size():
+				var c := _tile_local(i)
+				if tile_state[i] == 0 and Vector2(c.x, c.z).length() <= rad:
+					trap_tiles.append(i)
+					tile_state[i] = 3
+					_flag(i, true)
+			trap_t = 0.0
+			game.announce("GET OUT OF THE MIDDLE")
+		"BOUNCY FLOOR":
+			bounce_t = minf(dur, 5.5)
+			_bounce_next = 0.6
+			game.announce("BOING BOING BOING")
+		"BEACH BALLS":
+			var cols := [Color(1, 0.3, 0.3), Color(0.3, 0.6, 1), Color(1, 0.9, 0.2), Color(0.4, 0.9, 0.4)]
+			for i in 3 + grid / 2:
+				game.spawn("prop", _rnd_on(0.8) + Vector3.UP * (5.0 + i), {"shape": "sphere", "radius": 0.6,
+					"color": cols[i % cols.size()], "mass": 3.0, "bounce": 0.75, "damp": 0.1, "life": dur + 3.0,
+					"fragility": 0.0, "name": ""})
+		"LARGE UNCLE":
+			var u = game.spawn("prop", _rnd_on(1.0) + Vector3.UP * 4.0, {"size": Vector3(0.9, 1.9, 0.7),
+				"color": Color(0.5, 0.35, 0.7), "model": "characters/character-male-e", "mass": 150.0, "fragility": 0.0,
+				"name": "", "lock_tilt": true, "friction": 0.9, "ai": "uncle", "life": 25.0})
+			_uncles.append(u)
+			game.announce("He walks to the low side. Shove him off!")
+		"THE FLOOR IS LAVA":
+			# one half of the floor gets hot: everybody crowds onto the other half... and it tips
+			var ax := randi() % 2
+			var sg := 1.0 if randf() < 0.5 else -1.0
+			lava_tiles.clear()
+			for i in tiles.size():
+				var c := _tile_local(i)
+				var v := c.x if ax == 0 else c.z
+				if tile_state[i] == 0 and v * sg > 0.1:
+					lava_tiles.append(i)
+					tile_state[i] = 4
+					_flag(i, true)
+			lava_t = 0.0
+			game.announce("GET OFF THE GLOWING TILES")
+		"TELEPORTER MALFUNCTION":
+			var rs := _riders()
+			var spots: Array = []
+			for p in rs:
+				spots.append(p.global_position)
+			# a full rotation: everyone ends up where somebody else was
+			for i in rs.size():
+				var to: Vector3 = spots[(i + 1) % rs.size()]
+				game.fx("poof", rs[i].global_position, 0.7)
+				respawn(rs[i], to + Vector3.UP * 0.3)
+				rs[i].knock(0.3)
+			game.announce("Wait, where am I?")
+		"SEESAW":
+			seesaw_axis = Vector3.RIGHT if randf() < 0.5 else Vector3.BACK
+			seesaw_t = minf(dur, 6.0)
+	return e
+
+
+# ------------------------------------------------------------------ hecklers: DOOM buttons and the comeback
+
+func _tick_hecklers(dt: float) -> void:
+	for i in 3:
+		doom_cd[i] = maxf(0.0, doom_cd[i] - dt)
+		doom_caps[i].global_position = _cap_pos(i, doom_cd[i] > 0.0)
+	for p in players():
+		var b: int = game.inputs.get(p.peer_id, {}).get("b", 0)
+		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
+		_prev_b[p.peer_id] = b
+		if not p.eliminated or not (pressed & 8):
+			continue
+		var i := _near_button(p.global_position)
+		if i >= 0:
+			press_doom(p.peer_id, i)
+
+
+func _near_button(pos: Vector3) -> int:
+	for i in 3:
+		var c := _cap_pos(i, false)
+		if Vector2(pos.x - c.x, pos.z - c.z).length() < 1.3 and absf(pos.y - c.y) < 2.0:
+			return i
+	return -1
+
+
+func doom_ready() -> bool:
+	return _begun and floor_n < FLOORS and floor_n > 0 and freefall_t < 0.0 and not landed
+
+
+func press_doom(pid: int, i: int) -> void:
+	if doom_cd[i] > 0.0 or not doom_ready() or alive.is_empty():
+		return
+	doom_cd[i] = DOOM_CD
+	var pool: Array = DOOM_POOLS[i]
+	var e := _event(pool[randi() % pool.size()], 6.0)
+	doom_presses[pid] = doom_presses.get(pid, 0) + 1
+	game.announce("%s pressed %s: %s" % [pname_of(pid), DOOM_NAMES[i], e], true)
+	game.fx("poof", _cap_pos(i, false), 0.6)
+
+
+func on_splat(prop, body) -> void:
+	count_pie_hit(prop, body)
+	if not body.has_meta("is_player") or not alive.has(body.peer_id):
+		return
+	var who: int = prop.get_meta("last_toucher", 0)
+	var p = game.players_by_peer.get(who)
+	if p == null or not p.eliminated or who == body.peer_id:
+		return
+	heckler_hit(who)
+
+
+## A heckler landed a pie on a rider: two of those and they jump back on (once, and not on the last floors).
+func heckler_hit(pid: int) -> void:
+	if came_back.has(pid):
+		return
+	comeback_hits[pid] = comeback_hits.get(pid, 0) + 1
+	var p = game.players_by_peer.get(pid)
+	if comeback_hits[pid] < COMEBACK_HITS or p == null or floor_n < 3 or freefall_t > 0.0 or landed:
+		if comeback_hits[pid] < COMEBACK_HITS:
+			game.announce("%s: %d more pie hit to get back on" % [p.pname if p else "?", COMEBACK_HITS - comeback_hits[pid]])
+		return
+	var best := -1
+	var bd := 1e9
+	for i in tiles.size():
+		if tile_state[i] == 0:
+			var d := _tile_local(i).length()
+			if d < bd:
+				bd = d
+				best = i
+	if best < 0:
+		return
+	came_back[pid] = true
+	p.eliminated = false
+	p.gravity_scale = 1.0
+	alive[pid] = true
+	respawn(p, platform_xf * _tile_local(best) + Vector3.UP * 2.5)
+	game.fx("poof", p.global_position, 1.0)
+	game.announce("%s FOUGHT THEIR WAY BACK ON!" % p.pname, true)
 
 
 func is_over() -> bool:
-	if (Net.lab == "elev_tilt" or Net.lab == "elev_tiles") and not lab_tl.is_empty():
+	if Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_heckle", "elev_events"] and not lab_tl.is_empty():
 		return false   # the scripted tests report themselves
 	var over := (landed and settle_t <= 0.0) or (started_with >= 1 and alive.is_empty())
-	if over and (Net.lab == "elev_run" or Net.lab == "elev_calm") and not lab_tl.is_empty():
+	if over and Net.lab in ["elev_run", "elev_crowd", "elev_mid"] and not lab_tl.is_empty():
 		lab_m["survivors"] = alive.size()
 		lab_m["landed"] = landed
 		lab_m["round_s"] = _t
@@ -552,28 +1073,47 @@ func is_over() -> bool:
 
 
 func hud() -> Dictionary:
-	var names: Array = []
-	for pid in alive:
-		names.append(pname_of(pid))
 	var lean := rad_to_deg(weight_tilt.length())
 	var center := ""
 	if freefall_t > 0.0:
 		center = "FREE FALL!"
-	return {"title": title, "timer": -1.0, "lines": [
-		"Floor: %s   Tiles: %d/%d" % ["G" if floor_n <= 0 else str(floor_n), intact_tiles(), GRID * GRID],
-		"Riding: %s" % ", ".join(PackedStringArray(names)),
-		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 10.0 else ""],
-	], "center": center}
+	var lines := [
+		"Floor: %s   Tiles: %d/%d" % ["G" if floor_n <= 0 else str(floor_n), intact_tiles(), grid * grid],
+		"Riding: %d of %d" % [alive.size(), started_with],
+		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 10.0 else ("(red dot in the green ring = good)" if _begun and floor_n == FLOORS else "")],
+	]
+	if _begun and alive.size() < started_with:
+		lines.append("Out? 2 pie hits on riders = back on (once). DOOM buttons on the balcony.")
+	return {"title": title, "timer": -1.0, "lines": lines, "center": center}
 
 
 func prompt_for(p) -> String:
 	if not (int(p.net_flags) & 8):
 		return ""
-	return "" if (int(p.net_flags) & 1) else "{grab} Grab a pie, aim, {slap} throw it at the riders"
+	if int(p.net_flags) & 1:
+		return ""
+	# Near a DOOM button? (the caps are puppets on clients; a pressed-in cap is recharging)
+	var i := _near_button(p.global_position)
+	if i >= 0:
+		var cap = _cap_entity(i)
+		if cap != null and cap.global_position.y < _cap_pos(i, false).y - 0.07:
+			return "%s is recharging..." % DOOM_NAMES[i]
+		return "{use} Press %s (sends a hijink at the riders)" % DOOM_NAMES[i]
+	return "{grab} Grab a pie, aim, {slap} throw it at the riders"
 
 
-func on_splat(prop, body) -> void:
-	count_pie_hit(prop, body)
+func _cap_entity(i: int):
+	if not doom_caps.is_empty():
+		return doom_caps[i]
+	if _caps_client.size() != 3 or _caps_client.any(func(c): return not is_instance_valid(c)):
+		_caps_client = [null, null, null]
+		for n in game.entities.values():
+			if is_instance_valid(n) and n is AnimatableBody3D:
+				for k in 3:
+					var c := _cap_pos(k, false)
+					if absf(n.global_position.x - c.x) < 0.05 and absf(n.global_position.z - c.z) < 0.05:
+						_caps_client[k] = n
+	return _caps_client[i]
 
 
 func results_text() -> String:
@@ -588,7 +1128,7 @@ func results_text() -> String:
 		lines.append("")
 		lines.append("Hazard pay goes to: %s" % ", ".join(PackedStringArray(names)))
 		note_all(alive.keys(), "Survived the elevator")
-		if names.size() == started_with and started_with > 1:
+		if names.size() == started_with and started_with > 1 and came_back.is_empty():
 			lines.append("NOBODY FELL. The inspector is suspicious.")
 	else:
 		lines.append("NOBODY SURVIVED THE ELEVATOR (made it to floor %d)." % maxi(floor_n, 0))
@@ -600,6 +1140,12 @@ func results_text() -> String:
 			bal[pid] = balance_s[pid]
 	award(lines, bal, "Counterweight: %s (%d s balancing the crowd)")
 	award(lines, pie_hits, "Heckler of the day: %s (%d pies landed)")
+	award(lines, doom_presses, "Agent of doom: %s (%d buttons pressed)")
+	var back := {}
+	for pid in came_back:
+		if alive.has(pid):
+			back[pid] = 1
+	award(lines, back, "Comeback kid: %s (pied their way back on and made it)")
 	if first_off != 0 and started_with > 1:
 		lines.append("First off the elevator: %s" % pname_of(first_off))
 		note(first_off, "First off the elevator", "shame")
@@ -609,28 +1155,51 @@ func results_text() -> String:
 # ------------------------------------------------------------------ lab (headless)
 ## elev_tilt: 4 riders bunch on one side, then spread; measures lean and who slides off.
 ## elev_tiles: crack the tile under the host; it must warn, drop, and take the host with it.
-## elev_run: a full round, 4 riders spread out standing still; measures length, tiles left, survivors.
+## elev_run: a full round, 4 balancing bots (safety demo and events on); length, tiles left, survivors.
+## elev_mid / elev_crowd: the same with 6 / 12 bots on the 5x5 / 7x7 floor.
+## elev_demo: the safety demo alone: the dummy tips the floor, slides off to the balcony, nobody else falls.
+## elev_events: 6 bots; each new hijink in turn on a calm floor, counting who falls to each.
+## elev_heckle: the host falls off, presses a DOOM button (an event fires), lands 2 pie hits, is back on.
 
 func _lab_setup() -> void:
-	_lab_noevents = Net.lab != "elev_run"
-	var spots := [Vector3(0.65, 1.3, 0.65), Vector3(0.65, 1.3, -0.65), Vector3(-0.65, 1.3, 0.65)]
-	respawn(game.players_by_peer[1], Vector3(-0.65, 1.3, -0.65))
+	_lab_noevents = Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_events", "elev_heckle"]
+	demo = Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_demo"]
+	var spots := _spawn_spots()
+	respawn(game.players_by_peer[1], Vector3(spots[0].x, 1.3, spots[0].z))
+	var n := _lab_crew() - 1
 	if Net.lab == "elev_tiles":
-		spots = [Vector3(0.65, 1.3, 0.65)]   # a balancing rider so the round doesn't end when the host drops
-	for i in spots.size():
-		var d = game.spawn("player", spots[i], {"peer": 901 + i, "name": "Rider%d" % i, "color": Color.GRAY})
+		n = 1   # a balancing rider so the round doesn't end when the host drops
+	for i in n:
+		var s: Vector3 = spots[(i + 1) % spots.size()]
+		var d = game.spawn("player", Vector3(s.x, 1.3, s.z), {"peer": 901 + i, "name": "Rider%d" % i, "color": Color.GRAY})
 		alive[901 + i] = true
 		_lab_dummies.append(d)
 	var z := Vector2.ZERO
 	match Net.lab:
 		"elev_tilt":
-			# balanced on the inner tiles, then the host steps to the edge, then everyone crowds one side with no rails
+			# the host starts on an inner tile; balanced, then steps to the edge, then everyone crowds one side with no rails
+			respawn(game.players_by_peer[1], Vector3(-0.65, 1.3, -0.65))
+			_lab_dummies[0].global_position = Vector3(0.65, 1.3, 0.65)
+			_lab_dummies[1].global_position = Vector3(0.65, 1.3, -0.65)
+			_lab_dummies[2].global_position = Vector3(-0.65, 1.3, 0.65)
 			lab_run([[2.0, z, 0, "balanced"], [0.35, Vector2(1, 0), 0, "step_out"], [1.5, z, 0, "one_off"],
 				[0.1, z, 0, "norails"], [1.0, Vector2(1, 0), 0, "crowd"], [2.5, z, 0, "crowded"]])
 		"elev_tiles":
+			respawn(game.players_by_peer[1], Vector3(-0.65, 1.3, -0.65))
+			_lab_dummies[0].global_position = Vector3(0.65, 1.3, 0.65)
 			lab_run([[1.0, z, 0, "settle"], [0.1, z, 0, "crack"], [CRACK_TIME + 1.5, z, 0, "falling"]])
-		"elev_run", "elev_calm":
-			lab_run([[120.0, z, 0, "ride"]])
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid":
+			lab_run([[150.0, z, 0, "ride"]])
+		"elev_demo":
+			lab_run([[DEMO_TIME + 0.5, z, 0, "demo"]])
+		"elev_events":
+			floor_t = 1000.0   # stay on one floor; events are fired by the lab
+			lab_run([[(EVENTS.size() - 11) * 7.0 + 1.0, z, 0, "events"]])
+		"elev_heckle":
+			floor_n = 7
+			floor_t = 1000.0
+			lab_run([[0.5, z, 0, "settle"], [0.1, z, 0, "fall"], [1.5, z, 0, "walk"], [0.1, z, 8, "press"],
+				[0.5, z, 0, "pressed"], [0.1, z, 8, "press_again"], [0.3, z, 0, "pies"], [2.0, z, 0, "back"]])
 
 
 func _lab_tick_elev(dt: float) -> void:
@@ -674,25 +1243,78 @@ func _lab_tick_elev(dt: float) -> void:
 					lab_m["host_still_on_cracked"] = _tile_at(me.global_position) == t
 				lab_m["host_out"] = me.eliminated
 				lab_m["tiles_left"] = intact_tiles()
-		"elev_run", "elev_calm":
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid":
 			_lab_bots()
+			lab_m["grid"] = grid
 			lab_m["floor"] = floor_n
 			lab_m["tiles_left"] = intact_tiles()
 			lab_m["survivors"] = alive.size()
 			lab_m["max_lean"] = maxf(lab_m.get("max_lean", 0.0), lean)
 			lab_m["events"] = _lab_events
 			lab_m["t"] = _t
+			if floor_n == FLOORS:
+				lab_m["demo_falls"] = started_with - alive.size()
+		"elev_demo":
+			# first-timers: everyone stands still and watches
+			lab_m["max_lean"] = maxf(lab_m.get("max_lean", 0.0), lean)
+			lab_m["max_dot_m"] = maxf(lab_m.get("max_dot_m", 0.0), Vector2((platform_xf.affine_inverse() * dot.global_position).x, (platform_xf.affine_inverse() * dot.global_position).z).length())
+			lab_m["riders_fell"] = started_with - alive.size()
+			lab_m["dummy_gone"] = _dummy == null
+			lab_m["demo_step"] = _demo_step
+		"elev_events":
+			_lab_bots()
+			_lab_ev_t -= dt
+			if _lab_ev_t <= 0.0 and _lab_ev_i < EVENTS.size() - 11:
+				_lab_ev_t = 7.0
+				var e: String = EVENTS[11 + _lab_ev_i]
+				_lab_ev_i += 1
+				lab_m["_cur"] = e
+				lab_m["_alive0"] = alive.size()
+				_event(e, 5.0)
+			var cur: String = lab_m.get("_cur", "")
+			if cur != "":
+				lab_m["fell_" + cur.split(" ")[cur.split(" ").size() - 1].to_lower()] = int(lab_m["_alive0"]) - alive.size()
+			lab_m["max_lean"] = maxf(lab_m.get("max_lean", 0.0), lean)
+			lab_m["riders_left"] = alive.size()
+			lab_m["tiles_now"] = intact_tiles()
+		"elev_heckle":
+			_lab_bots(me)
+			if phase == "fall":
+				if not me.eliminated:
+					on_player_fell(me)
+				lab_m["host_out"] = me.eliminated
+			elif phase == "walk":
+				respawn(me, _cap_pos(1, false) + Vector3(0, 0.8, 0.9))
+			elif phase == "pressed":
+				lab_m["event_from_button"] = event_name
+				lab_m["cap_down"] = doom_caps[1].global_position.y < _cap_pos(1, false).y - 0.07
+			elif phase == "press_again":
+				lab_m["_ev_before"] = _lab_events
+			elif phase == "pies":
+				lab_m["second_press_blocked"] = _lab_events == lab_m.get("_ev_before", -1)
+				if not lab_m.has("_hit"):
+					lab_m["_hit"] = true
+					heckler_hit(1)
+					lab_m["back_after_1_hit"] = not me.eliminated
+					heckler_hit(1)
+			elif phase == "back":
+				lab_m["back_on"] = alive.has(1) and not me.eliminated
+				lab_m["host_on_platform"] = _on_platform(me.global_position, 3.0)
+				lab_m["riders"] = alive.size()
 
 
-## Simple balancing bots: walk uphill (toward the light side), step off cracked tiles toward the middle.
-func _lab_bots() -> void:
+## Simple balancing bots: walk uphill (toward the light side), step off cracked or hot tiles toward the
+## middle, jump the low beam.
+func _lab_bots(skip = null) -> void:
 	var up := platform_xf.basis.y
 	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
 	for p in _riders():
+		if p == skip:
+			continue
 		var pos: Vector3 = p.global_position
 		var want := -downhill * 3.0
 		var t := _tile_at(pos)
-		if t < 0 or tile_state[t] != 0:
+		if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
 			var best := Vector3.ZERO
 			var bd := 1e9
 			for i in tiles.size():
@@ -705,12 +1327,19 @@ func _lab_bots() -> void:
 			want = best.normalized() * 2.0
 		want += -Vector3(pos.x, 0, pos.z) * 0.3
 		var mv := Vector2(want.x, want.z)
-		game.inputs[p.peer_id] = {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": 0}
+		var b := 0
+		if beam != null:
+			var lp := platform_xf.affine_inverse() * pos
+			var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
+			var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
+			if dd < 0.9:
+				b = 1
+		game.inputs[p.peer_id] = {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
 
 
 ## Seconds from the first floor to the end of the round, by the floor schedule.
 func schedule_s() -> float:
-	var s := START_DELAY + FREEFALL_TIME + SETTLE_TIME
+	var s := (DEMO_TIME if demo else START_DELAY) + FREEFALL_TIME + SETTLE_TIME
 	for k in range(1, FLOORS):
 		s += floor_time(k)
 	return s
