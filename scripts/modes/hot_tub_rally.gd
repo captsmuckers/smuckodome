@@ -1079,6 +1079,13 @@ func is_over() -> bool:
 	return time_left == 0.0 or (state == "over" and state_t <= 0.0)
 
 
+## Overboard (out of the tub during a run) = muffled voice until you climb back in.
+func voice_fx(pid: int) -> String:
+	if state == "run" and float(out_t.get(pid, 0.0)) > 0.0:
+		return "muffled"
+	return super(pid)
+
+
 func on_player_fell(p) -> void:
 	respawn(p, _rescue_point(p.global_position))
 

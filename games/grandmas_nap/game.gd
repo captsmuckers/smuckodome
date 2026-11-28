@@ -86,6 +86,11 @@ const JAR_HOLD := 0.5
 const TARGET_BONUS_1IT := 2
 const TARGET_BONUS_2IT := 1
 const MAX_COOKIES := 30
+const TALK_LOUD := 0.06      # a kid's voice_level above this near her counts as talking loudly (speech ~0.03-0.2)
+const TALK_SHOUT := 0.2      # this loud, and the full meter startles her instead of just pinging
+const TALK_HEAR := 9.0       # metres from her chair
+const TALK_FILL := 1.5       # seconds of loud talking (at TALK_LOUD; louder fills faster, up to 3x) per ping
+const TALK_DRAIN := 0.5      # meter drained per second of quiet
 
 # ------------------------------------------------------------------ the house (metres; -Z = north)
 const H := 2.6                                   # wall height
@@ -121,6 +126,8 @@ const NOISE := {   # kind: [hear range, loud (can startle), ping text, sound eve
 	"crash": [99.0, true, "*CRASH*", "impact_heavy", 1.2, 1.0],
 	"hiss": [99.0, true, "*HISS*", "steam", 0.8, 1.9],
 	"mrrp": [6.0, false, "*mrrp*", "steam", 0.3, 2.4],
+	"chatter": [TALK_HEAR + 1.0, false, "*whispering*", "", 0.0, 1.0],   # voice chat (no sound: she hears you)
+	"shout": [TALK_HEAR + 1.0, true, "*CHATTER*", "", 0.0, 1.0],
 }
 const CARPET := Color(0.55, 0.6, 0.75)
 const FLOOR_WOOD := Color(0.66, 0.48, 0.3)
@@ -932,7 +939,8 @@ func on_slap(a, b) -> void:
 ## Returns true if it startled someone.
 func _noise(kind: String, pos: Vector3, src := 0) -> bool:
 	var n: Array = NOISE[kind]
-	_sound(n[3], pos, n[4], n[5])
+	if str(n[3]) != "":
+		_sound(n[3], pos, n[4], n[5])
 	var startled := false
 	for pid in _it:
 		var s: Dictionary = _it[pid]
@@ -983,6 +991,23 @@ func _tick_raiders(dt: float) -> void:
 		if ground and hv > CREAK_SPEED and float(rs["creak"]) <= 0.0 and _on_creak(r.global_position):
 			rs["creak"] = 0.45
 			_noise("creak", r.global_position, pid)
+		# Voice chat: talking loudly near her chair fills a wake-up meter. Full = a ping; if it was a
+		# shout, she startles awake (her own cooldown applies). Bots never talk.
+		var lv := voice_level(pid)
+		var near_it := false
+		for ip in _it:
+			if _flat(r.global_position - _it[ip]["seat"]).length() <= TALK_HEAR:
+				near_it = true
+		if lv > TALK_LOUD and near_it:
+			rs["talk"] = float(rs.get("talk", 0.0)) + dt / TALK_FILL * minf(lv / TALK_LOUD, 3.0)
+			rs["talk_peak"] = maxf(float(rs.get("talk_peak", 0.0)), lv)
+		else:
+			rs["talk"] = maxf(0.0, float(rs.get("talk", 0.0)) - TALK_DRAIN * dt)
+		if float(rs.get("talk", 0.0)) >= 1.0:
+			var shout := float(rs.get("talk_peak", 0.0)) >= TALK_SHOUT
+			rs["talk"] = 0.0
+			rs["talk_peak"] = 0.0
+			_noise("shout" if shout else "chatter", r.global_position, pid)
 		# Cookie jar: hold grab next to it.
 		rs["jcd"] = float(rs["jcd"]) - dt
 		var near_jar := _flat(r.global_position - JAR).length() <= JAR_R

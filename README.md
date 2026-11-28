@@ -141,7 +141,16 @@ The server simulates all physics; clients only send inputs and draw what the ser
 - **Bandwidth**: ~8.1 KB/s payload, **~8.7 KB/s (~70 kbit/s) on the wire per speaker per listener** (measured by
   `./lab.sh voice_relay`; + ~0.7 KB/s IP/UDP headers). The server uploads that once per listener in range, e.g.
   3 people talking at once to 11 listeners = ~2.3 Mbit/s up; idle costs nothing.
-- Tests: `./lab.sh chat_relay chat_block voice_codec voice_relay` (the network ones start their own headless clients;
+- **Voice effects** (R.E.P.O.-style, listener side, zero extra bandwidth): each speaker's playback goes through an
+  effect bus made at runtime (`Voice_helium` pitch 1.6, `Voice_panic`, `Voice_muffled` low-pass 600 Hz, `Voice_radio`
+  300-3000 Hz + overdrive, `Voice_ghost` reverb + chorus, `Voice_zapped` phaser + lo-fi + pitch), all into the Voice
+  bus. Server side, modes call `voice_effect(pid, name)` / `clear_voice_effect(pid)` or override the polled hook
+  `voice_fx(pid) -> String` (default: eliminated / out of the round = ghost); the server sends the small table
+  (reliable) when it changes and to every joiner. `voice_level(pid)` = recent loudness (RMS of the relayed frames,
+  0 when silent; the test tone ~0.3), `voice_range_boost(pid, m)` = megaphone range, `echo_zone(centre, size)` = a
+  room whose reverb only the 3D voice players hear. Characters bob a little while their voice plays. Settings >
+  Voice > Voice effects off hears everyone dry.
+- Tests: `./lab.sh chat_relay chat_block voice_codec voice_relay voice_fx voice_level voice_ron` (the network ones start their own headless clients;
   `--voice-test-tone` makes a client talk a 440 Hz tone, `--voice-mode=team|both` picks the voice mode).
   Screenshots: `--chat-demo`, `--voice-settings-demo`.
 

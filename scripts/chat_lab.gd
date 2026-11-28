@@ -9,9 +9,17 @@ extends Node
 ##   voice_relay  a --voice-test-tone client talks: proximity reaches the near client and is culled
 ##                for the far one; Team mode reaches teammates anywhere (flat) and not the enemy;
 ##                Both = team flat + nearby enemies in 3D; on-the-wire bandwidth per speaker
+##   voice_fx     a server-side voice_effect() puts the speaker's player on that effect bus on the
+##                listeners (3D and flat), a late joiner gets it too, clearing restores, the "Voice
+##                effects" toggle bypasses, the voice_fx hook (eliminated = ghost) works, every effect
+##                bus is built, an echo zone is found by the voice players' area mask, speaking bob
+##   voice_level  the server's voice_level() is 0 in silence and ~the tone's RMS while it plays;
+##                voice_range_boost() lets a far listener hear (and fade in) the speaker
+##   voice_ron    (Ready or Not) a hider talking near the seeker makes rustle noises; silent or far: none
 
 const VoiceCodec = preload("res://scripts/voice_codec.gd")
 const Mode = preload("res://scripts/modes/mode.gd")
+const VoicePrefs = preload("res://scripts/voice.gd")
 
 var game
 var chat
@@ -38,6 +46,14 @@ func _ready() -> void:
 		"voice_relay":
 			for nm in ["Talker", "Near", "Far", "Foe"]:
 				_spawn_client(nm, ["--voice-test-tone"] if nm == "Talker" else [])
+		"voice_fx":
+			for nm in ["Talker", "Near"]:
+				_spawn_client(nm, ["--voice-test-tone"] if nm == "Talker" else [])
+		"voice_level":
+			for nm in ["Talker", "Far"]:
+				_spawn_client(nm, ["--voice-test-tone"] if nm == "Talker" else [])
+		"voice_ron":
+			_spawn_client("Talker", ["--voice-test-tone"])
 		"voice_codec":
 			_codec.call_deferred()
 
@@ -125,6 +141,8 @@ func _process(_dt: float) -> void:
 		return
 	if _ms() > 90000:
 		_out["timeout_step"] = _step
+		_out["mode_phase"] = [game.mode_id, str(game.mode.get("phase")) if game.mode != null else "-", str(game.mode.get("_released")) if game.mode != null else "-"]
+		_out["joined"] = _pids.keys()
 		_ok = false
 		_finish(Net.lab)
 		return
@@ -135,6 +153,12 @@ func _process(_dt: float) -> void:
 			_voice_relay()
 		"chat_block":
 			_chat_block()
+		"voice_fx":
+			_voice_fx()
+		"voice_level":
+			_voice_level()
+		"voice_ron":
+			_voice_ron()
 
 
 func server_report(pid: int, d: Dictionary) -> void:
@@ -328,6 +352,267 @@ func _voice_judge() -> void:
 	_finish("voice_relay")
 
 
+# ------------------------------------------------------------------ voice_fx
+
+func _rep(nm: String) -> Dictionary:
+	return _reports.get(_pids.get(nm, -1), {})
+
+
+## The bus a client plays the Talker on (flag 1 = 3D, 0 = flat), from its last report.
+func _bus(nm: String, flag := 1) -> String:
+	var b: Dictionary = _rep(nm).get("bus", {}).get(_pids.get("Talker", -1), {})
+	return str(b.get(flag, "-"))
+
+
+func _mask(nm: String) -> int:
+	return int(_rep(nm).get("mask", {}).get(_pids.get("Talker", -1), -1))
+
+
+func _voice_fx() -> void:
+	var now := _ms()
+	if now < _wait_until:
+		return
+	var v = game.get_node("Voice")
+	var m = game.mode
+	var t: int = _pids.get("Talker", -1)
+	match _step:
+		0:
+			if not _joined(["Talker", "Near"]):
+				return
+			t = _pids["Talker"]
+			_place("Talker", Vector3(2, 1.3, 6), -1)
+			_place("Near", Vector3(6, 1.3, 6), -1)
+			_place("Lab", Vector3(2, 1.3, 9), -1)
+			_cmd("Talker", "tone", true)
+			_step = 1
+			_wait_until = now + 1200
+		1:
+			_check("normal_before", v.bus_of(t) == "Voice")
+			m.voice_effect(t, "helium")
+			_step = 2
+			_wait_until = now + 700
+		2:
+			_all_cmd("report")
+			_step = 3
+			_wait_until = now + 700
+		3:
+			_out["near_bus"] = _bus("Near")
+			_check("near_helium", _bus("Near") == "Voice_helium")
+			_check("host_helium", v._outs.has(t) and str(v._outs[t][1].player.bus) == "Voice_helium")
+			_check("bob", float(_rep("Near").get("bob_max", 0.0)) > 0.01)
+			_out["bob_max"] = snappedf(float(_rep("Near").get("bob_max", 0.0)), 0.001)
+			_spawn_client("Late", [])
+			_step = 4
+		4:
+			if not _joined(["Talker", "Near", "Late"]):
+				return
+			_place("Late", Vector3(4, 1.3, 8), -1)
+			_step = 5
+			_wait_until = now + 1500
+		5:
+			_all_cmd("report")
+			_step = 6
+			_wait_until = now + 700
+		6:
+			_out["late_bus"] = _bus("Late")
+			_check("late_joiner_helium", _bus("Late") == "Voice_helium")
+			m.clear_voice_effect(t)
+			_step = 7
+			_wait_until = now + 700
+		7:
+			_all_cmd("report")
+			_step = 8
+			_wait_until = now + 700
+		8:
+			_check("cleared", _bus("Near") == "Voice" and _bus("Late") == "Voice" and v.bus_of(t) == "Voice")
+			m.voice_effect(t, "radio")
+			_cmd("Near", "fx_on", false)
+			_step = 9
+			_wait_until = now + 700
+		9:
+			_all_cmd("report")
+			_step = 10
+			_wait_until = now + 700
+		10:
+			_out["toggle_off_bus"] = _bus("Near")
+			_check("toggle_bypasses", _bus("Near") == "Voice" and _mask("Near") == 0)
+			_check("others_radio", _bus("Late") == "Voice_radio" and _mask("Late") == v.ECHO_LAYER)
+			# Team voice: Late is the Talker's teammate, so the Talker is flat for Late.
+			_place("Talker", Vector3(2, 1.3, 6), 0)
+			_place("Late", Vector3(4, 1.3, 8), 0)
+			_place("Near", Vector3(6, 1.3, 6), 1)
+			_place("Lab", Vector3(2, 1.3, 9), 1)
+			_cmd("Talker", "mode", 1)
+			_step = 11
+			_wait_until = now + 1200
+		11:
+			_all_cmd("report")
+			_step = 12
+			_wait_until = now + 700
+		12:
+			_out["late_flat_bus"] = _bus("Late", 0)
+			_check("flat_radio", _bus("Late", 0) == "Voice_radio")
+			# The hook: no explicit effect, eliminated = ghost (mode.gd voice_fx)
+			m.clear_voice_effect(t)
+			_body("Talker").eliminated = true
+			_step = 13
+			_wait_until = now + 900
+		13:
+			_all_cmd("report")
+			_step = 14
+			_wait_until = now + 700
+		14:
+			_out["hook_bus"] = _bus("Late", 0)
+			_check("hook_ghost", _bus("Late", 0) == "Voice_ghost")
+			_body("Talker").eliminated = false
+			var buses_ok := true
+			for e in v.EFFECTS:
+				var idx: int = v.fx_bus(e)
+				buses_ok = buses_ok and AudioServer.get_bus_effect_count(idx) > 0 and AudioServer.get_bus_send(idx) == &"Voice"
+			_check("effect_buses", buses_ok)
+			var z: Area3D = m.echo_zone(Vector3(40, 2, 40), Vector3(6, 4, 6))
+			_step = 15
+			_wait_until = now + 300
+			_out["_zone"] = z
+		15:
+			var q := PhysicsPointQueryParameters3D.new()
+			q.position = Vector3(40, 2, 40)
+			q.collide_with_areas = true
+			q.collide_with_bodies = false
+			q.collision_mask = v.ECHO_LAYER
+			var hits: Array = game.world.get_world_3d().direct_space_state.intersect_point(q)
+			_check("echo_zone_found", hits.any(func(h): return h.collider == _out["_zone"] and h.collider.reverb_bus_name == &"VoiceEcho"))
+			_out.erase("_zone")
+			_finish("voice_fx")
+
+
+# ------------------------------------------------------------------ voice_level
+
+var _lv := {}
+
+
+func _voice_level() -> void:
+	var now := _ms()
+	var t: int = _pids.get("Talker", -1)
+	# Phases: off (tone off), on, boost (on + a 40 m range boost), after (tone off again). Each:
+	# step A sets it up and settles, step B measures (the "after" one skips the first 600 ms).
+	var key: String = ["", "", "off", "", "on", "", "boost", "", "after", ""][mini(_step, 9)]
+	if key != "" and (key != "after" or now > _wait_until - 400):
+		var l: float = game.mode.voice_level(t)
+		var a: Array = _lv.get(key, [1e9, 0.0, 0.0, 0])
+		_lv[key] = [minf(a[0], l), maxf(a[1], l), a[2] + l, a[3] + 1]
+	if now < _wait_until:
+		return
+	match _step:
+		0:
+			if not _joined(["Talker", "Far"]):
+				return
+			_place("Talker", Vector3(2, 1.3, 6), -1)
+			_place("Far", Vector3(2, 1.3, 58), -1)
+			_place("Lab", Vector3(2, 1.3, 9), -1)
+			_cmd("Talker", "tone", false)
+			_step = 1
+			_wait_until = now + 800
+		1:
+			_step = 2
+			_wait_until = now + 1500
+		2:
+			_cmd("Talker", "tone", true)
+			_step = 3
+			_wait_until = now + 600
+		3:
+			_step = 4
+			_wait_until = now + 1500
+		4:
+			_all_cmd("report")   # Far: heard nothing without the boost
+			_cmd("Far", "reset")
+			game.mode.voice_range_boost(t, 40.0)
+			_step = 5
+			_wait_until = now + 600
+		5:
+			_out["far_on"] = int(_rep("Far").get("pos", 0)) + int(_rep("Far").get("flat", 0))
+			_step = 6
+			_wait_until = now + 1500
+		6:
+			_all_cmd("report")
+			_cmd("Talker", "tone", false)
+			_step = 8
+			_wait_until = now + 1000
+		8:
+			_step = 9
+			_wait_until = now + 300
+		9:
+			_out["far_boost"] = int(_rep("Far").get("pos", 0))
+			var r: Dictionary = _rep("Far")
+			_out["far_vol_db"] = snappedf(float(r.get("vol", {}).get(t, -99.0)), 0.1)
+			for k in _lv:
+				var a: Array = _lv[k]
+				_out["lvl_" + k] = [snappedf(a[0], 0.001), snappedf(a[1], 0.001), snappedf(a[2] / maxi(a[3], 1), 0.001)]
+			_check("silent_zero", float(_lv["off"][1]) == 0.0)
+			_check("tone_level", float(_lv["on"][0]) > 0.15 and float(_lv["on"][1]) < 0.5)
+			_check("after_zero", float(_lv["after"][1]) == 0.0)
+			_check("far_culled", int(_out["far_on"]) == 0)
+			_check("boost_reaches", int(_out["far_boost"]) >= 25 and float(r.get("boost", {}).get(t, 0.0)) == 40.0)
+			_check("boost_fades_in", float(_out["far_vol_db"]) > -40.0)
+			_finish("voice_level")
+
+
+# ------------------------------------------------------------------ voice_ron (Ready or Not)
+
+func _voice_ron() -> void:
+	var now := _ms()
+	if now < _wait_until:
+		return
+	var m = game.mode
+	var talk := func(): return int(m.lab_m.get("talk_noises", 0))
+	match _step:
+		0:
+			if game.mode_id == "lobby":
+				if _joined(["Talker"]):
+					game.server_load_mode("ready_or_not")   # (starts with both of us: host = seeker)
+				return
+			if m.get("_released") != true or not _joined(["Talker"]):
+				return
+			if not m._hiders().has(_body("Talker")):
+				return
+			var s: Vector3 = _body("Lab").global_position
+			_place("Talker", Vector3(s.x + 5.0, 1.3, s.z + 3.0), -1)
+			_body("Talker").team = -1
+			_cmd("Talker", "tone", false)
+			_step = 1
+			_wait_until = now + 600
+		1:
+			_out["_n0"] = talk.call()
+			_step = 2
+			_wait_until = now + 2000
+		2:
+			_out["silent_noises"] = talk.call() - int(_out["_n0"])
+			_cmd("Talker", "tone", true)
+			_out["_n1"] = talk.call()
+			_step = 3
+			_wait_until = now + 2600
+		3:
+			_out["near_noises"] = talk.call() - int(_out["_n1"])
+			var s: Vector3 = _body("Lab").global_position
+			_place("Talker", Vector3(-2.0, 1.3, s.z + 18.0), -1)
+			_step = 4
+			_wait_until = now + 700
+		4:
+			_out["_n2"] = talk.call()
+			_step = 5
+			_wait_until = now + 2000
+		5:
+			_out["far_noises"] = talk.call() - int(_out["_n2"])
+			_out["rustles"] = int(m.rustles.get(_pids["Talker"], 0))
+			_check("silent_quiet", int(_out["silent_noises"]) == 0)
+			_check("talking_rustles", int(_out["near_noises"]) >= 2)
+			_check("far_quiet", int(_out["far_noises"]) == 0)
+			for k in _out.keys():
+				if str(k).begins_with("_"):
+					_out.erase(k)
+			_finish("voice_ron")
+
+
 # ------------------------------------------------------------------ chat_block (host only)
 
 var _cb := {}
@@ -486,7 +771,12 @@ func client_cmd(cmd: String, arg: Variant) -> void:
 			v.test_tone = bool(arg)
 		"mode":
 			v.test_mode = int(arg)
+		"fx_on":
+			VoicePrefs.pref("fx_on")
+			VoicePrefs._cache["fx_on"] = bool(arg)   # (not saved: labs never write settings.cfg)
+			v.apply_prefs()
 		"reset":
+			v.stats.bob_max = 0.0
 			v.stats.sent = 0
 			v.stats.sent_bytes = 0
 			v.stats.rx = {}
@@ -499,7 +789,19 @@ func client_cmd(cmd: String, arg: Variant) -> void:
 			for l in chat.log_lines:
 				lines.append([l[0], l[2], l[4]])
 			var secs := maxf(0.001, (Time.get_ticks_msec() - int(_bw.get("t", 0))) / 1000.0)
+			var bus := {}
+			var mask := {}
+			var vol := {}
+			for pid in v._outs:
+				bus[pid] = {}
+				for f in v._outs[pid]:
+					var pl: Node = v._outs[pid][f].player
+					bus[pid][f] = str(pl.bus)
+					if pl is AudioStreamPlayer3D:
+						mask[pid] = pl.area_mask
+						vol[pid] = pl.volume_db
 			chat._s_lab.rpc_id(1, {"lines": lines, "pos": v.stats.rx_pos, "flat": v.stats.rx_flat, "rms": v.stats.rx_rms,
+				"bus": bus, "mask": mask, "vol": vol, "boost": v.boost.duplicate(), "bob_max": float(v.stats.get("bob_max", 0.0)),
 				"sent": v.stats.sent, "sent_bytes": v.stats.sent_bytes,
 				"enet_bps": (_enet_sent() - int(_bw.get("b", 0))) / secs if not _bw.is_empty() else 0.0})
 

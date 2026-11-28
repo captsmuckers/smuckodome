@@ -164,6 +164,7 @@ func build_static() -> void:
 	Build.box(self, Vector3(0.3, WALL_H, HALF_Z * 2 + 0.6), Vector3(HALF_X + 0.15, WALL_H * 0.5, 0), WALL)
 	Build.box(self, Vector3(HALF_X * 2 + 0.6, 0.5, 0.35), Vector3(0, WALL_H - 0.25, HALF_Z + 0.15), Color(0.85, 0.85, 0.82), Vector3.ZERO, false)   # rolled-up door
 	Build.barrier(self, Vector3(HALF_X * 2 + 0.6, 4.0, 0.3), Vector3(0, 2.0, HALF_Z + 0.25))
+	echo_zone(Vector3(0, WALL_H * 0.5, 0), Vector3(HALF_X * 2, WALL_H + 0.6, HALF_Z * 2), 0.5)   # voices echo in the garage
 	# The breaker panels.
 	for k in PANELS.size():
 		_build_panel(k)
@@ -371,6 +372,13 @@ func alive_ids() -> Array:
 		if not out.has(p.peer_id):
 			ids.append(p.peer_id)
 	return ids
+
+
+## Zapped players heckle with a fried, robotic voice for the rest of the round.
+func voice_fx(pid: int) -> String:
+	if out.has(pid) and phase in ["play", "post"]:
+		return "zapped"
+	return super(pid)
 
 
 func timeout_winners() -> Array:

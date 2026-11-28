@@ -63,6 +63,8 @@ const RUSTLE_R := 13.0       # ...if a seeker is this close
 const STEP_SPEED := 6.4      # sprinting (walk 5.5, sprint 8) in the open makes footsteps...
 const STEP_R := 9.0          # ...if a seeker is this close
 const NOISE_CD := 0.7        # per hider
+const TALK_LEVEL := 0.03     # a hider's voice louder than this (voice_level, speech ~0.03-0.2)...
+const TALK_R := 10.0         # ...with a seeker this close rustles too (wherever they hide)
 const BOT_SEE_R := 13.0      # bot seekers see an unhidden hider this far (with line of sight)
 const BOT_TOUCH_R := 2.3     # and anyone this close, hidden or not
 const SHEET_SEE_R := 6.0     # behind the sheets you're only seen up close (feet)
@@ -257,6 +259,7 @@ func _build_shed() -> void:
 	_deco("furniture/cardboardBoxClosed", c + Vector3(0.3, 0.0, -1.1), Vector3(0.7, 0, 0), 20.0, Color(0.75, 0.6, 0.4))
 	_deco("survival/bucket", c + Vector3(-0.8, 0.0, 1.15), Vector3(0.4, 0, 0))
 	Build.hint(self, "SHED", c + Vector3(-s.x * 0.5 - 0.1, s.y + 0.6, 0), 30)
+	echo_zone(c + Vector3(0, s.y * 0.5, 0), s, 0.7)   # voices echo inside the shed
 
 
 func _build_tree_house() -> void:
@@ -426,6 +429,8 @@ func server_start() -> void:
 		"ron_match": _lab_bots(7)
 	if Net.lab == "ron_hide":
 		round_time = HEADSTART + 18.0
+	if Net.lab == "voice_ron":
+		round_time = 900.0   # (chat_lab.gd's voice_ron runs on real time; headless labs run faster than that)
 	super.server_start()
 	var n := int(_arg("ron-bots"))
 	for k in n:
@@ -442,7 +447,7 @@ func _lab_bots(n: int) -> void:
 
 
 func _forced_it() -> int:
-	if Net.lab in ["ron_blind", "ron_tag"] or _arg("ron-host-it") != "":
+	if Net.lab in ["ron_blind", "ron_tag", "voice_ron"] or _arg("ron-host-it") != "":
 		return 1
 	if Net.lab == "ron_hide":
 		return 900
@@ -512,7 +517,7 @@ func _ensure_its() -> void:
 			respawn(p, round_spawn(p.peer_id, i) + Vector3.UP * 0.3)
 			i += 1
 		game.announce("SEEKER: " + _names(_its), true)
-	elif phase == "play" and not _its.is_empty() and _present_its().is_empty() and not Net.lab.begins_with("ron_"):
+	elif phase == "play" and not _its.is_empty() and _present_its().is_empty() and not Net.lab.begins_with("ron_") and Net.lab != "voice_ron":
 		end_round(timeout_winners())   # the seeker left
 
 
@@ -656,6 +661,9 @@ func _tick_noise(dt: float) -> void:
 		elif sp > STEP_SPEED:
 			kind = "step"
 			r = STEP_R
+		elif voice_level(pid) > TALK_LEVEL:
+			kind = "rustle"   # talking gives you away (bots never talk)
+			r = TALK_R
 		if kind == "":
 			continue
 		var near := false
@@ -665,6 +673,8 @@ func _tick_noise(dt: float) -> void:
 		if not near:
 			continue
 		_noise_cd[pid] = NOISE_CD
+		if r == TALK_R:
+			lab_m["talk_noises"] = int(lab_m.get("talk_noises", 0)) + 1
 		_noises.append({"pos": pos, "t": _now})
 		if kind == "rustle":
 			rustles[pid] = rustles.get(pid, 0) + 1

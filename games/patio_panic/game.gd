@@ -516,6 +516,16 @@ func alive_ids() -> Array:
 	return ids
 
 
+## In the water = muffled voice (then ghost from the lounge, like any out player).
+func voice_fx(pid: int) -> String:
+	var p = game.players_by_peer.get(pid)
+	if p != null and is_instance_valid(p):
+		var pos: Vector3 = p.global_position
+		if pos.y < OUT_Y and absf(pos.x) < POOL_H and absf(pos.z) < POOL_H:
+			return "muffled"
+	return super(pid)
+
+
 func timeout_winners() -> Array:
 	_round_lens.append(snappedf(_clock, 0.1))
 	_timeouts.append(alive_ids().size())
