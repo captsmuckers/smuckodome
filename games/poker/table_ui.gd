@@ -9,7 +9,6 @@ extends CanvasLayer
 const Cards = preload("res://games/poker/cards.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const Audio = preload("res://scripts/audio.gd")
-const ATLAS := "res://games/poker/cards.png"
 const CW := 140
 const CH := 190
 
@@ -47,8 +46,7 @@ func _init(m) -> void:
 
 
 func _ready() -> void:
-	if ResourceLoader.exists(ATLAS):
-		_tex = load(ATLAS)
+	_tex = Cards.atlas()
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,15 +59,15 @@ func _ready() -> void:
 	cbox.anchor_right = 0.5
 	cbox.anchor_top = 1.0
 	cbox.anchor_bottom = 1.0
-	cbox.offset_left = -118
-	cbox.offset_right = 118
-	cbox.offset_top = -268
+	cbox.offset_left = -96
+	cbox.offset_right = 96
+	cbox.offset_top = -232
 	cbox.offset_bottom = -110
 	cbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(cbox)
 	for i in 2:
 		var tr := TextureRect.new()
-		tr.custom_minimum_size = Vector2(112, 152)
+		tr.custom_minimum_size = Vector2(90, 122)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,27 +86,27 @@ func _ready() -> void:
 
 	# betting panel (only on your turn), right of the cards
 	_panel = HBoxContainer.new()
-	_panel.add_theme_constant_override("separation", 10)
+	_panel.add_theme_constant_override("separation", 6)
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 1.0
 	_panel.anchor_bottom = 1.0
-	_panel.offset_left = -330
-	_panel.offset_right = 330
-	_panel.offset_top = -380
-	_panel.offset_bottom = -296
+	_panel.offset_left = -260
+	_panel.offset_right = 260
+	_panel.offset_top = -298
+	_panel.offset_bottom = -244
 	_panel.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_panel)
 	for i in 4:
 		var pc := PanelContainer.new()
-		pc.custom_minimum_size = Vector2(150, 76)
+		pc.custom_minimum_size = Vector2(118, 54)
 		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var l := Label.new()
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.add_theme_font_override("font", UI.bold())
-		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_font_size_override("font_size", 16)
 		pc.add_child(l)
 		_panel.add_child(pc)
 		_boxes.append([pc, l])
@@ -118,10 +116,10 @@ func _ready() -> void:
 	_timer_bg.anchor_right = 0.5
 	_timer_bg.anchor_top = 1.0
 	_timer_bg.anchor_bottom = 1.0
-	_timer_bg.offset_left = -320
-	_timer_bg.offset_right = 320
-	_timer_bg.offset_top = -290
-	_timer_bg.offset_bottom = -280
+	_timer_bg.offset_left = -250
+	_timer_bg.offset_right = 250
+	_timer_bg.offset_top = -240
+	_timer_bg.offset_bottom = -235
 	_timer_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_timer_bg)
 	_timer_fill = ColorRect.new()
@@ -129,15 +127,15 @@ func _ready() -> void:
 	_timer_fill.anchor_bottom = 1.0
 	_timer_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_timer_bg.add_child(_timer_fill)
-	_turn_l = _label(30, UI.YELLOW)
+	_turn_l = _label(24, UI.YELLOW)
 	_turn_l.anchor_left = 0.5
 	_turn_l.anchor_right = 0.5
 	_turn_l.anchor_top = 1.0
 	_turn_l.anchor_bottom = 1.0
 	_turn_l.offset_left = -400
 	_turn_l.offset_right = 400
-	_turn_l.offset_top = -424
-	_turn_l.offset_bottom = -386
+	_turn_l.offset_top = -330
+	_turn_l.offset_bottom = -300
 	_turn_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint = _label(17, Color(1, 1, 1, 0.9))
 	_hint.anchor_left = 0.5
@@ -159,8 +157,8 @@ func _ready() -> void:
 	_meter_bg.anchor_bottom = 1.0
 	_meter_bg.offset_left = -150
 	_meter_bg.offset_right = 150
-	_meter_bg.offset_top = -296
-	_meter_bg.offset_bottom = -280
+	_meter_bg.offset_top = -250
+	_meter_bg.offset_bottom = -238
 	_meter_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_meter_bg)
 	_meter_fill = ColorRect.new()
@@ -175,8 +173,8 @@ func _ready() -> void:
 	_meter_l.anchor_bottom = 1.0
 	_meter_l.offset_left = -300
 	_meter_l.offset_right = 300
-	_meter_l.offset_top = -324
-	_meter_l.offset_bottom = -298
+	_meter_l.offset_top = -276
+	_meter_l.offset_bottom = -252
 	_meter_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# what you peeked at (right side) and private notes
@@ -429,5 +427,5 @@ func _draw_panel(cs: Dictionary) -> void:
 		var bg: Color = cols[i] if on else Color(cols[i], 0.35)
 		pc.add_theme_stylebox_override("panel", UI.box(bg, 12, 4 if on else 2, 5 if on else 2, UI.YELLOW if on else UI.INK))
 		l.add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.75))
-		pc.scale = Vector2.ONE * (1.08 if on else 1.0)
+		pc.scale = Vector2.ONE * (1.05 if on else 1.0)
 		pc.pivot_offset = pc.size * 0.5

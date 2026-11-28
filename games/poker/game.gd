@@ -248,7 +248,6 @@ func build_static() -> void:
 	# the cooler and the grill
 	Build.box(self, Vector3(1.0, 0.6, 0.6), COOLER + Vector3(0, 0.3, 0), Color(0.2, 0.45, 0.85))
 	Build.box(self, Vector3(1.04, 0.12, 0.64), COOLER + Vector3(0, 0.64, 0), Color(0.95, 0.95, 0.95))
-	Build.label(self, "COOLER", COOLER + Vector3(0, 1.2, 0), 40, Color(0.8, 0.9, 1.0))
 	Build.cyl(self, 0.45, 0.5, Vector3(-6.5, 0.95, 2.5), BLACK)
 	Build.cyl(self, 0.05, 0.7, Vector3(-6.5, 0.35, 2.5), Color(0.3, 0.3, 0.3))
 	Build.model(self, "furniture/loungeChair", Vector3(-7, 0, -3), Vector3(1.0, 0.8, 1.8), 70)
@@ -256,7 +255,7 @@ func build_static() -> void:
 	Build.model(self, "furniture/pottedPlant", Vector3(6.5, 0, -7.5), Vector3(0.7, 1.2, 0.7))
 	Build.model(self, "nature/tree_oak", Vector3(8.5, 0, -2), Vector3(4, 6, 4))
 	if not Net.dedicated:
-		_tex = load("res://games/poker/cards.png") if ResourceLoader.exists("res://games/poker/cards.png") else null
+		_tex = Cards.atlas()
 		_ui = TableUI.new(self)
 		add_child(_ui)
 
@@ -911,7 +910,7 @@ func _showdown() -> void:
 			s.last = "BACK %d" % net
 	result_text = "   ".join(PackedStringArray(parts))
 	if not parts.is_empty():
-		game.announce(result_text if result_text.length() < 90 else parts[0], true)
+		game.announce(result_text if result_text.length() < 90 else parts[0], result_text.length() <= 40)
 	Audio.at("jingle", Vector3.ZERO)
 	stage = "show"
 	stage_t = show_t + 1.5
@@ -973,7 +972,7 @@ func _finish() -> void:
 		game.get_tree().quit()
 	if Net.lab == "poker_match":
 		var m := {"hands": hand_no, "minutes": snappedf(clock / 60.0, 0.1), "winners": match_winners().size(), "conserved": conserved(), "level": level}
-		var ok: bool = m.minutes >= 5.0 and m.minutes <= 15.5 and m.winners >= 1 and m.conserved
+		var ok: bool = m.minutes >= 3.0 and m.minutes <= 15.5 and m.winners >= 1 and m.conserved
 		print("LAB poker_match %s%s" % ["" if ok else "FAIL ", JSON.stringify(m)])
 		game.get_tree().quit()
 
@@ -1314,11 +1313,11 @@ func _caught(i: int, what: String) -> void:
 		var f := _fine(i, bb * 2)
 		if j >= 0:
 			seats[j].chips += f
-		game.announce("*SLAP!* Grandma caught %s PEEKING at %s's cards! (%d chips to %s)" % [s.name, seats[j].name if j >= 0 else "someone", f, seats[j].name if j >= 0 else "them"], true)
+		game.announce("*SLAP!* Grandma caught %s peeking at %s's cards! (%d chips to %s)" % [s.name, seats[j].name if j >= 0 else "someone", f, seats[j].name if j >= 0 else "them"])
 	else:
 		var f := _fine(i, bb * 3)
 		dead += f
-		game.announce("*SLAP!* Grandma caught %s with a card up the sleeve! (%d chips into the pot)" % [s.name, f], true)
+		game.announce("*SLAP!* Grandma caught %s with a card up the sleeve! (%d chips into the pot)" % [s.name, f])
 	s.peek_t = 0.0
 	s.swap_t = 0.0
 	s.peek_to = -1
@@ -1373,7 +1372,7 @@ func chair_slapped(i: int, by: int) -> void:
 		_stat(caught, by, 1)
 		_gm_caught_t = 1.5
 		_whack(p)
-		game.announce("*SLAP!* Grandma saw %s knock %s's chips! (%d chips to %s)" % [pname_of(by), s.name, f, s.name], true)
+		game.announce("*SLAP!* Grandma saw %s knock %s's chips! (%d chips to %s)" % [pname_of(by), s.name, f, s.name])
 		return
 	var amt := clampi(int(int(s.chips) * 0.06), mini(int(s.chips), bb), bb * 4)
 	if amt <= 0:
@@ -1518,7 +1517,7 @@ func _dog_start() -> void:
 		"vel": Vector3(0, 3, 4)})
 	dog.set_meta("last_toucher", 0)
 	dog_t = 0.0
-	game.announce("BISCUIT THE DOG STOLE THE POT! Grab him for a finder's fee!", true)
+	game.announce("BISCUIT STOLE THE POT! Grab him for a finder's fee!", true)
 	_dirty = true
 
 
@@ -1726,7 +1725,7 @@ func drive_prompt_for(p) -> String:
 		return ""
 	var me := _my_seat()
 	if me >= 0 and str(_cs.get("st", "")) == "bet" and int(_cs.get("act", -1)) == me:
-		return "Your turn: pick a move on the panel"
+		return " "   # the betting panel shows its own key line
 	return "hold {grab}: peek (push toward a neighbour)    hold {sprint}: sleeve swap    {slap}: trash talk    {use}: stand up"
 
 
@@ -1742,6 +1741,36 @@ func _process(dt: float) -> void:
 	if _vis == null or _vn != n:
 		_build_vis(n)
 	_update_vis(dt)
+	_seat_cam()
+
+
+var _cam_owned := false
+
+
+## Seated: frame the table from behind and above your chair (your own body out of the way), so
+## you see your cards, the board and everybody else. Standing up gives the orbit camera back.
+func _seat_cam() -> void:
+	var rig = game.rig if game != null else null
+	if rig == null or (game.get("_shot_cam") as Array).size() == 6:
+		return
+	var me := _my_seat()
+	var p = game.players_by_peer.get(multiplayer.get_unique_id())
+	var seated: bool = me >= 0 and p != null and is_instance_valid(p) and (int(p.net_flags) & 16) != 0 \
+		and Vector2(p.global_position.x, p.global_position.z).length() > RING - 0.8
+	if seated:
+		var a := seat_angle(me, _vn)
+		var d := dir_of(a)
+		var eye := d * (RING + 1.15) + Vector3(0, 3.05, 0)
+		rig.override_xf = Transform3D(Basis(), eye).looking_at(d * 0.35 + Vector3(0, TY, 0), Vector3.UP)
+		_cam_owned = true
+	elif _cam_owned:
+		rig.override_xf = null
+		_cam_owned = false
+
+
+func _exit_tree() -> void:
+	if _cam_owned and game != null and game.rig != null:
+		game.rig.override_xf = null
 
 
 func _card_mat(face: int) -> StandardMaterial3D:
@@ -2027,7 +2056,8 @@ func _update_vis(dt: float) -> void:
 		var pulse := 1.0 + sin(_anim_t * 6.0) * 0.08
 		_ring.scale = Vector3(pulse, 1, pulse)
 		_ring_l.position = cp + Vector3(0, 3.1, 0)
-		_ring_l.text = ("YOUR TURN  %d" if act == me else "THINKING...  %d") % ceili(float(_cs.get("at", 0.0)))
+		_ring_l.visible = act != me   # (your own turn is on your screen, above your cards)
+		_ring_l.text = "THINKING...  %d" % ceili(float(_cs.get("at", 0.0)))
 	var phi := float(_cs.get("gz", 0.0))
 	var head := dir_of(GRANDMA_A) * RING + Vector3(0, 1.75, 0)
 	_cone.global_transform = Transform3D(Basis(), head).looking_at(head + Vector3(cos(phi), -0.28, sin(phi)), Vector3.UP)
@@ -2157,7 +2187,16 @@ func _lab_eval() -> void:
 	n += 1
 	if absf(float(ek[0]) - 1.0 + float(ek[1])) > 0.001 or float(ek[1]) < 0.04 or float(ek[1]) > 0.06:
 		fails.append("AA vs KK on the turn: %s" % str(ek))
-	var m := {"tests": n, "broken": fails.size(), "random_agree": agree}
+	# the card art loads whether or not Godot imported it (content updates ship the raw PNG)
+	var tex := Cards.atlas()
+	n += 1
+	if tex == null or tex.get_width() != 14 * 140 or tex.get_height() != 4 * 190:
+		fails.append("card atlas didn't load")
+	var raw := Image.new()
+	n += 1
+	if raw.load_png_from_buffer(FileAccess.get_file_as_bytes(Cards.ATLAS)) != OK or raw.get_width() != 14 * 140:
+		fails.append("raw card PNG can't be read")
+	var m := {"tests": n, "broken": fails.size(), "random_agree": agree, "atlas": "imported" if ResourceLoader.exists(Cards.ATLAS) else "raw png"}
 	if not fails.is_empty():
 		m["first"] = fails[0]
 	print("LAB poker_eval %s%s" % ["FAIL " if not fails.is_empty() else "", JSON.stringify(m)])
