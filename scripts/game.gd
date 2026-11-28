@@ -278,6 +278,9 @@ func _physics_process(dt: float) -> void:
 	_send_local_input(dt)
 	if not is_server or mode == null:
 		return
+	if _state != "results" and mode_id != "lobby":
+		_endvote_tick(dt)
+		_lab_end(dt)
 	if _state == "intro":
 		_intro_tick(dt)
 		_check_falls()
@@ -312,9 +315,114 @@ func _physics_process(dt: float) -> void:
 		if _state == "results":
 			h["timer"] = -1.0
 			h["center"] = ""
+		if _endvote_t > 0.0 and _state != "results":
+			var n := _endvote_voters()
+			h["lines"] = (h.get("lines", []) as Array) + ["END THE MATCH?  %d/%d agree (need %d)  ·  %d s  ·  press Vote (V / Y) to agree" % [_endvote_yes(), n, n / 2 + 1, ceili(_endvote_t)]]
+			h["endvote"] = true
 		if hud:
 			hud.set_hud(h)
 		_bcast("_c_hud", [h])
+
+
+# ------------------------------------------------------------------ ending a match early
+## The host can end the match from the pause menu. Anyone else starts (or joins) a vote: it passes
+## when more than half of the players agree within 30 s. Ending early goes back to the lobby with
+## no results paid out.
+const ENDVOTE_TIME := 30.0
+var _endvote := {}       # peer -> true (agreed)
+var _endvote_t := -1.0   # seconds left in the vote (-1 = no vote)
+
+
+## Client -> server: "end it" (host) or "I want to end it / I agree" (everyone else).
+@rpc("any_peer", "call_remote", "reliable")
+func ask_end_match() -> void:
+	if is_server:
+		end_request(multiplayer.get_remote_sender_id())
+
+
+## Called by the local player's pause menu / Vote button.
+func request_end_local() -> void:
+	if is_server:
+		end_request(multiplayer.get_unique_id())
+	else:
+		rpc_id(1, "ask_end_match")
+
+
+func end_request(pid: int) -> void:
+	if not is_server or mode_id == "lobby" or _state == "results" or not Net.players.has(pid):
+		return
+	if Net.is_host(pid):
+		_end_early("%s (the host) ended the match" % Net.players[pid].name)
+		return
+	if _endvote_t < 0.0:
+		_endvote.clear()
+		_endvote_t = ENDVOTE_TIME
+		announce("%s wants to END THE MATCH: press Vote (V / Y) to agree. %d s" % [Net.players[pid].name, int(ENDVOTE_TIME)], true)
+	_endvote[pid] = true
+	_endvote_check()
+
+
+func _endvote_voters() -> int:
+	return Net.players.size()
+
+
+func _endvote_yes() -> int:
+	var n := 0
+	for pid in _endvote:
+		if Net.players.has(pid):
+			n += 1
+	return n
+
+
+func _endvote_check() -> void:
+	var n := _endvote_voters()
+	if n > 0 and _endvote_yes() * 2 > n:
+		_end_early("The vote passed (%d of %d)" % [_endvote_yes(), n])
+
+
+func _endvote_tick(dt: float) -> void:
+	if _endvote_t < 0.0:
+		return
+	_endvote_t -= dt
+	_endvote_check()   # someone may have left
+	if _endvote_t <= 0.0 and _state != "results":
+		_endvote_t = -1.0
+		_endvote.clear()
+		announce("Not enough votes to end the match. Playing on!")
+
+
+func _end_early(why: String) -> void:
+	_endvote_t = -1.0
+	_endvote.clear()
+	_state = "results"
+	_results_t = 5.0
+	var txt := "MATCH ENDED EARLY\n%s\n\nNo results or Smuckbucks for this one. Back to the yard!" % why
+	Net.log_line("Match ended early: " + why)
+	if Net.lab in ["endmatch", "endvote"]:
+		print("LAB %s %s" % [Net.lab, JSON.stringify({"ended": true, "why": why, "mode": mode_id})])
+		get_tree().quit()
+	show_results(txt)
+
+
+## --lab=endmatch: the host ends the match. --lab=endvote: three non-host players; 1 of 4 and 2 of 4 don't pass, 3 of 4 does.
+var _lab_end_t := 0.0
+func _lab_end(dt: float) -> void:
+	if not Net.lab in ["endmatch", "endvote"]:
+		return
+	_lab_end_t += dt
+	if Net.lab == "endmatch" and _lab_end_t > 1.0 and _lab_end_t - dt <= 1.0:
+		end_request(1)
+	if Net.lab == "endvote":
+		if _lab_end_t - dt <= 0.5 and _lab_end_t > 0.5:
+			for k in 3:
+				Net.players[901 + k] = {"name": "Voter%d" % k, "color": Color.GRAY, "seq": 100 + k}
+			Net.host_id = 999   # nobody here is the host: everything goes through the vote
+		for step in [[1.0, 1], [1.5, 901], [2.0, 902]]:
+			if _lab_end_t - dt <= step[0] and _lab_end_t > step[0]:
+				end_request(step[1])
+				if step[1] != 902 and _state == "results":
+					print("LAB endvote FAIL: passed with too few votes")
+					get_tree().quit()
 
 
 const INTRO_TIME := 14.0
@@ -632,8 +740,9 @@ func _c_fx(kind: String, pos: Vector3, size: float) -> void:
 
 ## Send an RPC to every registered client (never to peers still connecting).
 func _bcast(method: String, args: Array) -> void:
+	var peers := multiplayer.get_peers()
 	for pid in Net.players.keys():
-		if pid != 1:
+		if pid != 1 and peers.has(pid):   # (skip anyone not actually connected)
 			callv("rpc_id", [pid, method] + args)
 
 

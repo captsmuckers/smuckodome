@@ -22,6 +22,7 @@ var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return st
 const Looks = preload("res://scripts/looks.gd")
 var _picker: Control
 var _shop: Control
+var _endvote_on := false   # an end-match vote is running (from the server's HUD update)
 var _coins_l: Label
 var _picker_l: Label
 const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
@@ -165,6 +166,11 @@ func _build_pause() -> void:
 				_settings = null
 				refresh_hint()
 				_pause.find_child("Resume", true, false).grab_focus.call_deferred())],
+		["End match", UI.ORANGE, func():
+			_set_paused(false)
+			var g = get_node_or_null("/root/Main/Game")
+			if g != null:
+				g.request_end_local()],
 		["Leave lobby", UI.RED, func(): get_node("/root/Main").leave()]]
 	for sp in specs:
 		var b := Button.new()
@@ -179,6 +185,12 @@ func _build_pause() -> void:
 
 func _set_paused(on: bool) -> void:
 	_pause.visible = on
+	# End match: hosts end it, everyone else starts a vote. Not in the lobby.
+	var eb = _pause.find_child("Endmatch", true, false)
+	var g = get_node_or_null("/root/Main/Game")
+	if eb != null:
+		eb.visible = g != null and g.mode_id != "lobby"
+		eb.text = "End match now (host)" if Net.i_am_host() else ("Agree to end the match" if _endvote_on else "Vote to end the match")
 	if on:
 		_pause.find_child("Resume", true, false).grab_focus.call_deferred()
 
@@ -433,6 +445,7 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 
 
 func set_hud(h: Dictionary) -> void:
+	_endvote_on = bool(h.get("endvote", false))
 	if h.has("votes"):
 		var ls: Array = h.get("lines", [])
 		_vote.show_votes(h.votes, (ls[1] if ls.size() > 1 else "") + ("   " + str(h.center) if str(h.get("center", "")) != "" else ""))
@@ -526,6 +539,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		var gv = get_node_or_null("/root/Main/Game")
 		if gv != null and gv.mode_id == "lobby":
 			_vote.open()
+			get_viewport().set_input_as_handled()
+			return
+		if gv != null and _endvote_on:   # in a match, during an end-match vote: agree
+			gv.request_end_local()
+			announce("You voted to end the match")
 			get_viewport().set_input_as_handled()
 			return
 	if _picker.visible:
