@@ -135,6 +135,18 @@ const CARDS := {
 		"tip": "No steal by the bell? The clubhouse with more walls standing wins. Touch your own dropped lunch to send it home.",
 		"team": "Teams",
 	},
+	"tltw": {
+		"goal": "Red vs Blue, 12-20 min: every player owns a BACKYARD. Pests that reach your patio knock over your team's FLAMINGOS. Out of flamingos = you lose.",
+		"how": [
+			"BUILD in your yard: face a lawn square and press {use}. {rotate} picks the kit: HOSE (cheap, hits drones), SPRINKLER (slows), BBQ (big damage), TRAMPOLINE (bounces pests back).",
+			"Pests walk the shortest way round your stuff: build a MAZE. You can't close the path. Tap {use} on a tower to upgrade it, hold {use} to sell yours.",
+			"SEND from the pads on your patio: pests go into the enemy yard straight across. Costs gold now, raises your INCOME (paid every 12 s) for good.",
+			"Team up: build and upgrade in a teammate's yard, send from their patio to gang up on one yard, and chip in at the HOA BOARD in the street.",
+			"{slap} pests in your team's yards for small damage and the bounty. Bots run every empty yard.",
+		],
+		"tip": "Drones fly straight over your maze: only hoses and sprinklers reach them. At 14:00 the BLOCK PARTY starts.",
+		"team": "Teams",
+	},
 	"kart": {
 		"goal": "3 laps in a go-kart on one of three tracks: the cul-de-sac, the hillside park or the back alleys. First across the line wins.",
 		"how": [
