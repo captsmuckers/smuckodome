@@ -124,6 +124,18 @@ const CARDS := {
 		"tip": "Hold {grab} as junk lands on you to catch it and throw it back. A trash-can lid blocks shots.",
 		"team": "Teams",
 	},
+	"lunch": {
+		"goal": "Red vs Blue, 15-20 min: break into their clubhouse, steal their LUNCH BOX and carry it to your PICNIC BLANKET.",
+		"how": [
+			"First 40 s: walk to your TOY STORE (behind your clubhouse) and press {use} on a toy box pad. It becomes your factory.",
+			"Your factory sends toys down the MAIN ROAD and the BACK ALLEY. {use} on its UPGRADE pad = better toys (teammates can chip in).",
+			"Allowance every 10 s: 60% your wallet, 40% the team pot. SEND pad = toys now + more allowance forever. Towers and walls use the pot.",
+			"{slap} toys and kids for batteries (walk over them). Bots fill empty slots; they're weaker, and worth more.",
+			"Toys break walls; only a kid can grab the lunch ({grab}). It's heavy, and a slap drops it. Carry fallen walls back to the gap: they snap in.",
+		],
+		"tip": "No steal by the bell? The clubhouse with more walls standing wins. Touch your own dropped lunch to send it home.",
+		"team": "Teams",
+	},
 	"kart": {
 		"goal": "3 laps in a go-kart on one of three tracks: the cul-de-sac, the hillside park or the back alleys. First across the line wins.",
 		"how": [
