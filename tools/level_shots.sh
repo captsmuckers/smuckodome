@@ -15,6 +15,7 @@ cam() {
     siege) echo "0,26,30,0,0,0" ;;
     derby) echo "0,30,36,0,-10,0" ;;
     kart) echo "6,16,24,0,0,-24" ;;
+    lunch) echo "0,58,26,0,0,2" ;;
     paintball) echo "0,22,30,0,0,0" ;;
     *) echo "" ;;
   esac
@@ -26,7 +27,7 @@ extra() {
     *) echo "" ;;
   esac
 }
-for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball}; do
+for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball lunch}; do
   c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
   timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca $(extra "$m") \
     --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"
