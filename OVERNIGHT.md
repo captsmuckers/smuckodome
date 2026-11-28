@@ -25,8 +25,12 @@ Live on GitHub. Restart start-server.bat on the server to pull it. Friends' game
 - Poker/blackjack: play chips only, winners earn Smuckbucks like any game; Grandma is dealer/pit boss.
 - Tower Wars: build with a menu on the tile you stand on; bots fill empty yards.
 
-## Being built now (batch 2, not in v0.8.0)
-Patio Panic (FFA, merged: tests + 6-bot net smoke pass), Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams, merged: tests + 6-bot net smoke pass). Briefs in `jobs/`.
+## Since v0.8.0 (on master, not published)
+- **4 more games (batch 2), all merged; each passes its own tests and a 6-bot network run:** Patio Panic (FFA),
+  Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams).
+- Fixes: Hot Tub vote picture (no RED DRIVER banner, shows the tubs); 4 add-on games showed "MODE" instead of
+  their name on the HUD; round results were shown twice.
+- In progress: text + voice chat (push-to-talk, proximity, team voice), 2 new Hot Tub tracks.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
