@@ -16,7 +16,8 @@ Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
 You only download once. When the server gets new mini-games, the game updates itself.
 
 Controls: WASD / left stick move (relative to the camera), mouse / right stick camera, Space / A jump,
-left click / RT grab, right click / RB slap or throw (aimed), E / X interact, Shift / LB sprint,
+left click / RT grab (tap: pick up / place, hold: hang on), right click / RB slap or throw (hold to throw further),
+Q / LT turn what you carry, E / X interact, Shift / LB sprint,
 Tab / Back how to play, Esc / Start pause. Vehicles: W/S or RT/LT gas/brake, A/D or stick steer.
 All rebindable in Settings > Controls.
 
@@ -61,8 +62,16 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
   Car-style: gas/brake (W/S, RT/LT), steer (A/D, stick), Jump = boost, Slap (right click / RB) = ram,
   Use (E / X) = get in (driver, or crew if taken) / out. Crew: Grab (left click / RT) = paddle (in sync = faster),
   Slap = shove a crewmate overboard. Big hits throw people out.
-- **Duct tape** (`game.tape()`): hold something against something else, press Use (E / X). Use again with nothing new to stick
-  it to = rip the tape. Modes can make tape flex (`tape_flex_deg`) and snap when a one-end piece is overloaded (`tape_snap_load`).
+- **Grabbing** (`scripts/entities/player.gd`): grab reaches ~2 m toward where the camera points (a GRAB marker shows the
+  pick) and pulls the thing in. **Tap** grab = it stays in your hands; a green/red **ghost** shows where a second tap sets it
+  down (on the surface you look at, upright, stacked on what's there; Q / LT turns it 45 deg). **Hold** grab = hang on only
+  while held (people, ropes, swinging stuff); let go = drop. **Throw**: hold Slap to wind up (0.6 s to full), a dotted arc
+  and ring show the landing, let go to throw. Tap = short toss. Hold grab as something flies at you = **catch** it.
+  People: hold up to 5 s (they mash Jump to wriggle free). Bots/lab scripts that send no "r" stick keep the old
+  hold-to-carry and instant throws (`p.throw_at(pos)` throws a held thing onto a spot). Mode hooks: `allow_place`,
+  `place_plan(p, t)`, `on_placed(p, t)`, `on_catch(p, t)` (see `mode.gd`).
+- **Duct tape** (`game.tape()`): hold something against something else, press Use (E / X); with a green ghost, Use sets it
+  down there and tapes it to what it lands on ("place + tape"). Use again with nothing new to stick it to = rip the tape. Modes can make tape flex (`tape_flex_deg`) and snap when a one-end piece is overloaded (`tape_snap_load`).
 - **Tools** (`tool` prop data, `mode.on_tool()`): held props with their own Slap action, like the hose.
   A mode's `prompt_for()` can start with `=` to replace the default "Throw" prompt for what you're holding.
 - **Pies** (`mode.stock_pies()`, `splat` props): thrown junk that knocks people over. Used for heckler balconies.
@@ -80,8 +89,9 @@ and on-screen prompts show the buttons for whatever you're using.
 | Move | WASD | Left stick |
 | Camera / zoom | Mouse / wheel | Right stick / D-pad |
 | Jump (boost in vehicles) | Space | A |
-| Grab (hold) / paddle in the hot tub | Left click | RT |
-| Slap / throw where you aim / ram / spray a hose | Right click | RB |
+| Grab (tap: pick up / place it at the ghost, hold: hang on) / paddle in the hot tub | Left click | RT |
+| Slap / throw (hold to wind up, follow the arc) / ram / spray a hose | Right click | RB |
+| Turn what you carry | Q | LT |
 | Interact: get in/out, tape, rip tape, mirror | E | X |
 | Sprint | Shift | LB |
 | Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
@@ -92,7 +102,10 @@ Solo players get double carrying strength so every mode can be tried alone.
 
 ## Control lab
 `./lab.sh` runs scripted scenarios headless and prints metrics. Control scenarios (turn, carry_box, carry_cake,
-carry_couch, slap, throw, drive, tape) run in the lab mode. Mode scenarios run inside their mode: hose, hose_up (fires
+carry_couch, slap, throw, drive, tape) run in the lab mode. Grab scenarios play like a real client (taps, wind-ups,
+camera aim): grab_tap (tap, carry, tap to place at the ghost), place_stack / place_wall (ghost on a crate / in front of a
+wall), throw_tap / throw_full (distance, landing vs the arc's ring), grab_pick (aim picks the right box of 5), catch,
+grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Mode scenarios run inside their mode: hose, hose_up (fires
 put out), molotov (a throw lights a window, a dummy hoses it out), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
 tug (rope stability), siege / siege_solo / siege_ride / siege_aim / siege_bags / siege_toilet / siege_robot (catapult range and aim), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 

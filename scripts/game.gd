@@ -390,6 +390,8 @@ func _send_local_input(dt: float) -> void:
 			b |= 16
 		if Input.is_action_pressed("brake"):
 			b |= 32
+		if Input.is_action_pressed("rotate"):
+			b |= 64
 	elif rig != null:
 		aim = rig.aim()
 	if is_server:
