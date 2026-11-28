@@ -279,7 +279,7 @@ func key_of(action: String) -> String:
 
 
 func _fill(text: String) -> String:
-	for a in ["grab", "slap", "use", "jump"]:
+	for a in ["grab", "slap", "use", "jump", "sprint"]:
 		text = text.replace("{%s}" % a, key_of(a))
 	return text
 

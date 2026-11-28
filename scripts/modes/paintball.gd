@@ -29,6 +29,9 @@ const TRAMP_R := 1.5
 const TRAMP_TOP := 0.7
 const SPRINKLERS := [Vector3(-6.5, 0, -4.5), Vector3(6.5, 0, -4.5), Vector3(-6.5, 0, 4.0), Vector3(6.5, 0, 4.0)]
 const JET_LEN := 7.0
+const BIG_HEAD_TIME := 15.0
+const CRATE_NAMES := {"rapid": "RAPID FIRE", "mega": "MEGA BALLS", "bighead": "BIG HEAD"}
+const CRATE_COLORS := {"rapid": Color(1.0, 0.8, 0.15), "mega": Color(1.0, 0.35, 0.75), "bighead": Color(0.55, 0.95, 0.4)}
 const PROBLEMS := ["sprinklers", "dog", "blower", "mower", "storm", "supply"]
 const PROBLEM_NAMES := {
 	"sprinklers": "THE SPRINKLERS CAME ON",
@@ -44,7 +47,7 @@ const PROBLEM_TIPS := {
 	"blower": "Get behind cover when he revs up. Paint drifts too.",
 	"mower": "It eats hedges. And people.",
 	"storm": "Slippery grass. Stay away from the glowing rings.",
-	"supply": "Crates fall from the sky. Touch one: RAPID FIRE or MEGA BALLS.",
+	"supply": "Crates fall from the sky. Touch one: RAPID FIRE, MEGA BALLS, or BIG HEAD (for the other team).",
 }
 # Cuttable hedges (props, so the mower can eat them): [center, size]
 const HEDGES := [
@@ -114,6 +117,9 @@ var balloon_hits := {}
 var dog_victims := {}
 var survived := {}           # peer -> rounds survived
 var shots_fired := 0
+var head_t := [0.0, 0.0]      # seconds of BIG HEAD left per team
+var big_heads := 0
+var big_head_hits := 0
 var balloon_splats := 0
 var hits_landed := 0
 
@@ -122,6 +128,8 @@ var _st := {}                # pid -> [hits, ammo, armed, power kind, out]
 var _cl_wind := Vector3.ZERO
 var _cl_rain := false
 var _cl_sprk := -1.0
+var _cl_heads := [false, false]
+var _head_s := {}             # eid -> current head scale (eases in/out)
 var _blobs := {}             # shot id -> [node, vel, t]
 var _splats: Array = []
 var _paint := {}             # eid -> [blob nodes]
@@ -231,6 +239,8 @@ func server_start() -> void:
 	problem_order.shuffle()
 	if Net.lab.begins_with("paintball"):
 		problem_order = PROBLEMS.duplicate()   # lab runs every problem in a fixed order
+		if Net.lab == "paintball_bighead":
+			problem_order = ["supply", "sprinklers", "dog", "storm"]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--pb-problems="):   # testing: force the rotation, e.g. --pb-problems=mower,storm
 			problem_order = Array(arg.substr(14).split(","))
@@ -276,6 +286,7 @@ func _start_round() -> void:
 	hits.clear()
 	out.clear()
 	power.clear()
+	head_t = [0.0, 0.0]
 	_out_t.clear()
 	_soak.clear()
 	_shots.clear()
@@ -341,6 +352,11 @@ func server_tick(dt: float) -> void:
 	if _winner >= 0:
 		return
 	round_t += dt
+	for t in 2:
+		if head_t[t] > 0.0:
+			head_t[t] = maxf(0.0, head_t[t] - dt)
+			if head_t[t] == 0.0:
+				game.announce("%s's heads shrank back to normal" % TEAM_NAMES[t])
 	var rt := ROUND_TIME if not Net.lab.begins_with("paintball") else 35.0
 	# Problems: the round's own one at 8 s, a second one joins at 45 s.
 	var first_at := 8.0 if not Net.lab.begins_with("paintball") else 2.0
@@ -549,7 +565,13 @@ func _tick_shots(dt: float) -> void:
 				continue
 			var a: Vector3 = p.global_position + Vector3.DOWN * 0.5
 			var b: Vector3 = p.global_position + Vector3.UP * 0.6
-			if _seg_seg_dist(pos, nxt, a, b) < rad:
+			var r := rad
+			if p.team >= 0 and head_t[p.team] > 0.0:
+				b = p.global_position + Vector3.UP * 1.3   # that giant head sticks out
+				r += 0.35
+				if _seg_seg_dist(pos, nxt, a, b) < r:
+					big_head_hits += 1
+			if _seg_seg_dist(pos, nxt, a, b) < r:
 				_shot_hits_player(s, p, nxt)
 				done = true
 				break
@@ -1031,24 +1053,36 @@ func _tick_supply(dt: float) -> void:
 	_crates = live
 	if _crate_t <= 0.0 and _crates.size() < 2:
 		_crate_t = randf_range(7.0, 10.0)
-		var rapid := randf() < 0.5
+		var kinds := ["rapid", "mega", "bighead"]
+		var kind: String = kinds[randi() % kinds.size()]
+		if Net.lab.begins_with("paintball") and big_heads == 0:
+			kind = "bighead"   # make sure the lab sees one
 		var at := Vector3(randf_range(-6, 6), 12.0, randf_range(-7, 7))
-		var c = game.spawn("prop", at, {"size": Vector3(0.8, 0.8, 0.8), "color": Color(1.0, 0.8, 0.15) if rapid else Color(1.0, 0.35, 0.75),
+		var c = game.spawn("prop", at, {"size": Vector3(0.8, 0.8, 0.8), "color": CRATE_COLORS[kind],
 			"mass": 8.0, "fragility": 0.0, "nograb": true, "damp": 2.5, "label_h": 1.0,
-			"status": ["RAPID FIRE" if rapid else "MEGA BALLS"]})
-		c.set_meta("crate", "rapid" if rapid else "mega")
+			"status": [CRATE_NAMES[kind]]})
+		c.set_meta("crate", kind)
 		_crates.append(c)
-		game.announce("SUPPLY DROP: %s" % ("RAPID FIRE" if rapid else "MEGA BALLS"))
+		game.announce("SUPPLY DROP: %s" % CRATE_NAMES[kind])
 	for c in _crates:
 		for p in players():
 			if out.get(p.peer_id, false):
 				continue
 			if p.global_position.distance_to(c.global_position) < 1.3:
 				var kind: String = c.get_meta("crate")
-				power[p.peer_id] = {"kind": kind, "t": 10.0 if kind == "rapid" else 20.0, "n": 6 if kind == "mega" else 999}
 				ammo[p.peer_id] = AMMO_MAX
 				game.fx("poof", c.global_position, 1.0)
-				game.announce("%s grabbed %s!" % [p.pname, "RAPID FIRE" if kind == "rapid" else "MEGA BALLS"], true)
+				if kind == "bighead":
+					# The OTHER team's heads swell up: easy targets for 15 s.
+					var t: int = 1 - p.team
+					head_t[t] = BIG_HEAD_TIME
+					big_heads += 1
+					if Net.lab != "":
+						lab_m["big_head_at"] = snappedf(round_t, 0.1)
+					game.announce("%s gave %s BIG HEADS! (15 s)" % [p.pname, TEAM_NAMES[t]], true)
+				else:
+					power[p.peer_id] = {"kind": kind, "t": 10.0 if kind == "rapid" else 20.0, "n": 6 if kind == "mega" else 999}
+					game.announce("%s grabbed %s!" % [p.pname, CRATE_NAMES[kind]], true)
 				game.despawn(c.eid)
 				break
 
@@ -1107,7 +1141,8 @@ func prompt_for(p) -> String:
 	else:
 		var pk: String = st[3]
 		var pw := "  RAPID FIRE!" if pk == "rapid" else ("  MEGA BALLS!" if pk == "mega" else "")
-		parts.append("Hold {slap} FIRE   {use} Dive   Paint %d/%d   Hits %d/%d%s" % [st[1], AMMO_MAX, st[0], HITS_OUT, pw])
+		var spr: String = ("[%s]" % game.hud.key_of("sprint")) if game.hud != null else "Sprint"
+		parts.append("Hold {slap} FIRE   {use} Dive   %s Sprint   Paint %d/%d   Hits %d/%d%s" % [spr, st[1], AMMO_MAX, st[0], HITS_OUT, pw])
 		if st[1] <= 0 and pk != "rapid":
 			parts[0] = "OUT OF PAINT: run back to your base bucket!   Hits %d/%d" % [st[0], HITS_OUT]
 	return "    ".join(PackedStringArray(parts))
@@ -1167,7 +1202,7 @@ func _sync() -> void:
 	for p in players():
 		var pid: int = p.peer_id
 		st[pid] = [int(hits.get(pid, 0)), int(ammo.get(pid, 0)), bool(armed.get(pid, true)), str(power.get(pid, {}).get("kind", "")), bool(out.get(pid, false))]
-	_fx_all("_c_state", [st, wind, _ground.get_meta("slippery", false) if _ground else false, _sprk_phase if _sprk_on else -1.0])
+	_fx_all("_c_state", [st, wind, _ground.get_meta("slippery", false) if _ground else false, _sprk_phase if _sprk_on else -1.0, [head_t[0] > 0.0, head_t[1] > 0.0]])
 
 
 ## Run a client-visual method here (if we draw anything) and on every client.
@@ -1180,8 +1215,9 @@ func _fx_all(method: String, args: Array) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _c_state(st: Dictionary, w: Vector3, rain: bool, sprk: float) -> void:
+func _c_state(st: Dictionary, w: Vector3, rain: bool, sprk: float, heads: Array) -> void:
 	_st = st
+	_cl_heads = heads
 	_cl_wind = w
 	_cl_rain = rain
 	_cl_sprk = sprk
@@ -1417,6 +1453,7 @@ func _process(dt: float) -> void:
 			g.position = Vector3(0.28, 0.3, -0.45)
 			_guns[p.eid] = g
 		g.visible = st[2] and not st[4] and not (int(p.net_flags) & 1)
+		_scale_head(p, 2.6 if p.team >= 0 and p.team < 2 and _cl_heads[p.team] else 1.0, dt)
 	_update_reticle()
 
 
@@ -1460,6 +1497,26 @@ func _update_reticle() -> void:
 		_reticle.global_position = land + Vector3.UP * 0.1
 
 
+## BIG HEAD: scale the character's head bone (the Kenney rigs have one). Eases in and out.
+func _scale_head(p, want: float, dt: float) -> void:
+	var cur: float = _head_s.get(p.eid, 1.0)
+	if is_equal_approx(cur, want) and is_equal_approx(want, 1.0):
+		return
+	cur = move_toward(cur, want, dt * 4.0)
+	_head_s[p.eid] = cur
+	var sk = p.get_meta("pb_skel") if p.has_meta("pb_skel") else null
+	if sk == null or not is_instance_valid(sk):
+		var found: Array = p.find_children("*", "Skeleton3D", true, false)
+		if found.is_empty():
+			return
+		sk = found[0]
+		p.set_meta("pb_skel", sk)
+		p.set_meta("pb_head", sk.find_bone("head"))
+	var bi: int = p.get_meta("pb_head", -1)
+	if bi >= 0:
+		sk.set_bone_pose_scale(bi, Vector3.ONE * cur)
+
+
 # ------------------------------------------------------------------ lab: dummy teams (--lab=paintball, paintball_1v1)
 
 var _dummies: Array = []
@@ -1468,7 +1525,7 @@ var _dummies: Array = []
 func _lab_tick_bots(_dt: float) -> void:
 	if not Net.lab.begins_with("paintball"):
 		return
-	var per := 6 if Net.lab == "paintball" else (1 if Net.lab == "paintball_1v1" else 3)
+	var per := 6 if Net.lab == "paintball" else (1 if Net.lab in ["paintball_1v1", "paintball_bighead"] else 3)
 	if _dummies.is_empty():
 		var me = game.players_by_peer.get(1)
 		teams[1] = 0
@@ -1543,6 +1600,12 @@ func _lab_tick_bots(_dt: float) -> void:
 			a = (f * 0.93 + Vector3.DOWN * 0.37).normalized()
 			if bd < 22.0 and fmod(_clock + pid * 0.37, 2.0) < 1.4:
 				b |= 4
+		if Net.lab == "paintball_bighead" and pid == 1 and big_heads == 0 and not _crates.is_empty() and is_instance_valid(_crates[0]):
+			var tc: Vector3 = _crates[0].global_position - p.global_position
+			m = Vector2(tc.x, tc.z).normalized()   # host runs for the crate
+			b = 16
+		if Net.lab == "paintball_bighead" and big_heads == 0 and pid != 1:
+			b = 0   # hold fire until the crate is grabbed
 		game.inputs[pid] = {"m": m, "a": a, "b": b}
 	lab_m["shots"] = shots_fired
 	lab_m["hits"] = hits_landed
@@ -1553,6 +1616,8 @@ func _lab_tick_bots(_dt: float) -> void:
 		lab_m["winner"] = _winner
 		lab_m["balloon_hits"] = balloon_hits.values().reduce(func(x, y): return x + y, 0)
 		lab_m["balloon_splats"] = balloon_splats
+		lab_m["big_heads"] = big_heads
+		lab_m["big_head_hits"] = big_head_hits
 		lab_m["dog_steals"] = dog_victims.values().reduce(func(x, y): return x + y, 0)
 		lab_m["ok"] = _winner in [0, 1] and hits_landed > 0 and (lab_m.get("rounds", []) as Array).size() >= 2
 		lab_report()
