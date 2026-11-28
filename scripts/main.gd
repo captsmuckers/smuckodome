@@ -53,6 +53,26 @@ func _ready() -> void:
 		if opts.has("screenshot"):
 			_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
 		return
+	if opts.has("model-info"):   # dev: what's inside some .glb files
+		for path in str(opts["model-info"]).split("|"):
+			var doc := GLTFDocument.new()
+			var st := GLTFState.new()
+			var err := doc.append_from_file(path, st)
+			var names: Array = []
+			for an in st.get_animations():
+				names.append(an.original_name)
+			var root: Node = doc.generate_scene(st) if err == OK else null
+			var aabb := AABB()
+			var first := true
+			if root != null:
+				for mi in root.find_children("*", "MeshInstance3D", true, false):
+					var b: AABB = (mi as MeshInstance3D).get_aabb()
+					aabb = b if first else aabb.merge(b)
+					first = false
+				root.free()
+			print("MODEL %s err=%d size=%s anims=%s" % [path.get_file(), err, aabb.size, names])
+		get_tree().quit()
+		return
 	if opts.has("audio-check"):   # which sounds this build can load
 		var d := DirAccess.open("res://audio")
 		var line := ""

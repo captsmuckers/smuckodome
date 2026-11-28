@@ -149,13 +149,13 @@ func _fort_kit(t: int) -> void:
 	var card := Color(0.78, 0.62, 0.4)
 	for i in 8:
 		game.spawn("prop", Vector3(gx + f * (1.8 + (i % 2) * 1.0), 0.5 + (i / 4) * 0.95, -4.5 + (i / 2 % 2) * 1.0 + (i / 4) * 0.0), {
-			"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": card.darkened(randf() * 0.15), "mass": 3.0, "fragility": 0.0})
+			"name": "", "size": Vector3(0.9, 0.9, 0.9), "color": card.darkened(randf() * 0.15), "mass": 3.0, "fragility": 0.0, "model": "furniture/cardboardBoxClosed"})
 	for i in 3:
 		game.spawn("prop", Vector3(gx - f * 1.5, 0.15 + i * 0.14, 4.5 + i * 0.6), {"name": "", "size": Vector3(2.4, 0.12, 0.4), "color": WOOD, "mass": 10.0, "fragility": 0.0})
 	for i in 2:
 		game.spawn("prop", Vector3(gx + f * 1.5, 0.1 + i * 0.1, 5.0), {"name": "", "size": Vector3(2.0, 0.08, 0.9), "color": Color(0.9, 0.9, 0.85) if i == 0 else Color(0.6, 0.3, 0.2), "mass": 16.0, "fragility": 0.0})
 	for i in 2:
-		game.spawn("prop", Vector3(gx - f * 2.5, 0.5, -3.0 + i * 1.0), {"name": "", "shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.3, 0.4, 0.35), "mass": 8.0, "fragility": 0.0})
+		game.spawn("prop", Vector3(gx - f * 2.5, 0.5, -3.0 + i * 1.0), {"name": "", "shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.3, 0.4, 0.35), "mass": 8.0, "fragility": 0.0, "model": "furniture/trashcan"})
 
 
 const AMMO := [

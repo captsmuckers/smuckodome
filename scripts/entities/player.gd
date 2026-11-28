@@ -4,6 +4,11 @@ extends RigidBody3D
 
 const Build = preload("res://scripts/build.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Models = preload("res://scripts/models.gd")
+const CHARACTERS := ["character-male-a", "character-female-a", "character-male-b", "character-female-b",
+	"character-male-c", "character-female-c", "character-male-d", "character-female-d",
+	"character-male-e", "character-female-e", "character-male-f", "character-female-f"]
+const BODY_H := 1.7   # capsule height: feet at -0.85
 const SPEED := 5.5
 const ACCEL := 14.0
 const AIR_ACCEL := 3.0
@@ -424,7 +429,63 @@ func unseat(fling: bool) -> void:
 
 # ------------------------------------------------------------------ visuals
 
+var _char: Node3D = null
+var _anim: AnimationPlayer = null
+var _cur_anim := ""
+
+
+## Kenney character (picked from the player's name, so friends keep their look), a ring in the
+## player's colour under the feet, and the team hat. Falls back to the capsule people if the
+## models aren't there.
+func _build_model() -> bool:
+	var pick: String = CHARACTERS[absi(hash(pname)) % CHARACTERS.size()]
+	var holder := Models.place(self, "characters/" + pick, Vector3(0, -BODY_H * 0.5, 0), Vector3(0, BODY_H, 0), 180.0)
+	if holder == null:
+		return false
+	_visual = Node3D.new()
+	add_child(_visual)
+	holder.reparent(_visual, false)
+	_char = holder
+	var aps := holder.find_children("*", "AnimationPlayer", true, false)
+	if not aps.is_empty():
+		_anim = aps[0]
+		for n in ["idle", "walk", "sprint", "holding-both", "sit", "drive", "fall"]:
+			if _anim.has_animation(n):
+				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	var ring := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.42
+	cm.bottom_radius = 0.42
+	cm.height = 0.02
+	ring.mesh = cm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(color, 0.85)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rm
+	ring.position = Vector3(0, -BODY_H * 0.5 + 0.03, 0)
+	_visual.add_child(ring)
+	if hat.a > 0.0:
+		_mesh(_visual, _sphere(0.2), Vector3(0, BODY_H * 0.5 + 0.02, 0), hat).scale = Vector3(1, 0.55, 1)
+		_mesh(_visual, CylinderMesh.new(), Vector3(0, BODY_H * 0.5 - 0.04, 0), hat).scale = Vector3(0.5, 0.03, 0.5)
+	_label = Build.label(self, pname, Vector3.ZERO, 40, color.lightened(0.5))
+	_label.top_level = true
+	_label.no_depth_test = true
+	return true
+
+
+func _play(n: String, speed := 1.0) -> void:
+	if _anim == null or not _anim.has_animation(n):
+		return
+	_anim.speed_scale = speed
+	if n != _cur_anim:
+		_cur_anim = n
+		_anim.play(n, 0.15)
+
+
 func _build_visual() -> void:
+	if _build_model():
+		return
 	_visual = Node3D.new()
 	add_child(_visual)
 	_mesh(_visual, _capsule(0.38, 1.15), Vector3(0, -0.27, 0), color)
@@ -520,6 +581,9 @@ func _animate(dt: float) -> void:
 	var seated := (net_flags & 16) != 0
 	if seated:
 		_speed = 0.0
+	if _char != null:
+		_animate_model(grabbing, ko, slapping, seated, out)
+		return
 	var swing := sin(_t * 11.0) * clampf(_speed / 5.0, 0.0, 1.0) * 0.9
 	var tl := swing
 	var tr := -swing
@@ -546,6 +610,34 @@ func _animate(dt: float) -> void:
 		var p: MeshInstance3D = _pupils[i]
 		var j := clampf(_speed / 6.0, 0.0, 1.0) * 0.03
 		p.position = Vector3((-0.12 if i == 0 else 0.12) + sin(_t * 17.0 + i) * j, 0.6 + cos(_t * 13.0 + i * 2.0) * j, -0.33)
+	_label.text = pname + (" (out)" if out else "")
+	_label.global_position = global_position + Vector3.UP * 1.35
+	_update_marker()
+
+
+func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out: bool) -> void:
+	var vy := _snd_v.y
+	if ko:
+		_play("die")
+	elif seated:
+		_play("drive" if _anim != null and _anim.has_animation("drive") else "sit")
+	elif slapping:
+		_play("attack-melee-right", 1.6)
+	elif vy > 1.8:
+		_play("jump")
+	elif vy < -3.0:
+		_play("fall")
+	elif grabbing:
+		_play("holding-both", clampf(_speed / 3.0, 0.4, 1.4))
+	elif _speed > 3.8:
+		_play("sprint", clampf(_speed / 5.5, 0.7, 1.4))
+	elif _speed > 0.5:
+		_play("walk", clampf(_speed / 2.5, 0.6, 1.6))
+	else:
+		_play("idle")
+	_char.visible = true
+	if out:
+		_char.scale = Vector3.ONE * 0.97   # (benched players are shown on the balcony; nothing else needed)
 	_label.text = pname + (" (out)" if out else "")
 	_label.global_position = global_position + Vector3.UP * 1.35
 	_update_marker()

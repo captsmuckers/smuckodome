@@ -37,6 +37,31 @@ var _stream: Array = []
 var _hose_line: MeshInstance3D = null
 var _armed := false
 const Audio = preload("res://scripts/audio.gd")
+const Models = preload("res://scripts/models.gd")
+var _model: Node3D = null
+
+
+## Draw a Kenney model in place of the primitive shapes, stretched to the same bounding box
+## (the collision shapes stay exactly as they were).
+func _use_model(name: String, yaw: float, uniform: bool) -> void:
+	var box := AABB()
+	var first := true
+	for mi in _meshes:
+		var m := mi as MeshInstance3D
+		var b := m.transform * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		return
+	var fit := box.size
+	if absf(fmod(yaw, 180.0)) > 45.0:
+		fit = Vector3(fit.z, fit.y, fit.x)
+	var h := Models.place(self, name, Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, not uniform)
+	if h == null:
+		return
+	_model = h
+	for mi in _meshes:
+		mi.visible = false
 
 
 func setup(d: Dictionary) -> void:
@@ -74,6 +99,8 @@ func setup(d: Dictionary) -> void:
 		parts = [d]
 	_meshes = Build.add_parts(self, parts, not Net.dedicated)
 	radius = Build.parts_radius(parts)
+	if d.has("model") and not Net.dedicated:
+		_use_model(str(d["model"]), float(d.get("model_yaw", 0.0)), bool(d.get("model_uniform", false)))
 	if d.has("vel"):
 		linear_velocity = d["vel"]
 		last_v = linear_velocity

@@ -1,4 +1,5 @@
 extends RefCounted
+const Models = preload("res://scripts/models.gd")
 ## Geometry helpers. Levels are built from code so every file stays plain text.
 
 static var _mats := {}
@@ -17,6 +18,39 @@ static func mat(c: Color) -> StandardMaterial3D:
 
 
 ## Static box. Returns the StaticBody3D (or a plain Node3D when collide is false).
+## A Kenney model as scenery (visual only; nothing on headless servers). See models.gd.
+static func model(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO, yaw_deg := 0.0, stretch := false) -> Node3D:
+	if Net.dedicated:
+		return null
+	return Models.place(parent, name, pos, fit, yaw_deg, stretch)
+
+
+## An invisible solid box (pairs with model(): the model is the look, this is what you bump into).
+static func collider(parent: Node, size: Vector3, pos: Vector3, yaw_deg := 0.0) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	sb.add_child(cs)
+	sb.position = pos
+	sb.rotation_degrees.y = yaw_deg
+	parent.add_child(sb)
+	return sb
+
+
+## A run of fence models from a to b (on the ground), each segment `seg` metres long.
+static func fence_line(parent: Node, a: Vector3, b: Vector3, kind := "suburban/fence", seg := 1.75, h := 1.0) -> void:
+	if Net.dedicated:
+		return
+	var d := b - a
+	var n := maxi(1, int(round(d.length() / seg)))
+	var yaw := rad_to_deg(atan2(-d.z, d.x))   # turns the model's +X along a->b
+	for i in n:
+		var p := a + d * ((i + 0.5) / n)
+		model(parent, kind, p, Vector3(d.length() / n, h, 0), yaw, true)
+
+
 static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, rot_deg := Vector3.ZERO, collide := true) -> Node3D:
 	var root: Node3D
 	if collide:

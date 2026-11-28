@@ -182,7 +182,20 @@ func _grandma_bonus() -> int:
 	return maxi(0, 1500 - wakeups * 400)
 
 
+## Kenney Furniture Kit models drawn over each item's physics shapes.
+const LOOKS := {
+	"Couch": "furniture/loungeSofa", "TV Stand": "furniture/cabinetTelevision", "TV": "furniture/televisionModern",
+	"Lamp": "furniture/lampRoundFloor", "Bookshelf": "furniture/bookcaseOpen", "Box": "furniture/cardboardBoxClosed",
+	"Fridge": "furniture/kitchenFridgeLarge", "Microwave": "furniture/kitchenMicrowave", "Bed Frame": "furniture/bedDouble",
+	"Toilet": "furniture/toilet", "Gaming PC": "furniture/computerScreen",
+}
+
+
 func _add(pname: String, d: Dictionary, pos: Vector3) -> void:
+	if LOOKS.has(pname) and not d.has("model"):
+		d["model"] = LOOKS[pname]
+		if pname == "Bed Frame":
+			d["model"] = "furniture/bedDouble"
 	var p := furniture(pname, d, pos)
 	props.append(p.eid)
 	total += int(d["value"])
