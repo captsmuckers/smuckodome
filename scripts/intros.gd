@@ -91,14 +91,14 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"fire": {
-		"goal": "The house is on fire. Put it out and rescue the cats.",
+		"goal": "FIRE WARS. Red vs Blue: burn their house, save yours. Most house left after 2.5 min wins.",
 		"how": [
-			"Grab a hose ({grab}) and hold {slap} to spray where the camera aims. Two on one hose = steady.",
-			"Look up to reach the upstairs windows.",
-			"Cats jump out of burning windows. Catch them and bring them to the cat lady.",
+			"Take a molotov from your crate ({grab}). {slap} throws it where the camera looks: look up to throw further.",
+			"Your house on fire? Grab a hose ({grab}) and hold {slap} to spray where you look (look up for upstairs).",
+			"Fires spread room to room. A house that burns down loses on the spot.",
 		],
-		"tip": "Water knocks people over. Hosing your friends is a hobby here.",
-		"team": "Co-op",
+		"tip": "Water knocks people flat: hose their throwers. Catch cats from burning windows and bring them to the cat lady: +$1500.",
+		"team": "Teams",
 	},
 	"tug": {
 		"goal": "Red vs Blue: pull the flag past your line. Best of 3.",
