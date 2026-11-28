@@ -4,7 +4,7 @@ name: HOSE DOWN
 type: 1 vs All
 quick: true
 effort: S
-status: open
+status: review
 ---
 # Hose Down (1 vs All, best of 3)
 
