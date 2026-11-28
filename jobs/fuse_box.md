@@ -4,7 +4,7 @@ name: FUSE BOX
 type: Free-for-all
 quick: true
 effort: S
-status: open
+status: review
 ---
 # Fuse Box (Free-for-all, best of 3)
 
