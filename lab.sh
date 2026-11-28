@@ -8,6 +8,7 @@ mode_of() {
     bridge|bridge_cantilever|bridge_idle|bridge_place|bridge_1v1|bridge_3v3) echo bridge ;;
     hose|hose_up|molotov|fire_1v1|fire_3v3) echo fire ;;
     tub|tub_crew) echo hottub ;;
+    kart|kart_solo|kart_drift) echo kart ;;
     tug) echo tug ;;
     vote|vote_random) echo lobby ;;
     elev_tilt|elev_tiles|elev_run) echo elevator ;;
@@ -18,6 +19,6 @@ mode_of() {
     *) echo lab ;;
   esac
 }
-for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug siege siege_solo siege_ride movers movers_ride vote vote_random bombs bombs_guests bombs_solo bombs_crowd elev_tilt elev_tiles elev_run tug_1v1 tug_2v3 tug_even tug_balloon tug_tape bridge_place bridge_1v1 bridge_3v3 siege_aim siege_bags siege_toilet siege_robot siege_1v1 siege_3v3 molotov fire_1v1 fire_3v3 derby derby_duel derby_abilities derby_crumble}; do
+for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug siege siege_solo siege_ride movers movers_ride vote vote_random bombs bombs_guests bombs_solo bombs_crowd elev_tilt elev_tiles elev_run tug_1v1 tug_2v3 tug_even tug_balloon tug_tape bridge_place bridge_1v1 bridge_3v3 siege_aim siege_bags siege_toilet siege_robot siege_1v1 siege_3v3 molotov fire_1v1 fire_3v3 derby derby_duel derby_abilities derby_crumble kart kart_solo kart_drift}; do
   timeout 90 godot --headless --path . --fixed-fps 60 -- --host --port="${LAB_PORT:-7799}" --name=Lab --mode="$(mode_of "$s")" --lab="$s" 2>&1 | grep -E "^LAB|SCRIPT ERROR|ERROR:" | grep -v "Jolt"
 done

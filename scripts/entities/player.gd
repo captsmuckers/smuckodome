@@ -147,7 +147,7 @@ func _server_step(dt: float) -> void:
 	if vehicle != null:
 		if not is_instance_valid(vehicle):
 			unseat(false)
-		elif pressed & 8:
+		elif pressed & 8 and not vehicle.data.get("no_exit", false):
 			vehicle.remove(self, false)
 		elif vehicle.driver == self:
 			if pressed & 4:
@@ -687,6 +687,10 @@ func _update_prompt() -> void:
 			parts = [hud.drive_text(), "%s Boost" % k.call("jump"), "%s Ram" % k.call("slap"), "%s Get out" % k.call("use")]
 		else:
 			parts = ["%s Paddle (together!)" % k.call("grab"), "%s Shove a crewmate" % k.call("slap"), "%s Get out" % k.call("use")]
+		if game.mode and game.mode.has_method("drive_prompt_for"):
+			var dp: String = game.mode.drive_prompt_for(self)   # a mode can own the driving prompt (kart race)
+			if dp != "":
+				parts = [hud._fill(dp)]
 	elif net_flags & 1:
 		parts = ["%s Throw (aim with the camera)" % k.call("slap")]
 		if game.mode and game.mode.allow_tape and not game.mode.has_method("on_use_held"):

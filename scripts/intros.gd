@@ -123,4 +123,14 @@ const CARDS := {
 		"tip": "Hold {grab} as junk lands on you to catch it and throw it back. A trash-can lid blocks shots.",
 		"team": "Teams",
 	},
+	"kart": {
+		"goal": "3 laps round the neighbourhood in a go-kart. First across the line wins the Cul-de-sac Cup.",
+		"how": [
+			"{drive}. Grass is SLOW; the backyard shortcut isn't.",
+			"Hold {sprint} or {jump} while turning to DRIFT. Keep turning, then let go for a boost (longer = bigger).",
+			"Drive through the YARD SALE boxes for an item, {slap} to use it: pies, sprinklers, gnomes, leaf blowers, coupons.",
+		],
+		"tip": "The further back you are, the better the yard sale. Mind Dad's minivan on Elm St.",
+		"team": "Free-for-all",
+	},
 }
