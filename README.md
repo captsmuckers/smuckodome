@@ -53,19 +53,41 @@ tug (rope stability), siege / siege_solo / siege_ride (catapult range). Run it a
 
 ## Networking
 The server simulates all physics; clients only send inputs and draw what the server sends.
-Default port **7777/UDP**.
+
+### The always-on server (room manager)
+One machine runs the **room manager** (`--directory`). Friends type its address into the menu, see the lobbies,
+join one or create their own (optionally with a password). Each lobby is a separate headless game-server
+process on its own port, so lobbies can't lag or crash each other; empty ones close after 5 minutes.
+
+| Port | What |
+|---|---|
+| UDP 7777 | room manager (lobby list, create lobby) |
+| UDP 7778-7787 | one per lobby |
+| TCP 7790 | content downloads (or put it behind an HTTPS proxy, see `server/windows/README-SERVER.txt`) |
 
 ```
-# Dedicated server (no window)
-godot --headless --path . -- --server --port=7777
-SuburbanDisaster.exe --headless -- --server --port=7777     # exported build on Windows
-
-# Player
-godot --path .            # menu: enter the server address, Join
+tools/release.sh                 # build/release/server (Windows server folder) + build/release/client
+tools/deploy.sh SSH_HOST C:/SuburbanDisaster    # push a new content.pck; the manager picks it up in ~5 s
+godot --headless --path . -- --browse=SERVER   # list lobbies from the command line
 ```
 
-Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--mode=moving|elevator|bombs|fire|bridge|hottub|tug|siege|derby|lab`,
-`--short` (15 s rounds), `--bot` (random inputs), `--debug` (status every 4 s).
+### Auto-update
+All the game code (modes, levels, UI) is a **content pack** (`tools/pack.gd`, no export templates needed).
+The server runs from it and serves it. When a friend's game sees the server has a different version, it downloads
+the pack, checks its SHA-256, restarts and loads it (`scripts/boot.gd`, the one script that ships inside the .exe and
+never changes). So **new mini-games only need a server update.** A friend's .exe only needs replacing for a Godot
+upgrade or a new autoload. Lobbies refuse mismatched versions with a "restart to update" message; copies run
+from source report version `dev` and are always allowed (for development).
+
+### Other ways to run
+```
+godot --headless --path . -- --server --port=7777    # one bare game server, no lobbies
+godot --path .                                       # menu (Direct Connect / Host & Play still work)
+```
+
+Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--pass=X`, `--mode=moving|elevator|bombs|fire|bridge|hottub|tug|siege|derby|lab`,
+`--short` (15 s rounds), `--bot` (random inputs), `--debug` (status every 4 s), `--browse=ADDR [--create=NAME | --room=NAME]`,
+`--menu-test=ADDR:PORT` (headless menu check), `--no-patch` / `--patch=FILE` / `--use-patch` (content pack loading).
 
 ## Layout
 - `scripts/net.gd` connection + roster (autoload `Net`)

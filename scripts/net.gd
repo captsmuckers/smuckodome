@@ -86,7 +86,7 @@ func _process(dt: float) -> void:
 			if g != null and g.mode != null:
 				mode_title = g.mode.title
 			_beat.put_packet(JSON.stringify({"op": "beat", "port": _port, "name": room_name, "players": players.size(),
-				"max": MAX_PLAYERS, "mode": mode_title, "locked": room_pass != ""}).to_utf8_buffer())
+				"max": MAX_PLAYERS, "mode": mode_title, "locked": room_pass != "", "version": Boot.content_version()}).to_utf8_buffer())
 
 
 var _port := 0
@@ -102,11 +102,19 @@ func close() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func register(pname: String, pw: String) -> void:
+func register(pname: String, pw: String, ver: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if players.has(id):
+		return
+	var mine := Boot.content_version()
+	if ver != mine and ver != "dev" and mine != "dev":
+		log_line("Version mismatch from %s: %s (server %s)" % [pname, ver, mine])
+		rpc_id(id, "_c_rejected", "Your game is version %s but this lobby runs %s. Restart the game to update." % [ver, mine])
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if multiplayer.multiplayer_peer:
+				multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
 	if room_pass != "" and pw != room_pass:
 		log_line("Wrong password from peer %d (%s)" % [id, pname])
@@ -118,7 +126,19 @@ func register(pname: String, pw: String) -> void:
 	pname = pname.strip_edges().substr(0, 16)
 	if pname == "":
 		pname = "Player%d" % (players.size() + 1)
+	var base := pname
+	var n := 2
+	while _name_taken(pname):
+		pname = "%s %d" % [base.substr(0, 13), n]
+		n += 1
 	_add_player(id, pname)
+
+
+func _name_taken(pname: String) -> bool:
+	for pid in players:
+		if str(players[pid].name).to_lower() == pname.to_lower():
+			return true
+	return false
 
 
 func _add_player(id: int, pname: String) -> void:

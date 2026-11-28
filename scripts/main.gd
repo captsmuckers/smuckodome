@@ -82,13 +82,22 @@ func _browse() -> void:
 		get_tree().quit(1))
 	if not b.open(addr, dport):
 		return
-	if opts.has("create"):
-		b.created.connect(func(rp, rn):
-			Net.log_line("Lobby '%s' is on port %d. Joining." % [rn, rp])
-			join_game(Net.local_name, addr, rp))
-		b.create(str(opts["create"]), Net.local_pass)
-		return
 	b.rooms_listed.connect(func(rooms):
+		if needs_update(b.info):
+			if opts.has("updated"):
+				Net.log_line("Still on version %s after updating (server has %s)." % [Boot.content_version(), b.info.version])
+				get_tree().quit(1)
+				return
+			if Boot.enabled:
+				update_and_restart(b, addr)
+				return
+			Net.log_line("Server runs content %s; this copy runs %s and can't self-update." % [b.info.version, Boot.content_version()])
+		if opts.has("create"):
+			b.created.connect(func(rp, rn):
+				Net.log_line("Lobby '%s' is on port %d. Joining." % [rn, rp])
+				join_game(Net.local_name, addr, rp))
+			b.create(str(opts["create"]), Net.local_pass)
+			return
 		if opts.has("room"):
 			for r in rooms:
 				if str(r.name).to_lower() == str(opts["room"]).to_lower():
@@ -102,6 +111,44 @@ func _browse() -> void:
 			Net.log_line("  %s  %d/%d  %s%s  (port %d)" % [r.name, r.players, r.max, r.mode, "  [password]" if r.locked else "", r.port])
 		get_tree().quit())
 	b.list()
+
+
+# ------------------------------------------------------------------ content updates
+
+## The server runs newer (or different) mini-games than this copy of the game.
+func needs_update(info: Dictionary) -> bool:
+	var v := str(info.get("version", "dev"))
+	return v != "dev" and v != Boot.content_version() and info.has("sha256")
+
+
+func update_and_restart(b, addr: String, on_progress := Callable()) -> void:
+	var info: Dictionary = b.info
+	var url := str(info.get("url", ""))
+	if url == "":
+		url = "http://%s:%d/content.pck" % [addr, int(info.get("http_port", 7790))]
+	Net.log_line("Updating content %s -> %s from %s" % [Boot.content_version(), info.version, url])
+	b.downloaded.connect(func(_path):
+		Net.log_line("Update installed. Restarting.")
+		restart_game(), CONNECT_ONE_SHOT)
+	b.download(url, str(info.sha256), Boot.patch_path, on_progress)
+
+
+## Relaunch with the same command line (plus --updated, so a bad update can't loop forever).
+## Godot strips --headless / --path / --main-pack from get_cmdline_args(), so put those back by hand.
+## (--engine-args=a,b is for tests that run from a --main-pack.)
+func restart_game() -> void:
+	var engine: Array = []
+	if DisplayServer.get_name() == "headless":
+		engine.append("--headless")
+	if opts.has("engine-args"):
+		engine.append_array(str(opts["engine-args"]).split(",", false))
+	elif OS.has_feature("editor"):
+		engine.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	var user := Array(OS.get_cmdline_user_args())
+	if not user.has("--updated"):
+		user.append("--updated")
+	OS.set_restart_on_exit(true, PackedStringArray(engine + ["--"] + user))
+	get_tree().quit()
 
 
 func _parse_args() -> Dictionary:
@@ -142,7 +189,7 @@ func join_game(pname: String, address: String, port: int) -> void:
 
 func _on_connected() -> void:
 	_start_game()
-	Net.register.rpc_id(1, Net.local_name, Net.local_pass)
+	Net.register.rpc_id(1, Net.local_name, Net.local_pass, Boot.content_version())
 
 
 func _on_failed(msg: String) -> void:

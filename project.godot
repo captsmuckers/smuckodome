@@ -9,6 +9,7 @@ config/features=PackedStringArray("4.7")
 
 [autoload]
 
+Boot="*res://scripts/boot.gd"
 Net="*res://scripts/net.gd"
 
 [display]

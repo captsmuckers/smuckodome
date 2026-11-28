@@ -1,0 +1,49 @@
+extends SceneTree
+## Builds the game content pack (all scripts and scenes) without needing export templates.
+##   godot --headless --path . -s tools/pack.gd -- --out=build/content.pck --version=2026.11.27-abc123
+## The pack is what the server runs (--main-pack) and what friends' games download when it changes.
+
+const SKIP_DIRS := [".git", ".godot", "build", "tools", "server"]
+
+
+func _init() -> void:
+	var opts := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		opts[kv[0]] = kv[1] if kv.size() > 1 else ""
+	var out := str(opts.get("out", "build/content.pck"))
+	var version := str(opts.get("version", Time.get_datetime_string_from_system().replace(":", "")))
+	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+	var files: Array = []
+	_walk("res://", files)
+	for extra in ["res://.godot/uid_cache.bin", "res://.godot/global_script_class_cache.cfg"]:
+		if FileAccess.file_exists(extra):
+			files.append(extra)
+	var tmp := OS.get_cache_dir().path_join("sd_version.txt")
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	f.store_string(version)
+	f.close()
+	var pk := PCKPacker.new()
+	if pk.pck_start(out) != OK:
+		printerr("Can't write ", out)
+		quit(1)
+		return
+	for path in files:
+		pk.add_file(path, ProjectSettings.globalize_path(path))
+	pk.add_file("res://version.txt", tmp)
+	pk.flush()
+	print("Packed %d files into %s (version %s)" % [files.size() + 1, out, version])
+	quit()
+
+
+func _walk(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	d.include_hidden = false
+	for sub in d.get_directories():
+		if not SKIP_DIRS.has(sub):
+			_walk(dir.path_join(sub), out)
+	for fn in d.get_files():
+		if fn.ends_with(".gd") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
+			out.append(dir.path_join(fn))

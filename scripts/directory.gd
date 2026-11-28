@@ -1,12 +1,17 @@
 extends Node
 ## Room manager ("directory"). Runs on the always-on server:
 ##   --directory [--port=7777] [--rooms=7778-7787] [--max-rooms=10] [--idle-exit=300]
+##               [--content=content.pck] [--http-port=7790] [--content-url=https://.../content.pck]
+##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
+## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
+## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager from the same pack:
+##   godot --headless --main-pack content.pck -- --directory --content=content.pck
 ## Friends' games talk to it over plain UDP (small JSON packets) to list rooms and create new ones.
 ## Each room is its own headless game-server process on its own port, so rooms can't lag or crash each other.
 ## Rooms send a heartbeat every 2 s; rooms that die or go quiet are dropped.
 ##
 ## Protocol (one JSON object per packet):
-##   client -> {"op":"list"}                                  <- {"op":"rooms","rooms":[...],"full":bool}
+##   client -> {"op":"list"}                                  <- {"op":"rooms","rooms":[...],"full":bool,"content":{...}}
 ##   client -> {"op":"create","name":s,"pass":s,"nonce":s}    <- {"op":"starting"} ... then {"op":"created","port":n}
 ##                                                            <- {"op":"error","msg":s}
 ##   room   -> {"op":"beat","port":n,"name":s,"players":n,"max":n,"mode":s,"locked":bool}
@@ -26,6 +31,15 @@ var peers: Array = []     # [PacketPeerUDP, last_seen]
 var rooms := {}           # port -> {name, pid, locked, players, max, mode, last_beat, started, ready, nonce}
 var _clock := 0.0
 var _reap_t := 0.0
+# content updates
+var content_path := ""
+var content_bytes := PackedByteArray()
+var content_info := {}    # {"version","sha256","size","url","http_port"}
+var http := TCPServer.new()
+var http_conns: Array = []   # [StreamPeerTCP, request so far, opened]
+var watch_path := ""
+var _watch_mtime := 0
+var _watch_t := 0.0
 
 
 func setup(opts: Dictionary) -> Error:
@@ -37,9 +51,34 @@ func setup(opts: Dictionary) -> Error:
 	max_rooms = mini(int(opts.get("max-rooms", max_rooms)), port_hi - port_lo + 1)
 	idle_exit = int(opts.get("idle-exit", idle_exit))
 	var err := server.listen(port)
-	if err == OK:
-		Net.log_line("Room manager on UDP %d. Rooms use UDP %d-%d (max %d)." % [port, port_lo, port_hi, max_rooms])
-	return err
+	if err != OK:
+		return err
+	Net.log_line("Room manager on UDP %d. Rooms use UDP %d-%d (max %d)." % [port, port_lo, port_hi, max_rooms])
+	watch_path = str(opts.get("watch", ""))
+	if watch_path != "":
+		_watch_mtime = FileAccess.get_modified_time(watch_path)
+	var ver := Boot.content_version()
+	content_info = {"version": ver}
+	if opts.has("content"):
+		content_path = str(opts["content"])   # relative paths work: room processes inherit our working directory
+		content_bytes = FileAccess.get_file_as_bytes(content_path)
+		if content_bytes.is_empty():
+			push_error("Can't read content pack %s" % content_path)
+			return ERR_FILE_NOT_FOUND
+		var hc := HashingContext.new()
+		hc.start(HashingContext.HASH_SHA256)
+		hc.update(content_bytes)
+		var http_port := int(opts.get("http-port", 7790))
+		content_info = {"version": ver, "sha256": hc.finish().hex_encode(), "size": content_bytes.size(),
+			"url": str(opts.get("content-url", "")), "http_port": http_port}
+		if http.listen(http_port) != OK:
+			push_error("Can't open HTTP port %d for content downloads" % http_port)
+			return ERR_CANT_OPEN
+		Net.log_line("Serving content version %s (%d KB) on TCP %d%s" % [ver, content_bytes.size() / 1024, http_port,
+			(" and via " + content_info.url) if content_info.url != "" else ""])
+		if ver == "dev":
+			push_warning("The manager isn't running from the content pack, so it reports version 'dev'. Start it with --main-pack.")
+	return OK
 
 
 func _process(dt: float) -> void:
@@ -58,6 +97,15 @@ func _process(dt: float) -> void:
 		if _clock - float(pe[1]) < PEER_TIMEOUT:
 			keep.append(pe)
 	peers = keep
+	_http_tick()
+	if watch_path != "":
+		_watch_t -= dt
+		if _watch_t <= 0.0:
+			_watch_t = 5.0
+			var mt := FileAccess.get_modified_time(watch_path)
+			if mt != 0 and mt != _watch_mtime:
+				Net.log_line("%s changed: restarting the manager on the new content. Running lobbies keep going." % watch_path)
+				get_tree().quit(3)
 	_reap_t -= dt
 	if _reap_t <= 0.0:
 		_reap_t = 1.0
@@ -72,12 +120,18 @@ func _send(p: PacketPeerUDP, d: Dictionary) -> void:
 func _handle(p: PacketPeerUDP, msg: Dictionary) -> void:
 	match str(msg.get("op", "")):
 		"list":
-			_send(p, {"op": "rooms", "rooms": _room_list(), "full": _live_count() >= max_rooms})
+			_send(p, {"op": "rooms", "rooms": _room_list(), "full": _live_count() >= max_rooms, "content": content_info})
 		"create":
 			_create(p, msg)
 		"beat":
 			var rp := int(msg.get("port", 0))
-			if rooms.has(rp) and p.get_packet_ip() in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]:
+			var local := p.get_packet_ip() in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
+			if local and not rooms.has(rp) and rp >= port_lo and rp <= port_hi:
+				# A room that outlived a manager restart: adopt it so its port isn't handed out twice.
+				rooms[rp] = {"name": str(msg.get("name", "Room")), "pid": -1, "locked": bool(msg.get("locked", false)), "players": 0,
+					"max": 12, "mode": "", "last_beat": _clock, "started": _clock, "ready": false, "nonce": ""}
+				Net.log_line("Adopted running room '%s' on port %d" % [rooms[rp].name, rp])
+			if rooms.has(rp) and local:
 				var r: Dictionary = rooms[rp]
 				if not r.ready:
 					Net.log_line("Room '%s' is up on port %d" % [r.name, rp])
@@ -86,6 +140,7 @@ func _handle(p: PacketPeerUDP, msg: Dictionary) -> void:
 				r.players = int(msg.get("players", 0))
 				r.max = int(msg.get("max", 12))
 				r.mode = str(msg.get("mode", ""))
+				r.version = str(msg.get("version", ""))
 
 
 func _room_list() -> Array:
@@ -93,7 +148,8 @@ func _room_list() -> Array:
 	for rp in rooms:
 		var r: Dictionary = rooms[rp]
 		if r.ready:
-			out.append({"name": r.name, "port": rp, "players": r.players, "max": r.max, "mode": r.mode, "locked": r.locked})
+			out.append({"name": r.name, "port": rp, "players": r.players, "max": r.max, "mode": r.mode, "locked": r.locked,
+				"version": r.get("version", "")})
 	out.sort_custom(func(a, b): return a.name.naturalnocasecmp_to(b.name) < 0)
 	return out
 
@@ -137,9 +193,11 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 		return
 	var pw := str(msg.get("pass", "")).substr(0, 32)
 	var args := PackedStringArray(["--headless"])
-	if OS.has_feature("editor"):
+	if content_path != "":
+		args.append_array(["--main-pack", content_path])
+	elif OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	args.append_array(["--", "--server", "--port=%d" % rp, "--room=%s" % rname, "--idle-exit=%d" % idle_exit, "--dir-port=%d" % port])
+	args.append_array(["--", "--no-patch", "--server", "--port=%d" % rp, "--room=%s" % rname, "--idle-exit=%d" % idle_exit, "--dir-port=%d" % port])
 	if pw != "":
 		args.append("--pass=%s" % pw)
 	var pid := OS.create_process(OS.get_executable_path(), args)
@@ -152,24 +210,56 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 	_send(p, {"op": "starting"})
 
 
+## Tiny HTTP server: GET /content.pck and GET /version. Enough for game updates; put NPM in front for HTTPS.
+func _http_tick() -> void:
+	while http.is_listening() and http.is_connection_available():
+		http_conns.append([http.take_connection(), "", _clock])
+	var keep: Array = []
+	for c in http_conns:
+		var s: StreamPeerTCP = c[0]
+		s.poll()
+		if s.get_status() != StreamPeerTCP.STATUS_CONNECTED or _clock - float(c[2]) > 20.0:
+			continue
+		var n := s.get_available_bytes()
+		if n > 0:
+			c[1] += s.get_utf8_string(n)
+		if c[1].contains("\r\n\r\n"):
+			var path: String = c[1].get_slice("\r\n", 0).get_slice(" ", 1)
+			if path == "/content.pck" and not content_bytes.is_empty():
+				s.put_data(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % content_bytes.size()).to_utf8_buffer())
+				s.put_data(content_bytes)
+			elif path == "/version":
+				var body := JSON.stringify(content_info).to_utf8_buffer()
+				s.put_data(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % body.size()).to_utf8_buffer())
+				s.put_data(body)
+			else:
+				s.put_data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_utf8_buffer())
+			s.disconnect_from_host()
+			continue
+		keep.append(c)
+	http_conns = keep
+
+
 func _reap() -> void:
 	for rp in rooms.keys():
 		var r: Dictionary = rooms[rp]
 		var why := ""
-		if not OS.is_process_running(r.pid):
+		if r.pid > 0 and not OS.is_process_running(r.pid):
 			why = "closed"
 		elif r.ready and _clock - float(r.last_beat) > BEAT_TIMEOUT:
 			why = "stopped responding"
 		elif not r.ready and _clock - float(r.started) > START_TIMEOUT:
 			why = "never started"
 		if why != "":
-			if OS.is_process_running(r.pid):
+			if r.pid > 0 and OS.is_process_running(r.pid):
 				OS.kill(r.pid)
 			Net.log_line("Room '%s' (port %d) %s" % [r.name, rp, why])
 			rooms.erase(rp)
 
 
 func _exit_tree() -> void:
+	if watch_path != "":
+		return   # restarting for an update: leave the lobbies running, the next manager adopts them
 	for rp in rooms:
-		if OS.is_process_running(rooms[rp].pid):
+		if rooms[rp].pid > 0 and OS.is_process_running(rooms[rp].pid):
 			OS.kill(rooms[rp].pid)
