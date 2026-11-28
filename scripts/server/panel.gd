@@ -11,7 +11,7 @@ const OSTools = preload("res://scripts/server/os_tools.gd")
 const DEFAULTS := {
 	"port": 9960, "lobby_lo": 9961, "lobby_hi": 9979, "http_port": 9980, "max_rooms": 19, "idle_min": 5,
 	"auto_update": true, "repo": "captsmuckers/smuckodome", "content_url": "",
-	"start_minimized": false, "close_to_tray": true,
+	"start_minimized": false, "close_to_tray": true, "public_name": "",
 }
 const SRC_COLORS := [Color("8ecae6"), Color("b5e48c"), Color("ffafcc"), Color("ffc8a2"), Color("cdb4db"), Color("a0e7e5")]
 
@@ -46,6 +46,12 @@ var _src_color := {}
 var _filter := ""
 var _quitting := false
 var settings_ctl := {}
+var public_ip := ""
+var _ip_t := 0.0
+var _ip_req: HTTPRequest = null
+var _ip_try := 0
+var stat_public: Label
+const IP_SERVICES := ["https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip"]
 
 
 func _ready() -> void:
@@ -314,9 +320,12 @@ func _dashboard() -> Control:
 			stat_update.text = "checking..."
 			dir.check_update_now())
 	c3[1].add_child(ub)
-	var c4 := _stat_card(row, "ADDRESS ON YOUR NETWORK")
+	var c4 := _stat_card(row, "ADDRESS")
 	stat_addr = c4[0]
-	stat_addr.add_theme_font_size_override("font_size", 24)
+	stat_addr.add_theme_font_size_override("font_size", 22)
+	stat_public = _big_label("", 15, UI.INK)
+	stat_public.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c4[1].add_child(stat_public)
 	stat_uptime = _small(c4[1], "", 12)
 	# lobbies | log
 	var split := HSplitContainer.new()
@@ -402,6 +411,7 @@ func _settings() -> Control:
 	settings_ctl["auto_update"] = _check(v, "Install new versions from GitHub when the server starts", "auto_update")
 	settings_ctl["repo"] = _text_row(v, "GitHub repo", "repo", "owner/name")
 	settings_ctl["content_url"] = _text_row(v, "Public download URL (optional)", "content_url", "https://your.domain/content.pck  (e.g. behind Nginx Proxy Manager)")
+	settings_ctl["public_name"] = _text_row(v, "Public name friends use (optional)", "public_name", "e.g. smuckodome.yourdomain.com  (shown on the dashboard and checked)")
 
 	v.add_child(_caption("PORTS AND LIMITS"))
 	var g := GridContainer.new()
@@ -468,6 +478,11 @@ func _save_settings() -> void:
 # ------------------------------------------------------------------ refresh
 
 func _process(dt: float) -> void:
+	_ip_t -= dt
+	if _ip_t <= 0.0 and _ip_req == null:
+		_ip_t = 1800.0
+		_ip_try = 0
+		_fetch_public_ip()
 	_tick -= dt
 	if _tick <= 0.0:
 		_tick = 1.0
@@ -490,7 +505,12 @@ func _refresh() -> void:
 	if dir:
 		stat_update.text = dir.update_status if dir.update_status != "" else ("auto-update on" if dir.update_repo != "" else "auto-update off")
 	var lan: Array = OSTools.lan_addresses()
-	stat_addr.text = "%s:%d" % [lan[0] if not lan.is_empty() else "this PC", int(_opt("port"))]
+	stat_addr.text = "LAN  %s" % (lan[0] if not lan.is_empty() else "?")
+	var pub := "Internet  " + (public_ip if public_ip != "" else "checking...")
+	var pname := str(_opt("public_name")).strip_edges()
+	if pname != "":
+		pub += "\n%s %s" % [pname, _name_check(pname)]
+	stat_public.text = pub
 	if dir:
 		var up := int(Time.get_unix_time_from_system() - dir.started_at)
 		stat_uptime.text = "up %s  ·  %d update download%s served" % [_dur(up), dir.downloads, "" if dir.downloads == 1 else "s"]
@@ -518,6 +538,49 @@ func _refresh() -> void:
 			log_filter.add_item(w)
 		var idx := want.find(keep)
 		log_filter.select(idx if idx >= 0 else 0)
+
+
+## The internet-facing address, from a "what's my IP" service (tries a few in turn).
+func _fetch_public_ip() -> void:
+	if _ip_try >= IP_SERVICES.size():
+		_ip_req = null
+		return
+	_ip_req = HTTPRequest.new()
+	_ip_req.timeout = 10.0
+	add_child(_ip_req)
+	_ip_req.request_completed.connect(func(result, code, _h, body):
+		_ip_req.queue_free()
+		_ip_req = null
+		var ip: String = (body as PackedByteArray).get_string_from_utf8().strip_edges()
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200 and ip.is_valid_ip_address():
+			if ip != public_ip:
+				Net.log_line("Public IP: " + ip)
+			public_ip = ip
+			_resolved.clear()
+			_dirty = true
+		else:
+			_ip_try += 1
+			_fetch_public_ip())
+	if _ip_req.request(IP_SERVICES[_ip_try], PackedStringArray(["User-Agent: SmuckoDome-server"])) != OK:
+		_ip_req.queue_free()
+		_ip_req = null
+
+
+var _resolved := {}
+
+
+## Does the public name point at this connection? (cached; a DNS lookup can take a moment)
+func _name_check(pname: String) -> String:
+	if public_ip == "":
+		return ""
+	if not _resolved.has(pname):
+		_resolved[pname] = Net.resolve(pname)
+	var got: String = _resolved[pname]
+	if got == "":
+		return "(doesn't resolve yet)"
+	if got == public_ip:
+		return "(points here)"
+	return "(points to %s, not here!)" % got
 
 
 func _rebuild_rooms(rooms: Dictionary) -> void:
