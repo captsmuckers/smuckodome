@@ -30,7 +30,9 @@ Live on GitHub. Restart start-server.bat on the server to pull it. Friends' game
   Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams).
 - Fixes: Hot Tub vote picture (no RED DRIVER banner, shows the tubs); 4 add-on games showed "MODE" instead of
   their name on the HUD; round results were shown twice.
-- In progress: text + voice chat (push-to-talk, proximity, team voice), 2 new Hot Tub tracks.
+- Hot Tub Rally now has 3 courses that rotate each match: Maple Hill Drive (stuck spots fixed), Storm Drain Run
+  (creek with a jump, a ramp/pipe split and banked hairpins), The Back Nine (golf course: sand traps, pond, carts).
+- In progress: text + voice chat (push-to-talk, proximity, team voice), voice effects, a "Watch bots" spectator mode.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
