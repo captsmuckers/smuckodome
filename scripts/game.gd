@@ -8,6 +8,7 @@ const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
+const Lighting = preload("res://scripts/lighting.gd")
 var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
@@ -76,28 +77,8 @@ func _ready() -> void:
 
 
 func _setup_view() -> void:
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.52, 0.92)
-	sm.sky_horizon_color = Color(0.75, 0.85, 1.0)
-	sm.ground_horizon_color = Color(0.75, 0.85, 1.0)
-	sm.ground_bottom_color = Color(0.3, 0.35, 0.3)
-	sky.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.shadow_enabled = true
-	sun.add_to_group("sun")
-	sun.light_energy = 1.1
-	add_child(sun)
+	# Sky, sun, ambient, fog, AO and colour grade: scripts/lighting.gd (quality from Settings > Video).
+	Lighting.setup(self)
 	rig = CameraRig.new()
 	rig.game = self
 	add_child(rig)
@@ -154,6 +135,7 @@ func _c_load_mode(id: String) -> void:
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
+	Lighting.for_mode(get_tree(), id, mode)
 	if rig != null:
 		rig.reset_for(mode)
 	Audio.music("lobby" if id == "lobby" else "round")

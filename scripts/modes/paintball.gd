@@ -1310,7 +1310,7 @@ func _c_state(st: Dictionary, w: Vector3, rain: bool, sprk: float, heads: Array)
 	if _rain:
 		_rain.emitting = rain
 		for l in get_tree().get_nodes_in_group("sun"):
-			l.light_energy = 0.45 if rain else 1.1
+			l.light_energy = float(l.get_meta("base_energy", 1.1)) * (0.4 if rain else 1.0)
 	if _leaves:
 		_leaves.emitting = w.length() > 0.1
 		if w.length() > 0.1:
