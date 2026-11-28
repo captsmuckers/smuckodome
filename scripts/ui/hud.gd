@@ -17,6 +17,7 @@ var _intro_id := ""
 var _intro_manual := false
 var _prompt: Label
 var _tab_card := false
+var _intro_from_server := false
 var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--screenshot"))
 const Looks = preload("res://scripts/looks.gd")
 var _picker: Control
@@ -420,10 +421,15 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 func set_hud(h: Dictionary) -> void:
 	if h.has("intro"):
 		var it: Dictionary = h.intro
+		_intro_from_server = true
+		_tab_card = false
 		_show_intro(str(it.id), str(h.get("title", "")))
 		_intro_foot.text = "Starting in %d   ·   Ready %d/%d  (press %s to skip)" % [it.t, it.ready, it.total, key_of("jump")]
-	elif _intro.visible and not _intro_manual:
-		_intro.visible = false
+	elif _intro_from_server:
+		# the pre-round card just ended (Tab / pause-menu cards don't count)
+		_intro_from_server = false
+		if not _tab_card and not _intro_manual:
+			_intro.visible = false
 		Audio.ui("round_start")
 	_title.text = h.get("title", "")
 	var t: float = h.get("timer", -1.0)
@@ -461,7 +467,7 @@ func _process(dt: float) -> void:
 	_picker_tick()
 	# Hold Tab / Back: the how-to-play card for this game.
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
-	if tab and not _intro.visible:
+	if tab and not _intro.visible and not _intro_from_server:
 		var g = get_node_or_null("/root/Main/Game")
 		if g != null and g.mode != null:
 			_intro_id = ""
