@@ -15,6 +15,26 @@ const SUIT_NAME := ["clubs", "diamonds", "hearts", "spades"]
 const CATS := ["High card", "Pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
 
 
+const ATLAS := "res://games/poker/cards.png"
+static var _atlas: Texture2D = null
+
+
+## The card atlas. Content updates ship the raw .png without Godot's import, so if the imported
+## texture isn't there (or won't load) read the PNG ourselves.
+static func atlas() -> Texture2D:
+	if _atlas != null:
+		return _atlas
+	if ResourceLoader.exists(ATLAS):
+		_atlas = load(ATLAS) as Texture2D
+	if _atlas == null:
+		var buf := FileAccess.get_file_as_bytes(ATLAS)
+		var img := Image.new()
+		if buf.size() > 0 and img.load_png_from_buffer(buf) == OK:
+			img.generate_mipmaps()
+			_atlas = ImageTexture.create_from_image(img)
+	return _atlas
+
+
 static func rank(c: int) -> int:
 	return c / 4
 
