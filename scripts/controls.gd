@@ -27,11 +27,14 @@ const DEFAULTS := {
 	"look_up": ["Look up", [], ["a:%d:-1" % JOY_AXIS_RIGHT_Y]],
 	"look_down": ["Look down", [], ["a:%d:1" % JOY_AXIS_RIGHT_Y]],
 	"menu": ["Pause menu", ["k:%d" % KEY_ESCAPE], ["b:%d" % JOY_BUTTON_START]],
+	"chat": ["Text chat (Tab: All / Team)", ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], []],
+	"chat_team": ["Team chat", ["k:%d" % KEY_Y], []],
+	"voice_ptt": ["Push to talk (voice)", ["k:%d" % KEY_T], []],
 }
 ## The old layout's saved bindings (E grab / F slap / Q use) are dropped once: the scheme changed.
 const SCHEME := 2
 const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "rotate", "sprint", "brake", "vote", "scores",
-	"zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu"]
+	"zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt"]
 
 
 ## Which device the player touched last, so prompts show the right buttons.

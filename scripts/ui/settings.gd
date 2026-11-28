@@ -56,7 +56,7 @@ func _ready() -> void:
 	t.add_theme_font_size_override("font_size", 30)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(t)
-	for p in ["Video", "Audio", "Controls", "Profile"]:
+	for p in ["Video", "Audio", "Voice", "Controls", "Profile"]:
 		var b := Button.new()
 		b.text = p
 		b.pressed.connect(_show.bind(p))
@@ -72,6 +72,8 @@ func _ready() -> void:
 	v.add_child(stack)
 	pages["Video"] = _video()
 	pages["Audio"] = _audio()
+	pages["Voice"] = load("res://scripts/ui/voice_settings.gd").new()   # voice + text chat
+	pages["Voice"].settings = self
 	pages["Controls"] = _controls()
 	pages["Profile"] = _profile()
 	for k in pages:
