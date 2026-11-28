@@ -34,13 +34,13 @@ const CARDS := {
 		"team": "Co-op",
 	},
 	"bombs": {
-		"goal": "Bombs are falling on a birthday party. Dunk them in the pool before they blow.",
+		"goal": "Bombs are raining on a birthday party. Keep the PARTY meter up for 2 minutes: dunk them in the POOL.",
 		"how": [
-			"Hold {grab} to pick up a bomb. {slap} throws it where the camera aims (look up to lob).",
-			"A bomb burns your hands after a couple of seconds. Pass it along!",
-			"The big MEGA BOMB near the end needs two carriers.",
+			"Hold {grab} to pick up a bomb, {slap} throws it where the camera aims. Look up to lob farther. Long lobs = SWISH bonus.",
+			"Hot hands: after 2 s it burns, so throw or pass. STICKY bombs ride your head: bump a friend or cannonball into the pool.",
+			"Splitters burst into 3, balloon bombs float (jump + grab), the MEGA bomb needs two. Blasts near guests and the house hurt most.",
 		],
-		"tip": "Passing a bomb to someone who isn't looking is technically teamwork.",
+		"tip": "The guests are NOT helping. The kid steals bombs (tag them), Uncle Rick dances into you, the Clown throws pies, Aunt Deb hugs.",
 		"team": "Co-op",
 	},
 	"derby": {

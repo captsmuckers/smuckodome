@@ -11,9 +11,10 @@ mode_of() {
     vote) echo lobby ;;
     movers|movers_ride) echo moving ;;
     siege|siege_solo|siege_ride) echo siege ;;
+    bombs|bombs_guests|bombs_crowd|bombs_solo) echo bombs ;;
     *) echo lab ;;
   esac
 }
-for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug siege siege_solo siege_ride movers movers_ride}; do
+for s in ${@:-turn carry_box carry_cake carry_couch slap throw drive tape hose hose_up bridge bridge_cantilever bridge_idle tub tub_crew tug siege siege_solo siege_ride movers movers_ride bombs bombs_guests bombs_solo bombs_crowd}; do
   timeout 90 godot --headless --path . --fixed-fps 60 -- --host --port="${LAB_PORT:-7799}" --name=Lab --mode="$(mode_of "$s")" --lab="$s" 2>&1 | grep -E "^LAB|SCRIPT ERROR|ERROR:" | grep -v "Jolt"
 done

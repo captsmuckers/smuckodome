@@ -53,10 +53,13 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Awards:** survivors, the heckler with the most pie hits.
 
 ### 3. Bomb Squad (throw/dunk, co-op)
-- **Goal:** bombs keep dropping into a backyard birthday party. Throw them into the pool before they blow up. Blasts launch guests and damage the house.
-- **Needs two:** a bomb burns your hands after 2 s, so long trips need a pass chain. The late-game MEGA BOMB needs two people to carry.
-- **Messing with friends:** pass the bomb to a friend who isn't looking. Blasts throw players into the pool.
-- **Awards:** most dunks, and who launched the most guests.
+- **Goal:** bombs keep dropping into a backyard birthday party. A **PARTY meter** (top-left, 100%) is the whole game: survive 2 minutes with it above 0. Blasts on the deck drain it (base 5), more for every guest launched (+3) and a lot near the house (up to +12). Dunks top it up (+2, +3 more for a **SWISH**: a lob from 6 m or farther). Meter at 0 = PARTY OVER, the round ends early. Solo drains are 20% gentler.
+- **Escalation:** normal bombs only for the first 20 s, then **STICKY** (sticks to your head when you touch it; bump or slap a friend to pass it, or cannonball into the pool with it), at 40 s **SPLITTER** (bursts into 3 short-fuse minis), at 55 s **BALLOON** (floats toward the house above standing reach: jump and grab it to pop it into a normal bomb), the **MEGA BOMB** at 1:15 (70 kg, two carriers), and a bomb shower in the last 25 s. Each new kind is announced the first time it shows up.
+- **Saboteur guests** (from 14 s, more often and two at a time after 50 s; each one telegraphs with a label over their head, a puff and an announcement, and they pick on whoever is holding a bomb): **Birthday Kid** grabs a loose bomb and runs off with it over their head (get within reach to tag them and it drops). **Uncle Rick** spins on the spot, then dance-charges you and knocks you over. **The Clown** lobs two pies at you (a hit knocks you down). **Aunt Deb** walks up and hugs you in place for 2.5 s (still holding a bomb? throw it to a friend). Neighbor Gary just mills about in the way.
+- **Needs two:** hot hands (a bomb burns after 2 s) means pass chains for long trips, sticky bombs only leave you by being passed, hugs need a friend to throw to, and the MEGA bomb needs two carriers.
+- **Skill:** throws follow the camera (look up to lob farther; from the edge of the deck the pool needs a real arc).
+- **Awards:** Pool MVP (dunks), Longest lob, Launched the most guests (shame), the Clown's favourite target (shame). Win = "Party saved" for everyone.
+- **Lab:** `bombs` (sticky grab/pass/cannonball, aimed SWISH lob, splitter, balloon pop, house+guest drain), `bombs_guests` (each saboteur lands on the host), `bombs_solo` / `bombs_crowd` (full round with 1 or 4 random players: idle teams lose around 1:10-1:40). `bombs_show` sets up a busy moment for `--screenshot`.
 
 ### 4. Cart Derby (ram, free-for-all), built
 - **Goal:** last cart rolling.
@@ -118,7 +121,7 @@ On-screen prompts always show what you can do right now, with the device you las
 Per game:
 - **Moving Day**: carry; you face where you aim while carrying, so you can walk sideways through doors.
 - **Elevator**: balance; camera starts high (-40°) to see the whole platform. Pies are aimed throws.
-- **Bomb Squad**: aimed throws into the pool (look up to lob).
+- **Bomb Squad**: aimed throws into the pool (look up to lob); sticky bombs pass by bumping a friend.
 - **Cart Derby / lobby rides**: car controls: W/S or RT/LT gas/brake, A/D or stick steer, Space boost, right click ram; chase camera.
 - **Hot Tub Rally**: driver uses car controls (S brakes on the hill); crew paddles with left click / RT, together for the bonus.
 - **Duct Tape Bridge**: carry + E to tape what it's touching, E on taped junk to rip.
