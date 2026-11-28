@@ -42,7 +42,7 @@ func _walk(dir: String, out: Array) -> void:
 		return
 	d.include_hidden = false
 	for sub in d.get_directories():
-		if not SKIP_DIRS.has(sub):
+		if not (dir == "res://" and SKIP_DIRS.has(sub)):   # top-level only (scripts/server is game code)
 			_walk(dir.path_join(sub), out)
 	for fn in d.get_files():
 		if fn.ends_with(".gd") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":

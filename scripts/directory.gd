@@ -19,7 +19,11 @@ extends Node
 ##                                                            <- {"op":"error","msg":s}
 ##   room   -> {"op":"beat","port":n,"name":s,"players":n,"max":n,"mode":s,"locked":bool}
 
+signal changed               # rooms / counts / status changed (the server GUI listens)
+signal log_added(source: String, line: String)
+
 const PROTO := 1
+const LOG_KEEP := 3000
 const BEAT_TIMEOUT := 15.0
 const START_TIMEOUT := 30.0
 const PEER_TIMEOUT := 30.0
@@ -46,9 +50,42 @@ var _update_t := 1.0
 var _upd_req: HTTPRequest = null
 var _watch_mtime := 0
 var _watch_t := 0.0
+# for the server GUI
+var logs: Array = []          # [time, source, line]
+var log_file: FileAccess = null
+var downloads := 0
+var update_status := ""
+var on_restart := Callable()  # GUI: restart the app instead of quitting for the start script
+var started_at := 0.0
+
+
+## Every manager line (and every lobby's, see "log" below) lands here.
+func add_log(source: String, line: String) -> void:
+	var t := Time.get_time_string_from_system()
+	logs.append([t, source, line])
+	if logs.size() > LOG_KEEP:
+		logs = logs.slice(logs.size() - LOG_KEEP)
+	if log_file != null:
+		log_file.store_line("[%s] %-14s %s" % [t, source, line])
+		log_file.flush()
+	log_added.emit(source, line)
+
+
+func _on_net_log(line: String) -> void:
+	add_log("manager", line.substr(line.find("] ") + 2) if line.begins_with("[") else line)
 
 
 func setup(opts: Dictionary) -> Error:
+	started_at = Time.get_unix_time_from_system()
+	if not Net.logged.is_connected(_on_net_log):
+		Net.logged.connect(_on_net_log)
+	if opts.has("log-file"):
+		var lf := str(opts["log-file"])
+		if FileAccess.file_exists(lf) and FileAccess.open(lf, FileAccess.READ).get_length() > 5_000_000:
+			DirAccess.rename_absolute(lf, lf + ".old")
+		log_file = FileAccess.open(lf, FileAccess.READ_WRITE) if FileAccess.file_exists(lf) else FileAccess.open(lf, FileAccess.WRITE)
+		if log_file != null:
+			log_file.seek_end()
 	port = int(opts.get("port", port))
 	if opts.has("rooms"):
 		var r := str(opts["rooms"]).split("-")
@@ -122,7 +159,7 @@ func _process(dt: float) -> void:
 			var mt := FileAccess.get_modified_time(watch_path)
 			if mt != 0 and mt != _watch_mtime:
 				Net.log_line("%s changed: restarting the manager on the new content. Running lobbies keep going." % watch_path)
-				get_tree().quit(3)
+				restart()
 	_reap_t -= dt
 	if _reap_t <= 0.0:
 		_reap_t = 1.0
@@ -146,7 +183,7 @@ func _handle(p: PacketPeerUDP, msg: Dictionary) -> void:
 			if local and not rooms.has(rp) and rp >= port_lo and rp <= port_hi:
 				# A room that outlived a manager restart: adopt it so its port isn't handed out twice.
 				rooms[rp] = {"name": str(msg.get("name", "Room")), "pid": -1, "locked": bool(msg.get("locked", false)), "players": 0,
-					"max": 12, "mode": "", "last_beat": _clock, "started": _clock, "ready": false, "nonce": ""}
+					"max": 12, "mode": "", "last_beat": _clock, "started": _clock, "ready": false, "nonce": "", "names": []}
 				Net.log_line("Adopted running room '%s' on port %d" % [rooms[rp].name, rp])
 			if rooms.has(rp) and local:
 				var r: Dictionary = rooms[rp]
@@ -157,7 +194,15 @@ func _handle(p: PacketPeerUDP, msg: Dictionary) -> void:
 				r.players = int(msg.get("players", 0))
 				r.max = int(msg.get("max", 12))
 				r.mode = str(msg.get("mode", ""))
+				r.names = msg.get("names", [])
 				r.version = str(msg.get("version", ""))
+				if r.get("closing", false):
+					_send(p, {"op": "close"})
+				changed.emit()
+		"log":
+			var lp := int(msg.get("port", 0))
+			if rooms.has(lp) and p.get_packet_ip() in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]:
+				add_log(str(rooms[lp].name), str(msg.get("line", "")))
 
 
 func _room_list() -> Array:
@@ -221,8 +266,9 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 		_send(p, {"op": "error", "msg": "Could not start the lobby process."})
 		return
 	rooms[rp] = {"name": rname, "pid": pid, "locked": pw != "", "players": 0, "max": 12, "mode": "starting",
-		"last_beat": _clock, "started": _clock, "ready": false, "nonce": nonce}
+		"last_beat": _clock, "started": _clock, "ready": false, "nonce": nonce, "names": []}
 	Net.log_line("Starting room '%s' on port %d (pid %d)%s" % [rname, rp, pid, " [password]" if pw != "" else ""])
+	changed.emit()
 	_send(p, {"op": "starting"})
 
 
@@ -242,6 +288,8 @@ func _http_tick() -> void:
 		if c[1].contains("\r\n\r\n"):
 			var path: String = c[1].get_slice("\r\n", 0).get_slice(" ", 1)
 			if path == "/content.pck" and not content_bytes.is_empty():
+				downloads += 1
+				changed.emit()
 				s.put_data(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % content_bytes.size()).to_utf8_buffer())
 				s.put_data(content_bytes)
 			elif path == "/version":
@@ -298,7 +346,15 @@ func _check_update() -> void:
 		_update_done("couldn't start the update check (%s)" % error_string(err))
 
 
+## The server GUI's "Check for updates" button.
+func check_update_now() -> void:
+	if update_repo != "" and _upd_req == null:
+		_check_update()
+
+
 func _update_done(msg: String) -> void:
+	update_status = msg if msg != "" else "up to date (%s)" % Boot.content_version()
+	changed.emit()
 	if msg != "":
 		Net.log_line("Update check: " + msg)
 	if is_instance_valid(_upd_req):
@@ -385,6 +441,41 @@ func _reap() -> void:
 				OS.kill(r.pid)
 			Net.log_line("Room '%s' (port %d) %s" % [r.name, rp, why])
 			rooms.erase(rp)
+			changed.emit()
+
+
+## Ask a lobby to shut down (works for adopted lobbies too: the request rides on the heartbeat reply).
+func close_room(rp: int) -> void:
+	if not rooms.has(rp):
+		return
+	var r: Dictionary = rooms[rp]
+	r.closing = true
+	Net.log_line("Closing lobby '%s' (port %d)" % [r.name, rp])
+	if r.pid > 0:
+		get_tree().create_timer(4.0).timeout.connect(func():
+			if rooms.has(rp) and r.pid > 0 and OS.is_process_running(r.pid):
+				OS.kill(r.pid))
+
+
+func stop_all() -> void:
+	for rp in rooms.keys():
+		close_room(rp)
+		if rooms[rp].pid > 0 and OS.is_process_running(rooms[rp].pid):
+			OS.kill(rooms[rp].pid)
+
+
+func player_count() -> int:
+	var n := 0
+	for rp in rooms:
+		n += int(rooms[rp].players)
+	return n
+
+
+func restart() -> void:
+	if on_restart.is_valid():
+		on_restart.call()
+	else:
+		get_tree().quit(3)   # the start script relaunches us
 
 
 func _exit_tree() -> void:

@@ -8,6 +8,7 @@ extends Node
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s
+## Server app with a window (dashboard, logs, settings, tray): --server-gui (built in to "SmuckoDome Server.exe")
 ## Room manager (the always-on server; see directory.gd):
 ##   --directory [--port=9960] [--rooms=9961-9979] [--max-rooms=19] [--idle-exit=300]
 ## Room servers get --room=NAME --pass=X --idle-exit=S --dir-port=P from the manager.
@@ -21,6 +22,7 @@ const GameScript = preload("res://scripts/game.gd")
 const MenuScript = preload("res://scripts/ui/menu.gd")
 const DirectoryScript = preload("res://scripts/directory.gd")
 const BrowserScript = preload("res://scripts/browser.gd")
+const ServerPanel = preload("res://scripts/server/panel.gd")
 
 var menu: Control = null
 var game: Node = null
@@ -40,6 +42,13 @@ func _ready() -> void:
 	if opts.has("name"):
 		Net.local_name = str(opts["name"])
 	Net.local_pass = str(opts.get("pass", ""))
+	var headless_role: bool = opts.has("server") or opts.has("directory") or opts.has("browse") or opts.has("host") or opts.has("join")
+	if opts.has("server-gui") or (OS.has_feature("server_gui") and not headless_role):
+		# "SmuckoDome Server.exe": the room manager with a window.
+		add_child(ServerPanel.new())
+		if opts.has("screenshot"):
+			_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
+		return
 	if opts.has("directory"):
 		var d := DirectoryScript.new()
 		d.name = "Directory"

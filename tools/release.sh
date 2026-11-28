@@ -3,6 +3,7 @@
 #   server/          Windows server folder (exe + content.pck + start/stop/firewall scripts)
 #   client/windows/  SmuckoDome.exe for friends
 #   client/linux/    SmuckoDome.x86_64 for friends
+#   server-linux/    the server app for Linux (same as the Windows one)
 # The exes carry this release's content version, so a fresh install doesn't need to update straight away.
 #   tools/release.sh [version]     (default: next patch + -dev.<commit>; tools/publish.sh passes the real one)
 set -e
@@ -16,9 +17,14 @@ trap 'rm -f version.txt' EXIT
 godot --headless --path . -s tools/pack.gd -- --out="$OUT/server/content.pck" --version="$V" 2>&1 | grep -E "Packed|ERROR"
 godot --headless --path . --export-release "Windows" "$OUT/server/SmuckoDome.exe" 2>&1 | grep -E "ERROR|error" || true
 godot --headless --path . --export-release "Linux" "$OUT/client/linux/SmuckoDome.x86_64" 2>&1 | grep -E "ERROR|error" || true
-cp "$OUT/server/SmuckoDome.exe" "$OUT/client/windows/"
+godot --headless --path . --export-release "Windows Server" "$OUT/server/SmuckoDome Server.exe" 2>&1 | grep -E "ERROR|error" || true
+mkdir -p "$OUT/server-linux"
+godot --headless --path . --export-release "Linux Server" "$OUT/server-linux/SmuckoDomeServer.x86_64" 2>&1 | grep -E "ERROR|error" || true
+cp "$OUT/server/content.pck" "$OUT/server-linux/content.pck"
+mv "$OUT/server/SmuckoDome.exe" "$OUT/client/windows/"
+rm -f "$OUT/server/SmuckoDome.console.exe"   # the server app's own console wrapper replaces it
 cp server/windows/* "$OUT/server/"
-for f in "$OUT/server/SmuckoDome.exe" "$OUT/server/SmuckoDome.console.exe" "$OUT/client/linux/SmuckoDome.x86_64" "$OUT/server/content.pck"; do
+for f in "$OUT/server/SmuckoDome Server.exe" "$OUT/server/SmuckoDome Server.console.exe" "$OUT/server-linux/SmuckoDomeServer.x86_64" "$OUT/client/windows/SmuckoDome.exe" "$OUT/client/linux/SmuckoDome.x86_64" "$OUT/server/content.pck"; do
   [ -f "$f" ] || { echo "MISSING $f"; exit 1; }
 done
 ls -la "$OUT/server" "$OUT/client/windows" "$OUT/client/linux" | grep -v "^total"

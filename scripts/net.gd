@@ -7,6 +7,7 @@ signal failed(msg: String)
 signal player_joined(id: int)
 signal player_left(id: int)
 signal players_updated
+signal logged(line: String)
 
 const DEFAULT_PORT := 9960
 const MAX_PLAYERS := 12
@@ -100,8 +101,18 @@ func _process(dt: float) -> void:
 			var mode_title := "LOBBY"
 			if g != null and g.mode != null:
 				mode_title = g.mode.title
-			_beat.put_packet(JSON.stringify({"op": "beat", "port": _port, "name": room_name, "players": players.size(),
-				"max": MAX_PLAYERS, "mode": mode_title, "locked": room_pass != "", "version": Boot.content_version()}).to_utf8_buffer())
+			var names: Array = []
+			for pid in players:
+				names.append(players[pid].name)
+			_dir_send({"op": "beat", "port": _port, "name": room_name, "players": players.size(), "names": names,
+				"max": MAX_PLAYERS, "mode": mode_title, "locked": room_pass != "", "version": Boot.content_version()})
+		# The manager answers heartbeats; it may ask us to close (the server GUI's "Close lobby").
+		while _beat.get_available_packet_count() > 0:
+			var msg = JSON.parse_string(_beat.get_packet().get_string_from_utf8())
+			if msg is Dictionary and msg.get("op", "") == "close":
+				log_line("Closed by the server admin.")
+				get_tree().quit()
+				return
 
 
 var _port := 0
@@ -270,4 +281,14 @@ func board_text() -> String:
 
 
 func log_line(s: String) -> void:
-	print("[%s] %s" % [Time.get_time_string_from_system(), s])
+	var line := "[%s] %s" % [Time.get_time_string_from_system(), s]
+	print(line)
+	logged.emit(line)
+	if dedicated and dir_port > 0 and _port > 0:
+		_dir_send({"op": "log", "port": _port, "line": s})   # shows up in the server GUI
+
+
+func _dir_send(d: Dictionary) -> void:
+	if not _beat.is_socket_connected():
+		_beat.connect_to_host("127.0.0.1", dir_port)
+	_beat.put_packet(JSON.stringify(d).to_utf8_buffer())

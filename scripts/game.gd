@@ -363,7 +363,8 @@ func _process(dt: float) -> void:
 	if cam == null or mode == null:
 		return
 	var focus: Vector3 = mode.cam_focus
-	if not mode.cam_fixed:
+	var mp := multiplayer.multiplayer_peer
+	if not mode.cam_fixed and mp != null and mp.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		var me = players_by_peer.get(multiplayer.get_unique_id())
 		if is_instance_valid(me):
 			focus = me.global_position

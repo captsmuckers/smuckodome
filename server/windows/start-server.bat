@@ -1,11 +1,12 @@
 @echo off
-rem SmuckoDome room manager. Leave this window open, or run it at startup (see README-SERVER.txt).
+rem SmuckoDome room manager WITHOUT a window (for people who prefer a console).
+rem Most people should just run "SmuckoDome Server.exe" instead: same server, with a dashboard.
 rem Friends' games talk to UDP 9960, lobbies use UDP 9961-9979, updates download over TCP 9980.
 rem Updates install themselves from GitHub (see below). Copying a newer content.pck over the old one also works.
 cd /d "%~dp0"
-set EXE=SmuckoDome.console.exe
+set EXE="SmuckoDome Server.console.exe"
 if not exist %EXE% (
-  echo Missing SmuckoDome.console.exe - copy the whole server folder from the release.
+  echo Missing "SmuckoDome Server.console.exe" - copy the whole server folder from the release.
   pause
   exit /b 1
 )

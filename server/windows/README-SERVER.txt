@@ -7,12 +7,18 @@ What runs here
   Empty lobbies close themselves after 5 minutes.
 
 One-time setup
-  0. Friends get the game from the release's client folder (SmuckoDome.exe, or the Linux build).
+  0. Friends get the game from GitHub releases (SmuckoDome.exe, or the Linux build).
      They only ever download that once; new mini-games arrive automatically.
   1. Put this folder somewhere permanent, e.g. C:\SmuckoDome
-  2. Right-click open-firewall.bat, "Run as administrator".
-  3. On the router, forward to this PC:  UDP 9960-9979  and  TCP 9980
-  4. Double-click start-server.bat.
+  2. Double-click "SmuckoDome Server.exe". It shows players, lobbies, the version and live logs.
+  3. In its Settings page:
+       - "Open ports in Windows Firewall" (Windows asks for permission once)
+       - "Start with Windows" so it comes back after a reboot (it starts minimized to the tray)
+  4. On the router, forward to this PC:  UDP 9960-9979  and  TCP 9980
+
+  Closing the window keeps the server running in the tray (change that in Settings).
+  "Stop server" (or the tray menu) shuts down the server and every lobby.
+  Prefer no window? start-server.bat runs the same server in a console instead.
 
 DNS name (e.g. gaming.yourdomain.com)
   Point an A record at your home IP. Friends type that name into the game's Server box.
@@ -26,17 +32,18 @@ DNS name (e.g. gaming.yourdomain.com)
 Updating the game
   Automatic: every time you start the server, the manager checks the latest GitHub release
   (github.com/captsmuckers/smuckodome) and installs a newer content.pck by itself.
-  So to update: close the start-server window and start it again.
+  So to update: Stop server, start it again (or reboot). "Check for updates" on the dashboard
+  does the same and restarts by itself if there's something new.
   It only ever moves forward, and checks the download against GitHub's checksum.
-  Turn it off with an empty file named no-auto-update.txt next to start-server.bat.
+  Turn it off in Settings (or, for start-server.bat, with an empty no-auto-update.txt next to it).
   By hand: copy the new content.pck over the old one (or run tools/deploy.sh from the dev machine).
   The manager restarts itself within 5 s. Lobbies already in progress finish on the old version;
   friends' games download the new version automatically the next time they open the lobby list.
 
 Start with Windows
-  Task Scheduler > Create Task > "Run whether user is logged on or not", trigger "At startup",
-  action: start-server.bat, "Start in": this folder.
+  Settings > "Start with Windows" (adds it to your Windows startup, minimized to the tray).
+  To run it even when nobody is logged in, use Task Scheduler with start-server.bat instead.
 
 Check it from another PC
-  SmuckoDome.console.exe --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
+  "SmuckoDome Server.console.exe" --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
   or open  http://gaming.yourdomain.com:9980/version  in a browser.
