@@ -14,14 +14,14 @@ const CARDS := {
 		"team": "Lobby",
 	},
 	"moving": {
-		"goal": "Get the furniture into the truck. You get paid for whatever survives.",
+		"goal": "Red vs Blue movers: load your truck, then race it across town. Paid for what's still in the back.",
 		"how": [
-			"Hold {grab} to pick things up. Heavy stuff (couch, fridge, piano) needs two people.",
-			"Walk it out to the truck at the curb. Bumps and drops cost money.",
-			"Grandma is asleep in her chair. She's coming too, gently.",
+			"LOAD: carry everything from your two-story house into your truck ({grab}). Pivot the couch through the doors together.",
+			"DRIVE: your driver races to the new houses (W/S gas/brake, A/D steer). Crew: ride in the back and hold the furniture down!",
+			"First truck to arrive gets a bonus. Grandma is worth a lot, and less every time you wake her up.",
 		],
-		"tip": "Jostle Grandma and she wakes up swinging. Blame whoever was carrying her.",
-		"team": "Co-op",
+		"tip": "The other team's house (and truck) is right across the street. Their stuff counts if it's in YOUR truck.",
+		"team": "Teams",
 	},
 	"elevator": {
 		"goal": "Ride the open elevator all the way down without falling off.",

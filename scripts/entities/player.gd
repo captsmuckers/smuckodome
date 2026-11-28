@@ -189,6 +189,11 @@ func _server_step(dt: float) -> void:
 		if (b & 16) and grab_target == null and ground != null:
 			spd *= SPRINT
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
+		# Standing on something that moves (a truck bed): move relative to it, so you ride along.
+		if ground is RigidBody3D and not ground.has_meta("is_player"):
+			var gb: RigidBody3D = ground
+			var base: Vector3 = gb.linear_velocity + gb.angular_velocity.cross(global_position - gb.global_position)
+			hv -= Vector3(base.x, 0, base.z)
 		var accel := ACCEL
 		if ground == null:
 			accel = AIR_ACCEL

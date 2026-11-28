@@ -72,6 +72,26 @@ const PRESETS := {
 			{"shape": "sphere", "radius": 0.3, "offset": Vector3(0.85, -0.3, 0.85), "color": Color(0.1, 0.1, 0.1)},
 		],
 	},
+	"movingtruck": {
+		"mass": 900.0, "speed": 8.0, "accel": 2.0, "turn": 1.25, "grip": 10.0, "ride_h": 1.0,
+		"seat": Vector3(-0.6, 1.25, -3.1),
+		"seats": [Vector3(0.6, 1.25, -3.1)],
+		"parts": [
+			{"size": Vector3(3.0, 0.25, 6.0), "offset": Vector3(0, 0.0, 1.0), "color": Color(0.85, 0.85, 0.85)},
+			{"size": Vector3(3.0, 1.7, 2.2), "offset": Vector3(0, 0.75, -3.1), "color": Color(0.95, 0.95, 0.95)},
+			{"size": Vector3(0.2, 1.1, 6.0), "offset": Vector3(-1.5, 0.65, 1.0), "color": Color(0.95, 0.95, 0.95)},
+			{"size": Vector3(0.2, 1.1, 6.0), "offset": Vector3(1.5, 0.65, 1.0), "color": Color(0.95, 0.95, 0.95)},
+			{"size": Vector3(3.0, 1.1, 0.2), "offset": Vector3(0, 0.65, -1.95), "color": Color(0.95, 0.95, 0.95)},
+			{"size": Vector3(3.0, 0.35, 0.15), "offset": Vector3(0, 0.3, 3.95), "color": Color(0.4, 0.4, 0.42)},
+			{"size": Vector3(2.8, 0.6, 0.05), "offset": Vector3(0, 1.15, -4.22), "color": Color(0.5, 0.75, 0.95), "nocol": true},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(-1.3, -0.5, -3.0), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(1.3, -0.5, -3.0), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(-1.3, -0.5, 0.6), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(1.3, -0.5, 0.6), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(-1.3, -0.5, 3.2), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.5, "offset": Vector3(1.3, -0.5, 3.2), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
 	"towtruck": {
 		"mass": 400.0, "speed": 7.0, "accel": 3.5, "turn": 1.8, "grip": 9.0, "ride_h": 0.7,
 		"seat": Vector3(0, 1.55, -0.6),
@@ -94,6 +114,7 @@ var net_sync := true
 var net_flags := 0
 
 var kind := "cart"
+var locked := false   # server: a mode can park it (Moving Day while loading)
 var driver = null
 var top_speed := 9.0
 var accel := 6.0
@@ -367,6 +388,11 @@ func _physics_process(dt: float) -> void:
 		var mv := Vector3(m.x, 0, m.y)
 		var throttle := 0.0
 		var want_yaw := 0.0
+		if locked:
+			raw = null
+			mv = Vector3.ZERO
+			b = b & ~1
+			pressed = pressed & ~1
 		if raw != null:
 			# W/S = gas / brake + reverse, A/D = steer (reversed when backing up, like a car)
 			var r: Vector2 = raw

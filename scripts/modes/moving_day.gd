@@ -1,194 +1,21 @@
 extends "res://scripts/modes/mode.gd"
-## Carry the furniture out of the house and into the truck. Paid for whatever survives.
+## MOVING DAY: rival movers. Teams.
+## LOAD: Red and Blue empty their own two-story house into their own truck (tight doors and a staircase:
+##   pivot the couch!). Steal from the other house or straight out of the other truck.
+## DRIVE: each team's driver races the truck across town to the new houses while the crew rides in the
+##   back holding the furniture down. Paid for what's still in the truck at the finish, plus a bonus for
+##   arriving first.
 
+const LOAD_TIME := 150.0
+const DRIVE_TIME := 100.0
 const FLOOR_Y := 0.5
-const TRUCK_LO := Vector3(-1.75, 0.85, 14.0)
-const TRUCK_HI := Vector3(1.75, 4.5, 21.0)
-
-var props: Array = []  # entity ids
-var total := 0
-var in_truck := 0.0
-var broken := 0
-var _scan_t := 0.0
-var _finished_early := false
-# Grandma is asleep in her recliner and must be moved too. Jostle her and she wakes up swinging.
-var grandma_id := -1
-var annoyance := 0.0
-var awake_t := 0.0
-var wakeups := 0
-var _slap_t := 0.0
-
-
-func _init() -> void:
-	cam_dist = 8.0
-	cam_pitch = -25.0
-	title = "MOVING DAY"
-	blurb = "Get everything into the truck. Paid for whatever survives.\nGrandma is asleep in the back room. She's coming too."
-	time_left = 180.0
-	spawn_center = Vector3(0, 1.3, 8.5)
-	cam_offset = Vector3(0, 12, 10)
-
-
-func build_static() -> void:
-	Build.box(self, Vector3(70, 1, 60), Vector3(0, -0.5, 5), GRASS)
-	Build.box(self, Vector3(70, 0.02, 10), Vector3(0, 0.01, 17.5), ASPHALT, Vector3.ZERO, false)
-	for c in [["car/sedan", -22.0, 90.0], ["car/suv", -14.0, -90.0], ["car/van", 16.0, 90.0], ["car/hatchback-sports", 25.0, -90.0]]:
-		if Build.model(self, c[0], Vector3(c[1], 0, 20.5), Vector3(4.6, 0, 0), c[2]) != null:
-			Build.collider(self, Vector3(4.4, 1.6, 2.0), Vector3(c[1], 0.8, 20.5))
-	Build.box(self, Vector3(70, 0.02, 1.5), Vector3(0, 0.02, 11.6), Color(0.7, 0.7, 0.68), Vector3.ZERO, false)
-	# House
-	Build.box(self, Vector3(14, FLOOR_Y, 10), Vector3(0, FLOOR_Y * 0.5, 0), Color(0.6, 0.45, 0.3))
-	var h := 2.2
-	Build.wall(self, -7, -5, 7, -5, FLOOR_Y, h, WALL)
-	Build.wall(self, -7, -5, -7, 5, FLOOR_Y, h, WALL)
-	Build.wall(self, 7, -5, 7, 5, FLOOR_Y, h, WALL)
-	Build.wall(self, -7, 5, -0.8, 5, FLOOR_Y, h, WALL_SEE)
-	Build.wall(self, 0.8, 5, 7, 5, FLOOR_Y, h, WALL_SEE)
-	Build.wall(self, -7, -0.5, 2.5, -0.5, FLOOR_Y, h, WALL)
-	Build.wall(self, 4.0, -0.5, 7, -0.5, FLOOR_Y, h, WALL)
-	Build.ramp(self, 3.0, 2.0, FLOOR_Y, Vector3(0, FLOOR_Y * 0.5 - 0.1, 6.0), 0, Color(0.6, 0.6, 0.6))
-	Build.box(self, Vector3(4, 0.02, 3), Vector3(-4.5, FLOOR_Y + 0.01, 2.5), Color(0.5, 0.25, 0.45), Vector3.ZERO, false)
-	Build.label(self, "LIVING ROOM", Vector3(3, 0.52, 2.5), 40, Color(1, 1, 1, 0.5), false).rotation_degrees.x = -90
-	Build.label(self, "BACK ROOM", Vector3(2, 0.52, -2.0), 40, Color(1, 1, 1, 0.5), false).rotation_degrees.x = -90
-	# Truck
-	Build.box(self, Vector3(3.5, 0.3, 7), Vector3(0, 0.85, 17.5), Color(0.85, 0.85, 0.85))
-	Build.wall(self, -1.85, 14, -1.85, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
-	Build.wall(self, 1.85, 14, 1.85, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
-	Build.wall(self, -1.95, 21, 1.95, 21, 1.0, 2.4, Color(0.95, 0.5, 0.15), 0.2)
-	Build.box(self, Vector3(3.5, 2.4, 2.2), Vector3(0, 1.3, 22.3), Color(0.95, 0.5, 0.15))
-	Build.box(self, Vector3(3.2, 0.9, 0.05), Vector3(0, 1.9, 23.42), Color(0.5, 0.7, 0.9), Vector3.ZERO, false)
-	for x in [-1.6, 1.6]:
-		for z in [15.0, 20.0, 22.5]:
-			Build.cyl(self, 0.45, 0.35, Vector3(x, 0.45, z), BLACK, Vector3(0, 0, 90), false)
-	Build.ramp(self, 2.4, 3.0, 1.0, Vector3(0, 0.4, 12.5), 180, Color(0.55, 0.55, 0.58))
-	Build.label(self, "TRUCK", Vector3(0, 4.2, 17.5), 72, Color(1, 0.8, 0.4))
-	Build.label(self, "LOAD IT UP", Vector3(0, 3.6, 17.5), 40)
-	# Neighborhood junk
-	for i in 6:
-		Build.box(self, Vector3(1.2, 1.0, 1.2), Vector3(-30 + i * 12, 0.5, -12), Color(0.2, 0.5, 0.2))
-	Build.cyl(self, 0.2, 3.5, Vector3(9, 1.75, 11), Color(0.4, 0.3, 0.2))
-	# Kenney neighbourhood around the play area (visual only)
-	Build.surround(self, Vector3(0, 0, 5), Vector2(35, 30), 11)
-
-func server_start() -> void:
-	var fy := FLOOR_Y
-	var red := Color(0.62, 0.16, 0.16)
-	_add("Couch", {"parts": [
-		{"size": Vector3(2.0, 0.45, 0.9), "color": red},
-		{"size": Vector3(2.0, 0.5, 0.2), "offset": Vector3(0, 0.45, 0.35), "color": red.darkened(0.1)},
-		{"size": Vector3(0.2, 0.3, 0.9), "offset": Vector3(-0.9, 0.35, 0), "color": red.darkened(0.1)},
-		{"size": Vector3(0.2, 0.3, 0.9), "offset": Vector3(0.9, 0.35, 0), "color": red.darkened(0.1)},
-	], "mass": 45.0, "value": 300, "fragility": 0.8}, Vector3(-4.5, fy + 0.23, 3.4))
-	_add("TV Stand", {"size": Vector3(1.6, 0.5, 0.45), "color": WOOD, "mass": 20.0, "value": 100, "fragility": 0.6}, Vector3(-4.5, fy + 0.25, 0.1))
-	_add("TV", {"size": Vector3(1.3, 0.75, 0.1), "color": BLACK, "mass": 15.0, "value": 900, "fragility": 3.0}, Vector3(-4.5, fy + 0.88, 0.1))
-	_add("Lamp", {"parts": [
-		{"shape": "cyl", "radius": 0.05, "height": 1.4, "color": Color(0.3, 0.3, 0.3)},
-		{"shape": "cyl", "radius": 0.22, "height": 0.06, "offset": Vector3(0, -0.67, 0), "color": Color(0.3, 0.3, 0.3)},
-		{"shape": "cyl", "radius": 0.28, "height": 0.3, "offset": Vector3(0, 0.6, 0), "color": Color(1, 0.95, 0.75)},
-	], "mass": 5.0, "value": 120, "fragility": 3.0, "label_h": 1.3}, Vector3(-6.3, fy + 0.71, 4.3))
-	_add("Fish Tank", {"parts": [
-		{"size": Vector3(1.0, 0.6, 0.5), "color": Color(0.5, 0.8, 1.0, 0.5)},
-		{"shape": "sphere", "radius": 0.07, "offset": Vector3(0.2, 0.05, 0), "color": Color(1, 0.5, 0.1), "nocol": true},
-		{"shape": "sphere", "radius": 0.06, "offset": Vector3(-0.25, -0.1, 0.05), "color": Color(1, 0.8, 0.1), "nocol": true},
-	], "mass": 30.0, "value": 600, "fragility": 5.0}, Vector3(1.8, fy + 0.31, 4.3))
-	_add("Bookshelf", {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, Vector3(5.5, fy + 0.91, 4.6))
-	_add("Grandfather Clock", {"parts": [
-		{"size": Vector3(0.5, 2.0, 0.4), "color": DARK_WOOD},
-		{"shape": "cyl", "radius": 0.17, "height": 0.04, "offset": Vector3(0, 0.65, -0.21), "rot": Vector3(90, 0, 0), "color": WHITE, "nocol": true},
-	], "mass": 40.0, "value": 700, "fragility": 2.0, "label_h": 1.5}, Vector3(6.3, fy + 1.01, 1.5))
-	for i in 4:
-		_add("Box", {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8}, Vector3(1.4 + (i % 2) * 0.6, fy + 0.26 + (i / 2) * 0.52, 1.6))
-	_add("Gaming PC", {"parts": [
-		{"size": Vector3(0.25, 0.5, 0.5), "color": Color(0.12, 0.12, 0.14)},
-		{"size": Vector3(0.02, 0.4, 0.4), "offset": Vector3(0.13, 0, 0), "color": Color(1, 0.2, 0.9), "nocol": true},
-	], "mass": 12.0, "value": 2500, "fragility": 3.0, "label_h": 0.9}, Vector3(3.6, fy + 0.26, 3.0))
-	# Back room
-	_add("Piano", {"parts": [
-		{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
-		{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
-	], "mass": 150.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(-4.5, fy + 0.61, -4.3))
-	_add("Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 80.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.8, fy + 0.91, -4.2))
-	_add("Microwave", {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, Vector3(4.6, fy + 0.16, -4.3))
-	_add("Bed Frame", {"size": Vector3(1.5, 0.4, 2.1), "color": WOOD, "mass": 35.0, "value": 150, "fragility": 0.6}, Vector3(-1.2, fy + 0.21, -2.8))
-	_add("Mattress", {"size": Vector3(1.4, 0.3, 2.0), "color": Color(0.7, 0.8, 0.95), "mass": 25.0, "value": 200, "fragility": 0.2}, Vector3(-1.2, fy + 0.58, -2.8))
-	_add("Toilet", {"parts": [
-		{"size": Vector3(0.45, 0.4, 0.55), "color": WHITE},
-		{"size": Vector3(0.45, 0.4, 0.2), "offset": Vector3(0, 0.4, 0.25), "color": WHITE},
-	], "mass": 30.0, "value": 250, "fragility": 2.5}, Vector3(2.4, fy + 0.21, -4.4))
-	_add("Priceless Painting", {"parts": [
-		{"size": Vector3(1.0, 0.7, 0.06), "color": Color(0.85, 0.65, 0.2)},
-		{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
-	], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, Vector3(0.6, fy + 0.36, -4.6))
-
-	_add("Wedding Cake (don't ask)", {"parts": [
-		{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
-		{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
-		{"shape": "cyl", "radius": 0.3, "height": 0.26, "offset": Vector3(0, 0.47, 0), "color": Color(1, 0.85, 0.92)},
-		{"shape": "cyl", "radius": 0.18, "height": 0.24, "offset": Vector3(0, 0.72, 0), "color": WHITE},
-	], "mass": 18.0, "value": 1500, "fragility": 2.5, "label_h": 1.3}, Vector3(-1.8, fy + 0.05, 1.8))
-	var lav := Color(0.65, 0.55, 0.85)
-	var chair := Color(0.45, 0.3, 0.25)
-	var g = game.spawn("prop", Vector3(2.6, fy + 0.26, -2.2), {"parts": [
-		{"size": Vector3(1.0, 0.5, 1.0), "color": chair},
-		{"size": Vector3(1.0, 1.0, 0.25), "offset": Vector3(0, 0.6, 0.45), "color": chair.darkened(0.1)},
-		{"size": Vector3(0.18, 0.3, 1.0), "offset": Vector3(-0.5, 0.35, 0), "color": chair.darkened(0.15)},
-		{"size": Vector3(0.18, 0.3, 1.0), "offset": Vector3(0.5, 0.35, 0), "color": chair.darkened(0.15)},
-		{"shape": "cyl", "radius": 0.26, "height": 0.6, "offset": Vector3(0, 0.55, 0.1), "color": lav, "nocol": true},
-		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.02, 0.08), "color": Color(1.0, 0.82, 0.7), "nocol": true},
-		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.1, 0.16), "color": Color(0.85, 0.85, 0.88), "nocol": true},
-	], "mass": 75.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5,
-		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"],
-		"model": "furniture/loungeChair", "model_yaw": 180.0,
-		"extra": [{"name": "characters/character-female-f", "pos": Vector3(0, 0.0, 0.0), "h": 1.45, "yaw": 180.0, "anim": "sit"}]})
-	grandma_id = g.eid
-
-
-func _grandma():
-	var g = game.entities.get(grandma_id)
-	return g if g != null and is_instance_valid(g) else null
-
-
-func on_prop_jolt(prop, dv: float) -> void:
-	if prop.eid == grandma_id and awake_t <= 0.0:
-		annoyance += (dv - 1.2) * 16.0
-
-
-func _grandma_tick(dt: float) -> void:
-	var g = _grandma()
-	if g == null:
-		return
-	if awake_t > 0.0:
-		awake_t -= dt
-		_slap_t -= dt
-		if _slap_t <= 0.0:
-			_slap_t = 0.7
-			g.apply_central_impulse(Vector3.UP * 2.5 * g.mass)
-			for p in players():
-				var to: Vector3 = p.global_position - g.global_position
-				if to.length() < 3.0 and p.vehicle == null:
-					to.y = 0.0
-					p.apply_central_impulse((to.normalized() * 6.0 + Vector3.UP * 3.0) * p.mass)
-					p.knock(1.2)
-		if awake_t <= 0.0:
-			g.state = 0
-			annoyance = 0.0
-			game.announce("Grandma fell back asleep.")
-	else:
-		annoyance = maxf(0.0, annoyance - 7.0 * dt)
-		if annoyance >= 100.0:
-			awake_t = 5.0
-			_slap_t = 0.0
-			wakeups += 1
-			g.state = 1
-			game.announce("GRANDMA IS AWAKE AND FURIOUS", true)
-
-
-func _grandma_bonus() -> int:
-	var g = _grandma()
-	if g == null or not in_box(g.global_position, TRUCK_LO, TRUCK_HI):
-		return 0
-	return maxi(0, 1500 - wakeups * 400)
-
+const FLOOR2_Y := 3.6
+const HOUSE_FRONT := 8.0       # |z| of each house's front wall
+const HOUSE_DEPTH := 9.0
+const LANE := 3.6              # |z| of each team's lane / truck
+const TRUCK_X := 3.0           # trucks park here (tail toward the front door at x ~ -1)
+const FINISH_X := 168.0
+const FIRST_BONUS := 1000
 
 ## Kenney Furniture Kit models drawn over each item's physics shapes.
 const LOOKS := {
@@ -198,89 +25,530 @@ const LOOKS := {
 	"Toilet": "furniture/toilet", "Gaming PC": "furniture/computerScreen",
 }
 
+var phase := "load"          # load -> drive -> done
+var phase_t := LOAD_TIME
+var trucks: Array = [null, null]
+var props: Array = []        # entity ids
+var origin := {}             # eid -> team whose house it came from
+var total := [0, 0]
+var grandmas := {}           # eid -> {"team", "annoy", "awake", "slap", "wakeups"}
+var arrived := [-1.0, -1.0]  # time each truck reached the new houses
+var delivered := [0, 0]      # final scores
+var cargo_value := [0, 0]    # live (HUD)
+var stolen_by := {}          # peer -> $ of the other team's stuff they got into their own truck
+var rams := {}               # peer (driver) -> truck-on-truck hits
+var _ram_cd := 0.0
+var _scan_t := 0.0
+var _clock := 0.0
+var _left_behind := {}       # peer -> seconds far from their truck during the drive
 
-func _add(pname: String, d: Dictionary, pos: Vector3) -> void:
+
+func _init() -> void:
+	title = "MOVING DAY"
+	blurb = "Red vs Blue movers. Load your truck, then race it across town.\nWhatever's still in the back at the finish gets you paid."
+	time_left = LOAD_TIME + DRIVE_TIME + 5.0
+	kill_y = -8.0
+	cam_dist = 8.0
+	cam_pitch = -25.0
+	cam_offset = Vector3(0, 12, 10)
+
+
+func spawn_data(pid: int) -> Dictionary:
+	return team_spawn_data(pid)
+
+
+## Team side: Red houses are on the -z side of the street, Blue on +z.
+func _s(t: int) -> float:
+	return -1.0 if t == 0 else 1.0
+
+
+func spawn_point(pid: int, idx: int) -> Vector3:
+	var t := team_of(pid)
+	return Vector3(-2.0 + (idx % 4) * 1.2, 1.3, _s(t) * (HOUSE_FRONT - 1.5))
+
+
+# ------------------------------------------------------------------ the street, the houses, the road
+
+func build_static() -> void:
+	# Starting street and both yards
+	Build.box(self, Vector3(60, 1, 44), Vector3(0, -0.5, 0), GRASS)
+	Build.box(self, Vector3(60, 0.02, 2 * LANE + 4.0), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
+	for t in 2:
+		_build_house(t)
+		# loading ramp from the lawn up to where the tailgate parks
+		Build.ramp(self, 2.6, 2.4, 0.75, Vector3(-1.9, 0.33, _s(t) * LANE), -90.0, Color(0.55, 0.55, 0.58))
+		Build.label(self, TEAM_NAMES[t] + " MOVERS", Vector3(-8, 5.2, _s(t) * (HOUSE_FRONT + 0.2)), 70, TEAM_COLORS[t])
+	_build_road()
+	Build.surround(self, Vector3(-4, 0, 0), Vector2(26, 20), 11, "nsw")
+
+
+## A two-story house, front door toward the street. Exterior walls you can see through from the street.
+func _build_house(t: int) -> void:
+	var s := _s(t)
+	var f := s * HOUSE_FRONT                   # front wall z
+	var b := s * (HOUSE_FRONT + HOUSE_DEPTH)    # back wall z
+	var cz := (f + b) * 0.5
+	var col: Color = TEAM_COLORS[t].lerp(WALL, 0.75)
+	var see := Color(col, 0.38)
+	var h := 2.9
+	# ground floor slab and upstairs floor (with the stair opening at the west end)
+	Build.box(self, Vector3(13, FLOOR_Y, HOUSE_DEPTH), Vector3(0, FLOOR_Y * 0.5, cz), Color(0.6, 0.45, 0.3))
+	Build.box(self, Vector3(10.2, 0.3, HOUSE_DEPTH), Vector3(1.4, FLOOR2_Y - 0.15, cz), Color(0.55, 0.42, 0.3))
+	Build.box(self, Vector3(2.8, 0.3, 1.6), Vector3(-5.1, FLOOR2_Y - 0.15, b - s * 0.8), Color(0.55, 0.42, 0.3))
+	# staircase along the west wall: from the front up to the back landing
+	Build.ramp(self, 2.2, HOUSE_DEPTH - 2.0, FLOOR2_Y - FLOOR_Y, Vector3(-5.2, (FLOOR_Y + FLOOR2_Y) * 0.5 - 0.1, cz - s * 0.6), 0.0 if s > 0 else 180.0, Color(0.5, 0.36, 0.25))
+	for k in 8:
+		var z := f + s * (1.4 + k * 0.85)
+		Build.box(self, Vector3(2.2, 0.06, 0.12), Vector3(-5.2, FLOOR_Y + (k + 0.6) * (FLOOR2_Y - FLOOR_Y) / 8.5, z), DARK_WOOD, Vector3.ZERO, false)
+	for fl in [FLOOR_Y, FLOOR2_Y]:
+		var hh: float = h if fl == FLOOR_Y else 2.6
+		# back wall solid, side walls and front see-through
+		Build.wall(self, -6.5, b, 6.5, b, fl, hh, col)
+		Build.wall(self, -6.5, f, -6.5, b, fl, hh, see)
+		Build.wall(self, 6.5, f, 6.5, b, fl, hh, see)
+		if fl == FLOOR_Y:
+			Build.wall(self, -6.5, f, -0.7, f, fl, hh, see)    # front door: 1.4 m
+			Build.wall(self, 0.7, f, 6.5, f, fl, hh, see)
+			# kitchen wall (back half) with a narrow 1.2 m door
+			Build.wall(self, -4.0, cz, 2.6, cz, fl, hh, col.darkened(0.08))
+			Build.wall(self, 3.8, cz, 6.5, cz, fl, hh, col.darkened(0.08))
+		else:
+			Build.wall(self, -6.5, f, 6.5, f, fl, 1.0, see)     # balcony rail (things go over it...)
+			Build.wall(self, -4.0, cz, 0.0, cz, fl, hh, col.darkened(0.08))   # bedroom wall, wide gap
+	# a little stoop and a path to the curb
+	Build.box(self, Vector3(2.4, FLOOR_Y, 1.0), Vector3(0, FLOOR_Y * 0.5 - 0.02, f - s * 0.5), Color(0.62, 0.62, 0.6))
+	Build.label(self, "UPSTAIRS", Vector3(-5.2, FLOOR2_Y + 1.6, b - s * 1.0), 34, Color(1, 1, 1, 0.8))
+
+
+## The drive: east along the street, out to the new houses. Bumps, a hill, parked cars and cones
+## that push the trucks into each other's lane.
+func _build_road() -> void:
+	var w := 2 * LANE + 6.0
+	Build.box(self, Vector3(FINISH_X - 25.0, 1, w + 16.0), Vector3((25.0 + FINISH_X) * 0.5 + 2.5, -0.5, 0), GRASS.darkened(0.05))
+	Build.box(self, Vector3(FINISH_X - 25.0, 0.02, w), Vector3((25.0 + FINISH_X) * 0.5 + 2.5, 0.01, 0), ASPHALT, Vector3.ZERO, false)
+	for x in range(30, int(FINISH_X), 6):
+		Build.box(self, Vector3(2.0, 0.02, 0.15), Vector3(x, 0.02, 0), Color(0.95, 0.85, 0.3), Vector3.ZERO, false)
+	# speed bumps
+	for x in [42.0, 50.0, 96.0, 132.0]:
+		Build.cyl(self, 0.25, w, Vector3(x, -0.13, 0), Color(0.95, 0.8, 0.2), Vector3(90, 0, 0))
+	# the hill
+	Build.ramp(self, w, 12.0, 1.2, Vector3(69, 0.6, 0), -90.0, ASPHALT.lightened(0.05))
+	Build.box(self, Vector3(6, 1.2, w), Vector3(78, 0.6, 0), ASPHALT.lightened(0.05))
+	Build.ramp(self, w, 12.0, 1.2, Vector3(87, 0.6, 0), 90.0, ASPHALT.lightened(0.05))
+	# parked cars blocking a lane at a time
+	for c in [[108.0, 1.0, "car/sedan"], [118.0, -1.0, "car/suv"], [146.0, 1.0, "car/van"], [154.0, -1.0, "car/taxi"]]:
+		var p := Vector3(c[0], 0, c[1] * LANE)
+		Build.collider(self, Vector3(4.4, 1.6, 2.0), p + Vector3(0, 0.8, 0))
+		if Build.model(self, c[2], p, Vector3(4.6, 0, 0), 90.0) == null:
+			Build.box(self, Vector3(4.4, 1.4, 2.0), p + Vector3(0, 0.7, 0), Color(0.3, 0.5, 0.8), Vector3.ZERO, false)
+	# road edges: low curbs so trucks can still bounce off them
+	for side in [-1.0, 1.0]:
+		Build.box(self, Vector3(FINISH_X - 25.0, 0.35, 0.4), Vector3((25.0 + FINISH_X) * 0.5 + 2.5, 0.17, side * (w * 0.5 + 0.2)), Color(0.8, 0.8, 0.78))
+	# the new houses
+	Build.box(self, Vector3(16, 0.02, w), Vector3(FINISH_X + 4, 0.03, 0), Color(0.95, 0.95, 0.95, 0.5), Vector3.ZERO, false)
+	Build.label(self, "NEW HOUSES\nPARK HERE", Vector3(FINISH_X + 4, 5.5, 0), 90, Color(1, 0.9, 0.4))
+	for t in 2:
+		Build.model(self, "suburban/building-type-" + ["d", "n"][t], Vector3(FINISH_X + 4, 0, _s(t) * (LANE + 12.0)), Vector3(13, 0, 0), 0.0 if t == 1 else 180.0)
+	Build.surround(self, Vector3((25.0 + FINISH_X) * 0.5 + 6.0, 0, 0), Vector2((FINISH_X - 25.0) * 0.5 + 4.0, w * 0.5 + 6.0), 21, "nse", 7.0)
+
+
+# ------------------------------------------------------------------ setup
+
+func server_start() -> void:
+	for t in 2:
+		trucks[t] = game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(TRUCK_X, 1.2, _s(t) * LANE)),
+			{"kind": "movingtruck", "color": TEAM_COLORS[t]})
+		trucks[t].locked = true
+		_furnish(t)
+
+
+func _furnish(t: int) -> void:
+	var s := _s(t)
+	var f := s * HOUSE_FRONT
+	var b := s * (HOUSE_FRONT + HOUSE_DEPTH)
+	var cz := (f + b) * 0.5
+	var fy := FLOOR_Y
+	var up := FLOOR2_Y
+	var red := Color(0.62, 0.16, 0.16)
+	# ground floor, living room (front half)
+	_add(t, "Couch", {"parts": [
+		{"size": Vector3(2.0, 0.45, 0.9), "color": red},
+		{"size": Vector3(2.0, 0.5, 0.2), "offset": Vector3(0, 0.45, 0.35), "color": red.darkened(0.1)},
+	], "mass": 45.0, "value": 300, "fragility": 0.8}, Vector3(3.5, fy + 0.25, f + s * 2.2))
+	_add(t, "TV Stand", {"size": Vector3(1.6, 0.5, 0.45), "color": WOOD, "mass": 20.0, "value": 100, "fragility": 0.6}, Vector3(3.5, fy + 0.25, cz - s * 0.6))
+	_add(t, "TV", {"size": Vector3(1.3, 0.75, 0.1), "color": BLACK, "mass": 15.0, "value": 900, "fragility": 3.0}, Vector3(3.5, fy + 0.9, cz - s * 0.6))
+	_add(t, "Lamp", {"parts": [
+		{"shape": "cyl", "radius": 0.05, "height": 1.4, "color": Color(0.3, 0.3, 0.3)},
+		{"shape": "cyl", "radius": 0.28, "height": 0.3, "offset": Vector3(0, 0.6, 0), "color": Color(1, 0.95, 0.75)},
+	], "mass": 5.0, "value": 120, "fragility": 3.0, "label_h": 1.3}, Vector3(5.8, fy + 0.71, f + s * 1.0))
+	for i in 3:
+		_add(t, "Box", {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8}, Vector3(-2.0 + i * 0.6, fy + 0.26, f + s * 1.5))
+	_add(t, "Bookshelf", {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, Vector3(-2.5, fy + 0.91, cz - s * 0.4))
+	# kitchen (back half)
+	_add(t, "Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 80.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.6, fy + 0.91, b - s * 0.8))
+	_add(t, "Microwave", {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, Vector3(4.4, fy + 0.16, b - s * 0.6))
+	_add(t, "Piano", {"parts": [
+		{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
+		{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
+	], "mass": 150.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(0.5, fy + 0.61, b - s * 0.6))
+	_add(t, "Wedding Cake (don't ask)", {"parts": [
+		{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
+		{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
+		{"shape": "cyl", "radius": 0.3, "height": 0.26, "offset": Vector3(0, 0.47, 0), "color": Color(1, 0.85, 0.92)},
+	], "mass": 18.0, "value": 1500, "fragility": 2.5, "label_h": 1.2, "model": "food/cake-birthday", "model_uniform": true}, Vector3(2.4, fy + 0.05, b - s * 1.4))
+	# upstairs: bedroom and bathroom
+	_add(t, "Bed Frame", {"size": Vector3(1.5, 0.4, 2.1), "color": WOOD, "mass": 35.0, "value": 150, "fragility": 0.6}, Vector3(3.8, up + 0.21, cz + s * 2.0))
+	_add(t, "Mattress", {"size": Vector3(1.4, 0.3, 2.0), "color": Color(0.7, 0.8, 0.95), "mass": 25.0, "value": 200, "fragility": 0.2}, Vector3(3.8, up + 0.6, cz + s * 2.0))
+	_add(t, "Gaming PC", {"parts": [
+		{"size": Vector3(0.25, 0.5, 0.5), "color": Color(0.12, 0.12, 0.14)},
+		{"size": Vector3(0.02, 0.4, 0.4), "offset": Vector3(0.13, 0, 0), "color": Color(1, 0.2, 0.9), "nocol": true},
+	], "mass": 12.0, "value": 2500, "fragility": 3.0, "label_h": 0.9}, Vector3(0.8, up + 0.26, f + s * 1.6))
+	_add(t, "Priceless Painting", {"parts": [
+		{"size": Vector3(1.0, 0.7, 0.06), "color": Color(0.85, 0.65, 0.2)},
+		{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
+	], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, Vector3(-1.6, up + 0.36, b - s * 0.4))
+	_add(t, "Toilet", {"parts": [
+		{"size": Vector3(0.45, 0.4, 0.55), "color": WHITE},
+		{"size": Vector3(0.45, 0.4, 0.2), "offset": Vector3(0, 0.4, 0.25), "color": WHITE},
+	], "mass": 30.0, "value": 250, "fragility": 2.5}, Vector3(-2.6, up + 0.21, f + s * 1.0))
+	_add(t, "Fish Tank", {"parts": [
+		{"size": Vector3(1.0, 0.6, 0.5), "color": Color(0.5, 0.8, 1.0, 0.5)},
+		{"shape": "sphere", "radius": 0.07, "offset": Vector3(0.2, 0.05, 0), "color": Color(1, 0.5, 0.1), "nocol": true},
+	], "mass": 30.0, "value": 600, "fragility": 5.0}, Vector3(5.5, up + 0.31, f + s * 1.2))
+	# Grandma, asleep in her recliner in the living room. She's coming too.
+	var chair := Color(0.45, 0.3, 0.25)
+	var g = game.spawn("prop", Vector3(-0.5, fy + 0.26, f + s * 3.4), {"parts": [
+		{"size": Vector3(1.0, 0.5, 1.0), "color": chair},
+		{"size": Vector3(1.0, 1.0, 0.25), "offset": Vector3(0, 0.6, 0.45), "color": chair.darkened(0.1)},
+		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.02, 0.08), "color": Color(1.0, 0.82, 0.7), "nocol": true},
+	], "mass": 75.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5, "value": 1500, "name": "Grandma",
+		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"],
+		"model": "furniture/loungeChair", "model_yaw": 180.0 if s < 0 else 0.0,
+		"extra": [{"name": "characters/character-female-f", "pos": Vector3.ZERO, "h": 1.45, "yaw": 180.0 if s < 0 else 0.0, "anim": "sit"}]})
+	props.append(g.eid)
+	origin[g.eid] = t
+	total[t] += 1500
+	grandmas[g.eid] = {"team": t, "annoy": 0.0, "awake": 0.0, "slap": 0.0, "wakeups": 0}
+
+
+func _add(t: int, pname: String, d: Dictionary, pos: Vector3) -> void:
 	if LOOKS.has(pname) and not d.has("model"):
 		d["model"] = LOOKS[pname]
-		if pname == "Bed Frame":
-			d["model"] = "furniture/bedDouble"
 	var p := furniture(pname, d, pos)
 	props.append(p.eid)
-	total += int(d["value"])
+	origin[p.eid] = t
+	total[t] += int(d["value"])
 
 
-func _alive_props() -> Array:
-	var out: Array = []
+# ------------------------------------------------------------------ the trucks
+
+## Is this point inside a truck's cargo bed?
+func _in_bed(t: int, pos: Vector3) -> bool:
+	var tr = trucks[t]
+	if tr == null or not is_instance_valid(tr):
+		return false
+	var l: Vector3 = tr.global_transform.affine_inverse() * pos
+	return absf(l.x) < 1.45 and l.z > -1.9 and l.z < 4.1 and l.y > -0.4 and l.y < 3.0
+
+
+func _bed_spot(t: int, k: int) -> Vector3:
+	return trucks[t].global_transform * Vector3(-0.8 + (k % 3) * 0.8, 1.2, 0.0 + (k / 3) * 1.2)
+
+
+func _scan() -> void:
+	for t in 2:
+		cargo_value[t] = 0
 	for id in props:
 		var p = game.entities.get(id)
-		if p != null and is_instance_valid(p) and not p.dead:
-			out.append(p)
-	return out
+		if p == null or not is_instance_valid(p):
+			continue
+		for t in 2:
+			if _in_bed(t, p.global_position):
+				cargo_value[t] += int(p.value * p.health)
 
+
+# ------------------------------------------------------------------ phases
 
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
+	_clock += dt
 	_grandma_tick(dt)
 	_scan_t -= dt
-	if _scan_t > 0:
-		return
-	_scan_t = 0.25
-	in_truck = 0.0
-	var alive := _alive_props()
-	var loaded := 0
-	for p in alive:
-		if in_box(p.global_position, TRUCK_LO, TRUCK_HI):
-			in_truck += p.value * p.health
-			loaded += 1
-	var alive_value := 0
-	for p in alive:
-		alive_value += p.value
-	broken = total - alive_value
-	if loaded > 0 and loaded == alive.size() and _grandma_bonus() > 0:
-		_finished_early = true
+	if _scan_t <= 0.0:
+		_scan_t = 0.3
+		_scan()
+	_lab_movers(dt)
+	phase_t -= dt
+	match phase:
+		"load":
+			if phase_t <= 0.0:
+				_start_drive()
+		"drive":
+			_drive_tick(dt)
+			if phase_t <= 0.0 or (_team_done(0) and _team_done(1)):
+				_finish()
 
 
-func on_prop_fell(prop) -> void:
-	if props.has(prop.eid) or prop.eid == grandma_id:
-		reset_prop(prop, Vector3(0, 2, 8))
-	else:
-		super.on_prop_fell(prop)
+func _team_done(t: int) -> bool:
+	return arrived[t] >= 0.0 or team_ids(t).is_empty() or trucks[t] == null
+
+
+func _start_drive() -> void:
+	phase = "drive"
+	phase_t = DRIVE_TIME
+	for t in 2:
+		var tr = trucks[t]
+		if tr == null:
+			continue
+		tr.locked = false
+		var crew: Array = team_players(t)
+		if tr.driver == null and not crew.is_empty():
+			var pick = crew[randi() % crew.size()]
+			if pick.vehicle != null:
+				pick.vehicle.remove(pick, false)
+			tr.enter(pick)
+		var k := 0
+		for p in crew:
+			if p.vehicle == null and not _in_bed(t, p.global_position):
+				respawn(p, _bed_spot(t, k))
+				k += 1
+	game.announce("EVERYBODY IN THE TRUCK! DRIVE! (crew: hold the furniture down)", true)
+
+
+func _drive_tick(dt: float) -> void:
+	# arrivals
+	for t in 2:
+		var tr = trucks[t]
+		if tr == null or not is_instance_valid(tr) or arrived[t] >= 0.0:
+			continue
+		if tr.global_position.x > FINISH_X - 4.0:
+			arrived[t] = _clock
+			var first: bool = arrived[1 - t] < 0.0
+			game.announce("%s MOVERS ARRIVED%s" % [TEAM_NAMES[t], " FIRST! (+$%d)" % FIRST_BONUS if first else ""], true)
+			game.fx("poof", tr.global_position + Vector3.UP * 2, 1.5)
+			tr.locked = true
+	# truck-on-truck ramming
+	_ram_cd -= dt
+	if trucks[0] != null and trucks[1] != null and _ram_cd <= 0.0:
+		var a = trucks[0]
+		var b = trucks[1]
+		if a.global_position.distance_to(b.global_position) < 4.2 and (a.linear_velocity - b.linear_velocity).length() > 3.0:
+			_ram_cd = 1.0
+			var faster = a if a.linear_velocity.length() > b.linear_velocity.length() else b
+			if faster.driver != null:
+				rams[faster.driver.peer_id] = rams.get(faster.driver.peer_id, 0) + 1
+			game.fx("poof", (a.global_position + b.global_position) * 0.5 + Vector3.UP, 1.2)
+	# Fell off and left far behind? The moving company puts you back in the truck.
+	for p in players():
+		var t: int = p.team
+		if t < 0 or trucks[t] == null or p.vehicle != null:
+			continue
+		var far: bool = p.global_position.distance_to(trucks[t].global_position) > 22.0
+		_left_behind[p.peer_id] = float(_left_behind.get(p.peer_id, 0.0)) + dt if far else 0.0
+		if _left_behind[p.peer_id] > 2.5:
+			_left_behind[p.peer_id] = 0.0
+			respawn(p, _bed_spot(t, randi() % 6))
+			game.announce("%s got thrown back in the truck" % p.pname)
+
+
+func _finish() -> void:
+	phase = "done"
+	_lab_movers(0.0)
+	_scan()
+	for t in 2:
+		delivered[t] = cargo_value[t]
+		if arrived[t] >= 0.0 and (arrived[1 - t] < 0.0 or arrived[t] < arrived[1 - t]):
+			delivered[t] += FIRST_BONUS
+	# who got the other team's stuff into their own truck
+	for id in props:
+		var p = game.entities.get(id)
+		if p == null or not is_instance_valid(p):
+			continue
+		for t in 2:
+			if origin.get(id, t) != t and _in_bed(t, p.global_position):
+				var who: int = p.get_meta("last_toucher", 0)
+				if who != 0 and teams.get(who, -1) == t:
+					stolen_by[who] = stolen_by.get(who, 0) + int(p.value * p.health)
+	time_left = 0.0
 
 
 func is_over() -> bool:
-	return time_left == 0.0 or _finished_early
+	return phase == "done" or time_left == 0.0
 
+
+func on_player_fell(p) -> void:
+	if phase == "drive" and p.team >= 0 and trucks[p.team] != null:
+		respawn(p, _bed_spot(p.team, randi() % 6))
+	else:
+		respawn(p, spawn_point(p.peer_id, randi() % 4))
+
+
+## Client prompts: tell people what this phase wants from them.
+func prompt_for(p) -> String:
+	if phase == "drive" and not (int(p.net_flags) & 1):
+		return "Hold {grab} on furniture so it doesn't fly out!"
+	return ""
+
+
+# ------------------------------------------------------------------ Grandma(s)
+
+func on_prop_jolt(prop, dv: float) -> void:
+	if grandmas.has(prop.eid):
+		var g: Dictionary = grandmas[prop.eid]
+		if g.awake <= 0.0:
+			g.annoy += (dv - 1.2) * 16.0
+
+
+func _grandma_tick(dt: float) -> void:
+	for id in grandmas:
+		var gm: Dictionary = grandmas[id]
+		var g = game.entities.get(id)
+		if g == null or not is_instance_valid(g):
+			continue
+		if gm.awake > 0.0:
+			gm.awake -= dt
+			gm.slap -= dt
+			if gm.slap <= 0.0:
+				gm.slap = 0.7
+				g.apply_central_impulse(Vector3.UP * 2.5 * g.mass)
+				for p in players():
+					var to: Vector3 = p.global_position - g.global_position
+					if to.length() < 3.0 and p.vehicle == null:
+						to.y = 0.0
+						p.apply_central_impulse((to.normalized() * 6.0 + Vector3.UP * 3.0) * p.mass)
+						p.knock(1.2)
+			if gm.awake <= 0.0:
+				g.state = 0
+				gm.annoy = 0.0
+				game.announce("%s Grandma fell back asleep." % TEAM_NAMES[gm.team])
+		else:
+			gm.annoy = maxf(0.0, gm.annoy - 7.0 * dt)
+			if gm.annoy >= 100.0:
+				gm.awake = 5.0
+				gm.slap = 0.0
+				gm.wakeups += 1
+				g.state = 1
+				g.value = maxi(300, g.value - 300)   # she's worth less every time you wake her
+				game.announce("%s GRANDMA IS AWAKE AND FURIOUS" % TEAM_NAMES[gm.team], true)
+
+
+# ------------------------------------------------------------------ HUD and results
 
 func hud() -> Dictionary:
-	return {"title": title, "timer": time_left, "lines": [
-		"In truck: $%d" % int(in_truck),
-		"Broken: $%d" % broken,
-		"House total: $%d" % total,
-		"Grandma: %s (woken %dx)" % ["IN TRUCK" if _grandma_bonus() > 0 else ("AWAKE!" if awake_t > 0 else "zzz"), wakeups],
-	]}
+	var lines: Array = []
+	if phase == "load":
+		lines.append("LOAD YOUR TRUCK: %d s" % int(ceil(phase_t)))
+	elif phase == "drive":
+		lines.append("DRIVE TO THE NEW HOUSES: %d s" % int(ceil(phase_t)))
+	for t in 2:
+		if team_ids(t).is_empty():
+			continue
+		var tag := ""
+		if arrived[t] >= 0.0:
+			tag = "  ARRIVED"
+		elif trucks[t] != null and is_instance_valid(trucks[t]) and phase == "drive":
+			tag = "  %d m to go" % int(maxf(0.0, FINISH_X - trucks[t].global_position.x))
+		lines.append("%s truck: $%d%s" % [TEAM_NAMES[t], cargo_value[t], tag])
+	return {"title": title, "timer": phase_t, "lines": lines}
 
 
 func results_text() -> String:
+	if phase != "done":
+		_finish()
+	var lines: Array = ["MOVING DAY", ""]
+	var playing: Array = []
+	for t in 2:
+		if not team_ids(t).is_empty():
+			playing.append(t)
+			lines.append("%s MOVERS delivered $%d%s" % [TEAM_NAMES[t], delivered[t],
+				"  (first to arrive +$%d)" % FIRST_BONUS if arrived[t] >= 0.0 and (arrived[1 - t] < 0.0 or arrived[t] < arrived[1 - t]) else ""])
+	if playing.size() == 2 and delivered[0] != delivered[1]:
+		var w := 0 if delivered[0] > delivered[1] else 1
+		lines.append("")
+		lines.append("%s MOVERS WIN" % TEAM_NAMES[w])
+		note_all(team_ids(w), "Won Moving Day")
+	elif playing.size() == 1 and delivered[playing[0]] > total[playing[0]] / 2:
+		note_all(team_ids(playing[0]), "Moving Day crew")
+	lines.append("")
 	credit_by.clear()
-	for p in _alive_props():
-		if in_box(p.global_position, TRUCK_LO, TRUCK_HI):
-			var who: int = p.get_meta("last_toucher", 0)
-			if who != 0:
-				credit_by[who] = credit_by.get(who, 0.0) + p.value * p.health
-	var pct := in_truck / maxf(1.0, float(total))
-	var rating := "You have been banned from the moving industry."
-	if pct >= 0.9:
-		rating = "Five stars. Suspiciously good."
-	elif pct >= 0.6:
-		rating = "The client is... fine with this."
-	elif pct >= 0.3:
-		rating = "The client is calling a lawyer."
-	var lines := ["MOVING DAY: DONE" + (" (EARLY!)" if _finished_early else ""), "",
-		"Delivered: $%d of $%d" % [int(in_truck), total], "Broken: $%d" % broken,
-		("Grandma tip: $%d (woken %dx)" % [_grandma_bonus(), wakeups]) if _grandma_bonus() > 0 else "Grandma was left behind. She is calling everyone.",
-		rating, ""]
-	if pct >= 0.6:
-		note_all(everyone(), "Moving Day crew")
+	for id in props:
+		var p = game.entities.get(id)
+		if p != null and is_instance_valid(p):
+			for t in 2:
+				if _in_bed(t, p.global_position):
+					var who: int = p.get_meta("last_toucher", 0)
+					if who != 0:
+						credit_by[who] = credit_by.get(who, 0.0) + p.value * p.health
 	award(lines, credit_by, "Employee of the month: %s ($%d loaded)")
+	award(lines, stolen_by, "Grand Theft Furniture: %s ($%d of the other team's stuff)")
+	award(lines, rams, "Road Rage: %s (%d truck rams)")
 	award(lines, damage_by, "FIRED: %s ($%d in damages)", "shame")
 	return "\n".join(PackedStringArray(lines))
+
+
+# ------------------------------------------------------------------ headless lab
+## --lab=movers: skip loading, fill the red truck with boxes, autopilot it to the finish and count what's left.
+## --lab=movers_ride: same, with the host standing in the back of the truck.
+
+var _lab_started := false
+var _lab_boxes: Array = []
+var _lab_driver = null
+
+
+func _lab_movers(_dt: float) -> void:
+	if not Net.lab.begins_with("movers"):
+		return
+	var me = game.players_by_peer.get(1)
+	if me == null or trucks[0] == null:
+		return
+	if not _lab_started and _clock > 0.5:
+		_lab_started = true
+		teams[1] = 0
+		me.team = 0
+		teams[900] = 0
+		_lab_driver = game.spawn("player", Vector3(0, 1.3, -6), {"peer": 900, "name": "Driver", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		trucks[0].enter(_lab_driver)
+		for k in 6:
+			var b = game.spawn("prop", _bed_spot(0, k), {"size": Vector3(0.5, 0.5, 0.5), "mass": 8.0, "fragility": 0.0, "value": 100, "name": ""})
+			props.append(b.eid)
+			origin[b.eid] = 0
+			_lab_boxes.append(b)
+		if Net.lab == "movers_ride":
+			respawn(me, _bed_spot(0, 4) + Vector3.UP * 0.4)
+		phase_t = 0.01   # load phase over: drive
+		return
+	if phase == "done" and lab_m.has("truck_x"):
+		lab_m["arrived"] = arrived[0] >= 0.0
+		lab_m["delivered"] = delivered[0]
+		lab_report()
+		return
+	if phase == "drive":
+		var tr = trucks[0]
+		# autopilot: east, dodging the parked cars into the other lane
+		var x: float = tr.global_position.x
+		var want_z := -LANE
+		for c in [[108.0, 1.0], [118.0, -1.0], [146.0, 1.0], [154.0, -1.0]]:
+			if x > c[0] - 14.0 and x < c[0] + 3.0 and signf(c[1]) == signf(want_z):
+				want_z = -want_z
+		var dz: float = want_z - tr.global_position.z
+		game.inputs[900] = {"m": Vector2(1, clampf(dz * 0.15, -0.5, 0.5)).normalized(), "b": 0}
+		var lost := 0
+		for bx in _lab_boxes:
+			if not (is_instance_valid(bx) and _in_bed(0, bx.global_position)):
+				lost += 1
+		if lost > int(lab_m.get("_lost", 0)):
+			lab_m["_lost"] = lost
+			lab_m["lost_at_x"] = str(lab_m.get("lost_at_x", "")) + "%d " % int(x)
+		if Net.lab == "movers_ride":
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+		lab_m["truck_x"] = tr.global_position.x
+		var kept := 0
+		for bx in _lab_boxes:
+			if is_instance_valid(bx) and _in_bed(0, bx.global_position):
+				kept += 1
+		lab_m["boxes_kept"] = kept
+		lab_m["host_in_bed"] = _in_bed(0, me.global_position)
+		lab_m["t"] = _clock
+		if arrived[0] >= 0.0 or _clock > 70.0:
+			lab_m["arrived"] = arrived[0] >= 0.0
+			lab_report()
