@@ -1,8 +1,8 @@
 extends "res://scripts/modes/mode.gd"
 ## FIRE WARS (teams, mode id "fire"). Red and Blue houses face each other across the street.
 ## Grab a molotov from your team's crate, aim with the camera, throw: their house catches fire.
-## Fires grow and spread room to room (upstairs faster). Hose your own fires out (hold the nozzle,
-## hold slap; two on a nozzle keep it steady). Water knocks enemies flat and makes them drop things.
+## Fires grow and spread room to room (upstairs faster). Hose your own fires out (grab the nozzle,
+## hold throw (RMB/RB) to spray where the camera looks; two on a nozzle keep it steady). Water knocks enemies flat and makes them drop things.
 ## Cats jump out of burning windows: catch them, bring them to the cat lady for a repair bonus.
 ## Most house value left after 2.5 min wins. A house that burns down loses on the spot.
 
@@ -63,7 +63,7 @@ func _init() -> void:
 	cam_dist = 8.0
 	cam_pitch = -16.0
 	title = "FIRE WARS"
-	blurb = "Throw molotovs at their house. Hose your own fires out.\nHose them, too. Most house left wins."
+	blurb = "Grab a molotov, throw it at their house. Grab a hose, hold throw to spray your fires out.\nHose them, too. Most house left wins."
 	time_left = 150.0
 	cam_focus = Vector3(0, 1.5, 0)
 	cam_offset = Vector3(0, 14, 16)
@@ -210,7 +210,7 @@ func server_start() -> void:
 				{"shape": "cyl", "radius": 0.12, "height": 0.8, "rot": Vector3(90, 0, 0), "color": Color(0.75, 0.2, 0.15)},
 				{"shape": "cyl", "radius": 0.08, "height": 0.25, "rot": Vector3(90, 0, 0), "offset": Vector3(0, 0, -0.5), "color": Color(0.85, 0.7, 0.3)},
 			], "mass": 6.0, "fragility": 0.0, "tool": "hose", "anchor": h + Vector3(0, 0.8, 0), "label_h": 0.5,
-				"name": "Hose", "status": ["HOSE", ""]})
+				"name": "Hose", "status": ["HOSE\n(grab, hold throw to spray)", ""]})
 			n.set_meta("team", t)
 			hoses.append(n)
 		for k in MOLOTOV_CAP:
