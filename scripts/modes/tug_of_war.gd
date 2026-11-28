@@ -61,7 +61,7 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -28.0
 	title = "TUG OF WAR"
-	blurb = "Pull the flag past your line. HEAVE on the drum beat, together.\nWater balloons knock them off the rope. Tape the rope to your stump."
+	blurb = "Pull the flag past your line. Slap/Throw while holding the rope = HEAVE, on the drum beat, together.\nWater balloons knock them off the rope. Tape the rope to your stump."
 	time_left = 180.0
 	allow_tape = false   # the rope's tape is handled here (Use next to a stump); nothing else gets taped
 	cam_focus = Vector3(0, 0, 0)
