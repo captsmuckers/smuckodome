@@ -69,6 +69,8 @@ func _ready() -> void:
 		join_game(Net.local_name, str(opts["join"]), port)
 	else:
 		_show_menu()
+	if opts.has("screenshot"):
+		_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
 
 
 ## Command-line server browser (also how the bot tests find lobbies).
@@ -148,6 +150,15 @@ func restart_game() -> void:
 	if not user.has("--updated"):
 		user.append("--updated")
 	OS.set_restart_on_exit(true, PackedStringArray(engine + ["--"] + user))
+	get_tree().quit()
+
+
+## --screenshot=FILE.png [--shot-delay=S]: save what's on screen after S seconds, then quit (design checks).
+func _screenshot(path: String, delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	Net.log_line("Saved screenshot " + path)
 	get_tree().quit()
 
 

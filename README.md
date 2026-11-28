@@ -1,6 +1,8 @@
 # SmuckoDome
 *Smuck Happens.*
 
+![SmuckoDome menu](docs/menu.png)
+
 A wobbly physics party game. One cursed neighborhood, lots of short modes.
 Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
 
