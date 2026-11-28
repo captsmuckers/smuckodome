@@ -4,7 +4,7 @@ name: DRIVEWAY HOCKEY
 type: Teams
 quick: true
 effort: M
-status: open
+status: review
 ---
 # Driveway Hockey (Teams, best of 3)
 
