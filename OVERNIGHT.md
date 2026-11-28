@@ -1,20 +1,16 @@
 # Overnight report (2026-11-28 → 29)
 
-## Ready to publish (on master, NOT published)
-Publishing was blocked by the permission check while you were away: a public release is your call.
-When you're ready:
-```
-tools/publish.sh minor
-```
-then restart the server app. This update is ~60 MB once (it now ships Godot's processed models and
-textures; without them, friends' games would have shown the old characters with the new hats).
+## Published: v0.8.0 (2026-11-29)
+Live on GitHub. Restart start-server.bat on the server to pull it. Friends' games download ~60 MB once
+(it now ships Godot's processed models and textures).
 
 ## What's in it (v0.8.0)
 - **New look** (all 5 options): warm lighting + Low/Medium/High graphics setting; painted surfaces,
   soft toon shading and ink outlines ("toy diorama"); far fewer floating labels; new human-proportioned
   characters (all 12 looks and every bought wearable carried over and refitted).
   Before/after images: `docs/look/*.png`.
-- **New games:** Line Tower Wars, Team Line Tower Wars, Backyard Poker, Backyard Blackjack.
+- **New games:** Line Tower Wars, Team Line Tower Wars, Backyard Poker, Backyard Blackjack, plus 6 Mario-Party-style
+  games: Sprinkler Jump, Driveway Hockey, Hose Down, Mow Your Stripes, Driveway Avalanche, Yard Sale.
 - **Fixes:** network snapshots fit one packet (less stutter online); the grab overhaul had broken
   Cookout Line and Lawn Chairs (fixed); Fire Wars rendered solid brown with the outline style (fixed);
   the update would have shipped a dark sky (fixed); flaky kart/tub tests fixed.
@@ -29,8 +25,8 @@ textures; without them, friends' games would have shown the old characters with 
 - Poker/blackjack: play chips only, winners earn Smuckbucks like any game; Grandma is dealer/pit boss.
 - Tower Wars: build with a menu on the tile you stand on; bots fill empty yards.
 
-## Still being built (Mario-Party-style, will be on master when done)
-Sprinkler Jump (free-for-all: merged, all its tests + net smoke pass), Driveway Hockey (teams: merged, tests + net smoke pass), Hose Down (1 vs all: merged, tests + net smoke pass). Next batch: Mow Your Stripes (teams: merged, tests + net smoke pass), Driveway Avalanche (1 vs all: merged, tests + net smoke pass), Yard Sale (free-for-all: merged, tests + net smoke pass). All 10 FUTURE_GAMES ideas are now built.
+## Being built now (batch 2, not in v0.8.0)
+Patio Panic (FFA), Fuse Box (FFA), Ready or Not (1 vs All hide and seek), Bucket Brigade (Teams). Briefs in `jobs/`.
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
