@@ -22,10 +22,11 @@ cam() {
     *) echo "" ;;
   esac
 }
-# Extra args per mode (the kart card always shows the classic track)
+# Extra args per mode (the kart and hot tub cards always show the classic track)
 extra() {
   case "$1" in
     kart) echo "--track=court" ;;
+    hottub) echo "--track=hill" ;;
     tltw) echo "--tltw-demo" ;;
     ltw) echo "--ltw-demo" ;;
     *) echo "" ;;

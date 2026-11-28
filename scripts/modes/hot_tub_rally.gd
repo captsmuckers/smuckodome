@@ -1,6 +1,9 @@
 extends "res://scripts/modes/mode.gd"
-## HOT TUB RALLY: the RED tub vs the BLUE tub, side by side down one winding suburban hill.
+## HOT TUB RALLY: the RED tub vs the BLUE tub, side by side down a suburban hill.
 ## First tub over the finish line wins the run. Best of 3 runs; the driver changes every run.
+## Three courses rotate between matches (scripts/modes/hot_tub_tracks.gd; --track=hill|creek|golf to pick one):
+##   MAPLE HILL DRIVE (the winding street), STORM DRAIN RUN (a concrete creek: hairpins, a spillway jump,
+##   a RAMP/PIPE split) and THE BACK NINE (a wide steep fairway: sand traps, the pond, golf carts).
 ## One job per seat:
 ##   DRIVER (one per tub): drives like a car ({drive}), Jump = boost, Slap = RAM (a lunge: shove the other tub).
 ##   CREW (everyone else): Grab (left click / RT) = PADDLE on the STROKE beat (a bar on screen). On the beat is a
@@ -8,18 +11,14 @@ extends "res://scripts/modes/mode.gd"
 ##     Slap shoves the nearest crewmate overboard.
 ## Overboard (shoved, crashed, fell off)? You climb back into your own tub by yourself after 2 s.
 ## Only one team has people (or the teams are uneven)? The Hendersons, a CPU family, fill the seats.
-## Moving hazards: cars backing across the road, giant sprinklers, rolling bins.
+## Moving hazards: cars backing across the road, giant sprinklers, rolling bins (and per course: tyre swings,
+## storm pipes gushing, golf carts, driving-range balls).
 
-const WP := [
-	Vector3(0, 20, 0), Vector3(0, 17.5, -30), Vector3(18, 15, -48), Vector3(18, 12.5, -76),
-	Vector3(-6, 10, -94), Vector3(-6, 7.5, -116), Vector3(14, 5, -132), Vector3(14, 3, -154),
-	Vector3(-2, 1.4, -170), Vector3(-2, 0, -190),
-]
+const Tracks = preload("res://scripts/modes/hot_tub_tracks.gd")
 const RUNS := 3
 const WINS_NEEDED := 2
 const RUN_MAX := 70.0      # nobody at the bottom by then: the tub further down wins the run
 const END_GAP := 6.0       # after the winner crosses, the other tub gets this long to finish
-const ROAD_W := 11.0       # two tubs side by side, plus hazards
 const LANE := 2.8          # start positions: RED left, BLUE right
 const REBOARD := 2.0       # seconds overboard before you climb back in
 const BEAT := 1.0          # seconds per STROKE
@@ -33,27 +32,29 @@ const TUB_DAMP := 0.1      # less drag than the preset: the crew's speed carries
 const PADDLE_BASE := 0.03  # vehicle.gd's own per-stroke push for our tubs: a splash, so mashing doesn't pay
 const CPU_NAMES := ["Mr. Henderson", "Mrs. Henderson", "Henderson Jr.", "Grandpa Henderson", "Cousin Dale", "Aunt Pam", "Lil Henderson"]
 const Audio = preload("res://scripts/audio.gd")
+## Extra drag in the slow stuff (golf): sand traps, the pond, the rough
+const SAND_DAMP := 1.1
+const POND_DAMP := 0.8
+const ROUGH_DAMP := 0.35
+## Obstacles the autopilot steers round: kind -> radius (0 = the old MAPLE HILL rule: swing 3 m the other way)
+const DODGE := {"car": 0.0, "pool": 0.0, "gcart": 1.6, "sand": 2.6, "pond": 3.4}
 
-## [segment, t along it, lateral offset, kind]
-const OBSTACLES := [
-	[0, 0.8, 3.0, "cans"],
-	[1, 0.5, 0.0, "ramp"],
-	[2, 0.3, 3.0, "car"], [2, 0.75, -3.0, "boxes"],
-	[3, 0.25, 1.0, "pool"], [3, 0.75, -2.5, "cans"],
-	[4, 0.7, -3.0, "car"], [4, 0.75, 2.5, "boxes"],
-	[5, 0.35, 0.0, "ramp"],
-	[6, 0.3, -2.5, "cans"], [6, 0.8, 3.1, "car"],
-	[7, 0.55, 0.0, "boxes"],
-]
-## Moving hazards: [segment, t, kind]
+## The course (set by _set_track from hot_tub_tracks.gd; every peer builds the same one)
+static var last_track := ""
+var track_id := ""
+var TR := {}
+var WP: Array = []
+var ROAD_W := 11.0         # drivable width: two tubs side by side, plus hazards
+var ROUGH := 0.0           # golf: slow rough strip beyond the fairway, each side
+var OBSTACLES: Array = []  # [segment, t along it, lateral offset, kind]
+## Moving hazards: [segment, t, kind, (side)]
 ##   crosser: a car backing out across the road and back; spinner: a giant lawn sprinkler arm;
-##   roller: garbage bins rolling down the hill at you every few seconds.
-const DYNAMIC := [
-	[0, 0.45, "crosser"], [1, 0.15, "roller"], [2, 0.55, "spinner"], [3, 0.5, "crosser"],
-	[5, 0.15, "roller"], [5, 0.7, "spinner"], [6, 0.55, "crosser"], [7, 0.3, "spinner"], [8, 0.2, "roller"],
-]
-## Which side curbs exist per segment [left, right] (gaps = shortcuts into the void)
-const CURBS := [[1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [0, 1], [1, 1], [1, 0], [1, 1]]
+##   roller: garbage bins (tyres in the creek) rolling down the hill at you every few seconds;
+##   swing: a tyre swing across the creek; gusher: a storm pipe in the bank that blasts tubs sideways;
+##   golfcart: a golf cart crossing the fairway; range: driving-range balls lobbed across.
+var DYNAMIC: Array = []
+var CURBS: Array = []      # MAPLE HILL: which side curbs exist per segment [left, right] (gaps = shortcuts into the void)
+var _lab := ""             # Net.lab without its _hill/_creek/_golf suffix
 
 var tubs := [null, null]   # team -> vehicle
 var crew := [[], []]       # team -> peer ids, in driving order
@@ -83,6 +84,7 @@ var _me_t := 0.0
 var _cpu_n := 0
 var _cpu_tried := {}     # CPU peer -> beat index it last decided on
 var _course_len := 0.0
+var _slow: Array = []     # [centre, radius, extra damp, kind]: sand traps and the pond
 
 
 func _init() -> void:
@@ -93,8 +95,10 @@ func _init() -> void:
 	kill_y = -25.0
 	time_left = 330.0
 	cam_offset = Vector3(0, 12, 11)
-	for i in WP.size() - 1:
-		_course_len += _seg_frame(i).len
+	_lab = Net.lab
+	for id in Tracks.IDS:
+		if _lab.ends_with("_" + id):
+			_lab = _lab.trim_suffix("_" + id)
 
 
 func _seg_frame(i: int) -> Dictionary:
@@ -157,68 +161,154 @@ func progress(pos: Vector3) -> float:
 	return best_s
 
 
+# ------------------------------------------------------------------ the course (server picks, every peer builds)
+
+func _pick_track() -> String:
+	for a in OS.get_cmdline_user_args():
+		var s := str(a)
+		if s.begins_with("--track=") and Tracks.has(s.substr(8)):
+			return s.substr(8)
+	for id in Tracks.IDS:
+		if Net.lab.ends_with("_" + id):
+			return id
+	if Net.lab.begins_with("tub") and _lab != "tub_rotate":
+		return "hill"   # the original labs stay on the original course
+	return Tracks.next_after(last_track)
+
+
 func build_static() -> void:
-	var asphalt := Color(0.3, 0.3, 0.33)
+	if not game.is_server:
+		return   # clients build when the server tells them which course (_c_track)
+	var t := _pick_track()
+	last_track = t
+	_set_track(t)
+	for pid in Net.players.keys():
+		if pid != 1:
+			rpc_id(pid, "_c_track", t)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_track(t: String) -> void:
+	if track_id == "" and Tracks.has(t):
+		_set_track(t)
+
+
+func _set_track(t: String) -> void:
+	track_id = t
+	TR = Tracks.get_track(t)
+	WP = TR.wp
+	ROAD_W = TR.w
+	ROUGH = TR.get("rough", 0.0)
+	OBSTACLES = TR.obstacles
+	DYNAMIC = TR.dynamic
+	CURBS = TR.get("curbs", [])
+	_course_len = 0.0
+	for i in WP.size() - 1:
+		_course_len += _seg_frame(i).len
+	_build_course()
+
+
+## Full width of the surface (the fairway plus the rough on the golf course).
+func full_w() -> float:
+	return ROAD_W + ROUGH * 2.0
+
+
+## The autopilot / reset lane for team t on segment seg (wider apart round the STORM DRAIN island).
+func lane_of(t: int, seg: int) -> float:
+	var l: float = TR.get("lane", 2.0)
+	var sp: Array = TR.get("split", [])
+	if not sp.is_empty() and seg == int(sp[0]):
+		l = (ROAD_W * 0.5 + float(sp[3]) * 0.5) * 0.5 + 0.1
+	return -l if t == 0 else l
+
+
+## Yaw (degrees) that turns local -Z downhill along segment i (cars, ramps, signs).
+func _seg_yaw(i: int) -> float:
+	var f: Vector3 = _seg_frame(i).f
+	return rad_to_deg(atan2(-f.x, -f.z))
+
+
+## Yaw of the road slab itself (Build.ramp rises toward local -Z, so that faces uphill).
+func _road_yaw(i: int) -> float:
+	return _seg_yaw(i) + 180.0
+
+
+## The basis of segment i's road slab: x = left of travel, y = the road's up, z = downhill along the slope.
+func seg_basis(i: int) -> Basis:
+	var fr := _seg_frame(i)
+	var a: Vector3 = fr.a
+	var b: Vector3 = fr.b
+	var ang := rad_to_deg(atan2(a.y - b.y, fr.len))
+	return Basis.from_euler(Vector3(deg_to_rad(ang), deg_to_rad(_road_yaw(i)), 0))
+
+
+func _build_course() -> void:
+	var surf: Color = TR.road
+	var edge: String = TR.edge
+	var fw := full_w()
 	for i in WP.size() - 1:
 		var fr := _seg_frame(i)
 		var a: Vector3 = fr.a
 		var b: Vector3 = fr.b
-		var back := -(fr.f as Vector3)
-		var yaw := rad_to_deg(atan2(-back.x, -back.z))
+		var yaw := _road_yaw(i)
 		var mid := (a + b) * 0.5 + Vector3.DOWN * 0.1
-		Build.ramp(self, ROAD_W, fr.len, a.y - b.y, mid, yaw, asphalt)
-		# centre line
+		Build.ramp(self, fw, fr.len, a.y - b.y, mid, yaw, surf)
 		var ang := rad_to_deg(atan2(a.y - b.y, fr.len))
-		var bx := Basis.from_euler(Vector3(deg_to_rad(ang), deg_to_rad(yaw), 0))
+		var bx := seg_basis(i)
 		var slope := sqrt(fr.len * fr.len + (a.y - b.y) * (a.y - b.y))
-		Build.box(self, Vector3(0.15, 0.02, slope * 0.9), mid + bx.y * 0.11, Color(0.95, 0.85, 0.2), Vector3(ang, yaw, 0), false)
-		for side in 2:
-			if CURBS[i][side] == 0:
-				continue
-			# On the inside of a corner the curb would poke into the road before/after it: trim it there.
-			var sgn := -1.0 if side == 0 else 1.0
-			var trim := [_inside_trim(i, i - 1, sgn), _inside_trim(i, i + 1, sgn)]
-			var length: float = slope - trim[0] - trim[1]
-			var shift: float = (trim[0] - trim[1]) * 0.5   # bx.z points downhill
-			var off := bx.x * (ROAD_W * 0.5) * sgn + bx.y * 0.3 + bx.z * shift
-			Build.box(self, Vector3(0.4, 0.5, length), mid + off, Color(0.85, 0.85, 0.8), Vector3(ang, yaw, 0))
+		if edge == "curb":
+			# centre line
+			Build.box(self, Vector3(0.15, 0.02, slope * 0.9), mid + bx.y * 0.11, Color(0.95, 0.85, 0.2), Vector3(ang, yaw, 0), false)
+			for side in 2:
+				if CURBS[i][side] == 0:
+					continue
+				# On the inside of a corner the curb would poke into the road before/after it: trim it there.
+				var sgn := -1.0 if side == 0 else 1.0
+				var trim := [_inside_trim(i, i - 1, sgn), _inside_trim(i, i + 1, sgn)]
+				var length: float = slope - trim[0] - trim[1]
+				var shift: float = (trim[0] - trim[1]) * 0.5   # bx.z points downhill
+				var off := bx.x * (ROAD_W * 0.5) * sgn + bx.y * 0.3 + bx.z * shift
+				Build.box(self, Vector3(0.4, 0.5, length), mid + off, Color(0.85, 0.85, 0.8), Vector3(ang, yaw, 0))
 		# lawns and houses either side, far below the road so falling off hurts
+		var out := fw * 0.5 + (8.5 if edge == "curb" else 10.0)
 		for side in [-1.0, 1.0]:
-			var hp: Vector3 = (a + b) * 0.5 + (fr.right as Vector3) * side * 14.0
+			var hp: Vector3 = (a + b) * 0.5 + (fr.right as Vector3) * side * out
+			if edge != "curb" and _near_road(hp, fw * 0.5 + 6.0):
+				continue   # (the hairpins fold the course back on itself: no houses on the road)
+			if edge == "rough" and (i + int(side + 1)) % 2 == 0:
+				continue   # the fairway is mostly trees
 			if Build.model(self, "suburban/" + Build.HOUSES[(i * 3 + int(side + 1)) % Build.HOUSES.size()], Vector3(hp.x, hp.y - 6.0, hp.z), Vector3(7, 0, 0), yaw + (90.0 if side > 0 else -90.0)) != null:
 				Build.collider(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), yaw)
 			else:
 				Build.box(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), [WALL, Color(0.8, 0.85, 0.95), Color(0.95, 0.85, 0.75)][i % 3], Vector3(0, yaw, 0))
 	for i in range(1, WP.size() - 1):
-		Build.cyl(self, ROAD_W * 0.5, 0.2, WP[i] + Vector3.DOWN * 0.1, asphalt)
-	# Start pad: a RED lane and a BLUE lane
-	Build.box(self, Vector3(14, 0.4, 10), WP[0] + Vector3(0, -0.2, 4.0), asphalt)
+		if _seg_frame(i - 1).f.angle_to(_seg_frame(i).f) > 0.1:   # (a straight run on, like the top of a spillway, needs no joint)
+			Build.cyl(self, fw * 0.5, 0.2, WP[i] + Vector3.DOWN * 0.1, surf)
+	Tracks.build_scene(self, track_id)
+	# Start pad: a RED lane and a BLUE lane, and the course name on a gantry over the start line
+	var pad_w := maxf(14.0, fw + 2.0)
+	Build.box(self, Vector3(pad_w, 0.4, 10), WP[0] + Vector3(0, -0.2, 4.0), surf)
 	for t in 2:
 		var x := -LANE if t == 0 else LANE
 		Build.box(self, Vector3(3.2, 0.03, 4.0), WP[0] + Vector3(x, 0.02, 1.5), TEAM_COLORS[t].darkened(0.2), Vector3.ZERO, false)
 		Build.paint(self, TEAM_NAMES[t], WP[0] + Vector3(x, 0.03, 2.6), 100, TEAM_COLORS[t].lightened(0.45))
+	_gantry(WP[0] + Vector3(0, 0, 0.3), TR.name, Color(0.2, 0.45, 0.85), pad_w - 1.0, false)
 	var fin_p: Vector3 = WP[WP.size() - 1]
-	Build.box(self, Vector3(18, 0.4, 16), fin_p + Vector3(0, -0.2, -4), Color(0.4, 0.4, 0.42))
-	Build.box(self, Vector3(18, 0.05, 1.0), fin_p + Vector3(0, 0.03, 0), WHITE, Vector3.ZERO, false)
-	# FINISH banner strung between the two posts (text on both faces).
-	Build.box(self, Vector3(17.0, 1.1, 0.08), fin_p + Vector3(0, 3.4, 0), Color(1, 0.45, 0.75), Vector3.ZERO, false)
-	for back in [false, true]:
-		var fl := Build.label(self, "FINISH", fin_p + Vector3(0, 3.4, -0.05 if back else 0.05), 110, Color(1, 1, 1), false)
-		fl.pixel_size = 0.008
-		fl.outline_size = 0
-		fl.shaded = true
-		fl.double_sided = false
-		fl.rotation_degrees.y = 180.0 if back else 0.0
-	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(-8.5, 2, 0), WHITE)
-	Build.box(self, Vector3(0.3, 4, 0.3), fin_p + Vector3(8.5, 2, 0), WHITE)
-	Build.box(self, Vector3(18, 0.6, 0.3), fin_p + Vector3(0, 4, 0), Color(1, 0.4, 0.7))
+	var fin_w := maxf(18.0, fw + 3.0)
+	Build.box(self, Vector3(fin_w, 0.4, 16), fin_p + Vector3(0, -0.2, -4), Color(0.4, 0.4, 0.42))
+	Build.box(self, Vector3(fin_w, 0.05, 1.0), fin_p + Vector3(0, 0.03, 0), WHITE, Vector3.ZERO, false)
+	_gantry(fin_p, "FINISH", Color(1, 0.45, 0.75), fin_w - 1.0, true)
 	# The valley floor
-	Build.box(self, Vector3(200, 0.2, 260), Vector3(5, -12, -80), GRASS, Vector3.ZERO, false)
+	var lo := Vector2(1e9, 1e9)
+	var hi := Vector2(-1e9, -1e9)
+	for w in WP:
+		lo = Vector2(minf(lo.x, w.x), minf(lo.y, w.z))
+		hi = Vector2(maxf(hi.x, w.x), maxf(hi.y, w.z))
+	Build.box(self, Vector3(hi.x - lo.x + 170.0, 0.2, hi.y - lo.y + 70.0), Vector3((lo.x + hi.x) * 0.5, -12, (lo.y + hi.y) * 0.5), TR.get("floor", GRASS), Vector3.ZERO, false)
 	# Static obstacles
 	for o in OBSTACLES:
 		var pos := road_point(o[0], o[1], o[2])
-		var fr := _seg_frame(o[0])
-		var yaw := rad_to_deg(atan2(-(fr.f as Vector3).x, -(fr.f as Vector3).z))
+		var yaw := _seg_yaw(o[0])
 		match o[3]:
 			"car":
 				Build.collider(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, yaw)
@@ -228,6 +318,58 @@ func build_static() -> void:
 				Build.box(self, Vector3(4.0, 0.2, 3.0), pos + Vector3.UP * 0.35, Color(0.7, 0.45, 0.2), Vector3(14, yaw, 0))
 			"pool":
 				Build.cyl(self, 1.6, 0.3, pos + Vector3.UP * 0.15, Color(0.3, 0.7, 1.0))
+			_:
+				Tracks.build_obstacle(self, o, pos, yaw)
+
+
+## A banner strung between two posts across the road (text on both faces): the start and the FINISH.
+## The FINISH banner spans the posts; the start one (the course name) is only as wide as its name and sits higher,
+## so the camera behind the tubs still sees the road ahead.
+func _gantry(p: Vector3, text: String, c: Color, span: float, solid: bool) -> void:
+	var h := 3.4 if solid else 4.8
+	var fs := 110 if solid else 80
+	var pw := span if solid else minf(span - 1.0, Build.text_size(text, fs, 0.008).x + 1.0)
+	Build.box(self, Vector3(pw, 1.1 if solid else 0.9, 0.08), p + Vector3(0, h, 0), c, Vector3.ZERO, false)
+	for back in [false, true]:
+		var fl := Build.label(self, text, p + Vector3(0, h, -0.05 if back else 0.05), fs, Color(1, 1, 1), false)
+		fl.pixel_size = 0.008
+		fl.outline_size = 0
+		fl.shaded = true
+		fl.double_sided = false
+		fl.rotation_degrees.y = 180.0 if back else 0.0
+	Build.box(self, Vector3(0.3, h + 0.6, 0.3), p + Vector3(-span * 0.5, (h + 0.6) * 0.5, 0), WHITE)
+	Build.box(self, Vector3(0.3, h + 0.6, 0.3), p + Vector3(span * 0.5, (h + 0.6) * 0.5, 0), WHITE)
+	Build.box(self, Vector3(span + 1.0, 0.6 if solid else 0.25, 0.3), p + Vector3(0, h + 0.6, 0), c.lightened(0.1), Vector3.ZERO, solid)
+
+
+## Is p (horizontally) within d of any stretch of road?
+func _near_road(p: Vector3, d: float) -> bool:
+	for i in WP.size() - 1:
+		var fr := _seg_frame(i)
+		var a: Vector3 = fr.a
+		var rel := Vector3(p.x - a.x, 0, p.z - a.z)
+		var t := clampf(rel.dot(fr.f) / fr.len, 0.0, 1.0)
+		var q := road_point(i, t, 0.0)
+		if Vector2(p.x - q.x, p.z - q.z).length() < d:
+			return true
+	return false
+
+
+## Signed metres from the centre line (+ = right of travel) on the nearest stretch of road.
+func lateral_of(pos: Vector3) -> float:
+	var bd := 1e9
+	var lat := 0.0
+	for i in WP.size() - 1:
+		var fr := _seg_frame(i)
+		var a: Vector3 = fr.a
+		var rel := Vector3(pos.x - a.x, 0, pos.z - a.z)
+		var t := clampf(rel.dot(fr.f) / fr.len, 0.0, 1.0)
+		var q := road_point(i, t, 0.0)
+		var d := Vector2(pos.x - q.x, pos.z - q.z).length()
+		if d < bd:
+			bd = d
+			lat = Vector3(pos.x - q.x, 0, pos.z - q.z).dot(fr.right)
+	return lat
 
 
 ## Team colour on the tub so nobody wonders which one is theirs: a coloured skirt, a flag at the back
@@ -248,9 +390,9 @@ func _tub_deco(t: int) -> Array:
 
 
 func server_start() -> void:
-	if Net.lab != "tub_speed":
+	if _lab != "tub_speed":
 		_spawn_hazards()
-	for o in ([] if Net.lab == "tub_speed" else OBSTACLES):
+	for o in ([] if _lab == "tub_speed" else OBSTACLES):
 		var pos := road_point(o[0], o[1], o[2])
 		match o[3]:
 			"cans":
@@ -261,6 +403,38 @@ func server_start() -> void:
 				for k in 6:
 					game.spawn("prop", pos + Vector3((k % 3) * 0.6 - 0.6, 0.35 + (k / 3) * 0.55, 0), {"size": Vector3(0.5, 0.5, 0.5),
 						"color": Color(0.72, 0.56, 0.36), "mass": 4.0, "fragility": 0.0})
+			"tires":
+				# a stack of old tyres somebody dumped in the creek
+				for k in 4:
+					game.spawn("prop", pos + Vector3((k % 2) * 1.1 - 0.55, 0.25 + (k / 2) * 0.45, 0), {"shape": "cyl", "radius": 0.45, "height": 0.35,
+						"color": Color(0.12, 0.12, 0.13), "mass": 7.0, "fragility": 0.0, "name": "", "model": "car/debris-tire"})
+			"trolley":
+				# a runaway shopping cart
+				game.spawn("prop", pos + Vector3.UP * 0.6, {"parts": [
+					{"size": Vector3(0.8, 0.7, 1.1), "offset": Vector3(0, 0.15, 0), "color": Color(0.75, 0.78, 0.8)},
+					{"size": Vector3(0.7, 0.08, 0.08), "offset": Vector3(0, 0.6, 0.6), "color": Color(0.85, 0.2, 0.2), "nocol": true},
+					{"shape": "sphere", "radius": 0.1, "offset": Vector3(-0.3, -0.35, -0.45), "color": Color(0.1, 0.1, 0.1), "nocol": true},
+					{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.3, -0.35, -0.45), "color": Color(0.1, 0.1, 0.1), "nocol": true},
+					{"shape": "sphere", "radius": 0.1, "offset": Vector3(-0.3, -0.35, 0.45), "color": Color(0.1, 0.1, 0.1), "nocol": true},
+					{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.3, -0.35, 0.45), "color": Color(0.1, 0.1, 0.1), "nocol": true},
+				], "mass": 14.0, "fragility": 0.0, "name": ""})
+			"ducks":
+				# a flotilla of rubber ducks
+				for k in 5:
+					game.spawn("prop", pos + Vector3((k % 3) * 0.9 - 0.9, 0.4, (k / 3) * 0.9), {"parts": [
+						{"shape": "sphere", "radius": 0.32, "color": Color(1.0, 0.85, 0.15)},
+						{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 0.32, -0.18), "color": Color(1.0, 0.85, 0.15), "nocol": true},
+						{"size": Vector3(0.14, 0.06, 0.16), "offset": Vector3(0, 0.3, -0.42), "color": Color(1.0, 0.5, 0.1), "nocol": true},
+					], "mass": 1.5, "fragility": 0.0, "name": ""})
+			"balls":
+				# a spilled bucket of range balls
+				for k in 10:
+					game.spawn("prop", pos + Vector3((k % 4) * 0.5 - 0.75, 0.3 + (k / 8) * 0.4, (k / 4 % 2) * 0.5), {"shape": "sphere", "radius": 0.2,
+						"color": Color(0.97, 0.97, 0.95), "mass": 0.6, "fragility": 0.0, "name": ""})
+	# Slow ground: sand traps, the pond (the rough is by distance from the centre line)
+	for o in OBSTACLES:
+		if o[3] in ["sand", "pond"]:
+			_slow.append([road_point(o[0], o[1], o[2]), Tracks.ZONE_R[o[3]], SAND_DAMP if o[3] == "sand" else POND_DAMP, o[3]])
 	for t in 2:
 		var v = game.spawn("vehicle", _start_xf(t), {"kind": "hottub", "color": TEAM_COLORS[t], "deco": _tub_deco(t),
 			"tag": TEAM_NAMES[t], "tag_h": 3.0})
@@ -276,17 +450,20 @@ func server_start() -> void:
 
 func _spawn_hazards() -> void:
 	for dz in DYNAMIC:
-		var pos := road_point(dz[0], dz[1], 0.0)
+		var pos := road_point(dz[0], dz[1], float(dz[3]) if dz[2] == "spinner" and dz.size() > 3 else 0.0)
 		var fr := _seg_frame(dz[0])
 		var right: Vector3 = fr.right
 		var fwd: Vector3 = fr.f
 		var yaw := atan2(-fwd.x, -fwd.z)
 		match dz[2]:
-			"crosser":
-				var k = game.spawn("kinematic", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), {"parts": [
+			"crosser", "golfcart":
+				var parts: Array = [
 					{"size": Vector3(4.0, 1.0, 1.8), "color": Color(0.85, 0.55, 0.2)},
 					{"size": Vector3(2.0, 0.6, 1.6), "offset": Vector3(-0.3, 0.8, 0), "color": Color(0.6, 0.8, 0.95)},
-				]})
+				]
+				if dz[2] == "golfcart":
+					parts = Tracks.GOLF_CART_PARTS
+				var k = game.spawn("kinematic", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), {"parts": parts})
 				movers.append([k, "crosser", Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), pos + Vector3.UP * 0.7), right, randf() * TAU])
 			"spinner":
 				var k2 = game.spawn("kinematic", Transform3D(Basis(), pos + Vector3.UP * 0.55), {"parts": [
@@ -296,30 +473,87 @@ func _spawn_hazards() -> void:
 				movers.append([k2, "spinner", Transform3D(Basis(), pos + Vector3.UP * 0.55), right, randf() * TAU])
 			"roller":
 				movers.append([null, "roller", Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * 1.2), fwd, randf() * 3.0])
+			"swing":
+				# a tyre on a rope from the neighbour's oak branch, swinging across the creek
+				var pivot := pos + Vector3.UP * 4.9
+				var bas := Basis(Vector3.UP, yaw)
+				var k3 = game.spawn("kinematic", Transform3D(bas, pivot), {"parts": [
+					{"shape": "cyl", "radius": 0.6, "height": 0.4, "offset": Vector3(0, -3.9, 0), "rot": Vector3(90, 0, 0), "color": Color(0.12, 0.12, 0.13)},
+					{"size": Vector3(0.07, 3.4, 0.07), "offset": Vector3(0, -1.7, 0), "color": Color(0.8, 0.7, 0.5), "nocol": true},
+				]})
+				movers.append([k3, "swing", Transform3D(bas, pivot), fwd, randf() * TAU])
+			"gusher":
+				# a storm pipe in the bank: gurgles, then blasts the tub across the channel
+				var sd := float(dz[3])
+				movers.append([null, "gusher", Transform3D(Basis(Vector3.UP, yaw), pos), right * sd, randf() * 3.0])
+			"range":
+				# the driving range next door: balls lobbed across the fairway
+				var sd2 := float(dz[3])
+				movers.append([null, "range", Transform3D(Basis(Vector3.UP, yaw), pos + right * sd2 * (full_w() * 0.5 + 3.0) + Vector3.UP * 2.5), right * -sd2, randf() * 2.0])
 
 
 ## Moving hazards, every server tick.
 func _hazard_tick(dt: float) -> void:
 	_hz_t += dt
+	var amp := ROAD_W * 0.5 - 1.7   # how far a crosser backs out (3.8 m on the 11 m street)
 	for m in movers:
 		match m[1]:
 			"crosser":
 				# backs out across the road and pulls back in, pausing at each end
 				var s := clampf(sin(_hz_t * 0.9 + m[4]) * 1.6, -1.0, 1.0)
-				m[0].global_transform = Transform3D((m[2] as Transform3D).basis, (m[2] as Transform3D).origin + (m[3] as Vector3) * s * 3.8)
+				m[0].global_transform = Transform3D((m[2] as Transform3D).basis, (m[2] as Transform3D).origin + (m[3] as Vector3) * s * amp)
 			"spinner":
 				m[0].global_transform = Transform3D(Basis(Vector3.UP, _hz_t * 1.3 + m[4]), (m[2] as Transform3D).origin)
-			"roller":
+			"swing":
+				var th := sin(_hz_t * 1.25 + m[4]) * 0.95
+				var xf2: Transform3D = m[2]
+				m[0].global_transform = Transform3D(Basis((m[3] as Vector3), th) * xf2.basis, xf2.origin)
+			"gusher":
+				if state != "run":
+					continue
+				# a 3.4 s cycle: 0.6 s of gurgling (a small splash at the pipe), then 0.9 s of blast
+				var ph := fmod(_hz_t + m[4], 3.4)
+				var xf3: Transform3D = m[2]
+				var dir: Vector3 = -(m[3] as Vector3)   # m[3] points at the pipe's bank
+				var pipe: Vector3 = xf3.origin - dir * (ROAD_W * 0.5 - 0.3) + Vector3.UP * 0.6
+				if ph < 0.6:
+					if fmod(ph, 0.3) < dt:
+						game.fx("splash", pipe, 0.4)
+				elif ph < 1.5:
+					if fmod(ph, 0.15) < dt:
+						game.fx("splash", pipe + dir * randf_range(0.5, ROAD_W * 0.7), 0.9)
+					var fwd: Vector3 = xf3.basis * Vector3.FORWARD
+					for v in tubs:
+						if v == null:
+							continue
+						var rel: Vector3 = v.global_position - xf3.origin
+						if absf(rel.dot(fwd)) < 3.2 and absf(rel.y) < 3.0 and absf(rel.dot(dir)) < ROAD_W * 0.6:
+							v.apply_central_impulse(dir * 7.0 * dt * v.mass)
+							lab_m["gushed"] = lab_m.get("gushed", 0) + 1
+			"roller", "range":
 				if state != "run":
 					continue
 				m[4] -= dt
 				if m[4] <= 0.0:
-					m[4] = randf_range(3.5, 6.0)
 					var xf: Transform3D = m[2]
+					if m[1] == "range":
+						m[4] = randf_range(1.6, 3.0)
+						var across: Vector3 = m[3]
+						var along: Vector3 = xf.basis * Vector3.FORWARD
+						game.spawn("prop", xf.origin + along * randf_range(-4.0, 4.0), {"shape": "sphere", "radius": 0.35,
+							"color": Color(0.97, 0.97, 0.95), "mass": 4.0, "fragility": 0.0, "life": 7.0, "name": "",
+							"vel": across * randf_range(7.0, 11.0) + Vector3.UP * randf_range(4.0, 6.0)})
+						continue
+					m[4] = randf_range(3.5, 6.0)
 					var lat: Vector3 = Vector3(-(m[3] as Vector3).z, 0, (m[3] as Vector3).x) * randf_range(-3.5, 3.5)
-					game.spawn("prop", xf.origin + lat, {"shape": "cyl", "radius": 0.42, "height": 0.95, "rot": Vector3(0, 0, 90),
-						"color": Color(0.3, 0.42, 0.32), "mass": 25.0, "fragility": 0.0, "life": 12.0, "name": "",
-						"model": "furniture/trashcan", "vel": (m[3] as Vector3) * 6.0})
+					if track_id == "creek":
+						game.spawn("prop", xf.origin + lat, {"shape": "cyl", "radius": 0.5, "height": 0.4, "rot": Vector3(0, 0, 90),
+							"color": Color(0.12, 0.12, 0.13), "mass": 15.0, "fragility": 0.0, "life": 12.0, "name": "",
+							"model": "car/debris-tire", "vel": (m[3] as Vector3) * 6.0})
+					else:
+						game.spawn("prop", xf.origin + lat, {"shape": "cyl", "radius": 0.42, "height": 0.95, "rot": Vector3(0, 0, 90),
+							"color": Color(0.3, 0.42, 0.32), "mass": 25.0, "fragility": 0.0, "life": 12.0, "name": "",
+							"model": "furniture/trashcan", "vel": (m[3] as Vector3) * 6.0})
 
 
 # ------------------------------------------------------------------ crews
@@ -349,6 +583,8 @@ func _start_xf(t: int) -> Transform3D:
 
 
 func on_player_spawned(p) -> void:
+	if p.peer_id != 1 and Net.players.has(p.peer_id):
+		rpc_id(p.peer_id, "_c_track", track_id)   # late joiners
 	var t := team_of(p.peer_id)
 	if not crew[t].has(p.peer_id):
 		crew[t].append(p.peer_id)
@@ -428,7 +664,7 @@ func driver_pid(t: int) -> int:
 	if c.is_empty():
 		return -1
 	# humans take the wheel first; a CPU drives only if the crew has nobody else
-	var humans: Array = c.filter(func(pid): return not cpu.has(pid) or Net.lab == "tub_show")
+	var humans: Array = c.filter(func(pid): return not cpu.has(pid) or _lab == "tub_show")
 	var pool: Array = humans if not humans.is_empty() else c
 	return pool[run_n % pool.size()]
 
@@ -489,6 +725,8 @@ func _start_run() -> void:
 	var names: Array = []
 	for t in 2:
 		names.append("%s: %s drives" % [TEAM_NAMES[t], pname_of_any(driver_pid(t))])
+	if run_n == 0:
+		game.announce("%s: %s" % [TR.name, TR.blurb])
 	game.announce("RUN %d of %d. %s" % [run_n + 1, RUNS, "   ".join(PackedStringArray(names))], true)
 
 
@@ -594,22 +832,34 @@ func _auto_drive(t: int, pid: int, skill := 1.0) -> void:
 		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
 		return
 	var wi: int = _auto_wp[t]
-	var lane := -2.0 if t == 0 else 2.0   # keep to our side of the road
+	var lane := lane_of(t, clampi(wi - 1, 0, WP.size() - 2))   # keep to our side of the road
 	var tgt: Vector3 = road_point(clampi(wi - 1, 0, WP.size() - 2), 1.0, lane)
 	var to := Vector2(tgt.x - v.global_position.x, tgt.z - v.global_position.z)
-	if to.length() < 10.0 and wi < WP.size() - 1:
+	# (round a hairpin before turning for the next waypoint, rather than cutting across its inside)
+	var near := 10.0
+	if wi >= 1 and wi < WP.size() - 1 and _seg_frame(wi - 1).f.angle_to(_seg_frame(wi).f) > deg_to_rad(80.0):
+		near = 6.0
+	if to.length() < near and wi < WP.size() - 1:
 		_auto_wp[t] = wi + 1
 	var seg := clampi(_auto_wp[t] - 1, 0, WP.size() - 2)
 	for o in OBSTACLES:
-		if o[0] != seg or not (o[3] in ["car", "pool"]):
+		if o[0] != seg or not DODGE.has(o[3]):
 			continue
 		var op := road_point(o[0], o[1], o[2])
 		var ahead := Vector2(op.x - v.global_position.x, op.z - v.global_position.z)
 		var fr := _seg_frame(seg)
 		var along := ahead.dot(Vector2(fr.f.x, fr.f.z))
-		if along > -2.0 and along < 14.0:
+		var r: float = DODGE[o[3]]
+		if along > -2.0 - r and along < 14.0 + r:
 			var lat := -3.0 * signf(o[2]) if absf(o[2]) > 0.5 else 3.0
-			var aim := road_point(seg, clampf(o[1] + 0.05, 0.0, 1.0), lat)
+			if r > 0.0:
+				# round the far side of it, or our own side if it sits in the middle
+				lat = o[2] - signf(o[2]) * (r + 1.8) if absf(o[2]) > 0.5 else (r + 1.8) * signf(lane)
+			var at: float = o[1] + 0.05
+			if r > 0.0:
+				# aim past its far edge, and always a good few metres ahead of us (never back uphill)
+				at = maxf(o[1] + (r + 3.0) / fr.len, o[1] + (6.0 - along) / fr.len)
+			var aim := road_point(seg, clampf(at, 0.0, 1.0), lat)
 			to = Vector2(aim.x - v.global_position.x, aim.z - v.global_position.z)
 			break
 	# Car-style inputs, like a player: steer toward the aim, brake for the corner ahead if too fast.
@@ -627,10 +877,11 @@ func _auto_drive(t: int, pid: int, skill := 1.0) -> void:
 		var c: Vector3 = WP[wn]
 		var e: Vector3 = WP[wn + 1]
 		var turn := Vector3(c.x - a.x, 0, c.z - a.z).angle_to(Vector3(e.x - c.x, 0, e.z - c.z))
-		var vmax := lerpf(16.0, 8.0, clampf(turn / (PI * 0.5), 0.0, 1.0))
+		# (the STORM DRAIN banks catch a tub that carries speed into a hairpin, like a bobsleigh)
+		var vmax := lerpf(16.0, 11.0 if TR.edge == "bank" else 8.0, clampf(turn / (PI * 0.5), 0.0, 1.0))
 		if Vector2(c.x - v.global_position.x, c.z - v.global_position.z).length() < 18.0 and spd > vmax:
 			thr = -1.0
-	if absf(err) > 0.9 and spd > 7.0:
+	if absf(err) > 0.9 and spd > (10.0 if TR.edge == "bank" else 7.0):
 		thr = -1.0
 	var b := 1 if thr > 0.9 and absf(err) < 0.25 and fmod(_clock + t * 1.5, 3.0) < 0.1 else 0
 	# (braking flips the steering in vehicle.gd, as when reversing)
@@ -689,7 +940,7 @@ func server_tick(dt: float) -> void:
 	_cpu_paddle(dt)
 	for t in 2:
 		var d := driver_pid(t)
-		if cpu.has(d) and not Net.lab in ["tub_crew", "tub_speed"]:
+		if cpu.has(d) and not _lab in ["tub_crew", "tub_speed", "tub_finish"]:
 			var lead := progress(tubs[t].global_position) - progress(tubs[1 - t].global_position)
 			_auto_drive(t, d, 0.75 if lead > 12.0 else (0.92 if lead > 0.0 else 1.0))
 	for p in players():
@@ -714,12 +965,27 @@ func _tub_tick(t: int, dt: float) -> void:
 	if _stuck[t] > 3.0:
 		# Wedged (a parked car, a sprinkler, the curb)? The neighbours lift it a few metres down the road.
 		_stuck[t] = 0.0
-		var xf := road_xf(minf(pr + 6.0, _course_len - 2.0), -2.0 if t == 0 else 2.0)
+		var s2 := minf(pr + 6.0, _course_len - 2.0)
+		var xf := road_xf(s2, lane_of(t, _seg_at(s2)))
 		reset_prop(v, xf.origin + Vector3.UP * 0.9)
 		v.global_transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 0.9)
 		_stuck_p[t] = pr + 6.0
 		game.announce("*heave-ho* the neighbours un-wedge the %s tub" % TEAM_NAMES[t])
 		lab_m["unstuck"] = lab_m.get("unstuck", 0) + 1
+		lab_m["unstuck_at"] = lab_m.get("unstuck_at", []) + ["%s@%dm" % [TEAM_NAMES[t], int(pr)]]
+	# Sand traps, the pond and the rough drag the tub (golf)
+	var extra := 0.0
+	if ROUGH > 0.0 and absf(lateral_of(v.global_position)) > ROAD_W * 0.5:
+		extra = ROUGH_DAMP
+	for z in _slow:
+		var zp: Vector3 = z[0]
+		if Vector2(v.global_position.x - zp.x, v.global_position.z - zp.z).length() < float(z[1]) + 0.6 and absf(v.global_position.y - zp.y) < 2.0:
+			extra = maxf(extra, float(z[2]))
+			if v.linear_velocity.length() > 2.0 and fmod(run_t + t * 0.13, 0.25) < dt:
+				game.fx("splash" if z[3] == "pond" else "poof", v.global_position + Vector3.DOWN * 0.3, 0.8)
+	if extra > 0.0:
+		lab_m["slowed_s"] = lab_m.get("slowed_s", 0.0) + dt
+	v.linear_damp = TUB_DAMP + extra
 	var fin_p: Vector3 = WP[WP.size() - 1]
 	if Vector2(v.global_position.x - fin_p.x, v.global_position.z - fin_p.z).length() < 9.0 and v.global_position.z < fin_p.z + 1.0:
 		_finish(t)
@@ -729,7 +995,8 @@ func _tub_tick(t: int, dt: float) -> void:
 			print("RESET %s t=%.1f pos=%s vel=%s prog=%.0f drv=%s" % [TEAM_NAMES[t], run_t, v.global_position.snappedf(0.1), v.linear_velocity.snappedf(0.1), progress(v.global_position), v.driver != null])
 		lab_m["resets_" + TEAM_NAMES[t]] = lab_m.get("resets_" + TEAM_NAMES[t], 0) + 1
 		lab_m["reset_wp_" + TEAM_NAMES[t]] = lab_m.get("reset_wp_" + TEAM_NAMES[t], []) + [_nearest_wp(v.global_position)]
-		var rx := road_xf(maxf(progress(v.global_position) - 4.0, 0.0), -2.0 if t == 0 else 2.0)
+		var s3 := maxf(progress(v.global_position) - 4.0, 0.0)
+		var rx := road_xf(s3, lane_of(t, _seg_at(s3)))
 		reset_prop(v, rx.origin + Vector3.UP * 1.0)
 		v.global_transform = Transform3D(rx.basis, rx.origin + Vector3.UP * 1.0)
 
@@ -763,6 +1030,16 @@ func _end_run() -> void:
 	state_t = 3.5
 	if wins[0] < WINS_NEEDED and wins[1] < WINS_NEEDED and run_n + 1 < RUNS:
 		game.announce("%s %d - %d %s. Back to the top: the driver changes" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]], true)
+
+
+## The segment a distance s along the course.
+func _seg_at(s: float) -> int:
+	var acc := 0.0
+	for i in WP.size() - 1:
+		acc += _seg_frame(i).len
+		if s <= acc:
+			return i
+	return WP.size() - 2
 
 
 func _nearest_wp(pos: Vector3) -> int:
@@ -838,11 +1115,11 @@ func hud() -> Dictionary:
 	var center := ""
 	if state == "count" and state_t <= 3.0:
 		center = "%d" % ceili(state_t)
-	return {"title": title, "timer": time_left, "lines": lines, "center": center}
+	return {"title": "%s: %s" % [title, TR.name] if not TR.is_empty() else title, "timer": time_left, "lines": lines, "center": center}
 
 
 func results_text() -> String:
-	var lines: Array = ["HOT TUB RALLY", "", "%s %d - %d %s" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]]]
+	var lines: Array = ["HOT TUB RALLY: %s" % TR.get("name", ""), "", "%s %d - %d %s" % [TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1]]]
 	var w := -1
 	if wins[0] != wins[1]:
 		w = 0 if wins[0] > wins[1] else 1
@@ -1070,6 +1347,11 @@ func _feedback(text: String, c: Color) -> void:
 ## --lab=tub_speed  no hazards, same autopilot: an on-beat crew vs an idle one (TUB_RED / TUB_BLUE env pick
 ##                  the styles: beat, mash, none). On the beat should cover 20%+ more road in 12 s.
 ## --lab=tub_show   (screenshots) the host rides in a RED crew seat behind a CPU driver.
+## --lab=tub_finish 4 v 4 on-beat CPU crews, both tubs on the same autopilot: every run both tubs make it to the
+##                  bottom inside RUN_MAX, with few un-wedges / over-the-edge resets (no stuck spots on the course).
+## --lab=tub_rotate the course rotation: six matches in a row never repeat a course back to back, and all three show up.
+## Every tub lab runs on MAPLE HILL; add _hill / _creek / _golf (tub_crew_creek, tub_finish_golf...) for another
+## course, or pass --track=ID.
 
 var _lab_clock := 0.0
 var _lab_shoved := false
@@ -1077,14 +1359,44 @@ var _lab_out_at := -1.0
 var _lab_victim = null
 var _lab_joiner = null
 var _lab_join_at := 0.0
+var _lab_odo := [0.0, 0.0]   # tub_speed: metres actually driven
 
 
 func _lab_tick(dt: float) -> void:
-	if not Net.lab.begins_with("tub") or tubs[0] == null:
+	if not _lab.begins_with("tub") or tubs[0] == null:
 		return
 	_lab_clock += dt
 	if state == "intro":
-		match Net.lab:
+		match _lab:
+			"tub_finish":
+				for k in 3:
+					_add_cpu(0, "beat")
+				for k in 4:
+					_add_cpu(1, "beat")
+			"tub_rotate":
+				# Six matches in a row through the real picker (a fresh mode each time, like the game does)
+				var seq: Array = []
+				var keep := last_track
+				last_track = ""
+				for k in 6:
+					var m2 = get_script().new()
+					m2._lab = "tub_rotate"
+					var id: String = m2._pick_track()
+					last_track = id
+					seq.append(id)
+					m2.free()
+				last_track = keep
+				var repeats := 0
+				for k in range(1, seq.size()):
+					if seq[k] == seq[k - 1]:
+						repeats += 1
+				lab_m["seq"] = seq
+				lab_m["repeats"] = repeats
+				lab_m["all_three"] = Tracks.IDS.all(func(id): return seq.has(id))
+				lab_m["built"] = track_id
+				lab_m["pass"] = repeats == 0 and lab_m.all_three and Tracks.has(track_id)
+				lab_report()
+				return
 			"tub_crew":
 				for k in 3:
 					_add_cpu(0, OS.get_environment("TUB_RED") if OS.has_environment("TUB_RED") else "beat")
@@ -1111,7 +1423,7 @@ func _lab_tick(dt: float) -> void:
 	var me = game.players_by_peer.get(1)
 	if me != null and state in ["count", "run"] and driver_pid(0) == 1:
 		_auto_drive(0, 1)
-	if Net.lab in ["tub_crew", "tub_speed"] and state != "intro":
+	if _lab in ["tub_crew", "tub_speed", "tub_finish"] and state != "intro":
 		# BLUE's CPU driver gets the same autopilot as the host
 		_auto_drive(1, driver_pid(1))
 	lab_m["teams"] = [_crew_players(0).size(), _crew_players(1).size()]
@@ -1120,7 +1432,20 @@ func _lab_tick(dt: float) -> void:
 			var v = tubs[t]
 			print("TRACE %.0f %s p=%.0f pos=%s v=%.1f wp=%d aboard=%d drv=%s inp=%s" % [run_t, TEAM_NAMES[t], progress(v.global_position), v.global_position.snappedf(0.1), v.linear_velocity.length(), _auto_wp[t], v.crew().size(), v.driver != null, game.inputs.get(driver_pid(t), {})])
 	lab_m["wins"] = wins.duplicate()
-	match Net.lab:
+	lab_m["track"] = track_id
+	match _lab:
+		"tub_finish":
+			if state == "run" and run_winner >= 0 and (fin[0] < 0.0 or fin[1] < 0.0) and run_t < RUN_MAX:
+				state_t = maxf(state_t, 0.5)   # (here the second tub gets to finish too, however far behind)
+			if state == "over" or _lab_clock > 230.0:
+				lab_m["runs"] = runs.map(func(r): return [snappedf(r.t[0], 0.1), snappedf(r.t[1], 0.1)])
+				var made := runs.all(func(r): return r.t[0] > 0.0 and r.t[1] > 0.0)
+				var resets: int = lab_m.get("resets_RED", 0) + lab_m.get("resets_BLUE", 0)
+				var unstuck: int = lab_m.get("unstuck", 0)
+				lab_m["length_m"] = int(_course_len)
+				# (per tub per run: at most one un-wedge or one fall, on average)
+				lab_m["pass"] = state == "over" and runs.size() >= 2 and made and unstuck + resets <= runs.size() * 2
+				lab_report()
 		"tub", "tub_crew":
 			if runs.size() > 0 and not lab_m.has("run1"):
 				lab_m["run1"] = {"winner": TEAM_NAMES[runs[0].w], "t": [snappedf(runs[0].t[0], 0.1), snappedf(runs[0].t[1], 0.1)]}
@@ -1128,12 +1453,17 @@ func _lab_tick(dt: float) -> void:
 				lab_m["runs"] = runs.map(func(r): return [TEAM_NAMES[r.w], snappedf(r.t[0], 0.1), snappedf(r.t[1], 0.1)])
 				lab_m["over"] = state == "over"
 				lab_m["pass"] = state == "over" and runs.size() >= 2 and runs.all(func(r): return r.t[r.w] > 0.0) and (wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED)
-				if Net.lab == "tub_crew":
+				if _lab == "tub_crew":
 					lab_m["on_beat_won_series"] = wins[0] > wins[1]   # info only: hazards make one series random; tub_speed measures the beat
 				lab_report()
 		"tub_speed":
 			# Same autopilot, no hazards: how far does an on-beat crew get in 12 s vs a crew that sits still?
+			if state == "run":
+				for t in 2:
+					var hv: Vector3 = tubs[t].linear_velocity
+					_lab_odo[t] += Vector2(hv.x, hv.z).length() * dt
 			if state == "run" and run_t >= 12.0:
+				lab_m["odo"] = [snappedf(_lab_odo[0], 0.1), snappedf(_lab_odo[1], 0.1), snappedf(_lab_odo[0] / maxf(_lab_odo[1], 1.0), 0.01)]
 				var d0 := progress(tubs[0].global_position)
 				var d1 := progress(tubs[1].global_position)
 				lab_m["metres"] = [snappedf(d0, 0.1), snappedf(d1, 0.1)]
