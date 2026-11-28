@@ -15,6 +15,8 @@ const QUICK := []
 const FILTERS := [["all", "All"], ["quick", "Quick"], ["Teams", "Teams"], ["Free-for-all", "Free-for-all"],
 	["Co-op", "Co-op"], ["Crews", "Crews"], ["1 vs All", "1 vs All"]]
 const VOTE_TIME := 5.0
+## Voting closes this long after the first vote, even if not everyone has voted.
+const VOTE_WINDOW := 30.0
 const Registry = preload("res://scripts/registry.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
@@ -133,6 +135,14 @@ func server_tick(dt: float) -> void:
 	# Headless test (--lab=vote): the host votes for the last game and expects it to load.
 	if Net.lab == "vote" and not votes.has(1) and game.players_by_peer.has(1):
 		cast(1, GAMES[GAMES.size() - 1][0])   # (built-in on purpose: always there)
+	# --lab=vote_window: a second player never votes; voting still closes after VOTE_WINDOW.
+	# --lab=vote_start: nobody votes; the host presses Start now and a random game loads.
+	if Net.lab in ["vote_window", "vote_start"] and not game.players_by_peer.has(901) and game.players_by_peer.has(1):
+		game.spawn("player", spawn_center + Vector3(2, 0.5, 0), {"peer": 901, "name": "AFK", "color": Color.GRAY})
+	if Net.lab == "vote_window" and not votes.has(1) and game.players_by_peer.has(901):
+		cast(1, "tug")
+	if Net.lab == "vote_start" and game.players_by_peer.has(901) and not _forced:
+		start_now_by(1)
 	# --lab=vote_random: a random Teams vote must load a Teams game other than the last one played.
 	if Net.lab == "vote_random" and not votes.has(1) and game.players_by_peer.has(1):
 		last_played = "tug"
@@ -310,13 +320,42 @@ static func random_pick(filter: String) -> String:
 	return ids[randi() % ids.size()] if not ids.is_empty() else str(GAMES[0][0])
 
 
+## Client -> server: the host's "Start now" (votes so far decide; no votes = a random game).
+@rpc("any_peer", "call_remote", "reliable")
+func start_now() -> void:
+	if multiplayer.is_server():
+		start_now_by(multiplayer.get_remote_sender_id())
+
+
+func start_now_by(pid: int) -> void:
+	if pid == 0:
+		pid = 1
+	if not Net.is_host(pid) or _forced:
+		return
+	_forced = true
+	game.announce("%s is starting the next game" % pname_of(pid))
+
+
+var window := -1.0     # seconds until voting closes (-1 = nobody has voted yet)
+var _forced := false   # the host pressed Start now
+
+
 func _tally(dt: float) -> void:
 	for pid in votes.keys():
 		if not game.players_by_peer.has(pid):
 			votes.erase(pid)
 	total = players().size()
 	voted = votes.size()
-	if total > 0 and voted >= total:
+	if votes.is_empty():
+		window = -1.0
+	elif window < 0.0:
+		window = VOTE_WINDOW
+		if voted < total:
+			game.announce("Voting closes in %d s" % int(VOTE_WINDOW))
+	else:
+		window = maxf(window - dt, 0.0)
+	var closing := total > 0 and (voted >= total or window == 0.0 or _forced)
+	if closing:
 		if countdown < 0:
 			countdown = VOTE_TIME
 			_leader_id = _winner()
@@ -324,10 +363,13 @@ func _tally(dt: float) -> void:
 		if countdown <= 0:
 			countdown = -1.0
 			var pick := _leader_id
+			var how := {"voted": voted, "total": total, "forced": _forced, "window_left": snappedf(window, 0.1)}
 			votes.clear()
+			_forced = false
+			window = -1.0
 			last_played = pick
 			if Net.lab.begins_with("vote"):
-				print("LAB %s %s" % [Net.lab, JSON.stringify({"picked": pick, "random": _leader_random, "type": type_of(pick)})])
+				print("LAB %s %s" % [Net.lab, JSON.stringify({"picked": pick, "random": _leader_random, "type": type_of(pick)}.merged(how))])
 				var tree := get_tree()
 				tree.create_timer(4.0).timeout.connect(tree.quit)   # give the picked mode time to load
 			game.request_mode(pick)
@@ -351,6 +393,8 @@ func _winner() -> String:
 	for pid in votes:
 		var id: String = votes[pid]
 		counts[id] = counts.get(id, 0) + 1
+	if counts.is_empty():
+		counts["random"] = 1   # the host started it before anyone voted
 	var best := 0
 	var tied: Array = []
 	for id in counts:
@@ -397,7 +441,9 @@ func hud() -> Dictionary:
 	return {
 		"title": "LOBBY",
 		"timer": -1.0,
-		"lines": ["Press V (controller: Y) to vote for the next game", "%d / %d voted" % [voted, total]],
+		"lines": ["Press V (controller: Y) to vote for the next game",
+			"%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
+			("Host: %s (can press Start now in the vote menu)" % Net.host_name()) if Net.host_name() != "" and total > 1 else ""],
 		"center": center,
 		"votes": by_game,
 	}

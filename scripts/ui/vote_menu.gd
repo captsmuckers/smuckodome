@@ -25,6 +25,7 @@ var _grid: GridContainer
 var _scroll: ScrollContainer
 var _chips := {}       # filter -> Button
 var _random: Button
+var _start: Button
 var _by_game := {}
 var _shown := ""       # id in the details panel
 var _d_img: TextureRect
@@ -65,6 +66,13 @@ func _ready() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(_status)
+	_start = Button.new()
+	_start.text = "Start now"
+	_start.tooltip_text = "You're the host: start the next game without waiting (votes so far decide; none = random)"
+	UI.paint(_start, UI.GREEN, UI.CREAM, 16)
+	_start.visible = false
+	_start.pressed.connect(_start_now)
+	head.add_child(_start)
 	var close := Button.new()
 	close.text = "Back to the yard"
 	UI.paint(close, UI.PAPER, UI.INK, 16)
@@ -342,6 +350,18 @@ func open() -> void:
 		_focus_first()
 
 
+func _start_now() -> void:
+	Audio.ui("click")
+	var g = get_node_or_null("/root/Main/Game")
+	if g == null or g.mode == null or not g.mode.has_method("start_now_by"):
+		return
+	if multiplayer.is_server():
+		g.mode.start_now_by(multiplayer.get_unique_id())
+	else:
+		g.mode.rpc_id(1, "start_now")
+	_start.disabled = true
+
+
 func _vote(id: String) -> void:
 	my_vote = id
 	Audio.ui("click")
@@ -369,6 +389,9 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 		parts.append("%s %d" % [_title_of(id), by_game[id].size()])
 	_tally.text = ("Votes:  " + "   ·   ".join(PackedStringArray(parts))) if not parts.is_empty() else "No votes yet. Pick something!"
 	_status.text = line
+	_start.visible = Net.i_am_host()
+	if not line.contains(" in "):
+		_start.disabled = false   # re-enabled once the countdown is over / reset
 	if _shown != "":
 		_d_votes.text = _voters_text(_random_id() if _shown == "random" else _shown)
 	_paint()

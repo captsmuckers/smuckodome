@@ -175,13 +175,51 @@ func _name_taken(pname: String) -> bool:
 
 
 func _add_player(id: int, pname: String) -> void:
-	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()], "look": local_look if id == 1 else "", "outfit": {}}
+	_join_seq += 1
+	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()], "look": local_look if id == 1 else "", "outfit": {}, "seq": _join_seq}
+	_pick_host()
 	_color_i += 1
 	log_line("%s joined (peer %d). %d player(s) online." % [pname, id, players.size()])
 	if id == 1:
 		_wallet_open(1, Wallet.local_token(), Wallet.my_copies())   # the host's own wallet (Host Here)
 	_sync()
 	player_joined.emit(id)
+
+
+## The lobby host: whoever made the lobby (the first one in; on Host Here, you). If they leave, the
+## player who has been here longest takes over. Hosts can start the next game without waiting for votes.
+var host_id := 0
+var _join_seq := 0
+
+
+func _pick_host() -> void:
+	if not players.has(host_id):
+		host_id = 0
+		var best := 1 << 30
+		for pid in players:
+			if int(players[pid].get("seq", 0)) < best:
+				best = int(players[pid].get("seq", 0))
+				host_id = pid
+		if host_id != 0 and players.size() > 1:
+			log_line("%s is the lobby host now." % players[host_id].name)
+	for pid in players:
+		players[pid]["host"] = pid == host_id
+
+
+func is_host(pid: int) -> bool:
+	return pid != 0 and pid == host_id
+
+
+## Client: am I the host? (from the roster the server sends)
+func i_am_host() -> bool:
+	return bool(players.get(multiplayer.get_unique_id(), {}).get("host", false))
+
+
+func host_name() -> String:
+	for pid in players:
+		if players[pid].get("host", false):
+			return str(players[pid].name)
+	return ""
 
 
 func _sync() -> void:
@@ -231,6 +269,7 @@ func _on_peer_disconnected(id: int) -> void:
 	log_line("%s left." % players[id].name)
 	players.erase(id)
 	_wallets.erase(id)
+	_pick_host()
 	_sync()
 	player_left.emit(id)
 
@@ -434,7 +473,7 @@ func _c_wallet(w: Dictionary, earned: int, msg: String) -> void:
 		if not w.owned.has("ballcap"):
 			shop_request_buy("ballcap")
 		else:
-			print("LAB nettest %s" % JSON.stringify({"coins": w.coins, "owned": w.owned, "outfit": w.outfit, "copies": Wallet.my_copies().size()}))
+			print("LAB nettest %s" % JSON.stringify({"coins": w.coins, "owned": w.owned, "outfit": w.outfit, "copies": Wallet.my_copies().size(), "host": i_am_host()}))
 			get_tree().quit()
 
 
