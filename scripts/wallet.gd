@@ -32,19 +32,24 @@ static func local_token() -> String:
 
 
 static func load_wallet(key: String) -> Dictionary:
-	var w := {"coins": START_COINS, "owned": [], "outfit": {}, "earned": 0, "name": ""}
 	var f := FileAccess.open(dir() + key + ".json", FileAccess.READ)
-	if f != null:
-		var d = JSON.parse_string(f.get_as_text())
-		if d is Dictionary:
-			w.coins = int(d.get("coins", START_COINS))
-			w.earned = int(d.get("earned", 0))
-			w.name = str(d.get("name", ""))
-			for id in d.get("owned", []):
-				# Keep ids this version doesn't know (renamed / removed in an update): never lose a purchase.
-				if not w.owned.has(str(id)):
-					w.owned.append(str(id))
-			w.outfit = Cosmetics.clean(d.get("outfit", {}))
+	var d = JSON.parse_string(f.get_as_text()) if f != null else null
+	return _from(d if d is Dictionary else {})
+
+
+## A wallet from saved / backed-up data, cleaned up.
+static func _from(d: Dictionary) -> Dictionary:
+	var w := {"coins": START_COINS, "owned": [], "outfit": {}, "earned": 0, "name": "", "rev": 0}
+	if not d.is_empty():
+		w.coins = int(d.get("coins", START_COINS))
+		w.earned = int(d.get("earned", 0))
+		w.name = str(d.get("name", ""))
+		w.rev = int(d.get("rev", 0))
+		for id in d.get("owned", []):
+			# Keep ids this version doesn't know (renamed / removed in an update): never lose a purchase.
+			if not w.owned.has(str(id)):
+				w.owned.append(str(id))
+		w.outfit = Cosmetics.clean(d.get("outfit", {}))
 	# Only wear what you own.
 	for slot in w.outfit.keys():
 		if not w.owned.has(w.outfit[slot]):
@@ -54,6 +59,7 @@ static func load_wallet(key: String) -> Dictionary:
 
 ## Written to a temp file first, then swapped in, so a crash mid-save can't corrupt a wallet.
 static func save_wallet(key: String, w: Dictionary) -> void:
+	w.rev = int(w.get("rev", 0)) + 1   # every save is a newer version (backups compare this)
 	DirAccess.make_dir_recursive_absolute(dir())
 	var path := dir() + key + ".json"
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
@@ -100,3 +106,91 @@ static func wear(w: Dictionary, slot: String, id: String) -> String:
 		return "You don't own that yet."
 	w.outfit[slot] = id
 	return ""
+
+
+# ------------------------------------------------------------------ signed backups on the player's PC
+## After every change the server sends the player a copy of their wallet, signed with the server's
+## secret key (HMAC-SHA256), and the game keeps it (user://wallet_backups/<server id>.json). If the
+## server ever loses a wallet, or is restored from an older backup, the player's copy brings it back
+## when they join: the server takes it if the signature checks out and it's newer (higher rev).
+## Players can't edit their copy (the signature would break) or invent one.
+## The key lives in user://wallet_secret.txt on the server: back it up along with the wallets folder.
+
+static var _secret := PackedByteArray()
+
+
+static func secret() -> PackedByteArray:
+	if not _secret.is_empty():
+		return _secret
+	var path := "user://wallet_secret_lab.txt" if Net.lab != "" else "user://wallet_secret.txt"
+	var f := FileAccess.open(path, FileAccess.READ)
+	var hex := f.get_as_text().strip_edges() if f != null else ""
+	if hex.length() != 64 or not hex.is_valid_hex_number():
+		hex = Crypto.new().generate_random_bytes(32).hex_encode()
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		if w != null:
+			w.store_string(hex)
+	_secret = hex.hex_decode()
+	return _secret
+
+
+## Short public id of this server's key (which backup belongs to which server).
+static func server_id() -> String:
+	return secret().hex_encode().sha256_text().substr(0, 12)
+
+
+static func _hmac(text: String) -> String:
+	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, secret(), text.to_utf8_buffer()).hex_encode()
+
+
+## The signed copy the player keeps. The exact signed text travels as a string, so nothing re-encodes it.
+static func signed_copy(key: String, w: Dictionary) -> Dictionary:
+	var data := JSON.stringify({"key": key, "rev": int(w.rev), "coins": int(w.coins), "owned": w.owned,
+		"outfit": w.outfit, "earned": int(w.get("earned", 0)), "name": str(w.get("name", ""))})
+	return {"server": server_id(), "data": data, "sig": _hmac(data)}
+
+
+## A player's backup for this server, if it's genuine and theirs; otherwise {}.
+static func check_copy(copy, key: String) -> Dictionary:
+	if not (copy is Dictionary) or str(copy.get("server", "")) != server_id():
+		return {}
+	var data := str(copy.get("data", ""))
+	if data == "" or data.length() > 20000 or str(copy.get("sig", "")) != _hmac(data):
+		return {}
+	var d = JSON.parse_string(data)
+	if not (d is Dictionary) or str(d.get("key", "")) != key:
+		return {}
+	return _from(d)
+
+
+## Client: keep the newest signed copy from each server we play on.
+static func keep_copy(copy: Dictionary) -> void:
+	var sid := str(copy.get("server", ""))
+	if sid.length() != 12 or not sid.is_valid_hex_number():
+		return
+	var d := "user://wallet_backups_lab/" if Net.lab != "" else "user://wallet_backups/"
+	DirAccess.make_dir_recursive_absolute(d)
+	var f := FileAccess.open(d + sid + ".json.tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(copy))
+	f.close()
+	if FileAccess.file_exists(d + sid + ".json"):
+		DirAccess.remove_absolute(d + sid + ".json")
+	DirAccess.rename_absolute(d + sid + ".json.tmp", d + sid + ".json")
+
+
+## Client: every copy we have, {server id: copy}, sent along when joining.
+static func my_copies() -> Dictionary:
+	var out := {}
+	var d := "user://wallet_backups_lab/" if Net.lab != "" else "user://wallet_backups/"
+	var da := DirAccess.open(d)
+	if da == null:
+		return out
+	for fn in da.get_files():
+		if fn.ends_with(".json") and out.size() < 8:
+			var f := FileAccess.open(d + fn, FileAccess.READ)
+			var c = JSON.parse_string(f.get_as_text()) if f != null else null
+			if c is Dictionary:
+				out[str(c.get("server", ""))] = c
+	return out

@@ -47,7 +47,13 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 - **Saved on the server** that hosts the lobby, one file per player in `user://wallets/` (on Windows:
   `%APPDATA%\Godot\app_userdata\SmuckoDome\wallets`). Keyed by a random profile code each game makes the first
   time it runs, not by name. Settings > Profile shows the code so players can move to a new PC or survive a reinstall.
-  Updates never touch wallets, and items removed from the catalog stay owned. Back that folder up now and then.
+  Updates never touch wallets, and items removed from the catalog stay owned.
+- **Backup on the player's PC:** after every change the server sends the player a copy of their wallet signed with
+  the server's key (HMAC-SHA256), kept in `user://wallet_backups/`. If the server loses a wallet (or is restored
+  from an older backup), the player's copy restores it on their next join: it must carry a valid signature and a
+  newer version number (`rev`) than the server's file. An edited copy fails the signature and is ignored.
+  The key is `wallet_secret.txt` next to the `wallets` folder on the server: back up both together (the key only
+  needs backing up once). Lose the key and the players' copies can't be checked any more.
 - Host Here lobbies keep their own wallets on the host's PC; the real economy is the SmuckoDome server.
 
 ### Shared systems

@@ -179,7 +179,7 @@ func _add_player(id: int, pname: String) -> void:
 	_color_i += 1
 	log_line("%s joined (peer %d). %d player(s) online." % [pname, id, players.size()])
 	if id == 1:
-		_wallet_open(1, Wallet.local_token())   # the host's own wallet (Host Here)
+		_wallet_open(1, Wallet.local_token(), Wallet.my_copies())   # the host's own wallet (Host Here)
 	_sync()
 	player_joined.emit(id)
 
@@ -336,17 +336,22 @@ var my_wallet := {}
 
 
 ## Client -> server, right after register(): "here's my wallet token".
+## copies: the player's signed backups ({server id: copy}); used if ours is missing or older.
 @rpc("any_peer", "call_remote", "reliable")
-func wallet_hello(token: String) -> void:
+func wallet_hello(token: String, copies: Dictionary) -> void:
 	if multiplayer.is_server():
-		_wallet_open(multiplayer.get_remote_sender_id(), token)
+		_wallet_open(multiplayer.get_remote_sender_id(), token, copies)
 
 
-func _wallet_open(pid: int, token: String) -> void:
+func _wallet_open(pid: int, token: String, copies := {}) -> void:
 	if not players.has(pid) or token.length() < 16 or token.length() > 128:
 		return
 	var key := Wallet.key_of(token)
 	var w := Wallet.load_wallet(key)
+	var theirs := Wallet.check_copy(copies.get(Wallet.server_id()), key)
+	if not theirs.is_empty() and int(theirs.rev) > int(w.rev):
+		log_line("Restored %s's Smuckbucks from their backup ($%d, %d items)" % [players[pid].name, int(theirs.coins), theirs.owned.size()])
+		w = theirs
 	w.name = players[pid].name
 	_wallets[pid] = {"key": key, "w": w}
 	Wallet.save_wallet(key, w)
@@ -409,7 +414,8 @@ func _pay_round(awarded: Array) -> void:
 
 func _send_wallet(pid: int, earned: int, msg: String) -> void:
 	var w: Dictionary = _wallets[pid].w
-	var mine := {"coins": int(w.coins), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate()}
+	var mine := {"coins": int(w.coins), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate(),
+		"backup": Wallet.signed_copy(_wallets[pid].key, w)}
 	if pid == 1 and multiplayer.is_server() and not dedicated:
 		_c_wallet(mine, earned, msg)
 	elif pid != 1:
@@ -418,8 +424,18 @@ func _send_wallet(pid: int, earned: int, msg: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _c_wallet(w: Dictionary, earned: int, msg: String) -> void:
+	if w.get("backup") is Dictionary:
+		Wallet.keep_copy(w.backup)
+		w.erase("backup")
 	my_wallet = w
 	wallet_changed.emit(earned, msg)
+	# Network test (--lab=nettest on a joining client): buy a cap over the wire, then report.
+	if lab == "nettest" and not multiplayer.is_server():
+		if not w.owned.has("ballcap"):
+			shop_request_buy("ballcap")
+		else:
+			print("LAB nettest %s" % JSON.stringify({"coins": w.coins, "owned": w.owned, "outfit": w.outfit, "copies": Wallet.my_copies().size()}))
+			get_tree().quit()
 
 
 ## Client side helpers for the shop UI.

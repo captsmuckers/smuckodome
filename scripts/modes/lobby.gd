@@ -191,7 +191,29 @@ func _shop_lab(dt: float) -> void:
 			var ok: bool = _shop_m.after_buy == 90 and _shop_m.wearing == "ballcap" and _shop_m.client_coins == 90 \
 				and _shop_m.after_refused == 90 and _shop_m.after_takeoff == "" and _shop_m.rewear == "ballcap" \
 				and _shop_m.after_round == 150 and _shop_m.reloaded == 150 and _shop_m.reloaded_owned == "ballcap"
-			_shop_m["ok"] = ok
+			_shop_m["ok_basic"] = ok
+		6:
+			# The server loses the wallet: the player's signed copy brings it back.
+			var W = Net.Wallet
+			DirAccess.remove_absolute(W.dir() + e.key + ".json")
+			Net._wallets.erase(1)
+			Net._wallet_open(1, W.local_token(), W.my_copies())
+			var r: Dictionary = Net._wallets[1].w
+			_shop_m["restored_coins"] = int(r.coins)
+			_shop_m["restored_owned"] = ",".join(PackedStringArray(r.owned))
+			# A copy someone edited (coins bumped) is refused: they get a fresh wallet instead.
+			var copies: Dictionary = W.my_copies()
+			var c: Dictionary = copies[W.server_id()].duplicate()
+			c["data"] = str(c.data).replace('"coins":150', '"coins":9999')
+			copies[W.server_id()] = c
+			DirAccess.remove_absolute(W.dir() + e.key + ".json")
+			Net._wallets.erase(1)
+			Net._wallet_open(1, W.local_token(), copies)
+			var t: Dictionary = Net._wallets[1].w
+			_shop_m["tampered_coins"] = int(t.coins)
+			_shop_m["tampered_owned"] = ",".join(PackedStringArray(t.owned))
+			_shop_m["ok"] = _shop_m.ok_basic and _shop_m.restored_coins == 150 and _shop_m.restored_owned == "ballcap" \
+				and _shop_m.tampered_coins == W.START_COINS and _shop_m.tampered_owned == ""
 			print("LAB shop %s" % JSON.stringify(_shop_m))
 			game.get_tree().quit()
 	_shop_step += 1
