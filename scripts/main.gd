@@ -46,6 +46,7 @@ func _ready() -> void:
 	if opts.has("name"):
 		Net.local_name = str(opts["name"])
 	Net.local_pass = str(opts.get("pass", ""))
+	Net.local_look = str(opts.get("look", ""))   # --look=character-male-c (tests)
 	var headless_role: bool = opts.has("server") or opts.has("directory") or opts.has("browse") or opts.has("host") or opts.has("join")
 	if opts.has("server-gui") or (OS.has_feature("server_gui") and not headless_role):
 		# "SmuckoDome Server.exe": the room manager with a window.
@@ -246,6 +247,7 @@ func join_game(pname: String, address: String, port: int) -> void:
 func _on_connected() -> void:
 	_start_game()
 	Net.register.rpc_id(1, Net.local_name, Net.local_pass, Boot.content_version())
+	Net.set_look.rpc_id(1, Net.local_look)
 
 
 func _on_failed(msg: String) -> void:

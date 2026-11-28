@@ -5,9 +5,8 @@ extends RigidBody3D
 const Build = preload("res://scripts/build.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
-const CHARACTERS := ["character-male-a", "character-female-a", "character-male-b", "character-female-b",
-	"character-male-c", "character-female-c", "character-male-d", "character-female-d",
-	"character-male-e", "character-female-e", "character-male-f", "character-female-f"]
+const Looks = preload("res://scripts/looks.gd")
+var look := ""
 const BODY_H := 1.7   # capsule height: feet at -0.85
 const SPEED := 5.5
 const ACCEL := 14.0
@@ -64,6 +63,7 @@ func setup(d: Dictionary) -> void:
 	color = d["color"]
 	hat = d.get("hat", Color(0, 0, 0, 0))
 	team = int(d.get("team", -1))
+	look = str(d.get("look", ""))
 	mass = 60.0
 	can_sleep = false
 	angular_damp = 1.0
@@ -438,7 +438,7 @@ var _cur_anim := ""
 ## player's colour under the feet, and the team hat. Falls back to the capsule people if the
 ## models aren't there.
 func _build_model() -> bool:
-	var pick: String = CHARACTERS[absi(hash(pname)) % CHARACTERS.size()]
+	var pick: String = Looks.resolve(look, pname)
 	var holder := Models.place(self, "characters/" + pick, Vector3(0, -BODY_H * 0.5, 0), Vector3(0, BODY_H, 0), 180.0)
 	if holder == null:
 		return false

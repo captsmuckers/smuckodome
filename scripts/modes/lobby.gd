@@ -81,6 +81,11 @@ func build_static() -> void:
 	for i in 4:
 		Build.model(self, "suburban/path-stones-long" if i % 2 == 0 else "suburban/path-stones-messy",
 			Vector3(0, 0.01, 3.0 - i * 2.2), Vector3(0, 0, 2.2), 0.0 if i % 2 == 0 else 180.0)
+	# Wardrobe: stand on the pad, press Use to change your look
+	Build.box(self, Vector3(3.2, 0.08, 3.2), WARDROBE + Vector3(0, 0.04, 0), Color(0.65, 0.4, 0.85))
+	Build.label(self, "WARDROBE\nstand here + Use (Q / Y)\nto change your look", WARDROBE + Vector3(0, 2.6, -1.0), 34, Color(0.95, 0.85, 1.0))
+	Build.model(self, "furniture/coatRackStanding", WARDROBE + Vector3(-1.2, 0, -1.3), Vector3(0, 2.0, 0))
+	Build.model(self, "furniture/bathroomMirror", WARDROBE + Vector3(0.6, 0.9, -1.55), Vector3(0, 1.2, 0))
 	# Coming-soon board
 	Build.box(self, Vector3(0.3, 5.5, 4.5), Vector3(14, 2.75, 2), DARK_WOOD)
 	var l := Build.label(self, COMING_SOON, Vector3(13.8, 2.9, 2), 34, Color(1, 1, 0.85), false)
@@ -116,9 +121,14 @@ func server_start() -> void:
 
 
 var _board_t := 0.0
+const WARDROBE := Vector3(15.5, 0, 13.5)
+const Looks = preload("res://scripts/looks.gd")
+var _prev_b := {}
 
 
 func server_tick(dt: float) -> void:
+	_lab_wardrobe(dt)
+	_wardrobe()
 	_board_t -= dt
 	if _board_t <= 0.0:
 		_board_t = 2.0   # resend now and then so late joiners see it
@@ -156,6 +166,45 @@ func server_tick(dt: float) -> void:
 	else:
 		countdown = -1.0
 		_leader = -1
+
+
+var _wr_t := 0.0
+var _lab_seen: Array = []
+
+
+## --lab=wardrobe: host walks into the wardrobe and presses Use twice.
+func _lab_wardrobe(dt: float) -> void:
+	if Net.lab != "wardrobe":
+		return
+	var me = game.players_by_peer.get(1)
+	if me == null:
+		return
+	_wr_t += dt
+	if _wr_t < 0.3:
+		respawn(me, WARDROBE + Vector3(0, 1.0, 0))
+	var press := (_wr_t > 1.0 and _wr_t < 1.05) or (_wr_t > 2.0 and _wr_t < 2.05)
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if press else 0}
+	var look := str(Net.players[1].get("look", ""))
+	if _lab_seen.is_empty() or _lab_seen[-1] != look:
+		_lab_seen.append(look)
+	if _wr_t > 3.0:
+		print("LAB wardrobe ", JSON.stringify({"looks": _lab_seen, "entity_look": me.look, "player_ok": is_instance_valid(me)}))
+		get_tree().quit()
+
+
+func _wardrobe() -> void:
+	for p in players():
+		var b: int = game.inputs.get(p.peer_id, {}).get("b", 0)
+		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
+		_prev_b[p.peer_id] = b
+		if not (pressed & 8) or p.vehicle != null or p.grab_target != null:
+			continue
+		var d: Vector3 = p.global_position - WARDROBE
+		if absf(d.x) < 1.6 and absf(d.z) < 1.6 and d.y < 2.5 and Net.players.has(p.peer_id):
+			var cur := Looks.resolve(str(Net.players[p.peer_id].get("look", "")), p.pname)
+			var nxt: String = Looks.LIST[(Looks.index_of(cur) + 1) % Looks.LIST.size()][0]
+			Net.change_look(p.peer_id, nxt)
+			game.announce("%s is now %s" % [p.pname, Looks.nice(nxt)])
 
 
 func is_over() -> bool:

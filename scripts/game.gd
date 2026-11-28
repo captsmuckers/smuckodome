@@ -61,6 +61,7 @@ func _ready() -> void:
 	if not Net.dedicated:
 		_setup_view()
 	if is_server:
+		Net.look_changed.connect(_on_look_changed)
 		Net.player_joined.connect(_on_player_joined)
 		Net.player_left.connect(_on_player_left)
 		var first := Net.start_mode if MODES.has(Net.start_mode) else "lobby"
@@ -206,10 +207,25 @@ func spawn_player(pid: int) -> void:
 		return
 	var info: Dictionary = Net.players[pid]
 	var idx := Net.players.keys().find(pid)
-	var d := {"peer": pid, "name": info.name, "color": info.color}
+	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", "")}
 	d.merge(mode.spawn_data(pid), true)
 	var p := spawn("player", mode.spawn_point(pid, idx), d)
 	mode.on_player_spawned(p)
+
+
+## A new look in the lobby: swap the player's body where they stand (other modes: next spawn).
+func _on_look_changed(pid: int) -> void:
+	if not is_server or mode_id != "lobby" or not players_by_peer.has(pid):
+		return
+	var old = players_by_peer[pid]
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, old.global_rotation.y), old.global_position + Vector3.UP * 0.1)
+	despawn(old.eid)
+	var info: Dictionary = Net.players[pid]
+	var d := {"peer": pid, "name": info.name, "color": info.color, "look": info.get("look", "")}
+	d.merge(mode.spawn_data(pid), true)
+	var p := spawn("player", xf, d)
+	mode.on_player_spawned(p)
+	fx("poof", xf.origin + Vector3.UP, 0.8)
 
 
 func _on_player_joined(pid: int) -> void:

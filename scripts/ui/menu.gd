@@ -8,6 +8,8 @@ const BrowserScript = preload("res://scripts/browser.gd")
 const BackdropScript = preload("res://scripts/ui/backdrop.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Looks = preload("res://scripts/looks.gd")
+const Models = preload("res://scripts/models.gd")
 const REFRESH := 5.0
 
 var name_e: LineEdit
@@ -30,6 +32,10 @@ var _logo: Control
 var _sticker: Control
 var _t := 0.0
 var _sound_panel: Control
+var look := ""
+var _look_l: Label
+var _preview_world: Node3D
+var _preview_char: Node3D
 
 
 func _ready() -> void:
@@ -61,9 +67,10 @@ func _ready() -> void:
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	cols.add_child(left)
 	_logo = Control.new()
-	_logo.custom_minimum_size = Vector2(560, 300)
+	_logo.custom_minimum_size = Vector2(540, 250)
 	left.add_child(_logo)
 	_make_logo(_logo)
+	left.add_child(_look_picker())
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	left.add_child(spacer)
@@ -209,11 +216,15 @@ func _ready() -> void:
 	if Net.local_name != "Player":
 		name_e.text = Net.local_name   # --name=X
 	addr_e.text = cfg.get_value("net", "address", "")
+	_set_look(str(cfg.get_value("net", "look", "")))
 	var saved_port := int(cfg.get_value("net", "port", Net.DEFAULT_PORT))
 	if saved_port != Net.DEFAULT_PORT and addr_e.text != "" and not addr_e.text.contains(":"):
 		addr_e.text += ":%d" % saved_port
 	addr_e.placeholder_text = "server address"
 	addr_e.text_submitted.connect(func(_s): _refresh())
+	name_e.text_changed.connect(func(_t):
+		if look == "":
+			_set_look(""))
 
 	browser = BrowserScript.new()
 	add_child(browser)
@@ -285,6 +296,104 @@ func _make_sound_panel() -> Control:
 	return p
 
 
+## LOOK: a spinning 3D preview of your character with < > to pick ("Surprise me" = from your name).
+func _look_picker() -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_BEGIN
+	h.add_theme_constant_override("separation", 10)
+	var prev := Button.new()
+	prev.text = "<"
+	prev.custom_minimum_size = Vector2(46, 46)
+	prev.size_flags_vertical = SIZE_SHRINK_CENTER
+	UI.paint(prev, UI.YELLOW, UI.INK, 22)
+	prev.pressed.connect(func(): _step_look(-1))
+	h.add_child(prev)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	h.add_child(col)
+	var svc := SubViewportContainer.new()
+	svc.custom_minimum_size = Vector2(150, 165)
+	svc.stretch = true
+	col.add_child(svc)
+	var sv := SubViewport.new()
+	sv.transparent_bg = true
+	sv.own_world_3d = true
+	sv.msaa_3d = Viewport.MSAA_4X
+	svc.add_child(sv)
+	_preview_world = Node3D.new()
+	sv.add_child(_preview_world)
+	var cam := Camera3D.new()
+	cam.fov = 30
+	cam.position = Vector3(0, 1.1, 4.6)
+	_preview_world.add_child(cam)
+	cam.look_at(Vector3(0, 0.85, 0))
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 30, 0)
+	sun.light_energy = 1.3
+	_preview_world.add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.8, 0.8, 0.9)
+	env.environment.ambient_light_energy = 0.8
+	_preview_world.add_child(env)
+	var tag := PanelContainer.new()
+	var ts := UI.box(UI.CREAM, 12, 3, 4)
+	ts.content_margin_left = 12
+	ts.content_margin_right = 12
+	ts.content_margin_top = 4
+	ts.content_margin_bottom = 4
+	tag.add_theme_stylebox_override("panel", ts)
+	tag.size_flags_horizontal = SIZE_SHRINK_CENTER
+	col.add_child(tag)
+	_look_l = Label.new()
+	_look_l.add_theme_font_override("font", UI.bold())
+	_look_l.add_theme_font_size_override("font_size", 18)
+	_look_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_child(_look_l)
+	var nxt := Button.new()
+	nxt.text = ">"
+	nxt.custom_minimum_size = Vector2(46, 46)
+	nxt.size_flags_vertical = SIZE_SHRINK_CENTER
+	UI.paint(nxt, UI.YELLOW, UI.INK, 22)
+	nxt.pressed.connect(func(): _step_look(1))
+	h.add_child(nxt)
+	return h
+
+
+func _step_look(d: int) -> void:
+	# order: Surprise me, then every look
+	var i := Looks.index_of(look) + 1   # 0 = surprise
+	i = posmod(i + d, Looks.LIST.size() + 1)
+	_set_look("" if i == 0 else Looks.LIST[i - 1][0])
+	_save()
+
+
+func _set_look(l: String) -> void:
+	look = l if Looks.valid(l) else ""
+	Net.local_look = look
+	if _look_l == null:
+		return
+	var shown := Looks.resolve(look, name_e.text if name_e else "Player")
+	_look_l.text = Looks.nice(look) if look != "" else "Surprise me (%s)" % Looks.nice(shown)
+	if _preview_char != null:
+		_preview_char.queue_free()
+	_preview_char = Models.place(_preview_world, "characters/" + shown, Vector3.ZERO, Vector3(0, 1.7, 0), 0.0)
+	if _preview_char != null:
+		var aps := _preview_char.find_children("*", "AnimationPlayer", true, false)
+		if not aps.is_empty():
+			var ap: AnimationPlayer = aps[0]
+			for n in ["emote-yes", "idle"]:
+				if ap.has_animation(n):
+					ap.get_animation("idle").loop_mode = Animation.LOOP_LINEAR if ap.has_animation("idle") else Animation.LOOP_NONE
+			if ap.has_animation("emote-yes"):
+				ap.play("emote-yes")
+				ap.queue("idle")
+			elif ap.has_animation("idle"):
+				ap.play("idle")
+
+
 func _make_logo(holder: Control) -> void:
 	var words := Control.new()
 	words.position = Vector2(10, 20)
@@ -294,7 +403,7 @@ func _make_logo(holder: Control) -> void:
 		var l := Label.new()
 		l.text = ["SMUCKO", "DOME"][i]
 		l.add_theme_font_override("font", UI.bold())
-		l.add_theme_font_size_override("font_size", 118)
+		l.add_theme_font_size_override("font_size", 100)
 		l.add_theme_color_override("font_color", UI.YELLOW if i == 0 else Color.WHITE)
 		l.add_theme_color_override("font_outline_color", UI.INK)
 		l.add_theme_constant_override("outline_size", 26)
@@ -302,7 +411,7 @@ func _make_logo(holder: Control) -> void:
 		l.add_theme_constant_override("shadow_offset_x", 0)
 		l.add_theme_constant_override("shadow_offset_y", 10)
 		l.add_theme_constant_override("shadow_outline_size", 26)
-		l.position = Vector2(i * 70, i * 112)
+		l.position = Vector2(i * 60, i * 95)
 		words.add_child(l)
 	_sticker = PanelContainer.new()
 	var ss := UI.box(UI.RED, 12, 4, 5)
@@ -317,7 +426,7 @@ func _make_logo(holder: Control) -> void:
 	tl.add_theme_font_size_override("font_size", 30)
 	tl.add_theme_color_override("font_color", Color.WHITE)
 	_sticker.add_child(tl)
-	_sticker.position = Vector2(300, 236)
+	_sticker.position = Vector2(260, 200)
 	_sticker.rotation_degrees = 4.0
 	holder.add_child(_sticker)
 	_sticker.pivot_offset = Vector2(130, 28)
@@ -335,19 +444,19 @@ func _controls_card() -> Control:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 4)
+	g.add_theme_constant_override("v_separation", 1)
 	p.add_child(g)
 	for row in [["Move", "WASD / left stick"], ["Jump", "Space / A"], ["Grab (hold)", "E, Shift, LMB / RT, RB"],
 			["Slap, throw", "F, RMB / X, LT"], ["Use, tape, vehicles", "Q / Y"], ["Leave", "Esc twice"]]:
 		var k := Label.new()
 		k.text = row[0]
 		k.add_theme_font_override("font", UI.bold())
-		k.add_theme_font_size_override("font_size", 14)
+		k.add_theme_font_size_override("font_size", 13)
 		k.add_theme_color_override("font_color", UI.YELLOW)
 		g.add_child(k)
 		var d := Label.new()
 		d.text = row[1]
-		d.add_theme_font_size_override("font_size", 14)
+		d.add_theme_font_size_override("font_size", 13)
 		d.add_theme_color_override("font_color", UI.CREAM)
 		g.add_child(d)
 	return p
@@ -397,6 +506,8 @@ func set_status(s: String) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if _preview_char != null:
+		_preview_char.rotation.y = sin(_t * 0.7) * 0.6
 	if _sticker:
 		_sticker.rotation_degrees = 4.0 + sin(_t * 2.2) * 2.0
 		_sticker.scale = Vector2.ONE * (1.0 + sin(_t * 4.4) * 0.025)
@@ -411,6 +522,7 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("net", "name", name_e.text)
 	cfg.set_value("net", "address", addr_e.text.strip_edges())
+	cfg.set_value("net", "look", look)
 	if _test == "":
 		cfg.save(CFG)
 

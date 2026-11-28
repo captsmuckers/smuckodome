@@ -8,6 +8,9 @@ signal player_joined(id: int)
 signal player_left(id: int)
 signal players_updated
 signal logged(line: String)
+signal look_changed(id: int)
+
+const Looks = preload("res://scripts/looks.gd")
 
 const DEFAULT_PORT := 9960
 const MAX_PLAYERS := 12
@@ -29,6 +32,7 @@ var lab := ""  # control-lab scenario name
 var room_name := ""
 var room_pass := ""
 var local_pass := ""      # client: password to send when joining
+var local_look := ""      # client: character look ("" = from your name)
 var idle_exit := 0.0      # >0: quit after this many seconds with nobody connected
 var dir_port := 0         # >0: send heartbeats to the room manager on this local port
 var _idle := 0.0
@@ -168,7 +172,7 @@ func _name_taken(pname: String) -> bool:
 
 
 func _add_player(id: int, pname: String) -> void:
-	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()]}
+	players[id] = {"name": pname, "color": PALETTE[_color_i % PALETTE.size()], "look": local_look if id == 1 else ""}
 	_color_i += 1
 	log_line("%s joined (peer %d). %d player(s) online." % [pname, id, players.size()])
 	_sync()
@@ -180,6 +184,29 @@ func _sync() -> void:
 		if pid != 1:
 			rpc_id(pid, "_c_players", players)
 	players_updated.emit()
+
+
+## Client -> server: "I want to look like this". Server stores it and (in the lobby) re-dresses the player.
+@rpc("any_peer", "call_remote", "reliable")
+func set_look(look: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = 1
+	change_look(id, look)
+
+
+func change_look(id: int, look: String) -> void:
+	if not players.has(id):
+		return
+	look = look if Looks.valid(look) else ""
+	if str(players[id].get("look", "")) == look:
+		return
+	players[id].look = look
+	log_line("%s is now %s" % [players[id].name, Looks.nice(look) if look != "" else "a surprise"])
+	_sync()
+	look_changed.emit(id)
 
 
 @rpc("authority", "call_remote", "reliable")
