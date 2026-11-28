@@ -88,11 +88,16 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Lab:** `derby` (8 AI drivers, full round), `derby_abilities` (each power-up measured), `derby_crumble`.
   `--derby-bots=N` adds AI drivers to a normal round (screenshots / solo testing).
 
-### 5. Hot Tub Rally (crew ride, co-op)
-- **Goal:** a hot tub on wheels with 4 seats rolls down a winding suburban hill. Best time in 150 s, run as many heats as you like. The driver rotates every heat.
-- **Needs two:** the driver drives. Passengers press Grab (left click / RT) to **PADDLE**, and a crew paddling in sync goes much faster. The finish time drops by 1.5 s for every crew member still aboard.
-- **Messing with friends:** passengers can shove each other out with Slap, and big crashes fling the crew. Anyone thrown out runs downhill after the tub and climbs back in with Use.
-- **Awards:** best heat, and who shoved the most crewmates overboard.
+### 5. Hot Tub Rally (crew race, teams)
+- **Goal:** the RED tub vs the BLUE tub, side by side down one winding suburban hill. First tub over the finish line wins the run; best of 3 (first to 2). If neither makes it down in 70 s, the tub further down wins the run. Teams are the usual RED/BLUE (hats), and each tub wears its team colour (skirt, flag, a floating RED/BLUE tag, headlights at the front).
+- **One job per seat:** the **DRIVER** drives like a car (gas/brake + steer, Jump = boost, Slap = RAM: a lunge to shove the other tub). The driver changes every run. Everyone else is **CREW**: Grab (left click / RT) = **PADDLE** on the STROKE beat (one beat a second, a bar on screen slides into STROKE, with a click and STROKE!/too early/too late feedback). On the beat is a real surge (+0.75 m/s, +0.4 more for every crewmate already on that beat); off the beat is a feeble splash, so mashing doesn't pay.
+- **Big guidance:** a banner under the HUD says your job ("YOU: RED DRIVER" / "YOU: BLUE CREW"), the HUD shows the score, who's driving, metres to go and who leads, the start pad has a RED and a BLUE lane and "FIRST TO THE BOTTOM WINS".
+- **Messing with friends:** crew can shove each other out with Slap, the drivers ram, big crashes fling the crew. Overboard? You climb back into your own tub after 2 s (no running after a tub rolling downhill). Hopping into the other team's tub gets you tossed out.
+- **CPU fill:** if a team has fewer people (or nobody: solo play), the Henderson family fills seats. A CPU drives only if the team has no human. CPU drivers ease off when well ahead.
+- **Hazards:** cars backing across the road, giant lawn sprinklers, garbage bins rolling down the hill, parked cars, ramps, a kiddie pool.
+- **Awards:** win for the team, Wheelman (runs won at the wheel), Stroke captain (on-beat strokes), Mutineer (shoves, shame), Man overboard (most times thrown out, shame).
+- **Labs:** `tub` (solo vs the Hendersons, full best-of-3), `tub_crew` (4v4, same autopilot drivers: the on-beat crew takes the best of 3 from the mashing crew), `tub_speed` (no hazards: an on-beat crew covers 20%+ more road in 12 s than a crew sitting still; mashing gets ~5%), `tub_reboard` (a shoved crewmate is back aboard within 2.5 s; a stowaway gets thrown out). `--lab=tub_show` puts the host in a RED crew seat for `--screenshot`.
+- **Tuning:** the tub's engine alone tops out at 6 m/s and drag is low, so the crew's strokes are where the speed comes from (strokes fade toward 20 m/s). If a tub makes no progress for 3 s the neighbours lift it 6 m down the road; off the edge = back on the road a few metres up.
 
 ### 6. Duct Tape Bridge (build, teams)
 - **Goal:** RED vs BLUE race across a storm drain. RED owns the left half of the yard, BLUE the right (the grass is tinted, big RED SIDE / BLUE SIDE signs). Each team has its own lane (3 stakes on each bank and a concrete pier in the middle), its own junk pile and its own grill + cooler. First team with **everyone across and the grill and cooler in its BBQ zone** wins. At time-out: most people across + items delivered wins (tie = draw). 240 s.
