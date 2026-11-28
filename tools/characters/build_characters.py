@@ -183,6 +183,30 @@ def derive(arm, src_poses, frames, edit):
     return out
 
 
+def brown_skin(img):
+    """Kenney's dark skin tone is nearly brick red (#87221A) and reads as sunburnt in our lighting:
+    turn those pixels (deep, saturated reds) into a warm brown. Bright red clothing is left alone."""
+    import numpy as np
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+    r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    mx = np.maximum(np.maximum(r, g), b)
+    mn = np.minimum(np.minimum(r, g), b)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    hue_ok = (r == mx) & (g - b < 0.12) & (g >= b - 0.02)       # red, a touch towards orange
+    m = hue_ok & (sat > 0.6) & (mx > 0.25) & (mx < 0.62)
+    # target: same value, hue ~20 deg, saturation * 0.6
+    v = mx[m]
+    s = sat[m] * 0.6
+    h = 20.0 / 60.0                                           # in sextants: between red and yellow
+    c = v * s
+    x = c * h
+    px[m, 0] = v
+    px[m, 1] = v - c + x
+    px[m, 2] = v - c
+    img.pixels[:] = px.ravel().tolist()
+    print("brown_skin pixels", int(m.sum()))
+
+
 def main():
     for look in LOOKS:
         if ONLY and look["id"] not in ONLY:
@@ -211,6 +235,8 @@ def build(look):
     img = bpy.data.images.load(skin)
     if TEX and img.size[0] > TEX:
         img.scale(TEX, TEX)
+    if look.get("brown_skin"):
+        brown_skin(img)
     img.pack()
     mat = bpy.data.materials.new("skin")
     mat.use_nodes = True
