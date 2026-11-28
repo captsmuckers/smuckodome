@@ -15,7 +15,11 @@ extends "res://scripts/modes/round_mode.gd"
 ## What to tune: the constants just below (the design's "Tuning knobs"), and the target formula in
 ## _calc_target(). Labs: gn_seat, gn_catch, gn_noise, gn_run (cookie pace, use it to tune the target),
 ## gn_win, gn_scale.
-## Debug (screenshots): --gn-host-it (host is Grandma), --gn-bots=N (N raider bots), --gn-look=T (open
+## Pace (gn_run, one uncaught bot kid): living-room route about 6 cookies a minute (9 s a trip), hallway
+## about 4 (15 s). Target = kids + 2 (1 IT) or + 1 (2 ITs), at least 3. Against bot Grandmas the 4-player
+## smoke match splits rounds; 12 players jam the kitchen (the jar is the chokepoint; a second jar at 9+
+## would be the first thing to try if real 10-12 player rounds stall).
+## Debug (screenshots): --gn-host-it (host is Grandma), --gn-it=950 (the first bot kid is Grandma), --gn-bots=N (N bot kids), --gn-look=T (open
 ## the host's eyes at T s, skipping the deep sleep).
 ## Not done / ideas: real creak/snore/meow sounds need add-on audio (audio.gd only reads res://audio/);
 ## until then sounds reuse existing events with pitch. Round 1 of the base class picks the IT before
@@ -104,7 +108,7 @@ const HALL_ROW := 0.9
 # Raider routes (bots): fort -> jar. 0 = through the living room, 1 = the hallway.
 const ROUTES := [
 	[Vector3(-9.0, 0, -6.0), Vector3(-4.6, 0, -4.25), Vector3(-3.3, 0, -5.0), Vector3(-1.9, 0, -5.0),
-		Vector3(0.0, 0, -4.4), Vector3(4.0, 0, -4.25), Vector3(6.2, 0, -5.0), Vector3(9.75, 0, -6.2)],
+		Vector3(0.0, 0, -4.4), Vector3(3.0, 0, -4.25), Vector3(5.0, 0, -4.25), Vector3(6.2, 0, -5.0), Vector3(9.75, 0, -6.2)],
 	[Vector3(-9.0, 0, -6.0), Vector3(-8.25, 0, -3.0), Vector3(-8.25, 0, 0.4), Vector3(-8.25, 0, 2.5),
 		Vector3(5.75, 0, 2.5), Vector3(5.75, 0, 0.4), Vector3(5.1, 0, -1.2), Vector3(5.1, 0, -3.6), Vector3(9.75, 0, -6.2)],
 ]
@@ -445,15 +449,18 @@ func _lab_bots(n: int) -> void:
 		_bots.append(pid)
 
 
-func _force_host_it() -> bool:
-	return (Net.lab.begins_with("gn_") and Net.lab != "gn_scale") or _arg("gn-host-it") != ""
+func _forced_it() -> int:
+	if (Net.lab.begins_with("gn_") and Net.lab != "gn_scale") or _arg("gn-host-it") != "":
+		return 1
+	return int(_arg("gn-it"))   # debug: --gn-it=950 makes the first --gn-bots kid Grandma
 
 
 func _pick_its() -> void:
 	super._pick_its()
-	if _force_host_it():
-		var other: Array = _its.filter(func(x): return x != 1)
-		_its = [1] if _its.size() < 2 else [1, other[0]]
+	var f := _forced_it()
+	if f != 0:
+		var other: Array = _its.filter(func(x): return x != f)
+		_its = [f] if _its.size() < 2 or other.is_empty() else [f, other[0]]
 
 
 func timeout_winners() -> Array:
@@ -564,7 +571,7 @@ func _spawn_props() -> void:
 		"mass": 3.0, "fragility": 0.0, "model": "survival/bucket"})
 	for pr in [lamp, plates, rack, vase, umb]:
 		_noisy[pr.eid] = {"tipped": false, "crash_t": -10.0}
-	if Net.lab in ["gn_catch", "gn_noise", "gn_seat"]:
+	if Net.lab in ["gn_catch", "gn_noise", "gn_seat", "gn_win", "gn_run"]:
 		return   # no cats: they would wander into the measurements
 	_spawn_cat("Biscuit", Vector3(0, 0, -3.5), Color(0.95, 0.55, 0.2))
 	if everyone().size() >= 9:
@@ -588,7 +595,7 @@ func _spawn_cat(cat_name: String, home: Vector3, c: Color) -> void:
 func _ensure_its() -> void:
 	if phase == "done" or phase == "post":
 		return
-	var need := everyone().size() >= 2 or Net.lab.begins_with("gn_") or _arg("gn-host-it") != ""
+	var need := everyone().size() >= 2 or _forced_it() != 0
 	if _its.is_empty() and need and not everyone().is_empty():
 		_pick_its()
 		_setup_its()
@@ -795,8 +802,8 @@ func _close_eyes(s: Dictionary) -> void:
 ## Loud noise nearby: she wakes up for free (fast stir, snaps toward it, short look), on its own cooldown.
 func _startle(pid: int, pos: Vector3) -> bool:
 	var s: Dictionary = _it[pid]
-	if float(s["scd"]) > 0.0 or not (s["st"] in ["nap", "cool", "snort"]):
-		return false
+	if float(s["scd"]) > 0.0 or not (s["st"] in ["nap", "cool", "snort"]) or Net.lab in ["gn_win", "gn_run"]:
+		return false   # (those labs measure a Grandma who never looks)
 	if s["st"] == "cool":
 		s["resume"] = ["cool", s["t"]]
 	elif s["st"] == "snort":
@@ -980,7 +987,14 @@ func _tick_raiders(dt: float) -> void:
 		# Cookie jar: hold grab next to it.
 		rs["jcd"] = float(rs["jcd"]) - dt
 		var near_jar := _flat(r.global_position - JAR).length() <= JAR_R
-		if (b & 2) and near_jar and r.grab_target == null and r.knocked <= 0.0 and float(rs["jcd"]) <= 0.0:
+		# At the jar, {grab} means "a cookie", not "the cousin in front of me": let go of people there.
+		var gt = r.grab_target
+		if near_jar and gt != null and is_instance_valid(gt) and gt.has_meta("is_player") and r.has_method("_release"):
+			r._release()
+			if "grab_lock" in r:
+				r.grab_lock = true
+		# (Holding a cousin by accident still counts: the cookie replaces whatever you were holding.)
+		if (b & 2) and near_jar and _held_cookie(r) == null and r.knocked <= 0.0 and float(rs["jcd"]) <= 0.0:
 			rs["jar"] = float(rs["jar"]) + dt
 			if float(rs["jar"]) >= JAR_HOLD:
 				rs["jar"] = 0.0
@@ -1006,12 +1020,16 @@ func _take_cookie(r) -> void:
 		{"shape": "sphere", "radius": 0.04, "offset": Vector3(0.08, 0.04, 0.02), "color": Color(0.3, 0.17, 0.1), "nocol": true},
 		{"shape": "sphere", "radius": 0.04, "offset": Vector3(-0.06, 0.04, 0.07), "color": Color(0.3, 0.17, 0.1), "nocol": true},
 		{"shape": "sphere", "radius": 0.04, "offset": Vector3(-0.03, 0.04, -0.09), "color": Color(0.3, 0.17, 0.1), "nocol": true}],
-		"mass": 0.5, "fragility": 0.0, "bounce": 0.1})
+		"mass": 0.6, "fragility": 0.0, "bounce": 0.1, "adamp": 6.0})   # damped: a light disc held off-centre spins out of your hands
 	c.set_meta("cookie", true)
 	c.set_meta("last_toucher", r.peer_id)
 	_cookies.append(c.eid)
+	if r.grab_target != null and r.has_method("_release"):
+		r._release()
 	if r.has_method("_grab") and r.grab_target == null:
 		r._grab(c)   # straight into their hands (the engine's hold-to-grab would also find it)
+		if r.grab_target == c and "grab_local" in r:
+			r.grab_local = Vector3.ZERO   # held by its middle: steady
 	_noise("clink", JAR, r.peer_id)
 	while _cookies.size() > MAX_COOKIES:
 		var old = game.entities.get(_cookies[0])
@@ -1225,27 +1243,59 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 			bs["i"] = 1
 	var i: int = clampi(bs["i"], 0, route.size() - 1)
 	var tgt: Vector3 = route[i]
+	if i == route.size() - 1:
+		tgt = Vector3(9.0 + (pid % 3) * 0.45, 0, -6.35)   # each bot its own spot at the counter
 	var m := Vector2.ZERO
 	var to := _flat(tgt - pos)
-	if bs["dir"] == 1 and i == route.size() - 1 and to.length() < 0.8:
-		b |= 2   # at the jar: hold grab
+	bs["detour_t"] = float(bs.get("detour_t", 0.0)) - 1.0 / 60.0
+	var at_jar := _flat(JAR - pos).length() < JAR_R - 0.1
+	if bs["dir"] == 1 and i == route.size() - 1 and at_jar:
+		var crowded := false
+		var away := Vector3.ZERO
+		for r in _raiders():
+			var d: Vector3 = r.global_position - pos
+			if r != p and d.length() < 1.2 and _flat(d).normalized().dot(_flat(JAR - pos).normalized()) > 0.3:
+				crowded = true   # someone between me and the jar
+				away = r.global_position
+		for id in _cookies:
+			var ck = game.entities.get(id)
+			if ck != null and is_instance_valid(ck) and int(ck.get_meta("grabbers", 0)) > 0 and ck.global_position.distance_to(pos) < 1.8:
+				crowded = true   # a cousin's cookie within reach: grabbing now would steal it
+				away = ck.global_position
+		if not crowded:
+			b |= 2   # at the jar: hold grab (polite bots wait so they don't grab a cousin instead)
+
 		if holding != null:
 			bs["dir"] = -1
 			bs["i"] = route.size() - 2
-	elif to.length() < 0.8:
+	elif to.length() < 0.45 and not (bs["dir"] == 1 and i == route.size() - 1):
 		bs["i"] = clampi(i + int(bs["dir"]), 0, route.size() - 1)
+	elif float(bs["detour_t"]) > 0.0:
+		m = _flat(bs["detour"] - pos).limit_length(1.0)   # sidestepping something we got stuck on
 	else:
 		m = to.normalized()
+		if bs["dir"] == 1 and tgt.x > 4.2 and pos.x < 4.2:
+			var inside := 0
+			for r in _raiders():
+				if r != p and room_of(r.global_position) == "Kitchen":
+					inside += 1
+			if inside >= 2:
+				m = Vector2.ZERO   # the kitchen is full: wait outside so the cookie carriers can get out
+		if bs["dir"] == 1 and i == route.size() - 1 and _flat(JAR - pos).length() < 3.6:
+			for r in _raiders():
+				if r != p and _flat(JAR - r.global_position).length() < 2.0:
+					m = Vector2.ZERO   # someone's at the jar: queue here (the counter is a tight spot)
+					break
 	if holding != null:
 		b |= 2   # keep holding it
-	var reckless := pid % 4 == 3
+	var reckless := pid % 4 == 2   # one bot in four doesn't freeze reliably, so tests see busts
 	if _any_awake() and not (reckless and fmod(t, 4.0) < 2.0):
 		m = Vector2.ZERO
 	elif holding == null and not _any_awake() and m != Vector2.ZERO:
 		b |= 16
 	var tj := _flat(JAR - pos)
 	var a := Vector3(m.x, 0, m.y) if m != Vector2.ZERO else Vector3(tj.x, 0, tj.y).normalized()
-	if randf() < 0.05 / 60.0:
+	if randf() < 0.05 / 60.0 and _flat(JAR - pos).length() > 2.5:
 		for r in _raiders():
 			if r != p and r.global_position.distance_to(pos) < 1.2:
 				b |= 4
@@ -1256,7 +1306,14 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 		bs["stk_t"] = 0.0
 		if m != Vector2.ZERO and pos.distance_to(bs["last"]) < 0.3:
 			b |= 1
-			bs["i"] = clampi(int(bs["i"]) + int(bs["dir"]), 0, route.size() - 1)
+			if int(bs["i"]) == route.size() - 1:
+				bs["i"] = route.size() - 2   # jammed at the jar: back off and try again
+			else:
+				# Stuck on furniture (the grandfather clock loves this): sidestep for a moment.
+				var side := Vector2(-to.y, to.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+				var back := -to.normalized() * 0.5
+				bs["detour"] = pos + Vector3(side.x + back.x, 0, side.y + back.y) * 1.2
+				bs["detour_t"] = 0.8
 		bs["last"] = pos
 	return {"m": m, "r": m, "a": a, "b": b}
 
@@ -1406,6 +1463,12 @@ func _catch_u() -> Vector3:
 
 
 func _lab_measure(_dt: float) -> void:
+	if OS.get_environment("GN_DEBUG") != "" and fmod(_ts(), 3.0) < 1.0 / 60.0:
+		var parts: Array = []
+		for r in _raiders():
+			var bs: Dictionary = _bs.get(r.peer_id, {})
+			parts.append("%s(%.1f,%.1f) i%s d%s %s%s" % [r.pname, r.global_position.x, r.global_position.z, bs.get("i", "-"), bs.get("dir", "-"), "C" if _held_cookie(r) != null else "", "K" if r.knocked > 0 else ""])
+		print("DBG t=%.0f %s" % [_ts(), "  ".join(PackedStringArray(parts))])
 	if not Net.lab.begins_with("gn_"):
 		return
 	var ts := _ts()
@@ -1659,7 +1722,7 @@ func _update_cam(me: int) -> void:
 		if _cam_saved == null:
 			_cam_saved = [rig.pitch, rig.dist]
 		rig.pitch = -6.0
-		rig.dist = 2.2
+		rig.dist = 0.6
 	elif _cam_saved != null:
 		rig.pitch = _cam_saved[0]
 		rig.dist = _cam_saved[1]
@@ -1707,8 +1770,8 @@ func _update_wedge(i: int) -> void:
 func _update_tag(i: int, pid: int) -> void:
 	var tag: Label3D = _tags[i]
 	var p = game.players_by_peer.get(pid)
-	if p == null or not is_instance_valid(p):
-		tag.visible = false
+	if p == null or not is_instance_valid(p) or (multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()):
+		tag.visible = false   # (not over your own head: it would cover Grandma's screen)
 		return
 	tag.visible = true
 	var st := _cl_st(i)
@@ -1806,13 +1869,22 @@ class Lids extends Control:
 			draw_arc(c, rad, 0, TAU, 72, Color(1, 1, 1, 0.3 * k), 2.0, true)
 			var cv := Vector2(-sin(chair_rel), -cos(chair_rel))
 			draw_line(c + cv * (rad - 14), c + cv * (rad + 6), Color(1, 0.85, 0.3, k), 4.0)
-			for p in pings:
+			var captioned: Array = []
+			for j in range(pings.size() - 1, -1, -1):
+				var p: Dictionary = pings[j]
 				var v := Vector2(-sin(p["rel"]), -cos(p["rel"]))
 				var s := 1.6 if p["loud"] else 1.0
 				var a: float = p["a"] * k
 				var col := Color(1, 0.35, 0.25, a) if p["loud"] else Color(0.85, 0.9, 1.0, a)
 				var perp := Vector2(-v.y, v.x)
 				draw_colored_polygon(PackedVector2Array([c + v * (rad + 22 * s), c + v * rad + perp * 9 * s, c + v * rad - perp * 9 * s]), col)
+				var dup := false
+				for q in captioned:
+					if absf(wrapf(float(q) - float(p["rel"]), -PI, PI)) < 0.9 or float(p["a"]) < 0.35:
+						dup = true
+				if dup:
+					continue   # one caption per direction (the newest)
+				captioned.append(p["rel"])
 				var tp := c + v * (rad + 60)
 				draw_string(f, tp + Vector2(-130, 6), p["text"], HORIZONTAL_ALIGNMENT_CENTER, 260, 18 if not p["loud"] else 24, col)
 			var zz := "z " .repeat(1 + int(zt * 1.5) % 3)
