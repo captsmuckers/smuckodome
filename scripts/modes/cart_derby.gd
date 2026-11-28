@@ -155,11 +155,13 @@ func results_text() -> String:
 			standing.append(pname_of(pid))
 	if standing.size() == 1 and started_with >= 2:
 		lines.append("LAST CART ROLLING: %s" % standing[0])
+		for pid in lives:
+			if lives[pid] > 0 and game.players_by_peer.has(pid):
+				note(pid, "Last cart rolling", "win")
 		lines.append("")
 	lines.append("Lives left:")
 	lines.append_array(ranking(lives))
 	if not pie_hits.is_empty():
-		var best := top_of(pie_hits)
 		lines.append("")
-		lines.append("Best heckler: %s (%d pies)" % [pname_of(best), pie_hits[best]])
+	award(lines, pie_hits, "Best heckler: %s (%d pies)")
 	return "\n".join(PackedStringArray(lines))

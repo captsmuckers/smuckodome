@@ -459,24 +459,18 @@ func results_text() -> String:
 			if teams[pid] == w and game.players_by_peer.has(pid):
 				names.append(pname_of(pid))
 		lines.append("%s WINS %d-%d" % [TEAM_NAMES[w], points[w], points[1 - w]])
+		note_all(team_ids(w), "Won the siege")
 		lines.append(", ".join(PackedStringArray(names)))
 	else:
 		lines.append("A DRAW. Both gnomes are judging you.")
 	lines.append("")
-	var awards := [
-		[gnome_kills, "Gnome slayer: %s (%d air strikes)"],
-		[hand_delivered, "Hand-delivered: %s (%d gnomes knocked off in person)"],
-		[air_miles, "Frequent flyer: %s (launched %d times)"],
-		[shots, "Stomp enthusiast: %s (%d stomps)"],
-		[tapes, "Architect: %s (%d tape)"],
-		[rips, "Saboteur: %s (ripped %d tape)"],
-		[own_goals, "OWN GOAL: %s (%d)"],
-	]
-	for a in awards:
-		var d: Dictionary = a[0]
-		if not d.is_empty():
-			var b := top_of(d)
-			lines.append(a[1] % [pname_of(b), d[b]])
+	award(lines, gnome_kills, "Gnome slayer: %s (%d air strikes)")
+	award(lines, hand_delivered, "Hand-delivered: %s (%d gnomes knocked off in person)")
+	award(lines, air_miles, "Frequent flyer: %s (launched %d times)")
+	award(lines, shots, "Stomp enthusiast: %s (%d stomps)")
+	award(lines, tapes, "Architect: %s (%d tape)")
+	award(lines, rips, "Saboteur: %s (ripped %d tape)")
+	award(lines, own_goals, "OWN GOAL: %s (%d)", "shame")
 	return "\n".join(PackedStringArray(lines))
 
 

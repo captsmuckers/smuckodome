@@ -250,13 +250,13 @@ func results_text() -> String:
 		lines.append("GROUND FLOOR! %d of %d made it" % [names.size(), started_with])
 		lines.append("")
 		lines.append("Hazard pay goes to: %s" % ", ".join(PackedStringArray(names)))
+		note_all(alive.keys(), "Survived the elevator")
 		if names.size() == started_with and started_with > 1:
 			lines.append("NOBODY FELL. The inspector is suspicious.")
 	else:
 		lines.append("NOBODY SURVIVED THE ELEVATOR.")
 		lines.append("The building is up for sale.")
 	if not pie_hits.is_empty():
-		var best := top_of(pie_hits)
 		lines.append("")
-		lines.append("Heckler of the day: %s (%d pies landed)" % [pname_of(best), pie_hits[best]])
+	award(lines, pie_hits, "Heckler of the day: %s (%d pies landed)")
 	return "\n".join(PackedStringArray(lines))

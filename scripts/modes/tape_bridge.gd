@@ -268,16 +268,13 @@ func results_text() -> String:
 	if _done_early:
 		lines.append("EVERYONE MADE IT with %ds to spare!" % int(time_left))
 		lines.append("The burgers are on. Nobody asks about the bridge.")
+		note_all(everyone(), "Bridge crew")
 	else:
 		lines.append("%d of %d made it across." % [across, players().size()])
 		lines.append("Grill: %s   Cooler: %s" % ["delivered" if _in_party(grill_id) else "MISSING", "delivered" if _in_party(cooler_id) else "MISSING"])
 		lines.append("The party ate chips. Just chips.")
 	lines.append("Tape snapped %d times, %d pieces of junk lost to the drain." % [snaps, lost])
 	lines.append("")
-	if not tapes.is_empty():
-		var b := top_of(tapes)
-		lines.append("Master builder: %s (%d tapes)" % [pname_of(b), tapes[b]])
-	if not rips.is_empty():
-		var w := top_of(rips)
-		lines.append("Saboteur: %s (ripped %d)" % [pname_of(w), rips[w]])
+	award(lines, tapes, "Master builder: %s (%d tapes)")
+	award(lines, rips, "Saboteur: %s (ripped %d)", "shame")
 	return "\n".join(PackedStringArray(lines))

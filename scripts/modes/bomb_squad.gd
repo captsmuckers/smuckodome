@@ -236,10 +236,8 @@ func results_text() -> String:
 		rating = "A few guests got launched. They'll talk about it for years."
 	var lines: Array = ["BOMB SQUAD", "", "Dunked: %d   Exploded: %d" % [defused, exploded],
 		"Guests launched: %d   House damage: $%d" % [guests_launched, house_damage], "Squad score: %d" % score, rating, ""]
-	if not dunks.is_empty():
-		var best := top_of(dunks)
-		lines.append("Pool MVP: %s (%d dunks)" % [pname_of(best), dunks[best]])
-	if not launched_by.is_empty():
-		var worst := top_of(launched_by)
-		lines.append("Launched the most guests: %s (%d)" % [pname_of(worst), launched_by[worst]])
+	if guests_launched <= 2 and house_damage <= 2000:
+		note_all(everyone(), "Party saved")
+	award(lines, dunks, "Pool MVP: %s (%d dunks)")
+	award(lines, launched_by, "Launched the most guests: %s (%d)", "shame")
 	return "\n".join(PackedStringArray(lines))

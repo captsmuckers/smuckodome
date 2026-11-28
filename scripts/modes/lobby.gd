@@ -58,6 +58,10 @@ func build_static() -> void:
 	Build.box(self, Vector3(0.3, 5.5, 4.5), Vector3(14, 2.75, 2), DARK_WOOD)
 	var l := Build.label(self, COMING_SOON, Vector3(13.8, 2.9, 2), 34, Color(1, 1, 0.85), false)
 	l.rotation_degrees.y = -90
+	# Hall of Fame board (text comes from the server's party ledger)
+	Build.box(self, Vector3(6.5, 6.0, 0.3), Vector3(-13.5, 3.0, -15.0), DARK_WOOD)
+	var board := Build.label(self, "HALL OF FAME", Vector3(-13.5, 3.2, -14.8), 30, Color(1, 0.95, 0.75), false)
+	board.name = "Board"
 	# Grill and a sad kiddie pool for vibes
 	Build.cyl(self, 0.5, 0.9, Vector3(-12, 0.45, 6), BLACK)
 	Build.cyl(self, 1.8, 0.35, Vector3(-11, 0.17, -1), Color(0.3, 0.7, 1.0))
@@ -84,7 +88,14 @@ func server_start() -> void:
 		], "mass": 3.0, "fragility": 0.0})
 
 
+var _board_t := 0.0
+
+
 func server_tick(dt: float) -> void:
+	_board_t -= dt
+	if _board_t <= 0.0:
+		_board_t = 2.0   # resend now and then so late joiners see it
+		game.set_board(Net.board_text())
 	# Headless test (--lab=vote): stand the host on the last pad (second row) and expect that mode to load.
 	if Net.lab == "vote":
 		var me = game.players_by_peer.get(1)

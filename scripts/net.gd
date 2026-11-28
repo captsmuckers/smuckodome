@@ -107,5 +107,83 @@ func _on_peer_disconnected(id: int) -> void:
 	player_left.emit(id)
 
 
+# ------------------------------------------------------------------ party ledger
+## Survives mode changes (Net is an autoload). Keyed by name so reconnecting keeps your record.
+var ledger := {}       # name -> {"pts": int, "wins": int, "titles": {title: count}, "shame": {title: count}}
+var rounds_played := 0
+const POINTS := {"win": 3, "fame": 1, "shame": 0}
+
+
+func record_round(awarded: Array) -> void:
+	rounds_played += 1
+	for a in awarded:
+		var pid: int = a[0]
+		if not players.has(pid):
+			continue
+		var nm: String = players[pid].name
+		if not ledger.has(nm):
+			ledger[nm] = {"pts": 0, "wins": 0, "titles": {}, "shame": {}}
+		var e: Dictionary = ledger[nm]
+		var kind: String = a[2]
+		e.pts += POINTS.get(kind, 0)
+		if kind == "win":
+			e.wins += 1
+		var bucket: Dictionary = e.shame if kind == "shame" else e.titles
+		if kind != "win":
+			bucket[a[1]] = bucket.get(a[1], 0) + 1
+
+
+func standings() -> Array:
+	var names := ledger.keys()
+	names.sort_custom(func(a, b): return ledger[a].pts > ledger[b].pts)
+	return names
+
+
+## One line for the bottom of every results screen.
+func standings_line() -> String:
+	var parts: Array = []
+	for nm in standings():
+		parts.append("%s %d" % [nm, ledger[nm].pts])
+	return "PARTY POINTS:  " + "   ".join(PackedStringArray(parts))
+
+
+func _fmt_titles(d: Dictionary) -> String:
+	var parts: Array = []
+	var ks := d.keys()
+	ks.sort_custom(func(a, b): return d[a] > d[b])
+	for k in ks:
+		parts.append(k + (" x%d" % d[k] if d[k] > 1 else ""))
+	return ", ".join(PackedStringArray(parts.slice(0, 3)))
+
+
+## The lobby board.
+func board_text() -> String:
+	if rounds_played == 0:
+		return "HALL OF FAME\n\nNo games played yet.\nGo make some bad decisions."
+	var lines: Array = ["HALL OF FAME  (%d round%s)" % [rounds_played, "" if rounds_played == 1 else "s"], ""]
+	var i := 0
+	for nm in standings():
+		i += 1
+		var e: Dictionary = ledger[nm]
+		var crown := "  <- party MVP" if i == 1 and e.pts > 0 else ""
+		lines.append("%d. %s  %d pts%s" % [i, nm, e.pts, crown])
+		if not e.titles.is_empty():
+			lines.append("     " + _fmt_titles(e.titles))
+	var worst := ""
+	var wn := 0
+	for nm in ledger:
+		var n := 0
+		for k in ledger[nm].shame:
+			n += ledger[nm].shame[k]
+		if n > wn:
+			wn = n
+			worst = nm
+	if worst != "":
+		lines.append("")
+		lines.append("HALL OF SHAME")
+		lines.append("%s: %s" % [worst, _fmt_titles(ledger[worst].shame)])
+	return "\n".join(PackedStringArray(lines))
+
+
 func log_line(s: String) -> void:
 	print("[%s] %s" % [Time.get_time_string_from_system(), s])

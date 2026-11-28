@@ -355,16 +355,10 @@ func results_text() -> String:
 		lines.append("On the bright side, the cats are fine. Mostly.")
 	else:
 		lines.append("House saved: $%d of $%d" % [_saved(), HOUSE_VALUE])
+		note_all(everyone(), "Saved the house")
 	lines.append("Cats rescued: %d   Cats lost: %d" % [rescued, lost_cats])
 	lines.append("")
-	if not put_out.is_empty():
-		var b := top_of(put_out)
-		lines.append("Fire chief: %s (%d fires out)" % [pname_of(b), put_out[b]])
-	if not caught.is_empty():
-		var c := top_of(caught)
-		if c != 0:
-			lines.append("Cat catcher: %s" % pname_of(c))
-	if not hosed.is_empty():
-		var w := top_of(hosed)
-		lines.append("Hosed the most friends: %s (%d)" % [pname_of(w), hosed[w]])
+	award(lines, put_out, "Fire chief: %s (%d fires out)")
+	award(lines, caught, "Cat catcher: %s")
+	award(lines, hosed, "Hosed the most friends: %s (%d)", "shame")
 	return "\n".join(PackedStringArray(lines))

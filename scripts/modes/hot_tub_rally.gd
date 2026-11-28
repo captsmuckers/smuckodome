@@ -378,10 +378,8 @@ func results_text() -> String:
 	for ti in best:
 		lines.append("Tub %d best: %s" % [ti + 1, best_line[ti]])
 	lines.append("")
-	if not synced.is_empty():
-		var b := top_of(synced)
-		lines.append("Paddle captain: %s (%d synced strokes)" % [pname_of(b), synced[b]])
-	if not shoves.is_empty():
-		var w := top_of(shoves)
-		lines.append("Mutineer: %s (shoved %d crewmate%s overboard)" % [pname_of(w), shoves[w], "" if shoves[w] == 1 else "s"])
+	if not best.is_empty():
+		note_all(everyone(), "Finished the rally")
+	award(lines, synced, "Paddle captain: %s (%d synced strokes)")
+	award(lines, shoves, "Mutineer: %s (shoved %d crewmates overboard)", "shame")
 	return "\n".join(PackedStringArray(lines))

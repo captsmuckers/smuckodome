@@ -263,17 +263,12 @@ func results_text() -> String:
 			if teams[pid] == w and game.players_by_peer.has(pid):
 				names.append(pname_of(pid))
 		lines.append("%s WINS %d-%d" % [TEAM_NAMES[w], points[w], points[1 - w]])
+		note_all(team_ids(w), "Won tug of war")
 		lines.append(", ".join(PackedStringArray(names)))
 	else:
 		lines.append("A DRAW. Everyone is covered in mud for nothing.")
 	lines.append("")
-	if not heaves.is_empty():
-		var b := top_of(heaves)
-		lines.append("Heave captain: %s (%d synced heaves)" % [pname_of(b), heaves[b]])
-	if not tapes.is_empty():
-		var c := top_of(tapes)
-		lines.append("Rules lawyer: %s (taped the rope %d times)" % [pname_of(c), tapes[c]])
-	if not rips.is_empty():
-		var r := top_of(rips)
-		lines.append("Tape ripper: %s (%d)" % [pname_of(r), rips[r]])
+	award(lines, heaves, "Heave captain: %s (%d synced heaves)")
+	award(lines, tapes, "Rules lawyer: %s (taped the rope %d times)", "shame")
+	award(lines, rips, "Tape ripper: %s (%d)")
 	return "\n".join(PackedStringArray(lines))

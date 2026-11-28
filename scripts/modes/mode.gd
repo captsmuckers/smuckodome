@@ -183,6 +183,54 @@ func furniture(pname: String, d: Dictionary, pos: Vector3, yaw := 0.0) -> Node3D
 	return game.spawn("prop", Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), pos), d)
 
 
+# ------------------------------------------------------------------ awards (feed the party ledger)
+## Every award a round hands out: [peer, title, kind]. kind: "win" (3 pts), "fame" (1 pt), "shame" (0 pts, remembered forever).
+var awarded: Array = []
+
+
+## Appends "Title: name (value)" for the top entry of d and records it. Returns the winner's peer (0 if none).
+func award(lines: Array, d: Dictionary, fmt: String, kind := "fame") -> int:
+	if d.is_empty():
+		return 0
+	var b := top_of(d)
+	if b == 0 or not game.players_by_peer.has(b) and not Net.players.has(b):
+		return 0
+	var v = d[b]
+	if v is float:
+		v = int(v)
+	if fmt.count("%") <= 1:
+		lines.append(fmt % pname_of(b))
+	else:
+		lines.append(fmt % [pname_of(b), v])
+	note(b, fmt.get_slice(":", 0).strip_edges(), kind)
+	return b
+
+
+func note(pid: int, award_title: String, kind := "fame") -> void:
+	awarded.append([pid, award_title, kind])
+
+
+## Everyone in the round shares a co-op success (or a team win).
+func note_all(pids: Array, award_title: String) -> void:
+	for pid in pids:
+		note(pid, award_title, "win")
+
+
+func everyone() -> Array:
+	var out: Array = []
+	for p in players():
+		out.append(p.peer_id)
+	return out
+
+
+func team_ids(t: int) -> Array:
+	var out: Array = []
+	for pid in teams:
+		if teams[pid] == t and game.players_by_peer.has(pid):
+			out.append(pid)
+	return out
+
+
 # ------------------------------------------------------------------ competitive helpers
 
 func add_score(pid: int, n: float) -> void:

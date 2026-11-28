@@ -258,10 +258,8 @@ func results_text() -> String:
 		"Delivered: $%d of $%d" % [int(in_truck), total], "Broken: $%d" % broken,
 		("Grandma tip: $%d (woken %dx)" % [_grandma_bonus(), wakeups]) if _grandma_bonus() > 0 else "Grandma was left behind. She is calling everyone.",
 		rating, ""]
-	if not credit_by.is_empty():
-		var best := top_of(credit_by)
-		lines.append("Employee of the month: %s ($%d loaded)" % [pname_of(best), int(credit_by[best])])
-	if not damage_by.is_empty():
-		var worst := top_of(damage_by)
-		lines.append("FIRED: %s ($%d in damages)" % [pname_of(worst), int(damage_by[worst])])
+	if pct >= 0.6:
+		note_all(everyone(), "Moving Day crew")
+	award(lines, credit_by, "Employee of the month: %s ($%d loaded)")
+	award(lines, damage_by, "FIRED: %s ($%d in damages)", "shame")
 	return "\n".join(PackedStringArray(lines))

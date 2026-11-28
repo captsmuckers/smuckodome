@@ -246,6 +246,8 @@ func _physics_process(dt: float) -> void:
 			_state = "results"
 			_results_t = RESULTS_TIME
 			var txt: String = mode.results_text()
+			Net.record_round(mode.awarded)
+			txt += "\n\n" + Net.standings_line()
 			Net.log_line("Round over:\n" + txt)
 			show_results(txt)
 	elif _state == "results":
@@ -561,6 +563,18 @@ func announce(text: String, big := false) -> void:
 func _c_announce(text: String, big: bool) -> void:
 	if hud:
 		hud.announce(text, big)
+
+
+## Lobby scoreboard: a Label3D named "Board" in the lobby, updated on every peer.
+func set_board(text: String) -> void:
+	_c_board(text)
+	_bcast("_c_board", [text])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_board(text: String) -> void:
+	if mode and mode.has_node("Board"):
+		(mode.get_node("Board") as Label3D).text = text
 
 
 func show_results(text: String) -> void:
