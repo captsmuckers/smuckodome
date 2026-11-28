@@ -1411,7 +1411,7 @@ func _allowance(t: int, s: Dictionary) -> float:
 func _bots_tick(dt: float) -> void:
 	for t in 2:
 		for s in slots[t]:
-			if s.bot or (s.pid == 1 and _autopilot):
+			if s.bot or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid):   # (--bot clients too)
 				_bot(t, s, dt)
 
 
@@ -1803,7 +1803,7 @@ func server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
-		for pid in Net.players.keys():
+		for pid in Net.audience():   # (spectators too)
 			if pid != 1:
 				rpc_id(pid, "_c_state", _cs)
 

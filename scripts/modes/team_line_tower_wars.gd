@@ -1261,7 +1261,7 @@ func _plan() -> Array:
 
 func _bots_tick(dt: float) -> void:
 	for s in slots:
-		if s != null and (s.bot or (s.pid == 1 and _autopilot)):
+		if s != null and (s.bot or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid)):   # (--bot clients too)
 			_bot(s, dt)
 
 
@@ -1497,7 +1497,7 @@ func _server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
-		for pid in Net.players.keys():
+		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and multiplayer.get_peers().has(pid):
 				rpc_id(pid, "_c_state", _cs)
 
@@ -1534,13 +1534,13 @@ func _send_creeps() -> void:
 	var peers := multiplayer.get_peers()
 	for c in chunks.size():
 		var shots := _shots if c == 0 else PackedInt32Array()
-		for pid in Net.players.keys():
+		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and peers.has(pid):
 				rpc_id(pid, "_c_creeps", chunks[c], shots)
 		if not Net.dedicated:
 			_c_creeps(chunks[c], shots)
 	if not _dead.is_empty():
-		for pid in Net.players.keys():
+		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and peers.has(pid):
 				rpc_id(pid, "_c_dead", _dead)
 		if not Net.dedicated:

@@ -95,7 +95,7 @@ func build_static() -> void:
 	var t := _pick_track()
 	last_track = t
 	_set_track(t)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
 			rpc_id(pid, "_c_track", t)
 
@@ -127,7 +127,7 @@ func w3(p: Vector2, y := 0.0) -> Vector3:
 func snd(ev: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
 	if not Net.dedicated:
 		Audio.at(ev, pos, size, pitch)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
 			rpc_id(pid, "_c_snd", ev, pos, size, pitch)
 
@@ -141,7 +141,7 @@ func _c_snd(ev: String, pos: Vector3, size: float, pitch: float) -> void:
 func snd2(ev: String, vol := 1.0) -> void:
 	if not Net.dedicated:
 		Audio.ui(ev, vol)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
 			rpc_id(pid, "_c_snd2", ev, vol)
 
@@ -156,7 +156,7 @@ func _c_snd2(ev: String, vol: float) -> void:
 func sparks(pos: Vector3, lvl: int, size := 1.0, right := Vector3.ZERO) -> void:
 	if not Net.dedicated:
 		_c_sparks(pos, lvl, size, right)
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
 			rpc_id(pid, "_c_sparks", pos, lvl, size, right)
 
@@ -301,6 +301,11 @@ func on_player_spawned(p) -> void:
 	if p.peer_id != 1 and Net.players.has(p.peer_id):
 		rpc_id(p.peer_id, "_c_track", track_id)   # late joiners
 	_new_racer(p, false)
+
+
+## A spectator joined mid-race (scripts/spectator.gd): it needs the track too.
+func on_spectator_joined(pid: int) -> void:
+	rpc_id(pid, "_c_track", track_id)
 
 
 func _add_cpus(total: int) -> void:

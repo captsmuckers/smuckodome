@@ -9,6 +9,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Lighting = preload("res://scripts/lighting.gd")
+const Spectator = preload("res://scripts/spectator.gd")
 var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
@@ -74,6 +75,7 @@ func _ready() -> void:
 		Net.look_changed.connect(_on_look_changed)
 		Net.player_joined.connect(_on_player_joined)
 		Net.player_left.connect(_on_player_left)
+		Net.spectator_joined.connect(_on_spectator_joined)
 		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
 		server_load_mode(first)
 
@@ -87,6 +89,8 @@ func _setup_view() -> void:
 	cam = rig.cam
 	hud = HudScript.new()
 	add_child(hud)
+	if (Net.spectating and not is_server) or Net.lab.begins_with("spectate"):
+		add_child(Spectator.new())   # follow / free-fly camera + overlay (scripts/spectator.gd)
 
 
 # ------------------------------------------------------------------ modes
@@ -245,6 +249,11 @@ func _on_player_joined(pid: int) -> void:
 	announce("%s joined" % Net.players[pid].name)
 
 
+## A watcher: the same catch-up a late joiner gets, but no body (scripts/spectator.gd).
+func _on_spectator_joined(pid: int) -> void:
+	Spectator.server_welcome(self, pid)
+
+
 func _on_player_left(pid: int) -> void:
 	if players_by_peer.has(pid):
 		var p = players_by_peer[pid]
@@ -271,6 +280,7 @@ func _physics_process(dt: float) -> void:
 		_intro_tick(dt)
 		_check_falls()
 	elif _state == "play":
+		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
 		mode.server_tick(dt)
 		_check_tape(dt)
 		_check_falls()
@@ -451,7 +461,7 @@ func _check_falls() -> void:
 ## r = the raw stick (vehicles steer with it), a = where the camera aims, b = buttons
 ## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint).
 func _send_local_input(dt: float) -> void:
-	if Net.dedicated:
+	if Net.dedicated or (Net.spectating and not is_server):
 		return
 	var m := Vector2.ZERO
 	var r := Vector2.ZERO
@@ -497,7 +507,7 @@ func _send_local_input(dt: float) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _s_input(m: Vector2, r: Vector2, aim: Vector3, b: int) -> void:
 	var pid := multiplayer.get_remote_sender_id()
-	if Net.players.has(pid):
+	if Net.players.has(pid) and not Spectator.bot_driven(self, pid):
 		inputs[pid] = {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b}
 
 
@@ -779,7 +789,7 @@ func _c_fx(kind: String, pos: Vector3, size: float) -> void:
 ## Send an RPC to every registered client (never to peers still connecting).
 func _bcast(method: String, args: Array) -> void:
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
+	for pid in Net.audience():
 		if pid != 1 and peers.has(pid):   # (skip anyone not actually connected)
 			callv("rpc_id", [pid, method] + args)
 

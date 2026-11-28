@@ -869,7 +869,7 @@ func _send_lawn() -> void:
 	var data := grid.compress(FileAccess.COMPRESSION_DEFLATE)
 	var st: Array = stall.keys()
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
+	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and peers.has(pid):
 			rpc_id(pid, "_c_lawn", data, st)
 	if not Net.dedicated:
