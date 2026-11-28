@@ -108,7 +108,7 @@ func _card(id: String, title: String, kind: String) -> Control:
 	tag.mouse_filter = MOUSE_FILTER_IGNORE
 	top.add_child(tag)
 	var goal := Label.new()
-	goal.text = Intros.CARDS[id].goal if Intros.CARDS.has(id) else "Can't decide? Let fate pick."
+	goal.text = (str(Intros.CARDS[id].goal) if Intros.CARDS.has(id) else "Can't decide? Let fate pick.").replace("{vote}", "V")
 	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal.add_theme_font_size_override("font_size", 12)
 	goal.add_theme_color_override("font_color", UI.MUTED)

@@ -39,11 +39,12 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 
 ### Shared systems
 - **Vehicles** (`scripts/entities/vehicle.gd`): cart, mower, office chair, bathtub, hot tub (4 seats), tow truck.
-  Steer toward the stick, Jump = boost, Slap = ram, Use = get in (driver, or crew if taken) / out.
-  Crew: Jump = paddle (in sync = faster), Slap = shove a crewmate overboard. Big hits throw people out.
-- **Duct tape** (`game.tape()`): hold something against something else, press Use. Use again with nothing new to stick
+  Car-style: gas/brake (W/S, RT/LT), steer (A/D, stick), Jump = boost, Slap (right click / RB) = ram,
+  Use (E / X) = get in (driver, or crew if taken) / out. Crew: Grab (left click / RT) = paddle (in sync = faster),
+  Slap = shove a crewmate overboard. Big hits throw people out.
+- **Duct tape** (`game.tape()`): hold something against something else, press Use (E / X). Use again with nothing new to stick
   it to = rip the tape. Modes can make tape flex (`tape_flex_deg`) and snap when a one-end piece is overloaded (`tape_snap_load`).
-- **Tools** (`tool` prop data, `mode.on_tool()`): held props with their own Slap action, like the hose.
+- **Tools** (`tool` prop data, `mode.on_tool()`): held props whose Slap button (right click / RB) does their own thing, like the hose.
 - **Pies** (`mode.stock_pies()`, `splat` props): thrown junk that knocks people over. Used for heckler balconies.
 - **Teams** (`mode.team_of()`, `team_spawn_data()`): balanced RED/BLUE with hats.
 - **Lives / scores / rankings / spectator benching** in `mode.gd`. **FX**: boom, poof, splash, splat, fire, steam, tape.

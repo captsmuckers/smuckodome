@@ -1,7 +1,7 @@
 extends "res://scripts/modes/mode.gd"
 ## Co-op crew racing. A hot tub on wheels, four seats, one winding suburban hill.
-## Driver steers. Crew presses Jump to PADDLE: paddle in sync and you fly.
-## Crew can shove each other overboard (Slap). Anyone who falls out can run after it and climb back in (Use).
+## Driver drives like a car (gas/brake + steer, Jump = boost). Crew presses Grab (left click / RT) to PADDLE: in sync
+## and you fly. Crew can shove each other overboard (Slap / right click). Fell out? Run after it and hop back in (Use / E).
 ## Three heats per crew (the driver rotates); the best heat counts. Every crew member still aboard at the
 ## finish takes 1.5 s off. Moving hazards: cars backing across the road, giant sprinklers, rolling bins.
 
@@ -55,7 +55,7 @@ func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -16.0
 	title = "HOT TUB RALLY"
-	blurb = "Driver steers. Crew: JUMP to paddle (in sync = FAST).\nSlap shoves a crewmate out. Fell out? Run after it and hop back in."
+	blurb = "Driver drives. Crew: left click / RT to paddle (in sync = FAST).\nRight click shoves a crewmate out. Fell out? Run after it and hop back in (E)."
 	kill_y = -25.0
 	time_left = 420.0
 	cam_offset = Vector3(0, 12, 11)

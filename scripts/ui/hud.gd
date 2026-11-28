@@ -293,10 +293,17 @@ func key_of(action: String) -> String:
 	return t
 
 
+## Driving controls in words, for the device you're using.
+func drive_text() -> String:
+	if Controls.using_pad:
+		return "%s/%s gas/brake, left stick steer" % [Controls.text_for("grab", true).get_slice(" /", 0), Controls.text_for("brake", true).get_slice(" /", 0)]
+	return "%s/%s gas/brake, %s/%s steer" % [key_of("move_up"), key_of("move_down"), key_of("move_left"), key_of("move_right")]
+
+
 func _fill(text: String) -> String:
-	for a in ["grab", "slap", "use", "jump"]:
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote"]:
 		text = text.replace("{%s}" % a, key_of(a))
-	return text
+	return text.replace("{drive}", drive_text())
 
 
 func _build_intro() -> void:

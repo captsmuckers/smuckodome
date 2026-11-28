@@ -1,12 +1,12 @@
 extends RefCounted
 ## How-to-play cards shown before each round (and from the pause menu).
-## {grab} {slap} {use} {jump} become the player's own buttons.
+## {grab} {slap} {use} {jump} {sprint} {vote} become the player's own buttons; {drive} the driving controls.
 
 const CARDS := {
 	"lobby": {
-		"goal": "The backyard. Mess around, then press V (controller: Y) to vote for the next game.",
+		"goal": "The backyard. Mess around, then press {vote} to vote for the next game.",
 		"how": [
-			"Move with WASD / left stick; the camera follows. Mouse / right stick looks around, wheel zooms.",
+			"Move with WASD / left stick; the camera follows. Mouse / right stick looks around, wheel / D-pad zooms, {sprint} sprints.",
 			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
 			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone has voted, the winner starts in 5 s.",
 		],
@@ -17,7 +17,7 @@ const CARDS := {
 		"goal": "Red vs Blue movers: load your truck, then race it across town. Paid for what's still in the back.",
 		"how": [
 			"LOAD: carry everything from your two-story house into your truck ({grab}). Pivot the couch through the doors together.",
-			"DRIVE: your driver races to the new houses (W/S gas/brake, A/D steer). Crew: ride in the back and hold the furniture down!",
+			"DRIVE: your driver races to the new houses ({drive}). Crew: ride in the back and hold the furniture down!",
 			"First truck to arrive gets a bonus. Grandma is worth a lot, and less every time you wake her up.",
 		],
 		"tip": "The other team's house (and truck) is right across the street. Their stuff counts if it's in YOUR truck.",
@@ -56,7 +56,7 @@ const CARDS := {
 	"hottub": {
 		"goal": "Race a hot tub on wheels down the hill. 3 heats each, your best time counts.",
 		"how": [
-			"The driver steers like a car (W/S gas/brake, A/D steer). The driver changes every heat.",
+			"The driver steers like a car ({drive}, {jump} boost). The driver changes every heat.",
 			"Crew: tap {grab} to paddle. Together = much faster. Everyone still aboard at the finish takes 1.5 s off.",
 			"Watch out: cars backing across the road, giant sprinklers, and bins rolling down the hill.",
 		],
