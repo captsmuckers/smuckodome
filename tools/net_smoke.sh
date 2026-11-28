@@ -9,7 +9,7 @@ PORT="${LAB_PORT:-7799}"
 OUT="${NET_SMOKE_DIR:-/tmp/net_smoke_$$}"
 mkdir -p "$OUT"
 BOTS="${BOTS:-3}"
-MODES="${@:-lobby moving elevator fire bridge hottub tug siege kart paintball lunch ltw tltw $(ls games)}"
+MODES="${@:-lobby moving elevator fire bridge hottub tug siege kart paintball lunch ltw tltw $(ls games | grep -v "^_")}"
 fail=0
 for m in $MODES; do
   timeout $((SECS + 15)) godot --headless --path . -- --server --port="$PORT" --mode="$m" --short > "$OUT/$m.server.txt" 2>&1 &
