@@ -32,3 +32,23 @@ Add-on mini-games: `games/<id>/` folders (docs/MINIGAMES.md, AGENTS.md). Jobs fo
   physics stays on simple shapes. Sounds: `audio/<event>/*.ogg`, `Audio.at(event, pos)`.
 - Tests: `./lab.sh` (all) or `./lab.sh <scenario>`; add a `--lab=` scenario for anything you tune. All must pass.
 - Results/awards: `award(lines, dict, "Title: %s (%d ...)", "fame"|"shame")`, `note_all(ids, title)` for wins.
+
+## Parallel work in progress (2026-11-28, after the second playtest; see PLAYTEST_NOTES.md)
+Each session owns one area; touch other areas only minimally and say so in the commit message.
+| Area | Owner session | LAB_PORT |
+|---|---|---|
+| Grab / carry / place / throw (player.gd grab code, prop.gd grab bits) | grab-overhaul | 7810 |
+| Duct Tape Bridge (tape_bridge.gd) | bridge | 7820 |
+| Neighbor Siege (neighbor_siege.gd) | siege-rework | 7830 |
+| Hot Tub Rally (hot_tub_rally.gd) | hottub | 7840 |
+| Fire Wars (firefighters.gd) | firewars | 7850 |
+| Cul-de-sac Cup (kart_race.gd) | kart | 7860 |
+| Elevator of Doom (elevator.gd) | elevator | 7870 |
+| Bumper balls, replacing Cart Derby | bumper | 7880 |
+| Moving Day review (moving_day.gd) | moving-review | 7890 |
+| games/lawn_chairs, games/grandmas_nap, games/cookout_line | lawn-chairs, grandmas-nap, cookout-line | 7900, 7910, 7920 |
+| Lunch Wars (new mode) | the Neighbor Siege design session | 7930 |
+| Lobby, vote menu, cosmetics/shop, wallets, release | orchestrator | 7799 |
+- Mode sessions: don't rewrite grab code in player.gd. If your game needs grab behaviour, use mode hooks or
+  write down exactly what you need in your report; the grab-overhaul session owns that code.
+- Don't edit scripts/modes/lobby.gd: tell the orchestrator what to add or rename in the vote list.
