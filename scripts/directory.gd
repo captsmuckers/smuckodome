@@ -1,7 +1,7 @@
 extends Node
 ## Room manager ("directory"). Runs on the always-on server:
-##   --directory [--port=7777] [--rooms=7778-7787] [--max-rooms=10] [--idle-exit=300]
-##               [--content=content.pck] [--http-port=7790] [--content-url=https://.../content.pck]
+##   --directory [--port=9960] [--rooms=9961-9979] [--max-rooms=19] [--idle-exit=300]
+##               [--content=content.pck] [--http-port=9980] [--content-url=https://.../content.pck]
 ##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
 ## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
 ## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager on the same pack:
@@ -21,10 +21,10 @@ const BEAT_TIMEOUT := 15.0
 const START_TIMEOUT := 30.0
 const PEER_TIMEOUT := 30.0
 
-var port := 7777
-var port_lo := 7778
-var port_hi := 7787
-var max_rooms := 10
+var port := 9960
+var port_lo := 9961
+var port_hi := 9979
+var max_rooms := 19
 var idle_exit := 300
 var server := UDPServer.new()
 var peers: Array = []     # [PacketPeerUDP, last_seen]
@@ -68,7 +68,7 @@ func setup(opts: Dictionary) -> Error:
 		var hc := HashingContext.new()
 		hc.start(HashingContext.HASH_SHA256)
 		hc.update(content_bytes)
-		var http_port := int(opts.get("http-port", 7790))
+		var http_port := int(opts.get("http-port", 9980))
 		content_info = {"version": ver, "sha256": hc.finish().hex_encode(), "size": content_bytes.size(),
 			"url": str(opts.get("content-url", "")), "http_port": http_port}
 		if http.listen(http_port) != OK:

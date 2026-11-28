@@ -11,7 +11,7 @@ One-time setup
      They only ever download that once; new mini-games arrive automatically.
   1. Put this folder somewhere permanent, e.g. C:\SmuckoDome
   2. Right-click open-firewall.bat, "Run as administrator".
-  3. On the router, forward to this PC:  UDP 7777-7787  and  TCP 7790
+  3. On the router, forward to this PC:  UDP 9960-9979  and  TCP 9980
   4. Double-click start-server.bat.
 
 DNS name (e.g. gaming.yourdomain.com)
@@ -19,9 +19,9 @@ DNS name (e.g. gaming.yourdomain.com)
   If the domain is on Cloudflare, the record must be "DNS only" (grey cloud): Cloudflare's proxy drops game UDP.
   Game traffic (UDP) can't go through an Nginx Proxy Manager *proxy host*; forward those ports on the router
   (or use NPM "Streams", one per UDP port).
-  Downloads CAN go through NPM: make a proxy host  gaming.yourdomain.com -> http://THIS-PC:7790  with SSL,
+  Downloads CAN go through NPM: make a proxy host  gaming.yourdomain.com -> http://THIS-PC:9980  with SSL,
   then put  https://gaming.yourdomain.com/content.pck  in a file named content-url.txt next to start-server.bat
-  and restart it. Then TCP 7790 doesn't need to be open to the internet.
+  and restart it. Then TCP 9980 doesn't need to be open to the internet.
 
 Updating the game
   Copy the new content.pck over the old one (or run tools/deploy.sh from the dev machine).
@@ -34,4 +34,4 @@ Start with Windows
 
 Check it from another PC
   SmuckoDome.console.exe --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
-  or open  http://gaming.yourdomain.com:7790/version  in a browser.
+  or open  http://gaming.yourdomain.com:9980/version  in a browser.

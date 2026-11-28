@@ -62,9 +62,9 @@ process on its own port, so lobbies can't lag or crash each other; empty ones cl
 
 | Port | What |
 |---|---|
-| UDP 7777 | room manager (lobby list, create lobby) |
-| UDP 7778-7787 | one per lobby |
-| TCP 7790 | content downloads (or put it behind an HTTPS proxy, see `server/windows/README-SERVER.txt`) |
+| UDP 9960 | room manager (lobby list, create lobby) |
+| UDP 9961-9979 | one per lobby |
+| TCP 9980 | content downloads (or put it behind an HTTPS proxy, see `server/windows/README-SERVER.txt`) |
 
 ```
 tools/release.sh                 # build/release/server (Windows server folder) + build/release/client
@@ -82,7 +82,7 @@ from source report version `dev` and are always allowed (for development).
 
 ### Other ways to run
 ```
-godot --headless --path . -- --server --port=7777    # one bare game server, no lobbies
+godot --headless --path . -- --server --port=9960    # one bare game server, no lobbies
 godot --path .                                       # menu (Direct Connect / Host & Play still work)
 ```
 

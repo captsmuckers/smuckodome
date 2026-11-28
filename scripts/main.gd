@@ -1,6 +1,6 @@
 extends Node
 ## Entry point. Command line (after "--"):
-##   --server [--port=7777]           dedicated server (use with --headless)
+##   --server [--port=9960]           dedicated server (use with --headless)
 ##   --host [--name=X]                listen server: host and play
 ##   --join=ADDRESS [--port=] [--name=]
 ##   --bot                            random inputs (testing)
@@ -9,10 +9,10 @@ extends Node
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s
 ## Room manager (the always-on server; see directory.gd):
-##   --directory [--port=7777] [--rooms=7778-7787] [--max-rooms=10] [--idle-exit=300]
+##   --directory [--port=9960] [--rooms=9961-9979] [--max-rooms=19] [--idle-exit=300]
 ## Room servers get --room=NAME --pass=X --idle-exit=S --dir-port=P from the manager.
 ## Server browser from the command line:
-##   --browse=ADDRESS [--port=7777]   list lobbies and quit
+##   --browse=ADDRESS [--port=9960]   list lobbies and quit
 ##     [--create=NAME] [--pass=X]     ...or make a lobby and join it
 ##     [--room=NAME] [--pass=X]       ...or join a lobby by name
 
@@ -125,7 +125,7 @@ func update_and_restart(b, addr: String, on_progress := Callable()) -> void:
 	var info: Dictionary = b.info
 	var url := str(info.get("url", ""))
 	if url == "":
-		url = "http://%s:%d/content.pck" % [addr, int(info.get("http_port", 7790))]
+		url = "http://%s:%d/content.pck" % [addr, int(info.get("http_port", 9980))]
 	Net.log_line("Updating content %s -> %s from %s" % [Boot.content_version(), info.version, url])
 	b.downloaded.connect(func(_path):
 		Net.log_line("Update installed. Restarting.")

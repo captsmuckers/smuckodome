@@ -14,7 +14,7 @@ const CREATE_GIVE_UP := 35.0
 
 var udp := PacketPeerUDP.new()
 var address := ""
-var port := 7777
+var port := 9960
 var _req := {}
 var _t := 0.0
 var _age := 0.0

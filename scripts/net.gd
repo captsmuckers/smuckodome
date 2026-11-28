@@ -8,7 +8,7 @@ signal player_joined(id: int)
 signal player_left(id: int)
 signal players_updated
 
-const DEFAULT_PORT := 7777
+const DEFAULT_PORT := 9960
 const MAX_PLAYERS := 12
 const PALETTE := [
 	Color("e6194b"), Color("3cb44b"), Color("ffe119"), Color("4363d8"),
