@@ -14,6 +14,7 @@ const CREATE_GIVE_UP := 35.0
 
 var udp := PacketPeerUDP.new()
 var address := ""
+var ip := ""     # what address resolved to; joins use this so the name is looked up only once
 var port := 9960
 var _req := {}
 var _t := 0.0
@@ -29,9 +30,7 @@ var _dl_progress := Callable()
 func open(addr: String, p: int) -> bool:
 	address = addr.strip_edges()
 	port = p
-	var ip := address
-	if not ip.is_valid_ip_address():
-		ip = IP.resolve_hostname(address, IP.TYPE_IPV4)
+	ip = Net.resolve(address)
 	if ip == "":
 		error.emit("Can't find a server called '%s'." % address)
 		return false
@@ -137,4 +136,5 @@ func _process(dt: float) -> void:
 	if not _req.is_empty() and _age > _limit:
 		var was: String = _req.op
 		_req = {}
-		error.emit("No answer from %s:%d. Is the server running and is UDP %d open?" % [address, port, port] if was == "list" else "The lobby didn't start in time.")
+		var where := address if address == ip else "%s (%s)" % [address, ip]
+		error.emit("No answer from %s, port %d. Is the server running and is UDP %d open?" % [where, port, port] if was == "list" else "The lobby didn't start in time.")

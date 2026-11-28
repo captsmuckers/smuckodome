@@ -57,9 +57,24 @@ func host(port: int, as_dedicated: bool) -> Error:
 	return OK
 
 
+## Resolve names ourselves (IPv4 first): ENet's own lookup asks for IPv4-or-IPv6 and reports
+## a failed lookup as "Can't create", which is what broke joining by DNS name.
+static func resolve(address: String) -> String:
+	address = address.strip_edges()
+	if address.is_valid_ip_address():
+		return address
+	var ip := IP.resolve_hostname(address, IP.TYPE_IPV4)
+	if ip == "":
+		ip = IP.resolve_hostname(address, IP.TYPE_ANY)
+	return ip
+
+
 func join(address: String, port: int) -> Error:
+	var ip := resolve(address)
+	if ip == "":
+		return ERR_CANT_RESOLVE
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(address, port)
+	var err := peer.create_client(ip, port)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer

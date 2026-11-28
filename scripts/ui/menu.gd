@@ -232,7 +232,7 @@ func _on_rooms(r: Array) -> void:
 			_updating = true
 			bar.visible = true
 			set_status("New mini-games on the server (version %s). Downloading..." % browser.info.version)
-			_main().update_and_restart(browser, browser.address, func(f): bar.value = f * 100.0)
+			_main().update_and_restart(browser, browser.ip, func(f): bar.value = f * 100.0)
 			return
 		set_status("The server runs content %s, this copy runs %s and can't update itself (running from source?)." % [browser.info.version, Boot.content_version()])
 	elif status_l.text.begins_with("Asking") or status_l.text.begins_with("No answer"):
@@ -281,7 +281,7 @@ func _join_room(room: Dictionary) -> void:
 	_save()
 	Net.local_pass = pass_e.text
 	set_status("Joining %s..." % room.name)
-	_main().join_game(name_e.text, browser.address, int(room.port))
+	_main().join_game(name_e.text, browser.ip, int(room.port))
 
 
 func _create() -> void:
@@ -306,7 +306,7 @@ func _on_created(rp: int, rn: String) -> void:
 	create_b.disabled = false
 	Net.local_pass = pass_e.text
 	set_status("Lobby '%s' is ready. Joining..." % rn)
-	_main().join_game(name_e.text, browser.address, rp)
+	_main().join_game(name_e.text, browser.ip, rp)
 
 
 func _on_error(msg: String) -> void:

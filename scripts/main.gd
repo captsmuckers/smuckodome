@@ -89,19 +89,19 @@ func _browse() -> void:
 				get_tree().quit(1)
 				return
 			if Boot.enabled:
-				update_and_restart(b, addr)
+				update_and_restart(b, b.ip)
 				return
 			Net.log_line("Server runs content %s; this copy runs %s and can't self-update." % [b.info.version, Boot.content_version()])
 		if opts.has("create"):
 			b.created.connect(func(rp, rn):
 				Net.log_line("Lobby '%s' is on port %d. Joining." % [rn, rp])
-				join_game(Net.local_name, addr, rp))
+				join_game(Net.local_name, b.ip, rp))
 			b.create(str(opts["create"]), Net.local_pass)
 			return
 		if opts.has("room"):
 			for r in rooms:
 				if str(r.name).to_lower() == str(opts["room"]).to_lower():
-					join_game(Net.local_name, addr, int(r.port))
+					join_game(Net.local_name, b.ip, int(r.port))
 					return
 			Net.log_line("No lobby called '%s'." % opts["room"])
 			get_tree().quit(1)
@@ -180,8 +180,11 @@ func host_game(pname: String, port: int) -> void:
 func join_game(pname: String, address: String, port: int) -> void:
 	Net.local_name = pname
 	var err := Net.join(address, port)
+	if err == ERR_CANT_RESOLVE:
+		_fail("Can't find a server called '%s'. Check the address (or wait a minute if it was just set up)." % address)
+		return
 	if err != OK:
-		_fail("Could not connect: %s" % error_string(err))
+		_fail("Could not connect to %s:%d: %s" % [address, port, error_string(err)])
 		return
 	if menu:
 		menu.set_status("Connecting to %s:%d ..." % [address, port])
