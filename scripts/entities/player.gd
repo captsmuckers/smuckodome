@@ -117,8 +117,10 @@ func _physics_process(dt: float) -> void:
 	else:
 		_server_step(dt)
 		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0)
-		if is_instance_valid(grab_cand) and grab_cand.get("eid") != null:
-			net_flags |= int(grab_cand.eid) << 8
+		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
+		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
+		if is_instance_valid(shown) and shown.get("eid") != null:
+			net_flags |= int(shown.eid) << 8
 	_animate(dt)
 
 
@@ -224,7 +226,9 @@ func _server_step(dt: float) -> void:
 		elif grab_target and (pressed & 4):
 			_throw()
 		elif grab_target and (pressed & 8) and game.mode.allow_tape:
-			_tape()
+			# A mode can take over Use-while-holding (Duct Tape Bridge: snap placement).
+			if not (game.mode.has_method("on_use_held") and game.mode.on_use_held(self, grab_target)):
+				_tape()
 	else:
 		if knocked <= 0.0:
 			grab_cand = _grab_candidate()
@@ -685,7 +689,7 @@ func _update_prompt() -> void:
 			parts = ["%s Paddle (together!)" % k.call("grab"), "%s Shove a crewmate" % k.call("slap"), "%s Get out" % k.call("use")]
 	elif net_flags & 1:
 		parts = ["%s Throw (aim with the camera)" % k.call("slap")]
-		if game.mode and game.mode.allow_tape:
+		if game.mode and game.mode.allow_tape and not game.mode.has_method("on_use_held"):
 			parts.append("%s Tape it to what it's touching" % k.call("use"))
 		parts.append("let go of %s to drop" % hud.key_of("grab"))
 	else:

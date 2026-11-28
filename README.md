@@ -31,7 +31,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Elevator of Doom | balance (co-op) | 20 floors. The platform tilts toward the weight, so spread out. Fallen players throw pies. |
 | Bomb Squad | throw/dunk (co-op) | Bombs fall on a birthday party. Dunk them in the pool. Hot hands: pass it on. |
 | Ragdoll Firefighters | spray (co-op) | Hoses buck unless two people hold them. Fires spread. Catch the cats. |
-| Duct Tape Bridge | build (co-op) | Tape junk across a storm drain, then get everyone, the grill and the cooler over. |
+| Duct Tape Bridge | build (teams) | RED vs BLUE: carry junk from a shared pile, the ghost snaps it into place, E tapes it. Whole team + grill + cooler at your BBQ first. The drain keeps rising. |
 | Hot Tub Rally | crew ride (co-op) | One driver, three paddlers. Paddle in sync. Shove your crewmates overboard. |
 | Tug of War | pull (teams) | RED vs BLUE over a mud pit. Heave on the drum beat together, soak them off the rope with water balloons, tape it to your stump. Trucks in the final round. |
 | Neighbor Siege | launch (teams) | Tape a fort round your gnome, then stomp the seesaw catapult together: 1 stomper = short, 2 = on target, 3+ = long. Ride the bucket to invade. First to 3 gnomes. |
@@ -72,7 +72,7 @@ Solo players get double carrying strength so every mode can be tried alone.
 ## Control lab
 `./lab.sh` runs scripted scenarios headless and prints metrics. Control scenarios (turn, carry_box, carry_cake,
 carry_couch, slap, throw, drive, tape) run in the lab mode. Mode scenarios run inside their mode: hose, hose_up (fires
-put out), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), tub, tub_crew (solo vs paddling crew run),
+put out), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
 tug (rope stability), siege / siege_solo / siege_ride (catapult range). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 
 ## Networking
