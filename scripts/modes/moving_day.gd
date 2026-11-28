@@ -2,6 +2,8 @@ extends "res://scripts/modes/mode.gd"
 ## MOVING DAY: rival movers. Teams.
 ## LOAD: Red and Blue empty their own two-story house into their own truck (tight doors and a staircase:
 ##   pivot the couch!). Steal from the other house or straight out of the other truck.
+## LEAVE EARLY: a team's driver can sit in the cab and hold gas to hit the road before loading time is up
+##   (the crew is pulled into the back). The other team then only has LAST_CALL seconds left to load.
 ## DRIVE: each team's driver races the truck across town to the new houses while the crew rides in the
 ##   back holding the furniture down. Paid for what's still in the truck at the finish, plus a bonus for
 ##   arriving first.
@@ -15,7 +17,9 @@ const HOUSE_DEPTH := 9.0
 const LANE := 3.6              # |z| of each team's lane / truck
 const TRUCK_X := 3.0           # trucks park here (tail toward the front door at x ~ -1)
 const FINISH_X := 168.0
-const FIRST_BONUS := 1000
+const FIRST_BONUS := 2000
+const LEAVE_HOLD := 1.5        # seconds of gas from the driver's seat to leave early
+const LAST_CALL := 30.0        # loading time the other team has left once one truck leaves
 
 ## Kenney Furniture Kit models drawn over each item's physics shapes.
 const LOOKS := {
@@ -41,6 +45,9 @@ var _ram_cd := 0.0
 var _scan_t := 0.0
 var _clock := 0.0
 var _left_behind := {}       # peer -> seconds far from their truck during the drive
+var left := [false, false]   # team's truck has hit the road (early, or when loading time ran out)
+var _leave_hold := [0.0, 0.0]
+var _seated := [0, 0]        # peer of the own-team driver sitting in each cab during loading
 
 
 func _init() -> void:
@@ -244,7 +251,10 @@ func _add(t: int, pname: String, d: Dictionary, pos: Vector3) -> void:
 
 ## Is this point inside a truck's cargo bed?
 func _in_bed(t: int, pos: Vector3) -> bool:
-	var tr = trucks[t]
+	return _in_truck(trucks[t], pos)
+
+
+func _in_truck(tr, pos: Vector3) -> bool:
 	if tr == null or not is_instance_valid(tr):
 		return false
 	var l: Vector3 = tr.global_transform.affine_inverse() * pos
@@ -279,12 +289,14 @@ func server_tick(dt: float) -> void:
 		_scan()
 	_lab_movers(dt)
 	phase_t -= dt
+	if phase != "done" and (left[0] or left[1]):
+		_drive_tick(dt)
 	match phase:
 		"load":
-			if phase_t <= 0.0:
+			_leave_tick(dt)
+			if phase_t <= 0.0 or _all_left():
 				_start_drive()
 		"drive":
-			_drive_tick(dt)
 			if phase_t <= 0.0 or (_team_done(0) and _team_done(1)):
 				_finish()
 
@@ -293,33 +305,99 @@ func _team_done(t: int) -> bool:
 	return arrived[t] >= 0.0 or team_ids(t).is_empty() or trucks[t] == null
 
 
+func _all_left() -> bool:
+	for t in 2:
+		if not (left[t] or team_ids(t).is_empty() or trucks[t] == null):
+			return false
+	return true
+
+
+## Is this player holding gas? (raw stick up or RT / left click; bots and autopilots send a move)
+func _gas(p) -> bool:
+	var inp: Dictionary = game.inputs.get(p.peer_id, {})
+	if inp.has("r"):
+		return -float((inp["r"] as Vector2).y) > 0.5 or (int(inp.get("b", 0)) & 2) != 0
+	return (inp.get("m", Vector2.ZERO) as Vector2).length() > 0.5
+
+
+## Loading: a team's own driver holding gas for LEAVE_HOLD seconds takes the truck out early.
+func _leave_tick(dt: float) -> void:
+	for t in 2:
+		var tr = trucks[t]
+		if left[t] or tr == null or not is_instance_valid(tr):
+			continue
+		var d = tr.driver
+		var mine: bool = d != null and is_instance_valid(d) and d.team == t
+		var who: int = d.peer_id if mine else 0
+		if who != _seated[t]:
+			_seated[t] = who
+			_leave_hold[t] = 0.0
+			if mine:
+				game.announce("%s: %s is in the driver's seat. Hold gas to leave early!" % [TEAM_NAMES[t], d.pname])
+		if mine and _gas(d):
+			if _leave_hold[t] == 0.0:
+				game.announce("%s MOVERS ARE LEAVING... (keep holding gas)" % TEAM_NAMES[t])
+			_leave_hold[t] += dt
+			if _leave_hold[t] >= LEAVE_HOLD:
+				_depart(t, true)
+		else:
+			_leave_hold[t] = 0.0
+
+
+## A team's truck hits the road: unlock it, make sure one of them drives, pull the crew into the back.
+func _depart(t: int, early: bool) -> void:
+	var tr = trucks[t]
+	if left[t] or tr == null or not is_instance_valid(tr):
+		return
+	left[t] = true
+	_leave_hold[t] = 0.0
+	tr.locked = false
+	var crew: Array = team_players(t)
+	if tr.driver != null and (not is_instance_valid(tr.driver) or tr.driver.team != t):
+		if is_instance_valid(tr.driver):
+			tr.remove(tr.driver, true)   # the other team's squatter gets thrown out of the cab
+		else:
+			tr.driver = null
+	if tr.driver == null and not crew.is_empty():
+		var pick = crew[randi() % crew.size()]
+		if pick.vehicle != null:
+			pick.vehicle.remove(pick, false)
+		tr.enter(pick)
+	var k := 0
+	for p in crew:
+		if p.vehicle == tr:
+			continue
+		if p.vehicle != null:
+			p.vehicle.remove(p, false)
+		if not _in_bed(t, p.global_position):
+			respawn(p, _bed_spot(t, k))
+			k += 1
+	if early:
+		var o := 1 - t
+		if phase == "load" and not left[o] and not team_ids(o).is_empty():
+			phase_t = minf(phase_t, LAST_CALL)
+			game.announce("%s LEFT! %s: %d s TO LOAD" % [TEAM_NAMES[t], TEAM_NAMES[o], int(ceil(phase_t))], true)
+		else:
+			game.announce("%s MOVERS HIT THE ROAD!" % TEAM_NAMES[t], true)
+
+
 func _start_drive() -> void:
 	phase = "drive"
 	phase_t = DRIVE_TIME
+	var late := false
 	for t in 2:
-		var tr = trucks[t]
-		if tr == null:
-			continue
-		tr.locked = false
-		var crew: Array = team_players(t)
-		if tr.driver == null and not crew.is_empty():
-			var pick = crew[randi() % crew.size()]
-			if pick.vehicle != null:
-				pick.vehicle.remove(pick, false)
-			tr.enter(pick)
-		var k := 0
-		for p in crew:
-			if p.vehicle == null and not _in_bed(t, p.global_position):
-				respawn(p, _bed_spot(t, k))
-				k += 1
-	game.announce("EVERYBODY IN THE TRUCK! DRIVE! (crew: hold the furniture down)", true)
+		if not left[t] and trucks[t] != null:
+			_depart(t, false)
+			late = true
+	if late:
+		game.announce("EVERYBODY IN THE TRUCK! DRIVE! (crew: hold the furniture down)", true)
 
 
 func _drive_tick(dt: float) -> void:
 	# arrivals
 	for t in 2:
 		var tr = trucks[t]
-		if tr == null or not is_instance_valid(tr) or arrived[t] >= 0.0:
+		if not left[t] or tr == null or not is_instance_valid(tr) or arrived[t] >= 0.0:
 			continue
 		if tr.global_position.x > FINISH_X - 4.0:
 			arrived[t] = _clock
@@ -329,7 +407,7 @@ func _drive_tick(dt: float) -> void:
 			tr.locked = true
 	# truck-on-truck ramming
 	_ram_cd -= dt
-	if trucks[0] != null and trucks[1] != null and _ram_cd <= 0.0:
+	if left[0] and left[1] and trucks[0] != null and trucks[1] != null and _ram_cd <= 0.0:
 		var a = trucks[0]
 		var b = trucks[1]
 		if a.global_position.distance_to(b.global_position) < 4.2 and (a.linear_velocity - b.linear_velocity).length() > 3.0:
@@ -341,7 +419,7 @@ func _drive_tick(dt: float) -> void:
 	# Fell off and left far behind? The moving company puts you back in the truck.
 	for p in players():
 		var t: int = p.team
-		if t < 0 or trucks[t] == null or p.vehicle != null:
+		if t < 0 or not left[t] or trucks[t] == null or p.vehicle != null:
 			continue
 		var far: bool = p.global_position.distance_to(trucks[t].global_position) > 22.0
 		_left_behind[p.peer_id] = float(_left_behind.get(p.peer_id, 0.0)) + dt if far else 0.0
@@ -377,17 +455,38 @@ func is_over() -> bool:
 
 
 func on_player_fell(p) -> void:
-	if phase == "drive" and p.team >= 0 and trucks[p.team] != null:
+	if p.team >= 0 and left[p.team] and trucks[p.team] != null:
 		respawn(p, _bed_spot(p.team, randi() % 6))
 	else:
 		respawn(p, spawn_point(p.peer_id, randi() % 4))
 
 
-## Client prompts: tell people what this phase wants from them.
+## Client prompts: tell people what this phase wants from them. Runs on clients, where `phase` and
+## `left` aren't synced, so it reads the world: a truck that has pulled away from its spot has left.
 func prompt_for(p) -> String:
-	if phase == "drive" and not (int(p.net_flags) & 1):
-		return "Hold {grab} on furniture so it doesn't fly out!"
+	if p.team < 0:
+		return ""
+	var tr = _truck_of(p.team)
+	if tr == null:
+		return ""
+	if tr.global_position.x > TRUCK_X + 2.5:
+		if not (int(p.net_flags) & 1) and _in_truck(tr, p.global_position):
+			return "Hold {grab} on furniture so it doesn't fly out!"
+		return ""
+	if not (int(tr.net_flags) & 1) and p.global_position.distance_to(tr.global_position) < 2.6:   # where {use} seats you
+		return "Done loading? {use} take the driver's seat, then hold gas to LEAVE EARLY"
 	return ""
+
+
+## This team's truck on any peer (clients find it by its color).
+func _truck_of(t: int):
+	if trucks[t] != null and is_instance_valid(trucks[t]):
+		return trucks[t]
+	for v in game.vehicles():
+		if is_instance_valid(v) and v.data.get("kind", "") == "movingtruck" and v.data.get("color") == TEAM_COLORS[t]:
+			trucks[t] = v
+			return v
+	return null
 
 
 # ------------------------------------------------------------------ Grandma(s)
@@ -437,7 +536,10 @@ func _grandma_tick(dt: float) -> void:
 func hud() -> Dictionary:
 	var lines: Array = []
 	if phase == "load":
-		lines.append("LOAD YOUR TRUCK: %d s" % int(ceil(phase_t)))
+		if left[0] != left[1]:
+			lines.append("%s: LAST CALL, %d s TO LOAD" % [TEAM_NAMES[1 if left[0] else 0], int(ceil(phase_t))])
+		else:
+			lines.append("LOAD YOUR TRUCK: %d s" % int(ceil(phase_t)))
 	elif phase == "drive":
 		lines.append("DRIVE TO THE NEW HOUSES: %d s" % int(ceil(phase_t)))
 	for t in 2:
@@ -446,9 +548,13 @@ func hud() -> Dictionary:
 		var tag := ""
 		if arrived[t] >= 0.0:
 			tag = "  ARRIVED"
-		elif trucks[t] != null and is_instance_valid(trucks[t]) and phase == "drive":
+		elif trucks[t] != null and is_instance_valid(trucks[t]) and left[t]:
 			tag = "  %d m to go" % int(maxf(0.0, FINISH_X - trucks[t].global_position.x))
+		elif _leave_hold[t] > 0.0:
+			tag = "  LEAVING..."
 		lines.append("%s truck: $%d%s" % [TEAM_NAMES[t], cargo_value[t], tag])
+	if phase == "load" and not (left[0] or left[1]):
+		lines.append("Leave early: driver's seat + hold gas (first there: +$%d)" % FIRST_BONUS)
 	return {"title": title, "timer": phase_t, "lines": lines}
 
 
@@ -489,6 +595,8 @@ func results_text() -> String:
 # ------------------------------------------------------------------ headless lab
 ## --lab=movers: skip loading, fill the red truck with boxes, autopilot it to the finish and count what's left.
 ## --lab=movers_ride: same, with the host standing in the back of the truck.
+## --lab=movers_leave: Red's driver holds gas during loading: Red leaves early, the host (Red) is pulled into
+##   the back, Blue (a dummy) drops to LAST_CALL seconds of loading, and Red's truck gets going.
 
 var _lab_started := false
 var _lab_boxes: Array = []
@@ -515,14 +623,33 @@ func _lab_movers(_dt: float) -> void:
 			_lab_boxes.append(b)
 		if Net.lab == "movers_ride":
 			respawn(me, _bed_spot(0, 4) + Vector3.UP * 0.4)
+		if Net.lab == "movers_leave":
+			teams[901] = 1
+			game.spawn("player", spawn_point(901, 0), {"peer": 901, "name": "Blue", "color": Color.GRAY, "team": 1, "hat": TEAM_COLORS[1]})
+			return   # stay in the loading phase: the driver leaves early
 		phase_t = 0.01   # load phase over: drive
 		return
+	if Net.lab == "movers_leave":
+		if _clock > 1.5 and not left[0]:
+			game.inputs[900] = {"m": Vector2(1, 0), "b": 0}   # hold gas from the driver's seat
+		if left[0] and not lab_m.has("left_at"):
+			lab_m["left_at"] = _clock
+			lab_m["blue_load_left"] = phase_t
+			lab_m["host_in_bed"] = _in_bed(0, me.global_position) or me.vehicle == trucks[0]
+		if _clock > 9.0:
+			lab_m["phase"] = phase
+			lab_m["blue_left"] = left[1]
+			lab_m["truck_x"] = trucks[0].global_position.x
+			lab_m["ok"] = lab_m.has("left_at") and float(lab_m.left_at) < 3.5 and phase == "load" and not left[1] \
+				and float(lab_m.blue_load_left) <= LAST_CALL + 0.1 and bool(lab_m.host_in_bed) and float(lab_m.truck_x) > TRUCK_X + 8.0
+			lab_report()
+			return
 	if phase == "done" and lab_m.has("truck_x"):
 		lab_m["arrived"] = arrived[0] >= 0.0
 		lab_m["delivered"] = delivered[0]
 		lab_report()
 		return
-	if phase == "drive":
+	if left[0]:
 		var tr = trucks[0]
 		# autopilot: east, dodging the parked cars into the other lane
 		var x: float = tr.global_position.x
