@@ -2,7 +2,8 @@ extends "res://scripts/modes/mode.gd"
 ## Shopping cart demolition derby on the roof of a parking garage.
 ## Car-style driving: RT / W gas, LT / S brake + reverse, stick / A-D steer, Space / A boost,
 ## RMB / RB ram, E / X get out (or hop into an empty cart).
-## Hard crashes throw you out of your cart. Fall off the roof = lose a life (3 lives).
+## Hard crashes throw you out of your cart. One life: fall off the roof and you're out for the round
+## (throw pies from the balcony). Last cart rolling wins the round; best of 3 rounds (first to 2).
 ##
 ## The roof: a lower deck with two raised MEZZANINES (ramps at both ends), a center LIFT that rises
 ## to mezzanine height and drops again, a SECURITY CAR patrolling the lane around the lift, and two
@@ -18,7 +19,10 @@ extends "res://scripts/modes/mode.gd"
 ## Lab: --lab=derby (8 bots brawl a full round), derby_duel (2), derby_abilities, derby_crumble.
 ## Screenshot/demo runs: --derby-bots=N adds N AI drivers.
 
-const LIVES := 3
+const LIVES := 1             # playtest: no extra lives, pure last cart standing
+const ROUND_TIME := 120.0    # if several carts are still rolling at the buzzer, most knock-offs wins it
+const WINS_NEEDED := 2       # best of 3 (labs play one round)
+const BETWEEN := 4.0
 const BALCONY := Vector3(0, 3.0, -19.5)
 const INNER := 9.0          # the inner deck never crumbles: |x|,|z| < INNER
 const MEZZ_H := 1.6         # mezzanine and raised-lift height
@@ -49,6 +53,11 @@ const RING2_AT := 76.0
 const CRUMBLE_EVERY := 2.6
 const WARN_TIME := 2.4
 
+var round_n := 1
+var round_wins := {}        # peer -> rounds won
+var _round_ko := {}         # peer -> knock-offs this round (buzzer tiebreak)
+var _between := -1.0        # >0: pause before the next round
+var _match_over := false
 var _begun := false
 var started_with := 0
 var _spare_t := 0.0
@@ -205,6 +214,17 @@ func _ring_tiles() -> Array:
 
 
 func server_start() -> void:
+	_build_tiles()
+	_server_start_rest()
+
+
+## The two crumbling rings of roof slabs (rebuilt every round).
+func _build_tiles() -> void:
+	for tl in tiles:
+		if tl.node != null and is_instance_valid(tl.node):
+			game.despawn(tl.node.eid)
+	tiles.clear()
+	_order = [[], []]
 	var k := 0
 	for t in _ring_tiles():
 		var ring: int = t[0]
@@ -232,6 +252,14 @@ func server_start() -> void:
 		k += 1
 	for r in 2:
 		_order[r].shuffle()
+	_next_crumble = _clock + RING1_AT
+	_ring2_at = _clock + RING2_AT
+	_crumble_every = CRUMBLE_EVERY
+	_ring_announced = [false, false]
+
+
+func _server_start_rest() -> void:
+	time_left = ROUND_TIME
 	lift = game.spawn("kinematic", Vector3(0, -3.0, 0), {"parts": _lift_parts()})
 	_spawn_cop(0)
 	# Junk to plough through
@@ -258,7 +286,7 @@ func server_start() -> void:
 	var n_bots := 0
 	if Net.lab == "derby":
 		n_bots = 7
-	elif Net.lab == "derby_duel":
+	elif Net.lab == "derby_duel" or Net.lab == "derby_rounds":
 		n_bots = 1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--derby-bots="):
@@ -269,7 +297,7 @@ func server_start() -> void:
 		var p = game.spawn("player", pos, {"peer": pid, "name": BOT_NAMES[i], "color": Color.from_hsv(fmod(i * 0.13 + 0.05, 1.0), 0.7, 0.95)})
 		bots[pid] = {"prev": 0, "stuck": 0.0, "rev": 0.0}
 		on_player_spawned(p)
-	if Net.lab == "derby" or Net.lab == "derby_duel":
+	if Net.lab in ["derby", "derby_duel", "derby_rounds"]:
 		bots[1] = {"prev": 0, "stuck": 0.0, "rev": 0.0}
 	_lab_setup()
 
@@ -312,7 +340,7 @@ func on_player_spawned(p) -> void:
 		lives[p.peer_id] = 0
 		_bench(p)
 		return
-	lives[p.peer_id] = LIVES
+	lives[p.peer_id] = LIVES if Net.lab != "derby_abilities" else 3   # (the abilities lab tumbles the host around)
 	var pos: Vector3 = p.global_position
 	give_vehicle(p, "cart", Vector3(pos.x, 0.7, pos.z), _face_center(pos))
 
@@ -338,11 +366,12 @@ func on_player_fell(p) -> void:
 			by = " (Security says no)"
 		else:
 			knockoffs[hit[0]] = knockoffs.get(hit[0], 0) + 1
+			_round_ko[hit[0]] = _round_ko.get(hit[0], 0) + 1
 			by = " (thanks to %s)" % pname_of(hit[0])
 	else:
 		self_falls[pid] = self_falls.get(pid, 0) + 1
 	if lives[pid] <= 0:
-		game.announce("%s is WRECKED%s" % [p.pname, by], true)
+		game.announce("%s is OUT%s" % [p.pname, by], true)
 		_bench(p)
 		return
 	game.announce("%s fell off the roof%s! %d left" % [p.pname, by, lives[pid]])
@@ -391,7 +420,17 @@ func server_tick(dt: float) -> void:
 			return
 		_begun = true
 		started_with = lives.size()
+	if _match_over:
+		return
+	if _between > 0.0:
+		_between -= dt
+		if _between <= 0.0:
+			_next_round()
+		return
 	_clock += dt
+	if _round_decided() and not Net.lab in ["derby_crumble", "derby_abilities"]:   # (single-player labs report themselves)
+		_end_round()
+		return
 	_lab_tick(dt)
 	_bots_tick(dt)
 	_crumble_tick(dt)
@@ -756,13 +795,71 @@ func _contacts_tick() -> void:
 
 
 func is_over() -> bool:
-	if not _begun:
-		return false
+	return _match_over
+
+
+func _round_decided() -> bool:
 	if time_left == 0.0:
 		return true
 	if started_with >= 2:
 		return alive_count() <= 1
 	return alive_count() == 0
+
+
+## Someone is the last cart rolling (or the buzzer went): score it, then next round or the end.
+func _end_round() -> void:
+	var standing: Array = []
+	for pid in lives:
+		if lives[pid] > 0 and game.players_by_peer.has(pid):
+			standing.append(pid)
+	var won: Array = standing
+	if standing.size() > 1:
+		# Buzzer: the survivor with the most knock-offs this round takes it (ties share).
+		var best := -1
+		for pid in standing:
+			best = maxi(best, int(_round_ko.get(pid, 0)))
+		won = standing.filter(func(x): return int(_round_ko.get(x, 0)) == best)
+	for pid in won:
+		round_wins[pid] = round_wins.get(pid, 0) + 1
+	var names := ", ".join(PackedStringArray(won.map(func(x): return pname_of(x))))
+	if Net.lab.begins_with("derby"):
+		lab_m["round_winners"] = won.size()
+	var need := 1 if Net.lab.begins_with("derby") and Net.lab != "derby_rounds" else WINS_NEEDED
+	var top := 0
+	for pid in round_wins:
+		top = maxi(top, round_wins[pid])
+	if top >= need or round_n >= 3 or started_with < 2:
+		_match_over = true
+		return
+	game.announce(("ROUND %d: %s!" % [round_n, names]) if not won.is_empty() else "ROUND %d: nobody survived!" % round_n, true)
+	_between = BETWEEN
+
+
+## Fresh roof, fresh carts, everyone back in.
+func _next_round() -> void:
+	round_n += 1
+	_round_ko.clear()
+	for v in game.vehicles():
+		for q in v.passengers.duplicate():
+			if q != null and is_instance_valid(q):
+				v.remove(q, false)
+		if v.driver != null and is_instance_valid(v.driver):
+			v.remove(v.driver, false)
+		game.despawn(v.eid)
+	_build_tiles()
+	time_left = ROUND_TIME
+	var i := 0
+	for p in players():
+		p.eliminated = false
+		lives[p.peer_id] = LIVES
+		_set_held(p.peer_id, 0)
+		var pos := spawn_point(p.peer_id, i)
+		respawn(p, pos + Vector3.UP * 0.6)
+		give_vehicle(p, "cart", Vector3(pos.x, 0.7, pos.z), _face_center(pos))
+		i += 1
+	started_with = alive_count()
+	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-3.0, MEZZ_H + 0.8, 7.2)), {"kind": "mower"})
+	game.announce("ROUND %d  ·  one life, last cart rolling" % round_n, true)
 
 
 func on_splat(prop, body) -> void:
@@ -795,7 +892,7 @@ func hud() -> Dictionary:
 	var parts: Array = []
 	for pid in lives:
 		if game.players_by_peer.has(pid):
-			var s := "%s %s" % [pname_of(pid), "x".repeat(lives[pid]) if lives[pid] > 0 else "OUT"]
+			var s := "%s %s" % [pname_of(pid), ("rolling" if lives[pid] > 0 else "OUT") + ("  (%d won)" % round_wins[pid] if round_wins.get(pid, 0) > 0 else "")]
 			if held.get(pid, 0) != 0 and lives[pid] > 0:
 				s += " [%s]" % ABILITIES[held[pid]]
 			parts.append(s)
@@ -811,35 +908,40 @@ func hud() -> Dictionary:
 	elif not _order[1].is_empty():
 		lines.append("THE ROOF IS CRUMBLING")
 	lines.append("Crates = power-ups: press Sprint to fire")
-	return {"title": title, "timer": time_left, "lines": lines}
+	var h := {"title": "%s  ·  ROUND %d of 3" % [title, round_n], "timer": time_left if _between <= 0.0 else -1.0, "lines": lines}
+	if _between > 0.0:
+		h["center"] = "NEXT ROUND IN %d" % ceili(_between)
+	return h
 
 
 func results_text() -> String:
 	if Net.lab == "derby" or Net.lab == "derby_duel":
 		_lab_brawl(true)
+	if Net.lab == "derby_rounds":
+		var top := 0
+		for pid in round_wins:
+			top = maxi(top, round_wins[pid])
+		lab_m["rounds"] = round_n
+		lab_m["top_wins"] = top
+		lab_m["tiles_now"] = tiles.size()
+		lab_m["ok"] = round_n >= 2 and (top >= WINS_NEEDED or round_n == 3)
+		lab_report()
 	var lines: Array = ["CART DERBY", ""]
-	var standing: Array = []
-	for pid in lives:
-		if lives[pid] > 0 and game.players_by_peer.has(pid):
-			standing.append(pid)
-	if standing.size() == 1 and started_with >= 2:
-		lines.append("LAST CART ROLLING: %s" % pname_of(standing[0]))
-		note(standing[0], "Last cart rolling", "win")
+	var best := 0
+	for pid in round_wins:
+		best = maxi(best, round_wins[pid])
+	var champs: Array = []
+	for pid in round_wins:
+		if round_wins[pid] == best and best > 0:
+			champs.append(pid)
+			note(pid, "Last cart rolling", "win")
+	if not champs.is_empty():
+		lines.append("DERBY CHAMPION: %s  (%d round%s)" % [", ".join(PackedStringArray(champs.map(func(x): return pname_of(x)))), best, "" if best == 1 else "s"])
 		lines.append("")
-	elif standing.size() > 1 and started_with >= 2:
-		# time ran out: most lives wins (ties share it)
-		var best := 0
-		for pid in standing:
-			best = maxi(best, lives[pid])
-		var tops: Array = []
-		for pid in standing:
-			if lives[pid] == best:
-				tops.append(pid)
-				note(pid, "Last cart rolling", "win")
-		lines.append("TIME! Still rolling with the most lives: %s" % ", ".join(PackedStringArray(tops.map(func(x): return pname_of(x)))))
-		lines.append("")
-	lines.append("Lives left:")
-	lines.append_array(ranking(lives))
+		lines.append("Rounds won:")
+		lines.append_array(ranking(round_wins))
+	else:
+		lines.append("Nobody survived a single round. Impressive.")
 	lines.append("")
 	award(lines, knockoffs, "Wrecking ball: %s (%d knocked off)")
 	award(lines, cannon_hits, "Pie cannoneer: %s (%d hits)")
@@ -1039,7 +1141,8 @@ func _lab_crumble() -> void:
 	if lives.get(1, 3) < LIVES and not lab_m.has("fell_at"):
 		lab_m["fell_at"] = _dl_t
 	if lab_m.has("fell_at") and _dl_t > float(lab_m["fell_at"]) + 2.0 and not lab_m.has("respawn_ok"):
-		lab_m["respawn_ok"] = me.vehicle != null and me.global_position.y > -1.0 and absf(me.global_position.x) < INNER and absf(me.global_position.z) < INNER
+		# One life: after a fall you're out for the round, up on the balcony with the pies.
+		lab_m["respawn_ok"] = me.eliminated and me.vehicle == null
 	if _dl_t > 24.0:
 		lab_m["tiles"] = tiles.size()
 		lab_m["tiles_fallen"] = tiles_fallen

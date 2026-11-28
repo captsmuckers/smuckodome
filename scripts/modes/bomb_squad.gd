@@ -54,7 +54,10 @@ var antics := {}       # guest eid -> {"kind", "phase" ("warn"/"go"/"hug"/"carry
 var _hold := {}        # peer -> seconds holding a hot bomb
 var _hug := {}         # peer -> [seconds left, pin position, guest eid]
 var _bomb_wait := 2.5
-var _antic_wait := 14.0
+var _antic_wait := 0.0
+var _met := {}         # guests whose antic has been introduced
+var _off := {}         # peer -> seconds spent off the deck (fell onto the lawn)
+var _rings := {}       # bomb eid -> landing-ring eid
 var _t := 0.0
 var _seen := {}        # bomb kinds already announced
 var _over_t := -1.0    # party hit zero at this time
@@ -179,7 +182,7 @@ func _spawner(dt: float) -> void:
 	if _bomb_wait <= 0.0 and _live_bombs() < cap:
 		_bomb_wait = interval
 		_spawn_bomb(_pick_kind())
-	if not _seen.has("mega") and _t > 75.0:
+	if not _seen.has("mega") and _t > 85.0:
 		_spawn_bomb("mega")
 	if absf(_t - 95.0) < dt * 0.5 + 0.001:
 		game.announce("FINAL STRETCH: BOMB SHOWER!", true)
@@ -187,11 +190,13 @@ func _spawner(dt: float) -> void:
 
 func _pick_kind() -> String:
 	var r := randf()
-	if _t > 55.0 and r < 0.18:
+	# Playtest: too much arrived too fast. Only normal bombs for the first 30 s, then one new thing
+	# at a time, each with a big callout (FIRST_TIME).
+	if _t > 65.0 and r < 0.18:
 		return "balloon"
-	if _t > 40.0 and r < 0.4:
+	if _t > 50.0 and r < 0.4:
 		return "split"
-	if _t > 20.0 and r < 0.62:
+	if _t > 30.0 and r < 0.62:
 		return "sticky"
 	return "normal"
 
@@ -205,6 +210,13 @@ func _live_bombs() -> int:
 
 
 func _tick_bombs(dt: float) -> void:
+	for id in _rings.keys():
+		var bb = game.entities.get(id)
+		if bb == null or not is_instance_valid(bb) or bb.global_position.y < 0.9 or int(bb.get_meta("grabbers", 0)) > 0:
+			var r = game.entities.get(_rings[id])
+			if r != null and is_instance_valid(r):
+				game.despawn(r.eid)
+			_rings.erase(id)
 	for id in bombs.keys():
 		var b = game.entities.get(id)
 		if b == null or not is_instance_valid(b):
@@ -259,6 +271,18 @@ func _tick_players(dt: float) -> void:
 			p.linear_velocity = Vector3(0, minf(p.linear_velocity.y, 0.0), 0)
 			if h[0] <= 0.0:
 				_hug.erase(p.peer_id)
+		# Knocked off the front edge onto the lawn below: back on the deck after a moment.
+		var gp: Vector3 = p.global_position
+		if (gp.y < -1.2 or absf(gp.x) > HALF + 1.0 or gp.z > HALF + 1.0) and not in_box(gp, POOL_LO - Vector3(0.2, 1, 0.2), POOL_HI + Vector3(0.2, 0.1, 0.2)):
+			_off[p.peer_id] = _off.get(p.peer_id, 0.0) + dt
+			if _off[p.peer_id] > 1.0:
+				_off.erase(p.peer_id)
+				_hug.erase(p.peer_id)
+				respawn(p, spawn_point(p.peer_id, randi() % 8))
+				game.announce("%s climbed back up" % p.pname)
+				continue
+		else:
+			_off.erase(p.peer_id)
 		if in_box(p.global_position, POOL_LO, POOL_HI + Vector3(0, 0.1, 0)):
 			var sb = _sticky_on(p.peer_id)
 			game.fx("splash", Vector3(p.global_position.x, -0.6, p.global_position.z), 1.0)
@@ -306,6 +330,13 @@ func _spawn_bomb(kind: String, at = null, vel = null, fuse := -1.0):
 	if vel != null:
 		d["vel"] = vel
 	var b = game.spawn("prop", pos, d)
+	if at == null and kind != "balloon":
+		# A red ring where it will land, so you can see what's coming.
+		var ring = game.spawn("prop", Vector3(pos.x, 0.05, pos.z), {"parts": [
+			{"shape": "cyl", "radius": 0.9, "height": 0.02, "color": Color(1, 0.15, 0.1, 0.55), "nocol": true},
+			{"shape": "cyl", "radius": 0.55, "height": 0.025, "color": Color(1, 0.85, 0.2, 0.6), "nocol": true}],
+			"frozen": true, "nograb": true, "fragility": 0.0, "name": ""})
+		_rings[b.eid] = ring.eid
 	bombs[b.eid] = {"kind": kind, "fuse": fuse if fuse > 0.0 else randf_range(k.fuse[0], k.fuse[1]),
 		"stuck": 0, "held": false, "rel_pos": null, "cd": 0.0, "kid": 0}
 	if FIRST_TIME.has(kind) and not _seen.has(kind):
@@ -540,12 +571,12 @@ func on_splat(prop, body) -> void:
 # ------------------------------------------------------------------ guests (saboteurs)
 
 func _tick_guests(dt: float) -> void:
-	var start_at := 14.0
+	var start_at := 38.0   # guests join once everyone knows the basics
 	if Net.lab != "" and Net.lab != "bombs_crowd" and Net.lab != "bombs_solo":
 		start_at = 1e9   # lab scenarios start antics by hand
 	if _t > start_at:
 		_antic_wait -= dt
-		var max_on := 1 if _t < 50.0 else 2
+		var max_on := 1 if _t < 75.0 else 2
 		if _antic_wait <= 0.0 and antics.size() < max_on:
 			_antic_wait = lerpf(11.0, 5.0, clampf(_t / 100.0, 0.0, 1.0))
 			var order: Array = [0, 1, 2, 3]
@@ -614,6 +645,13 @@ func start_antic(i: int, target = null) -> bool:
 	g.ai = ""
 	g.state = 1
 	game.fx("poof", g.global_position + Vector3.UP * 1.8, 0.4)
+	if not _met.has(kind):
+		_met[kind] = true
+		game.announce({"steal": "NEW: THE BIRTHDAY KID steals bombs. Tag the kid to make them drop it!",
+			"dance": "NEW: UNCLE RICK dance-charges whoever holds a bomb. Throw it before he gets there!",
+			"pie": "NEW: THE CLOWN throws pies at you. Keep moving!",
+			"hug": "NEW: AUNT DEB hugs you in place. Pass your bomb to a friend!"}[kind], true)
+		return true
 	match kind:
 		"steal": game.announce("The Birthday Kid wants that bomb. hee hee!")
 		"dance": game.announce("Uncle Rick wants a DANCE-OFF with %s!" % pname_of(a.target))
@@ -790,16 +828,16 @@ func _throw_pie(g, tgt) -> void:
 # ------------------------------------------------------------------ HUD / prompts
 
 func hud() -> Dictionary:
-	var n := int(round(party / 5.0))
-	var bar := "|".repeat(n) + ".".repeat(20 - n)
+	var n := int(round(party / 10.0))
+	var bar := "|".repeat(n) + ".".repeat(10 - n)
 	var lines: Array = [
-		"PARTY  [%s]  %d%%" % [bar, int(round(party))],
-		"Goal: keep the party alive until the timer runs out",
-		"Bombs go in the POOL.  Dunked %d   Boom %d" % [defused, exploded],
+		"Bombs go in the POOL",
+		"Dunked %d   Boom %d" % [defused, exploded],
 	]
-	var h := {"title": title, "timer": time_left, "lines": lines}
-	if _t < 6.0:
-		h["center"] = "DUNK THE BOMBS IN THE POOL\nkeep the PARTY meter up for 2 minutes"
+	# The meter IS the title, top centre, so nobody has to look for it.
+	var h := {"title": "PARTY  [%s]  %d%%" % [bar, int(round(party))], "timer": time_left, "lines": lines}
+	if _t < 7.0:
+		h["center"] = "BOMBS IN THE POOL!\nEvery boom on the deck hurts the PARTY meter (top)"
 	elif party < 25.0 and _over_t < 0.0 and int(_t * 2.0) % 2 == 0:
 		h["center"] = "THE PARTY IS DYING!"
 	return h
@@ -885,6 +923,22 @@ func _lab(dt: float) -> void:
 		"bombs_guests": _lab_guests(me)
 		"bombs_crowd", "bombs_solo": _lab_crowd(me, dt)
 		"bombs_show": _lab_show(me)
+		"bombs_lawn": _lab_lawn(me)
+
+
+## --lab=bombs_lawn: knocked off the front edge onto the lawn, you're back on the deck within ~1 s.
+func _lab_lawn(me) -> void:
+	if not lab_m.has("dropped_at"):
+		respawn(me, Vector3(0, -2.4, 13))
+		lab_m["dropped_at"] = snappedf(_t, 0.01)
+		return
+	if me.global_position.y > -0.5 and absf(me.global_position.z) < HALF:
+		lab_m["back_after_s"] = snappedf(_t - float(lab_m.dropped_at), 0.01)
+		lab_m["ok"] = float(lab_m.back_after_s) < 2.0
+		lab_report()
+	elif _t - float(lab_m.dropped_at) > 5.0:
+		lab_m["ok"] = false
+		lab_report()
 
 
 func _lab_bombs(me) -> void:

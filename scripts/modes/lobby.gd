@@ -4,7 +4,7 @@ extends "res://scripts/modes/mode.gd"
 ## Games you can vote for: [mode id, name, type]. Descriptions come from scripts/intros.gd,
 ## pictures from res://ui/levels/<id>.png.
 const GAMES := [
-	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Co-op"], ["bombs", "BOMB SQUAD", "Co-op"],
+	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Co-op"],
 	["fire", "FIRE WARS", "Teams"], ["bridge", "DUCT TAPE BRIDGE", "Teams"], ["hottub", "HOT TUB RALLY", "Crews"],
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"], ["derby", "CART DERBY", "Free-for-all"],
 	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],

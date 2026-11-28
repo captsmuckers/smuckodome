@@ -43,7 +43,7 @@ const PROBLEM_NAMES := {
 }
 const PROBLEM_TIPS := {
 	"sprinklers": "Water knocks you over and washes paint off.",
-	"dog": "He steals markers. Grab him to make him drop it.",
+	"dog": "He steals markers. Grab him to get it back. 4 paint hits (or slaps) and he goes inside.",
 	"blower": "Get behind cover when he revs up. Paint drifts too.",
 	"mower": "It eats hedges. And people.",
 	"storm": "Slippery grass. Stay away from the glowing rings.",
@@ -96,6 +96,16 @@ var _dog_t := 0.0
 var _dog_carry = null        # frozen marker prop riding in the dog's mouth
 var _dog_victim := 0
 var _dog_target := Vector3.ZERO
+## Biscuit plays fair: he leaves a player he robbed alone for a while, gives up long chases, and
+## 4 paint hits or slaps send him inside for the rest of the round.
+const DOG_HITS := 4
+const DOG_IMMUNE := 20.0      # seconds a robbed player is left alone (after they get it back)
+const DOG_CHASE_MAX := 6.0    # seconds he chases one player before he loses interest
+var dog_hits := 0
+var _dog_immune := {}         # peer -> _clock until which Biscuit ignores them
+var _dog_chase := 0           # peer he's chasing
+var _dog_chase_t := 0.0
+var dog_catchers := {}        # peer -> times they sent Biscuit inside (award)
 var wind := Vector3.ZERO
 var _wind_t := 6.0
 var _wind_dir := 1.0
@@ -241,6 +251,8 @@ func server_start() -> void:
 		problem_order = PROBLEMS.duplicate()   # lab runs every problem in a fixed order
 		if Net.lab == "paintball_bighead":
 			problem_order = ["supply", "sprinklers", "dog", "storm"]
+		if Net.lab == "paintball_dog":
+			problem_order = ["dog", "dog", "dog", "dog"]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--pb-problems="):   # testing: force the rotation, e.g. --pb-problems=mower,storm
 			problem_order = Array(arg.substr(14).split(","))
@@ -482,7 +494,10 @@ static func aim_shot(origin: Vector3, aim: Vector3, my_team: int, cands: Array, 
 	var best = null
 	var ba := deg_to_rad(ASSIST_DEG)
 	for c in cands:
-		if not is_instance_valid(c) or c.team == my_team or c.team < 0 or (int(c.net_flags) & 8):
+		if not is_instance_valid(c):
+			continue
+		# Players of the other team, plus anything marked as a fair target (Biscuit).
+		if not c.has_meta("assist_target") and (c.team == my_team or c.team < 0 or (int(c.net_flags) & 8)):
 			continue
 		var to: Vector3 = c.global_position + Vector3.UP * 0.2 - origin
 		var tf := Vector3(to.x, 0, to.z)
@@ -532,7 +547,10 @@ func _fire(p) -> void:
 	if mega:
 		pw["n"] = int(pw.get("n", 1)) - 1
 	var origin := _muzzle(p)
-	var res := aim_shot(origin, p.aim, p.team, players(), p.get_world_3d().direct_space_state, [p.get_rid()])
+	var cands := players()
+	if dog != null and is_instance_valid(dog):
+		cands.append(dog)
+	var res := aim_shot(origin, p.aim, p.team, cands, p.get_world_3d().direct_space_state, [p.get_rid()])
 	var dir: Vector3 = res[0]
 	dir = dir.rotated(Vector3.UP, randf_range(-0.015, 0.015) * (2.5 if rapid else 1.0))
 	p.facing = Vector3(dir.x, 0, dir.z).normalized()
@@ -588,7 +606,7 @@ func _tick_shots(dt: float) -> void:
 				var local := hp
 				if c is RigidBody3D and c.get("eid") != null:
 					if c == dog and is_instance_valid(dog):
-						_dog_drop("a paintball")
+						_dog_hit(int(s["by"]), "a paintball")
 					if not c.freeze:
 						c.apply_impulse(vel.normalized() * (8.0 if s["big"] else 2.5), hp - c.global_position)
 					eid = c.eid
@@ -833,6 +851,10 @@ func _spawn_dog() -> void:
 	], "mass": 14.0, "fragility": 0.0, "lock_tilt": true, "damp": 0.5, "label_h": 0.7, "status": ["BISCUIT", "BISCUIT HAS A MARKER!\ngrab him!"]})
 	_dog_t = 2.0
 	_dog_victim = 0
+	dog.set_meta("assist_target", true)   # aim assist helps you paint him (he's knee-high)
+	dog_hits = 0
+	_dog_immune.clear()
+	_dog_chase = 0
 
 
 ## Biscuit runs at whoever is holding a marker, steals it, and does zoomies. Grab him or paint him to get it back.
@@ -861,10 +883,24 @@ func _tick_dog(dt: float) -> void:
 		for p in players():
 			if out.get(p.peer_id, false) or not armed.get(p.peer_id, true):
 				continue
-			var d: float = p.global_position.distance_to(dog.global_position)
+			if float(_dog_immune.get(p.peer_id, -1.0)) > _clock:
+				continue   # he robbed this one recently: leave them be
+			# Prefer players he hasn't robbed yet (each robbery counts as 8 m further away).
+			var d: float = p.global_position.distance_to(dog.global_position) + 8.0 * float(dog_victims.get(p.peer_id, 0))
 			if d < bd:
 				bd = d
 				best = p
+		if best != null and _dog_t <= 0.0:
+			if best.peer_id != _dog_chase:
+				_dog_chase = best.peer_id
+				_dog_chase_t = 0.0
+			_dog_chase_t += dt
+			if _dog_chase_t > DOG_CHASE_MAX:
+				_dog_immune[_dog_chase] = _clock + 8.0   # lost interest; sniffs elsewhere
+				_dog_chase = 0
+				best = null
+		if best != null:
+			bd = best.global_position.distance_to(dog.global_position)
 		if best == null or _dog_t > 0.0:
 			target = dog.global_position + Vector3(sin(_clock), 0, cos(_clock * 0.7)) * 2.0
 			speed = 3.0
@@ -883,7 +919,14 @@ func _tick_dog(dt: float) -> void:
 		dog.apply_central_impulse(Vector3.UP * 2.5 * dog.mass)   # happy hops
 
 
+var _steal_times := {}   # lab: peer -> [clock of each robbery]
 func _dog_steal(p) -> void:
+	if Net.lab == "paintball_dog":
+		var ts: Array = _steal_times.get(p.peer_id, [])
+		if not ts.is_empty():
+			lab_m["min_gap_same_player"] = minf(float(lab_m.get("min_gap_same_player", 999.0)), _clock - float(ts[-1]))
+		ts.append(_clock)
+		_steal_times[p.peer_id] = ts
 	armed[p.peer_id] = false
 	_dog_victim = p.peer_id
 	dog_victims[p.peer_id] = dog_victims.get(p.peer_id, 0) + 1
@@ -892,6 +935,27 @@ func _dog_steal(p) -> void:
 	_dog_carry = game.spawn("prop", dog.global_position, {"parts": _marker_parts(TEAM_COLORS[p.team], true), "frozen": true, "nograb": true, "fragility": 0.0})
 	game.announce("BISCUIT STOLE %s'S MARKER!" % p.pname.to_upper(), true)
 	game.fx("poof", p.global_position, 0.6)
+
+
+## A paint hit or slap: he drops whatever he has, and enough of them send him inside.
+func _dog_hit(by: int, why: String) -> void:
+	if dog == null or not is_instance_valid(dog):
+		return
+	_dog_drop(why)
+	dog_hits += 1
+	lab_m["dog_hits_total"] = int(lab_m.get("dog_hits_total", 0)) + 1
+	if dog_hits >= DOG_HITS:
+		if by != 0:
+			dog_catchers[by] = dog_catchers.get(by, 0) + 1
+		game.fx("poof", dog.global_position, 1.0)
+		game.announce("%sBiscuit went inside. Good boy." % (("%s sent him in! " % pname_of(by)) if by != 0 else ""), true)
+		if _dog_carry != null and is_instance_valid(_dog_carry):
+			game.despawn(_dog_carry.eid)
+		_dog_carry = null
+		game.despawn(dog.eid)
+		dog = null
+	else:
+		game.announce("Biscuit: %d more hit%s and he goes inside" % [DOG_HITS - dog_hits, "" if DOG_HITS - dog_hits == 1 else "s"])
 
 
 func _dog_drop(why: String) -> void:
@@ -905,7 +969,9 @@ func _dog_drop(why: String) -> void:
 		"mass": 2.0, "fragility": 0.0, "vel": Vector3(randf_range(-2, 2), 4, randf_range(-2, 2))})
 	m.set_meta("marker", true)
 	dog.state = 0
+	_dog_immune[_dog_victim] = _clock + DOG_IMMUNE
 	_dog_victim = 0
+	_dog_chase = 0
 	_dog_t = 5.0   # catches his breath
 	game.announce("Biscuit dropped the marker (%s)! Grab it to re-arm." % why)
 
@@ -1118,9 +1184,9 @@ func on_prop_fell(prop) -> void:
 	super.on_prop_fell(prop)
 
 
-func on_slap(_a, b) -> void:
-	if b == dog:
-		_dog_drop("a slap")
+func on_slap(a, b) -> void:
+	if b == dog and dog != null and is_instance_valid(dog):
+		_dog_hit(a.peer_id if a != null and a.has_meta("is_player") else 0, "a slap")
 
 
 func is_over() -> bool:
@@ -1192,6 +1258,7 @@ func results_text() -> String:
 	award(lines, painted, "Human canvas: %s (painted %d times)", "shame")
 	award(lines, ff, "Friendly fire: %s (%d teammates painted)", "shame")
 	award(lines, dog_victims, "Lost a marker to a dog: %s (%d times)", "shame")
+	award(lines, dog_catchers, "Dog catcher: %s (sent Biscuit inside %d times)")
 	return "\n".join(PackedStringArray(lines))
 
 
@@ -1203,6 +1270,25 @@ func _sync() -> void:
 		var pid: int = p.peer_id
 		st[pid] = [int(hits.get(pid, 0)), int(ammo.get(pid, 0)), bool(armed.get(pid, true)), str(power.get(pid, {}).get("kind", "")), bool(out.get(pid, false))]
 	_fx_all("_c_state", [st, wind, _ground.get_meta("slippery", false) if _ground else false, _sprk_phase if _sprk_on else -1.0, [head_t[0] > 0.0, head_t[1] > 0.0]])
+
+
+## Client: a big "OUT OF PAINT" when your marker runs dry (the small prompt was easy to miss), and
+## again every couple of seconds while you keep pulling the trigger on an empty marker.
+var _my_paint := -1
+var _dry_t := 0.0
+func _paint_alert(mine) -> void:
+	if mine == null or game == null or game.hud == null:
+		return
+	var a := int(mine[1])
+	var empty: bool = a <= 0 and str(mine[3]) != "rapid" and bool(mine[2]) and not bool(mine[4])
+	var now := Time.get_ticks_msec() * 0.001
+	if empty and (_my_paint > 0 or (Input.is_action_pressed("slap") and now > _dry_t)):
+		game.hud.announce("OUT OF PAINT!  Run back to your base bucket to refill", true)
+		AudioS.ui("click")
+		_dry_t = now + 2.5
+	elif not empty and _my_paint == 0 and a > 0:
+		game.hud.announce("Paint refilled", false)
+	_my_paint = a
 
 
 ## Run a client-visual method here (if we draw anything) and on every client.
@@ -1217,6 +1303,7 @@ func _fx_all(method: String, args: Array) -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(st: Dictionary, w: Vector3, rain: bool, sprk: float, heads: Array) -> void:
 	_st = st
+	_paint_alert(st.get(multiplayer.get_unique_id()))
 	_cl_heads = heads
 	_cl_wind = w
 	_cl_rain = rain
@@ -1604,6 +1691,13 @@ func _lab_tick_bots(_dt: float) -> void:
 			var tc: Vector3 = _crates[0].global_position - p.global_position
 			m = Vector2(tc.x, tc.z).normalized()   # host runs for the crate
 			b = 16
+		if Net.lab == "paintball_dog" and pid == 1 and dog != null and is_instance_valid(dog):
+			lab_m["host_dog_dist_min"] = minf(float(lab_m.get("host_dog_dist_min", 99.0)), p.global_position.distance_to(dog.global_position))
+		if Net.lab == "paintball_dog" and pid == 1 and dog != null and is_instance_valid(dog) and armed.get(1, true):
+			var td: Vector3 = dog.global_position - p.global_position
+			a = (Vector3(td.x, 0, td.z).normalized() * 0.93 + Vector3.DOWN * 0.37).normalized()   # host hunts Biscuit
+			m = Vector2(td.x, td.z).normalized() * (0.0 if td.length() < 6.0 else 1.0)
+			b = 4
 		if Net.lab == "paintball_bighead" and big_heads == 0 and pid != 1:
 			b = 0   # hold fire until the crate is grabbed
 		game.inputs[pid] = {"m": m, "a": a, "b": b}
@@ -1619,5 +1713,9 @@ func _lab_tick_bots(_dt: float) -> void:
 		lab_m["big_heads"] = big_heads
 		lab_m["big_head_hits"] = big_head_hits
 		lab_m["dog_steals"] = dog_victims.values().reduce(func(x, y): return x + y, 0)
+		lab_m["dog_hits_last"] = dog_hits
+		lab_m["dog_sent_inside"] = dog_catchers.values().reduce(func(x, y): return x + y, 0)
+		if Net.lab == "paintball_dog":
+			lab_m["dog_ok"] = int(lab_m["dog_sent_inside"]) >= 1 and float(lab_m.get("min_gap_same_player", 999.0)) >= DOG_IMMUNE
 		lab_m["ok"] = _winner in [0, 1] and hits_landed > 0 and (lab_m.get("rounds", []) as Array).size() >= 2
 		lab_report()

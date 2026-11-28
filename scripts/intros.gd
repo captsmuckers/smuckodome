@@ -51,13 +51,13 @@ const CARDS := {
 		"team": "Co-op",
 	},
 	"bombs": {
-		"goal": "Bombs are raining on a birthday party. Keep the PARTY meter up for 2 minutes: dunk them in the POOL.",
+		"goal": "Bombs are falling on a birthday party. Throw them in the POOL before they blow up. Keep the PARTY meter (top of the screen) above zero for 2 minutes.",
 		"how": [
-			"Hold {grab} to pick up a bomb, {slap} throws it where the camera aims. Look up to lob farther. Long lobs = SWISH bonus.",
-			"Hot hands: after 2 s it burns, so throw or pass. STICKY bombs ride your head: bump a friend or cannonball into the pool.",
-			"Splitters burst into 3, balloon bombs float ({jump} + {grab}), the MEGA bomb needs two. Blasts near guests and the house hurt most.",
+			"Red rings show where bombs will land. Hold {grab} to pick one up, {slap} throws it where you look (look up to lob farther).",
+			"Don't hold on: after 2 s it burns your hands. Every bomb that goes off on the deck drains the PARTY; dunks refill it.",
+			"New bombs and party guests show up as the clock runs. A big message tells you what each one does.",
 		],
-		"tip": "The guests are NOT helping. The kid steals bombs (tag them), Uncle Rick dances into you, the Clown throws pies, Aunt Deb hugs.",
+		"tip": "Throwing from far away and landing it in the pool is a SWISH: extra party.",
 		"team": "Co-op",
 	},
 	"derby": {
@@ -66,7 +66,7 @@ const CARDS := {
 			"{drive}, {jump} boost, {slap} ram. Big crashes throw you out: {use} to hop back in.",
 			"Drive through a ? crate for a power-up, fire it with {sprint}: OIL SLICK, ROCKET, SHOCKWAVE or PIE CANNON.",
 			"The edge crumbles away (yellow slabs are about to go), the lift rises and drops, and Security never brakes.",
-			"Three lives. Out of lives? Throw pies from the balcony.",
+			"ONE life: off the roof and you're out for the round (throw pies from the balcony). Last cart rolling wins the round. Best of 3.",
 		],
 		"tip": "Mowers are heavier. Rockets are heavier still.",
 		"team": "Free-for-all",
