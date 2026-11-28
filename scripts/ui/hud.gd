@@ -5,6 +5,16 @@ const Controls = preload("res://scripts/controls.gd")
 const SettingsScript = preload("res://scripts/ui/settings.gd")
 var _pause: Control
 var _settings: Control = null
+const Intros = preload("res://scripts/intros.gd")
+var _intro: Control
+var _intro_title: Label
+var _intro_team: Label
+var _intro_goal: Label
+var _intro_steps: VBoxContainer
+var _intro_tip: Label
+var _intro_foot: Label
+var _intro_id := ""
+var _intro_manual := false
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
 
 var _title: Label
@@ -59,6 +69,7 @@ func _ready() -> void:
 	Net.players_updated.connect(_refresh_players)
 	_refresh_players()
 	_build_pause()
+	_build_intro()
 	if OS.get_cmdline_user_args().has("--open-pause"):   # screenshots
 		_set_paused.call_deferred(true)
 
@@ -106,6 +117,9 @@ func _build_pause() -> void:
 	sub.add_theme_color_override("font_color", UI.MUTED)
 	v.add_child(sub)
 	var specs := [["Resume", UI.GREEN, func(): _set_paused(false)],
+		["How to play", UI.YELLOW, func():
+			_set_paused(false)
+			show_how_to_play()],
 		["Settings", UI.BLUE, func():
 			_settings = SettingsScript.open(self)
 			_settings.closed.connect(func():
@@ -118,7 +132,7 @@ func _build_pause() -> void:
 		b.text = sp[0]
 		b.name = sp[0].replace(" ", "")
 		b.custom_minimum_size = Vector2(0, 46)
-		UI.paint(b, sp[1], Color.WHITE, 19)
+		UI.paint(b, sp[1], UI.INK if sp[1] == UI.YELLOW else Color.WHITE, 19)
 		b.pressed.connect(sp[2])
 		b.pressed.connect(func(): Audio.ui("click"))
 		v.add_child(b)
@@ -132,7 +146,148 @@ func _set_paused(on: bool) -> void:
 
 ## True while a menu is open: the game sends no movement then.
 func blocking() -> bool:
-	return _pause.visible or _settings != null
+	return _pause.visible or _settings != null or (_intro.visible and _intro_manual)
+
+
+# ------------------------------------------------------------------ how-to-play card
+
+func _key(action: String) -> String:
+	var kb := Controls.text_for(action).get_slice(" /", 0)
+	var pad := Controls.text_for(action, true).get_slice(" /", 0)
+	return "%s (%s)" % [kb, pad] if pad != "" else kb
+
+
+func _fill(text: String) -> String:
+	for a in ["grab", "slap", "use", "jump"]:
+		text = text.replace("{%s}" % a, _key(a))
+	return text
+
+
+func _build_intro() -> void:
+	_intro = CenterContainer.new()
+	_intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intro.theme = UI.make()
+	_intro.visible = false
+	add_child(_intro)
+	var card := PanelContainer.new()
+	var cs := UI.box(UI.CREAM, 22, 4, 8)
+	for side in ["left", "right"]:
+		cs.set("content_margin_" + side, 30)
+	cs.content_margin_top = 22
+	cs.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", cs)
+	card.custom_minimum_size = Vector2(760, 0)
+	_intro.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	v.add_child(top)
+	_intro_title = Label.new()
+	_intro_title.add_theme_font_override("font", UI.bold())
+	_intro_title.add_theme_font_size_override("font_size", 40)
+	_intro_title.add_theme_color_override("font_color", UI.INK)
+	_intro_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_intro_title)
+	var tp := PanelContainer.new()
+	var tps := UI.box(UI.BLUE, 10, 3, 0)
+	tps.content_margin_left = 12
+	tps.content_margin_right = 12
+	tps.content_margin_top = 3
+	tps.content_margin_bottom = 3
+	tp.add_theme_stylebox_override("panel", tps)
+	tp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(tp)
+	_intro_team = Label.new()
+	_intro_team.add_theme_font_override("font", UI.bold())
+	_intro_team.add_theme_font_size_override("font_size", 16)
+	_intro_team.add_theme_color_override("font_color", Color.WHITE)
+	tp.add_child(_intro_team)
+	_intro_goal = Label.new()
+	_intro_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_intro_goal.add_theme_font_override("font", UI.bold())
+	_intro_goal.add_theme_font_size_override("font_size", 22)
+	_intro_goal.add_theme_color_override("font_color", UI.INK)
+	v.add_child(_intro_goal)
+	_intro_steps = VBoxContainer.new()
+	_intro_steps.add_theme_constant_override("separation", 8)
+	v.add_child(_intro_steps)
+	var tip := PanelContainer.new()
+	var tts := UI.box(UI.RED, 12, 3, 4)
+	tts.content_margin_left = 14
+	tts.content_margin_right = 14
+	tts.content_margin_top = 8
+	tts.content_margin_bottom = 8
+	tip.add_theme_stylebox_override("panel", tts)
+	v.add_child(tip)
+	_intro_tip = Label.new()
+	_intro_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_intro_tip.add_theme_font_override("font", UI.bold())
+	_intro_tip.add_theme_font_size_override("font_size", 17)
+	_intro_tip.add_theme_color_override("font_color", Color.WHITE)
+	tip.add_child(_intro_tip)
+	_intro_foot = Label.new()
+	_intro_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro_foot.add_theme_font_override("font", UI.bold())
+	_intro_foot.add_theme_font_size_override("font_size", 17)
+	_intro_foot.add_theme_color_override("font_color", UI.MUTED)
+	v.add_child(_intro_foot)
+
+
+func _show_intro(id: String, title: String) -> void:
+	if not Intros.CARDS.has(id):
+		return
+	var was := _intro.visible
+	_intro.visible = true
+	if id == _intro_id and was:
+		return
+	_intro_id = id
+	var c: Dictionary = Intros.CARDS[id]
+	_intro_title.text = title
+	_intro_team.text = str(c.get("team", "")).to_upper()
+	_intro_goal.text = _fill(str(c.goal))
+	for ch in _intro_steps.get_children():
+		ch.queue_free()
+	var n := 0
+	for step in c.how:
+		n += 1
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		_intro_steps.add_child(h)
+		var num := PanelContainer.new()
+		var ns := UI.box(UI.YELLOW, 16, 3, 0)
+		ns.content_margin_left = 10
+		ns.content_margin_right = 10
+		num.add_theme_stylebox_override("panel", ns)
+		num.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var nl := Label.new()
+		nl.text = str(n)
+		nl.add_theme_font_override("font", UI.bold())
+		nl.add_theme_font_size_override("font_size", 18)
+		num.add_child(nl)
+		h.add_child(num)
+		var l := Label.new()
+		l.text = _fill(str(step))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_theme_font_size_override("font_size", 18)
+		l.add_theme_color_override("font_color", UI.INK)
+		h.add_child(l)
+	_intro_tip.text = "HIJINKS: " + _fill(str(c.tip))
+
+
+## Pause menu > How to play.
+func show_how_to_play() -> void:
+	var g = get_node_or_null("/root/Main/Game")
+	if g == null or not Intros.CARDS.has(g.mode_id):
+		announce("The lobby: stand on a pad to vote for a game.")
+		return
+	_intro_id = ""
+	_intro_manual = true
+	_show_intro(g.mode_id, g.mode.title if g.mode else "")
+	_intro_foot.text = "Press %s to close" % _key("menu")
 
 
 func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
@@ -149,6 +304,13 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 
 
 func set_hud(h: Dictionary) -> void:
+	if h.has("intro"):
+		var it: Dictionary = h.intro
+		_show_intro(str(it.id), str(h.get("title", "")))
+		_intro_foot.text = "Starting in %d   ·   Ready %d/%d  (press %s to skip)" % [it.t, it.ready, it.total, _key("jump")]
+	elif _intro.visible and not _intro_manual:
+		_intro.visible = false
+		Audio.ui("round_start")
 	_title.text = h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
@@ -195,6 +357,11 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("menu") and _intro_manual and _intro.visible:
+		_intro.visible = false
+		_intro_manual = false
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("menu") and _settings == null:
 		_set_paused(not _pause.visible)
 		get_viewport().set_input_as_handled()

@@ -6,6 +6,7 @@ extends Node
 const HudScript = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Intros = preload("res://scripts/intros.gd")
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
 	"prop": preload("res://scripts/entities/prop.gd"),
@@ -116,8 +117,13 @@ func server_load_mode(id: String) -> void:
 	for pid in Net.players.keys():
 		spawn_player(pid)
 	Net.log_line("Mode: %s" % mode.title)
-	if id != "lobby":
-		announce("%s\n%s" % [mode.title, mode.blurb], true)
+	# How-to-play card first: the round waits (players can move around) until it runs out
+	# or everyone presses Jump.
+	if id != "lobby" and Intros.CARDS.has(id) and Net.lab == "" and not Net.short_rounds:
+		_state = "intro"
+		_intro_t = INTRO_TIME
+		_ready_set.clear()
+		_intro_prev.clear()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -135,8 +141,6 @@ func _c_load_mode(id: String) -> void:
 	world.add_child(mode)
 	mode.build_static()
 	Audio.music("lobby" if id == "lobby" else "round")
-	if id != "lobby":
-		Audio.ui("round_start")
 	if hud:
 		hud.show_results("")
 	if cam:
@@ -259,7 +263,10 @@ func _physics_process(dt: float) -> void:
 	_send_local_input(dt)
 	if not is_server or mode == null:
 		return
-	if _state == "play":
+	if _state == "intro":
+		_intro_tick(dt)
+		_check_falls()
+	elif _state == "play":
 		mode.server_tick(dt)
 		_check_tape(dt)
 		_check_falls()
@@ -284,12 +291,35 @@ func _physics_process(dt: float) -> void:
 	if _hud_t >= HUD_INTERVAL:
 		_hud_t = 0.0
 		var h: Dictionary = mode.hud()
+		if _state == "intro":
+			h["intro"] = {"id": mode_id, "t": ceili(_intro_t), "ready": _ready_set.size(), "total": players_by_peer.size()}
+			h["timer"] = -1.0
 		if _state == "results":
 			h["timer"] = -1.0
 			h["center"] = ""
 		if hud:
 			hud.set_hud(h)
 		_bcast("_c_hud", [h])
+
+
+const INTRO_TIME := 14.0
+var _intro_t := 0.0
+var _ready_set := {}
+var _intro_prev := {}
+
+
+func _intro_tick(dt: float) -> void:
+	_intro_t -= dt
+	for pid in players_by_peer:
+		var b: int = inputs.get(pid, {}).get("b", 0)
+		if (b & 1) and not (int(_intro_prev.get(pid, 0)) & 1):
+			_ready_set[pid] = true
+		_intro_prev[pid] = b
+	var everyone := not players_by_peer.is_empty() and _ready_set.size() >= players_by_peer.size()
+	if _intro_t <= 0.0 or everyone:
+		_state = "play"
+		announce("GO!", true)
+		Net.log_line("Round starts (%s)" % ("everyone ready" if everyone else "time"))
 
 
 func _check_falls() -> void:
