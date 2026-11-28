@@ -33,7 +33,8 @@ const CARDS := {
 		"how": [
 			"LOAD: carry everything from your two-story house into your truck ({grab}). Pivot the couch through the doors together.",
 			"DRIVE: your driver races to the new houses ({drive}). Crew: ride in the back and hold the furniture down!",
-			"First truck to arrive gets a bonus. Grandma is worth a lot, and less every time you wake her up.",
+			"Done early? Sit in the driver's seat and hold gas to LEAVE: the other team gets 30 s more to load.",
+			"First truck to arrive gets $2000. Grandma is worth a lot, and less every time you wake her up.",
 		],
 		"tip": "The other team's house (and truck) is right across the street. Their stuff counts if it's in YOUR truck.",
 		"team": "Teams",

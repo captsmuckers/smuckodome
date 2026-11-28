@@ -41,6 +41,9 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 
 ### 1. Moving Day (carry, co-op), built
 - **Goal:** everything into the truck, paid for what survives.
+- **Leave early:** a team's driver sits in the cab during loading and holds gas for 1.5 s: that truck hits the
+  road (crew pulled into the back) and the other team gets at most 30 s more to load. Greed vs the $2000
+  first-to-arrive bonus. Lab: `movers_leave`.
 - **Needs two:** the piano, fridge and couch are too heavy for one person, and the cake has to be kept level.
 - **Messing with friends:** sleeping Grandma wakes up if you jostle her and slaps everyone. Throwing the TV.
 - **Awards:** Employee of the Month, FIRED.
