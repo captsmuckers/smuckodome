@@ -31,6 +31,7 @@ const MODES := {
 	"lunch": preload("res://scripts/modes/lunch_wars.gd"),
 	"kart": preload("res://scripts/modes/kart_race.gd"),
 	"paintball": preload("res://scripts/modes/paintball.gd"),
+	"tltw": preload("res://scripts/modes/team_line_tower_wars.gd"),
 	"lab": preload("res://scripts/modes/lab.gd"),
 }
 const SNAP_INTERVAL := 1.0 / 30.0

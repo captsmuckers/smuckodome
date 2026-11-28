@@ -265,6 +265,55 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
   (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall).
 
+### 12. Team Line Tower Wars (lane defense, teams), first playable
+Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane
+defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Original names and art only.
+- **Research, the genre's core loop:** every player owns a lane; creeps walk it toward an exit; you build towers that both
+  shoot and *maze* (creeps take the shortest open path, blocking is forbidden); you *send* creeps at an opponent, which costs
+  gold now but permanently raises your income, paid on a timer; every creep that leaks costs lives; stronger sends unlock
+  with time; last one with lives wins. **Team versions** add shared lives, sends that go to the opposing team's lanes,
+  helping a teammate's lane (defending it, pooled upgrades/king-style team buys), sender/builder roles and saving up for a
+  combined big send.
+- **Goal (12-20 min):** RED vs BLUE, 1-6 yards per side (3 by default, more if more people; `--team-size=N` or
+  `TeamLineTowerWars.next_team_size`). Pests that reach your patio knock over the team's plastic **FLAMINGOS** (shared lives,
+  20 + 15 per yard). Out of flamingos = lose. At 20:00 more flamingos wins (then income, then pests stopped).
+- **Map:** yards side by side on each team's half (RED -x, BLUE +x), the street between them. Each yard: a 7 x 16 lawn grid
+  (1.5 m squares), the back gate on the alley (pests come in) and a patio (pests go out; 5 SEND pads; you spawn here).
+  The sidewalk joins every patio and the street. The street has each team's **HOA BOARD** (4 pads) and flamingo lawn.
+  Unused yards are fenced off with a SOLD sign; a 7th+ human opens a new pair of yards.
+- **Build (no menus):** face a lawn square of any yard on your team and press Use: builds your current kit (Q / LT cycles
+  it). A ghost shows the square: green ok, red would close the path, yellow = a tower (tap Use upgrades, any teammate may
+  pay; hold Use 0.9 s sells your own for 70%). Towers: **GARDEN HOSE** $10 (blocker, single target, hits drones),
+  **SPRINKLER** $30 (soaks everything near: damage + slow, hits drones), **BBQ GRILL** $45 (big damage + splash, ground
+  only), **TRAMPOLINE** $35 (bounces a walker 2-4 squares back up the yard; the HOA President is too heavy and just gets
+  hurt). Three levels each. Building is refused if it would close the path or trap a pest.
+- **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
+  $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
+  from 7:00, takes 5 flamingos). A pad sends into the enemy yard *straight across from that patio*, so you can walk to a
+  teammate's patio to pile on one enemy yard. Leaks pay the sender a little. Kills pay a bounty to the tower's builder
+  (or the slapper: Slap does 12 to pests in your team's yards).
+- **Money:** income every 12 s (start $80, +10 base). **Neighborhood waves** every 45 s from 1:00 hit every yard of both
+  teams (gnomes, raccoons, mowers, drones, later a president; each costs 1 flamingo) so even quiet yards get tested.
+  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends.
+- **HOA BOARD (team chip-in, $40 a press):** WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS
+  (+6, three times), BLOCK PARTY (from 3:00, $180: 5 gnomes + 2 raccoons (+ a mower late) into EVERY enemy yard; chipping in
+  raises your income), HELP A NEIGHBOR (gives $25 to your poorest teammate).
+- **HUD:** team bars = flamingos; lines = team income and pests, next income and wave, the last sends ("Doug sent 2
+  RACCOONS -> Smucko"). Top right panel (yours only): your gold, income, kit, pests in / waiting at your gate and who sent them.
+- **Bots:** every empty yard is a bot (a real body, peer id < 0). They build a serpentine maze (walls every 3 rows, the gap
+  switching sides, grills in the walls, sprinklers by the gaps, two trampolines), then upgrade; send about a third of what
+  they spend (less while leaking, a lot when rich), and chip in at the HOA board. A joining player takes over a bot's yard.
+- **Network:** towers are frozen props with `net_sync` off (in the spawn log for late joiners, never in snapshots). Pests are
+  not entities: the server walks them on the grid (BFS flow field per yard) and sends 10 bytes per pest 8 times a second
+  (chunks of 140); clients interpolate. Deaths/leaks are one reliable batched list; tower shots ride with the snapshot as
+  int pairs and are drawn as hose/flame streams. A 3v3 peaks around 100-200 pests.
+- **Awards:** Pest control, Landscaper, Mail-order menace (sent), Tycoon (income), Good neighbor (chipped in / gifts);
+  shame: Left the gate open.
+- **Labs:** `./lab.sh tltw_path` (a full wall is refused, a maze stays open, tough gnomes walk 45+ squares and get in),
+  `tltw_build` (walk up, Use builds, Q changes kit), `tltw_towers` (a bot maze stops a stack of sends; grills can't hit
+  drones, hoses can), `tltw_send` (pad sends raise income and land across; a BLOCK PARTY fills every enemy yard),
+  `tltw_3v3` (bots, 2x clock: a team wins in 12-20 game minutes). Screenshot: `--tltw-demo`.
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
@@ -294,6 +343,7 @@ Per game:
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: E at the GUNNER post, then the stick slides the landing ring and Space fires (E gets off); E while holding a fort piece by your gnome snaps it on (or drop it there); E while holding anything by your bucket loads it; E on a shop pad buys; hold LMB/RT as junk lands to catch it; ride the bucket to invade.
 - **Backyard Paintball**: hold right click / RB to fire (aim assist), Shift / LB to sprint, E / X to dive; out players grab + throw water balloons.
+- **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests.
 - **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
 
 ## Shared systems these need
