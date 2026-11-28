@@ -6,10 +6,19 @@ extends "res://scripts/modes/round_mode.gd"
 ## tray that goes through your team's window is judged against the shared order board.
 ##
 ## Tuning knobs: the constants block below (COOK_T/BURN_T, BELT_*, JOLT_TOPPLE/TRAY_JOLT, LEAN_*,
-## SNAP_*, SWIPE_R, LOOSE_LIFE, MAX_ING, LAST_CALL). Labs: cookout_judge, cookout_grill,
-## cookout_topple, cookout_window, cookout_bots, cookout_crowd (see META.labs).
+## SNAP_*, SWIPE_R, LOOSE_LIFE, MAX_ING, LAST_CALL, STEADY_*, THROW_K). Labs: cookout_judge,
+## cookout_grill, cookout_topple, cookout_window, cookout_bots, cookout_crowd (see META.labs).
+## COOKOUT_LOG=1 in the environment prints lab traces (topples, serves, bot resets).
+##
+## Mode-side helpers the engine doesn't give (see the build notes for the grab overhaul):
+## - "Steady hands": a held tray is lifted and levelled with its tower's weight, and given the inertia the
+##   carry code assumes; a thrown tray takes its whole tower along (THROW_K).
+## - Slaps knock towers over directly (read from the slap button), so carried towers ignore tape jitter.
+## - A patty let go at the grill's edge slides onto the grate; empty or grounded trays go home after 6 s;
+##   a full belt drops its oldest item.
 ## Not done (engine asks in the design, all optional): patties brown by swapping the prop (no state
 ## tint), stock sounds only (jingle/click/steam), every layer plays the tape sound.
+## Deviation: cookout_crowd runs 60 s (not 40) before it asks for a burger: 6v6 bots are slow.
 
 const META := {
 	"id": "cookout_line",
@@ -57,6 +66,7 @@ const PTS_SLOPPY := 1
 const LAST_CALL := 15.0
 const REFILL_T := 1.5
 const TRAY_RESPAWN := 1.0
+const TRAY_HOME_T := 6.0     # an empty tray (or one on the grass) left away from its table goes home after this
 const FLEX_DEG := 4.0
 const TRAY_MASS := 2.0
 const STEADY_P := 60.0       # carry assist: pull a held tray to the hands (1/s^2)...
@@ -217,7 +227,7 @@ func _station(t: int, s: float, tc: Color) -> void:
 	# Prep table where the trays sit.
 	Build.box(self, Vector3(2.8, 0.9, 1.2), Vector3(s * TABLE_X, 0.45, TABLE_Z), WOOD)
 	Build.box(self, Vector3(2.9, 0.04, 1.3), Vector3(s * TABLE_X, 0.92, TABLE_Z), Color(0.9, 0.88, 0.82), Vector3.ZERO, false)
-	Build.label(self, "%s PREP" % name, Vector3(s * TABLE_X, 2.3, TABLE_Z - 0.4), 48, tc.lightened(0.35))
+	Build.label(self, "%s PREP" % name, Vector3(s * TABLE_X, 3.0, TABLE_Z - 0.6), 40, tc.lightened(0.35))
 	Build.model(self, "furniture/trashcan", Vector3(s * 7.6, 0, -0.3), Vector3(0, 0.9, 0))
 
 
@@ -873,6 +883,27 @@ func _tick_trays() -> void:
 				stacks.erase(id)
 				trays[t][slot] = -1
 				_tray_queue.append([clock + TRAY_RESPAWN, t, slot])
+	# An empty tray left lying away from its table, or any tray left on the grass, goes home after a while
+	# (its layers stay where they fell), so a dropped tray isn't lost for the round.
+	for t in 2:
+		for slot in trays[t].size():
+			var tr = _ent(trays[t][slot])
+			if tr == null:
+				continue
+			var home := _slot_pos(t, slot, trays[t].size())
+			var on_ground: bool = tr.global_position.y < 0.7
+			if (stacks[tr.eid].is_empty() or on_ground) and int(tr.get_meta("grabbers", 0)) == 0 and tr.global_position.distance_to(home) > 1.5:
+				tr.set_meta("away_t", float(tr.get_meta("away_t", 0.0)) + 1.0 / 60.0)
+				if float(tr.get_meta("away_t")) > TRAY_HOME_T:
+					if not stacks[tr.eid].is_empty():
+						topple(tr, 0)
+						topples[t] -= 1   # not a real topple, just tidying up
+					game.fx("poof", tr.global_position, 0.5)
+					reset_prop(tr, home)
+					tr.set_meta("away_t", 0.0)
+					game.fx("poof", home, 0.5)
+			else:
+				tr.set_meta("away_t", 0.0)
 	for q in _tray_queue.duplicate():
 		if clock >= float(q[0]):
 			_tray_queue.erase(q)
@@ -1599,14 +1630,14 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 			bm.want = hk
 			var top := _top_point(tray)
 			var ph: Vector3 = held.global_position
-			if _flat(ph - top).length() < 0.55 and ph.y - top.y > SNAP_LO and ph.y - top.y < SNAP_HI:
+			if _flat(ph - top).length() < SNAP_R - 0.05 and ph.y - top.y > SNAP_LO and ph.y - top.y < SNAP_HI:
 				var r := _aim_at(p, tray.global_position, 8 | 2)
 				return r
 			var r := _walk(p, bm, t, tray_front, 0.1, (tray.global_position - p.global_position) * Vector3(1, 0, 1))
 			r.b = int(r.b) | 2
 			return r
-		if hk == "patty" and remaining.has("patty") and t - float(bm.hold_t) < 12.0:
-			bm.want = "patty"   # a cooked patty for later: hold it by the tray until it's its turn
+		if remaining.has(hk) and t - float(bm.hold_t) < 14.0:
+			bm.want = hk   # a layer for later: hold it by the tray until it's its turn
 			var out: Vector3 = (tray_front - tray.global_position).normalized()
 			var r := _walk(p, bm, t, tray_front + out * 1.4, 0.3, -out)
 			r.b = int(r.b) | 2
@@ -1623,10 +1654,12 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 	# ---- empty hands
 	if complete:
 		bm.want = "serve"
+		# Pick it up from the window side, so the carry doesn't sweep the tower across the table.
+		var front: Vector3 = tray.global_position + Vector3(0, 0, 1.0)
 		var d := _flat(tray.global_position - p.global_position)
-		if d.length() < 1.15:
+		if d.length() < 1.15 and p.global_position.z > tray.global_position.z + 0.3:
 			return _aim_at(p, tray.global_position, 2)
-		return _walk(p, bm, t, tray_front, 0.1)
+		return _walk(p, bm, t, front, 0.1)
 	# Patties this bot put on the grill (cooking) or has ready (cooked, loose): its own first.
 	var cooking := 0
 	var ready := 0
@@ -1656,7 +1689,16 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 		if role == 1 or next == "patty":
 			bm.want = "wait"
 			return _walk(p, bm, t, _grill_spot(team), 0.4, Vector3(-s, 0, 0))
-	# Chef (and extra hands): the next layer.
+	# Chef (and extra hands): the next layer. While the griller brings the patty, get the layer after it.
+	if next == "patty" and not solo:
+		for k in remaining.slice(1):
+			if k == "patty":
+				break
+			var later = _nearest_ing(p, k, -1, bm)
+			if later != null:
+				bm.want = k
+				return _fetch(p, bm, t, later)
+			break
 	if next == "" or (next == "patty" and not solo):
 		bm.want = "wait"
 		var out: Vector3 = (tray_front - tray.global_position).normalized()
