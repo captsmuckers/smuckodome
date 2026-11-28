@@ -656,6 +656,9 @@ func _animate(dt: float) -> void:
 
 
 func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out: bool) -> void:
+	if has_meta("anim_override"):   # screenshot tests (lobby --lab=fitting --fit-anim=...)
+		_play(str(get_meta("anim_override")))
+		return
 	var vy := _snd_v.y
 	if ko:
 		_play("die")

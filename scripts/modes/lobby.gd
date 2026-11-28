@@ -246,10 +246,20 @@ func _fitting() -> void:
 	for i in ids.size():
 		var pos := Vector3(-6.0 + (i % 6) * 2.2, 1.0, -1.0 - (i / 6) * 3.0)
 		var yaw := PI if slot != "back" else -PI * 0.3
+		Cosmetics.test_yaw = 0.0
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--fit-yaws="):   # one item, several rotations side by side
+				var ys: Array = Array(arg.get_slice("=", 1).split(","))
+				Cosmetics.test_yaw = float(ys[i % ys.size()])
+			if arg == "--fit-back":
+				yaw = 0.0   # look at their backs
 		var p = game.spawn("player", Transform3D(Basis(Vector3.UP, yaw), pos), {"peer": 950 + i, "name": str(ids[i]), "color": Color.GRAY,
 			"look": Looks.LIST[i % Looks.LIST.size()][0], "outfit": {Cosmetics.slot_of(ids[i]): ids[i]}})
 		p.facing = -p.global_basis.z
 		p.freeze = true
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--fit-anim="):
+				p.set_meta("anim_override", arg.get_slice("=", 1))
 
 
 # ------------------------------------------------------------------ voting (menu: scripts/ui/vote_menu.gd)
