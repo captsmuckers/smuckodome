@@ -30,7 +30,7 @@ textures; without them, friends' games would have shown the old characters with 
 - Tower Wars: build with a menu on the tile you stand on; bots fill empty yards.
 
 ## Still being built (Mario-Party-style, will be on master when done)
-Sprinkler Jump (free-for-all: merged, all its tests + net smoke pass), Driveway Hockey (teams), Hose Down (1 vs all).
+Sprinkler Jump (free-for-all: merged, all its tests + net smoke pass), Driveway Hockey (teams: merged, tests + net smoke pass), Hose Down (1 vs all).
 
 ## Untested by humans
 Everything above has only been played by bots. Watch for: poker readability with many players,
