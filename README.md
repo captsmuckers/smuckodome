@@ -4,6 +4,18 @@
 A wobbly physics party game. One cursed neighborhood, lots of short modes.
 Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
 
+## Play
+1. Grab the latest build from **[Releases](../../releases/latest)**:
+   - Windows: `SmuckoDome-windows.zip` (run `SmuckoDome.exe`; if Windows warns about an unknown app, click *More info* then *Run anyway*)
+   - Linux: `SmuckoDome-linux.zip` (run `SmuckoDome.x86_64`)
+2. Type the server address your friend gave you into **Server**, press **Refresh**.
+3. Join a lobby or create your own. Stand on a pad to vote for the next game.
+
+You only download once. When the server gets new mini-games, the game updates itself.
+
+Controls: move WASD / left stick, jump Space / A, grab (hold) E / Shift / LMB / RT, slap or throw F / RMB / X,
+use / tape / vehicles Q / Y. Esc twice to leave.
+
 ## Modes
 Each mode is built around a different verb, and most are co-op: work together, blame each other.
 See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut, or parked).
