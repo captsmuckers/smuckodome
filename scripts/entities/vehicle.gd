@@ -20,6 +20,17 @@ const PRESETS := {
 			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0.38, -0.42, 0.55), "color": Color(0.1, 0.1, 0.1)},
 		],
 	},
+	"kart": {
+		"mass": 60.0, "speed": 13.5, "accel": 4.5, "turn": 2.7, "grip": 7.0, "ride_h": 0.42,
+		"seat": Vector3(0, 0.55, 0.15),
+		"parts": [
+			{"size": Vector3(1.2, 0.35, 1.9), "offset": Vector3(0, -0.02, 0), "color": Color(0.9, 0.3, 0.2)},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(-0.55, -0.2, -0.7), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(0.55, -0.2, -0.7), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(-0.55, -0.2, 0.7), "color": Color(0.1, 0.1, 0.1)},
+			{"shape": "sphere", "radius": 0.22, "offset": Vector3(0.55, -0.2, 0.7), "color": Color(0.1, 0.1, 0.1)},
+		],
+	},
 	"mower": {
 		"mass": 120.0, "speed": 5.5, "accel": 4.0, "turn": 2.4, "grip": 8.0, "ride_h": 0.5,
 		"seat": Vector3(0, 0.95, 0.25),
@@ -142,7 +153,8 @@ var _tgt_rot := Quaternion.IDENTITY
 
 ## Kenney models drawn over each vehicle's physics shapes: [model, yaw]
 const LOOKS := {"mower": ["car/tractor", 180.0], "chair": ["furniture/chairDesk", 180.0],
-	"tub": ["furniture/bathtub", 90.0], "hottub": ["furniture/bathtub", 90.0], "towtruck": ["car/truck", 180.0]}
+	"tub": ["furniture/bathtub", 90.0], "hottub": ["furniture/bathtub", 90.0], "towtruck": ["car/truck", 180.0],
+	"kart": ["car/kart-oodi", 180.0]}
 const Models = preload("res://scripts/models.gd")
 
 
@@ -160,7 +172,7 @@ func _use_model(meshes: Array) -> void:
 	var fit := box.size
 	if absf(fmod(yaw, 180.0)) > 45.0:
 		fit = Vector3(fit.z, fit.y, fit.x)
-	if Models.place(self, LOOKS[kind][0], Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, true) != null:
+	if Models.place(self, str(data.get("model", LOOKS[kind][0])), Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, true) != null:
 		for mi in meshes:
 			mi.visible = false
 
@@ -355,7 +367,7 @@ func _physics_process(dt: float) -> void:
 	_shove_cd = maxf(_shove_cd - dt, 0.0)
 	var dv := (linear_velocity - last_v).length()
 	last_v = linear_velocity
-	if dv > 11.0:
+	if dv > 11.0 and not data.get("no_exit", false):
 		eject(true)  # crash!
 		for q in passengers.duplicate():
 			if q != null and randf() < 0.6:

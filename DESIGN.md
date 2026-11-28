@@ -97,6 +97,28 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Ammo:** a neighbor tosses more junk into a yard that runs low.
 - **Awards:** gnome slayer (stompers credited for the air strike), hand-delivered (slap knockdowns), frequent flyer, architect, saboteur, OWN GOAL.
 
+### 10. Cul-de-sac Cup (kart race, free-for-all), built
+- **Goal:** 3 laps round the neighbourhood in a go-kart (~600 m a lap, ~45-50 s). First across the line wins.
+- **Track:** Elm St north past Dad's minivan backing out of his driveway, 240 degrees round the Maple Court
+  cul-de-sac island, east down Hedge Row and over the Hendersons' hedge (ramp jump, the whole road), south on Oak
+  Ave over the creek bridge, west on Birch Ln, back over the creek to the line. **Backyard shortcut** off Oak Ave:
+  past the trampoline (BOING), over a 3 m footbridge with no railings, onto Birch Ln. Saves ~20 m if you don't
+  swim. Grass is slow (55%); the shortcut path isn't.
+- **Controls:** W/S or RT/LT gas/brake, A/D or stick steer. **Drift:** hold Shift/LB or Space/A while turning
+  (it hops); while drifting the kart always curves into the drift and the stick tightens or widens it. Let go for a
+  boost: 0.8 s of drift = small, 1.7 s = big. **Items:** RMB/RB (or E/X). You can't get out of a kart.
+- **Items** (from spinning YARD SALE boxes, 4 rows): flying pie (thrown ahead, homes a little), lawn sprinkler
+  (trap dropped behind), garden gnome (heavy roadblock dropped behind), coupon (boost), leaf blower (cone blast
+  ahead), blower jetpack (3 s rocket, ignores grass, bowls karts over). Hits spin you out for about a second.
+- **Rubber band:** items by position (leaders get traps, the back gets blowers and jetpacks); the back of the pack
+  is up to 6% quicker. CPU neighbours (filling the grid to 4) ease off when ahead of every human, push when behind.
+- **Rules:** checkpoints in order (shortcut-proof), creek or stuck = back to the last waypoint. Once someone
+  finishes the rest get 30 s; the round ends when every human is done.
+- **Awards:** win (best human), podium, fastest lap, Drift royalty, Menace to the neighbourhood (karts spun out);
+  shame: Gnome magnet (spun out most), Took the scenic route (most checkpoint returns).
+- **Lab:** `./lab.sh kart` (8 CPU-driven karts, host included, full race), `kart_solo` (1 human + 3 CPUs),
+  `kart_drift` (drift charge and boost speed).
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
