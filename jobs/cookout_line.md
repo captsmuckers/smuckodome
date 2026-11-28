@@ -4,7 +4,7 @@ name: COOKOUT LINE
 type: Teams
 quick: true
 effort: L
-status: designed
+status: review
 ---
 # Cookout Line (Teams, best of 3)
 
