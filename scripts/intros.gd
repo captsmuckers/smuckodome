@@ -103,4 +103,14 @@ const CARDS := {
 		"tip": "Stand in the bucket yourself to get launched into their yard.",
 		"team": "Teams",
 	},
+	"paintball": {
+		"goal": "Red vs Blue backyard paintball. 3 hits and you're out. Best of 3 rounds.",
+		"how": [
+			"Hold {slap} to fire where the camera aims. It locks onto enemies in front of you; look up to lob over hedges.",
+			"{use} dives (dodge!). Out of paint? Stand on your base tarp to refill. The kiddie pool washes a hit off.",
+			"Every round something goes wrong: sprinklers, a marker-stealing dog, a leaf blower, a robo-mower, a storm, supply drops.",
+		],
+		"tip": "Out? Lob water balloons from the deck ({grab}, then {slap}): they wash your teammates and flatten the enemy.",
+		"team": "Teams",
+	},
 }
