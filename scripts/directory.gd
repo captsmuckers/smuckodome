@@ -3,6 +3,9 @@ extends Node
 ##   --directory [--port=9960] [--rooms=9961-9979] [--max-rooms=19] [--idle-exit=300]
 ##               [--content=content.pck] [--http-port=9980] [--content-url=https://.../content.pck]
 ##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
+##               [--update-from=OWNER/REPO]
+##                  check that GitHub repo's latest release at launch;
+##                  a newer content.pck is verified and saved over --watch, which restarts us on it
 ## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
 ## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager on the same pack:
 ##   SmuckoDome.console.exe --headless -- --patch=content.pck --directory --content=content.pck
@@ -38,6 +41,9 @@ var content_info := {}    # {"version","sha256","size","url","http_port"}
 var http := TCPServer.new()
 var http_conns: Array = []   # [StreamPeerTCP, request so far, opened]
 var watch_path := ""
+var update_repo := ""
+var _update_t := 1.0
+var _upd_req: HTTPRequest = null
 var _watch_mtime := 0
 var _watch_t := 0.0
 
@@ -55,6 +61,12 @@ func setup(opts: Dictionary) -> Error:
 		return err
 	Net.log_line("Room manager on UDP %d. Rooms use UDP %d-%d (max %d)." % [port, port_lo, port_hi, max_rooms])
 	watch_path = Boot.abs_path(str(opts.get("watch", ""))) if opts.has("watch") else ""
+	update_repo = str(opts.get("update-from", ""))
+	if update_repo != "" and watch_path == "":
+		push_warning("--update-from needs --watch=<content.pck> to know where to save updates; updates are off.")
+		update_repo = ""
+	if update_repo != "":
+		Net.log_line("Checking github.com/%s for updates" % update_repo)
 	if watch_path != "":
 		_watch_mtime = FileAccess.get_modified_time(watch_path)
 	var ver := Boot.content_version()
@@ -98,6 +110,11 @@ func _process(dt: float) -> void:
 			keep.append(pe)
 	peers = keep
 	_http_tick()
+	if update_repo != "" and _upd_req == null:
+		_update_t -= dt
+		if _update_t <= 0.0:
+			_update_t = INF   # once per launch
+			_check_update()
 	if watch_path != "":
 		_watch_t -= dt
 		if _watch_t <= 0.0:
@@ -237,6 +254,98 @@ func _http_tick() -> void:
 			continue
 		keep.append(c)
 	http_conns = keep
+
+
+# ------------------------------------------------------------------ self-update from GitHub releases
+
+func _new_req() -> HTTPRequest:
+	var r := HTTPRequest.new()
+	r.timeout = 30.0
+	r.max_redirects = 8
+	add_child(r)
+	return r
+
+
+func _check_update() -> void:
+	_upd_req = _new_req()
+	_upd_req.request_completed.connect(_on_release_info)
+	var err := _upd_req.request("https://api.github.com/repos/%s/releases/latest" % update_repo,
+		PackedStringArray(["User-Agent: SmuckoDome-server", "Accept: application/vnd.github+json"]))
+	if err != OK:
+		_update_done("couldn't start the update check (%s)" % error_string(err))
+
+
+func _update_done(msg: String) -> void:
+	if msg != "":
+		Net.log_line("Update check: " + msg)
+	if is_instance_valid(_upd_req):
+		_upd_req.queue_free()
+	_upd_req = null
+
+
+func _on_release_info(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		_update_done("GitHub didn't answer (%s)" % ("HTTP %d" % code if result == HTTPRequest.RESULT_SUCCESS else "network error %d" % result))
+		return
+	var rel = JSON.parse_string(body.get_string_from_utf8())
+	if not (rel is Dictionary):
+		_update_done("unreadable reply from GitHub")
+		return
+	var m := RegEx.create_from_string("Content version `([^`]+)`").search(str(rel.get("body", "")))
+	if m == null:
+		_update_done("latest release %s doesn't say its content version; skipping" % rel.get("tag_name", "?"))
+		return
+	var remote := m.get_string(1)
+	var mine := Boot.content_version()
+	# Versions start with the date (YYYY.MM.DD-HHMM-commit), so newer sorts later.
+	if mine != "dev" and remote <= mine:
+		_update_done("" if remote == mine else "GitHub has %s, running newer %s; keeping it" % [remote, mine])
+		return
+	var url := ""
+	var sha := ""
+	for a in rel.get("assets", []):
+		if str(a.get("name", "")) == "content.pck":
+			url = str(a.get("browser_download_url", ""))
+			sha = str(a.get("digest", "")).trim_prefix("sha256:")
+	if url == "":
+		_update_done("release %s has no content.pck" % rel.get("tag_name", "?"))
+		return
+	Net.log_line("Update check: downloading content %s (running %s)" % [remote, mine])
+	var dl := _new_req()
+	dl.request_completed.connect(_on_pack.bind(remote, sha, dl))
+	if dl.request(url, PackedStringArray(["User-Agent: SmuckoDome-server"])) != OK:
+		dl.queue_free()
+		_update_done("couldn't start the download")
+		return
+	_upd_req.queue_free()
+	_upd_req = dl
+
+
+func _on_pack(result: int, code: int, _h: PackedStringArray, body: PackedByteArray, remote: String, sha: String, _dl) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or body.size() < 1024:
+		_update_done("download failed (%s)" % ("HTTP %d" % code if result == HTTPRequest.RESULT_SUCCESS else "network error %d" % result))
+		return
+	var hc := HashingContext.new()
+	hc.start(HashingContext.HASH_SHA256)
+	hc.update(body)
+	var got := hc.finish().hex_encode()
+	if sha != "" and got != sha:
+		_update_done("downloaded file doesn't match GitHub's checksum; not installing")
+		return
+	var tmp := watch_path + ".download"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		_update_done("can't write %s" % tmp)
+		return
+	f.store_buffer(body)
+	f.close()
+	if DirAccess.rename_absolute(tmp, watch_path) != OK:
+		DirAccess.remove_absolute(watch_path)
+		if DirAccess.rename_absolute(tmp, watch_path) != OK:
+			_update_done("can't replace %s" % watch_path)
+			return
+	_update_done("installed content %s; restarting on it" % remote)
+	_watch_t = 0.0   # let the file watch pick it up right away
 
 
 func _reap() -> void:

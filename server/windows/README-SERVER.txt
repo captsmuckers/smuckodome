@@ -24,7 +24,12 @@ DNS name (e.g. gaming.yourdomain.com)
   and restart it. Then TCP 9980 doesn't need to be open to the internet.
 
 Updating the game
-  Copy the new content.pck over the old one (or run tools/deploy.sh from the dev machine).
+  Automatic: every time you start the server, the manager checks the latest GitHub release
+  (github.com/captsmuckers/smuckodome) and installs a newer content.pck by itself.
+  So to update: close the start-server window and start it again.
+  It only ever moves forward, and checks the download against GitHub's checksum.
+  Turn it off with an empty file named no-auto-update.txt next to start-server.bat.
+  By hand: copy the new content.pck over the old one (or run tools/deploy.sh from the dev machine).
   The manager restarts itself within 5 s. Lobbies already in progress finish on the old version;
   friends' games download the new version automatically the next time they open the lobby list.
 
