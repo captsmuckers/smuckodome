@@ -1,6 +1,7 @@
 extends "res://scripts/modes/mode.gd"
 ## Shopping cart demolition derby on the roof of a parking garage.
-## Drive like a car (W/S gas/brake, A/D steer), Jump = boost, Slap = ram, Use = hop out / in.
+## Car-style driving: RT / W gas, LT / S brake + reverse, stick / A-D steer, Space / A boost,
+## RMB / RB ram, E / X get out (or hop into an empty cart).
 ## Hard crashes throw you out of your cart. Fall off the roof = lose a life (3 lives).
 ##
 ## The roof: a lower deck with two raised MEZZANINES (ramps at both ends), a center LIFT that rises
@@ -8,7 +9,7 @@ extends "res://scripts/modes/mode.gd"
 ## rings of edge slabs that CRUMBLE away over the round so the arena keeps getting smaller.
 ## Parked cars on the edge are heavy and pushable (and fall with the slabs).
 ##
-## POWER-UP crates: drive through one to hold one ability, fire it with Sprint (Shift / LB), which is
+## POWER-UP crates: drive through one to hold one ability, fire it with Sprint (Shift / LB by default), which is
 ## free while driving: OIL SLICK (dropped behind), ROCKET (huge, heavy boost), SHOCKWAVE (blasts
 ## nearby carts away), PIE CANNON (three pies forward). What you hold floats over your head and shows
 ## in the HUD.
@@ -101,7 +102,7 @@ func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -24.0
 	title = "CART DERBY"
-	blurb = "Ram everyone off the roof.\nShift / LB = use your power-up"
+	blurb = "Ram everyone off the roof.\nSprint = fire your power-up"
 	kill_y = -5.0
 	time_left = 150.0
 	cam_offset = Vector3(0, 17, 14)
@@ -306,7 +307,7 @@ func on_player_spawned(p) -> void:
 	badges[p.peer_id] = game.spawn("prop", p.global_position, {
 		"parts": [{"shape": "sphere", "radius": 0.05, "color": Color(1, 1, 1, 0.0), "nocol": true}],
 		"frozen": true, "nograb": true, "fragility": 0.0, "mass": 1.0, "label_h": 1.55,
-		"status": ["", "OIL SLICK\n(Shift / LB)", "ROCKET\n(Shift / LB)", "SHOCKWAVE\n(Shift / LB)", "PIE CANNON\n(Shift / LB)"]})
+		"status": ["", "OIL SLICK\n(Sprint to fire)", "ROCKET\n(Sprint to fire)", "SHOCKWAVE\n(Sprint to fire)", "PIE CANNON\n(Sprint to fire)"]})
 	if _begun:
 		lives[p.peer_id] = 0
 		_bench(p)
@@ -590,7 +591,7 @@ func _crates_tick(dt: float) -> void:
 				break
 
 
-## Sprint (Shift / LB) while driving fires what you hold. Also runs oil, rockets and badges.
+## Sprint while driving fires what you hold. Also runs oil, rockets and badges.
 func _abilities_tick(dt: float) -> void:
 	for p in players():
 		var pid: int = p.peer_id
@@ -809,7 +810,7 @@ func hud() -> Dictionary:
 		lines.append("More of the roof goes in %d s" % ceili(_ring2_at - _clock))
 	elif not _order[1].is_empty():
 		lines.append("THE ROOF IS CRUMBLING")
-	lines.append("Crates = power-ups: Shift / LB to use")
+	lines.append("Crates = power-ups: press Sprint to fire")
 	return {"title": title, "timer": time_left, "lines": lines}
 
 

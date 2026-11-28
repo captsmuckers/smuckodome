@@ -66,7 +66,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
   that you can shove (onto people).
 - **It gets tighter:** the outer ring of slabs starts crumbling at 0:22 (a slab shakes and flashes yellow, then
   drops, taking whatever's on it), the next ring from 1:16. The inner deck and mezzanines never go.
-- **Power-ups:** drive through a ? crate to hold one, fire it with Sprint (Shift / LB, free while driving):
+- **Power-ups:** drive through a ? crate to hold one, fire it with Sprint (free while driving):
   **oil slick** (dropped behind, spins out whoever drives through), **rocket** (huge boost, 2.5x mass for 1.6 s),
   **shockwave** (blasts carts within 6 m away), **pie cannon** (three pies forward that shove carts). What you hold
   floats over your head and shows in the HUD.

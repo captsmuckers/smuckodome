@@ -46,8 +46,8 @@ const CARDS := {
 	"derby": {
 		"goal": "Last cart rolling wins. Knock everyone off the garage roof.",
 		"how": [
-			"W/S (RT/LT) gas and brake, A/D (stick) steer, {jump} boost, {slap} ram. Big crashes throw you out: {use} to hop back in.",
-			"Drive through a ? crate for a power-up, fire it with Shift / LB: OIL SLICK, ROCKET, SHOCKWAVE or PIE CANNON.",
+			"{drive}, {jump} boost, {slap} ram. Big crashes throw you out: {use} to hop back in.",
+			"Drive through a ? crate for a power-up, fire it with {sprint}: OIL SLICK, ROCKET, SHOCKWAVE or PIE CANNON.",
 			"The edge crumbles away (yellow slabs are about to go), the lift rises and drops, and Security never brakes.",
 			"Three lives. Out of lives? Throw pies from the balcony.",
 		],
