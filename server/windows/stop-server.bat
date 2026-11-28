@@ -1,6 +1,4 @@
 @echo off
-rem Stops the manager and every lobby (kicks anyone playing).
-taskkill /f /fi "WINDOWTITLE eq Suburban Disaster*" >nul 2>&1
-wmic process where "name='godot.exe' and commandline like '%%--directory%%'" call terminate >nul 2>&1
-wmic process where "name='godot.exe' and commandline like '%%--server%%'" call terminate >nul 2>&1
-echo Stopped.
+rem Stops the room manager and every lobby (kicks anyone playing).
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'SuburbanDisaster*' -or $_.Name -eq 'godot.exe') -and ($_.CommandLine -match '--directory|--server') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+echo Stopped. (Close the start-server window too, or it will start the manager again.)

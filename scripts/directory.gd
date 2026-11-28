@@ -4,8 +4,8 @@ extends Node
 ##               [--content=content.pck] [--http-port=7790] [--content-url=https://.../content.pck]
 ##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
 ## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
-## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager from the same pack:
-##   godot --headless --main-pack content.pck -- --directory --content=content.pck
+## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager on the same pack:
+##   SuburbanDisaster.console.exe --headless -- --patch=content.pck --directory --content=content.pck
 ## Friends' games talk to it over plain UDP (small JSON packets) to list rooms and create new ones.
 ## Each room is its own headless game-server process on its own port, so rooms can't lag or crash each other.
 ## Rooms send a heartbeat every 2 s; rooms that die or go quiet are dropped.
@@ -54,13 +54,13 @@ func setup(opts: Dictionary) -> Error:
 	if err != OK:
 		return err
 	Net.log_line("Room manager on UDP %d. Rooms use UDP %d-%d (max %d)." % [port, port_lo, port_hi, max_rooms])
-	watch_path = str(opts.get("watch", ""))
+	watch_path = Boot.abs_path(str(opts.get("watch", ""))) if opts.has("watch") else ""
 	if watch_path != "":
 		_watch_mtime = FileAccess.get_modified_time(watch_path)
 	var ver := Boot.content_version()
 	content_info = {"version": ver}
 	if opts.has("content"):
-		content_path = str(opts["content"])   # relative paths work: room processes inherit our working directory
+		content_path = Boot.abs_path(str(opts["content"]))
 		content_bytes = FileAccess.get_file_as_bytes(content_path)
 		if content_bytes.is_empty():
 			push_error("Can't read content pack %s" % content_path)
@@ -77,7 +77,7 @@ func setup(opts: Dictionary) -> Error:
 		Net.log_line("Serving content version %s (%d KB) on TCP %d%s" % [ver, content_bytes.size() / 1024, http_port,
 			(" and via " + content_info.url) if content_info.url != "" else ""])
 		if ver == "dev":
-			push_warning("The manager isn't running from the content pack, so it reports version 'dev'. Start it with --main-pack.")
+			push_warning("The manager isn't running the content pack, so it reports version 'dev'. Add --patch=<same pack>.")
 	return OK
 
 
@@ -192,12 +192,11 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 		_send(p, {"op": "error", "msg": "No free ports."})
 		return
 	var pw := str(msg.get("pass", "")).substr(0, 32)
+	# Official release builds refuse --main-pack, so rooms load the content the same way clients load updates.
 	var args := PackedStringArray(["--headless"])
-	if content_path != "":
-		args.append_array(["--main-pack", content_path])
-	elif OS.has_feature("editor"):
+	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	args.append_array(["--", "--no-patch", "--server", "--port=%d" % rp, "--room=%s" % rname, "--idle-exit=%d" % idle_exit, "--dir-port=%d" % port])
+	args.append_array(["--", ("--patch=" + content_path) if content_path != "" else "--no-patch", "--server", "--port=%d" % rp, "--room=%s" % rname, "--idle-exit=%d" % idle_exit, "--dir-port=%d" % port])
 	if pw != "":
 		args.append("--pass=%s" % pw)
 	var pid := OS.create_process(OS.get_executable_path(), args)

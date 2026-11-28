@@ -7,12 +7,12 @@ What runs here
   Empty lobbies close themselves after 5 minutes.
 
 One-time setup
+  0. Friends get the game from the release's client folder (SuburbanDisaster.exe, or the Linux build).
+     They only ever download that once; new mini-games arrive automatically.
   1. Put this folder somewhere permanent, e.g. C:\SuburbanDisaster
-  2. Download Godot 4.7.2 for Windows (64-bit) from godotengine.org. In the zip there are two exes:
-     use the one ending in _console.exe. Copy it here and rename it to godot.exe
-  3. Right-click open-firewall.bat, "Run as administrator".
-  4. On the router, forward to this PC:  UDP 7777-7787  and  TCP 7790
-  5. Double-click start-server.bat.
+  2. Right-click open-firewall.bat, "Run as administrator".
+  3. On the router, forward to this PC:  UDP 7777-7787  and  TCP 7790
+  4. Double-click start-server.bat.
 
 DNS name (e.g. gaming.yourdomain.com)
   Point an A record at your home IP. Friends type that name into the game's Server box.
@@ -33,5 +33,5 @@ Start with Windows
   action: start-server.bat, "Start in": this folder.
 
 Check it from another PC
-  godot --headless --path . -- --browse=gaming.yourdomain.com      (lists lobbies)
+  SuburbanDisaster.console.exe --headless -- --browse=gaming.yourdomain.com      (lists lobbies)
   or open  http://gaming.yourdomain.com:7790/version  in a browser.
