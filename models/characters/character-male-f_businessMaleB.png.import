@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2q37i6ue6nie"
-path="res://.godot/imported/colormap.png-7b39a73d06bb0ea5c2b8a322bf38a75a.ctex"
+uid="uid://dleeo1xifvnh0"
+path="res://.godot/imported/character-male-f_businessMaleB.png-8518c42481a4f9a5d8c69f01875692ed.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "78b9e86086aea07036a8b5cbe771b2ab"
 }
 
 [deps]
 
-source_file="res://models/characters/Textures/colormap.png"
-dest_files=["res://.godot/imported/colormap.png-7b39a73d06bb0ea5c2b8a322bf38a75a.ctex"]
+source_file="res://models/characters/character-male-f_businessMaleB.png"
+dest_files=["res://.godot/imported/character-male-f_businessMaleB.png-8518c42481a4f9a5d8c69f01875692ed.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
