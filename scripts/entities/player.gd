@@ -3,6 +3,7 @@ extends RigidBody3D
 ## clients show a frozen puppet that follows snapshots.
 
 const Build = preload("res://scripts/build.gd")
+const Audio = preload("res://scripts/audio.gd")
 const SPEED := 5.5
 const ACCEL := 14.0
 const AIR_ACCEL := 3.0
@@ -489,9 +490,26 @@ static func _capsule(r: float, h: float) -> CapsuleMesh:
 	return m
 
 
+var _snd_flags := 0
+
+
 func _animate(dt: float) -> void:
 	if _visual == null:
 		return
+	# Sounds from state changes (same on host and clients: net_flags is what gets synced).
+	var dvel := _sound_tick(dt, 7.0, 60.0)
+	var rise := net_flags & ~_snd_flags & 0xFF
+	_snd_flags = net_flags & 0xFF
+	if Audio.i != null:
+		var at := global_position + Vector3.UP * 0.6
+		if rise & 4:
+			Audio.at("slap", at, 0.9)
+		if rise & 1:
+			Audio.at("grab", at, 0.6)
+		if rise & 2:
+			Audio.at("oof", at, 1.0)
+		if dvel.y > 3.5 and _snd_v.y > 3.0 and not (net_flags & 16):
+			Audio.at("jump", global_position, 0.55)
 	var spd := (global_position - _last_pos).length() / maxf(dt, 0.0001)
 	_last_pos = global_position
 	_speed = lerpf(_speed, minf(spd, 12.0), 0.15)
@@ -546,3 +564,33 @@ func _update_marker() -> void:
 	_marker.visible = c != null and is_instance_valid(c) and (net_flags & 1) == 0
 	if _marker.visible:
 		_marker.global_position = c.global_position + Vector3.UP * 0.9
+
+
+# ------------------------------------------------------------------ sound (client-side, from motion)
+var _snd_pos := Vector3.INF
+var _snd_v := Vector3.ZERO
+var _snd_cd := 0.0
+
+
+## Hears its own bumps: a sudden slowdown is a hit. Works for real bodies and network puppets alike.
+func _sound_tick(dt: float, min_dv: float, body_mass: float) -> Vector3:
+	if Audio.i == null:
+		return Vector3.ZERO
+	var p := global_position
+	if _snd_pos == Vector3.INF:
+		_snd_pos = p
+		return Vector3.ZERO
+	var step := p - _snd_pos
+	_snd_pos = p
+	if step.length() > 3.0:   # teleported (respawn), not a hit
+		_snd_v = Vector3.ZERO
+		return Vector3.ZERO
+	var v := step / maxf(dt, 0.0001)
+	var prev := _snd_v
+	_snd_v = v
+	_snd_cd -= dt
+	var dv := (v - prev).length()
+	if v.length() < prev.length() - 2.0 and dv > min_dv and _snd_cd <= 0.0:
+		_snd_cd = 0.15
+		Audio.impact(p, dv, body_mass)
+	return v - prev

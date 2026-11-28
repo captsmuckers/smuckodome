@@ -36,6 +36,7 @@ var _ai_t := 0.0
 var _stream: Array = []
 var _hose_line: MeshInstance3D = null
 var _armed := false
+const Audio = preload("res://scripts/audio.gd")
 
 
 func setup(d: Dictionary) -> void:
@@ -120,6 +121,7 @@ func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_sound_tick(dt, 3.5, mass)
 	if puppet:
 		var a := 1.0 - exp(-18.0 * dt)
 		global_position = global_position.lerp(_tgt_pos, a)
@@ -341,3 +343,33 @@ func _update_stream(on: bool) -> void:
 		if on:
 			mi.global_position = pts[i] + Vector3(sin(i * 3.1 + jit * 90.0), 0, cos(i * 2.3 + jit * 70.0)) * 0.06
 			mi.scale = Vector3.ONE * (0.6 + i * 0.07)
+
+
+# ------------------------------------------------------------------ sound (client-side, from motion)
+var _snd_pos := Vector3.INF
+var _snd_v := Vector3.ZERO
+var _snd_cd := 0.0
+
+
+## Hears its own bumps: a sudden slowdown is a hit. Works for real bodies and network puppets alike.
+func _sound_tick(dt: float, min_dv: float, body_mass: float) -> Vector3:
+	if Audio.i == null:
+		return Vector3.ZERO
+	var p := global_position
+	if _snd_pos == Vector3.INF:
+		_snd_pos = p
+		return Vector3.ZERO
+	var step := p - _snd_pos
+	_snd_pos = p
+	if step.length() > 3.0:   # teleported (respawn), not a hit
+		_snd_v = Vector3.ZERO
+		return Vector3.ZERO
+	var v := step / maxf(dt, 0.0001)
+	var prev := _snd_v
+	_snd_v = v
+	_snd_cd -= dt
+	var dv := (v - prev).length()
+	if v.length() < prev.length() - 2.0 and dv > min_dv and _snd_cd <= 0.0:
+		_snd_cd = 0.15
+		Audio.impact(p, dv, body_mass)
+	return v - prev

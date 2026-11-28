@@ -7,6 +7,7 @@ const CFG := "user://settings.cfg"
 const BrowserScript = preload("res://scripts/browser.gd")
 const BackdropScript = preload("res://scripts/ui/backdrop.gd")
 const UI = preload("res://scripts/ui/theme.gd")
+const Audio = preload("res://scripts/audio.gd")
 const REFRESH := 5.0
 
 var name_e: LineEdit
@@ -28,6 +29,7 @@ var _test := ""   # --menu-test=ADDR: headless check that drives the menu from c
 var _logo: Control
 var _sticker: Control
 var _t := 0.0
+var _sound_panel: Control
 
 
 func _ready() -> void:
@@ -175,11 +177,20 @@ func _ready() -> void:
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(sp2)
+	var snd_b := Button.new()
+	snd_b.text = "Sound"
+	UI.paint(snd_b, UI.PAPER, UI.INK, 15)
+	snd_b.pressed.connect(func(): _sound_panel.visible = not _sound_panel.visible)
+	h.add_child(snd_b)
 	var quit := Button.new()
 	quit.text = "Quit"
 	UI.paint(quit, UI.PAPER, UI.INK, 15)
 	quit.pressed.connect(func(): get_tree().quit())
 	h.add_child(quit)
+
+	_sound_panel = _make_sound_panel()
+	v.add_child(_sound_panel)
+	v.move_child(_sound_panel, v.get_child_count() - 2)
 
 	var ver := Label.new()
 	ver.text = "content %s" % Boot.content_version()
@@ -213,6 +224,8 @@ func _ready() -> void:
 		if a.begins_with("--menu-test="):
 			_test = a.substr(12)
 			addr_e.text = _test
+	_wire_sounds(self)
+	Audio.music("menu")
 	if OS.get_cmdline_user_args().has("--menu-preview"):
 		# Design check: sample lobbies, no network.
 		addr_e.text = "smuckodome.example.com"
@@ -228,6 +241,48 @@ func _ready() -> void:
 	else:
 		set_status("Type the server address your friend gave you, then Refresh.")
 		addr_e.grab_focus()
+
+
+## Click and hover sounds on every button (lobby cards get rebuilt, so this runs again for new ones).
+func _wire_sounds(root: Node) -> void:
+	for b in root.find_children("*", "BaseButton", true, false):
+		if not b.has_meta("snd"):
+			b.set_meta("snd", true)
+			b.pressed.connect(func(): Audio.ui("click"))
+			b.mouse_entered.connect(func():
+				if not b.disabled:
+					Audio.ui("hover", 0.5))
+
+
+func _make_sound_panel() -> Control:
+	var p := PanelContainer.new()
+	var ps := UI.box(UI.PAPER, 14, 3, 0)
+	ps.content_margin_left = 14
+	ps.content_margin_right = 14
+	ps.content_margin_top = 8
+	ps.content_margin_bottom = 8
+	p.add_theme_stylebox_override("panel", ps)
+	p.visible = false
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 14)
+	p.add_child(g)
+	for spec in [["Effects", "SFX"], ["Interface", "UI"], ["Music", "Music"]]:
+		g.add_child(_caption(spec[0].to_upper(), 13))
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = Audio.get_volume(spec[1])
+		sl.custom_minimum_size = Vector2(260, 24)
+		sl.size_flags_horizontal = SIZE_EXPAND_FILL
+		var bus: String = spec[1]
+		sl.value_changed.connect(func(val):
+			Audio.set_volume(bus, val)
+			if bus != "Music":
+				Audio.ui("click", 1.0))
+		g.add_child(sl)
+	return p
 
 
 func _make_logo(holder: Control) -> void:
@@ -417,6 +472,7 @@ func _on_rooms(r: Array) -> void:
 		_empty_state("No lobbies yet. Start one below!")
 	for room in r:
 		list_box.add_child(_lobby_card(room))
+	_wire_sounds(list_box)
 	if _test != "":
 		Net.log_line("[menu] %d lobbies listed" % r.size())
 		if not r.is_empty():

@@ -5,6 +5,7 @@ extends Node
 
 const HudScript = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/fx.gd")
+const Audio = preload("res://scripts/audio.gd")
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
 	"prop": preload("res://scripts/entities/prop.gd"),
@@ -131,6 +132,9 @@ func _c_load_mode(id: String) -> void:
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
+	Audio.music("lobby" if id == "lobby" else "round")
+	if id != "lobby":
+		Audio.ui("round_start")
 	if hud:
 		hud.show_results("")
 	if cam:
@@ -536,6 +540,7 @@ func on_splat(prop, body) -> void:
 func fx(kind: String, pos: Vector3, size := 1.0) -> void:
 	if not Net.dedicated and mode:
 		Fx.spawn(mode, kind, pos, size)
+		Audio.at(kind, pos, size)
 	_bcast("_c_fx", [kind, pos, size])
 
 
@@ -543,6 +548,7 @@ func fx(kind: String, pos: Vector3, size := 1.0) -> void:
 func _c_fx(kind: String, pos: Vector3, size: float) -> void:
 	if mode:
 		Fx.spawn(mode, kind, pos, size)
+		Audio.at(kind, pos, size)
 
 
 # ------------------------------------------------------------------ messaging

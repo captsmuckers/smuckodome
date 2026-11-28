@@ -28,11 +28,23 @@ func _init() -> void:
 		printerr("Can't write ", out)
 		quit(1)
 		return
+	# Exported games remap scripts/scenes to the copies compiled into the .exe (x.gd.remap -> .gdc).
+	# Ship our own remaps pointing at the new sources, or old .exes would keep running their old code.
+	var remap_dir := OS.get_cache_dir().path_join("sd_remaps")
+	DirAccess.make_dir_recursive_absolute(remap_dir)
+	var n_remap := 0
 	for path in files:
 		pk.add_file(path, ProjectSettings.globalize_path(path))
+		if path.ends_with(".gd") or path.ends_with(".tscn") or path.ends_with(".tres"):
+			var tmp_r := remap_dir.path_join("r%d.remap" % n_remap)
+			var rf := FileAccess.open(tmp_r, FileAccess.WRITE)
+			rf.store_string("[remap]\n\npath=\"%s\"\n" % path)
+			rf.close()
+			pk.add_file(path + ".remap", tmp_r)
+			n_remap += 1
 	pk.add_file("res://version.txt", tmp)
 	pk.flush()
-	print("Packed %d files into %s (version %s)" % [files.size() + 1, out, version])
+	print("Packed %d files (+%d remaps) into %s (version %s)" % [files.size() + 1, n_remap, out, version])
 	quit()
 
 
@@ -45,5 +57,5 @@ func _walk(dir: String, out: Array) -> void:
 		if not (dir == "res://" and SKIP_DIRS.has(sub)):   # top-level only (scripts/server is game code)
 			_walk(dir.path_join(sub), out)
 	for fn in d.get_files():
-		if fn.ends_with(".gd") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
+		if fn.ends_with(".ogg") or fn.ends_with(".gd") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
 			out.append(dir.path_join(fn))

@@ -23,6 +23,7 @@ const MenuScript = preload("res://scripts/ui/menu.gd")
 const DirectoryScript = preload("res://scripts/directory.gd")
 const BrowserScript = preload("res://scripts/browser.gd")
 const ServerPanel = preload("res://scripts/server/panel.gd")
+const AudioScript = preload("res://scripts/audio.gd")
 
 var menu: Control = null
 var game: Node = null
@@ -31,6 +32,9 @@ var opts := {}
 
 func _ready() -> void:
 	Controls.setup()
+	var snd := AudioScript.new()
+	snd.name = "Audio"
+	add_child(snd)
 	opts = _parse_args()
 	Net.connected.connect(_on_connected)
 	Net.failed.connect(_on_failed)
@@ -48,6 +52,15 @@ func _ready() -> void:
 		add_child(ServerPanel.new())
 		if opts.has("screenshot"):
 			_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
+		return
+	if opts.has("audio-check"):   # which sounds this build can load
+		var d := DirAccess.open("res://audio")
+		var line := ""
+		if d != null:
+			for ev in d.get_directories():
+				line += "%s=%d " % [ev, AudioScript.load_event(ev).size()]
+		print("AUDIO " + line)
+		get_tree().quit()
 		return
 	if opts.has("directory"):
 		var d := DirectoryScript.new()

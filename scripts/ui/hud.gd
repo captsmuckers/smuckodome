@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Audio = preload("res://scripts/audio.gd")
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
 
 var _title: Label
@@ -76,6 +77,7 @@ func set_hud(h: Dictionary) -> void:
 
 
 func announce(text: String, big := false) -> void:
+	Audio.ui("announce_big" if big else "announce", 0.9)
 	_ann.text = text
 	_ann.add_theme_font_size_override("font_size", 52 if big else 32)
 	_ann.modulate.a = 1.0
@@ -83,6 +85,10 @@ func announce(text: String, big := false) -> void:
 
 
 func show_results(text: String) -> void:
+	if text != "" and not _results.visible:
+		Audio.ui("results")
+		Audio.ui("jingle", 0.8)
+		Audio.music("")
 	_results.visible = text != ""
 	_results_l.text = text
 
