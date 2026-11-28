@@ -686,7 +686,7 @@ func _update_prompt() -> void:
 		if game.mode and game.mode.has_method("drive_prompt_for"):
 			var dp: String = game.mode.drive_prompt_for(self)   # a mode can own the driving prompt (kart race)
 			if dp != "":
-				parts = [hud._fill(dp).replace("{sprint}", hud.key_of("sprint")).replace("{brake}", hud.key_of("brake"))]
+				parts = [hud._fill(dp)]
 	elif net_flags & 1:
 		parts = ["%s Throw (aim with the camera)" % k.call("slap")]
 		if game.mode and game.mode.allow_tape:

@@ -1160,7 +1160,7 @@ func drive_prompt_for(_p) -> String:
 	if _me.fin:
 		return "%s   FINISHED! Victory lap: enjoy the neighbourhood" % _ord(int(_me.pos))
 	if _me.state == "grid":
-		return head + "   [RT / W] gas when it says GO   Hold [{sprint}] + steer to drift"
+		return head + "   {drive}: floor it on GO   Hold [{sprint}] + turn to drift"
 	var parts: Array = [head]
 	var it: String = _me.item
 	if it != "":
