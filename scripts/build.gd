@@ -180,13 +180,21 @@ render_mode unshaded, cull_front, depth_draw_opaque, shadows_disabled;
 
 uniform vec4 ink : source_color = vec4(0.2, 0.13, 0.11, 1.0);
 uniform float width = 0.0035;
+// Half size of a box (or cylinder) in its own space. When the camera is inside it, this pass would show
+// the inside of the hull as a solid wall of ink, so the outline is dropped (zero = not a box).
+instance uniform vec3 half_ext = vec3(0.0);
 
 void vertex() {
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
-	float d = clamp(length(CAMERA_POSITION_WORLD - wp), 2.0, 45.0);
-	wp += wn * width * d;
-	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
+	vec3 cl = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	if (half_ext.x > 0.0 && all(lessThan(abs(cl), half_ext + vec3(0.3)))) {
+		POSITION = vec4(0.0, 0.0, 2.0, 1.0);   // outside the clip volume: nothing drawn
+	} else {
+		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+		float d = clamp(length(CAMERA_POSITION_WORLD - wp), 2.0, 45.0);
+		wp += wn * width * d;
+		POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
+	}
 }
 
 void fragment() {
@@ -231,10 +239,12 @@ static func outline_mat() -> ShaderMaterial:
 
 
 ## Puts the outline on a mesh (skipped for huge things like ground slabs, and in other styles).
-static func ink(mi: GeometryInstance3D, size := 0.0) -> void:
+static func ink(mi: GeometryInstance3D, size := 0.0, half_ext := Vector3.ZERO) -> void:
 	_style()
 	if outlines and size < 16.0:
 		mi.material_overlay = outline_mat()
+		if half_ext != Vector3.ZERO:
+			mi.set_instance_shader_parameter("half_ext", half_ext)
 
 
 ## Clear water with drifting ripples (for see-through blue boxes/cylinders).
@@ -380,7 +390,7 @@ static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, rot_deg
 		mi.mesh = bm
 		mi.material_override = surface_mat(color) if size.y < 1.0 else mat(color)
 		if color.a > 0.99 and size.y > 0.08:
-			ink(mi, maxf(size.x, size.z))
+			ink(mi, maxf(size.x, size.z), size * 0.5)
 		root.add_child(mi)
 		if color.a > 0.99 and Color(color, 1.0).is_equal_approx(_EXACT[1][0]):
 			_road_lines(root, size)
@@ -412,7 +422,7 @@ static func cyl(parent: Node, radius: float, height: float, pos: Vector3, color:
 		mi.mesh = cm
 		mi.material_override = surface_mat(color) if height < 1.0 else mat(color)
 		if color.a > 0.99 and height > 0.08:
-			ink(mi, radius * 2.0)
+			ink(mi, radius * 2.0, Vector3(radius, height * 0.5, radius))
 		root.add_child(mi)
 	root.position = pos
 	root.rotation_degrees = rot_deg

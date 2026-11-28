@@ -149,6 +149,8 @@ static func setup(parent: Node) -> void:
 
 
 static func apply_quality(tree: SceneTree) -> void:
+	# Outlines cost draw calls: off on Low (takes effect when the next level is built).
+	preload("res://scripts/build.gd").outlines = quality() != "low"
 	if tree == null:
 		return
 	var q := quality()
