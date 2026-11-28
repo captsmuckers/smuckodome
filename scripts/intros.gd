@@ -38,7 +38,7 @@ const CARDS := {
 		"how": [
 			"Hold {grab} to pick up a bomb, {slap} throws it where the camera aims. Look up to lob farther. Long lobs = SWISH bonus.",
 			"Hot hands: after 2 s it burns, so throw or pass. STICKY bombs ride your head: bump a friend or cannonball into the pool.",
-			"Splitters burst into 3, balloon bombs float (jump + grab), the MEGA bomb needs two. Blasts near guests and the house hurt most.",
+			"Splitters burst into 3, balloon bombs float ({jump} + {grab}), the MEGA bomb needs two. Blasts near guests and the house hurt most.",
 		],
 		"tip": "The guests are NOT helping. The kid steals bombs (tag them), Uncle Rick dances into you, the Clown throws pies, Aunt Deb hugs.",
 		"team": "Co-op",
