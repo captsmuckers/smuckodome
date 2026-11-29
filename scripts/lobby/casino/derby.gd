@@ -278,7 +278,7 @@ func tick(dt: float) -> void:
 	_refresh -= dt
 	if _dirty or _refresh <= 0.0:
 		_dirty = false
-		_refresh = 1.0
+		_refresh = 3.0   # (a slow refresh; joiners get on_join)
 		bcast("_c_state", [_state()])
 
 

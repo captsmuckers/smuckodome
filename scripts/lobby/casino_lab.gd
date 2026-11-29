@@ -58,7 +58,7 @@ func tick(dt: float) -> void:
 
 
 func _limit() -> float:
-	return 9999.0 if Net.lab == "casino_show" else (1500.0 if Net.lab == "casino_dice" else 90.0)
+	return 9999.0 if Net.lab == "casino_show" else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else 90.0)
 
 
 ## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
@@ -768,3 +768,183 @@ func _casino_games() -> void:
 		var rt: Dictionary = D.lab_rtp(20000)
 		m["derby_rtp"] = rt
 		_report(ok and bool(rt.ok))
+
+
+# ------------------------------------------------------------------ casino_spectacle (peg drop, pachinko, blackjack for real)
+
+var _sp := {}
+
+
+func _casino_spectacle() -> void:
+	var P = casino.tables.pegdrop
+	var K = casino.tables.pachinko
+	var B = casino.tables.blackjack
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 2000
+		w.earned = 10
+		mode.respawn(me, P.pad_pos() + Vector3(0, 1.0, 0))
+		_sp = {"st": "peg", "t": 0.0}
+		return
+	if t < 0.5:
+		return
+	_sp.t = float(_sp.t) + 1.0 / 60.0
+	match str(_sp.st):
+		"peg":
+			if _sp.t < 0.1:
+				press(8)
+			elif _sp.t > 0.3 and not _sp.has("riding"):
+				_sp["riding"] = P.riders.has(1)
+				_sp["top_y"] = me.global_position.y
+			elif _sp.has("riding") and not P.riders.has(1):
+				var slot: int = P.st.slots.find(1)
+				m["peg_riding"] = _sp.riding
+				m["peg_top_y"] = _sp.top_y
+				m["peg_slot"] = slot
+				m["peg_ride_s"] = _sp.t
+				m["peg_paid_right"] = slot >= 0 and casino.chips_of(1) == 2000 - 50 + 50 * int(P.PAYS[slot])
+				m["peg_out"] = not P.riders.has(1) and me.knocked < 0.5
+				w.chips = 1000
+				mode.respawn(me, K.spot(0) + Vector3(0, 1.0, 0))
+				_sp.st = "pach"
+				_sp.t = 0.0
+			elif _sp.t > 45.0:
+				m["peg_stuck"] = true
+				_report(false)
+		"pach":
+			if _sp.t < 0.05:
+				press(8)   # sit
+			elif _sp.t > 0.3 and _sp.t < 5.3:
+				press(2)   # hold to fire
+			elif _sp.t > 5.6 and _sp.t < 5.65 and not m.has("pach_seated"):
+				m["pach_seated"] = casino.seat_of(me) == ["pachinko", 0]
+				m["pach_balls"] = K.st.balls
+				m["pach_chips_ok"] = casino.chips_of(1) == 1000 - K.st.balls + 5 * K.st.tulips + 15 * K.st.fever_catches
+				press(8)   # stand up
+			elif _sp.t > 6.0:
+				w.chips = 1000
+				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
+				_sp.st = "bj"
+				_sp.t = 0.0
+		"bj":
+			if _sp.t < 0.05:
+				press(8)   # sit
+			elif _sp.t > 0.3 and _sp.t < 0.35 and not m.has("bj_seated"):
+				m["bj_seated"] = casino.seat_of(me) == ["blackjack", 2]
+				press(1)   # lock in 25
+			elif _sp.t > 0.6 and not _sp.has("dealt"):
+				if _sp.t > 20.0:
+					m["bj_stuck"] = B.phase
+					_report(false)
+				if B.phase == "play":
+					_sp["dealt"] = true
+					m["bj_hole_hidden"] = int(B._state().dealer[1]) == -1
+					m["bj_bet"] = casino.held_on("blackjack", 1)
+			elif _sp.has("dealt") and not _sp.has("stood") and _sp.t > 1.5:
+				press(4)   # stand
+				_sp["stood"] = true
+				_sp["cards"] = B.hands[2].cards.duplicate() if B.hands.has(2) else []
+			elif _sp.has("stood") and B.phase == "show" and not _sp.has("paid"):
+				_sp["paid"] = true
+				var pay: int = B.Rules.payout(_sp.cards, false, 25, B.dealer)
+				m["bj_paid_right"] = casino.chips_of(1) == 1000 - 25 + pay
+				m["bj_leaks"] = B.leaks
+				m["bj_states"] = B.sent_states
+				var ok: bool = m.peg_riding and m.peg_top_y > 7.0 and m.peg_paid_right and m.peg_out and m.pach_seated and m.pach_balls >= 7 \
+					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_leaks == 0 and m.bj_states > 3
+				_report(ok)
+			elif _sp.t > 40.0:
+				m["bj_stuck"] = B.phase
+				_report(false)
+
+
+# ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)
+
+const LOAD_TIME := 300.0
+var _ld := {}
+
+
+func _casino_load() -> void:
+	if at(0.3):
+		Engine.time_scale = 1.0
+		casino.count_bytes = true
+		_ld = {"bots": [], "t": 0.0, "ent0": game.entities.size(), "max_ent": 0, "max_casino_ent": 0, "saves0": casino.stats.saves, "peg_stuck": 0}
+		mode.respawn(me, L.at(Vector3(0, 1.0, 4.4)))
+		for k in 12:
+			var pid := 910 + k
+			var b = game.spawn("player", L.at(Vector3(-4 + k * 0.6, 1.0, 3.5)), {"peer": pid, "name": "Bot%d" % k, "color": Color.from_hsv(k / 12.0, 0.6, 0.9)})
+			_ld.bots.append(pid)
+			casino.wallet(pid).chips = 100000
+		return
+	if t < 0.5:
+		return
+	_ld.t = float(_ld.t) + 1.0 / 60.0
+	var S = casino.tables.slots
+	var K = casino.tables.pachinko
+	var P = casino.tables.pegdrop
+	var R = casino.tables.roulette
+	for k in 12:
+		var pid: int = _ld.bots[k]
+		var b = game.players_by_peer.get(pid)
+		if b == null:
+			continue
+		var bt := 0
+		var phase := fmod(float(_ld.t) + k * 0.37, 2.0)
+		match k:
+			0, 1, 2, 3:   # slots on repeat
+				if casino.seat_of(b).is_empty():
+					mode.respawn(b, L.stool_pos(k) + Vector3(0.3, 1.0, 0))
+					bt = 8 if phase < 0.1 else 0
+				else:
+					bt = 4 if phase < 0.1 else 0
+			4, 5, 6:      # pachinko on auto-fire
+				if casino.seat_of(b).is_empty():
+					mode.respawn(b, K.spot(k - 4) + Vector3(0, 1.0, 0))
+					bt = 8 if phase < 0.1 else 0
+				else:
+					bt = 2
+			7, 8, 9:      # the peg drop
+				if not P.riders.has(pid) and not P.on_pad(b.global_position):
+					mode.respawn(b, P.pad_pos() + Vector3(-2.0 + (k - 7) * 2.0, 1.0, 0))
+				bt = 8 if not P.riders.has(pid) and phase < 0.1 else 0
+			10:           # roulette mat
+				if R.square_at(b.global_position.x - L.C.x, b.global_position.z - L.C.z) == "":
+					mode.respawn(b, L.at(Vector3(-3.0 + randf() * 6.0, 1.0, randf_range(-0.8, 2.8))))
+				bt = 8 if phase < 0.05 else 0
+			11:           # the bar: drinks
+				if b.global_position.distance_to(L.at(Vector3(L.PATRON_X, 0, L.order_z(0)))) > 2.0:
+					mode.respawn(b, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
+				bt = 8 if phase < 0.05 else 0
+		game.inputs[pid] = {"m": Vector2.ZERO, "b": bt}
+	var ce := 0
+	for e in game.entities.values():
+		if is_instance_valid(e) and str(e.get_meta("zone", "")) == "casino" and not e.has_meta("is_player"):
+			ce += 1
+	_ld.max_ent = maxi(int(_ld.max_ent), game.entities.size())
+	_ld.max_casino_ent = maxi(int(_ld.max_casino_ent), ce)
+	for e in game.entities.values():   # snapshot records for casino props that moved (36 B each, 30 Hz)
+		if is_instance_valid(e) and str(e.get_meta("zone", "")) == "casino" and not e.has_meta("is_player") and e.linear_velocity.length() > 0.01:
+			casino.sent_bytes += 18
+	for pid in P.riders:
+		if float(P.riders[pid].t) > 41.0:
+			_ld.peg_stuck = int(_ld.peg_stuck) + 1
+	if float(_ld.t) >= LOAD_TIME:
+		var players: int = mode.players().size()
+		m["sim_seconds"] = LOAD_TIME
+		m["players"] = players
+		m["casino_entities_max"] = _ld.max_casino_ent
+		m["entities_max"] = _ld.max_ent
+		m["rpc_bytes_per_player_s"] = snappedf(float(casino.sent_bytes) / LOAD_TIME, 1.0)
+		m["bytes_by_rpc"] = casino.by_method
+		m["wallet_writes_per_s"] = snappedf(float(casino.stats.saves - int(_ld.saves0)) / LOAD_TIME, 0.01)
+		m["slot_spins"] = S.st.spins
+		m["pachinko_balls"] = K.st.balls
+		m["peg_drops"] = P.st.drops
+		m["peg_boots"] = P.st.boots
+		m["peg_max_ride_s"] = P.st.max_ride
+		m["peg_stuck"] = _ld.peg_stuck
+		m["roulette_spins"] = R.st.spins
+		m["served"] = casino.bar.st.served
+		var ok: bool = int(_ld.max_casino_ent) <= 8 and float(m.rpc_bytes_per_player_s) < 8192.0 and int(_ld.peg_stuck) == 0 \
+			and S.st.spins > 100 and K.st.balls > 500 and P.st.drops > 10 and float(m.wallet_writes_per_s) < 3.0
+		_report(ok)

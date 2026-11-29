@@ -87,11 +87,11 @@ static func stop_angle(a0: float, w0: float) -> float:
 
 
 static func pad_pos(i: int) -> Vector3:
-	return L.at(Vector3(12.55, 0, L.SPIN.z - 2.9 + i * 0.8))
+	return L.at(Vector3(12.55, 0, L.SPIN.z - 2.1 + i * 0.8))
 
 
 static func spin_spot() -> Vector3:
-	return L.at(Vector3(13.9, 0, L.SPIN.z - 2.9))
+	return L.at(Vector3(13.9, 0, L.SPIN.z + 2.5))
 
 
 func pad_at(pos: Vector3) -> int:
@@ -222,7 +222,7 @@ func tick(dt: float) -> void:
 	_refresh -= dt
 	if _dirty or _refresh <= 0.0:
 		_dirty = false
-		_refresh = 1.0
+		_refresh = 3.0   # (a slow refresh; joiners get on_join)
 		bcast("_c_state", [_state()])
 
 

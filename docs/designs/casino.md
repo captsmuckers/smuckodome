@@ -1,6 +1,6 @@
 # SMUCKO'S: the basement casino (design only)
 
-Status: design for review. Nothing is built. Written 2026-11-28 against master `be04359`, the
+Status: built through M4 (2026-11-29; see DESIGN.md, lobby section, for what shipped and where it differs). Written 2026-11-28 against master `be04359`, the
 `claude/lobby-toys` worktree (`scripts/lobby/yard.gd` layout) and the voice-effects work in progress
 (`scripts/voice.gd` in the text+voice worktree: `EFFECTS`, `mode.voice_fx(pid)`, range boosts, `echo_zone()`).
 

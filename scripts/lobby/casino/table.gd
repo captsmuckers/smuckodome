@@ -51,6 +51,21 @@ func on_stand(_pid: int, _idx: int) -> void:
 
 # ------------------------------------------------------------------ helpers
 
+## (casino_load counts what the casino sends: every bcast reaches every client.)
+func bcast(method: String, args: Array) -> void:
+	if casino != null and casino.count_bytes:
+		var n := var_to_bytes(args).size() + 12
+		casino.sent_bytes += n
+		casino.by_method[id + "." + method] = int(casino.by_method.get(id + "." + method, 0)) + n
+	super(method, args)
+
+
+func to_peer(pid: int, method: String, args: Array) -> void:
+	if casino != null and casino.count_bytes:
+		casino.sent_bytes += (var_to_bytes(args).size() + 12) / maxi(1, mode.players().size())
+	super(pid, method, args)
+
+
 func pressed(pid: int) -> int:
 	return casino.pressed_of(pid)
 

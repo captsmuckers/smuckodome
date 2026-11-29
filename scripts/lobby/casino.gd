@@ -21,6 +21,10 @@ const TABLES := [
 	["Craps", "res://scripts/lobby/casino/craps.gd"],
 	["Spin", "res://scripts/lobby/casino/wheel.gd"],
 	["Derby", "res://scripts/lobby/casino/derby.gd"],
+	["Pachinko", "res://scripts/lobby/casino/pachinko.gd"],
+	["PegDrop", "res://scripts/lobby/casino/pegdrop.gd"],
+	["Blackjack", "res://scripts/lobby/casino/blackjack.gd"],
+	["Stage", "res://scripts/lobby/casino/stage.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -48,6 +52,10 @@ var _board_sent := ""
 var _sync_t := 0.0
 var _sent := {}
 var _night_t := 0.0
+
+var count_bytes := false      # labs: tally what goes out (casino_load)
+var sent_bytes := 0
+var by_method := {}
 
 # client
 var me := {}                   # my own casino state from the server: chips, in, seat, buzz...
@@ -174,8 +182,8 @@ func _flush_all() -> void:
 
 
 func night_row(pid: int) -> Dictionary:
-	if wallet(pid).is_empty():
-		return {}
+	if wallet(pid).is_empty() or (not Net._wallets.has(pid) and Net.lab == ""):
+		return {}   # (smoke-test bots' lab chips never reach the real board)
 	return Chips.row(night, _key_of(pid), mode.pname_of(pid))
 
 
@@ -205,7 +213,7 @@ func try_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 
 
 func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
-	var sec := Time.get_ticks_msec() / 1000
+	var sec := int(_clock)   # (game time: labs run faster than real time)
 	var rt: Array = _rate.get(pid, [-1, 0])
 	if int(rt[0]) != sec:
 		rt = [sec, 0]
@@ -405,7 +413,7 @@ static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(12.55, 1, -8.0), Vector3(13.9, 1, -9.0), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6)]
+	Vector3(12.55, 1, -7.0), Vector3(13.9, 1, -3.9), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6)]
 
 
 func _smoke_tick(dt: float) -> void:
@@ -435,7 +443,11 @@ func _smoke_tick(dt: float) -> void:
 			w["chips"] = 1000
 
 
+var _clock := 0.0
+
+
 func tick(dt: float) -> void:
+	_clock += dt
 	if SMOKE:
 		_smoke_tick(dt)
 	_callout_t = maxf(0.0, _callout_t - dt)
@@ -682,6 +694,8 @@ func _sync(dt: float) -> void:
 				d.merge(t.my_state(p), true)
 		if _sent.get(pid, {}) != d:
 			_sent[pid] = d
+			if count_bytes:
+				sent_bytes += (var_to_bytes([d]).size() + 12) / maxi(1, mode.players().size())
 			to_peer(pid, "_c_me", [d])
 
 

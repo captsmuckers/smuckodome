@@ -259,7 +259,7 @@ func tick(dt: float) -> void:
 	if (_dirty and _send_t <= 0.0) or _refresh_t <= 0.0:
 		_dirty = false
 		_send_t = 0.15
-		_refresh_t = 1.0
+		_refresh_t = 3.0
 		bcast("_c_state", [_state()])
 
 

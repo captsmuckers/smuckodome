@@ -125,7 +125,7 @@ static func coaster_z(i: int) -> float:
 ## same origin (feet on the floor, facing the way the placeholder faces), and the game's gameplay parts
 ## (reels, buttons, mats, seats) are all offsets from that origin, so nothing else changes.
 const MODELS := {"slot_machine": "", "roulette_wheel": "", "craps_table": "", "big_spin": "", "pachinko": "",
-	"blackjack_table": "", "bar_counter": "", "prize_cage": ""}
+	"blackjack_table": "", "peg_drop": "", "bar_counter": "", "prize_cage": ""}
 
 
 ## The visual for one machine at xf (client only; null on the dedicated server). placeholder(root) builds the
@@ -419,4 +419,5 @@ static func _corners(m: Node3D) -> void:
 	# The cast that stands around (more in each game's file)
 	npc(m, "character-male-e", c + RICK, 160.0)
 	npc(m, "character-female-f", c + BJ + Vector3(0, 0, -BJ_R - 0.5), 0.0)
+	Build.hint(m, "GRANDMA", c + BJ + Vector3(0, 2.1, -BJ_R - 0.5), 18, Color(1, 0.85, 0.7), 6.0)
 	Build.hint(m, "UNCLE RICK", c + RICK + Vector3(0, 2.1, 0), 18, Color(1, 0.85, 0.7), 6.0)
