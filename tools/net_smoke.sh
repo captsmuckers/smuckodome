@@ -3,6 +3,7 @@
 # and every SCRIPT ERROR from the server or any client is reported. Catches client-side bugs the
 # single-process labs miss (prompts, HUD, puppets, RPCs).
 #   LAB_PORT=7799 [BOTS=3] tools/net_smoke.sh [seconds] [mode ...]   (no modes = every built-in mode and add-on game)
+# Extra server args (e.g. SERVER_ARGS=--pb-map=mall) go in SERVER_ARGS.
 cd "$(dirname "$0")/.."
 SECS="${1:-50}"; shift 2>/dev/null
 PORT="${LAB_PORT:-7799}"
@@ -12,7 +13,7 @@ BOTS="${BOTS:-3}"
 MODES="${@:-lobby moving elevator fire bridge hottub tug siege kart paintball lunch ltw tltw $(ls games | grep -v "^_")}"
 fail=0
 for m in $MODES; do
-  timeout $((SECS + 15)) godot --headless --path . -- --server --port="$PORT" --mode="$m" --short > "$OUT/$m.server.txt" 2>&1 &
+  timeout $((SECS + 15)) godot --headless --path . -- --server --port="$PORT" --mode="$m" --short $SERVER_ARGS > "$OUT/$m.server.txt" 2>&1 &
   sp=$!
   sleep 3
   for k in $(seq 1 "$BOTS"); do

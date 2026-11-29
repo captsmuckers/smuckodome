@@ -480,6 +480,8 @@ func _draw_board(vs: Vector2, pb: Array) -> void:
 	var h := 70.0 + n * 30.0
 	var r := Rect2(vs.x * 0.5 - colw - 10, vs.y * 0.5 - h * 0.5 - 20, colw * 2 + 20, h)
 	_panel(r, Color(0.06, 0.05, 0.1, 0.86), 14)
+	if m.map != null:
+		_text(Vector2(r.position.x, r.position.y - 10), m.map.name, 18, Color(1, 0.92, 0.6), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	var heads := ["OUTS", "DOWNS", "HITS", "DMG"]
 	for t in 2:
 		var x0 := r.position.x + 10 + t * (colw + 10) - (0 if t == 0 else 10)

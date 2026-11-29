@@ -172,11 +172,11 @@ const CARDS := {
 		"team": "Free-for-all",
 	},
 	"paintball": {
-		"goal": "Red vs Blue backyard paintball. 100 paint health: a few hits and you're out. Best of 3 rounds.",
+		"goal": "Red vs Blue paintball, a new map every match: the backyard, the cul-de-sac, the park, the building site, the mall lot. 100 paint health: a few hits and you're out. Best of 3 rounds.",
 		"how": [
 			"{grab} fires where the crosshair points, {slap} aims down the sights (zoom, tighter, slower). The crosshair opens up when you move or fire and goes red over an enemy.",
 			"{reload} reloads (or it does it itself when you run dry). Refill paint at your base bucket or a paint jug. SLUGGER and SPLATTER pickups swap your marker.",
-			"{crouch} crouches (steadier aim); crouch while sprinting to slide, jump mid-slide to dive. Paint health comes back after a few quiet seconds; the kiddie pool washes it off faster.",
+			"{crouch} crouches (steadier aim); crouch while sprinting to slide, jump mid-slide to dive. Paint health comes back after a few quiet seconds; the kiddie pool (or the duck pond) washes it off faster.",
 			"Every round something goes wrong: sprinklers, a paint-stealing dog, a leaf blower, a robo-mower, a storm, supply drops.",
 		],
 		"tip": "Out? Lob water balloons from the deck ({grab}, then {slap}): they heal your teammates and flatten the enemy. Hold {scores} for the scoreboard.",
