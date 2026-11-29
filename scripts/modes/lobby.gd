@@ -776,10 +776,12 @@ func hud() -> Dictionary:
 	return {
 		"title": "LOBBY",
 		"timer": -1.0,
-		"lines": ["Press {vote} to vote for the next game",
-			"%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
-			VoteMenu.tally_text(by_game),   # "Elevator of Doom 3 · Cul-de-Sac Cup 2"
-			("Host: %s (can press Start now in the vote menu)" % Net.host_name()) if Net.host_name() != "" and total > 1 else ""],
+		# (2026-11-29: one chip row in the corner instead of three lines of text; the HUD adds a HOST tag
+		# for the host, who can press Start in the vote menu)
+		"chips": "{vote} vote   %d/%d voted%s" % [voted, total, ("   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
+		"host_tag": Net.host_name() != "" and total > 1,
+		"lines": [VoteMenu.tally_text(by_game)],   # "Elevator of Doom 3 · Cul-de-Sac Cup 2"
+		"voted": "%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
 		"center": center,
 		"votes": by_game,
 	}
