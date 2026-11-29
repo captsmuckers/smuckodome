@@ -64,9 +64,13 @@ Published: **v0.9.1** (Big Rick, five game-bug fixes). Merged after it, unpublis
 - Hot Tub Rally and Hose Down **parked** (`lobby.PARKED`); release builds default to borderless fullscreen.
 - Full test run on all of this: see the last commits / rerun step 6 above.
 
-## Still running on the PC when this was written
-Agents building **Deadline** (zombies, `games/deadline/`) and **Critter Court** (`games/critter_court/`). When they
-finish, the PC session merges them and copies the repo over again (or hands you the branches); you'll be told.
+## Merged at the end of the PC session (not yet fully tested together)
+- **Deadline** (co-op zombie office shift; vote picture taken). Owner should check difficulty and ~13-15 min length.
+- **Critter Court**: built through M4, playable with bots, but NOT cleanly ready: `critter_match_2` (2 v 2) fails
+  about 1 run in 10 (one round ended after 1.1 s; the lab's average also stops at the first failing round), and it
+  has no `level.png` yet (take it with `xvfb-run -a tools/check_game.sh critter_court`). Last commit is WIP.
+- **First job on the VM:** run the full `tools/all_tests.sh` + `net_smoke.sh` on master (the PC's last full run
+  was cut short by the handoff), fix what fails, take Critter Court's picture.
 
 ## Next work (in order), details in `docs/briefs/ROADMAP_feel_and_net.md`
 1. **Champion crown**: the Hall of Fame (party ledger) leader wears a gold crown (earned only, not in the shop)
