@@ -186,10 +186,11 @@ func _fill() -> void:
 		first = none
 		for id in Cosmetics.in_slot(tab):
 			var owned: bool = w.owned.has(id)
-			var sub := "WEARING" if worn == id else ("OWNED" if owned else "$%d" % Cosmetics.price(id))
+			var prize := Cosmetics.currency(id) == "chips"   # casino prize counter items: bought with chips there
+			var sub := "WEARING" if worn == id else ("OWNED" if owned else ("Prize counter only" if prize else "$%d" % Cosmetics.price(id)))
 			var bg := UI.YELLOW if worn == id else (UI.ORANGE.lightened(0.4) if id == preview else (UI.GREEN.lightened(0.55) if owned else UI.PAPER))
 			var b := _button(Cosmetics.ITEMS[id].name, sub, bg)
-			if not owned and int(w.coins) < Cosmetics.price(id):
+			if not owned and (prize or int(w.coins) < Cosmetics.price(id)):
 				b.modulate = Color(1, 1, 1, 0.7)
 			b.pressed.connect(_on_item.bind(id))
 			if id == worn or id == preview:
@@ -242,6 +243,11 @@ func _update_buy() -> void:
 	_buy.visible = true
 	var p := Cosmetics.price(preview)
 	var short := p - int(w.coins)
+	if Cosmetics.currency(preview) == "chips":
+		_buy.text = "%s: win it at the casino prize counter (%d chips)" % [Cosmetics.ITEMS[preview].name, p]
+		_buy.disabled = true
+		UI.paint(_buy, UI.PAPER, UI.MUTED, 18)
+		return
 	_buy.text = ("Buy the %s for $%d" % [Cosmetics.ITEMS[preview].name, p]) if short <= 0 else ("%s: $%d. You need $%d more." % [Cosmetics.ITEMS[preview].name, p, short])
 	_buy.disabled = short > 0
 	UI.paint(_buy, UI.GREEN if short <= 0 else UI.PAPER, UI.CREAM if short <= 0 else UI.MUTED, 18)

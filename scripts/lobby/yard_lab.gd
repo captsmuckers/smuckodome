@@ -264,7 +264,7 @@ func _hoop() -> void:
 			var flat := Vector3(to.x, 0, to.z).normalized()
 			me.aim_flat = flat
 			for pi in 60:
-				var pitch := -0.3 + pi * 0.02
+				var pitch := minf(-0.3 + pi * 0.02, deg_to_rad(preload("res://scripts/camera_rig.gd").PITCH_MAX))   # camera-legal aims only
 				me.aim = (flat * cos(pitch) + Vector3.UP * sin(pitch)).normalized()
 				for ci in 101:
 					var e := _swish_err(b1.global_position, me.throw_velocity(ci / 100.0, b1))

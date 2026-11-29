@@ -29,11 +29,14 @@ static var last_played := ""
 const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
 	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
+	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")],
 	["Titles", preload("res://scripts/lobby/titles.gd")]]
 var toys
 var courts
 var throws
 var yard_lab
+var casino       # SMUCKO'S, the basement casino (scripts/lobby/casino.gd)
+var casino_lab
 var titles   # champion crown + dunce cap (scripts/lobby/titles.gd)
 
 var countdown := -1.0
@@ -117,12 +120,14 @@ func build_static() -> void:
 	courts = get_node("Courts")
 	throws = get_node("Throws")
 	yard_lab = get_node("YardLab")
+	casino = get_node("Casino")
+	casino_lab = get_node("CasinoLab")
 	titles = get_node("Titles")
 
 
 func server_start() -> void:
 	# Garage vehicles, rack toys, balls, pins, beanbags and cans live in scripts/lobby/.
-	for n in [toys, courts, throws, yard_lab]:
+	for n in [toys, courts, throws, yard_lab, casino, casino_lab]:
 		n.server_start()
 	for i in 3:
 		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-4 + i * 0.9, 0.5, 12))
@@ -175,7 +180,7 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, toys, courts, throws, titles]:   # (lab first: it sets the host's input for this tick)
+	for n in [yard_lab, casino_lab, toys, courts, throws, casino, titles]:   # (labs first: they set the host's input for this tick)
 		n.tick(dt)
 	if Net.lab == "crown":
 		_crown_lab(dt)
@@ -475,8 +480,12 @@ func _name_of(id: String) -> String:
 
 
 ## Built-in games (GAMES) and add-on games from games/<id>/ (scripts/registry.gd), as [id, NAME, type].
+## Parked games: out of the vote list for now (code, labs and --mode=ID still work). Owner's call 2026-11-28.
+const PARKED := ["hottub", "hose_down"]
+
+
 static func all_games() -> Array:
-	return GAMES + Registry.game_rows()
+	return (GAMES + Registry.game_rows()).filter(func(g): return not PARKED.has(str(g[0])))
 
 
 ## "random" -> "all", "random:Teams" -> "Teams".
@@ -620,7 +629,7 @@ func prompt_for(p) -> String:
 	var eq := false
 	if in_wardrobe(p):
 		out.append("{use} Change your look")
-	for n in [toys, courts, throws]:
+	for n in [toys, courts, throws, casino]:
 		var s: String = n.prompt(p)
 		if s.begins_with("="):
 			eq = true
@@ -639,6 +648,13 @@ func on_tool(p, t, dt: float) -> void:
 
 func on_slap(a, b) -> void:
 	toys.on_slap(a, b)
+	casino.on_slap(a, b)
+
+
+## Drunk voices from the casino bar (tipsy / drunk / wasted), else the default.
+func voice_fx(pid: int) -> String:
+	var f: String = casino.voice_fx(pid)
+	return f if f != "" else super(pid)
 
 
 func on_splat(prop, body) -> void:

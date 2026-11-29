@@ -20,6 +20,8 @@ var _intro_foot: Label
 var _intro_id := ""
 var _intro_manual := false
 var _prompt: Label
+const CrosshairScript = preload("res://scripts/ui/crosshair.gd")
+var crosshair: Control = null
 var _tab_card := false
 var _intro_from_server := false
 var _no_capture: bool = Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--screenshot"))
@@ -109,6 +111,9 @@ func _ready() -> void:
 	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
 	_prompt.offset_bottom = -44
 	_prompt.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+	crosshair = CrosshairScript.new()   # the aim dot (grab / place / throw aim at the screen centre)
+	crosshair.hud = self
+	add_child(crosshair)
 	if OS.get_cmdline_user_args().has("--no-hud"):   # clean screenshots (vote-card pictures)
 		visible = false
 		for c in get_children():

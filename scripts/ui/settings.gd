@@ -228,6 +228,7 @@ func _video() -> Control:
 	_option(g, "Anti-aliasing", Video.MSAA, int(Video.get_value("msaa")), func(v): Video.set_value(tree, "msaa", v))
 	_option(g, "Graphics quality", Video.QUALITY, str(Video.get_value("quality")), func(v): Video.set_value(tree, "quality", v))
 	_check(g, "Shadows", Video.get_value("shadows"), func(on): Video.set_value(tree, "shadows", on))
+	_option(g, "Screen effects", Video.SCREEN_FX, str(Video.get_value("screen_fx")), func(v): Video.set_value(tree, "screen_fx", v))
 	return g
 
 

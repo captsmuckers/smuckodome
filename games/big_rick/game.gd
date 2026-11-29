@@ -36,12 +36,13 @@ const META := {
 		"team": "Co-op",
 	},
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth", "boss_tells", "boss_snack", "boss_run", "boss_scale"],
+	"labs": ["boss_mouth", "boss_mouth_reach", "boss_keg", "boss_tells", "boss_snack", "boss_run", "boss_scale"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
 const Rick = preload("res://games/big_rick/rick.gd")
 const BossBar = preload("res://games/big_rick/boss_bar.gd")
+const CamRig = preload("res://scripts/camera_rig.gd")   # bots and labs aim only where a camera can look
 
 # ------------------------------------------------------------------ tuning knobs
 const COURSES := ["APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL"]
@@ -81,7 +82,9 @@ const CHEW_T := 2.0
 const SNACK_DMG := 12.0
 const SNACK_CAP := 15.0         # one human snack per player per 15 s
 const HOSE_TETHER := 7.0
-const WOBBLE_RATE := 0.2        # per second of beer in his mouth at full pressure
+const WOBBLE_RATE := 0.25       # per second of beer in his mouth at full pressure (lab boss_keg)
+const SELF_PUMP := 0.5          # flow with nobody on the pump, crews of 3 or less ...
+const TRICKLE := 0.35           # ... and bigger crews (it used to be 0: the hose sprayed nothing at all)
 const WOBBLE_DECAY := 0.03
 const TIPPED_T := 6.0
 const FACE_SLAP := 2.0
@@ -430,8 +433,11 @@ func mouth_pos() -> Vector3:
 func server_start() -> void:
 	_rent = game.spawn("prop", Transform3D(Basis(), RICK_HOME), {"name": "", "rick": true, "frozen": true, "nograb": true,
 		"fragility": 0.0, "parts": [{"shape": "sphere", "radius": 0.05, "color": Color(0, 0, 0, 0), "nocol": true}]})
-	_attacks_on = Net.lab != "boss_mouth"
-	if Net.lab == "boss_tells":
+	_attacks_on = not Net.lab.begins_with("boss_mouth") and Net.lab != "boss_keg"
+	if Net.lab == "boss_keg":
+		_lab_bots(2)   # 900 pumps, 901 stands around (3 players: a small crew)
+		round_n = 1   # start at the MAIN COURSE (the kegs)
+	elif Net.lab == "boss_tells":
 		_lab_bots(5)
 	elif Net.lab == "boss_snack":
 		_lab_bots(4)
@@ -511,7 +517,7 @@ func setup_round(n: int) -> void:
 	if n == 1 or total == 100.0 and _match_t == 0.0:
 		var crew := maxf(players().size(), 2.0)
 		total = _hp_for(crew)
-		if Net.lab == "boss_mouth":
+		if Net.lab.begins_with("boss_mouth"):
 			total = 100000.0
 		awake = total * (1.0 if n == 1 else NOTCH[ci - 1])
 		_match_t = 0.0
@@ -576,6 +582,10 @@ func round_tick(dt: float) -> void:
 	_debug_tick(dt)
 	if Net.lab == "boss_mouth":
 		_lab_mouth(dt)
+	elif Net.lab == "boss_mouth_reach":
+		_lab_reach(dt)
+	elif Net.lab == "boss_keg":
+		_lab_keg(dt)
 	elif Net.lab == "boss_tells":
 		_lab_tells(dt)
 	elif Net.lab == "boss_snack":
@@ -655,7 +665,7 @@ static func _hp_for(n: float) -> float:
 
 ## Course 1: people still joining (or bots spawning late) raise his HP, keeping the damage already done.
 func _rescale_hp() -> void:
-	if round_n != 1 or Net.lab == "boss_mouth":
+	if round_n != 1 or Net.lab.begins_with("boss_mouth"):
 		return
 	var want := _hp_for(players().size())
 	if want > total + 0.01:
@@ -1200,9 +1210,12 @@ func _assist(e, m: Vector3, radius := ASSIST_R) -> void:
 	var best_t := -1.0
 	var best_d := 1e9
 	var t := 0.0
+	var q := p0
+	var qv := v
 	while t < 2.6:
 		t += 0.02
-		var q := p0 + v * t + Vector3(0, -4.9, 0) * t * t
+		qv = (qv + Vector3(0, -9.8, 0) * 0.02) * (1.0 - 0.15 * 0.02)
+		q += qv * 0.02
 		var d := q.distance_to(m)
 		if d < best_d:
 			best_d = d
@@ -1210,6 +1223,8 @@ func _assist(e, m: Vector3, radius := ASSIST_R) -> void:
 	if best_t < 0.1 or best_d > radius:
 		return
 	var want := (m - p0 - Vector3(0, -4.9, 0) * best_t * best_t) / best_t
+	for it in 3:   # correct for air drag (it used to fall about a metre short at 8 m)
+		want += (m - _fly(p0, want, best_t)) / best_t
 	e.linear_velocity = v.lerp(want, ASSIST_K)
 	e.last_v = e.linear_velocity
 
@@ -1243,7 +1258,7 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 	game.fx("splat", m, 1.0)
 	_voice("gulp", m)
 	_fx_all("_c_jiggle", [0.6])
-	if Net.lab == "boss_mouth":
+	if Net.lab.begins_with("boss_mouth"):
 		_lab_m_hit("mouth")
 	_drop_food(e.eid)
 
@@ -1251,14 +1266,15 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 func _boop(by: int, pos: Vector3) -> void:
 	_damage(by, BOOP)
 	_aggro_add(by, AGGRO_BOOP)
-	if _st == "lift" and pos.y > 4.0:
+	var face := pos.distance_to(rick.head_world()) < HEAD_R + 0.5   # a face hit, not his legs (he leans in now)
+	if _st == "lift" and face:
 		_hold["hits"] = int(_hold["hits"]) + 1
 		_rescuers[by] = true
-	elif _st == "chug" and pos.y > 4.0:
+	elif _st == "chug" and face:
 		_end_chug(true)
 	game.fx("splat", pos, 0.6)
 	_sound("impact_light", pos, 1.0, 0.6)
-	if Net.lab == "boss_mouth":
+	if Net.lab.begins_with("boss_mouth"):
 		_lab_m_hit("boop")
 
 
@@ -1761,13 +1777,18 @@ func prompt_for(p) -> String:
 	if dn.has(p.peer_id):
 		return "=DOWN. Mash {jump}, or wait for a slap"
 	var hb: Array = _cl.get("hb", [0, 0])
+	var pu: Array = _cl.get("pu", [false, false])
 	if hb.has(p.peer_id):
-		return "=Hold {slap} to spray (aim at his MOUTH)    {use} Put the hose down"
+		if not bool(pu[hb.find(p.peer_id)]):
+			return "=Hold {slap} to spray at his MOUTH. Weak! A friend holding {use} on the pump = FULL BLAST"
+		return "=FULL BLAST! Hold {slap}, aim at his MOUTH    {use} Put the hose down"
 	if _cl.get("kg", false) and not (int(p.net_flags) & 1):
 		for i in KEGS.size():
 			var k: Vector3 = KEGS[i]
 			if p.global_position.distance_to(k + Vector3(0, 0, 1.4)) < 1.7:
-				return "Hold {use} to pump"
+				if bool(pu[i]):
+					return "=PUMPING! Keep holding {use}" + ("" if int(hb[i]) != 0 else "  (nobody has this hose yet)")
+				return "Hold {use} to pump (full blast for the hose)"
 			if int(hb[i]) == 0 and p.global_position.distance_to(_hose_home(i)) < 2.3:
 				return "{grab} Take the beer hose"
 	if str(_cl.get("st", "")) == "tipped" and not (int(p.net_flags) & 1):
@@ -1799,7 +1820,7 @@ var _bs := {}   # bot pid -> brain
 
 func bot_input(pid: int, t: float) -> Dictionary:
 	var p = _player(pid)
-	if Net.lab in ["boss_tells", "boss_snack"]:
+	if Net.lab in ["boss_tells", "boss_snack", "boss_keg"]:
 		return _lt_in.get(pid, {})
 	_bot_seen[pid] = _now
 	if p == null or phase != "play":
@@ -1865,7 +1886,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if _hose_by[i] == pid:
 			var to: Vector3 = mouth_pos() - pos
 			var aim := to.normalized()
-			aim.y = clampf(aim.y - 0.15 + (0.1 if _flat(to).length() > 10.0 else 0.0), -0.3, 0.7)
+			aim.y = clampf(aim.y - 0.15 + (0.1 if _flat(to).length() > 10.0 else 0.0), -0.3, sin(deg_to_rad(CamRig.PITCH_MAX)))
 			var mv := Vector2.ZERO
 			if _flat(to).length() > 11.0 and _flat3(pos - KEGS[i]).length() < HOSE_TETHER - 1.0:
 				mv = _flat(to).normalized()
@@ -2009,9 +2030,7 @@ func _bot_throw(p, target: Vector3) -> void:
 	var best_e := 1e9
 	var best_aim: Vector3 = p.aim
 	var best_c := 1.0
-	for pi in 16:
-		var ang := -0.5 + pi * 0.1
-		var av: Vector3 = (p.aim_flat * cos(ang) + Vector3.UP * sin(ang)).normalized()
+	for av in _human_aims(p, 6.0):
 		for ci in 11:
 			var c := 0.3 + ci * 0.07
 			p.aim = av
@@ -2026,6 +2045,29 @@ func _bot_throw(p, target: Vector3) -> void:
 	p.throw(best_c)
 	if OS.get_cmdline_user_args().has("--lab-debug"):
 		print("  after v=", t.linear_velocity)
+
+
+## Every aim a player's orbit camera can give (its pitch limits, scripts/camera_rig.gd), every `step` degrees
+## from level down to 30 degrees below. Bots throw with these too, so the labs test what people can do.
+static func _human_aims(p, step: float) -> Array:
+	var out := []
+	var deg := float(CamRig.PITCH_MAX)
+	while deg >= maxf(float(CamRig.PITCH_MIN), -30.0) - 0.01:
+		var r := deg_to_rad(deg)
+		out.append((p.aim_flat * cos(r) + Vector3.UP * sin(r)).normalized())
+		deg -= step
+	return out
+
+
+## Where a throw is after `t` seconds (gravity and the props' air drag, like _closest).
+static func _fly(p0: Vector3, v0: Vector3, t: float) -> Vector3:
+	var p := p0
+	var v := v0
+	var n := int(round(t / 0.02))
+	for i in n:
+		v = (v + Vector3(0, -9.8, 0) * 0.02) * (1.0 - 0.15 * 0.02)
+		p += v * 0.02
+	return p
 
 
 static func _closest(p0: Vector3, v0: Vector3, target: Vector3) -> float:
@@ -2044,7 +2086,7 @@ static func _closest(p0: Vector3, v0: Vector3, target: Vector3) -> float:
 # ================================================================== labs
 
 ## boss_mouth: the host throws burgers from 5, 8 and 12 m and from the deck, with and without aim assist,
-## plus a pass aimed at his belly (must count as boops, never the mouth).
+## plus a hard pass at his lower belly, well under his (leaning) face: must count as boops, never the mouth.
 var _lm := {"i": 0, "st": "place", "t": 0.0, "food": 0, "res": {}, "cur": ""}
 const LAB_SETS := [["5m", 5.0, 15, true], ["8m", 8.0, 15, true], ["12m", 12.0, 15, true], ["deck", -1.0, 10, true],
 	["5m_raw", 5.0, 15, false], ["8m_raw", 8.0, 15, false], ["12m_raw", 12.0, 15, false], ["belly", 7.0, 10, true]]
@@ -2112,7 +2154,7 @@ func _lab_mouth(dt: float) -> void:
 				var m := mouth_pos()
 				var target := m
 				if key == "belly":
-					target = rick.global_position + Vector3(0, 2.0, 0) + rick.forward() * 1.0
+					target = rick.global_position + Vector3(0, 0.9, 0) + rick.forward() * 1.0
 				else:
 					target += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(0.4, 1.5)
 				_lm["cur"] = key
@@ -2141,6 +2183,261 @@ func _lab_mouth(dt: float) -> void:
 					_lm["i"] = set_i + 1
 				_lm["st"] = "place"
 				_lm["t"] = 0.0
+
+
+## boss_mouth_reach: can PEOPLE reach his mouth? The host stands 3-14 m out (and on the deck) and throws
+## burgers using only aims the orbit camera can give. Reports his mouth height in each pose, and per spot:
+## reach_y = the highest any throw gets at the mouth's distance (best camera pitch and wind-up, no assist),
+## miss = the closest any throw passes the mouth (no assist), hit = the share of real throws (aimed at the
+## mouth give or take 0.4 m, assist on as in the game) that he eats.
+const REACH_SETS := [["3m", 3.0], ["5m", 5.0], ["8m", 8.0], ["11m", 11.0], ["14m", 14.0], ["deck", -1.0]]
+const REACH_N := 12
+const REACH_POSES := ["idle", "walk", "swat_tell", "stomp_tell", "burp_tell", "grab_tell", "laugh", "lift",
+	"chew", "spit", "chug", "tipped", "flop_lie", "pool_sit", "finale"]
+var _lr := {"i": 0, "st": "poses", "t": 0.0, "out": {}}
+
+
+func _lab_reach(dt: float) -> void:
+	var p = _player(1)
+	if p == null:
+		return
+	var to: Vector3 = p.global_position - rick.global_position
+	_yaw = atan2(to.x, to.z)
+	if _lr["st"] == "poses":
+		var ys := {}
+		for n in REACH_POSES:
+			rick.pose = n
+			for k in 150:
+				rick.step(1.0 / 60.0)
+			ys[n] = snappedf(mouth_pos().y, 0.01)
+		rick.pose = "idle"
+		for k in 150:
+			rick.step(1.0 / 60.0)
+		_lr["poses"] = ys
+		_lr["st"] = "place"
+		return
+	var set_i: int = _lr["i"]
+	if set_i >= REACH_SETS.size():
+		lab_m = _lr["out"].duplicate()
+		lab_m["mouth_y"] = snappedf(mouth_pos().y, 0.01)
+		lab_m["poses"] = _lr["poses"]
+		lab_m["cam_pitch_max"] = CamRig.PITCH_MAX
+		var o: Dictionary = _lr["out"]
+		var ok: bool = o["5m"]["hit"] >= 0.6 and o["8m"]["hit"] >= 0.6 and o["11m"]["hit"] >= 0.4 and o["deck"]["hit"] >= 0.4
+		lab_m["result"] = "ok" if ok else "FAIL"
+		lab_report()
+		return
+	var cfg: Array = REACH_SETS[set_i]
+	var key: String = cfg[0]
+	if not _lm["res"].has(key):
+		_lm["res"][key] = {"n": 0}
+	_lr["t"] = float(_lr["t"]) + dt
+	match _lr["st"]:
+		"place":
+			var spot: Vector3
+			if float(cfg[1]) < 0.0:
+				spot = Vector3(randf_range(-4, 4), DECK_Y + 1.0, -14.5)
+			else:
+				var a := randf_range(-0.6, 0.6)
+				var fo := _flat(mouth_pos() - rick.global_position).length()
+				spot = RICK_HOME + Vector3(sin(a), 0, cos(a)) * (float(cfg[1]) + fo) + Vector3.UP
+			respawn(p, spot)
+			_lr["st"] = "settle"
+			_lr["t"] = 0.0
+		"settle":
+			var tf: Vector3 = mouth_pos() - p.global_position
+			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(tf.x, 0, tf.z).normalized(), "b": 0}
+			if float(_lr["t"]) > 0.5:
+				var e = _spawn_food("burger", p.global_position + p.aim_flat * 0.7 + Vector3.UP * 0.1)
+				_lr["food"] = e.eid
+				_lr["st"] = "grab"
+				_lr["t"] = 0.0
+		"grab":
+			game.inputs[1] = {"m": Vector2.ZERO, "a": p.aim_flat, "b": 2}
+			if is_instance_valid(p.grab_target) and float(_lr["t"]) > 0.3:
+				var m := mouth_pos()
+				var fe = p.grab_target
+				if not _lr["out"].has(key):
+					_lr["out"][key] = _reach_sweep(p, fe, m)
+				_lm["cur"] = key
+				_lm["res"][key]["n"] = int(_lm["res"][key]["n"]) + 1
+				_bot_throw(p, m + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(0.0, 0.4))
+				_lr["st"] = "fly"
+				_lr["t"] = 0.0
+			elif float(_lr["t"]) > 2.0:
+				_lr["st"] = "place"
+		"fly":
+			game.inputs[1] = {"m": Vector2.ZERO, "a": p.aim_flat, "b": 0}
+			var f = _food.get(_lr["food"])
+			var fe2 = game.entities.get(_lr["food"])
+			if fe2 != null:
+				_lr["near"] = minf(float(_lr.get("near", 99.0)), fe2.global_position.distance_to(mouth_pos()))
+			if f == null or not f["fly"] or float(_lr["t"]) > 3.0:
+				if OS.get_cmdline_user_args().has("--lab-debug"):
+					print(key, " got=", _lm.get("got", ""), " nearest=%.2f" % float(_lr.get("near", 99.0)), " mouth ", mouth_pos(), " food ", fe2.global_position if fe2 != null else "eaten")
+				_lr["near"] = 99.0
+				_lm["got"] = ""
+				_lm["cur"] = ""
+				if _food.has(_lr["food"]):
+					_drop_food(_lr["food"])
+				var r: Dictionary = _lm["res"][key]
+				if int(r["n"]) >= REACH_N:
+					_lr["out"][key]["hit"] = snappedf(float(r.get("mouth", 0)) / float(r["n"]), 0.01)
+					_lr["i"] = set_i + 1
+				_lr["st"] = "place"
+				_lr["t"] = 0.0
+
+
+## Every throw a camera allows (pitch every degree, wind-up every 5 %), no assist: the highest it gets at the
+## mouth's distance and the closest it comes to the mouth.
+func _reach_sweep(p, t, m: Vector3) -> Dictionary:
+	var p0: Vector3 = t.global_position
+	var save: Vector3 = p.aim
+	var best_y := -99.0
+	var best_miss := 1e9
+	for av in _human_aims(p, 1.0):
+		p.aim = av
+		for ci in 21:
+			var v: Vector3 = p.throw_velocity(ci * 0.05, t)
+			best_miss = minf(best_miss, _closest(p0, v, m))
+			best_y = maxf(best_y, _height_at(p0, v, m))
+	p.aim = save
+	return {"dist": snappedf(_flat(m - p0).length(), 0.1), "from_y": snappedf(p0.y, 0.01), "reach_y": snappedf(best_y, 0.01), "miss": snappedf(best_miss, 0.01)}
+
+
+## The throw's height where it passes the target's distance (-99 if it comes down short).
+static func _height_at(p0: Vector3, v0: Vector3, target: Vector3) -> float:
+	var p := p0
+	var v := v0
+	var want := _flat(target - p0).length()
+	for i in 200:
+		v = (v + Vector3(0, -9.8, 0) * 0.02) * (1.0 - 0.15 * 0.02)
+		p += v * 0.02
+		if _flat(p - p0).length() >= want:
+			return p.y
+		if p.y < -0.5:
+			break
+	return -99.0
+
+
+## boss_keg: the MAIN COURSE beer hose, using only aims a camera can give. The host takes keg 0's hose and
+## stands at the end of its line, Rick (no attacks) stands 5-17 m away. Per distance: hit = does any camera
+## pitch put the stream in his mouth, pitch = the highest such pitch (deg, 0 = level), level_y = the stream's
+## height at his mouth's distance when you look level, mouth_y. Then the host sprays him 9 m away and times
+## how long he takes to fall over: small = 3 players, nobody pumping (small crews self-pump at half flow),
+## pumped = a bot holds {use} on the pump, crowd = 4 players and nobody pumping (the trickle).
+const KEG_DISTS := [5.0, 8.0, 11.0, 14.0, 17.0]
+const KEG_TIME_D := 9.0
+var _lk := {"st": "setup", "t": 0.0, "i": 0, "out": {}, "spot": Vector3.ZERO, "dir": Vector3.ZERO, "rick": Vector3.ZERO}
+
+
+func _lab_keg(dt: float) -> void:
+	var p = _player(1)
+	if OS.get_cmdline_user_args().has("--lab-debug") and Engine.get_physics_frames() % 60 == 0:
+		print("keg lab ", _lk["st"], " i=", _lk["i"], " round=", round_n, " hoses=", _hoses.size(), " by=", _hose_by, " wob=", _wobble, " st=", _st)
+	if p == null or _hoses.is_empty() or not is_instance_valid(_hoses[0]):
+		return
+	var h = _hoses[0]
+	_lk["t"] = float(_lk["t"]) + dt
+	if _lk["st"] != "setup":
+		rick.global_position = _lk["rick"]
+		var to: Vector3 = p.global_position - rick.global_position
+		_yaw = atan2(to.x, to.z)
+		rick.rotation.y = _yaw
+	match _lk["st"]:
+		"setup":
+			var anchor: Vector3 = h.data["anchor"]
+			var dir := _flat3(RICK_HOME - anchor).normalized()
+			_lk["dir"] = dir
+			_lk["spot"] = Vector3(anchor.x, 1.0, anchor.z) + dir * (HOSE_TETHER - 0.5)
+			respawn(p, _lk["spot"])
+			_lk["st"] = "place"
+		"place":
+			var dist: float = KEG_TIME_D if int(_lk["i"]) >= KEG_DISTS.size() else KEG_DISTS[int(_lk["i"])]
+			var fo := _flat(mouth_pos() - rick.global_position).length()
+			_lk["rick"] = Vector3(_lk["spot"].x, 0, _lk["spot"].z) + (_lk["dir"] as Vector3) * (dist + fo)
+			_lk["dist"] = dist
+			_lk["st"] = "settle"
+			_lk["t"] = 0.0
+		"settle":
+			var tf: Vector3 = mouth_pos() - p.global_position
+			_lt_in[1] = {"m": Vector2.ZERO, "a": _flat3(tf).normalized(), "b": 0}
+			if _hose_by[0] != 1:
+				_take_hose(0, p)
+			if float(_lk["t"]) > 1.0 and _hose_by[0] == 1:
+				if int(_lk["i"]) < KEG_DISTS.size():
+					_lk["out"]["%dm" % int(_lk["dist"])] = _keg_sweep(p, h)
+					_lk["i"] = int(_lk["i"]) + 1
+					_lk["st"] = "place"
+				else:
+					_lk["st"] = "small"
+					_lk["t"] = 0.0
+					_wobble = 0.0
+		"small", "pumped", "crowd":
+			var phase: String = _lk["st"]
+			var sw: Dictionary = _keg_sweep(p, h)
+			var deg: float = float(sw.get("mid", 0.0))
+			var tf: Vector3 = _flat3(mouth_pos() - p.global_position).normalized()
+			var r := deg_to_rad(deg)
+			_lt_in[1] = {"m": Vector2.ZERO, "a": (tf * cos(r) + Vector3.UP * sin(r)).normalized(), "b": 4}
+			var bot = _player(900)
+			if bot != null:
+				if phase == "pumped" and bot.global_position.distance_to(_pump_pos(0)) > 1.0:
+					respawn(bot, _pump_pos(0) + Vector3.UP * 0.3)
+				_lt_in[900] = {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 8 if phase == "pumped" else 0}
+			if _st == "tipped" or float(_lk["t"]) > 40.0:
+				_lk["out"][phase + "_s"] = snappedf(float(_lk["t"]), 0.1) if _st == "tipped" else -1.0
+				_lk["out"][phase + "_dist"] = sw["dist"]
+				_to_idle()
+				_set_pose("idle")
+				_wobble = 0.0
+				_lk["t"] = 0.0
+				if phase == "small":
+					_lk["st"] = "pumped"
+				elif phase == "pumped":
+					game.spawn("player", round_spawn(902, 3), {"peer": 902, "name": "BotC", "color": Color(0.5, 0.9, 0.6)})
+					_bots.append(902)   # a 4th player: no more self-pumping, nobody on the pump
+					_lk["st"] = "crowd"
+				else:
+					lab_m = _lk["out"].duplicate()
+					var o: Dictionary = _lk["out"]
+					var ok := true
+					for k in ["5m", "8m", "11m", "14m"]:
+						ok = ok and o[k]["hit"]
+					for k in [["pumped_s", 6.0], ["small_s", 12.0], ["crowd_s", 20.0]]:
+						ok = ok and float(o[k[0]]) > 0.0 and float(o[k[0]]) <= k[1]
+					lab_m["result"] = "ok" if ok else "FAIL"
+					lab_report()
+
+
+## Every camera pitch (0 = level, down to -60) the hose can be aimed with: which ones reach his mouth.
+func _keg_sweep(p, h) -> Dictionary:
+	var m := mouth_pos()
+	var tf: Vector3 = _flat3(m - p.global_position).normalized()
+	p.aim_flat = tf
+	_place_hose(p, h, 0.0)
+	var hits := []
+	var level_y := -99.0
+	var want := _flat(m - h.global_position).length()
+	for k in 61:
+		var deg := -float(k)
+		var up := clampf(0.75 + sin(deg_to_rad(deg)) * 1.6, 0.1, 1.8)
+		var pts: Array = h.spray_points(h.global_transform, 16, 0.07, up)
+		for q in pts:
+			if (q as Vector3).distance_to(m) < _mouth_r() + 1.0:
+				hits.append(deg)
+				break
+		if k == 0:
+			for q in pts:
+				if _flat((q as Vector3) - h.global_position).length() >= want:
+					level_y = (q as Vector3).y
+					break
+	var out := {"hit": not hits.is_empty(), "mouth_y": snappedf(m.y, 0.01), "level_y": snappedf(level_y, 0.01),
+		"dist": snappedf(want, 0.1)}
+	if not hits.is_empty():
+		out["pitch"] = hits[0]
+		out["mid"] = (float(hits[0]) + float(hits[hits.size() - 1])) * 0.5
+	return out
 
 
 ## boss_tells: every attack fires at bots standing still in its red mark (must be hit), bots that walk out
@@ -2681,7 +2978,7 @@ func _tick_kegs(dt: float) -> void:
 		if off.length() > HOSE_TETHER:
 			p.apply_central_force(-off.normalized() * (off.length() - HOSE_TETHER) * 1800.0)
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
-		var flow := 1.0 if _pumping[i] else (0.5 if self_pump else 0.0)
+		var flow := 1.0 if _pumping[i] else (SELF_PUMP if self_pump else TRICKLE)
 		var spraying: bool = (b & 4) != 0 and flow > 0.0
 		_place_hose(p, h, sin(_now * 5.0 + pid) * 0.1 if spraying else 0.0)
 		if spraying:

@@ -476,7 +476,14 @@ func _check_falls() -> void:
 
 ## Inputs sent to the server: m = move direction in the world (camera-relative already),
 ## r = the raw stick (vehicles steer with it), a = where the camera aims, b = buttons
-## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint).
+## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint, 32 brake, 64 rotate), o = where the camera is (aim rays
+## run along the camera ray), pc / gd / td = press counters and client-timed press lengths
+## (scripts/press_track.gd), so a lost packet can't hide a tap or stretch it into a hold.
+const PressTrack = preload("res://scripts/press_track.gd")
+var _press := PressTrack.new()
+var _host_lag = null   # --fake-lag on the host: own input goes through a round-trip delay queue
+
+
 func _send_local_input(dt: float) -> void:
 	if Net.dedicated or (Net.spectating and not is_server):
 		return
@@ -515,17 +522,45 @@ func _send_local_input(dt: float) -> void:
 			b |= 64
 	elif rig != null:
 		aim = rig.aim()
+	_press.step(b)
+	var o := Vector3.INF   # no camera (bots): the server falls back to the chest
+	if rig != null and not bot and rig.cam != null and rig.cam.is_inside_tree():
+		o = rig.cam.global_position
 	if is_server:
-		inputs[1] = {"m": m, "r": r, "a": aim, "b": b}
+		var d := {"m": m, "r": r, "a": aim, "b": b, "pc": _press.packed_pc(), "gd": _press.gd, "td": _press.td}
+		if o != Vector3.INF:
+			d["o"] = o
+		if Net.fake_lag != null:
+			if _host_lag == null:
+				_host_lag = Net.FakeLag.Line.new(Net.fake_lag, 2)
+				Net.log_line("Fake lag on (host: your input is delayed by the round trip): %s" % Net.fake_lag.label())
+			var now := Time.get_ticks_usec() * 0.000001
+			_host_lag.push(d, now)
+			d = _host_lag.pop(now)
+			if d == null:
+				return
+		inputs[1] = d
 	else:
-		rpc_id(1, "_s_input", m, r, aim, b)
+		rpc_id(1, "_s_input_ex", m, r, aim, b, o, _press.packed_pc(), _press.packed_d())
 
 
+## Old clients (no press counters, no camera origin) still work: the server falls back.
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _s_input(m: Vector2, r: Vector2, aim: Vector3, b: int) -> void:
 	var pid := multiplayer.get_remote_sender_id()
 	if Net.players.has(pid) and not Spectator.bot_driven(self, pid):
 		inputs[pid] = {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b}
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _s_input_ex(m: Vector2, r: Vector2, aim: Vector3, b: int, o: Vector3, pc: int, d: int) -> void:
+	var pid := multiplayer.get_remote_sender_id()
+	if Net.players.has(pid) and not Spectator.bot_driven(self, pid):
+		var inp := {"m": m.limit_length(1.0), "r": r.limit_length(1.0), "a": aim.normalized(), "b": b,
+			"pc": pc & 0xFFFFF, "gd": d & 255, "td": (d >> 8) & 255}
+		if o.is_finite():
+			inp["o"] = o   # player.gd only trusts it near the body
+		inputs[pid] = inp
 
 
 ## 30 times a second: positions of everything that moved, in chunks that fit one network packet

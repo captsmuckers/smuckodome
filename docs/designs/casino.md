@@ -1,6 +1,6 @@
 # SMUCKO'S: the basement casino (design only)
 
-Status: design for review. Nothing is built. Written 2026-11-28 against master `be04359`, the
+Status: built through M4 (2026-11-29; see DESIGN.md, lobby section, for what shipped and where it differs). Written 2026-11-28 against master `be04359`, the
 `claude/lobby-toys` worktree (`scripts/lobby/yard.gd` layout) and the voice-effects work in progress
 (`scripts/voice.gd` in the text+voice worktree: `EFFECTS`, `mode.voice_fx(pid)`, range boosts, `echo_zone()`).
 
@@ -14,7 +14,7 @@ a bar where drinking makes your character drunk, which affects your vision, your
 | Question | Recommendation |
 |---|---|
 | Where | **A separate interior, "Smucko's", in Grandma's basement**, reached through cellar doors on the front of the house. It is not part of the yard. |
-| Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Chips never turn into Smuckbucks one-for-one. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. Nobody can ever lose a Smuckbuck in the casino. |
+| Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. **Changed 2026-11-28 (the owner's call): the CASHIER window** buys chips with Smuckbucks (10:1, 500 a day) and cashes chips above the free 1,000 back out (20:1, 100 a day), so you can now lose Smuckbucks here, but only ones you chose to bring in. See section 2, "The cashier". |
 | Poker / Blackjack | **Keep both match games as they are.** Add a drop-in **casino blackjack table** that reuses `games/blackjack/rules.gd`. A drop-in poker table comes last (M5), reusing `games/poker/cards.gd`. Don't merge them: a match game has a clock, a winner and hijinks, while a casino table is something you idle at. |
 | Games (in build order) | Bar (+ Scratchers), Slots, Roulette (walk-on layout, real ball), Craps (you throw real dice), the Big Spin wheel, the Snail Derby on the bar top, Pachinko, the Human Peg Drop, Blackjack, then Poker. |
 | Drunk | A server-side **Buzz** meter from 0 to 100 with 4 levels. Vision effects are client-only and capped, with a Full / Reduced / Off setting. Voice uses 2 new voice effects heard by everyone. Movement gets sway, input lag, overshoot and stumbles through one small player hook. Buzz wears off by itself; water and coffee speed that up. |
@@ -78,9 +78,9 @@ for the jetpack at a roulette wheel, they'll hate the casino and stop going in. 
     for example a green **dealer visor** (5k), **fuzzy dice necklace** (10k), **gold chain** (25k), **sequin jacket** (50k)
     and **golden toilet hat** (250k, the "you are a legend" item). They're added to `scripts/cosmetics.gd` with
     `"currency": "chips"`. They show in the mirror shop as "Prize counter only", and the mirror can still wear them.
-  - **Nothing else.** Chips can't be bought with Smuckbucks, can't be given to another player, and can't be turned into
-    Smuckbucks.
-- **The nightly High Rollers payout (the only Smuckbucks link):** at the 06:00 reset the server pays, straight into wallet
+  - **Chips can't be given to another player.** (The original design also said they can't be bought with Smuckbucks
+    or turned into Smuckbucks. The owner reversed both on 2026-11-28: see "The cashier" below.)
+- **The nightly High Rollers payout:** at the 06:00 reset the server pays, straight into wallet
   files whether players are online or not:
   - +40 for the biggest stack of the night, +25 for 2nd, +15 for 3rd;
   - +20 for "**DOWN BAD**", the most chips lost in one night ("chaos pays", like shame awards);
@@ -90,6 +90,32 @@ for the jetpack at a roulette wheel, they'll hate the casino and stop going in. 
   the night so far (stack, biggest single win, most lost, most drinks). It needs at least 2 players who played that
   night, so nobody can farm it solo.
 - **The daily stack only goes to profiles that have finished at least one match**, so a fresh profile code can't farm it.
+
+### The cashier (the owner's call, 2026-11-28)
+The owner asked for "a way to buy casino chips with smuckbucks", then "and vice versa". That knowingly reverses option 2's
+rejection above: a player can now lose Smuckbucks in the casino, but only ones they walk up and hand over, with a cap.
+- **Where:** a booth window on the north wall between the prize cage and the karaoke stage (`Layout.CASHIER`,
+  `scripts/lobby/casino/cashier.gd`), with a teller behind brass bars and a green CASHIER sign.
+- **How:** walk up and the prompt shows your Smuckbucks and chips. {use} steps up to the window (a casino seat, so the
+  buttons belong to it). The picker is the menu board on the counter: BUY 10 / 25 / 50 / 100 Smuckbucks and CASH OUT
+  5 / 10 / 25 / 50 Smuckbucks' worth, each with its chip amount. {grab} moves the highlight, {slap} asks "SURE?", {slap}
+  again within 4 s does it. {use} steps away. A "+N chips" (or "+N Smuckbucks") pops out of the window with a ka-ching.
+- **Buying:** 1 Smuckbuck = 10 chips, at most **500 Smuckbucks a day** per player. Bought chips are normal chips.
+- **Cashing out:** 20 chips = 1 Smuckbuck, at most **100 Smuckbucks a day**, and **only chips above 1,000**.
+  - **Why the floor:** everyone gets a free top-up to 1,000 chips every day. If those could be cashed out, every player
+    could turn the free stack into 50 free Smuckbucks a day without playing. Chips above 1,000 were won or bought, so
+    those can go. (Cashing out below 1,000 also wouldn't help: the next top-up only fills you back to 1,000.)
+  - **Why 20:1 against 10:1:** a round trip loses half, so the cashier is never a money printer, and a big casino night
+    pays at most 100 Smuckbucks a player (about the same as two matches' awards).
+- **Days:** the same server day as the chips top-up (`Chips.day_id`, turning over at 06:00). The wallet file keeps
+  `chips_bought` / `chips_bought_day` and `chips_cashed` / `chips_cashed_day`, and `Wallet.signed_copy` signs them, so
+  a backup restore can't reset the day's caps.
+- **Server authority:** every exchange goes through `cashier.exchange()` on the server (from the window's buttons, or
+  the `cashier_buy` / `cashier_cash_out` RPCs). It checks the wallet (no bots or watchers), the amount (one of the
+  picker's), range (at the window), a rate limit, the balance, the floor and the day's cap, then `Wallet.buy_chips` /
+  `Wallet.cash_out_chips` change both balances in one step; the wallet is saved, re-signed and sent back. Anything
+  refused changes nothing and is logged once. Tunables are one block at the top of `cashier.gd`.
+  Lab: `./lab.sh casino_cashier`.
 
 ### Server authority and anti-cheat (all games)
 - **Every outcome is made on the server:** RNG from a `RandomNumberGenerator` seeded with `Crypto.generate_random_bytes`,
@@ -131,21 +157,38 @@ and up) get a single casino-wide line, at most one every 10 s.
   never bet real chips.
 
 ### 3.1 Slots ("ONE-ARMED BANDITS")
-- **The look:** a row of 8 chunky toy slot machines along the west wall, each a different candy colour, with a big ball-topped
-  lever arm on the side and a blinking light on top. The reel symbols are local in-jokes: **gnome, flamingo, pie, Biscuit,
-  Grandma's dentures, lucky horseshoe, and the GOLDEN TOILET** (a nod to Neighbor Siege).
-- **Play:** {use} sits you on the stool. {grab} changes your bet (10 / 25 / 50 / 100). {slap} **yanks the lever**: the arm swings,
-  the reels spin and stop one by one with a clunk. The result is server RNG; the reels are just the animation for it.
-- **The maths:** a fixed paytable with a return of about 96%. Any 2 Biscuits pay 2x; 3 of a kind pays 5x to 50x; 3 golden
-  toilets pays the **progressive jackpot**. The jackpot starts at 5,000, and 3% of every slot bet goes into it. It's
-  shown on a big counter above the row.
+*Rebuilt 2026-11-28 after the playtest ("they don't feel fun or intuitive"). This is what's built.*
+- **The look:** a row of 8 candy-coloured cabinets on the west wall. Each has three big picture reels behind a window
+  (one red payline across the middle row), a ring of chasing bulbs round the reels and the paytable, a ball-topped
+  lever on the right, a SPIN button on the ledge, BET / WIN read-outs, and a beacon on top. A mat on the floor in front
+  says "stand here".
+- **Symbols (pictures, no words):** HOT DOG, DONUT, PIE, BURGER, CAKE (Kenney food models) and the GOLDEN TOILET, each on
+  its own coloured strip so they read at a glance.
+- **Play:** walk onto the mat, the prompt says `{use} PLAY SLOTS (bet 25)`. {use} steps you up to the machine (you're
+  held on the mat and the camera frames the machine) and spins. Then `{use} SPIN · {grab} bet 50 · {jump} leave`:
+  {use} or {slap} (the lever) spins again, {grab} cycles the bet 10 / 25 / 50 / 100, and {jump} or pushing the stick
+  walks you off and gives the camera back. A slap from someone else knocks you off the machine.
+- **A spin:** the lever yanks, the reels spin with motion blur and land left to right at 0.7 / 1.1 / 1.5 s with a
+  clunk each. If reels 1 and 2 show a pair worth 10x or more, reel 3 crawls, ticking, and lands at 2.3 s (the tease).
+- **The paytable** sits on the machine, in chips at your current bet: 3 golden toilets = the jackpot share, 3 cakes 30x,
+  3 burgers 15x, 3 hot dogs 10x, 3 pies 8x, 3 donuts 5x, any 2 hot dogs 4x, any hot dog 2x.
+- **Wins are loud:** the payline lights, the winning symbols bounce, the bulbs flash, `+50` pops up over the machine and
+  coins fly out. 5x+ = `WIN!` and a coin burst; 15x+ = `BIG WIN!`, a coin fountain, a fanfare, the beacon spins a beam
+  round the room and a callout to the room; the jackpot = all of that, bigger. A miss with the third symbol just above or
+  below the line says `SO CLOSE!` (sad trombone for cakes and toilets).
+- **The maths:** real 20-stop strips per reel (reel 3 is stocked differently: few cakes, more burgers, so cake pairs tease
+  often). 90.6% from the paytable (exact), plus the jackpot (3% of every bet, plus seed top-ups) ~= 94.6% back, a win on
+  31% of spins (mostly a 2x hot dog). `--lab=casino_slots` checks it over 400k spins and plays 12 real spins.
+- **The progressive jackpot:** starts at 5,000, 3% of every slot bet goes in, shown on the wall above the row. 3 golden
+  toilets (1 in 8,000) pay **bet/100 of the pot** (bet 100 wins all of it; the paytable shows your share).
+- **Network:** the server picks the stops and sends one ~44-byte event per spin; clients animate and work out the win
+  themselves from the same pure functions.
 - **Physical comedy:**
-  - **The jackpot sprays.** It pays 80% straight to the winner, and the other 20% bursts out of the machine as real chip props
-    rolling across the floor. **Anyone can pick those up**: carry them to the cashier window (or just touch them) to bank
-    them. Watching 6 friends dive for your jackpot is the point.
-  - **Kicking the machine.** {slap} on someone else's machine while their reels are spinning re-rolls one reel that hasn't
-    stopped yet. It's neutral on average, but it's a perfect way to start an argument. The machine shows "BUMPED BY ALEX" for 3 s.
-  - **Drunk players** sometimes miss the lever and slap the stool next to them.
+  - **The jackpot sprays.** 80% goes straight to the winner, the other 20% sprays across the floor as chips anyone can
+    walk over to bank.
+  - **Kicking the machine.** {slap} next to someone else's machine while it spins re-rolls a reel that hasn't landed
+    (neutral on average, great for arguments). The machine shakes and shows "BUMPED BY ALEX".
+  - **Drunk players** sometimes miss the button.
 
 ### 3.2 Roulette ("THE BIG WHEEL OF MAYBE")
 - **The look:** in the middle of the room, a **giant 4 m wheel** on a raised platform, so everyone can watch it from anywhere,
@@ -239,6 +282,11 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Differences from the match:** no hand count or clock. Hands run continuously, every 25 s or once everyone seated has
   locked a bet. Casino chips, with table steps of 10 / 25 / 50 / 100 / 250. No loans (that's the pity stack). It keeps the
   light hijinks (slap a chair, dozing-Grandma peek) but drops the hot seat and double-or-nothing so it plays fair over time.
+- **Real cards on the felt** (playtest: "needs actual cards not just numbers on a screen"): Grandma deals 3D cards
+  (`scripts/cards.gd`: big rank and pips, red/black) from a shoe to each seat's spot and her own, hole card face down until
+  she turns it; hits slide out, busted hands grey out, small floating totals (BUST / BLACKJACK! / WIN / PUSH / LOSE), and the
+  next betting round sweeps the cards into her discard rack. Seated, the camera frames the table. All client-side from the
+  same compact state (no extra bytes); `--lab=casino_cards` checks it, `--lab=casino_bj_show` stages a hand for screenshots.
 - The match game **BACKYARD BLACKJACK stays in the vote list unchanged**: it's a competitive 10 minute event with a winner and
   awards, which a drop-in table can't be.
 
@@ -407,7 +455,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots: `{use} sit` → `{slap} pull the lever · {grab} bet 25 · {use} stand up`
+  - Slots: `{use} PLAY SLOTS (bet 25)` → `{use} SPIN (bet 25) · {grab} bet 50 · {jump} leave`
   - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
   - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
   - Big Spin: `{use} bet 25 on 5x` / `grab the handle, hold {slap} to spin it`
