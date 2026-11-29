@@ -1151,3 +1151,10 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Next to your own blanket (where falling puts you). A carried item is dropped where you were.
+func unstuck_point(p) -> Vector3:
+	var c: Vector3 = blankets.get(p.peer_id, Vector3(0, 0, 5))
+	return safe_spot(p, [c * 0.8 + Vector3.UP, c * 0.7 + Vector3.UP, super(p)])

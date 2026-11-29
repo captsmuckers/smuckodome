@@ -407,7 +407,7 @@ func _wobble() -> void:
 func _gate(frame: PackedFloat32Array) -> bool:
 	if test_tone:
 		return true
-	if _typing() or get_viewport().gui_get_focus_owner() is LineEdit or not get_window().has_focus():
+	if _typing() or get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit or not get_window().has_focus():
 		return false
 	match str(pref("input")):
 		"ptt":

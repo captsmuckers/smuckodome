@@ -3640,3 +3640,30 @@ func _lab_roast_log(esc: Array) -> void:
 	_l.r_early = int(_l.r_early) + int(lab_m.get("_early", 0))
 	_l.r_tb = int(_l.r_tb) + int(lab_m.get("_throwbacks", 0))
 	_l.r_honk = int(_l.r_honk) + int(lab_m.get("_honks", 0))
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Where falling puts you: your lane round your blanket, the grill (roast / reveal), or the spectator strip.
+func unstuck_point(p) -> Vector3:
+	var pid: int = p.peer_id
+	if stage == "roast" or stage == "reveal":
+		return GRILL + Vector3(0, 1.0, -SAUCE_R - 1.0)
+	for bl in blankets:
+		if bl.members.has(pid):
+			return _lane_pt(bl, _ang(bl, p.global_position)) + Vector3.UP * 1.0
+	return Vector3(0, 1.2, BLANKET_Z + HEDGE_R + 3.0)
+
+
+func unstuck_allowed(p) -> String:
+	var pid: int = p.peer_id
+	if seat_of.has(pid):
+		return "You're sitting: you're not stuck!"
+	if stage == "reveal":
+		return "Wait for the reveal."
+	if stage == "circle":
+		for bl in blankets:
+			if bl.members.has(pid):
+				return "Not during the chase!"
+	if stage == "roast" and geese.has(pid):
+		return "No escaping the roast!"
+	return ""

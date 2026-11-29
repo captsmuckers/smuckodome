@@ -856,3 +856,29 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Out: the lounge. Still in: the nearest board that's up, only while it's calm.
+func unstuck_point(p) -> Vector3:
+	if out.has(p.peer_id) or p.eliminated:
+		return safe_spot(p, [LOUNGE + Vector3(0, 1.4, 0.3), LOUNGE + Vector3(2, 1.4, 0.3)])
+	var up: Array = []
+	for i in mini(tiles.size(), tstate.size()):
+		if int(tstate[i]) == 0:
+			up.append(_tile_pos(i) + Vector3.UP * 1.0)
+	if up.is_empty():
+		return super(p)
+	var here: Vector3 = p.global_position
+	up.sort_custom(func(a, b): return a.distance_to(here) < b.distance_to(here))
+	return safe_spot(p, up.slice(0, 6))
+
+
+func unstuck_allowed(p) -> String:
+	if out.has(p.peer_id) or p.eliminated:
+		return ""
+	if _pending.has(p.peer_id):
+		return "Too late: you're going in the pool!"
+	if phase == "play" and cyc != "calm":
+		return "Not while the boards are moving!"
+	return ""

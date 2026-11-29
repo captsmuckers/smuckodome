@@ -1414,3 +1414,11 @@ func _say(text: String, big := false) -> void:
 	if OS.has_environment("FW_DEBUG"):
 		print("t=%d SAY %s" % [_t, text])
 	game.announce(text, big)
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own side of the street (the spawn). The hose stays behind (it's tethered to your house).
+func unstuck(p, at: Vector3) -> void:
+	if held_hose.has(p.peer_id):
+		_drop_hose(p.peer_id)
+	respawn(p, at)

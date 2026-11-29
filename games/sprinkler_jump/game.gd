@@ -639,3 +639,21 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Out: the porch. Still dry in a round: no (any spot in the yard is under the arm; it's a short round).
+func unstuck_point(p) -> Vector3:
+	if out.has(p.peer_id) or p.eliminated:
+		return safe_spot(p, [PORCH + Vector3(0, 1.2, 0), PORCH + Vector3(1.5, 1.2, 0)])
+	return super(p)
+
+
+func unstuck_allowed(p) -> String:
+	if out.has(p.peer_id) or p.eliminated:
+		return ""
+	if _pending.has(p.peer_id):
+		return "You're soaked: off to the porch!"
+	if phase == "play":
+		return "Keep jumping! Unstuck works between rounds or once you're out."
+	return ""

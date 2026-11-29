@@ -21,6 +21,7 @@ extends Node
 
 signal changed               # rooms / counts / status changed (the server GUI listens)
 signal log_added(source: String, line: String)
+signal bug_added(report: Dictionary)   # a bug report came in (scripts/bugs.gd); the server GUI lists it
 
 const PROTO := 1
 const LOG_KEEP := 3000
@@ -57,6 +58,9 @@ var downloads := 0
 var update_status := ""
 var on_restart := Callable()  # GUI: restart the app instead of quitting for the start script
 var started_at := 0.0
+# bug reports from the lobbies (scripts/bugs.gd): one JSON line each, in user://bug_reports.jsonl and bug_file
+var bug_file := ""            # also here (the server app: next to server.log)
+var bug_count := -1
 
 
 ## Every manager line (and every lobby's, see "log" below) lands here.
@@ -86,6 +90,7 @@ func setup(opts: Dictionary) -> Error:
 		log_file = FileAccess.open(lf, FileAccess.READ_WRITE) if FileAccess.file_exists(lf) else FileAccess.open(lf, FileAccess.WRITE)
 		if log_file != null:
 			log_file.seek_end()
+	bug_file = str(opts.get("bug-file", ""))
 	port = int(opts.get("port", port))
 	if opts.has("rooms"):
 		var r := str(opts["rooms"]).split("-")
@@ -203,6 +208,32 @@ func _handle(p: PacketPeerUDP, msg: Dictionary) -> void:
 			var lp := int(msg.get("port", 0))
 			if rooms.has(lp) and p.get_packet_ip() in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]:
 				add_log(str(rooms[lp].name), str(msg.get("line", "")))
+		"bug":
+			var bp := int(msg.get("port", 0))
+			if rooms.has(bp) and p.get_packet_ip() in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]:
+				var n := add_bug(str(rooms[bp].name), str(msg.get("line", "")))
+				_send(p, {"op": "bug_ok", "tag": str(msg.get("tag", "")), "n": n})
+
+
+## A lobby's bug report (one JSON line): numbered, written to both files, shown in the server GUI.
+func add_bug(room: String, line: String) -> int:
+	const Bugs = preload("res://scripts/bug_log.gd")
+	var rep = JSON.parse_string(line)
+	if not (rep is Dictionary):
+		return 0
+	if bug_count < 0:
+		bug_count = Bugs.count_lines(bug_file if bug_file != "" else Bugs.file_path)
+	bug_count += 1
+	rep["n"] = bug_count
+	rep["room"] = room
+	var out := JSON.stringify(rep)
+	Bugs.append_line(Bugs.file_path, out)
+	if bug_file != "" and ProjectSettings.globalize_path(bug_file) != ProjectSettings.globalize_path(Bugs.file_path):
+		Bugs.append_line(bug_file, out)
+	add_log(room, "Bug report #%d from %s: %s  %s" % [bug_count, str(rep.get("player", "?")), str(rep.get("category", "")),
+		str(rep.get("details", "")).get_slice("\n", 0).substr(0, 80)])
+	bug_added.emit(rep)
+	return bug_count
 
 
 func _room_list() -> Array:

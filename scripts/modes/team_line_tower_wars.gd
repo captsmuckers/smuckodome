@@ -2872,3 +2872,12 @@ func _lab_keys(host) -> void:
 				lab_m["ok"] = lab_m.built == "sprinkler" and lab_m.level == 2 and lab_m.sold and lab_m.send_income == CREEPS[1].inc \
 					and lab_m.send_pests == CREEPS[1].n and lab_m.cursor == 0 and lab_m.pad_send_income == CREEPS[0].inc
 				_lab_finish()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own yard's patio (behind the send pads).
+func unstuck_point(p) -> Vector3:
+	var s = _slot_of(p.peer_id)
+	var L: int = s.L if s != null else teams.get(p.peer_id, 0) * MAX_LANES
+	var x: float = _lane_x(L)
+	return safe_spot(p, [Vector3(x, 1.2, PATIO_Z + 1.4), Vector3(x - 2.0, 1.2, PATIO_Z + 1.4), Vector3(x + 2.0, 1.2, PATIO_Z + 1.4)])

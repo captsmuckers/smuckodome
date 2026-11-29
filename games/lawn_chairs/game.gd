@@ -1640,3 +1640,25 @@ func _lab_round_over(ids: Array) -> void:
 		ok = ids.size() == 1 and _now <= 90.0 and stop_i >= 3 and int(lab_m.get("max_chairs", 99)) <= 8
 	lab_m["result"] = "ok" if ok else "FAIL"
 	lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Outside the ring (where falling puts you), not during the scramble for chairs or while seated / held.
+func unstuck_point(p) -> Vector3:
+	var c := maxi(chairs.size(), 1)
+	var a := atan2(p.global_position.z, p.global_position.x)
+	var cands: Array = []
+	for k in 6:
+		var b := a + k * TAU / 6.0
+		cands.append(Vector3(cos(b), 0, sin(b)) * (ring_radius(c) + 3.0) + Vector3.UP * 1.5)
+	return safe_spot(p, cands)
+
+
+func unstuck_allowed(p) -> String:
+	if seat_of.has(p.peer_id):
+		return "You're in a chair: you're not stuck!"
+	if holder_of.values().has(p.peer_id) or holder_of.has(p.peer_id):
+		return "Someone's got hold of you!"
+	if stage in ["hush", "sit", "reveal"]:
+		return "Not while everyone's going for a chair!"
+	return ""

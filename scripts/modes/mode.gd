@@ -495,3 +495,72 @@ func lab_report() -> void:
 	print("LAB %s %s" % [Net.lab, JSON.stringify(lab_m)])
 	lab_tl = []
 	game.get_tree().quit()
+
+
+# ------------------------------------------------------------------ unstuck + bug reports (scripts/bugs.gd)
+## UNSTUCK (pause menu). The server calls unstuck_allowed(p), then unstuck_point(p), drops holds / clears the
+## knock-out, then unstuck(p, at). Override the first two when your mode's spawn spot is wrong mid-game
+## (a team side, your own yard, a track checkpoint) or when unstucking would be a cheat (carrying the
+## objective, mid-turn, a countdown).
+
+## Where to put a stuck player. Default: their spawn spot (first one with floor under it and room for a body).
+func unstuck_point(p) -> Vector3:
+	var idx := maxi(0, Net.players.keys().find(p.peer_id))
+	var cands: Array = []
+	for i in 8:
+		cands.append(spawn_point(p.peer_id, (idx + i) % 12))
+	return safe_spot(p, cands)
+
+
+## "" = allowed, otherwise the reason shown to the player.
+func unstuck_allowed(_p) -> String:
+	return ""
+
+
+## Do the teleport (respawn: clears velocity, leaves the vehicle). Modes with more state override it.
+func unstuck(p, at: Vector3) -> void:
+	respawn(p, at)
+
+
+## One short line about this player's situation in this mode, for bug reports (server, keep it cheap).
+func debug_summary(_p) -> String:
+	return ""
+
+
+## The first candidate with solid floor under it (above kill_y) and room for a body, lifted to stand on
+## that floor. None fits: the first one, unchanged.
+func safe_spot(p, cands: Array) -> Vector3:
+	for c in cands:
+		var at = standing_spot(p, c)
+		if at != null:
+			return at
+	return cands[0] if not cands.is_empty() else spawn_center
+
+
+## c moved onto the floor below it (searching from 1.5 m above, down to 8 m below), or null if there is no
+## floor or a body wouldn't fit there.
+func standing_spot(p, c: Vector3):
+	var space := get_world_3d().direct_space_state
+	var ex: Array = []
+	for o in players():
+		ex.append(o.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(c + Vector3.UP * 1.5, c + Vector3.DOWN * 8.0)
+	q.exclude = ex
+	q.collision_mask = 1
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or hit.position.y < kill_y + 1.0 or hit.normal.y < 0.6:
+		return null
+	var at: Vector3 = hit.position + Vector3.UP * 1.0
+	var sq := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.36
+	cap.height = 1.6
+	sq.shape = cap
+	sq.transform = Transform3D(Basis(), at + Vector3.UP * 0.05)
+	sq.exclude = ex
+	sq.collision_mask = 1
+	for h in space.intersect_shape(sq, 8):
+		var col = h.get("collider")
+		if col != null and not (col is RigidBody3D):
+			return null   # inside a wall / static thing (loose props get pushed aside, that's fine)
+	return at

@@ -3444,3 +3444,19 @@ func _toy_hps() -> Array:
 	for id in toys:
 		out.append(snappedf(toys[id].hp, 0.1))
 	return out
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own clubhouse (beside the lunch pedestal), else the nap tent. Not while carrying a lunch box, and
+## not right after getting hurt (home heals: that would be a free escape).
+func unstuck_point(p) -> Vector3:
+	var t: int = teams.get(p.peer_id, 0)
+	return safe_spot(p, [_at(t, HOME + Vector2(-1.8, 1.6), 1.2), _at(t, HOME + Vector2(-1.8, -1.6), 1.2), _at(t, HOME + Vector2(1.8, 0), 1.2), _at(t, NAP_TENT, 1.2)])
+
+
+func unstuck_allowed(p) -> String:
+	if p.peer_id in lunch_carriers[0] or p.peer_id in lunch_carriers[1]:
+		return "Not while you're carrying a lunch box!"
+	if kid_hurt.has(p.peer_id) and _clock - float(kid_hurt[p.peer_id]) < 4.0:
+		return "You just got hit: no free trips home."
+	return ""

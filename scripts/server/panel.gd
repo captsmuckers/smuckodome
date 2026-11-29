@@ -7,6 +7,7 @@ extends Control
 const UI = preload("res://scripts/ui/theme.gd")
 const DirectoryScript = preload("res://scripts/directory.gd")
 const OSTools = preload("res://scripts/server/os_tools.gd")
+const BugPage = preload("res://scripts/server/bug_page.gd")
 
 const DEFAULTS := {
 	"port": 9960, "lobby_lo": 9961, "lobby_hi": 9979, "http_port": 9980, "max_rooms": 19, "idle_min": 5,
@@ -97,6 +98,7 @@ func _start_manager() -> void:
 	var opts := {
 		"port": _opt("port"), "rooms": "%d-%d" % [_opt("lobby_lo"), _opt("lobby_hi")], "max-rooms": _opt("max_rooms"),
 		"idle-exit": int(_opt("idle_min")) * 60, "http-port": _opt("http_port"), "log-file": base.path_join("server.log"),
+		"bug-file": base.path_join("bug_reports.jsonl"),   # bug reports from the game (scripts/bugs.gd), next to server.log
 	}
 	if Boot.patched:
 		opts["content"] = Boot.patch_path
@@ -248,7 +250,7 @@ func _build() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(sp)
-	for page in ["Dashboard", "Settings"]:
+	for page in ["Dashboard", "Bugs", "Settings"]:
 		var b := Button.new()
 		b.text = page
 		b.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -272,6 +274,7 @@ func _build() -> void:
 	stack.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_child(stack)
 	pages["Dashboard"] = _dashboard()
+	pages["Bugs"] = _bugs_page()
 	pages["Settings"] = _settings()
 	for k in pages:
 		pages[k].set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -384,6 +387,16 @@ func _dashboard() -> Control:
 	log_view.add_theme_color_override("default_color", Color("e8e2f4"))
 	gv.add_child(log_view)
 	return v
+
+
+## Bug reports players sent (scripts/server/bug_page.gd); the tab shows how many are unread.
+func _bugs_page() -> Control:
+	var bp = BugPage.new()
+	bp.setup(dir, base.path_join("bug_reports.jsonl"))
+	bp.count_changed.connect(func(unread: int, total: int):
+		if tabs.has("Bugs"):
+			tabs["Bugs"].text = "Bug reports (%d)" % total if unread == 0 else "Bug reports (%d new)" % unread)
+	return bp
 
 
 func _settings() -> Control:

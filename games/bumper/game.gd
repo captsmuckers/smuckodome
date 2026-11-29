@@ -1324,3 +1324,20 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Off your ball: the lawn around the arena (where falling puts you). On a ball: no (rolling out of
+## trouble is the game).
+func unstuck_point(p) -> Vector3:
+	var cands: Array = []
+	for k in 6:
+		var a := TAU * k / 6.0
+		cands.append(M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 5.0) + Vector3(0, 1.2, 0))
+	return safe_spot(p, cands + [spawn_point(p.peer_id, 0)])
+
+
+func unstuck_allowed(p) -> String:
+	if ball_of.has(p.peer_id):
+		return "You're on a ball: roll your way out!"
+	return ""
