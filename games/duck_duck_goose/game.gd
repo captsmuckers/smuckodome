@@ -83,7 +83,7 @@ const LICK_KNOCK := 0.5          # slapping Biscuit: he licks you
 const REVEAL_T := 3.0
 const END_T := 2.5
 const ROAST_T := 15.0
-const ROAST_T_TWO := 18.0        # two geese
+const ROAST_T_TWO := 14.0        # two geese
 const ROAST_T_SHORT := 8.0
 const HEAT := 5.0                # doneness per second on the bars
 const HOP_EVERY := 0.6           # hot-foot hops on the bars
@@ -97,6 +97,7 @@ const GOOSE_WADDLE := 0.8         # the Final Goose can't sprint and runs at thi
 const FREE_BOTTLE := true        # every roaster starts the roast with a bottle in hand
 const SMACK_X := 1.5             # wing smack = slap x1.5
 const FLAP_V := 3.0
+const FLAP_MAX_VY := 1.5         # a flap only works near the top of a jump (no rocket stacking)
 const WRIGGLE_T := 1.2           # any grab on the Goose breaks after this
 const REGRAB_CD := 3.0
 const BOTTLE_KNOCK := 0.25
@@ -112,8 +113,8 @@ const TABLE_BOTTLES := 8
 const TABLE_BALLOONS := 4
 const REFILL_EVERY := 1.0
 const AMMO_LIFE := 5.0           # loose ammo nobody holds vanishes after this
-# roasters -> [pools, pool distance from the grill centre, bottle doneness]
-const ROAST_SCALE := [[2, 1, 14.0, 10.0], [5, 2, 12.0, 7.0], [8, 2, 11.0, 6.0], [99, 2, 10.0, 5.0]]
+# roasters -> [pools, pool distance from the grill centre, bottle doneness, extra rim height (m)]
+const ROAST_SCALE := [[2, 1, 13.0, 10.0, 0.6], [5, 2, 12.5, 7.0, 0.0], [8, 2, 11.0, 6.0, 0.0], [99, 1, 15.0, 5.0, 0.7]]
 
 # ================================================================== the yard (fixed)
 const YARD := 20.0
@@ -153,7 +154,7 @@ var roasted: Array = []
 var escaped: Array = []
 var doneness := {}
 var roast_left := 0.0
-var roast_cfg: Array = [2, 12.0, 7.0]
+var roast_cfg: Array = [2, 12.0, 7.0, 0.0]
 var spectators: Array = []
 var hold_pos := {}               # pid -> Vector3 (reveal: everyone stands still)
 var golden_said := false
@@ -342,6 +343,7 @@ var _table_nodes: Array = []
 var _cl := {}
 var _bl_vis: Array = []          # per blanket index: {"root", "sig", "cush": [...], "chev": [...]}
 var _pool_vis: Array = []
+var _rim_vis: Node3D = null
 var _rings := {}                 # key -> MeshInstance3D
 var _costume := {}               # pid -> [sig, node]
 var _legs: Array = []            # [node, until]
@@ -680,6 +682,8 @@ func _new_blanket(i: int, c: Vector3, members: Array, force_picker := 0, keep_or
 		nf = 2
 	elif members.size() == 4:
 		nf = 1
+	if _shot and members.size() <= 1:
+		nf = 6   # the vote-menu picture: a full ring
 	var seats: Array = []
 	for pid in sit:
 		seats.append({"pid": pid, "f": ""})
@@ -1596,13 +1600,21 @@ func _place_roast() -> void:
 		sb.add_child(cs)
 		sb.position = pc + Vector3.UP * 0.175
 		_add_phys(sb)
+	# a taller rim for small lobbies (and two geese): jump + flap to get out
+	var extra := float(roast_cfg[3])
+	if extra > 0.0:
+		var segs := 24
+		for j in segs:
+			var ra := TAU * j / segs
+			var rp := GRILL + Vector3(cos(ra), 0, sin(ra)) * (GRILL_R - 0.12) + Vector3.UP * (BARS_Y + RIM_H + extra * 0.5)
+			_box_body(Vector3(0.24, extra, GRILL_R * TAU / segs + 0.05), rp, -ra)
 
 
 func _roast_scale(nr: int) -> Array:
 	for row in ROAST_SCALE:
 		if nr <= int(row[0]):
-			return [row[1], row[2], row[3]]
-	return [2, 10.0, 5.0]
+			return [row[1], row[2], row[3], row[4]]
+	return [2, 10.0, 5.0, 0.0]
 
 
 func _pool_center(i: int) -> Vector3:
@@ -1625,6 +1637,12 @@ func _start_roast() -> void:
 	if Net.lab == "ddg_roast":
 		roast_left = ROAST_T_TWO if geese.size() >= 2 else ROAST_T
 	_refill_t = 0.0
+	var rs := _roasters()
+	rs.shuffle()
+	var nb := roundi(rs.size() * BOT_BLOCKERS)
+	if nb == 0 and randf() < LONE_BLOCKER:
+		nb = 1   # a lone roaster bot blocks most of the time
+	_blockers = rs.slice(0, nb)
 	if FREE_BOTTLE:
 		for rid in _roasters():
 			var r = _p(rid)
@@ -1661,12 +1679,15 @@ func _roast_tick(dt: float) -> void:
 			hop_t[pid] = float(hop_t.get(pid, 0.0)) + dt
 			if float(hop_t[pid]) >= HOP_EVERY:
 				hop_t[pid] = 0.0
-				if p.knocked <= 0.0 and p._ground() != null:
+				if p.knocked <= 0.0 and p._ground() != null and absf(p.linear_velocity.y) < 0.5 and not (_pressed(pid, 1)):
 					p.apply_central_impulse(Vector3.UP * HOP_V * p.mass)
 					_fx("sizzle", p.global_position + Vector3.DOWN * 0.8, pid)
 	for gid in live:
 		_goose_moves(gid)
 		_wriggle(gid)
+		if _debug and fmod(roast_left, 0.5) < dt:
+			var gg = _p(gid)
+			_dbg("  goose %d pos %s v %s kn %.1f on %s held %s" % [gid, gg.global_position.snapped(Vector3.ONE * 0.1), gg.linear_velocity.snapped(Vector3.ONE * 0.1), gg.knocked, _on_grill(gg), _held_by.get(gid, 0)])
 	_ammo_tick()
 	# pools and the end
 	for gid in live:
@@ -1736,7 +1757,7 @@ func _finish_roast() -> void:
 		else:
 			game.announce("ROASTED!  Chef of the round: %s (%d)" % [", ".join(PackedStringArray(names)), int(top)], true)
 	_lab_roast_log(esc)
-	_dbg("R%d roast: geese %s esc %s roasted %s dn %s pts %s" % [round_n, geese, esc, roasted, doneness, round_points])
+	_dbg("R%d roast (%d players, left %.1f s): geese %s esc %s roasted %s dn %s pts %s tb %d" % [round_n, everyone().size(), roast_left, geese, esc, roasted, doneness, round_points, int(lab_m.get("_throwbacks", 0))])
 
 
 func _goose_moves(gid: int) -> void:
@@ -1752,7 +1773,7 @@ func _goose_moves(gid: int) -> void:
 	var on_ground: bool = g._ground() != null
 	if on_ground:
 		flap_used[gid] = false
-	elif _pressed(gid, 1) and not bool(flap_used.get(gid, false)) and g.knocked <= 0.0:
+	elif _pressed(gid, 1) and not bool(flap_used.get(gid, false)) and g.knocked <= 0.0 and g.linear_velocity.y < FLAP_MAX_VY:
 		flap_used[gid] = true
 		g.linear_velocity.y = maxf(g.linear_velocity.y, 0.0) + FLAP_V
 		_fx("flap", g.global_position, gid)
@@ -2150,7 +2171,7 @@ func _broadcast_state() -> void:
 	for gid in doneness:
 		dn[gid] = int(doneness[gid])
 	var d := {"st": stage, "n": round_n, "ph": phase, "bl": bls, "k": strikes.duplicate(), "gz": geese.duplicate(), "dn": dn,
-		"pies": pies.duplicate(), "rt": snappedf(roast_left, 0.5), "pools": [int(roast_cfg[0]), float(roast_cfg[1])],
+		"pies": pies.duplicate(), "rt": snappedf(roast_left, 0.5), "pools": [int(roast_cfg[0]), float(roast_cfg[1])], "rim": float(roast_cfg[3]),
 		"tb": tables.duplicate(true), "esc": escaped.duplicate(), "rst": roasted.duplicate(), "hcd": _honk_ready()}
 	_sent_t += 0.1
 	if d.hash() == _last_sent.hash() and _sent_t < 2.0:
@@ -2492,6 +2513,22 @@ func _process(dt: float) -> void:
 		var pv: Node3D = _pool_vis[k]
 		pv.visible = show_pools and k < int(pools[0])
 		pv.position = GRILL + Vector3(float(pools[1]) * (1.0 if k == 0 else -1.0), 0, 0)
+	var rim := float(_cl.get("rim", 0.0)) if show_pools else 0.0
+	if rim > 0.0 and _rim_vis == null:
+		_rim_vis = Node3D.new()
+		add_child(_rim_vis)
+		var rm := CylinderMesh.new()
+		rm.top_radius = GRILL_R
+		rm.bottom_radius = GRILL_R
+		rm.height = 1.0
+		rm.cap_top = false
+		rm.cap_bottom = false
+		var mi := _mi(_rim_vis, rm, Vector3(0, 0.5, 0), Color(0.12, 0.12, 0.13))
+		(mi.material_override as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	if _rim_vis != null:
+		_rim_vis.visible = rim > 0.0
+		_rim_vis.position = GRILL + Vector3.UP * (BARS_Y + RIM_H)
+		_rim_vis.scale = Vector3(1, maxf(rim, 0.01), 1)
 	var tb: Array = _cl.get("tb", [])
 	for ti in mini(tb.size(), _table_nodes.size()):
 		var tn: Array = _table_nodes[ti]
@@ -2729,6 +2766,9 @@ func _make_costume(s: int, goose: bool, picker: bool, gold: bool, cooked: bool) 
 # ================================================================== bots
 
 var _bm := {}   # bot memory
+var _blockers: Array = []   # roast: which roasters (if bots) play blocker
+const BOT_BLOCKERS := 0.3   # share of bot roasters that block the Goose's way to the pool
+const LONE_BLOCKER := 0.7  # ...and a lone roaster bot blocks this often
 
 
 func _is_driven(pid: int) -> bool:
@@ -2978,7 +3018,7 @@ func _bot_roaster(p, mem: Dictionary, _t: float) -> Dictionary:
 	var pid: int = p.peer_id
 	if not mem.has("role") or mem.get("role_round", -1) != round_n:
 		mem["role_round"] = round_n
-		mem["role"] = "block" if randf() < 0.3 else "throw"
+		mem["role"] = "block" if _blockers.has(pid) else "throw"
 		mem["balloon"] = false
 		mem["table"] = randi() % TABLES.size()
 	var live: Array = []
@@ -2987,7 +3027,12 @@ func _bot_roaster(p, mem: Dictionary, _t: float) -> Dictionary:
 			live.append(gid)
 	if live.is_empty():
 		return {"m": Vector2.ZERO, "b": 0}
-	var g = _p(live[pid % live.size()])
+	# split the roasters (and the blockers) evenly over the geese
+	var order: Array = _blockers if _blockers.has(pid) else _roasters()
+	var gi := maxi(order.find(pid), 0)
+	if not _blockers.has(pid):
+		gi += _blockers.size()
+	var g = _p(live[gi % live.size()])
 	var gp: Vector3 = g.global_position
 	var held = p.grab_target
 	if held != null and is_instance_valid(held):
@@ -3002,6 +3047,8 @@ func _bot_roaster(p, mem: Dictionary, _t: float) -> Dictionary:
 			p.throw_at(gp + g.linear_velocity * 0.35 + Vector3.UP * 0.2)
 			return {"m": Vector2.ZERO, "b": 0}
 		return _go(p, gp, 2 | 16, gp - p.global_position, 6.0)
+	if _flat(p.global_position, gp) < 1.4 and _now >= float(regrab.get(pid, 0.0)) and not _on_grill(g):
+		return _go(p, gp, 2 | 16, gp - p.global_position, 0.0)   # it's right here: grab it
 	if mem.role == "block":
 		var pi := 0
 		var pd := 1e9
@@ -3036,6 +3083,7 @@ func _bot_roaster(p, mem: Dictionary, _t: float) -> Dictionary:
 # ================================================================== labs (tools/check_game.sh)
 
 var _lab_bots: Array = []
+var _shot: bool = Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--screenshot"))
 var _li := {}
 var _ls := 0
 var _lt := 0.0
@@ -3457,8 +3505,8 @@ func _lab_race_log(bl: Dictionary, winner: int, how: String) -> void:
 
 
 ## ddg_roast: bot roasts at 2, 4, 8 and 12 players.
-const ROAST_SIZES := [2, 4, 8, 12]
-const ROASTS_PER := 20
+var ROAST_SIZES: Array = [2, 4, 8, 12] if not OS.has_environment("DDG_SIZES") else Array(OS.get_environment("DDG_SIZES").split_floats(",")).map(func(x): return int(x))
+const ROASTS_PER := 30
 
 
 func _lab_sim_roast() -> void:
