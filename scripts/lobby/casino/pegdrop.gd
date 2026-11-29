@@ -1,11 +1,13 @@
 extends "res://scripts/lobby/casino/table.gd"
 ## THE PEG DROP (casino.md 3.7): a 9 m peg board in the north-east corner, played with a big glossy
 ## bowling ball (playtest 2026-11-28: "should use a ball not a player"; it used to launch YOU).
-## Stand on the pad in front of the board and press {use}: your bet (25 / 50 / 100, {grab} changes it)
-## buys a ball that drops in along the top right above where you stood, bounces down the pegs and lands
-## in one of 7 slots: 0x 1x 3x 10x 3x 1x 0x. The camera frames the board and follows your ball down; it
-## lets go when the ball lands or you walk off. Several people can drop at once (each ball rolls in its
-## own lane through the glass box, so they pass by each other). Drunk hands wobble the drop point.
+## Play it from the STAND in front of the board (machine buttons, casino/buttons.gd; 2026-11-29, the owner:
+## no floor pads): type a bet on its keypad (25 to 100), pick where the ball goes in with the five DROP AT
+## buttons (1 = far left .. 5 = far right; a marker in your colour shows it on the dropper rail), press DROP:
+## the bet buys a ball that drops in there, bounces down the pegs and lands in one of 7 slots:
+## 0x 1x 3x 10x 3x 1x 0x (the odds don't depend on where it goes in). The camera frames the board and follows
+## your ball down; it lets go when the ball lands or you walk off. Several people can drop at once (each ball
+## rolls in its own lane through the glass box, so they pass by each other). Drunk hands wobble the drop point.
 ##
 ## The balls: a small deterministic 2D sim on the board plane (pegs and slot dividers as circles and
 ## segments, gravity, bounces; sim()), the same code on every peer, exactly like pachinko.gd. The server
@@ -17,8 +19,10 @@ extends "res://scripts/lobby/casino/table.gd"
 const PAYS := [0, 1, 3, 10, 3, 1, 0]
 ## The odds of each slot (server roll). RTP = 2(.14 x 1) + 2(.06 x 3) + .03 x 10 = 0.94.
 const ODDS := [0.285, 0.14, 0.06, 0.03, 0.06, 0.14, 0.285]
-const BETS := [25, 50, 100]
-const COST := 50               # the default bet
+const MIN_BET := 25
+const MAX_BET := 100
+const COST := 50               # the keypad's starting bet
+const POS_U := [0.6, 1.8, 3.0, 4.2, 5.4]   # the DROP AT buttons: where the ball goes in (metres from the board's left edge)
 const COOLDOWN := 0.8          # between your own drops
 const W := 6.0                 # board width (x)
 const H := 9.0
@@ -45,7 +49,9 @@ var _now := 0.0
 var flying: Array = []         # server: balls in the air {"pid", "stake", "slot", "land"}
 var cache := []                # server: per start bin, per slot: [[lu, lv, seed, t]]
 var _warm := 0
-var bet_of := {}               # pid -> index into BETS
+var pos_of := {}               # pid -> DROP AT index (default the middle)
+var kp                         # every peer: the stand's keypad
+var info_led                   # the stand's second LED (display only)
 var _cool := {}                # pid -> time of the last drop
 var _lane := 0
 var force_slot := -1           # labs: the next drop lands here
@@ -61,7 +67,9 @@ var client_misfits := 0        # labs: balls whose client sim ended somewhere el
 
 func _init() -> void:
 	id = "pegdrop"
-	steps = BETS
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
 	limit = 400                # (a few balls of yours in the air at once)
 
 
@@ -77,9 +85,108 @@ static func pad_pos() -> Vector3:
 	return L.at(Vector3(L.PEG.x, 0, board_z() + DEPTH * 0.5 + 0.55))
 
 
-func on_pad(pos: Vector3) -> bool:
-	var d := pos - pad_pos()
-	return absf(d.x) < W * 0.5 and absf(d.z) < 0.6 and d.y < 2.0
+func on_pad(pos: Vector3) -> bool:   # (in front of the stand: where you play from)
+	var d := pos - stand_spot()
+	return absf(d.x) < 0.8 and d.z > -0.3 and d.z < 0.6 and d.y < 2.0
+
+
+# ------------------------------------------------------------------ the stand (in front of the board's middle, facing south)
+const TILT := 32.0
+const STAND_W := 1.52
+const STAND_D := 0.46
+
+
+static func stand_c() -> Vector3:
+	return L.at(Vector3(L.PEG.x, 0.98, board_z() + DEPTH * 0.5 + 0.5))
+
+
+static func desk_n() -> Vector3:
+	return Vector3(0, cos(deg_to_rad(TILT)), sin(deg_to_rad(TILT)))
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player (south)
+	return Vector3(0, -sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)))
+
+
+## A point on the stand: u toward the player, a across (+ = the player's right = +X).
+static func on_desk(u: float, a: float) -> Vector3:
+	return stand_c() + desk_d() * u + Vector3(a, 0, 0)
+
+
+static func stand_spot() -> Vector3:
+	return Vector3(stand_c().x, L.C.y, stand_c().z + 0.75)
+
+
+const POS_A0 := -0.06
+const POS_PITCH := 0.125
+
+
+func _stand() -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(1, 0, 0)
+	var c := stand_c()
+	Build.collider(self, Vector3(STAND_W, 0.8, 0.32), Vector3(c.x, L.C.y + 0.42, c.z - 0.02))
+	kp = Keypad.new(btn, self, "", MIN_BET, MAX_BET, COST)
+	kp.build_keys(self, on_desk(-0.115, -0.7) + n * 0.002, across, d, n, 0.064, 0.076)
+	kp.build_presets(self, on_desk(-0.115, -0.46), across, d, n, 0.062, 0.076)
+	kp.build_led(self, on_desk(-0.09, -0.295) + n * 0.001, -d, n, 0.16, 0.12)
+	info_led = Keypad.new(btn, self, "i.", 0, 0, 0)
+	info_led.build_led(self, on_desk(0.08, -0.295) + n * 0.001, -d, n, 0.16, 0.12)
+	if info_led.lim != null:
+		info_led.lim.text = "PEG DROP"
+	for k in POS_U.size():
+		btn.add(self, "at%d" % k, self, Buttons.face(on_desk(-0.09, POS_A0 + k * POS_PITCH), n, -d), {"glyph": ["<<", "<", "|", ">", ">>"][k],
+			"label": "DROP AT %d (%s)" % [k + 1, ["FAR LEFT", "LEFT", "MIDDLE", "RIGHT", "FAR RIGHT"][k]], "color": Color(0.55, 0.85, 1.0),
+			"size": Vector3(0.1, 0.04, 0.09), "glyph_h": 0.04})
+	btn.add(self, "drop", self, Buttons.face(on_desk(0.08, POS_A0 + 2 * POS_PITCH), n, -d), {"glyph": "DROP", "label": "DROP A BALL",
+		"color": Color(1.0, 0.4, 0.7), "size": Vector3(0.6, 0.055, 0.12), "glyph_h": 0.07})
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(STAND_W, 0.05, STAND_D)
+	top.mesh = bm
+	top.material_override = Build.mat(Color(0.2, 0.12, 0.25))
+	top.transform = Buttons.face(c - n * 0.025, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(STAND_W + 0.02, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_desk(STAND_D * 0.5, 0.0) - n * 0.012, n, -d)
+	add_child(trim)
+	Build.box(self, Vector3(STAND_W - 0.04, 0.8, 0.28), Vector3(c.x, L.C.y + 0.4, c.z - 0.02), Color(0.25, 0.14, 0.3), Vector3.ZERO, false)
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	var head := Label3D.new()
+	head.text = "WHERE IT GOES IN"
+	head.font_size = 40
+	head.pixel_size = 0.02 / 40.0
+	head.modulate = Color(0.7, 0.9, 1.0)
+	head.outline_size = 6
+	head.outline_modulate = Color(0.05, 0.03, 0.08)
+	head.double_sided = false
+	head.transform = Buttons.face(on_desk(-0.175, POS_A0 + 2 * POS_PITCH) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+	add_child(head)
+	# my drop point: a ghost ball in my colour on the dropper rail
+	_marker = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.2
+	sm.height = 0.4
+	_marker.mesh = sm
+	_marker_mat = StandardMaterial3D.new()
+	_marker_mat.albedo_color = Color(1, 1, 1, 0.55)
+	_marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_marker_mat.emission_enabled = true
+	_marker_mat.emission_energy_multiplier = 0.6
+	_marker.material_override = _marker_mat
+	_marker.visible = false
+	add_child(_marker)
+
+
+var _marker: MeshInstance3D = null
+var _marker_mat: StandardMaterial3D = null
 
 
 ## Close enough to the board to keep watching your ball (the camera lets go past this).
@@ -307,9 +414,8 @@ func build() -> void:
 	for s in [-1.0, 1.0]:
 		Build.collider(self, Vector3(0.15, H + 1.0, DEPTH + 0.2), Vector3(c.x + s * (W * 0.5 + 0.075), (H + 1.0) * 0.5, bz))
 	L.visual(self, "peg_drop", Transform3D(Basis(), c), _look)
-	Build.box(self, Vector3(W, 0.02, 1.0), pad_pos() + Vector3(0, 0.012, 0), Color(0.85, 0.65, 0.2), Vector3.ZERO, false)
-	Build.paint(self, "PEG DROP  %d" % COST, pad_pos() + Vector3(0, 0.025, 0), 60, Color(0.25, 0.1, 0.05))
-	key_hint("PEG DROP: {use} drop a ball (where you stand is where it drops)", pad_pos() + Vector3(0, 2.2, 0.3), 6.0)
+	_stand()
+	key_hint("PEG DROP: aim at a button on the stand, {use} to press it", stand_c() + Vector3(0.9, 1.25, 0.4), 6.0)
 
 
 ## Placeholder look (Layout.MODELS["peg_drop"]): origin = the bottom centre of the board. The pegs and
@@ -367,7 +473,7 @@ func betting_open() -> bool:
 
 
 func in_range(p) -> bool:
-	return on_pad(p.global_position)
+	return p.global_position.distance_to(stand_c()) <= Buttons.REACH + 0.3
 
 
 func legal(kind: String) -> bool:
@@ -375,7 +481,25 @@ func legal(kind: String) -> bool:
 
 
 func bet_for(pid: int) -> int:
-	return int(BETS[int(bet_of.get(pid, 1))])
+	return kp.value(pid)
+
+
+## Machine buttons: the keypad, "at0".."at4" (where the ball goes in), "drop".
+func on_button(pid: int, bid: String) -> void:
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+		return
+	if bid.begins_with("at"):
+		pos_of[pid] = clampi(int(bid.substr(2)), 0, POS_U.size() - 1)
+		return
+	if bid == "drop":
+		if not kp.ok(pid, chips(pid)):
+			kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET else "BET %d-%d" % [MIN_BET, MAX_BET])
+			if kp.value(pid) > chips(pid):
+				casino.pity_check(pid)
+			return
+		drop(pid, kp.value(pid), float(POS_U[int(pos_of.get(pid, 2))]))
+		kp.used(pid)
 
 
 ## A ball is bought (its stake is in escrow): pick its slot, a launch from where you stood that lands
@@ -416,7 +540,7 @@ func _landed(f: Dictionary) -> void:
 	st.paid += pay
 	casino.settle(id, pid, int(f.stake), pay, true)
 	var p = game.players_by_peer.get(pid)
-	note(pid, "PEG DROP: %dx!%s" % [PAYS[slot], ("  +%d chips" % pay) if pay > 0 else ""], PAYS[slot] >= 10)
+	info_led.flash(pid, "%dx%s" % [PAYS[slot], ("\n+%s" % Chips.fmt(pay)) if pay > 0 else ""], Color(0.5, 1.0, 0.45) if pay > int(f.stake) else (Color(1, 0.9, 0.5) if pay > 0 else Color(1, 0.4, 0.35)), 3.0)
 	if PAYS[slot] >= 10 and p != null:
 		callout("%s hit the 10x slot on the Peg Drop!" % p.pname)
 	sfx("cash" if pay > 0 else "trombone", board_point(Vector2((slot + 0.5) * W / 7.0, 0.5)), 1.0, 1.0)
@@ -438,20 +562,9 @@ func tick(dt: float) -> void:
 				_landed(f)
 			else:
 				casino.refund(id, int(f.pid))   # (left the server mid-drop)
-	for p in inside_players():
-		var pid: int = p.peer_id
-		if p.grab_target != null or not casino.seat_of(p).is_empty() or not on_pad(p.global_position):
-			continue
-		var pr := pressed(pid)
-		if pr & 2:
-			bet_of[pid] = (int(bet_of.get(pid, 1)) + 1) % BETS.size()
-			p.grab_lock = true
-			note(pid, "Peg Drop bet: %d" % bet_for(pid), false)
-		if pr & 8:
-			drop(pid, bet_for(pid))
 
 
-## Server: player pid buys a ball for `bet` chips (one of BETS), dropped in x metres from the board's left
+## Server: player pid buys a ball for `bet` chips (MIN_BET..MAX_BET), dropped in x metres from the board's left
 ## edge (-1 = above where they stand). Every check (range, balance, limit, rate) is casino.try_bet's;
 ## returns its error ("" = the ball is on its way). (A DROP button can call this directly.)
 var _drop_u := -1.0
@@ -463,10 +576,10 @@ func drop(pid: int, bet: int, x := -1.0) -> String:
 	var err: String = casino.try_bet(pid, id, "drop", bet)
 	_drop_u = -1.0
 	if err == "balance":
-		note(pid, "The Peg Drop bet is %d chips" % bet, false)
+		kp.flash(pid, "NOT ENOUGH CHIPS")
 		casino.pity_check(pid)
 	elif err == "limit":
-		note(pid, "Let a ball land first", false)
+		kp.flash(pid, "LET ONE LAND")
 	return err
 
 
@@ -475,7 +588,7 @@ func teardown() -> void:
 
 
 func my_state(p) -> Dictionary:
-	return {"pbet": bet_for(p.peer_id)}
+	return {"ppos": int(pos_of.get(p.peer_id, 2))}
 
 
 ## Labs: n server rolls (the RTP and the slot spread the odds give).
@@ -572,6 +685,7 @@ func _ball_mesh(i: int) -> MeshInstance3D:
 
 
 func _process(dt: float) -> void:
+	_draw_stand()
 	if _balls.is_empty() and _pool.is_empty():
 		return
 	for b in _balls:
@@ -617,29 +731,39 @@ func my_ball() -> Dictionary:
 func focus_xf(p):
 	var b := my_ball()
 	if b.is_empty() or not watching(p.global_position):
-		return null
+		if not btn.engaged(id):
+			return null
+		var c := stand_c()
+		return {"xf": Transform3D(Basis(), c + Vector3(0, 1.0, 1.05)).looking_at(c + Vector3(0, 0.35, -0.9), Vector3.UP), "key": "stand"}
 	var uv := ball_at(b.path, float(b.t))
 	var y := clampf(uv.y, 2.8, H - 2.6)
 	var c := L.at(Vector3(L.PEG.x, 0, board_z()))
 	return Transform3D(Basis(), c + Vector3(0, y + 0.8, 7.5)).looking_at(c + Vector3(0, y - 0.3, 0), Vector3.UP)
 
 
-func panel(p) -> Dictionary:
-	var falling := not my_ball().is_empty()
-	if not falling and (not on_pad(p.global_position) or held_by(p) != null):
-		return {}
-	var bet := int(casino.me.get("pbet", COST))
-	var card := {"title": "PEG DROP", "how": "Drop a bowling ball from where you stand: it bounces down the pegs, and the slot it lands in pays 0x 1x 3x 10x 3x 1x 0x.",
-		"bet": "bet %d" % bet}
-	if falling:
-		card.keys = "Rolling... {use} drop another ({grab} bet)"
-		card.hot = true
-	else:
-		card.keys = "{use} drop a ball    {grab} bet %d" % BETS[(BETS.find(bet) + 1) % BETS.size()]
-	return card
+## Client: my drop point on the rail, and the stand's second LED (where it goes in / ROLLING).
+func _draw_stand() -> void:
+	if _marker == null:
+		return
+	var k := int(casino.me.get("ppos", 2))
+	var near: bool = btn.engaged(id)
+	_marker.visible = near
+	if near:
+		var me_p = btn._me()
+		if me_p != null:
+			_marker_mat.albedo_color = Color(me_p.color.r, me_p.color.g, me_p.color.b, 0.6)
+			_marker_mat.emission = me_p.color
+		_marker.position = board_point(Vector2(float(POS_U[k]), ENTRY_V + 0.15), 0) + Vector3(0, 0, DEPTH * 0.5 + 0.25)
+	if info_led != null:
+		info_led.status = "ROLLING..." if not my_ball().is_empty() else "DROP AT %d" % (k + 1)
+		info_led.status_col = Color(1, 0.6, 0.85) if not my_ball().is_empty() else Color(0.6, 0.85, 1.0)
+		info_led.redraw(0)
 
 
-func prompt(p) -> String:
-	if on_pad(p.global_position) and held_by(p) == null:
-		return "{use} drop a ball (bet %d)    {grab} change bet" % int(casino.me.get("pbet", COST))
+## (No card, no prompt line: the stand's LEDs, the marker on the rail and the slots say it all.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
 	return ""

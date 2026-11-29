@@ -1,12 +1,14 @@
 extends "res://scripts/lobby/casino/table.gd"
-## THE BIG WHEEL OF MAYBE (casino.md 3.2): a giant 19-pocket wheel on a platform, bet on by WALKING.
-## Stand on a square of the 10 x 4 m mat and press {use} to drop a chip token there ({grab} changes the
-## chip: 10/25/50/100). Tokens are server-side positions (no entities), drawn in their owner's colour:
-## a token stays exactly where it was dropped: nobody (you included) can kick, move or take it. When Aunt
-## Dot blows the whistle the square each token sits on is its bet, paid to whoever dropped it.
-## (0.9.2 let anyone walking through a token drag it along, its owner too: walking off the mat after
-## betting dragged your own chip off it, so winning bets were lost. Owner's call 2026-11-29: players
-## can't touch other people's bets at all.)
+## THE BIG WHEEL OF MAYBE (casino.md 3.2): a giant 19-pocket wheel on a platform, and in front of it the
+## BETTING TABLE: a felt layout with the bets on it, and four betting consoles on its rail (machine buttons,
+## casino/buttons.gd; 2026-11-29, the owner: "I want the casino machines/games to have interactive buttons. I
+## don't want to walk into some space on the floor"). Type a bet on a console's keypad (10 to 100), then press
+## a bet button: a number (0, 1..18) or RED / BLACK / ODD / EVEN / 1-9 / 10-18. Each press puts the keypad's
+## bet there (press again for more, up to 1,000 on the table). Your chips stand on the felt layout as a stack
+## in your colour, so everyone sees every bet; nobody can touch anyone else's (only you bet your chips).
+## The first bet starts Aunt Dot's 20 s clock (the console LEDs count it down); SPIN NOW (only with a bet
+## of yours down) cuts it to 3 s. Then the whistle: NO MORE BETS, the wheel spins, the number shows on the
+## LEDs and over the wheel, the stacks pay out.
 ## The spin (network review): the server picks the pocket with its own RNG and sends one event
 ## {pocket}; every client spins the wheel and drops the ball into that pocket. The platform shakes when
 ## slapped (once per spin each; cosmetic: the server already knows where it lands).
@@ -15,23 +17,32 @@ extends "res://scripts/lobby/casino/table.gd"
 const N := 19
 const ORDER := [0, 11, 4, 15, 2, 13, 6, 17, 8, 1, 12, 5, 16, 3, 14, 7, 18, 9, 10]   # pockets round the wheel
 const REDS := [1, 3, 5, 7, 9, 12, 14, 16, 18]
-const CHIPS := [10, 25, 50, 100]
-const BET_TIME := 20.0         # once the first token is down
+const MIN_BET := 10
+const MAX_BET := 100
+const START_BET := 25
+const BET_TIME := 20.0         # once the first chip is down
+const HURRY := 3.0             # SPIN NOW: the whistle this soon
 const SPIN_TIME := 7.5
 const SHOW_TIME := 4.0
+const OUTSIDE := [["red", "RED", Color(0.85, 0.15, 0.15)], ["black", "BLACK", Color(0.16, 0.16, 0.18)], ["odd", "ODD", Color(0.25, 0.55, 0.95)],
+	["even", "EVEN", Color(0.25, 0.55, 0.95)], ["low", "1-9", Color(0.95, 0.75, 0.2)], ["high", "10-18", Color(0.95, 0.75, 0.2)]]
 
 var phase := "bets"            # bets -> spin -> show -> bets
 var timer := -1.0
-var tokens: Array = []         # [{"pid", "amt", "x", "z", "col"}] (casino coordinates)
+var bets: Array = []           # [{"pid", "sq", "amt", "col"}] (one row per player per square)
 var pocket := -1
 var last: Array = []
-var _step := {}                # pid -> chip index
+var _con_of := {}              # server: pid -> the console they last pressed (their LED)
 var _shook := {}
 var _rng := RandomNumberGenerator.new()
 var _dirty := false
 var _send_t := 0.0
 var _refresh_t := 0.0
-var st := {"spins": 0, "lost_off": 0, "tokens": 0}
+var st := {"spins": 0, "bets": 0, "hurried": 0}
+
+# every peer
+var kps: Array = []            # each console's bet keypad
+var leds: Array = []           # each console's clock LED (a display-only keypad)
 
 # client
 var cs := {}                   # client: the table state
@@ -41,38 +52,22 @@ var _spin_t := -1.0
 var _spin_pocket := 0
 var _wheel_a := 0.0
 var _w0 := 0.0
-var _tok_mm: MultiMeshInstance3D = null
-var _tok_l: Array = []
+var _stack_mm: MultiMeshInstance3D = null
+var _rim_mm: MultiMeshInstance3D = null
 var _board: Label3D = null
 var _shake := 0.0
 
 
 func _init() -> void:
 	id = "roulette"
-	steps = CHIPS
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
 	limit = 1000
 
 
 static func is_red(n: int) -> bool:
 	return REDS.has(n)
-
-
-## The bet a point on the mat is (casino coordinates), or "" off the mat.
-static func square_at(x: float, z: float) -> String:
-	var lx := x - (L.MAT.x - L.MAT_SIZE.x * 0.5)
-	var lz := z - (L.MAT.z - L.MAT_SIZE.y * 0.5)
-	if lx < 0.0 or lx >= L.MAT_SIZE.x or lz < 0.0 or lz >= L.MAT_SIZE.y:
-		return ""
-	var row := int(lz)
-	match row:
-		0:
-			return "n%d" % (1 + mini(8, int(lx / (L.MAT_SIZE.x / 9.0))))
-		1:
-			return "n%d" % (10 + mini(8, int(lx / (L.MAT_SIZE.x / 9.0))))
-		2:
-			return ["n0", "red", "black"][mini(2, int(lx / (L.MAT_SIZE.x / 3.0)))]
-		_:
-			return ["odd", "even", "low", "high"][mini(3, int(lx / (L.MAT_SIZE.x / 4.0)))]
 
 
 ## What a bet of `amt` on `sq` pays back if the ball lands in `n` (0 = lost).
@@ -98,52 +93,244 @@ static func label_of(sq: String) -> String:
 	return {"red": "RED", "black": "BLACK", "odd": "ODD", "even": "EVEN", "low": "1-9", "high": "10-18"}.get(sq, sq)
 
 
+static func is_square(sq: String) -> bool:
+	if sq.begins_with("n"):
+		return sq.substr(1).is_valid_int() and int(sq.substr(1)) >= 0 and int(sq.substr(1)) < N and str(int(sq.substr(1))) == sq.substr(1)
+	return ["red", "black", "odd", "even", "low", "high"].has(sq)
+
+
+# ------------------------------------------------------------------ the betting table (casino coordinates)
+## L.ROU_TABLE is the centre of the felt; L.ROU_SIZE its size. Rows from the wheel side: 1-9, 10-18,
+## 0 / RED / BLACK, ODD / EVEN / 1-9 / 10-18 (the old floor mat, shrunk onto a table).
+const TOP := 0.9
+const CONS := 4                # consoles along the south rail
+const CON_GAP := 1.5
+
+
+static func felt_lo() -> Vector2:
+	return Vector2(L.ROU_TABLE.x - L.ROU_SIZE.x * 0.5 + 0.25, L.ROU_TABLE.z - L.ROU_SIZE.y * 0.5 + 0.1)
+
+
+static func felt_size() -> Vector2:
+	return Vector2(L.ROU_SIZE.x - 0.5, L.ROU_SIZE.y - 0.2)
+
+
+## The middle of a square on the felt (world space, on the felt top), and its size.
+static func square_rect(sq: String) -> Rect2:
+	var lo := felt_lo()
+	var fs := felt_size()
+	var rh := fs.y / 4.0
+	var row := 0
+	var k := 0
+	var cells := 9
+	if sq.begins_with("n"):
+		var n := int(sq.substr(1))
+		if n == 0:
+			row = 2
+			cells = 3
+		else:
+			row = 0 if n <= 9 else 1
+			k = (n - 1) % 9
+	elif sq in ["red", "black"]:
+		row = 2
+		cells = 3
+		k = 1 if sq == "red" else 2
+	else:
+		row = 3
+		cells = 4
+		k = ["odd", "even", "low", "high"].find(sq)
+	var w := fs.x / cells
+	return Rect2(lo.x + w * k, lo.y + rh * row, w, rh)
+
+
+static func square_pos(sq: String) -> Vector3:
+	var r := square_rect(sq)
+	return L.at(Vector3(r.get_center().x, TOP, r.get_center().y))
+
+
+## Console i: its frame (world space). The desk leans toward the player standing south of the table.
+const TILT := 32.0
+
+
+static func con_c(i: int) -> Vector3:
+	return L.at(Vector3(L.ROU_TABLE.x + (i - (CONS - 1) * 0.5) * CON_GAP, TOP + 0.08, L.ROU_TABLE.z + L.ROU_SIZE.y * 0.5 + 0.26))
+
+
+static func desk_n() -> Vector3:
+	return Vector3(0, cos(deg_to_rad(TILT)), sin(deg_to_rad(TILT)))
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player
+	return Vector3(0, -sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)))
+
+
+## A point on console i: u toward the player, x across (+X = the player's right).
+static func on_desk(i: int, u: float, x: float) -> Vector3:
+	return con_c(i) + desk_d() * u + Vector3(x, 0, 0)
+
+
+## Where you stand to use console i.
+static func con_spot(i: int) -> Vector3:
+	return con_c(i) * Vector3(1, 0, 1) + Vector3(0, L.C.y, 0.75)
+
+
+## The floor in front of a console (where you stand to use it), or -1. (casino_layout: nothing overlaps.)
+static func at_console(pos: Vector3) -> int:
+	for i in CONS:
+		var d := pos - con_spot(i)
+		if absf(d.x) < 0.65 and d.z > -0.3 and d.z < 0.5 and d.y < 2.0:
+			return i
+	return -1
+
+
+const NUM_X0 := 0.0            # the number grid: 0 on the left, 1-9 / 10-18 in two rows
+const NUM_PITCH := 0.08
+const NUM_U := [-0.165, -0.085]
+const OUT_U := 0.008
+const OUT_PITCH := 0.13
+const CON_W := 1.44
+const CON_D := 0.56
+
+
+## Button ids: "c<i>.<key>" (keypad), "c<i>.n<k>" (a number), "c<i>.red" .. "c<i>.high", "c<i>.spin".
+static func _split(bid: String) -> Array:
+	var dot := bid.find(".")
+	if not bid.begins_with("c") or dot < 2 or not bid.substr(1, dot - 1).is_valid_int():
+		return [-1, ""]
+	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
+
+
+func _console(i: int) -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(1, 0, 0)
+	var pre := "c%d." % i
+	Build.collider(self, Vector3(CON_W, 0.8, 0.3), con_c(i) * Vector3(1, 0, 1) + Vector3(0, L.C.y + 0.42, 0.02))
+	var kp := Keypad.new(btn, self, pre, MIN_BET, MAX_BET, START_BET)
+	kps.append(kp)
+	kp.build_keys(self, on_desk(i, -0.165, -0.64) + n * 0.002, across, d, n, 0.068, 0.078)
+	kp.build_presets(self, on_desk(i, -0.165, -0.39), across, d, n, 0.066, 0.078)
+	kp.build_led(self, on_desk(i, -0.12, -0.215) + n * 0.001, -d, n, 0.17, 0.13)
+	var lk := Keypad.new(btn, self, pre + "t.", 0, 0, 0)
+	leds.append(lk)
+	lk.build_led(self, on_desk(i, 0.075, -0.215) + n * 0.001, -d, n, 0.17, 0.13)
+	if lk.lim != null:
+		lk.lim.text = "AUNT DOT'S CLOCK"
+	# the numbers: 0 (tall, green) then 1-9 over 10-18, coloured like the wheel
+	btn.add(self, pre + "n0", self, Buttons.face(on_desk(i, (NUM_U[0] + NUM_U[1]) * 0.5, NUM_X0), n, -d), {"glyph": "0", "label": "BET ON 0",
+		"color": Color(0.15, 0.6, 0.3), "size": Vector3(0.068, 0.028, 0.15), "glyph_h": 0.045})
+	for k in range(1, N):
+		var row := 0 if k <= 9 else 1
+		var col := (k - 1) % 9
+		btn.add(self, pre + "n%d" % k, self, Buttons.face(on_desk(i, NUM_U[row], NUM_X0 + NUM_PITCH * (col + 1)), n, -d), {"glyph": str(k),
+			"label": "BET ON %d" % k, "color": Color(0.85, 0.15, 0.15) if is_red(k) else Color(0.16, 0.16, 0.18), "size": Vector3(0.068, 0.028, 0.068),
+			"glyph_h": 0.034 if k < 10 else 0.03})
+	for k in OUTSIDE.size():
+		var o: Array = OUTSIDE[k]
+		btn.add(self, pre + str(o[0]), self, Buttons.face(on_desk(i, OUT_U, NUM_X0 + 0.02 + OUT_PITCH * k), n, -d), {"glyph": o[1],
+			"label": "BET ON %s" % o[1], "color": o[2], "size": Vector3(0.118, 0.032, 0.072), "glyph_h": 0.028 if str(o[1]).length() > 3 else 0.032})
+	btn.add(self, pre + "spin", self, Buttons.face(on_desk(i, 0.15, 0.36), n, -d), {"glyph": "SPIN NOW", "label": "SPIN NOW",
+		"color": Color(0.35, 0.9, 0.25), "size": Vector3(0.62, 0.045, 0.085), "glyph_h": 0.05})
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(CON_W, 0.05, CON_D)
+	top.mesh = bm
+	top.material_override = Build.mat(L.PANEL.lightened(0.1))
+	top.transform = Buttons.face(con_c(i) - n * 0.025, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(CON_W + 0.02, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_desk(i, CON_D * 0.5, 0.0) - n * 0.012, n, -d)
+	add_child(trim)
+	Build.box(self, Vector3(CON_W - 0.04, 0.8, 0.26), con_c(i) * Vector3(1, 0, 1) + Vector3(0, L.C.y + 0.4, 0.0), L.PANEL, Vector3.ZERO, false)
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	var head := Label3D.new()
+	head.text = "TYPE A BET, THEN PRESS WHERE IT GOES"
+	head.font_size = 40
+	head.pixel_size = 0.02 / 40.0
+	head.modulate = Color(1, 0.95, 0.75)
+	head.outline_size = 6
+	head.outline_modulate = Color(0.1, 0.05, 0.03)
+	head.double_sided = false
+	head.transform = Buttons.face(on_desk(i, -0.238, 0.36) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+	add_child(head)
+	var pays := Label3D.new()
+	pays.text = "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)"
+	pays.font_size = 40
+	pays.pixel_size = 0.017 / 40.0
+	pays.modulate = Color(1, 0.85, 0.5)
+	pays.outline_size = 6
+	pays.outline_modulate = Color(0.1, 0.05, 0.03)
+	pays.double_sided = false
+	pays.transform = Buttons.face(on_desk(i, 0.066, 0.36) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+	add_child(pays)
+
+
 func build() -> void:
-	# The mat, painted square by square
-	var x0 := L.MAT.x - L.MAT_SIZE.x * 0.5
-	var z0 := L.MAT.z - L.MAT_SIZE.y * 0.5
-	Build.box(self, Vector3(L.MAT_SIZE.x + 0.3, 0.02, L.MAT_SIZE.y + 0.3), L.at(L.MAT + Vector3(0, 0.01, 0)), L.BRASS, Vector3.ZERO, false)
-	for row in 4:
-		var cells := 9 if row < 2 else (3 if row == 2 else 4)
-		var w := L.MAT_SIZE.x / cells
-		for k in cells:
-			var cx := x0 + w * (k + 0.5)
-			var cz := z0 + row + 0.5
-			var sq := square_at(cx, cz)
-			var col := L.FELT
-			if sq.begins_with("n"):
-				var n := int(sq.substr(1))
-				col = Color(0.1, 0.5, 0.25) if n == 0 else (Color(0.7, 0.12, 0.12) if is_red(n) else Color(0.12, 0.12, 0.14))
-			elif sq == "red":
-				col = Color(0.7, 0.12, 0.12)
-			elif sq == "black":
-				col = Color(0.12, 0.12, 0.14)
-			Build.box(self, Vector3(w - 0.06, 0.025, 0.94), L.at(Vector3(cx, 0.015, cz)), col, Vector3.ZERO, false)
-			if not Net.dedicated:
-				Build.paint(self, label_of(sq), L.at(Vector3(cx, 0.03, cz)), 64 if sq.begins_with("n") else 56, Color(1, 0.95, 0.8))
+	# The betting table: a wooden body, a brass rail, the felt layout painted square by square
+	var tc := L.at(Vector3(L.ROU_TABLE.x, 0, L.ROU_TABLE.z))
+	Build.box(self, Vector3(L.ROU_SIZE.x, TOP - 0.04, L.ROU_SIZE.y), tc + Vector3(0, (TOP - 0.04) * 0.5, 0), L.PANEL)
+	Build.box(self, Vector3(L.ROU_SIZE.x + 0.12, 0.04, L.ROU_SIZE.y + 0.12), tc + Vector3(0, TOP - 0.02, 0), L.BRASS, Vector3.ZERO, false)
+	Build.box(self, Vector3(L.ROU_SIZE.x - 0.1, 0.02, L.ROU_SIZE.y - 0.1), tc + Vector3(0, TOP + 0.005, 0), L.FELT, Vector3.ZERO, false)
+	var sqs: Array = []
+	for k in N:
+		sqs.append("n%d" % k)
+	sqs.append_array(["red", "black", "odd", "even", "low", "high"])
+	for sq in sqs:
+		var r := square_rect(sq)
+		var col := L.FELT.darkened(0.15)
+		if sq.begins_with("n"):
+			var nn := int(sq.substr(1))
+			col = Color(0.1, 0.5, 0.25) if nn == 0 else (Color(0.7, 0.12, 0.12) if is_red(nn) else Color(0.12, 0.12, 0.14))
+		elif sq == "red":
+			col = Color(0.7, 0.12, 0.12)
+		elif sq == "black":
+			col = Color(0.12, 0.12, 0.14)
+		Build.box(self, Vector3(r.size.x - 0.04, 0.012, r.size.y - 0.04), L.at(Vector3(r.get_center().x, TOP + 0.016, r.get_center().y)), col, Vector3.ZERO, false)
+		if not Net.dedicated:
+			var pl := Build.paint(self, label_of(sq), L.at(Vector3(r.get_center().x, TOP + 0.024, r.get_center().y + r.size.y * 0.28)), 28, Color(1, 0.95, 0.8))
+			pl.pixel_size = 0.0045
+	for i in CONS:
+		_console(i)
 	if not Net.dedicated:
 		_build_wheel()
-		_tok_mm = MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.16
-		cm.bottom_radius = 0.16
-		cm.height = 0.08
-		mm.mesh = cm
-		mm.instance_count = 64
-		mm.visible_instance_count = 0
-		_tok_mm.multimesh = mm
-		var tm := StandardMaterial3D.new()
-		tm.vertex_color_use_as_albedo = true
-		_tok_mm.material_override = tm
-		add_child(_tok_mm)
+		_stack_mm = _chips_mm(Color.WHITE)
+		_rim_mm = _chips_mm(Color(1, 1, 1))
 		_board = Build.label(self, "", L.at(L.WHEEL + Vector3(0, 3.5, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
 	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
 	Build.hint(self, "AUNT DOT", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 2.1, 0.6)), 20, Color(1, 0.85, 0.7), 9.0)
-	key_hint("Stand on a square, {use} drop a chip there", L.at(L.MAT + Vector3(0, 1.6, 2.6)), 6.0)
+	key_hint("ROULETTE: aim at a button on a console, {use} to press it", L.at(Vector3(L.ROU_TABLE.x, 2.6, L.ROU_TABLE.z - 0.2)), 6.0)
+
+
+## The chip stacks on the felt: one multimesh of stacks (a cylinder, scaled to the stack's height, in its
+## owner's colour) and one of thin white stripes round them, so a stack reads as chips.
+func _chips_mm(_c: Color) -> MultiMeshInstance3D:
+	var mi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.055
+	cm.bottom_radius = 0.055
+	cm.height = 1.0
+	cm.radial_segments = 16
+	mm.mesh = cm
+	mm.instance_count = 160
+	mm.visible_instance_count = 0
+	mi.multimesh = mm
+	var tm := StandardMaterial3D.new()
+	tm.vertex_color_use_as_albedo = true
+	tm.roughness = 0.5
+	mi.material_override = tm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
 
 
 ## Placeholder wheel (Layout.MODELS["roulette_wheel"] can replace it): origin = the wheel centre on the
@@ -189,25 +376,79 @@ func betting_open() -> bool:
 	return phase == "bets"
 
 
+## Within reach of one of the consoles.
 func in_range(p) -> bool:
-	var d: Vector3 = p.global_position - L.C
-	return square_at(d.x, d.z) != "" and d.y < 1.6
+	for i in CONS:
+		if p.global_position.distance_to(con_c(i)) <= Buttons.REACH + 0.3:
+			return true
+	return false
 
 
 func legal(kind: String) -> bool:
-	return kind == "tok"
+	return is_square(kind)
 
 
-func on_bet(pid: int, _kind: String, amount: int) -> void:
+func on_bet(pid: int, kind: String, amount: int) -> void:
 	var p = game.players_by_peer.get(pid)
-	var d: Vector3 = p.global_position - L.C
-	var f := Vector3.ZERO   # (right under your feet: the square the prompt named)
-	tokens.append({"pid": pid, "amt": amount, "x": d.x + f.x, "z": d.z + f.z, "col": p.color})
-	st.tokens += 1
+	var found := false
+	for b in bets:
+		if int(b.pid) == pid and str(b.sq) == kind:
+			b.amt = int(b.amt) + amount
+			found = true
+	if not found:
+		bets.append({"pid": pid, "sq": kind, "amt": amount, "col": p.color if p != null else Color.WHITE})
+	st.bets += 1
 	if timer < 0.0:
 		timer = BET_TIME
 	_dirty = true
-	sfx("tick", p.global_position, 0.8, 1.2)
+	sfx("clink", square_pos(kind), 0.7, 1.15)
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	if i < 0 or i >= CONS:
+		return false
+	var k: String = sp[1]
+	if kps[i].handles(bid):
+		return true
+	if k == "spin":
+		return phase == "bets" and timer > HURRY and casino.held_on(id, pid) > 0
+	return phase == "bets"
+
+
+func on_button(pid: int, bid: String) -> void:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	var k: String = sp[1]
+	var kp = kps[i]
+	_con_of[pid] = i
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+		return
+	if k == "spin":
+		if phase == "bets" and timer > HURRY:
+			timer = HURRY
+			st.hurried += 1
+			_dirty = true
+			sfx("bell", L.at(L.WHEEL + Vector3(2.5, 1.5, 0)), 0.8, 1.2)
+		return
+	if not is_square(k):
+		return
+	if not kp.ok(pid, chips(pid)):
+		kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET else "BET %d-%d" % [MIN_BET, MAX_BET])
+		if kp.value(pid) > chips(pid):
+			casino.pity_check(pid)
+		return
+	var err: String = casino.try_bet(pid, id, k, kp.value(pid))
+	kp.used(pid)
+	if err == "limit":
+		kp.flash(pid, "LIMIT %s ON THE TABLE" % Chips.fmt(limit))
+	elif err == "balance":
+		kp.flash(pid, "NOT ENOUGH CHIPS")
+		casino.pity_check(pid)
+	elif err == "closed":
+		kp.flash(pid, "NO MORE BETS")
 
 
 func pick_pocket() -> int:
@@ -217,22 +458,7 @@ func pick_pocket() -> int:
 func tick(dt: float) -> void:
 	for p in inside_players():
 		var pid: int = p.peer_id
-		var pr := pressed(pid)
-		var d: Vector3 = p.global_position - L.C
-		var on_mat := square_at(d.x, d.z) != "" and d.y < 1.6
-		if on_mat and phase == "bets" and p.grab_target == null:
-			if pr & 2:
-				_step[pid] = (int(_step.get(pid, 1)) + 1) % CHIPS.size()
-				note(pid, "Chip: %d" % CHIPS[_step[pid]], false)
-				p.grab_lock = true
-			if pr & 8:
-				var err: String = casino.try_bet(pid, id, "tok", CHIPS[int(_step.get(pid, 1))])
-				if err == "balance":
-					note(pid, "Not enough chips", false)
-					casino.pity_check(pid)
-				elif err == "limit":
-					note(pid, "Table limit: %d on the mat" % limit, false)
-		if phase == "spin" and (pr & 4) and not _shook.has(pid) and p.global_position.distance_to(L.at(L.WHEEL)) < L.PLATFORM_R + 1.2:
+		if phase == "spin" and (pressed(pid) & 4) and not _shook.has(pid) and p.global_position.distance_to(L.at(L.WHEEL)) < L.PLATFORM_R + 1.2:
 			_shook[pid] = true
 			bcast("_c_shake", [])
 			sfx("clunk", L.at(L.WHEEL + Vector3(0, 0.6, 0)), 1.3, 0.6)
@@ -257,7 +483,7 @@ func tick(dt: float) -> void:
 	if (_dirty and _send_t <= 0.0) or _refresh_t <= 0.0:
 		_dirty = false
 		_send_t = 0.15
-		_refresh_t = 3.0
+		_refresh_t = 1.0   # (the clock on the LEDs)
 		bcast("_c_state", [_state()])
 
 
@@ -268,9 +494,6 @@ func _whistle() -> void:
 	_shook.clear()
 	st.spins += 1
 	sfx("whistle", L.at(L.WHEEL + Vector3(2.5, 2, 0)), 1.2, 1.0)
-	for p in inside_players():
-		if p.global_position.distance_to(L.at(L.MAT)) < 9.0:
-			note(p.peer_id, "Aunt Dot: \"NO MORE BETS!\"", false)
 	bcast("_c_spin", [pocket])
 	_dirty = true
 
@@ -282,42 +505,41 @@ func _resolve() -> void:
 	if last.size() > 10:
 		last.resize(10)
 	var won := {}
-	for t in tokens:
-		var pid := int(t.pid)
-		var sq := square_at(float(t.x), float(t.z))
-		var pay := payout(sq, pocket, int(t.amt)) if sq != "" else 0
-		if sq == "":
-			st.lost_off += 1
-		casino.settle(id, pid, int(t.amt), pay, false)
-		won[pid] = int(won.get(pid, 0)) + pay - int(t.amt)
-	tokens.clear()
+	var staked := {}
+	for b in bets:
+		var pid := int(b.pid)
+		var pay := payout(str(b.sq), pocket, int(b.amt))
+		casino.settle(id, pid, int(b.amt), pay, false)
+		won[pid] = int(won.get(pid, 0)) + pay
+		staked[pid] = int(staked.get(pid, 0)) + int(b.amt)
+	bets.clear()
 	for pid in won:
 		casino._flush(pid)
+		var net := int(won[pid]) - int(staked[pid])
+		var kp = kps[int(_con_of.get(pid, 0))]
 		if int(won[pid]) > 0:
-			note(pid, "%d %s!  +%s chips" % [pocket, "GREEN" if pocket == 0 else ("RED" if is_red(pocket) else "BLACK"), Chips.fmt(int(won[pid]))], true)
-			if int(won[pid]) >= 20 * 25:
-				callout("%s won %s on the wheel!" % [mode.pname_of(pid), Chips.fmt(int(won[pid]))])
+			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 4.0)
+			if net >= 20 * 25:
+				callout("%s won %s on the wheel!" % [mode.pname_of(pid), Chips.fmt(net)])
+		else:
+			kp.flash(pid, "LOSE %s" % Chips.fmt(int(staked[pid])), Color(1, 0.4, 0.35), 3.0)
 	sfx("cash" if not won.is_empty() else "tick", L.at(L.WHEEL + Vector3(0, 1, 0)), 1.0, 1.0)
 	_dirty = true
 
 
 func teardown() -> void:
-	tokens.clear()   # (casino.teardown refunds the escrow)
+	bets.clear()   # (casino.teardown refunds the escrow)
 
 
 func _state() -> Dictionary:
-	var toks: Array = []
-	for t in tokens:
-		toks.append([snappedf(float(t.x), 0.01), snappedf(float(t.z), 0.01), int(t.amt), t.col])
-	return {"ph": phase, "t": snappedf(maxf(timer, 0.0), 0.1), "tok": toks, "last": last, "n": pocket if phase == "show" else -1}
+	var bl: Array = []
+	for b in bets:
+		bl.append([str(b.sq), int(b.amt), b.col, int(b.pid)])
+	return {"ph": phase, "t": snappedf(maxf(timer, 0.0), 0.1), "bets": bl, "last": last, "n": pocket if phase == "show" else -1}
 
 
 func on_join(pid: int) -> void:
 	to_peer(pid, "_c_state", [_state()])
-
-
-func my_state(p) -> Dictionary:
-	return {"rchip": CHIPS[int(_step.get(p.peer_id, 1))]}
 
 
 # ------------------------------------------------------------------ client
@@ -337,6 +559,10 @@ func _c_spin(n: int) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _c_shake() -> void:
 	_shake = 0.5
+
+
+func _me_id() -> int:
+	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 
 
 func _process(dt: float) -> void:
@@ -370,14 +596,8 @@ func _process(dt: float) -> void:
 			ball_a = 0.0
 	_wheel.rotation.y = -_wheel_a
 	_ball.position = _wheel.position + Vector3(cos(ball_a), 0, sin(ball_a)) * ball_r + Vector3(0, ball_y, 0)
-	# Tokens
-	var toks: Array = cs.get("tok", [])
-	var mm := _tok_mm.multimesh
-	mm.visible_instance_count = mini(toks.size(), mm.instance_count)
-	for i in mm.visible_instance_count:
-		var t: Array = toks[i]
-		mm.set_instance_transform(i, Transform3D(Basis(), L.at(Vector3(float(t[0]), 0.07, float(t[1])))))
-		mm.set_instance_color(i, t[3])
+	_draw_stacks()
+	_draw_leds()
 	# Board: last 10, the phase
 	var ph := str(cs.get("ph", "bets"))
 	var txt := "THE BIG WHEEL OF MAYBE\n"
@@ -395,40 +615,109 @@ func _process(dt: float) -> void:
 	_board.text = txt
 
 
+## Each stack stands in its square, one spot per player (up to 6 side by side in a square), a chip
+## (1.2 cm) per 10 bet, at most 24 high.
+const SPOTS := [Vector2(-0.3, -0.2), Vector2(0.0, -0.2), Vector2(0.3, -0.2), Vector2(-0.3, 0.15), Vector2(0.0, 0.15), Vector2(0.3, 0.15)]
+var _stacks_drawn: Array = []
+
+
+func _draw_stacks() -> void:
+	var bl: Array = cs.get("bets", [])
+	if bl == _stacks_drawn:
+		return
+	_stacks_drawn = bl.duplicate(true)
+	var mm := _stack_mm.multimesh
+	var rm := _rim_mm.multimesh
+	var used := {}   # square -> spots taken
+	var k := 0
+	var kr := 0
+	for b in bl:
+		if k >= mm.instance_count:
+			break
+		var sq := str(b[0])
+		var slot := int(used.get(sq, 0))
+		used[sq] = slot + 1
+		var r := square_rect(sq)
+		var sp: Vector2 = SPOTS[slot % SPOTS.size()]
+		var at := L.at(Vector3(r.get_center().x + sp.x * minf(r.size.x, 0.9), TOP + 0.022, r.get_center().y + sp.y * r.size.y))
+		var chips_n := clampi(ceili(int(b[1]) / 10.0), 1, 24)
+		var h := chips_n * 0.012
+		mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3(1, h, 1)), at + Vector3(0, h * 0.5, 0)))
+		mm.set_instance_color(k, b[2])
+		k += 1
+		for c in range(1, chips_n + 1, 2):   # (a white edge on every other chip)
+			if kr >= rm.instance_count:
+				break
+			rm.set_instance_transform(kr, Transform3D(Basis().scaled(Vector3(1.04, 0.004, 1.04)), at + Vector3(0, c * 0.012 - 0.006, 0)))
+			rm.set_instance_color(kr, Color(0.97, 0.95, 0.9))
+			kr += 1
+	mm.visible_instance_count = k
+	rm.visible_instance_count = kr
+
+
+## The clock LED on every console: SPIN IN 12 / PLACE BETS / NO MORE BETS / 17 RED, and your chips riding.
+func _draw_leds() -> void:
+	var ph := str(cs.get("ph", "bets"))
+	var txt := ""
+	var col := Color(1, 0.85, 0.3)
+	if ph == "bets":
+		var tl := float(cs.get("t", 0))
+		txt = ("SPIN IN %d" % ceili(tl)) if tl > 0.0 else "PLACE BETS"
+		col = Color(1, 0.4, 0.3) if tl > 0.0 and tl <= HURRY else Color(1, 0.85, 0.3)
+	elif ph == "spin":
+		txt = "NO MORE BETS"
+		col = Color(1, 0.5, 0.3)
+	else:
+		var n := int(cs.get("n", 0))
+		txt = "%d %s" % [n, "GREEN" if n == 0 else ("RED" if is_red(n) else "BLACK")]
+		col = Color(0.4, 1, 0.5) if n == 0 else (Color(1, 0.35, 0.3) if is_red(n) else Color(0.9, 0.9, 0.9))
+	var mine := 0
+	for b in cs.get("bets", []):
+		if int(b[3]) == _me_id():
+			mine += int(b[1])
+	if mine > 0 and ph != "show":
+		txt += "\nYOURS %s" % Chips.fmt(mine)
+	for lk in leds:
+		lk.status = txt
+		lk.status_col = col
+		lk.redraw(0)
+
+
 ## The camera: while the wheel spins (and the number shows) and you're at the table, it looks down on the
-## wheel from above the mat; the orbit camera comes back when the next betting round opens or you walk off.
+## wheel and the betting table; between spins, after your first press at a console, it's at your eyes over
+## that console (the felt and its stacks beyond it; you aim at the buttons). Walking away gives it back.
 func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
 	var d: Vector3 = p.global_position - L.C
-	if ph == "bets" or absf(d.x) > L.MAT_SIZE.x * 0.5 + 1.5 or d.z < L.WHEEL.z - L.PLATFORM_R - 1.0 or d.z > L.MAT.z + L.MAT_SIZE.y * 0.5 + 1.5:
+	var near: bool = absf(d.x - L.ROU_TABLE.x) < L.ROU_SIZE.x * 0.5 + 1.5 and d.z > L.WHEEL.z - L.PLATFORM_R - 1.0 and d.z < L.ROU_TABLE.z + L.ROU_SIZE.y * 0.5 + 2.5
+	if ph != "bets" and near and (riding() > 0 or btn.engaged(id, 1.5)):
+		return Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, 4.6, 4.4))).looking_at(L.at(L.WHEEL + Vector3(0, 0.5, 0.4)), Vector3.UP)
+	if not btn.engaged(id):
 		return null
-	return Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, 4.6, 4.4))).looking_at(L.at(L.WHEEL + Vector3(0, 0.5, 0.4)), Vector3.UP)
+	var i: int = _split(str(btn.last_press.bid))[0]
+	if i < 0 or i >= CONS:
+		return null
+	var c := con_c(i)
+	return {"xf": Transform3D(Basis(), c + Vector3(0, 0.95, 0.95)).looking_at(c + Vector3(0, -0.12, -0.45), Vector3.UP), "key": i}
 
 
-func panel(p) -> Dictionary:
-	var d: Vector3 = p.global_position - L.C
-	var sq := square_at(d.x, d.z)
-	var watching := riding() > 0 and focus_xf(p) != null
-	if (sq == "" or d.y > 1.6) and not watching:
-		return {}
+## Client: lit = I can press it now (bets only between spins; SPIN NOW only with a bet of mine down).
+func button_lit(bid: String) -> bool:
+	var sp := _split(bid)
+	if sp[0] < 0:
+		return false
+	if kps[int(sp[0])].handles(bid):
+		return true
 	var ph := str(cs.get("ph", "bets"))
-	var card := {"title": "THE BIG WHEEL OF MAYBE", "how": "Stand on a square and drop chips; at the whistle the wheel picks a number. A number pays 17:1, the rest 1:1.",
-		"bet": "Chip %d    on the mat %d" % [int(casino.me.get("rchip", 25)), riding()]}
-	if ph != "bets":
-		card.keys = "NO MORE BETS: the wheel is spinning"
-		card.hot = true
-	else:
-		if float(cs.get("t", 0.0)) > 0.0:
-			card.bet += "    whistle in %d s" % ceili(float(cs.t))
-		card.keys = "{use} drop a chip on %s    {grab} change chip" % label_of(sq) if sq != "" else ""
-	return card
+	if sp[1] == "spin":
+		return ph == "bets" and float(cs.get("t", 0)) > HURRY and riding() > 0
+	return ph == "bets"
 
 
-func prompt(p) -> String:
-	var d: Vector3 = p.global_position - L.C
-	var sq := square_at(d.x, d.z)
-	if sq == "" or d.y > 1.6:
-		return ""
-	if str(cs.get("ph", "bets")) != "bets":
-		return "NO MORE BETS"
-	return "{use} drop a chip on %s    {grab} change chip" % label_of(sq)
+## (No card, no prompt line: the consoles' LEDs, the stacks on the felt and the board over the wheel.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
+	return ""
