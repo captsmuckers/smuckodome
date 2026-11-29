@@ -200,6 +200,7 @@ func _close_wall() -> void:
 # ------------------------------------------------------------------ the yard (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-15, -10, -13), Vector3(15, 0, 13), 55.0)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var dirt := Color(0.45, 0.35, 0.25)
 	Build.box(self, Vector3(30, 1, 10), Vector3(0, -0.5, CANAL + 5), GRASS)
 	Build.box(self, Vector3(30, 1, 10), Vector3(0, -0.5, -CANAL - 5), GRASS)

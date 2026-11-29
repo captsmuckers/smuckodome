@@ -9,6 +9,7 @@ extends "res://scripts/modes/mode.gd"
 ##   timeout_winners()       who wins when the clock runs out (default: highest round_points)
 ##   round_spawn(pid, i)     where a player starts each round (default: spawn_point)
 ##   round_lines()           extra HUD lines (scores, who's IT...)
+##   round_banner()          the banner as a round starts (default "ROUND n")
 ##   bot_input(pid, t)       what a test bot presses ({"m": Vector2, "b": int}); default random
 ##
 ## Formats (META.type): "Free-for-all" (a player wins rounds), "Teams" (RED/BLUE; the whole team
@@ -89,6 +90,11 @@ func round_spawn(pid: int, i: int) -> Vector3:
 
 func round_lines() -> Array:
 	return []
+
+
+## The big banner as round n starts (default "ROUND 2"; a game with stages can name the stage too).
+func round_banner() -> String:
+	return "ROUND %d" % round_n
 
 
 func bot_input(_pid: int, t: float) -> Dictionary:
@@ -174,7 +180,7 @@ func _next_round() -> void:
 	round_left = round_time
 	phase = "countdown"
 	_phase_t = COUNTDOWN
-	game.announce("ROUND %d" % round_n + ("   IT: " + _names(_its) if not _its.is_empty() else ""), true)
+	game.announce(round_banner() + ("   IT: " + _names(_its) if not _its.is_empty() else ""), true)
 
 
 func _pick_its() -> void:

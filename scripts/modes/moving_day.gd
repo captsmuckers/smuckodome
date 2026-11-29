@@ -87,6 +87,9 @@ func build_static() -> void:
 		Build.banner(self, TEAM_NAMES[t] + " MOVERS", Vector3(-8.6, 0, _s(t) * (HOUSE_FRONT - 0.8)), TEAM_COLORS[t], 0.0 if t == 0 else 180.0, 64, 2.2)
 	_build_road()
 	Build.surround(self, Vector3(-4, 0, 0), Vector2(26, 20), 11, "nsw")
+	# Hard walls round the yards and the whole street out to the new houses (the trucks drive through them),
+	# with a floor under the lawn beside the street (it was only a picture)
+	wall_in(Vector3(-30, 0, -22), Vector3(FINISH_X + 12.0, 0, 22), 45.0, true)
 
 
 ## A two-story house, front door toward the street. Exterior walls you can see through from the street.

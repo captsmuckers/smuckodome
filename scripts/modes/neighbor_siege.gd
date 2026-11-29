@@ -243,6 +243,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func build_static() -> void:
+	wall_in(Vector3(-21, -3, -12), Vector3(21, 0, 12))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(42, 1, 24), Vector3(0, -0.5, 0), GRASS)
 	# The fence. Props hit it, players can never get past it on foot.
 	var fence := Color(0.7, 0.55, 0.38)
@@ -326,6 +327,7 @@ func build_static() -> void:
 		_build_arcs()
 		_build_ghosts()
 		_build_bars()
+		_build_ui()
 
 
 func server_start() -> void:
@@ -1137,7 +1139,8 @@ func _robot_tick(dt: float) -> void:
 ## Clients can't see the server's state, so the catapult pieces carry it in their net flags.
 ## Turntable: bit5 locked (build), bit6 reloading, bit7 gunner on, bits 8-17 allowance, bits 18-25 tower HP
 ## (rounded up), bit26 QUICK RELOAD, bit27 SPIKED JUNK, bit28 BRACE ready, bits 29-30 patches bought.
-## Arm: bit1+ range in decimetres. (Bit 0 tints kinematics yellow, so it stays clear.)
+## Arm: bits 1-15 range in decimetres, bits 16-21 BUILD seconds left (the HUD's countdown). (Bit 0 tints
+## kinematics yellow, so it stays clear.)
 func _sync_flags() -> void:
 	for t in 2:
 		if t >= cats.size():
@@ -1148,7 +1151,7 @@ func _sync_flags() -> void:
 			| (clampi(ceili(hp[t]), 0, 255) << 18) | ((1 if owned[t].has("reload") else 0) << 26) \
 			| ((1 if owned[t].has("spiked") else 0) << 27) | ((1 if brace_cd[t] <= 0.0 else 0) << 28) \
 			| (clampi(int(owned[t].get("patch", 0)), 0, 3) << 29)
-		c.arm.net_flags = int(round(float(c.dist) * 10.0)) << 1
+		c.arm.net_flags = (clampi(int(round(float(c.dist) * 10.0)), 0, 32767) << 1) | (clampi(ceili(_build_t), 0, 63) << 16)
 
 
 # ------------------------------------------------------------------ towers
@@ -1471,7 +1474,7 @@ func _cl_yaw(t: int) -> float:
 
 func _cl_dist(t: int) -> float:
 	_cl_find(t)
-	var d := float(int(_cl_arm[t].net_flags) >> 1) / 10.0 if _cl_arm[t] != null else 0.0
+	var d := float((int(_cl_arm[t].net_flags) >> 1) & 32767) / 10.0 if _cl_arm[t] != null else 0.0
 	return d if d > 1.0 else PIVOT_X + 12.0
 
 
@@ -1498,6 +1501,7 @@ func _cl_loaded(t: int, yaw: float) -> bool:
 func _process(_dt: float) -> void:
 	if Net.dedicated or game == null or _arc_ring[0] == null:
 		return
+	_ui_tick()
 	var me = _cl_me()
 	var gun_t := -1
 	for t in 2:
@@ -1642,27 +1646,13 @@ func is_over() -> bool:
 	return _winner >= 0 or time_left == 0.0
 
 
-func _bar(t: int) -> String:
-	var n := ceili(hp[t] / TOWER_HP * 10.0)
-	return "[%s%s]" % ["#".repeat(n), "-".repeat(10 - n)]
-
-
+## The generic HUD draws the title, the clock and the two tower HP bars; the rest (money, upgrades, the phase,
+## your role and the prompt pill) is our own client UI (below), fed by the synced catapult flags.
 func hud() -> Dictionary:
-	var lines: Array = []
+	var bars: Array = []
 	for t in 2:
-		var extra := ""
-		if owned[t].has("reload"):
-			extra += " +reload"
-		if owned[t].has("spiked"):
-			extra += " +spiked"
-		lines.append("%s %s %d HP  $%d%s" % [TEAM_NAMES[t], _bar(t), ceili(hp[t]), int(money[t]), extra])
-	if _build_t > 0.0:
-		lines.append("BUILD YOUR HUT: %d s" % int(ceil(_build_t)))
-		lines.append("carry pieces to your tower, interact = snap on")
-	else:
-		lines.append("GUNNER post: ring on their tower, jump = FIRE")
-		lines.append("$: SHOP shots, UPGRADE pads. Your tower: BRACE")
-	return {"title": title, "timer": time_left, "lines": lines}
+		bars.append({"text": "%s TOWER  %d HP" % [TEAM_NAMES[t], ceili(hp[t])], "v": hp[t] / TOWER_HP, "c": TEAM_COLORS[t]})
+	return {"title": title, "timer": time_left, "lines": [], "bars": bars}
 
 
 func results_text() -> String:
@@ -2313,3 +2303,216 @@ func _lab_end() -> void:
 	lab_m["ammo"] = [_count(0, "ammo"), _count(1, "ammo")]
 	lab_m.erase("hits")
 	lab_report()
+
+
+# ------------------------------------------------------------------ on-screen UI (clients)
+# Like Team LTW: Control nodes built in code on clients only. Top: the generic HUD draws the title, the clock
+# and the two tower HP bars in team colours; under each bar its allowance and upgrades, under the clock the
+# phase (BUILD countdown / SIEGE). Bottom: the prompt pill, led by a chip with your team and role. Everything
+# reads the synced catapult flags (_cl_flags / the arm's build seconds), so it works on every client.
+
+const UI = preload("res://scripts/ui/theme.gd")
+const PANEL_BG := Color(0.1, 0.08, 0.16, 0.82)
+const GOLD_UI := Color(1, 0.85, 0.25)
+
+var _ui: Control = null
+var _ui_t := 0.0
+var _team_money: Array = []     # [Label, Label] under the bars
+var _team_ups: Array = []       # [HBoxContainer, HBoxContainer]: upgrade chips
+var _phase_box: PanelContainer
+var _phase_lbl: Label
+var _prompt_box: Control
+var _role_chip: PanelContainer
+var _role_lbl: Label
+var _prompt_lbl: Label
+
+
+func _sb(bg: Color, border := Color(0, 0, 0, 0), bw := 0, r := 10, pad_h := 10.0, pad_v := 6.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(r)
+	s.set_border_width_all(bw)
+	s.border_color = border
+	s.content_margin_left = pad_h
+	s.content_margin_right = pad_h
+	s.content_margin_top = pad_v
+	s.content_margin_bottom = pad_v
+	s.anti_aliasing = true
+	return s
+
+
+func _lbl(parent: Node, size: int, c := Color.WHITE, bold := false, outline := 6) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", c)
+	if outline > 0:
+		l.add_theme_constant_override("outline_size", outline)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	if bold:
+		l.add_theme_font_override("font", UI.bold())
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _chip(parent: Node, text: String, c: Color) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(c, 0.85), Color(0, 0, 0, 0.5), 1, 8, 7, 1))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	_lbl(p, 13, Color.WHITE, true, 4).text = text
+
+
+func _build_ui() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 2
+	add_child(cl)
+	_ui = Control.new()
+	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.visible = false
+	cl.add_child(_ui)
+	# --- top: allowance + upgrade chips under each HP bar (the bars sit at x = centre -330..-70 / 70..330).
+	for i in 2:
+		var row := HBoxContainer.new()
+		row.anchor_left = 0.5
+		row.anchor_right = 0.5
+		row.offset_left = -330.0 if i == 0 else 70.0
+		row.offset_right = -70.0 if i == 0 else 330.0
+		row.offset_top = 88
+		row.offset_bottom = 112
+		row.alignment = BoxContainer.ALIGNMENT_END if i == 0 else BoxContainer.ALIGNMENT_BEGIN
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ui.add_child(row)
+		var ups := HBoxContainer.new()
+		ups.add_theme_constant_override("separation", 4)
+		ups.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var money_l := _lbl(row, 20, GOLD_UI, true, 6)
+		if i == 0:
+			row.move_child(money_l, 0)
+			row.add_child(ups)
+			row.move_child(ups, 0)   # RED: [chips] $47 (toward the clock)
+		else:
+			row.add_child(ups)       # BLUE: $47 [chips]
+		_team_money.append(money_l)
+		_team_ups.append(ups)
+	# --- under the clock: the phase.
+	var pc := CenterContainer.new()
+	pc.anchor_left = 0.5
+	pc.anchor_right = 0.5
+	pc.offset_left = -170
+	pc.offset_right = 170
+	pc.offset_top = 118
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(pc)
+	_phase_box = PanelContainer.new()
+	_phase_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(_phase_box)
+	_phase_lbl = _lbl(_phase_box, 16, Color.WHITE, true, 5)
+	# --- bottom: the prompt pill (role chip + what to do right here).
+	var pr := CenterContainer.new()
+	pr.anchor_left = 0.0
+	pr.anchor_right = 1.0
+	pr.anchor_top = 1.0
+	pr.anchor_bottom = 1.0
+	pr.offset_top = -112
+	pr.offset_bottom = -58
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(pr)
+	var pp := PanelContainer.new()
+	pp.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 14, 8, 5))
+	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pr.add_child(pp)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 10)
+	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pp.add_child(ph)
+	_role_chip = PanelContainer.new()
+	_role_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_role_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ph.add_child(_role_chip)
+	_role_lbl = _lbl(_role_chip, 15, Color.WHITE, true, 4)
+	_prompt_lbl = _lbl(ph, 19, Color(1, 0.96, 0.75), true, 0)
+	_prompt_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_prompt_box = pr
+
+
+func _ui_vis(on: bool) -> void:
+	if _ui != null:
+		_ui.visible = on
+	var h = game.hud if game != null else null
+	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
+		h._prompt.modulate.a = 0.0 if on else 1.0   # our pill shows that text instead
+
+
+func _exit_tree() -> void:
+	_ui_vis(false)   # the next mode gets the plain prompt back
+
+
+## Your role right now, from what the client can see.
+func _cl_role(me, t: int, fl: int) -> String:
+	if (fl & 128) and _near2(me.global_position, _seat_pos(t), 0.8):
+		return "GUNNER"
+	if me.net_flags & 1:
+		return "CARRYING"
+	return "BUILDER" if fl & 32 else "CREW"
+
+
+## Every frame on clients: show/hide and mirror the prompt; the rest at 10 Hz.
+func _ui_tick() -> void:
+	if _ui == null:
+		return
+	var h = game.hud
+	var vis: bool = h != null and h.visible and _cl_base[0] != null and not OS.get_cmdline_user_args().has("--no-hud")
+	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible):
+		vis = false
+	if vis != _ui.visible:
+		_ui_vis(vis)
+	if not vis:
+		return
+	var me = _cl_me()
+	var my_t: int = _cl_team(me) if me != null else 0
+	var mf := _cl_flags(my_t)
+	var txt: String = h._prompt.text
+	if txt == "":
+		if mf & 32:
+			txt = h._fill("BUILD: {grab} fort pieces and carry them to your TOWER")
+		else:
+			txt = h._fill("GUNNER post fires at their tower  ·  SHOP + UPGRADE pads spend $  ·  BRACE at your tower")
+	_prompt_lbl.text = txt
+	_prompt_box.visible = me != null
+	_ui_t -= get_process_delta_time()
+	if _ui_t > 0.0:
+		return
+	_ui_t = 0.1
+	if me != null:
+		_role_lbl.text = "%s  ·  %s" % [TEAM_NAMES[my_t], _cl_role(me, my_t, mf)]
+		_role_chip.add_theme_stylebox_override("panel", _sb(TEAM_COLORS[my_t].darkened(0.1), Color(1, 1, 1, 0.5), 1, 10, 8, 2))
+	for t in 2:
+		var fl := _cl_flags(t)
+		var ml: Label = _team_money[t]
+		ml.text = "$%d" % ((fl >> 8) & 1023)
+		var key := "%d%d%d%d" % [(fl >> 26) & 1, (fl >> 27) & 1, (fl >> 29) & 3, (fl >> 28) & 1]
+		var ups: HBoxContainer = _team_ups[t]
+		if ups.get_meta("key", "") == key:
+			continue
+		ups.set_meta("key", key)
+		for c in ups.get_children():
+			c.queue_free()
+		var np := (fl >> 29) & 3
+		if np > 0:
+			_chip(ups, "PATCH %d/%d" % [np, PATCH_MAX], UPGRADES[0]["color"].darkened(0.25))
+		if fl & (1 << 26):
+			_chip(ups, "RELOAD", UPGRADES[1]["color"].darkened(0.3))
+		if fl & (1 << 27):
+			_chip(ups, "SPIKED", UPGRADES[2]["color"].darkened(0.25))
+		if not (fl & 32) and fl & (1 << 28):
+			_chip(ups, "BRACE", Color(0.35, 0.7, 0.35))
+	var build := (int(_cl_arm[0].net_flags) >> 16) & 63 if _cl_arm[0] != null else 0
+	if mf & 32:
+		_phase_lbl.text = "BUILD YOUR HUT  ·  %d s" % build if build > 0 else "BUILD YOUR HUT"
+		_phase_box.add_theme_stylebox_override("panel", _sb(Color(0.95, 0.6, 0.15, 0.92), Color(1, 0.9, 0.5), 2, 12, 12, 2))
+	else:
+		_phase_lbl.text = "SIEGE  ·  knock their tower down"
+		_phase_box.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 1, 1, 0.25), 2, 12, 12, 2))

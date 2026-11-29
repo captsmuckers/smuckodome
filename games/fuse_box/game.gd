@@ -176,6 +176,7 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-25, -3, -25), Vector3(25, 0, 25))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var concrete := Color(0.6, 0.6, 0.58)
 	Build.box(self, Vector3(50, 1, 50), Vector3(0, -0.53, 0), GRASS)
 	Build.box(self, Vector3(HALF_X * 2 + 0.6, 1, HALF_Z * 2 + 0.6), Vector3(0, -0.5, 0), concrete)

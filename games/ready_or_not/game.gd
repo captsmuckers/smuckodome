@@ -154,6 +154,7 @@ func _init() -> void:
 # ================================================================== the level (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-14, -3, -23), Vector3(14, 0, 14))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var zc := (Z_N + Z_S) * 0.5
 	Build.box(self, Vector3(HALF_X * 2, 1, Z_S - Z_N + 12.0), Vector3(0, -0.5, zc - 6.0), GRASS)
 	Build.surround(self, Vector3(0, 0, zc - 4.0), Vector2(HALF_X, (Z_S - Z_N) * 0.5 + 4.0), 23, "swe")
