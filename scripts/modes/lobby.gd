@@ -21,6 +21,7 @@ const VOTE_TIME := 5.0
 ## Voting closes this long after the first vote, even if not everyone has voted.
 const VOTE_WINDOW := 30.0
 const Registry = preload("res://scripts/registry.gd")
+const Teams = preload("res://scripts/teams.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
 ## The toy yard (scripts/lobby/): layout, garage + toy rack, courts, throw games. Child nodes with the
@@ -178,6 +179,8 @@ func server_tick(dt: float) -> void:
 		n.tick(dt)
 	if Net.lab == "crown":
 		_crown_lab(dt)
+	if Net.lab == "team_mix":
+		_team_mix_lab()
 	if Net.lab == "crown_show" and not _crown_m.has("shown") and game.players_by_peer.has(1):
 		_crown_show()
 	if Net.lab == "fitting" and not _fitted:
@@ -190,6 +193,72 @@ func server_tick(dt: float) -> void:
 var _crown_t := 0.0
 var _crown_step := 0
 var _crown_m := {}
+## --lab=team_mix: 8 players, 10 team games in a row (scripts/teams.gd). Back-to-back teams are never
+## identical and repeat few teammate pairs (the best a 4 v 4 split can do is 4 of 12); the old
+## join-order teams repeated all 12. Also: the spawn order makes "join the smaller team" land on the plan.
+func _team_mix_lab() -> void:
+	Teams.history.clear()
+	var names := ["Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus", "Hal"]
+	var games: Array = []
+	for g in 10:
+		var groups: Array = Teams.plan(names)
+		Teams.remember(groups)
+		games.append(groups)
+	var pairs := func(groups: Array) -> Dictionary:
+		var d := {}
+		for gr in groups:
+			for i in gr.size():
+				for j in range(i + 1, gr.size()):
+					d[Teams.pair_key(gr[i], gr[j])] = true
+		return d
+	var same := 0
+	var repeats: Array = []
+	var sizes_ok := true
+	for g in games.size():
+		sizes_ok = sizes_ok and games[g][0].size() == 4 and games[g][1].size() == 4
+		if g == 0:
+			continue
+		var a: Dictionary = pairs.call(games[g - 1])
+		var b: Dictionary = pairs.call(games[g])
+		var r := 0
+		for k in b:
+			if a.has(k):
+				r += 1
+		repeats.append(r)
+		if r == 12:
+			same += 1
+	var total := 0
+	for r in repeats:
+		total += r
+	var avg := float(total) / repeats.size()
+	# How often each pair played together over the 10 games (fair mixing: nobody stuck together).
+	var together := {}
+	for gm in games:
+		for k in pairs.call(gm):
+			together[k] = int(together.get(k, 0)) + 1
+	var most := 0
+	for k in together:
+		most = maxi(most, together[k])
+	# Spawn order: the greedy "smaller team, ties RED" rule every mode uses reproduces the plan.
+	var roster := {}
+	for i in 7:
+		roster[10 + i] = {"name": names[i]}
+	var plan: Dictionary = Teams.plan_peers(roster)
+	var greedy := {}
+	for pid in Teams.spawn_order(plan):
+		var n := [0, 0]
+		for k in greedy:
+			n[greedy[k]] += 1
+		greedy[pid] = 0 if n[0] <= n[1] else 1
+	var m := {"repeats": repeats, "avg_repeat": snappedf(avg, 0.01), "identical_back_to_back": same, "most_together_of_10": most,
+		"sizes_ok": sizes_ok, "greedy_matches_plan": greedy == plan,
+		"first": games[0], "second": games[1]}
+	m["ok"] = same == 0 and avg <= 5.0 and repeats.max() <= 6 and most <= 6 and sizes_ok and greedy == plan
+	print("LAB team_mix %s" % JSON.stringify(m))
+	game.get_tree().quit()
+	Net.lab = ""
+
+
 ## Labs: a finished round for the party ledger only (nobody's real Smuckbucks get paid).
 static func _ledger_only(awarded: Array) -> void:
 	var w: Dictionary = Net._wallets
