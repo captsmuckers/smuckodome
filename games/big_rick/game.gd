@@ -36,7 +36,7 @@ const META := {
 		"team": "Co-op",
 	},
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth"],
+	"labs": ["boss_mouth", "boss_tells"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -56,6 +56,19 @@ const FLIP_EVERY := [6.0, 8.0]
 const TABLE_EVERY := 10.0
 const TABLE_STOCK := 6
 const OOB_T := 1.5
+# Attacks: every one has a voice line, a held windup pose and a red ground mark, then the hit.
+const TELL := {"swat": 1.2, "burp": 1.0, "stomp": 1.0, "grab": 1.2, "flop": 1.4, "double": 1.0}
+const CALLOUT := {"swat": "SPATULA SWAT!", "burp": "BURP BLAST!", "stomp": "STOMP!", "grab": "GRAB & SNACK!",
+	"flop": "BELLY FLOP!", "cannon": "CANNONBAAALL!", "chug": "KEG CHUG!", "double": "DOUBLE STOMP!"}
+const SWAT_R := 7.5
+const SWAT_HALF := 50.0
+const BURP_R := 14.0
+const BURP_HALF := 30.0
+const LAUGH_T := 2.5
+const DOWN_T := [10.0, 10.0, 8.0]
+const WIPE_HEAL := 0.08
+const AGGRO_BOOP := 3.0
+const AGGRO_ANKLE := 4.0
 
 # ------------------------------------------------------------------ the backyard (metres; -Z = north, the house)
 const HALF := Vector2(22.0, 17.0)
@@ -122,10 +135,33 @@ var long_shot := {}            # best mouth hit distance (m)
 var hero := {}                 # mouth hits while airborne off the trampoline
 var friendly := {}             # food that hit teammates
 var _tramp_t := {}             # pid -> last bounce time
+var medic := {}                # slap-revives
+var downs := {}                # times DOWN (shame: Appetizer)
+var mad_s := {}                # seconds with Rick's aggro (shame: Rick's Favourite)
+var burped := {}               # own food burped back (shame: Burp Victim)
+var wipes := 0
+# Rick's brain
+var _st := "idle"              # idle, tell, recover, laugh (+ later courses' states)
+var _st_t := 0.0
+var _atk := {}
+var _cool := 3.0
+var _laugh_cd := 0.0
+var _laugh_pending := false
+var _seen := {}                # attacks already called out this match
+var _last_atk := ""
+var _last_atk2 := ""
+var _attacks_on := true
+var _down := {}                # pid -> {t, slaps}
+var _aggro: Array = []         # [time, pid, amount]
+var _held_pid := 0             # in Rick's hand
+var _eaten_pid := 0            # in Rick's mouth
+var _prev_b := {}
+var _ankle_t := {}
 
 # ------------------------------------------------------------------ client state
 var _cl := {}
 var _cdec: Array = []           # [kind, pos, yaw, a, b, T, age]
+var _stars := {}
 var _dec_nodes: Array = []
 var _cl_t := 0.0
 
@@ -257,6 +293,10 @@ static func _flat(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 
 
+static func _flat3(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0, v.z)
+
+
 static func _seg_dist(a: Vector3, b: Vector3, c: Vector3) -> float:
 	var ab := b - a
 	var l2 := ab.length_squared()
@@ -277,6 +317,17 @@ func _fx_all(method: String, args: Array) -> void:
 
 func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
 	_fx_all("_c_sound", [event, pos, size, pitch])
+
+
+## Rick's voice lines (pitched stock sounds until the game folder has its own).
+const VOICE := {"swat": ["oof", 0.5], "inhale": ["steam", 0.5], "burp": ["steam", 0.3], "laugh": ["oof", 0.65],
+	"stomp": ["oof", 0.45], "grab": ["oof", 0.6], "chew": ["splat", 0.5], "blegh": ["oof", 0.4], "whoa": ["oof", 0.55],
+	"chug": ["splash", 0.5], "cannon": ["oof", 0.5], "snore": ["steam", 0.4], "order": ["oof", 0.7]}
+
+
+func _voice(n: String) -> void:
+	var v: Array = VOICE.get(n, ["oof", 0.5])
+	_sound(v[0], rick.head_world(), 2.5, v[1])
 
 
 func _course_i() -> int:
@@ -300,9 +351,17 @@ func mouth_pos() -> Vector3:
 func server_start() -> void:
 	_rent = game.spawn("prop", Transform3D(Basis(), RICK_HOME), {"name": "", "rick": true, "frozen": true, "nograb": true,
 		"fragility": 0.0, "parts": [{"shape": "sphere", "radius": 0.05, "color": Color(0, 0, 0, 0), "nocol": true}]})
-	if Net.lab == "boss_mouth":
-		_assist_on = true
+	_attacks_on = Net.lab != "boss_mouth"
+	if Net.lab == "boss_tells":
+		_lab_bots(5)
 	super.server_start()
+
+
+func _lab_bots(n: int) -> void:
+	for k in n:
+		var pid := 900 + k
+		game.spawn("player", round_spawn(pid, k + 1), {"peer": pid, "name": "Bot" + "ABCDEFGHIJK"[k], "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+		_bots.append(pid)
 
 
 func _next_round() -> void:
@@ -365,6 +424,13 @@ func setup_round(n: int) -> void:
 	_food_order.clear()
 	_decals.clear()
 	_fx_all("_c_clear", [])
+	_down.clear()
+	_aggro.clear()
+	_st = "idle"
+	_st_t = 0.0
+	_atk = {}
+	_cool = 3.0
+	_laugh_pending = false
 	_yaw = 0.0
 	rick.global_position = RICK_HOME
 	rick.rotation.y = 0.0
@@ -383,8 +449,13 @@ func round_tick(dt: float) -> void:
 	_tick_food(dt)
 	_tick_supply(dt)
 	_tick_players(dt)
+	_tick_downs(dt)
 	if Net.lab == "boss_mouth":
 		_lab_mouth(dt)
+	elif Net.lab == "boss_tells":
+		_lab_tells(dt)
+	for p in players():
+		_prev_b[p.peer_id] = int(game.inputs.get(p.peer_id, {}).get("b", 0))
 	var ci := _course_i()
 	if ci < 2 and awake <= total * NOTCH[ci] + 0.001:
 		_notch_hit[ci] = snappedf(_match_t, 0.1)
@@ -401,7 +472,7 @@ func server_tick(dt: float) -> void:
 	_push_rick()
 	_status_t -= dt
 	if _status_t <= 0.0:
-		_status_t = 0.25
+		_status_t = 0.2
 		_send_status()
 
 
@@ -437,21 +508,320 @@ func _set_pose(n: String, again := false) -> void:
 		_pose = n
 
 
+## Rick's brain (server). One state at a time; every attack is tell -> hit -> recover.
 func _tick_rick(dt: float) -> void:
+	_laugh_cd -= dt
+	_st_t += dt
 	_pick_target()
+	if _target != 0:
+		mad_s[_target] = mad_s.get(_target, 0.0) + dt
+	match _st:
+		"idle":
+			_idle(dt)
+		"tell":
+			_tell(dt)
+		"recover":
+			if _st_t >= float(_atk.get("rec", 0.7)):
+				_to_idle()
+		"laugh":
+			if _st_t >= LAUGH_T:
+				_to_idle()
+		_:
+			_tick_state(dt)
+
+
+## States added by later courses (walk, grab, chew, tipped, chug, flop, cannonball, finale).
+func _tick_state(_dt: float) -> void:
+	_to_idle()
+
+
+func _to_idle() -> void:
+	_st = "idle"
+	_st_t = 0.0
+	_atk = {}
+	var c := _course_i()
+	_cool = randf_range([3.2, 2.4, 1.6][c], [4.8, 3.6, 2.6][c])
+	if _laugh_pending:
+		_start_laugh()
+
+
+func _set_state(st: String, pose := "", again := false) -> void:
+	_st = st
+	_st_t = 0.0
+	if pose != "":
+		_set_pose(pose, again)
+
+
+func _face(pos: Vector3) -> void:
+	_yaw = atan2(pos.x - rick.global_position.x, pos.z - rick.global_position.z)
+
+
+func _idle(dt: float) -> void:
+	if _laugh_pending:
+		_start_laugh()
+		return
 	var tp = _player(_target)
+	var moving := false
 	if tp != null:
 		var to: Vector3 = tp.global_position - rick.global_position
-		_yaw = rotate_toward(_yaw, atan2(to.x, to.z), dt * 0.9)
-	_set_pose("idle")
+		_yaw = rotate_toward(_yaw, atan2(to.x, to.z), dt * (0.9 if _course_i() == 0 else 1.5))
+		moving = _idle_move(dt, tp)
+	_set_pose("walk" if moving else "idle")
+	if not _attacks_on:
+		return
+	_cool -= dt
+	if _cool <= 0.0:
+		_choose_attack()
 
 
+## Course 2+: stagger toward the target. Returns true while walking.
+func _idle_move(_dt: float, _tp) -> bool:
+	return false
+
+
+func _choose_attack() -> void:
+	var tp = _player(_target)
+	if tp == null:
+		_cool = 1.0
+		return
+	var to: Vector3 = tp.global_position - rick.global_position
+	var d := _flat(to).length()
+	var ang := absf(rad_to_deg(wrapf(atan2(to.x, to.z) - _yaw, -PI, PI)))
+	var opts: Array = _attack_options(tp, d, ang)
+	if opts.is_empty():
+		_cool = 0.5
+		return
+	var pick: String = opts[randi() % opts.size()]
+	if opts.size() > 1 and pick == _last_atk and pick == _last_atk2:   # not three times in a row
+		while pick == _last_atk:
+			pick = opts[randi() % opts.size()]
+	_last_atk2 = _last_atk
+	_last_atk = pick
+	_start(pick, tp)
+
+
+func _attack_options(_tp, d: float, ang: float) -> Array:
+	var o: Array = []
+	if d < SWAT_R + 0.5 and ang < 70.0:
+		o.append_array(["swat", "swat"])
+	if d < BURP_R:
+		o.append("burp")
+	return o
+
+
+func _tell_len(id: String) -> float:
+	var t: float = TELL.get(id, 1.0)
+	return maxf(t * (0.75 if _course_i() == 2 else 1.0), 0.75 if _course_i() == 2 else 1.0)
+
+
+## Start an attack: the voice line, the windup pose, the red decal (the three tells, in that order).
+func _start(id: String, tp) -> void:
+	var T := _tell_len(id)
+	_atk = {"id": id, "T": T, "tgt": tp.peer_id if tp != null else 0, "rec": 0.8}
+	if not _seen.has(id):
+		_seen[id] = true
+		game.announce(CALLOUT.get(id, id.to_upper()))
+	match id:
+		"swat":
+			_face(tp.global_position)
+			_atk["yaw"] = _yaw
+			_set_state("tell", "swat_tell", true)
+			_add_decal("wedge", rick.global_position, _yaw, SWAT_R, SWAT_HALF, T)
+			_voice("swat")
+		"burp":
+			_face(tp.global_position)
+			_atk["yaw"] = _yaw
+			_set_state("tell", "burp_tell", true)
+			_add_decal("wedge", rick.global_position, _yaw, BURP_R, BURP_HALF, T)
+			_voice("inhale")
+		_:
+			_start_more(id, tp, T)
+
+
+func _start_more(_id: String, _tp, _T: float) -> void:
+	_to_idle()
+
+
+func _tell(_dt: float) -> void:
+	if _st_t >= float(_atk["T"]):
+		_hit(str(_atk["id"]))
+
+
+func _hit(id: String) -> void:
+	_set_state("recover")
+	match id:
+		"swat":
+			_set_pose("swat")
+			_sound("impact_heavy", rick.global_position + rick.forward() * 4.0 + Vector3.UP, 1.2, 0.8)
+			for p in players():
+				if not _hittable(p):
+					continue
+				if _in_wedge(p.global_position, rick.global_position, _atk["yaw"], SWAT_R + 0.4, SWAT_HALF) and p.global_position.y < 5.0 and not _grill_cover(p.global_position):
+					var out := _flat(p.global_position - rick.global_position).normalized()
+					p.knock(2.0)
+					p.linear_velocity = Vector3(out.x, 0, out.y) * 9.0 + Vector3.UP * 5.0
+					_hit_player(p, "swat")
+		"burp":
+			_set_pose("burp")
+			_atk["rec"] = 0.6
+			_sound("steam", rick.head_world(), 2.0, 0.35)
+			_voice("burp")
+			game.fx("steam", mouth_pos(), 2.0)
+			for p in players():
+				if not _hittable(p):
+					continue
+				if _in_wedge(p.global_position, rick.global_position, _atk["yaw"], BURP_R, BURP_HALF):
+					var out := _flat(p.global_position - rick.global_position).normalized()
+					p.knock(0.35)
+					p.linear_velocity = Vector3(out.x, 0, out.y) * 10.0 + Vector3.UP * 2.0
+					_hit_player(p, "burp")
+			# Food flying in the cone comes straight back at you.
+			for fid in _food:
+				var st: Dictionary = _food[fid]
+				var e = game.entities.get(fid)
+				if e == null or not st["fly"] or st["flip"]:
+					continue
+				if _in_wedge(e.global_position, rick.global_position, _atk["yaw"], BURP_R + 2.0, BURP_HALF + 10.0):
+					e.linear_velocity = -e.linear_velocity * 0.9 + Vector3.UP * 3.0
+					e.last_v = e.linear_velocity
+					st["flip"] = true
+					burped[st["by"]] = burped.get(st["by"], 0) + 1
+		_:
+			_hit_more(id)
+
+
+func _hit_more(_id: String) -> void:
+	pass
+
+
+func _hittable(p) -> bool:
+	return p.peer_id != _held_pid and p.peer_id != _eaten_pid
+
+
+func _in_wedge(pos: Vector3, origin: Vector3, yaw: float, r: float, half_deg: float) -> bool:
+	var to := _flat(pos - origin)
+	if to.length() > r:
+		return false
+	if to.length() < 1.2:
+		return true
+	var a := absf(rad_to_deg(wrapf(atan2(to.x, to.y) - yaw, -PI, PI)))
+	return a <= half_deg
+
+
+## Behind the grill (it's between you and Rick, and you're not up in the air): the swat misses you.
+func _grill_cover(pos: Vector3) -> bool:
+	if pos.y > 2.2:
+		return false
+	var a := _flat(rick.global_position)
+	var b := _flat(pos)
+	var lo := _flat(GRILL) - Vector2(GRILL_SIZE.x, GRILL_SIZE.z) * 0.5 - Vector2(0.2, 0.2)
+	var hi := _flat(GRILL) + Vector2(GRILL_SIZE.x, GRILL_SIZE.z) * 0.5 + Vector2(0.2, 0.2)
+	for k in 13:
+		var q := a.lerp(b, 0.3 + 0.7 * k / 12.0)
+		if q.x > lo.x and q.x < hi.x and q.y > lo.y and q.y < hi.y:
+			return true
+	return false
+
+
+## A player got hit by an attack (maybe a laugh follows).
+func _hit_player(p, how: String) -> void:
+	if Net.lab == "boss_tells":
+		_lab_t_hit(p.peer_id, how)
+	_maybe_laugh()
+
+
+func _maybe_laugh() -> void:
+	if _laugh_cd > 0.0 or not _attacks_on:
+		return
+	_laugh_cd = 7.0
+	_laugh_pending = true
+
+
+func _start_laugh() -> void:
+	_laugh_pending = false
+	_set_state("laugh", "laugh", true)
+	_voice("laugh")
+	_fx_all("_c_jiggle", [1.0])
+
+
+# ------------------------------------------------------------------ DOWN, revives, wipes, aggro
+
+func down_player(p, by := "") -> void:
+	var pid: int = p.peer_id
+	if _down.has(pid) or not _hittable(p):
+		return
+	_down[pid] = {"t": DOWN_T[_course_i()], "slaps": 0}
+	p.knock(0.5)
+	downs[pid] = downs.get(pid, 0) + 1
+	if Net.lab == "boss_tells":
+		_lab_t_hit(pid, by)
+	_maybe_laugh()
+
+
+func _tick_downs(dt: float) -> void:
+	for pid in _down.keys():
+		var p = _player(pid)
+		if p == null:
+			_down.erase(pid)
+			continue
+		var d: Dictionary = _down[pid]
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		if (b & 1) and not (int(_prev_b.get(pid, 0)) & 1):
+			d["t"] = float(d["t"]) - 0.5
+		d["t"] = float(d["t"]) - dt
+		p.knock(0.15)
+		if float(d["t"]) <= 0.0:
+			_down.erase(pid)
+	var ps := players()
+	if ps.is_empty() or not _attacks_on:
+		return
+	for p in ps:
+		if not _down.has(p.peer_id):
+			return
+	# WIPE: everyone's on the lawn. Rick celebrates with a chug, and everyone gets up.
+	_down.clear()
+	awake = minf(total, awake + total * WIPE_HEAL)
+	wipes += 1
+	game.announce("WIPE! Rick celebrates with a chug (+8%)", true)
+	_voice("laugh")
+	for p in ps:
+		p.knocked = 0.0
+
+
+func on_slap(a, b) -> void:
+	if b == null or not b.has_meta("is_player"):
+		return
+	var pid: int = b.peer_id
+	if _down.has(pid):
+		_down[pid]["slaps"] = int(_down[pid]["slaps"]) + 1
+		if int(_down[pid]["slaps"]) >= 2:
+			_down.erase(pid)
+			b.knocked = 0.0
+			medic[a.peer_id] = medic.get(a.peer_id, 0) + 1
+			game.fx("poof", b.global_position + Vector3.UP, 0.6)
+
+
+func _aggro_add(pid: int, amt: float) -> void:
+	if pid != 0:
+		_aggro.append([_now, pid, amt])
+
+
+## Rick goes after whoever hurt him most in the last 8 s (ties: the nearest one standing).
 func _pick_target() -> void:
+	_aggro = _aggro.filter(func(e): return _now - float(e[0]) < 8.0)
+	var score := {}
+	for e in _aggro:
+		score[e[1]] = float(score.get(e[1], 0.0)) + float(e[2])
 	var best := 0
+	var bs := -1.0
 	var bd := 1e9
 	for p in players():
+		if _down.has(p.peer_id) or not _hittable(p):
+			continue
+		var sc: float = score.get(p.peer_id, 0.0)
 		var d: float = _flat(p.global_position - rick.global_position).length()
-		if d < bd:
+		if sc > bs + 0.01 or (absf(sc - bs) <= 0.01 and d < bd):
+			bs = sc
 			bd = d
 			best = p.peer_id
 	_target = best
@@ -660,6 +1030,7 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 
 func _boop(by: int, pos: Vector3) -> void:
 	_damage(by, BOOP)
+	_aggro_add(by, AGGRO_BOOP)
 	game.fx("splat", pos, 0.6)
 	_sound("impact_light", pos, 1.0, 0.6)
 	if Net.lab == "boss_mouth":
@@ -672,6 +1043,7 @@ func _damage(by: int, dmg: float) -> void:
 	if by != 0:
 		dealt[by] = dealt.get(by, 0.0) + dmg
 		add_points(by, dmg)
+		_aggro_add(by, dmg)
 
 
 # ================================================================== players (server)
@@ -685,6 +1057,13 @@ func _tick_players(dt: float) -> void:
 			p.linear_velocity.y = 10.0
 			_tramp_t[pid] = _now
 			_sound("jump", pos, 0.8, 0.7)
+		# Slapping his ankle: no damage, but he's mad at you now (the decoy job).
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		if (b & 4) and not (int(_prev_b.get(pid, 0)) & 4) and p.grab_target == null and p.knocked <= 0.0 \
+				and _flat(pos - rick.global_position).length() < 3.4 and _now - float(_ankle_t.get(pid, -9.0)) > 0.4:
+			_ankle_t[pid] = _now
+			_aggro_add(pid, AGGRO_ANKLE)
+			game.fx("slap", rick.global_position + Vector3.UP * 0.6 + _flat3(pos - rick.global_position).normalized() * 1.3, 0.8)
 		# Out of bounds (over the fence, under the world): back on the lawn.
 		var out: bool = absf(pos.x) > HALF.x + 0.3 or absf(pos.z) > HALF.y + 0.3 or pos.y < -1.5
 		if out:
@@ -718,6 +1097,8 @@ func hud() -> Dictionary:
 	var ci := _course_i()
 	var lines: Array = ["%s   %d/3" % [COURSES[ci], ci + 1]]
 	lines.append("AWAKE %s %d%%" % [_bar(awake / maxf(total, 1.0)), ceili(100.0 * awake / maxf(total, 1.0))])
+	if _target != 0 and phase == "play":
+		lines.append("Rick's mad at: %s" % pname_of(_target))
 	var center := ""
 	if phase == "countdown":
 		center = "%s  ·  %d" % [COURSES[ci], ceili(_phase_t)]
@@ -754,6 +1135,12 @@ func extra_results() -> Array:
 			far[pid] = long_shot[pid]
 	award(lines, far, "Pro Feeder: %s (%d m into the mouth)", "fame")
 	award(lines, hero, "Hero Play: %s (%d off the trampoline)", "fame")
+	award(lines, medic, "Medic: %s (%d slap-revives)", "fame")
+	award(lines, downs, "Appetizer: %s (downed %d times)", "shame")
+	award(lines, mad_s, "Rick's Favourite: %s (%d s with his aggro)", "shame")
+	award(lines, burped, "Burp Victim: %s (%d burped back)", "shame")
+	if wipes > 0:
+		lines.append("Wipes: %d (Rick chugged %d%% back)" % [wipes, wipes * 8])
 	return lines
 
 
@@ -766,7 +1153,8 @@ func _add_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float)
 
 ## The boss bar numbers, only when they change (at most 4 times a second).
 func _send_status() -> void:
-	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left)}
+	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left),
+		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st}
 	if d == _status_last:
 		return
 	_status_last = d
@@ -812,6 +1200,7 @@ func _process(dt: float) -> void:
 		d[6] = float(d[6]) + dt
 	_cdec = _cdec.filter(func(d): return float(d[6]) < float(d[5]))
 	_draw_decals()
+	_draw_stars()
 
 
 ## Clients: find Rick's entity and copy his pose from its flags.
@@ -828,20 +1217,21 @@ func _follow_rick() -> void:
 		rick.restart = (st >> 5) & 7
 
 
-## Red (and landing) marks on the ground, from the synced list: [kind, pos, yaw, a, b, progress].
+## Marks on the ground, from the decal events: [kind, pos, yaw, a, b, progress 0..1]. Red = he's about to
+## hit there (an inner fill grows until it lands); yellow = food landing; dark = his hand coming down.
 func _draw_decals() -> void:
 	var decs: Array = []
 	for d in _cdec:
 		decs.append([d[0], d[1], d[2], d[3], d[4], clampf(float(d[6]) / maxf(float(d[5]), 0.01), 0.0, 1.0)])
 	while _dec_nodes.size() < decs.size():
 		var mi := MeshInstance3D.new()
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.no_depth_test = false
-		mi.material_override = m
+		mi.material_override = _dec_mat()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var fill := MeshInstance3D.new()
+		fill.material_override = _dec_mat()
+		fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fill.position.y = 0.01
+		mi.add_child(fill)
 		add_child(mi)
 		_dec_nodes.append(mi)
 	for i in _dec_nodes.size():
@@ -852,18 +1242,120 @@ func _draw_decals() -> void:
 		var d: Array = decs[i]
 		var kind: String = d[0]
 		mi.visible = true
+		var fill: MeshInstance3D = mi.get_child(0)
 		var mat: StandardMaterial3D = mi.material_override
+		var fmat: StandardMaterial3D = fill.material_override
 		var prog: float = d[5]
 		var pos: Vector3 = d[1]
-		mi.position = Vector3(pos.x, maxf(pos.y, 0.0) + 0.04 + i * 0.002, pos.z)
+		var a: float = d[3]
+		var b: float = d[4]
+		mi.position = Vector3(pos.x, maxf(pos.y, 0.0) + 0.05 + i * 0.003, pos.z)
 		mi.rotation = Vector3(0, float(d[2]), 0)
-		if kind == "land":
-			if not (mi.mesh is CylinderMesh):
-				mi.mesh = _disc(1.0)
-			mi.scale = Vector3.ONE * float(d[3]) * (1.6 - prog * 0.6)
-			mat.albedo_color = Color(1.0, 0.85, 0.3, 0.35 + 0.3 * prog)
-		else:
-			mat.albedo_color = Color(1.0, 0.12, 0.08, 0.3 + 0.35 * prog + 0.1 * sin(_cl_t * 20.0))
+		mi.scale = Vector3.ONE
+		fill.visible = true
+		var red := Color(1.0, 0.12, 0.08, 0.28 + 0.12 * sin(_cl_t * 18.0))
+		match kind:
+			"land":
+				mi.mesh = _mesh_for("disc", 0.0)
+				mi.scale = Vector3.ONE * a * (1.6 - prog * 0.6)
+				mat.albedo_color = Color(1.0, 0.85, 0.3, 0.3 + 0.3 * prog)
+				fill.visible = false
+			"wedge":
+				mi.mesh = _mesh_for("fan", b)
+				fill.mesh = mi.mesh
+				mi.scale = Vector3(a, 1, a)
+				fill.scale = Vector3.ONE * prog
+				mat.albedo_color = red
+				fmat.albedo_color = Color(1.0, 0.2, 0.1, 0.45)
+			"circle", "hand":
+				mi.mesh = _mesh_for("disc", 0.0)
+				fill.mesh = mi.mesh
+				mi.scale = Vector3(a, 1, a)
+				fill.scale = Vector3.ONE * prog
+				mat.albedo_color = red if kind == "circle" else Color(0.1, 0.03, 0.03, 0.45)
+				fmat.albedo_color = Color(1.0, 0.2, 0.1, 0.45) if kind == "circle" else Color(0.05, 0.0, 0.0, 0.55)
+			"rect":
+				mi.mesh = _mesh_for("rect", 0.0)
+				fill.mesh = mi.mesh
+				mi.scale = Vector3(a, 1, b)
+				fill.scale = Vector3(1, 1, prog)
+				fill.position.z = -(1.0 - prog) * 0.5
+				mat.albedo_color = red
+				fmat.albedo_color = Color(1.0, 0.2, 0.1, 0.45)
+			"ring":
+				# The cannonball wave: a = start radius, b = speed (m/s). A wall of water on the lawn.
+				mi.mesh = _mesh_for("ring", 0.0)
+				var r := maxf(0.1, a + b * float(_cdec[i][6]))
+				mi.scale = Vector3(r, 1, r)
+				mat.albedo_color = Color(0.35, 0.65, 1.0, 0.55)
+				fill.visible = false
+
+
+func _dec_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+var _meshes := {}
+
+
+func _mesh_for(kind: String, half_deg: float) -> Mesh:
+	var key := "%s%d" % [kind, int(half_deg)]
+	if _meshes.has(key):
+		return _meshes[key]
+	var m: Mesh
+	match kind:
+		"fan":
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var n := 16
+			for k in n:
+				var a0 := deg_to_rad(-half_deg + 2.0 * half_deg * k / n)
+				var a1 := deg_to_rad(-half_deg + 2.0 * half_deg * (k + 1) / n)
+				st.add_vertex(Vector3.ZERO)
+				st.add_vertex(Vector3(sin(a0), 0, cos(a0)))
+				st.add_vertex(Vector3(sin(a1), 0, cos(a1)))
+			m = st.commit()
+		"rect":
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1, 0.02, 1)
+			m = bm
+		"ring":
+			var cm := CylinderMesh.new()
+			cm.top_radius = 1.0
+			cm.bottom_radius = 1.0
+			cm.height = 0.8
+			cm.cap_top = false
+			cm.cap_bottom = false
+			cm.radial_segments = 48
+			m = cm
+		_:
+			m = _disc(1.0)
+	_meshes[key] = m
+	return m
+
+
+## Dizzy stars over everyone who's DOWN.
+func _draw_stars() -> void:
+	var dn: Array = _cl.get("dn", [])
+	for pid in _stars.keys():
+		if not dn.has(pid):
+			(_stars[pid] as Node3D).queue_free()
+			_stars.erase(pid)
+	for pid in dn:
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p):
+			continue
+		if not _stars.has(pid):
+			var l := Build.label(self, "*  *  *", Vector3.ZERO, 64, Color(1, 0.9, 0.2))
+			l.pixel_size = 0.006
+			_stars[pid] = l
+		var l: Label3D = _stars[pid]
+		l.global_position = p.global_position + Vector3(0, 1.2 + 0.08 * sin(_cl_t * 6.0), 0)
+		l.rotation_degrees.z = sin(_cl_t * 4.0) * 12.0
 
 
 static func _disc(r: float) -> CylinderMesh:
@@ -894,6 +1386,13 @@ static func _food_names() -> Array:
 func prompt_for(p) -> String:
 	if _cl.is_empty():
 		return ""
+	var dn: Array = _cl.get("dn", [])
+	if dn.has(p.peer_id):
+		return "=DOWN. Mash {jump}, or wait for a slap"
+	for pid in dn:
+		var q = game.players_by_peer.get(pid)
+		if q != null and is_instance_valid(q) and q != p and q.global_position.distance_to(p.global_position) < 2.2:
+			return "{slap} Slap %s awake" % str(q.pname)
 	if _held_food(p):
 		return "=Hold {slap} to wind up, aim for his MOUTH    {grab} Put it down"
 	if int(_cl.get("c", 0)) == 0 and float(_cl.get("el", 99.0)) < 12.0 and not (int(p.net_flags) & 1):
@@ -906,14 +1405,41 @@ func prompt_for(p) -> String:
 var _bs := {}   # bot pid -> brain
 
 
-func bot_input(pid: int, _t: float) -> Dictionary:
+func bot_input(pid: int, t: float) -> Dictionary:
 	var p = _player(pid)
-	if p == null or phase != "play" or p.knocked > 0.0:
+	if Net.lab == "boss_tells":
+		return _lt_in.get(pid, {})
+	if p == null or phase != "play":
+		return {}
+	if _down.has(pid) or _held_pid == pid:
+		return {"m": Vector2.ZERO, "b": 1 if fmod(t * 5.0 + pid, 1.0) < 0.5 else 0}   # mash {jump}
+	if p.knocked > 0.0:
 		return {}
 	if not _bs.has(pid):
-		_bs[pid] = {"food": 0, "spot": Vector3.ZERO, "re": 0.0, "hold": 0.0}
+		_bs[pid] = {"food": 0, "spot": Vector3.ZERO, "re": 0.0, "hold": 0.0, "react": randf_range(0.2, 0.9)}
 	var bs: Dictionary = _bs[pid]
 	var pos: Vector3 = p.global_position
+	# 1. Standing in red: get out (after a human-ish reaction delay; sometimes too late).
+	for d in _decals:
+		if d["k"] in ["wedge", "circle", "rect", "hand"] and float(d["T"]) - float(d["t"]) > float(bs["react"]) and _in_decal(pos, d):
+			var away := _flat(pos - (d["p"] as Vector3))
+			if d["k"] in ["wedge", "rect"]:
+				var side := Vector2(cos(float(d["yaw"])), -sin(float(d["yaw"])))
+				away = side * (1.0 if side.dot(away) >= 0.0 else -1.0)
+			if away.length() < 0.1:
+				away = Vector2(1, 0)
+			away = away.normalized()
+			return {"m": away, "a": Vector3(away.x, 0, away.y), "b": 16 | (2 if p.grab_target != null else 0)}
+	bs["react"] = randf_range(0.2, 0.9)
+	# 2. A friend is DOWN nearby: go slap them awake.
+	for dpid in _down:
+		var q = _player(dpid)
+		if q == null or q == p or _flat(q.global_position - pos).length() > 8.0 or p.grab_target != null:
+			continue
+		var to: Vector3 = q.global_position - pos
+		if _flat(to).length() < 1.1:
+			return {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 4 if fmod(t * 3.0 + pid, 1.0) < 0.2 else 0}
+		return _go(pos, q.global_position, 0)
 	var held = p.grab_target if is_instance_valid(p.grab_target) else null
 	if held != null and held.has_meta("food"):
 		bs["hold"] = float(bs["hold"]) + 1.0 / 60.0
@@ -947,6 +1473,19 @@ func bot_input(pid: int, _t: float) -> Dictionary:
 		return _go(pos, Vector3(0, 0, 8), 0)
 	var to: Vector3 = best.global_position - pos
 	return _go(pos, best.global_position, 2 if _flat(to).length() < 1.3 else 0)
+
+
+func _in_decal(pos: Vector3, d: Dictionary) -> bool:
+	var c: Vector3 = d["p"]
+	match str(d["k"]):
+		"wedge":
+			return _in_wedge(pos, c, float(d["yaw"]), float(d["a"]) + 0.4, float(d["b"]))
+		"circle", "hand":
+			return _flat(pos - c).length() < float(d["a"]) + 0.4
+		"rect":
+			var l := _flat3(pos - c).rotated(Vector3.UP, -float(d["yaw"]))
+			return absf(l.x) < float(d["a"]) * 0.5 + 0.4 and absf(l.z) < float(d["b"]) * 0.5 + 0.4
+	return false
 
 
 func _go(pos: Vector3, goal: Vector3, b: int) -> Dictionary:
@@ -1100,3 +1639,112 @@ func _lab_mouth(dt: float) -> void:
 					_lm["i"] = set_i + 1
 				_lm["st"] = "place"
 				_lm["t"] = 0.0
+
+
+## boss_tells: every attack fires at bots standing still in its red mark (must be hit), bots that walk out
+## when the tell starts (must be safe) and a bot outside the mark (must be safe). Reports each tell's length.
+var _lt := {"i": 0, "st": "setup", "t": 0.0, "res": {}, "hits": {}, "role": {}}
+var _lt_in := {}
+const LT_ATTACKS := ["swat", "burp"]
+
+
+func _lab_t_hit(pid: int, _how: String) -> void:
+	_lt["hits"][pid] = true
+
+
+func _lab_tells(dt: float) -> void:
+	_lt["t"] = float(_lt["t"]) + dt
+	var i: int = _lt["i"]
+	var ids := [900, 901, 902, 903, 904]
+	if i >= LT_ATTACKS.size():
+		var ok := true
+		for k in _lt["res"]:
+			var r: Dictionary = _lt["res"][k]
+			ok = ok and r["still_hit"] == r["still"] and r["walk_hit"] == 0 and r["out_hit"] == 0
+		lab_m = _lt["res"].duplicate()
+		lab_m["result"] = "ok" if ok else "FAIL"
+		lab_report()
+		return
+	var id: String = LT_ATTACKS[i]
+	match _lt["st"]:
+		"setup":
+			_attacks_on = false
+			_cool = 99.0
+			_st = "idle"
+			_down.clear()
+			_lab_reset_rick()
+			var spots := _lt_spots(id)
+			for k in ids.size():
+				var p = _player(ids[k])
+				if p != null:
+					p.knocked = 0.0
+					respawn(p, rick.global_position + spots[k][0] + Vector3.UP)
+					_lt["role"][ids[k]] = spots[k][1]
+			var host = _player(1)
+			if host != null:
+				respawn(host, Vector3(-18, 1, 15))
+			_lt_in.clear()
+			_lt["hits"] = {}
+			_lt["st"] = "wait"
+			_lt["t"] = 0.0
+		"wait":
+			if float(_lt["t"]) > 0.8:
+				_lab_fire(id)
+				_lt["T"] = float(_atk.get("T", 0.0))
+				_lt["st"] = "tell"
+				_lt["t"] = 0.0
+		"tell":
+			if float(_lt["t"]) > 0.2:
+				for pid in ids:
+					if _lt["role"][pid] == "walk":
+						var p = _player(pid)
+						var dir: Vector3 = _lt_walk_dir(id, p.global_position)
+						_lt_in[pid] = {"m": Vector2(dir.x, dir.z), "a": dir, "b": 16}
+			if float(_lt["t"]) > float(_lt["T"]) + _lt_after(id):
+				var r := {"tell": snappedf(float(_lt["T"]), 0.01), "still": 0, "still_hit": 0, "walk_hit": 0, "out_hit": 0}
+				for pid in ids:
+					var role: String = _lt["role"][pid]
+					var hit: bool = _lt["hits"].has(pid)
+					if role == "still":
+						r["still"] += 1
+						r["still_hit"] += 1 if hit else 0
+					elif role == "walk":
+						r["walk_hit"] += 1 if hit else 0
+					else:
+						r["out_hit"] += 1 if hit else 0
+				_lt["res"][id] = r
+				_lt["i"] = i + 1
+				_lt["st"] = "setup"
+				_lt_in.clear()
+
+
+func _lab_reset_rick() -> void:
+	rick.global_position = RICK_HOME
+	_yaw = 0.0
+	rick.rotation.y = 0.0
+
+
+func _lab_fire(id: String) -> void:
+	_start(id, _player(900))
+
+
+func _lt_after(_id: String) -> float:
+	return 1.5
+
+
+## Walkers leave sideways (wedges, rects) or straight out (circles).
+func _lt_walk_dir(_id: String, pos: Vector3) -> Vector3:
+	var off: Vector3 = pos - rick.global_position
+	return Vector3(1, 0, 0) * (1.0 if off.x >= 0.0 else -1.0)
+
+
+## Where the five lab bots stand for each attack (relative to Rick, who faces +Z): [offset, role].
+func _lt_spots(id: String) -> Array:
+	match id:
+		"swat":
+			return [[Vector3(0, 0, 4.0), "still"], [Vector3(1.2, 0, 5.5), "still"], [Vector3(-1.8, 0, 3.8), "walk"],
+				[Vector3(2.2, 0, 4.5), "walk"], [Vector3(0, 0, -5.0), "out"]]
+		"burp":
+			return [[Vector3(0, 0, 6.0), "still"], [Vector3(0.8, 0, 10.0), "still"], [Vector3(-1.5, 0, 5.0), "walk"],
+				[Vector3(1.6, 0, 7.0), "walk"], [Vector3(9.0, 0, 6.0), "out"]]
+	return []
