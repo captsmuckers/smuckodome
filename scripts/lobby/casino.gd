@@ -14,6 +14,8 @@ const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const Vision = preload("res://scripts/lobby/casino/vision.gd")
 const UI = preload("res://scripts/ui/theme.gd")
+const ButtonsScript = preload("res://scripts/lobby/casino/buttons.gd")
+const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -34,6 +36,7 @@ const CALLOUT_GAP := 10.0
 const BOUNCE_TIME := 60.0     # 86'd: the cellar doors won't open for you
 
 var tables := {}              # table id -> node
+var btn                        # the machine buttons (casino/buttons.gd): slots, the Big Spin, blackjack, the cashier
 var bar                        # the Bar (buzz lives there)
 var escrow := {}               # table id -> {pid: chips held}
 var night := {}                # the night's High Rollers rows (casino/chips.gd)
@@ -80,12 +83,19 @@ func build() -> void:
 		_lights()   # warm pools of light over the tables (no shadows)
 	key_hint("{use} go down to SMUCKO'S", L.DOOR + Vector3(0, 1.6, 1.0), 9.0)
 	# (the exit: the EXIT sign on the landing, and the prompt when you stand there)
+	btn = ButtonsScript.new()
+	btn.name = "Buttons"
+	btn.mode = mode
+	btn.game = game
+	btn.chips_fn = func() -> int: return maxi(0, int(me.get("chips", 0)))
+	add_child(btn)
 	for t in TABLES:
 		var n: Node3D = load(t[1]).new()
 		n.name = t[0]
 		n.casino = self
 		n.mode = mode
 		n.game = game
+		n.btn = btn
 		add_child(n)
 		n.build()
 		tables[n.id] = n
@@ -102,7 +112,7 @@ func _lights() -> void:
 		return
 	for d in [[Vector3(-12.5, 2.6, 0), Color(1, 0.8, 0.6), 4.0, 9.0], [Vector3(0, 3.2, -1.0), Color(1, 0.85, 0.6), 5.0, 11.0],
 			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [Vector3(6, 2.6, 6.6), Color(1, 0.9, 0.7), 4.0, 7.0],
-			[Vector3(-8, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
+			[Vector3(-7.4, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
 			[Vector3(12, 4.0, -9), Color(1, 0.8, 0.9), 4.0, 8.0], [Vector3(-12.2, 3.2, 8.9), Color(1, 0.85, 0.7), 4.0, 7.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
 		var o := OmniLight3D.new()
 		o.position = L.at(d[0])
@@ -259,7 +269,7 @@ func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 		return "range"
 	if not t.legal(kind):
 		return "kind"
-	if amount <= 0 or not t.steps.has(amount):
+	if amount <= 0 or (not t.steps.has(amount) if not t.steps.is_empty() else (amount < t.bet_min or amount > t.bet_max)):
 		return "amount"
 	if amount > int(w.chips):
 		return "balance"
@@ -434,13 +444,14 @@ func callout(text: String) -> void:
 
 
 ## --casino-smoke (server, network tests): --bot clients are taken into the casino, get a lab-only
-## chip account, and are moved round the tables every few seconds pressing use now and then, so
-## tools/net_smoke.sh exercises every table's client RPCs over real ENet.
+## chip account, and are moved round the tables every few seconds pressing use now and then (and the
+## machine buttons in reach, by id through the server path: keypads, SPIN, PLAY / HIT / STAND...), so
+## tools/casino_smoke.sh exercises every table's client RPCs over real ENet.
 static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
-const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
+const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(-12.55, 1, 8.9), Vector3(-13.9, 1, 11.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
+	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
 
 
 func _smoke_tick(dt: float) -> void:
@@ -465,6 +476,15 @@ func _smoke_tick(dt: float) -> void:
 			var inp: Dictionary = game.inputs.get(pid, {}).duplicate()
 			inp["b"] = int(inp.get("b", 0)) | 8
 			game.inputs[pid] = inp
+		if randf() < 0.06:
+			var near: Array = btn.near(p.global_position)
+			var acts := near.filter(func(k): return not Keypad._IDS.has(str(btn.all[k].bid).get_slice(".", 1 if str(btn.all[k].bid).contains(".") else 0)))
+			if not acts.is_empty() and randf() < 0.6:
+				near = acts   # (mostly the action buttons: SPIN, PLAY, HIT, segments...)
+			if not near.is_empty():
+				var e: Dictionary = btn.all[near[randi() % near.size()]]
+				var r: String = btn.press(pid, e.tid, e.bid)
+				stats["bot_presses"] = int(stats.get("bot_presses", 0)) + (1 if r == "" else 0)
 		var w := wallet(pid)
 		if int(w.get("chips", 0)) < 200:
 			w["chips"] = 1000
@@ -475,6 +495,7 @@ var _clock := 0.0
 
 func tick(dt: float) -> void:
 	_clock += dt
+	btn.tick(dt)
 	if SMOKE:
 		_smoke_tick(dt)
 	_callout_t = maxf(0.0, _callout_t - dt)
@@ -482,6 +503,8 @@ func tick(dt: float) -> void:
 		var pid: int = p.peer_id
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
 		_pressed[pid] = b & ~int(_prev_b.get(pid, 0))
+		if btn.hovering(pid):
+			_pressed[pid] = int(_pressed[pid]) & ~8   # ({use} on a machine button is the button's, not a stool's or a door's)
 		_held[pid] = b
 		_prev_b[pid] = b
 	for pid in banned.keys():
@@ -951,12 +974,41 @@ func _ensure_card() -> void:
 
 # ------------------------------------------------------------------ the game camera (client)
 ## While you're at a game, the camera frames it: every table can answer focus_xf(p) (your own player)
-## with a camera transform, or null. The first table that wants the camera gets it; when none does, the
+## with a camera transform, or null. A machine you work with buttons answers {"xf": vantage} instead: the
+## camera moves to that vantage, turns once to face the machine, and from then on you look round (and aim
+## the crosshair at its buttons) yourself; walking out of reach gives the orbit camera back. The first table that wants the camera gets it; when none does, the
 ## orbit camera comes back. Pulled fresh every frame, so leaving a game (or a table resetting) can never
 ## leave you stuck in a fixed camera. --cam screenshots keep their own camera.
 var _cam_owned := false
 var cam_by := ""               # (labs) which table has the camera, "" = the orbit camera
 var _focusers: Array = []      # the tables that have a focus_xf
+var _cam_key := ""
+const SELF_LAYER := 1 << 19    # render layer 20: my own body, while a machine's camera stands where my head is
+var _hid: Array = []           # [[VisualInstance3D, its layers]]
+var _body_hidden := false
+
+
+## At a machine the camera stands at your eyes (like leaning over the console), so your own body is hidden
+## from it (on your screen only; everyone else still sees you).
+func _hide_me(on: bool) -> void:
+	if on == _body_hidden or game == null or not is_instance_valid(game) or game.rig == null:
+		return
+	_body_hidden = on
+	var cc: Camera3D = game.rig.close_cam
+	if on:
+		var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+		var p = game.players_by_peer.get(pid)
+		if p != null and is_instance_valid(p):
+			for v in p.find_children("*", "VisualInstance3D", true, false):
+				_hid.append([v, (v as VisualInstance3D).layers])
+				(v as VisualInstance3D).layers = SELF_LAYER
+		cc.cull_mask &= ~SELF_LAYER
+	else:
+		for h in _hid:
+			if is_instance_valid(h[0]):
+				(h[0] as VisualInstance3D).layers = int(h[1])
+		_hid.clear()
+		cc.cull_mask |= SELF_LAYER
 
 
 func focus_now() -> Array:
@@ -970,8 +1022,10 @@ func focus_now() -> Array:
 				_focusers.append(t)
 	for t in _focusers:
 		var xf = t.focus_xf(p)
+		if xf is Dictionary:
+			return [t.id, xf.xf, true, str(xf.get("key", ""))]
 		if xf != null:
-			return [t.id, xf]
+			return [t.id, xf, false]
 	return []
 
 
@@ -981,7 +1035,17 @@ func _cam_tick() -> void:
 		return
 	var f := focus_now() if (game.get("_shot_cam") as Array).size() != 6 else []
 	if not f.is_empty():
-		rig.override_xf = f[1]
+		var xf: Transform3D = f[1]
+		var ck := str(f[0]) + "/" + (str(f[3]) if f.size() > 3 else "")
+		if bool(f[2]) and (not rig.override_look or _cam_key != ck):
+			# (a machine's vantage: turn once to face the machine, then the view is yours)
+			var fw := -xf.basis.z
+			rig.yaw = atan2(-fw.x, -fw.z)
+			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
+		_cam_key = ck
+		_hide_me(bool(f[2]))
+		rig.override_look = bool(f[2])
+		rig.override_xf = xf
 		_cam_owned = true
 		cam_by = str(f[0])
 	elif _cam_owned:
@@ -991,8 +1055,11 @@ func _cam_tick() -> void:
 func _cam_release() -> void:
 	if _cam_owned and game != null and is_instance_valid(game) and game.rig != null:
 		game.rig.override_xf = null
+		game.rig.override_look = false
+	_hide_me(false)
 	_cam_owned = false
 	cam_by = ""
+	_cam_key = ""
 
 
 ## Is the camera's player (you, or whoever a spectator follows) in the casino?

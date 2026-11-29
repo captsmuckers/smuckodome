@@ -40,7 +40,7 @@ func build() -> void:
 		add_child(_spot)
 		_spot.look_at_from_position(L.at(L.STAGE + Vector3(0, 4.5, 3.0)), L.at(L.STAGE + Vector3(0, 0.4, 0)), Vector3.UP)
 	# The Regulars (ambient; they never bet real chips)
-	L.npc(self, "character-male-f", L.stool_pos(3) + Vector3(0.25, 0, 0), -90.0)
+	L.npc(self, "character-male-f", L.stool_pos(L.SLOT_N - 1) + Vector3(0.1, 0, 0.95), -125.0)   # (beside the last machine, watching it: players use the console)
 	L.npc(self, "character-female-c", L.at(Vector3(8.6, 0, 3.6)), -140.0, "idle")
 	var sleeper := L.npc(self, "character-male-b", L.at(Vector3(L.PATRON_X + 0.2, 0, 10.9)), 90.0)
 	if sleeper != null:

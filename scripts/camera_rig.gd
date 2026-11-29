@@ -24,6 +24,7 @@ var invert_y := false
 var _last_look := -10.0
 var _t := 0.0
 var override_xf = null    # Transform3D: a close-up (e.g. the mirror booth) takes over the camera
+var override_look := false  # ...but only its position: you still look round (and aim the crosshair) with the mouse / stick
 var close_cam: Camera3D   # used for close-ups (the spring arm owns the main camera's transform)
 var _captured_at := -10.0
 var _was_captured := false
@@ -61,6 +62,7 @@ func reset_for(mode) -> void:
 	# (Neighbor Siege's gunner cam stayed on if the match ended mid-shot: a wide view of the lobby and
 	# controls mapped to the old yaw). --cam screenshots set it again every frame in game.gd.
 	override_xf = null
+	override_look = false
 	if close_cam != null and close_cam.current:
 		cam.current = true
 	extra_roll = 0.0
@@ -127,6 +129,11 @@ func _process(dt: float) -> void:
 		if not close_cam.current:
 			close_cam.global_transform = cam.global_transform
 			close_cam.current = true
+		if override_look:   # (a machine you work with buttons: the view stays yours, so the crosshair still aims)
+			rotation = Vector3(deg_to_rad(pitch), yaw, 0.0)
+			var o: Vector3 = close_cam.global_position.lerp((override_xf as Transform3D).origin, 1.0 - exp(-8.0 * dt))
+			close_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(pitch), yaw, 0.0)), o)
+			return
 		close_cam.global_transform = close_cam.global_transform.interpolate_with(override_xf, 1.0 - exp(-8.0 * dt))
 		return
 	if close_cam.current:

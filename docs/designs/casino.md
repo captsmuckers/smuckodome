@@ -495,6 +495,40 @@ which is what you aim with), the Peg Drop (the board, following your ball down).
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
+### Machine buttons (as built, 2026-11-29)
+The owner: "I want the casino machines/games to have interactive buttons. I don't want to walk into some space on
+the floor... we should be interacting with the machines themselves."
+- **What:** the slots, the Big Spin, blackjack and the cashier are played with chunky 3D buttons that are part of the
+  machine (`casino/buttons.gd`): a cap on a dark bezel with its glyph, a small collider on physics layer 23 that only
+  button picking looks at (it blocks nothing). Wave B converts the rest (roulette, craps, derby, pachinko, the Peg
+  Drop, the bar, the prize cage) with the same framework.
+- **Hover:** the ray from the current camera through the crosshair, up to 3 m from your body, not behind a wall:
+  the button gets a glowing outline and the label under the crosshair says "SPIN BUTTON" and "[E] Interact" (the key
+  for the device you're on). The server is told what you aim at, so that {use} isn't also read by a stool or a door.
+- **Press:** {use} sends (table, button) to the server; `btn.press()` checks reach, line of sight from your head,
+  that the table says it's enabled, and 8 presses a second; then everyone sees it dip in with a click and the
+  table's `on_button` runs. Bots and labs press by id through the same function.
+- **The bet keypad** (`casino/keypad.gd`): 1-9, C, 0, 000, an LED with MIN / MAX, and MIN 1/4 1/2 ALL. Your pending
+  bet lives on the server, per player per machine, mirrored to you; typing appends (capped at MAX; the first digit
+  after a preset or a bet starts a new number), C clears, 1/4 and 1/2 take that share of your chips or the table
+  max, ALL is your chips capped at MAX; under MIN or over your chips the LED says "Invalid" and the machine won't
+  take it. Bets: slots 10-100, Big Spin 10-250 (500 riding), blackjack 10-250.
+- **No screen text at these tables** (the owner, same day: "I don't like reading a random text line on my screen"):
+  the LED says your bet, NOT ENOUGH CHIPS, IN USE, YOUR TURN 14, WIN +50; wins pop up over the machine; the game
+  card is not shown. The only screen text is the hover label. A world hint over each ("aim at a button, {use} to
+  press it") fades in up close.
+- **Camera:** your first press takes the machine and moves the camera to your eyes in front of it (your own body is
+  hidden from that camera, on your screen only); you still look round with the mouse / stick, so the crosshair aims
+  at the buttons. Walking out of reach frees the machine and gives the orbit camera back. Nothing holds you in place.
+- **Per table:** slots (4 machines now): a slanted console with the keypad, a big green SPIN, and the lever's ball
+  is a button too. Big Spin: a stand in front of the wheel, a button per segment puts your keypad bet on it (each
+  segment still returns 96%), a long SPIN anyone can press. Blackjack: six places, each with a console on the rail
+  (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; your first press takes the place, walking away gives
+  it up and stands a live hand), a rules plaque on the felt. Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
+  amount (shown on the counter's LED), CONFIRM does it.
+- Labs: `casino_buttons` (hover from real camera poses, refusals for range / sight / disabled / rate, the keypad,
+  a Big Spin and a blackjack hand played only with buttons); the table labs press by id.
+
 ### HUD and prompts (placeholders only; no new buttons, no popups)
 - **As built (2026-11-28 playtest: "Overall UI change for how the casino games work would help"):** at any casino
   game the prompt line becomes one **game card**, the same at every table (bottom centre, like the Team LTW prompt
@@ -506,10 +540,9 @@ screenshots keep theirs. `--lab=casino_camera` checks every table takes and give
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots: `{use} PLAY SLOTS (bet 25)` → `{use} SPIN (bet 25) · {grab} bet 50 · {jump} leave`
+  - Slots, Big Spin, blackjack, cashier: none (machine buttons, above)
   - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
   - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
-  - Big Spin: `{use} bet 25 on 5x` / `grab the handle, hold {slap} to spin it`
   - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
   - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
