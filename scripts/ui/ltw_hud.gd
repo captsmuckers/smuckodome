@@ -392,6 +392,8 @@ func _build_console() -> void:
 		var pl := _lbl(pip, 12, MUTED, true, 0)
 		pl.text = str(k + 1)
 	_port_sub = _lbl(iv, 14, Color(0.85, 0.82, 0.95), false, 4)
+	_port_sub.clip_text = true
+	_port_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_port_stats = GridContainer.new()
 	_port_stats.columns = 4
 	_port_stats.add_theme_constant_override("h_separation", 10)
@@ -767,7 +769,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var i := KEYS.find(k)
 		if i < 0:
 			i = KP.find(k)
-		if i >= 0:
+		if i >= 0 and not _v.get("card", {}).get("items", []).is_empty():   # (spectators keep 1-9 for the camera)
 			press(i)
 			get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
