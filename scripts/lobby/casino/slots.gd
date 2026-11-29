@@ -2,7 +2,7 @@ extends "res://scripts/lobby/casino/table.gd"
 ## ONE-ARMED BANDITS: 8 cookout slot machines on the west wall (casino.md 3.1).
 ## Walk onto the mat in front of a free machine and press {use}: you step up to it (held in place, the camera
 ## frames the machine) and it spins. Then {use} or {slap} (the lever) spins again, {grab} changes the bet
-## (10/25/50/100), {jump} or pushing the stick walks you off (a slap from someone knocks you off too).
+## (10/25/50/100), {jump} or pushing the stick walks you off.
 ## Symbols are pictures (Kenney food models + a golden toilet on coloured strips), never words.
 ## Lights: a ring of bulbs that chases slowly when idle, fast while spinning and flashes on a win; the
 ## beacon on top spins a beam round the room on a big win. Sounds: audio/slot_* (tools/gen_slot_sounds.sh).
@@ -16,8 +16,8 @@ extends "res://scripts/lobby/casino/table.gd"
 ## ~4% over a mix of bets) ~= 94.6% back, and a win on 31% of spins (mostly a hot dog: 2x).
 ## The progressive jackpot (3 golden toilets) pays bet/100 of the pot (bet 100 wins all of it): 80% straight
 ## to you, 20% sprayed across the floor as chips anyone can walk over to bank.
-## Kicking: {slap} next to someone else's machine while it spins re-rolls a reel that hasn't stopped
-## (same odds: neutral on average, great for arguments).
+## Nobody touches anyone else's bet: slapping someone else's machine (or its player) does nothing
+## (owner, 2026-11-28). _kick is kept for reference but never called.
 
 const Models = preload("res://scripts/models.gd")
 
@@ -359,9 +359,7 @@ func tick(dt: float) -> void:
 		var owner := int(m.pid)
 		var pr := pressed(pid)
 		if owner != 0 and owner != pid:
-			if (pr & 4) and m.spin:
-				_kick(i, p)
-			continue
+			continue   # someone else's machine: hands off
 		# A free machine or mine: its buttons are the machine's (no grabbing your neighbour by mistake)
 		p.grab_lock = true
 		p.slap_cd = maxf(p.slap_cd, 0.1)
@@ -482,14 +480,8 @@ func teardown() -> void:
 
 
 ## Slapped while playing: knocked off the machine (it's free again).
-func on_slap(a, b) -> void:
-	if not b.has_meta("is_player") or a == b:
-		return
-	var i := _mine(b.peer_id)
-	if i >= 0:
-		_release(i)
-		b.apply_central_impulse((a.facing * 4.0 + Vector3.UP * 2.0) * b.mass)
-		b.knock(1.0)
+func on_slap(_a, _b) -> void:
+	pass   # a slap no longer knocks a player off their machine (nobody touches anyone's bet)
 
 
 func on_join(pid: int) -> void:
@@ -1150,7 +1142,7 @@ func prompt(p) -> String:
 	var own := int(_owner[i])
 	var bet := int(_mc[i].bet)
 	if own != 0 and own != me_id:
-		return "{slap} kick the machine" if not (_mc[i].anim as Dictionary).is_empty() else "Someone's playing this one"
+		return "Someone's playing this one"
 	var nxt: int = BETS[(BETS.find(bet) + 1) % BETS.size()]
 	if own == me_id:
 		return "={use} SPIN  (bet %d)    {grab} bet %d    {jump} leave" % [bet, nxt]

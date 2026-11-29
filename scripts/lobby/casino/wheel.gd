@@ -1,24 +1,28 @@
 extends "res://scripts/lobby/casino/table.gd"
-## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the east wall. 7 floor pads, one per
+## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the east wall. 5 floor pads, one per
 ## symbol: stand on one and press {use} to bet 25 on it. Anyone can be the spinner: stand on the SPIN
-## spot and hold {slap} (the wind-up sets the speed), let go to spin. The server adds a random 0-35% on
-## top, so nobody can aim it. The wheel is a 1D sim (angle, speed, constant friction) sent as one event
+## spot and press {use}. Every spin is a standard one: the server picks a random speed, so nobody can aim
+## it (owner's call 2026-11-29: no wind-up). The wheel is a 1D sim (angle, speed, constant friction) sent as one event
 ## {start angle, speed}; every client plays the same spin exactly, and the server already knows the
 ## segment it stops on.
-## Segments (54): 1x 24, 2x 13, 5x 7, 10x 4, 20x 2, SMUCK 40x 1, GRANDMA 10x + a drink for everyone at the
-## wheel 3. "Nx" pays N to 1.
+## Segments (25): 2x 12, 4x 6, 6x 4, GRANDMA 12x 2 (+ a drink for everyone at the wheel), SMUCK 24x 1.
+## "Nx" = a win pays back N times the bet (2x on 25 = 50 back). Every pad returns 96% (count x N / 25):
+## a touch better than roulette (94.7%), a touch under the slots (96.6%).
+## Spin: 12-15 rad/s against 3 rad/s^2 of friction = 4-5 s and 3.8-6 turns. The random speed alone moves
+## the stop over 2 full turns, so where it lands can't be aimed or timed.
 
-const SEGS := [["1x", 1, 24, Color(0.95, 0.95, 0.9)], ["2x", 2, 13, Color(0.4, 0.7, 1.0)], ["5x", 5, 7, Color(1.0, 0.6, 0.25)],
-	["10x", 10, 4, Color(0.6, 0.9, 0.4)], ["20x", 20, 2, Color(0.85, 0.5, 1.0)], ["SMUCK", 40, 1, Color(1.0, 0.3, 0.6)],
-	["GRANDMA", 10, 3, Color(1.0, 0.85, 0.3)]]
-const FRICTION := 1.1         # rad/s^2
-const SPEED_MIN := 4.0
-const SPEED_MAX := 11.0
-const CHARGE := 1.0           # seconds of wind-up for full power
+const SEGS := [["2x", 2, 12, Color(0.97, 0.95, 0.88)], ["4x", 4, 6, Color(0.12, 0.42, 1.0)], ["6x", 6, 4, Color(1.0, 0.42, 0.08)],
+	["GRANDMA", 12, 2, Color(1.0, 0.75, 0.05)], ["SMUCK", 24, 1, Color(1.0, 0.1, 0.5)]]
+## Slot k round the wheel -> segment index (0 2x, 1 4x, 2 6x, 3 GRANDMA, 4 SMUCK). Every other slot is a
+## 2x; the big ones are spread out: SMUCK at the top, the two GRANDMAs opposite each other.
+const ORDER := [4, 0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 3, 0, 2, 0, 1]
+const FRICTION := 3.0         # rad/s^2
+const SPEED_MIN := 12.0       # rad/s: a 4 s spin...
+const SPEED_MAX := 15.0       # ...to a 5 s one
 const BET := 25
 const SHOW := 4.0
 
-var layout: Array = []        # segment index for each of the 54 slots round the wheel
+var layout: Array = []        # segment index for each of the 25 slots round the wheel
 var bets: Array = []          # {"pid", "seg", "amt"}
 var phase := "bets"           # bets -> spin -> show
 var timer := 0.0
@@ -26,7 +30,6 @@ var angle := 0.0
 var spin_speed := 0.0
 var result := -1
 var spinner := 0
-var _charge := {}
 var _rng := RandomNumberGenerator.new()
 var _dirty := true
 var _refresh := 0.0
@@ -47,25 +50,7 @@ func _init() -> void:
 	id = "spin"
 	steps = [BET]
 	limit = 500
-	# Spread the segments round the wheel deterministically (same order on every peer)
-	var pool: Array = []
-	for i in SEGS.size():
-		for k in int(SEGS[i][2]):
-			pool.append(i)
-	var n := pool.size()
-	var placed := []
-	placed.resize(n)
-	placed.fill(-1)
-	var order := range(SEGS.size())
-	order.reverse()   # rarest first, spaced evenly
-	for si in order:
-		var cnt := int(SEGS[si][2])
-		for k in cnt:
-			var at := int(round(float(k) * n / cnt + si * 3)) % n
-			while placed[at] != -1:
-				at = (at + 1) % n
-			placed[at] = si
-	layout = placed
+	layout = ORDER.duplicate()
 
 
 static func slots() -> int:
@@ -73,6 +58,11 @@ static func slots() -> int:
 	for s in SEGS:
 		n += int(s[2])
 	return n
+
+
+## What a winning bet of `amt` on segment `seg` pays back (stake included).
+static func win_of(seg: int, amt: int) -> int:
+	return amt * int(SEGS[seg][1])
 
 
 ## Which segment is at the flapper (top) for a wheel angle.
@@ -87,7 +77,7 @@ static func stop_angle(a0: float, w0: float) -> float:
 
 
 static func pad_pos(i: int) -> Vector3:
-	return L.at(Vector3(12.55, 0, L.SPIN.z - 2.1 + i * 0.8))
+	return L.at(Vector3(12.55, 0, L.SPIN.z - 0.4 * (SEGS.size() - 1) + i * 0.8))
 
 
 static func spin_spot() -> Vector3:
@@ -110,15 +100,20 @@ static func on_spot(pos: Vector3) -> bool:
 func build() -> void:
 	for i in SEGS.size():
 		var s: Array = SEGS[i]
-		Build.box(self, Vector3(1.0, 0.02, 0.72), pad_pos(i) + Vector3(0, 0.012, 0), (s[3] as Color).darkened(0.3), Vector3.ZERO, false)
-		Build.paint(self, str(s[0]), pad_pos(i) + Vector3(0, 0.025, 0), 40, Color(1, 1, 0.95), -90.0)
+		Build.box(self, Vector3(1.0, 0.02, 0.72), pad_pos(i) + Vector3(0, 0.012, 0), (s[3] as Color).darkened(0.1 if i == 0 else 0.3), Vector3.ZERO, false)
+		# (text runs along the pad's 0.72 m side, reading towards the wheel)
+		var ink := Color(0.22, 0.13, 0.08) if i == 0 else Color(1, 1, 0.95)
+		if str(s[0]).length() > 3:
+			Build.paint(self, str(s[0]), pad_pos(i) + Vector3(0.3, 0.025, 0), 13, ink, -90.0)
+		Build.paint(self, "%dx" % int(s[1]), pad_pos(i) + Vector3(0.04, 0.025, 0), 28, ink, -90.0)
+		Build.paint(self, "pays %d" % win_of(i, BET), pad_pos(i) + Vector3(-0.3, 0.025, 0), 11, ink if i == 0 else Color(1, 0.95, 0.7), -90.0)
 	Build.box(self, Vector3(1.0, 0.02, 1.0), spin_spot() + Vector3(0, 0.012, 0), Color(0.85, 0.65, 0.2), Vector3.ZERO, false)
 	Build.paint(self, "SPIN", spin_spot() + Vector3(0, 0.025, 0), 50, Color(0.2, 0.1, 0.05), -90.0)
 	if not Net.dedicated:
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(), L.at(L.SPIN)), _placeholder)
 		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(-0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("Stand on a pad: {use} bet %d.  On SPIN: hold {slap}, let go" % BET, L.at(Vector3(12.0, 1.8, L.SPIN.z)), 6.0)
+	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(12.0, 1.8, L.SPIN.z)), 6.0)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -130,20 +125,68 @@ func _placeholder(root: Node3D) -> Node3D:
 	root.add_child(disc)
 	var n := layout.size()
 	Build.cyl(disc, L.SPIN_R, 0.12, Vector3(-0.1, 0, 0), Color(0.2, 0.12, 0.08), Vector3(0, 0, 90), false)
+	# The face (x = -0.17, facing west): slot k is the wedge from angle TAU*k/n to TAU*(k+1)/n, measured
+	# from the top (+Y) towards +Z, the same slots seg_at() reads.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r0 := 0.42
+	var r1 := L.SPIN_R * 0.97
 	for k in n:
-		var a := TAU * (k + 0.5) / n
-		var s: Array = SEGS[layout[k]]
+		var col: Color = SEGS[layout[k]][3]
+		for j in 4:   # 4 strips per slot so the rim is round
+			var a0 := TAU * (k + j / 4.0) / n
+			var a1 := TAU * (k + (j + 1) / 4.0) / n
+			var p := [Vector3(-0.17, cos(a0) * r0, sin(a0) * r0), Vector3(-0.17, cos(a0) * r1, sin(a0) * r1),
+				Vector3(-0.17, cos(a1) * r1, sin(a1) * r1), Vector3(-0.17, cos(a1) * r0, sin(a1) * r0)]
+			for q in [0, 1, 2, 0, 2, 3]:
+				st.set_color(col)
+				st.set_normal(Vector3(-1, 0, 0))
+				st.add_vertex(p[q])
+	var face := MeshInstance3D.new()
+	face.mesh = st.commit()
+	var fm := StandardMaterial3D.new()
+	fm.vertex_color_use_as_albedo = true
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fm.roughness = 0.6
+	face.material_override = fm
+	disc.add_child(face)
+	for k in n:
+		var a := TAU * float(k) / n
 		var dir := Vector3(0, cos(a), sin(a))
-		var seg := Build.box(disc, Vector3(0.04, 0.6, TAU * L.SPIN_R * 0.85 / n - 0.01), Vector3(-0.17, 0, 0) + dir * L.SPIN_R * 0.82, s[3], Vector3.ZERO, false)
-		seg.rotation.x = -a
-		var l := Build.label(disc, str(s[0]), Vector3(-0.2, 0, 0) + dir * L.SPIN_R * 0.82, 16 if str(s[0]).length() > 3 else 22, Color(0.1, 0.05, 0.05), false)
-		l.rotation = Vector3(-a - PI / 2, -PI / 2, 0)
-		l.rotation_order = EULER_ORDER_YXZ
-		l.pixel_size = 0.005
-		l.outline_size = 0
+		# A brass divider on every slot edge, with a peg at the rim for the flapper to tick over
+		var div := Build.box(disc, Vector3(0.03, r1 - r0, 0.025), Vector3(-0.19, 0, 0) + dir * (r0 + r1) * 0.5, L.BRASS, Vector3.ZERO, false)
+		div.basis = _on_face(a)
+		Build.cyl(disc, 0.03, 0.12, Vector3(-0.24, 0, 0) + dir * (L.SPIN_R - 0.04), L.BRASS, Vector3(0, 0, 90), false)
+		# The label, upright when its slot is at the top: big multiplier, the name above it on GRANDMA/SMUCK
+		var s: Array = SEGS[layout[k]]
+		var mid := TAU * (k + 0.5) / n
+		var mdir := Vector3(0, cos(mid), sin(mid))
+		var ink := Color(0.1, 0.05, 0.05) if layout[k] == 0 else Color(1, 1, 0.96)
+		var big := str(s[0]).length() > 3
+		_face_label(disc, "%dx" % int(s[1]), mdir * (0.66 if big else 0.72) * L.SPIN_R, mid, 0.15 if big else 0.2, ink)
+		if big:
+			_face_label(disc, str(s[0]), mdir * 0.87 * L.SPIN_R, mid, 0.085, ink)
+	Build.cyl(disc, 0.45, 0.06, Vector3(-0.2, 0, 0), L.PANEL, Vector3(0, 0, 90), false)
 	Build.cyl(disc, 0.25, 0.2, Vector3(-0.2, 0, 0), L.BRASS, Vector3(0, 0, 90), false)
 	Build.box(root, Vector3(0.2, 0.3, 0.08), Vector3(-0.3, L.SPIN_R + 0.1, 0), Color(0.5, 0.25, 0.1), Vector3.ZERO, false)   # the flapper
 	return disc
+
+
+## Disc space (the face looks west, -X) at angle a from the top: x = out of the face (east), y = outwards
+## along the spoke, z = along the rim.
+static func _on_face(a: float) -> Basis:
+	return Basis(Vector3(1, 0, 0), Vector3(0, cos(a), sin(a)), Vector3(0, -sin(a), cos(a)))
+
+
+## Text lying on the face, upright (reading left to right) when its slot is under the flapper. em = the
+## font's height in metres.
+func _face_label(disc: Node3D, text: String, at: Vector3, a: float, em: float, ink: Color) -> void:
+	var l := Build.label(disc, text, Vector3(-0.21, 0, 0) + at, 48, ink, false)
+	l.basis = Basis(Vector3(0, -sin(a), cos(a)), Vector3(0, cos(a), sin(a)), Vector3(-1, 0, 0))
+	l.pixel_size = em / 48.0
+	l.double_sided = false
+	l.outline_size = 0 if ink.v < 0.5 else 10
+	l.outline_modulate = Color(0.15, 0.05, 0.05)
 
 
 func server_start() -> void:
@@ -170,11 +213,11 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 	sfx("tick", pad_pos(int(kind)), 0.7, 1.1)
 
 
-## Server: spin with a wind-up `c` (0..1) + the server's random 0-35%.
-func spin(pid: int, c: float) -> void:
+## Server: a standard spin at a random speed.
+func spin(pid: int) -> void:
 	phase = "spin"
 	spinner = pid
-	spin_speed = lerpf(SPEED_MIN, SPEED_MAX, clampf(c, 0.0, 1.0)) * (1.0 + _rng.randf_range(0.0, 0.35))
+	spin_speed = _rng.randf_range(SPEED_MIN, SPEED_MAX)
 	var a0 := fposmod(angle, TAU)
 	angle = a0
 	result = seg_at(stop_angle(a0, spin_speed))
@@ -200,16 +243,8 @@ func tick(dt: float) -> void:
 				if err == "balance":
 					note(pid, "Not enough chips", false)
 					casino.pity_check(pid)
-			if on_spot(p.global_position) and p.grab_target == null:
-				p.slap_cd = maxf(p.slap_cd, 0.1)   # (the slap button winds the wheel up here)
-				if buttons(pid) & 4:
-					_charge[pid] = float(_charge.get(pid, 0.0)) + dt
-				elif _charge.has(pid):
-					var c: float = _charge[pid] / CHARGE
-					_charge.erase(pid)
-					spin(pid, c)
-			else:
-				_charge.erase(pid)
+			if on_spot(p.global_position) and p.grab_target == null and (pr & 8) and phase == "bets":
+				spin(pid)
 	if phase == "spin":
 		timer -= dt
 		if timer <= 0.0:
@@ -231,14 +266,17 @@ func _resolve() -> void:
 	timer = SHOW
 	angle = stop_angle(angle, spin_speed)
 	var s: Array = SEGS[result]
+	var won := {}
 	for b in bets:
 		var win := int(b.seg) == result
-		var pay := int(b.amt) * (int(s[1]) + 1) if win else 0
+		var pay := win_of(result, int(b.amt)) if win else 0
 		casino.settle(id, int(b.pid), int(b.amt), pay, true)
 		if win:
-			note(int(b.pid), "THE BIG SPIN: %s!  +%s chips" % [s[0], Chips.fmt(pay)], true)
-			if int(s[1]) >= 20:
-				callout("%s hit %s on the Big Spin!" % [mode.pname_of(int(b.pid)), s[0]])
+			won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
+	for pid in won:
+		note(pid, "THE BIG SPIN: %s!  It pays %s chips" % [s[0], Chips.fmt(int(won[pid]))], true)
+		if int(s[1]) >= 12:
+			callout("%s hit %s on the Big Spin!" % [mode.pname_of(pid), s[0]])
 	bets.clear()
 	if s[0] == "GRANDMA":
 		st.grandma += 1
@@ -255,13 +293,13 @@ func teardown() -> void:
 	bets.clear()
 
 
-## Labs: n spins with random wind-ups land on each segment as often as its share of the wheel.
+## Labs: n random spins land on each segment as often as its share of the wheel.
 func lab_weights(n: int) -> Dictionary:
 	var counts := {}
 	var r := RandomNumberGenerator.new()
 	r.seed = 99
 	for i in n * 50:
-		var w0 := lerpf(SPEED_MIN, SPEED_MAX, r.randf()) * (1.0 + r.randf_range(0.0, 0.35))
+		var w0 := r.randf_range(SPEED_MIN, SPEED_MAX)
 		var k := seg_at(stop_angle(r.randf() * TAU, w0))
 		counts[SEGS[k][0]] = int(counts.get(SEGS[k][0], 0)) + 1
 	var ok := true
@@ -317,7 +355,21 @@ func _process(dt: float) -> void:
 	if _board != null:
 		var ph := str(cs.get("ph", "bets"))
 		var r := int(cs.get("res", -1))
-		_board.text = "THE BIG SPIN\n" + (("%s!" % SEGS[r][0]) if ph == "show" and r >= 0 else ("SPINNING (%s)" % cs.get("by", "") if ph == "spin" else "PLACE YOUR BETS"))
+		var txt := "THE BIG SPIN\n"
+		if ph == "show" and r >= 0:
+			txt += "%s!" % SEGS[r][0] if str(SEGS[r][0]).length() <= 3 else "%s! %dx" % [SEGS[r][0], int(SEGS[r][1])]
+		elif ph == "spin":
+			txt += "SPINNING (%s)" % cs.get("by", "")
+		else:
+			txt += "PLACE YOUR BETS"
+		var on: Array = []
+		var tot: Dictionary = cs.get("bets", {})
+		for i in SEGS.size():
+			if int(tot.get(i, 0)) > 0:
+				on.append("%s %d" % [SEGS[i][0], int(tot[i])])
+		if not on.is_empty() and ph != "show":
+			txt += "\n" + "   ".join(PackedStringArray(on))
+		_board.text = txt
 
 
 func prompt(p) -> String:
@@ -325,7 +377,7 @@ func prompt(p) -> String:
 		return ""
 	var i := pad_at(p.global_position)
 	if i >= 0:
-		return "{use} bet %d on %s (pays %d to 1)" % [BET, SEGS[i][0], SEGS[i][1]] if str(cs.get("ph", "bets")) == "bets" else "The wheel is spinning"
+		return "{use} bet %d on %s (a win pays %d)" % [BET, SEGS[i][0], win_of(i, BET)] if str(cs.get("ph", "bets")) == "bets" else "The wheel is spinning"
 	if on_spot(p.global_position):
-		return "Hold {slap} to wind up, let go to SPIN THE WHEEL" if str(cs.get("ph", "bets")) == "bets" else ""
+		return "{use} SPIN THE WHEEL" if str(cs.get("ph", "bets")) == "bets" else ""
 	return ""
