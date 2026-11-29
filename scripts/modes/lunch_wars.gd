@@ -2476,9 +2476,7 @@ func _server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
-		for pid in Net.audience():   # (spectators too)
-			if pid != 1:
-				rpc_id(pid, "_c_state", _cs)
+		_net_send()
 	_toy_t -= dt
 	if _toy_t <= 0.0:
 		_toy_t = TOY_NET_DT
@@ -2712,8 +2710,286 @@ func _client_state() -> Dictionary:
 		"merc": [maxi(0, ceili(merc_at[0] - _clock)), maxi(0, ceili(merc_at[1] - _clock))], "n": [slots[0].size(), slots[1].size()]}
 
 
+# ------------------------------------------------------------------ the client state on the wire
+## The host reads _cs (the Dictionary above) directly. Remote peers get it in two packed byte channels and
+## rebuild the same Dictionary, so the HUD code doesn't care which it is:
+##   FAST, 4 Hz, unreliable, per recipient: clock, KOs, toys, your wallet line, your income feed, and per kid
+##     a record [pid s32, hp %, nap s, n, n bytes] where the bytes are the full combat pack for YOU and just
+##     the level for everyone else. Only records that changed since the last send go out; every 8th send
+##     (2 s) is a keyframe with all of them, so a lost packet heals itself.
+##   SLOW, reliable, only when it changes: the team pots and pot buys, towers, plots (names, tiers, funding),
+##     lunch states. Cooldowns go as the clock they're ready at, so they don't change every second.
+## At 6v6 the old Dictionary was ~2.8 KB per update (~11 KB/s per player); see lunch_net / lunch_6v6.
+const NET_KEY_EVERY := 8
+var _fast_prev := {}        # server: recipient -> {kid pid -> record bytes last sent}
+var _fast_n := {}           # server: recipient -> sends since the last keyframe
+var _slow_sent := {}        # server: recipient -> slow bytes last sent
+var _net_stat := {"n": 0, "fast": 0, "slow": 0, "key_max": 0}   # (labs)
+# client
+var _cl := {"k": {}, "hp": {}, "nap": {}}
+var _cl_fast := {}
+var _cl_slow: PackedByteArray = PackedByteArray()
+
+
+func _net_send() -> void:
+	var aud: Array = Net.audience()
+	var sim := false
+	if Net.lab == "lunch_6v6" and aud.size() <= 1:
+		aud = [1]     # (labs: measure what a client would get)
+		sim = true
+	var slow := _pack_slow()
+	for pid in aud:
+		if pid == 1 and not sim:
+			continue
+		if _slow_sent.get(pid) != slow:
+			_slow_sent[pid] = slow
+			_net_stat.slow += slow.size()
+			if not sim:
+				rpc_id(pid, "_c_slow", slow)
+		var n: int = _fast_n.get(pid, 0)
+		var key := n % NET_KEY_EVERY == 0
+		_fast_n[pid] = n + 1
+		var fast := _pack_fast(pid, key)
+		_net_stat.fast += fast.size()
+		_net_stat.n += 1
+		if key:
+			_net_stat.key_max = maxi(int(_net_stat.key_max), fast.size() + slow.size())
+		if not sim:
+			rpc_id(pid, "_c_fast", fast)
+	if _fast_prev.size() > aud.size():
+		for pid in _fast_prev.keys():
+			if not aud.has(pid):
+				_fast_prev.erase(pid)
+				_fast_n.erase(pid)
+				_slow_sent.erase(pid)
+
+
+static func _tenths(clk: float) -> int:
+	return clampi(roundi(clk * 10.0), 0, 65534)
+
+
+func _pack_slow() -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(40)
+	var o := 0
+	for t in 2:
+		b.encode_u16(o, clampi(int(pot[t]), 0, 65535))
+		b.encode_u8(o + 2, reinforce[t])
+		b.encode_u8(o + 3, armor[t])
+		b.encode_u8(o + 4, vitamins[t])
+		b.encode_u8(o + 5, (1 if _behind(t) else 0) | (lunch_state[t] << 1))
+		b.encode_u8(o + 6, slots[t].size())
+		var tw := 0
+		for i in 4:
+			if towers[t][i] != null:
+				tw |= 1 << i
+		b.encode_u8(o + 7, tw)
+		b.encode_u16(o + 8, 65535 if not _supers_on else _tenths(super_cd[t].whistle))
+		b.encode_u16(o + 10, 65535 if not _supers_on else _tenths(super_cd[t].bell))
+		b.encode_u16(o + 12, _tenths(split_at[t]))
+		b.encode_u16(o + 14, _tenths(merc_at[t]))
+		o += 16
+	b.resize(o)
+	for t in 2:
+		var by_plot := {}
+		for sl in slots[t]:
+			if sl.plot < PLOTS.size():
+				by_plot[sl.plot] = sl
+		for i in PLOTS.size():
+			var sl = by_plot.get(i)
+			if sl == null:
+				b.append(0)
+				continue
+			var nm: PackedByteArray = str(sl.name).left(24).to_utf8_buffer()
+			var at := b.size()
+			b.resize(at + 9 + nm.size())
+			b.encode_u8(at, 1 + nm.size())
+			b.encode_s8(at + 1, sl.tree)
+			b.encode_u8(at + 2, sl.tier)
+			b.encode_u16(at + 3, clampi(int(sl.funded), 0, 65535))
+			b.encode_s32(at + 5, sl.pid)
+			for k in nm.size():
+				b[at + 9 + k] = nm[k]
+	return b
+
+
+func _pack_fast(to: int, key: bool) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(12)
+	b.encode_u8(0, (1 if key else 0) | (2 if _recess else 0))
+	b.encode_u16(1, _tenths(_clock))
+	b.encode_u16(3, clampi(ceili(time_left), 0, 65535))
+	b.encode_u8(5, clampi(ceili(_tick_t), 0, 255))
+	b.encode_u16(6, clampi(team_kos[0], 0, 65535))
+	b.encode_u16(8, clampi(team_kos[1], 0, 65535))
+	b.encode_u8(10, clampi(supply[0], 0, 255))
+	b.encode_u8(11, clampi(supply[1], 0, 255))
+	# Your toy box line: wallet, allowance, tree, tier, re-tool cooldown.
+	var mine = _slot_of(to)
+	if mine == null:
+		b.append(0)
+	else:
+		var at := b.size()
+		b.resize(at + 7)
+		b.encode_u8(at, 1)
+		b.encode_u16(at + 1, clampi(int(mine.wallet), 0, 65535))
+		b.encode_u8(at + 3, clampi(int(_allowance(_slot_team(mine), mine)), 0, 255))
+		b.encode_s8(at + 4, mine.tree)
+		b.encode_u8(at + 5, mine.tier)
+		b.encode_u8(at + 6, clampi(ceili(float(mine.get("switch_at", 0.0)) - _clock), 0, 255))
+	# Your income feed (last 8 s).
+	var feed: Array = []
+	for e in income_log.get(to, []):
+		if _clock - float(e[2]) < 8.0:
+			feed.append(e)
+	feed = feed.slice(maxi(0, feed.size() - 6))
+	b.append(feed.size())
+	for e in feed:
+		var at2 := b.size()
+		b.resize(at2 + 4)
+		b.encode_u16(at2, clampi(int(e[0]), 0, 65535))
+		b.encode_u8(at2 + 2, maxi(0, ["allowance", "battery", "split"].find(e[1])))
+		b.encode_u8(at2 + 3, clampi(int(_clock - float(e[2])), 0, 255))
+	# Kids: changed records only (all on a keyframe).
+	var prev: Dictionary = _fast_prev.get(to, {})
+	var now := {}
+	var recs := PackedByteArray()
+	var n := 0
+	for p in players():
+		var pid: int = p.peer_id
+		var kp: PackedByteArray = _cs.k.get(pid, PackedByteArray()) if _cs.has("k") else PackedByteArray()
+		if pid != to and kp.size() > 1:
+			kp = kp.slice(0, 1)
+		var r := PackedByteArray()
+		r.resize(7)
+		r.encode_s32(0, pid)
+		r.encode_u8(4, int(_cs.hp.get(pid, 100)))
+		r.encode_u8(5, clampi(int(_cs.nap.get(pid, 0)), 0, 255))
+		r.encode_u8(6, kp.size())
+		r.append_array(kp)
+		now[pid] = r
+		if key or prev.get(pid) != r:
+			recs.append_array(r)
+			n += 1
+	_fast_prev[to] = now
+	b.append(n)
+	b.append_array(recs)
+	return b
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_slow(b: PackedByteArray) -> void:
+	_cl_slow = b
+	_cl_rebuild()
+
+
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _c_state(d: Dictionary) -> void:
+func _c_fast(b: PackedByteArray) -> void:
+	if b.size() < 14:
+		return
+	var flags := b.decode_u8(0)
+	if flags & 1:
+		for k in _cl:
+			(_cl[k] as Dictionary).clear()
+	var f := {}
+	f.clk = b.decode_u16(1) / 10.0
+	f.tl = b.decode_u16(3)
+	f.tick = b.decode_u8(5)
+	f.kos = [b.decode_u16(6), b.decode_u16(8)]
+	f.toys = [b.decode_u8(10), b.decode_u8(11)]
+	f.recess = (flags & 2) != 0
+	var my_id := multiplayer.get_unique_id()
+	var o := 12
+	var me := {}
+	if b.decode_u8(o) == 1:
+		me[my_id] = [b.decode_u16(o + 1), b.decode_u8(o + 3), b.decode_s8(o + 4), b.decode_u8(o + 5), 0, b.decode_u8(o + 6)]
+		o += 7
+	else:
+		o += 1
+	f.me = me
+	var feed: Array = []
+	var nf := b.decode_u8(o)
+	o += 1
+	for i in nf:
+		feed.append([b.decode_u16(o), b.decode_u8(o + 2), b.decode_u8(o + 3)])
+		o += 4
+	f.inc = {my_id: feed} if not feed.is_empty() else {}
+	var nk := b.decode_u8(o)
+	o += 1
+	for i in nk:
+		if o + 7 > b.size():
+			break
+		var pid := b.decode_s32(o)
+		var hp := b.decode_u8(o + 4)
+		var nap := b.decode_u8(o + 5)
+		var kl := b.decode_u8(o + 6)
+		_cl.k[pid] = b.slice(o + 7, o + 7 + kl)
+		if hp < 100:
+			_cl.hp[pid] = hp
+		else:
+			_cl.hp.erase(pid)
+		if nap > 0:
+			_cl.nap[pid] = nap
+		else:
+			_cl.nap.erase(pid)
+		o += 7 + kl
+	_cl_fast = f
+	_cl_rebuild()
+
+
+## Client: the fast and slow channels back into the Dictionary the HUD reads (as _client_state builds it).
+func _cl_rebuild() -> void:
+	if _cl_fast.is_empty() or _cl_slow.size() < 32:
+		return
+	var f: Dictionary = _cl_fast
+	var b := _cl_slow
+	var clk: float = f.clk
+	var d := {"k": _cl.k, "hp": _cl.hp, "nap": _cl.nap, "kos": f.kos, "inc": f.inc, "tick": f.tick, "toys": f.toys, "tl": f.tl,
+		"recess": f.recess, "pick_t": maxi(0, ceili(PICK_TIME - clk)), "pick": clk < PICK_TIME, "me": f.me}
+	var pot_v := [0, 0]
+	var rf := [0, 0]
+	var ar := [0, 0]
+	var vit := [0, 0]
+	var behind := [false, false]
+	var ls := [0, 0]
+	var n := [0, 0]
+	var tw := [[], []]
+	var sup := [[], []]
+	var split := [0, 0]
+	var merc := [0, 0]
+	for t in 2:
+		var o := t * 16
+		pot_v[t] = b.decode_u16(o)
+		rf[t] = b.decode_u8(o + 2)
+		ar[t] = b.decode_u8(o + 3)
+		vit[t] = b.decode_u8(o + 4)
+		behind[t] = (b.decode_u8(o + 5) & 1) != 0
+		ls[t] = b.decode_u8(o + 5) >> 1
+		n[t] = b.decode_u8(o + 6)
+		for i in 4:
+			tw[t].append((b.decode_u8(o + 7) & (1 << i)) != 0)
+		for k in 2:
+			var raw := b.decode_u16(o + 8 + k * 2)
+			sup[t].append(-1 if raw == 65535 else maxi(0, ceili(raw / 10.0 - clk)))
+		split[t] = maxi(0, ceili(b.decode_u16(o + 12) / 10.0 - clk))
+		merc[t] = maxi(0, ceili(b.decode_u16(o + 14) / 10.0 - clk))
+	var plots := [[], []]
+	var o2 := 32
+	for t in 2:
+		for i in PLOTS.size():
+			if o2 >= b.size():
+				plots[t].append([])
+				continue
+			var ln := b.decode_u8(o2)
+			if ln == 0:
+				plots[t].append([])
+				o2 += 1
+				continue
+			var nm := b.slice(o2 + 9, o2 + 9 + ln - 1).get_string_from_utf8()
+			plots[t].append([nm, b.decode_s8(o2 + 1), b.decode_u8(o2 + 2), b.decode_u16(o2 + 3), b.decode_s32(o2 + 5)])
+			o2 += 9 + ln - 1
+	d.merge({"pot": pot_v, "rf": rf, "ar": ar, "vit": vit, "behind": behind, "ls": ls, "n": n, "tw": tw, "sup": sup,
+		"split": split, "merc": merc, "plots": plots})
 	_cs = d
 
 
@@ -3229,7 +3505,9 @@ func _lab_tick(dt: float) -> void:
 				lab_m["repairs"] = repairs.values().reduce(func(a, b): return a + b, 0)
 				lab_m["win_by"] = _win_text if _winner >= 0 else ("walls" if _pieces_up(0) != _pieces_up(1) else "tie")
 				# Health bars: what the 4 Hz client state costs, and the floating bars the host's UI drew for hurt kids.
-				lab_m["cs_bytes"] = var_to_bytes(_cs).size()
+				lab_m["cs_dict_bytes"] = var_to_bytes(_cs).size()     # (the old wire format)
+				lab_m["cs_bytes"] = int((int(_net_stat.fast) + int(_net_stat.slow)) / maxi(1, int(_net_stat.n)))
+				lab_m["cs_key_max"] = _net_stat.key_max
 				lab_m["hurt"] = (_cs.get("hp", {}) as Dictionary).size()
 				var shown := 0
 				if ui != null:
@@ -3549,6 +3827,9 @@ func _lab_net(dt: float) -> void:
 				lab_m["_mode"] = float(lab_m.get("_mode", 0.0)) + _tick_us / 1000.0
 				if _lab_clk > 10.0:
 					var clients := maxi(1, Net.players.size() - 1)
+					lab_m["cs_dict_bytes"] = var_to_bytes(_cs).size()     # (the old wire format, one update)
+					lab_m["cs_bytes"] = int((int(_net_stat.fast) + int(_net_stat.slow)) / maxi(1, int(_net_stat.n)))
+					lab_m["cs_key_max"] = _net_stat.key_max
 					lab_m["toys"] = int(lab_m["_toys"]) / maxi(1, int(lab_m["_n"]))
 					lab_m["bytes_per_s_per_player"] = int((_enet_sent() - int(_lab_x["b0"])) / _lab_clk / clients)
 					lab_m["ents"] = game.entities.size()

@@ -89,9 +89,16 @@ at 11 s (14 s in recess): long enough to matter, short enough for a party game.
 
 ## Network
 
-The 4 Hz client state carries 9 + items bytes per kid (level, XP %, energy, max energy, two cooldowns, ranks, points,
-shop pick, items) plus nap seconds and team KOs. Toys' status byte in the 10 Hz toy stream now carries HP % (thin bars).
-Measured with `lunch_net` before and after (see the commit message).
+The client state used to be one Dictionary at 4 Hz (~2.8 KB at 6v6, ~11 KB/s per player). Now it goes in two packed
+byte channels and the client rebuilds the same Dictionary (lunch_wars.gd, `_net_send` / `_c_fast` / `_c_slow`):
+- FAST, 4 Hz, unreliable, per recipient: clock, KOs, toys, your wallet line, your income feed, and per kid
+  `[pid, hp %, nap s, n, n bytes]` where the bytes are the full 9 + items combat pack for you and only the level for
+  everyone else. Only changed kid records go out; every 8th send (2 s) is a keyframe.
+- SLOW, reliable, only when it changes: pots, pot buys, towers, plots (names, tiers, funding), lunch states.
+  Cooldowns travel as the clock they're ready at, so they don't change every second.
+Measured: `lunch_6v6` 2756 B (old Dictionary) -> 70 B average per update (361 B worst keyframe incl. the slow part);
+`lunch_net --team-size=6` 28.7 -> 18.7 KB/s per player in all (the rest is the 10 Hz toy stream). Toys' status byte in
+the toy stream carries HP % (thin bars).
 
 ## Phase 2 (not built)
 
