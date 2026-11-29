@@ -3,7 +3,7 @@ extends RefCounted
 ## (built on every peer from casino.gd build()). The room is a toy diorama box with an open top, built far
 ## from the yard at C so it is its own voice room and its own lighting.
 ##
-##   north (z -12)   PRIZE CAGE   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
+##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
 ##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   BIG SPIN (east wall)
 ##                                                                        EARL'S BAR (east wall, derby on top)
 ##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    CRAPS PIT
@@ -38,6 +38,8 @@ const STOOL_DX := 1.25          # stool in front of the machine
 const PACH_Z := [-10.2, -8.6, -7.0]
 # Prize cage: north wall, west part.
 const CAGE := Vector3(-8.5, 0, -10.6)
+# Cashier window (casino/cashier.gd): a booth against the north wall, between the cage and the stage.
+const CASHIER := Vector3(-5.1, 0, -11.5)
 # Karaoke stage, north wall.
 const STAGE := Vector3(-1.0, 0, -10.6)
 const STAGE_SIZE := Vector3(6.0, 0.4, 2.6)

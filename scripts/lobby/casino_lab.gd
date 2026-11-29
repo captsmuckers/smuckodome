@@ -1,6 +1,7 @@
 extends "res://scripts/lobby/part.gd"
 ## Headless tests for SMUCKO'S (./lab.sh casino_* drunk; they run in the lobby mode):
 ##   casino_wallet  daily top-up / pity / escrow / rejected bets / teardown refund / signed backup / nightly payout
+##   casino_cashier the cashier window: buy / cash out, floor, caps, refusals, signed wallet round trip
 ##   casino_door    the cellar doors take you down and the exit brings you back up; 86'd = the doors stay shut
 ##   casino_slots   the slot machines: RTP / hit rate over 400k spins, then 12 real spins (see _casino_slots)
 ## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
@@ -259,6 +260,159 @@ func _casino_wallet() -> void:
 	DirAccess.remove_absolute(W.dir() + "zzlabLeaver.json")
 	ok = ok and m.leaver_refund == 140
 	_report(ok)
+
+
+# ------------------------------------------------------------------ casino_cashier
+
+## The cashier window (casino/cashier.gd): buy chips with Smuckbucks (10:1, 500 a day), cash out chips above
+## the 1,000 floor (20:1, 100 a day); refusals change nothing; the wallet file and signed copy carry the
+## day counters; the real window (step up, {slap} twice) buys; a backup restore brings it all back.
+func _cw_snap(w: Dictionary) -> Array:
+	return [int(w.coins), int(w.chips), int(w.get("chips_bought", 0)), str(w.get("chips_bought_day", "")), int(w.get("chips_cashed", 0)), str(w.get("chips_cashed_day", "")), int(w.rev)]
+
+
+func _casino_cashier() -> void:
+	var cs = casino.tables.get("cashier")
+	var W = Net.Wallet
+	if at(0.3):
+		mode.respawn(me, cs.spot() + Vector3(0, 1.0, 0))
+	elif at(0.5):
+		var e: Dictionary = Net._wallets.get(1, {})
+		if e.is_empty() or cs == null:
+			m["no_wallet"] = true
+			_report(false)
+			return
+		var w: Dictionary = casino.wallet(1)
+		var day: String = Chips.day_id(Time.get_unix_time_from_system())
+		var ok := true
+		w.coins = 1000
+		w.chips = 0
+		w.chips_bought = 0
+		w.chips_bought_day = ""
+		w.chips_cashed = 0
+		w.chips_cashed_day = ""
+		# Buy 50 Smuckbucks: 500 chips, 50 coins gone, saved and signed.
+		m["buy50"] = cs.try_buy(1, 50)
+		m["after50"] = [int(w.coins), int(w.chips)]
+		var file: Dictionary = W.load_wallet(e.key)
+		m["file50"] = [int(file.coins), int(file.chips), int(file.chips_bought), str(file.chips_bought_day) == day]
+		var back: Dictionary = W.check_copy(W.signed_copy(e.key, w), e.key)
+		m["signed50"] = [int(back.get("chips_bought", -1)), str(back.get("chips_bought_day", "")) == day]
+		var cp: Dictionary = W.signed_copy(e.key, w)
+		cp["data"] = str(cp.data).replace('"chips_bought":50', '"chips_bought":0')
+		m["tampered"] = W.check_copy(cp, e.key).is_empty() and str(cp.data).contains('"chips_bought":0')
+		ok = ok and m.buy50 == "" and m.after50 == [950, 500] and m.file50 == [950, 500, 50, true] and m.signed50 == [50, true] and m.tampered
+		# The daily cap: 50 + 4 x 100 = 450; another 100 is refused and changes nothing; 50 fills it to 500.
+		var r: Array = []
+		for i in 4:
+			cs._last.clear()
+			r.append(cs.try_buy(1, 100))
+		cs._last.clear()
+		var snap: Array = _cw_snap(w)
+		var rev_file := int(W.load_wallet(e.key).rev)
+		r.append(cs.try_buy(1, 100))
+		m["cap_unchanged"] = _cw_snap(w) == snap and int(W.load_wallet(e.key).rev) == rev_file
+		cs._last.clear()
+		r.append(cs.try_buy(1, 50))
+		cs._last.clear()
+		r.append(cs.try_buy(1, 10))
+		m["cap"] = r
+		m["after_cap"] = [int(w.coins), int(w.chips), int(w.chips_bought)]
+		ok = ok and r == ["", "", "", "", "cap", "", "cap"] and m.cap_unchanged and m.after_cap == [500, 5000, 500]
+		# Too few coins (a new day, so the cap is fresh): refused, nothing changes; a cheaper one works.
+		w.chips_bought_day = "1999-01-01"
+		w.coins = 20
+		cs._last.clear()
+		snap = _cw_snap(w)
+		m["poor"] = cs.try_buy(1, 25)
+		m["poor_unchanged"] = _cw_snap(w) == snap
+		cs._last.clear()
+		m["poor10"] = cs.try_buy(1, 10)
+		m["after_poor"] = [int(w.coins), int(w.chips), int(w.chips_bought)]
+		ok = ok and m.poor == "coins" and m.poor_unchanged and m.poor10 == "" and m.after_poor == [10, 5100, 10]
+		# Junk: odd amounts, unknown kinds, no wallet (bots), too fast.
+		cs._last.clear()
+		var junk := {"odd": cs.try_buy(1, 7), "neg": cs.try_buy(1, -50), "zero": cs.try_buy(1, 0), "kind": cs.exchange(1, "gift", 10),
+			"odd_out": cs.try_cash_out(1, 7), "nowallet": cs.try_buy(4242, 10)}
+		w.coins = 500
+		cs._last.clear()
+		junk["first"] = cs.try_buy(1, 10)
+		junk["rate"] = cs.try_buy(1, 10)
+		m["junk"] = junk
+		ok = ok and junk.odd == "amount" and junk.neg == "amount" and junk.zero == "amount" and junk.kind == "amount" \
+			and junk.odd_out == "amount" and junk.nowallet == "wallet" and junk.first == "" and junk.rate == "rate"
+		# Cashing out: the free 1,000 can't go; above it goes at 20:1; the daily cap holds.
+		w.coins = 100
+		w.chips = 1000
+		cs._last.clear()
+		snap = _cw_snap(w)
+		m["out_floor"] = cs.try_cash_out(1, 5)
+		m["floor_unchanged"] = _cw_snap(w) == snap
+		w.chips = 1100
+		cs._last.clear()
+		m["out5"] = cs.try_cash_out(1, 5)
+		m["after_out5"] = [int(w.coins), int(w.chips)]
+		cs._last.clear()
+		m["out5_again"] = cs.try_cash_out(1, 5)
+		ok = ok and m.out_floor == "chips" and m.floor_unchanged and m.out5 == "" and m.after_out5 == [105, 1000] and m.out5_again == "chips"
+		w.chips = 5000
+		var ro: Array = []
+		for a in [50, 25, 10, 10]:
+			cs._last.clear()
+			ro.append(cs.try_cash_out(1, a))
+		cs._last.clear()
+		snap = _cw_snap(w)
+		ro.append(cs.try_cash_out(1, 5))
+		m["out_cap_unchanged"] = _cw_snap(w) == snap
+		m["out_cap"] = ro
+		m["after_out"] = [int(w.coins), int(w.chips), int(w.chips_cashed)]
+		ok = ok and ro == ["", "", "", "", "cap"] and m.out_cap_unchanged and m.after_out == [105 + 95, 5000 - 95 * 20, 100]
+		file = W.load_wallet(e.key)
+		back = W.check_copy(W.signed_copy(e.key, w), e.key)
+		m["out_file"] = [int(file.coins), int(file.chips), int(file.chips_cashed), str(file.chips_cashed_day) == day]
+		m["out_signed"] = [int(back.get("chips_cashed", -1)), str(back.get("chips_cashed_day", "")) == day]
+		ok = ok and m.out_file == [200, 3100, 100, true] and m.out_signed == [100, true]
+		m["direct_ok"] = ok
+		# Ready for the real window: a fresh buying day, 200 coins.
+		w.chips_bought_day = ""
+		w.chips_bought = 0
+		w.coins = 200
+		cs._last.clear()
+		m["_before"] = [int(w.coins), int(w.chips)]
+	elif t > 0.8 and t < 0.9:
+		press(8)   # step up to the window
+	elif at(1.1):
+		m["seated"] = casino.seat_of(me) == ["cashier", 0]
+	elif t > 1.2 and t < 1.3:
+		press(4)   # "sure?"
+	elif at(1.5):
+		var w: Dictionary = casino.wallet(1)
+		m["armed"] = float(cs.win.arm) > 0.0
+		m["armed_nothing_spent"] = [int(w.coins), int(w.chips)] == m._before
+	elif t > 1.6 and t < 1.7:
+		press(4)   # yes: buy the highlighted 10
+	elif at(1.9):
+		var w: Dictionary = casino.wallet(1)
+		m["window_buy"] = [int(w.coins) - int(m._before[0]), int(w.chips) - int(m._before[1])]
+		m["backup_has_it"] = str(W.my_copies().get(W.server_id(), {}).get("data", "")).contains('"chips_bought":10')
+	elif t > 2.0 and t < 2.1:
+		press(2)   # next amount
+	elif at(2.15):
+		m["moved_sel"] = int(cs.win.sel) == 1
+	elif t > 2.2 and t < 2.3:
+		press(8)   # step away
+	elif at(2.5):
+		m["stood"] = casino.seat_of(me).is_empty() and int(cs.win.pid) == 0
+		# The server loses the wallet file: the signed backup brings it back, day counters and all.
+		var e: Dictionary = Net._wallets[1]
+		var want: Array = _cw_snap(e.w).slice(0, 6)
+		DirAccess.remove_absolute(W.dir() + e.key + ".json")
+		Net._wallets.erase(1)
+		Net._wallet_open(1, W.local_token(), W.my_copies())
+		m["restored"] = _cw_snap(Net._wallets[1].w).slice(0, 6) == want
+		m.erase("_before")
+		_report(m.direct_ok and m.seated and m.armed and m.armed_nothing_spent and m.window_buy == [-10, 100] and m.backup_has_it \
+			and m.moved_sel and m.stood and m.restored)
 
 
 # ------------------------------------------------------------------ casino_door
