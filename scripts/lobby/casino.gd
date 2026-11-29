@@ -31,6 +31,7 @@ const TABLES := [
 	["Stage", "res://scripts/lobby/casino/stage.gd"],
 	# THE REC ROOM (the annex through the archway: casino/wing.gd)
 	["HiLo", "res://scripts/lobby/casino/hilo.gd"],
+	["Balloon", "res://scripts/lobby/casino/balloon.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
