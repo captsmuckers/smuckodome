@@ -58,7 +58,35 @@ func tick(dt: float) -> void:
 
 
 func _limit() -> float:
-	return 60.0
+	return 9999.0 if Net.lab == "casino_show" else 90.0
+
+
+## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
+##   --buzz=N keeps your buzz at N, --at=x,z stands you there (casino coordinates), --face=x,z looks there.
+func _casino_show() -> void:
+	var args := OS.get_cmdline_user_args()
+	var bz := -1.0
+	var where := Vector3(0, 1.0, 2.5)
+	var face := Vector3(0, 0, -1)
+	for a in args:
+		if a.begins_with("--buzz="):
+			bz = float(a.substr(7))
+		elif a.begins_with("--at="):
+			var v := a.substr(5).split(",")
+			where = Vector3(float(v[0]), 1.0, float(v[1]))
+		elif a.begins_with("--face="):
+			var v := a.substr(7).split(",")
+			face = Vector3(float(v[0]), 0, float(v[1]))
+	if at(0.3):
+		mode.respawn(me, L.at(where))
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 1000
+	if t > 0.3:
+		me.facing = (L.at(face) - me.global_position) * Vector3(1, 0, 1)
+		me.facing = me.facing.normalized() if me.facing.length() > 0.1 else Vector3(0, 0, -1)
+		if bz >= 0.0 and casino.bar != null:
+			casino.bar.buzz[1] = bz
+			casino.bar.nohic[1] = 99.0
 
 
 func at(sec: float) -> bool:
@@ -248,3 +276,134 @@ func _casino_door() -> void:
 	elif at(7.1):
 		m["ramp_y"] = me.global_position.y - L.C.y
 		_report(m.went_in and m.at and m.came_out and m.banned_stays_out and m.ramp_y > L.LANDING_Y)
+
+
+# ------------------------------------------------------------------ drunk
+
+## A drink in the host's hands (drink index i of Bar.DRINKS), served the way Earl serves it.
+func _mug(i: int):
+	var bar = casino.bar
+	var d: Dictionary = bar.DRINKS[i]
+	var e = casino.spawn_prop(me.global_position + Vector3(0, 0.3, -0.9), bar._mug_data(d))
+	bar.mugs[e.eid] = {"d": i, "sips": bar.SIPS, "b": float(d.buzz) / bar.SIPS, "by": 1, "idle": 0.0, "slide": null, "wild": false, "dir": 1.0}
+	me._grab(e)
+	return e
+
+
+func _drink_all(i: int) -> void:
+	var e = _mug(i)
+	for k in 3:
+		casino.bar.sip(me, e)
+	me._release()
+	casino.bar._drop_mug(e.eid)
+
+
+func _voice_now(pid: int) -> String:
+	var v = game.get_node_or_null("Voice")
+	if v == null:
+		return "?"
+	v._fx_poll()
+	var e = v._fx_sent.get(pid)
+	return str(e[0]) if e != null else ""
+
+
+func _drunk() -> void:
+	var bar = casino.bar
+	if at(0.3):
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 5000
+		w.earned = 10
+		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
+		me.facing = Vector3(1, 0, 0)
+		_y = game.spawn("player", L.at(Vector3(L.PATRON_X - 2.0, 1.0, 2.0)), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
+	elif t > 0.6 and t < 0.65:
+		press(8)   # order a SUDS at its spot
+	elif at(0.7):
+		m["chips_after_order"] = casino.chips_of(1)
+	elif at(3.0):
+		# Earl slid it down the counter: it stopped near the host
+		var best = null
+		for id in bar.mugs:
+			best = casino.alive(id)
+		m["served"] = bar.st.served
+		m["mug_near"] = best != null and absf(best.global_position.z - me.global_position.z) < 1.5 and best.global_position.y > L.BAR_H - 0.2
+		if best != null:
+			me._grab(best)
+			_x = best
+	elif (t > 3.2 and t < 3.25) or (t > 3.4 and t < 3.45) or (t > 3.6 and t < 3.65):
+		press(8)   # three sips
+	elif at(3.8):
+		m["buzz_one_mug"] = bar.buzz_of(1)
+		m["mug_empty"] = _x != null and int(bar.mugs.get(_x.eid, {}).get("sips", -1)) == 0
+		me._release()
+		# Levels at the right buzz, with the right voice and mods
+		var lv := []
+		var vf := []
+		var mods_ok := true
+		for b in [10.0, 19.0, 20.0, 44.0, 45.0, 70.0, 89.0]:
+			bar.buzz[1] = b
+			bar._tick_player(me, 0.0)
+			lv.append(bar.level_of(1))
+			vf.append(_voice_now(1))
+			mods_ok = mods_ok and me.mods == bar.MODS[bar.level_of(1)]
+		m["levels"] = lv
+		m["voices"] = vf
+		m["mods_ok"] = mods_ok
+		m["mods_wasted"] = me.mods
+		bar.buzz[1] = 50.0
+		_y.global_position = me.global_position + Vector3(-1, 0, 0)
+	elif at(9.8):
+		m["decay_6s"] = 50.0 - bar.buzz_of(1)   # expect 2
+		bar.buzz[1] = 50.0
+		_drink_all(6)   # water: -15 over 10 s
+	elif at(19.9):
+		m["water_10s"] = 50.0 - bar.buzz_of(1)   # expect 15 + 3.3
+		m["water_cures"] = bar.nohic.has(1)
+		bar.buzz[1] = 70.0
+		_drink_all(7)   # coffee: -30 over 15 s, jitters
+		m["coffee_voice"] = _voice_now(1)
+	elif at(35.0):
+		m["coffee_15s"] = 70.0 - bar.buzz_of(1)   # expect 30 + 5
+		# Screen effects: Off draws nothing, Full draws
+		bar.buzz[1] = 60.0
+		casino.vision._set_t = 999.0
+		casino.vision.setting = "full"
+	elif at(37.0):
+		m["full_draws"] = casino.vision.drawn
+		m["full_roll"] = absf(game.rig.extra_roll) <= deg_to_rad(3.0) and absf(game.rig.extra_fov) <= 2.0
+		casino.vision.setting = "off"
+	elif at(37.5):
+		m["off_draws"] = casino.vision.drawn
+		m["off_roll"] = game.rig.extra_roll == 0.0 and game.rig.extra_fov == 0.0
+		casino.vision.setting = "full"
+		# Legless: pass out for 8 s, wake at 60, cut off
+		bar.buzz[1] = 88.0
+		_drink_all(0)
+		bar._tick_player(me, 0.0)
+		m["asleep"] = bar.asleep.has(1)
+	elif at(38.0):
+		m["knocked"] = me.knocked
+		m["asleep_voice"] = _voice_now(1)
+	elif at(46.5):
+		m["awake"] = not bar.asleep.has(1)
+		m["wake_buzz"] = bar.buzz_of(1)
+		m["cut"] = bar.cut.has(1)
+		m["refused"] = bar.order(1, 0)
+		m["water_ok"] = bar.order(1, 6)
+		# Wasted host + tipsy dummy, then a match loads: buzz gone, only the host hiccups there
+		bar.cut.clear()
+		bar.buzz[1] = 75.0
+		bar.buzz[902] = 25.0
+		bar.nohic.clear()
+		var ok: bool = m.chips_after_order == 4990 and m.served >= 1 and m.mug_near and absf(m.buzz_one_mug - 12.0) < 0.3 and m.mug_empty \
+			and m.levels == [0, 0, 1, 1, 2, 3, 3] and m.voices == ["", "", "tipsy", "tipsy", "drunk", "wasted", "wasted"] and m.mods_ok \
+			and absf(m.decay_6s - 2.0) < 0.3 and absf(m.water_10s - 18.3) < 0.8 and m.water_cures and m.coffee_voice == "panic" \
+			and absf(m.coffee_15s - 35.0) < 1.0 and m.full_draws and m.full_roll and not m.off_draws and m.off_roll \
+			and m.asleep and m.knocked > 7.0 and m.asleep_voice == "" and m.awake and absf(m.wake_buzz - 60.0) < 1.0 and m.cut \
+			and m.refused == "cut" and m.water_ok == ""
+		m["ok"] = ok
+		for k in m.keys():
+			if m[k] is float:
+				m[k] = snappedf(m[k], 0.01)
+		print("LAB drunk %s" % JSON.stringify(m))
+		game.request_mode("tug")   # the Hangover node reports "LAB drunk_hangover" and quits

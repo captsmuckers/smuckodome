@@ -63,6 +63,12 @@ var _hand_fx = null
 var _hand_n := 0
 var _hand_on := false
 var vehicle = null
+## Movement modifiers a mode can set on the server (the casino's drunk buzz; reusable for "dizzy",
+## "slippery"...): {"sway": 0..0.35 stick wander, "lag": 0..0.2 s input delay, "grip": accel x,
+## "upright": self-righting x, "turn": yaw x, "jitter": degrees of aim noise}. Empty = normal.
+var mods := {}
+var _mod_buf: Array = []
+var _mod_t := 0.0
 var prev_buttons := 0
 var last_v := Vector3.ZERO
 
@@ -161,6 +167,8 @@ func _server_step(dt: float) -> void:
 	var pressed := b & ~prev_buttons
 	prev_buttons = b
 	var mv := Vector3(m.x, 0, m.y)
+	if not mods.is_empty():
+		mv = _modded(mv, dt)
 	knocked = maxf(knocked - dt, 0.0)
 	slap_cd = maxf(slap_cd - dt, 0.0)
 	slap_anim = maxf(slap_anim - dt, 0.0)
@@ -192,7 +200,7 @@ func _server_step(dt: float) -> void:
 	if knocked <= 0.0:
 		var av := angular_velocity
 		# Self-righting spring on pitch/roll only. Loose on purpose: the wobble is the game.
-		apply_torque(global_basis.y.cross(Vector3.UP) * 1400.0 - Vector3(av.x, 0, av.z) * 140.0)
+		apply_torque(global_basis.y.cross(Vector3.UP) * 1400.0 * float(mods.get("upright", 1.0)) - Vector3(av.x, 0, av.z) * 140.0)
 		var hauling: bool = grab_target != null and is_instance_valid(grab_target) and grab_target.has_meta("haul")
 		if hauling:
 			# Ropes: keep facing the rope and walk backwards while you pull.
@@ -209,7 +217,7 @@ func _server_step(dt: float) -> void:
 		fwd.y = 0.0
 		if fwd.length_squared() > 0.01:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
-			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5), av.z)
+			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5 * float(mods.get("turn", 1.0))), av.z)
 		var spd := SPEED * (0.7 if grab_target else 1.0)
 		if (b & 16) and grab_target == null and ground != null:
 			spd *= SPRINT
@@ -219,7 +227,7 @@ func _server_step(dt: float) -> void:
 			var gb: RigidBody3D = ground
 			var base: Vector3 = gb.linear_velocity + gb.angular_velocity.cross(global_position - gb.global_position)
 			hv -= Vector3(base.x, 0, base.z)
-		var accel := ACCEL
+		var accel := ACCEL * float(mods.get("grip", 1.0))
 		if ground == null:
 			accel = AIR_ACCEL
 		elif ground.get_meta("slippery", false):
@@ -299,6 +307,28 @@ func _server_step(dt: float) -> void:
 		elif (pressed & 8) and knocked <= 0.0:
 			_try_enter_vehicle()
 	_send_hand()
+
+
+## mods: the stick goes through a short delay line, then wanders sideways on smooth irregular noise
+## (even while standing still), and the aim gets a little jitter (throws).
+func _modded(mv: Vector3, dt: float) -> Vector3:
+	_mod_t += dt
+	var lag := clampf(float(mods.get("lag", 0.0)), 0.0, 0.2)
+	_mod_buf.append([_mod_t, mv])
+	while _mod_buf.size() > 1 and _mod_t - float(_mod_buf[1][0]) >= lag:
+		_mod_buf.pop_front()
+	var out: Vector3 = _mod_buf[0][1] if lag > 0.0 else mv
+	var sway := clampf(float(mods.get("sway", 0.0)), 0.0, 0.35)
+	if sway > 0.0:
+		var n := sin(_mod_t * 0.9 + peer_id) * 0.6 + sin(_mod_t * 2.3 + peer_id * 1.7) * 0.4
+		var side := Vector3(-facing.z, 0, facing.x)
+		out = (out + side * n * sway + facing * sin(_mod_t * 1.37 + peer_id) * sway * 0.4).limit_length(1.0)
+	var j := deg_to_rad(float(mods.get("jitter", 0.0)))
+	if j > 0.0 and aim.length() > 0.5:
+		aim = aim.rotated(Vector3.UP, sin(_mod_t * 5.3 + peer_id) * j)
+		if Vector3(aim.x, 0, aim.z).length() > 0.1:
+			aim_flat = Vector3(aim.x, 0, aim.z).normalized()
+	return out
 
 
 func strength() -> float:

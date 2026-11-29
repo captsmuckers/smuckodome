@@ -46,7 +46,9 @@ const BOTH := 2
 const MODES := ["proximity", "team", "both"]
 const FLAT := 0
 const POS := 1
-const EFFECTS := ["helium", "panic", "muffled", "radio", "ghost", "zapped"]
+const EFFECTS := ["helium", "panic", "muffled", "radio", "ghost", "zapped", "tipsy", "drunk", "wasted"]
+## The drunk buses' pitch wobbles slowly (shared bus: everyone that drunk wobbles in sync): [lo, hi].
+const WOBBLE := {"drunk": [0.90, 0.98], "wasted": [0.86, 0.97]}
 const ECHO_BUS := "VoiceEcho"
 const ECHO_LAYER := 1 << 19   # physics layer 20: only the 3D voice players look for echo zones
 const FX_POLL := 0.2
@@ -184,6 +186,30 @@ static func fx_bus(fx_name: String) -> int:
 			d.drive = 0.5
 			d.post_gain = -2.0
 			fxs.append_array([ph, d])
+		"tipsy":   # the casino bar: a touch low, a faint chorus
+			fxs.append(_pitch(0.96))
+			fxs.append(_chorus(2, 0.9, 0.25, 0.8, 2.0))
+		"drunk":   # mushy: wobbling pitch (_wobble), chorus, low-pass at 3 kHz
+			fxs.append(_pitch(0.94))
+			fxs.append(_chorus(2, 0.8, 0.45, 0.6, 3.5))
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 3000.0
+			fxs.append(lp)
+		"wasted":  # drunk turned up, plus a slight slapback
+			fxs.append(_pitch(0.92))
+			fxs.append(_chorus(3, 0.7, 0.6, 0.5, 5.0))
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 2600.0
+			fxs.append(lp)
+			var dl := AudioEffectDelay.new()
+			dl.dry = 1.0
+			dl.tap1_active = true
+			dl.tap1_delay_ms = 90.0
+			dl.tap1_level_db = -10.0
+			dl.tap2_active = false
+			dl.feedback_active = false
+			fxs.append(dl)
+			vol = -1.0
 	for e in fxs:
 		AudioServer.add_bus_effect(idx, e)
 	AudioServer.set_bus_volume_db(idx, vol)
@@ -361,6 +387,21 @@ func _process(dt: float) -> void:
 			o.tick(now)
 		_place(pid)
 	_bob_tick(dt)
+	_wobble()
+
+
+## The drunk / wasted buses: slow irregular pitch wobble (client; only buses that exist).
+func _wobble() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for f in WOBBLE:
+		var idx := AudioServer.get_bus_index(fx_bus_name(f))
+		if idx < 0 or AudioServer.get_bus_effect_count(idx) == 0:
+			continue
+		var ps := AudioServer.get_bus_effect(idx, 0) as AudioEffectPitchShift
+		if ps == null:
+			continue
+		var n := 0.5 + 0.3 * sin(t * 0.73) + 0.2 * sin(t * 1.91 + 1.3)
+		ps.pitch_scale = lerpf(float(WOBBLE[f][0]), float(WOBBLE[f][1]), clampf(n, 0.0, 1.0))
 
 
 func _gate(frame: PackedFloat32Array) -> bool:

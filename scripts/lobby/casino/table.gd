@@ -44,8 +44,8 @@ func on_slap(_a, _b) -> void:
 	pass
 
 
-## Server: a casino seat of this table, every physics step (casino.vehicle_step holds it in place).
-func on_seat(_v, _idx: int) -> void:
+## Server: someone got up from (or was knocked off) seat idx of this table.
+func on_stand(_pid: int, _idx: int) -> void:
 	pass
 
 

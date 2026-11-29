@@ -4,7 +4,7 @@ extends RefCounted
 const CFG := "user://settings.cfg"
 ## Testing default is windowed. For the public release switch "mode" to "borderless" (fullscreen).
 const DEFAULTS := {"mode": "windowed", "resolution": "1920x1080", "vsync": true, "max_fps": 0,
-	"scale": 1.0, "msaa": 2, "shadows": true, "quality": "medium"}
+	"scale": 1.0, "msaa": 2, "shadows": true, "quality": "medium", "screen_fx": "full"}
 const MODES := [["windowed", "Windowed"], ["borderless", "Borderless fullscreen"], ["fullscreen", "Fullscreen"]]
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 const FPS := [[0, "Unlimited"], [30, "30"], [60, "60"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]]
@@ -12,6 +12,18 @@ const SCALES := [[0.5, "50% (fastest)"], [0.67, "67%"], [0.75, "75%"], [0.85, "8
 ## Graphics quality preset (shadow cascades/softness, SSAO, SSIL, bloom): scripts/lighting.gd.
 const QUALITY := [["low", "Low (fastest)"], ["medium", "Medium"], ["high", "High (prettiest)"]]
 const MSAA := [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]
+## Screen effects (the casino's drunk vision, any future screen shake): Full (already capped), Reduced
+## (tint + vignette only: no roll, double vision or FOV change), Off (nothing on screen).
+const SCREEN_FX := [["full", "Full"], ["reduced", "Reduced"], ["off", "Off"]]
+
+
+## "full" / "reduced" / "off" (--screen-fx=... on the command line overrides it: tests, screenshots).
+static func screen_fx() -> String:
+	var v := str(get_value("screen_fx"))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--screen-fx="):
+			v = a.substr(12)
+	return v if v in ["full", "reduced", "off"] else "full"
 
 
 static func get_value(k: String):

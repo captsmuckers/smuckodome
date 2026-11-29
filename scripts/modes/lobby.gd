@@ -486,15 +486,6 @@ func on_slap(a, b) -> void:
 	casino.on_slap(a, b)
 
 
-## Casino seats hold still (scripts/lobby/casino.gd); every other vehicle drives as usual.
-func vehicle_step(v, dt: float) -> bool:
-	return casino.vehicle_step(v, dt)
-
-
-func drive_prompt_for(p) -> String:
-	return casino.drive_prompt(p)
-
-
 ## Drunk voices from the casino bar (tipsy / drunk / wasted), else the default.
 func voice_fx(pid: int) -> String:
 	var f: String = casino.voice_fx(pid)

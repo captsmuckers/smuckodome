@@ -26,6 +26,8 @@ var close_cam: Camera3D   # used for close-ups (the spring arm owns the main cam
 var _captured_at := -10.0
 var _was_captured := false
 var watch_peer := 0       # spectators: follow this peer's body instead of your own (scripts/spectator.gd)
+var extra_roll := 0.0     # radians, and degrees of FOV: small screen effects (casino drunk vision, capped there)
+var extra_fov := 0.0
 
 
 func _ready() -> void:
@@ -115,7 +117,8 @@ func _process(dt: float) -> void:
 		return
 	if close_cam.current:
 		cam.current = true
-	rotation = Vector3(deg_to_rad(pitch), yaw, 0)
+	rotation = Vector3(deg_to_rad(pitch), yaw, extra_roll)
+	cam.fov = 62.0 + extra_fov
 	arm.spring_length = dist
 
 

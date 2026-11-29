@@ -12,7 +12,9 @@ extends "res://scripts/lobby/part.gd"
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
+const Vision = preload("res://scripts/lobby/casino/vision.gd")
 const TABLES := [
+	["Bar", "res://scripts/lobby/casino/bar.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -40,7 +42,6 @@ var _board_sent := ""
 var _sync_t := 0.0
 var _sent := {}
 var _night_t := 0.0
-var _seat_free := {}           # vehicle eid -> seconds empty
 
 # client
 var me := {}                   # my own casino state from the server: chips, in, seat, buzz...
@@ -73,6 +74,11 @@ func build() -> void:
 		n.build()
 		tables[n.id] = n
 	bar = get_node_or_null("Bar")
+	if not Net.dedicated:
+		vision = Vision.new()
+		vision.name = "Vision"
+		vision.casino = self
+		add_child(vision)
 
 
 func _lights() -> void:
@@ -288,6 +294,10 @@ func teardown() -> void:
 
 
 func on_slap(a, b) -> void:
+	if b.has_meta("is_player") and seats.has(b.peer_id):
+		stand(b, true)   # slapped off your stool
+		b.apply_central_impulse((a.facing * 4.0 + Vector3.UP * 2.0) * b.mass)
+		b.knock(1.0)
 	for t in tables.values():
 		t.on_slap(a, b)
 
@@ -394,10 +404,11 @@ func tick(dt: float) -> void:
 		banned[pid] -= dt
 		if banned[pid] <= 0.0:
 			banned.erase(pid)
+	_tick_seats()
 	_tick_doors()
+	_tick_zones()
 	for t in tables.values():
 		t.tick(dt)
-	_tick_seats(dt)
 	_tick_last_call()
 	_save_t += dt
 	if _save_t >= SAVE_EVERY:
@@ -411,10 +422,27 @@ func tick(dt: float) -> void:
 	_sync(dt)
 
 
+## Every player and everything the casino spawns carries a "zone" meta ("casino" / "yard"), so a later
+## network change can send casino entities at full rate only to the players inside (review change 13).
+func _tick_zones() -> void:
+	for p in mode.players():
+		var z := "casino" if L.inside(p.global_position) else "yard"
+		if str(p.get_meta("zone", "")) != z:
+			p.set_meta("zone", z)
+
+
+## Spawn a casino prop (tagged with its zone).
+func spawn_prop(at, data: Dictionary):
+	data["zone"] = "casino"
+	var e = game.spawn("prop", at, data)
+	e.set_meta("zone", "casino")
+	return e
+
+
 func _tick_doors() -> void:
 	for p in mode.players():
 		var pid: int = p.peer_id
-		if not (pressed_of(pid) & 8) or p.vehicle != null or p.knocked > 0.0:
+		if not (pressed_of(pid) & 8) or p.vehicle != null or p.knocked > 0.0 or seats.has(pid):
 			continue
 		if L.on_door(p.global_position):
 			if banned.has(pid):
@@ -495,63 +523,73 @@ func _tick_last_call() -> void:
 
 
 # ------------------------------------------------------------------ casino seats (stools, chairs)
-## Sitting spawns a chair vehicle at the seat (and it goes away when you get up), so the room doesn't
-## carry a dozen idle seat entities. While seated: {use} stands you up (vehicle.gd), every other button is
-## the table's (read from the raw input by the table).
+## Sitting costs no entity: the player's own body is frozen at the seat (the network review's budget:
+## the casino adds only a handful of synced entities). While seated: {use} stands you up; grabbing and
+## slapping are switched off so every button is the table's (tables read the raw input). A slap from
+## someone else knocks you off your seat.
 
-func sit(p, tid: String, idx: int, xf: Transform3D) -> void:
-	if p.vehicle != null or p.grab_target != null:
+var seats := {}                # pid -> {"tid", "idx", "xf"}
+
+
+func sit(p, tid: String, idx: int, xf: Transform3D) -> bool:
+	if p.vehicle != null or seated_in(tid, idx) != null or seats.has(p.peer_id):
+		return false
+	if p.grab_target != null:
+		p._release()
+	seats[p.peer_id] = {"tid": tid, "idx": idx, "xf": xf}
+	p.freeze = true
+	_hold(p, xf)
+	return true
+
+
+func stand(p, knocked := false) -> void:
+	var s: Dictionary = seats.get(p.peer_id, {})
+	seats.erase(p.peer_id)
+	p.freeze = false
+	if s.is_empty():
 		return
-	var v = game.spawn("vehicle", xf, {"kind": "chair", "color": Color(0.6, 0.1, 0.15), "plain": true})
-	v.set_meta("casino_home", xf)
-	v.set_meta("casino_seat", [tid, idx])
-	v.enter(p)
+	var xf: Transform3D = s.xf
+	if not knocked:
+		mode.respawn(p, xf.origin + xf.basis.z * 0.7 + Vector3.UP * 0.1)
+	if tables.has(s.tid) and tables[s.tid].has_method("on_stand"):
+		tables[s.tid].on_stand(p.peer_id, int(s.idx))
+
+
+func _hold(p, xf: Transform3D) -> void:
+	p.global_transform = xf
+	p.linear_velocity = Vector3.ZERO
+	p.angular_velocity = Vector3.ZERO
+	p.facing = -xf.basis.z
+	p.grab_lock = true                    # no grabbing while seated (the grab button is the table's)
+	p.slap_cd = maxf(p.slap_cd, 0.1)      # nor slapping (the slap button is the table's)
 
 
 ## Who's in seat idx of table tid (server), or null.
 func seated_in(tid: String, idx: int):
-	for e in game.entities.values():
-		if is_instance_valid(e) and e.has_meta("casino_seat"):
-			var s: Array = e.get_meta("casino_seat")
-			if str(s[0]) == tid and int(s[1]) == idx and e.driver != null and is_instance_valid(e.driver):
-				return e.driver
+	for pid in seats:
+		if str(seats[pid].tid) == tid and int(seats[pid].idx) == idx:
+			var p = game.players_by_peer.get(pid)
+			return p if p != null and is_instance_valid(p) else null
 	return null
 
 
-## [table id, seat index] of the seat this player is in (server), or [].
+## [table id, seat index] of the seat this player is in, or [].
 func seat_of(p) -> Array:
-	if p == null or p.vehicle == null or not is_instance_valid(p.vehicle) or not p.vehicle.has_meta("casino_seat"):
-		return []
-	return p.vehicle.get_meta("casino_seat")
+	var s: Dictionary = seats.get(p.peer_id, {}) if p != null else {}
+	return [] if s.is_empty() else [s.tid, s.idx]
 
 
-func vehicle_step(v, dt: float) -> bool:
-	if not v.has_meta("casino_home"):
-		return false
-	var home: Transform3D = v.get_meta("casino_home")
-	v.global_transform = home
-	v.linear_velocity = Vector3.ZERO
-	v.angular_velocity = Vector3.ZERO
-	v.action_cd = 9.0
-	var d = v.driver
-	if d != null and is_instance_valid(d):
-		d.global_transform = home * Transform3D(Basis(), v.seat)
-		var s: Array = v.get_meta("casino_seat")
-		if tables.has(s[0]):
-			tables[s[0]].on_seat(v, int(s[1]))
-		_seat_free.erase(v.eid)
-	else:
-		_seat_free[v.eid] = float(_seat_free.get(v.eid, 0.0)) + dt
-	v.net_flags = 1 if d != null else 0
-	return true
-
-
-func _tick_seats(_dt: float) -> void:
-	for id in _seat_free.keys():
-		if float(_seat_free[id]) > 0.3:
-			_seat_free.erase(id)
-			if game.entities.has(id):
-				game.despawn(id)
+func _tick_seats() -> void:
+	for pid in seats.keys():
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p):
+			seats.erase(pid)
+			continue
+		if pressed_of(pid) & 8:
+			_pressed[pid] = pressed_of(pid) & ~8   # (the table doesn't see this use)
+			stand(p)
+			continue
+		_hold(p, seats[pid].xf)
 
 
 # ------------------------------------------------------------------ client state
@@ -632,6 +670,9 @@ func prompt(p) -> String:
 		return ""
 	if L.at_exit(pos):
 		return "{use} back up to the yard"
+	var sp := seat_prompt(p)
+	if sp != "":
+		return sp
 	var out: Array = []
 	var eq := false
 	for t in tables.values():
@@ -645,13 +686,13 @@ func prompt(p) -> String:
 	return "=" + txt if eq else txt
 
 
-## While seated in a casino seat: the table's prompt replaces the driving one.
-func drive_prompt(p) -> String:
+## While seated: the table's prompt replaces the default one.
+func seat_prompt(p) -> String:
 	var s: Array = me.get("seat", [])
 	if s.is_empty() or not tables.has(s[0]):
 		return ""
 	var txt: String = tables[s[0]].seat_prompt(p)
-	return txt if txt != "" else "{use} stand up"
+	return "=" + (txt if txt != "" else "{use} stand up")
 
 
 # ------------------------------------------------------------------ client: HUD, lighting, marquee

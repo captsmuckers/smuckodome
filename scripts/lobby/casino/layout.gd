@@ -238,9 +238,9 @@ static func _room(m: Node3D) -> void:
 	if not Net.dedicated:
 		for lp in [Vector3(-12.5, 0, 0), Vector3(-8, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
-			Build.box(m, Vector3(0.02, 1.6, 0.02), c + lp + Vector3(0, 4.6, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
-			Build.cyl(m, 0.35, 0.25, c + lp + Vector3(0, 3.7, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
-			glow(m, Vector3(0.4, 0.05, 0.4), c + lp + Vector3(0, 3.56, 0), Color(1, 0.85, 0.55), 2.5)
+			Build.box(m, Vector3(0.02, 1.2, 0.02), c + lp + Vector3(0, 5.0, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
+			Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
+			glow(m, Vector3(0.32, 0.05, 0.32), c + lp + Vector3(0, 4.17, 0), Color(1, 0.85, 0.55), 2.5)
 		var fan := Node3D.new()
 		fan.name = "Fan"
 		fan.position = c + WHEEL + Vector3(0, 4.4, 0)
