@@ -41,7 +41,8 @@ const SLOT_GAP := 1.5
 const SLOT_N := 4
 const SLOT_MID := SLOT_Z0 + SLOT_GAP * (SLOT_N - 1) * 0.5   # the middle of the row (the sign and the jackpot)
 const STOOL_DX := 1.25          # where you stand to play, in front of the machine
-## FREE: the west wall south of the slots, kept clear for new tables (poker...): x -15..-11, z 0..6.6
+## FREE: the west wall south of the slots, kept clear for new tables: x -15..-11, z 0..6.6 (now the poker
+## table, casino/poker.gd: centre (-12, 3.2), its places reach x -14..-10 and z 0.5..5.9)
 ## (the Big Spin's stand starts at z 7.6; Grandma's blackjack places reach x -9.7 at z 5..9.6).
 const FREE_LO := Vector2(-15.0, 0.0)
 const FREE_HI := Vector2(-11.0, 6.6)
