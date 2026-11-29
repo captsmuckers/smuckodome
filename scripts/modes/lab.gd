@@ -5,8 +5,11 @@ extends "res://scripts/modes/mode.gd"
 ## Scenarios: turn, carry_box, carry_cake, carry_couch, slap, throw, drive, tape
 ## Grab overhaul (played like a real client: taps, wind-ups, camera aim):
 ##   grab_tap, place_stack, place_wall, throw_tap, throw_full, grab_pick, catch, grab_player, carry_party
+## Grab overhaul phase A (human path through fake lag, one per bug row): scripts/modes/lab_hands.gd
 
 const PlayerScript = preload("res://scripts/entities/player.gd")
+const LabHands = preload("res://scripts/modes/lab_hands.gd")
+var hands = null   # a phase A scenario (lab_hands.gd) runs instead of a timeline
 const J := 1
 const G := 2
 const S := 4
@@ -45,6 +48,9 @@ func build_static() -> void:
 
 func server_start() -> void:
 	scenario = Net.lab
+	if LabHands.has(scenario):
+		hands = LabHands.new(self, scenario)
+		return
 	var up := Vector2(0, -1)
 	var right := Vector2(1, 0)
 	var left := Vector2(-1, 0)
@@ -81,7 +87,8 @@ func server_start() -> void:
 			timeline = [[0.3, z, 0, "idle"], [1.2, z, G, "catch"], [0.3, z, 0, "after"]]
 		"grab_player":
 			real = true
-			timeline = [[0.5, z, 0, "idle"], [0.12, z, G, "tap"], [1.0, z, 0, "hold"], [0.7, z, S, "wind"], [2.0, z, 0, "fly"]]
+			# People are hold-to-hang-on (a tap would let go): keep grab down, wind up with it held.
+			timeline = [[0.5, z, 0, "idle"], [0.12, z, G, "tap"], [1.0, z, G, "hold"], [0.7, z, G | S, "wind"], [2.0, z, 0, "fly"]]
 		"carry_party":
 			real = true
 			me_party = true
@@ -92,6 +99,10 @@ func server_start() -> void:
 
 func on_player_spawned(p) -> void:
 	if p.peer_id != 1:
+		return
+	if hands != null:
+		me = p
+		hands.spawned(p)
 		return
 	me = p
 	match scenario:
@@ -140,6 +151,9 @@ func on_player_spawned(p) -> void:
 
 
 func server_tick(dt: float) -> void:
+	if hands != null:
+		hands.tick(dt)
+		return
 	if me == null or _done:
 		return
 	if _step >= timeline.size():
@@ -225,7 +239,7 @@ func _measure(phase: String, dt: float) -> void:
 				if me.grab_target == obj:
 					m["held_frames"] = m.get("held_frames", 0) + 1
 					_mx("obj_max_tilt", rad_to_deg(obj.global_basis.y.angle_to(Vector3.UP)))
-					var hold: Vector3 = me.global_position + me.facing * 0.9 + Vector3.UP * 0.45
+					var hold: Vector3 = me._hold_point(obj, obj.to_global(me.grab_local))   # where the hands pull it (player.gd)
 					m["lag_sum"] = m.get("lag_sum", 0.0) + obj.to_global(me.grab_local).distance_to(hold)
 				_mx("speed_carrying", hv.length())
 			if phase == "carry_right" and _step_t > 1.0:
@@ -260,18 +274,24 @@ func _measure(phase: String, dt: float) -> void:
 				if me.grab_target == obj:
 					m["held_frames"] = m.get("held_frames", 0) + 1
 					_mx("obj_max_tilt", rad_to_deg(obj.global_basis.y.angle_to(Vector3.UP)))
-					var hold: Vector3 = me.global_position + me.facing * 0.9 + Vector3.UP * 0.45
+					var hold: Vector3 = me._hold_point(obj, obj.to_global(me.grab_local))   # where the hands pull it (player.gd)
 					m["lag_sum"] = m.get("lag_sum", 0.0) + obj.to_global(me.grab_local).distance_to(hold)
 					m["sag_sum"] = m.get("sag_sum", 0.0) + (hold.y - obj.to_global(me.grab_local).y)
 				_mx("speed_carrying", hv.length())
 			if phase == "stop" and _step_t + dt >= st[0]:
 				var pl: Dictionary = me.place_plan()
 				m["ghost_ok"] = pl.get("ok", false)
+				if not pl.get("ok", false):
+					m["ghost_why"] = pl.get("why", "")
+				if me.grab_target == obj:
+					var gp: Vector3 = obj.to_global(me.grab_local)
+					m["grip_m"] = snappedf(gp.distance_to(me._hold_point(obj, gp)), 0.01)
 				if not pl.is_empty():
 					_pred = pl.xf.origin
 			if phase == "place":
 				m["kept_after_tap"] = m.get("kept_after_tap", true)
-				m["placed"] = me.grab_target == null
+			if phase == "settle" and _step_t >= 0.1 and not m.has("placed"):
+				m["placed"] = me.grab_target == null   # (a tap places when grab comes back up)
 			if phase == "settle" and _step_t + dt >= st[0]:
 				m["place_err_m"] = snappedf(obj.global_position.distance_to(_pred), 0.01) if _pred != Vector3.INF else -1.0
 				m["obj_tilt_after"] = snappedf(rad_to_deg(obj.global_basis.y.angle_to(Vector3.UP)), 0.1)
@@ -360,6 +380,24 @@ func _report() -> void:
 			m[k] = snappedf(m[k], 0.01)
 	print("LAB %s %s" % [scenario, JSON.stringify(m)])
 	get_tree().quit()
+
+
+## Grab hooks (player.gd): counted for the phase A labs.
+func on_grab(_p, _t) -> void:
+	if hands != null:
+		hands.hooks.grab += 1
+
+
+func on_release(_p, _t, thrown: bool) -> void:
+	if hands != null:
+		hands.hooks.release += 1
+		if thrown:
+			hands.hooks.thrown += 1
+
+
+func on_catch(_p, _t) -> void:
+	if hands != null:
+		hands.hooks.catch += 1
 
 
 func is_over() -> bool:
