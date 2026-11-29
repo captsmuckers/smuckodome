@@ -1,11 +1,13 @@
 extends "res://scripts/lobby/casino/table.gd"
 ## EARL'S: the bar along the east wall, and the Buzz meter (docs/designs/casino.md section 4).
 ##
-## Ordering is walking: the counter has an order spot per drink (its name on the counter front). Stand at
-## one and press {use}, or just SHOUT at Grandpa Earl (your voice level over SHOUT while at the counter)
-## to jump the queue. Earl slides the mug down the slick counter to you (sometimes it flies off the end).
-## Pick it up ({grab}), {use} = a sip (3 sips a mug). The bell at the end buys a round for everyone at
-## the counter. Cartoon drinks, with one real one by the owner's request (2026-11-28 playtest: "add a
+## Ordering is the DRINK RAIL (machine buttons, casino/buttons.gd; 2026-11-29, the owner: no floor spots, no
+## screen text): a slanted ledge along the counter front with a button per drink (its name over it, its price
+## on it; water and coffee too), the BELL (a round of SUDS for everyone at the counter) and three LEDs that
+## show your own buzz and tab (what you've spent at the bar). Press a drink, or just SHOUT at Grandpa Earl
+## (your voice level over SHOUT while at the counter: the drink nearest you) to jump the queue. Earl slides
+## the mug down the slick counter to you (sometimes it flies off the end). Pick it up ({grab}), {use} = a
+## sip (3 sips a mug). Refusals (cut off, no chips, Grandma's punch) flash on the LEDs. Cartoon drinks, with one real one by the owner's request (2026-11-28 playtest: "add a
 ## Pacifico beer"): PACIFICO, a light lager in a clear bottle with a yellow label.
 ## Stronger since that playtest ("make the drinks stronger"): about 1.5x the buzz a drink, it wears off a
 ## third slower, and water / coffee sober you up faster to match.
@@ -91,6 +93,9 @@ var _sent := {}
 var st := {"served": 0, "sips": 0, "passed_out": 0, "toasts": 0, "trips": 0, "whiffs": 0, "air_grabs": 0, "haymakers": 0, "bounced": 0, "shouts": 0, "flew": 0}
 
 # client
+var tab := {}                  # pid -> chips spent at the bar (drinks, scratchers, rounds)
+var leds: Array = []           # every peer: the rail's LEDs (display-only keypads: each shows its viewer's own buzz and tab)
+
 var shown := {}                # pid -> [buzz byte, flags] (flags 1 asleep, 2 hiccups, 4 foam)
 var _tags := {}                # pid -> Label3D over their head
 var _snore_t := 0.0
@@ -102,24 +107,121 @@ func _init() -> void:
 	steps = [0]
 
 
-func build() -> void:
-	# The menu on the counter front, an order spot per drink (painted on the floor), the bell
+# ------------------------------------------------------------------ the drink rail (a ledge along the counter front, facing west)
+## What sits along the rail, north to south: LEDs, the drinks (DRINKS indices), the bell.
+const RAIL := ["led", 0, 1, 2, 3, "led", 4, 5, 6, 7, "led", 8, 9, 10, "bell"]
+const RAIL_Z0 := -4.2          # casino coordinates: the first item
+const RAIL_GAP := 0.78
+const RAIL_TILT := 35.0
+const RAIL_D := 0.3
+
+
+static func rail_z(k: int) -> float:
+	return RAIL_Z0 + k * RAIL_GAP
+
+
+## The rail item k's centre (world space).
+static func rail_c(k: int) -> Vector3:
+	return L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.24, L.BAR_H - 0.16, rail_z(k)))
+
+
+static func rail_n() -> Vector3:
+	return Vector3(-sin(deg_to_rad(RAIL_TILT)), cos(deg_to_rad(RAIL_TILT)), 0)
+
+
+static func rail_d() -> Vector3:   # across the ledge, toward the player (west)
+	return Vector3(-cos(deg_to_rad(RAIL_TILT)), -sin(deg_to_rad(RAIL_TILT)), 0)
+
+
+## Where drink i's button is on the rail (its RAIL index).
+static func rail_of(i: int) -> int:
+	return RAIL.find(i)
+
+
+## Where you stand to press drink i (in front of its button).
+static func drink_spot(i: int) -> Vector3:
+	return L.at(Vector3(L.PATRON_X, 0, rail_z(rail_of(i))))
+
+
+static func bell_spot() -> Vector3:
+	return L.at(Vector3(L.PATRON_X, 0, rail_z(RAIL.find("bell"))))
+
+
+## The drink whose button is nearest along the counter (shouting at Earl orders that one).
+static func drink_near(pos: Vector3) -> int:
+	var best := 0
+	var bd := 1e9
 	for i in DRINKS.size():
-		var d: Dictionary = DRINKS[i]
-		var z := L.order_z(i)
-		var txt := "%s\n%s" % [d.name, ("FREE" if d.price == 0 else "%d" % d.price)]
-		var l := Build.label(self, txt, L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.02, 0.68, z)), 22, Color(1, 0.92, 0.7), false)
-		l.rotation_degrees.y = -90
-		l.outline_size = 4
-		l.pixel_size = 0.006
-		Build.box(self, Vector3(0.7, 0.012, ORDER_W - 0.08), L.at(Vector3(L.PATRON_X + 0.15, 0.007, z)), d.get("col", Color(0.9, 0.9, 0.9)).darkened(0.35), Vector3.ZERO, false)
-	Build.cyl(self, 0.09, 0.06, L.at(Vector3(L.BAR_X - 0.15, L.BAR_H + 0.03, L.BELL_Z)), L.BRASS, Vector3.ZERO, false)
-	Build.box(self, Vector3(0.025, 0.08, 0.025), L.at(Vector3(L.BAR_X - 0.15, L.BAR_H + 0.1, L.BELL_Z)), L.BRASS, Vector3.ZERO, false)
-	var bl := Build.label(self, "ROUND\nFOR THE BAR", L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.02, 0.68, L.BELL_Z)), 22, Color(1, 0.85, 0.4), false)
-	bl.rotation_degrees.y = -90
-	bl.outline_size = 4
-	bl.pixel_size = 0.006
-	key_hint("{use} at a drink to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.0, 1.5)), 6.0)
+		var dz := absf(pos.z - L.C.z - rail_z(rail_of(i)))
+		if dz < bd:
+			bd = dz
+			best = i
+	return best
+
+
+func build() -> void:
+	var n := rail_n()
+	var d := rail_d()
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	var zc := (rail_z(0) + rail_z(RAIL.size() - 1)) * 0.5
+	var ln := rail_z(RAIL.size() - 1) - rail_z(0) + RAIL_GAP
+	for k in RAIL.size():
+		var it = RAIL[k]
+		var c := rail_c(k)
+		if str(it) == "led":
+			var lk := Keypad.new(btn, self, "led%d." % k, 0, 0, 0)
+			lk.build_led(self, c + n * 0.004, -d, n, 0.5, 0.2)
+			if lk.lim != null:
+				lk.lim.text = "YOUR BUZZ AND TAB"
+			leds.append(lk)
+		elif str(it) == "bell":
+			btn.add(self, "bell", self, Buttons.face(c, n, -d), {"glyph": "BELL", "label": "RING THE BELL: A ROUND FOR THE BAR",
+				"color": L.BRASS, "size": Vector3(0.17, 0.05, 0.17), "glyph_h": 0.045, "round": true})
+			if not Net.dedicated:
+				var t := _rail_label("A ROUND\nFOR THE BAR", c + d * 0.0 + Vector3(0, 0, 0.27) + n * 0.003, 0.028, Color(1, 0.85, 0.4), lb)
+				t.pixel_size = 0.028 / 40.0
+		else:
+			var dr: Dictionary = DRINKS[int(it)]
+			var col: Color = dr.get("col", Color(0.95, 0.85, 0.3))
+			btn.add(self, "d%d" % int(it), self, Buttons.face(c + d * 0.045, n, -d), {"glyph": "FREE" if int(dr.price) == 0 else str(dr.price),
+				"label": "%s (%s)" % [dr.name, "FREE" if int(dr.price) == 0 else "%d CHIPS" % int(dr.price)], "color": col,
+				"size": Vector3(0.28, 0.05, 0.12), "glyph_h": 0.06})
+			if not Net.dedicated:
+				_rail_label(str(dr.name), c - d * 0.095 + n * 0.003, 0.04, col.lightened(0.35), lb)
+	# the ledge itself (and a collider under it: nobody walks into the rail)
+	Build.collider(self, Vector3(0.36, 0.86, ln), L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.18, 0.43, zc)))
+	if not Net.dedicated:
+		var top := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(ln, 0.04, RAIL_D)
+		top.mesh = bm
+		top.rotation = Vector3.ZERO
+		top.material_override = Build.mat(L.PANEL.darkened(0.2))
+		top.transform = Buttons.face(L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.24, L.BAR_H - 0.16, zc)) - n * 0.02, n, -d)
+		add_child(top)
+		var trim := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(ln, 0.03, 0.03)
+		trim.mesh = tm
+		trim.material_override = Build.mat(L.BRASS)
+		trim.transform = Buttons.face(L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.24, L.BAR_H - 0.16, zc)) + d * (RAIL_D * 0.5) - n * 0.01, n, -d)
+		add_child(trim)
+	key_hint("EARL'S: aim at a drink on the rail, {use} to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.2, 1.5)), 6.0)
+
+
+func _rail_label(text: String, at: Vector3, h: float, col: Color, lb: Basis) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 40
+	l.pixel_size = h / 40.0
+	l.modulate = col
+	l.outline_size = 8
+	l.outline_modulate = Color(0.08, 0.04, 0.02)
+	l.double_sided = false
+	l.width = 2000
+	l.transform = Buttons.face(at, rail_n(), -rail_d()) * Transform3D(lb, Vector3.ZERO)
+	add_child(l)
+	return l
 
 
 const ORDER_W := 0.95
@@ -161,22 +263,6 @@ func voice_fx(pid: int) -> String:
 	return ["", "tipsy", "drunk", "wasted", "wasted"][level_of(pid)]
 
 
-const BELL := 99               # spot_at(): the bell (buy a round)
-
-
-## Where you stand at the counter: a DRINKS index = that drink's spot, BELL = the bell, -1 = not at the counter.
-static func spot_at(pos: Vector3) -> int:
-	var d := pos - L.C
-	if d.x < L.BAR_X - 2.3 or d.x > L.BAR_X - L.BAR_D * 0.5 + 0.1 or d.y > 2.5:
-		return -1
-	for i in DRINKS.size():
-		if absf(d.z - L.order_z(i)) < ORDER_W * 0.5:
-			return i
-	if absf(d.z - L.BELL_Z) < 0.35:
-		return BELL
-	return -1
-
-
 static func at_counter(pos: Vector3) -> bool:
 	var d := pos - L.C
 	return d.x > L.BAR_X - 2.3 and d.x < L.BAR_X and d.z > L.BAR_Z0 - 0.5 and d.z < L.BAR_Z1 + 0.5 and d.y < 2.5
@@ -191,17 +277,18 @@ func order(pid: int, i: int, shout := false) -> String:
 	var d: Dictionary = DRINKS[i]
 	var boozy := float(d.get("buzz", 0)) != 0.0
 	if boozy and cut.has(pid):
-		note(pid, "Earl: \"You're done, pal.\" (%d s)" % ceili(cut[pid]), false)
+		flash(pid, "CUT OFF %d s\nWATER'S FREE" % ceili(cut[pid]))
 		return "cut"
 	if d.id == "grandma" and cheats.has(pid):
-		note(pid, "Grandma saw what you did. No punch for you today.", false)
+		flash(pid, "NO PUNCH\nFOR CHEATS")
 		return "cheat"
 	for q in _queue:
 		if int(q[0]) == pid:
 			return "queued"
 	if int(d.price) > 0 and not casino.spend(pid, int(d.price)):
-		note(pid, "Not enough chips for %s" % d.name, false)
+		flash(pid, "NOT ENOUGH CHIPS")
 		return "chips"
+	tab[pid] = int(tab.get(pid, 0)) + int(d.price)
 	var r: Dictionary = night_row_of(pid)
 	if not r.is_empty() and boozy:
 		r.drinks = int(r.drinks) + 1
@@ -209,10 +296,33 @@ func order(pid: int, i: int, shout := false) -> String:
 		_queue.push_front([pid, i])
 		st.shouts += 1
 		sfx("announce", L.at(Vector3(L.EARL_X, 1.6, EARL_Z)), 0.8, 0.8)
-		note(pid, "Earl: \"WHAT? OH, A %s.\"" % d.name, false)
+		flash(pid, "WHAT? OH,\nA %s" % d.name, Color(1, 0.85, 0.4))
 	else:
 		_queue.append([pid, i])
 	return ""
+
+
+## A message on this player's rail LEDs (every one of them: whichever they're looking at).
+func flash(pid: int, text: String, col := Color(1, 0.4, 0.35), secs := 2.5) -> void:
+	for lk in leds:
+		lk.flash(pid, text, col, secs)
+
+
+## Machine buttons: "d<i>" (order DRINKS[i]), "bell" (a round for the counter).
+func on_button(pid: int, bid: String) -> void:
+	if bid == "bell":
+		buy_round(pid)
+	elif bid.begins_with("d"):
+		var i := int(bid.substr(1))
+		if order(pid, i) == "":
+			flash(pid, "POURING\n%s" % DRINKS[i].name, Color(0.5, 1, 0.45), 2.0)
+
+
+## Client: a boozy drink isn't lit while Earl has cut me off.
+func button_lit(bid: String) -> bool:
+	if bid.begins_with("d") and int(casino.me.get("cut", 0)) > 0:
+		return float(DRINKS[int(bid.substr(1))].get("buzz", 0)) == 0.0
+	return true
 
 
 func night_row_of(pid: int) -> Dictionary:
@@ -228,8 +338,9 @@ func buy_round(pid: int) -> String:
 	if at.is_empty():
 		return "nobody"
 	if not casino.spend(pid, 10 * at.size()):
-		note(pid, "A round costs %d chips" % (10 * at.size()), false)
+		flash(pid, "A ROUND IS %d" % (10 * at.size()))
 		return "chips"
+	tab[pid] = int(tab.get(pid, 0)) + 10 * at.size()
 	sfx("bell", L.at(Vector3(L.BAR_X, L.BAR_H + 0.2, L.BELL_Z)), 1.0, 1.0)
 	game.announce("%s buys a round for the bar!" % mode.pname_of(pid))
 	for q in at:
@@ -422,19 +533,10 @@ func _tick_player(p, dt: float) -> void:
 				_scratch(p, h)
 			else:
 				sip(p, h)
-		elif h == null:
-			var sp := spot_at(p.global_position)
-			if sp == BELL:
-				buy_round(pid)
-			elif sp >= 0:
-				var why := order(pid, sp)
-				if why == "":
-					note(pid, "Earl's pouring your %s" % DRINKS[sp].name, false)
 	# Just shout
 	if inside and at_counter(p.global_position) and not _shout_cd.has(pid) and mode.voice_level(pid) > SHOUT:
 		_shout_cd[pid] = 4.0
-		var sp := spot_at(p.global_position)
-		order(pid, sp if sp >= 0 and sp < DRINKS.size() else 0, true)
+		order(pid, drink_near(p.global_position), true)
 	# Buzz
 	var b := buzz_of(pid)
 	if b > 0.0 or _sober.has(pid):
@@ -745,7 +847,7 @@ class Hangover extends Node:
 
 func my_state(p) -> Dictionary:
 	var pid: int = p.peer_id
-	var d := {"buzz": int(roundf(buzz_of(pid))), "lv": level_of(pid)}
+	var d := {"buzz": int(roundf(buzz_of(pid))), "lv": level_of(pid), "tab": int(tab.get(pid, 0))}
 	if cut.has(pid):
 		d["cut"] = ceili(cut[pid])
 	return d
@@ -817,6 +919,7 @@ func my_flags() -> int:
 func _process(dt: float) -> void:
 	if Net.dedicated or game == null:
 		return
+	_draw_leds()
 	_snore_t -= dt
 	var snore := _snore_t <= 0.0
 	if snore:
@@ -849,49 +952,42 @@ func _process(dt: float) -> void:
 			AudioS.at("snore", p.global_position + Vector3.UP * 0.6, 0.8)
 
 
-func panel(p) -> Dictionary:
-	var h = held_by(p)
-	var card := {"title": "EARL'S", "how": "Stand at a drink on the counter and order (or just shout); Earl slides it down the bar. Drinks make you wobbly.",
-		"bet": "Your buzz: %s" % LEVELS[level_for(my_buzz())][0]}
-	if toy_of(h) == "drink":
-		card.keys = "{use} sip    {slap} throw"
-		return card
-	if toy_of(h) == "scratch":
-		card.title = "SCRATCHER"
-		card.how = "Three of a kind wins: GNOME 2x up to TOILET 50x."
-		card.keys = "{use} scratch a panel"
-		return card
-	if h != null:
-		return {}
-	var sp := spot_at(p.global_position)
-	if sp < 0:
-		return {}
-	if sp == BELL:
-		card.keys = "{use} ring the bell: a round of SUDS for everyone at the bar"
-		return card
-	var d: Dictionary = DRINKS[sp]
-	card.bet += "    %s: %s" % [d.name, "free" if int(d.price) == 0 else "%d chips" % int(d.price)]
-	if int(casino.me.get("cut", 0)) > 0 and float(d.get("buzz", 0)) != 0.0:
-		card.keys = "Earl's cut you off (%d s). Water's free." % int(casino.me.cut)
-	else:
-		card.keys = "{use} order %s    (or just shout)" % d.name
-	return card
+## The rail's LEDs (each shows its viewer's own): BUZZED 52 / TAB 45, or CUT OFF.
+func _draw_leds() -> void:
+	if leds.is_empty():
+		return
+	var me_d: Dictionary = casino.me
+	var b := my_buzz()
+	var lv := level_for(b)
+	var txt := "%s %d\nTAB %s" % [LEVELS[lv][0], int(roundf(b)), Chips.fmt(int(me_d.get("tab", 0)))]
+	var col: Color = [Color(0.45, 1, 0.5), Color(1, 0.85, 0.3), Color(1, 0.6, 0.3), Color(1, 0.4, 0.5), Color(0.6, 0.7, 1)][lv]
+	if int(me_d.get("cut", 0)) > 0:
+		txt = "CUT OFF %d\nTAB %s" % [int(me_d.cut), Chips.fmt(int(me_d.get("tab", 0)))]
+		col = Color(1, 0.4, 0.35)
+	for lk in leds:
+		lk.status = txt
+		lk.status_col = col
+		lk.redraw(0)
 
 
-func prompt(p) -> String:
-	var h = held_by(p)
-	if toy_of(h) == "drink":
-		return "{use} sip"
-	if toy_of(h) == "scratch":
-		return "{use} scratch a panel"
-	if h != null:
-		return ""
-	var sp := spot_at(p.global_position)
-	if sp == BELL:
-		return "{use} ring the bell: a round of SUDS for everyone at the bar"
-	if sp >= 0:
-		var d: Dictionary = DRINKS[sp]
-		if int(casino.me.get("cut", 0)) > 0 and float(d.get("buzz", 0)) != 0.0:
-			return "Earl's cut you off (%d s). Water's free." % int(casino.me.cut)
-		return "{use} order %s (%s)   (or just shout)" % [d.name, "free" if d.price == 0 else "%d chips" % d.price]
+## The camera: after your first press at the rail it's at your eyes over the button you pressed (the counter,
+## Earl and the rail's LEDs; you aim at the buttons). Walking away gives the orbit camera back.
+func focus_xf(_p):
+	if not btn.engaged(id):
+		return null
+	var at: Vector3 = btn.pos_of(id + "|" + str(btn.last_press.bid))
+	if not at.is_finite():
+		return null
+	var k := clampi(int(roundf((at.z - L.C.z - RAIL_Z0) / RAIL_GAP)), 0, RAIL.size() - 1)
+	var c := rail_c(k)
+	return {"xf": Transform3D(Basis(), c + Vector3(-1.3, 0.95, 0.0)).looking_at(c + Vector3(0.8, 0.25, 0.0), Vector3.UP), "key": k}
+
+
+## (No card, no prompt line: the rail, its LEDs and the mugs' own labels say it all. Holding a drink, {use}
+## sips: the mug shows FULL / 2 SIPS LEFT / 1 SIP LEFT.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
 	return ""

@@ -1,7 +1,10 @@
 extends "res://scripts/lobby/casino/table.gd"
-## THE SNAIL DERBY (casino.md 3.5): 6 wind-up snails race down a track inlaid in Earl's bar top every 2
-## minutes. The tote board shows each snail's odds (2:1 to 8:1) and form. Bet at the 6 coasters at the
-## south end of the bar: stand at one and press {use} (25 a press).
+## THE SNAIL DERBY (casino.md 3.5): 6 wind-up snails race down a track inlaid in Earl's bar top every 80 s.
+## The tote board over the bar shows each snail's odds (2:1 to 8:1) and form. Bet at the DERBY CONSOLE in
+## front of the south end of the bar (machine buttons, casino/buttons.gd; 2026-11-29, the owner: no floor
+## spots): type a bet on its keypad (10 to 100), press a snail's button (in its shell colour, its odds on a
+## little LED over it) to put the bet on it (press again for more, up to 500 a race). The race LED counts
+## down to post time and calls the winner; wins flash on the bet LED.
 ## The race is decided on the server (its own RNG; odds are set so a snail at N:1 wins about 0.9/(N+1)
 ## of the time) and sent as one event: each snail's progress curve (time, distance points, with its
 ## tip-overs, naps and Biscuit licks). Clients play the curves; snails are not entities.
@@ -12,7 +15,9 @@ const N := 6
 const NAMES := ["GARY", "SHELLY", "TURBO", "SIR SLIMES", "NUGGET", "DOT JR."]
 const FORMS := ["hates loud noises", "had a big breakfast", "fast on a wet bar", "naps a lot", "Biscuit's favourite", "never finished a race"]
 const COLS := [Color(1, 0.4, 0.4), Color(0.4, 0.7, 1), Color(1, 0.85, 0.3), Color(0.6, 1, 0.5), Color(0.9, 0.55, 1), Color(1, 0.6, 0.3)]
-const BET := 25
+const MIN_BET := 10
+const MAX_BET := 100
+const START_BET := 25
 const CYCLE_BETS := 80.0
 const RACE := 18.0            # the winner's time
 const SHOW := 8.0
@@ -33,6 +38,9 @@ var _rng := RandomNumberGenerator.new()
 var _dirty := true
 var _refresh := 0.0
 var st := {"races": 0, "meddles": 0, "wins": {}}
+var _con_of := {}             # (one console: kept for the LED flashes)
+var kp                        # every peer: the console's bet keypad
+var race_led                  # the race LED (a display-only keypad)
 
 # client
 var cs := {}
@@ -40,26 +48,124 @@ var _snails: Array = []
 var _c_curves: Array = []
 var _c_t := -1.0
 var _tote: Label3D = null
+var _odds_l: Array = []       # the odds LED over each snail button
+var _mine_l: Array = []       # my chips on each snail (under its button)
 
 
 func _init() -> void:
 	id = "derby"
-	steps = [BET]
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
 	limit = 500
 
 
-static func coaster_pos(i: int) -> Vector3:
-	return L.at(Vector3(L.PATRON_X, 0, L.coaster_z(i)))
+# ------------------------------------------------------------------ the console (a stand against the bar front, facing west)
+const TILT := 30.0
+const CON_Z := 9.0            # casino coordinates: its middle, along the bar (past the finish line)
+const CON_W := 1.62
+const CON_D := 0.5
 
 
-func coaster_at(pos: Vector3) -> int:
-	var d := pos - L.C
-	if d.x < L.BAR_X - 2.3 or d.x > L.BAR_X - 0.2 or d.y > 2.5:
-		return -1
+static func con_c() -> Vector3:
+	return L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.32, 0.98, CON_Z))
+
+
+static func desk_n() -> Vector3:
+	return Vector3(-sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)), 0)
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player (west)
+	return Vector3(-cos(deg_to_rad(TILT)), -sin(deg_to_rad(TILT)), 0)
+
+
+## A point on the console: u toward the player, a across (+ = the player's right, facing the bar = +Z).
+static func on_desk(u: float, a: float) -> Vector3:
+	return con_c() + desk_d() * u + Vector3(0, 0, a)
+
+
+## Where you stand to use it.
+static func con_spot() -> Vector3:
+	return Vector3(con_c().x - 0.75, L.C.y, con_c().z)
+
+
+static func at_console(pos: Vector3) -> bool:
+	var d := pos - con_spot()
+	return absf(d.z) < 0.75 and d.x > -0.5 and d.x < 0.3 and d.y < 2.0
+
+
+const SNAIL_A0 := -0.08
+const SNAIL_PITCH := 0.125
+
+
+func _console() -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(0, 0, 1)
+	var c := con_c()
+	Build.collider(self, Vector3(0.34, 0.8, CON_W), Vector3(c.x + 0.04, L.C.y + 0.42, c.z))
+	kp = Keypad.new(btn, self, "", MIN_BET, MAX_BET, START_BET)
+	kp.build_keys(self, on_desk(-0.12, -0.74) + n * 0.002, across, d, n, 0.066, 0.076)
+	kp.build_presets(self, on_desk(-0.12, -0.495), across, d, n, 0.064, 0.076)
+	kp.build_led(self, on_desk(-0.1, -0.325) + n * 0.001, -d, n, 0.17, 0.13)
+	race_led = Keypad.new(btn, self, "race.", 0, 0, 0)
+	race_led.build_led(self, on_desk(0.075, -0.325) + n * 0.001, -d, n, 0.17, 0.13)
+	if race_led.lim != null:
+		race_led.lim.text = "POST TIME"
 	for i in N:
-		if absf(d.z - L.coaster_z(i)) < L.COASTER_GAP * 0.5:
-			return i
-	return -1
+		btn.add(self, "s%d" % i, self, Buttons.face(on_desk(0.01, SNAIL_A0 + i * SNAIL_PITCH), n, -d), {"glyph": str(i + 1), "label": "BET ON %s" % NAMES[i],
+			"color": COLS[i], "size": Vector3(0.105, 0.045, 0.105), "glyph_h": 0.06, "round": true})
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(CON_W, 0.05, CON_D)
+	top.mesh = bm
+	top.material_override = Build.mat(L.PANEL.lightened(0.1))
+	top.transform = Buttons.face(c - n * 0.025, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(CON_W + 0.02, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_desk(CON_D * 0.5, 0.0) - n * 0.012, n, -d)
+	add_child(trim)
+	Build.box(self, Vector3(0.3, 0.8, CON_W - 0.04), Vector3(c.x + 0.04, L.C.y + 0.4, c.z), L.PANEL, Vector3.ZERO, false)
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	for i in N:
+		# the odds LED over the button, the name and my chips under it
+		var a := SNAIL_A0 + i * SNAIL_PITCH
+		var scr := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.11, 0.01, 0.065)
+		scr.mesh = sb
+		scr.material_override = Build.mat(Color(0.03, 0.05, 0.04))
+		scr.transform = Buttons.face(on_desk(-0.115, a) + n * 0.004, n, -d)
+		add_child(scr)
+		_odds_l.append(_face_label(on_desk(-0.115, a) + n * 0.011, 0.035, Color(0.45, 1, 0.5), lb))
+		var nm := _face_label(on_desk(0.083, a) + n * 0.003, 0.019, (COLS[i] as Color).lightened(0.3), lb)
+		nm.text = NAMES[i]
+		_mine_l.append(_face_label(on_desk(0.118, a) + n * 0.003, 0.022, Color(1, 0.9, 0.45), lb))
+	var head := _face_label(on_desk(-0.2, 0.23) + n * 0.003, 0.02, Color(1, 0.95, 0.75), lb)
+	head.text = "TYPE A BET, PRESS YOUR SNAIL · ODDS ON THE LEDS"
+	var sign := L.neon(self, "SNAIL DERBY", Vector3(c.x - 0.05, L.C.y + 0.6, c.z), 40, Color(0.6, 1.0, 0.5), -90.0)
+	sign.pixel_size = 0.005
+
+
+func _face_label(at: Vector3, h: float, col: Color, lb: Basis) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = 40
+	l.pixel_size = h / 40.0
+	l.modulate = col
+	l.outline_size = 6
+	l.outline_modulate = Color(0.08, 0.05, 0.03)
+	l.double_sided = false
+	l.render_priority = 2
+	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	l.transform = Buttons.face(at, desk_n(), -desk_d()) * Transform3D(lb, Vector3.ZERO)
+	add_child(l)
+	return l
 
 
 static func lane_x(i: int) -> float:
@@ -88,8 +194,6 @@ static func at_time(curve: Array, t: float) -> float:
 func build() -> void:
 	for i in N:
 		Build.box(self, Vector3(0.02, 0.005, TRACK_Z1 - TRACK_Z0), L.at(Vector3(lane_x(i) + 0.055, L.BAR_H + 0.003, (TRACK_Z0 + TRACK_Z1) * 0.5)), Color(0.9, 0.9, 0.85), Vector3.ZERO, false)
-		Build.box(self, Vector3(0.5, 0.012, L.COASTER_GAP - 0.1), coaster_pos(i) + Vector3(0.15, 0.007, 0), (COLS[i] as Color).darkened(0.35), Vector3.ZERO, false)
-		Build.paint(self, "%d" % (i + 1), coaster_pos(i) + Vector3(0.15, 0.02, 0), 50, Color(1, 1, 0.9), -90.0)
 	Build.box(self, Vector3(L.BAR_D, 0.006, 0.04), L.at(Vector3(L.BAR_X, L.BAR_H + 0.004, TRACK_Z1)), Color(0.95, 0.95, 0.95), Vector3.ZERO, false)
 	if not Net.dedicated:
 		for i in N:
@@ -108,7 +212,8 @@ func build() -> void:
 		_tote.pixel_size = 0.005
 		_tote.outline_size = 0
 		_tote.double_sided = false
-	key_hint("SNAIL DERBY: {use} at a coaster", L.at(Vector3(L.PATRON_X - 0.6, 2.2, 9.0)), 6.0)
+	_console()
+	key_hint("SNAIL DERBY: aim at a button on the console, {use} to press it", con_c() + Vector3(-0.3, 1.25, 0.9), 6.0)
 
 
 func server_start() -> void:
@@ -220,7 +325,7 @@ func betting_open() -> bool:
 
 
 func in_range(p) -> bool:
-	return coaster_at(p.global_position) >= 0
+	return p.global_position.distance_to(con_c()) <= Buttons.REACH + 0.3
 
 
 func legal(kind: String) -> bool:
@@ -230,19 +335,43 @@ func legal(kind: String) -> bool:
 func on_bet(pid: int, kind: String, amount: int) -> void:
 	bets.append({"pid": pid, "snail": int(kind), "amt": amount})
 	_dirty = true
-	sfx("tick", coaster_pos(int(kind)), 0.6, 1.2)
+	sfx("clink", con_c(), 0.6, 1.2)
+
+
+## Machine buttons: the keypad, "s0".."s5" (my bet on that snail).
+func button_enabled(_pid: int, bid: String) -> bool:
+	if kp.handles(bid):
+		return true
+	return bid.begins_with("s") and phase == "bets"
+
+
+func on_button(pid: int, bid: String) -> void:
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+		return
+	var i := int(bid.substr(1))
+	if i < 0 or i >= N:
+		return
+	if not kp.ok(pid, chips(pid)):
+		kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET else "BET %d-%d" % [MIN_BET, MAX_BET])
+		if kp.value(pid) > chips(pid):
+			casino.pity_check(pid)
+		return
+	var err: String = casino.try_bet(pid, id, str(i), kp.value(pid))
+	kp.used(pid)
+	if err == "limit":
+		kp.flash(pid, "LIMIT %d A RACE" % limit)
+	elif err == "balance":
+		kp.flash(pid, "NOT ENOUGH CHIPS")
+		casino.pity_check(pid)
+	elif err == "closed":
+		kp.flash(pid, "THEY'RE OFF")
 
 
 func tick(dt: float) -> void:
 	for p in inside_players():
 		var pid: int = p.peer_id
 		var pr := pressed(pid)
-		var c := coaster_at(p.global_position)
-		if c >= 0 and (pr & 8) and p.grab_target == null and phase == "bets":
-			var err: String = casino.try_bet(pid, id, str(c), BET)
-			if err == "balance":
-				note(pid, "Not enough chips", false)
-				casino.pity_check(pid)
 		if phase == "race" and (pr & 4) and p.grab_target == null:
 			var d: Vector3 = p.global_position - L.C
 			if d.x > L.BAR_X - 1.6 and d.x < L.BAR_X:
@@ -287,12 +416,17 @@ func _resolve(first: int) -> void:
 	phase = "show"
 	timer = SHOW
 	st.wins[first] = int(st.wins.get(first, 0)) + 1
+	var won := {}
 	for b in bets:
 		var win := int(b.snail) == first
 		var pay := int(b.amt) * (int(odds[first]) + 1) if win else 0
 		casino.settle(id, int(b.pid), int(b.amt), pay, true)
-		if win:
-			note(int(b.pid), "%s WINS THE DERBY!  +%d chips" % [NAMES[first], pay], true)
+		won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
+	for pid in won:
+		if int(won[pid]) > 0:
+			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 5.0)
+		else:
+			kp.flash(pid, "NO LUCK", Color(1, 0.4, 0.35), 3.0)
 	bets.clear()
 	sfx("cash", L.at(Vector3(L.BAR_X, 1.4, TRACK_Z1)), 1.0, 1.0)
 	_dirty = true
@@ -309,6 +443,15 @@ func _state() -> Dictionary:
 		tot += int(meddle[pid])
 		md.append("%s x%d" % [mode.pname_of(pid), int(meddle[pid])])
 	return {"ph": phase, "t": ceili(timer) if phase == "bets" else 0, "odds": odds, "win": winner if phase == "show" else -1, "meddle": "%d (%s)" % [tot, ", ".join(PackedStringArray(md))] if tot > 0 else ""}
+
+
+## My chips on each snail (casino.me "derby_mine"), for the labels under the snail buttons.
+func my_state(p) -> Dictionary:
+	var mine := {}
+	for b in bets:
+		if int(b.pid) == p.peer_id:
+			mine[int(b.snail)] = int(mine.get(int(b.snail), 0)) + int(b.amt)
+	return {"derby_mine": mine}
 
 
 func on_join(pid: int) -> void:
@@ -367,45 +510,60 @@ func _process(dt: float) -> void:
 		if str(cs.get("meddle", "")) != "":
 			lines.append("Interference: %s" % cs.meddle)
 		_tote.text = "\n".join(PackedStringArray(lines))
+	_draw_console(ph)
 
 
-## The camera: during the race (and the photo finish), anyone at the coasters or along the counter watches
-## the whole track from above the bar; the orbit camera comes back when betting opens or you walk away.
+## The console: the odds over each snail button, my chips under it, the race LED.
+func _draw_console(ph: String) -> void:
+	if race_led == null or _odds_l.is_empty():
+		return
+	var od: Array = cs.get("odds", [])
+	var mine: Dictionary = casino.me.get("derby_mine", {})
+	for i in N:
+		(_odds_l[i] as Label3D).text = ("%d:1" % int(od[i])) if i < od.size() else ""
+		var v := int(mine.get(i, 0))
+		(_mine_l[i] as Label3D).text = Chips.fmt(v) if v > 0 else ""
+	var txt := ""
+	var col := Color(1, 0.85, 0.3)
+	if ph == "bets":
+		txt = "OFF IN %d" % int(cs.get("t", 0))
+	elif ph == "race":
+		txt = "THEY'RE\nOFF!"
+		col = Color(1, 0.5, 0.3)
+	else:
+		txt = "%s\nWINS" % NAMES[maxi(0, int(cs.get("win", 0)))]
+		col = Color(0.5, 1, 0.45)
+	race_led.status = txt
+	race_led.status_col = col
+	race_led.redraw(0)
+
+
+## The camera: during the race (and the photo finish), anyone with a bet down or at the console watches the
+## whole track from above the bar; between races, after your first press at the console, it's at your eyes
+## over it (you aim at the buttons). Walking away gives the orbit camera back.
 func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
 	var d: Vector3 = p.global_position - L.C
-	if ph == "bets" or d.x < L.BAR_X - 3.0 or d.x > L.BAR_X or d.z < TRACK_Z0 - 1.0 or d.z > L.BAR_Z1 or d.y > 2.5:
+	var near: bool = not (d.x < L.BAR_X - 3.0 or d.x > L.BAR_X or d.z < TRACK_Z0 - 1.0 or d.z > L.BAR_Z1 or d.y > 2.5)
+	if ph != "bets" and near and (riding() > 0 or btn.engaged(id, 1.5) or not casino.me.get("derby_mine", {}).is_empty()):
+		var mid := (TRACK_Z0 + TRACK_Z1) * 0.5
+		return Transform3D(Basis(), L.at(Vector3(L.BAR_X - 4.6, 5.2, mid))).looking_at(L.at(Vector3(L.BAR_X, L.BAR_H, mid)), Vector3.UP)
+	if not btn.engaged(id):
 		return null
-	var mid := (TRACK_Z0 + TRACK_Z1) * 0.5
-	return Transform3D(Basis(), L.at(Vector3(L.BAR_X - 4.6, 5.2, mid))).looking_at(L.at(Vector3(L.BAR_X, L.BAR_H, mid)), Vector3.UP)
+	var c := con_c()
+	return {"xf": Transform3D(Basis(), c + Vector3(-1.0, 0.95, -0.25)).looking_at(c + Vector3(0.5, -0.05, 0.0), Vector3.UP), "key": "console"}
 
 
-func panel(p) -> Dictionary:
-	if held_by(p) != null:
-		return {}
-	var c := coaster_at(p.global_position)
-	if c < 0:
-		return {}
-	var od: Array = cs.get("odds", [])
-	var ph := str(cs.get("ph", "bets"))
-	var card := {"title": "SNAIL DERBY", "how": "Bet on a snail at its coaster; the first one over the line pays its odds. Slap the bar by a snail and it naps.",
-		"bet": "%d a bet    riding %d" % [BET, riding()]}
-	if ph == "bets":
-		card.bet += "    off in %d s" % int(cs.get("t", 0))
-		card.keys = "{use} bet %d on %s (%s)" % [BET, NAMES[c], ("%d:1" % int(od[c])) if c < od.size() else "?"]
-	else:
-		card.keys = "THEY'RE OFF!    {slap} the bar next to a snail to make it rest"
-		card.hot = true
-	return card
+func button_lit(bid: String) -> bool:
+	if bid.begins_with("s"):
+		return str(cs.get("ph", "bets")) == "bets"
+	return true
 
 
-func prompt(p) -> String:
-	if held_by(p) != null:
-		return ""
-	var c := coaster_at(p.global_position)
-	if c < 0:
-		return ""
-	var od: Array = cs.get("odds", [])
-	if str(cs.get("ph", "bets")) != "bets":
-		return "The race is on: {slap} the bar next to a snail to make it stop and rest"
-	return "{use} bet %d on %s (%s)" % [BET, NAMES[c], ("%d:1" % int(od[c])) if c < od.size() else "?"]
+## (No card, no prompt line: the console's LEDs and the tote board say it all.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
+	return ""
