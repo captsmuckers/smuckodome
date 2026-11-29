@@ -243,24 +243,42 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   tier, wallet); a leaver's slot goes back to a bot.
 - **Map:** long mirrored backyard on x. Each home yard: clubhouse (12 taped walls round the lunch pedestal, door facing the
   road), 6 factory plots (one per player, each with an UPGRADE and a SEND pad), a TOY STORE (4 pads, one per tree),
-  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, a NAP TENT (respawn). Between them: the wide
+  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, and four more pot buys: SPLIT THE POT (half the pot shared out to every
+  teammate's wallet, 45 s cooldown), TOY ARMOR (+20% toy HP per level, 120/200/320), KID VITAMINS (+25 kid HP per level,
+  100/180/280), HIRE MERCS (4 tier-3 toys of a random tree, $150, 60 s cooldown, from 3:00), a NAP TENT (respawn). Between them: the wide
   MAIN ROAD (sandbox in the middle slows walkers) and the narrow BACK ALLEY behind hedges, joined by a playground pocket
   with a kiddie pool (soaks soft toys, shorts robots).
-- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Picking a tree,
+- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Every pad is a
+  **station**: a coloured pad, a little counter beside it with an icon (stairs = upgrade, arrow = send, a mini toy for each
+  store tree, a shield, a pill, coins...), the name in big outlined letters and a live cost line ("$35 / $60", "3x for
+  $25", "$70 pot", "ready in 40s", "switch: $30"). Standing on one opens a panel on the right: what it does, the cost,
+  what you'd get, your wallet or the team pot, and the button. Picking a tree,
   upgrading (anyone can chip in on a teammate's pad), sending, towers, reinforcing, super weapons. Broken walls fall off
   as grabbable pieces; carry one near any gap in your own clubhouse and it snaps in (no aiming, no tape).
 - **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),
-  60% personal wallet, 40% team pot. Sends cost now and add +$2 per tick forever. Batteries from broken toys and
+  70% personal wallet, 30% team pot (was 60/40: wallets were broke while the pot sat over $1k). Sends cost now and add +$2 per tick forever. Batteries from broken toys and
   knocked-out kids (bots drop more). Tearing a wall off pays the team pot; the team that has lost more walls gets a
-  catch-up bonus and 25% off towers.
+  catch-up bonus and 25% off towers. **Money HUD** (bottom bar, Team LTW style): your HP, your wallet big with "+N in
+  Ns", the team pot with what it can buy right now, a fading feed of money in (+$8 allowance, +$6 battery, +$33 split);
+  each team's toys and pot under its clubhouse bar, the next phase under the clock. The prompt pill only says what {use}
+  does.
 - **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
   kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
-  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). Upgrade costs
-  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 30 per team (sends may go 10 over).
+  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). **Re-tool:** stand on another TOY STORE pad to switch
+  trees; you keep your tier and upgrade money. Free during the pick phase, then $15 per tier, 20 s cooldown. Upgrade costs
+  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 80 per team (sends may go 20 over). Toys stream in
+  a compact 10 Hz packet (11 bytes each) instead of the generic 30 Hz snapshot: ~22 KB/s per player with 80 toys a team.
 - **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
   Dart towers pop fliers; sprinklers soak and knock back soft and electric toys; smash toys open walls.
-- **Kids:** 100 HP (bots 60). Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
+- **Kids:** 100 HP (bots 60). A team-coloured HP bar floats over every hurt kid (hidden at full HP), and your own
+  HP is a big bar in the HUD. Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
   Heal at home. Slaps hurt toys (and chip walls and towers a little).
+- **Combat (phase 1, docs/designs/lunch_wars_combat.md):** ENERGY 100; Q = your toy box's signature move (BLOCKS
+  shoulder bash, PLUSHIES group hug, SCIENCE soda geyser, ARTS glue puddle), E off a pad = BELLY FLOP; Shift+Q / Shift+E
+  spend skill points (3 ranks). LEVELS 1-5 from lane XP (+12 HP, +8% damage, a point each). SNACK SHACK in each yard:
+  9 items, 6 slots, wallet money (Q next, E buy, Shift+E sell). Naps grow 1.5 s per level. HUD: portrait + level, ability
+  row with cooldowns, HP/energy bars, items, money, minimap, teammates, shop list with tooltip; bars over kids (with a
+  level badge) and thin bars over hurt toys. Lab `lunch_combat`.
 - **Heist:** only kids carry the lunch. It's heavy (about half speed, no sprint) and any slap drops it. Enemy toys switch to
   the carrier. A defender touching a dropped lunch sends it home; left alone it goes home after 10 s (20 s late).
 - **Phases:** 0:40 pick (auto-pick after), 8:00 super weapons unlock (TEACHER'S WHISTLE freezes their toys 5 s; RECESS
@@ -271,8 +289,11 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Awards:** Lunch thief, Recess monitor (returns), Tycoon (allowance), Generous (chipped in), Contractor (walls taped
   back), Bot bully, Toy breaker; shame: Dropped the lunch.
 - **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
-  `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
-  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall).
+  `lunch_pick` (store pad, chip-in, send, re-tool + cooldown), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
+  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
+  back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge), `lunch_net` (a real client joins; both teams
+  held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts), `lunch_pot` (split, armor,
+  vitamins, mercs from the pads). `lunch_bots` also prints wallet vs pot per team; `LW_BOTS_T=300` runs a whole match of income.
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane
