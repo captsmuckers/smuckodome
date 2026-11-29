@@ -120,6 +120,31 @@ static func coaster_z(i: int) -> float:
 	return COASTER_Z0 + i * COASTER_GAP
 
 
+## One swappable look per machine / table. Empty = the placeholder built from simple shapes (each game's
+## _placeholder). Set a models/ path ("casino/slot_machine") to drop a bought model in: it is placed at the
+## same origin (feet on the floor, facing the way the placeholder faces), and the game's gameplay parts
+## (reels, buttons, mats, seats) are all offsets from that origin, so nothing else changes.
+const MODELS := {"slot_machine": "", "roulette_wheel": "", "craps_table": "", "big_spin": "", "pachinko": "",
+	"blackjack_table": "", "bar_counter": "", "prize_cage": ""}
+
+
+## The visual for one machine at xf (client only; null on the dedicated server). placeholder(root) builds the
+## simple-shape look under root and may return a moving part (a wheel disc); a model returns its own root.
+static func visual(parent: Node, kind: String, xf: Transform3D, placeholder: Callable) -> Node3D:
+	if Net.dedicated:
+		return null
+	var root := Node3D.new()
+	root.name = kind
+	root.transform = xf
+	parent.add_child(root)
+	var mdl := str(MODELS.get(kind, ""))
+	if mdl != "" and Models.exists(mdl):
+		var n := Models.place(root, mdl, Vector3.ZERO)
+		return n if n != null else root
+	var part = placeholder.call(root)
+	return part if part is Node3D else root
+
+
 ## A box that glows (neon tubes, bulbs, screens). Client only.
 static func glow(parent: Node, size: Vector3, pos: Vector3, color: Color, energy := 2.0) -> MeshInstance3D:
 	if Net.dedicated:
@@ -239,7 +264,9 @@ static func _room(m: Node3D) -> void:
 		for lp in [Vector3(-12.5, 0, 0), Vector3(-8, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, 1.2, 0.02), c + lp + Vector3(0, 5.0, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
-			Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
+			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
+			for gi in shade.find_children("*", "GeometryInstance3D", true, false):
+				(gi as GeometryInstance3D).visibility_range_begin = 3.0   # never a lamp shade filling the camera
 			glow(m, Vector3(0.32, 0.05, 0.32), c + lp + Vector3(0, 4.17, 0), Color(1, 0.85, 0.55), 2.5)
 		var fan := Node3D.new()
 		fan.name = "Fan"
@@ -331,21 +358,25 @@ static func _slots(m: Node3D) -> void:
 	for i in SLOT_N:
 		var p := slot_pos(i)
 		var col: Color = cols[i]
-		Build.box(m, Vector3(0.8, 1.15, 1.05), p + Vector3(0, 0.575, 0), col.darkened(0.25))
-		Build.box(m, Vector3(0.7, 0.75, 1.05), p + Vector3(-0.05, 1.5, 0), col, Vector3.ZERO, false)
-		Build.box(m, Vector3(0.75, 0.2, 1.1), p + Vector3(-0.05, 1.95, 0), col.darkened(0.35), Vector3.ZERO, false)
 		Build.collider(m, Vector3(0.8, 2.1, 1.05), p + Vector3(0, 1.05, 0))
-		# Reel window (the reels themselves are labels drawn by slots.gd), a coin tray, the lever
-		Build.box(m, Vector3(0.04, 0.42, 0.85), p + Vector3(0.33, 1.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
-		Build.box(m, Vector3(0.2, 0.08, 0.5), p + Vector3(0.45, 0.85, 0), Color(0.75, 0.75, 0.78), Vector3.ZERO, false)
-		Build.cyl(m, 0.035, 0.6, p + Vector3(0.1, 1.55, -0.62), Color(0.8, 0.8, 0.85), Vector3.ZERO, false)
-		glow(m, Vector3(0.12, 0.12, 0.12), p + Vector3(-0.05, 2.15, 0), Color(1, 0.3, 0.3), 2.5)
-		# The stool (visual; sitting spawns a seat there)
-		Build.cyl(m, 0.25, 0.08, stool_pos(i) + Vector3(0, 0.62, 0), Color(0.6, 0.1, 0.15), Vector3.ZERO, false)
-		Build.cyl(m, 0.04, 0.6, stool_pos(i) + Vector3(0, 0.3, 0), BRASS, Vector3.ZERO, false)
+		visual(m, "slot_machine", Transform3D(Basis(), p), slot_look.bind(col))
 	# Jackpot counter above the row
 	Build.box(m, Vector3(0.15, 0.7, 6.0), c + Vector3(-HALF.x + 0.08, 2.75, 0), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
 	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, 0), 48, Color(1, 0.4, 0.3), 90.0)
+
+
+## Placeholder slot machine, faces +X (the stool side), origin on the floor at the cabinet's centre.
+## slots.gd puts its reels at (0.36, 1.5, -0.28..0.28) from here.
+static func slot_look(root: Node3D, col: Color) -> void:
+	Build.box(root, Vector3(0.8, 1.15, 1.05), Vector3(0, 0.575, 0), col.darkened(0.25), Vector3.ZERO, false)
+	Build.box(root, Vector3(0.7, 0.75, 1.05), Vector3(-0.05, 1.5, 0), col, Vector3.ZERO, false)
+	Build.box(root, Vector3(0.75, 0.2, 1.1), Vector3(-0.05, 1.95, 0), col.darkened(0.35), Vector3.ZERO, false)
+	Build.box(root, Vector3(0.04, 0.42, 0.85), Vector3(0.33, 1.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
+	Build.box(root, Vector3(0.2, 0.08, 0.5), Vector3(0.45, 0.85, 0), Color(0.75, 0.75, 0.78), Vector3.ZERO, false)
+	Build.cyl(root, 0.035, 0.6, Vector3(0.1, 1.55, -0.62), Color(0.8, 0.8, 0.85), Vector3.ZERO, false)
+	glow(root, Vector3(0.12, 0.12, 0.12), Vector3(-0.05, 2.15, 0), Color(1, 0.3, 0.3), 2.5)
+	Build.cyl(root, 0.25, 0.08, Vector3(STOOL_DX, 0.62, 0), Color(0.6, 0.1, 0.15), Vector3.ZERO, false)
+	Build.cyl(root, 0.04, 0.6, Vector3(STOOL_DX, 0.3, 0), BRASS, Vector3.ZERO, false)
 
 
 static func _roulette(m: Node3D) -> void:

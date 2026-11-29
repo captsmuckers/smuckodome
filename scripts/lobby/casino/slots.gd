@@ -88,7 +88,7 @@ func build() -> void:
 		_spray_mm.multimesh = mm
 		_spray_mm.material_override = L.glow_mat(Color(1, 0.8, 0.25), 0.6)
 		add_child(_spray_mm)
-	key_hint("{use} sit at a machine", L.at(Vector3(L.SLOT_X + 2.4, 1.8, 0)), 9.0)
+	key_hint("{use} sit at a machine", L.at(Vector3(L.SLOT_X + 2.4, 1.8, 0)), 6.0)
 
 
 func server_start() -> void:

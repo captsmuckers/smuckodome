@@ -143,28 +143,32 @@ func build() -> void:
 		_board.pixel_size = 0.006
 	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
 	Build.hint(self, "AUNT DOT", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 2.1, 0.6)), 20, Color(1, 0.85, 0.7), 9.0)
-	key_hint("Stand on a square, {use} drop a chip. Kick other people's chips!", L.at(L.MAT + Vector3(0, 1.6, 2.6)), 9.0)
+	key_hint("Stand on a square, {use} drop a chip. Kick other people's chips!", L.at(L.MAT + Vector3(0, 1.6, 2.6)), 6.0)
 
 
-func _build_wheel() -> void:
-	_wheel = Node3D.new()
-	_wheel.position = L.at(L.WHEEL + Vector3(0, L.PLATFORM_H, 0))
-	add_child(_wheel)
-	Build.cyl(_wheel, L.WHEEL_R, 0.18, Vector3(0, 0.09, 0), Color(0.35, 0.2, 0.1), Vector3.ZERO, false)
-	Build.cyl(_wheel, L.WHEEL_R * 0.55, 0.22, Vector3(0, 0.11, 0), L.BRASS, Vector3.ZERO, false)
-	Build.cyl(_wheel, 0.12, 0.6, Vector3(0, 0.3, 0), L.BRASS, Vector3.ZERO, false)
+## Placeholder wheel (Layout.MODELS["roulette_wheel"] can replace it): origin = the wheel centre on the
+## platform top, pocket k of ORDER at angle TAU*k/N counter-clockwise from +X. The returned node spins.
+func _wheel_look(root: Node3D) -> Node3D:
+	Build.cyl(root, L.WHEEL_R, 0.18, Vector3(0, 0.09, 0), Color(0.35, 0.2, 0.1), Vector3.ZERO, false)
+	Build.cyl(root, L.WHEEL_R * 0.55, 0.22, Vector3(0, 0.11, 0), L.BRASS, Vector3.ZERO, false)
+	Build.cyl(root, 0.12, 0.6, Vector3(0, 0.3, 0), L.BRASS, Vector3.ZERO, false)
 	for k in N:
 		var n: int = ORDER[k]
 		var a := TAU * k / N
 		var dir := Vector3(cos(a), 0, sin(a))
 		var col := Color(0.1, 0.55, 0.25) if n == 0 else (Color(0.75, 0.1, 0.1) if is_red(n) else Color(0.1, 0.1, 0.12))
-		var seg := Build.box(_wheel, Vector3(0.55, 0.06, TAU * L.WHEEL_R * 0.8 / N - 0.03), dir * L.WHEEL_R * 0.78 + Vector3(0, 0.2, 0), col, Vector3.ZERO, false)
+		var seg := Build.box(root, Vector3(0.55, 0.06, TAU * L.WHEEL_R * 0.8 / N - 0.03), dir * L.WHEEL_R * 0.78 + Vector3(0, 0.2, 0), col, Vector3.ZERO, false)
 		seg.rotation.y = -a
-		var div := Build.box(_wheel, Vector3(0.5, 0.1, 0.03), Vector3(cos(a + PI / N), 0, sin(a + PI / N)) * L.WHEEL_R * 0.78 + Vector3(0, 0.24, 0), L.BRASS, Vector3.ZERO, false)
+		var div := Build.box(root, Vector3(0.5, 0.1, 0.03), Vector3(cos(a + PI / N), 0, sin(a + PI / N)) * L.WHEEL_R * 0.78 + Vector3(0, 0.24, 0), L.BRASS, Vector3.ZERO, false)
 		div.rotation.y = -(a + PI / N)
-		var l := Build.label(_wheel, str(n), dir * L.WHEEL_R * 0.95 + Vector3(0, 0.25, 0), 40, Color(1, 1, 0.9), false)
+		var l := Build.label(root, str(n), dir * L.WHEEL_R * 0.95 + Vector3(0, 0.25, 0), 40, Color(1, 1, 0.9), false)
 		l.rotation = Vector3(-PI / 2, -a + PI / 2, 0)
 		l.pixel_size = 0.006
+	return root
+
+
+func _build_wheel() -> void:
+	_wheel = L.visual(self, "roulette_wheel", Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, L.PLATFORM_H, 0))), _wheel_look)
 	_ball = MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.13

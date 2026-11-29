@@ -58,7 +58,7 @@ func tick(dt: float) -> void:
 
 
 func _limit() -> float:
-	return 9999.0 if Net.lab == "casino_show" else 90.0
+	return 9999.0 if Net.lab == "casino_show" else (1500.0 if Net.lab == "casino_dice" else 90.0)
 
 
 ## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
@@ -580,3 +580,191 @@ func _casino_tables() -> void:
 			and m.phase_spin == "spin" and m.phase_after != "spin" and m.roulette_net == 50 \
 			and m.prize_owned and m.prize_worn == "dealer_visor" and m.prize_chips == 1000 and m.prize_off and m.shop_refuses != ""
 		_report(ok)
+
+
+# ------------------------------------------------------------------ casino_dice (a bot shooter, real physics)
+
+const DICE_N := 300
+var _dc := {}
+
+
+func _casino_dice() -> void:
+	var C = casino.tables.craps
+	if at(0.3):
+		Engine.time_scale = 1.0
+		_dc = {"n": 0, "state": "grab", "t": 0.0, "max_resolve": 0.0, "results": {"roll": 0, "no_roll": 0, "off": 0}, "bad": 0}
+		# The maths for a scripted sequence of rolls
+		var seq := [[0, 7, "win"], [0, 4, ""], [4, 6, ""], [4, 4, "win"], [0, 9, ""], [9, 7, "lose"], [0, 12, "lose"], [0, 2, "lose"], [0, 11, "win"], [0, 3, "lose"]]
+		var maths := true
+		for s in seq:
+			var r: Dictionary = C.decide(int(s[0]), int(s[1]))
+			maths = maths and r.pass == s[2]
+		maths = maths and C.decide(0, 12).dont == "push" and C.decide(9, 7).dont == "win" and C.decide(0, 4).point == 4
+		m["maths"] = maths
+		m["cocked_basis"] = C.up_face(Basis(Vector3.RIGHT, deg_to_rad(40))) == 0 and C.up_face(Basis(Vector3.RIGHT, deg_to_rad(10))) == 1 \
+			and C.up_face(Basis(Vector3.RIGHT, PI)) == 6 and C.up_face(Basis(Vector3.FORWARD, PI / 2)) in [2, 5]
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 1000
+		w.earned = 10
+		# A real PASS bet, from the pad
+		mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+		return
+	if at(0.6):
+		m["pass_bet"] = casino.try_bet(1, "craps", "pass", 25)
+		m["dont_bet"] = casino.try_bet(1, "craps", "dont", 25)
+		mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
+		me.facing = Vector3(1, 0, 0)
+		return
+	if t < 1.0:
+		return
+	var ds: Array = C._dice()
+	if ds.size() < 2:
+		return
+	_dc.t = float(_dc.t) + 1.0 / 60.0
+	match str(_dc.state):
+		"grab":
+			if C.roll != null or C._home_t >= 0.0:
+				return
+			if int(_dc.n) == 5:   # a placed die never counts
+				_dc["placed0"] = C.st.placed
+				put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.9, 0.2, 0)))
+				me._grab(ds[0])
+				_dc.state = "place"
+				_dc.t = 0.0
+				return
+			if int(_dc.n) == 9:   # a cocked die is re-rolled (no roll)
+				_dc.state = "cock"
+				_dc.t = 0.0
+				return
+			if mode.players().size() > 0 and me.global_position.distance_to(C.shooter_spot()) > 0.5:
+				mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
+			put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.8, 0.3, 0)))
+			me._grab(ds[0])
+			_dc.state = "aim"
+			_dc.t = 0.0
+		"aim":
+			if _dc.t < 0.15:
+				return
+			var z := L.PIT.z + randf_range(-1.1, 1.1)
+			var far := 8.75 if randf() > 0.06 else 14.0   # now and then far too hard (off the table)
+			me.aim = Vector3(1, 0.1, 0).normalized()
+			me.aim_flat = Vector3(1, 0, 0)
+			me.throw_at(L.at(Vector3(far, 0.6, z)))
+			_dc.state = "fly"
+			_dc.t = 0.0
+			_dc["before"] = [C.st.rolls, C.st.no_roll, C.st.off]
+		"fly":
+			if C.roll == null and _dc.t > 0.05:
+				var b: Array = _dc.before
+				var kind := "roll" if C.st.rolls > int(b[0]) else ("off" if C.st.off > int(b[2]) else ("no_roll" if C.st.no_roll > int(b[1]) else "none"))
+				if kind == "none":
+					_dc.bad = int(_dc.bad) + 1
+				else:
+					_dc.results[kind] = int(_dc.results[kind]) + 1
+				_dc.max_resolve = maxf(float(_dc.max_resolve), float(_dc.t))
+				_dc.n = int(_dc.n) + 1
+				_dc.state = "grab"
+				C._home_t = -1.0
+				C._go_home(ds)
+			elif _dc.t > 8.0:
+				_dc.bad = int(_dc.bad) + 1
+				_dc.n = int(_dc.n) + 1
+				C.roll = null
+				C._go_home(ds)
+				_dc.state = "grab"
+		"place":
+			if _dc.t > 0.2:
+				me._release()   # set down, no throw
+				_dc.state = "placed"
+				_dc.t = 0.0
+		"placed":
+			if _dc.t > 0.5:
+				m["placed_never_counts"] = C.roll == null and C.st.placed > int(_dc.placed0)
+				_dc.n = int(_dc.n) + 1
+				C._home_t = -1.0
+				C._go_home(ds)
+				_dc.state = "grab"
+		"cock":
+			# Both dice still in the pit after a good throw, one leaning against the wall at 40 degrees
+			ds[0].freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			ds[0].freeze = true
+			put(ds[0], Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40)), L.at(Vector3(8.5, 0.25, L.PIT.z))))
+			put(ds[1], Transform3D(Basis(), L.at(Vector3(8.0, 0.2, L.PIT.z + 0.6))))
+			var before: int = C.st.cocked
+			C.roll = {"by": 1, "t": 2.0, "speed": 8.0, "rot": [20.0, 20.0], "wall": true, "still": 1.0, "shooter": true}
+			C._track(ds, 1.0 / 60.0)
+			m["cocked_reroll"] = C.st.cocked == before + 1 and C.roll == null
+			ds[0].freeze = false
+			_dc.n = int(_dc.n) + 1
+			C._home_t = -1.0
+			C._go_home(ds)
+			_dc.state = "grab"
+	if int(_dc.n) >= DICE_N:
+		m["throws"] = _dc.n
+		m["results"] = _dc.results
+		m["unresolved"] = _dc.bad
+		m["max_resolve_s"] = _dc.max_resolve
+		m["totals"] = C.st.totals
+		m["bets_settled"] = casino.held_on("craps", 1) == 0 or C.point != 0
+		var r: Dictionary = _dc.results
+		var ok: bool = m.maths and m.cocked_basis and m.pass_bet == "" and m.dont_bet == "" and int(_dc.bad) == 0 \
+			and float(_dc.max_resolve) <= 6.5 and int(r.roll) > DICE_N * 0.5 and int(r.off) > 0 and m.get("placed_never_counts", false) \
+			and m.get("cocked_reroll", false)
+		_report(ok)
+
+
+# ------------------------------------------------------------------ casino_games (the Big Spin + the Snail Derby, for real)
+
+func _casino_games() -> void:
+	var W = casino.tables.spin
+	var D = casino.tables.derby
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 1000
+		w.earned = 10
+		mode.respawn(me, W.pad_pos(0) + Vector3(0, 1.0, 0))   # the 1x pad
+	elif t > 0.5 and t < 0.55:
+		press(8)
+	elif at(0.7):
+		m["spin_bet"] = casino.held_on("spin", 1)
+		mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
+	elif t > 1.0 and t < 1.6:
+		press(4)   # wind up...
+	elif at(1.7):     # ...and let go
+		m["spinning"] = W.phase
+		m["spin_speed"] = W.spin_speed
+		_x = W.result
+	elif at(14.5):
+		m["spin_done"] = W.phase != "spin"
+		var want := 1000 - 25 + (50 if int(_x) == 0 else 0)
+		m["spin_paid_right"] = casino.chips_of(1) == want
+		m["spin_matches_sim"] = W.seg_at(W.angle) == int(_x)
+		# Derby: bet on snail 3, start the race, meddle with the leader, the right snail gets paid
+		w.chips = 1000
+		mode.respawn(me, D.coaster_pos(2) + Vector3(0, 1.0, 0))
+	elif t > 14.8 and t < 14.85:
+		press(8)
+	elif at(15.0):
+		m["derby_bet"] = casino.held_on("derby", 1)
+		D.timer = 0.01
+	elif at(15.3):
+		m["racing"] = D.phase
+		_y = D.winner
+		# stand next to the planned winner and slap the bar
+		var sp: Vector3 = D.snail_pos(int(_y), D.at_time(D.curves[int(_y)], D.race_t))
+		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, sp.z - L.C.z)))
+	elif t > 17.0 and t < 17.05:
+		press(4)
+	elif at(17.2):
+		m["meddled"] = D.st.meddles
+	elif at(45.0):
+		m["derby_done"] = D.phase != "race"
+		var first: int = D.winner
+		var want := 1000 - 25 + (25 * (int(D.odds[first]) + 1) if first == 2 else 0)
+		m["derby_paid_right"] = casino.chips_of(1) == want
+		m["derby_winner"] = first
+		var ok: bool = m.spin_bet == 25 and m.spinning == "spin" and m.spin_speed > 4.0 and m.spin_done and m.spin_paid_right \
+			and m.spin_matches_sim and m.derby_bet == 25 and m.racing == "race" and m.meddled >= 1 and m.derby_done and m.derby_paid_right
+		var rt: Dictionary = D.lab_rtp(20000)
+		m["derby_rtp"] = rt
+		_report(ok and bool(rt.ok))

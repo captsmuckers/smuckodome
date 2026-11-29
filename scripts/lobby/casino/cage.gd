@@ -35,7 +35,7 @@ func build() -> void:
 					tm.metallic = 0.6
 					tm.roughness = 0.3
 					(mi as MeshInstance3D).material_override = tm
-	key_hint("{use} at a prize: trade chips for it", L.at(L.CAGE + Vector3(0, 2.2, 1.9)), 8.0)
+	key_hint("{use} at a prize: trade chips for it", L.at(L.CAGE + Vector3(0, 2.2, 1.9)), 6.0)
 
 
 ## Where you stand to buy prize i (in front of the cage, south side).

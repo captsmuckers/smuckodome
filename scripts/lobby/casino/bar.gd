@@ -113,7 +113,7 @@ func build() -> void:
 	bl.rotation_degrees.y = -90
 	bl.outline_size = 4
 	bl.pixel_size = 0.006
-	key_hint("{use} at a drink to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.0, 1.5)), 9.0)
+	key_hint("{use} at a drink to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.0, 1.5)), 6.0)
 
 
 const ORDER_W := 0.95

@@ -18,6 +18,9 @@ const TABLES := [
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
 	["Roulette", "res://scripts/lobby/casino/roulette.gd"],
 	["Cage", "res://scripts/lobby/casino/cage.gd"],
+	["Craps", "res://scripts/lobby/casino/craps.gd"],
+	["Spin", "res://scripts/lobby/casino/wheel.gd"],
+	["Derby", "res://scripts/lobby/casino/derby.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -115,7 +118,7 @@ func wallet(pid: int) -> Dictionary:
 		var w: Dictionary = Net._wallets[pid].w
 		Chips.ensure(w)
 		return w
-	if Net.lab.begins_with("casino") or Net.lab == "drunk":
+	if Net.lab.begins_with("casino") or Net.lab == "drunk" or SMOKE:
 		if not _lab_w.has(pid):
 			_lab_w[pid] = {"chips": 0, "chips_day": "", "pity_t": 0, "earned": 10}
 		return _lab_w[pid]
@@ -395,7 +398,46 @@ func callout(text: String) -> void:
 		note(p.peer_id, text, false)
 
 
+## --casino-smoke (server, network tests): --bot clients are taken into the casino, get a lab-only
+## chip account, and are moved round the tables every few seconds pressing use now and then, so
+## tools/net_smoke.sh exercises every table's client RPCs over real ENet.
+static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
+var _smoke_t := 0.0
+const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
+	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
+	Vector3(12.55, 1, -8.0), Vector3(13.9, 1, -9.0), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6)]
+
+
+func _smoke_tick(dt: float) -> void:
+	_smoke_t -= dt
+	var move := _smoke_t <= 0.0
+	if move:
+		_smoke_t = 4.0
+		var tb := {}
+		for t in tables.values():
+			if t.get("st") != null:
+				tb[t.id] = t.st
+		Net.log_line("casino smoke: %s %s" % [JSON.stringify(stats), JSON.stringify(tb)])
+	var k := 0
+	for p in mode.players():
+		var pid: int = p.peer_id
+		if not Net.is_bot(pid):
+			continue
+		k += 1
+		if move and not seats.has(pid):
+			mode.respawn(p, L.at(SMOKE_SPOTS[(k * 3 + int(Time.get_ticks_msec() / 4000)) % SMOKE_SPOTS.size()]))
+		if randf() < 0.04:
+			var inp: Dictionary = game.inputs.get(pid, {}).duplicate()
+			inp["b"] = int(inp.get("b", 0)) | 8
+			game.inputs[pid] = inp
+		var w := wallet(pid)
+		if int(w.get("chips", 0)) < 200:
+			w["chips"] = 1000
+
+
 func tick(dt: float) -> void:
+	if SMOKE:
+		_smoke_tick(dt)
 	_callout_t = maxf(0.0, _callout_t - dt)
 	for p in mode.players():
 		var pid: int = p.peer_id
