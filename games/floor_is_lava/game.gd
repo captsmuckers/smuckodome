@@ -11,6 +11,25 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Furniture is plain props with a lava profile from KINDS: floaters get 9-point buoyancy (_float_tick:
 ##   8 hull corners + centre, so things tip and fall over by themselves), sinkers are frozen kinematic and
 ##   slide down into the lava (_sink_tick), burners burn while wet (prop health = flame size, then shatter).
+##   Stable on Jolt with heavy damping (lava_float: the sofa tips ~30 deg under three people and rights itself).
+## - Touching: first touch = HOT FOOT (pop up toward a dry perch, pants on fire, 1.5 s immunity), second =
+##   TOAST. Standing on burning wood or the lit stove counts too.
+## - Hanging is mode-side (_hang_tick): hold {grab} with your hands near a grip (hang_defs: fan blades,
+##   curtain ropes, pot-rack chains, the sliding shower curtain) and the server keeps your hands on a rope
+##   of length L with gravity on, so you swing; {move} pumps; let go to fling; 6 s grip. The fan switch by
+##   the living-room door spins it to HIGH and flings everyone off.
+## - Toasted players are LURKERS (_lurk_tick): own physics layer (they hit furniture, not people), {grab}
+##   drags a raft corner down, {slap} lobs a blob that shoves. SWAP (_try_swap): a lurker's hit within 3 s
+##   of a toast puts the lurker back up at the victim's last perch, pants on fire. Once per lurker per round.
+## - Events (_events_more): surges, burps, power cut (round 2/3), aftershock, the cat (round 1/2); room
+##   gimmicks (_room_events): stove burners, fridge door, washer spin, toilet burp, leaky tub.
+## - Bots: a perch graph (_bot_pick: hops <= 1.0 m up, <= 1.8 m gaps, 3 steps deep), they hang now and
+##   then, lurker bots drag the busiest raft. They're clumsier than people (rounds 20-40 s).
+## - Labs: lava_float, lava_touch, lava_hang, lava_match(_kitchen/_bath), lava_events, lava_scale. Not
+##   gated: --lab=lava_shot(_kitchen/_bath) pins the lava at 0.7 m with bots on perches, for screenshots.
+##   LAVA_DEBUG=1 prints bot positions and every hot-foot/toast.
+## - Unfinished / ideas: no level.png or screenshots yet (needs a display); no new sound files (uses steam,
+##   fire, poof, impact); no hang arm pose (needs a player.gd flag); no char tint on sinking furniture.
 
 const META := {
 	"id": "floor_is_lava",
@@ -1909,7 +1928,22 @@ func _eyes_tick() -> void:
 		_eyes[pid] = n
 
 
+var _embers: GPUParticles3D = null
+var _was_surge := false
+
+
 func _bubbles_tick(dt: float, r: int) -> void:
+	if _embers == null:
+		_embers = Fx.emitter({"amount": 40, "life": 2.6, "vel": [0.4, 1.2], "spread": 25.0, "grav": Vector3(0, 0.5, 0), "damp": 0.3,
+			"scale": [0.04, 0.08], "blend": "add", "box": Vector3(HX - 0.3, 0.05, HZ - 0.3),
+			"colors": [[0.0, Color(1, 0.85, 0.4, 0)], [0.15, Color(1, 0.7, 0.25, 1)], [0.7, Color(1, 0.35, 0.05, 0.8)], [1.0, Color(0.8, 0.15, 0, 0)]]})
+		add_child(_embers)
+	_embers.emitting = _cl_y > 0.005
+	_embers.global_position = _rc(r) + Vector3(0, _cl_y + 0.05, 0)
+	var surge: bool = _cl.get("s", false)
+	if surge and not _was_surge and Audio.i != null:
+		Audio.at("impact_heavy", _rc(r) + Vector3(0, _cl_y, 0), 1.6)   # the rumble before a surge
+	_was_surge = surge
 	if _cl_y <= 0.005:
 		return
 	_bub_t -= dt * (2.0 if _cl.get("s", false) else 1.0)
