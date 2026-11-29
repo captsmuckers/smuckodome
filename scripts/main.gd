@@ -11,6 +11,7 @@ extends Node
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s
+##   --fake-lag=MS,JITTER,LOSS%       play as if far from the server, e.g. 120,25,2 (scripts/fake_lag.gd)
 ## Server app with a window (dashboard, logs, settings, tray): --server-gui (built in to "SmuckoDome Server.exe")
 ## Room manager (the always-on server; see directory.gd):
 ##   --directory [--port=9960] [--rooms=9961-9979] [--max-rooms=19] [--idle-exit=300]
@@ -48,6 +49,8 @@ func _ready() -> void:
 	Net.short_rounds = opts.has("short")
 	Net.debug = opts.has("debug")
 	Net.lab = str(opts.get("lab", ""))
+	if opts.has("fake-lag"):   # --fake-lag=<ms>,<jitter_ms>,<loss_pct> (scripts/fake_lag.gd)
+		Net.fake_lag = Net.FakeLag.parse(str(opts["fake-lag"]))
 	var port := int(opts.get("port", Net.DEFAULT_PORT))
 	if opts.has("name"):
 		Net.local_name = str(opts["name"])
