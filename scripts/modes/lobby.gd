@@ -22,6 +22,7 @@ const VOTE_TIME := 5.0
 const VOTE_WINDOW := 30.0
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
+const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
 ## The toy yard (scripts/lobby/): layout, garage + toy rack, courts, throw games. Child nodes with the
@@ -186,6 +187,8 @@ func server_tick(dt: float) -> void:
 		_crown_lab(dt)
 	if Net.lab == "team_mix":
 		_team_mix_lab()
+	if Net.lab in ["vote_order", "vote_show"] and game.players_by_peer.has(1) and not _crown_m.has("vote_lab"):
+		_vote_order_lab()
 	if Net.lab == "crown_show" and not _crown_m.has("shown") and game.players_by_peer.has(1):
 		_crown_show()
 	if Net.lab == "fitting" and not _fitted:
@@ -262,6 +265,89 @@ func _team_mix_lab() -> void:
 	print("LAB team_mix %s" % JSON.stringify(m))
 	game.get_tree().quit()
 	Net.lab = ""
+
+
+## --lab=vote_order: the vote menu's VOTED row (scripts/ui/vote_menu.gd) with made-up votes: games with
+## votes move up there, most votes first, your own vote is marked, voters' names show on the card, and
+## a game whose votes go away goes back to its place in the grid. --lab=vote_show: the same votes, left
+## open for a screenshot.
+func _vote_order_lab() -> void:
+	_crown_m["vote_lab"] = true
+	var vm = game.hud._vote
+	var m := {}
+	var names := ["Ann", "Bob", "Cat", "Dan", "Eve"]
+	for k in names.size():
+		Net.players[901 + k] = {"name": names[k], "color": Net.PALETTE[(k + 1) % Net.PALETTE.size()], "seq": 100 + k}
+	var me := str(Net.players[1].name)
+	if Net.lab == "vote_show":   # real votes from real (dummy) players; the menu stays open
+		Net.players[906] = {"name": "Fay", "color": Net.PALETTE[7], "seq": 106}   # hasn't voted: no countdown yet
+		game.spawn_player(906)
+		for k in names.size():
+			game.spawn_player(901 + k)
+		for v in [[1, "kart"], [901, "kart"], [902, "elevator"], [903, "elevator"], [904, "elevator"], [905, "random:Teams"]]:
+			cast(v[0], v[1])
+		vm.my_vote = "kart"
+		if not OS.get_cmdline_user_args().has("--closed"):   # --closed: the HUD tally instead
+			vm.open()
+		return
+	var first := {"kart": [me, "Ann"], "elevator": ["Bob", "Cat", "Dan"], "random:Teams": ["Eve"]}
+	vm.open()
+	vm.show_votes(first, "4 / 6 voted")
+	var ids := func(g) -> Array:
+		var out: Array = []
+		for b in g.get_children():
+			for id in vm.cards:
+				if vm.cards[id].button == b:
+					out.append(id)
+		return out
+	m["voted_row"] = ids.call(vm._voted_grid)
+	m["kart_in_grid"] = ids.call(vm._grid).has("kart")
+	m["mine"] = vm.my_vote
+	m["mine_tag"] = vm.cards["kart"].mine.visible and not vm.cards["elevator"].mine.visible
+	m["elevator_count"] = vm.cards["elevator"].count.text
+	var chips: Array = []
+	for c in vm.cards["elevator"].voters.get_children():
+		if not c.is_queued_for_deletion():
+			chips.append(c.text)
+	m["elevator_voters"] = chips
+	m["tally"] = VoteMenu.tally_text(first)
+	var ok: bool = m.voted_row == ["elevator", "kart", "random:Teams"] and not m.kart_in_grid and m.mine == "kart" \
+		and m.mine_tag and m.elevator_count == "3" and chips == ["Bob", "Cat", "Dan"] and m.tally.begins_with("Elevator of Doom 3 · ")
+	# Kart overtakes, the elevator voters leave: kart first, the elevator goes home in the grid.
+	vm.show_votes({"kart": [me, "Ann", "Bob", "Cat"], "random:Teams": ["Eve"]}, "")
+	m["voted_row_2"] = ids.call(vm._voted_grid)
+	var grid: Array = ids.call(vm._grid)
+	var home := -1
+	var all := all_games()
+	for i in all.size():
+		if all[i][0] == "elevator":
+			home = i
+	m["elevator_home"] = [grid.find("elevator"), home]
+	ok = ok and m.voted_row_2 == ["kart", "random:Teams"] and grid.find("elevator") == home and vm.cards["elevator"].button.visible
+	# Nobody votes: the VOTED row hides, every game is back in order.
+	vm.show_votes({}, "")
+	grid = ids.call(vm._grid)
+	var order_ok := true
+	for i in all.size():
+		order_ok = order_ok and grid[i] == all[i][0]
+	m["back_in_order"] = order_ok
+	m["voted_hidden"] = not vm._voted_box.visible
+	ok = ok and order_ok and m.voted_hidden
+	# Search + filter
+	vm._set_filter("Teams")
+	vm._search.text = "tug"
+	vm._search.text_changed.emit("tug")
+	var vis: Array = []
+	for b in vm._grid.get_children():
+		if b.visible:
+			for id in vm.cards:
+				if vm.cards[id].button == b:
+					vis.append(id)
+	m["search_tug"] = vis
+	ok = ok and vis == ["tug"]
+	m["ok"] = ok
+	print("LAB vote_order %s" % JSON.stringify(m))
+	game.get_tree().quit()
 
 
 ## Labs: a finished round for the party ledger only (nobody's real Smuckbucks get paid).
@@ -681,6 +767,7 @@ func hud() -> Dictionary:
 		"timer": -1.0,
 		"lines": ["Press {vote} to vote for the next game",
 			"%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
+			VoteMenu.tally_text(by_game),   # "Elevator of Doom 3 · Cul-de-Sac Cup 2"
 			("Host: %s (can press Start now in the vote menu)" % Net.host_name()) if Net.host_name() != "" and total > 1 else ""],
 		"center": center,
 		"votes": by_game,
