@@ -55,6 +55,14 @@ func _ready() -> void:
 
 ## A mode's preferred starting view (distance, pitch, yaw) whenever a new mode loads.
 func reset_for(mode) -> void:
+	# A new mode starts on your own character: drop any fixed camera the last mode left behind
+	# (Neighbor Siege's gunner cam stayed on if the match ended mid-shot: a wide view of the lobby and
+	# controls mapped to the old yaw). --cam screenshots set it again every frame in game.gd.
+	override_xf = null
+	if close_cam != null and close_cam.current:
+		cam.current = true
+	extra_roll = 0.0
+	extra_fov = 0.0
 	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
 	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0
 	yaw = float(mode.get("cam_yaw")) if mode.get("cam_yaw") != null else 0.0
