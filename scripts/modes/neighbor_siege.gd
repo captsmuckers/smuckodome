@@ -1634,7 +1634,7 @@ func prompt_for(p) -> String:
 			return "{use} buy %s $%d" % [up["name"], up["cost"]]
 	var mf := _cl_flags(my_t)
 	if mf & 32:
-		return "{grab} grab a piece    carry to TOWER"
+		return "{grab} grab a piece"
 	if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), 2.4):
 		return "{use} BRACE" if mf & (1 << 28) else "BRACE recharging"
 	return ""
