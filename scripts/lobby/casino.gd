@@ -798,6 +798,8 @@ func prompt(p) -> String:
 	var sp := seat_prompt(p)
 	if sp != "":
 		return sp
+	if btn != null and str(btn.hover) != "":
+		return "="   # aiming at a machine button: its own crosshair label says "[E] Interact"; no "[LMB] grab <mug>"
 	var out: Array = []
 	var eq := false
 	for t in tables.values():
@@ -845,6 +847,7 @@ func _process(dt: float) -> void:
 	var inside := _viewer_inside()
 	_set_env(inside)
 	_hud_tick(inside)
+	_hints_tick(inside)
 	_cam_tick()
 	_card_t -= dt
 	if _card_t <= 0.0:
@@ -1083,6 +1086,75 @@ func _cam_release() -> void:
 	_cam_owned = false
 	cam_by = ""
 	_cam_key = ""
+
+
+## The tables' world hints ("<TABLE>: aim at a button, {use}..."): only the nearest table's, and only within
+## HINT_FULL..HINT_GONE metres of its buttons (the reach you press them from), fading out over that metre
+## (2026-11-29: they showed from across the room, HI-LO's over the KENO sign). Tables without buttons (the
+## stage) measure from the hint itself. Distances are from the camera's player, not the camera.
+const HINT_FULL := 3.0
+const HINT_GONE := 4.0
+var _btn_pos := {}             # tid -> [button positions] (static: the buttons never move)
+var hint_shown := ""           # (labs) the tid whose hint is showing ("" = none)
+
+
+func _hints_tick(inside: bool) -> void:
+	var pos := _viewer_pos()
+	var best := ""
+	var bd := HINT_GONE
+	if inside and pos != Vector3.INF:
+		for tid in tables:
+			var t = tables[tid]
+			if t._hints.is_empty():
+				continue
+			var d := _hint_dist(str(tid), t, pos)
+			if d < bd:
+				bd = d
+				best = str(tid)
+	hint_shown = best
+	for tid in tables:
+		var a := clampf((HINT_GONE - bd) / (HINT_GONE - HINT_FULL), 0.0, 1.0) if str(tid) == best else 0.0
+		for h in tables[tid]._hints:
+			var l = h[0]
+			if not is_instance_valid(l):
+				continue
+			(l as Label3D).visibility_range_end = 0.0   # (we fade it here instead of by camera distance)
+			l.visible = a > 0.0
+			l.modulate.a = a
+			l.outline_modulate.a = a
+
+
+func _hint_dist(tid: String, t, pos: Vector3) -> float:
+	if not _btn_pos.has(tid):
+		var pts: Array = []
+		for k in btn.all:
+			if str(btn.all[k].tid) == tid:
+				var bp: Vector3 = btn.pos_of(k)
+				if bp != Vector3.INF:
+					pts.append(bp)
+		if pts.is_empty():
+			for h in t._hints:
+				if is_instance_valid(h[0]):
+					var hp: Vector3 = (h[0] as Node3D).global_position
+					pts.append(Vector3(hp.x, pos.y, hp.z))   # (no buttons: across the floor to the sign)
+		if pts.is_empty():
+			return 1e9
+		_btn_pos[tid] = pts
+	var d := 1e9
+	for bp in _btn_pos[tid]:
+		d = minf(d, pos.distance_to(bp))
+	return d
+
+
+## Where the camera's player is (you, or whoever a spectator follows); INF = nobody.
+func _viewer_pos() -> Vector3:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	if game.rig != null and int(game.rig.watch_peer) != 0:
+		pid = int(game.rig.watch_peer)
+	var p = game.players_by_peer.get(pid)
+	if p != null and is_instance_valid(p):
+		return p.global_position
+	return game.cam.global_position if game.cam != null else Vector3.INF
 
 
 ## Is the camera's player (you, or whoever a spectator follows) in the casino?
