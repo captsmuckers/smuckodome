@@ -26,7 +26,8 @@ const META := {
 		"goal": "When the music stops, sit down. No seat, you're out. Last one sitting wins the round. Best of 3.",
 		"how": [
 			"Keep moving while the radio plays. When it cuts out, press {use} next to a chair.",
-			"Hold {grab} on a sitter and drag, or yank the chair away. {slap} back at whoever grabs you.",
+			"Hold {grab} on a sitter and drag, or yank the chair away. {slap} back at whoever grabs you; {jump} stands up.",
+			"Biscuit the dog steals chairs: {grab} him to make him drop it.",
 			"Out? Stay and ruin it: {grab}, {slap}, and hold {slap} to throw chairs over the fence.",
 		],
 		"tip": "The radio doesn't always mean it. Neither does Biscuit.",
@@ -1032,7 +1033,7 @@ func _process(_dt: float) -> void:
 
 func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
-		return "You're out: {grab} and {slap} the people still sitting. Hold {slap} to throw chairs over the fence."
+		return "OUT    {grab} grab    {slap} slap / throw"
 	var pos: Vector3 = player.global_position
 	var near_free = null
 	var near_occ = null
@@ -1048,7 +1049,7 @@ func prompt_for(player) -> String:
 		var sp: Vector3 = e.to_global(SEAT_LOCAL)
 		var occ := (int(e.net_flags) >> 8) == 1
 		if occ and pos.distance_to(sp) < 0.5:
-			return "=Seated! {slap} whoever grabs you. {jump} stands up."
+			return "={slap} slap    {jump} stand up"
 		if _flat(pos, sp) < SIT_R:
 			if occ:
 				near_occ = e
@@ -1059,15 +1060,15 @@ func prompt_for(player) -> String:
 	if near_free != null:
 		match _shown_radio:
 			1:
-				return "Wait for the music to stop..."
+				return ""
 			2:
-				return "{use} Sit? (it might be a trick)"
+				return "{use} sit?"
 			3:
 				return "{use} SIT!"
 	if near_occ != null and (_shown_radio == 2 or _shown_radio == 3):
-		return "Hold {grab} on them and drag, or {grab} the chair and yank it"
+		return "hold {grab} drag"
 	if dog_near:
-		return "{grab} Biscuit to make him drop it"
+		return "{grab} BISCUIT"
 	return ""
 
 
@@ -1090,7 +1091,7 @@ func round_lines() -> Array:
 			out.append("Out (heckling): " + ", ".join(PackedStringArray(outs)))
 	match stage:
 		"music":
-			out.append("♪ Keep moving...")
+			out.append("♪ MUSIC")
 		"hush", "fake":
 			out.append("...?")
 	return out

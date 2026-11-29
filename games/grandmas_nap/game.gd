@@ -35,7 +35,7 @@ const META := {
 	"card": {
 		"goal": "Kids: sneak cookies from the kitchen to the blanket fort. Grandma: catch them moving before the clock runs out.",
 		"how": [
-			"Grandma naps blind and hears creaks, sprints and crashes. {use} opens her eyes, {jump} fakes a snort, {slap} pokes with her cane.",
+			"Grandma naps blind and hears creaks, sprints and crashes. {use} opens her eyes, {jump} fakes a snort, {slap} pokes with her cane; the camera turns her.",
 			"Kids: hold {grab} at the jar and carry cookies home. When she stirs, FREEZE. Moving in her sight sends you to bed.",
 			"Creaky boards, the cat and anything you knock over wake her. Hide behind tall things. Or your cousin.",
 		],
@@ -1832,19 +1832,19 @@ func prompt_for(p) -> String:
 			if _cl_st(i) in ["stir", "look", "snort"]:
 				return "=FREEZE! Grandma's looking"
 	if (int(p.net_flags) & 2) and room_of(p.global_position) == "Bedroom":
-		return "=Grounded! Back to bed..."
+		return "=GROUNDED"
 	if int(p.net_flags) & 1:
 		var c = game.entities.get(int(p.net_flags) >> 8)
 		if c != null and is_instance_valid(c) and str(c.get("pname")) == "Cookie":
-			return "=Sneak it to the BLANKET FORT    {slap} Throw    {use} Eat it"
+			return "={slap} throw    {use} eat"
 		return ""
 	if _near(p, JAR, JAR_R):
-		return "=Hold {grab} to sneak a cookie"
+		return "=hold {grab} COOKIE"
 	for s in _cl.get("seat", []):
 		if _near(p, s, 2.6):
 			return "="
 	if _cl.get("ph", "") == "countdown" or float(_cl.get("el", 99.0)) < 6.0:
-		return "Sneak to the kitchen. Don't {sprint} near Grandma"
+		return ""
 	return ""
 
 
@@ -1854,13 +1854,13 @@ func drive_prompt_for(p) -> String:
 	if i < 0:
 		return ""
 	if _cl.get("ph", "") == "countdown":
-		return "You're %s. Listen for sneaky grandkids..." % ("GRANDMA" if i == 0 else "GRANDPA")
+		return "GRANDMA" if i == 0 else "GRANDPA"
 	var tl: float = (_cl.get("tl", []) as Array)[i]
 	match _cl_st(i):
-		"deep": return "Deep sleep... (%d)   {jump} Snort" % ceili(tl)
-		"nap": return "{use} Open your eyes   {jump} Fake snort   {slap} Cane   (turn with the camera)"
-		"stir", "look": return "Catch anyone who MOVES   {use} Close your eyes   {slap} Cane"
-	return "Dozing... (%d)   {slap} Cane" % ceili(tl)
+		"deep": return "asleep %d s    {jump} snort" % ceili(tl)
+		"nap": return "{use} open eyes    {jump} fake snort    {slap} cane"
+		"stir", "look": return "{use} close eyes    {slap} cane"
+	return "dozing %d s    {slap} cane" % ceili(tl)
 
 
 ## Grandma's eyelids: a dark screen with a ring of sound pings; side bands outside her cone when looking.

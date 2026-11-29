@@ -813,18 +813,18 @@ func prompt_for(p) -> String:
 	var hl := ceili(float(_cl.get("hl", 0.0)))
 	if its.has(pid):
 		if _cl.get("hide", false):
-			return "=Counting... %d   (no peeking)" % hl
-		return "Find them! {grab} a hider to tag. Watch for rustling leaves"
+			return "=counting %d" % hl
+		return ""   # the grab chip shows on a hider
 	if (_cl.get("f", []) as Array).has(pid):
-		return "You're found: help hunt! {grab} hiders to tag them"
+		return ""
 	if _cl.get("hide", false):
-		return "HIDE! %d s   Bushes, hedge, shed, tree house..." % hl
+		return "HIDE    %d s" % hl
 	var cov := cover_at(p.global_position)
 	if cov == "sheet":
-		return "=Hidden behind the sheets (your feet show). Stand still"
+		return "=HIDDEN (feet show)"
 	if cov != "":
-		return "=Hidden. Stand still: moving rustles" if leafy(cov) else "=Hidden in the shed. Shh"
-	return "=Out in the open! Get hidden. {sprint}ing near a seeker is loud"
+		return "=HIDDEN"
+	return "=IN THE OPEN"
 
 
 func _process(dt: float) -> void:

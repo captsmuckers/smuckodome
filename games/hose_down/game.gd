@@ -38,9 +38,9 @@ const META := {
 	"card": {
 		"goal": "Runners: cross the yard and ring the DOORBELL (enough of you, before time runs out). IT: hose them back to the gate.",
 		"how": [
-			"Runners: get to the porch and press {use} at the DOORBELL. Each of you only counts once.",
+			"Runners: get to the porch and press {use} at the DOORBELL. Each of you only counts once; rang it already? Be a decoy.",
 			"Water shoves you back and knocks you flat. Soaked through = back to the gate. Hide behind the hedge, shed and laundry, or carry a chair as a shield.",
-			"IT (on the roof): hold {slap} to HOSE where you look, {grab} lobs a WATER BALLOON over cover. Watch the pressure.",
+			"IT (on the roof): hold {slap} to HOSE where you look, {grab} lobs a WATER BALLOON over cover. Watch the pressure: empty = let go to refill.",
 		],
 		"tip": "The trampoline is the fastest way to the porch. It is also the most visible.",
 		"team": "1 vs All",
@@ -849,17 +849,17 @@ func prompt_for(p) -> String:
 		var h: Array = _cl.get("h", {}).get(pid, [])
 		if h.is_empty():
 			return ""
-		var pressure: String = "EMPTY (let go to refill)" if h[6] else "%d%%" % int(float(h[4]) * 100.0)
-		return "=ROOF | Hold {slap} HOSE where you look    {grab} WATER BALLOON %d/%d    Pressure %s" % [h[5], BAL_MAX, pressure]
+		var hose: String = "{slap} let go: refill" if h[6] else "{slap} hose %d%%" % int(float(h[4]) * 100.0)
+		return "=%s    {grab} balloon %d/%d" % [hose, h[5], BAL_MAX]
 	if its.is_empty():
 		return ""
 	var soak: float = float(_cl.get("s", {}).get(pid, 0.0))
-	var wet: String = ("   Soaked %d%%" % int(soak * 100.0)) if soak > 0.05 else ""
+	var wet: String = ("    soaked %d%%" % int(soak * 100.0)) if soak > 0.05 else ""
 	if _cl.get("r", []).has(pid):
-		return "You rang it! Now be a decoy: draw the water away from your friends." + wet
+		return wet.strip_edges()
 	if _flat(p.global_position, BELL) < RING_R + 0.3:
-		return "{use} RING THE DOORBELL!" + wet
-	return "Get to the DOORBELL on the porch (%d/%d rung)%s" % [_cl.get("r", []).size(), int(_cl.get("t", 2)), wet]
+		return "{use} RING" + wet
+	return wet.strip_edges()   # the rings count is in the corner HUD
 
 
 func _process(dt: float) -> void:
