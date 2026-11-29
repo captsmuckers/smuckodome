@@ -39,9 +39,13 @@ static func load_wallet(key: String) -> Dictionary:
 
 ## A wallet from saved / backed-up data, cleaned up.
 static func _from(d: Dictionary) -> Dictionary:
-	var w := {"coins": START_COINS, "owned": [], "outfit": {}, "earned": 0, "name": "", "rev": 0}
+	var w := {"coins": START_COINS, "owned": [], "outfit": {}, "earned": 0, "name": "", "rev": 0, "chips": 0, "chips_day": "", "pity_t": 0}
 	if not d.is_empty():
 		w.coins = int(d.get("coins", START_COINS))
+		# Casino chips (scripts/lobby/casino/chips.gd): play money, never converted to coins.
+		w.chips = maxi(0, int(d.get("chips", 0)))
+		w.chips_day = str(d.get("chips_day", ""))
+		w.pity_t = int(d.get("pity_t", 0))
 		w.earned = int(d.get("earned", 0))
 		w.name = str(d.get("name", ""))
 		w.rev = int(d.get("rev", 0))
@@ -85,6 +89,8 @@ static func earnings(pid: int, awarded: Array) -> int:
 static func buy(w: Dictionary, id: String) -> String:
 	if not Cosmetics.valid(id):
 		return "That's not in the shop."
+	if not w.owned.has(id) and Cosmetics.currency(id) == "chips":
+		return "That one's only at the casino prize counter."
 	if not w.owned.has(id):
 		var p := Cosmetics.price(id)
 		if int(w.coins) < p:
@@ -146,7 +152,8 @@ static func _hmac(text: String) -> String:
 ## The signed copy the player keeps. The exact signed text travels as a string, so nothing re-encodes it.
 static func signed_copy(key: String, w: Dictionary) -> Dictionary:
 	var data := JSON.stringify({"key": key, "rev": int(w.rev), "coins": int(w.coins), "owned": w.owned,
-		"outfit": w.outfit, "earned": int(w.get("earned", 0)), "name": str(w.get("name", ""))})
+		"outfit": w.outfit, "earned": int(w.get("earned", 0)), "name": str(w.get("name", "")),
+		"chips": int(w.get("chips", 0)), "chips_day": str(w.get("chips_day", "")), "pity_t": int(w.get("pity_t", 0))})
 	return {"server": server_id(), "data": data, "sig": _hmac(data)}
 
 
