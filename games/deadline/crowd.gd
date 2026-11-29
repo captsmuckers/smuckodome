@@ -282,13 +282,16 @@ func _pursue(d: Dictionary, dt: float) -> void:
 		return
 	if d.k == CEO:
 		mode.crowd_boss(d, tgt, td, dt)
+	# close (a couple of cells along the flow field, so not just behind a wall): straight at them
 	var dir := Vector2.ZERO
-	if td < 3.0:
+	var c := Floor.cell_at(d.x, d.z)
+	var fd: int = flow[c] if c >= 0 and c < flow.size() else (1 << 20)
+	if fd <= 2 and td < 3.0:
 		dir = (tp - p).normalized()
 	else:
 		dir = grid.downhill(flow, d.x, d.z)
-		if dir == Vector2.ZERO:
-			dir = (tp - p).normalized() if td < 6.0 else Vector2.ZERO
+		if dir == Vector2.ZERO and fd == 0:
+			dir = (tp - p).normalized()
 	if td < reach - 0.2:
 		dir = Vector2.ZERO   # personal space: don't stand inside the player
 	_move_grid(d, dir, spd, dt)
