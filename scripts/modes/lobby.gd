@@ -133,8 +133,8 @@ func build_static() -> void:
 func _hard_walls() -> void:
 	wall_in(Vector3(Yard.X0, -2.0, Yard.Z0), Vector3(Yard.X1, 0, Yard.Z1))
 	const CL = preload("res://scripts/lobby/casino/layout.gd")
-	var ch := Vector3(CL.HALF.x + 0.4, 0, CL.HALF.y + 0.4)
-	wall_in(CL.C - ch + Vector3(0, -2.0, 0), CL.C + ch)
+	var cb: AABB = CL.wall_box()   # (the main room and the Rec Room behind it)
+	wall_in(cb.position, cb.end)
 
 
 func server_start() -> void:
