@@ -1,7 +1,10 @@
 extends "res://scripts/lobby/casino/table.gd"
-## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the west wall (south of the slots). 5 floor pads, one per
-## symbol: stand on one and press {use} to bet 25 on it. Anyone can be the spinner: stand on the SPIN
-## spot and press {use}. Every spin is a standard one: the server picks a random speed, so nobody can aim
+## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the west wall (south of the slots), and in
+## front of it the STAND: a console of machine buttons (casino/buttons.gd). Type a bet on its keypad (10 to 250),
+## then press a segment button (2x, 4x, 6x, GRANDMA 12x, SMUCK 24x) to put that bet on it (press again for
+## more, up to 500 riding); anyone at the stand presses the big SPIN. A win pays the segment's multiple (2x
+## on 25 = 50 back), the same odds as before. The LED and the chips shown on each segment are yours; the
+## board over the wheel says what's happening. No floor pads, no screen text. Every spin is a standard one: the server picks a random speed, so nobody can aim
 ## it (owner's call 2026-11-29: no wind-up). The wheel is a 1D sim (angle, speed, constant friction) sent as one event
 ## {start angle, speed}; every client plays the same spin exactly, and the server already knows the
 ## segment it stops on.
@@ -19,7 +22,9 @@ const ORDER := [4, 0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 3, 0
 const FRICTION := 3.0         # rad/s^2
 const SPEED_MIN := 12.0       # rad/s: a 4 s spin...
 const SPEED_MAX := 15.0       # ...to a 5 s one
-const BET := 25
+const BET := 25               # the keypad's starting bet
+const MIN_BET := 10
+const MAX_BET := 250
 const SHOW := 4.0
 
 var layout: Array = []        # segment index for each of the 25 slots round the wheel
@@ -48,7 +53,9 @@ var _last_tick := 0
 
 func _init() -> void:
 	id = "spin"
-	steps = [BET]
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
 	limit = 500
 	layout = ORDER.duplicate()
 
@@ -76,48 +83,121 @@ static func stop_angle(a0: float, w0: float) -> float:
 	return a0 + w0 * w0 / (2.0 * FRICTION)
 
 
-## The wheel faces east (+X) from the west wall; the pads run along it, the SPIN spot is past the last one.
+## The wheel faces east (+X) from the west wall; the STAND (its console of buttons) is in front of it.
 const OUT := 1.0              # +1: the wheel faces +X
+const STAND_DX := 2.3         # the stand's console, out from the wheel
+const TILT := 30.0
+const DESK_W := 1.7
+const DESK_DEPTH := 0.5
 
-static func pad_pos(i: int) -> Vector3:
-	return L.at(Vector3(L.SPIN.x + OUT * 2.0, 0, L.SPIN.z - 0.4 * (SEGS.size() - 1) + i * 0.8))
-
-
-static func spin_spot() -> Vector3:
-	return L.at(Vector3(L.SPIN.x + OUT * 0.65, 0, L.SPIN.z + 2.3))
-
-
-func pad_at(pos: Vector3) -> int:
-	for i in SEGS.size():
-		var d := pos - pad_pos(i)
-		if absf(d.x) < 0.55 and absf(d.z) < 0.4 and d.y < 2.0:
-			return i
-	return -1
+var kp                        # the stand's keypad (every peer)
+var _riding_l: Array = []     # client: my chips on each segment (a label by each button)
 
 
-static func on_spot(pos: Vector3) -> bool:
-	var d := pos - spin_spot()
-	return absf(d.x) < 0.6 and absf(d.z) < 0.6 and d.y < 2.0
+## The stand's console top (centre), world space.
+static func stand_pos() -> Vector3:
+	return L.at(Vector3(L.SPIN.x + OUT * STAND_DX, 0.95, L.SPIN.z))
+
+
+## Standing in front of the stand (where you play from).
+static func at_stand(pos: Vector3) -> bool:
+	var d := pos - stand_pos()
+	return d.x * OUT > 0.35 and d.x * OUT < 1.6 and absf(d.z) < DESK_W * 0.5 + 0.3 and d.y < 1.2
+
+
+static func desk_n() -> Vector3:
+	return Vector3(OUT * sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)), 0)
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player
+	return Vector3(OUT * cos(deg_to_rad(TILT)), -sin(deg_to_rad(TILT)), 0)
+
+
+## A point on the console (u toward the player, z across: +Z is the player's left), world space.
+static func on_desk(u: float, z: float) -> Vector3:
+	return stand_pos() + desk_d() * u + Vector3(0, 0, z * OUT)
+
+
+const SEG_Z := [0.07, -0.105, -0.28, -0.455, -0.63]
+
+
+func _stand() -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(0, 0, -OUT)
+	var c := stand_pos()
+	Build.collider(self, Vector3(0.45, 0.8, DESK_W), c + Vector3(-OUT * 0.05, -0.55, 0))
+	kp = Keypad.new(btn, self, "", MIN_BET, MAX_BET, BET)
+	kp.build_keys(self, on_desk(-0.138, 0.75) + n * 0.002, across, d, n, 0.08, 0.092)
+	kp.build_led(self, on_desk(-0.07, 0.42) + n * 0.001, -d, n, 0.17, 0.2)
+	kp.build_presets(self, on_desk(-0.138, 0.25), across, d, n, 0.08, 0.092)
+	for k in SEGS.size():
+		var sg: Array = SEGS[k]
+		btn.add(self, "seg%d" % k, self, Buttons.face(on_desk(-0.075, SEG_Z[k]), n, -d), {"glyph": "%dx" % int(sg[1]),
+			"label": "BET ON %s" % (sg[0] if str(sg[0]).length() > 3 else "%dx" % int(sg[1])), "color": sg[3], "size": Vector3(0.15, 0.045, 0.15), "glyph_h": 0.06})
+	btn.add(self, "spin", self, Buttons.face(on_desk(0.13, -0.28), n, -d), {"glyph": "SPIN", "label": "SPIN BUTTON",
+		"color": Color(0.35, 0.9, 0.25), "size": Vector3(0.72, 0.06, 0.14), "glyph_h": 0.08})
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(DESK_W, 0.05, DESK_DEPTH)
+	top.mesh = bm
+	top.material_override = Build.mat(L.PANEL.lightened(0.1))
+	top.transform = Buttons.face(c - n * 0.025, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(DESK_W + 0.02, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_desk(DESK_DEPTH * 0.5, 0.0) - n * 0.012, n, -d)
+	add_child(trim)
+	Build.box(self, Vector3(0.42, 0.78, DESK_W - 0.04), c + Vector3(-OUT * 0.04, -0.56, 0), L.PANEL, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.44, 0.04, DESK_W), c + Vector3(-OUT * 0.04, -0.93, 0), L.BRASS, Vector3.ZERO, false)
+	# the segment names over their buttons, and my chips on each one under them
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	for k in SEGS.size():
+		var sg: Array = SEGS[k]
+		var nm := Label3D.new()
+		nm.text = str(sg[0]) if str(sg[0]).length() > 3 else "pays %dx" % int(sg[1])
+		nm.font_size = 40
+		nm.pixel_size = 0.028 / 40.0
+		nm.modulate = (sg[3] as Color).lightened(0.35)
+		nm.outline_size = 6
+		nm.outline_modulate = Color(0.1, 0.05, 0.03)
+		nm.double_sided = false
+		nm.transform = Buttons.face(on_desk(-0.212, SEG_Z[k]) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+		add_child(nm)
+		var rl := Label3D.new()
+		rl.font_size = 40
+		rl.pixel_size = 0.026 / 40.0
+		rl.modulate = Color(1, 0.9, 0.45)
+		rl.outline_size = 6
+		rl.outline_modulate = Color(0.1, 0.05, 0.03)
+		rl.double_sided = false
+		rl.transform = Buttons.face(on_desk(0.017, SEG_Z[k]) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+		add_child(rl)
+		_riding_l.append(rl)
+	var head := Label3D.new()
+	head.text = "TYPE A BET, PICK A SEGMENT, SPIN"
+	head.font_size = 40
+	head.pixel_size = 0.03 / 40.0
+	head.modulate = Color(1, 0.95, 0.75)
+	head.outline_size = 6
+	head.outline_modulate = Color(0.1, 0.05, 0.03)
+	head.double_sided = false
+	head.transform = Buttons.face(on_desk(-0.235, 0.42) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+	add_child(head)
 
 
 func build() -> void:
-	for i in SEGS.size():
-		var s: Array = SEGS[i]
-		Build.box(self, Vector3(1.0, 0.02, 0.72), pad_pos(i) + Vector3(0, 0.012, 0), (s[3] as Color).darkened(0.1 if i == 0 else 0.3), Vector3.ZERO, false)
-		# (text runs along the pad's 0.72 m side, reading towards the wheel)
-		var ink := Color(0.22, 0.13, 0.08) if i == 0 else Color(1, 1, 0.95)
-		if str(s[0]).length() > 3:
-			Build.paint(self, str(s[0]), pad_pos(i) + Vector3(-OUT * 0.3, 0.025, 0), 13, ink, OUT * 90.0)
-		Build.paint(self, "%dx" % int(s[1]), pad_pos(i) + Vector3(-OUT * 0.04, 0.025, 0), 28, ink, OUT * 90.0)
-		Build.paint(self, "pays %d" % win_of(i, BET), pad_pos(i) + Vector3(OUT * 0.3, 0.025, 0), 11, ink if i == 0 else Color(1, 0.95, 0.7), OUT * 90.0)
-	Build.box(self, Vector3(1.0, 0.02, 1.0), spin_spot() + Vector3(0, 0.012, 0), Color(0.85, 0.65, 0.2), Vector3.ZERO, false)
-	Build.paint(self, "SPIN", spin_spot() + Vector3(0, 0.025, 0), 50, Color(0.2, 0.1, 0.05), OUT * 90.0)
+	_stand()
 	if not Net.dedicated:
 		# (the placeholder is built facing -X; turned round to face the room)
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
 		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(L.SPIN.x + OUT * 0.8, L.SPIN.y + L.SPIN_R + 0.6, L.SPIN.z)), 7.0)   # (over the wheel, not in your face)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -204,7 +284,7 @@ func betting_open() -> bool:
 
 
 func in_range(p) -> bool:
-	return pad_at(p.global_position) >= 0
+	return p.global_position.distance_to(stand_pos()) <= Buttons.REACH + 0.3
 
 
 func legal(kind: String) -> bool:
@@ -214,7 +294,7 @@ func legal(kind: String) -> bool:
 func on_bet(pid: int, kind: String, amount: int) -> void:
 	bets.append({"pid": pid, "seg": int(kind), "amt": amount})
 	_dirty = true
-	sfx("tick", pad_pos(int(kind)), 0.7, 1.1)
+	sfx("clink", stand_pos(), 0.7, 1.1)
 
 
 ## Server: a standard spin at a random speed.
@@ -236,19 +316,36 @@ func spin(pid: int) -> void:
 		p.knock(1.5)
 
 
-func tick(dt: float) -> void:
-	for p in inside_players():
-		var pid: int = p.peer_id
-		var pr := pressed(pid)
+## Machine buttons: the keypad's keys, "seg0".."seg4" (put my bet on that segment), "spin".
+func button_enabled(_pid: int, bid: String) -> bool:
+	if bid == "spin" or bid.begins_with("seg"):
+		return phase == "bets"
+	return true
+
+
+func on_button(pid: int, bid: String) -> void:
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+	elif bid == "spin":
 		if phase == "bets":
-			var i := pad_at(p.global_position)
-			if i >= 0 and (pr & 8) and p.grab_target == null:
-				var err: String = casino.try_bet(pid, id, str(i), BET)
-				if err == "balance":
-					note(pid, "Not enough chips", false)
-					casino.pity_check(pid)
-			if on_spot(p.global_position) and p.grab_target == null and (pr & 8) and phase == "bets":
-				spin(pid)
+			spin(pid)
+	elif bid.begins_with("seg"):
+		var k := int(bid.substr(3))
+		if not kp.ok(pid, chips(pid)):
+			kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET else "BET %d-%d" % [MIN_BET, MAX_BET])
+			if kp.value(pid) > chips(pid):
+				casino.pity_check(pid)
+			return
+		var err: String = casino.try_bet(pid, id, str(k), kp.value(pid))
+		kp.used(pid)
+		if err == "limit":
+			kp.flash(pid, "LIMIT %d A SPIN" % limit)
+		elif err == "balance":
+			kp.flash(pid, "NOT ENOUGH CHIPS")
+			casino.pity_check(pid)
+
+
+func tick(dt: float) -> void:
 	if phase == "spin":
 		timer -= dt
 		if timer <= 0.0:
@@ -278,7 +375,7 @@ func _resolve() -> void:
 		if win:
 			won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
 	for pid in won:
-		note(pid, "THE BIG SPIN: %s!  It pays %s chips" % [s[0], Chips.fmt(int(won[pid]))], true)
+		kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 3.5)
 		if int(s[1]) >= 12:
 			callout("%s hit %s on the Big Spin!" % [mode.pname_of(pid), s[0]])
 	bets.clear()
@@ -287,7 +384,7 @@ func _resolve() -> void:
 		game.announce("GRANDMA! She buys everyone at the wheel a drink")
 		if casino.bar != null:
 			for p in inside_players():
-				if p.global_position.distance_to(L.at(L.SPIN)) < 6.0:
+				if p.global_position.distance_to(stand_pos()) < 4.0:
 					casino.bar._queue.append([p.peer_id, 0])
 	sfx("cash", L.at(L.SPIN), 1.0, 1.0)
 	_dirty = true
@@ -325,6 +422,15 @@ func _state() -> Dictionary:
 
 func on_join(pid: int) -> void:
 	to_peer(pid, "_c_state", [_state()])
+
+
+## My own chips on each segment (casino.me "spin_mine"), for the labels by the segment buttons.
+func my_state(p) -> Dictionary:
+	var mine := {}
+	for b in bets:
+		if int(b.pid) == p.peer_id:
+			mine[int(b.seg)] = int(mine.get(int(b.seg), 0)) + int(b.amt)
+	return {"spin_mine": mine}
 
 
 # ------------------------------------------------------------------ client
@@ -374,44 +480,35 @@ func _process(dt: float) -> void:
 		if not on.is_empty() and ph != "show":
 			txt += "\n" + "   ".join(PackedStringArray(on))
 		_board.text = txt
+	var mine: Dictionary = casino.me.get("spin_mine", {})
+	for k in _riding_l.size():
+		var v := int(mine.get(k, 0))
+		(_riding_l[k] as Label3D).text = Chips.fmt(v) if v > 0 else ""
 
-
-## The camera: while the wheel spins (and the result shows), anyone at the pads or the SPIN spot watches it
-## face on; the orbit camera comes back when betting opens again or you walk away.
+## The camera: while the wheel spins (and the result shows), anyone near the stand watches it face on; between
+## spins, after your first press at the stand, the camera is at your eyes in front of the console (you aim at
+## its buttons). Walking away gives the orbit camera back.
 func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
-	if ph == "bets" or (p.global_position * Vector3(1, 0, 1)).distance_to(L.at(L.SPIN) * Vector3(1, 0, 1)) > 5.5:
-		return null
 	var w := L.at(L.SPIN)
-	return Transform3D(Basis(), w + Vector3(OUT * 5.4, 0.5, 0.3)).looking_at(w + Vector3(0, -0.1, 0), Vector3.UP)
+	if ph != "bets" and (p.global_position * Vector3(1, 0, 1)).distance_to(stand_pos() * Vector3(1, 0, 1)) < 4.0:
+		return Transform3D(Basis(), w + Vector3(OUT * 6.4, 0.5, 0.3)).looking_at(w + Vector3(0, -0.1, 0), Vector3.UP)
+	if not btn.engaged(id):
+		return null
+	var c := stand_pos()
+	return {"xf": Transform3D(Basis(), c + Vector3(OUT * 1.35, 0.85, 0)).looking_at(c + Vector3(-OUT * 0.9, 0.55, 0), Vector3.UP), "key": "stand"}
 
 
-func panel(p) -> Dictionary:
-	if held_by(p) != null:
-		return {}
-	var i := pad_at(p.global_position)
-	var spot := on_spot(p.global_position)
-	if i < 0 and not spot:
-		return {}
-	var ph := str(cs.get("ph", "bets"))
-	var card := {"title": "THE BIG SPIN", "how": "Bet on a pad, then anyone on SPIN spins. Where the flapper stops pays: 2x 4x 6x, GRANDMA 12x, SMUCK 24x.",
-		"bet": "%d a bet    riding %d" % [BET, riding()]}
-	if ph != "bets":
-		card.keys = "The wheel is spinning..."
-		card.hot = true
-	elif i >= 0:
-		card.keys = "{use} bet %d on %s (a win pays %d)" % [BET, SEGS[i][0], win_of(i, BET)]
-	else:
-		card.keys = "{use} SPIN THE WHEEL"
-	return card
+func button_lit(bid: String) -> bool:
+	if bid == "spin" or bid.begins_with("seg"):
+		return str(cs.get("ph", "bets")) == "bets"
+	return true
 
 
-func prompt(p) -> String:
-	if held_by(p) != null:
-		return ""
-	var i := pad_at(p.global_position)
-	if i >= 0:
-		return "{use} bet %d on %s (a win pays %d)" % [BET, SEGS[i][0], win_of(i, BET)] if str(cs.get("ph", "bets")) == "bets" else "The wheel is spinning"
-	if on_spot(p.global_position):
-		return "{use} SPIN THE WHEEL" if str(cs.get("ph", "bets")) == "bets" else ""
+## (No card, no prompt line: the stand, its LED and the board over the wheel say it all.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
 	return ""

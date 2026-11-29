@@ -1001,14 +1001,13 @@ func _casino_games() -> void:
 	if at(0.3):
 		w.chips = 1000
 		w.earned = 10
-		mode.respawn(me, W.pad_pos(0) + Vector3(0, 1.0, 0))   # the 1x pad
-	elif t > 0.5 and t < 0.55:
-		press(8)
+		mode.respawn(me, W.stand_pos() + Vector3(1.2, 0.1, 0))   # at the stand
+	elif at(0.52):
+		m["spin_bet_press"] = bp("spin", "seg0")   # the keypad starts at 25: 25 on 2x
 	elif at(0.7):
 		m["spin_bet"] = casino.held_on("spin", 1)
-		mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
-	elif t > 1.0 and t < 1.02:
-		press(8)   # spin
+	elif at(1.01):
+		m["spin_press"] = bp("spin", "spin")
 	elif at(1.7):
 		m["spinning"] = W.phase
 		m["spin_speed"] = W.spin_speed
@@ -1042,7 +1041,7 @@ func _casino_games() -> void:
 		var want := 1000 - 25 + (25 * (int(D.odds[first]) + 1) if first == 2 else 0)
 		m["derby_paid_right"] = casino.chips_of(1) == want
 		m["derby_winner"] = first
-		var ok: bool = m.spin_bet == 25 and m.spinning == "spin" and m.spin_speed > 4.0 and m.spin_done and m.spin_paid_right \
+		var ok: bool = m.spin_bet_press == "" and m.spin_press == "" and m.spin_bet == 25 and m.spinning == "spin" and m.spin_speed > 4.0 and m.spin_done and m.spin_paid_right \
 			and m.spin_matches_sim and m.derby_bet == 25 and m.racing == "race" and m.meddled >= 1 and m.derby_done and m.derby_paid_right
 		var rt: Dictionary = D.lab_rtp(20000)
 		m["derby_rtp"] = rt
@@ -1222,17 +1221,22 @@ func _casino_camera() -> void:
 		"spin":
 			var W = T.spin
 			if tt < 0.02:
-				mode.respawn(me, W.pad_pos(1) + Vector3(0, 1.0, 0))
+				mode.respawn(me, W.stand_pos() + Vector3(1.2, 0.1, 0))
 			elif tt > 0.3 and tt < 0.32:
-				press(8)   # bet
+				bp("spin", "seg1")   # bet: the camera comes to the stand (and you still aim)
 			elif tt > 0.4 and tt < 0.42:
 				m["spin_cam_while_betting"] = _cm_cam()
-				mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
+				m["spin_cam_free"] = game.rig.override_look
 			elif tt > 0.7 and tt < 0.72:
-				press(8)   # spin
+				bp("spin", "spin")
 			elif tt > 1.5 and tt < 1.52:
 				rec.call(true)
-			elif tt > 2.0 and W.phase == "bets":
+				m["spin_cam_watch"] = not game.rig.override_look   # (while it spins: a fixed view of the wheel)
+			elif tt > 2.0 and W.phase == "bets" and not _cm.has("away"):
+				_cm["away"] = true
+				mode.respawn(me, away)
+			elif _cm.has("away") and tt > 2.6:
+				_cm.erase("away")
 				rec.call(false)
 				_cm_go("derby")
 			elif tt > 15.0:
@@ -1301,7 +1305,7 @@ func _casino_camera() -> void:
 					var r: Array = cams.get(k, ["", "x"])
 					r = [str(r[0]), str(r[1])]
 					ok = ok and r[0] == k and r[1] == ""
-				_report(ok and m.spin_cam_while_betting == "" and m.roulette_still_spinning and m.craps_read
+				_report(ok and m.spin_cam_while_betting == "spin" and m.spin_cam_free and m.spin_cam_watch and m.roulette_still_spinning and m.craps_read
 					and m.shot_before == "pachinko" and m.shot_cam_by == "" and m.shot_after == "pachinko" and m.released)
 
 
@@ -1326,8 +1330,7 @@ func _casino_ui() -> void:
 			["roulette", L.at(Vector3(-0.5, 1.0, 1.5))],
 			["craps", L.at(Vector3(L.PIT.x, 1.0, T.craps.pit_lo().z - 0.65))],
 			["craps", T.craps.shooter_spot() + Vector3(0, 1.0, 0)],
-			["spin", T.spin.pad_pos(2) + Vector3(0, 1.0, 0)],
-			["spin", T.spin.spin_spot() + Vector3(0, 1.0, 0)],
+			["", T.spin.stand_pos() + Vector3(1.2, 0.1, 0)],
 			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
 			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
 			["blackjack", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
@@ -1449,8 +1452,7 @@ func _zones_at(pos: Vector3) -> Array:
 	var out: Array = []
 	if T.slots.near_machine(pos) >= 0: out.append("slots")
 	if T.pachinko.cab_at(pos) >= 0: out.append("pachinko")
-	if T.spin.pad_at(pos) >= 0: out.append("spin_pad")
-	if T.spin.on_spot(pos): out.append("spin_spot")
+	if T.spin.at_stand(pos): out.append("spin")
 	var d := pos - L.C
 	if T.roulette.square_at(d.x, d.z) != "": out.append("roulette")
 	if T.craps.pad_at(pos) != "": out.append("craps_pad")
@@ -1494,7 +1496,7 @@ func _casino_layout() -> void:
 	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
 	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
 	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.pad_pos() * Vector3(1, 0, 1))
-	var every := ["slots", "pachinko", "spin_pad", "spin_spot", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
+	var every := ["slots", "pachinko", "spin", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
 	var all_there := true
 	var clear := true
 	for k in every:
@@ -1939,26 +1941,27 @@ func _casino_pay() -> void:
 				_pay_got("roulette", 1000 - 50 + 25 * 18 + 25 * 2)
 				mode.respawn(_y, L.at(Vector3(-2.0, 1.0, 4.4)))   # (out of the way)
 				_pay_stage("spin")
-		"spin":   # a chip on every pad (one of them has to win), then {use} on the SPIN spot
+		"spin":   # 25 on every segment (one of them has to win) from the stand's buttons, then its SPIN
 			if tt < 0.02 and int(_pay.i) == 0:
 				w.chips = 1000
+				mode.respawn(me, W.stand_pos() + Vector3(1.2, 0.1, 0))
 			var i := int(_pay.i)
 			var pads: int = W.SEGS.size()
 			if i < pads:
-				if tt < 0.05:
-					mode.respawn(me, W.pad_pos(i) + Vector3(0, 1.0, 0))
-				elif tt > 0.3 and tt < 0.32:
-					press(8)
+				if tt > 0.3 and tt < 0.32:
+					if i == 0:
+						for b in ["kC", "k2", "k5"]:
+							bp("spin", b)
+					bp("spin", "seg%d" % i)
 				elif tt > 0.45:
 					_pay.i = i + 1
 					_pay.t = 0.03
 			elif i == pads:
 				m["spin_held"] = casino.held_on("spin", 1)
-				mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
 				_pay.i = i + 1
 				_pay.t = 0.03
 			elif i == pads + 1 and tt > 0.3:
-				press(8)   # spin
+				bp("spin", "spin")
 				_pay.i = i + 1
 				_pay["released"] = tt
 			elif i == pads + 2 and not m.has("spin_phase"):
