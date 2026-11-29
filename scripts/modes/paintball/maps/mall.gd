@@ -52,6 +52,9 @@ func _init() -> void:
 		for c in _cars(s):
 			var along_x: bool = absf(sin(deg_to_rad(float(c[1])))) > 0.5
 			add_cover(c[0], Vector3(4.2, 1.4, 1.9) if along_x else Vector3(1.9, 1.4, 4.2), 0.65)
+			if along_x:   # the row is a wall along z: hide past either end of a car, facing up the lot
+				for e in [-1.0, 1.0]:
+					cover.append([c[0] + Vector3(e * 2.8, 0, 0), c[0] + Vector3(e * 1.6, 0, 0)])
 		for cr in CORRALS:
 			add_cover(Vector3(s * cr.x, 0, cr.z), Vector3(1.2, 1.1, 3.4))
 		for z in [-16.0, -11.0]:
@@ -135,6 +138,7 @@ func build(m) -> void:
 				Build.box(m, Vector3(0.72, 0.04, 0.04), c + Vector3(0, 0.95, tz - 0.38), Color(0.75, 0.15, 0.15), Vector3.ZERO, false)
 			var lb := Build.label(m, "CARTS", c + Vector3(0, 1.4, 1.75), 30, Color(1, 1, 1), false)
 			lb.outline_size = 8
+			lb.double_sided = false
 		# light poles (thin colliders, a lamp head)
 		for lp in POLES:
 			var c := Vector3(s * lp.x, 0, lp.z)
@@ -233,6 +237,7 @@ func _storefront(m) -> void:
 		Build.box(m, Vector3(w - 0.6, 1.4, 0.3), Vector3(x, 7.0, z + 0.15), shops[i][1], Vector3.ZERO, false)
 		var lb := Build.label(m, shops[i][0], Vector3(x, 7.0, z + 0.32), 110 if "\n" not in shops[i][0] else 72, Color(1, 1, 0.95), false)
 		lb.outline_size = 16
+		lb.double_sided = false
 		Build.box(m, Vector3(0.4, 6.0, 0.4), Vector3(x + w * 0.5, 3.0, z + 0.1), STUCCO.darkened(0.1), Vector3.ZERO, false)
 	# awning over the walkway
 	Build.box(m, Vector3(76, 0.2, 3.2), Vector3(0, 5.6, z + 1.4), Color(0.75, 0.35, 0.3), Vector3(-8, 0, 0), false)
@@ -253,5 +258,6 @@ func _bus_shelter(m) -> void:
 	var lb := Build.label(m, "BUS 9\nEVERY\nSO OFTEN", c + Vector3(1.6, 1.6, 0.69), 22, Color(0.15, 0.15, 0.2), false)
 	lb.rotation_degrees.y = 180.0
 	lb.outline_size = 0
+	lb.double_sided = false
 	Build.box(m, Vector3(2.8, 0.04, 1.2), c + Vector3(0, 0.02, -1.6), Color(0.95, 0.8, 0.2, 0.9), Vector3.ZERO, false)
 	Build.paint(m, "BUS", c + Vector3(0, 0.05, -1.6), 70, Color(0.2, 0.2, 0.2, 0.85), 180.0)

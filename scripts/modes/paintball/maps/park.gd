@@ -124,6 +124,7 @@ func build(m) -> void:
 		var lb := Build.label(m, "PINECONE PARK", Vector3(s * 32.2, 3.9, 0), 64, Color(1, 0.92, 0.6), false)
 		lb.rotation_degrees.y = -90.0 * s
 		lb.outline_size = 12
+		lb.double_sided = false
 	Build.board(m, "PINECONE\nPARK", Vector3(0, 0, -21.2), 0.0, 40)
 	for t in 2:
 		Kit.base(m, self, t, Vector2(4.0, 7.5))
@@ -210,7 +211,7 @@ func _tower(m, s: float) -> void:
 	Build.box(m, Vector3(3.0, 0.2, 3.0), c + Vector3(0, y - 0.1, 0), WOOD)
 	for dx in [-1.4, 1.4]:
 		for dz in [-1.4, 1.4]:
-			Build.box(m, Vector3(0.22, y + 1.6, 0.22), c + Vector3(dx, (y + 1.6) * 0.5, dz), PLAY[2])
+			Build.box(m, Vector3(0.22, y + 2.5, 0.22), c + Vector3(dx, (y + 2.5) * 0.5, dz), PLAY[2])
 	# rails: inner side (toward the centre, -s) solid, the +z side solid, gaps for the stairs (-z) and the slide (+s)
 	Build.box(m, Vector3(0.12, 1.0, 2.8), c + Vector3(-s * 1.45, y + 0.5, 0), col)
 	Build.box(m, Vector3(2.8, 1.0, 0.12), c + Vector3(0, y + 0.5, 1.45), col)
@@ -219,12 +220,12 @@ func _tower(m, s: float) -> void:
 	Build.box(m, Vector3(0.12, 1.0, 0.8), c + Vector3(s * 1.45, y + 0.5, 1.0), col)
 	Build.box(m, Vector3(0.12, 1.0, 0.8), c + Vector3(s * 1.45, y + 0.5, -1.0), col)
 	# a pointy roof
-	Build.box(m, Vector3(3.4, 0.15, 3.4), c + Vector3(0, y + 1.7, 0), PLAY[1])
-	Build.cyl(m, 1.2, 0.5, c + Vector3(0, y + 2.0, 0), PLAY[1], Vector3.ZERO, false)
+	Build.box(m, Vector3(3.4, 0.15, 3.4), c + Vector3(0, y + 2.6, 0), PLAY[1])
+	Build.cyl(m, 1.2, 0.5, c + Vector3(0, y + 2.9, 0), PLAY[1], Vector3.ZERO, false)
 	# stairs up from -z
 	Kit.stairs(m, c + Vector3(0, 0, -6.6), c + Vector3(0, y, -1.5), 1.6, col.darkened(0.2))
 	for k in [-0.85, 0.85]:
-		Build.box(m, Vector3(0.08, 0.8, 5.3), c + Vector3(k, y * 0.5 + 0.6, -4.05), PLAY[2], Vector3(-rad_to_deg(atan2(y, 5.1)), 0, 0), false)
+		Build.box(m, Vector3(0.08, 0.1, 5.6), c + Vector3(k, y * 0.5 + 0.95, -4.05), PLAY[2], Vector3(-rad_to_deg(atan2(y, 5.1)), 0, 0), false)
 	# slide down the outside (+s): slippery, steep
 	var sl := Build.ramp(m, 1.0, 4.2, y, c + Vector3(s * 3.6, y * 0.5 - 0.05, 0), -90.0 * s + 180.0, PLAY[1])
 	sl.set_meta("slippery", true)

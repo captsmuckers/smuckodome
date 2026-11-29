@@ -163,14 +163,16 @@ static func _match(m, dt: float) -> void:
 		m.lab_report()
 
 
-## Stuck: a living bot that wants to move but stays within 1.5 m of the same spot. Keeps the longest.
+## Stuck: a living bot that wants to go somewhere (no enemy in sight: strafing in a firefight doesn't
+## count) but stays within 1.5 m of the same spot. Keeps the longest.
 static func _track_stuck(m, L: Dictionary, p, inp: Dictionary) -> void:
 	if not L.has("_trk"):
 		L["_trk"] = {}
 	var trk: Dictionary = L["_trk"]
 	var pos: Vector3 = p.global_position
 	var e: Array = trk.get(p.peer_id, [pos, m._clock])
-	var wants: bool = (inp.m as Vector2).length() > 0.5 and not m.out.get(p.peer_id, false) and m._pause <= 0.0
+	var fighting: bool = float(m.bot_mem.get(p.peer_id, {}).get("seen", 0.0)) > 0.0
+	var wants: bool = (inp.m as Vector2).length() > 0.5 and not fighting and not m.out.get(p.peer_id, false) and m._pause <= 0.0
 	if not wants or pos.distance_to(e[0]) > 1.5:
 		e = [pos, m._clock]
 	else:

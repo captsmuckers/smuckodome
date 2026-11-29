@@ -151,6 +151,7 @@ func build(m) -> void:
 		var lb := Build.label(m, "SMUCKO MOVERS", VAN[0] + Vector3(k * 1.33, 2.0, 1.2), 44, Color(1, 0.95, 0.6), false)
 		lb.rotation_degrees.y = 90.0 * k
 		lb.outline_size = 10
+		lb.double_sided = false
 	for s in [-1.0, 1.0]:
 		Kit.car(m, Vector3(s * 3.3, 0, 8.0), 0.0, "car/sedan" if s < 0 else "car/suv", mm)
 		Kit.car(m, Vector3(s * 11.5, 0, -10.0), 90.0, "car/hatchback-sports", mm)
@@ -271,6 +272,7 @@ func _treehouse(m, s: float, mm) -> void:
 	var lb := Build.label(m, "NO GROWNUPS", c + Vector3(-s * 1.64, y + 0.6, 0), 30, Color(1, 0.95, 0.85), false)
 	lb.rotation_degrees.y = -90.0 * s
 	lb.outline_size = 8
+	lb.double_sided = false
 	# ramp from the side yard up to the open side
 	Kit.stairs(m, Vector3(s * 15.0, 0, 11.6), Vector3(s * (TH.x + 1.6), y, 11.6), 1.2, WOOD)
 	# the tree (trunk next to the platform, canopy over it)

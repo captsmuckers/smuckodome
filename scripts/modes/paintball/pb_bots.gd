@@ -94,7 +94,7 @@ static func think(m, p, dt: float) -> Dictionary:
 		if mem.cover != Vector3.INF:
 			var to_c: Vector3 = mem.cover - p.global_position
 			to_c.y = 0.0
-			if to_c.length() > 0.5 or absf(mem.cover.y - p.global_position.y) > 1.6:
+			if to_c.length() > 0.8 or absf(mem.cover.y - p.global_position.y) > 1.6:
 				mv = _go(m, p, mem, mem.cover)
 				b |= 16 if to_c.length() > 3.0 else 0
 			else:
@@ -157,6 +157,7 @@ static func think(m, p, dt: float) -> Dictionary:
 	if float(mem.stuck) > 0.8:
 		mem.stuck = 0.0
 		mem.path = []
+		mem.nav_until = m._clock + 2.5
 		m.lab_m["_unsticks"] = int(m.lab_m.get("_unsticks", 0)) + 1
 		mem.unstick = 0.7
 		mem.unstick_dir = Vector3(-mv.z, 0, mv.x) * (1.0 if randf() < 0.5 else -1.0)
@@ -181,7 +182,8 @@ const NAV_REPATH := 1.2    # seconds between path updates per bot
 static func _go(m, p, mem: Dictionary, goal: Vector3) -> Vector3:
 	var nav: Array = m.map.nav
 	var from: Vector3 = p.global_position + Vector3.DOWN * 0.85   # feet
-	if nav.is_empty() or (absf(goal.y - from.y) < 1.4 and _walkable(m, from, goal)):
+	var forced: bool = m._clock < float(mem.get("nav_until", -1.0))   # just got stuck going straight
+	if nav.is_empty() or (not forced and absf(goal.y - from.y) < 1.4 and _walkable(m, from, goal)):
 		mem.path = []
 		return _toward(p, goal)
 	var path: Array = mem.get("path", [])
@@ -207,7 +209,8 @@ static func _go(m, p, mem: Dictionary, goal: Vector3) -> Vector3:
 	return tw.normalized() if tw.length() > 0.05 else Vector3.ZERO
 
 
-## Can a body walk from a to b (feet points) in a straight line? Knee and chest rays, and one each side.
+## Can a body walk from a to b (feet points) in a straight line? Knee, chest and head rays (the head one
+## catches the low end under stairs and ramps), and one each side.
 static func _walkable(m, a: Vector3, b: Vector3) -> bool:
 	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
 	var d := b - a
@@ -216,7 +219,7 @@ static func _walkable(m, a: Vector3, b: Vector3) -> bool:
 		return true
 	var side := Vector3(-d.z, 0, d.x).normalized() * 0.3
 	var ex: Array = m._player_rids()
-	for o in [[Vector3.UP * 0.45, Vector3.ZERO], [Vector3.UP * 1.3, Vector3.ZERO], [Vector3.UP * 0.6, side], [Vector3.UP * 0.6, -side]]:
+	for o in [[Vector3.UP * 0.45, Vector3.ZERO], [Vector3.UP * 1.3, Vector3.ZERO], [Vector3.UP * 1.75, Vector3.ZERO], [Vector3.UP * 0.6, side], [Vector3.UP * 0.6, -side]]:
 		var rq := PhysicsRayQueryParameters3D.create(a + o[0] + o[1], b + o[0] + o[1])
 		rq.exclude = ex
 		rq.collision_mask = 1 | 2
@@ -355,8 +358,8 @@ static func _cover_spot(m, p, enemy) -> Vector3:
 		var obst: Vector3 = c[1]
 		var to_obst := Vector2(obst.x - spot.x, obst.z - spot.z).normalized()
 		var to_enemy := Vector2(ep.x - spot.x, ep.z - spot.z).normalized()
-		if to_obst.dot(to_enemy) < 0.4:
-			continue
+		if to_obst.dot(to_enemy) < 0.4 or absf(spot.y - (p.global_position.y - 0.85)) > 1.5:
+			continue   # not between us and them, or on another floor (too slow to get to mid-fight)
 		var d: float = spot.distance_to(p.global_position)
 		if d < bd:
 			bd = d
