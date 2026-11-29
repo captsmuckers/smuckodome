@@ -56,7 +56,17 @@ func key() -> String:
 
 
 func handles(bid: String) -> bool:
-	return bid.begins_with(pre + "k") or bid.begins_with(pre + "p")
+	if not bid.begins_with(pre):
+		return false
+	var k := bid.substr(pre.length())
+	return _IDS.has(k)
+
+
+static var _IDS: Dictionary = (func() -> Dictionary:
+	var d := {}
+	for e in KEYS + PRESETS:
+		d[e[1]] = true
+	return d).call()
 
 
 # ------------------------------------------------------------------ the rules (pure)

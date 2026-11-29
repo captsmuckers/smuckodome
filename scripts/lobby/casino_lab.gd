@@ -1105,14 +1105,12 @@ func _casino_spectacle() -> void:
 				_sp.st = "bj"
 				_sp.t = 0.0
 		"bj":
-			if _sp.t < 0.05:
-				press(8)   # sit
-			elif _sp.t > 0.3 and _sp.t < 0.35 and not m.has("bj_seated"):
-				m["bj_seated"] = casino.seat_of(me) == ["blackjack", 2]
-				press(1)   # lock in 25
+			if _sp.t > 0.3 and _sp.t < 0.35 and not m.has("bj_seated"):
+				bp("blackjack", "s2.play")   # PLAY at place 2: the keypad's 25 on the felt
+				m["bj_seated"] = int(B.claims.get(2, 0)) == 1
 			elif _sp.t > 0.6 and not _sp.has("dealt"):
 				if B.phase == "bets" and not B.hands.has(2) and int(_sp.t * 60.0) % 12 == 0:
-					press(1)   # (lock in 25 again if the first tap didn't take)
+					bp("blackjack", "s2.play")   # (again if the first press didn't take: a hand was still being paid)
 				if _sp.t > 20.0:
 					m["bj_stuck"] = B.phase
 					_report(false)
@@ -1121,7 +1119,7 @@ func _casino_spectacle() -> void:
 					m["bj_hole_hidden"] = int(B._state().dealer[1]) == -1
 					m["bj_bet"] = casino.held_on("blackjack", 1)
 			elif _sp.has("dealt") and not _sp.has("stood") and _sp.t > 1.5:
-				press(4)   # stand
+				bp("blackjack", "s2.stand")
 				_sp["stood"] = true
 				_sp["cards"] = B.hands[2].cards.duplicate() if B.hands.has(2) else []
 			elif _sp.has("stood") and B.phase == "show" and not _sp.has("paid"):
@@ -1134,7 +1132,7 @@ func _casino_spectacle() -> void:
 					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_leaks == 0 and m.bj_states > 3
 				_report(ok)
 			elif _sp.t > 40.0:
-				m["bj_stuck"] = [B.phase, casino.seat_of(me), casino.stats.rejected, me.global_position - L.C]
+				m["bj_stuck"] = [B.phase, B.claims, casino.stats.rejected, me.global_position - L.C]
 				_report(false)
 
 
@@ -1193,13 +1191,22 @@ func _casino_camera() -> void:
 				_cm_go("blackjack")
 		"blackjack", "pachinko", "cashier":
 			var at_pos: Vector3 = T.blackjack.seat_pos(1) if st == "blackjack" else (T.pachinko.spot(0) if st == "pachinko" else T.cashier.spot())
+			var buttons := st != "pachinko"   # (the machines with buttons: a press takes the camera, walking away gives it back)
 			if tt < 0.02:
 				mode.respawn(me, at_pos + Vector3(0, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
-				press(8)   # sit / step up
+				if not buttons:
+					press(8)   # sit
+				elif st == "blackjack":
+					bp("blackjack", "s1.k5")
+				else:
+					bp("cashier", "buy10")
 			elif tt > 0.8 and tt < 0.82:
 				rec.call(true)
-				press(8)   # stand up
+				if buttons:
+					mode.respawn(me, away)
+				else:
+					press(8)   # stand up
 			elif tt > 1.4:
 				rec.call(false)
 				_cm_go({"blackjack": "pachinko", "pachinko": "cashier", "cashier": "roulette"}[st])
@@ -1333,7 +1340,7 @@ func _casino_ui() -> void:
 			["", T.spin.stand_pos() + Vector3(1.2, 0.1, 0)],
 			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
 			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
-			["blackjack", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
+			["", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
 			["cashier", T.cashier.spot() + Vector3(0, 1.0, 0)],
 			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.order_z(pac)))],
 			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.BELL_Z))],
@@ -1629,11 +1636,12 @@ func _casino_cards() -> void:
 	var h: Dictionary = B.hands.get(2, {})
 	match str(_cc.st):
 		"sit":
-			if _cc.t < 0.05:
-				press(8)
-			elif _cc.t > 0.3 and _cc.t < 0.35 and not m.has("seated"):
-				m["seated"] = casino.seat_of(me) == ["blackjack", 2]
-				press(1)   # lock in 25
+			if _cc.t > 0.3 and _cc.t < 0.35 and not m.has("seated"):
+				m["presses"] = []
+				for b in ["s2.k2", "s2.k5", "s2.play"]:   # type 25, PLAY
+					m.presses.append(bp("blackjack", b))
+				m["rej"] = casino.stats.rejected.duplicate()
+				m["seated"] = int(B.claims.get(2, 0)) == 1 and casino.held_on("blackjack", 1) == 25
 			elif _cc.t > 0.4 and B.phase != "bets":
 				_cc.st = "hand"
 				_cc.t = 0.0
@@ -1652,12 +1660,12 @@ func _casino_cards() -> void:
 				m["zoomed"] = game.rig.override_xf != null
 				m["total_label"] = (B._totals[2] as Label3D).text
 				if B.phase == "play" and not h.done:
-					press(2)   # hit
 					_cc["hit"] = (h.cards as Array).size() + 1
+					m["hit_press"] = bp("blackjack", "s2.hit")
 			elif m.has("landed") and not m.has("hit_card") and _cc.t > 3.5:
 				m["hit_card"] = not _cc.has("hit") or ((h.cards as Array).size() == int(_cc.hit) and _bj_cards_ok(B, 2, h.cards))
 				if B.phase == "play" and not h.done:
-					press(4)   # stand
+					bp("blackjack", "s2.stand")
 			elif B.phase == "show" and not _cc.has("show"):
 				_cc["show"] = _cc.t
 			elif _cc.has("show") and not m.has("hole_up") and _cc.t > float(_cc.show) + 2.0:
@@ -1667,13 +1675,14 @@ func _casino_cards() -> void:
 				_cc["bets"] = _cc.t
 			elif _cc.has("bets") and not m.has("swept") and _cc.t > float(_cc.bets) + 1.5:
 				m["swept"] = cards.is_empty() and B.get_children().filter(func(n): return n.get_script() == B.Card).is_empty()
-				press(8)   # stand up
+				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away: the place and the camera are given up
 				_cc["up"] = _cc.t
 			elif m.has("swept") and _cc.t > float(_cc.up) + 0.5:
 				m["unzoomed"] = game.rig.override_xf == null
+				m["left_place"] = not B.claims.has(2)
 				m["leaks"] = B.leaks
 				_report(m.seated and m.deal_animates >= 3 and m.landed and m.hole_down and m.zoomed and m.total_label != "" and m.hit_card
-					and m.hole_up and m.dealer_label.begins_with("Grandma: ") and m.swept and m.unzoomed and m.leaks == 0)
+					and m.hole_up and m.dealer_label.begins_with("Grandma: ") and m.swept and m.unzoomed and m.left_place and m.leaks == 0)
 			elif _cc.t > 60.0:
 				m["stuck"] = B.phase
 				_report(false)
@@ -1999,11 +2008,9 @@ func _casino_pay() -> void:
 			if tt < 0.02 and int(_pay.i) == 0:
 				w.chips = 1000
 				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
-			elif tt > 0.3 and tt < 0.32:
-				press(8)   # sit
 			elif tt > 0.5 and int(_pay.i) == 0 and B.phase == "bets" and not B.hands.has(2):
 				if int(tt * 60.0) % 12 == 0:
-					press(1)   # lock in 25 (tapped until it takes)
+					bp("blackjack", "s2.play")   # PLAY: the keypad's 25 (pressed until it takes)
 			elif tt > 0.7 and int(_pay.i) == 0 and B.phase == "play":
 				_pay.i = 1
 				_pay.t = 0.7
@@ -2012,11 +2019,11 @@ func _casino_pay() -> void:
 				B._pay()
 				_pay_got("blackjack", 1000 - 25 + 50)
 			elif int(_pay.i) == 1 and tt > 1.0 and tt < 1.02:
-				press(8)   # stand up
+				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 			elif int(_pay.i) == 1 and tt > 1.2:
 				_pay_stage("pachinko")
 			elif tt > 20.0:
-				m["bj_stuck"] = [B.phase, casino.seat_of(me), casino.stats.rejected, me.global_position - L.C]
+				m["bj_stuck"] = [B.phase, B.claims, casino.stats.rejected, me.global_position - L.C]
 				_report(false)
 		"pachinko":   # fire until a ball pays
 			if tt < 0.02:

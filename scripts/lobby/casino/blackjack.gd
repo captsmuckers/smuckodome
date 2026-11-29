@@ -1,16 +1,22 @@
 extends "res://scripts/lobby/casino/table.gd"
 ## Grandma's drop-in BLACKJACK table (casino.md 3.8), dealt with the match game's pure rules
 ## (games/blackjack/rules.gd: 6-deck shoe, dealer stands on all 17s, blackjack 3:2, dealer peeks).
-## {use} at a chair sits you down. Betting: {grab} more, {slap} less, {jump} lock it in. Your hand:
-## {grab} HIT, {slap} STAND, {jump} DOUBLE. Hands run continuously: the deal comes 20 s after the first
-## locked bet, or as soon as everyone seated has locked. No hand count, no clock, no loans (that's the
-## pity stack), no hot seat or double-or-nothing: it plays fair over time. (No splits at this table: a
-## pair just plays as a hand.) The hole card never leaves the server until Grandma turns it over.
+## Six places round the table, each with its own button console on the rail (casino/buttons.gd; the owner,
+## 2026-11-29: "a table that seats up to 6... playing is interactive with buttons", no floor mat, no text
+## line on the screen): a bet keypad (10 to 250) with its LED, and PLAY / HIT / STAND / DOUBLE, lit only
+## when they're legal for that place. Your first press at a console takes that place (one at a time); walking
+## away gives it up (a hand in play stands). PLAY puts the keypad's bet on the felt. Hands run continuously:
+## the deal comes 20 s after the first bet, or as soon as everyone at a console has bet. The LED says what's
+## up (your bet, YOUR TURN, WIN +50 / PUSH / LOSE); floating totals sit by each hand; the rules are on a
+## plaque on the felt. No hand count, no clock, no loans (that's the pity stack), no splits (a pair just plays
+## as a hand). The hole card never leaves the server until Grandma turns it over.
 
 const Rules = preload("res://games/blackjack/rules.gd")
 const Card = preload("res://scripts/cards.gd")
-const SEATS := 5
-const BETS := [10, 25, 50, 100, 250]
+const SEATS := 6
+const MIN_BET := 10
+const MAX_BET := 250
+const START_BET := 25
 const BET_TIME := 20.0
 const TURN := 20.0
 const DEAL_GAP := 0.7
@@ -21,7 +27,8 @@ var timer := -1.0
 var shoe: Array = []
 var dealer: Array = []
 var hands := {}                # seat -> {"pid", "cards", "bet", "done", "dbl", "t"}
-var step := {}                 # seat -> bet index
+var claims := {}               # server: seat -> pid (who's playing that place)
+var kps: Array = []            # every peer: each place's keypad
 var _rng := RandomNumberGenerator.new()
 var _dirty := true
 var _refresh := 0.0
@@ -31,7 +38,11 @@ var st := {"hands": 0, "blackjacks": 0, "dealer_bj": 0, "busts": 0}
 
 # client: real cards on the felt, animated from the same compact state (nothing extra is sent)
 const TOP := 0.92              # felt height
-const SPOT_R := 1.0            # a seat's card spot, from the table centre
+const SPOT_R := 1.05           # a seat's card spot, from the table centre
+const CON_R := 1.74            # the button consoles on the rail
+const ANG0 := 25.0             # the places round the +Z arc: ANG0 + i * ANG_STEP degrees
+const ANG_STEP := 26.0
+const TILT := 32.0
 const STEP := 0.115           # card spacing in a player's hand (the left half of each card shows)
 const STEP_D := 0.17           # ...and in Grandma's
 const DEAL_EVERY := 0.2        # the opening deal, one card at a time
@@ -47,18 +58,25 @@ var _label_t := -1.0           # the labels update once the cards they describe 
 
 func _init() -> void:
 	id = "blackjack"
-	steps = BETS
-	limit = 500
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
+	limit = MAX_BET * 2   # (a doubled bet)
 
 
+static func _ang(i: int) -> float:
+	return deg_to_rad(ANG0 + i * ANG_STEP)
+
+
+## Where you stand to play place i (on the floor).
 static func seat_pos(i: int) -> Vector3:
-	var a := deg_to_rad(30.0 + i * 30.0)
-	return L.at(L.BJ + Vector3(cos(a), 0, sin(a)) * (L.BJ_R + 0.55))
+	var a := _ang(i)
+	return L.at(L.BJ + Vector3(cos(a), 0, sin(a)) * (L.BJ_R + 0.85))
 
 
 ## Where seat i's cards lie (on the felt, between the chair and the middle of the table).
 static func spot(i: int) -> Vector3:
-	var a := deg_to_rad(30.0 + i * 30.0)
+	var a := _ang(i)
 	return L.at(L.BJ + Vector3(cos(a), 0, sin(a)) * SPOT_R) + Vector3(0, TOP, 0)
 
 
@@ -90,25 +108,76 @@ static func total_pos(i: int) -> Vector3:
 	if i >= SEATS:
 		return L.at(L.BJ + Vector3(0, TOP + 0.32, -0.95))
 	var o := spot(i)
-	return o + ((o - L.at(L.BJ)) * Vector3(1, 0, 1)).normalized() * 0.34 + Vector3(0, 0.06, 0)   # over the betting circle
+	return o + ((o - L.at(L.BJ)) * Vector3(1, 0, 1)).normalized() * 0.3 + Vector3(0, 0.12, 0)   # over the betting circle
 
 
-static func seat_xf(i: int) -> Transform3D:
-	var p := seat_pos(i)
-	var to := (L.at(L.BJ) - p) * Vector3(1, 0, 1)
-	return Transform3D(Basis.looking_at(to.normalized(), Vector3.UP), p + Vector3(0, 0.9, 0))
+## Place i's console: a slanted desk on the rail. Its frame: out (from the table), n (out of the desk top),
+## d (along the desk, toward the player), right (the player's right).
+static func con_frame(i: int) -> Dictionary:
+	var a := _ang(i)
+	var out := Vector3(cos(a), 0, sin(a))
+	var t := deg_to_rad(TILT)
+	return {"c": L.at(L.BJ) + out * CON_R + Vector3(0, 1.0, 0), "n": out * sin(t) + Vector3.UP * cos(t),
+		"d": out * cos(t) - Vector3.UP * sin(t), "right": Vector3(sin(a), 0, -cos(a)), "out": out}
+
+
+## A point on place i's console: u along it toward the player, z to the player's left.
+static func on_con(f: Dictionary, u: float, z: float) -> Vector3:
+	return (f.c as Vector3) + (f.d as Vector3) * u - (f.right as Vector3) * z
 
 
 func seat_near(pos: Vector3) -> int:
 	for i in SEATS:
-		if ((pos - seat_pos(i)) * Vector3(1, 0, 1)).length() < 0.75 and pos.y - L.C.y < 2.0:
+		if ((pos - seat_pos(i)) * Vector3(1, 0, 1)).length() < 0.6 and pos.y - L.C.y < 2.0:
 			return i
 	return -1
+
+
+## Place i's buttons (every peer). Left to right: the keypad, the presets, then the LED over PLAY / HIT
+## (far row) and STAND / DOUBLE (near row).
+const ACTS := [["play", "PLAY", Color(0.35, 0.85, 0.3), -0.08, 0.02], ["hit", "HIT", Color(0.95, 0.25, 0.2), -0.215, 0.02],
+	["stand", "STAND", Color(1.0, 0.72, 0.12), -0.08, 0.11], ["double", "DOUBLE", Color(0.6, 0.45, 1.0), -0.215, 0.11]]
+
+
+func _console(i: int) -> void:
+	var f := con_frame(i)
+	var n: Vector3 = f.n
+	var d: Vector3 = f.d
+	var right: Vector3 = f.right
+	Build.collider(self, Vector3(0.34, 0.85, 0.34), (f.c as Vector3) + (f.out as Vector3) * 0.05 - Vector3(0, 0.6, 0), rad_to_deg(-_ang(i)))
+	var kp := Keypad.new(btn, self, "s%d." % i, MIN_BET, MAX_BET, START_BET)
+	kps.append(kp)
+	kp.build_keys(self, on_con(f, -0.1, 0.32), right, d, n, 0.06, 0.068)
+	kp.build_presets(self, on_con(f, -0.1, 0.085), right, d, n, 0.055, 0.068)
+	kp.build_led(self, on_con(f, -0.11, -0.15) + n * 0.001, -d, n, 0.25, 0.085)
+	for a in ACTS:
+		btn.add(self, "s%d.%s" % [i, a[0]], self, Buttons.face(on_con(f, float(a[4]), float(a[3])), n, -d), {"glyph": a[1],
+			"label": "%s BUTTON" % a[1], "color": a[2], "size": Vector3(0.12, 0.045, 0.075), "glyph_h": 0.03 if str(a[1]).length() > 4 else 0.04})
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.7, 0.04, 0.33)
+	top.mesh = bm
+	top.material_override = Build.mat(Color(0.2, 0.12, 0.08))
+	top.transform = Buttons.face((f.c as Vector3) - n * 0.02, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.72, 0.03, 0.025)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_con(f, 0.165, 0.0) - n * 0.01, n, -d)
+	add_child(trim)
+	var post := Build.box(self, Vector3(0.12, 0.9, 0.12), (f.c as Vector3) - Vector3(0, 0.55, 0), Color(0.3, 0.18, 0.1), Vector3.ZERO, false)
+	post.rotation.y = -_ang(i)
 
 
 func build() -> void:
 	L.visual(self, "blackjack_table", Transform3D(Basis(), L.at(L.BJ)), _look)
 	Build.collider(self, Vector3(L.BJ_R * 2.0, 0.9, L.BJ_R * 1.2), L.at(L.BJ + Vector3(0, 0.45, -0.1)))
+	for i in SEATS:
+		_console(i)
 	if not Net.dedicated:
 		_board = Build.label(self, "", L.at(L.BJ + Vector3(0, 2.3, -0.9)), 26, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.004
@@ -117,19 +186,26 @@ func build() -> void:
 			l.pixel_size = 0.0035
 			l.outline_size = 10
 			_totals.append(l)
-	key_hint("BLACKJACK: {use} at a chair to sit", L.at(L.BJ + Vector3(0, 1.9, L.BJ_R + 1.2)), 6.0)
+		# the house rules, on a plaque on the felt in front of Grandma
+		var r := Label3D.new()
+		r.text = "DEALER STANDS ON 17  ·  BLACKJACK PAYS 3:2"
+		r.font_size = 48
+		r.pixel_size = 0.05 / 48.0
+		r.modulate = Color(1, 0.88, 0.5)
+		r.outline_size = 0
+		r.double_sided = false
+		r.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+		r.position = L.at(L.BJ + Vector3(0, TOP + 0.003, -0.28))
+		add_child(r)
 
 
 ## Placeholder table (Layout.MODELS["blackjack_table"]): origin = table centre on the floor; the dealer
-## stands at -Z, the 5 chairs on the +Z arc (seat_pos).
+## stands at -Z, the 6 places on the +Z arc (seat_pos; their consoles are built by _console).
 func _look(root: Node3D) -> void:
 	Build.cyl(root, L.BJ_R, 0.08, Vector3(0, 0.88, 0), L.FELT, Vector3.ZERO, false)
 	Build.cyl(root, L.BJ_R + 0.08, 0.06, Vector3(0, 0.84, 0), Color(0.4, 0.22, 0.12), Vector3.ZERO, false)
 	Build.box(root, Vector3(L.BJ_R * 1.6, 0.8, 0.5), Vector3(0, 0.4, -0.2), Color(0.32, 0.2, 0.12), Vector3.ZERO, false)
 	for i in SEATS:
-		var p := seat_pos(i) - L.at(L.BJ)
-		Build.cyl(root, 0.24, 0.08, p + Vector3(0, 0.55, 0), Color(0.6, 0.1, 0.15), Vector3.ZERO, false)
-		Build.cyl(root, 0.04, 0.55, p + Vector3(0, 0.27, 0), L.BRASS, Vector3.ZERO, false)
 		# the betting circle in front of each chair (the cards land just inside it)
 		var c := spot(i) - L.at(L.BJ)
 		var out := (c * Vector3(1, 0, 1)).normalized()
@@ -159,8 +235,8 @@ func betting_open() -> bool:
 
 
 func in_range(p) -> bool:
-	var s: Array = casino.seat_of(p)
-	return not s.is_empty() and s[0] == id
+	var i := _seat_of(p.peer_id)
+	return i >= 0 and p.global_position.distance_to(con_frame(i).c) <= Buttons.REACH + 0.5
 
 
 func legal(kind: String) -> bool:
@@ -186,64 +262,111 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 
 
 func _seat_of(pid: int) -> int:
-	var p = game.players_by_peer.get(pid)
-	var s: Array = casino.seat_of(p)
-	return int(s[1]) if not s.is_empty() and s[0] == id else -1
+	for i in claims:
+		if int(claims[i]) == pid:
+			return int(i)
+	return -1
+
+
+## Who plays place i (server), or null.
+func player_at(i: int):
+	var p = game.players_by_peer.get(int(claims.get(i, 0)))
+	return p if p != null and is_instance_valid(p) else null
 
 
 func _check_all_locked() -> void:
 	for i in SEATS:
-		if casino.seated_in(id, i) != null and not hands.has(i):
+		if claims.has(i) and not hands.has(i):
 			return
 	if not hands.is_empty():
 		timer = 0.01
 
 
-func tick(dt: float) -> void:
-	# Sit down
-	for p in inside_players():
-		if (pressed(p.peer_id) & 8) and casino.seat_of(p).is_empty() and p.grab_target == null:
-			var i := seat_near(p.global_position)
-			if i >= 0 and casino.seated_in(id, i) == null:
-				casino.sit(p, id, i, seat_xf(i))
-				_dirty = true
-	# Seated buttons
-	for i in SEATS:
-		var p = casino.seated_in(id, i)
-		if p == null:
-			continue
-		var pid: int = p.peer_id
-		var pr := pressed(pid)
-		if phase == "bets" and not hands.has(i):
-			var k := int(step.get(i, 1))
-			if pr & 2:
-				step[i] = mini(k + 1, BETS.size() - 1)
-				_dirty = true
-			if pr & 4:
-				step[i] = maxi(k - 1, 0)
-				_dirty = true
-			if pr & 1:
-				var err: String = casino.try_bet(pid, id, "bet", BETS[int(step.get(i, 1))])
-				if err == "balance":
-					note(pid, "Not enough chips for that bet", false)
+## Machine buttons: "s<i>.<key>" (place i's keypad), "s<i>.play" / "hit" / "stand" / "double".
+static func _split(bid: String) -> Array:
+	var dot := bid.find(".")
+	if not bid.begins_with("s") or dot < 2 or not bid.substr(1, dot - 1).is_valid_int():
+		return [-1, ""]
+	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	if i < 0 or i >= SEATS or int(claims.get(i, pid)) != pid:
+		return false   # (someone else's place)
+	var h: Dictionary = hands.get(i, {})
+	match str(sp[1]):
+		"play":
+			return phase == "bets" and h.is_empty()
+		"hit", "stand":
+			return phase == "play" and not h.is_empty() and int(h.pid) == pid and not h.done
+		"double":
+			return phase == "play" and not h.is_empty() and int(h.pid) == pid and not h.done and Rules.can_double(h.cards)
+	return true
+
+
+func on_button(pid: int, bid: String) -> void:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	var kp = kps[i]
+	_claim(i, pid)
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+		return
+	match str(sp[1]):
+		"play":
+			if not kp.ok(pid, chips(pid)):
+				kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET else "BET %d-%d" % [MIN_BET, MAX_BET])
+				if kp.value(pid) > chips(pid):
 					casino.pity_check(pid)
-		elif phase == "play" and hands.has(i) and int(hands[i].pid) == pid and not hands[i].done:
+				return
+			if casino.try_bet(pid, id, "bet", kp.value(pid)) == "balance":
+				kp.flash(pid, "NOT ENOUGH CHIPS")
+				casino.pity_check(pid)
+			kp.used(pid)
+		"hit":
 			var h: Dictionary = hands[i]
-			if pr & 2:
-				h.cards.append(_card())
-				h.t = TURN
-				if Rules.points(h.cards) >= 21:
-					h.done = true
-					if Rules.is_bust(h.cards):
-						st.busts += 1
-				_dirty = true
-			elif pr & 4:
+			h.cards.append(_card())
+			h.t = TURN
+			if Rules.points(h.cards) >= 21:
 				h.done = true
-				_dirty = true
-			elif (pr & 1) and Rules.can_double(h.cards):
-				var err: String = casino.try_bet(pid, id, "double", int(h.bet))
-				if err == "balance":
-					note(pid, "Not enough chips to double", false)
+				if Rules.is_bust(h.cards):
+					st.busts += 1
+			_dirty = true
+		"stand":
+			hands[i].done = true
+			_dirty = true
+		"double":
+			if casino.try_bet(pid, id, "double", int(hands[i].bet)) != "":
+				kp.flash(pid, "NOT ENOUGH CHIPS")
+
+
+## Place i is this player's (their first press there); one place at a time.
+func _claim(i: int, pid: int) -> void:
+	if int(claims.get(i, 0)) == pid:
+		return
+	var old := _seat_of(pid)
+	if old >= 0:
+		_unclaim(old)
+	claims[i] = pid
+	_dirty = true
+
+
+## Walked away (or gone): the place is free again; a hand in play stands.
+func _unclaim(i: int) -> void:
+	var pid := int(claims.get(i, 0))
+	claims.erase(i)
+	if hands.has(i) and int(hands[i].pid) == pid and phase == "play":
+		hands[i].done = true
+	_dirty = true
+
+
+func tick(dt: float) -> void:
+	for i in claims.keys():
+		var p = player_at(int(i))
+		if p == null or not casino.is_inside(p) or p.global_position.distance_to(con_frame(int(i)).c) > Buttons.REACH + 0.5:
+			_unclaim(int(i))
 	match phase:
 		"bets":
 			if timer >= 0.0:
@@ -325,15 +448,8 @@ func _pay() -> void:
 	for i in hands:
 		var h: Dictionary = hands[i]
 		var pay := Rules.payout(h.cards, false, int(h.bet), dealer)
-		casino.settle(id, int(h.pid), int(h.bet), pay, true)
-		if pay > int(h.bet):
-			note(int(h.pid), "%s beats Grandma: +%d chips" % [Rules.describe(h.cards), pay], false)
+		casino.settle(id, int(h.pid), int(h.bet), pay, true)   # (the LED at the place shows WIN / PUSH / LOSE)
 	_dirty = true
-
-
-func on_stand(pid: int, idx: int) -> void:
-	if hands.has(idx) and int(hands[idx].pid) == pid and phase == "play":
-		hands[idx].done = true   # walked away: stands
 
 
 func teardown() -> void:
@@ -348,9 +464,9 @@ func _state() -> Dictionary:
 		d.append(dealer[k] if k == 0 or show_hole else -1)
 	var seats: Array = []
 	for i in SEATS:
-		var p = casino.seated_in(id, i)
+		var p = player_at(i)
 		var h: Dictionary = hands.get(i, {})
-		seats.append([p.pname if p != null else "", h.get("cards", []), int(h.get("bet", 0)), BETS[int(step.get(i, 1))], bool(h.get("done", false))])
+		seats.append([p.pname if p != null else "", h.get("cards", []), int(h.get("bet", 0)), int(claims.get(i, 0)), bool(h.get("done", false))])
 	return {"ph": phase, "t": ceili(maxf(timer, 0.0)), "dealer": d, "seats": seats}
 
 
@@ -383,7 +499,7 @@ func _status_line() -> String:
 			return "Grandma plays her hand"
 		"show":
 			return "Paying out"
-	return ("Bets lock in %d s" % int(cs.t)) if int(cs.get("t", 0)) > 0 else "Sit down and bet"
+	return ("Bets lock in %d s" % int(cs.t)) if int(cs.get("t", 0)) > 0 else "Type a bet, press PLAY"
 
 
 ## Every card the state says is on the table: key -> [hand, k, n, face] (hand SEATS = Grandma's).
@@ -495,7 +611,7 @@ func _label_hands() -> void:
 			txt = "%d chips" % bet
 			col = Color(1, 0.9, 0.6)
 		elif str(row[0]) != "" and ph == "bets":
-			txt = "bet %d?" % int(row[3])
+			txt = str(row[0])   # (someone's at this place, no bet yet)
 			col = Color(0.8, 0.8, 0.8)
 		l.text = txt
 		l.modulate = col
@@ -512,50 +628,94 @@ func _label_hands() -> void:
 	else:
 		dl.text = "Grandma: %s" % ("BLACKJACK!" if Rules.is_blackjack(d) else Rules.describe(d))
 		dl.modulate = Color(1, 0.35, 0.3) if Rules.is_bust(d) else Color(1, 0.95, 0.8)
+	_leds()
 
 
-## Seated here, the camera frames the table from behind your chair: your cards up close, Grandma's across
-## the felt. Standing up (or the lobby ending) gives the orbit camera back. Screenshots (--cam) keep theirs.
+func _me_id() -> int:
+	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+
+
+func _row(i: int) -> Array:
+	var rows: Array = cs.get("seats", [])
+	return rows[i] if i < rows.size() else ["", [], 0, 0, false]
+
+
+## Each place's LED (on this client): your bet while you type it, then what matters at that place: BET IN 25,
+## YOUR TURN, your total, WIN +50 / PUSH / LOSE; someone else's name at their place; NEXT HAND at a free one
+## mid-hand.
+func _leds() -> void:
+	var ph := str(cs.get("ph", "bets"))
+	var d: Array = cs.get("dealer", [])
+	for i in mini(SEATS, kps.size()):
+		var kp = kps[i]
+		var row := _row(i)
+		var who := int(row[3])
+		var cards: Array = row[1]
+		var bet := int(row[2])
+		var txt := ""
+		var col := Color(1, 0.85, 0.3)
+		if who != 0 and who != _me_id():
+			txt = str(row[0]).to_upper().substr(0, 10)
+			col = Color(1, 0.6, 0.3)
+		elif cards.is_empty():
+			if bet > 0:
+				txt = "BET IN %s" % Chips.fmt(bet)
+			elif ph != "bets":
+				txt = "NEXT HAND"
+				col = Color(0.6, 0.6, 0.6)
+		elif ph == "play" and not bool(row[4]):
+			txt = "YOUR TURN %d" % Rules.points(cards) if who == _me_id() else Rules.describe(cards)
+		elif ph == "show" and not d.is_empty() and not d.has(-1):
+			var pay := Rules.payout(cards, false, bet, d)
+			txt = "WIN +%s" % Chips.fmt(pay - bet) if pay > bet else ("PUSH" if pay == bet else "LOSE")
+			col = Color(0.5, 1, 0.45) if pay > bet else (Color(1, 0.9, 0.5) if pay == bet else Color(1, 0.4, 0.35))
+		else:
+			txt = "BUST" if Rules.is_bust(cards) else Rules.describe(cards).to_upper()
+		kp.status = txt
+		kp.status_col = col
+		kp.redraw(btn._my_chips())
+
+
+## Client: lit = legal for me at that place now.
+func button_lit(bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	if i < 0 or i >= SEATS:
+		return false
+	var row := _row(i)
+	var who := int(row[3])
+	if who != 0 and who != _me_id():
+		return false
+	var ph := str(cs.get("ph", "bets"))
+	var cards: Array = row[1]
+	match str(sp[1]):
+		"play":
+			return ph == "bets" and int(row[2]) == 0
+		"hit", "stand":
+			return ph == "play" and who == _me_id() and not cards.is_empty() and not bool(row[4])
+		"double":
+			return ph == "play" and who == _me_id() and not cards.is_empty() and not bool(row[4]) and Rules.can_double(cards)
+	return true
+
+
+## At your place (after your first press at its console, while you're still in reach) the camera is at your
+## eyes over the console: your cards and Grandma's across the felt, the buttons under you (you aim at them).
+## Walking away (or the lobby ending) gives the orbit camera back. Screenshots (--cam) keep theirs.
 func focus_xf(_p):
-	var s: Array = casino.me.get("seat", [])
-	if s.size() < 2 or str(s[0]) != id:
+	if not btn.engaged(id):
+		return null
+	var i: int = _split(str(btn.last_press.bid))[0]
+	if i < 0 or i >= SEATS:
 		return null
 	var c := L.at(L.BJ)
-	var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
-	return Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
+	var out := Vector3(cos(_ang(i)), 0, sin(_ang(i)))
+	return {"xf": Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.0, 0)).looking_at(c + out * 1.0 + Vector3(0, TOP, 0), Vector3.UP), "key": i}
 
 
-func seat_prompt(_p) -> String:
-	var s: Array = casino.me.get("seat", [])
-	var i: int = int(s[1]) if s.size() > 1 else 0
-	var ph := str(cs.get("ph", "bets"))
-	var row: Array = cs.get("seats", [])[i] if i < (cs.get("seats", []) as Array).size() else ["", [], 0, 25, false]
-	if ph == "bets" and int(row[2]) == 0:
-		return "{grab} bet more    {slap} bet less    {jump} lock in %d    {use} stand up" % int(row[3])
-	if ph == "play" and not (row[1] as Array).is_empty() and not bool(row[4]):
-		return "You: %s    {grab} HIT    {slap} STAND    {jump} DOUBLE    {use} stand up" % Rules.describe(row[1])
-	return "Grandma's dealing...    {use} stand up"
+## (No card, no prompt line: the console's LED, the totals on the felt and the rules plaque say it all.)
+func panel(_p) -> Dictionary:
+	return {}
 
 
-func panel(p) -> Dictionary:
-	var s: Array = casino.me.get("seat", [])
-	var seated := s.size() > 1 and str(s[0]) == id
-	if not seated and (seat_near(p.global_position) < 0 or held_by(p) != null):
-		return {}
-	var card := {"title": "GRANDMA'S BLACKJACK", "how": "Beat Grandma's hand without going over 21. Blackjack pays 3:2; she stands on 17.",
-		"bet": "Table bets 10 to 250"}
-	if seated:
-		var i: int = int(s[1])
-		var rows: Array = cs.get("seats", [])
-		var row: Array = rows[i] if i < rows.size() else ["", [], 0, 25, false]
-		card.bet = "Your bet %d" % int(row[3]) + ("" if int(row[2]) == 0 else " (locked in)")
-		card.keys = seat_prompt(p)
-	else:
-		card.keys = "{use} sit down"
-	return card
-
-
-func prompt(p) -> String:
-	if seat_near(p.global_position) >= 0 and held_by(p) == null:
-		return "{use} sit at Grandma's blackjack table"
+func prompt(_p) -> String:
 	return ""

@@ -42,7 +42,7 @@ const SLOT_N := 4
 const SLOT_MID := SLOT_Z0 + SLOT_GAP * (SLOT_N - 1) * 0.5   # the middle of the row (the sign and the jackpot)
 const STOOL_DX := 1.25          # where you stand to play, in front of the machine
 ## FREE: the west wall south of the slots, kept clear for new tables (poker...): x -15..-11, z 0..6.6
-## (the Big Spin's stand starts at z 7.2; Grandma's blackjack table reaches x -10.6 at z 4.5..9.6).
+## (the Big Spin's stand starts at z 7.6; Grandma's blackjack places reach x -9.7 at z 5..9.6).
 const FREE_LO := Vector2(-15.0, 0.0)
 const FREE_HI := Vector2(-11.0, 6.6)
 # Pachinko: 3 cabinets on the west wall north of the slots.
@@ -85,7 +85,7 @@ const PATRON_X := 10.5          # where you stand to use the counter
 const PIT := Vector3(6.0, 0, 6.6)
 const PIT_SIZE := Vector2(6.0, 3.0)
 # Blackjack, dealt by Grandma.
-const BJ := Vector3(-8.0, 0, 7.0)
+const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
 const BJ_R := 1.5
 const RICK := Vector3(-3.2, 0, 9.2)
 
@@ -287,7 +287,7 @@ static func _room(m: Node3D) -> void:
 			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
-		for lp in [Vector3(-12.5, 0, 0), Vector3(-8, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
+		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
