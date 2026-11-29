@@ -33,6 +33,7 @@ const TABLES := [
 	["HiLo", "res://scripts/lobby/casino/hilo.gd"],
 	["Balloon", "res://scripts/lobby/casino/balloon.gd"],
 	["Keno", "res://scripts/lobby/casino/keno.gd"],
+	["Climb", "res://scripts/lobby/casino/climb.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
