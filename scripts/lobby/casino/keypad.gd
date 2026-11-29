@@ -233,4 +233,8 @@ func redraw(chips: int) -> void:
 	led.modulate = col
 	# long words shrink to fit the screen
 	var em := 0.6 * led.pixel_size * 64.0
-	led.scale = Vector3.ONE * minf(1.0, _fit / maxf(0.001, txt.length() * em))
+	var longest := 0
+	for ln in txt.split("\n"):
+		longest = maxi(longest, ln.length())
+	var lines := txt.count("\n") + 1
+	led.scale = Vector3.ONE * minf(minf(1.0, _fit / maxf(0.001, longest * em)), 1.6 / lines)

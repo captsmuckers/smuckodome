@@ -118,6 +118,7 @@ func build() -> void:
 		add_child(root)
 		roots.append(root)
 		_console(i, root)
+	key_hint("SLOTS: aim at a button, {use} to press it", L.at(Vector3(L.SLOT_X + 2.6, 2.2, L.SLOT_MID)), 6.0)
 	if Net.dedicated:
 		return
 	for c in TILE:

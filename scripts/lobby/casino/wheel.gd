@@ -198,6 +198,7 @@ func build() -> void:
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
 		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
+	key_hint("THE BIG SPIN: aim at a button on the stand, {use} to press it", stand_pos() + Vector3(OUT * 0.4, 1.35, -1.3), 6.0)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the

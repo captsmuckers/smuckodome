@@ -289,7 +289,8 @@ func _casino_wallet() -> void:
 
 ## The cashier window (casino/cashier.gd): buy chips with Smuckbucks (10:1, 500 a day), cash out chips above
 ## the 1,000 floor (20:1, 100 a day); refusals change nothing; the wallet file and signed copy carry the
-## day counters; the real window (step up, {slap} twice) buys; a backup restore brings it all back.
+## day counters; the real counter (its BUY $10 button, then CONFIRM, pressed through the server path) buys;
+## a backup restore brings it all back.
 func _cw_snap(w: Dictionary) -> Array:
 	return [int(w.coins), int(w.chips), int(w.get("chips_bought", 0)), str(w.get("chips_bought_day", "")), int(w.get("chips_cashed", 0)), str(w.get("chips_cashed_day", "")), int(w.rev)]
 
@@ -402,30 +403,27 @@ func _casino_cashier() -> void:
 		w.coins = 200
 		cs._last.clear()
 		m["_before"] = [int(w.coins), int(w.chips)]
-	elif t > 0.8 and t < 0.9:
-		press(8)   # step up to the window
+	elif at(0.85):
+		m["confirm_first"] = bp("cashier", "confirm")   # nothing picked yet: CONFIRM isn't enabled
+		m["picked"] = bp("cashier", "buy10")            # the counter's BUY $10 button
 	elif at(1.1):
-		m["seated"] = casino.seat_of(me) == ["cashier", 0]
-	elif t > 1.2 and t < 1.3:
-		press(4)   # "sure?"
-	elif at(1.5):
 		var w: Dictionary = casino.wallet(1)
-		m["armed"] = float(cs.win.arm) > 0.0
+		m["seated"] = int(cs.sel.get(1, -1)) == 0
 		m["armed_nothing_spent"] = [int(w.coins), int(w.chips)] == m._before
-	elif t > 1.6 and t < 1.7:
-		press(4)   # yes: buy the highlighted 10
+	elif at(1.6):
+		m["confirmed"] = bp("cashier", "confirm")       # CONFIRM: buy it
 	elif at(1.9):
 		var w: Dictionary = casino.wallet(1)
 		m["window_buy"] = [int(w.coins) - int(m._before[0]), int(w.chips) - int(m._before[1])]
 		m["backup_has_it"] = str(W.my_copies().get(W.server_id(), {}).get("data", "")).contains('"chips_bought":10')
-	elif t > 2.0 and t < 2.1:
-		press(2)   # next amount
+		m["armed"] = not cs.sel.has(1)   # (the pick is used up)
+	elif at(2.05):
+		bp("cashier", "out5")   # another pick
 	elif at(2.15):
-		m["moved_sel"] = int(cs.win.sel) == 1
-	elif t > 2.2 and t < 2.3:
-		press(8)   # step away
+		m["moved_sel"] = int(cs.sel.get(1, -1)) == 4
+		mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 	elif at(2.5):
-		m["stood"] = casino.seat_of(me).is_empty() and int(cs.win.pid) == 0
+		m["stood"] = not cs.sel.has(1)
 		# The server loses the wallet file: the signed backup brings it back, day counters and all.
 		var e: Dictionary = Net._wallets[1]
 		var want: Array = _cw_snap(e.w).slice(0, 6)
@@ -434,7 +432,7 @@ func _casino_cashier() -> void:
 		Net._wallet_open(1, W.local_token(), W.my_copies())
 		m["restored"] = _cw_snap(Net._wallets[1].w).slice(0, 6) == want
 		m.erase("_before")
-		_report(m.direct_ok and m.seated and m.armed and m.armed_nothing_spent and m.window_buy == [-10, 100] and m.backup_has_it \
+		_report(m.direct_ok and m.confirm_first == "disabled" and m.picked == "" and m.confirmed == "" and m.seated and m.armed and m.armed_nothing_spent and m.window_buy == [-10, 100] and m.backup_has_it \
 			and m.moved_sel and m.stood and m.restored)
 
 
@@ -1341,7 +1339,7 @@ func _casino_ui() -> void:
 			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
 			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
 			["", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
-			["cashier", T.cashier.spot() + Vector3(0, 1.0, 0)],
+			["", T.cashier.spot() + Vector3(0, 1.0, 0)],
 			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.order_z(pac)))],
 			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.BELL_Z))],
 			["cage", T.cage.spot(0) + Vector3(0, 1.0, 0)],
