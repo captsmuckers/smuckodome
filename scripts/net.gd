@@ -56,6 +56,7 @@ var _color_i := 0
 
 
 func _ready() -> void:
+	load("res://scripts/bug_log.gd").install()   # last log lines + errors for bug reports (scripts/bugs.gd)
 	multiplayer.connected_to_server.connect(func(): connected.emit())
 	multiplayer.connection_failed.connect(func(): failed.emit("Could not connect to the server."))
 	multiplayer.server_disconnected.connect(func(): failed.emit(_rejected if _rejected != "" else "Disconnected from the server."))

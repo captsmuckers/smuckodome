@@ -2557,3 +2557,25 @@ func is_over() -> bool:
 					lab_m["FAIL"] = "round over in %.1f s: the bots can't get off the floor" % l
 		lab_report()
 	return over
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## In play: the dry perch nearest you (never the floor: that's lava). Lurkers swim under it, so no.
+func unstuck_point(p) -> Vector3:
+	if phase == "play" and not toast.has(p.peer_id):
+		var at: Vector3 = _last_perch.get(p.peer_id, p.global_position)
+		if at.y - 0.85 < lava_y + 0.1:
+			at = _dry_spot_near(at)
+		return at + Vector3.UP * 0.1
+	return super(p)
+
+
+func unstuck_allowed(p) -> String:
+	var pid: int = p.peer_id
+	if phase == "play" and toast.has(pid):
+		return "You're a lurker: swim around under there!"
+	if hang.has(pid):
+		return "Let go of the rope first."
+	if float(_immune.get(pid, 0.0)) > 0.0:
+		return "Wait a second..."
+	return ""

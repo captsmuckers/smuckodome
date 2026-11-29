@@ -679,3 +679,15 @@ func _lab_movers(_dt: float) -> void:
 		if arrived[0] >= 0.0 or _clock > 70.0:
 			lab_m["arrived"] = arrived[0] >= 0.0
 			lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Once your truck has left: its bed (where falling puts you too). Before: your own front lawn.
+func unstuck_point(p) -> Vector3:
+	if p.team >= 0 and left[p.team] and trucks[p.team] != null:
+		return _bed_spot(p.team, randi() % 6)
+	return super(p)
+
+
+func debug_summary(p) -> String:
+	return "phase %s, %.0f s, truck left %s" % [phase, phase_t, str(left[p.team]) if p.team >= 0 else "-"]

@@ -1839,3 +1839,14 @@ func _lab_round_end(winners: Array, it_won: bool) -> void:
 				if w.is_empty() or _its.size() != 2 or int(lab_m["disguises"]) < 6:
 					lab_m["FAIL"] = "no match winner (or not two hunters with 8 players, or bots never disguised)"
 				lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Back to the start (round_spawn). Not while disguised (popping out on the patio would give you away)
+## or as the hunter during the head start.
+func unstuck_allowed(p) -> String:
+	if _disg.has(p.peer_id) or _locked.has(p.peer_id):
+		return "You're disguised: drop the disguise first."
+	if is_it(p.peer_id) and not _released:
+		return "Wait for the head start to end."
+	return ""

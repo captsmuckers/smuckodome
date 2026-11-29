@@ -4334,3 +4334,24 @@ func _lab_scale(dt: float) -> void:
 	# skip the long breaks
 	if stage == "break" and stage_t > 0.5:
 		stage_t = 0.5
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Working: the Cubicle Farm start (spawn). Benched / out / new hire: the balcony. Not while DOWN
+## (that's for your team to fix) or riding the elevator.
+func unstuck_point(p) -> Vector3:
+	var s = pl.get(p.peer_id)
+	if s is Dictionary and int(s.get("st", UP)) != UP:
+		var lo: Vector2 = Floor.BALCONY_LO
+		var hi: Vector2 = Floor.BALCONY_HI
+		return safe_spot(p, [Vector3((lo.x + hi.x) * 0.5, Floor.BALCONY_Y + 1.0, (lo.y + hi.y) * 0.5)])
+	return super(p)
+
+
+func unstuck_allowed(p) -> String:
+	var s = pl.get(p.peer_id)
+	if s is Dictionary and int(s.get("st", UP)) == DOWN:
+		return "You're down: a teammate has to revive you."
+	if stage == "elevator" and not (s is Dictionary and int(s.get("st", UP)) != UP):
+		return "Hold on: you're riding the elevator."
+	return ""

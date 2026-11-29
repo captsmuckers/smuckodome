@@ -1520,3 +1520,23 @@ func _lab_tick(dt: float) -> void:
 				lab_m["pass"] = lab_m.get("shoved_out", false) and lab_m.get("stowaway_out", false) and lab_m.has("back_in") \
 					and float(lab_m.back_in) <= REBOARD + 0.5 and lab_m.joiner_aboard and lab_m.blue_cpus == lab_m._blue_cpus_before - 1
 				lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Back in your team's tub (wherever it is on the course); no tub: the nearest course point.
+func unstuck_point(p) -> Vector3:
+	var t: int = team_of(p.peer_id)
+	var v = tubs[t]
+	if state == "run" and v != null and is_instance_valid(v):
+		return v.global_position + Vector3.UP * 1.5
+	return _rescue_point(p.global_position)
+
+
+func unstuck_allowed(_p) -> String:
+	return "Wait for the start." if state == "count" else ""
+
+
+func unstuck(p, at: Vector3) -> void:
+	respawn(p, at)
+	if state == "run":
+		_board(p, team_of(p.peer_id))

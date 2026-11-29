@@ -1326,3 +1326,17 @@ func _finish() -> void:
 		lab_m["result"] = "ok"
 	_lab_done = true
 	lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## You and your mower, back at your team's edge (the same reset as a flipped mower).
+func unstuck(p, at: Vector3) -> void:
+	var v = mowers.get(p.peer_id)
+	if v != null and is_instance_valid(v):
+		reset_prop(v, round_spawn(p.peer_id, 0))
+		v.global_basis = Basis(Vector3.UP, _spawn_yaw(team_of(p.peer_id)))
+		if p.vehicle != v:
+			respawn(p, at)
+			_seat(p)
+		return
+	respawn(p, at)

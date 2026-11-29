@@ -2491,3 +2491,11 @@ static func _small(l: Label3D, px: float) -> void:
 	l.fixed_size = true
 	l.pixel_size = px
 	l.outline_size = 10
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## The rail (spawn_point). Seated in your chair: nothing to unstick (chips in hand are dropped).
+func unstuck_allowed(p) -> String:
+	if p.vehicle != null:
+		return "You're in your chair: press Use to stand up first."
+	return ""

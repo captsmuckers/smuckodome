@@ -2752,3 +2752,12 @@ func _lab_send(host) -> void:
 				lab_m["ok"] = lab_m.income_after == lab_m.income_before + 4 and lab_m.queued_across == 4 and lab_m.party_chip == CHIP \
 					and filled == team_size and lab_m.host_income_party >= 1
 				_lab_finish()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own yard's patio (behind the send pads).
+func unstuck_point(p) -> Vector3:
+	var s = _slot_of(p.peer_id)
+	var L: int = s.L if s != null else teams.get(p.peer_id, 0) * MAX_LANES
+	var x: float = _lane_x(L)
+	return safe_spot(p, [Vector3(x, 1.2, PATIO_Z + 1.4), Vector3(x - 2.0, 1.2, PATIO_Z + 1.4), Vector3(x + 2.0, 1.2, PATIO_Z + 1.4)])

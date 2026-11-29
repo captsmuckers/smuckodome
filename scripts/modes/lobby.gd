@@ -524,3 +524,31 @@ func hud() -> Dictionary:
 		"center": center,
 		"votes": by_game,
 	}
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Inside SMUCKO'S: back to the foot of the cellar stairs (no free exit for the 86'd). In the yard: the
+## nearest yard spot that has floor and room.
+func unstuck_point(p) -> Vector3:
+	if casino != null and casino.is_inside(p):
+		return safe_spot(p, [casino.L.at(casino.L.ARRIVE), casino.L.at(casino.L.ARRIVE + Vector3(1.5, 0, 0)), casino.L.at(casino.L.ARRIVE + Vector3(-1.5, 0, 0))])
+	var cands: Array = []
+	for i in 8:
+		cands.append(spawn_point(p.peer_id, i))
+	cands += [casino.L.OUTSIDE if casino != null else spawn_center, Vector3(20, 1.0, 3), Vector3(-8, 1.0, 12), Vector3(0, 1.0, 16)]
+	var here: Vector3 = p.global_position
+	cands.sort_custom(func(a, b): return a.distance_to(here) < b.distance_to(here))
+	return safe_spot(p, cands)
+
+
+## A casino seat pins your body every tick: stand up first.
+func unstuck(p, at: Vector3) -> void:
+	if casino != null and casino.seats.has(p.peer_id):
+		casino.stand(p, true)
+	respawn(p, at)
+
+
+func debug_summary(p) -> String:
+	if casino == null:
+		return ""
+	return "casino in=%s seat=%s votes=%d countdown=%.1f" % [str(casino.is_inside(p)), str(casino.seat_of(p)), votes.size(), countdown]

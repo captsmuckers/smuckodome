@@ -1916,3 +1916,12 @@ class Lids extends Control:
 			draw_string(f, c + Vector2(-60, 10), zz, HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(0.6, 0.65, 0.9, 0.7 * k))
 		if flash != "":
 			draw_string(f, c + Vector2(-300, 170), flash, HORIZONTAL_ALIGNMENT_CENTER, 600, 44, Color(1, 0.4, 0.3, 1))
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Raiders: the start by the fort (round_spawn; a carried cookie is dropped where you were). Grandma
+## sits in her recliner: nothing to unstick.
+func unstuck_allowed(p) -> String:
+	if _it.has(p.peer_id) and p.vehicle != null:
+		return "You're Grandma: stay in your chair!"
+	return ""

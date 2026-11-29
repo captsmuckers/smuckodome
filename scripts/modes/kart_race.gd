@@ -1732,3 +1732,43 @@ func _lab_finish(order: Array) -> void:
 		lab_m["host_place"] = host.rank + 1
 		lab_m["host_max_v"] = host.max_v
 	lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Racers: kart and all back on the road at the last checkpoint (the same reset as falling off,
+## minus nothing: it counts as a respawn). Not racing: the start grid.
+func unstuck_point(p) -> Vector3:
+	var r = by_pid.get(p.peer_id)
+	if r != null and r.kart != null and is_instance_valid(r.kart):
+		return r.kart.global_position   # (the real spot is worked out by _respawn)
+	return T.grid_pos(0) + Vector3.UP
+
+
+func unstuck_allowed(p) -> String:
+	var r = by_pid.get(p.peer_id)
+	if r == null:
+		return ""
+	if state != "race":
+		return "Wait for the green light." if state != "done" else ""
+	if r.fin:
+		return "You've finished: enjoy the view!"
+	if r.spin_t > 0.0:
+		return "Wait until you stop spinning."
+	return ""
+
+
+func unstuck(p, at: Vector3) -> void:
+	var r = by_pid.get(p.peer_id)
+	if r != null and r.kart != null and is_instance_valid(r.kart) and state == "race":
+		_respawn(r, false)
+		if p.vehicle != r.kart:
+			r.kart.enter(p)
+	else:
+		respawn(p, at)
+
+
+func debug_summary(p) -> String:
+	var r = by_pid.get(p.peer_id)
+	if r == null:
+		return "state %s, not racing" % state
+	return "state %s, lap %d, next cp %d, last cp %d, progress %.1f, surface %s, respawns %d" % [state, int(r.laps), int(r.next_cp), int(r.last_cp), float(r.prog), str(r.surface), int(r.respawns)]

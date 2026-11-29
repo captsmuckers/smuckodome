@@ -1282,3 +1282,11 @@ func _lab_round_end(winners: Array, it_won: bool) -> void:
 				if w.is_empty() or _its.size() != 2:
 					lab_m["FAIL"] = "no match winner (or not two seekers with 8 players)"
 				lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Back to the start (round_spawn). The seeker waits out the countdown at the counting spot anyway.
+func unstuck_allowed(p) -> String:
+	if is_it(p.peer_id) and not _released:
+		return "No peeking: wait until you're released."
+	return ""

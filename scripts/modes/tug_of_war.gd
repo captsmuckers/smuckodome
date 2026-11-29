@@ -896,3 +896,9 @@ func _lab(_dt: float) -> void:
 			_lab_common()
 			if lab_m.has("torn_at") or _clock > 15.0:
 				_lab_done(lab_m.has("taped_at") and lab_m.has("torn_at") and lab_m.get("flag_move_while_taped", 9.0) < 1.0)
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your side, your slot (where falling puts you). The rope is let go first (bugs.gd).
+func unstuck_point(p) -> Vector3:
+	return safe_spot(p, [spawn_point(p.peer_id, _slot_of(p)), spawn_point(p.peer_id, 0)])

@@ -1192,3 +1192,12 @@ func _lab_show(me) -> void:
 	_spawn_bomb("normal", Vector3(-5.0, 0.4, 1.6), null, 9.0)
 	start_antic(3)
 	start_antic(2, me)
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+func unstuck_allowed(p) -> String:
+	if _hug.has(p.peer_id):
+		return "Aunt Deb has you: wriggle free first!"
+	if _sticky_on(p.peer_id) != null:
+		return "There's a bomb stuck to you: pass it on first!"
+	return ""

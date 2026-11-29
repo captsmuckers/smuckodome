@@ -1231,3 +1231,12 @@ func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 		inp.a = (dd2.normalized() + Vector3(0, -0.3, 0)).normalized()
 		inp.b = 2
 	return inp
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own bank (spawn). Already across: the far bank by your lane, so nobody loses their crossing.
+func unstuck_point(p) -> Vector3:
+	var t: int = team_of(p.peer_id)
+	if _is_across(p):
+		return safe_spot(p, [Vector3(LANES[t], 1.3, -CANAL - 1.6), Vector3(LANES[t] + 1.5, 1.3, -CANAL - 1.6), _home(t)])
+	return safe_spot(p, [_home(t), _home(t), spawn_point(p.peer_id, 0)])

@@ -2342,3 +2342,12 @@ func _lab_menu(host) -> void:
 	if float(_lab_x.st) >= st[0]:
 		_lab_x["k"] = k + 1
 		_lab_x["st"] = 0.0
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own yard's patio (no yard: the sidewalk behind the lanes).
+func unstuck_point(p) -> Vector3:
+	var li := _lane_of_pid(p.peer_id)
+	if li < 0:
+		return safe_spot(p, [Vector3(0, 1.2, -HALF_L - 5.5)])
+	return safe_spot(p, [_w(li, Vector2(0, HALF_L + 1.4), 1.2), _w(li, Vector2(-1.6, HALF_L + 1.4), 1.2), _w(li, Vector2(1.6, HALF_L + 1.4), 1.2)])

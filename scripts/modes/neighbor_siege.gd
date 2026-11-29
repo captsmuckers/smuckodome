@@ -2313,3 +2313,12 @@ func _lab_end() -> void:
 	lab_m["ammo"] = [_count(0, "ammo"), _count(1, "ammo")]
 	lab_m.erase("hits")
 	lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own yard (spawn_point). The gunner is pinned to the catapult post, so there's nothing to unstick.
+func unstuck_allowed(p) -> String:
+	for c in cats:
+		if c is Dictionary and int(c.get("gunner", 0)) == p.peer_id:
+			return "You're on the catapult: press Use to get off first."
+	return ""

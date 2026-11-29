@@ -3589,3 +3589,14 @@ func _debug_tick(dt: float) -> void:
 		"wave":
 			_start("cannon", tp)
 	_dbg_do = ""
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## The start lawn (round_spawn). Not while Rick has you (hand, mouth, just spat) or you're DOWN.
+func unstuck_allowed(p) -> String:
+	var pid: int = p.peer_id
+	if pid == _held_pid or pid == _eaten_pid:
+		return "Big Rick has you! Mash to get free."
+	if _spat.has(pid) or _down.has(pid):
+		return "You're down: a friend has to slap you back up."
+	return ""

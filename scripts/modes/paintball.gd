@@ -1729,3 +1729,20 @@ func _lab_tick_bots(_dt: float) -> void:
 			lab_m["dog_ok"] = int(lab_m["dog_sent_inside"]) >= 1 and float(lab_m.get("min_gap_same_player", 999.0)) >= DOG_IMMUNE
 		lab_m["ok"] = _winner in [0, 1] and hits_landed > 0 and (lab_m.get("rounds", []) as Array).size() >= 2
 		lab_report()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your base (spawn). Out this round: the deck. Not a free retreat to the ammo crate in a firefight.
+func unstuck_point(p) -> Vector3:
+	if out.get(p.peer_id, false) or _out_t.has(p.peer_id):
+		return _deck_point(1.0)
+	return super(p)
+
+
+func unstuck_allowed(p) -> String:
+	if out.get(p.peer_id, false):
+		return ""
+	for o in players():
+		if o != p and o.team != p.team and not out.get(o.peer_id, false) and o.global_position.distance_to(p.global_position) < 10.0:
+			return "Enemies nearby: no free trips back to base."
+	return ""
