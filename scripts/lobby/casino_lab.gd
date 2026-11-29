@@ -1050,20 +1050,19 @@ func _casino_spectacle() -> void:
 		return
 	_sp.t = float(_sp.t) + 1.0 / 60.0
 	match str(_sp.st):
-		"peg":
-			if _sp.t < 0.1:
+		"peg":   # drop a ball: it falls, lands, pays; you never leave the pad
+			if _sp.t < 0.02:
 				press(8)
 			elif _sp.t > 0.3 and not _sp.has("riding"):
-				_sp["riding"] = P.riders.has(1)
-				_sp["top_y"] = me.global_position.y
-			elif _sp.has("riding") and not P.riders.has(1):
-				var slot: int = P.st.slots.find(1)
+				_sp["riding"] = P.flying.size() == 1
+				_sp["slot"] = int(P.flying[0].slot) if P.flying.size() == 1 else -1
+			elif _sp.has("riding") and P.flying.is_empty():
+				var slot: int = _sp.slot
 				m["peg_riding"] = _sp.riding
-				m["peg_top_y"] = _sp.top_y
 				m["peg_slot"] = slot
 				m["peg_ride_s"] = _sp.t
 				m["peg_paid_right"] = slot >= 0 and casino.chips_of(1) == 2000 - 50 + 50 * int(P.PAYS[slot])
-				m["peg_out"] = not P.riders.has(1) and me.knocked < 0.5
+				m["peg_out"] = P.on_pad(me.global_position) and me.knocked < 0.5
 				w.chips = 1000
 				mode.respawn(me, K.spot(0) + Vector3(0, 1.0, 0))
 				_sp.st = "pach"
@@ -1112,7 +1111,7 @@ func _casino_spectacle() -> void:
 				m["bj_paid_right"] = casino.chips_of(1) == 1000 - 25 + pay
 				m["bj_leaks"] = B.leaks
 				m["bj_states"] = B.sent_states
-				var ok: bool = m.peg_riding and m.peg_top_y > 7.0 and m.peg_paid_right and m.peg_out and m.pach_seated and m.pach_balls >= 7 \
+				var ok: bool = m.peg_riding and float(m.peg_ride_s) > 1.5 and m.peg_paid_right and m.peg_out and m.pach_seated and m.pach_balls >= 7 \
 					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_leaks == 0 and m.bj_states > 3
 				_report(ok)
 			elif _sp.t > 40.0:
@@ -1254,10 +1253,10 @@ func _casino_camera() -> void:
 			elif tt > 0.3 and tt < 0.32:
 				press(8)
 			elif tt > 0.7 and tt < 0.72:
-				m["peg_riding"] = P.riders.has(1)
-				rec.call(true)
-				if P.riders.has(1):
-					P._done(me, 3)
+				m["peg_riding"] = P.flying.size() > 0
+				rec.call(true)   # (the ball is falling)
+			elif tt > 0.8 and tt < 0.82:
+				mode.respawn(me, away)   # walk off: the camera lets go (casino_pegdrop: and when it lands)
 			elif tt > 1.3:
 				rec.call(false)
 				_cm_go("shotcam")
@@ -1575,6 +1574,183 @@ func _casino_pachinko() -> void:
 			and m.unzoomed and m.stood)
 
 
+# ------------------------------------------------------------------ casino_pegdrop (the Peg Drop's bowling ball)
+# The ball sim is deterministic and never sticks, every start bin along the top can reach every slot, and
+# a packed ball survives the trip. 200k server rolls give ~94% back with the slot spread the odds say;
+# 3000 full drops (roll, cached launch from a random spot, sim) all land where the server said. Then for
+# real: a drop from the pad (the stake is held, the camera frames the board while the ball falls, the
+# ball lands, pays stake x slot, the camera lets go), a forced 10x at {grab} bet 100 pays 1000, two
+# players drop at once and both get paid, and walking off mid-drop gives the camera back.
+
+var _pd := {}
+
+
+func _casino_pegdrop() -> void:
+	var P = casino.tables.pegdrop
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		var r := RandomNumberGenerator.new()
+		r.seed = 77
+		var per_bin: Array = []
+		var max_t := 0.0
+		var stuck := 0
+		var t0 := Time.get_ticks_usec()
+		var n := 0
+		var natural := [0, 0, 0, 0, 0, 0, 0]
+		for b in P.BINS:
+			var c := [0, 0, 0, 0, 0, 0, 0]
+			for k in 150:
+				var res: Dictionary = P.sim(clampi(int((b + r.randf()) / P.BINS * 1024.0), 0, 1023), r.randi() % 256, r.randi() % 65536, false)
+				c[int(res.slot)] += 1
+				natural[int(res.slot)] += 1
+				max_t = maxf(max_t, float(res.t))
+				if float(res.t) >= P.MAX_T - 0.01:
+					stuck += 1
+				n += 1
+			per_bin.append(c)
+		m["sim_us"] = (Time.get_ticks_usec() - t0) / n
+		m["per_bin"] = per_bin
+		m["natural"] = natural
+		m["max_t"] = max_t
+		m["stuck"] = stuck
+		var reach := true
+		for c in per_bin:
+			for k in 7:
+				reach = reach and int(c[k]) > 0
+		m["reach"] = reach
+		var a: Dictionary = P.sim(300, 100, 1234)
+		var b2: Dictionary = P.sim(300, 100, 1234)
+		m["deterministic"] = a.path == b2.path and a.slot == b2.slot and a.hits == b2.hits
+		m["pack_ok"] = P.unpack(P.pack(6, 3, 1023, 255, 65535, 1.5)) == [6, 3, 1023, 255, 65535, 1.5]
+		m["odds"] = P.lab_rtp(200000)
+		# Full drops through the server path: roll, a cached launch from a random spot, the real sim
+		var land_ok := 0
+		var dist := [0, 0, 0, 0, 0, 0, 0]
+		var back := 0
+		var ride := 0.0
+		var shifted := 0
+		P._rng.seed = 99
+		t0 = Time.get_ticks_usec()
+		for k in 3000:
+			var lu := r.randi() % 1024
+			var s: int = P.roll_slot()
+			var ln: Array = P._launch_for(P.bin_of(lu), s)
+			if ln.is_empty():
+				continue
+			var res: Dictionary = P.sim(int(ln[0]), int(ln[1]), int(ln[2]), false)
+			if int(res.slot) == s:
+				land_ok += 1
+			if P.bin_of(int(ln[0])) != P.bin_of(lu):
+				shifted += 1
+			dist[s] += 1
+			back += int(P.PAYS[s])
+			ride += float(res.t)
+		m["drops_ms"] = (Time.get_ticks_usec() - t0) / 1000
+		m["drops_landed_right"] = land_ok
+		m["drops_dist"] = dist
+		m["drops_rtp"] = snappedf(float(back) / 3000.0, 0.001)
+		m["drops_shifted_bin"] = shifted
+		m["avg_ride_s"] = snappedf(ride / 3000.0 + P.DROP_T, 0.01)
+		w.chips = 1000
+		w.earned = 10
+		mode.respawn(me, P.pad_pos() + Vector3(-1.4, 1.0, 0))
+		_pd = {"st": "drop", "t": 0.0}
+		return
+	if t < 0.4:
+		return
+	_pd.t = float(_pd.t) + 1.0 / 60.0
+	var tt := float(_pd.t)
+	match str(_pd.st):
+		"drop":   # a real drop at the default bet
+			if tt < 0.02:
+				press(8)
+			elif tt > 0.2 and not _pd.has("held"):
+				_pd["held"] = true
+				m["held"] = casino.held_on("pegdrop", 1)
+				m["chips_after_bet"] = casino.chips_of(1)
+				m["flying"] = P.flying.size()
+				_pd["slot"] = int(P.flying[0].slot) if P.flying.size() > 0 else -1
+			elif tt > 1.0 and not m.has("cam_falling"):
+				m["cam_falling"] = _cm_cam()
+				var b: Dictionary = P.my_ball()
+				m["ball_on_board"] = not b.is_empty() and P.ball_at(b.path, float(b.t)).y < P.ENTRY_V + 0.3
+			elif m.has("cam_falling") and P.flying.is_empty() and not _pd.has("landed"):
+				_pd["landed"] = tt
+				var s := int(_pd.slot)
+				m["slot"] = s
+				m["ride_s"] = snappedf(tt, 0.01)
+				m["paid_right"] = s >= 0 and casino.chips_of(1) == 1000 - P.COST + P.COST * int(P.PAYS[s])
+			elif _pd.has("landed") and tt > float(_pd.landed) + 0.25:
+				m["cam_after_land"] = _cm_cam()
+				_pd.st = "force"
+				_pd.t = 0.0
+			elif tt > 20.0:
+				m["drop_stuck"] = true
+				_report(false)
+		"force":   # {grab} bet 100, a forced 10x
+			if tt < 0.02:
+				w.chips = 1000
+				press(2)
+			elif tt > 0.2 and not m.has("bet_now"):
+				m["bet_now"] = P.bet_for(1)
+				P.force_slot = 3
+				press(8)
+			elif tt > 0.4 and not _pd.has("fheld"):
+				_pd["fheld"] = true
+				m["force_held"] = casino.held_on("pegdrop", 1)
+			elif _pd.has("fheld") and P.flying.is_empty() and not _pd.has("fdone"):
+				_pd["fdone"] = true
+				m["force_paid"] = casino.chips_of(1)
+				_pd.st = "two"
+				_pd.t = 0.0
+			elif tt > 20.0:
+				m["force_stuck"] = true
+				_report(false)
+		"two":   # two players at once, then walk off mid-drop
+			if tt < 0.02:
+				w.chips = 1000
+				P.bet_of.erase(1)
+				_y = game.spawn("player", P.pad_pos() + Vector3(1.6, 1.0, 0), {"peer": 904, "name": "Aunt", "color": Color.CORNFLOWER_BLUE})
+				casino.wallet(904).chips = 1000
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+				game.inputs[904] = {"m": Vector2.ZERO, "b": 8}
+			elif tt > 0.32 and tt < 0.34:
+				game.inputs[904] = {"m": Vector2.ZERO, "b": 0}
+			elif tt > 0.5 and not _pd.has("s2"):
+				var s2: Array = []
+				for f in P.flying:
+					s2.append([int(f.pid), int(f.slot)])
+				_pd["s2"] = s2
+				m["two_flying"] = s2.size()
+			elif tt > 1.2 and not m.has("cam_two"):
+				m["cam_two"] = _cm_cam()
+				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk off
+			elif tt > 1.5 and not m.has("cam_walked_off"):
+				m["cam_walked_off"] = _cm_cam()
+				m["still_flying"] = P.flying.size()
+			elif m.has("cam_walked_off") and P.flying.is_empty():
+				var want := {1: 1000, 904: 1000}
+				for e in _pd.s2:
+					want[int(e[0])] = 1000 - P.COST + P.COST * int(P.PAYS[int(e[1])])
+				m["two_paid"] = casino.chips_of(1) == int(want[1]) and casino.chips_of(904) == int(want[904])
+				m["client_misfits"] = P.client_misfits
+				m["server_misfits"] = P.st.misfit
+				m["max_shift_m"] = P.st.max_shift
+				m["drawn_max"] = P.drawn_max
+				var od: Dictionary = m.odds
+				_report(m.deterministic and m.pack_ok and m.reach and int(m.stuck) == 0 and od.ok
+					and int(m.drops_landed_right) == 3000 and absf(float(m.drops_rtp) - 0.94) < 0.1
+					and m.held == P.COST and m.chips_after_bet == 1000 - P.COST and m.flying == 1
+					and m.cam_falling == "pegdrop" and m.ball_on_board and m.paid_right and m.cam_after_land == ""
+					and m.bet_now == 100 and m.force_held == 100 and m.force_paid == 1000 - 100 + 100 * 10
+					and m.two_flying == 2 and m.cam_two == "pegdrop" and m.cam_walked_off == "" and m.still_flying > 0 and m.two_paid
+					and m.client_misfits == 0 and m.server_misfits == 0 and int(m.drawn_max) >= 2)
+			elif tt > 25.0:
+				m["two_stuck"] = true
+				_report(false)
+
+
 # ------------------------------------------------------------------ casino_cards (blackjack's cards on the felt)
 # Sit at Grandma's table, bet, play a hand: the cards slide out of the shoe (still moving just after the
 # deal), land on your spot and Grandma's with the right faces, her hole card face down; a hit slides out a
@@ -1732,10 +1908,10 @@ func _casino_load() -> void:
 					bt = 8 if phase < 0.1 else 0
 				else:
 					bt = 2
-			7, 8, 9:      # the peg drop
-				if not P.riders.has(pid) and not P.on_pad(b.global_position):
+			7, 8, 9:      # the peg drop: a ball every 2 s each
+				if not P.on_pad(b.global_position):
 					mode.respawn(b, P.pad_pos() + Vector3(-2.0 + (k - 7) * 2.0, 1.0, 0))
-				bt = 8 if not P.riders.has(pid) and phase < 0.1 else 0
+				bt = 8 if phase < 0.1 else 0
 			10:           # roulette mat
 				if R.square_at(b.global_position.x - L.C.x, b.global_position.z - L.C.z) == "":
 					mode.respawn(b, L.at(Vector3(-3.0 + randf() * 6.0, 1.0, randf_range(-0.8, 2.8))))
@@ -1754,8 +1930,8 @@ func _casino_load() -> void:
 	for e in game.entities.values():   # snapshot records for casino props that moved (36 B each, 30 Hz)
 		if is_instance_valid(e) and str(e.get_meta("zone", "")) == "casino" and not e.has_meta("is_player") and e.linear_velocity.length() > 0.01:
 			casino.sent_bytes += 18
-	for pid in P.riders:
-		if float(P.riders[pid].t) > 41.0:
+	for f in P.flying:
+		if float(f.land) - P._now > P.MAX_T + 1.0:
 			_ld.peg_stuck = int(_ld.peg_stuck) + 1
 	if float(_ld.t) >= LOAD_TIME:
 		var players: int = mode.players().size()
@@ -1769,7 +1945,7 @@ func _casino_load() -> void:
 		m["slot_spins"] = S.st.spins
 		m["pachinko_balls"] = K.st.balls
 		m["peg_drops"] = P.st.drops
-		m["peg_boots"] = P.st.boots
+		m["peg_landed"] = P.st.landed
 		m["peg_max_ride_s"] = P.st.max_ride
 		m["peg_stuck"] = _ld.peg_stuck
 		m["roulette_spins"] = R.st.spins
@@ -1960,17 +2136,21 @@ func _casino_pay() -> void:
 				m["spin_top_ok"] = top == "" or top == str(W.SEGS[W.result][0]) or top == "%dx" % int(W.SEGS[W.result][1])
 				_pay_got("spin", 1000 - 25 * pads + W.win_of(W.result, 25))
 				_pay_stage("pegdrop")
-		"pegdrop":   # drop in, land in the 10x slot
+		"pegdrop":   # drop a ball the server sends into the 10x slot; it pays when it lands
 			if tt < 0.02:
 				w.chips = 1000
 				mode.respawn(me, P.pad_pos() + Vector3(0, 1.0, 0))
 			elif tt > 0.4 and tt < 0.42:
+				P.force_slot = 3
 				press(8)
-			elif tt > 0.7:
-				m["peg_riding"] = P.riders.has(1)
-				P._done(me, 3)
+			elif tt > 0.7 and not m.has("peg_riding"):
+				m["peg_riding"] = P.flying.size() == 1 and int(P.flying[0].slot) == 3 and casino.held_on("pegdrop", 1) == P.COST
+			elif m.has("peg_riding") and P.flying.is_empty():
 				_pay_got("pegdrop", 1000 - P.COST + P.COST * int(P.PAYS[3]))
 				_pay_stage("blackjack")
+			elif tt > 15.0:
+				m["peg_stuck"] = true
+				_report(false)
 		"blackjack":   # sit, lock in 25, a 19 against Grandma's 17
 			if tt < 0.02 and int(_pay.i) == 0:
 				w.chips = 1000
