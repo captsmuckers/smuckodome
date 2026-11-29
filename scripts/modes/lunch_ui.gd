@@ -62,6 +62,7 @@ var _map: Control
 var _corner_box: Control
 var _prompt_box: Control
 var _prompt_lbl: Label
+var _prompt_row: HBoxContainer
 var _side: PanelContainer
 var _side_head: Label
 var _side_desc: Label
@@ -370,6 +371,11 @@ func _build_bottom() -> void:
 	_prompt_pill = pp
 	_prompt_lbl = _lbl(pp, 18, Color(1, 0.96, 0.75), true, 0)
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_lbl.visible = false   # holds the text; _prompt_row draws it as key-cap chips (hud.fill_chips)
+	_prompt_row = HBoxContainer.new()
+	_prompt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_row.add_theme_constant_override("separation", 18)
+	pp.add_child(_prompt_row)
 	_prompt_box = pp
 	# The group: portrait | abilities + bars | items + money.
 	var cc := CenterContainer.new()
@@ -707,9 +713,7 @@ func _ui_tick(dt: float, me) -> void:
 		return
 	if _prompt_lbl.text != h._prompt.text:
 		_prompt_lbl.text = h._prompt.text
-		var w: float = _prompt_lbl.get_theme_font("font").get_string_size(h._prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > PROMPT_W else TextServer.AUTOWRAP_OFF
-		_prompt_lbl.custom_minimum_size.x = PROMPT_W if w > PROMPT_W else 0.0
+		h.fill_chips(_prompt_row, h._prompt.text, 18)
 	_prompt_box.visible = h._prompt.text != ""
 	_ui_t -= dt
 	if _ui_t > 0.0:

@@ -1510,59 +1510,57 @@ func _update_prompt() -> void:
 	var hud = game.hud
 	if hud == null or hud.blocking():
 		return   # a menu (e.g. the mirror picker) owns the prompt line
-	var k := func(a: String) -> String: return "[%s]" % hud.key_of(a)
+	var k := func(a: String) -> String: return "[%s]" % hud.cap_of(a)
 	var parts: Array = []
 	var seated := (net_flags & 16) != 0
 	if seated:
 		var v = _seated_vehicle()
 		var driving: bool = v != null and global_position.distance_to(v.global_transform * v.seat) < 0.5
 		if driving:
-			parts = [hud.drive_text(), "%s Boost" % k.call("jump"), "%s Ram" % k.call("slap"), "%s Get out" % k.call("use")]
+			parts = [hud.drive_chips(), "%s boost" % k.call("jump"), "%s ram" % k.call("slap"), "%s out" % k.call("use")]
 		else:
-			parts = ["%s Paddle (together!)" % k.call("grab"), "%s Shove a crewmate" % k.call("slap"), "%s Get out" % k.call("use")]
+			parts = ["%s paddle" % k.call("grab"), "%s shove" % k.call("slap"), "%s out" % k.call("use")]
 		if game.mode and game.mode.has_method("drive_prompt_for"):
 			var dp: String = game.mode.drive_prompt_for(self)   # a mode can own the driving prompt (kart race)
 			if dp != "":
-				parts = [hud._fill(dp)]
+				parts = [hud.fill_prompt(dp)]
 	elif hand.has("mash") and not (net_flags & 1):
-		parts = ["MASH %s to wriggle free!" % k.call("jump")]   # someone is holding you (bar: crosshair.gd)
+		parts = ["%s MASH!" % k.call("jump")]   # someone is holding you (bar: crosshair.gd)
 	elif net_flags & 1:
 		var gm := int(hand.get("gm", 3))
 		var g: Array = hand.get("ghost", [])
 		if not hand.get("arc", []).is_empty():
-			parts = ["let go of %s to THROW (follow the arc)" % hud.key_of("slap"), "%s Cancel" % k.call("grab")]
+			parts = ["%s let go: throw" % k.call("slap"), "%s cancel" % k.call("grab")]
 		elif gm == 2 or gm == 1:
-			parts = ["%s Throw (hold to throw further)" % k.call("slap"), "let go of %s to drop" % hud.key_of("grab")]
+			parts = ["%s throw" % k.call("slap"), "%s let go: drop" % k.call("grab")]
 			if not hand.get("ho", false):
-				parts.append("(tap %s to keep it in your hands)" % hud.key_of("grab"))
+				parts.append("%s tap: keep" % k.call("grab"))
 		else:
-			var place := "Let go"
+			var place := "let go"
 			if not g.is_empty():
-				place = "Place" if g[2] else "Place (%s)" % (str(g[3]) if g.size() > 3 and str(g[3]) != "" else "no room")
+				place = "place" if g[2] else (str(g[3]) if g.size() > 3 and str(g[3]) != "" else "no room")
 			parts = ["%s %s" % [k.call("grab"), place]]
+			parts.append("%s throw" % k.call("slap"))
 			if not g.is_empty():
-				parts.append("hold %s: Drop" % hud.key_of("grab"))
-			parts.append("%s Throw (hold: further)" % k.call("slap"))
-			if not g.is_empty():
-				parts.append("%s Turn" % k.call("rotate"))
+				parts.append("%s turn" % k.call("rotate"))
 			if game.mode and game.mode.allow_tape and not game.mode.has_method("on_use_held"):
-				parts.append("%s %s" % [k.call("use"), "Place + tape" if not g.is_empty() and g[2] else "Tape it to what it's touching"])
+				parts.append("%s %s" % [k.call("use"), "place + tape" if not g.is_empty() and g[2] else "tape"])
 	else:
 		var cid := net_flags >> 8
 		var c = game.entities.get(cid) if cid > 0 else null
 		if c != null and is_instance_valid(c):
 			var nm: String = str(c.get("pname")) if c.get("pname") else ""
-			parts.append("%s Grab %s" % [k.call("grab"), nm if nm != "" else "it"])
+			parts.append("%s grab%s" % [k.call("grab"), (" " + nm) if nm != "" else ""])
 		var near_v = _near_vehicle()
 		if near_v != null:
-			parts.append("%s Hop in" % k.call("use"))
+			parts.append("%s hop in" % k.call("use"))
 	if not seated and game.mode and game.mode.has_method("prompt_for"):
 		var extra: String = game.mode.prompt_for(self)
 		if extra.begins_with("="):
 			parts.clear()   # "=..." from the mode replaces the default prompt (e.g. a held rope can't be thrown)
 			extra = extra.substr(1)
 		if extra != "":
-			parts.push_front(hud._fill(extra))   # {grab} {slap} {use} {jump} {sprint} {vote} {drive}
+			parts.push_front(hud.fill_prompt(extra))   # {grab} {slap} {use} {jump} ... become key caps
 	hud.set_prompt("    ".join(PackedStringArray(parts)))
 
 
