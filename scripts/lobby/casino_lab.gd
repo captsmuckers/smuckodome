@@ -93,6 +93,10 @@ func _casino_show() -> void:
 				if at(1.0 + k * 0.2):
 					var tb := lst[k].split(":")
 					m["press_" + str(k)] = casino.btn.press(1, tb[0], tb[1])
+		elif a.begins_with("--poker-demo="):   # a staged hand at the poker table (casino/poker_lab.gd demo())
+			if _pkr == null:
+				_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
+			_pkr.demo(a.substr(13))
 		elif a.begins_with("--aim=") and t > 1.2 + 0.2 * _n_press(args) and game.rig != null:   # look at x,y,z (casino space): the crosshair
 			var v := a.substr(6).split(",")
 			var cam: Camera3D = get_viewport().get_camera_3d()
@@ -1468,6 +1472,7 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.derby.coaster_at(pos) >= 0: out.append("derby")
 	if T.pegdrop.on_pad(pos): out.append("pegdrop")
 	if T.blackjack.seat_near(pos) >= 0: out.append("blackjack")
+	if T.poker.seat_near(pos) >= 0: out.append("poker")
 	if T.cashier.at_window(pos): out.append("cashier")
 	if L.at_exit(pos): out.append("exit")
 	return out
@@ -1502,7 +1507,7 @@ func _casino_layout() -> void:
 	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
 	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
 	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.pad_pos() * Vector3(1, 0, 1))
-	var every := ["slots", "pachinko", "spin", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
+	var every := ["slots", "pachinko", "spin", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier", "poker"]
 	var all_there := true
 	var clear := true
 	for k in every:
@@ -2083,6 +2088,17 @@ func _casino_buttons() -> void:
 			elif tt > 40.0:
 				m["bj_stuck"] = [B.phase, B.claims, h]
 				_report(false)
+
+# ------------------------------------------------------------------ casino_poker (the poker table: casino/poker_lab.gd)
+
+var _pkr = null
+
+
+func _casino_poker() -> void:
+	if _pkr == null:
+		_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
+	_pkr.tick()
+
 
 # ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)
 
