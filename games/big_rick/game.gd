@@ -41,6 +41,7 @@ const META := {
 
 const Audio = preload("res://scripts/audio.gd")
 const Rick = preload("res://games/big_rick/rick.gd")
+const BossBar = preload("res://games/big_rick/boss_bar.gd")
 
 # ------------------------------------------------------------------ tuning knobs
 const COURSES := ["APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL"]
@@ -228,6 +229,8 @@ var _cl := {}
 var _cdec: Array = []           # [kind, pos, yaw, a, b, T, age]
 var _stars := {}
 var _trauma := 0.0
+var _bar_layer: CanvasLayer = null
+var _bar_ui = null
 var _zzz_t := 0.0
 var _zs: Array = []
 var _hidden := 0
@@ -390,14 +393,20 @@ func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
 
 
 ## Rick's voice lines (pitched stock sounds until the game folder has its own).
-const VOICE := {"swat": ["oof", 0.5], "inhale": ["steam", 0.5], "burp": ["steam", 0.3], "laugh": ["oof", 0.65],
-	"stomp": ["oof", 0.45], "grab": ["oof", 0.6], "chew": ["splat", 0.5], "blegh": ["oof", 0.4], "whoa": ["oof", 0.55],
-	"chug": ["splash", 0.5], "cannon": ["oof", 0.5], "snore": ["steam", 0.4], "order": ["oof", 0.7]}
+## Rick's voice lines: [this folder's .ogg (games/big_rick/make_sounds.sh), pitch, stock fallback, its pitch].
+const VOICE := {"swat": ["whoa", 0.8, "oof", 0.5], "inhale": ["inhale", 0.9, "steam", 0.5], "burp": ["burp", 1.0, "steam", 0.3],
+	"laugh": ["laugh", 1.0, "oof", 0.65], "stomp": ["whoa", 0.7, "oof", 0.45], "grab": ["laugh", 1.25, "oof", 0.6],
+	"chew": ["chew", 1.0, "splat", 0.5], "blegh": ["blegh", 1.0, "oof", 0.4], "whoa": ["whoa", 1.0, "oof", 0.55],
+	"chug": ["gulp", 0.7, "splash", 0.5], "cannon": ["whoa", 0.6, "oof", 0.5], "snore": ["snore", 1.0, "steam", 0.4],
+	"hiccup": ["hiccup", 1.0, "jump", 1.4], "gulp": ["gulp", 1.0, "oof", 0.45], "thud": ["stomp", 1.0, "impact_heavy", 0.5],
+	"sizzle": ["sizzle", 1.0, "steam", 1.4]}
+const DIR := "res://games/big_rick/"
 
 
-func _voice(n: String) -> void:
-	var v: Array = VOICE.get(n, ["oof", 0.5])
-	_sound(v[0], rick.head_world(), 2.5, v[1])
+func _voice(n: String, at = null) -> void:
+	var v: Array = VOICE.get(n, ["", 1.0, "oof", 0.5])
+	var pos: Vector3 = at if at != null else rick.head_world()
+	_fx_all("_c_sfx", [str(v[0]), pos, float(v[1]) * randf_range(0.95, 1.05), str(v[2]), float(v[3])])
 
 
 func _course_i() -> int:
@@ -589,11 +598,44 @@ func server_tick(dt: float) -> void:
 	if phase != "play":
 		_tick_idle(dt)
 	_push_rick()
+	_voice_range()
 	_lab_run_report()
 	_status_t -= dt
 	if _status_t <= 0.0:
 		_status_t = 0.2
 		_send_status()
+
+
+func voice_fx(pid: int) -> String:
+	if pid == _eaten_pid and pid != 0:
+		return "muffled"
+	if pid == _held_pid and pid != 0:
+		return "panic"
+	if _won and _now - _won_t < 3.0:
+		return "ghost"
+	if _down.has(pid):
+		return "zapped"
+	return super(pid)
+
+
+## Being lifted or chewed: everyone hears you, wherever they are.
+func _voice_range() -> void:
+	var want := {}
+	for pid in [_held_pid, _eaten_pid]:
+		if pid != 0:
+			want[pid] = true
+	for pid in _boosted.keys():
+		if not want.has(pid):
+			voice_range_boost(pid, 0.0)
+			_boosted.erase(pid)
+	for pid in want:
+		if not _boosted.has(pid):
+			voice_range_boost(pid, 200.0)
+			_boosted[pid] = true
+
+
+var _boosted := {}
+var _won_t := -99.0
 
 
 ## Lab / screenshot bots aren't in Net.players: use their body's name.
@@ -625,6 +667,7 @@ func _win(how: String) -> void:
 	if _won:
 		return
 	_won = true
+	_won_t = _now
 	_finish = how
 	awake = 0.0
 	_shake(0.8, rick.global_position)
@@ -1052,6 +1095,7 @@ func _stock_table(t: Vector3, n: int) -> void:
 ## Rick is a messy cook: patties and dogs fly off the grill into the yard, each with a landing ring.
 func _grill_flip() -> void:
 	var n := randi_range(3, 6)
+	_voice("sizzle", GRILL + Vector3.UP)
 	_sound("splat", GRILL + Vector3.UP, 0.8, 0.6)
 	for k in n:
 		var land := Vector3(randf_range(-15, 15), 0.2, randf_range(-1, 13))
@@ -1197,7 +1241,7 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 	elif _st == "chug":
 		_end_chug(true)
 	game.fx("splat", m, 1.0)
-	_sound("oof", m, 1.4, 0.45)
+	_voice("gulp", m)
 	_fx_all("_c_jiggle", [0.6])
 	if Net.lab == "boss_mouth":
 		_lab_m_hit("mouth")
@@ -1276,12 +1320,7 @@ func _bar(v: float, n := 20) -> String:
 
 func hud() -> Dictionary:
 	var ci := _course_i()
-	var lines: Array = ["%s   %d/3" % [COURSES[ci], ci + 1]]
-	lines.append("AWAKE %s %d%%" % [_bar(awake / maxf(total, 1.0)), ceili(100.0 * awake / maxf(total, 1.0))])
-	if ci >= 1:
-		lines.append("WOBBLE %s%s" % [_bar(_wobble, 12), "  !!" if _wobble > 0.8 else ""])
-	if _target != 0 and phase == "play":
-		lines.append("Rick's mad at: %s" % pname_of(_target))
+	var lines: Array = []   # the boss bar (boss_bar.gd) shows the course, AWAKE, WOBBLE and who he is mad at
 	var center := ""
 	if phase == "countdown":
 		center = "%s  ·  %d" % [COURSES[ci], ceili(_phase_t)]
@@ -1345,12 +1384,19 @@ func _add_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float)
 	_fx_all("_c_decal", [k, p, yaw, a, b, T])
 
 
+func _dmg_ints() -> Dictionary:
+	var out := {}
+	for k in dealt:
+		out[k] = int(dealt[k])
+	return out
+
+
 ## The boss bar numbers, only when they change (at most 4 times a second).
 func _send_status() -> void:
 	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left),
 		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st,
 		"wb": snappedf(_wobble, 0.02), "held": _held_pid, "eat": _eaten_pid, "hb": _hose_by.duplicate(), "pu": _pumping.duplicate(),
-		"kg": not _hoses.is_empty(), "fin": _finale, "won": _won}
+		"kg": not _hoses.is_empty(), "fin": _finale, "won": _won, "dm": _dmg_ints()}
 	if d == _status_last:
 		return
 	_status_last = d
@@ -1360,6 +1406,15 @@ func _send_status() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_status(d: Dictionary) -> void:
 	_cl.merge(d, true)
+	if Net.dedicated or game == null:
+		return
+	if _bar_ui == null:
+		_bar_layer = CanvasLayer.new()
+		_bar_layer.layer = 5
+		add_child(_bar_layer)
+		_bar_ui = BossBar.new()
+		_bar_layer.add_child(_bar_ui)
+	_bar_ui.feed(_cl, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
 
 
 ## A ground mark (attack tell or landing ring): kind, centre, yaw, size a, size b, seconds. Aged locally.
@@ -1371,6 +1426,39 @@ func _c_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float) -
 @rpc("authority", "call_remote", "unreliable")
 func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
 	Audio.at(event, pos, size, pitch)
+
+
+var _streams := {}
+var _sfx_players: Array = []
+var _sfx_i := 0
+
+
+## This game's own sounds, loaded from the raw .ogg bytes (content updates don't ship Godot's imports).
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx(sname: String, pos: Vector3, pitch: float, fallback: String, fb_pitch: float) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	if not _streams.has(sname):
+		var bytes := FileAccess.get_file_as_bytes(DIR + sname + ".ogg") if sname != "" else PackedByteArray()
+		_streams[sname] = AudioStreamOggVorbis.load_from_buffer(bytes) if not bytes.is_empty() else null
+	var st = _streams[sname]
+	if st == null:
+		Audio.at(fallback, pos, 2.5, fb_pitch)
+		return
+	if _sfx_players.is_empty():
+		for k in 6:
+			var ap := AudioStreamPlayer3D.new()
+			ap.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+			ap.unit_size = 14.0      # he's huge: you hear him across the yard
+			ap.max_distance = 90.0
+			add_child(ap)
+			_sfx_players.append(ap)
+	var ap: AudioStreamPlayer3D = _sfx_players[_sfx_i]
+	_sfx_i = (_sfx_i + 1) % _sfx_players.size()
+	ap.stream = st
+	ap.global_position = pos
+	ap.pitch_scale = pitch
+	ap.play()
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -2309,7 +2397,7 @@ func _hit_more(id: String) -> void:
 
 func _stomp_at(c: Vector3) -> void:
 	_set_pose("stomp")
-	_sound("impact_heavy", c + Vector3.UP * 0.5, 2.0, 0.5)
+	_voice("thud", c + Vector3.UP * 0.5)
 	_shake(0.35, c)
 	game.fx("poof", c + Vector3.UP * 0.3, 1.5)
 	for p in players():

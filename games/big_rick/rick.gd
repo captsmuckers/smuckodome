@@ -176,12 +176,14 @@ func _dress() -> void:
 	_part(hd, _sphere(0.11), Vector3(0, 0.46, 0.56), Color(0.92, 0.2, 0.18))                   # red nose
 	for x in [-0.3, 0.3]:
 		_cheek_mis.append(_part(hd, _sphere(0.12), Vector3(x, 0.36, 0.48), Color(1.0, 0.45, 0.42), Vector3(1, 0.8, 0.6), false))
-	_mouth_mi = _part(hd, _sphere(0.2), MOUTH_LOCAL, Color(0.25, 0.04, 0.05), Vector3(1.3, 0.55, 0.45), false)
+	_mouth_mi = _part(hd, _sphere(0.25), MOUTH_LOCAL, Color(0.25, 0.04, 0.05), Vector3(1.3, 0.55, 0.45), false)
 	var gm := StandardMaterial3D.new()
 	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gm.albedo_color = Color(1.0, 0.85, 0.3)
+	gm.no_depth_test = true          # WIDE OPEN shows through his own face when he lies down or sits
+	gm.render_priority = 2
 	_glow_mi = MeshInstance3D.new()
-	_glow_mi.mesh = _sphere(0.15)
+	_glow_mi.mesh = _sphere(0.2)
 	_glow_mi.material_override = gm
 	_glow_mi.position = MOUTH_LOCAL + Vector3(0, 0, -0.02)
 	_glow_mi.scale = Vector3(1.2, 0.8, 0.5)
