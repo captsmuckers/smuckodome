@@ -456,7 +456,8 @@ func _end_round() -> void:
 	stage_t = BREAK_T
 	if Net.short_rounds or Net.lab == "smoke":
 		stage_t = 3.0
-	if round_no >= MIDNIGHT or (round_no > shift_end and round_no >= shift_end + 8):
+	var ot_rounds := 2 if (Net.lab == "smoke" or Net.short_rounds) else 8   # (the smoke test's short shift: one overtime ride)
+	if round_no >= MIDNIGHT or (round_no > shift_end and round_no >= shift_end + ot_rounds):
 		_midnight()
 		return
 	if _elevator_due():
