@@ -517,6 +517,7 @@ func _voice_level() -> void:
 			_step = 2
 			_wait_until = now + 1500
 		2:
+			_cmd("Far", "reset")   # count only frames heard after Far is in place (it spawned near the talker)
 			_cmd("Talker", "tone", true)
 			_step = 3
 			_wait_until = now + 600
