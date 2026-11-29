@@ -28,6 +28,7 @@ const TABLES := [
 	["Pachinko", "res://scripts/lobby/casino/pachinko.gd"],
 	["PegDrop", "res://scripts/lobby/casino/pegdrop.gd"],
 	["Blackjack", "res://scripts/lobby/casino/blackjack.gd"],
+	["Poker", "res://scripts/lobby/casino/poker.gd"],
 	["Stage", "res://scripts/lobby/casino/stage.gd"],
 	# THE REC ROOM (the annex through the archway: casino/wing.gd)
 	["HiLo", "res://scripts/lobby/casino/hilo.gd"],
@@ -458,6 +459,7 @@ var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
 	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
+	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
 	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
 	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82)]   # (the last 8: the Rec Room's machines and Balloon Pop stations)
 

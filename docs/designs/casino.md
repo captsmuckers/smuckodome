@@ -326,6 +326,28 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Chip-dumping risk** (an alt profile losing to a main): small blinds, a 2,000 cap on a buy-in, and the leaderboard prizes being
   small make it not worth it.
 - **BACKYARD POKER the match game also stays.** Same reasons.
+- **As built (2026-11-29, `casino/poker.gd`):** not a back room: the table stands in the free floor south of the slots
+  (centre (-12, 3.2), its places reach x -14..-10, z 0.5..5.9). An oval table with six places, each with a button
+  console on the rail (the wave A framework): a keypad (the buy-in and raise amounts) with MIN / HALF / POT / MAX
+  presets, an LED, FOLD / CHECK / CALL / RAISE / ALL IN lit only when legal, BUY IN and CASH OUT.
+  - **Rules:** no-limit Texas Hold'em, blinds **10 / 20** (never rise), buy-in **200 to 2,000** (keypad default 1,000),
+    **no rake** (player against player; the house takes nothing). 20 s to act (the LED counts down, a ring glows at
+    your place); a time out checks or folds; two in a row and you sit out until you press something at your console.
+    Hands start by themselves with 2+ players; a lone player's LED says WAITING FOR PLAYERS. A new buy-in is dealt in
+    from the next hand. Ranking, side pots and split pots are the match game's (`games/poker/cards.gd`), the betting
+    rules are ported from its `game.gd` (min raise = the last raise, a short all-in doesn't reopen the betting,
+    heads-up the dealer posts the small blind).
+  - **Money:** BUY IN goes through `casino.try_bet` into the table's escrow, and the escrow always equals your stack,
+    so a disconnect or the lobby closing gives the stack back (an unfinished pot goes back to whoever put it in).
+    Walking out of reach of your console (or CASH OUT) folds a live hand and pays your stack into your chips.
+  - **The felt:** the community cards in the middle (turned to face your place, on your screen), your hole cards
+    face up at your place and face down for everyone else until the showdown; chip stacks for the pot (+ its number)
+    and each bet; a dealer button that moves; at the showdown the cards flip, the hand's name goes up over the pot
+    ("FULL HOUSE", the winner and +chips) and the chips slide to the winner. Blinds, buy-in and NO RAKE on brass
+    plaques on the felt, POKER in neon on the wall.
+  - **Network:** one packed public state on change (about 200 bytes; no hole card until shown), each player's hole
+    cards to them only, the turn clock counted down on the clients. `./lab.sh casino_poker` checks the RPC payloads
+    and chip conservation; screenshots: `--lab=casino_show --poker-demo=mid|show`.
 
 ### 3.10 Scratchers (pull tabs; a tiny bar impulse buy)
 - Grandpa Earl sells a scratch card for 10. It's a held card prop with 3 silver panels; {use} while holding it scratches one panel
@@ -693,7 +715,7 @@ the floor... we should be interacting with the machines themselves."
 | **M2: the classics** | Slots (incl. jackpot spray and kicking), Roulette (walk-on mat, real ball, kicking tokens), the prize counter (casino-only wearables), the nightly payout | `casino_odds`, `casino_wallet` (full) |
 | **M3: the loud ones** | Craps (real dice, Dale), the Big Spin, the Snail Derby on the bar | `casino_dice` |
 | **M4: spectacle** | Pachinko (2D sim), the Peg Drop (a bowling ball, 2D sim), the casino blackjack table, karaoke stage + tomato bucket, the Regulars | `casino_load`, `bj_holecard` re-run on the casino table |
-| **M5: the back room** | Drop-in poker table, chip-dumping caps, polish from playtests | `poker_noleak` re-run on the casino table |
+| **M5: the back room** | Drop-in poker table, chip-dumping caps, polish from playtests | `casino_poker` (built 2026-11-29: the poker table, no back room) |
 
 M1 comes before the games on purpose: the user called the bar out by name, and it's the part that makes the whole room
 funny even with only 2 people in it.

@@ -285,7 +285,9 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   BELL makes yours charge 15 s; 90 s cooldowns), 16:00 SUDDEN RECESS (spawns twice as fast, walls take 50% more).
 - **Bots:** pick missing trees, upgrade slowly (save for tiers, rarely send), build towers and reinforce from the pot,
   defend the clubhouse, carry fallen walls back, return a dropped lunch, chase thieves, fight near their toys' front.
-  Never steal. They path through the lane mouths and the playground cut-through.
+  Every minute or so a team's bots PUSH a lane together and break walls (slaps, belly flops, shoulder bashes); from 7:00
+  in, with a gap open, one of them tries to steal the lunch while the rest escort. One stays home on guard (4+ bots).
+  They path through the lane mouths and the playground cut-through.
 - **Awards:** Lunch thief, Recess monitor (returns), Tycoon (allowance), Generous (chipped in), Contractor (walls taped
   back), Bot bully, Toy breaker; shame: Dropped the lunch.
 - **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
