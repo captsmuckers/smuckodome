@@ -1074,7 +1074,7 @@ func _ui_tick() -> void:
 		_ui_build()
 	var me := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
 	var ps: Array = _cs.get("p", [])
-	var vis: bool = bool(_cs.get("play", false)) and not (game != null and game.hud != null and game.hud.blocking())
+	var vis: bool = bool(_cs.get("play", false)) and game != null and game.hud != null and game.hud.visible and not game.hud.blocking()   # (hidden with the HUD: --no-hud vote pictures)
 	_ui.visible = vis
 	if not vis:
 		return
