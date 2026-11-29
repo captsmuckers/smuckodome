@@ -350,6 +350,7 @@ func server_tick(dt: float) -> void:
 
 
 var prof := {}
+var state_bytes := 0   # biggest state packet so far (deadline_scale checks it fits one packet)
 
 
 ## Average server cost per tick (ms) of each part since the last call.
@@ -2420,12 +2421,14 @@ func _broadcast() -> void:
 	for pid in pl:
 		var s: Dictionary = pl[pid]
 		var w := _cur_weapon(s)
-		var other := ""
+		var oi := -1
 		if (s.slots as Array).size() > 1:
-			other = str(s.slots[1 - int(s.cur)].w)
-		ps[pid] = [int(s["$"]), int(s.hp), int(s.max), int(s.st), snappedf(float(s.bleed), 0.1), s.perks, _wname(w), int(w.ammo), snappedf(float(s.rev), 0.01), other, s.name]
-	var st := {"s": stage, "r": round_no, "t": snappedf(stage_t, 0.1), "q": queue + crowd.alive(), "b": boards, "d": door_paid, "p": ps}
+			oi = _wcode(s.slots[1 - int(s.cur)])
+		ps[pid] = [int(s["$"]), int(s.hp), int(s.max), int(s.st), int(ceil(float(s.bleed))), _perk_bits(s.perks), _wcode(w), int(w.ammo), int(float(s.rev) * 100.0), oi]
+	var st := {"s": stage, "r": round_no, "t": snappedf(stage_t, 0.1), "q": queue + crowd.alive(), "b": PackedByteArray(boards), "d": PackedInt32Array(door_paid), "p": _pack_players(ps)}
 	_extra_state(st)
+	if Net.lab == "deadline_scale":
+		state_bytes = maxi(state_bytes, var_to_bytes(st).size())
 	_fx_all("_c_state", [st])
 	# money popups for each earner (only to that player)
 	for pid in pl:
@@ -2436,6 +2439,78 @@ func _broadcast() -> void:
 				_c_earn(e)
 			elif pid != 1 and multiplayer.get_peers().has(pid):
 				rpc_id(pid, "_c_earn", e)
+
+
+## Perks travel as one small int (the state packet has to fit one network packet with 12 players).
+const _WKEYS := ["STAPLER", "STAPLE GUN", "FIRE EXTINGUISHER", "TONER GRENADES", "GOLF CLUB", "T-SHIRT CANNON", "FAX MACHINE",
+	"BIRTHDAY CAKE", "SPEAKERPHONE", "LASER POINTER", "PAPER SHREDDER", "COFFEE CANNON", "PARTICIPATION TROPHY"]
+
+
+## A weapon as one int: its index, +100 for a COPY.
+static func _wcode(w: Dictionary) -> int:
+	return maxi(0, _WKEYS.find(str(w.w))) + (100 if bool(w.get("up", false)) else 0)
+
+
+func _wdecode(code: int) -> String:
+	if code < 0:
+		return ""
+	return _wname({"w": _WKEYS[code % 100], "up": code >= 100})
+
+
+## Every player in one int array, 5 ints each: pid, money, hp|max|state|bleed|perks, weapon|other, ammo|revive.
+static func _pack_players(ps: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for pid in ps:
+		var a: Array = ps[pid]
+		out.append(pid)
+		out.append(int(a[0]))
+		out.append(int(a[1]) | (int(a[2]) << 4) | (int(a[3]) << 8) | (clampi(int(a[4]), 0, 63) << 12) | (int(a[5]) << 18))
+		out.append((int(a[6]) + 1) | ((int(a[9]) + 1) << 8))
+		out.append(clampi(int(a[7]) + 1, 0, 65535) | (clampi(int(a[8]), 0, 100) << 16))
+	return out
+
+
+static func _unpack_players(buf) -> Dictionary:
+	if buf is Dictionary:
+		return buf
+	var out := {}
+	var b: PackedInt32Array = buf
+	for i in range(0, b.size() - 4, 5):
+		var f: int = b[i + 2]
+		out[b[i]] = PackedInt32Array([b[i + 1], f & 15, (f >> 4) & 15, (f >> 8) & 15, (f >> 12) & 63, (f >> 18) & 255,
+			(b[i + 3] & 255) - 1, (b[i + 4] & 65535) - 1, (b[i + 4] >> 16) & 255, ((b[i + 3] >> 8) & 255) - 1])
+	return out
+
+
+## Client: the packed per-player ints back into [money, hp, max, state, bleed, perks, weapon, ammo, revive 0..1, other weapon].
+func _decode_players(ps: Dictionary) -> Dictionary:
+	var out := {}
+	for pid in ps:
+		var a = ps[pid]
+		if a is PackedInt32Array and a.size() >= 10:
+			out[pid] = [a[0], a[1], a[2], a[3], a[4], a[5], _wdecode(a[6]), a[7], a[8] / 100.0, _wdecode(a[9])]
+		else:
+			out[pid] = a
+	return out
+
+
+static func _perk_bits(perks: Array) -> int:
+	var b := 0
+	var keys: Array = PERK_INFO.keys()
+	for k in perks:
+		b |= 1 << keys.find(k)
+	return b
+
+
+static func _perk_list(bits) -> Array:
+	if bits is Array:
+		return bits
+	var out: Array = []
+	var keys: Array = PERK_INFO.keys()
+	for i in keys.size():
+		if int(bits) & (1 << i):
+			out.append(keys[i])
+	return out
 
 
 func _extra_state(st: Dictionary) -> void:
@@ -2468,6 +2543,8 @@ var _cl := {}
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(st: Dictionary) -> void:
 	var old := _cl
+	st = st.duplicate()   # (the host's local call shares the dict that goes out to the clients)
+	st["p"] = _decode_players(_unpack_players(st.get("p", {})))
 	_cl = st
 	if Net.dedicated:
 		return
@@ -2489,6 +2566,7 @@ func _apply_state(old: Dictionary, st: Dictionary) -> void:
 	if bool(st.get("pw", false)) != bool(old.get("pw", false)) or old.is_empty():
 		_lights(bool(st.get("pw", false)))
 	_perk_wear(st.get("p", {}))
+	_down_marks(st.get("p", {}))
 	_box_vis(st.get("bx", []))
 	_drop_vis(st.get("dr", []))
 	_trap_vis(st.get("tr", []), bool(st.get("wet", false)))
@@ -2522,6 +2600,46 @@ func _lights(on: bool) -> void:
 		_lamps.append(ol)
 
 
+## A downed friend gets a red bobbing marker you can see through walls (no text).
+var _marks := {}
+
+
+func _down_marks(ps: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	for pid in _marks.keys():
+		var o: Array = ps.get(pid, [])
+		if o.is_empty() or int(o[3]) != DOWN or not game.players_by_peer.has(pid):
+			if is_instance_valid(_marks[pid]):
+				(_marks[pid] as Node3D).queue_free()
+			_marks.erase(pid)
+	for pid in ps:
+		var o2: Array = ps[pid]
+		if int(o2[3]) == DOWN and not _marks.has(pid) and pid != _my_id():
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.22
+			sm.height = 0.44
+			mi.mesh = sm
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = Color(1.0, 0.15, 0.1)
+			m.no_depth_test = true
+			m.render_priority = 10
+			mi.material_override = m
+			add_child(mi)
+			_marks[pid] = mi
+
+
+func _marks_tick() -> void:
+	var t := Time.get_ticks_msec() * 0.004
+	for pid in _marks:
+		var q = game.players_by_peer.get(pid)
+		var n = _marks[pid]
+		if q != null and is_instance_valid(n):
+			(n as Node3D).global_position = q.global_position + Vector3.UP * (1.6 + 0.15 * sin(t))
+
+
 ## Snacks you can see: small food props riding on each player's shoulders (client only).
 var _worn := {}   # pid -> {perk: node}
 
@@ -2531,7 +2649,7 @@ func _perk_wear(ps: Dictionary) -> void:
 		var p = game.players_by_peer.get(pid)
 		if p == null:
 			continue
-		var perks: Array = ps[pid][5]
+		var perks: Array = _perk_list(ps[pid][5])
 		var have: Dictionary = _worn.get(pid, {})
 		for k in have.keys():
 			if not perks.has(k) or not is_instance_valid(have[k]):
@@ -2662,7 +2780,8 @@ func _box_vis(bx: Array) -> void:
 
 func _cl_name(pid: int) -> String:
 	var o: Array = (_cl.get("p", {}) as Dictionary).get(pid, [])
-	return str(o[10]) if not o.is_empty() else "someone"
+	var q = game.players_by_peer.get(pid)
+	return str(q.pname) if q != null else ("someone" if o.is_empty() else "someone")
 
 
 var _ring: Node3D = null
@@ -2927,7 +3046,7 @@ func prompt_for(p) -> String:
 			continue
 		var q = game.players_by_peer.get(pid)
 		if q != null and q.global_position.distance_to(p.global_position) < REVIVE_R:
-			return "Hold {use} Revive %s  (%d%%)    {grab} Drag %s" % [o[10], int(float(o[8]) * 100.0), o[10]]
+			return "Hold {use} Revive %s  (%d%%)    {grab} Drag %s" % [q.pname, int(float(o[8]) * 100.0), q.pname]
 	var bd: Array = _cl.get("b", [])
 	var w := _window_near(pos)
 	if w >= 0 and w < bd.size() and int(bd[w]) < Floor.BOARDS:
@@ -2967,11 +3086,11 @@ func _prompt_text(it: Array, me: Array) -> String:
 			var pk: String = Floor.PERKS[int(it[1])][0]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
 			var price2 := _perk_price(pk, solo)
-			if (me[5] as Array).has(pk):
+			if _perk_list(me[5]).has(pk):
 				return "=%s: you've had one (%s)" % [pk, PERK_INFO[pk].what]
 			if not pw and not (solo and pk == "ENERGY DRINK"):
 				return "%s needs power (the breaker is in the IT Closet)" % pk
-			if (me[5] as Array).size() >= MAX_PERKS:
+			if _perk_list(me[5]).size() >= MAX_PERKS:
 				return "=%s: max %d snacks" % [pk, MAX_PERKS]
 			return "{use} %s: $%d  (%s)%s" % [pk, price2, PERK_INFO[pk].what, _afford(price2, me)]
 		"breaker":
@@ -3146,6 +3265,8 @@ func _ov_label(size: int, col: Color) -> Label:
 func _process(dt: float) -> void:
 	if _ov == null:
 		return
+	if not _marks.is_empty():
+		_marks_tick()
 	var hide_all: bool = OS.get_cmdline_user_args().has("--no-hud")
 	_ov.visible = not hide_all
 	var me := _me()
@@ -4197,10 +4318,11 @@ func _lab_scale(dt: float) -> void:
 		_lab.ni = int(_lab.ni) + 1
 		if int(_lab.ni) >= (_lab.ns as Array).size():
 			lab_m["max_packet_bytes"] = _lab.max_packet
+			lab_m["state_bytes"] = state_bytes
 			lab_m["chunks_per_snapshot"] = snappedf(float(_lab.chunks) / maxf(1.0, float(_lab.snaps)), 0.01)
 			lab_m["bad_counts"] = _lab.bad_counts
 			lab_m["over_cap"] = _lab.get("over_cap", false)
-			var ok: bool = (_lab.bad_counts as Array).is_empty() and not bool(lab_m.over_cap) and int(_lab.max_packet) <= 400 \
+			var ok: bool = (_lab.bad_counts as Array).is_empty() and not bool(lab_m.over_cap) and int(_lab.max_packet) <= 400 and state_bytes < 1300 \
 				and float(lab_m.chunks_per_snapshot) <= 1.5
 			lab_m["result"] = "ok" if ok else "FAIL"
 			lab_report()
