@@ -201,7 +201,7 @@ static func window_geo(w: int) -> Array:
 static func build(m: Node3D) -> Dictionary:
 	var out := {"doors": [], "boards": [], "elevator": null}
 	# floor slab (carpet in the work rooms, tiles in the break room / restrooms / reception)
-	Build.box(m, Vector3(48, 0.4, 34), Vector3(0, -0.2, 0), CARPET)
+	out["floor"] = Build.box(m, Vector3(48, 0.4, 34), Vector3(0, -0.2, 0), CARPET)
 	if not Net.dedicated:
 		for r in [BREAK, RESTROOMS, RECEPTION]:
 			var R: Array = ROOMS[r]
@@ -228,7 +228,10 @@ static func build(m: Node3D) -> Dictionary:
 	if not Net.dedicated:
 		Build.label(m, "STAIRS", st + Vector3(0, 2.25, -0.1), 40, Color(0.95, 0.9, 0.8), false).rotation_degrees.y = 180
 	# the elevator shaft (the trap): steel doors in the south wall
-	Build.box(m, Vector3(2.6, WALL_H, 0.1), Vector3(-7.0, WALL_H * 0.5, 16.88), STEEL, Vector3.ZERO, false)
+	out["shaft"] = Build.box(m, Vector3(2.6, WALL_H, 0.1), Vector3(-7.0, WALL_H * 0.5, 16.88), STEEL, Vector3.ZERO, false)
+	if not Net.dedicated:
+		Build.box(m, Vector3(2.6, 0.02, 2.0), Vector3(-7.0, 0.012, 16.0), Color(0.9, 0.75, 0.1), Vector3.ZERO, false)
+		Build.label(m, "OUT OF ORDER", Vector3(-7.0, 2.35, 16.8), 34, Color(1, 0.85, 0.3), false).rotation_degrees.y = 180
 	_furniture(m)
 	_balcony(m)
 	_outside(m)

@@ -27,7 +27,7 @@ const META := {
 		"team": "Co-op: everyone vs the coworkers",
 	},
 	"shot_cam": "0,30,22,0,0,-1",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -59,7 +59,38 @@ const WEAPONS := {
 	"FIRE EXTINGUISHER": {"dmg": 9.0, "cd": 0.1, "ammo": 110, "kind": "cone", "push": 5.5, "price": 750, "refill": 300},
 	"TONER GRENADES": {"dmg": 380.0, "cd": 0.8, "ammo": 3, "kind": "nade", "push": 9.0, "price": 250, "refill": 250},
 	"GOLF CLUB": {"dmg": 520.0, "cd": 0.55, "ammo": -1, "kind": "club", "push": 11.0, "price": 1500, "refill": 0},
+	# Secret Santa rolls
+	"T-SHIRT CANNON": {"dmg": 110.0, "cd": 0.55, "ammo": 24, "kind": "line", "push": 10.0, "pierce": 3, "vis": 1},
+	"FAX MACHINE": {"dmg": 260.0, "cd": 1.7, "ammo": 12, "kind": "fax", "push": 7.0},
+	"BIRTHDAY CAKE": {"dmg": 520.0, "cd": 1.0, "ammo": 2, "kind": "nade", "push": 10.0},
+	"SPEAKERPHONE": {"dmg": 3.0, "cd": 0.1, "ammo": 160, "kind": "speaker", "push": 8.5},
+	"LASER POINTER": {"dmg": 0.0, "cd": 0.1, "ammo": 300, "kind": "laser", "push": 0.0},
+	"PAPER SHREDDER": {"dmg": 32.0, "cd": 0.1, "ammo": -1, "kind": "shred", "push": 2.0},
+	"COFFEE CANNON": {"dmg": 450.0, "cd": 0.7, "ammo": 20, "kind": "coffee", "push": 6.0},
+	"PARTICIPATION TROPHY": {"dmg": 1.0, "cd": 0.5, "ammo": 1, "kind": "trophy", "push": 0.5},
 }
+## Secret Santa: roll, weight
+const ROLLS := [["T-SHIRT CANNON", 20], ["FAX MACHINE", 18], ["BIRTHDAY CAKE", 18], ["SPEAKERPHONE", 12], ["LASER POINTER", 12],
+	["PAPER SHREDDER", 7], ["COFFEE CANNON", 5], ["PARTICIPATION TROPHY", 10]]
+const BOX_PRICE := 950
+const COPIER_PRICE := 3000
+const TRAP_PRICE := 1000
+const TRAP_ON := 25.0
+const TRAP_COOL := 60.0
+## What THE BIG COPIER makes of each weapon
+const COPY_NAMES := {"STAPLE GUN": "DOUBLE-SIDED STAPLER", "FIRE EXTINGUISHER": "FOAM PARTY", "T-SHIRT CANNON": "XXL",
+	"BIRTHDAY CAKE": "TIERED CAKE", "COFFEE CANNON": "QUAD ESPRESSO", "STAPLER": "STAPLER COPY", "TONER GRENADES": "TONER (HIGH YIELD)",
+	"GOLF CLUB": "GOLF CLUB COPY", "FAX MACHINE": "FAX FAX", "SPEAKERPHONE": "CONFERENCE CALL", "LASER POINTER": "LASER POINTER PRO",
+	"PAPER SHREDDER": "CROSS-CUT SHREDDER", "PARTICIPATION TROPHY": "PARTICIPATION TROPHY (COPY)"}
+## Power-up drops: name, model, line
+const DROPS := [["SUPPLY ORDER", "food/pizza-box", "Full ammo for everyone"], ["CASUAL FRIDAY", "wear/ballcap", "Double $ for 30 s"],
+	["PINK SLIP", "", "YOU'RE ALL FIRED: one-hit kills for 30 s"], ["ALL-HANDS MEETING", "food/soda-can", "Every coworker drops dead"],
+	["FACILITIES", "wear/hardhat", "Every window reboarded"]]
+## New-type callouts (one each, the first time)
+const CALLOUTS := {1: "REPLY-ALL: he pops when shot or close. Don't pop him near your friends.",
+	2: "IT GUY: charges on his desk chair. Sidestep, or put a desk in the way.",
+	3: "MIDDLE MANAGER: drags you to a window. Shoot him to break free.",
+	5: "THE CEO: the 4 PM board meeting. Everyone, everything."}
 
 ## Break-room snacks: price, needs power, model (worn on your shoulders)
 const PERK_INFO := {
@@ -102,6 +133,15 @@ var power := false
 var _junk: Array = []            # supply-cabinet slots: [junk index, entity id]
 var _junk_t := 0.0
 var _nades: Array = []
+var box := {"spot": 0, "state": "idle", "t": 0.0, "owner": 0, "item": "", "uses": 0, "limit": 8}
+var copier := {"state": "idle", "t": 0.0, "owner": 0, "w": {}, "slaps": 0}
+var traps: Array = [{"state": "ready", "t": 0.0, "by": 0}, {"state": "ready", "t": 0.0, "by": 0}, {"state": "ready", "t": 0.0, "by": 0}]
+var drops: Array = []            # [{"k": index, "pos": Vector2, "t": life}]
+var _drop_t := -99.0
+var double_t := 0.0
+var pink_t := 0.0
+var fire_drill := false
+var _seen_kinds := {}
 
 
 func _init() -> void:
@@ -147,6 +187,7 @@ func server_start() -> void:
 		_spawn_bots()
 	_build_entries()
 	_spawn_junk()
+	box.limit = randi_range(6, 10)
 	_lab_start()
 	phase = "play"
 
@@ -258,6 +299,7 @@ func server_tick(dt: float) -> void:
 				stage = "over"
 	_junk_tick(dt)
 	_nade_tick(dt)
+	_gamble_tick(dt)
 	if Net.lab != "deadline_path":
 		_set_targets()
 	crowd.tick(dt)
@@ -300,7 +342,10 @@ func _start_round() -> void:
 	round_no += 1
 	round_n = round_no
 	var n := _shift_n()
+	fire_drill = is_drill(round_no)
 	round_total = count_for(round_no, n)
+	if fire_drill:
+		round_total = int(round(round_total * 0.6))
 	queue = round_total
 	spawned_round = 0
 	last_t = 0.0
@@ -320,9 +365,17 @@ func _start_round() -> void:
 		_say("Big team: the Break Room and Reception are open for free.", false)
 	if round_no == 1:
 		_say("INTERNS: the basics. Shoot them, fix the windows.", false)
+	if fire_drill:
+		_say("FIRE DRILL! Temps from every door at once, and the floor is wet. Group up!", true)
+		_set_wet(true)
 
 
 func _end_round() -> void:
+	if fire_drill:
+		fire_drill = false
+		_set_wet(traps[0].state == "on")
+		_drop_effect(0, 0)
+		_say("Fire drill over: free SUPPLY ORDER (full ammo)", false)
 	stage = "break"
 	stage_t = BREAK_T
 	if Net.short_rounds or Net.lab == "smoke":
@@ -358,7 +411,15 @@ static func clock_text(r: int) -> String:
 func _wave_tick(dt: float) -> void:
 	var n := _shift_n()
 	spawn_t -= dt
-	if queue > 0 and crowd.alive() < cap_for(n) and spawn_t <= 0.0:
+	if fire_drill:
+		if queue > 0 and spawn_t <= 0.0:
+			spawn_t = 7.0
+			for e in _entries:
+				if queue > 0 and room_open[int(e.room)] and crowd.alive() < cap_for(n):
+					crowd.spawn(Crowd.TEMP, e, hp_for(round_no) * 0.5, Crowd.SPRINT * 0.92)
+					queue -= 1
+					spawned_round += 1
+	elif queue > 0 and crowd.alive() < cap_for(n) and spawn_t <= 0.0:
 		spawn_t = randf_range(0.45, 1.0) / (1.0 + n * 0.08)
 		_spawn_one()
 	# re-queue stuck or lost coworkers at a better entry (COD does this quietly)
@@ -386,13 +447,42 @@ func _spawn_one() -> void:
 		return
 	var k := _pick_kind()
 	var hp := hp_for(round_no) * float(Crowd.KINDS[k][0])
-	crowd.spawn(k, e, hp, _pick_speed(k))
+	var spd := _pick_speed(k)
+	match k:
+		Crowd.TEMP:
+			spd = Crowd.SPRINT * 0.92
+		Crowd.MANAGER:
+			spd = 1.15
+		Crowd.REPLY:
+			spd = minf(spd, Crowd.JOG)
+	crowd.spawn(k, e, hp, spd)
 	queue -= 1
 	spawned_round += 1
+	if not _seen_kinds.has(k) and CALLOUTS.has(k):
+		_seen_kinds[k] = true
+		_say(CALLOUTS[k], true)
 
 
 func _pick_kind() -> int:
+	if fire_drill:
+		return Crowd.TEMP
+	var r := round_no
+	var x := randf()
+	var managers := 0
+	for d in crowd.z.values():
+		if d.k == Crowd.MANAGER:
+			managers += 1
+	if r >= 6 and x < 0.06 and managers < 2:
+		return Crowd.MANAGER
+	if r >= 4 and x < 0.14:
+		return Crowd.ITGUY
+	if r >= 3 and x < 0.25:
+		return Crowd.REPLY
 	return Crowd.INTERN
+
+
+static func is_drill(r: int) -> bool:
+	return r == 5 or r == 9 or r == 13
 
 
 func _pick_speed(_k: int) -> float:
@@ -576,8 +666,10 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 			_private_say(p.peer_id, "OUT OF AMMO: buy more at the wall")
 		return
 	var kind: String = spec.kind
-	if kind in ["nade"] and not (pressed & 4):
+	if kind in ["nade", "fax", "trophy"] and not (pressed & 4):
 		return   # throwables: one per press
+	if kind == "shred" and float(s.get("heat_lock", 0.0)) > _now:
+		return
 	s.cd = float(spec.cd) * (0.77 if (s.perks as Array).has("ESPRESSO") else 1.0)
 	if int(w.ammo) > 0:
 		w.ammo = int(w.ammo) - 1
@@ -588,11 +680,33 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 		"cone":
 			_cone(p, 5.5, 35.0, dmg, float(spec.push), 0.3 if not up else 2.0, "gun", 1)
 		"nade":
-			_throw_nade(p, "toner", up)
+			_throw_nade(p, "cake" if str(w.w) == "BIRTHDAY CAKE" else "toner", up)
 		"club":
 			_club(p, dmg, float(spec.push))
+		"speaker":
+			_cone(p, 7.0, 40.0, dmg, float(spec.push), 0.6, "gun", 1)
+			s.speak_t = _now
+		"laser":
+			_laser(p)
+		"shred":
+			_shred(p, s, dmg, float(spec.push))
+		"coffee":
+			var end := _shoot_line(p, dmg, float(spec.push), 1, 2)
+			var r := 2.0 * (1.6 if up else 1.0)
+			crowd.blast(Vector2(end.x, end.z), r, dmg * 0.4, 5.0, p.peer_id, "gun", 0.5)
+			_fx_all("_c_boom", [0, end, "coffee"])
+		"fax":
+			_throw_fax(p, dmg, up)
+		"trophy":
+			_shoot_line(p, 1.0, 0.5, 1, 0)
+			_say("%s threw the PARTICIPATION TROPHY. YOU TRIED." % s.name, false)
+			(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
 		_:
-			_shoot_line(p, dmg, float(spec.push), 1, 0)
+			if str(w.w) == "STAPLE GUN" and up:
+				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05)
+				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05)
+			else:
+				_shoot_line(p, dmg, float(spec.push), 99 if up and int(spec.get("pierce", 1)) > 1 else int(spec.get("pierce", 1)), int(spec.get("vis", 0)))
 
 
 ## A cone in front of you (extinguisher foam, speakerphone): pushes coworkers (and friends) away.
@@ -658,6 +772,10 @@ func _nade_tick(dt: float) -> void:
 		nd.t = float(nd.t) + dt
 		var pos: Vector3 = nd.pos
 		var v: Vector3 = nd.vel
+		if str(nd.kind) == "fax":
+			if not _fax_step(nd):
+				keep.append(nd)
+			continue
 		if not nd.rest:
 			v.y -= 9.8 * dt
 			var nxt := pos + v * dt
@@ -688,19 +806,44 @@ func _nade_tick(dt: float) -> void:
 ## true = it went off (removed)
 func _nade_done(nd: Dictionary) -> bool:
 	var pos: Vector3 = nd.pos
-	if str(nd.kind) == "toner" and float(nd.t) >= 1.4:
-		_boom(nd, pos, 3.5, 380.0 * (2.0 if nd.up else 1.0), 9.0)
-		return true
+	match str(nd.kind):
+		"toner":
+			if float(nd.t) >= 1.4:
+				_boom(nd, pos, 3.5 * (1.3 if nd.up else 1.0), 380.0 * (2.0 if nd.up else 1.0), 9.0)
+				return true
+		"cake":
+			# the decoy: every coworker within 12 m stops to eat it, then it goes off in frosting
+			if nd.rest and not nd.has("lured"):
+				nd.lured = float(nd.t)
+				crowd.lures.append([Vector2(pos.x, pos.z), 12.0, 6.0, "cake"])
+				_fx_all("_c_sound", ["jingle", pos, 1.0, 1.6])
+			if nd.has("lured"):
+				var since: float = float(nd.t) - float(nd.lured)
+				var booms: int = 3 if nd.up else 1
+				var done := int(nd.get("booms", 0))
+				if since >= 6.0 + done * 0.8 and done < booms:
+					nd.booms = done + 1
+					_boom(nd, pos, 4.0, 520.0, 10.0, done + 1 >= booms)
+					return done + 1 >= booms
+			if float(nd.t) > 14.0:
+				_boom(nd, pos, 4.0, 520.0, 10.0)
+				return true
+		"fax":
+			return _fax_step(nd)
 	return false
 
 
-func _boom(nd: Dictionary, pos: Vector3, r: float, dmg: float, push: float) -> void:
+func _boom(nd: Dictionary, pos: Vector3, r: float, dmg: float, push: float, last := true) -> void:
 	var by := int(nd.by)
+	if str(nd.kind) == "cake":
+		for i in range(crowd.lures.size() - 1, -1, -1):
+			if (crowd.lures[i][0] as Vector2).distance_to(Vector2(pos.x, pos.z)) < 0.5 and last:
+				crowd.lures.remove_at(i)
 	for id in crowd.blast(Vector2(pos.x, pos.z), r, dmg, push, by, "boom", 1.0):
 		if crowd.z.has(id) and by > 0:
 			_earn(by, HIT_PAY)
 	_knock_players(Vector2(pos.x, pos.z), r * 0.85, push * 0.7, by)
-	_fx_all("_c_boom", [int(nd.id), pos, str(nd.kind)])
+	_fx_all("_c_boom", [int(nd.id) if last else 0, pos, str(nd.kind)])
 
 
 ## Friendly fire is knockback only: friends get sent sprawling, never hurt. Counts for the blame award.
@@ -793,9 +936,386 @@ func _shoot_line(p, dmg: float, push: float, pierce: int, vis: int, rng := 26.0,
 
 ## Damage a coworker and pay for it.
 func _hit(pid: int, id: int, dmg: float, push: Vector2, how: String, stun := 0.0) -> void:
+	if pink_t > 0.0 and crowd.z.has(id) and crowd.z[id].k != Crowd.CEO:
+		dmg = 1e6
 	var r: int = crowd.damage(id, dmg, push, pid, how, stun)
 	if r == 1 and pid > 0:
 		_earn(pid, HIT_PAY)
+
+
+## LASER POINTER: coworkers near the red dot chase it for as long as you hold it.
+func _laser(p) -> void:
+	var o := _muzzle(p)
+	var dir: Vector3 = p.aim
+	if dir.y > -0.05:
+		dir.y = -0.12
+	dir = dir.normalized()
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	var to: Vector3 = o + dir * 20.0
+	if to.y < 0.0:
+		to = o + dir * (o.y / -dir.y)
+	var rq := PhysicsRayQueryParameters3D.create(o, to)
+	rq.exclude = [p.get_rid()]
+	rq.collision_mask = 1
+	var hit := space.intersect_ray(rq)
+	if not hit.is_empty():
+		to = hit.position
+	crowd.lures.append([Vector2(to.x, to.z), 7.0, 0.25, "laser"])
+	if int(_now * 10.0) % 2 == 0:
+		_fx_all("_c_laser", [o, to])
+
+
+## PAPER SHREDDER: shreds whatever touches it, overheats after 8 s.
+func _shred(p, s: Dictionary, dmg: float, push: float) -> void:
+	s.heat = float(s.get("heat", 0.0)) + 0.1
+	s.heat_at = _now
+	if float(s.heat) >= 8.0:
+		s.heat = 0.0
+		s.heat_lock = _now + 4.0
+		_private_say(p.peer_id, "THE SHREDDER OVERHEATED (4 s)")
+		return
+	var o := Vector2(p.global_position.x, p.global_position.z)
+	var f := Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
+	for id in crowd.z.keys():
+		if not crowd.z.has(id):
+			continue
+		var d: Dictionary = crowd.z[id]
+		var rel := Vector2(d.x, d.z) - o
+		var dist := rel.length()
+		if dist < 1.5 + float(d.r) and dist > 0.05 and absf(f.angle_to(rel / dist)) < deg_to_rad(55.0):
+			_hit(p.peer_id, id, dmg, (rel / dist) * push, "melee", 0.2)
+	if int(_now * 10.0) % 3 == 0:
+		_fx_all("_c_spray", [_muzzle(p), Vector3(f.x, 0.3, f.y), 1])
+
+
+## FAX MACHINE: thrown out ~9 m and it faxes itself home, hitting everything on the way (both ways).
+func _throw_fax(p, dmg: float, up: bool) -> void:
+	_shot_n += 1
+	var f := Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
+	_nades.append({"id": _shot_n, "kind": "fax", "by": p.peer_id, "dir": f, "t": 0.0, "dmg": dmg * (1.0 if not up else 1.0), "hit": {},
+		"pos": p.global_position, "vel": Vector3.ZERO, "up": up, "rest": false})
+	_fx_all("_c_fax", [_shot_n, p.eid, Vector3(f.x, 0, f.y), 1.6])
+
+
+func _fax_step(nd: Dictionary) -> bool:
+	var p = game.players_by_peer.get(int(nd.by))
+	var T := 1.6
+	if p == null or float(nd.t) >= T:
+		return true
+	var f: float = float(nd.t) / T
+	var dist := sin(f * PI) * (9.0 if not nd.up else 13.0)
+	var dir: Vector2 = nd.dir
+	var at := Vector2(p.global_position.x, p.global_position.z) + dir * (0.6 + dist)
+	var half := 0 if f < 0.5 else 1
+	for id in crowd.z.keys():
+		if not crowd.z.has(id):
+			continue
+		var d: Dictionary = crowd.z[id]
+		var key := "%d_%d" % [id, half]
+		if (nd.hit as Dictionary).has(key):
+			continue
+		if Vector2(d.x, d.z).distance_to(at) < float(d.r) + 0.6:
+			nd.hit[key] = true
+			_hit(int(nd.by), id, float(nd.dmg), dir * (7.0 if half == 0 else -5.0), "prop", 0.8)
+	return false
+
+
+# ------------------------------------------------------------------ the gamble: box, copier, drops, traps
+
+func _roll() -> String:
+	var total := 0
+	for r in ROLLS:
+		total += int(r[1])
+	var x := randi() % total
+	for r in ROLLS:
+		x -= int(r[1])
+		if x < 0:
+			return r[0]
+	return ROLLS[0][0]
+
+
+func _box_pos() -> Vector2:
+	var b: Array = Floor.BOX_SPOTS[int(box.spot)]
+	return Vector2(b[1], b[2])
+
+
+func _use_box(p, s: Dictionary) -> void:
+	var pid: int = p.peer_id
+	match str(box.state):
+		"idle":
+			var free := int(s.get("free_spin", 0)) > 0
+			if not free and not _spend(pid, BOX_PRICE):
+				_private_say(pid, "The Secret Santa box is $%d" % BOX_PRICE)
+				return
+			if free:
+				s.free_spin = int(s.free_spin) - 1
+			s.spins = int(s.spins) + 1
+			box.uses = int(box.uses) + 1
+			box.owner = pid
+			box.t = 0.0
+			box.paid = 0 if free else BOX_PRICE
+			if int(box.uses) > int(box.limit):
+				box.item = "OUT OF OFFICE"
+			else:
+				box.item = _roll()
+			box.state = "spin"
+			_fx_all("_c_sound", ["kart_item", Vector3(_box_pos().x, 1, _box_pos().y), 1.0, 1.0])
+		"offer":
+			if pid != int(box.owner) and float(box.t) < 8.0:
+				_private_say(pid, "Not yours (yet). In %d s anyone can take it" % ceili(8.0 - float(box.t)))
+				return
+			_give_weapon(s, str(box.item))
+			if pid != int(box.owner):
+				game.announce("RE-GIFTED! %s took %s's %s" % [s.name, pname_of(int(box.owner)), box.item], true)
+			else:
+				game.announce("%s got the %s" % [s.name, box.item], false)
+			box.state = "idle"
+			box.t = 0.0
+
+
+func _use_copier(p, s: Dictionary) -> void:
+	var pid: int = p.peer_id
+	if not power:
+		_private_say(pid, "THE BIG COPIER needs power")
+		return
+	match str(copier.state):
+		"idle":
+			var w := _cur_weapon(s)
+			if bool(w.up):
+				_private_say(pid, "That's already a copy")
+				return
+			if not _spend(pid, COPIER_PRICE):
+				_private_say(pid, "THE BIG COPIER is $%d" % COPIER_PRICE)
+				return
+			copier.owner = pid
+			copier.w = w.duplicate()
+			copier.t = 0.0
+			copier.slaps = 0
+			copier.state = "jam" if randf() < 0.1 or Net.lab == "deadline_box" and bool(_lab.get("force_jam", false)) else "copy"
+			copier.jam_at = randf_range(1.5, 4.0)
+			if copier.state == "jam":
+				copier.state = "copy"
+				copier.will_jam = true
+			else:
+				copier.will_jam = false
+			(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+			s.copies = int(s.get("copies", 0)) + 1
+			_fx_all("_c_sound", ["kart_charge", Vector3(Floor.COPIER.x, 1, Floor.COPIER.y - 1), 1.0, 1.3])
+			game.announce("%s is copying the %s..." % [s.name, copier.w.w], false)
+
+
+func _copier_done() -> void:
+	var s: Dictionary = pl.get(int(copier.owner), {})
+	if not s.is_empty():
+		_give_weapon(s, str(copier.w.w), true)
+		game.announce("%s's COPY is ready: %s" % [s.name, COPY_NAMES.get(str(copier.w.w), str(copier.w.w) + " COPY")], true)
+	copier.state = "idle"
+	copier.owner = 0
+	_fx_all("_c_boom", [0, Vector3(Floor.COPIER.x, 1.4, Floor.COPIER.y - 1.2), "paper"])
+
+
+func _gamble_tick(dt: float) -> void:
+	double_t = maxf(0.0, double_t - dt)
+	pink_t = maxf(0.0, pink_t - dt)
+	box.t = float(box.t) + dt
+	match str(box.state):
+		"spin":
+			if float(box.t) >= 4.0:
+				box.t = 0.0
+				if str(box.item) == "OUT OF OFFICE":
+					_earn(int(box.owner), int(box.get("paid", BOX_PRICE)))
+					game.announce("OUT OF OFFICE. Secret Santa is moving (refunded)", true)
+					box.state = "moving"
+				else:
+					box.state = "offer"
+					_private_say(int(box.owner), "{use} to take the %s" % box.item)
+		"offer":
+			if float(box.t) >= 14.0:
+				box.state = "idle"
+				box.t = 0.0
+		"moving":
+			if float(box.t) >= 5.0:
+				var spots: Array = []
+				for i in Floor.BOX_SPOTS.size():
+					if i != int(box.spot):
+						spots.append(i)
+				box.spot = spots[randi() % spots.size()]
+				box.uses = 0
+				box.limit = randi_range(6, 10)
+				box.state = "idle"
+				box.t = 0.0
+				game.announce("The Secret Santa box turned up in the %s" % Floor.ROOMS[int(Floor.BOX_SPOTS[int(box.spot)][0])][0], false)
+	copier.t = float(copier.t) + dt
+	if str(copier.state) == "copy":
+		if bool(copier.get("will_jam", false)) and float(copier.t) >= float(copier.jam_at):
+			copier.state = "jam"
+			copier.slaps = 0
+			game.announce("PC LOAD... something. THE COPIER JAMMED: slap it 3 times!", true)
+		elif float(copier.t) >= 5.0:
+			_copier_done()
+	elif str(copier.state) == "jam":
+		for q in players():
+			if q.slap_anim > 0.24 and Vector2(q.global_position.x, q.global_position.z).distance_to(Floor.COPIER) < 2.2:
+				copier.slaps = int(copier.slaps) + 1
+				_fx_all("_c_sound", ["slap", Vector3(Floor.COPIER.x, 1.2, Floor.COPIER.y - 1), 1.0, 1.0])
+		if int(copier.slaps) >= 3:
+			_copier_done()
+	# drops
+	for i in range(drops.size() - 1, -1, -1):
+		var dr: Dictionary = drops[i]
+		dr.t = float(dr.t) - dt
+		var taken := 0
+		for pid in pl:
+			var q = game.players_by_peer.get(pid)
+			if q != null and int(pl[pid].st) == UP and Vector2(q.global_position.x, q.global_position.z).distance_to(dr.pos) < 1.4:
+				taken = pid
+				break
+		if taken > 0:
+			_drop_effect(int(dr.k), taken)
+			drops.remove_at(i)
+		elif float(dr.t) <= 0.0:
+			drops.remove_at(i)
+	_trap_tick(dt)
+
+
+func _drop_effect(k: int, by: int) -> void:
+	var nm: String = DROPS[k][0]
+	match k:
+		0:
+			for pid in pl:
+				for w in pl[pid].slots:
+					var spec: Dictionary = WEAPONS.get(str(w.w), {})
+					if int(spec.get("ammo", -1)) > 0:
+						w.ammo = int(spec.ammo) * (2 if bool(w.up) else 1)
+		1:
+			double_t = 30.0
+		2:
+			pink_t = 30.0
+		3:
+			for id in crowd.z.keys():
+				if crowd.z.has(id) and crowd.z[id].k != Crowd.CEO:
+					crowd.kill(id, Vector2(0, 1), 0, "drop")
+			for pid in pl:
+				if int(pl[pid].st) != OUT:
+					_earn(pid, 400)
+		4:
+			boards.fill(Floor.BOARDS)
+			for pid in pl:
+				if int(pl[pid].st) != OUT:
+					_earn(pid, 200)
+	if by > 0:
+		game.announce("%s!  %s  (%s)" % [nm, DROPS[k][2], pname_of(by)], true)
+
+
+func _maybe_drop(d: Dictionary) -> void:
+	if _now - _drop_t < 30.0 or randf() > 0.02 or Floor.room_at(d.x, d.z) < 0:
+		return
+	_drop_t = _now
+	drops.append({"k": randi() % DROPS.size(), "pos": Vector2(d.x, d.z), "t": 25.0})
+
+
+func _use_trap(p, s: Dictionary, i: int) -> void:
+	var tr: Dictionary = traps[i]
+	if not power:
+		_private_say(p.peer_id, "Traps need power")
+		return
+	if str(tr.state) != "ready":
+		return
+	if not _spend(p.peer_id, TRAP_PRICE):
+		_private_say(p.peer_id, "Traps are $%d" % TRAP_PRICE)
+		return
+	tr.state = "on"
+	tr.t = TRAP_ON
+	tr.by = p.peer_id
+	s.traps = int(s.get("traps", 0)) + 1
+	game.announce("%s set off the %s!" % [s.name, Floor.TRAPS[i][0]], true)
+	if i == 0:
+		_set_wet(true)
+
+
+func _set_wet(on: bool) -> void:
+	var f = nodes.get("floor")
+	if f != null and is_instance_valid(f):
+		f.set_meta("slippery", on)
+	wet = on
+
+
+var wet := false
+
+
+func _trap_tick(dt: float) -> void:
+	for i in traps.size():
+		var tr: Dictionary = traps[i]
+		if str(tr.state) == "ready":
+			continue
+		tr.t = float(tr.t) - dt
+		if str(tr.state) == "on":
+			_trap_effect(i, int(tr.by), dt)
+			if float(tr.t) <= 0.0:
+				tr.state = "cool"
+				tr.t = TRAP_COOL
+				if i == 0:
+					_set_wet(fire_drill)
+		elif float(tr.t) <= 0.0:
+			tr.state = "ready"
+
+
+func _trap_effect(i: int, by: int, dt: float) -> void:
+	match i:
+		0:   # FIRE ALARM: the whole Cubicle Farm gets soaked
+			for id in crowd.z.keys():
+				if not crowd.z.has(id):
+					continue
+				var d: Dictionary = crowd.z[id]
+				if Floor.room_at(d.x, d.z) == Floor.FARM and d.st != Crowd.S_OUT and d.st != Crowd.S_TEAR:
+					var slide := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 3.0 * dt
+					_hit_trap(by, id, 40.0 * dt, slide * 20.0)
+		1:   # MICROWAVED FISH: a stink cloud in the Break Room doorway
+			var t: Array = Floor.TRAPS[1]
+			var c := Vector2(t[4], t[5])
+			for id in crowd.z.keys():
+				if crowd.z.has(id) and Vector2(crowd.z[id].x, crowd.z[id].z).distance_to(c) < float(t[6]):
+					_hit_trap(by, id, 160.0 * dt, Vector2.ZERO)
+			for q in players():
+				if Vector2(q.global_position.x, q.global_position.z).distance_to(c) < float(t[6]):
+					q.apply_central_force(-Vector3(q.linear_velocity.x, 0, q.linear_velocity.z) * q.mass * 3.0)
+		2:   # SHAFT DOORS: an open shaft. Anything shoved in drops.
+			var sc := (Floor.SHAFT_LO + Floor.SHAFT_HI) * 0.5
+			for id in crowd.z.keys():
+				if not crowd.z.has(id):
+					continue
+				var d: Dictionary = crowd.z[id]
+				var q2 := Vector2(d.x, d.z)
+				if _in_rect(q2, Floor.SHAFT_LO, Floor.SHAFT_HI):
+					crowd.kill(id, Vector2(0, 2), by, "trap")
+				elif q2.distance_to(sc) < 3.0:
+					d.vx += (sc.x - q2.x) * 2.0 * dt
+					d.vz += (sc.y - q2.y) * 2.0 * dt
+			for pid in pl:
+				var q = game.players_by_peer.get(pid)
+				if q != null and int(pl[pid].st) == UP and _in_rect(Vector2(q.global_position.x, q.global_position.z), Floor.SHAFT_LO, Floor.SHAFT_HI) and q.global_position.y < 2.0:
+					_shafted(pid, by)
+
+
+static func _in_rect(v: Vector2, lo: Vector2, hi: Vector2) -> bool:
+	return v.x >= lo.x and v.x <= hi.x and v.y >= lo.y and v.y <= hi.y
+
+
+func _hit_trap(by: int, id: int, dmg: float, push: Vector2) -> void:
+	crowd.damage(id, dmg, push, by, "trap")
+
+
+## Fell down the elevator shaft: an instant down, dropped back in the lobby.
+func _shafted(pid: int, by: int) -> void:
+	var s: Dictionary = pl[pid]
+	var p = game.players_by_peer.get(pid)
+	if p != null:
+		respawn(p, Floor.LOBBY)
+	game.announce("%s fell down the elevator shaft!" % s.name, true)
+	if by > 0 and by != pid and pl.has(by):
+		pl[by].blame = int(pl[by].blame) + 1
+	s.hp = 0
+	_go_down(pid)
 
 
 # ------------------------------------------------------------------ money
@@ -804,6 +1324,8 @@ func _earn(pid: int, n: int) -> void:
 	if not pl.has(pid) or n == 0:
 		return
 	var s: Dictionary = pl[pid]
+	if double_t > 0.0 and n > 0:
+		n *= 2
 	s["$"] = int(s["$"]) + n
 	s.earn = int(s.earn) + n
 
@@ -900,6 +1422,14 @@ func _interact_list(cs: Dictionary) -> Array:
 		var pk: Array = Floor.PERKS[i]
 		out.append(["perk", i, Vector2(pk[2], pk[3]) + _face_off(float(pk[4])) * 1.2, 1.7])
 	out.append(["breaker", 0, Floor.BREAKER, 1.8])
+	var bs: int = int(cs.get("bx", [box.spot])[0]) if cs.has("bx") else int(box.spot)
+	var bst: String = str(cs.get("bx", ["", box.state])[1]) if cs.has("bx") else str(box.state)
+	if bst != "moving":
+		out.append(["box", 0, Vector2(Floor.BOX_SPOTS[bs][1], Floor.BOX_SPOTS[bs][2]), 1.9])
+	out.append(["copier", 0, Floor.COPIER, 1.8])
+	for i in Floor.TRAPS.size():
+		var t: Array = Floor.TRAPS[i]
+		out.append(["trap", i, Vector2(t[2], t[3]), 1.6])
 	return out
 
 
@@ -936,6 +1466,12 @@ func _interact(p, s: Dictionary, it: Array) -> void:
 		"breaker":
 			if not power:
 				_power_on(p.peer_id)
+		"box":
+			_use_box(p, s)
+		"copier":
+			_use_copier(p, s)
+		"trap":
+			_use_trap(p, s, int(it[1]))
 
 
 ## Doors: pay the rest if you can, otherwise chip in $250 at a time.
@@ -1224,11 +1760,84 @@ func crowd_pop(d: Dictionary, _pid: int) -> void:
 	crowd.kill(int(d.id), Vector2.ZERO, 0, "pop")
 
 
-func crowd_grab_start(_d: Dictionary, _pid: int) -> bool:
-	return false
+## REPLY-ALL: a paper blast that knocks everyone within 4 m flying. No damage, all comedy.
+func _reply_all(d: Dictionary, by: int) -> void:
+	var at := Vector2(d.x, d.z)
+	crowd.blast(at, 4.0, 0.0, 8.0, by, "boom", 1.2)
+	var knocked := 0
+	for q in players():
+		if q.eliminated:
+			continue
+		var rel := Vector2(q.global_position.x, q.global_position.z) - at
+		var dist := rel.length()
+		if dist < 4.0:
+			var dir := rel / dist if dist > 0.05 else Vector2(1, 0)
+			q.apply_central_impulse(Vector3(dir.x, 0.8, dir.y) * 7.5 * q.mass)
+			q.knock(1.3)
+			if q.peer_id != by:
+				knocked += 1
+	if by > 0 and pl.has(by) and knocked > 0:
+		pl[by].blame = int(pl[by].blame) + knocked
+	_fx_all("_c_boom", [0, Vector3(d.x, 1.0, d.z), "reply"])
+	if knocked > 0:
+		game.announce("REPLY ALL! %d people knocked flat%s" % [knocked, (" (%s popped him)" % pname_of(by)) if by > 0 else ""], false)
 
 
-func crowd_grab_tick(_d: Dictionary, _dt: float) -> bool:
+## MIDDLE MANAGER: grabs a player and drags them back toward a window.
+func crowd_grab_start(d: Dictionary, pid: int) -> bool:
+	var s: Dictionary = pl.get(pid, {})
+	var p = game.players_by_peer.get(pid)
+	if s.is_empty() or p == null or int(s.st) != UP or int(s.get("grabbed_by", 0)) != 0:
+		return false
+	s.grabbed_by = int(d.id)
+	d.grab = pid
+	d.dmg_grab = 0.0
+	var best := Vector2(d.x, d.z)
+	var bd := 1e9
+	for w in Floor.WINDOWS.size():
+		var g := Floor.window_geo(w)
+		var inside: Vector2 = g[0] - (g[1] as Vector2) * 0.9
+		var dist := inside.distance_to(Vector2(d.x, d.z))
+		if dist < bd:
+			bd = dist
+			best = inside
+	d.drag_to = best
+	game.announce("%s got grabbed by a MIDDLE MANAGER! (\"let's circle back\") Shoot him!" % s.name, false)
+	return true
+
+
+func crowd_grab_tick(d: Dictionary, dt: float) -> bool:
+	var pid := int(d.get("grab", 0))
+	var s: Dictionary = pl.get(pid, {})
+	var p = game.players_by_peer.get(pid)
+	var free := s.is_empty() or p == null or int(s.st) != UP or float(d.dmg_grab) >= 0.3 * float(d.max)
+	if not free:
+		var to: Vector2 = d.drag_to
+		var at := Vector2(d.x, d.z)
+		var dir := (to - at)
+		if dir.length() < 0.7:
+			# made it to the window: you're done
+			s.grabbed_by = 0
+			d.grab = 0
+			s.hp = 1
+			_hurt(pid, 1, at, 1.2, 6.0)
+			return false
+		dir = dir.normalized()
+		var np: Vector2 = grid.slide(d.x, d.z, dir.x * 1.0 * dt, dir.y * 1.0 * dt, 0.3)
+		d.x = np.x
+		d.z = np.y
+		d.yaw = atan2(dir.x, dir.y)
+		var hold := Vector3(d.x, p.global_position.y, d.z) - Vector3(dir.x, 0, dir.y) * 0.8
+		var pull: Vector3 = hold - p.global_position
+		pull.y = 0.0
+		p.apply_central_force(pull * p.mass * 30.0 - Vector3(p.linear_velocity.x, 0, p.linear_velocity.z) * p.mass * 4.0)
+		p.knocked = maxf(p.knocked, 0.1)
+		return true
+	if not s.is_empty():
+		s.grabbed_by = 0
+		if int(s.st) == UP:
+			game.announce("%s broke free!" % s.name, false)
+	d.grab = 0
 	return false
 
 
@@ -1241,16 +1850,25 @@ func crowd_sees(d: Dictionary, tgt: Array) -> bool:
 	return hit.is_empty() or (hit.collider is RigidBody3D)
 
 
-func crowd_charge_start(_d: Dictionary) -> void:
-	pass
+func crowd_charge_start(d: Dictionary) -> void:
+	_fx_all("_c_sound", ["kart_boost", Vector3(d.x, 1, d.z), 0.9, 1.2])
 
 
-func crowd_charge_hits(_d: Dictionary) -> void:
-	pass
+## IT GUY on his chair bowls over everyone in the way.
+func crowd_charge_hits(d: Dictionary) -> void:
+	for pid in pl:
+		if int(pl[pid].st) != UP or (d.hit as Dictionary).has(pid):
+			continue
+		var q = game.players_by_peer.get(pid)
+		if q != null and Vector2(q.global_position.x, q.global_position.z).distance_to(Vector2(d.x, d.z)) < 1.0:
+			d.hit[pid] = true
+			var dir: Vector2 = d.dir
+			q.apply_central_impulse(Vector3(dir.x, 0.5, dir.y) * 8.0 * q.mass)
+			_hurt(pid, 1, Vector2(d.x, d.z) - dir, 1.2, 2.0)
 
 
-func crowd_crash(_d: Dictionary) -> void:
-	pass
+func crowd_crash(d: Dictionary) -> void:
+	_fx_all("_c_sound", ["impact_heavy", Vector3(d.x, 0.6, d.z), 1.0, 1.0])
 
 
 func crowd_boss(_d: Dictionary, _tgt: Array, _td: float, _dt: float) -> void:
@@ -1259,6 +1877,12 @@ func crowd_boss(_d: Dictionary, _tgt: Array, _td: float, _dt: float) -> void:
 
 func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
 	stats.kills += 1
+	if d.k == Crowd.REPLY:
+		_reply_all(d, by)
+	if int(d.get("grab", 0)) != 0 and pl.has(int(d.grab)):
+		pl[int(d.grab)].grabbed_by = 0
+	if how != "drop" and how != "lab":
+		_maybe_drop(d)
 	if by > 0 and pl.has(by):
 		pl[by].kills = int(pl[by].kills) + 1
 		_earn(by, int(KILL_PAY.get(how, 60)))
@@ -1387,9 +2011,23 @@ func _broadcast() -> void:
 
 func _extra_state(st: Dictionary) -> void:
 	st["pw"] = power
+	st["bx"] = [int(box.spot), str(box.state), str(box.item) if str(box.state) == "offer" else "", int(box.owner), snappedf(float(box.t), 0.1)]
+	st["cp"] = [str(copier.state), int(copier.owner), snappedf(float(copier.t), 0.1), int(copier.slaps)]
+	var ts: Array = []
+	for tr in traps:
+		ts.append([str(tr.state), snappedf(float(tr.t), 0.1)])
+	st["tr"] = ts
+	var dr: Array = []
+	for d in drops:
+		dr.append([int(d.k), snappedf(d.pos.x, 0.01), snappedf(d.pos.y, 0.01)])
+	st["dr"] = dr
+	st["wet"] = wet
+	st["fx"] = [snappedf(double_t, 1.0), snappedf(pink_t, 1.0)]
 
 
 func _wname(w: Dictionary) -> String:
+	if bool(w.get("up", false)):
+		return str(COPY_NAMES.get(str(w.w), str(w.w) + " COPY"))
 	return str(w.w)
 
 
@@ -1420,6 +2058,9 @@ func _apply_state(old: Dictionary, st: Dictionary) -> void:
 	if bool(st.get("pw", false)) != bool(old.get("pw", false)) or old.is_empty():
 		_lights(bool(st.get("pw", false)))
 	_perk_wear(st.get("p", {}))
+	_box_vis(st.get("bx", []))
+	_drop_vis(st.get("dr", []))
+	_trap_vis(st.get("tr", []), bool(st.get("wet", false)))
 
 
 ## Before the power: dim, with red emergency lights. After: warm office lights.
@@ -1538,6 +2179,165 @@ func _c_spray(pos: Vector3, dir: Vector3, vis: int) -> void:
 	Audio.at("steam", pos, 0.35, 1.4)
 
 
+var _box_n: Node3D = null
+var _box_spot := -1
+var _box_lbl: Label3D = null
+
+
+func _box_vis(bx: Array) -> void:
+	if bx.is_empty() or not is_inside_tree():
+		return
+	var spot := int(bx[0])
+	var st := str(bx[1])
+	if _box_n == null or spot != _box_spot:
+		if _box_n != null:
+			_box_n.queue_free()
+		_box_spot = spot
+		_box_n = Node3D.new()
+		add_child(_box_n)
+		var b: Array = Floor.BOX_SPOTS[spot]
+		_box_n.position = Vector3(b[1], 0, b[2])
+		if Models.place(_box_n, "holiday/present-a-cube", Vector3.ZERO, Vector3(0.9, 0, 0)) == null:
+			Build.box(_box_n, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0), Color(0.85, 0.15, 0.2), Vector3.ZERO, false)
+		Build.box(_box_n, Vector3(0.95, 0.12, 0.2), Vector3(0, 0.92, 0), Color(1.0, 0.85, 0.2), Vector3.ZERO, false)
+		var beam := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.5
+		cm.bottom_radius = 0.6
+		cm.height = 6.0
+		beam.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.9, 0.5, 0.12)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		beam.material_override = m
+		beam.position.y = 3.0
+		_box_n.add_child(beam)
+		_box_lbl = Build.label(_box_n, "", Vector3(0, 1.9, 0), 46, Color(1, 0.95, 0.6))
+	_box_n.visible = st != "moving"
+	match st:
+		"spin":
+			var names: Array = []
+			for r in ROLLS:
+				names.append(r[0])
+			_box_lbl.text = names[int(Time.get_ticks_msec() / 120) % names.size()]
+		"offer":
+			_box_lbl.text = "%s\n%s" % [bx[2], "anyone can take it!" if float(bx[4]) >= 8.0 else "for %s" % _cl_name(int(bx[3]))]
+		_:
+			_box_lbl.text = ""
+
+
+func _cl_name(pid: int) -> String:
+	var o: Array = (_cl.get("p", {}) as Dictionary).get(pid, [])
+	return str(o[10]) if not o.is_empty() else "someone"
+
+
+var _drop_ns: Array = []
+
+
+func _drop_vis(dr: Array) -> void:
+	if not is_inside_tree():
+		return
+	var sig := str(dr)
+	if sig == str(get_meta("drop_sig", "")):
+		return
+	set_meta("drop_sig", sig)
+	for n in _drop_ns:
+		if is_instance_valid(n):
+			n.queue_free()
+	_drop_ns.clear()
+	for d in dr:
+		var h := Node3D.new()
+		add_child(h)
+		h.position = Vector3(float(d[1]), 0.6, float(d[2]))
+		var info: Array = DROPS[int(d[0])]
+		if str(info[1]) == "" or Models.place(h, str(info[1]), Vector3.ZERO, Vector3(0.5, 0, 0)) == null:
+			Build.box(h, Vector3(0.4, 0.02, 0.55), Vector3.ZERO, Color(1.0, 0.6, 0.75), Vector3.ZERO, false)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.6, 1.0, 0.5)
+		glow.omni_range = 3.0
+		glow.light_energy = 1.5
+		h.add_child(glow)
+		_drop_ns.append(h)
+
+
+var _rain: GPUParticles3D = null
+var _fish: GPUParticles3D = null
+
+
+func _trap_vis(tr: Array, wet_on: bool) -> void:
+	if not is_inside_tree() or tr.size() < 3:
+		return
+	var sprink := wet_on
+	if sprink and _rain == null:
+		_rain = Fx.emitter({"amount": 260, "life": 0.9, "box": Vector3(22, 0.2, 6), "dir": Vector3.DOWN, "spread": 5.0,
+			"vel": [5.0, 7.0], "scale": [0.05, 0.1], "grav": Vector3(0, -9.8, 0), "colors": [[0.0, Color(0.6, 0.8, 1.0, 0.7)], [1.0, Color(0.6, 0.8, 1.0, 0.2)]]})
+		add_child(_rain)
+		_rain.position = Vector3(0, 2.9, -1)
+		_rain.emitting = true
+	elif not sprink and _rain != null:
+		_rain.queue_free()
+		_rain = null
+	var fish := str(tr[1][0]) == "on"
+	if fish and _fish == null:
+		var t: Array = Floor.TRAPS[1]
+		_fish = Fx.emitter({"amount": 40, "life": 1.6, "sphere": 2.0, "spread": 180.0, "vel": [0.2, 0.6], "scale": [0.8, 1.6],
+			"grav": Vector3(0, 0.2, 0), "colors": [[0.0, Color(0.55, 0.75, 0.2, 0.45)], [1.0, Color(0.5, 0.6, 0.2, 0.0)]]})
+		add_child(_fish)
+		_fish.position = Vector3(t[4], 0.8, t[5])
+		_fish.emitting = true
+	elif not fish and _fish != null:
+		_fish.queue_free()
+		_fish = null
+	var sh = nodes.get("shaft")
+	if sh != null and is_instance_valid(sh):
+		(sh as Node3D).visible = str(tr[2][0]) != "on"
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_laser(from: Vector3, to: Vector3) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.02, 0.02, maxf(0.05, from.distance_to(to)))
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1, 0.1, 0.1)
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = (from + to) * 0.5
+	if from.distance_to(to) > 0.05:
+		mi.look_at(to, Vector3.UP)
+	var dot := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.08
+	sm.height = 0.16
+	dot.mesh = sm
+	dot.material_override = m
+	add_child(dot)
+	dot.global_position = to + Vector3.UP * 0.03
+	get_tree().create_timer(0.22).timeout.connect(func():
+		mi.queue_free()
+		dot.queue_free())
+
+
+var _cl_fax := {}
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_fax(id: int, owner_eid: int, dir: Vector3, t: float) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	var h := Node3D.new()
+	add_child(h)
+	Build.box(h, Vector3(0.5, 0.25, 0.4), Vector3.ZERO, Color(0.85, 0.85, 0.82), Vector3.ZERO, false)
+	Build.box(h, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.15, 0), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
+	_cl_fax[id] = [h, owner_eid, dir, 0.0, t]
+
+
 var _cl_nades := {}
 
 
@@ -1581,6 +2381,16 @@ func _c_boom(id: int, pos: Vector3, kind: String) -> void:
 			_puff(pos, Color(1.0, 0.8, 0.9, 0.95), 36, 3.5)
 			Fx.spawn(self, "boom", pos, 0.6)
 			Audio.at("splat", pos, 1.2, 0.8)
+		"coffee":
+			_puff(pos, Color(0.45, 0.25, 0.1, 0.9), 24, 3.0)
+			Audio.at("splash", pos, 0.9, 0.9)
+		"paper":
+			_puff(pos, Color(1, 1, 0.97, 1.0), 40, 4.0)
+			Audio.at("poof", pos, 1.0, 1.2)
+		"reply":
+			_puff(pos, Color(1, 1, 0.95, 1.0), 50, 6.0)
+			Fx.spawn(self, "boom", pos, 0.9)
+			Audio.at("boom", pos, 1.0, 1.4)
 		_:
 			Fx.spawn(self, "boom", pos, 0.6)
 
@@ -1595,6 +2405,20 @@ func _puff(pos: Vector3, col: Color, n: int, spd: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	# the fax machine flies out and back (same curve as the server)
+	for id in _cl_fax.keys():
+		var e: Array = _cl_fax[id]
+		e[3] = float(e[3]) + dt
+		var o = game.entities.get(int(e[1]))
+		var h: Node3D = e[0]
+		if o == null or float(e[3]) >= float(e[4]) or not is_instance_valid(h):
+			if is_instance_valid(h):
+				h.queue_free()
+			_cl_fax.erase(id)
+			continue
+		var f: float = float(e[3]) / float(e[4])
+		h.global_position = o.global_position + Vector3(0, 0.4, 0) + (e[2] as Vector3) * (0.6 + sin(f * PI) * 9.0)
+		h.rotation.y += dt * 14.0
 	# client-side arcs for thrown grenades (the server sends the boom)
 	for id in _cl_nades.keys():
 		var e: Array = _cl_nades[id]
@@ -1683,6 +2507,46 @@ func _prompt_text(it: Array, me: Array) -> String:
 			return "{use} %s: $%d  (%s)%s" % [pk, price2, PERK_INFO[pk].what, _afford(price2, me)]
 		"breaker":
 			return "=The power is on" if pw else "{use} Flip the breaker (POWER)"
+		"box":
+			var bx: Array = _cl.get("bx", [])
+			if bx.is_empty():
+				return ""
+			match str(bx[1]):
+				"spin":
+					return "=Secret Santa is spinning..."
+				"offer":
+					var mine := int(bx[3]) == _my_id()
+					if mine:
+						return "{use} Take the %s" % bx[2]
+					if float(bx[4]) >= 8.0:
+						return "{use} Take it (re-gift!): %s" % bx[2]
+					return "=%s's present: %s (anyone can take it in %d s)" % [_cl_name(int(bx[3])), bx[2], ceili(8.0 - float(bx[4]))]
+			return "{use} Secret Santa: $%d%s" % [BOX_PRICE, _afford(BOX_PRICE, me)]
+		"copier":
+			var cp: Array = _cl.get("cp", [])
+			if not pw:
+				return "THE BIG COPIER needs power"
+			if not cp.is_empty():
+				match str(cp[0]):
+					"copy":
+						return "=Copying... (%s)" % _cl_name(int(cp[1]))
+					"jam":
+						return "{slap} Unjam the copier (%d/3)" % int(cp[3])
+			if str(me[6]).contains("COPY") or COPY_NAMES.values().has(str(me[6])):
+				return "=THE BIG COPIER: that's already a copy"
+			return "{use} Copy your %s: $%d%s" % [me[6], COPIER_PRICE, _afford(COPIER_PRICE, me)]
+		"trap":
+			var tr: Array = (_cl.get("tr", []) as Array)
+			var tn: String = Floor.TRAPS[int(it[1])][0]
+			if not pw:
+				return "%s: needs power" % tn
+			if tr.size() > int(it[1]):
+				var t: Array = tr[int(it[1])]
+				if str(t[0]) == "on":
+					return "=%s: ON (%d s)" % [tn, ceili(float(t[1]))]
+				if str(t[0]) == "cool":
+					return "=%s: cooling down %d:%02d" % [tn, int(float(t[1])) / 60, int(float(t[1])) % 60]
+			return "{use} %s: $%d%s" % [tn, TRAP_PRICE, _afford(TRAP_PRICE, me)]
 		"wall":
 			var wname: String = Floor.WALLBUYS[int(it[1])][0]
 			var spec: Dictionary = WEAPONS[wname]
@@ -1703,6 +2567,10 @@ func hud() -> Dictionary:
 			lines.append("%d coworkers left" % (queue + crowd.alive()))
 	if not power and round_no >= 2:
 		lines.append("No power: the breaker is in the IT Closet")
+	if double_t > 0.0:
+		lines.append("CASUAL FRIDAY: double $  %d s" % ceili(double_t))
+	if pink_t > 0.0:
+		lines.append("PINK SLIP: one-hit kills  %d s" % ceili(pink_t))
 	lines.append("")
 	for pid in pl:
 		if not game.players_by_peer.has(pid):
@@ -1836,6 +2704,8 @@ func voice_fx(pid: int) -> String:
 	var s: Dictionary = pl.get(pid, {})
 	if s.is_empty():
 		return ""
+	if _now - float(s.get("speak_t", -9.0)) < 0.4:
+		return "radio"   # SPEAKERPHONE: a megaphone voice
 	match int(s.st):
 		DOWN:
 			return "panic"
@@ -1874,6 +2744,15 @@ func extra_results() -> Array:
 	award(lines, kills, "EMPLOYEE OF THE MONTH: %s (%d kills)")
 	award(lines, revs, "TEAM PLAYER: %s (%d revives)")
 	award(lines, downs, "FIRED: %s (down %d times)", "shame")
+	var spins := {}
+	var blame := {}
+	for pid in pl:
+		if int(pl[pid].spins) > 0:
+			spins[pid] = int(pl[pid].spins)
+		if int(pl[pid].blame) > 0:
+			blame[pid] = int(pl[pid].blame)
+	award(lines, spins, "HIGH ROLLER: %s (%d Secret Santa spins)")
+	award(lines, blame, "REPLY ALL: %s (%d friends knocked flat)", "shame")
 	return lines
 
 
@@ -2115,6 +2994,10 @@ func _lab_start() -> void:
 		"deadline_down":
 			stage = "lab"
 			_lab = {"step": 0, "t": 0.0}
+		"deadline_box", "deadline_trap":
+			stage = "lab"
+			power = true
+			_lab = {"t": 0.0, "step": 0}
 		"deadline_path":
 			stage = "lab"
 			_lab = {"sets": [[], [0], [0, 2], [1, 3], [4], [5, 6], [0, 1, 2, 3, 4, 5, 6]], "si": -1, "rooms": [], "ri": 0, "t": 0.0,
@@ -2134,6 +3017,10 @@ func _lab_tick(dt: float) -> void:
 			_lab_scale(dt)
 		"deadline_path":
 			_lab_path(dt)
+		"deadline_box":
+			_lab_box(dt)
+		"deadline_trap":
+			_lab_trap(dt)
 
 
 const ROOM_SPOTS := {0: Vector2(0, -0.5), 1: Vector2(-18, 10), 2: Vector2(0, 13), 3: Vector2(17, 11), 4: Vector2(4, -12),
@@ -2227,6 +3114,134 @@ func _lab_path(dt: float) -> void:
 		_lab.phase = "new"
 	if str(_lab.get("phase", "")) == "closed":
 		crowd.targets = [[1, ROOM_SPOTS[6]]]
+
+
+## deadline_box: roll weights; the box moves after 6-10 uses (refund); re-gift after 8 s; the copier
+## (5 s, a jam needs 3 slaps).
+func _lab_box(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	var s := _pstate(1)
+	var t: float = _lab.t
+	match int(_lab.step):
+		0:
+			var counts := {}
+			for k in 4000:
+				var r := _roll()
+				counts[r] = int(counts.get(r, 0)) + 1
+			var total := 0
+			for r in ROLLS:
+				total += int(r[1])
+			var worst := 0.0
+			for r in ROLLS:
+				var want: float = float(r[1]) / total
+				var got: float = float(counts.get(r[0], 0)) / 4000.0
+				worst = maxf(worst, absf(got - want))
+			lab_m["roll_worst_err"] = snappedf(worst, 0.001)
+			_lab_bot(900, "Thief", host.global_position + Vector3(1, 0.5, 0), false)
+			_lab.step = 1
+			_lab.uses = 0
+			_lab.t = 0.0
+			s["$"] = 99999
+		1:   # spin until OUT OF OFFICE
+			if str(box.state) == "idle":
+				_use_box(host, s)
+				_lab.uses = int(_lab.uses) + 1
+			elif str(box.state) == "offer":
+				_use_box(host, s)
+			elif str(box.state) == "moving":
+				lab_m["moved_after_uses"] = int(_lab.uses) - 1
+				lab_m["refunded"] = int(s["$"]) == 99999 - (int(_lab.uses) - 1) * BOX_PRICE
+				_lab.spot0 = int(box.spot)
+				_lab.step = 2
+		2:
+			if str(box.state) == "idle":
+				lab_m["new_spot"] = int(box.spot) != int(_lab.spot0)
+				_lab.step = 3
+				_use_box(host, s)
+				_lab.t = 0.0
+		3:   # someone else can't take it before 8 s, can after
+			var thief = game.players_by_peer.get(900)
+			var ts := _pstate(900)
+			if str(box.state) == "offer":
+				var before := str(_cur_weapon(ts).w)
+				if float(box.t) > 3.0 and float(box.t) < 3.0 + dt * 1.5:
+					_use_box(thief, ts)
+					lab_m["early_steal_blocked"] = str(box.state) == "offer"
+				if float(box.t) > 8.2:
+					_use_box(thief, ts)
+					lab_m["regift_after_8"] = str(box.state) == "idle" and str(_cur_weapon(ts).w) != before
+					_lab.step = 4
+					_lab.t = 0.0
+		4:   # the copier, forced jam
+			if t < dt * 1.5:
+				s.slots = [_weapon("STAPLE GUN")]
+				s.cur = 0
+				_lab.force_jam = true
+				_use_copier(host, s)
+				lab_m["copying"] = str(copier.state) == "copy"
+			if str(copier.state) == "jam":
+				respawn(host, Vector3(Floor.COPIER.x, 1, Floor.COPIER.y + 0.6))
+				if int(t * 10) % 5 == 0:
+					host.slap_anim = 0.25
+			if t > 2.0 and str(copier.state) == "idle":
+				var w := _cur_weapon(s)
+				lab_m["copy_name"] = _wname(w)
+				lab_m["copy_up"] = bool(w.up)
+				var ok: bool = float(lab_m.roll_worst_err) < 0.03 and int(lab_m.get("moved_after_uses", 0)) >= 6 and int(lab_m.get("moved_after_uses", 0)) <= 10 \
+					and lab_m.get("refunded", false) and lab_m.get("new_spot", false) and lab_m.get("early_steal_blocked", false) and lab_m.get("regift_after_8", false) \
+					and lab_m.get("copy_up", false) and str(lab_m.copy_name) == "DOUBLE-SIDED STAPLER"
+				lab_m["result"] = "ok" if ok else "FAIL"
+				lab_report()
+			elif t > 15.0:
+				lab_m["result"] = "FAIL copier"
+				lab_report()
+
+
+## deadline_trap: SHAFT DOORS kills pay whoever bought the trap; a friend shoved in goes down, is
+## dropped in the lobby, and it's blamed on the buyer.
+func _lab_trap(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	var s := _pstate(1)
+	var t: float = _lab.t
+	match int(_lab.step):
+		0:
+			_lab_bot(900, "Kevin", Vector3(-3, 0.5, 13), false)
+			respawn(host, Vector3(-3, 1, 11))
+			s["$"] = 1000
+			_use_trap(host, s, 2)
+			lab_m["paid"] = int(s["$"]) == 0
+			lab_m["on"] = str(traps[2].state) == "on"
+			crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-4.0, 15.6)}, 9999.0, Crowd.WALK)
+			_lab.step = 1
+			_lab.t = 0.0
+			_lab.money = int(s["$"])
+		1:
+			crowd.targets = [[1, Vector2(-9.5, 16.0)]]
+			for d in crowd.z.values():
+				d.vx = -3.0   # shoved toward the shaft
+			if crowd.alive() == 0 or t > 6.0:
+				lab_m["shaft_kill"] = crowd.alive() == 0
+				lab_m["kill_paid"] = int(s["$"]) > int(_lab.money)
+				var bot = game.players_by_peer.get(900)
+				respawn(bot, Vector3(-7.0, 1.0, 15.9))
+				_lab.step = 2
+				_lab.t = 0.0
+		2:
+			if t > 1.0:
+				var ks: Dictionary = pl[900]
+				var bot2 = game.players_by_peer.get(900)
+				lab_m["friend_down"] = int(ks.st) == DOWN
+				lab_m["in_lobby"] = Vector2(bot2.global_position.x, bot2.global_position.z).distance_to(Vector2(Floor.LOBBY.x, Floor.LOBBY.z)) < 2.0
+				lab_m["blamed"] = int(s.blame) == 1
+				var ok: bool = lab_m.paid and lab_m.on and lab_m.shaft_kill and lab_m.kill_paid and lab_m.friend_down and lab_m.in_lobby and lab_m.blamed
+				lab_m["result"] = "ok" if ok else "FAIL"
+				lab_report()
 
 
 func _lab_p(pid: int):
