@@ -2096,7 +2096,10 @@ func _c_sound(event: String, pos: Vector3, size: float) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
-	_cl = d.get("p", {})
+	var packed: Dictionary = d.get("p", {})
+	_cl = {}
+	for pid in packed:
+		_cl[pid] = _unpack(int(packed[pid]))
 	_cl_golds = d.get("g", [])
 	_cl_pen_r = float(d.get("r", 6.0))
 	_cl_warn = bool(d.get("w", false))
@@ -2608,7 +2611,7 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 	if target != null:
 		var flight: float = target.global_position.distance_to(pos) / R_SPEED
 		var lead: Vector3 = target.global_position + Vector3(target.linear_velocity.x, 0, target.linear_velocity.z) * flight * 0.8
-		var err := BOT_ERR + BOT_ERR_M * td
+		var err := (BOT_ERR + BOT_ERR_M * td) * (1.8 if team_players(1 - p.team).size() <= 2 else 1.0)
 		lead += Vector3(randf_range(-err, err), 0, randf_range(-err, err))
 		var muzzle: Vector3 = pos + Vector3.UP * 0.5
 		var dir = lob_dir(lead - muzzle)
@@ -2658,6 +2661,33 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 	return {"m": m, "a": aim, "b": b}
 
 
+## One int per player in the 10 Hz state (it has to fit one packet with 12 players):
+## form 1 bit, kind+1 4, cone 1, ticket 1, tube 1, spare 2, reloading 1, prot 1, gold 3, beat 1, in_pen 1,
+## act 6, mud 1, launch 1.
+static func _pack(a: Array) -> int:
+	var v := int(a[0]) & 1
+	v |= (clampi(int(a[1]) + 1, 0, 15)) << 1
+	v |= (1 if a[2] else 0) << 5
+	v |= (1 if a[3] else 0) << 6
+	v |= (clampi(int(a[4]), 0, 1)) << 7
+	v |= (clampi(int(a[5]), 0, 3)) << 8
+	v |= (1 if a[6] else 0) << 10
+	v |= (1 if a[7] else 0) << 11
+	v |= (clampi(int(a[8]), 0, 7)) << 12
+	v |= (1 if a[9] else 0) << 15
+	v |= (1 if a[10] else 0) << 16
+	v |= (int(a[11]) & 63) << 17
+	v |= (1 if a[12] else 0) << 23
+	v |= (1 if a[13] else 0) << 24
+	return v
+
+
+static func _unpack(v: int) -> Array:
+	return [v & 1, ((v >> 1) & 15) - 1, (v >> 5) & 1 == 1, (v >> 6) & 1 == 1, (v >> 7) & 1, (v >> 8) & 3,
+		(v >> 10) & 1 == 1, (v >> 11) & 1 == 1, (v >> 12) & 7, (v >> 15) & 1 == 1, (v >> 16) & 1 == 1,
+		(v >> 17) & 63, (v >> 23) & 1 == 1, (v >> 24) & 1 == 1]
+
+
 func _sync() -> void:
 	var st := {}
 	for p in players():
@@ -2675,9 +2705,9 @@ func _sync() -> void:
 			act |= 16
 		if _clock < float(s["denied_t"]):
 			act |= 32
-		st[p.peer_id] = [int(s["form"]), int(s["kind"]), bool(s["cone"]), bool(s["ticket"]), int(s["tube"]),
+		st[p.peer_id] = _pack([int(s["form"]), int(s["kind"]), bool(s["cone"]), bool(s["ticket"]), int(s["tube"]),
 			int(s["spare"]), float(s["reload"]) > 0.0, float(s["prot"]) > 0.0, int(s["gold"]), float(s["beat"]) > 0.0,
-			bool(s["in_pen"]), act, float(s["mud_t"]) > 0.0, float(s["launch_t"]) > 0.0]
+			bool(s["in_pen"]), act, float(s["mud_t"]) > 0.0, float(s["launch_t"]) > 0.0])
 	var gl: Array = []
 	for g in golds:
 		gl.append(g[0])
