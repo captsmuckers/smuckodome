@@ -34,12 +34,17 @@ const LANDING_Y := 2.4
 const EXIT := Vector3(0, LANDING_Y, 11.2)
 const OUTSIDE := Vector3(9.6, 1.0, -15.6)   # where you come out in the yard (world space)
 
-# Slots: 8 machines on the west wall, facing east.
+# Slots: 4 machines on the west wall, facing east (the owner cut the bank from 8 to 4 on 2026-11-29).
 const SLOT_X := -14.0
 const SLOT_Z0 := -5.25
 const SLOT_GAP := 1.5
-const SLOT_N := 8
-const STOOL_DX := 1.25          # stool in front of the machine
+const SLOT_N := 4
+const SLOT_MID := SLOT_Z0 + SLOT_GAP * (SLOT_N - 1) * 0.5   # the middle of the row (the sign and the jackpot)
+const STOOL_DX := 1.25          # where you stand to play, in front of the machine
+## FREE: the west wall south of the slots, kept clear for new tables (poker...): x -15..-11, z 0..6.6
+## (the Big Spin's stand starts at z 7.2; Grandma's blackjack table reaches x -10.6 at z 4.5..9.6).
+const FREE_LO := Vector2(-15.0, 0.0)
+const FREE_HI := Vector2(-11.0, 6.6)
 # Pachinko: 3 cabinets on the west wall north of the slots.
 const PACH_Z := [-10.2, -8.6, -7.0]
 # Prize cage: north wall, west part.
@@ -377,8 +382,8 @@ static func _slots(m: Node3D) -> void:
 	for i in SLOT_N:   # (the machines themselves are drawn by slots.gd: reels, lever and lights move)
 		Build.collider(m, Vector3(0.8, 2.1, 1.05), slot_pos(i) + Vector3(0, 1.05, 0))
 	# Jackpot counter above the row
-	Build.box(m, Vector3(0.15, 0.7, 6.0), c + Vector3(-HALF.x + 0.08, 2.75, 0), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
-	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, 0), 48, Color(1, 0.4, 0.3), 90.0)
+	Build.box(m, Vector3(0.15, 0.7, SLOT_GAP * SLOT_N - 0.3), c + Vector3(-HALF.x + 0.08, 2.75, SLOT_MID), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
+	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, SLOT_MID), 48, Color(1, 0.4, 0.3), 90.0)
 
 
 ## Placeholder slot machine, faces +X (the stool side), origin on the floor at the cabinet's centre.

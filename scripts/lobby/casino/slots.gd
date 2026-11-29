@@ -1,8 +1,12 @@
 extends "res://scripts/lobby/casino/table.gd"
-## ONE-ARMED BANDITS: 8 cookout slot machines on the west wall (casino.md 3.1).
-## Walk onto the mat in front of a free machine and press {use}: you step up to it (held in place, the camera
-## frames the machine) and it spins. Then {use} or {slap} (the lever) spins again, {grab} changes the bet
-## (10/25/50/100), {jump} or pushing the stick walks you off.
+## ONE-ARMED BANDITS: 4 cookout slot machines on the west wall (casino.md 3.1; the owner cut the bank from 8
+## to 4 on 2026-11-29: the freed wall south of them is for new tables).
+## You play the machine itself (machine buttons, casino/buttons.gd; no floor mat): a slanted console in front
+## of the reels with a bet keypad (casino/keypad.gd: 10 to 100), a big green SPIN button and the lever on the
+## right (pressing the lever spins too). Your first press takes a free machine (the camera moves to frame it,
+## you still aim with the crosshair); walking away frees it. Nothing holds you in place.
+## No words on your screen: the bet, "Invalid", "NOT ENOUGH CHIPS" and your win are on the console's LED, the
+## wins pop up over the machine.
 ## Symbols are pictures (Kenney food models + a golden toilet on coloured strips), never words.
 ## Lights: a ring of bulbs that chases slowly when idle, fast while spinning and flashes on a win; the
 ## beacon on top spins a beam round the room on a big win. Sounds: audio/slot_* (tools/gen_slot_sounds.sh).
@@ -42,7 +46,10 @@ const N := 20
 const THREE := [10, 5, 8, 15, 30, -1]   # 3 of a kind on the line (x bet; -1 = the jackpot)
 const DOGS := [0, 2, 4]                  # 1 or 2 hot dogs anywhere on the line
 const TEASE := [HOTDOG, BURGER, CAKE, TOILET]   # a pair of these on reels 1+2 slows reel 3 down
-const BETS := [10, 25, 50, 100]
+const BETS := [10, 25, 50, 100]          # (the odds lab's bet mix; the keypad takes any bet from MIN to MAX)
+const MIN_BET := 10
+const MAX_BET := 100                     # a jackpot pays bet / MAX_BET of the pot
+const START_BET := 25
 const JACKPOT_SEED := 5000
 const JACKPOT_CUT := 0.03
 const SPRAY := 0.2
@@ -68,7 +75,9 @@ static func _demo() -> Array:
 			return Array(a.substr(12).split(",")).map(func(v): return int(v))
 	return []
 
-var machines: Array = []     # server: {"pid", "step", "spin", "t", "stops", "syms", "bet", "bump", "spinner", "leave", "xf"}
+var machines: Array = []     # server: {"pid", "spin", "t", "stops", "syms", "bet", "bump", "spinner"}
+var kps: Array = []          # every peer: each machine's keypad (the pending bets live in it on the server)
+var roots: Array = []        # every peer: each machine's root node (faces +X; its buttons hang off it)
 var jackpot := JACKPOT_SEED
 var spray: Array = []        # server: [[x, z, chips], ...] chips on the floor
 var _rng := RandomNumberGenerator.new()
@@ -93,15 +102,22 @@ var _chase := 0.0
 
 func _init() -> void:
 	id = "slots"
-	steps = BETS
-	limit = 100
+	steps = []
+	bet_min = MIN_BET
+	bet_max = MAX_BET
+	limit = MAX_BET
 
 
 func build() -> void:
 	for i in L.SLOT_N:
-		machines.append({"pid": 0, "step": 1, "spin": false, "t": 0.0, "stops": [0, 0, 0], "syms": [], "bet": 0, "bump": 0,
-			"spinner": 0, "leave": 0.0, "xf": Transform3D()})
+		machines.append({"pid": 0, "spin": false, "t": 0.0, "stops": [0, 0, 0], "syms": [], "bet": 0, "bump": 0, "spinner": 0})
 		_owner.append(0)
+		var root := Node3D.new()
+		root.name = "Slot%d" % i
+		root.position = L.slot_pos(i)
+		add_child(root)
+		roots.append(root)
+		_console(i, root)
 	if Net.dedicated:
 		return
 	for c in TILE:
@@ -115,7 +131,7 @@ func build() -> void:
 	_line_off = L.glow_mat(Color(0.8, 0.15, 0.12), 0.8)
 	for i in L.SLOT_N:
 		_mc.append(_build_machine(i))
-	_jp_l = L.neon(self, "JACKPOT 5,000", L.at(Vector3(-L.HALF.x + 0.2, 2.5, 0)), 44, Color(1, 0.85, 0.2), 90.0)
+	_jp_l = L.neon(self, "JACKPOT 5,000", L.at(Vector3(-L.HALF.x + 0.2, 2.5, L.SLOT_MID)), 44, Color(1, 0.85, 0.2), 90.0)
 	_spray_mm = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -135,13 +151,70 @@ func server_start() -> void:
 	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
 
 
-## Which machine's mat this position is on (-1 = none).
+## Which machine this position is standing in front of (-1 = none): where you play it from.
 func near_machine(pos: Vector3) -> int:
 	for i in L.SLOT_N:
-		var d := pos - L.stool_pos(i)
-		if absf(d.x) < 0.9 and absf(d.z) < L.SLOT_GAP * 0.5 and d.y < 2.0:
+		var d := pos - L.slot_pos(i)
+		if d.x > 0.85 and d.x < 2.4 and absf(d.z) < L.SLOT_GAP * 0.5 and d.y < 2.0:
 			return i
 	return -1
+
+
+# ------------------------------------------------------------------ the console (every peer: its buttons are pickable on the server)
+## A slanted desk in front of the reels (machine space: the machine faces +X): the keypad on the left, the
+## LED, the presets, the big green SPIN on the right; the lever's ball is a button too.
+const DESK := Vector3(0.64, 0.9, 0.0)     # the desk top's centre
+const TILT := 35.0                        # degrees, toward the player
+const DESK_DEPTH := 0.48
+const LEVER := Vector3(0.2, 1.05, -0.74)   # the lever's pivot (out past the cabinet's side, so you can see its ball from the console)
+
+
+static func desk_n() -> Vector3:
+	return Vector3(sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)), 0)
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player
+	return Vector3(cos(deg_to_rad(TILT)), -sin(deg_to_rad(TILT)), 0)
+
+
+## A point on the desk top: u along it toward the player (0 = the middle), z across (+Z = the player's left).
+static func on_desk(u: float, z: float) -> Vector3:
+	return DESK + desk_d() * u + Vector3(0, 0, z)
+
+
+func _console(i: int, root: Node3D) -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(0, 0, -1)   # (the player's right)
+	Build.collider(self, Vector3(0.42, 0.72, 1.1), L.slot_pos(i) + Vector3(0.61, 0.36, 0))
+	var kp := Keypad.new(btn, self, "m%d." % i, MIN_BET, MAX_BET, START_BET)
+	kps.append(kp)
+	kp.build_keys(root, on_desk(-0.138, 0.5) + n * 0.002, across, d, n, 0.08, 0.092)
+	kp.build_led(root, on_desk(-0.07, 0.18) + n * 0.001, -d, n, 0.17, 0.2)
+	kp.build_presets(root, on_desk(-0.138, 0.02), across, d, n, 0.08, 0.092)
+	btn.add(self, "m%d.spin" % i, root, Buttons.face(on_desk(0.0, -0.29), n, -d), {"glyph": "SPIN", "label": "SPIN BUTTON",
+		"color": Color(0.35, 0.9, 0.25), "size": Vector3(0.3, 0.06, 0.26), "glyph_h": 0.09})
+	btn.add(self, "m%d.lever" % i, root, Transform3D(Basis(), LEVER + Vector3(0, 0.62, 0)), {"label": "LEVER", "visual": false, "sphere": true,
+		"size": Vector3(0.17, 0.17, 0.17)})
+	if Net.dedicated:
+		return
+	var col: Color = COLS[i]
+	var top := MeshInstance3D.new()   # the desk
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.12, 0.05, DESK_DEPTH)
+	top.mesh = bm
+	top.material_override = Build.mat(col.darkened(0.5))
+	top.transform = Buttons.face(DESK - n * 0.025, n, -d)
+	root.add_child(top)
+	var trim := MeshInstance3D.new()   # a brass edge along the near side
+	var tm := BoxMesh.new()
+	tm.size = Vector3(1.14, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_desk(DESK_DEPTH * 0.5, 0.0) - n * 0.012, n, -d)
+	root.add_child(trim)
+	Build.box(root, Vector3(0.4, 0.78, 1.1), Vector3(0.6, 0.39, 0), col.darkened(0.35), Vector3.ZERO, false)
+	Build.box(root, Vector3(0.22, 0.2, 1.1), Vector3(0.5, 0.86, 0), col.darkened(0.35), Vector3.ZERO, false)
 
 
 # ------------------------------------------------------------------ the maths (pure; labs and clients use it)
@@ -276,7 +349,11 @@ func _mine(pid: int) -> int:
 
 func in_range(p) -> bool:
 	var i := _mine(p.peer_id)
-	return i >= 0 and near_machine(p.global_position) == i and not machines[i].spin
+	return i >= 0 and not machines[i].spin and p.global_position.distance_to(_desk_at(i)) <= Buttons.REACH + 0.3
+
+
+func _desk_at(i: int) -> Vector3:
+	return L.slot_pos(i) + DESK
 
 
 func legal(kind: String) -> bool:
@@ -302,93 +379,84 @@ func on_bet(pid: int, _kind: String, amount: int) -> void:
 	bcast("_c_spin", [i, pack(m.stops), amount])
 
 
-## Step up to machine i: it's yours, you're held on its mat facing it (your camera zooms in on it).
-func _claim(i: int, p) -> void:
+## Machine i is yours (your first press on a free machine takes it; one machine at a time).
+func _claim(i: int, pid: int) -> void:
 	var m: Dictionary = machines[i]
-	var pid: int = p.peer_id
-	m.leave = 0.0
-	if int(m.pid) != pid:
-		var old := _mine(pid)
-		if old >= 0:
-			_release(old)
-		m.pid = pid
-		m.xf = Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), L.stool_pos(i) + Vector3(0.05, 0.86, 0.4))
-		p.global_transform = m.xf   # (the capsule's middle is 0.85 m up: standing on the mat)
-		bcast("_c_owner", [i, pid])
+	if int(m.pid) == pid:
+		return
+	var old := _mine(pid)
+	if old >= 0:
+		_release(old)
+	m.pid = pid
+	bcast("_c_owner", [i, pid])
 
 
-## The machine is free again; its player (if still here) can move.
+## The machine is free again.
 func _release(i: int, quiet := false) -> void:
-	var m: Dictionary = machines[i]
-	var p = game.players_by_peer.get(int(m.pid))
-	m.pid = 0
-	if p != null and is_instance_valid(p):
-		p.freeze = false
+	machines[i].pid = 0
 	if not quiet:
 		bcast("_c_owner", [i, 0])
 
 
-## Hold the player on the mat (like a seat: no walking off with a zoomed camera), or let them go:
-## {jump}, pushing the stick for a moment, being knocked or moved away (respawn) all leave the machine.
-func _hold(i: int, p, dt: float) -> void:
+## Machine buttons: "m<i>.<key>" (keypad), "m<i>.spin", "m<i>.lever".
+static func _split(bid: String) -> Array:
+	var dot := bid.find(".")
+	if not bid.begins_with("m") or dot < 2 or not bid.substr(1, dot - 1).is_valid_int():
+		return [-1, ""]
+	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	if i < 0 or i >= machines.size():
+		return false
 	var m: Dictionary = machines[i]
-	var xf: Transform3D = m.xf
-	var inp: Dictionary = game.inputs.get(p.peer_id, {})
-	var mv: Vector2 = inp.get("m", Vector2.ZERO)
-	m.leave = float(m.leave) + dt if mv.length() > 0.5 else 0.0
-	if (pressed(p.peer_id) & 1) or float(m.leave) > 0.25 or p.knocked > 0.0 or p.global_position.distance_to(xf.origin) > 1.0:
-		_release(i)
+	if int(m.pid) != 0 and int(m.pid) != pid:
+		return false   # someone else's machine: hands off
+	return not (sp[1] in ["spin", "lever"] and m.spin)
+
+
+func on_button(pid: int, bid: String) -> void:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	var m: Dictionary = machines[i]
+	var kp = kps[i]
+	_claim(i, pid)
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
 		return
-	p.freeze = true
-	p.global_transform = xf
-	p.linear_velocity = Vector3.ZERO
-	p.angular_velocity = Vector3.ZERO
-	p.facing = -xf.basis.z
-	p.grab_lock = true
-	p.slap_cd = maxf(p.slap_cd, 0.1)
+	if m.spin:
+		return
+	if not kp.ok(pid, chips(pid)):
+		if kp.value(pid) > chips(pid) and kp.value(pid) >= MIN_BET:
+			kp.flash(pid, "NOT ENOUGH CHIPS")
+			casino.pity_check(pid)
+		else:
+			kp.flash(pid, "BET %d-%d" % [MIN_BET, MAX_BET])
+		return
+	var miss: bool = casino.bar != null and casino.bar.level_of(pid) >= 3 and randf() < 0.25
+	if miss:   # drunk: misses the button
+		bcast("_c_fumble", [i])
+		return
+	var err: String = casino.try_bet(pid, id, "pull", kp.value(pid))
+	kp.used(pid)
+	if err == "balance":
+		kp.flash(pid, "NOT ENOUGH CHIPS")
+		casino.pity_check(pid)
 
 
 func tick(dt: float) -> void:
-	for p in inside_players():
-		var pid: int = p.peer_id
-		var i := near_machine(p.global_position)
-		if i < 0 or p.grab_target != null or p.vehicle != null:
-			continue
-		var m: Dictionary = machines[i]
-		var owner := int(m.pid)
-		var pr := pressed(pid)
-		if owner != 0 and owner != pid:
-			continue   # someone else's machine: hands off
-		# A free machine or mine: its buttons are the machine's (no grabbing your neighbour by mistake)
-		p.grab_lock = true
-		p.slap_cd = maxf(p.slap_cd, 0.1)
-		if pr & 2:
-			_claim(i, p)
-			m.step = (int(m.step) + 1) % BETS.size()
-			bcast("_c_bet", [i, BETS[m.step]])
-		if (pr & (4 | 8)) and not m.spin:
-			_claim(i, p)
-			var miss: bool = casino.bar != null and casino.bar.level_of(pid) >= 3 and randf() < 0.25
-			if miss:   # drunk: misses the button
-				note(pid, "You missed the button.", false)
-				bcast("_c_fumble", [i])
-			else:
-				var err: String = casino.try_bet(pid, id, "pull", BETS[m.step])
-				if err == "balance":
-					note(pid, "Not enough chips for a %d bet: {grab} to bet less" % BETS[m.step], false)
-					casino.pity_check(pid)
 	for i in machines.size():
 		var m: Dictionary = machines[i]
 		if m.spin:
 			m.t = float(m.t) + dt
 			if m.t >= stop_at(2, m.syms):
 				_resolve(i)
-		if int(m.pid) != 0:
+		if int(m.pid) != 0:   # walked away (or gone): the machine is free
 			var p = game.players_by_peer.get(int(m.pid))
-			if p == null or not is_instance_valid(p) or not casino.is_inside(p):
+			if p == null or not is_instance_valid(p) or not casino.is_inside(p) or p.global_position.distance_to(_desk_at(i)) > Buttons.REACH + 0.5:
 				_release(i)
-			else:
-				_hold(i, p, dt)
 	_tick_spray()
 
 
@@ -419,7 +487,7 @@ func _resolve(i: int) -> void:
 	var nm: String = p.pname if p != null and is_instance_valid(p) else mode.pname_of(pid)
 	if mult == -1:
 		st.jackpots += 1
-		var pay := jackpot * bet / BETS[-1]
+		var pay := jackpot * bet / MAX_BET
 		jackpot = maxi(JACKPOT_SEED, jackpot - pay)
 		var direct := int(pay * (1.0 - SPRAY))
 		casino.settle(id, pid, bet, direct, true)
@@ -432,7 +500,7 @@ func _resolve(i: int) -> void:
 	st.paid += bet * mult
 	if mult >= 15:
 		callout("%s won %s chips on the slots (%dx)!" % [nm, Chips.fmt(bet * mult), mult])
-	if casino.chips_of(pid) < BETS[0]:
+	if casino.chips_of(pid) < MIN_BET:
 		casino.pity_check(pid)
 
 
@@ -487,7 +555,6 @@ func on_join(pid: int) -> void:
 	to_peer(pid, "_c_jp", [jackpot])
 	to_peer(pid, "_c_spray", [spray.duplicate(true)])
 	for i in machines.size():
-		to_peer(pid, "_c_bet", [i, BETS[machines[i].step]])
 		if int(machines[i].pid) != 0:
 			to_peer(pid, "_c_owner", [i, int(machines[i].pid)])
 
@@ -498,12 +565,9 @@ func on_join(pid: int) -> void:
 ## layout.gd MODELS["slot_machine"]; the reels, lever and lights are built on top either way.
 func _build_machine(i: int) -> Dictionary:
 	var col: Color = COLS[i]
-	var root := Node3D.new()
-	root.name = "Slot%d" % i
-	root.position = L.slot_pos(i)
-	add_child(root)
+	var root: Node3D = roots[i]
 	L.visual(root, "slot_machine", Transform3D(), _cabinet.bind(col))
-	var mc := {"root": root, "reels": [], "pos": [0.0, 0.0, 0.0], "anim": {}, "bet": 25, "fx": {}}
+	var mc := {"root": root, "reels": [], "pos": [0.0, 0.0, 0.0], "anim": {}, "bet": START_BET, "fx": {}}
 	# Reels: a cream drum each, with 4 symbol slots that ride round it (only 3 show in the window)
 	for r in 3:
 		var drum := Node3D.new()
@@ -576,26 +640,13 @@ func _build_machine(i: int) -> Dictionary:
 		root.add_child(bq)
 		blurs.append(bq)
 	mc["blurs"] = blurs
-	# The LED strip under the reels: BET and WIN
-	var bet_l := _led(root, "BET 25", Vector3(fx + 0.04, 0.94, 0.27), Color(1, 0.9, 0.4))
-	var win_l := _led(root, "", Vector3(fx + 0.04, 0.94, -0.27), Color(0.5, 1, 0.5))
-	mc["bet_l"] = bet_l
-	mc["win_l"] = win_l
-	# The big SPIN button on the ledge and the lever on the right
-	var btn := MeshInstance3D.new()
-	var bc := CylinderMesh.new()
-	bc.top_radius = 0.075
-	bc.bottom_radius = 0.085
-	bc.height = 0.05
-	btn.mesh = bc
-	btn.material_override = L.glow_mat(Color(1, 0.3, 0.25), 1.6)
-	btn.position = Vector3(0.52, 0.9, 0.0)
-	root.add_child(btn)
-	mc["btn"] = btn
+	# The WIN read-out on the frame over the reels (the bet is on the console's LED)
+	mc["win_l"] = _led(root, "", Vector3(fx + 0.04, 1.67, 0), Color(0.5, 1, 0.5))
+	# The lever on the right (its ball is a machine button: _console)
 	var lever := Node3D.new()
-	lever.position = Vector3(0.05, 1.05, -0.63)
+	lever.position = LEVER
 	root.add_child(lever)
-	Build.cyl(root, 0.07, 0.1, Vector3(0.05, 1.05, -0.6), Color(0.75, 0.75, 0.8), Vector3(90, 0, 0), false)
+	Build.cyl(root, 0.07, 0.2, LEVER + Vector3(0, 0, 0.1), Color(0.75, 0.75, 0.8), Vector3(90, 0, 0), false)
 	Build.cyl(lever, 0.028, 0.6, Vector3(0, 0.3, 0), Color(0.82, 0.82, 0.86), Vector3.ZERO, false)
 	var ball := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -655,16 +706,12 @@ func _build_machine(i: int) -> Dictionary:
 	pop.no_depth_test = true
 	pop.render_priority = 5
 	mc["pop"] = pop
-	# The mat you stand on to play
-	Build.box(root, Vector3(1.0, 0.012, 1.2), Vector3(L.STOOL_DX, 0.006, 0), col.darkened(0.55), Vector3.ZERO, false)
-	Build.box(root, Vector3(0.84, 0.014, 1.04), Vector3(L.STOOL_DX, 0.008, 0), col.darkened(0.25), Vector3.ZERO, false)
 	return mc
 
 
 ## The cabinet from simple shapes (the placeholder L.visual uses when no model is set).
 static func _cabinet(root: Node3D, col: Color) -> void:
 	Build.box(root, Vector3(0.8, 0.88, 1.12), Vector3(0, 0.44, 0), col.darkened(0.25), Vector3.ZERO, false)
-	Build.box(root, Vector3(0.26, 0.06, 1.12), Vector3(0.5, 0.86, 0), col.darkened(0.5), Vector3.ZERO, false)
 	Build.box(root, Vector3(0.9, 0.62, 0.08), Vector3(-0.05, 1.32, -0.56), col, Vector3.ZERO, false)
 	Build.box(root, Vector3(0.9, 0.62, 0.08), Vector3(-0.05, 1.32, 0.56), col, Vector3.ZERO, false)
 	Build.box(root, Vector3(0.12, 0.62, 1.12), Vector3(-0.44, 1.32, 0), Color(0.12, 0.08, 0.1), Vector3.ZERO, false)
@@ -750,8 +797,7 @@ func _fill_paytable(mc: Dictionary) -> void:
 	(ls[0] as Label3D).text = "PAYS  (bet %d)" % bet
 	for k in PAY_ROWS.size():
 		var x := int(THREE[PAY_ROWS[k][0]]) if k < 6 else int(DOGS[8 - k])
-		(ls[k + 1] as Label3D).text = Chips.fmt(_jp_n * bet / BETS[-1]) if x < 0 else Chips.fmt(bet * x)
-	(mc.bet_l as Label3D).text = "BET %d" % bet
+		(ls[k + 1] as Label3D).text = Chips.fmt(_jp_n * bet / MAX_BET) if x < 0 else Chips.fmt(bet * x)
 
 
 ## Put reel r at strip position p (symbol j sits STEP*(j - p) degrees above the payline).
@@ -850,9 +896,6 @@ func _c_spin(i: int, code: int, bet: int) -> void:
 	var tw := lv.create_tween()
 	tw.tween_property(lv, "rotation_degrees:z", -95.0, 0.12).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lv, "rotation_degrees:z", 0.0, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	var btn: Node3D = mc.btn
-	btn.position.y = 0.88
-	btn.create_tween().tween_property(btn, "position:y", 0.9, 0.25)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -881,19 +924,13 @@ func _c_fumble(i: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_bet(i: int, bet: int) -> void:
-	if i < _mc.size():
-		var mc: Dictionary = _mc[i]
-		if int(mc.bet) != bet:
-			AudioS.at("click", (mc.root as Node3D).global_position + Vector3(0.5, 1.0, 0), 0.6, 0.8 + 0.1 * BETS.find(bet))
-		mc.bet = bet
-		_fill_paytable(mc)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _c_owner(i: int, pid: int) -> void:
 	if i < _owner.size():
 		_owner[i] = pid
+		var kp = kps[i]
+		kp.status = "IN USE" if pid != 0 and pid != multiplayer.get_unique_id() else ""
+		kp.status_col = Color(1, 0.6, 0.3)
+		kp.redraw(btn._my_chips())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -918,6 +955,10 @@ func _process(dt: float) -> void:
 		var mc: Dictionary = _mc[i]
 		var a: Dictionary = mc.anim
 		var fxd: Dictionary = mc.fx
+		var want := int(kps[i].shown)   # (the paytable follows the bet I'm typing, between spins)
+		if a.is_empty() and want >= MIN_BET and want != int(mc.bet) and int(_owner[i]) in [0, multiplayer.get_unique_id()]:
+			mc.bet = want
+			_fill_paytable(mc)
 		if not a.is_empty():
 			_animate(mc, a, dt)
 		_lights(mc, a, fxd, dt, i)
@@ -981,10 +1022,14 @@ func _result(mc: Dictionary, a: Dictionary) -> void:
 	for r in 3:
 		if m < 0 or (s[0] == s[1] and s[1] == s[2]) or s[r] == SYMS[HOTDOG]:
 			win.append(r)
-	var amount := bet * m if m > 0 else _jp_n * bet / BETS[-1]
+	var amount := bet * m if m > 0 else _jp_n * bet / MAX_BET
 	var lvl := 3 if m < 0 else (2 if m >= 15 else (1 if m >= 5 else 0))
 	mc.fx = {"t": [1.4, 2.2, 3.5, 6.0][lvl], "lvl": lvl, "win": win}
 	(mc.win_l as Label3D).text = "WIN %s" % Chips.fmt(amount)
+	var mi := _mc.find(mc)
+	if mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == multiplayer.get_unique_id():
+		kps[mi]._flash_now("WIN +%s" % Chips.fmt(amount), Color(0.5, 1.0, 0.45), 2.5)
+		kps[mi].redraw(btn._my_chips())
 	var txt := "+%s" % Chips.fmt(amount)
 	match lvl:
 		0:
@@ -1107,47 +1152,38 @@ func _lights(mc: Dictionary, a: Dictionary, fxd: Dictionary, dt: float, i: int) 
 		glow.light_energy = (0.5 + 0.6 * lvl) * (0.55 + 0.45 * sin(_chase * 14.0))
 
 
-## While you play a machine, the camera frames it (over your shoulder: reels, paytable, lever); walking away
-## (or the lobby ending) gives the orbit camera back (casino.gd _cam_tick pulls this every frame).
+## While you play a machine (your last press was on it and you're still in reach), the camera moves to your
+## eyes, a step back from the console (your own body is hidden from it: casino.gd _hide_me), framing the reels
+## and the console; you still look round and aim with the crosshair.
+## Walking away (or the lobby ending) gives the orbit camera back (casino.gd _cam_tick pulls this every frame).
 func focus_xf(_p):
-	var i := _owner.find(multiplayer.get_unique_id())
-	if i < 0:
+	if not btn.engaged(id):
+		return null
+	var i: int = _split(str(btn.last_press.bid))[0]
+	if i < 0 or i >= L.SLOT_N:
 		return null
 	var o := L.slot_pos(i)
-	# (from further to the side than before, so your own head stays out of the bottom-left of the view)
-	return Transform3D(Basis(), o + Vector3(2.0, 2.1, -1.15)).looking_at(o + Vector3(0.3, 1.55, 0.05), Vector3.UP)
+	return {"xf": Transform3D(Basis(), o + Vector3(1.75, 1.78, 0.0)).looking_at(o + Vector3(0.5, 1.12, 0.0), Vector3.UP), "key": i}
+
+
+## Client: lit = I can press it (not someone else's machine, SPIN not while the reels turn).
+func button_lit(bid: String) -> bool:
+	var i: int = _split(bid)[0]
+	if i < 0 or i >= _owner.size():
+		return false
+	var own := int(_owner[i])
+	if own != 0 and own != multiplayer.get_unique_id():
+		return false
+	if bid.ends_with(".spin") or bid.ends_with(".lever"):
+		return i >= _mc.size() or (_mc[i].anim as Dictionary).is_empty()
+	return true
 
 
 # ------------------------------------------------------------------ prompts (client)
-
-func panel(p) -> Dictionary:
-	var i := near_machine(p.global_position)
-	if i < 0 or held_by(p) != null or i >= _mc.size():
-		return {}
-	var own := int(_owner[i])
-	var bet := int(_mc[i].bet)
-	var nxt: int = BETS[(BETS.find(bet) + 1) % BETS.size()]
-	var card := {"title": "SLOTS  #%d" % (i + 1), "how": "Line up 3 pictures on the middle line (the paytable is on the machine). 3 golden pies: JACKPOT.",
-		"bet": "Bet %d a spin" % bet}
-	if own != 0 and own != multiplayer.get_unique_id():
-		card.keys = "Someone's playing this one"
-	elif own != 0:
-		card.keys = "{use} SPIN    {grab} bet %d    {jump} leave" % nxt
-	else:
-		card.keys = "{use} PLAY"
-	return card
+## (No card and no prompt line at the machines: the console's LED and the hover label say it all.)
+func panel(_p) -> Dictionary:
+	return {}
 
 
-func prompt(p) -> String:
-	var i := near_machine(p.global_position)
-	if i < 0 or held_by(p) != null or i >= _mc.size():
-		return ""
-	var me_id := multiplayer.get_unique_id()
-	var own := int(_owner[i])
-	var bet := int(_mc[i].bet)
-	if own != 0 and own != me_id:
-		return "Someone's playing this one"
-	var nxt: int = BETS[(BETS.find(bet) + 1) % BETS.size()]
-	if own == me_id:
-		return "={use} SPIN  (bet %d)    {grab} bet %d    {jump} leave" % [bet, nxt]
-	return "={use} PLAY SLOTS  (bet %d)" % bet
+func prompt(_p) -> String:
+	return ""

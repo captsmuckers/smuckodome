@@ -85,6 +85,19 @@ func _casino_show() -> void:
 			game.inputs[1] = {"m": Vector2.ZERO, "b": int(game.inputs[1].get("b", 0)) | 2}   # hold {grab} (pachinko: fire)
 		elif a.begins_with("--use-at=") and at(float(a.substr(9))):
 			press(8)   # press {use} once (the slots demo)
+		elif a.begins_with("--press="):   # machine buttons, through the server path: tid:bid,tid:bid... one every 0.2 s from 1 s
+			var lst := a.substr(8).split(",")
+			for k in lst.size():
+				if at(1.0 + k * 0.2):
+					var tb := lst[k].split(":")
+					m["press_" + str(k)] = casino.btn.press(1, tb[0], tb[1])
+		elif a.begins_with("--aim=") and t > 1.2 + 0.2 * _n_press(args) and game.rig != null:   # look at x,y,z (casino space): the crosshair
+			var v := a.substr(6).split(",")
+			var cam: Camera3D = get_viewport().get_camera_3d()
+			if cam != null:
+				var f := (L.at(Vector3(float(v[0]), float(v[1]), float(v[2]))) - cam.global_position).normalized()
+				game.rig.yaw = atan2(-f.x, -f.z)
+				game.rig.pitch = rad_to_deg(asin(f.y))
 	if at(0.3):
 		mode.respawn(me, L.at(where))
 		var w: Dictionary = casino.wallet(1)
@@ -95,6 +108,13 @@ func _casino_show() -> void:
 		if bz >= 0.0 and casino.bar != null:
 			casino.bar.buzz[1] = bz
 			casino.bar.nohic[1] = 99.0
+
+
+func _n_press(args: PackedStringArray) -> int:
+	for a in args:
+		if a.begins_with("--press="):
+			return a.substr(8).split(",").size()
+	return 0
 
 
 func at(sec: float) -> bool:
@@ -646,11 +666,19 @@ func _casino_odds() -> void:
 
 # ------------------------------------------------------------------ casino_slots (the slot machines: maths + a real session)
 ## 400k simulated spins at a mix of bets (with the progressive pot) land in the RTP / hit-rate band, and the
-## exact paytable return matches; then the host plays 12 real spins on machine 3 ({use} and {slap} both spin,
-## {grab} raises the bet): every spin settles right, lands in 1.4-2.5 s and costs one small RPC; you're held
-## on the mat with the camera on the machine, and {jump} or pushing the stick lets you go and frees it.
+## exact paytable return matches; then the host plays 12 real spins on machine 3 with its buttons (pressed by id
+## through the server path: keypad 2 5 = a 25 bet, SPIN and the lever both spin, C 5 0 = 50): every spin settles
+## right, lands in 1.4-2.5 s and costs one small RPC; the camera frames the machine after the first press, and
+## walking away frees the machine and gives the camera back.
 
 var _sl := {}
+
+
+## A machine button press for the host, through the server path (the per-player rate limit is reset first:
+## labs press faster than people; casino_buttons checks the limit itself).
+func bp(tid: String, bid: String) -> String:
+	casino.btn._rate.clear()
+	return casino.btn.press(1, tid, bid)
 
 
 func _casino_slots() -> void:
@@ -658,9 +686,9 @@ func _casino_slots() -> void:
 	if at(0.3):
 		m["math"] = S.lab_rtp(400000)
 		casino.wallet(1).chips = 5000
-		mode.respawn(me, L.stool_pos(2) + Vector3(0.3, 1.0, 0))
+		mode.respawn(me, L.stool_pos(2) + Vector3(0.15, 1.0, 0))
 		casino.count_bytes = true
-		_sl = {"n": 0, "next": 0.8, "start": 0.0, "chips": 0, "bet": 0, "bad": 0, "cycles": [], "state": "idle", "bets": []}
+		_sl = {"n": 0, "next": 0.8, "start": 0.0, "chips": 0, "bet": 0, "bad": 0, "cycles": [], "state": "idle", "bets": [], "errs": []}
 		return
 	if t < 0.5 or _sl.is_empty():
 		return
@@ -675,6 +703,7 @@ func _casino_slots() -> void:
 					_sl.bad = int(_sl.bad) + 1
 			elif t - float(_sl.start) > 0.2:
 				m["no_spin_at"] = _sl.n
+				m["errs"] = _sl.errs
 				_report(false)
 		"spin":
 			if not M.spin:
@@ -685,42 +714,31 @@ func _casino_slots() -> void:
 					_sl.bad = int(_sl.bad) + 1
 				_sl.next = t + 0.4
 		"idle":
-			if int(_sl.n) == 1 and game.rig != null:
-				_sl.zoom = game.rig.override_xf != null   # (the host draws too: its camera frames the machine)
+			if int(_sl.n) == 1 and game.rig != null and not _sl.has("zoom"):
+				_sl.zoom = game.rig.override_xf != null and casino.cam_by == "slots" and game.rig.override_look   # (the host draws too)
+				_sl.owner = int(M.pid) == 1
 			if int(_sl.n) >= 12:
-				_sl.state = "jump"
-				_sl.off = t
-				m["held"] = me.freeze and me.global_position.distance_to(L.stool_pos(2)) < 1.0
-				press(1)   # {jump}: leave
-			elif t >= float(_sl.next):
-				if int(_sl.n) == 4 and not _sl.has("raised"):
-					_sl.raised = true
-					press(2)   # bet 25 -> 50
-					_sl.next = t + 0.1
-					return
-				_sl.chips = casino.chips_of(1)
-				_sl.bet = S.BETS[int(M.step)]
-				_sl.start = t
-				_sl.state = "pressed"
-				press(4 if int(_sl.n) % 2 == 1 else 8)
-		"jump":
-			if t > float(_sl.off) + 0.3:
-				m["jump_leaves"] = int(M.pid) == 0 and not me.freeze
-				m["zoom_cleared"] = game.rig == null or game.rig.override_xf == null
-				mode.respawn(me, L.stool_pos(2) + Vector3(0.3, 1.0, 0))
-				_sl.state = "back"
-				_sl.off = t
-		"back":
-			if t < float(_sl.off) + 0.3:
-				pass
-			elif int(M.pid) == 0:
-				press(2)   # take the machine again ({grab}: bet 100)
-			else:
 				_sl.state = "walk"
 				_sl.off = t
+			elif t >= float(_sl.next):
+				if int(_sl.n) == 0 and not _sl.has("typed"):
+					_sl.typed = true
+					for b in ["m2.k2", "m2.k5"]:
+						_sl.errs.append(bp("slots", b))
+					m["typed_25"] = S.kps[2].value(1)
+				if int(_sl.n) == 4 and not _sl.has("raised"):
+					_sl.raised = true
+					for b in ["m2.kC", "m2.k5", "m2.k0"]:
+						_sl.errs.append(bp("slots", b))
+					m["typed_50"] = S.kps[2].value(1)
+				_sl.chips = casino.chips_of(1)
+				_sl.bet = S.kps[2].value(1)
+				_sl.start = t
+				_sl.state = "pressed"
+				_sl.errs.append(bp("slots", "m2.lever" if int(_sl.n) % 2 == 1 else "m2.spin"))
 		"walk":
-			game.inputs[1] = {"m": Vector2(1, 0), "b": 0}   # push the stick: walk off
-			if t > float(_sl.off) + 0.6:
+			game.inputs[1] = {"m": Vector2(1, 0), "b": 0}   # walk away from the machine (east)
+			if t > float(_sl.off) + 1.6:
 				var cyc: Array = _sl.cycles
 				var spin_b := int(casino.by_method.get("slots._c_spin", 0))
 				m["spins"] = _sl.n
@@ -729,10 +747,13 @@ func _casino_slots() -> void:
 				m["settle_errors"] = _sl.bad
 				m["bytes_per_spin"] = spin_b / maxi(1, int(_sl.n))
 				m["zoomed"] = _sl.get("zoom", false)
+				m["owned"] = _sl.get("owner", false)
 				m["walk_leaves"] = int(M.pid) == 0 and not me.freeze
+				m["zoom_cleared"] = game.rig == null or (game.rig.override_xf == null and not game.rig.override_look)
+				m["press_errors"] = _sl.errs.filter(func(e): return e != "")
 				var ok: bool = bool(m.math.ok) and int(_sl.n) == 12 and int(_sl.bad) == 0 and _sl.bets.has(50) and _sl.bets[0] == 25
-				ok = ok and cyc.min() >= 1.4 and cyc.max() <= 2.5 and int(m.bytes_per_spin) < 64 and m.held and m.jump_leaves \
-					and m.walk_leaves and m.zoom_cleared and (game.rig == null or m.zoomed)
+				ok = ok and cyc.min() >= 1.4 and cyc.max() <= 2.5 and int(m.bytes_per_spin) < 64 and m.owned and m.typed_25 == 25 \
+					and m.typed_50 == 50 and m.walk_leaves and m.zoom_cleared and (game.rig == null or m.zoomed) and m.press_errors.is_empty()
 				_report(ok)
 
 
@@ -745,14 +766,14 @@ func _casino_tables() -> void:
 	if at(0.3):
 		w.chips = 2000
 		w.earned = 10
-		mode.respawn(me, L.stool_pos(0) + Vector3(0.3, 1.0, 0))
+		mode.respawn(me, L.stool_pos(0) + Vector3(0.15, 1.0, 0))
 		_y = game.spawn("player", L.stool_pos(1) + Vector3(0.5, 1.0, 0), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
-	elif t > 0.6 and t < 0.65:
-		press(8)   # on the mat: {use} spins (and takes the machine)
+	elif at(0.62):
+		m["spin_press"] = bp("slots", "m0.spin")   # its SPIN button spins (and takes the machine)
 	elif at(0.7):
 		m["claimed"] = int(S.machines[0].pid) == 1
-	elif t > 0.8 and t < 0.85:
-		press(4)   # a second pull while it spins does nothing
+	elif at(0.82):
+		m["second_pull"] = bp("slots", "m0.lever")   # a second pull while it spins does nothing
 	elif at(0.9):
 		m["spinning"] = S.machines[0].spin
 		m["after_pull"] = casino.chips_of(1)
@@ -768,8 +789,8 @@ func _casino_tables() -> void:
 		m["resolved"] = not S.machines[0].spin
 		m["pays_right"] = casino.chips_of(1) == 1975 + 25 * S.pays(_x) if S.pays(_x) >= 0 else true
 		w.chips = 2000
-	elif t > 3.4 and t < 3.45:
-		press(4)
+	elif at(3.42):
+		bp("slots", "m0.lever")
 	elif at(3.5):
 		S.machines[0].syms = ["TOILET", "TOILET", "TOILET"]
 		S.jackpot = 10000
@@ -782,8 +803,6 @@ func _casino_tables() -> void:
 			tot += int(c[2])
 		m["spray_total"] = tot
 		m["jackpot_reset"] = S.jackpot
-	elif t > 5.9 and t < 5.95:
-		press(1)   # {jump}: leave the machine
 	elif at(6.1):
 		_x = casino.chips_of(1)
 		for c in S.spray.duplicate():   # walk over every sprayed chip
@@ -812,7 +831,7 @@ func _casino_tables() -> void:
 		R.pocket = 3   # red, odd, 1-9
 	elif at(15.5):
 		m["phase_after"] = R.phase
-		m["released"] = int(S.machines[0].pid) == 0   # walked off the mat: the machine is free again
+		m["released"] = int(S.machines[0].pid) == 0   # walked away: the machine is free again
 		m["roulette_net"] = casino.chips_of(1) - int(m.after_tokens)   # red pays 50 back, the off-mat chip is lost
 		# Prize counter: trade 5,000 chips for the visor, wear it; again = take it off
 		var e: Dictionary = Net._wallets[1]
@@ -834,7 +853,7 @@ func _casino_tables() -> void:
 		var e: Dictionary = Net._wallets[1]
 		m["prize_off"] = str(e.w.outfit.get("head", "")) == ""
 		m["shop_refuses"] = Net.Wallet.buy({"coins": 999999, "owned": [], "outfit": {}}, "golden_toilet")
-		var ok: bool = m.claimed and m.spinning and m.after_pull == 1975 and m.bumped == 0 and m.resolved and m.pays_right \
+		var ok: bool = m.spin_press == "" and m.second_pull == "disabled" and m.claimed and m.spinning and m.after_pull == 1975 and m.bumped == 0 and m.resolved and m.pays_right \
 			and m.jackpot_direct == 2000 and m.spray == S.SPRAY_N and m.spray_total == 500 and m.jackpot_reset == 7500 \
 			and m.released and m.banked == 500 and m.square == "red" and m.tokens == 2 and m.after_tokens == 950 \
 			and m.phase_spin == "spin" and m.phase_after != "spin" and m.roulette_net == 50 \
@@ -1163,13 +1182,13 @@ func _casino_camera() -> void:
 	match st:
 		"slots":
 			if tt < 0.02:
-				mode.respawn(me, L.stool_pos(2) + Vector3(0.3, 1.0, 0))
+				mode.respawn(me, L.stool_pos(2) + Vector3(0.15, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
-				press(8)
+				bp("slots", "m2.spin")
 			elif tt > 1.0 and tt < 1.02:
 				rec.call(true)
 			elif tt > 3.0 and tt < 3.02:
-				press(1)   # {jump} leaves the machine
+				mode.respawn(me, away)   # walking away gives the camera back
 			elif tt > 3.6:
 				rec.call(false)
 				_cm_go("blackjack")
@@ -1302,7 +1321,7 @@ func _casino_ui() -> void:
 		var bar = T.bar
 		var pac := 1
 		_ui = {"i": 0, "t": 0.0, "spots": [
-			["slots", L.stool_pos(1) + Vector3(0.3, 1.0, 0)],
+			["", L.stool_pos(1) + Vector3(0.15, 1.0, 0)],   # (machines with buttons show no card: the machine says it all)
 			["pachinko", T.pachinko.spot(2) + Vector3(0, 1.0, 0)],
 			["roulette", L.at(Vector3(-0.5, 1.0, 1.5))],
 			["craps", L.at(Vector3(L.PIT.x, 1.0, T.craps.pit_lo().z - 0.65))],
@@ -1722,10 +1741,12 @@ func _casino_load() -> void:
 		var bt := 0
 		var phase := fmod(float(_ld.t) + k * 0.37, 2.0)
 		match k:
-			0, 1, 2, 3:   # slots on repeat
+			0, 1, 2, 3:   # slots on repeat (their SPIN / lever buttons, through the server path)
 				if S.near_machine(b.global_position) != k:
-					mode.respawn(b, L.stool_pos(k) + Vector3(0.3, 1.0, 0))
-				bt = (8 if k % 2 == 0 else 4) if phase < 0.1 else 0
+					mode.respawn(b, L.stool_pos(k) + Vector3(0.15, 1.0, 0))
+				if phase < 0.1 and not S.machines[k].spin:
+					casino.btn._rate.erase(pid)
+					casino.btn.press(pid, "slots", "m%d.%s" % [k, "spin" if k % 2 == 0 else "lever"])
 			4, 5, 6:      # pachinko on auto-fire
 				if casino.seat_of(b).is_empty():
 					mode.respawn(b, K.spot(k - 4) + Vector3(0, 1.0, 0))

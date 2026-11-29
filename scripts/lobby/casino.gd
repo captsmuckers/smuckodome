@@ -443,11 +443,12 @@ func callout(text: String) -> void:
 
 
 ## --casino-smoke (server, network tests): --bot clients are taken into the casino, get a lab-only
-## chip account, and are moved round the tables every few seconds pressing use now and then, so
-## tools/net_smoke.sh exercises every table's client RPCs over real ENet.
+## chip account, and are moved round the tables every few seconds pressing use now and then (and the
+## machine buttons in reach, by id through the server path: keypads, SPIN, PLAY / HIT / STAND...), so
+## tools/casino_smoke.sh exercises every table's client RPCs over real ENet.
 static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
-const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
+const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
 	Vector3(-12.55, 1, 8.9), Vector3(-13.9, 1, 11.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
 
@@ -474,6 +475,12 @@ func _smoke_tick(dt: float) -> void:
 			var inp: Dictionary = game.inputs.get(pid, {}).duplicate()
 			inp["b"] = int(inp.get("b", 0)) | 8
 			game.inputs[pid] = inp
+		if randf() < 0.06:
+			var near: Array = btn.near(p.global_position)
+			if not near.is_empty():
+				var e: Dictionary = btn.all[near[randi() % near.size()]]
+				var r: String = btn.press(pid, e.tid, e.bid)
+				stats["bot_presses"] = int(stats.get("bot_presses", 0)) + (1 if r == "" else 0)
 		var w := wallet(pid)
 		if int(w.get("chips", 0)) < 200:
 			w["chips"] = 1000
