@@ -2,7 +2,9 @@ extends Node
 ## Lunch Wars client-side presentation (clients only, never the dedicated server). Everything reads the
 ## mode's 4 Hz client state (m._cs); nothing here sends anything.
 ##   - Floating HP bars over every kid (team coloured, hidden at full HP), fed by _cs.hp.
-##   - Your own HP as a big bar at the bottom of the screen.
+##   - On-screen UI in the Team LTW style: a bottom bar (your HP, your wallet + "+N in Ns", the team pot
+##     and what it can buy), the prompt pill above it, a small income feed, each team's toys/pot under the
+##     generic HUD's wall bars and a phase tag under the clock.
 
 const UI = preload("res://scripts/ui/theme.gd")
 const PANEL_BG := Color(0.1, 0.08, 0.16, 0.82)
@@ -123,6 +125,55 @@ func _build_ui() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.visible = false
 	cl.add_child(_ui)
+	# --- top: each team's toys and pot under its wall bar (the bars sit at x = centre -330..-70 / 70..330).
+	for i in 2:
+		var l := _lbl(_ui, 15, (m.TEAM_COLORS[i] as Color).lightened(0.7), false, 6)
+		l.anchor_left = 0.5
+		l.anchor_right = 0.5
+		l.offset_left = -330.0 if i == 0 else 70.0
+		l.offset_right = -70.0 if i == 0 else 330.0
+		l.offset_top = 86
+		l.offset_bottom = 106
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_team_lbl.append(l)
+	_phase_lbl = _lbl(_ui, 16, Color(1, 0.95, 0.8), true, 6)
+	_phase_lbl.anchor_left = 0.5
+	_phase_lbl.anchor_right = 0.5
+	_phase_lbl.offset_left = -120
+	_phase_lbl.offset_right = 120
+	_phase_lbl.offset_top = 96
+	_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# --- bottom: the income feed, the prompt pill, then the bar (HP, wallet, team pot).
+	_feed = VBoxContainer.new()
+	_feed.anchor_left = 0.5
+	_feed.anchor_right = 0.5
+	_feed.anchor_top = 1.0
+	_feed.anchor_bottom = 1.0
+	_feed.offset_left = -430
+	_feed.offset_right = -180
+	_feed.offset_top = -262
+	_feed.offset_bottom = -184
+	_feed.alignment = BoxContainer.ALIGNMENT_END
+	_feed.add_theme_constant_override("separation", 0)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_feed)
+	for k in 4:
+		_lbl(_feed, 16, MONEY_GREEN, true, 5)
+	var pr := CenterContainer.new()
+	pr.anchor_left = 0.0
+	pr.anchor_right = 1.0
+	pr.anchor_top = 1.0
+	pr.anchor_bottom = 1.0
+	pr.offset_top = -178
+	pr.offset_bottom = -136
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(pr)
+	var pp := PanelContainer.new()
+	pp.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 5))
+	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pr.add_child(pp)
+	_prompt_lbl = _lbl(pp, 19, Color(1, 0.96, 0.75), true, 0)
+	_prompt_box = pr
 	var bar := HBoxContainer.new()
 	bar.anchor_left = 0.5
 	bar.anchor_right = 0.5
@@ -152,16 +203,43 @@ func _build_ui() -> void:
 	_hp_lbl = _lbl(hh, 18, Color.WHITE, true, 5)
 	var hm := _meter(hv, 22, Color(0, 0, 0, 0.45))
 	_hp_fill = hm[1]
+	# Your wallet, big, with the next allowance.
+	var wp := _panel(bar, PANEL_BG, Color(1, 0.85, 0.3, 0.8))
+	wp.custom_minimum_size.x = 150
+	var wv := VBoxContainer.new()
+	wv.alignment = BoxContainer.ALIGNMENT_CENTER
+	wv.add_theme_constant_override("separation", -4)
+	wp.add_child(wv)
+	_wal_lbl = _lbl(wv, 42, GOLD, true, 8)
+	_wal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inc_lbl = _lbl(wv, 14, MONEY_GREEN, false, 4)
+	_inc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# The team pot and what it can buy right now.
+	var tp := _panel(bar)
+	tp.custom_minimum_size.x = 330
+	var tv := VBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	tp.add_child(tv)
+	_pot_lbl = _lbl(tv, 22, Color(1, 0.95, 0.8), true, 5)
+	_pot_buys = _lbl(tv, 13, Color(1, 1, 1, 0.85), false, 4)
+	_pot_buys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pot_buys.custom_minimum_size.x = 300
 
 
 func _ui_vis(on: bool) -> void:
 	if _ui != null:
 		_ui.visible = on
 	var h = game.hud if game != null else null
+	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
+		h._prompt.modulate.a = 0.0 if on else 1.0   # our prompt pill shows that text instead
 
 
 func _exit_tree() -> void:
 	_ui_vis(false)
+	var h = game.hud if game != null else null
+	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
+		h._prompt.modulate.a = 1.0
 
 
 # ------------------------------------------------------------------ per frame
@@ -254,15 +332,37 @@ func _ui_tick(dt: float, me) -> void:
 		_ui_vis(vis)
 	if not vis:
 		return
+	_prompt_lbl.text = h._prompt.text
+	_prompt_box.visible = h._prompt.text != ""
 	_ui_t -= dt
 	if _ui_t > 0.0:
 		return
 	_ui_t = 0.1
 	var cs: Dictionary = m._cs
+	var potv: Array = cs.get("pot", [0, 0])
+	var toysv: Array = cs.get("toys", [0, 0])
+	for t in 2:
+		_team_lbl[t].text = "toys %d/%d  ·  pot $%d" % [int(toysv[t]), m.SUPPLY_CAP, int(potv[t])]
+	var tl: int = int(cs.get("tl", 0))
+	if bool(cs.get("pick", false)):
+		_phase_lbl.text = "PICK A TOY BOX  %s" % _mmss(int(cs.get("pick_t", 0)))
+	elif bool(cs.get("recess", false)):
+		_phase_lbl.text = "SUDDEN RECESS!"
+	elif tl > m.SUPER_LEFT:
+		_phase_lbl.text = "supers in %s" % _mmss(tl - int(m.SUPER_LEFT))
+	elif tl > m.RECESS_LEFT:
+		_phase_lbl.text = "recess in %s" % _mmss(tl - int(m.RECESS_LEFT))
+	else:
+		_phase_lbl.text = ""
+	var mine: Array = []
+	if me != null and is_instance_valid(me):
+		mine = cs.me.get(me.peer_id, [])
 	_bar.visible = me != null and is_instance_valid(me) and me.team >= 0
 	if not _bar.visible:
+		_feed.visible = false
 		return
 	var t: int = clampi(me.team, 0, 1)
+	# Health.
 	var mx: int = m.client_max_hp(me.peer_id, t)
 	var pct: int = int(cs.get("hp", {}).get(me.peer_id, 100))
 	var cur := int(roundf(mx * pct / 100.0))
@@ -271,3 +371,38 @@ func _ui_tick(dt: float, me) -> void:
 	if pct < 30:
 		hc = Color(1.0, 0.35, 0.25)
 	_set_meter(_hp_fill, pct / 100.0, hc)
+	# Wallet.
+	if mine.is_empty():
+		_wal_lbl.text = "$--"
+		_inc_lbl.text = "helping out (no toy box)"
+	else:
+		_wal_lbl.text = "$%d" % int(mine[0])
+		_inc_lbl.text = "+%d in %ds" % [int(int(mine[1]) * m.PERSONAL), int(cs.get("tick", 0))]
+	# Team pot and what it buys.
+	var pot_t: int = int(potv[t])
+	_pot_lbl.text = "TEAM POT  $%d" % pot_t
+	var can: Array = []
+	var next := ""
+	var next_c := 1 << 30
+	for b in m.client_pot_buys(t):
+		if b[2]:
+			can.append(str(b[0]) if int(b[1]) < 0 else "%s $%d" % [b[0], b[1]])
+		elif int(b[1]) >= 0 and int(b[1]) < next_c and b[3]:
+			next_c = int(b[1])
+			next = "%s $%d" % [b[0], b[1]]
+	if not can.is_empty():
+		_pot_buys.text = "can buy: " + "  ·  ".join(PackedStringArray(can.slice(0, 4)))
+	elif next != "":
+		_pot_buys.text = "saving up: next is %s" % next
+	else:
+		_pot_buys.text = "everything's bought"
+	# Income feed (newest first, fading).
+	var feed: Array = cs.get("inc", {}).get(me.peer_id, [])
+	_feed.visible = true
+	for i in _feed.get_child_count():
+		var l: Label = _feed.get_child(_feed.get_child_count() - 1 - i)
+		l.visible = i < feed.size()
+		if l.visible:
+			var e: Array = feed[i]
+			l.text = "+$%d  %s" % [int(e[0]), INC_NAMES[clampi(int(e[1]), 0, INC_NAMES.size() - 1)]]
+			l.modulate.a = clampf(1.0 - float(e[2]) / 8.0, 0.25, 1.0)

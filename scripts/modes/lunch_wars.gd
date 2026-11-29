@@ -2128,15 +2128,9 @@ func _exit_tree() -> void:
 
 # ------------------------------------------------------------------ HUD, client state, prompts
 
+## The generic HUD only gets the title, the clock, the banner and each team's wall bar. Toys, pots, your
+## HP, wallet, allowance, the team pot's buys and the income feed are our own client UI (lunch_ui.gd).
 func hud() -> Dictionary:
-	var lines: Array = []
-	for t in 2:
-		lines.append("%s%s walls %d/%d  toys %d  pot $%d" % [TEAM_NAMES[t], " " if t == 0 else "", _pieces_up(t), pieces[t].size(), supply[t], int(pot[t])])
-	lines.append("allowance in %d s" % ceili(_tick_t))
-	if _clock < PICK_TIME:
-		lines.append("PICK A TOY BOX! (%d s)" % ceili(PICK_TIME - _clock))
-	elif _recess:
-		lines.append("SUDDEN RECESS!")
 	var center := ""
 	for t in 2:
 		if lunch_state[t] == 1:
@@ -2145,7 +2139,48 @@ func hud() -> Dictionary:
 			center = "%s'S LUNCH IS ON THE GROUND!" % TEAM_NAMES[t]
 	if center == "" and _banner_t > 0.0:
 		center = _banner
-	return {"title": title, "timer": time_left, "lines": lines, "center": center}
+	var bars: Array = []
+	var lines: Array = []
+	if ui == null:   # (no client UI: keep the old text lines)
+		for t in 2:
+			lines.append("%s walls %d/%d  toys %d  pot $%d" % [TEAM_NAMES[t], _pieces_up(t), pieces[t].size(), supply[t], int(pot[t])])
+	for t in 2:
+		var n: int = maxi(1, pieces[t].size())
+		bars.append({"text": "%s clubhouse %d/%d" % [TEAM_NAMES[t], _pieces_up(t), n], "v": float(_pieces_up(t)) / n, "c": TEAM_COLORS[t]})
+	return {"title": title, "timer": time_left, "lines": lines, "center": center, "bars": bars}
+
+
+## What the team pot buys, for the HUD: [[label, cost (-1: the label says it all), can buy now, still on the menu]].
+func client_pot_buys(t: int) -> Array:
+	var out: Array = []
+	if _cs.is_empty():
+		return out
+	var pot_t: int = _cs.pot[t]
+	var tw_c := 1 << 30
+	for i in 4:
+		if not _cs.tw[t][i]:
+			tw_c = mini(tw_c, int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0)))
+	if tw_c < (1 << 30):
+		out.append(["TOWER", tw_c, pot_t >= tw_c, true])
+	var al: int = _cs.ar[t]
+	if al < ARMOR_COST.size():
+		out.append(["TOY ARMOR", ARMOR_COST[al], pot_t >= ARMOR_COST[al], true])
+	var vl: int = _cs.vit[t]
+	if vl < VITAMIN_COST.size():
+		out.append(["VITAMINS", VITAMIN_COST[vl], pot_t >= VITAMIN_COST[vl], true])
+	var rl: int = _cs.rf[t]
+	if rl < REINFORCE_COST.size():
+		out.append(["REINFORCE", REINFORCE_COST[rl], pot_t >= REINFORCE_COST[rl], true])
+	if int(_cs.merc[t]) <= 0:
+		out.append(["MERCS", MERC_COST, pot_t >= MERC_COST, true])
+	for k in 2:
+		var cdv: int = _cs.sup[t][k]
+		if cdv == 0:
+			var c: int = SUPER_COST[["whistle", "bell"][k]]
+			out.append([["WHISTLE", "BELL"][k], c, pot_t >= c, true])
+	if int(_cs.split[t]) <= 0 and pot_t >= SPLIT_MIN:
+		out.append(["SPLIT +$%d each" % int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t]))), -1, true, true])
+	return out
 
 
 func _client_state() -> Dictionary:
@@ -2173,7 +2208,19 @@ func _client_state() -> Dictionary:
 		var pc := clampi(int(ceilf(100.0 * float(kid_hp.get(pid, _max_hp(pid))) / _max_hp(pid))), 0, 100)
 		if pc < 100:
 			hp[pid] = pc
-	return {"hp": hp, "me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
+	# Recent money in for humans' HUD feeds: [amount, kind (0 allowance, 1 battery, 2 split), age s], last 8 s.
+	var inc := {}
+	for pid in income_log:
+		if pid <= 0:
+			continue
+		var l: Array = []
+		for e in income_log[pid]:
+			if _clock - float(e[2]) < 8.0:
+				l.append([e[0], ["allowance", "battery", "split"].find(e[1]), int(_clock - float(e[2]))])
+		if not l.is_empty():
+			inc[pid] = l
+	return {"hp": hp, "inc": inc, "tick": ceili(_tick_t), "toys": supply.duplicate(), "tl": ceili(time_left), "recess": _recess,
+		"pick_t": maxi(0, ceili(PICK_TIME - _clock)), "me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
 		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate(),
 		"ar": armor.duplicate(), "vit": vitamins.duplicate(),
 		"split": [maxi(0, ceili(split_at[0] - _clock)), maxi(0, ceili(split_at[1] - _clock))],
@@ -2191,14 +2238,19 @@ func client_max_hp(pid: int, t: int) -> int:
 	return int(BOT_HP + 15.0 * v) if pid < 0 else int(KID_HP + VITAMIN_HP * v)
 
 
+## The prompt pill only says what {use} does here: your wallet and allowance are in the HUD bar now.
 func prompt_for(p) -> String:
+	return _prompt_raw(p).strip_edges()
+
+
+func _prompt_raw(p) -> String:
 	if _cs.is_empty():
 		return ""
 	var t: int = p.team
 	if t < 0:
 		return ""
 	var mine: Array = _cs.me.get(p.peer_id, [])
-	var wal := "$%d (+%d every 10 s)" % [mine[0], int(mine[1] * PERSONAL)] if not mine.is_empty() else ""
+	var wal := "" if ui != null else ("$%d (+%d every 10 s)" % [mine[0], int(mine[1] * PERSONAL)] if not mine.is_empty() else "")
 	var tree: int = mine[2] if not mine.is_empty() else -1
 	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
 	if held != null and is_instance_valid(held):

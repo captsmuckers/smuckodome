@@ -248,7 +248,10 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),
   70% personal wallet, 30% team pot (was 60/40: wallets were broke while the pot sat over $1k). Sends cost now and add +$2 per tick forever. Batteries from broken toys and
   knocked-out kids (bots drop more). Tearing a wall off pays the team pot; the team that has lost more walls gets a
-  catch-up bonus and 25% off towers.
+  catch-up bonus and 25% off towers. **Money HUD** (bottom bar, Team LTW style): your HP, your wallet big with "+N in
+  Ns", the team pot with what it can buy right now, a fading feed of money in (+$8 allowance, +$6 battery, +$33 split);
+  each team's toys and pot under its clubhouse bar, the next phase under the clock. The prompt pill only says what {use}
+  does.
 - **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
   kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
   ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). **Re-tool:** stand on another TOY STORE pad to switch
