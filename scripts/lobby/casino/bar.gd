@@ -5,10 +5,13 @@ extends "res://scripts/lobby/casino/table.gd"
 ## one and press {use}, or just SHOUT at Grandpa Earl (your voice level over SHOUT while at the counter)
 ## to jump the queue. Earl slides the mug down the slick counter to you (sometimes it flies off the end).
 ## Pick it up ({grab}), {use} = a sip (3 sips a mug). The bell at the end buys a round for everyone at
-## the counter. Cartoon drinks only: no brands, no real drink names.
+## the counter. Cartoon drinks, with one real one by the owner's request (2026-11-28 playtest: "add a
+## Pacifico beer"): PACIFICO, a light lager in a clear bottle with a yellow label.
+## Stronger since that playtest ("make the drinks stronger"): about 1.5x the buzz a drink, it wears off a
+## third slower, and water / coffee sober you up faster to match.
 ##
 ## Buzz (server, per player, 0..100): sober / TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (you pass out
-## for 8 s, wake at 60, Earl cuts you off for 60 s). It wears off by itself (1 per 3 s); water and coffee
+## for 8 s, wake at 60, Earl cuts you off for 60 s). It wears off by itself (1 per 4 s); water and coffee
 ## speed that up. Movement comes from player.mods (sway, input lag, grip, upright, turn, aim jitter), your
 ## voice from Voice effects tipsy/drunk/wasted (lobby.voice_fx), your screen from casino/vision.gd
 ## (client only, capped, Settings > Video > Screen effects). Buzzed and up: 20% of grabs grab the air;
@@ -18,23 +21,26 @@ extends "res://scripts/lobby/casino/table.gd"
 ## WASTED or worse get 20 s of hiccups (a sound and a hop, nothing else) in the next match.
 
 const DRINKS := [
-	{"id": "suds", "name": "SUDS", "price": 10, "buzz": 12, "col": Color(1.0, 0.78, 0.25), "foam": true},
-	{"id": "bubbly", "name": "BUBBLY", "price": 15, "buzz": 15, "col": Color(1.0, 0.95, 0.6), "giggle": true},
+	{"id": "suds", "name": "SUDS", "price": 10, "buzz": 18, "col": Color(1.0, 0.78, 0.25), "foam": true},
+	{"id": "pacifico", "name": "PACIFICO", "price": 10, "buzz": 26, "col": Color(1.0, 0.86, 0.42), "bottle": true},
+	{"id": "bubbly", "name": "BUBBLY", "price": 15, "buzz": 22, "col": Color(1.0, 0.95, 0.6), "giggle": true},
 	{"id": "swamp", "name": "SWAMP JUICE", "price": 20, "buzz": -1, "col": Color(0.35, 1.0, 0.3)},
-	{"id": "hot", "name": "HOT SAUCE SHOT", "price": 25, "buzz": 20, "col": Color(1.0, 0.25, 0.1), "fire": true},
-	{"id": "moon", "name": "MOON MILK", "price": 30, "buzz": 15, "col": Color(0.85, 0.9, 1.0), "float": true},
-	{"id": "grandma", "name": "THE GRANDMA", "price": 50, "buzz": 35, "col": Color(0.85, 0.4, 0.6), "teapot": true},
-	{"id": "water", "name": "WATER", "price": 0, "buzz": 0, "sober": 15.0, "over": 10.0, "col": Color(0.7, 0.85, 1.0), "cure": true},
-	{"id": "coffee", "name": "COFFEE", "price": 5, "buzz": 0, "sober": 30.0, "over": 15.0, "col": Color(0.4, 0.25, 0.12), "jitters": true},
+	{"id": "hot", "name": "HOT SAUCE SHOT", "price": 25, "buzz": 30, "col": Color(1.0, 0.25, 0.1), "fire": true},
+	{"id": "moon", "name": "MOON MILK", "price": 30, "buzz": 22, "col": Color(0.85, 0.9, 1.0), "float": true},
+	{"id": "grandma", "name": "THE GRANDMA", "price": 50, "buzz": 50, "col": Color(0.85, 0.4, 0.6), "teapot": true},
+	{"id": "water", "name": "WATER", "price": 0, "buzz": 0, "sober": 20.0, "over": 10.0, "col": Color(0.7, 0.85, 1.0), "cure": true},
+	{"id": "coffee", "name": "COFFEE", "price": 5, "buzz": 0, "sober": 40.0, "over": 15.0, "col": Color(0.4, 0.25, 0.12), "jitters": true},
 	{"id": "pickle", "name": "PICKLE JUICE", "price": 5, "buzz": 0, "col": Color(0.7, 0.85, 0.3), "cure": true},
 	{"id": "scratch", "name": "SCRATCHER", "price": 10, "card": true},
 ]
 const LEVELS := [["SOBER", 0], ["TIPSY", 20], ["BUZZED", 45], ["WASTED", 70], ["LEGLESS", 90]]
 ## player.mods per level (caps: sway <= 0.35, lag <= 0.2 s).
-const MODS := [{}, {"sway": 0.10}, {"sway": 0.22, "lag": 0.10, "grip": 0.75, "turn": 0.65},
-	{"sway": 0.35, "lag": 0.20, "grip": 0.6, "upright": 0.57, "turn": 0.5, "jitter": 8.0},
-	{"sway": 0.35, "lag": 0.20, "grip": 0.6, "upright": 0.57, "turn": 0.5, "jitter": 8.0}]
-const DECAY := 1.0 / 3.0       # buzz per second, by itself
+## (Stronger since the 2026-11-28 playtest, still inside player.gd's caps: sway 0.35, lag 0.2 s.)
+const MODS := [{}, {"sway": 0.14}, {"sway": 0.26, "lag": 0.12, "grip": 0.7, "turn": 0.6},
+	{"sway": 0.35, "lag": 0.20, "grip": 0.55, "upright": 0.5, "turn": 0.45, "jitter": 10.0},
+	{"sway": 0.35, "lag": 0.20, "grip": 0.55, "upright": 0.5, "turn": 0.45, "jitter": 10.0}]
+const DECAY := 1.0 / 4.0       # buzz per second, by itself (Wasted to sober in about 5 minutes)
+const SCRATCH := 10            # DRINKS index of the scratcher
 const SIPS := 3
 const NAP := 8.0
 const WAKE_AT := 60.0
@@ -166,7 +172,7 @@ static func spot_at(pos: Vector3) -> int:
 	for i in DRINKS.size():
 		if absf(d.z - L.order_z(i)) < ORDER_W * 0.5:
 			return i
-	if absf(d.z - L.BELL_Z) < 0.45:
+	if absf(d.z - L.BELL_Z) < 0.35:
 		return BELL
 	return -1
 
@@ -272,6 +278,12 @@ func _mug_data(d: Dictionary) -> Dictionary:
 		parts = [{"shape": "sphere", "radius": 0.13, "color": Color(0.95, 0.95, 0.98)},
 			{"shape": "cyl", "radius": 0.025, "height": 0.14, "offset": Vector3(0.13, 0.03, 0), "rot": Vector3(0, 0, -50), "color": Color(0.95, 0.95, 0.98), "nocol": true},
 			{"shape": "sphere", "radius": 0.04, "offset": Vector3(0, 0.13, 0), "color": col, "nocol": true}]
+	elif d.get("bottle", false):   # PACIFICO: a clear lager bottle with a yellow label and a gold cap
+		parts = [{"shape": "cyl", "radius": 0.045, "height": 0.2, "color": Color(0.98, 0.9, 0.55, 0.85)},
+			{"shape": "cyl", "radius": 0.047, "height": 0.08, "offset": Vector3(0, -0.01, 0), "color": Color(1.0, 0.82, 0.08), "nocol": true},
+			{"shape": "cyl", "radius": 0.048, "height": 0.012, "offset": Vector3(0, 0.03, 0), "color": Color(0.85, 0.15, 0.12), "nocol": true},
+			{"shape": "cyl", "radius": 0.018, "height": 0.09, "offset": Vector3(0, 0.145, 0), "color": Color(0.98, 0.9, 0.55, 0.85), "nocol": true},
+			{"shape": "cyl", "radius": 0.021, "height": 0.015, "offset": Vector3(0, 0.195, 0), "color": Color(0.85, 0.7, 0.2), "nocol": true}]
 	elif d.id == "hot":
 		parts = [{"shape": "cyl", "radius": 0.05, "height": 0.1, "color": Color(0.9, 0.9, 0.95, 0.7)},
 			{"shape": "cyl", "radius": 0.042, "height": 0.07, "offset": Vector3(0, -0.005, 0), "color": col, "nocol": true}]
@@ -298,8 +310,8 @@ func _spawn_card(pid: int, from: Vector3, dir: float, tz: float) -> void:
 			syms = [SCRATCH_SYMS[_rng.randi() % 6], SCRATCH_SYMS[_rng.randi() % 6], SCRATCH_SYMS[_rng.randi() % 6]]
 			if not (syms[0] == syms[1] and syms[1] == syms[2]):
 				break
-	cards[e.eid] = {"syms": syms, "shown": 0, "by": pid, "idle": 0.0, "price": int(DRINKS[9].price)}
-	mugs[e.eid] = {"d": 9, "sips": 0, "b": 0.0, "by": pid, "idle": 0.0, "slide": tz, "wild": false, "dir": dir, "card": true}
+	cards[e.eid] = {"syms": syms, "shown": 0, "by": pid, "idle": 0.0, "price": int(DRINKS[SCRATCH].price)}
+	mugs[e.eid] = {"d": SCRATCH, "sips": 0, "b": 0.0, "by": pid, "idle": 0.0, "slide": tz, "wild": false, "dir": dir, "card": true}
 	e.linear_velocity = Vector3(0, 0, dir * SLIDE_SPEED)
 	bcast("_c_card", [e.eid, "? ? ?"])
 
@@ -335,7 +347,7 @@ func _pick_win() -> String:
 ## One scratcher's payout in chips (server; also the odds lab): plays a whole card.
 func scratch_sim() -> int:
 	if _rng.randf() < _win_chance():
-		return int(DRINKS[9].price) * int(SCRATCH_PAY[_pick_win()])
+		return int(DRINKS[SCRATCH].price) * int(SCRATCH_PAY[_pick_win()])
 	return 0
 
 

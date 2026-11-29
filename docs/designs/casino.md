@@ -331,14 +331,20 @@ and up) get a single casino-wide line, at most one every 10 s.
 ### The drinks
 | Drink | Price | Buzz | Extra |
 |---|---|---|---|
-| **Suds** (a foamy mug) | 10 | +12 | You get a foam moustache for 20 s |
-| **Bubbly** (a fizzy flute) | 15 | +15 | Giggly hiccups for a while |
+| **Suds** (a foamy mug) | 10 | +18 | You get a foam moustache for 20 s |
+| **Pacifico** (a clear lager bottle, yellow label) | 10 | +26 | Added at the owner's request (2026-11-28 playtest); the one real drink name on the menu |
+| **Bubbly** (a fizzy flute) | 15 | +22 | Giggly hiccups for a while |
 | **Swamp Juice** (green, glowing) | 20 | +5 to +30, random | "Earl's mystery recipe" |
-| **Hot Sauce Shot** | 25 | +20 | You breathe a puff of fire 5 s later (cosmetic, plus a small shove to whoever's in front of you) |
-| **Moon Milk** (it floats) | 30 | +15 | Floaty jumps (low gravity) for 15 s |
-| **The Grandma** (her punch, in a teapot) | 50 | +35 | Only sold if Grandma likes you (you didn't get caught cheating today) |
-| **Water** | free | -15 over 10 s | Clears hiccups |
-| **Coffee** | 5 | -30 over 15 s | Jitters: the "panic" voice effect and a little faster turning for 15 s |
+| **Hot Sauce Shot** | 25 | +30 | You breathe a puff of fire 5 s later (cosmetic, plus a small shove to whoever's in front of you) |
+| **Moon Milk** (it floats) | 30 | +22 | Floaty jumps (low gravity) for 15 s |
+| **The Grandma** (her punch, in a teapot) | 50 | +50 | Only sold if Grandma likes you (you didn't get caught cheating today) |
+| **Water** | free | -20 over 10 s | Clears hiccups |
+| **Coffee** | 5 | -40 over 15 s | Jitters: the "panic" voice effect and a little faster turning for 15 s |
+
+(As built, 2026-11-28 playtest "make the drinks stronger": the buzz numbers above are about 1.5x the first
+version, buzz wears off at 1 per 4 s instead of 1 per 3 s, the tipsy / buzzed movement is a bit wobblier
+(still inside the sway 0.35 / lag 0.2 s caps), and the screen caps are roll 4 deg, double vision 1.2%,
+FOV 3 deg, reached earlier.)
 | **Pickle juice** | 5 | 0 | Cures hiccups right away. Disgusting face. |
 
 ### The Buzz meter (server-side, per player)

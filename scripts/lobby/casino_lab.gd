@@ -522,24 +522,25 @@ func _drunk() -> void:
 		bar.buzz[1] = 50.0
 		_y.global_position = me.global_position + Vector3(-1, 0, 0)
 	elif at(9.8):
-		m["decay_6s"] = 50.0 - bar.buzz_of(1)   # expect 2
+		m["decay_6s"] = 50.0 - bar.buzz_of(1)   # expect 1.5
 		bar.buzz[1] = 50.0
-		_drink_all(6)   # water: -15 over 10 s
+		_drink_all(7)   # water: -20 over 10 s
 	elif at(19.9):
-		m["water_10s"] = 50.0 - bar.buzz_of(1)   # expect 15 + 3.3
+		m["water_10s"] = 50.0 - bar.buzz_of(1)   # expect 20 + 2.5
 		m["water_cures"] = bar.nohic.has(1)
 		bar.buzz[1] = 70.0
-		_drink_all(7)   # coffee: -30 over 15 s, jitters
+		_drink_all(8)   # coffee: -40 over 15 s, jitters
 		m["coffee_voice"] = _voice_now(1)
 	elif at(35.0):
-		m["coffee_15s"] = 70.0 - bar.buzz_of(1)   # expect 30 + 5
+		m["coffee_15s"] = 70.0 - bar.buzz_of(1)   # expect 40 + 3.75
 		# Screen effects: Off draws nothing, Full draws
 		bar.buzz[1] = 60.0
 		casino.vision._set_t = 999.0
 		casino.vision.setting = "full"
 	elif at(37.0):
 		m["full_draws"] = casino.vision.drawn
-		m["full_roll"] = absf(game.rig.extra_roll) <= deg_to_rad(3.0) and absf(game.rig.extra_fov) <= 2.0
+		m["full_roll"] = absf(game.rig.extra_roll) <= deg_to_rad(casino.vision.MAX_ROLL) and absf(game.rig.extra_fov) <= casino.vision.MAX_FOV \
+			and casino.vision.MAX_ROLL <= 4.0 and casino.vision.MAX_FOV <= 3.0
 		casino.vision.setting = "off"
 	elif at(37.5):
 		m["off_draws"] = casino.vision.drawn
@@ -558,16 +559,16 @@ func _drunk() -> void:
 		m["wake_buzz"] = bar.buzz_of(1)
 		m["cut"] = bar.cut.has(1)
 		m["refused"] = bar.order(1, 0)
-		m["water_ok"] = bar.order(1, 6)
+		m["water_ok"] = bar.order(1, 7)
 		# Wasted host + tipsy dummy, then a match loads: buzz gone, only the host hiccups there
 		bar.cut.clear()
 		bar.buzz[1] = 75.0
 		bar.buzz[902] = 25.0
 		bar.nohic.clear()
-		var ok: bool = m.chips_after_order == 4990 and m.served >= 1 and m.mug_near and absf(m.buzz_one_mug - 12.0) < 0.3 and m.mug_empty \
+		var ok: bool = m.chips_after_order == 4990 and m.served >= 1 and m.mug_near and absf(m.buzz_one_mug - 18.0) < 0.4 and m.mug_empty \
 			and m.levels == [0, 0, 1, 1, 2, 3, 3] and m.voices == ["", "", "tipsy", "tipsy", "drunk", "wasted", "wasted"] and m.mods_ok \
-			and absf(m.decay_6s - 2.0) < 0.3 and absf(m.water_10s - 18.3) < 0.8 and m.water_cures and m.coffee_voice == "panic" \
-			and absf(m.coffee_15s - 35.0) < 1.0 and m.full_draws and m.full_roll and not m.off_draws and m.off_roll \
+			and absf(m.decay_6s - 1.5) < 0.3 and absf(m.water_10s - 22.5) < 0.8 and m.water_cures and m.coffee_voice == "panic" \
+			and absf(m.coffee_15s - 43.75) < 1.0 and m.full_draws and m.full_roll and not m.off_draws and m.off_roll \
 			and m.asleep and m.knocked > 7.0 and m.asleep_voice == "" and m.awake and absf(m.wake_buzz - 60.0) < 1.0 and m.cut \
 			and m.refused == "cut" and m.water_ok == ""
 		m["ok"] = ok
@@ -593,7 +594,7 @@ func _casino_odds() -> void:
 	var sc := 0
 	for i in 50000:
 		sc += B.scratch_sim()
-	m["scratch_rtp"] = float(sc) / (50000.0 * int(B.DRINKS[9].price))
+	m["scratch_rtp"] = float(sc) / (50000.0 * int(B.DRINKS[B.SCRATCH].price))
 	var R = casino.tables.roulette
 	R._rng.seed = 4242
 	var counts := []
@@ -1112,6 +1113,67 @@ func _casino_spectacle() -> void:
 			elif _sp.t > 40.0:
 				m["bj_stuck"] = [B.phase, casino.seat_of(me), casino.stats.rejected, me.global_position - L.C]
 				_report(false)
+
+
+# ------------------------------------------------------------------ casino_pacifico (Earl's new beer)
+# PACIFICO is on the menu (its own order spot on the counter, priced like SUDS), stronger than SUDS but under
+# the two strongest drinks; ordered the normal way it costs 10, Earl slides a bottle with a yellow label
+# down the bar, and three sips give its buzz.
+
+func _casino_pacifico() -> void:
+	var bar = casino.bar
+	var i := -1
+	for k in bar.DRINKS.size():
+		if str(bar.DRINKS[k].id) == "pacifico":
+			i = k
+	if at(0.3):
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 1000
+		w.earned = 10
+		m["on_menu"] = i >= 0
+		if i < 0:
+			_report(false)
+			return
+		var d: Dictionary = bar.DRINKS[i]
+		var suds: Dictionary = bar.DRINKS[0]
+		var top := 0.0
+		for e in bar.DRINKS:
+			if str(e.id) != "pacifico" and float(e.get("buzz", 0)) > 0.0:
+				top = maxf(top, float(e.buzz))
+		m["price_like_suds"] = int(d.price) == int(suds.price)
+		m["strength"] = [float(suds.buzz), float(d.buzz), top]
+		m["strength_ok"] = float(d.buzz) > float(suds.buzz) and float(d.buzz) < top and float(d.buzz) >= top * 0.5
+		var parts: Array = bar._mug_data(d).parts
+		m["yellow_label"] = parts.any(func(pp): return (pp.color as Color).r > 0.9 and (pp.color as Color).g > 0.7 and (pp.color as Color).b < 0.2)
+		m["spot"] = bar.spot_at(L.at(Vector3(L.PATRON_X, 1.0, L.order_z(i))))
+		m["scratch_index"] = str(bar.DRINKS[bar.SCRATCH].id) == "scratch"
+		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(i))))
+		me.facing = Vector3(1, 0, 0)
+	elif t > 0.6 and t < 0.65:
+		m["prompt"] = bar.prompt(me)
+		press(8)   # order at its spot
+	elif at(0.8):
+		m["chips_after"] = casino.chips_of(1)
+	elif at(3.5):
+		var got = null
+		for id in bar.mugs:
+			var e = casino.alive(id)
+			if e != null and str(e.data.get("name", "")) == "PACIFICO":
+				got = e
+		m["served"] = got != null
+		if got == null:
+			_report(false)
+			return
+		m["near"] = absf(got.global_position.z - me.global_position.z) < 1.5
+		me._grab(got)
+		_x = got
+	elif (t > 3.7 and t < 3.75) or (t > 3.9 and t < 3.95) or (t > 4.1 and t < 4.15):
+		press(8)   # three sips
+	elif at(4.4):
+		m["buzz"] = bar.buzz_of(1)
+		_report(m.on_menu and m.price_like_suds and m.strength_ok and m.yellow_label and m.spot == i and m.scratch_index
+			and str(m.prompt).contains("PACIFICO") and m.chips_after == 990 and m.served and m.near
+			and absf(float(m.buzz) - float(bar.DRINKS[i].buzz)) < 0.6)
 
 
 # ------------------------------------------------------------------ casino_layout (nothing on top of anything)
