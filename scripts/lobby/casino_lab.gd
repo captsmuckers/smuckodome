@@ -880,17 +880,19 @@ func _casino_dice() -> void:
 		var w: Dictionary = casino.wallet(1)
 		w.chips = 1000
 		w.earned = 10
-		# A real PASS bet, from the pad
-		mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+		# Real PASS and DON'T PASS bets, from console 0's buttons
+		mode.respawn(me, C.con_spot(0) + Vector3(0, 1.0, 0))
 		return
 	if at(0.6):
-		m["pass_bet"] = casino.try_bet(1, "craps", "pass", 25)
-		m["dont_bet"] = casino.try_bet(1, "craps", "dont", 25)
-		mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
-		me.facing = Vector3(1, 0, 0)
+		bp("craps", "c0.kC")
+		bp("craps", "c0.k2")
+		bp("craps", "c0.k5")
+		m["pass_bet"] = bp("craps", "c0.pass")
+		m["dont_bet"] = bp("craps", "c0.dont")
 		return
 	if t < 1.0:
 		return
+	C.shooter = 0   # (the bot is the only shooter; a seven-out mid-test changes nothing)
 	var ds: Array = C._dice()
 	if ds.size() < 2:
 		return
@@ -901,32 +903,22 @@ func _casino_dice() -> void:
 				return
 			if int(_dc.n) == 5:   # a placed die never counts
 				_dc["placed0"] = C.st.placed
-				put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.9, 0.2, 0)))
-				me._grab(ds[0])
-				_dc.state = "place"
+				mode.respawn(me, L.at(Vector3(5.5, 1.0, 2.4)))   # (open floor: nothing in the way of the hand)
+				_dc.state = "pre_place"
 				_dc.t = 0.0
 				return
 			if int(_dc.n) == 9:   # a cocked die is re-rolled (no roll)
 				_dc.state = "cock"
 				_dc.t = 0.0
 				return
-			if mode.players().size() > 0 and me.global_position.distance_to(C.shooter_spot()) > 0.5:
-				mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
-			put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.8, 0.3, 0)))
-			me._grab(ds[0])
-			_dc.state = "aim"
-			_dc.t = 0.0
-		"aim":
-			if _dc.t < 0.15:
-				return
-			var z := L.PIT.z + randf_range(-1.1, 1.1)
-			var far := 8.75 if randf() > 0.06 else 14.0   # now and then far too hard (off the table)
-			me.aim = Vector3(1, 0.1, 0).normalized()
-			me.aim_flat = Vector3(1, 0, 0)
-			me.throw_at(L.at(Vector3(far, 0.6, z)))
+			if me.global_position.distance_to(C.con_spot(0)) > 0.8:
+				mode.respawn(me, C.con_spot(0) + Vector3(0, 1.0, 0))
+			_dc["before"] = [C.st.rolls, C.st.no_roll, C.st.off]
+			var r := bp("craps", "c0.roll")   # Dale's tray throws them at the back wall
+			if r != "":
+				_dc["roll_refused"] = r
 			_dc.state = "fly"
 			_dc.t = 0.0
-			_dc["before"] = [C.st.rolls, C.st.no_roll, C.st.off]
 		"fly":
 			if C.roll == null and _dc.t > 0.05:
 				var b: Array = _dc.before
@@ -946,8 +938,14 @@ func _casino_dice() -> void:
 				C.roll = null
 				C._go_home(ds)
 				_dc.state = "grab"
+		"pre_place":
+			if _dc.t > 0.4:
+				put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.9, 0.2, 0)))
+				me._grab(ds[0])
+				_dc.state = "place"
+				_dc.t = 0.0
 		"place":
-			if _dc.t > 0.2:
+			if _dc.t > 0.4:
 				me._release()   # set down, no throw
 				_dc.state = "placed"
 				_dc.t = 0.0
@@ -983,7 +981,9 @@ func _casino_dice() -> void:
 		var r: Dictionary = _dc.results
 		var ok: bool = m.maths and m.cocked_basis and m.pass_bet == "" and m.dont_bet == "" and int(_dc.bad) == 0 \
 			and float(_dc.max_resolve) <= 6.5 and int(r.roll) > DICE_N * 0.5 and int(r.off) > 0 and m.get("placed_never_counts", false) \
-			and m.get("cocked_reroll", false)
+			and m.get("cocked_reroll", false) and not _dc.has("roll_refused")
+		m["roll_refused"] = _dc.get("roll_refused", "")
+		m["wild"] = C.st.wild
 		_report(ok)
 
 
@@ -1261,7 +1261,7 @@ func _casino_camera() -> void:
 		"craps":
 			var C = T.craps
 			if tt < 0.02:
-				mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+				mode.respawn(me, C.con_spot(1) + Vector3(0, 1.0, 0))
 			elif tt > 0.4 and tt < 0.42:
 				C.roll = {"by": 1, "t": 0.0, "speed": 5.0, "rot": [0.0, 0.0], "wall": false, "still": 0.0, "shooter": true}
 				C._dirty = true   # dice in the air (they're lying in the tray: Dale calls NO ROLL a moment later)
@@ -1329,8 +1329,7 @@ func _casino_ui() -> void:
 			["", L.stool_pos(1) + Vector3(0.15, 1.0, 0)],   # (machines with buttons show no card: the machine says it all)
 			["pachinko", T.pachinko.spot(2) + Vector3(0, 1.0, 0)],
 			["", T.roulette.con_spot(1) + Vector3(0, 1.0, 0)],
-			["craps", L.at(Vector3(L.PIT.x, 1.0, T.craps.pit_lo().z - 0.65))],
-			["craps", T.craps.shooter_spot() + Vector3(0, 1.0, 0)],
+			["", T.craps.con_spot(0) + Vector3(0, 1.0, 0)],
 			["", T.spin.stand_pos() + Vector3(1.2, 0.1, 0)],
 			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
 			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
@@ -1455,8 +1454,7 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.pachinko.cab_at(pos) >= 0: out.append("pachinko")
 	if T.spin.at_stand(pos): out.append("spin")
 	if T.roulette.at_console(pos) >= 0: out.append("roulette")
-	if T.craps.pad_at(pos) != "": out.append("craps_pad")
-	if T.craps.on_shooter(pos): out.append("craps_shooter")
+	if T.craps.at_console(pos) >= 0: out.append("craps")
 	var sp: int = T.bar.spot_at(pos)
 	if sp >= 0: out.append("bar_bell" if sp == T.bar.BELL else "bar_drink")
 	if T.derby.coaster_at(pos) >= 0: out.append("derby")
@@ -1496,7 +1494,7 @@ func _casino_layout() -> void:
 	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
 	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
 	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.pad_pos() * Vector3(1, 0, 1))
-	var every := ["slots", "pachinko", "spin", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
+	var every := ["slots", "pachinko", "spin", "roulette", "craps", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
 	var all_there := true
 	var clear := true
 	for k in every:
@@ -2096,7 +2094,7 @@ func _casino_buttons() -> void:
 				_report(false)
 
 
-const WB_STAGES := ["rou"]
+const WB_STAGES := ["rou", "craps"]
 
 
 ## The vantage a table gives my camera now (its focus_xf), and the button a crosshair ray from there to
@@ -2107,6 +2105,57 @@ func _vantage_pick(tb, key: String) -> String:
 		return "no vantage"
 	var o: Vector3 = (f.xf as Transform3D).origin
 	return _pick(o, casino.btn.pos_of(key) - o, me.global_position)
+
+
+## Craps: PASS from console 0's buttons, ROLL makes me the shooter (the dice really fly: Dale's tray throws
+## them); the dummy can't ROLL my dice, nor bet while a point is on; I walk away, the dice are anyone's.
+func _wb_craps(tt: float) -> bool:
+	var C = casino.tables.craps
+	var r: Dictionary = m.wb.get("craps", {})
+	m.wb["craps"] = r
+	if tt < 0.02:
+		casino.wallet(1).chips = 1000
+		C.point = 0
+		C.shooter = 0
+		C.roll = null
+		C._home_t = -1.0
+		C._go_home(C._dice())
+		mode.respawn(me, C.con_spot(0) + Vector3(0, 1.0, 0))
+		_y.global_position = C.con_spot(1) + Vector3(0, 1.0, 0)
+	elif tt > 0.3 and not r.has("presses"):
+		var p: Array = []
+		for b in ["c0.kC", "c0.k2", "c0.k5", "c0.pass"]:
+			p.append(bp("craps", b))
+		r["hover_roll"] = _vantage_pick(C, "craps|c0.roll")
+		p.append(bp("craps", "c0.roll"))
+		r["presses"] = p
+		r["held"] = casino.held_on("craps", 1)
+		r["shooter"] = C.shooter
+		r["flying"] = C.roll != null
+		casino.btn._rate.clear()
+		r["other_roll_flying"] = casino.btn.press(904, "craps", "c1.roll")
+	elif r.has("presses") and C.roll == null and not r.has("after") and casino.held_on("craps", 1) > 0 and C.point == 0 and int(r.get("rerolls", 0)) < 6 and C.shooter == 1:
+		r["rerolls"] = int(r.get("rerolls", 0)) + 1   # (a NO ROLL / off the table: the shooter rolls again)
+		bp("craps", "c0.roll")
+	elif r.has("presses") and C.roll == null and not r.has("after"):
+		r["after"] = [C.st.rolls, C.st.no_roll, C.st.off]
+		casino.btn._rate.clear()
+		r["other_roll"] = casino.btn.press(904, "craps", "c1.roll")   # my dice
+		r["late_bet"] = bp("craps", "c0.pass") if C.point != 0 else "disabled"   # (a point is on: no bets; come-out decided: fine)
+		r["settled_or_point"] = casino.held_on("craps", 1) == 0 or C.point != 0
+		mode.respawn(me, L.at(Vector3(-4.0, 1.0, 4.4)))   # walk away
+	elif r.has("after") and tt > 0.3 and not r.has("free"):
+		if C.shooter == 0:
+			casino.btn._rate.clear()
+			r["free"] = casino.btn.press(904, "craps", "c1.roll")   # now anyone can
+	elif r.has("free") and C.roll == null:
+		r["ok"] = r.presses == ["", "", "", "", ""] and r.held == 25 and r.shooter == 1 and r.flying and r.hover_roll == "craps|c0.roll" \
+			and r.other_roll_flying == "disabled" and r.other_roll == "disabled" and r.late_bet == "disabled" and r.settled_or_point and r.free == ""
+		C.shooter = 0
+		C.point = 0
+		casino.refund("craps")
+		return true
+	return false
 
 
 ## Roulette: a 10 bet on 18 from console 0, SPIN NOW (only with a bet down, only once), hover from the
@@ -2309,12 +2358,14 @@ func _casino_pay() -> void:
 				D._resolve(2)
 				_pay_got("derby", 1000 - 25 * D.N + 25 * (int(D.odds[2]) + 1))
 				_pay_stage("craps")
-		"craps":   # PASS on the come-out roll, then a 7
+		"craps":   # PASS on the come-out roll (console 1's buttons), then a 7
 			if tt < 0.02:
 				w.chips = 1000
-				mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+				C.point = 0
+				mode.respawn(me, C.con_spot(1) + Vector3(0, 1.0, 0))
 			elif tt > 0.4 and tt < 0.42:
-				press(8)
+				for b in ["c1.kC", "c1.k2", "c1.k5", "c1.pass"]:
+					bp("craps", b)
 			elif tt > 0.6:
 				m["craps_held"] = casino.held_on("craps", 1)
 				C._pay(C.decide(0, 7))

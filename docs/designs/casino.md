@@ -216,21 +216,26 @@ and up) get a single casino-wide line, at most one every 10 s.
 
 ### 3.3 Craps ("BACKYARD CRAPS")
 - **The look:** a sunken felt pit (6 x 3 m), with a padded back wall covered in rubber pyramids, **oversized fuzzy dice** (0.3 m) and
-  Dale's hook stick. The bet zones are floor pads around the rail: **PASS** (with the shooter) and **DON'T PASS** (against).
+  Dale's hook stick. A POINT puck on the felt (OFF on the come-out).
 - **Simplified rules:** come-out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the POINT (a big puck on the felt).
   Then roll the point again before a 7 to win; a 7 first is "seven out", and the dice pass to the next shooter. Only 2 bets, both 1:1.
   Everyone shows up to bet **on the shooter**, so the whole table cheers or groans together: one person, everyone's fate.
-- **Shooting with the real grab/throw:** the shooter is whoever stands on the SHOOTER pad. Grab the dice (they come as a pair), wind up with
-  {slap} as usual (the arc and ring show), and throw.
-  - **A roll counts if:** both dice left the shooter's hand at 3 m/s or more, hit the back wall, and each turned at least
-    360°. Then the server reads each die's up face once both are asleep (or after 4 s).
+- **As built (2026-11-29, machine buttons; the PASS / DON'T PASS floor pads and the SHOOTER pad are gone):** two consoles on
+  the north rail, each with the bet keypad (10 to 100) and its LED, **PASS**, **DON'T PASS** (lit only on the come-out), a big
+  **ROLL** and the table LED (COME OUT / "6 POINT IS 6" / "7 PASS WINS" / "7 SEVEN OUT" / NO ROLL, your bets, who's shooting).
+  Wins flash on your bet LED.
+- **Shooting:** whoever presses ROLL on the come-out is the shooter and keeps the dice (nobody else's ROLL is lit) until they
+  seven out or walk away from the consoles. ROLL makes Dale's tray at the west end **throw both dice hard at the back wall**:
+  real Jolt dice with a random speed, spread and spin from the server; about 1 throw in 33 sails off the table (1 in 4 when
+  the shooter is buzzed or worse: "drunk shooters get aim jitter"). The dice can't be picked up any more.
+  - **A roll counts if:** both dice left at 3 m/s or more, hit the back wall, and each turned at least 360°. Then the server
+    reads each die's up face once both are asleep (or after 4 s).
   - **A cocked die** (no face within 15° of up) means "NO ROLL", and Dale hands them back.
   - **Off the table** ("DICE OFF THE TABLE!") means Dale walks over, hooks them and hands them back.
-  - **Placing a die** (setting it down instead of throwing it) never counts.
 - **Legal chaos:** once the dice are thrown, anything that knocks them still counts: a slap to the rail, a thrown mug, a friend
-  diving into the pit. The board says who touched the dice last. **Blowing on the dice:** while the shooter holds them,
-  anyone next to them can press {use} to blow (a puff sound and sparkles, no effect, all superstition).
-- **Drunk shooters** get aim jitter, so dice fly into the bar a lot more.
+  diving into the pit. The board says who touched the dice last.
+- **Camera:** your first press puts the camera at your eyes over the console (the pit beyond it); while the dice fly everyone
+  near the pit watches from behind Dale's tray.
 
 ### 3.4 The Big Spin (a money-wheel game, also called Big Six)
 - **The look:** a 3.5 m upright carnival wheel on the east wall, with pegs and a leather flapper that clacks.
@@ -492,8 +497,7 @@ Every table frames its game while you play it and gives the orbit camera back th
 slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashier (at the window), roulette
 (top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
 you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
-(from behind the SHOOTER spot while the dice are in the air: the throw itself stays on the orbit camera,
-which is what you aim with), the Peg Drop (the board, following your ball down). Each table answers
+(from behind Dale's tray while the dice are in the air), the Peg Drop (the board, following your ball down). Each table answers
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
@@ -542,8 +546,7 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier, roulette: none (machine buttons, above)
-  - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
+  - Slots, Big Spin, blackjack, cashier, roulette, craps: none (machine buttons, above)
   - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
   - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
