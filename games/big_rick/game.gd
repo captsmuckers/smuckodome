@@ -36,7 +36,7 @@ const META := {
 		"team": "Co-op",
 	},
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth", "boss_tells", "boss_snack"],
+	"labs": ["boss_mouth", "boss_tells", "boss_snack", "boss_run", "boss_scale"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -50,6 +50,7 @@ const MOUTH_R := 1.1                      # mouth hit radius (m) ...
 const WIDE_R := 2.0                       # ... during a WIDE OPEN window (and the damage doubles)
 const HEAD_R := 1.9                       # a hit inside this (but not the mouth) is a boop
 const BOOP := 0.5
+const HP_SCALE := 1.0                     # tune here (boss_run / boss_scale)
 const ASSIST_R := 1.8                     # a throw whose path passes this close to the mouth gets nudged in
 const ASSIST_K := 0.85
 const FLIP_EVERY := [6.0, 8.0]
@@ -85,6 +86,21 @@ const TIPPED_T := 6.0
 const FACE_SLAP := 2.0
 const CHUG_HEAL := 1.0
 const CHUG_MAX := 8.0
+# DESSERT
+const FLOP_W := 4.0
+const FLOP_L := 10.0
+const FLOP_LIE := 3.0
+const CANNON_AT := 35.0         # seconds into DESSERT (scaled with its clock)
+const CANNON_AIR := 1.2
+const POOL_SIT := 5.0
+const WAVE_SPEED := 6.5
+const WAVE_MAX := 30.0
+const WAVE_H := 0.8
+const FINISH_AT := 0.10         # AWAKE fraction where he sits down for the cake
+const CAKE_SPOT := Vector3(0, 0, -10.5)      # rolls out of the house onto the lawn by the deck
+const FINALE_SPOT := Vector3(6.5, 0, -1.5)
+const CAKE_R := 2.4
+const CAKE_BURP := 4.0
 
 # ------------------------------------------------------------------ the backyard (metres; -Z = north, the house)
 const HALF := Vector2(22.0, 17.0)
@@ -196,12 +212,24 @@ var poured := {}               # fame: Bartender
 var face_slaps := {}
 var tips := 0
 var chugged := 0.0
+var _cannon_done := false
+var _wave := {}
+var _finale := false
+var _cake = null
+var _cake_bad_t := 0.0
+var _burp_t := 0.0
+var _finale_burp := 0.0
+var cake_boss := {}
+var _food_max := 0
+var _snore_t := 1.0
 
 # ------------------------------------------------------------------ client state
 var _cl := {}
 var _cdec: Array = []           # [kind, pos, yaw, a, b, T, age]
 var _stars := {}
 var _trauma := 0.0
+var _zzz_t := 0.0
+var _zs: Array = []
 var _hidden := 0
 var _beer_done := {}
 var _dec_nodes: Array = []
@@ -398,7 +426,24 @@ func server_start() -> void:
 		_lab_bots(5)
 	elif Net.lab == "boss_snack":
 		_lab_bots(4)
+	elif Net.lab == "boss_run":
+		_lab_bots(3)
+	elif Net.lab == "boss_scale":
+		_lab_bots(int(_arg("br-crew", "12")) - 1)
+	var sd := int(_arg("br-seed", "0"))
+	if sd != 0:
+		seed(sd)
+	_debug_start()
 	super.server_start()
+
+
+func _arg(name: String, def := "") -> String:
+	for a in OS.get_cmdline_user_args():
+		if a == "--" + name:
+			return "1"
+		if a.begins_with("--" + name + "="):
+			return a.substr(name.length() + 3)
+	return def
 
 
 func _lab_bots(n: int) -> void:
@@ -454,12 +499,12 @@ func setup_round(n: int) -> void:
 		round_time = minf(round_time, 12.0)
 	if Net.lab.begins_with("boss_") and Net.lab != "boss_run" and not Net.lab.begins_with("boss_scale"):
 		round_time = 600.0
-	if n == 1:
+	if n == 1 or total == 100.0 and _match_t == 0.0:
 		var crew := maxf(players().size(), 2.0)
-		total = 30.0 + 22.0 * pow(crew, 0.85)
+		total = _hp_for(crew)
 		if Net.lab == "boss_mouth":
 			total = 100000.0
-		awake = total
+		awake = total * (1.0 if n == 1 else NOTCH[ci - 1])
 		_match_t = 0.0
 	# Fresh food every course: clear what's lying around, stock the tables and the cooler.
 	for id in _food.keys():
@@ -495,6 +540,12 @@ func setup_round(n: int) -> void:
 	_spat.clear()
 	_wobble = 0.0
 	_unmanned_t = 0.0
+	_cannon_done = false
+	_wave = {}
+	_finale = false
+	if _cake != null and is_instance_valid(_cake):
+		game.despawn(_cake.eid)
+	_cake = null
 	if ci >= 1 and not Net.lab.begins_with("boss_mouth"):
 		_spawn_hoses()
 	else:
@@ -503,6 +554,7 @@ func setup_round(n: int) -> void:
 
 func round_tick(dt: float) -> void:
 	_match_t += dt
+	_rescale_hp()
 	_tick_rick(dt)
 	_tick_food(dt)
 	_tick_supply(dt)
@@ -512,6 +564,7 @@ func round_tick(dt: float) -> void:
 	_tick_spat()
 	_check_snacks()
 	_tick_face_slaps()
+	_debug_tick(dt)
 	if Net.lab == "boss_mouth":
 		_lab_mouth(dt)
 	elif Net.lab == "boss_tells":
@@ -526,6 +579,8 @@ func round_tick(dt: float) -> void:
 		end_round([])
 	elif ci == 2 and awake <= 0.0:
 		_win("food")
+	elif ci == 2 and not _finale and awake <= total * FINISH_AT and _st not in ["lift", "chew"]:
+		_start_finale()
 
 
 func server_tick(dt: float) -> void:
@@ -534,10 +589,36 @@ func server_tick(dt: float) -> void:
 	if phase != "play":
 		_tick_idle(dt)
 	_push_rick()
+	_lab_run_report()
 	_status_t -= dt
 	if _status_t <= 0.0:
 		_status_t = 0.2
 		_send_status()
+
+
+## Lab / screenshot bots aren't in Net.players: use their body's name.
+func pname_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return super(pid)
+	var p = _player(pid)
+	return str(p.pname) if p != null else "someone"
+
+
+## AWAKE units for a crew of n (a burger is 4 units). The design's 30 + 22 n^0.85 burgers was too much for
+## 2 players and about right for 4; boss_run / boss_scale (bots) settled on 50 * (n/2)^0.76 burgers:
+## 2p = 200 units (50 burgers), 4p = 339, 8p = 575, 12p = 780. Bots then win about half their matches.
+static func _hp_for(n: float) -> float:
+	return HP_SCALE * 200.0 * pow(maxf(n, 2.0) / 2.0, 0.76)
+
+
+## Course 1: people still joining (or bots spawning late) raise his HP, keeping the damage already done.
+func _rescale_hp() -> void:
+	if round_n != 1 or Net.lab == "boss_mouth":
+		return
+	var want := _hp_for(players().size())
+	if want > total + 0.01:
+		awake += want - total
+		total = want
 
 
 func _win(how: String) -> void:
@@ -546,6 +627,9 @@ func _win(how: String) -> void:
 	_won = true
 	_finish = how
 	awake = 0.0
+	_shake(0.8, rick.global_position)
+	_sound("impact_heavy", rick.global_position, 2.5, 0.4)
+	_set_pose("out", true)
 	end_round(everyone())
 
 
@@ -556,6 +640,10 @@ func _tick_idle(dt: float) -> void:
 	if phase == "done" or (phase == "post" and _match_decided()):
 		if _won:
 			_set_pose("out")
+			_snore_t -= dt
+			if _snore_t <= 0.0:
+				_snore_t = 2.6
+				_voice("snore")
 		else:
 			_set_pose("party")
 			var to := Vector3(HALF.x + 8.0, 0, 6.0) - rick.global_position
@@ -605,18 +693,21 @@ func _tick_state(dt: float) -> void:
 			_tick_tipped(dt)
 		"chug_walk", "chug":
 			_tick_chug(dt)
+		"finale_walk":
+			_tick_finale_walk(dt)
 		_:
 			_tick_state_m4(dt)
 
 
-func _tick_state_m4(_dt: float) -> void:
-	_to_idle()
-
-
 func _to_idle() -> void:
+	_atk = {}
+	if _finale:
+		_st = "finale"
+		_st_t = 0.0
+		_set_pose("finale")
+		return
 	_st = "idle"
 	_st_t = 0.0
-	_atk = {}
 	var c := _course_i()
 	_cool = randf_range([3.2, 2.4, 1.6][c], [4.8, 3.6, 2.6][c])
 	if _laugh_pending:
@@ -989,6 +1080,7 @@ func _tick_supply(dt: float) -> void:
 
 
 func _tick_food(_dt: float) -> void:
+	_food_max = maxi(_food_max, _food.size())
 	var m := mouth_pos()
 	var head: Vector3 = rick.head_world()
 	var mr := _mouth_r()
@@ -1226,6 +1318,7 @@ func extra_results() -> Array:
 			far[pid] = long_shot[pid]
 	award(lines, far, "Pro Feeder: %s (%d m into the mouth)", "fame")
 	award(lines, hero, "Hero Play: %s (%d off the trampoline)", "fame")
+	award(lines, cake_boss, "Cake Boss: %s", "fame")
 	award(lines, medic, "Medic: %s (%d slap-revives)", "fame")
 	var pour_pct := {}
 	for pid in poured:
@@ -1240,6 +1333,8 @@ func extra_results() -> Array:
 	award(lines, burped, "Burp Victim: %s (%d burped back)", "shame")
 	if wipes > 0:
 		lines.append("Wipes: %d (Rick chugged %d%% back)" % [wipes, wipes * 8])
+	if tips > 0:
+		lines.append("Tipped him over: %d time%s" % [tips, "" if tips == 1 else "s"])
 	return lines
 
 
@@ -1255,7 +1350,7 @@ func _send_status() -> void:
 	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left),
 		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st,
 		"wb": snappedf(_wobble, 0.02), "held": _held_pid, "eat": _eaten_pid, "hb": _hose_by.duplicate(), "pu": _pumping.duplicate(),
-		"kg": not _hoses.is_empty()}
+		"kg": not _hoses.is_empty(), "fin": _finale, "won": _won}
 	if d == _status_last:
 		return
 	_status_last = d
@@ -1321,6 +1416,21 @@ func _process(dt: float) -> void:
 
 
 func _client_fx(dt: float) -> void:
+	if _cl.get("won", false) and rick != null:
+		_zzz_t -= dt
+		if _zzz_t <= 0.0:
+			_zzz_t = 0.8
+			var z := Build.label(self, "Z", rick.head_world() + Vector3(randf_range(-1, 1), 1.0, randf_range(-1, 1)), 160, Color(0.85, 0.9, 1.0))
+			z.pixel_size = 0.02
+			_zs.append([z, 0.0])
+		for e in _zs:
+			e[1] = float(e[1]) + dt
+			var zl: Label3D = e[0]
+			zl.position += Vector3(0.3, 1.2, 0) * dt
+			zl.modulate.a = clampf(1.0 - float(e[1]) / 3.0, 0.0, 1.0)
+		while not _zs.is_empty() and float(_zs[0][1]) > 3.0:
+			(_zs[0][0] as Node).queue_free()
+			_zs.pop_front()
 	# Shake: under 0.4 s, offsets only.
 	if game.rig != null and game.rig.cam != null:
 		var cam: Camera3D = game.rig.cam
@@ -1538,6 +1648,13 @@ func _held_food(p) -> bool:
 	return c != null and is_instance_valid(c) and str(c.get("pname")) in _food_names()
 
 
+func _cake_node():
+	for e in game.entities.values():
+		if is_instance_valid(e) and str(e.get("pname")) == "Birthday Cake":
+			return e
+	return null
+
+
 static func _food_names() -> Array:
 	var out: Array = []
 	for k in FOOD:
@@ -1573,6 +1690,13 @@ func prompt_for(p) -> String:
 		var q = game.players_by_peer.get(pid)
 		if q != null and is_instance_valid(q) and q != p and q.global_position.distance_to(p.global_position) < 2.2:
 			return "{slap} Slap %s awake" % str(q.pname)
+	if _cl.get("fin", false):
+		var c = _cake_node()
+		if c != null:
+			if int(p.net_flags) & 1 and (int(p.net_flags) >> 8) == int(c.eid):
+				return "=Carry it to his LAP!   (more friends = lighter)"
+			if c.global_position.distance_to(p.global_position) < 2.6:
+				return "{grab} Lift the cake (needs friends)"
 	if _held_food(p):
 		return "=Hold {slap} to wind up, aim for his MOUTH    {grab} Put it down"
 	if int(_cl.get("c", 0)) == 0 and float(_cl.get("el", 99.0)) < 12.0 and not (int(p.net_flags) & 1):
@@ -1612,6 +1736,26 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			away = away.normalized()
 			return {"m": away, "a": Vector3(away.x, 0, away.y), "b": 16 | (2 if p.grab_target != null else 0)}
 	bs["react"] = randf_range(0.2, 0.9)
+	# The cannonball wave: jump it (not always in time).
+	if not _wave.is_empty():
+		var gap := _flat(pos - POOL).length() - float(_wave["r"])
+		if gap > 0.0 and gap < 1.1 + float(pid % 3) * 0.15:
+			return {"m": Vector2.ZERO, "b": 1}
+	# 4. The cake is out: the crew carries it to his lap.
+	if _finale and _cake != null and is_instance_valid(_cake) and _cake_crew().has(pid):
+		var cp: Vector3 = _cake.global_position
+		var lap: Vector3 = rick.lap_world()
+		if p.grab_target == _cake:
+			var to_lap := _flat(lap - cp)
+			return {"m": to_lap.normalized() if to_lap.length() > 0.3 else Vector2.ZERO, "a": _flat3(lap - pos).normalized(), "b": 2}
+		if p.grab_target != null:
+			return {"m": Vector2.ZERO, "b": 0}
+		# Get on the far side of the cake from his lap, then grab on.
+		var side := _flat3(cp - lap).normalized()
+		var spot := cp + side.rotated(Vector3.UP, (float(pid % 5) - 2.0) * 0.5) * 1.4
+		if _flat(spot - pos).length() > 0.6:
+			return _go(pos, spot, 0)
+		return {"m": Vector2.ZERO, "a": _flat3(cp - pos).normalized(), "b": 2}
 	# 2. A friend is DOWN nearby: go slap them awake.
 	for dpid in _down:
 		var q = _player(dpid)
@@ -1678,13 +1822,30 @@ func bot_input(pid: int, t: float) -> Dictionary:
 
 
 var _bot_seen := {}
+var _crew: Array = []
+var _crew_t := -9.0
+
+
+func _cake_crew() -> Array:
+	if _now - _crew_t > 2.0 and _cake != null and is_instance_valid(_cake):
+		_crew_t = _now
+		var cand: Array = []
+		for k in _bot_seen:
+			var bp = _player(k)
+			if bp != null and _now - float(_bot_seen[k]) < 1.0 and not _down.has(k):
+				cand.append([bp.global_position.distance_to(_cake.global_position) - (5.0 if _crew.has(k) else 0.0), k])
+		cand.sort()
+		_crew.clear()
+		for c in cand.slice(0, _cake_needed() + 1):
+			_crew.append(c[1])
+	return _crew
 var _jobs := {}                 # job -> pid ("hose0", "hose1", "pump0", "pump1")
 var _jobs_t := 0.0
 
 
 ## Keg jobs for bots: one bot per job, at most half the crew, the closest free bot gets it.
 func _bot_job(pid: int) -> String:
-	if _hoses.is_empty() or _st == "tipped":
+	if _hoses.is_empty() or _st == "tipped" or (players().size() <= 3 and _course_i() == 2):   # small crews: dessert is all hands on food
 		return ""
 	if _now - _jobs_t > 2.0:
 		_jobs_t = _now
@@ -1898,7 +2059,7 @@ func _lab_mouth(dt: float) -> void:
 ## when the tell starts (must be safe) and a bot outside the mark (must be safe). Reports each tell's length.
 var _lt := {"i": 0, "st": "setup", "t": 0.0, "res": {}, "hits": {}, "role": {}}
 var _lt_in := {}
-const LT_ATTACKS := ["swat", "burp", "stomp", "grab"]
+const LT_ATTACKS := ["swat", "burp", "stomp", "grab", "flop", "cannon"]
 
 
 func _lab_t_hit(pid: int, _how: String) -> void:
@@ -1923,6 +2084,8 @@ func _lab_tells(dt: float) -> void:
 		"setup":
 			_attacks_on = false
 			_cool = 99.0
+			_cannon_done = false
+			_wave = {}
 			if _held_pid != 0:
 				_drop_held(false)
 			_st = "idle"
@@ -1950,7 +2113,12 @@ func _lab_tells(dt: float) -> void:
 				_lt["st"] = "tell"
 				_lt["t"] = 0.0
 		"tell":
-			if float(_lt["t"]) > 0.2:
+			if id == "cannon":
+				for pid in ids:
+					if _lt["role"][pid] == "walk" and not _wave.is_empty():
+						var gap := _flat(_player(pid).global_position - POOL).length() - float(_wave["r"])
+						_lt_in[pid] = {"m": Vector2.ZERO, "b": 1 if gap > 0.0 and gap < 1.0 else 0}
+			elif float(_lt["t"]) > 0.2:
 				for pid in ids:
 					if _lt["role"][pid] == "walk":
 						var p = _player(pid)
@@ -1981,11 +2149,17 @@ func _lab_reset_rick() -> void:
 
 
 func _lab_fire(id: String) -> void:
+	if id == "cannon":
+		_start("cannon", _player(900))
+		_atk["T"] = 0.0
+		return
+	if id == "flop":
+		_yaw = 0.0
 	_start(id, _player(900))
 
 
-func _lt_after(_id: String) -> float:
-	return 1.5
+func _lt_after(id: String) -> float:
+	return 9.0 if id == "cannon" else (4.0 if id == "flop" else 1.5)
 
 
 ## Walkers leave sideways (wedges, rects) or straight out (circles).
@@ -2012,6 +2186,13 @@ func _lt_spots(id: String) -> Array:
 		"grab":
 			return [[Vector3(0, 0, 4.0), "still"], [Vector3(-1.0, 0, 4.2), "walk"], [Vector3(1.0, 0, 3.6), "walk"],
 				[Vector3(3.5, 0, 4.0), "out"], [Vector3(-3.5, 0, 6.0), "out"]]
+		"flop":
+			return [[Vector3(0, 0, 5.0), "still"], [Vector3(0.6, 0, 9.0), "still"], [Vector3(-0.8, 0, 6.0), "walk"],
+				[Vector3(0.9, 0, 7.5), "walk"], [Vector3(5.0, 0, 6.0), "out"]]
+		"cannon":
+			var o := POOL - RICK_HOME
+			return [[o + Vector3(-8.0, 0, 0), "still"], [o + Vector3(-4.0, 0, 6.5), "still"], [o + Vector3(-6.0, 0, 4.0), "walk"],
+				[o + Vector3(0, 0, 7.0), "walk"], [Vector3(-16.0, 0, -6.0), "out"]]
 	return []
 
 
@@ -2061,6 +2242,7 @@ func _attack_options_more(o: Array, tp, d: float, _ang: float) -> void:
 	if c >= 1 and _chug_wanted():
 		o.clear()
 		o.append("chug")
+	_attack_options_m4(o, tp, d, _ang)
 
 
 func _start_more(id: String, tp, T: float) -> void:
@@ -2087,10 +2269,6 @@ func _start_more(id: String, tp, T: float) -> void:
 				game.announce(CALLOUT["chug"])
 		_:
 			_start_m4(id, tp, T)
-
-
-func _start_m4(_id: String, _tp, _T: float) -> void:
-	_to_idle()
 
 
 func _tell_more(id: String, dt: float) -> void:
@@ -2127,10 +2305,6 @@ func _hit_more(id: String) -> void:
 				_atk["rec"] = 0.5
 		_:
 			_hit_m4(id)
-
-
-func _hit_m4(_id: String) -> void:
-	pass
 
 
 func _stomp_at(c: Vector3) -> void:
@@ -2193,7 +2367,9 @@ func _tick_lift(dt: float) -> void:
 	var k := clampf(float(_hold["t"]) / float(_hold["T"]), 0.0, 1.0)
 	var hand: Vector3 = rick.hand_world()
 	var at := hand.lerp(mouth_pos() + rick.forward() * 0.8, smoothstep(0.75, 1.0, k))
-	p.global_position = at + Vector3.DOWN * 0.6 + Vector3(sin(_now * 17.0), 0, cos(_now * 13.0)) * 0.08 * float(_hold["wr"] > 0)
+	p.global_position = at + Vector3.UP * 0.1 + Vector3(sin(_now * 17.0), 0, cos(_now * 13.0)) * 0.08 * float(_hold["wr"] > 0)
+	if OS.get_cmdline_user_args().has("--lab-debug") and Engine.get_physics_frames() % 20 == 0:
+		print("lift k=%.2f hand=%s mouth=%s p=%s rick=%s" % [k, hand, mouth_pos(), p.global_position, rick.global_position])
 	if int(_hold["hits"]) >= RESCUE_HITS:
 		_drop_held(true)
 	elif k >= 1.0:
@@ -2427,9 +2603,10 @@ func _tick_kegs(dt: float) -> void:
 		_unmanned_t = 0.0
 	else:
 		_unmanned_t += dt
-	_wobble = maxf(0.0, _wobble - WOBBLE_DECAY * dt)
-	if _wobble >= 1.0 and _st != "tipped":
+	if _wobble >= 0.999 and _st not in ["tipped", "cannon_air", "cannon_run", "finale_walk"]:
 		_tip_over()
+	elif _st != "tipped":
+		_wobble = maxf(0.0, _wobble - WOBBLE_DECAY * dt)
 
 
 func _take_hose(i: int, p) -> void:
@@ -2689,3 +2866,341 @@ func _lab_feed(f) -> void:
 	elif _now - float(f.get_meta("lab_cd", 0.0)) > 0.35:
 		_bot_throw(f, mouth_pos() + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), 0))
 		_lt_in[f.peer_id] = {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 0}
+
+
+# ================================================================== DESSERT: belly flop, cannonball, double stomp, the cake
+
+func _attack_options_m4(o: Array, _tp, d: float, ang: float) -> void:
+	if _course_i() < 2:
+		return
+	if d < 10.0 and ang < 40.0:
+		o.append_array(["flop", "flop"])
+	if players().size() >= 7 and d < 7.0:
+		o.append("double")
+	if not _cannon_done and round_time - round_left > CANNON_AT * round_time / COURSE_TIME[2]:
+		o.clear()
+		o.append("cannon")
+
+
+func _start_m4(id: String, tp, T: float) -> void:
+	match id:
+		"flop":
+			_face(tp.global_position)
+			_atk["yaw"] = _yaw
+			var f := rick.forward()
+			_atk["c"] = rick.global_position + f * (FLOP_L * 0.5 + 0.8)
+			_set_state("tell", "flop_tell", true)
+			_add_decal("rect", _atk["c"], _yaw, FLOP_W, FLOP_L, T)
+			_voice("whoa")
+		"double":
+			_face(tp.global_position)
+			var c1: Vector3 = _flat3(tp.global_position)
+			var c2 := c1
+			var bd := 1e9
+			for p in players():
+				if p == tp or not _hittable(p) or _down.has(p.peer_id):
+					continue
+				var dd: float = _flat(p.global_position - tp.global_position).length()
+				if dd > 3.0 and dd < bd:
+					bd = dd
+					c2 = _flat3(p.global_position)
+			_atk["c"] = c1
+			_atk["c2"] = c2
+			_set_state("tell", "stomp_tell", true)
+			_add_decal("circle", c1, 0.0, STOMP_R, 0.0, T)
+			if c2 != c1:
+				_add_decal("circle", c2, 0.0, STOMP_R, 0.0, T)
+			_voice("stomp")
+		"cannon":
+			_cannon_done = true
+			_set_state("cannon_run", "run")
+			_voice("cannon")
+			game.announce(CALLOUT["cannon"], true)
+			_seen["cannon"] = true
+		_:
+			_to_idle()
+
+
+func _hit_m4(id: String) -> void:
+	match id:
+		"flop":
+			_set_state("flop_lie", "flop_lie", true)
+			_sound("impact_heavy", _atk["c"], 2.5, 0.45)
+			_sound("boom", _atk["c"], 1.0, 0.5)
+			_shake(0.6, _atk["c"])
+			for p in players():
+				if _hittable(p) and p.global_position.y < 2.2 and _in_decal(p.global_position, {"k": "rect", "p": _atk["c"], "yaw": _atk["yaw"], "a": FLOP_W - 0.8, "b": FLOP_L - 0.8}):
+					down_player(p, "flop")
+		"double":
+			_stomp_at(_atk["c"])
+			if _atk["c2"] != _atk["c"]:
+				_stomp_at(_atk["c2"])
+
+
+func _tick_state_m4(dt: float) -> void:
+	match _st:
+		"flop_lie":
+			if _st_t >= FLOP_LIE:
+				_set_state("recover", "idle")
+				_atk = {"rec": 1.2}
+		"cannon_run":
+			var edge := POOL + _flat3(rick.global_position - POOL).normalized() * (POOL_R + 3.0)
+			_face(POOL)
+			_walk_free(edge, 6.0 * dt)
+			if _flat(rick.global_position - edge).length() < 0.4 or _st_t > 6.0:
+				_atk = {"from": rick.global_position}
+				_set_state("cannon_air", "cannon_air", true)
+				_add_decal("circle", POOL, 0.0, POOL_R + 0.5, 0.0, CANNON_AIR)
+		"cannon_air":
+			var k := clampf(_st_t / CANNON_AIR, 0.0, 1.0)
+			var from: Vector3 = _atk["from"]
+			var p := from.lerp(POOL, k)
+			p.y = 7.0 * 4.0 * k * (1.0 - k)
+			rick.global_position = p
+			if k >= 1.0:
+				rick.global_position = POOL
+				_splashdown()
+		"pool_sit":
+			_wave_tick()
+			if _st_t >= POOL_SIT:
+				rick.global_position = POOL + Vector3(0, 0, -(POOL_R + 2.5))
+				_to_idle()
+		"finale":
+			_tick_finale(dt)
+		_:
+			_to_idle()
+
+
+## Like _walk_to but allowed anywhere in the yard (the run to the pool).
+func _walk_free(goal: Vector3, step: float) -> void:
+	var to: Vector3 = _flat3(goal - rick.global_position)
+	var np: Vector3 = rick.global_position + to.limit_length(step)
+	np.y = 0.0
+	rick.global_position = np
+
+
+func _splashdown() -> void:
+	_set_state("pool_sit", "pool_sit", true)
+	game.fx("splash", POOL + Vector3.UP, 4.0)
+	_sound("splash", POOL, 2.5, 0.6)
+	_sound("boom", POOL, 1.5, 0.7)
+	_shake(0.5, POOL)
+	_wave = {"r": POOL_R, "hit": {}}
+	_add_decal("ring", POOL, 0.0, POOL_R, WAVE_SPEED, WAVE_MAX / WAVE_SPEED)
+
+
+## The ring of water rolls out from the pool: it knocks you DOWN unless you jump it.
+func _wave_tick() -> void:
+	if _wave.is_empty():
+		return
+	var r0: float = _wave["r"]
+	_wave["r"] = POOL_R + WAVE_SPEED * _st_t
+	var r: float = _wave["r"]
+	if r > WAVE_MAX:
+		_wave = {}
+		return
+	for p in players():
+		if not _hittable(p) or _wave["hit"].has(p.peer_id):
+			continue
+		var d := _flat(p.global_position - POOL).length()
+		if d > r0 and d <= r:   # the crest passes you this tick
+			_wave["hit"][p.peer_id] = true
+			if OS.get_cmdline_user_args().has("--lab-debug"):
+				print("wave crest at ", p.pname, " y=", p.global_position.y)
+			if p.global_position.y < WAVE_H + 0.45 and not _down.has(p.peer_id):
+				down_player(p, "wave")
+				p.linear_velocity = _flat3(p.global_position - POOL).normalized() * 5.0 + Vector3.UP * 2.0
+
+
+# ------------------------------------------------------------------ the finisher: the birthday cake
+
+func _cake_needed() -> int:
+	var n := players().size()
+	return 2 if n < 6 else (3 if n < 10 else 4)
+
+
+func _start_finale() -> void:
+	_finale = true
+	_clear_decals()
+	if _held_pid != 0:
+		_drop_held(false)
+	var e = _player(_eaten_pid)
+	if e != null:
+		_spit(e)
+	_set_state("finale_walk", "walk")
+	_voice("whoa")
+	game.announce("One... more... bite...  BRING HIM THE CAKE! (needs %d)" % _cake_needed(), true)
+	_spawn_cake()
+
+
+func _spawn_cake() -> void:
+	if _cake != null and is_instance_valid(_cake):
+		game.despawn(_cake.eid)
+	var k := _cake_needed()
+	_cake = game.spawn("prop", Transform3D(Basis(), CAKE_SPOT + Vector3.UP * 0.6), {"name": "Birthday Cake",
+		"parts": [{"shape": "cyl", "radius": 0.95, "height": 0.9, "color": Color(0.98, 0.85, 0.9)}],
+		"mass": 40.0 + 15.0 * k, "fragility": 0.0, "model": "food/cake-birthday", "friction": 0.9, "bounce": 0.0})
+	_cake_bad_t = 0.0
+	_fx_all("_c_sound", ["jingle", CAKE_SPOT, 1.5, 1.0])
+
+
+func _tick_finale(dt: float) -> void:
+	# Burp at the cake every 4 s (blows carriers off), otherwise sit there with the mouth open.
+	_burp_t -= dt
+	if _cake == null or not is_instance_valid(_cake):
+		_spawn_cake()
+		return
+	var cp: Vector3 = _cake.global_position
+	_face(cp)
+	if _burp_t <= 0.0:
+		_burp_t = CAKE_BURP
+		_atk = {"id": "burp", "yaw": _yaw, "T": 1.0}
+		_add_decal("wedge", rick.global_position, _yaw, BURP_R, BURP_HALF, 1.0)
+		_voice("inhale")
+		_finale_burp = 1.0
+	if _finale_burp > 0.0:
+		_finale_burp -= dt
+		if _finale_burp <= 0.0:
+			_burp_blast()
+	# Out of bounds / in the pool for 8 s: a fresh cake comes out.
+	var bad: bool = cp.y < -1.0 or absf(cp.x) > HALF.x or absf(cp.z) > HALF.y or _flat(cp - POOL).length() < POOL_R
+	_cake_bad_t = _cake_bad_t + dt if bad else 0.0
+	if _cake_bad_t > 8.0:
+		_spawn_cake()
+		return
+	var lap: Vector3 = rick.lap_world()
+	_cake_best = minf(_cake_best, _flat(cp - lap).length())
+	if _flat(cp - lap).length() < CAKE_R:
+		# The cake carrier nearest his mouth gets Cake Boss.
+		var best := 0
+		var bd := 1e9
+		var m := mouth_pos()
+		for p in players():
+			if p.grab_target == _cake or p.global_position.distance_to(cp) < 2.0:
+				var d: float = p.global_position.distance_to(m)
+				if d < bd:
+					bd = d
+					best = p.peer_id
+		if best != 0:
+			cake_boss[best] = 1
+		game.despawn(_cake.eid)
+		_cake = null
+		_voice("chew")
+		_win("cake")
+
+
+func _tick_finale_walk(dt: float) -> void:
+	_face(FINALE_SPOT + Vector3(0, 0, -5))
+	_walk_free(FINALE_SPOT, WALK_SPEED[2] * dt)
+	if _flat(rick.global_position - FINALE_SPOT).length() < 0.3 or _st_t > 6.0:
+		rick.global_position = FINALE_SPOT
+		_set_state("finale", "finale", true)
+		_burp_t = CAKE_BURP
+
+
+## The burp's push + food reversal (shared with the normal attack).
+func _burp_blast() -> void:
+	_sound("steam", rick.head_world(), 2.0, 0.35)
+	_voice("burp")
+	game.fx("steam", mouth_pos(), 2.0)
+	for p in players():
+		if not _hittable(p):
+			continue
+		if _in_wedge(p.global_position, rick.global_position, _atk["yaw"], BURP_R, BURP_HALF):
+			var out := _flat(p.global_position - rick.global_position).normalized()
+			p.knock(0.35)
+			p.linear_velocity = Vector3(out.x, 0, out.y) * 10.0 + Vector3.UP * 2.0
+			_hit_player(p, "burp")
+	for fid in _food:
+		var st: Dictionary = _food[fid]
+		var e = game.entities.get(fid)
+		if e == null or not st["fly"] or st["flip"]:
+			continue
+		if _in_wedge(e.global_position, rick.global_position, _atk["yaw"], BURP_R + 2.0, BURP_HALF + 10.0):
+			e.linear_velocity = -e.linear_velocity * 0.9 + Vector3.UP * 3.0
+			e.last_v = e.linear_velocity
+			st["flip"] = true
+			burped[st["by"]] = burped.get(st["by"], 0) + 1
+
+
+## boss_run / boss_scale: a whole 3-course match with bots (boss_run: 4 players; boss_scale: --br-crew=N,
+## default 12). Prints the notch times, wipes, tips, how it ended and the food count (must stay under the cap).
+func _lab_run_report() -> void:
+	if not (Net.lab == "boss_run" or Net.lab == "boss_scale") or _run_done:
+		return
+	if not (phase == "done" or (phase == "post" and _match_decided() and _phase_t <= 0.1)):
+		return
+	_run_done = true
+	lab_m = {"crew": players().size(), "hp": snappedf(total, 0.1), "result": "win" if _won else "loss", "finish": _finish if _won else "after-party",
+		"notch_66": _notch_hit.get(0, -1.0), "notch_33": _notch_hit.get(1, -1.0), "t": snappedf(_match_t, 0.1),
+		"dessert_left": snappedf(round_left, 0.1) if _won else 0.0, "awake_left": snappedf(awake / maxf(total, 1.0), 0.01),
+		"wipes": wipes, "tips": tips, "eaten": _sum(eaten), "fed_friend": _sum(fed_friend), "downs": _sum(downs),
+		"mouth_hits": _sum(mouth_hits), "food_max": _food_max, "food_cap": _food_cap(), "cake_out": _finale,
+		"poured": snappedf(_sumf(poured), 0.01), "pumped_s": int(_sumf(pumped)), "cake_best": snappedf(_cake_best, 0.1), "chugged": int(chugged),
+		"verdict": "ok" if _food_max <= _food_cap() and results_text().length() > 0 else "FAIL"}
+	lab_report()
+
+
+var _run_done := false
+
+
+var _cake_best := 99.0
+
+
+static func _sumf(d: Dictionary) -> float:
+	var n := 0.0
+	for k in d:
+		n += float(d[k])
+	return n
+
+
+static func _sum(d: Dictionary) -> int:
+	var n := 0.0
+	for k in d:
+		n += float(d[k])
+	return int(n)
+
+
+## Screenshot helpers (debug flags, server): --br-course=N starts at course N, --br-bots=N adds playing bots,
+## --br-pose=NAME holds a pose, --br-do=grab|tip|cake|flop|wave|stomp triggers that moment ~1 s into the course.
+var _dbg_do := ""
+var _dbg_t := 0.0
+
+
+func _debug_start() -> void:
+	var c := int(_arg("br-course", "1"))
+	if c > 1:
+		round_n = c - 1
+	var nb := int(_arg("br-bots", "0"))
+	for k in nb:
+		var pid := 950 + k
+		game.spawn("player", round_spawn(pid, k + 1), {"peer": pid, "name": ["Alex", "Sam", "Jo", "Max", "Ari", "Kit", "Lee", "Ray", "Ash", "Bo", "Cy"][k % 11], "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+		_bots.append(pid)
+	_dbg_do = _arg("br-do", "")
+
+
+func _debug_tick(dt: float) -> void:
+	if _dbg_do == "" or phase != "play":
+		return
+	_dbg_t += dt
+	if _dbg_t < 1.0:
+		return
+	var tp = null
+	for p in players():
+		if p.peer_id != 1:
+			tp = p
+			break
+	match _dbg_do:
+		"grab":
+			if tp != null:
+				_grab_player(tp)
+		"tip":
+			_wobble = 1.0
+		"cake":
+			awake = total * FINISH_AT
+		"flop", "stomp", "swat", "burp":
+			if tp != null:
+				_start(_dbg_do, tp)
+		"wave":
+			_start("cannon", tp)
+	_dbg_do = ""
