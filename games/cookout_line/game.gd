@@ -2166,6 +2166,9 @@ func _lab_topple(dt: float) -> void:
 	# The three bots stand aside (Bot1, on BLUE, is the one who slaps).
 	for pid in _bots:
 		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
+	# So does the host when a step doesn't drive it (round_mode would play it with bot_input, and since
+	# the team plan it is on RED, the tray under test: it went and restacked the dropped tower).
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
 	var tray = _ent(trays[0][0]) if not trays[0].is_empty() else null
 	match _ls:
 		"":
