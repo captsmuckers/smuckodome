@@ -249,7 +249,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   catch-up bonus and 25% off towers.
 - **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
   kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
-  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). Upgrade costs
+  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). **Re-tool:** stand on another TOY STORE pad to switch
+  trees; you keep your tier and upgrade money. Free during the pick phase, then $15 per tier, 20 s cooldown. Upgrade costs
   60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 80 per team (sends may go 20 over). Toys stream in
   a compact 10 Hz packet (11 bytes each) instead of the generic 30 Hz snapshot: ~22 KB/s per player with 80 toys a team.
 - **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
@@ -266,7 +267,7 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Awards:** Lunch thief, Recess monitor (returns), Tycoon (allowance), Generous (chipped in), Contractor (walls taped
   back), Bot bully, Toy breaker; shame: Dropped the lunch.
 - **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
-  `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
+  `lunch_pick` (store pad, chip-in, send, re-tool + cooldown), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
   (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
   back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge), `lunch_net` (a real client joins; both teams
   held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts).

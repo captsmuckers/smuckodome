@@ -7,7 +7,7 @@ extends "res://scripts/modes/mode.gd"
 ## BLANKET (in front of their own clubhouse). No steal by the bell: the clubhouse with more walls standing wins.
 ##
 ## Everything is a pad + interact (no build menus, very little precise placing):
-##   TOY STORE pads (pick your tree), UPGRADE / SEND pads on your factory plot, TOWER plots,
+##   TOY STORE pads (pick your tree; later RE-TOOL to another for $15 a tier, keeping the tier), UPGRADE / SEND pads on your factory plot, TOWER plots,
 ##   REINFORCE / WHISTLE / BELL pads (team pot). Broken walls fall off; carry one back to any gap
 ##   in your clubhouse and it snaps in by itself.
 ## Money: allowance every 10 s, 60% to your wallet, 40% to the team pot. Sends cost money now and
@@ -28,6 +28,8 @@ const SEND_OVER := 20
 const UP_COST := [0, 60, 110, 200]          # [tier] -> price of the next tier
 const SEND_COST := [0, 25, 35, 50, 70]      # [tier]
 const SEND_BONUS := 2.0                     # allowance per tick, forever
+const SWITCH_COST := 15                     # per tier: RE-TOOL your toy box to another tree (free while picking)
+const SWITCH_CD := 20.0
 const WAVE_T := [0.0, 12.0, 14.0, 16.0, 18.0]
 const TOWER_COST := {"dart": 50, "sprinkler": 60}
 const REINFORCE_COST := [70, 120, 180]
@@ -707,6 +709,22 @@ func _pick(t: int, s: Dictionary, tree: int) -> void:
 		game.announce("%s picked %s" % [s.name, TREES[tree]])
 
 
+## Switching trees keeps the tier: the tier is how big your toy box is, not what it makes. A small fee
+## (free during the pick phase) and a short cooldown make it a real counter-pick, not a per-wave toggle.
+func _switch_cost(s: Dictionary) -> int:
+	return 0 if _clock < PICK_TIME else SWITCH_COST * int(s.tier)
+
+
+func _switch(t: int, s: Dictionary, tree: int) -> void:
+	var was: int = s.tree
+	s.tree = tree
+	s.switch_at = _clock + SWITCH_CD
+	s.wave_t = maxf(s.wave_t, 3.0)
+	_refresh_factory(t, s)
+	game.fx("poof", _at(t, PLOTS[s.plot], 1.0), 1.5)
+	game.announce("%s re-tooled: %s -> %s (tier %d)" % [s.name, TREES[was], TREES[tree], s.tier])
+
+
 func _missing_tree(t: int) -> int:
 	var have := [0, 0, 0, 0]
 	for s in slots[t]:
@@ -1331,11 +1349,16 @@ func _use(p) -> void:
 	if t < 0:
 		return
 	var me = _slot_of(pid)
-	# Toy store.
+	# Toy store: pick a tree, or later RE-TOOL to another one (keeps your tier and upgrade money).
 	for i in 4:
 		if _on(p, t, STORE[i]):
 			if me != null and me.tree < 0:
 				_pick(t, me, i)
+			elif me != null and me.tree != i and _clock >= float(me.get("switch_at", 0.0)):
+				var cost := _switch_cost(me)
+				if me.wallet >= cost:
+					_pay(me, cost)
+					_switch(t, me, i)
 			return
 	# Factory plots.
 	for s in slots[t]:
@@ -1986,7 +2009,7 @@ func _client_state() -> Dictionary:
 		for i in PLOTS.size():
 			plots[t].append([])
 		for s in slots[t]:
-			me[s.pid] = [int(s.wallet), int(_allowance(t, s)), s.tree, s.tier]
+			me[s.pid] = [int(s.wallet), int(_allowance(t, s)), s.tree, s.tier, 0, maxi(0, ceili(float(s.get("switch_at", 0.0)) - _clock))]
 			if s.plot < PLOTS.size():
 				plots[t][s.plot] = [s.name, s.tree, s.tier, int(s.funded), s.pid]
 	var tw := [[], []]
@@ -2027,7 +2050,12 @@ func prompt_for(p) -> String:
 		if _on(p, t, STORE[i]):
 			if tree < 0:
 				return "{use} PICK %s (%s)   %s" % [TREES[i], TREE_BLURB[i], wal]
-			return "You already have %s   %s" % [TREES[tree], wal]
+			if tree == i:
+				return "Your toy box makes %s   %s" % [TREES[tree], wal]
+			if int(mine[5]) > 0:
+				return "Re-tool ready in %d s" % int(mine[5])
+			var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
+			return "{use} SWITCH to %s (%s): %s, keeps tier %d   %s" % [TREES[i], TREE_BLURB[i], "free" if sc == 0 else "$%d" % sc, int(mine[3]), wal]
 	var plots: Array = _cs.plots[t]
 	for i in plots.size():
 		var pl: Array = plots[i]
@@ -2289,6 +2317,26 @@ func _lab_pick(host) -> void:
 				lab_m["sent_supply"] = supply[0] - int(lab_m["_sup0"])
 				lab_m["bonus"] = s.bonus - float(lab_m["_bonus0"])
 				lab_m["allowance"] = _allowance(0, s)
+				# Re-tool after the pick phase: BLOCKS, keeps tier 2, costs $30; a second switch right away is on cooldown.
+				_clock = maxf(_clock, PICK_TIME + 1.0)
+				s.wallet = 100.0
+				respawn(host, _at(0, STORE[0], 1.0))
+				_lab_phase = 4
+				_lab_clk = 0.0
+		4:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.4 and _lab_clk < 0.5) else 0}
+			if _lab_clk > 0.8:
+				lab_m["switched_to"] = TREES[s.tree]
+				lab_m["switch_paid"] = 100.0 - s.wallet
+				lab_m["tier_kept"] = s.tier
+				respawn(host, _at(0, STORE[3], 1.0))
+				_lab_phase = 5
+				_lab_clk = 0.0
+		5:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.4 and _lab_clk < 0.5) else 0}
+			if _lab_clk > 0.8:
+				lab_m["cooldown_held"] = TREES[s.tree] == "BLOCKS"
+				lab_m["ok"] = lab_m.tier == 2 and lab_m.switched_to == "BLOCKS" and int(lab_m.switch_paid) == SWITCH_COST * 2 and lab_m.tier_kept == 2 and lab_m.cooldown_held
 				_lab_done = true
 				lab_report()
 
