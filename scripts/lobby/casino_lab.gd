@@ -1077,7 +1077,7 @@ func _casino_spectacle() -> void:
 				m["pach_balls"] = K.st.balls
 				m["pach_chips_ok"] = casino.chips_of(1) == 1000 - K.st.balls + 5 * K.st.tulips + 15 * K.st.fever_catches
 				press(8)   # stand up
-			elif _sp.t > 6.0:
+			elif _sp.t > 6.0 and K.flying.is_empty():   # (the last balls land after you step away)
 				w.chips = 1000
 				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
 				_sp.st = "bj"
@@ -1112,6 +1112,95 @@ func _casino_spectacle() -> void:
 			elif _sp.t > 40.0:
 				m["bj_stuck"] = [B.phase, casino.seat_of(me), casino.stats.rejected, me.global_position - L.C]
 				_report(false)
+
+
+# ------------------------------------------------------------------ casino_pachinko (real steel balls)
+# The ball sim is deterministic and never sticks; every knob bin can reach the tulips and the out hole
+# and the sweet spot can reach START; a packed ball survives the trip; then the host plays a cabinet for
+# real: balls are drawn on the board, every client sim ends where the server said, a ball pays when it
+# LANDS (not when it's fired), and the chips add up once they're all down. The camera frames the cabinet
+# while you play and is given back when you step away.
+
+var _pk := {}
+
+
+func _casino_pachinko() -> void:
+	var K = casino.tables.pachinko
+	if at(0.3):
+		casino.wallet(1).chips = 1000
+		var r := RandomNumberGenerator.new()
+		r.seed = 31
+		var per_bin: Array = []
+		var max_t := 0.0
+		var t0 := Time.get_ticks_usec()
+		var n := 0
+		for b in K.BINS:
+			var c := {"out": 0, "tulip": 0, "start": 0}
+			for k in 80:
+				var res: Dictionary = K.sim(clampi(int((b + r.randf()) / K.BINS * 1023.0), 0, 1023), r.randi() % 256, r.randi() % 65536, false)
+				c[res.pocket] += 1
+				max_t = maxf(max_t, float(res.t))
+				if float(res.t) >= K.MAX_T - 0.01:
+					m["stuck_at"] = res.end
+				n += 1
+			per_bin.append(c)
+		m["sim_us"] = (Time.get_ticks_usec() - t0) / n
+		m["per_bin"] = per_bin
+		m["max_t"] = max_t
+		var a: Dictionary = K.sim(300, 100, 1234)
+		var b2: Dictionary = K.sim(300, 100, 1234)
+		m["deterministic"] = a.path == b2.path and a.pocket == b2.pocket
+		var code: int = K.pack(2, 1, 1023, 255, 65535, 1.2)
+		m["pack_ok"] = K.unpack(code) == [2, 1, 1023, 255, 65535, 1.2]
+		var reach := true
+		for c in per_bin:
+			reach = reach and int(c.tulip) > 0 and int(c.out) > 0
+		m["reach"] = reach
+		m["start_reach"] = int(per_bin[6].start) + int(per_bin[7].start) + int(per_bin[5].start) > 0
+		mode.respawn(me, K.spot(1) + Vector3(0, 1.0, 0))
+		_pk = {"t": 0.0}
+		return
+	if t < 0.4:
+		return
+	_pk.t = float(_pk.t) + 1.0 / 60.0
+	var tt := float(_pk.t)
+	if tt < 0.05:
+		press(8)   # step up to the cabinet
+	elif tt > 0.3 and tt < 0.32:
+		m["seated"] = casino.seat_of(me) == ["pachinko", 1]
+		_pk["k0"] = [K.st.balls, K.st.landed]
+	elif tt > 0.4 and tt < 6.4:
+		press(2)   # hold to fire
+		if K.st.balls > int(_pk.k0[0]) and not _pk.has("first"):
+			_pk["first"] = true
+			m["pay_waits"] = casino.chips_of(1) == 999 and K.flying.size() >= 1 and K.st.landed == int(_pk.k0[1])
+		if tt > 3.0 and not m.has("zoomed"):
+			m["zoomed"] = game.rig.override_xf != null
+			var uvs_ok := true
+			for bl in K._balls:
+				var uv: Vector2 = K.ball_at(bl.path, float(bl.t))
+				uvs_ok = uvs_ok and absf(uv.x) <= K.WALL_U and uv.y >= K.OUT_V - 0.1 and uv.y <= K.ENTRY_V + 0.2
+			m["balls_on_board"] = uvs_ok and K._balls.size() > 0
+	elif tt > 6.4 and tt < 6.45 and not m.has("fired"):
+		m["fired"] = K.st.balls - int(_pk.k0[0])
+	elif tt > 11.0 and not m.has("landed"):
+		m["landed"] = K.st.landed - int(_pk.k0[1])
+		m["flying_left"] = K.flying.size()
+		m["chips_ok"] = casino.chips_of(1) == 1000 - K.st.balls + K.TULIP_PAY * K.st.tulips + K.FEVER_PAY * K.st.fever_catches
+		m["drawn_max"] = K.drawn_max
+		m["client_misfits"] = K.client_misfits
+		m["server_misfits"] = K.st.misfit
+		m["cache"] = [K.cache[5].tulip.size(), K.cache[5].start.size(), K.cache[5].out.size()]
+		var sl: Array = K._launch_for(6, "start")
+		m["start_launch_ok"] = not sl.is_empty() and K.sim(int(sl[0]), int(sl[1]), int(sl[2]), false).pocket == "start"
+		press(8)   # step away
+	elif m.has("landed") and tt > 11.4:
+		m["unzoomed"] = game.rig.override_xf == null
+		m["stood"] = casino.seat_of(me).is_empty()
+		_report(m.deterministic and m.pack_ok and m.reach and m.start_reach and float(m.max_t) < K.MAX_T and m.seated and m.pay_waits
+			and m.balls_on_board and int(m.fired) >= 10 and int(m.landed) == int(m.fired) and m.flying_left == 0 and m.chips_ok
+			and int(m.drawn_max) >= 2 and m.client_misfits == 0 and m.server_misfits == 0 and m.start_launch_ok and m.zoomed
+			and m.unzoomed and m.stood)
 
 
 # ------------------------------------------------------------------ casino_cards (blackjack's cards on the felt)
@@ -1548,6 +1637,10 @@ func _casino_pay() -> void:
 				press(2)   # hold to fire
 				var k0: Array = _pay.k0
 				if K.st.tulips + K.st.fever_catches > int(k0[1]) + int(k0[2]) or tt > 40.0:
+					_pay.i = 2   # stop firing; the balls still in the air land first
+			elif int(_pay.i) == 2:
+				var k0: Array = _pay.k0
+				if K.flying.is_empty():
 					_pay.i = 1
 					var won: int = K.TULIP_PAY * (K.st.tulips - int(k0[1])) + K.FEVER_PAY * (K.st.fever_catches - int(k0[2]))
 					m["pachinko_balls"] = K.st.balls - int(k0[0])

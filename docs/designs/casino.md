@@ -256,10 +256,13 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Play:** stand at a cabinet. Hold {grab} = auto-fire one ball every 0.5 s (each ball costs 1 chip). {choose} up/down turns the launch
   knob (power). Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
   pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
-- **Physics without lag:** the balls are a **server-side 2D circle simulation on the cabinet's board plane** (pegs as circles, the
-  windmill as a spinning arm), not Jolt bodies. It's cheap (100+ balls), it never gets stuck (balls sleeping on a peg get a nudge), and it
-  can't desync. The server sends ball positions as one small array per cabinet at 15 Hz; clients interpolate and draw
-  instanced spheres. The result is decided by the server sim.
+- **Physics without lag:** the balls are a **deterministic 2D circle simulation on the cabinet's board plane** (pins as circles,
+  gravity along the leaning board, bounces), not Jolt bodies, and the same code runs on every peer. **As built (2026-11-28 playtest:
+  "use a ball not a player"):** big 6 cm steel balls shoot up the left rail, over the top and rattle down 13 rows of brass pins. The
+  server deals each ball's pocket with its own RNG (so the 92% return stays exact), picks a launch from a cache of simulated launches
+  that really end in that pocket (per knob bin), and sends that launch as one packed int; every client re-runs the sim and watches
+  the ball land there. Chips are paid when the ball lands. No positions are synced. Seated, the camera frames the cabinet.
+  `--lab=casino_pachinko` checks it (determinism, pockets reachable, pays on landing, client sim agrees, camera set and cleared).
 - **Comedy:**
   - **Nudging:** {slap} the cabinet to shake every ball in it (impulse in the sim). 3 slaps within 10 s = **TILT**: the lights die,
     10 s lockout, and a sad trombone.

@@ -316,6 +316,7 @@ func casino_bet(tid: String, kind: String, amount: int) -> void:
 
 
 func _exit_tree() -> void:
+	_cam_release()   # (never leave anyone in a casino camera)
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or game == null:
 		return
 	teardown()
@@ -806,6 +807,49 @@ func _process(dt: float) -> void:
 	var inside := _viewer_inside()
 	_set_env(inside)
 	_hud_tick(inside)
+	_cam_tick()
+
+
+# ------------------------------------------------------------------ the game camera (client)
+## While you're at a game, the camera frames it: every table can answer focus_xf(p) (your own player)
+## with a camera transform, or null. The first table that wants the camera gets it; when none does, the
+## orbit camera comes back. Pulled fresh every frame, so leaving a game (or a table resetting) can never
+## leave you stuck in a fixed camera. --cam screenshots keep their own camera.
+var _cam_owned := false
+var cam_by := ""               # (labs) which table has the camera, "" = the orbit camera
+
+
+func focus_now() -> Array:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p == null or not is_instance_valid(p) or not L.inside(p.global_position) and me.get("seat", []).is_empty():
+		return []
+	for t in tables.values():
+		if t.has_method("focus_xf"):
+			var xf = t.focus_xf(p)
+			if xf != null:
+				return [t.id, xf]
+	return []
+
+
+func _cam_tick() -> void:
+	var rig = game.rig
+	if rig == null:
+		return
+	var f := focus_now() if (game.get("_shot_cam") as Array).size() != 6 else []
+	if not f.is_empty():
+		rig.override_xf = f[1]
+		_cam_owned = true
+		cam_by = str(f[0])
+	elif _cam_owned:
+		_cam_release()
+
+
+func _cam_release() -> void:
+	if _cam_owned and game != null and is_instance_valid(game) and game.rig != null:
+		game.rig.override_xf = null
+	_cam_owned = false
+	cam_by = ""
 
 
 ## Is the camera's player (you, or whoever a spectator follows) in the casino?
