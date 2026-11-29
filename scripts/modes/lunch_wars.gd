@@ -2482,7 +2482,7 @@ func client_pad_panel(me, mine: Array) -> Array:
 			else:
 				var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
 				foot = "%s: switch to %s for %s, keep tier %d" % [use, TREES[i], "free" if sc == 0 else "$%d" % sc, int(mine[3])]
-			return [TREES[i], TREE_COLORS[i], "%s. Your toy box sends a wave of these every few seconds." % TREE_BLURB[i].capitalize(), rows, -1.0, foot]
+			return [TREES[i], TREE_COLORS[i], "%s%s. Your toy box sends a wave of these every few seconds." % [TREE_BLURB[i].left(1).to_upper(), TREE_BLURB[i].substr(1)], rows, -1.0, foot]
 		"up":
 			var pl: Array = _cs.plots[t][i]
 			var tier: int = pl[2]
