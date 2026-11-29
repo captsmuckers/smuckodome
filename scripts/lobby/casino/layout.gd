@@ -91,6 +91,19 @@ const PIT_SIZE := Vector2(6.0, 3.0)
 const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
 const BJ_R := 1.5
 const RICK := Vector3(-3.2, 0, 9.2)
+# THE REC ROOM (casino/wing.gd): an annex behind the south wall, east of the stairs, through a wide open
+# archway; the same closed walls and ceiling. Its five machines (casino/hilo.gd, balloon.gd, keno.gd,
+# climb.gd, cross.gd): origin on the floor at the cabinet, facing into the room.
+const WING_LO := Vector2(2.6, 12.4)       # interior x, z (the main room's south wall is z 12..12.4)
+const WING_HI := Vector2(15.0, 28.4)
+const ARCH_X0 := 4.5                      # the archway in the main room's south wall
+const ARCH_X1 := 10.0
+const ARCH_H := 3.0
+const HILO := Vector3(3.0, 0, 15.8)       # west wall, facing east
+const KENO := Vector3(3.0, 0, 21.2)
+const CLIMB := Vector3(14.6, 0, 15.8)     # east wall, facing west
+const CROSS := Vector3(14.6, 0, 21.2)
+const BALLOON := Vector3(8.8, 0, 27.1)    # south wall, facing north (its stations in an arc in front)
 
 const CARPET := Color(0.42, 0.08, 0.16)
 const CARPET_GOLD := Color(0.78, 0.6, 0.25)
@@ -107,7 +120,22 @@ static func at(v: Vector3) -> Vector3:
 
 static func inside(pos: Vector3) -> bool:
 	var d := pos - C
-	return absf(d.x) < HALF.x + 0.5 and absf(d.z) < HALF.y + 0.5 and d.y > -3.0 and d.y < 14.0
+	if d.y <= -3.0 or d.y >= 14.0:
+		return false
+	return (absf(d.x) < HALF.x + 0.5 and absf(d.z) < HALF.y + 0.5) or in_wing(pos)
+
+
+## In the Rec Room (the annex through the archway).
+static func in_wing(pos: Vector3) -> bool:
+	var d := pos - C
+	return d.x > WING_LO.x - 0.5 and d.x < WING_HI.x + 0.5 and d.z > WING_LO.y - 0.6 and d.z < WING_HI.y + 0.5 and d.y > -3.0 and d.y < 14.0
+
+
+## The hard (player-only) walls round the whole casino, main room and Rec Room (lobby.gd _hard_walls), world space.
+static func wall_box() -> AABB:
+	var lo := at(Vector3(-HALF.x - 0.4, -2.0, -HALF.y - 0.4))
+	var hi := at(Vector3(HALF.x + 0.4, 0.0, WING_HI.y + 0.4))
+	return AABB(lo, hi - lo)
 
 
 static func on_door(pos: Vector3) -> bool:
@@ -220,6 +248,7 @@ static func build(m: Node3D) -> void:
 	_slots(m)
 	_roulette(m)
 	_corners(m)
+	load("res://scripts/lobby/casino/wing.gd").build(m)   # (THE REC ROOM)
 
 
 ## The cellar doors in the yard, with the neon marquee.
@@ -264,12 +293,12 @@ static func _room(m: Node3D) -> void:
 	# Walls: wood panelling below, green wallpaper above, then dark plaster up to the ceiling.
 	var t := 0.4
 	for s in [-1.0, 1.0]:
-		Build.box(m, Vector3(hx * 2 + t * 2, 1.1, t), c + Vector3(0, 0.55, s * (hz + t * 0.5)), PANEL)
-		Build.box(m, Vector3(hx * 2 + t * 2, WALL_H - 1.1, t), c + Vector3(0, 1.1 + (WALL_H - 1.1) * 0.5, s * (hz + t * 0.5)), WALLPAPER)
+		_xwall(m, Vector3(hx * 2 + t * 2, 1.1, t), c + Vector3(0, 0.55, s * (hz + t * 0.5)), PANEL)
+		_xwall(m, Vector3(hx * 2 + t * 2, WALL_H - 1.1, t), c + Vector3(0, 1.1 + (WALL_H - 1.1) * 0.5, s * (hz + t * 0.5)), WALLPAPER)
 		Build.box(m, Vector3(t, 1.1, hz * 2), c + Vector3(s * (hx + t * 0.5), 0.55, 0), PANEL)
 		Build.box(m, Vector3(t, WALL_H - 1.1, hz * 2), c + Vector3(s * (hx + t * 0.5), 1.1 + (WALL_H - 1.1) * 0.5, 0), WALLPAPER)
 		# a brass rail along the top of the panelling
-		Build.box(m, Vector3(hx * 2, 0.06, 0.08), c + Vector3(0, 1.12, s * (hz - 0.02)), BRASS, Vector3.ZERO, false)
+		_xwall(m, Vector3(hx * 2, 0.06, 0.08), c + Vector3(0, 1.12, s * (hz - 0.02)), BRASS, false)
 		Build.box(m, Vector3(0.08, 0.06, hz * 2), c + Vector3(s * (hx - 0.02), 1.12, 0), BRASS, Vector3.ZERO, false)
 	# The upper walls and the ceiling: a closed box, solid (nothing gets thrown out, the camera's spring arm
 	# stays in) and seen from inside only as dark plaster and a pressed-tin ceiling. The long walls overlap
@@ -309,6 +338,23 @@ static func _room(m: Node3D) -> void:
 			Build.model(m, "furniture/pottedPlant", c + pl, Vector3(0, 1.3, 0))
 	# Big painted sign on the south wall inside (seen as you come down the stairs: no, behind you) and the north wall
 	neon(m, "SMUCKO'S", c + Vector3(-1.0, 2.75, -hz + 0.02), 120, Color(1.0, 0.35, 0.7))
+
+
+## A wall piece along x. On the south wall it leaves the Rec Room's archway open (ARCH_X0..ARCH_X1, up to ARCH_H).
+static func _xwall(m: Node3D, size: Vector3, pos: Vector3, col: Color, collide := true) -> void:
+	var d := pos - C
+	var bot := pos.y - size.y * 0.5
+	var top := pos.y + size.y * 0.5
+	if d.z < HALF.y - 0.5 or bot >= ARCH_H:
+		Build.box(m, size, pos, col, Vector3.ZERO, collide)
+		return
+	var x0 := d.x - size.x * 0.5
+	var x1 := d.x + size.x * 0.5
+	for seg in [[x0, ARCH_X0], [ARCH_X1, x1]]:
+		if float(seg[1]) - float(seg[0]) > 0.01:
+			Build.box(m, Vector3(float(seg[1]) - float(seg[0]), size.y, size.z), C + Vector3((float(seg[0]) + float(seg[1])) * 0.5, pos.y, d.z), col, Vector3.ZERO, collide)
+	if top > ARCH_H:
+		Build.box(m, Vector3(ARCH_X1 - ARCH_X0, top - ARCH_H, size.z), C + Vector3((ARCH_X0 + ARCH_X1) * 0.5, (ARCH_H + top) * 0.5, d.z), col, Vector3.ZERO, collide)
 
 
 static func _stairs(m: Node3D) -> void:

@@ -10,6 +10,7 @@ extends "res://scripts/lobby/part.gd"
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
+const WingLab = preload("res://scripts/lobby/casino/wing_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -56,6 +57,8 @@ func tick(dt: float) -> void:
 	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
 	if has_method("_" + Net.lab):
 		call("_" + Net.lab)
+	elif WingLab.handles(Net.lab):
+		WingLab.run(self)   # (the Rec Room's machines: casino/wing_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
@@ -83,6 +86,8 @@ func _casino_show() -> void:
 		elif a.begins_with("--face="):
 			var v := a.substr(7).split(",")
 			face = Vector3(float(v[0]), 0, float(v[1]))
+		elif a.begins_with("--wing=") and at(0.5):
+			WingLab.show(self, a.substr(7))   # (a Rec Room machine set up for a mid-round screenshot)
 		elif a.begins_with("--grab-from=") and t > float(a.substr(12)):
 			game.inputs[1] = {"m": Vector2.ZERO, "b": int(game.inputs[1].get("b", 0)) | 2}   # hold {grab} (pachinko: fire)
 		elif a.begins_with("--use-at=") and at(float(a.substr(9))):
@@ -1460,6 +1465,7 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.poker.seat_near(pos) >= 0: out.append("poker")
 	if T.cashier.at_window(pos): out.append("cashier")
 	if L.at_exit(pos): out.append("exit")
+	out += WingLab.zones(T, pos)   # (the Rec Room)
 	return out
 
 
@@ -1473,7 +1479,7 @@ func _casino_layout() -> void:
 	var q := PhysicsPointQueryParameters3D.new()
 	q.collide_with_areas = false
 	for ix in 300:
-		for iz in 240:
+		for iz in 404:   # (z -12..28.4: the main room and the Rec Room behind it)
 			var pos := L.at(Vector3(-15.0 + ix * 0.1 + 0.05, 1.0, -12.0 + iz * 0.1 + 0.05))
 			var z := _zones_at(pos)
 			for k in z:
@@ -1492,7 +1498,8 @@ func _casino_layout() -> void:
 	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
 	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
 	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.stand_spot() * Vector3(1, 0, 1))
-	var every := ["slots", "pachinko", "spin", "roulette", "craps", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier", "poker"]
+	var every := ["slots", "pachinko", "spin", "roulette", "craps", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier", "poker",
+		"hilo", "keno", "climb", "cross", "balloon"]
 	var all_there := true
 	var clear := true
 	for k in every:
@@ -2101,6 +2108,8 @@ func _casino_buttons() -> void:
 					var ok: bool = m.wave_a
 					for st in WB_STAGES:
 						ok = ok and bool(m.wb.get(st, {}).get("ok", false))
+					m["rec_room"] = WingLab.buttons_check(self)   # (the Rec Room's machines: each one's vantage picks its buttons)
+					ok = ok and bool(m.rec_room.ok)
 					_report(ok)
 			elif tt > 40.0:
 				m["stuck_at"] = _bt.st
@@ -2778,6 +2787,17 @@ func _casino_pay() -> void:
 					var r: Dictionary = m.get(g, {})
 					var good: bool = r.has("got") and int(r.got) == int(r.want) and int(r.get("hud", -1)) == int(r.want) \
 						and int(r.get("wallet_copy", -1)) == int(r.want) and (int(r.get("file", -1)) == int(r.want) or g == "pachinko")
+					r["ok"] = good
+					ok = ok and good
+				_pay["ok"] = ok
+				_pay_stage("rec_room")
+		"rec_room":   # the Rec Room's machines (casino/wing_lab.gd): one winning round each, played with buttons
+			if WingLab.pay_tick(self):
+				var ok: bool = _pay.ok
+				for g in ["hilo", "keno", "climb", "cross", "balloon"]:
+					var r: Dictionary = m.get(g, {})
+					var good: bool = r.has("got") and int(r.got) == int(r.want) and int(r.get("hud", -1)) == int(r.want) \
+						and int(r.get("wallet_copy", -1)) == int(r.want) and int(r.get("file", -1)) == int(r.want)
 					r["ok"] = good
 					ok = ok and good
 				ok = ok and int(m.pachinko_won) > 0 and m.derby_held == 25 * D.N and m.craps_held == 25 and int(m.get("poker_held", 0)) == 500 \

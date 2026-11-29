@@ -30,6 +30,12 @@ const TABLES := [
 	["Blackjack", "res://scripts/lobby/casino/blackjack.gd"],
 	["Poker", "res://scripts/lobby/casino/poker.gd"],
 	["Stage", "res://scripts/lobby/casino/stage.gd"],
+	# THE REC ROOM (the annex through the archway: casino/wing.gd)
+	["HiLo", "res://scripts/lobby/casino/hilo.gd"],
+	["Balloon", "res://scripts/lobby/casino/balloon.gd"],
+	["Keno", "res://scripts/lobby/casino/keno.gd"],
+	["Climb", "res://scripts/lobby/casino/climb.gd"],
+	["Cross", "res://scripts/lobby/casino/cross.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -453,7 +459,9 @@ var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.75, 1, 2.4), Vector3(2.25, 1, 2.4), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.13, 1, 9.0), Vector3(4.6, 1, 3.85), Vector3(7.4, 1, 3.85), Vector3(2.1, 1, 6.6),
 	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(12.0, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
-	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9)]   # (the last two: poker places 0 and 4)
+	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
+	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
+	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82)]   # (the last 8: the Rec Room's machines and Balloon Pop stations)
 
 
 func _smoke_tick(dt: float) -> void:

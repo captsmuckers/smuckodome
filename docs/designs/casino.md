@@ -370,6 +370,93 @@ and up) get a single casino-wide line, at most one every 10 s.
   (a scrape sound, and the panel's symbol appears on the card's label). 3 matching = win (2x to 50x, about 90% return). It's
   quick, social ("scratch it for me") and cheap to build. Litter the floor with losing tickets.
 
+### 3.11 THE REC ROOM (the annex, as built 2026-11-29)
+Wave C2 of the owner's "typical casino games" list: five machines in a new wing, all on machine buttons (no floor
+pads, no screen text: the LEDs, signs and pop-ups over each machine carry the info; the only screen text is the
+hover label of the aimed button).
+- **The room:** a wood-panelled basement rec room behind the main room's south wall (x 2.6..15, z 12.4..28.4 in casino
+  space; `casino/wing.gd`, constants in `layout.gd`), through a 5.5 m open **archway** east of the stairs (x 4.5..10,
+  3 m high). The same closed box: panelling, wallpaper, dark plaster up to the pressed-tin ceiling at 10.6 m, so
+  nobody sees the yard or the sky. "THE REC ROOM" in green neon over the archway (with chaser bulbs and
+  "v MORE GAMES v"), again on the far wall; pennants, a dartboard, plants, hanging lamps and warm pools of light.
+  `Layout.inside()` covers it, so the casino's lighting, zone, HUD and camera rules all reach it; the lobby's
+  hard walls (`Layout.wall_box()`) take in both rooms.
+- **Every machine** (`casino/wing_machine.gd`, except Balloon Pop's stations): a cabinet against a wall and a
+  slanted console in front of it with the keypad bet (10-100) + its LED + MIN / 1/4 / 1/2 / ALL on the left, the
+  game's own buttons on the right; a status LED on the cabinet (BET / the multiplier / CASH OUT n, then WIN +n
+  or BUSTED); results pop up over the machine with coins and the slot sounds. One player at a time: your first
+  press takes it, walking out of reach frees it (and cashes out what you had: the stake back before your first
+  step). PLAY takes the bet through `casino.try_bet`; a win pays `floor(bet x multiplier)` (the multiplier
+  floored to 0.01) through `casino.settle`. Outcomes are rolled on the server when you press. The camera goes to
+  your eyes in front of the machine after your first press (`focus_xf`).
+- **The maths, once for the step games** (HI-LO, the climb, the street): every step is a fair bet and the house
+  takes 5% once, so the multiplier after k steps is 0.95 / (the chance of getting there): **every way of
+  playing returns 95%**, less the rounding down to whole chips. Measured over 200k simulated rounds in each lab.
+- **Labs:** `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (`casino/wing_lab.gd`): the
+  RTP, a full round played only with buttons that pays exactly, a bust, walking off mid-round (cashes out, gives
+  the camera back), someone else's machine is hands off. `casino_cross` also checks the room: the casino zone
+  covers it and the archway, UNSTUCK from it goes to the foot of the stairs, and a player flung hard 8 ways from
+  its middle stays inside. `casino_buttons` (each machine's vantage picks its buttons), `casino_pay` (a winning
+  round at each, server chips + HUD + wallet copy + file) and `casino_layout` (the walk-up zones) cover them too.
+
+### 3.12 HI-LO (west wall)
+- A red card cabinet with one big playing card (`scripts/cards.gd`) in a green window, the last cards along the
+  bottom, and two big buttons on the face either side of the card: **HIGHER** (left, under an up arrow) and
+  **LOWER** (right). Each shows what you'd hold if you're right and your chance ("HIGHER x3.42 38%"); the hover
+  label says the same. On the console: keypad, **DEAL**, **CASH OUT**.
+- Ace low, king high; every card comes from a fresh 52-card deck. The same rank again is a push ("SAME!"). A
+  guess that can't lose (HIGHER on an ace, LOWER on a king) just turns the next card; one that can't win is dark.
+- A right guess on rank r multiplies by 12/(13-r) (HIGHER) or 12/(r-1) (LOWER); x0.95 once; cap x500.
+  RTP measured: **94.5%** (`casino_hilo`, 200k rounds of mostly-the-likely-side play cashing out after 1-5).
+
+### 3.13 BALLOON POP (south wall, the room's big one)
+- A striped helium tank with a giant pink balloon on its nozzle, a scoreboard and "BALLOON POP" in neon on the
+  wall over it, and **4 stations** in an arc in front, each a steep console (keypad 10-250, LED, **PLAY**,
+  **CASH OUT**) you look over to watch the balloon.
+- **One shared round:** someone presses PLAY, a 6 s betting window opens (the board counts down, anyone can PLAY
+  in), then the balloon inflates and the multiplier climbs from x1.00 (e^(0.12 t): x2 in ~6 s, x10 in ~19 s),
+  written on the balloon and the board, the balloon squeaking bigger. CASH OUT pays your bet x the multiplier
+  right then, and your name and multiplier pop up over the balloon for everyone. At the pop point: BANG,
+  confetti, a scrap of rubber on the nozzle, and everyone still in loses their bet.
+- The server picks the pop point as the balloon starts (P(pop > x) = 0.95 / x, 5% pop at x1.00 at once, cap
+  x100) and never sends it before the pop: clients get only "it's going up" and play the same curve.
+  RTP measured: **93.9%** (`casino_balloon`, 200k rounds of random cash-out targets x1.01-x20).
+
+### 3.14 KENO (west wall)
+- A blue cabinet with a slanted board of **40 number buttons** (8 x 5), a ball tray and a glass bubble on top, the
+  pay table on a sign beside the board (it follows how many you've picked), and **QUICK PICK**, **CLEAR**,
+  **PLAY** on the console. Pick up to 10 (press again to un-pick). PLAY blows 10 numbered balls into the tray one
+  by one (0.38 s apart, a bell on each hit); your picks light blue, hits gold, other drawn numbers purple; the
+  draw stays lit until you change your picks. The server draws all 10 when you press PLAY; the stake is paid
+  when the last ball lands (walking away pays it at once).
+- Pays (x bet) by picks: 1: 1 hit 3.8 | 2: 1 1.2, 2 8.5 | 3: 1 0.5, 2 2.6, 3 30 | 4: 2 2, 3 8, 4 85 | 5: 2 1,
+  3 4, 4 25, 5 300 | 6: 2 0.5, 3 2.5, 4 12, 5 80, 6 500 | 7: 2 0.5, 3 1.6, 4 6, 5 25, 6 150, 7 1000 | 8: 3 1.5,
+  4 4.6, 5 12, 6 60, 7 400, 8 2000 | 9: 3 1, 4 3, 5 8, 6 40, 7 200, 8 1000, 9 2500 | 10: 3 0.5, 4 2.3, 5 5,
+  6 25, 7 120, 8 500, 9 1500, 10 3000.
+- Exact return per pick count (hypergeometric, `lab_exact`): 95.0, 95.2, 94.0, 93.9, 94.9, 94.9, 93.3, 92.9,
+  95.9, 94.5%. Simulated (random pick counts, whole chips): **93.0%** (`casino_keno`).
+
+### 3.15 TREEHOUSE CLIMB (east wall)
+- A sky-blue backdrop with a tree trunk, 8 rows of plank boards up it, a hut with a red roof at the top, leaves,
+  and a little kid in a cap on the deck at the foot. The multiplier for each row is painted beside it; the
+  status LED is on the left. The **BOARD 1-4** buttons are on a sign under the deck, facing you; **EASY /
+  MEDIUM / HARD**, **CLIMB** and **CASH OUT** on the console.
+- EASY: 4 boards a row, 1 rotten (top row x9.48). MEDIUM: 3 boards, 1 rotten (x24). HARD: 4 boards, 2 rotten
+  (x243). The server picks every row's rotten boards when you start and shows a row's only once you've stepped
+  on it. A good board: the kid hops up, the row lights; a rotten one snaps, the kid tumbles into the leaf pile
+  (BUSTED). CASH OUT after the first row; the top row cashes out for you. RTP measured: **95.6%** (`casino_climb`;
+  HARD's long tail makes 200k rounds noisy, the true figure is 95% less rounding).
+
+### 3.16 CROSS THE STREET (east wall)
+- An orange cabinet with a toy suburban street under glass, tilted toward you: a sidewalk with a mailbox and a
+  hedge, 8 lanes of little cars driving up and down (the kid's lane stays clear), the far sidewalk with an ice
+  cream truck. Each lane's multiplier is painted at its top. **GO** starts (the kid steps up to the curb),
+  **STEP** hops one lane, **CASH OUT** (the STEP button's hover: "STEP · LANE 4 x1.72 · 82% SAFE").
+- Bonk chance by lane: 10, 12, 15, 18, 20, 25, 30, 35%; after k lanes x0.95 / (the chance of getting there):
+  x1.05, 1.20, 1.41, 1.72, 2.15, 2.87, 4.10, 6.30. A bonk: a car zooms in, BONK!, a poof, the kid spins up and
+  lies down with stars round his head (nobody's hurt). The far curb cashes out for you.
+  RTP measured: **94.6%** (`casino_cross`).
+
 ### Parked (not in the plan)
 - **A coin pusher**: great physics, but it's dozens of coin bodies with a big network cost; if wanted, use the pachinko 2D-sim
   approach. Park it until the room proves popular.
@@ -511,7 +598,15 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |                                                          POKER back room S |
  |  Uncle Rick  [STAIRS up to the yard / cellar doors]       (M5)             |
  |  (as built: BIG SPIN on the west wall south of the slots, SW corner)       |
- +-----------------------------------------------------------------------------+
+ +---------------------------------+ ARCHWAY "THE REC ROOM" +----------------+
+                                   |                                          |
+                                   |  HI-LO                  TREEHOUSE CLIMB  |
+                                   |                                          |
+                                   |  KENO                 CROSS THE STREET   |
+                                   |                                          |
+                                   |     ( 4 stations )   BALLOON POP         |
+                                   +------------------------------------------+
+   THE REC ROOM (as built 2026-11-29): x 2.6..15, z 12.4..28.4, through the archway in the south wall (x 4.5..10).
 ```
 - **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the
   blinking slots on the left. Everything is visible from the door, so there's no confusion about what's in here.
