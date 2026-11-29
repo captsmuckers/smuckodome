@@ -358,6 +358,10 @@ func _expect_spot(p, to: Vector3) -> void:
 	var m = game.mode
 	var pos: Vector3 = p.global_position
 	var near := func(a: Vector3, r: float) -> bool: return Vector2(pos.x - a.x, pos.z - a.z).length() < r
+	if Net.lab.begins_with("unstuck_paintball_"):
+		_m["map"] = m.map_id
+		_check(near.call(m.map.bases[m.team_of(p.peer_id)], m.map.base_r + 3.5), "at your own base (%s)" % m.map_id)
+		return
 	match Net.lab:
 		"unstuck_lobby":
 			_check(not m.casino.is_inside(p) and near.call(to, 2.0), "in the yard at the unstuck spot")

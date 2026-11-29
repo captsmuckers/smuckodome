@@ -90,8 +90,13 @@ var _hand_on := false
 var vehicle = null
 ## Movement modifiers a mode can set on the server (the casino's drunk buzz; reusable for "dizzy",
 ## "slippery"...): {"sway": 0..0.35 stick wander, "lag": 0..0.2 s input delay, "grip": accel x,
-## "upright": self-righting x, "turn": yaw x, "jitter": degrees of aim noise}. Empty = normal.
+## "upright": self-righting x, "turn": yaw x, "jitter": degrees of aim noise, "speed": walk speed x}. Empty = normal.
 var mods := {}
+## A mode can set these on the server: buttons (input "b" bits) this script ignores, so the mode can use
+## them itself (paintball: grab fires, slap aims, so no grabbing or slapping while your marker is out),
+## and face_aim = turn to face where the camera aims even with empty hands (a shooter stance).
+var button_mask := -1
+var face_aim := false
 var _mod_buf: Array = []
 var _mod_t := 0.0
 var prev_buttons := 0
@@ -199,7 +204,7 @@ func _physics_process(dt: float) -> void:
 func _server_step(dt: float) -> void:
 	var inp: Dictionary = game.inputs.get(peer_id, {})
 	var m: Vector2 = inp.get("m", Vector2.ZERO)
-	var b: int = inp.get("b", 0)
+	var b: int = int(inp.get("b", 0)) & button_mask
 	if inp.has("a"):
 		aim = inp["a"]
 		var af := Vector3(aim.x, 0, aim.z)
@@ -215,7 +220,7 @@ func _server_step(dt: float) -> void:
 		if o.is_finite() and o.distance_to(global_position) <= CAM_ORIGIN_MAX:
 			cam_o = o
 			has_cam = true
-	var pressed := _edges(inp, b)
+	var pressed := _edges(inp, b) & button_mask
 	prev_buttons = b
 	var mv := Vector3(m.x, 0, m.y)
 	if not mods.is_empty():
@@ -261,7 +266,7 @@ func _server_step(dt: float) -> void:
 			to.y = 0.0
 			if to.length() > 0.1:
 				facing = to.normalized()
-		elif grab_target != null and is_instance_valid(grab_target) and inp.has("a"):
+		elif (face_aim or (grab_target != null and is_instance_valid(grab_target))) and inp.has("a"):
 			facing = aim_flat   # carrying: face where you aim, walk any direction
 		elif mv.length_squared() > 0.01:
 			facing = mv.normalized()
@@ -271,7 +276,7 @@ func _server_step(dt: float) -> void:
 		if fwd.length_squared() > 0.01:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
 			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5 * float(mods.get("turn", 1.0))), av.z)
-		var spd := SPEED * (0.7 if grab_target else 1.0)
+		var spd := SPEED * (0.7 if grab_target else 1.0) * float(mods.get("speed", 1.0))
 		if (b & 16) and grab_target == null and ground != null:
 			spd *= SPRINT
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)

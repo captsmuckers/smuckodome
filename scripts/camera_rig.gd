@@ -31,6 +31,14 @@ var _was_captured := false
 var watch_peer := 0       # spectators: follow this peer's body instead of your own (scripts/spectator.gd)
 var extra_roll := 0.0     # radians, and degrees of FOV: small screen effects (casino drunk vision, capped there)
 var extra_fov := 0.0
+## Shooter view, set each frame by a mode on the client (paintball): shoulder = over-the-shoulder offset
+## (metres right, up) of the pivot, zoom = aim down sights 0..1 (narrower FOV, shorter arm, slower look).
+## The rig eases toward them and keeps the shoulder offset out of walls. reset_for() clears both.
+var shoulder := Vector2.ZERO
+var zoom := 0.0
+var zoom_fov := 0.68       # FOV multiplier at zoom 1 (a mode can set it per weapon)
+var _sh := Vector2.ZERO
+var _zm := 0.0
 
 
 func _ready() -> void:
@@ -67,6 +75,11 @@ func reset_for(mode) -> void:
 		cam.current = true
 	extra_roll = 0.0
 	extra_fov = 0.0
+	shoulder = Vector2.ZERO
+	zoom = 0.0
+	zoom_fov = 0.68
+	_sh = Vector2.ZERO
+	_zm = 0.0
 	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
 	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0
 	yaw = float(mode.get("cam_yaw")) if mode.get("cam_yaw") != null else 0.0
@@ -81,7 +94,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		# The first moment after the cursor gets captured brings one big fake jump: ignore it.
 		if _t - _captured_at < 0.25:
 			return
-		var rel: Vector2 = e.relative.limit_length(120.0)
+		var rel: Vector2 = e.relative.limit_length(120.0) * lerpf(1.0, zoom_fov, _zm)
 		yaw -= deg_to_rad(rel.x * sens)
 		pitch = clampf(pitch - rel.y * sens * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
 		_last_look = _t
@@ -139,8 +152,24 @@ func _process(dt: float) -> void:
 	if close_cam.current:
 		cam.current = true
 	rotation = Vector3(deg_to_rad(pitch), yaw, extra_roll)
-	cam.fov = 62.0 + extra_fov
-	arm.spring_length = dist * lerpf(1.0, UP_SHORTEN, _up())
+	var ease := 1.0 - exp(-14.0 * dt)
+	_zm = lerpf(_zm, clampf(zoom, 0.0, 1.0), ease)
+	_sh = _sh.lerp(shoulder, ease)
+	if _sh.length() > 0.01:
+		# Over the shoulder: slide the pivot right/up, but never through a wall beside you.
+		var side: Vector3 = global_basis.x * _sh.x + Vector3.UP * _sh.y
+		var room := _sh.length()
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + side.normalized() * (room + 0.3))
+		q.exclude = excl
+		q.collision_mask = 1
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			room = maxf(0.0, global_position.distance_to(hit["position"]) - 0.3)
+		arm.position = global_basis.inverse() * side.normalized() * minf(room, _sh.length())
+	else:
+		arm.position = Vector3.ZERO
+	cam.fov = (62.0 + extra_fov) * lerpf(1.0, zoom_fov, _zm)
+	arm.spring_length = dist * lerpf(1.0, UP_SHORTEN, _up()) * lerpf(1.0, 0.72, _zm)
 
 
 ## 0 at level or below, 1 looking up at PITCH_MAX.
