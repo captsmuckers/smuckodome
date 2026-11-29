@@ -8,9 +8,9 @@ extends "res://scripts/modes/mode.gd"
 ##
 ## Everything is a pad + interact (no build menus, very little precise placing):
 ##   TOY STORE pads (pick your tree; later RE-TOOL to another for $15 a tier, keeping the tier), UPGRADE / SEND pads on your factory plot, TOWER plots,
-##   REINFORCE / WHISTLE / BELL pads (team pot). Broken walls fall off; carry one back to any gap
-##   in your clubhouse and it snaps in by itself.
-## Money: allowance every 10 s, 60% to your wallet, 40% to the team pot. Sends cost money now and
+##   REINFORCE / WHISTLE / BELL / SPLIT THE POT / TOY ARMOR / VITAMINS / MERCS pads (team pot). Broken walls
+##   fall off; carry one back to any gap in your clubhouse and it snaps in by itself.
+## Money: allowance every 10 s, 70% to your wallet, 30% to the team pot. Sends cost money now and
 ## raise your allowance for the rest of the match. Broken toys and knocked-out kids drop batteries.
 ## Bots fill every empty slot (real player bodies with fake inputs, peer ids < 0). They are weaker,
 ## build slowly, wander the lanes and never steal. A joining player takes over a bot's slot.
