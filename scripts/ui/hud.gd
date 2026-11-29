@@ -617,7 +617,8 @@ func set_hud(h: Dictionary) -> void:
 	_endvote_on = bool(h.get("endvote", false))
 	if h.has("votes"):
 		var ls: Array = h.get("lines", [])
-		_vote.show_votes(h.votes, (ls[1] if ls.size() > 1 else "") + ("   " + str(h.center) if str(h.get("center", "")) != "" else ""))
+		var vs := str(h.get("voted", ls[1] if ls.size() > 1 else ""))
+		_vote.show_votes(h.votes, vs + ("   " + str(h.center) if str(h.get("center", "")) != "" else ""))
 	elif _vote.visible:
 		close_vote()
 	if h.has("intro"):
@@ -635,9 +636,50 @@ func set_hud(h: Dictionary) -> void:
 	_title.text = h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
+	_set_corner(str(h.get("chips", "")), bool(h.get("host_tag", false)) and Net.i_am_host())
 	_lines.text = _fill("\n".join(PackedStringArray(h.get("lines", []))))
 	_center.text = _fill(str(h.get("center", "")))
 	_set_bars(h.get("bars", []))
+
+
+## The top-left chip row (HUD key "chips", same look as the prompt chips; the lobby: "[V] vote · 0/1 voted"),
+## with a small HOST tag after it when `host`. The "lines" text moves down under it.
+var _corner: PanelContainer = null
+var _corner_key := "-"
+
+
+func _set_corner(text: String, host: bool) -> void:
+	var key := text + ("|host" if host else "")
+	if key == _corner_key:
+		return
+	_corner_key = key
+	if _corner == null:
+		_corner = PanelContainer.new()
+		_corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_corner.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.72), 12, 0, 0), 10, 4))
+		_corner.position = Vector2(14, 12)
+		add_child(_corner)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 14)
+		_corner.add_child(row)
+	_corner.visible = text.strip_edges() != ""
+	var r: HBoxContainer = _corner.get_child(0)
+	fill_chips(r, fill_prompt(text), 17)
+	if host:
+		var tag := PanelContainer.new()
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag.add_theme_stylebox_override("panel", UI._pad(UI.box(UI.YELLOW, 6, 0, 0), 7, 1))
+		var l := Label.new()
+		l.text = "HOST"
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_font_override("font", UI.bold())
+		l.add_theme_color_override("font_color", UI.INK)
+		tag.add_child(l)
+		r.add_child(tag)
+	_corner.reset_size()
+	_lines.offset_top = 12 + (40 if _corner.visible else 0)
 
 
 ## Two bars flanking the timer, for team modes: [{"text", "v" (0..1), "c" (Color)}, {...}].
@@ -732,6 +774,8 @@ func _process(dt: float) -> void:
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
+	if _corner != null:
+		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game.
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
 	if tab and not _intro.visible and not _intro_from_server:
