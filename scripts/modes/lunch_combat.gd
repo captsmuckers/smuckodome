@@ -25,7 +25,7 @@ const SELL_BACK := 0.5
 ## Signature moves, by toy box tree. cd / power per rank (1-3).
 const SIG := [
 	{"name": "SHOULDER BASH", "key": "bash", "cd": [12.0, 10.0, 8.0], "pow": [25.0, 35.0, 45.0],
-		"desc": "Dash forward: the first enemy kid gets knocked down, toys in the way get smashed."},
+		"desc": "Dash forward: the first enemy kid gets knocked down, toys in the way get smashed, and so does a wall."},
 	{"name": "GROUP HUG", "key": "hug", "cd": [16.0, 14.0, 12.0], "pow": [30.0, 45.0, 60.0],
 		"desc": "Heal every teammate and your team's toys around you (4.5 m)."},
 	{"name": "SODA GEYSER", "key": "geyser", "cd": [12.0, 10.5, 9.0], "pow": [15.0, 22.0, 30.0],
@@ -34,7 +34,10 @@ const SIG := [
 		"desc": "A glue puddle 4 m ahead: enemies in it crawl and take damage for 5 s."},
 ]
 const FLOP := {"name": "BELLY FLOP", "cd": [9.0, 8.0, 7.0], "toy": [20.0, 30.0, 40.0], "kid": [10.0, 15.0, 20.0], "r": 2.8,
-	"desc": "Slam the ground: toys and kids around you (2.8 m) get hurt and knocked back."}
+	"desc": "Slam the ground: toys and kids around you (2.8 m) get hurt and knocked back; walls and towers too."}
+const FLOP_BLDG := 0.6      # belly flop vs walls / towers: x its toy damage
+const BASH_BLDG := 1.0      # shoulder bash vs the first wall / tower ahead: x its power
+const BOT_BLDG := 0.75      # bots' abilities do less to buildings (bots stay weaker than people)
 
 ## The SNACK SHACK. cat: 0 weapons (change your slap), 1 gear (you), 2 extras.
 const ITEMS := [
@@ -244,6 +247,7 @@ func cast_q(p) -> bool:
 					e.knock(1.0)
 				else:
 					m._deal(e, pw * 1.2, t, pid, pos, {})
+			m.hit_buildings(t, pos, fwd, 4.0, 40.0, pw * BASH_BLDG * (BOT_BLDG if pid < 0 else 1.0), 1)
 			m.game.fx("poof", pos + fwd * 1.5, 1.2)
 		1:   # GROUP HUG
 			for q in m.players():
@@ -294,6 +298,7 @@ func cast_e(p) -> bool:
 		else:
 			e.apply_central_impulse((push.normalized() * 3.0 + Vector3.UP * 1.5) * minf(e.mass, 30.0))
 			m._deal(e, float(FLOP.toy[r]) * lvm, t, pid, pos, {})
+	m.hit_buildings(t, pos, Vector3.FORWARD, float(FLOP.r), 180.0, float(FLOP.toy[r]) * lvm * FLOP_BLDG * (BOT_BLDG if pid < 0 else 1.0), 99)
 	p.apply_central_impulse(Vector3.UP * 3.0 * p.mass)
 	m.game.fx("boom", pos, 1.0)
 	return true
@@ -431,12 +436,24 @@ func bot_buttons(p, s: Dictionary, br: Dictionary, dt: float) -> int:
 	var t: int = m.teams.get(pid, 0)
 	var pos: Vector3 = p.global_position
 	var near := _enemies_in_cone(t, pos, Vector3.FORWARD, float(FLOP.r), 180.0)
+	var fwd: Vector3 = Vector3(p.facing.x, 0, p.facing.z).normalized()
+	# At an enemy wall (the mode's push plan set br.wall): flop it, and bash it with a BLOCKS box.
+	var wall: Vector3 = br.get("wall", Vector3.INF)
+	if wall != Vector3.INF and br.get("do", "") == "push":
+		var wd := Vector2(wall.x - pos.x, wall.z - pos.z).length()
+		if float(d.cde) <= 0.0 and float(d.en) >= E_COST and wd < float(FLOP.r) - 0.6:
+			cast_e(p)
+			return 0
+		if tree_of(pid) == 0 and float(d.cdq) <= 0.0 and float(d.en) >= Q_COST and wd < 3.5 and wd > 0.8:
+			var to := Vector3(wall.x - pos.x, 0, wall.z - pos.z).normalized()
+			if fwd.dot(to) > 0.8:
+				cast_q(p)
+				return 0
 	if float(d.cde) <= 0.0 and float(d.en) >= E_COST and near.size() >= 3 and m.pad_at(p, t).is_empty() and not m.on_shop(p, t):
 		cast_e(p)
 		return 0
 	if float(d.cdq) > 0.0 or float(d.en) < Q_COST:
 		return 0
-	var fwd: Vector3 = Vector3(p.facing.x, 0, p.facing.z).normalized()
 	match tree_of(pid):
 		0:
 			var ahead := _enemies_in_cone(t, pos, fwd, 4.0, 35.0)

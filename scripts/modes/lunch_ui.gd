@@ -25,6 +25,7 @@ const TOY_H := 0.007
 const INC_NAMES := ["allowance", "battery", "split the pot"]
 const MAP := Rect2(-55, -21, 110, 36)       # world x / z shown on the minimap
 const MAP_SIZE := Vector2(330, 112)
+const PROMPT_W := 560.0     # the prompt pill wraps past this
 
 var m            # the mode (lunch_wars.gd)
 var game
@@ -43,13 +44,13 @@ var _portrait: Panel
 var _port_lbl: Label
 var _lv_lbl: Label
 var _xp_fill: Panel
-var _abil: Array = []             # [[panel, glyph label, key label, cd overlay, cd label, plus, pips]]
+var _abil: Array = []             # [[panel, name label, key label, cd overlay, cd label, plus, pips, picture]]
 var _lvup: Label
 var _hp_fill: Panel
 var _hp_lbl: Label
 var _en_fill: Panel
 var _en_lbl: Label
-var _slots: Array = []            # [[panel, label]]
+var _slots: Array = []            # [[panel, picture]]
 var _wal_lbl: Label
 var _inc_lbl: Label
 var _nap_lbl: Label
@@ -75,13 +76,21 @@ var _shop_foot: Label
 var _tip: PanelContainer
 var _tip_head: Label
 var _tip_body: Label
+var _tip_icon: TextureRect
+var _tip_cat: Label
 
 var stand_lbl := {}
+var _grp: PanelContainer          # the bottom group's panel
+var _prompt_pill: PanelContainer
+var _map_panel: PanelContainer
+var _lbl_t := 0.0
+var _rects: Array = []            # screen rects of the HUD panels shown right now (canvas units)
 
 
 func setup(mode) -> void:
 	m = mode
 	game = mode.game
+	process_priority = 50   # after the players' own _process: we get the last word on their name tags
 	_build_ui()
 
 
@@ -166,6 +175,33 @@ func _anchor(c: Control, l: float, t: float, r: float, b: float, ol: float, ot: 
 	c.offset_bottom = ob
 
 
+## Item / ability pictures (ui/lunch/<key>.png, drawn by tools/gen_lunch_icons.py).
+var _icons := {}
+
+
+func icon(key: String) -> Texture2D:
+	if not _icons.has(key):
+		var path := "res://ui/lunch/%s.png" % key
+		_icons[key] = load(path) if ResourceLoader.exists(path) else null
+	return _icons[key]
+
+
+func _tex(parent: Node, size: Vector2, inset := 0.0) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.custom_minimum_size = size
+	parent.add_child(tr)
+	if inset > 0.0:
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = inset
+		tr.offset_top = inset
+		tr.offset_right = -inset
+		tr.offset_bottom = -inset
+	return tr
+
+
 func _center_lbl(l: Label) -> void:
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -235,12 +271,23 @@ func _build_side() -> void:
 ## The SNACK SHACK: item rows by category (icon, name, one-line stat, price), the picked one lit,
 ## the ones you can't afford dimmed with a red price, owned ones marked. A tooltip card to its left.
 func _build_shop() -> void:
+	# The tooltip card and the list sit in one row from the right edge, so the list never runs off screen.
+	var sr := HBoxContainer.new()
+	_anchor(sr, 1, 0, 1, 0, -12, 142, -12, 142)
+	sr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	sr.alignment = BoxContainer.ALIGNMENT_END
+	sr.add_theme_constant_override("separation", 10)
+	sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(sr)
+	_tip = PanelContainer.new()
+	_tip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	sr.add_child(_tip)
 	_shop = PanelContainer.new()
-	_anchor(_shop, 1, 0, 1, 0, -352, 142, -12, 142)
+	_shop.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_shop.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1.0, 0.45, 0.55, 0.9), 3, 14, 10, 8))
 	_shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shop.visible = false
-	_ui.add_child(_shop)
+	sr.add_child(_shop)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	_shop.add_child(v)
@@ -257,11 +304,9 @@ func _build_shop() -> void:
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 8)
 		rp.add_child(rh)
-		var ic := _box(rh, Vector2(26, 26), it.c, Color(0, 0, 0, 0.7), 2, 7)
+		var ic := _tex(rh, Vector2(32, 32))
+		ic.texture = icon(it.key)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var il := _lbl(ic, 13, Color(0.1, 0.08, 0.15), true, 0)
-		il.text = str(it.name).left(1)
-		_center_lbl(il)
 		var nv := VBoxContainer.new()
 		nv.add_theme_constant_override("separation", -3)
 		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -270,6 +315,9 @@ func _build_shop() -> void:
 		nm.text = it.name
 		var st := _lbl(nv, 11, Color(0.75, 1.0, 0.75), false, 3)
 		st.text = it.stat
+		st.clip_text = true      # (the tooltip card has the whole line; keeps the list narrow at 720p)
+		st.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.custom_minimum_size.x = 196
 		var pr := _lbl(rh, 16, GOLD, true, 4)
 		pr.custom_minimum_size.x = 64
 		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -277,15 +325,21 @@ func _build_shop() -> void:
 	_shop_foot = _lbl(v, 12, Color(1, 1, 1, 0.8), false, 4)
 	_shop_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_foot.custom_minimum_size.x = 300
-	_tip = PanelContainer.new()
-	_anchor(_tip, 1, 0, 1, 0, -620, 142, -362, 142)
 	_tip.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.05, 0.1, 0.94), Color(1, 0.85, 0.3, 0.8), 2, 10, 12, 8))
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip.visible = false
-	_ui.add_child(_tip)
 	var tv := VBoxContainer.new()
 	_tip.add_child(tv)
-	_tip_head = _lbl(tv, 17, GOLD, true, 5)
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 10)
+	tv.add_child(th)
+	_tip_icon = _tex(th, Vector2(56, 56))
+	var thv := VBoxContainer.new()
+	thv.alignment = BoxContainer.ALIGNMENT_CENTER
+	thv.add_theme_constant_override("separation", -2)
+	th.add_child(thv)
+	_tip_head = _lbl(thv, 17, GOLD, true, 5)
+	_tip_cat = _lbl(thv, 12, Color(1, 1, 1, 0.6), true, 3)
 	_tip_body = _lbl(tv, 14, Color(1, 1, 1, 0.92), false, 4)
 	_tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_body.custom_minimum_size.x = 230
@@ -294,30 +348,37 @@ func _build_shop() -> void:
 func _build_bottom() -> void:
 	# The income feed and the prompt pill sit above the bottom group.
 	_feed = VBoxContainer.new()
-	_anchor(_feed, 0.5, 1, 0.5, 1, -580, -276, -330, -200)
+	_anchor(_feed, 0.5, 1, 0.5, 1, -580, -290, -330, -214)
 	_feed.alignment = BoxContainer.ALIGNMENT_END
 	_feed.add_theme_constant_override("separation", 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_feed)
 	for k in 4:
 		_lbl(_feed, 15, MONEY_GREEN, true, 5)
-	var pr := CenterContainer.new()
-	_anchor(pr, 0, 1, 1, 1, 0, -200, 0, -166)
-	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(pr)
-	var pp := _panel(pr, PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 4)
-	_prompt_lbl = _lbl(pp, 18, Color(1, 0.96, 0.75), true, 0)
-	_prompt_box = pr
-	_lvup = _lbl(_ui, 16, GOLD, true, 6)
-	_anchor(_lvup, 0.5, 1, 0.5, 1, -220, -228, 280, -204)
+	# The level-up line and the prompt pill stack up from the bottom group; a long prompt wraps (at 720p
+	# it used to run under the team pot card).
+	var st := VBoxContainer.new()
+	_anchor(st, 0.5, 1, 0.5, 1, -PROMPT_W * 0.5 - 20, -330, PROMPT_W * 0.5 + 20, -182)
+	st.alignment = BoxContainer.ALIGNMENT_END
+	st.add_theme_constant_override("separation", 4)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(st)
+	_lvup = _lbl(st, 16, GOLD, true, 6)
 	_lvup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pp := _panel(st, PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 4)
+	pp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_prompt_pill = pp
+	_prompt_lbl = _lbl(pp, 18, Color(1, 0.96, 0.75), true, 0)
+	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_box = pp
 	# The group: portrait | abilities + bars | items + money.
 	var cc := CenterContainer.new()
-	_anchor(cc, 0, 1, 1, 1, 0, -164, 0, -6)
+	_anchor(cc, 0, 1, 1, 1, 0, -178, 0, -6)
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(cc)
 	_hud = cc
 	var grp := _panel(cc, PANEL_BG, Color(1, 1, 1, 0.22), 2, 18, 12, 8)
+	_grp = grp
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	grp.add_child(row)
@@ -347,33 +408,42 @@ func _build_bottom() -> void:
 	ar.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_child(ar)
 	for k in 3:
+		# A square picture card (LoL-style): the key cap on its bottom edge, the cooldown sweep and seconds
+		# over the picture, the name and rank pips under it, a "+" bar over it when a point can go there.
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 1)
 		ar.add_child(col)
-		var plus := _box(col, Vector2(92, 14), Color(1, 0.85, 0.25), Color(0.4, 0.3, 0.05), 2, 6)
-		var pl := _lbl(plus, 13, Color(0.25, 0.15, 0.0), true, 0)
+		var plus := _box(col, Vector2(84, 12), Color(1, 0.85, 0.25), Color(0.4, 0.3, 0.05), 2, 6)
+		var pl := _lbl(plus, 12, Color(0.25, 0.15, 0.0), true, 0)
 		pl.text = "+"
 		_center_lbl(pl)
-		var ap := _box(col, Vector2(92, 56), Color(0.2, 0.18, 0.3), Color(1, 1, 1, 0.35), 2, 10)
+		var cw := CenterContainer.new()
+		cw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(cw)
+		var ap := _box(cw, Vector2(64, 64), Color(0.2, 0.18, 0.3), Color(1, 1, 1, 0.35), 3, 12)
 		ap.mouse_filter = Control.MOUSE_FILTER_PASS
-		ap.clip_contents = true
-		var gl := _lbl(ap, 13, Color.WHITE, true, 5)
-		_center_lbl(gl)
-		gl.offset_top = 14
+		var ic := _tex(ap, Vector2.ZERO, 3.0)
 		var ov := Panel.new()
 		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ov.add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0.62), Color(0, 0, 0, 0), 0, 8, 0, 0))
-		_anchor(ov, 0, 1, 1, 1, 0, 0, 0, 0)
+		ov.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.02, 0.08, 0.66), Color(0, 0, 0, 0), 0, 9, 0, 0))
+		_anchor(ov, 0, 1, 1, 1, 3, 0, -3, -3)
 		ap.add_child(ov)
-		var cdl := _lbl(ap, 26, Color.WHITE, true, 7)
+		var cdl := _lbl(ap, 28, Color.WHITE, true, 8)
 		_center_lbl(cdl)
-		var kc := _box(ap, Vector2(30, 16), Color(0.95, 0.93, 0.85), Color(0.2, 0.18, 0.25), 2, 5)
-		_anchor(kc, 0.5, 0, 0.5, 0, -15, 2, 15, 18)
+		var kc := _box(ap, Vector2(34, 17), Color(0.95, 0.93, 0.85), Color(0.2, 0.18, 0.25), 2, 5)
+		_anchor(kc, 0.5, 1, 0.5, 1, -17, -9, 17, 8)
 		var kl := _lbl(kc, 11, Color(0.15, 0.12, 0.22), true, 0)
 		_center_lbl(kl)
-		var pips := _lbl(col, 11, GOLD, true, 3)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 7)
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(gap)
+		var gl := _lbl(col, 11, Color(1, 1, 1, 0.92), true, 4)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gl.custom_minimum_size.x = 84
+		var pips := _lbl(col, 10, GOLD, true, 3)
 		pips.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_abil.append([ap, gl, kl, ov, cdl, plus, pips])
+		_abil.append([ap, gl, kl, ov, cdl, plus, pips, ic])
 	var hm := _meter(mid, 20, Color(0, 0, 0, 0.5))
 	_hp_fill = hm[1]
 	_hp_lbl = hm[2]
@@ -392,10 +462,9 @@ func _build_bottom() -> void:
 	ig.add_theme_constant_override("v_separation", 4)
 	rv.add_child(ig)
 	for k in C.SLOTS:
-		var sp := _box(ig, Vector2(40, 40), Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.18), 2, 7)
+		var sp := _box(ig, Vector2(44, 44), Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.18), 2, 8)
 		sp.mouse_filter = Control.MOUSE_FILTER_PASS
-		var sl := _lbl(sp, 14, Color(0.1, 0.08, 0.15), true, 0)
-		_center_lbl(sl)
+		var sl := _tex(sp, Vector2.ZERO, 1.0)
 		_slots.append([sp, sl])
 	var mp := _panel(rv, Color(0, 0, 0, 0.35), Color(1, 0.85, 0.3, 0.7), 2, 10, 8, 0)
 	var mv := VBoxContainer.new()
@@ -449,6 +518,7 @@ func _build_corner() -> void:
 		_center_lbl(nap)
 		mc.set_meta("w", [cir, il, ll, hm[1], nap])
 	var mp := _panel(v, Color(0.08, 0.07, 0.12, 0.9), Color(1, 1, 1, 0.3), 2, 10, 4, 4)
+	_map_panel = mp
 	_map = Control.new()
 	_map.custom_minimum_size = MAP_SIZE
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -480,6 +550,7 @@ func _process(dt: float) -> void:
 	_toy_bars_tick()
 	var me = game.players_by_peer.get(multiplayer.get_unique_id())
 	_ui_tick(dt, me)
+	_labels_tick(dt, me)
 
 
 func _kpack(pid: int) -> PackedByteArray:
@@ -634,7 +705,11 @@ func _ui_tick(dt: float, me) -> void:
 		_ui_vis(vis)
 	if not vis:
 		return
-	_prompt_lbl.text = h._prompt.text
+	if _prompt_lbl.text != h._prompt.text:
+		_prompt_lbl.text = h._prompt.text
+		var w: float = _prompt_lbl.get_theme_font("font").get_string_size(h._prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > PROMPT_W else TextServer.AUTOWRAP_OFF
+		_prompt_lbl.custom_minimum_size.x = PROMPT_W if w > PROMPT_W else 0.0
 	_prompt_box.visible = h._prompt.text != ""
 	_ui_t -= dt
 	if _ui_t > 0.0:
@@ -720,13 +795,15 @@ func _bottom(me, t: int, mine: Array, kp: PackedByteArray) -> void:
 	var hud = game.hud
 	var rows := [
 		["SLAP", hud.key_of("slap"), 0, 1.0, 0, 0, "SLAP: your basic hit (%d damage; more with levels and weapons)." % int(14 * (1.0 + C.DMG_PER_LV * (lv - 1)))],
-		[str(sg.name).replace(" ", "\n"), hud.key_of("rotate"), int(kp[4]) if ok else 0, float(sg.cd[rq - 1]), rq, int(C.Q_COST), "%s (rank %d): %s %d energy, %d s cooldown." % [sg.name, rq, sg.desc, int(C.Q_COST), int(sg.cd[rq - 1])]],
-		["BELLY\nFLOP", hud.key_of("use"), int(kp[5]) if ok else 0, float(C.FLOP.cd[re - 1]), re, int(C.E_COST), "BELLY FLOP (rank %d): %s %d energy, %d s cooldown." % [re, C.FLOP.desc, int(C.E_COST), int(C.FLOP.cd[re - 1])]],
+		[str(sg.name), hud.key_of("rotate"), int(kp[4]) if ok else 0, float(sg.cd[rq - 1]), rq, int(C.Q_COST), "%s (rank %d): %s %d energy, %d s cooldown." % [sg.name, rq, sg.desc, int(C.Q_COST), int(sg.cd[rq - 1])]],
+		["BELLY FLOP", hud.key_of("use"), int(kp[5]) if ok else 0, float(C.FLOP.cd[re - 1]), re, int(C.E_COST), "BELLY FLOP (rank %d): %s %d energy, %d s cooldown." % [re, C.FLOP.desc, int(C.E_COST), int(C.FLOP.cd[re - 1])]],
 	]
+	var keys := ["slap", str(sg.key), "flop"]
 	for k in 3:
 		var a: Array = _abil[k]
 		var r: Array = rows[k]
 		a[1].text = r[0]
+		(a[7] as TextureRect).texture = icon(keys[k])
 		a[2].text = _cap(str(r[1]))
 		(a[0] as Control).tooltip_text = r[6]
 		var cd: int = r[2]
@@ -736,7 +813,8 @@ func _bottom(me, t: int, mine: Array, kp: PackedByteArray) -> void:
 		a[4].text = str(cd) if cd > 0 else ""
 		var low: bool = k > 0 and en < int(r[5]) and cd <= 0
 		var bc: Color = team_c.lightened(0.25) if k == 1 else (Color(1, 0.6, 0.3) if k == 2 else Color(0.75, 0.75, 0.85))
-		(a[0] as Panel).add_theme_stylebox_override("panel", _sb(bc.darkened(0.55) if not low else Color(0.15, 0.2, 0.35), bc if cd <= 0 and not low else Color(1, 1, 1, 0.2), 3, 10, 0, 0))
+		(a[0] as Panel).add_theme_stylebox_override("panel", _sb(bc.darkened(0.55) if not low else Color(0.15, 0.2, 0.35), bc if cd <= 0 and not low else Color(1, 1, 1, 0.2), 3, 12, 0, 0))
+		(a[7] as TextureRect).modulate = Color(0.55, 0.65, 1.0, 0.8) if low else Color.WHITE
 		(a[5] as Control).modulate.a = 1.0 if k > 0 and pts > 0 and int(r[4]) < 3 else 0.0
 		a[6].text = "" if k == 0 else "●".repeat(int(r[4])) + "○".repeat(3 - int(r[4]))
 	if pts > 0:
@@ -750,12 +828,12 @@ func _bottom(me, t: int, mine: Array, kp: PackedByteArray) -> void:
 		var sl: Array = _slots[k]
 		if k < items.size() and items[k] < C.ITEMS.size():
 			var it: Dictionary = C.ITEMS[items[k]]
-			(sl[0] as Panel).add_theme_stylebox_override("panel", _sb(it.c, Color(0, 0, 0, 0.7), 2, 7, 0, 0))
-			sl[1].text = str(it.name).left(2)
+			(sl[0] as Panel).add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), 0, 8, 0, 0))
+			(sl[1] as TextureRect).texture = icon(it.key)
 			(sl[0] as Control).tooltip_text = "%s: %s" % [it.name, it.stat]
 		else:
-			(sl[0] as Panel).add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.18), 2, 7, 0, 0))
-			sl[1].text = ""
+			(sl[0] as Panel).add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.18), 2, 8, 0, 0))
+			(sl[1] as TextureRect).texture = null
 			(sl[0] as Control).tooltip_text = "Empty slot: buy items at the SNACK SHACK"
 	# Money + income feed.
 	if mine.is_empty():
@@ -897,6 +975,8 @@ func _show_shop(mine: Array, kp: PackedByteArray) -> void:
 	var it2: Dictionary = C.ITEMS[clampi(sel, 0, C.ITEMS.size() - 1)]
 	_tip.visible = true
 	_tip_head.text = "%s   $%d" % [it2.name, it2.cost]
+	_tip_icon.texture = icon(it2.key)
+	_tip_cat.text = C.CATS[int(it2.cat)]
 	var why := ""
 	if owned.has(sel):
 		why = "You have it. %s+%s sells it for $%d." % [hud.key_of("sprint"), hud.key_of("use"), int(it2.cost * C.SELL_BACK)]
@@ -906,7 +986,7 @@ func _show_shop(mine: Array, kp: PackedByteArray) -> void:
 		why = "You need $%d more." % (int(it2.cost) - wallet)
 	else:
 		why = "%s buys it." % hud.key_of("use")
-	_tip_body.text = "%s\n%s.\n\n%s" % [C.CATS[int(it2.cat)], str(it2.stat).left(1).to_upper() + str(it2.stat).substr(1), why]
+	_tip_body.text = "%s.\n\n%s" % [str(it2.stat).left(1).to_upper() + str(it2.stat).substr(1), why]
 
 
 ## info = [title, colour, description, [[key, value], ...], progress (-1 = none), footer]
@@ -944,4 +1024,130 @@ func refresh_stands(texts: Dictionary) -> void:
 			if l.text != txt:
 				l.text = txt
 			if v is Array and v.size() > 1:
-				l.modulate = v[1]
+				l.set_meta("c", v[1])
+
+
+# ------------------------------------------------------------------ world labels: no clutter behind the HUD
+## With the HUD and the shop up, pad names, costs, name tags and status text used to pile up behind the
+## panels. Now:
+##   - a stand's NAME shows only for the few stands nearest your kid (within NAME_NEAR m, fading out over
+##     NAME_FADE m); its COST line only within COST_NEAR m. Walk up to a pad and both are there.
+##   - other kids' name tags (teammates too) only within TAG_NEAR m (the HP bars and minimap still show them).
+##   - anything whose anchor point is under a HUD panel (the bottom group, the shop, the side panel, the
+##     minimap corner, the prompt pill, the clock and wall bars) is hidden.
+## Spectators (no kid) keep the old rule: stand text within 42 m of the camera.
+const NAME_NEAR := 8.0
+const NAME_FADE := 3.0
+const NAMES_MAX := 4
+const COST_NEAR := 4.5
+const COST_FADE := 2.0
+const TAG_NEAR := 14.0
+const RECT_PAD := 14.0
+
+
+func _hud_rects() -> Array:
+	var out: Array = []
+	if _ui == null or not _ui.visible:
+		return out
+	for c in [_grp, _shop, _tip, _side, _prompt_pill, _pot_card, _map_panel]:
+		if c != null and (c as Control).is_visible_in_tree():
+			out.append((c as Control).get_global_rect().grow_individual(RECT_PAD, RECT_PAD + 18.0, RECT_PAD, RECT_PAD))
+	if _mates != null and _mates.is_visible_in_tree():
+		for mc in _mates.get_children():
+			if (mc as Control).visible:
+				out.append((mc as Control).get_global_rect().grow(RECT_PAD))
+	# The clock, the team wall bars and our lines under them.
+	var vw: float = _ui.get_viewport_rect().size.x
+	out.append(Rect2(vw * 0.5 - 345.0, 0.0, 690.0, _phase_lbl.get_global_rect().end.y + 6.0))
+	return out
+
+
+func covered(cam: Camera3D, at: Vector3) -> bool:
+	if _rects.is_empty() or cam.is_position_behind(at):
+		return false
+	var sp := cam.unproject_position(at)
+	for r in _rects:
+		if (r as Rect2).has_point(sp):
+			return true
+	return false
+
+
+func _labels_tick(dt: float, me) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var playing: bool = me != null and is_instance_valid(me) and me.team >= 0
+	var from: Vector3 = me.global_position if playing else cam.global_position
+	# Name tags: player.gd sets them every frame; this runs after it (process_priority) and only hides more.
+	for pid in game.players_by_peer:
+		var p = game.players_by_peer[pid]
+		if not is_instance_valid(p):
+			continue
+		var tag = p.get("_label")
+		if tag == null or not (tag as Label3D).visible:
+			continue
+		if (playing and Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length() > TAG_NEAR) or covered(cam, tag.global_position):
+			tag.visible = false
+	# Our floating HP bars.
+	for pid in _bars:
+		var root: Node3D = _bars[pid].root
+		root.visible = not covered(cam, root.global_position)
+	_lbl_t -= dt
+	if _lbl_t > 0.0:
+		return
+	_lbl_t = 0.1
+	_rects = _hud_rects()
+	for eid in _tbars:
+		var tr: Node3D = _tbars[eid].root
+		tr.visible = not covered(cam, tr.global_position)
+	# Stands: rank by distance from your kid.
+	var near: Array = []
+	for k in stand_lbl:
+		if str(k).begins_with("n:"):
+			continue
+		var cl: Label3D = stand_lbl[k]
+		if cl == null or not is_instance_valid(cl):
+			continue
+		var at: Vector3 = cl.global_position
+		near.append([Vector2(at.x - from.x, at.z - from.z).length() if playing else at.distance_to(from), k])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for i in near.size():
+		var d: float = near[i][0]
+		var k: String = near[i][1]
+		var na := 1.0
+		var ca := 1.0
+		if playing:
+			na = clampf((NAME_NEAR + NAME_FADE - d) / NAME_FADE, 0.0, 1.0) if i < NAMES_MAX else 0.0
+			ca = clampf((COST_NEAR + COST_FADE - d) / COST_FADE, 0.0, 1.0)
+			if i == 0 and d < 1.8 and (_side.visible or _shop.visible):
+				ca = 0.0    # standing on it: the panel says the same thing (and the name sat on your head)
+				na = 0.0
+		else:
+			na = 1.0 if d < 42.0 else 0.0
+			ca = na
+		_fade_lbl(stand_lbl.get("n:" + k), na, cam)
+		_fade_lbl(stand_lbl[k], ca, cam)
+	# Status text on props (wall HP, the lunch box): hidden under a panel.
+	for eid in game.entities:
+		var e = game.entities[eid]
+		if e == null or not is_instance_valid(e):
+			continue
+		var st = e.get("_status")
+		if st != null and is_instance_valid(st):
+			(st as Label3D).visible = not covered(cam, (st as Label3D).global_position)
+
+
+func _fade_lbl(l, a: float, cam: Camera3D) -> void:
+	if l == null or not is_instance_valid(l):
+		return
+	var lb: Label3D = l
+	if lb.visibility_range_end > 0.0:
+		lb.visibility_range_end = 0.0    # (we fade it ourselves now)
+	var show := a > 0.02 and lb.text != "" and not covered(cam, lb.global_position)
+	lb.visible = show
+	if show:
+		var c: Color = lb.get_meta("c", lb.modulate)
+		if not lb.has_meta("c"):
+			lb.set_meta("c", c)
+		lb.modulate = Color(c.r, c.g, c.b, c.a * a)
+		lb.outline_modulate.a = 0.85 * a
