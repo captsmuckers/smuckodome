@@ -79,11 +79,17 @@ var _tip_icon: TextureRect
 var _tip_cat: Label
 
 var stand_lbl := {}
+var _grp: PanelContainer          # the bottom group's panel
+var _prompt_pill: PanelContainer
+var _map_panel: PanelContainer
+var _lbl_t := 0.0
+var _rects: Array = []            # screen rects of the HUD panels shown right now (canvas units)
 
 
 func setup(mode) -> void:
 	m = mode
 	game = mode.game
+	process_priority = 50   # after the players' own _process: we get the last word on their name tags
 	_build_ui()
 
 
@@ -353,6 +359,7 @@ func _build_bottom() -> void:
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(pr)
 	var pp := _panel(pr, PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 4)
+	_prompt_pill = pp
 	_prompt_lbl = _lbl(pp, 18, Color(1, 0.96, 0.75), true, 0)
 	_prompt_box = pr
 	_lvup = _lbl(_ui, 16, GOLD, true, 6)
@@ -365,6 +372,7 @@ func _build_bottom() -> void:
 	_ui.add_child(cc)
 	_hud = cc
 	var grp := _panel(cc, PANEL_BG, Color(1, 1, 1, 0.22), 2, 18, 12, 8)
+	_grp = grp
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	grp.add_child(row)
@@ -504,6 +512,7 @@ func _build_corner() -> void:
 		_center_lbl(nap)
 		mc.set_meta("w", [cir, il, ll, hm[1], nap])
 	var mp := _panel(v, Color(0.08, 0.07, 0.12, 0.9), Color(1, 1, 1, 0.3), 2, 10, 4, 4)
+	_map_panel = mp
 	_map = Control.new()
 	_map.custom_minimum_size = MAP_SIZE
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -535,6 +544,7 @@ func _process(dt: float) -> void:
 	_toy_bars_tick()
 	var me = game.players_by_peer.get(multiplayer.get_unique_id())
 	_ui_tick(dt, me)
+	_labels_tick(dt, me)
 
 
 func _kpack(pid: int) -> PackedByteArray:
@@ -1004,4 +1014,129 @@ func refresh_stands(texts: Dictionary) -> void:
 			if l.text != txt:
 				l.text = txt
 			if v is Array and v.size() > 1:
-				l.modulate = v[1]
+				l.set_meta("c", v[1])
+
+
+# ------------------------------------------------------------------ world labels: no clutter behind the HUD
+## With the HUD and the shop up, pad names, costs, name tags and status text used to pile up behind the
+## panels. Now:
+##   - a stand's NAME shows only for the few stands nearest your kid (within NAME_NEAR m, fading out over
+##     NAME_FADE m); its COST line only within COST_NEAR m. Walk up to a pad and both are there.
+##   - other kids' name tags (teammates too) only within TAG_NEAR m (the HP bars and minimap still show them).
+##   - anything whose anchor point is under a HUD panel (the bottom group, the shop, the side panel, the
+##     minimap corner, the prompt pill, the clock and wall bars) is hidden.
+## Spectators (no kid) keep the old rule: stand text within 42 m of the camera.
+const NAME_NEAR := 8.0
+const NAME_FADE := 3.0
+const NAMES_MAX := 4
+const COST_NEAR := 4.5
+const COST_FADE := 2.0
+const TAG_NEAR := 14.0
+const RECT_PAD := 14.0
+
+
+func _hud_rects() -> Array:
+	var out: Array = []
+	if _ui == null or not _ui.visible:
+		return out
+	for c in [_grp, _shop, _tip, _side, _prompt_pill, _pot_card, _map_panel]:
+		if c != null and (c as Control).is_visible_in_tree():
+			out.append((c as Control).get_global_rect().grow(RECT_PAD))
+	if _mates != null and _mates.is_visible_in_tree():
+		for mc in _mates.get_children():
+			if (mc as Control).visible:
+				out.append((mc as Control).get_global_rect().grow(RECT_PAD))
+	# The clock, the team wall bars and our lines under them.
+	var vw: float = _ui.get_viewport_rect().size.x
+	out.append(Rect2(vw * 0.5 - 345.0, 0.0, 690.0, _phase_lbl.get_global_rect().end.y + 6.0))
+	return out
+
+
+func covered(cam: Camera3D, at: Vector3) -> bool:
+	if _rects.is_empty() or cam.is_position_behind(at):
+		return false
+	var sp := cam.unproject_position(at)
+	for r in _rects:
+		if (r as Rect2).has_point(sp):
+			return true
+	return false
+
+
+func _labels_tick(dt: float, me) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var playing: bool = me != null and is_instance_valid(me) and me.team >= 0
+	var from: Vector3 = me.global_position if playing else cam.global_position
+	# Name tags: player.gd sets them every frame; this runs after it (process_priority) and only hides more.
+	for pid in game.players_by_peer:
+		var p = game.players_by_peer[pid]
+		if not is_instance_valid(p):
+			continue
+		var tag = p.get("_label")
+		if tag == null or not (tag as Label3D).visible:
+			continue
+		if (playing and Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length() > TAG_NEAR) or covered(cam, tag.global_position):
+			tag.visible = false
+	# Our floating HP bars.
+	for pid in _bars:
+		var root: Node3D = _bars[pid].root
+		root.visible = not covered(cam, root.global_position)
+	_lbl_t -= dt
+	if _lbl_t > 0.0:
+		return
+	_lbl_t = 0.1
+	_rects = _hud_rects()
+	for eid in _tbars:
+		var tr: Node3D = _tbars[eid].root
+		tr.visible = not covered(cam, tr.global_position)
+	# Stands: rank by distance from your kid.
+	var near: Array = []
+	for k in stand_lbl:
+		if str(k).begins_with("n:"):
+			continue
+		var cl: Label3D = stand_lbl[k]
+		if cl == null or not is_instance_valid(cl):
+			continue
+		var at: Vector3 = cl.global_position
+		near.append([Vector2(at.x - from.x, at.z - from.z).length() if playing else at.distance_to(from), k])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for i in near.size():
+		var d: float = near[i][0]
+		var k: String = near[i][1]
+		var na := 1.0
+		var ca := 1.0
+		if playing:
+			na = clampf((NAME_NEAR + NAME_FADE - d) / NAME_FADE, 0.0, 1.0) if i < NAMES_MAX else 0.0
+			ca = clampf((COST_NEAR + COST_FADE - d) / COST_FADE, 0.0, 1.0)
+			if i == 0 and d < 1.8 and (_side.visible or _shop.visible):
+				ca = 0.0    # standing on it: the panel says the same thing
+		else:
+			na = 1.0 if d < 42.0 else 0.0
+			ca = na
+		_fade_lbl(stand_lbl.get("n:" + k), na, cam)
+		_fade_lbl(stand_lbl[k], ca, cam)
+	# Status text on props (wall HP, the lunch box): hidden under a panel.
+	for eid in game.entities:
+		var e = game.entities[eid]
+		if e == null or not is_instance_valid(e):
+			continue
+		var st = e.get("_status")
+		if st != null and is_instance_valid(st):
+			(st as Label3D).visible = not covered(cam, (st as Label3D).global_position)
+
+
+func _fade_lbl(l, a: float, cam: Camera3D) -> void:
+	if l == null or not is_instance_valid(l):
+		return
+	var lb: Label3D = l
+	if lb.visibility_range_end > 0.0:
+		lb.visibility_range_end = 0.0    # (we fade it ourselves now)
+	var show := a > 0.02 and lb.text != "" and not covered(cam, lb.global_position)
+	lb.visible = show
+	if show:
+		var c: Color = lb.get_meta("c", lb.modulate)
+		if not lb.has_meta("c"):
+			lb.set_meta("c", c)
+		lb.modulate = Color(c.r, c.g, c.b, c.a * a)
+		lb.outline_modulate.a = 0.85 * a
