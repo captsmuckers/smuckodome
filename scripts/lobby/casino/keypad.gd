@@ -177,6 +177,7 @@ func build_led(parent: Node3D, c: Vector3, up: Vector3, normal: Vector3, w := 0.
 	lim.double_sided = false
 	lim.modulate = Color(0.55, 1.0, 0.65, 0.85)
 	lim.render_priority = 2
+	lim.alpha_cut = Label3D.ALPHA_CUT_DISCARD   # (a blended label's empty quad hid the number under it)
 	lim.transform = xf * Transform3D(lb, Vector3(0, 0.016, -hgt * 0.32))
 	parent.add_child(lim)
 	led = Label3D.new()
@@ -184,6 +185,7 @@ func build_led(parent: Node3D, c: Vector3, up: Vector3, normal: Vector3, w := 0.
 	led.pixel_size = hgt * 0.42 / 64.0
 	led.outline_size = 0
 	led.render_priority = 2
+	led.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	led.double_sided = false
 	led.width = 4000
 	led.transform = xf * Transform3D(lb, Vector3(0, 0.016, hgt * 0.12))

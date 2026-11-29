@@ -215,7 +215,7 @@ func _console(i: int, root: Node3D) -> void:
 	trim.transform = Buttons.face(on_desk(DESK_DEPTH * 0.5, 0.0) - n * 0.012, n, -d)
 	root.add_child(trim)
 	Build.box(root, Vector3(0.4, 0.78, 1.1), Vector3(0.6, 0.39, 0), col.darkened(0.35), Vector3.ZERO, false)
-	Build.box(root, Vector3(0.22, 0.2, 1.1), Vector3(0.5, 0.86, 0), col.darkened(0.35), Vector3.ZERO, false)
+	Build.box(root, Vector3(0.15, 0.18, 1.1), Vector3(0.47, 0.82, 0), col.darkened(0.35), Vector3.ZERO, false)   # (under the desk's high side)
 
 
 # ------------------------------------------------------------------ the maths (pure; labs and clients use it)

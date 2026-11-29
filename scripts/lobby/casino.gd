@@ -15,6 +15,7 @@ const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const Vision = preload("res://scripts/lobby/casino/vision.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const ButtonsScript = preload("res://scripts/lobby/casino/buttons.gd")
+const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -477,6 +478,9 @@ func _smoke_tick(dt: float) -> void:
 			game.inputs[pid] = inp
 		if randf() < 0.06:
 			var near: Array = btn.near(p.global_position)
+			var acts := near.filter(func(k): return not Keypad._IDS.has(str(btn.all[k].bid).get_slice(".", 1 if str(btn.all[k].bid).contains(".") else 0)))
+			if not acts.is_empty() and randf() < 0.6:
+				near = acts   # (mostly the action buttons: SPIN, PLAY, HIT, segments...)
 			if not near.is_empty():
 				var e: Dictionary = btn.all[near[randi() % near.size()]]
 				var r: String = btn.press(pid, e.tid, e.bid)

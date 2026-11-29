@@ -4,6 +4,8 @@ extends "res://scripts/lobby/part.gd"
 ##   casino_cashier the cashier window: buy / cash out, floor, caps, refusals, signed wallet round trip
 ##   casino_door    the cellar doors take you down and the exit brings you back up; 86'd = the doors stay shut
 ##   casino_slots   the slot machines: RTP / hit rate over 400k spins, then 12 real spins (see _casino_slots)
+##   casino_buttons the machine buttons: hover picking, server refusals (range / sight / disabled / rate), the
+##                  keypad, and a Big Spin and a blackjack hand played only with buttons
 ## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
@@ -1717,6 +1719,195 @@ func _casino_bj_show() -> void:
 		B._dirty = true
 
 
+# ------------------------------------------------------------------ casino_buttons (the machine-button framework)
+# The hover ray picks the right button from real camera poses (a machine's vantage, and an orbit camera solved
+# with CameraRig.view) and nothing past reach or behind a wall; the server refuses presses from too far, with
+# no line of sight, on a disabled button (someone else's machine, SPIN mid-spin) and over the rate limit; the
+# keypad types, clears, presets and clamps to MIN / MAX / your chips, mirrors to the client, and an invalid
+# bet doesn't spin; then a whole Big Spin and a whole blackjack hand are played with nothing but button presses.
+
+const CameraRig = preload("res://scripts/camera_rig.gd")
+var _bt := {}
+
+
+func _pick(o: Vector3, dir: Vector3, body: Vector3) -> String:
+	var B = casino.btn
+	var ex: Array = []
+	for p in game.players_by_peer.values():
+		ex.append(p.get_rid())
+	return str(B.pick(get_world_3d().direct_space_state, o, dir, body, ex).get("key", ""))
+
+
+## Yaw / pitch for the orbit camera (CameraRig.view) following `body` so its crosshair ray passes through `at`.
+func _orbit_at(body: Vector3, at: Vector3, arm: float) -> Array:
+	# (the crosshair ray always passes through the rig's pivot, 0.9 m over the body when looking down)
+	var f: Vector3 = (at - (body + Vector3.UP * 0.9)).normalized()
+	return CameraRig.view(body, atan2(-f.x, -f.z), rad_to_deg(asin(f.y)), arm)
+
+
+func _casino_buttons() -> void:
+	var S = casino.tables.slots
+	var Wh = casino.tables.spin
+	var B = casino.tables.blackjack
+	var BT = casino.btn
+	var w: Dictionary = casino.wallet(1)
+	var front := L.slot_pos(1) + Vector3(1.6, 1.0, 0)
+	if at(0.3):
+		w.chips = 1000
+		w.earned = 10
+		mode.respawn(me, front)
+		_bt = {"st": "hover", "t": 0.0}
+		return
+	if t < 0.5:
+		return
+	_bt.t = float(_bt.t) + 1.0 / 60.0
+	var tt := float(_bt.t)
+	match str(_bt.st):
+		"hover":
+			if tt < 0.1:
+				return
+			var body: Vector3 = me.global_position
+			var vant: Vector3 = S.focus_xf(me).xf.origin if S.focus_xf(me) is Dictionary else L.slot_pos(1) + Vector3(1.75, 1.78, 0)
+			var k5: Vector3 = BT.pos_of("slots|m1.k5")
+			var sp: Vector3 = BT.pos_of("slots|m1.spin")
+			var hv := {}
+			hv["vantage_k5"] = _pick(vant, k5 - vant, body)
+			hv["vantage_spin"] = _pick(vant, sp - vant, body)
+			hv["vantage_reels"] = _pick(vant, L.slot_pos(1) + Vector3(0.4, 1.32, 0) - vant, body)
+			var ov: Array = _orbit_at(body, BT.pos_of("slots|m1.k9"), 4.0)
+			hv["orbit_k9"] = _pick(ov[0], ov[1], body)
+			hv["far_body"] = _pick(vant, k5 - vant, body + Vector3(4.5, 0, 0))   # same ray, you're 4.5 m away: out of reach
+			var wall := Build.collider(casino, Vector3(0.05, 2.0, 2.0), L.slot_pos(1) + Vector3(1.3, 1.0, 0))
+			wall.name = "LabWall"
+			_bt["wall"] = wall
+			m["hover"] = hv
+			_bt.st = "wall"
+			_bt.t = 0.0
+		"wall":
+			if tt > 0.1 and not m.has("refused"):
+				var body: Vector3 = me.global_position
+				var vant := L.slot_pos(1) + Vector3(1.75, 1.78, 0)
+				var rf := {}
+				rf["hover_behind_wall"] = _pick(vant, BT.pos_of("slots|m1.k5") - vant, body)
+				rf["sight"] = bp("slots", "m1.k5")
+				(_bt.wall as Node).queue_free()
+				m["refused"] = rf
+			elif tt > 0.25 and not _bt.has("far"):
+				_bt["far"] = true
+				mode.respawn(me, front + Vector3(3.5, 0, 0))
+			elif tt > 0.4 and not m.refused.has("range"):
+				m.refused["range"] = bp("slots", "m1.k5")
+				mode.respawn(me, front)
+			elif tt > 0.55 and not m.refused.has("unknown"):
+				var rf: Dictionary = m.refused
+				rf["unknown"] = bp("slots", "m1.nope")
+				# someone else's machine: a dummy takes machine 2 first
+				_y = game.spawn("player", L.slot_pos(2) + Vector3(1.6, 1.0, 0), {"peer": 904, "name": "Dummy", "color": Color.GRAY})
+				casino.wallet(904).chips = 500
+			elif tt > 0.7 and not m.refused.has("other"):
+				var rf: Dictionary = m.refused
+				BT._rate.clear()
+				rf["dummy_takes"] = BT.press(904, "slots", "m2.k1")
+				rf["other"] = bp("slots", "m2.spin")
+				# the rate limit: 12 presses in one second, 8 go through
+				BT._rate.clear()
+				var got: Array = []
+				for i in 12:
+					got.append(BT.press(1, "slots", "m1.k1"))
+				rf["rate"] = "%d ok, then %s" % [got.count(""), got[-1]]
+				_bt.st = "keypad"
+				_bt.t = 0.0
+		"keypad":
+			var kp = S.kps[1]
+			var kv := {}
+			var seq := func(keys: Array) -> int:
+				for k in keys:
+					bp("slots", "m1." + k)
+				return kp.value(1)
+			kv["typed_15"] = seq.call(["kC", "k1", "k5"])
+			kv["fresh_after_preset"] = seq.call(["pMIN", "k3", "k0"])   # MIN, then typing starts a new number: 30
+			kv["clear"] = seq.call(["kC"])
+			kv["capped_000"] = seq.call(["k5", "k000"])                  # 5000 > MAX: 100
+			kv["capped_digits"] = seq.call(["kC", "k9", "k9", "k9"])      # 999 > MAX: 100
+			kv["min"] = seq.call(["pMIN"])
+			kv["quarter"] = seq.call(["pQ"])     # 1,000 chips: a quarter of MAX (100) = 25
+			kv["half"] = seq.call(["pH"])
+			kv["all"] = seq.call(["pALL"])
+			kv["mirrored"] = int(kp.shown) == kp.value(1)
+			w.chips = 30
+			kv["all_poor"] = seq.call(["pALL"])  # 30 chips: ALL = 30
+			kv["quarter_poor"] = seq.call(["pQ"])   # 30 / 4 < MIN: MIN
+			kv["invalid_low"] = [seq.call(["kC", "k5"]), kp.ok(1, casino.chips_of(1))]   # under MIN: invalid
+			kv["led_invalid"] = kp.led == null or str(kp.led.text) == "Invalid"
+			var before: int = casino.chips_of(1)
+			kv["invalid_spin"] = bp("slots", "m1.spin")
+			kv["no_bet_taken"] = casino.chips_of(1) == before and not S.machines[1].spin
+			kv["too_rich"] = [seq.call(["kC", "k5", "k0"]), kp.ok(1, casino.chips_of(1))]   # 50 > 30 chips
+			kv["pure"] = [kp.apply(0, "k7", 10, 100, 1000), kp.apply(7, "k000", 10, 100, 1000), kp.apply(55, "pH", 10, 100, 40), kp.valid(9, 10, 100, 1000), kp.valid(10, 10, 100, 1000)]
+			w.chips = 1000
+			m["keypad"] = kv
+			mode.respawn(me, Wh.stand_pos() + Vector3(1.2, 0.1, 0))
+			_bt.st = "spin"
+			_bt.t = 0.0
+		"spin":
+			if tt > 0.3 and not _bt.has("spun"):
+				_bt["spun"] = true
+				var r: Array = []
+				for b in ["kC", "k5", "k0", "seg1", "seg0", "spin"]:   # 50 on 4x, 50 on 2x, SPIN
+					r.append(bp("spin", b))
+				m["spin_presses"] = r
+				m["spin_held"] = casino.held_on("spin", 1)
+				m["spin_late_bet"] = bp("spin", "seg2")   # betting's closed while it spins
+				_bt["c0"] = 1000 - 100
+			elif _bt.has("spun") and Wh.phase == "show" and not m.has("spin_paid"):
+				var res: int = Wh.result
+				var want: int = int(_bt.c0) + (Wh.win_of(res, 50) if res in [0, 1] else 0)
+				m["spin_result"] = Wh.SEGS[res][0]
+				m["spin_paid"] = casino.chips_of(1) == want
+				w.chips = 1000
+				mode.respawn(me, B.seat_pos(0) + Vector3(0, 1.0, 0))
+				_bt.st = "bj"
+				_bt.t = 0.0
+			elif tt > 12.0:
+				m["spin_stuck"] = Wh.phase
+				_report(false)
+		"bj":
+			var h: Dictionary = B.hands.get(0, {})
+			if tt > 0.3 and not _bt.has("bet"):
+				_bt["bet"] = true
+				var r: Array = []
+				for b in ["s0.kC", "s0.k2", "s0.k0", "s0.play"]:
+					r.append(bp("blackjack", b))
+				m["bj_presses"] = r
+				m["bj_held"] = casino.held_on("blackjack", 1)
+				m["bj_hit_too_early"] = bp("blackjack", "s0.hit")   # not dealt yet: HIT isn't legal
+			elif _bt.has("bet") and B.phase == "play" and not h.is_empty() and not h.done and int(tt * 60.0) % 20 == 0:
+				var pts: int = B.Rules.points(h.cards)
+				m["bj_action"] = bp("blackjack", "s0.hit" if pts < 12 else "s0.stand")
+			elif _bt.has("bet") and B.phase == "show" and not m.has("bj_paid"):
+				var cards: Array = h.get("cards", [])
+				var pay: int = B.Rules.payout(cards, false, int(h.get("bet", 20)), B.dealer)
+				m["bj_cards"] = cards
+				m["bj_bet"] = int(h.get("bet", 0))
+				m["bj_paid"] = casino.chips_of(1) == 1000 - int(h.get("bet", 0)) + pay
+				var hv: Dictionary = m.hover
+				var rf: Dictionary = m.refused
+				var kv: Dictionary = m.keypad
+				var ok: bool = hv.vantage_k5 == "slots|m1.k5" and hv.vantage_spin == "slots|m1.spin" and hv.vantage_reels == "" \
+					and hv.orbit_k9 == "slots|m1.k9" and hv.far_body == ""
+				ok = ok and rf.hover_behind_wall == "" and rf.sight == "sight" and rf.range == "range" and rf.unknown == "unknown" \
+					and rf.dummy_takes == "" and rf.other == "disabled" and rf.rate == "8 ok, then rate"
+				ok = ok and kv.typed_15 == 15 and kv.fresh_after_preset == 30 and kv.clear == 0 and kv.capped_000 == 100 and kv.capped_digits == 100 \
+					and kv.min == 10 and kv.quarter == 25 and kv.half == 50 and kv.all == 100 and kv.mirrored and kv.all_poor == 30 \
+					and kv.quarter_poor == 10 and kv.invalid_low == [5, false] and kv.invalid_spin == "" and kv.no_bet_taken and kv.led_invalid \
+					and kv.too_rich == [50, false] and kv.pure == [7, 100, 20, false, true]
+				ok = ok and m.spin_presses == ["", "", "", "", "", ""] and m.spin_held == 100 and m.spin_late_bet == "disabled" and m.spin_paid
+				ok = ok and m.bj_presses == ["", "", "", ""] and m.bj_held == 20 and m.bj_hit_too_early == "disabled" and m.bj_bet >= 20 and m.bj_paid
+				_report(ok)
+			elif tt > 40.0:
+				m["bj_stuck"] = [B.phase, B.claims, h]
+				_report(false)
+
 # ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)
 
 const LOAD_TIME := 300.0
@@ -2012,10 +2203,11 @@ func _casino_pay() -> void:
 			elif tt > 0.7 and int(_pay.i) == 0 and B.phase == "play":
 				_pay.i = 1
 				_pay.t = 0.7
+				var c0: int = casino.chips_of(1)   # (the 25 is on the felt; an earlier hand may have been a real loss: Grandma peeked a blackjack)
 				B.hands[2].cards = [9, 8]   # ten + nine
 				B.dealer = [9, 6]           # ten + seven
 				B._pay()
-				_pay_got("blackjack", 1000 - 25 + 50)
+				_pay_got("blackjack", c0 + 50)
 			elif int(_pay.i) == 1 and tt > 1.0 and tt < 1.02:
 				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 			elif int(_pay.i) == 1 and tt > 1.2:

@@ -136,6 +136,7 @@ func add(h, bid: String, parent: Node3D, xf: Transform3D, opts := {}) -> Diction
 	top.position = Vector3(0, size.y + 0.007, 0)
 	cap.add_child(top)
 	e.on = [_lit_mat(col), _lit_mat(col.lightened(0.3))]
+	e.hot = _lit_mat(col.lightened(0.45), 0.9)   # (the top while you aim at it: it lights up)
 	e.off = [_flat(col.darkened(0.55).lerp(Color(0.3, 0.3, 0.3), 0.5)), _flat(col.darkened(0.45).lerp(Color(0.35, 0.35, 0.35), 0.5))]
 	e.top = top
 	mi.material_override = e.on[0]
@@ -184,13 +185,13 @@ static func _flat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-static func _lit_mat(c: Color) -> StandardMaterial3D:
+static func _lit_mat(c: Color, glow := 0.3) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.45
 	m.emission_enabled = true
 	m.emission = c
-	m.emission_energy_multiplier = 0.3
+	m.emission_energy_multiplier = glow
 	return m
 
 
@@ -475,6 +476,8 @@ func _show_hl(key: String, on: bool) -> void:
 		return
 	(e.hl as MeshInstance3D).visible = on
 	(e.hl as MeshInstance3D).material_override = _hl_on if e.lit else _hl_off
+	if e.get("top") != null:
+		(e.top as MeshInstance3D).material_override = e.hot if on and e.lit else (e.on[1] if e.lit else e.off[1])
 
 
 ## Lit or not (each table says, for this client), and the keypad LEDs.
@@ -487,7 +490,7 @@ func _refresh() -> void:
 			e.lit = lit
 			if e.mesh != null:
 				(e.mesh as MeshInstance3D).material_override = e.on[0] if lit else e.off[0]
-				(e.top as MeshInstance3D).material_override = e.on[1] if lit else e.off[1]
+				(e.top as MeshInstance3D).material_override = (e.hot if k == hover else e.on[1]) if lit else e.off[1]
 			if k == hover:
 				_show_hl(k, true)
 	var c := _my_chips()

@@ -424,16 +424,23 @@ a daily top-up to 1,000 (06:00 server day, only for profiles that have finished 
 every 10 min, a capped nightly High Rollers payout of Smuckbucks (40/25/15, DOWN BAD 20, THE HOUSE THANKS YOU 15,
 needs 2 players). Chips can't be given. The CASHIER window (north wall, between the prize cage and the
 stage; `casino/cashier.gd`, owner's call 2026-11-28) buys chips with Smuckbucks (10:1, 500 a day) and cashes chips
-above the free 1,000 back out (20:1, 100 a day): step up with {use}, {grab} picks an amount, {slap} twice confirms.
+above the free 1,000 back out (20:1, 100 a day): BUY / CASH OUT buttons on the counter pick an amount, CONFIRM does it.
+**Machine buttons** (`casino/buttons.gd`, `casino/keypad.gd`, 2026-11-29: "interact with the machines themselves",
+no floor mats): the slots, the Big Spin, blackjack and the cashier are played with chunky 3D buttons on the machine.
+Aim the crosshair at one (within 3 m): it glows and "SPIN BUTTON / [E] Interact" shows under the crosshair; {use}
+presses it (server-checked: reach, line of sight, enabled, 8 a second). A bet keypad (1-9, C, 0, 000, MIN 1/4 1/2
+ALL) and an LED hold your pending bet per machine; results and errors show on the LED or over the machine, never as
+screen text, and these tables show no game card. Your first press frames the machine (the camera at your eyes, your
+own body hidden, you still aim); walking away gives the camera back and frees the machine.
 Every bet goes through `casino.try_bet()` (window, range, legal kind, chip step, balance, table
 limit, 8/s) into the table's escrow; a match load refunds every open bet.
 
 | Where | What | Code |
 |---|---|---|
 | East wall | **EARL'S bar**: an order spot per drink along the counter ({use}, or shout), mugs slide down the slick counter, {use} sips; the bell buys a round; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
-| West wall | **Slots** x8 (step onto the mat, {use} spins and the camera frames the machine; {use}/{slap} lever spins again, {grab} bet, {jump} or walk to leave; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (sit, hold {grab} fire, {choose} power, {slap} nudge/TILT your own cabinet, FEVER; slapping someone else's does nothing). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each pad 96%; 5 bet pads, {use} on the SPIN spot: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
+| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; your first press takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (sit, hold {grab} fire, {choose} power, {slap} nudge/TILT your own cabinet, FEVER; slapping someone else's does nothing). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
 | Middle | **Roulette**: 19 pockets, a walk-on 10 x 4 m mat ({use} drops a chip where you stand; a chip stays where it was dropped: nobody can kick, move or take anyone's chips). | `roulette.gd` |
-| South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), PASS/DON'T PASS pads. **Grandma's blackjack** (5 chairs, games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
+| South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), PASS/DON'T PASS pads. **Grandma's blackjack** (6 places, each with a console on the rail: keypad bet 10-250 and PLAY / HIT / STAND / DOUBLE lit only when legal; LED shows YOUR TURN / WIN +50; rules plaque on the felt; games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
 | East / NE | **Snail Derby** on the bar top (coasters, slap the bar to rig it), the **Human Peg Drop** (pay 50, you are the ball: real physics). | `derby.gd`, `pegdrop.gd` |
 | North | **Prize counter** (5 chip-only wearables in cosmetics.gd), **karaoke stage** (whole-room voice range, echo, tomatoes), the High Rollers board, three ambient Regulars. | `cage.gd`, `stage.gd` |
 
@@ -444,7 +451,8 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 - **Visuals** are simple-shape placeholders, each machine's look built in one place (`Layout.MODELS` + `visual()`),
   so a bought model can replace it without touching the logic.
 - Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
-  `casino_spectacle`, `casino_load`. `--lab=casino_show --buzz=N --at=x,z --face=x,z` (not in lab.sh) for
+  `casino_spectacle`, `casino_load`, `casino_buttons` (hover picking, refusals, keypad, a spin and a hand by buttons).
+  `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --aim=x,y,z` (not in lab.sh) for
   screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet.
 
 ## Controls (orbit camera behind your character)
