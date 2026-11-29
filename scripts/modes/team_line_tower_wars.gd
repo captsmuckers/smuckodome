@@ -15,6 +15,7 @@ extends "res://scripts/modes/mode.gd"
 ## the enemy yard straight across from THAT yard (walk to a teammate's patio to pile on their
 ## opposite number). Kills pay a bounty to whoever built the tower (or slapped the pest).
 ##
+## The street's double yellow line is a player-only wall: nobody crosses to the other team's yards.
 ## Team play: shared flamingos, build and upgrade in ANY yard of your team with your own gold,
 ## the HOA BOARD in the street (chip-in team buys: WATER PRESSURE, MORE FLAMINGOS, BLOCK PARTY
 ## sends into every enemy yard, HELP A NEIGHBOR gives gold to your poorest teammate).
@@ -280,8 +281,11 @@ func build_static() -> void:
 	Build.box(self, Vector3(half_w * 2 + 12, 0.2, 18), Vector3(0, -0.1, 32), GRASS, Vector3.ZERO, false)
 	# The street between the teams, the sidewalk along every patio, the back alley along every gate.
 	Build.box(self, Vector3(STREET * 2, 0.02, 46), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
-	for k in 9:
-		Build.box(self, Vector3(0.15, 0.03, 1.8), Vector3(0, 0.02, -18 + k * 4.5), Color(0.95, 0.85, 0.3), Vector3.ZERO, false)
+	# The middle of the street is the team line: a double yellow line and a tall player-only wall
+	# (pests and thrown things go through; players can't run over and meddle in the other team's yards).
+	for s in [-0.14, 0.14]:
+		Build.box(self, Vector3(0.12, 0.03, 44), Vector3(s, 0.02, 0), Color(0.95, 0.85, 0.3), Vector3.ZERO, false)
+	Build.barrier(self, Vector3(0.3, 10.0, 48), Vector3(0, 5.0, 0))
 	Build.box(self, Vector3(half_w * 2, 0.03, 3.0), Vector3(0, 0.015, WALK_Z), Color(0.78, 0.76, 0.72), Vector3.ZERO, false)
 	Build.box(self, Vector3(half_w * 2, 0.025, 3.0), Vector3(0, 0.012, GRID_TOP - 2.5), Color(0.55, 0.5, 0.44), Vector3.ZERO, false)
 	# Outer fences.
