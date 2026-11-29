@@ -367,6 +367,7 @@ func build_static() -> void:
 		var nt := _at(t, NAP_TENT)
 		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
 	Build.surround(self, Vector3(0, 0, -3), Vector2(55, 18), 23)
+	wall_in(Vector3(-56, -3, -22), Vector3(56, 0, 16))   # hard walls round the grass: nobody leaves the map
 
 
 const C_UP := Color(0.4, 0.9, 0.4)

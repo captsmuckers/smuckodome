@@ -1,11 +1,15 @@
 extends Control
-## Lobby vote menu (V / Y). Built to hold a lot of games:
-## - filter chips (All, Quick, Teams, Free-for-all...): click them, or LB / RB on a controller
-## - a grid of small tiles (picture, name, type, vote count) that reflows to the window width
+## Lobby vote menu (V / Y). Built to hold a lot of games (35+):
+## - VOTED row on top: every game (or Random pick) somebody voted for jumps up there, most votes
+##   first, with who voted for it (name chips in their colours) and the count. Your own vote is
+##   yellow with a YOUR VOTE tag. It doesn't care about the filter, so no vote is ever hidden.
+## - filter chips (All, Quick, Teams, Free-for-all...): click them, or LB / RB on a controller,
+##   plus a search box (type part of a name)
+## - a grid of small tiles (picture, name, type) that reflows to the window width
 ## - a details panel for the tile you hover or focus: big picture, goal, how to play, who voted
 ## - a RANDOM button that votes "random from the current filter"; if Random wins, the lobby picks
 ##   one (never the game you just played)
-## Click a tile (or focus it + A) to vote. Votes for everything show in the tally line at the top.
+## Click a tile (or focus it + A) to vote. Change your mind any time.
 
 const UI = preload("res://scripts/ui/theme.gd")
 const Audio = preload("res://scripts/audio.gd")
@@ -14,15 +18,21 @@ const Lobby = preload("res://scripts/modes/lobby.gd")
 const Controls = preload("res://scripts/controls.gd")
 
 const TILE_W := 196.0
-const DETAIL_W := 400.0
+const DETAIL_W := 380.0
 
-var cards := {}        # mode id -> {"button", "count" Label}
+var cards := {}        # id -> {"button", "count" Label, "voters" HFlowContainer, "mine" Label, "home" index}
 var my_vote := ""
 var filter := "all"
+var search := ""
+var voted_ids: Array = []   # the VOTED row, in order (labs read it)
 var _status: Label
 var _tally: Label
 var _grid: GridContainer
+var _voted_grid: GridContainer
+var _voted_box: VBoxContainer
+var _all_head: Label
 var _scroll: ScrollContainer
+var _search: LineEdit
 var _chips := {}       # filter -> Button
 var _random: Button
 var _start: Button
@@ -79,7 +89,7 @@ func _ready() -> void:
 	close.pressed.connect(func(): get_parent().close_vote())
 	head.add_child(close)
 
-	# Filters + random
+	# Filters, search, random
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
 	v.add_child(bar)
@@ -97,12 +107,18 @@ func _ready() -> void:
 	hint.visible = Controls.using_pad
 	hint.name = "PadHint"
 	bar.add_child(hint)
-	var gap := Control.new()
-	gap.size_flags_horizontal = SIZE_EXPAND_FILL
-	bar.add_child(gap)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Search..."
+	_search.custom_minimum_size = Vector2(170, 0)
+	_search.size_flags_horizontal = SIZE_EXPAND_FILL
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(func(s: String):
+		search = s.strip_edges().to_lower()
+		_apply_filter())
+	bar.add_child(_search)
 	_random = Button.new()
 	_random.custom_minimum_size = Vector2(220, 0)
-	_random.pressed.connect(func(): _vote("random:" + filter if filter != "all" else "random"))
+	_random.pressed.connect(func(): _vote(_random_id()))
 	_random.mouse_entered.connect(_show.bind("random"))
 	_random.focus_entered.connect(_show.bind("random"))
 	bar.add_child(_random)
@@ -111,7 +127,7 @@ func _ready() -> void:
 	_tally.clip_text = true
 	v.add_child(_tally)
 
-	# Grid | details
+	# Grid (VOTED row + all games) | details
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 16)
@@ -122,16 +138,37 @@ func _ready() -> void:
 	_scroll.follow_focus = true
 	_scroll.resized.connect(_reflow)
 	body.add_child(_scroll)
-	_grid = GridContainer.new()
-	_grid.columns = 4
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 10)
-	_grid.size_flags_horizontal = SIZE_EXPAND_FILL
-	_scroll.add_child(_grid)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	_scroll.add_child(col)
+	_voted_box = VBoxContainer.new()
+	_voted_box.add_theme_constant_override("separation", 6)
+	_voted_box.visible = false
+	col.add_child(_voted_box)
+	_voted_box.add_child(_label("VOTED  ·  most votes first", 16, UI.YELLOW, true))
+	_voted_grid = _new_grid()
+	_voted_box.add_child(_voted_grid)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(0, 6)
+	_voted_box.add_child(gap2)
+	_all_head = _label("ALL GAMES", 16, UI.CREAM, true)
+	col.add_child(_all_head)
+	_grid = _new_grid()
+	col.add_child(_grid)
 	for gm in Lobby.all_games():
 		_grid.add_child(_tile(gm[0], gm[1], gm[2]))
 	body.add_child(_details())
 	_set_filter("all")
+
+
+func _new_grid() -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	g.size_flags_horizontal = SIZE_EXPAND_FILL
+	return g
 
 
 func _label(text: String, size: int, color: Color, bold: bool) -> Label:
@@ -147,8 +184,9 @@ func _label(text: String, size: int, color: Color, bold: bool) -> Label:
 
 func _tile(id: String, title: String, kind: String) -> Control:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(TILE_W - 10, 156)
+	b.custom_minimum_size = Vector2(TILE_W - 10, 178)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.clip_contents = true
 	UI.paint(b, UI.CREAM, UI.INK, 14)
 	b.pressed.connect(_vote.bind(id))
 	b.mouse_entered.connect(_show.bind(id))
@@ -163,29 +201,53 @@ func _tile(id: String, title: String, kind: String) -> Control:
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	var img := TextureRect.new()
-	img.custom_minimum_size = Vector2(0, 92)
+	img.custom_minimum_size = Vector2(0, 80)
 	img.size_flags_vertical = SIZE_EXPAND_FILL
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	img.texture = _picture(id)
 	img.mouse_filter = MOUSE_FILTER_IGNORE
 	v.add_child(img)
+	# vote count badge over the picture's corner, and YOUR VOTE in the other one
+	var count := _label("", 18, Color.WHITE, true)
+	count.add_theme_stylebox_override("normal", _badge(UI.GREEN))
+	count.visible = false
+	count.position = Vector2(4, 4)
+	img.add_child(count)
 	var n := _label(title, 15, UI.INK, true)
 	n.clip_text = true
 	v.add_child(n)
 	var row := HBoxContainer.new()
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	v.add_child(row)
-	var tag := _label(_tag_text(id, kind), 11, UI.RED if kind == "Teams" else UI.BLUE, true)
+	var tag := _label(_tag_text(id, kind), 11, UI.RED if kind == "Teams" else (UI.ORANGE if id.begins_with("random") else UI.BLUE), true)
 	tag.size_flags_horizontal = SIZE_EXPAND_FILL
+	tag.clip_text = true
 	row.add_child(tag)
-	var count := _label("", 13, UI.GREEN.darkened(0.25), true)
-	row.add_child(count)
-	cards[id] = {"button": b, "count": count}
+	var mine := _label("YOUR VOTE", 10, UI.CREAM, true)
+	mine.add_theme_stylebox_override("normal", _badge(UI.INK))
+	mine.visible = false
+	row.add_child(mine)
+	var voters := HFlowContainer.new()
+	voters.add_theme_constant_override("h_separation", 3)
+	voters.add_theme_constant_override("v_separation", 3)
+	voters.mouse_filter = MOUSE_FILTER_IGNORE
+	voters.custom_minimum_size = Vector2(0, 18)
+	v.add_child(voters)
+	cards[id] = {"button": b, "count": count, "voters": voters, "mine": mine, "home": cards.size(), "sig": ""}
 	return b
 
 
+func _badge(bg: Color) -> StyleBoxFlat:
+	var s := UI.box(bg, 7, 2, 0)
+	s.content_margin_left = 6
+	s.content_margin_right = 6
+	return s
+
+
 func _tag_text(id: String, kind: String) -> String:
+	if id.begins_with("random"):
+		return "RANDOM PICK"
 	return kind.to_upper() + ("  ·  QUICK" if Lobby.is_quick(id) else "")
 
 
@@ -258,14 +320,15 @@ func _random_id() -> String:
 
 func _show(id: String) -> void:
 	_shown = id
-	if id == "random":
-		var rid := _random_id()
+	if id.begins_with("random"):
+		var rid := _random_id() if id == "random" else id
+		var f := Lobby.filter_of(rid)
 		_d_img.texture = _picture("random")
 		_d_name.text = Lobby.random_name(rid)
-		_d_tag.text = "%d GAMES IN THE HAT" % Lobby.pool(filter).size()
+		_d_tag.text = "%d GAMES IN THE HAT" % Lobby.pool(f).size()
 		_d_tag.add_theme_color_override("font_color", UI.ORANGE)
 		_d_goal.text = "Can't decide? Let fate pick."
-		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random. It never picks the game you just played." % ("" if filter == "all" else " from the %s filter" % _chip_name(filter))
+		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random. It never picks the game you just played." % ("" if f == "all" else " from the %s filter" % _chip_name(f))
 		_d_votes.text = _voters_text(rid)
 		return
 	var title := ""
@@ -302,21 +365,49 @@ func _chip_name(f: String) -> String:
 
 func _set_filter(f: String) -> void:
 	filter = f
-	var ids := Lobby.pool(f)
-	for id in cards:
-		cards[id].button.visible = ids.has(id)
 	for k in _chips:
 		UI.paint(_chips[k], UI.YELLOW if k == f else UI.PAPER, UI.INK, 15)
 	_random.text = "?  " + Lobby.random_name(_random_id())
-	_paint()
-	if _shown == "random" or (_shown != "" and not ids.has(_shown)) or _shown == "":
-		_show(ids[0] if not ids.is_empty() and _shown != "random" else "random")
+	_apply_filter()
 	_scroll.scroll_vertical = 0
+
+
+## Does the main grid show this game? (filter chip + search box)
+func passes(id: String) -> bool:
+	if id.begins_with("random") or not Lobby.pool(filter).has(id):
+		return false
+	return search == "" or _title_of(id).to_lower().contains(search) or id.contains(search)
+
+
+func _apply_filter() -> void:
+	var n := 0
+	for id in cards:
+		var b: Button = cards[id].button
+		if b.get_parent() == _grid:
+			b.visible = passes(id)
+			if b.visible:
+				n += 1
+	_all_head.text = ("ALL GAMES" if filter == "all" else _chip_name(filter).to_upper()) + ("  ·  \"%s\"" % search if search != "" else "") + "  (%d)" % n
+	_paint()
+	if _shown == "" or (_shown != "random" and not _shown.begins_with("random") and not passes(_shown) and not voted_ids.has(_shown)):
+		var first := _first_visible()
+		_show(first if first != "" else "random")
+
+
+func _first_visible() -> String:
+	for b in _grid.get_children():
+		if b.visible:
+			for id in cards:
+				if cards[id].button == b:
+					return id
+	return ""
 
 
 ## Columns follow the width, so the grid works from 720p to 4K and with any number of games.
 func _reflow() -> void:
-	_grid.columns = maxi(2, int(_scroll.size.x / TILE_W))
+	var c := maxi(2, int(_scroll.size.x / TILE_W))
+	_grid.columns = c
+	_voted_grid.columns = c
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -333,10 +424,11 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _focus_first() -> void:
-	for id in cards:
-		if cards[id].button.visible:
-			cards[id].button.grab_focus.call_deferred()
-			return
+	for g in [_voted_grid, _grid]:
+		for b in g.get_children():
+			if b.visible:
+				(b as Control).grab_focus.call_deferred()
+				return
 
 
 func _vote_hint() -> String:
@@ -397,19 +489,66 @@ func _vote(id: String) -> void:
 	_paint()
 
 
+## Ids with votes, most first (ties: by name), for the VOTED row.
+static func voted_order(by_game: Dictionary) -> Array:
+	var ids: Array = []
+	for id in by_game:
+		if (by_game[id] as Array).size() > 0:
+			ids.append(id)
+	ids.sort_custom(func(a, b):
+		var na: int = by_game[a].size()
+		var nb: int = by_game[b].size()
+		return na > nb or (na == nb and _title_of(a) < _title_of(b)))
+	return ids
+
+
 ## Called with the server's {mode id: [voter names]} a few times a second.
 func show_votes(by_game: Dictionary, line: String) -> void:
 	_by_game = by_game
+	var me := str(Net.players.get(multiplayer.get_unique_id(), {}).get("name", ""))
+	for id in by_game:
+		if me != "" and (by_game[id] as Array).has(me):
+			my_vote = id   # what the server counted for me
+	var order := voted_order(by_game)
+	for id in order:
+		if not cards.has(id):
+			_grid.add_child(_tile(id, Lobby.random_name(id), ""))   # a Random pick someone voted for
+	if order != voted_ids:
+		voted_ids = order
+		for id in cards:
+			var b: Button = cards[id].button
+			var want: Node = _voted_grid if order.has(id) else _grid
+			if b.get_parent() != want:
+				var had_focus := b.has_focus()
+				b.get_parent().remove_child(b)
+				want.add_child(b)
+				if had_focus:
+					b.grab_focus.call_deferred()
+		for i in order.size():
+			_voted_grid.move_child(cards[order[i]].button, i)
+		var homes: Array = []
+		for b in _grid.get_children():
+			for id in cards:
+				if cards[id].button == b:
+					homes.append([cards[id].home, b])
+		homes.sort_custom(func(a, b): return a[0] < b[0])
+		for i in homes.size():
+			_grid.move_child(homes[i][1], i)
+		_voted_box.visible = not order.is_empty()
+		for id in order:
+			cards[id].button.visible = true
+		_apply_filter()
 	for id in cards:
-		var n: int = by_game.get(id, []).size()
-		cards[id].count.text = ("%d vote%s" % [n, "" if n == 1 else "s"]) if n > 0 else ""
-	# Everything that has votes, most first (so votes for games filtered out of view still show).
-	var ids: Array = by_game.keys()
-	ids.sort_custom(func(a, b): return by_game[a].size() > by_game[b].size())
-	var parts: Array = []
-	for id in ids:
-		parts.append("%s %d" % [_title_of(id), by_game[id].size()])
-	_tally.text = ("Votes:  " + "   ·   ".join(PackedStringArray(parts))) if not parts.is_empty() else "No votes yet. Pick something!"
+		var names: Array = by_game.get(id, [])
+		var c: Dictionary = cards[id]
+		var n := names.size()
+		c.count.text = "%d" % n
+		c.count.visible = n > 0
+		var sig := ",".join(PackedStringArray(names))
+		if sig != c.sig:
+			c.sig = sig
+			_chips_for(c.voters, names)
+	_tally.text = tally_text(by_game, "   ·   ", 99) if not order.is_empty() else "No votes yet. Pick something!"
 	_status.text = line
 	_start.visible = Net.i_am_host()
 	if not line.contains(" in "):
@@ -419,7 +558,56 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 	_paint()
 
 
-func _title_of(id: String) -> String:
+## "Elevator of Doom 3 · Cul-de-Sac Cup 2" (the HUD uses the short form too).
+static func tally_text(by_game: Dictionary, sep := " · ", most := 3) -> String:
+	var parts: Array = []
+	var order := voted_order(by_game)
+	for id in order.slice(0, most):
+		parts.append("%s %d" % [nice_name(id), by_game[id].size()])
+	if order.size() > most:
+		parts.append("+%d more" % (order.size() - most))
+	return sep.join(PackedStringArray(parts))
+
+
+## "ELEVATOR OF DOOM" -> "Elevator of Doom"; Random picks -> "Random", "Random Teams".
+static func nice_name(id: String) -> String:
+	if id.begins_with("random"):
+		var f := Lobby.filter_of(id)
+		return "Random" if f == "" or f == "all" else "Random " + f.capitalize()
+	var words: Array = []
+	for w in _title_of(id).split(" "):
+		var lw := w.to_lower()
+		if not words.is_empty() and lw in ["of", "the", "a", "and", "in", "on"]:
+			words.append(lw)
+		else:
+			var parts: Array = []
+			for p in lw.split("-"):
+				parts.append(p.substr(0, 1).to_upper() + p.substr(1) if p.length() > 0 and parts.is_empty() or p.length() > 3 else p)
+			words.append("-".join(PackedStringArray(parts)))
+	return " ".join(PackedStringArray(words))
+
+
+## Name chips in each voter's colour.
+func _chips_for(box: HFlowContainer, names: Array) -> void:
+	for ch in box.get_children():
+		ch.queue_free()
+	var colors := {}
+	for pid in Net.players:
+		colors[str(Net.players[pid].name)] = Net.players[pid].get("color", UI.BLUE)
+	var shown := names.slice(0, 4)
+	for nm in shown:
+		var col: Color = colors.get(nm, UI.BLUE)
+		var l := _label(str(nm).substr(0, 9), 11, Color.WHITE if col.get_luminance() < 0.6 else UI.INK, true)
+		var s := UI.box(col, 6, 2, 0)
+		s.content_margin_left = 4
+		s.content_margin_right = 4
+		l.add_theme_stylebox_override("normal", s)
+		box.add_child(l)
+	if names.size() > shown.size():
+		box.add_child(_label("+%d" % (names.size() - shown.size()), 11, UI.INK, true))
+
+
+static func _title_of(id: String) -> String:
 	for gm in Lobby.all_games():
 		if gm[0] == id:
 			return gm[1]
@@ -428,5 +616,8 @@ func _title_of(id: String) -> String:
 
 func _paint() -> void:
 	for id in cards:
-		UI.paint(cards[id].button, UI.YELLOW if id == my_vote else UI.CREAM, UI.INK, 14)
+		var mine: bool = id == my_vote
+		var voted: bool = voted_ids.has(id)
+		UI.paint(cards[id].button, UI.YELLOW if mine else (UI.PAPER if voted else UI.CREAM), UI.INK, 14)
+		cards[id].mine.visible = mine
 	UI.paint(_random, UI.YELLOW if my_vote.begins_with("random") else UI.ORANGE, UI.INK, 17)

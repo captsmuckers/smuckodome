@@ -139,6 +139,7 @@ func _init() -> void:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-HALF - 4, -3, -HALF - 4), Vector3(HALF + 4, 0, HALF + 4))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(HALF * 2 + 8, 1, HALF * 2 + 8), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HALF + 1.0, HALF + 1.0), 11, "nwe")
 	for s in [-1.0, 1.0]:

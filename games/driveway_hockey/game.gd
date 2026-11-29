@@ -139,6 +139,7 @@ func pname_of(pid: int) -> String:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-40, -3, -40), Vector3(40, 0, 40))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(80, 1, 80), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HX + 10.0, HZ + 17.0), 21)
 	# The driveway: one concrete slab through both garages, team-tinted halves, lines.

@@ -157,6 +157,7 @@ func _init() -> void:
 # ================================================================== the level (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-HALF_X, -3, HOUSE_BACK - 1), Vector3(HALF_X, 0, GATE_Z + 1))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(HALF_X * 2, 1, GATE_Z - HOUSE_BACK + 2), Vector3(0, -0.5, (GATE_Z + HOUSE_BACK) * 0.5), GRASS)
 	Build.surround(self, Vector3(0, 0, -3.0), Vector2(HALF_X, 17.0), 11, "swe")
 	_build_house()

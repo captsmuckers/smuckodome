@@ -131,33 +131,9 @@ static func dress(holder: Node3D, outfit: Dictionary) -> void:
 		if not ITEMS.has(id):
 			continue
 		var it: Dictionary = ITEMS[id]
-		var bone := -1
-		for bn in (BACK_BONES if slot == "back" else HEAD_BONES):
-			bone = skel.find_bone(bn)
-			if bone >= 0:
-				break
-		if bone < 0:
+		var anchor := _mount(holder, skel, slot, "wear_att_" + slot, "wear_" + slot)
+		if anchor == null:
 			continue
-		var att := BoneAttachment3D.new()
-		att.name = "wear_att_" + slot
-		att.bone_name = skel.get_bone_name(bone)
-		skel.add_child(att)
-		# An upright, unscaled frame that follows the bone's position (not its rotation, which
-		# differs from the rest pose in the animations), so items are sized and placed in metres.
-		var anchor := WearAnchor.new()
-		anchor.name = "wear_" + slot
-		anchor.att = att
-		anchor.body = holder
-		if skel.get_bone_name(bone) != skel.get_bone_name(bone).to_lower():
-			# Animated Characters rig: its rest pose stands straight, so the hat can follow the head
-			# exactly (the idle turns the head a bit; the item turns with it).
-			var rel := Transform3D.IDENTITY
-			var n: Node = skel
-			while n != holder and n is Node3D:
-				rel = (n as Node3D).transform * rel
-				n = n.get_parent()
-			anchor.corr_init = (rel.basis * skel.get_bone_global_rest(bone).basis).orthonormalized().inverse()
-		att.add_child(anchor)
 		var at: Vector3 = it.get("at", Vector3.ZERO)
 		var yaw := float(it.get("yaw", 0.0)) + test_yaw   # test_yaw: fitting-room screenshots only
 		var mdl := str(it.get("model", id))
@@ -171,6 +147,49 @@ static func dress(holder: Node3D, outfit: Dictionary) -> void:
 					tm.metallic = 0.6
 					tm.roughness = 0.3
 					(mi as MeshInstance3D).material_override = tm
+
+
+## An upright frame riding on the head (or, for "back", the torso) bone, in metres; for things that
+## aren't shop items (the lobby's earned champion crown and dunce cap). Named so undress() keeps it.
+## Returns null if the character has no skeleton.
+static func mount(holder: Node3D, slot: String, att_name: String) -> Node3D:
+	if holder == null:
+		return null
+	var sk := holder.find_children("*", "Skeleton3D", true, false)
+	if sk.is_empty():
+		return null
+	return _mount(holder, sk[0], slot, att_name, att_name + "_frame")
+
+
+static func _mount(holder: Node3D, skel: Skeleton3D, slot: String, att_name: String, anchor_name: String) -> Node3D:
+	var bone := -1
+	for bn in (BACK_BONES if slot == "back" else HEAD_BONES):
+		bone = skel.find_bone(bn)
+		if bone >= 0:
+			break
+	if bone < 0:
+		return null
+	var att := BoneAttachment3D.new()
+	att.name = att_name
+	att.bone_name = skel.get_bone_name(bone)
+	skel.add_child(att)
+	# An upright, unscaled frame that follows the bone's position (not its rotation, which
+	# differs from the rest pose in the animations), so items are sized and placed in metres.
+	var anchor := WearAnchor.new()
+	anchor.name = anchor_name
+	anchor.att = att
+	anchor.body = holder
+	if skel.get_bone_name(bone) != skel.get_bone_name(bone).to_lower():
+		# Animated Characters rig: its rest pose stands straight, so the hat can follow the head
+		# exactly (the idle turns the head a bit; the item turns with it).
+		var rel := Transform3D.IDENTITY
+		var n: Node = skel
+		while n != holder and n is Node3D:
+			rel = (n as Node3D).transform * rel
+			n = n.get_parent()
+		anchor.corr_init = (rel.basis * skel.get_bone_global_rest(bone).basis).orthonormalized().inverse()
+	att.add_child(anchor)
+	return anchor
 
 
 class WearAnchor extends Node3D:

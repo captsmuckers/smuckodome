@@ -174,6 +174,7 @@ func _init() -> void:
 # ================================================================== level (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-24, -3, -17), Vector3(24, 0, 30))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	nodes = Floor.build(self)
 	crowd = Crowd.new()
 	crowd.name = "Crowd"

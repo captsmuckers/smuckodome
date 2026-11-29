@@ -211,6 +211,7 @@ static func chair_pos(i: int, n: int) -> Vector3:
 # ================================================================== the level (everyone)
 
 func build_static() -> void:
+	wall_in(Vector3(-20, -3, -20), Vector3(20, 0, 20))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(40, 1, 40), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(12, 12), 7, "nwe")
 	Build.fence_wall(self, Vector3(24, 1.2, 0.2), Vector3(0, 0.6, -12))

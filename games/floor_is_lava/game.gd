@@ -242,6 +242,7 @@ func _build_room(r: int) -> void:
 	# Floor, the yard around the house, walls (the camera side is open), an invisible ceiling and front.
 	Build.box(self, Vector3(HX * 2, 0.2, HZ * 2), c + Vector3(0, -0.1, 0), FLOOR_COLS[r])
 	Build.box(self, Vector3(36, 0.2, 30), c + Vector3(0, -0.32, 3.0), GRASS)
+	wall_in(c + Vector3(-18, -3, -12), c + Vector3(18, 0, 18))   # hard walls round each room's yard (playtest 2026-11-28)
 	Build.box(self, Vector3(HX * 2 + WALL_T * 2, CEIL, WALL_T), c + Vector3(0, CEIL * 0.5, -HZ - WALL_T * 0.5), wc)
 	for s in [-1.0, 1.0]:
 		Build.box(self, Vector3(WALL_T, CEIL, HZ * 2), c + Vector3(s * (HX + WALL_T * 0.5), CEIL * 0.5, 0), wc)

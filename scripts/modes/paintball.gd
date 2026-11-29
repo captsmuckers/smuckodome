@@ -179,6 +179,7 @@ func _deck_point(z_sign: float) -> Vector3:
 # ------------------------------------------------------------------ the yard (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-HALF_X - 3, -3, -HALF_Z - 5), Vector3(HALF_X + 3, 0, HALF_Z + 5))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	_ground = Build.box(self, Vector3(HALF_X * 2 + 6, 1, HALF_Z * 2 + 10), Vector3(0, -0.5, 0), GRASS) as StaticBody3D
 	_ground.physics_material_override = PhysicsMaterial.new()
 	# Mowed stripes (visual)

@@ -75,8 +75,9 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Goal:** everyone rides a big exercise ball. Knock everyone else off; last one on wins the round, best of 3.
   If the last few go off in the same moment, whoever hung on best wins it. At the buzzer: most knock-offs among
   the survivors.
-- **Pick the arena:** before the match everyone rolls around a fenced practice yard and votes by rolling onto a pad
-  (15 s, ends early once everyone is on one; ties are random). Doubles as a controls warm-up.
+- **The arenas:** best of 3, so a match plays the three arenas in a random order, one per round (each at most
+  once; no vote since the 2026-11-28 playtest). The round banner names it ("ROUND 2 · TRAMPOLINE") and the HUD
+  shows the next one.
   - **POOL COVER:** a round above-ground pool with a striped cover. It sags hardest toward the crowd (up to 9°).
     Off = splash.
   - **TRAMPOLINE:** bouncy mat, much higher hops. A safety net rings it at the start and comes down panel by
@@ -98,9 +99,10 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Engine bits:** a `ball` preset in `vehicle.gd`, and a `vehicle_step(v, dt)` mode hook (vehicle.gd asks the
   mode first, so the handling lives in the game). Riders are seated (`no_exit`).
 - **Lab:** `bumper_knock` (how far a hit ball travels in 0.5 s: plain bump ~2.2 m, dash ~5.4 m, dash into a
-  braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_vote` (bots vote, majority
-  wins), `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
-  winner and knock-offs). `--bumper-map=pool|tramp|deck` skips the vote; `--bumper-bots=N` adds bots.
+  braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_stages` (4 balls play a
+  match: every round on a different arena, the order a shuffle of all three, each banner names its arena),
+  `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
+  winner and knock-offs). `--bumper-map=pool|tramp|deck` plays every round there; `--bumper-bots=N` adds bots.
 
 ### 5. Hot Tub Rally (crew race, teams)
 - **Goal:** the RED tub vs the BLUE tub, side by side down a suburban hill. First tub over the finish line wins the run; best of 3 (first to 2). If neither makes it down in 70 s, the tub further down wins the run. Teams are the usual RED/BLUE (hats), and each tub wears its team colour (skirt, flag, a floating RED/BLUE tag, headlights at the front).

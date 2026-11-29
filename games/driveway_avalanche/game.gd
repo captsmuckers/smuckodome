@@ -187,6 +187,7 @@ static func lz(z: float) -> float:
 # ================================================================== the level (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-23, -6, -29), Vector3(23, 0, 27), 55.0)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var a_deg := rad_to_deg(ang())
 	var slope := sqrt(LEN * LEN + RISE * RISE)
 	# Street and front verge.
