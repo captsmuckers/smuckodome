@@ -35,6 +35,7 @@ mode_of() {
     unstuck_lunch) echo lunch ;;
     unstuck_kart) echo kart ;;
     unstuck_patio) echo patio_panic ;;
+    walls_*) echo "${1#walls_}" ;;   # wall audit (scripts/wall_audit.gd) in that mode; all modes: tools/wall_audit.sh
     *) echo lab ;;
   esac
 }
