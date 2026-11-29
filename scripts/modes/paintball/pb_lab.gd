@@ -1,0 +1,580 @@
+extends RefCounted
+## Backyard Paintball labs (./lab.sh paintball_*) and screenshot poses (--pb-pose=hip|ads|hit|reload|board).
+## Match labs (bot teams play a whole match): paintball (6v6), paintball_1v1, paintball_3v3,
+##   paintball_bots (4v4, checks the bots reload, take cover, aim down sights), paintball_bighead,
+##   paintball_dog, paintball_net (bytes per second per client at 6v6).
+## Mechanic labs (the host alone with dummies): paintball_spread (hip vs ADS vs crouch vs moving),
+##   paintball_aim (a shot lands on the crosshair target), paintball_lag (rewind: hit with lag
+##   compensation, miss without), paintball_reload (mag / reserve counts, reload, auto reload, refills),
+##   paintball_elim (damage, headshots, elimination, kill feed, regen).
+
+const Guns = preload("res://scripts/modes/paintball/guns.gd")
+const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
+const Rig = preload("res://scripts/camera_rig.gd")
+const Aim = preload("res://scripts/aim.gd")
+const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
+const MATCH := ["paintball", "paintball_1v1", "paintball_3v3", "paintball_bots", "paintball_bighead", "paintball_dog", "paintball_net"]
+
+
+## Mechanic labs run without problems (no sprinklers knocking the host over) and without a round end.
+static func quiet() -> bool:
+	return Net.lab.begins_with("paintball") and not Net.lab in MATCH
+
+
+static func tick(m, dt: float) -> void:
+	if m.pose != "":
+		_pose(m, dt)
+		return
+	if not Net.lab.begins_with("paintball"):
+		return
+	if Net.lab in MATCH:
+		_match(m, dt)
+	else:
+		_mechanic(m, dt)
+
+
+static func _per_team() -> int:
+	match Net.lab:
+		"paintball", "paintball_net":
+			return 6
+		"paintball_1v1", "paintball_bighead":
+			return 1
+		"paintball_bots":
+			return 4
+	return 3
+
+
+## A constant of paintball.gd (constants aren't reachable through an instance).
+static func _k(m, name: String):
+	return m.get_script().get_script_constant_map()[name]
+
+
+static func _spawn_dummies(m, per: int, team_of_k := Callable(), names: Array = []) -> Array:
+	var out: Array = []
+	var me = m.game.players_by_peer.get(1)
+	m.teams[1] = 0
+	if me:
+		me.team = 0
+	for k in per * 2 - 1:
+		var pid := 900 + k
+		var t := 1 if k % 2 == 0 else 0
+		if team_of_k.is_valid():
+			t = team_of_k.call(k)
+		m.teams[pid] = t
+		var nm: String = names[k] if k < names.size() else "D%d" % k
+		var d = m.game.spawn("player", m.spawn_point(pid, k), {"peer": pid, "name": nm, "color": Color.GRAY, "team": t, "hat": TEAM_COLORS[t]})
+		m._fresh(pid)
+		out.append(d)
+	return out
+
+
+# ------------------------------------------------------------------ whole matches with bot teams
+
+static func _match(m, dt: float) -> void:
+	var L: Dictionary = m.lab_m
+	if not L.has("_dummies"):
+		L["_dummies"] = _spawn_dummies(m, _per_team())
+		L["players"] = _per_team() * 2
+		L["_ads_t"] = 0.0
+		L["_crouch_t"] = 0.0
+	var all: Array = (L["_dummies"] as Array).duplicate()
+	if m.game.players_by_peer.has(1):
+		all.append(m.game.players_by_peer[1])
+	for p in all:
+		if not is_instance_valid(p):
+			continue
+		var pid: int = p.peer_id
+		var inp: Dictionary = PbBots.think(m, p, dt)
+		var b: int = inp.b
+		if not m.out.get(pid, false):
+			if b & 4:
+				L["_ads_t"] = float(L["_ads_t"]) + dt
+			if b & 256:
+				L["_crouch_t"] = float(L["_crouch_t"]) + dt
+		if Net.lab == "paintball_bighead" and pid == 1 and m.big_heads == 0 and not m._crates.is_empty() and is_instance_valid(m._crates[0]):
+			var tc: Vector3 = m._crates[0].global_position - p.global_position
+			inp.m = Vector2(tc.x, tc.z).normalized()   # host runs for the crate
+			inp.b = 16
+		if Net.lab == "paintball_bighead" and m.big_heads == 0 and pid != 1:
+			inp.b = int(inp.b) & ~2   # hold fire until the crate is grabbed
+		if Net.lab == "paintball_dog" and pid == 1 and m.dog != null and is_instance_valid(m.dog):
+			L["host_dog_dist_min"] = minf(float(L.get("host_dog_dist_min", 99.0)), p.global_position.distance_to(m.dog.global_position))
+			if not m.out.get(1, false):
+				var td: Vector3 = m.dog.global_position + Vector3.UP * 0.1 - (p.global_position + Vector3.UP * 0.55)
+				inp.a = td.normalized()   # host hunts Biscuit
+				inp.m = Vector2(td.x, td.z).normalized() * (0.0 if td.length() < 6.0 else 1.0)
+				inp.b = 2 | 4
+				m._ps(1).hp = 100.0   # (nobody shoots the dog catcher in this lab)
+		m.game.inputs[pid] = inp
+	L["shots"] = m.shots_fired
+	L["hits"] = m.hits_landed
+	L["outs"] = m.outs_by.values().reduce(func(x, y): return x + y, 0)
+	L["points"] = m.points
+	L["t"] = snappedf(m._clock, 0.1)
+	if m._winner >= 0 or m._clock > 170.0:
+		L["winner"] = m._winner
+		L["reloads"] = m.reloads
+		L["heads"] = m.heads.values().reduce(func(x, y): return x + y, 0)
+		L["ads_s"] = snappedf(float(L["_ads_t"]), 0.1)
+		L["crouch_s"] = snappedf(float(L["_crouch_t"]), 0.1)
+		L["cover_moves"] = int(L.get("_cover_moves", 0))
+		L["slides"] = m.dives.values().reduce(func(x, y): return x + y, 0)
+		L["balloon_hits"] = m.balloon_hits.values().reduce(func(x, y): return x + y, 0)
+		L["balloon_splats"] = m.balloon_splats
+		L["big_heads"] = m.big_heads
+		L["big_head_hits"] = m.big_head_hits
+		L["dog_steals"] = m.dog_victims.values().reduce(func(x, y): return x + y, 0)
+		L["dog_hits_last"] = m.dog_hits
+		L["dog_sent_inside"] = m.dog_catchers.values().reduce(func(x, y): return x + y, 0)
+		# Bytes per second per client: this mode's own messages + the HUD dictionary (5 Hz)
+		var hud_b: float = (var_to_bytes(["_c_hud", m.hud()]).size() + 8) * 5.0
+		L["bps_per_client"] = snappedf(m.net_bytes / maxf(m._clock, 0.1) + hud_b, 1.0)
+		var ok: bool = m._winner in [0, 1] and m.hits_landed > 0 and (L.get("rounds", []) as Array).size() >= 2
+		match Net.lab:
+			"paintball_dog":
+				L["dog_ok"] = int(L["dog_sent_inside"]) >= 1 and float(L.get("min_gap_same_player", 999.0)) >= float(_k(m, "DOG_IMMUNE"))
+				ok = ok and bool(L["dog_ok"])
+			"paintball_bighead":
+				ok = ok and m.big_heads >= 1
+			"paintball_bots":
+				ok = ok and m.reloads >= 3 and int(L["cover_moves"]) >= 1 and float(L["_ads_t"]) > 2.0
+			"paintball_net":
+				ok = float(L["bps_per_client"]) < 4000.0 and m.hits_landed > 0
+		L["ok"] = ok
+		for k in ["_dummies"]:
+			L.erase(k)
+		m.lab_report()
+
+
+# ------------------------------------------------------------------ mechanic labs (host + scripted dummies)
+
+static func _host_input(m, aim: Vector3, b: int, cam: Vector3, mv := Vector2.ZERO) -> void:
+	m.game.inputs[1] = {"m": mv, "a": aim.normalized(), "b": b, "o": cam}
+
+
+## Camera position + aim for the host looking at `pt` (like the shoulder rig: behind, right, a bit up).
+static func _cam_at(p, pt: Vector3, back := 3.2) -> Array:
+	var eye: Vector3 = p.global_position + Vector3.UP * 0.9
+	var f := (pt - eye)
+	var flat := Vector3(f.x, 0, f.z).normalized()
+	var right := flat.cross(Vector3.UP).normalized()
+	var cam := eye - flat * back + right * 0.6 + Vector3.UP * 0.2
+	return [cam, (pt - cam).normalized()]
+
+
+static func _place(p, pos: Vector3) -> void:
+	p.global_position = pos
+	p.linear_velocity = Vector3.ZERO
+	p.angular_velocity = Vector3.ZERO
+	p.global_basis = Basis()
+
+
+static func _mechanic(m, dt: float) -> void:
+	var L: Dictionary = m.lab_m
+	var host = m.game.players_by_peer.get(1)
+	if host == null or m.round_n < 1:
+		return
+	if not L.has("_ph"):
+		L["_ph"] = 0
+		L["_t"] = 0.0
+		L["_n"] = 0
+		var per := 2
+		L["_d"] = _spawn_dummies(m, per, func(k): return 1 if k < 2 else 0)   # two enemies, one teammate
+		m.contested = true
+	L["_t"] = float(L["_t"]) + dt
+	match Net.lab:
+		"paintball_spread":
+			_lab_spread(m, L, host, dt)
+		"paintball_aim":
+			_lab_aim(m, L, host, dt)
+		"paintball_lag":
+			_lab_lag(m, L, host, dt)
+		"paintball_reload":
+			_lab_reload(m, L, host, dt)
+		"paintball_elim":
+			_lab_elim(m, L, host, dt)
+		_:
+			print("LAB %s FAIL: unknown paintball scenario" % Net.lab)
+			m.game.get_tree().quit()
+
+
+static func _hold_dummies(m, L: Dictionary, spots: Array) -> void:
+	var ds: Array = L["_d"]
+	for i in ds.size():
+		var d = ds[i]
+		if not is_instance_valid(d):
+			continue
+		if i < spots.size() and spots[i] != null:
+			_place(d, spots[i])
+		m.game.inputs[d.peer_id] = {}
+
+
+## Fire single shots (spaced so bloom has gone) at a wall from a standing host; record the angle from
+## the aim to each splat, for hip, ADS, crouched and moving. ADS must be much tighter than hip fire.
+static func _lab_spread(m, L: Dictionary, host, dt: float) -> void:
+	var wall := Vector3(0, 1.2, -7.4)   # the shed's front
+	var spots := [Vector3(-12, 1.0, 10), Vector3(12, 1.0, 10), Vector3(-10, 1.0, -11)]
+	_hold_dummies(m, L, spots)
+	var modes := ["hip", "ads", "crouch", "move"]
+	var ph: int = L["_ph"]
+	if ph >= modes.size():
+		var r: Dictionary = L["res"]
+		L["ok"] = float(r.ads) < float(r.hip) * 0.45 and float(r.crouch) < float(r.hip) and float(r.move) > float(r.hip)
+		m.lab_report()
+		return
+	var mode: String = modes[ph]
+	var pos := Vector3(0, 1.0, 6.0)
+	if mode != "move":
+		_place(host, pos)
+	elif int(L["_n"]) == 0 and float(L["_t"]) < 0.1:
+		_place(host, Vector3(-3, 1.0, 6.0))
+	var ca := _cam_at(host, wall + Vector3(0, 0.0, 0))
+	var b := 0
+	var mv := Vector2.ZERO
+	if mode == "ads":
+		b |= 4
+	if mode == "crouch":
+		b |= 256
+	if mode == "move":
+		mv = Vector2(1 if fmod(float(L["_t"]), 4.0) < 2.0 else -1, 0)
+	var s: Dictionary = m._ps(1)
+	s.mag = 20
+	s.res = 60
+	s.bloom = 0.0
+	var fire_now: bool = float(L["_t"]) > 0.6 and fmod(float(L["_t"]), 0.35) < dt
+	if fire_now:
+		b |= 2
+		L["_ends"] = []
+	_host_input(m, ca[1], b, ca[0], mv)
+	# Read back last tick's splat
+	if L.has("_ends") and not (L["_ends"] as Array).is_empty() and not fire_now:
+		var e: Vector3 = L["_ends"][0]
+		L["_ends"] = []
+		var ang := rad_to_deg((e - (ca[0] as Vector3)).angle_to(ca[1]))
+		var acc: Array = L.get("_" + mode, [])
+		acc.append(ang)
+		L["_" + mode] = acc
+		L["_n"] = int(L["_n"]) + 1
+	if int(L["_n"]) >= 24:
+		var acc: Array = L["_" + mode]
+		var mean: float = acc.reduce(func(x, y): return x + y, 0.0) / acc.size()
+		var r: Dictionary = L.get("res", {})
+		r[mode] = snappedf(mean, 0.01)
+		r[mode + "_max"] = snappedf(acc.max(), 0.01)
+		L["res"] = r
+		L["_ph"] = ph + 1
+		L["_n"] = 0
+		L["_t"] = 0.0
+
+
+## The host aims the camera at a target and fires ADS shots: they must land on it. 1) a dummy 18 m away
+## (body hits), off to the side of the marker's line (the shoulder camera), 2) a point on the shed wall
+## (the splat lands on the crosshair point within 0.25 m).
+static func _lab_aim(m, L: Dictionary, host, dt: float) -> void:
+	var ds: Array = L["_d"]
+	var target = ds[0]
+	var hostpos := Vector3(0, 1.0, 9.5)
+	_place(host, hostpos)
+	_hold_dummies(m, L, [Vector3(0.6, 1.0, -5.6) if int(L["_ph"]) == 0 else Vector3(12, 1.0, 10), Vector3(-12, 1.0, 10), Vector3(-10, 1.0, -11)])
+	var s: Dictionary = m._ps(1)
+	s.mag = 20
+	s.bloom = 0.0
+	for d in ds:
+		m._ps(d.peer_id).hp = 100.0
+	var ph: int = L["_ph"]
+	if ph == 0:
+		var pt: Vector3 = target.global_position + Vector3.UP * 0.1
+		var ca := _cam_at(host, pt)
+		var fire: bool = float(L["_t"]) > 0.5 and fmod(float(L["_t"]), 0.3) < dt
+		var before: int = m.hits_landed
+		L["_hb"] = before
+		_host_input(m, ca[1], 4 | (2 if fire else 0), ca[0])
+		if fire:
+			L["_n"] = int(L["_n"]) + 1
+		L["dist"] = snappedf(host.global_position.distance_to(target.global_position), 0.1)
+		if int(L["_n"]) >= 12 and float(L["_t"]) > 4.5:
+			L["body_hits"] = m.hits_landed
+			L["_ph"] = 1
+			L["_t"] = 0.0
+			L["_n"] = 0
+	elif ph == 1:
+		var pt := Vector3(1.1, 1.6, -7.5)   # on the shed's front wall
+		var ca := _cam_at(host, pt)
+		var xh := Aim.cam_point(m.get_world_3d().direct_space_state, null, ca[0], ca[1], m._player_rids())
+		var fire: bool = float(L["_t"]) > 0.5 and int(L["_n"]) == 0
+		if fire:
+			L["_ends"] = []
+			L["_n"] = 1
+			L["xh"] = xh.p
+		_host_input(m, ca[1], 4 | (2 if fire else 0), ca[0])
+		if float(L["_t"]) > 1.0:
+			var e: Vector3 = (L["_ends"] as Array)[0] if not (L["_ends"] as Array).is_empty() else Vector3.INF
+			var off: float = e.distance_to(L["xh"]) if e != Vector3.INF else 99.0
+			L["wall_off_m"] = snappedf(off, 0.01)
+			L["xh"] = str(L["xh"])
+			L["ok"] = int(L["body_hits"]) >= 11 and off < 0.25
+			m.lab_report()
+
+
+## A dummy runs sideways at 6 m/s; the host has a 150 ms round trip and aims where it SAW the dummy
+## (150 ms + 50 ms ago). With lag compensation the shots hit; without, they miss.
+static func _lab_lag(m, L: Dictionary, host, dt: float) -> void:
+	var ds: Array = L["_d"]
+	var runner = ds[0]
+	m._lab_rtt[1] = 150.0
+	var hostpos := Vector3(-6, 1.0, 9)
+	_place(host, hostpos)
+	_hold_dummies(m, L, [null, Vector3(-12, 1.0, -11), Vector3(-10, 1.0, -11)])
+	m._ps(runner.peer_id).hp = 100.0
+	var ph: int = L["_ph"]
+	# the runner sweeps x = -8..8 along z = -1
+	var x: float = -8.0 + fmod(float(L["_t"]) * 6.0, 16.0)
+	runner.global_position = Vector3(x, 1.0, -1.0)
+	runner.linear_velocity = Vector3(6, 0, 0)
+	runner.angular_velocity = Vector3.ZERO
+	runner.global_basis = Basis()
+	var seen := Guns.hist_at(m._hist.get(runner.peer_id, []), m._clock - Guns.rewind_for(150.0))
+	var pt: Vector3 = (seen[0] if not seen.is_empty() else runner.global_position) + Vector3.UP * 0.1
+	var ca := _cam_at(host, pt)
+	var s: Dictionary = m._ps(1)
+	s.mag = 20
+	s.bloom = 0.0
+	m.lag_comp = ph == 0
+	var live: bool = absf(x) < 6.0 and float(L["_t"]) > 0.6
+	var fire: bool = live and fmod(float(L["_t"]), 0.25) < dt
+	var before: int = m.hits_landed
+	_host_input(m, ca[1], 4 | (2 if fire else 0), ca[0])
+	if fire:
+		L["_n"] = int(L["_n"]) + 1
+	L["_hits_" + str(ph)] = m.hits_landed - int(L.get("_base_" + str(ph), 0))
+	if int(L["_n"]) >= 10:
+		L["hits_comp"] = int(L.get("_hits_0", 0))
+		if ph == 0:
+			L["_ph"] = 1
+			L["_n"] = 0
+			L["_base_1"] = m.hits_landed
+		else:
+			L["hits_comp"] = int(L["_hits_0"])
+			L["hits_nocomp"] = int(L["_hits_1"])
+			L["rewind_ms"] = int(Guns.rewind_for(150.0) * 1000.0)
+			L["ok"] = int(L["hits_comp"]) >= 8 and int(L["hits_nocomp"]) <= 1
+			m.lab_report()
+	if before < 0:
+		pass
+
+
+## Magazine and reserve counts through firing, a manual reload, an automatic reload, running dry,
+## the base bucket and a paint jug, as the server keeps them and as the clients' state says.
+static func _lab_reload(m, L: Dictionary, host, dt: float) -> void:
+	_hold_dummies(m, L, [Vector3(12, 1.0, 10), Vector3(12, 1.0, -10), Vector3(-10, 1.0, -11)])
+	var s: Dictionary = m._ps(1)
+	var wd := Guns.w("marker")
+	var t: float = L["_t"]
+	var ph: int = L["_ph"]
+	var aim := Vector3(0, -0.1, -1).normalized()
+	var cam: Vector3 = host.global_position + Vector3(0.6, 1.1, 3.0)
+	var b := 0
+	var step := func(next_ph: int, check: Dictionary) -> void:
+		for k in check:
+			L[k] = check[k]
+		L["_ph"] = next_ph
+		L["_t"] = 0.0
+	match ph:
+		0:   # away from base: fire 5
+			_place(host, Vector3(-6, 1.0, -1))
+			if t > 0.3 and t < 0.3 + 4.5 * float(wd.cd):
+				b = 2
+			if t > 1.5:
+				step.call(1, {"after5": [s.mag, s.res]})
+		1:   # R: reload from the reserve
+			b = 128 if t < 0.1 else 0
+			if t > 0.3 and t < 1.2:
+				L["reloading"] = bool(L.get("reloading", true)) and float(s.rl) > 0.0
+			if t > float(wd.reload) + 0.4:
+				step.call(2, {"after_reload": [s.mag, s.res]})
+		2:   # hold the trigger: the magazine runs dry, it reloads itself
+			b = 2 if t < 3.0 else 0
+			if t > 3.0 + float(wd.reload) + 0.3:
+				step.call(3, {"after_auto": [s.mag, s.res], "client_state": [int(m._st.get(1, {}).get("mag", -1)), int(m._st.get(1, {}).get("res", -1))]})
+		3:   # dry: no reserve, empty magazine: nothing fires
+			if t < 0.05:
+				s.mag = 0
+				s.res = 0
+			b = 2
+			if t > 1.0:
+				step.call(4, {"dry": [s.mag, s.res], "dry_shots": m.shots_fired})
+		4:   # the base bucket refills the reserve
+			_place(host, m.map.bases[0] + Vector3(0, 1.0, 0))
+			if t > 2.5:
+				step.call(5, {"at_base": [s.mag, s.res]})
+		5:   # a paint jug fills it all the way
+			if t < 0.05:
+				s.res = 3
+			var jug = null
+			for pk in m._pickups:
+				if pk.kind == "jug" and pk.ent != null and is_instance_valid(pk.ent):
+					jug = pk.ent
+			if jug != null and t > 0.2 and t < 0.4:
+				_place(host, jug.global_position + Vector3(0, 0.3, 0))
+			if t > 1.0:
+				L["after_jug"] = [s.mag, s.res]
+				var a5: Array = L["after5"]
+				var ar: Array = L["after_reload"]
+				var aa: Array = L["after_auto"]
+				L["ok"] = a5 == [15, 60] and ar == [20, 55] and int(aa[0]) == 20 and int(aa[1]) == 35 and bool(L.get("reloading", false)) \
+					and (L["dry"] as Array) == [0, 0] and int((L["at_base"] as Array)[1]) > 20 and (L["after_jug"] as Array)[1] == 60 \
+					and (L["client_state"] as Array) == aa
+				m.lab_report()
+	_host_input(m, aim, b, cam)
+
+
+## Body shots: 20 each (5 to eliminate); a headshot does more; the eliminated goes up on the deck; the
+## kill feed gets the entry; paint health comes back after a quiet moment.
+static func _lab_elim(m, L: Dictionary, host, dt: float) -> void:
+	var ds: Array = L["_d"]
+	var e1 = ds[0]
+	var e2 = ds[1]
+	var hostpos := Vector3(-4, 1.0, 6)
+	_place(host, hostpos)
+	var ph: int = L["_ph"]
+	var t: float = L["_t"]
+	if ph == 0:
+		_hold_dummies(m, L, [Vector3(4, 1.0, 6), Vector3(4, 1.0, 2), Vector3(-12, 1.0, -11)])
+	else:
+		_hold_dummies(m, L, [null, Vector3(4, 1.0, 2), Vector3(-12, 1.0, -11)])
+	var s: Dictionary = m._ps(1)
+	s.mag = 20
+	s.bloom = 0.0
+	match ph:
+		0:   # five body shots on e1
+			var ca := _cam_at(host, e1.global_position + Vector3.UP * 0.0)
+			var fire: bool = t > 0.4 and fmod(t, 0.3) < dt and int(L["_n"]) < 5
+			var b := 4 | (2 if fire else 0)
+			_host_input(m, ca[1], b, ca[0])
+			if fire:
+				L["_n"] = int(L["_n"]) + 1
+			var hp: Array = L.get("_hp", [])
+			var cur := int(round(float(m._ps(e1.peer_id).hp)))
+			if hp.is_empty() or int(hp[-1]) != cur:
+				hp.append(cur)
+			L["_hp"] = hp
+			if t > 2.4:
+				L["hp_steps"] = hp
+				L["e1_out"] = m.out.get(e1.peer_id, false)
+				L["feed"] = m.feed.size()
+				L["_ph"] = 1
+				L["_t"] = 0.0
+				L["_n"] = 0
+		1:   # a headshot on e2
+			var ca := _cam_at(host, e2.global_position + Vector3.UP * 0.68)
+			var fire: bool = t > 0.4 and int(L["_n"]) == 0
+			_host_input(m, ca[1], 4 | (2 if fire else 0), ca[0])
+			if fire:
+				L["_n"] = 1
+			if t > 0.8:
+				L["head_hp"] = int(round(float(m._ps(e2.peer_id).hp)))
+				L["heads"] = m.heads.get(1, 0)
+				L["_ph"] = 2
+				L["_t"] = 0.0
+		2:   # wait: e2's paint health comes back; e1 is on the deck by now
+			_host_input(m, Vector3(0, -0.2, -1), 0, host.global_position + Vector3(0.6, 1.1, 3.0))
+			if t > float(_k(m, "REGEN_DELAY")) + 2.0:
+				L["regen_hp"] = int(round(float(m._ps(e2.peer_id).hp)))
+				L["e1_on_deck"] = absf(e1.global_position.z) > m.map.deck_z - 1.5
+				var steps: Array = L["hp_steps"]
+				L["ok"] = steps == [100, 80, 60, 40, 20, 0] and bool(L["e1_out"]) and int(L["feed"]) >= 1 and int(L["head_hp"]) <= 100 - 30 \
+					and int(L["heads"]) == 1 and int(L["regen_hp"]) > int(L["head_hp"]) + 15 and bool(L["e1_on_deck"])
+				m.lab_report()
+
+
+# ------------------------------------------------------------------ screenshot poses (--pb-pose=...)
+## Run in a window: xvfb-run -a godot --path . --resolution 1280x720 -- --host --port=7820 --name=Smucko
+##   --mode=paintball --no-intro --pb-pose=hip --screenshot=/abs/shot.png --shot-delay=10
+## hip: firing from the hip at a group; ads: aiming down sights at one; hit: hit markers, damage numbers,
+## a kill in the feed, a hit indicator; reload: low ammo + reloading; board: the scoreboard.
+
+static func _pose(m, dt: float) -> void:
+	var L: Dictionary = m.lab_m
+	var host = m.game.players_by_peer.get(1)
+	if host == null or m.round_n < 1:
+		return
+	if not L.has("_d"):
+		L["_d"] = _spawn_dummies(m, 3, Callable(), ["Ann", "Bob", "Cy", "Dee", "Ed"])
+		L["_t"] = 0.0
+	L["_t"] = float(L["_t"]) + dt
+	var t: float = L["_t"]
+	var ds: Array = L["_d"]
+	var enemies: Array = ds.filter(func(d): return d.team == 1)
+	var mates: Array = ds.filter(func(d): return d.team == 0)
+	var hostpos := Vector3(-9, 1.0, 3.0)
+	_place(host, hostpos)
+	var spots := [Vector3(5, 1.0, 1.0), Vector3(8, 1.0, -2.5), Vector3(10.5, 1.0, 4.5)]
+	if m.pose == "ads":
+		spots = [Vector3(7, 1.0, 1.5), Vector3(11, 1.0, -3.0), Vector3(12, 1.0, 6.0)]
+	for i in enemies.size():
+		var e = enemies[i]
+		var sp: Vector3 = spots[i % spots.size()]
+		if m.pose != "hit" or i != 1 or not m.out.get(e.peer_id, false):
+			_place(e, sp + Vector3(sin(t * 0.7 + i) * 0.6, 0, 0))
+			e.facing = Vector3(-1, 0, 0)
+		m.game.inputs[e.peer_id] = {"m": Vector2.ZERO, "a": Vector3(-1, -0.1, 0), "b": 256 if i == 2 else 0}
+	for i in mates.size():
+		_place(mates[i], Vector3(-11, 1.0, -2.0 + i * 3.0))
+		m.game.inputs[mates[i].peer_id] = {}
+	var tgt = enemies[0]
+	var aim_pt: Vector3 = tgt.global_position + Vector3.UP * 0.15
+	var rig = m.game.rig
+	var s: Dictionary = m._ps(1)
+	m.pose_b = 0
+	match m.pose:
+		"hip":
+			m.pose_b = 2
+			aim_pt = tgt.global_position + Vector3(0.6, 0.3, 0)
+			s.res = 60
+			if int(s.mag) < 8:
+				s.mag = 16
+		"ads":
+			m.pose_b = 4
+		"hit":
+			m.pose_b = 2 | 4
+			for e in enemies:
+				if e != enemies[1]:
+					m._ps(e.peer_id).hp = 100.0
+			if t > 2.0 and not m.out.get(enemies[1].peer_id, false):
+				m._damage(enemies[1], host, 200.0, Vector3(1, 0, 0), true, Guns.w("marker"))
+			if fmod(t, 1.3) < dt:
+				m._damage(host, enemies[2], 12.0, Vector3(-1, 0, 0), false, Guns.w("marker"))
+			s.mag = maxi(int(s.mag), 12)
+		"reload":
+			s.mag = 3
+			s.res = 57
+			if float(s.rl) <= 0.0 or float(s.rl) < Guns.w("marker").reload * 0.45:
+				s.rl = float(Guns.w("marker").reload) * 0.58
+			m._ps(1).hp = 64.0
+			m._ps(1).hurt = m._clock
+		"board":
+			m.ui.force_board = true
+			m.outs_by[1] = 3
+			m.tags[1] = 17
+			m.dmg_by[1] = 342.0
+			m.heads[1] = 2
+			m.deaths[enemies[0].peer_id] = 2
+			m.outs_by[enemies[0].peer_id] = 1
+			m.tags[enemies[0].peer_id] = 9
+			m.dmg_by[enemies[0].peer_id] = 187.0
+			m.outs_by[mates[0].peer_id] = 2
+			m.tags[mates[0].peer_id] = 11
+			m.dmg_by[mates[0].peer_id] = 230.0
+			m.deaths[mates[1].peer_id] = 1
+			m.tags[enemies[1].peer_id] = 6
+			m.dmg_by[enemies[1].peer_id] = 120.0
+			m._board_dirty = true
+	if rig != null:
+		var cam: Vector3 = rig.cam.global_position
+		var to: Vector3 = aim_pt - (host.global_position + Vector3.UP * 0.9)
+		rig.yaw = atan2(-to.x, -to.z)
+		var flat := Vector2(to.x, to.z).length()
+		var want_pitch := rad_to_deg(atan2(aim_pt.y - cam.y, maxf(flat + 3.0, 0.1)))
+		rig.pitch = lerpf(rig.pitch, clampf(want_pitch, -30.0, 20.0), 0.2)
+	if t < 0.2:
+		m.round_t = 20.0
