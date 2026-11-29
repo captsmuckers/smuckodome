@@ -17,6 +17,8 @@ const DEFAULTS := {
 	"use": ["Interact (get in, tape...)", ["k:%d" % KEY_E], ["b:%d" % JOY_BUTTON_X]],
 	"rotate": ["Turn what you carry", ["k:%d" % KEY_Q], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
 	"sprint": ["Sprint", ["k:%d" % KEY_SHIFT], ["b:%d" % JOY_BUTTON_LEFT_SHOULDER]],
+	"reload": ["Reload (paintball)", ["k:%d" % KEY_R], ["b:%d" % JOY_BUTTON_X]],
+	"crouch": ["Crouch / slide (paintball)", ["k:%d" % KEY_C, "k:%d" % KEY_CTRL], ["b:%d" % JOY_BUTTON_B]],
 	"brake": ["Brake / reverse (driving)", [], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
 	"vote": ["Vote for the next game (lobby)", ["k:%d" % KEY_V], ["b:%d" % JOY_BUTTON_Y]],
 	"scores": ["How to play / scores (hold)", ["k:%d" % KEY_TAB], ["b:%d" % JOY_BUTTON_BACK]],
@@ -34,7 +36,7 @@ const DEFAULTS := {
 }
 ## The old layout's saved bindings (E grab / F slap / Q use) are dropped once: the scheme changed.
 const SCHEME := 2
-const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "rotate", "sprint", "brake", "vote", "scores",
+const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "rotate", "sprint", "reload", "crouch", "brake", "vote", "scores",
 	"zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt", "bug_report"]
 
 

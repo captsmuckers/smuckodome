@@ -481,7 +481,7 @@ func _check_falls() -> void:
 
 ## Inputs sent to the server: m = move direction in the world (camera-relative already),
 ## r = the raw stick (vehicles steer with it), a = where the camera aims, b = buttons
-## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint, 32 brake, 64 rotate), o = where the camera is (aim rays
+## (1 jump, 2 grab, 4 slap, 8 use, 16 sprint, 32 brake, 64 rotate, 128 reload, 256 crouch), o = where the camera is (aim rays
 ## run along the camera ray), pc / gd / td = press counters and client-timed press lengths
 ## (scripts/press_track.gd), so a lost packet can't hide a tap or stretch it into a hold.
 const PressTrack = preload("res://scripts/press_track.gd")
@@ -525,6 +525,10 @@ func _send_local_input(dt: float) -> void:
 			b |= 32
 		if Input.is_action_pressed("rotate"):
 			b |= 64
+		if Input.is_action_pressed("reload"):
+			b |= 128
+		if Input.is_action_pressed("crouch"):
+			b |= 256
 	elif rig != null:
 		aim = rig.aim()
 	_press.step(b)

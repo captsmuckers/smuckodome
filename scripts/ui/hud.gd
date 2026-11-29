@@ -251,7 +251,7 @@ func drive_chips() -> String:
 func fill_prompt(text: String) -> String:
 	if not "{" in text:
 		return text
-	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores"]:
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch"]:
 		text = text.replace("[{%s}]" % a, "{%s}" % a).replace("{%s}" % a, "[%s]" % cap_of(a))
 	text = text.replace("[{talk}]", "{talk}").replace("{talk}", "[%s]" % cap_of("voice_ptt"))
 	text = text.replace("{drive}", drive_chips())
@@ -457,7 +457,7 @@ func drive_text() -> String:
 func _fill(text: String) -> String:
 	if not "{" in text:
 		return text
-	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores"]:
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch"]:
 		text = text.replace("{%s}" % a, key_of(a))
 	text = text.replace("{talk}", key_of("voice_ptt"))
 	var pad := Controls.using_pad
@@ -732,8 +732,10 @@ func _process(dt: float) -> void:
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
-	# Hold Tab / Back: the how-to-play card for this game.
+	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
+	if tab and gm != null and gm.mode != null and gm.mode.get("tab_board") == true:
+		tab = false
 	if tab and not _intro.visible and not _intro_from_server:
 		var g = get_node_or_null("/root/Main/Game")
 		if g != null and g.mode != null:
