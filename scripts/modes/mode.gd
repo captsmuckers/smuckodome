@@ -394,8 +394,15 @@ func _voice_node():
 
 # ------------------------------------------------------------------ teams
 
+## The server's team plan for this game ({peer: team}, scripts/teams.gd): mixes people up from game to
+## game. Set before server_start(); team_of() follows it, late joiners just balance.
+var team_plan := {}
+
+
 ## Balanced team for a newcomer (or their existing team).
 func team_of(pid: int) -> int:
+	if not teams.has(pid) and team_plan.has(pid):
+		teams[pid] = int(team_plan[pid])
 	if not teams.has(pid):
 		var n := [0, 0]
 		for k in teams:
