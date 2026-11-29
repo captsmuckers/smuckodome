@@ -36,7 +36,7 @@ const META := {
 		"team": "Co-op",
 	},
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth", "boss_tells"],
+	"labs": ["boss_mouth", "boss_tells", "boss_snack"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -69,6 +69,22 @@ const DOWN_T := [10.0, 10.0, 8.0]
 const WIPE_HEAL := 0.08
 const AGGRO_BOOP := 3.0
 const AGGRO_ANKLE := 4.0
+# MAIN COURSE
+const WALK_SPEED := [0.0, 2.2, 2.8]
+const STOMP_R := 2.5
+const GRAB_R := 1.5
+const LIFT_T := 3.5
+const RESCUE_HITS := 3          # face hits that make him drop his snack (1 in the mouth does it too)
+const CHEW_T := 2.0
+const SNACK_DMG := 12.0
+const SNACK_CAP := 15.0         # one human snack per player per 15 s
+const HOSE_TETHER := 7.0
+const WOBBLE_RATE := 0.2        # per second of beer in his mouth at full pressure
+const WOBBLE_DECAY := 0.03
+const TIPPED_T := 6.0
+const FACE_SLAP := 2.0
+const CHUG_HEAL := 1.0
+const CHUG_MAX := 8.0
 
 # ------------------------------------------------------------------ the backyard (metres; -Z = north, the house)
 const HALF := Vector2(22.0, 17.0)
@@ -157,11 +173,37 @@ var _held_pid := 0             # in Rick's hand
 var _eaten_pid := 0            # in Rick's mouth
 var _prev_b := {}
 var _ankle_t := {}
+var _rescuers := {}
+var rescues := {}
+var _hic_t := 6.0
+var _snack_cd := 0.0
+var _hold := {}
+var _snack_t := {}             # pid -> last time eaten (the human-snack cap)
+var _spat := {}                # pid -> time spat out (DOWN on landing)
+var _pprev := {}
+var _carried := {}
+var _hoses: Array = []
+var _hose_by := [0, 0]         # keg -> pid holding its hose
+var _pumping := [false, false]
+var _unmanned_t := 0.0
+var _chug_cd := 10.0
+var _wobble := 0.0
+var grabbed := {}
+var eaten := {}                # shame: Fed to Rick
+var fed_friend := {}           # shame (and secretly fame): Fed a Friend to Rick
+var pumped := {}
+var poured := {}               # fame: Bartender
+var face_slaps := {}
+var tips := 0
+var chugged := 0.0
 
 # ------------------------------------------------------------------ client state
 var _cl := {}
 var _cdec: Array = []           # [kind, pos, yaw, a, b, T, age]
 var _stars := {}
+var _trauma := 0.0
+var _hidden := 0
+var _beer_done := {}
 var _dec_nodes: Array = []
 var _cl_t := 0.0
 
@@ -354,6 +396,8 @@ func server_start() -> void:
 	_attacks_on = Net.lab != "boss_mouth"
 	if Net.lab == "boss_tells":
 		_lab_bots(5)
+	elif Net.lab == "boss_snack":
+		_lab_bots(4)
 	super.server_start()
 
 
@@ -441,6 +485,20 @@ func setup_round(n: int) -> void:
 			_spawn_food("melon", COOLER + Vector3(-0.35 + k * 0.7, 1.2, 0))
 	_flip_t = 4.0
 	_table_t = TABLE_EVERY
+	# Nobody stays in his hand or mouth between courses.
+	for pid in [_held_pid, _eaten_pid]:
+		var hp = _player(pid)
+		if hp != null:
+			_freeze(hp, false)
+	_held_pid = 0
+	_eaten_pid = 0
+	_spat.clear()
+	_wobble = 0.0
+	_unmanned_t = 0.0
+	if ci >= 1 and not Net.lab.begins_with("boss_mouth"):
+		_spawn_hoses()
+	else:
+		_despawn_hoses()
 
 
 func round_tick(dt: float) -> void:
@@ -450,10 +508,16 @@ func round_tick(dt: float) -> void:
 	_tick_supply(dt)
 	_tick_players(dt)
 	_tick_downs(dt)
+	_tick_kegs(dt)
+	_tick_spat()
+	_check_snacks()
+	_tick_face_slaps()
 	if Net.lab == "boss_mouth":
 		_lab_mouth(dt)
 	elif Net.lab == "boss_tells":
 		_lab_tells(dt)
+	elif Net.lab == "boss_snack":
+		_lab_snack(dt)
 	for p in players():
 		_prev_b[p.peer_id] = int(game.inputs.get(p.peer_id, {}).get("b", 0))
 	var ci := _course_i()
@@ -530,8 +594,22 @@ func _tick_rick(dt: float) -> void:
 			_tick_state(dt)
 
 
-## States added by later courses (walk, grab, chew, tipped, chug, flop, cannonball, finale).
-func _tick_state(_dt: float) -> void:
+## States added by MAIN COURSE and DESSERT.
+func _tick_state(dt: float) -> void:
+	match _st:
+		"lift":
+			_tick_lift(dt)
+		"chew":
+			_tick_chew(dt)
+		"tipped":
+			_tick_tipped(dt)
+		"chug_walk", "chug":
+			_tick_chug(dt)
+		_:
+			_tick_state_m4(dt)
+
+
+func _tick_state_m4(_dt: float) -> void:
 	_to_idle()
 
 
@@ -574,11 +652,6 @@ func _idle(dt: float) -> void:
 		_choose_attack()
 
 
-## Course 2+: stagger toward the target. Returns true while walking.
-func _idle_move(_dt: float, _tp) -> bool:
-	return false
-
-
 func _choose_attack() -> void:
 	var tp = _player(_target)
 	if tp == null:
@@ -606,6 +679,7 @@ func _attack_options(_tp, d: float, ang: float) -> Array:
 		o.append_array(["swat", "swat"])
 	if d < BURP_R:
 		o.append("burp")
+	_attack_options_more(o, _tp, d, ang)
 	return o
 
 
@@ -638,11 +712,8 @@ func _start(id: String, tp) -> void:
 			_start_more(id, tp, T)
 
 
-func _start_more(_id: String, _tp, _T: float) -> void:
-	_to_idle()
-
-
-func _tell(_dt: float) -> void:
+func _tell(dt: float) -> void:
+	_tell_more(str(_atk["id"]), dt)
 	if _st_t >= float(_atk["T"]):
 		_hit(str(_atk["id"]))
 
@@ -688,10 +759,6 @@ func _hit(id: String) -> void:
 					burped[st["by"]] = burped.get(st["by"], 0) + 1
 		_:
 			_hit_more(id)
-
-
-func _hit_more(_id: String) -> void:
-	pass
 
 
 func _hittable(p) -> bool:
@@ -958,6 +1025,9 @@ func _tick_food(_dt: float) -> void:
 			elif _seg_dist(a, pos, m) < mr:
 				_eat(e, st, m)
 				continue
+			elif not st.get("ff", false) and _hits_friend(st["by"], a, pos):
+				st["ff"] = true
+				friendly[st["by"]] = friendly.get(st["by"], 0) + 1
 			elif not st["boop"] and (_seg_dist(a, pos, head) < HEAD_R or _near_body(pos)):
 				st["boop"] = true
 				_boop(st["by"], pos)
@@ -966,6 +1036,15 @@ func _tick_food(_dt: float) -> void:
 				st["fly"] = false
 				st["flip"] = false
 		st["prev"] = pos
+
+
+func _hits_friend(by: int, a: Vector3, b: Vector3) -> bool:
+	if by == 0:
+		return false
+	for p in players():
+		if p.peer_id != by and _seg_dist(a, b, p.global_position + Vector3.UP * 0.2) < 0.6:
+			return true
+	return false
 
 
 func _near_body(pos: Vector3) -> bool:
@@ -979,7 +1058,7 @@ func _airborne(pid: int) -> bool:
 
 
 ## Soft aim assist: if the throw's path passes near the mouth, bend it the rest of the way.
-func _assist(e, m: Vector3) -> void:
+func _assist(e, m: Vector3, radius := ASSIST_R) -> void:
 	var p0: Vector3 = e.global_position
 	var v: Vector3 = e.linear_velocity
 	var best_t := -1.0
@@ -992,7 +1071,7 @@ func _assist(e, m: Vector3) -> void:
 		if d < best_d:
 			best_d = d
 			best_t = t
-	if best_t < 0.1 or best_d > ASSIST_R:
+	if best_t < 0.1 or best_d > radius:
 		return
 	var want := (m - p0 - Vector3(0, -4.9, 0) * best_t * best_t) / best_t
 	e.linear_velocity = v.lerp(want, ASSIST_K)
@@ -1020,6 +1099,11 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 		long_shot[by] = dist
 	if st.get("air", false):
 		hero[by] = hero.get(by, 0) + 1
+	if _st == "lift":
+		_hold["hits"] = RESCUE_HITS
+		_rescuers[by] = true
+	elif _st == "chug":
+		_end_chug(true)
 	game.fx("splat", m, 1.0)
 	_sound("oof", m, 1.4, 0.45)
 	_fx_all("_c_jiggle", [0.6])
@@ -1031,6 +1115,11 @@ func _eat(e, st: Dictionary, m: Vector3) -> void:
 func _boop(by: int, pos: Vector3) -> void:
 	_damage(by, BOOP)
 	_aggro_add(by, AGGRO_BOOP)
+	if _st == "lift" and pos.y > 4.0:
+		_hold["hits"] = int(_hold["hits"]) + 1
+		_rescuers[by] = true
+	elif _st == "chug" and pos.y > 4.0:
+		_end_chug(true)
 	game.fx("splat", pos, 0.6)
 	_sound("impact_light", pos, 1.0, 0.6)
 	if Net.lab == "boss_mouth":
@@ -1097,6 +1186,8 @@ func hud() -> Dictionary:
 	var ci := _course_i()
 	var lines: Array = ["%s   %d/3" % [COURSES[ci], ci + 1]]
 	lines.append("AWAKE %s %d%%" % [_bar(awake / maxf(total, 1.0)), ceili(100.0 * awake / maxf(total, 1.0))])
+	if ci >= 1:
+		lines.append("WOBBLE %s%s" % [_bar(_wobble, 12), "  !!" if _wobble > 0.8 else ""])
 	if _target != 0 and phase == "play":
 		lines.append("Rick's mad at: %s" % pname_of(_target))
 	var center := ""
@@ -1136,6 +1227,14 @@ func extra_results() -> Array:
 	award(lines, far, "Pro Feeder: %s (%d m into the mouth)", "fame")
 	award(lines, hero, "Hero Play: %s (%d off the trampoline)", "fame")
 	award(lines, medic, "Medic: %s (%d slap-revives)", "fame")
+	var pour_pct := {}
+	for pid in poured:
+		pour_pct[pid] = poured[pid] * 100.0
+	award(lines, pour_pct, "Bartender: %s (%d%% WOBBLE poured)", "fame")
+	award(lines, rescues, "Lifeguard: %s (%d snack rescues)", "fame")
+	award(lines, eaten, "Fed to Rick: %s (eaten %d times)", "shame")
+	award(lines, fed_friend, "Fed a Friend to Rick: %s (%d)", "shame")
+	award(lines, friendly, "Friendly Fire: %s (%d food hits on friends)", "shame")
 	award(lines, downs, "Appetizer: %s (downed %d times)", "shame")
 	award(lines, mad_s, "Rick's Favourite: %s (%d s with his aggro)", "shame")
 	award(lines, burped, "Burp Victim: %s (%d burped back)", "shame")
@@ -1154,7 +1253,9 @@ func _add_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float)
 ## The boss bar numbers, only when they change (at most 4 times a second).
 func _send_status() -> void:
 	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left),
-		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st}
+		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st,
+		"wb": snappedf(_wobble, 0.02), "held": _held_pid, "eat": _eaten_pid, "hb": _hose_by.duplicate(), "pu": _pumping.duplicate(),
+		"kg": not _hoses.is_empty()}
 	if d == _status_last:
 		return
 	_status_last = d
@@ -1175,6 +1276,21 @@ func _c_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float) -
 @rpc("authority", "call_remote", "unreliable")
 func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
 	Audio.at(event, pos, size, pitch)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_hop(amount: float) -> void:
+	if rick != null:
+		rick.hop = amount
+
+
+## Camera shake (game-folder only: jitters the camera's h/v offset, short, fading with distance).
+@rpc("authority", "call_remote", "unreliable")
+func _c_shake(amount: float, at: Vector3) -> void:
+	if game == null or game.rig == null or game.rig.cam == null:
+		return
+	var d: float = game.rig.cam.global_position.distance_to(at)
+	_trauma = maxf(_trauma, amount * clampf(1.4 - d / 40.0, 0.2, 1.0))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1201,6 +1317,52 @@ func _process(dt: float) -> void:
 	_cdec = _cdec.filter(func(d): return float(d[6]) < float(d[5]))
 	_draw_decals()
 	_draw_stars()
+	_client_fx(dt)
+
+
+func _client_fx(dt: float) -> void:
+	# Shake: under 0.4 s, offsets only.
+	if game.rig != null and game.rig.cam != null:
+		var cam: Camera3D = game.rig.cam
+		if _trauma > 0.001:
+			var k := _trauma * _trauma
+			cam.h_offset = (randf() * 2.0 - 1.0) * 0.6 * k
+			cam.v_offset = (randf() * 2.0 - 1.0) * 0.6 * k
+			_trauma = maxf(0.0, _trauma - dt * 2.5)
+		elif cam.h_offset != 0.0 or cam.v_offset != 0.0:
+			cam.h_offset = 0.0
+			cam.v_offset = 0.0
+	# Whoever is in his mouth is hidden (chewing).
+	var eat: int = int(_cl.get("eat", 0))
+	if eat != _hidden:
+		var old = game.players_by_peer.get(_hidden)
+		if old != null and is_instance_valid(old):
+			old.visible = true
+		_hidden = eat
+	if eat != 0:
+		var q = game.players_by_peer.get(eat)
+		if q != null and is_instance_valid(q):
+			q.visible = false
+	# Beer hoses spray beer, not water.
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.get("data") is Dictionary and e.data.get("beer", false) and not _beer_done.has(e.get_instance_id()):
+			_beer_done[e.get_instance_id()] = true
+			var w = e.get("_water")
+			if w != null and w.get("tube") != null and w.tube.material_override is ShaderMaterial:
+				var sm: ShaderMaterial = w.tube.material_override
+				var sh := Shader.new()
+				sh.code = BEER_SHADER
+				sm.shader = sh
+
+
+const BEER_SHADER := """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+void fragment() {
+	float rim = 1.0 - abs(dot(NORMAL, VIEW));
+	float s = 0.5 + 0.5 * sin(UV.x * 55.0 - TIME * 38.0 + UV.y * 6.2832);
+	ALBEDO = mix(vec3(0.95, 0.62, 0.12), vec3(1.0, 0.95, 0.8), s * 0.45 + rim * 0.3);
+	ALPHA = clamp((0.35 + 0.2 * s + rim * 0.4) * (1.0 - UV.x * 0.4), 0.0, 0.85);
+}"""
 
 
 ## Clients: find Rick's entity and copy his pose from its flags.
@@ -1387,8 +1549,26 @@ func prompt_for(p) -> String:
 	if _cl.is_empty():
 		return ""
 	var dn: Array = _cl.get("dn", [])
+	if int(_cl.get("held", 0)) == p.peer_id:
+		return "=Mash {jump} to wriggle!"
+	if int(_cl.get("eat", 0)) == p.peer_id:
+		return "=MMMPH! (you're being chewed)"
 	if dn.has(p.peer_id):
 		return "=DOWN. Mash {jump}, or wait for a slap"
+	var hb: Array = _cl.get("hb", [0, 0])
+	if hb.has(p.peer_id):
+		return "=Hold {slap} to spray (aim at his MOUTH)    {use} Put the hose down"
+	if _cl.get("kg", false) and not (int(p.net_flags) & 1):
+		for i in KEGS.size():
+			var k: Vector3 = KEGS[i]
+			if p.global_position.distance_to(k + Vector3(0, 0, 1.4)) < 1.7:
+				return "Hold {use} to pump"
+			if int(hb[i]) == 0 and p.global_position.distance_to(_hose_home(i)) < 2.3:
+				return "{grab} Take the beer hose"
+	if str(_cl.get("st", "")) == "tipped" and not (int(p.net_flags) & 1):
+		if (p.global_position + Vector3.UP * 0.5).distance_to(rick.mouth_world()) < 3.2:
+			return "{slap} SLAP HIS FACE"
+
 	for pid in dn:
 		var q = game.players_by_peer.get(pid)
 		if q != null and is_instance_valid(q) and q != p and q.global_position.distance_to(p.global_position) < 2.2:
@@ -1407,8 +1587,9 @@ var _bs := {}   # bot pid -> brain
 
 func bot_input(pid: int, t: float) -> Dictionary:
 	var p = _player(pid)
-	if Net.lab == "boss_tells":
+	if Net.lab in ["boss_tells", "boss_snack"]:
 		return _lt_in.get(pid, {})
+	_bot_seen[pid] = _now
 	if p == null or phase != "play":
 		return {}
 	if _down.has(pid) or _held_pid == pid:
@@ -1440,6 +1621,27 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if _flat(to).length() < 1.1:
 			return {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 4 if fmod(t * 3.0 + pid, 1.0) < 0.2 else 0}
 		return _go(pos, q.global_position, 0)
+	# 3. MAIN COURSE on: work a keg (hose or pump) if that job is free and this bot has it.
+	var job := _bot_job(pid)
+	if job != "":
+		var i := int(job.substr(job.length() - 1))
+		if job.begins_with("pump"):
+			var pp := _pump_pos(i)
+			if _flat(pp - pos).length() > 0.9:
+				return _go(pos, pp, 0)
+			return {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 8}
+		if _hose_by[i] == pid:
+			var to: Vector3 = mouth_pos() - pos
+			var aim := to.normalized()
+			aim.y = clampf(aim.y - 0.15 + (0.1 if _flat(to).length() > 10.0 else 0.0), -0.3, 0.7)
+			var mv := Vector2.ZERO
+			if _flat(to).length() > 11.0 and _flat3(pos - KEGS[i]).length() < HOSE_TETHER - 1.0:
+				mv = _flat(to).normalized()
+			return {"m": mv, "a": aim, "b": 4}
+		var hp := _hose_home(i)
+		if _flat(hp - pos).length() > 1.6:
+			return _go(pos, hp, 0)
+		return {"m": Vector2.ZERO, "a": _flat3(hp - pos).normalized(), "b": 2 if fmod(t * 4.0, 1.0) < 0.5 else 0}
 	var held = p.grab_target if is_instance_valid(p.grab_target) else null
 	if held != null and held.has_meta("food"):
 		bs["hold"] = float(bs["hold"]) + 1.0 / 60.0
@@ -1473,6 +1675,53 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		return _go(pos, Vector3(0, 0, 8), 0)
 	var to: Vector3 = best.global_position - pos
 	return _go(pos, best.global_position, 2 if _flat(to).length() < 1.3 else 0)
+
+
+var _bot_seen := {}
+var _jobs := {}                 # job -> pid ("hose0", "hose1", "pump0", "pump1")
+var _jobs_t := 0.0
+
+
+## Keg jobs for bots: one bot per job, at most half the crew, the closest free bot gets it.
+func _bot_job(pid: int) -> String:
+	if _hoses.is_empty() or _st == "tipped":
+		return ""
+	if _now - _jobs_t > 2.0:
+		_jobs_t = _now
+		var bots: Array = []
+		for k in _bot_seen:
+			if _now - float(_bot_seen[k]) < 1.0 and _player(k) != null:
+				bots.append(k)
+		var want: Array = ["hose0", "hose1"]
+		if players().size() > 3:
+			want = ["hose0", "pump0", "hose1", "pump1"]
+		want = want.slice(0, maxi(1, players().size() / 2))
+		for j in _jobs.keys():
+			if not want.has(j) or _player(_jobs[j]) == null or _down.has(_jobs[j]):
+				_jobs.erase(j)
+		for j in want:
+			if _jobs.has(j):
+				continue
+			var i := int(j.substr(j.length() - 1))
+			var at: Vector3 = _pump_pos(i) if j.begins_with("pump") else _hose_home(i)
+			var best := 0
+			var bd := 1e9
+			for b in bots:
+				if _jobs.values().has(b) or _down.has(b):
+					continue
+				var bp = _player(b)
+				if bp.grab_target != null:
+					continue
+				var d: float = bp.global_position.distance_to(at)
+				if d < bd:
+					bd = d
+					best = b
+			if best != 0:
+				_jobs[j] = best
+	for j in _jobs:
+		if _jobs[j] == pid:
+			return j
+	return ""
 
 
 func _in_decal(pos: Vector3, d: Dictionary) -> bool:
@@ -1523,7 +1772,11 @@ func _bot_throw(p, target: Vector3) -> void:
 				best_aim = av
 				best_c = minf(c, 1.0)
 	p.aim = best_aim
+	if OS.get_cmdline_user_args().has("--lab-debug"):
+		print("throw c=%.2f aim=%s v=%s err=%.2f" % [best_c, best_aim, p.throw_velocity(best_c, t), best_e])
 	p.throw(best_c)
+	if OS.get_cmdline_user_args().has("--lab-debug"):
+		print("  after v=", t.linear_velocity)
 
 
 static func _closest(p0: Vector3, v0: Vector3, target: Vector3) -> float:
@@ -1645,7 +1898,7 @@ func _lab_mouth(dt: float) -> void:
 ## when the tell starts (must be safe) and a bot outside the mark (must be safe). Reports each tell's length.
 var _lt := {"i": 0, "st": "setup", "t": 0.0, "res": {}, "hits": {}, "role": {}}
 var _lt_in := {}
-const LT_ATTACKS := ["swat", "burp"]
+const LT_ATTACKS := ["swat", "burp", "stomp", "grab"]
 
 
 func _lab_t_hit(pid: int, _how: String) -> void:
@@ -1670,6 +1923,8 @@ func _lab_tells(dt: float) -> void:
 		"setup":
 			_attacks_on = false
 			_cool = 99.0
+			if _held_pid != 0:
+				_drop_held(false)
 			_st = "idle"
 			_down.clear()
 			_lab_reset_rick()
@@ -1691,6 +1946,7 @@ func _lab_tells(dt: float) -> void:
 			if float(_lt["t"]) > 0.8:
 				_lab_fire(id)
 				_lt["T"] = float(_atk.get("T", 0.0))
+				_lt["c"] = _atk.get("c", rick.global_position)
 				_lt["st"] = "tell"
 				_lt["t"] = 0.0
 		"tell":
@@ -1733,7 +1989,10 @@ func _lt_after(_id: String) -> float:
 
 
 ## Walkers leave sideways (wedges, rects) or straight out (circles).
-func _lt_walk_dir(_id: String, pos: Vector3) -> Vector3:
+func _lt_walk_dir(id: String, pos: Vector3) -> Vector3:
+	if id in ["stomp", "grab", "double"]:
+		var r: Vector3 = _flat3(pos - (_lt["c"] as Vector3))
+		return r.normalized() if r.length() > 0.1 else Vector3(1, 0, 0)
 	var off: Vector3 = pos - rick.global_position
 	return Vector3(1, 0, 0) * (1.0 if off.x >= 0.0 else -1.0)
 
@@ -1747,4 +2006,686 @@ func _lt_spots(id: String) -> Array:
 		"burp":
 			return [[Vector3(0, 0, 6.0), "still"], [Vector3(0.8, 0, 10.0), "still"], [Vector3(-1.5, 0, 5.0), "walk"],
 				[Vector3(1.6, 0, 7.0), "walk"], [Vector3(9.0, 0, 6.0), "out"]]
+		"stomp":
+			return [[Vector3(0, 0, 4.0), "still"], [Vector3(1.0, 0, 4.6), "still"], [Vector3(-1.3, 0, 4.0), "walk"],
+				[Vector3(1.2, 0, 3.0), "walk"], [Vector3(-4.8, 0, 4.0), "out"]]
+		"grab":
+			return [[Vector3(0, 0, 4.0), "still"], [Vector3(-1.0, 0, 4.2), "walk"], [Vector3(1.0, 0, 3.6), "walk"],
+				[Vector3(3.5, 0, 4.0), "out"], [Vector3(-3.5, 0, 6.0), "out"]]
 	return []
+
+
+# ================================================================== MAIN COURSE: walking, stomp, grab & snack, kegs
+
+## Course 2+: stagger toward the target (drunk: a hiccup hop now and then). Returns true while walking.
+func _idle_move(dt: float, tp) -> bool:
+	if _course_i() == 0:
+		return false
+	_hic_t -= dt
+	if _hic_t <= 0.0:
+		_hic_t = randf_range(5.0, 7.0)
+		_fx_all("_c_hop", [0.7])
+		_voice("hiccup")
+	var to: Vector3 = _flat3(tp.global_position - rick.global_position)
+	if to.length() < 4.5:
+		return false
+	_walk_to(tp.global_position, WALK_SPEED[_course_i()] * dt)
+	return true
+
+
+func _walk_to(goal: Vector3, step: float) -> void:
+	var to: Vector3 = _flat3(goal - rick.global_position)
+	var np: Vector3 = rick.global_position + to.limit_length(step)
+	# Stay in the yard, off the deck, and out of the grill.
+	np.x = clampf(np.x, -HALF.x + 3.0, HALF.x - 3.0)
+	np.z = clampf(np.z, DECK_HI.y + 2.0, HALF.y - 3.0)
+	var g := GRILL
+	var hx := GRILL_SIZE.x * 0.5 + 1.6
+	var hz := GRILL_SIZE.z * 0.5 + 1.6
+	if absf(np.x - g.x) < hx and absf(np.z - g.z) < hz:
+		if hx - absf(np.x - g.x) < hz - absf(np.z - g.z):
+			np.x = g.x + signf(np.x - g.x + 0.001) * hx
+		else:
+			np.z = g.z + signf(np.z - g.z + 0.001) * hz
+	np.y = 0.0
+	rick.global_position = np
+
+
+func _attack_options_more(o: Array, tp, d: float, _ang: float) -> void:
+	var c := _course_i()
+	if c >= 1:
+		if d < 6.0:
+			o.append_array(["stomp", "stomp"])
+		if d < 7.0 and _snack_cd <= 0.0 and tp.global_position.y < 2.0:
+			o.append("grab")
+	if c >= 1 and _chug_wanted():
+		o.clear()
+		o.append("chug")
+
+
+func _start_more(id: String, tp, T: float) -> void:
+	match id:
+		"stomp":
+			_face(tp.global_position)
+			var c: Vector3 = _flat3(tp.global_position)
+			_atk["c"] = c
+			_set_state("tell", "stomp_tell", true)
+			_add_decal("circle", c, 0.0, STOMP_R, 0.0, T)
+			_voice("stomp")
+		"grab":
+			_face(tp.global_position)
+			var c: Vector3 = _flat3(tp.global_position)
+			_atk["c"] = c
+			_set_state("tell", "grab_tell", true)
+			_add_decal("hand", c, 0.0, GRAB_R, 0.0, T)
+			_voice("grab")
+		"chug":
+			_set_state("chug_walk", "walk")
+			_atk["keg"] = _nearest_keg()
+			if not _seen.has("chug"):
+				_seen["chug"] = true
+				game.announce(CALLOUT["chug"])
+		_:
+			_start_m4(id, tp, T)
+
+
+func _start_m4(_id: String, _tp, _T: float) -> void:
+	_to_idle()
+
+
+func _tell_more(id: String, dt: float) -> void:
+	if id == "grab":
+		# Lean in so the hand comes down on the shadow.
+		var c: Vector3 = _atk["c"]
+		if _flat(c - rick.global_position).length() > 3.5:
+			_walk_to(c, 3.0 * dt)
+	elif id == "stomp":
+		var c: Vector3 = _atk["c"]
+		if _flat(c - rick.global_position).length() > 3.0:
+			_walk_to(c, 2.5 * dt)
+
+
+func _hit_more(id: String) -> void:
+	match id:
+		"stomp":
+			_stomp_at(_atk["c"])
+		"grab":
+			var c: Vector3 = _atk["c"]
+			var best = null
+			var bd := GRAB_R + 0.5
+			for p in players():
+				if not _hittable(p) or _down.has(p.peer_id) or p.global_position.y > 2.6:
+					continue
+				var d := _flat(p.global_position - c).length()
+				if d < bd:
+					bd = d
+					best = p
+			if best != null:
+				_grab_player(best)
+			else:
+				_set_state("recover", "idle")
+				_atk["rec"] = 0.5
+		_:
+			_hit_m4(id)
+
+
+func _hit_m4(_id: String) -> void:
+	pass
+
+
+func _stomp_at(c: Vector3) -> void:
+	_set_pose("stomp")
+	_sound("impact_heavy", c + Vector3.UP * 0.5, 2.0, 0.5)
+	_shake(0.35, c)
+	game.fx("poof", c + Vector3.UP * 0.3, 1.5)
+	for p in players():
+		if not _hittable(p):
+			continue
+		var off := _flat(p.global_position - c)
+		var d := off.length()
+		if d < STOMP_R + 0.3 and p.global_position.y < c.y + 2.0:
+			down_player(p, "stomp")
+		elif d < 5.0 and p.global_position.y < c.y + 2.0:
+			var dir := off.normalized() if d > 0.05 else Vector2(1, 0)
+			p.knock(0.3)
+			p.linear_velocity = Vector3(dir.x, 0, dir.y) * 4.0 + Vector3.UP * 1.5
+
+
+# ------------------------------------------------------------------ Grab & Snack
+
+func _grab_player(p) -> void:
+	_held_pid = p.peer_id
+	_down.erase(p.peer_id)
+	if Net.lab == "boss_tells":
+		_lab_t_hit(p.peer_id, "grab")
+	_hold = {"t": 0.0, "T": LIFT_T, "hits": 0, "wr": 0}
+	_rescuers.clear()
+	_freeze(p, true)
+	_set_state("lift", "lift", true)
+	_voice("grab")
+	game.announce("Rick grabbed %s! Feed his face to save them!" % pname_of(p.peer_id))
+	grabbed[p.peer_id] = grabbed.get(p.peer_id, 0) + 1
+
+
+func _freeze(p, on: bool) -> void:
+	if on:
+		p.knock(0.5)
+		p.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		p.freeze = true
+	else:
+		p.freeze = false
+		p.linear_velocity = Vector3.ZERO
+		p.last_v = Vector3.ZERO
+
+
+func _tick_lift(dt: float) -> void:
+	var p = _player(_held_pid)
+	if p == null:
+		_held_pid = 0
+		_to_idle()
+		return
+	var b: int = game.inputs.get(_held_pid, {}).get("b", 0)
+	if (b & 1) and not (int(_prev_b.get(_held_pid, 0)) & 1) and int(_hold["wr"]) < 16:
+		_hold["wr"] = int(_hold["wr"]) + 1
+		_hold["T"] = float(_hold["T"]) + 0.15   # each wriggle slows the lift
+	_hold["t"] = float(_hold["t"]) + dt
+	p.knock(0.3)
+	var k := clampf(float(_hold["t"]) / float(_hold["T"]), 0.0, 1.0)
+	var hand: Vector3 = rick.hand_world()
+	var at := hand.lerp(mouth_pos() + rick.forward() * 0.8, smoothstep(0.75, 1.0, k))
+	p.global_position = at + Vector3.DOWN * 0.6 + Vector3(sin(_now * 17.0), 0, cos(_now * 13.0)) * 0.08 * float(_hold["wr"] > 0)
+	if int(_hold["hits"]) >= RESCUE_HITS:
+		_drop_held(true)
+	elif k >= 1.0:
+		_swallow(p, 0)
+
+
+func _drop_held(rescued: bool) -> void:
+	var p = _player(_held_pid)
+	_held_pid = 0
+	if p != null:
+		_freeze(p, false)
+		p.global_position += rick.forward() * 1.5
+		p.knock(1.0)
+		if rescued:
+			game.announce("%s is saved!" % pname_of(p.peer_id))
+			for r in _rescuers:
+				if r != 0:
+					rescues[r] = rescues.get(r, 0) + 1
+	_rescuers.clear()
+	_voice("whoa")
+	_set_state("recover", "idle")
+	_atk = {"rec": 0.8}
+
+
+## In he goes: 2 s of chewing (muffled screaming), then BLEGH, spat across the yard and DOWN.
+func _swallow(p, by: int) -> void:
+	if _held_pid == p.peer_id:
+		_held_pid = 0
+	if _eaten_pid != 0:
+		return
+	_eaten_pid = p.peer_id
+	_freeze(p, true)
+	_down.erase(p.peer_id)
+	_snack_cd = 6.0
+	_snack_t[p.peer_id] = _now
+	eaten[p.peer_id] = eaten.get(p.peer_id, 0) + 1
+	_damage(by, SNACK_DMG)
+	if by != 0:
+		fed_friend[by] = fed_friend.get(by, 0) + 1
+		game.announce("%s fed %s to Rick! (+%d)" % [pname_of(by), pname_of(p.peer_id), int(SNACK_DMG)])
+	else:
+		game.announce("Rick ate %s!" % pname_of(p.peer_id))
+	_clear_decals()
+	_set_state("chew", "chew", true)
+	_voice("chew")
+	if Net.lab == "boss_snack":
+		_ls_event("eaten", p.peer_id)
+
+
+func _tick_chew(_dt: float) -> void:
+	var p = _player(_eaten_pid)
+	if p == null:
+		_eaten_pid = 0
+		_to_idle()
+		return
+	p.knock(0.3)
+	p.global_position = mouth_pos() - rick.forward() * 0.6
+	if _st_t >= CHEW_T:
+		_spit(p)
+
+
+func _spit(p) -> void:
+	_eaten_pid = 0
+	_set_state("recover", "spit", true)
+	_atk = {"rec": 1.0}
+	_voice("blegh")
+	_freeze(p, false)
+	var p0 := mouth_pos() + rick.forward() * 1.2
+	var dir := rick.forward().rotated(Vector3.UP, randf_range(-0.6, 0.6))
+	var land := rick.global_position + dir * randf_range(15.0, 20.0)
+	land.x = clampf(land.x, -HALF.x + 2.0, HALF.x - 2.0)
+	land.z = clampf(land.z, -HALF.y + 5.0, HALF.y - 2.0)
+	land.y = 0.9
+	var tf := 1.5
+	p.global_position = p0
+	p.linear_velocity = (land - p0 - Vector3(0, -4.9, 0) * tf * tf) / tf
+	p.last_v = p.linear_velocity
+	p.knock(tf + 0.3)
+	_spat[p.peer_id] = _now
+	game.fx("splat", p0, 1.4)
+
+
+## Spat-out players go DOWN when they land.
+func _tick_spat() -> void:
+	for pid in _spat.keys():
+		var p = _player(pid)
+		if p == null:
+			_spat.erase(pid)
+			continue
+		var age := _now - float(_spat[pid])
+		if age > 0.5 and (p.global_position.y < 1.4 and absf(p.linear_velocity.y) < 2.0 or age > 3.0):
+			_spat.erase(pid)
+			down_player(p, "spat")
+			if Net.lab == "boss_snack":
+				_ls_event("landed", pid)
+
+
+## A player thrown into the mouth: the human snack.
+func _check_snacks() -> void:
+	var m := mouth_pos()
+	var r := _mouth_r() + 0.5
+	for p in players():
+		var pid: int = p.peer_id
+		var pos: Vector3 = p.global_position
+		var prev: Vector3 = _pprev.get(pid, pos)
+		_pprev[pid] = pos
+		if pid == _held_pid or pid == _eaten_pid or _spat.has(pid) or p.freeze:
+			continue
+		var carried := int(p.get_meta("grabbers", 0)) > 0
+		if carried:
+			_carried[pid] = true
+			continue
+		if _carried.has(pid):
+			_carried.erase(pid)
+			if p.linear_velocity.length() > 5.0 and _assist_on:
+				_assist(p, m, ASSIST_R + 0.7)   # thrown friends get the same nudge (they're big and slow)
+		if p.linear_velocity.length() < 4.0:
+			continue
+		if _now - float(_snack_t.get(pid, -99.0)) < SNACK_CAP:
+			continue
+		if _seg_dist(prev, pos, m) < r:
+			var by: int = int(p.get_meta("last_toucher", 0))
+			if by == pid:
+				by = 0
+			if _st == "lift":
+				_drop_held(false)
+			_swallow(p, by)
+			return
+
+
+# ------------------------------------------------------------------ kegs, beer, WOBBLE, tipping over
+
+func _spawn_hoses() -> void:
+	_despawn_hoses()
+	_jobs.clear()
+	for i in KEGS.size():
+		var k: Vector3 = KEGS[i]
+		var h = game.spawn("prop", Transform3D(Basis(Vector3.UP, PI if k.x < 0 else 0.0), _hose_home(i)), {"parts": [
+			{"shape": "cyl", "radius": 0.12, "height": 0.8, "rot": Vector3(90, 0, 0), "color": Color(0.85, 0.65, 0.2)},
+			{"shape": "cyl", "radius": 0.08, "height": 0.25, "rot": Vector3(90, 0, 0), "offset": Vector3(0, 0, -0.5), "color": Color(0.7, 0.7, 0.72)},
+		], "mass": 6.0, "fragility": 0.0, "tool": "hose", "anchor": k + Vector3(0, 1.5, 0), "label_h": 0.5, "nograb": true,
+			"name": "Beer Hose", "beer": true})
+		h.set_meta("keg", i)
+		_hoses.append(h)
+	_hose_by = [0, 0]
+
+
+func _despawn_hoses() -> void:
+	for h in _hoses:
+		if is_instance_valid(h):
+			game.despawn(h.eid)
+	_hoses.clear()
+	_hose_by = [0, 0]
+
+
+func _hose_home(i: int) -> Vector3:
+	var k: Vector3 = KEGS[i]
+	return k + Vector3(0, 1.0, 0) + Vector3(signf(-k.x) * 0.9, 0, 0.5)
+
+
+func _pump_pos(i: int) -> Vector3:
+	var k: Vector3 = KEGS[i]
+	return k + Vector3(0, 0, 1.4)
+
+
+func _nearest_keg() -> int:
+	var r := rick.global_position
+	return 0 if r.distance_to(KEGS[0]) < r.distance_to(KEGS[1]) else 1
+
+
+func _kegs_manned() -> bool:
+	return _hose_by[0] != 0 or _hose_by[1] != 0 or _pumping[0] or _pumping[1]
+
+
+func _chug_wanted() -> bool:
+	return _hoses.size() > 0 and _chug_cd <= 0.0 and _unmanned_t > 6.0 and awake < total * 0.9
+
+
+func _tick_kegs(dt: float) -> void:
+	_chug_cd -= dt
+	_snack_cd -= dt
+	if _hoses.is_empty():
+		return
+	_pumping = [false, false]
+	var self_pump := players().size() <= 3
+	for p in players():
+		var pid: int = p.peer_id
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		var pressed: int = b & ~int(_prev_b.get(pid, 0))
+		var hi := _hose_by.find(pid)
+		var busy: bool = p.knocked > 0.0 or _down.has(pid) or pid == _held_pid or pid == _eaten_pid or p.vehicle != null
+		if hi >= 0:
+			if busy or (pressed & 8) or p.grab_target != null:
+				_drop_hose(hi)
+			else:
+				p.slap_cd = maxf(p.slap_cd, 0.15)   # {slap} sprays now
+			continue
+		if busy:
+			continue
+		for i in 2:
+			if (b & 8) and p.global_position.distance_to(_pump_pos(i)) < 1.7:
+				_pumping[i] = true
+				pumped[pid] = pumped.get(pid, 0.0) + dt
+			if (pressed & 2) and _hose_by[i] == 0 and p.grab_target == null and i < _hoses.size() \
+					and is_instance_valid(_hoses[i]) and _hoses[i].global_position.distance_to(p.global_position) < 2.3:
+				_take_hose(i, p)
+	for i in _hoses.size():
+		var h = _hoses[i]
+		if not is_instance_valid(h):
+			continue
+		var pid: int = _hose_by[i]
+		var p = _player(pid) if pid != 0 else null
+		if p == null:
+			if pid != 0:
+				_drop_hose(i)
+			h.state = 0
+			continue
+		# The hose line holds you back past the tether.
+		var anchor: Vector3 = h.data["anchor"]
+		var off: Vector3 = _flat3(p.global_position - anchor)
+		if off.length() > HOSE_TETHER:
+			p.apply_central_force(-off.normalized() * (off.length() - HOSE_TETHER) * 1800.0)
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		var flow := 1.0 if _pumping[i] else (0.5 if self_pump else 0.0)
+		var spraying: bool = (b & 4) != 0 and flow > 0.0
+		_place_hose(p, h, sin(_now * 5.0 + pid) * 0.1 if spraying else 0.0)
+		if spraying:
+			_spray(p, h, flow, dt)
+		h.state = (1 + int(float(h.get_meta("spray_up", 0.75)) * 40.0)) if spraying else 0
+	if _kegs_manned():
+		_unmanned_t = 0.0
+	else:
+		_unmanned_t += dt
+	_wobble = maxf(0.0, _wobble - WOBBLE_DECAY * dt)
+	if _wobble >= 1.0 and _st != "tipped":
+		_tip_over()
+
+
+func _take_hose(i: int, p) -> void:
+	var h = _hoses[i]
+	_hose_by[i] = p.peer_id
+	h.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	h.freeze = true
+	h.collision_layer = 0
+	h.collision_mask = 0
+	_place_hose(p, h, 0.0)
+
+
+func _drop_hose(i: int) -> void:
+	_hose_by[i] = 0
+	if i >= _hoses.size() or not is_instance_valid(_hoses[i]):
+		return
+	var h = _hoses[i]
+	h.state = 0
+	h.global_transform = Transform3D(h.global_basis, _hose_home(i))
+
+
+func _place_hose(p, h, wobble: float) -> void:
+	var flat: Vector3 = p.aim_flat if p.aim_flat.length() > 0.01 else p.facing
+	flat = flat.rotated(Vector3.UP, wobble)
+	h.global_transform = Transform3D(Basis.looking_at(flat, Vector3.UP), p.global_position + flat * 0.55 + Vector3.UP * 0.1)
+
+
+func _spray(p, h, flow: float, dt: float) -> void:
+	var up := clampf(0.75 + float(p.aim.y) * 1.6, 0.1, 1.8)
+	h.set_meta("spray_up", up)
+	var pts: Array = h.spray_points(h.global_transform, 16, 0.07, up)
+	var m := mouth_pos()
+	var head: Vector3 = rick.head_world()
+	var in_mouth := false
+	var on_face := false
+	for q in pts:
+		var v: Vector3 = q
+		if v.distance_to(m) < _mouth_r() + 1.0:
+			in_mouth = true
+		elif v.distance_to(head) < HEAD_R + 0.5:
+			on_face = true
+	if in_mouth:
+		var add := WOBBLE_RATE * flow * dt * (1.5 if _wide() else 1.0)
+		_wobble = minf(1.0, _wobble + add)
+		poured[p.peer_id] = poured.get(p.peer_id, 0.0) + add
+	if (in_mouth or on_face) and _st == "chug":
+		_end_chug(true)
+	# Beer shoves people it hits (a little).
+	for q2 in pts:
+		for o in players():
+			if o != p and (o.global_position + Vector3.UP * 0.3).distance_to(q2) < 0.7:
+				o.apply_central_force(_flat3(q2 - p.global_position).normalized() * 1400.0)
+
+
+func _tip_over() -> void:
+	if _held_pid != 0:
+		_drop_held(true)
+	_clear_decals()
+	_set_state("tipped", "tipped", true)
+	_voice("whoa")
+	_shake(0.5, rick.global_position)
+	_sound("impact_heavy", rick.global_position, 2.0, 0.6)
+	_sound("boom", rick.global_position, 1.0, 0.6)
+	tips += 1
+	if not _seen.has("tipped"):
+		_seen["tipped"] = true
+		game.announce("HE'S DOWN! Feed him and slap his face!", true)
+
+
+func _tick_tipped(_dt: float) -> void:
+	_wobble = 1.0 - _st_t / TIPPED_T
+	if _st_t >= TIPPED_T:
+		_wobble = 0.0
+		_to_idle()
+
+
+## Face slaps while he's on his butt.
+func _tick_face_slaps() -> void:
+	if _st != "tipped":
+		return
+	var m := mouth_pos()
+	for p in players():
+		var pid: int = p.peer_id
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		if (b & 4) and not (int(_prev_b.get(pid, 0)) & 4) and p.grab_target == null and p.knocked <= 0.0 \
+				and (p.global_position + Vector3.UP * 0.5).distance_to(m) < 3.2:
+			_damage(pid, FACE_SLAP)
+			face_slaps[pid] = face_slaps.get(pid, 0) + 1
+			game.fx("splat", m, 0.5)
+			_sound("slap", m, 1.5, 0.8)
+			_fx_all("_c_jiggle", [0.4])
+
+
+func _tick_chug(dt: float) -> void:
+	var i: int = _atk.get("keg", 0)
+	var k: Vector3 = KEGS[i]
+	if _st == "chug_walk":
+		var goal := k + _flat3(rick.global_position - k).normalized() * 3.2
+		_face(k)
+		_walk_to(goal, WALK_SPEED[_course_i()] * 1.3 * dt)
+		if _flat(rick.global_position - goal).length() < 0.5 or _st_t > 8.0:
+			_set_state("chug", "chug", true)
+			_voice("chug")
+		return
+	_face(k)
+	awake = minf(total, awake + CHUG_HEAL * dt)
+	chugged += CHUG_HEAL * dt
+	if _st_t > CHUG_MAX:
+		_end_chug(false)
+
+
+func _end_chug(stopped: bool) -> void:
+	_chug_cd = 15.0
+	_unmanned_t = 0.0
+	if stopped:
+		_voice("whoa")
+	_to_idle()
+
+
+func _clear_decals() -> void:
+	_decals = _decals.filter(func(d): return d["k"] == "land")
+	_fx_all("_c_clear", [])
+
+
+func _shake(amount: float, at: Vector3) -> void:
+	_fx_all("_c_shake", [amount, at])
+
+
+## boss_snack: A) Rick grabs a bot, two bots feed his face, he drops it before the lift ends.
+## B) nobody helps: eaten, spat out, lands inside the fence, DOWN. C) a bot throws another bot into the
+## mouth: 12 damage and a "Fed a Friend" tally.
+var _ls := {"case": "A", "st": "setup", "t": 0.0, "res": {}, "ev": {}, "tries": 0}
+
+
+func _ls_event(kind: String, pid: int) -> void:
+	_ls["ev"][kind] = pid
+	if kind == "landed":
+		var p = _player(pid)
+		if p != null:
+			_ls["ev"]["land_pos"] = p.global_position
+
+
+func _lab_snack(dt: float) -> void:
+	_ls["t"] = float(_ls["t"]) + dt
+	var cs: String = _ls["case"]
+	var v = _player(900)
+	var f1 = _player(901)
+	var f2 = _player(902)
+	if cs == "done":
+		var r: Dictionary = _ls["res"]
+		var ok: bool = r.get("A_rescued", false) and r.get("B_eaten", false) and r.get("B_inside", false) and r.get("B_down", false) \
+			and r.get("C_fed", false) and absf(float(r.get("C_dmg", 0.0)) - SNACK_DMG) < 0.6
+		lab_m = r.duplicate()
+		lab_m["result"] = "ok" if ok else "FAIL"
+		lab_report()
+		return
+	match str(_ls["st"]):
+		"setup":
+			_attacks_on = false
+			_cool = 99.0
+			_st = "idle"
+			_down.clear()
+			_spat.clear()
+			_snack_t.clear()
+			_snack_cd = 0.0
+			_lab_reset_rick()
+			_lt_in.clear()
+			_ls["ev"] = {}
+			for k in 4:
+				var q = _player(900 + k)
+				if q != null:
+					q.knocked = 0.0
+					q.freeze = false
+			respawn(v, RICK_HOME + Vector3(0, 1, 4.0))
+			respawn(f1, RICK_HOME + Vector3(-2.5, 1, 8.5))
+			respawn(f2, RICK_HOME + Vector3(2.5, 1, 8.5))
+			respawn(_player(903), Vector3(-15, 1, 14))
+			if cs == "C":
+				respawn(f2, RICK_HOME + Vector3(0.0, 1, 7.0))
+				respawn(f1, RICK_HOME + Vector3(0.0, 1, 8.2))
+				respawn(v, Vector3(15, 1, 14))
+			_ls["st"] = "go"
+			_ls["t"] = 0.0
+			_ls["aw0"] = awake
+		"go":
+			if cs in ["A", "B"]:
+				if float(_ls["t"]) > 0.6 and _st == "idle" and not _ls.has("fired"):
+					_ls["fired"] = true
+					_start("grab", v)
+				if cs == "A" and _st == "lift":
+					for f in [f1, f2]:
+						_lab_feed(f)
+				if cs == "A" and _ls.has("fired") and _st != "tell" and _held_pid == 0 and float(_ls["t"]) > 2.5:
+					_ls["res"]["A_rescued"] = not _ls["ev"].has("eaten") and grabbed.get(900, 0) >= 1
+					_ls["res"]["A_lift_t"] = snappedf(float(_hold.get("t", 0.0)), 0.1)
+					_ls_next("B")
+				elif cs == "B" and _ls["ev"].has("landed"):
+					var lp: Vector3 = _ls["ev"]["land_pos"]
+					_ls["res"]["B_eaten"] = true
+					_ls["res"]["B_inside"] = absf(lp.x) < HALF.x and absf(lp.z) < HALF.y
+					_ls["res"]["B_down"] = _down.has(900)
+					_ls["res"]["B_land"] = [snappedf(lp.x, 0.1), snappedf(lp.z, 0.1)]
+					_ls_next("C")
+				elif float(_ls["t"]) > 15.0:
+					_ls["res"][cs + "_timeout"] = true
+					_ls_next("B" if cs == "A" else "C")
+			else:
+				# f1 picks up f2 and throws them at the mouth.
+				_ls["res"]["C_closest"] = snappedf(minf(float(_ls["res"].get("C_closest", 99.0)), f2.global_position.distance_to(mouth_pos())), 0.1)
+				if OS.get_cmdline_user_args().has("--lab-debug") and Engine.get_physics_frames() % 6 == 0:
+					print("C t=%.2f f2=%s v=%s f1=%s mouth=%s held=%s" % [_ls["t"], f2.global_position, f2.linear_velocity, f1.global_position, mouth_pos(), f1.grab_target == f2])
+				if f1.grab_target == f2:
+					if float(_ls["t"]) > 1.0:
+						_lt_in[901] = {"m": Vector2.ZERO, "a": Vector3(0, 0, -1), "b": 0}
+						_bot_throw(f1, mouth_pos())
+						_ls["tries"] = int(_ls["tries"]) + 1
+						_ls["t"] = -1.5
+				elif float(_ls["t"]) >= 0.0:
+					var to: Vector3 = f2.global_position - f1.global_position
+					_lt_in[901] = {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 2}
+				if _ls["ev"].has("eaten"):
+					_ls["res"]["C_fed"] = fed_friend.get(901, 0) >= 1
+					_ls["res"]["C_dmg"] = snappedf(float(_ls["aw0"]) - awake, 0.1)
+					_ls["res"]["C_tries"] = _ls["tries"]
+					_ls_next("done")
+				elif int(_ls["tries"]) >= 6 or float(_ls["t"]) > 20.0:
+					_ls["res"]["C_tries"] = _ls["tries"]
+					_ls_next("done")
+				elif float(_ls["t"]) > 0.0 and f1.grab_target == null and _flat(f2.global_position - RICK_HOME).length() > 7.0:
+					respawn(f2, RICK_HOME + Vector3(0.0, 1, 7.0))
+					respawn(f1, RICK_HOME + Vector3(0.0, 1, 8.2))
+
+
+func _ls_next(c: String) -> void:
+	_ls["case"] = c
+	_ls["st"] = "setup"
+	_ls["t"] = 0.0
+	_ls.erase("fired")
+	if _held_pid != 0:
+		_drop_held(false)
+	var e = _player(_eaten_pid)
+	if e != null:
+		_spit(e)
+
+
+## A lab feeder: a burger appears in its hands, then it throws it at his face.
+func _lab_feed(f) -> void:
+	if f == null:
+		return
+	var held = f.grab_target if is_instance_valid(f.grab_target) else null
+	var to: Vector3 = mouth_pos() - f.global_position
+	if held == null:
+		if not f.has_meta("lab_cd") or _now - float(f.get_meta("lab_cd")) > 0.6:
+			f.set_meta("lab_cd", _now)
+			_spawn_food("burger", f.global_position + _flat3(to).normalized() * 0.7 + Vector3.UP * 0.1)
+		_lt_in[f.peer_id] = {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 2}
+	elif _now - float(f.get_meta("lab_cd", 0.0)) > 0.35:
+		_bot_throw(f, mouth_pos() + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), 0))
+		_lt_in[f.peer_id] = {"m": Vector2.ZERO, "a": _flat3(to).normalized(), "b": 0}
