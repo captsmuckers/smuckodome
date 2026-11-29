@@ -1354,21 +1354,21 @@ func prompt_for(p) -> String:
 		var k := _kind(e)
 		if k == "tray":
 			if _st_of(e) > 0:
-				return "=Take it to your WINDOW (%s side, or throw it in!)   {slap} Throw   let go of {grab} to drop" % my_side
-			return "=Put it on a table and stack on it   {slap} Throw"
+				return "=%s WINDOW    {slap} throw    {grab} let go: drop" % my_side.to_upper()
+			return "=put on a table    {slap} throw"
 		if k == "":
 			return ""
 		var st := _st_of(e) & 3
-		var pre := "BURNT: {slap} throw it at someone   " if k == "patty" and st == 2 else ""
+		var pre := "BURNT    {slap} throw    " if k == "patty" and st == 2 else ""
 		if k == "patty" and st == 0:
 			if in_box(e.global_position, Vector3(-1.6, 0.5, -0.8), Vector3(1.6, 2.2, 0.8)):
-				return "Let go of {grab} to cook it"
-			return "Raw! Put it on the GRILL (middle)"
+				return "{grab} let go: cook"
+			return "RAW: to the GRILL"
 		if _client_tray_near(e.global_position, SNAP_R):
-			return pre + "{use} Stack it"
-		return pre + "Bring it to a tray, then {use} to stack"
+			return pre + "{use} stack"
+		return pre.strip_edges()
 	if (fl & 1) == 0 and _client_tower_near(p):
-		return "{use} Knock the top layer off   {slap} Knock the tower over"
+		return "{use} knock top off    {slap} knock over"
 	return ""
 
 

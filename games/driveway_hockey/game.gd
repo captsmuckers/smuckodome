@@ -690,12 +690,12 @@ func hud() -> Dictionary:
 	var lines: Array = h.get("lines", [])
 	if lines.size() >= 3:
 		lines[1] = lines[2]   # GOALS (from round_lines) right under ROUND
-		lines[2] = "Rounds won: RED %d  BLUE %d   (best of 3)" % team_wins
+		lines[2] = "Rounds: RED %d  BLUE %d" % team_wins
 	return h
 
 
 func round_lines() -> Array:
-	var out: Array = ["GOALS   RED %d  -  %d BLUE      (first to %d)" % [goals[0], goals[1], WIN_GOALS]]
+	var out: Array = ["GOALS   RED %d  -  %d BLUE   / %d" % [goals[0], goals[1], WIN_GOALS]]
 	if _ot:
 		out.append("OVERTIME: NEXT GOAL WINS")
 	if _car_state == "warn" or _car_state == "go":
@@ -706,7 +706,6 @@ func round_lines() -> Array:
 func prompt_for(p) -> String:
 	if int(p.team) < 0:
 		return ""
-	var target: String = TEAM_NAMES[1 - int(p.team)]
 	var pk = game.entities.get(_puck_eid)
 	if pk == null or not is_instance_valid(pk) or str(pk.get("pname")) != CAN_NAME:
 		pk = null
@@ -719,8 +718,8 @@ func prompt_for(p) -> String:
 		return ""
 	var d: Vector3 = pk.global_position - p.global_position
 	if Vector2(d.x, d.z).length() < SHOT_R:
-		return "{slap} SHOOT at the %s garage (aim with the camera)   hold {grab} to keep it" % target
-	return "Get the soup can! Score in the %s garage" % target
+		return "{slap} SHOOT    {grab} keep (hold)"
+	return ""
 
 
 ## Client side: draw Gary's sedan over the car's boxes.

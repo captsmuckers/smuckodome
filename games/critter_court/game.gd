@@ -46,7 +46,7 @@ const META := {
 		"goal": "Hit the other team with rockets. Turn all of them into animals before they do it to you.",
 		"how": [
 			"{slap} fires a rocket where you look. Reload at your rack. {use} dives out of the way.",
-			"Hit? You're an animal in the Pen. Knock an enemy animal off the ring to come back, once.",
+			"Hit? You're an animal in the Pen. Knock an enemy animal off the ring to come back, once (after that, one more hit is for good).",
 			"{grab} right before a rocket hits you to CATCH it: the shooter becomes an animal.",
 		],
 		"tip": "Hold your teammate up as a shield. They'll understand.",
@@ -2957,37 +2957,32 @@ func prompt_for(p) -> String:
 		return ""
 	if int(st[0]) != 0:
 		if bool(st[9]):
-			return "=POOF! The roulette is picking your animal..."
+			return "=POOF!"
 		if bool(st[13]):
-			return "=COMEBACK! Hold on, the launch tube fires you back onto the court..."
+			return "=COMEBACK!"
 		if bool(st[12]):
-			return "=In the mud! Climbing back into the ring..."
-		var kind := int(st[1])
-		var nm := Animals.label(kind)
-		var line: String = Animals.stats(kind)["line"]
-		var goal := "Knock an enemy animal off the ring to come back" if bool(st[3]) else "No comeback left: knock enemies off to stop THEM coming back"
-		if int(st[11]) & 32:
-			goal = "DENIED: you can't come back for a few seconds"
-		return "=You're a %s.  %s    %s" % [nm, line, goal]
+			return "=climbing back"
+		var nm := Animals.label(int(st[1]))
+		return "=%s%s" % [nm.to_upper(), "    DENIED" if int(st[11]) & 32 else ""]
 	var parts: Array = []
-	var ammo := "Rockets: %s + %d%s" % ["[LOADED]" if int(st[4]) > 0 and not bool(st[6]) else ("[reloading]" if bool(st[6]) else "[empty]"), int(st[5]),
-		("  (%d golden)" % int(st[8])) if int(st[8]) > 0 else ""]
+	var ammo := "%s+%d%s" % ["1" if int(st[4]) > 0 and not bool(st[6]) else ("reloading" if bool(st[6]) else "0"), int(st[5]),
+		("    %d golden" % int(st[8])) if int(st[8]) > 0 else ""]
 	if int(st[4]) + int(st[5]) == 0:
-		parts.append("OUT OF ROCKETS: back to your rack")
+		parts.append("OUT: to your rack")
 	else:
-		parts.append("{slap} Fire   {use} Dive   " + ammo)
+		parts.append("{slap} fire    {use} dive    " + ammo)
 	if int(p.net_flags) & 1:
-		parts.append("{slap} throw · they'll take the next hit")
+		parts.append("{slap} throw")
 	var near := false
 	for rp in rack_points(maxi(_cl_size, 0), clampi(p.team, 0, 1)):
 		if Vector2(p.global_position.x - rp.x, p.global_position.z - rp.z).length() < RACK_R + 0.3:
 			near = true
 	if near:
-		parts.append("Stand here to reload rockets")
+		parts.append("reloading")
 	if bool(st[2]):
-		parts.append("Second life! One more hit and you're a critter for good")
+		parts.append("LAST LIFE")
 	elif not _told.has("catch") and _round_incoming():
-		parts.append("{grab} right before it hits = CATCH")
+		parts.append("{grab} CATCH")
 	return "    ".join(PackedStringArray(parts))
 
 

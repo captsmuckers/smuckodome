@@ -1527,14 +1527,14 @@ func drive_prompt_for(_p) -> String:
 	match str(_cl.get("ph", "")):
 		"bet":
 			if s.lk:
-				return "Locked in ({jump} to change)    {use} Get up"
-			return "{grab} Bet more    {slap} Bet less    {jump} Lock it in    {use} Get up"
+				return "LOCKED IN    {jump} change    {use} get up"
+			return "{grab} bet +    {slap} bet -    {jump} lock in    {use} get up"
 		"insure":
-			return "{jump} Buy insurance (%d)" % (int(s.b) / 2) if s.io else "{use} Get up"
+			return "{jump} insure $%d" % (int(s.b) / 2) if s.io else "{use} get up"
 		"play":
 			var acts: String = s.acts
 			if acts == "":
-				return "{use} Get up and make trouble"
+				return "{use} get up"
 			var parts: Array = ["{grab} HIT", "{slap} STAND"]
 			if "D" in acts:
 				parts.append("{jump} DOUBLE")
@@ -1543,8 +1543,8 @@ func drive_prompt_for(_p) -> String:
 			return "    ".join(PackedStringArray(parts))
 		"pay":
 			if s.fo:
-				return "{jump} DOUBLE OR NOTHING on your +%d" % int(s.net)
-	return "{use} Get up and make trouble"
+				return "{jump} DOUBLE OR NOTHING +%d" % int(s.net)
+	return "{use} get up"
 
 
 ## Standing: what you could do here.
@@ -1556,18 +1556,18 @@ func prompt_for(p) -> String:
 		if not tb[t].on:
 			continue
 		if int(tb[t].nap) > 0 and sneak_zone(t).has_point(p.global_position):
-			return "Shh... reading %s's cards" % DEALERS[t].capitalize()
+			return "peeking..."
 		if _flat_dist(p.global_position, dealer_pos(t)) < 1.9 and _cl.ph in ["insure", "play", "dealer"]:
-			return "{slap} Bump %s (she burns a card)" % DEALERS[t].capitalize() if int(tb[t].nap) == 0 else "%s is asleep: sneak behind her to peek" % DEALERS[t].capitalize()
+			return "{slap} bump dealer" if int(tb[t].nap) == 0 else "asleep: sneak behind"
 	var me := multiplayer.get_unique_id()
 	for s in _cl.get("s", []):
 		if s.npc or s.p == me:
 			continue
 		if _flat_dist(p.global_position, seat_pos(s.t, s.i)) < 1.4:
-			return "{slap} Dump %s out of their chair" % s.n
+			return "{slap} dump %s" % s.n
 	var mine := _my_seat()
 	if not mine.is_empty() and (str(_cl.ph) == "bet" or str(mine.acts) != ""):
-		return "Your seat is waiting: {use} next to your chair"
+		return "{use} sit"
 	return ""
 
 

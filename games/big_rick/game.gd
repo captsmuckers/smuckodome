@@ -30,7 +30,7 @@ const META := {
 		"how": [
 			"Grab food with {grab}, hold {slap} to wind up, and throw it in his MOUTH. A glowing mouth = double.",
 			"Red on the ground = he's about to hit there. Get out. A friend {slap}s you up if you go down.",
-			"Main course: pump the kegs and hose beer in his mouth until he falls over. Dessert: bring him the cake.",
+			"Main course: one friend grabs a beer hose, another holds {use} on its keg pump = FULL BLAST into his mouth. Tipped over? {slap} his face. Dessert: lift the cake together and carry it to his LAP.",
 		],
 		"tip": "If he grabs your friend, you could save them. Or you could throw another friend in. It's 12 damage.",
 		"team": "Co-op",
@@ -1771,45 +1771,45 @@ func prompt_for(p) -> String:
 		return ""
 	var dn: Array = _cl.get("dn", [])
 	if int(_cl.get("held", 0)) == p.peer_id:
-		return "=Mash {jump} to wriggle!"
+		return "={jump} MASH!"
 	if int(_cl.get("eat", 0)) == p.peer_id:
-		return "=MMMPH! (you're being chewed)"
+		return "=MMMPH!"
 	if dn.has(p.peer_id):
-		return "=DOWN. Mash {jump}, or wait for a slap"
+		return "={jump} MASH!"
 	var hb: Array = _cl.get("hb", [0, 0])
 	var pu: Array = _cl.get("pu", [false, false])
 	if hb.has(p.peer_id):
 		if not bool(pu[hb.find(p.peer_id)]):
-			return "=Hold {slap} to spray at his MOUTH. Weak! A friend holding {use} on the pump = FULL BLAST"
-		return "=FULL BLAST! Hold {slap}, aim at his MOUTH    {use} Put the hose down"
+			return "={slap} spray (weak)"
+		return "={slap} FULL BLAST    {use} put down"
 	if _cl.get("kg", false) and not (int(p.net_flags) & 1):
 		for i in KEGS.size():
 			var k: Vector3 = KEGS[i]
 			if p.global_position.distance_to(k + Vector3(0, 0, 1.4)) < 1.7:
 				if bool(pu[i]):
-					return "=PUMPING! Keep holding {use}" + ("" if int(hb[i]) != 0 else "  (nobody has this hose yet)")
-				return "Hold {use} to pump (full blast for the hose)"
+					return "={use} PUMPING" + ("" if int(hb[i]) != 0 else "    no hose yet")
+				return "{use} pump (hold)"
 			if int(hb[i]) == 0 and p.global_position.distance_to(_hose_home(i)) < 2.3:
-				return "{grab} Take the beer hose"
+				return "{grab} take hose"
 	if str(_cl.get("st", "")) == "tipped" and not (int(p.net_flags) & 1):
 		if (p.global_position + Vector3.UP * 0.5).distance_to(rick.mouth_world()) < 3.2:
-			return "{slap} SLAP HIS FACE"
+			return "{slap} SLAP HIM"
 
 	for pid in dn:
 		var q = game.players_by_peer.get(pid)
 		if q != null and is_instance_valid(q) and q != p and q.global_position.distance_to(p.global_position) < 2.2:
-			return "{slap} Slap %s awake" % str(q.pname)
+			return "{slap} wake %s" % str(q.pname)
 	if _cl.get("fin", false):
 		var c = _cake_node()
 		if c != null:
 			if int(p.net_flags) & 1 and (int(p.net_flags) >> 8) == int(c.eid):
-				return "=Carry it to his LAP!   (more friends = lighter)"
+				return "=carry to his LAP"
 			if c.global_position.distance_to(p.global_position) < 2.6:
-				return "{grab} Lift the cake (needs friends)"
+				return "{grab} lift CAKE"
 	if _held_food(p):
-		return "=Hold {slap} to wind up, aim for his MOUTH    {grab} Put it down"
+		return "={slap} throw    {grab} put down"
 	if int(_cl.get("c", 0)) == 0 and float(_cl.get("el", 99.0)) < 12.0 and not (int(p.net_flags) & 1):
-		return "Grab food from the grill or the tables"
+		return ""
 	return ""
 
 
