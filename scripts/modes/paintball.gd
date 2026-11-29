@@ -7,6 +7,7 @@ extends "res://scripts/modes/mode.gd"
 ## Every round brings a different PROBLEM (sprinklers, the dog, the leaf blower, the robo-mower,
 ## a storm, supply drops), and halfway through a second one joins in.
 
+const Aim = preload("res://scripts/aim.gd")
 const HITS_OUT := 3
 const AMMO_MAX := 30
 const SHOT_SPEED := 30.0
@@ -483,13 +484,19 @@ func _tick_players(dt: float) -> void:
 ## Where a shot from this player goes: yaw from the camera, elevation from the camera pitch
 ## (+22 deg so the default view fires level, look up to lob), snapped onto an enemy in front of you.
 ## Shared by the server (real shot) and the client (reticle). Returns [dir, locked player or null].
-static func aim_shot(origin: Vector3, aim: Vector3, my_team: int, cands: Array, space: PhysicsDirectSpaceState3D, exclude: Array) -> Array:
+## target (Vector3, the crosshair point: player.gd crosshair / scripts/aim.gd cam_point): the shot arcs
+## to it instead (at `speed`, gravity `g`), so you hit what's under the dot, high up too. The snap still applies.
+static func aim_shot(origin: Vector3, aim: Vector3, my_team: int, cands: Array, space: PhysicsDirectSpaceState3D, exclude: Array, target = null, speed := SHOT_SPEED, g := SHOT_G) -> Array:
 	var flat := Vector3(aim.x, 0, aim.z)
 	if flat.length() < 0.05:
 		flat = Vector3(0, 0, -1)
 	flat = flat.normalized()
 	var pitch := asin(clampf(aim.y, -1.0, 1.0))
 	var elev := clampf(pitch + deg_to_rad(ELEV_BIAS), deg_to_rad(-14.0), deg_to_rad(40.0))
+	var aimed := Vector3.ZERO
+	if target is Vector3:
+		aimed = Aim.launch_dir(origin, target, speed, g, 0.0, false, flat)
+		elev = asin(clampf(aimed.y, -1.0, 1.0))
 	var best = null
 	var ba := deg_to_rad(ASSIST_DEG)
 	for c in cands:
@@ -525,6 +532,8 @@ static func aim_shot(origin: Vector3, aim: Vector3, my_team: int, cands: Array, 
 			a = atan((v2 - sqrt(disc)) / (SHOT_G * dx))
 		var f: Vector3 = tf / dx
 		return [(f * cos(a) + Vector3.UP * sin(a)).normalized(), best]
+	if target is Vector3:
+		return [aimed, null]
 	return [(flat * cos(elev) + Vector3.UP * sin(elev)).normalized(), null]
 
 
@@ -549,7 +558,8 @@ func _fire(p) -> void:
 	var cands := players()
 	if dog != null and is_instance_valid(dog):
 		cands.append(dog)
-	var res := aim_shot(origin, p.aim, p.team, cands, p.get_world_3d().direct_space_state, [p.get_rid()])
+	var xh: Dictionary = p.crosshair() if p.has_method("crosshair") else {}
+	var res := aim_shot(origin, p.aim, p.team, cands, p.get_world_3d().direct_space_state, [p.get_rid()], xh.get("p"))
 	var dir: Vector3 = res[0]
 	dir = dir.rotated(Vector3.UP, randf_range(-0.015, 0.015) * (2.5 if rapid else 1.0))
 	p.facing = Vector3(dir.x, 0, dir.z).normalized()
@@ -1556,7 +1566,8 @@ func _update_reticle() -> void:
 	var flat := Vector3(aim.x, 0, aim.z).normalized()
 	var origin: Vector3 = me.global_position + Vector3.UP * 0.45 + flat * 0.5
 	var space := get_world_3d().direct_space_state
-	var res := aim_shot(origin, aim, me.team, game.players_by_peer.values(), space, [me.get_rid()])
+	var xh := Aim.cam_point(space, get_tree(), game.rig.cam.global_position, aim, [me.get_rid()])   # (as the server: player.gd crosshair)
+	var res := aim_shot(origin, aim, me.team, game.players_by_peer.values(), space, [me.get_rid()], xh.p)
 	var lock = res[1]
 	_lock_ring.visible = lock != null
 	if lock != null:

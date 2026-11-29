@@ -45,6 +45,7 @@ var _ann: Label
 var _players: Label
 var _hint: Label
 var _results: CenterContainer
+var _kick_l: Label
 var _results_l: Label
 var _ann_t := 0.0
 var _esc_t := 0.0
@@ -71,6 +72,10 @@ func _ready() -> void:
 	_hint.offset_bottom = -12
 	_hint.modulate = Color(1, 1, 1, 0.65)
 	refresh_hint()
+	# A running vote kick (scripts/kick.gd): one red line under the timer.
+	_kick_l = _label(22, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_TOP)
+	_kick_l.offset_top = 96
+	_kick_l.add_theme_color_override("font_color", Color("ff6b6b"))
 
 	_results = CenterContainer.new()
 	_results.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -570,7 +575,7 @@ func show_results(text: String) -> void:
 func _refresh_players() -> void:
 	var names: Array = []
 	for pid in Net.players:
-		names.append(Net.players[pid].name)
+		names.append(str(Net.players[pid].name) + (" [HOST]" if Net.players[pid].get("host", false) and Net.players.size() > 1 else ""))
 	_players.text = "Online (%d): %s" % [names.size(), ", ".join(PackedStringArray(names))]
 
 
@@ -588,6 +593,7 @@ func _process(dt: float) -> void:
 			_intro_id = ""
 			_show_intro(iid, _intro_title.text)
 	_picker_tick()
+	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
 	# Hold Tab / Back: the how-to-play card for this game.
