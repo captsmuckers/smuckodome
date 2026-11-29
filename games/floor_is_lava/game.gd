@@ -30,7 +30,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,7.5,12.5,0,0.8,-1",
-	"labs": ["lava_float", "lava_touch", "lava_hang", "lava_match"],
+	"labs": ["lava_float", "lava_touch", "lava_hang", "lava_match", "lava_match_kitchen", "lava_match_bath", "lava_events", "lava_scale"],
 }
 
 # ------------------------------------------------------------------ the house
@@ -83,7 +83,13 @@ const KINDS := {
 	"chair": {"name": "Chair", "size": Vector3(0.5, 0.85, 0.5), "mass": 6.0, "lift": 90.0, "burn": 10.0, "grab": true, "model": "furniture/chair", "color": WOOD},
 	"cushion": {"name": "Cushion", "size": Vector3(0.7, 0.2, 0.7), "mass": 2.0, "lift": 70.0, "grab": true, "color": Color(0.9, 0.6, 0.3)},
 	"fridge": {"name": "Fridge", "size": Vector3(0.8, 1.8, 0.75), "mass": 100.0, "sink": true, "model": "furniture/kitchenFridge", "color": WHITE},
-	"stove": {"name": "Stove", "size": Vector3(0.8, 0.9, 0.7), "mass": 70.0, "sink": true, "hot": true, "model": "furniture/kitchenStove", "color": WHITE},
+	"stove": {"name": "Stove", "size": Vector3(0.8, 0.9, 0.7), "mass": 70.0, "sink": true, "hot": true, "model": "furniture/kitchenStove", "color": WHITE, "status": ["", "BURNERS ON!"]},
+	"fdoor": {"name": "Fridge door", "size": Vector3(0.8, 0.1, 0.55), "mass": 20.0, "sink": true, "color": Color(0.92, 0.92, 0.95)},
+	"cat": {"name": "The cat", "size": Vector3(0.25, 0.25, 0.5), "mass": 4.0, "lift": 30.0, "grab": true, "color": Color(0.95, 0.6, 0.25),
+		"parts": [{"shape": "sphere", "radius": 0.14, "offset": Vector3(0, 0.12, -0.3), "color": Color(0.95, 0.6, 0.25), "nocol": true},
+			{"size": Vector3(0.06, 0.08, 0.03), "offset": Vector3(-0.07, 0.27, -0.32), "color": Color(0.7, 0.4, 0.15), "nocol": true},
+			{"size": Vector3(0.06, 0.08, 0.03), "offset": Vector3(0.07, 0.27, -0.32), "color": Color(0.7, 0.4, 0.15), "nocol": true},
+			{"shape": "cyl", "radius": 0.03, "height": 0.35, "offset": Vector3(0, 0.22, 0.32), "rot": Vector3(35, 0, 0), "color": Color(0.8, 0.45, 0.2), "nocol": true}]},
 	"rtable": {"name": "Kitchen table", "size": Vector3(1.2, 0.75, 1.2), "mass": 15.0, "lift": 220.0, "burn": 14.0, "model": "furniture/tableRound", "color": WOOD},
 	"micro": {"name": "Microwave", "size": Vector3(0.5, 0.3, 0.38), "mass": 4.0, "lift": 25.0, "grab": true, "model": "furniture/kitchenMicrowave", "color": WHITE},
 	"trash": {"name": "Trash can", "size": Vector3(0.45, 0.7, 0.45), "mass": 4.0, "lift": 50.0, "grab": true, "model": "furniture/trashcan", "color": Color(0.5, 0.55, 0.5)},
@@ -128,11 +134,15 @@ const LAYOUT := [
 ## Static ledges per room: [centre (room-local), size]. They never move; the lava just covers them.
 const LEDGES := [
 	[[Vector3(-5.0, 2.2, -4.775), Vector3(3.0, 0.12, 0.45)], [Vector3(6.775, 2.3, -2.75), Vector3(0.45, 0.12, 2.5)],
-		[Vector3(-6.75, 0.35, 2.6), Vector3(0.5, 0.7, 1.2)]],                                     # shelf, shelf, radiator
+		[Vector3(-6.75, 0.35, 2.6), Vector3(0.5, 0.7, 1.2)],                                      # shelf, shelf, radiator
+		[Vector3(-3.0, 0.5, -4.72), Vector3(1.2, 1.0, 0.55)], [Vector3(6.5, 0.7, -0.6), Vector3(0.9, 1.4, 0.9)],
+		[Vector3(5.45, 0.3, -0.6), Vector3(0.5, 0.6, 0.5)]],                                      # sideboard, hi-fi stack, speaker
 	[[Vector3(0.0, 0.45, 0.0), Vector3(2.8, 0.9, 1.1)], [Vector3(-4.25, 1.9, -4.775), Vector3(4.5, 0.8, 0.45)],
-		[Vector3(6.775, 1.5, -1.75), Vector3(0.45, 0.12, 2.5)]],                                  # island, wall cabinets, shelf
+		[Vector3(6.775, 1.5, -1.75), Vector3(0.45, 0.12, 2.5)],                                   # island, wall cabinets, shelf
+		[Vector3(0.4, 0.45, -4.7), Vector3(2.3, 0.9, 0.6)], [Vector3(6.45, 0.45, 1.0), Vector3(0.9, 0.9, 1.4)]],   # counters
 	[[Vector3(-6.825, 2.4, -3.0), Vector3(0.35, 0.1, 1.6)], [Vector3(-0.9, 0.42, -4.75), Vector3(1.0, 0.84, 0.5)],
-		[Vector3(6.8, 1.6, 1.2), Vector3(0.4, 0.12, 1.6)]],                                        # towel rail, vanity, shelf
+		[Vector3(6.8, 1.6, 1.2), Vector3(0.4, 0.12, 1.6)],                                         # towel rail, vanity, shelf
+		[Vector3(-6.5, 0.5, 0.25), Vector3(0.7, 1.0, 0.7)], [Vector3(6.5, 0.45, -0.6), Vector3(0.8, 0.9, 0.8)]],   # hamper, cabinet
 ]
 
 const BOT_NAMES := ["Toasty", "Ember", "Magma", "Couch Potato", "Hot Foot", "Crispy", "Sizzle", "Cinder", "Pumice", "Obsidian", "Lurky"]
@@ -234,7 +244,9 @@ func _build_room(r: int) -> void:
 	for L in LEDGES[r]:
 		var col := WOOD if r != 2 else Color(0.85, 0.88, 0.9)
 		if r == 1 and L[0].y < 1.0:
-			col = Color(0.92, 0.9, 0.85)   # the island
+			col = Color(0.92, 0.9, 0.85)   # the island and counters
+		elif L[1].y > 0.5 and r == 0:
+			col = DARK_WOOD
 		Build.box(self, L[1], c + L[0], col)
 	Build.board(self, ROOM_NAMES[r], c + Vector3(-HX + 1.5, 0, HZ + 1.6), 0.0, 40)
 	match r:
@@ -420,6 +432,8 @@ func setup_round(n: int) -> void:
 			_spawn_my_bots(5)
 		elif Net.lab == "lava_touch":
 			_spawn_my_bots(3)
+		elif Net.lab == "lava_events":
+			_spawn_my_bots(3)
 		elif Net.lab.begins_with("lava_match"):
 			_spawn_my_bots(7)
 	if Net.lab.begins_with("lava_shot") and n == 1 and my_bots.is_empty():
@@ -431,6 +445,7 @@ func setup_round(n: int) -> void:
 	_immune.clear()
 	_said.clear()
 	last_shove.clear()
+	_events_setup()
 	_clock = 0.0
 	lava_y = 0.0
 	_hang_reset()
@@ -446,6 +461,12 @@ func setup_round(n: int) -> void:
 	var t := _tier(_headcount())
 	speed = [1.0, 1.0, 1.1, 1.15][t]
 	surges = [20.0, 31.0 + randf_range(-1.0, 1.0), 42.0 + randf_range(-1.0, 1.0), 50.0]
+	if Net.lab == "lava_scale":
+		_lab_scale()
+		return
+	if Net.lab == "lava_events":
+		cat_round = 1
+		power_round = 2
 	if Net.lab == "lava_float":
 		round_time = 999.0
 		_lab_float_setup()
@@ -483,6 +504,10 @@ func _spawn_piece(kind: String, lp: Vector3, yaw: float):
 		"friction": 0.9, "damp": 0.1, "adamp": 0.6, "bounce": 0.0}
 	if d.has("model"):
 		data["model"] = d.model
+	if d.has("parts"):
+		data.parts.append_array(d.parts)
+	if d.has("status"):
+		data["status"] = d.status
 	if not d.get("grab", false):
 		data["nograb"] = true
 	if d.has("burn"):
@@ -558,6 +583,8 @@ func round_tick(dt: float) -> void:
 		_fan_tick(dt)
 		_hang_tick(dt)
 		return
+	if Net.lab == "lava_events":
+		_lab_events_tick()
 	if Net.lab == "lava_touch":
 		_lab_touch_tick(dt)
 	elif Net.lab.begins_with("lava_shot"):
@@ -565,7 +592,7 @@ func round_tick(dt: float) -> void:
 		return
 	else:
 		lava_y = lava_at(_design_t())
-		_events_tick()
+		_events_tick(dt)
 	_fan_tick(dt)
 	_hang_tick(dt)
 	_lurk_tick(dt)
@@ -592,7 +619,8 @@ func round_tick(dt: float) -> void:
 		end_round([])
 
 
-func _events_tick() -> void:
+func _events_tick(dt: float) -> void:
+	_events_more(dt)
 	var t := _design_t()
 	if t >= 0.0 and not _said.has("lava"):
 		_said["lava"] = true
@@ -606,6 +634,256 @@ func _events_tick() -> void:
 	if t >= BOIL_AT and not _said.has("boil"):
 		_said["boil"] = true
 		game.announce("BOIL-OVER!", true)
+
+
+# ------------------------------------------------------------------ events and room gimmicks (server)
+
+const BURP_FROM := 15.0
+const BURP_EVERY := 10.0
+const POWER_AT := 30.0
+const POWER_T := 6.0
+const SHOCK_AT := 40.0
+const CAT_AT := 12.0
+const LEAK_AT := 45.0
+
+var _burp_next := BURP_FROM
+var _burp: Dictionary = {}    # {"pc", "t", "fx"} while a burp is telegraphed
+var power := 0                # 0 lights on, 1 flickering, 2 dark (synced)
+var _power_t := -1.0
+var power_round := 2
+var cat_round := 1
+var _shock_at := SHOCK_AT
+var cat_pc = null
+var _cat_holder := 0
+var saved_cat := {}           # pid -> cats saved (match)
+var threw_cat := {}           # pid -> cats thrown
+var high_t := {}              # pid -> seconds above 2 m (match)
+var _spin_t := 0.0
+
+
+func _events_setup() -> void:
+	_burp_next = BURP_FROM + randf_range(0.0, 2.0)
+	_burp = {}
+	power = 0
+	_power_t = -1.0
+	_shock_at = SHOCK_AT + randf_range(-3.0, 3.0)
+	cat_pc = null
+	_cat_holder = 0
+	if round_n == 1:
+		power_round = 2 + randi() % 2
+		cat_round = 1 + randi() % 2
+
+
+func _events_more(dt: float) -> void:
+	var t := _design_t()
+	# LAVA BURP: a ring of bubbles under a raft for 1.5 s, then a geyser throws it (and its riders) up.
+	if t >= _burp_next and _burp.is_empty():
+		_burp_next = t + BURP_EVERY + randf_range(-2.0, 2.0)
+		var opts: Array = []
+		for pc in pieces:
+			if not pc.sink and pc.wet and is_instance_valid(pc.e) and not pc.e.dead and pc != cat_pc:
+				opts.append(pc)
+		if not opts.is_empty():
+			_burp = {"pc": opts[randi() % opts.size()], "t": 1.5, "fx": 0.0}
+	if not _burp.is_empty():
+		var pc: Dictionary = _burp.pc
+		_burp.t = float(_burp.t) - dt
+		_burp.fx = float(_burp.fx) - dt
+		if not is_instance_valid(pc.e) or pc.e.dead:
+			_burp = {}
+		elif float(_burp.t) <= 0.0:
+			_launch(pc.e, 7.0)
+			game.fx("fire", Vector3(pc.e.global_position.x, lava_y + 0.2, pc.e.global_position.z), 2.0)
+			if not _said.has("burp"):
+				_said["burp"] = true
+				game.announce("LAVA BURP!", false)
+			_burp = {}
+		elif float(_burp.fx) <= 0.0:
+			_burp.fx = 0.3
+			var e = pc.e
+			for k in 3:
+				var a := randf() * TAU
+				game.fx("steam", Vector3(e.global_position.x + cos(a) * 0.9, lava_y + 0.05, e.global_position.z + sin(a) * 0.9), 0.7)
+	# POWER CUT (round 2 or 3): the lights flicker twice, then 6 s lit only by the lava.
+	if round_n == power_round and t >= POWER_AT and _power_t < 0.0 and not _said.has("power"):
+		_said["power"] = true
+		_power_t = 0.0
+		game.announce("POWER CUT!", true)
+	if _power_t >= 0.0:
+		_power_t += dt
+		power = 1 if _power_t < 0.9 else (2 if _power_t < 0.9 + POWER_T else 0)
+		if _power_t >= 0.9 + POWER_T:
+			_power_t = -1.0
+			power = 0
+	# AFTERSHOCK: everything floating lurches one way; tall things fall.
+	if t >= _shock_at and not _said.has("shock"):
+		_said["shock"] = true
+		game.announce("AFTERSHOCK!", false)
+		var a := randf() * TAU
+		var dir := Vector3(cos(a), 0, sin(a))
+		for pc in pieces:
+			if pc.sink or not pc.wet or not is_instance_valid(pc.e):
+				continue
+			pc.e.apply_central_impulse(dir * 2.2 * pc.e.mass)
+			pc.e.apply_torque_impulse(dir.cross(Vector3.UP) * pc.e.mass * (1.5 if KINDS[pc.k].get("tall", false) else 0.4))
+	# CAT ON A CUSHION (round 1 or 2)
+	if round_n == cat_round and t >= CAT_AT and not _said.has("cat") and room < 2:
+		_said["cat"] = true
+		_spawn_cat()
+	_cat_tick(dt)
+	_room_events(dt, t)
+	for p in players():
+		if not toast.has(p.peer_id) and p.global_position.y - 0.85 > 2.0:
+			high_t[p.peer_id] = high_t.get(p.peer_id, 0.0) + dt
+
+
+## Throw a piece (and everyone standing on it) up out of the lava.
+func _launch(e, vy: float) -> void:
+	e.apply_central_impulse(Vector3.UP * vy * e.mass)
+	for q in players():
+		if not toast.has(q.peer_id) and (q._ground() == e or Vector2(q.global_position.x - e.global_position.x, q.global_position.z - e.global_position.z).length() < 0.8 and q.global_position.y > e.global_position.y):
+			q.linear_velocity = Vector3(q.linear_velocity.x, vy + 0.8, q.linear_velocity.z)
+			q.last_v = q.linear_velocity
+
+
+func _room_events(dt: float, t: float) -> void:
+	_spin_t -= dt
+	for pc in pieces:
+		var e = pc.e
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var d: Dictionary = KINDS[pc.k]
+		var base: float = e.global_position.y - pc.s.y * 0.5
+		# kitchen: the stove's burners come on at 0:20 (standing on it = a touch)
+		if d.get("hot", false) and t >= 20.0 and e.state == 0:
+			e.state = 1
+			_said["stove"] = true
+			game.fx("fire", e.global_position + Vector3.UP * pc.s.y * 0.5, 0.8)
+			game.announce("The stove's burners came on!", false)
+		# kitchen: the fridge door flies open once the lava is at it: a second ledge, halfway up
+		if pc.k == "fridge" and not pc.get("door", false) and lava_y > base + 0.3:
+			pc["door"] = true
+			_said["door"] = true
+			var at: Vector3 = e.global_position - _rc()
+			_spawn_piece("fdoor", Vector3(at.x, at.y + 0.2, at.z + pc.s.z * 0.5 + KINDS.fdoor.size.z * 0.5 + 0.02), 0.0)
+			game.fx("poof", e.global_position + Vector3(0, 0.3, 0.5), 0.6)
+			game.announce("The fridge door flew open!", false)
+		# laundry: the washer's spin cycle shakes its riders off
+		if d.get("spin", false) and lava_y > base + 0.45 and lava_y < base + pc.s.y:
+			e.state = 1
+			if not _said.has("spin"):
+				_said["spin"] = true
+				game.announce("SPIN CYCLE! The washer is shaking", false)
+			if _spin_t <= 0.0:
+				for q in players():
+					if not toast.has(q.peer_id) and q._ground() == e:
+						var a := randf() * TAU
+						q.apply_central_impulse(Vector3(cos(a) * 3.5, 1.5, sin(a) * 3.5) * q.mass)
+						q.knock(0.3)
+		# bathroom: the toilet burps once
+		if d.get("burp", false) and not pc.get("burped", false) and lava_y > base + 0.3:
+			pc["burped"] = true
+			_said["toilet"] = true
+			for q in players():
+				if not toast.has(q.peer_id) and Vector2(q.global_position.x - e.global_position.x, q.global_position.z - e.global_position.z).length() < 1.3:
+					q.linear_velocity = Vector3(q.linear_velocity.x, 8.5, q.linear_velocity.z)
+					q.last_v = q.linear_velocity
+			game.fx("fire", e.global_position + Vector3.UP * pc.s.y * 0.5, 2.2)
+			game.announce("The toilet did a LAVA BURP!", false)
+		# bathroom: the tub springs a leak at 0:45 and slowly goes under
+		if pc.k == "tub" and t >= LEAK_AT:
+			if not _said.has("leak"):
+				_said["leak"] = true
+				game.announce("The tub sprang a leak!", false)
+			pc.lift = maxf(float(pc.lift) - 25.0 * dt, 110.0)
+	if _spin_t <= 0.0:
+		_spin_t = 0.35
+
+
+func _spawn_cat() -> void:
+	var at := Vector3(0.0, 0.0, -1.0) if room == 0 else Vector3(-2.2, 0.0, 1.8)
+	var cush = _spawn_piece("cushion", at, 0.0)
+	cat_pc = _spawn_piece("cat", at + Vector3(0, KINDS.cushion.size.y + 0.05, 0), randf() * 360.0)
+	game.fx("poof", cush.e.global_position, 0.8)
+	game.announce("Meow? A CAT on a cushion! Carry it up high", true)
+
+
+func _cat_tick(_dt: float) -> void:
+	if cat_pc == null or not is_instance_valid(cat_pc.e) or cat_pc.e.dead:
+		_cat_holder = 0
+		return
+	var cat = cat_pc.e
+	var holder := 0
+	for q in players():
+		if q.grab_target == cat and not toast.has(q.peer_id):
+			holder = q.peer_id
+	if holder == 0 and _cat_holder != 0 and cat.linear_velocity.length() > 5.0:
+		threw_cat[_cat_holder] = threw_cat.get(_cat_holder, 0) + 1
+		game.announce("%s THREW THE CAT!" % pname_of(_cat_holder).to_upper(), false)
+	_cat_holder = holder
+
+
+## At the end of a round, whoever is dry and holding the cat saved it.
+func _cat_round_end() -> void:
+	if _cat_holder != 0 and not toast.has(_cat_holder):
+		saved_cat[_cat_holder] = saved_cat.get(_cat_holder, 0) + 1
+		game.announce("%s saved the cat!" % pname_of(_cat_holder), false)
+		_cat_holder = 0
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_cat_round_end()
+	super(winners)
+
+
+# ------------------------------------------------------------------ power cut + the room lit from below (client)
+
+var _lights := {}     # DirectionalLight3D -> its own energy
+var _amb := -1.0
+
+
+func _power_vis(dt: float) -> void:
+	var pw := int(_cl.get("pw", 0))
+	var tm := Time.get_ticks_msec() * 0.001
+	var k := 1.0 - clampf(_cl_y / 2.6, 0.0, 1.0) * 0.4      # the room gets darker as the lava rises
+	if pw == 1:
+		k *= 0.15 if fmod(tm, 0.45) < 0.2 else 1.0
+	elif pw == 2:
+		k *= 0.08
+	if _lights.is_empty():
+		for l in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+			_lights[l] = l.light_energy
+	for l in _lights.keys():
+		if is_instance_valid(l):
+			l.light_energy = lerpf(l.light_energy, float(_lights[l]) * k, 1.0 - exp(-10.0 * dt))
+	var env := _env()
+	if env != null:
+		if _amb < 0.0:
+			_amb = env.ambient_light_energy
+		env.ambient_light_energy = _amb * (0.25 + 0.75 * k)
+	if _lava_light != null:
+		_lava_light.light_energy *= 1.0 + (1.0 - k) * 1.5
+
+
+func _env() -> Environment:
+	var w := get_viewport().find_world_3d() if get_viewport() != null else null
+	if w != null and w.environment != null:
+		return w.environment
+	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		return we.environment
+	return null
+
+
+func _power_restore() -> void:
+	for l in _lights.keys():
+		if is_instance_valid(l):
+			l.light_energy = _lights[l]
+	_lights.clear()
+	var env := _env() if is_inside_tree() else null
+	if env != null and _amb >= 0.0:
+		env.ambient_light_energy = _amb
+	_amb = -1.0
 
 
 # ------------------------------------------------------------------ furniture in the lava (server)
@@ -652,6 +930,8 @@ func _float_tick(pc: Dictionary, _dt: float) -> void:
 	if wet:
 		if not pc.wet:
 			pc.wet_t = _clock
+		if frac > 0.08 and not pc.get("pushed", false):
+			pc["pushed"] = true
 			if KINDS[pc.k].get("tall", false):
 				# tall things fall over once the lava has them (not always the same way)
 				var side := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
@@ -1136,7 +1416,13 @@ func _bounds_tick() -> void:
 func timeout_winners() -> Array:
 	_round_lens.append(snappedf(_clock, 0.1))
 	_timeouts.append(alive_ids().size())
-	return alive_ids()   # everyone still dry shares the round
+	var dry := alive_ids()
+	if Net.lab == "lava_events":
+		return []   # (so all three rooms get played)
+	if dry.size() > 1 and dry.has(_cat_holder):
+		game.announce("%s has the cat: the tie is theirs" % pname_of(_cat_holder), false)
+		return [_cat_holder]   # the cat breaks ties
+	return dry   # everyone still dry shares the round
 
 
 func on_player_fell(p) -> void:
@@ -1429,7 +1715,11 @@ func extra_results() -> Array:
 	for pid in lurker_toasts:
 		deep[pid] = deep.get(pid, 0) + lurker_toasts[pid]
 	award(lines, deep, "Lurker of the deep: %s (%d points of dragging people in)")
+	award(lines, high_t, "Highest perch: %s (%d s above 2 m)")
+	award(lines, saved_cat, "Saved the cat: %s (%d times)")
+	award(lines, fan_club, "Fan club: %s (%d people flung off the fan)")
 	award(lines, pushed_in, "Pushed a friend in: %s (%d toasts)", "shame")
+	award(lines, threw_cat, "Threw the cat: %s (%d times)", "shame")
 	award(lines, first_in, "First one in: %s (%d times)", "shame")
 	award(lines, hotfoots, "Pants on fire: %s (%d hot-foots)", "shame")
 	return lines
@@ -1451,6 +1741,7 @@ func _send_state() -> void:
 	d["h"] = hh
 	d["lo"] = lo
 	d["sw"] = swap_used.keys()
+	d["pw"] = power
 	_fx_all("_c_state", [d])
 
 
@@ -1482,6 +1773,7 @@ func _process(dt: float) -> void:
 		if mi.visible:
 			mi.position.y = _cl_y
 	_light_tick(r)
+	_power_vis(dt)
 	_fan_vis_tick(dt)
 	_ropes_tick(r)
 	_pants_tick()
@@ -1629,6 +1921,7 @@ func _bubbles_tick(dt: float, r: int) -> void:
 
 
 func _exit_tree() -> void:
+	_power_restore()
 	for pid in _eyes:
 		if is_instance_valid(_eyes[pid]):
 			_eyes[pid].queue_free()
@@ -2106,8 +2399,108 @@ func _hang_place(p, i: int) -> void:
 	latch(p, i)
 
 
+## lava_events: three full 65 s rounds (one per room) where nobody can be toasted; every event and room
+## gimmick has to happen.
+const EVENTS_WANT := [["surge", "burp", "shock", "boil", "cat"], ["surge", "burp", "stove", "door", "power", "boil"],
+	["surge", "burp", "toilet", "spin", "leak", "boil"]]
+
+
+func _lab_events_tick() -> void:
+	for p in players():
+		_lab_safe[p.peer_id] = true
+	var key := "room%d" % room
+	var got: Array = lab_m.get(key, [])
+	for k in _said.keys():
+		if not got.has(k):
+			got.append(k)
+	lab_m[key] = got
+	if power == 2:
+		lab_m["power_seen"] = true
+
+
+## lava_scale: for 2, 6 and 12 players, in every room, every ledge can be reached from the floor by hops
+## (at most 1.0 m up and a 1.8 m gap) or a swing from a hang point, and every piece has a neighbour.
+func _lab_scale() -> void:
+	var fails: Array = []
+	for r in 3:
+		room = r
+		for n in [2, 6, 12]:
+			_clear_pieces()
+			var lay: Array = LAYOUT[r]
+			for i in mini([8, 12, 16, 20][_tier(n)], lay.size()):
+				var L: Array = lay[i]
+				_spawn_piece(L[0], Vector3(L[1], L[4], L[2]), L[3])
+			var res := _reach_check()
+			lab_m["r%d_n%d" % [r, n]] = res
+			if int(res.unreachable) > 0:
+				fails.append("room %d, %d players: %s" % [r, n, str(res.which)])
+	_clear_pieces()
+	if not fails.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
+	lab_report()
+
+
+func _reach_check() -> Dictionary:
+	var P := perches()
+	var n := P.size()
+	var ok: Array = []
+	for i in n:
+		ok.append((P[i].p as Vector3).y <= 1.05)
+	var grips: Array = []
+	var defs := hang_defs(room)
+	for i in defs.size():
+		grips.append(anchor_of(room, i, 0.0, {}) + Vector3.DOWN * float(defs[i].L))
+	var lonely := 0
+	for _k in 6:
+		for i in n:
+			if not ok[i]:
+				continue
+			var a: Vector3 = P[i].p
+			for j in n:
+				if ok[j]:
+					continue
+				var c: Vector3 = P[j].p
+				var gap := Vector2(c.x - a.x, c.z - a.z).length() - float(P[i].r) - float(P[j].r)
+				if c.y - a.y <= 1.0 and gap <= 1.8:
+					ok[j] = true
+			# swing: a grip you can jump to from here reaches dry tops within 3 m below it
+			for g in grips:
+				if Vector2(g.x - a.x, g.z - a.z).length() < 1.5 and g.y - (a.y + 1.8) < 1.3:
+					for j in n:
+						var c: Vector3 = P[j].p
+						if not ok[j] and Vector2(c.x - g.x, c.z - g.z).length() < 3.0 and c.y < g.y - 0.3:
+							ok[j] = true
+	var which: Array = []
+	for i in n:
+		if not ok[i]:
+			var pc = P[i].pc
+			which.append("%s %.1f m" % [KINDS[pc.k].name if pc != null else "ledge", (P[i].p as Vector3).y])
+		var near := false
+		for j in n:
+			if j != i and P[j].pc != P[i].pc or (j != i and P[i].pc == null):
+				var gap := Vector2((P[j].p as Vector3).x - (P[i].p as Vector3).x, (P[j].p as Vector3).z - (P[i].p as Vector3).z).length() - float(P[i].r) - float(P[j].r)
+				if gap <= 2.4:
+					near = true
+					break
+		if not near:
+			lonely += 1
+	return {"nodes": n, "unreachable": which.size(), "which": which, "lonely": lonely}
+
+
 func is_over() -> bool:
 	var over := super.is_over()
+	if over and Net.lab == "lava_events" and not lab_m.has("_done"):
+		lab_m["_done"] = true
+		var miss: Array = []
+		for r in 3:
+			for k in EVENTS_WANT[r]:
+				if not (lab_m.get("room%d" % r, []) as Array).has(k):
+					miss.append("%s in room %d" % [k, r])
+		if not lab_m.get("power_seen", false):
+			miss.append("the lights never went out")
+		if not miss.is_empty():
+			lab_m["FAIL"] = "never happened: " + ", ".join(PackedStringArray(miss))
+		lab_report()
 	if over and Net.lab.begins_with("lava_match") and not lab_m.has("_done"):
 		lab_m = {"_done": true, "rounds": round_n, "winners": match_winners().size(), "round_lens": _round_lens,
 			"timeout_survivors": _timeouts, "toasts": _toasts_total, "players": players().size(),
