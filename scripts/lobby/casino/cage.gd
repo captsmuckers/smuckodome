@@ -84,6 +84,13 @@ func trade(pid: int, item: String) -> String:
 	return ""
 
 
+func panel(p) -> Dictionary:
+	var k := prompt(p)
+	if k == "":
+		return {}
+	return {"title": "PRIZE COUNTER", "how": "Trade chips for casino-only wearables (they're yours to keep).", "bet": "", "keys": k}
+
+
 func prompt(p) -> String:
 	if held_by(p) != null:
 		return ""
