@@ -73,6 +73,7 @@ const PAD_SPLIT := Vector2(53.0, -9.5)
 const PAD_ARMOR := Vector2(53.0, -13.0)
 const PAD_VITAMIN := Vector2(53.0, -16.5)
 const PAD_MERC := Vector2(46.5, -16.5)
+const SHOP := Vector2(48.0, 7.0)          # the SNACK SHACK (combat items)
 const PAD_R := 0.9
 const ROAD_Z := 6.0
 const ALLEY_Z := -16.25
@@ -143,6 +144,10 @@ var batteries := {}                   # eid -> $ value
 var kid_hp := {}
 var kid_hurt := {}                    # pid -> clock of the last hit
 var reinforce := [0, 0]
+const LunchCombat = preload("res://scripts/modes/lunch_combat.gd")
+var combat = null                     # server: levels, energy, abilities, items (lunch_combat.gd)
+var nap_until := {}                   # pid -> clock when the nap ends
+var team_kos := [0, 0]
 var armor := [0, 0]
 var vitamins := [0, 0]
 var split_at := [0.0, 0.0]            # cooldowns: usable again at this clock
@@ -354,6 +359,7 @@ func build_static() -> void:
 			var pl2: Vector2 = tp2[0]
 			_stand("%d:tower:%d" % [t, ti], t, pl2, Vector2(0, 1.5 * signf(pl2.y)), C_TOWER, "DART TOWER" if tp2[1] == "dart" else "SPRINKLER", tp2[1], -1, false)
 		# Team pads.
+		_stand("%d:shop" % t, t, SHOP, Vector2(0, 1.35), Color(1.0, 0.45, 0.55), "SNACK SHACK", "shop")
 		for k in TEAM_PADS:
 			_stand("%d:%s" % [t, k], t, TEAM_PADS[k][0], Vector2(0, -1.25), TEAM_PADS[k][1], TEAM_PADS[k][2], k)
 		Build.board(self, "TEAM POT\nanyone can spend it", _at(t, Vector2(51.25, -19.6)), 0.0, 40, Build.SIGN_INK, Color(0.85, 1.0, 0.8), 1.0)
@@ -449,6 +455,11 @@ func _icon(kind: String, at: Vector3, c: Color, t: int, tree: int) -> void:
 			parts = [{"shape": "cyl", "radius": 0.1, "height": 0.26, "offset": Vector3(0, 0.12, 0), "rot": Vector3(0, 0, 90), "color": c},
 				{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.13, 0.12, 0), "color": c},
 				{"shape": "sphere", "radius": 0.1, "offset": Vector3(-0.13, 0.12, 0), "color": WHITE}]
+		"shop":   # a striped awning on poles
+			for k2 in 4:
+				parts.append({"size": Vector3(0.22, 0.05, 0.5), "offset": Vector3(-0.33 + k2 * 0.22, 0.62, 0), "color": c if k2 % 2 == 0 else WHITE})
+			parts.append({"size": Vector3(0.05, 0.6, 0.05), "offset": Vector3(-0.4, 0.3, 0), "color": WOOD})
+			parts.append({"size": Vector3(0.05, 0.6, 0.05), "offset": Vector3(0.4, 0.3, 0), "color": WOOD})
 		"merc":   # a helmet
 			parts = [{"shape": "sphere", "radius": 0.22, "offset": Vector3(0, 0.08, 0), "color": c},
 				{"size": Vector3(0.36, 0.06, 0.1), "offset": Vector3(0, 0.12, 0.18), "color": BLACK}]
@@ -460,6 +471,7 @@ func _icon(kind: String, at: Vector3, c: Color, t: int, tree: int) -> void:
 # ------------------------------------------------------------------ setup
 
 func server_start() -> void:
+	combat = LunchCombat.new(self)
 	var humans := Net.players.size()
 	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, 6)
 	for t in 2:
@@ -649,6 +661,8 @@ func _damage_piece(t: int, i: int, dmg: float, by_team: int) -> void:
 		e.apply_central_impulse((out.normalized() * 3.5 + Vector3.UP * 2.5) * e.mass)
 		game.fx("poof", e.global_position, 1.2)
 		walls_torn[by_team] += 1
+		if combat != null:
+			combat.on_wall(by_team, pc.pos)
 		pot[by_team] += 15.0
 		game.announce("%s tore a %s off %s's clubhouse! (%d/%d left)" % [TEAM_NAMES[by_team], "door" if pc.door else "wall", TEAM_NAMES[t], _pieces_up(t), pieces[t].size()])
 
@@ -888,7 +902,7 @@ func _toy_parts(t: int, tree: int, u: Dictionary) -> Array:
 func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
 	var u: Dictionary = UNITS[tree][tier - 1]
 	var d := {"parts": _toy_parts(t, tree, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
-		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "status": HP_TEXT, "status_near": 20.0, "label_h": u.size.y * 0.5 + 0.3}
+		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "label_h": u.size.y * 0.5 + 0.3}
 	var y: float = u.size.y * 0.5 + 0.05
 	if u.has("fly"):
 		d["gravity"] = 0.0
@@ -956,6 +970,8 @@ func _kill_toy(id: int, by_team: int, by_pid := 0, drop := true) -> void:
 		game.despawn(e.eid)
 	if by_pid != 0:
 		toy_kills[by_pid] = toy_kills.get(by_pid, 0) + 1
+	if combat != null and is_instance_valid(e):
+		combat.on_toy_killed(by_team, e.global_position, d, by_pid)
 
 
 func _battery(pos: Vector3, value: int) -> void:
@@ -1242,7 +1258,8 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 
 func _max_hp(pid: int) -> float:
 	var v: int = vitamins[teams.get(pid, 0)]
-	return BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v
+	var bonus: float = combat.bonus_hp(pid) if combat != null else 0.0
+	return (BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v) + bonus
 
 
 func _in_tent(p, t: int) -> bool:
@@ -1264,10 +1281,18 @@ func _hurt_kid(p, dmg: float, by_team: int, by_pid: int) -> void:
 		bot_kos[by_pid] = bot_kos.get(by_pid, 0) + 1
 	if by_pid != 0:
 		kid_kos[by_pid] = kid_kos.get(by_pid, 0) + 1
+	if by_team >= 0 and by_team <= 1:
+		team_kos[by_team] += 1
+		if combat != null:
+			combat.on_kid_ko(pid, by_team, by_pid, p.global_position)
 	game.fx("poof", p.global_position, 1.0)
 	p._release()
 	respawn(p, _at(t, NAP_TENT + Vector2(randf_range(-1.4, 1.4), randf_range(-1.0, 1.0)), 1.2))
-	p.knock(NAP_LATE if _recess else NAP)
+	var nap: float = NAP + (3.0 if _recess else 0.0)
+	if combat != null:
+		nap = combat.nap_time(pid, nap)
+	p.knock(nap)
+	nap_until[pid] = _clock + nap
 	kid_hp[pid] = _max_hp(pid)
 	if pid > 0:
 		game.announce("%s got knocked out (nap time)" % pname_of(pid))
@@ -1297,8 +1322,14 @@ func _kid_slap(p) -> void:
 	var t: int = teams.get(p.peer_id, -1)
 	if t < 0:
 		return
-	var c: Vector3 = p.global_position + p.facing * 0.8
+	var reach: float = combat.slap_reach(p.peer_id) if combat != null else 0.0
+	var c: Vector3 = p.global_position + p.facing * (0.8 + reach * 0.5)
 	var dmg := 14.0 if p.peer_id > 0 else 8.0
+	var dmg_b := dmg
+	if combat != null:
+		dmg = dmg * combat.slap_mul(p.peer_id, "toy")
+		dmg_b = dmg_b * combat.slap_mul(p.peer_id, "bldg")
+		combat.on_slap(p)
 	for id in toys.keys():
 		if not toys.has(id):
 			continue
@@ -1306,7 +1337,9 @@ func _kid_slap(p) -> void:
 		if d.t == t or not is_instance_valid(d.b):
 			continue
 		var bp: Vector3 = d.b.global_position
-		if _near2(bp, c, 1.0 + _radius_of(d.b)) and absf(bp.y - c.y) < 1.4:
+		if _near2(bp, c, 1.0 + reach * 0.5 + _radius_of(d.b)) and absf(bp.y - c.y) < 1.4:
+			if combat != null:
+				combat.on_slap_hit(p.peer_id, d.b)
 			_hurt_toy(id, dmg * float(MULT.slap[d.u.arm]), t, p.peer_id)
 	var e := 1 - t
 	for i in 4:
@@ -1314,18 +1347,21 @@ func _kid_slap(p) -> void:
 		if tw != null:
 			var b = game.entities.get(tw.eid)
 			if b != null and _near2(b.global_position, c, 1.6):
-				_damage_tower(b, dmg * MULT.slap.bldg, t)
+				_damage_tower(b, dmg_b * MULT.slap.bldg, t)
 	for i in pieces[e].size():
 		var pc: Dictionary = pieces[e][i]
 		if pc.on and _near2(pc.pos, c, 1.4):
-			_damage_piece(e, i, dmg * MULT.slap.bldg, t)
+			_damage_piece(e, i, dmg_b * MULT.slap.bldg, t)
 
 
 func on_slap(a, b) -> void:
 	var ta: int = teams.get(a.peer_id, -1)
 	var tb: int = teams.get(b.peer_id, -1)
 	if ta >= 0 and tb >= 0 and ta != tb:
-		_hurt_kid(b, 15.0 if a.peer_id > 0 else 9.0, ta, a.peer_id)
+		var mul: float = combat.slap_mul(a.peer_id, "kid") if combat != null else 1.0
+		if combat != null:
+			combat.on_slap_hit(a.peer_id, b)
+		_hurt_kid(b, (15.0 if a.peer_id > 0 else 9.0) * mul, ta, a.peer_id)
 
 
 # ------------------------------------------------------------------ towers and team pads
@@ -1660,7 +1696,8 @@ func _allowance_tick(dt: float) -> void:
 
 func _allowance(t: int, s: Dictionary) -> float:
 	var n: int = maxi(1, slots[t].size())
-	return TEAM_ALLOWANCE / n * (BOT_ALLOWANCE if s.bot else 1.0) * _econ + s.bonus
+	var extra: float = combat.allowance_bonus(s.pid) if combat != null else 0.0
+	return TEAM_ALLOWANCE / n * (BOT_ALLOWANCE if s.bot else 1.0) * _econ + s.bonus + extra
 
 
 # ------------------------------------------------------------------ bots
@@ -1715,9 +1752,15 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 		if (int(br.pb) & 1) == 0 and randf() < 0.1:
 			b |= 1
 	br.slap_t -= dt
+	combat.bot_buttons(p, s, br, dt)
 	match br.do:
 		"pad":
-			if (int(br.pb) & 8) == 0 and _near2(pos, br.goal, 0.75):
+			if str(br.get("buy", "")) != "" and _near2(pos, br.goal, 0.75):
+				combat.buy(s.pid, br.buy)
+				br.buy = ""
+				br.do = "done"
+				br.think = 0.5
+			elif (int(br.pb) & 8) == 0 and _near2(pos, br.goal, 0.75):
 				b |= 8
 				br.do = "done"
 				br.think = 0.5
@@ -1902,6 +1945,14 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 		br.do = "pad"
 		br.goal = _at(t, _upgrade_pad(t, s.plot))
 		return
+	# The SNACK SHACK: a bot buys its next item when that still leaves most of its next tier's money.
+	var want: String = combat.bot_wants(s)
+	if want != "" and randf() < (0.35 if s.bot else 0.6):
+		br.do = "pad"
+		br.buy = want
+		br.goal = _at(t, SHOP)
+		return
+	br.buy = ""
 	var save: float = (UP_COST[s.tier] - s.funded) if s.tier < 4 else 0.0
 	if s.tier >= 2 and s.wallet >= SEND_COST[s.tier] + save * 0.8 and randf() < (0.08 if s.bot else 0.25):
 		br.do = "pad"
@@ -2075,6 +2126,17 @@ func _shot_setup() -> void:
 			s.funded = 35.0
 			pot[t] = 340.0
 			kid_hp[1] = 64.0
+			if combat != null:
+				combat.give_xp(1, 340.0)
+				s.wallet = 400.0
+				combat.buy(1, "bat")
+				combat.buy(1, "juice")
+				combat.buy(1, "helmet")
+				var kd: Dictionary = combat.kid(1)
+				kd.cde = 30.0
+				kd.cdq = 20.0
+				kd.en = 30.0
+				s.wallet = 125.0
 			kid_hurt[1] = _clock + 999.0
 			respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
 
@@ -2107,6 +2169,7 @@ func _server_tick(dt: float) -> void:
 	if not _quiet:
 		_bots_tick(dt)
 	_interact_tick()
+	combat.tick(dt)
 	_allowance_tick(dt)
 	if not _quiet:
 		_factories_tick(dt)
@@ -2161,7 +2224,7 @@ func _send_toys() -> void:
 		buf.encode_s16(at + 6, clampi(roundi(pos.z * 200.0), -32767, 32767))
 		buf.encode_u8(at + 8, clampi(roundi(pos.y * 20.0), 0, 255))
 		buf.encode_u8(at + 9, posmod(roundi(atan2(-fwd.x, -fwd.z) / TAU * 256.0), 256))
-		buf.encode_u8(at + 10, clampi(int(e.state), 0, 255))
+		buf.encode_u8(at + 10, clampi(int(ceilf(100.0 * toys[id].hp / maxf(1.0, toys[id].max))), 0, 100))
 		n += 1
 		if n >= TOY_CHUNK:
 			_bcast_toys(aud, buf)
@@ -2196,15 +2259,25 @@ func _c_toys(buf: PackedByteArray) -> void:
 			var v: Vector3 = (pos - (last[0] as Vector3)) / (now - float(last[1]))
 			lead = pos + v.limit_length(8.0) * TOY_NET_DT * 0.6
 		_toy_last[eid] = [pos, now]
-		e.net_apply(lead, Quaternion(Vector3.UP, yaw), 100 | (buf.decode_u8(at + 10) << 8))
+		e.net_apply(lead, Quaternion(Vector3.UP, yaw), 100)
+		toy_hp[eid] = buf.decode_u8(at + 10)
 	if _toy_last.size() > 600:
 		var now2 := Time.get_ticks_msec() / 1000.0
 		for k in _toy_last.keys():
 			if now2 - float(_toy_last[k][1]) > 2.0:
 				_toy_last.erase(k)
+				toy_hp.erase(k)
 
 
 var _toy_last := {}    # client: eid -> [last streamed position, when]
+var toy_hp := {}       # client: eid -> hp % (thin bars over toys)
+
+
+## A toy's HP in % for the thin bars (the host reads its own toys; clients the stream).
+func toy_hp_pct(eid: int) -> int:
+	if toys.has(eid):
+		return int(ceilf(100.0 * toys[eid].hp / maxf(1.0, toys[eid].max)))
+	return int(toy_hp.get(eid, 100))
 
 
 func is_over() -> bool:
@@ -2333,7 +2406,15 @@ func _client_state() -> Dictionary:
 				l.append([e[0], ["allowance", "battery", "split"].find(e[1]), int(_clock - float(e[2]))])
 		if not l.is_empty():
 			inc[pid] = l
-	return {"hp": hp, "inc": inc, "tick": ceili(_tick_t), "toys": supply.duplicate(), "tl": ceili(time_left), "recess": _recess,
+	var kk := {}
+	var naps := {}
+	if combat != null:
+		for p in players():
+			kk[p.peer_id] = combat.pack(p.peer_id)
+			var nl := ceili(float(nap_until.get(p.peer_id, 0.0)) - _clock)
+			if nl > 0:
+				naps[p.peer_id] = nl
+	return {"k": kk, "nap": naps, "kos": team_kos.duplicate(), "hp": hp, "inc": inc, "tick": ceili(_tick_t), "toys": supply.duplicate(), "tl": ceili(time_left), "recess": _recess,
 		"pick_t": maxi(0, ceili(PICK_TIME - _clock)), "me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
 		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate(),
 		"ar": armor.duplicate(), "vit": vitamins.duplicate(),
@@ -2423,13 +2504,20 @@ func _stand_texts() -> Dictionary:
 		out["%d:armor" % t] = ["MAX", OK_C] if al >= ARMOR_COST.size() else ["$%d pot" % ARMOR_COST[al], COST_C if pot_t >= ARMOR_COST[al] else DIM_C]
 		var vl: int = _cs.vit[t]
 		out["%d:vitamin" % t] = ["MAX", OK_C] if vl >= VITAMIN_COST.size() else ["$%d pot" % VITAMIN_COST[vl], COST_C if pot_t >= VITAMIN_COST[vl] else DIM_C]
+		out["%d:shop" % t] = ["items for your kid", COST_C]
 		var mc: int = _cs.merc[t]
 		out["%d:merc" % t] = ["ready in %ds" % mc, DIM_C] if mc > 0 else ["$%d pot" % MERC_COST, COST_C if pot_t >= MERC_COST else DIM_C]
 	return out
 
 
 ## Which station a kid stands on (client or server): [kind, index] or [].
+func on_shop(p, t: int) -> bool:
+	return _on(p, t, SHOP)
+
+
 func pad_at(p, t: int) -> Array:
+	if _on(p, t, SHOP):
+		return ["shop", 0]
 	for i in 4:
 		if _on(p, t, STORE[i]):
 			return ["store", i]
@@ -2463,6 +2551,8 @@ func client_pad_panel(me, mine: Array) -> Array:
 	var use: String = game.hud.key_of("use") if game.hud != null else "E"
 	var pot_t: int = _cs.pot[t]
 	var wallet: int = int(mine[0]) if not mine.is_empty() else 0
+	if pad[0] == "shop":
+		return []    # (the shop has its own panel)
 	var i: int = pad[1]
 	var potrow := ["Team pot", "$%d" % pot_t, COST_C]
 	match pad[0]:
@@ -2573,7 +2663,14 @@ func client_pad_panel(me, mine: Array) -> Array:
 ## Max HP as the client sees it (same rule as _max_hp, from the client state's vitamins level).
 func client_max_hp(pid: int, t: int) -> int:
 	var v: int = int(_cs.get("vit", [0, 0])[t]) if not _cs.is_empty() else 0
-	return int(BOT_HP + 15.0 * v) if pid < 0 else int(KID_HP + VITAMIN_HP * v)
+	var base: float = BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v
+	var kp = _cs.get("k", {}).get(pid) if not _cs.is_empty() else null
+	if kp is PackedByteArray and kp.size() >= 9:
+		base += LunchCombat.HP_PER_LV * (int(kp[0]) - 1) * (0.5 if pid < 0 else 1.0)
+		for i in range(9, kp.size()):
+			if int(kp[i]) == LunchCombat.item_idx("helmet"):
+				base += 40.0
+	return int(base)
 
 
 ## The prompt pill only says what {use} does here: your wallet and allowance are in the HUD bar now.
@@ -2598,6 +2695,8 @@ func _prompt_raw(p) -> String:
 		if str(held.get("pname")).begins_with(TEAM_NAMES[t]) and (str(held.get("pname")).ends_with("wall") or str(held.get("pname")).ends_with("door")):
 			return "Carry it to a GAP in your clubhouse: it snaps in by itself"
 	var pot_t: int = _cs.pot[t]
+	if _on(p, t, SHOP):
+		return "{rotate} next item   {use} buy   hold {sprint} + {use} sell"
 	for i in 4:
 		if _on(p, t, STORE[i]):
 			if tree < 0:
@@ -2795,6 +2894,8 @@ func _lab_tick(dt: float) -> void:
 				lab_m["reinforce"] = reinforce.duplicate()
 				lab_m["pot"] = [int(pot[0]), int(pot[1])]
 				lab_m["t"] = _clock
+				lab_m["combat_q_e_buys_avglv_maxlv"] = combat.summary()
+				lab_m["team_kos"] = team_kos.duplicate()
 				# Wallet vs pot: average wallet per player and average/peak pot (sampled every allowance tick),
 				# and how much of each went in and got spent.
 				for t in 2:
@@ -2819,6 +2920,8 @@ func _lab_tick(dt: float) -> void:
 						s.tier = 3
 			if time_left <= 0.0:
 				lab_m["slots"] = [slots[0].size(), slots[1].size()]
+				lab_m["combat_q_e_buys_avglv_maxlv"] = combat.summary()
+				lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
 				# Health bars: what the 4 Hz client state costs, and the floating bars the host's UI drew for hurt kids.
 				lab_m["cs_bytes"] = var_to_bytes(_cs).size()
 				lab_m["hurt"] = (_cs.get("hp", {}) as Dictionary).size()
@@ -2848,6 +2951,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_net(dt)
 		"lunch_pot":
 			_lab_pot(host)
+		"lunch_combat":
+			_lab_combat(host)
 
 
 ## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
@@ -3217,3 +3322,116 @@ func _lab_pot(host) -> void:
 				lab_m["merc_base_hp"] = base
 		_lab_phase += 1
 		_lab_clk = 0.0
+
+
+## Combat phase 1, through the real buttons where there is one:
+##   E off-pad = BELLY FLOP (damage, cooldown, energy; a second press on cooldown does nothing),
+##   Q = the SODA GEYSER (SCIENCE KIT) on a toy in front, the SNACK SHACK (Q picks, E buys; too poor = refused,
+##   twice = refused, 7th item = refused), a level up (+HP, a point, Shift+Q ranks Q up) and the nap timer.
+func _lab_combat(host) -> void:
+	var s = _slot_of(1)
+	if host == null or s == null:
+		return
+	var c = combat
+	var d: Dictionary = c.kid(1)
+	var here := _at(0, Vector2(40.0, -5.0), 1.0)
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				if s.tree < 0:
+					_pick(0, s, 2)
+				respawn(host, here)
+				for i in 3:
+					var a := TAU * i / 3.0
+					_spawn_toy(1, 0, 1, here + Vector3(cos(a), -1.0, sin(a)) * 1.6, -1)
+				for id in toys:
+					toys[id].b.set_meta("glued", _clock + 999.0)
+				_lab_x["hp0"] = _toy_hps()
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:   # E twice: one flop, the second is on cooldown
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.2 and _lab_clk < 0.25) or (_lab_clk > 0.5 and _lab_clk < 0.55) else 0}
+			if _lab_clk > 0.8:
+				var h0: Array = _lab_x["hp0"]
+				var h1 := _toy_hps()
+				lab_m["flop_dmg"] = h0[0] - h1[0]
+				lab_m["flop_hits"] = h1.size()
+				lab_m["flop_cd"] = snappedf(float(d.cde), 0.1)
+				lab_m["energy_after_flop"] = int(d.en)
+				# Geyser: one fresh toy 2 m straight ahead.
+				for id in toys.keys():
+					_kill_toy(id, 0, 0, false)
+				host.facing = Vector3(1, 0, 0)
+				respawn(host, here)
+				_spawn_toy(1, 0, 1, here + Vector3(2.0, -0.6, 0), -1)
+				for id in toys:
+					toys[id].b.set_meta("glued", _clock + 999.0)
+				_lab_x["hp0"] = _toy_hps()
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, 0, 0), "b": 64 if _lab_clk > 0.2 and _lab_clk < 0.25 else 0}
+			if _lab_clk > 0.6:
+				var h0: Array = _lab_x["hp0"]
+				var h1 := _toy_hps()
+				lab_m["geyser_dmg"] = (h0[0] - h1[0]) if not h1.is_empty() else h0[0]
+				lab_m["geyser_cd"] = snappedf(float(d.cdq), 0.1)
+				for id in toys.keys():
+					_kill_toy(id, 0, 0, false)
+				s.wallet = 50.0
+				d.sel = 0
+				respawn(host, _at(0, SHOP, 1.0))
+				_lab_phase = 3
+				_lab_clk = 0.0
+		3:   # shop: Q once (FOAM BAT), E with $50 (refused), then $200 and E (bought), E again (refused)
+			var b := 0
+			if _lab_clk > 0.2 and _lab_clk < 0.25:
+				b = 64
+			elif (_lab_clk > 0.5 and _lab_clk < 0.55) or (_lab_clk > 1.1 and _lab_clk < 1.15) or (_lab_clk > 1.5 and _lab_clk < 1.55):
+				b = 8
+			game.inputs[1] = {"m": Vector2.ZERO, "b": b}
+			if _lab_clk > 0.8 and not lab_m.has("poor_refused"):
+				lab_m["poor_refused"] = not c.has_item(1, "bat") and s.wallet < 90.0
+				s.wallet = 200.0
+			if _lab_clk > 1.8:
+				lab_m["bought"] = c.has_item(1, "bat")
+				lab_m["wallet_after"] = int(s.wallet)
+				lab_m["twice_refused"] = (d.items as Array).count("bat") == 1
+				s.wallet = 9999.0
+				for key in ["noodle", "helmet", "juice", "socks", "drink"]:
+					c.buy(1, key)
+				lab_m["seventh"] = c.buy(1, "piggy")
+				lab_m["slots"] = (d.items as Array).size()
+				lab_m["helmet_hp"] = _max_hp(1)
+				# Level up: 120 XP = level 2, a point; Shift+Q puts it in the signature.
+				var hp0 := _max_hp(1)
+				c.give_xp(1, 120.0)
+				lab_m["level"] = d.lv
+				lab_m["lv_hp"] = _max_hp(1) - hp0
+				respawn(host, here)
+				_lab_phase = 4
+				_lab_clk = 0.0
+		4:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": (64 | 16) if _lab_clk > 0.2 and _lab_clk < 0.25 else 0}
+			if _lab_clk > 0.5:
+				lab_m["q_rank"] = d.rq
+				lab_m["points_left"] = d.pts
+				_hurt_kid(host, 99999.0, 1, -1)
+				lab_m["nap"] = snappedf(float(nap_until.get(1, 0.0)) - _clock, 0.01)
+				lab_m["pack_bytes"] = c.pack(1).size()
+				var ok: bool = int(lab_m.flop_dmg) == 20 and int(lab_m.flop_hits) == 3 and float(lab_m.flop_cd) > 8.0 and int(lab_m.energy_after_flop) < 75 \
+					and int(lab_m.geyser_dmg) == 15 and float(lab_m.geyser_cd) > 11.0 \
+					and lab_m.poor_refused and lab_m.bought and int(lab_m.wallet_after) == 110 and lab_m.twice_refused \
+					and lab_m.seventh == "slots full" and int(lab_m.slots) == 6 \
+					and int(lab_m.level) == 2 and is_equal_approx(float(lab_m.lv_hp), 12.0) and int(lab_m.q_rank) == 2 and int(lab_m.points_left) == 0 \
+					and absf(float(lab_m.nap) - (NAP + 1.5) * 0.65) < 0.05
+				lab_m["ok"] = ok
+				_lab_done = true
+				lab_report()
+
+
+func _toy_hps() -> Array:
+	var out: Array = []
+	for id in toys:
+		out.append(snappedf(toys[id].hp, 0.1))
+	return out

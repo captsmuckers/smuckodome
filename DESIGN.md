@@ -271,6 +271,12 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Kids:** 100 HP (bots 60). A team-coloured HP bar floats over every hurt kid (hidden at full HP), and your own
   HP is a big bar in the HUD. Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
   Heal at home. Slaps hurt toys (and chip walls and towers a little).
+- **Combat (phase 1, docs/designs/lunch_wars_combat.md):** ENERGY 100; Q = your toy box's signature move (BLOCKS
+  shoulder bash, PLUSHIES group hug, SCIENCE soda geyser, ARTS glue puddle), E off a pad = BELLY FLOP; Shift+Q / Shift+E
+  spend skill points (3 ranks). LEVELS 1-5 from lane XP (+12 HP, +8% damage, a point each). SNACK SHACK in each yard:
+  9 items, 6 slots, wallet money (Q next, E buy, Shift+E sell). Naps grow 1.5 s per level. HUD: portrait + level, ability
+  row with cooldowns, HP/energy bars, items, money, minimap, teammates, shop list with tooltip; bars over kids (with a
+  level badge) and thin bars over hurt toys. Lab `lunch_combat`.
 - **Heist:** only kids carry the lunch. It's heavy (about half speed, no sprint) and any slap drops it. Enemy toys switch to
   the carrier. A defender touching a dropped lunch sends it home; left alone it goes home after 10 s (20 s late).
 - **Phases:** 0:40 pick (auto-pick after), 8:00 super weapons unlock (TEACHER'S WHISTLE freezes their toys 5 s; RECESS
