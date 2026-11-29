@@ -115,13 +115,14 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"siege": {
-		"goal": "Red vs Blue: knock all 3 of their gnomes off their birdbaths (or more than them by the bell).",
+		"goal": "Red vs Blue: knock their TOWER down to 0 HP (or have more HP left at the bell).",
 		"how": [
-			"First 20 s: build huts. Carry a box, door or plank to one of your gnomes and press {use}: it snaps on.",
-			"Be the GUNNER: {use} at the post, {aim} slides the ring onto their gnome, {jump} FIRES. It reloads itself.",
-			"Allowance buys one special shot at your SHOP: watermelon, bowling ball, wind-up robot, THE TOILET.",
+			"First 20 s: build a hut round your tower. Carry a box, door or plank to it and press {use}: it snaps on.",
+			"Be the GUNNER: {use} at the post, {aim} slides the ring onto their tower, {jump} FIRES. Heavy, fast junk hurts more.",
+			"SHOP pads: one special shot each. UPGRADE pads: brick patch, quick reload, spiked junk (whole round).",
+			"{use} at your own tower with empty hands = BRACE: every hut piece back to full strength (40 s cooldown).",
 		],
-		"tip": "Hold {grab} as junk lands on you to catch it. Climb in the bucket to get fired over: AIR MAIL.",
+		"tip": "Hold {grab} as junk lands on you to catch it. Nobody crosses the fence: get over somehow and you're sent home.",
 		"team": "Teams",
 	},
 	"lunch": {
