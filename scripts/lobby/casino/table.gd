@@ -34,6 +34,19 @@ func on_bet(_pid: int, _kind: String, _amount: int) -> void:
 	pass
 
 
+## Client: the game card for your own player while you're at this table, or {} when you aren't. Every
+## casino game shows the same card (casino.gd draws it: the casino's one prompt pill):
+##   {"title": "ROULETTE", "how": how to play in one line, "bet": your bet / what's riding,
+##    "keys": what the buttons do right now ({use} {grab} placeholders), "hot": true = a status worth shouting}
+func panel(_p) -> Dictionary:
+	return {}
+
+
+## Client: chips of mine riding on this table (from the casino's state for me).
+func riding() -> int:
+	return int(casino.me.get("held", {}).get(id, 0))
+
+
 ## Client: the prompt while seated at this table (in one of its seats).
 func seat_prompt(_p) -> String:
 	return ""

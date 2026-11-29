@@ -3,15 +3,17 @@ extends Node
 ## A full-screen ColorRect at the back of the HUD layer with a canvas shader on the screen texture
 ## (warm tint + hue drift, vignette, double vision, edge blur, the nap's fade to black), plus a tiny
 ## camera roll and FOV "breathing" through camera_rig.extra_roll / extra_fov.
-## Caps (casino.md 4): roll <= 3 deg, double vision <= 0.9% of the screen, FOV <= 2 deg; smooth
-## irregular noise only; never any camera yaw/pitch drift (your aim stays yours).
+## Caps: roll <= 4 deg, double vision <= 1.2% of the screen, FOV <= 3 deg (raised a little from casino.md 4's
+## 3 / 0.9% / 2 when the drinks got stronger after the 2026-11-28 playtest; the effects also start earlier);
+## smooth irregular noise only (slow: no rhythm faster than ~0.3 Hz); never any camera yaw/pitch drift (your
+## aim stays yours). These are hard clamps: no buzz can go past them.
 ## Settings > Video > Screen effects: Full / Reduced (tint + vignette only) / Off (nothing; the mug in
 ## the corner still shows your level). It only changes your own screen.
 
 const Video = preload("res://scripts/video.gd")
-const MAX_ROLL := 3.0
-const MAX_GHOST := 0.009
-const MAX_FOV := 2.0
+const MAX_ROLL := 4.0
+const MAX_GHOST := 0.012
+const MAX_FOV := 3.0
 
 const SHADER := """
 shader_type canvas_item;
@@ -95,8 +97,8 @@ func _process(dt: float) -> void:
 		var fov := 0.0
 		if on and full:
 			var n1 := sin(_t * 0.37) * 0.55 + sin(_t * 0.91 + 1.7) * 0.3 + sin(_t * 1.73 + 0.4) * 0.15
-			roll = deg_to_rad(clampf(n1 * (lv2 * 1.5 + lv3 * 1.5), -MAX_ROLL, MAX_ROLL))
-			fov = clampf((sin(_t * 0.29) * 0.7 + sin(_t * 0.67 + 2.0) * 0.3) * lv3 * MAX_FOV, -MAX_FOV, MAX_FOV)
+			roll = deg_to_rad(clampf(n1 * (k * 0.8 + lv2 * 1.6 + lv3 * 1.6), -MAX_ROLL, MAX_ROLL))
+			fov = clampf((sin(_t * 0.29) * 0.7 + sin(_t * 0.67 + 2.0) * 0.3) * (lv2 * 0.4 + lv3 * 0.6) * MAX_FOV, -MAX_FOV, MAX_FOV)
 		game.rig.extra_roll = roll
 		game.rig.extra_fov = fov
 	if not on:
@@ -109,16 +111,16 @@ func _process(dt: float) -> void:
 		return
 	_rect.visible = true
 	drawn = true
-	_mat.set_shader_parameter("tint", minf(k * 1.6, 0.6))
-	_mat.set_shader_parameter("sat", 0.1 + lv2 * 0.12 if k > 0.0 else 0.0)
-	_mat.set_shader_parameter("vignette", minf(0.15 + k * 0.45, 0.6) if k > 0.0 else 0.0)
+	_mat.set_shader_parameter("tint", minf(k * 1.9, 0.7))
+	_mat.set_shader_parameter("sat", 0.12 + lv2 * 0.16 if k > 0.0 else 0.0)
+	_mat.set_shader_parameter("vignette", minf(0.2 + k * 0.55, 0.7) if k > 0.0 else 0.0)
 	_mat.set_shader_parameter("black", _black)
 	if full:
-		_mat.set_shader_parameter("hue", sin(_t * 0.21) * 0.12 * lv2)
-		var g := clampf(lv2 * 0.004 + lv3 * 0.005, 0.0, MAX_GHOST)
+		_mat.set_shader_parameter("hue", sin(_t * 0.21) * 0.16 * lv2)
+		var g := clampf(k * 0.002 + lv2 * 0.004 + lv3 * 0.006, 0.0, MAX_GHOST)
 		_mat.set_shader_parameter("ghost", g)
 		_mat.set_shader_parameter("ghost_dir", Vector2(sin(_t * 0.43) + 0.4 * sin(_t * 1.13), cos(_t * 0.31) * 0.6).normalized())
-		_mat.set_shader_parameter("blur", lv3)
+		_mat.set_shader_parameter("blur", minf(lv2 * 0.4 + lv3 * 0.8, 1.2))
 	else:
 		_mat.set_shader_parameter("hue", 0.0)
 		_mat.set_shader_parameter("ghost", 0.0)

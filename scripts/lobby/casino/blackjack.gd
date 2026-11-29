@@ -43,7 +43,6 @@ var _cards := {}               # "s<seat>_<k>" / "d<k>" -> Card
 var _totals: Array = []        # a floating Label3D per seat, then Grandma's
 var _synced := false
 var _label_t := -1.0           # the labels update once the cards they describe have landed
-var _cam_owned := false
 
 
 func _init() -> void:
@@ -459,7 +458,6 @@ func _process(dt: float) -> void:
 	if Net.dedicated:
 		set_process(false)
 		return
-	_zoom()
 	if _label_t >= 0.0:
 		_label_t -= dt
 		if _label_t < 0.0:
@@ -518,25 +516,13 @@ func _label_hands() -> void:
 
 ## Seated here, the camera frames the table from behind your chair: your cards up close, Grandma's across
 ## the felt. Standing up (or the lobby ending) gives the orbit camera back. Screenshots (--cam) keep theirs.
-func _zoom() -> void:
-	var rig = game.rig if game != null else null
-	if rig == null or casino == null:
-		return
+func focus_xf(_p):
 	var s: Array = casino.me.get("seat", [])
-	if s.size() > 1 and str(s[0]) == id and (game.get("_shot_cam") as Array).size() != 6:
-		var c := L.at(L.BJ)
-		var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
-		rig.override_xf = Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
-		_cam_owned = true
-	elif _cam_owned:
-		rig.override_xf = null
-		_cam_owned = false
-
-
-func _exit_tree() -> void:
-	if _cam_owned and game != null and game.rig != null:
-		game.rig.override_xf = null
-	_cam_owned = false
+	if s.size() < 2 or str(s[0]) != id:
+		return null
+	var c := L.at(L.BJ)
+	var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
+	return Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
 
 
 func seat_prompt(_p) -> String:
@@ -549,6 +535,24 @@ func seat_prompt(_p) -> String:
 	if ph == "play" and not (row[1] as Array).is_empty() and not bool(row[4]):
 		return "You: %s    {grab} HIT    {slap} STAND    {jump} DOUBLE    {use} stand up" % Rules.describe(row[1])
 	return "Grandma's dealing...    {use} stand up"
+
+
+func panel(p) -> Dictionary:
+	var s: Array = casino.me.get("seat", [])
+	var seated := s.size() > 1 and str(s[0]) == id
+	if not seated and (seat_near(p.global_position) < 0 or held_by(p) != null):
+		return {}
+	var card := {"title": "GRANDMA'S BLACKJACK", "how": "Beat Grandma's hand without going over 21. Blackjack pays 3:2; she stands on 17.",
+		"bet": "Table bets 10 to 250"}
+	if seated:
+		var i: int = int(s[1])
+		var rows: Array = cs.get("seats", [])
+		var row: Array = rows[i] if i < rows.size() else ["", [], 0, 25, false]
+		card.bet = "Your bet %d" % int(row[3]) + ("" if int(row[2]) == 0 else " (locked in)")
+		card.keys = seat_prompt(p)
+	else:
+		card.keys = "{use} sit down"
+	return card
 
 
 func prompt(p) -> String:
