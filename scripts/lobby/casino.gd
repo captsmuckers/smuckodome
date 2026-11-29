@@ -28,6 +28,7 @@ const TABLES := [
 	["Pachinko", "res://scripts/lobby/casino/pachinko.gd"],
 	["PegDrop", "res://scripts/lobby/casino/pegdrop.gd"],
 	["Blackjack", "res://scripts/lobby/casino/blackjack.gd"],
+	["Poker", "res://scripts/lobby/casino/poker.gd"],
 	["Stage", "res://scripts/lobby/casino/stage.gd"],
 ]
 const SAVE_EVERY := 5.0
@@ -451,7 +452,8 @@ static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.75, 1, 2.4), Vector3(2.25, 1, 2.4), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.13, 1, 9.0), Vector3(4.6, 1, 3.85), Vector3(7.4, 1, 3.85), Vector3(2.1, 1, 6.6),
-	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(12.0, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
+	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(12.0, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
+	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9)]   # (the last two: poker places 0 and 4)
 
 
 func _smoke_tick(dt: float) -> void:

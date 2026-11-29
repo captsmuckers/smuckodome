@@ -93,6 +93,10 @@ func _casino_show() -> void:
 				if at(1.0 + k * 0.2):
 					var tb := lst[k].split(":")
 					m["press_" + str(k)] = casino.btn.press(1, tb[0], tb[1])
+		elif a.begins_with("--poker-demo="):   # a staged hand at the poker table (casino/poker_lab.gd demo())
+			if _pkr == null:
+				_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
+			_pkr.demo(a.substr(13))
 		elif a.begins_with("--aim=") and t > 1.2 + 0.2 * _n_press(args) and game.rig != null:   # look at x,y,z (casino space): the crosshair
 			var v := a.substr(6).split(",")
 			var cam: Camera3D = get_viewport().get_camera_3d()
@@ -1453,6 +1457,7 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.derby.at_console(pos): out.append("derby")
 	if T.pegdrop.on_pad(pos): out.append("pegdrop")
 	if T.blackjack.seat_near(pos) >= 0: out.append("blackjack")
+	if T.poker.seat_near(pos) >= 0: out.append("poker")
 	if T.cashier.at_window(pos): out.append("cashier")
 	if L.at_exit(pos): out.append("exit")
 	return out
@@ -1487,7 +1492,7 @@ func _casino_layout() -> void:
 	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
 	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
 	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.stand_spot() * Vector3(1, 0, 1))
-	var every := ["slots", "pachinko", "spin", "roulette", "craps", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
+	var every := ["slots", "pachinko", "spin", "roulette", "craps", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier", "poker"]
 	var all_there := true
 	var clear := true
 	for k in every:
@@ -2073,6 +2078,12 @@ func _casino_buttons() -> void:
 					and kv.too_rich == [50, false] and kv.pure == [7, 100, 20, false, true]
 				ok = ok and m.spin_presses == ["", "", "", "", "", ""] and m.spin_held == 100 and m.spin_late_bet == "disabled" and m.spin_paid
 				ok = ok and m.bj_presses == ["", "", "", ""] and m.bj_held == 20 and m.bj_hit_too_early == "disabled" and m.bj_bet >= 20 and m.bj_paid
+				# the poker table's console, from its place's vantage: a button picks, the board in the middle doesn't
+				var PK = casino.tables.poker
+				var pv: Vector3 = L.at(PK.PK + PK.rim(1, 1.35)) + Vector3(0, 2.1, 0)
+				var pb: Vector3 = PK.seat_pos(1) + Vector3(0, 1.0, 0)
+				m["poker_hover"] = [_pick(pv, BT.pos_of("poker|s1.call") - pv, pb), _pick(pv, BT.pos_of("poker|s1.k7") - pv, pb), _pick(pv, L.at(PK.PK) + Vector3(0, PK.TOP, 0) - pv, pb)]
+				ok = ok and m.poker_hover == ["poker|s1.call", "poker|s1.k7", ""]
 				m["wave_a"] = ok
 				m["wb"] = {}
 				_bt.st = WB_STAGES[0]
@@ -2378,6 +2389,17 @@ func _wb_rou(tt: float) -> bool:
 			and r.spin_twice == "disabled" and r.hover_n18 == "roulette|c0.n18" and r.hover_red == "roulette|c0.red" and r.late == "disabled" and r.paid == 170
 		return true
 	return false
+
+# ------------------------------------------------------------------ casino_poker (the poker table: casino/poker_lab.gd)
+
+var _pkr = null
+
+
+func _casino_poker() -> void:
+	if _pkr == null:
+		_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
+	_pkr.tick()
+
 
 # ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)
 
@@ -2686,9 +2708,42 @@ func _casino_pay() -> void:
 			elif int(_pay.i) == 1 and tt > 1.0 and tt < 1.02:
 				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 			elif int(_pay.i) == 1 and tt > 1.2:
-				_pay_stage("pachinko")
+				_pay_stage("poker")
 			elif tt > 20.0:
 				m["bj_stuck"] = [B.phase, B.claims, casino.stats.rejected, me.global_position - L.C]
+				_report(false)
+		"poker":   # buy in for 500 against a lab player, kings beat queens heads-up, CASH OUT: 520 back
+			var PK = casino.tables.poker
+			if tt < 0.02 and int(_pay.i) == 0:
+				w.chips = 1000
+				mode.respawn(me, PK.seat_pos(0) + Vector3(0, 1.0, 0))
+				game.spawn("player", PK.seat_pos(2) + Vector3(0, 1.0, 0), {"peer": 913, "name": "Cuz", "color": Color.TEAL})
+				casino.wallet(913).chips = 1000
+				PK.rig = {"holes": {0: PK.Cards.parse_list("Ks Kh"), 2: PK.Cards.parse_list("Qs Qh")}, "board": PK.Cards.parse_list("2c 7d 9h Jc 3s")}
+				_pay.i = 1
+			elif int(_pay.i) == 1 and tt > 0.3:
+				for b in ["s0.kC", "s0.k5", "s0.k0", "s0.k0", "s0.buyin"]:
+					bp("poker", b)
+				for b in ["s2.kC", "s2.k5", "s2.k0", "s2.k0", "s2.buyin"]:
+					casino.btn._rate.erase(913)
+					casino.btn.press(913, "poker", b)
+				m["poker_held"] = casino.held_on("poker", 1)
+				_pay.i = 2
+			elif int(_pay.i) == 2 and PK.stage == "bet" and PK.actor >= 0 and int(tt * 60.0) % 6 == 0:
+				var pid: int = 1 if PK.actor == 0 else 913
+				var kind: String = "call" if int(PK.options_for(PK.actor).call) > 0 else "check"
+				casino.btn._rate.erase(pid)
+				casino.btn.press(pid, "poker", "s%d.%s" % [PK.actor, kind])
+			elif int(_pay.i) == 2 and PK.stage == "show":
+				bp("poker", "s0.cashout")
+				_pay_got("poker", 1000 + 20)
+				mode.respawn(game.players_by_peer[913], L.at(Vector3(-6.0, 1.0, -1.0)))
+				_pay.i = 3
+			elif int(_pay.i) == 3:
+				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))
+				_pay_stage("pachinko")
+			elif tt > 30.0:
+				m["poker_stuck"] = [PK.stage, PK.actor, PK.hand_no]
 				_report(false)
 		"pachinko":   # fire until a ball pays
 			if tt < 0.02:
@@ -2719,13 +2774,13 @@ func _casino_pay() -> void:
 					_pay_got("pachinko", 1000 - int(m.pachinko_balls) + won, 5.5)
 			elif int(_pay.i) == 1:
 				var ok := true
-				for g in ["derby", "craps", "roulette", "spin", "pegdrop", "blackjack", "pachinko"]:
+				for g in ["derby", "craps", "roulette", "spin", "pegdrop", "blackjack", "poker", "pachinko"]:
 					var r: Dictionary = m.get(g, {})
 					var good: bool = r.has("got") and int(r.got) == int(r.want) and int(r.get("hud", -1)) == int(r.want) \
 						and int(r.get("wallet_copy", -1)) == int(r.want) and (int(r.get("file", -1)) == int(r.want) or g == "pachinko")
 					r["ok"] = good
 					ok = ok and good
-				ok = ok and int(m.pachinko_won) > 0 and m.derby_held == 25 * D.N and m.craps_held == 25 \
+				ok = ok and int(m.pachinko_won) > 0 and m.derby_held == 25 * D.N and m.craps_held == 25 and int(m.get("poker_held", 0)) == 500 \
 					and m.roulette_squares == ["red", "n5"] and m.roulette_walked_off and m.roulette_moved_by_other == 0.0 \
 					and m.roulette_other_tokens == 1 and m.pachinko_other_slaps == [0.0, 0, 0] and m.spin_held == 25 * W.SEGS.size() \
 					and m.spin_phase == "spin" and m.peg_riding and m.spin_top_ok and float(m.spin_s) >= 3.9 and float(m.spin_s) <= 5.6
