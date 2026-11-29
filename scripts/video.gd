@@ -2,8 +2,9 @@ extends RefCounted
 ## Display settings (Settings > Video). Saved in user://settings.cfg [video], applied at startup.
 
 const CFG := "user://settings.cfg"
-## Testing default is windowed. For the public release switch "mode" to "borderless" (fullscreen).
-const DEFAULTS := {"mode": "windowed", "resolution": "1920x1080", "vsync": true, "max_fps": 0,
+## Window mode default: released builds start borderless fullscreen; running from source (dev, tests) is
+## windowed. See default_mode(). A mode the player picked in Settings always wins.
+const DEFAULTS := {"mode": "", "resolution": "1920x1080", "vsync": true, "max_fps": 0,
 	"scale": 1.0, "msaa": 2, "shadows": true, "quality": "medium"}
 const MODES := [["windowed", "Windowed"], ["borderless", "Borderless fullscreen"], ["fullscreen", "Fullscreen"]]
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
@@ -17,7 +18,18 @@ const MSAA := [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]
 static func get_value(k: String):
 	var cfg := ConfigFile.new()
 	cfg.load(CFG)
-	return cfg.get_value("video", k, DEFAULTS[k])
+	var v = cfg.get_value("video", k, DEFAULTS[k])
+	if k == "mode" and str(v) == "":
+		v = default_mode()
+	return v
+
+
+## Exported game: borderless fullscreen. From source (editor binary), screenshot/test/bot runs: windowed.
+static func default_mode() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--screenshot") or a.begins_with("--menu-test") or a == "--bot" or a.begins_with("--lab"):
+			return "windowed"
+	return "borderless" if OS.has_feature("template") else "windowed"
 
 
 static func set_value(tree: SceneTree, k: String, v) -> void:

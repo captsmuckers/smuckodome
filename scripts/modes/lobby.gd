@@ -314,8 +314,12 @@ func _name_of(id: String) -> String:
 
 
 ## Built-in games (GAMES) and add-on games from games/<id>/ (scripts/registry.gd), as [id, NAME, type].
+## Parked games: out of the vote list for now (code, labs and --mode=ID still work). Owner's call 2026-11-28.
+const PARKED := ["hottub", "hose_down"]
+
+
 static func all_games() -> Array:
-	return GAMES + Registry.game_rows()
+	return (GAMES + Registry.game_rows()).filter(func(g): return not PARKED.has(str(g[0])))
 
 
 ## "random" -> "all", "random:Teams" -> "Teams".
