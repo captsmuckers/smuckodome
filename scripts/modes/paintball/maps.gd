@@ -11,8 +11,9 @@ const MAPS := {
 	"backyard": preload("res://scripts/modes/paintball/maps/backyard.gd"),
 	"culdesac": preload("res://scripts/modes/paintball/maps/culdesac.gd"),
 	"park": preload("res://scripts/modes/paintball/maps/park.gd"),
+	"site": preload("res://scripts/modes/paintball/maps/site.gd"),
 }
-const ORDER := ["backyard", "culdesac", "park"]   # rotation order (ties go to the earlier one)
+const ORDER := ["backyard", "culdesac", "park", "site"]   # rotation order (ties go to the earlier one)
 const SIZE_FITS := {"small": [0, 10], "medium": [0, 99], "large": [6, 99]}
 
 static var played: Array = []   # map ids, most recent last (this server session)
