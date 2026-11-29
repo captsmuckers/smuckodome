@@ -834,16 +834,16 @@ func _casino_tables() -> void:
 		e.w.outfit.erase("head")
 		w.chips = 6000
 		mode.respawn(me, casino.tables.cage.spot(0) + Vector3(0, 1.0, 0))
-	elif t > 15.8 and t < 15.85:
-		press(8)
+	elif at(15.8):
+		m["prize_press"] = bp("cage", "p0")   # BUY under the visor
 	elif at(16.0):
 		var e: Dictionary = Net._wallets[1]
 		m["prize_owned"] = e.w.owned.has("dealer_visor")
 		m["prize_worn"] = str(e.w.outfit.get("head", ""))
 		m["prize_chips"] = casino.chips_of(1)
 		m["coins_untouched"] = int(e.w.coins) > 0
-	elif t > 16.2 and t < 16.25:
-		press(8)
+	elif at(16.2):
+		bp("cage", "p0")   # now OFF
 	elif at(16.5):
 		var e: Dictionary = Net._wallets[1]
 		m["prize_off"] = str(e.w.outfit.get("head", "")) == ""
@@ -1341,7 +1341,7 @@ func _casino_ui() -> void:
 			["", T.cashier.spot() + Vector3(0, 1.0, 0)],
 			["", bar.drink_spot(pac) + Vector3(0, 1.0, 0)],
 			["", bar.bell_spot() + Vector3(0, 1.0, 0)],
-			["cage", T.cage.spot(0) + Vector3(0, 1.0, 0)],
+			["", T.cage.spot(0) + Vector3(0, 1.0, 0)],
 			["stage", L.at(L.STAGE + Vector3(0, 1.4, 0))],
 			["", L.at(Vector3(-8.0, 1.0, -3.0))]]}
 		m["cards"] = []
@@ -2096,7 +2096,7 @@ func _casino_buttons() -> void:
 				_report(false)
 
 
-const WB_STAGES := ["rou", "craps", "derby", "pach", "peg", "bar"]
+const WB_STAGES := ["rou", "craps", "derby", "pach", "peg", "bar", "cage"]
 
 
 ## The vantage a table gives my camera now (its focus_xf), and the button a crosshair ray from there to
@@ -2107,6 +2107,37 @@ func _vantage_pick(tb, key: String) -> String:
 		return "no vantage"
 	var o: Vector3 = (f.xf as Transform3D).origin
 	return _pick(o, casino.btn.pos_of(key) - o, me.global_position)
+
+
+## The prize counter: BUY under the visor trades 5,000 chips for it and puts it on, the same button then takes
+## it off; the shades (10,000) are refused with 1,000 chips left (nothing taken).
+func _wb_cage(tt: float) -> bool:
+	var C = casino.tables.cage
+	var r: Dictionary = m.wb.get("cage", {})
+	m.wb["cage"] = r
+	var e: Dictionary = Net._wallets.get(1, {})
+	if tt < 0.02:
+		casino.wallet(1).chips = 6000
+		if not e.is_empty():
+			e.w.owned.erase("dealer_visor")
+			e.w.outfit.erase("head")
+		mode.respawn(me, C.spot(0) + Vector3(0, 1.0, 0))
+	elif tt > 0.3 and not r.has("presses"):
+		var p: Array = []
+		p.append(bp("cage", "p0"))
+		r["owned"] = not e.is_empty() and e.w.owned.has("dealer_visor")
+		r["worn"] = "" if e.is_empty() else str(e.w.outfit.get("head", ""))
+		r["chips"] = casino.chips_of(1)
+		r["hover_p1"] = _vantage_pick(C, "cage|p1")
+		p.append(bp("cage", "p0"))
+		r["off"] = "x" if e.is_empty() else str(e.w.outfit.get("head", ""))
+		r["poor"] = C.trade(1, C.prizes[1])
+		r["chips_after"] = casino.chips_of(1)
+		r["presses"] = p
+		r["ok"] = r.presses == ["", ""] and r.owned and r.worn == "dealer_visor" and r.chips == 1000 and r.off == "" and r.poor == "chips" \
+			and r.chips_after == 1000 and r.hover_p1 == "cage|p1"
+		return true
+	return false
 
 
 ## Earl's: SUDS from its rail button (10 on the tab), the BELL (a round: 10 a head), then cut off: a boozy

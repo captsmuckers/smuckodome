@@ -1011,6 +1011,17 @@ func _hide_me(on: bool) -> void:
 		cc.cull_mask |= SELF_LAYER
 
 
+func _rehide() -> void:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return
+	for v in p.find_children("*", "VisualInstance3D", true, false):
+		if (v as VisualInstance3D).layers != SELF_LAYER:
+			_hid.append([v, (v as VisualInstance3D).layers])
+			(v as VisualInstance3D).layers = SELF_LAYER
+
+
 func focus_now() -> Array:
 	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid) if game != null else null
@@ -1044,6 +1055,8 @@ func _cam_tick() -> void:
 			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 		_cam_key = ck
 		_hide_me(bool(f[2]))
+		if _body_hidden and Engine.get_process_frames() % 20 == 0:
+			_rehide()   # (a prize put on at the counter re-dresses you: hide the new pieces too)
 		rig.override_look = bool(f[2])
 		rig.override_xf = xf
 		_cam_owned = true

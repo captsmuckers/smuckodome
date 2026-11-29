@@ -544,10 +544,17 @@ the floor... we should be interacting with the machines themselves."
   (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; your first press takes the place, walking away gives
   it up and stands a live hand), a rules plaque on the felt. Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
   amount (shown on the counter's LED), CONFIRM does it.
+- **Wave B (as built, 2026-11-29):** roulette (3.2), craps (3.3), the Snail Derby (3.5), pachinko (3.6), the Peg Drop
+  (3.7), Earl's drink rail (section 4) and the prize counter (below) got the same treatment: no floor pad, mat or
+  step-up is left in the room, and no table shows a game card or a prompt line.
+- **The prize counter:** a counter ledge along the outside of the cage's wire, under each prize its name and price
+  and one button: BUY (trade the chips, wear it), then WEAR / OFF once it's yours; BUY is lit only when you have the
+  chips. An LED on the counter front shows your chips; PRIZE! and refusals flash on it.
 - Labs: `casino_buttons` (hover from real camera poses, refusals for range / sight / disabled / rate, the keypad,
-  a Big Spin and a blackjack hand played only with buttons); the table labs press by id.
+  a Big Spin and a blackjack hand played only with buttons, then a stage per wave B table: roulette, craps, derby,
+  pachinko, the Peg Drop, the bar, the prize counter); the table labs press by id.
 
-### HUD and prompts (placeholders only; no new buttons, no popups)
+### HUD and prompts (placeholders only; no new buttons, no popups; superseded 2026-11-29 by the machine buttons: no table shows the card any more)
 - **As built (2026-11-28 playtest: "Overall UI change for how the casino games work would help"):** at any casino
   game the prompt line becomes one **game card**, the same at every table (bottom centre, like the Team LTW prompt
   pill): the game's name and your bet / what's riding on top, how to play in one line, then what the buttons do
@@ -560,6 +567,7 @@ the floor... we should be interacting with the machines themselves."
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
   - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko, the Peg Drop: none (machine buttons, above)
   - Bar: none at the rail (machine buttons); holding a drink, {use} sips (the mug's own label says FULL / 2 SIPS LEFT...)
+  - Prize counter: none (machine buttons)
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
   High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
