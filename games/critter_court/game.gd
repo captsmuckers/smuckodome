@@ -43,7 +43,7 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "-22,15,14,0,0,-6",
-	"labs": ["critter_rocket", "critter_match"],
+	"labs": ["critter_rocket", "critter_pen", "critter_match"],
 }
 
 const Animals = preload("res://games/critter_court/animals.gd")
@@ -77,6 +77,7 @@ const OUTER := 3.0            # outer splash: shove + knockdown
 const SPLASH_V := 9.0         # max splash shove (m/s)
 const JUMP_V := 7.5           # your own rocket's push (rocket jump)
 const GOLD_K := 1.6           # golden rockets: splash x this
+const GOLD_X := 2.6           # golden rockets lie this far from the net on each side
 const CATCH_WIN := 0.3        # press {grab} this close before impact to catch
 const CATCH_ANG := 60.0       # ...with the rocket coming from within this angle of where you face
 const DIVE_CD := 1.4
@@ -89,6 +90,55 @@ const PEN := Vector3(0, 0, -20.0)
 const PEN_Y := 1.4            # platform top
 const MUD_R := 9.5
 const ROUND_TIME := 75.0
+const SHRINK_AT := 25.0       # the ring loses 1 m of radius at 25 s...
+const SHRINK_EVERY := 15.0    # ...and every 15 s after that
+const PEN_MIN := 1.5
+const MUD_T := 2.5            # in the mud this long, then back up your team's ladder
+const CREDIT_T := 4.0         # the last enemy to shove you within this long gets the ring-out
+const DENY_T := 8.0           # DENIED: no comeback for this long
+const TUBE_T := 1.5           # in the launch tube before it fires
+const FLY_T := 1.7            # the flight back to the court
+const ALONE_T := 6.0          # alone in the Pen this long: Pete the Possum waddles in
+const PETE_ID := -2
+const PETE_SHOVE := 4.5
+const BAL_R := 5.0            # the balance lab's ring radius
+
+# ---------------------------------------------------------------- the animals (see animals.gd for looks and stats)
+const BASE_SPEED := 5.5       # player.gd's walking speed (animal speeds scale the stick from it)
+const ANIMAL_R := 0.42        # animal capsule
+const ANIMAL_H := 1.0
+const DASH_V := 14.0          # bee sting dash
+const DASH_T := 0.36
+const BEE_V := 6.0
+const HOVER_T := 1.2
+const CLOUD_T := 3.0          # skunk
+const CLOUD_R := 1.25
+const DIZZY_T := 4.0
+const PECK_GAP := 0.15        # chicken
+const PECK_R := 1.2
+const PECK_V := 2.0
+const PECK_LAST := 4.0
+const FLAP_V := 4.5
+const CHARGE_T := 0.55        # goat
+const GOAT_V := 11.0
+const SHELL_MAX := 3.0        # snail
+const SHELL_POP := 4.0
+const SHELL_BOUNCE := 1.5
+const SLIME_T := 4.0
+const WEB_V := 12.0           # spider
+const WEB_RANGE := 9.0
+const WEB_ROOT := 1.0
+const YANK_V := 7.0
+const CLING_T := 2.0
+const FLOP_DROP := 12.0       # pig
+const PIG_SHOVE := 3.5
+const WAVE_R := 3.0
+const WAVE_V := 5.0
+const BALL_R := 0.55          # dung beetle
+const BALL_MASS := 25.0
+const BALL_KICK := 9.0
+const BALL_BACK := 3.0
+const BALL_HIT_MAX := 9.0
 
 # ---------------------------------------------------------------- state (server)
 var size_i := 2
@@ -445,7 +495,11 @@ func round_spawn(pid: int, i: int) -> Vector3:
 func _fresh_state() -> Dictionary:
 	return {"form": 0, "kind": -1, "cone": false, "tube": 1, "spare": 2, "gold": 0, "reload": 0.0, "prot": 0.0,
 		"beat": 0.0, "grab_t": -9.0, "dive_cd": 0.0, "dive_t": 0.0, "rack_t": 0.0, "last_kind": -1, "in_pen": false,
-		"last_shove": 0, "last_shove_t": -99.0, "mud_t": 0.0, "out_t": 0.0}
+		"last_shove": 0, "last_shove_t": -99.0, "mud_t": 0.0, "out_t": 0.0, "ticket": false, "launch_t": 0.0,
+		"land_t": 0.0, "flying": false, "root_t": 0.0, "dizzy_t": 0.0, "charge_t": 0.0, "charge_dir": Vector3.FORWARD,
+		"charge_v": 0.0, "charge_k": 0.0, "wind": 0.0, "dash_t": 0.0, "dash_dir": Vector3.FORWARD, "shell": false,
+		"shell_t": 0.0, "atk_cd": 0.0, "flaps": 0, "hover": 0.0, "cling": 0.0, "flop": false, "peck_n": 0, "peck_t": 0.0,
+		"denied_t": -99.0, "yank_by": 0, "slime_t": 0.0, "ball": null, "ball_t": 0.0}
 
 
 func _ensure(pid: int) -> Dictionary:
@@ -473,6 +527,15 @@ func setup_round(_n: int) -> void:
 	turned = [0, 0]
 	_last_human_called = [false, false]
 	feed.clear()
+	_pen_t = 0.0
+	_alone_t = 0.0
+	clouds.clear()
+	webs.clear()
+	slime.clear()
+	_bot.clear()
+	if pete != null and is_instance_valid(pete):
+		game.despawn(pete.eid)
+	pete = null
 	for r in rockets:
 		_fx_all("_c_boom", [r["id"], Vector3.ZERO, 3])
 	rockets.clear()
@@ -480,10 +543,11 @@ func setup_round(_n: int) -> void:
 		var pid: int = p.peer_id
 		var keep_last: int = int(_ensure(pid)["last_kind"])
 		_make_human(p)
+		p.collision_mask = 3
 		ps[pid] = _fresh_state()
 		ps[pid]["last_kind"] = keep_last
 		p.eliminated = false
-	if Net.lab != "critter_rocket":
+	if not Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
 		_lay_cover()
 	golds.clear()
 	var s := size_of(size_i)
@@ -491,7 +555,7 @@ func setup_round(_n: int) -> void:
 	for t in 2:
 		for k in n / 2:
 			var z := court_cz(size_i) + (float(k) + 0.5 - n / 4.0) * (float(s["hz"]) * 1.6 / maxf(n / 2.0, 1.0))
-			golds.append([Vector3(side(t) * 1.3, 0.35, z), t])
+			golds.append([Vector3(side(t) * GOLD_X, 0.35, z), t])
 	_dirty = true
 
 
@@ -542,15 +606,26 @@ func round_tick(dt: float) -> void:
 	_round_t += dt
 	if Net.lab == "critter_rocket":
 		_lab_rocket_tick(dt)   # (scripts the host's input: before the filter reads it)
+	elif Net.lab == "critter_pen":
+		_lab_pen_tick(dt)
 	_filter_inputs(false)
 	_tick_players(dt)
 	_tick_rockets(dt)
 	_tick_golds()
-	if Net.lab != "critter_rocket":
+	_tick_pen(dt)
+	if not Net.lab in ["critter_rocket", "critter_pen"]:
 		_check_win()
 
 
+var comeback_kid := {}
+
+
 func end_round(winners: Array) -> void:
+	if phase == "play":
+		for pid in came_back:
+			if int(_ensure(pid)["form"]) == 0 and game.players_by_peer.has(pid):
+				comeback_kid[pid] = comeback_kid.get(pid, 0) + 1
+		came_back.clear()
 	if OS.get_environment("CC_LOG") != "" and phase == "play":
 		print("[%.1f r%d] END winners %s humans %d/%d players %d/%d" % [_round_t, round_n, winners, humans_of(0), humans_of(1), team_players(0).size(), team_players(1).size()])
 	if phase == "play":
@@ -634,15 +709,6 @@ func _filter_inputs(frozen: bool) -> void:
 		game.inputs[pid] = out
 
 
-## (M1: animals sit out on the bench; M2 gives them legs.)
-func _animal_move(_p, _st: Dictionary, _m: Vector2) -> Vector2:
-	return Vector2.ZERO
-
-
-func _animal_buttons(_p, _st: Dictionary, _b: int) -> int:
-	return 0
-
-
 # ================================================================ players on the court (server)
 
 func _tick_players(dt: float) -> void:
@@ -665,6 +731,9 @@ func _tick_players(dt: float) -> void:
 		if int(st["form"]) != 0:
 			_tick_animal(p, st, dt)
 			continue
+		if bool(st["flying"]):
+			st["land_t"] = float(st["land_t"]) - dt
+			_tick_landing(p, st)
 		# reload
 		if float(st["reload"]) > 0.0:
 			st["reload"] = float(st["reload"]) - dt
@@ -1035,7 +1104,7 @@ func _turn(p, by: int, why: String) -> int:
 		friendly_fire[int(st["ff_by"])] = friendly_fire.get(int(st["ff_by"]), 0) + 1
 	_feed("%s → %s (by %s)" % [p.pname.to_upper(), Animals.label(kind), pname_of(by)])
 	if OS.get_environment("CC_LOG") != "":
-		print("[%.1f r%d] %s team %d turned by %s (%s) humans %d/%d" % [_round_t, round_n, p.pname, p.team, pname_of(by), why, humans_of(0), humans_of(1)])
+		print("[%.1f r%d] %s team %d turned by %s (%s) humans %d/%d at %s shooter at %s" % [_round_t, round_n, p.pname, p.team, pname_of(by), why, humans_of(0), humans_of(1), p.global_position.snapped(Vector3.ONE * 0.1), bp.global_position.snapped(Vector3.ONE * 0.1) if bp != null and is_instance_valid(bp) else Vector3.ZERO])
 	_fx_all("_c_turn", [pid, kind, bp.team if bp != null and is_instance_valid(bp) else p.team, why])
 	_dirty = true
 	return kind
@@ -1074,22 +1143,770 @@ func _stats_of(st: Dictionary) -> Dictionary:
 	return Animals.stats(int(st["kind"]))
 
 
-## After the beat: off to the Pen (M1: to the bench beside it).
+## After the beat: the pet carrier drops you into the Pen as your animal.
 func _to_pen(p) -> void:
 	var st: Dictionary = _ensure(p.peer_id)
 	st["in_pen"] = true
-	p.eliminated = true
-	respawn(p, PEN + Vector3(side(p.team) * 2.0, PEN_Y + 1.5, randf_range(-1.5, 1.5)))
-	game.fx("poof", p.global_position, 1.0)
+	_make_animal(p, int(st["kind"]))
+	var drop := _drop_point(p.team)
+	respawn(p, drop)
+	_fx_all("_c_carrier", [p.peer_id, drop])
+	if int(st["kind"]) == 7:
+		_give_ball(p, st)
 	_dirty = true
 
 
-func _tick_animal(_p, _st: Dictionary, _dt: float) -> void:
-	pass
+func _drop_point(t: int) -> Vector3:
+	var r := _pen_r()
+	return PEN + Vector3(side(t) * minf(2.0, r * 0.45), PEN_Y + 2.0, randf_range(-0.8, 0.8))
+
+
+## The player's own body becomes the animal: a short capsule, 60 kg x weight (server physics only).
+func _make_animal(p, kind: int) -> void:
+	var cs := _shape_node(p)
+	if cs != null:
+		if not p.has_meta("cc_shape"):
+			p.set_meta("cc_shape", cs.shape)
+		var cap := CapsuleShape3D.new()
+		cap.radius = ANIMAL_R
+		cap.height = ANIMAL_H
+		cs.shape = cap
+	p.mass = 60.0 * float(Animals.stats(kind)["weight"])
+	p.eliminated = false
 
 
 func _make_human(p) -> void:
+	var st: Dictionary = _ensure(p.peer_id)
+	var cs := _shape_node(p)
+	if cs != null and p.has_meta("cc_shape"):
+		cs.shape = p.get_meta("cc_shape")
+		p.remove_meta("cc_shape")
+		p.global_position += Vector3.UP * 0.4
+	p.mass = 60.0
 	p.eliminated = false
+	_drop_ball(st)
+
+
+func _shape_node(p) -> CollisionShape3D:
+	for c in p.get_children():
+		if c is CollisionShape3D:
+			return c
+	return null
+
+
+func _animal_move(p, st: Dictionary, m: Vector2) -> Vector2:
+	if not bool(st["in_pen"]) or float(st["mud_t"]) > 0.0 or float(st["launch_t"]) > 0.0 or float(st["root_t"]) > 0.0 or bool(st["shell"]):
+		return Vector2.ZERO
+	if float(st["charge_t"]) > 0.0:
+		var cd: Vector3 = st["charge_dir"]
+		return Vector2(cd.x, cd.z) * float(st["charge_v"]) / BASE_SPEED
+	if float(st["dash_t"]) > 0.0:
+		var dd: Vector3 = st["dash_dir"]
+		return Vector2(dd.x, dd.z) * DASH_V / BASE_SPEED
+	var k: float = float(_stats_of(st)["speed"]) / BASE_SPEED
+	if float(st["dizzy_t"]) > 0.0:
+		var f := Vector2(p.aim_flat.x, p.aim_flat.z)
+		f = f.normalized() if f.length() > 0.1 else Vector2(0, -1)
+		m = 2.0 * m.dot(f) * f - m   # left and right swap
+		k *= 0.7
+	if float(st["wind"]) > 0.0:
+		k *= 0.3
+	var out := m.limit_length(1.0) * k
+	if float(st["slime_t"]) > 0.0:
+		var hv := Vector2(p.linear_velocity.x, p.linear_velocity.z) / BASE_SPEED
+		out = out.lerp(hv, 0.8)   # slime: you slide, you barely steer
+	return out
+
+
+func _animal_buttons(_p, st: Dictionary, b: int) -> int:
+	if not bool(st["in_pen"]) or float(st["mud_t"]) > 0.0 or float(st["launch_t"]) > 0.0 or float(st["root_t"]) > 0.0 or bool(st["shell"]):
+		return 0
+	if float(st["charge_t"]) > 0.0 or float(st["dash_t"]) > 0.0 or int(st["kind"]) == 4:
+		return 0   # snails don't jump
+	return b & 1
+
+
+func _grounded(p) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(p.global_position, p.global_position + Vector3.DOWN * (ANIMAL_H * 0.5 + 0.18))
+	q.exclude = [p.get_rid()]
+	return not p.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Everything an animal does, every tick (server).
+func _tick_animal(p, st: Dictionary, dt: float) -> void:
+	var pid: int = p.peer_id
+	for k in ["atk_cd", "root_t", "dizzy_t", "charge_t", "dash_t", "slime_t", "land_t"]:
+		st[k] = maxf(0.0, float(st[k]) - dt)
+	if not bool(st["in_pen"]):
+		return
+	# the comeback: in the tube, then fired back onto the court
+	if float(st["launch_t"]) > 0.0:
+		st["launch_t"] = float(st["launch_t"]) - dt
+		p.global_transform = Transform3D(Basis(), tube_point(p.team) + Vector3.UP * 1.6)
+		p.linear_velocity = Vector3.ZERO
+		if float(st["launch_t"]) <= 0.0:
+			_fire_back(p, st)
+		return
+	# in the mud: climb back in from your team's ladder
+	if float(st["mud_t"]) > 0.0:
+		st["mud_t"] = float(st["mud_t"]) - dt
+		if float(st["mud_t"]) <= 0.0:
+			respawn(p, _ladder_point(p.team))
+			st["last_shove"] = 0
+			st["last_shove_t"] = -99.0
+			_dirty = true
+		return
+	if p.global_position.y < PEN_Y - 0.3:
+		_fell_in_mud(p, st)
+		return
+	# web yank after the root wears off
+	if int(st["yank_by"]) != 0 and float(st["root_t"]) <= 0.0:
+		var sp = game.players_by_peer.get(int(st["yank_by"]))
+		st["yank_by"] = 0
+		if sp != null and is_instance_valid(sp):
+			var to: Vector3 = sp.global_position - p.global_position
+			_shove(p, to, YANK_V, 2.0, sp)
+	var ground := _grounded(p)
+	var raw: Dictionary = _raw.get(pid, {})
+	var rb: int = int(raw.get("b", 0))
+	var pr: int = int(_press.get(pid, 0))
+	if not _attacks_allowed(st):
+		rb = 0
+		pr = 0
+	var kind: int = st["kind"]
+	var fwd: Vector3 = p.facing if p.facing.length() > 0.1 else Vector3(0, 0, -1)
+	if ground:
+		st["flaps"] = 0
+		st["hover"] = 0.0
+		st["cling"] = 0.0
+	match kind:
+		0:   # BEE: sting dash, hover
+			if (pr & 4) and float(st["atk_cd"]) <= 0.0:
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				st["dash_t"] = DASH_T
+				st["dash_dir"] = fwd
+				_fx_all("_c_sound", ["kart_boost", p.global_position, 0.6])
+			if float(st["dash_t"]) > 0.0:
+				var e = _contact(p, 1.0, fwd)
+				if e != null:
+					_shove(e, fwd, BEE_V, 2.2, p)
+					st["dash_t"] = 0.0
+			if not ground and (rb & 1) and float(st["hover"]) < HOVER_T:
+				st["hover"] = float(st["hover"]) + dt
+				var v: Vector3 = p.linear_velocity
+				var home := _home_pull(p, 3.2)
+				p.linear_velocity = Vector3(lerpf(v.x, home.x, 0.12), lerpf(v.y, 0.4, 0.3), lerpf(v.z, home.z, 0.12))
+		1:   # SKUNK: stink cloud
+			if (pr & 4) and float(st["atk_cd"]) <= 0.0:
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				clouds.append({"pos": p.global_position - fwd * 0.3, "t": CLOUD_T, "team": p.team, "by": pid})
+				_fx_all("_c_cloud", [p.global_position - fwd * 0.3, CLOUD_T])
+		2:   # CHICKEN: peck flurry, flutter jumps
+			if (pr & 4) and float(st["atk_cd"]) <= 0.0:
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				st["peck_n"] = 4
+				st["peck_t"] = 0.0
+			if int(st["peck_n"]) > 0:
+				st["peck_t"] = float(st["peck_t"]) - dt
+				if float(st["peck_t"]) <= 0.0:
+					st["peck_t"] = PECK_GAP
+					st["peck_n"] = int(st["peck_n"]) - 1
+					var last := int(st["peck_n"]) == 0
+					for e in _in_front(p, PECK_R, fwd, 70.0):
+						var to: Vector3 = _bpos(e) - p.global_position
+						_shove(e, to if to.length() > 0.1 else fwd, PECK_LAST if last else PECK_V, 2.2 if last else 0.9, p)
+					_fx_all("_c_sound", ["slap", p.global_position, 0.5 if not last else 0.9])
+			if not ground and (pr & 1) and int(st["flaps"]) < 3:
+				st["flaps"] = int(st["flaps"]) + 1
+				var v2: Vector3 = p.linear_velocity
+				var home2 := _home_pull(p, 1.5)
+				p.linear_velocity = Vector3(v2.x + home2.x * 0.3, FLAP_V, v2.z + home2.z * 0.3)
+				_fx_all("_c_sound", ["jump", p.global_position, 0.5])
+		3:   # GOAT: wind up, charge
+			if (rb & 4) and float(st["atk_cd"]) <= 0.0 and float(st["charge_t"]) <= 0.0:
+				st["wind"] = minf(float(st["wind"]) + dt, 1.0)
+			elif float(st["wind"]) > 0.0:
+				var w: float = st["wind"]
+				st["wind"] = 0.0
+				if w > 0.12:
+					st["atk_cd"] = float(_stats_of(st)["cd"])
+					st["charge_t"] = CHARGE_T
+					st["charge_k"] = w
+					st["charge_v"] = 6.0 + 5.0 * w
+					st["charge_dir"] = fwd
+					_fx_all("_c_sound", ["kart_boost", p.global_position, 0.8])
+			if float(st["charge_t"]) > 0.0:
+				var cdir: Vector3 = st["charge_dir"]
+				var e = _contact(p, 1.05, cdir)
+				if e != null:
+					var ck: float = st["charge_k"]
+					_shove(e, cdir, 4.0 + (GOAT_V - 4.0) * ck, 2.5 + 1.5 * ck, p)
+					st["charge_t"] = 0.0
+		4:   # SNAIL: shell bunker, slime trail
+			var w4: float = float(_stats_of(st)["weight"])
+			if (rb & 4) and float(st["atk_cd"]) <= 0.0 and float(st["shell_t"]) < SHELL_MAX:
+				if not bool(st["shell"]):
+					st["shell"] = true
+					st["shell_t"] = 0.0
+					_dirty = true
+				st["shell_t"] = float(st["shell_t"]) + dt
+				p.mass = 60.0 * w4 * 12.0
+				p.linear_velocity = Vector3(0, minf(p.linear_velocity.y, 0.0), 0)
+			elif bool(st["shell"]):
+				st["shell"] = false
+				st["shell_t"] = 0.0
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				p.mass = 60.0 * w4
+				_dirty = true
+				for e in _near(p, 1.5):
+					_shove(e, _bpos(e) - p.global_position, SHELL_POP, 1.5, p)
+				_fx_all("_c_sound", ["poof", p.global_position, 0.8])
+			st["slime_drop"] = float(st.get("slime_drop", 0.0)) - dt
+			if float(st["slime_drop"]) <= 0.0 and Vector2(p.linear_velocity.x, p.linear_velocity.z).length() > 0.8:
+				st["slime_drop"] = 0.3
+				slime.append([p.global_position - Vector3.UP * 0.45, SLIME_T, p.team])
+				if slime.size() > 40:
+					slime.pop_front()
+		5:   # SPIDER: web shot, cling to the edge
+			if (pr & 4) and float(st["atk_cd"]) <= 0.0:
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				var dir := fwd
+				var tgt = _nearest_enemy(p, WEB_RANGE)
+				if tgt != null:
+					var to3: Vector3 = _bpos(tgt) - p.global_position
+					to3.y = 0.0
+					if to3.length() > 0.1 and fwd.angle_to(to3.normalized()) < deg_to_rad(25.0):
+						dir = to3.normalized()
+				var wb := {"id": _rid, "pos": p.global_position + Vector3.UP * 0.1 + dir * 0.5, "vel": dir * WEB_V, "t": 0.0, "by": pid, "team": p.team}
+				_rid += 1
+				webs.append(wb)
+				_fx_all("_c_web", [wb["id"], wb["pos"], wb["vel"]])
+			var off := Vector2(p.global_position.x - PEN.x, p.global_position.z - PEN.z).length() > _pen_r() - 0.2
+			if off and not ground and (rb & 1) and float(st["cling"]) < CLING_T:
+				st["cling"] = float(st["cling"]) + dt
+				var home3 := _home_pull(p, 2.6)
+				p.linear_velocity = Vector3(home3.x, maxf(p.linear_velocity.y, 0.6), home3.z)
+		6:   # PIG: belly flop shockwave (in the air), shove (on the ground)
+			if (pr & 4) and float(st["atk_cd"]) <= 0.0:
+				if not ground:
+					st["flop"] = true
+					p.linear_velocity = Vector3(p.linear_velocity.x * 0.5, -FLOP_DROP, p.linear_velocity.z * 0.5)
+				else:
+					st["atk_cd"] = 1.0
+					for e in _in_front(p, 1.5, fwd, 60.0):
+						_shove(e, fwd, PIG_SHOVE, 1.8, p)
+					_fx_all("_c_sound", ["slap", p.global_position, 0.8])
+			if bool(st["flop"]) and ground:
+				st["flop"] = false
+				st["atk_cd"] = float(_stats_of(st)["cd"])
+				for e in _near(p, WAVE_R):
+					var out: Vector3 = _bpos(e) - p.global_position
+					var air: bool = e.has_meta("is_player") and not _grounded(e)
+					var kpop := 1.6 if air and int(_ensure(e.peer_id)["kind"]) in [0, 2] else 1.0
+					_shove(e, out, WAVE_V * kpop, 2.5 * kpop, p)
+				_fx_all("_c_wave", [p.global_position + Vector3.DOWN * 0.45])
+		7:   # DUNG BEETLE: kick the ball
+			var ball = st.get("ball")
+			if ball != null and is_instance_valid(ball):
+				if (pr & 4) and float(st["atk_cd"]) <= 0.0 and ball.global_position.distance_to(p.global_position) < 2.2:
+					st["atk_cd"] = float(_stats_of(st)["cd"])
+					var aim3 := fwd
+					var tg = _nearest_enemy(p, 10.0)
+					if tg != null:
+						var tb: Vector3 = _bpos(tg) - ball.global_position
+						tb.y = 0.0
+						if tb.length() > 0.1 and fwd.angle_to(tb.normalized()) < deg_to_rad(40.0):
+							aim3 = tb.normalized()
+					ball.linear_velocity = aim3 * BALL_KICK + Vector3.UP * 1.0
+					st["ball_t"] = 0.0
+					_fx_all("_c_sound", ["impact", ball.global_position, 0.8])
+			elif bool(st["in_pen"]):
+				_give_ball(p, st)
+
+
+func _attacks_allowed(st: Dictionary) -> bool:
+	return float(st["root_t"]) <= 0.0 and float(st["mud_t"]) <= 0.0 and float(st["launch_t"]) <= 0.0
+
+
+## A pull back toward the middle of the ring (bee hover, spider cling, chicken flutter).
+func _home_pull(p, spd: float) -> Vector3:
+	var to: Vector3 = PEN - p.global_position
+	to.y = 0.0
+	return to.normalized() * spd if to.length() > 0.3 else Vector3.ZERO
+
+
+# ---------------------------------------------------------------- who can be hit in the Pen
+
+## Everybody fighting in the Pen right now: animal players (not in the mud or a tube) and Pete.
+func _fighters() -> Array:
+	var out: Array = []
+	for p in players():
+		var st: Dictionary = _ensure(p.peer_id)
+		if int(st["form"]) != 0 and bool(st["in_pen"]) and float(st["mud_t"]) <= 0.0 and float(st["launch_t"]) <= 0.0:
+			out.append(p)
+	if pete != null and is_instance_valid(pete) and float(pete_st.get("mud_t", 0.0)) <= 0.0:
+		out.append(pete)
+	return out
+
+
+func _team_of_body(b) -> int:
+	if b == pete:
+		return -1
+	return int(b.team) if b != null and is_instance_valid(b) and b.has_meta("is_player") else -1
+
+
+func _bpos(b) -> Vector3:
+	return b.global_position
+
+
+func _enemies(p) -> Array:
+	var t := _team_of_body(p)
+	var out: Array = []
+	for e in _fighters():
+		if e != p and (_team_of_body(e) != t or t < 0):
+			out.append(e)
+	return out
+
+
+func _nearest_enemy(p, max_d: float):
+	var best = null
+	var bd := max_d
+	for e in _enemies(p):
+		var d: float = _bpos(e).distance_to(p.global_position)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
+## The first enemy touching the front of p (charges and dashes).
+func _contact(p, reach: float, dir: Vector3):
+	for e in _enemies(p):
+		var to: Vector3 = _bpos(e) - p.global_position
+		if absf(to.y) > 1.2:
+			continue
+		to.y = 0.0
+		if to.length() < reach + ANIMAL_R and (to.length() < 0.3 or dir.angle_to(to.normalized()) < deg_to_rad(75.0)):
+			return e
+	return null
+
+
+func _in_front(p, reach: float, dir: Vector3, cone: float) -> Array:
+	var out: Array = []
+	for e in _enemies(p):
+		var to: Vector3 = _bpos(e) - p.global_position
+		if absf(to.y) > 1.2:
+			continue
+		to.y = 0.0
+		if to.length() < reach + ANIMAL_R and (to.length() < 0.3 or dir.angle_to(to.normalized()) < deg_to_rad(cone)):
+			out.append(e)
+	return out
+
+
+## Everybody (any team) near p, except p: shockwaves and shell pops hit teammates too.
+func _near(p, r: float) -> Array:
+	var out: Array = []
+	for e in _fighters():
+		if e != p and _bpos(e).distance_to(p.global_position) < r + ANIMAL_R:
+			out.append(e)
+	return out
+
+
+## A punched-up shove (on top of the physics), divided by the target's weight. Snails in their shell
+## don't budge: the attacker bounces off at 1.5x instead. An enemy's shove is remembered for credit.
+func _shove(b, dir: Vector3, spd: float, up: float, by, depth := 0) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var flat := Vector3(dir.x, 0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+	var w := float(Animals.PETE_STATS["weight"])
+	var bst := {}
+	if b.has_meta("is_player"):
+		bst = _ensure(b.peer_id)
+		if bool(bst.get("shell", false)):
+			if by != null and is_instance_valid(by) and by != b and depth == 0:
+				_shove(by, -flat, spd * SHELL_BOUNCE, 2.0, b, 1)
+				_fx_all("_c_sound", ["impact_heavy", b.global_position, 1.0])
+			return
+		w = float(_stats_of(bst)["weight"]) if int(bst["form"]) != 0 else 1.0
+	b.linear_velocity += (flat * spd + Vector3.UP * up) / w
+	if b.has_meta("is_player"):
+		b.knock(clampf(spd / w * 0.07, 0.3, 1.1))
+	var bt := _team_of_body(b)
+	var at := _team_of_body(by)
+	if by != null and is_instance_valid(by) and by != b and (bt != at or bt < 0):
+		var who: int = by.peer_id if by.has_meta("is_player") else PETE_ID
+		if b.has_meta("is_player"):
+			bst["last_shove"] = who
+			bst["last_shove_t"] = _clock
+		elif b == pete:
+			pete_st["last_shove"] = who
+			pete_st["last_shove_t"] = _clock
+	if b.has_meta("is_player"):
+		_fx_all("_c_sound", ["oof", b.global_position, 0.6])
+
+
+# ---------------------------------------------------------------- ring-outs and comebacks
+
+func _ladder_point(t: int) -> Vector3:
+	var r := _pen_r()
+	return PEN + Vector3(side(t) * r * 0.55, PEN_Y + 1.0, randf_range(-0.6, 0.6))
+
+
+func _fell_in_mud(p, st: Dictionary) -> void:
+	st["mud_t"] = MUD_T
+	st["shell"] = false
+	st["charge_t"] = 0.0
+	st["wind"] = 0.0
+	p.mass = 60.0 * float(_stats_of(st)["weight"])
+	_dirty = true
+	_fx_all("_c_sound", ["splat", p.global_position, 1.0])
+	var who: int = int(st["last_shove"])
+	if who != 0 and _clock - float(st["last_shove_t"]) <= CREDIT_T:
+		_ringout(who, p)
+	else:
+		self_falls[p.peer_id] = self_falls.get(p.peer_id, 0) + 1
+		_feed("%s fell off all on their own" % p.pname)
+	st["last_shove"] = 0
+
+
+## `who` knocked `victim` (a player or Pete) into the mud.
+func _ringout(who: int, victim) -> void:
+	var vname: String = "PETE" if victim == pete else str(victim.pname)
+	if who == PETE_ID:
+		_feed("PETE THE POSSUM knocked %s off" % vname)
+		return
+	var p = game.players_by_peer.get(who)
+	if p == null or not is_instance_valid(p):
+		return
+	var st: Dictionary = _ensure(who)
+	if int(st["form"]) == 0:
+		return
+	apex[who] = apex.get(who, 0) + 1
+	pen_outs += 1
+	if bool(st["ticket"]) and _clock >= float(st["denied_t"]) and float(st["launch_t"]) <= 0.0:
+		_comeback(p, st)
+		_feed("%s knocked %s off" % [p.pname, vname])
+	elif not bool(st["ticket"]):
+		denied[who] = denied.get(who, 0) + 1
+		if victim != pete and victim.has_meta("is_player"):
+			var vs: Dictionary = _ensure(victim.peer_id)
+			vs["denied_t"] = _clock + DENY_T
+		_feed("DENIED! %s knocked %s off" % [p.pname, vname])
+	else:
+		_feed("%s knocked %s off (still DENIED)" % [p.pname, vname])
+
+
+func _comeback(p, st: Dictionary) -> void:
+	st["launch_t"] = TUBE_T
+	st["ticket"] = false
+	st["shell"] = false
+	st["charge_t"] = 0.0
+	_drop_ball(st)
+	comebacks_total += 1
+	came_back[p.peer_id] = true
+	game.announce("COMEBACK! %s is coming back" % p.pname, true)
+	_fx_all("_c_sound", ["jingle", p.global_position, 1.0])
+	_dirty = true
+
+
+## Out of the launch tube in a high arc onto your own half, human again, with the cone of shame.
+func _fire_back(p, st: Dictionary) -> void:
+	_make_human(p)
+	st["form"] = 0
+	st["kind"] = -1
+	st["in_pen"] = false
+	st["cone"] = true
+	st["tube"] = 1
+	st["spare"] = 0
+	st["reload"] = 0.0
+	var start := tube_point(p.team) + Vector3.UP * 2.2
+	var s := size_of(size_i)
+	var target := Vector3(side(p.team) * float(s["hx"]) * 0.5, 1.0, court_cz(size_i) + randf_range(-2.0, 2.0))
+	p.global_transform = Transform3D(Basis(), start)
+	var v := (target - start) / FLY_T
+	v.y += 0.5 * 9.8 * FLY_T
+	p.linear_velocity = v
+	p.knock(FLY_T)
+	p.collision_mask = 1   # fly over the hedges (the player-only walls)
+	st["land_t"] = FLY_T + 0.1
+	st["prot"] = PROTECT + FLY_T
+	st["flying"] = true
+	_fx_all("_c_launch", [p.peer_id, start])
+	_dirty = true
+
+
+func _tick_landing(p, st: Dictionary) -> void:
+	if bool(st.get("flying", false)) and float(st["land_t"]) <= 0.0:
+		st["flying"] = false
+		p.collision_mask = 3
+		game.fx("poof", p.global_position, 1.2)
+
+
+# ---------------------------------------------------------------- the Pen itself (server)
+
+var clouds: Array = []        # {pos, t, team, by}
+var webs: Array = []          # {id, pos, vel, t, by, team}
+var slime: Array = []         # [pos, t, team]
+var pete = null
+var pete_st := {}
+var _alone_t := 0.0
+var _pen_t := 0.0             # clock for the shrinking ring (the round clock; the balance lab resets it)
+# match stats
+var apex := {}
+var denied := {}
+var self_falls := {}
+var came_back := {}
+var pen_outs := 0
+var petes := 0
+
+
+func _pen_r() -> float:
+	var base := float(size_of(size_i)["pen_r"])
+	if Net.lab == "critter_balance":
+		base = BAL_R
+	if _pen_t < SHRINK_AT:
+		return base
+	var steps := int((_pen_t - SHRINK_AT) / SHRINK_EVERY) + 1
+	return maxf(base - float(steps), PEN_MIN)
+
+
+func _pen_warn() -> bool:
+	if _pen_t < SHRINK_AT - 1.5:
+		return false
+	var next := SHRINK_AT if _pen_t < SHRINK_AT else SHRINK_AT + (floorf((_pen_t - SHRINK_AT) / SHRINK_EVERY) + 1.0) * SHRINK_EVERY
+	var base := float(size_of(size_i)["pen_r"]) if Net.lab != "critter_balance" else BAL_R
+	var steps_then := int((next - SHRINK_AT) / SHRINK_EVERY) + 1
+	return next - _pen_t < 1.5 and base - float(steps_then) >= PEN_MIN - 0.01
+
+
+func _tick_pen(dt: float) -> void:
+	_pen_t += dt
+	if _plat_shape != null:
+		_plat_shape.radius = _pen_r()
+	# clouds
+	var keep: Array = []
+	for c in clouds:
+		c["t"] = float(c["t"]) - dt
+		if float(c["t"]) <= 0.0:
+			continue
+		keep.append(c)
+		for e in _fighters():
+			if e == pete or _team_of_body(e) == int(c["team"]):
+				continue
+			var d: Vector3 = _bpos(e) - (c["pos"] as Vector3)
+			if Vector2(d.x, d.z).length() < CLOUD_R and absf(d.y) < 1.5:
+				var es: Dictionary = _ensure(e.peer_id)
+				if float(es["dizzy_t"]) <= 0.0:
+					_dirty = true
+				es["dizzy_t"] = DIZZY_T
+	clouds = keep
+	# webs
+	var wk: Array = []
+	for w in webs:
+		w["t"] = float(w["t"]) + dt
+		var pos: Vector3 = w["pos"]
+		var nxt: Vector3 = pos + (w["vel"] as Vector3) * dt
+		var hit = null
+		for e in _fighters():
+			if e == game.players_by_peer.get(int(w["by"])) or (_team_of_body(e) == int(w["team"]) and e != pete):
+				continue
+			if _seg_seg_dist(pos, nxt, _bpos(e) + Vector3.DOWN * 0.3, _bpos(e) + Vector3.UP * 0.3) < 0.6:
+				hit = e
+				break
+		w["pos"] = nxt
+		if hit != null:
+			_fx_all("_c_web_end", [w["id"], nxt, true])
+			if hit == pete:
+				pete_st["root_t"] = WEB_ROOT
+				pete_st["yank_by"] = int(w["by"])
+			else:
+				var hs: Dictionary = _ensure(hit.peer_id)
+				hs["root_t"] = WEB_ROOT
+				hs["yank_by"] = int(w["by"])
+				hs["charge_t"] = 0.0
+				hs["wind"] = 0.0
+				hs["dash_t"] = 0.0
+				hit.linear_velocity = Vector3(0, minf(hit.linear_velocity.y, 0.0), 0)
+				_dirty = true
+			continue
+		if float(w["t"]) * WEB_V > WEB_RANGE or nxt.y < PEN_Y - 1.0:
+			_fx_all("_c_web_end", [w["id"], nxt, false])
+			continue
+		wk.append(w)
+	webs = wk
+	# slime
+	var sk: Array = []
+	for s in slime:
+		s[1] = float(s[1]) - dt
+		if float(s[1]) > 0.0:
+			sk.append(s)
+	slime = sk
+	if not slime.is_empty():
+		for e in _fighters():
+			if e == pete:
+				continue
+			for s in slime:
+				if int(s[2]) == e.team:
+					continue
+				var d2: Vector3 = _bpos(e) - (s[0] as Vector3)
+				if Vector2(d2.x, d2.z).length() < 0.75 and absf(d2.y) < 1.0:
+					_ensure(e.peer_id)["slime_t"] = 0.25
+					break
+	_tick_balls(dt)
+	_tick_pete(dt)
+
+
+# ---------------------------------------------------------------- the dung ball
+
+func _give_ball(p, st: Dictionary) -> void:
+	_drop_ball(st)
+	var ball = game.spawn("prop", p.global_position + p.facing * 1.1 + Vector3.UP * 0.2, {"name": "", "parts": [
+		{"shape": "sphere", "radius": BALL_R, "color": Color(0.45, 0.3, 0.15)},
+		{"size": Vector3(0.5, 0.03, 0.05), "offset": Vector3(0.1, BALL_R - 0.02, 0.1), "rot": Vector3(0, 30, 0), "color": Color(0.85, 0.75, 0.35), "nocol": true},
+		{"size": Vector3(0.4, 0.03, 0.05), "offset": Vector3(-0.2, 0.2, BALL_R - 0.05), "rot": Vector3(60, -20, 0), "color": Color(0.85, 0.75, 0.35), "nocol": true},
+	], "mass": BALL_MASS, "fragility": 0.0, "nograb": true, "bounce": 0.3})
+	st["ball"] = ball
+	st["ball_t"] = 9.0
+	balls[ball.eid] = p.peer_id
+
+
+func _drop_ball(st: Dictionary) -> void:
+	var ball = st.get("ball")
+	st["ball"] = null
+	if ball != null and is_instance_valid(ball):
+		balls.erase(ball.eid)
+		game.despawn(ball.eid)
+
+
+var balls := {}               # ball eid -> beetle pid
+var _ball_hit := {}           # "ball:body" -> clock of the last hit
+
+
+func _tick_balls(dt: float) -> void:
+	for eid in balls.keys():
+		var ball = game.entities.get(eid)
+		var pid: int = balls[eid]
+		var p = game.players_by_peer.get(pid)
+		if ball == null or not is_instance_valid(ball) or p == null or not is_instance_valid(p):
+			balls.erase(eid)
+			continue
+		var st: Dictionary = _ensure(pid)
+		st["ball_t"] = float(st["ball_t"]) + dt
+		if ball.global_position.y < PEN_Y - 0.8:
+			reset_prop(ball, p.global_position + p.facing * 1.1 + Vector3.UP * 0.8)
+			continue
+		var to: Vector3 = p.global_position - ball.global_position
+		to.y = 0.0
+		if float(st["ball_t"]) > BALL_BACK and to.length() > 1.3:
+			var hv := Vector3(ball.linear_velocity.x, 0, ball.linear_velocity.z)
+			ball.apply_central_force((to.normalized() * 5.0 - hv) * 3.0 * ball.mass)
+		var bv: Vector3 = ball.linear_velocity
+		var spd := Vector2(bv.x, bv.z).length()
+		if spd < 3.0:
+			continue
+		for e in _fighters():
+			var key := "%d:%d" % [eid, e.get_instance_id()]
+			if _clock - float(_ball_hit.get(key, -9.0)) < 0.6:
+				continue
+			if _bpos(e).distance_to(ball.global_position) < BALL_R + ANIMAL_R + 0.1:
+				_ball_hit[key] = _clock
+				_shove(e, bv, minf(spd * 0.8, BALL_HIT_MAX), 2.0, p if e != p else null)
+
+
+# ---------------------------------------------------------------- Pete the Possum
+
+## Alone in the Pen for 6 s (no enemy animals)? Pete waddles in. He leaves when a real enemy arrives.
+func _tick_pete(dt: float) -> void:
+	var t_in := [0, 0]
+	for p in players():
+		var st: Dictionary = _ensure(p.peer_id)
+		if int(st["form"]) != 0 and bool(st["in_pen"]) and float(st["launch_t"]) <= 0.0:
+			t_in[clampi(p.team, 0, 1)] += 1
+	var lonely: bool = (int(t_in[0]) > 0) != (int(t_in[1]) > 0)
+	if pete != null and is_instance_valid(pete):
+		if not lonely:
+			game.fx("poof", pete.global_position, 1.0)
+			_feed("PETE THE POSSUM waddles off (a real enemy is here)")
+			game.despawn(pete.eid)
+			pete = null
+		else:
+			_drive_pete(dt)
+		_alone_t = 0.0
+		return
+	pete = null
+	_alone_t = _alone_t + dt if lonely else 0.0
+	if _alone_t >= ALONE_T:
+		_alone_t = 0.0
+		_spawn_pete()
+
+
+func _spawn_pete() -> void:
+	var lone_team := 0
+	for p in players():
+		var st: Dictionary = _ensure(p.peer_id)
+		if int(st["form"]) != 0 and bool(st["in_pen"]):
+			lone_team = p.team
+	pete = game.spawn("prop", PEN + Vector3(-side(lone_team) * 1.5, PEN_Y + 1.5, 0), {"name": "", "parts": Animals.prop_parts(Animals.PETE),
+		"mass": 60.0 * float(Animals.PETE_STATS["weight"]), "fragility": 0.0, "lock_tilt": true, "damp": 0.4, "nograb": true,
+		"status": ["PETE THE POSSUM"]})
+	pete_st = {"last_shove": 0, "last_shove_t": -99.0, "mud_t": 0.0, "cd": 1.0, "dead_t": 0.0, "dead_cd": 5.0, "root_t": 0.0, "yank_by": 0}
+	petes += 1
+	_feed("PETE THE POSSUM waddles in (knock him off to come back)")
+	game.fx("poof", pete.global_position, 1.0)
+
+
+func _drive_pete(dt: float) -> void:
+	for k in ["cd", "dead_t", "dead_cd", "root_t"]:
+		pete_st[k] = maxf(0.0, float(pete_st[k]) - dt)
+	if float(pete_st["mud_t"]) > 0.0:
+		pete_st["mud_t"] = float(pete_st["mud_t"]) - dt
+		if float(pete_st["mud_t"]) <= 0.0:
+			reset_prop(pete, PEN + Vector3(0, PEN_Y + 1.5, 0))
+		return
+	if pete.global_position.y < PEN_Y - 0.3:
+		pete_st["mud_t"] = MUD_T
+		var who: int = int(pete_st["last_shove"])
+		pete_st["last_shove"] = 0
+		if who != 0 and _clock - float(pete_st["last_shove_t"]) <= CREDIT_T:
+			_ringout(who, pete)
+		_fx_all("_c_sound", ["splat", pete.global_position, 1.0])
+		return
+	if int(pete_st["yank_by"]) != 0 and float(pete_st["root_t"]) <= 0.0:
+		var sp = game.players_by_peer.get(int(pete_st["yank_by"]))
+		pete_st["yank_by"] = 0
+		if sp != null and is_instance_valid(sp):
+			_shove(pete, sp.global_position - pete.global_position, YANK_V, 2.0, sp)
+	if float(pete_st["root_t"]) > 0.0:
+		return
+	# plays dead every so often
+	if float(pete_st["dead_cd"]) <= 0.0 and randf() < dt * 0.25:
+		pete_st["dead_t"] = 1.6
+		pete_st["dead_cd"] = 7.0
+	if float(pete_st["dead_t"]) > 0.0:
+		return
+	var tgt = _nearest_enemy(pete, 30.0)
+	if tgt == null:
+		return
+	var tp: Vector3 = _bpos(tgt)
+	var out := Vector3(tp.x - PEN.x, 0, tp.z - PEN.z)
+	out = out.normalized() if out.length() > 0.2 else Vector3(1, 0, 0)
+	var goal := tp - out * 0.8
+	var to: Vector3 = goal - pete.global_position
+	to.y = 0.0
+	var mypos := Vector3(pete.global_position.x - PEN.x, 0, pete.global_position.z - PEN.z)
+	if mypos.length() > _pen_r() - 1.2:
+		to += -mypos.normalized() * 2.0
+	var hv := Vector3(pete.linear_velocity.x, 0, pete.linear_velocity.z)
+	var spd := float(Animals.PETE_STATS["speed"])
+	if to.length() > 0.2:
+		pete.apply_central_force((to.normalized() * spd - hv) * 6.0 * pete.mass)
+		var want := atan2(-(tp - pete.global_position).x, -(tp - pete.global_position).z)
+		pete.angular_velocity.y = clampf(wrapf(want - pete.global_rotation.y, -PI, PI) * 6.0, -8.0, 8.0)
+	if float(pete_st["cd"]) <= 0.0 and tp.distance_to(pete.global_position) < 1.4:
+		pete_st["cd"] = float(Animals.PETE_STATS["cd"])
+		_shove(tgt, tp - pete.global_position, PETE_SHOVE, 2.0, pete)
+		_fx_all("_c_sound", ["slap", pete.global_position, 0.8])
 
 
 func on_player_fell(p) -> void:
@@ -1101,6 +1918,14 @@ func on_player_fell(p) -> void:
 
 
 # ================================================================ HUD and feed (server)
+
+## Names for filler bots too (they aren't in Net.players).
+func pname_of(pid: int) -> String:
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p != null and is_instance_valid(p):
+		return str(p.pname)
+	return super(pid)
+
 
 func _feed(text: String) -> void:
 	feed.append([text, _clock])
@@ -1157,30 +1982,14 @@ func extra_results() -> Array:
 	award(lines, shield_holder, "Human shield: %s (held up a teammate %d times)", "shame")
 	award(lines, shield_taken, "Took one for the team: %s (%d times)")
 	award(lines, friendly_fire, "Friendly fire: %s (shoved %d teammates into rockets)", "shame")
+	award(lines, apex, "Apex predator: %s (%d Pen ring-outs)")
+	award(lines, comeback_kid, "Comeback kid: %s (came back and was still human at the buzzer, %d times)")
+	award(lines, denied, "Denied: %s (%d comebacks blocked)")
+	award(lines, self_falls, "Fell off all on their own: %s (%d times)", "shame")
 	return lines
 
 
 # ================================================================ sync (server -> clients)
-
-func _sync() -> void:
-	var st := {}
-	for p in players():
-		var s: Dictionary = _ensure(p.peer_id)
-		st[p.peer_id] = [int(s["form"]), int(s["kind"]), bool(s["cone"]), bool(s.get("ticket", false)), int(s["tube"]),
-			int(s["spare"]), float(s["reload"]) > 0.0, float(s["prot"]) > 0.0, int(s["gold"]), float(s["beat"]) > 0.0, bool(s["in_pen"])]
-	var gl: Array = []
-	for g in golds:
-		gl.append(g[0])
-	_fx_all("_c_state", [{"p": st, "s": size_i, "g": gl, "r": _pen_r(), "w": _pen_warn(), "n": round_n}])
-
-
-func _pen_r() -> float:
-	return float(size_of(size_i)["pen_r"])
-
-
-func _pen_warn() -> bool:
-	return false
-
 
 func _tell(pid: int, text: String) -> void:
 	if pid == multiplayer.get_unique_id() or (pid == 1 and not Net.dedicated):
@@ -1439,6 +2248,7 @@ func _process(dt: float) -> void:
 			var ring: MeshInstance3D = f["ring"]
 			ring.scale = Vector3(1, 0.12, 1) * (1.0 + 0.15 * sin(float(f["t"]) * 18.0))
 	_tick_spins(dt)
+	_tick_webs_cl(dt)
 	_update_golds()
 	_update_people(dt)
 	_update_pen_visual()
@@ -1473,42 +2283,6 @@ func _update_golds() -> void:
 
 func _st_of(pid: int) -> Array:
 	return _cl.get(pid, [])
-
-
-## Launchers on humans, cones, protection flash; animal looks instead of bodies.
-func _update_people(_dt: float) -> void:
-	var now := Time.get_ticks_msec() * 0.001
-	for pid in game.players_by_peer:
-		var p = game.players_by_peer[pid]
-		if not is_instance_valid(p):
-			continue
-		var st := _st_of(pid)
-		if st.is_empty():
-			continue
-		var animal: bool = _hides_body(st)
-		var vis = p.get("_visual")
-		# launcher
-		var gun = _launchers.get(pid)
-		if gun == null or not is_instance_valid(gun):
-			gun = _make_launcher(p)
-			_launchers[pid] = gun
-		gun.visible = int(st[0]) == 0 and not (int(p.net_flags) & 1)
-		# cone of shame
-		var cone = p.get_meta("cc_cone") if p.has_meta("cc_cone") else null
-		if bool(st[2]) and int(st[0]) == 0:
-			if cone == null or not is_instance_valid(cone):
-				cone = _make_cone(p)
-				p.set_meta("cc_cone", cone)
-			cone.visible = true
-		elif cone != null and is_instance_valid(cone):
-			cone.visible = false
-		if vis is Node3D:
-			vis.visible = not animal and not (bool(st[7]) and fmod(now, 0.2) < 0.1)
-
-
-## (M1: benched players keep their body.)
-func _hides_body(_st: Array) -> bool:
-	return false
 
 
 func _make_launcher(p) -> Node3D:
@@ -1574,8 +2348,13 @@ func _update_pen_visual() -> void:
 	_plat_mesh.bottom_radius = r
 	if _warn_ring != null:
 		var tm: TorusMesh = _warn_ring.mesh
-		tm.outer_radius = r
-		tm.inner_radius = maxf(r - 1.0, 0.2)
+		if not is_equal_approx(tm.outer_radius, r):
+			if r > tm.outer_radius:
+				tm.outer_radius = r
+				tm.inner_radius = maxf(r - 1.0, 0.2)
+			else:
+				tm.inner_radius = maxf(r - 1.0, 0.2)
+				tm.outer_radius = r
 		_warn_ring.visible = _cl_warn and fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.18
 	if absf(r - _rail_r) > 0.01 and _rail != null:
 		_rail_r = r
@@ -1675,39 +2454,15 @@ func _ammo_alert() -> void:
 	_my_ammo = a
 
 
-# ================================================================ prompts (client)
-
-func prompt_for(p) -> String:
-	var st := _st_of(p.peer_id)
-	if st.is_empty():
-		return ""
-	if int(st[0]) != 0:
-		if bool(st[9]):
-			return "=POOF! You're turning into an animal..."
-		return "=You're out: watch from the bench (the Pen opens in the next update)"
-	var parts: Array = []
-	var ammo := "Rockets: %s + %d%s" % ["[LOADED]" if int(st[4]) > 0 and not bool(st[6]) else ("[reloading]" if bool(st[6]) else "[empty]"), int(st[5]),
-		("  (%d golden)" % int(st[8])) if int(st[8]) > 0 else ""]
-	if int(st[4]) + int(st[5]) == 0:
-		parts.append("OUT OF ROCKETS: back to your rack")
-	else:
-		parts.append("{slap} Fire   {use} Dive   " + ammo)
-	if int(p.net_flags) & 1:
-		parts.append("{slap} throw · they'll take the next hit")
-	var near := false
-	for rp in rack_points(maxi(_cl_size, 0), clampi(p.team, 0, 1)):
-		if Vector2(p.global_position.x - rp.x, p.global_position.z - rp.z).length() < RACK_R + 0.3:
-			near = true
-	if near:
-		parts.append("Stand here to reload rockets")
-	if bool(st[2]) and not _told.has("cone"):
-		parts.append("Second life! One more hit and you're a critter for good")
-	return "    ".join(PackedStringArray(parts))
-
 
 # ================================================================ bots
 
 var _bot := {}   # pid -> {"dodge_t", "react", "catch", "strafe", "target"}
+const BOT_ERR := 1.3        # court bots' aim error (m) at point blank...
+const BOT_ERR_M := 0.18     # ...plus this per metre
+const BOT_GAP := [1.5, 3.5] # seconds between a bot's shots (on top of the reload)
+const BOT_LINE := 6.0       # court bots strafe about this far back from the net
+const BOT_MIN_D := 7.0      # ...and don't fire at anyone closer than this (they'd never dodge it)
 
 
 func bot_input(pid: int, t: float) -> Dictionary:
@@ -1755,7 +2510,7 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 		# strafe along a line 3-5 m back from the net
 		if randf() < 0.01:
 			bs["strafe"] = randf_range(-1.0, 1.0)
-		goal = Vector3(my_side * (3.5 + 1.5 * sin(t * 0.3 + p.peer_id)), 0, cz + float(bs["strafe"]) * (hz - 1.5))
+		goal = Vector3(my_side * minf(BOT_LINE + 1.5 * sin(t * 0.3 + p.peer_id), hx - 2.0), 0, cz + float(bs["strafe"]) * (hz - 1.5))
 	var to := goal - pos
 	to.y = 0.0
 	var m := Vector2(to.x, to.z)
@@ -1778,7 +2533,7 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 	if target != null:
 		var flight: float = target.global_position.distance_to(pos) / R_SPEED
 		var lead: Vector3 = target.global_position + Vector3(target.linear_velocity.x, 0, target.linear_velocity.z) * flight * 0.8
-		var err := 0.6 + 0.12 * td
+		var err := BOT_ERR + BOT_ERR_M * td
 		lead += Vector3(randf_range(-err, err), 0, randf_range(-err, err))
 		var muzzle: Vector3 = pos + Vector3.UP * 0.5
 		var dir = lob_dir(lead - muzzle)
@@ -1787,9 +2542,11 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 			var pitch := asin(clampf(dd.y, -1.0, 1.0)) - deg_to_rad(ELEV_BIAS)
 			var fl := Vector3(dd.x, 0, dd.z).normalized()
 			aim = fl * cos(pitch) + Vector3.UP * sin(pitch)
-			if int(st["tube"]) > 0 and float(st["reload"]) <= 0.0 and t >= float(bs["next_fire"]) and td < 26.0:
+			if int(st["tube"]) > 0 and float(st["reload"]) <= 0.0 and t >= float(bs["next_fire"]) and td < 26.0 and td > BOT_MIN_D:
 				b |= 4
-				bs["next_fire"] = t + randf_range(0.6, 2.4)
+				# filler bots ease off when their team is ahead (keeps rounds from snowballing)
+				var ahead := maxi(humans_of(p.team) - humans_of(1 - p.team), 0)
+				bs["next_fire"] = t + randf_range(BOT_GAP[0], BOT_GAP[1]) * (1.0 + 0.5 * ahead)
 	# 3) dodge / catch incoming rockets
 	for r in rockets:
 		if int(r["team"]) == p.team:
@@ -1824,8 +2581,432 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 	return {"m": m, "a": aim, "b": b}
 
 
-func _pen_bot(_p, _st: Dictionary, _bs: Dictionary, _t: float) -> Dictionary:
-	return {}
+func _sync() -> void:
+	var st := {}
+	for p in players():
+		var s: Dictionary = _ensure(p.peer_id)
+		var act := 0
+		if bool(s["shell"]):
+			act |= 1
+		if float(s["wind"]) > 0.0:
+			act |= 2
+		if float(s["charge_t"]) > 0.0 or float(s["dash_t"]) > 0.0:
+			act |= 4
+		if float(s["dizzy_t"]) > 0.0:
+			act |= 8
+		if float(s["root_t"]) > 0.0:
+			act |= 16
+		if _clock < float(s["denied_t"]):
+			act |= 32
+		st[p.peer_id] = [int(s["form"]), int(s["kind"]), bool(s["cone"]), bool(s["ticket"]), int(s["tube"]),
+			int(s["spare"]), float(s["reload"]) > 0.0, float(s["prot"]) > 0.0, int(s["gold"]), float(s["beat"]) > 0.0,
+			bool(s["in_pen"]), act, float(s["mud_t"]) > 0.0, float(s["launch_t"]) > 0.0]
+	var gl: Array = []
+	for g in golds:
+		gl.append(g[0])
+	_fx_all("_c_state", [{"p": st, "s": size_i, "g": gl, "r": _pen_r(), "w": _pen_warn(), "n": round_n}])
+
+
+## Animals in the Pen: the body is hidden and the animal look is built under the puppet.
+func _hides_body(st: Array) -> bool:
+	return int(st[0]) != 0 and not bool(st[9]) and bool(st[10])
+
+
+## Launchers on humans, cones, protection flash; animal looks instead of bodies.
+func _update_people(dt: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	for pid in game.players_by_peer:
+		var p = game.players_by_peer[pid]
+		if not is_instance_valid(p):
+			continue
+		var st := _st_of(pid)
+		if st.is_empty():
+			continue
+		var animal := _hides_body(st)
+		var vis = p.get("_visual")
+		var gun = _launchers.get(pid)
+		if gun == null or not is_instance_valid(gun):
+			gun = _make_launcher(p)
+			_launchers[pid] = gun
+		gun.visible = int(st[0]) == 0 and not (int(p.net_flags) & 1)
+		var cone = p.get_meta("cc_cone") if p.has_meta("cc_cone") else null
+		if bool(st[2]) and int(st[0]) == 0:
+			if cone == null or not is_instance_valid(cone):
+				cone = _make_cone(p)
+				p.set_meta("cc_cone", cone)
+			cone.visible = true
+		elif cone != null and is_instance_valid(cone):
+			cone.visible = false
+		if vis is Node3D:
+			vis.visible = not animal and not (bool(st[7]) and fmod(now, 0.2) < 0.1)
+		# the animal look
+		var want := "%d:%d" % [int(st[1]), p.team] if animal else ""
+		var cur: Dictionary = _looks.get(pid, {})
+		if str(cur.get("key", "")) != want:
+			if cur.has("look") and is_instance_valid(cur["look"]["root"]):
+				cur["look"]["root"].queue_free()
+			if cur.has("ticket") and is_instance_valid(cur["ticket"]):
+				cur["ticket"].queue_free()
+			if cur.has("fx") and is_instance_valid(cur["fx"]):
+				cur["fx"].queue_free()
+			_looks.erase(pid)
+			cur = {}
+			if want != "":
+				var look: Dictionary = Animals.build(p, int(st[1]), p.hat)
+				cur = {"key": want, "look": look, "ticket": _make_ticket(p, int(st[1])), "fx": _make_status(p)}
+				_looks[pid] = cur
+		if cur.is_empty():
+			continue
+		var lk: Dictionary = cur["look"]
+		var spd := Vector2(p.global_position.x - float(cur.get("lx", p.global_position.x)), p.global_position.z - float(cur.get("lz", p.global_position.z))).length() / maxf(dt, 0.001)
+		cur["lx"] = p.global_position.x
+		cur["lz"] = p.global_position.z
+		Animals.animate(lk, now + pid, spd)
+		var act := int(st[11])
+		var root: Node3D = lk["root"]
+		root.scale = Vector3(1.15, 0.8, 1.15) if act & 1 else (Vector3(1, 0.92 + 0.05 * sin(now * 30.0), 1.1) if act & 2 else Vector3.ONE)
+		for sh in lk.get("shell", []):
+			var smi: MeshInstance3D = sh[0]
+			if is_instance_valid(smi):
+				smi.scale = Vector3.ONE * (1.35 if act & 1 else 1.0)
+		var tk = cur["ticket"]
+		if is_instance_valid(tk):
+			tk.visible = bool(st[3])
+			tk.position.y = float(Animals.stats(int(st[1]))["top"]) + 0.35 + 0.05 * sin(now * 4.0)
+		var fx: Label3D = cur["fx"]
+		if is_instance_valid(fx):
+			var t := ""
+			if act & 8:
+				t = "@ DIZZY @"
+			elif act & 16:
+				t = "WEBBED"
+			elif act & 1:
+				t = "SHELL"
+			elif act & 32:
+				t = "DENIED"
+			elif bool(st[12]):
+				t = "IN THE MUD"
+			fx.text = t
+			fx.visible = t != ""
+
+
+func _make_ticket(p, kind: int) -> Node3D:
+	var n := Node3D.new()
+	p.add_child(n)
+	n.position = Vector3(0, float(Animals.stats(kind)["top"]) + 0.35, 0.1)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.36, 0.2, 0.03)
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.85, 0.2)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.75, 0.1)
+	m.emission_energy_multiplier = 1.2
+	mi.material_override = m
+	n.add_child(mi)
+	var l := Build.label(n, "1 UP", Vector3(0, 0, 0), 30, Color(0.3, 0.15, 0.0))
+	l.outline_size = 0
+	l.pixel_size = 0.004
+	return n
+
+
+func _make_status(p) -> Label3D:
+	var l := Build.label(p, "", Vector3(0, 1.05, 0), 34, Color(0.75, 1.0, 0.5))
+	l.outline_size = 10
+	l.pixel_size = 0.005
+	l.visible = false
+	return l
+
+
+## The pet carrier drops onto a new animal (client).
+@rpc("authority", "call_remote", "reliable")
+func _c_carrier(_pid: int, at: Vector3) -> void:
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.0, 0.8, 1.2)
+	box.mesh = bm
+	box.material_override = Build.mat(Color(0.75, 0.6, 0.4))
+	add_child(box)
+	box.global_position = at + Vector3.UP * 3.0
+	var grille := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.7, 0.5, 0.02)
+	grille.mesh = gm
+	grille.position = Vector3(0, 0, -0.61)
+	grille.material_override = Build.mat(Color(0.2, 0.2, 0.22))
+	box.add_child(grille)
+	var tw := box.create_tween()
+	tw.tween_property(box, "global_position", at + Vector3.UP * 0.2, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func(): Audio.at("impact_heavy", at, 0.8))
+	tw.tween_interval(0.35)
+	tw.tween_property(box, "global_position", at + Vector3.UP * 6.0, 0.4).set_ease(Tween.EASE_IN)
+	tw.tween_callback(box.queue_free)
+	Fx.spawn(self, "poof", at, 1.0)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_cloud(at: Vector3, life: float) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = at
+	for k in 5:
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.55 + 0.1 * k
+		sm.height = sm.radius * 2.0
+		mi.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.55, 0.85, 0.25, 0.3)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(cos(k * 1.3) * 0.5, 0.2 + 0.15 * k, sin(k * 1.3) * 0.5)
+		root.add_child(mi)
+	Audio.at("steam", at, 0.8)
+	get_tree().create_timer(life).timeout.connect(root.queue_free)
+
+
+var _webs_cl := {}
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_web(id: int, at: Vector3, vel: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.16
+	sm.height = 0.32
+	mi.mesh = sm
+	mi.material_override = Build.mat(Color(0.95, 0.95, 0.98))
+	add_child(mi)
+	mi.global_position = at
+	_webs_cl[id] = [mi, vel, 0.0]
+	Audio.at("splat", at, 0.4)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_web_end(id: int, at: Vector3, hit: bool) -> void:
+	var w = _webs_cl.get(id)
+	_webs_cl.erase(id)
+	if w != null and is_instance_valid(w[0]):
+		w[0].queue_free()
+	if hit:
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.6
+		sm.height = 0.8
+		mi.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1, 1, 1, 0.45)
+		mi.material_override = m
+		add_child(mi)
+		mi.global_position = at
+		Audio.at("splat", at, 0.8)
+		get_tree().create_timer(1.0).timeout.connect(mi.queue_free)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_wave(at: Vector3) -> void:
+	var ring := _ring_mesh(0.6, Color(1, 0.9, 0.7, 0.9))
+	add_child(ring)
+	ring.global_position = at + Vector3.UP * 0.1
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(5.0, 0.3, 5.0), 0.35)
+	tw.tween_callback(ring.queue_free)
+	Fx.spawn(self, "poof", at, 1.6)
+	Audio.at("impact_heavy", at, 1.2)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_launch(_pid: int, at: Vector3) -> void:
+	Fx.spawn(self, "boom", at, 1.0)
+	Audio.at("boom", at, 1.0)
+	_confetti(at, Color(1, 0.85, 0.3), 70)
+
+
+func _tick_webs_cl(dt: float) -> void:
+	for id in _webs_cl.keys():
+		var w: Array = _webs_cl[id]
+		if not is_instance_valid(w[0]):
+			_webs_cl.erase(id)
+			continue
+		w[2] = float(w[2]) + dt
+		(w[0] as Node3D).global_position += (w[1] as Vector3) * dt
+		if float(w[2]) > 1.5:
+			w[0].queue_free()
+			_webs_cl.erase(id)
+
+
+# ================================================================ prompts (client)
+
+func prompt_for(p) -> String:
+	var st := _st_of(p.peer_id)
+	if st.is_empty():
+		return ""
+	if int(st[0]) != 0:
+		if bool(st[9]):
+			return "=POOF! The roulette is picking your animal..."
+		if bool(st[13]):
+			return "=COMEBACK! Hold on, the launch tube fires you back onto the court..."
+		if bool(st[12]):
+			return "=In the mud! Climbing back into the ring..."
+		var kind := int(st[1])
+		var nm := Animals.label(kind)
+		var line: String = Animals.stats(kind)["line"]
+		var goal := "Knock an enemy animal off the ring to come back" if bool(st[3]) else "No comeback left: knock enemies off to stop THEM coming back"
+		if int(st[11]) & 32:
+			goal = "DENIED: you can't come back for a few seconds"
+		return "=You're a %s.  %s    %s" % [nm, line, goal]
+	var parts: Array = []
+	var ammo := "Rockets: %s + %d%s" % ["[LOADED]" if int(st[4]) > 0 and not bool(st[6]) else ("[reloading]" if bool(st[6]) else "[empty]"), int(st[5]),
+		("  (%d golden)" % int(st[8])) if int(st[8]) > 0 else ""]
+	if int(st[4]) + int(st[5]) == 0:
+		parts.append("OUT OF ROCKETS: back to your rack")
+	else:
+		parts.append("{slap} Fire   {use} Dive   " + ammo)
+	if int(p.net_flags) & 1:
+		parts.append("{slap} throw · they'll take the next hit")
+	var near := false
+	for rp in rack_points(maxi(_cl_size, 0), clampi(p.team, 0, 1)):
+		if Vector2(p.global_position.x - rp.x, p.global_position.z - rp.z).length() < RACK_R + 0.3:
+			near = true
+	if near:
+		parts.append("Stand here to reload rockets")
+	if bool(st[2]):
+		parts.append("Second life! One more hit and you're a critter for good")
+	elif not _told.has("catch") and _round_incoming():
+		parts.append("{grab} right before it hits = CATCH")
+	return "    ".join(PackedStringArray(parts))
+
+
+## Client: is an enemy rocket on its way toward me (for the one-time CATCH hint)?
+func _round_incoming() -> bool:
+	var me = _me()
+	if me == null or not is_instance_valid(me):
+		return false
+	for id in _fly:
+		var f: Dictionary = _fly[id]
+		var n: Node3D = f["node"]
+		if not is_instance_valid(n):
+			continue
+		var v: Vector3 = f["vel"]
+		var rel: Vector3 = me.global_position - n.global_position
+		if rel.length() < 12.0 and rel.dot(v) > 0.0:
+			return true
+	return false
+
+
+# ================================================================ Pen bots (also the balance lab)
+
+func _pen_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
+	if not bool(st["in_pen"]) or float(st["mud_t"]) > 0.0 or float(st["launch_t"]) > 0.0:
+		return {}
+	var pos: Vector3 = p.global_position
+	var r := _pen_r()
+	var from_c := Vector3(pos.x - PEN.x, 0, pos.z - PEN.z)
+	var kind: int = st["kind"]
+	var b := 0
+	var lb: int = int(bs.get("last_b", 0))
+	var tgt = _nearest_enemy(p, 30.0)
+	var mv := Vector3.ZERO
+	var off := from_c.length() > r - 0.15
+	if tgt == null:
+		mv = -from_c * 0.3
+	else:
+		var tp: Vector3 = _bpos(tgt)
+		var out := Vector3(tp.x - PEN.x, 0, tp.z - PEN.z)
+		out = out.normalized() if out.length() > 0.2 else Vector3(1, 0, 0)
+		var goal := tp - out * 1.0
+		var to_t := Vector3(tp.x - pos.x, 0, tp.z - pos.z)
+		var dist := to_t.length()
+		var to_goal := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+		mv = to_goal.normalized() if to_goal.length() > 0.4 else to_t.normalized()
+		# the far side of the target from the centre: then push straight out
+		if to_goal.length() < 0.7:
+			mv = to_t.normalized()
+		var aligned: bool = dist > 0.1 and p.facing.dot(to_t.normalized()) > 0.85
+		match kind:
+			0:   # bee: dash when lined up
+				if dist < 4.0 and aligned and float(st["atk_cd"]) <= 0.0:
+					b |= 4
+			1:   # skunk: cloud when they're close, then back off
+				if dist < 1.8 and float(st["atk_cd"]) <= 0.0:
+					b |= 4
+				elif float(st["atk_cd"]) > 1.2 and dist < 3.0:
+					mv = -to_t.normalized() * 0.6 + (-from_c.normalized()) * 0.6
+			2:   # chicken: peck up close
+				if dist < 1.5 and float(st["atk_cd"]) <= 0.0:
+					b |= 4
+			3:   # goat: wind up at range, charge
+				var winding: bool = float(st["wind"]) > 0.0
+				if float(st["atk_cd"]) <= 0.0 and float(st["charge_t"]) <= 0.0 and ((dist < 4.5 and dist > 1.2) or winding):
+					if not winding or float(st["wind"]) < float(bs.get("wind_goal", 0.7)):
+						b |= 4
+						mv = to_t.normalized()
+					if not winding:
+						bs["wind_goal"] = randf_range(0.45, 1.0)
+			4:   # snail: shell up against chargers and dashers; otherwise lean on them
+				var threat := false
+				if tgt.has_meta("is_player"):
+					var ts: Dictionary = _ensure(tgt.peer_id)
+					threat = (float(ts["wind"]) > 0.3 or float(ts["charge_t"]) > 0.0 or float(ts["dash_t"]) > 0.0 or int(ts["peck_n"]) > 0) and dist < 4.5
+				if (threat or (bool(st["shell"]) and float(st["shell_t"]) < 0.6)) and float(st["atk_cd"]) <= 0.0:
+					b |= 4
+				elif dist < 1.3 and float(st["atk_cd"]) <= 0.0 and randf() < 0.02:
+					b |= 4
+			5:   # spider: keep range, web them when lined up
+				if dist < 3.0:
+					mv = -to_t.normalized() * 0.7 + (-from_c.normalized()) * 0.5
+				elif dist > 7.0:
+					mv = to_t.normalized()
+				else:
+					mv = Vector3(-to_t.z, 0, to_t.x).normalized() * 0.3 + to_t.normalized() * 0.2
+				if dist < WEB_RANGE - 1.0 and float(st["atk_cd"]) <= 0.0:
+					mv = to_t.normalized() * 0.2
+					if aligned:
+						b |= 4
+			6:   # pig: hop and belly flop next to them, shove up close
+				var near_n := 0
+				for e in _enemies(p):
+					if _bpos(e).distance_to(pos) < WAVE_R:
+						near_n += 1
+				var air := not _grounded(p)
+				if air and float(st["atk_cd"]) <= 0.0 and (near_n >= 1) and p.linear_velocity.y < 1.5:
+					b |= 4
+				elif not air and dist < 2.2 and float(st["atk_cd"]) <= 0.0 and randf() < 0.3:
+					b |= 1
+			7:   # beetle: get behind the ball, kick it at them
+				var ball = st.get("ball")
+				if ball != null and is_instance_valid(ball):
+					var bp: Vector3 = ball.global_position
+					var bt := Vector3(tp.x - bp.x, 0, tp.z - bp.z)
+					var behind := bp - bt.normalized() * 1.0
+					var tb := Vector3(behind.x - pos.x, 0, behind.z - pos.z)
+					if float(st["atk_cd"]) <= 0.0 and bp.distance_to(pos) < 2.0 and bt.length() < 9.0:
+						mv = Vector3(bp.x - pos.x, 0, bp.z - pos.z).normalized()
+						b |= 4
+					elif tb.length() > 0.5:
+						mv = tb.normalized()
+	# keep away from the edge (unless pushing out over it on purpose)
+	if from_c.length() > r - 1.0:
+		mv += -from_c.normalized() * clampf((from_c.length() - (r - 1.0)) * 1.5, 0.0, 2.0)
+	# saving yourself: hover, cling, flutter
+	if off and p.global_position.y < PEN_Y + 0.9:
+		mv = -from_c.normalized()
+		if kind in [0, 5]:
+			b |= 1
+		elif kind == 2 and (lb & 1) == 0:
+			b |= 1
+	# taps must let go between presses (except the goat's and snail's holds)
+	if kind not in [3, 4] and (b & 4) and (lb & 4):
+		b &= ~4
+	if kind == 2 and (b & 1) and (lb & 1):
+		b &= ~1
+	bs["last_b"] = b
+	var m := Vector2(mv.x, mv.z).limit_length(1.0)
+	return {"m": m, "b": b, "a": Vector3(m.x, -0.3, m.y).normalized() if m.length() > 0.1 else p.aim}
 
 
 # ================================================================ labs
@@ -2034,7 +3215,7 @@ func _lab_finish_rocket() -> void:
 
 ## critter_match: a whole bot match; every round 40-75 s.
 var _lab_done := false
-const MATCH_MIN_ROUND := 3.0   # M1 (court only): rounds just have to be real rounds; 40 s once the Pen is in
+const MATCH_MIN_ROUND := 40.0
 
 
 func _lab_match_tick() -> void:
@@ -2052,6 +3233,151 @@ func _lab_match_tick() -> void:
 			break
 	if repeat_rolls > 0:
 		fails.append("the roulette repeated a player's last animal")
+	if Net.lab == "critter_match" and not Net.short_rounds and (comebacks_total < 1 or catches_total < 1):
+		fails.append("6 v 6 needs at least one comeback and one catch")
 	if not fails.is_empty():
 		lab_m["result"] = "FAIL: " + "; ".join(PackedStringArray(fails))
 	lab_report()
+
+
+## critter_pen: the comeback rules, one scripted scene after another.
+func _lab_pen_tick(dt: float) -> void:
+	if _lab.is_empty():
+		_lab = {"step": 0, "t": 0.0, "bodies": []}
+		for k in 3:
+			var pid := 960 + k
+			teams[pid] = 0 if k == 0 else 1   # 960 RED (the host's mate), 961 + 962 BLUE
+			var d := spawn_data(pid)
+			d.merge({"peer": pid, "name": ["Mate", "Enemy", "Enemy2"][k], "color": Color.from_hsv(k * 0.3, 0.6, 0.9)})
+			var q = game.spawn("player", Vector3(0, -50, 0), d)
+			_lab["bodies"].append(q)
+			_ensure(pid)
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	if host.team != 0:
+		host.team = 0
+		teams[1] = 0
+	var mate = _lab["bodies"][0]
+	var e1 = _lab["bodies"][1]
+	var e2 = _lab["bodies"][2]
+	_lab["t"] = float(_lab["t"]) + dt
+	var t: float = _lab["t"]
+	var first := t < dt * 1.5
+	var hs: Dictionary = _ensure(1)
+	var r := _pen_r()
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	match int(_lab["step"]):
+		0:   # an enemy ring-out within 4 s of your shove: COMEBACK, human on your own half, cone, protection
+			if first:
+				_lab_reset([host, mate, e1, e2])
+				_lab_animal(host, 3, true, PEN + Vector3(r - 2.0, PEN_Y + 0.6, 0))
+				_lab_animal(e1, 2, true, PEN + Vector3(r - 0.7, PEN_Y + 0.6, 0))
+			if t > 0.5 and not _lab.has("s0"):
+				_lab["s0"] = true
+				_shove(e1, Vector3(1, 0, 0), 9.0, 3.0, host)
+			if int(hs["form"]) == 0 and not _lab.has("landed") and not bool(hs.get("flying", false)) and _lab.has("s0"):
+				_lab["landed"] = true
+				lab_m["prot_on_land"] = float(hs["prot"]) > 0.0
+				lab_m["landed_x"] = host.global_position.x
+				lab_m["landed_on_court"] = host.global_position.z > EDGE_Z and host.global_position.y < 2.5
+			if t > 5.0:
+				lab_m["comeback"] = int(hs["form"]) == 0 and bool(hs["cone"])
+				lab_m["comeback_own_half"] = host.global_position.x < 0.0
+				_lab_next()
+		1:   # hit again while wearing the cone: an animal for the rest of the round
+			if first:
+				_lab_reset([mate, e1, e2])
+				respawn(host, Vector3(-6, 1.0, 0))
+				hs["prot"] = 0.0
+				respawn(e2, Vector3(6, 1.0, 0))
+			if t > 0.5 and not _lab.has("s1"):
+				_lab["s1"] = true
+				launch(e2.peer_id, Vector3(5, 1.0, 0), Vector3(-R_SPEED, 0, 0), 1)
+			if OS.get_environment("CC_LOG") != "" and fmod(t, 0.25) < dt:
+				print("step1 t=%.2f host %s form %d prot %.2f knocked %.2f flying %s rockets %d" % [t, host.global_position, int(hs["form"]), float(hs["prot"]), host.knocked, hs["flying"], rockets.size()])
+			if t > 2.0:
+				lab_m["cone_hit_animal"] = int(hs["form"]) == 1
+				lab_m["cone_hit_no_ticket"] = not bool(hs["ticket"])
+				_lab_next()
+		2:   # a ring-out by an animal with no ticket: DENIED, it stays an animal
+			if first:
+				_lab_reset([mate, e1, e2])
+				hs["beat"] = 0.0
+				hs["in_pen"] = true
+				_make_animal(host, int(hs["kind"]))
+				respawn(host, PEN + Vector3(r - 2.0, PEN_Y + 0.6, 0))
+				_lab_animal(e2, 2, true, PEN + Vector3(r - 0.7, PEN_Y + 0.6, 0))
+			if t > 0.5 and not _lab.has("s2"):
+				_lab["s2"] = true
+				_shove(e2, Vector3(1, 0, 0), 9.0, 3.0, host)
+			if t > 2.5:
+				lab_m["denied_stays_animal"] = int(hs["form"]) == 1 and float(hs["launch_t"]) <= 0.0
+				lab_m["denied_counted"] = int(denied.get(1, 0)) >= 1
+				lab_m["denied_victim_blocked"] = float(_ensure(e2.peer_id)["denied_t"]) > _clock
+				_lab_next()
+		3:   # a teammate's ring-out gives nothing
+			if first:
+				_lab_reset([host, mate, e1, e2])
+				_lab_animal(host, 3, true, PEN + Vector3(r - 2.0, PEN_Y + 0.6, 0))
+				_lab_animal(mate, 2, true, PEN + Vector3(r - 0.7, PEN_Y + 0.6, 0))
+			if t > 0.5 and not _lab.has("s3"):
+				_lab["s3"] = true
+				_shove(mate, Vector3(1, 0, 0), 9.0, 3.0, host)
+			if t > 2.5:
+				lab_m["teammate_no_comeback"] = int(hs["form"]) == 1 and float(hs["launch_t"]) <= 0.0 and bool(hs["ticket"])
+				lab_m["teammate_fell"] = float(_ensure(mate.peer_id)["mud_t"]) > 0.0 or mate.global_position.y < PEN_Y
+				_lab_next()
+		4:   # a shove more than 4 s before the fall gives no credit
+			if first:
+				_lab_reset([host, mate, e1, e2])
+				_lab_animal(host, 3, true, PEN + Vector3(r - 2.5, PEN_Y + 0.6, 1.5))
+				_lab_animal(e1, 2, true, PEN + Vector3(r - 0.7, PEN_Y + 0.6, 0))
+			if t > 0.3 and not _lab.has("s4"):
+				_lab["s4"] = true
+				_shove(e1, Vector3(0, 0, 1), 0.3, 0.0, host)
+			if t > 4.8 and not _lab.has("s4b"):
+				_lab["s4b"] = true
+				_shove(e1, Vector3(1, 0, 0), 9.0, 3.0, null)
+			if t > 6.5:
+				lab_m["late_fall_no_credit"] = int(hs["form"]) == 1 and float(hs["launch_t"]) <= 0.0 and bool(hs["ticket"])
+				_lab_next()
+		5:   # alone in the Pen for 6 s: Pete waddles in; he leaves when an enemy animal arrives
+			if first:
+				_lab_reset([host, mate, e1, e2])
+				_alone_t = 0.0
+				_lab_animal(host, 4, true, PEN + Vector3(-1.0, PEN_Y + 0.6, 0))
+			if t > 5.0 and t < 5.1:
+				lab_m["no_pete_before_6s"] = pete == null or not is_instance_valid(pete)
+			if t > 6.8 and not _lab.has("s5"):
+				_lab["s5"] = true
+				lab_m["pete_after_6s"] = pete != null and is_instance_valid(pete)
+				_lab_animal(e1, 2, true, PEN + Vector3(1.0, PEN_Y + 0.6, 0))
+			if t > 7.6:
+				lab_m["pete_leaves"] = pete == null or not is_instance_valid(pete)
+				_lab_next()
+		_:
+			var fails: Array = []
+			for k in ["comeback", "comeback_own_half", "prot_on_land", "landed_on_court", "cone_hit_animal", "cone_hit_no_ticket",
+					"denied_stays_animal", "denied_counted", "denied_victim_blocked", "teammate_no_comeback", "teammate_fell",
+					"late_fall_no_credit", "no_pete_before_6s", "pete_after_6s", "pete_leaves"]:
+				if not bool(lab_m.get(k, false)):
+					fails.append(k)
+			lab_m["result"] = "ok" if fails.is_empty() else "FAIL: " + ", ".join(PackedStringArray(fails))
+			lab_report()
+
+
+## Lab helper: make p an animal of `kind` standing in the Pen at `at`.
+func _lab_animal(p, kind: int, ticket: bool, at: Vector3) -> void:
+	var st: Dictionary = _ensure(p.peer_id)
+	st["form"] = 1
+	st["kind"] = kind
+	st["ticket"] = ticket
+	st["cone"] = not ticket
+	st["in_pen"] = true
+	st["beat"] = 0.0
+	_make_animal(p, kind)
+	respawn(p, at)
+	if kind == 7:
+		_give_ball(p, st)
+	_dirty = true

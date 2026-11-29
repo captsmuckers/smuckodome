@@ -264,6 +264,27 @@ static func build(parent: Node3D, kind: int, hat: Color) -> Dictionary:
 	return out
 
 
+## The same look as a prop part list (Build.add_parts format): one simple collider first, then the look
+## (no collisions). Used for Pete the Possum, who is a mode-driven prop. Cones become cylinders.
+static func prop_parts(kind: int) -> Array:
+	var out: Array = [{"size": Vector3(0.6, 0.7, 0.9), "color": Color(0.55, 0.55, 0.58, 0.0), "offset": Vector3(0, -0.15, 0)}]
+	for p in parts(kind):
+		var d := {"color": p.get("c", Color.WHITE), "offset": p.get("o", Vector3.ZERO), "rot": p.get("rot", Vector3.ZERO), "nocol": true}
+		match str(p["s"]):
+			"sphere":
+				d["shape"] = "sphere"
+				d["radius"] = float(p["r"])
+			"cyl", "cone":
+				var z: Vector3 = p["z"]
+				d["shape"] = "cyl"
+				d["radius"] = maxf(z.x, z.z) * 0.7 if str(p["s"]) == "cone" else z.x
+				d["height"] = z.y
+			_:
+				d["size"] = p["z"]
+		out.append(d)
+	return out
+
+
 ## Per-frame wiggle: wings flap, legs bob while moving, tails wag.
 static func animate(look: Dictionary, t: float, speed: float) -> void:
 	var walk := clampf(speed / 4.0, 0.0, 1.0)
