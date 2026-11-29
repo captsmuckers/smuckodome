@@ -7,7 +7,7 @@ stutter, load hitches and server CPU. Order below is the reviewer's merged order
 | Step | Contents | Status |
 |---|---|---|
 | 1. Phase A | G1 fake lag + human-path lab, G2 loss-proof taps, G3 crosshair + camera origin, G4 bug fixes + hooks, G5 red never drops / hold to drop, G6 holder/held collision | **building** |
-| 2. Net 1 | N1 counters + F3 overlay + CSV + test scenarios T1-T9 (extend fake lag with rate/burst), N2 server hygiene (max_fps 120, idle rooms stop simulating, no sound/anim on server, sleep early-out, tick counter, room manager starts rooms at Above Normal priority), N3 points 3-4 only (voice seq number, unreliable, listener jitter buffer), N8 binary 21-byte input with seq | next |
+| 2. Net 1 | N1 counters + F3 overlay + CSV + test scenarios T1-T8 (extend fake lag with rate/burst), N2 server hygiene (max_fps 120, idle rooms stop simulating, no sound/anim on server, sleep early-out, tick counter), N3 points 3-4 only (voice seq number, unreliable, listener jitter buffer), N8 binary 21-byte input with seq | next |
 | 3. Net 2 | N4 13-byte binary snapshots with tick stamps (unreliable, newest-tick wins), N5 rest rules + staggered refresh + 2-packet cap, N7 six channels + batched/paced spawns + paced late join + `mode.sync_to` + reliable RPC audit | |
 | 4. Phase B | G8 query-only puppet collision, G9 client pick, G10 client ghost + optimistic place, G12 local feel, **including N6** own-set 60 Hz packet (player, held object, vehicle) + riders drawn at the seat | |
 | 5. Playtest | Friends, real internet, overlay on, CSV logs kept | |
@@ -19,5 +19,6 @@ New modes follow the review's "Upcoming features" patterns: thrown food/ammo as 
 a shared `crowd.gd` (not entities, 10 Hz 7-byte records); casino outcomes as server events animated on clients;
 boss = one entity + attack events with start ticks; mechs = one record per mech, parts from the attach tree.
 
-Hosting: the owner doesn't need the review's personal hosting checklist (upload check, Ethernet, power plan,
-update hours, local fake-lag habit). The in-code items, including room priority, stay in the plan.
+Hosting: the server is a dedicated headless machine in a rack that only hosts game rooms (not the owner's
+gaming PC), on a multi-gigabit line. So no CPU-contention work: no room priority change, no T9 scenario, no
+hosting checklist. Server-side items that still matter: frame cap and idle rooms not simulating (N2).
