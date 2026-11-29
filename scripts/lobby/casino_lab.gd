@@ -243,6 +243,17 @@ func _casino_wallet() -> void:
 	ok = ok and m.coins == [s + 40, s + 25 + 20, s + 15 + 15] and m.paid_again == 0 and m.solo == 0 and total <= 115
 	for k in ["zzlabA", "zzlabB", "zzlabC"]:
 		DirAccess.remove_absolute(W.dir() + k + ".json")
+	# Someone disconnects with chips on a table: they're refunded into their wallet file
+	var lw: Dictionary = W._from({})
+	lw.chips = 100
+	Net._wallets[777] = {"key": "zzlabLeaver", "w": lw}
+	casino.wallet(777)
+	casino.escrow["lab"] = {777: 40}
+	Net._wallets.erase(777)
+	casino._refund_leavers()
+	m["leaver_refund"] = int(W.load_wallet("zzlabLeaver").chips)
+	DirAccess.remove_absolute(W.dir() + "zzlabLeaver.json")
+	ok = ok and m.leaver_refund == 140
 	_report(ok)
 
 

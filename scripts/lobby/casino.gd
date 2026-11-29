@@ -125,6 +125,7 @@ func wallet(pid: int) -> Dictionary:
 	if Net._wallets.has(pid) and not Net.is_bot(pid):
 		var w: Dictionary = Net._wallets[pid].w
 		Chips.ensure(w)
+		_left[pid] = Net._wallets[pid]   # (kept: if they disconnect with chips on a table, the refund still lands)
 		return w
 	if Net.lab.begins_with("casino") or Net.lab == "drunk" or SMOKE:
 		if not _lab_w.has(pid):
@@ -164,6 +165,28 @@ func _touch(pid: int, save_now: bool) -> void:
 		r.stack = chips_of(pid)
 	if save_now:
 		_flush(pid)
+
+
+var _left := {}                # pid -> their wallet entry {key, w}, while they're here
+
+
+## Someone left with chips on a table: give it all back into their wallet file right away.
+func _refund_leavers() -> void:
+	for pid in _left.keys():
+		if Net._wallets.has(pid):
+			continue
+		var e: Dictionary = _left[pid]
+		_left.erase(pid)
+		var back := 0
+		for tid in escrow:
+			back += int(escrow[tid].get(pid, 0))
+			escrow[tid].erase(pid)
+		if back > 0 or _dirty.has(pid):
+			e.w.chips = int(e.w.get("chips", 0)) + back
+			Net.Wallet.save_wallet(e.key, e.w)
+			stats.refunded += back
+			Net.log_line("casino: %s left with %d chips on the tables: refunded" % [str(e.w.get("name", pid)), back])
+		_dirty.erase(pid)
 
 
 func _flush(pid: int) -> void:
@@ -299,6 +322,7 @@ func _exit_tree() -> void:
 
 ## The lobby is going away (a match is loading): every open bet goes back to its owner first.
 func teardown() -> void:
+	_refund_leavers()
 	for tid in escrow.keys():
 		refund(tid)
 	for t in tables.values():
@@ -462,6 +486,8 @@ func tick(dt: float) -> void:
 		if banned[pid] <= 0.0:
 			banned.erase(pid)
 	_tick_seats()
+	if Engine.get_physics_frames() % 30 == 0:
+		_refund_leavers()
 	_tick_doors()
 	_tick_zones()
 	for t in tables.values():
