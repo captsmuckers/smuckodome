@@ -58,6 +58,14 @@ const SINK_K := 0.08          # sinkers go down at up to this (m/s), more the de
 const CURRENT := 0.3          # slow swirl around the room (m/s)
 const FURN_LAYER := 32        # furniture is also on this layer (lurkers collide with it, not with people)
 const BENCH_Z := HZ + 4.0
+const LURK_LAYER := 16        # lurkers are only on this layer, and only see FURN_LAYER
+const LURK_DEPTH := 0.45      # lurker body centre this far under the surface (head and shoulders out)
+const LURK_SPEED := 3.5
+const DRAG_F := 1500.0        # N, a lurker pulling a corner down
+const DRAG_T := 4.0           # drag this long, then rest DRAG_CD
+const DRAG_CD := 4.0
+const SPLASH_CD := 3.0
+const SWAP_WINDOW := 3.0
 
 ## Lava profiles. size = the physics hull (the model is stretched over it). lift = kg it can hold up when
 ## fully in (floaters); sink = frozen and slides under; burn = seconds in the lava until it shatters;
@@ -144,6 +152,16 @@ var _fell_now: Array = []
 var _said := {}               # announcements made this round
 var last_shove := {}          # victim -> [pid, clock]
 var my_bots: Array = []
+var last_hit := {}            # living pid -> [lurker pid, clock] (drag or splash)
+var swap_used := {}           # lurker pid -> true (this round)
+var _drag := {}               # lurker pid -> {"t", "cd"}
+var _splash_cd := {}
+var _lprev_b := {}
+var _last_perch := {}         # pid -> last high and dry position
+var swaps := {}               # pid -> swaps (match)
+var lurker_toasts := {}       # pid -> toasts caused as a lurker (match)
+var splashes := {}
+var splash_hits := {}
 var _bt := 0.0
 var _send_t := 0.0
 # match stats (awards + labs)
@@ -400,6 +418,8 @@ func setup_round(n: int) -> void:
 			_spawn_my_bots(3)
 		elif Net.lab == "lava_hang":
 			_spawn_my_bots(5)
+		elif Net.lab == "lava_touch":
+			_spawn_my_bots(3)
 		elif Net.lab.begins_with("lava_match"):
 			_spawn_my_bots(7)
 	if Net.lab.begins_with("lava_shot") and n == 1 and my_bots.is_empty():
@@ -414,6 +434,11 @@ func setup_round(n: int) -> void:
 	_clock = 0.0
 	lava_y = 0.0
 	_hang_reset()
+	last_hit.clear()
+	swap_used.clear()
+	_drag.clear()
+	_splash_cd.clear()
+	_last_perch.clear()
 	_bot_tgt.clear()
 	_bot_hold.clear()
 	for p in players():
@@ -437,6 +462,8 @@ func setup_round(n: int) -> void:
 
 
 func _reset_player(p) -> void:
+	if p.collision_layer == LURK_LAYER:
+		_unlurk(p)
 	p.eliminated = false
 	p.gravity_scale = 1.0
 
@@ -485,6 +512,8 @@ func server_tick(dt: float) -> void:
 	if Net.lab.begins_with("lava_match"):
 		game.inputs[1] = bot_input(1, _bt)
 	super.server_tick(dt)
+	if phase == "post":
+		_lurk_tick(dt)   # lurkers keep swimming while the result shows
 	_pieces_tick(dt)
 	_send_t -= dt
 	if _send_t <= 0.0:
@@ -539,6 +568,7 @@ func round_tick(dt: float) -> void:
 		_events_tick()
 	_fan_tick(dt)
 	_hang_tick(dt)
+	_lurk_tick(dt)
 	_touch_tick(dt)
 	if Net.lab == "lava_touch":
 		return
@@ -736,7 +766,7 @@ func _touch_tick(dt: float) -> void:
 	var live := _design_t() >= GRACE_END
 	for p in players():
 		var pid: int = p.peer_id
-		if toast.has(pid):
+		if toast.has(pid) or _lab_safe.has(pid):
 			continue
 		_immune[pid] = maxf(0.0, float(_immune.get(pid, 0.0)) - dt)
 		var feet: float = p.global_position.y - 0.85
@@ -800,31 +830,292 @@ func _toast(p, how := "toasted") -> void:
 	var pid: int = p.peer_id
 	if toast.has(pid):
 		return
+	var lh: Array = last_hit.get(pid, [0, -100.0])
+	var lurker_did := int(lh[0]) if _clock - float(lh[1]) < SWAP_WINDOW and toast.has(int(lh[0])) else 0
+	var swapped := _try_swap(p)
 	toast[pid] = true
 	fire.erase(pid)
 	if hang.has(pid):
 		_unhang(p, "toast")
-	_fell_now.append(pid)
+	if lurker_did != 0:
+		lurker_toasts[lurker_did] = lurker_toasts.get(lurker_did, 0) + 1
+	if swapped == 0:
+		_fell_now.append(pid)
 	_toasts_total += 1
 	if toast.size() == 1 and players().size() >= 3:
 		first_in[pid] = first_in.get(pid, 0) + 1
 	var by := ""
+	if lurker_did != 0:
+		by = " (dragged in by %s)" % pname_of(lurker_did)
 	var sh: Array = last_shove.get(pid, [0, -100.0])
-	if _clock - float(sh[1]) < 3.0 and int(sh[0]) != pid and int(sh[0]) != 0 and not toast.has(int(sh[0])):
+	if lurker_did == 0 and _clock - float(sh[1]) < 3.0 and int(sh[0]) != pid and int(sh[0]) != 0 and not toast.has(int(sh[0])):
 		pushed_in[int(sh[0])] = pushed_in.get(int(sh[0]), 0) + 1
 		by = " (thanks to %s)" % pname_of(int(sh[0]))
 	game.fx("poof", p.global_position, 1.2)
 	game.fx("steam", p.global_position, 1.0)
 	var left := alive_ids().size()
-	game.announce("%s is %s%s%s" % [pname_of(pid), how, by, ("  ·  %d dry" % left) if left > 1 else ""], left <= 2)
-	_to_bench(p)
+	if swapped == 0:
+		game.announce("%s is %s%s%s" % [pname_of(pid), how, by, ("  ·  %d dry" % left) if left > 1 else ""], left <= 2)
+	_to_lurker(p)
 	_send_state()
 
 
-## (M1) Out players watch from the bench outside. M3 turns them into lurkers.
+## Labs: park someone outside, out of the way.
 func _to_bench(p) -> void:
 	respawn(p, _rc() + Vector3(randf_range(-5.0, 5.0), 1.2, BENCH_Z))
+
+
+## Out players become LAVA LURKERS: they swim in the lava (chest under, head out), no gravity, and only
+## collide with furniture (their own physics layer), so swimming into a raft shoves it.
+func _to_lurker(p, at = null) -> void:
+	var pos: Vector3 = at if at != null else p.global_position
+	var lp := pos - _rc()
+	lp.x = clampf(lp.x, -HX + 0.5, HX - 0.5)
+	lp.z = clampf(lp.z, -HZ + 0.5, HZ - 0.5)
+	respawn(p, _rc() + Vector3(lp.x, lava_y - LURK_DEPTH, lp.z))
 	p.eliminated = true
+	p.gravity_scale = 0.0
+	p.collision_layer = LURK_LAYER
+	p.collision_mask = FURN_LAYER
+	p.set_meta("nograb", true)
+	if p.grab_target != null:
+		p._release()
+	_drag.erase(p.peer_id)
+
+
+## Back to a normal body (a swap, or the next round).
+func _unlurk(p) -> void:
+	p.gravity_scale = 1.0
+	p.collision_layer = 1
+	p.collision_mask = 3
+	p.remove_meta("nograb")
+	p.eliminated = false
+	p.grab_lock = false
+
+
+func _cd_scale() -> float:
+	return 1.5 if toast.size() > 2 * maxi(1, alive_ids().size()) else 1.0
+
+
+func _lurk_tick(dt: float) -> void:
+	for p in players():
+		var pid: int = p.peer_id
+		if not toast.has(pid):
+			_last_perch_tick(p)
+			continue
+		var inp: Dictionary = game.inputs.get(pid, {})
+		var m: Vector2 = inp.get("m", Vector2.ZERO)
+		var b: int = int(inp.get("b", 0))
+		var pressed := b & ~int(_lprev_b.get(pid, 0))
+		_lprev_b[pid] = b
+		p.grab_lock = true            # no normal grabbing from the lava...
+		p.slap_cd = maxf(p.slap_cd, 0.5)   # ...or slapping: {grab} drags, {slap} splashes
+		if p.grab_target != null:
+			p._release()
+		var pos: Vector3 = p.global_position
+		var lp := pos - _rc()
+		var want := Vector3(m.x, 0, m.y).limit_length(1.0) * LURK_SPEED
+		if absf(lp.x) > HX - 0.4:
+			want.x = -signf(lp.x) * 2.0
+		if absf(lp.z) > HZ - 0.4:
+			want.z = -signf(lp.z) * 2.0
+		var vy := (lava_y - LURK_DEPTH - pos.y) * 6.0
+		p.linear_velocity = Vector3(want.x, vy, want.z)
+		p.last_v = p.linear_velocity
+		var d: Dictionary = _drag.get(pid, {"t": 0.0, "cd": 0.0})
+		d.cd = maxf(0.0, float(d.cd) - dt)
+		if (b & 2) and float(d.cd) <= 0.0:
+			var pc = _drag_target(p)
+			if pc != null:
+				d.t = float(d.t) + dt
+				_drag_piece(p, pc)
+				if float(d.t) >= DRAG_T:
+					d.t = 0.0
+					d.cd = DRAG_CD * _cd_scale()
+		elif float(d.t) > 0.0:
+			d.t = 0.0
+			d.cd = DRAG_CD * 0.5 * _cd_scale()
+		_drag[pid] = d
+		_splash_cd[pid] = maxf(0.0, float(_splash_cd.get(pid, 0.0)) - dt)
+		if (pressed & 4) and float(_splash_cd[pid]) <= 0.0 and phase == "play":
+			var aim: Vector3 = inp.get("a", p.aim_flat)
+			lurker_splash(p, aim)
+
+
+## The floating piece right above a lurker (within reach of its hull), or null.
+func _drag_target(p):
+	var pos: Vector3 = p.global_position
+	var best = null
+	var bd := 1e9
+	for pc in pieces:
+		if pc.sink or not pc.wet or not is_instance_valid(pc.e) or pc.e.dead:
+			continue
+		var e = pc.e
+		var lp: Vector3 = e.global_transform.affine_inverse() * pos
+		var s: Vector3 = pc.s * 0.5 + Vector3.ONE * 0.6
+		if absf(lp.x) > s.x or absf(lp.z) > s.z or absf(lp.y) > s.y + 0.8:
+			continue
+		var d := Vector2(lp.x, lp.z).length()
+		if d < bd:
+			bd = d
+			best = pc
+	return best
+
+
+## Pull down on the corner of the piece nearest the lurker (and slow its drift). Everyone on it gets the blame.
+func _drag_piece(p, pc: Dictionary) -> void:
+	var e = pc.e
+	var lp: Vector3 = e.global_transform.affine_inverse() * p.global_position
+	var h: Vector3 = pc.s * 0.5
+	var corner := Vector3(clampf(lp.x, -h.x, h.x), -h.y, clampf(lp.z, -h.z, h.z))
+	var wp: Vector3 = e.global_transform * corner
+	e.apply_force(Vector3.DOWN * DRAG_F, wp - e.global_position)
+	var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+	e.apply_central_force(-hv * e.mass * 1.5)
+	for q in players():
+		if toast.has(q.peer_id):
+			continue
+		if q._ground() == e or q.global_position.distance_to(wp) < 1.5:
+			last_hit[q.peer_id] = [p.peer_id, _clock]
+
+
+## {slap} as a lurker: lob a blob of lava at the living player closest to where you aim. It shoves, it doesn't burn.
+func lurker_splash(p, aim: Vector3) -> void:
+	var pid: int = p.peer_id
+	_splash_cd[pid] = SPLASH_CD * _cd_scale()
+	var from: Vector3 = p.global_position + Vector3.UP * (LURK_DEPTH + 0.7)
+	var af: Vector3 = Vector3(aim.x, 0, aim.z).normalized() if Vector2(aim.x, aim.z).length() > 0.05 else p.aim_flat
+	var best = null
+	var bs := 1e9
+	for q in players():
+		if toast.has(q.peer_id):
+			continue
+		var to: Vector3 = q.global_position - from
+		var flat := Vector3(to.x, 0, to.z)
+		if flat.length() > 11.0 or flat.length() < 0.3:
+			continue
+		var ang := af.angle_to(flat.normalized())
+		if ang > deg_to_rad(65.0):
+			continue
+		var sc := ang * 3.0 + flat.length() * 0.1
+		if sc < bs:
+			bs = sc
+			best = q
+	var vel := af * 7.0 + Vector3.UP * 4.0
+	if best != null:
+		var to: Vector3 = best.global_position + Vector3.UP * 0.2 - from
+		var T := clampf(Vector3(to.x, 0, to.z).length() / 8.0, 0.35, 1.1)
+		vel = to / T + Vector3.UP * 0.5 * 9.8 * T
+	var blob = game.spawn("prop", from, {"name": "", "parts": [{"shape": "sphere", "radius": 0.2, "color": Color(1.0, 0.45, 0.08)}],
+		"mass": 3.0, "fragility": 0.0, "splat": true, "splat_fx": "fire", "life": 3.0, "nograb": true, "vel": vel, "bounce": 0.0})
+	blob.set_meta("lurker", pid)
+	blob.set_meta("last_toucher", pid)
+	splashes[pid] = splashes.get(pid, 0) + 1
+
+
+func on_splat(prop, body) -> void:
+	if not prop.has_meta("lurker") or body == null or not body.has_meta("is_player"):
+		return
+	if toast.has(body.peer_id):
+		return
+	var by: int = int(prop.get_meta("lurker"))
+	# a bit more shove than a pie: about 4 m/s toward the edge
+	var v: Vector3 = prop.last_v
+	body.apply_central_impulse(Vector3(v.x, 0, v.z).normalized() * 2.0 * body.mass)
+	last_hit[body.peer_id] = [by, _clock]
+	if hang.has(body.peer_id):
+		_unhang(body, "splash")
+	splash_hits[by] = splash_hits.get(by, 0) + 1
+
+
+## Where each living player last stood high and dry (a swapped-out lurker climbs out there).
+func _last_perch_tick(p) -> void:
+	var g = p._ground()
+	if g != null and p.global_position.y - 0.85 > lava_y + 0.15:
+		_last_perch[p.peer_id] = p.global_position
+
+
+## SWAP: the lurker whose drag or splash was the last thing to touch `victim` (within 3 s) climbs out at the
+## victim's last perch with their pants on fire, and the victim goes in. Once per lurker per round, not in the
+## last 10 s. Returns the lurker's pid (0 = no swap).
+func _try_swap(victim) -> int:
+	var vid: int = victim.peer_id
+	var lh: Array = last_hit.get(vid, [0, -100.0])
+	var by := int(lh[0])
+	if by == 0 or by == vid or _clock - float(lh[1]) > SWAP_WINDOW or not toast.has(by) or swap_used.has(by):
+		return 0
+	if _design_t() > LAVA_SECS - 10.0 and Net.lab != "lava_touch":
+		return 0
+	var L = game.players_by_peer.get(by)
+	if L == null or not is_instance_valid(L):
+		return 0
+	swap_used[by] = true
+	swaps[by] = swaps.get(by, 0) + 1
+	toast.erase(by)
+	_unlurk(L)
+	var at: Vector3 = _last_perch.get(vid, victim.global_position)
+	if at.y - 0.85 < lava_y + 0.1:
+		at = _dry_spot_near(at)
+	respawn(L, at + Vector3.UP * 0.1)
+	fire[by] = true
+	_immune[by] = IMMUNE
+	_touch[by] = 0.0
+	game.fx("fire", at, 1.0)
+	game.announce("%s PULLED %s IN AND CLIMBED OUT!" % [pname_of(by).to_upper(), pname_of(vid).to_upper()], true)
+	return by
+
+
+func _dry_spot_near(at: Vector3) -> Vector3:
+	var best := at
+	var bd := 1e9
+	for q in perches():
+		var tp: Vector3 = q.p
+		if tp.y < lava_y + 0.3:
+			continue
+		var d := Vector2(tp.x - at.x, tp.z - at.z).length() - tp.y * 0.5
+		if d < bd:
+			bd = d
+			best = tp + Vector3.UP * 0.9
+	return best
+
+
+## Lurker bots: swim under the most crowded raft and drag it; splash the nearest living player on cooldown.
+func _lurker_bot(p, pid: int, t: float) -> Dictionary:
+	var pos: Vector3 = p.global_position
+	var best = null
+	var bn := -1
+	for pc in pieces:
+		if pc.sink or not pc.wet or not is_instance_valid(pc.e) or pc.e.dead:
+			continue
+		var n := 0
+		for q in players():
+			if not toast.has(q.peer_id) and q._ground() == pc.e:
+				n += 1
+		var sc := n * 10 - int(pc.e.global_position.distance_to(pos))
+		if sc > bn:
+			bn = sc
+			best = pc
+	var to := Vector3.ZERO
+	if best != null:
+		to = best.e.global_position - pos
+		to.y = 0.0
+	var mv := to.normalized() if to.length() > 0.4 else Vector3(sin(t + pid), 0, cos(t * 0.7 + pid)) * 0.3
+	var b := 2 if to.length() < 1.2 and best != null else 0
+	var aim := mv
+	if float(_splash_cd.get(pid, 0.0)) <= 0.0 and _hash01(floor(t * 2.0) + pid) < 0.5:
+		var near = null
+		var nd := 9.0
+		for q in players():
+			if toast.has(q.peer_id):
+				continue
+			var d: float = q.global_position.distance_to(pos)
+			if d < nd:
+				nd = d
+				near = q
+		if near != null and fmod(t * 4.0 + pid, 2.0) < 1.0:
+			aim = (near.global_position - pos).normalized()
+			b |= 4
+	return {"m": Vector2(mv.x, mv.z), "a": aim if aim.length() > 0.01 else Vector3.FORWARD, "b": b}
 
 
 func _bounds_tick() -> void:
@@ -837,6 +1128,7 @@ func _bounds_tick() -> void:
 			continue
 		if pos.y > CEIL + 0.6:
 			_wall_bad += 1
+			respawn(p, _dry_spot_near(pos))   # never stand on the roof
 		if absf(lp.x) > HX + 0.4 or absf(lp.z) > HZ + 0.4 or pos.y < -1.0:
 			_toast(p, "out of the house")
 
@@ -850,14 +1142,16 @@ func timeout_winners() -> Array:
 func on_player_fell(p) -> void:
 	if phase == "play" and not toast.has(p.peer_id):
 		_toast(p, "lost")
+	elif toast.has(p.peer_id):
+		_to_lurker(p, _rc())
 	else:
-		_to_bench(p)
+		respawn(p, round_spawn(p.peer_id, randi() % 6) + Vector3.UP * 0.5)
 
 
 func on_player_spawned(p) -> void:
 	if round_n > 0 and phase == "play":
-		toast[p.peer_id] = true   # joined mid-round: out until the next one
-		_to_bench(p)
+		toast[p.peer_id] = true   # joined mid-round: lurk until the next one
+		_to_lurker(p, _rc())
 
 
 func on_slap(a, b) -> void:
@@ -1104,7 +1398,7 @@ func round_lines() -> Array:
 func prompt_for(player) -> String:
 	var pid: int = player.peer_id
 	if pid in _cl.get("o", []):
-		return "=Toasted! Back in the next room."
+		return "=LURKING:  {grab} drag furniture under   {slap} lava splash   ·   swap %s" % ("used" if pid in _cl.get("sw", []) else "ready: pull someone in and climb out")
 	var r := int(_cl.get("r", 0))
 	var hh: Dictionary = _cl.get("h", {})
 	for i in hh:
@@ -1129,6 +1423,12 @@ func prompt_for(player) -> String:
 
 func extra_results() -> Array:
 	var lines: Array = []
+	var deep := {}
+	for pid in swaps:
+		deep[pid] = deep.get(pid, 0) + swaps[pid] * 2
+	for pid in lurker_toasts:
+		deep[pid] = deep.get(pid, 0) + lurker_toasts[pid]
+	award(lines, deep, "Lurker of the deep: %s (%d points of dragging people in)")
 	award(lines, pushed_in, "Pushed a friend in: %s (%d toasts)", "shame")
 	award(lines, first_in, "First one in: %s (%d times)", "shame")
 	award(lines, hotfoots, "Pants on fire: %s (%d hot-foots)", "shame")
@@ -1150,6 +1450,7 @@ func _send_state() -> void:
 			lo.append(pid)
 	d["h"] = hh
 	d["lo"] = lo
+	d["sw"] = swap_used.keys()
 	_fx_all("_c_state", [d])
 
 
@@ -1184,6 +1485,7 @@ func _process(dt: float) -> void:
 	_fan_vis_tick(dt)
 	_ropes_tick(r)
 	_pants_tick()
+	_eyes_tick()
 	_bubbles_tick(dt, r)
 
 
@@ -1281,6 +1583,40 @@ func _pants_tick() -> void:
 		_pants[pid] = f
 
 
+var _eyes := {}   # pid -> Node3D (two glowing dots on a lurker's face)
+
+
+func _eyes_tick() -> void:
+	var on: Array = _cl.get("o", [])
+	for pid in _eyes.keys():
+		var p = game.players_by_peer.get(pid)
+		if not on.has(pid) or p == null or not is_instance_valid(p) or not is_instance_valid(_eyes[pid]):
+			if is_instance_valid(_eyes[pid]):
+				_eyes[pid].queue_free()
+			_eyes.erase(pid)
+	for pid in on:
+		if _eyes.has(pid):
+			continue
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p):
+			continue
+		var n := Node3D.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.85, 0.2)
+		for x in [-0.12, 0.12]:
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.06
+			sm.height = 0.12
+			mi.mesh = sm
+			mi.material_override = m
+			mi.position = Vector3(x, 0.62, -0.34)
+			n.add_child(mi)
+		p.add_child(n)
+		_eyes[pid] = n
+
+
 func _bubbles_tick(dt: float, r: int) -> void:
 	if _cl_y <= 0.005:
 		return
@@ -1293,6 +1629,10 @@ func _bubbles_tick(dt: float, r: int) -> void:
 
 
 func _exit_tree() -> void:
+	for pid in _eyes:
+		if is_instance_valid(_eyes[pid]):
+			_eyes[pid].queue_free()
+	_eyes.clear()
 	for pid in _pants:
 		if is_instance_valid(_pants[pid]):
 			_pants[pid].queue_free()
@@ -1312,6 +1652,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
 		return {}
+	if phase == "play" and toast.has(pid):
+		return _lurker_bot(p, pid, t)
 	if phase not in ["play", "countdown"] or toast.has(pid):
 		return {"m": Vector2(sin(t * 0.5 + pid), cos(t * 0.4 + pid)) * 0.2 if phase != "play" else Vector2.ZERO, "b": 0}
 	var pos: Vector3 = p.global_position
@@ -1574,23 +1916,85 @@ func _lab_float_tick() -> void:
 		lab_report()
 
 
-## lava_touch: the host stands in live lava: hot-foot (pop + pants on fire), then the second touch toasts.
+## lava_touch: the host stands in live lava: hot-foot (pop + pants on fire), then the second touch toasts and
+## the host becomes a lurker. Then bot L (a lurker) splashes V (pants on fire) just before V's toast: they
+## swap. L lands in the lava again; L's splash on W before W's toast does not swap (once per lurker).
+var _lab_safe := {}
+
+
 func _lab_touch_tick(_dt: float) -> void:
 	var host = game.players_by_peer.get(1)
-	if host == null:
+	if host == null or my_bots.size() < 3:
 		return
+	var L = game.players_by_peer.get(my_bots[0])
+	var V = game.players_by_peer.get(my_bots[1])
+	var W = game.players_by_peer.get(my_bots[2])
 	if not lab_m.has("_placed"):
 		lab_m["_placed"] = true
 		respawn(host, _rc() + Vector3(0, 1.0, 0))
+		for q in [L, V, W]:
+			_to_bench(q)
+			_lab_safe[q.peer_id] = true
 	lava_y = START_Y
 	_clock = maxf(_clock, GRACE_END + 0.01)
+	var t := _clock
 	if fire.has(1) and not lab_m.has("hot_t"):
-		lab_m["hot_t"] = _clock
+		lab_m["hot_t"] = t
 		lab_m["pop_vy"] = host.linear_velocity.y
 	if toast.has(1) and not lab_m.has("toast_t"):
-		lab_m["toast_t"] = _clock
-		lab_m["gap_s"] = _clock - float(lab_m.get("hot_t", _clock))
-	if lab_m.has("toast_t") and _clock > float(lab_m.toast_t) + 0.5:
+		lab_m["toast_t"] = t
+		lab_m["gap_s"] = t - float(lab_m.get("hot_t", t))
+		lab_m["out_after"] = not alive_ids().has(1)
+	if not lab_m.has("toast_t"):
+		if t > 30.0:
+			lab_m["FAIL"] = "no toast"
+			lab_report()
+		return
+	var t0 := float(lab_m.toast_t)
+	if t > t0 + 0.6 and not lab_m.has("lurker_ok"):
+		lab_m["lurker_y"] = host.global_position.y - (lava_y - LURK_DEPTH)
+		lab_m["lurker_ok"] = host.gravity_scale == 0.0 and host.collision_layer == LURK_LAYER and absf(float(lab_m.lurker_y)) < 0.2
+	var iL := {"m": Vector2.ZERO, "b": 0}
+	# B: L splashes V, V is toasted, they swap
+	if t > t0 + 1.0 and not lab_m.has("_b"):
+		lab_m["_b"] = t
+		_lab_safe.erase(L.peer_id)
+		_lab_safe.erase(V.peer_id)
+		_toast(L, "lab")
+		_to_lurker(L, _rc() + Vector3(-3.0, 0, 0))
+		respawn(V, _rc() + Vector3(0, 1.0, 0))
+		fire[V.peer_id] = true
+		_immune[V.peer_id] = 1.3
+	if lab_m.has("_b") and not lab_m.has("swap_ok"):
+		var tb := float(lab_m["_b"])
+		if t > tb + 0.25 and t < tb + 0.35:
+			iL = {"m": Vector2.ZERO, "a": (V.global_position - L.global_position).normalized(), "b": 4}
+		if toast.has(V.peer_id):
+			lab_m["swap_ok"] = not toast.has(L.peer_id) and fire.has(L.peer_id)
+			lab_m["_c_wait"] = t
+		elif t > tb + 5.0:
+			lab_m["swap_ok"] = false
+	# C: L (pants on fire, standing in lava) goes back in; then L splashes W: no second swap
+	if lab_m.has("_c_wait") and not toast.has(L.peer_id) and t > float(lab_m["_c_wait"]) + 0.5:
+		_toast(L, "lab")   # (it climbed out onto a dry perch: put it back in for part C)
+	if lab_m.has("_c_wait") and toast.has(L.peer_id) and not lab_m.has("_c"):
+		lab_m["_c"] = t
+		_lab_safe.erase(W.peer_id)
+		_to_lurker(L, _rc() + Vector3(-3.0, 0, 2.0))
+		respawn(W, _rc() + Vector3(0, 1.0, 2.0))
+		fire[W.peer_id] = true
+		_immune[W.peer_id] = 3.8
+	if lab_m.has("_c") and not lab_m.has("once_ok"):
+		var tc := float(lab_m["_c"])
+		if t > tc + 2.75 and t < tc + 2.85:   # (the splash cooldown, x1.5 with this many lurkers, is still running from part B)
+			iL = {"m": Vector2.ZERO, "a": (W.global_position - L.global_position).normalized(), "b": 4}
+		if toast.has(W.peer_id):
+			lab_m["once_ok"] = toast.has(L.peer_id) and int(swaps.get(L.peer_id, 0)) == 1
+			lab_m["w_hit_by_L"] = int(last_hit.get(W.peer_id, [0])[0]) == L.peer_id
+	game.inputs[L.peer_id] = iL
+	for q in [V, W]:
+		game.inputs[q.peer_id] = {"m": Vector2.ZERO, "b": 0}
+	if lab_m.has("once_ok") or t > t0 + 20.0:
 		var fails: Array = []
 		if not lab_m.has("hot_t"):
 			fails.append("no hot-foot")
@@ -1598,14 +2002,18 @@ func _lab_touch_tick(_dt: float) -> void:
 			fails.append("the hot-foot didn't pop you up")
 		if float(lab_m.get("gap_s", 0.0)) < IMMUNE - 0.05:
 			fails.append("toasted before the hot-foot immunity ran out")
-		lab_m["out_after"] = alive_ids().is_empty()
-		if not lab_m.out_after:
+		if not lab_m.get("out_after", false):
 			fails.append("toasted but still counted as dry")
+		if not lab_m.get("lurker_ok", false):
+			fails.append("a toasted player isn't swimming in the lava as a lurker")
+		if not lab_m.get("swap_ok", false):
+			fails.append("a lurker splash right before a toast didn't swap them")
+		if not lab_m.get("once_ok", false):
+			fails.append("a lurker swapped twice (or the second victim wasn't toasted)")
+		if not lab_m.get("w_hit_by_L", false):
+			fails.append("the second splash didn't hit")
 		if not fails.is_empty():
 			lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
-		lab_report()
-	elif _clock > 30.0:
-		lab_m["FAIL"] = "timeout"
 		lab_report()
 
 
