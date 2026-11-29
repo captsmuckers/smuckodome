@@ -48,6 +48,7 @@ var _send_t := 0.0
 var _flow_t := 0.0
 var _deaths := PackedByteArray()
 var _ndeaths := 0
+var dance_t := 0.0             # SERVER: the radio secret (everyone spins in place)
 var last_packet := 0           # bytes (for the scale lab)
 var packets := 0
 
@@ -94,10 +95,16 @@ func tick(dt: float) -> void:
 		lures[i][2] -= dt
 		if lures[i][2] <= 0.0:
 			lures.remove_at(i)
+	dance_t = maxf(0.0, dance_t - dt)
 	var ids := z.keys()
 	for id in ids:
 		if z.has(id):
-			_step(z[id], dt)
+			var d: Dictionary = z[id]
+			if dance_t > 0.0 and d.st in [S_WALK, S_CRAWL, S_ATTACK, S_EAT]:
+				d.yaw = float(d.yaw) + dt * 5.0
+				d.st = S_WALK
+				continue
+			_step(d, dt)
 	_separate(dt)
 	_send_t -= dt
 	if _send_t <= 0.0:
@@ -187,7 +194,7 @@ func _step(d: Dictionary, dt: float) -> void:
 			if d.t >= (0.5 if d.k != CEO else 0.9):
 				mode.crowd_attack(d)
 				d.st = S_CRAWL if (d.k == ITGUY and not d.chair) else S_WALK
-				d.cd = 1.1
+				d.cd = 1.4
 				d.t = 0.0
 		S_GRAB:
 			if not mode.crowd_grab_tick(d, dt):
@@ -478,6 +485,7 @@ func clear_all() -> void:
 
 # ================================================================== client
 
+static var _headless: bool = DisplayServer.get_name() == "headless"
 var _v := {}            # id -> visual {"n": Node3D, "ap": AnimationPlayer, "p0", "p1", "t0", "k", "st", "hp", ...}
 var _ragdolls := 0
 static var _tint: StandardMaterial3D = null
@@ -486,8 +494,8 @@ static var _eye_mat: StandardMaterial3D = null
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_crowd(buf: PackedByteArray) -> void:
-	if Net.dedicated or buf.size() < 4:
-		return
+	if Net.dedicated or buf.size() < 4 or _headless:
+		return   # (headless hosts, e.g. the labs, draw nothing)
 	var now := Time.get_ticks_msec() * 0.001
 	var n := buf.decode_u16(0)
 	var seen := {}
