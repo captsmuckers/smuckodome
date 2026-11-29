@@ -131,21 +131,38 @@ and up) get a single casino-wide line, at most one every 10 s.
   never bet real chips.
 
 ### 3.1 Slots ("ONE-ARMED BANDITS")
-- **The look:** a row of 8 chunky toy slot machines along the west wall, each a different candy colour, with a big ball-topped
-  lever arm on the side and a blinking light on top. The reel symbols are local in-jokes: **gnome, flamingo, pie, Biscuit,
-  Grandma's dentures, lucky horseshoe, and the GOLDEN TOILET** (a nod to Neighbor Siege).
-- **Play:** {use} sits you on the stool. {grab} changes your bet (10 / 25 / 50 / 100). {slap} **yanks the lever**: the arm swings,
-  the reels spin and stop one by one with a clunk. The result is server RNG; the reels are just the animation for it.
-- **The maths:** a fixed paytable with a return of about 96%. Any 2 Biscuits pay 2x; 3 of a kind pays 5x to 50x; 3 golden
-  toilets pays the **progressive jackpot**. The jackpot starts at 5,000, and 3% of every slot bet goes into it. It's
-  shown on a big counter above the row.
+*Rebuilt 2026-11-28 after the playtest ("they don't feel fun or intuitive"). This is what's built.*
+- **The look:** a row of 8 candy-coloured cabinets on the west wall. Each has three big picture reels behind a window
+  (one red payline across the middle row), a ring of chasing bulbs round the reels and the paytable, a ball-topped
+  lever on the right, a SPIN button on the ledge, BET / WIN read-outs, and a beacon on top. A mat on the floor in front
+  says "stand here".
+- **Symbols (pictures, no words):** HOT DOG, DONUT, PIE, BURGER, CAKE (Kenney food models) and the GOLDEN TOILET, each on
+  its own coloured strip so they read at a glance.
+- **Play:** walk onto the mat, the prompt says `{use} PLAY SLOTS (bet 25)`. {use} steps you up to the machine (you're
+  held on the mat and the camera frames the machine) and spins. Then `{use} SPIN · {grab} bet 50 · {jump} leave`:
+  {use} or {slap} (the lever) spins again, {grab} cycles the bet 10 / 25 / 50 / 100, and {jump} or pushing the stick
+  walks you off and gives the camera back. A slap from someone else knocks you off the machine.
+- **A spin:** the lever yanks, the reels spin with motion blur and land left to right at 0.7 / 1.1 / 1.5 s with a
+  clunk each. If reels 1 and 2 show a pair worth 10x or more, reel 3 crawls, ticking, and lands at 2.3 s (the tease).
+- **The paytable** sits on the machine, in chips at your current bet: 3 golden toilets = the jackpot share, 3 cakes 30x,
+  3 burgers 15x, 3 hot dogs 10x, 3 pies 8x, 3 donuts 5x, any 2 hot dogs 4x, any hot dog 2x.
+- **Wins are loud:** the payline lights, the winning symbols bounce, the bulbs flash, `+50` pops up over the machine and
+  coins fly out. 5x+ = `WIN!` and a coin burst; 15x+ = `BIG WIN!`, a coin fountain, a fanfare, the beacon spins a beam
+  round the room and a callout to the room; the jackpot = all of that, bigger. A miss with the third symbol just above or
+  below the line says `SO CLOSE!` (sad trombone for cakes and toilets).
+- **The maths:** real 20-stop strips per reel (reel 3 is stocked differently: few cakes, more burgers, so cake pairs tease
+  often). 90.6% from the paytable (exact), plus the jackpot (3% of every bet, plus seed top-ups) ~= 94.6% back, a win on
+  31% of spins (mostly a 2x hot dog). `--lab=casino_slots` checks it over 400k spins and plays 12 real spins.
+- **The progressive jackpot:** starts at 5,000, 3% of every slot bet goes in, shown on the wall above the row. 3 golden
+  toilets (1 in 8,000) pay **bet/100 of the pot** (bet 100 wins all of it; the paytable shows your share).
+- **Network:** the server picks the stops and sends one ~44-byte event per spin; clients animate and work out the win
+  themselves from the same pure functions.
 - **Physical comedy:**
-  - **The jackpot sprays.** It pays 80% straight to the winner, and the other 20% bursts out of the machine as real chip props
-    rolling across the floor. **Anyone can pick those up**: carry them to the cashier window (or just touch them) to bank
-    them. Watching 6 friends dive for your jackpot is the point.
-  - **Kicking the machine.** {slap} on someone else's machine while their reels are spinning re-rolls one reel that hasn't
-    stopped yet. It's neutral on average, but it's a perfect way to start an argument. The machine shows "BUMPED BY ALEX" for 3 s.
-  - **Drunk players** sometimes miss the lever and slap the stool next to them.
+  - **The jackpot sprays.** 80% goes straight to the winner, the other 20% sprays across the floor as chips anyone can
+    walk over to bank.
+  - **Kicking the machine.** {slap} next to someone else's machine while it spins re-rolls a reel that hasn't landed
+    (neutral on average, great for arguments). The machine shakes and shows "BUMPED BY ALEX".
+  - **Drunk players** sometimes miss the button.
 
 ### 3.2 Roulette ("THE BIG WHEEL OF MAYBE")
 - **The look:** in the middle of the room, a **giant 4 m wheel** on a raised platform, so everyone can watch it from anywhere,
@@ -407,7 +424,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots: `{use} sit` → `{slap} pull the lever · {grab} bet 25 · {use} stand up`
+  - Slots: `{use} PLAY SLOTS (bet 25)` → `{use} SPIN (bet 25) · {grab} bet 50 · {jump} leave`
   - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
   - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
   - Big Spin: `{use} bet 25 on 5x` / `grab the handle, hold {slap} to spin it`

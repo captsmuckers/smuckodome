@@ -353,13 +353,8 @@ static func _bar(m: Node3D) -> void:
 
 static func _slots(m: Node3D) -> void:
 	var c := C
-	var cols := [Color(1.0, 0.45, 0.55), Color(0.45, 0.75, 1.0), Color(1.0, 0.8, 0.3), Color(0.55, 0.9, 0.5),
-		Color(0.85, 0.55, 1.0), Color(1.0, 0.6, 0.3), Color(0.4, 0.9, 0.85), Color(1.0, 0.5, 0.85)]
-	for i in SLOT_N:
-		var p := slot_pos(i)
-		var col: Color = cols[i]
-		Build.collider(m, Vector3(0.8, 2.1, 1.05), p + Vector3(0, 1.05, 0))
-		visual(m, "slot_machine", Transform3D(Basis(), p), slot_look.bind(col))
+	for i in SLOT_N:   # (the machines themselves are drawn by slots.gd: reels, lever and lights move)
+		Build.collider(m, Vector3(0.8, 2.1, 1.05), slot_pos(i) + Vector3(0, 1.05, 0))
 	# Jackpot counter above the row
 	Build.box(m, Vector3(0.15, 0.7, 6.0), c + Vector3(-HALF.x + 0.08, 2.75, 0), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
 	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, 0), 48, Color(1, 0.4, 0.3), 90.0)
