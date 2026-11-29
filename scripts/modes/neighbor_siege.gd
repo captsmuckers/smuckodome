@@ -1,14 +1,20 @@
 extends "res://scripts/modes/mode.gd"
-## Teams. Two back yards, one tall fence, THREE garden gnomes each (front, middle, back).
-## BUILD (20 s): carry fort pieces to one of your gnomes and press Use (or just drop them there): each one
-##   snaps into the next free slot of a little hut round the gnome (roof first, then walls). Snapped pieces
-##   stay put until a shot knocks them loose; grabbing one pulls it off again.
+## Teams. Two back yards, one tall fence, ONE brick TOWER each with 100 HP. Destroy theirs to win.
+## BUILD (20 s): carry fort pieces to your tower and press Use (or just drop them there): each one snaps into
+##   the next free slot of a hut round the tower (roofs first, then walls). Snapped pieces stay put until a
+##   shot knocks them loose; grabbing one pulls it off again.
 ## SIEGE: one GUNNER per catapult. Use at the gunner post, then the stick slides the landing ring anywhere in
 ##   their yard and Jump fires. The bucket reloads itself from your junk pile (junk that lands in your yard
-##   becomes yours). Teammates load special ammo (Use while holding it by the bucket) or climb in: AIR MAIL.
-## ALLOWANCE: team money from time, hits and catches. Shop pads sell one shot each, dropped straight into
-##   your bucket: watermelon, bowling ball, wind-up robot, THE TOILET.
-## Knock all 3 of their gnomes, or more than they knock by the bell.
+##   becomes yours). Teammates load special ammo (Use while holding it by the bucket). People can't be fired.
+## DAMAGE: anything of theirs that hits your tower at speed takes mass x speed x DMG_K HP off it (a cinder
+##   block ~11, a recliner ~22, a flamingo the minimum 2). Hut pieces in the way soak the hit instead.
+## NO CROSSING: a player-only wall stands over the fence, and anyone who ends up in the other yard anyway is
+##   sent straight home (so nobody can knock their tower about by hand).
+## ALLOWANCE: team money from time, deliveries, damage, catches. SHOP pads sell one shot each, dropped
+##   straight into your bucket (watermelon, bowling ball, wind-up robot, THE TOILET); UPGRADE pads sell
+##   team upgrades (brick patch, quick reload, spiked junk). BRACE: Use at your own tower with empty hands
+##   restores every hut piece (team cooldown).
+## Tower at 0 HP loses on the spot; at the bell the tower with more HP left wins.
 
 const BUILD_TIME := 20.0
 const ROUND_TIME := 240.0
@@ -21,16 +27,29 @@ const FIRE_R := -28.0
 const LAUNCH_ANGLE := 55.0
 const RELOAD := 4.0
 const FENCE_H := 2.0
-const BARRIER_H := 4.0
+const BARRIER_H := 14.0     # player-only wall over the fence: nobody walks, jumps or gets flung over
+const HOME_X := 0.35       # a player whose centre is this far into the other yard is sent home
 const TARGET_Y := 1.3
 const AIM_SPEED := 10.0    # m/s the landing ring slides at full stick
 const TURN_SPEED := 90.0   # deg/s the turntable follows it (a sudden jump would swat the bucket)
 const AIM_NEAR := 2.5      # ring limits in their yard: distance from the fence...
 const AIM_FAR := 19.5
 const AIM_SIDE := 10.5     # ...and to either side
-# Gnomes in yard coordinates: x = distance from the fence, z.
-const GNOMES := [Vector2(8.0, -6.0), Vector2(13.0, 6.0), Vector2(17.5, -2.0)]
-const GNOME_NAMES := ["FRONT", "MIDDLE", "BACK"]
+# The tower, in yard coordinates (x = distance from the fence, z). Off to one side, so the gunner has to aim.
+const TOWER := Vector2(15.5, -2.5)
+const TOWER_W := 1.3       # footprint (square)
+const TOWER_H := 2.2       # just under the hut roof
+const TOWER_HP := 100.0
+const DMG_K := 0.05        # tower damage per kg*m/s of impact
+const MIN_HIT_V := 4.0     # slower than this is a bump, not a hit
+const MIN_DMG := 2.0       # however light the junk, a real hit chips it
+const MAX_DMG := 30.0
+const ROBOT_DMG := 1.0     # per wind-up robot bonk (one every 0.8 s while it's at the tower)
+const TOILET_DMG := 12.0   # the toilet's splash on top of its own hit, when it lands within 4 m
+const HUT_BLEED := 0.25    # a shot that hits a hut piece still does this share of its damage to the tower
+const PAY_PER_HP := 0.3    # allowance per HP dealt...
+const PITY_PER_HP := 0.1   # ...and for the team taking it
+const BRACE_CD := 40.0     # the BRACE ability, per team
 const SEAT_SPOT := Vector2(-0.3, 3.3)   # the gunner post, relative to the pivot (x toward the enemy)
 const INCOME := 0.75       # $ per second per team during the siege
 const BUILD_INCOME := 0.25
@@ -38,42 +57,53 @@ const DELIVERY := 1.0      # each launched thing that lands in their yard pays t
 const AMMO_CAP := 10       # junk per team before the pile stops refilling
 const JUNK_EVERY := 6.0
 const LOAD_R := 6.0        # the bucket reloads itself from junk this close
-const SNAP_R := 2.6        # how close to a gnome a fort piece snaps on
-const ROOF_Y := 2.32       # underside of the hut roof (a gnome's hat tops out at ~2.15)
+const SNAP_R := 2.8        # how close to your tower a fort piece snaps on
+const ROOF_Y := 2.32       # underside of the hut roof (the tower tops out at 2.2)
 const WALL_Y := 1.55
-# Fort slots round each gnome, in fill order: [kind, x toward the enemy, z].
-# Shots aimed at a gnome cross roof height ~0.7 m in front of it, so the first roof sits forward of it.
-const SLOTS := [["roof", 0.5, 0.0], ["front", 1.2, 0.0], ["roof", -0.45, 0.0], ["side", 0.0, -1.2], ["side", 0.0, 1.2], ["back", -1.2, 0.0]]
+# Fort slots round the tower, in fill order: [kind, x toward the enemy, z].
+# Shots aimed at the tower cross roof height ~0.7 m in front of its middle, so the first roof sits forward;
+# the porch roof and the outer wall catch the short ones.
+const SLOTS := [["roof", 0.5, 0.0], ["front", 1.2, 0.0], ["roof", -0.45, 0.0], ["roof", 1.45, 0.0], ["side", 0.0, -1.2],
+	["side", 0.0, 1.2], ["front", 2.3, 0.0], ["back", -1.2, 0.0]]
 # The allowance shop: one shot each, dropped straight into your bucket.
 const SHOP := [
 	{"id": "melon", "name": "WATERMELON", "cost": 10, "what": "splat! knocks people over", "at": Vector2(10.0, -10.2), "color": Color(0.35, 0.85, 0.35)},
 	{"id": "bowling", "name": "BOWLING BALL", "cost": 20, "what": "smashes fort pieces", "at": Vector2(12.6, -10.2), "color": Color(0.6, 0.5, 1.0)},
-	{"id": "robot", "name": "WIND-UP ROBOT", "cost": 25, "what": "walks to a gnome, shoves it", "at": Vector2(15.2, -10.2), "color": Color(0.8, 0.85, 0.95)},
-	{"id": "toilet", "name": "THE TOILET", "cost": 50, "what": "flattens a whole fort", "at": Vector2(17.8, -10.2), "color": Color(1.0, 0.85, 0.2)},
+	{"id": "robot", "name": "WIND-UP ROBOT", "cost": 25, "what": "walks to their tower, chips it", "at": Vector2(15.2, -10.2), "color": Color(0.8, 0.85, 0.95)},
+	{"id": "toilet", "name": "THE TOILET", "cost": 50, "what": "flattens a fort, +12 splash", "at": Vector2(17.8, -10.2), "color": Color(1.0, 0.85, 0.2)},
 ]
+# Team upgrades: bought once, they last the whole round. The patch: up to PATCH_MAX times, dearer each time.
+const UPGRADES := [
+	{"id": "patch", "name": "BRICK PATCH", "cost": 15, "what": "+15 HP (3 max, +$10 each)", "at": Vector2(10.0, 10.2), "color": Color(0.85, 0.45, 0.35)},
+	{"id": "reload", "name": "QUICK RELOAD", "cost": 30, "what": "reload 4 s -> 2.5 s", "at": Vector2(12.6, 10.2), "color": Color(0.4, 0.85, 0.9)},
+	{"id": "spiked", "name": "SPIKED JUNK", "cost": 35, "what": "+50% tower damage", "at": Vector2(15.2, 10.2), "color": Color(0.95, 0.55, 0.2)},
+]
+const PATCH_HP := 15.0
+const PATCH_MAX := 3
+const PATCH_STEP := 10     # each patch costs this much more than the last
+const QUICK_RELOAD := 2.5
+const SPIKED_MUL := 1.5
 
 var cats: Array = []       # per team: {arm, base, r, swing, cd, aim, dist, tgt, gunner, yaw_prev, load_t}
-var gnomes: Array = [[], []]
-var down: Array = [[false, false, false], [false, false, false]]
-var slots: Array = []      # [team][gnome][slot] -> snapped piece or null
-var points := [0, 0]
+var hp := [TOWER_HP, TOWER_HP]
+var slots: Array = []      # [team][slot] -> snapped piece or null
+var owned := [{}, {}]      # per team: upgrade id -> true
+var brace_cd := [0.0, 0.0]
+var _tower_col := [null, null]   # the tower's collider (switched off when it falls)
+var _vmem := {}            # eid -> velocity last tick, for things near a tower (the hit speed)
 var money := [0.0, 0.0]
 var _build_t := BUILD_TIME
 var _clock := 0.0
 var _prev_b := {}
 var _raw := {}             # peer -> {m, b} read before the gunner's input was pinned
-var _held_prev := {}       # peer -> what they held last tick (dropping a fort piece by a gnome snaps it)
-var _gnome_touch: Array = []    # per team, per gnome: [peer, time]
-var _last_shot := [{}, {}]      # per team: {"t", "by"}
+var _held_prev := {}       # peer -> what they held last tick (dropping a fort piece by the tower snaps it)
 var _junk_t := [3.0, 3.0]
 var _winner := -1
 var _flying: Array = []    # [body, launch time, team]
 var _shot_id := 0
 # awards
-var gnome_kills := {}
-var hand_delivered := {}
-var own_goals := {}
-var air_miles := {}
+var damage := {}           # peer -> tower HP dealt
+var braces := {}
 var snaps := {}
 var wrecks := {}
 var rips := {}
@@ -81,14 +111,15 @@ var shots := {}
 var catches := {}
 var blocks := {}
 var spenders := {}
-var robot_kills := [0, 0]
+var robot_dmg := [0.0, 0.0]
+var sent_home := {}
 
 
 func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -30.0
 	title = "NEIGHBOR SIEGE"
-	blurb = "BUILD: carry boxes, doors and planks to your gnomes; interact snaps them into a hut.\nSIEGE: interact at the GUNNER post, slide the ring onto their gnome, jump to FIRE."
+	blurb = "BUILD: carry boxes, doors and planks to your tower; interact snaps them into a hut.\nSIEGE: interact at the GUNNER post, slide the ring onto their tower, jump to FIRE."
 	time_left = ROUND_TIME
 	kill_y = -6.0
 	allow_tape = true   # so Use-while-holding reaches on_use_held (snapping and loading; no free taping)
@@ -116,8 +147,20 @@ func _base_yaw(t: int) -> float:
 	return 0.0 if t == 0 else PI
 
 
-func _gnome_home(t: int, i: int) -> Vector3:
-	return _yard(t, GNOMES[i], 1.0)
+## The tower's footprint centre on the ground.
+func _tower_pos(t: int) -> Vector3:
+	return _yard(t, TOWER)
+
+
+func _upg_pos(t: int, i: int) -> Vector3:
+	return _yard(t, UPGRADES[i]["at"])
+
+
+func _upg_at(pos: Vector3, t: int) -> int:
+	for i in UPGRADES.size():
+		if _near2(pos, _upg_pos(t, i), 1.0):
+			return i
+	return -1
 
 
 func _seat_pos(t: int) -> Vector3:
@@ -173,9 +216,9 @@ func _near2(a: Vector3, b: Vector3, r: float) -> bool:
 
 
 ## A fort slot's centre (roof slots: the underside; the piece sits on it).
-func _slot_pos(t: int, gi: int, k: int) -> Vector3:
+func _slot_pos(t: int, k: int) -> Vector3:
 	var s: Array = SLOTS[k]
-	var g := _gnome_home(t, gi)
+	var g := _tower_pos(t)
 	return Vector3(g.x + _f(t) * float(s[1]), ROOF_Y if s[0] == "roof" else WALL_Y, g.z + float(s[2]))
 
 
@@ -225,15 +268,40 @@ func build_static() -> void:
 		Build.box(self, Vector3(0.08, 0.5, 0.08), cp + Vector3(0, 1.15, -0.45), WHITE, Vector3.ZERO, false)
 		Build.box(self, Vector3(1.4, 0.02, 1.4), cp + Vector3(0, 0.01, 0), col.darkened(0.45), Vector3.ZERO, false)
 		Build.hint(self, "GUNNER", cp + Vector3(0, 1.9, -0.6), 32, gold, 16.0)
-		# Gnome birdbaths, each with four corner posts the hut pieces snap to.
-		for i in 3:
-			var gh := _gnome_home(t, i)
-			Build.cyl(self, 0.18, 0.9, Vector3(gh.x, 0.45, gh.z), WHITE)
-			Build.cyl(self, 0.6, 0.12, Vector3(gh.x, 0.94, gh.z), WHITE)
-			Build.box(self, Vector3(3.2, 0.02, 3.2), Vector3(gh.x, 0.01, gh.z), col.darkened(0.3), Vector3.ZERO, false)
-			for cx in [-1.25, 1.25]:
-				for cz in [-1.25, 1.25]:
-					Build.box(self, Vector3(0.09, ROOF_Y, 0.09), Vector3(gh.x + cx, ROOF_Y * 0.5, gh.z + cz), WOOD.lightened(0.2), Vector3.ZERO, false)
+		# The tower: brick, a team band, battlements, a door, a flag over the hut roof. Posts carry the hut.
+		var tp := _tower_pos(t)
+		var tv := Node3D.new()
+		add_child(tv)
+		_tower_vis[t] = tv
+		_tower_col[t] = Build.box(tv, Vector3(TOWER_W, TOWER_H, TOWER_W), tp + Vector3(0, TOWER_H * 0.5, 0), BRICK)
+		Build.box(tv, Vector3(TOWER_W + 0.06, 0.28, TOWER_W + 0.06), tp + Vector3(0, 1.5, 0), col, Vector3.ZERO, false)
+		for cx in [-0.45, 0.45]:
+			for cz in [-0.45, 0.45]:
+				Build.box(tv, Vector3(0.3, 0.1, 0.3), tp + Vector3(cx, TOWER_H + 0.05, cz), BRICK.darkened(0.2), Vector3.ZERO, false)
+		Build.box(tv, Vector3(0.05, 0.85, 0.55), tp + Vector3(_f(t) * (TOWER_W * 0.5 + 0.03), 0.43, 0), DARK_WOOD, Vector3.ZERO, false)
+		Build.cyl(tv, 0.035, 2.0, tp + Vector3(0, TOWER_H + 1.0, 0), Color(0.85, 0.85, 0.85), Vector3.ZERO, false)
+		Build.box(tv, Vector3(0.05, 0.42, 0.7), tp + Vector3(0, TOWER_H + 1.75, 0.36), col, Vector3.ZERO, false)
+		# What's left when it falls (shown by the client once the synced HP hits 0).
+		var rb := Node3D.new()
+		add_child(rb)
+		rb.visible = false
+		_rubble[t] = rb
+		for i in 7:
+			var a := float(i) * 2.4
+			Build.box(rb, Vector3(0.45, 0.3, 0.35), tp + Vector3(cos(a) * (0.2 + i * 0.12), 0.15, sin(a) * (0.2 + i * 0.12)), BRICK, Vector3(0, i * 37, 0), false)
+		Build.box(self, Vector3(4.6, 0.02, 3.2), tp + Vector3(_f(t) * 0.7, 0.01, 0), col.darkened(0.3), Vector3.ZERO, false)
+		for cx in [-1.25, 1.25, 1.95]:
+			for cz in [-1.25, 1.25]:
+				Build.box(self, Vector3(0.09, ROOF_Y, 0.09), tp + Vector3(_f(t) * cx, ROOF_Y * 0.5, cz), WOOD.lightened(0.2), Vector3.ZERO, false)
+		# Team upgrades: one pad each, like the shop.
+		for i in UPGRADES.size():
+			var it: Dictionary = UPGRADES[i]
+			var up := _upg_pos(t, i)
+			Build.cyl(self, 0.9, 0.06, up + Vector3(0, 0.03, 0), it["color"], Vector3.ZERO, false)
+			Build.box(self, Vector3(0.5, 0.5, 0.5), up + Vector3(0, 0.25, 0), it["color"].darkened(0.3), Vector3.ZERO, false)
+			Build.hint(self, "%s  $%d" % [it["name"], it["cost"]], up + Vector3(0, 1.75, 0), 30, it["color"], 11.0)
+			Build.hint(self, it["what"], up + Vector3(0, 1.45, 0), 22, WHITE, 11.0)
+		Build.board(self, "UPGRADES\nlast the whole round", _yard(t, Vector2(12.6, 11.5)), 180.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
 		# The allowance shop: one pad per item, its price and what it does on the sign.
 		for i in SHOP.size():
 			var it: Dictionary = SHOP[i]
@@ -257,6 +325,7 @@ func build_static() -> void:
 	if not Net.dedicated:
 		_build_arcs()
 		_build_ghosts()
+		_build_bars()
 
 
 func server_start() -> void:
@@ -287,21 +356,8 @@ func server_start() -> void:
 		_aim_at_tgt(t)
 		cats[t].aim = cats[t].aim_want
 		cats[t].yaw_prev = _yaw(t)
-		var touch: Array = []
 		var sl: Array = []
-		for i in 3:
-			touch.append([0, -10.0])
-			sl.append([null, null, null, null, null, null])
-			gnomes[t].append(game.spawn("prop", _gnome_home(t, i) + Vector3(0, 0.5, 0), {"name": "%s %s Gnome" % [TEAM_NAMES[t].capitalize(), GNOME_NAMES[i].capitalize()],
-				"parts": [
-					{"shape": "cyl", "radius": 0.26, "height": 0.5, "color": Color(0.3, 0.45, 0.9) if t == 1 else Color(0.25, 0.6, 0.3)},
-					{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 0.38, 0), "color": Color(1, 0.8, 0.65)},
-					{"shape": "sphere", "radius": 0.17, "offset": Vector3(0, 0.25, -0.12), "color": WHITE, "nocol": true},
-					{"shape": "cyl", "radius": 0.15, "height": 0.4, "offset": Vector3(0, 0.68, 0), "color": TEAM_COLORS[t]},
-				], "mass": 12.0, "nograb": true, "fragility": 0.0, "friction": 0.9, "label_h": 1.3}))
-		for g in gnomes[t]:
-			g.set_meta("gnome", t)
-		_gnome_touch.append(touch)
+		sl.resize(SLOTS.size())
 		slots.append(sl)
 		_fort_kit(t)
 		for i in 5:
@@ -337,19 +393,15 @@ func _piece(t: int, kind: String, pos: Vector3, from_sky := false) -> Node3D:
 	return p
 
 
-## Each gnome starts with four pieces lying beside it; a few extras sit mid-yard.
+## The fort kit lies round the tower (a couple of spares further off, for rebuilding).
+const KIT := [["door", 13.9, 2.9, 0.1], ["box", 15.0, 0.6, 0.5], ["door", 17.4, 1.3, 0.1], ["box", 18.4, 0.4, 0.5],
+	["mattress", 18.8, -3.0, 0.2], ["box", 18.4, -5.8, 0.5], ["plank", 15.5, -5.9, 0.15], ["box", 12.8, -5.6, 0.5],
+	["door", 11.6, -3.6, 0.1], ["bin", 12.2, 3.2, 0.5], ["sandbag", 16.2, 3.2, 0.2], ["box", 10.6, -7.0, 0.5]]
+
+
 func _fort_kit(t: int) -> void:
-	for i in 3:
-		var g := _gnome_home(t, i)
-		var side := 1.0 if GNOMES[i].y < 0.0 else -1.0   # toward the middle of the yard
-		var back := Vector3(-_f(t), 0, 0)
-		_piece(t, "door", Vector3(g.x, 0.1, g.z + side * 2.2) + back * 0.6)
-		_piece(t, "box", Vector3(g.x, 0.5, g.z + side * 2.3) - back * 0.8)
-		_piece(t, "box", Vector3(g.x, 0.5, g.z + side * 2.3) + back * 1.8)
-		_piece(t, "plank", Vector3(g.x, 0.15, g.z + side * 3.2))
-	_piece(t, "mattress", _yard(t, Vector2(12.5, -3.5), 0.2))
-	_piece(t, "bin", _yard(t, Vector2(14.5, -5.0), 0.5))
-	_piece(t, "sandbag", _yard(t, Vector2(14.5, 2.0), 0.2))
+	for k in KIT:
+		_piece(t, k[0], _yard(t, Vector2(k[1], k[2]), k[3]))
 	_piece(t, "lid", _yard(t, Vector2(4.5, 6.0), 0.4))
 
 
@@ -369,13 +421,13 @@ func _dims(d: Dictionary) -> Vector3:
 
 
 ## Where a piece sits in a slot: walls stand up (longest side along the wall), roofs lie flat.
-func _slot_xf(t: int, gi: int, k: int, piece) -> Transform3D:
+func _slot_xf(t: int, k: int, piece) -> Transform3D:
 	var kind: String = SLOTS[k][0]
 	var fwd := Vector3(_f(t), 0, 0)
 	var side := Vector3(0, 0, 1)
 	var d: Dictionary = piece.data
 	var dims := _dims(d)
-	var pos := _slot_pos(t, gi, k)
+	var pos := _slot_pos(t, k)
 	var b := Basis()
 	if d.get("shape", "box") == "cyl" and kind != "roof":
 		b = Basis()   # bins stand upright in a wall
@@ -401,31 +453,23 @@ func _slot_xf(t: int, gi: int, k: int, piece) -> Transform3D:
 	return Transform3D(b, pos)
 
 
-func _free_slot(t: int, gi: int) -> int:
+func _free_slot(t: int) -> int:
 	for k in SLOTS.size():
-		var s = slots[t][gi][k]
+		var s = slots[t][k]
 		if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
 			return k
 	return -1
 
 
-## The nearest standing gnome of team t within SNAP_R of pos (-1: none).
-func _gnome_near(t: int, pos: Vector3) -> int:
-	var best := -1
-	var bd := SNAP_R
-	for i in 3:
-		if down[t][i]:
-			continue
-		var d := Vector2(pos.x - _gnome_home(t, i).x, pos.z - _gnome_home(t, i).z).length()
-		if d < bd:
-			bd = d
-			best = i
-	return best
+## True when pos is close enough to team t's standing tower for a fort piece to snap on.
+func _at_tower(t: int, pos: Vector3, r := SNAP_R) -> bool:
+	var c := _tower_pos(t) + Vector3(_f(t) * 0.7, 0, 0)   # the hut reaches further forward than back
+	return hp[t] > 0.0 and _near2(pos, c, r)
 
 
-## Snap a fort piece into gnome gi's next free slot. It freezes there until a shot knocks it loose.
-func _snap(piece, t: int, gi: int, by := 0) -> bool:
-	var k := _free_slot(t, gi)
+## Snap a fort piece into team t's next free hut slot. It freezes there until a shot knocks it loose.
+func _snap(piece, t: int, by := 0) -> bool:
+	var k := _free_slot(t)
 	if k < 0:
 		return false
 	for q in players():
@@ -433,21 +477,26 @@ func _snap(piece, t: int, gi: int, by := 0) -> bool:
 			q._release()
 			q.grab_lock = true
 	game.untape(piece)
-	# Teleport first, then freeze STATIC: a kinematic freeze would sweep it into the slot and swat the gnome.
+	# Teleport first, then freeze STATIC: a kinematic freeze would sweep it into the slot and swat people.
 	piece.freeze = false
-	piece.global_transform = _slot_xf(t, gi, k, piece)
+	piece.global_transform = _slot_xf(t, k, piece)
 	piece.linear_velocity = Vector3.ZERO
 	piece.angular_velocity = Vector3.ZERO
 	piece.last_v = Vector3.ZERO
 	piece.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	piece.freeze = true
-	piece.set_meta("slot", [t, gi, k])
-	piece.set_meta("hp", 3 if piece.data.get("bounce", 0.0) > 0.5 else 2)   # hits it takes; the mattress takes 3
-	slots[t][gi][k] = piece
+	piece.set_meta("slot", [t, k])
+	piece.set_meta("hp", _piece_hp(piece))
+	slots[t][k] = piece
 	game.fx("tape", piece.global_position, 1.0)
 	if by != 0:
 		snaps[by] = snaps.get(by, 0) + 1
 	return true
+
+
+## Hits a snapped piece takes before it's knocked loose (the mattress takes 3).
+func _piece_hp(piece) -> int:
+	return 3 if piece.data.get("bounce", 0.0) > 0.5 else 2
 
 
 ## Knock a snapped piece loose. push = its new velocity.
@@ -455,7 +504,7 @@ func _unslot(piece, push := Vector3.ZERO) -> void:
 	if not is_instance_valid(piece) or not piece.has_meta("slot"):
 		return
 	var s: Array = piece.get_meta("slot")
-	slots[s[0]][s[1]][s[2]] = null
+	slots[s[0]][s[1]] = null
 	piece.remove_meta("slot")
 	piece.remove_meta("hp")
 	piece.freeze = false
@@ -483,47 +532,45 @@ func _hit_piece(piece, v: Vector3, by: int) -> void:
 func _smash(pos: Vector3, r: float, push: float, by: int) -> int:
 	var n := 0
 	for t in 2:
-		for gi in 3:
-			for k in SLOTS.size():
-				var s = slots[t][gi][k]
-				if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
-					continue
-				var away: Vector3 = s.global_position - pos
-				if away.length() > r:
-					continue
-				away.y = 0.0
-				s.remove_meta("hp")
-				_hit_piece(s, (away.normalized() if away.length() > 0.05 else Vector3.ZERO) * push / 0.35, by)
-				n += 1
+		for k in SLOTS.size():
+			var s = slots[t][k]
+			if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
+				continue
+			var away: Vector3 = s.global_position - pos
+			if away.length() > r:
+				continue
+			away.y = 0.0
+			s.remove_meta("hp")
+			_hit_piece(s, (away.normalized() if away.length() > 0.05 else Vector3.ZERO) * push / 0.35, by)
+			n += 1
 	return n
 
 
-## Use while holding something (player.gd calls this). Near your bucket: load it. Near your gnome: snap it on.
+## Use while holding something (player.gd calls this). Near your bucket: load it. Near your tower: snap it on.
 func on_use_held(p, held) -> bool:
 	if not is_instance_valid(held):
 		return true
 	var t := team_of(p.peer_id)
 	var bucket := _rest_bucket(t, _yaw(t))
 	if _near2(p.global_position, bucket, 2.6) and not held.has_meta("slot"):
+		if held.has_meta("is_player"):
+			game.announce("No AIR MAIL: people stay on their own side of the fence")
+			return true
 		for q in players():
 			if q.grab_target == held:
 				q._release()
 				q.grab_lock = true
-		if held.has_meta("is_player"):
-			respawn(held, bucket + Vector3(0, 0.9, 0))
-		else:
-			game.untape(held)
-			reset_prop(held, bucket + Vector3(0, 0.55, 0))
+		game.untape(held)
+		reset_prop(held, bucket + Vector3(0, 0.55, 0))
 		game.fx("poof", bucket + Vector3.UP * 0.5, 0.5)
 		return true
 	if held.has_meta("fort") and not held.has_meta("shield"):
-		var gi := _gnome_near(t, p.global_position)
-		if gi >= 0 and not _snap(held, t, gi, p.peer_id):
-			game.announce("That gnome's hut is finished. Try another gnome")
+		if _at_tower(t, p.global_position) and not _snap(held, t, p.peer_id):
+			game.announce("Your hut is finished. Keep that one for repairs")
 	return true   # no free taping in this mode
 
 
-## Fort pieces dropped by a gnome snap on; grabbing a snapped piece pulls it off.
+## Fort pieces dropped by your tower snap on; grabbing a snapped piece pulls it off.
 func _hands_tick() -> void:
 	for p in players():
 		var cur = p.grab_target if is_instance_valid(p.grab_target) else null
@@ -538,9 +585,8 @@ func _hands_tick() -> void:
 		if prev != null and prev != cur and is_instance_valid(prev) and prev.has_meta("fort") \
 				and not prev.has_meta("shield") and not prev.has_meta("slot") and not prev.freeze:
 			var t := team_of(p.peer_id)
-			var gi := _gnome_near(t, prev.global_position)
-			if gi >= 0 and _near2(prev.global_position, _gnome_home(t, gi), 2.0):
-				_snap(prev, t, gi, p.peer_id)
+			if _at_tower(t, prev.global_position, 2.2):
+				_snap(prev, t, p.peer_id)
 
 
 # ------------------------------------------------------------------ ammo
@@ -632,6 +678,9 @@ func _burst(kind: String, pos: Vector3, by: int) -> void:
 			push = 10.0
 			knock_t = 2.2
 			_smash(pos, 4.0, 7.0, by)
+			for tt in 2:
+				if _near2(pos, _tower_pos(tt), 4.0) and teams.get(by, 1 - tt) != tt:
+					_damage(tt, TOILET_DMG, by)
 			game.fx("boom", pos, 2.2)
 			game.fx("splash", pos, 3.5)
 			game.announce("THE TOILET HAS LANDED", true)
@@ -650,8 +699,6 @@ func _burst(kind: String, pos: Vector3, by: int) -> void:
 		var away: Vector3 = b.global_position - pos
 		away.y = 0.0
 		var out := (away.normalized() if away.length() > 0.05 else Vector3.ZERO) * push + Vector3.UP * push * 0.5
-		if kind != "toilet" and b.has_meta("gnome"):
-			continue   # a melon splash knocks people over, not gnomes off their birdbaths
 		if b.has_meta("is_player"):
 			if b.vehicle != null or _shielded(b):
 				continue
@@ -689,7 +736,7 @@ func _aim_settled(t: int) -> bool:
 	return absf(float(cats[t].aim_want) - float(cats[t].aim)) < 0.3
 
 
-## Bodies sitting in the bucket (free props and people; not snapped pieces, gnomes or held things).
+## Things sitting in the bucket (free props; not people, snapped pieces or held things).
 func _bucket(t: int, yaw: float) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new()
@@ -697,16 +744,12 @@ func _bucket(t: int, yaw: float) -> Array:
 	q.shape = s
 	q.transform = Transform3D(Basis(), _rest_bucket(t, yaw) + Vector3.UP * 0.35)
 	var out: Array = []
-	var all_gnomes: Array = gnomes[0] + gnomes[1]
 	for h in get_world_3d().direct_space_state.intersect_shape(q, 32):
 		var body = h["collider"]
-		if not (body is RigidBody3D) or out.has(body) or body.freeze or all_gnomes.has(body):
+		if not (body is RigidBody3D) or out.has(body) or body.freeze:
 			continue
-		if body.has_meta("is_player"):
-			if body.vehicle != null:
-				continue
-		elif int(body.get_meta("grabbers", 0)) > 0:
-			continue
+		if body.has_meta("is_player") or int(body.get_meta("grabbers", 0)) > 0:
+			continue   # people never fly: no AIR MAIL into their yard
 		out.append(body)
 	return out
 
@@ -758,6 +801,13 @@ func _use_pressed(p) -> void:
 		if si >= 0:
 			_buy(t, si, p.peer_id)
 			return
+		var ui := _upg_at(p.global_position, t)
+		if ui >= 0:
+			_upgrade(t, ui, p.peer_id)
+			return
+		if t == team_of(p.peer_id) and _at_tower(t, p.global_position, 2.4) and _build_t <= 0.0:
+			_brace(t, p.peer_id)
+			return
 
 
 ## The gunner: pinned to the post, the stick slides the ring around their yard (camera-relative).
@@ -798,13 +848,8 @@ func _fire(t: int, pid: int) -> void:
 	_shot_id += 1
 	var flown := 0
 	for body in _bucket(t, _yaw(t)):
-		if body.has_meta("is_player"):
-			body.knock(3.0)
-			air_miles[body.peer_id] = air_miles.get(body.peer_id, 0) + 1
-			game.announce("%s is AIR MAIL!" % body.pname, true)
-		else:
-			game.untape(body)
-			body.set_meta("last_toucher", pid)
+		game.untape(body)
+		body.set_meta("last_toucher", pid)
 		body.set_meta("live", _shot_id)
 		body.set_meta("live_team", t)
 		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -815,9 +860,8 @@ func _fire(t: int, pid: int) -> void:
 		body.last_v = body.linear_velocity
 		flown += 1
 	shots[pid] = shots.get(pid, 0) + 1
-	_last_shot[t] = {"t": _clock, "by": [pid]}
 	c.swing = 1.8
-	c.cd = RELOAD
+	c.cd = QUICK_RELOAD if owned[t].has("reload") else RELOAD
 	c.arm.collision_layer = 0   # don't bat the payload while it swings
 	game.fx("poof", from, 1.3)
 	if flown == 0:
@@ -903,17 +947,11 @@ func _fort_hits(b) -> void:
 		if piece is RigidBody3D and piece.has_meta("slot") and not hit.has(piece.eid):
 			hit.append(piece.eid)
 			_hit_piece(piece, b.last_v, int(b.get_meta("last_toucher", 0)))
-	# A direct hit on a gnome knocks it off, however light the junk (the ring on a gnome = a hit).
-	var bp: Vector3 = b.global_position
-	var reach := 0.3 + _reach(b)
-	for t in 2:
-		for i in 3:
-			var g = gnomes[t][i]
-			if down[t][i] or not is_instance_valid(g) or hit.has(g.eid) or bp.distance_to(g.global_position) > reach:
-				continue
-			hit.append(g.eid)
-			var flat := Vector3(b.last_v.x, 0, b.last_v.z)
-			g.apply_central_impulse((flat.normalized() * 3.0 + Vector3.UP * 1.0) * g.mass)
+			# The hut soaks most of it; a bit still shakes the tower (once per shot).
+			var ft: int = int(piece.get_meta("fort", -1))
+			if ft >= 0 and ft != int(b.get_meta("live_team", ft)) and not hit.has(-1):
+				hit.append(-1)
+				_damage(ft, clampf(b.mass * b.last_v.length() * DMG_K, MIN_DMG, MAX_DMG) * HUT_BLEED, int(b.get_meta("last_toucher", 0)), true)
 	b.set_meta("hit", hit)
 
 
@@ -1003,6 +1041,47 @@ func _buy(t: int, i: int, pid: int) -> bool:
 	return true
 
 
+## What upgrade i costs team t now (the patch gets dearer). Works on clients too, from the synced count.
+func _upg_cost(t: int, i: int, patches := -1) -> int:
+	var it: Dictionary = UPGRADES[i]
+	if it["id"] != "patch":
+		return it["cost"]
+	var n: int = patches if patches >= 0 else int(owned[t].get("patch", 0))
+	return int(it["cost"]) + PATCH_STEP * n
+
+
+func _upgrade(t: int, i: int, pid: int) -> bool:
+	if team_of(pid) != t:
+		return false
+	var it: Dictionary = UPGRADES[i]
+	var id: String = it["id"]
+	var cost: int = _upg_cost(t, i)
+	if id == "patch" and int(owned[t].get("patch", 0)) >= PATCH_MAX:
+		game.announce("No bricks left: %d patches is the lot" % PATCH_MAX)
+		return false
+	if owned[t].has(id) and id != "patch":
+		game.announce("%s already has %s" % [TEAM_NAMES[t], it["name"]])
+		return false
+	if id == "patch" and hp[t] >= TOWER_HP:
+		game.announce("Your tower is already at full HP")
+		return false
+	if money[t] < cost:
+		game.announce("%s costs $%d. %s has $%d" % [it["name"], cost, TEAM_NAMES[t], int(money[t])])
+		return false
+	money[t] -= cost
+	spenders[pid] = spenders.get(pid, 0) + cost
+	if id == "patch":
+		owned[t]["patch"] = int(owned[t].get("patch", 0)) + 1
+		hp[t] = minf(TOWER_HP, hp[t] + PATCH_HP)
+		game.fx("tape", _tower_pos(t) + Vector3.UP * 1.2, 1.2)
+		game.announce("%s patched the %s tower: %d HP" % [pname_of(pid), TEAM_NAMES[t], ceili(hp[t])])
+	else:
+		owned[t][id] = true
+		game.announce("%s bought %s: %s" % [TEAM_NAMES[t], it["name"], it["what"]], true)
+	_sync_flags()
+	return true
+
+
 func _money_tick(dt: float) -> void:
 	for t in 2:
 		money[t] += dt * (BUILD_INCOME if _build_t > 0.0 else INCOME)
@@ -1014,7 +1093,7 @@ func _money_tick(dt: float) -> void:
 				_ammo(t, AMMO_JUNK[randi() % AMMO_JUNK.size()], true)
 
 
-## Wind-up robots: once they land in the other yard they march on the nearest standing gnome and shove it,
+## Wind-up robots: once they land in the other yard they march on the tower and bonk it (ROBOT_DMG a bonk),
 ## until they run down (20 s), get grabbed, or get knocked flat. Short enough to duck under hut walls.
 const ROBOT_WIND := 20.0
 
@@ -1026,7 +1105,7 @@ func _robot_tick(dt: float) -> void:
 		var pos: Vector3 = e.global_position
 		var enemy := 0 if pos.x < 0.0 else 1   # it works for whoever's yard it isn't in...
 		var owner_t: int = int(e.get_meta("robot_team", e.get_meta("ammo")))
-		if enemy == owner_t or int(e.get_meta("grabbers", 0)) > 0:
+		if enemy == owner_t or int(e.get_meta("grabbers", 0)) > 0 or hp[enemy] <= 0.0:
 			continue   # ...so only marches in their yard, and not while someone holds it
 		var marched: float = e.get_meta("robot")
 		if marched > ROBOT_WIND:
@@ -1039,14 +1118,7 @@ func _robot_tick(dt: float) -> void:
 		if up.dot(Vector3.UP) < 0.5:
 			e.apply_torque(up.cross(Vector3.UP) * e.mass * 6.0)   # tries to stand back up
 			continue
-		var best := Vector3.INF
-		for i in 3:
-			if not down[enemy][i]:
-				var g := _gnome_home(enemy, i)
-				if best == Vector3.INF or _near2(pos, g, pos.distance_to(best)):
-					best = g
-		if best == Vector3.INF:
-			continue
+		var best := _tower_pos(enemy)
 		var to := Vector3(best.x - pos.x, 0, best.z - pos.z)
 		var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
 		e.apply_central_force((to.normalized() * 1.3 - hv) * 8.0 * e.mass)
@@ -1055,21 +1127,16 @@ func _robot_tick(dt: float) -> void:
 		fwd.y = 0.0
 		if fwd.length() > 0.1:
 			e.angular_velocity.y = clampf(fwd.normalized().signed_angle_to(to.normalized(), Vector3.UP) * 4.0, -4.0, 4.0)
-		if to.length() < 0.9 and _clock - float(e.get_meta("bonk_t", -10.0)) > 0.8:
-			# Bonk the birdbath: a few of these and the gnome slides off.
+		if to.length() < TOWER_W * 0.5 + 0.55 and _clock - float(e.get_meta("bonk_t", -10.0)) > 0.8:
 			e.set_meta("bonk_t", _clock)
 			game.fx("poof", pos + Vector3.UP * 0.5, 0.4)
-			for i in 3:
-				var g = gnomes[enemy][i]
-				if not down[enemy][i] and is_instance_valid(g) and _near2(g.global_position, pos, 0.9):
-					var push := Vector3(g.global_position.x - pos.x, 0, g.global_position.z - pos.z)
-					push = push.normalized() if push.length() > 0.05 else fwd.normalized()
-					g.apply_central_impulse((push * 2.2 + Vector3.UP * 0.6) * g.mass)
-					g.set_meta("robot_push", [owner_t, _clock])
+			robot_dmg[owner_t] += ROBOT_DMG
+			_damage(enemy, ROBOT_DMG, int(e.get_meta("last_toucher", 0)), true)
 
 
 ## Clients can't see the server's state, so the catapult pieces carry it in their net flags.
-## Turntable: bit5 locked (build), bit6 reloading, bit7 gunner on, bit8+ allowance.
+## Turntable: bit5 locked (build), bit6 reloading, bit7 gunner on, bits 8-17 allowance, bits 18-25 tower HP
+## (rounded up), bit26 QUICK RELOAD, bit27 SPIKED JUNK, bit28 BRACE ready, bits 29-30 patches bought.
 ## Arm: bit1+ range in decimetres. (Bit 0 tints kinematics yellow, so it stays clear.)
 func _sync_flags() -> void:
 	for t in 2:
@@ -1077,78 +1144,124 @@ func _sync_flags() -> void:
 			return
 		var c: Dictionary = cats[t]
 		c.base.net_flags = ((1 if _build_t > 0.0 else 0) << 5) | ((1 if c.cd > 0.0 or c.swing > 0.0 else 0) << 6) \
-			| ((1 if c.gunner != 0 else 0) << 7) | (clampi(int(money[t]), 0, 999) << 8)
+			| ((1 if c.gunner != 0 else 0) << 7) | (clampi(int(money[t]), 0, 999) << 8) \
+			| (clampi(ceili(hp[t]), 0, 255) << 18) | ((1 if owned[t].has("reload") else 0) << 26) \
+			| ((1 if owned[t].has("spiked") else 0) << 27) | ((1 if brace_cd[t] <= 0.0 else 0) << 28) \
+			| (clampi(int(owned[t].get("patch", 0)), 0, 3) << 29)
 		c.arm.net_flags = int(round(float(c.dist) * 10.0)) << 1
 
 
-# ------------------------------------------------------------------ gnomes
+# ------------------------------------------------------------------ towers
 
-func _gnome_tick() -> void:
+## Anything of theirs that reaches a tower at speed takes HP off it: mass x speed x DMG_K (SPIKED JUNK: x1.5).
+## The speed is the faster of this tick and the last (the hit itself has already slowed it by now).
+func _tower_tick() -> void:
+	var mem := {}
 	for t in 2:
-		for i in 3:
-			if down[t][i]:
+		if hp[t] <= 0.0:
+			continue
+		var c := _tower_pos(t) + Vector3.UP * TOWER_H * 0.5
+		var q := PhysicsShapeQueryParameters3D.new()
+		var s := SphereShape3D.new()
+		s.radius = 3.4
+		q.shape = s
+		q.transform = Transform3D(Basis(), c)
+		q.collision_mask = 1
+		for h in get_world_3d().direct_space_state.intersect_shape(q, 48):
+			var b = h["collider"]
+			if not (b is RigidBody3D) or b.freeze or b.has_meta("is_player") or b.get("dead") or not ("eid" in b):
 				continue
-			var g = gnomes[t][i]
-			if g == null or not is_instance_valid(g):
+			var v_now: Vector3 = b.linear_velocity
+			var v_was: Vector3 = _vmem.get(b.eid, v_now)
+			mem[b.eid] = v_now
+			var l: Vector3 = b.global_position - c
+			_roll_off(t, b, v_now)
+			var r := _reach(b) + 0.12
+			if absf(l.x) > TOWER_W * 0.5 + r or absf(l.z) > TOWER_W * 0.5 + r or l.y > TOWER_H * 0.5 + r:
 				continue
-			var who: int = g.get_meta("last_toucher", 0)
-			if who != 0:
-				_gnome_touch[t][i] = [who, _clock]
-				g.set_meta("last_toucher", 0)
-			var home := _gnome_home(t, i)
-			var off := Vector2(g.global_position.x - home.x, g.global_position.z - home.z).length()
-			if off > 0.55 or g.global_position.y < home.y - 0.2 or g.global_basis.y.dot(Vector3.UP) < 0.35:
-				_gnome_down(t, i)
+			var sp := maxf(v_now.length(), v_was.length())
+			if sp < MIN_HIT_V or _clock - float(b.get_meta("tower_t", -10.0)) < 0.8:
+				continue
+			# Only the other team's stuff counts: a shot of theirs, or something one of them threw.
+			var by: int = int(b.get_meta("last_toucher", 0))
+			var from_t: int = int(b.get_meta("live_team", -1)) if b.has_meta("live") else int(teams.get(by, -1))
+			if from_t != 1 - t:
+				continue
+			b.set_meta("tower_t", _clock)
+			var dmg := clampf(b.mass * sp * DMG_K, MIN_DMG, MAX_DMG)
+			if Net.lab != "":
+				lab_m["hits"] = lab_m.get("hits", []) + ["%s %.0fkg %.1fm/s %.1f" % [str(b.data.get("name", "")) if b.data.get("name", "") != "" else str(b.data.get("model", "junk")).get_file(), b.mass, sp, dmg * (SPIKED_MUL if owned[from_t].has("spiked") else 1.0)]]
+			_damage(t, dmg, by)
+	_vmem = mem
 
 
-func _gnome_down(t: int, i: int) -> void:
-	var other := 1 - t
-	down[t][i] = true
-	if Net.lab != "":
-		var hp: Array = []
-		for k in SLOTS.size():
-			var sp = slots[t][i][k]
-			hp.append(int(sp.get_meta("hp", 0)) if sp != null and is_instance_valid(sp) and sp.has_meta("slot") else 0)
-		lab_m["huts"] = lab_m.get("huts", []) + [str(hp)]
-	game.fx("boom", gnomes[t][i].global_position, 0.7)
-	# The hut falls apart.
+## Hut roofs are sloped: junk that comes to rest on one slides off sideways (else a pile of it is a shield).
+func _roll_off(t: int, b, v: Vector3) -> void:
+	if v.length() > 1.0 or b.has_meta("live") or int(b.get_meta("grabbers", 0)) > 0 or b.global_position.y < ROOF_Y + 0.1:
+		return
+	var l: Vector3 = b.global_position - _tower_pos(t)
+	if absf(l.x) > 2.1 or absf(l.z) > 1.4:
+		return
+	var side := 1.0 if l.z >= 0.0 else -1.0
+	b.linear_velocity = Vector3(0, 1.5, side * 3.0)
+	b.last_v = b.linear_velocity
+
+
+## Take HP off team t's tower (the other team's SPIKED JUNK multiplies it; robots and splashes too).
+func _damage(t: int, dmg: float, by: int, quiet := false) -> void:
+	if hp[t] <= 0.0 or _winner >= 0:
+		return
+	if owned[1 - t].has("spiked"):
+		dmg *= SPIKED_MUL
+	dmg = minf(dmg, hp[t])
+	hp[t] -= dmg
+	money[1 - t] += dmg * PAY_PER_HP
+	money[t] += dmg * PITY_PER_HP
+	if by != 0 and teams.get(by, -1) == 1 - t:
+		damage[by] = damage.get(by, 0.0) + dmg
+	game.fx("poof", _tower_pos(t) + Vector3.UP * 1.6, 0.9 if dmg > 8.0 else 0.5)
+	if hp[t] <= 0.0:
+		_tower_down(t, by)
+	elif not quiet and dmg >= 12.0:
+		game.announce("BIG HIT! %s tower -%d  (%d HP left)" % [TEAM_NAMES[t], int(round(dmg)), ceili(hp[t])])
+
+
+func _tower_down(t: int, by: int) -> void:
+	hp[t] = 0.0
+	_winner = 1 - t
+	_tower_col[t].collision_layer = 0
+	var c := _tower_pos(t)
+	game.fx("boom", c + Vector3.UP * 1.2, 1.6)
+	game.fx("poof", c + Vector3.UP * 0.6, 2.0)
 	for k in SLOTS.size():
-		var s = slots[t][i][k]
+		var s = slots[t][k]
 		if s != null and is_instance_valid(s):
-			var away: Vector3 = s.global_position - _gnome_home(t, i)
+			var away: Vector3 = s.global_position - c
 			away.y = 0.0
 			_unslot(s, away.normalized() * 2.0 + Vector3.UP * 2.0)
-	var credit := ""
-	var touch: Array = _gnome_touch[t][i]
-	var shot: Dictionary = _last_shot[other]
-	var rp: Array = gnomes[t][i].get_meta("robot_push", [-1, -10.0])
-	if int(rp[0]) == other and _clock - float(rp[1]) < 2.0:
-		credit = "a wind-up robot got it"
-		robot_kills[other] += 1
-	elif _clock - float(touch[1]) < 2.5 and game.players_by_peer.has(int(touch[0])) \
-			and not (not shot.is_empty() and _clock - float(shot.t) < 8.0 and shot.by.has(int(touch[0]))):
-		var pid: int = touch[0]
-		if teams.get(pid, -1) == t:
-			own_goals[pid] = own_goals.get(pid, 0) + 1
-			credit = "OWN GOAL by %s!" % pname_of(pid)
-		else:
-			hand_delivered[pid] = hand_delivered.get(pid, 0) + 1
-			credit = "hand-delivered by %s" % pname_of(pid)
-	elif not shot.is_empty() and _clock - float(shot.t) < 8.0:
-		var names: Array = []
-		for pid in shot.by:
-			gnome_kills[pid] = gnome_kills.get(pid, 0) + 1
-			names.append(pname_of(pid))
-		credit = "air strike by " + " + ".join(PackedStringArray(names)) if not names.is_empty() else "air strike"
+	var who := (" Final blow: %s." % pname_of(by)) if by != 0 and teams.get(by, -1) == 1 - t else ""
+	game.announce("%s's TOWER IS DOWN! %s WINS!%s" % [TEAM_NAMES[t], TEAM_NAMES[1 - t], who], true)
 	if Net.lab != "":
-		lab_m["kills"] = lab_m.get("kills", []) + ["%.0f %s %s" % [_clock, GNOME_NAMES[i], credit.get_slice(" by", 0)]]
-	points[other] += 1
-	money[other] += 5.0
-	money[t] += 5.0   # pity allowance for the team that lost one
-	game.announce("%s's %s GNOME IS DOWN! (%s)  %s %d - %d %s" % [TEAM_NAMES[t], GNOME_NAMES[i], credit if credit != "" else "who did that?",
-		TEAM_NAMES[0], points[0], points[1], TEAM_NAMES[1]], true)
-	if points[other] >= 3:
-		_winner = other
+		lab_m["fell_at"] = snappedf(_clock, 0.1)
+
+
+## BRACE (the builder's ability): Use with empty hands at your own tower and every snapped hut piece is
+## back to full strength. One per team every BRACE_CD seconds.
+func _brace(t: int, pid: int) -> void:
+	if brace_cd[t] > 0.0:
+		game.announce("BRACE is recharging: %d s" % ceili(brace_cd[t]))
+		return
+	var n := 0
+	for k in SLOTS.size():
+		var s = slots[t][k]
+		if s != null and is_instance_valid(s) and s.has_meta("slot"):
+			if int(s.get_meta("hp", 0)) < _piece_hp(s):
+				n += 1
+			s.set_meta("hp", _piece_hp(s))
+			game.fx("tape", s.global_position, 0.6)
+	brace_cd[t] = BRACE_CD
+	braces[pid] = braces.get(pid, 0) + 1
+	game.announce("%s BRACED the %s hut (%d pieces patched)" % [pname_of(pid), TEAM_NAMES[t], n])
 
 
 # ------------------------------------------------------------------ round
@@ -1156,22 +1269,41 @@ func _gnome_down(t: int, i: int) -> void:
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_clock += dt
+	_home_tick()
 	_lab_siege(dt)
 	if _winner >= 0:
 		return
 	if _build_t > 0.0:
 		_build_t -= dt
 		if _build_t <= 0.0:
-			game.announce("SIEGE! Get on the GUNNER post, slide the ring onto a gnome, jump to FIRE.", true)
+			game.announce("SIEGE! Get on the GUNNER post, slide the ring onto their TOWER, jump to FIRE.", true)
 	_input_tick(dt)
 	for t in 2:
 		_cat_tick(t, dt)
 	_hands_tick()
-	_gnome_tick()
+	_tower_tick()
 	_flight_tick()
 	_robot_tick(dt)
 	_money_tick(dt)
+	for t in 2:
+		brace_cd[t] = maxf(0.0, brace_cd[t] - dt)
 	_sync_flags()
+
+
+## Nobody plays in the other yard: anyone who gets over (flung, glitched, whatever) goes straight home.
+func _home_tick() -> void:
+	for p in players():
+		var t := team_of(p.peer_id)
+		if t < 0 or p.global_position.x * _f(t) < HOME_X:
+			continue
+		if p.grab_target != null:
+			p._release()
+		for q in players():
+			if q.grab_target == p:
+				q._release()
+		respawn(p, spawn_point(p.peer_id, randi() % 6))
+		game.announce("%s got sent home" % p.pname)
+		sent_home[p.peer_id] = sent_home.get(p.peer_id, 0) + 1
 
 
 func on_player_fell(p) -> void:
@@ -1185,9 +1317,17 @@ var _cl_arm := [null, null]
 var _arc_dots: Array = [[], []]
 var _arc_ring := [null, null]
 var _arc_label := [null, null]
-var _ghosts: Array = []    # [team][gnome][slot] -> MeshInstance3D
+var _ghosts: Array = []    # [team][slot] -> MeshInstance3D
 var _gun_cam := false
 const ARC_DOTS := 30
+const BAR_W := 3.0
+const BAR_H := 0.45
+const BRICK := Color(0.66, 0.3, 0.26)
+var _tower_vis := [null, null]
+var _rubble := [null, null]
+var _bar_fill := [null, null]
+var _bar_label := [null, null]
+var _bar_shown := [-1, -1]
 
 
 func _build_arcs() -> void:
@@ -1224,7 +1364,7 @@ func _build_arcs() -> void:
 		_arc_label[t] = l
 
 
-## See-through outlines of the free hut slots round your own gnomes.
+## See-through outlines of the free hut slots round your own tower.
 func _build_ghosts() -> void:
 	for t in 2:
 		var m := StandardMaterial3D.new()
@@ -1232,27 +1372,70 @@ func _build_ghosts() -> void:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		var col: Color = TEAM_COLORS[t].lightened(0.5)
 		m.albedo_color = Color(col.r, col.g, col.b, 0.3)
-		var per: Array = []
-		for gi in 3:
-			var row: Array = []
-			for k in SLOTS.size():
-				var bm := BoxMesh.new()
-				match SLOTS[k][0]:
-					"roof":
-						bm.size = Vector3(0.9, 0.08, 1.8)
-					"side":
-						bm.size = Vector3(1.8, 0.9, 0.08)
-					_:
-						bm.size = Vector3(0.08, 0.9, 1.8)
-				var mi := MeshInstance3D.new()
-				mi.mesh = bm
-				mi.material_override = m
-				mi.position = _slot_pos(t, gi, k) + (Vector3.UP * 0.04 if SLOTS[k][0] == "roof" else Vector3.ZERO)
-				mi.visible = false
-				add_child(mi)
-				row.append(mi)
-			per.append(row)
-		_ghosts.append(per)
+		var row: Array = []
+		for k in SLOTS.size():
+			var bm := BoxMesh.new()
+			match SLOTS[k][0]:
+				"roof":
+					bm.size = Vector3(0.9, 0.08, 1.8)
+				"side":
+					bm.size = Vector3(1.8, 0.9, 0.08)
+				_:
+					bm.size = Vector3(0.08, 0.9, 1.8)
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.material_override = m
+			mi.position = _slot_pos(t, k) + (Vector3.UP * 0.04 if SLOTS[k][0] == "roof" else Vector3.ZERO)
+			mi.visible = false
+			add_child(mi)
+			row.append(mi)
+		_ghosts.append(row)
+
+
+## An HP bar floating over each tower (billboarded, drawn on top so roofs don't hide it) and a label.
+func _build_bars() -> void:
+	for t in 2:
+		var top := _tower_pos(t) + Vector3.UP * 3.8
+		for k in 2:
+			var qm := QuadMesh.new()
+			qm.size = Vector2(BAR_W + 0.14, BAR_H + 0.14) if k == 0 else Vector2(BAR_W, BAR_H)
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.no_depth_test = true
+			m.render_priority = k
+			m.albedo_color = Color(0.06, 0.06, 0.06, 0.85) if k == 0 else TEAM_COLORS[t].lightened(0.15)
+			var mi := MeshInstance3D.new()
+			mi.mesh = qm
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = top
+			add_child(mi)
+			if k == 1:
+				_bar_fill[t] = mi
+		var l := Build.label(self, "%s TOWER" % TEAM_NAMES[t], top + Vector3.UP * 0.7, 72, TEAM_COLORS[t].lightened(0.45))
+		l.no_depth_test = true
+		_bar_label[t] = l
+
+
+## The bar, the label and the tower itself follow the synced HP (turntable flags, bits 18-25).
+func _bar_tick(t: int, fl: int) -> void:
+	var v := (fl >> 18) & 255
+	if v == _bar_shown[t] or _bar_fill[t] == null:
+		return
+	_bar_shown[t] = v
+	var frac := clampf(float(v) / TOWER_HP, 0.0, 1.0)
+	var qm: QuadMesh = _bar_fill[t].mesh
+	qm.size = Vector2(maxf(BAR_W * frac, 0.001), BAR_H)
+	qm.center_offset = Vector3(-BAR_W * (1.0 - frac) * 0.5, 0, 0.01)
+	var m: StandardMaterial3D = _bar_fill[t].material_override
+	m.albedo_color = TEAM_COLORS[t].lightened(0.15) if frac > 0.3 else Color(1.0, 0.85, 0.2)
+	_bar_label[t].text = "%s TOWER  %d" % [TEAM_NAMES[t], v] if v > 0 else "%s TOWER DOWN" % TEAM_NAMES[t]
+	_tower_vis[t].visible = v > 0
+	_rubble[t].visible = v <= 0
+	if v <= 0 and _tower_col[t] != null:
+		_tower_col[t].collision_layer = 0
 
 
 ## Find the synced catapult pieces by where they sit (arm origin at the pivot, turntable on the ground).
@@ -1323,6 +1506,8 @@ func _process(_dt: float) -> void:
 		if me != null and (fl & 128) and _cl_team(me) == t and _near2(me.global_position, _seat_pos(t), 0.8):
 			gun_t = t
 		var show: bool = _cl_base[t] != null
+		if show:
+			_bar_tick(t, fl)
 		if not show:
 			for d in _arc_dots[t]:
 				d.visible = false
@@ -1372,39 +1557,28 @@ func _ghost_tick(me) -> void:
 	if _ghosts.is_empty():
 		return
 	var my_t: int = _cl_team(me) if me != null else -1
-	# Everything near my gnomes, once per frame.
+	# Everything near my tower, once per frame.
 	var near: Array = []
-	if my_t >= 0:
+	var standing := my_t >= 0 and _cl_base[my_t] != null and ((_cl_flags(my_t) >> 18) & 255) > 0
+	if standing:
+		var c := _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0)
 		for e in game.entities.values():
-			if not is_instance_valid(e) or not (e is RigidBody3D):
-				continue
-			var ep: Vector3 = e.global_position
-			for gi in 3:
-				if _near2(ep, _gnome_home(my_t, gi), 2.0):
-					near.append(ep)
-					break
+			if is_instance_valid(e) and e is RigidBody3D and _near2(e.global_position, c, 3.2):
+				near.append(e.global_position)
 	for t in 2:
-		for gi in 3:
-			var standing := false
-			if t == my_t:
-				var h := _gnome_home(t, gi)
-				for ep in near:
-					if _near2(ep, h, 0.45) and ep.y > 1.0 and ep.y < 1.8:
-						standing = true
-						break
-			for k in SLOTS.size():
-				var gh: MeshInstance3D = _ghosts[t][gi][k]
-				if not standing:
-					gh.visible = false
-					continue
-				var sp := _slot_pos(t, gi, k)
-				var taken := false
-				for ep in near:
-					var dy: float = ep.y - sp.y
-					if _near2(ep, sp, 0.3) and dy > -0.3 and dy < 0.7:
-						taken = true
-						break
-				gh.visible = not taken
+		for k in SLOTS.size():
+			var gh: MeshInstance3D = _ghosts[t][k]
+			if t != my_t or not standing:
+				gh.visible = false
+				continue
+			var sp := _slot_pos(t, k)
+			var taken := false
+			for ep in near:
+				var dy: float = ep.y - sp.y
+				if _near2(ep, sp, 0.3) and dy > -0.3 and dy < 0.7:
+					taken = true
+					break
+			gh.visible = not taken
 
 
 ## Client prompts (geometry + the synced turntable flags; works on clients).
@@ -1419,34 +1593,46 @@ func prompt_for(p) -> String:
 		if _near2(pos, _rest_bucket(my_t, _cl_yaw(my_t)), 2.6):
 			return "{use} Load it into the bucket"
 		if d.get("fort", false):
-			for gi in 3:
-				if _near2(pos, _gnome_home(my_t, gi), SNAP_R):
-					return "{use} Snap it onto this gnome's hut (or just drop it here)"
-			return "Carry it to one of your gnomes: {use} snaps it onto the hut"
-		if d.get("ammo", false) or held.has_meta("is_player"):
+			if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), SNAP_R):
+				return "{use} Snap it onto your tower's hut (or just drop it here)"
+			return "Carry it to your TOWER: {use} snaps it onto the hut"
+		if d.get("ammo", false):
 			return "Carry it to your BUCKET and {use} to load it.  {slap} throws it"
 		return ""
 	for t in 2:
 		var fl := _cl_flags(t)
-		var yaw := _cl_yaw(t)
 		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
 				return "GUNNER: {aim} slides the ring. Catapults unlock after the BUILD.  {use} get off"
-			return "GUNNER: {aim} slides the ring onto a gnome.  {jump} FIRE   {use} get off"
+			return "GUNNER: {aim} slides the ring onto their TOWER.  {jump} FIRE   {use} get off"
 		if _near2(pos, _seat_pos(t), 1.1):
 			if t != my_t:
 				return "Their catapult. {slap} their gunner off it!"
 			return "{use} Be the GUNNER (aim with {aim}, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
-		if _near2(pos, _rest_bucket(t, yaw), 0.9) and pos.y < 2.6:
-			return "You're in the bucket: your gunner can fire you over. AIR MAIL!" if t == my_t else ""
 		var si := _shop_at(pos, t)
 		if si >= 0:
 			if t != my_t:
 				return "That's the other team's shop."
 			var it: Dictionary = SHOP[si]
-			return "{use} Buy %s for $%d (you have $%d): %s. It drops into your bucket" % [it["name"], it["cost"], fl >> 8, it["what"]]
-	if _cl_flags(my_t) & 32:
-		return "BUILD: {grab} a box, door or plank and carry it to one of your gnomes"
+			return "{use} Buy %s for $%d (you have $%d): %s. It drops into your bucket" % [it["name"], it["cost"], (fl >> 8) & 1023, it["what"]]
+		var ui := _upg_at(pos, t)
+		if ui >= 0:
+			if t != my_t:
+				return "That's the other team's upgrades."
+			var up: Dictionary = UPGRADES[ui]
+			if (up["id"] == "reload" and fl & (1 << 26)) or (up["id"] == "spiked" and fl & (1 << 27)):
+				return "%s: your team has it" % up["name"]
+			var np := (fl >> 29) & 3
+			if up["id"] == "patch":
+				if np >= PATCH_MAX:
+					return "BRICK PATCH: no bricks left this round"
+				return "{use} Buy BRICK PATCH %d/%d for $%d (you have $%d): +%d HP on your tower" % [np + 1, PATCH_MAX, _upg_cost(t, ui, np), (fl >> 8) & 1023, int(PATCH_HP)]
+			return "{use} Buy %s for $%d (you have $%d): %s, for the whole round" % [up["name"], up["cost"], (fl >> 8) & 1023, up["what"]]
+	var mf := _cl_flags(my_t)
+	if mf & 32:
+		return "BUILD: {grab} a box, door or plank and carry it to your TOWER"
+	if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), 2.4):
+		return "{use} BRACE: every hut piece back to full strength" if mf & (1 << 28) else "BRACE is recharging. Carry loose pieces back onto the hut"
 	return ""
 
 
@@ -1456,23 +1642,26 @@ func is_over() -> bool:
 	return _winner >= 0 or time_left == 0.0
 
 
-func _dots(t: int) -> String:
-	var s := ""
-	for i in 3:
-		s += "x" if down[t][i] else "o"
-	return s
+func _bar(t: int) -> String:
+	var n := ceili(hp[t] / TOWER_HP * 10.0)
+	return "[%s%s]" % ["#".repeat(n), "-".repeat(10 - n)]
 
 
 func hud() -> Dictionary:
-	var lines: Array = ["RED %d - %d BLUE  (knock all 3)" % [points[0], points[1]],
-		"RED gnomes [%s]  $%d" % [_dots(0), int(money[0])],
-		"BLUE gnomes [%s]  $%d" % [_dots(1), int(money[1])]]
+	var lines: Array = []
+	for t in 2:
+		var extra := ""
+		if owned[t].has("reload"):
+			extra += " +reload"
+		if owned[t].has("spiked"):
+			extra += " +spiked"
+		lines.append("%s %s %d HP  $%d%s" % [TEAM_NAMES[t], _bar(t), ceili(hp[t]), int(money[t]), extra])
 	if _build_t > 0.0:
-		lines.append("BUILD YOUR FORTS: %d s" % int(ceil(_build_t)))
-		lines.append("carry pieces to a gnome, interact = snap on")
+		lines.append("BUILD YOUR HUT: %d s" % int(ceil(_build_t)))
+		lines.append("carry pieces to your tower, interact = snap on")
 	else:
-		lines.append("GUNNER post: slide the ring, jump = FIRE")
-		lines.append("spend $ at the SHOP: it drops in your bucket")
+		lines.append("GUNNER post: ring on their tower, jump = FIRE")
+		lines.append("$: SHOP shots, UPGRADE pads. Your tower: BRACE")
 	return {"title": title, "timer": time_left, "lines": lines}
 
 
@@ -1480,45 +1669,53 @@ func results_text() -> String:
 	var lines: Array = ["NEIGHBOR SIEGE", ""]
 	var w := _winner
 	if w < 0:
-		w = 0 if points[0] > points[1] else (1 if points[1] > points[0] else -1)
+		w = 0 if ceili(hp[0]) > ceili(hp[1]) else (1 if ceili(hp[1]) > ceili(hp[0]) else -1)
 	if w >= 0:
 		var names: Array = []
 		for pid in teams:
 			if teams[pid] == w and game.players_by_peer.has(pid):
 				names.append(pname_of(pid))
-		lines.append("%s WINS %d-%d" % [TEAM_NAMES[w], points[w], points[1 - w]])
+		if hp[1 - w] <= 0.0:
+			lines.append("%s WINS: the %s tower is rubble" % [TEAM_NAMES[w], TEAM_NAMES[1 - w]])
+		else:
+			lines.append("%s WINS on tower HP, %d to %d" % [TEAM_NAMES[w], ceili(hp[w]), ceili(hp[1 - w])])
 		note_all(team_ids(w), "Won the siege")
 		lines.append(", ".join(PackedStringArray(names)))
 	else:
-		lines.append("A DRAW. All the gnomes are judging you.")
+		lines.append("A DRAW. Both towers are judging you.")
 	lines.append("")
-	award(lines, gnome_kills, "Gnome slayer: %s (%d air strikes)")
-	award(lines, hand_delivered, "Hand-delivered: %s (%d gnomes knocked off in person)")
+	award(lines, damage, "Tower buster: %s (%d HP of damage)")
 	award(lines, wrecks, "Wrecking ball: %s (%d fort pieces knocked loose)")
 	award(lines, catches, "Safe hands: %s (%d catches)")
 	award(lines, blocks, "Lid lord: %s (%d blocks)")
 	award(lines, shots, "Artillery officer: %s (%d shots fired)")
-	award(lines, air_miles, "Frequent flyer: %s (launched %d times)")
 	award(lines, snaps, "Architect: %s (%d fort pieces snapped on)")
 	award(lines, spenders, "Big spender: %s ($%d of allowance)")
-	award(lines, rips, "Saboteur: %s (ripped off %d of their fort pieces)")
-	award(lines, own_goals, "OWN GOAL: %s (%d)", "shame")
+	award(lines, braces, "Foreman: %s (%d BRACEs)")
+	award(lines, sent_home, "Border jumper: %s (sent home %d times)", "shame")
 	return "\n".join(PackedStringArray(lines))
 
 
 # ------------------------------------------------------------------ headless lab
-## --lab=siege       a new player: walks to the GUNNER post, takes it, slides the ring onto the MIDDLE gnome
-##                   with the stick and fires the junk the bucket loaded by itself (time_to_fire < 10 s)
-## --lab=siege_solo  same at the FRONT gnome
-## --lab=siege_aim   same at the BACK gnome (the far corner)
-## --lab=siege_ride  host sits in the bucket, a teammate gunner fires at the FRONT gnome: AIR MAIL
+## --lab=siege       a new player: walks to the GUNNER post, takes it, slides the ring onto their TOWER with the
+##                   stick and fires a cinder block (time_to_fire ~1.5 s, tower_dmg ~9)
+## --lab=siege_solo  same with a tire (lighter: less damage)
+## --lab=siege_aim   same at the far back corner of their yard (land_err: the arc is honest out there too)
+## --lab=siege_ride  host sits in the bucket, a teammate gunner fires at the tower: the host stays put
+##                   (no AIR MAIL: rider_flew false, tower untouched)
+## --lab=siege_home  RED host dropped in the BLUE yard sprinting at the tower, flung at the fence from their own
+##                   yard, and dropped mid-air over the BLUE yard: back home each time (back_s < 0.5), tower untouched
 ## --lab=siege_load  host grabs a watermelon by the bucket and presses Use: it loads; then it's fired
-## --lab=siege_fort  host (BLUE) snaps 3 pieces onto the middle gnome with Use and drops a 4th by it;
-##                   RED fires at it until it falls: the fort soaks hits (shots_to_kill > 1)
-## --lab=siege_hut   a full 6-piece hut round their FRONT gnome soaks recliner shots (shots_to_kill >= 4)
-## --lab=siege_toilet host buys THE TOILET at the shop; a full hut round their middle gnome gets flattened
-## --lab=siege_robot a red wind-up robot dropped in the blue yard marches on the middle gnome
-## --lab=siege_1v1 / siege_3v3  scripted teams build, fire, rebuild and shop for 130 s
+## --lab=siege_fort  host (BLUE) snaps 3 pieces onto its tower's hut with Use and drops a 4th by it;
+##                   RED fires blocks at the tower: the hut soaks the first hits (dmg list starts with zeros)
+## --lab=siege_hut   a full 8-piece hut soaks recliner shots: far less damage than the same shots on a bare tower
+## --lab=siege_toilet host buys THE TOILET at the shop; a full hut round their tower gets flattened, +splash
+## --lab=siege_robot a red wind-up robot dropped in the blue yard marches on the tower and bonks it
+## --lab=siege_tower damage table: each ammo kind thrown at the tower at 14 m/s; the synced HP matches; then the
+##                   last HP goes and the tower falls (winner RED, collider off)
+## --lab=siege_upgrade RED buys QUICK RELOAD, SPIKED JUNK and a BRICK PATCH at the pads, then BRACEs its hut
+## --lab=siege_1v1 / siege_3v3  scripted teams build, fire, rebuild, shop and upgrade until a tower falls or
+##                   the bell (240 s)
 ## --lab=siege_view / siege_gunview  screenshot setups (never report); gunview puts the host on the GUNNER post
 
 var _lab_proj = null
@@ -1526,14 +1723,8 @@ var _lab_fired := -1.0
 var _lab_dummy = null
 var _lab_phase := 0
 var _lab_go := 0.0
-var _lab_gnome := 1
 var _lab_bots: Array = []
 var _lab_piece = null
-
-
-func _lab_aim_at(t: int, i: int) -> float:
-	var g := _gnome_home(1 - t, i) - _pivot(t)
-	return rad_to_deg(wrapf(atan2(-g.z, g.x) - _base_yaw(t), -PI, PI))
 
 
 func _lab_siege(dt: float) -> void:
@@ -1557,11 +1748,22 @@ func _lab_siege(dt: float) -> void:
 			_lab_fort(me)
 		"siege_hut":
 			_lab_hut()
+		"siege_home":
+			_lab_home(me)
+		"siege_tower":
+			_lab_tower()
+		"siege_upgrade":
+			_lab_upgrade(me)
 		_:
 			_lab_shot(me)
 
 
-## Track a launched thing against its predicted landing and the gnome it was aimed at.
+## A spot just in front of team t's tower, where the ring goes to hit it.
+func _lab_tower_tgt(t: int) -> Vector3:
+	return _tower_pos(t)
+
+
+## Track a launched thing against its predicted landing and the tower it was aimed at.
 func _lab_track(t: int) -> void:
 	if _lab_fired < 0.0 and cats[t].swing > 0.0:
 		_lab_fired = _clock
@@ -1569,8 +1771,8 @@ func _lab_track(t: int) -> void:
 	if _lab_fired > 0.0 and is_instance_valid(_lab_proj):
 		var pos: Vector3 = _lab_proj.global_position
 		lab_m["max_y"] = maxf(lab_m.get("max_y", 0.0), snappedf(pos.y, 0.01))
-		var gp: Vector3 = gnomes[1 - t][_lab_gnome].global_position
-		lab_m["gnome_miss"] = minf(lab_m.get("gnome_miss", 99.0), snappedf(pos.distance_to(gp), 0.01))
+		var tc := _tower_pos(1 - t) + Vector3.UP * TOWER_H * 0.5
+		lab_m["tower_miss"] = minf(lab_m.get("tower_miss", 99.0), snappedf(pos.distance_to(tc), 0.01))
 		if absf(pos.x) < 0.4:
 			lab_m["y_at_fence"] = snappedf(pos.y, 0.01)
 		if not lab_m.has("land_err"):
@@ -1583,9 +1785,7 @@ func _lab_track(t: int) -> void:
 func _lab_done(t: int) -> bool:
 	var settled: bool = lab_m.has("flight_s") and _clock - _lab_fired > lab_m["flight_s"] + 2.0
 	if settled or _clock > 25.0:
-		lab_m["gnome_aimed"] = GNOME_NAMES[_lab_gnome]
-		lab_m["gnome_down"] = down[1 - t][_lab_gnome]
-		lab_m["knocked"] = points[t]
+		lab_m["tower_dmg"] = snappedf(TOWER_HP - hp[1 - t], 0.1)
 		lab_report()
 		return true
 	return false
@@ -1593,16 +1793,18 @@ func _lab_done(t: int) -> bool:
 
 ## A new player, start to finish through real inputs: walk to the post, Use, steer the ring, Jump.
 func _lab_gunner(dt: float, me) -> void:
+	var goal := _lab_tower_tgt(1)
+	if Net.lab == "siege_aim":
+		goal = _yard(1, Vector2(AIM_FAR, -AIM_SIDE))
 	if _lab_phase == 0:
 		_build_t = 0.0
 		teams[1] = 0
 		me.team = 0
-		_lab_gnome = {"siege": 1, "siege_solo": 0, "siege_aim": 2}[Net.lab]
 		respawn(me, spawn_point(1, 0))
-		# A cinder block in the bucket, so the result doesn't hang on which junk the pile happened to drop.
+		# One known piece of junk in the bucket, so the result doesn't hang on what the pile happened to drop.
 		for e in _bucket(0, _yaw(0)):
 			reset_prop(e, _yard(0, Vector2(12.0, 0.0), 0.5))
-		_ammo(0, "block", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.4, 0))
+		_ammo(0, "tire" if Net.lab == "siege_solo" else "block", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.4, 0))
 		lab_m["_t0"] = _clock
 		_lab_phase = 1
 		return
@@ -1619,14 +1821,13 @@ func _lab_gunner(dt: float, me) -> void:
 		2:   # take it
 			b = 8
 			_lab_phase = 3
-		3:   # steer the ring onto the gnome
+		3:   # steer the ring onto the target
 			if cats[0].gunner != 1:
 				lab_m["error"] = "didn't get the post"
 				lab_report()
 				return
 			lab_m["took_post"] = true
-			var g := _gnome_home(1, _lab_gnome)
-			var err := Vector2(g.x - cats[0].tgt.x, g.z - cats[0].tgt.z)
+			var err := Vector2(goal.x - cats[0].tgt.x, goal.z - cats[0].tgt.z)
 			lab_m["post_drift"] = maxf(lab_m.get("post_drift", 0.0), snappedf(Vector2(me.global_position.x - seat.x, me.global_position.z - seat.z).length(), 0.01))
 			if err.length() < 0.12:
 				_lab_phase = 4
@@ -1637,7 +1838,7 @@ func _lab_gunner(dt: float, me) -> void:
 			if cats[0].cd <= 0.0 and _aim_settled(0) and not _bucket(0, _yaw(0)).is_empty():
 				var load: Array = _bucket(0, _yaw(0))
 				_lab_proj = load[0]
-				lab_m["ammo"] = str(_lab_proj.data.get("model", _lab_proj.data.get("name", "")))
+				lab_m["ammo"] = str(_lab_proj.data.get("model", "block")).get_file()
 				lab_m["ammo_kg"] = _lab_proj.mass
 				b = 1
 				lab_m["time_to_fire"] = snappedf(_clock - float(lab_m["_t0"]), 0.01)
@@ -1663,8 +1864,7 @@ func _lab_shot(me) -> void:
 		teams[900] = 0
 		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Dummy", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
 		c.gunner = 900
-		_lab_gnome = 0 if Net.lab == "siege_ride" else 1
-		c.tgt = _clamp_tgt(0, _gnome_home(1, _lab_gnome))
+		c.tgt = _clamp_tgt(0, _lab_tower_tgt(1))
 		_aim_at_tgt(0)
 		c.load_t = 99.0   # no auto-loading: these labs load by hand
 		var bucket := _rest_bucket(0, _yaw(0))
@@ -1680,10 +1880,8 @@ func _lab_shot(me) -> void:
 			"siege_toilet":
 				money[0] = 60.0
 				respawn(me, _shop_pos(0, 3) + Vector3(0, 1.0, 0))
-				for k in SLOTS.size():
-					var kinds := ["door", "box", "door", "box", "box", "plank"]
-					_snap(_piece(1, kinds[k], _gnome_home(1, 1) + Vector3(0, 3, 4)), 1, 1)
-				lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1, 1)
+				_lab_full_hut(1)
+				lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1)
 				_lab_go = 99.0
 		return
 	if not _aim_settled(0):
@@ -1695,14 +1893,15 @@ func _lab_shot(me) -> void:
 		_lab_phase = 11
 		_lab_go = _clock + 1.2
 	if Net.lab == "siege_load" and _lab_phase < 3:
-		# Grab the melon, then Use by the bucket.
+		# Hand over the melon, then Use by the bucket.
 		if _lab_phase == 0:
-			me._grab(_lab_proj)
+			me._grab(_lab_proj)   # handed over (no button: a fresh grab press would toggle it back down)
 			_lab_phase = 1
-			b = 2
 		elif _lab_phase == 1:
-			b = 2 | 8
+			b = 8
 			_lab_phase = 2
+		elif not lab_m.has("_waited"):
+			lab_m["_waited"] = true   # one tick for the physics to see it in the bucket
 		else:
 			lab_m["loaded"] = _bucket(0, _yaw(0)).has(_lab_proj)
 			lab_m["holding"] = me.grab_target != null
@@ -1714,7 +1913,7 @@ func _lab_shot(me) -> void:
 		_lab_phase = 1
 		return
 	if Net.lab == "siege_toilet" and _lab_phase == 1:
-		lab_m["money_left"] = int(money[0])
+		lab_m["money_left"] = int(money[0])   # 120 - 30 - 35 - 15 = 40: the second QUICK RELOAD was refused
 		for e in _bucket(0, _yaw(0)):
 			if e.get_meta("boom", "") == "toilet":
 				_lab_proj = e
@@ -1727,9 +1926,15 @@ func _lab_shot(me) -> void:
 		if not is_instance_valid(_lab_proj) or _lab_proj.get("dead"):
 			lab_m["melon_burst"] = true
 	if Net.lab == "siege_toilet" and _lab_fired > 0.0:
-		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1, 1)
+		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1)
 	if Net.lab == "siege_ride" and _lab_fired > 0.0:
-		lab_m["air_mail"] = air_miles.get(1, 0)
+		lab_m["rider_flew"] = lab_m.get("rider_flew", false) or me.global_position.x > 0.0 or me.global_position.y > 3.0
+		lab_m["rider_home"] = me.global_position.x < 0.0
+		if _clock - _lab_fired > 3.0:
+			lab_m["tower_dmg"] = snappedf(TOWER_HP - hp[1], 0.1)
+			lab_report()
+			_lab_fired = 1e9
+		return
 	if is_instance_valid(_lab_proj) and not _lab_proj.get("dead"):
 		_lab_track(0)
 	elif _lab_fired < 0.0 and c.swing > 0.0:
@@ -1739,33 +1944,69 @@ func _lab_shot(me) -> void:
 	_lab_done(0)
 
 
-func _free_slot_count(t: int, gi: int) -> int:
+func _free_slot_count(t: int) -> int:
 	var n := 0
 	for k in SLOTS.size():
-		var s = slots[t][gi][k]
+		var s = slots[t][k]
 		if s == null or not is_instance_valid(s) or not s.has_meta("slot"):
 			n += 1
 	return n
 
 
-## BLUE builds round its middle gnome by hand (Use, and a drop), then RED shells it until it falls.
-func _lab_fort(me) -> void:
+func _lab_full_hut(t: int) -> void:
+	for kind in ["door", "box", "mattress", "door", "box", "box", "box", "plank"]:
+		_snap(_piece(t, kind, _tower_pos(t) + Vector3(0, 5, 5)), t)
+
+
+## A RED gunner (peer 900) on the post, aimed at BLUE's tower, no auto-reload.
+func _lab_red_gunner() -> void:
 	var c: Dictionary = cats[0]
-	var home := _gnome_home(1, 1)
+	_build_t = 0.0
+	teams[900] = 0
+	_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Gunner", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+	c.gunner = 900
+	c.tgt = _clamp_tgt(0, _lab_tower_tgt(1))
+	_aim_at_tgt(0)
+	c.load_t = 99.0
+	for e in _bucket(0, _yaw(0)):
+		reset_prop(e, _yard(0, Vector2(12.0, 0.0), 0.5))
+
+
+## RED fires `kind` at BLUE's tower whenever it's ready, n times; lab_m["dmg"] gets the damage each shot did.
+func _lab_volley(kind: String, n: int) -> bool:
+	var c: Dictionary = cats[0]
+	game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+	if not _aim_settled(0):
+		return false
+	var shots_n: int = lab_m.get("shots", 0)
+	if c.cd <= 0.0 and c.swing <= 0.0 and hp[1] > 0.0 and shots_n < n:
+		if _bucket(0, _yaw(0)).is_empty():
+			_ammo(0, kind, false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.6, 0))
+			return false
+		if lab_m.has("_hp_before"):
+			lab_m["dmg"] = lab_m.get("dmg", []) + [snappedf(float(lab_m["_hp_before"]) - hp[1], 0.1)]
+		lab_m["_hp_before"] = hp[1]
+		game.inputs[900] = {"m": Vector2.ZERO, "b": 1}
+		lab_m["shots"] = shots_n + 1
+		lab_m["_shot_t"] = _clock
+		return false
+	var done: bool = (shots_n >= n or hp[1] <= 0.0) and _clock - float(lab_m.get("_shot_t", 0.0)) > 4.5
+	if done and lab_m.has("_hp_before"):
+		lab_m["dmg"] = lab_m.get("dmg", []) + [snappedf(float(lab_m["_hp_before"]) - hp[1], 0.1)]
+		lab_m.erase("_hp_before")
+	return done
+
+
+## BLUE builds round its tower by hand (Use, and a drop), then RED shells it with cinder blocks.
+func _lab_fort(me) -> void:
+	var home := _tower_pos(1)
 	if _lab_dummy == null:
-		_build_t = 0.0
 		teams[1] = 1
 		me.team = 1
-		teams[900] = 0
-		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Gunner", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
-		c.gunner = 900
-		c.tgt = _clamp_tgt(0, home)
-		_aim_at_tgt(0)
-		_lab_gnome = 1
-		respawn(me, home + Vector3(0, 0.3, 2.4))
+		_lab_red_gunner()
+		respawn(me, home + Vector3(-1.0, 0.3, 2.6))
 		me.facing = Vector3(0, 0, 1)   # beside the hut, toward the middle of the yard
 		_lab_phase = 0
-		lab_m["shots"] = 0
 		return
 	var b := 0
 	if _lab_phase < 8:
@@ -1776,111 +2017,201 @@ func _lab_fort(me) -> void:
 			me.facing = Vector3(0, 0, 1)
 			_lab_piece = _piece(1, kinds[n], me.global_position + me.facing * 0.9 + Vector3(0, 0.3, 0))
 			me._grab(_lab_piece)
-			b = 2
 		elif n < 3:
-			b = 2 | 8
+			b = 8
 		else:
-			reset_prop(_lab_piece, home + Vector3(0, 0.2, 1.6))   # carried up to the gnome...
-			b = 0   # ...and just dropped
+			me._release()
+			reset_prop(_lab_piece, home + Vector3(-1.0, 0.2, 1.7))   # carried up to the tower and just dropped
 		_lab_phase += 1
 		game.inputs[1] = {"m": Vector2.ZERO, "b": b}
 		return
 	if _lab_phase == 8:
 		respawn(me, spawn_point(1, 0))
 		_lab_phase = 9
-	elif _lab_phase == 9:
-		lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1, 1)
+		return
+	if _lab_phase == 9:
+		lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1)
 		lab_m["dropped_snapped"] = is_instance_valid(_lab_piece) and _lab_piece.has_meta("slot")
 		_lab_phase = 10
 	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
-	# RED fires whenever it's ready, at the gnome, until it falls (or 8 shots).
-	var ready: bool = c.cd <= 0.0 and c.swing <= 0.0 and _aim_settled(0) and not _bucket(0, _yaw(0)).is_empty()
-	var fire: bool = ready and not down[1][1] and int(lab_m["shots"]) < 8
-	game.inputs[900] = {"m": Vector2.ZERO, "b": 1 if fire else 0}
-	if fire:
-		lab_m["shots"] = int(lab_m["shots"]) + 1
-		if int(lab_m["shots"]) == 1:
-			lab_m["_t1"] = _clock
-	if lab_m.has("_t1") and not lab_m.has("after_1") and _clock - float(lab_m["_t1"]) > 3.2:
-		lab_m["after_1"] = {"gnome_down": down[1][1], "hut_left": SLOTS.size() - _free_slot_count(1, 1)}
-	if down[1][1] and not lab_m.has("shots_to_kill"):
-		lab_m["shots_to_kill"] = lab_m["shots"]
-	if (down[1][1] and _clock - float(lab_m.get("_t1", _clock)) > 1.0) or _clock > 50.0:
-		lab_m["gnome_down"] = down[1][1]
+	if _lab_volley("block", 6) or _clock > 60.0:
+		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1)
 		lab_m["wrecks"] = wrecks.get(900, 0)
+		lab_m["hp"] = snappedf(hp[1], 0.1)
 		lab_report()
 
 
-## A full hut (6 pieces) round BLUE's FRONT gnome; RED fires recliners (30 kg) at the gnome until it falls.
+## A full 8-piece hut round BLUE's tower, then 8 recliners (30 kg); siege_hut reports the damage per shot.
 func _lab_hut() -> void:
-	var c: Dictionary = cats[0]
-	_lab_gnome = 0
 	if _lab_phase == 0:
-		_build_t = 0.0
-		teams[900] = 0
-		_lab_dummy = game.spawn("player", _seat_pos(0) + Vector3(0, 0.9, 0), {"peer": 900, "name": "Gunner", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
-		c.gunner = 900
-		c.tgt = _clamp_tgt(0, _gnome_home(1, 0))
-		_aim_at_tgt(0)
-		c.load_t = 99.0
-		for kind in ["door", "box", "mattress", "box", "box", "plank"]:
-			_snap(_piece(1, kind, _gnome_home(1, 0) + Vector3(0, 4, 3)), 1, 0)
-		for e in _bucket(0, _yaw(0)):
-			reset_prop(e, _yard(0, Vector2(12.0, 0.0), 0.5))
-		lab_m["shots"] = 0
-		lab_m["hut"] = []
+		_lab_red_gunner()
+		_lab_full_hut(1)
+		lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1)
 		_lab_phase = 1
 		return
-	if not _aim_settled(0):
-		return
-	game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
-	if c.cd <= 0.0 and c.swing <= 0.0 and not down[1][0] and int(lab_m["shots"]) < 12:
-		if _bucket(0, _yaw(0)).is_empty():
-			_ammo(0, "recliner", false, _rest_bucket(0, _yaw(0)) + Vector3(0, 0.6, 0))
-			return
-		game.inputs[900] = {"m": Vector2.ZERO, "b": 1}
-		lab_m["shots"] = int(lab_m["shots"]) + 1
-		lab_m["_shot_t"] = _clock
-	if lab_m.has("_shot_t") and _clock - float(lab_m["_shot_t"]) > 3.9 and _clock - float(lab_m["_shot_t"]) < 3.92:
-		var hp: Array = []
-		for k in SLOTS.size():
-			var sp = slots[1][0][k]
-			hp.append(int(sp.get_meta("hp", 0)) if sp != null and is_instance_valid(sp) and sp.has_meta("slot") else 0)
-		lab_m["hut"].append("".join(PackedStringArray(hp.map(func(x): return str(x)))))
-	if down[1][0] or int(lab_m["shots"]) >= 12 and c.cd <= 0.0:
-		lab_m["gnome_down"] = down[1][0]
-		lab_m["shots_to_kill"] = lab_m["shots"] if down[1][0] else -1
+	if _lab_volley("recliner", 8) or _clock > 70.0:
+		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1)
+		lab_m["hp"] = snappedf(hp[1], 0.1)
 		lab_report()
+
+
+## Three ways into the BLUE yard for a RED player; each one must end with them back home, tower untouched.
+func _lab_home(me) -> void:
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[1] = 0
+		me.team = 0
+		respawn(me, spawn_point(1, 0))
+		lab_m["back_s"] = []
+		_lab_phase = 1
+		_lab_go = _clock + 0.5
+		return
+	lab_m["max_x"] = maxf(float(lab_m.get("max_x", -99.0)), snappedf(me.global_position.x, 0.01))
+	if lab_m.has("_placed") and me.global_position.x < 0.0:
+		lab_m["back_s"].append(snappedf(_clock - float(lab_m["_placed"]), 0.01))
+		lab_m.erase("_placed")
+	if _clock < _lab_go:
+		return
+	var tw := _tower_pos(1) + Vector3.UP * 1.0
+	match _lab_phase:
+		1:   # standing in their yard, sprinting at the tower
+			respawn(me, tw + Vector3(-1.8, 0.2, 0))
+			me.linear_velocity = Vector3(7.0, 0, 0)
+			lab_m["_placed"] = _clock
+		2:   # flung hard at the fence from our own yard
+			respawn(me, Vector3(-2.5, 1.5, tw.z))
+			me.linear_velocity = Vector3(10.0, 9.0, 0)
+		3:   # already over it, mid-air, on a line onto the tower
+			respawn(me, Vector3(2.0, 5.0, tw.z))
+			me.linear_velocity = _vel_to(me.global_position, tw) * 0.9
+			lab_m["_placed"] = _clock
+		4:
+			lab_m["sent_home"] = sent_home.get(1, 0)
+			lab_m["tower_hp"] = hp[1]
+			lab_report()
+			return
+	_lab_phase += 1
+	_lab_go = _clock + 2.0
 
 
 func _lab_robot() -> void:
 	if _lab_proj == null:
 		_build_t = 0.0
-		var g := _gnome_home(1, 1)
+		var g := _tower_pos(1)
 		_lab_proj = _ammo(0, "robot", false, Vector3(g.x - 4.0, 0.5, g.z - 3.0))
 		lab_m["start_dist"] = Vector2(4, 3).length()
-	elif down[1][1] or _clock > 20.0:
-		lab_m["gnome_down"] = down[1][1]
-		lab_m["robot_kills"] = robot_kills[0]
-		lab_m["t"] = snappedf(_clock, 0.01)
+	else:
+		if robot_dmg[0] > 0.0 and not lab_m.has("first_bonk"):
+			lab_m["first_bonk"] = snappedf(_clock, 0.01)
+		if _clock > ROBOT_WIND + 2.0:
+			lab_m["robot_dmg"] = robot_dmg[0]
+			lab_m["tower_hp"] = snappedf(hp[1], 0.1)
+			lab_report()
+
+
+## The damage table: each kind thrown (by a RED player) straight at BLUE's bare tower at 14 m/s.
+const LAB_KINDS := ["flamingo", "melon", "tire", "bowling", "block", "recliner", "toilet"]
+
+
+func _lab_tower() -> void:
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[900] = 0
+		_lab_dummy = game.spawn("player", spawn_point(900, 1), {"peer": 900, "name": "Thrower", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		lab_m["dmg"] = {}
+		_lab_phase = 1
+		_lab_go = _clock + 0.5
+		return
+	if _clock < _lab_go:
+		return
+	var tc := _tower_pos(1) + Vector3.UP * 1.1
+	var i := _lab_phase - 1
+	if i > 0 and i <= LAB_KINDS.size():
+		lab_m["dmg"][LAB_KINDS[i - 1]] = snappedf(float(lab_m["_hp_before"]) - hp[1], 0.1)
+	if i < LAB_KINDS.size():
+		hp[1] = TOWER_HP
+		lab_m["_hp_before"] = hp[1]
+		var from := tc + Vector3(-_f(1) * 3.0, 0.3, 0)
+		var e := _ammo(0, LAB_KINDS[i], false, from)
+		e.set_meta("last_toucher", 900)
+		e.set_meta("was_held", true)   # so specials go off as if thrown
+		e.linear_velocity = (tc - from).normalized() * 14.0
+		e.last_v = e.linear_velocity
+		_lab_phase += 1
+		_lab_go = _clock + 1.5
+		return
+	match _lab_phase:
+		8:   # what the clients read
+			_sync_flags()
+			lab_m["synced_hp"] = (int(cats[1].base.net_flags) >> 18) & 255
+			lab_m["hp"] = ceili(hp[1])
+			hp[1] = 5.0
+			var from := tc + Vector3(-_f(1) * 3.0, 0.3, 0)
+			var e := _ammo(0, "block", false, from)
+			e.set_meta("last_toucher", 900)
+			e.linear_velocity = (tc - from).normalized() * 14.0
+			_lab_phase = 9
+			_lab_go = _clock + 1.5
+		9:
+			lab_m["winner"] = TEAM_NAMES[_winner] if _winner >= 0 else "-"
+			lab_m["collider_off"] = _tower_col[1].collision_layer == 0
+			lab_m["final_blow"] = damage.has(900)
+			lab_report()
+
+
+## RED shops at its UPGRADE pads through real Use presses, then braces its own hut.
+func _lab_upgrade(me) -> void:
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[1] = 0
+		me.team = 0
+		money[0] = 120.0
+		hp[0] = 60.0
+		_snap(_piece(0, "door", _tower_pos(0) + Vector3(0, 5, 5)), 0)
+		_snap(_piece(0, "box", _tower_pos(0) + Vector3(0, 5, 6)), 0)
+		for k in 2:
+			slots[0][k].set_meta("hp", 1)
+		_lab_phase = 1
+		return
+	var brace_at := _tower_pos(0) + Vector3(_f(0) * 0.7, 0, 2.0)
+	var stops := [_upg_pos(0, 1), _upg_pos(0, 2), _upg_pos(0, 0), _upg_pos(0, 1), brace_at, brace_at]
+	var step := (_lab_phase - 1) / 2
+	if step >= stops.size():
+		lab_m["owned"] = owned[0]
+		lab_m["reload_cd"] = QUICK_RELOAD if owned[0].has("reload") else RELOAD
+		lab_m["hp"] = snappedf(hp[0], 0.1)
+		lab_m["money_left"] = int(money[0])   # 120 - 30 - 35 - 15 = 40: the second QUICK RELOAD was refused
+		lab_m["hut_hp"] = [int(slots[0][0].get_meta("hp", 0)), int(slots[0][1].get_meta("hp", 0))]
+		lab_m["brace_cd"] = snappedf(brace_cd[0], 0.1)
+		lab_m["braces"] = braces.get(1, 0)
+		# SPIKED JUNK: the same cinder block on BLUE's tower now does x1.5.
+		lab_m["spiked_mul"] = SPIKED_MUL if owned[0].has("spiked") else 1.0
 		lab_report()
+		return
+	if _lab_phase % 2 == 1:
+		respawn(me, stops[step] + Vector3(0, 1.0, 0))
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	else:
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 8}
+	_lab_phase += 1
 
 
-## Screenshot setup (never reports): siege phase, a half-built hut, both catapults aimed, a gunner.
+## Screenshot setup (never reports): siege phase, half-built huts, both catapults aimed, a dented tower.
 func _lab_view() -> void:
 	if lab_m.has("_v"):
 		return
 	lab_m["_v"] = true
 	_build_t = 0.0
 	money = [42.0, 17.0]
-	cats[0].tgt = _clamp_tgt(0, _gnome_home(1, 1))
-	cats[1].tgt = _clamp_tgt(1, _gnome_home(0, 0))
+	hp = [78.0, 46.0]
+	cats[0].tgt = _clamp_tgt(0, _lab_tower_tgt(1))
+	cats[1].tgt = _clamp_tgt(1, _lab_tower_tgt(0))
 	_aim_at_tgt(0)
 	_aim_at_tgt(1)
-	for kind in ["door", "mattress", "box", "box"]:
-		_snap(_piece(0, kind, _gnome_home(0, 0) + Vector3(0, 3, 4)), 0, 0)
+	for kind in ["door", "box", "mattress", "box", "box"]:
+		_snap(_piece(0, kind, _tower_pos(0) + Vector3(0, 3, 5)), 0)
 	for kind in ["door", "box"]:
-		_snap(_piece(1, kind, _gnome_home(1, 1) + Vector3(0, 3, 4)), 1, 1)
+		_snap(_piece(1, kind, _tower_pos(1) + Vector3(0, 3, 5)), 1)
 	var me = game.players_by_peer.get(1)
 	if me != null and Net.lab == "siege_gunview":
 		teams[1] = 0
@@ -1889,9 +2220,9 @@ func _lab_view() -> void:
 		cats[0].gunner = 1
 
 
-## Scripted teams: build for 20 s (snapping kit pieces), then each team's gunner fires at a standing gnome
-## whenever it's loaded, with a little aim wobble; the rest rebuild a loose piece every few seconds and the
-## team buys from the shop when it can afford something.
+## Scripted teams: build for 20 s (snapping kit pieces), then each team's gunner fires at their tower
+## whenever it's loaded, with a little aim wobble; the rest rebuild a loose piece every few seconds, and the
+## team buys shots and upgrades when it can afford them.
 func _lab_match(dt: float, me) -> void:
 	var per := 1 if Net.lab == "siege_1v1" else 3
 	if _lab_bots.is_empty():
@@ -1911,7 +2242,7 @@ func _lab_match(dt: float, me) -> void:
 	for p in _lab_bots:
 		if is_instance_valid(p):
 			game.inputs[p.peer_id] = {"m": Vector2.ZERO, "b": 0}
-	if _winner >= 0 or _clock > 130.0:
+	if _winner >= 0 or _clock > ROUND_TIME:
 		_lab_end()
 		return
 	for t in 2:
@@ -1926,19 +2257,15 @@ func _lab_match(dt: float, me) -> void:
 			lab_m["_build_t"][t] = (1.6 if _build_t > 0.0 else 6.0) / float(builders)
 			if per == 1 and _build_t <= 0.0:
 				lab_m["_build_t"][t] = 9.0   # a lone player is mostly busy gunning
-			var gi := -1
-			var most := 0
-			for i in 3:
-				if not down[t][i] and _free_slot_count(t, i) > most:
-					most = _free_slot_count(t, i)
-					gi = i
-			if gi >= 0:
+			if _free_slot_count(t) > 0:
 				for e in game.entities.values():
 					if is_instance_valid(e) and e.has_meta("fort") and int(e.get_meta("fort")) == t and not e.has_meta("shield") \
 							and not e.has_meta("slot") and not e.freeze and absf(e.global_position.x) < 21.0:
-						if _snap(e, t, gi, crew[0].peer_id):
+						if _snap(e, t, crew[0].peer_id):
 							lab_m["built"][t] += 1
 						break
+			elif _build_t <= 0.0 and brace_cd[t] <= 0.0 and crew.size() > 1:
+				_brace(t, crew[1].peer_id)
 		if _build_t > 0.0:
 			continue
 		var c: Dictionary = cats[t]
@@ -1946,23 +2273,29 @@ func _lab_match(dt: float, me) -> void:
 		if c.gunner != gunner.peer_id:
 			respawn(gunner, _seat_pos(t) + Vector3(0, 0.9, 0))
 			c.gunner = gunner.peer_id
-		# Shop: buy the dearest thing it can afford, now and then.
-		for i in range(SHOP.size() - 1, -1, -1):
-			if money[t] >= SHOP[i]["cost"] + 5 and randf() < 0.02:
-				if _buy(t, i, gunner.peer_id):
-					lab_m["bought"][t] += 1
-					lab_m["items"] = lab_m.get("items", []) + [SHOP[i]["id"]]
-				break
-		var standing: Array = []
-		for i in 3:
-			if not down[1 - t][i]:
-				standing.append(i)
-		if standing.is_empty():
-			continue
+		# Upgrades first (reload, then spiked, a patch when hurt), then shots: now and then, with $5 spare.
+		if randf() < 0.02:
+			var want := -1
+			if not owned[t].has("reload"):
+				want = 1
+			elif not owned[t].has("spiked"):
+				want = 2
+			elif hp[t] < TOWER_HP - PATCH_HP and int(owned[t].get("patch", 0)) < PATCH_MAX:
+				want = 0
+			if want >= 0:   # saving up for it
+				if money[t] >= _upg_cost(t, want) + 5 and _upgrade(t, want, gunner.peer_id):
+					lab_m["items"] = lab_m.get("items", []) + ["%s:%s@%d" % [TEAM_NAMES[t][0], UPGRADES[want]["id"], int(_clock)]]
+			else:
+				for i in range(SHOP.size() - 1, -1, -1):
+					if money[t] >= SHOP[i]["cost"] + 5:
+						if _buy(t, i, gunner.peer_id):
+							lab_m["bought"][t] += 1
+							lab_m["items"] = lab_m.get("items", []) + ["%s:%s" % [TEAM_NAMES[t][0], SHOP[i]["id"]]]
+						break
 		if c.cd <= 0.0 and c.swing <= 0.0 and not _bucket(t, _yaw(t)).is_empty():
 			if not c.has("_bot_aimed"):
-				var g := _gnome_home(1 - t, standing[randi() % standing.size()])
-				c.tgt = _clamp_tgt(t, g + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7)))
+				var g := _tower_pos(1 - t)
+				c.tgt = _clamp_tgt(t, g + Vector3(randf_range(-0.9, 0.9), 0, randf_range(-0.9, 0.9)))
 				_aim_at_tgt(t)
 				c["_bot_aimed"] = true
 			elif _aim_settled(t):
@@ -1971,12 +2304,12 @@ func _lab_match(dt: float, me) -> void:
 
 
 func _lab_end() -> void:
-	lab_m["red_pts"] = points[0]
-	lab_m["blue_pts"] = points[1]
-	lab_m["winner"] = TEAM_NAMES[_winner] if _winner >= 0 else "-"
+	lab_m["hp"] = [snappedf(hp[0], 0.1), snappedf(hp[1], 0.1)]
+	lab_m["winner"] = TEAM_NAMES[_winner] if _winner >= 0 else ("bell: " + (TEAM_NAMES[0] if hp[0] > hp[1] else (TEAM_NAMES[1] if hp[1] > hp[0] else "draw")))
 	lab_m["t"] = snappedf(_clock, 0.1)
 	lab_m["money"] = [int(money[0]), int(money[1])]
 	lab_m["shots"] = shots.values().reduce(func(a, b): return a + b, 0)
 	lab_m["wrecks"] = wrecks.values().reduce(func(a, b): return a + b, 0)
 	lab_m["ammo"] = [_count(0, "ammo"), _count(1, "ammo")]
+	lab_m.erase("hits")
 	lab_report()

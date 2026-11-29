@@ -8,6 +8,7 @@ const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
 const HandFx = preload("res://scripts/entities/hand_fx.gd")
+const Aim = preload("res://scripts/aim.gd")
 var look := ""
 var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
@@ -30,7 +31,7 @@ const PLACE_GRIP := 0.6          # can only set it down if your grip point is th
 const CATCH_SPEED := 2.5         # a catch: it flies at you faster than this (and moves itself)...
 const CATCH_BONUS := 1.0         # ...counts from this much further than REACH...
 const CATCH_TTC := 0.3           # ...and reaches you within this many seconds
-const CAM_ORIGIN_MAX := 8.0      # input "o" (camera position) further than this from you is ignored
+const CAM_ORIGIN_MAX := 18.0     # input "o" (camera position) further than this from you is ignored (zoomed all the way out: ~17)
 const NOCOLLIDE_AFTER := 0.3     # you and what you held stop ignoring each other this long after letting go
 const HOLD_GAP := 0.15           # hold distance = 0.45 + half its depth + this ...
 const HOLD_MIN := 0.7            # ... kept between these (m from your centre)
@@ -112,6 +113,8 @@ var _held_frac := -1.0        # someone holds this player: how far through PLAYE
 var _held_tick := -10
 var _fb_word := ""            # client (own player): last feedback word and how long to show it
 var _fb_until := 0
+var _xh := {}                 # crosshair(): this tick's answer and what it was for
+var _xh_key := []
 
 var _visual: Node3D
 var _arm_l: Node3D
@@ -815,16 +818,48 @@ func _carry(dt: float) -> void:
 
 # ------------------------------------------------------------------ throwing
 
-## Launch velocity for a throw with wind-up c (0 = tap, 1 = full): along your camera, tipped up a bit
-## so looking level gives a nice lob. Light things fly furthest; people fly well (it's a party game).
+## Launch velocity for a throw with wind-up c (0 = tap, 1 = full). Light things fly fastest; people fly
+## well (it's a party game). With a camera (people): it arcs to the crosshair (scripts/aim.gd), the low
+## arc if the wind-up reaches, else the one that comes closest. Bots / labs / old clients (no camera):
+## along the aim, tipped up a bit so looking level gives a nice lob.
 func throw_velocity(c: float, t = null) -> Vector3:
 	if t == null:
 		t = grab_target
-	var pitch := clampf(asin(clampf(aim.y, -1.0, 1.0)) + 0.35, -0.35, 1.15)
-	var dir := aim_flat * cos(pitch) + Vector3.UP * sin(pitch)
 	var m: float = t.mass if t != null else 5.0
 	var k := 0.75 if t != null and t.has_meta("is_player") else clampf(sqrt(10.0 / maxf(m, 0.1)), 0.35, 1.0)
-	return dir * lerpf(THROW_MIN, THROW_MAX, c) * k + Vector3(linear_velocity.x, 0, linear_velocity.z) * 0.5
+	var speed := lerpf(THROW_MIN, THROW_MAX, c) * k
+	var inherit := Vector3(linear_velocity.x, 0, linear_velocity.z) * 0.5
+	var cp := crosshair(t)
+	if not cp.is_empty():
+		var p0: Vector3 = t.global_position if t != null and is_instance_valid(t) else global_position
+		# Its centre goes to the point lifted off the surface by its own half size, so it touches down
+		# right under the dot instead of short of it.
+		var low := 0.15
+		if t != null and is_instance_valid(t):
+			low = 0.85 if t.has_meta("is_player") else local_box(t).size[local_box(t).size.min_axis_index()] * 0.5
+		var to: Vector3 = cp.p + cp.n * low
+		return Aim.launch_dir(p0, to, speed, Aim.gravity_of(t), Aim.drag_of(t), cp.lob, aim_flat) * speed + inherit
+	var pitch := clampf(asin(clampf(aim.y, -1.0, 1.0)) + 0.35, -0.35, 1.15)
+	var dir := aim_flat * cos(pitch) + Vector3.UP * sin(pitch)
+	return dir * speed + inherit
+
+
+## Server: where this player's crosshair points ({"p", "lob", "hit"}, scripts/aim.gd cam_point), ignoring
+## you and `held` (and what's taped to it). {} without a camera (bots, labs, old clients). Cached per tick.
+func crosshair(held = null) -> Dictionary:
+	if not has_cam or scripted or not is_inside_tree():
+		return {}
+	var key := [Engine.get_physics_frames(), aim, cam_o, held.get_instance_id() if held != null and is_instance_valid(held) else 0]
+	if _xh_key == key:
+		return _xh
+	var ex := [get_rid()]
+	if held != null and is_instance_valid(held):
+		ex.append(held.get_rid())
+		for o in game.taped_group(held):
+			ex.append(o.get_rid())
+	_xh = Aim.cam_point(get_world_3d().direct_space_state, get_tree(), cam_o, aim, ex)
+	_xh_key = key
+	return _xh
 
 
 ## Where a throw from `p0` at `v0` comes down (what the arc preview shows).
@@ -902,7 +937,8 @@ func throw_at(to: Vector3) -> void:
 	var best_e := 1e9
 	for pi in 6:
 		for ci in 11:
-			aim = (aim_flat * cos(pi * 0.15) + Vector3.UP * sin(pi * 0.15)).normalized()
+			var ap := minf(pi * 0.15, deg_to_rad(40.0))   # aims a camera can make (camera_rig.gd PITCH_MAX)
+			aim = (aim_flat * cos(ap) + Vector3.UP * sin(ap)).normalized()
 			var c := ci / 10.0
 			var land := throw_landing(t.global_position, throw_velocity(c, t), t)
 			var e := land.distance_to(to)

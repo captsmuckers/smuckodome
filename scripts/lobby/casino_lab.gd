@@ -60,7 +60,7 @@ func tick(dt: float) -> void:
 
 
 func _limit() -> float:
-	return 9999.0 if Net.lab == "casino_show" else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else (300.0 if Net.lab == "casino_pay" else 90.0))
+	return 9999.0 if Net.lab in ["casino_show", "casino_bj_show"] else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else (300.0 if Net.lab == "casino_pay" else 90.0))
 
 
 ## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
@@ -1112,6 +1112,120 @@ func _casino_spectacle() -> void:
 			elif _sp.t > 40.0:
 				m["bj_stuck"] = [B.phase, casino.seat_of(me), casino.stats.rejected, me.global_position - L.C]
 				_report(false)
+
+
+# ------------------------------------------------------------------ casino_cards (blackjack's cards on the felt)
+# Sit at Grandma's table, bet, play a hand: the cards slide out of the shoe (still moving just after the
+# deal), land on your spot and Grandma's with the right faces, her hole card face down; a hit slides out a
+# third card; at the pay-out her hole card has turned over; the next betting round sweeps every card away.
+# The camera frames the table while you're seated and is given back when you stand.
+
+var _cc := {}
+
+
+func _bj_cards_ok(B, i: int, cards: Array) -> bool:
+	for k in cards.size():
+		var c = B._cards.get(("d%d" % k) if i >= B.SEATS else ("s%d_%d" % [i, k]))
+		if c == null or c.busy() or int(c.face) != int(cards[k]):
+			return false
+		if c.global_position.distance_to(B.card_xf(i, k, cards.size()).origin) > 0.01:
+			return false
+	return true
+
+
+func _casino_cards() -> void:
+	var B = casino.tables.blackjack
+	if at(0.3):
+		casino.wallet(1).chips = 1000
+		mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
+		_cc = {"t": 0.0, "st": "sit"}
+		return
+	if t < 0.35:
+		return
+	_cc.t = float(_cc.t) + 1.0 / 60.0
+	var cards: Dictionary = B._cards
+	var h: Dictionary = B.hands.get(2, {})
+	match str(_cc.st):
+		"sit":
+			if _cc.t < 0.05:
+				press(8)
+			elif _cc.t > 0.3 and _cc.t < 0.35 and not m.has("seated"):
+				m["seated"] = casino.seat_of(me) == ["blackjack", 2]
+				press(1)   # lock in 25
+			elif _cc.t > 0.4 and B.phase != "bets":
+				_cc.st = "hand"
+				_cc.t = 0.0
+				m["deal_animates"] = cards.values().filter(func(c): return c.busy()).size()
+				m["skipped_play"] = B.phase != "play"   # a blackjack, or Grandma peeked one
+			elif _cc.t > 20.0:
+				m["no_deal"] = true
+				_report(false)
+		"hand":
+			if _cc.t > 2.5 and not m.has("landed"):
+				m["cards_on_felt"] = cards.size()
+				# (a blackjack or Grandma's peek skips straight to her turn: her hole card is up and she may have drawn)
+				m["landed"] = _bj_cards_ok(B, 2, h.cards) and _bj_cards_ok(B, B.SEATS, [B.dealer[0], -1] if B.phase == "play" else B.dealer)
+				var hole = cards.get("d1")
+				m["hole_down"] = hole != null and (m.skipped_play or int(hole.face) == -1)
+				m["zoomed"] = game.rig.override_xf != null
+				m["total_label"] = (B._totals[2] as Label3D).text
+				if B.phase == "play" and not h.done:
+					press(2)   # hit
+					_cc["hit"] = (h.cards as Array).size() + 1
+			elif m.has("landed") and not m.has("hit_card") and _cc.t > 3.5:
+				m["hit_card"] = not _cc.has("hit") or ((h.cards as Array).size() == int(_cc.hit) and _bj_cards_ok(B, 2, h.cards))
+				if B.phase == "play" and not h.done:
+					press(4)   # stand
+			elif B.phase == "show" and not _cc.has("show"):
+				_cc["show"] = _cc.t
+			elif _cc.has("show") and not m.has("hole_up") and _cc.t > float(_cc.show) + 2.0:
+				m["hole_up"] = _bj_cards_ok(B, B.SEATS, B.dealer) and cards.size() == B.dealer.size() + (h.cards as Array).size()
+				m["dealer_label"] = (B._totals[B.SEATS] as Label3D).text
+			elif m.has("hole_up") and B.phase == "bets" and not _cc.has("bets"):
+				_cc["bets"] = _cc.t
+			elif _cc.has("bets") and not m.has("swept") and _cc.t > float(_cc.bets) + 1.5:
+				m["swept"] = cards.is_empty() and B.get_children().filter(func(n): return n.get_script() == B.Card).is_empty()
+				press(8)   # stand up
+				_cc["up"] = _cc.t
+			elif m.has("swept") and _cc.t > float(_cc.up) + 0.5:
+				m["unzoomed"] = game.rig.override_xf == null
+				m["leaks"] = B.leaks
+				_report(m.seated and m.deal_animates >= 3 and m.landed and m.hole_down and m.zoomed and m.total_label != "" and m.hit_card
+					and m.hole_up and m.dealer_label.begins_with("Grandma: ") and m.swept and m.unzoomed and m.leaks == 0)
+			elif _cc.t > 60.0:
+				m["stuck"] = B.phase
+				_report(false)
+
+
+## --lab=casino_bj_show (not in lab.sh; never quits, for screenshots): a staged hand at Grandma's table with
+## all five spots dealt (a blackjack, a bust, a three-card hand...). No one is seated and nothing is paid:
+## the hand never times out. --bj-hold=play stops before Grandma turns her hole card.
+func _casino_bj_show() -> void:
+	var B = casino.tables.blackjack
+	var hold := "show"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bj-hold="):
+			hold = a.substr(10)
+	if at(0.5):
+		mode.respawn(me, L.at(L.BJ + Vector3(3.5, 1.0, 4.0)))
+		var demo := [[12, 13], [34, 45], [24, 41], [9, 18], [29, 39]]   # K♠A♥, 9♦7♣, Q♥3♣, 10♠6♥, 4♦A♣
+		var bets := [25, 50, 10, 100, 25]
+		B.hands = {}
+		for i in demo.size():
+			B.hands[i] = {"pid": 0, "cards": demo[i], "bet": bets[i], "done": i == 0, "dbl": false, "t": 9999.0}
+		B.dealer = [19, 35]   # 7♥ and (face down) 10♦
+		B.phase = "play"
+		B.timer = 9999.0
+		B._dirty = true
+	if at(2.5):
+		B.hands[2].cards.append(4)    # 5♠: 18
+		B.hands[3].cards.append(47)   # 9♣: bust
+		B.hands[3].done = true
+		B._dirty = true
+	if at(3.5) and hold == "show":
+		B.phase = "show"
+		B.timer = 9999.0
+		B._dirty = true
 
 
 # ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)

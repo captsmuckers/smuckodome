@@ -5,7 +5,9 @@ extends Node3D
 ## Also turns your stick into a world direction ("move away from the camera") and gives the aim.
 
 const PITCH_MIN := -70.0
-const PITCH_MAX := 0.0
+const PITCH_MAX := 40.0      # look up to throw / shoot high (Big Rick's mouth, the hoop, the RPG)
+const UP_SHORTEN := 0.4      # looking up: at PITCH_MAX the arm is this fraction of `dist`...
+const UP_RAISE := 0.7        # ...and the pivot this much higher, so the camera swings under you, not into the ground
 const DIST_MIN := 2.5
 const DIST_MAX := 16.0
 const CFG := "user://settings.cfg"
@@ -66,6 +68,10 @@ func reset_for(mode) -> void:
 	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
 	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0
 	yaw = float(mode.get("cam_yaw")) if mode.get("cam_yaw") != null else 0.0
+	# Screenshots / labs: --pitch=DEG starts the camera at that pitch (e.g. --pitch=30 to look up).
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--pitch="):
+			pitch = clampf(float(a.get_slice("=", 1)), PITCH_MIN, PITCH_MAX)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -103,7 +109,7 @@ func _process(dt: float) -> void:
 	var focus: Vector3 = game.mode.cam_focus
 	var excl: Array = []
 	if me != null and is_instance_valid(me):
-		focus = me.global_position + Vector3.UP * 0.9
+		focus = me.global_position + Vector3.UP * (0.9 + UP_RAISE * _up())
 		excl.append(me.get_rid())
 		var v = _vehicle_of(me)
 		if v != null:
@@ -127,7 +133,22 @@ func _process(dt: float) -> void:
 		cam.current = true
 	rotation = Vector3(deg_to_rad(pitch), yaw, extra_roll)
 	cam.fov = 62.0 + extra_fov
-	arm.spring_length = dist
+	arm.spring_length = dist * lerpf(1.0, UP_SHORTEN, _up())
+
+
+## 0 at level or below, 1 looking up at PITCH_MAX.
+func _up() -> float:
+	return clampf(pitch / PITCH_MAX, 0.0, 1.0)
+
+
+## Labs and bots: [camera position, aim] this rig gives following a body at `body_pos` (open ground: no
+## spring-arm hit), so scripted aims stay ones a person can make. Pitch is clamped to the camera's range.
+static func view(body_pos: Vector3, yaw_rad: float, pitch_deg: float, arm := 7.5) -> Array:
+	pitch_deg = clampf(pitch_deg, PITCH_MIN, PITCH_MAX)
+	var up := clampf(pitch_deg / PITCH_MAX, 0.0, 1.0)
+	var b := Basis.from_euler(Vector3(deg_to_rad(pitch_deg), yaw_rad, 0.0))
+	var pivot := body_pos + Vector3.UP * (0.9 + UP_RAISE * up)
+	return [pivot + b.z * arm * lerpf(1.0, UP_SHORTEN, up), -b.z]
 
 
 func _vehicle_of(p):
