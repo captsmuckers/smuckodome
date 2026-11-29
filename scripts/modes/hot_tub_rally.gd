@@ -206,6 +206,7 @@ func _set_track(t: String) -> void:
 	for i in WP.size() - 1:
 		_course_len += _seg_frame(i).len
 	_build_course()
+	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
 
 
 ## Full width of the surface (the fairway plus the rough on the golf course).

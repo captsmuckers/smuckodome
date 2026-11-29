@@ -156,6 +156,7 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-40, -3, -40), Vector3(40, 0, 40))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(80, 1, 80), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HX + 1.0, HZ + 1.0), 33)
 	for x in [-HX, HX]:

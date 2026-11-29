@@ -288,6 +288,7 @@ var _stream_i := 0
 
 func build_static() -> void:
 	var half_w := STREET + PITCH * MAX_LANES
+	wall_in(Vector3(-half_w - 6, -3, -23), Vector3(half_w + 6, 0, 23))
 	Build.box(self, Vector3(half_w * 2 + 12, 1, 46), Vector3(0, -0.5, 0), GRASS)
 	Build.box(self, Vector3(half_w * 2 + 12, 0.2, 18), Vector3(0, -0.1, 32), GRASS, Vector3.ZERO, false)
 	# The street between the teams, the sidewalk along every patio, the back alley along every gate.
@@ -296,7 +297,7 @@ func build_static() -> void:
 	# (pests and thrown things go through; players can't run over and meddle in the other team's yards).
 	for s in [-0.14, 0.14]:
 		Build.box(self, Vector3(0.12, 0.03, 44), Vector3(s, 0.02, 0), Color(0.95, 0.85, 0.3), Vector3.ZERO, false)
-	Build.barrier(self, Vector3(0.3, 10.0, 48), Vector3(0, 5.0, 0))
+	Build.barrier(self, Vector3(0.3, 45.0, 48), Vector3(0, 22.5, 0))
 	Build.box(self, Vector3(half_w * 2, 0.03, 3.0), Vector3(0, 0.015, WALK_Z), Color(0.78, 0.76, 0.72), Vector3.ZERO, false)
 	Build.box(self, Vector3(half_w * 2, 0.025, 3.0), Vector3(0, 0.012, GRID_TOP - 2.5), Color(0.55, 0.5, 0.44), Vector3.ZERO, false)
 	# Outer fences.

@@ -276,6 +276,7 @@ static func path_len(dist: PackedFloat32Array) -> float:
 # ------------------------------------------------------------------ static level + per-yard scenery
 
 func build_static() -> void:
+	wall_in(Vector3(-(MAX_LANES * SPACING + 40) * 0.5, -3, -30), Vector3((MAX_LANES * SPACING + 40) * 0.5, 0, 30))
 	# The street everyone shares (the yards are built once the server says how many there are).
 	Build.box(self, Vector3(MAX_LANES * SPACING + 40, 1, 60), Vector3(0, -0.5, 0), GRASS.darkened(0.15))
 	Build.box(self, Vector3(MAX_LANES * SPACING + 40, 0.02, 5.0), Vector3(0, 0.01, -HALF_L - 5.5), ASPHALT, Vector3.ZERO, false)

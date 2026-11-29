@@ -109,6 +109,7 @@ func _init() -> void:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-60, -8, -60), Vector3(60, 0, 60), 55.0)   # hard walls (playtest 2026-11-28); the pool stays inside
 	var outer := POOL_H + 0.8
 	# The yard around the pool (four slabs, leaving the pool hole) and the stone coping.
 	var yard := 60.0
