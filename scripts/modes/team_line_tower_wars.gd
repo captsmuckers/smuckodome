@@ -1528,6 +1528,7 @@ func _server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
+		_nb([_cs])
 		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and multiplayer.get_peers().has(pid):
 				rpc_id(pid, "_c_state", _cs)
@@ -1565,12 +1566,14 @@ func _send_creeps() -> void:
 	var peers := multiplayer.get_peers()
 	for c in chunks.size():
 		var shots := _shots if c == 0 else PackedInt32Array()
+		_nb([chunks[c], shots])
 		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and peers.has(pid):
 				rpc_id(pid, "_c_creeps", chunks[c], shots)
 		if not Net.dedicated:
 			_c_creeps(chunks[c], shots)
 	if not _dead.is_empty():
+		_nb([_dead])
 		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and peers.has(pid):
 				rpc_id(pid, "_c_dead", _dead)
@@ -2467,6 +2470,7 @@ func results_text() -> String:
 ## tltw_send:   sends from a patio pad raise income and land in the yard across; a BLOCK PARTY fills every enemy yard.
 ## tltw_3v3:    a 3v3 bot match on a fast clock ends with a winning team.
 ## tltw_6v6:    perf with 12 yards.
+## tltw_net:    bytes/s one client gets from the mode in a busy 3v3 (state, pests, deaths).
 
 var _lab_done := false
 var _lab_clk := 0.0
@@ -2484,6 +2488,10 @@ func _lab_setup() -> void:
 			time_left = MATCH_TIME / _pace
 			_wave_t = FIRST_WAVE / _pace
 			_inc_t = INCOME_T / _pace
+		"tltw_net":
+			_autopilot = true
+			_pace = 2.0
+			_wave_t = 5.0
 		"tltw_6v6":
 			_autopilot = true
 			_pace = 4.0
@@ -2539,6 +2547,15 @@ func _lab_tick(dt: float) -> void:
 				lab_m["ok"] = _final_winner() >= 0 and tw[0] > 10 and tw[1] > 10 and team_kills[0] + team_kills[1] > 50
 				_lab_done = true
 				lab_report()
+		"tltw_net":
+			if _lab_clk < 20.0:
+				_netb = 0
+			elif _lab_clk >= 80.0:
+				lab_m["bytes_s"] = int(_netb / (_lab_clk - 20.0))
+				lab_m["pests"] = creeps.size()
+				lab_m["towers"] = towers.size()
+				lab_m["ok"] = creeps.size() > 10 and int(lab_m.bytes_s) < 16000
+				_lab_finish()
 		"tltw_6v6":
 			lab_m["_n"] = lab_m.get("_n", 0) + 1
 			if time_left <= 0.0:
@@ -2551,6 +2568,15 @@ func _lab_tick(dt: float) -> void:
 				lab_m["ok"] = slots.filter(func(s): return s != null).size() == 12 and peak_creeps > 50 and lab_m.avg_ms < 8.0
 				_lab_done = true
 				lab_report()
+
+
+## tltw_net: what one client receives from the mode (state + pests + deaths), bytes/s (labs only).
+var _netb := 0
+
+
+func _nb(args: Array) -> void:
+	if Net.lab == "tltw_net":
+		_netb += var_to_bytes(args).size()
 
 
 func _lab_finish() -> void:

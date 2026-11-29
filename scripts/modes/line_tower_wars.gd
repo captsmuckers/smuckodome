@@ -386,6 +386,8 @@ func server_start() -> void:
 	match Net.lab:
 		"ltw_load":
 			n = 12
+		"ltw_net":
+			n = 8
 		"ltw_path", "ltw_kill", "ltw_send", "ltw_menu", "ltw_bots", "ltw_walk":
 			n = 4
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
@@ -619,6 +621,7 @@ func _grid_changed(i: int, path := true) -> void:
 		L.dist = compute_dist(L.kinds)
 		L.nxt = compute_next(L.kinds, L.dist)
 	_c_grid(i, L.kinds, L.lvls)
+	_nb([i, L.kinds, L.lvls])
 	for pid in _synced:
 		if pid != 1 and multiplayer.get_peers().has(pid):
 			rpc_id(pid, "_c_grid", i, L.kinds, L.lvls)
@@ -1314,6 +1317,7 @@ func server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		var st := _shared_state()
+		_nb([st])
 		_c_state(st)
 		for pid in _synced:
 			if pid != 1 and multiplayer.get_peers().has(pid):
@@ -1416,6 +1420,7 @@ func _send_creeps() -> void:
 	_shots = PackedByteArray()
 	_nshots = 0
 	_last_packet = buf.size()
+	_nb([buf])
 	if not Net.dedicated:
 		_c_creeps(buf)
 	for pid in _synced:
@@ -2125,6 +2130,9 @@ func _lab_setup() -> void:
 			_autopilot = true
 			_instant = true
 			_sim_mult = 1
+		"ltw_net":
+			_autopilot = true
+			_instant = true
 		_:
 			_quiet = true
 
@@ -2163,6 +2171,20 @@ func _lab_tick(dt: float) -> void:
 				lab_m["ok"] = _winner >= 0 and _clock >= 8.0 * 60.0 and _clock <= 21.0 * 60.0
 				_lab_done = true
 				lab_report()
+		"ltw_net":
+			if _ltw_t > 1.0 and _lab_phase == 0:
+				_lab_phase = 1
+				_clock = 300.0
+				for L in lanes:
+					L.gold = 1500.0
+			lab_m["peak_pests"] = maxi(int(lab_m.get("peak_pests", 0)), creeps.size())
+			if _ltw_t < 20.0:
+				_netb = 0
+			elif _ltw_t >= 80.0:
+				lab_m["bytes_s"] = int(_netb / (_ltw_t - 20.0))
+				lab_m["ok"] = int(lab_m.peak_pests) > 30 and int(lab_m.bytes_s) < 16000
+				_lab_done = true
+				lab_report()
 		"ltw_load":
 			lab_m["peak_creeps"] = maxi(int(lab_m.get("peak_creeps", 0)), creeps.size())
 			lab_m["peak_bytes"] = maxi(int(lab_m.get("peak_bytes", 0)), _last_packet)
@@ -2179,6 +2201,15 @@ func _lab_tick(dt: float) -> void:
 				lab_m["ok"] = game.entities.size() < 40 and int(lab_m.peak_bytes) < 12000
 				_lab_done = true
 				lab_report()
+
+
+## ltw_net: what one client receives from the mode (state, pests + shots, grids), bytes/s (labs only).
+var _netb := 0
+
+
+func _nb(args: Array) -> void:
+	if Net.lab == "ltw_net":
+		_netb += var_to_bytes(args).size()
 
 
 ## A maze: a full wall is refused, the path gets longer, a gnome still walks it to the door.
