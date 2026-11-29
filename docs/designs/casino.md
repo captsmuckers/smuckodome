@@ -290,12 +290,14 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **As built (2026-11-29, playtest 2026-11-28: "should use a ball not a player"):** it used to launch *you* down the
   board (knocked/limp, a padded boot when stuck, popped out at the end). Now you drop a **big glossy bowling ball**
   (0.64 m, in your colour, with finger holes and a dark outline so it reads against the board):
-  - Stand on the pad in front of the board, {use} = drop a ball (bet 50; {grab} cycles 25 / 50 / 100). The ball pops
-    in along the top right above where you stood, rattles down 9 staggered peg rows (a clunk per hit) and lands in a slot;
-    the slot pays stake x 0 / 1 / 3 / 10. Payment happens when the ball lands (it rides in escrow until then).
+  - **The stand (as built, 2026-11-29, machine buttons; the floor pad and the game card are gone):** a console in front
+    of the board's middle: the bet keypad (25 to 100) and its LED, five DROP AT buttons (<< < | > >>: where the ball goes
+    in along the top, a ghost ball in your colour marks it on the dropper rail), a big DROP and a second LED ("DROP AT 4",
+    "ROLLING...", "10x +1,000"). DROP calls `drop(pid, bet, x)`. The ball rattles down 9 staggered peg rows (a clunk per
+    hit) and lands in a slot; the slot pays stake x 0 / 1 / 3 / 10 (the odds don't depend on where it goes in). Payment
+    happens when the ball lands (it rides in escrow until then).
   - **The camera** frames the board face on and follows your ball down while it falls; it lets go when the ball
-    lands or you walk off the pad area (`focus_xf`).
-  - **The game card:** `PEG DROP · bet 50 · {use} drop a ball`.
+    lands or you walk away from the stand (`focus_xf`); between balls it's at your eyes over the stand.
   - **Several balls at once:** anyone can drop while other balls fall (0.8 s between your own drops, the table limit 400
     in the air). Balls don't knock each other: each rolls in its own lane through the 1.1 m deep glass box (4 lanes),
     so they pass by each other instead of overlapping. (Knocking would break the pre-rolled outcome; see below.)
@@ -312,7 +314,7 @@ and up) get a single casino-wide line, at most one every 10 s.
   - **The board** is laid out so the sim looks honest: every peg sits over a slot divider (or is a half-peg in a side
     wall), 1.71 m apart, so a ball coming off a peg drops into the slot either side of it. Left to itself (no server
     roll) it spreads 27/9/10/10/10/10/24% over the slots, so every slot is a real place for a ball to end up.
-  - A server function `drop(pid, bet, x)` buys and drops a ball (every check is `casino.try_bet`), for a DROP button.
+  - The server function `drop(pid, bet, x)` buys and drops a ball (every check is `casino.try_bet`); the DROP button calls it.
   - `--lab=casino_pegdrop` checks it: the sim is deterministic and never sticks, every start bin reaches every slot,
     200k rolls give 92-96% back, 3000 full drops (roll, cached launch, sim) all land where the server said, then a real
     drop holds the stake, takes the camera, lands, pays stake x slot and lets the camera go; a forced 10x at bet 100 pays
@@ -553,9 +555,8 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko: none (machine buttons, above)
+  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko, the Peg Drop: none (machine buttons, above)
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
-  - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
   High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
