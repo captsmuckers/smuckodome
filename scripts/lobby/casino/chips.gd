@@ -1,0 +1,146 @@
+extends RefCounted
+## Casino chips: a second balance in the server wallet (scripts/wallet.gd keeps and signs the fields).
+## Chips are play money. They never turn into Smuckbucks, can't be bought, can't be given away. The
+## only Smuckbucks link is the capped nightly High Rollers payout (night_payout), so the casino can
+## only ever ADD Smuckbucks to anyone.
+##   chips       the balance
+##   chips_day   the server day of the last daily top-up ("2026-11-28"; days turn over at 06:00)
+##   pity_t      unix time of the last pity stack
+## Pure functions on wallet dictionaries, so --lab=casino_wallet can test them directly.
+
+const DAILY := 1000            # the daily top-up fills a balance up to this (never lowers one above it)
+const PITY := 100              # bust out: Grandma's pity stack...
+const PITY_GAP := 600          # ...at most once every 10 minutes
+const PITY_BELOW := 10         # "bust" = can't cover the smallest bet
+const DAY_START_H := 6         # the server day turns over at 06:00 local time
+const NIGHT_PRIZES := [40, 25, 15]   # biggest stacks of the night
+const DOWN_BAD := 20           # most chips lost in one night
+const HOUSE_THANKS := 15       # most drinks bought
+const MIN_PLAYERS := 2         # nobody can farm the board solo
+
+
+static func ensure(w: Dictionary) -> void:
+	if not w.has("chips"):
+		w["chips"] = 0
+	if not w.has("chips_day"):
+		w["chips_day"] = ""
+	if not w.has("pity_t"):
+		w["pity_t"] = 0
+
+
+## The server day for a unix time (local clock, turning over at 06:00).
+static func day_id(unix: float) -> String:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	return Time.get_date_string_from_unix_time(int(unix) + bias - DAY_START_H * 3600)
+
+
+## Daily top-up on the first casino visit of a server day. Only profiles that have finished at least
+## one match get it (a fresh profile code can't farm it). Returns the chips added (0 = nothing).
+static func top_up(w: Dictionary, day: String) -> int:
+	ensure(w)
+	if str(w.chips_day) == day or int(w.get("earned", 0)) <= 0:
+		return 0
+	w.chips_day = day
+	var add := maxi(0, DAILY - int(w.chips))
+	w.chips = int(w.chips) + add
+	return add
+
+
+## Bust out: 100 chips, at most once every PITY_GAP seconds. Returns the chips added.
+static func pity(w: Dictionary, now: int) -> int:
+	ensure(w)
+	if int(w.chips) >= PITY_BELOW or now - int(w.pity_t) < PITY_GAP:
+		return 0
+	w.pity_t = now
+	w.chips = int(w.chips) + PITY
+	return PITY
+
+
+# ------------------------------------------------------------------ the night's board
+## night = {"night": day id, "rows": {wallet key: {"name", "stack", "lost", "won", "best", "drinks", "played"}}}
+
+static func row(night: Dictionary, key: String, pname: String) -> Dictionary:
+	if not night.has("rows"):
+		night["rows"] = {}
+	if not night.rows.has(key):
+		night.rows[key] = {"name": pname, "stack": 0, "lost": 0, "won": 0, "best": 0, "drinks": 0, "played": false}
+	var r: Dictionary = night.rows[key]
+	if pname != "":
+		r.name = pname
+	return r
+
+
+## Who gets what for a finished night: [[key, smuckbucks, title], ...]. Needs MIN_PLAYERS who played.
+static func night_payout(night: Dictionary) -> Array:
+	var rows: Dictionary = night.get("rows", {})
+	var played: Array = []
+	for k in rows:
+		if bool(rows[k].get("played", false)):
+			played.append(k)
+	if played.size() < MIN_PLAYERS:
+		return []
+	var out: Array = []
+	var by_stack := played.duplicate()
+	by_stack.sort_custom(func(a, b): return int(rows[a].stack) > int(rows[b].stack) or (int(rows[a].stack) == int(rows[b].stack) and str(a) < str(b)))
+	for i in mini(NIGHT_PRIZES.size(), by_stack.size()):
+		if int(rows[by_stack[i]].stack) > 0:
+			out.append([by_stack[i], NIGHT_PRIZES[i], "High Roller #%d" % (i + 1)])
+	var lost := _top(rows, played, "lost")
+	if lost != "":
+		out.append([lost, DOWN_BAD, "DOWN BAD"])
+	var drinks := _top(rows, played, "drinks")
+	if drinks != "":
+		out.append([drinks, HOUSE_THANKS, "THE HOUSE THANKS YOU"])
+	return out
+
+
+static func _top(rows: Dictionary, keys: Array, field: String) -> String:
+	var best := ""
+	var bv := 0
+	for k in keys:
+		var v := int(rows[k].get(field, 0))
+		if v > bv or (v == bv and v > 0 and str(k) < best):
+			bv = v
+			best = str(k)
+	return best
+
+
+## The High Rollers board text.
+static func board_text(night: Dictionary) -> String:
+	var rows: Dictionary = night.get("rows", {})
+	var lines: Array = ["HIGH ROLLERS", "tonight"]
+	var ks := rows.keys()
+	ks.sort_custom(func(a, b): return int(rows[a].stack) > int(rows[b].stack))
+	var n := 0
+	for k in ks:
+		if not bool(rows[k].get("played", false)):
+			continue
+		n += 1
+		if n > 5:
+			break
+		lines.append("%d. %s  %s" % [n, rows[k].name, fmt(int(rows[k].stack))])
+	if n == 0:
+		lines.append("")
+		lines.append("Nobody yet. Go lose some chips.")
+	var best := _top(rows, ks, "best")
+	var lost := _top(rows, ks, "lost")
+	var dr := _top(rows, ks, "drinks")
+	lines.append("")
+	if best != "":
+		lines.append("Biggest win: %s %s" % [rows[best].name, fmt(int(rows[best].best))])
+	if lost != "":
+		lines.append("DOWN BAD: %s (-%s)" % [rows[lost].name, fmt(int(rows[lost].lost))])
+	if dr != "":
+		lines.append("THE HOUSE THANKS YOU: %s" % rows[dr].name)
+	lines.append("Paid at 6 AM: +40 / +25 / +15 Smuckbucks")
+	return "\n".join(PackedStringArray(lines))
+
+
+## 12345 -> "12,345"
+static func fmt(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out

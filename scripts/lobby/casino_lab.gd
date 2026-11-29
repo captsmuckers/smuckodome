@@ -1,0 +1,961 @@
+extends "res://scripts/lobby/part.gd"
+## Headless tests for SMUCKO'S (./lab.sh casino_* drunk; they run in the lobby mode):
+##   casino_wallet  daily top-up / pity / escrow / rejected bets / teardown refund / signed backup / nightly payout
+##   casino_door    the cellar doors take you down and the exit brings you back up; 86'd = the doors stay shut
+## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
+
+const L = preload("res://scripts/lobby/casino/layout.gd")
+const Chips = preload("res://scripts/lobby/casino/chips.gd")
+
+var t := 0.0
+var _prev := -1.0
+var me = null
+var m := {}
+var _x = null
+var _y = null
+var _step := 0
+var casino
+
+
+## A table that does whatever the lab says (bet checks without a real game).
+class LabTable extends "res://scripts/lobby/casino/table.gd":
+	var open := true
+	var near := true
+	var got: Array = []
+	func _init() -> void:
+		id = "lab"
+		steps = [10, 25]
+		limit = 100
+	func betting_open() -> bool:
+		return open
+	func in_range(_p) -> bool:
+		return near
+	func legal(kind: String) -> bool:
+		return kind == "red"
+	func on_bet(pid: int, kind: String, amount: int) -> void:
+		got.append([pid, kind, amount])
+
+
+func tick(dt: float) -> void:
+	if not (Net.lab.begins_with("casino") or Net.lab == "drunk"):
+		return
+	casino = mode.casino
+	me = game.players_by_peer.get(1)
+	if me == null:
+		return
+	_prev = t
+	t += dt
+	if t > float(_limit()):
+		m["timeout"] = true
+		_report(false)
+		return
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	if has_method("_" + Net.lab):
+		call("_" + Net.lab)
+	elif t > 1.0:
+		m["unknown"] = Net.lab
+		_report(false)
+
+
+func _limit() -> float:
+	return 9999.0 if Net.lab == "casino_show" else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else 90.0)
+
+
+## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
+##   --buzz=N keeps your buzz at N, --at=x,z stands you there (casino coordinates), --face=x,z looks there.
+func _casino_show() -> void:
+	var args := OS.get_cmdline_user_args()
+	var bz := -1.0
+	var where := Vector3(0, 1.0, 2.5)
+	var face := Vector3(0, 0, -1)
+	for a in args:
+		if a.begins_with("--buzz="):
+			bz = float(a.substr(7))
+		elif a.begins_with("--at="):
+			var v := a.substr(5).split(",")
+			where = Vector3(float(v[0]), 1.0, float(v[1]))
+		elif a.begins_with("--face="):
+			var v := a.substr(7).split(",")
+			face = Vector3(float(v[0]), 0, float(v[1]))
+	if at(0.3):
+		mode.respawn(me, L.at(where))
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 1000
+	if t > 0.3:
+		me.facing = (L.at(face) - me.global_position) * Vector3(1, 0, 1)
+		me.facing = me.facing.normalized() if me.facing.length() > 0.1 else Vector3(0, 0, -1)
+		if bz >= 0.0 and casino.bar != null:
+			casino.bar.buzz[1] = bz
+			casino.bar.nohic[1] = 99.0
+
+
+func at(sec: float) -> bool:
+	return _prev < sec and t >= sec
+
+
+func _report(ok: bool) -> void:
+	m["ok"] = ok
+	for k in m.keys():
+		if m[k] is float:
+			m[k] = snappedf(m[k], 0.01)
+	print("LAB %s %s" % [Net.lab, JSON.stringify(m)])
+	Net.lab = "done"
+	game.get_tree().quit()
+
+
+func press(b: int) -> void:
+	game.inputs[1] = {"m": Vector2.ZERO, "b": b}
+
+
+# ------------------------------------------------------------------ casino_wallet
+
+func _casino_wallet() -> void:
+	if not at(0.5):
+		return
+	var e: Dictionary = Net._wallets.get(1, {})
+	if e.is_empty():
+		m["no_wallet"] = true
+		_report(false)
+		return
+	var w: Dictionary = casino.wallet(1)
+	var day := Chips.day_id(Time.get_unix_time_from_system())
+	var ok := true
+	# Daily top-up: only after a finished match, to 1,000, once a day, never lowering a big stack.
+	w.chips = 0
+	w.chips_day = ""
+	w.earned = 0
+	m["fresh_topup"] = Chips.top_up(w, day)
+	w.earned = 10
+	m["topup"] = Chips.top_up(w, day)
+	m["topup_again"] = Chips.top_up(w, day)
+	m["after_topup"] = int(w.chips)
+	w.chips = 5000
+	w.chips_day = "1999-01-01"
+	m["big_topup"] = Chips.top_up(w, day)
+	m["big_after"] = int(w.chips)
+	ok = ok and m.fresh_topup == 0 and m.topup == 1000 and m.topup_again == 0 and m.after_topup == 1000 and m.big_topup == 0 and m.big_after == 5000
+	# Pity stack: bust = 100, then not again for 10 minutes.
+	var now := int(Time.get_unix_time_from_system())
+	w.chips = 3
+	w.pity_t = 0
+	m["pity"] = Chips.pity(w, now)
+	w.chips = 0
+	m["pity_again"] = Chips.pity(w, now + 30)
+	m["pity_later"] = Chips.pity(w, now + 601)
+	w.chips = 500
+	m["pity_rich"] = Chips.pity(w, now + 5000)
+	ok = ok and m.pity == 100 and m.pity_again == 0 and m.pity_later == 100 and m.pity_rich == 0
+	# Bets: out of the balance into escrow; everything illegal is refused.
+	var lt := LabTable.new()
+	lt.casino = casino
+	lt.mode = mode
+	lt.game = game
+	casino.add_child(lt)
+	casino.tables["lab"] = lt
+	w.chips = 50
+	var r: Array = []
+	r.append(casino.try_bet(1, "lab", "red", 25))
+	r.append(casino.try_bet(1, "lab", "red", 25))
+	r.append(casino.try_bet(1, "lab", "red", 25))   # balance
+	m["bets"] = r
+	m["after_bets"] = int(w.chips)
+	m["escrow"] = casino.held_on("lab", 1)
+	ok = ok and r == ["", "", "balance"] and m.after_bets == 0 and m.escrow == 50
+	w.chips = 500
+	casino._rate.clear()
+	var rej := {}
+	rej["odd"] = casino.try_bet(1, "lab", "red", 30)
+	rej["negative"] = casino.try_bet(1, "lab", "red", -25)
+	rej["kind"] = casino.try_bet(1, "lab", "blue", 25)
+	rej["table"] = casino.try_bet(1, "nope", "red", 25)
+	lt.open = false
+	rej["window"] = casino.try_bet(1, "lab", "red", 25)
+	lt.open = true
+	lt.near = false
+	rej["range"] = casino.try_bet(1, "lab", "red", 25)
+	lt.near = true
+	casino._rate.clear()
+	rej["limit"] = casino.try_bet(1, "lab", "red", 25) + casino.try_bet(1, "lab", "red", 25) + "|" + casino.try_bet(1, "lab", "red", 25)
+	casino._rate.clear()
+	var n_ok := 0
+	var last := ""
+	for i in 12:
+		casino.escrow.erase("lab")
+		last = casino.try_bet(1, "lab", "red", 10)
+		if last == "":
+			n_ok += 1
+	rej["rate"] = "%d ok then %s" % [n_ok, last]
+	m["rejected"] = rej
+	ok = ok and rej.odd == "amount" and rej.negative == "amount" and rej.kind == "kind" and rej.table == "table" \
+		and rej.window == "closed" and rej.range == "range" and rej.limit == "|limit" and n_ok == 8 and last == "rate"
+	# Teardown refunds escrow, and the refund reaches the wallet file.
+	casino.escrow.erase("lab")
+	w.chips = 200
+	casino._rate.clear()
+	casino.try_bet(1, "lab", "red", 25)
+	casino.try_bet(1, "lab", "red", 25)
+	m["before_refund"] = int(w.chips)
+	casino.teardown()
+	var file := Net.Wallet.load_wallet(e.key)
+	m["after_refund"] = int(w.chips)
+	m["file_chips"] = int(file.chips)
+	ok = ok and m.before_refund == 150 and m.after_refund == 200 and m.file_chips == 200 and casino.held_on("lab", 1) == 0
+	# A settle: a 25 bet that pays 3x
+	casino.try_bet(1, "lab", "red", 25)
+	casino.settle("lab", 1, 25, 75)
+	m["after_win"] = int(casino.wallet(1).chips)
+	ok = ok and m.after_win == 250
+	# The signed backup brings chips back; an edited one is ignored.
+	var W = Net.Wallet
+	DirAccess.remove_absolute(W.dir() + e.key + ".json")
+	Net._wallets.erase(1)
+	Net._wallet_open(1, W.local_token(), W.my_copies())
+	m["restored_chips"] = int(Net._wallets[1].w.get("chips", -1))
+	var copies: Dictionary = W.my_copies()
+	var c: Dictionary = copies[W.server_id()].duplicate()
+	c["data"] = str(c.data).replace('"chips":250', '"chips":999999')
+	copies[W.server_id()] = c
+	DirAccess.remove_absolute(W.dir() + e.key + ".json")
+	Net._wallets.erase(1)
+	Net._wallet_open(1, W.local_token(), copies)
+	m["tampered_chips"] = int(Net._wallets[1].w.get("chips", -1))
+	m["tamper_edited"] = str(c.data).contains("999999")
+	ok = ok and m.restored_chips == 250 and m.tampered_chips == 0 and m.tamper_edited
+	# Nightly payout: right people, right amounts, once; a solo night pays nothing.
+	for k in ["zzlabA", "zzlabB", "zzlabC"]:
+		DirAccess.remove_absolute(W.dir() + k + ".json")
+	casino.night = {"night": "2000-01-01", "rows": {
+		"zzlabA": {"name": "A", "stack": 3000, "lost": 100, "won": 0, "best": 900, "drinks": 1, "played": true},
+		"zzlabB": {"name": "B", "stack": 2000, "lost": 900, "won": 0, "best": 0, "drinks": 0, "played": true},
+		"zzlabC": {"name": "C", "stack": 100, "lost": 50, "won": 0, "best": 0, "drinks": 5, "played": true},
+		"zzlabD": {"name": "D", "stack": 99999, "lost": 0, "won": 0, "best": 0, "drinks": 0, "played": false}}}
+	var paid: Array = casino._check_night(day)
+	m["paid"] = paid
+	m["coins"] = [int(W.load_wallet("zzlabA").coins), int(W.load_wallet("zzlabB").coins), int(W.load_wallet("zzlabC").coins)]
+	var again: Array = casino._check_night(day)
+	m["paid_again"] = again.size()
+	m["solo"] = Chips.night_payout({"rows": {"x": {"name": "x", "stack": 5000, "lost": 0, "drinks": 9, "played": true}}}).size()
+	var total := 0
+	for row in paid:
+		total += int(row[1])
+	m["total_paid"] = total
+	var s: int = W.START_COINS
+	ok = ok and m.coins == [s + 40, s + 25 + 20, s + 15 + 15] and m.paid_again == 0 and m.solo == 0 and total <= 115
+	for k in ["zzlabA", "zzlabB", "zzlabC"]:
+		DirAccess.remove_absolute(W.dir() + k + ".json")
+	# Someone disconnects with chips on a table: they're refunded into their wallet file
+	var lw: Dictionary = W._from({})
+	lw.chips = 100
+	Net._wallets[777] = {"key": "zzlabLeaver", "w": lw}
+	casino.wallet(777)
+	casino.escrow["lab"] = {777: 40}
+	Net._wallets.erase(777)
+	casino._refund_leavers()
+	m["leaver_refund"] = int(W.load_wallet("zzlabLeaver").chips)
+	DirAccess.remove_absolute(W.dir() + "zzlabLeaver.json")
+	ok = ok and m.leaver_refund == 140
+	_report(ok)
+
+
+# ------------------------------------------------------------------ casino_door
+
+func _casino_door() -> void:
+	if at(0.3):
+		mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.4))
+	elif t > 0.8 and t < 0.9:
+		press(8)
+	elif at(1.5):
+		m["went_in"] = L.inside(me.global_position)
+		m["at"] = me.global_position.distance_to(L.at(L.ARRIVE)) < 1.5
+		mode.respawn(me, L.at(L.EXIT) + Vector3(0, 1.0, 0))
+	elif t > 2.0 and t < 2.1:
+		press(8)
+	elif at(2.7):
+		m["came_out"] = not L.inside(me.global_position) and me.global_position.distance_to(L.OUTSIDE) < 2.5
+		casino.banned[1] = 60.0
+		mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.4))
+	elif t > 3.0 and t < 3.1:
+		press(8)
+	elif at(3.8):
+		m["banned_stays_out"] = not L.inside(me.global_position)
+		casino.banned.erase(1)
+		# walk up the ramp from the foot of the stairs to the landing
+		mode.respawn(me, L.at(Vector3(0, 1.0, L.RAMP_Z0 - 0.6)))
+		me.facing = Vector3(0, 0, 1)
+	elif t > 3.9 and t < 7.0:
+		game.inputs[1] = {"m": Vector2(0, 1), "b": 0}
+	elif at(7.1):
+		m["ramp_y"] = me.global_position.y - L.C.y
+		_report(m.went_in and m.at and m.came_out and m.banned_stays_out and m.ramp_y > L.LANDING_Y)
+
+
+# ------------------------------------------------------------------ drunk
+
+## A drink in the host's hands (drink index i of Bar.DRINKS), served the way Earl serves it.
+func _mug(i: int):
+	var bar = casino.bar
+	var d: Dictionary = bar.DRINKS[i]
+	var e = casino.spawn_prop(me.global_position + Vector3(0, 0.3, -0.9), bar._mug_data(d))
+	bar.mugs[e.eid] = {"d": i, "sips": bar.SIPS, "b": float(d.buzz) / bar.SIPS, "by": 1, "idle": 0.0, "slide": null, "wild": false, "dir": 1.0}
+	me._grab(e)
+	return e
+
+
+func _drink_all(i: int) -> void:
+	var e = _mug(i)
+	for k in 3:
+		casino.bar.sip(me, e)
+	me._release()
+	casino.bar._drop_mug(e.eid)
+
+
+func _voice_now(pid: int) -> String:
+	var v = game.get_node_or_null("Voice")
+	if v == null:
+		return "?"
+	v._fx_poll()
+	var e = v._fx_sent.get(pid)
+	return str(e[0]) if e != null else ""
+
+
+func _drunk() -> void:
+	var bar = casino.bar
+	if at(0.3):
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 5000
+		w.earned = 10
+		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
+		me.facing = Vector3(1, 0, 0)
+		_y = game.spawn("player", L.at(Vector3(L.PATRON_X - 2.0, 1.0, 2.0)), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
+	elif t > 0.6 and t < 0.65:
+		press(8)   # order a SUDS at its spot
+	elif at(0.7):
+		m["chips_after_order"] = casino.chips_of(1)
+	elif at(3.0):
+		# Earl slid it down the counter: it stopped near the host
+		var best = null
+		for id in bar.mugs:
+			best = casino.alive(id)
+		m["served"] = bar.st.served
+		m["mug_near"] = best != null and absf(best.global_position.z - me.global_position.z) < 1.5 and best.global_position.y > L.BAR_H - 0.2
+		if best != null:
+			me._grab(best)
+			_x = best
+	elif (t > 3.2 and t < 3.25) or (t > 3.4 and t < 3.45) or (t > 3.6 and t < 3.65):
+		press(8)   # three sips
+	elif at(3.8):
+		m["buzz_one_mug"] = bar.buzz_of(1)
+		m["mug_empty"] = _x != null and int(bar.mugs.get(_x.eid, {}).get("sips", -1)) == 0
+		me._release()
+		# Levels at the right buzz, with the right voice and mods
+		var lv := []
+		var vf := []
+		var mods_ok := true
+		for b in [10.0, 19.0, 20.0, 44.0, 45.0, 70.0, 89.0]:
+			bar.buzz[1] = b
+			bar._tick_player(me, 0.0)
+			lv.append(bar.level_of(1))
+			vf.append(_voice_now(1))
+			mods_ok = mods_ok and me.mods == bar.MODS[bar.level_of(1)]
+		m["levels"] = lv
+		m["voices"] = vf
+		m["mods_ok"] = mods_ok
+		m["mods_wasted"] = me.mods
+		bar.buzz[1] = 50.0
+		_y.global_position = me.global_position + Vector3(-1, 0, 0)
+	elif at(9.8):
+		m["decay_6s"] = 50.0 - bar.buzz_of(1)   # expect 2
+		bar.buzz[1] = 50.0
+		_drink_all(6)   # water: -15 over 10 s
+	elif at(19.9):
+		m["water_10s"] = 50.0 - bar.buzz_of(1)   # expect 15 + 3.3
+		m["water_cures"] = bar.nohic.has(1)
+		bar.buzz[1] = 70.0
+		_drink_all(7)   # coffee: -30 over 15 s, jitters
+		m["coffee_voice"] = _voice_now(1)
+	elif at(35.0):
+		m["coffee_15s"] = 70.0 - bar.buzz_of(1)   # expect 30 + 5
+		# Screen effects: Off draws nothing, Full draws
+		bar.buzz[1] = 60.0
+		casino.vision._set_t = 999.0
+		casino.vision.setting = "full"
+	elif at(37.0):
+		m["full_draws"] = casino.vision.drawn
+		m["full_roll"] = absf(game.rig.extra_roll) <= deg_to_rad(3.0) and absf(game.rig.extra_fov) <= 2.0
+		casino.vision.setting = "off"
+	elif at(37.5):
+		m["off_draws"] = casino.vision.drawn
+		m["off_roll"] = game.rig.extra_roll == 0.0 and game.rig.extra_fov == 0.0
+		casino.vision.setting = "full"
+		# Legless: pass out for 8 s, wake at 60, cut off
+		bar.buzz[1] = 88.0
+		_drink_all(0)
+		bar._tick_player(me, 0.0)
+		m["asleep"] = bar.asleep.has(1)
+	elif at(38.0):
+		m["knocked"] = me.knocked
+		m["asleep_voice"] = _voice_now(1)
+	elif at(46.5):
+		m["awake"] = not bar.asleep.has(1)
+		m["wake_buzz"] = bar.buzz_of(1)
+		m["cut"] = bar.cut.has(1)
+		m["refused"] = bar.order(1, 0)
+		m["water_ok"] = bar.order(1, 6)
+		# Wasted host + tipsy dummy, then a match loads: buzz gone, only the host hiccups there
+		bar.cut.clear()
+		bar.buzz[1] = 75.0
+		bar.buzz[902] = 25.0
+		bar.nohic.clear()
+		var ok: bool = m.chips_after_order == 4990 and m.served >= 1 and m.mug_near and absf(m.buzz_one_mug - 12.0) < 0.3 and m.mug_empty \
+			and m.levels == [0, 0, 1, 1, 2, 3, 3] and m.voices == ["", "", "tipsy", "tipsy", "drunk", "wasted", "wasted"] and m.mods_ok \
+			and absf(m.decay_6s - 2.0) < 0.3 and absf(m.water_10s - 18.3) < 0.8 and m.water_cures and m.coffee_voice == "panic" \
+			and absf(m.coffee_15s - 35.0) < 1.0 and m.full_draws and m.full_roll and not m.off_draws and m.off_roll \
+			and m.asleep and m.knocked > 7.0 and m.asleep_voice == "" and m.awake and absf(m.wake_buzz - 60.0) < 1.0 and m.cut \
+			and m.refused == "cut" and m.water_ok == ""
+		m["ok"] = ok
+		for k in m.keys():
+			if m[k] is float:
+				m[k] = snappedf(m[k], 0.01)
+		print("LAB drunk %s" % JSON.stringify(m))
+		game.request_mode("tug")   # the Hangover node reports "LAB drunk_hangover" and quits
+
+
+# ------------------------------------------------------------------ casino_odds (maths only, fast)
+
+func _casino_odds() -> void:
+	if not at(0.3):
+		return
+	var S = casino.tables.slots
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var bet := 0
+	var paid := 0
+	var jps := 0
+	for i in 200000:
+		var s := [S.roll(rng), S.roll(rng), S.roll(rng)]
+		var k: int = S.pays(s)
+		bet += 1
+		if k < 0:
+			jps += 1
+		else:
+			paid += k
+	var slot_base := float(paid) / bet
+	m["slots_base_rtp"] = slot_base
+	m["slots_total_rtp"] = slot_base + S.JACKPOT_CUT   # every jackpot cut is paid back eventually
+	m["slots_jackpots"] = jps
+	var B = casino.bar
+	B._rng.seed = 777
+	var sc := 0
+	for i in 50000:
+		sc += B.scratch_sim()
+	m["scratch_rtp"] = float(sc) / (50000.0 * int(B.DRINKS[9].price))
+	var R = casino.tables.roulette
+	R._rng.seed = 4242
+	var counts := []
+	counts.resize(R.N)
+	counts.fill(0)
+	var n := 19000
+	for i in n:
+		counts[R.pick_pocket()] += 1
+	var chi := 0.0
+	for c in counts:
+		chi += pow(float(c) - n / 19.0, 2) / (n / 19.0)
+	m["roulette_chi2"] = chi   # 18 degrees of freedom: < 42.3 at p = 0.001
+	var ev_num := 0.0
+	var ev_red := 0.0
+	for p in R.N:
+		ev_num += R.payout("n7", p, 1) / 19.0
+		ev_red += R.payout("red", p, 1) / 19.0
+	m["roulette_rtp"] = [ev_num, ev_red]
+	var ok: bool = absf(m.slots_total_rtp - 0.966) < 0.015 and absf(m.scratch_rtp - 0.90) < 0.015 and chi < 42.3 \
+		and absf(ev_num - 18.0 / 19.0) < 0.001 and absf(ev_red - 18.0 / 19.0) < 0.001 and jps > 0
+	if casino.tables.has("spin"):
+		var W = casino.tables.spin
+		var got: Dictionary = W.lab_weights(200)
+		m["spin_segments"] = got
+		ok = ok and bool(got.get("ok", false))
+	if casino.tables.has("pachinko"):
+		var P = casino.tables.pachinko
+		var r: Dictionary = P.lab_rtp(20000)
+		m["pachinko"] = r
+		ok = ok and bool(r.get("ok", false))
+	_report(ok)
+
+
+# ------------------------------------------------------------------ casino_tables (slots, roulette, prizes for real)
+
+func _casino_tables() -> void:
+	var S = casino.tables.get("slots")
+	var R = casino.tables.get("roulette")
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 2000
+		w.earned = 10
+		mode.respawn(me, L.stool_pos(0) + Vector3(0.3, 1.0, 0))
+		_y = game.spawn("player", L.stool_pos(1) + Vector3(0.5, 1.0, 0), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
+	elif t > 0.6 and t < 0.65:
+		press(8)   # sit
+	elif at(0.7):
+		m["seated"] = casino.seat_of(me) == ["slots", 0]
+	elif t > 0.8 and t < 0.85:
+		press(4)   # pull
+	elif at(0.9):
+		m["spinning"] = S.machines[0].spin
+		m["after_pull"] = casino.chips_of(1)
+		_y.global_position = L.stool_pos(0) + Vector3(0.6, 1.0, -0.55)
+		_y.facing = Vector3(0, 0, -1)
+	elif t > 1.0 and t < 1.02:
+		game.inputs[902] = {"m": Vector2.ZERO, "b": 4}   # the dummy kicks the machine
+	elif at(1.1):
+		game.inputs[902] = {"m": Vector2.ZERO, "b": 0}
+		m["bumped"] = S.st.bumps
+		_x = S.machines[0].syms.duplicate()
+	elif at(3.3):
+		m["resolved"] = not S.machines[0].spin
+		m["pays_right"] = casino.chips_of(1) == 1975 + 25 * S.pays(_x) if S.pays(_x) >= 0 else true
+		w.chips = 2000
+	elif t > 3.4 and t < 3.45:
+		press(4)
+	elif at(3.5):
+		S.machines[0].syms = ["TOILET", "TOILET", "TOILET"]
+		S.jackpot = 10000
+		_y.global_position = L.at(Vector3(8, 1.0, 9))
+	elif at(5.8):
+		m["jackpot_direct"] = casino.chips_of(1) - (2000 - 25)
+		m["spray"] = S.spray.size()
+		var tot := 0
+		for c in S.spray:
+			tot += int(c[2])
+		m["spray_total"] = tot
+		m["jackpot_reset"] = S.jackpot
+	elif t > 5.9 and t < 6.0:
+		press(8)   # stand up
+	elif at(6.1):
+		m["stood"] = casino.seat_of(me).is_empty() and not me.freeze
+		_x = casino.chips_of(1)
+		for c in S.spray.duplicate():   # walk over every sprayed chip
+			me.global_position = L.at(Vector3(float(c[0]), 0.9, float(c[1])))
+			S._tick_spray()
+		m["banked"] = casino.chips_of(1) - (2000 - 25 + 8000)   # (some may already be banked by just sitting there)
+		# Roulette: a chip on RED, one on 5; the dummy walks through the 5 and kicks it; it's then off the mat
+		w.chips = 1000
+		mode.respawn(me, L.at(Vector3(-0.5, 1.0, 1.5)))   # row 2, middle third = RED
+	elif t > 6.4 and t < 6.45:
+		press(8)
+	elif at(6.6):
+		m["square"] = R.square_at(me.global_position.x - L.C.x, me.global_position.z - L.C.z)
+		mode.respawn(me, L.at(Vector3(-0.5, 1.0, -0.5)))  # row 0, 5th number = 5
+	elif t > 6.8 and t < 6.85:
+		press(8)
+	elif at(7.0):
+		m["tokens"] = R.tokens.size()
+		m["after_tokens"] = casino.chips_of(1)
+		mode.respawn(me, L.at(Vector3(-4, 1.0, 5.5)))
+		var tk: Dictionary = R.tokens[1]
+		var before := Vector2(float(tk.x), float(tk.z))
+		_y.global_position = L.at(Vector3(float(tk.x) - 0.2, 0.9, float(tk.z)))
+		_y.linear_velocity = Vector3(3, 0, 0)
+		R._tick_kicks(1.0 / 60.0)
+		m["kicked"] = Vector2(float(tk.x), float(tk.z)).distance_to(before) > 0.01 and int(tk.get("kicked_by", 0)) == 902
+		tk.x = 20.0   # kicked right off the mat
+		R.timer = 0.01
+	elif at(7.2):
+		m["phase_spin"] = R.phase
+		R.pocket = 3   # red, odd, 1-9
+	elif at(15.5):
+		m["phase_after"] = R.phase
+		m["roulette_net"] = casino.chips_of(1) - int(m.after_tokens)   # red pays 50 back, the off-mat chip is lost
+		# Prize counter: trade 5,000 chips for the visor, wear it; again = take it off
+		var e: Dictionary = Net._wallets[1]
+		e.w.owned.erase("dealer_visor")
+		e.w.outfit.erase("head")
+		w.chips = 6000
+		mode.respawn(me, casino.tables.cage.spot(0) + Vector3(0, 1.0, 0))
+	elif t > 15.8 and t < 15.85:
+		press(8)
+	elif at(16.0):
+		var e: Dictionary = Net._wallets[1]
+		m["prize_owned"] = e.w.owned.has("dealer_visor")
+		m["prize_worn"] = str(e.w.outfit.get("head", ""))
+		m["prize_chips"] = casino.chips_of(1)
+		m["coins_untouched"] = int(e.w.coins) > 0
+	elif t > 16.2 and t < 16.25:
+		press(8)
+	elif at(16.5):
+		var e: Dictionary = Net._wallets[1]
+		m["prize_off"] = str(e.w.outfit.get("head", "")) == ""
+		m["shop_refuses"] = Net.Wallet.buy({"coins": 999999, "owned": [], "outfit": {}}, "golden_toilet")
+		var ok: bool = m.seated and m.spinning and m.after_pull == 1975 and m.bumped >= 1 and m.resolved and m.pays_right \
+			and m.jackpot_direct == 8000 and m.spray == S.SPRAY_N and m.spray_total == 2000 and m.jackpot_reset == S.JACKPOT_SEED \
+			and m.stood and m.banked == 2000 and m.square == "red" and m.tokens == 2 and m.after_tokens == 950 and m.kicked \
+			and m.phase_spin == "spin" and m.phase_after != "spin" and m.roulette_net == 50 \
+			and m.prize_owned and m.prize_worn == "dealer_visor" and m.prize_chips == 1000 and m.prize_off and m.shop_refuses != ""
+		_report(ok)
+
+
+# ------------------------------------------------------------------ casino_dice (a bot shooter, real physics)
+
+const DICE_N := 300
+var _dc := {}
+
+
+func _casino_dice() -> void:
+	var C = casino.tables.craps
+	if at(0.3):
+		Engine.time_scale = 1.0
+		_dc = {"n": 0, "state": "grab", "t": 0.0, "max_resolve": 0.0, "results": {"roll": 0, "no_roll": 0, "off": 0}, "bad": 0}
+		# The maths for a scripted sequence of rolls
+		var seq := [[0, 7, "win"], [0, 4, ""], [4, 6, ""], [4, 4, "win"], [0, 9, ""], [9, 7, "lose"], [0, 12, "lose"], [0, 2, "lose"], [0, 11, "win"], [0, 3, "lose"]]
+		var maths := true
+		for s in seq:
+			var r: Dictionary = C.decide(int(s[0]), int(s[1]))
+			maths = maths and r.pass == s[2]
+		maths = maths and C.decide(0, 12).dont == "push" and C.decide(9, 7).dont == "win" and C.decide(0, 4).point == 4
+		m["maths"] = maths
+		m["cocked_basis"] = C.up_face(Basis(Vector3.RIGHT, deg_to_rad(40))) == 0 and C.up_face(Basis(Vector3.RIGHT, deg_to_rad(10))) == 1 \
+			and C.up_face(Basis(Vector3.RIGHT, PI)) == 6 and C.up_face(Basis(Vector3.FORWARD, PI / 2)) in [2, 5]
+		var w: Dictionary = casino.wallet(1)
+		w.chips = 1000
+		w.earned = 10
+		# A real PASS bet, from the pad
+		mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+		return
+	if at(0.6):
+		m["pass_bet"] = casino.try_bet(1, "craps", "pass", 25)
+		m["dont_bet"] = casino.try_bet(1, "craps", "dont", 25)
+		mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
+		me.facing = Vector3(1, 0, 0)
+		return
+	if t < 1.0:
+		return
+	var ds: Array = C._dice()
+	if ds.size() < 2:
+		return
+	_dc.t = float(_dc.t) + 1.0 / 60.0
+	match str(_dc.state):
+		"grab":
+			if C.roll != null or C._home_t >= 0.0:
+				return
+			if int(_dc.n) == 5:   # a placed die never counts
+				_dc["placed0"] = C.st.placed
+				put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.9, 0.2, 0)))
+				me._grab(ds[0])
+				_dc.state = "place"
+				_dc.t = 0.0
+				return
+			if int(_dc.n) == 9:   # a cocked die is re-rolled (no roll)
+				_dc.state = "cock"
+				_dc.t = 0.0
+				return
+			if mode.players().size() > 0 and me.global_position.distance_to(C.shooter_spot()) > 0.5:
+				mode.respawn(me, C.shooter_spot() + Vector3(0, 1.0, 0))
+			put(ds[0], Transform3D(Basis(), me.global_position + Vector3(0.8, 0.3, 0)))
+			me._grab(ds[0])
+			_dc.state = "aim"
+			_dc.t = 0.0
+		"aim":
+			if _dc.t < 0.15:
+				return
+			var z := L.PIT.z + randf_range(-1.1, 1.1)
+			var far := 8.75 if randf() > 0.06 else 14.0   # now and then far too hard (off the table)
+			me.aim = Vector3(1, 0.1, 0).normalized()
+			me.aim_flat = Vector3(1, 0, 0)
+			me.throw_at(L.at(Vector3(far, 0.6, z)))
+			_dc.state = "fly"
+			_dc.t = 0.0
+			_dc["before"] = [C.st.rolls, C.st.no_roll, C.st.off]
+		"fly":
+			if C.roll == null and _dc.t > 0.05:
+				var b: Array = _dc.before
+				var kind := "roll" if C.st.rolls > int(b[0]) else ("off" if C.st.off > int(b[2]) else ("no_roll" if C.st.no_roll > int(b[1]) else "none"))
+				if kind == "none":
+					_dc.bad = int(_dc.bad) + 1
+				else:
+					_dc.results[kind] = int(_dc.results[kind]) + 1
+				_dc.max_resolve = maxf(float(_dc.max_resolve), float(_dc.t))
+				_dc.n = int(_dc.n) + 1
+				_dc.state = "grab"
+				C._home_t = -1.0
+				C._go_home(ds)
+			elif _dc.t > 8.0:
+				_dc.bad = int(_dc.bad) + 1
+				_dc.n = int(_dc.n) + 1
+				C.roll = null
+				C._go_home(ds)
+				_dc.state = "grab"
+		"place":
+			if _dc.t > 0.2:
+				me._release()   # set down, no throw
+				_dc.state = "placed"
+				_dc.t = 0.0
+		"placed":
+			if _dc.t > 0.5:
+				m["placed_never_counts"] = C.roll == null and C.st.placed > int(_dc.placed0)
+				_dc.n = int(_dc.n) + 1
+				C._home_t = -1.0
+				C._go_home(ds)
+				_dc.state = "grab"
+		"cock":
+			# Both dice still in the pit after a good throw, one leaning against the wall at 40 degrees
+			ds[0].freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			ds[0].freeze = true
+			put(ds[0], Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40)), L.at(Vector3(8.5, 0.25, L.PIT.z))))
+			put(ds[1], Transform3D(Basis(), L.at(Vector3(8.0, 0.2, L.PIT.z + 0.6))))
+			var before: int = C.st.cocked
+			C.roll = {"by": 1, "t": 2.0, "speed": 8.0, "rot": [20.0, 20.0], "wall": true, "still": 1.0, "shooter": true}
+			C._track(ds, 1.0 / 60.0)
+			m["cocked_reroll"] = C.st.cocked == before + 1 and C.roll == null
+			ds[0].freeze = false
+			_dc.n = int(_dc.n) + 1
+			C._home_t = -1.0
+			C._go_home(ds)
+			_dc.state = "grab"
+	if int(_dc.n) >= DICE_N:
+		m["throws"] = _dc.n
+		m["results"] = _dc.results
+		m["unresolved"] = _dc.bad
+		m["max_resolve_s"] = _dc.max_resolve
+		m["totals"] = C.st.totals
+		m["bets_settled"] = casino.held_on("craps", 1) == 0 or C.point != 0
+		var r: Dictionary = _dc.results
+		var ok: bool = m.maths and m.cocked_basis and m.pass_bet == "" and m.dont_bet == "" and int(_dc.bad) == 0 \
+			and float(_dc.max_resolve) <= 6.5 and int(r.roll) > DICE_N * 0.5 and int(r.off) > 0 and m.get("placed_never_counts", false) \
+			and m.get("cocked_reroll", false)
+		_report(ok)
+
+
+# ------------------------------------------------------------------ casino_games (the Big Spin + the Snail Derby, for real)
+
+func _casino_games() -> void:
+	var W = casino.tables.spin
+	var D = casino.tables.derby
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 1000
+		w.earned = 10
+		mode.respawn(me, W.pad_pos(0) + Vector3(0, 1.0, 0))   # the 1x pad
+	elif t > 0.5 and t < 0.55:
+		press(8)
+	elif at(0.7):
+		m["spin_bet"] = casino.held_on("spin", 1)
+		mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
+	elif t > 1.0 and t < 1.6:
+		press(4)   # wind up...
+	elif at(1.7):     # ...and let go
+		m["spinning"] = W.phase
+		m["spin_speed"] = W.spin_speed
+		_x = W.result
+	elif at(14.5):
+		m["spin_done"] = W.phase != "spin"
+		var want := 1000 - 25 + (50 if int(_x) == 0 else 0)
+		m["spin_paid_right"] = casino.chips_of(1) == want
+		m["spin_matches_sim"] = W.seg_at(W.angle) == int(_x)
+		# Derby: bet on snail 3, start the race, meddle with the leader, the right snail gets paid
+		w.chips = 1000
+		mode.respawn(me, D.coaster_pos(2) + Vector3(0, 1.0, 0))
+	elif t > 14.8 and t < 14.85:
+		press(8)
+	elif at(15.0):
+		m["derby_bet"] = casino.held_on("derby", 1)
+		D.timer = 0.01
+	elif at(15.3):
+		m["racing"] = D.phase
+		_y = D.winner
+		# stand next to the planned winner and slap the bar
+		var sp: Vector3 = D.snail_pos(int(_y), D.at_time(D.curves[int(_y)], D.race_t))
+		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, sp.z - L.C.z)))
+	elif t > 17.0 and t < 17.05:
+		press(4)
+	elif at(17.2):
+		m["meddled"] = D.st.meddles
+	elif at(45.0):
+		m["derby_done"] = D.phase != "race"
+		var first: int = D.winner
+		var want := 1000 - 25 + (25 * (int(D.odds[first]) + 1) if first == 2 else 0)
+		m["derby_paid_right"] = casino.chips_of(1) == want
+		m["derby_winner"] = first
+		var ok: bool = m.spin_bet == 25 and m.spinning == "spin" and m.spin_speed > 4.0 and m.spin_done and m.spin_paid_right \
+			and m.spin_matches_sim and m.derby_bet == 25 and m.racing == "race" and m.meddled >= 1 and m.derby_done and m.derby_paid_right
+		var rt: Dictionary = D.lab_rtp(20000)
+		m["derby_rtp"] = rt
+		_report(ok and bool(rt.ok))
+
+
+# ------------------------------------------------------------------ casino_spectacle (peg drop, pachinko, blackjack for real)
+
+var _sp := {}
+
+
+func _casino_spectacle() -> void:
+	var P = casino.tables.pegdrop
+	var K = casino.tables.pachinko
+	var B = casino.tables.blackjack
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 2000
+		w.earned = 10
+		mode.respawn(me, P.pad_pos() + Vector3(0, 1.0, 0))
+		_sp = {"st": "peg", "t": 0.0}
+		return
+	if t < 0.5:
+		return
+	_sp.t = float(_sp.t) + 1.0 / 60.0
+	match str(_sp.st):
+		"peg":
+			if _sp.t < 0.1:
+				press(8)
+			elif _sp.t > 0.3 and not _sp.has("riding"):
+				_sp["riding"] = P.riders.has(1)
+				_sp["top_y"] = me.global_position.y
+			elif _sp.has("riding") and not P.riders.has(1):
+				var slot: int = P.st.slots.find(1)
+				m["peg_riding"] = _sp.riding
+				m["peg_top_y"] = _sp.top_y
+				m["peg_slot"] = slot
+				m["peg_ride_s"] = _sp.t
+				m["peg_paid_right"] = slot >= 0 and casino.chips_of(1) == 2000 - 50 + 50 * int(P.PAYS[slot])
+				m["peg_out"] = not P.riders.has(1) and me.knocked < 0.5
+				w.chips = 1000
+				mode.respawn(me, K.spot(0) + Vector3(0, 1.0, 0))
+				_sp.st = "pach"
+				_sp.t = 0.0
+			elif _sp.t > 45.0:
+				m["peg_stuck"] = true
+				_report(false)
+		"pach":
+			if _sp.t < 0.05:
+				press(8)   # sit
+			elif _sp.t > 0.3 and _sp.t < 5.3:
+				press(2)   # hold to fire
+			elif _sp.t > 5.6 and _sp.t < 5.65 and not m.has("pach_seated"):
+				m["pach_seated"] = casino.seat_of(me) == ["pachinko", 0]
+				m["pach_balls"] = K.st.balls
+				m["pach_chips_ok"] = casino.chips_of(1) == 1000 - K.st.balls + 5 * K.st.tulips + 15 * K.st.fever_catches
+				press(8)   # stand up
+			elif _sp.t > 6.0:
+				w.chips = 1000
+				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
+				_sp.st = "bj"
+				_sp.t = 0.0
+		"bj":
+			if _sp.t < 0.05:
+				press(8)   # sit
+			elif _sp.t > 0.3 and _sp.t < 0.35 and not m.has("bj_seated"):
+				m["bj_seated"] = casino.seat_of(me) == ["blackjack", 2]
+				press(1)   # lock in 25
+			elif _sp.t > 0.6 and not _sp.has("dealt"):
+				if _sp.t > 20.0:
+					m["bj_stuck"] = B.phase
+					_report(false)
+				if B.phase == "play":
+					_sp["dealt"] = true
+					m["bj_hole_hidden"] = int(B._state().dealer[1]) == -1
+					m["bj_bet"] = casino.held_on("blackjack", 1)
+			elif _sp.has("dealt") and not _sp.has("stood") and _sp.t > 1.5:
+				press(4)   # stand
+				_sp["stood"] = true
+				_sp["cards"] = B.hands[2].cards.duplicate() if B.hands.has(2) else []
+			elif _sp.has("stood") and B.phase == "show" and not _sp.has("paid"):
+				_sp["paid"] = true
+				var pay: int = B.Rules.payout(_sp.cards, false, 25, B.dealer)
+				m["bj_paid_right"] = casino.chips_of(1) == 1000 - 25 + pay
+				m["bj_leaks"] = B.leaks
+				m["bj_states"] = B.sent_states
+				var ok: bool = m.peg_riding and m.peg_top_y > 7.0 and m.peg_paid_right and m.peg_out and m.pach_seated and m.pach_balls >= 7 \
+					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_leaks == 0 and m.bj_states > 3
+				_report(ok)
+			elif _sp.t > 40.0:
+				m["bj_stuck"] = B.phase
+				_report(false)
+
+
+# ------------------------------------------------------------------ casino_load (12 bots everywhere, 5 minutes)
+
+const LOAD_TIME := 300.0
+var _ld := {}
+
+
+func _casino_load() -> void:
+	if at(0.3):
+		Engine.time_scale = 1.0
+		casino.count_bytes = true
+		_ld = {"bots": [], "t": 0.0, "ent0": game.entities.size(), "max_ent": 0, "max_casino_ent": 0, "saves0": casino.stats.saves, "peg_stuck": 0}
+		mode.respawn(me, L.at(Vector3(0, 1.0, 4.4)))
+		for k in 12:
+			var pid := 910 + k
+			var b = game.spawn("player", L.at(Vector3(-4 + k * 0.6, 1.0, 3.5)), {"peer": pid, "name": "Bot%d" % k, "color": Color.from_hsv(k / 12.0, 0.6, 0.9)})
+			_ld.bots.append(pid)
+			casino.wallet(pid).chips = 100000
+		return
+	if t < 0.5:
+		return
+	_ld.t = float(_ld.t) + 1.0 / 60.0
+	var S = casino.tables.slots
+	var K = casino.tables.pachinko
+	var P = casino.tables.pegdrop
+	var R = casino.tables.roulette
+	for k in 12:
+		var pid: int = _ld.bots[k]
+		var b = game.players_by_peer.get(pid)
+		if b == null:
+			continue
+		var bt := 0
+		var phase := fmod(float(_ld.t) + k * 0.37, 2.0)
+		match k:
+			0, 1, 2, 3:   # slots on repeat
+				if casino.seat_of(b).is_empty():
+					mode.respawn(b, L.stool_pos(k) + Vector3(0.3, 1.0, 0))
+					bt = 8 if phase < 0.1 else 0
+				else:
+					bt = 4 if phase < 0.1 else 0
+			4, 5, 6:      # pachinko on auto-fire
+				if casino.seat_of(b).is_empty():
+					mode.respawn(b, K.spot(k - 4) + Vector3(0, 1.0, 0))
+					bt = 8 if phase < 0.1 else 0
+				else:
+					bt = 2
+			7, 8, 9:      # the peg drop
+				if not P.riders.has(pid) and not P.on_pad(b.global_position):
+					mode.respawn(b, P.pad_pos() + Vector3(-2.0 + (k - 7) * 2.0, 1.0, 0))
+				bt = 8 if not P.riders.has(pid) and phase < 0.1 else 0
+			10:           # roulette mat
+				if R.square_at(b.global_position.x - L.C.x, b.global_position.z - L.C.z) == "":
+					mode.respawn(b, L.at(Vector3(-3.0 + randf() * 6.0, 1.0, randf_range(-0.8, 2.8))))
+				bt = 8 if phase < 0.05 else 0
+			11:           # the bar: drinks
+				if b.global_position.distance_to(L.at(Vector3(L.PATRON_X, 0, L.order_z(0)))) > 2.0:
+					mode.respawn(b, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
+				bt = 8 if phase < 0.05 else 0
+		game.inputs[pid] = {"m": Vector2.ZERO, "b": bt}
+	var ce := 0
+	for e in game.entities.values():
+		if is_instance_valid(e) and str(e.get_meta("zone", "")) == "casino" and not e.has_meta("is_player"):
+			ce += 1
+	_ld.max_ent = maxi(int(_ld.max_ent), game.entities.size())
+	_ld.max_casino_ent = maxi(int(_ld.max_casino_ent), ce)
+	for e in game.entities.values():   # snapshot records for casino props that moved (36 B each, 30 Hz)
+		if is_instance_valid(e) and str(e.get_meta("zone", "")) == "casino" and not e.has_meta("is_player") and e.linear_velocity.length() > 0.01:
+			casino.sent_bytes += 18
+	for pid in P.riders:
+		if float(P.riders[pid].t) > 41.0:
+			_ld.peg_stuck = int(_ld.peg_stuck) + 1
+	if float(_ld.t) >= LOAD_TIME:
+		var players: int = mode.players().size()
+		m["sim_seconds"] = LOAD_TIME
+		m["players"] = players
+		m["casino_entities_max"] = _ld.max_casino_ent
+		m["entities_max"] = _ld.max_ent
+		m["rpc_bytes_per_player_s"] = snappedf(float(casino.sent_bytes) / LOAD_TIME, 1.0)
+		m["bytes_by_rpc"] = casino.by_method
+		m["wallet_writes_per_s"] = snappedf(float(casino.stats.saves - int(_ld.saves0)) / LOAD_TIME, 0.01)
+		m["slot_spins"] = S.st.spins
+		m["pachinko_balls"] = K.st.balls
+		m["peg_drops"] = P.st.drops
+		m["peg_boots"] = P.st.boots
+		m["peg_max_ride_s"] = P.st.max_ride
+		m["peg_stuck"] = _ld.peg_stuck
+		m["roulette_spins"] = R.st.spins
+		m["served"] = casino.bar.st.served
+		var ok: bool = int(_ld.max_casino_ent) <= 8 and float(m.rpc_bytes_per_player_s) < 8192.0 and int(_ld.peg_stuck) == 0 \
+			and S.st.spins > 100 and K.st.balls > 500 and P.st.drops > 10 and float(m.wallet_writes_per_s) < 3.0
+		_report(ok)

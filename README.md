@@ -41,6 +41,17 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Team Line Tower Wars | tower defense (teams, ~15 min) | RED vs BLUE rows of backyards, shared flamingo lives, sends across the street, HOA chip-ins for team upgrades. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
+### SMUCKO'S, the basement casino
+- Down the cellar doors in the lobby: slots, pachinko, roulette (bet by standing on a giant mat), craps with dice you
+  throw, Grandma's blackjack, the Big Spin, a snail derby on the bar, a human peg drop, karaoke and a prize counter.
+- **Earl's bar**: drinks make your character drunk (wobbly walking, slurred voice for everyone, wobbly screen just for
+  you). Settings > Video > Screen effects (Full / Reduced / Off) turns the screen part down. It wears off, and it
+  never follows you into a match.
+- **Casino chips**, not Smuckbucks: 1,000 free a day (once you've finished a match), a pity stack if you go bust.
+  Chips buy drinks and casino-only wearables at the prize counter; the night's High Rollers get a small capped
+  Smuckbucks prize at 6 AM. You can never lose a Smuckbuck in the casino. Details: DESIGN.md (lobby) and
+  docs/designs/casino.md.
+
 ### Smuckbucks and the mirror shop
 - Every finished game pays everyone who played: +10 for playing, +30 for a win, +15 per award, +20 per shame award.
   New players start with $150. The coin count shows top-right in the lobby.
