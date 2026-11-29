@@ -8,6 +8,7 @@ extends "res://scripts/lobby/casino/table.gd"
 ## pair just plays as a hand.) The hole card never leaves the server until Grandma turns it over.
 
 const Rules = preload("res://games/blackjack/rules.gd")
+const Card = preload("res://scripts/cards.gd")
 const SEATS := 5
 const BETS := [10, 25, 50, 100, 250]
 const BET_TIME := 20.0
@@ -28,9 +29,21 @@ var leaks := 0                 # labs: states sent with the hole card before it 
 var sent_states := 0
 var st := {"hands": 0, "blackjacks": 0, "dealer_bj": 0, "busts": 0}
 
-# client
+# client: real cards on the felt, animated from the same compact state (nothing extra is sent)
+const TOP := 0.92              # felt height
+const SPOT_R := 1.0            # a seat's card spot, from the table centre
+const STEP := 0.115           # card spacing in a player's hand (the left half of each card shows)
+const STEP_D := 0.17           # ...and in Grandma's
+const DEAL_EVERY := 0.2        # the opening deal, one card at a time
+const SHOE := Vector3(0.85, 0, -0.95)      # (table-relative) Grandma's shoe...
+const DISCARD := Vector3(-0.85, 0, -0.95)  # ...and her discard rack
 var cs := {}
-var _board: Label3D = null
+var _board: Label3D = null     # a small status line (the hands themselves are on the felt)
+var _cards := {}               # "s<seat>_<k>" / "d<k>" -> Card
+var _totals: Array = []        # a floating Label3D per seat, then Grandma's
+var _synced := false
+var _label_t := -1.0           # the labels update once the cards they describe have landed
+var _cam_owned := false
 
 
 func _init() -> void:
@@ -42,6 +55,43 @@ func _init() -> void:
 static func seat_pos(i: int) -> Vector3:
 	var a := deg_to_rad(30.0 + i * 30.0)
 	return L.at(L.BJ + Vector3(cos(a), 0, sin(a)) * (L.BJ_R + 0.55))
+
+
+## Where seat i's cards lie (on the felt, between the chair and the middle of the table).
+static func spot(i: int) -> Vector3:
+	var a := deg_to_rad(30.0 + i * 30.0)
+	return L.at(L.BJ + Vector3(cos(a), 0, sin(a)) * SPOT_R) + Vector3(0, TOP, 0)
+
+
+## Card k of n in hand i (i = SEATS: Grandma's): flat, top toward Grandma, readable from the chair.
+static func card_xf(i: int, k: int, n: int) -> Transform3D:
+	var o: Vector3
+	var b: Basis
+	var w := STEP
+	if i >= SEATS:
+		o = L.at(L.BJ + Vector3(0, TOP, -0.68))
+		b = Basis.looking_at(Vector3(0, 0, -1), Vector3.UP)
+		w = STEP_D
+	else:
+		o = spot(i)
+		b = Basis.looking_at(((L.at(L.BJ) - o) * Vector3(1, 0, 1)).normalized(), Vector3.UP)
+	return Transform3D(b, o + b.x * ((k - (n - 1) * 0.5) * w) + Vector3(0, 0.002 + 0.003 * k, 0))
+
+
+static func shoe_xf() -> Transform3D:
+	return Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP).rotated(Vector3.UP, deg_to_rad(-20)), L.at(L.BJ + SHOE) + Vector3(0, TOP + 0.15, 0))
+
+
+static func discard_xf(k: int) -> Transform3D:
+	return Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP).rotated(Vector3.UP, deg_to_rad(20)), L.at(L.BJ + DISCARD) + Vector3(0, TOP + 0.09 + 0.002 * k, 0))
+
+
+## The floating total by hand i (i = SEATS: Grandma's).
+static func total_pos(i: int) -> Vector3:
+	if i >= SEATS:
+		return L.at(L.BJ + Vector3(0, TOP + 0.32, -0.95))
+	var o := spot(i)
+	return o + ((o - L.at(L.BJ)) * Vector3(1, 0, 1)).normalized() * 0.34 + Vector3(0, 0.06, 0)   # over the betting circle
 
 
 static func seat_xf(i: int) -> Transform3D:
@@ -61,8 +111,13 @@ func build() -> void:
 	L.visual(self, "blackjack_table", Transform3D(Basis(), L.at(L.BJ)), _look)
 	Build.collider(self, Vector3(L.BJ_R * 2.0, 0.9, L.BJ_R * 1.2), L.at(L.BJ + Vector3(0, 0.45, -0.1)))
 	if not Net.dedicated:
-		_board = Build.label(self, "", L.at(L.BJ + Vector3(0, 2.6, -0.6)), 26, Color(1, 0.95, 0.8))
-		_board.pixel_size = 0.006
+		_board = Build.label(self, "", L.at(L.BJ + Vector3(0, 2.3, -0.9)), 26, Color(1, 0.95, 0.8))
+		_board.pixel_size = 0.004
+		for i in SEATS + 1:
+			var l := Build.label(self, "", total_pos(i), 30, Color.WHITE)
+			l.pixel_size = 0.0035
+			l.outline_size = 10
+			_totals.append(l)
 	key_hint("BLACKJACK: {use} at a chair to sit", L.at(L.BJ + Vector3(0, 1.9, L.BJ_R + 1.2)), 6.0)
 
 
@@ -76,6 +131,15 @@ func _look(root: Node3D) -> void:
 		var p := seat_pos(i) - L.at(L.BJ)
 		Build.cyl(root, 0.24, 0.08, p + Vector3(0, 0.55, 0), Color(0.6, 0.1, 0.15), Vector3.ZERO, false)
 		Build.cyl(root, 0.04, 0.55, p + Vector3(0, 0.27, 0), L.BRASS, Vector3.ZERO, false)
+		# the betting circle in front of each chair (the cards land just inside it)
+		var c := spot(i) - L.at(L.BJ)
+		var out := (c * Vector3(1, 0, 1)).normalized()
+		Build.cyl(root, 0.15, 0.004, c + out * 0.34 + Vector3(0, 0.001, 0), L.BRASS, Vector3.ZERO, false)
+		Build.cyl(root, 0.135, 0.004, c + out * 0.34 + Vector3(0, 0.002, 0), L.FELT.lightened(0.15), Vector3.ZERO, false)
+	# Grandma's shoe (the cards come out of it) and her discard rack (they're swept into it)
+	Build.box(root, Vector3(0.2, 0.13, 0.3), SHOE + Vector3(0, TOP + 0.065, 0), Color(0.45, 0.08, 0.1), Vector3(0, -20, 0), false)
+	Build.box(root, Vector3(0.15, 0.02, 0.21), SHOE + Vector3(0, TOP + 0.135, 0), Color(0.75, 0.15, 0.15), Vector3(0, -20, 0), false)
+	Build.box(root, Vector3(0.22, 0.08, 0.3), DISCARD + Vector3(0, TOP + 0.04, 0), Color(0.3, 0.18, 0.1), Vector3(0, 20, 0), false)
 
 
 func server_start() -> void:
@@ -308,27 +372,171 @@ func _c_state(s: Dictionary) -> void:
 	cs = s
 	if _board == null:
 		return
-	var lines: Array = ["GRANDMA'S BLACKJACK"]
-	var d: Array = s.get("dealer", [])
-	if d.is_empty():
-		lines.append(("Bets lock in %d s" % int(s.t)) if int(s.get("t", 0)) > 0 else "Place your bets")
-	else:
-		var names: Array = []
-		for c in d:
-			names.append(Rules.name_of(int(c)))
-		lines.append("Grandma: %s%s" % [" ".join(PackedStringArray(names)), ("  (%s)" % Rules.describe(d)) if not d.has(-1) else ""])
-	for row in s.get("seats", []):
-		if str(row[0]) == "":
-			continue
-		var cards: Array = row[1]
-		if cards.is_empty():
-			lines.append("%s: %s" % [row[0], ("bet %d" % int(row[2])) if int(row[2]) > 0 else "choosing %d..." % int(row[3])])
+	_sync_cards()
+	_board.text = "GRANDMA'S BLACKJACK\n" + _status_line()
+
+
+func _status_line() -> String:
+	match str(cs.get("ph", "bets")):
+		"play":
+			return "Hit or stand"
+		"dealer":
+			return "Grandma plays her hand"
+		"show":
+			return "Paying out"
+	return ("Bets lock in %d s" % int(cs.t)) if int(cs.get("t", 0)) > 0 else "Sit down and bet"
+
+
+## Every card the state says is on the table: key -> [hand, k, n, face] (hand SEATS = Grandma's).
+func _wanted() -> Dictionary:
+	var want := {}
+	var d: Array = cs.get("dealer", [])
+	for k in d.size():
+		want["d%d" % k] = [SEATS, k, d.size(), int(d[k])]
+	var rows: Array = cs.get("seats", [])
+	for i in rows.size():
+		var cards: Array = rows[i][1]
+		for k in cards.size():
+			want["s%d_%d" % [i, k]] = [i, k, cards.size(), int(cards[k])]
+	return want
+
+
+## Make the felt match the state. New cards slide out of the shoe (the opening deal one at a time, round
+## the table from Grandma's left and then to her, the hole card face down), a hole card that's now known
+## turns over, a growing hand re-centres, and cards that left the state are swept into the discard rack.
+## The first state a client gets (joining mid-hand) is laid out without animation.
+func _sync_cards() -> void:
+	var want := _wanted()
+	var gone: Array = []
+	for key in _cards.keys():
+		if not want.has(key):
+			gone.append(key)
+	gone.sort()
+	for j in gone.size():
+		var old = _cards[gone[j]]
+		_cards.erase(gone[j])
+		if is_instance_valid(old):
+			old.dim(false)
+			old.sweep(discard_xf(j % 8), 0.04 * j)
+	var fresh: Array = []
+	for key in want:
+		var w: Array = want[key]
+		var c = _cards.get(key)
+		if c != null and is_instance_valid(c):
+			c.slide(card_xf(w[0], w[1], w[2]))
+			if int(w[3]) >= 0 and int(w[3]) != c.face:
+				c.flip(int(w[3]), Card.SLIDE if c.busy() else 0.0)
 		else:
-			var cn: Array = []
-			for c in cards:
-				cn.append(Rules.name_of(int(c)))
-			lines.append("%s: %s  %s  (%d)" % [row[0], " ".join(PackedStringArray(cn)), Rules.describe(cards), int(row[2])])
-	_board.text = "\n".join(PackedStringArray(lines))
+			fresh.append([int(w[1]), int(w[0]), key])
+	fresh.sort()   # by round, then seat (Grandma's card last in each round)
+	var wait := 0.0
+	for f in fresh:
+		var w: Array = want[f[2]]
+		var c := Card.new()
+		add_child(c)
+		_cards[f[2]] = c
+		var xf := card_xf(w[0], w[1], w[2])
+		var face: int = w[3]
+		if not _synced:
+			c.place(xf, face)
+		elif int(w[0]) == SEATS and int(w[1]) == 1 and fresh.size() > 1:
+			c.deal(shoe_xf(), xf, -1, wait)   # the hole card goes down face down, even when she turns it at once
+			if face >= 0:
+				c.flip(face, wait + Card.SLIDE + 0.5)
+				wait += 0.5
+			wait += DEAL_EVERY
+		else:
+			c.deal(shoe_xf(), xf, face, wait)
+			wait += DEAL_EVERY
+	if _synced and not fresh.is_empty():
+		AudioS.at("tick", L.at(L.BJ + Vector3(0, 1, 0)), 0.5, 1.3)
+	_synced = true
+	_label_t = wait + (Card.SLIDE if not fresh.is_empty() else 0.0)
+	set_process(true)
+
+
+func _process(dt: float) -> void:
+	if Net.dedicated:
+		set_process(false)
+		return
+	_zoom()
+	if _label_t >= 0.0:
+		_label_t -= dt
+		if _label_t < 0.0:
+			_label_hands()
+
+
+## The small floating totals ("14", "soft 17", "BUST 24", "BLACKJACK!", then WIN / PUSH / LOSE at the
+## pay-out), and busted hands fade on the felt.
+func _label_hands() -> void:
+	if _totals.is_empty():
+		return
+	var ph := str(cs.get("ph", "bets"))
+	var d: Array = cs.get("dealer", [])
+	var rows: Array = cs.get("seats", [])
+	for i in SEATS:
+		var l: Label3D = _totals[i]
+		var row: Array = rows[i] if i < rows.size() else ["", [], 0, 25, false]
+		var cards: Array = row[1]
+		var bet := int(row[2])
+		var txt := ""
+		var col := Color(1, 1, 1)
+		if not cards.is_empty():
+			txt = Rules.describe(cards)
+			if Rules.is_bust(cards):
+				col = Color(1, 0.35, 0.3)
+			elif Rules.is_blackjack(cards):
+				txt = "BLACKJACK!"
+				col = Color(1, 0.85, 0.25)
+			if ph == "show" and not d.is_empty() and not d.has(-1):
+				var pay := Rules.payout(cards, false, bet, d)
+				txt += "  WIN" if pay > bet else ("  PUSH" if pay == bet else "  LOSE")
+				if pay > bet:
+					col = Color(0.5, 1, 0.5)
+		elif bet > 0:
+			txt = "%d chips" % bet
+			col = Color(1, 0.9, 0.6)
+		elif str(row[0]) != "" and ph == "bets":
+			txt = "bet %d?" % int(row[3])
+			col = Color(0.8, 0.8, 0.8)
+		l.text = txt
+		l.modulate = col
+		for k in cards.size():
+			var c = _cards.get("s%d_%d" % [i, k])
+			if c != null and is_instance_valid(c):
+				c.dim(Rules.is_bust(cards))
+	var dl: Label3D = _totals[SEATS]
+	if d.is_empty():
+		dl.text = ""
+	elif d.has(-1):
+		dl.text = "Grandma: %s + ?" % Rules.describe([d[0]])
+		dl.modulate = Color(1, 0.95, 0.8)
+	else:
+		dl.text = "Grandma: %s" % ("BLACKJACK!" if Rules.is_blackjack(d) else Rules.describe(d))
+		dl.modulate = Color(1, 0.35, 0.3) if Rules.is_bust(d) else Color(1, 0.95, 0.8)
+
+
+## Seated here, the camera frames the table from behind your chair: your cards up close, Grandma's across
+## the felt. Standing up (or the lobby ending) gives the orbit camera back. Screenshots (--cam) keep theirs.
+func _zoom() -> void:
+	var rig = game.rig if game != null else null
+	if rig == null or casino == null:
+		return
+	var s: Array = casino.me.get("seat", [])
+	if s.size() > 1 and str(s[0]) == id and (game.get("_shot_cam") as Array).size() != 6:
+		var c := L.at(L.BJ)
+		var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
+		rig.override_xf = Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
+		_cam_owned = true
+	elif _cam_owned:
+		rig.override_xf = null
+		_cam_owned = false
+
+
+func _exit_tree() -> void:
+	if _cam_owned and game != null and game.rig != null:
+		game.rig.override_xf = null
+	_cam_owned = false
 
 
 func seat_prompt(_p) -> String:
@@ -339,7 +547,7 @@ func seat_prompt(_p) -> String:
 	if ph == "bets" and int(row[2]) == 0:
 		return "{grab} bet more    {slap} bet less    {jump} lock in %d    {use} stand up" % int(row[3])
 	if ph == "play" and not (row[1] as Array).is_empty() and not bool(row[4]):
-		return "{grab} HIT    {slap} STAND    {jump} DOUBLE    {use} stand up"
+		return "You: %s    {grab} HIT    {slap} STAND    {jump} DOUBLE    {use} stand up" % Rules.describe(row[1])
 	return "Grandma's dealing...    {use} stand up"
 
 
