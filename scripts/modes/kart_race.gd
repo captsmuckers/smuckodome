@@ -105,6 +105,7 @@ func _set_track(t: String) -> void:
 	T = TRACKS[t].new()
 	T.setup(self)
 	T.build()
+	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
 
 
 @rpc("authority", "call_remote", "reliable")

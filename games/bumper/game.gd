@@ -2,10 +2,9 @@ extends "res://scripts/modes/round_mode.gd"
 ## YOGA BALL SUMO: everyone rides a big exercise ball and tries to knock everyone else off.
 ## Last one on wins the round, best of 3. Replaced Cart Derby ("we've already got 2 driving games").
 ##
-## Before the match everyone rolls around a little practice yard and votes for the arena by rolling
-## onto one of three pads: POOL COVER (the cover sags toward the crowd, off = splash), TRAMPOLINE
-## (bouncy, high hops, the safety net comes down first) or PATIO DECK (square, on stilts, junk rolls
-## out of the house). On every arena the edge crumbles away ring by ring, the floor tilts toward
+## Best of 3, so the match plays the three arenas in a random order, one per round (no arena vote):
+## POOL COVER (the cover sags toward the crowd, off = splash), TRAMPOLINE (bouncy, high hops, the safety
+## net comes down first) and PATIO DECK (square, on stilts, junk rolls out of the house). On every arena the edge crumbles away ring by ring, the floor tilts toward
 ## wherever the crowd is, junk rolls across, and a pop-up sprinkler arm starts sweeping the middle.
 ##
 ## Ball controls (no new buttons): move rolls (camera-relative, real momentum), {jump} hops,
@@ -15,8 +14,9 @@ extends "res://scripts/modes/round_mode.gd"
 ##
 ## The ball is a "ball" vehicle (scripts/entities/vehicle.gd preset); its handling lives here in
 ## vehicle_step(), which vehicle.gd calls on the server.
-## Labs: bumper_knock (knock physics), bumper_pies, bumper_vote, bumper_pool / bumper_tramp /
-## bumper_deck (8 bots play a whole match on that arena). --bumper-map=pool|tramp|deck skips the vote.
+## Labs: bumper_knock (knock physics), bumper_pies, bumper_stages (a whole match: each round on its own
+## arena, random order, the arena named in the round banner), bumper_pool / bumper_tramp / bumper_deck
+## (8 bots play a whole match on that arena). --bumper-map=pool|tramp|deck plays every round there.
 
 const META := {
 	"id": "bumper",
@@ -26,17 +26,18 @@ const META := {
 	"players": [2, 12],
 	"author": "SmuckoDome",
 	"card": {
-		"goal": "Ride your yoga ball and knock everyone else off. Last one on wins the round. Best of 3.",
+		"goal": "Ride your yoga ball and knock everyone else off. Last one on wins the round. Best of 3, one round on each arena.",
 		"how": [
 			"Move to roll (it keeps its momentum). {jump} hops, {slap} dashes into people.",
 			"Hold {grab} to brace: heavy and hard to shove, but slow.",
 			"The edge crumbles, the floor tilts, junk rolls in. Knocked off? Throw pies at the survivors.",
+			"Three arenas in a random order: POOL COVER, TRAMPOLINE, PATIO DECK.",
 		],
 		"tip": "Bracing on the edge is a great plan until the edge falls off.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,19,0,0,0",
-	"labs": ["bumper_knock", "bumper_pies", "bumper_vote", "bumper_pool", "bumper_tramp", "bumper_deck"],
+	"labs": ["bumper_knock", "bumper_pies", "bumper_stages", "bumper_pool", "bumper_tramp", "bumper_deck"],
 }
 
 ## The arenas. c = center on the lawn, y = height of the playing surface.
@@ -49,10 +50,6 @@ const MAPS := {
 		"bounce": 0.2, "jump": 6.5, "cols": [Color(0.62, 0.43, 0.26), Color(0.55, 0.37, 0.22)], "center": Color(0.68, 0.5, 0.32)},
 }
 const MAP_IDS := ["pool", "tramp", "deck"]
-const HALL := Vector3(0, 0, 160)
-const PADS := [Vector3(-8, 0, -3), Vector3(0, 0, -6), Vector3(8, 0, -3)]   # pool, tramp, deck (relative to HALL)
-const PAD_R := 2.6
-const VOTE_TIME := 15.0
 
 const RINGS := [3.0, 5.5, 8.0, 10.5]   # center disc radius, then the outer edge of each ring
 const SEGS := [10, 14, 18]             # tiles per ring (round arenas)
@@ -86,10 +83,9 @@ const PIE := {"parts": [
 
 var map_id := "pool"
 var M: Dictionary = MAPS["pool"]
-var voting := false
-var _vote_t := 0.0
-var _all_on_t := 0.0
-var votes := {}            # pid -> map id (while voting)
+var stage_order: Array = []   # map ids, one per round (a shuffle of MAP_IDS; --bumper-map: that one x3)
+var stages_played: Array = []
+var _banners: Array = []      # round banners (bumper_stages checks they name the arena)
 
 var balls := {}            # ball eid -> {pid, node, mass, jump_cd, dash_cd, dash_t, prev_b, yaw}
 var ball_of := {}          # pid -> ball node
@@ -147,7 +143,7 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -30.0
 	kill_y = -12.0
-	spawn_center = HALL + Vector3(0, 1.5, 6)
+	spawn_center = M.c + Vector3(0, 1.5, R_MAX + 6.0)
 
 
 func _set_map(id: String) -> void:
@@ -182,18 +178,19 @@ func end_round(winners: Array) -> void:
 	super.end_round(winners)
 
 
+## On the lawn beside the current arena (the round start seats everyone on a ball on the arena).
 func spawn_point(_pid: int, idx: int) -> Vector3:
-	return HALL + Vector3(-7.0 + (idx % 8) * 2.0, 1.2, 6.0 + (idx / 8) * 2.0)
+	return M.c + Vector3(-7.0 + (idx % 8) * 2.0, 1.2, R_MAX + 6.0 + (idx / 8) * 2.0)
 
 
 # ------------------------------------------------------------------ the world (every peer)
 
 func build_static() -> void:
-	_build_hall()
 	for id in MAP_IDS:
 		var m: Dictionary = MAPS[id]
 		var c: Vector3 = m.c
 		Build.box(self, Vector3(64, 1, 64), c + Vector3(0, -0.5, 0), GRASS)
+		wall_in(c + Vector3(-32, -3, -32), c + Vector3(32, 0, 32))   # hard walls (playtest 2026-11-28): off the ball = onto the lawn, never off the map
 		Build.surround(self, c, Vector2(24, 24), 21 + MAP_IDS.find(id), "nswe", 6.0)
 		# Spectators stay on the lawn (player-only wall: balls, pies and junk go straight through)
 		for i in 24:
@@ -214,23 +211,6 @@ func build_static() -> void:
 				_build_tramp(m)
 			"deck":
 				_build_deck(m)
-
-
-func _build_hall() -> void:
-	var h := HALL
-	Build.box(self, Vector3(30, 1, 22), h + Vector3(0, -0.5, 0), GRASS)
-	Build.surround(self, h, Vector2(15, 11), 9, "nswe", 4.0)
-	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, -11))
-	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, 11))
-	Build.fence_wall(self, Vector3(0.2, 1.3, 22), h + Vector3(-15, 0.65, 0))
-	Build.fence_wall(self, Vector3(0.2, 1.3, 22), h + Vector3(15, 0.65, 0))
-	for i in 3:
-		var m: Dictionary = MAPS[MAP_IDS[i]]
-		var p: Vector3 = h + PADS[i]
-		Build.cyl(self, PAD_R, 0.06, p + Vector3(0, 0.03, 0), m.cols[1].lightened(0.15), Vector3.ZERO, false)
-		Build.cyl(self, PAD_R * 0.8, 0.07, p + Vector3(0, 0.035, 0), m.center, Vector3.ZERO, false)
-		Build.board(self, str(m.name), p + Vector3(0, 0, -PAD_R - 0.5), 0.0, 96, Build.SIGN_INK, m.cols[1].lightened(0.55), 0.9)
-	Build.board(self, "ROLL ONTO AN ARENA TO VOTE", h + Vector3(0, 0, -10.5), 0.0, 90, Build.SIGN_INK, Build.SIGN_FACE, 1.4)
 
 
 func _build_pool(m: Dictionary) -> void:
@@ -654,7 +634,7 @@ func vehicle_step(v, dt: float) -> bool:
 	var inp: Dictionary = game.inputs.get(st.pid, {})
 	var m: Vector2 = inp.get("m", Vector2.ZERO)
 	var b: int = int(inp.get("b", 0))
-	if phase == "countdown" and not voting:
+	if phase == "countdown":
 		m = Vector2.ZERO
 		b = 0
 	var pressed: int = b & ~int(st.prev_b)
@@ -783,39 +763,29 @@ func _punch(a, sa: Dictionary, b, sb: Dictionary, n: Vector3, rel: float, ca: fl
 # ------------------------------------------------------------------ the round (server)
 
 func server_start() -> void:
+	var fixed := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bumper-map=") and MAPS.has(a.get_slice("=", 1)):
-			_set_map(a.get_slice("=", 1))
-			voting = false
+			fixed = a.get_slice("=", 1)
 	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
-		_set_map(Net.lab.trim_prefix("bumper_"))
-	var skip := Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_knock", "bumper_pies"]
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--bumper-map="):
-			skip = true
+		fixed = Net.lab.trim_prefix("bumper_")
+	stage_order = MAP_IDS.duplicate()
+	stage_order.shuffle()
+	if fixed != "":
+		stage_order = [fixed, fixed, fixed]
 	sprinkler = null
 	if Net.lab == "smoke":
 		_spawn_bots()
 	_spawn_my_bots()
-	if skip:
-		_begin_match()
-		return
-	voting = true
-	_vote_t = VOTE_TIME
-	var i := 0
-	for p in players():
-		respawn(p, spawn_point(p.peer_id, i))
-		_give_ball(p, spawn_point(p.peer_id, i))
-		i += 1
-	game.announce("PICK THE ARENA: roll onto one!", true)
+	_begin_match()
 
 
 func _spawn_my_bots() -> void:
 	var n := 0
 	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
 		n = 7
-	elif Net.lab == "bumper_vote":
-		n = 5
+	elif Net.lab == "bumper_stages":
+		n = 3
 	elif Net.lab in ["bumper_knock", "bumper_pies"]:
 		n = 1
 	for a in OS.get_cmdline_user_args():
@@ -830,20 +800,30 @@ func _spawn_my_bots() -> void:
 
 
 func _begin_match() -> void:
-	voting = false
 	if Net.short_rounds:
 		round_time = minf(round_time, 12.0)
 	if Net.lab in ["bumper_knock", "bumper_pies"]:
 		round_time = 999.0
+	if Net.lab == "bumper_stages":
+		round_time = 20.0
 	_next_round()
 
 
+## Each round on the next arena of the shuffled order (set before round_mode seats everyone on it).
+func _next_round() -> void:
+	_set_map(stage_order[mini(round_n, stage_order.size() - 1)])
+	stages_played.append(map_id)
+	super._next_round()
+
+
+func round_banner() -> String:
+	var b := "ROUND %d  ·  %s" % [round_n, M.name]
+	_banners.append(b)
+	return b
+
+
 func on_player_spawned(p) -> void:
-	if voting:
-		var sp := spawn_point(p.peer_id, players().size())
-		respawn(p, sp)
-		_give_ball(p, sp)
-	elif phase == "countdown" and round_n > 0:
+	if phase == "countdown" and round_n > 0:
 		var pos := round_spawn(p.peer_id, players().size())
 		respawn(p, pos)
 		_give_ball(p, pos)
@@ -865,12 +845,13 @@ func setup_round(_n: int) -> void:
 	_pair_cd.clear()
 	_outer = 3 if players().size() >= 5 else 2
 	_build_floor()
-	if sprinkler == null or not is_instance_valid(sprinkler):
-		sprinkler = game.spawn("kinematic", _arena_xf() * Transform3D(Basis(), Vector3(0, -0.7, 0)), {"parts": [
-			{"size": Vector3(SPR_R * 2.0, 0.3, 0.3), "color": Color(0.95, 0.85, 0.2)},
-			{"shape": "cyl", "radius": 0.35, "height": 0.5, "color": Color(0.2, 0.6, 0.3), "nocol": true},
-			{"shape": "sphere", "radius": 0.22, "offset": Vector3(SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)},
-			{"shape": "sphere", "radius": 0.22, "offset": Vector3(-SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)}], "friction": 0.2})
+	if sprinkler != null and is_instance_valid(sprinkler):
+		game.despawn(sprinkler.eid)   # a new arena every round: a fresh sprinkler in its middle
+	sprinkler = game.spawn("kinematic", _arena_xf() * Transform3D(Basis(), Vector3(0, -0.7, 0)), {"parts": [
+		{"size": Vector3(SPR_R * 2.0, 0.3, 0.3), "color": Color(0.95, 0.85, 0.2)},
+		{"shape": "cyl", "radius": 0.35, "height": 0.5, "color": Color(0.2, 0.6, 0.3), "nocol": true},
+		{"shape": "sphere", "radius": 0.22, "offset": Vector3(SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)},
+		{"shape": "sphere", "radius": 0.22, "offset": Vector3(-SPR_R, 0, 0), "color": Color(0.2, 0.6, 0.3)}], "friction": 0.2})
 	_spr_on = false
 	_spr_h = -0.7
 	_spr_ang = randf() * TAU
@@ -889,19 +870,12 @@ func setup_round(_n: int) -> void:
 	for p in players():
 		_give_ball(p, round_spawn(p.peer_id, i))
 		i += 1
-	if round_n == 1:
-		game.announce("%s!" % M.name, true)
 	_lab_setup()
 
 
 func server_tick(dt: float) -> void:
 	_bt += dt
 	_bots_tick(dt)
-	if voting:
-		_drive_bots(dt)
-		_vote_tick(dt)
-		_record_v()
-		return
 	super.server_tick(dt)
 	if phase == "play":
 		_clock += dt
@@ -996,10 +970,7 @@ func _to_lawn(p) -> void:
 func on_player_fell(p) -> void:
 	if ball_of.has(p.peer_id):
 		return   # _outs_tick handles riders
-	if voting:
-		_give_ball(p, spawn_point(p.peer_id, 0))
-	else:
-		_to_lawn(p)
+	_to_lawn(p)
 
 
 func timeout_winners() -> Array:
@@ -1057,65 +1028,12 @@ func on_splat(prop, body) -> void:
 		game.announce("%s pied %s's ball!" % [pname_of(who), pname_of(st.pid)])
 
 
-# ------------------------------------------------------------------ the arena vote (before the match)
-
-func _vote_tick(dt: float) -> void:
-	_vote_t -= dt
-	votes.clear()
-	var everyone_on := true
-	for p in players():
-		var v = ball_of.get(p.peer_id)
-		var pos: Vector3 = v.global_position if v != null and is_instance_valid(v) else p.global_position
-		var on := ""
-		for i in 3:
-			var d: Vector3 = pos - (HALL + PADS[i])
-			if Vector2(d.x, d.z).length() < PAD_R:
-				on = MAP_IDS[i]
-		if on == "":
-			everyone_on = false
-		else:
-			votes[p.peer_id] = on
-	_all_on_t = _all_on_t + dt if everyone_on and not players().is_empty() else 0.0
-	if _vote_t > 0.0 and _all_on_t < 2.5:
-		return
-	var count := {}
-	for pid in votes:
-		count[votes[pid]] = count.get(votes[pid], 0) + 1
-	var pick: String = MAP_IDS.pick_random()
-	if not count.is_empty():
-		var best: int = count.values().max()
-		var tied: Array = []
-		for id in count:
-			if count[id] == best:
-				tied.append(id)
-		pick = tied.pick_random()
-	_set_map(pick)
-	game.announce("TO THE %s!" % M.name, true)
-	if Net.lab == "bumper_vote":
-		lab_m = {"map": pick, "votes": count.duplicate(), "t": snappedf(VOTE_TIME - _vote_t, 0.1)}
-		if pick != "tramp":
-			lab_m["FAIL"] = "expected tramp"
-		lab_report()
-		return
-	_begin_match()
-
-
 # ------------------------------------------------------------------ HUD, prompts, results
-
-func hud() -> Dictionary:
-	if voting:
-		var count := {}
-		for pid in votes:
-			count[votes[pid]] = count.get(votes[pid], 0) + 1
-		var lines: Array = ["Roll onto an arena to vote:"]
-		for id in MAP_IDS:
-			lines.append("  %s  %d" % [MAPS[id].name, count.get(id, 0)])
-		return {"title": title, "timer": maxf(_vote_t, 0.0), "lines": lines, "center": "PICK THE ARENA  ·  %d" % ceili(maxf(_vote_t, 0.0))}
-	return super.hud()
-
 
 func round_lines() -> Array:
 	var lines: Array = ["%s  ·  still on: %d" % [M.name, _alive().size()]]
+	if round_n < stage_order.size() and stage_order[round_n] != map_id:
+		lines.append("Next: %s" % MAPS[stage_order[round_n]].name)
 	if not knockoffs.is_empty():
 		var best := top_of(knockoffs)
 		lines.append("Most knock-offs: %s %d" % [pname_of(best), knockoffs[best]])
@@ -1133,7 +1051,8 @@ func prompt_for(p) -> String:
 
 
 func extra_results() -> Array:
-	var lines: Array = ["Arena: %s" % M.name]
+	var names: Array = stages_played.map(func(id): return MAPS[id].name)
+	var lines: Array = [("Arenas: %s" if names.size() > 1 else "Arena: %s") % ", ".join(PackedStringArray(names))]
 	award(lines, knockoffs, "Sumo champion: %s (%d knock-offs)")
 	award(lines, assists, "Heckler of the year: %s (%d pie knock-offs)")
 	award(lines, pie_ball_hits, "Pie artillery: %s (%d balls hit)")
@@ -1148,15 +1067,6 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	if p == null or not is_instance_valid(p):
 		return {}
 	var v = ball_of.get(pid)
-	if voting:
-		var want: int = (pid + int(t / 20.0)) % 3
-		if Net.lab == "bumper_vote":
-			want = 1 if pid in [920, 921, 922] else 2 if pid in [923, 924] else 0
-		var to: Vector3 = HALL + PADS[want] - (v.global_position if v != null and is_instance_valid(v) else p.global_position)
-		var m := Vector2(to.x, to.z).limit_length(1.0)
-		if Vector2(to.x, to.z).length() < 1.2:
-			m = Vector2.ZERO
-		return {"m": m, "r": m, "a": Vector3(m.x, 0, m.y), "b": 2 if Vector2(to.x, to.z).length() < 1.5 else 0}
 	if v == null or not is_instance_valid(v):
 		return _bot_spectator(p, t)
 	var me: Vector3 = v.global_position
@@ -1231,7 +1141,7 @@ func _bots_tick(_dt: float) -> void:
 		if Net.lab in ["bumper_knock", "bumper_pies"]:
 			continue
 		game.inputs[pid] = bot_input(pid, _bt)
-	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_vote"]:
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_stages"]:
 		game.inputs[1] = bot_input(1, _bt)
 
 
@@ -1257,6 +1167,34 @@ func _hspeed(v) -> float:
 
 func _lab_tick(dt: float) -> void:
 	if _lab_done:
+		return
+	if Net.lab == "bumper_stages":
+		if phase == "done" or (phase == "post" and _phase_t <= dt and _match_decided()):
+			_lab_done = true
+			lab_m = {"order": stage_order, "played": stages_played, "rounds": round_n, "banners": _banners}
+			var seen := {}
+			for k in stages_played.size():
+				var id: String = stages_played[k]
+				if seen.has(id):
+					lab_m["FAIL"] = "%s played twice" % id
+				seen[id] = true
+				if k >= _banners.size() or not str(_banners[k]).contains(MAPS[id].name):
+					lab_m["FAIL"] = "round %d banner doesn't name %s" % [k + 1, MAPS[id].name]
+			var srt := stage_order.duplicate()
+			srt.sort()
+			var want := MAP_IDS.duplicate()
+			want.sort()
+			if srt != want:
+				lab_m["FAIL"] = "the order isn't the three arenas"
+			if stages_played.size() != round_n:
+				lab_m["FAIL"] = "rounds and arenas don't match"
+			if round_n < 2:
+				lab_m["FAIL"] = "the match ended after one round"
+			lab_report()
+		elif _bt > 300.0:
+			_lab_done = true
+			print("LAB %s FAIL: the match never ended" % Net.lab)
+			game.get_tree().quit()
 		return
 	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
 		if phase == "done" or (phase == "post" and _phase_t <= dt and _match_decided()):
@@ -1389,16 +1327,14 @@ func _sum(d: Dictionary) -> int:
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
-## Voting: the practice hall. Off your ball in a round: the lawn around the arena (you're out anyway).
-## On a ball: no (rolling out of trouble is the game).
+## Off your ball: the lawn around the arena (where falling puts you). On a ball: no (rolling out of
+## trouble is the game).
 func unstuck_point(p) -> Vector3:
-	if voting:
-		return safe_spot(p, [spawn_point(p.peer_id, 0), spawn_point(p.peer_id, 1)])
 	var cands: Array = []
 	for k in 6:
 		var a := TAU * k / 6.0
 		cands.append(M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 5.0) + Vector3(0, 1.2, 0))
-	return safe_spot(p, cands)
+	return safe_spot(p, cands + [spawn_point(p.peer_id, 0)])
 
 
 func unstuck_allowed(p) -> String:

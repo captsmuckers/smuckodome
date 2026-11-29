@@ -194,6 +194,7 @@ func _init() -> void:
 # ------------------------------------------------------------------ the yard (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-17, -3, -13), Vector3(17, 0, 13))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(34, 1, 26), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(17, 13), 11)
 	Build.fence_wall(self, Vector3(34, 1.2, 0.2), Vector3(0, 0.6, -13))

@@ -1,12 +1,21 @@
 extends "res://scripts/lobby/casino/table.gd"
-## PEGGY'S PACHINKO (casino.md 3.6): 3 tall upright cabinets at the north end of the slot row.
-## Stand in front of one: hold {grab} = auto-fire a ball every 0.5 s (1 chip each), {choose} (stick up /
-## down) turns the launch knob, {slap} nudges the cabinet (3 nudges in 10 s = TILT: lights out, 10 s
-## lockout, a sad trombone). Side TULIPS pay 5 balls; the centre START pocket opens FEVER: 15 s where
-## the tulips stay wide open and every catch pays 15. About 92% back at a good knob setting.
-## Network review: the server decides where each ball goes (its own RNG; the knob shifts the odds) and
-## sends one small event per ball {cabinet, pocket}; clients animate it bouncing down to that pocket.
-## No balls are synced. Slapping SOMEONE ELSE's cabinet only goes clunk: it can't tilt them or scatter their balls.
+## PEGGY'S PACHINKO (casino.md 3.6): 3 tall upright cabinets at the north end of the slot row, played
+## with real little steel balls (playtest 2026-11-28: "should use a ball not a player"; the Human Peg
+## Drop, pegdrop.gd, is the one where YOU are the ball).
+## Step up to a cabinet ({use}): you stand at it and the camera frames the glass. Hold {grab} = auto-fire
+## a ball every 0.5 s (1 chip each): it shoots up the rail on the left, over the top, and rattles down
+## through the brass pins. {choose} (stick up / down) turns the launch knob (how far over the top the ball
+## goes in). Side TULIPS pay 5 balls; the centre START pocket opens FEVER: 15 s where the tulips stay
+## wide open and every catch pays 15. {slap} nudges your own cabinet (3 nudges in 10 s = TILT: lights out,
+## 10 s lockout, a sad trombone). About 92% back at a good knob setting.
+##
+## The balls: a small deterministic 2D sim on the board plane (pins as circles, gravity, bounces; sim()),
+## the same code on every peer. The server picks each ball's pocket with its own RNG (drop(): the odds
+## the casino_odds lab checks, the knob shifts them), then picks a launch from a cache of simulated
+## launches that really end in that pocket, and sends that launch as ONE packed int per ball; every
+## client runs the same sim and watches the ball bounce into that pocket. The chips are paid when the
+## ball lands. No ball positions are synced, no Jolt bodies.
+## Slapping SOMEONE ELSE's cabinet only goes clunk: it can't tilt them or scatter their balls.
 
 const N := 3
 const FIRE := 0.5
@@ -20,18 +29,46 @@ const SWEET := 0.68
 const TILT_SLAPS := 3
 const TILT_TIME := 10.0
 
+# ---- the board (cabinet space: the glass faces +X; u = along the board (cabinet z), v = height)
+const BOARD_X := 0.37        # the plane the balls roll on
+const BALL_R := 0.032        # a big steel ball, so it reads from the camera
+const PIN_R := 0.011
+const WALL_U := 0.47
+const ENTRY_V := 2.2
+const OUT_V := 0.7
+const G := 3.0               # the board leans back: gravity along it is gentle
+const REST := 0.45
+const SIM_DT := 1.0 / 120.0
+const SAMPLE := 4            # a path point every 4 sim steps (30 a second)
+const MAX_T := 8.0
+const LAUNCH_T := 0.4        # up the rail and over the top (drawn, not simulated)
+const CATCH_W := 0.034
+const TULIPS := [Vector2(-0.27, 1.0), Vector2(0.27, 1.0)]
+const START := Vector2(0.0, 0.86)
+const BINS := 10             # launch-knob bins in the launch cache
+const POCKET_CODE := {"out": 0, "tulip": 1, "start": 2, "fever": 1}
+
 var cabs: Array = []         # {"pid", "power", "fire", "fever", "tilt", "slaps": [times], "scatter"}
 var _rng := RandomNumberGenerator.new()
 var _now := 0.0
-var _out: Array = []         # balls to send: [cab, pocket, power]
+var _out: Array = []         # packed balls to send
 var _send_t := 0.0
-var st := {"balls": 0, "tulips": 0, "starts": 0, "fever_catches": 0, "tilts": 0}
+var flying: Array = []       # server: balls in the air {"cab", "pid", "pay", "r", "land"}
+var cache := []              # server: per knob bin {"out": [[lu, lv, seed, t]], "tulip": [...], "start": [...]}
+var _warm := 0
+var st := {"balls": 0, "tulips": 0, "starts": 0, "fever_catches": 0, "tilts": 0, "landed": 0, "sims": 0, "misfit": 0}
 
 # client
-var _balls: Array = []       # [cab, pocket, t, power, seed]
+var _balls: Array = []       # {"cab", "path": PackedVector2Array, "end", "t", "pocket"}
 var _mm: MultiMeshInstance3D = null
 var _cab_l: Array = []
+var _cab_root: Array = []    # the cabinet visuals (nudges shake them)
+var _tulip_m: Array = []     # per cabinet: the tulip glow meshes (FEVER lights them up)
+var _shake := [0.0, 0.0, 0.0]
 var cs := {}
+var _cl_drawn: Array = []
+var drawn_max := 0           # labs: most balls drawn at once
+var client_misfits := 0      # labs: balls whose client sim ended somewhere else than the server said
 
 
 func _init() -> void:
@@ -46,6 +83,11 @@ static func cab_pos(i: int) -> Vector3:
 
 static func spot(i: int) -> Vector3:
 	return cab_pos(i) + Vector3(1.2, 0, 0)
+
+
+## A point on cabinet i's board (u along it, v up) in world space.
+static func board_point(i: int, uv: Vector2, out := 0.0) -> Vector3:
+	return cab_pos(i) + Vector3(BOARD_X + BALL_R + out, uv.y, uv.x)
 
 
 func cab_at(pos: Vector3) -> int:
@@ -74,11 +116,174 @@ func drop(power: float, fever: bool) -> String:
 	return "out"
 
 
+# ------------------------------------------------------------------ the ball sim (every peer, deterministic)
+
+static var _pins_c: Array = []       # [Vector2]
+static var _rows_c: Array = []       # [[row v, [pin indices]]]
+static var _guards_c: Array = []     # pin indices of the pocket petals (always checked)
+
+
+## The brass pins: 13 staggered rows, the pocket mouths left open, two petals beside every pocket.
+static func pins() -> Array:
+	if not _pins_c.is_empty():
+		return _pins_c
+	var mouths: Array = TULIPS + [START]
+	for r in 13:
+		var v := 2.08 - r * 0.085
+		var row: Array = []
+		var u := -0.30 if r % 2 == 0 else -0.36   # (no pin closer than a ball to the side walls: nothing wedges)
+		while u <= 0.3601:
+			var open := false
+			for mo in mouths:
+				if absf(u - (mo as Vector2).x) < 0.05 and v - (mo as Vector2).y < 0.1 and v > (mo as Vector2).y:
+					open = true
+			if not open:
+				row.append(_pins_c.size())
+				_pins_c.append(Vector2(u, v))
+			u += 0.12
+		_rows_c.append([v, row])
+	for mo in mouths:
+		for s in [-1.0, 1.0]:
+			_guards_c.append(_pins_c.size())
+			_pins_c.append((mo as Vector2) + Vector2(s * 0.052, 0.022))
+	return _pins_c
+
+
+static func _lcg(s: int) -> int:
+	return (s * 1103515245 + 12345) & 0x7fffffff
+
+
+## One ball: launched over the top at lu (0..1023 across the board), sideways speed lv (0..255), with
+## seed (0..65535) for the little rattles. Returns {"pocket": "out"/"tulip"/"start", "t": seconds from
+## the top to the pocket, "path": PackedVector2Array at 30 a second (if want_path), "end": Vector2}.
+static func sim(lu: int, lv: int, seed_v: int, want_path := true) -> Dictionary:
+	var pl := pins()
+	var u := -0.40 + float(lu) / 1023.0 * 0.80
+	var v := ENTRY_V
+	var vu := (float(lv) / 255.0 - 0.5) * 0.5
+	var vv := -0.15
+	var rs := seed_v + 7
+	var path := PackedVector2Array()
+	var t := 0.0
+	var slow := 0.0
+	var n := 0
+	var rr := BALL_R + PIN_R
+	var pocket := "out"
+	while t < MAX_T:
+		var pv := v
+		vv -= G * SIM_DT
+		u += vu * SIM_DT
+		v += vv * SIM_DT
+		if u < -WALL_U + BALL_R:
+			u = -WALL_U + BALL_R
+			vu = absf(vu) * 0.5
+		elif u > WALL_U - BALL_R:
+			u = WALL_U - BALL_R
+			vu = -absf(vu) * 0.5
+		var near: Array = []
+		for row in _rows_c:
+			if absf(float(row[0]) - v) < rr:
+				near.append_array(row[1])
+		near.append_array(_guards_c)
+		for k in near:
+			var p: Vector2 = pl[k]
+			var dx := u - p.x
+			if absf(dx) >= rr:
+				continue
+			var dy := v - p.y
+			var d2 := dx * dx + dy * dy
+			if d2 >= rr * rr or d2 < 1e-10:
+				continue
+			var d := sqrt(d2)
+			var nx := dx / d
+			var ny := dy / d
+			u = p.x + nx * rr
+			v = p.y + ny * rr
+			var vn := vu * nx + vv * ny
+			if vn < 0.0:
+				vu -= (1.0 + REST) * vn * nx
+				vv -= (1.0 + REST) * vn * ny
+				vu *= 0.93
+				vv *= 0.93
+				rs = _lcg(rs)
+				vu += (float(rs % 1000) / 1000.0 - 0.5) * 0.06
+		var caught := ""
+		for k in TULIPS.size():
+			var tp: Vector2 = TULIPS[k]
+			if absf(u - tp.x) < CATCH_W and pv > tp.y and v <= tp.y:
+				caught = "tulip"
+		if absf(u - START.x) < CATCH_W and pv > START.y and v <= START.y:
+			caught = "start"
+		t += SIM_DT
+		n += 1
+		if want_path and n % SAMPLE == 0:
+			path.append(Vector2(u, v))
+		if caught != "":
+			pocket = caught
+			break
+		if v < OUT_V:
+			break
+		if vu * vu + vv * vv < 0.0025:
+			slow += SIM_DT
+			if slow > 0.3:   # resting on a pin: a nudge (never stuck)
+				slow = 0.0
+				rs = _lcg(rs)
+				vu = (float(rs % 1000) / 1000.0 - 0.5) * 0.6
+				vv = 0.15
+		else:
+			slow = 0.0
+	if want_path:
+		path.append(Vector2(u, v))
+	return {"pocket": pocket, "t": t, "path": path, "end": Vector2(u, v)}
+
+
+## One ball as one int: cabinet, pocket, the launch (lu, lv, seed) and how long ago it was fired.
+static func pack(cab: int, pocket: int, lu: int, lv: int, seed_v: int, age: float) -> int:
+	return cab | (pocket << 2) | (lu << 4) | (lv << 14) | (seed_v << 22) | (clampi(int(age * 20.0), 0, 31) << 38)
+
+
+static func unpack(code: int) -> Array:
+	return [code & 3, (code >> 2) & 3, (code >> 4) & 1023, (code >> 14) & 255, (code >> 22) & 65535, float((code >> 38) & 31) / 20.0]
+
+
+## Server: simulate one random launch in knob bin b and file it under the pocket it really ends in.
+func _warm_one(b: int) -> void:
+	var lu := clampi(int((b + _rng.randf()) / BINS * 1023.0), 0, 1023)
+	var lv := _rng.randi() % 256
+	var sd := _rng.randi() % 65536
+	var r := sim(lu, lv, sd, false)
+	st.sims += 1
+	var lst: Array = cache[b][r.pocket]
+	if lst.size() < 24 and float(r.t) < 4.0:   # (only the lively ones: no ball dawdling for 6 s)
+		lst.append([lu, lv, sd, float(r.t)])
+
+
+func _cache_ready(b: int) -> bool:
+	return (cache[b].tulip as Array).size() >= 4 and (cache[b].start as Array).size() >= 2 and (cache[b].out as Array).size() >= 4
+
+
+## A launch from knob bin b (or the nearest bin that has one) that ends in `kind`, or [] if none yet.
+func _launch_for(b: int, kind: String) -> Array:
+	for tries in 4:
+		if not (cache[b][kind] as Array).is_empty():
+			break
+		_warm_one(b)   # (still warming up: try a few right now)
+	for dist in BINS:
+		for bb in [b - dist, b + dist]:
+			if bb >= 0 and bb < BINS and not (cache[bb][kind] as Array).is_empty():
+				var lst: Array = cache[bb][kind]
+				return lst[_rng.randi() % lst.size()]
+	return []
+
+
+# ------------------------------------------------------------------ build
+
 func build() -> void:
+	pins()
 	for i in N:
 		cabs.append({"pid": 0, "power": 0.5, "fire": 0.0, "fever": 0.0, "tilt": 0.0, "slaps": [], "scatter": 0})
 		Build.collider(self, Vector3(0.7, 2.6, 1.3), cab_pos(i) + Vector3(0, 1.3, 0))
-		L.visual(self, "pachinko", Transform3D(Basis(), cab_pos(i)), _look.bind(i))
+		_cab_root.append(L.visual(self, "pachinko", Transform3D(Basis(), cab_pos(i)), _look.bind(i)))
 		Build.box(self, Vector3(0.9, 0.015, 1.1), spot(i) + Vector3(0, 0.008, 0), Color(0.3, 0.25, 0.4), Vector3.ZERO, false)
 		if not Net.dedicated:
 			var l := Build.label(self, "", cab_pos(i) + Vector3(0.4, 2.45, 0), 24, Color(1, 0.9, 0.5), false)
@@ -90,35 +295,85 @@ func build() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		var sm := SphereMesh.new()
-		sm.radius = 0.03
-		sm.height = 0.06
+		sm.radius = BALL_R
+		sm.height = BALL_R * 2.0
+		sm.radial_segments = 12
+		sm.rings = 6
 		mm.mesh = sm
-		mm.instance_count = 48
+		mm.instance_count = 64
 		mm.visible_instance_count = 0
 		_mm.multimesh = mm
-		_mm.material_override = Build.mat(Color(0.85, 0.85, 0.9))
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color = Color(0.86, 0.87, 0.92)
+		steel.metallic = 0.9
+		steel.roughness = 0.2
+		steel.emission_enabled = true   # (a little self-light so they read in the dim casino)
+		steel.emission = Color(0.35, 0.35, 0.4)
+		_mm.material_override = steel
+		_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_mm)
-	key_hint("PACHINKO: hold {grab} to fire, {choose} power, {slap} nudge", L.at(Vector3(L.SLOT_X + 2.4, 2.0, L.PACH_Z[1])), 6.0)
+	key_hint("PACHINKO: {use} step up, hold {grab} to fire balls", L.at(Vector3(L.SLOT_X + 2.4, 2.0, L.PACH_Z[1])), 6.0)
 
 
 ## Placeholder cabinet (Layout.MODELS["pachinko"]): origin on the floor, glass facing +X. The ball board
-## is the plane x = +0.36, 0.6..2.3 m up, 1.0 m wide (clients draw balls there).
+## is the plane x = BOARD_X, 0.7..2.3 m up, 0.94 m wide; the pins, pockets and rail are drawn from the
+## same numbers the sim uses.
 func _look(root: Node3D, i: int) -> void:
 	var col: Color = [Color(1, 0.5, 0.7), Color(0.5, 0.8, 1), Color(1, 0.85, 0.4)][i]
 	Build.box(root, Vector3(0.7, 2.6, 1.3), Vector3(0, 1.3, 0), col.darkened(0.3), Vector3.ZERO, false)
-	Build.box(root, Vector3(0.04, 1.8, 1.1), Vector3(0.34, 1.45, 0), Color(0.95, 0.95, 0.98), Vector3.ZERO, false)
-	for row in 8:
-		for k in 7:
-			var z := -0.45 + k * 0.15 + (0.075 if row % 2 else 0.0)
-			Build.box(root, Vector3(0.03, 0.02, 0.02), Vector3(0.37, 2.2 - row * 0.2, z), L.BRASS, Vector3.ZERO, false)
-	L.glow(root, Vector3(0.03, 0.08, 0.14), Vector3(0.37, 0.95, -0.35), Color(1, 0.4, 0.6), 2.0)   # tulips
-	L.glow(root, Vector3(0.03, 0.08, 0.14), Vector3(0.37, 0.95, 0.35), Color(1, 0.4, 0.6), 2.0)
-	L.glow(root, Vector3(0.03, 0.1, 0.16), Vector3(0.37, 0.8, 0.0), Color(0.4, 1, 0.6), 2.0)   # start pocket
-	Build.cyl(root, 0.07, 0.06, Vector3(0.38, 0.55, 0.42), Color(0.2, 0.2, 0.22), Vector3(0, 0, 90), false)   # the knob
+	Build.box(root, Vector3(0.03, 1.72, 1.0), Vector3(BOARD_X - 0.03, 1.5, 0), Color(0.97, 0.95, 0.9), Vector3.ZERO, false)   # the board
+	Build.box(root, Vector3(0.12, 0.3, 1.2), Vector3(0.38, 0.5, 0), col.darkened(0.45), Vector3.ZERO, false)   # the ball tray
+	Build.box(root, Vector3(0.12, 0.22, 1.2), Vector3(0.38, 2.45, 0), col.darkened(0.45), Vector3.ZERO, false)  # the header
+	for s in [-1.0, 1.0]:   # side rails (the walls the sim bounces off)
+		Build.box(root, Vector3(0.09, 1.72, 0.03), Vector3(BOARD_X + 0.03, 1.5, s * (WALL_U + 0.015)), L.BRASS, Vector3.ZERO, false)
+	# The launch rail up the left side and round the top
+	for k in 9:
+		var a := PI * float(k) / 8.0
+		var p := Vector2(-0.2 + -0.26 * cos(a), ENTRY_V + 0.03 + 0.09 * sin(a))
+		Build.box(root, Vector3(0.05, 0.02, 0.07), Vector3(BOARD_X + 0.02, p.y + BALL_R + 0.012, p.x), L.BRASS, Vector3(-rad_to_deg(a) + 90.0, 0, 0), false)
+	if Net.dedicated:
+		return
+	# The pins: one multimesh per cabinet, exactly where the sim's pins are
+	var pl := pins()
+	var pm := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := CylinderMesh.new()
+	cm.top_radius = PIN_R
+	cm.bottom_radius = PIN_R
+	cm.height = 0.07
+	cm.radial_segments = 6
+	mm.mesh = cm
+	mm.instance_count = pl.size()
+	for k in pl.size():
+		var p: Vector2 = pl[k]
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5), Vector3(BOARD_X + 0.035, p.y, p.x)))
+	pm.multimesh = mm
+	pm.material_override = Build.mat(L.BRASS)
+	pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pm)
+	# Pockets: two tulips (pink, wide open in FEVER) and the green START pocket in the middle
+	var tl: Array = []
+	for tp in TULIPS:
+		var g := L.glow(root, Vector3(0.03, 0.05, CATCH_W * 2.4), Vector3(BOARD_X + 0.01, (tp as Vector2).y - 0.03, (tp as Vector2).x), Color(1, 0.4, 0.6), 1.2)
+		tl.append(g)
+		var tl5 := Build.label(root, "5", Vector3(BOARD_X + 0.03, (tp as Vector2).y - 0.1, (tp as Vector2).x), 40, Color(1, 0.8, 0.9), false)
+		tl5.rotation_degrees.y = 90
+		tl5.pixel_size = 0.0022
+	_tulip_m.append(tl)
+	L.glow(root, Vector3(0.03, 0.05, CATCH_W * 2.4), Vector3(BOARD_X + 0.01, START.y - 0.03, START.x), Color(0.4, 1, 0.6), 2.0)
+	var sl := Build.label(root, "FEVER", Vector3(BOARD_X + 0.03, START.y - 0.1, START.x), 32, Color(0.6, 1, 0.7), false)
+	sl.rotation_degrees.y = 90
+	sl.pixel_size = 0.0018
+	Build.box(root, Vector3(0.04, 0.03, WALL_U * 2.0), Vector3(BOARD_X + 0.01, OUT_V - 0.02, 0), Color(0.15, 0.12, 0.15), Vector3.ZERO, false)   # the out hole
+	Build.cyl(root, 0.07, 0.06, Vector3(0.42, 0.55, 0.45), Color(0.2, 0.2, 0.22), Vector3(0, 0, 90), false)   # the knob
 
 
 func server_start() -> void:
 	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
+	cache.clear()
+	for b in BINS:
+		cache.append({"out": [], "tulip": [], "start": []})
 
 
 func betting_open() -> bool:
@@ -134,6 +389,8 @@ func legal(kind: String) -> bool:
 	return kind.is_valid_int() and int(kind) >= 0 and int(kind) < N
 
 
+## A ball is fired (its chip is in escrow): decide where it goes, pick a launch that goes there, and
+## pay when it lands (tick).
 func on_bet(pid: int, kind: String, _amount: int) -> void:
 	var i := int(kind)
 	var c: Dictionary = cabs[i]
@@ -147,21 +404,52 @@ func on_bet(pid: int, kind: String, _amount: int) -> void:
 	match r:
 		"tulip":
 			pay = TULIP_PAY
-			st.tulips += 1
 		"fever":
 			pay = FEVER_PAY
+	var b := clampi(int(float(c.power) * BINS), 0, BINS - 1)
+	var kind_c := "tulip" if r == "fever" else r
+	var ln: Array = _launch_for(b, kind_c)
+	var land := LAUNCH_T + (float(ln[3]) if not ln.is_empty() else 2.0)
+	if ln.is_empty():
+		st.misfit += 1   # (no launch for that pocket yet: it still pays what it was dealt)
+		ln = [512, 128, 0, 2.0]
+	flying.append({"cab": i, "pid": pid, "pay": pay, "r": r, "land": _now + land})
+	_out.append([i, int(POCKET_CODE[r]), int(ln[0]), int(ln[1]), int(ln[2]), _now])
+
+
+func _landed(f: Dictionary) -> void:
+	var pid := int(f.pid)
+	var i := int(f.cab)
+	st.landed += 1
+	match str(f.r):
+		"tulip":
+			st.tulips += 1
+		"fever":
 			st.fever_catches += 1
 		"start":
 			st.starts += 1
-			c.fever = FEVER_TIME
+			cabs[i].fever = FEVER_TIME
 			sfx("jingle", cab_pos(i) + Vector3(0.4, 1.5, 0), 1.0, 1.1)
 			note(pid, "FEVER! 15 seconds of wide-open tulips", true)
-	casino.settle(id, pid, 1, pay, false)
-	_out.append([i, r, snappedf(float(c.power), 0.01)])
+			_sync()
+	casino.settle(id, pid, 1, int(f.pay), false)
+	if int(f.pay) > 0:
+		sfx("tick", cab_pos(i) + Vector3(0.4, 1.0, 0), 0.6, 1.6)
 
 
 func tick(dt: float) -> void:
 	_now += dt
+	# Warm the launch cache a few sims a tick until every knob bin has launches for every pocket
+	if _warm < BINS * 80:
+		for k in 2:
+			var b := _warm % BINS
+			_warm += 1
+			if not _cache_ready(b):
+				_warm_one(b)
+	for f in flying.duplicate():
+		if _now >= float(f.land):
+			flying.erase(f)
+			_landed(f)
 	for i in N:
 		var c: Dictionary = cabs[i]
 		c.fever = maxf(0.0, float(c.fever) - dt)
@@ -175,7 +463,8 @@ func tick(dt: float) -> void:
 			var j := cab_at(p.global_position)
 			if j >= 0 and p.grab_target == null:
 				if (pressed(pid) & 8) and casino.seated_in(id, j) == null:
-					casino.sit(p, id, j, Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), spot(j) + Vector3(0, 0.9, 0)))
+					# (you stand a little to the right of the glass, so the camera sees past you)
+					casino.sit(p, id, j, Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), spot(j) + Vector3(-0.1, 0.9, -0.5)))
 				elif pressed(pid) & 4:
 					nudge(pid, j)   # someone else's cabinet
 			continue
@@ -201,18 +490,22 @@ func tick(dt: float) -> void:
 	_send_t -= dt
 	if not _out.is_empty() and _send_t <= 0.0:
 		_send_t = 0.25
-		bcast("_c_balls", [_out.duplicate()])
+		var codes: Array = []
+		for o in _out:
+			codes.append(pack(int(o[0]), int(o[1]), int(o[2]), int(o[3]), int(o[4]), _now - float(o[5])))
+		bcast("_c_balls", [codes])
 		_out.clear()
 		_sync()
 
 
-## A slap on a cabinet: shakes the balls (cosmetic); 3 in 10 s on your own = TILT. On someone else's:
+## A slap on a cabinet: shakes it (cosmetic); 3 in 10 s on your own = TILT. On someone else's:
 ## nothing but the clunk (0.9.2 let it tilt them or scatter their FEVER balls).
 func nudge(pid: int, i: int) -> void:
 	var c: Dictionary = cabs[i]
 	sfx("clunk", cab_pos(i) + Vector3(0.4, 1.2, 0), 0.9, 1.2)
 	if int(c.pid) != pid:
 		return   # someone else's cabinet: a clunk, nothing else (players can't touch other people's bets)
+	bcast("_c_nudge", [i])
 	var sl: Array = (c.slaps as Array).filter(func(x): return _now - float(x) < 10.0)
 	sl.append(_now)
 	c.slaps = sl
@@ -224,6 +517,10 @@ func nudge(pid: int, i: int) -> void:
 		sfx("trombone", cab_pos(i) + Vector3(0.4, 1.5, 0), 1.0, 1.0)
 		note(pid, "TILT! (10 s)", true)
 	_sync()
+
+
+func teardown() -> void:
+	flying.clear()   # (casino.teardown refunds the escrow: balls in the air go back)
 
 
 var _cabs_sent: Array = []
@@ -264,9 +561,17 @@ func lab_rtp(n: int) -> Dictionary:
 
 @rpc("authority", "call_remote", "unreliable")
 func _c_balls(lst: Array) -> void:
-	for b in lst:
-		if _balls.size() < 48:
-			_balls.append([int(b[0]), str(b[1]), 0.0, float(b[2]), randf()])
+	if Net.dedicated:
+		return
+	for code in lst:
+		var b := unpack(int(code))
+		if _balls.size() >= 64:
+			break
+		var r := sim(int(b[2]), int(b[3]), int(b[4]))
+		var want: String = ["out", "tulip", "start", "out"][int(b[1])]
+		if str(r.pocket) != want:
+			client_misfits += 1
+		_balls.append({"cab": int(b[0]), "path": r.path, "end": r.end, "t": float(b[5]), "pocket": want})
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -274,32 +579,106 @@ func _c_cabs(s: Array) -> void:
 	cs = {"cabs": s}
 
 
-## A ball's spot at time t (0..1.4 s) of its fall to `pocket` (board plane, cabinet-local z and y).
-static func path(pocket: String, t: float, seed_v: float) -> Vector2:
-	var u := clampf(t / 1.4, 0.0, 1.0)
-	var end_z: float = {"tulip": -0.35 if seed_v < 0.5 else 0.35, "fever": -0.35 if seed_v < 0.5 else 0.35, "start": 0.0}.get(pocket, (seed_v - 0.5) * 0.9)
-	var z := lerpf((seed_v - 0.5) * 0.6, float(end_z), u) + sin(u * 22.0 + seed_v * 9.0) * 0.08 * (1.0 - u)
-	var y := lerpf(2.25, 0.8 if pocket != "out" else 0.62, u * u)
-	return Vector2(z, y)
+@rpc("authority", "call_remote", "unreliable")
+func _c_nudge(i: int) -> void:
+	if i >= 0 and i < _shake.size():
+		_shake[i] = 0.35
+
+
+## Where a ball is t seconds after it was fired (board u, v): up the rail and over the top, then its path.
+static func ball_at(path: PackedVector2Array, t: float) -> Vector2:
+	if path.is_empty():
+		return Vector2(-0.46, OUT_V)
+	if t < LAUNCH_T:
+		var s := t / LAUNCH_T
+		var top := Vector2(-0.46, ENTRY_V + 0.02)
+		if s < 0.55:
+			return Vector2(-0.46, lerpf(OUT_V + 0.05, top.y, s / 0.55))
+		var k := (s - 0.55) / 0.45   # over the top: a little arc to where the sim starts
+		var e: Vector2 = path[0]
+		var mid := Vector2((top.x + e.x) * 0.5, ENTRY_V + 0.1)
+		return top.lerp(mid, k).lerp(mid.lerp(e, k), k)
+	var f := (t - LAUNCH_T) * 30.0
+	var i := int(f)
+	if i >= path.size() - 1:
+		return path[path.size() - 1]
+	return path[i].lerp(path[i + 1], f - i)
 
 
 func _process(dt: float) -> void:
 	if _mm == null:
 		return
 	var mm := _mm.multimesh
+	if _balls.is_empty() and mm.visible_instance_count == 0:
+		_draw_cabs(dt)
+		return
 	var k := 0
 	for b in _balls:
-		b[2] = float(b[2]) + dt
-	_balls = _balls.filter(func(b): return float(b[2]) < 1.5)
+		b.t = float(b.t) + dt
+	_balls = _balls.filter(func(b): return float(b.t) < LAUNCH_T + (b.path as PackedVector2Array).size() / 30.0 + 0.35)
 	for b in _balls:
-		var pz := path(str(b[1]), float(b[2]), float(b[4]))
-		mm.set_instance_transform(k, Transform3D(Basis(), cab_pos(int(b[0])) + Vector3(0.39, pz.y, pz.x)))
-		k += 1
+		var uv := ball_at(b.path, float(b.t))
+		var end_t := LAUNCH_T + (b.path as PackedVector2Array).size() / 30.0
+		if float(b.t) > end_t:
+			uv.y -= (float(b.t) - end_t) * (0.25 if str(b.pocket) != "out" else 0.8)   # into the pocket / out the bottom
+		if k < mm.instance_count:
+			mm.set_instance_transform(k, Transform3D(Basis(), board_point(int(b.cab), uv)))
+			k += 1
 	mm.visible_instance_count = k
+	drawn_max = maxi(drawn_max, k)
+	_draw_cabs(dt)
+
+
+func _draw_cabs(dt: float) -> void:
+	if not _hints.is_empty() and is_instance_valid(_hints[0][0]):   # (the floating help sign stays out of the cabinet camera)
+		(_hints[0][0] as Label3D).visible = casino.me.get("seat", []).is_empty()
 	var cl: Array = cs.get("cabs", [])
+	if cl == _cl_drawn and _shake == [0.0, 0.0, 0.0]:
+		return   # (nothing changed: leave the cabinets alone)
+	_cl_drawn = cl.duplicate(true)
 	for i in mini(_cab_l.size(), cl.size()):
 		var c: Array = cl[i]
 		(_cab_l[i] as Label3D).text = ("TILT %d" % int(c[1])) if int(c[1]) > 0 else (("FEVER %d!" % int(c[0])) if int(c[0]) > 0 else "PEGGY'S")
+		if i < _tulip_m.size():
+			var fever := int(c[0]) > 0
+			var tilt := int(c[1]) > 0
+			for g in _tulip_m[i]:
+				if g != null:
+					(g as MeshInstance3D).scale = Vector3(1, 1, 1.6 if fever else 1.0)
+					(g as MeshInstance3D).visible = not tilt
+	for i in _cab_root.size():
+		if _shake[i] > 0.0 and _cab_root[i] != null:
+			_shake[i] = maxf(0.0, _shake[i] - dt)
+			(_cab_root[i] as Node3D).position = cab_pos(i) + Vector3(0, 0, sin(_shake[i] * 60.0) * 0.02 * _shake[i] / 0.35)
+
+
+## Client: at a cabinet, the camera frames its glass from over your right shoulder.
+func focus_xf(_p):
+	var s: Array = casino.me.get("seat", [])
+	if s.size() < 2 or str(s[0]) != id:
+		return null
+	var o := cab_pos(int(s[1]))
+	return Transform3D(Basis(), o + Vector3(2.5, 2.4, 0.75)).looking_at(o + Vector3(BOARD_X, 1.45, 0.0), Vector3.UP)
+
+
+func panel(p) -> Dictionary:
+	var s: Array = casino.me.get("seat", [])
+	var seated := s.size() > 1 and str(s[0]) == id
+	var i: int = int(s[1]) if seated else cab_at(p.global_position)
+	if i < 0 or (not seated and held_by(p) != null):
+		return {}
+	var cl: Array = cs.get("cabs", [])
+	var c: Array = cl[i] if i < cl.size() else [0, 0, 0.5]
+	var card := {"title": "PACHINKO", "how": "Fire steel balls into the pins: a pink TULIP pays 5 balls, the green START pocket starts FEVER.",
+		"bet": "1 chip a ball    knob %d%%" % int(float(c[2]) * 100)}
+	if int(c[1]) > 0:
+		card.bet += "    TILT %d s" % int(c[1])
+		card.hot = true
+	elif int(c[0]) > 0:
+		card.bet += "    FEVER %d s: tulips pay 15!" % int(c[0])
+		card.hot = true
+	card.keys = "hold {grab} fire    {choose} knob    {slap} nudge    {use} step away" if seated else "{use} step up to the cabinet"
+	return card
 
 
 func prompt(p) -> String:

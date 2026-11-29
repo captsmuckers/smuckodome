@@ -150,6 +150,64 @@ func respawn(p, where = null) -> void:
 	p.last_v = Vector3.ZERO
 
 
+## Hard walls: tall invisible player-only walls (Build.barrier, layer 2: balls, pies and junk pass) on all
+## four sides of the box lo..hi (lo.y = the bottom of the walls), so nobody walks, flies or gets launched off
+## the map. Call from build_static (every peer). Each call adds an area to play_areas (the wall audit,
+## --lab=walls, checks players stay inside one). floor = also a solid invisible floor with its top at lo.y
+## over the whole box (the lawn Build.surround draws round a level is only a picture: you fell through it).
+## solid = walls that stop everything (vehicles too: karts and carts don't collide with player-only walls).
+var play_areas: Array = []   # AABBs
+
+
+func wall_in(lo: Vector3, hi: Vector3, height := 45.0, floor := false, solid := false) -> void:
+	var t := 1.0
+	var c := (lo + hi) * 0.5
+	var sx := hi.x - lo.x
+	var sz := hi.z - lo.z
+	var y := lo.y + height * 0.5
+	for k in 4:
+		var along_x := k < 2
+		var s := -1.0 if k % 2 == 0 else 1.0
+		var size := Vector3(sx + 2.0 * t, height, t) if along_x else Vector3(t, height, sz + 2.0 * t)
+		var pos := Vector3(c.x, y, c.z + s * (sz * 0.5 + t * 0.5)) if along_x else Vector3(c.x + s * (sx * 0.5 + t * 0.5), y, c.z)
+		if solid:
+			Build.collider(self, size, pos)
+		else:
+			Build.barrier(self, size, pos)
+	if floor:
+		Build.collider(self, Vector3(sx, 1.0, sz), Vector3(c.x, lo.y - 0.5, c.z))
+	play_areas.append(AABB(lo, Vector3(sx, height, sz)))
+
+
+## Hard walls round the whole level as built so far (level_box()), `margin` metres out, 45 m over its top.
+func wall_in_level(margin := 1.0, floor := false) -> void:
+	var b := level_box().grow(margin)
+	wall_in(b.position, b.end, b.size.y + 45.0, floor)
+
+
+## The box round every world collider built so far (layer 1 static bodies under this mode; skips endless
+## planes and > 600 m slabs). For levels built from pieces (kart tracks, hot tub runs): wall_in(level_box()).
+func level_box() -> AABB:
+	var box := AABB()
+	var first := true
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if not (n is CollisionShape3D) or n.shape == null or n.disabled or n.shape is WorldBoundaryShape3D:
+			continue
+		var body = n.get_parent()
+		if not (body is StaticBody3D) or not (body.collision_layer & 1) or not body.is_inside_tree():
+			continue
+		var aabb: AABB = n.global_transform * n.shape.get_debug_mesh().get_aabb()
+		if aabb.size.x > 600.0 or aabb.size.z > 600.0:
+			continue
+		box = aabb if first else box.merge(aabb)
+		first = false
+	return box
+
+
 func reset_prop(prop, pos: Vector3) -> void:
 	prop.global_transform = Transform3D(Basis(), pos)
 	prop.linear_velocity = Vector3.ZERO
@@ -336,8 +394,15 @@ func _voice_node():
 
 # ------------------------------------------------------------------ teams
 
+## The server's team plan for this game ({peer: team}, scripts/teams.gd): mixes people up from game to
+## game. Set before server_start(); team_of() follows it, late joiners just balance.
+var team_plan := {}
+
+
 ## Balanced team for a newcomer (or their existing team).
 func team_of(pid: int) -> int:
+	if not teams.has(pid) and team_plan.has(pid):
+		teams[pid] = int(team_plan[pid])
 	if not teams.has(pid):
 		var n := [0, 0]
 		for k in teams:

@@ -1,11 +1,11 @@
 extends Node
-## Bug report + unstuck labs (./lab.sh bug_report bug_forward unstuck_lobby unstuck_casino unstuck_tltw
+## Bug report + unstuck labs (./lab.sh bugreport_send bugreport_forward unstuck_lobby unstuck_casino unstuck_tltw
 ## unstuck_fuse_box unstuck_siege unstuck_lunch unstuck_kart unstuck_patio unstuck_all).
-##   bug_report   a real headless client ("Reporter") sends a report over ENet: one JSON line lands in the
+##   bugreport_send  a real headless client ("Reporter") sends a report over ENet: one JSON line lands in the
 ##                server's file with every context field (client + server); a second report right after is
 ##                rate-limited; a non-Dictionary, an unknown category, an oversized one and wrong types are
 ##                refused; the client got "Report #1" back and kept its own copy
-##   bug_forward  a lobby under a room manager: the report goes over loopback UDP to an in-process
+##   bugreport_forward  a lobby under a room manager: the report goes over loopback UDP to an in-process
 ##                manager (scripts/directory.gd), which numbers it, writes it and acks
 ##   unstuck_<m>  (in mode m) put the host inside the floor / out of bounds, unstuck: lands on the mode's
 ##                safe spot, on floor, stays there for a second, camera override cleared, a "Stuck (auto)"
@@ -25,7 +25,7 @@ var _wait := 0.0
 var _m := {}
 var _fail: Array = []
 var _kids: Array = []
-var _client := {}           # client report (bug_report)
+var _client := {}           # client report (bugreport_send)
 var _expect := {}
 var _modes: Array = []
 var _mi := -1
@@ -39,7 +39,7 @@ func _ready() -> void:
 		for f in [BugLog.file_path]:
 			if FileAccess.file_exists(f):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
-		if Net.lab == "bug_report":
+		if Net.lab == "bugreport_send":
 			_spawn_client("Reporter")
 	elif FileAccess.file_exists(bugs.my_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(bugs.my_path))
@@ -56,7 +56,7 @@ func _spawn_client(nm: String) -> void:
 	var args := PackedStringArray(["--headless"])
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=bug_client"])
+	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=bugreport_client"])
 	var pid := OS.create_process(OS.get_executable_path(), args)
 	if pid > 0:
 		_kids.append(pid)
@@ -92,11 +92,11 @@ func _physics_process(dt: float) -> void:
 		_wait -= dt
 		return
 	match Net.lab:
-		"bug_client":
+		"bugreport_client":
 			_client_tick()
-		"bug_report":
+		"bugreport_send":
 			_report_tick()
-		"bug_forward":
+		"bugreport_forward":
 			_forward_tick()
 		"unstuck_all":
 			_all_tick()
@@ -108,7 +108,7 @@ func _physics_process(dt: float) -> void:
 		_done()
 
 
-# ------------------------------------------------------------------ bug_report (network)
+# ------------------------------------------------------------------ bugreport_send (network)
 
 func _client_tick() -> void:
 	if _step == 0:
@@ -194,7 +194,7 @@ func _report_tick() -> void:
 		_done()
 
 
-# ------------------------------------------------------------------ bug_forward (room manager over loopback UDP)
+# ------------------------------------------------------------------ bugreport_forward (room manager over loopback UDP)
 
 func _forward_tick() -> void:
 	if _step == 0:

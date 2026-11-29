@@ -75,8 +75,9 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Goal:** everyone rides a big exercise ball. Knock everyone else off; last one on wins the round, best of 3.
   If the last few go off in the same moment, whoever hung on best wins it. At the buzzer: most knock-offs among
   the survivors.
-- **Pick the arena:** before the match everyone rolls around a fenced practice yard and votes by rolling onto a pad
-  (15 s, ends early once everyone is on one; ties are random). Doubles as a controls warm-up.
+- **The arenas:** best of 3, so a match plays the three arenas in a random order, one per round (each at most
+  once; no vote since the 2026-11-28 playtest). The round banner names it ("ROUND 2 · TRAMPOLINE") and the HUD
+  shows the next one.
   - **POOL COVER:** a round above-ground pool with a striped cover. It sags hardest toward the crowd (up to 9°).
     Off = splash.
   - **TRAMPOLINE:** bouncy mat, much higher hops. A safety net rings it at the start and comes down panel by
@@ -98,9 +99,10 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Engine bits:** a `ball` preset in `vehicle.gd`, and a `vehicle_step(v, dt)` mode hook (vehicle.gd asks the
   mode first, so the handling lives in the game). Riders are seated (`no_exit`).
 - **Lab:** `bumper_knock` (how far a hit ball travels in 0.5 s: plain bump ~2.2 m, dash ~5.4 m, dash into a
-  braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_vote` (bots vote, majority
-  wins), `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
-  winner and knock-offs). `--bumper-map=pool|tramp|deck` skips the vote; `--bumper-bots=N` adds bots.
+  braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_stages` (4 balls play a
+  match: every round on a different arena, the order a shuffle of all three, each banner names its arena),
+  `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
+  winner and knock-offs). `--bumper-map=pool|tramp|deck` plays every round there; `--bumper-bots=N` adds bots.
 
 ### 5. Hot Tub Rally (crew race, teams)
 - **Goal:** the RED tub vs the BLUE tub, side by side down a suburban hill. First tub over the finish line wins the run; best of 3 (first to 2). If neither makes it down in 70 s, the tub further down wins the run. Teams are the usual RED/BLUE (hats), and each tub wears its team colour (skirt, flag, a floating RED/BLUE tag, headlights at the front).
@@ -410,10 +412,10 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 | Where | What | Code |
 |---|---|---|
 | East wall | **EARL'S bar**: an order spot per drink along the counter ({use}, or shout), mugs slide down the slick counter, {use} sips; the bell buys a round; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
-| West wall | **Slots** x8 (step onto the mat, {use} spins and the camera frames the machine; {use}/{slap} lever spins again, {grab} bet, {jump} or walk to leave; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (sit, hold {grab} fire, {choose} power, {slap} nudge/TILT your own cabinet, FEVER; slapping someone else's does nothing). | `slots.gd`, `pachinko.gd` |
+| West wall | **Slots** x8 (step onto the mat, {use} spins and the camera frames the machine; {use}/{slap} lever spins again, {grab} bet, {jump} or walk to leave; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (sit, hold {grab} fire, {choose} power, {slap} nudge/TILT your own cabinet, FEVER; slapping someone else's does nothing). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each pad 96%; 5 bet pads, {use} on the SPIN spot: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
 | Middle | **Roulette**: 19 pockets, a walk-on 10 x 4 m mat ({use} drops a chip where you stand; a chip stays where it was dropped: nobody can kick, move or take anyone's chips). | `roulette.gd` |
 | South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), PASS/DON'T PASS pads. **Grandma's blackjack** (5 chairs, games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
-| East / NE | **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each pad 96%; 5 bet pads, {use} on the SPIN spot: a 4-5 s spin at a random speed), **Snail Derby** on the bar top (coasters, slap the bar to rig it), the **Human Peg Drop** (pay 50, you are the ball: real physics). | `wheel.gd`, `derby.gd`, `pegdrop.gd` |
+| East / NE | **Snail Derby** on the bar top (coasters, slap the bar to rig it), the **Human Peg Drop** (pay 50, you are the ball: real physics). | `derby.gd`, `pegdrop.gd` |
 | North | **Prize counter** (5 chip-only wearables in cosmetics.gd), **karaoke stage** (whole-room voice range, echo, tomatoes), the High Rollers board, three ambient Regulars. | `cage.gd`, `stage.gd` |
 
 - **Networking** (per the network review): the server decides every outcome with its own RNG and sends one event per

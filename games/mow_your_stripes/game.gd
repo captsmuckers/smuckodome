@@ -163,6 +163,7 @@ static func cell_at(pos: Vector3) -> int:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	wall_in(Vector3(-45, -3, -45), Vector3(45, 0, 45))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(90, 1, 90), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HX + 4.0, HZ + 4.0), 37)
 	# A brick-red mulch border round the lawn, then the fence.

@@ -133,6 +133,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 # ------------------------------------------------------------------ level
 
 func build_static() -> void:
+	wall_in(Vector3(-24, -3, -26), Vector3(24, 0, 26))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(48, 1, 52), Vector3(0, -0.5, 0), GRASS)
 	Build.box(self, Vector3(48, 0.02, 8), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
 	for t in 2:

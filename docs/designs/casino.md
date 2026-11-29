@@ -256,10 +256,13 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Play:** stand at a cabinet. Hold {grab} = auto-fire one ball every 0.5 s (each ball costs 1 chip). {choose} up/down turns the launch
   knob (power). Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
   pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
-- **Physics without lag:** the balls are a **server-side 2D circle simulation on the cabinet's board plane** (pegs as circles, the
-  windmill as a spinning arm), not Jolt bodies. It's cheap (100+ balls), it never gets stuck (balls sleeping on a peg get a nudge), and it
-  can't desync. The server sends ball positions as one small array per cabinet at 15 Hz; clients interpolate and draw
-  instanced spheres. The result is decided by the server sim.
+- **Physics without lag:** the balls are a **deterministic 2D circle simulation on the cabinet's board plane** (pins as circles,
+  gravity along the leaning board, bounces), not Jolt bodies, and the same code runs on every peer. **As built (2026-11-28 playtest:
+  "use a ball not a player"):** big 6 cm steel balls shoot up the left rail, over the top and rattle down 13 rows of brass pins. The
+  server deals each ball's pocket with its own RNG (so the 92% return stays exact), picks a launch from a cache of simulated launches
+  that really end in that pocket (per knob bin), and sends that launch as one packed int; every client re-runs the sim and watches
+  the ball land there. Chips are paid when the ball lands. No positions are synced. Seated, the camera frames the cabinet.
+  `--lab=casino_pachinko` checks it (determinism, pockets reachable, pays on landing, client sim agrees, camera set and cleared).
 - **Comedy:**
   - **Nudging:** {slap} the cabinet to shake every ball in it (impulse in the sim). 3 slaps within 10 s = **TILT**: the lights die,
     10 s lockout, and a sad trombone.
@@ -328,14 +331,20 @@ and up) get a single casino-wide line, at most one every 10 s.
 ### The drinks
 | Drink | Price | Buzz | Extra |
 |---|---|---|---|
-| **Suds** (a foamy mug) | 10 | +12 | You get a foam moustache for 20 s |
-| **Bubbly** (a fizzy flute) | 15 | +15 | Giggly hiccups for a while |
+| **Suds** (a foamy mug) | 10 | +18 | You get a foam moustache for 20 s |
+| **Pacifico** (a clear lager bottle, yellow label) | 10 | +26 | Added at the owner's request (2026-11-28 playtest); the one real drink name on the menu |
+| **Bubbly** (a fizzy flute) | 15 | +22 | Giggly hiccups for a while |
 | **Swamp Juice** (green, glowing) | 20 | +5 to +30, random | "Earl's mystery recipe" |
-| **Hot Sauce Shot** | 25 | +20 | You breathe a puff of fire 5 s later (cosmetic, plus a small shove to whoever's in front of you) |
-| **Moon Milk** (it floats) | 30 | +15 | Floaty jumps (low gravity) for 15 s |
-| **The Grandma** (her punch, in a teapot) | 50 | +35 | Only sold if Grandma likes you (you didn't get caught cheating today) |
-| **Water** | free | -15 over 10 s | Clears hiccups |
-| **Coffee** | 5 | -30 over 15 s | Jitters: the "panic" voice effect and a little faster turning for 15 s |
+| **Hot Sauce Shot** | 25 | +30 | You breathe a puff of fire 5 s later (cosmetic, plus a small shove to whoever's in front of you) |
+| **Moon Milk** (it floats) | 30 | +22 | Floaty jumps (low gravity) for 15 s |
+| **The Grandma** (her punch, in a teapot) | 50 | +50 | Only sold if Grandma likes you (you didn't get caught cheating today) |
+| **Water** | free | -20 over 10 s | Clears hiccups |
+| **Coffee** | 5 | -40 over 15 s | Jitters: the "panic" voice effect and a little faster turning for 15 s |
+
+(As built, 2026-11-28 playtest "make the drinks stronger": the buzz numbers above are about 1.5x the first
+version, buzz wears off at 1 per 4 s instead of 1 per 3 s, the tipsy / buzzed movement is a bit wobblier
+(still inside the sway 0.35 / lag 0.2 s caps), and the screen caps are roll 4 deg, double vision 1.2%,
+FOV 3 deg, reached earlier.)
 | **Pickle juice** | 5 | 0 | Cures hiccups right away. Disgusting face. |
 
 ### The Buzz meter (server-side, per player)
@@ -425,7 +434,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |  (chips ->                (disco ball)                         (9 m board,  |
  |   wearables)                                                    ladder)     |
  | S                                                                         B |
- | L   PACHINKO x3          +-----------+                 BIG SPIN (wall)    A |
+ | L   PACHINKO x3          +-----------+                                    A |
  | O                        |  ROULETTE |                                    R |
  | T                        |  wheel on |                 SNAIL DERBY tote   | |
  | S   (8 machines,         |  platform |                                    E |
@@ -435,6 +444,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |   BLACKJACK (Grandma)          CRAPS PIT (Dale)          bead curtain ->   '|
  |                                                          POKER back room S |
  |  Uncle Rick  [STAIRS up to the yard / cellar doors]       (M5)             |
+ |  (as built: BIG SPIN on the west wall south of the slots, SW corner)       |
  +-----------------------------------------------------------------------------+
 ```
 - **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the
@@ -450,7 +460,23 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 - **Sound:** a quiet lounge loop (own track, low volume, only inside), slot jingles, the roulette ball rattle, the dice clatter,
   Earl's grumbles. Every sound is 3D at its table so the room has a soundscape, not a wall of noise.
 
+### The game camera (as built, 2026-11-28 playtest: "camera should focus on the game when active")
+Every table frames its game while you play it and gives the orbit camera back the moment you stop:
+slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashier (at the window), roulette
+(top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
+you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
+(from behind the SHOOTER spot while the dice are in the air: the throw itself stays on the orbit camera,
+which is what you aim with), the Peg Drop (the board, following you down). Each table answers
+`focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
+screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
+
 ### HUD and prompts (placeholders only; no new buttons, no popups)
+- **As built (2026-11-28 playtest: "Overall UI change for how the casino games work would help"):** at any casino
+  game the prompt line becomes one **game card**, the same at every table (bottom centre, like the Team LTW prompt
+  pill): the game's name and your bet / what's riding on top, how to play in one line, then what the buttons do
+  right now (highlighted when something's happening: NO MORE BETS, FEVER, THEY'RE OFF). Each table's `panel(p)`
+  fills it; casino.gd draws it and hides the HUD's own prompt line under it. `--lab=casino_ui` visits every game.
+  The per-table prompt strings below still exist (bots, labs) and match the card's button line.
 - **The top-right wallet** shows the chip count next to Smuckbucks, but **only inside the casino** (`chip` icon + number).
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):

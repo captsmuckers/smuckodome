@@ -453,6 +453,10 @@ func on_join(pid: int) -> void:
 	to_peer(pid, "_c_state", [_state()])
 
 
+func my_state(p) -> Dictionary:
+	return {"cchip": CHIPS[int(_step.get(p.peer_id, 1))]}
+
+
 @rpc("authority", "call_remote", "reliable")
 func _c_state(s: Dictionary) -> void:
 	cs = s
@@ -464,6 +468,38 @@ func _c_state(s: Dictionary) -> void:
 	_board.text = "%s\n%s\nlast: %s   touched last: %s\nPASS %d   DON'T %d" % [
 		("POINT: %d" % int(s.point)) if int(s.get("point", 0)) > 0 else "COME OUT ROLL", str(s.get("msg", "")),
 		" ".join(PackedStringArray(ls)), str(s.get("touched", "")), int(s.bets.pass), int(s.bets.dont)]
+
+
+## The camera: once the dice leave the shooter's hand, everyone around the pit watches them tumble from
+## behind the SHOOTER spot (the throw itself stays on the orbit camera: it's what you aim with); the orbit
+## camera comes back as soon as they're read.
+func focus_xf(p):
+	if not bool(cs.get("flying", false)):
+		return null
+	var d: Vector3 = p.global_position - L.C
+	var lo := pit_lo()
+	var hi := pit_hi()
+	if d.x < lo.x - 3.0 or d.x > hi.x + 1.5 or d.z < lo.z - 2.5 or d.z > hi.z + 2.5 or d.y > 2.5:
+		return null
+	return Transform3D(Basis(), L.at(Vector3(lo.x - 1.6, 3.4, L.PIT.z))).looking_at(L.at(Vector3(L.PIT.x + 1.0, 0.2, L.PIT.z)), Vector3.UP)
+
+
+func panel(p) -> Dictionary:
+	var pad := pad_at(p.global_position)
+	var h = held_by(p)
+	var shooter := on_shooter(p.global_position)
+	if pad == "" and not shooter and toy_of(h) != "die":
+		return {}
+	var pt := int(cs.get("point", 0))
+	var card := {"title": "BACKYARD CRAPS", "how": "The shooter throws both dice off the back wall. Come-out 7/11: PASS wins; else roll the POINT again before a 7.",
+		"bet": ("POINT %d" % pt if pt > 0 else "Come-out roll") + "    chip %d    riding %d" % [int(casino.me.get("cchip", 25)), riding()]}
+	if pad != "" and h == null:
+		card.keys = "Bets only on the come-out roll" if pt > 0 or cs.get("flying", false) else "{use} bet %s    {grab} change chip" % ("PASS" if pad == "pass" else "DON'T PASS")
+	elif toy_of(h) == "die":
+		card.keys = "hold {slap} and throw at the back wall" if shooter else "Throw from the SHOOTER spot"
+	else:
+		card.keys = "{grab} pick up the dice"
+	return card
 
 
 func prompt(p) -> String:

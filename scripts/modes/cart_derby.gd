@@ -134,6 +134,7 @@ func pname_of(pid: int) -> String:
 # ------------------------------------------------------------------ the roof (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-15, -30, -21), Vector3(15, 0, 15), 75.0)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var dark := CONCRETE.darkened(0.18)
 	# Inner deck (never crumbles), with a hole for the lift
 	var h := INNER

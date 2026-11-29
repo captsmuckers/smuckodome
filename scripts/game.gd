@@ -21,6 +21,7 @@ const KINDS := {
 	"vehicle": preload("res://scripts/entities/vehicle.gd"),
 }
 const Registry = preload("res://scripts/registry.gd")
+const Teams = preload("res://scripts/teams.gd")
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
@@ -81,6 +82,10 @@ func _ready() -> void:
 		Net.spectator_joined.connect(_on_spectator_joined)
 		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
 		server_load_mode(first)
+		if Net.lab == "walls" or Net.lab.begins_with("walls_"):   # wall audit (scripts/wall_audit.gd): works in every mode
+			var wa: Node = load("res://scripts/wall_audit.gd").new()
+			wa.set("game", self)
+			add_child(wa)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
@@ -119,12 +124,20 @@ func request_mode(id: String) -> void:
 
 func server_load_mode(id: String) -> void:
 	_state = "play"
+	if mode != null and mode_id != "lobby":
+		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
 	_bcast("_c_load_mode", [id])
 	_c_load_mode(id)
 	if Net.short_rounds and mode.time_left > 0:
 		mode.time_left = 15.0
+	# Fresh teams that avoid recent teammates (scripts/teams.gd): mode.team_of() uses the plan, and
+	# spawning in plan order (RED, BLUE, RED...) makes modes' own "smaller team" rules agree with it.
+	var order: Array = Net.players.keys()
+	if id != "lobby":
+		mode.team_plan = Teams.plan_peers(Net.players)
+		order = Teams.spawn_order(mode.team_plan)
 	mode.server_start()
-	for pid in Net.players.keys():
+	for pid in order:
 		spawn_player(pid)
 	Net.log_line("Mode: %s" % mode.title)
 	# How-to-play card first: the round waits (players can move around) until it runs out

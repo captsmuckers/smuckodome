@@ -231,7 +231,7 @@ The server simulates all physics; clients only send inputs and draw what the ser
     the Fuse Box glass.
   - Your camera override is cleared, and a "Stuck (auto)" report is filed with the situation from before the
     teleport. A toast then offers to add a note (F8 within 60 s).
-- Tests: `./lab.sh bug_report bug_forward unstuck_lobby unstuck_casino unstuck_tltw unstuck_fuse_box unstuck_siege
+- Tests: `./lab.sh bugreport_send bugreport_forward unstuck_lobby unstuck_casino unstuck_tltw unstuck_fuse_box unstuck_siege
   unstuck_lunch unstuck_kart unstuck_patio unstuck_all`. Screenshots: `--open-bug-report`, `--open-pause`.
 
 ### The always-on server (room manager)

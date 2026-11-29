@@ -78,6 +78,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func build_static() -> void:
+	wall_in(Vector3(-20, -5, -10), Vector3(20, 0, 10), 50.0)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(40, 1, 20), Vector3(0, -0.5, 0), GRASS)
 	var mud := Build.box(self, Vector3(MUD_HALF * 2.0, 0.06, 20), Vector3(0, 0.02, 0), Color(0.36, 0.25, 0.14))
 	mud.set_meta("slippery", true)

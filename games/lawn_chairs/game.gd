@@ -141,6 +141,7 @@ func _init() -> void:
 
 ## Runs on every computer: the backyard patio (deterministic).
 func build_static() -> void:
+	wall_in(Vector3(-15, -3, -15), Vector3(15, 0, 15))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(30, 1, 30), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(YARD, YARD), 11)
 	Build.fence_wall(self, Vector3(YARD * 2, 1.2, 0.2), Vector3(0, 0.6, -YARD))
