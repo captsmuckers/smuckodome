@@ -2616,7 +2616,7 @@ func hud() -> Dictionary:
 		center = _banner
 	var bars: Array = []
 	var lines: Array = []
-	if ui == null:   # (no client UI: keep the old text lines)
+	if ui == null and not Net.dedicated:   # (no client UI: keep the old text lines; a dedicated server has no UI but its clients do)
 		for t in 2:
 			lines.append("%s walls %d/%d  toys %d  pot $%d" % [TEAM_NAMES[t], _pieces_up(t), pieces[t].size(), supply[t], int(pot[t])])
 	for t in 2:

@@ -25,6 +25,7 @@ const TOY_H := 0.007
 const INC_NAMES := ["allowance", "battery", "split the pot"]
 const MAP := Rect2(-55, -21, 110, 36)       # world x / z shown on the minimap
 const MAP_SIZE := Vector2(330, 112)
+const PROMPT_W := 560.0     # the prompt pill wraps past this
 
 var m            # the mode (lunch_wars.gd)
 var game
@@ -354,17 +355,22 @@ func _build_bottom() -> void:
 	_ui.add_child(_feed)
 	for k in 4:
 		_lbl(_feed, 15, MONEY_GREEN, true, 5)
-	var pr := CenterContainer.new()
-	_anchor(pr, 0, 1, 1, 1, 0, -214, 0, -180)
-	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(pr)
-	var pp := _panel(pr, PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 4)
+	# The level-up line and the prompt pill stack up from the bottom group; a long prompt wraps (at 720p
+	# it used to run under the team pot card).
+	var st := VBoxContainer.new()
+	_anchor(st, 0.5, 1, 0.5, 1, -PROMPT_W * 0.5 - 20, -330, PROMPT_W * 0.5 + 20, -182)
+	st.alignment = BoxContainer.ALIGNMENT_END
+	st.add_theme_constant_override("separation", 4)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(st)
+	_lvup = _lbl(st, 16, GOLD, true, 6)
+	_lvup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pp := _panel(st, PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 4)
+	pp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_prompt_pill = pp
 	_prompt_lbl = _lbl(pp, 18, Color(1, 0.96, 0.75), true, 0)
-	_prompt_box = pr
-	_lvup = _lbl(_ui, 16, GOLD, true, 6)
-	_anchor(_lvup, 0.5, 1, 0.5, 1, -220, -242, 280, -218)
-	_lvup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_box = pp
 	# The group: portrait | abilities + bars | items + money.
 	var cc := CenterContainer.new()
 	_anchor(cc, 0, 1, 1, 1, 0, -178, 0, -6)
@@ -699,7 +705,11 @@ func _ui_tick(dt: float, me) -> void:
 		_ui_vis(vis)
 	if not vis:
 		return
-	_prompt_lbl.text = h._prompt.text
+	if _prompt_lbl.text != h._prompt.text:
+		_prompt_lbl.text = h._prompt.text
+		var w: float = _prompt_lbl.get_theme_font("font").get_string_size(h._prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > PROMPT_W else TextServer.AUTOWRAP_OFF
+		_prompt_lbl.custom_minimum_size.x = PROMPT_W if w > PROMPT_W else 0.0
 	_prompt_box.visible = h._prompt.text != ""
 	_ui_t -= dt
 	if _ui_t > 0.0:
@@ -1041,7 +1051,7 @@ func _hud_rects() -> Array:
 		return out
 	for c in [_grp, _shop, _tip, _side, _prompt_pill, _pot_card, _map_panel]:
 		if c != null and (c as Control).is_visible_in_tree():
-			out.append((c as Control).get_global_rect().grow(RECT_PAD))
+			out.append((c as Control).get_global_rect().grow_individual(RECT_PAD, RECT_PAD + 18.0, RECT_PAD, RECT_PAD))
 	if _mates != null and _mates.is_visible_in_tree():
 		for mc in _mates.get_children():
 			if (mc as Control).visible:
@@ -1110,7 +1120,8 @@ func _labels_tick(dt: float, me) -> void:
 			na = clampf((NAME_NEAR + NAME_FADE - d) / NAME_FADE, 0.0, 1.0) if i < NAMES_MAX else 0.0
 			ca = clampf((COST_NEAR + COST_FADE - d) / COST_FADE, 0.0, 1.0)
 			if i == 0 and d < 1.8 and (_side.visible or _shop.visible):
-				ca = 0.0    # standing on it: the panel says the same thing
+				ca = 0.0    # standing on it: the panel says the same thing (and the name sat on your head)
+				na = 0.0
 		else:
 			na = 1.0 if d < 42.0 else 0.0
 			ca = na
