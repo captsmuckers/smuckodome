@@ -160,10 +160,11 @@ func set_prompt(text: String) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 18)
 		_chips.add_child(row)
-	if _prompt.text == text and _chips.visible == (text != ""):
+	var on := text.strip_edges() != ""
+	if _prompt.text == text and _chips.visible == on:
 		return
 	_prompt.text = text
-	_chips.visible = text != ""
+	_chips.visible = on
 	fill_chips(_chips.get_child(0), text)
 
 
