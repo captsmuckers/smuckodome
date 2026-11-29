@@ -56,6 +56,13 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func(): failed.emit("Could not connect to the server."))
 	multiplayer.server_disconnected.connect(func(): failed.emit(_rejected if _rejected != "" else "Disconnected from the server."))
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	kick = load("res://scripts/kick.gd").new()
+	kick.name = "Kick"
+	add_child(kick)
+
+
+## Host kick + vote kick + the rejoin ban (scripts/kick.gd, /root/Net/Kick).
+var kick
 
 
 func host(port: int, as_dedicated: bool) -> Error:
@@ -137,6 +144,7 @@ func close() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	spectators.clear()
+	kick.state = {}
 	dedicated = false
 	_color_i = 0
 
@@ -164,6 +172,14 @@ func register(pname: String, pw: String, ver: String) -> void:
 				multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
 	pname = pname.strip_edges().substr(0, 16)
+	var banned: String = kick.ban_reason(pname, id)
+	if banned != "":
+		log_line("Refused %s: kicked a little while ago." % pname)
+		rpc_id(id, "_c_rejected", banned)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if multiplayer.multiplayer_peer:
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+		return
 	if pname == "":
 		pname = "Player%d" % (players.size() + 1)
 	var base := pname
@@ -278,6 +294,8 @@ func register_spectator(pname: String, pw: String, ver: String) -> void:
 		why = "Your game is version %s but this lobby runs %s. Restart the game to update." % [ver, mine]
 	elif room_pass != "" and pw != room_pass:
 		why = "Wrong password for '%s'." % room_name
+	elif kick.ban_reason(pname.strip_edges().substr(0, 16), id) != "":
+		why = kick.ban_reason(pname.strip_edges().substr(0, 16), id)
 	elif spectators.size() >= MAX_SPECTATORS:
 		why = "This lobby already has %d spectators." % MAX_SPECTATORS
 	if why != "":
