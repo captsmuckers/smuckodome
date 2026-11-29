@@ -243,6 +243,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func build_static() -> void:
+	wall_in(Vector3(-21, -3, -12), Vector3(21, 0, 12))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(42, 1, 24), Vector3(0, -0.5, 0), GRASS)
 	# The fence. Props hit it, players can never get past it on foot.
 	var fence := Color(0.7, 0.55, 0.38)

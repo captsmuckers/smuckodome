@@ -119,6 +119,17 @@ func build_static() -> void:
 	yard_lab = get_node("YardLab")
 	casino = get_node("Casino")
 	casino_lab = get_node("CasinoLab")
+	_hard_walls()
+
+
+## Hard walls (playtest 2026-11-28): a 45 m player-only wall along the whole fence line, so balloons
+## (they top out at 8 m) and launches can't carry anyone over the fence or off the map, and the same round
+## SMUCKO'S down in the cellar (its walls are open-topped). Balls and junk still fly over (Mode.wall_in).
+func _hard_walls() -> void:
+	wall_in(Vector3(Yard.X0, -2.0, Yard.Z0), Vector3(Yard.X1, 0, Yard.Z1))
+	const CL = preload("res://scripts/lobby/casino/layout.gd")
+	var ch := Vector3(CL.HALF.x + 0.4, 0, CL.HALF.y + 0.4)
+	wall_in(CL.C - ch + Vector3(0, -2.0, 0), CL.C + ch)
 
 
 func server_start() -> void:

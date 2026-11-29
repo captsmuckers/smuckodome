@@ -216,6 +216,7 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 
 
 func build_static() -> void:
+	wall_in(Vector3(-9.7, -20, -13.7), Vector3(9.7, 0, 9.5), 80.0)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var shaft := Color(0.25, 0.25, 0.3)
 	Build.box(self, Vector3(0.5, 60, 26), Vector3(-10, 0, -3), shaft, Vector3.ZERO, false)
 	Build.box(self, Vector3(0.5, 60, 26), Vector3(10, 0, -3), shaft, Vector3.ZERO, false)

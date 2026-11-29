@@ -89,6 +89,7 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 
 
 func build_static() -> void:
+	wall_in(Vector3(-20, -3, -11), Vector3(20, 0, 35), 48.0, true)   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	var deck := Color(0.62, 0.45, 0.3)
 	# Deck with a hole for the pool
 	Build.box(self, Vector3(HALF * 2, 0.4, HALF + POOL_LO.z), Vector3(0, -0.2, (-HALF + POOL_LO.z) * 0.5), deck)

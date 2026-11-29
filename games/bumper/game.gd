@@ -194,6 +194,7 @@ func build_static() -> void:
 		var m: Dictionary = MAPS[id]
 		var c: Vector3 = m.c
 		Build.box(self, Vector3(64, 1, 64), c + Vector3(0, -0.5, 0), GRASS)
+		wall_in(c + Vector3(-32, -3, -32), c + Vector3(32, 0, 32))   # hard walls (playtest 2026-11-28): off the ball = onto the lawn, never off the map
 		Build.surround(self, c, Vector2(24, 24), 21 + MAP_IDS.find(id), "nswe", 6.0)
 		# Spectators stay on the lawn (player-only wall: balls, pies and junk go straight through)
 		for i in 24:
@@ -219,6 +220,7 @@ func build_static() -> void:
 func _build_hall() -> void:
 	var h := HALL
 	Build.box(self, Vector3(30, 1, 22), h + Vector3(0, -0.5, 0), GRASS)
+	wall_in(h + Vector3(-15, -3, -11), h + Vector3(15, 0, 11))
 	Build.surround(self, h, Vector2(15, 11), 9, "nswe", 4.0)
 	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, -11))
 	Build.fence_wall(self, Vector3(30, 1.3, 0.2), h + Vector3(0, 0.65, 11))

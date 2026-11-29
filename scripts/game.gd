@@ -80,6 +80,10 @@ func _ready() -> void:
 		Net.spectator_joined.connect(_on_spectator_joined)
 		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
 		server_load_mode(first)
+		if Net.lab == "walls" or Net.lab.begins_with("walls_"):   # wall audit (scripts/wall_audit.gd): works in every mode
+			var wa: Node = load("res://scripts/wall_audit.gd").new()
+			wa.set("game", self)
+			add_child(wa)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript]]:
 		var n: Node = s[1].new()

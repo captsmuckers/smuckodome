@@ -164,6 +164,7 @@ static func side(t: int) -> float:
 # ------------------------------------------------------------------ level (every peer, deterministic)
 
 func build_static() -> void:
+	wall_in(Vector3(-18, -3, -12), Vector3(18, 0, 12))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(36, 1, 24), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(17, 11), 11)
 	Build.box(self, Vector3(6, 0.04, 4), Vector3(0, 0.02, 0), Color(0.62, 0.62, 0.6))
