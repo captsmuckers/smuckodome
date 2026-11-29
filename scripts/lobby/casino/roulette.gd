@@ -2,9 +2,11 @@ extends "res://scripts/lobby/casino/table.gd"
 ## THE BIG WHEEL OF MAYBE (casino.md 3.2): a giant 19-pocket wheel on a platform, bet on by WALKING.
 ## Stand on a square of the 10 x 4 m mat and press {use} to drop a chip token there ({grab} changes the
 ## chip: 10/25/50/100). Tokens are server-side positions (no entities), drawn in their owner's colour:
-## anyone walking through them or slapping next to them KICKS them to other squares until Aunt Dot
-## blows the whistle. Then the square each token sits on is its bet; who it pays never changes. Kicked
-## off the mat = a donation to the house.
+## a token stays exactly where it was dropped: nobody (you included) can kick, move or take it. When Aunt
+## Dot blows the whistle the square each token sits on is its bet, paid to whoever dropped it.
+## (0.9.2 let anyone walking through a token drag it along, its owner too: walking off the mat after
+## betting dragged your own chip off it, so winning bets were lost. Owner's call 2026-11-29: players
+## can't touch other people's bets at all.)
 ## The spin (network review): the server picks the pocket with its own RNG and sends one event
 ## {pocket}; every client spins the wheel and drops the ball into that pocket. The platform shakes when
 ## slapped (once per spin each; cosmetic: the server already knows where it lands).
@@ -17,8 +19,6 @@ const CHIPS := [10, 25, 50, 100]
 const BET_TIME := 20.0         # once the first token is down
 const SPIN_TIME := 7.5
 const SHOW_TIME := 4.0
-const KICK_R := 0.5
-const SLAP_R := 1.3
 
 var phase := "bets"            # bets -> spin -> show -> bets
 var timer := -1.0
@@ -31,7 +31,7 @@ var _rng := RandomNumberGenerator.new()
 var _dirty := false
 var _send_t := 0.0
 var _refresh_t := 0.0
-var st := {"spins": 0, "kicked": 0, "lost_off": 0, "tokens": 0}
+var st := {"spins": 0, "lost_off": 0, "tokens": 0}
 
 # client
 var cs := {}                   # client: the table state
@@ -143,7 +143,7 @@ func build() -> void:
 		_board.pixel_size = 0.006
 	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
 	Build.hint(self, "AUNT DOT", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 2.1, 0.6)), 20, Color(1, 0.85, 0.7), 9.0)
-	key_hint("Stand on a square, {use} drop a chip. Kick other people's chips!", L.at(L.MAT + Vector3(0, 1.6, 2.6)), 6.0)
+	key_hint("Stand on a square, {use} drop a chip there", L.at(L.MAT + Vector3(0, 1.6, 2.6)), 6.0)
 
 
 ## Placeholder wheel (Layout.MODELS["roulette_wheel"] can replace it): origin = the wheel centre on the
@@ -236,8 +236,6 @@ func tick(dt: float) -> void:
 			_shook[pid] = true
 			bcast("_c_shake", [])
 			sfx("clunk", L.at(L.WHEEL + Vector3(0, 0.6, 0)), 1.3, 0.6)
-	if phase == "bets":
-		_tick_kicks(dt)
 	match phase:
 		"bets":
 			if timer >= 0.0:
@@ -261,36 +259,6 @@ func tick(dt: float) -> void:
 		_send_t = 0.15
 		_refresh_t = 3.0
 		bcast("_c_state", [_state()])
-
-
-## People walking through tokens kick them along; a slap next to them sends them flying.
-func _tick_kicks(dt: float) -> void:
-	if tokens.is_empty():
-		return
-	for p in inside_players():
-		var d: Vector3 = p.global_position - L.C
-		if d.y > 1.8:
-			continue
-		var v := Vector2(p.linear_velocity.x, p.linear_velocity.z)
-		var slap: bool = (pressed(p.peer_id) & 4) != 0 and p.grab_target == null
-		for t in tokens:
-			var off := Vector2(float(t.x) - d.x, float(t.z) - d.z)
-			var dist := off.length()
-			if slap and dist < SLAP_R:
-				var dir := Vector2(p.facing.x, p.facing.z).normalized() * 1.6 + off.normalized() * 0.4
-				_move(t, dir * _rng.randf_range(0.7, 1.3), p.peer_id)
-			elif dist < KICK_R and v.length() > 0.8:
-				var push := (v * dt * 1.25 + off.normalized() * (KICK_R - dist) * 0.5)
-				_move(t, push, p.peer_id)
-
-
-func _move(t: Dictionary, by: Vector2, who: int) -> void:
-	t.x = float(t.x) + by.x
-	t.z = float(t.z) + by.y
-	if who != int(t.pid):
-		t["kicked_by"] = who
-		st.kicked += 1
-	_dirty = true
 
 
 func _whistle() -> void:
@@ -322,10 +290,6 @@ func _resolve() -> void:
 			st.lost_off += 1
 		casino.settle(id, pid, int(t.amt), pay, false)
 		won[pid] = int(won.get(pid, 0)) + pay - int(t.amt)
-		if pay > 0 and t.has("kicked_by") and game.players_by_peer.has(int(t.kicked_by)):
-			note(pid, "%s kicked your chip onto %s. It WON. You owe them a drink." % [mode.pname_of(int(t.kicked_by)), label_of(sq)], false)
-		elif sq == "" and t.has("kicked_by"):
-			note(pid, "%s kicked your chip off the mat. A donation to the house." % mode.pname_of(int(t.kicked_by)), false)
 	tokens.clear()
 	for pid in won:
 		casino._flush(pid)

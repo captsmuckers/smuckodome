@@ -6,7 +6,7 @@ extends "res://scripts/lobby/casino/table.gd"
 ## the tulips stay wide open and every catch pays 15. About 92% back at a good knob setting.
 ## Network review: the server decides where each ball goes (its own RNG; the knob shifts the odds) and
 ## sends one small event per ball {cabinet, pocket}; clients animate it bouncing down to that pocket.
-## No balls are synced. Slapping SOMEONE ELSE's cabinet during their FEVER scatters their next 2 balls.
+## No balls are synced. Slapping SOMEONE ELSE's cabinet only goes clunk: it can't tilt them or scatter their balls.
 
 const N := 3
 const FIRE := 0.5
@@ -206,15 +206,13 @@ func tick(dt: float) -> void:
 		_sync()
 
 
-## A slap on a cabinet: shakes the balls (cosmetic); 3 in 10 s on your own = TILT. On someone else's in
-## FEVER: their next 2 balls scatter out.
+## A slap on a cabinet: shakes the balls (cosmetic); 3 in 10 s on your own = TILT. On someone else's:
+## nothing but the clunk (0.9.2 let it tilt them or scatter their FEVER balls).
 func nudge(pid: int, i: int) -> void:
 	var c: Dictionary = cabs[i]
 	sfx("clunk", cab_pos(i) + Vector3(0.4, 1.2, 0), 0.9, 1.2)
-	var mine: bool = int(c.pid) == pid
-	if not mine and float(c.fever) > 0.0:
-		c.scatter = 2
-		return
+	if int(c.pid) != pid:
+		return   # someone else's cabinet: a clunk, nothing else (players can't touch other people's bets)
 	var sl: Array = (c.slaps as Array).filter(func(x): return _now - float(x) < 10.0)
 	sl.append(_now)
 	c.slaps = sl
