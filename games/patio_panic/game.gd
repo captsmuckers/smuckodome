@@ -13,8 +13,12 @@ extends "res://scripts/modes/round_mode.gd"
 ##   Later calls prefer the scarcest colour, so the safe ground shrinks and shoving decides it.
 ## - Out = player centre below OUT_Y (in the water) or outside the pool. An invisible wall on the pool rim
 ##   keeps the soaked on the lounge and the living on the deck.
+## - The shove is a light bump here (playtest: the stock slap ruined it). on_slap() takes back the stock slap
+##   (6 m/s + hop and a 0.8 s knockdown, ~4 m) and gives a short BUMP_V glide with no knockdown, ~1.1 m. A bump never
+##   carries anyone past the deck edge: near the edge its outward part is dropped (shaking boards still count).
 ## - Labs: pp_call (standing on the called colour survives, the other board drops and its player is out,
-##   only non-called boards drop, all come back), pp_match (8 bots, a whole match ends with a winner).
+##   only non-called boards drop, all come back), pp_match (8 bots, a whole match ends with a winner),
+##   pp_shove (bump distance, no knockdown, an outward bump at the deck edge keeps you dry).
 ## - Unfinished / ideas: there is no Dad model yet (the lifeguard chair is empty, the flags do the calling);
 ##   soaked players just watch from the lounge (a pool noodle to bonk the survivors would be fun).
 
@@ -29,14 +33,14 @@ const META := {
 		"goal": "Stand on the colour that's called. Everything else drops into the pool. Last one dry wins the round. Best of 3.",
 		"how": [
 			"Watch the corner flags: get onto a board of that colour before the others stop shaking and drop.",
-			"{slap} shoves people off the safe boards. {sprint} when the safe colour is far away.",
+			"{slap} gives a light bump: nudge someone a step off the safe board. {sprint} when the safe colour is far away.",
 			"Calls come faster and the colours get scarcer. Dropped boards come back in new colours.",
 		],
 		"tip": "There's always room on the blue boards. Until you get there.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,15,0,-1,0",
-	"labs": ["pp_call", "pp_match"],
+	"labs": ["pp_call", "pp_match", "pp_shove"],
 }
 
 const T := 2.0               # board size
@@ -55,6 +59,12 @@ const COLS := [
 	["RED", Color(0.92, 0.2, 0.18)], ["BLUE", Color(0.2, 0.45, 0.98)], ["GREEN", Color(0.25, 0.78, 0.3)],
 	["PURPLE", Color(0.62, 0.3, 0.88)], ["PINK", Color(1.0, 0.45, 0.72)], ["WHITE", Color(0.96, 0.96, 0.93)],
 ]
+const SLAP_V := 6.0           # the stock slap in player.gd _slap(): facing * 6 + up * 2.5 (m/s), knock 0.8 s
+const SLAP_UP := 2.5
+const BUMP_V := 5.5           # our light bump instead: a short glide that starts at this speed (m/s) ...
+const BUMP_T := 0.7           # ... and eases to nothing over this long: about 1.2 m, no knockdown
+const BUMP_UP := 1.0          # a little hop (m/s), for the feel
+const EDGE_KEEP := 0.5        # a bump never carries you closer than this to the deck edge
 const IDLE_FLAG := Color(0.3, 0.3, 0.32)
 const BOT_NAMES := ["Noodle", "Floatie", "Cannonball", "Chlorine", "Lifeguard", "Belly Flop", "Sunscreen", "Goggles", "Splash", "Towel", "Deep End"]
 
@@ -84,6 +94,8 @@ var _calls_total := 0
 var _outs_total := 0
 var _lab_a := -1
 var _lab_b := -1
+var _lab_inp := {}
+var _bumps := {}             # pid -> [direction, seconds]: a light bump in progress
 
 
 func _init() -> void:
@@ -228,7 +240,7 @@ func round_spawn(_pid: int, i: int) -> Vector3:
 func setup_round(n: int) -> void:
 	if Net.lab == "pp_match" and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(7)
-	elif Net.lab == "pp_call" and n == 1 and my_bots.is_empty():
+	elif Net.lab in ["pp_call", "pp_shove"] and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(1)
 	for e in tiles + flags:
 		if e != null and is_instance_valid(e):
@@ -258,6 +270,7 @@ func setup_round(n: int) -> void:
 	out.clear()
 	_pending.clear()
 	last_shove.clear()
+	_bumps.clear()
 	for p in players():
 		p.eliminated = false
 	if Net.lab == "pp_call":
@@ -269,6 +282,9 @@ func setup_round(n: int) -> void:
 				_lab_b = i
 				break
 		cyc_t = 3.0   # the host and the bot are placed on their boards when the round starts (round_tick)
+	if Net.lab == "pp_shove":
+		round_time = 999.0
+		cyc_t = 999.0   # no calls: the deck stays up while we measure bumps
 	game.announce("ROUND %d: WATCH THE FLAGS" % n, true)
 
 
@@ -327,8 +343,13 @@ func server_tick(dt: float) -> void:
 		game.inputs[1] = bot_input(1, _bt)
 	elif Net.lab == "pp_call":
 		game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	elif Net.lab == "pp_shove":
+		for pid in my_bots:
+			game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
+		game.inputs[1] = _lab_inp if not _lab_inp.is_empty() else {"m": Vector2.ZERO, "b": 0}
 	super.server_tick(dt)
 	_tiles_tick(dt)
+	_bump_tick(dt)
 	_pending_tick(dt)
 
 
@@ -339,6 +360,9 @@ func round_tick(dt: float) -> void:
 	_out_tick()
 	if Net.lab == "pp_call":
 		_lab_call_tick()
+		return
+	if Net.lab == "pp_shove":
+		_lab_shove_tick(dt)
 		return
 	var alive := alive_ids()
 	var n := players().size()
@@ -547,6 +571,46 @@ func on_player_spawned(p) -> void:
 func on_slap(a, b) -> void:
 	if a != null and b != null and b.get("peer_id") != null:
 		last_shove[b.peer_id] = [a.peer_id, _clock]
+		_light_bump(a, b)
+
+
+## Swap the stock slap (player.gd: big shove + knockdown) for a light bump: take its impulse back,
+## stand them up again and start a short glide (_bump_tick) that stops short of the deck edge.
+## (A one-off impulse is eaten by the walking grip in a few frames, so the glide is held for BUMP_T.)
+func _light_bump(a, b) -> void:
+	var dir: Vector3 = a.facing
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		return
+	dir = dir.normalized()
+	b.apply_central_impulse(-(dir * SLAP_V + Vector3.UP * SLAP_UP) * b.mass)
+	b.apply_central_impulse(Vector3.UP * BUMP_UP * b.mass)
+	b.knocked = 0.0
+	_bumps[b.peer_id] = [dir, 0.0]
+
+
+func _bump_tick(dt: float) -> void:
+	var lim := grid * T * 0.5 - EDGE_KEEP
+	for pid in _bumps.keys():
+		var p = game.players_by_peer.get(pid)
+		var bt: float = _bumps[pid][1] + dt
+		if p == null or not is_instance_valid(p) or bt >= BUMP_T or out.has(pid):
+			_bumps.erase(pid)
+			continue
+		_bumps[pid][1] = bt
+		var dir: Vector3 = _bumps[pid][0]
+		var pos: Vector3 = p.global_position
+		var v: Vector3 = p.linear_velocity
+		var want := BUMP_V * (1.0 - bt / BUMP_T)
+		for ax in [0, 2]:   # x, z: glide along, but never out past the deck edge
+			if absf(pos[ax]) > lim - 0.05 and signf(dir[ax]) == signf(pos[ax]):
+				if signf(v[ax]) == signf(pos[ax]):
+					v[ax] = 0.0
+				continue
+			var w: float = dir[ax] * want
+			if absf(w) > absf(v[ax]) or signf(w) != signf(v[ax]):
+				v[ax] = w
+		p.linear_velocity = v
 
 
 # ------------------------------------------------------------------ HUD, prompts, results
@@ -561,7 +625,7 @@ func round_lines() -> Array:
 func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
 		return "Splash! Drip dry on the lounge. You're back next round."
-	return "Get on the colour on the flags  ·  {slap} shoves people off"
+	return "Get on the colour on the flags  ·  {slap} bumps people"
 
 
 func extra_results() -> Array:
@@ -706,6 +770,67 @@ func _lab_call_tick() -> void:
 	elif _clock > 30.0:
 		lab_m["FAIL"] = "timeout"
 		lab_report()
+
+
+## pp_shove: the host bumps a standing bot. Trial "mid" in the middle of the deck, trial "edge" on the edge
+## board, outwards. Measures how far the bot goes, whether it was knocked down, and whether it stays dry.
+func _lab_shove_tick(dt: float) -> void:
+	var host = game.players_by_peer.get(1)
+	var bot = game.players_by_peer.get(my_bots[0]) if not my_bots.is_empty() else null
+	if host == null or bot == null:
+		return
+	var k := int(lab_m.get("_trial", 0))
+	var half := grid * T * 0.5
+	var bx: float = 0.0 if k == 0 else half - 0.6
+	var t0 := float(lab_m.get("_t", 0.0)) + dt
+	lab_m["_t"] = t0
+	var b := 0
+	if t0 < dt * 1.5:
+		respawn(bot, Vector3(bx, 1.0, 0.5))
+		respawn(host, Vector3(bx - 1.0, 1.0, 0.5))
+	elif t0 < 0.8:
+		lab_m["_start"] = bot.global_position
+	elif t0 < 0.85:
+		b = 4   # one slap press
+	else:
+		var st: Vector3 = lab_m["_start"]
+		var d := Vector2(bot.global_position.x - st.x, bot.global_position.z - st.z).length()
+		var key := "mid" if k == 0 else "edge"
+		lab_m[key + "_dist"] = d
+		lab_m[key + "_peak"] = maxf(float(lab_m.get(key + "_peak", 0.0)), d)
+		lab_m[key + "_rise"] = maxf(float(lab_m.get(key + "_rise", 0.0)), bot.global_position.y - st.y)
+		if bot.knocked > 0.0 or (int(bot.net_flags) & 2):
+			lab_m[key + "_knocked"] = true
+		lab_m[key + "_hit"] = last_shove.has(bot.peer_id)
+		lab_m[key + "_out"] = out.has(bot.peer_id)
+		lab_m[key + "_x"] = bot.global_position.x
+		if t0 > 3.0:
+			lab_m["_trial"] = k + 1
+			lab_m["_t"] = 0.0
+			last_shove.clear()
+			if k == 1:
+				_lab_shove_verdict()
+	_lab_inp = {"m": Vector2.ZERO, "b": b, "a": Vector3.RIGHT}
+
+
+func _lab_shove_verdict() -> void:
+	for key in ["mid", "edge"]:
+		if not lab_m.get(key + "_hit", false):
+			lab_m["FAIL"] = "%s: the slap didn't reach the bot" % key
+		elif lab_m.get(key + "_knocked", false):
+			lab_m["FAIL"] = "%s: a bump knocked the bot down" % key
+		elif lab_m.get(key + "_out", false):
+			lab_m["FAIL"] = "%s: a bump alone put the bot in the pool" % key
+	if lab_m.has("FAIL"):
+		pass
+	elif float(lab_m.mid_dist) < 0.8 or float(lab_m.mid_peak) > 1.6:
+		lab_m["FAIL"] = "mid: the bump moved the bot %.2f m (want about 1-1.5)" % float(lab_m.mid_peak)
+	elif float(lab_m.edge_x) > grid * T * 0.5 - 0.2:
+		lab_m["FAIL"] = "edge: the bump pushed the bot over the deck edge (x %.2f)" % float(lab_m.edge_x)
+	elif float(lab_m.mid_rise) > 0.5:
+		lab_m["FAIL"] = "the bump threw the bot up %.2f m" % float(lab_m.mid_rise)
+	lab_m["grid"] = grid
+	lab_report()
 
 
 func is_over() -> bool:
