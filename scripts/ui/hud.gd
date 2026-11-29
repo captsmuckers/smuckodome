@@ -4,6 +4,10 @@ const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
 const SettingsScript = preload("res://scripts/ui/settings.gd")
 const VoicePlayers = preload("res://scripts/ui/voice_players.gd")
+const BugReport = preload("res://scripts/ui/bug_report.gd")
+var _report: Control = null   # the bug report window while it's open (scripts/ui/bug_report.gd)
+var _bug_toast: Label = null
+var _bug_toast_t := 0.0
 ## Fired when the player switches between keyboard/mouse and a controller (menus re-word their hints).
 signal device_changed
 
@@ -125,6 +129,12 @@ func _ready() -> void:
 		get_tree().create_timer(1.5).timeout.connect(_open_picker)
 	if OS.get_cmdline_user_args().has("--open-pause"):   # screenshots
 		_set_paused.call_deferred(true)
+	if OS.get_cmdline_user_args().has("--open-bug-report"):   # screenshots
+		get_tree().create_timer(1.5).timeout.connect(func():
+			open_bug_report()
+			if _report != null:
+				_report._text.text = "I got wedged between the slot machines after a throw and couldn't jump out."
+				_report._on_text())
 
 
 func set_prompt(text: String) -> void:
@@ -204,6 +214,7 @@ func _build_pause() -> void:
 		b.pressed.connect(sp[2])
 		b.pressed.connect(func(): Audio.ui("click"))
 		v.add_child(b)
+	_add_bug_buttons(v)   # Unstuck + Report a bug (scripts/bugs.gd)
 	v.add_child(VoicePlayers.new())   # per-player voice mute
 
 
@@ -221,7 +232,7 @@ func _set_paused(on: bool) -> void:
 
 ## True while a menu is open: the game sends no movement then.
 func blocking() -> bool:
-	return (has_node("ChatBox") and $ChatBox.typing) or _pause.visible or _settings != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible) or (_vote != null and _vote.visible)
+	return (has_node("ChatBox") and $ChatBox.typing) or _pause.visible or _settings != null or _report != null or (_intro.visible and _intro_manual) or (_picker != null and _picker.visible) or (_vote != null and _vote.visible)
 
 
 func close_vote() -> void:
@@ -617,6 +628,10 @@ func _process(dt: float) -> void:
 		want = Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want:
 		Input.mouse_mode = want
+	if _bug_toast_t > 0.0:
+		_bug_toast_t -= dt
+		_bug_toast.modulate.a = clampf(_bug_toast_t, 0.0, 1.0)
+		_bug_toast.visible = _bug_toast_t > 0.0
 	if _ann_t > 0:
 		_ann_t -= dt
 		_ann.modulate.a = clampf(_ann_t, 0.0, 1.0)
@@ -658,6 +673,66 @@ func _unhandled_input(e: InputEvent) -> void:
 		_intro_manual = false
 		get_viewport().set_input_as_handled()
 		return
-	if e.is_action_pressed("menu") and _settings == null:
+	if e.is_action_pressed("bug_report") and _report == null and _settings == null:
+		open_bug_report()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("menu") and _settings == null and _report == null:
 		_set_paused(not _pause.visible)
 		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ bug report + unstuck (scripts/bugs.gd)
+
+## Pause menu: "Unstuck" and "Report a bug", just above Leave lobby.
+func _add_bug_buttons(v: Control) -> void:
+	var leave = v.find_child("Leavelobby", false, false)
+	for sp in [["Unstuck", UI.ORANGE, "Unstuck", func():
+			_set_paused(false)
+			var b = _bugs()
+			if b != null:
+				b.request_unstuck()],
+		["Report a bug", UI.PAPER, "Reportabug", func():
+			_set_paused(false)
+			open_bug_report()]]:
+		var b := Button.new()
+		b.text = sp[0]
+		b.name = sp[2]
+		b.custom_minimum_size = Vector2(0, 46)
+		UI.paint(b, sp[1], UI.INK if sp[1] == UI.PAPER else Color.WHITE, 19)
+		b.pressed.connect(sp[3])
+		b.pressed.connect(func(): Audio.ui("click"))
+		v.add_child(b)
+		if leave != null:
+			v.move_child(b, leave.get_index())
+	var rb = v.find_child("Reportabug", false, false)
+	if rb != null:
+		rb.tooltip_text = "Tell us what went wrong (%s)" % key_of("bug_report")
+
+
+func _bugs():
+	return get_node_or_null("/root/Main/Game/Bugs")
+
+
+## Opens the report window. Right after an unstuck it's the "add a note" to that report.
+func open_bug_report() -> void:
+	var b = _bugs()
+	if b == null or _report != null:
+		return
+	if _pause.visible:
+		_set_paused(false)
+	_report = BugReport.open(self, b, b.pending_follow_up())
+	_report.closed.connect(func(): _report = null)
+
+
+## A small note at the bottom ("Thanks! Report #3 sent.", "Unstuck! ... Add a note?").
+func bug_toast(text: String, offer_note: bool) -> void:
+	if _bug_toast == null:
+		_bug_toast = _label(22, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
+		_bug_toast.offset_bottom = -96
+		_bug_toast.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+	_bug_toast.text = text + ("  (%s: add a note)" % key_of("bug_report") if offer_note else "")
+	_bug_toast.visible = true
+	_bug_toast.modulate.a = 1.0
+	_bug_toast_t = 8.0 if offer_note else 4.0
+	Audio.ui("announce", 0.7)

@@ -10,8 +10,13 @@ const Chips = preload("res://scripts/lobby/casino/chips.gd")
 
 var casino          # the Casino part
 var id := ""        # table id (bets)
-var steps: Array = [25]   # legal bet sizes
+var steps: Array = [25]   # legal bet sizes ([] = any whole number from bet_min to bet_max: a keypad table)
+var bet_min := 1
+var bet_max := 100
 var limit := 1000   # most one player can have on this table at once
+var btn             # the casino's machine buttons (casino/buttons.gd), set before build()
+const Buttons = preload("res://scripts/lobby/casino/buttons.gd")
+const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
 
 
 ## Server: is this table taking bets right now?
@@ -40,6 +45,22 @@ func on_bet(_pid: int, _kind: String, _amount: int) -> void:
 ##    "keys": what the buttons do right now ({use} {grab} placeholders), "hot": true = a status worth shouting}
 func panel(_p) -> Dictionary:
 	return {}
+
+
+## Server: one of this table's machine buttons was pressed (buttons.gd checked range, sight, rate and
+## button_enabled first). bid is the table's own button id.
+func on_button(_pid: int, _bid: String) -> void:
+	pass
+
+
+## Server: may this player press this button now? (A refused press changes nothing.)
+func button_enabled(_pid: int, _bid: String) -> bool:
+	return true
+
+
+## Client: draw this button lit (it's legal for me now)?
+func button_lit(_bid: String) -> bool:
+	return true
 
 
 ## Client: chips of mine riding on this table (from the casino's state for me).

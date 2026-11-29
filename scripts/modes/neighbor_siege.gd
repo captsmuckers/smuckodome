@@ -2516,3 +2516,12 @@ func _ui_tick() -> void:
 	else:
 		_phase_lbl.text = "SIEGE  ·  knock their tower down"
 		_phase_box.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 1, 1, 0.25), 2, 12, 12, 2))
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own yard (spawn_point). The gunner is pinned to the catapult post, so there's nothing to unstick.
+func unstuck_allowed(p) -> String:
+	for c in cats:
+		if c is Dictionary and int(c.get("gunner", 0)) == p.peer_id:
+			return "You're on the catapult: press Use to get off first."
+	return ""

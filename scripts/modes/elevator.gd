@@ -1348,3 +1348,29 @@ func schedule_s() -> float:
 
 func floor_time(k: int) -> float:
 	return 9.0 - 0.4 * k
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## A rider: the intact tile nearest the middle of the platform (it tilts, so through platform_xf).
+## Out already: the balcony.
+func unstuck_point(p) -> Vector3:
+	if p.eliminated or not alive.has(p.peer_id):
+		return _balcony_spot()
+	var best := -1
+	var bd := 1e9
+	for i in tiles.size():
+		if tile_state[i] == 0 and _tile_local(i).length() < bd:
+			bd = _tile_local(i).length()
+			best = i
+	return platform_xf * _tile_local(best) + Vector3.UP * 1.2 if best >= 0 else _balcony_spot()
+
+
+func unstuck_allowed(p) -> String:
+	if freefall_t > 0.0 and alive.has(p.peer_id):
+		return "Hang on: the elevator is in free fall!"
+	return ""
+
+
+func unstuck(p, at: Vector3) -> void:
+	p.gravity_scale = 1.0
+	respawn(p, at)

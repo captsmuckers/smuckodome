@@ -3819,3 +3819,19 @@ func _update_event_cl() -> void:
 				var f: float = (k + 1) / 10.0
 				mi.global_position = c + dir * JET_LEN * f + Vector3.UP * (0.3 + sin(f * PI) * 1.2)
 				mi.scale = Vector3.ONE * (0.7 + f)
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your court half (round_spawn); an animal in the pen: the pen's middle, like falling. Not mid ring-out.
+func unstuck_point(p) -> Vector3:
+	var st: Dictionary = _ensure(p.peer_id)
+	if int(st["form"]) != 0 and bool(st["in_pen"]):
+		return PEN + Vector3(side(p.team) * 2.0, PEN_Y + 1.5, 0)
+	return super(p)
+
+
+func unstuck_allowed(p) -> String:
+	var st: Dictionary = _ensure(p.peer_id)
+	if bool(st["in_pen"]) and float(st.get("out_t", 0.0)) > 0.0:
+		return "You're being rung out of the pen!"
+	return ""

@@ -1782,3 +1782,11 @@ func _lab_hijinks(dt: float) -> void:
 
 var _lab_peek_seen := -2
 
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Beside your own chair (spawn_point). Seated: you can't be stuck, and moving would break the seat.
+func unstuck_allowed(p) -> String:
+	if p.vehicle != null:
+		return "You're in your chair: press Use to stand up first."
+	return ""

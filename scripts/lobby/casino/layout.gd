@@ -34,12 +34,17 @@ const LANDING_Y := 2.4
 const EXIT := Vector3(0, LANDING_Y, 11.2)
 const OUTSIDE := Vector3(9.6, 1.0, -15.6)   # where you come out in the yard (world space)
 
-# Slots: 8 machines on the west wall, facing east.
+# Slots: 4 machines on the west wall, facing east (the owner cut the bank from 8 to 4 on 2026-11-29).
 const SLOT_X := -14.0
 const SLOT_Z0 := -5.25
 const SLOT_GAP := 1.5
-const SLOT_N := 8
-const STOOL_DX := 1.25          # stool in front of the machine
+const SLOT_N := 4
+const SLOT_MID := SLOT_Z0 + SLOT_GAP * (SLOT_N - 1) * 0.5   # the middle of the row (the sign and the jackpot)
+const STOOL_DX := 1.25          # where you stand to play, in front of the machine
+## FREE: the west wall south of the slots, kept clear for new tables (poker...): x -15..-11, z 0..6.6
+## (the Big Spin's stand starts at z 7.6; Grandma's blackjack places reach x -9.7 at z 5..9.6).
+const FREE_LO := Vector2(-15.0, 0.0)
+const FREE_HI := Vector2(-11.0, 6.6)
 # Pachinko: 3 cabinets on the west wall north of the slots.
 const PACH_Z := [-10.2, -8.6, -7.0]
 # Prize cage: north wall, west part.
@@ -50,7 +55,7 @@ const CASHIER := Vector3(-5.1, 0, -11.5)
 const STAGE := Vector3(-1.0, 0, -10.6)
 const STAGE_SIZE := Vector3(6.0, 0.4, 2.6)
 const HIGH_ROLLERS := Vector3(5.0, 0, -11.75)
-# Human Peg Drop, north-east corner (board in a plane facing south).
+# The Peg Drop, north-east corner (board in a plane facing south).
 const PEG := Vector3(12.0, 0, -10.6)
 # Roulette: wheel on a round platform, the walk-on mat in front of it (south).
 const WHEEL := Vector3(0, 0, -4.6)
@@ -80,7 +85,7 @@ const PATRON_X := 10.5          # where you stand to use the counter
 const PIT := Vector3(6.0, 0, 6.6)
 const PIT_SIZE := Vector2(6.0, 3.0)
 # Blackjack, dealt by Grandma.
-const BJ := Vector3(-8.0, 0, 7.0)
+const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
 const BJ_R := 1.5
 const RICK := Vector3(-3.2, 0, 9.2)
 
@@ -282,7 +287,7 @@ static func _room(m: Node3D) -> void:
 			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
-		for lp in [Vector3(-12.5, 0, 0), Vector3(-8, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
+		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
@@ -377,8 +382,8 @@ static func _slots(m: Node3D) -> void:
 	for i in SLOT_N:   # (the machines themselves are drawn by slots.gd: reels, lever and lights move)
 		Build.collider(m, Vector3(0.8, 2.1, 1.05), slot_pos(i) + Vector3(0, 1.05, 0))
 	# Jackpot counter above the row
-	Build.box(m, Vector3(0.15, 0.7, 6.0), c + Vector3(-HALF.x + 0.08, 2.75, 0), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
-	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, 0), 48, Color(1, 0.4, 0.3), 90.0)
+	Build.box(m, Vector3(0.15, 0.7, SLOT_GAP * SLOT_N - 0.3), c + Vector3(-HALF.x + 0.08, 2.75, SLOT_MID), Color(0.08, 0.05, 0.1), Vector3.ZERO, false)
+	neon(m, "ONE-ARMED BANDITS", c + Vector3(-HALF.x + 0.2, 2.95, SLOT_MID), 48, Color(1, 0.4, 0.3), 90.0)
 
 
 ## Placeholder slot machine, faces +X (the stool side), origin on the floor at the cabinet's centre.

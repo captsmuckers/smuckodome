@@ -129,7 +129,7 @@ func _blocked() -> bool:
 
 func _input(e: InputEvent) -> void:
 	# Spectators don't vote: the vote menu would look like it works and do nothing.
-	if Net.spectating and e.is_action_pressed("vote") and game != null and game.mode_id == "lobby" and game.hud != null:
+	if Net.spectating and e.is_action_pressed("vote") and game != null and game.mode_id == "lobby" and game.hud != null and not game.hud.blocking():
 		game.hud.announce("Spectators can't vote: the players pick the next game")
 		get_viewport().set_input_as_handled()
 

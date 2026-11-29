@@ -1,7 +1,6 @@
 extends "res://scripts/lobby/casino/table.gd"
 ## PEGGY'S PACHINKO (casino.md 3.6): 3 tall upright cabinets at the north end of the slot row, played
-## with real little steel balls (playtest 2026-11-28: "should use a ball not a player"; the Human Peg
-## Drop, pegdrop.gd, is the one where YOU are the ball).
+## with real little steel balls (the Peg Drop, pegdrop.gd, drops a big bowling ball the same way).
 ## Step up to a cabinet ({use}): you stand at it and the camera frames the glass. Hold {grab} = auto-fire
 ## a ball every 0.5 s (1 chip each): it shoots up the rail on the left, over the top, and rattles down
 ## through the brass pins. {choose} (stick up / down) turns the launch knob (how far over the top the ball

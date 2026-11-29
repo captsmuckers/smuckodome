@@ -4,12 +4,13 @@ extends "res://scripts/lobby/casino/table.gd"
 ## currency). Cashing out is worse than buying (a round trip loses half) and only touches chips above the
 ## free daily top-up (CASHOUT_FLOOR), so the free stack can never print Smuckbucks. Bots can't use it.
 ##
-## Walk up: the prompt shows your Smuckbucks and chips. {use} steps up to the window (a casino seat, like a
-## slot stool, so {grab} and {slap} belong to the window). The picker is the menu board on the counter:
-## {grab} moves the highlight through BUY and CASH OUT amounts, {slap} asks "sure?", {slap} again within
-## CONFIRM_TIME does it. {use} steps away. All of it is read on the server: it checks the amount, the
-## range, the balance, the floor and the day's cap, then Wallet.buy_chips / cash_out_chips change both
-## balances in one step, and the wallet is saved and re-signed.
+## Walk up to the counter and use its machine buttons (casino/buttons.gd; no step-up, no picker): BUY $10 /
+## $25 / $50 / $100 and CASH OUT $5 / $10 / $25 / $50 pick an amount (your pick shows on the counter's LED),
+## CONFIRM does it. Amounts you can't afford (or are over today's limit) aren't lit. Several people can use the
+## counter at once (each pick is per player). Results and refusals flash on the LED ("+250 CHIPS", "DAILY
+## LIMIT"), and "+250 chips" rises out of the window; nothing is written on your screen. All of it is read on
+## the server: it checks the amount, the range, the balance, the floor and the day's cap, then
+## Wallet.buy_chips / cash_out_chips change both balances in one step, and the wallet is saved and re-signed.
 
 # ------------------------------------------------------------------ the tunables
 const RATE := 10                       # buying: chips per Smuckbuck
@@ -19,22 +20,20 @@ const CASHOUT_RATE := 20               # cashing out: chips per Smuckbuck
 const CASHOUT_DAILY_CAP := 100         # cashing out: Smuckbucks per player per server day
 const CASHOUT_FLOOR := 1000            # cashing out: only chips above this (the free daily top-up) can go
 const CASHOUT_AMOUNTS := [5, 10, 25, 50]   # cashing out: Smuckbucks per exchange
-const CONFIRM_TIME := 4.0              # seconds the "sure?" stays up
 const BUY_GAP := 0.3                   # seconds between two exchanges, at least (also guards the RPC)
 # ------------------------------------------------------------------
 
 const Wallet = preload("res://scripts/wallet.gd")
 
-var win := {"pid": 0, "sel": 0, "arm": 0.0}   # server: who's at the window and what's highlighted
+var sel := {}          # server: pid -> the amount they picked (an index into options())
 var st := {"bought": 0, "coins": 0, "chips": 0, "cashed": 0, "cashed_coins": 0, "cashed_chips": 0, "refused": {}}
 var _last := {}        # pid -> game time of their last exchange
 var _logged := {}
 var _clock := 0.0
-var _sent_arm := false
+var kp                 # the counter's LED (a keypad widget used for its display only)
 
 # client
-var _boards: Array = []   # [BUY column, CASH OUT column] on the counter front
-var _shown := {"sel": -1, "arm": false, "busy": false}
+var my_sel := -1          # my pick (mirrored from the server)
 
 
 func _init() -> void:
@@ -56,14 +55,38 @@ static func spot() -> Vector3:
 	return L.at(L.CASHIER + Vector3(0, 0, 1.15))
 
 
-## Standing at the window (the walk-up zone in front of the counter).
+## Standing at the counter (the walk-up zone in front of its buttons).
 static func at_window(pos: Vector3) -> bool:
 	var d := pos - spot()
-	return absf(d.x) < 0.9 and d.z > -0.55 and d.z < 0.8 and d.y < 2.0
+	return absf(d.x) < 0.9 and d.z > -0.2 and d.z < 0.8 and d.y < 2.0
 
 
-static func window_xf() -> Transform3D:
-	return Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP), spot() + Vector3(0, 1.0, 0))
+## The counter's button panel: a slanted desk on the front of the counter, facing the room (+Z).
+const PANEL_W := 1.8
+const PANEL_D := 0.36
+const TILT := 30.0
+
+
+static func panel_c() -> Vector3:
+	return L.at(L.CASHIER + Vector3(0, 1.04, 0.74))
+
+
+static func desk_n() -> Vector3:
+	return Vector3(0, cos(deg_to_rad(TILT)), sin(deg_to_rad(TILT)))
+
+
+static func desk_d() -> Vector3:   # along the desk, toward the player
+	return Vector3(0, -sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)))
+
+
+## A point on the panel: u toward the player, x across (facing the counter, +X is your right).
+static func on_desk(u: float, x: float) -> Vector3:
+	return panel_c() + desk_d() * u + Vector3(x, 0, 0)
+
+
+## Button ids: "buy10" .. "buy100", "out5" .. "out50", "confirm".
+static func bid_of(o: Array) -> String:
+	return "%s%d" % [o[0], int(o[1])]
 
 
 static func chips_for(kind: String, coins: int) -> int:
@@ -95,6 +118,8 @@ func build() -> void:
 	var c := L.at(L.CASHIER)
 	# The booth: a counter, two posts and a header against the wall, a lit window with brass bars.
 	Build.collider(self, Vector3(1.9, 2.6, 1.0), c + Vector3(0, 1.3, 0))
+	Build.collider(self, Vector3(1.9, 0.9, 0.42), c + Vector3(0, 0.45, 0.72))   # (under the button panel)
+	_panel()
 	Build.box(self, Vector3(1.9, 1.05, 1.0), c + Vector3(0, 0.525, 0), L.PANEL, Vector3.ZERO, false)
 	Build.box(self, Vector3(2.0, 0.06, 1.1), c + Vector3(0, 1.08, 0.03), L.COUNTER, Vector3.ZERO, false)
 	Build.box(self, Vector3(1.96, 0.05, 0.06), c + Vector3(0, 1.0, 0.56), L.BRASS, Vector3.ZERO, false)
@@ -114,72 +139,86 @@ func build() -> void:
 		var r := Build.label(self, "BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)" % [RATE, DAILY_CAP, CASHOUT_RATE, Chips.fmt(CASHOUT_FLOOR), CASHOUT_DAILY_CAP], c + Vector3(0, 2.92, 0.05), 20, Color(1, 0.95, 0.7), false)
 		r.pixel_size = 0.0045
 		r.outline_size = 6
-		# The picker: the menu board on the counter front (the highlight follows whoever is at the window).
-		for k in 2:
-			var b := Build.label(self, "", c + Vector3(-0.45 + k * 0.9, 0.55, 0.52), 24, Color(1, 0.95, 0.75), false)
-			b.pixel_size = 0.0036
-			b.outline_size = 6
-			b.double_sided = false
-			_boards.append(b)
-		_draw_board(-1, false)
-	key_hint("{use} at the CASHIER: buy chips, or cash out winnings", L.at(L.CASHIER + Vector3(0, 3.35, 0.6)), 6.0)
+	key_hint("CASHIER: aim at a button, {use} to press it", L.at(L.CASHIER + Vector3(0, 3.35, 0.6)), 6.0)
+
+
+## The buttons: BUY amounts on the far row, CASH OUT on the near row, the LED and a big CONFIRM on the right.
+const COL_X := [-0.58, -0.38, -0.18, 0.02]
+
+
+func _panel() -> void:
+	var n := desk_n()
+	var d := desk_d()
+	var across := Vector3(1, 0, 0)
+	for k in AMOUNTS.size():
+		var a: int = AMOUNTS[k]
+		btn.add(self, "buy%d" % a, self, Buttons.face(on_desk(-0.075, COL_X[k]), n, -d), {"glyph": "$%d" % a,
+			"label": "BUY %s CHIPS ($%d)" % [Chips.fmt(chips_for("buy", a)), a], "color": Color(0.4, 0.88, 0.4), "size": Vector3(0.175, 0.045, 0.12), "glyph_h": 0.05})
+	for k in CASHOUT_AMOUNTS.size():
+		var a: int = CASHOUT_AMOUNTS[k]
+		btn.add(self, "out%d" % a, self, Buttons.face(on_desk(0.075, COL_X[k]), n, -d), {"glyph": "$%d" % a,
+			"label": "CASH OUT %s CHIPS ($%d)" % [Chips.fmt(chips_for("out", a)), a], "color": Color(0.35, 0.65, 1.0), "size": Vector3(0.175, 0.045, 0.12), "glyph_h": 0.05})
+	btn.add(self, "confirm", self, Buttons.face(on_desk(0.0, 0.68), n, -d), {"glyph": "OK", "label": "CONFIRM BUTTON",
+		"color": Color(1.0, 0.75, 0.15), "size": Vector3(0.26, 0.06, 0.26), "glyph_h": 0.09})
+	kp = Keypad.new(btn, self, "led.", 0, 0, 0)
+	kp.build_led(self, on_desk(0.0, 0.32) + n * 0.001, -d, n, 0.38, 0.26)
+	if Net.dedicated:
+		return
+	kp.lim.text = ""
+	_draw_led()
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(PANEL_W, 0.05, PANEL_D)
+	top.mesh = bm
+	top.material_override = Build.mat(L.PANEL.lightened(0.1))
+	top.transform = Buttons.face(panel_c() - n * 0.025, n, -d)
+	add_child(top)
+	Build.box(self, Vector3(PANEL_W - 0.04, 0.88, 0.36), panel_c() + Vector3(0, -0.6, -0.02), L.PANEL.darkened(0.1), Vector3.ZERO, false)
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	for row in [["BUY", -0.075, Color(0.6, 1, 0.6)], ["CASH\nOUT", 0.075, Color(0.6, 0.85, 1)]]:
+		var l := Label3D.new()
+		l.text = row[0]
+		l.font_size = 40
+		l.pixel_size = 0.03 / 40.0
+		l.modulate = row[2]
+		l.outline_size = 6
+		l.outline_modulate = Color(0.08, 0.05, 0.03)
+		l.double_sided = false
+		l.transform = Buttons.face(on_desk(float(row[1]), -0.78) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+		add_child(l)
 
 
 # ------------------------------------------------------------------ server
 
 func tick(dt: float) -> void:
 	_clock += dt
-	win.arm = maxf(0.0, float(win.arm) - dt)
-	var who = casino.seated_in(id, 0)
-	if who == null:
-		if int(win.pid) != 0:
-			_reset()
-		for p in inside_players():
-			var pid: int = p.peer_id
-			if not (pressed(pid) & 8) or p.grab_target != null or not casino.seat_of(p).is_empty() or not at_window(p.global_position):
-				continue
-			if Net.is_bot(pid) or not Net._wallets.has(pid):
-				_refuse(pid, "bot", "", 0)
-				note(pid, "The cashier only deals with real wallets (bots and watchers can't)", false)
-				continue
-			if casino.sit(p, id, 0, window_xf()):
-				win = {"pid": pid, "sel": 0, "arm": 0.0}
-				_menu()
-			break
-		return
-	var pid: int = who.peer_id
-	var pr := pressed(pid)
+	for pid in sel.keys():   # walked away: the pick is forgotten
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p) or p.global_position.distance_to(panel_c()) > Buttons.REACH + 0.6:
+			sel.erase(pid)
+			to_peer(pid, "_c_sel", [-1])
+
+
+func on_button(pid: int, bid: String) -> void:
 	var opts := options()
-	if pr & 2:
-		win.sel = (int(win.sel) + 1) % opts.size()
-		win.arm = 0.0
-		_menu()
-	elif pr & 4:
-		if float(win.arm) > 0.0:
-			win.arm = 0.0
-			var o: Array = opts[int(win.sel)]
-			exchange(pid, str(o[0]), int(o[1]))
-		else:
-			win.arm = CONFIRM_TIME
-			sfx("click", spot() + Vector3(0, 1.2, -0.4), 0.6, 1.2)
-		_menu()
-	elif float(win.arm) <= 0.0 and _sent_arm:
-		_menu()   # the "sure?" timed out
+	if bid == "confirm":
+		if not sel.has(pid):
+			kp.flash(pid, "PICK AN AMOUNT", Color(1, 0.85, 0.3))
+			return
+		var o: Array = opts[int(sel[pid])]
+		var err := exchange(pid, str(o[0]), int(o[1]))
+		if err == "":
+			sel.erase(pid)
+			to_peer(pid, "_c_sel", [-1])
+		return
+	for k in opts.size():
+		if bid_of(opts[k]) == bid:
+			sel[pid] = k
+			to_peer(pid, "_c_sel", [k])
 
 
-func _reset() -> void:
-	win = {"pid": 0, "sel": 0, "arm": 0.0}
-	_menu()
-
-
-func on_stand(_pid: int, _idx: int) -> void:
-	_reset()
-
-
-func _menu() -> void:
-	var busy := int(win.pid) != 0
-	_sent_arm = float(win.arm) > 0.0
-	bcast("_c_menu", [int(win.sel) if busy else -1, float(win.arm) > 0.0])
+func button_enabled(pid: int, bid: String) -> bool:
+	return bid != "confirm" or sel.has(pid)
 
 
 func try_buy(pid: int, coins: int) -> String:
@@ -212,27 +251,29 @@ func exchange(pid: int, kind: String, coins: int) -> String:
 				st.chips += n
 				Net.log_line("cashier: %s bought %d chips for %d Smuckbucks (%d/%d today)" % [mode.pname_of(pid), n, coins, int(w.chips_bought), DAILY_CAP])
 				bcast("_c_pop", ["+%s chips" % Chips.fmt(n), Color(1.0, 0.85, 0.3)])
-				note(pid, "+%s chips  (-%d Smuckbucks)" % [Chips.fmt(n), coins], true)
+				kp.flash(pid, "+%s CHIPS" % Chips.fmt(n), Color(0.5, 1.0, 0.45), 3.0)
 			else:
 				st.cashed += 1
 				st.cashed_coins += coins
 				st.cashed_chips += n
 				Net.log_line("cashier: %s cashed %d chips out for %d Smuckbucks (%d/%d today)" % [mode.pname_of(pid), n, coins, int(w.chips_cashed), CASHOUT_DAILY_CAP])
 				bcast("_c_pop", ["+%d Smuckbucks" % coins, Color(0.5, 1.0, 0.55)])
-				note(pid, "+%d Smuckbucks  (-%s chips)" % [coins, Chips.fmt(n)], true)
+				kp.flash(pid, "+$%d" % coins, Color(0.5, 1.0, 0.45), 3.0)
 			sfx("cash", spot() + Vector3(0, 1.3, -0.4), 1.0, 1.1)
 			sfx("clink", spot() + Vector3(0, 1.1, -0.2), 0.8, 1.0)
 			return ""
 	_refuse(pid, err, kind, coins)
-	# (refusals you can hit from the window get a word; junk from a client stays silent)
+	# (refusals you can hit from the counter flash on its LED; junk from a client stays silent)
 	if err == "coins":
-		note(pid, "Not enough Smuckbucks for that one", false)
+		kp.flash(pid, "NOT ENOUGH $")
 	elif err == "chips":
-		note(pid, "Only chips above %s can be cashed out (you can cash %s)" % [Chips.fmt(CASHOUT_FLOOR), Chips.fmt(cashable(casino.chips_of(pid)))], false)
+		kp.flash(pid, "ONLY ABOVE %s" % Chips.fmt(CASHOUT_FLOOR))
 	elif err == "cap":
 		var w2: Dictionary = casino.wallet(pid)
 		var left := left_today(w2, day) if kind == "buy" else cashout_left_today(w2, day)
-		note(pid, "Daily limit: %d more Smuckbucks %s today (resets at 6 AM)" % [left, "in" if kind == "buy" else "out"], false)
+		kp.flash(pid, "DAILY LIMIT: $%d LEFT" % left)
+	elif err == "wallet":
+		kp.flash(pid, "REAL WALLETS ONLY")
 	return err
 
 
@@ -244,7 +285,7 @@ func _check(pid: int, kind: String, coins: int) -> String:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
 		return "wallet"
-	if casino.seat_of(p) != [id, 0] and not at_window(p.global_position):
+	if p.global_position.distance_to(panel_c()) > Buttons.REACH + 0.3:
 		return "range"
 	if _last.has(pid) and _clock - float(_last[pid]) < BUY_GAP:
 		return "rate"
@@ -281,34 +322,47 @@ func my_state(p) -> Dictionary:
 	return {"cash_left": left_today(w, day), "cash_out_left": cashout_left_today(w, day)}
 
 
-func on_join(pid: int) -> void:
-	to_peer(pid, "_c_menu", [int(win.sel) if int(win.pid) != 0 else -1, float(win.arm) > 0.0])
+func on_join(_pid: int) -> void:
+	pass
 
 
 # ------------------------------------------------------------------ client
 
 @rpc("authority", "call_remote", "reliable")
-func _c_menu(sel: int, arm: bool) -> void:
-	_shown = {"sel": sel, "arm": arm, "busy": sel >= 0}
-	_draw_board(sel, arm)
+func _c_sel(k: int) -> void:
+	my_sel = k
+	_draw_led()
 
 
-func _draw_board(sel: int, arm: bool) -> void:
-	if _boards.size() < 2:
+## The LED: my pick ("BUY $25 / 250 CHIPS"), or "PICK AN AMOUNT".
+func _draw_led() -> void:
+	if kp == null or kp.led == null:
 		return
 	var opts := options()
-	var cols: Array = [["BUY CHIPS"], ["CASH OUT"]]   # ($ = Smuckbucks, as on the HUD)
-	for i in opts.size():
-		var o: Array = opts[i]
-		var n := int(o[1])
-		var row := ("$%d -> %s chips" % [n, Chips.fmt(chips_for("buy", n))]) if o[0] == "buy" else ("%s chips -> $%d" % [Chips.fmt(chips_for("out", n)), n])
-		if i == sel:
-			row = ("SURE? " if arm else "> ") + row + ("" if arm else " <")
-		cols[0 if o[0] == "buy" else 1].append(row)
-	for k in 2:
-		var l: Label3D = _boards[k]
-		l.text = "\n".join(PackedStringArray(cols[k]))
-		l.modulate = Color(1, 1, 1) if sel >= 0 else Color(0.8, 0.75, 0.65)
+	if my_sel < 0 or my_sel >= opts.size():
+		kp.status = "PICK AN AMOUNT"
+		kp.status_col = Color(0.75, 0.75, 0.6)
+	else:
+		var o: Array = opts[my_sel]
+		var n := chips_for(str(o[0]), int(o[1]))
+		kp.status = ("BUY $%d\n+%s CHIPS" % [int(o[1]), Chips.fmt(n)]) if o[0] == "buy" else ("CASH OUT $%d\n-%s CHIPS" % [int(o[1]), Chips.fmt(n)])
+		kp.status_col = Color(0.5, 1.0, 0.5) if o[0] == "buy" else Color(0.55, 0.8, 1.0)
+	kp.redraw(btn._my_chips())
+
+
+## Client: lit = I could do it now (enough Smuckbucks / chips above the floor, inside today's limits).
+func button_lit(bid: String) -> bool:
+	if bid == "confirm":
+		return my_sel >= 0
+	var have := int(Net.my_wallet.get("coins", 0))
+	var chips := maxi(0, int(casino.me.get("chips", 0)))
+	for o in options():
+		if bid_of(o) == bid:
+			var c := int(o[1])
+			if o[0] == "buy":
+				return c <= have and c <= int(casino.me.get("cash_left", DAILY_CAP))
+			return chips_for("out", c) <= cashable(chips) and c <= int(casino.me.get("cash_out_left", CASHOUT_DAILY_CAP))
+	return true
 
 
 ## Everyone: "+500 chips" (or "+25 Smuckbucks") rises out of the window and fades.
@@ -328,69 +382,19 @@ func _c_pop(text: String, col: Color) -> void:
 	AudioS.at("jingle", spot() + Vector3(0, 1.2, 0), 0.6, 1.3)
 
 
-## The camera: at the window it frames the booth, the rates sign and the menu board on the counter front.
+## The camera: after your first press at the counter, it's at your eyes in front of it (the buttons, the LED,
+## the window and the rates sign; you aim at the buttons). Walking away gives the orbit camera back.
 func focus_xf(_p):
-	var s: Array = casino.me.get("seat", [])
-	if s.is_empty() or str(s[0]) != id:
+	if not btn.engaged(id):
 		return null
 	var c := L.at(L.CASHIER)
-	return Transform3D(Basis(), c + Vector3(0.9, 1.9, 3.0)).looking_at(c + Vector3(0, 1.25, 0.4), Vector3.UP)
+	return {"xf": Transform3D(Basis(), c + Vector3(0.15, 1.95, 2.05)).looking_at(c + Vector3(0, 1.2, 0.6), Vector3.UP), "key": "counter"}
 
 
-func seat_prompt(_p) -> String:
-	var opts := options()
-	var o: Array = opts[clampi(int(_shown.sel), 0, opts.size() - 1)]
-	var coins := int(o[1])
-	var have := int(Net.my_wallet.get("coins", 0))
-	var chips := maxi(0, int(casino.me.get("chips", 0)))
-	var head := "CASHIER   You: %d Smuckbucks, %s chips" % [have, Chips.fmt(chips)]
-	var act := ""
-	if o[0] == "buy":
-		var left := int(casino.me.get("cash_left", DAILY_CAP))
-		head += "   (buy %d more today)" % left
-		if coins > left:
-			act = "Over today's buying limit (%d left)" % left
-		elif coins > have:
-			act = "Not enough Smuckbucks for %d" % coins
-		elif _shown.arm:
-			act = "SURE? {slap} again: pay %d Smuckbucks for %s chips" % [coins, Chips.fmt(chips_for("buy", coins))]
-		else:
-			act = "{slap} buy %s chips for %d Smuckbucks" % [Chips.fmt(chips_for("buy", coins)), coins]
-	else:
-		var left := int(casino.me.get("cash_out_left", CASHOUT_DAILY_CAP))
-		var n := chips_for("out", coins)
-		head += "   (cashable now: %s chips, %d Smuckbucks left today)" % [Chips.fmt(cashable(chips)), left]
-		if coins > left:
-			act = "Over today's cash-out limit (%d left)" % left
-		elif n > cashable(chips):
-			act = "Only chips above %s cash out" % Chips.fmt(CASHOUT_FLOOR)
-		elif _shown.arm:
-			act = "SURE? {slap} again: trade %s chips for %d Smuckbucks" % [Chips.fmt(n), coins]
-		else:
-			act = "{slap} cash out %s chips for %d Smuckbucks" % [Chips.fmt(n), coins]
-	return "%s\n%s    {grab} change amount    {use} step away" % [head, act]
+## (No card, no prompt line: the counter's LED and its lit buttons say it all.)
+func panel(_p) -> Dictionary:
+	return {}
 
 
-func panel(p) -> Dictionary:
-	var s: Array = casino.me.get("seat", [])
-	var seated := not s.is_empty() and str(s[0]) == id
-	if not seated and (held_by(p) != null or not at_window(p.global_position)):
-		return {}
-	var card := {"title": "CASHIER", "how": "Smuckbucks to chips at 1:%d (%d a day); chips above %s cash back at %d:1 (%d a day)." % [RATE, DAILY_CAP, Chips.fmt(CASHOUT_FLOOR), CASHOUT_RATE, CASHOUT_DAILY_CAP],
-		"bet": "You: %d Smuckbucks, %s chips" % [int(Net.my_wallet.get("coins", 0)), Chips.fmt(maxi(0, int(casino.me.get("chips", 0))))]}
-	if seated:
-		var lines := seat_prompt(p).split("\n")
-		card.keys = lines[lines.size() - 1]
-	elif _shown.busy:
-		card.keys = "Someone's at the window"
-	else:
-		card.keys = "{use} step up to the window"
-	return card
-
-
-func prompt(p) -> String:
-	if not casino.me.get("seat", []).is_empty() or held_by(p) != null or not at_window(p.global_position):
-		return ""
-	if _shown.busy:
-		return "Someone's at the cashier window"
-	return "CASHIER: %d Smuckbucks, %s chips   {use} buy chips or cash out" % [int(Net.my_wallet.get("coins", 0)), Chips.fmt(maxi(0, int(casino.me.get("chips", 0))))]
+func prompt(_p) -> String:
+	return ""

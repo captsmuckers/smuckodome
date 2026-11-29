@@ -11,6 +11,7 @@ const CameraRig = preload("res://scripts/camera_rig.gd")
 const Lighting = preload("res://scripts/lighting.gd")
 const ChatScript = preload("res://scripts/chat.gd")
 const VoiceScript = preload("res://scripts/voice.gd")
+const BugsScript = preload("res://scripts/bugs.gd")
 const Spectator = preload("res://scripts/spectator.gd")
 var rig = null
 const KINDS := {
@@ -86,7 +87,7 @@ func _ready() -> void:
 			wa.set("game", self)
 			add_child(wa)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
-	for s in [["Chat", ChatScript], ["Voice", VoiceScript]]:
+	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
 		n.name = s[0]
 		n.game = self
