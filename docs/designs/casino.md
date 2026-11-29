@@ -264,8 +264,12 @@ and up) get a single casino-wide line, at most one every 10 s.
 ### 3.6 Pachinko ("PEGGY'S PACHINKO")
 - **The look:** 3 tall upright toy pinball-style cabinets (2.6 m, with a glass front, brass pegs, flashing tulip pockets and a little
   spinning windmill), at the end of the slot row.
-- **Play:** stand at a cabinet. Hold {grab} = auto-fire one ball every 0.5 s (each ball costs 1 chip). {choose} up/down turns the launch
-  knob (power). Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
+- **Play (as built, 2026-11-29, machine buttons; no stepping up, no stool):** each cabinet has a control deck under the glass:
+  a keypad for how many balls a FIRE loads (1 to 40, 1 chip a ball) with its LED, a big round **FIRE** (press: those balls
+  shoot one every 0.5 s; hold {use} on it and it keeps firing), the launch knob as **POWER - / POWER +** (5% a press; the
+  power, FEVER, TILT and the balls left in the tray on the second LED) and **NUDGE**. Your first press takes the cabinet
+  (everyone else's presses there are refused); walking away frees it and empties its tray. The camera stands at your eyes in
+  front of the glass. Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
   pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
 - **Physics without lag:** the balls are a **deterministic 2D circle simulation on the cabinet's board plane** (pins as circles,
   gravity along the leaning board, bounces), not Jolt bodies, and the same code runs on every peer. **As built (2026-11-28 playtest:
@@ -275,9 +279,9 @@ and up) get a single casino-wide line, at most one every 10 s.
   the ball land there. Chips are paid when the ball lands. No positions are synced. Seated, the camera frames the cabinet.
   `--lab=casino_pachinko` checks it (determinism, pockets reachable, pays on landing, client sim agrees, camera set and cleared).
 - **Comedy:**
-  - **Nudging:** {slap} the cabinet to shake every ball in it (impulse in the sim). 3 slaps within 10 s = **TILT**: the lights die,
-    10 s lockout, and a sad trombone.
-  - You can slap **someone else's** cabinet during their FEVER. It doesn't tilt them, but it does scatter their balls.
+  - **Nudging:** NUDGE shakes your cabinet. 3 nudges within 10 s = **TILT**: the lights die, 10 s lockout (no FIRE), and a
+    sad trombone.
+  - Nobody can touch someone else's cabinet (the owner's call, 2026-11-29: no messing with other people's bets).
 
 ### 3.7 The Peg Drop (a giant peg board you drop a bowling ball down, the room's spectacle)
 - **The look:** a 9 m peg board in the north-east corner, past the diorama wall height so it shows from the yard-side
@@ -549,8 +553,7 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby: none (machine buttons, above)
-  - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
+  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko: none (machine buttons, above)
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
   - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,

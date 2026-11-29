@@ -1087,15 +1087,14 @@ func _casino_spectacle() -> void:
 				m["peg_stuck"] = true
 				_report(false)
 		"pach":
-			if _sp.t < 0.05:
-				press(8)   # sit
-			elif _sp.t > 0.3 and _sp.t < 5.3:
-				press(2)   # hold to fire
+			if _sp.t < 0.02:
+				for b in ["c0.kC", "c0.k1", "c0.k0", "c0.fire"]:   # 10 balls
+					bp("pachinko", b)
 			elif _sp.t > 5.6 and _sp.t < 5.65 and not m.has("pach_seated"):
-				m["pach_seated"] = casino.seat_of(me) == ["pachinko", 0]
+				m["pach_seated"] = int(K.cabs[0].pid) == 1
 				m["pach_balls"] = K.st.balls
 				m["pach_chips_ok"] = casino.chips_of(1) == 1000 - K.st.balls + 5 * K.st.tulips + 15 * K.st.fever_catches
-				press(8)   # stand up
+				mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 			elif _sp.t > 6.0 and K.flying.is_empty():   # (the last balls land after you step away)
 				w.chips = 1000
 				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
@@ -1188,7 +1187,7 @@ func _casino_camera() -> void:
 				_cm_go("blackjack")
 		"blackjack", "pachinko", "cashier":
 			var at_pos: Vector3 = T.blackjack.seat_pos(1) if st == "blackjack" else (T.pachinko.spot(0) if st == "pachinko" else T.cashier.spot())
-			var buttons := st != "pachinko"   # (the machines with buttons: a press takes the camera, walking away gives it back)
+			var buttons := true   # (every machine has buttons: a press takes the camera, walking away gives it back)
 			if tt < 0.02:
 				mode.respawn(me, at_pos + Vector3(0, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
@@ -1196,6 +1195,8 @@ func _casino_camera() -> void:
 					press(8)   # sit
 				elif st == "blackjack":
 					bp("blackjack", "s1.k5")
+				elif st == "pachinko":
+					bp("pachinko", "c0.k5")
 				else:
 					bp("cashier", "buy10")
 			elif tt > 0.8 and tt < 0.82:
@@ -1292,7 +1293,7 @@ func _casino_camera() -> void:
 			if tt < 0.02:
 				mode.respawn(me, T.pachinko.spot(1) + Vector3(0, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
-				press(8)
+				bp("pachinko", "c1.k5")
 			elif tt > 0.6 and tt < 0.62 and not m.has("shot_before"):
 				m["shot_before"] = _cm_cam()
 				game._shot_cam = [0.0, 5.0, -150.0, 0.0, 0.0, -160.0]
@@ -1330,7 +1331,7 @@ func _casino_ui() -> void:
 		var pac := 1
 		_ui = {"i": 0, "t": 0.0, "spots": [
 			["", L.stool_pos(1) + Vector3(0.15, 1.0, 0)],   # (machines with buttons show no card: the machine says it all)
-			["pachinko", T.pachinko.spot(2) + Vector3(0, 1.0, 0)],
+			["", T.pachinko.spot(2) + Vector3(0, 1.0, 0)],
 			["", T.roulette.con_spot(1) + Vector3(0, 1.0, 0)],
 			["", T.craps.con_spot(0) + Vector3(0, 1.0, 0)],
 			["", T.spin.stand_pos() + Vector3(1.2, 0.1, 0)],
@@ -1351,23 +1352,11 @@ func _casino_ui() -> void:
 	var sp: Array = _ui.spots
 	var i := int(_ui.i)
 	if i >= sp.size():
-		# Seated: the pachinko card follows you onto the stool
-		if float(_ui.t) < 0.02:
-			mode.respawn(me, T.pachinko.spot(0) + Vector3(0, 1.0, 0))
-		elif float(_ui.t) > 0.3 and float(_ui.t) < 0.34:
-			press(8)
-		elif float(_ui.t) > 0.9 and not m.has("seated_card"):
-			var c: Dictionary = casino.card_now
-			m["seated_card"] = [c.get("tid", ""), c.get("keys", ""), c.get("bet", "")]
-			press(8)
-		elif float(_ui.t) > 1.4:
-			var ok := true
-			for r in m.cards:
-				var want: String = r[0]
-				ok = ok and str(r[1]) == want and (want == "" or (r[2] and r[3] and r[4] and r[5] == 0.0)) and (want != "" or (not r[2] and r[5] == 1.0))
-			var sc: Array = m.seated_card
-			ok = ok and sc[0] == "pachinko" and str(sc[1]).contains("fire") and str(sc[2]).contains("1 chip a ball")
-			_report(ok)
+		var ok := true
+		for r in m.cards:
+			var want: String = r[0]
+			ok = ok and str(r[1]) == want and (want == "" or (r[2] and r[3] and r[4] and r[5] == 0.0)) and (want != "" or (not r[2] and r[5] == 1.0))
+		_report(ok)
 		return
 	if float(_ui.t) < 0.02:
 		mode.respawn(me, sp[i][1])
@@ -1558,13 +1547,14 @@ func _casino_pachinko() -> void:
 		return
 	_pk.t = float(_pk.t) + 1.0 / 60.0
 	var tt := float(_pk.t)
-	if tt < 0.05:
-		press(8)   # step up to the cabinet
+	if tt < 0.02:
+		for b in ["c1.kC", "c1.k1", "c1.k2"]:   # 12 balls a FIRE (its first press takes the cabinet)
+			bp("pachinko", b)
 	elif tt > 0.3 and tt < 0.32:
-		m["seated"] = casino.seat_of(me) == ["pachinko", 1]
+		m["seated"] = int(K.cabs[1].pid) == 1
 		_pk["k0"] = [K.st.balls, K.st.landed]
-	elif tt > 0.4 and tt < 6.4:
-		press(2)   # hold to fire
+		bp("pachinko", "c1.fire")
+	elif tt > 0.32 and tt < 6.4:
 		if K.st.balls > int(_pk.k0[0]) and not _pk.has("first"):
 			_pk["first"] = true
 			m["pay_waits"] = casino.chips_of(1) == 999 and K.flying.size() >= 1 and K.st.landed == int(_pk.k0[1])
@@ -1587,10 +1577,10 @@ func _casino_pachinko() -> void:
 		m["cache"] = [K.cache[5].tulip.size(), K.cache[5].start.size(), K.cache[5].out.size()]
 		var sl: Array = K._launch_for(6, "start")
 		m["start_launch_ok"] = not sl.is_empty() and K.sim(int(sl[0]), int(sl[1]), int(sl[2]), false).pocket == "start"
-		press(8)   # step away
+		mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 	elif m.has("landed") and tt > 11.4:
 		m["unzoomed"] = game.rig.override_xf == null
-		m["stood"] = casino.seat_of(me).is_empty()
+		m["stood"] = int(K.cabs[1].pid) == 0
 		_report(m.deterministic and m.pack_ok and m.reach and m.start_reach and float(m.max_t) < K.MAX_T and m.seated and m.pay_waits
 			and m.balls_on_board and int(m.fired) >= 10 and int(m.landed) == int(m.fired) and m.flying_left == 0 and m.chips_ok
 			and int(m.drawn_max) >= 2 and m.client_misfits == 0 and m.server_misfits == 0 and m.start_launch_ok and m.zoomed
@@ -2097,7 +2087,7 @@ func _casino_buttons() -> void:
 				_report(false)
 
 
-const WB_STAGES := ["rou", "craps", "derby"]
+const WB_STAGES := ["rou", "craps", "derby", "pach"]
 
 
 ## The vantage a table gives my camera now (its focus_xf), and the button a crosshair ray from there to
@@ -2108,6 +2098,56 @@ func _vantage_pick(tb, key: String) -> String:
 		return "no vantage"
 	var o: Vector3 = (f.xf as Transform3D).origin
 	return _pick(o, casino.btn.pos_of(key) - o, me.global_position)
+
+
+## Pachinko: the first press takes cabinet 2 (the dummy's presses there are refused), POWER + / - move the
+## knob, FIRE loads the keypad's 3 balls, holding {use} on FIRE keeps firing, 3 NUDGEs tilt it (no FIRE while
+## tilted), walking away frees it.
+func _wb_pach(tt: float) -> bool:
+	var K = casino.tables.pachinko
+	var r: Dictionary = m.wb.get("pach", {})
+	m.wb["pach"] = r
+	var key := "pachinko|c2.fire"
+	if tt < 0.02:
+		casino.wallet(1).chips = 1000
+		mode.respawn(me, K.spot(2) + Vector3(0, 1.0, 0))
+		_y.global_position = K.spot(2) + Vector3(0.3, 1.0, 0.8)
+	elif tt > 0.3 and not r.has("presses"):
+		var p0: float = K.cabs[2].power
+		var p: Array = []
+		for b in ["c2.kC", "c2.k3", "c2.pp", "c2.pp", "c2.pm"]:
+			p.append(bp("pachinko", b))
+		r["power_up"] = snappedf(float(K.cabs[2].power) - p0, 0.01)
+		r["owner"] = int(K.cabs[2].pid)
+		casino.btn._rate.clear()
+		r["other"] = casino.btn.press(904, "pachinko", "c2.fire")
+		r["hover_fire"] = _vantage_pick(K, key)
+		_x = K.st.balls
+		p.append(bp("pachinko", "c2.fire"))
+		r["presses"] = p
+	elif r.has("presses") and tt > 2.6 and not r.has("fired"):
+		r["fired"] = K.st.balls - int(_x)   # 3 balls, 0.5 s apart
+		_x = K.st.balls
+	elif r.has("fired") and tt < 4.6:
+		casino.btn._set_hover(1, key)   # hold {use} on FIRE
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 8}
+	elif r.has("fired") and not r.has("held"):
+		casino.btn._set_hover(1, "")
+		r["held"] = K.st.balls - int(_x)   # ~4 balls in 2 s
+		var n: Array = []
+		for k in 3:
+			n.append(bp("pachinko", "c2.nudge"))
+		r["nudges"] = n
+		r["tilt"] = float(K.cabs[2].tilt) > 0.0
+		r["fire_tilted"] = bp("pachinko", "c2.fire")
+		mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
+	elif r.has("held") and tt > 5.0:
+		r["freed"] = int(K.cabs[2].pid) == 0
+		r["ok"] = r.presses == ["", "", "", "", "", ""] and r.power_up == 0.05 and r.owner == 1 and r.other == "disabled" and r.hover_fire == key \
+			and r.fired == 3 and int(r.held) >= 3 and r.nudges == ["", "", ""] and r.tilt and r.fire_tilted == "disabled" and r.freed
+		K.cabs[2].tilt = 0.0
+		return true
+	return false
 
 
 ## Snail Derby: 40 on snail 1 and 10 on snail 6 from the console, hover from its vantage, no bets once
@@ -2266,12 +2306,13 @@ func _casino_load() -> void:
 				if phase < 0.1 and not S.machines[k].spin:
 					casino.btn._rate.erase(pid)
 					casino.btn.press(pid, "slots", "m%d.%s" % [k, "spin" if k % 2 == 0 else "lever"])
-			4, 5, 6:      # pachinko on auto-fire
-				if casino.seat_of(b).is_empty():
+			4, 5, 6:      # pachinko: ALL (40 balls) and FIRE whenever the tray runs dry
+				if b.global_position.distance_to(K.spot(k - 4)) > 0.8:
 					mode.respawn(b, K.spot(k - 4) + Vector3(0, 1.0, 0))
-					bt = 8 if phase < 0.1 else 0
-				else:
-					bt = 2
+				if int(K.cabs[k - 4].get("queue", 0)) == 0 and phase < 0.1:
+					casino.btn._rate.erase(pid)
+					casino.btn.press(pid, "pachinko", "c%d.pALL" % (k - 4))
+					casino.btn.press(pid, "pachinko", "c%d.fire" % (k - 4))
 			7, 8, 9:      # the peg drop: a ball every 2 s each
 				if not P.on_pad(b.global_position):
 					mode.respawn(b, P.pad_pos() + Vector3(-2.0 + (k - 7) * 2.0, 1.0, 0))
@@ -2537,15 +2578,18 @@ func _casino_pay() -> void:
 				_pay["k0"] = [K.st.balls, K.st.tulips, K.st.fever_catches]
 				mode.respawn(me, K.spot(0) + Vector3(0, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
-				press(8)   # sit
+				for b in ["c0.kC", "c0.k4", "c0.k0"]:   # 40 balls a FIRE
+					bp("pachinko", b)
 			elif tt > 0.4 and tt < 0.42:
 				for k in 4:
 					K.nudge(903, 0)   # the cousin slaps my cabinet: no tilt, nothing scattered
 				m["pachinko_other_slaps"] = [float(K.cabs[0].tilt), int(K.cabs[0].scatter), (K.cabs[0].slaps as Array).size()]
 			elif tt > 0.5 and int(_pay.i) == 0:
-				press(2)   # hold to fire
+				if int(K.cabs[0].queue) == 0:
+					bp("pachinko", "c0.fire")
 				var k0: Array = _pay.k0
 				if K.st.tulips + K.st.fever_catches > int(k0[1]) + int(k0[2]) or tt > 40.0:
+					K.cabs[0].queue = 0
 					_pay.i = 2   # stop firing; the balls still in the air land first
 			elif int(_pay.i) == 2:
 				var k0: Array = _pay.k0

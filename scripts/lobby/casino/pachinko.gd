@@ -1,20 +1,22 @@
 extends "res://scripts/lobby/casino/table.gd"
 ## PEGGY'S PACHINKO (casino.md 3.6): 3 tall upright cabinets at the north end of the slot row, played
 ## with real little steel balls (the Peg Drop, pegdrop.gd, drops a big bowling ball the same way).
-## Step up to a cabinet ({use}): you stand at it and the camera frames the glass. Hold {grab} = auto-fire
-## a ball every 0.5 s (1 chip each): it shoots up the rail on the left, over the top, and rattles down
-## through the brass pins. {choose} (stick up / down) turns the launch knob (how far over the top the ball
-## goes in). Side TULIPS pay 5 balls; the centre START pocket opens FEVER: 15 s where the tulips stay
-## wide open and every catch pays 15. {slap} nudges your own cabinet (3 nudges in 10 s = TILT: lights out,
-## 10 s lockout, a sad trombone). About 92% back at a good knob setting.
+## Each cabinet has a control deck under the glass (machine buttons, casino/buttons.gd; 2026-11-29, the
+## owner: "interactive buttons", no stepping up to a spot): a keypad for how many balls a FIRE loads (1 to
+## 40; a ball is 1 chip) with its LED, FIRE (press: that many balls shoot one every 0.5 s; hold {use} on it:
+## it keeps firing), the launch knob as POWER - / POWER + (the power and FEVER / TILT on the second LED) and
+## NUDGE. Your first press takes the cabinet; walking away frees it (and empties its tray). A ball shoots up
+## the rail on the left, over the top, and rattles down through the brass pins. Side TULIPS pay 5 balls; the
+## centre START pocket opens FEVER: 15 s where the tulips stay wide open and every catch pays 15. NUDGE
+## shakes your cabinet (3 nudges in 10 s = TILT: lights out, 10 s lockout, a sad trombone). About 92% back
+## at a good knob setting.
 ##
 ## The balls: a small deterministic 2D sim on the board plane (pins as circles, gravity, bounces; sim()),
 ## the same code on every peer. The server picks each ball's pocket with its own RNG (drop(): the odds
 ## the casino_odds lab checks, the knob shifts them), then picks a launch from a cache of simulated
 ## launches that really end in that pocket, and sends that launch as ONE packed int per ball; every
 ## client runs the same sim and watches the ball bounce into that pocket. The chips are paid when the
-## ball lands. No ball positions are synced, no Jolt bodies.
-## Slapping SOMEONE ELSE's cabinet only goes clunk: it can't tilt them or scatter their balls.
+## ball lands. No ball positions are synced, no Jolt bodies. Nobody can touch someone else's cabinet.
 
 const N := 3
 const FIRE := 0.5
@@ -27,6 +29,9 @@ const FEVER_TIME := 15.0
 const SWEET := 0.68
 const TILT_SLAPS := 3
 const TILT_TIME := 10.0
+const BALLS_MAX := 40        # the keypad: balls a FIRE loads
+const BALLS_START := 10
+const POWER_STEP := 0.05
 
 # ---- the board (cabinet space: the glass faces +X; u = along the board (cabinet z), v = height)
 const BOARD_X := 0.37        # the plane the balls roll on
@@ -47,7 +52,9 @@ const START := Vector2(0.0, 0.86)
 const BINS := 10             # launch-knob bins in the launch cache
 const POCKET_CODE := {"out": 0, "tulip": 1, "start": 2, "fever": 1}
 
-var cabs: Array = []         # {"pid", "power", "fire", "fever", "tilt", "slaps": [times], "scatter"}
+var cabs: Array = []         # {"pid" (owner), "power", "fire", "fever", "tilt", "slaps": [times], "scatter", "queue"}
+var kps: Array = []          # every peer: each cabinet's ball keypad
+var leds: Array = []         # each cabinet's power LED (a display-only keypad)
 var _rng := RandomNumberGenerator.new()
 var _now := 0.0
 var _out: Array = []         # packed balls to send
@@ -73,15 +80,16 @@ var client_misfits := 0      # labs: balls whose client sim ended somewhere else
 func _init() -> void:
 	id = "pachinko"
 	steps = [1]
-	limit = 40
+	limit = BALLS_MAX
 
 
 static func cab_pos(i: int) -> Vector3:
 	return L.at(Vector3(L.SLOT_X - 0.2, 0, L.PACH_Z[i]))
 
 
+## Where you stand to play cabinet i (in front of its control deck).
 static func spot(i: int) -> Vector3:
-	return cab_pos(i) + Vector3(1.2, 0, 0)
+	return cab_pos(i) + Vector3(1.4, 0, 0)
 
 
 ## A point on cabinet i's board (u along it, v up) in world space.
@@ -92,9 +100,101 @@ static func board_point(i: int, uv: Vector2, out := 0.0) -> Vector3:
 func cab_at(pos: Vector3) -> int:
 	for i in N:
 		var d := pos - spot(i)
-		if absf(d.x) < 0.7 and absf(d.z) < 0.75 and d.y < 2.0:
+		if absf(d.x) < 0.5 and absf(d.z) < 0.6 and d.y < 2.0:
 			return i
 	return -1
+
+
+# ------------------------------------------------------------------ the control deck (under the glass, facing +X)
+const DECK := Vector3(0.62, 0.74, 0.0)   # cabinet space: the deck's centre
+const DECK_TILT := 40.0
+const DECK_W := 1.2
+const DECK_D := 0.4
+
+
+static func deck_n() -> Vector3:
+	return Vector3(sin(deg_to_rad(DECK_TILT)), cos(deg_to_rad(DECK_TILT)), 0)
+
+
+static func deck_d() -> Vector3:   # along the deck, toward the player
+	return Vector3(cos(deg_to_rad(DECK_TILT)), -sin(deg_to_rad(DECK_TILT)), 0)
+
+
+## A point on cabinet i's deck (world space): u toward the player, a across (+ = the player's right = -Z).
+static func on_deck(i: int, u: float, a: float) -> Vector3:
+	return cab_pos(i) + DECK + deck_d() * u + Vector3(0, 0, -a)
+
+
+static func deck_c(i: int) -> Vector3:
+	return cab_pos(i) + DECK
+
+
+## Button ids: "c<i>.<key>" (the ball keypad), "c<i>.fire", "c<i>.pm" / "c<i>.pp" (power), "c<i>.nudge".
+static func _split(bid: String) -> Array:
+	var dot := bid.find(".")
+	if not bid.begins_with("c") or dot < 2 or not bid.substr(1, dot - 1).is_valid_int():
+		return [-1, ""]
+	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
+
+
+func _deck(i: int) -> void:
+	var n := deck_n()
+	var d := deck_d()
+	var across := Vector3(0, 0, -1)
+	var pre := "c%d." % i
+	Build.collider(self, Vector3(0.42, 0.62, DECK_W), cab_pos(i) + Vector3(0.6, 0.31, 0))
+	var kp := Keypad.new(btn, self, pre, 1, BALLS_MAX, BALLS_START)
+	kps.append(kp)
+	kp.build_keys(self, on_deck(i, -0.111, -0.55) + n * 0.002, across, d, n, 0.062, 0.074)
+	kp.build_presets(self, on_deck(i, -0.111, -0.315), across, d, n, 0.06, 0.074)
+	kp.build_led(self, on_deck(i, -0.085, -0.155) + n * 0.001, -d, n, 0.15, 0.12)
+	if kp.lim != null:
+		kp.lim.text = "BALLS A FIRE (1 CHIP EACH)"
+	var lk := Keypad.new(btn, self, pre + "t.", 0, 0, 0)
+	leds.append(lk)
+	lk.build_led(self, on_deck(i, 0.08, -0.155) + n * 0.001, -d, n, 0.15, 0.12)
+	if lk.lim != null:
+		lk.lim.text = "LAUNCH KNOB"
+	btn.add(self, pre + "pm", self, Buttons.face(on_deck(i, -0.075, 0.025), n, -d), {"glyph": "-", "label": "POWER -",
+		"color": Color(0.35, 0.6, 1.0), "size": Vector3(0.1, 0.04, 0.08), "glyph_h": 0.07})
+	btn.add(self, pre + "pp", self, Buttons.face(on_deck(i, -0.075, 0.14), n, -d), {"glyph": "+", "label": "POWER +",
+		"color": Color(0.35, 0.6, 1.0), "size": Vector3(0.1, 0.04, 0.08), "glyph_h": 0.07})
+	btn.add(self, pre + "nudge", self, Buttons.face(on_deck(i, 0.08, 0.083), n, -d), {"glyph": "NUDGE", "label": "NUDGE (3 = TILT)",
+		"color": Color(1.0, 0.6, 0.15), "size": Vector3(0.22, 0.04, 0.08), "glyph_h": 0.034})
+	btn.add(self, pre + "fire", self, Buttons.face(on_deck(i, 0.0, 0.37), n, -d), {"glyph": "FIRE", "label": "FIRE (HOLD TO KEEP FIRING)",
+		"color": Color(1.0, 0.25, 0.3), "size": Vector3(0.21, 0.06, 0.21), "glyph_h": 0.06, "round": true})
+	if Net.dedicated:
+		return
+	var col: Color = [Color(1, 0.5, 0.7), Color(0.5, 0.8, 1), Color(1, 0.85, 0.4)][i]
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(DECK_W, 0.05, DECK_D)
+	top.mesh = bm
+	top.material_override = Build.mat(col.darkened(0.55))
+	top.transform = Buttons.face(deck_c(i) - n * 0.025, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(DECK_W + 0.02, 0.04, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(on_deck(i, DECK_D * 0.5, 0.0) - n * 0.012, n, -d)
+	add_child(trim)
+	Build.box(self, Vector3(0.38, 0.6, DECK_W - 0.04), cab_pos(i) + Vector3(0.58, 0.3, 0), col.darkened(0.4), Vector3.ZERO, false)
+	var pw := Label3D.new()
+	pw.text = "POWER"
+	pw.font_size = 40
+	pw.pixel_size = 0.02 / 40.0
+	pw.modulate = Color(0.6, 0.8, 1.0)
+	pw.outline_size = 6
+	pw.outline_modulate = Color(0.05, 0.05, 0.1)
+	pw.double_sided = false
+	pw.transform = Buttons.face(on_deck(i, -0.14, 0.083) + n * 0.003, n, -d) * Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3.ZERO)
+	add_child(pw)
+
+
+
+
 
 
 ## How good the knob setting is (1 at the sweet spot, 0.6 at the ends).
@@ -283,7 +383,8 @@ func build() -> void:
 		cabs.append({"pid": 0, "power": 0.5, "fire": 0.0, "fever": 0.0, "tilt": 0.0, "slaps": [], "scatter": 0})
 		Build.collider(self, Vector3(0.7, 2.6, 1.3), cab_pos(i) + Vector3(0, 1.3, 0))
 		_cab_root.append(L.visual(self, "pachinko", Transform3D(Basis(), cab_pos(i)), _look.bind(i)))
-		Build.box(self, Vector3(0.9, 0.015, 1.1), spot(i) + Vector3(0, 0.008, 0), Color(0.3, 0.25, 0.4), Vector3.ZERO, false)
+		cabs[i]["queue"] = 0
+		_deck(i)
 		if not Net.dedicated:
 			var l := Build.label(self, "", cab_pos(i) + Vector3(0.4, 2.45, 0), 24, Color(1, 0.9, 0.5), false)
 			l.rotation_degrees.y = 90
@@ -311,7 +412,7 @@ func build() -> void:
 		_mm.material_override = steel
 		_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_mm)
-	key_hint("PACHINKO: {use} step up, hold {grab} to fire balls", L.at(Vector3(L.SLOT_X + 2.4, 2.0, L.PACH_Z[1])), 6.0)
+	key_hint("PACHINKO: aim at a button on a cabinet, {use} to press it", L.at(Vector3(L.SLOT_X + 2.6, 2.6, L.PACH_Z[1])), 6.0)
 
 
 ## Placeholder cabinet (Layout.MODELS["pachinko"]): origin on the floor, glass facing +X. The ball board
@@ -365,7 +466,6 @@ func _look(root: Node3D, i: int) -> void:
 	sl.rotation_degrees.y = 90
 	sl.pixel_size = 0.0018
 	Build.box(root, Vector3(0.04, 0.03, WALL_U * 2.0), Vector3(BOARD_X + 0.01, OUT_V - 0.02, 0), Color(0.15, 0.12, 0.15), Vector3.ZERO, false)   # the out hole
-	Build.cyl(root, 0.07, 0.06, Vector3(0.42, 0.55, 0.45), Color(0.2, 0.2, 0.22), Vector3(0, 0, 90), false)   # the knob
 
 
 func server_start() -> void:
@@ -379,9 +479,72 @@ func betting_open() -> bool:
 	return true
 
 
+func _mine(pid: int) -> int:
+	for i in N:
+		if int(cabs[i].pid) == pid:
+			return i
+	return -1
+
+
+## Your own cabinet, in reach, not tilted.
 func in_range(p) -> bool:
-	var seat: Array = casino.seat_of(p)
-	return not seat.is_empty() and seat[0] == id and float(cabs[int(seat[1])].tilt) <= 0.0
+	var i := _mine(p.peer_id)
+	return i >= 0 and float(cabs[i].tilt) <= 0.0 and p.global_position.distance_to(deck_c(i)) <= Buttons.REACH + 0.3
+
+
+func _claim(i: int, pid: int) -> void:
+	if int(cabs[i].pid) == pid:
+		return
+	var old := _mine(pid)
+	if old >= 0:
+		_release(old)
+	cabs[i].pid = pid
+	_sync()
+
+
+func _release(i: int) -> void:
+	cabs[i].pid = 0
+	cabs[i].queue = 0
+	_sync()
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	if i < 0 or i >= N:
+		return false
+	var c: Dictionary = cabs[i]
+	if int(c.pid) != 0 and int(c.pid) != pid:
+		return false   # someone else's cabinet: hands off
+	if str(sp[1]) in ["fire", "nudge"]:
+		return float(c.tilt) <= 0.0
+	return true
+
+
+func on_button(pid: int, bid: String) -> void:
+	var sp := _split(bid)
+	var i: int = sp[0]
+	var c: Dictionary = cabs[i]
+	var kp = kps[i]
+	_claim(i, pid)
+	if kp.handles(bid):
+		kp.on_key(pid, bid, chips(pid))
+		return
+	match str(sp[1]):
+		"pm", "pp":
+			c.power = clampf(snappedf(float(c.power) + (POWER_STEP if sp[1] == "pp" else -POWER_STEP), 0.01), 0.0, 1.0)
+			_sync()
+		"nudge":
+			nudge(pid, i)
+		"fire":
+			if not kp.ok(pid, chips(pid)):
+				kp.flash(pid, "NOT ENOUGH CHIPS" if kp.value(pid) > chips(pid) and kp.value(pid) >= 1 else "1-%d BALLS" % BALLS_MAX)
+				if kp.value(pid) > chips(pid):
+					casino.pity_check(pid)
+				return
+			c.queue = mini(BALLS_MAX, int(c.queue) + kp.value(pid))
+			kp.used(pid)
+			_sync()
 
 
 func legal(kind: String) -> bool:
@@ -429,7 +592,7 @@ func _landed(f: Dictionary) -> void:
 			st.starts += 1
 			cabs[i].fever = FEVER_TIME
 			sfx("jingle", cab_pos(i) + Vector3(0.4, 1.5, 0), 1.0, 1.1)
-			note(pid, "FEVER! 15 seconds of wide-open tulips", true)
+			leds[i].flash(pid, "FEVER!", Color(0.5, 1.0, 0.45), 3.0)
 			_sync()
 	casino.settle(id, pid, 1, int(f.pay), false)
 	if int(f.pay) > 0:
@@ -454,38 +617,26 @@ func tick(dt: float) -> void:
 		c.fever = maxf(0.0, float(c.fever) - dt)
 		c.tilt = maxf(0.0, float(c.tilt) - dt)
 		c.fire = maxf(0.0, float(c.fire) - dt)
-		c.pid = 0
-	for p in inside_players():
-		var pid: int = p.peer_id
-		var seat: Array = casino.seat_of(p)
-		if seat.is_empty():
-			var j := cab_at(p.global_position)
-			if j >= 0 and p.grab_target == null:
-				if (pressed(pid) & 8) and casino.seated_in(id, j) == null:
-					# (you stand a little to the right of the glass, so the camera sees past you)
-					casino.sit(p, id, j, Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), spot(j) + Vector3(-0.1, 0.9, -0.5)))
-				elif pressed(pid) & 4:
-					nudge(pid, j)   # someone else's cabinet
+		var pid := int(c.pid)
+		if pid == 0:
 			continue
-		if seat[0] != id:
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p) or not casino.is_inside(p) or p.global_position.distance_to(deck_c(i)) > Buttons.REACH + 0.5:
+			_release(i)   # walked away (or gone): the cabinet is free and its tray empty
 			continue
-		var i := int(seat[1])
-		var c: Dictionary = cabs[i]
-		c.pid = pid
-		var inp: Dictionary = game.inputs.get(pid, {})
-		var stick: Vector2 = inp.get("r", inp.get("m", Vector2.ZERO))
-		if absf(stick.y) > 0.3:
-			c.power = clampf(float(c.power) - stick.y * dt * 0.6, 0.0, 1.0)
-			if Engine.get_physics_frames() % 10 == 0:
-				_sync()
-		if (buttons(pid) & 2) and float(c.fire) <= 0.0 and float(c.tilt) <= 0.0:
+		# FIRE loads `queue` balls; holding {use} on FIRE keeps it going
+		var holding: bool = (buttons(pid) & 8) != 0 and str(btn._hover_of.get(pid, "")) == "%s|c%d.fire" % [id, i]
+		if (int(c.queue) > 0 or holding) and float(c.fire) <= 0.0 and float(c.tilt) <= 0.0:
 			c.fire = FIRE
 			var err: String = casino.try_bet(pid, id, str(i), 1)
-			if err == "balance":
-				note(pid, "Out of chips", false)
-				casino.pity_check(pid)
-		if pressed(pid) & 4:
-			nudge(pid, i)
+			if err == "":
+				c.queue = maxi(0, int(c.queue) - 1)
+			else:
+				c.queue = 0
+				if err == "balance":
+					kps[i].flash(pid, "OUT OF CHIPS")
+					casino.pity_check(pid)
+			# (the tray count reaches the LEDs with the next batch of balls: _sync() below)
 	_send_t -= dt
 	if not _out.is_empty() and _send_t <= 0.0:
 		_send_t = 0.25
@@ -514,7 +665,7 @@ func nudge(pid: int, i: int) -> void:
 		c.fever = 0.0
 		st.tilts += 1
 		sfx("trombone", cab_pos(i) + Vector3(0.4, 1.5, 0), 1.0, 1.0)
-		note(pid, "TILT! (10 s)", true)
+		c.queue = 0
 	_sync()
 
 
@@ -526,7 +677,7 @@ var _cabs_sent: Array = []
 func _sync(force := false) -> void:
 	var s: Array = []
 	for c in cabs:
-		s.append([ceili(float(c.fever)), ceili(float(c.tilt)), snappedf(float(c.power), 0.05)])
+		s.append([ceili(float(c.fever)), ceili(float(c.tilt)), snappedf(float(c.power), 0.01), int(c.pid), int(c.get("queue", 0))])
 	if s == _cabs_sent and not force:
 		return
 	_cabs_sent = s
@@ -630,8 +781,9 @@ func _process(dt: float) -> void:
 
 func _draw_cabs(dt: float) -> void:
 	if not _hints.is_empty() and is_instance_valid(_hints[0][0]):   # (the floating help sign stays out of the cabinet camera)
-		(_hints[0][0] as Label3D).visible = casino.me.get("seat", []).is_empty()
+		(_hints[0][0] as Label3D).visible = not btn.engaged(id)
 	var cl: Array = cs.get("cabs", [])
+	_draw_leds(cl)
 	if cl == _cl_drawn and _shake == [0.0, 0.0, 0.0]:
 		return   # (nothing changed: leave the cabinets alone)
 	_cl_drawn = cl.duplicate(true)
@@ -651,44 +803,64 @@ func _draw_cabs(dt: float) -> void:
 			(_cab_root[i] as Node3D).position = cab_pos(i) + Vector3(0, 0, sin(_shake[i] * 60.0) * 0.02 * _shake[i] / 0.35)
 
 
-## Client: at a cabinet, the camera frames its glass from over your right shoulder.
+func _me_id() -> int:
+	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+
+
+## Each cabinet's knob LED: POWER 68% (and FEVER / TILT / balls in the tray), or IN USE on someone else's.
+func _draw_leds(cl: Array) -> void:
+	for i in mini(leds.size(), cl.size()):
+		var c: Array = cl[i]
+		var own := int(c[3]) if c.size() > 3 else 0
+		var txt := "POWER %d%%" % int(roundf(float(c[2]) * 100.0))
+		var col := Color(0.55, 0.8, 1.0)
+		if int(c[1]) > 0:
+			txt = "TILT %d" % int(c[1])
+			col = Color(1, 0.35, 0.3)
+		elif int(c[0]) > 0:
+			txt += "\nFEVER %d" % int(c[0])
+			col = Color(0.5, 1, 0.45)
+		elif c.size() > 4 and int(c[4]) > 0:
+			txt += "\nTRAY %d" % int(c[4])
+		leds[i].status = txt
+		leds[i].status_col = col
+		leds[i].redraw(0)
+		kps[i].status = "IN USE" if own != 0 and own != _me_id() else ""
+		kps[i].status_col = Color(1, 0.6, 0.3)
+
+
+## The camera: after your first press at a cabinet (while you're still in reach) it's at your eyes in front
+## of the glass, the deck under it (you aim at its buttons). Walking away gives the orbit camera back.
 func focus_xf(_p):
-	var s: Array = casino.me.get("seat", [])
-	if s.size() < 2 or str(s[0]) != id:
+	if not btn.engaged(id):
 		return null
-	var o := cab_pos(int(s[1]))
-	return Transform3D(Basis(), o + Vector3(2.5, 2.4, 0.75)).looking_at(o + Vector3(BOARD_X, 1.45, 0.0), Vector3.UP)
+	var i: int = _split(str(btn.last_press.bid))[0]
+	if i < 0 or i >= N:
+		return null
+	var o := cab_pos(i)
+	return {"xf": Transform3D(Basis(), o + Vector3(1.75, 1.72, 0.0)).looking_at(o + Vector3(0.4, 1.2, 0.0), Vector3.UP), "key": i}
 
 
-func panel(p) -> Dictionary:
-	var s: Array = casino.me.get("seat", [])
-	var seated := s.size() > 1 and str(s[0]) == id
-	var i: int = int(s[1]) if seated else cab_at(p.global_position)
-	if i < 0 or (not seated and held_by(p) != null):
-		return {}
+## Client: lit = I can press it (not someone else's cabinet; FIRE / NUDGE not while tilted).
+func button_lit(bid: String) -> bool:
+	var sp := _split(bid)
+	var i: int = sp[0]
 	var cl: Array = cs.get("cabs", [])
-	var c: Array = cl[i] if i < cl.size() else [0, 0, 0.5]
-	var card := {"title": "PACHINKO", "how": "Fire steel balls into the pins: a pink TULIP pays 5 balls, the green START pocket starts FEVER.",
-		"bet": "1 chip a ball    knob %d%%" % int(float(c[2]) * 100)}
-	if int(c[1]) > 0:
-		card.bet += "    TILT %d s" % int(c[1])
-		card.hot = true
-	elif int(c[0]) > 0:
-		card.bet += "    FEVER %d s: tulips pay 15!" % int(c[0])
-		card.hot = true
-	card.keys = "hold {grab} fire    {choose} knob    {slap} nudge    {use} step away" if seated else "{use} step up to the cabinet"
-	return card
+	if i < 0 or i >= cl.size():
+		return i >= 0
+	var c: Array = cl[i]
+	var own := int(c[3]) if c.size() > 3 else 0
+	if own != 0 and own != _me_id():
+		return false
+	if str(sp[1]) in ["fire", "nudge"]:
+		return int(c[1]) <= 0
+	return true
 
 
-func prompt(p) -> String:
-	if cab_at(p.global_position) >= 0 and held_by(p) == null:
-		return "{use} play pachinko"
+## (No card, no prompt line: the cabinet's deck, its LEDs and the sign on top say it all.)
+func panel(_p) -> Dictionary:
+	return {}
+
+
+func prompt(_p) -> String:
 	return ""
-
-
-func seat_prompt(_p) -> String:
-	var s: Array = casino.me.get("seat", [])
-	var cl: Array = cs.get("cabs", [])
-	var i: int = int(s[1]) if s.size() > 1 else 0
-	var pw := float(cl[i][2]) if i < cl.size() else 0.5
-	return "hold {grab} to fire (1 chip a ball)    {choose} power %d%%    {slap} nudge    {use} stand up" % int(pw * 100)
