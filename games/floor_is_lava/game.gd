@@ -30,7 +30,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,7.5,12.5,0,0.8,-1",
-	"labs": ["lava_float", "lava_touch"],
+	"labs": ["lava_float", "lava_touch", "lava_hang", "lava_match"],
 }
 
 # ------------------------------------------------------------------ the house
@@ -163,6 +163,9 @@ var _lava_light: OmniLight3D = null
 var _cl_y := 0.0
 var _pants := {}              # pid -> Fx.Fire on that player's back
 var _bub_t := 0.0
+var _fan_node: Node3D = null
+var _cl_fan := 0.0
+var _ropes := {}              # "room:i" -> [rope mesh, handle mesh]
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 
@@ -247,8 +250,24 @@ func _build_living(c: Vector3) -> void:
 	Build.box(self, Vector3(3.6, 0.06, 0.06), c + Vector3(3.0, 3.05, -HZ + 0.25), Color(0.3, 0.25, 0.2), Vector3.ZERO, false)
 	for x in [1.35, 4.65]:
 		Build.box(self, Vector3(0.5, 2.6, 0.08), c + Vector3(x, 1.75, -HZ + 0.15), Color(0.8, 0.3, 0.3), Vector3.ZERO, false)
-	# The fan switch by the door.
-	Build.box(self, Vector3(0.06, 2.1, 1.0), c + Vector3(-HX + 0.03, 1.05, 4.0), DARK_WOOD, Vector3.ZERO, false)
+	# The door, and the fan switch next to it.
+	Build.box(self, Vector3(0.06, 2.1, 1.0), c + Vector3(-HX + 0.03, 1.05, 4.2), DARK_WOOD, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.04, 0.3, 0.2), c + SWITCH, WHITE, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.06, 0.1, 0.06), c + SWITCH + Vector3(0.02, 0.04, 0), Color(0.9, 0.2, 0.15), Vector3.ZERO, false)
+	if not Net.dedicated:
+		var sl := Build.label(self, "FAN\nLOW / HIGH", c + SWITCH + Vector3(0.05, 0.36, 0), 22, Color(0.25, 0.2, 0.18), false)
+		sl.rotation_degrees = Vector3(0, 90, 0)
+		sl.outline_size = 0
+	# The ceiling fan: a rod to the ceiling, a hub and four blades (spun on every computer from the mode state).
+	Build.cyl(self, 0.04, CEIL - FAN_C.y, c + FAN_C + Vector3(0, (CEIL - FAN_C.y) * 0.5, 0), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
+	_fan_node = Node3D.new()
+	add_child(_fan_node)
+	_fan_node.position = c + FAN_C
+	Build.cyl(_fan_node, 0.2, 0.16, Vector3.ZERO, Color(0.85, 0.8, 0.7), Vector3.ZERO, false)
+	for i in 4:
+		var a := i * TAU / 4.0
+		var bl := Build.box(_fan_node, Vector3(FAN_R, 0.035, 0.24), Vector3(cos(a), 0, sin(a)) * FAN_R * 0.55, Color(0.55, 0.38, 0.25), Vector3.ZERO, false)
+		bl.rotation.y = -a
 
 
 func _build_kitchen(c: Vector3) -> void:
@@ -379,6 +398,8 @@ func setup_round(n: int) -> void:
 	if n == 1 and my_bots.is_empty():
 		if Net.lab == "lava_float":
 			_spawn_my_bots(3)
+		elif Net.lab == "lava_hang":
+			_spawn_my_bots(5)
 		elif Net.lab.begins_with("lava_match"):
 			_spawn_my_bots(7)
 	if Net.lab.begins_with("lava_shot") and n == 1 and my_bots.is_empty():
@@ -392,6 +413,9 @@ func setup_round(n: int) -> void:
 	last_shove.clear()
 	_clock = 0.0
 	lava_y = 0.0
+	_hang_reset()
+	_bot_tgt.clear()
+	_bot_hold.clear()
 	for p in players():
 		_reset_player(p)
 	var t := _tier(_headcount())
@@ -400,7 +424,7 @@ func setup_round(n: int) -> void:
 	if Net.lab == "lava_float":
 		round_time = 999.0
 		_lab_float_setup()
-	elif Net.lab == "lava_touch":
+	elif Net.lab == "lava_touch" or Net.lab == "lava_hang":
 		round_time = 999.0
 	else:
 		var want: int = [8, 12, 16, 20][t]
@@ -499,6 +523,12 @@ func round_tick(dt: float) -> void:
 	if Net.lab == "lava_float":
 		_lab_float_tick()
 		return
+	if Net.lab == "lava_hang":
+		lava_y = 0.0
+		_lab_hang_tick()
+		_fan_tick(dt)
+		_hang_tick(dt)
+		return
 	if Net.lab == "lava_touch":
 		_lab_touch_tick(dt)
 	elif Net.lab.begins_with("lava_shot"):
@@ -507,10 +537,21 @@ func round_tick(dt: float) -> void:
 	else:
 		lava_y = lava_at(_design_t())
 		_events_tick()
+	_fan_tick(dt)
+	_hang_tick(dt)
 	_touch_tick(dt)
 	if Net.lab == "lava_touch":
 		return
 	_bounds_tick()
+	if OS.has_environment("LAVA_DEBUG") and fmod(_clock, 2.0) < dt:
+		var parts: Array = []
+		for p in players():
+			if toast.has(p.peer_id):
+				continue
+			var g = p._ground()
+			var tg: Array = _bot_tgt.get(p.peer_id, [Vector3.ZERO])
+			parts.append("%s f%.2f %s tg(%.1f,%.1f,%.1f)%s" % [p.pname.substr(0, 4), p.global_position.y - 0.85, (g.get("pname") if g != null and g.get("pname") else ("-" if g == null else "S")), (tg[0] as Vector3).x - _rc().x, (tg[0] as Vector3).y, (tg[0] as Vector3).z, "F" if fire.has(p.peer_id) else ""])
+		print("t%.0f lava %.2f | %s" % [_clock, lava_y, " | ".join(PackedStringArray(parts))])
 	var alive := alive_ids()
 	var n := players().size()
 	if n >= 2 and alive.size() <= 1:
@@ -613,12 +654,13 @@ func _sink_tick(pc: Dictionary, dt: float) -> void:
 
 func _burn_tick(pc: Dictionary, dt: float) -> void:
 	var e = pc.e
-	if pc.wet:
-		pc.b = minf(1.0, pc.b + dt / pc.burn)
+	# no burning in the grace; ankle-deep lava (under 0.2 m) only chars it slowly
+	if pc.wet and (_design_t() >= GRACE_END or Net.lab == "lava_float"):
+		pc.b = minf(1.0, pc.b + dt / pc.burn * (0.25 if lava_y < 0.2 else 1.0))
 	if pc.b <= 0.0:
 		return
 	e.health = clampf(0.2 + pc.b * 0.8, 0.0, 1.0)
-	e.state = 1 if pc.b < 0.35 else 2
+	e.state = 1 if pc.b < 0.6 else 2
 	if pc.b >= 1.0:
 		game.fx("fire", e.global_position, 1.0)
 		e._shatter()
@@ -653,13 +695,31 @@ func perches() -> Array:
 		if not is_instance_valid(pc.e) or pc.e.dead:
 			continue
 		var e = pc.e
+		var b: Basis = e.global_basis
 		var s: Vector3 = pc.s
-		var r := minf(s.x, s.z) * 0.5 if not pc.tipped else minf(s.x, minf(s.y, s.z)) * 0.5
-		out.append({"p": Vector3(e.global_position.x, top_of_piece(pc), e.global_position.z), "r": r, "pc": pc})
+		# the hull's widest flat axis in the world, and its two shortest flat extents
+		var ext := [Vector3(b.x.x, 0, b.x.z) * s.x, Vector3(b.y.x, 0, b.y.z) * s.y, Vector3(b.z.x, 0, b.z.z) * s.z]
+		ext.sort_custom(func(u, v): return u.length() > v.length())
+		var long: Vector3 = ext[0]
+		var r := clampf(ext[1].length() * 0.5, 0.2, 1.0)
+		if ext[1].length() < 0.4:
+			continue   # a lamp standing up is not somewhere to stand
+		var top := Vector3(e.global_position.x, top_of_piece(pc), e.global_position.z)
+		_add_perch(out, top, long, r, pc)
 	for L in LEDGES[room]:
-		var c: Vector3 = _rc() + L[0]
-		out.append({"p": c + Vector3(0, L[1].y * 0.5, 0), "r": minf(L[1].x, L[1].z) * 0.5, "pc": null, "len": maxf(L[1].x, L[1].z), "ax": L[1].x >= L[1].z})
+		var c: Vector3 = _rc() + L[0] + Vector3(0, L[1].y * 0.5, 0)
+		var long := Vector3(L[1].x, 0, 0) if L[1].x >= L[1].z else Vector3(0, 0, L[1].z)
+		_add_perch(out, c, long, minf(L[1].x, L[1].z) * 0.5, null)
 	return out
+
+
+## Long things (the sofa, shelves) become a row of perch nodes about 1 m apart.
+func _add_perch(out: Array, top: Vector3, long: Vector3, r: float, pc) -> void:
+	var ln := long.length()
+	var n := maxi(1, int(round(ln / 1.0)))
+	for k in n:
+		var f := (k + 0.5) / n - 0.5
+		out.append({"p": top + long * f * (ln - 0.4) / maxf(ln, 0.01), "r": r, "pc": pc})
 
 
 # ------------------------------------------------------------------ touching the lava (server)
@@ -686,7 +746,7 @@ func _touch_tick(dt: float) -> void:
 			var g = p._ground()
 			if g != null and is_instance_valid(g):
 				var pc = _piece_of(g)
-				if pc != null and (pc.b >= 0.35 or KINDS[pc.k].get("hot", false) and _said.has("stove")):
+				if pc != null and (pc.b >= 0.6 or KINDS[pc.k].get("hot", false) and _said.has("stove")):
 					hot = true
 		if (wet or hot) and live:
 			_touch[pid] = float(_touch.get(pid, 0.0)) + dt
@@ -700,7 +760,17 @@ func _touch_tick(dt: float) -> void:
 				_hotfoot(p)
 
 
+func _dbg_touch(p, what: String) -> void:
+	if not OS.has_environment("LAVA_DEBUG"):
+		return
+	var g = p._ground()
+	var lp: Vector3 = p.global_position - _rc()
+	print("  %s %s t%.1f at (%.1f,%.2f,%.1f) lava %.2f on %s tgt %s" % [what, p.pname, _clock, lp.x, lp.y - 0.85, lp.z, lava_y,
+		(str(g.get("pname")) if g != null and g.get("pname") != null else ("air" if g == null else "static")), str(_bot_tgt.get(p.peer_id, [Vector3.ZERO])[0] - _rc())])
+
+
 func _hotfoot(p) -> void:
+	_dbg_touch(p, "HOT")
 	var pid: int = p.peer_id
 	fire[pid] = true
 	_immune[pid] = IMMUNE
@@ -726,11 +796,14 @@ func _hotfoot(p) -> void:
 
 
 func _toast(p, how := "toasted") -> void:
+	_dbg_touch(p, "TOAST")
 	var pid: int = p.peer_id
 	if toast.has(pid):
 		return
 	toast[pid] = true
 	fire.erase(pid)
+	if hang.has(pid):
+		_unhang(p, "toast")
 	_fell_now.append(pid)
 	_toasts_total += 1
 	if toast.size() == 1 and players().size() >= 3:
@@ -788,6 +861,7 @@ func on_player_spawned(p) -> void:
 
 
 func on_slap(a, b) -> void:
+	_hang_slapped(b)
 	if a != null and b != null and b.get("peer_id") != null:
 		last_shove[b.peer_id] = [a.peer_id, _clock]
 
@@ -798,6 +872,223 @@ func voice_fx(pid: int) -> String:
 	if phase == "play" and fire.has(pid):
 		return "panic"
 	return super(pid)
+
+
+# ------------------------------------------------------------------ hanging (server; the client draws it)
+
+const HANG_T := 6.0           # grip lasts this long, then you slip (touching a perch resets it)
+const HANG_REACH := 0.9       # hands this close to a grip point = you latch (holding {grab})
+const HAND_UP := 0.95         # hands above the body centre when hanging
+const FAN_C := Vector3(0.0, 3.15, -0.5)
+const FAN_R := 1.15
+const FAN_LOW := 0.7          # rad/s
+const FAN_HIGH := 7.0
+const FAN_HIGH_T := 6.0
+const SWITCH := Vector3(-HX + 0.08, 1.3, 3.2)
+
+var hang := {}                # pid -> {"i": def index, "t": seconds}
+var grip := {}                # pid -> grip seconds left
+var fan_ang := 0.0
+var fan_spd := FAN_LOW
+var fan_high_t := 0.0
+var _fan_by := 0
+var fan_club := {}            # pid -> people flung by their fan switch
+var rail_x := {}              # def index -> where the sliding anchor is (room-local x)
+var _prev_b := {}
+
+
+## Hang points per room: k fan (a blade tip), rope (a fixed anchor), rail (an anchor that slides along x).
+static func hang_defs(r: int) -> Array:
+	match r:
+		0:
+			var out: Array = []
+			for i in 4:
+				out.append({"k": "fan", "i": i, "L": 0.35})
+			out.append({"k": "rope", "a": Vector3(1.9, 3.05, -4.6), "L": 0.9})
+			out.append({"k": "rope", "a": Vector3(4.1, 3.05, -4.6), "L": 0.9})
+			return out
+		1:
+			return [{"k": "rope", "a": Vector3(-0.6, 3.35, 0.0), "L": 1.0}, {"k": "rope", "a": Vector3(0.6, 3.35, 0.0), "L": 1.0}]
+		2:
+			return [{"k": "rail", "a": Vector3(4.2, 3.2, -3.7), "L": 0.9, "x0": 2.3, "x1": 6.2}]
+	return []
+
+
+## Where hang point i's anchor is now (world). ang = fan angle, rx = rail positions.
+func anchor_of(r: int, i: int, ang: float, rx: Dictionary) -> Vector3:
+	var d: Dictionary = hang_defs(r)[i]
+	var c := _rc(r)
+	match str(d.k):
+		"fan":
+			var a := ang + int(d.i) * TAU / 4.0
+			return c + FAN_C + Vector3(cos(a) * FAN_R, 0, sin(a) * FAN_R)
+		"rail":
+			var a: Vector3 = d.a
+			return c + Vector3(float(rx.get(i, a.x)), a.y, a.z)
+	return c + (d.a as Vector3)
+
+
+func _hang_reset() -> void:
+	for pid in hang.keys():
+		var p = game.players_by_peer.get(pid)
+		if p != null and is_instance_valid(p):
+			p.gravity_scale = 1.0
+	hang.clear()
+	grip.clear()
+	rail_x.clear()
+	fan_spd = FAN_LOW
+	fan_high_t = 0.0
+
+
+func _fan_tick(dt: float) -> void:
+	if room != 0:
+		return
+	fan_high_t = maxf(0.0, fan_high_t - dt)
+	var want := FAN_HIGH if fan_high_t > 0.0 else FAN_LOW
+	fan_spd = move_toward(fan_spd, want, (5.0 if want > fan_spd else 2.5) * dt)
+	fan_ang = fmod(fan_ang + fan_spd * dt, TAU)
+	if fan_spd > 3.5:
+		for pid in hang.keys():
+			var d: Dictionary = hang_defs(room)[int(hang[pid].i)]
+			if d.k != "fan":
+				continue
+			var p = game.players_by_peer.get(pid)
+			if p == null:
+				continue
+			var a := anchor_of(room, int(hang[pid].i), fan_ang, rail_x)
+			var out := (a - (_rc() + FAN_C)).normalized()
+			var tang := out.cross(Vector3.UP)
+			_unhang(p, "fan", tang * fan_spd * FAN_R + out * 2.5 + Vector3.UP * 2.0)
+			if _fan_by != 0 and _fan_by != pid:
+				fan_club[_fan_by] = fan_club.get(_fan_by, 0) + 1
+				last_shove[pid] = [_fan_by, _clock]
+
+
+func fan_switch(by: int) -> void:
+	if room != 0 or fan_high_t > 0.0:
+		return
+	fan_high_t = FAN_HIGH_T
+	_fan_by = by
+	game.fx("poof", _rc() + SWITCH, 0.4)
+	game.announce("%s turned the fan on HIGH!" % pname_of(by), not _said.has("fan"))
+	_said["fan"] = true
+
+
+func _hang_tick(dt: float) -> void:
+	var defs := hang_defs(room)
+	for p in players():
+		var pid: int = p.peer_id
+		var b: int = int(game.inputs.get(pid, {}).get("b", 0))
+		var pressed := b & ~int(_prev_b.get(pid, 0))
+		_prev_b[pid] = b
+		if toast.has(pid):
+			continue
+		if room == 0 and (pressed & 8) and p.global_position.distance_to(_rc() + SWITCH) < 1.6:
+			fan_switch(pid)
+		if hang.has(pid):
+			_hang_step(p, dt, b, defs)
+			continue
+		if p._ground() != null:
+			grip[pid] = HANG_T
+		if not (b & 2) or p.knocked > 0.0 or float(grip.get(pid, HANG_T)) < 0.5:
+			continue
+		var hand: Vector3 = p.global_position + Vector3.UP * HAND_UP
+		for i in defs.size():
+			if _taken(i):
+				continue
+			if defs[i].k == "fan" and fan_spd > 2.0:
+				continue
+			var g := anchor_of(room, i, fan_ang, rail_x) + Vector3.DOWN * float(defs[i].L)
+			if hand.distance_to(g) < HANG_REACH:
+				latch(p, i)
+				break
+
+
+func _taken(i: int) -> bool:
+	for pid in hang:
+		if int(hang[pid].i) == i:
+			return true
+	return false
+
+
+func latch(p, i: int) -> void:
+	var pid: int = p.peer_id
+	if p.grab_target != null:
+		p._release()
+	p.grab_lock = true
+	hang[pid] = {"i": i, "t": 0.0}
+	if not grip.has(pid):
+		grip[pid] = HANG_T
+	_send_state()
+
+
+var _unhung := {}   # pid -> [why, speed, clock] (labs)
+
+
+func _unhang(p, why: String, vel = null) -> void:
+	var pid: int = p.peer_id
+	_unhung[pid] = [why, (vel as Vector3).length() if vel != null else p.linear_velocity.length(), _clock]
+	hang.erase(pid)
+	p.gravity_scale = 1.0
+	if vel != null:
+		p.linear_velocity = vel
+		p.last_v = vel
+	_send_state()
+
+
+func _hang_step(p, dt: float, b: int, defs: Array) -> void:
+	var pid: int = p.peer_id
+	var h: Dictionary = hang[pid]
+	var i := int(h.i)
+	h.t = float(h.t) + dt
+	grip[pid] = float(grip.get(pid, HANG_T)) - dt
+	if not (b & 2) or p.knocked > 0.0 or float(grip[pid]) <= 0.0:
+		var v0: Vector3 = p.linear_velocity
+		if not (b & 2) and float(grip[pid]) > 0.0 and v0.length() > 2.0 and defs[i].k != "fan":
+			# letting go mid-swing flings you (a bit of extra oomph so a good swing crosses the room)
+			v0 = v0 * 1.35 + Vector3.UP * 1.2
+		_unhang(p, "slip" if float(grip[pid]) <= 0.0 else "drop", v0)
+		return
+	p.grab_lock = true
+	var d: Dictionary = defs[i]
+	var L: float = d.L
+	var a := anchor_of(room, i, fan_ang, rail_x)
+	var va := Vector3.ZERO
+	if d.k == "fan":
+		va = (a - (_rc() + FAN_C)).cross(Vector3.UP) * fan_spd
+	elif d.k == "rail":
+		# the curtain rings slide after you: the anchor follows your hands along the rail
+		var lx: float = (p.global_position - _rc()).x
+		var ax: float = float(rail_x.get(i, (d.a as Vector3).x))
+		var nx := clampf(move_toward(ax, lx, 2.2 * dt), float(d.x0), float(d.x1))
+		va = Vector3((nx - ax) / maxf(dt, 0.001), 0, 0)
+		rail_x[i] = nx
+		a = anchor_of(room, i, fan_ang, rail_x)
+	var hand: Vector3 = p.global_position + Vector3.UP * HAND_UP
+	var r := hand - a
+	var dist := r.length()
+	var v: Vector3 = p.linear_velocity
+	if dist > L and dist > 0.01:
+		var n := r / dist
+		var rel := v - va
+		var vr := rel.dot(n)
+		if vr > 0.0:
+			rel -= n * vr
+		rel -= n * minf(dist - L, 0.5) * 10.0
+		p.linear_velocity = va + rel.limit_length(6.5)
+	# player.gd's air control brakes you to the stick; take most of that back, so a swing keeps swinging
+	var inp: Dictionary = game.inputs.get(pid, {})
+	var m: Vector2 = inp.get("m", Vector2.ZERO)
+	if p._ground() == null:
+		var mv := Vector3(m.x, 0, m.y)
+		var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
+		p.apply_central_force((hv - mv * 5.5 * 0.7) * 3.0 * p.mass)
+
+
+## A slap knocks a hanging player off.
+func _hang_slapped(b) -> void:
+	if b != null and b.get("peer_id") != null and hang.has(b.peer_id):
+		_unhang(b, "slap")
 
 
 # ------------------------------------------------------------------ HUD, prompts, results
@@ -814,6 +1105,21 @@ func prompt_for(player) -> String:
 	var pid: int = player.peer_id
 	if pid in _cl.get("o", []):
 		return "=Toasted! Back in the next room."
+	var r := int(_cl.get("r", 0))
+	var hh: Dictionary = _cl.get("h", {})
+	for i in hh:
+		if int(hh[i]) == pid:
+			return "=%s{move} swing, let go of {grab} to drop" % ("GRIP SLIPPING!  " if pid in _cl.get("lo", []) else "")
+	var pos: Vector3 = player.global_position
+	if r == 0 and pos.distance_to(_rc(0) + SWITCH) < 1.6 and float(_cl.get("fs", 0.0)) < 2.0:
+		return "{use} Fan: HIGH"
+	var defs := hang_defs(r)
+	for i in defs.size():
+		if hh.has(i) or defs[i].k == "fan" and float(_cl.get("fs", 0.0)) > 2.0:
+			continue
+		var g := anchor_of(r, i, _cl_fan, _cl.get("rx", {})) + Vector3.DOWN * float(defs[i].L)
+		if (pos + Vector3.UP * HAND_UP).distance_to(g) < 1.7:
+			return "Hold {grab} in the air to hang"
 	if pid in _cl.get("f", []):
 		return "PANTS ON FIRE: one more touch and you're toast"
 	if float(_cl.get("y", 0.0)) > 0.0 and float(_cl.get("t", 99.0)) < GRACE_END:
@@ -834,7 +1140,16 @@ func extra_results() -> Array:
 func _send_state() -> void:
 	_send_t = 0.1
 	var d := {"y": snappedf(lava_y, 0.01), "r": room, "t": snappedf(_design_t(), 0.1) if phase == "play" else -1.0,
-		"f": fire.keys(), "o": toast.keys(), "s": surging() and phase == "play"}
+		"f": fire.keys(), "o": toast.keys(), "s": surging() and phase == "play",
+		"fa": snappedf(fan_ang, 0.01), "fs": snappedf(fan_spd, 0.01), "rx": rail_x.duplicate()}
+	var hh := {}
+	var lo: Array = []
+	for pid in hang:
+		hh[int(hang[pid].i)] = pid
+		if float(grip.get(pid, HANG_T)) < 2.0:
+			lo.append(pid)
+	d["h"] = hh
+	d["lo"] = lo
 	_fx_all("_c_state", [d])
 
 
@@ -866,6 +1181,8 @@ func _process(dt: float) -> void:
 		if mi.visible:
 			mi.position.y = _cl_y
 	_light_tick(r)
+	_fan_vis_tick(dt)
+	_ropes_tick(r)
 	_pants_tick()
 	_bubbles_tick(dt, r)
 
@@ -881,6 +1198,65 @@ func _light_tick(r: int) -> void:
 	_lava_light.global_position = _rc(r) + Vector3(0, _cl_y + 0.5, 0)
 	var tm := Time.get_ticks_msec() * 0.001
 	_lava_light.light_energy = 1.1 + sin(tm * 7.0) * 0.12 + sin(tm * 2.3) * 0.18
+
+
+func _fan_vis_tick(dt: float) -> void:
+	if _fan_node == null:
+		return
+	var want := float(_cl.get("fa", 0.0))
+	_cl_fan = fmod(_cl_fan + float(_cl.get("fs", FAN_LOW)) * dt, TAU)
+	_cl_fan += wrapf(want - _cl_fan, -PI, PI) * minf(1.0, 4.0 * dt)
+	_fan_node.rotation.y = -_cl_fan
+
+
+## Ropes, chains and the shower curtain: from the anchor to whoever hangs on it (or hanging straight down).
+func _ropes_tick(r: int) -> void:
+	var defs := hang_defs(r)
+	var hh: Dictionary = _cl.get("h", {})
+	var rx: Dictionary = _cl.get("rx", {})
+	var tm := Time.get_ticks_msec() * 0.001
+	for i in defs.size():
+		var d: Dictionary = defs[i]
+		if d.k == "fan":
+			continue
+		var key := "%d:%d" % [r, i]
+		if not _ropes.has(key):
+			var rope := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.035 if d.k == "rope" else 0.02
+			cm.bottom_radius = cm.top_radius
+			cm.height = 1.0
+			rope.mesh = cm
+			rope.material_override = Build.mat(Color(0.85, 0.75, 0.5) if r == 0 else Color(0.6, 0.6, 0.62))
+			rope.top_level = true
+			add_child(rope)
+			var hd := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.9, 1.5, 0.04) if d.k == "rail" else Vector3(0.22, 0.12, 0.22)
+			hd.mesh = bm
+			hd.material_override = Build.mat(Color(0.95, 0.95, 1.0, 0.85) if d.k == "rail" else (Color(0.8, 0.3, 0.3) if r == 0 else Color(0.35, 0.35, 0.38)))
+			hd.top_level = true
+			add_child(hd)
+			_ropes[key] = [rope, hd]
+		var a := anchor_of(r, i, _cl_fan, rx)
+		var who = game.players_by_peer.get(int(hh.get(i, 0))) if hh.has(i) else null
+		var end := a + Vector3(sin(tm * 0.8 + i) * 0.05, -float(d.L), 0)
+		if who != null and is_instance_valid(who):
+			end = who.global_position + Vector3.UP * HAND_UP
+		var rope: MeshInstance3D = _ropes[key][0]
+		var hd: MeshInstance3D = _ropes[key][1]
+		var ln := a.distance_to(end)
+		var y := (end - a) / maxf(ln, 0.01)
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		rope.global_transform = Transform3D(Basis(x, y * ln, x.cross(y)), (a + end) * 0.5)
+		if d.k == "rail":
+			hd.global_transform = Transform3D(Basis(), a + Vector3(0, -0.85, 0))   # the curtain itself
+		else:
+			hd.global_transform = Transform3D(Basis(), end)
+	for key in _ropes.keys():
+		var vis := str(key).begins_with("%d:" % r)
+		for n in _ropes[key]:
+			n.visible = vis
 
 
 func _pants_tick() -> void:
@@ -936,30 +1312,34 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
 		return {}
-	if phase != "play" or toast.has(pid):
+	if phase not in ["play", "countdown"] or toast.has(pid):
 		return {"m": Vector2(sin(t * 0.5 + pid), cos(t * 0.4 + pid)) * 0.2 if phase != "play" else Vector2.ZERO, "b": 0}
 	var pos: Vector3 = p.global_position
 	var feet := pos.y - 0.85
+	var hb := _bot_hang_input(p, pid, t)
+	if not hb.is_empty():
+		return hb
 	var tg: Array = _bot_tgt.get(pid, [])
-	if tg.is_empty() or t > float(tg[1]):
-		tg = [_bot_pick(p, pid), t + 0.6 + _hash01(pid + t) * 0.5]
+	if tg.is_empty() or t > float(tg[1]) and p._ground() != null:
+		tg = [_bot_pick(p, pid), t + 0.35 + _hash01(pid + t) * 0.3]
 		_bot_tgt[pid] = tg
 	var target: Vector3 = tg[0]
 	var to := Vector3(target.x - pos.x, 0, target.z - pos.z)
-	var on_it := to.length() < 0.5 and absf(target.y - feet) < 0.35
-	var mv := Vector3.ZERO if on_it else to.normalized() * clampf(to.length() * 1.5, 0.0, 1.0)
+	var on_it := to.length() < 0.35 and absf(target.y - feet) < 0.3
+	var mv := Vector3.ZERO if on_it else to.normalized() * clampf(to.length() * 2.0, 0.35, 1.0)
 	var b := 0
-	if to.length() > 2.5:
-		b |= 16
 	var grounded = p._ground() != null
-	if grounded and not on_it and target.y > feet + 0.2 and to.length() < 2.4:
+	if to.length() > 2.5 and grounded:
+		b |= 16
+	# jump up onto the next perch, or across the lava to it
+	if grounded and not on_it and to.length() < 1.6 and (target.y > feet + 0.15 or to.length() > 0.7 and target.y > feet - 0.6):
 		b |= 1
-	# floor = lava: hop about when there's nowhere better to go
-	if grounded and feet < lava_y + 0.2 and fmod(t + pid * 0.37, 0.7) < 0.1:
+	# nowhere to go and the floor is lava: hop about
+	if grounded and feet < lava_y + 0.12 and target.distance_to(pos) < 0.1 and fmod(t + pid * 0.37, 0.6) < 0.1:
 		b |= 1
 	var aim := mv
 	# shove a neighbour on a crowded perch now and then
-	if p.slap_cd <= 0.0 and _hash01(floor(t * 1.5) + pid * 1.7) < 0.3:
+	if p.slap_cd <= 0.0 and _hash01(floor(t * 1.5) + pid * 1.7) < 0.25:
 		var near := 0
 		var who = null
 		for o in players():
@@ -969,46 +1349,134 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if Vector2(d.x, d.z).length() < 1.2 and absf(d.y) < 0.6:
 				near += 1
 				who = o
-		if who != null and (near >= 2 or _hash01(t * 0.3 + pid) < 0.3):
+		if who != null and phase == "play" and (near >= 2 or _hash01(floor(t * 1.5) * 0.7 + pid) < 0.12):
 			var d: Vector3 = who.global_position - pos
 			aim = Vector3(d.x, 0, d.z).normalized()
 			b |= 4
 	return {"m": Vector2(mv.x, mv.z).limit_length(1.0), "a": aim if aim.length() > 0.01 else Vector3.FORWARD, "b": b}
 
 
-## Best perch to head for: high above the lava, near, reachable, not burning, not crowded.
+var _bot_hold := {}   # pid -> until when it keeps holding grab (jumping for / hanging on a grip)
+
+
+## Bots hang now and then: when a grip is right above them (and their perch is getting low), jump and hold
+## grab; let go after a couple of seconds, swinging toward their next perch.
+func _bot_hang_input(p, pid: int, t: float) -> Dictionary:
+	var pos: Vector3 = p.global_position
+	var until := float(_bot_hold.get(pid, -1.0))
+	var tg: Array = _bot_tgt.get(pid, [])
+	var target: Vector3 = tg[0] if not tg.is_empty() else pos
+	var to := Vector3(target.x - pos.x, 0, target.z - pos.z)
+	var mv := to.normalized() if to.length() > 0.3 else Vector3.ZERO
+	if hang.has(pid):
+		if t < until and float(grip.get(pid, 0.0)) > 0.4:
+			return {"m": Vector2(mv.x, mv.z), "a": mv if mv.length() > 0.1 else Vector3.FORWARD, "b": 2}
+		_bot_hold.erase(pid)
+		_bot_tgt.erase(pid)   # re-plan from the air
+		return {"m": Vector2(mv.x, mv.z), "b": 0}
+	if t < until:
+		# on the way up: keep holding (and jump on the first frame)
+		return {"m": Vector2.ZERO, "b": 2 | (1 if until - t > 2.2 else 0)}
+	if p._ground() == null or float(grip.get(pid, HANG_T)) < 1.0:
+		return {}
+	var feet := pos.y - 0.85
+	var low := feet - lava_y < 0.7
+	if not low and _hash01(floor(t * 0.5) * 1.3 + pid) > 0.12:
+		return {}
+	var defs := hang_defs(room)
+	var hand := pos + Vector3.UP * HAND_UP
+	for i in defs.size():
+		if _taken(i):
+			continue
+		var g := anchor_of(room, i, fan_ang, rail_x) + Vector3.DOWN * float(defs[i].L)
+		var flat := Vector2(g.x - hand.x, g.z - hand.z).length()
+		if flat < 0.7 and g.y - hand.y < 1.25 and g.y - hand.y > -0.4:
+			_bot_hold[pid] = t + 2.3 + _hash01(pid + t) * 2.0
+			return {"m": Vector2.ZERO, "b": 3}
+	return {}
+
+
+## Where to step next: a small search over the perch graph (a hop is at most 1.0 m up and a 1.8 m gap)
+## for the best spot within 3 hops: high above the lava, not burning, sinking or crowded. Returns the next
+## node on the way there (or where the bot already stands).
 func _bot_pick(p, pid: int) -> Vector3:
 	var pos: Vector3 = p.global_position
 	var feet := pos.y - 0.85
-	var best := pos
-	var bs := -1e9
-	for q in perches():
-		var tp: Vector3 = q.p
-		var flat := Vector2(tp.x - pos.x, tp.z - pos.z).length()
-		var up := tp.y - feet
-		if up > 1.15 and flat < 3.0:
-			continue   # too high from here
-		var sc := (tp.y - lava_y) * 2.0 - flat * 0.35 - maxf(up - 0.9, 0.0) * 3.0
+	var P := perches()
+	var n := P.size()
+	var val: Array = []
+	var cur := -1
+	var cd := 1e9
+	for i in n:
+		var tp: Vector3 = P[i].p
+		var sc := (tp.y - lava_y) * 2.0
 		if tp.y < lava_y + 0.1:
-			sc -= 6.0
-		var pc = q.pc
+			sc -= 8.0
+		var pc = P[i].pc
 		if pc != null:
 			if pc.b >= 0.35:
 				sc -= 4.0
+			elif pc.b > 0.0:
+				sc -= 1.5
 			if pc.sink and pc.wet:
-				sc -= 0.8
+				sc -= 0.6
 		for o in players():
-			if o != p and not toast.has(o.peer_id) and o.global_position.distance_to(tp + Vector3.UP * 0.9) < 0.9:
-				sc -= 1.0
-		sc += _hash01(pid * 3.1 + tp.x * 0.7 + tp.z) * 0.8
+			if o != p and not toast.has(o.peer_id) and Vector2(o.global_position.x - tp.x, o.global_position.z - tp.z).length() < 0.6 and absf(o.global_position.y - 0.85 - tp.y) < 0.4:
+				sc -= 1.2
+		sc += _hash01(pid * 3.1 + tp.x * 0.7 + tp.z * 1.3) * 0.5
+		val.append(sc)
+		var fd := Vector2(tp.x - pos.x, tp.z - pos.z).length()
+		if absf(tp.y - feet) < 0.35 and fd < float(P[i].r) + 0.45 and fd < cd:
+			cd = fd
+			cur = i
+	# Relax the edges 3 times. From the floor (cur = -1) anything up to 1.0 m up can be walked to.
+	var cost: Array = []
+	var first: Array = []
+	for i in n:
+		cost.append(INF)
+		first.append(-1)
+	if cur >= 0:
+		cost[cur] = 0.0
+		first[cur] = cur
+	else:
+		for j in n:
+			var tp: Vector3 = P[j].p
+			if tp.y - feet <= 1.05:
+				cost[j] = Vector2(tp.x - pos.x, tp.z - pos.z).length() * 0.25
+				first[j] = j
+	for _round in 3:
+		for i in n:
+			if cost[i] == INF:
+				continue
+			var a: Vector3 = P[i].p
+			for j in n:
+				if j == i:
+					continue
+				var c: Vector3 = P[j].p
+				if c.y - a.y > 1.0:
+					continue
+				var gap := Vector2(c.x - a.x, c.z - a.z).length() - float(P[i].r) - float(P[j].r)
+				if gap > 1.8:
+					continue
+				var nc: float = cost[i] + 0.35 + maxf(gap, 0.0) * 0.3 + maxf(c.y - a.y, 0.0) * 0.2
+				if nc < cost[j]:
+					cost[j] = nc
+					first[j] = first[i] if i != cur else j
+	var best := -1
+	var bs := -1e9
+	for j in n:
+		if cost[j] == INF:
+			continue
+		var sc: float = val[j] - cost[j] * 0.8 + (0.6 if j == cur else 0.0)
 		if sc > bs:
 			bs = sc
-			best = tp
-			# aim for a spot along long ledges, not their exact middle
-			if q.has("len"):
-				var along := (_hash01(pid * 1.3) - 0.5) * float(q.len) * 0.7
-				best += Vector3(along, 0, 0) if q.ax else Vector3(0, 0, along)
-	return best
+			best = j
+	if best < 0:
+		return pos
+	var step: int = first[best]
+	if step < 0:
+		step = best
+	return P[step].p
 
 
 func _spawn_my_bots(k_n: int) -> void:
@@ -1141,6 +1609,95 @@ func _lab_touch_tick(_dt: float) -> void:
 		lab_report()
 
 
+## lava_hang: A jumps up and latches on a fan blade, then pumps a curtain rope and lets go at the top of
+## the swing. B and C hang on the fan when E flips the switch to HIGH: both get flung. D just hangs on: the
+## grip slips after HANG_T.
+func _lab_hang_tick() -> void:
+	if my_bots.size() < 5:
+		return
+	var host = game.players_by_peer.get(1)
+	var A = game.players_by_peer.get(my_bots[0])
+	var B = game.players_by_peer.get(my_bots[1])
+	var C = game.players_by_peer.get(my_bots[2])
+	var D = game.players_by_peer.get(my_bots[3])
+	var E = game.players_by_peer.get(my_bots[4])
+	var bench := _rc() + Vector3(0, 1.2, BENCH_Z)
+	if not lab_m.has("_placed"):
+		lab_m["_placed"] = true
+		respawn(host, bench)
+		for q in [B, C, D, E]:
+			respawn(q, bench + Vector3(randf_range(-4, 4), 0, 0.5))
+		var g := anchor_of(room, 0, fan_ang + FAN_LOW * 0.45, rail_x)
+		respawn(A, Vector3(g.x, 0.9, g.z))
+	var t := _clock
+	var ia := {"m": Vector2.ZERO, "b": 0}
+	if t > 0.5 and t < 2.0:
+		ia.b = 3 if t < 0.6 else 2
+		if hang.has(A.peer_id) and not lab_m.has("fan_latch_s"):
+			lab_m["fan_latch_s"] = t - 0.5
+	if t >= 2.5 and not lab_m.has("_rope"):
+		lab_m["_rope"] = true
+		_hang_place(A, 5)
+		_hang_place(B, 1)
+		_hang_place(C, 2)
+		_hang_place(D, 4)
+		lab_m["_d_on"] = t
+	if lab_m.has("_rope"):
+		if hang.has(A.peer_id):
+			var vx: float = A.linear_velocity.x
+			lab_m["swing_speed"] = maxf(float(lab_m.get("swing_speed", 0.0)), A.linear_velocity.length())
+			ia = {"m": Vector2(1.0 if vx >= 0.0 else -1.0, 0.3), "b": 2}
+			if t > 5.0 and A.global_position.x - (_rc().x + 4.1) > 0.25 and vx > 2.5 and A.linear_velocity.y > 0.0:
+				ia.b = 0
+				lab_m["_rel"] = A.global_position
+		elif lab_m.has("_rel") and not lab_m.has("swing_dist") and A._ground() != null:
+			var rp: Vector3 = lab_m["_rel"]
+			lab_m["swing_dist"] = Vector2(A.global_position.x - rp.x, A.global_position.z - rp.z).length()
+			lab_m["swing_why"] = _unhung.get(A.peer_id, [""])[0]
+			lab_m["swing_rel"] = [snappedf(rp.x, 0.1), snappedf(rp.y, 0.1), snappedf(rp.z, 0.1)]
+	game.inputs[A.peer_id] = ia
+	for q in [B, C, D]:
+		game.inputs[q.peer_id] = {"m": Vector2.ZERO, "b": 2 if t >= 2.5 else 0}
+	if t >= 4.0 and not lab_m.has("_sw"):
+		lab_m["_sw"] = true
+		respawn(E, _rc() + SWITCH + Vector3(0.7, -0.3, 0))
+	game.inputs[E.peer_id] = {"m": Vector2.ZERO, "b": 8 if t > 4.3 and t < 4.4 else 0}
+	if lab_m.has("_sw") and not lab_m.has("flung"):
+		var n := 0
+		for q in [B, C]:
+			var u: Array = _unhung.get(q.peer_id, [])
+			if not u.is_empty() and u[0] == "fan" and float(u[1]) > 4.0:
+				n += 1
+		if n == 2 or t > 9.0:
+			lab_m["flung"] = n
+			lab_m["fan_club"] = int(fan_club.get(E.peer_id, 0))
+	var ud: Array = _unhung.get(D.peer_id, [])
+	if lab_m.has("_d_on") and not ud.is_empty() and not lab_m.has("grip_s"):
+		lab_m["grip_s"] = float(ud[2]) - float(lab_m["_d_on"])
+		lab_m["grip_why"] = ud[0]
+	if t > 13.0:
+		var fails: Array = []
+		if not lab_m.has("fan_latch_s"):
+			fails.append("jumping with grab held under the fan didn't latch")
+		if int(lab_m.get("flung", 0)) != 2:
+			fails.append("the fan on HIGH didn't fling both hangers")
+		if absf(float(lab_m.get("grip_s", 0.0)) - HANG_T) > 0.3 or lab_m.get("grip_why", "") != "slip":
+			fails.append("the grip didn't slip after %.0f s" % HANG_T)
+		if float(lab_m.get("swing_speed", 0.0)) < 3.0:
+			fails.append("pumping the rope didn't build a swing")
+		if float(lab_m.get("swing_dist", 0.0)) < 1.5:
+			fails.append("letting go at the top of the swing didn't fling you")
+		if not fails.is_empty():
+			lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
+		lab_report()
+
+
+func _hang_place(p, i: int) -> void:
+	var g := anchor_of(room, i, fan_ang, rail_x) + Vector3.DOWN * (float(hang_defs(room)[i].L) + HAND_UP - 0.05)
+	respawn(p, g)
+	latch(p, i)
+
+
 func is_over() -> bool:
 	var over := super.is_over()
 	if over and Net.lab.begins_with("lava_match") and not lab_m.has("_done"):
@@ -1153,5 +1710,15 @@ func is_over() -> bool:
 			lab_m["FAIL"] = "hardly anyone got toasted"
 		elif _wall_bad > 0:
 			lab_m["FAIL"] = "someone got above the ceiling"
+		else:
+			var early := 0
+			for l in _round_lens:
+				if float(l) < round_time - 0.5:
+					early += 1
+			if early == 0:
+				lab_m["FAIL"] = "every round went to the buzzer"
+			for l in _round_lens:
+				if float(l) < 12.0:
+					lab_m["FAIL"] = "round over in %.1f s: the bots can't get off the floor" % l
 		lab_report()
 	return over
