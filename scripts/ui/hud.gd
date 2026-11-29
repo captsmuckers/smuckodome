@@ -22,6 +22,8 @@ var _intro_steps: VBoxContainer
 var _intro_tip: Label
 var _intro_foot: Label
 var _intro_id := ""
+var _intro_custom := {}        # the card when a mode built it itself (mode.tab_card(): the casino, per table)
+var title_override := ""       # the top title, set by the client (SMUCKO'S while you're in the casino)
 var _intro_manual := false
 var _prompt: Label
 const CrosshairScript = preload("res://scripts/ui/crosshair.gd")
@@ -33,7 +35,7 @@ const Looks = preload("res://scripts/looks.gd")
 var _picker: Control
 var _shop: Control
 var _endvote_on := false   # an end-match vote is running (from the server's HUD update)
-var _coins_l: Label
+var wallet: Control            # the wallet card, top right (scripts/ui/wallet_hud.gd; the casino adds chips)
 var _picker_l: Label
 const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
@@ -103,10 +105,9 @@ func _ready() -> void:
 	_build_intro()
 	_build_picker()
 	# Smuckbucks: shown in the lobby; a toast when a game pays out.
-	_coins_l = _label(24, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_TOP)
-	_coins_l.offset_right = -20
-	_coins_l.offset_top = 14
-	_coins_l.add_theme_color_override("font_color", Color("9ef01a"))
+	wallet = preload("res://scripts/ui/wallet_hud.gd").new()
+	wallet.name = "Wallet"
+	add_child(wallet)
 	Net.wallet_changed.connect(func(earned: int, _msg: String):
 		if earned > 0:
 			announce("+%d Smuckbucks" % earned, false))
@@ -542,16 +543,17 @@ func _build_intro() -> void:
 	v.add_child(_intro_foot)
 
 
-func _show_intro(id: String, title: String) -> void:
-	if not Intros.has_card(id):
+func _show_intro(id: String, title: String, custom := {}) -> void:
+	if custom.is_empty() and not Intros.has_card(id):
 		return
+	_intro_custom = custom
 	var was := _intro.visible
 	_intro.visible = true
 	if id == _intro_id and was:
 		return
 	_intro_id = id
-	var c: Dictionary = Intros.card(id)
-	_intro_title.text = title
+	var c: Dictionary = custom if not custom.is_empty() else Intros.card(id)
+	_intro_title.text = str(c.get("title", title)) if not custom.is_empty() else title
 	_intro_team.text = str(c.get("team", "")).to_upper()
 	_intro_goal.text = _fill(str(c.goal))
 	for ch in _intro_steps.get_children():
@@ -584,15 +586,25 @@ func _show_intro(id: String, title: String) -> void:
 	_intro_tip.text = "HIJINKS: " + _fill(str(c.tip))
 
 
+## The how-to-play card for where you are: a mode can build its own (mode.tab_card() -> {"id", "title", "goal",
+## "how", "tip", "team"}; the lobby does in the casino: the casino, then the table you're at), else its card.
+func _show_mode_card(g) -> void:
+	if g.mode != null and g.mode.has_method("tab_card"):
+		var c: Dictionary = g.mode.tab_card()
+		if not c.is_empty():
+			_show_intro("mode:" + str(c.get("id", "")), str(c.get("title", "")), c)
+			return
+	_show_intro(g.mode_id, g.mode.title if g.mode else "")
+
+
 ## Pause menu > How to play.
 func show_how_to_play() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	if g == null or not Intros.has_card(g.mode_id):
-		announce("The lobby: stand on a pad to vote for a game.")
 		return
 	_intro_id = ""
 	_intro_manual = true
-	_show_intro(g.mode_id, g.mode.title if g.mode else "")
+	_show_mode_card(g)
 	_intro_foot.text = "Press %s to close" % key_of("menu")
 
 
@@ -633,7 +645,7 @@ func set_hud(h: Dictionary) -> void:
 		if not _tab_card and not _intro_manual:
 			_intro.visible = false
 		Audio.ui("round_start")
-	_title.text = h.get("title", "")
+	_title.text = title_override if title_override != "" else h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
 	_set_corner(str(h.get("chips", "")), bool(h.get("host_tag", false)) and Net.i_am_host())
@@ -759,9 +771,8 @@ func _refresh_players() -> void:
 
 func _process(dt: float) -> void:
 	var gm = get_node_or_null("/root/Main/Game")
-	_coins_l.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible
-	if _coins_l.visible:
-		_coins_l.text = "$%d Smuckbucks" % int(Net.my_wallet.get("coins", 0))
+	wallet.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible
+	wallet.coins = int(Net.my_wallet.get("coins", 0)) if not Net.my_wallet.is_empty() else -1
 	_esc_t = maxf(_esc_t - dt, 0.0)
 	if Controls.using_pad != _hint_pad:
 		refresh_hint()   # switched between keyboard/mouse and controller: re-word everything on screen
@@ -769,7 +780,7 @@ func _process(dt: float) -> void:
 		if _intro.visible and _intro_id != "":
 			var iid := _intro_id
 			_intro_id = ""
-			_show_intro(iid, _intro_title.text)
+			_show_intro(iid, _intro_title.text, _intro_custom if iid.begins_with("mode:") else {})
 	_picker_tick()
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
@@ -784,7 +795,7 @@ func _process(dt: float) -> void:
 		var g = get_node_or_null("/root/Main/Game")
 		if g != null and g.mode != null:
 			_intro_id = ""
-			_show_intro(g.mode_id, g.mode.title)
+			_show_mode_card(g)
 			_intro_foot.text = "(release %s to close)" % key_of("scores")
 			_tab_card = true
 	elif not tab and _tab_card:

@@ -213,7 +213,7 @@ func build() -> void:
 		_tote.outline_size = 0
 		_tote.double_sided = false
 	_console()
-	key_hint("SNAIL DERBY: aim at a button on the console, {use} to press it", con_c() + Vector3(-0.3, 1.25, 0.9), 6.0)
+	key_hint("SNAIL DERBY: aim at a button on the console, {grab} to press it", con_c() + Vector3(-0.3, 1.25, 0.9), 6.0)
 
 
 func server_start() -> void:
@@ -538,14 +538,19 @@ func _draw_console(ph: String) -> void:
 	race_led.redraw(0)
 
 
-## The camera: during the race (and the photo finish), anyone with a bet down or at the console watches the
+## Where a win pops up (casino.gd _c_result): over the finish line, in the race camera's view.
+func fx_pos(_pid: int) -> Vector3:
+	return L.at(Vector3((lane_x(0) + lane_x(5)) * 0.5, L.BAR_H + 0.6, TRACK_Z1))
+
+
+## The camera: during the race (and the photo finish), whoever is playing at the console watches the
 ## whole track from above the bar; between races, after your first press at the console, it's at your eyes
 ## over it (you aim at the buttons). Walking away gives the orbit camera back.
 func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
 	var d: Vector3 = p.global_position - L.C
 	var near: bool = not (d.x < L.BAR_X - 3.0 or d.x > L.BAR_X or d.z < TRACK_Z0 - 1.0 or d.z > L.BAR_Z1 or d.y > 2.5)
-	if ph != "bets" and near and (riding() > 0 or btn.engaged(id, 1.5) or not casino.me.get("derby_mine", {}).is_empty()):
+	if ph != "bets" and near and btn.engaged(id, 1.5):
 		var mid := (TRACK_Z0 + TRACK_Z1) * 0.5
 		return Transform3D(Basis(), L.at(Vector3(L.BAR_X - 4.6, 5.2, mid))).looking_at(L.at(Vector3(L.BAR_X, L.BAR_H, mid)), Vector3.UP)
 	if not btn.engaged(id):

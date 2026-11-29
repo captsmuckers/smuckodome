@@ -305,7 +305,7 @@ func build() -> void:
 		_board.pixel_size = 0.006
 	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
 	Build.hint(self, "AUNT DOT", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 2.1, 0.6)), 20, Color(1, 0.85, 0.7), 9.0)
-	key_hint("ROULETTE: aim at a button on a console, {use} to press it", L.at(Vector3(L.ROU_TABLE.x, 2.6, L.ROU_TABLE.z - 0.2)), 6.0)
+	key_hint("ROULETTE: aim at a button on a console, {grab} to press it", L.at(Vector3(L.ROU_TABLE.x, 2.6, L.ROU_TABLE.z - 0.2)), 6.0)
 
 
 ## The chip stacks on the felt: one multimesh of stacks (a cylinder, scaled to the stack's height, in its
@@ -683,6 +683,11 @@ func _draw_leds() -> void:
 		lk.redraw(0)
 
 
+## Where your win pops up (casino.gd _c_result): over the wheel, where the spin camera looks.
+func fx_pos(_pid: int) -> Vector3:
+	return L.at(L.WHEEL + Vector3(0, 1.5, 1.0))
+
+
 ## The camera: while the wheel spins (and the number shows) and you're at the table, it looks down on the
 ## wheel and the betting table; between spins, after your first press at a console, it's at your eyes over
 ## that console (the felt and its stacks beyond it; you aim at the buttons). Walking away gives it back.
@@ -690,7 +695,7 @@ func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
 	var d: Vector3 = p.global_position - L.C
 	var near: bool = absf(d.x - L.ROU_TABLE.x) < L.ROU_SIZE.x * 0.5 + 1.5 and d.z > L.WHEEL.z - L.PLATFORM_R - 1.0 and d.z < L.ROU_TABLE.z + L.ROU_SIZE.y * 0.5 + 2.5
-	if ph != "bets" and near and (riding() > 0 or btn.engaged(id, 1.5)):
+	if ph != "bets" and near and btn.engaged(id, 1.5):   # (only while you play here: never everyone with a bet down, 2026-11-29)
 		return Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, 4.6, 4.4))).looking_at(L.at(L.WHEEL + Vector3(0, 0.5, 0.4)), Vector3.UP)
 	if not btn.engaged(id):
 		return null

@@ -415,7 +415,7 @@ func build() -> void:
 		Build.collider(self, Vector3(0.15, H + 1.0, DEPTH + 0.2), Vector3(c.x + s * (W * 0.5 + 0.075), (H + 1.0) * 0.5, bz))
 	L.visual(self, "peg_drop", Transform3D(Basis(), c), _look)
 	_stand()
-	key_hint("PEG DROP: aim at a button on the stand, {use} to press it", stand_c() + Vector3(0.9, 1.25, 0.4), 6.0)
+	key_hint("PEG DROP: aim at a button on the stand, {grab} to press it", stand_c() + Vector3(0.9, 1.25, 0.4), 6.0)
 
 
 ## Placeholder look (Layout.MODELS["peg_drop"]): origin = the bottom centre of the board. The pegs and

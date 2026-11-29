@@ -197,7 +197,7 @@ func build() -> void:
 		r.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
 		r.position = L.at(L.BJ + Vector3(0, TOP + 0.003, -0.28))
 		add_child(r)
-	key_hint("BLACKJACK: aim at a button on a console, {use} to press it", L.at(L.BJ + Vector3(0, 2.1, L.BJ_R + 1.6)), 6.0)
+	key_hint("BLACKJACK: aim at a button on a console, {grab} to press it", L.at(L.BJ + Vector3(0, 2.1, L.BJ_R + 1.6)), 6.0)
 
 
 ## Placeholder table (Layout.MODELS["blackjack_table"]): origin = table centre on the floor; the dealer

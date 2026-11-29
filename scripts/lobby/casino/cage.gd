@@ -85,7 +85,7 @@ func build() -> void:
 		top.transform = Buttons.face(mid - n * 0.025, n, -d)
 		add_child(top)
 		Build.box(self, Vector3(w - 0.04, 0.86, 0.26), Vector3(mid.x, L.C.y + 0.43, mid.z - 0.05), Color(0.55, 0.42, 0.28), Vector3.ZERO, false)
-	key_hint("PRIZES: aim at a button on the counter, {use} to press it", L.at(L.CAGE + Vector3(0, 2.0, 2.2)), 6.0)
+	key_hint("PRIZES: aim at a button on the counter, {grab} to press it", L.at(L.CAGE + Vector3(0, 2.0, 2.2)), 6.0)
 
 
 ## Where you stand to buy prize i (in front of the counter, south side).

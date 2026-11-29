@@ -7,6 +7,7 @@ extends "res://scripts/lobby/part.gd"
 ##   casino_buttons the machine buttons: hover picking, server refusals (range / sight / disabled / rate), the
 ##                  keypad, and a Big Spin and a blackjack hand played only with buttons
 ##   casino_hints   table hints only near (3-4 m) the nearest table; no "[LMB] grab" chip while aiming at a button
+##   casino_leave   LMB presses (grab masked), LEAVE / UNSTUCK let go of the camera, results, the Tab card
 ## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
@@ -91,6 +92,14 @@ func _casino_show() -> void:
 			WingLab.show(self, a.substr(7))   # (a Rec Room machine set up for a mid-round screenshot)
 		elif a.begins_with("--grab-from=") and t > float(a.substr(12)):
 			game.inputs[1] = {"m": Vector2.ZERO, "b": int(game.inputs[1].get("b", 0)) | 2}   # hold {grab} (pachinko: fire)
+		elif a.begins_with("--fx-at=") and at(float(a.get_slice("=", 1).get_slice(":", 0))):
+			# a result effect for a screenshot: --fx-at=SEC:tid:stake:pay (casino.gd _c_result; the wallet counts too)
+			var fx := a.get_slice("=", 1).split(":")
+			casino.wallet(1).chips = int(casino.wallet(1).chips) + int(fx[3]) - int(fx[2])
+			casino._c_result(fx[1], 1, int(fx[2]), int(fx[3]))
+		elif a.begins_with("--tab-at=") and t > float(a.substr(9)) and not m.has("tab"):
+			m["tab"] = true
+			game.hud._show_mode_card(game)   # (the Tab card, as if {scores} were held)
 		elif a.begins_with("--use-at=") and at(float(a.substr(9))):
 			press(8)   # press {use} once (the slots demo)
 		elif a.begins_with("--press="):   # machine buttons, through the server path: tid:bid,tid:bid... one every 0.2 s from 1 s
@@ -1276,11 +1285,15 @@ func _casino_camera() -> void:
 			var C = T.craps
 			if tt < 0.02:
 				mode.respawn(me, C.con_spot(1) + Vector3(0, 1.0, 0))
+			elif tt > 0.25 and tt < 0.27:
+				bp("craps", "c1.k5")   # (only a player at the consoles gets the dice camera: 2026-11-29)
 			elif tt > 0.4 and tt < 0.42:
-				C.roll = {"by": 1, "t": 0.0, "speed": 5.0, "rot": [0.0, 0.0], "wall": false, "still": 0.0, "shooter": true}
+				C.roll ={"by": 1, "t": 0.0, "speed": 5.0, "rot": [0.0, 0.0], "wall": false, "still": 0.0, "shooter": true}
 				C._dirty = true   # dice in the air (they're lying in the tray: Dale calls NO ROLL a moment later)
 			elif tt > 0.5 and tt < 0.52:
 				rec.call(true)
+			elif tt > 1.4 and tt < 1.42:
+				mode.respawn(me, away)
 			elif tt > 1.6:
 				m["craps_read"] = C.roll == null
 				rec.call(false)
@@ -2916,3 +2929,74 @@ func _casino_hints() -> void:
 			and str(m.prompt_on_mug).to_lower().contains("grab")
 		m["chip_ok"] = chip_ok
 		_report(ok and chip_ok)
+
+
+# ------------------------------------------------------------------ casino_leave (2026-11-29 playtest fixes)
+# The owner at roulette: buttons should take {grab}; there was no way out of a machine's camera; after UNSTUCK
+# the roulette camera grabbed them again near the table; no sign of a win; the help card was the lobby's.
+#   mask      aiming at a button masks your body's grab (button_mask), and it comes back after
+#   leave     LEAVE gives the camera back and it stays given back at that table (even while it spins) until
+#             you press one of its buttons again
+#   teleport  a jump in position (UNSTUCK) lets go of the machine; coming back near doesn't re-take it
+#   bystander a bet riding but not playing there: the spin doesn't take your camera
+#   result    a roulette win reaches the client (_c_result), the wallet pops "+N"
+#   help      the Tab card in the casino is the casino's / the table's; the title isn't LOBBY
+
+var _lv := {}
+
+
+func _casino_leave() -> void:
+	var R = casino.tables.roulette
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 5000
+		w.earned = 10
+		mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 0))
+	elif at(0.6):
+		_lv["title_in"] = game.hud.title_override
+		_lv["help_floor"] = str(casino.tab_card().get("id", ""))
+		var key := "roulette|c1.red"
+		casino.btn._set_hover(1, key)
+	elif at(0.75):
+		_lv["mask_on"] = me.button_mask == ~2
+		casino.btn._set_hover(1, "")
+	elif at(0.9):
+		_lv["mask_off"] = me.button_mask == -1
+		_lv["press1"] = bp("roulette", "c1.red")
+	elif at(1.3):
+		_lv["cam_after_press"] = casino.cam_by
+		_lv["help_table"] = str(casino.tab_card().get("id", ""))
+		casino.leave_machine()
+	elif at(1.5):
+		_lv["cam_after_leave"] = casino.cam_by
+		R.timer = 0.01   # the whistle: it spins with my bet riding, and I'm right there
+	elif at(2.4):
+		_lv["spinning"] = R.phase
+		_lv["cam_while_spin_left"] = casino.cam_by
+	elif t > 2.4 and R.phase == "bets" and not _lv.has("resolved"):
+		_lv["resolved"] = true
+		_lv["results_seen"] = casino.results_seen
+		_lv["last_result"] = casino.last_result.duplicate()
+		# round two: press again (the camera comes back), then UNSTUCK-style teleport away and walk back
+		bp("roulette", "c1.red")
+		_lv["t2"] = t
+	elif _lv.has("t2") and t > float(_lv.t2) + 0.4 and not _lv.has("cam_again"):
+		_lv["cam_again"] = casino.cam_by
+		mode.unstuck(me, L.at(L.ARRIVE))   # (the real UNSTUCK: the foot of the stairs, 3 m from the roulette rail)
+	elif _lv.has("cam_again") and not _lv.has("back") and t > float(_lv.t2) + 0.8:
+		_lv["back"] = true
+		_lv["cam_after_teleport"] = casino.cam_by
+		mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 0))
+		R.timer = 0.01
+	elif _lv.has("back") and not _lv.has("cam_back_spin") and R.phase == "spin":
+		_lv["cam_back_spin"] = casino.cam_by
+	elif _lv.has("cam_back_spin") and R.phase == "bets" and not _lv.has("done"):
+		_lv["done"] = true
+		_lv["pops"] = game.hud.wallet.shown_pops.duplicate()
+		var lr: Dictionary = _lv.last_result
+		m["leave"] = _lv
+		_report(_lv.title_in == "SMUCKO'S" and _lv.help_floor != "" and _lv.help_floor.begins_with("casino") and _lv.mask_on and _lv.mask_off
+			and _lv.cam_after_press == "roulette" and _lv.help_table == "casino:roulette" and _lv.cam_after_leave == ""
+			and _lv.spinning == "spin" and _lv.cam_while_spin_left == "" and int(_lv.results_seen) >= 1 and str(lr.get("tid", "")) == "roulette"
+			and int(lr.get("stake", 0)) > 0 and _lv.cam_again == "roulette" and _lv.cam_after_teleport == "" and _lv.cam_back_spin == ""
+			and not (_lv.pops as Array).is_empty())

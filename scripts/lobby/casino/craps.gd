@@ -232,7 +232,7 @@ func build() -> void:
 	if not Net.dedicated:
 		_board = Build.label(self, "", L.at(Vector3(c.x + 0.8, 2.6, c.z)), 28, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("CRAPS: aim at a button on a console, {use} to press it", L.at(Vector3(c.x, 2.0, lo.z - 0.2)), 6.0)
+	key_hint("CRAPS: aim at a button on a console, {grab} to press it", L.at(Vector3(c.x, 2.0, lo.z - 0.2)), 6.0)
 
 
 func server_start() -> void:
@@ -695,14 +695,14 @@ func _process(_dt: float) -> void:
 		lk.redraw(0)
 
 
-## The camera: once the dice are thrown, everyone around the pit watches them tumble from behind Dale's
+## The camera: once the dice are thrown, whoever is playing at the consoles watches them tumble from behind Dale's
 ## tray; between rolls, after your first press at a console, it's at your eyes over that console (the pit
 ## beyond it; you aim at the buttons). Walking away gives the orbit camera back.
 func focus_xf(p):
 	var d: Vector3 = p.global_position - L.C
 	var lo := pit_lo()
 	var hi := pit_hi()
-	if bool(cs.get("flying", false)) and not (d.x < lo.x - 3.0 or d.x > hi.x + 1.5 or d.z < lo.z - 2.5 or d.z > hi.z + 2.5 or d.y > 2.5):
+	if bool(cs.get("flying", false)) and btn.engaged(id, 2.5) and not (d.x < lo.x - 3.0 or d.x > hi.x + 1.5 or d.z < lo.z - 2.5 or d.z > hi.z + 2.5 or d.y > 2.5):
 		return Transform3D(Basis(), L.at(Vector3(lo.x - 1.6, 3.4, L.PIT.z))).looking_at(L.at(Vector3(L.PIT.x + 1.0, 0.2, L.PIT.z)), Vector3.UP)
 	if not btn.engaged(id):
 		return null

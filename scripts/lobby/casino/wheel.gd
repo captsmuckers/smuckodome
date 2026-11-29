@@ -198,7 +198,7 @@ func build() -> void:
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
 		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("THE BIG SPIN: aim at a button on the stand, {use} to press it", stand_pos() + Vector3(OUT * 0.4, 1.35, -1.3), 6.0)
+	key_hint("THE BIG SPIN: aim at a button on the stand, {grab} to press it", stand_pos() + Vector3(OUT * 0.4, 1.35, -1.3), 6.0)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -486,13 +486,18 @@ func _process(dt: float) -> void:
 		var v := int(mine.get(k, 0))
 		(_riding_l[k] as Label3D).text = Chips.fmt(v) if v > 0 else ""
 
-## The camera: while the wheel spins (and the result shows), anyone near the stand watches it face on; between
+## Where a win pops up (casino.gd _c_result): in front of the wheel's face, where the spin camera looks.
+func fx_pos(_pid: int) -> Vector3:
+	return L.at(L.SPIN) + Vector3(OUT * 1.2, -0.2, 0)
+
+
+## The camera: while the wheel spins (and the result shows), whoever is playing at the stand watches it face on; between
 ## spins, after your first press at the stand, the camera is at your eyes in front of the console (you aim at
 ## its buttons). Walking away gives the orbit camera back.
 func focus_xf(p):
 	var ph := str(cs.get("ph", "bets"))
 	var w := L.at(L.SPIN)
-	if ph != "bets" and (p.global_position * Vector3(1, 0, 1)).distance_to(stand_pos() * Vector3(1, 0, 1)) < 4.0:
+	if ph != "bets" and btn.engaged(id, 1.5) and (p.global_position * Vector3(1, 0, 1)).distance_to(stand_pos() * Vector3(1, 0, 1)) < 4.0:
 		return Transform3D(Basis(), w + Vector3(OUT * 6.4, 0.5, 0.3)).looking_at(w + Vector3(0, -0.1, 0), Vector3.UP)
 	if not btn.engaged(id):
 		return null

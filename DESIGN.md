@@ -445,18 +445,33 @@ above the free 1,000 back out (20:1, 100 a day): BUY / CASH OUT buttons on the c
 no floor mats): every table is played with chunky 3D buttons on the machine (wave A: the slots, the Big Spin,
 blackjack, the cashier; wave B: roulette, craps, the Snail Derby, pachinko, the Peg Drop, Earl's drink rail, the
 prize counter).
-Aim the crosshair at one (within 3 m): it glows and "SPIN BUTTON / [E] Interact" shows under the crosshair; {use}
-presses it (server-checked: reach, line of sight, enabled, 8 a second). A bet keypad (1-9, C, 0, 000, MIN 1/4 1/2
+Aim the crosshair at one (within 3 m): it glows and "SPIN BUTTON / [LMB] press" shows under the crosshair; {grab}
+(left click) presses it, {use} does too (2026-11-29, the owner: "I'd rather use the left mouse button"). While you aim
+at a button the server masks your body's grab (`button_mask`), so a click never grabs or drops anything. Presses are
+server-checked: reach, line of sight, enabled, 8 a second. A bet keypad (1-9, C, 0, 000, MIN 1/4 1/2
 ALL) and an LED hold your pending bet per machine; results and errors show on the LED or over the machine, never as
 screen text, and no table shows a game card or a prompt line (holding a drink, {use} still sips). Your first press frames the machine (the camera at your eyes, your
-own body hidden, you still aim); walking away gives the camera back and frees the machine.
+own body hidden, you still aim); a `[LMB] press  [Space] leave` chip shows while it does. **{jump} leaves**, walking
+away does too, and so does UNSTUCK or any teleport (the server tells your client: `casino.let_go`). A table you left
+keeps its camera to itself, its spin / race / dice views included, until you press one of its buttons again; those
+views only take the camera of a player who is playing there, never a bystander with a bet down.
+**Results** (`casino/win_fx.gd`): `casino.settle()` batches every table's results, one per player per table, and
+sends them once a tick. A win flashes coloured lamps, bursts confetti and floats "+250" at the table (the table's
+`fx_pos()`: the roulette wheel, the Big Spin's face, the derby's finish line; else over the button you pressed), for
+everyone, with the slot-win sound. A BIG win (5x the stake, or 500+) gets more of everything. Your own win also pops
+in front of your camera when the table's spot isn't in view. Losses ("-50", a red pulse, a trombone past 100) and
+pushes show only to you.
+**Wallet card** (`scripts/ui/wallet_hud.gd`, top right): a coin and your SMUCKBUCKS; in the casino also a chip and your
+CHIPS, and the BUZZ as four mugs once you've had a drink. The numbers count, every change pops "+N" / "-N", and a win
+flashes the chip row gold. The top title reads SMUCKO'S down here, and **{scores}** (or pause > How to play) shows the
+casino's card, or the card for the table you're at (`casino/help.gd`, `lobby.tab_card()`).
 Every bet goes through `casino.try_bet()` (window, range, legal kind, chip step, balance, table
 limit, 8/s) into the table's escrow; a match load refunds every open bet.
 
 | Where | What | Code |
 |---|---|---|
 | East wall | **EARL'S bar**: the drink rail on the counter front, a button per drink with its price (or shout), the BELL buys a round, three LEDs show your buzz and tab; mugs slide down the slick counter, {use} sips; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
-| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; your first press takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {use} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; first press takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
+| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; your first press takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {grab} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; first press takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
 | Middle | **Roulette**: 19 pockets; a felt betting table with four consoles on its rail (keypad bet 10-100, a 0-18 number pick, RED BLACK ODD EVEN 1-9 10-18, SPIN NOW, a clock LED); everyone's bets stand on the felt as chip stacks in their colour; nobody can touch anyone's bets. | `roulette.gd` |
 | South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), two consoles on the rail: keypad bet 10-100, PASS / DON'T PASS, ROLL (the presser shoots until they seven out; Dale's tray throws the dice), a point / result LED. **Grandma's blackjack** (6 places, each with a console on the rail: keypad bet 10-250 and PLAY / HIT / STAND / DOUBLE lit only when legal; LED shows YOUR TURN / WIN +50; rules plaque on the felt; games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
 | East / NE | **Snail Derby** on the bar top (a console by the finish: keypad bet 10-100, a button per snail with its odds on an LED; slap the bar to rig it), the **Peg Drop** (a stand: keypad bet 25-100, DROP AT 1-5 where it goes in, DROP drops a big bowling ball; it bounces down the 9 m board into 0x 1x 3x 10x 3x 1x 0x, ~94% back; the camera follows it down). | `derby.gd`, `pegdrop.gd` |
@@ -472,7 +487,7 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 - Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
   `casino_spectacle`, `casino_load`, `casino_buttons` (hover picking, refusals, keypad, then every table played by
   its buttons), `casino_pachinko`, `casino_pegdrop`, `casino_camera`, `casino_ui`, `casino_layout`, `casino_pay`,
-  `casino_hints` (table hints only near the nearest table; no grab chip while aiming at a button).
+  `casino_hints` (table hints only near the nearest table; no grab chip while aiming at a button), `casino_leave` (grab masked while aiming at a button; LEAVE and UNSTUCK give the camera back for good; a bystander keeps their camera; a result reaches the client and the wallet; the Tab card and title).
   The Rec Room: `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (RTP over 200k
   simulated rounds, a full round by buttons that pays exactly, a bust, walking off mid-round, the camera;
   `casino/wing_lab.gd`); `casino_pay` and `casino_layout` cover them too. `--wing=TID` sets up a mid-round screenshot.

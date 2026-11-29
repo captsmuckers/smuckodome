@@ -62,6 +62,7 @@ const F_OUT := 16
 const F_NEW := 32
 const F_SHOWN := 64
 
+var quiet_push := true       # results: cashing out your stack is not a push (casino.gd _flush_results)
 var occ: Array = []            # server: per place {} or {"pid", "name", "stack", "buy", "out", "to", "new"}
 var hs: Array = []             # server: per place, this hand: {"pid", "live", "fold", "allin", "acted", "lock", "bet", "tot", "cards", "last", "shown"}
 var claims := {}               # server: place -> pid (whose console it is)
@@ -312,7 +313,7 @@ func build() -> void:
 			lamp.shadow_enabled = false
 			add_child(lamp)
 		set_process(true)
-	key_hint("POKER: aim at a button on a console, {use} to press it", L.at(PK + Vector3(0, 2.7, 0)), 7.0)
+	key_hint("POKER: aim at a button on a console, {grab} to press it", L.at(PK + Vector3(0, 2.7, 0)), 7.0)
 
 
 ## Placeholder table (Layout.MODELS["poker_table"] would replace it): an oval of felt on a padded rail,

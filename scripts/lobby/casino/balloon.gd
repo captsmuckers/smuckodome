@@ -159,7 +159,7 @@ func build() -> void:
 		if not Net.dedicated:
 			_station_look(root, i)
 	Build.collider(self, Vector3(1.0, 1.3, 1.0), centre() + Vector3(0, 0.65, 0))
-	key_hint("BALLOON POP: aim at a button, {use} to press it", centre() + Vector3(0, 2.4, -3.6), 7.0)
+	key_hint("BALLOON POP: aim at a button, {grab} to press it", centre() + Vector3(0, 2.4, -3.6), 7.0)
 	if not Net.dedicated:
 		_look()
 

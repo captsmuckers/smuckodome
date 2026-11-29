@@ -16,6 +16,8 @@ const Vision = preload("res://scripts/lobby/casino/vision.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const ButtonsScript = preload("res://scripts/lobby/casino/buttons.gd")
 const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
+const WinFx = preload("res://scripts/lobby/casino/win_fx.gd")
+const Help = preload("res://scripts/lobby/casino/help.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -58,6 +60,9 @@ var _prev_b := {}
 var _pressed := {}
 var _held := {}
 var _callout_t := 0.0
+var _results := {}             # server: "tid|pid" -> [tid, pid, stake, pay, first msec] (settle() batches; _flush_results)
+var last_result := {}          # client: my latest result {"tid", "stake", "pay", "t"} (labs; the wallet widget)
+var results_seen := 0          # client (labs): results played here
 var _last_call := false
 var _board_t := 0.0
 var _board_sent := ""
@@ -71,7 +76,6 @@ var by_method := {}
 
 # client
 var me := {}                   # my own casino state from the server: chips, in, seat, buzz...
-var _hud: Label = null
 var _board: Label3D = null
 var _env_on := false
 var _env: Environment = null
@@ -303,6 +307,11 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 	if w.is_empty():
 		return
 	w.chips = int(w.chips) + pay
+	var rk := tid + "|" + str(pid)
+	var rr: Array = _results.get(rk, [tid, pid, 0, 0, Time.get_ticks_msec()])
+	rr[2] = int(rr[2]) + stake
+	rr[3] = int(rr[3]) + pay
+	_results[rk] = rr
 	var r := night_row(pid)
 	if pay < stake:
 		r.lost = int(r.lost) + (stake - pay)
@@ -310,6 +319,69 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 		r.won = int(r.won) + (pay - stake)
 		r.best = maxi(int(r.best), pay - stake)
 	_touch(pid, save_now)
+
+
+## Every bet settled this tick (or, at a table with `fx_batch` seconds, over that long: pachinko's balls),
+## one result per player per table, to everyone (the effects: casino/win_fx.gd). Tables with own_fx (none
+## yet) skip it; a table's quiet_push skips pushes (the poker cash-out is chips back, not a push).
+func _flush_results() -> void:
+	if _results.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for k in _results.keys():
+		var r: Array = _results[k]
+		var t = tables.get(r[0])
+		var wait := float(t.get("fx_batch")) if t != null and t.get("fx_batch") != null else 0.0
+		if now - int(r[4]) < int(wait * 1000.0):
+			continue
+		_results.erase(k)
+		if t != null and (t.get("own_fx") == true or (t.get("quiet_push") == true and int(r[2]) == int(r[3]))):
+			continue
+		if int(r[2]) <= 0 and int(r[3]) <= 0:
+			continue
+		bcast("_c_result", [str(r[0]), int(r[1]), int(r[2]), int(r[3])])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_result(tid: String, pid: int, stake: int, pay: int) -> void:
+	var mine := multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()
+	if mine:
+		last_result = {"tid": tid, "stake": stake, "pay": pay, "t": Time.get_ticks_msec()}
+		if game != null and game.hud != null and game.hud.get("wallet") != null:
+			game.hud.wallet.result(pay - stake, WinFx.big(stake, pay - stake))
+	if Net.dedicated:
+		return
+	results_seen += 1
+	var at := fx_pos(tid, pid)
+	WinFx.play(self, at, stake, pay, mine)
+	if mine and pay > stake:
+		# (and in front of my camera when the table's spot isn't in view: back at the roulette console after
+		# the spin camera, behind a machine's glass... you always see your own win)
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var fw := -cam.global_basis.z
+			var to := at - cam.global_position
+			if to.length() > 9.0 or to.normalized().dot(fw) < 0.85:
+				WinFx.play(self, cam.global_position + fw * 1.6 - cam.global_basis.y * 0.1, stake, pay, false, false)
+
+
+## Where a result pops up: the table's own spot (fx_pos(pid): roulette's wheel...), else just above the
+## button that player pressed last there, else over their head.
+func fx_pos(tid: String, pid: int) -> Vector3:
+	var t = tables.get(tid)
+	if t != null and t.has_method("fx_pos"):
+		var at = t.fx_pos(pid)
+		if at is Vector3 and (at as Vector3).is_finite():
+			return at
+	var bid := str(btn.last_by.get(pid, {}).get(tid, ""))
+	if bid != "":
+		var b: Vector3 = btn.pos_of(tid + "|" + bid)
+		if b.is_finite():
+			return b + Vector3.UP * 0.55
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p != null and is_instance_valid(p):
+		return p.global_position + Vector3.UP * 1.9
+	return L.at(L.ARRIVE + Vector3.UP * 2.0)
 
 
 ## Give back everything a table holds (teardown, a crashed or emptied table). pid -1 = everyone.
@@ -348,6 +420,9 @@ func teardown() -> void:
 	for t in tables.values():
 		if t.has_method("teardown"):
 			t.teardown()
+	for p in mode.players():
+		if p.button_mask == ~2:
+			p.button_mask = -1   # (the grab mask from aiming at a button)
 	_flush_all()
 
 
@@ -513,8 +588,14 @@ func tick(dt: float) -> void:
 		var pid: int = p.peer_id
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
 		_pressed[pid] = b & ~int(_prev_b.get(pid, 0))
-		if btn.hovering(pid):
+		var aim: bool = btn.hovering(pid)
+		if aim:
 			_pressed[pid] = int(_pressed[pid]) & ~8   # ({use} on a machine button is the button's, not a stool's or a door's)
+		# ({grab} presses buttons too (2026-11-29): while you aim at one your body doesn't grab, so a click
+		# never picks up the drink or the chair next to it, or drops the mug you're holding)
+		var want := ~2 if aim else -1
+		if p.button_mask != want and (p.button_mask == -1 or p.button_mask == ~2):
+			p.button_mask = want
 		_held[pid] = b
 		_prev_b[pid] = b
 	for pid in banned.keys():
@@ -529,6 +610,7 @@ func tick(dt: float) -> void:
 	for t in tables.values():
 		t.tick(dt)
 	_tick_last_call()
+	_flush_results()
 	_save_t += dt
 	if _save_t >= SAVE_EVERY:
 		_save_t = 0.0
@@ -845,6 +927,8 @@ func _process(dt: float) -> void:
 	if ball != null:
 		ball.rotation.y += dt * 0.8
 	var inside := _viewer_inside()
+	if game.hud != null and game.hud.get("title_override") != null:
+		game.hud.title_override = "SMUCKO'S" if inside else ""   # (not LOBBY down here; 2026-11-29)
 	_set_env(inside)
 	_hud_tick(inside)
 	_hints_tick(inside)
@@ -1045,6 +1129,11 @@ func focus_now() -> Array:
 			if t.has_method("focus_xf"):
 				_focusers.append(t)
 	for t in _focusers:
+		if _left_at.has(t.id):
+			if str(btn.last_press.get("tid", "")) == t.id and int(btn.last_press.get("t", 0)) > int(_left_at[t.id]):
+				_left_at.erase(t.id)   # (a fresh press there: that table's camera is wanted again)
+			else:
+				continue
 		var xf = t.focus_xf(p)
 		if xf is Dictionary:
 			return [t.id, xf.xf, true, str(xf.get("key", ""))]
@@ -1053,10 +1142,83 @@ func focus_now() -> Array:
 	return []
 
 
+## LEAVE (2026-11-29, the owner: "i don't see a way to exit the game once i interacted with it and my camera
+## changed"; and after UNSTUCK "the camera would lock back to roulette if i walked back near the station"):
+## {jump} at a machine lets go of it, and a jump in position (UNSTUCK, a respawn, the stairs) lets go of every
+## machine. A table you left keeps its camera to itself (its spin / race / dice views too) until you press
+## one of its buttons again.
+var _left_at := {}             # tid -> msec I left it
+var _last_pos := Vector3.INF
+var _leave_ui: PanelContainer = null
+
+
+func leave_machine() -> void:
+	if cam_by != "":
+		_left_at[cam_by] = Time.get_ticks_msec()
+	var lt := str(btn.last_press.get("tid", ""))
+	if lt != "":
+		_left_at[lt] = Time.get_ticks_msec()
+	btn.release()
+	_cam_release()
+
+
+## Server: this player was moved (UNSTUCK): their client lets go of every machine.
+func let_go(pid: int) -> void:
+	to_peer(pid, "_c_let_go", [])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_let_go() -> void:
+	leave_machine()
+
+
+func _leave_tick() -> void:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid)
+	if p != null and is_instance_valid(p):
+		var at: Vector3 = p.global_position
+		if _last_pos.is_finite() and at.distance_to(_last_pos) > 1.5:
+			leave_machine()   # (teleported: UNSTUCK, a respawn)
+		_last_pos = at
+	var h = game.hud
+	if _cam_owned and h != null and not h.blocking() and get_window().has_focus() and Input.is_action_just_pressed("jump") and me.get("seat", []).is_empty():
+		leave_machine()
+	# the LEAVE chip, bottom centre, while a machine has the camera
+	var on: bool = _cam_owned and h != null and h.visible and not h.blocking() and not OS.get_cmdline_user_args().has("--no-hud")
+	if on and _leave_ui == null:
+		var cc := CenterContainer.new()
+		cc.name = "CasinoLeave"
+		cc.anchor_left = 0.0
+		cc.anchor_right = 1.0
+		cc.anchor_top = 1.0
+		cc.anchor_bottom = 1.0
+		cc.offset_top = -48
+		cc.offset_bottom = -12
+		cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(cc)
+		_leave_ui = PanelContainer.new()
+		_leave_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_leave_ui.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.72), 12, 0, 0), 12, 5))
+		cc.add_child(_leave_ui)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 16)
+		_leave_ui.add_child(row)
+		h.fill_chips(row, h.fill_prompt("{grab} press   {jump} leave"), 17)
+	if _leave_ui != null:
+		var cc: Control = _leave_ui.get_parent()
+		cc.visible = on
+		# (above the game card when a table shows one, else above the HUD's bottom hint line)
+		var up := 200.0 if _card != null and _card.visible else 84.0
+		cc.offset_top = -up
+		cc.offset_bottom = -up + 36.0
+
+
 func _cam_tick() -> void:
 	var rig = game.rig
 	if rig == null:
 		return
+	_leave_tick()
 	var f := focus_now() if (game.get("_shot_cam") as Array).size() != 6 else []
 	if not f.is_empty():
 		var xf: Transform3D = f[1]
@@ -1146,6 +1308,36 @@ func _hint_dist(tid: String, t, pos: Vector3) -> float:
 	return d
 
 
+## The how-to-play card while you're in SMUCKO'S (the lobby's tab_card(); casino/help.gd): the table you're at
+## (its camera, your seat, or the nearest one within 4.5 m), else the casino. {} outside.
+func tab_card() -> Dictionary:
+	if game == null or not _viewer_inside():
+		return {}
+	return Help.card(table_here())
+
+
+func table_here() -> String:
+	if cam_by != "":
+		return cam_by
+	var s: Array = me.get("seat", [])
+	if not s.is_empty():
+		return str(s[0])
+	var pos := _viewer_pos()
+	if pos == Vector3.INF:
+		return ""
+	var best := ""
+	var bd := 4.5
+	for tid in tables:
+		var t = tables[tid]
+		if t._hints.is_empty() and t.id != "bar":
+			continue
+		var d := _hint_dist(str(tid), t, pos)
+		if d < bd:
+			bd = d
+			best = str(tid)
+	return best
+
+
 ## Where the camera's player is (you, or whoever a spectator follows); INF = nobody.
 func _viewer_pos() -> Vector3:
 	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
@@ -1204,42 +1396,35 @@ func _set_env(on: bool) -> void:
 
 
 func _hud_tick(inside: bool) -> void:
-	if game.hud == null:
+	if game.hud == null or game.hud.get("wallet") == null:
 		return
-	if _hud == null:
-		_hud = Label.new()
-		_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_hud.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_hud.offset_right = -20
-		_hud.offset_top = 46
-		_hud.add_theme_font_size_override("font_size", 22)
-		_hud.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
-		_hud.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.0))
-		_hud.add_theme_constant_override("outline_size", 6)
-		_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		game.hud.add_child(_hud)
-	var chips := int(me.get("chips", -1))
-	_hud.visible = inside and game.hud.visible and not game.hud.blocking()
-	if _hud.visible:
-		var lines: Array = []
-		if chips >= 0:
-			lines.append("%s chips" % Chips.fmt(chips))
-		if vision != null:
-			var m: String = vision.mug_text()
-			if m != "":
-				lines.append(m)
-		_hud.text = "\n".join(PackedStringArray(lines))
+	# (2026-11-29: the wallet card, scripts/ui/wallet_hud.gd, instead of two lines of text)
+	var wl = game.hud.wallet
+	wl.casino = inside
+	wl.chips = int(me.get("chips", -1))
+	wl.buzz = -1
+	if inside and bar != null:
+		var b: float = bar.my_buzz()
+		var fl: int = bar.my_flags()
+		if b > 0.5 or fl != 0:
+			var lv: int = 4 if fl & 1 else bar.level_for(b)
+			wl.buzz = lv
+			wl.buzz_name = str(bar.LEVELS[lv][0])
+			wl.hic = fl & 2 != 0 and lv > 0
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not Net.dedicated:
 		# Our HUD bits live on the HUD (which outlives the lobby); put the sun and the camera back.
-		for n in [_hud, _fade, _card]:
+		for n in [_fade, _card, _leave_ui.get_parent() if _leave_ui != null else null]:
 			if n != null and is_instance_valid(n):
 				n.queue_free()
 		_prompt_alpha(1.0)
 		_cam_release()
+		if game != null and is_instance_valid(game) and game.hud != null and is_instance_valid(game.hud):
+			game.hud.title_override = ""
+			if game.hud.get("wallet") != null:
+				game.hud.wallet.casino = false
 		if _env_on and game != null and is_instance_valid(game) and game.cam != null:
 			game.cam.environment = null
 			if game.rig != null:

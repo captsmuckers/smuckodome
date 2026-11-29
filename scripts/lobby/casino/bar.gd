@@ -206,7 +206,7 @@ func build() -> void:
 		trim.material_override = Build.mat(L.BRASS)
 		trim.transform = Buttons.face(L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.24, L.BAR_H - 0.16, zc)) + d * (RAIL_D * 0.5) - n * 0.01, n, -d)
 		add_child(trim)
-	key_hint("EARL'S: aim at a drink on the rail, {use} to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.2, 1.5)), 6.0)
+	key_hint("EARL'S: aim at a drink on the rail, {grab} to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.2, 1.5)), 6.0)
 
 
 func _rail_label(text: String, at: Vector3, h: float, col: Color, lb: Basis) -> Label3D:

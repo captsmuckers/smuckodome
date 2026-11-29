@@ -52,6 +52,7 @@ const START := Vector2(0.0, 0.86)
 const BINS := 10             # launch-knob bins in the launch cache
 const POCKET_CODE := {"out": 0, "tulip": 1, "start": 2, "fever": 1}
 
+var fx_batch := 1.5          # results: one pop-up per 1.5 s of balls (casino.gd _flush_results), not one per ball
 var cabs: Array = []         # {"pid" (owner), "power", "fire", "fever", "tilt", "slaps": [times], "scatter", "queue"}
 var kps: Array = []          # every peer: each cabinet's ball keypad
 var leds: Array = []         # each cabinet's power LED (a display-only keypad)
@@ -412,7 +413,7 @@ func build() -> void:
 		_mm.material_override = steel
 		_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_mm)
-	key_hint("PACHINKO: aim at a button on a cabinet, {use} to press it", L.at(Vector3(L.SLOT_X + 2.6, 2.6, L.PACH_Z[1])), 6.0)
+	key_hint("PACHINKO: aim at a button on a cabinet, {grab} to press it", L.at(Vector3(L.SLOT_X + 2.6, 2.6, L.PACH_Z[1])), 6.0)
 
 
 ## Placeholder cabinet (Layout.MODELS["pachinko"]): origin on the floor, glass facing +X. The ball board
@@ -624,8 +625,8 @@ func tick(dt: float) -> void:
 		if p == null or not is_instance_valid(p) or not casino.is_inside(p) or p.global_position.distance_to(deck_c(i)) > Buttons.REACH + 0.5:
 			_release(i)   # walked away (or gone): the cabinet is free and its tray empty
 			continue
-		# FIRE loads `queue` balls; holding {use} on FIRE keeps it going
-		var holding: bool = (buttons(pid) & 8) != 0 and str(btn._hover_of.get(pid, "")) == "%s|c%d.fire" % [id, i]
+		# FIRE loads `queue` balls; holding {grab} (or {use}) on FIRE keeps it going
+		var holding: bool = (buttons(pid) & 10) != 0 and str(btn._hover_of.get(pid, "")) == "%s|c%d.fire" % [id, i]
 		if (int(c.queue) > 0 or holding) and float(c.fire) <= 0.0 and float(c.tilt) <= 0.0:
 			c.fire = FIRE
 			var err: String = casino.try_bet(pid, id, str(i), 1)

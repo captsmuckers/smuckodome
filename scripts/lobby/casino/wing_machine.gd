@@ -78,7 +78,7 @@ func build() -> void:
 		_pop.position = Vector3(0.4, 2.7, 0)
 		root.add_child(_pop)
 		draw()
-	key_hint(title + ": aim at a button, {use} to press it", w(Vector3(1.0, 2.9, desk_w * 0.5 + 0.7)), 6.0)   # (beside the machine, out of its camera)
+	key_hint(title + ": aim at a button, {grab} to press it", w(Vector3(1.0, 2.9, desk_w * 0.5 + 0.7)), 6.0)   # (beside the machine, out of its camera)
 
 
 func server_start() -> void:

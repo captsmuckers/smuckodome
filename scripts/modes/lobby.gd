@@ -787,6 +787,12 @@ func hud() -> Dictionary:
 	}
 
 
+## Client: the how-to-play card (hud.gd _show_mode_card): in SMUCKO'S, the casino's (and the table you're at);
+## {} = the lobby's own card.
+func tab_card() -> Dictionary:
+	return casino.tab_card() if casino != null and is_instance_valid(casino) else {}
+
+
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
 ## Inside SMUCKO'S: back to the foot of the cellar stairs (no free exit for the 86'd). In the yard: the
 ## nearest yard spot that has floor and room.
@@ -807,6 +813,8 @@ func unstuck(p, at: Vector3) -> void:
 	if casino != null and casino.seats.has(p.peer_id):
 		casino.stand(p, true)
 	respawn(p, at)
+	if casino != null:
+		casino.let_go(p.peer_id)   # (the machine you were at lets go of your camera: the stairs are next to roulette)
 
 
 func debug_summary(p) -> String:

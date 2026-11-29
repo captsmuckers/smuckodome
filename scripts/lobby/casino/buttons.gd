@@ -19,7 +19,7 @@ extends "res://scripts/lobby/part.gd"
 ##   anyone's movement, the camera's spring arm or a throw.
 ## - Hover (client, every frame): the ray from the current camera through the crosshair (the screen centre),
 ##   against LAYER, a hit no further than REACH from your body and not hidden behind a wall. The hovered
-##   button gets a glowing outline, and a label under the crosshair says "<NAME>" and "[E] Interact" (the key
+##   button gets a glowing outline, and a label under the crosshair says "<NAME>" and "[LMB] press" (the key
 ##   for the device you're using). The server is told what you aim at, so that {use} goes to the button and
 ##   nothing else in the room (a stool, a door) reacts to it.
 ## - Press: {use} on the hovered button -> a reliable RPC (table id, button id) -> press() on the server: the
@@ -46,6 +46,7 @@ var _logged := {}
 # client
 var hover := ""                # the key I aim at ("" = none)
 var last_press := {}           # my last press the server took: {"tid", "bid", "t"} (engages that machine's camera)
+var last_by := {}              # every peer: pid -> {tid: bid} of their last press there (where a win pops up)
 var _sent_hover := ""
 var _predicted := {}           # key -> ticks of a press I animated before the server echoed it
 var _lit_t := 0.0
@@ -349,6 +350,9 @@ func mirror(pid: int, kp) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _c_press(tid: String, bid: String, pid: int) -> void:
 	var key := tid + "|" + bid
+	if not last_by.has(pid):
+		last_by[pid] = {}
+	last_by[pid][tid] = bid
 	if multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id():
 		last_press = {"tid": tid, "bid": bid, "t": Time.get_ticks_msec()}
 		if Time.get_ticks_msec() - int(_predicted.get(key, -10000)) < 600:
@@ -411,6 +415,11 @@ func engaged(tid: String, slack := 0.8) -> bool:
 	return at.is_finite() and me.global_position.distance_to(at) <= REACH + slack
 
 
+## Client: let go of the machine I'm at (LEAVE, or a teleport): its camera hands back the orbit camera.
+func release() -> void:
+	last_press = {}
+
+
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
@@ -441,7 +450,9 @@ func _process(dt: float) -> void:
 		else:
 			rpc_id(1, "s_hover", hover)
 	_ui_tick()
-	if hover != "" and Input.is_action_just_pressed("use") and get_window().has_focus():
+	# (2026-11-29, the owner: "I'd rather use the left mouse button to click on the buttons than E": {grab}
+	# presses, {use} still does; the server masks your grab while you aim at a button, casino.gd tick)
+	if hover != "" and (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus():
 		var e: Dictionary = all[hover]
 		if e.lit:
 			_predicted[hover] = Time.get_ticks_msec()
@@ -498,7 +509,7 @@ func _refresh() -> void:
 		kp.redraw(c)
 
 
-## The label under the crosshair: "SPIN BUTTON" / "[E] Interact".
+## The label under the crosshair: "SPIN BUTTON" / "[LMB] press".
 func _ui_tick() -> void:
 	var h = game.hud
 	if h == null:
@@ -534,7 +545,7 @@ func _ui_tick() -> void:
 			name = o.to_upper()
 	_ui_name.text = name
 	_ui_name.add_theme_color_override("font_color", Color(1, 0.93, 0.45) if e.lit else Color(0.75, 0.75, 0.75))
-	_ui_hint.text = ("[%s] Interact" % h.key_of("use")) if e.lit else "not now"
+	_ui_hint.text = ("[%s] press" % h.key_of("grab")) if e.lit else "not now"
 
 
 func _lbl(parent: Node, size: int, col: Color) -> Label:
