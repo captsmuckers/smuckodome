@@ -305,8 +305,7 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 - **HOA BOARD (team chip-in, $40 a press):** WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS
   (+6, three times), BLOCK PARTY (from 3:00, $180: 5 gnomes + 2 raccoons (+ a mower late) into EVERY enemy yard; chipping in
   raises your income), HELP A NEIGHBOR (gives $25 to your poorest teammate).
-- **HUD:** team bars = flamingos; lines = team income and pests, next income and wave, the last sends ("Doug sent 2
-  RACCOONS -> Smucko"). Top right panel (yours only): your gold, income, kit, pests in / waiting at your gate and who sent them.
+- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = both teams' flamingos | the clock | gold, income, pests at your gate, status (BLOCK PARTY countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players: all drawn from what the client already has), the selected thing (you, the tower in front of you with level pips, or the pest / buy you are on) and a 4x3 COMMAND CARD with little 3D-rendered icons, costs and a tooltip. Keys 1-9 press the card slots; on a controller the D-pad moves a cursor and {use} does it. Top left: the last sends.
 - **Bots:** every empty yard is a bot (a real body, peer id < 0). They build a serpentine maze (walls every 3 rows, the gap
   switching sides, grills in the walls, sprinklers by the gaps, two trampolines), then upgrade; send about a third of what
   they spend (less while leaking, a lot when rich), and chip in at the HOA board. A joining player takes over a bot's yard.
@@ -347,8 +346,7 @@ Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: section 
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
   every yard every 20 s, so matches end.
-- **HUD:** left: who sends to whom (lives), income timer, next unlock, rush hour. Right (your own panel): lives (flashes
-  when something gets in), gold, income and countdown, what's coming at you and who sent it, who you send to, maze length.
+- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = your lives and the yard you send to | the clock | gold, income, pests at your gate, status (RUSH HOUR countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players: all drawn from what the client already has), the selected thing (you, the tower you stand on with level pips, or the pest / buy you are on) and a 4x3 COMMAND CARD with little 3D-rendered icons, costs and a tooltip. Keys 1-9 press the card slots; on a controller the D-pad moves a cursor and {use} does it. The {use} build menu stays.
   Pests have health bars; gadgets shoot visible water / balls / flames.
 - **Bots** fill every empty yard (player bodies that walk to the tile or pad before acting; a joining human takes over a
   bot yard, a leaver's yard goes back to a bot). They follow a serpentine maze plan (5 walls with alternating gaps,
@@ -467,7 +465,8 @@ Per game:
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: E at the GUNNER post, then the stick slides the landing ring and Space fires (E gets off); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; E on a shop or upgrade pad buys; E with empty hands at your tower = BRACE; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
 - **Backyard Paintball**: hold right click / RB to fire (aim assist), Shift / LB to sprint, E / X to dive; out players grab + throw water balloons.
-- **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests.
+- **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests. Command card: 1-4 build a kit, 5 upgrade, 6 6 sell; on the patio 1-5 send, at the HOA board 1-4 chip in; controller: D-pad left/right picks, X does it.
+- **Line Tower Wars**: E / X on a tile opens the build / upgrade / sell menu, E on a send pad sends. Command card: 1-5 build that gadget on your tile, 6 upgrade, 7 7 sell; on the driveway 1-6 send; controller: D-pad left/right picks, X does it.
 - **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
 
 ## Shared systems these need

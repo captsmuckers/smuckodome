@@ -590,7 +590,6 @@ func on_player_fell(p) -> void:
 func _exit_tree() -> void:
 	if game == null:
 		return
-	_ui_vis(false)   # hand the prompt line back to the generic HUD
 	for k in game.inputs.keys():
 		if int(k) < 0:
 			game.inputs.erase(k)
@@ -1239,6 +1238,8 @@ func _use(p, s: Dictionary) -> void:
 			if _on(p, _pad_pos(L, k)):
 				_send(s, L, k)
 				return
+	if _use_cursor(p, s):
+		return
 	var key := _front_key(p.global_position, p.facing)
 	if key < 0:
 		return
@@ -1874,384 +1875,314 @@ func _refresh_world_bits() -> void:
 
 
 # ------------------------------------------------------------------ on-screen UI (clients)
-# Top: the generic HUD draws the title, the clock and the two flamingo bars; we add each team's
-# income under its bar, the next wave under the clock and a BLOCK PARTY tag. Bottom: your gold and
-# the four tower cards (the selected one lit, the ones you can't afford greyed), with the prompt
-# line above them. Right: your yard badge, and a send / HOA panel while you stand on the patio or
-# at the HOA board. Top left: the last few sends. Everything reads the 4 Hz client state (_cs).
+# The shared Line Tower Wars HUD (scripts/ui/ltw_hud.gd) draws everything; here we only say what to
+# show (from the 4 Hz client state _cs, the towers we can see and the pests we draw) and turn its
+# command-card picks into _s_cmd / _s_cur calls. Nothing new goes over the network for it.
 
-const UI = preload("res://scripts/ui/theme.gd")
-const PANEL_BG := Color(0.1, 0.08, 0.16, 0.82)
+const LtwHud = preload("res://scripts/ui/ltw_hud.gd")
 
-var _ui: Control = null
+var _ui = null                  # LtwHud
 var _ui_t := 0.0
-var _team_inc: Array = []       # [Label, Label] under the flamingo bars
-var _wave_lbl: Label
-var _party_tag: Control
-var _feed_box: VBoxContainer
-var _yard: PanelContainer
-var _yard_main: Label
-var _yard_sub: Label
-var _bar: Control
-var _gold_lbl: Label
-var _inc_lbl: Label
-var _cards: Array = []          # [[panel, cost label, name label, role label]]
-var _key_lbl: Label
-var _prompt_box: Control
-var _prompt_lbl: Label
-var _side: PanelContainer
-var _side_head: Label
-var _side_foot: Label
-var _rows: Array = []           # [[panel, chip, name, cost, extra, prog bg, prog fill]]
-
-
-func _sb(bg: Color, border := Color(0, 0, 0, 0), bw := 0, r := 10, pad_h := 10.0, pad_v := 6.0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.set_corner_radius_all(r)
-	s.set_border_width_all(bw)
-	s.border_color = border
-	s.content_margin_left = pad_h
-	s.content_margin_right = pad_h
-	s.content_margin_top = pad_v
-	s.content_margin_bottom = pad_v
-	s.anti_aliasing = true
-	return s
-
-
-func _lbl(parent: Node, size: int, c := Color.WHITE, bold := false, outline := 6) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	if outline > 0:
-		l.add_theme_constant_override("outline_size", outline)
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	if bold:
-		l.add_theme_font_override("font", UI.bold())
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-	return l
-
-
-func _dot(parent: Node, c: Color, sz := 14.0) -> Panel:
-	var p := Panel.new()
-	p.custom_minimum_size = Vector2(sz, sz)
-	p.add_theme_stylebox_override("panel", _sb(c, Color(0, 0, 0, 0.6), 2, int(sz * 0.5), 0, 0))
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(p)
-	return p
+var _cur_view := -1             # client: our own controller cursor (for the portrait)
 
 
 func _build_ui() -> void:
-	var cl := CanvasLayer.new()
-	cl.layer = 2
-	add_child(cl)
-	_ui = Control.new()
-	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.visible = false
-	cl.add_child(_ui)
-	# --- top: team income under each flamingo bar (the bars sit at x = centre -330..-70 / 70..330).
-	for i in 2:
-		var l := _lbl(_ui, 15, TEAM_COLORS[i].lightened(0.7), false, 6)
-		l.anchor_left = 0.5
-		l.anchor_right = 0.5
-		l.offset_left = -330.0 if i == 0 else 70.0
-		l.offset_right = -70.0 if i == 0 else 330.0
-		l.offset_top = 86
-		l.offset_bottom = 106
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_team_inc.append(l)
-	_wave_lbl = _lbl(_ui, 16, Color(1, 0.95, 0.8), true, 6)
-	_wave_lbl.anchor_left = 0.5
-	_wave_lbl.anchor_right = 0.5
-	_wave_lbl.offset_left = -80
-	_wave_lbl.offset_right = 80
-	_wave_lbl.offset_top = 96
-	_wave_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pc := CenterContainer.new()
-	pc.anchor_left = 0.5
-	pc.anchor_right = 0.5
-	pc.offset_left = -150
-	pc.offset_right = 150
-	pc.offset_top = 122
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(pc)
-	var party := PanelContainer.new()
-	party.add_theme_stylebox_override("panel", _sb(Color(1.0, 0.35, 0.6, 0.92), Color(1, 0.85, 0.3), 2, 12, 12, 2))
-	party.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(party)
-	_lbl(party, 15, Color.WHITE, true, 5).text = "BLOCK PARTY  ·  income x1.5"
-	_party_tag = pc
-	pc.visible = false
-	# --- top left: the send feed (small).
-	_feed_box = VBoxContainer.new()
-	_feed_box.position = Vector2(16, 14)
-	_feed_box.add_theme_constant_override("separation", 0)
-	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_feed_box)
-	for k in 4:
-		_lbl(_feed_box, 15, Color.WHITE, false, 5)
-	# --- right: your yard badge.
-	_yard = PanelContainer.new()
-	_yard.anchor_left = 1.0
-	_yard.anchor_right = 1.0
-	_yard.offset_left = -236
-	_yard.offset_right = -16
-	_yard.offset_top = 14
-	_yard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_yard)
-	var yv := VBoxContainer.new()
-	yv.add_theme_constant_override("separation", 0)
-	_yard.add_child(yv)
-	_yard_main = _lbl(yv, 17, Color.WHITE, true, 5)
-	_yard_sub = _lbl(yv, 13, Color(1, 0.9, 0.8), false, 4)
-	# --- right middle: the send / HOA panel.
-	_side = PanelContainer.new()
-	_side.anchor_left = 1.0
-	_side.anchor_right = 1.0
-	_side.anchor_top = 0.5
-	_side.anchor_bottom = 0.5
-	_side.offset_left = -326
-	_side.offset_right = -16
-	_side.offset_top = -170
-	_side.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_side.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 1, 1, 0.25), 2, 14, 10, 8))
-	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_side.visible = false
-	_ui.add_child(_side)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 4)
-	_side.add_child(sv)
-	_side_head = _lbl(sv, 17, Color(1, 0.92, 0.6), true, 5)
-	for k in 5:
-		var rp := PanelContainer.new()
-		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sv.add_child(rp)
-		var rv := VBoxContainer.new()
-		rv.add_theme_constant_override("separation", 2)
-		rp.add_child(rv)
-		var rh := HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 8)
-		rv.add_child(rh)
-		var ch := _dot(rh, Color.WHITE, 16)
-		var nm := _lbl(rh, 16, Color.WHITE, true, 4)
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var co := _lbl(rh, 16, Color(1, 0.85, 0.3), true, 4)
-		var ex := _lbl(rh, 14, Color(0.6, 1.0, 0.6), false, 4)
-		ex.custom_minimum_size.x = 70
-		ex.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var pb := Panel.new()
-		pb.custom_minimum_size = Vector2(0, 5)
-		pb.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 3, 0, 0))
-		pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rv.add_child(pb)
-		var pf := Panel.new()
-		pf.anchor_bottom = 1.0
-		pf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pb.add_child(pf)
-		_rows.append([rp, ch, nm, co, ex, pb, pf])
-	_side_foot = _lbl(sv, 13, Color(1, 1, 1, 0.75), false, 4)
-	# --- bottom: the prompt line, then the build bar (gold, four kits, the cycle key).
-	var pr := CenterContainer.new()
-	pr.anchor_left = 0.0
-	pr.anchor_right = 1.0
-	pr.anchor_top = 1.0
-	pr.anchor_bottom = 1.0
-	pr.offset_top = -178
-	pr.offset_bottom = -136
-	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(pr)
-	var pp := PanelContainer.new()
-	pp.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 0.85, 0.3, 0.9), 2, 12, 16, 5))
-	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pr.add_child(pp)
-	_prompt_lbl = _lbl(pp, 19, Color(1, 0.96, 0.75), true, 0)
-	_prompt_box = pr
-	var bar := HBoxContainer.new()
-	bar.anchor_left = 0.5
-	bar.anchor_right = 0.5
-	bar.anchor_top = 1.0
-	bar.anchor_bottom = 1.0
-	bar.offset_left = -440
-	bar.offset_right = 440
-	bar.offset_top = -128
-	bar.offset_bottom = -38
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 8)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(bar)
-	_bar = bar
-	var gp := PanelContainer.new()
-	gp.custom_minimum_size.x = 128
-	gp.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 0.85, 0.3, 0.8), 2, 14, 12, 4))
-	gp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(gp)
-	var gv := VBoxContainer.new()
-	gv.alignment = BoxContainer.ALIGNMENT_CENTER
-	gv.add_theme_constant_override("separation", -4)
-	gp.add_child(gv)
-	_gold_lbl = _lbl(gv, 40, Color(1, 0.85, 0.25), true, 8)
-	_gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_inc_lbl = _lbl(gv, 14, Color(0.7, 1.0, 0.65), false, 4)
-	_inc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ui = LtwHud.new()
+	_ui.game = game
+	_ui.map_src = _map_data
+	add_child(_ui)
+	_ui.command.connect(func(a: int): _cmd_local(a, false))
+	_ui.cursor.connect(func(a: int): _cmd_local(a, true))
+	var makers := {}
 	for k in TOWERS.size():
-		var tk: Dictionary = TOWERS[k]
-		var cp := PanelContainer.new()
-		cp.custom_minimum_size.x = 156
-		cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(cp)
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 1)
-		cp.add_child(cv)
-		var ch := HBoxContainer.new()
-		ch.add_theme_constant_override("separation", 6)
-		cv.add_child(ch)
-		_dot(ch, TOWER_COL[k], 14)
-		var nm := _lbl(ch, 15, Color.WHITE, true, 4)
-		nm.text = tk.name
-		var co := _lbl(cv, 22, Color(1, 0.85, 0.25), true, 5)
-		var ro := _lbl(cv, 12, Color(1, 1, 1, 0.8), false, 3)
-		ro.text = TOWER_ROLE[k]
-		_cards.append([cp, co, nm, ro])
-	var kp := PanelContainer.new()
-	kp.add_theme_stylebox_override("panel", _sb(Color(PANEL_BG, 0.6), Color(0, 0, 0, 0), 0, 12, 8, 4))
-	kp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(kp)
-	var kv := VBoxContainer.new()
-	kv.alignment = BoxContainer.ALIGNMENT_CENTER
-	kp.add_child(kv)
-	var cap := PanelContainer.new()
-	cap.add_theme_stylebox_override("panel", _sb(Color(0.95, 0.93, 0.85), Color(0.2, 0.18, 0.25), 2, 8, 8, 1))
-	cap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kv.add_child(cap)
-	_key_lbl = _lbl(cap, 18, Color(0.15, 0.12, 0.22), true, 0)
-	_key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var nk := _lbl(kv, 12, Color(1, 1, 1, 0.8), false, 3)
-	nk.text = "next kit"
-	nk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		makers["t%d" % k] = _icon_tower.bind(k)
+	for k in CREEPS.size():
+		makers["c%d" % k] = _icon_creep.bind(k)
+	makers["flamingo"] = _icon_flamingo
+	_ui.render_icons(makers)
 
 
-func _ui_vis(on: bool) -> void:
-	if _ui != null:
-		_ui.visible = on
-	var h = game.hud if game != null else null
-	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
-		h._prompt.modulate.a = 0.0 if on else 1.0   # our prompt pill shows that text instead
+func _icon_tower(k: int) -> Node3D:
+	var n := Node3D.new()
+	var parts := _tower_parts(k, 1, 0)
+	parts[-1] = parts[-1].duplicate()
+	parts[-1].color = Color(0.82, 0.76, 0.66)
+	for p in parts:
+		p["nocol"] = true
+	Build.add_parts(n, parts)
+	return n
 
 
-## Every frame on clients: show/hide and mirror the prompt line; the rest at 10 Hz.
+func _icon_creep(k: int) -> Node3D:
+	var d := _make_creep(k, 2)
+	var root: Node3D = d.n
+	remove_child(root)
+	d.bar.free()
+	return root
+
+
+func _icon_flamingo() -> Node3D:
+	var n := Node3D.new()
+	var c := Color(1.0, 0.45, 0.7)
+	Build.cyl(n, 0.02, 0.5, Vector3(0, 0.25, 0), Color(0.2, 0.2, 0.2), Vector3.ZERO, false)
+	Build.box(n, Vector3(0.18, 0.16, 0.32), Vector3(0, 0.58, 0), c, Vector3.ZERO, false)
+	Build.box(n, Vector3(0.05, 0.3, 0.05), Vector3(0, 0.78, -0.13), c, Vector3.ZERO, false)
+	Build.box(n, Vector3(0.09, 0.08, 0.14), Vector3(0, 0.94, -0.17), c, Vector3.ZERO, false)
+	return n
+
+
+## A card pick: the host runs it straight away, a client asks the server (reliable, a few bytes).
+func _cmd_local(a: int, is_cursor: bool) -> void:
+	if is_cursor:
+		_cur_view = a
+	if game.is_server:
+		_cmd(multiplayer.get_unique_id(), a, is_cursor)
+	else:
+		rpc_id(1, "_s_cur" if is_cursor else "_s_cmd", a)
+
+
+var _bot_keys := OS.get_cmdline_user_args().has("--bot")
+var _cmd_seen := {}             # server: peers whose card commands arrived (logged once each)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_cmd(a: int) -> void:
+	var pid := multiplayer.get_remote_sender_id()
+	if not _cmd_seen.has(pid):
+		_cmd_seen[pid] = true
+		print("%s: card command %d from peer %d" % [title, a, pid])
+	_cmd(pid, a, false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_cur(a: int) -> void:
+	_cmd(multiplayer.get_remote_sender_id(), a, true)
+
+
+var _cur := {}                  # server: pid -> the controller cursor's action ({use} off the pads does it)
+
+
+## Server: a command-card action, checked against where the player really is. The rules are the
+## same as {use}: build / upgrade / sell the square in front, send from your team's patio, chip in
+## at your HOA board. is_cursor: only remember it (a kit is picked right away, like {rotate}).
+func _cmd(pid: int, a: int, is_cursor: bool) -> void:
+	var p = game.players_by_peer.get(pid)
+	var s = _slot_of(pid)
+	if p == null or not is_instance_valid(p) or s == null or p.knocked > 0.0:
+		return
+	if is_cursor:
+		_cur[pid] = a
+		if a >= LtwHud.A_BUILD and a < LtwHud.A_BUILD + TOWERS.size():
+			s.kit = a - LtwHud.A_BUILD
+		return
+	var t: int = s.L / MAX_LANES
+	var pos: Vector3 = p.global_position
+	if a >= LtwHud.A_BUILD and a < LtwHud.A_BUILD + TOWERS.size():
+		s.kit = a - LtwHud.A_BUILD
+		var key := _front_key(pos, p.facing)
+		if key >= 0 and not towers.has(key):
+			_build(s, key / N, key % N, s.kit)
+	elif a == LtwHud.A_UPGRADE or a == LtwHud.A_SELL:
+		var key := _front_key(pos, p.facing)
+		if key >= 0 and towers.has(key):
+			if a == LtwHud.A_UPGRADE:
+				_upgrade(s, key)
+			else:
+				_sell(s, key)
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
+		var L := _lane_at(pos.x)
+		if L >= 0 and L / MAX_LANES == t and pos.z > GRID_BOT:
+			_send(s, L, a - LtwHud.A_SEND)
+	elif a >= LtwHud.A_HOA and a < LtwHud.A_HOA + 4:
+		if _at_hoa(t, pos):
+			_hoa(s, t, a - LtwHud.A_HOA)
+
+
+func _at_hoa(t: int, pos: Vector3) -> bool:
+	return absf(pos.x - _f(t) * HOA_X) < 3.0 and pos.z > HOA_Z[0] - 2.5 and pos.z < HOA_Z[3] + 2.5
+
+
+## Off the pads, {use} does what the controller cursor points at (patio: a send, HOA board: a buy).
+func _use_cursor(p, s: Dictionary) -> bool:
+	var a := int(_cur.get(p.peer_id, -1))
+	var t: int = s.L / MAX_LANES
+	var pos: Vector3 = p.global_position
+	if a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
+		var L := _lane_at(pos.x)
+		if L >= 0 and L / MAX_LANES == t and pos.z > GRID_BOT + 0.3:
+			_send(s, L, a - LtwHud.A_SEND)
+			return true
+	elif a >= LtwHud.A_HOA and a < LtwHud.A_HOA + 4 and _at_hoa(t, pos):
+		_hoa(s, t, a - LtwHud.A_HOA)
+		return true
+	return false
+
+
+## Every frame on clients; the view is rebuilt 10x a second.
 func _ui_tick(dt: float, me) -> void:
-	if _ui == null:
+	if _ui == null or _cs.is_empty():
 		return
-	var h = game.hud
-	var vis: bool = h != null and h.visible and not _cs.is_empty() and not OS.get_cmdline_user_args().has("--no-hud")
-	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible):
-		vis = false
-	if vis != _ui.visible:
-		_ui_vis(vis)
-	if not vis:
-		return
-	_prompt_lbl.text = h._prompt.text
-	_prompt_box.visible = h._prompt.text != ""
 	_ui_t -= dt
 	if _ui_t > 0.0:
 		return
 	_ui_t = 0.1
+	_ui.show_view(_view(me))
+	if _bot_keys and randf() < 0.05:   # --bot clients (tools/net_smoke.sh) press card keys now and then
+		_ui.press(randi() % 12)
+
+
+func _mmss(s: int) -> String:
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## Seconds left on the match clock, read off the generic HUD (the server keeps it in sync).
+func _clock_left() -> int:
+	var h = game.hud
+	var tx: String = h._timer.text if h != null else ""
+	var p := tx.split(":")
+	return int(p[0]) * 60 + int(p[1]) if p.size() == 2 else -1
+
+
+func _view(me) -> Dictionary:
 	var tm: Array = _cs.get("team", [])
+	var lanes: Dictionary = _cs.get("lanes", {})
+	var v := {}
+	var lives: Array = []
 	for t in mini(2, tm.size()):
-		var s := "income +%d" % int(tm[t][5])
-		if int(tm[t][2]) > 0:
-			s += "  ·  water x%d" % int(tm[t][2])
-		_team_inc[t].text = s
-	_wave_lbl.text = "WAVE %d in %ds" % [int(_cs.get("wave_n", 1)), int(_cs.get("wave_t", 0))]
-	_party_tag.visible = bool(_cs.get("party", false))
-	var fd: Array = _cs.get("feed", [])
-	for i in _feed_box.get_child_count():
-		var l: Label = _feed_box.get_child(i)
-		l.visible = i < fd.size()
-		if l.visible:
-			l.text = str(fd[i][1])
-			l.add_theme_color_override("font_color", (TEAM_COLORS[clampi(int(fd[i][0]), 0, 1)] as Color).lightened(0.55))
-			l.modulate.a = 1.0 - i * 0.2
-	var mine: Array = []
-	if me != null and is_instance_valid(me):
-		mine = _cs.me.get(me.peer_id, [])
-	_bar.visible = not mine.is_empty()
-	_yard.visible = not mine.is_empty()
-	_side.visible = false
-	if mine.is_empty():
-		return
+		lives.append({"text": "%s  %d flamingos" % [TEAM_NAMES[t], tm[t][0]], "v": float(tm[t][0]) / maxf(1.0, float(tm[t][1])), "c": TEAM_COLORS[t]})
+	v.lives = lives
+	var left := _clock_left()
+	v.clock = left
+	v.clock_sub = "WAVE %d in %ds" % [int(_cs.get("wave_n", 1)), int(_cs.get("wave_t", 0))]
+	if bool(_cs.get("party", false)):
+		v.status = ["BLOCK PARTY  x1.5", Color(0.95, 0.3, 0.6)]
+	elif left >= 0:
+		v.status = ["BLOCK PARTY in %s" % _mmss(maxi(0, left - int(MATCH_TIME - PARTY_AT))), Color(0.23, 0.6, 0.4)]
+	v.next = int(_cs.get("inc_t", 0))
+	var feed_l: Array = []
+	for f in _cs.get("feed", []):
+		feed_l.append([str(f[1]), (TEAM_COLORS[clampi(int(f[0]), 0, 1)] as Color).lightened(0.55)])
+	v.feed = feed_l
+	var my_pid: int = me.peer_id if me != null and is_instance_valid(me) else multiplayer.get_unique_id()
+	# Scoreboard: each team (flamingos, pests in its yards, income), then its yards.
+	var rows: Array = []
+	for t in mini(2, tm.size()):
+		rows.append({"name": "%s  %d flamingos" % [TEAM_NAMES[t], tm[t][0]], "c": TEAM_COLORS[t], "v": [tm[t][6], "+%d" % int(tm[t][5])], "head": true, "out": int(tm[t][0]) <= 0})
+		for L in range(t * MAX_LANES, (t + 1) * MAX_LANES):
+			if not lanes.has(L):
+				continue
+			var ln: Array = lanes[L]
+			var pm: Array = _cs.me.get(ln[1], [0, 0])
+			rows.append({"name": str(ln[0]), "c": TEAM_COLORS[t], "v": [int(ln[2]) + int(ln[3]), "+%d" % int(pm[1])], "me": int(ln[1]) == my_pid})
+	v.board = {"title": "YARDS", "cols": ["Pests", "Income"], "rows": rows}
+	var mine: Array = _cs.me.get(my_pid, [])
+	if me == null or not is_instance_valid(me) or mine.is_empty():
+		v.res = []
+		v.port = {"glyph": "face", "c": Color(0.8, 0.8, 0.85), "title": "Watching", "sub": "No yard of your own this match"}
+		v.card = {"title": "", "items": []}
+		return v
 	var gold: int = mine[0]
 	var L: int = mine[3]
-	_gold_lbl.text = "$%d" % gold
-	_inc_lbl.text = "+%d in %ds" % [int(mine[1]), int(_cs.inc_t)]
-	_key_lbl.text = h.key_of("rotate")
-	for k in _cards.size():
-		var c: Array = _cards[k]
-		var cost: int = TOWERS[k].cost[0]
-		var sel: bool = int(mine[2]) == k
-		var can := gold >= cost
-		var bg := Color(0.24, 0.2, 0.36, 0.95) if sel else PANEL_BG
-		var bd: Color = Color(1, 0.85, 0.25) if sel else Color(TOWER_COL[k], 0.6)
-		(c[0] as PanelContainer).add_theme_stylebox_override("panel", _sb(bg, bd, 4 if sel else 2, 12, 10, 5))
-		c[1].text = "$%d" % cost
-		c[1].add_theme_color_override("font_color", Color(1, 0.85, 0.25) if can else Color(1, 0.4, 0.35))
-		(c[0] as Control).modulate = Color(1, 1, 1, 1.0 if can else 0.5)
-	# Your yard badge (red while pests are in or waiting at the gate).
-	var lanes: Dictionary = _cs.lanes
-	if lanes.has(L):
-		var ln: Array = lanes[L]
-		var inside: int = ln[2]
-		var gate: int = ln[3]
-		_yard_main.text = "YOUR YARD   %d pest%s" % [inside, "" if inside == 1 else "s"]
-		var sub := "%d waiting at the gate" % gate
-		var logs: Array = ln[4]
-		if not logs.is_empty():
-			sub += "\nlast: " + str(logs[0])
-		_yard_sub.text = sub
-		var hot := inside + gate > 0
-		_yard.add_theme_stylebox_override("panel", _sb(Color(0.72, 0.12, 0.1, 0.9) if hot else PANEL_BG,
-			Color(1, 0.8, 0.3) if hot else Color(1, 1, 1, 0.25), 3 if hot else 2, 12, 12, 6))
-	# Send panel (on your team's patio) or HOA panel (at your team's HOA board).
 	var t: int = me.team
-	if t < 0 or t > 1 or t >= tm.size():
-		return
+	var ln: Array = lanes.get(L, ["", 0, 0, 0, []])
+	var inside: int = ln[2]
+	var gate: int = ln[3]
+	var hot := inside + gate > 0
+	v.res = [["gold", "$%d" % gold, LtwHud.GOLD], ["income", "+%d" % int(mine[1]), LtwHud.GREEN],
+		["pests", "%d/%d" % [inside + gate, LANE_CAP], LtwHud.RED if hot else LtwHud.CREAM]]
 	var pos: Vector3 = me.global_position
 	var pl := _lane_at(pos.x)
-	if pl >= 0 and pl / MAX_LANES == t and pos.z > GRID_BOT + 0.3 and pos.z < WALK_Z + 1.6:
-		_side_sends(pl, gold, me)
-	elif absf(pos.x - _f(t) * HOA_X) < 3.0 and pos.z > HOA_Z[0] - 2.5 and pos.z < HOA_Z[3] + 2.5:
-		_side_hoa(t, gold, tm[t], me)
+	var items: Array = []
+	items.resize(12)
+	var port := {}
+	if t >= 0 and t < tm.size() and _at_hoa(t, pos):
+		port = _card_hoa(items, t, gold, tm[t], me)
+		v.card = {"title": "HOA BOARD", "items": items}
+	elif pl >= 0 and pl / MAX_LANES == t and pos.z > GRID_BOT + 0.3 and pos.z < WALK_Z + 1.6:
+		port = _card_sends(items, pl, gold, me)
+		v.card = {"title": "SEND PESTS", "items": items}
+	else:
+		port = _card_build(items, gold, mine, me)
+		v.card = {"title": "BUILD", "items": items}
+	if port.is_empty():
+		var kit: Dictionary = TOWERS[int(mine[2])]
+		port = {"glyph": "face", "c": (TEAM_COLORS[clampi(t, 0, 1)] as Color).lightened(0.2), "title": pname_of(my_pid),
+			"sub": "%s team  ·  your yard: %s" % [TEAM_NAMES[clampi(t, 0, 1)], ("%d pests in, %d at the gate" % [inside, gate]) if hot else "all quiet"],
+			"stats": [["Gold", "$%d" % gold], ["Income", "+%d" % int(mine[1])], ["Kit", kit.name], ["Pests", "%d" % (inside + gate)]],
+			"bar": [1.0 - float(_cs.inc_t) / INCOME_T, "+$%d income in %ds" % [int(mine[1]), int(_cs.inc_t)], Color(0.3, 0.7, 0.35)]}
+	v.port = port
+	return v
 
 
-func _row(i: int, on: bool, chip: Color, nm: String, cost: String, extra: String, hi: bool, dim: bool, prog := -1.0) -> void:
-	var r: Array = _rows[i]
-	(r[0] as Control).visible = on
-	if not on:
-		return
-	(r[1] as Panel).add_theme_stylebox_override("panel", _sb(chip, Color(0, 0, 0, 0.6), 2, 8, 0, 0))
-	r[2].text = nm
-	r[3].text = cost
-	r[4].text = extra
-	(r[0] as PanelContainer).add_theme_stylebox_override("panel", _sb(Color(1, 0.85, 0.25, 0.22) if hi else Color(1, 1, 1, 0.05),
-		Color(1, 0.85, 0.25) if hi else Color(0, 0, 0, 0), 2 if hi else 0, 8, 8, 3))
-	(r[0] as Control).modulate = Color(1, 1, 1, 0.5 if dim else 1.0)
-	(r[5] as Control).visible = prog >= 0.0
-	if prog >= 0.0:
-		var f: Panel = r[6]
-		f.anchor_right = clampf(prog, 0.0, 1.0)
-		f.offset_right = 0
-		f.add_theme_stylebox_override("panel", _sb(chip, Color(0, 0, 0, 0), 0, 3, 0, 0))
+func _tower_tip(k: int, lvl: int) -> Array:
+	var tk: Dictionary = TOWERS[k]
+	var i := clampi(lvl - 1, 0, 2)
+	var out := [str(tk.blurb).capitalize() + "."]
+	out.append("Damage %d  ·  range %.1f  ·  every %.2f s" % [int(_lv(tk.dmg, lvl)), tk.rng, _lv(tk.rate, lvl)])
+	if tk.has("slow"):
+		out.append("Slows %d%%" % int(tk.slow[i] * 100))
+	if tk.has("back"):
+		out.append("Bounces pests %d squares back" % tk.back[i])
+	out.append("Hits drones too" if tk.air else "Ground only")
+	return out
 
 
-func _side_sends(L: int, gold: int, me) -> void:
+func _card_build(items: Array, gold: int, mine: Array, me) -> Dictionary:
+	var key := _front_key(me.global_position, -me.global_basis.z)
+	var mine_yard: bool = key >= 0 and (key / N) / MAX_LANES == me.team
+	var tw: Array = _occ.get(key, []) if mine_yard else []
+	var free_cell: bool = mine_yard and tw.is_empty() and _cs.lanes.has(key / N)
+	var can_cell: bool = free_cell and _client_can_build(key)
+	for k in TOWERS.size():
+		var tk: Dictionary = TOWERS[k]
+		var cost: int = tk.cost[0]
+		var why := ""
+		if gold < cost:
+			why = "Need $%d more" % (cost - gold)
+		elif free_cell and not can_cell:
+			why = "That square would close the path"
+		var tip := _tower_tip(k, 1)
+		tip.append("Builds on the square in front of you." if free_cell else "Picks this kit; face an empty square to build.")
+		items[k] = {"a": LtwHud.A_BUILD + k, "icon": "t%d" % k, "c": TOWER_COL[k], "name": tk.name, "cost": "$%d" % cost, "state": 1 if gold < cost else 0,
+			"sel": int(mine[2]) == k, "tip": tip, "why": why}
+	if tw.is_empty():
+		items[4] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "", "state": 3, "tip": ["Upgrade the thing in front of you (3 levels)."], "why": "Face something your team built"}
+		items[5] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL", "cost": "", "state": 3, "tip": ["Sell something you built for %d%% back." % int(SELL_BACK * 100)], "why": "Face something you built"}
+		return {}
+	var k: int = tw[2]
+	var lvl: int = tw[3]
+	var tk: Dictionary = TOWERS[k]
+	var own: bool = int(tw[4]) == me.peer_id
+	var spent := 0
+	for i in lvl:
+		spent += int(tk.cost[i])
+	if lvl < 3:
+		var uc: int = tk.cost[lvl]
+		var nxt := _tower_tip(k, lvl + 1)
+		items[4] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE to level %d" % (lvl + 1), "cost": "$%d" % uc, "state": 1 if gold < uc else 0,
+			"tip": ["Level %d: %s" % [lvl + 1, nxt[1]]], "why": ("Need $%d more" % (uc - gold)) if gold < uc else ""}
+	else:
+		items[4] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "MAX", "state": 3, "tip": ["Level 3 is the top."], "why": "Already maxed"}
+	items[5] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL", "cost": "+$%d" % int(floorf(spent * SELL_BACK)), "state": 0 if own else 3, "confirm": true,
+		"tip": ["Sell it for %d%% of what it cost." % int(SELL_BACK * 100), "(Or hold %s on it.)" % game.hud.key_of("use")], "why": "" if own else "Only whoever built it can sell it"}
+	var owner_l := ""
+	for lk in _cs.lanes:
+		if int(_cs.lanes[lk][1]) == int(tw[4]):
+			owner_l = str(_cs.lanes[lk][0])
+	var stats := [["Damage", "%d" % int(_lv(tk.dmg, lvl))], ["Range", "%.1f" % tk.rng], ["Rate", "%.2f s" % _lv(tk.rate, lvl)], ["Hits", "air + ground" if tk.air else "ground"]]
+	if tk.has("slow"):
+		stats.append(["Slow", "%d%%" % int(tk.slow[lvl - 1] * 100)])
+	if tk.has("back"):
+		stats.append(["Bounce", "%d squares" % tk.back[lvl - 1]])
+	stats.append(["Sells for", "$%d" % int(floorf(spent * SELL_BACK))])
+	return {"icon": "t%d" % k, "c": TOWER_COL[k], "title": tk.name, "pips": [3, lvl], "sub": "Built by %s" % (owner_l if owner_l != "" else "a neighbor"),
+		"stats": stats, "bar": [lvl / 3.0, ("Upgrade to level %d: $%d" % [lvl + 1, tk.cost[lvl]]) if lvl < 3 else "MAX LEVEL", Color(0.85, 0.65, 0.15)]}
+
+
+func _card_sends(items: Array, L: int, gold: int, me) -> Dictionary:
 	var lanes: Dictionary = _cs.lanes
 	var target: int = (1 - L / MAX_LANES) * MAX_LANES + L % MAX_LANES
-	_side.visible = true
-	_side_head.text = "SEND PESTS into %s's yard" % (str(lanes[target][0]) if lanes.has(target) else "nobody")
+	var tname: String = str(lanes[target][0]) if lanes.has(target) else "nobody"
 	var on_k := -1
 	for k in CREEPS.size():
 		if _on(me, _pad_pos(L, k)):
@@ -2259,34 +2190,107 @@ func _side_sends(L: int, gold: int, me) -> void:
 	for k in CREEPS.size():
 		var u: Dictionary = CREEPS[k]
 		var unl := int(_cs.unl[k])
-		_row(k, true, CREEP_COL[k], "%d %s" % [u.n, PAD_NAMES[k]], "$%d" % u.cost,
-			("in %d:%02d" % [unl / 60, unl % 60]) if unl > 0 else "+%d inc" % u.inc, k == on_k, unl > 0 or gold < u.cost)
-	_side_foot.text = "Stand on a pad + %s. Sends raise your income." % game.hud.key_of("use")
+		var stt := 2 if unl > 0 else (1 if gold < u.cost else 0)
+		var tip := ["Into %s's yard." % tname, "HP %d  ·  speed %.1f  ·  costs them %d flamingo%s" % [int(u.hp), u.spd, u.lives, "" if u.lives == 1 else "s"],
+			"+%d income for the rest of the match." % u.inc]
+		if u.has("air"):
+			tip.append("FLIES over the maze (only hoses and sprinklers hit it).")
+		if u.has("armor"):
+			tip.append("Armored: takes %d%% less damage." % int(u.armor * 100))
+		items[k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %d %s" % [u.n, u.name], "cost": "$%d" % u.cost, "state": stt,
+			"note": _mmss(unl), "sel": k == on_k, "tip": tip,
+			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Need $%d more" % (u.cost - gold)) if gold < u.cost else "")}
+	var k := on_k
+	if k < 0 and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
+		k = _cur_view - LtwHud.A_SEND
+	if k < 0:
+		return {"glyph": "pests", "c": TEAM_COLORS[clampi(me.team, 0, 1)], "title": "YOUR PATIO", "sub": "Sends land in %s's yard, straight across" % tname,
+			"stats": [["Gold", "$%d" % gold], ["Target", tname]]}
+	var u: Dictionary = CREEPS[k]
+	var unl := int(_cs.unl[k])
+	var bar := [0.0, "Opens in %s" % _mmss(unl), Color(0.5, 0.5, 0.55)]
+	if unl <= 0:
+		bar = [minf(1.0, float(gold) / u.cost), "$%d / $%d" % [mini(gold, u.cost), u.cost], Color(0.3, 0.7, 0.35) if gold >= u.cost else Color(0.75, 0.3, 0.3)]
+	return {"icon": "c%d" % k, "c": CREEP_COL[k], "title": "%d %s" % [u.n, u.name], "sub": "Into %s's yard" % tname,
+		"stats": [["HP", "%d" % int(u.hp)], ["Speed", "%.1f" % u.spd], ["Flamingos", "%d" % u.lives], ["Bounty", "$%d" % u.bounty], ["Income", "+%d" % u.inc], ["Flies", "yes" if u.has("air") else "no"]],
+		"bar": bar}
 
 
-func _side_hoa(t: int, gold: int, tm: Array, me) -> void:
-	_side.visible = true
-	_side_head.text = "%s HOA BOARD  ·  chip in $%d" % [TEAM_NAMES[t], mini(CHIP, gold)]
+func _card_hoa(items: Array, t: int, gold: int, tm: Array, me) -> Dictionary:
 	var fund: Array = tm[4]
 	var on_k := -1
 	for k in 4:
 		if _on(me, _hoa_pos(t, k)):
 			on_k = k
+	var give := mini(CHIP, gold)
 	var lv: int = tm[2]
-	if lv >= 3:
-		_row(0, true, HOA_COL[0], "WATER PRESSURE", "MAX", "+45% dmg", on_k == 0, true, 1.0)
-	else:
-		_row(0, true, HOA_COL[0], "WATER PRESSURE %d" % (lv + 1), "$%d/%d" % [fund[0], PRESSURE_COST[lv]], "+15% dmg", on_k == 0, false, float(fund[0]) / PRESSURE_COST[lv])
-	if int(tm[3]) >= FLAMINGO_MAX:
-		_row(1, true, HOA_COL[1], "MORE FLAMINGOS", "FULL", "", on_k == 1, true, 1.0)
-	else:
-		_row(1, true, HOA_COL[1], "MORE FLAMINGOS", "$%d/%d" % [fund[1], FLAMINGO_COST], "+%d lives" % FLAMINGO_ADD, on_k == 1, false, float(fund[1]) / FLAMINGO_COST)
 	var pu := int(_cs.party_unl)
-	_row(2, true, HOA_COL[2], "BLOCK PARTY", "$%d/%d" % [fund[2], PARTY_COST], ("in %d:%02d" % [pu / 60, pu % 60]) if pu > 0 else "all yards", on_k == 2, pu > 0, float(fund[2]) / PARTY_COST)
-	_row(3, true, HOA_COL[3], "HELP A NEIGHBOR", "$%d" % GIFT, "to poorest", on_k == 3, gold <= 0)
-	_row(4, false, Color.WHITE, "", "", "", false, false)
-	_side_foot.text = "Stand on a pad + %s. The whole team chips in." % game.hud.key_of("use")
+	var defs := [
+		["glyph", "water", "WATER PRESSURE %d" % mini(3, lv + 1), lv >= 3, PRESSURE_COST[mini(lv, 2)], fund[0], ["All your team's towers hit %d%% harder." % int(PRESSURE_BONUS * 100)]],
+		["icon", "flamingo", "MORE FLAMINGOS", int(tm[3]) >= FLAMINGO_MAX, FLAMINGO_COST, fund[1], ["+%d flamingos (team lives)." % FLAMINGO_ADD]],
+		["glyph", "party", "BLOCK PARTY", false, PARTY_COST, fund[2], ["Pests into every enemy yard at once.", "Raises your income too."]],
+		["glyph", "gift", "HELP A NEIGHBOR", false, 0, 0, ["Gives $%d to your poorest teammate." % GIFT]],
+	]
+	for k in 4:
+		var d: Array = defs[k]
+		var locked: bool = k == 2 and pu > 0
+		var stt := 3 if d[3] else (2 if locked else (1 if gold <= 0 else 0))
+		var tip: Array = d[6].duplicate()
+		if k < 3 and not d[3]:
+			tip.append("Team fund: $%d / $%d  (you chip in $%d)" % [d[5], d[4], give])
+		items[k] = {"a": LtwHud.A_HOA + k, d[0]: d[1], "c": HOA_COL[k], "name": d[2], "cost": "$%d" % (give if k < 3 else mini(GIFT, gold)), "state": stt,
+			"note": _mmss(pu), "sel": k == on_k, "tip": tip, "why": ("Opens in %s" % _mmss(pu)) if locked else ("Full" if d[3] else ("You're broke" if gold <= 0 else ""))}
+	var k := on_k
+	if k < 0:
+		k = _cur_view - LtwHud.A_HOA if _cur_view >= LtwHud.A_HOA and _cur_view < LtwHud.A_HOA + 4 else 0
+	var d: Array = defs[k]
+	var port := {d[0]: d[1], "c": HOA_COL[k], "title": d[2], "sub": "%s HOA BOARD  ·  the whole team chips in" % TEAM_NAMES[t],
+		"stats": [["Water", "level %d" % lv], ["Flamingos", "+%d bought" % (int(tm[3]) * FLAMINGO_ADD)]], "pips": [3, lv]}
+	if k < 3 and not d[3]:
+		port.bar = [float(d[5]) / d[4], "Fund $%d / $%d" % [d[5], d[4]], (HOA_COL[k] as Color).darkened(0.2)]
+	return port
 
+
+## The minimap: open yards (lawn + patio), the street, towers, pests and players. All of it is what
+## this client already draws, so it costs nothing on the wire.
+func _map_data() -> Dictionary:
+	if _cs.is_empty():
+		return {}
+	var lanes: Dictionary = _cs.get("lanes", {})
+	var reach := 1
+	for L in lanes:
+		reach = maxi(reach, int(L) % MAX_LANES + 1)
+	var xm := STREET + PITCH * reach + 0.5
+	var out := {"bounds": Rect2(-xm, GRID_TOP - 1.0, xm * 2.0, WALK_Z + 1.5 - GRID_TOP + 1.0)}
+	var my_pid := multiplayer.get_unique_id()
+	var rects: Array = [[Rect2(-STREET + 1.0, GRID_TOP - 1.0, STREET * 2.0 - 2.0, WALK_Z + 2.5 - GRID_TOP), Color(0.3, 0.29, 0.33), null]]
+	var w := COLS * CELL
+	for L in lanes:
+		var lx := _lane_x(L)
+		var mine: bool = int(lanes[L][1]) == my_pid
+		var tc: Color = TEAM_COLORS[int(L) / MAX_LANES]
+		rects.append([Rect2(lx - w * 0.5, GRID_BOT + 0.3, w, WALK_Z - GRID_BOT - 1.0), Color(0.72, 0.56, 0.44), null])
+		rects.append([Rect2(lx - w * 0.5, GRID_TOP, w, ROWS * CELL), Color(0.36, 0.62, 0.28), Color(1, 0.85, 0.25) if mine else tc])
+	out.rects = rects
+	var tws: Array = []
+	for key in _occ:
+		var tw: Array = _occ[key]
+		tws.append([_cell_xz(int(tw[0]), int(tw[1])), TOWER_COL[int(tw[2])], CELL * 0.8])
+	out.towers = tws
+	var dots: Array = []
+	for id in _cv:
+		var n: Node3D = _cv[id].n
+		var boss: bool = int(_cv[id].k) == 4
+		dots.append([Vector2(n.position.x, n.position.z), Color(1, 0.85, 0.2) if boss else Color(1, 0.3, 0.25), 3.0 if boss else 1.7])
+	for pid in game.players_by_peer:
+		var p = game.players_by_peer[pid]
+		if is_instance_valid(p) and pid != my_pid:
+			dots.append([Vector2(p.global_position.x, p.global_position.z), (TEAM_COLORS[clampi(p.team, 0, 1)] as Color).lightened(0.35), 2.6])
+	out.dots = dots
+	var me = game.players_by_peer.get(my_pid)
+	if me != null and is_instance_valid(me):
+		out.me = Vector2(me.global_position.x, me.global_position.z)
+	return out
 
 func _client_state() -> Dictionary:
 	var me := {}
@@ -2318,15 +2322,11 @@ func _c_state(d: Dictionary) -> void:
 	_cs = d
 
 
-## The generic HUD only gets the title, clock, banner and flamingo bars; the rest (team income,
-## waves, gold, kits, sends, the feed) is our own client UI, fed by _client_state.
+## The generic HUD only gets the title, clock and banner (our HUD shows the clock in its medallion
+## and hides the title); everything else is the shared LTW HUD, fed by _client_state.
 func hud() -> Dictionary:
-	var lines: Array = []
 	var center := _banner if _banner_t > 0.0 else ""
-	var bars: Array = []
-	for t in 2:
-		bars.append({"text": "%s %d flamingos" % [TEAM_NAMES[t], tlives[t]], "v": float(tlives[t]) / maxf(1.0, float(max_lives[t])), "c": TEAM_COLORS[t]})
-	return {"title": title, "timer": time_left, "lines": lines, "center": center, "bars": bars}
+	return {"title": title, "timer": time_left, "lines": [], "center": center}
 
 
 ## The prompt pill above the build bar: only what {use} does right here (the panels show the rest).
@@ -2470,6 +2470,8 @@ func results_text() -> String:
 ## tltw_send:   sends from a patio pad raise income and land in the yard across; a BLOCK PARTY fills every enemy yard.
 ## tltw_3v3:    a 3v3 bot match on a fast clock ends with a winning team.
 ## tltw_6v6:    perf with 12 yards.
+## tltw_keys:   the command card by hotkey: 2 builds a sprinkler in front, 5 upgrades it, 6 6 sells it;
+##              on the patio 2 sends raccoons; a controller picks gnomes with D-pad right and sends with {use}.
 ## tltw_net:    bytes/s one client gets from the mode in a busy 3v3 (state, pests, deaths).
 
 var _lab_done := false
@@ -2513,6 +2515,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_towers()
 		"tltw_send":
 			_lab_send(host)
+		"tltw_keys":
+			_lab_keys(host)
 		"tltw_3v3":
 			if OS.has_environment("TLTW_DEBUG") and fmod(_clock * _pace, 30.0) < dt * _pace:
 				var g: Array = []
@@ -2777,4 +2781,93 @@ func _lab_send(host) -> void:
 				lab_m["host_income_party"] = s.inc - int(_lab_x.inc1)
 				lab_m["ok"] = lab_m.income_after == lab_m.income_before + 4 and lab_m.queued_across == 4 and lab_m.party_chip == CHIP \
 					and filled == team_size and lab_m.host_income_party >= 1
+				_lab_finish()
+
+
+## Presses a key (or a pad button) the way a player would: through Input, so the HUD's own handler runs.
+func _lab_key(code: int, pad := false) -> void:
+	for down in [true, false]:
+		var e: InputEvent
+		if pad:
+			e = InputEventJoypadButton.new()
+			e.button_index = code
+		else:
+			e = InputEventKey.new()
+			e.physical_keycode = code
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+func _lab_keys(host) -> void:
+	if host == null:
+		return
+	var s: Dictionary = _host_slot()
+	var L: int = s.L
+	var e: int = (1 - L / MAX_LANES) * MAX_LANES + L % MAX_LANES
+	var x: Dictionary = _lab_x
+	var t := _lab_clk - float(x.get("t", 0.0))
+	var step := func(n: int) -> void:
+		_lab_phase = n
+		x["t"] = _lab_clk
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.8:
+				s.gold = 1000.0
+				respawn(host, Vector3(_lane_x(L), 1.2, GRID_BOT - 4.5))
+				lab_run([[0.5, Vector2.ZERO, 0, "settle"], [0.35, Vector2(0, -1), 0, "face"], [0.4, Vector2.ZERO, 0, "stop"], [0.0, Vector2.ZERO, 0, "end"]])
+				step.call(1)
+		1:
+			if lab_tick(1.0 / 60.0) == "end" or lab_tl.is_empty():
+				lab_tl = []
+				x["key"] = _front_key(host.global_position, host.facing)
+				step.call(2)
+		2:
+			if t > 0.5:
+				_lab_key(KEY_2)
+				step.call(3)
+		3:
+			if t > 0.5:
+				var tw = towers.get(int(x.key))
+				lab_m["built"] = TOWERS[tw.k].id if tw != null else "none"
+				_lab_key(KEY_5)
+				step.call(4)
+		4:
+			if t > 0.5:
+				var tw = towers.get(int(x.key))
+				lab_m["level"] = tw.lvl if tw != null else 0
+				_lab_key(KEY_6)
+				x["sold_after_1"] = not towers.has(int(x.key))
+				step.call(5)
+		5:
+			if t > 0.3:
+				_lab_key(KEY_6)
+				step.call(6)
+		6:
+			if t > 0.5:
+				lab_m["sold"] = not towers.has(int(x.key)) and not bool(x.sold_after_1)
+				respawn(host, Vector3(_lane_x(L) + 1.0, 1.2, PATIO_Z + 1.6))
+				step.call(7)
+		7:
+			if t > 1.0:
+				x["inc0"] = s.inc
+				x["q0"] = lane_q[e].size() + lane_n[e]
+				_lab_key(KEY_2)
+				step.call(8)
+		8:
+			if t > 0.5:
+				lab_m["send_income"] = s.inc - int(x.inc0)
+				lab_m["send_pests"] = lane_q[e].size() + lane_n[e] - int(x.q0)
+				x["inc1"] = s.inc
+				_lab_key(JOY_BUTTON_DPAD_RIGHT, true)
+				step.call(9)
+		9:
+			if t > 0.5:
+				lab_m["cursor"] = int(_cur.get(1, -1)) - LtwHud.A_SEND
+				lab_run([[0.15, Vector2.ZERO, 8, "use"], [0.4, Vector2.ZERO, 0, "rel"], [0.0, Vector2.ZERO, 0, "end"]])
+				step.call(10)
+		10:
+			if lab_tick(1.0 / 60.0) == "end" or lab_tl.is_empty():
+				lab_m["pad_send_income"] = s.inc - int(x.inc1)
+				lab_m["ok"] = lab_m.built == "sprinkler" and lab_m.level == 2 and lab_m.sold and lab_m.send_income == CREEPS[1].inc \
+					and lab_m.send_pests == CREEPS[1].n and lab_m.cursor == 0 and lab_m.pad_send_income == CREEPS[0].inc
 				_lab_finish()
