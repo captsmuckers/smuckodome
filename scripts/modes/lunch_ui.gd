@@ -4,14 +4,15 @@ extends Node
 ##   - Floating HP bars over every kid (team coloured, hidden at full HP), fed by _cs.hp.
 ##   - On-screen UI in the Team LTW style: a bottom bar (your HP, your wallet + "+N in Ns", the team pot
 ##     and what it can buy), the prompt pill above it, a small income feed, each team's toys/pot under the
-##     generic HUD's wall bars and a phase tag under the clock.
+##     generic HUD's wall bars, a phase tag under the clock, and a context panel while you stand on a pad.
+##   - Live text on the station stands (costs, owners, cooldowns), registered by the mode's build_static.
 
 const UI = preload("res://scripts/ui/theme.gd")
 const PANEL_BG := Color(0.1, 0.08, 0.16, 0.82)
 const GOLD := Color(1, 0.85, 0.25)
 const MONEY_GREEN := Color(0.7, 1.0, 0.65)
-const BAR_W := 0.075        # floating HP bar size in fixed-size units (the name tag's glyphs are ~0.036 tall)
-const BAR_H := 0.0085
+const BAR_W := 0.12         # floating HP bar size in fixed-size units (~75 x 10 px; the name tag's glyphs are ~0.036 tall)
+const BAR_H := 0.016
 const INC_NAMES := ["allowance", "battery", "split the pot"]
 
 var m            # the mode (lunch_wars.gd)
@@ -143,6 +144,40 @@ func _build_ui() -> void:
 	_phase_lbl.offset_right = 120
 	_phase_lbl.offset_top = 96
 	_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# --- right middle: what the pad you stand on does.
+	_side = PanelContainer.new()
+	_side.anchor_left = 1.0
+	_side.anchor_right = 1.0
+	_side.anchor_top = 0.5
+	_side.anchor_bottom = 0.5
+	_side.offset_left = -336
+	_side.offset_right = -16
+	_side.offset_top = -150
+	_side.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_side.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 1, 1, 0.25), 2, 14, 12, 10))
+	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side.visible = false
+	_ui.add_child(_side)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 4)
+	_side.add_child(sv)
+	_side_head = _lbl(sv, 22, GOLD, true, 6)
+	_side_desc = _lbl(sv, 15, Color(1, 1, 1, 0.9), false, 4)
+	_side_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_side_desc.custom_minimum_size.x = 290
+	for k in 6:
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 8)
+		sv.add_child(rh)
+		var kl := _lbl(rh, 15, Color(1, 1, 1, 0.7), false, 4)
+		kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var vl := _lbl(rh, 16, Color.WHITE, true, 4)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_side_rows.append([rh, kl, vl])
+	var mt := _meter(sv, 8)
+	_side_prog = mt[0]
+	_side_prog_fill = mt[1]
+	_side_foot = _lbl(sv, 13, Color(1, 1, 1, 0.75), false, 4)
 	# --- bottom: the income feed, the prompt pill, then the bar (HP, wallet, team pot).
 	_feed = VBoxContainer.new()
 	_feed.anchor_left = 0.5
@@ -280,7 +315,7 @@ func _bars_tick() -> void:
 			var f := clampf(pct / 100.0, 0.0, 1.0)
 			var q: QuadMesh = b.fill
 			q.size = Vector2(maxf(0.0005, BAR_W * f), BAR_H)
-			q.center_offset = Vector3(-BAR_W * 0.5 + BAR_W * f * 0.5, 0.028, 0.0)
+			q.center_offset = Vector3(-BAR_W * 0.5 + BAR_W * f * 0.5, 0.032, 0.0)
 			var c: Color = (m.TEAM_COLORS[clampi(p.team, 0, 1)] as Color).lightened(0.15) if p.team >= 0 else Color(0.9, 0.9, 0.9)
 			if f < 0.3:
 				c = c.lerp(Color(1, 0.95, 0.3), 0.35)
@@ -296,6 +331,7 @@ func _bar_mat(c: Color, prio: int) -> StandardMaterial3D:
 	mt.no_depth_test = true
 	mt.albedo_color = c
 	mt.render_priority = prio
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mt
 
 
@@ -306,7 +342,7 @@ func _make_bar(team: int) -> Dictionary:
 	var bg := MeshInstance3D.new()
 	var bq := QuadMesh.new()
 	bq.size = Vector2(BAR_W + 0.004, BAR_H + 0.004)
-	bq.center_offset = Vector3(0, 0.028, -0.0001)
+	bq.center_offset = Vector3(0, 0.032, -0.0001)
 	bg.mesh = bq
 	bg.material_override = _bar_mat(Color(0.05, 0.04, 0.08, 0.8), 1)
 	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -357,6 +393,7 @@ func _ui_tick(dt: float, me) -> void:
 	var mine: Array = []
 	if me != null and is_instance_valid(me):
 		mine = cs.me.get(me.peer_id, [])
+	_side.visible = false
 	_bar.visible = me != null and is_instance_valid(me) and me.team >= 0
 	if not _bar.visible:
 		_feed.visible = false
@@ -406,3 +443,45 @@ func _ui_tick(dt: float, me) -> void:
 			var e: Array = feed[i]
 			l.text = "+$%d  %s" % [int(e[0]), INC_NAMES[clampi(int(e[1]), 0, INC_NAMES.size() - 1)]]
 			l.modulate.a = clampf(1.0 - float(e[2]) / 8.0, 0.25, 1.0)
+	# The pad you're on.
+	var info: Array = m.client_pad_panel(me, mine)
+	if not info.is_empty():
+		_show_side(info)
+
+
+## info = [title, colour, description, [[key, value], ...], progress (-1 = none), footer]
+func _show_side(info: Array) -> void:
+	_side.visible = true
+	_side_head.text = info[0]
+	_side_head.add_theme_color_override("font_color", (info[1] as Color).lightened(0.25))
+	_side.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(info[1], 0.85), 3, 14, 12, 10))
+	_side_desc.text = info[2]
+	var rows: Array = info[3]
+	for i in _side_rows.size():
+		var r: Array = _side_rows[i]
+		(r[0] as Control).visible = i < rows.size()
+		if i < rows.size():
+			r[1].text = str(rows[i][0])
+			r[2].text = str(rows[i][1])
+			r[2].add_theme_color_override("font_color", rows[i][2] if rows[i].size() > 2 else Color.WHITE)
+	var prog: float = info[4]
+	_side_prog.visible = prog >= 0.0
+	if prog >= 0.0:
+		_set_meter(_side_prog_fill, prog, info[1])
+	_side_foot.text = info[5]
+	_side_foot.visible = str(info[5]) != ""
+
+
+# ------------------------------------------------------------------ station stands (world text)
+
+## Refresh the live text on the stands from the client state (called by the mode at 4 Hz).
+func refresh_stands(texts: Dictionary) -> void:
+	for k in texts:
+		var l: Label3D = stand_lbl.get(k)
+		if l != null and is_instance_valid(l):
+			var v = texts[k]
+			var txt: String = v[0] if v is Array else str(v)
+			if l.text != txt:
+				l.text = txt
+			if v is Array and v.size() > 1:
+				l.modulate = v[1]

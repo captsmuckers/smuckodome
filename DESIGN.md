@@ -242,7 +242,11 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   100/180/280), HIRE MERCS (4 tier-3 toys of a random tree, $150, 60 s cooldown, from 3:00), a NAP TENT (respawn). Between them: the wide
   MAIN ROAD (sandbox in the middle slows walkers) and the narrow BACK ALLEY behind hedges, joined by a playground pocket
   with a kiddie pool (soaks soft toys, shorts robots).
-- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Picking a tree,
+- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Every pad is a
+  **station**: a coloured pad, a little counter beside it with an icon (stairs = upgrade, arrow = send, a mini toy for each
+  store tree, a shield, a pill, coins...), the name in big outlined letters and a live cost line ("$35 / $60", "3x for
+  $25", "$70 pot", "ready in 40s", "switch: $30"). Standing on one opens a panel on the right: what it does, the cost,
+  what you'd get, your wallet or the team pot, and the button. Picking a tree,
   upgrading (anyone can chip in on a teammate's pad), sending, towers, reinforcing, super weapons. Broken walls fall off
   as grabbable pieces; carry one near any gap in your own clubhouse and it snaps in (no aiming, no tape).
 - **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),

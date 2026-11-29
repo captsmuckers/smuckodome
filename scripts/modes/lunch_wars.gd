@@ -339,34 +339,122 @@ func build_static() -> void:
 		for i in PLOTS.size():
 			var pl := _at(t, PLOTS[i])
 			Build.box(self, Vector3(3.0, 0.03, 3.0), pl + Vector3(0, 0.015, 0), Color(0.45, 0.32, 0.2), Vector3.ZERO, false)
-			_pad(_at(t, _upgrade_pad(t, i)), Color(0.4, 0.9, 0.4), "UPGRADE")
-			_pad(_at(t, _send_pad(t, i)), Color(1.0, 0.55, 0.2), "SEND")
+			var away := Vector2(0, -1.2 * signf(PLOTS[i].y))     # stands sit on the road side of the pads
+			_stand("%d:up:%d" % [t, i], t, _upgrade_pad(t, i), away, C_UP, "UPGRADE", "up", -1, true, 32)
+			_stand("%d:send:%d" % [t, i], t, _send_pad(t, i), away, C_SEND, "SEND", "send", -1, true, 32)
 		# Toy store (pick your toy box).
-		Build.board(self, "TOY STORE\npick your toy box", _at(t, Vector2(54.2, 0)), 90.0 if t == 0 else -90.0, 48, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.3)
+		Build.board(self, "TOY STORE\npick / switch your toy box", _at(t, Vector2(54.6, 0)), 90.0 if t == 0 else -90.0, 48, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.3)
 		for i in 4:
-			_pad(_at(t, STORE[i]), TREE_COLORS[i], "%s\n%s" % [TREES[i], TREE_BLURB[i]], 40)
+			_stand("%d:store:%d" % [t, i], t, STORE[i], Vector2(1.25, 0), TREE_COLORS[i], TREES[i], "store", i)
 		# Tower plots.
 		for tp2 in TOWER_PLOTS:
 			var ppos := _at(t, tp2[0])
 			Build.box(self, Vector3(2.0, 0.03, 2.0), ppos + Vector3(0, 0.015, 0), Color(0.5, 0.5, 0.55), Vector3.ZERO, false)
-			Build.hint(self, "%s TOWER\nplot ($%d team)" % [str(tp2[1]).to_upper(), TOWER_COST[tp2[1]]], ppos + Vector3(0, 1.0, 0), 26, Color(0.85, 0.85, 0.9))
+			var ti := TOWER_PLOTS.find(tp2)
+			var pl2: Vector2 = tp2[0]
+			_stand("%d:tower:%d" % [t, ti], t, pl2, Vector2(0, 1.5 * signf(pl2.y)), C_TOWER, "DART TOWER" if tp2[1] == "dart" else "SPRINKLER", tp2[1], -1, false)
 		# Team pads.
-		_pad(_at(t, PAD_REINFORCE), Color(0.85, 0.7, 0.45), "REINFORCE WALLS\n(team pot)")
-		_pad(_at(t, PAD_WHISTLE), Color(0.95, 0.95, 0.4), "TEACHER'S WHISTLE\nfreeze their toys")
-		_pad(_at(t, PAD_BELL), Color(0.95, 0.5, 0.5), "RECESS BELL\nyour toys charge")
-		_pad(_at(t, PAD_SPLIT), Color(0.5, 0.95, 0.5), "SPLIT THE POT\nhalf the pot to every wallet")
-		_pad(_at(t, PAD_ARMOR), Color(0.75, 0.75, 0.85), "TOY ARMOR\n+20% toy HP")
-		_pad(_at(t, PAD_VITAMIN), Color(1.0, 0.65, 0.3), "KID VITAMINS\n+25 kid HP")
-		_pad(_at(t, PAD_MERC), Color(0.85, 0.45, 0.95), "HIRE MERCS\ntier-3 squad")
+		for k in TEAM_PADS:
+			_stand("%d:%s" % [t, k], t, TEAM_PADS[k][0], Vector2(0, -1.25), TEAM_PADS[k][1], TEAM_PADS[k][2], k)
+		Build.board(self, "TEAM POT\nanyone can spend it", _at(t, Vector2(51.25, -19.6)), 0.0, 40, Build.SIGN_INK, Color(0.85, 1.0, 0.8), 1.0)
 		# Nap tent.
 		var nt := _at(t, NAP_TENT)
 		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
 	Build.surround(self, Vector3(0, 0, -3), Vector2(55, 18), 23)
 
 
-func _pad(at: Vector3, c: Color, text: String, size := 44) -> void:
-	Build.cyl(self, PAD_R, 0.06, at + Vector3(0, 0.03, 0), c, Vector3.ZERO, false)
-	Build.hint(self, text, at + Vector3(0, 1.3, 0), int(size * 0.7), c.lightened(0.2))
+const C_UP := Color(0.4, 0.9, 0.4)
+const C_SEND := Color(1.0, 0.55, 0.2)
+const C_TOWER := Color(0.7, 0.75, 0.85)
+## Team pot pads: key -> [where, colour, big name]. (The order is the order in the HUD panel.)
+const TEAM_PADS := {
+	"reinforce": [PAD_REINFORCE, Color(0.85, 0.7, 0.45), "REINFORCE"],
+	"whistle": [PAD_WHISTLE, Color(0.95, 0.95, 0.4), "WHISTLE"],
+	"bell": [PAD_BELL, Color(0.95, 0.5, 0.5), "RECESS BELL"],
+	"split": [PAD_SPLIT, Color(0.5, 0.95, 0.5), "SPLIT THE POT"],
+	"armor": [PAD_ARMOR, Color(0.75, 0.78, 0.9), "TOY ARMOR"],
+	"vitamin": [PAD_VITAMIN, Color(1.0, 0.65, 0.3), "VITAMINS"],
+	"merc": [PAD_MERC, Color(0.85, 0.45, 0.95), "HIRE MERCS"],
+}
+
+
+## A station: a coloured pad on the ground (stand on it + {use}) and, beside it, a little counter with an
+## icon on top, the name in big outlined letters and a live cost line (the client fills it in from the
+## client state, see _stand_texts). The counter is visual only: nothing new to get stuck on.
+func _stand(key: String, t: int, v: Vector2, back: Vector2, c: Color, name: String, icon: String, tree := -1, pad := true, size := 40) -> void:
+	var at := _at(t, v)
+	if pad:
+		Build.cyl(self, PAD_R + 0.1, 0.05, at + Vector3(0, 0.025, 0), Color(0.15, 0.12, 0.1), Vector3.ZERO, false)
+		Build.cyl(self, PAD_R, 0.07, at + Vector3(0, 0.035, 0), c, Vector3.ZERO, false)
+	var sp := _at(t, v + back)
+	Build.box(self, Vector3(0.8, 0.5, 0.45), sp + Vector3(0, 0.25, 0), c.darkened(0.4), Vector3.ZERO, false)
+	Build.box(self, Vector3(0.88, 0.06, 0.52), sp + Vector3(0, 0.53, 0), c.lightened(0.15), Vector3.ZERO, false)
+	_icon(icon, sp + Vector3(0, 0.56, 0), c, t, tree)
+	if ui == null:
+		return
+	var nl := Build.label(self, name, sp + Vector3(0, 1.75, 0), size, Color(1, 0.97, 0.9))
+	nl.outline_size = 16
+	nl.outline_modulate = c.darkened(0.6)
+	Build.fade_near(nl, 42.0)
+	var cl := Build.label(self, "", sp + Vector3(0, 1.75 - size * 0.011, 0), size - 4, Color(1, 0.88, 0.35))
+	cl.outline_size = 14
+	cl.outline_modulate = Color(0, 0, 0, 0.85)
+	Build.fade_near(cl, 42.0)
+	ui.stand_lbl[key] = cl
+	ui.stand_lbl["n:" + key] = nl
+
+
+## Little icons on the stands, from primitives (visual only).
+func _icon(kind: String, at: Vector3, c: Color, t: int, tree: int) -> void:
+	var n := Node3D.new()
+	n.position = at
+	add_child(n)
+	var parts: Array = []
+	match kind:
+		"store":
+			parts = _toy_parts(t, tree, UNITS[tree][1])
+			n.scale = Vector3.ONE * 0.6
+			n.position.y += float(UNITS[tree][1].size.y) * 0.3 + (0.25 if tree == 3 else 0.0)
+		"up":   # stairs going up
+			for k in 3:
+				parts.append({"size": Vector3(0.18, 0.12 + k * 0.12, 0.3), "offset": Vector3(-0.2 + k * 0.2, 0.06 + k * 0.06, 0), "color": c.lightened(0.1 * k)})
+		"send":   # an arrow pointing at the enemy
+			n.rotation_degrees.y = 0.0 if t == 0 else 180.0
+			parts = [{"size": Vector3(0.4, 0.12, 0.14), "offset": Vector3(-0.08, 0.1, 0), "color": c},
+				{"size": Vector3(0.2, 0.12, 0.2), "offset": Vector3(0.16, 0.1, 0.07), "rot": Vector3(0, 45, 0), "color": c},
+				{"size": Vector3(0.2, 0.12, 0.2), "offset": Vector3(0.16, 0.1, -0.07), "rot": Vector3(0, -45, 0), "color": c}]
+		"dart":
+			parts = [{"size": Vector3(0.22, 0.5, 0.22), "offset": Vector3(0, 0.25, 0), "color": Color(0.85, 0.85, 0.9)},
+				{"size": Vector3(0.3, 0.1, 0.3), "offset": Vector3(0, 0.52, 0), "color": TEAM_COLORS[t]}]
+		"sprinkler":
+			parts = [{"shape": "cyl", "radius": 0.14, "height": 0.3, "offset": Vector3(0, 0.15, 0), "color": Color(0.3, 0.6, 0.9)},
+				{"shape": "cyl", "radius": 0.22, "height": 0.05, "offset": Vector3(0, 0.32, 0), "color": TEAM_COLORS[t]}]
+		"reinforce":   # two crossed planks and a roll of tape
+			parts = [{"size": Vector3(0.55, 0.06, 0.14), "offset": Vector3(0, 0.05, 0), "rot": Vector3(0, 30, 0), "color": WOOD},
+				{"size": Vector3(0.55, 0.06, 0.14), "offset": Vector3(0, 0.11, 0), "rot": Vector3(0, -30, 0), "color": WOOD},
+				{"shape": "cyl", "radius": 0.11, "height": 0.08, "offset": Vector3(0.12, 0.2, 0), "color": Color(0.75, 0.75, 0.78)}]
+		"whistle":
+			parts = [{"shape": "cyl", "radius": 0.1, "height": 0.32, "offset": Vector3(0.05, 0.12, 0), "rot": Vector3(0, 0, 90), "color": c},
+				{"shape": "sphere", "radius": 0.14, "offset": Vector3(-0.12, 0.14, 0), "color": c}]
+		"bell":
+			parts = [{"shape": "cyl", "radius": 0.2, "height": 0.26, "offset": Vector3(0, 0.15, 0), "color": c},
+				{"shape": "sphere", "radius": 0.07, "offset": Vector3(0, 0.33, 0), "color": WOOD}]
+		"split":   # stacks of coins
+			for k in 3:
+				parts.append({"shape": "cyl", "radius": 0.11, "height": 0.07 + k * 0.08, "offset": Vector3(-0.2 + k * 0.2, 0.035 + k * 0.04, 0), "color": Color(1, 0.85, 0.25)})
+		"armor":   # a shield
+			parts = [{"size": Vector3(0.42, 0.46, 0.08), "offset": Vector3(0, 0.25, 0), "color": c},
+				{"size": Vector3(0.1, 0.46, 0.1), "offset": Vector3(0, 0.25, 0.01), "color": TEAM_COLORS[t]}]
+		"vitamin":   # a pill
+			parts = [{"shape": "cyl", "radius": 0.1, "height": 0.26, "offset": Vector3(0, 0.12, 0), "rot": Vector3(0, 0, 90), "color": c},
+				{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.13, 0.12, 0), "color": c},
+				{"shape": "sphere", "radius": 0.1, "offset": Vector3(-0.13, 0.12, 0), "color": WHITE}]
+		"merc":   # a helmet
+			parts = [{"shape": "sphere", "radius": 0.22, "offset": Vector3(0, 0.08, 0), "color": c},
+				{"size": Vector3(0.36, 0.06, 0.1), "offset": Vector3(0, 0.12, 0.18), "color": BLACK}]
+	for pt in parts:
+		pt["nocol"] = true
+	Build.add_parts(n, parts, true)
 
 
 # ------------------------------------------------------------------ setup
@@ -1967,8 +2055,34 @@ func server_tick(dt: float) -> void:
 	_tick_us = Time.get_ticks_usec() - us0
 
 
+var _shot_done := false
+
+
+## --lunch-at=x,z (screenshots only): the host picks BLOCKS, gets some money and stands at that yard spot.
+func _shot_setup() -> void:
+	_shot_done = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--lunch-at="):
+			var v := a.substr(11).split(",")
+			var host = game.players_by_peer.get(1)
+			var s = _slot_of(1)
+			if host == null or s == null or v.size() < 2:
+				return
+			var t: int = teams.get(1, 0)
+			if s.tree < 0:
+				_pick(t, s, 0)
+			s.wallet = 125.0
+			s.funded = 35.0
+			pot[t] = 340.0
+			kid_hp[1] = 64.0
+			kid_hurt[1] = _clock + 999.0
+			respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
+
+
 func _server_tick(dt: float) -> void:
 	_clock += dt
+	if not _shot_done and _clock > 1.0:
+		_shot_setup()
 	if Net.lab.begins_with("lunch"):
 		_lab_tick(dt)    # first, so scripted inputs are seen by the pads this tick
 	if _winner < 0:
@@ -2230,6 +2344,230 @@ func _client_state() -> Dictionary:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
 	_cs = d
+
+
+var _stand_t := 0.0
+
+
+func _process(dt: float) -> void:
+	if ui == null or _cs.is_empty():
+		return
+	_stand_t -= dt
+	if _stand_t <= 0.0:
+		_stand_t = 0.25
+		ui.refresh_stands(_stand_texts())
+
+
+const COST_C := Color(1, 0.88, 0.35)
+const OK_C := Color(0.6, 1.0, 0.55)
+const DIM_C := Color(0.8, 0.8, 0.8, 0.7)
+
+
+## Each stand's live line: [text, colour]. The TOY STORE's lines are about you (pick / yours / switch price).
+func _stand_texts() -> Dictionary:
+	var out := {}
+	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var mine: Array = _cs.me.get(me.peer_id, []) if me != null and is_instance_valid(me) else []
+	for t in 2:
+		var pot_t: int = _cs.pot[t]
+		var my_team: bool = me != null and is_instance_valid(me) and me.team == t
+		for i in 4:
+			var k := "%d:store:%d" % [t, i]
+			if not my_team or mine.is_empty():
+				out[k] = ["", DIM_C]
+			elif int(mine[2]) < 0:
+				out[k] = ["PICK (free)", OK_C]
+			elif int(mine[2]) == i:
+				out[k] = ["YOURS (tier %d)" % int(mine[3]), OK_C]
+			elif int(mine[5]) > 0:
+				out[k] = ["switch in %ds" % int(mine[5]), DIM_C]
+			else:
+				var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
+				out[k] = ["switch: %s" % ("free" if sc == 0 else "$%d" % sc), COST_C]
+		var plots: Array = _cs.plots[t]
+		for i in plots.size():
+			var pl: Array = plots[i]
+			var on := not pl.is_empty() and int(pl[1]) >= 0
+			out["n:%d:up:%d" % [t, i]] = ["UPGRADE" if on else "", Color(1, 0.97, 0.9)]
+			out["n:%d:send:%d" % [t, i]] = ["SEND" if on else "", Color(1, 0.97, 0.9)]
+			if not on:
+				out["%d:up:%d" % [t, i]] = ["", DIM_C]
+				out["%d:send:%d" % [t, i]] = ["", DIM_C]
+				continue
+			var tier: int = pl[2]
+			out["%d:up:%d" % [t, i]] = ["MAX" if tier >= 4 else "$%d / $%d" % [int(pl[3]), UP_COST[tier]], OK_C if tier >= 4 else COST_C]
+			out["%d:send:%d" % [t, i]] = ["3x for $%d" % SEND_COST[tier], COST_C]
+		for i in 4:
+			var built: bool = _cs.tw[t][i]
+			var c := int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0))
+			out["%d:tower:%d" % [t, i]] = ["BUILT", OK_C] if built else ["$%d pot" % c, COST_C if pot_t >= c else DIM_C]
+		var rl: int = _cs.rf[t]
+		out["%d:reinforce" % t] = ["MAX", OK_C] if rl >= REINFORCE_COST.size() else ["$%d pot" % REINFORCE_COST[rl], COST_C if pot_t >= REINFORCE_COST[rl] else DIM_C]
+		for j in 2:
+			var key: String = ["whistle", "bell"][j]
+			var cdv: int = _cs.sup[t][j]
+			if cdv < 0:
+				out["%d:%s" % [t, key]] = ["opens at 8:00", DIM_C]
+			elif cdv > 0:
+				out["%d:%s" % [t, key]] = ["ready in %ds" % cdv, DIM_C]
+			else:
+				out["%d:%s" % [t, key]] = ["$%d pot" % SUPER_COST[key], COST_C if pot_t >= SUPER_COST[key] else DIM_C]
+		var spc: int = _cs.split[t]
+		if spc > 0:
+			out["%d:split" % t] = ["ready in %ds" % spc, DIM_C]
+		elif pot_t < SPLIT_MIN:
+			out["%d:split" % t] = ["needs $%d" % SPLIT_MIN, DIM_C]
+		else:
+			out["%d:split" % t] = ["+$%d each" % int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t]))), OK_C]
+		var al: int = _cs.ar[t]
+		out["%d:armor" % t] = ["MAX", OK_C] if al >= ARMOR_COST.size() else ["$%d pot" % ARMOR_COST[al], COST_C if pot_t >= ARMOR_COST[al] else DIM_C]
+		var vl: int = _cs.vit[t]
+		out["%d:vitamin" % t] = ["MAX", OK_C] if vl >= VITAMIN_COST.size() else ["$%d pot" % VITAMIN_COST[vl], COST_C if pot_t >= VITAMIN_COST[vl] else DIM_C]
+		var mc: int = _cs.merc[t]
+		out["%d:merc" % t] = ["ready in %ds" % mc, DIM_C] if mc > 0 else ["$%d pot" % MERC_COST, COST_C if pot_t >= MERC_COST else DIM_C]
+	return out
+
+
+## Which station a kid stands on (client or server): [kind, index] or [].
+func pad_at(p, t: int) -> Array:
+	for i in 4:
+		if _on(p, t, STORE[i]):
+			return ["store", i]
+	if not _cs.is_empty():
+		var plots: Array = _cs.plots[t]
+		for i in plots.size():
+			if plots[i].is_empty() or int(plots[i][1]) < 0:
+				continue
+			if _on(p, t, _upgrade_pad(t, i)):
+				return ["up", i]
+			if _on(p, t, _send_pad(t, i)):
+				return ["send", i]
+	for i in 4:
+		if _on(p, t, TOWER_PLOTS[i][0], 1.2):
+			return ["tower", i]
+	for k in TEAM_PADS:
+		if _on(p, t, TEAM_PADS[k][0]):
+			return [k, 0]
+	return []
+
+
+## The HUD panel for the station you stand on: [title, colour, what it does, [[key, value, colour?]...],
+## progress 0..1 (-1 = none), footer].
+func client_pad_panel(me, mine: Array) -> Array:
+	if _cs.is_empty() or me == null or me.team < 0:
+		return []
+	var t: int = me.team
+	var pad := pad_at(me, t)
+	if pad.is_empty():
+		return []
+	var use: String = game.hud.key_of("use") if game.hud != null else "E"
+	var pot_t: int = _cs.pot[t]
+	var wallet: int = int(mine[0]) if not mine.is_empty() else 0
+	var i: int = pad[1]
+	var potrow := ["Team pot", "$%d" % pot_t, COST_C]
+	match pad[0]:
+		"store":
+			var rows: Array = []
+			for k in 4:
+				var u: Dictionary = UNITS[i][k]
+				var mark: bool = not mine.is_empty() and int(mine[2]) == i and int(mine[3]) == k + 1
+				rows.append(["tier %d%s" % [k + 1, "  (you)" if mark else ""], u.name + (" (boss)" if k == 3 else ""), OK_C if mark else Color.WHITE])
+			var foot := ""
+			if mine.is_empty():
+				foot = "You don't have a toy box (helping out)"
+			elif int(mine[2]) < 0:
+				foot = "%s: pick %s (free)" % [use, TREES[i]]
+			elif int(mine[2]) == i:
+				foot = "Your toy box makes these"
+			else:
+				var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
+				foot = "%s: switch to %s for %s, keep tier %d" % [use, TREES[i], "free" if sc == 0 else "$%d" % sc, int(mine[3])]
+			return [TREES[i], TREE_COLORS[i], "%s. Your toy box sends a wave of these every few seconds." % TREE_BLURB[i].capitalize(), rows, -1.0, foot]
+		"up":
+			var pl: Array = _cs.plots[t][i]
+			var tier: int = pl[2]
+			var whose: String = "YOUR" if int(pl[4]) == me.peer_id else "%s'S" % str(pl[0]).to_upper()
+			if tier >= 4:
+				return ["UPGRADE (MAXED)", C_UP, "%s %s is tier 4: a boss every third wave." % [whose, TREES[pl[1]]], [["Now", UNITS[pl[1]][3].name]], 1.0, ""]
+			return ["UPGRADE %s %s" % [whose, TREES[pl[1]]], C_UP, "Bigger toys from every wave. Anyone can chip in: {use} puts your wallet toward it.".replace("{use}", use),
+				[["Now", "tier %d  %s" % [tier, UNITS[pl[1]][tier - 1].name]], ["Next", "tier %d  %s%s" % [tier + 1, UNITS[pl[1]][tier].name, " (boss)" if tier == 3 else ""], OK_C],
+				["Paid so far", "$%d / $%d" % [int(pl[3]), UP_COST[tier]], COST_C], ["Your wallet", "$%d" % wallet]],
+				float(pl[3]) / UP_COST[tier], "%s: put up to $%d in" % [use, mini(wallet, UP_COST[tier] - int(pl[3]))]]
+		"send":
+			var pl: Array = _cs.plots[t][i]
+			var st: int = mini(int(pl[2]), 3)
+			var cost: int = SEND_COST[int(pl[2])]
+			return ["SEND", C_SEND, "Three extra toys march out right now, and your allowance goes up for the rest of the match.",
+				[["You send", "3x %s" % UNITS[pl[1]][st - 1].name], ["Cost", "$%d (wallet)" % cost, COST_C], ["Allowance", "+$%s every 10 s" % str(snappedf(SEND_BONUS * PERSONAL, 0.1)), OK_C], ["Your wallet", "$%d" % wallet]],
+				-1.0, ("%s: send" % use) if wallet >= cost else "Need $%d" % cost]
+		"tower":
+			var kind: String = TOWER_PLOTS[i][1]
+			var c := int(TOWER_COST[kind] * (0.75 if _cs.behind[t] else 1.0))
+			var role := "Pops toys in range; fliers take double. Shoots kids when no toys are near." if kind == "dart" else "Soaks and shoves back toys and kids around it (soft and electric toys hate it)."
+			if _cs.tw[t][i]:
+				return ["DART TOWER" if kind == "dart" else "SPRINKLER", C_TOWER, role, [["Status", "BUILT", OK_C]], -1.0, ""]
+			return ["DART TOWER" if kind == "dart" else "SPRINKLER", C_TOWER, role, [["Cost", "$%d from the team pot" % c, COST_C], potrow], -1.0, ("%s: build it" % use) if pot_t >= c else "The pot needs $%d" % c]
+	# Team pot pads.
+	var col: Color = TEAM_PADS[pad[0]][1]
+	var nm: String = TEAM_PADS[pad[0]][2]
+	var rows: Array = []
+	var desc := ""
+	var foot := ""
+	var cost := -1
+	match pad[0]:
+		"reinforce":
+			var rl: int = _cs.rf[t]
+			desc = "Fixes every wall on your clubhouse and makes them 25% tougher (3 levels)."
+			rows.append(["Level", "%d / 3" % rl])
+			if rl < 3:
+				cost = REINFORCE_COST[rl]
+		"whistle", "bell":
+			var j := 0 if pad[0] == "whistle" else 1
+			desc = "Freezes the other team's toys for 5 s." if j == 0 else "Your team's toys charge at 1.8x speed for 15 s."
+			var cdv: int = _cs.sup[t][j]
+			if cdv < 0:
+				foot = "Unlocks 8 minutes in"
+			elif cdv > 0:
+				foot = "Ready in %d s" % cdv
+			else:
+				cost = SUPER_COST[pad[0]]
+		"split":
+			var share := int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t])))
+			nm = "SPLIT THE POT"
+			desc = "Half the team pot goes into every teammate's wallet, evenly (bots too)."
+			rows.append(["Everyone gets", "+$%d" % share, OK_C])
+			if int(_cs.split[t]) > 0:
+				foot = "Ready in %d s" % int(_cs.split[t])
+			elif pot_t < SPLIT_MIN:
+				foot = "The pot needs $%d" % SPLIT_MIN
+			else:
+				foot = "%s: split it" % use
+		"armor":
+			var al: int = _cs.ar[t]
+			desc = "Every toy your team makes from now on gets +20% HP per level (3 levels)."
+			rows.append(["Level", "%d / 3  (+%d%%)" % [al, int(ARMOR_HP * al * 100)]])
+			if al < ARMOR_COST.size():
+				cost = ARMOR_COST[al]
+		"vitamin":
+			var vl: int = _cs.vit[t]
+			desc = "Your team's kids get +25 max HP per level (bots +15), 3 levels."
+			rows.append(["Kid HP", "%d" % int(KID_HP + VITAMIN_HP * vl)])
+			if vl < VITAMIN_COST.size():
+				cost = VITAMIN_COST[vl]
+		"merc":
+			desc = "%d tier-3 toys from a random toy box march out of your yard right now." % MERC_N
+			if int(_cs.merc[t]) > 0:
+				foot = "Ready in %d s" % int(_cs.merc[t])
+			else:
+				cost = MERC_COST
+	if cost >= 0:
+		rows.append(["Cost", "$%d from the team pot" % cost, COST_C])
+		if foot == "":
+			foot = ("%s: buy it" % use) if pot_t >= cost else "The pot needs $%d" % cost
+	elif foot == "" and pad[0] != "split":
+		foot = "Maxed out"
+	rows.append(potrow)
+	return [nm, col, desc, rows, -1.0, foot]
 
 
 ## Max HP as the client sees it (same rule as _max_hp, from the client state's vitamins level).
