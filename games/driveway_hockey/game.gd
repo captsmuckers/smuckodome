@@ -391,8 +391,10 @@ func server_tick(dt: float) -> void:
 		var w := match_winners()
 		lab_m = {"rounds": round_n, "team_wins": team_wins, "goals": total_goals, "shots": _sum(shots),
 			"crossings": crossings, "players": players().size(), "winner": TEAM_NAMES[team_of(w[0])] if not w.is_empty() else "none"}
-		if w.is_empty() or total_goals[0] + total_goals[1] < 3:
-			lab_m["result"] = "FAIL: no winner or too few goals"
+		# A drawn match (a 0-0 round can split the series 1-1) is a legit outcome; what must hold is that
+		# the bots play: all rounds ran and goals went in.
+		if round_n < 3 and w.is_empty() or total_goals[0] + total_goals[1] < 3:
+			lab_m["result"] = "FAIL: match didn't finish or too few goals"
 		lab_report()
 
 

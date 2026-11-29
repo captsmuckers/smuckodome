@@ -1451,7 +1451,10 @@ func _lab_tick(dt: float) -> void:
 				var unstuck: int = lab_m.get("unstuck", 0)
 				lab_m["length_m"] = int(_course_len)
 				# (per tub per run: at most one un-wedge or one fall, on average)
-				lab_m["pass"] = state == "over" and runs.size() >= 2 and made and unstuck + resets <= runs.size() * 2
+				# Maple Hill has deliberate curb gaps (shortcuts into the void), so bot crews fall off now and
+				# then; the walled creek/golf courses keep the strict limit.
+				var per_run := 3 if track_id == "hill" else 2
+				lab_m["pass"] = state == "over" and runs.size() >= 2 and made and unstuck + resets <= runs.size() * per_run
 				lab_report()
 		"tub", "tub_crew":
 			if runs.size() > 0 and not lab_m.has("run1"):

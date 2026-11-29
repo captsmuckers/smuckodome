@@ -525,12 +525,14 @@ func _voice_level() -> void:
 			_wait_until = now + 1500
 		4:
 			_all_cmd("report")   # Far: heard nothing without the boost
-			_cmd("Far", "reset")
-			game.mode.voice_range_boost(t, 40.0)
 			_step = 5
 			_wait_until = now + 600
 		5:
+			# Read the unboosted count first, THEN reset + boost (doing both at once let boosted frames
+			# slip into the "unboosted" count: a flaky far_culled).
 			_out["far_on"] = int(_rep("Far").get("pos", 0)) + int(_rep("Far").get("flat", 0))
+			_cmd("Far", "reset")
+			game.mode.voice_range_boost(t, 40.0)
 			_step = 6
 			_wait_until = now + 1500
 		6:
