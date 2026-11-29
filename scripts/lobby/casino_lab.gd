@@ -1090,6 +1090,8 @@ func _casino_spectacle() -> void:
 				m["bj_seated"] = casino.seat_of(me) == ["blackjack", 2]
 				press(1)   # lock in 25
 			elif _sp.t > 0.6 and not _sp.has("dealt"):
+				if B.phase == "bets" and not B.hands.has(2) and int(_sp.t * 60.0) % 12 == 0:
+					press(1)   # (lock in 25 again if the first tap didn't take)
 				if _sp.t > 20.0:
 					m["bj_stuck"] = B.phase
 					_report(false)
