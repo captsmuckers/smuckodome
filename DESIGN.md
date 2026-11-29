@@ -237,14 +237,16 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   tier, wallet); a leaver's slot goes back to a bot.
 - **Map:** long mirrored backyard on x. Each home yard: clubhouse (12 taped walls round the lunch pedestal, door facing the
   road), 6 factory plots (one per player, each with an UPGRADE and a SEND pad), a TOY STORE (4 pads, one per tree),
-  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, a NAP TENT (respawn). Between them: the wide
+  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, and four more pot buys: SPLIT THE POT (half the pot shared out to every
+  teammate's wallet, 45 s cooldown), TOY ARMOR (+20% toy HP per level, 120/200/320), KID VITAMINS (+25 kid HP per level,
+  100/180/280), HIRE MERCS (4 tier-3 toys of a random tree, $150, 60 s cooldown, from 3:00), a NAP TENT (respawn). Between them: the wide
   MAIN ROAD (sandbox in the middle slows walkers) and the narrow BACK ALLEY behind hedges, joined by a playground pocket
   with a kiddie pool (soaks soft toys, shorts robots).
 - **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Picking a tree,
   upgrading (anyone can chip in on a teammate's pad), sending, towers, reinforcing, super weapons. Broken walls fall off
   as grabbable pieces; carry one near any gap in your own clubhouse and it snaps in (no aiming, no tape).
 - **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),
-  60% personal wallet, 40% team pot. Sends cost now and add +$2 per tick forever. Batteries from broken toys and
+  70% personal wallet, 30% team pot (was 60/40: wallets were broke while the pot sat over $1k). Sends cost now and add +$2 per tick forever. Batteries from broken toys and
   knocked-out kids (bots drop more). Tearing a wall off pays the team pot; the team that has lost more walls gets a
   catch-up bonus and 25% off towers.
 - **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
@@ -270,7 +272,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   `lunch_pick` (store pad, chip-in, send, re-tool + cooldown), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
   (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
   back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge), `lunch_net` (a real client joins; both teams
-  held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts).
+  held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts), `lunch_pot` (split, armor,
+  vitamins, mercs from the pads). `lunch_bots` also prints wallet vs pot per team; `LW_BOTS_T=300` runs a whole match of income.
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane

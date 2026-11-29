@@ -21,7 +21,7 @@ const RECESS_LEFT := 240.0       # sudden recess for the last 4 minutes
 const SUPER_LEFT := 720.0        # super weapons unlock 8 minutes in
 const TICK := 10.0               # allowance period
 const TEAM_ALLOWANCE := 36.0     # per tick, split between a team's players (same total at 3v3 and 6v6)
-const PERSONAL := 0.6
+const PERSONAL := 0.7             # was 0.6: playtest wallets were always broke while the pot sat over $1k
 const BOT_ALLOWANCE := 0.7
 const SUPPLY_CAP := 80               # per team (was 30; playtest: "at least doubled"). Sends may go SEND_OVER past it.
 const SEND_OVER := 20
@@ -35,6 +35,18 @@ const TOWER_COST := {"dart": 50, "sprinkler": 60}
 const REINFORCE_COST := [70, 120, 180]
 const SUPER_COST := {"whistle": 100, "bell": 120}
 const SUPER_CD := 90.0
+# More things the team pot buys (anyone presses the pad; it comes out of the pot).
+const SPLIT_SHARE := 0.5            # SPLIT THE POT: half the pot, shared out evenly to every teammate's wallet
+const SPLIT_MIN := 60
+const SPLIT_CD := 45.0
+const ARMOR_COST := [120, 200, 320] # TOY ARMOR: +20% HP for every toy your team makes from now on, per level
+const ARMOR_HP := 0.2
+const VITAMIN_COST := [100, 180, 280]   # KID VITAMINS: +25 max HP for your team's kids (bots +15), per level
+const VITAMIN_HP := 25.0
+const MERC_COST := 150              # HIRE MERCS: a squad of tier-3 toys from a random tree marches out
+const MERC_N := 4
+const MERC_CD := 60.0
+const MERC_AT := 180.0              # unlocks 3 minutes in
 const KID_HP := 100.0
 const BOT_HP := 60.0
 const NAP := 5.0
@@ -57,6 +69,10 @@ const TOWER_PLOTS := [[Vector2(31.5, 4.5), "dart"], [Vector2(31.5, -4.5), "sprin
 const PAD_REINFORCE := Vector2(49.5, -9.5)
 const PAD_WHISTLE := Vector2(49.5, -13.0)
 const PAD_BELL := Vector2(49.5, -16.5)
+const PAD_SPLIT := Vector2(53.0, -9.5)
+const PAD_ARMOR := Vector2(53.0, -13.0)
+const PAD_VITAMIN := Vector2(53.0, -16.5)
+const PAD_MERC := Vector2(46.5, -16.5)
 const PAD_R := 0.9
 const ROAD_Z := 6.0
 const ALLEY_Z := -16.25
@@ -127,6 +143,10 @@ var batteries := {}                   # eid -> $ value
 var kid_hp := {}
 var kid_hurt := {}                    # pid -> clock of the last hit
 var reinforce := [0, 0]
+var armor := [0, 0]
+var vitamins := [0, 0]
+var split_at := [0.0, 0.0]            # cooldowns: usable again at this clock
+var merc_at := [MERC_AT, MERC_AT]
 var super_cd: Array = [{"whistle": 0.0, "bell": 0.0}, {"whistle": 0.0, "bell": 0.0}]
 var frozen_until := [0.0, 0.0]        # this team's toys are frozen until...
 var bell_until := [0.0, 0.0]          # this team's toys charge until...
@@ -325,6 +345,10 @@ func build_static() -> void:
 		_pad(_at(t, PAD_REINFORCE), Color(0.85, 0.7, 0.45), "REINFORCE WALLS\n(team pot)")
 		_pad(_at(t, PAD_WHISTLE), Color(0.95, 0.95, 0.4), "TEACHER'S WHISTLE\nfreeze their toys")
 		_pad(_at(t, PAD_BELL), Color(0.95, 0.5, 0.5), "RECESS BELL\nyour toys charge")
+		_pad(_at(t, PAD_SPLIT), Color(0.5, 0.95, 0.5), "SPLIT THE POT\nhalf the pot to every wallet")
+		_pad(_at(t, PAD_ARMOR), Color(0.75, 0.75, 0.85), "TOY ARMOR\n+20% toy HP")
+		_pad(_at(t, PAD_VITAMIN), Color(1.0, 0.65, 0.3), "KID VITAMINS\n+25 kid HP")
+		_pad(_at(t, PAD_MERC), Color(0.85, 0.45, 0.95), "HIRE MERCS\ntier-3 squad")
 		# Nap tent.
 		var nt := _at(t, NAP_TENT)
 		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
@@ -413,7 +437,7 @@ func _bot_name_from(_pid: int) -> String:
 
 
 func on_player_spawned(p) -> void:
-	kid_hp[p.peer_id] = BOT_HP if p.peer_id < 0 else KID_HP
+	kid_hp[p.peer_id] = _max_hp(p.peer_id)
 
 
 func _slot_of(pid: int):
@@ -443,7 +467,7 @@ func _spawn_bot_body(t: int, s: Dictionary) -> void:
 	var col := Color.from_hsv(randf(), 0.55, 0.9)
 	var p = game.spawn("player", pos, {"peer": s.pid, "name": s.name, "color": col, "look": "", "outfit": {}, "team": t, "hat": TEAM_COLORS[t]})
 	s.body = true
-	kid_hp[s.pid] = BOT_HP
+	kid_hp[s.pid] = _max_hp(s.pid)
 
 
 ## Slots whose person left become bots; bot slots without a body get one.
@@ -778,7 +802,8 @@ func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
 	var small: bool = u.get("small", false)
 	var lane := 1 if small and randf() < 0.4 else 0
 	var off := randf_range(-3.0, 3.0) if lane == 0 else randf_range(-1.0, 1.0)
-	toys[e.eid] = {"b": e, "t": t, "tree": tree, "tier": tier, "u": u, "hp": float(u.hp), "max": float(u.hp), "lane": lane,
+	var hp: float = float(u.hp) * (1.0 + ARMOR_HP * armor[t])
+	toys[e.eid] = {"b": e, "t": t, "tree": tree, "tier": tier, "u": u, "hp": hp, "max": hp, "lane": lane,
 		"wp": 0, "pts": _lane_pts(t, lane, off), "cd": randf() * 0.5, "tgt": null, "re": 0.0, "owner": owner, "stuck": 0.0, "hop": randf() * 2.0}
 	e.set_meta("toy", t)
 	supply[t] += int(u.sup)
@@ -856,6 +881,7 @@ func _batteries_tick() -> void:
 				var s = _slot_of(p.peer_id)
 				if s != null:
 					s.wallet += batteries[id]
+					_income(s, batteries[id], "battery")
 				else:
 					pot[teams.get(p.peer_id, 0)] += batteries[id]
 				game.fx("tape", e.global_position, 0.5)
@@ -1118,7 +1144,8 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 
 
 func _max_hp(pid: int) -> float:
-	return BOT_HP if pid < 0 else KID_HP
+	var v: int = vitamins[teams.get(pid, 0)]
+	return BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v
 
 
 func _in_tent(p, t: int) -> bool:
@@ -1341,6 +1368,29 @@ func _interact_tick() -> void:
 func _pay(s: Dictionary, amount: float) -> void:
 	s.wallet -= amount
 	spent[s.pid] = spent.get(s.pid, 0.0) + amount
+	econ_m[_slot_team(s)].w_spent += amount
+
+
+func _pot_pay(t: int, amount: float) -> void:
+	pot[t] -= amount
+	econ_m[t].p_spent += amount
+
+
+## Economy numbers per team (labs and tuning): what went into wallets / the pot and what was spent.
+var econ_m := [{"w_in": 0.0, "p_in": 0.0, "w_spent": 0.0, "p_spent": 0.0, "w_sum": 0.0, "p_sum": 0.0, "p_max": 0.0, "n": 0},
+	{"w_in": 0.0, "p_in": 0.0, "w_spent": 0.0, "p_spent": 0.0, "w_sum": 0.0, "p_sum": 0.0, "p_max": 0.0, "n": 0}]
+
+
+func _econ_sample() -> void:
+	for t in 2:
+		var m: Dictionary = econ_m[t]
+		var w := 0.0
+		for s in slots[t]:
+			w += s.wallet
+		m.w_sum += w / maxi(1, slots[t].size())
+		m.p_sum += pot[t]
+		m.p_max = maxf(m.p_max, pot[t])
+		m.n += 1
 
 
 func _use(p) -> void:
@@ -1398,12 +1448,12 @@ func _use(p) -> void:
 		if _on(p, t, TOWER_PLOTS[i][0], 1.2) and towers[t][i] == null:
 			var cost2: float = TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _behind(t) else 1.0)
 			if pot[t] >= cost2:
-				pot[t] -= cost2
+				_pot_pay(t, cost2)
 				_build_tower(t, i)
 				game.announce("%s built a %s" % [pname_of(pid), "dart tower" if TOWER_PLOTS[i][1] == "dart" else "sprinkler"])
 			return
 	if _on(p, t, PAD_REINFORCE) and reinforce[t] < 3 and pot[t] >= REINFORCE_COST[reinforce[t]]:
-		pot[t] -= REINFORCE_COST[reinforce[t]]
+		_pot_pay(t, REINFORCE_COST[reinforce[t]])
 		reinforce[t] += 1
 		for pc in pieces[t]:
 			pc.max = _piece_hp() * (1.0 + 0.25 * reinforce[t])
@@ -1416,9 +1466,74 @@ func _use(p) -> void:
 		return
 	for k in [["whistle", PAD_WHISTLE], ["bell", PAD_BELL]]:
 		if _on(p, t, k[1]) and _supers_on and _clock >= super_cd[t][k[0]] and pot[t] >= SUPER_COST[k[0]]:
-			pot[t] -= SUPER_COST[k[0]]
+			_pot_pay(t, SUPER_COST[k[0]])
 			_super(t, k[0])
 			return
+	if _on(p, t, PAD_SPLIT):
+		_split_pot(t, pid)
+		return
+	if _on(p, t, PAD_ARMOR) and armor[t] < ARMOR_COST.size() and pot[t] >= ARMOR_COST[armor[t]]:
+		_pot_pay(t, ARMOR_COST[armor[t]])
+		armor[t] += 1
+		game.announce("%s bought TOY ARMOR %d: %s toys have +%d%% HP" % [pname_of(pid), armor[t], TEAM_NAMES[t], int(ARMOR_HP * armor[t] * 100)])
+		return
+	if _on(p, t, PAD_VITAMIN) and vitamins[t] < VITAMIN_COST.size() and pot[t] >= VITAMIN_COST[vitamins[t]]:
+		_pot_pay(t, VITAMIN_COST[vitamins[t]])
+		vitamins[t] += 1
+		for q in players():
+			if teams.get(q.peer_id, -1) == t:
+				kid_hp[q.peer_id] = minf(_max_hp(q.peer_id), kid_hp.get(q.peer_id, 0.0) + (15.0 if q.peer_id < 0 else VITAMIN_HP))
+		game.announce("%s bought KID VITAMINS %d: %s kids are tougher (%d HP)" % [pname_of(pid), vitamins[t], TEAM_NAMES[t], int(KID_HP + VITAMIN_HP * vitamins[t])])
+		return
+	if _on(p, t, PAD_MERC) and _clock >= merc_at[t] and pot[t] >= MERC_COST:
+		_pot_pay(t, MERC_COST)
+		_hire_mercs(t, pid)
+		return
+
+
+## Half the pot, shared evenly between every teammate's wallet (bots too: they spend it on upgrades).
+func _split_pot(t: int, by: int) -> void:
+	if _clock < split_at[t] or pot[t] < SPLIT_MIN or slots[t].is_empty():
+		return
+	var share := floorf(pot[t] * SPLIT_SHARE / slots[t].size())
+	if share < 1.0:
+		return
+	for s in slots[t]:
+		s.wallet += share
+		econ_m[t].w_in += share
+		_income(s, share, "split")
+	_pot_pay(t, share * slots[t].size())
+	split_at[t] = _clock + SPLIT_CD
+	game.announce("%s SPLIT THE POT: $%d to every %s wallet" % [pname_of(by), int(share), TEAM_NAMES[t]])
+
+
+## A squad of tier-3 toys from a random tree, out of the yard mouth on the main road.
+func _hire_mercs(t: int, by: int) -> void:
+	merc_at[t] = _clock + MERC_CD
+	var tree := randi() % TREES.size()
+	var u: Dictionary = UNITS[tree][2]
+	var n: int = MERC_N * int(u.get("n", 1))
+	var base := _at(t, Vector2(33.5, 0))
+	for k in n:
+		if supply[t] + int(u.sup) > SUPPLY_CAP + SEND_OVER:
+			break
+		_spawn_toy(t, tree, 3, base + Vector3(randf_range(-1, 1), 0, randf_range(-2.5, 2.5)), by)
+	game.fx("poof", base + Vector3.UP, 1.6)
+	game.announce("%s hired MERCS: %d %ss march for %s!" % [pname_of(by), n, u.name, TEAM_NAMES[t]])
+
+
+## Recent money in, per player, for the HUD feed: [[amount, kind, clock], ...] newest first.
+var income_log := {}
+
+
+func _income(s: Dictionary, amount: float, kind: String) -> void:
+	if amount < 0.5:
+		return
+	var l: Array = income_log.get(s.pid, [])
+	l.push_front([int(roundf(amount)), kind, _clock])
+	if l.size() > 4:
+		l.resize(4)
+	income_log[s.pid] = l
 
 
 func _behind(t: int) -> bool:
@@ -1432,12 +1547,16 @@ func _allowance_tick(dt: float) -> void:
 	if _tick_t > 0.0:
 		return
 	_tick_t = TICK
+	_econ_sample()
 	for t in 2:
 		var n: int = maxi(1, slots[t].size())
 		for s in slots[t]:
 			var a: float = _allowance(t, s)
 			s.wallet += a * PERSONAL
+			_income(s, a * PERSONAL, "allowance")
 			pot[t] += a * (1.0 - PERSONAL)
+			econ_m[t].w_in += a * PERSONAL
+			econ_m[t].p_in += a * (1.0 - PERSONAL)
 		if _behind(t):
 			pot[t] += 3.0 * (_pieces_up(1 - t) - _pieces_up(t))
 
@@ -1701,6 +1820,24 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 		br.do = "pad"
 		br.goal = _at(t, PAD_REINFORCE)
 		return
+	# The newer pot buys: tougher toys and kids first, then mercs, and share out what's left over.
+	if randf() < 0.25:
+		if armor[t] < ARMOR_COST.size() and pot[t] >= ARMOR_COST[armor[t]] + 40.0:
+			br.do = "pad"
+			br.goal = _at(t, PAD_ARMOR)
+			return
+		if vitamins[t] < VITAMIN_COST.size() and pot[t] >= VITAMIN_COST[vitamins[t]] + 40.0:
+			br.do = "pad"
+			br.goal = _at(t, PAD_VITAMIN)
+			return
+		if _clock >= merc_at[t] and pot[t] >= MERC_COST + 60.0 and supply[t] < SUPPLY_CAP:
+			br.do = "pad"
+			br.goal = _at(t, PAD_MERC)
+			return
+		if _clock >= split_at[t] and pot[t] >= 220.0:
+			br.do = "pad"
+			br.goal = _at(t, PAD_SPLIT)
+			return
 	if _supers_on and randf() < 0.2:
 		if _clock >= super_cd[t].whistle and pot[t] >= SUPER_COST.whistle + 20 and _nearest_enemy_toy_count(t, _at(t, HOME), 16.0) >= 5:
 			br.do = "pad"
@@ -2021,7 +2158,10 @@ func _client_state() -> Dictionary:
 		for k in ["whistle", "bell"]:
 			sup[t].append(-1 if not _supers_on else maxi(0, ceili(super_cd[t][k] - _clock)))
 	return {"me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
-		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate()}
+		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate(),
+		"ar": armor.duplicate(), "vit": vitamins.duplicate(),
+		"split": [maxi(0, ceili(split_at[0] - _clock)), maxi(0, ceili(split_at[1] - _clock))],
+		"merc": [maxi(0, ceili(merc_at[0] - _clock)), maxi(0, ceili(merc_at[1] - _clock))], "n": [slots[0].size(), slots[1].size()]}
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -2082,6 +2222,28 @@ func prompt_for(p) -> String:
 		if lv >= 3:
 			return "Walls fully reinforced"
 		return "{use} REINFORCE + fix all walls ($%d team pot, $%d in it)" % [REINFORCE_COST[lv], pot_t]
+	if _on(p, t, PAD_SPLIT):
+		var share := int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t])))
+		if int(_cs.split[t]) > 0:
+			return "SPLIT THE POT: ready in %d s" % int(_cs.split[t])
+		if pot_t < SPLIT_MIN:
+			return "SPLIT THE POT needs $%d in the pot ($%d now)" % [SPLIT_MIN, pot_t]
+		return "{use} SPLIT THE POT: $%d to every teammate's wallet (half the pot)" % share
+	if _on(p, t, PAD_ARMOR):
+		var al: int = _cs.ar[t]
+		if al >= ARMOR_COST.size():
+			return "TOY ARMOR is maxed (+%d%% toy HP)" % int(ARMOR_HP * al * 100)
+		return "{use} TOY ARMOR %d: new toys get +%d%% HP ($%d team pot, $%d in it)" % [al + 1, int(ARMOR_HP * (al + 1) * 100), ARMOR_COST[al], pot_t]
+	if _on(p, t, PAD_VITAMIN):
+		var vl: int = _cs.vit[t]
+		if vl >= VITAMIN_COST.size():
+			return "KID VITAMINS maxed (%d HP)" % int(KID_HP + VITAMIN_HP * vl)
+		return "{use} KID VITAMINS %d: your team's kids get %d HP ($%d team pot, $%d in it)" % [vl + 1, int(KID_HP + VITAMIN_HP * (vl + 1)), VITAMIN_COST[vl], pot_t]
+	if _on(p, t, PAD_MERC):
+		var mc: int = _cs.merc[t]
+		if mc > 0:
+			return "HIRE MERCS: ready in %d s" % mc
+		return "{use} HIRE MERCS: %d tier-3 toys march out ($%d team pot, $%d in it)" % [MERC_N, MERC_COST, pot_t]
 	for k in [[0, PAD_WHISTLE, "TEACHER'S WHISTLE: freeze their toys 5 s", "whistle"], [1, PAD_BELL, "RECESS BELL: your toys charge 15 s", "bell"]]:
 		if _on(p, t, k[1]):
 			var cdv: int = _cs.sup[t][k[0]]
@@ -2178,6 +2340,8 @@ func _lab_setup() -> void:
 			_autopilot = true
 			_econ = 4.0
 			time_left = 150.0 if Net.lab == "lunch_bots" else 90.0
+			if Net.lab == "lunch_bots" and OS.has_environment("LW_BOTS_T"):
+				time_left = float(OS.get_environment("LW_BOTS_T"))   # 300 = a whole 20-minute match of income at 4x
 		"lunch_6v6":
 			_autopilot = true
 			_econ = 4.0
@@ -2219,6 +2383,16 @@ func _lab_tick(dt: float) -> void:
 				lab_m["reinforce"] = reinforce.duplicate()
 				lab_m["pot"] = [int(pot[0]), int(pot[1])]
 				lab_m["t"] = _clock
+				# Wallet vs pot: average wallet per player and average/peak pot (sampled every allowance tick),
+				# and how much of each went in and got spent.
+				for t in 2:
+					var m: Dictionary = econ_m[t]
+					var k: String = ["red_", "blue_"][t]
+					lab_m[k + "wallet_avg"] = int(m.w_sum / maxi(1, m.n))
+					lab_m[k + "pot_avg"] = int(m.p_sum / maxi(1, m.n))
+					lab_m[k + "pot_max"] = int(m.p_max)
+					lab_m[k + "in_w_p"] = [int(m.w_in), int(m.p_in)]
+					lab_m[k + "spent_w_p"] = [int(m.w_spent), int(m.p_spent)]
 				_lab_done = true
 				lab_report()
 		"lunch_6v6":
@@ -2251,6 +2425,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_tower(host)
 		"lunch_net":
 			_lab_net(dt)
+		"lunch_pot":
+			_lab_pot(host)
 
 
 ## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
@@ -2564,3 +2740,59 @@ func _lab_net_end() -> void:
 	_lab_kids.clear()
 	_lab_done = true
 	lab_report()
+
+
+## The newer pot buys, pressed by the host on RED's pads: SPLIT THE POT (and its cooldown), TOY ARMOR,
+## KID VITAMINS, HIRE MERCS.
+func _lab_pot(host) -> void:
+	var s = _slot_of(1)
+	var steps := [PAD_SPLIT, PAD_SPLIT, PAD_ARMOR, PAD_VITAMIN, PAD_MERC]
+	var i: int = _lab_phase
+	if i >= steps.size():
+		var share := floori(200.0 * SPLIT_SHARE / slots[0].size())
+		var ok: bool = int(lab_m.split_each) == share and is_equal_approx(float(lab_m.pot_after_split), 200.0 - share * slots[0].size()) and lab_m.split_again_blocked \
+			and armor[0] == 1 and vitamins[0] == 1 and int(lab_m.kid_max) == int(KID_HP + VITAMIN_HP) and int(lab_m.mercs) >= MERC_N \
+			and float(lab_m.merc_toy_hp) > float(lab_m.merc_base_hp)
+		lab_m["ok"] = ok
+		_lab_done = true
+		lab_report()
+		return
+	if _lab_clk < 0.01 or host == null or s == null:
+		return
+	if _lab_x.get("at", -1) != i:
+		_lab_x["at"] = i
+		respawn(host, _at(0, steps[i], 1.0))
+		match i:
+			0:
+				pot[0] = 200.0
+				for q in slots[0]:
+					q.wallet = 0.0
+			2:
+				pot[0] = 1000.0
+			4:
+				_clock = maxf(_clock, MERC_AT + 1.0)
+				_lab_x["sup"] = supply[0]
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.3 and _lab_clk < 0.4 else 0}
+	if _lab_clk > 0.7:
+		match i:
+			0:
+				lab_m["split_each"] = int(s.wallet)
+				lab_m["pot_after_split"] = pot[0]
+			1:
+				lab_m["split_again_blocked"] = int(s.wallet) == int(lab_m.split_each)
+			3:
+				lab_m["kid_max"] = _max_hp(1)
+			4:
+				var n := 0
+				var hp := 0.0
+				var base := 0.0
+				for id in toys:
+					if toys[id].t == 0:
+						n += 1
+						hp = toys[id].max
+						base = float(toys[id].u.hp)
+				lab_m["mercs"] = n
+				lab_m["merc_toy_hp"] = hp
+				lab_m["merc_base_hp"] = base
+		_lab_phase += 1
+		_lab_clk = 0.0
