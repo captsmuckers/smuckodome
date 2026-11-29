@@ -405,7 +405,6 @@ func on_bet(pid: int, _kind: String, amount: int) -> void:
 	st.max_ride = maxf(float(st.max_ride), DROP_T + float(ln[3]))
 	flying.append({"pid": pid, "stake": amount, "slot": slot, "land": _now + DROP_T + float(ln[3])})
 	bcast("_c_drop", [pid, pack(slot, _lane, int(ln[0]), int(ln[1]), int(ln[2]), 0.0)])
-	sfx("clunk", board_point(Vector2(lu_to_u(int(ln[0])), ENTRY_V)), 0.9, 0.8)
 
 
 func _landed(f: Dictionary) -> void:
@@ -508,6 +507,7 @@ func _c_drop(pid: int, code: int) -> void:
 	var p = game.players_by_peer.get(pid) if game != null else null
 	if p != null and is_instance_valid(p):
 		col = p.color as Color
+	AudioS.at("clunk", board_point(Vector2(lu_to_u(int(b[2])), ENTRY_V)), 0.9, 0.8)   # (in it goes: no separate sfx message)
 	_balls.append({"pid": pid, "path": r.path, "hits": r.hits, "hit_i": 0, "t": float(b[5]), "slot": int(b[0]),
 		"lane": int(b[1]), "col": col, "spin": 0.0, "u_prev": lu_to_u(int(b[2]))})
 
