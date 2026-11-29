@@ -22,25 +22,28 @@ const STRETCH := Vector3(1.5, 1.0, 1.35)         # wide, not just tall
 const MOUTH_LOCAL := Vector3(0, 0.27, 0.5)       # mouth centre in head-bone space (model units)
 const HEAD_LOCAL := Vector3(0, 0.5, 0.05)        # middle of the (big) head
 const SHIRT := Color(0.96, 0.92, 0.84)
-const LOOPS := ["idle", "walk", "sprint", "holding-both", "sit", "fall", "emote-yes", "crouch"]
+const LOOPS := ["idle", "walk", "sprint", "holding-both", "sit", "fall", "emote-yes", "crouch", "crouch-walk"]
 
 # name: [clip, speed, bend, drop, pitch, mouth, hold, swell, cheeks]
+# A throw from the lawn tops out under 3 m (the camera can't look above level), so whenever he's there to be
+# fed he squats and leans in: mouth about 3.4 m up (it was 6 m). Attack windups stand him back up (6+ m).
+# Lab boss_mouth_reach prints every pose's mouth height.
 const POSES := {
-	"idle": ["idle", 0.8, 10.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
-	"walk": ["walk", 0.6, 8.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
+	"idle": ["crouch", 0.8, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
+	"walk": ["crouch-walk", 0.6, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
 	"swat_tell": ["attack-swing", 1.0, 4.0, 0.0, 0.0, 0.0, 0.35, 0.0, 0.0],
 	"swat": ["attack-swing", 1.3, 4.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
 	"burp_tell": ["idle", 0.5, -8.0, 0.0, 0.0, 0.2, -1.0, 1.0, 0.0],
 	"burp": ["idle", 1.0, 6.0, 0.0, 0.0, 0.45, -1.0, 0.0, 0.0],
-	"laugh": ["emote-yes", 1.0, 34.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0],
+	"laugh": ["emote-yes", 1.0, 70.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0],
 	"stomp_tell": ["attack-kick-right", 1.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 0.0],
 	"stomp": ["attack-kick-right", 1.4, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
 	"grab_tell": ["pick-up", 1.0, 10.0, 0.0, 0.0, 0.3, 1.1, 0.0, 0.0],
-	"lift": ["interact-right", 0.25, 6.0, 0.0, 0.0, 0.6, 0.85, 0.0, 0.0],
-	"chew": ["idle", 1.0, 10.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0],
+	"lift": ["interact-right", 0.25, 60.0, 0.0, 0.0, 0.6, 0.85, 0.0, 0.0],
+	"chew": ["crouch", 1.0, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0],
 	"spit": ["attack-melee-right", 1.0, 20.0, 0.0, 0.0, 0.7, -1.0, 0.0, 0.0],
 	"tipped": ["sit", 1.0, 40.0, 2.2, 0.0, 1.0, -1.0, 0.0, 0.0],
-	"chug": ["holding-both", 1.0, -14.0, 0.0, 0.0, 0.3, -1.0, 0.0, 0.0],
+	"chug": ["holding-both", 1.0, 50.0, 0.0, 0.0, 0.3, -1.0, 0.0, 0.0],
 	"flop_tell": ["fall", 1.0, 28.0, 0.0, 0.0, 0.3, -1.0, 0.0, 0.0],
 	"flop_lie": ["fall", 0.4, 0.0, -0.4, 80.0, 1.0, -1.0, 0.0, 0.0],
 	"run": ["sprint", 0.8, 14.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
@@ -107,6 +110,9 @@ func build(visual: bool) -> void:
 	# The only collider: a fat capsule for the legs and belly (the head is a hit test, not a body).
 	body = AnimatableBody3D.new()
 	body.name = "Body"
+	# Follow Rick directly. With sync_to_physics on, the capsule stayed where it was built (the world origin,
+	# 3 m in front of him at home) once he was moved, and blocked throws at his mouth.
+	body.sync_to_physics = false
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 1.45
