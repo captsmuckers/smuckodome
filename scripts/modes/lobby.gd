@@ -27,11 +27,13 @@ static var last_played := ""
 ## same names on every peer (their RPCs line up); all freed with the lobby when a match loads.
 const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
-	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")]]
+	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
+	["Titles", preload("res://scripts/lobby/titles.gd")]]
 var toys
 var courts
 var throws
 var yard_lab
+var titles   # champion crown + dunce cap (scripts/lobby/titles.gd)
 
 var countdown := -1.0
 var voted := 0
@@ -114,6 +116,7 @@ func build_static() -> void:
 	courts = get_node("Courts")
 	throws = get_node("Throws")
 	yard_lab = get_node("YardLab")
+	titles = get_node("Titles")
 
 
 func server_start() -> void:
@@ -171,12 +174,101 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, toys, courts, throws]:   # (lab first: it sets the host's input for this tick)
+	for n in [yard_lab, toys, courts, throws, titles]:   # (lab first: it sets the host's input for this tick)
 		n.tick(dt)
+	if Net.lab == "crown":
+		_crown_lab(dt)
+	if Net.lab == "crown_show" and not _crown_m.has("shown") and game.players_by_peer.has(1):
+		_crown_show()
 	if Net.lab == "fitting" and not _fitted:
 		_fitting()
 	if Net.lab == "shop" and game.players_by_peer.has(1):
 		_shop_lab(dt)
+
+
+## --lab=crown: the champion crown and the dunce cap follow the party ledger.
+var _crown_t := 0.0
+var _crown_step := 0
+var _crown_m := {}
+## Labs: a finished round for the party ledger only (nobody's real Smuckbucks get paid).
+static func _ledger_only(awarded: Array) -> void:
+	var w: Dictionary = Net._wallets
+	Net._wallets = {}
+	Net.record_round(awarded)
+	Net._wallets = w
+
+
+## Screenshots (--lab=crown_show): Ann is the champion, Bob is last, the host is in between.
+func _crown_show() -> void:
+	_crown_m["shown"] = true
+	for k in 2:
+		var pid := 901 + k
+		Net.players[pid] = {"name": ["Ann", "Bob"][k], "color": [Color(1, 0.8, 0.3), Color(0.5, 0.7, 1)][k], "seq": 100 + k,
+			"look": ["character-female-b", "character-male-e"][k], "outfit": {}}
+		game.spawn_player(pid)
+		var p = game.players_by_peer[pid]
+		p.global_position = Vector3(-0.9 + k * 1.8, 1.0, 5.0)
+		p.facing = Vector3(0, 0, 1)
+	_ledger_only([[901, "Winner", "win"], [901, "MVP", "win"], [1, "Most helpful", "fame"]])
+
+
+func _crown_lab(dt: float) -> void:
+	if not game.players_by_peer.has(1):
+		return
+	_crown_t += dt
+	if _crown_t < 0.8:
+		return
+	_crown_t = 0.0
+	var C = preload("res://scripts/cosmetics.gd")
+	var worn := func(pid: int) -> String:
+		var p = game.players_by_peer.get(pid)
+		return str(p.get_meta("earned", "")) if p != null else "?"
+	var title := func(pid: int) -> String:
+		var p = game.players_by_peer.get(pid)
+		var t = p.get_meta("earned_title") if p != null and p.has_meta("earned_title") else null
+		return t.text if t != null and is_instance_valid(t) else ""
+	var ok := true
+	match _crown_step:
+		0:
+			for k in 2:
+				var pid := 901 + k
+				Net.players[pid] = {"name": ["Ann", "Bob"][k], "color": Color.GRAY, "seq": 100 + k, "look": "", "outfit": {}}
+				game.spawn_player(pid)
+		1:   # nothing played yet: nobody
+			_crown_m["start"] = [titles.champ, titles.loser]
+			ok = titles.champ == 0 and titles.loser == 0 and worn.call(1) == ""
+			_ledger_only([[1, "Winner", "win"], [901, "Most helpful", "fame"]])   # Lab 3, Ann 1, Bob 0
+		2:
+			_crown_m["round1"] = [titles.champ, titles.loser, worn.call(1), worn.call(902), title.call(1), title.call(902), worn.call(901)]
+			ok = titles.champ == 1 and titles.loser == 902 and worn.call(1) == "crown" and worn.call(902) == "dunce" \
+				and title.call(1) == "CHAMPION" and title.call(902) == "LOSER" and worn.call(901) == ""
+			_ledger_only([[902, "Winner", "win"], [902, "MVP", "win"]])   # Bob 6, Lab 3, Ann 1
+		3:
+			_crown_m["round2"] = [titles.champ, titles.loser, worn.call(1), worn.call(902), worn.call(901)]
+			ok = titles.champ == 902 and titles.loser == 901 and worn.call(902) == "crown" and worn.call(901) == "dunce" and worn.call(1) == ""
+			# Bob puts on a hat (his body is rebuilt): the crown comes straight back, his hat hides.
+			Net.players[902].outfit = {"head": "ballcap"}
+			game._on_look_changed(902)
+		4:
+			var p = game.players_by_peer.get(902)
+			var cap_hidden := true
+			if p != null and p.get("_char") != null:
+				for n in p._char.find_children("wear_att_head", "BoneAttachment3D", true, false):
+					cap_hidden = cap_hidden and not n.visible
+			_crown_m["rebuilt"] = [worn.call(902), cap_hidden, p != null and p.get("_char") != null]
+			ok = worn.call(902) == "crown" and cap_hidden and not C.valid("crown") and not C.valid("dunce")
+			Net.players.erase(902)   # the champion leaves: Lab takes the crown
+			game._on_player_left(902)
+		5:
+			_crown_m["left"] = [titles.champ, titles.loser]
+			ok = titles.champ == 1 and titles.loser == 901
+	if not ok:
+		_crown_m["fail"] = _crown_m.get("fail", []) + [_crown_step]
+	if _crown_step == 5:
+		_crown_m["ok"] = not _crown_m.has("fail")
+		print("LAB crown %s" % JSON.stringify(_crown_m))
+		game.get_tree().quit()
+	_crown_step += 1
 
 
 ## --lab=shop: the host buys, gets refused, takes off, re-wears, earns, and the wallet survives a reload.

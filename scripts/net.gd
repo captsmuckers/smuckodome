@@ -356,12 +356,15 @@ func _on_peer_disconnected(id: int) -> void:
 ## Survives mode changes (Net is an autoload). Keyed by name so reconnecting keeps your record.
 var ledger := {}       # name -> {"pts": int, "wins": int, "titles": {title: count}, "shame": {title: count}}
 var rounds_played := 0
+var played := {}       # name -> finished games they were in (the lobby's dunce cap only goes to people who played)
 const POINTS := {"win": 3, "fame": 1, "shame": 0}
 
 
 func record_round(awarded: Array) -> void:
 	rounds_played += 1
 	_pay_round(awarded)
+	for pid in players:
+		played[players[pid].name] = int(played.get(players[pid].name, 0)) + 1
 	for a in awarded:
 		var pid: int = a[0]
 		if not players.has(pid):
