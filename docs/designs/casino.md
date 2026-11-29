@@ -193,24 +193,26 @@ and up) get a single casino-wide line, at most one every 10 s.
 
 ### 3.2 Roulette ("THE BIG WHEEL OF MAYBE")
 - **The look:** in the middle of the room, a **giant 4 m wheel** on a raised platform, so everyone can watch it from anywhere,
-  with a bowling-ball-sized ball. In front of it, a **walk-on betting layout**: a 10 x 4 m floor mat, like a giant board game, with
-  squares for every number, RED, BLACK, ODD, EVEN, 1-9 and 10-18.
+  with a bowling-ball-sized ball. In front of it, **the betting table** (as built, 2026-11-29: it replaced the walk-on floor
+  mat): a 6 m felt layout with a square for every number, RED, BLACK, ODD, EVEN, 1-9 and 10-18, and four **betting consoles**
+  on its south rail (`casino/buttons.gd` machine buttons).
 - **Simplified rules:** 19 pockets, 0 and 1 to 18, so the pockets are bigger and the physics more reliable. Bets: a single number
   pays 17:1, red/black, odd/even and the halves pay 1:1, and 0 takes the even-money bets.
-- **Betting is walking:** stand on a square and press {use} to drop a chip **token** there (25 a press, {grab} changes the
-  step). The token is a real prop in your player colour, with your name on its label.
-  - **Other people can kick your tokens onto other squares** (body bumps, slaps, thrown stuff) until Aunt Dot blows the whistle:
-    "NO MORE BETS". Then the tokens freeze, and the square each one sits on is its bet. **Who it pays doesn't change: only
-    the square does.** You bet on red, Dale's cousin kicked your stack onto 13, 13 came in, and now you owe him a drink.
-  - The server only reads token positions at the whistle. A token kicked off the mat is "a donation to the house" and is
-    lost, which is a shame award waiting to happen.
-- **The spin:** Aunt Dot spins the wheel (an `AnimatableBody3D` slowing down over time) and flicks the ball (a real
-  Jolt `RigidBody3D` with high friction) against the spin. The ball rattles over real pocket dividers.
-  - The server calls the pocket when the ball's speed relative to the wheel stays under 0.2 m/s for 1 s.
-  - Failsafes: at 14 s Dot taps the wheel (an impulse); at 20 s the pocket under the ball wins.
-  - A clear dome (an invisible collider) covers the wheel during the spin, so nobody can grab the ball.
-- **Comedy:** each player may **slap the platform once per spin**. That shakes the wheel and gives the ball a small random kick
-  (neutral on average; Dot glares). The whole room yelling at a bouncing ball is the game.
+- **Betting is buttons:** each console has the bet keypad (10 to 100, with its LED), a 19-button number pick (0 tall and green,
+  1-9 over 10-18 in the wheel's red and black), the six outside bets (RED BLACK ODD EVEN 1-9 10-18), a SPIN NOW bar and a
+  clock LED. Type a bet, press where it goes: each press puts the keypad's bet there (press again for more, up to 1,000 on the
+  table). Your chips appear on the felt as a **stack in your colour** in that square (one spot per player, a chip per 10), so
+  the whole room sees every bet. **Nobody can touch anyone else's bets:** only your own presses bet your chips, and walking
+  away leaves your bets riding.
+- **The clock:** the first bet starts Aunt Dot's 20 s clock, counted down on every console's clock LED ("SPIN IN 12", then
+  "NO MORE BETS", then "17 RED"; plus "YOURS 75" while you have chips down). SPIN NOW (lit only while you have a bet down)
+  cuts the clock to 3 s, so the others get a moment. Wins flash on your console's LED ("WIN +180"); the board over the wheel
+  keeps the last 10 numbers.
+- **The spin:** the server picks the pocket with its own RNG and sends one event; every client spins the wheel and drops the
+  ball into that pocket (the network review replaced the Jolt ball). Each player may **slap the platform once per spin**: it
+  shakes (cosmetic).
+- **Camera:** your first press at a console puts the camera at your eyes over it (the felt and the stacks beyond); while the
+  wheel spins it looks down on the wheel from over the table.
 
 ### 3.3 Craps ("BACKYARD CRAPS")
 - **The look:** a sunken felt pit (6 x 3 m), with a padded back wall covered in rubber pyramids, **oversized fuzzy dice** (0.3 m) and
@@ -540,8 +542,7 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier: none (machine buttons, above)
-  - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
+  - Slots, Big Spin, blackjack, cashier, roulette: none (machine buttons, above)
   - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
   - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
@@ -649,7 +650,7 @@ funny even with only 2 people in it.
 ## 10. The pitch (5 lines, for a phone)
 
 1. **SMUCKO'S**: a basement casino under Grandma's house, down the cellar doors in the lobby.
-2. Slots that spray jackpot chips onto the floor, a giant roulette wheel you bet on by standing on a mat (friends kick your chips), and craps with fuzzy dice you actually throw.
+2. Slots that spray jackpot chips onto the floor, a giant roulette wheel with your chip stacks on its felt, and craps with fuzzy dice you actually throw.
 3. Pachinko, a carnival wheel, snail races on the bar top, and a 9 m peg board you drop a bowling ball down.
 4. Earl's bar: drinks make your screen wobble, your voice slur for everyone, and your legs give out. Uncle Rick throws out the brawlers, and there's karaoke with tomatoes.
 5. Free chips every day, so nobody loses Smuckbucks, and winners get bragging rights, casino-only hats and a small nightly prize.

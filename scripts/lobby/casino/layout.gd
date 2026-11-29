@@ -6,7 +6,7 @@ extends RefCounted
 ## and solid to the camera's spring arm, so the orbit camera stays inside and pulls in under it.
 ##
 ##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
-##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   EARL'S BAR (east wall, derby on top)
+##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + betting table)   EARL'S BAR (east wall, derby on top)
 ##   SW corner       BIG SPIN (west wall, south of the slots)
 ##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    CRAPS PIT
 ## (2026-11-28 playtest: "the Spin Wheel and Pachinko are too close": the Big Spin left the NE corner, where it
@@ -57,13 +57,15 @@ const STAGE_SIZE := Vector3(6.0, 0.4, 2.6)
 const HIGH_ROLLERS := Vector3(5.0, 0, -11.75)
 # The Peg Drop, north-east corner (board in a plane facing south).
 const PEG := Vector3(12.0, 0, -10.6)
-# Roulette: wheel on a round platform, the walk-on mat in front of it (south).
+# Roulette: wheel on a round platform, the betting table in front of it (south).
 const WHEEL := Vector3(0, 0, -4.6)
 const PLATFORM_R := 2.7
 const PLATFORM_H := 0.6
 const WHEEL_R := 2.0
-const MAT := Vector3(0, 0, 1.0)            # centre of the 10 x 4 mat
-const MAT_SIZE := Vector2(10.0, 4.0)
+## The betting table in front of the wheel (2026-11-29: it replaced the walk-on floor mat): the felt layout
+## with everyone's chip stacks, four betting consoles on its south rail (roulette.gd).
+const ROU_TABLE := Vector3(0, 0, 0.6)      # centre of the table
+const ROU_SIZE := Vector2(6.2, 1.5)
 # Big Spin: upright wheel on the west wall south of the slots, facing east; 5 bet pads in front of it.
 const SPIN := Vector3(-14.55, 2.0, 8.9)
 const SPIN_R := 1.75
@@ -405,7 +407,7 @@ static func _roulette(m: Node3D) -> void:
 	# The raised platform the wheel sits on (solid), with a brass edge
 	Build.cyl(m, PLATFORM_R, PLATFORM_H, c + WHEEL + Vector3(0, PLATFORM_H * 0.5, 0), PANEL)
 	Build.cyl(m, PLATFORM_R + 0.05, 0.06, c + WHEEL + Vector3(0, PLATFORM_H - 0.02, 0), BRASS, Vector3.ZERO, false)
-	# The walk-on mat is painted by roulette.gd (it knows the squares).
+	# The betting table and its consoles are built by roulette.gd (it knows the squares).
 
 
 static func _corners(m: Node3D) -> void:
