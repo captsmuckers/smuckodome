@@ -251,7 +251,10 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **The look:** a little 6-lane racetrack inlaid down the length of the 12 m bar top. **Wind-up toy snails** with numbered shells
   race every 2 minutes. A tote board above the bar shows the odds (2:1 to 8:1, each snail with a "form" line:
   "Gary: hates loud noises").
-- **Betting:** 6 coasters at the end of the bar, one per lane; face one and press {use} to bet 25 on that snail.
+- **Betting (as built, 2026-11-29, machine buttons; the coasters are gone):** the DERBY CONSOLE stands against the bar front by
+  the finish line: the bet keypad (10 to 100) and its LED, six round snail buttons in the shells' colours, each with its odds
+  on a little LED over it and your chips under it, and the race LED ("OFF IN 45", "THEY'RE OFF!", "TURBO WINS"). Type a bet,
+  press a snail (again for more, up to 500 a race). Wins flash on the bet LED. Races still run on their own 80 s clock.
 - **The race:** server random-walk speeds, plus events: a snail tips over and spins, Biscuit jumps onto the bar and licks one, a snail
   just stops to "rest". It's sent as seed + event list; clients play it out.
 - **Rigging is legal.** Snails are light physics props on the bar top. Slide a mug into the favourite, slap the bar, throw a pie.
@@ -496,7 +499,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 Every table frames its game while you play it and gives the orbit camera back the moment you stop:
 slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashier (at the window), roulette
 (top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
-you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
+you're at the pads), the Snail Derby (the whole track during the race, if you have a bet down or are at its console), craps
 (from behind Dale's tray while the dice are in the air), the Peg Drop (the board, following your ball down). Each table answers
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
@@ -546,7 +549,7 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier, roulette, craps: none (machine buttons, above)
+  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby: none (machine buttons, above)
   - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
   - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`

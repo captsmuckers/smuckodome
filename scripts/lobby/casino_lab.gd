@@ -1014,9 +1014,12 @@ func _casino_games() -> void:
 		m["spin_matches_sim"] = W.seg_at(W.angle) == int(_x)
 		# Derby: bet on snail 3, start the race, meddle with the leader, the right snail gets paid
 		w.chips = 1000
-		mode.respawn(me, D.coaster_pos(2) + Vector3(0, 1.0, 0))
-	elif t > 14.8 and t < 14.85:
-		press(8)
+		D.phase = "bets"
+		D.timer = 60.0
+		mode.respawn(me, D.con_spot() + Vector3(0, 1.0, 0))
+	elif at(14.8):
+		for b in ["kC", "k2", "k5", "s2"]:   # 25 on snail 3
+			bp("derby", b)
 	elif at(15.0):
 		m["derby_bet"] = casino.held_on("derby", 1)
 		D.timer = 0.01
@@ -1246,10 +1249,10 @@ func _casino_camera() -> void:
 		"derby":
 			var D = T.derby
 			if tt < 0.02:
-				mode.respawn(me, D.coaster_pos(0) + Vector3(0, 1.0, 0))
+				mode.respawn(me, D.con_spot() + Vector3(0, 1.0, 0))
 				D.timer = 60.0
 			elif tt > 0.3 and tt < 0.32:
-				press(8)
+				bp("derby", "s0")
 			elif tt > 0.4 and tt < 0.42:
 				D.timer = 0.01   # they're off
 			elif tt > 1.0 and tt < 1.02:
@@ -1331,7 +1334,7 @@ func _casino_ui() -> void:
 			["", T.roulette.con_spot(1) + Vector3(0, 1.0, 0)],
 			["", T.craps.con_spot(0) + Vector3(0, 1.0, 0)],
 			["", T.spin.stand_pos() + Vector3(1.2, 0.1, 0)],
-			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
+			["", T.derby.con_spot() + Vector3(0, 1.0, 0)],
 			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
 			["", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
 			["", T.cashier.spot() + Vector3(0, 1.0, 0)],
@@ -1457,7 +1460,7 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.craps.at_console(pos) >= 0: out.append("craps")
 	var sp: int = T.bar.spot_at(pos)
 	if sp >= 0: out.append("bar_bell" if sp == T.bar.BELL else "bar_drink")
-	if T.derby.coaster_at(pos) >= 0: out.append("derby")
+	if T.derby.at_console(pos): out.append("derby")
 	if T.pegdrop.on_pad(pos): out.append("pegdrop")
 	if T.blackjack.seat_near(pos) >= 0: out.append("blackjack")
 	if T.cashier.at_window(pos): out.append("cashier")
@@ -2094,7 +2097,7 @@ func _casino_buttons() -> void:
 				_report(false)
 
 
-const WB_STAGES := ["rou", "craps"]
+const WB_STAGES := ["rou", "craps", "derby"]
 
 
 ## The vantage a table gives my camera now (its focus_xf), and the button a crosshair ray from there to
@@ -2105,6 +2108,37 @@ func _vantage_pick(tb, key: String) -> String:
 		return "no vantage"
 	var o: Vector3 = (f.xf as Transform3D).origin
 	return _pick(o, casino.btn.pos_of(key) - o, me.global_position)
+
+
+## Snail Derby: 40 on snail 1 and 10 on snail 6 from the console, hover from its vantage, no bets once
+## they're off, snail 1 wins and pays its odds.
+func _wb_derby(tt: float) -> bool:
+	var D = casino.tables.derby
+	var r: Dictionary = m.wb.get("derby", {})
+	m.wb["derby"] = r
+	if tt < 0.02:
+		casino.wallet(1).chips = 1000
+		D.phase = "bets"
+		D.timer = 60.0
+		mode.respawn(me, D.con_spot() + Vector3(0, 1.0, 0))
+	elif tt > 0.3 and not r.has("presses"):
+		var p: Array = []
+		for b in ["kC", "k4", "k0", "s0", "kC", "k1", "k0", "s5"]:
+			p.append(bp("derby", b))
+		r["presses"] = p
+		r["held"] = casino.held_on("derby", 1)
+		r["hover_s3"] = _vantage_pick(D, "derby|s3")
+		r["hover_k5"] = _vantage_pick(D, "derby|k5")
+		D.timer = 0.01
+	elif r.has("presses") and D.phase == "race" and not r.has("late"):
+		r["late"] = bp("derby", "s1")
+		D._resolve(0)
+		r["paid"] = casino.chips_of(1) - (1000 - 50)
+		r["want"] = 40 * (int(D.odds[0]) + 1)
+		r["ok"] = r.presses == ["", "", "", "", "", "", "", ""] and r.held == 50 and r.hover_s3 == "derby|s3" and r.hover_k5 == "derby|k5" \
+			and r.late == "disabled" and r.paid == r.want
+		return true
+	return false
 
 
 ## Craps: PASS from console 0's buttons, ROLL makes me the shooter (the dice really fly: Dale's tray throws
@@ -2347,9 +2381,12 @@ func _casino_pay() -> void:
 			var i := int(_pay.i)
 			if i < D.N:
 				if tt < 0.05:
-					mode.respawn(me, D.coaster_pos(i) + Vector3(0, 1.0, 0))
+					mode.respawn(me, D.con_spot() + Vector3(0, 1.0, 0))
 				elif tt > 0.3 and tt < 0.32:
-					press(8)
+					if i == 0:
+						for b in ["kC", "k2", "k5"]:
+							bp("derby", b)
+					bp("derby", "s%d" % i)
 				elif tt > 0.45:
 					_pay.i = i + 1
 					_pay.t = 0.03
