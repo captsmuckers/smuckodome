@@ -303,13 +303,13 @@ func build() -> void:
 			add_child(r)
 		L.neon(self, "POKER", L.at(Vector3(-14.82, 2.45, PK.z)), 80, Color(0.35, 1.0, 0.5), 90.0)
 		L.neon(self, "NO-LIMIT HOLD'EM  ·  %d / %d" % [SB, BB], L.at(Vector3(-14.82, 1.95, PK.z)), 34, Color(1.0, 0.85, 0.4), 90.0)
-		var lamp := OmniLight3D.new()
-		lamp.position = L.at(PK + Vector3(0, 2.4, 0))
-		lamp.light_color = Color(1, 0.88, 0.7)
-		lamp.light_energy = 1.6
-		lamp.omni_range = 3.6
-		lamp.shadow_enabled = false
 		if DisplayServer.get_name() != "headless":
+			var lamp := OmniLight3D.new()
+			lamp.position = L.at(PK + Vector3(0, 2.4, 0))
+			lamp.light_color = Color(1, 0.88, 0.7)
+			lamp.light_energy = 1.6
+			lamp.omni_range = 3.6
+			lamp.shadow_enabled = false
 			add_child(lamp)
 		set_process(true)
 	key_hint("POKER: aim at a button on a console, {use} to press it", L.at(PK + Vector3(0, 2.7, 0)), 7.0)
@@ -1274,8 +1274,8 @@ func _sync_cards() -> void:
 # ---- chips on the felt (client): a pile is a few stacks of chips by colour
 
 const CHIP_COLS := [[500, Color(0.55, 0.25, 0.75)], [100, Color(0.12, 0.12, 0.13)], [25, Color(0.15, 0.55, 0.25)], [5, Color(0.85, 0.15, 0.15)], [1, Color(0.95, 0.95, 0.92)]]
-static var _chip_mesh: CylinderMesh = null
-static var _chip_mats := {}
+var _chip_mesh: CylinderMesh = null
+var _chip_mats := {}
 
 
 func _pile(parent: Node3D, amount: int) -> void:

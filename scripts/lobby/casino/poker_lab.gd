@@ -95,6 +95,7 @@ func tick() -> void:
 		tt = 0.0
 	elif tt > 40.0:
 		m["stuck"] = [s[0], P.stage, P.actor, P.hand_no, stacks()]
+		steps = []
 		lab._report(false)
 
 
@@ -353,6 +354,7 @@ func _final() -> void:
 	chk.call(m.cam_released, "camera released")
 	m["failed"] = why
 	ok = why.is_empty()
+	steps = []   # (the step lambdas hold this object: break the cycle before quitting)
 	lab._report(ok)
 
 
