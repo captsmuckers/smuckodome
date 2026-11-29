@@ -18,6 +18,7 @@ const TABLES := [
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
 	["Roulette", "res://scripts/lobby/casino/roulette.gd"],
 	["Cage", "res://scripts/lobby/casino/cage.gd"],
+	["Cashier", "res://scripts/lobby/casino/cashier.gd"],
 	["Craps", "res://scripts/lobby/casino/craps.gd"],
 	["Spin", "res://scripts/lobby/casino/wheel.gd"],
 	["Derby", "res://scripts/lobby/casino/derby.gd"],
@@ -437,7 +438,7 @@ static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(12.55, 1, -7.0), Vector3(13.9, 1, -3.9), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6)]
+	Vector3(12.55, 1, -7.0), Vector3(13.9, 1, -3.9), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
 
 
 func _smoke_tick(dt: float) -> void:

@@ -397,8 +397,10 @@ Cellar doors with a neon marquee in the yard (9.6, -18): {use} takes you down to
 landing brings you back up. **Casino chips** are a second balance in the server wallet (signed with the backup):
 a daily top-up to 1,000 (06:00 server day, only for profiles that have finished a match), a 100-chip pity stack
 every 10 min, a capped nightly High Rollers payout of Smuckbucks (40/25/15, DOWN BAD 20, THE HOUSE THANKS YOU 15,
-needs 2 players). Chips never turn into Smuckbucks otherwise and can't be bought or given: nobody can lose a
-Smuckbuck here. Every bet goes through `casino.try_bet()` (window, range, legal kind, chip step, balance, table
+needs 2 players). Chips can't be given. The CASHIER window (north wall, between the prize cage and the
+stage; `casino/cashier.gd`, owner's call 2026-11-28) buys chips with Smuckbucks (10:1, 500 a day) and cashes chips
+above the free 1,000 back out (20:1, 100 a day): step up with {use}, {grab} picks an amount, {slap} twice confirms.
+Every bet goes through `casino.try_bet()` (window, range, legal kind, chip step, balance, table
 limit, 8/s) into the table's escrow; a match load refunds every open bet.
 
 | Where | What | Code |

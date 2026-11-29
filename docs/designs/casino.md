@@ -14,7 +14,7 @@ a bar where drinking makes your character drunk, which affects your vision, your
 | Question | Recommendation |
 |---|---|
 | Where | **A separate interior, "Smucko's", in Grandma's basement**, reached through cellar doors on the front of the house. It is not part of the yard. |
-| Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Chips never turn into Smuckbucks one-for-one. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. Nobody can ever lose a Smuckbuck in the casino. |
+| Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. **Changed 2026-11-28 (the owner's call): the CASHIER window** buys chips with Smuckbucks (10:1, 500 a day) and cashes chips above the free 1,000 back out (20:1, 100 a day), so you can now lose Smuckbucks here, but only ones you chose to bring in. See section 2, "The cashier". |
 | Poker / Blackjack | **Keep both match games as they are.** Add a drop-in **casino blackjack table** that reuses `games/blackjack/rules.gd`. A drop-in poker table comes last (M5), reusing `games/poker/cards.gd`. Don't merge them: a match game has a clock, a winner and hijinks, while a casino table is something you idle at. |
 | Games (in build order) | Bar (+ Scratchers), Slots, Roulette (walk-on layout, real ball), Craps (you throw real dice), the Big Spin wheel, the Snail Derby on the bar top, Pachinko, the Human Peg Drop, Blackjack, then Poker. |
 | Drunk | A server-side **Buzz** meter from 0 to 100 with 4 levels. Vision effects are client-only and capped, with a Full / Reduced / Off setting. Voice uses 2 new voice effects heard by everyone. Movement gets sway, input lag, overshoot and stumbles through one small player hook. Buzz wears off by itself; water and coffee speed that up. |
@@ -78,9 +78,9 @@ for the jetpack at a roulette wheel, they'll hate the casino and stop going in. 
     for example a green **dealer visor** (5k), **fuzzy dice necklace** (10k), **gold chain** (25k), **sequin jacket** (50k)
     and **golden toilet hat** (250k, the "you are a legend" item). They're added to `scripts/cosmetics.gd` with
     `"currency": "chips"`. They show in the mirror shop as "Prize counter only", and the mirror can still wear them.
-  - **Nothing else.** Chips can't be bought with Smuckbucks, can't be given to another player, and can't be turned into
-    Smuckbucks.
-- **The nightly High Rollers payout (the only Smuckbucks link):** at the 06:00 reset the server pays, straight into wallet
+  - **Chips can't be given to another player.** (The original design also said they can't be bought with Smuckbucks
+    or turned into Smuckbucks. The owner reversed both on 2026-11-28: see "The cashier" below.)
+- **The nightly High Rollers payout:** at the 06:00 reset the server pays, straight into wallet
   files whether players are online or not:
   - +40 for the biggest stack of the night, +25 for 2nd, +15 for 3rd;
   - +20 for "**DOWN BAD**", the most chips lost in one night ("chaos pays", like shame awards);
@@ -90,6 +90,32 @@ for the jetpack at a roulette wheel, they'll hate the casino and stop going in. 
   the night so far (stack, biggest single win, most lost, most drinks). It needs at least 2 players who played that
   night, so nobody can farm it solo.
 - **The daily stack only goes to profiles that have finished at least one match**, so a fresh profile code can't farm it.
+
+### The cashier (the owner's call, 2026-11-28)
+The owner asked for "a way to buy casino chips with smuckbucks", then "and vice versa". That knowingly reverses option 2's
+rejection above: a player can now lose Smuckbucks in the casino, but only ones they walk up and hand over, with a cap.
+- **Where:** a booth window on the north wall between the prize cage and the karaoke stage (`Layout.CASHIER`,
+  `scripts/lobby/casino/cashier.gd`), with a teller behind brass bars and a green CASHIER sign.
+- **How:** walk up and the prompt shows your Smuckbucks and chips. {use} steps up to the window (a casino seat, so the
+  buttons belong to it). The picker is the menu board on the counter: BUY 10 / 25 / 50 / 100 Smuckbucks and CASH OUT
+  5 / 10 / 25 / 50 Smuckbucks' worth, each with its chip amount. {grab} moves the highlight, {slap} asks "SURE?", {slap}
+  again within 4 s does it. {use} steps away. A "+N chips" (or "+N Smuckbucks") pops out of the window with a ka-ching.
+- **Buying:** 1 Smuckbuck = 10 chips, at most **500 Smuckbucks a day** per player. Bought chips are normal chips.
+- **Cashing out:** 20 chips = 1 Smuckbuck, at most **100 Smuckbucks a day**, and **only chips above 1,000**.
+  - **Why the floor:** everyone gets a free top-up to 1,000 chips every day. If those could be cashed out, every player
+    could turn the free stack into 50 free Smuckbucks a day without playing. Chips above 1,000 were won or bought, so
+    those can go. (Cashing out below 1,000 also wouldn't help: the next top-up only fills you back to 1,000.)
+  - **Why 20:1 against 10:1:** a round trip loses half, so the cashier is never a money printer, and a big casino night
+    pays at most 100 Smuckbucks a player (about the same as two matches' awards).
+- **Days:** the same server day as the chips top-up (`Chips.day_id`, turning over at 06:00). The wallet file keeps
+  `chips_bought` / `chips_bought_day` and `chips_cashed` / `chips_cashed_day`, and `Wallet.signed_copy` signs them, so
+  a backup restore can't reset the day's caps.
+- **Server authority:** every exchange goes through `cashier.exchange()` on the server (from the window's buttons, or
+  the `cashier_buy` / `cashier_cash_out` RPCs). It checks the wallet (no bots or watchers), the amount (one of the
+  picker's), range (at the window), a rate limit, the balance, the floor and the day's cap, then `Wallet.buy_chips` /
+  `Wallet.cash_out_chips` change both balances in one step; the wallet is saved, re-signed and sent back. Anything
+  refused changes nothing and is logged once. Tunables are one block at the top of `cashier.gd`.
+  Lab: `./lab.sh casino_cashier`.
 
 ### Server authority and anti-cheat (all games)
 - **Every outcome is made on the server:** RNG from a `RandomNumberGenerator` seeded with `Crypto.generate_random_bytes`,

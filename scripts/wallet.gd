@@ -40,12 +40,21 @@ static func load_wallet(key: String) -> Dictionary:
 ## A wallet from saved / backed-up data, cleaned up.
 static func _from(d: Dictionary) -> Dictionary:
 	var w := {"coins": START_COINS, "owned": [], "outfit": {}, "earned": 0, "name": "", "rev": 0, "chips": 0, "chips_day": "", "pity_t": 0}
+	# The casino cashier (scripts/lobby/casino/cashier.gd): Smuckbucks spent on chips on server day chips_bought_day.
+	w["chips_bought"] = 0
+	w["chips_bought_day"] = ""
+	w["chips_cashed"] = 0          # ...and Smuckbucks cashed out of chips on server day chips_cashed_day
+	w["chips_cashed_day"] = ""
 	if not d.is_empty():
 		w.coins = int(d.get("coins", START_COINS))
 		# Casino chips (scripts/lobby/casino/chips.gd): play money, never converted to coins.
 		w.chips = maxi(0, int(d.get("chips", 0)))
 		w.chips_day = str(d.get("chips_day", ""))
 		w.pity_t = int(d.get("pity_t", 0))
+		w.chips_bought = maxi(0, int(d.get("chips_bought", 0)))
+		w.chips_bought_day = str(d.get("chips_bought_day", ""))
+		w.chips_cashed = maxi(0, int(d.get("chips_cashed", 0)))
+		w.chips_cashed_day = str(d.get("chips_cashed_day", ""))
 		w.earned = int(d.get("earned", 0))
 		w.name = str(d.get("name", ""))
 		w.rev = int(d.get("rev", 0))
@@ -101,6 +110,43 @@ static func buy(w: Dictionary, id: String) -> String:
 	return ""
 
 
+## The casino cashier: buy chips with Smuckbucks, one way (the rules and the tunables live in
+## scripts/lobby/casino/cashier.gd). `coins` Smuckbucks become coins * rate chips; at most `cap` Smuckbucks
+## per server `day`. Everything is checked first, then the coins go out and the chips come in together, so
+## a refusal changes nothing. "" = done; else "amount", "cap" or "coins". The caller saves and re-signs.
+static func buy_chips(w: Dictionary, coins: int, day: String, rate: int, cap: int) -> String:
+	if coins <= 0 or rate <= 0 or day == "":
+		return "amount"
+	var spent := int(w.get("chips_bought", 0)) if str(w.get("chips_bought_day", "")) == day else 0
+	if spent + coins > cap:
+		return "cap"
+	if int(w.get("coins", 0)) < coins:
+		return "coins"
+	w["coins"] = int(w.coins) - coins
+	w["chips"] = int(w.get("chips", 0)) + coins * rate
+	w["chips_bought_day"] = day
+	w["chips_bought"] = spent + coins
+	return ""
+
+
+## The casino cashier, the other way: `coins` Smuckbucks out of coins * rate chips. Only chips above `floor`
+## (the free daily top-up) can go, at most `cap` Smuckbucks per server `day`. All checks first, then both
+## balances change together. "" = done; else "amount", "cap" or "chips". The caller saves and re-signs.
+static func cash_out_chips(w: Dictionary, coins: int, day: String, rate: int, cap: int, floor: int) -> String:
+	if coins <= 0 or rate <= 0 or day == "":
+		return "amount"
+	var done := int(w.get("chips_cashed", 0)) if str(w.get("chips_cashed_day", "")) == day else 0
+	if done + coins > cap:
+		return "cap"
+	if int(w.get("chips", 0)) - coins * rate < floor:
+		return "chips"
+	w["chips"] = int(w.chips) - coins * rate
+	w["coins"] = int(w.get("coins", 0)) + coins
+	w["chips_cashed_day"] = day
+	w["chips_cashed"] = done + coins
+	return ""
+
+
 ## Wear something you own, or id "" to take off whatever is in that slot.
 static func wear(w: Dictionary, slot: String, id: String) -> String:
 	if not Cosmetics.SLOTS.has(slot):
@@ -153,7 +199,9 @@ static func _hmac(text: String) -> String:
 static func signed_copy(key: String, w: Dictionary) -> Dictionary:
 	var data := JSON.stringify({"key": key, "rev": int(w.rev), "coins": int(w.coins), "owned": w.owned,
 		"outfit": w.outfit, "earned": int(w.get("earned", 0)), "name": str(w.get("name", "")),
-		"chips": int(w.get("chips", 0)), "chips_day": str(w.get("chips_day", "")), "pity_t": int(w.get("pity_t", 0))})
+		"chips": int(w.get("chips", 0)), "chips_day": str(w.get("chips_day", "")), "pity_t": int(w.get("pity_t", 0)),
+		"chips_bought": int(w.get("chips_bought", 0)), "chips_bought_day": str(w.get("chips_bought_day", "")),
+		"chips_cashed": int(w.get("chips_cashed", 0)), "chips_cashed_day": str(w.get("chips_cashed_day", ""))})
 	return {"server": server_id(), "data": data, "sig": _hmac(data)}
 
 

@@ -1,8 +1,8 @@
 extends RefCounted
 ## Casino chips: a second balance in the server wallet (scripts/wallet.gd keeps and signs the fields).
-## Chips are play money. They never turn into Smuckbucks, can't be bought, can't be given away. The
-## only Smuckbucks link is the capped nightly High Rollers payout (night_payout), so the casino can
-## only ever ADD Smuckbucks to anyone.
+## Chips are play money and can't be given away. Smuckbucks links: the capped nightly High Rollers payout
+## (night_payout), and the CASHIER window (casino/cashier.gd, since 2026-11-28): buy chips with Smuckbucks,
+## cash chips above the free 1,000 back out, both capped per day.
 ##   chips       the balance
 ##   chips_day   the server day of the last daily top-up ("2026-11-28"; days turn over at 06:00)
 ##   pity_t      unix time of the last pity stack
