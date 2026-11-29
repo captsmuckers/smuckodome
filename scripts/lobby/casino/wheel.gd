@@ -1,5 +1,5 @@
 extends "res://scripts/lobby/casino/table.gd"
-## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the east wall. 5 floor pads, one per
+## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the west wall (south of the slots). 5 floor pads, one per
 ## symbol: stand on one and press {use} to bet 25 on it. Anyone can be the spinner: stand on the SPIN
 ## spot and press {use}. Every spin is a standard one: the server picks a random speed, so nobody can aim
 ## it (owner's call 2026-11-29: no wind-up). The wheel is a 1D sim (angle, speed, constant friction) sent as one event
@@ -76,12 +76,15 @@ static func stop_angle(a0: float, w0: float) -> float:
 	return a0 + w0 * w0 / (2.0 * FRICTION)
 
 
+## The wheel faces east (+X) from the west wall; the pads run along it, the SPIN spot is past the last one.
+const OUT := 1.0              # +1: the wheel faces +X
+
 static func pad_pos(i: int) -> Vector3:
-	return L.at(Vector3(12.55, 0, L.SPIN.z - 0.4 * (SEGS.size() - 1) + i * 0.8))
+	return L.at(Vector3(L.SPIN.x + OUT * 2.0, 0, L.SPIN.z - 0.4 * (SEGS.size() - 1) + i * 0.8))
 
 
 static func spin_spot() -> Vector3:
-	return L.at(Vector3(13.9, 0, L.SPIN.z + 2.5))
+	return L.at(Vector3(L.SPIN.x + OUT * 0.65, 0, L.SPIN.z + 2.3))
 
 
 func pad_at(pos: Vector3) -> int:
@@ -104,16 +107,17 @@ func build() -> void:
 		# (text runs along the pad's 0.72 m side, reading towards the wheel)
 		var ink := Color(0.22, 0.13, 0.08) if i == 0 else Color(1, 1, 0.95)
 		if str(s[0]).length() > 3:
-			Build.paint(self, str(s[0]), pad_pos(i) + Vector3(0.3, 0.025, 0), 13, ink, -90.0)
-		Build.paint(self, "%dx" % int(s[1]), pad_pos(i) + Vector3(0.04, 0.025, 0), 28, ink, -90.0)
-		Build.paint(self, "pays %d" % win_of(i, BET), pad_pos(i) + Vector3(-0.3, 0.025, 0), 11, ink if i == 0 else Color(1, 0.95, 0.7), -90.0)
+			Build.paint(self, str(s[0]), pad_pos(i) + Vector3(-OUT * 0.3, 0.025, 0), 13, ink, OUT * 90.0)
+		Build.paint(self, "%dx" % int(s[1]), pad_pos(i) + Vector3(-OUT * 0.04, 0.025, 0), 28, ink, OUT * 90.0)
+		Build.paint(self, "pays %d" % win_of(i, BET), pad_pos(i) + Vector3(OUT * 0.3, 0.025, 0), 11, ink if i == 0 else Color(1, 0.95, 0.7), OUT * 90.0)
 	Build.box(self, Vector3(1.0, 0.02, 1.0), spin_spot() + Vector3(0, 0.012, 0), Color(0.85, 0.65, 0.2), Vector3.ZERO, false)
-	Build.paint(self, "SPIN", spin_spot() + Vector3(0, 0.025, 0), 50, Color(0.2, 0.1, 0.05), -90.0)
+	Build.paint(self, "SPIN", spin_spot() + Vector3(0, 0.025, 0), 50, Color(0.2, 0.1, 0.05), OUT * 90.0)
 	if not Net.dedicated:
-		_disc = L.visual(self, "big_spin", Transform3D(Basis(), L.at(L.SPIN)), _placeholder)
-		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(-0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
+		# (the placeholder is built facing -X; turned round to face the room)
+		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
+		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(12.0, 1.8, L.SPIN.z)), 6.0)
+	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(L.SPIN.x + OUT * 2.55, 1.8, L.SPIN.z)), 6.0)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -228,7 +232,7 @@ func spin(pid: int) -> void:
 	# Drunk spinners may fall into the wheel
 	var p = game.players_by_peer.get(pid)
 	if p != null and casino.bar != null and casino.bar.level_of(pid) >= 3 and _rng.randf() < 0.4:
-		p.apply_central_impulse((Vector3(1, 0.4, 0)) * 5.0 * p.mass)
+		p.apply_central_impulse((Vector3(-OUT, 0.4, 0)) * 5.0 * p.mass)   # (into the wheel)
 		p.knock(1.5)
 
 
@@ -347,7 +351,7 @@ func _process(dt: float) -> void:
 		var tick_n := int(_c_a / TAU * layout.size())
 		if tick_n != _last_tick:
 			_last_tick = tick_n
-			AudioS.at("tick", L.at(L.SPIN + Vector3(-0.3, L.SPIN_R, 0)), 0.5)
+			AudioS.at("tick", L.at(L.SPIN + Vector3(OUT * 0.3, L.SPIN_R, 0)), 0.5)
 		if _c_t > _c_w0 / FRICTION + 1.0:
 			_c_t = -1.0
 	# The disc turns so the segment at angle a sits under the flapper (top)

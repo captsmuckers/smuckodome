@@ -102,7 +102,7 @@ func _lights() -> void:
 	for d in [[Vector3(-12.5, 2.6, 0), Color(1, 0.8, 0.6), 4.0, 9.0], [Vector3(0, 3.2, -1.0), Color(1, 0.85, 0.6), 5.0, 11.0],
 			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [Vector3(6, 2.6, 6.6), Color(1, 0.9, 0.7), 4.0, 7.0],
 			[Vector3(-8, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
-			[Vector3(11, 4.0, -8), Color(1, 0.8, 0.9), 4.0, 9.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
+			[Vector3(12, 4.0, -9), Color(1, 0.8, 0.9), 4.0, 8.0], [Vector3(-12.2, 3.2, 8.9), Color(1, 0.85, 0.7), 4.0, 7.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
 		var o := OmniLight3D.new()
 		o.position = L.at(d[0])
 		o.light_color = d[1]
@@ -439,7 +439,7 @@ static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(12.55, 1, -7.0), Vector3(13.9, 1, -3.9), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
+	Vector3(-12.55, 1, 8.9), Vector3(-13.9, 1, 11.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
 
 
 func _smoke_tick(dt: float) -> void:

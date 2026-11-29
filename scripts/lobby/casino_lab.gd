@@ -1114,6 +1114,74 @@ func _casino_spectacle() -> void:
 				_report(false)
 
 
+# ------------------------------------------------------------------ casino_layout (nothing on top of anything)
+# Every walk-up zone in the room (slot mats, pachinko spots, Big Spin pads + SPIN spot, the roulette mat,
+# craps pads + shooter, drink spots + bell, derby coasters, the Peg Drop pad, blackjack chairs, the cashier
+# window, the exit) is sampled on a 10 cm grid: no floor point may belong to two games, every zone has
+# floor you can stand on (no collider in the way at chest height), and the Big Spin is well away from
+# the pachinko cabinets and the Peg Drop.
+
+func _zones_at(pos: Vector3) -> Array:
+	var T: Dictionary = casino.tables
+	var out: Array = []
+	if T.slots.near_machine(pos) >= 0: out.append("slots")
+	if T.pachinko.cab_at(pos) >= 0: out.append("pachinko")
+	if T.spin.pad_at(pos) >= 0: out.append("spin_pad")
+	if T.spin.on_spot(pos): out.append("spin_spot")
+	var d := pos - L.C
+	if T.roulette.square_at(d.x, d.z) != "": out.append("roulette")
+	if T.craps.pad_at(pos) != "": out.append("craps_pad")
+	if T.craps.on_shooter(pos): out.append("craps_shooter")
+	var sp: int = T.bar.spot_at(pos)
+	if sp >= 0: out.append("bar_bell" if sp == T.bar.BELL else "bar_drink")
+	if T.derby.coaster_at(pos) >= 0: out.append("derby")
+	if T.pegdrop.on_pad(pos): out.append("pegdrop")
+	if T.blackjack.seat_near(pos) >= 0: out.append("blackjack")
+	if T.cashier.at_window(pos): out.append("cashier")
+	if L.at_exit(pos): out.append("exit")
+	return out
+
+
+func _casino_layout() -> void:
+	if not at(0.5):
+		return
+	var overlaps := {}
+	var area := {}
+	var blocked := {}
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var q := PhysicsPointQueryParameters3D.new()
+	q.collide_with_areas = false
+	for ix in 300:
+		for iz in 240:
+			var pos := L.at(Vector3(-15.0 + ix * 0.1 + 0.05, 1.0, -12.0 + iz * 0.1 + 0.05))
+			var z := _zones_at(pos)
+			for k in z:
+				area[k] = int(area.get(k, 0)) + 1
+				q.position = pos + Vector3(0, 0.3, 0)
+				var hit: Array = space.intersect_point(q, 4).filter(func(h): return h.collider is StaticBody3D)
+				if not hit.is_empty():
+					blocked[k] = int(blocked.get(k, 0)) + 1
+			if z.size() > 1:
+				var key := "+".join(PackedStringArray(z))
+				overlaps[key] = int(overlaps.get(key, 0)) + 1
+	m["overlaps"] = overlaps
+	m["area"] = area
+	m["blocked"] = blocked
+	var T: Dictionary = casino.tables
+	var spin := L.at(L.SPIN) * Vector3(1, 0, 1)
+	m["spin_to_pachinko"] = spin.distance_to(T.pachinko.cab_pos(2) * Vector3(1, 0, 1))
+	m["spin_to_pegdrop"] = spin.distance_to(T.pegdrop.pad_pos() * Vector3(1, 0, 1))
+	var every := ["slots", "pachinko", "spin_pad", "spin_spot", "roulette", "craps_pad", "craps_shooter", "bar_bell", "bar_drink", "derby", "pegdrop", "blackjack", "cashier"]
+	var all_there := true
+	var clear := true
+	for k in every:
+		all_there = all_there and int(area.get(k, 0)) > 0
+		clear = clear and int(blocked.get(k, 0)) < int(area.get(k, 0)) * 0.2   # (a stool or a rail may poke into a zone's edge)
+	m["all_there"] = all_there
+	m["clear"] = clear
+	_report(overlaps.is_empty() and all_there and clear and float(m.spin_to_pachinko) > 12.0 and float(m.spin_to_pegdrop) > 12.0)
+
+
 # ------------------------------------------------------------------ casino_pachinko (real steel balls)
 # The ball sim is deterministic and never sticks; every knob bin can reach the tulips and the out hole
 # and the sweet spot can reach START; a packed ball survives the trip; then the host plays a cabinet for

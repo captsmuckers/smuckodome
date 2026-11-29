@@ -4,9 +4,12 @@ extends RefCounted
 ## from the yard at C so it is its own voice room and its own lighting.
 ##
 ##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
-##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   BIG SPIN (east wall)
-##                                                                        EARL'S BAR (east wall, derby on top)
+##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   EARL'S BAR (east wall, derby on top)
+##   SW corner       BIG SPIN (west wall, south of the slots)
 ##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    CRAPS PIT
+## (2026-11-28 playtest: "the Spin Wheel and Pachinko are too close": the Big Spin left the NE corner, where it
+## stood right next to the Peg Drop's giant pin board, for the far end of the west wall, 16 m from the
+## pachinko cabinets and 25 m from the Peg Drop.)
 ## All positions below are relative to C; use at(v) for world space.
 
 const Build = preload("res://scripts/build.gd")
@@ -53,8 +56,8 @@ const PLATFORM_H := 0.6
 const WHEEL_R := 2.0
 const MAT := Vector3(0, 0, 1.0)            # centre of the 10 x 4 mat
 const MAT_SIZE := Vector2(10.0, 4.0)
-# Big Spin: upright wheel on the east wall, facing west; 7 bet pads in front of it.
-const SPIN := Vector3(14.55, 2.0, -6.4)
+# Big Spin: upright wheel on the west wall south of the slots, facing east; 5 bet pads in front of it.
+const SPIN := Vector3(-14.55, 2.0, 8.9)
 const SPIN_R := 1.75
 # Earl's bar: the counter along the east wall, open side to the west.
 const BAR_X := 11.6
@@ -278,7 +281,7 @@ static func _room(m: Node3D) -> void:
 		for k in 4:
 			Build.box(fan, Vector3(1.6, 0.03, 0.25), Vector3(cos(k * PI / 2) * 0.8, 0, sin(k * PI / 2) * 0.8), PANEL, Vector3(0, -k * 90, 0), false)
 		# Plants and lamps (Kenney furniture)
-		for pl in [Vector3(-14.2, 0, 11.2), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2), Vector3(-5.2, 0, 11.2)]:
+		for pl in [Vector3(-11.2, 0, 11.3), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2), Vector3(-5.2, 0, 11.2)]:
 			Build.model(m, "furniture/pottedPlant", c + pl, Vector3(0, 1.3, 0))
 	# Big painted sign on the south wall inside (seen as you come down the stairs: no, behind you) and the north wall
 	neon(m, "SMUCKO'S", c + Vector3(-1.0, 2.75, -hz + 0.02), 120, Color(1.0, 0.35, 0.7))

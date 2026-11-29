@@ -428,7 +428,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |  (chips ->                (disco ball)                         (9 m board,  |
  |   wearables)                                                    ladder)     |
  | S                                                                         B |
- | L   PACHINKO x3          +-----------+                 BIG SPIN (wall)    A |
+ | L   PACHINKO x3          +-----------+                                    A |
  | O                        |  ROULETTE |                                    R |
  | T                        |  wheel on |                 SNAIL DERBY tote   | |
  | S   (8 machines,         |  platform |                                    E |
@@ -438,6 +438,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |   BLACKJACK (Grandma)          CRAPS PIT (Dale)          bead curtain ->   '|
  |                                                          POKER back room S |
  |  Uncle Rick  [STAIRS up to the yard / cellar doors]       (M5)             |
+ |  (as built: BIG SPIN on the west wall south of the slots, SW corner)       |
  +-----------------------------------------------------------------------------+
 ```
 - **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the

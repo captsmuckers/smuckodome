@@ -155,7 +155,10 @@ func voice_fx(pid: int) -> String:
 	return ["", "tipsy", "drunk", "wasted", "wasted"][level_of(pid)]
 
 
-## Where you stand at the counter: 0..9 = a drink spot, 10 = the bell, -1 = not at the counter.
+const BELL := 99               # spot_at(): the bell (buy a round)
+
+
+## Where you stand at the counter: a DRINKS index = that drink's spot, BELL = the bell, -1 = not at the counter.
 static func spot_at(pos: Vector3) -> int:
 	var d := pos - L.C
 	if d.x < L.BAR_X - 2.3 or d.x > L.BAR_X - L.BAR_D * 0.5 + 0.1 or d.y > 2.5:
@@ -164,7 +167,7 @@ static func spot_at(pos: Vector3) -> int:
 		if absf(d.z - L.order_z(i)) < ORDER_W * 0.5:
 			return i
 	if absf(d.z - L.BELL_Z) < 0.45:
-		return 10
+		return BELL
 	return -1
 
 
@@ -409,7 +412,7 @@ func _tick_player(p, dt: float) -> void:
 				sip(p, h)
 		elif h == null:
 			var sp := spot_at(p.global_position)
-			if sp == 10:
+			if sp == BELL:
 				buy_round(pid)
 			elif sp >= 0:
 				var why := order(pid, sp)
@@ -419,7 +422,7 @@ func _tick_player(p, dt: float) -> void:
 	if inside and at_counter(p.global_position) and not _shout_cd.has(pid) and mode.voice_level(pid) > SHOUT:
 		_shout_cd[pid] = 4.0
 		var sp := spot_at(p.global_position)
-		order(pid, sp if sp >= 0 and sp < 10 else 0, true)
+		order(pid, sp if sp >= 0 and sp < DRINKS.size() else 0, true)
 	# Buzz
 	var b := buzz_of(pid)
 	if b > 0.0 or _sober.has(pid):
@@ -843,7 +846,7 @@ func prompt(p) -> String:
 	if h != null:
 		return ""
 	var sp := spot_at(p.global_position)
-	if sp == 10:
+	if sp == BELL:
 		return "{use} ring the bell: a round of SUDS for everyone at the bar"
 	if sp >= 0:
 		var d: Dictionary = DRINKS[sp]
