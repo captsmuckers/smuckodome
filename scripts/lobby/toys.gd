@@ -353,8 +353,10 @@ func on_tool(p, t, dt: float) -> void:
 			_blow(p, t, dt)
 
 
-func _aim_dir(p, origin: Vector3, ex: Array) -> Vector3:
-	var res: Array = Paintball.aim_shot(origin, p.aim, -99, [], p.get_world_3d().direct_space_state, ex)
+## Toward the crosshair (player.gd crosshair: look up to hit high), for a shot at `speed` with gravity `g`.
+func _aim_dir(p, origin: Vector3, ex: Array, held = null, speed := Paintball.SHOT_SPEED, g := Paintball.SHOT_G) -> Vector3:
+	var xh: Dictionary = p.crosshair(held)
+	var res: Array = Paintball.aim_shot(origin, p.aim, -99, [], p.get_world_3d().direct_space_state, ex, xh.get("p"), speed, g)
 	return res[0]
 
 
@@ -373,7 +375,7 @@ func _fire_paint(p, t) -> void:
 	ammo[slot] = float(ammo[slot]) - 1.0
 	_cd[pid] = PAINT_CD
 	var origin: Vector3 = t.global_position + p.aim_flat * 0.4 + Vector3.UP * 0.05
-	var dir := _aim_dir(p, origin, [p.get_rid(), t.get_rid()])
+	var dir := _aim_dir(p, origin, [p.get_rid(), t.get_rid()], t)
 	dir = dir.rotated(Vector3.UP, randf_range(-0.02, 0.02))
 	var col: Color = p.color
 	var s := {"id": _shot_id, "pos": origin, "vel": dir * Paintball.SHOT_SPEED + p.linear_velocity * 0.3, "by": pid, "t": 0.0,
@@ -467,7 +469,7 @@ func _fire_rocket(p, t) -> void:
 	if _rcd.get(slot, 0.0) > 0.0:
 		return
 	_rcd[slot] = RPG_CD
-	var dir := _aim_dir(p, t.global_position, [p.get_rid(), t.get_rid()])
+	var dir := _aim_dir(p, t.global_position, [p.get_rid(), t.get_rid()], t, ROCKET_SPEED, 9.8 * 0.2)
 	var origin: Vector3 = t.global_position + dir * 0.95 + Vector3.UP * 0.05
 	var r = game.spawn("prop", Transform3D(Basis.looking_at(dir, Vector3.UP), origin), {"toy": "rocket", "name": "",
 		"mass": 0.8, "gravity": 0.2, "damp": 0.0, "adamp": 2.0, "fragility": 0.0, "splat": true, "splat_fx": "poof",
