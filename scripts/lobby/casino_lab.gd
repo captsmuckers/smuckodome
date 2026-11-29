@@ -474,6 +474,19 @@ func _casino_odds() -> void:
 		var got: Dictionary = W.lab_weights(200)
 		m["spin_segments"] = got
 		ok = ok and bool(got.get("ok", false))
+		# Every pad returns a little under break-even; spins are short but can't be aimed
+		var rtp := {}
+		for i in W.SEGS.size():
+			rtp[W.SEGS[i][0]] = snappedf(float(W.SEGS[i][2]) * W.win_of(i, 1) / W.slots(), 0.001)
+			ok = ok and float(rtp[W.SEGS[i][0]]) >= 0.93 and float(rtp[W.SEGS[i][0]]) < 0.98
+		m["spin_rtp"] = rtp
+		var lo: float = W.SPEED_MIN
+		var hi: float = W.SPEED_MAX
+		m["spin_seconds"] = [snappedf(lo / W.FRICTION, 0.01), snappedf(hi / W.FRICTION, 0.01)]
+		m["spin_turns"] = [snappedf(lo * lo / (2.0 * W.FRICTION) / TAU, 0.01), snappedf(hi * hi / (2.0 * W.FRICTION) / TAU, 0.01)]
+		var spread: float = (hi * hi - lo * lo) / (2.0 * W.FRICTION)   # how far the random speed moves the stop
+		m["spin_spread_turns"] = snappedf(spread / TAU, 0.01)
+		ok = ok and lo / W.FRICTION >= 3.5 and hi / W.FRICTION <= 5.5 and spread > 1.5 * TAU
 	if casino.tables.has("pachinko"):
 		var P = casino.tables.pachinko
 		var r: Dictionary = P.lab_rtp(20000)
@@ -734,9 +747,9 @@ func _casino_games() -> void:
 	elif at(0.7):
 		m["spin_bet"] = casino.held_on("spin", 1)
 		mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
-	elif t > 1.0 and t < 1.6:
-		press(4)   # wind up...
-	elif at(1.7):     # ...and let go
+	elif t > 1.0 and t < 1.02:
+		press(8)   # spin
+	elif at(1.7):
 		m["spinning"] = W.phase
 		m["spin_speed"] = W.spin_speed
 		_x = W.result
@@ -1095,7 +1108,7 @@ func _casino_pay() -> void:
 				_pay_got("roulette", 1000 - 50 + 25 * 18 + 25 * 2)
 				mode.respawn(_y, L.at(Vector3(-2.0, 1.0, 4.4)))   # (out of the way)
 				_pay_stage("spin")
-		"spin":   # a chip on every pad (one of them has to win), a full wind-up
+		"spin":   # a chip on every pad (one of them has to win), then {use} on the SPIN spot
 			if tt < 0.02 and int(_pay.i) == 0:
 				w.chips = 1000
 			var i := int(_pay.i)
@@ -1113,17 +1126,29 @@ func _casino_pay() -> void:
 				mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
 				_pay.i = i + 1
 				_pay.t = 0.03
-			elif tt > 0.3 and tt < 1.5:
-				press(4)   # wind up (full)...
-			elif i == pads + 1 and tt >= 1.5:
-				_pay.i = i + 1   # ...and let go
+			elif i == pads + 1 and tt > 0.3:
+				press(8)   # spin
+				_pay.i = i + 1
 				_pay["released"] = tt
 			elif i == pads + 2 and not m.has("spin_phase"):
-				m["spin_phase"] = W.phase   # (the tick after letting go)
+				m["spin_phase"] = W.phase   # (the tick after pressing)
 			elif W.phase == "show":
 				m["spin_s"] = tt - float(_pay.released)
 				m["spin_seg"] = W.SEGS[W.result][0]
-				_pay_got("spin", 1000 - 25 * pads + 25 * (int(W.SEGS[W.result][1]) + 1))
+				var top := ""   # the label under the flapper on the drawn wheel (it's played back on this peer too)
+				var ty := -1e9
+				if W._disc != null:
+					W._process(0.0)
+					for c in W._disc.get_children():
+						if not (c is Label3D):
+							continue
+						var up: float = ((c as Label3D).global_position - W._disc.global_position).normalized().y   # (closest to straight up)
+						if up > ty:
+							ty = up
+							top = (c as Label3D).text
+				m["spin_top_label"] = top
+				m["spin_top_ok"] = top == "" or top == str(W.SEGS[W.result][0]) or top == "%dx" % int(W.SEGS[W.result][1])
+				_pay_got("spin", 1000 - 25 * pads + W.win_of(W.result, 25))
 				_pay_stage("pegdrop")
 		"pegdrop":   # drop in, land in the 10x slot
 			if tt < 0.02:
@@ -1142,8 +1167,9 @@ func _casino_pay() -> void:
 				mode.respawn(me, B.seat_pos(2) + Vector3(0, 1.0, 0))
 			elif tt > 0.3 and tt < 0.32:
 				press(8)   # sit
-			elif tt > 0.5 and tt < 0.52:
-				press(1)   # lock in 25
+			elif tt > 0.5 and int(_pay.i) == 0 and B.phase == "bets" and not B.hands.has(2):
+				if int(tt * 60.0) % 12 == 0:
+					press(1)   # lock in 25 (tapped until it takes)
 			elif tt > 0.7 and int(_pay.i) == 0 and B.phase == "play":
 				_pay.i = 1
 				_pay.t = 0.7
@@ -1189,5 +1215,5 @@ func _casino_pay() -> void:
 				ok = ok and int(m.pachinko_won) > 0 and m.derby_held == 25 * D.N and m.craps_held == 25 \
 					and m.roulette_squares == ["red", "n5"] and m.roulette_walked_off and m.roulette_moved_by_other == 0.0 \
 					and m.roulette_other_tokens == 1 and m.pachinko_other_slaps == [0.0, 0, 0] and m.spin_held == 25 * W.SEGS.size() \
-					and m.spin_phase == "spin" and m.peg_riding
+					and m.spin_phase == "spin" and m.peg_riding and m.spin_top_ok and float(m.spin_s) >= 3.9 and float(m.spin_s) <= 5.6
 				_report(ok)
