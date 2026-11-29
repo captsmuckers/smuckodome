@@ -120,7 +120,7 @@ const CARDS := {
 			"Be the GUNNER: {use} at the post, {aim} slides the ring onto their gnome, {jump} FIRES. It reloads itself.",
 			"Allowance buys one special shot at your SHOP: watermelon, bowling ball, wind-up robot, THE TOILET.",
 		],
-		"tip": "Hold {grab} as junk lands on you to catch it. Climb in the bucket to get fired over: AIR MAIL.",
+		"tip": "Hold {grab} as junk lands on you to catch it. Nobody crosses the fence: get over somehow and you're sent home.",
 		"team": "Teams",
 	},
 	"lunch": {

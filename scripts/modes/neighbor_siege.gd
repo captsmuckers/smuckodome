@@ -5,7 +5,9 @@ extends "res://scripts/modes/mode.gd"
 ##   stay put until a shot knocks them loose; grabbing one pulls it off again.
 ## SIEGE: one GUNNER per catapult. Use at the gunner post, then the stick slides the landing ring anywhere in
 ##   their yard and Jump fires. The bucket reloads itself from your junk pile (junk that lands in your yard
-##   becomes yours). Teammates load special ammo (Use while holding it by the bucket) or climb in: AIR MAIL.
+##   becomes yours). Teammates load special ammo (Use while holding it by the bucket). People can't be fired.
+## NO CROSSING: a player-only wall stands over the fence, and anyone who ends up in the other yard anyway is
+##   sent straight home (so nobody can knock their gnomes over by hand).
 ## ALLOWANCE: team money from time, hits and catches. Shop pads sell one shot each, dropped straight into
 ##   your bucket: watermelon, bowling ball, wind-up robot, THE TOILET.
 ## Knock all 3 of their gnomes, or more than they knock by the bell.
@@ -21,7 +23,8 @@ const FIRE_R := -28.0
 const LAUNCH_ANGLE := 55.0
 const RELOAD := 4.0
 const FENCE_H := 2.0
-const BARRIER_H := 4.0
+const BARRIER_H := 14.0     # player-only wall over the fence: nobody walks, jumps or gets flung over
+const HOME_X := 0.35       # a player whose centre is this far into the other yard is sent home
 const TARGET_Y := 1.3
 const AIM_SPEED := 10.0    # m/s the landing ring slides at full stick
 const TURN_SPEED := 90.0   # deg/s the turntable follows it (a sudden jump would swat the bucket)
@@ -73,7 +76,6 @@ var _shot_id := 0
 var gnome_kills := {}
 var hand_delivered := {}
 var own_goals := {}
-var air_miles := {}
 var snaps := {}
 var wrecks := {}
 var rips := {}
@@ -82,6 +84,7 @@ var catches := {}
 var blocks := {}
 var spenders := {}
 var robot_kills := [0, 0]
+var sent_home := {}
 
 
 func _init() -> void:
@@ -505,15 +508,15 @@ func on_use_held(p, held) -> bool:
 	var t := team_of(p.peer_id)
 	var bucket := _rest_bucket(t, _yaw(t))
 	if _near2(p.global_position, bucket, 2.6) and not held.has_meta("slot"):
+		if held.has_meta("is_player"):
+			game.announce("No AIR MAIL: people stay on their own side of the fence")
+			return true
 		for q in players():
 			if q.grab_target == held:
 				q._release()
 				q.grab_lock = true
-		if held.has_meta("is_player"):
-			respawn(held, bucket + Vector3(0, 0.9, 0))
-		else:
-			game.untape(held)
-			reset_prop(held, bucket + Vector3(0, 0.55, 0))
+		game.untape(held)
+		reset_prop(held, bucket + Vector3(0, 0.55, 0))
 		game.fx("poof", bucket + Vector3.UP * 0.5, 0.5)
 		return true
 	if held.has_meta("fort") and not held.has_meta("shield"):
@@ -689,7 +692,7 @@ func _aim_settled(t: int) -> bool:
 	return absf(float(cats[t].aim_want) - float(cats[t].aim)) < 0.3
 
 
-## Bodies sitting in the bucket (free props and people; not snapped pieces, gnomes or held things).
+## Things sitting in the bucket (free props; not people, snapped pieces, gnomes or held things).
 func _bucket(t: int, yaw: float) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new()
@@ -702,11 +705,8 @@ func _bucket(t: int, yaw: float) -> Array:
 		var body = h["collider"]
 		if not (body is RigidBody3D) or out.has(body) or body.freeze or all_gnomes.has(body):
 			continue
-		if body.has_meta("is_player"):
-			if body.vehicle != null:
-				continue
-		elif int(body.get_meta("grabbers", 0)) > 0:
-			continue
+		if body.has_meta("is_player") or int(body.get_meta("grabbers", 0)) > 0:
+			continue   # people never fly: no AIR MAIL into their yard
 		out.append(body)
 	return out
 
@@ -798,13 +798,8 @@ func _fire(t: int, pid: int) -> void:
 	_shot_id += 1
 	var flown := 0
 	for body in _bucket(t, _yaw(t)):
-		if body.has_meta("is_player"):
-			body.knock(3.0)
-			air_miles[body.peer_id] = air_miles.get(body.peer_id, 0) + 1
-			game.announce("%s is AIR MAIL!" % body.pname, true)
-		else:
-			game.untape(body)
-			body.set_meta("last_toucher", pid)
+		game.untape(body)
+		body.set_meta("last_toucher", pid)
 		body.set_meta("live", _shot_id)
 		body.set_meta("live_team", t)
 		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -1156,6 +1151,7 @@ func _gnome_down(t: int, i: int) -> void:
 func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_clock += dt
+	_home_tick()
 	_lab_siege(dt)
 	if _winner >= 0:
 		return
@@ -1172,6 +1168,22 @@ func server_tick(dt: float) -> void:
 	_robot_tick(dt)
 	_money_tick(dt)
 	_sync_flags()
+
+
+## Nobody plays in the other yard: anyone who gets over (flung, glitched, whatever) goes straight home.
+func _home_tick() -> void:
+	for p in players():
+		var t := team_of(p.peer_id)
+		if t < 0 or p.global_position.x * _f(t) < HOME_X:
+			continue
+		if p.grab_target != null:
+			p._release()
+		for q in players():
+			if q.grab_target == p:
+				q._release()
+		respawn(p, spawn_point(p.peer_id, randi() % 6))
+		game.announce("%s got sent home" % p.pname)
+		sent_home[p.peer_id] = sent_home.get(p.peer_id, 0) + 1
 
 
 func on_player_fell(p) -> void:
@@ -1423,12 +1435,11 @@ func prompt_for(p) -> String:
 				if _near2(pos, _gnome_home(my_t, gi), SNAP_R):
 					return "{use} Snap it onto this gnome's hut (or just drop it here)"
 			return "Carry it to one of your gnomes: {use} snaps it onto the hut"
-		if d.get("ammo", false) or held.has_meta("is_player"):
+		if d.get("ammo", false):
 			return "Carry it to your BUCKET and {use} to load it.  {slap} throws it"
 		return ""
 	for t in 2:
 		var fl := _cl_flags(t)
-		var yaw := _cl_yaw(t)
 		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
 				return "GUNNER: {aim} slides the ring. Catapults unlock after the BUILD.  {use} get off"
@@ -1437,8 +1448,6 @@ func prompt_for(p) -> String:
 			if t != my_t:
 				return "Their catapult. {slap} their gunner off it!"
 			return "{use} Be the GUNNER (aim with {aim}, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
-		if _near2(pos, _rest_bucket(t, yaw), 0.9) and pos.y < 2.6:
-			return "You're in the bucket: your gunner can fire you over. AIR MAIL!" if t == my_t else ""
 		var si := _shop_at(pos, t)
 		if si >= 0:
 			if t != my_t:
@@ -1498,11 +1507,11 @@ func results_text() -> String:
 	award(lines, catches, "Safe hands: %s (%d catches)")
 	award(lines, blocks, "Lid lord: %s (%d blocks)")
 	award(lines, shots, "Artillery officer: %s (%d shots fired)")
-	award(lines, air_miles, "Frequent flyer: %s (launched %d times)")
 	award(lines, snaps, "Architect: %s (%d fort pieces snapped on)")
 	award(lines, spenders, "Big spender: %s ($%d of allowance)")
 	award(lines, rips, "Saboteur: %s (ripped off %d of their fort pieces)")
 	award(lines, own_goals, "OWN GOAL: %s (%d)", "shame")
+	award(lines, sent_home, "Border jumper: %s (sent home %d times)", "shame")
 	return "\n".join(PackedStringArray(lines))
 
 
@@ -1511,7 +1520,10 @@ func results_text() -> String:
 ##                   with the stick and fires the junk the bucket loaded by itself (time_to_fire < 10 s)
 ## --lab=siege_solo  same at the FRONT gnome
 ## --lab=siege_aim   same at the BACK gnome (the far corner)
-## --lab=siege_ride  host sits in the bucket, a teammate gunner fires at the FRONT gnome: AIR MAIL
+## --lab=siege_ride  host sits in the bucket, a teammate gunner fires at the FRONT gnome: the host stays put
+##                   (no AIR MAIL: rider_flew false, gnome_down false)
+## --lab=siege_home  RED host dropped in the BLUE yard sprinting at a gnome, flung at the fence from their own
+##                   yard, and dropped mid-air over the BLUE yard: back home each time (back_s < 0.5), gnomes untouched
 ## --lab=siege_load  host grabs a watermelon by the bucket and presses Use: it loads; then it's fired
 ## --lab=siege_fort  host (BLUE) snaps 3 pieces onto the middle gnome with Use and drops a 4th by it;
 ##                   RED fires at it until it falls: the fort soaks hits (shots_to_kill > 1)
@@ -1557,6 +1569,8 @@ func _lab_siege(dt: float) -> void:
 			_lab_fort(me)
 		"siege_hut":
 			_lab_hut()
+		"siege_home":
+			_lab_home(me)
 		_:
 			_lab_shot(me)
 
@@ -1697,12 +1711,13 @@ func _lab_shot(me) -> void:
 	if Net.lab == "siege_load" and _lab_phase < 3:
 		# Grab the melon, then Use by the bucket.
 		if _lab_phase == 0:
-			me._grab(_lab_proj)
+			me._grab(_lab_proj)   # handed over (no button: a fresh grab press would toggle it back down)
 			_lab_phase = 1
-			b = 2
 		elif _lab_phase == 1:
-			b = 2 | 8
+			b = 8
 			_lab_phase = 2
+		elif not lab_m.has("_waited"):
+			lab_m["_waited"] = true   # one tick for the physics to see it in the bucket
 		else:
 			lab_m["loaded"] = _bucket(0, _yaw(0)).has(_lab_proj)
 			lab_m["holding"] = me.grab_target != null
@@ -1729,7 +1744,14 @@ func _lab_shot(me) -> void:
 	if Net.lab == "siege_toilet" and _lab_fired > 0.0:
 		lab_m["hut_left"] = SLOTS.size() - _free_slot_count(1, 1)
 	if Net.lab == "siege_ride" and _lab_fired > 0.0:
-		lab_m["air_mail"] = air_miles.get(1, 0)
+		lab_m["rider_flew"] = lab_m.get("rider_flew", false) or me.global_position.x > 0.0 or me.global_position.y > 3.0
+		lab_m["rider_home"] = me.global_position.x < 0.0
+		if _clock - _lab_fired > 3.0:
+			lab_m["gnome_aimed"] = GNOME_NAMES[_lab_gnome]
+			lab_m["gnome_down"] = down[1][_lab_gnome]
+			lab_report()
+			_lab_fired = 1e9
+		return
 	if is_instance_valid(_lab_proj) and not _lab_proj.get("dead"):
 		_lab_track(0)
 	elif _lab_fired < 0.0 and c.swing > 0.0:
@@ -1851,6 +1873,50 @@ func _lab_hut() -> void:
 		lab_m["gnome_down"] = down[1][0]
 		lab_m["shots_to_kill"] = lab_m["shots"] if down[1][0] else -1
 		lab_report()
+
+
+## Three ways into the BLUE yard for a RED player; each one must end with them back home, gnomes untouched.
+func _lab_home(me) -> void:
+	if _lab_phase == 0:
+		_build_t = 0.0
+		teams[1] = 0
+		me.team = 0
+		respawn(me, spawn_point(1, 0))
+		lab_m["_g0"] = gnomes[1].map(func(g): return g.global_position)
+		lab_m["gnome_moved"] = 0.0
+		lab_m["back_s"] = []
+		_lab_phase = 1
+		_lab_go = _clock + 0.5
+		return
+	var g0: Array = lab_m["_g0"]
+	for i in 3:
+		lab_m["gnome_moved"] = maxf(float(lab_m["gnome_moved"]), snappedf(gnomes[1][i].global_position.distance_to(g0[i]), 0.001))
+	lab_m["max_x"] = maxf(float(lab_m.get("max_x", -99.0)), snappedf(me.global_position.x, 0.01))
+	if lab_m.has("_placed") and me.global_position.x < 0.0:
+		lab_m["back_s"].append(snappedf(_clock - float(lab_m["_placed"]), 0.01))
+		lab_m.erase("_placed")
+	if _clock < _lab_go:
+		return
+	var front := _gnome_home(1, 0)
+	match _lab_phase:
+		1:   # standing in their yard, sprinting at the front gnome
+			respawn(me, front + Vector3(-1.6, 0.2, 0))
+			me.linear_velocity = Vector3(7.0, 0, 0)
+			lab_m["_placed"] = _clock
+		2:   # flung hard at the fence from our own yard
+			respawn(me, Vector3(-2.5, 1.5, front.z))
+			me.linear_velocity = Vector3(10.0, 9.0, 0)
+		3:   # already over it, mid-air, on a line onto the gnome
+			respawn(me, Vector3(2.0, 5.0, front.z))
+			me.linear_velocity = _vel_to(me.global_position, front + Vector3.UP * 0.5) * 0.9
+			lab_m["_placed"] = _clock
+		4:
+			lab_m["sent_home"] = sent_home.get(1, 0)
+			lab_m["gnomes_down"] = down[1].count(true)
+			lab_report()
+			return
+	_lab_phase += 1
+	_lab_go = _clock + 2.0
 
 
 func _lab_robot() -> void:
