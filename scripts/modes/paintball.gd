@@ -1732,7 +1732,7 @@ static func _streak_mat(c: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(c.lightened(0.3), 0.6)
+		m.albedo_color = Color(c.lightened(0.3), 0.8)
 		_streak_mats[k] = m
 	return _streak_mats[k]
 
@@ -1743,7 +1743,7 @@ func _start_tracer(from: Vector3, to: Vector3, n: Vector3, team: int, widx: int,
 	var dist := from.distance_to(to)
 	var ball := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.1 if widx != 1 else 0.16
+	sm.radius = 0.13 if widx != 1 else 0.19
 	sm.height = sm.radius * 2.0
 	sm.radial_segments = 8
 	sm.rings = 4
@@ -1754,7 +1754,7 @@ func _start_tracer(from: Vector3, to: Vector3, n: Vector3, team: int, widx: int,
 	ball.global_position = from
 	var streak := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	var th := 0.06 if widx != 1 else 0.09
+	var th := 0.09 if widx != 1 else 0.13
 	bm.size = Vector3(th, th, 1.0)
 	streak.mesh = bm
 	streak.material_override = _streak_mat(col)
@@ -1908,7 +1908,7 @@ func _process(dt: float) -> void:
 		if is_instance_valid(ball):
 			ball.global_position = pos
 		if is_instance_valid(streak):
-			var tail := from.lerp(to, maxf(0.0, k - 0.15))
+			var tail := from.lerp(to, maxf(0.0, k - 0.3))
 			var L := tail.distance_to(pos)
 			streak.visible = L > 0.2
 			if streak.visible:
@@ -1952,7 +1952,7 @@ func _process(dt: float) -> void:
 			var nd := Node3D.new()
 			p.add_child(nd)
 			Build.add_parts(nd, gun_parts(wid, TEAM_COLORS[maxi(0, p.team) % 2], true), true)
-			nd.position = Vector3(0.28, 0.3, -0.45)
+			nd.position = Vector3(0.36, 0.28, -0.32)
 			g = [nd, wid]
 			_guns[p.eid] = g
 		g[0].visible = not st.is_empty() and not is_out and not (int(p.net_flags) & 1)
@@ -1961,10 +1961,10 @@ func _process(dt: float) -> void:
 			var anim := "crouch-walk" if float(p.get("_speed")) > 0.6 else "crouch"
 			if str(p.get_meta("anim_override", "")) != anim:
 				p.set_meta("anim_override", anim)
-			g[0].position = Vector3(0.28, 0.0, -0.45)
+			g[0].position = Vector3(0.36, -0.05, -0.32)
 		elif p.has_meta("anim_override"):
 			p.remove_meta("anim_override")
-			g[0].position = Vector3(0.28, 0.3, -0.45)
+			g[0].position = Vector3(0.36, 0.28, -0.32)
 		_scale_head(p, 2.6 if p.team >= 0 and p.team < 2 and _cl_heads[p.team] else 1.0, dt)
 	_local_shooter(dt)
 

@@ -162,11 +162,11 @@ static func _cam_at(p, pt: Vector3, back := 3.2) -> Array:
 	return [cam, (pt - cam).normalized()]
 
 
-static func _place(p, pos: Vector3) -> void:
+static func _place(p, pos: Vector3, yaw = null) -> void:
 	p.global_position = pos
 	p.linear_velocity = Vector3.ZERO
 	p.angular_velocity = Vector3.ZERO
-	p.global_basis = Basis()
+	p.global_basis = Basis() if yaw == null else Basis(Vector3.UP, float(yaw))
 
 
 static func _mechanic(m, dt: float) -> void:
@@ -507,7 +507,7 @@ static func _pose(m, dt: float) -> void:
 	var enemies: Array = ds.filter(func(d): return d.team == 1)
 	var mates: Array = ds.filter(func(d): return d.team == 0)
 	var hostpos := Vector3(-9, 1.0, 3.0)
-	_place(host, hostpos)
+	_place(host, hostpos, -PI * 0.5)
 	var spots := [Vector3(5, 1.0, 1.0), Vector3(8, 1.0, -2.5), Vector3(10.5, 1.0, 4.5)]
 	if m.pose == "ads":
 		spots = [Vector3(7, 1.0, 1.5), Vector3(11, 1.0, -3.0), Vector3(12, 1.0, 6.0)]
@@ -515,11 +515,11 @@ static func _pose(m, dt: float) -> void:
 		var e = enemies[i]
 		var sp: Vector3 = spots[i % spots.size()]
 		if m.pose != "hit" or i != 1 or not m.out.get(e.peer_id, false):
-			_place(e, sp + Vector3(sin(t * 0.7 + i) * 0.6, 0, 0))
+			_place(e, sp + Vector3(0, 0, sin(t * 0.9 + i) * 0.8), PI * 0.5)
 			e.facing = Vector3(-1, 0, 0)
 		m.game.inputs[e.peer_id] = {"m": Vector2.ZERO, "a": Vector3(-1, -0.1, 0), "b": 256 if i == 2 else 0}
 	for i in mates.size():
-		_place(mates[i], Vector3(-11, 1.0, -2.0 + i * 3.0))
+		_place(mates[i], Vector3(-11.5, 1.0, -3.0 + i * 1.5), -PI * 0.5)
 		m.game.inputs[mates[i].peer_id] = {}
 	var tgt = enemies[0]
 	var aim_pt: Vector3 = tgt.global_position + Vector3.UP * 0.15
@@ -540,10 +540,11 @@ static func _pose(m, dt: float) -> void:
 			for e in enemies:
 				if e != enemies[1]:
 					m._ps(e.peer_id).hp = 100.0
-			if t > 2.0 and not m.out.get(enemies[1].peer_id, false):
+			if t > 7.0 and not m.out.get(enemies[1].peer_id, false):
 				m._damage(enemies[1], host, 200.0, Vector3(1, 0, 0), true, Guns.w("marker"))
-			if fmod(t, 1.3) < dt:
+			if fmod(t, 0.35) < dt:
 				m._damage(host, enemies[2], 12.0, Vector3(-1, 0, 0), false, Guns.w("marker"))
+				m._ps(1).hp = 58.0
 			s.mag = maxi(int(s.mag), 12)
 		"reload":
 			s.mag = 3
@@ -569,6 +570,10 @@ static func _pose(m, dt: float) -> void:
 			m.tags[enemies[1].peer_id] = 6
 			m.dmg_by[enemies[1].peer_id] = 120.0
 			m._board_dirty = true
+	# The pose's buttons go to the server too (the window may not have focus under xvfb).
+	var inp: Dictionary = m.game.inputs.get(1, {})
+	inp["b"] = int(inp.get("b", 0)) | m.pose_b
+	m.game.inputs[1] = inp
 	if rig != null:
 		var cam: Vector3 = rig.cam.global_position
 		var to: Vector3 = aim_pt - (host.global_position + Vector3.UP * 0.9)

@@ -185,15 +185,15 @@ func _draw_crosshair(vs: Vector2, me, st: Dictionary) -> void:
 	var reloading: bool = (int(st.fl) & 2) != 0
 	if reloading:
 		col = Color(1, 1, 1, 0.45)
-	var L := 9.0
+	var L := 11.0
 	var sh := Color(0, 0, 0, 0.6)
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		var a: Vector2 = c + d * gap
 		var b: Vector2 = c + d * (gap + L)
-		_c.draw_line(a, b, sh, 4.5, true)
-		_c.draw_line(a, b, col, 2.0, true)
-	_c.draw_circle(c, 2.6, sh)
-	_c.draw_circle(c, 1.6, col)
+		_c.draw_line(a, b, sh, 6.0, true)
+		_c.draw_line(a, b, col, 3.0, true)
+	_c.draw_circle(c, 3.4, sh)
+	_c.draw_circle(c, 2.2, col)
 	if reloading:
 		var f: float = st.rl
 		_c.draw_arc(c, 16.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(0, 0, 0, 0.5), 5.0, true)
@@ -202,12 +202,12 @@ func _draw_crosshair(vs: Vector2, me, st: Dictionary) -> void:
 	if not _hm.is_empty():
 		var age: float = _now() - float(_hm[0])
 		var kill: bool = _hm[2]
-		var dur := 0.4 if kill else 0.2
+		var dur := 0.45 if kill else 0.26
 		if age < dur:
 			var hc := Color(1.0, 0.22, 0.2) if kill else (Color(1.0, 0.85, 0.2) if _hm[1] else Color.WHITE)
 			hc.a = 1.0 - age / dur
-			var r0 := 7.0 + (6.0 if kill else 0.0) + age * 30.0
-			var r1 := r0 + (11.0 if kill else 8.0)
+			var r0 := 9.0 + (6.0 if kill else 0.0) + age * 24.0
+			var r1 := r0 + (14.0 if kill else 10.0)
 			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 				var dn: Vector2 = d.normalized()
 				_c.draw_line(c + dn * r0, c + dn * r1, Color(0, 0, 0, hc.a * 0.6), 5.0 if kill else 4.0, true)
@@ -291,28 +291,25 @@ func _draw_hurt(vs: Vector2, me, st: Dictionary) -> void:
 			_c.draw_circle(at + off, 8.0 + (k % 3) * 2.0, cc)
 		_c.draw_circle(at + dir * 34.0, 6.0, cc)
 	_hurts = keep
-	# Paint drips at the screen edges while you're low
+	# Paint creeping in from the corners while you're low
 	var hp: float = st.hp
-	if hp < 45.0:
-		var k: float = (45.0 - hp) / 45.0
-		var dc := Color(col, 0.18 + 0.32 * k)
-		for i in 9:
-			var x := vs.x * (0.04 + i * 0.115)
-			var r := 26.0 + 30.0 * k + (i % 3) * 8.0
-			_c.draw_circle(Vector2(x, -6), r, dc)
-			_c.draw_circle(Vector2(x + 18, vs.y + 6), r * 0.8, dc)
-		for i in 5:
-			var y := vs.y * (0.1 + i * 0.2)
-			_c.draw_circle(Vector2(-8, y), 22.0 + 24.0 * k, dc)
-			_c.draw_circle(Vector2(vs.x + 8, y + 30), 22.0 + 24.0 * k, dc)
+	if hp < 40.0:
+		var k: float = (40.0 - hp) / 40.0
+		for cn: Vector2 in [Vector2(0, 0), Vector2(vs.x, 0), Vector2(0, vs.y), Vector2(vs.x, vs.y)]:
+			for ring in 3:
+				var rr: float = (90.0 + 70.0 * k) * (1.0 - ring * 0.22)
+				_c.draw_circle(cn, rr, Color(col, 0.10 + 0.08 * k))
+			for d in 3:
+				var dv: Vector2 = (vs * 0.5 - cn).normalized().rotated((d - 1) * 0.45)
+				_c.draw_circle(cn + dv * (110.0 + 60.0 * k), 9.0 + 5.0 * k, Color(col, 0.25 * k + 0.1))
 
 
 func _draw_health(vs: Vector2, st: Dictionary) -> void:
-	var r := Rect2(24, vs.y - 78, 300, 54)
+	var r := Rect2(24, vs.y - 78, 320, 54)
 	_panel(r)
 	var hp: float = st.hp
 	var f := clampf(hp / Guns.HP, 0.0, 1.0)
-	var bar := Rect2(r.position.x + 62, r.position.y + 15, 222, 24)
+	var bar := Rect2(r.position.x + 96, r.position.y + 16, 208, 22)
 	_c.draw_rect(bar, Color(0, 0, 0, 0.45))
 	var fc := Color(0.35, 0.85, 0.45).lerp(Color(1.0, 0.8, 0.25), clampf((70.0 - hp) / 30.0, 0.0, 1.0))
 	if hp < 35.0:
@@ -322,10 +319,10 @@ func _draw_health(vs: Vector2, st: Dictionary) -> void:
 		var x := bar.position.x + bar.size.x * i / 4.0
 		_c.draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.35), 2.0)
 	# a paint-drop icon
-	var ic := Vector2(r.position.x + 30, r.position.y + 30)
-	_c.draw_circle(ic + Vector2(0, 3), 11.0, Color.WHITE)
-	_c.draw_colored_polygon(PackedVector2Array([ic + Vector2(-9, -1), ic + Vector2(0, -17), ic + Vector2(9, -1)]), Color.WHITE)
-	_text(ic + Vector2(-20, 9), str(int(ceil(hp))), 17, INK, HORIZONTAL_ALIGNMENT_CENTER, 40.0, true, 0)
+	var ic := Vector2(r.position.x + 22, r.position.y + 29)
+	_c.draw_circle(ic + Vector2(0, 3), 8.0, fc)
+	_c.draw_colored_polygon(PackedVector2Array([ic + Vector2(-6.8, -1), ic + Vector2(0, -13), ic + Vector2(6.8, -1)]), fc)
+	_text(Vector2(r.position.x + 32, r.position.y + 40), str(int(ceil(hp))), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60.0, true, 5)
 	if int(st.fl) & 32:
 		_text(Vector2(bar.end.x - 26, bar.position.y + 20), "+", 24, Color(0.75, 1.0, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 22.0)
 
