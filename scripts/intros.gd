@@ -24,6 +24,7 @@ const CARDS := {
 			"Move with {move}; the camera follows. {camera} looks around, {zoom} zooms, {sprint} sprints.",
 			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
 			"Hop in the karts, mower or hot tub ({use}) while you wait. When everyone has voted, the winner starts in 5 s.",
+			"The cellar doors by the house ({use}) lead down to SMUCKO'S casino: free chips daily, more at the CASHIER. Too wobbly? Settings > Video > Screen effects.",
 		],
 		"tip": "{grab} grabs, {slap} slaps. The trash cans are load-bearing comedy.",
 		"team": "Lobby",

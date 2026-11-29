@@ -1,0 +1,853 @@
+extends "res://scripts/lobby/casino/table.gd"
+## EARL'S: the bar along the east wall, and the Buzz meter (docs/designs/casino.md section 4).
+##
+## Ordering is walking: the counter has an order spot per drink (its name on the counter front). Stand at
+## one and press {use}, or just SHOUT at Grandpa Earl (your voice level over SHOUT while at the counter)
+## to jump the queue. Earl slides the mug down the slick counter to you (sometimes it flies off the end).
+## Pick it up ({grab}), {use} = a sip (3 sips a mug). The bell at the end buys a round for everyone at
+## the counter. Cartoon drinks only: no brands, no real drink names.
+##
+## Buzz (server, per player, 0..100): sober / TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (you pass out
+## for 8 s, wake at 60, Earl cuts you off for 60 s). It wears off by itself (1 per 3 s); water and coffee
+## speed that up. Movement comes from player.mods (sway, input lag, grip, upright, turn, aim jitter), your
+## voice from Voice effects tipsy/drunk/wasted (lobby.voice_fx), your screen from casino/vision.gd
+## (client only, capped, Settings > Video > Screen effects). Buzzed and up: 20% of grabs grab the air;
+## wasted: the slap is a haymaker (1.5x knockback) that whiffs 35% of the time and drops you.
+## Uncle Rick throws out anyone who knocks 3 different people over in 20 s.
+## Buzz never leaves the lobby: a match load frees all of it. The one leftover: players who were
+## WASTED or worse get 20 s of hiccups (a sound and a hop, nothing else) in the next match.
+
+const DRINKS := [
+	{"id": "suds", "name": "SUDS", "price": 10, "buzz": 12, "col": Color(1.0, 0.78, 0.25), "foam": true},
+	{"id": "bubbly", "name": "BUBBLY", "price": 15, "buzz": 15, "col": Color(1.0, 0.95, 0.6), "giggle": true},
+	{"id": "swamp", "name": "SWAMP JUICE", "price": 20, "buzz": -1, "col": Color(0.35, 1.0, 0.3)},
+	{"id": "hot", "name": "HOT SAUCE SHOT", "price": 25, "buzz": 20, "col": Color(1.0, 0.25, 0.1), "fire": true},
+	{"id": "moon", "name": "MOON MILK", "price": 30, "buzz": 15, "col": Color(0.85, 0.9, 1.0), "float": true},
+	{"id": "grandma", "name": "THE GRANDMA", "price": 50, "buzz": 35, "col": Color(0.85, 0.4, 0.6), "teapot": true},
+	{"id": "water", "name": "WATER", "price": 0, "buzz": 0, "sober": 15.0, "over": 10.0, "col": Color(0.7, 0.85, 1.0), "cure": true},
+	{"id": "coffee", "name": "COFFEE", "price": 5, "buzz": 0, "sober": 30.0, "over": 15.0, "col": Color(0.4, 0.25, 0.12), "jitters": true},
+	{"id": "pickle", "name": "PICKLE JUICE", "price": 5, "buzz": 0, "col": Color(0.7, 0.85, 0.3), "cure": true},
+	{"id": "scratch", "name": "SCRATCHER", "price": 10, "card": true},
+]
+const LEVELS := [["SOBER", 0], ["TIPSY", 20], ["BUZZED", 45], ["WASTED", 70], ["LEGLESS", 90]]
+## player.mods per level (caps: sway <= 0.35, lag <= 0.2 s).
+const MODS := [{}, {"sway": 0.10}, {"sway": 0.22, "lag": 0.10, "grip": 0.75, "turn": 0.65},
+	{"sway": 0.35, "lag": 0.20, "grip": 0.6, "upright": 0.57, "turn": 0.5, "jitter": 8.0},
+	{"sway": 0.35, "lag": 0.20, "grip": 0.6, "upright": 0.57, "turn": 0.5, "jitter": 8.0}]
+const DECAY := 1.0 / 3.0       # buzz per second, by itself
+const SIPS := 3
+const NAP := 8.0
+const WAKE_AT := 60.0
+const CUT_OFF := 60.0
+const SHOUT := 0.15            # voice level that gets Earl's attention
+const SERVE_GAP := 0.9
+const SLIDE_SPEED := 3.4
+const MAX_MUGS := 4            # bar props (mugs + scratchers) alive at once: the casino stays a handful of entities
+const TRIP_RATE := 0.15        # wasted + sprinting: chance per second to trip
+const GRAB_MISS := 0.2
+const WHIFF := 0.35
+const HAYMAKER := 0.5          # extra knockback on top of a normal slap (1.5x)
+const TOAST_R := 3.0
+const TOAST_WINDOW := 2.0
+const TOAST_CHIPS := 10
+const EARL_Z := 2.0
+const SCRATCH_SYMS := ["GNOME", "PIE", "FLAMINGO", "HORSESHOE", "BISCUIT", "TOILET"]
+## Scratcher paytable: 3 of a symbol pays this many times the card (about 90% back over time).
+const SCRATCH_PAY := {"GNOME": 2, "PIE": 3, "FLAMINGO": 5, "HORSESHOE": 10, "BISCUIT": 20, "TOILET": 50}
+
+var buzz := {}                 # pid -> 0..100
+var _lvl := {}                 # pid -> level last applied
+var _sober := {}               # pid -> [[rate per s, seconds left], ...]
+var asleep := {}               # pid -> seconds of nap left
+var cut := {}                  # pid -> seconds cut off
+var jitters := {}              # pid -> seconds of coffee jitters
+var floaty := {}               # pid -> seconds of moon-milk jumps
+var foam := {}                 # pid -> seconds of foam moustache
+var fire := {}                 # pid -> seconds until the hot sauce comes back up
+var giggle := {}               # pid -> seconds of bubbly hiccups
+var nohic := {}                # pid -> seconds without hiccups (water / pickle)
+var _hic_t := {}
+var hiccups := {}              # pid -> hiccups so far (labs)
+var cheats := {}               # pid -> true: caught cheating today (no Grandma's punch)
+var _queue: Array = []         # [pid, drink index]
+var _serve_t := 0.0
+var _shout_cd := {}
+var mugs := {}                 # eid -> {"d": drink index, "sips", "b": buzz per sip, "by", "idle", "slide": target z or null, "wild"}
+var cards := {}                # eid -> {"syms": [3], "shown": n, "by"}
+var _was_grabbing := {}
+var _sips: Array = []          # [pid, time, pos] for toasts
+var _toast_cd := {}
+var _knocks := {}              # pid -> [[time, victim pid], ...] (Uncle Rick)
+var _rng := RandomNumberGenerator.new()
+var _now := 0.0
+var _sync_t := 0.0
+var _sent := {}
+var st := {"served": 0, "sips": 0, "passed_out": 0, "toasts": 0, "trips": 0, "whiffs": 0, "air_grabs": 0, "haymakers": 0, "bounced": 0, "shouts": 0, "flew": 0}
+
+# client
+var shown := {}                # pid -> [buzz byte, flags] (flags 1 asleep, 2 hiccups, 4 foam)
+var _tags := {}                # pid -> Label3D over their head
+var _snore_t := 0.0
+var _card_l := {}              # eid -> Label3D (scratcher panels)
+
+
+func _init() -> void:
+	id = "bar"
+	steps = [0]
+
+
+func build() -> void:
+	# The menu on the counter front, an order spot per drink (painted on the floor), the bell
+	for i in DRINKS.size():
+		var d: Dictionary = DRINKS[i]
+		var z := L.order_z(i)
+		var txt := "%s\n%s" % [d.name, ("FREE" if d.price == 0 else "%d" % d.price)]
+		var l := Build.label(self, txt, L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.02, 0.68, z)), 22, Color(1, 0.92, 0.7), false)
+		l.rotation_degrees.y = -90
+		l.outline_size = 4
+		l.pixel_size = 0.006
+		Build.box(self, Vector3(0.7, 0.012, ORDER_W - 0.08), L.at(Vector3(L.PATRON_X + 0.15, 0.007, z)), d.get("col", Color(0.9, 0.9, 0.9)).darkened(0.35), Vector3.ZERO, false)
+	Build.cyl(self, 0.09, 0.06, L.at(Vector3(L.BAR_X - 0.15, L.BAR_H + 0.03, L.BELL_Z)), L.BRASS, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.025, 0.08, 0.025), L.at(Vector3(L.BAR_X - 0.15, L.BAR_H + 0.1, L.BELL_Z)), L.BRASS, Vector3.ZERO, false)
+	var bl := Build.label(self, "ROUND\nFOR THE BAR", L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.02, 0.68, L.BELL_Z)), 22, Color(1, 0.85, 0.4), false)
+	bl.rotation_degrees.y = -90
+	bl.outline_size = 4
+	bl.pixel_size = 0.006
+	key_hint("{use} at a drink to order it (or just shout)", L.at(Vector3(L.PATRON_X - 0.4, 2.0, 1.5)), 6.0)
+
+
+const ORDER_W := 0.95
+
+
+func server_start() -> void:
+	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
+
+
+# ------------------------------------------------------------------ buzz helpers
+
+func buzz_of(pid: int) -> float:
+	return float(buzz.get(pid, 0.0))
+
+
+static func level_for(b: float) -> int:
+	var l := 0
+	for i in LEVELS.size():
+		if b >= float(LEVELS[i][1]):
+			l = i
+	return l
+
+
+func level_of(pid: int) -> int:
+	return 4 if asleep.has(pid) else level_for(buzz_of(pid))
+
+
+func add_buzz(pid: int, n: float) -> void:
+	if asleep.has(pid):
+		return
+	buzz[pid] = clampf(buzz_of(pid) + n, 0.0, 100.0)
+
+
+func voice_fx(pid: int) -> String:
+	if asleep.has(pid):
+		return ""   # snoring instead (clients play it)
+	if jitters.has(pid):
+		return "panic"
+	return ["", "tipsy", "drunk", "wasted", "wasted"][level_of(pid)]
+
+
+## Where you stand at the counter: 0..9 = a drink spot, 10 = the bell, -1 = not at the counter.
+static func spot_at(pos: Vector3) -> int:
+	var d := pos - L.C
+	if d.x < L.BAR_X - 2.3 or d.x > L.BAR_X - L.BAR_D * 0.5 + 0.1 or d.y > 2.5:
+		return -1
+	for i in DRINKS.size():
+		if absf(d.z - L.order_z(i)) < ORDER_W * 0.5:
+			return i
+	if absf(d.z - L.BELL_Z) < 0.45:
+		return 10
+	return -1
+
+
+static func at_counter(pos: Vector3) -> bool:
+	var d := pos - L.C
+	return d.x > L.BAR_X - 2.3 and d.x < L.BAR_X and d.z > L.BAR_Z0 - 0.5 and d.z < L.BAR_Z1 + 0.5 and d.y < 2.5
+
+
+# ------------------------------------------------------------------ ordering
+
+## Server: Earl takes an order (shout = to the front of the queue). Returns "" or why not.
+func order(pid: int, i: int, shout := false) -> String:
+	if i < 0 or i >= DRINKS.size():
+		return "?"
+	var d: Dictionary = DRINKS[i]
+	var boozy := float(d.get("buzz", 0)) != 0.0
+	if boozy and cut.has(pid):
+		note(pid, "Earl: \"You're done, pal.\" (%d s)" % ceili(cut[pid]), false)
+		return "cut"
+	if d.id == "grandma" and cheats.has(pid):
+		note(pid, "Grandma saw what you did. No punch for you today.", false)
+		return "cheat"
+	for q in _queue:
+		if int(q[0]) == pid:
+			return "queued"
+	if int(d.price) > 0 and not casino.spend(pid, int(d.price)):
+		note(pid, "Not enough chips for %s" % d.name, false)
+		return "chips"
+	var r: Dictionary = night_row_of(pid)
+	if not r.is_empty() and boozy:
+		r.drinks = int(r.drinks) + 1
+	if shout:
+		_queue.push_front([pid, i])
+		st.shouts += 1
+		sfx("announce", L.at(Vector3(L.EARL_X, 1.6, EARL_Z)), 0.8, 0.8)
+		note(pid, "Earl: \"WHAT? OH, A %s.\"" % d.name, false)
+	else:
+		_queue.append([pid, i])
+	return ""
+
+
+func night_row_of(pid: int) -> Dictionary:
+	return casino.night_row(pid)
+
+
+## The bell: a round of SUDS for everyone at the counter (10 chips each, paid by the ringer).
+func buy_round(pid: int) -> String:
+	var at: Array = []
+	for p in inside_players():
+		if at_counter(p.global_position):
+			at.append(p.peer_id)
+	if at.is_empty():
+		return "nobody"
+	if not casino.spend(pid, 10 * at.size()):
+		note(pid, "A round costs %d chips" % (10 * at.size()), false)
+		return "chips"
+	sfx("bell", L.at(Vector3(L.BAR_X, L.BAR_H + 0.2, L.BELL_Z)), 1.0, 1.0)
+	game.announce("%s buys a round for the bar!" % mode.pname_of(pid))
+	for q in at:
+		if not cut.has(q):
+			_queue.append([q, 0])
+	return ""
+
+
+func _serve() -> void:
+	if _queue.is_empty():
+		return
+	var q: Array = _queue.pop_front()
+	var pid := int(q[0])
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return
+	var d: Dictionary = DRINKS[int(q[1])]
+	var tz := clampf(p.global_position.z - L.C.z, L.BAR_Z0 + 0.3, L.BAR_Z1 - 0.3)
+	var wild := _rng.randf() < 0.08   # Earl is having a day
+	var from := L.at(Vector3(L.BAR_X - 0.1, L.BAR_H + 0.16, EARL_Z))
+	var dir := signf(tz - EARL_Z)
+	if dir == 0.0:
+		dir = 1.0
+	if absf(tz - EARL_Z) < 0.6:
+		from.z = L.C.z + tz - dir * 0.6
+	st.served += 1
+	if d.get("card", false):
+		_spawn_card(pid, from + Vector3(0, 0.02, 0), dir, tz)
+		return
+	var e = casino.spawn_prop(from, _mug_data(d))
+	var b := float(d.buzz)
+	if b < 0.0:
+		b = _rng.randf_range(5.0, 30.0)   # swamp juice: Earl's mystery recipe
+	mugs[e.eid] = {"d": int(q[1]), "sips": SIPS, "b": b / SIPS, "by": pid, "idle": 0.0, "slide": tz, "wild": wild, "dir": dir}
+	e.state = 0
+	e.set_meta("last_toucher", pid)
+	e.linear_velocity = Vector3(0, 0, dir * (SLIDE_SPEED * (2.2 if wild else 1.0)))
+	sfx("tick", from, 0.8, 0.7)
+	_trim_mugs()
+
+
+func _mug_data(d: Dictionary) -> Dictionary:
+	var col: Color = d.col
+	var parts: Array
+	if d.get("teapot", false):
+		parts = [{"shape": "sphere", "radius": 0.13, "color": Color(0.95, 0.95, 0.98)},
+			{"shape": "cyl", "radius": 0.025, "height": 0.14, "offset": Vector3(0.13, 0.03, 0), "rot": Vector3(0, 0, -50), "color": Color(0.95, 0.95, 0.98), "nocol": true},
+			{"shape": "sphere", "radius": 0.04, "offset": Vector3(0, 0.13, 0), "color": col, "nocol": true}]
+	elif d.id == "hot":
+		parts = [{"shape": "cyl", "radius": 0.05, "height": 0.1, "color": Color(0.9, 0.9, 0.95, 0.7)},
+			{"shape": "cyl", "radius": 0.042, "height": 0.07, "offset": Vector3(0, -0.005, 0), "color": col, "nocol": true}]
+	elif d.id == "bubbly":
+		parts = [{"shape": "cyl", "radius": 0.045, "height": 0.26, "color": col},
+			{"shape": "cyl", "radius": 0.06, "height": 0.02, "offset": Vector3(0, -0.13, 0), "color": Color(0.9, 0.9, 0.95), "nocol": true}]
+	else:
+		parts = [{"shape": "cyl", "radius": 0.085, "height": 0.2, "color": col},
+			{"shape": "cyl", "radius": 0.09, "height": 0.05, "offset": Vector3(0, 0.11, 0), "color": Color(1, 1, 0.95) if d.get("foam", false) else col.lightened(0.3), "nocol": true},
+			{"size": Vector3(0.04, 0.12, 0.03), "offset": Vector3(0.11, 0.0, 0), "color": Color(0.85, 0.85, 0.9), "nocol": true}]
+	return {"toy": "drink", "name": str(d.name), "parts": parts, "mass": 0.6, "friction": 0.12, "bounce": 0.1,
+		"fragility": 0.0, "damp": 0.05, "adamp": 1.0, "status": ["FULL", "2 SIPS LEFT", "1 SIP LEFT", "empty"], "status_near": 6.0, "label_h": 0.3}
+
+
+func _spawn_card(pid: int, from: Vector3, dir: float, tz: float) -> void:
+	var e = casino.spawn_prop(from, {"toy": "scratch", "name": "SCRATCHER", "size": Vector3(0.22, 0.02, 0.32),
+		"color": Color(0.95, 0.85, 0.3), "mass": 0.2, "friction": 0.15, "fragility": 0.0, "damp": 0.1})
+	var syms: Array = []
+	if _rng.randf() < _win_chance():
+		var s: String = _pick_win()
+		syms = [s, s, s]
+	else:
+		while true:
+			syms = [SCRATCH_SYMS[_rng.randi() % 6], SCRATCH_SYMS[_rng.randi() % 6], SCRATCH_SYMS[_rng.randi() % 6]]
+			if not (syms[0] == syms[1] and syms[1] == syms[2]):
+				break
+	cards[e.eid] = {"syms": syms, "shown": 0, "by": pid, "idle": 0.0, "price": int(DRINKS[9].price)}
+	mugs[e.eid] = {"d": 9, "sips": 0, "b": 0.0, "by": pid, "idle": 0.0, "slide": tz, "wild": false, "dir": dir, "card": true}
+	e.linear_velocity = Vector3(0, 0, dir * SLIDE_SPEED)
+	bcast("_c_card", [e.eid, "? ? ?"])
+
+
+## Scratchers: P(any win) and which symbol, tuned to about a 90% return (casino_odds checks it).
+const SCRATCH_WEIGHTS := {"GNOME": 18.0, "PIE": 7.0, "FLAMINGO": 3.0, "HORSESHOE": 1.2, "BISCUIT": 0.45, "TOILET": 0.15}
+static func scratch_rtp() -> float:
+	var tot := 0.0
+	var ev := 0.0
+	for k in SCRATCH_WEIGHTS:
+		tot += SCRATCH_WEIGHTS[k]
+	for k in SCRATCH_WEIGHTS:
+		ev += SCRATCH_WEIGHTS[k] / tot * SCRATCH_PAY[k]
+	return ev   # expected pay per win
+
+
+func _win_chance() -> float:
+	return 0.90 / scratch_rtp()
+
+
+func _pick_win() -> String:
+	var tot := 0.0
+	for k in SCRATCH_WEIGHTS:
+		tot += SCRATCH_WEIGHTS[k]
+	var r := _rng.randf() * tot
+	for k in SCRATCH_WEIGHTS:
+		r -= SCRATCH_WEIGHTS[k]
+		if r <= 0.0:
+			return k
+	return "GNOME"
+
+
+## One scratcher's payout in chips (server; also the odds lab): plays a whole card.
+func scratch_sim() -> int:
+	if _rng.randf() < _win_chance():
+		return int(DRINKS[9].price) * int(SCRATCH_PAY[_pick_win()])
+	return 0
+
+
+func _trim_mugs() -> void:
+	var live := 0
+	for id in mugs.keys():
+		if casino.alive(id) == null:
+			mugs.erase(id)
+			cards.erase(id)
+		else:
+			live += 1
+	while live > MAX_MUGS:
+		var worst := -1
+		var wi := -1.0
+		for id in mugs:
+			var s: float = float(mugs[id].idle) + (100.0 if int(mugs[id].sips) == 0 else 0.0)
+			if s > wi and not held(casino.alive(id)):
+				wi = s
+				worst = id
+		if worst < 0:
+			break
+		_drop_mug(worst)
+		live -= 1
+
+
+func _drop_mug(id: int) -> void:
+	var e = casino.alive(id)
+	if e != null:
+		game.fx("poof", e.global_position, 0.3)
+		game.despawn(id)
+	mugs.erase(id)
+	cards.erase(id)
+
+
+# ------------------------------------------------------------------ the loop
+
+func tick(dt: float) -> void:
+	_now += dt
+	_serve_t -= dt
+	if _serve_t <= 0.0 and not _queue.is_empty():
+		_serve_t = SERVE_GAP
+		_serve()
+	for p in mode.players():
+		_tick_player(p, dt)
+	_tick_mugs(dt)
+	for d in [cut, jitters, floaty, foam, giggle, nohic, _shout_cd, _toast_cd]:
+		for k in d.keys():
+			d[k] -= dt
+			if d[k] <= 0.0:
+				d.erase(k)
+				if d == floaty:
+					var p = game.players_by_peer.get(k)
+					if p != null and is_instance_valid(p):
+						p.gravity_scale = 1.0
+	for k in fire.keys():
+		fire[k] -= dt
+		if fire[k] <= 0.0:
+			fire.erase(k)
+			_breathe_fire(k)
+	_sync(dt)
+
+
+func _tick_player(p, dt: float) -> void:
+	var pid: int = p.peer_id
+	var pr: int = pressed(pid)
+	var inside: bool = L.inside(p.global_position)
+	# Order / ring the bell / sip / scratch
+	if inside and (pr & 8) and p.vehicle == null and p.knocked <= 0.0:
+		var h = p.grab_target
+		if h != null and is_instance_valid(h) and mugs.has(h.eid):
+			if cards.has(h.eid):
+				_scratch(p, h)
+			else:
+				sip(p, h)
+		elif h == null:
+			var sp := spot_at(p.global_position)
+			if sp == 10:
+				buy_round(pid)
+			elif sp >= 0:
+				var why := order(pid, sp)
+				if why == "":
+					note(pid, "Earl's pouring your %s" % DRINKS[sp].name, false)
+	# Just shout
+	if inside and at_counter(p.global_position) and not _shout_cd.has(pid) and mode.voice_level(pid) > SHOUT:
+		_shout_cd[pid] = 4.0
+		var sp := spot_at(p.global_position)
+		order(pid, sp if sp >= 0 and sp < 10 else 0, true)
+	# Buzz
+	var b := buzz_of(pid)
+	if b > 0.0 or _sober.has(pid):
+		b -= DECAY * dt
+		var lst: Array = _sober.get(pid, [])
+		for s in lst:
+			b -= float(s[0]) * dt
+			s[1] = float(s[1]) - dt
+		lst = lst.filter(func(s): return float(s[1]) > 0.0)
+		if lst.is_empty():
+			_sober.erase(pid)
+		else:
+			_sober[pid] = lst
+		buzz[pid] = clampf(b, 0.0, 100.0)
+	if asleep.has(pid):
+		asleep[pid] -= dt
+		p.knocked = maxf(p.knocked, 0.3)
+		if asleep[pid] <= 0.0:
+			asleep.erase(pid)
+			buzz[pid] = WAKE_AT
+			cut[pid] = CUT_OFF
+			note(pid, "You wake up on the floor. Earl: \"You're done, pal.\"", false)
+	elif buzz_of(pid) >= float(LEVELS[4][1]):
+		_pass_out(p)
+	var lv := level_of(pid)
+	if lv != int(_lvl.get(pid, 0)):
+		if lv > int(_lvl.get(pid, 0)) and lv < 4:
+			note(pid, "You feel %s" % LEVELS[lv][0], false)
+		_lvl[pid] = lv
+	var want: Dictionary = MODS[lv].duplicate()
+	if jitters.has(pid):
+		want["turn"] = float(want.get("turn", 1.0)) * 1.25
+	if p.mods != want:
+		p.mods = want
+	# Hiccups
+	if (lv >= 1 or giggle.has(pid)) and not nohic.has(pid) and not asleep.has(pid):
+		_hic_t[pid] = float(_hic_t.get(pid, _rng.randf_range(6.0, 20.0))) - dt
+		if _hic_t[pid] <= 0.0:
+			_hic_t[pid] = _rng.randf_range(3.0, 8.0) if giggle.has(pid) else _rng.randf_range(6.0, 20.0)
+			hiccup(p)
+	# Drunk hands (pre-empted before the player's own step this tick: game ticks the mode first)
+	var empty: bool = p.grab_target == null and p.vehicle == null and p.knocked <= 0.0
+	if lv >= 2 and empty and (pr & 2) and _rng.randf() < GRAB_MISS:
+		p.grab_lock = true   # this press grabs the air
+		st.air_grabs += 1
+		game.fx("poof", p.global_position + p.facing * 0.7 + Vector3.UP * 0.4, 0.25)
+	if lv >= 3 and empty and (pr & 4) and p.slap_cd <= 0.0 and _rng.randf() < WHIFF:
+		p.slap_cd = 0.6   # the swing misses everything...
+		st.whiffs += 1
+		p.knock(1.2)      # ...and you spin round and fall over
+		p.angular_velocity = Vector3(0, 9.0, 0)
+		p.apply_central_impulse(Vector3.UP * 2.0 * p.mass)
+		sfx("oof", p.global_position, 1.0, 1.2)
+	# Wasted + sprinting: you might trip
+	if lv == 3 and (buttons(pid) & 16) and Vector2(p.linear_velocity.x, p.linear_velocity.z).length() > 3.0 and p.knocked <= 0.0 \
+			and _rng.randf() < TRIP_RATE * dt:
+		st.trips += 1
+		p.knock(1.2)
+		p.apply_central_impulse((p.facing * 2.0 + Vector3.UP * 1.5) * p.mass)
+		sfx("oof", p.global_position, 0.8, 1.0)
+
+
+func _pass_out(p) -> void:
+	var pid: int = p.peer_id
+	asleep[pid] = NAP
+	buzz[pid] = 100.0
+	st.passed_out += 1
+	_sober.erase(pid)
+	if p.grab_target != null:
+		p._release()
+	p.knock(NAP)
+	game.announce("%s passed out" % p.pname)
+	if casino.tables.has("craps") and casino.tables.craps.has_method("in_pit") and casino.tables.craps.in_pit(p.global_position):
+		casino.throw_out(p, "napping on the craps table")
+		st.bounced += 1
+
+
+## A sip from the mug in your hands.
+func sip(p, e) -> void:
+	var pid: int = p.peer_id
+	var mg: Dictionary = mugs[e.eid]
+	if int(mg.sips) <= 0:
+		note(pid, "It's empty. Throw it at someone.", false)
+		return
+	var d: Dictionary = DRINKS[int(mg.d)]
+	if float(d.get("buzz", 0)) != 0.0 and cut.has(pid):
+		note(pid, "Earl: \"You're done, pal.\"", false)
+		return
+	mg.sips = int(mg.sips) - 1
+	e.state = SIPS - int(mg.sips)
+	st.sips += 1
+	add_buzz(pid, float(mg.b))
+	if d.has("sober"):
+		var lst: Array = _sober.get(pid, [])
+		lst.append([float(d.sober) / float(d.over), float(d.over) / SIPS])
+		_sober[pid] = lst
+	if d.get("cure", false):
+		nohic[pid] = 90.0
+		giggle.erase(pid)
+		_hic_t.erase(pid)
+	if d.get("jitters", false):
+		jitters[pid] = 15.0
+	if d.get("float", false):
+		floaty[pid] = 15.0
+		p.gravity_scale = 0.45
+	if d.get("foam", false):
+		foam[pid] = 20.0
+	if d.get("giggle", false):
+		giggle[pid] = 40.0
+	if d.get("fire", false) and not fire.has(pid):
+		fire[pid] = 5.0
+	if d.id == "pickle":
+		note(pid, "Pickle juice. Disgusting. Hiccups: gone.", false)
+	sfx("gulp", p.global_position + Vector3.UP * 1.4, 0.9, _rng.randf_range(0.9, 1.15))
+	_toast(p)
+
+
+func _breathe_fire(pid: int) -> void:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return
+	var at: Vector3 = p.global_position + Vector3.UP * 1.3 + p.facing * 0.6
+	game.fx("fire", at, 0.6)
+	for q in mode.players():
+		if q != p and q.global_position.distance_to(at) < 1.6:
+			q.apply_central_impulse((p.facing * 4.0 + Vector3.UP * 1.5) * q.mass)
+
+
+func hiccup(p) -> void:
+	var pid: int = p.peer_id
+	hiccups[pid] = int(hiccups.get(pid, 0)) + 1
+	if p.vehicle == null and p.knocked <= 0.0:
+		p.apply_central_impulse(Vector3.UP * 2.2 * p.mass)
+	game.fx("hiccup", p.global_position + Vector3.UP * 1.9, 0.25)
+
+
+func _scratch(p, e) -> void:
+	var c: Dictionary = cards[e.eid]
+	if int(c.shown) >= 3:
+		note(p.peer_id, "Already scratched. Litter it.", false)
+		return
+	c.shown = int(c.shown) + 1
+	var syms: Array = c.syms
+	var txt := ""
+	for i in 3:
+		txt += (str(syms[i]) if i < int(c.shown) else "?") + ("  " if i < 2 else "")
+	sfx("puff", e.global_position, 0.6, 1.6)
+	if int(c.shown) == 3:
+		if syms[0] == syms[1] and syms[1] == syms[2]:
+			var win := int(c.price) * int(SCRATCH_PAY[syms[0]])
+			txt += "\nWIN %d!" % win
+			casino.add_chips(p.peer_id, win, true)
+			var r: Dictionary = casino.night_row(p.peer_id)
+			if not r.is_empty():
+				r.won = int(r.won) + win
+				r.best = maxi(int(r.best), win)
+			note(p.peer_id, "SCRATCHER: 3 %s! +%d chips" % [syms[0], win], true)
+			sfx("cash", e.global_position, 1.0, 1.0)
+			if int(SCRATCH_PAY[syms[0]]) >= 20:
+				callout("%s won %d on a scratcher!" % [p.pname, win])
+		else:
+			txt += "\nno luck"
+			var r: Dictionary = casino.night_row(p.peer_id)
+			if not r.is_empty():
+				r.lost = int(r.lost) + int(c.price)
+	bcast("_c_card", [e.eid, txt])
+
+
+## CHEERS: 3 or more people within 3 m sip within 2 s of each other. The house pays 10 chips each
+## (once a minute each).
+func _toast(p) -> void:
+	_sips = _sips.filter(func(s): return _now - float(s[1]) < TOAST_WINDOW)
+	_sips.append([p.peer_id, _now, p.global_position])
+	var group: Array = []
+	for s in _sips:
+		if (s[2] as Vector3).distance_to(p.global_position) < TOAST_R and not group.has(s[0]):
+			group.append(s[0])
+	if group.size() < 3:
+		return
+	st.toasts += 1
+	sfx("clink", p.global_position + Vector3.UP * 1.5, 1.2, 1.0)
+	game.fx("poof", p.global_position + Vector3.UP * 2.0, 0.8)
+	for pid in group:
+		if not _toast_cd.has(pid):
+			_toast_cd[pid] = 60.0
+			casino.add_chips(pid, TOAST_CHIPS, true)
+			note(pid, "CHEERS! +%d chips from the house" % TOAST_CHIPS, false)
+	_sips.clear()
+
+
+func _tick_mugs(dt: float) -> void:
+	for id in mugs.keys():
+		var e = casino.alive(id)
+		if e == null:
+			mugs.erase(id)
+			cards.erase(id)
+			continue
+		var mg: Dictionary = mugs[id]
+		if held(e):
+			mg.slide = null
+			mg.idle = 0.0
+			continue
+		mg.idle = float(mg.idle) + dt
+		if mg.slide != null:
+			var z: float = e.global_position.z - L.C.z
+			var past: bool = (z - float(mg.slide)) * float(mg.dir) > -0.25
+			if mg.wild:
+				if absf(z) > 30.0 or e.global_position.y < L.BAR_H - 0.3:
+					mg.slide = null
+					st.flew += 1
+			elif past:
+				e.linear_velocity *= 0.25
+				mg.slide = null
+			else:
+				e.linear_velocity.z = float(mg.dir) * SLIDE_SPEED   # keep sliding (the slick top barely slows it)
+		var limit := 8.0 if int(mg.sips) == 0 or (cards.has(id) and int(cards[id].shown) >= 3) else 40.0
+		if float(mg.idle) > limit or e.global_position.y < L.C.y - 5.0:
+			_drop_mug(id)
+
+
+# ------------------------------------------------------------------ slaps: haymakers + Uncle Rick
+
+func on_slap(a, b) -> void:
+	if not b.has_meta("is_player") or not L.inside(a.global_position):
+		return
+	var pid: int = a.peer_id
+	if level_of(pid) >= 3:
+		st.haymakers += 1
+		b.apply_central_impulse((a.facing * 6.0 + Vector3.UP * 2.5) * b.mass * HAYMAKER)
+		b.knock(1.2)
+		a.slap_cd = 0.9   # a haymaker takes a while to wind up again
+	var lst: Array = _knocks.get(pid, [])
+	lst = lst.filter(func(k): return _now - float(k[0]) < 20.0)
+	lst.append([_now, b.peer_id])
+	_knocks[pid] = lst
+	var who := {}
+	for k in lst:
+		who[k[1]] = true
+	if who.size() >= 3:
+		_knocks.erase(pid)
+		st.bounced += 1
+		casino.throw_out(a, "knocking everybody over")
+
+
+# ------------------------------------------------------------------ the next match (hiccups only)
+
+func teardown() -> void:
+	var ids: Array = []
+	for pid in buzz:
+		if level_of(pid) >= 3:
+			ids.append(pid)
+	for p in mode.players():
+		p.mods = {}
+		p.gravity_scale = 1.0
+	buzz.clear()
+	if not ids.is_empty() and game != null:
+		var h := Hangover.new()
+		h.name = "CasinoHangover"
+		h.game = game
+		h.ids = ids
+		game.add_child(h)
+
+
+## Lives on the game (not the lobby) for the first 20 s of the next match: those who were WASTED hiccup
+## (a sound, a tiny hop, a puff). No control effect, nothing else carries over.
+class Hangover extends Node:
+	var game
+	var ids: Array = []
+	var t := 0.0
+	var _next := {}
+	var count := {}
+	var _mode = null
+	func _physics_process(dt: float) -> void:
+		if game == null or game.mode == null or game.mode_id == "lobby" and t == 0.0 and _mode == null:
+			return
+		if _mode == null:
+			_mode = game.mode
+		if game.mode != _mode:
+			queue_free()
+			return
+		t += dt
+		for pid in ids:
+			var p = game.players_by_peer.get(pid)
+			if p == null or not is_instance_valid(p):
+				continue
+			_next[pid] = float(_next.get(pid, 1.0 + randf() * 2.0)) - dt
+			if _next[pid] <= 0.0:
+				_next[pid] = randf_range(3.0, 6.0)
+				count[pid] = int(count.get(pid, 0)) + 1
+				if p.vehicle == null and p.knocked <= 0.0:
+					p.apply_central_impulse(Vector3.UP * 2.0 * p.mass)
+				game.fx("hiccup", p.global_position + Vector3.UP * 1.9, 0.25)
+		if Net.lab == "drunk" and t > 20.5:
+			var me = game.players_by_peer.get(1)
+			var mods_clean: bool = me != null and me.get("mods") != null and (me.mods as Dictionary).is_empty()
+			var other := 0
+			for pid in game.players_by_peer:
+				if not ids.has(pid):
+					other += int(count.get(pid, 0))
+			var ok: bool = int(count.get(1, 0)) >= 2 and other == 0 and mods_clean and game.mode_id != "lobby" and not ids.has(902)
+			print("LAB drunk_hangover %s" % JSON.stringify({"ok": ok, "mode": game.mode_id, "host_hics": int(count.get(1, 0)), "others": other, "mods_clean": mods_clean, "ids": ids}))
+			game.get_tree().quit()
+		if t > 20.0 and Net.lab != "drunk":
+			queue_free()
+
+
+# ------------------------------------------------------------------ client state
+
+func my_state(p) -> Dictionary:
+	var pid: int = p.peer_id
+	var d := {"buzz": int(roundf(buzz_of(pid))), "lv": level_of(pid)}
+	if cut.has(pid):
+		d["cut"] = ceili(cut[pid])
+	return d
+
+
+func _sync(dt: float) -> void:
+	_sync_t += dt
+	if _sync_t < 0.2:
+		return
+	_sync_t = 0.0
+	var all := {}
+	for p in mode.players():
+		var pid: int = p.peer_id
+		var b := int(roundf(buzz_of(pid)))
+		var fl := (1 if asleep.has(pid) else 0) | (2 if level_of(pid) >= 1 or giggle.has(pid) else 0) | (4 if foam.has(pid) else 0)
+		if b > 0 or fl != 0:
+			all[pid] = [b, fl]
+	if all != _sent:
+		_sent = all
+		bcast("_c_buzz", [all])
+
+
+func on_join(pid: int) -> void:
+	to_peer(pid, "_c_buzz", [_sent])
+	for id in cards:
+		var c: Dictionary = cards[id]
+		var txt := ""
+		for i in 3:
+			txt += (str(c.syms[i]) if i < int(c.shown) else "?") + ("  " if i < 2 else "")
+		to_peer(pid, "_c_card", [id, txt])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_buzz(all: Dictionary) -> void:
+	shown = all
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_card(eid: int, txt: String) -> void:
+	if Net.dedicated:
+		return
+	var e = game.entities.get(eid)
+	if e == null or not is_instance_valid(e):
+		return
+	var l: Label3D = _card_l.get(eid)
+	if l == null or not is_instance_valid(l):
+		l = Build.label(e, "", Vector3(0, 0.25, 0), 26, Color(1, 0.95, 0.6))
+		l.pixel_size = 0.004
+		l.outline_size = 8
+		Build.fade_near(l, 8.0)
+		_card_l[eid] = l
+	l.text = txt
+
+
+## Client: what my own buzz is (0..100) as the server last sent it.
+func my_buzz() -> float:
+	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var s = shown.get(me)
+	return float(s[0]) if s != null else 0.0
+
+
+func my_flags() -> int:
+	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var s = shown.get(me)
+	return int(s[1]) if s != null else 0
+
+
+## Client: little marks over drunk heads (others see you stumble), snoring, foam moustaches.
+func _process(dt: float) -> void:
+	if Net.dedicated or game == null:
+		return
+	_snore_t -= dt
+	var snore := _snore_t <= 0.0
+	if snore:
+		_snore_t = 1.6
+	for pid in _tags.keys():
+		if not shown.has(pid) or not is_instance_valid(_tags[pid]):
+			if is_instance_valid(_tags[pid]):
+				_tags[pid].queue_free()
+			_tags.erase(pid)
+	for pid in shown:
+		var p = game.players_by_peer.get(int(pid))
+		if p == null or not is_instance_valid(p):
+			continue
+		var b := float(shown[pid][0])
+		var fl := int(shown[pid][1])
+		var lv := 4 if fl & 1 else level_for(b)
+		var tag: Label3D = _tags.get(pid)
+		if tag == null or not is_instance_valid(tag):
+			tag = Build.label(p, "", Vector3(0, 1.55, 0), 40, Color(1, 0.6, 0.7))
+			tag.pixel_size = 0.006
+			tag.outline_size = 8
+			_tags[pid] = tag
+		var txt: String = ["", "~", "~ ~", "@ @", "Z z z"][lv]
+		if fl & 4:
+			txt = ("foam  " + txt).strip_edges()
+		tag.text = txt
+		tag.modulate = [Color(1, 1, 1), Color(1, 0.7, 0.75), Color(1, 0.55, 0.6), Color(1, 0.4, 0.9), Color(0.7, 0.8, 1.0)][lv]
+		tag.position.y = 1.55 + 0.05 * sin(Time.get_ticks_msec() * 0.004 + int(pid))
+		if lv == 4 and snore:
+			AudioS.at("snore", p.global_position + Vector3.UP * 0.6, 0.8)
+
+
+func prompt(p) -> String:
+	var h = held_by(p)
+	if toy_of(h) == "drink":
+		return "{use} sip"
+	if toy_of(h) == "scratch":
+		return "{use} scratch a panel"
+	if h != null:
+		return ""
+	var sp := spot_at(p.global_position)
+	if sp == 10:
+		return "{use} ring the bell: a round of SUDS for everyone at the bar"
+	if sp >= 0:
+		var d: Dictionary = DRINKS[sp]
+		if int(casino.me.get("cut", 0)) > 0 and float(d.get("buzz", 0)) != 0.0:
+			return "Earl's cut you off (%d s). Water's free." % int(casino.me.cut)
+		return "{use} order %s (%s)   (or just shout)" % [d.name, "free" if d.price == 0 else "%d chips" % d.price]
+	return ""

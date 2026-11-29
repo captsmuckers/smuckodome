@@ -41,6 +41,17 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 | Team Line Tower Wars | tower defense (teams, ~15 min) | RED vs BLUE rows of backyards, shared flamingo lives, sends across the street, HOA chip-ins for team upgrades. |
 | Cart Derby | ram (free-for-all) | Carts and mowers on a garage roof. Wrecked players throw pies. |
 
+### SMUCKO'S, the basement casino
+- Down the cellar doors in the lobby: slots, pachinko, roulette (bet by standing on a giant mat), craps with dice you
+  throw, Grandma's blackjack, the Big Spin, a snail derby on the bar, a human peg drop, karaoke and a prize counter.
+- **Earl's bar**: drinks make your character drunk (wobbly walking, slurred voice for everyone, wobbly screen just for
+  you). Settings > Video > Screen effects (Full / Reduced / Off) turns the screen part down. It wears off, and it
+  never follows you into a match.
+- **Casino chips**, not Smuckbucks: 1,000 free a day (once you've finished a match), a pity stack if you go bust.
+  Chips buy drinks and casino-only wearables at the prize counter; the night's High Rollers get a small capped
+  Smuckbucks prize at 6 AM. You can never lose a Smuckbuck in the casino. Details: DESIGN.md (lobby) and
+  docs/designs/casino.md.
+
 ### Smuckbucks and the mirror shop
 - Every finished game pays everyone who played: +10 for playing, +30 for a win, +15 per award, +20 per shame award.
   New players start with $150. The coin count shows top-right in the lobby.
@@ -65,14 +76,23 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
   Car-style: gas/brake (W/S, RT/LT), steer (A/D, stick), Jump = boost, Slap (right click / RB) = ram,
   Use (E / X) = get in (driver, or crew if taken) / out. Crew: Grab (left click / RT) = paddle (in sync = faster),
   Slap = shove a crewmate overboard. Big hits throw people out.
-- **Grabbing** (`scripts/entities/player.gd`): grab reaches ~2 m toward where the camera points (a GRAB marker shows the
-  pick) and pulls the thing in. **Tap** grab = it stays in your hands; a green/red **ghost** shows where a second tap sets it
-  down (on the surface you look at, upright, stacked on what's there; Q / LT turns it 45 deg). **Hold** grab = hang on only
-  while held (people, ropes, swinging stuff); let go = drop. **Throw**: hold Slap to wind up (0.6 s to full), a dotted arc
-  and ring show the landing, let go to throw. Tap = short toss. Hold grab as something flies at you = **catch** it.
-  People: hold up to 5 s (they mash Jump to wriggle free). Bots/lab scripts that send no "r" stick keep the old
-  hold-to-carry and instant throws (`p.throw_at(pos)` throws a held thing onto a spot). Mode hooks: `allow_place`,
-  `place_plan(p, t)`, `on_placed(p, t)`, `on_catch(p, t)` (see `mode.gd`).
+- **Grabbing** (`scripts/entities/player.gd`): a dot marks the screen centre (`scripts/ui/crosshair.gd`); grab reaches
+  ~2 m (from your chest) toward it (a ring round the dot and a GRAB marker show the pick) and pulls the thing in.
+  **Tap** grab (under 0.35 s) = it stays in your hands; a green/red **ghost** shows where a second tap sets it down (on
+  the surface you look at, upright, stacked on what's there; Q / LT turns it 45 deg). Red (striped, an X on the dot)
+  never drops it: a tap bonks and says why ("Blocked", "Too heavy", "No room", "Too far"). **Hold** grab 0.4 s while it's
+  in your hands = drop it at your feet (a ring fills round the dot). Look up / down to lift / lower what you carry.
+  **Hold** grab = hang on only while held; people, ropes and things too heavy for you are always hold-to-hang-on.
+  **Throw**: hold Slap to wind up (0.6 s to full), a dotted arc and ring show the landing, let go to throw; grab during the
+  wind-up cancels it. Tap = short toss. Hold grab as something flies at you = **catch** it. People: held up to 3.5 s (they
+  mash Jump to wriggle free, then can't be grabbed for 2 s). All these numbers: the tuning block at the top of player.gd.
+  The client sends press counters and its own press timings, so lost or late packets can't turn a tap into a hold.
+  Bots/lab scripts that send no "r" stick keep the old hold-to-carry and instant throws (`p.throw_at(pos)` throws a held
+  thing onto a spot). Mode hooks: `allow_place`, `place_plan(p, t)`, `on_placed(p, t)`, `on_catch(p, t)`, `on_grab(p, t)`,
+  `on_release(p, t, thrown)`, `on_use_held(p, t)` (see `mode.gd`).
+- **Fake lag** (`--fake-lag=120,25,2`: round-trip ms, jitter ms, loss %; `scripts/fake_lag.gd`): on a joining client every
+  packet goes through a local relay that delays, reorders and drops it; on the host your own input is delayed by the
+  round trip. Try every hands change at 120,25,2.
 - **Duct tape** (`game.tape()`): hold something against something else, press Use (E / X); with a green ghost, Use sets it
   down there and tapes it to what it lands on ("place + tape"). Use again with nothing new to stick it to = rip the tape. Modes can make tape flex (`tape_flex_deg`) and snap when a one-end piece is overloaded (`tape_snap_load`).
 - **Tools** (`tool` prop data, `mode.on_tool()`): held props with their own Slap action, like the hose.
@@ -144,7 +164,11 @@ Line Tower Wars, Team LTW), the server plays them with it. Code: `scripts/specta
 carry_couch, slap, throw, drive, tape) run in the lab mode. Grab scenarios play like a real client (taps, wind-ups,
 camera aim): grab_tap (tap, carry, tap to place at the ghost), place_stack / place_wall (ghost on a crate / in front of a
 wall), throw_tap / throw_full (distance, landing vs the arc's ring), grab_pick (aim picks the right box of 5), catch,
-grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Mode scenarios run inside their mode: hose, hose_up (fires
+grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Grab overhaul phase A
+(`scripts/modes/lab_hands.gd`, human input through the fake-lag queue, each prints "pass"): grab_lag_0 / _60 / _120 (200
+taps kept at each lag preset), red_tap (100 taps on red, no drops), throw_lag (throw spread at 120 ms), carry_size,
+aim_origin (ghost under the dot), bug_teleport, bug_cocarry, bug_fence, bug_sprint, bug_lob, bug_windup, bug_grip,
+bug_player; shot_cand / shot_red / shot_drop set up crosshair screenshots. Mode scenarios run inside their mode: hose, hose_up (fires
 put out), molotov (a throw over the fence lights a window, a dummy hoses it out), fire_wall (nobody crosses the fence), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),
 tug (rope stability), siege / siege_solo / siege_aim / siege_ride / siege_load / siege_fort / siege_hut / siege_toilet / siege_robot (gunner, loading, huts, shop), siege_1v1 / siege_3v3 (scripted matches). Run it after touching player/vehicle/tape code. `./lab.sh tub_crew` runs one.
 

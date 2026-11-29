@@ -34,8 +34,13 @@ var scores := {}     # peer -> points (competitive modes)
 var lives := {}      # peer -> lives left (elimination modes)
 var allow_tape := false
 ## Carried things can be set down exactly with the ghost (tap grab). Optional hooks:
-##   place_plan(p, t) -> null (use the ghost) or {} (no placing) or {"xf", "box", "ok"} (your own spot)
+##   place_plan(p, t) -> null (use the ghost) or {} (no placing) or {"xf", "box", "ok", "why"} (your own spot;
+##                     "why" = the word shown on red, e.g. "Blocked")
 ##   on_placed(p, t)  after someone sets a thing down;  on_catch(p, t) after someone catches a flying thing
+##   on_grab(p, t)    right after p takes hold of t;  on_release(p, t, thrown) right after p lets go of t
+##                    (thrown = it was a throw). No need to diff grab_target every tick.
+##   on_use_held(p, t) -> bool  Use while holding; called whenever the mode has it (allow_tape or not).
+##                    true = handled; false = free "place + tape" (only with allow_tape)
 var allow_place := true
 var tape_flex_deg := 0.0     # >0: tape bends this much
 var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...

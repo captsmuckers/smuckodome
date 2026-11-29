@@ -1,6 +1,7 @@
 extends Node3D
 ## What your hands are about to do, drawn on your own screen only (player.gd `_c_hand`):
-## - a see-through GHOST where a tap of grab sets the carried thing down (green = fits, red = no room),
+## - a see-through GHOST where a tap of grab sets the carried thing down (green = fits; red = it won't,
+##   striped so it reads without colour, and a tap then only bonks: player.gd `_tap_place`),
 ## - a dotted ARC and a ring where a throw lands while you wind it up.
 
 const DOTS := 18
@@ -16,12 +17,20 @@ var _arc := []          # [p0, v0, land, charge]
 var _ghost_xf := Transform3D()
 var _has_ghost := false
 var _t := 0.0
+var _red_mat: StandardMaterial3D   # the red ghost: diagonal stripes (colour-blind friendly)
+var _flash := 0.0                  # a bonk on red: the ghost pulses for a moment
 
 
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D()
 	_ghost_mat = _mat(Color(0.35, 1.0, 0.45, 0.35))
+	_red_mat = _mat(Color(1.0, 0.3, 0.25, 0.5))
+	_red_mat.albedo_texture = _stripes()
+	_red_mat.uv1_triplanar = true
+	_red_mat.uv1_world_triplanar = true
+	_red_mat.uv1_scale = Vector3.ONE * 2.5
+	_red_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ghost = MeshInstance3D.new()
 	_ghost.mesh = BoxMesh.new()
 	_ghost.material_override = _ghost_mat
@@ -60,6 +69,23 @@ func _ready() -> void:
 	show_hand({})
 
 
+## Diagonal stripes: solid bands and see-through gaps.
+static func _stripes() -> ImageTexture:
+	var n := 32
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var on := ((x + y) % 16) < 7
+			img.set_pixel(x, y, Color(1, 1, 1, 1.0 if on else 0.25))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## A tap on red: bonk (the sound comes from player.gd `_c_feedback`).
+func flash() -> void:
+	_flash = 0.25
+
+
 static func _mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -78,7 +104,11 @@ func show_hand(h: Dictionary) -> void:
 		var xf: Transform3D = g[0]
 		var box: AABB = g[1]
 		var ok: bool = g[2]
-		_ghost_mat.albedo_color = Color(0.35, 1.0, 0.45, 0.33) if ok else Color(1.0, 0.3, 0.25, 0.3)
+		_ghost_mat.albedo_color = Color(0.35, 1.0, 0.45, 0.33)
+		var mt := _ghost_mat if ok else _red_mat
+		if _ghost.material_override != mt:
+			_ghost.material_override = mt
+			_foot.material_override = mt
 		(_ghost.mesh as BoxMesh).size = box.size
 		_ghost_xf = xf * Transform3D(Basis(), box.get_center())
 		_foot.global_transform = Transform3D(xf.basis * Basis.from_scale(Vector3(box.size.x + 0.12, 1, box.size.z + 0.12)),
@@ -97,8 +127,14 @@ func _process(dt: float) -> void:
 		var cur := _ghost.global_transform
 		if cur.origin.distance_to(_ghost_xf.origin) > 2.0:
 			cur = _ghost_xf
-		_ghost.global_transform = Transform3D(cur.basis.slerp(_ghost_xf.basis, a), cur.origin.lerp(_ghost_xf.origin, a))
+		_ghost.global_transform = Transform3D(cur.basis.orthonormalized().slerp(_ghost_xf.basis.orthonormalized(), a), cur.origin.lerp(_ghost_xf.origin, a))
 		_ghost_mat.albedo_color.a = 0.28 + sin(_t * 6.0) * 0.07
+		_red_mat.albedo_color.a = 0.5 + sin(_t * 6.0) * 0.08
+		if _flash > 0.0:
+			_flash = maxf(0.0, _flash - dt)
+			_red_mat.albedo_color.a = 0.85
+			var k := 1.0 + _flash * 0.4
+			_ghost.global_transform = Transform3D(_ghost.global_transform.basis.orthonormalized().scaled(Vector3.ONE * k), _ghost.global_transform.origin)
 	if _arc.is_empty():
 		return
 	var p0: Vector3 = _arc[0]

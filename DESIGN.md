@@ -391,6 +391,37 @@ signpost stay in the middle (`scripts/lobby/yard.gd` has the map and every posit
 - Labs (`./lab.sh yard_*`): kart, balloon, rpg, paint, hoop, bowl, cornhole, cans, cleanup. `--lab=yard_show` (not in
   lab.sh, never quits) floats the host on 3 balloons for screenshots.
 
+#### SMUCKO'S, the basement casino (docs/designs/casino.md; `scripts/lobby/casino.gd` + `scripts/lobby/casino/`)
+Cellar doors with a neon marquee in the yard (9.6, -18): {use} takes you down to a room built far away at
+(0, 0, -160) (its own voice room, moody lighting on your camera only, open-top diorama box); the door on the stairs
+landing brings you back up. **Casino chips** are a second balance in the server wallet (signed with the backup):
+a daily top-up to 1,000 (06:00 server day, only for profiles that have finished a match), a 100-chip pity stack
+every 10 min, a capped nightly High Rollers payout of Smuckbucks (40/25/15, DOWN BAD 20, THE HOUSE THANKS YOU 15,
+needs 2 players). Chips can't be given. The CASHIER window (north wall, between the prize cage and the
+stage; `casino/cashier.gd`, owner's call 2026-11-28) buys chips with Smuckbucks (10:1, 500 a day) and cashes chips
+above the free 1,000 back out (20:1, 100 a day): step up with {use}, {grab} picks an amount, {slap} twice confirms.
+Every bet goes through `casino.try_bet()` (window, range, legal kind, chip step, balance, table
+limit, 8/s) into the table's escrow; a match load refunds every open bet.
+
+| Where | What | Code |
+|---|---|---|
+| East wall | **EARL'S bar**: an order spot per drink along the counter ({use}, or shout), mugs slide down the slick counter, {use} sips; the bell buys a round; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
+| West wall | **Slots** x8 (step onto the mat, {use} spins and the camera frames the machine; {use}/{slap} lever spins again, {grab} bet, {jump} or walk to leave; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (sit, hold {grab} fire, {choose} power, {slap} nudge/TILT your own cabinet, FEVER; slapping someone else's does nothing). | `slots.gd`, `pachinko.gd` |
+| Middle | **Roulette**: 19 pockets, a walk-on 10 x 4 m mat ({use} drops a chip where you stand; a chip stays where it was dropped: nobody can kick, move or take anyone's chips). | `roulette.gd` |
+| South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), PASS/DON'T PASS pads. **Grandma's blackjack** (5 chairs, games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
+| East / NE | **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each pad 96%; 5 bet pads, {use} on the SPIN spot: a 4-5 s spin at a random speed), **Snail Derby** on the bar top (coasters, slap the bar to rig it), the **Human Peg Drop** (pay 50, you are the ball: real physics). | `wheel.gd`, `derby.gd`, `pegdrop.gd` |
+| North | **Prize counter** (5 chip-only wearables in cosmetics.gd), **karaoke stage** (whole-room voice range, echo, tomatoes), the High Rollers board, three ambient Regulars. | `cage.gd`, `stage.gd` |
+
+- **Networking** (per the network review): the server decides every outcome with its own RNG and sends one event per
+  play; clients animate reels, the roulette ball, pachinko balls, the Big Spin and the snails to land on it. Table
+  state goes on change plus a 3 s refresh. Seats freeze your own body (no seat entities). Synced casino entities:
+  the 2 dice, at most 4 bar props (mugs/scratchers) and 3 stage pies; everything carries a `zone` meta.
+- **Visuals** are simple-shape placeholders, each machine's look built in one place (`Layout.MODELS` + `visual()`),
+  so a bought model can replace it without touching the logic.
+- Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
+  `casino_spectacle`, `casino_load`. `--lab=casino_show --buzz=N --at=x,z --face=x,z` (not in lab.sh) for
+  screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet.
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 

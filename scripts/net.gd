@@ -37,6 +37,10 @@ var start_mode := "lobby"
 var short_rounds := false  # debug: rounds last 15 s
 var debug := false  # periodic status lines
 var lab := ""  # control-lab scenario name
+const FakeLag = preload("res://scripts/fake_lag.gd")
+var fake_lag = null   # debug --fake-lag=<ms>,<jitter_ms>,<loss_pct> (scripts/fake_lag.gd); null = off
+var _lag_proxy = null
+var _lag_log_t := 0.0
 # Rooms (a game server started by the room manager)
 var room_name := ""
 var room_pass := ""
@@ -88,6 +92,17 @@ func join(address: String, port: int) -> Error:
 	if ip == "":
 		return ERR_CANT_RESOLVE
 	var peer := ENetMultiplayerPeer.new()
+	if fake_lag != null:
+		# Fake lag: talk to the server through a local relay that delays and drops packets.
+		_stop_lag_proxy()
+		_lag_proxy = FakeLag.Proxy.new(fake_lag)
+		var lp: int = _lag_proxy.start(ip, port)
+		if lp > 0:
+			log_line("Fake lag on: %s" % fake_lag.label())
+			ip = "127.0.0.1"
+			port = lp
+		else:
+			_lag_proxy = null
 	var err := peer.create_client(ip, port)
 	if err != OK:
 		return err
@@ -95,7 +110,26 @@ func join(address: String, port: int) -> Error:
 	return OK
 
 
+func _stop_lag_proxy() -> void:
+	if _lag_proxy != null:
+		_lag_proxy.stop()
+		_lag_proxy = null
+
+
+func _exit_tree() -> void:
+	_stop_lag_proxy()
+
+
 func _process(dt: float) -> void:
+	if _lag_proxy != null:
+		_lag_log_t += dt
+		if _lag_log_t > 5.0:
+			_lag_log_t = 0.0
+			var ep = multiplayer.multiplayer_peer
+			if ep is ENetMultiplayerPeer and ep.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+				var sp: ENetPacketPeer = ep.get_peer(1)
+				if sp != null:
+					log_line("Fake lag: ENet round trip %d ms (%s)" % [int(sp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)), fake_lag.label()])
 	if not dedicated:
 		return
 	if idle_exit > 0.0:
@@ -135,6 +169,7 @@ func close() -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_stop_lag_proxy()
 	players.clear()
 	spectators.clear()
 	dedicated = false
@@ -513,7 +548,7 @@ func _pay_round(awarded: Array) -> void:
 
 func _send_wallet(pid: int, earned: int, msg: String) -> void:
 	var w: Dictionary = _wallets[pid].w
-	var mine := {"coins": int(w.coins), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate(),
+	var mine := {"coins": int(w.coins), "chips": int(w.get("chips", 0)), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate(),
 		"backup": Wallet.signed_copy(_wallets[pid].key, w)}
 	if pid == 1 and multiplayer.is_server() and not dedicated:
 		_c_wallet(mine, earned, msg)
