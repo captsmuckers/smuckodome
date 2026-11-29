@@ -204,6 +204,36 @@ The server simulates all physics; clients only send inputs and draw what the ser
   `--voice-test-tone` makes a client talk a 440 Hz tone, `--voice-mode=team|both` picks the voice mode).
   Screenshots: `--chat-demo`, `--voice-settings-demo`.
 
+### Bug reports and UNSTUCK
+`scripts/bugs.gd` lives under the Game node on every peer, like chat and voice.
+- **Report a bug**: Esc > Report a bug, or F8 (`scripts/ui/bug_report.gd`). It has a category dropdown (where you
+  are first, then Lobby, Casino and each table, every game, then Controls, Physics, Voice, UI, Lag and Other) and a
+  details box (2000 characters). The "Attached info" section is collapsed and shows exactly what gets sent: version,
+  mode, position, held / knocked / vehicle flags, casino seat, camera pitch and override, ping, window size, OS, and
+  your last 30 log lines and errors (`scripts/bug_log.gd`, a Godot `Logger`).
+- **Server side**: a reliable RPC with one Dictionary, which the server validates by hand. It allows 24 KB at most,
+  checks the types and that the category is in the list, strips control and bidi characters, and takes one report
+  per 30 s per player (30 per connection at most). The server adds its own view (your position, velocity, on-floor,
+  holds, the mode's `debug_summary(p)`, round and phase) and its last 30 log lines, then appends **one JSON line** to
+  `user://bug_reports.jsonl`.
+- **Lobbies under the room manager** send the line to the manager over loopback UDP (`{"op":"bug"}`, acked with the
+  number). The manager writes it to `user://bug_reports.jsonl` and, on the server app, to `bug_reports.jsonl` next to
+  `server.log`. The app's **Bug reports** tab lists the reports, shows the full one on click, and has Mark read and
+  Open file. If the manager doesn't answer within 4 s, the lobby writes the line itself.
+- The client shows "Thanks! Report #N sent" and keeps its own copy in `user://my_bug_reports.jsonl`. Nothing goes
+  to any outside service.
+- **Unstuck** (Esc > Unstuck): the server checks `mode.unstuck_allowed(p)` ("" or a reason that is shown to the
+  player) and a 20 s cooldown. It then drops what you hold, frees you from anyone holding you, clears your knock-out
+  and calls `mode.unstuck(p, mode.unstuck_point(p))`.
+  - The default spot is your spawn spot (round games: `round_spawn`), moved onto solid floor with room for a body
+    (`safe_spot`).
+  - Modes override it: your own yard or patio, the casino stairs, the kart's last checkpoint, the bleachers behind
+    the Fuse Box glass.
+  - Your camera override is cleared, and a "Stuck (auto)" report is filed with the situation from before the
+    teleport. A toast then offers to add a note (F8 within 60 s).
+- Tests: `./lab.sh bugreport_send bugreport_forward unstuck_lobby unstuck_casino unstuck_tltw unstuck_fuse_box unstuck_siege
+  unstuck_lunch unstuck_kart unstuck_patio unstuck_all`. Screenshots: `--open-bug-report`, `--open-pause`.
+
 ### The always-on server (room manager)
 One machine runs the **room manager** (`--directory`). Friends type its address into the menu, see the lobbies,
 join one or create their own (optionally with a password). Each lobby is a separate headless game-server

@@ -343,3 +343,18 @@ func _drive_bots(dt: float) -> void:
 		print("LAB smoke FAIL: the match never ended (%.0f s)" % _bot_t)
 		_bots.clear()
 		game.get_tree().quit()
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd, scripts/bugs.gd)
+## Round games: back to where you start the round (round_spawn), on solid floor.
+func unstuck_point(p) -> Vector3:
+	var idx := maxi(0, Net.players.keys().find(p.peer_id))
+	var cands: Array = []
+	for i in 8:
+		cands.append(round_spawn(p.peer_id, (idx + i) % 12))
+	return safe_spot(p, cands)
+
+
+func debug_summary(p) -> String:
+	return "round %d/%d, phase %s, %.1f s left, round points %s, it %s" % [round_n, ROUNDS, phase, round_left,
+		str(round_points.get(p.peer_id, 0)), str(is_it(p.peer_id))]

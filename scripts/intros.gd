@@ -128,9 +128,9 @@ const CARDS := {
 	"lunch": {
 		"goal": "Red vs Blue, 15-20 min: break into their clubhouse, steal their LUNCH BOX and carry it to your PICNIC BLANKET.",
 		"how": [
-			"First 40 s: walk to your TOY STORE (behind your clubhouse) and press {use} on a toy box pad. It becomes your factory.",
+			"First 40 s: walk to your TOY STORE (behind your clubhouse) and press {use} on a toy box pad. It becomes your factory. Another pad later = switch (keeps your tier).",
 			"Your factory sends toys down the MAIN ROAD and the BACK ALLEY. {use} on its UPGRADE pad = better toys (teammates can chip in).",
-			"Allowance every 10 s: 60% your wallet, 40% the team pot. SEND pad = toys now + more allowance forever. Towers and walls use the pot.",
+			"Allowance every 10 s: 70% your wallet, 30% the team pot. SEND pad = toys now + more allowance forever. The pot buys towers, walls, armor, vitamins, mercs, or SPLIT THE POT.",
 			"{slap} toys and kids for batteries (walk over them). Bots fill empty slots; they're weaker, and worth more.",
 			"Toys break walls; only a kid can grab the lunch ({grab}). It's heavy, and a slap drops it. Carry fallen walls back to the gap: they snap in.",
 		],
@@ -146,7 +146,7 @@ const CARDS := {
 			"Team up: build and upgrade in a teammate's yard, send from their patio to gang up on one yard, and chip in at the HOA BOARD in the street.",
 			"{slap} pests in your team's yards for small damage and the bounty. Bots run every empty yard.",
 		],
-		"tip": "Drones fly straight over your maze: only hoses and sprinklers reach them. At 14:00 the BLOCK PARTY starts.",
+		"tip": "Command card (bottom right): keys 1-9 build, upgrade, sell, send and chip in (controller: D-pad, then {use}). Drones fly over your maze: only hoses and sprinklers reach them.",
 		"team": "Teams",
 	},
 	"ltw": {
@@ -158,7 +158,7 @@ const CARDS := {
 			"{use} on a gadget to upgrade or sell it. Only BALL LAUNCHERS hit drones. Grills roast raccoons, sprinklers short out mowers.",
 			"Every pest that gets in costs lives (the ice cream truck costs 5). Pests get tougher with time; RUSH HOUR at 13:00 sends extras at everyone.",
 		],
-		"tip": "Send early: income wins long games. But a yard with no maze loses lives fast. Your panel (top right) shows what's coming.",
+		"tip": "Command card (bottom right): keys 1-9 build on your tile, upgrade, sell and send (controller: D-pad, then {use}). Send early: income wins long games.",
 		"team": "Free-for-all",
 	},
 	"kart": {

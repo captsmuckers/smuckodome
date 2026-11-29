@@ -1624,3 +1624,17 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Behind the glass on your bleacher spot. Not mid-turn (your panel is waiting) or in a zap flight.
+func unstuck_point(p) -> Vector3:
+	return safe_spot(p, [_bleacher_for(p.peer_id), bleacher_spot(0)])
+
+
+func unstuck_allowed(p) -> String:
+	if phase == "play" and _turn_panel(p.peer_id) >= 0:
+		return "It's your turn: pick a switch first!"
+	if hold.has(p.peer_id):
+		return "Zap! Wait until you land."
+	return ""

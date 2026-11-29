@@ -1254,3 +1254,34 @@ func _lab_abilities(dt: float) -> void:
 				lab_report()
 				return
 	game.inputs[1] = inp
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## On the roof's safe middle (never the crumbling rings), with your cart. Benched: the balcony.
+func unstuck_point(p) -> Vector3:
+	if p.eliminated:
+		return BALCONY + Vector3(randf_range(-4, 4), 0.8, 0)
+	return _safe_spot(true) + Vector3.UP * 1.0
+
+
+func unstuck_allowed(p) -> String:
+	if not _begun or _between > 0.0 or _match_over:
+		return "Wait for the round to start."
+	var hit: Array = last_hit.get(p.peer_id, [0, -100.0])
+	if not p.eliminated and _clock - float(hit[1]) < 3.0:
+		return "You just got rammed: no escaping a knock-off!"
+	return ""
+
+
+func unstuck(p, at: Vector3) -> void:
+	var v = p.vehicle
+	respawn(p, at)
+	if p.eliminated:
+		return
+	var pos := at - Vector3.UP * 0.2
+	if v != null and is_instance_valid(v) and v.driver == null:
+		reset_prop(v, pos)
+		v.global_transform = Transform3D(Basis(Vector3.UP, _face_center(pos)), pos)
+		v.enter(p)
+	else:
+		give_vehicle(p, "cart", pos, _face_center(pos))
