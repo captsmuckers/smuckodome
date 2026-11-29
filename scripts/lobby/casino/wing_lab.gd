@@ -433,12 +433,47 @@ static func _cross() -> Array:
 			lab.m["away_chips"] = [_chips(lab), int(s.c0) - 20 + 21]   # x1.0555 -> 1.05: 21
 			return true, 0.2],
 		_away_cam_step(),
-		] + _others_steps("cross", "play") + [
+		] + _others_steps("cross", "play") + _room_steps() + [
 		_report_step(func(m) -> bool:
-			return m.round_presses == ["", "", "", "", "disabled", "", "", "", ""] and _near(m.mult, 1.4112) and m.held == 25 \
+			return m.room_ok and m.round_presses == ["", "", "", "", "disabled", "", "", "", ""] and _near(m.mult, 1.4112) and m.held == 25 \
 				and m.round_chips[0] == m.round_chips[1] \
 				and m.bust_presses == ["", "", ""] and m.bust_chips[0] == m.bust_chips[1] and m.made_presses.count("") == 9 \
 				and m.made_chips[0] == m.made_chips[1] and m.away_chips[0] == m.away_chips[1] and m.others_dummy == "" and m.others_refused == "disabled")]
+
+
+## The Rec Room itself (in casino_cross): the casino's zone covers it and the archway, UNSTUCK from it puts you
+## at the foot of the casino stairs, and a player flung hard in 8 directions from its middle (32 m/s out, 15 up,
+## knocked flat, like the wall audit) stays inside the closed rooms.
+static func _room_steps() -> Array:
+	var out: Array = [["room_zone", func(lab) -> bool:
+		var ins: Array = []
+		for v in [Vector3(8.8, 1.0, 20.0), Vector3(7.2, 1.0, 12.2), Vector3(3.2, 1.0, 27.8), Vector3(14.6, 1.0, 13.0)]:
+			ins.append(L.inside(L.at(v)))
+		lab.m["room_inside"] = ins
+		lab.m["room_outside"] = [L.inside(L.at(Vector3(0.0, 1.0, 20.0))), L.inside(L.at(Vector3(8.8, 1.0, 30.0)))]
+		lab.mode.respawn(lab.me, L.at(Vector3(12.0, 1.0, 25.5)))
+		var u: Vector3 = lab.mode.unstuck_point(lab.me)
+		lab.m["room_unstuck"] = snappedf(Vector2(u.x, u.z).distance_to(Vector2(L.at(L.ARRIVE).x, L.at(L.ARRIVE).z)), 0.01)
+		lab.m["room_flings"] = []
+		return true]]
+	for k in 8:
+		out.append(["fling%d" % k, func(lab) -> bool:
+			var a := TAU * k / 8.0
+			lab.mode.respawn(lab.me, L.at(Vector3(8.8, 1.3, 20.0)))
+			lab.me.knock(3.0)
+			lab.me.linear_velocity = Vector3(sin(a), 0, cos(a)) * 32.0 + Vector3.UP * 15.0
+			lab.me.last_v = lab.me.linear_velocity
+			return true, 2.6])
+		out.append(["landed%d" % k, func(lab) -> bool:
+			var pos: Vector3 = lab.me.global_position
+			(lab.m.room_flings as Array).append(L.inside(pos) and pos.y > L.C.y - 1.0)
+			return true])
+	out.append(["room", func(lab) -> bool:
+		lab.mode.respawn(lab.me, L.at(Vector3(8.8, 1.0, 18.5)))
+		lab.m["room_ok"] = lab.m.room_inside == [true, true, true, true] and lab.m.room_outside == [false, false] \
+			and float(lab.m.room_unstuck) < 2.5 and (lab.m.room_flings as Array).count(true) == 8
+		return true, 0.3])
+	return out
 
 
 # ------------------------------------------------------------------ BALLOON POP

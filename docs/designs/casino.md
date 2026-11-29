@@ -376,6 +376,12 @@ hover label of the aimed button).
 - **The maths, once for the step games** (HI-LO, the climb, the street): every step is a fair bet and the house
   takes 5% once, so the multiplier after k steps is 0.95 / (the chance of getting there): **every way of
   playing returns 95%**, less the rounding down to whole chips. Measured over 200k simulated rounds in each lab.
+- **Labs:** `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (`casino/wing_lab.gd`): the
+  RTP, a full round played only with buttons that pays exactly, a bust, walking off mid-round (cashes out, gives
+  the camera back), someone else's machine is hands off. `casino_cross` also checks the room: the casino zone
+  covers it and the archway, UNSTUCK from it goes to the foot of the stairs, and a player flung hard 8 ways from
+  its middle stays inside. `casino_buttons` (each machine's vantage picks its buttons), `casino_pay` (a winning
+  round at each, server chips + HUD + wallet copy + file) and `casino_layout` (the walk-up zones) cover them too.
 
 ### 3.12 HI-LO (west wall)
 - A red card cabinet with one big playing card (`scripts/cards.gd`) in a green window, the last cards along the
