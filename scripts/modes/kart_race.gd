@@ -1377,34 +1377,32 @@ func _c_me(d: Dictionary) -> void:
 func drive_prompt_for(_p) -> String:
 	if _me.is_empty():
 		return ""
-	var head := "%s of %d   Lap %d/%d" % [_ord(int(_me.pos)), int(_me.n), int(_me.lap), int(_me.get("laps", LAPS))]
+	var head := "%s/%d    LAP %d/%d" % [_ord(int(_me.pos)), int(_me.n), int(_me.lap), int(_me.get("laps", LAPS))]
 	if int(_me.lap) == int(_me.get("laps", LAPS)) and int(_me.get("laps", LAPS)) > 1 and _me.state == "race":
-		head += "  FINAL LAP"
+		head = "%s/%d    FINAL LAP" % [_ord(int(_me.pos)), int(_me.n)]
 	if _me.fin:
-		return "%s   FINISHED! Victory lap: enjoy the neighbourhood" % _ord(int(_me.pos))
+		return "%s    FINISHED" % _ord(int(_me.pos))
 	if _me.state == "grid":
-		return head + "   {drive}: floor it on GO   Hold [{sprint}] + turn to drift"
+		return "{drive}    {sprint} drift"
 	var parts: Array = [head]
 	var it: String = _me.item
 	if _me.get("roll", false):
-		parts.append("Rummaging through the yard sale...")
+		parts.append("rolling...")
 	elif it != "":
-		parts.append("[{slap}] %s (%s)" % [ITEM_NAMES.get(it, it), ITEM_HOW.get(it, "")])
-	else:
-		parts.append("No item: hit a YARD SALE box")
+		parts.append("{slap} %s" % ITEM_NAMES.get(it, it))
 	if _me.get("shield", false):
 		parts.append("FLOATIE ON")
 	var dl: int = _me.drift
 	if dl >= 0:
-		parts.append(["DRIFT: keep turning...", "DRIFT: blue sparks!", "DRIFT: ORANGE!", "DRIFT: PINK! let go!"][dl])
+		parts.append(["DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PINK!"][dl])
 	elif _me.spin:
 		parts.append("WHOA")
 	elif _me.get("slick", false):
-		parts.append("LEMONADE! no grip")
+		parts.append("NO GRIP")
 	elif _me.get("fined", false):
-		parts.append("FINED by the HOA: slow")
+		parts.append("FINED: slow")
 	else:
-		parts.append("Drift: hold [{sprint}] or [{jump}] + turn")
+		parts.append("{sprint} drift")
 	return "    ".join(PackedStringArray(parts))
 
 

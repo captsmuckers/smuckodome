@@ -39,7 +39,7 @@ var _me := {}
 
 
 func build() -> void:
-	key_hint("Tap {grab} to keep a beanbag. Hold {slap} to throw further, follow the arc", Vector3(-23.5, 1.4, Yard.THROW_LINE_Z + 1.2), 12.0)
+	key_hint("{grab} tap: keep  ·  hold {slap}: throw", Vector3(-23.5, 1.4, Yard.THROW_LINE_Z + 1.2), 12.0)
 
 
 func server_start() -> void:
@@ -231,5 +231,5 @@ func prompt(p) -> String:
 		return ""
 	var pos: Vector3 = p.global_position
 	if pos.x < -23.5:
-		return "Cornhole %d/%d: in the hole +3, on the board +1" % [int(_me.get("pts", 0)), WIN_PTS]
-	return "Knock all the cans off the plank"
+		return "CORNHOLE %d/%d" % [int(_me.get("pts", 0)), WIN_PTS]
+	return ""

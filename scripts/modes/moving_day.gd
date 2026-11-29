@@ -474,10 +474,10 @@ func prompt_for(p) -> String:
 		return ""
 	if tr.global_position.x > TRUCK_X + 2.5:
 		if not (int(p.net_flags) & 1) and _in_truck(tr, p.global_position):
-			return "Hold {grab} on furniture so it doesn't fly out!"
+			return "{grab} hold furniture"
 		return ""
 	if not (int(tr.net_flags) & 1) and p.global_position.distance_to(tr.global_position) < 2.6:   # where {use} seats you
-		return "Done loading? {use} take the driver's seat, then hold gas to LEAVE EARLY"
+		return "{use} drive (leave early)"
 	return ""
 
 
@@ -556,8 +556,6 @@ func hud() -> Dictionary:
 		elif _leave_hold[t] > 0.0:
 			tag = "  LEAVING..."
 		lines.append("%s truck: $%d%s" % [TEAM_NAMES[t], cargo_value[t], tag])
-	if phase == "load" and not (left[0] or left[1]):
-		lines.append("Leave early: driver's seat + hold gas (first there: +$%d)" % FIRST_BONUS)
 	return {"title": title, "timer": phase_t, "lines": lines}
 
 

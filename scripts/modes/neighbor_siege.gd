@@ -1593,50 +1593,50 @@ func prompt_for(p) -> String:
 	if held != null and is_instance_valid(held) and held.get("data") is Dictionary:
 		var d: Dictionary = held.data
 		if d.get("shield", false):
-			return "Shield up: incoming junk bounces off you, splashes can't knock you"
+			return "SHIELD UP"
 		if _near2(pos, _rest_bucket(my_t, _cl_yaw(my_t)), 2.6):
-			return "{use} Load it into the bucket"
+			return "{use} load"
 		if d.get("fort", false):
 			if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), SNAP_R):
-				return "{use} Snap it onto your tower's hut (or just drop it here)"
-			return "Carry it to your TOWER: {use} snaps it onto the hut"
+				return "{use} snap on"
+			return "carry to TOWER"
 		if d.get("ammo", false):
-			return "Carry it to your BUCKET and {use} to load it.  {slap} throws it"
+			return "carry to BUCKET    {slap} throw"
 		return ""
 	for t in 2:
 		var fl := _cl_flags(t)
 		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
-				return "GUNNER: {aim} slides the ring. Catapults unlock after the BUILD.  {use} get off"
-			return "GUNNER: {aim} slides the ring onto their TOWER.  {jump} FIRE   {use} get off"
+				return "{aim} aim    locked till BUILD ends    {use} get off"
+			return "{aim} aim    {jump} FIRE    {use} get off"
 		if _near2(pos, _seat_pos(t), 1.1):
 			if t != my_t:
-				return "Their catapult. {slap} their gunner off it!"
-			return "{use} Be the GUNNER (aim with {aim}, {jump} fires)" if not (fl & 128) else "Someone's already the gunner. Load the bucket or build!"
+				return "{slap} knock gunner off"
+			return "{use} GUNNER" if not (fl & 128) else "taken"
 		var si := _shop_at(pos, t)
 		if si >= 0:
 			if t != my_t:
-				return "That's the other team's shop."
+				return ""
 			var it: Dictionary = SHOP[si]
-			return "{use} Buy %s for $%d (you have $%d): %s. It drops into your bucket" % [it["name"], it["cost"], (fl >> 8) & 1023, it["what"]]
+			return "{use} buy %s $%d" % [it["name"], it["cost"]]
 		var ui := _upg_at(pos, t)
 		if ui >= 0:
 			if t != my_t:
-				return "That's the other team's upgrades."
+				return ""
 			var up: Dictionary = UPGRADES[ui]
 			if (up["id"] == "reload" and fl & (1 << 26)) or (up["id"] == "spiked" and fl & (1 << 27)):
-				return "%s: your team has it" % up["name"]
+				return "OWNED"
 			var np := (fl >> 29) & 3
 			if up["id"] == "patch":
 				if np >= PATCH_MAX:
-					return "BRICK PATCH: no bricks left this round"
-				return "{use} Buy BRICK PATCH %d/%d for $%d (you have $%d): +%d HP on your tower" % [np + 1, PATCH_MAX, _upg_cost(t, ui, np), (fl >> 8) & 1023, int(PATCH_HP)]
-			return "{use} Buy %s for $%d (you have $%d): %s, for the whole round" % [up["name"], up["cost"], (fl >> 8) & 1023, up["what"]]
+					return "SOLD OUT"
+				return "{use} buy BRICK PATCH $%d    %d/%d" % [_upg_cost(t, ui, np), np + 1, PATCH_MAX]
+			return "{use} buy %s $%d" % [up["name"], up["cost"]]
 	var mf := _cl_flags(my_t)
 	if mf & 32:
-		return "BUILD: {grab} a box, door or plank and carry it to your TOWER"
+		return "{grab} grab a piece    carry to TOWER"
 	if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), 2.4):
-		return "{use} BRACE: every hut piece back to full strength" if mf & (1 << 28) else "BRACE is recharging. Carry loose pieces back onto the hut"
+		return "{use} BRACE" if mf & (1 << 28) else "BRACE recharging"
 	return ""
 
 
@@ -2325,6 +2325,7 @@ var _prompt_box: Control
 var _role_chip: PanelContainer
 var _role_lbl: Label
 var _prompt_lbl: Label
+var _prompt_row: HBoxContainer
 
 
 func _sb(bg: Color, border := Color(0, 0, 0, 0), bw := 0, r := 10, pad_h := 10.0, pad_v := 6.0) -> StyleBoxFlat:
@@ -2435,6 +2436,12 @@ func _build_ui() -> void:
 	_role_lbl = _lbl(_role_chip, 15, Color.WHITE, true, 4)
 	_prompt_lbl = _lbl(ph, 19, Color(1, 0.96, 0.75), true, 0)
 	_prompt_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_prompt_lbl.visible = false   # holds the text; _prompt_row draws it as key-cap chips (hud.fill_chips)
+	_prompt_row = HBoxContainer.new()
+	_prompt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_prompt_row.add_theme_constant_override("separation", 18)
+	ph.add_child(_prompt_row)
 	_prompt_box = pr
 
 
@@ -2474,13 +2481,10 @@ func _ui_tick() -> void:
 	var me = _cl_me()
 	var my_t: int = _cl_team(me) if me != null else 0
 	var mf := _cl_flags(my_t)
-	var txt: String = h._prompt.text
-	if txt == "":
-		if mf & 32:
-			txt = h._fill("BUILD: {grab} fort pieces and carry them to your TOWER")
-		else:
-			txt = h._fill("GUNNER post fires at their tower  ·  SHOP + UPGRADE pads spend $  ·  BRACE at your tower")
-	_prompt_lbl.text = txt
+	var txt: String = h._prompt.text   # empty: just the role chip (the Tab card explains the jobs)
+	if _prompt_lbl.text != txt:
+		_prompt_lbl.text = txt
+		h.fill_chips(_prompt_row, txt, 19)
 	_prompt_box.visible = me != null
 	_ui_t -= get_process_delta_time()
 	if _ui_t > 0.0:

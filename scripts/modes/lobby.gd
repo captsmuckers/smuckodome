@@ -725,7 +725,7 @@ func prompt_for(p) -> String:
 	var out: Array = []
 	var eq := false
 	if in_wardrobe(p):
-		out.append("{use} Change your look")
+		out.append("{use} change look")
 	for n in [toys, courts, throws, casino]:
 		var s: String = n.prompt(p)
 		if s.begins_with("="):

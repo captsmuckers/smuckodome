@@ -1081,10 +1081,8 @@ func hud() -> Dictionary:
 	var lines := [
 		"Floor: %s   Tiles: %d/%d" % ["G" if floor_n <= 0 else str(floor_n), intact_tiles(), grid * grid],
 		"Riding: %d of %d" % [alive.size(), started_with],
-		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 10.0 else ("(red dot in the green ring = good)" if _begun and floor_n == FLOORS else "")],
+		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 10.0 else ""],
 	]
-	if _begun and alive.size() < started_with:
-		lines.append("Out? 2 pie hits on riders = back on (once). DOOM buttons on the balcony.")
 	return {"title": title, "timer": -1.0, "lines": lines, "center": center}
 
 
@@ -1098,9 +1096,9 @@ func prompt_for(p) -> String:
 	if i >= 0:
 		var cap = _cap_entity(i)
 		if cap != null and cap.global_position.y < _cap_pos(i, false).y - 0.07:
-			return "%s is recharging..." % DOOM_NAMES[i]
-		return "{use} Press %s (sends a hijink at the riders)" % DOOM_NAMES[i]
-	return "{grab} Grab a pie, aim, {slap} throw it at the riders"
+			return "recharging"
+		return "{use} %s" % DOOM_NAMES[i]
+	return "{grab} pie    {slap} throw"
 
 
 func _cap_entity(i: int):

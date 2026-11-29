@@ -3251,89 +3251,80 @@ func _prompt_raw(p) -> String:
 	if t < 0:
 		return ""
 	var mine: Array = _cs.me.get(p.peer_id, [])
-	var wal := "" if ui != null else ("$%d (+%d every 10 s)" % [mine[0], int(mine[1] * PERSONAL)] if not mine.is_empty() else "")
+	var wal := "" if ui != null else ("$%d" % mine[0] if not mine.is_empty() else "")
 	var tree: int = mine[2] if not mine.is_empty() else -1
 	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
 	if held != null and is_instance_valid(held):
 		if held.has_meta("lunch") or str(held.get("pname")).ends_with("LUNCH BOX"):
 			if str(held.get("pname")).begins_with(TEAM_NAMES[1 - t]):
-				return "=RUN IT TO YOUR PICNIC BLANKET! (heavy; a slap makes you drop it)"
+				return "=RUN HOME!"
 		if str(held.get("pname")).begins_with(TEAM_NAMES[t]) and (str(held.get("pname")).ends_with("wall") or str(held.get("pname")).ends_with("door")):
-			return "Carry it to a GAP in your clubhouse: it snaps in by itself"
+			return "carry to a GAP"
 	var pot_t: int = _cs.pot[t]
 	if _on(p, t, SHOP):
-		return "{rotate} next item   {use} buy   hold {sprint} + {use} sell"
+		return "{rotate} next    {use} buy    {sprint}+{use} sell"
 	for i in 4:
 		if _on(p, t, STORE[i]):
 			if tree < 0:
-				return "{use} PICK %s (%s)   %s" % [TREES[i], TREE_BLURB[i], wal]
+				return _chips(["{use} pick %s" % TREES[i], wal])
 			if tree == i:
-				return "Your toy box makes %s   %s" % [TREES[tree], wal]
+				return wal
 			if int(mine[5]) > 0:
-				return "Re-tool ready in %d s" % int(mine[5])
+				return "re-tool %d s" % int(mine[5])
 			var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
-			return "{use} SWITCH to %s (%s): %s, keeps tier %d   %s" % [TREES[i], TREE_BLURB[i], "free" if sc == 0 else "$%d" % sc, int(mine[3]), wal]
+			return _chips(["{use} switch %s" % ("free" if sc == 0 else "$%d" % sc), wal])
 	var plots: Array = _cs.plots[t]
 	for i in plots.size():
 		var pl: Array = plots[i]
 		if pl.is_empty() or int(pl[1]) < 0:
 			continue
-		var whose: String = "your" if int(pl[4]) == p.peer_id else "%s's" % pl[0]
 		var tier: int = pl[2]
 		if _on(p, t, _upgrade_pad(t, i)):
 			if tier >= 4:
-				return "%s %s is maxed (tier 4)   %s" % [whose.capitalize(), TREES[pl[1]], wal]
-			var cost: int = UP_COST[tier]
-			return "{use} put money toward %s tier %d: %s ($%d/$%d)   %s" % [whose, tier + 1, UNITS[pl[1]][tier].name, pl[3], cost, wal]
+				return _chips(["MAXED", wal])
+			return _chips(["{use} chip in $%d/$%d" % [pl[3], UP_COST[tier]], wal])
 		if _on(p, t, _send_pad(t, i)):
-			var st: int = mini(tier, 3)
-			return "{use} SEND 3x %s now ($%d, +$%d allowance for the rest of the game)   %s" % [UNITS[pl[1]][st - 1].name, SEND_COST[tier], int(SEND_BONUS * PERSONAL), wal]
+			return _chips(["{use} send $%d" % SEND_COST[tier], wal])
 	for i in 4:
 		if _on(p, t, TOWER_PLOTS[i][0], 1.2):
 			if _cs.tw[t][i]:
-				return "Your %s guards this plot   %s" % ["dart tower" if TOWER_PLOTS[i][1] == "dart" else "sprinkler", wal]
+				return wal
 			var c: int = int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0))
-			return "{use} build a %s ($%d from the team pot, $%d in it)" % ["DART TOWER (anti-air)" if TOWER_PLOTS[i][1] == "dart" else "SPRINKLER (soaks + knockback)", c, pot_t]
+			return "{use} build %s $%d" % ["DART TOWER" if TOWER_PLOTS[i][1] == "dart" else "SPRINKLER", c]
 	if _on(p, t, PAD_REINFORCE):
 		var lv: int = _cs.rf[t]
-		if lv >= 3:
-			return "Walls fully reinforced"
-		return "{use} REINFORCE + fix all walls ($%d team pot, $%d in it)" % [REINFORCE_COST[lv], pot_t]
+		return "MAXED" if lv >= 3 else "{use} reinforce $%d" % REINFORCE_COST[lv]
 	if _on(p, t, PAD_SPLIT):
-		var share := int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t])))
 		if int(_cs.split[t]) > 0:
-			return "SPLIT THE POT: ready in %d s" % int(_cs.split[t])
+			return "split %d s" % int(_cs.split[t])
 		if pot_t < SPLIT_MIN:
-			return "SPLIT THE POT needs $%d in the pot ($%d now)" % [SPLIT_MIN, pot_t]
-		return "{use} SPLIT THE POT: $%d to every teammate's wallet (half the pot)" % share
+			return "pot needs $%d" % SPLIT_MIN
+		return "{use} split the pot"
 	if _on(p, t, PAD_ARMOR):
 		var al: int = _cs.ar[t]
-		if al >= ARMOR_COST.size():
-			return "TOY ARMOR is maxed (+%d%% toy HP)" % int(ARMOR_HP * al * 100)
-		return "{use} TOY ARMOR %d: new toys get +%d%% HP ($%d team pot, $%d in it)" % [al + 1, int(ARMOR_HP * (al + 1) * 100), ARMOR_COST[al], pot_t]
+		return "MAXED" if al >= ARMOR_COST.size() else "{use} toy armor $%d" % ARMOR_COST[al]
 	if _on(p, t, PAD_VITAMIN):
 		var vl: int = _cs.vit[t]
-		if vl >= VITAMIN_COST.size():
-			return "KID VITAMINS maxed (%d HP)" % int(KID_HP + VITAMIN_HP * vl)
-		return "{use} KID VITAMINS %d: your team's kids get %d HP ($%d team pot, $%d in it)" % [vl + 1, int(KID_HP + VITAMIN_HP * (vl + 1)), VITAMIN_COST[vl], pot_t]
+		return "MAXED" if vl >= VITAMIN_COST.size() else "{use} vitamins $%d" % VITAMIN_COST[vl]
 	if _on(p, t, PAD_MERC):
 		var mc: int = _cs.merc[t]
-		if mc > 0:
-			return "HIRE MERCS: ready in %d s" % mc
-		return "{use} HIRE MERCS: %d tier-3 toys march out ($%d team pot, $%d in it)" % [MERC_N, MERC_COST, pot_t]
-	for k in [[0, PAD_WHISTLE, "TEACHER'S WHISTLE: freeze their toys 5 s", "whistle"], [1, PAD_BELL, "RECESS BELL: your toys charge 15 s", "bell"]]:
+		return "mercs %d s" % mc if mc > 0 else "{use} hire mercs $%d" % MERC_COST
+	for k in [[0, PAD_WHISTLE, "whistle", "whistle"], [1, PAD_BELL, "bell", "bell"]]:
 		if _on(p, t, k[1]):
 			var cdv: int = _cs.sup[t][k[0]]
 			if cdv < 0:
-				return "%s unlocks 8 minutes in" % k[2]
+				return "unlocks at 8:00"
 			if cdv > 0:
-				return "%s: ready in %d s" % [k[2], cdv]
-			return "{use} %s ($%d team pot, $%d in it)" % [k[2], SUPER_COST[k[3]], pot_t]
-	if tree < 0 and _cs.pick:
-		return "Go to the TOY STORE behind your clubhouse and pick a toy box ({use} on a pad)   %s" % wal
+				return "%s %d s" % [k[2], cdv]
+			return "{use} %s $%d" % [k[2], SUPER_COST[k[3]]]
 	if _cs.ls[1 - t] == 0:
-		return "%s   {slap} toys for batteries. Break their walls, steal their LUNCH." % wal
+		return _chips([wal, "{slap} battery"])
 	return wal
+
+
+## Prompt chips joined for the HUD (empty ones dropped).
+func _chips(parts: Array) -> String:
+	return "    ".join(PackedStringArray(parts.filter(func(x): return str(x) != "")))
 
 
 # ------------------------------------------------------------------ results

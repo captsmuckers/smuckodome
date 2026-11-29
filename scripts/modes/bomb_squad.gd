@@ -838,7 +838,7 @@ func hud() -> Dictionary:
 	# The meter IS the title, top centre, so nobody has to look for it.
 	var h := {"title": "PARTY  [%s]  %d%%" % [bar, int(round(party))], "timer": time_left, "lines": lines}
 	if _t < 7.0:
-		h["center"] = "BOMBS IN THE POOL!\nEvery boom on the deck hurts the PARTY meter (top)"
+		h["center"] = "BOMBS IN THE POOL!"
 	elif party < 25.0 and _over_t < 0.0 and int(_t * 2.0) % 2 == 0:
 		h["center"] = "THE PARTY IS DYING!"
 	return h
@@ -855,11 +855,11 @@ func prompt_for(p) -> String:
 		if kind == "":
 			continue
 		if kind == "sticky" and e.global_position.distance_to(head) < 0.45:
-			return "STICKY BOMB on your head! Bump a friend, or cannonball into the POOL"
+			return "STICKY BOMB!    bump a friend    jump in the POOL"
 		if holding and e.global_position.distance_to(p.global_position) < 1.8:
 			if kind == "mega":
-				return "MEGA BOMB: walk it into the POOL together"
-			return "HOT! {slap} throw it at the POOL (look up to lob farther)"
+				return "MEGA BOMB    carry to the POOL"
+			return "{slap} throw at the POOL"
 	return ""
 
 

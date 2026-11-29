@@ -833,10 +833,8 @@ func prompt_for(p) -> String:
 	var st: Array = _st.get(p.peer_id, [])
 	if st.is_empty() or p.team < 0:
 		return ""
-	var me: String = TEAM_NAMES[p.team]
-	var them: String = TEAM_NAMES[1 - p.team]
 	if int(st[1]) != 0:
-		return "=%s | Hold {slap} SPRAY where you look (look up for upstairs)    {use} put the hose down" % me
+		return "={slap} spray    {use} drop hose"
 	var parts: Array = []
 	var near_hose := false
 	for e in game.entities.values():
@@ -846,14 +844,14 @@ func prompt_for(p) -> String:
 	var n: int = st[0]
 	var at_crate := _flat_dist(p.global_position, crate_pos(p.team)) < CRATE_R
 	if n > 0:
-		parts.append("{slap} THROW a molotov at the %s house (look up = further)   Molotovs %d/%d" % [them, n, AMMO_MAX])
+		parts.append("{slap} molotov %d/%d" % [n, AMMO_MAX])
 	elif at_crate:
-		parts.append("Stocking up... Molotovs %d/%d" % [n, AMMO_MAX])
+		parts.append("stocking %d/%d" % [n, AMMO_MAX])
 	else:
-		parts.append("No molotovs: walk to your crate (MOLOTOVS sign) to stock up")
+		parts.append("molotovs 0/%d" % AMMO_MAX)
 	if near_hose:
-		parts.push_front("{use} take the HOSE")
-	return ("=" if n > 0 else "") + "%s | " % me + "    ".join(PackedStringArray(parts))
+		parts.push_front("{use} take HOSE")
+	return ("=" if n > 0 else "") + "    ".join(PackedStringArray(parts))
 
 
 ## Turn each player's camera toward the enemy house once they appear (RED looks +z), tell them

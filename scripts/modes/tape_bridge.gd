@@ -586,28 +586,25 @@ func prompt_for(p) -> String:
 	if t == null:
 		if team < 0:
 			return ""
-		var tn: String = TEAM_NAMES[team]
 		if side_of(p.global_position) != team:
-			return "You're on %s's side! Get back before the wall closes or you get sent home" % TEAM_NAMES[1 - team]
+			return "WRONG SIDE"
 		if p.global_position.z < -CANAL - 0.3:
 			if not _in_zone(_bbq_id(grills, "grill", team), team) or not _in_zone(_bbq_id(coolers, "cooler", team), team):
-				return "You're across! Now the %s grill + cooler have to come over to the %s BBQ" % [tn, tn]
-			return "Wait at the %s BBQ for your whole team" % tn
-		if _wall_is_open():
-			return "You're %s. The wall is DOWN: raid their junk, or rip their bridge ({use} on a taped piece)" % tn
-		return "You're %s: grab junk from your pile ({grab}), tape it across at the %s stakes, then team + grill + cooler to the %s BBQ" % [tn, tn, tn]
+				return "need GRILL + COOLER"
+			return "wait for team"
+		return ""
 	if t.get("data") == null or not t.data.has("span"):
 		if t.eid in grills or t.eid in coolers:
-			return "Take it over the bridge to your BBQ"
+			return "carry to BBQ"
 		return ""
 	var st := _st(t)
 	if st > 0:
-		return "{use} RIP the tape off" + ("  (that's YOUR team's!)" if st == 1 + int(p.team) else "") + "    {slap} chuck it"
+		return ("{use} rip tape (YOURS)" if st == 1 + int(p.team) else "{use} rip tape") + "    {slap} chuck"
 	if _local_plan.is_empty():
-		return "Get to a stake, the pier or your bridge: the ghost shows where it goes"
+		return ""
 	if _local_plan.solid:
-		return "{use} Tape it down (both ends: solid)"
-	return "{use} Tape it down (one end only: it snaps if you stand on it)"
+		return "{use} tape (solid)"
+	return "{use} tape (one end)"
 
 
 # ------------------------------------------------------------------ round
@@ -753,7 +750,7 @@ func hud() -> Dictionary:
 	var left := wall_left()
 	var center := ""
 	if wall_open:
-		lines.append("WALL DOWN: closes in %d s  (be on your own side!)" % ceili(left))
+		lines.append("WALL DOWN: closes in %d s" % ceili(left))
 		if left <= WALL_WARN:
 			center = "WALL CLOSES IN %d\nGET BACK TO YOUR SIDE!" % ceili(left)
 	else:
@@ -761,7 +758,7 @@ func hud() -> Dictionary:
 		if left <= WALL_WARN:
 			center = "WALL DROPS IN %d" % ceili(left)
 	if _t < 7.0:
-		center = "RED = LEFT half  ·  BLUE = RIGHT half\nBridge the drain. Team + grill + cooler\nto your BBQ first wins!"
+		center = "RED = LEFT  ·  BLUE = RIGHT"
 	return {"title": title, "timer": time_left, "lines": lines, "center": center}
 
 

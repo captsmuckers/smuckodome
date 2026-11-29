@@ -884,9 +884,20 @@ func on_splat(prop, body) -> void:
 
 
 ## Benched players (client side): what to do up there.
+## While you hold a power-up: the driving chips + "{sprint} ROCKET" (otherwise the default prompt).
+func drive_prompt_for(p) -> String:
+	var h = game.hud
+	if h == null:
+		return ""
+	var nm := str((h.last_hud.get("pu", {}) as Dictionary).get(p.peer_id, ""))
+	if nm == "":
+		return ""
+	return "{drive}    {sprint} %s    {jump} boost    {slap} ram" % nm
+
+
 func prompt_for(p) -> String:
 	if int(p.net_flags) & 8:
-		return "Grab a pie ({grab}) and throw it at the carts ({slap})!"
+		return "{grab} pie    {slap} throw"
 	return ""
 
 
@@ -909,8 +920,12 @@ func hud() -> Dictionary:
 		lines.append("More of the roof goes in %d s" % ceili(_ring2_at - _clock))
 	elif not _order[1].is_empty():
 		lines.append("THE ROOF IS CRUMBLING")
-	lines.append("Crates = power-ups: press Sprint to fire")
 	var h := {"title": "%s  ·  ROUND %d of 3" % [title, round_n], "timer": time_left if _between <= 0.0 else -1.0, "lines": lines}
+	var pu := {}   # who holds which power-up, for each driver's own prompt chip (drive_prompt_for)
+	for pid in held:
+		if int(held[pid]) != 0 and lives.get(pid, 0) > 0:
+			pu[pid] = ABILITIES[held[pid]]
+	h["pu"] = pu
 	if _between > 0.0:
 		h["center"] = "NEXT ROUND IN %d" % ceili(_between)
 	return h

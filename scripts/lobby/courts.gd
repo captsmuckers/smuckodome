@@ -47,8 +47,8 @@ func build() -> void:
 	var lb := Build.board(self, "LAST ROLL\nSOMEBODY: STRIKE", Vector3(Yard.LANE_X - 2.4, 0, Yard.FOUL_Z - 2.0), -90.0, 30)
 	_lane_board = _face_label(lb)
 	_show_boards()
-	key_hint("Hold {slap} to throw further, let go when the arc drops into the hoop", Vector3(Yard.HOOP.x, 1.9, Yard.COURT.z + 1.5), 12.0)
-	key_hint("Tap {grab} to keep the ball. Aim down the lane, hold {slap} and let go", Vector3(Yard.LANE_X - 1.6, 1.7, Yard.FOUL_Z + 1.2), 11.0)
+	key_hint("{grab} tap: keep  ·  hold {slap}: shoot", Vector3(Yard.HOOP.x, 1.9, Yard.COURT.z + 1.5), 12.0)
+	key_hint("{grab} tap: keep  ·  hold {slap}: bowl", Vector3(Yard.LANE_X - 1.6, 1.7, Yard.FOUL_Z + 1.2), 11.0)
 
 
 func _face_label(board: Node3D) -> Label3D:
@@ -301,9 +301,9 @@ func prompt(p) -> String:
 	var h = held_by(p)
 	match toy_of(h):
 		"basketball":
-			return "Shoot: hold {slap}, let go when the arc drops into the hoop"
+			return "={slap} shoot    {grab} let go: drop"
 		"bowling":
-			return "Bowl: aim down the lane, hold {slap} and let go"
+			return "={slap} bowl    {grab} let go: drop"
 	return ""
 
 
