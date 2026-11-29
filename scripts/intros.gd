@@ -146,7 +146,7 @@ const CARDS := {
 			"Team up: build and upgrade in a teammate's yard, send from their patio to gang up on one yard, and chip in at the HOA BOARD in the street.",
 			"{slap} pests in your team's yards for small damage and the bounty. Bots run every empty yard.",
 		],
-		"tip": "Drones fly straight over your maze: only hoses and sprinklers reach them. At 14:00 the BLOCK PARTY starts.",
+		"tip": "Command card (bottom right): keys 1-9 build, upgrade, sell, send and chip in (controller: D-pad, then {use}). Drones fly over your maze: only hoses and sprinklers reach them.",
 		"team": "Teams",
 	},
 	"ltw": {
@@ -158,7 +158,7 @@ const CARDS := {
 			"{use} on a gadget to upgrade or sell it. Only BALL LAUNCHERS hit drones. Grills roast raccoons, sprinklers short out mowers.",
 			"Every pest that gets in costs lives (the ice cream truck costs 5). Pests get tougher with time; RUSH HOUR at 13:00 sends extras at everyone.",
 		],
-		"tip": "Send early: income wins long games. But a yard with no maze loses lives fast. Your panel (top right) shows what's coming.",
+		"tip": "Command card (bottom right): keys 1-9 build on your tile, upgrade, sell and send (controller: D-pad, then {use}). Send early: income wins long games.",
 		"team": "Free-for-all",
 	},
 	"kart": {
