@@ -48,7 +48,9 @@ const TABLE := Vector2(39, 5.5)      # picnic table: bring their lunch here
 const NAP_TENT := Vector2(50, 12)
 const PLOTS := [Vector2(35, 11), Vector2(39.5, 11), Vector2(44, 11), Vector2(35, -10.5), Vector2(39.5, -10.5), Vector2(44, -10.5)]
 const STORE := [Vector2(51.5, -6.0), Vector2(51.5, -2.0), Vector2(51.5, 2.0), Vector2(51.5, 6.0)]
-const TOWER_PLOTS := [[Vector2(31.5, 4.5), "dart"], [Vector2(31.5, -4.5), "sprinkler"], [Vector2(31.5, -12.0), "dart"], [Vector2(38.5, -1.5), "sprinkler"]]
+## The back-alley dart plot sits 1.45 m from both the hedge (x 30.3) and its factory (x 34.1): at x 31.5 it left a
+## 0.75 m slot that a kid (0.76 m wide) got stuck in (playtest 2026-11-28).
+const TOWER_PLOTS := [[Vector2(31.5, 4.5), "dart"], [Vector2(31.5, -4.5), "sprinkler"], [Vector2(32.2, -12.0), "dart"], [Vector2(38.5, -1.5), "sprinkler"]]
 const PAD_REINFORCE := Vector2(49.5, -9.5)
 const PAD_WHISTLE := Vector2(49.5, -13.0)
 const PAD_BELL := Vector2(49.5, -16.5)
@@ -1198,8 +1200,19 @@ func _build_tower(t: int, i: int) -> void:
 	var e = game.spawn("prop", _at(t, TOWER_PLOTS[i][0], y), {"parts": parts, "frozen": true, "nograb": true, "mass": 50.0,
 		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "DART TOWER" if kind == "dart" else "SPRINKLER"], "status": HP_TEXT, "status_near": 20.0, "label_h": 1.2})
 	e.set_meta("tower", [t, i])
+	_clear_plot(t, i)
 	var mx := TOWER_HP * (0.6 + 0.4 * team_size / 3.0)
 	towers[t][i] = {"eid": e.eid, "kind": kind, "hp": mx, "max": mx, "cd": 0.5}
+
+
+## Whoever stood on the plot when the tower went up steps off it, toward the road (never toward a hedge).
+func _clear_plot(t: int, i: int) -> void:
+	var pl: Vector2 = TOWER_PLOTS[i][0]
+	var c := _at(t, pl)
+	var out := _at(t, pl + Vector2(0, -signf(pl.y) * 1.45))
+	for p in players():
+		if _near2(p.global_position, c, 1.05) and p.global_position.y < 3.0:
+			respawn(p, Vector3(out.x, maxf(p.global_position.y, 1.0), out.z))
 
 
 func _damage_tower(b, dmg: float, by_team: int) -> void:
@@ -2114,6 +2127,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_heist(host, dt)
 		"lunch_repair":
 			_lab_repair(host)
+		"lunch_tower":
+			_lab_tower(host)
 
 
 ## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
@@ -2278,3 +2293,55 @@ func _lab_repair(host) -> void:
 			lab_m["hp"] = pieces[0][6].hp / pieces[0][6].max
 			_lab_done = true
 			lab_report()
+
+
+## Stand on the back-alley dart plot (hedge side), build the tower, then walk out north and south past it.
+## RED with the host, then BLUE with a bot body (mirror check).
+func _lab_tower(host) -> void:
+	var t: int = _lab_x.get("t", 0)
+	var p = host if t == 0 else game.players_by_peer.get(slots[1][0].pid)
+	if p == null:
+		return
+	var pl: Vector2 = TOWER_PLOTS[2][0]
+	var pre := "red_" if t == 0 else "blue_"
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				pot[t] = 200.0
+				respawn(p, _at(t, pl + Vector2(-0.7, 0.2), 1.0))
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			game.inputs[p.peer_id] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.3 and _lab_clk < 0.4 else 0}
+			if _lab_clk > 1.0:
+				lab_m[pre + "built"] = towers[t][2] != null
+				lab_m[pre + "off_plot"] = snappedf(Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(_at(t, pl).x, _at(t, pl).z)), 0.01)
+				# Out north, then back south squeezing between the tower and the hedge (the old trap), into the alley.
+				var gap_x: float = (30.3 + pl.x - 0.45) * 0.5
+				_lab_x["goals"] = [_at(t, Vector2(33.0, -7.8)), _at(t, Vector2(gap_x, -10.6)), _at(t, Vector2(gap_x, -13.4)), _at(t, Vector2(32.0, -15.8))]
+				_lab_x["gi"] = 0
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			var goals: Array = _lab_x["goals"]
+			var gi: int = _lab_x["gi"]
+			var g: Vector3 = goals[gi]
+			var to := Vector3(g.x - p.global_position.x, 0, g.z - p.global_position.z)
+			game.inputs[p.peer_id] = {"m": Vector2(to.x, to.z).normalized(), "a": to.normalized(), "b": 0}
+			if to.length() < 0.6 or _lab_clk > 8.0:
+				var key: String = pre + ("north" if gi == 0 else "south")
+				var took := snappedf(_lab_clk, 0.1) if to.length() < 0.6 else -1.0
+				lab_m[key] = took if gi < 2 else (-1.0 if took < 0.0 or float(lab_m[key]) < 0.0 else float(lab_m[key]) + took)
+				_lab_clk = 0.0
+				if gi < goals.size() - 1:
+					_lab_x["gi"] = gi + 1
+				elif t == 0:
+					_lab_x["t"] = 1
+					_lab_phase = 0
+				else:
+					var ok := true
+					for k in ["red_", "blue_"]:
+						ok = ok and bool(lab_m.get(k + "built", false)) and float(lab_m.get(k + "north", -1)) > 0.0 and float(lab_m.get(k + "south", -1)) > 0.0
+					lab_m["ok"] = ok
+					_lab_done = true
+					lab_report()

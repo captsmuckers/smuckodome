@@ -266,7 +266,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   back), Bot bully, Toy breaker; shame: Dropped the lunch.
 - **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
   `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
-  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall).
+  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
+  back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge).
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane
