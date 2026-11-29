@@ -21,6 +21,8 @@ const VOTE_TIME := 5.0
 ## Voting closes this long after the first vote, even if not everyone has voted.
 const VOTE_WINDOW := 30.0
 const Registry = preload("res://scripts/registry.gd")
+const Teams = preload("res://scripts/teams.gd")
+const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
 ## The toy yard (scripts/lobby/): layout, garage + toy rack, courts, throw games. Child nodes with the
@@ -28,13 +30,15 @@ static var last_played := ""
 const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
 	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
-	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")]]
+	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")],
+	["Titles", preload("res://scripts/lobby/titles.gd")]]
 var toys
 var courts
 var throws
 var yard_lab
 var casino       # SMUCKO'S, the basement casino (scripts/lobby/casino.gd)
 var casino_lab
+var titles   # champion crown + dunce cap (scripts/lobby/titles.gd)
 
 var countdown := -1.0
 var voted := 0
@@ -119,6 +123,7 @@ func build_static() -> void:
 	yard_lab = get_node("YardLab")
 	casino = get_node("Casino")
 	casino_lab = get_node("CasinoLab")
+	titles = get_node("Titles")
 
 
 func server_start() -> void:
@@ -176,12 +181,254 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, casino_lab, toys, courts, throws, casino]:   # (labs first: they set the host's input for this tick)
+	for n in [yard_lab, casino_lab, toys, courts, throws, casino, titles]:   # (labs first: they set the host's input for this tick)
 		n.tick(dt)
+	if Net.lab == "crown":
+		_crown_lab(dt)
+	if Net.lab == "team_mix":
+		_team_mix_lab()
+	if Net.lab in ["vote_order", "vote_show"] and game.players_by_peer.has(1) and not _crown_m.has("vote_lab"):
+		_vote_order_lab()
+	if Net.lab == "crown_show" and not _crown_m.has("shown") and game.players_by_peer.has(1):
+		_crown_show()
 	if Net.lab == "fitting" and not _fitted:
 		_fitting()
 	if Net.lab == "shop" and game.players_by_peer.has(1):
 		_shop_lab(dt)
+
+
+## --lab=crown: the champion crown and the dunce cap follow the party ledger.
+var _crown_t := 0.0
+var _crown_step := 0
+var _crown_m := {}
+## --lab=team_mix: 8 players, 10 team games in a row (scripts/teams.gd). Back-to-back teams are never
+## identical and repeat few teammate pairs (the best a 4 v 4 split can do is 4 of 12); the old
+## join-order teams repeated all 12. Also: the spawn order makes "join the smaller team" land on the plan.
+func _team_mix_lab() -> void:
+	Teams.history.clear()
+	var names := ["Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus", "Hal"]
+	var games: Array = []
+	for g in 10:
+		var groups: Array = Teams.plan(names)
+		Teams.remember(groups)
+		games.append(groups)
+	var pairs := func(groups: Array) -> Dictionary:
+		var d := {}
+		for gr in groups:
+			for i in gr.size():
+				for j in range(i + 1, gr.size()):
+					d[Teams.pair_key(gr[i], gr[j])] = true
+		return d
+	var same := 0
+	var repeats: Array = []
+	var sizes_ok := true
+	for g in games.size():
+		sizes_ok = sizes_ok and games[g][0].size() == 4 and games[g][1].size() == 4
+		if g == 0:
+			continue
+		var a: Dictionary = pairs.call(games[g - 1])
+		var b: Dictionary = pairs.call(games[g])
+		var r := 0
+		for k in b:
+			if a.has(k):
+				r += 1
+		repeats.append(r)
+		if r == 12:
+			same += 1
+	var total := 0
+	for r in repeats:
+		total += r
+	var avg := float(total) / repeats.size()
+	# How often each pair played together over the 10 games (fair mixing: nobody stuck together).
+	var together := {}
+	for gm in games:
+		for k in pairs.call(gm):
+			together[k] = int(together.get(k, 0)) + 1
+	var most := 0
+	for k in together:
+		most = maxi(most, together[k])
+	# Spawn order: the greedy "smaller team, ties RED" rule every mode uses reproduces the plan.
+	var roster := {}
+	for i in 7:
+		roster[10 + i] = {"name": names[i]}
+	var plan: Dictionary = Teams.plan_peers(roster)
+	var greedy := {}
+	for pid in Teams.spawn_order(plan):
+		var n := [0, 0]
+		for k in greedy:
+			n[greedy[k]] += 1
+		greedy[pid] = 0 if n[0] <= n[1] else 1
+	var m := {"repeats": repeats, "avg_repeat": snappedf(avg, 0.01), "identical_back_to_back": same, "most_together_of_10": most,
+		"sizes_ok": sizes_ok, "greedy_matches_plan": greedy == plan,
+		"first": games[0], "second": games[1]}
+	m["ok"] = same == 0 and avg <= 5.0 and repeats.max() <= 6 and most <= 6 and sizes_ok and greedy == plan
+	print("LAB team_mix %s" % JSON.stringify(m))
+	game.get_tree().quit()
+	Net.lab = ""
+
+
+## --lab=vote_order: the vote menu's VOTED row (scripts/ui/vote_menu.gd) with made-up votes: games with
+## votes move up there, most votes first, your own vote is marked, voters' names show on the card, and
+## a game whose votes go away goes back to its place in the grid. --lab=vote_show: the same votes, left
+## open for a screenshot.
+func _vote_order_lab() -> void:
+	_crown_m["vote_lab"] = true
+	var vm = game.hud._vote
+	var m := {}
+	var names := ["Ann", "Bob", "Cat", "Dan", "Eve"]
+	for k in names.size():
+		Net.players[901 + k] = {"name": names[k], "color": Net.PALETTE[(k + 1) % Net.PALETTE.size()], "seq": 100 + k}
+	var me := str(Net.players[1].name)
+	if Net.lab == "vote_show":   # real votes from real (dummy) players; the menu stays open
+		Net.players[906] = {"name": "Fay", "color": Net.PALETTE[7], "seq": 106}   # hasn't voted: no countdown yet
+		game.spawn_player(906)
+		for k in names.size():
+			game.spawn_player(901 + k)
+		for v in [[1, "kart"], [901, "kart"], [902, "elevator"], [903, "elevator"], [904, "elevator"], [905, "random:Teams"]]:
+			cast(v[0], v[1])
+		vm.my_vote = "kart"
+		if not OS.get_cmdline_user_args().has("--closed"):   # --closed: the HUD tally instead
+			vm.open()
+		return
+	var first := {"kart": [me, "Ann"], "elevator": ["Bob", "Cat", "Dan"], "random:Teams": ["Eve"]}
+	vm.open()
+	vm.show_votes(first, "4 / 6 voted")
+	var ids := func(g) -> Array:
+		var out: Array = []
+		for b in g.get_children():
+			for id in vm.cards:
+				if vm.cards[id].button == b:
+					out.append(id)
+		return out
+	m["voted_row"] = ids.call(vm._voted_grid)
+	m["kart_in_grid"] = ids.call(vm._grid).has("kart")
+	m["mine"] = vm.my_vote
+	m["mine_tag"] = vm.cards["kart"].mine.visible and not vm.cards["elevator"].mine.visible
+	m["elevator_count"] = vm.cards["elevator"].count.text
+	var chips: Array = []
+	for c in vm.cards["elevator"].voters.get_children():
+		if not c.is_queued_for_deletion():
+			chips.append(c.text)
+	m["elevator_voters"] = chips
+	m["tally"] = VoteMenu.tally_text(first)
+	var ok: bool = m.voted_row == ["elevator", "kart", "random:Teams"] and not m.kart_in_grid and m.mine == "kart" \
+		and m.mine_tag and m.elevator_count == "3" and chips == ["Bob", "Cat", "Dan"] and m.tally.begins_with("Elevator of Doom 3 · ")
+	# Kart overtakes, the elevator voters leave: kart first, the elevator goes home in the grid.
+	vm.show_votes({"kart": [me, "Ann", "Bob", "Cat"], "random:Teams": ["Eve"]}, "")
+	m["voted_row_2"] = ids.call(vm._voted_grid)
+	var grid: Array = ids.call(vm._grid)
+	var home := -1
+	var all := all_games()
+	for i in all.size():
+		if all[i][0] == "elevator":
+			home = i
+	m["elevator_home"] = [grid.find("elevator"), home]
+	ok = ok and m.voted_row_2 == ["kart", "random:Teams"] and grid.find("elevator") == home and vm.cards["elevator"].button.visible
+	# Nobody votes: the VOTED row hides, every game is back in order.
+	vm.show_votes({}, "")
+	grid = ids.call(vm._grid)
+	var order_ok := true
+	for i in all.size():
+		order_ok = order_ok and grid[i] == all[i][0]
+	m["back_in_order"] = order_ok
+	m["voted_hidden"] = not vm._voted_box.visible
+	ok = ok and order_ok and m.voted_hidden
+	# Search + filter
+	vm._set_filter("Teams")
+	vm._search.text = "tug"
+	vm._search.text_changed.emit("tug")
+	var vis: Array = []
+	for b in vm._grid.get_children():
+		if b.visible:
+			for id in vm.cards:
+				if vm.cards[id].button == b:
+					vis.append(id)
+	m["search_tug"] = vis
+	ok = ok and vis == ["tug"]
+	m["ok"] = ok
+	print("LAB vote_order %s" % JSON.stringify(m))
+	game.get_tree().quit()
+
+
+## Labs: a finished round for the party ledger only (nobody's real Smuckbucks get paid).
+static func _ledger_only(awarded: Array) -> void:
+	var w: Dictionary = Net._wallets
+	Net._wallets = {}
+	Net.record_round(awarded)
+	Net._wallets = w
+
+
+## Screenshots (--lab=crown_show): Ann is the champion, Bob is last, the host is in between.
+func _crown_show() -> void:
+	_crown_m["shown"] = true
+	for k in 2:
+		var pid := 901 + k
+		Net.players[pid] = {"name": ["Ann", "Bob"][k], "color": [Color(1, 0.8, 0.3), Color(0.5, 0.7, 1)][k], "seq": 100 + k,
+			"look": ["character-female-b", "character-male-e"][k], "outfit": {}}
+		game.spawn_player(pid)
+		var p = game.players_by_peer[pid]
+		p.global_position = Vector3(-0.9 + k * 1.8, 1.0, 5.0)
+		p.facing = Vector3(0, 0, 1)
+	_ledger_only([[901, "Winner", "win"], [901, "MVP", "win"], [1, "Most helpful", "fame"]])
+
+
+func _crown_lab(dt: float) -> void:
+	if not game.players_by_peer.has(1):
+		return
+	_crown_t += dt
+	if _crown_t < 0.8:
+		return
+	_crown_t = 0.0
+	var C = preload("res://scripts/cosmetics.gd")
+	var worn := func(pid: int) -> String:
+		var p = game.players_by_peer.get(pid)
+		return str(p.get_meta("earned", "")) if p != null else "?"
+	var title := func(pid: int) -> String:
+		var p = game.players_by_peer.get(pid)
+		var t = p.get_meta("earned_title") if p != null and p.has_meta("earned_title") else null
+		return t.text if t != null and is_instance_valid(t) else ""
+	var ok := true
+	match _crown_step:
+		0:
+			for k in 2:
+				var pid := 901 + k
+				Net.players[pid] = {"name": ["Ann", "Bob"][k], "color": Color.GRAY, "seq": 100 + k, "look": "", "outfit": {}}
+				game.spawn_player(pid)
+		1:   # nothing played yet: nobody
+			_crown_m["start"] = [titles.champ, titles.loser]
+			ok = titles.champ == 0 and titles.loser == 0 and worn.call(1) == ""
+			_ledger_only([[1, "Winner", "win"], [901, "Most helpful", "fame"]])   # Lab 3, Ann 1, Bob 0
+		2:
+			_crown_m["round1"] = [titles.champ, titles.loser, worn.call(1), worn.call(902), title.call(1), title.call(902), worn.call(901)]
+			ok = titles.champ == 1 and titles.loser == 902 and worn.call(1) == "crown" and worn.call(902) == "dunce" \
+				and title.call(1) == "CHAMPION" and title.call(902) == "LOSER" and worn.call(901) == ""
+			_ledger_only([[902, "Winner", "win"], [902, "MVP", "win"]])   # Bob 6, Lab 3, Ann 1
+		3:
+			_crown_m["round2"] = [titles.champ, titles.loser, worn.call(1), worn.call(902), worn.call(901)]
+			ok = titles.champ == 902 and titles.loser == 901 and worn.call(902) == "crown" and worn.call(901) == "dunce" and worn.call(1) == ""
+			# Bob puts on a hat (his body is rebuilt): the crown comes straight back, his hat hides.
+			Net.players[902].outfit = {"head": "ballcap"}
+			game._on_look_changed(902)
+		4:
+			var p = game.players_by_peer.get(902)
+			var cap_hidden := true
+			if p != null and p.get("_char") != null:
+				for n in p._char.find_children("wear_att_head", "BoneAttachment3D", true, false):
+					cap_hidden = cap_hidden and not n.visible
+			_crown_m["rebuilt"] = [worn.call(902), cap_hidden, p != null and p.get("_char") != null]
+			ok = worn.call(902) == "crown" and cap_hidden and not C.valid("crown") and not C.valid("dunce")
+			Net.players.erase(902)   # the champion leaves: Lab takes the crown
+			game._on_player_left(902)
+		5:
+			_crown_m["left"] = [titles.champ, titles.loser]
+			ok = titles.champ == 1 and titles.loser == 901
+	if not ok:
+		_crown_m["fail"] = _crown_m.get("fail", []) + [_crown_step]
+	if _crown_step == 5:
+		_crown_m["ok"] = not _crown_m.has("fail")
+		print("LAB crown %s" % JSON.stringify(_crown_m))
+		game.get_tree().quit()
+	_crown_step += 1
 
 
 ## --lab=shop: the host buys, gets refused, takes off, re-wears, earns, and the wallet survives a reload.
@@ -520,6 +767,7 @@ func hud() -> Dictionary:
 		"timer": -1.0,
 		"lines": ["Press {vote} to vote for the next game",
 			"%d / %d voted%s" % [voted, total, ("   ·   closes in %d s" % ceili(window)) if window > 0.0 and countdown < 0 else ""],
+			VoteMenu.tally_text(by_game),   # "Elevator of Doom 3 · Cul-de-Sac Cup 2"
 			("Host: %s (can press Start now in the vote menu)" % Net.host_name()) if Net.host_name() != "" and total > 1 else ""],
 		"center": center,
 		"votes": by_game,
