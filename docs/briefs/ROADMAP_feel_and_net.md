@@ -42,3 +42,8 @@ car cooldown, Lunch Wars grabbed toys + bell wall-HP tiebreak, Poker zero-stack 
 Each games agent also rewrites its games' how-to-play cards (goal sentence, up to 3 verb lines, how it ends, numbers
 from constants). Timing fairness (finding 7: hazards on server time, client-stamped presses) waits for the network
 clock (Net step 2 / N9).
+
+Owner decisions 2026-11-28 (later): **park Hot Tub Rally and Hose Down** (out of the vote list; code and labs stay),
+keep Driveway Avalanche. **Champion crown:** the Hall of Fame leader (party ledger points) wears a gold crown
+(earned only, not in the shop) plus a gold CHAMPION title over the name tag, **in the lobby only**; it moves to the
+new leader live.
