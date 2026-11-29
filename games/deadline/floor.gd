@@ -1,0 +1,429 @@
+extends RefCounted
+## DEADLINE: Floor 13 of SmuckCorp Tower. The layout as data, shared by every peer:
+## - build() draws it and makes the colliders (runs in build_static, so it's the same everywhere);
+## - the walk grid (1 m cells, walls as closed cell edges) is what the coworkers' flow field and the
+##   bots' paths use (server).
+##
+## Coordinates: the floor is x -24..24, z -17..17 (north = -z). The elevator cab sticks out of the
+## south wall (x -2..2, z 17..21). Rooms, doors, windows and every buyable thing are listed below.
+
+const Build = preload("res://scripts/build.gd")
+const Models = preload("res://scripts/models.gd")
+
+const X0 := -24
+const Z0 := -17
+const W := 48            # grid cells along x
+const H := 38            # grid cells along z (34 for the floor + 4 for the elevator cab)
+const WALL_H := 2.6
+const CARPET := Color(0.4, 0.45, 0.52)
+const TILE := Color(0.78, 0.78, 0.74)
+const OFFICE_WALL := Color(0.86, 0.84, 0.78)
+const DOOR_COL := Color(0.45, 0.33, 0.24)
+const STEEL := Color(0.62, 0.64, 0.68)
+
+enum { FARM, BREAK, RECEPTION, RESTROOMS, COPY, IT, CONFERENCE, CORNER, CAB }
+const ROOMS := [   # name, x0, x1, z0, z1
+	["CUBICLE FARM", -24, 24, -7, 5],
+	["BREAK ROOM", -24, -12, 5, 17],
+	["RECEPTION", -12, 12, 5, 17],
+	["RESTROOMS", 12, 24, 5, 17],
+	["COPY ROOM", 0, 12, -17, -7],
+	["IT CLOSET", 12, 24, -17, -7],
+	["CONFERENCE ROOM", -12, 0, -17, -7],
+	["CORNER OFFICE", -24, -12, -17, -7],
+	["ELEVATOR", -2, 2, 17, 21],
+]
+
+## name, price, room a, room b, wall axis ("z" = the wall runs along x at constant z), wall coord, gap from, gap to
+const DOORS := [
+	["CONFERENCE ROOM", 1000, FARM, CONFERENCE, "z", -7, -7, -5],
+	["COPY ROOM", 1000, FARM, COPY, "z", -7, 5, 7],
+	["CORNER OFFICE", 1250, CONFERENCE, CORNER, "x", -12, -13, -11],
+	["IT CLOSET", 1250, COPY, IT, "x", 12, -13, -11],
+	["BREAK ROOM", 750, FARM, BREAK, "z", 5, -19, -17],
+	["RECEPTION", 750, FARM, RECEPTION, "z", 5, -1, 1],
+	["RESTROOMS", 750, RECEPTION, RESTROOMS, "x", 12, 10, 12],
+]
+const ELEVATOR_DOOR := ["ELEVATOR", 0, RECEPTION, CAB, "z", 17, -2, 2]
+
+## Interior walls (full lines; door gaps are closed edges that open with the door).
+const WALLS := [
+	["z", -7, -24, 24], ["z", 5, -24, 24],
+	["x", -12, -17, -7], ["x", 0, -17, -7], ["x", 12, -17, -7],
+	["x", -12, 5, 17], ["x", 12, 5, 17],
+	["x", -2, 17, 21], ["x", 2, 17, 21], ["z", 21, -2, 2],
+]
+const OUTER := [["z", -17, -24, 24], ["z", 17, -24, 24], ["x", -24, -17, 17], ["x", 24, -17, 17]]
+
+## Boarded windows: room, wall axis, wall coord, centre along the wall. Coworkers climb in through these.
+const WINDOWS := [
+	[FARM, "x", -24, -4], [FARM, "x", -24, 2], [FARM, "x", 24, -4], [FARM, "x", 24, 2],
+	[BREAK, "x", -24, 11],
+	[COPY, "z", -17, 3],
+	[CONFERENCE, "z", -17, -9], [CONFERENCE, "z", -17, -3],
+	[CORNER, "z", -17, -18], [CORNER, "x", -24, -13],
+]
+const BOARDS := 5
+## Ceiling vents (coworkers drop in) and the stairwell door: room, x, z
+const VENTS := [[BREAK, -15.5, 15.5], [RESTROOMS, 21.5, 15.5], [IT, 15.5, -9.5], [RESTROOMS, 14.5, 6.5]]
+const STAIRS := [RECEPTION, 8.0, 16.2]
+
+## Blocked cells (furniture you can't walk through): x0, x1, z0, z1 (whole metres)
+const BLOCKS := [
+	# cubicle islands (the training loop)
+	[-12, -8, -4, -2], [-2, 2, -4, -2], [8, 12, -4, -2], [-12, -8, 1, 3], [-2, 2, 1, 3], [8, 12, 1, 3],
+	[-9, -3, -13, -11],      # conference table
+	[7, 10, -17, -15],       # the Big Copier
+	[19, 23, -11, -10], [19, 23, -15, -14],   # server racks
+	[-20, -16, -13, -11],    # the boss's desk
+	[-24, -22, 13, 16],      # break-room counter
+	[-3, 3, 9, 10],          # reception desk
+	[22, 24, 9, 13],         # restroom stalls
+]
+
+## Things to buy. Wall weapons: weapon, room, x, z, yaw (facing into the room)
+const WALLBUYS := [
+	["STAPLE GUN", FARM, -15.0, -6.75, 0.0],
+	["FIRE EXTINGUISHER", FARM, 15.0, -6.75, 0.0],
+	["TONER GRENADES", RECEPTION, -11.75, 8.0, 90.0],
+	["GOLF CLUB", CORNER, -23.75, -9.5, 90.0],
+]
+## Perk machines (break-room snacks): perk, room, x, z, yaw
+const PERKS := [
+	["DONUT", BREAK, -23.3, 7.5, 90.0],
+	["ESPRESSO", BREAK, -23.0, 14.5, 90.0],
+	["ENERGY DRINK", BREAK, -12.7, 9.0, -90.0],
+	["OFFICE BURRITO", BREAK, -18.5, 16.6, 180.0],
+	["SECOND MONITOR", IT, 14.5, -16.5, 0.0],
+]
+const BREAKER := Vector2(23.6, -12.5)
+const COPIER := Vector2(8.5, -14.3)          # where you stand to use it
+const BOX_SPOTS := [[CONFERENCE, -10.5, -15.8], [CORNER, -14.0, -15.8], [BREAK, -16.5, 7.0], [RESTROOMS, 19.5, 7.2]]
+## Traps: name, room, panel x, z, zone centre x, z, zone radius
+const TRAPS := [
+	["FIRE ALARM", FARM, 23.65, -0.5, 0.0, -1.0, 0.0],
+	["MICROWAVED FISH", BREAK, -21.0, 12.4, -18.0, 5.0, 2.6],
+	["SHAFT DOORS", RECEPTION, -9.5, 16.6, -7.0, 15.9, 0.0],
+]
+const SHAFT_LO := Vector2(-8.4, 14.9)
+const SHAFT_HI := Vector2(-5.6, 17.0)
+const PA_MIC := Vector2(0.0, 10.6)
+const CAB_LO := Vector2(-1.8, 17.2)
+const CAB_HI := Vector2(1.8, 20.8)
+const BALCONY_Y := 5.0
+const BALCONY_LO := Vector2(-9.0, -7.0)
+const BALCONY_HI := Vector2(9.0, -4.0)
+const SECURITY := Vector3(0.0, 0.0, 26.0)    # the security office the riders watch from (outside the floor)
+const LOBBY := Vector3(4.0, 1.0, 13.0)       # where the shaft drops you back in
+const START := Vector3(0.0, 1.0, -0.5)       # the Cubicle Farm, between the cubicle rows
+
+## Throwable office junk: name, model, size, mass, room, x, z
+const JUNK := [
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, FARM, -10.0, -1.5],
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, FARM, 0.5, -1.4],
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, FARM, 10.0, 0.0],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, FARM, -14.0, 0.0],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, FARM, 5.0, -5.5],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, FARM, 14.0, 4.0],
+	["Potted plant", "furniture/pottedPlant", Vector3(0.45, 0.8, 0.45), 6.0, FARM, -22.5, -6.0],
+	["Potted plant", "furniture/pottedPlant", Vector3(0.45, 0.8, 0.45), 6.0, FARM, 22.5, 4.0],
+	["Water-cooler jug", "", Vector3(0.36, 0.5, 0.36), 18.0, FARM, -20.0, 4.0],
+	["Trash can", "furniture/trashcan", Vector3(0.4, 0.5, 0.4), 4.0, FARM, 4.0, 0.0],
+	["Stapler", "", Vector3(0.3, 0.12, 0.1), 0.8, FARM, -6.0, -0.5],
+	["Keyboard", "", Vector3(0.5, 0.05, 0.18), 1.2, FARM, 7.0, -0.8],
+	["Box of files", "furniture/cardboardBoxClosed", Vector3(0.5, 0.4, 0.4), 6.0, FARM, 18.0, -5.0],
+	["Coffee pot", "", Vector3(0.2, 0.3, 0.2), 2.0, BREAK, -22.0, 9.0],
+	["Fridge", "furniture/kitchenFridge", Vector3(0.8, 1.7, 0.8), 60.0, BREAK, -14.5, 12.5],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, BREAK, -18.0, 10.0],
+	["Potted plant", "furniture/pottedPlant", Vector3(0.45, 0.8, 0.45), 6.0, RECEPTION, -10.5, 15.5],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, RECEPTION, 0.0, 11.5],
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, RECEPTION, 2.0, 8.3],
+	["Paper ream", "", Vector3(0.3, 0.12, 0.22), 2.5, COPY, 3.0, -12.0],
+	["Paper ream", "", Vector3(0.3, 0.12, 0.22), 2.5, COPY, 4.0, -9.0],
+	["Paper ream", "", Vector3(0.3, 0.12, 0.22), 2.5, COPY, 10.0, -9.0],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, CONFERENCE, -6.0, -9.5],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, CONFERENCE, -6.0, -14.5],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, CONFERENCE, -2.0, -12.0],
+	["Trophy", "", Vector3(0.2, 0.4, 0.2), 3.0, CORNER, -22.5, -15.5],
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, IT, 17.0, -12.5],
+	["Box of cables", "furniture/cardboardBoxOpen", Vector3(0.5, 0.4, 0.4), 5.0, IT, 22.0, -8.5],
+	["Plunger", "", Vector3(0.15, 0.6, 0.15), 1.5, RESTROOMS, 16.0, 12.0],
+	["Trash can", "furniture/trashcan", Vector3(0.4, 0.5, 0.4), 4.0, RESTROOMS, 18.0, 15.0],
+]
+
+
+# ------------------------------------------------------------------ grid
+
+static func cell_at(x: float, z: float) -> int:
+	var i := int(floor(x - X0))
+	var j := int(floor(z - Z0))
+	if i < 0 or j < 0 or i >= W or j >= H:
+		return -1
+	return j * W + i
+
+
+static func center(c: int) -> Vector2:
+	return Vector2(X0 + (c % W) + 0.5, Z0 + (c / W) + 0.5)
+
+
+static func room_at(x: float, z: float) -> int:
+	for r in ROOMS.size():
+		var R: Array = ROOMS[r]
+		if x >= R[1] and x <= R[2] and z >= R[3] and z <= R[4]:
+			return r
+	return -1
+
+
+static func room_center(r: int) -> Vector2:
+	var R: Array = ROOMS[r]
+	return Vector2((R[1] + R[2]) * 0.5, (R[3] + R[4]) * 0.5)
+
+
+static func door_center(d: Array) -> Vector2:
+	var mid := (float(d[6]) + float(d[7])) * 0.5
+	return Vector2(float(d[5]), mid) if d[4] == "x" else Vector2(mid, float(d[5]))
+
+
+## Window geometry: [wall point, outward normal, along-wall direction]
+static func window_geo(w: int) -> Array:
+	var wd: Array = WINDOWS[w]
+	var c: float = float(wd[2])
+	var a: float = float(wd[3])
+	if wd[1] == "x":
+		return [Vector2(c, a), Vector2(signf(c), 0), Vector2(0, 1)]
+	return [Vector2(a, c), Vector2(0, signf(c)), Vector2(1, 0)]
+
+
+# ------------------------------------------------------------------ building (every peer)
+
+## Returns the nodes the mode toggles later: {"doors": [StaticBody3D...], "elevator": StaticBody3D,
+## "boards": [[plank nodes] per window], "lights": {...}}
+static func build(m: Node3D) -> Dictionary:
+	var out := {"doors": [], "boards": [], "elevator": null}
+	# floor slab (carpet in the work rooms, tiles in the break room / restrooms / reception)
+	Build.box(m, Vector3(48, 0.4, 34), Vector3(0, -0.2, 0), CARPET)
+	if not Net.dedicated:
+		for r in [BREAK, RESTROOMS, RECEPTION]:
+			var R: Array = ROOMS[r]
+			Build.box(m, Vector3(R[2] - R[1] - 0.1, 0.02, R[4] - R[3] - 0.1), Vector3((R[1] + R[2]) * 0.5, 0.01, (R[3] + R[4]) * 0.5), TILE, Vector3.ZERO, false)
+	Build.box(m, Vector3(4, 0.4, 4), Vector3(0, -0.2, 19), STEEL)       # elevator cab floor
+	Build.box(m, Vector3(14, 0.4, 8), Vector3(0, -0.2, 26), CARPET)    # security office floor
+	_security_office(m)
+	# walls with their door / window gaps cut out
+	for wl in WALLS:
+		_wall_line(m, wl, _gaps_for(wl), OFFICE_WALL, WALL_H)
+	for wl in OUTER:
+		_wall_line(m, wl, _gaps_for(wl), Color(0.7, 0.74, 0.8), WALL_H + 0.6)
+	# doors
+	for d in DOORS.size():
+		out.doors.append(_door(m, DOORS[d]))
+	out.elevator = _door(m, ELEVATOR_DOOR, STEEL)
+	# windows: sill, header, a player-only barrier and 5 boards each
+	for w in WINDOWS.size():
+		out.boards.append(_window(m, w))
+	# stairwell door (coworkers walk out of it; players can't go in)
+	var st := Vector3(STAIRS[1], 0, 17.0)
+	Build.box(m, Vector3(2.0, WALL_H, 0.12), st + Vector3(0, WALL_H * 0.5, 0.12), Color(0.55, 0.15, 0.12))
+	Build.barrier(m, Vector3(2.2, 3.0, 0.4), st + Vector3(0, 1.5, -0.1))
+	if not Net.dedicated:
+		Build.label(m, "STAIRS", st + Vector3(0, 2.25, -0.1), 40, Color(0.95, 0.9, 0.8), false).rotation_degrees.y = 180
+	# the elevator shaft (the trap): steel doors in the south wall
+	Build.box(m, Vector3(2.6, WALL_H, 0.1), Vector3(-7.0, WALL_H * 0.5, 16.88), STEEL, Vector3.ZERO, false)
+	_furniture(m)
+	_balcony(m)
+	_outside(m)
+	return out
+
+
+static func _gaps_for(wl: Array) -> Array:
+	var gaps: Array = []
+	for d in DOORS + [ELEVATOR_DOOR]:
+		if d[4] == wl[0] and int(d[5]) == int(wl[1]):
+			gaps.append([float(d[6]), float(d[7])])
+	for w in WINDOWS:
+		if w[1] == wl[0] and int(w[2]) == int(wl[1]):
+			gaps.append([float(w[3]) - 1.0, float(w[3]) + 1.0])
+	if wl[0] == "z" and int(wl[1]) == 17:
+		gaps.append([STAIRS[1] - 1.0, STAIRS[1] + 1.0])
+	return gaps
+
+
+static func _wall_line(m: Node3D, wl: Array, gaps: Array, col: Color, h: float) -> void:
+	var a: float = float(wl[2])
+	var b: float = float(wl[3])
+	gaps.sort_custom(func(p, q): return p[0] < q[0])
+	var cur := a
+	var pieces: Array = []
+	for g in gaps:
+		if g[0] > cur:
+			pieces.append([cur, g[0]])
+		cur = maxf(cur, g[1])
+		# header above the gap
+		pieces.append([g[0], g[1], true])
+	if cur < b:
+		pieces.append([cur, b])
+	var c: float = float(wl[1])
+	for p in pieces:
+		var lo: float = p[0]
+		var hi: float = p[1]
+		var header: bool = p.size() > 2
+		var y0 := 2.2 if header else 0.0
+		var hh := h - y0
+		if hh <= 0.05 or hi - lo < 0.01:
+			continue
+		var mid := (lo + hi) * 0.5
+		var size := Vector3(hi - lo + 0.3, hh, 0.3) if wl[0] == "z" else Vector3(0.3, hh, hi - lo + 0.3)
+		var pos := Vector3(mid, y0 + hh * 0.5, c) if wl[0] == "z" else Vector3(c, y0 + hh * 0.5, mid)
+		if header:
+			size = Vector3(hi - lo, hh, 0.3) if wl[0] == "z" else Vector3(0.3, hh, hi - lo)
+		Build.box(m, size, pos, col)
+
+
+static func _door(m: Node3D, d: Array, col := DOOR_COL) -> StaticBody3D:
+	var c := door_center(d)
+	var along := float(d[7]) - float(d[6])
+	var size := Vector3(along, 2.2, 0.12) if d[4] == "z" else Vector3(0.12, 2.2, along)
+	var sb: StaticBody3D = Build.box(m, size, Vector3(c.x, 1.1, c.y), col)
+	if not Net.dedicated and int(d[1]) > 0:
+		for side in [-1.0, 1.0]:
+			var off := Vector3(0, 0, side * 0.08) if d[4] == "z" else Vector3(side * 0.08, 0, 0)
+			var l := Build.label(sb, "%s\n$%d" % [d[0], d[1]], off + Vector3(0, 0.35, 0), 34, Color(1, 0.95, 0.75), false)
+			l.pixel_size = 0.007
+			l.outline_size = 8
+			var yaw := 0.0 if side > 0 else 180.0
+			if d[4] == "x":
+				yaw += 90.0
+			l.rotation_degrees.y = yaw
+	return sb
+
+
+static func _window(m: Node3D, w: int) -> Array:
+	var g := window_geo(w)
+	var p: Vector2 = g[0]
+	var nrm: Vector2 = g[1]
+	var al: Vector2 = g[2]
+	var base := Vector3(p.x, 0, p.y)
+	var along3 := Vector3(al.x, 0, al.y)
+	var size_along := func(len: float, hh: float, th: float) -> Vector3:
+		return Vector3(len, hh, th) if al.x != 0.0 else Vector3(th, hh, len)
+	# sill and a player-only barrier (thrown junk flies out; people don't)
+	Build.box(m, size_along.call(2.0, 0.35, 0.34), base + Vector3(0, 0.175, 0), Color(0.55, 0.57, 0.6))
+	Build.barrier(m, size_along.call(2.0, 3.4, 0.5), base + Vector3(0, 1.7, 0))
+	var planks: Array = []
+	if Net.dedicated:
+		return planks
+	for k in BOARDS:
+		var y := 0.55 + k * 0.33
+		var tilt := (k * 37 % 11 - 5) * 2.0
+		var rot := Vector3(0, 0, tilt) if al.x != 0.0 else Vector3(tilt, 0, 0)
+		var pl: Node3D = Build.box(m, size_along.call(2.15, 0.2, 0.06), base + Vector3(-nrm.x, 0, -nrm.y) * 0.2 + Vector3(0, y, 0), Color(0.62, 0.45, 0.28), rot, false)
+		planks.append(pl)
+	# glass shards on the frame + the window-washer platform outside
+	Build.box(m, size_along.call(2.8, 0.12, 1.4), base + Vector3(nrm.x, 0, nrm.y) * 1.6 + Vector3(0, -0.06, 0), Color(0.5, 0.5, 0.52), Vector3.ZERO, false)
+	for s in [-1.0, 1.0]:
+		Build.box(m, Vector3(0.05, 3.2, 0.05), base + Vector3(nrm.x, 0, nrm.y) * 1.6 + along3 * (s * 1.3) + Vector3(0, 1.6, 0), Color(0.3, 0.3, 0.3), Vector3.ZERO, false)
+	return planks
+
+
+static func _furniture(m: Node3D) -> void:
+	# cubicle islands: low partitions with desks and monitors (static; the loose junk is props)
+	for b in BLOCKS.slice(0, 6):
+		var cx: float = (b[0] + b[1]) * 0.5
+		var cz: float = (b[2] + b[3]) * 0.5
+		Build.box(m, Vector3(b[1] - b[0] - 0.2, 1.25, b[3] - b[2] - 0.2), Vector3(cx, 0.625, cz), Color(0.55, 0.6, 0.66))
+		if not Net.dedicated:
+			for k in 2:
+				var dx := -1.0 + k * 2.0
+				Build.model(m, "furniture/desk", Vector3(cx + dx, 1.25, cz), Vector3(1.4, 0.0, 0.0), 0.0)
+				Build.model(m, "furniture/computerScreen", Vector3(cx + dx, 1.25 + 0.05, cz), Vector3(0.5, 0.0, 0.0), 180.0 * k)
+	Build.box(m, Vector3(5.8, 0.8, 1.8), Vector3(-6, 0.4, -12), Color(0.45, 0.3, 0.2))          # conference table
+	Build.box(m, Vector3(2.8, 1.5, 1.8), Vector3(8.5, 0.75, -16.0), Color(0.88, 0.88, 0.86))    # the Big Copier
+	if not Net.dedicated:
+		Build.box(m, Vector3(1.6, 0.2, 1.2), Vector3(8.5, 1.6, -16.0), Color(0.25, 0.28, 0.3), Vector3.ZERO, false)
+		Build.label(m, "THE BIG COPIER", Vector3(8.5, 1.25, -15.08), 34, Color(0.15, 0.15, 0.2), false).outline_size = 0
+	for zc in [-10.5, -14.5]:
+		Build.box(m, Vector3(3.8, 2.1, 0.9), Vector3(21, 1.05, zc), Color(0.15, 0.16, 0.2))        # server racks
+	Build.box(m, Vector3(3.8, 0.85, 1.8), Vector3(-18, 0.425, -12), Color(0.35, 0.22, 0.14))   # boss's desk
+	Build.box(m, Vector3(1.8, 0.95, 2.8), Vector3(-23.1, 0.475, 14.5), Color(0.75, 0.72, 0.66))  # counter
+	Build.box(m, Vector3(5.8, 1.05, 0.9), Vector3(0, 0.525, 9.5), Color(0.5, 0.35, 0.25))        # reception desk
+	Build.box(m, Vector3(1.8, 2.0, 3.8), Vector3(23.1, 1.0, 11), Color(0.75, 0.8, 0.85))         # stalls
+	if not Net.dedicated:
+		Build.model(m, "furniture/toilet", Vector3(22.8, 0, 7.6), Vector3(0.5, 0, 0), -90.0)
+		Build.model(m, "furniture/kitchenMicrowave", Vector3(-23.1, 0.95, 13.4), Vector3(0.55, 0, 0), 90.0)
+		Build.model(m, "furniture/bookcaseClosedWide", Vector3(-12.6, 0, -15.0), Vector3(0, 0, 1.6), -90.0)
+		Build.model(m, "furniture/loungeSofa", Vector3(6.0, 0, 15.6), Vector3(2.2, 0, 0), 180.0)
+		Build.model(m, "furniture/coatRackStanding", Vector3(-10.8, 0, 6.0), Vector3(0, 1.7, 0), 0.0)
+		Build.model(m, "furniture/plantSmall1", Vector3(-17.0, 0.85, -12.0), Vector3(0, 0.4, 0), 0.0)
+		Build.model(m, "furniture/computerScreen", Vector3(-18.0, 0.85, -12.3), Vector3(0.6, 0, 0), 180.0)
+		Build.model(m, "furniture/radio", Vector3(1.8, 1.05, 9.5), Vector3(0.35, 0, 0), 0.0)
+		# room names painted on the carpet near each door (no floating text)
+		for r in [FARM, BREAK, RECEPTION, RESTROOMS, COPY, IT, CONFERENCE, CORNER]:
+			var c := room_center(r)
+			Build.paint(m, ROOMS[r][0], Vector3(c.x, 0.0, c.y + (2.5 if r == FARM else 0.0)), 80, Color(1, 1, 1, 0.35))
+		Build.paint(m, "CLOCK OUT", Vector3(0, 0.0, 19), 70, Color(1, 0.85, 0.3, 0.8))
+		Build.paint(m, "SECURITY OFFICE", Vector3(0, 0.0, 24.0), 70, Color(1, 1, 1, 0.5))
+	# perk machines, wall buys, breaker, PA desk, trap panels: simple boxes + signs
+	for pk in PERKS:
+		var pos := Vector3(pk[2], 0, pk[3])
+		var col: Color = {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
+			"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6)}[pk[0]]
+		var mb: Node3D = Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))
+		if not Net.dedicated:
+			var l := Build.label(mb, pk[0], Vector3(0, 0.55, -0.36), 30, Color(1, 1, 1), false)
+			l.pixel_size = 0.006
+			l.rotation_degrees.y = 180
+	if not Net.dedicated:
+		for wb in WALLBUYS:
+			var pos := Vector3(wb[2], 1.4, wb[3])
+			var note := Build.box(m, Vector3(1.3, 0.9, 0.04), pos, Color(1.0, 0.92, 0.35), Vector3(0, wb[4], 0), false)
+			var l := Build.label(note, wb[0], Vector3(0, 0.0, 0.04), 30, Color(0.2, 0.15, 0.1), false)
+			l.pixel_size = 0.0055
+			l.outline_size = 0
+		var br := Build.box(m, Vector3(0.12, 1.0, 0.8), Vector3(BREAKER.x + 0.3, 1.3, BREAKER.y), Color(0.3, 0.32, 0.35), Vector3.ZERO, false)
+		var bl := Build.label(br, "POWER", Vector3(-0.07, 0.62, 0), 34, Color(1, 0.85, 0.2), false)
+		bl.rotation_degrees.y = -90
+		for t in TRAPS:
+			Build.box(m, Vector3(0.4, 0.5, 0.4), Vector3(t[2], 1.3, t[3]), Color(0.85, 0.15, 0.12), Vector3.ZERO, false)
+		Build.cyl(m, 0.04, 0.4, Vector3(PA_MIC.x, 1.25, PA_MIC.y - 0.7), Color(0.15, 0.15, 0.15), Vector3.ZERO, false)
+
+
+static func _balcony(m: Node3D) -> void:
+	var lo := BALCONY_LO
+	var hi := BALCONY_HI
+	var c := Vector3((lo.x + hi.x) * 0.5, BALCONY_Y, (lo.y + hi.y) * 0.5)
+	Build.box(m, Vector3(hi.x - lo.x, 0.3, hi.y - lo.y), c - Vector3(0, 0.15, 0), Color(0.75, 0.85, 0.95, 0.55))
+	# rails: players can't jump down (pies fly over)
+	Build.barrier(m, Vector3(hi.x - lo.x, 2.0, 0.2), Vector3(c.x, BALCONY_Y + 1.0, hi.y))
+	Build.barrier(m, Vector3(hi.x - lo.x, 2.0, 0.2), Vector3(c.x, BALCONY_Y + 1.0, lo.y))
+	Build.barrier(m, Vector3(0.2, 2.0, hi.y - lo.y), Vector3(lo.x, BALCONY_Y + 1.0, c.z))
+	Build.barrier(m, Vector3(0.2, 2.0, hi.y - lo.y), Vector3(hi.x, BALCONY_Y + 1.0, c.z))
+	if not Net.dedicated:
+		Build.box(m, Vector3(hi.x - lo.x, 0.9, 0.06), Vector3(c.x, BALCONY_Y + 0.45, hi.y), Color(0.7, 0.85, 1.0, 0.35), Vector3.ZERO, false)
+		for x in [lo.x + 0.5, hi.x - 0.5]:
+			Build.box(m, Vector3(0.3, BALCONY_Y, 0.3), Vector3(x, BALCONY_Y * 0.5, hi.y - 0.3), Color(0.7, 0.72, 0.75), Vector3.ZERO, false)
+		Build.paint(m, "ATRIUM BALCONY", Vector3(c.x, BALCONY_Y, c.z), 60, Color(1, 1, 1, 0.5))
+
+
+static func _security_office(m: Node3D) -> void:
+	var c := SECURITY
+	Build.barrier(m, Vector3(14, 3, 0.3), c + Vector3(0, 1.5, 4))
+	Build.barrier(m, Vector3(0.3, 3, 8), c + Vector3(-7, 1.5, 0))
+	Build.barrier(m, Vector3(0.3, 3, 8), c + Vector3(7, 1.5, 0))
+	Build.barrier(m, Vector3(14, 3, 0.3), c + Vector3(0, 1.5, -4))
+	if not Net.dedicated:
+		Build.box(m, Vector3(14, 0.8, 0.2), c + Vector3(0, 0.4, 4), Color(0.4, 0.4, 0.45), Vector3.ZERO, false)
+		Build.model(m, "furniture/televisionModern", c + Vector3(-3, 0, 3.3), Vector3(1.4, 0, 0), 180.0)
+		Build.model(m, "furniture/televisionModern", c + Vector3(3, 0, 3.3), Vector3(1.4, 0, 0), 180.0)
+		Build.model(m, "furniture/loungeSofa", c + Vector3(0, 0, 1.5), Vector3(2.4, 0, 0), 180.0)
+
+
+## The city 13 floors down, so the window-washer rigs hang over something (looks only).
+static func _outside(m: Node3D) -> void:
+	if Net.dedicated:
+		return
+	Build.box(m, Vector3(220, 0.5, 220), Vector3(0, -42, 0), Color(0.3, 0.32, 0.34), Vector3.ZERO, false)
+	for k in 14:
+		var a := k * 0.4488
+		var r := 46.0 + (k * 13 % 5) * 6.0
+		var hh := 30.0 + (k * 7 % 6) * 9.0
+		Build.box(m, Vector3(14, hh, 14), Vector3(cos(a) * r, -42 + hh * 0.5, sin(a) * r), Color(0.55 + (k % 3) * 0.08, 0.6, 0.68), Vector3.ZERO, false)
