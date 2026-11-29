@@ -2858,6 +2858,9 @@ func _lab_setup() -> void:
 			_autopilot = true
 			_econ = 4.0
 			time_left = 60.0
+			if OS.has_environment("LW_FULL"):   # a whole 20-minute match at the normal economy (run by hand)
+				_econ = 1.0
+				time_left = MATCH_TIME
 		_:
 			_quiet = true
 
@@ -2912,15 +2915,20 @@ func _lab_tick(dt: float) -> void:
 		"lunch_6v6":
 			var us := Time.get_ticks_usec()
 			lab_m["_n"] = lab_m.get("_n", 0) + 1
-			if _lab_clk > 1.0 and _lab_phase == 0:
+			if _lab_clk > 1.0 and _lab_phase == 0 and not OS.has_environment("LW_FULL"):
 				_lab_phase = 1
 				for t in 2:
 					for s in slots[t]:
 						if s.tree < 0:
 							_pick(t, s, _missing_tree(t))
 						s.tier = 3
-			if time_left <= 0.0:
+			if time_left <= 0.0 or _winner >= 0:
 				lab_m["slots"] = [slots[0].size(), slots[1].size()]
+				lab_m["winner"] = _winner
+				lab_m["tiers"] = slots[0].map(func(q): return q.tier) + slots[1].map(func(q): return q.tier)
+				lab_m["reinforce"] = reinforce.duplicate()
+				lab_m["armor_vit"] = [armor.duplicate(), vitamins.duplicate()]
+				lab_m["team_kos"] = team_kos.duplicate()
 				lab_m["combat_q_e_buys_avglv_maxlv"] = combat.summary()
 				lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
 				# Health bars: what the 4 Hz client state costs, and the floating bars the host's UI drew for hurt kids.

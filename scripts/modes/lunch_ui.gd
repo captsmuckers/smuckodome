@@ -236,7 +236,7 @@ func _build_side() -> void:
 ## the ones you can't afford dimmed with a red price, owned ones marked. A tooltip card to its left.
 func _build_shop() -> void:
 	_shop = PanelContainer.new()
-	_anchor(_shop, 1, 0, 1, 0, -380, 142, -16, 142)
+	_anchor(_shop, 1, 0, 1, 0, -352, 142, -12, 142)
 	_shop.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1.0, 0.45, 0.55, 0.9), 3, 14, 10, 8))
 	_shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shop.visible = false
@@ -252,12 +252,12 @@ func _build_shop() -> void:
 			last_cat = int(it.cat)
 			var hdr := _lbl(v, 12, Color(1, 1, 1, 0.55), true, 3)
 			hdr.text = C.CATS[last_cat]
-		var rp := _panel(v, Color(1, 1, 1, 0.04), Color(0, 0, 0, 0), 0, 8, 6, 2)
+		var rp := _panel(v, Color(1, 1, 1, 0.04), Color(0, 0, 0, 0), 0, 8, 6, 1)
 		rp.tooltip_text = "%s: %s ($%d)" % [it.name, it.stat, it.cost]
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 8)
 		rp.add_child(rh)
-		var ic := _box(rh, Vector2(30, 30), it.c, Color(0, 0, 0, 0.7), 2, 7)
+		var ic := _box(rh, Vector2(26, 26), it.c, Color(0, 0, 0, 0.7), 2, 7)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var il := _lbl(ic, 13, Color(0.1, 0.08, 0.15), true, 0)
 		il.text = str(it.name).left(1)
@@ -275,8 +275,10 @@ func _build_shop() -> void:
 		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_shop_rows.append([rp, ic, nm, st, pr])
 	_shop_foot = _lbl(v, 12, Color(1, 1, 1, 0.8), false, 4)
+	_shop_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shop_foot.custom_minimum_size.x = 300
 	_tip = PanelContainer.new()
-	_anchor(_tip, 1, 0, 1, 0, -650, 142, -392, 142)
+	_anchor(_tip, 1, 0, 1, 0, -620, 142, -362, 142)
 	_tip.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.05, 0.1, 0.94), Color(1, 0.85, 0.3, 0.8), 2, 10, 12, 8))
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip.visible = false
@@ -888,7 +890,7 @@ func _show_shop(mine: Array, kp: PackedByteArray) -> void:
 		r[4].add_theme_color_override("font_color", MONEY_GREEN if owned.has(i) else (GOLD if wallet >= int(it.cost) else Color(1, 0.4, 0.35)))
 		var hi := i == sel
 		(r[0] as PanelContainer).add_theme_stylebox_override("panel", _sb(Color(1, 0.85, 0.25, 0.22) if hi else Color(1, 1, 1, 0.04),
-			Color(1, 0.85, 0.25) if hi else Color(0, 0, 0, 0), 2 if hi else 0, 8, 6, 2))
+			Color(1, 0.85, 0.25) if hi else Color(0, 0, 0, 0), 2 if hi else 0, 8, 6, 1))
 		(r[0] as Control).modulate = Color(1, 1, 1, 1.0 if can or owned.has(i) or hi else 0.55)
 	var hud = game.hud
 	_shop_foot.text = "%s next  ·  %s buy  ·  %s+%s sell (half back)  ·  %d/%d slots" % [hud.key_of("rotate"), hud.key_of("use"), hud.key_of("sprint"), hud.key_of("use"), owned.size(), C.SLOTS]
