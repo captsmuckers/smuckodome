@@ -22,3 +22,23 @@ boss = one entity + attack events with start ticks; mechs = one record per mech,
 Hosting: the server is a dedicated headless machine in a rack that only hosts game rooms (not the owner's
 gaming PC), on a multi-gigabit line. So no CPU-contention work: no room priority change, no T9 scenario, no
 hosting checklist. Server-side items that still matter: frame cap and idle rooms not simulating (N2).
+
+## Game fixes (from `fable_games_review_answer.md`)
+
+Owner decisions: both Tower Wars stay, as ONE vote entry with FFA/Teams picked before the match; Poker and
+Blackjack leave the vote list for the casino; payouts fame 20 / shame 10; long-game lengths, Hot Tub parking and
+Avalanche-vs-Hose are undecided (no change).
+Already fixed before this review landed (dd721db): Bucket slap spill, Siege robot team, Hockey human balance +
+car cooldown, Lunch Wars grabbed toys + bell wall-HP tiebreak, Poker zero-stack all-in.
+
+| Agent | Scope |
+|---|---|
+| Shared: round machine + engine | sudden-death round for tied FFA/Teams matches, smoke fails on 0 or 3+ winners; `on_player_left` purge + `recompute_target`; 1-vs-All points (crowd 1, IT 2, helpers 1), two ITs from 8, session-wide IT rotation; 1 s slap-knock immunity; payouts 20/10; no awards to bots; `countdown_freeze`; mid-round joiners wait as hecklers |
+| Shared: vote menu + lobby | enforce META player ranges (greyed out with reason, host override); Quick/Medium/Long labels, Random skips Long; vote 20 s, intro 10 s (5 s if seen this session); one Tower Wars entry with type picked first; Poker/Blackjack out of the list; team identity (body tint, YOU ARE RED banner, camera turn) |
+| Games A | Moving Day, Elevator, Fire Wars, Duct Tape Bridge, Tug of War, Neighbor Siege (not S2 grab_frozen: that's grab Phase B) |
+| Games B | Cul-de-sac Cup, Paintball, Lunch Wars (not MATCH_TIME), Line Tower Wars, Team LTW (not MATCH_TIME), Hot Tub clarity pass |
+| Games C | Sprinkler Jump, Yoga Ball Sumo, Lawn Chairs, Yard Sale, Patio Panic, Fuse Box, Poker, Blackjack |
+| Games D | Grandma's Nap, Driveway Avalanche, Hose Down, Ready or Not, Just a Lamp, Driveway Hockey, Cookout Line, Mow Your Stripes, Bucket Brigade |
+Each games agent also rewrites its games' how-to-play cards (goal sentence, up to 3 verb lines, how it ends, numbers
+from constants). Timing fairness (finding 7: hazards on server time, client-stamped presses) waits for the network
+clock (Net step 2 / N9).
