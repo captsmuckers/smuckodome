@@ -1,0 +1,73 @@
+extends "res://scripts/lobby/part.gd"
+## Base for one casino game (slots, roulette, the bar...): a child node of the Casino part with the same
+## name on every peer, so its RPCs line up. The casino calls build() on every peer, server_start() and
+## tick(dt) on the server, prompt(p) / seat_prompt(p) on the client for your own player.
+## Bets always go through casino.try_bet(pid, id, kind, amount), which checks everything (window, range,
+## legal kind, chip step, balance, table limit, rate) and moves the chips into this table's escrow.
+
+const L = preload("res://scripts/lobby/casino/layout.gd")
+const Chips = preload("res://scripts/lobby/casino/chips.gd")
+
+var casino          # the Casino part
+var id := ""        # table id (bets)
+var steps: Array = [25]   # legal bet sizes
+var limit := 1000   # most one player can have on this table at once
+
+
+## Server: is this table taking bets right now?
+func betting_open() -> bool:
+	return false
+
+
+## Server: is this player close enough to bet here?
+func in_range(_p) -> bool:
+	return false
+
+
+## Server: is `kind` a bet this table takes?
+func legal(_kind: String) -> bool:
+	return false
+
+
+## Server: a bet passed every check and its chips are in escrow.
+func on_bet(_pid: int, _kind: String, _amount: int) -> void:
+	pass
+
+
+## Client: the prompt while seated at this table (in one of its seats).
+func seat_prompt(_p) -> String:
+	return ""
+
+
+## Server: someone slapped someone (a: slapper, b: the one hit).
+func on_slap(_a, _b) -> void:
+	pass
+
+
+## Server: a casino seat of this table, every physics step (casino.vehicle_step holds it in place).
+func on_seat(_v, _idx: int) -> void:
+	pass
+
+
+# ------------------------------------------------------------------ helpers
+
+func pressed(pid: int) -> int:
+	return casino.pressed_of(pid)
+
+
+func buttons(pid: int) -> int:
+	return casino.buttons_of(pid)
+
+
+func chips(pid: int) -> int:
+	return casino.chips_of(pid)
+
+
+## A short line for everyone inside the casino (big wins, the jackpot...). At most one every 10 s.
+func callout(text: String) -> void:
+	casino.callout(text)
+
+
+## Everyone inside the casino.
+func inside_players() -> Array:
+	return casino.inside_players()

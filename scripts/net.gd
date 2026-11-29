@@ -513,7 +513,7 @@ func _pay_round(awarded: Array) -> void:
 
 func _send_wallet(pid: int, earned: int, msg: String) -> void:
 	var w: Dictionary = _wallets[pid].w
-	var mine := {"coins": int(w.coins), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate(),
+	var mine := {"coins": int(w.coins), "chips": int(w.get("chips", 0)), "owned": w.owned.duplicate(), "outfit": w.outfit.duplicate(),
 		"backup": Wallet.signed_copy(_wallets[pid].key, w)}
 	if pid == 1 and multiplayer.is_server() and not dedicated:
 		_c_wallet(mine, earned, msg)

@@ -27,11 +27,14 @@ static var last_played := ""
 ## same names on every peer (their RPCs line up); all freed with the lobby when a match loads.
 const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
-	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")]]
+	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
+	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")]]
 var toys
 var courts
 var throws
 var yard_lab
+var casino       # SMUCKO'S, the basement casino (scripts/lobby/casino.gd)
+var casino_lab
 
 var countdown := -1.0
 var voted := 0
@@ -114,11 +117,13 @@ func build_static() -> void:
 	courts = get_node("Courts")
 	throws = get_node("Throws")
 	yard_lab = get_node("YardLab")
+	casino = get_node("Casino")
+	casino_lab = get_node("CasinoLab")
 
 
 func server_start() -> void:
 	# Garage vehicles, rack toys, balls, pins, beanbags and cans live in scripts/lobby/.
-	for n in [toys, courts, throws, yard_lab]:
+	for n in [toys, courts, throws, yard_lab, casino, casino_lab]:
 		n.server_start()
 	for i in 3:
 		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-4 + i * 0.9, 0.5, 12))
@@ -171,7 +176,7 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, toys, courts, throws]:   # (lab first: it sets the host's input for this tick)
+	for n in [yard_lab, casino_lab, toys, courts, throws, casino]:   # (labs first: they set the host's input for this tick)
 		n.tick(dt)
 	if Net.lab == "fitting" and not _fitted:
 		_fitting()
@@ -459,7 +464,7 @@ func prompt_for(p) -> String:
 	var eq := false
 	if in_wardrobe(p):
 		out.append("{use} Change your look")
-	for n in [toys, courts, throws]:
+	for n in [toys, courts, throws, casino]:
 		var s: String = n.prompt(p)
 		if s.begins_with("="):
 			eq = true
@@ -478,6 +483,22 @@ func on_tool(p, t, dt: float) -> void:
 
 func on_slap(a, b) -> void:
 	toys.on_slap(a, b)
+	casino.on_slap(a, b)
+
+
+## Casino seats hold still (scripts/lobby/casino.gd); every other vehicle drives as usual.
+func vehicle_step(v, dt: float) -> bool:
+	return casino.vehicle_step(v, dt)
+
+
+func drive_prompt_for(p) -> String:
+	return casino.drive_prompt(p)
+
+
+## Drunk voices from the casino bar (tipsy / drunk / wasted), else the default.
+func voice_fx(pid: int) -> String:
+	var f: String = casino.voice_fx(pid)
+	return f if f != "" else super(pid)
 
 
 func on_splat(prop, body) -> void:

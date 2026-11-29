@@ -51,6 +51,13 @@ const ITEMS := {
 	"shield": {"name": "Shield", "slot": "back", "price": 250, "w": 0.525, "at": Vector3(0, -0.2, 0.14)},
 	"tail_a": {"name": "Fox Tail", "slot": "back", "price": 200, "w": 0.148, "at": Vector3(0, -0.3, 0.14)},
 	"tail_b": {"name": "Bunny Tail", "slot": "back", "price": 150, "w": 0.169, "at": Vector3(0, -0.27, 0.12)},
+	# --- casino prize counter (docs/designs/casino.md): priced in casino chips, never sold for Smuckbucks.
+	# "model" reuses another wearable's model (or any models/ path), "tint" recolours it.
+	"dealer_visor": {"name": "Dealer Visor", "slot": "head", "price": 5000, "currency": "chips", "model": "ballcap", "tint": Color(0.15, 0.6, 0.3), "w": 0.5, "at": Vector3(0, 0.27, 0), "yaw": 90.0},
+	"highroller_shades": {"name": "High Roller Shades", "slot": "face", "price": 10000, "currency": "chips", "model": "sunglasses", "tint": Color(1.0, 0.8, 0.25), "w": 0.37, "at": Vector3(0, 0.17, -0.14)},
+	"gold_jetpack": {"name": "Gold Jetpack", "slot": "back", "price": 25000, "currency": "chips", "model": "jetpack", "tint": Color(1.0, 0.8, 0.25), "w": 0.444, "at": Vector3(0, -0.03, 0.13)},
+	"sequin_helmet": {"name": "Sequin Helmet", "slot": "head", "price": 50000, "currency": "chips", "model": "astrohelmet", "tint": Color(1.0, 0.45, 0.85), "w": 0.569, "at": Vector3(0, -0.1, 0)},
+	"golden_toilet": {"name": "Golden Toilet Hat", "slot": "head", "price": 250000, "currency": "chips", "model": "furniture/toilet", "tint": Color(1.0, 0.82, 0.3), "w": 0.42, "at": Vector3(0, 0.36, 0)},
 }
 
 
@@ -73,6 +80,11 @@ static func slot_of(id: String) -> String:
 
 static func price(id: String) -> int:
 	return int(ITEMS[id].price) if ITEMS.has(id) else 0
+
+
+## "coins" (the mirror shop) or "chips" (the casino prize counter only).
+static func currency(id: String) -> String:
+	return str(ITEMS[id].get("currency", "coins")) if ITEMS.has(id) else "coins"
 
 
 ## Items of one slot, cheapest first.
@@ -148,9 +160,17 @@ static func dress(holder: Node3D, outfit: Dictionary) -> void:
 		att.add_child(anchor)
 		var at: Vector3 = it.get("at", Vector3.ZERO)
 		var yaw := float(it.get("yaw", 0.0)) + test_yaw   # test_yaw: fitting-room screenshots only
-		var m := Models.place(anchor, "wear/" + id, Vector3(at.x, at.y, -at.z), Vector3(float(it.w), 0, 0), yaw)
+		var mdl := str(it.get("model", id))
+		var m := Models.place(anchor, mdl if "/" in mdl else "wear/" + mdl, Vector3(at.x, at.y, -at.z), Vector3(float(it.w), 0, 0), yaw)
 		if m != null:
 			m.rotation_degrees.x = float(it.get("tilt", 0.0))
+			if it.has("tint"):   # prize-counter recolours: a shiny tinted copy of each material
+				for mi in m.find_children("*", "MeshInstance3D", true, false):
+					var tm := StandardMaterial3D.new()
+					tm.albedo_color = it.tint
+					tm.metallic = 0.6
+					tm.roughness = 0.3
+					(mi as MeshInstance3D).material_override = tm
 
 
 class WearAnchor extends Node3D:

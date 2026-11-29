@@ -1,0 +1,770 @@
+extends "res://scripts/lobby/part.gd"
+## SMUCKO'S: the basement casino under Grandma's house (docs/designs/casino.md). A lobby part: the cellar
+## doors in the yard lead to a room built far away at Layout.C (its own voice room and lighting). Freed with
+## the lobby when a match loads: open bets are refunded first, and everyone's buzz is gone.
+##
+## Money: casino chips, a second balance in the server wallet (casino/chips.gd). Every bet goes through
+## try_bet(): checked, then taken from your balance into the table's escrow at the moment you bet; the table
+## pays back through settle(). Teardown refunds every escrow. Wallet files are written after every
+## resolution, debounced to once per 5 s per player for the busy tables.
+##
+## Each game is a child node (casino/*.gd, base casino/table.gd) with the same name on every peer.
+
+const L = preload("res://scripts/lobby/casino/layout.gd")
+const Chips = preload("res://scripts/lobby/casino/chips.gd")
+const TABLES := [
+]
+const SAVE_EVERY := 5.0
+const BET_RATE := 8           # bet RPCs a second, most
+const CALLOUT_GAP := 10.0
+const BOUNCE_TIME := 60.0     # 86'd: the cellar doors won't open for you
+
+var tables := {}              # table id -> node
+var bar                        # the Bar (buzz lives there)
+var escrow := {}               # table id -> {pid: chips held}
+var night := {}                # the night's High Rollers rows (casino/chips.gd)
+var stats := {"bets": 0, "rejected": {}, "refunded": 0, "saves": 0, "topups": 0, "pity": 0, "entered": 0, "left": 0}
+var banned := {}               # pid -> seconds left 86'd
+var _lab_w := {}               # lab-only chip accounts (dummy players have no wallet)
+var _dirty := {}               # pid -> true: wallet needs saving
+var _save_t := 0.0
+var _rate := {}                # pid -> [second, count]
+var _logged := {}
+var _prev_b := {}
+var _pressed := {}
+var _held := {}
+var _callout_t := 0.0
+var _last_call := false
+var _board_t := 0.0
+var _board_sent := ""
+var _sync_t := 0.0
+var _sent := {}
+var _night_t := 0.0
+var _seat_free := {}           # vehicle eid -> seconds empty
+
+# client
+var me := {}                   # my own casino state from the server: chips, in, seat, buzz...
+var _hud: Label = null
+var _board: Label3D = null
+var _env_on := false
+var _env: Environment = null
+var _fade: ColorRect = null
+var _chase_t := 0.0
+var vision = null
+
+
+func build() -> void:
+	L.build(self)
+	if not Net.dedicated:
+		_board = Build.label(self, "HIGH ROLLERS", L.at(L.HIGH_ROLLERS + Vector3(0, 1.9, 0.1)), 30, Color(0.95, 1.0, 0.85), false)
+		_board.outline_size = 0
+		_board.pixel_size = 0.0075
+		_board.double_sided = false
+		_lights()   # warm pools of light over the tables (no shadows)
+	key_hint("{use} go down to SMUCKO'S", L.DOOR + Vector3(0, 1.6, 1.0), 9.0)
+	key_hint("{use} back up to the yard", L.at(L.EXIT + Vector3(0, 1.9, -0.6)), 7.0)
+	for t in TABLES:
+		var n: Node3D = load(t[1]).new()
+		n.name = t[0]
+		n.casino = self
+		n.mode = mode
+		n.game = game
+		add_child(n)
+		n.build()
+		tables[n.id] = n
+	bar = get_node_or_null("Bar")
+
+
+func _lights() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for d in [[Vector3(-12.5, 2.6, 0), Color(1, 0.8, 0.6), 4.0, 9.0], [Vector3(0, 3.2, -1.0), Color(1, 0.85, 0.6), 5.0, 11.0],
+			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [Vector3(6, 2.6, 6.6), Color(1, 0.9, 0.7), 4.0, 7.0],
+			[Vector3(-8, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
+			[Vector3(11, 4.0, -8), Color(1, 0.8, 0.9), 4.0, 9.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
+		var o := OmniLight3D.new()
+		o.position = L.at(d[0])
+		o.light_color = d[1]
+		o.light_energy = d[2]
+		o.omni_range = d[3]
+		o.shadow_enabled = false
+		add_child(o)
+
+
+func server_start() -> void:
+	night = _load_night()
+	_check_night()
+	for t in tables.values():
+		t.server_start()
+
+
+# ------------------------------------------------------------------ wallets (server)
+
+## The wallet chips live in (a real one, or a lab-only account in labs). {} = can't play (bots, spectators).
+func wallet(pid: int) -> Dictionary:
+	if Net._wallets.has(pid) and not Net.is_bot(pid):
+		var w: Dictionary = Net._wallets[pid].w
+		Chips.ensure(w)
+		return w
+	if Net.lab.begins_with("casino") or Net.lab == "drunk":
+		if not _lab_w.has(pid):
+			_lab_w[pid] = {"chips": 0, "chips_day": "", "pity_t": 0, "earned": 10}
+		return _lab_w[pid]
+	return {}
+
+
+func chips_of(pid: int) -> int:
+	var w := wallet(pid)
+	return int(w.get("chips", 0))
+
+
+func _key_of(pid: int) -> String:
+	return str(Net._wallets[pid].key) if Net._wallets.has(pid) else "lab%d" % pid
+
+
+## Chips in (a payout, a top-up) or out (a drink). Never below zero. Marks the wallet for saving.
+func add_chips(pid: int, n: int, save_now := false) -> bool:
+	var w := wallet(pid)
+	if w.is_empty() or int(w.chips) + n < 0:
+		return false
+	w.chips = int(w.chips) + n
+	_touch(pid, save_now)
+	return true
+
+
+## Buying something from the house (drinks, scratchers, prizes): counts as spent, not lost.
+func spend(pid: int, n: int) -> bool:
+	return add_chips(pid, -n, true)
+
+
+func _touch(pid: int, save_now: bool) -> void:
+	_dirty[pid] = true
+	var r := night_row(pid)
+	if not r.is_empty():
+		r.stack = chips_of(pid)
+	if save_now:
+		_flush(pid)
+
+
+func _flush(pid: int) -> void:
+	_dirty.erase(pid)
+	if Net._wallets.has(pid):
+		var e: Dictionary = Net._wallets[pid]
+		Net.Wallet.save_wallet(e.key, e.w)
+		Net._send_wallet(pid, 0, "")
+		stats.saves += 1
+
+
+func _flush_all() -> void:
+	for pid in _dirty.keys():
+		_flush(pid)
+	_save_night()
+
+
+func night_row(pid: int) -> Dictionary:
+	if wallet(pid).is_empty():
+		return {}
+	return Chips.row(night, _key_of(pid), mode.pname_of(pid))
+
+
+## The chips a bet needs, checked and moved into escrow. "" = taken; otherwise why not (the caller can
+## ignore it: rejected bets are dropped silently and logged once).
+func try_bet(pid: int, tid: String, kind: String, amount: int) -> String:
+	var err := _check_bet(pid, tid, kind, amount)
+	if err != "":
+		stats.rejected[err] = int(stats.rejected.get(err, 0)) + 1
+		var lk := "%d/%s" % [pid, err]
+		if not _logged.has(lk):
+			_logged[lk] = true
+			Net.log_line("casino: dropped a bet from %s (%s: %s %s %d)" % [mode.pname_of(pid), err, tid, kind, amount])
+		return err
+	var w := wallet(pid)
+	w.chips = int(w.chips) - amount
+	if not escrow.has(tid):
+		escrow[tid] = {}
+	escrow[tid][pid] = int(escrow[tid].get(pid, 0)) + amount
+	stats.bets += 1
+	var r := night_row(pid)
+	r.played = true
+	r.stack = int(w.chips)
+	_dirty[pid] = true
+	tables[tid].on_bet(pid, kind, amount)
+	return ""
+
+
+func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
+	var sec := Time.get_ticks_msec() / 1000
+	var rt: Array = _rate.get(pid, [-1, 0])
+	if int(rt[0]) != sec:
+		rt = [sec, 0]
+	rt[1] = int(rt[1]) + 1
+	_rate[pid] = rt
+	if int(rt[1]) > BET_RATE:
+		return "rate"
+	if not tables.has(tid):
+		return "table"
+	var t = tables[tid]
+	var p = game.players_by_peer.get(pid)
+	var w := wallet(pid)
+	if w.is_empty() or p == null or not is_instance_valid(p):
+		return "wallet"
+	if not t.betting_open():
+		return "closed"
+	if not t.in_range(p):
+		return "range"
+	if not t.legal(kind):
+		return "kind"
+	if amount <= 0 or not t.steps.has(amount):
+		return "amount"
+	if amount > int(w.chips):
+		return "balance"
+	if held_on(tid, pid) + amount > t.limit:
+		return "limit"
+	return ""
+
+
+## Chips this player has riding on a table.
+func held_on(tid: String, pid: int) -> int:
+	return int(escrow.get(tid, {}).get(pid, 0))
+
+
+## A bet resolved: `stake` comes out of escrow, `pay` (0 = lost, stake = push, more = a win) goes to the player.
+func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> void:
+	var e: Dictionary = escrow.get(tid, {})
+	var had := int(e.get(pid, 0))
+	stake = mini(stake, had)
+	if had - stake <= 0:
+		e.erase(pid)
+	else:
+		e[pid] = had - stake
+	var w := wallet(pid)
+	if w.is_empty():
+		return
+	w.chips = int(w.chips) + pay
+	var r := night_row(pid)
+	if pay < stake:
+		r.lost = int(r.lost) + (stake - pay)
+	elif pay > stake:
+		r.won = int(r.won) + (pay - stake)
+		r.best = maxi(int(r.best), pay - stake)
+	_touch(pid, save_now)
+
+
+## Give back everything a table holds (teardown, a crashed or emptied table). pid -1 = everyone.
+func refund(tid: String, pid := -1) -> void:
+	var e: Dictionary = escrow.get(tid, {})
+	for k in e.keys():
+		if pid != -1 and int(k) != pid:
+			continue
+		var w := wallet(int(k))
+		if not w.is_empty():
+			w.chips = int(w.chips) + int(e[k])
+			stats.refunded += int(e[k])
+			_touch(int(k), false)
+		e.erase(k)
+
+
+## Client -> server: a bet from a menu (labs; most bets come from walking + {use}, read on the server).
+@rpc("any_peer", "call_remote", "reliable")
+func casino_bet(tid: String, kind: String, amount: int) -> void:
+	if multiplayer.is_server():
+		try_bet(multiplayer.get_remote_sender_id(), tid, kind, amount)
+
+
+func _exit_tree() -> void:
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or game == null:
+		return
+	teardown()
+
+
+## The lobby is going away (a match is loading): every open bet goes back to its owner first.
+func teardown() -> void:
+	for tid in escrow.keys():
+		refund(tid)
+	for t in tables.values():
+		if t.has_method("teardown"):
+			t.teardown()
+	_flush_all()
+
+
+func on_slap(a, b) -> void:
+	for t in tables.values():
+		t.on_slap(a, b)
+
+
+func voice_fx(pid: int) -> String:
+	return bar.voice_fx(pid) if bar != null else ""
+
+
+# ------------------------------------------------------------------ the night's board + payout
+
+func _night_path() -> String:
+	return "user://casino_night_lab.json" if Net.lab != "" else "user://casino_night.json"
+
+
+func _load_night() -> Dictionary:
+	var f := FileAccess.open(_night_path(), FileAccess.READ)
+	var d = JSON.parse_string(f.get_as_text()) if f != null else null
+	if d is Dictionary and d.has("night"):
+		return d
+	return {"night": Chips.day_id(Time.get_unix_time_from_system()), "rows": {}}
+
+
+func _save_night() -> void:
+	var f := FileAccess.open(_night_path(), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(night))
+
+
+## At the 06:00 reset: pay the finished night (straight into wallet files, online or not), once.
+func _check_night(day := "") -> Array:
+	if day == "":
+		day = Chips.day_id(Time.get_unix_time_from_system())
+	if str(night.get("night", "")) == day:
+		return []
+	var paid := Chips.night_payout(night)
+	for row in paid:
+		pay_smuckbucks(str(row[0]), int(row[1]), str(row[2]))
+	night = {"night": day, "rows": {}}
+	_save_night()
+	return paid
+
+
+## The casino's only Smuckbucks link: the nightly High Rollers prizes (never takes any away).
+func pay_smuckbucks(key: String, n: int, why: String) -> void:
+	if n <= 0:
+		return
+	for pid in Net._wallets:
+		var e: Dictionary = Net._wallets[pid]
+		if str(e.key) == key:
+			e.w.coins = int(e.w.coins) + n
+			e.w.earned = int(e.w.get("earned", 0)) + n
+			Net.Wallet.save_wallet(e.key, e.w)
+			Net._send_wallet(pid, n, "")
+			Net.log_line("High Rollers: %s +%d Smuckbucks (%s)" % [Net.players.get(pid, {}).get("name", "?"), n, why])
+			return
+	if key.begins_with("lab"):
+		return
+	var w := Net.Wallet.load_wallet(key)
+	w.coins = int(w.coins) + n
+	w.earned = int(w.get("earned", 0)) + n
+	Net.Wallet.save_wallet(key, w)
+	Net.log_line("High Rollers: %s +%d Smuckbucks (%s, offline)" % [w.get("name", key), n, why])
+
+
+# ------------------------------------------------------------------ the loop (server)
+
+func pressed_of(pid: int) -> int:
+	return int(_pressed.get(pid, 0))
+
+
+func buttons_of(pid: int) -> int:
+	return int(_held.get(pid, 0))
+
+
+func is_inside(p) -> bool:
+	return p != null and is_instance_valid(p) and L.inside(p.global_position)
+
+
+func inside_players() -> Array:
+	var out: Array = []
+	for p in mode.players():
+		if L.inside(p.global_position):
+			out.append(p)
+	return out
+
+
+func callout(text: String) -> void:
+	if _callout_t > 0.0:
+		return
+	_callout_t = CALLOUT_GAP
+	for p in inside_players():
+		note(p.peer_id, text, false)
+
+
+func tick(dt: float) -> void:
+	_callout_t = maxf(0.0, _callout_t - dt)
+	for p in mode.players():
+		var pid: int = p.peer_id
+		var b: int = game.inputs.get(pid, {}).get("b", 0)
+		_pressed[pid] = b & ~int(_prev_b.get(pid, 0))
+		_held[pid] = b
+		_prev_b[pid] = b
+	for pid in banned.keys():
+		banned[pid] -= dt
+		if banned[pid] <= 0.0:
+			banned.erase(pid)
+	_tick_doors()
+	for t in tables.values():
+		t.tick(dt)
+	_tick_seats(dt)
+	_tick_last_call()
+	_save_t += dt
+	if _save_t >= SAVE_EVERY:
+		_save_t = 0.0
+		_flush_all()
+	_night_t += dt
+	if _night_t > 30.0:
+		_night_t = 0.0
+		_check_night()
+	_tick_board(dt)
+	_sync(dt)
+
+
+func _tick_doors() -> void:
+	for p in mode.players():
+		var pid: int = p.peer_id
+		if not (pressed_of(pid) & 8) or p.vehicle != null or p.knocked > 0.0:
+			continue
+		if L.on_door(p.global_position):
+			if banned.has(pid):
+				note(pid, "86'd! Uncle Rick says come back in %d s" % ceili(banned[pid]), false)
+				continue
+			enter(p)
+		elif L.at_exit(p.global_position):
+			leave(p)
+
+
+## Down the cellar stairs: fade, appear at the foot of the stairs, daily top-up / pity stack.
+func enter(p) -> void:
+	var pid: int = p.peer_id
+	stats.entered += 1
+	to_peer(pid, "_c_fade", [])
+	if p.grab_target != null:
+		p._release()
+	mode.respawn(p, L.at(L.ARRIVE))
+	p.facing = Vector3(0, 0, -1)
+	welcome(pid)
+
+
+func welcome(pid: int) -> void:
+	var w := wallet(pid)
+	if w.is_empty():
+		note(pid, "SMUCKO'S  (bots and watchers don't get chips)", false)
+		return
+	var add := Chips.top_up(w, Chips.day_id(Time.get_unix_time_from_system()))
+	if add > 0:
+		stats.topups += 1
+		_touch(pid, true)
+		note(pid, "Earl slides you a stack: +%s chips. \"Morning, sunshine.\"" % Chips.fmt(add), false)
+		return
+	if int(w.get("earned", 0)) <= 0 and int(w.chips) <= 0 and str(w.get("chips_day", "")) == "":
+		note(pid, "Finish a match first: then Earl gives you 1,000 chips a day", false)
+	pity_check(pid)
+
+
+## Bust out: Grandma's pity stack (at most once every 10 minutes).
+func pity_check(pid: int) -> void:
+	var w := wallet(pid)
+	if w.is_empty():
+		return
+	var add := Chips.pity(w, int(Time.get_unix_time_from_system()))
+	if add > 0:
+		stats.pity += 1
+		_touch(pid, true)
+		note(pid, "Grandma slips you %d chips. \"Don't tell your mother.\"" % add, false)
+
+
+func leave(p) -> void:
+	stats.left += 1
+	to_peer(p.peer_id, "_c_fade", [])
+	if p.grab_target != null:
+		p._release()
+	mode.respawn(p, L.OUTSIDE)
+	p.facing = Vector3(0, 0, 1)
+
+
+## Uncle Rick: out into the yard, and the cellar doors stay shut for you for a minute.
+func throw_out(p, why: String) -> void:
+	var pid: int = p.peer_id
+	banned[pid] = BOUNCE_TIME
+	leave(p)
+	p.apply_central_impulse(Vector3(0, 4.0, 5.0) * p.mass)
+	p.knock(1.5)
+	game.announce("Uncle Rick threw %s out of SMUCKO'S (%s)" % [p.pname, why])
+	sfx("oof", L.OUTSIDE, 1.2, 0.8)
+
+
+func _tick_last_call() -> void:
+	var on: bool = float(mode.get("countdown")) >= 0.0
+	if on and not _last_call:
+		sfx("announce_big", L.at(Vector3(L.BAR_X, 2.0, 3.0)), 1.4, 0.8)
+		for p in inside_players():
+			note(p.peer_id, "Earl: \"LAST CALL!\"  (the next game is loading: open bets get refunded)", false)
+	_last_call = on
+
+
+# ------------------------------------------------------------------ casino seats (stools, chairs)
+## Sitting spawns a chair vehicle at the seat (and it goes away when you get up), so the room doesn't
+## carry a dozen idle seat entities. While seated: {use} stands you up (vehicle.gd), every other button is
+## the table's (read from the raw input by the table).
+
+func sit(p, tid: String, idx: int, xf: Transform3D) -> void:
+	if p.vehicle != null or p.grab_target != null:
+		return
+	var v = game.spawn("vehicle", xf, {"kind": "chair", "color": Color(0.6, 0.1, 0.15), "plain": true})
+	v.set_meta("casino_home", xf)
+	v.set_meta("casino_seat", [tid, idx])
+	v.enter(p)
+
+
+## Who's in seat idx of table tid (server), or null.
+func seated_in(tid: String, idx: int):
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.has_meta("casino_seat"):
+			var s: Array = e.get_meta("casino_seat")
+			if str(s[0]) == tid and int(s[1]) == idx and e.driver != null and is_instance_valid(e.driver):
+				return e.driver
+	return null
+
+
+## [table id, seat index] of the seat this player is in (server), or [].
+func seat_of(p) -> Array:
+	if p == null or p.vehicle == null or not is_instance_valid(p.vehicle) or not p.vehicle.has_meta("casino_seat"):
+		return []
+	return p.vehicle.get_meta("casino_seat")
+
+
+func vehicle_step(v, dt: float) -> bool:
+	if not v.has_meta("casino_home"):
+		return false
+	var home: Transform3D = v.get_meta("casino_home")
+	v.global_transform = home
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	v.action_cd = 9.0
+	var d = v.driver
+	if d != null and is_instance_valid(d):
+		d.global_transform = home * Transform3D(Basis(), v.seat)
+		var s: Array = v.get_meta("casino_seat")
+		if tables.has(s[0]):
+			tables[s[0]].on_seat(v, int(s[1]))
+		_seat_free.erase(v.eid)
+	else:
+		_seat_free[v.eid] = float(_seat_free.get(v.eid, 0.0)) + dt
+	v.net_flags = 1 if d != null else 0
+	return true
+
+
+func _tick_seats(_dt: float) -> void:
+	for id in _seat_free.keys():
+		if float(_seat_free[id]) > 0.3:
+			_seat_free.erase(id)
+			if game.entities.has(id):
+				game.despawn(id)
+
+
+# ------------------------------------------------------------------ client state
+
+func _tick_board(dt: float) -> void:
+	_board_t -= dt
+	if _board_t > 0.0:
+		return
+	_board_t = 3.0
+	var txt := Chips.board_text(night)
+	if txt != _board_sent:
+		_board_sent = txt
+		bcast("_c_board", [txt])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_board(txt: String) -> void:
+	if _board != null:
+		_board.text = txt
+
+
+## Joiners get the board and every table's state (tables do their own on_join).
+func on_join(pid: int) -> void:
+	if _board_sent != "":
+		to_peer(pid, "_c_board", [_board_sent])
+	for t in tables.values():
+		if t.has_method("on_join"):
+			t.on_join(pid)
+
+
+func _sync(dt: float) -> void:
+	_sync_t += dt
+	if _sync_t < 0.12:
+		return
+	_sync_t = 0.0
+	for p in mode.players():
+		var pid: int = p.peer_id
+		if not _sent.has(pid) and pid != multiplayer.get_unique_id():
+			on_join(pid)
+		var w := wallet(pid)
+		var d := {"chips": int(w.get("chips", -1)) if not w.is_empty() else -1, "in": is_inside(p), "seat": seat_of(p),
+			"ban": ceili(float(banned.get(pid, 0.0)))}
+		for t in tables.values():
+			if t.has_method("my_state"):
+				d.merge(t.my_state(p), true)
+		if _sent.get(pid, {}) != d:
+			_sent[pid] = d
+			to_peer(pid, "_c_me", [d])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_me(d: Dictionary) -> void:
+	me = d
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_fade() -> void:
+	if game == null or game.hud == null:
+		return
+	if _fade == null:
+		_fade = ColorRect.new()
+		_fade.color = Color(0, 0, 0, 1)
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		game.hud.add_child(_fade)
+	_fade.modulate.a = 1.0
+
+
+# ------------------------------------------------------------------ prompts (client)
+
+func prompt(p) -> String:
+	var pos: Vector3 = p.global_position
+	if L.on_door(pos):
+		if int(me.get("ban", 0)) > 0:
+			return "86'd: the cellar doors stay shut for %d s" % int(me.ban)
+		return "{use} go down to SMUCKO'S"
+	if not L.inside(pos):
+		return ""
+	if L.at_exit(pos):
+		return "{use} back up to the yard"
+	var out: Array = []
+	var eq := false
+	for t in tables.values():
+		var s: String = t.prompt(p)
+		if s.begins_with("="):
+			eq = true
+			s = s.substr(1)
+		if s != "":
+			out.append(s)
+	var txt := "    ".join(PackedStringArray(out))
+	return "=" + txt if eq else txt
+
+
+## While seated in a casino seat: the table's prompt replaces the driving one.
+func drive_prompt(p) -> String:
+	var s: Array = me.get("seat", [])
+	if s.is_empty() or not tables.has(s[0]):
+		return ""
+	var txt: String = tables[s[0]].seat_prompt(p)
+	return txt if txt != "" else "{use} stand up"
+
+
+# ------------------------------------------------------------------ client: HUD, lighting, marquee
+
+func _process(dt: float) -> void:
+	if Net.dedicated or game == null:
+		return
+	if _fade != null and _fade.modulate.a > 0.0:
+		_fade.modulate.a = maxf(0.0, _fade.modulate.a - dt * 2.5)
+	_chase_t += dt
+	var k := int(_chase_t * 8.0)
+	for i in 14:
+		var b := get_node_or_null("Chaser%d" % i) as Node3D
+		if b != null:
+			b.visible = (i + k) % 3 != 0
+	var ar := get_node_or_null("MarqueeArrow") as Node3D
+	if ar != null:
+		ar.visible = int(_chase_t * 2.0) % 2 == 0
+	var fan := get_node_or_null("Fan") as Node3D
+	if fan != null:
+		fan.rotation.y += dt * 1.6
+	var ball := get_node_or_null("DiscoBall") as Node3D
+	if ball != null:
+		ball.rotation.y += dt * 0.8
+	var inside := _viewer_inside()
+	_set_env(inside)
+	_hud_tick(inside)
+
+
+## Is the camera's player (you, or whoever a spectator follows) in the casino?
+func _viewer_inside() -> bool:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	if game.rig != null and int(game.rig.watch_peer) != 0:
+		pid = int(game.rig.watch_peer)
+	var p = game.players_by_peer.get(pid)
+	if game.rig != null and game.rig.override_xf != null and (game.get("_shot_cam") as Array).size() == 6:   # --cam= screenshots
+		return L.inside((game.rig.override_xf as Transform3D).origin)
+	if p != null and is_instance_valid(p):
+		return L.inside(p.global_position)
+	return game.cam != null and L.inside(game.cam.global_position)
+
+
+## Inside: a darker, warmer camera environment and a dimmed sun on this machine only.
+func _set_env(on: bool) -> void:
+	if on == _env_on or game.cam == null:
+		return
+	_env_on = on
+	if on and _env == null:
+		var base: Environment = null
+		for we in get_tree().get_nodes_in_group("look_env"):
+			base = (we as WorldEnvironment).environment
+		_env = base.duplicate() if base != null else Environment.new()
+		_env.background_mode = Environment.BG_COLOR
+		_env.background_color = Color(0.05, 0.03, 0.05)
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_env.ambient_light_color = Color(0.55, 0.42, 0.4)
+		_env.ambient_light_energy = 0.55
+		_env.fog_enabled = false
+		_env.tonemap_exposure = 1.05
+		_env.glow_enabled = true
+		_env.glow_intensity = 1.1
+		_env.glow_bloom = 0.15
+		_env.glow_hdr_threshold = 1.0
+		_env.adjustment_enabled = true
+		_env.adjustment_saturation = 1.12
+		_env.adjustment_contrast = 1.05
+	for c in [game.cam, game.rig.close_cam if game.rig != null else null]:
+		if c != null:
+			(c as Camera3D).environment = _env if on else null
+	for l in get_tree().get_nodes_in_group("main_sun"):
+		var sun := l as DirectionalLight3D
+		var base_e := float(sun.get_meta("base_energy", 1.6))
+		sun.light_energy = base_e * 0.3 if on else base_e
+
+
+func _hud_tick(inside: bool) -> void:
+	if game.hud == null:
+		return
+	if _hud == null:
+		_hud = Label.new()
+		_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_hud.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_hud.offset_right = -20
+		_hud.offset_top = 46
+		_hud.add_theme_font_size_override("font_size", 22)
+		_hud.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+		_hud.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.0))
+		_hud.add_theme_constant_override("outline_size", 6)
+		_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		game.hud.add_child(_hud)
+	var chips := int(me.get("chips", -1))
+	_hud.visible = inside and game.hud.visible and not game.hud.blocking()
+	if _hud.visible:
+		var lines: Array = []
+		if chips >= 0:
+			lines.append("%s chips" % Chips.fmt(chips))
+		if vision != null:
+			var m: String = vision.mug_text()
+			if m != "":
+				lines.append(m)
+		_hud.text = "\n".join(PackedStringArray(lines))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and not Net.dedicated:
+		# Our HUD bits live on the HUD (which outlives the lobby); put the sun and the camera back.
+		for n in [_hud, _fade]:
+			if n != null and is_instance_valid(n):
+				n.queue_free()
+		if _env_on and game != null and is_instance_valid(game) and game.cam != null:
+			game.cam.environment = null
+			if game.rig != null:
+				game.rig.close_cam.environment = null
+			for l in game.get_tree().get_nodes_in_group("main_sun"):
+				(l as DirectionalLight3D).light_energy = float(l.get_meta("base_energy", 1.6))
