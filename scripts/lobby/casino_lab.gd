@@ -407,3 +407,176 @@ func _drunk() -> void:
 				m[k] = snappedf(m[k], 0.01)
 		print("LAB drunk %s" % JSON.stringify(m))
 		game.request_mode("tug")   # the Hangover node reports "LAB drunk_hangover" and quits
+
+
+# ------------------------------------------------------------------ casino_odds (maths only, fast)
+
+func _casino_odds() -> void:
+	if not at(0.3):
+		return
+	var S = casino.tables.slots
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var bet := 0
+	var paid := 0
+	var jps := 0
+	for i in 200000:
+		var s := [S.roll(rng), S.roll(rng), S.roll(rng)]
+		var k: int = S.pays(s)
+		bet += 1
+		if k < 0:
+			jps += 1
+		else:
+			paid += k
+	var slot_base := float(paid) / bet
+	m["slots_base_rtp"] = slot_base
+	m["slots_total_rtp"] = slot_base + S.JACKPOT_CUT   # every jackpot cut is paid back eventually
+	m["slots_jackpots"] = jps
+	var B = casino.bar
+	B._rng.seed = 777
+	var sc := 0
+	for i in 50000:
+		sc += B.scratch_sim()
+	m["scratch_rtp"] = float(sc) / (50000.0 * int(B.DRINKS[9].price))
+	var R = casino.tables.roulette
+	R._rng.seed = 4242
+	var counts := []
+	counts.resize(R.N)
+	counts.fill(0)
+	var n := 19000
+	for i in n:
+		counts[R.pick_pocket()] += 1
+	var chi := 0.0
+	for c in counts:
+		chi += pow(float(c) - n / 19.0, 2) / (n / 19.0)
+	m["roulette_chi2"] = chi   # 18 degrees of freedom: < 42.3 at p = 0.001
+	var ev_num := 0.0
+	var ev_red := 0.0
+	for p in R.N:
+		ev_num += R.payout("n7", p, 1) / 19.0
+		ev_red += R.payout("red", p, 1) / 19.0
+	m["roulette_rtp"] = [ev_num, ev_red]
+	var ok: bool = absf(m.slots_total_rtp - 0.966) < 0.015 and absf(m.scratch_rtp - 0.90) < 0.015 and chi < 42.3 \
+		and absf(ev_num - 18.0 / 19.0) < 0.001 and absf(ev_red - 18.0 / 19.0) < 0.001 and jps > 0
+	if casino.tables.has("spin"):
+		var W = casino.tables.spin
+		var got: Dictionary = W.lab_weights(200)
+		m["spin_segments"] = got
+		ok = ok and bool(got.get("ok", false))
+	if casino.tables.has("pachinko"):
+		var P = casino.tables.pachinko
+		var r: Dictionary = P.lab_rtp(20000)
+		m["pachinko"] = r
+		ok = ok and bool(r.get("ok", false))
+	_report(ok)
+
+
+# ------------------------------------------------------------------ casino_tables (slots, roulette, prizes for real)
+
+func _casino_tables() -> void:
+	var S = casino.tables.get("slots")
+	var R = casino.tables.get("roulette")
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 2000
+		w.earned = 10
+		mode.respawn(me, L.stool_pos(0) + Vector3(0.3, 1.0, 0))
+		_y = game.spawn("player", L.stool_pos(1) + Vector3(0.5, 1.0, 0), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
+	elif t > 0.6 and t < 0.65:
+		press(8)   # sit
+	elif at(0.7):
+		m["seated"] = casino.seat_of(me) == ["slots", 0]
+	elif t > 0.8 and t < 0.85:
+		press(4)   # pull
+	elif at(0.9):
+		m["spinning"] = S.machines[0].spin
+		m["after_pull"] = casino.chips_of(1)
+		_y.global_position = L.stool_pos(0) + Vector3(0.6, 1.0, -0.55)
+		_y.facing = Vector3(0, 0, -1)
+	elif t > 1.0 and t < 1.02:
+		game.inputs[902] = {"m": Vector2.ZERO, "b": 4}   # the dummy kicks the machine
+	elif at(1.1):
+		game.inputs[902] = {"m": Vector2.ZERO, "b": 0}
+		m["bumped"] = S.st.bumps
+		_x = S.machines[0].syms.duplicate()
+	elif at(3.3):
+		m["resolved"] = not S.machines[0].spin
+		m["pays_right"] = casino.chips_of(1) == 1975 + 25 * S.pays(_x) if S.pays(_x) >= 0 else true
+		w.chips = 2000
+	elif t > 3.4 and t < 3.45:
+		press(4)
+	elif at(3.5):
+		S.machines[0].syms = ["TOILET", "TOILET", "TOILET"]
+		S.jackpot = 10000
+		_y.global_position = L.at(Vector3(8, 1.0, 9))
+	elif at(5.8):
+		m["jackpot_direct"] = casino.chips_of(1) - (2000 - 25)
+		m["spray"] = S.spray.size()
+		var tot := 0
+		for c in S.spray:
+			tot += int(c[2])
+		m["spray_total"] = tot
+		m["jackpot_reset"] = S.jackpot
+	elif t > 5.9 and t < 6.0:
+		press(8)   # stand up
+	elif at(6.1):
+		m["stood"] = casino.seat_of(me).is_empty() and not me.freeze
+		_x = casino.chips_of(1)
+		for c in S.spray.duplicate():   # walk over every sprayed chip
+			me.global_position = L.at(Vector3(float(c[0]), 0.9, float(c[1])))
+			S._tick_spray()
+		m["banked"] = casino.chips_of(1) - (2000 - 25 + 8000)   # (some may already be banked by just sitting there)
+		# Roulette: a chip on RED, one on 5; the dummy walks through the 5 and kicks it; it's then off the mat
+		w.chips = 1000
+		mode.respawn(me, L.at(Vector3(-0.5, 1.0, 1.5)))   # row 2, middle third = RED
+	elif t > 6.4 and t < 6.45:
+		press(8)
+	elif at(6.6):
+		m["square"] = R.square_at(me.global_position.x - L.C.x, me.global_position.z - L.C.z)
+		mode.respawn(me, L.at(Vector3(-0.5, 1.0, -0.5)))  # row 0, 5th number = 5
+	elif t > 6.8 and t < 6.85:
+		press(8)
+	elif at(7.0):
+		m["tokens"] = R.tokens.size()
+		m["after_tokens"] = casino.chips_of(1)
+		mode.respawn(me, L.at(Vector3(-4, 1.0, 5.5)))
+		var tk: Dictionary = R.tokens[1]
+		var before := Vector2(float(tk.x), float(tk.z))
+		_y.global_position = L.at(Vector3(float(tk.x) - 0.2, 0.9, float(tk.z)))
+		_y.linear_velocity = Vector3(3, 0, 0)
+		R._tick_kicks(1.0 / 60.0)
+		m["kicked"] = Vector2(float(tk.x), float(tk.z)).distance_to(before) > 0.01 and int(tk.get("kicked_by", 0)) == 902
+		tk.x = 20.0   # kicked right off the mat
+		R.timer = 0.01
+	elif at(7.2):
+		m["phase_spin"] = R.phase
+		R.pocket = 3   # red, odd, 1-9
+	elif at(15.5):
+		m["phase_after"] = R.phase
+		m["roulette_net"] = casino.chips_of(1) - int(m.after_tokens)   # red pays 50 back, the off-mat chip is lost
+		# Prize counter: trade 5,000 chips for the visor, wear it; again = take it off
+		var e: Dictionary = Net._wallets[1]
+		e.w.owned.erase("dealer_visor")
+		e.w.outfit.erase("head")
+		w.chips = 6000
+		mode.respawn(me, casino.tables.cage.spot(0) + Vector3(0, 1.0, 0))
+	elif t > 15.8 and t < 15.85:
+		press(8)
+	elif at(16.0):
+		var e: Dictionary = Net._wallets[1]
+		m["prize_owned"] = e.w.owned.has("dealer_visor")
+		m["prize_worn"] = str(e.w.outfit.get("head", ""))
+		m["prize_chips"] = casino.chips_of(1)
+		m["coins_untouched"] = int(e.w.coins) > 0
+	elif t > 16.2 and t < 16.25:
+		press(8)
+	elif at(16.5):
+		var e: Dictionary = Net._wallets[1]
+		m["prize_off"] = str(e.w.outfit.get("head", "")) == ""
+		m["shop_refuses"] = Net.Wallet.buy({"coins": 999999, "owned": [], "outfit": {}}, "golden_toilet")
+		var ok: bool = m.seated and m.spinning and m.after_pull == 1975 and m.bumped >= 1 and m.resolved and m.pays_right \
+			and m.jackpot_direct == 8000 and m.spray == S.SPRAY_N and m.spray_total == 2000 and m.jackpot_reset == S.JACKPOT_SEED \
+			and m.stood and m.banked == 2000 and m.square == "red" and m.tokens == 2 and m.after_tokens == 950 and m.kicked \
+			and m.phase_spin == "spin" and m.phase_after != "spin" and m.roulette_net == 50 \
+			and m.prize_owned and m.prize_worn == "dealer_visor" and m.prize_chips == 1000 and m.prize_off and m.shop_refuses != ""
+		_report(ok)

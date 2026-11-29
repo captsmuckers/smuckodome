@@ -388,4 +388,4 @@ static func _corners(m: Node3D) -> void:
 	# The cast that stands around (more in each game's file)
 	npc(m, "character-male-e", c + RICK, 160.0)
 	npc(m, "character-female-f", c + BJ + Vector3(0, 0, -BJ_R - 0.5), 0.0)
-	Build.hint(m, "UNCLE RICK (no trouble)", c + RICK + Vector3(0, 2.2, 0), 22, Color(1, 0.85, 0.7), 9.0)
+	Build.hint(m, "UNCLE RICK", c + RICK + Vector3(0, 2.1, 0), 18, Color(1, 0.85, 0.7), 6.0)

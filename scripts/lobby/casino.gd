@@ -15,6 +15,9 @@ const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const Vision = preload("res://scripts/lobby/casino/vision.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
+	["Slots", "res://scripts/lobby/casino/slots.gd"],
+	["Roulette", "res://scripts/lobby/casino/roulette.gd"],
+	["Cage", "res://scripts/lobby/casino/cage.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -63,7 +66,7 @@ func build() -> void:
 		_board.double_sided = false
 		_lights()   # warm pools of light over the tables (no shadows)
 	key_hint("{use} go down to SMUCKO'S", L.DOOR + Vector3(0, 1.6, 1.0), 9.0)
-	key_hint("{use} back up to the yard", L.at(L.EXIT + Vector3(0, 1.9, -0.6)), 7.0)
+	# (the exit: the EXIT sign on the landing, and the prompt when you stand there)
 	for t in TABLES:
 		var n: Node3D = load(t[1]).new()
 		n.name = t[0]
