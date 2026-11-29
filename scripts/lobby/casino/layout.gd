@@ -55,7 +55,7 @@ const CASHIER := Vector3(-5.1, 0, -11.5)
 const STAGE := Vector3(-1.0, 0, -10.6)
 const STAGE_SIZE := Vector3(6.0, 0.4, 2.6)
 const HIGH_ROLLERS := Vector3(5.0, 0, -11.75)
-# Human Peg Drop, north-east corner (board in a plane facing south).
+# The Peg Drop, north-east corner (board in a plane facing south).
 const PEG := Vector3(12.0, 0, -10.6)
 # Roulette: wheel on a round platform, the walk-on mat in front of it (south).
 const WHEEL := Vector3(0, 0, -4.6)

@@ -16,7 +16,7 @@ a bar where drinking makes your character drunk, which affects your vision, your
 | Where | **A separate interior, "Smucko's", in Grandma's basement**, reached through cellar doors on the front of the house. It is not part of the yard. |
 | Currency | **Casino chips**, a separate balance. Everyone gets a **daily top-up to 1,000**. Winnings buy **casino-only cosmetics at a prize counter**, and the night's **High Rollers board pays a small, capped Smuckbucks prize**. **Changed 2026-11-28 (the owner's call): the CASHIER window** buys chips with Smuckbucks (10:1, 500 a day) and cashes chips above the free 1,000 back out (20:1, 100 a day), so you can now lose Smuckbucks here, but only ones you chose to bring in. See section 2, "The cashier". |
 | Poker / Blackjack | **Keep both match games as they are.** Add a drop-in **casino blackjack table** that reuses `games/blackjack/rules.gd`. A drop-in poker table comes last (M5), reusing `games/poker/cards.gd`. Don't merge them: a match game has a clock, a winner and hijinks, while a casino table is something you idle at. |
-| Games (in build order) | Bar (+ Scratchers), Slots, Roulette (walk-on layout, real ball), Craps (you throw real dice), the Big Spin wheel, the Snail Derby on the bar top, Pachinko, the Human Peg Drop, Blackjack, then Poker. |
+| Games (in build order) | Bar (+ Scratchers), Slots, Roulette (walk-on layout, real ball), Craps (you throw real dice), the Big Spin wheel, the Snail Derby on the bar top, Pachinko, the Peg Drop, Blackjack, then Poker. |
 | Drunk | A server-side **Buzz** meter from 0 to 100 with 4 levels. Vision effects are client-only and capped, with a Full / Reduced / Off setting. Voice uses 2 new voice effects heard by everyone. Movement gets sway, input lag, overshoot and stumbles through one small player hook. Buzz wears off by itself; water and coffee speed that up. |
 | Carry into matches | **No.** Buzz resets to 0 when a match loads. The only leftover: a player who was Wasted gets hiccups (sound + a tiny hop, no control effect) for the first 20 s of the next match. |
 
@@ -119,7 +119,8 @@ rejection above: a player can now lose Smuckbucks in the casino, but only ones t
 
 ### Server authority and anti-cheat (all games)
 - **Every outcome is made on the server:** RNG from a `RandomNumberGenerator` seeded with `Crypto.generate_random_bytes`,
-  physics results read from server bodies, the pachinko/peg simulations run only on the server. Clients only draw.
+  physics results read from server bodies; the pachinko and Peg Drop balls follow a deterministic sim whose outcome the
+  server rolls first (clients replay the same sim to draw it).
 - **Bets go through one RPC:** `casino_bet(table_id, kind, amount)`. The server checks that:
   - the table exists and is taking bets right now (in its betting window);
   - the player is in range of the table (inside its zone);
@@ -268,16 +269,40 @@ and up) get a single casino-wide line, at most one every 10 s.
     10 s lockout, and a sad trombone.
   - You can slap **someone else's** cabinet during their FEVER. It doesn't tilt them, but it does scatter their balls.
 
-### 3.7 The Human Peg Drop (a giant peg-board drop, the room's spectacle)
+### 3.7 The Peg Drop (a giant peg board you drop a bowling ball down, the room's spectacle)
 - **The look:** a 9 m peg board in the north-east corner, past the diorama wall height so it shows from the yard-side
-  stairs. Big padded pegs, a glass front, a ladder up the back, and 7 prize slots at the bottom: 0x, 1x, 3x, **10x**, 3x, 1x, 0x.
-- **Play:** pay 50 at the top of the ladder, choose where to jump off along the top edge, and **jump in yourself**. Your
-  character becomes the ball (knocked/limp state for the whole ride) and bounces down the pegs. The slot you land in pays.
-  - Others can climb up and **jump in after you** to knock you sideways. 2 people in at once? Both get paid by their own slot.
-  - **Physics:** the player body is real Jolt, which is the whole point (players are already physics bodies). Pegs are
-    spaced 1.8 m so a 0.9 m capsule can't wedge. If a player is stuck for 3 s, a padded boot pushes them. The slot is read when the player stays in
-    a slot sensor for 0.5 s.
-  - Drunk players take the express lane (more bounce).
+  stairs. Pink padded pegs, a glass front, a brass dropper rail along the top, and 7 prize slots at the bottom: 0x, 1x, 3x,
+  **10x**, 3x, 1x, 0x.
+- **As built (2026-11-29, playtest 2026-11-28: "should use a ball not a player"):** it used to launch *you* down the
+  board (knocked/limp, a padded boot when stuck, popped out at the end). Now you drop a **big glossy bowling ball**
+  (0.64 m, in your colour, with finger holes and a dark outline so it reads against the board):
+  - Stand on the pad in front of the board, {use} = drop a ball (bet 50; {grab} cycles 25 / 50 / 100). The ball pops
+    in along the top right above where you stood, rattles down 9 staggered peg rows (a clunk per hit) and lands in a slot;
+    the slot pays stake x 0 / 1 / 3 / 10. Payment happens when the ball lands (it rides in escrow until then).
+  - **The camera** frames the board face on and follows your ball down while it falls; it lets go when the ball
+    lands or you walk off the pad area (`focus_xf`).
+  - **The game card:** `PEG DROP · bet 50 · {use} drop a ball`.
+  - **Several balls at once:** anyone can drop while other balls fall (0.8 s between your own drops, the table limit 400
+    in the air). Balls don't knock each other: each rolls in its own lane through the 1.1 m deep glass box (4 lanes),
+    so they pass by each other instead of overlapping. (Knocking would break the pre-rolled outcome; see below.)
+  - **Drunk** (level 2+): your hand wobbles the drop point by up to 1.3 m (sober: 0.15 m).
+  - **Fair and synced, the pachinko way:** a small deterministic 2D sim on the board plane (pegs as circles, slot dividers
+    as round-topped segments, gravity 9, bounces with a seeded rattle; `sim()` in `pegdrop.gd`), the same code on every
+    peer. The server rolls the slot with its own RNG at fixed odds that don't depend on where you stand (0x 28.5%,
+    1x 14%, 3x 6%, 10x 3% each side as listed: **94% back**), then picks a launch from a cache of launches simulated from
+    that part of the top (12 start bins) that really end in that slot, and sends it as **one packed int per ball**
+    (`_c_drop(pid, code)`: slot, lane, start, sideways speed, rattle seed). Every client re-runs the sim and watches the ball
+    land there. No ball positions are synced, no Jolt bodies. Why not real Jolt: a 0.64 m ball synced through the
+    snapshots would jitter on clients, the slot odds would follow the physics (the natural board pays ~200%), and
+    tuning would mean changing the board, not a table of odds.
+  - **The board** is laid out so the sim looks honest: every peg sits over a slot divider (or is a half-peg in a side
+    wall), 1.71 m apart, so a ball coming off a peg drops into the slot either side of it. Left to itself (no server
+    roll) it spreads 27/9/10/10/10/10/24% over the slots, so every slot is a real place for a ball to end up.
+  - A server function `drop(pid, bet, x)` buys and drops a ball (every check is `casino.try_bet`), for a DROP button.
+  - `--lab=casino_pegdrop` checks it: the sim is deterministic and never sticks, every start bin reaches every slot,
+    200k rolls give 92-96% back, 3000 full drops (roll, cached launch, sim) all land where the server said, then a real
+    drop holds the stake, takes the camera, lands, pays stake x slot and lets the camera go; a forced 10x at bet 100 pays
+    1,000; two players drop at once and both get paid; walking off mid-drop gives the camera back.
 
 ### 3.8 Blackjack (the casino table)
 - One drop-in table near the door, **dealt by Grandma**, reusing `games/blackjack/rules.gd` (pure functions, already unit-tested)
@@ -409,7 +434,7 @@ stumble, and the movement effects always apply (they're the game, not a camera e
   get a **voice range boost to the whole room** plus a dedicated echo zone. No lyrics on screen (no copyright problems, no popups);
   people sing whatever. A **tomato bucket** by the stage stocks pies (`stock_pies`) for the audience. Drunk karaoke with the
   slur effect is the headline feature of the whole casino.
-- **Carrying the passed-out:** a Legless player is a limp body, so friends can carry them onto the Human Peg Drop ladder. Yes.
+- **Carrying the passed-out:** a Legless player is a limp body, so friends can carry them onto the Human Peg Drop ladder. (Gone: the Peg Drop drops a ball now, 3.7.)
 
 ### Does drunk carry into the next match?
 **No, apart from a tiny bit.** Buzz is set to 0 when a match loads (the lobby part is freed, and the matches never read
@@ -430,9 +455,9 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 ### The floor plan (interior 30 x 24 m, centred on `CASINO = (0, 0, -160)`; north at the top)
 ```
  +-----------------------------------------------------------------------------+
- | PRIZE CAGE    [  KARAOKE STAGE  ]   HIGH ROLLERS board      HUMAN PEG DROP  |
+ | PRIZE CAGE    [  KARAOKE STAGE  ]   HIGH ROLLERS board            PEG DROP  |
  |  (chips ->                (disco ball)                         (9 m board,  |
- |   wearables)                                                    ladder)     |
+ |   wearables)                                                bowling ball)  |
  | S                                                                         B |
  | L   PACHINKO x3          +-----------+                                    A |
  | O                        |  ROULETTE |                                    R |
@@ -466,7 +491,7 @@ slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashi
 (top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
 you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
 (from behind the SHOOTER spot while the dice are in the air: the throw itself stays on the orbit camera,
-which is what you aim with), the Peg Drop (the board, following you down). Each table answers
+which is what you aim with), the Peg Drop (the board, following your ball down). Each table answers
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
@@ -520,7 +545,7 @@ the floor... we should be interacting with the machines themselves."
   - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
   - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
   - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
-  - Peg Drop: `{use} pay 50 and climb` → at the top: `{jump} jump in`
+  - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
   High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
@@ -536,11 +561,11 @@ the floor... we should be interacting with the machines themselves."
   `bar.gd`, `blackjack.gd`), owned by the casino part. `build()` is deterministic (no `randf()`), like every level.
 - **State:** each table keeps a small dictionary and sends it **reliably when it changes** (phase, timer end time, bets as
   `[pid, kind, amount]`, results). Joiners get every table's state once.
-- **Physics bodies** (the roulette ball, the dice, chip props, mugs, roulette tokens, derby snails, players on the Peg Drop) are
+- **Physics bodies** (the roulette ball, the dice, chip props, mugs, roulette tokens, derby snails) are
   normal entities through `game.spawn`, synced by the existing snapshots. Chip props are capped at 60 in the room; any extra are
   paid out directly.
-- **Simulated on the server, drawn on clients:** the pachinko balls (a 15 Hz position array per cabinet, unreliable, only sent to
-  peers within 15 m), the Big Spin and the Snail Derby (start state + seed + an event list, played back the same way on every client).
+- **Simulated on the server, drawn on clients:** the pachinko and Peg Drop balls (one packed int per ball: the launch, which
+  every peer replays through the same deterministic sim), the Big Spin and the Snail Derby (start state + seed + an event list, played back the same way on every client).
 - **Wallet:** the new `chips` fields and two RPCs, `casino_bet` and `casino_order` (a drink), both validated as in section 2.
   The `_c_wallet` message gets the chip count.
 - **Bandwidth goal:** under 8 KB/s extra per player with 12 people in the casino (checked by `casino_load`).
@@ -564,8 +589,8 @@ the floor... we should be interacting with the machines themselves."
 4. **`drunk`**: a scripted drink sequence hits each level at the right buzz. Decay, water and coffee rates are right. Legless knocks you out for 8 s,
    wakes you at 60 and starts the 60 s cut-off. `voice_fx` returns the right effect. `p.mods` is right for each level. A match load
    resets buzz to 0, and Wasted players get the 20 s hiccups only. Screen effects Off draws nothing.
-5. **`casino_load`**: 12 bots spread over every table, slots and pachinko on auto-fire, 3 on the Peg Drop, for 5 minutes. Checks the entity count,
-   the bytes per player per second (goal under 8 KB/s extra), no stuck pachinko balls, no stuck Peg Drop players, and
+5. **`casino_load`**: 12 bots spread over every table, slots and pachinko on auto-fire, 3 dropping Peg Drop balls, for 5 minutes. Checks the entity count,
+   the bytes per player per second (goal under 8 KB/s extra), no stuck pachinko balls, no stuck Peg Drop balls, and
    wallet writes per second.
 
 ---
@@ -578,7 +603,7 @@ the floor... we should be interacting with the machines themselves."
 | **M1: Earl's bar** | Ordering + shouting, sliding mugs, sips, the drink list, Buzz + levels, the vision shader + **Screen effects setting**, the `camera_rig` and `player.gd` hooks, `tipsy`/`drunk` voice effects, hiccups, passing out, haymakers, Uncle Rick, toasts, Scratchers | `drunk` |
 | **M2: the classics** | Slots (incl. jackpot spray and kicking), Roulette (walk-on mat, real ball, kicking tokens), the prize counter (casino-only wearables), the nightly payout | `casino_odds`, `casino_wallet` (full) |
 | **M3: the loud ones** | Craps (real dice, Dale), the Big Spin, the Snail Derby on the bar | `casino_dice` |
-| **M4: spectacle** | Pachinko (2D sim), the Human Peg Drop, the casino blackjack table, karaoke stage + tomato bucket, the Regulars | `casino_load`, `bj_holecard` re-run on the casino table |
+| **M4: spectacle** | Pachinko (2D sim), the Peg Drop (a bowling ball, 2D sim), the casino blackjack table, karaoke stage + tomato bucket, the Regulars | `casino_load`, `bj_holecard` re-run on the casino table |
 | **M5: the back room** | Drop-in poker table, chip-dumping caps, polish from playtests | `poker_noleak` re-run on the casino table |
 
 M1 comes before the games on purpose: the user called the bar out by name, and it's the part that makes the whole room
@@ -625,6 +650,6 @@ funny even with only 2 people in it.
 
 1. **SMUCKO'S**: a basement casino under Grandma's house, down the cellar doors in the lobby.
 2. Slots that spray jackpot chips onto the floor, a giant roulette wheel you bet on by standing on a mat (friends kick your chips), and craps with fuzzy dice you actually throw.
-3. Pachinko, a carnival wheel, snail races on the bar top, and a giant peg board you jump down yourself.
+3. Pachinko, a carnival wheel, snail races on the bar top, and a 9 m peg board you drop a bowling ball down.
 4. Earl's bar: drinks make your screen wobble, your voice slur for everyone, and your legs give out. Uncle Rick throws out the brawlers, and there's karaoke with tomatoes.
 5. Free chips every day, so nobody loses Smuckbucks, and winners get bragging rights, casino-only hats and a small nightly prize.
