@@ -1117,6 +1117,172 @@ func _casino_spectacle() -> void:
 				_report(false)
 
 
+# ------------------------------------------------------------------ casino_camera (every table frames its game)
+# At every table the camera is taken while you play (casino.cam_by names the table, the rig has an override)
+# and given back when you leave: slots, blackjack, pachinko, the cashier window (seated / stand up),
+# roulette and the Big Spin (while the wheel spins / walk away or betting reopens), the Snail Derby (the
+# race / walk away), craps (dice in the air / read), the Peg Drop (riding / landed). A --cam screenshot
+# camera is never overridden, and the casino leaving the tree always gives the camera back.
+
+var _cm := {}
+
+
+func _cm_go(st: String) -> void:
+	_cm.st = st
+	_cm.t = 0.0
+
+
+func _cm_cam() -> String:
+	return casino.cam_by if game.rig.override_xf != null else ("?" if casino.cam_by != "" else "")
+
+
+func _casino_camera() -> void:
+	var T: Dictionary = casino.tables
+	var w: Dictionary = casino.wallet(1)
+	if at(0.3):
+		w.chips = 5000
+		w.earned = 10
+		_cm = {"st": "slots", "t": 0.0}
+		m["cams"] = {}
+		return
+	if t < 0.4:
+		return
+	_cm.t = float(_cm.t) + 1.0 / 60.0
+	var tt := float(_cm.t)
+	var cams: Dictionary = m.cams
+	var st := str(_cm.st)
+	var rec := func(on: bool) -> void:   # (once per stage and side: a 0.02 s window can hold two frames)
+		var r: Array = cams.get(st, [null, null])
+		if r[0 if on else 1] == null:
+			r[0 if on else 1] = _cm_cam()
+		cams[st] = r
+	var away := L.at(Vector3(-8.0, 1.0, -3.0))   # (the open floor between the slots and the roulette mat)
+	match st:
+		"slots":
+			if tt < 0.02:
+				mode.respawn(me, L.stool_pos(2) + Vector3(0.3, 1.0, 0))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+			elif tt > 1.0 and tt < 1.02:
+				rec.call(true)
+			elif tt > 3.0 and tt < 3.02:
+				press(1)   # {jump} leaves the machine
+			elif tt > 3.6:
+				rec.call(false)
+				_cm_go("blackjack")
+		"blackjack", "pachinko", "cashier":
+			var at_pos: Vector3 = T.blackjack.seat_pos(1) if st == "blackjack" else (T.pachinko.spot(0) if st == "pachinko" else T.cashier.spot())
+			if tt < 0.02:
+				mode.respawn(me, at_pos + Vector3(0, 1.0, 0))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)   # sit / step up
+			elif tt > 0.8 and tt < 0.82:
+				rec.call(true)
+				press(8)   # stand up
+			elif tt > 1.4:
+				rec.call(false)
+				_cm_go({"blackjack": "pachinko", "pachinko": "cashier", "cashier": "roulette"}[st])
+		"roulette":
+			var R = T.roulette
+			if tt < 0.02:
+				mode.respawn(me, L.at(Vector3(-0.5, 1.0, 1.5)))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+			elif tt > 0.5 and tt < 0.52:
+				R.timer = 0.01   # the whistle
+			elif tt > 1.2 and tt < 1.22:
+				rec.call(true)
+				mode.respawn(me, away)   # walk off while it still spins
+			elif tt > 1.8:
+				m["roulette_still_spinning"] = R.phase == "spin"
+				rec.call(false)
+				_cm_go("spin")
+		"spin":
+			var W = T.spin
+			if tt < 0.02:
+				mode.respawn(me, W.pad_pos(1) + Vector3(0, 1.0, 0))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)   # bet
+			elif tt > 0.4 and tt < 0.42:
+				m["spin_cam_while_betting"] = _cm_cam()
+				mode.respawn(me, W.spin_spot() + Vector3(0, 1.0, 0))
+			elif tt > 0.7 and tt < 0.72:
+				press(8)   # spin
+			elif tt > 1.5 and tt < 1.52:
+				rec.call(true)
+			elif tt > 2.0 and W.phase == "bets":
+				rec.call(false)
+				_cm_go("derby")
+			elif tt > 15.0:
+				m["spin_stuck"] = W.phase
+				_report(false)
+		"derby":
+			var D = T.derby
+			if tt < 0.02:
+				mode.respawn(me, D.coaster_pos(0) + Vector3(0, 1.0, 0))
+				D.timer = 60.0
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+			elif tt > 0.4 and tt < 0.42:
+				D.timer = 0.01   # they're off
+			elif tt > 1.0 and tt < 1.02:
+				rec.call(true)
+				mode.respawn(me, away)
+			elif tt > 1.6:
+				rec.call(false)
+				_cm_go("craps")
+		"craps":
+			var C = T.craps
+			if tt < 0.02:
+				mode.respawn(me, L.at(Vector3(L.PIT.x, 1.0, C.pit_lo().z - 0.65)))
+			elif tt > 0.4 and tt < 0.42:
+				C.roll = {"by": 1, "t": 0.0, "speed": 5.0, "rot": [0.0, 0.0], "wall": false, "still": 0.0, "shooter": true}
+				C._dirty = true   # dice in the air (they're lying in the tray: Dale calls NO ROLL a moment later)
+			elif tt > 0.5 and tt < 0.52:
+				rec.call(true)
+			elif tt > 1.6:
+				m["craps_read"] = C.roll == null
+				rec.call(false)
+				_cm_go("pegdrop")
+		"pegdrop":
+			var P = T.pegdrop
+			if tt < 0.02:
+				mode.respawn(me, P.pad_pos() + Vector3(0, 1.0, 0))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+			elif tt > 0.7 and tt < 0.72:
+				m["peg_riding"] = P.riders.has(1)
+				rec.call(true)
+				if P.riders.has(1):
+					P._done(me, 3)
+			elif tt > 1.3:
+				rec.call(false)
+				_cm_go("shotcam")
+		"shotcam":   # a --cam screenshot keeps its own camera; leaving the tree gives everything back
+			if tt < 0.02:
+				mode.respawn(me, T.pachinko.spot(1) + Vector3(0, 1.0, 0))
+			elif tt > 0.3 and tt < 0.32:
+				press(8)
+			elif tt > 0.6 and tt < 0.62 and not m.has("shot_before"):
+				m["shot_before"] = _cm_cam()
+				game._shot_cam = [0.0, 5.0, -150.0, 0.0, 0.0, -160.0]
+			elif tt > 0.9 and tt < 0.92 and not m.has("shot_cam_by"):
+				m["shot_cam_by"] = casino.cam_by
+				game._shot_cam = []
+				game.rig.override_xf = null
+			elif tt > 1.2 and not m.has("shot_after"):
+				m["shot_after"] = _cm_cam()
+				casino._cam_release()   # (what _exit_tree does on a client first)
+				m["released"] = game.rig.override_xf == null and casino.cam_by == ""
+				var ok := true
+				for k in ["slots", "blackjack", "pachinko", "cashier", "roulette", "spin", "derby", "craps", "pegdrop"]:
+					var r: Array = cams.get(k, ["", "x"])
+					r = [str(r[0]), str(r[1])]
+					ok = ok and r[0] == k and r[1] == ""
+				_report(ok and m.spin_cam_while_betting == "" and m.roulette_still_spinning and m.craps_read
+					and m.shot_before == "pachinko" and m.shot_cam_by == "" and m.shot_after == "pachinko" and m.released)
+
+
 # ------------------------------------------------------------------ casino_pacifico (Earl's new beer)
 # PACIFICO is on the menu (its own order spot on the counter, priced like SUDS), stronger than SUDS but under
 # the two strongest drinks; ordered the normal way it costs 10, Earl slides a bottle with a yellow label

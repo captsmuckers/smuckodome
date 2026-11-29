@@ -208,6 +208,15 @@ func my_state(p) -> Dictionary:
 	return {"peg": riders.has(p.peer_id)}
 
 
+## The camera: while you ride, it frames the board face on and follows you down; you land, it lets go.
+func focus_xf(p):
+	if not bool(casino.me.get("peg", false)):
+		return null
+	var y := clampf(p.global_position.y - L.C.y, 2.6, H - 2.4)
+	var c := L.at(Vector3(L.PEG.x, 0, board_z()))
+	return Transform3D(Basis(), c + Vector3(0, y + 0.6, 7.0)).looking_at(c + Vector3(0, y - 0.3, 0), Vector3.UP)
+
+
 func prompt(p) -> String:
 	if bool(casino.me.get("peg", false)):
 		return "Wheeee!"

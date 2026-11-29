@@ -89,7 +89,6 @@ var _bulb_off: StandardMaterial3D
 var _line_on: StandardMaterial3D
 var _line_off: StandardMaterial3D
 var _chase := 0.0
-var _cam_owned := false
 
 
 func _init() -> void:
@@ -915,7 +914,6 @@ func _process(dt: float) -> void:
 	if Net.dedicated or _mc.is_empty():
 		return
 	_chase += dt
-	_zoom()
 	for i in _mc.size():
 		var mc: Dictionary = _mc[i]
 		var a: Dictionary = mc.anim
@@ -1110,26 +1108,13 @@ func _lights(mc: Dictionary, a: Dictionary, fxd: Dictionary, dt: float, i: int) 
 
 
 ## While you play a machine, the camera frames it (over your shoulder: reels, paytable, lever); walking away
-## (or the lobby ending) gives the orbit camera back.
-func _zoom() -> void:
-	var rig = game.rig if game != null else null
-	if rig == null:
-		return
-	var me_id := multiplayer.get_unique_id()
-	var i := _owner.find(me_id)
-	if i >= 0 and (game.get("_shot_cam") as Array).size() != 6:
-		var o := L.slot_pos(i)
-		rig.override_xf = Transform3D(Basis(), o + Vector3(1.9, 2.05, -0.7)).looking_at(o + Vector3(0.3, 1.55, 0.05), Vector3.UP)
-		_cam_owned = true
-	elif _cam_owned:
-		rig.override_xf = null
-		_cam_owned = false
-
-
-func _exit_tree() -> void:
-	if _cam_owned and game != null and game.rig != null:
-		game.rig.override_xf = null
-	_cam_owned = false
+## (or the lobby ending) gives the orbit camera back (casino.gd _cam_tick pulls this every frame).
+func focus_xf(_p):
+	var i := _owner.find(multiplayer.get_unique_id())
+	if i < 0:
+		return null
+	var o := L.slot_pos(i)
+	return Transform3D(Basis(), o + Vector3(1.9, 2.05, -0.7)).looking_at(o + Vector3(0.3, 1.55, 0.05), Vector3.UP)
 
 
 # ------------------------------------------------------------------ prompts (client)

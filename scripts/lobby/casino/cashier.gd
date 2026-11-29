@@ -328,6 +328,15 @@ func _c_pop(text: String, col: Color) -> void:
 	AudioS.at("jingle", spot() + Vector3(0, 1.2, 0), 0.6, 1.3)
 
 
+## The camera: at the window it frames the booth, the rates sign and the menu board on the counter front.
+func focus_xf(_p):
+	var s: Array = casino.me.get("seat", [])
+	if s.is_empty() or str(s[0]) != id:
+		return null
+	var c := L.at(L.CASHIER)
+	return Transform3D(Basis(), c + Vector3(0.9, 1.9, 3.0)).looking_at(c + Vector3(0, 1.25, 0.4), Vector3.UP)
+
+
 func seat_prompt(_p) -> String:
 	var opts := options()
 	var o: Array = opts[clampi(int(_shown.sel), 0, opts.size() - 1)]

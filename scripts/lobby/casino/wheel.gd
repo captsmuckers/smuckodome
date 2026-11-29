@@ -376,6 +376,16 @@ func _process(dt: float) -> void:
 		_board.text = txt
 
 
+## The camera: while the wheel spins (and the result shows), anyone at the pads or the SPIN spot watches it
+## face on; the orbit camera comes back when betting opens again or you walk away.
+func focus_xf(p):
+	var ph := str(cs.get("ph", "bets"))
+	if ph == "bets" or (p.global_position * Vector3(1, 0, 1)).distance_to(L.at(L.SPIN) * Vector3(1, 0, 1)) > 5.5:
+		return null
+	var w := L.at(L.SPIN)
+	return Transform3D(Basis(), w + Vector3(OUT * 5.4, 0.5, 0.3)).looking_at(w + Vector3(0, -0.1, 0), Vector3.UP)
+
+
 func prompt(p) -> String:
 	if held_by(p) != null:
 		return ""

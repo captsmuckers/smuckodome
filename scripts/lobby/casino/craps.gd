@@ -466,6 +466,20 @@ func _c_state(s: Dictionary) -> void:
 		" ".join(PackedStringArray(ls)), str(s.get("touched", "")), int(s.bets.pass), int(s.bets.dont)]
 
 
+## The camera: once the dice leave the shooter's hand, everyone around the pit watches them tumble from
+## behind the SHOOTER spot (the throw itself stays on the orbit camera: it's what you aim with); the orbit
+## camera comes back as soon as they're read.
+func focus_xf(p):
+	if not bool(cs.get("flying", false)):
+		return null
+	var d: Vector3 = p.global_position - L.C
+	var lo := pit_lo()
+	var hi := pit_hi()
+	if d.x < lo.x - 3.0 or d.x > hi.x + 1.5 or d.z < lo.z - 2.5 or d.z > hi.z + 2.5 or d.y > 2.5:
+		return null
+	return Transform3D(Basis(), L.at(Vector3(lo.x - 1.6, 3.4, L.PIT.z))).looking_at(L.at(Vector3(L.PIT.x + 1.0, 0.2, L.PIT.z)), Vector3.UP)
+
+
 func prompt(p) -> String:
 	var pad := pad_at(p.global_position)
 	if pad != "" and held_by(p) == null:

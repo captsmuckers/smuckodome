@@ -460,6 +460,16 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 - **Sound:** a quiet lounge loop (own track, low volume, only inside), slot jingles, the roulette ball rattle, the dice clatter,
   Earl's grumbles. Every sound is 3D at its table so the room has a soundscape, not a wall of noise.
 
+### The game camera (as built, 2026-11-28 playtest: "camera should focus on the game when active")
+Every table frames its game while you play it and gives the orbit camera back the moment you stop:
+slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashier (at the window), roulette
+(top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
+you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
+(from behind the SHOOTER spot while the dice are in the air: the throw itself stays on the orbit camera,
+which is what you aim with), the Peg Drop (the board, following you down). Each table answers
+`focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
+screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
+
 ### HUD and prompts (placeholders only; no new buttons, no popups)
 - **The top-right wallet** shows the chip count next to Smuckbucks, but **only inside the casino** (`chip` icon + number).
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.

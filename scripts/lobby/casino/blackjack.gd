@@ -43,7 +43,6 @@ var _cards := {}               # "s<seat>_<k>" / "d<k>" -> Card
 var _totals: Array = []        # a floating Label3D per seat, then Grandma's
 var _synced := false
 var _label_t := -1.0           # the labels update once the cards they describe have landed
-var _cam_owned := false
 
 
 func _init() -> void:
@@ -459,7 +458,6 @@ func _process(dt: float) -> void:
 	if Net.dedicated:
 		set_process(false)
 		return
-	_zoom()
 	if _label_t >= 0.0:
 		_label_t -= dt
 		if _label_t < 0.0:
@@ -518,25 +516,13 @@ func _label_hands() -> void:
 
 ## Seated here, the camera frames the table from behind your chair: your cards up close, Grandma's across
 ## the felt. Standing up (or the lobby ending) gives the orbit camera back. Screenshots (--cam) keep theirs.
-func _zoom() -> void:
-	var rig = game.rig if game != null else null
-	if rig == null or casino == null:
-		return
+func focus_xf(_p):
 	var s: Array = casino.me.get("seat", [])
-	if s.size() > 1 and str(s[0]) == id and (game.get("_shot_cam") as Array).size() != 6:
-		var c := L.at(L.BJ)
-		var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
-		rig.override_xf = Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
-		_cam_owned = true
-	elif _cam_owned:
-		rig.override_xf = null
-		_cam_owned = false
-
-
-func _exit_tree() -> void:
-	if _cam_owned and game != null and game.rig != null:
-		game.rig.override_xf = null
-	_cam_owned = false
+	if s.size() < 2 or str(s[0]) != id:
+		return null
+	var c := L.at(L.BJ)
+	var out := ((spot(int(s[1])) - c) * Vector3(1, 0, 1)).normalized()
+	return Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.25, 0)).looking_at(c + out * 0.2 + Vector3(0, TOP, 0), Vector3.UP)
 
 
 func seat_prompt(_p) -> String:

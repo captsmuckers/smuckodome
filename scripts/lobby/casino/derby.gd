@@ -369,6 +369,17 @@ func _process(dt: float) -> void:
 		_tote.text = "\n".join(PackedStringArray(lines))
 
 
+## The camera: during the race (and the photo finish), anyone at the coasters or along the counter watches
+## the whole track from above the bar; the orbit camera comes back when betting opens or you walk away.
+func focus_xf(p):
+	var ph := str(cs.get("ph", "bets"))
+	var d: Vector3 = p.global_position - L.C
+	if ph == "bets" or d.x < L.BAR_X - 3.0 or d.x > L.BAR_X or d.z < TRACK_Z0 - 1.0 or d.z > L.BAR_Z1 or d.y > 2.5:
+		return null
+	var mid := (TRACK_Z0 + TRACK_Z1) * 0.5
+	return Transform3D(Basis(), L.at(Vector3(L.BAR_X - 4.6, 5.2, mid))).looking_at(L.at(Vector3(L.BAR_X, L.BAR_H, mid)), Vector3.UP)
+
+
 func prompt(p) -> String:
 	if held_by(p) != null:
 		return ""

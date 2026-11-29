@@ -391,6 +391,16 @@ func _process(dt: float) -> void:
 	_board.text = txt
 
 
+## The camera: while the wheel spins (and the number shows) and you're at the table, it looks down on the
+## wheel from above the mat; the orbit camera comes back when the next betting round opens or you walk off.
+func focus_xf(p):
+	var ph := str(cs.get("ph", "bets"))
+	var d: Vector3 = p.global_position - L.C
+	if ph == "bets" or absf(d.x) > L.MAT_SIZE.x * 0.5 + 1.5 or d.z < L.WHEEL.z - L.PLATFORM_R - 1.0 or d.z > L.MAT.z + L.MAT_SIZE.y * 0.5 + 1.5:
+		return null
+	return Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, 4.6, 4.4))).looking_at(L.at(L.WHEEL + Vector3(0, 0.5, 0.4)), Vector3.UP)
+
+
 func prompt(p) -> String:
 	var d: Vector3 = p.global_position - L.C
 	var sq := square_at(d.x, d.z)
