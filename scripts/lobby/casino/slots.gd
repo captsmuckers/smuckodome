@@ -1114,10 +1114,29 @@ func focus_xf(_p):
 	if i < 0:
 		return null
 	var o := L.slot_pos(i)
-	return Transform3D(Basis(), o + Vector3(1.9, 2.05, -0.7)).looking_at(o + Vector3(0.3, 1.55, 0.05), Vector3.UP)
+	# (from further to the side than before, so your own head stays out of the bottom-left of the view)
+	return Transform3D(Basis(), o + Vector3(2.0, 2.1, -1.15)).looking_at(o + Vector3(0.3, 1.55, 0.05), Vector3.UP)
 
 
 # ------------------------------------------------------------------ prompts (client)
+
+func panel(p) -> Dictionary:
+	var i := near_machine(p.global_position)
+	if i < 0 or held_by(p) != null or i >= _mc.size():
+		return {}
+	var own := int(_owner[i])
+	var bet := int(_mc[i].bet)
+	var nxt: int = BETS[(BETS.find(bet) + 1) % BETS.size()]
+	var card := {"title": "SLOTS  #%d" % (i + 1), "how": "Line up 3 pictures on the middle line (the paytable is on the machine). 3 golden pies: JACKPOT.",
+		"bet": "Bet %d a spin" % bet}
+	if own != 0 and own != multiplayer.get_unique_id():
+		card.keys = "Someone's playing this one"
+	elif own != 0:
+		card.keys = "{use} SPIN    {grab} bet %d    {jump} leave" % nxt
+	else:
+		card.keys = "{use} PLAY"
+	return card
+
 
 func prompt(p) -> String:
 	var i := near_machine(p.global_position)

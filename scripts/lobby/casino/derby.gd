@@ -380,6 +380,25 @@ func focus_xf(p):
 	return Transform3D(Basis(), L.at(Vector3(L.BAR_X - 4.6, 5.2, mid))).looking_at(L.at(Vector3(L.BAR_X, L.BAR_H, mid)), Vector3.UP)
 
 
+func panel(p) -> Dictionary:
+	if held_by(p) != null:
+		return {}
+	var c := coaster_at(p.global_position)
+	if c < 0:
+		return {}
+	var od: Array = cs.get("odds", [])
+	var ph := str(cs.get("ph", "bets"))
+	var card := {"title": "SNAIL DERBY", "how": "Bet on a snail at its coaster; the first one over the line pays its odds. Slap the bar by a snail and it naps.",
+		"bet": "%d a bet    riding %d" % [BET, riding()]}
+	if ph == "bets":
+		card.bet += "    off in %d s" % int(cs.get("t", 0))
+		card.keys = "{use} bet %d on %s (%s)" % [BET, NAMES[c], ("%d:1" % int(od[c])) if c < od.size() else "?"]
+	else:
+		card.keys = "THEY'RE OFF!    {slap} the bar next to a snail to make it rest"
+		card.hot = true
+	return card
+
+
 func prompt(p) -> String:
 	if held_by(p) != null:
 		return ""

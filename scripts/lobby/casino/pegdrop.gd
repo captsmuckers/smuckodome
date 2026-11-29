@@ -217,6 +217,20 @@ func focus_xf(p):
 	return Transform3D(Basis(), c + Vector3(0, y + 0.6, 7.0)).looking_at(c + Vector3(0, y - 0.3, 0), Vector3.UP)
 
 
+func panel(p) -> Dictionary:
+	var riding_now := bool(casino.me.get("peg", false))
+	if not riding_now and (not on_pad(p.global_position) or held_by(p) != null):
+		return {}
+	var card := {"title": "HUMAN PEG DROP", "how": "You are the ball: where you stand on the pad is where you drop in. The slot you land in pays.",
+		"bet": "%d to play    slots 0x 1x 3x 10x 3x 1x 0x" % COST}
+	if riding_now:
+		card.keys = "Wheeee!"
+		card.hot = true
+	else:
+		card.keys = "{use} pay %d and drop in above the %dx slot" % [COST, PAYS[slot_of(p.global_position.x - L.C.x)]]
+	return card
+
+
 func prompt(p) -> String:
 	if bool(casino.me.get("peg", false)):
 		return "Wheeee!"

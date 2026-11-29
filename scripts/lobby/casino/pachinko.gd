@@ -66,6 +66,7 @@ var _cab_root: Array = []    # the cabinet visuals (nudges shake them)
 var _tulip_m: Array = []     # per cabinet: the tulip glow meshes (FEVER lights them up)
 var _shake := [0.0, 0.0, 0.0]
 var cs := {}
+var _cl_drawn: Array = []
 var drawn_max := 0           # labs: most balls drawn at once
 var client_misfits := 0      # labs: balls whose client sim ended somewhere else than the server said
 
@@ -356,12 +357,14 @@ func _look(root: Node3D, i: int) -> void:
 	for tp in TULIPS:
 		var g := L.glow(root, Vector3(0.03, 0.05, CATCH_W * 2.4), Vector3(BOARD_X + 0.01, (tp as Vector2).y - 0.03, (tp as Vector2).x), Color(1, 0.4, 0.6), 1.2)
 		tl.append(g)
-		Build.label(root, "5", Vector3(BOARD_X + 0.03, (tp as Vector2).y - 0.1, (tp as Vector2).x), 40, Color(1, 0.8, 0.9), false).rotation_degrees.y = 90
+		var tl5 := Build.label(root, "5", Vector3(BOARD_X + 0.03, (tp as Vector2).y - 0.1, (tp as Vector2).x), 40, Color(1, 0.8, 0.9), false)
+		tl5.rotation_degrees.y = 90
+		tl5.pixel_size = 0.0022
 	_tulip_m.append(tl)
 	L.glow(root, Vector3(0.03, 0.05, CATCH_W * 2.4), Vector3(BOARD_X + 0.01, START.y - 0.03, START.x), Color(0.4, 1, 0.6), 2.0)
 	var sl := Build.label(root, "FEVER", Vector3(BOARD_X + 0.03, START.y - 0.1, START.x), 32, Color(0.6, 1, 0.7), false)
 	sl.rotation_degrees.y = 90
-	sl.pixel_size = 0.0035
+	sl.pixel_size = 0.0018
 	Build.box(root, Vector3(0.04, 0.03, WALL_U * 2.0), Vector3(BOARD_X + 0.01, OUT_V - 0.02, 0), Color(0.15, 0.12, 0.15), Vector3.ZERO, false)   # the out hole
 	Build.cyl(root, 0.07, 0.06, Vector3(0.42, 0.55, 0.45), Color(0.2, 0.2, 0.22), Vector3(0, 0, 90), false)   # the knob
 
@@ -460,7 +463,8 @@ func tick(dt: float) -> void:
 			var j := cab_at(p.global_position)
 			if j >= 0 and p.grab_target == null:
 				if (pressed(pid) & 8) and casino.seated_in(id, j) == null:
-					casino.sit(p, id, j, Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), spot(j) + Vector3(0, 0.9, 0)))
+					# (you stand a little to the right of the glass, so the camera sees past you)
+					casino.sit(p, id, j, Transform3D(Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP), spot(j) + Vector3(-0.1, 0.9, -0.5)))
 				elif pressed(pid) & 4:
 					nudge(pid, j)   # someone else's cabinet
 			continue
@@ -605,6 +609,9 @@ func _process(dt: float) -> void:
 	if _mm == null:
 		return
 	var mm := _mm.multimesh
+	if _balls.is_empty() and mm.visible_instance_count == 0:
+		_draw_cabs(dt)
+		return
 	var k := 0
 	for b in _balls:
 		b.t = float(b.t) + dt
@@ -619,7 +626,16 @@ func _process(dt: float) -> void:
 			k += 1
 	mm.visible_instance_count = k
 	drawn_max = maxi(drawn_max, k)
+	_draw_cabs(dt)
+
+
+func _draw_cabs(dt: float) -> void:
+	if not _hints.is_empty() and is_instance_valid(_hints[0][0]):   # (the floating help sign stays out of the cabinet camera)
+		(_hints[0][0] as Label3D).visible = casino.me.get("seat", []).is_empty()
 	var cl: Array = cs.get("cabs", [])
+	if cl == _cl_drawn and _shake == [0.0, 0.0, 0.0]:
+		return   # (nothing changed: leave the cabinets alone)
+	_cl_drawn = cl.duplicate(true)
 	for i in mini(_cab_l.size(), cl.size()):
 		var c: Array = cl[i]
 		(_cab_l[i] as Label3D).text = ("TILT %d" % int(c[1])) if int(c[1]) > 0 else (("FEVER %d!" % int(c[0])) if int(c[0]) > 0 else "PEGGY'S")
@@ -634,8 +650,6 @@ func _process(dt: float) -> void:
 		if _shake[i] > 0.0 and _cab_root[i] != null:
 			_shake[i] = maxf(0.0, _shake[i] - dt)
 			(_cab_root[i] as Node3D).position = cab_pos(i) + Vector3(0, 0, sin(_shake[i] * 60.0) * 0.02 * _shake[i] / 0.35)
-		elif _cab_root[i] != null:
-			(_cab_root[i] as Node3D).position = cab_pos(i)
 
 
 ## Client: at a cabinet, the camera frames its glass from over your right shoulder.
@@ -644,7 +658,27 @@ func focus_xf(_p):
 	if s.size() < 2 or str(s[0]) != id:
 		return null
 	var o := cab_pos(int(s[1]))
-	return Transform3D(Basis(), o + Vector3(1.9, 2.3, 0.75)).looking_at(o + Vector3(BOARD_X, 1.45, 0.0), Vector3.UP)
+	return Transform3D(Basis(), o + Vector3(2.5, 2.4, 0.75)).looking_at(o + Vector3(BOARD_X, 1.45, 0.0), Vector3.UP)
+
+
+func panel(p) -> Dictionary:
+	var s: Array = casino.me.get("seat", [])
+	var seated := s.size() > 1 and str(s[0]) == id
+	var i: int = int(s[1]) if seated else cab_at(p.global_position)
+	if i < 0 or (not seated and held_by(p) != null):
+		return {}
+	var cl: Array = cs.get("cabs", [])
+	var c: Array = cl[i] if i < cl.size() else [0, 0, 0.5]
+	var card := {"title": "PACHINKO", "how": "Fire steel balls into the pins: a pink TULIP pays 5 balls, the green START pocket starts FEVER.",
+		"bet": "1 chip a ball    knob %d%%" % int(float(c[2]) * 100)}
+	if int(c[1]) > 0:
+		card.bet += "    TILT %d s" % int(c[1])
+		card.hot = true
+	elif int(c[0]) > 0:
+		card.bet += "    FEVER %d s: tulips pay 15!" % int(c[0])
+		card.hot = true
+	card.keys = "hold {grab} fire    {choose} knob    {slap} nudge    {use} step away" if seated else "{use} step up to the cabinet"
+	return card
 
 
 func prompt(p) -> String:

@@ -371,6 +371,23 @@ func seat_prompt(_p) -> String:
 	return "%s\n%s    {grab} change amount    {use} step away" % [head, act]
 
 
+func panel(p) -> Dictionary:
+	var s: Array = casino.me.get("seat", [])
+	var seated := not s.is_empty() and str(s[0]) == id
+	if not seated and (held_by(p) != null or not at_window(p.global_position)):
+		return {}
+	var card := {"title": "CASHIER", "how": "Smuckbucks to chips at 1:%d (%d a day); chips above %s cash back at %d:1 (%d a day)." % [RATE, DAILY_CAP, Chips.fmt(CASHOUT_FLOOR), CASHOUT_RATE, CASHOUT_DAILY_CAP],
+		"bet": "You: %d Smuckbucks, %s chips" % [int(Net.my_wallet.get("coins", 0)), Chips.fmt(maxi(0, int(casino.me.get("chips", 0))))]}
+	if seated:
+		var lines := seat_prompt(p).split("\n")
+		card.keys = lines[lines.size() - 1]
+	elif _shown.busy:
+		card.keys = "Someone's at the window"
+	else:
+		card.keys = "{use} step up to the window"
+	return card
+
+
 func prompt(p) -> String:
 	if not casino.me.get("seat", []).is_empty() or held_by(p) != null or not at_window(p.global_position):
 		return ""

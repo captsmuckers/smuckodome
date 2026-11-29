@@ -849,6 +849,35 @@ func _process(dt: float) -> void:
 			AudioS.at("snore", p.global_position + Vector3.UP * 0.6, 0.8)
 
 
+func panel(p) -> Dictionary:
+	var h = held_by(p)
+	var card := {"title": "EARL'S", "how": "Stand at a drink on the counter and order (or just shout); Earl slides it down the bar. Drinks make you wobbly.",
+		"bet": "Your buzz: %s" % LEVELS[level_for(my_buzz())][0]}
+	if toy_of(h) == "drink":
+		card.keys = "{use} sip    {slap} throw"
+		return card
+	if toy_of(h) == "scratch":
+		card.title = "SCRATCHER"
+		card.how = "Three of a kind wins: GNOME 2x up to TOILET 50x."
+		card.keys = "{use} scratch a panel"
+		return card
+	if h != null:
+		return {}
+	var sp := spot_at(p.global_position)
+	if sp < 0:
+		return {}
+	if sp == BELL:
+		card.keys = "{use} ring the bell: a round of SUDS for everyone at the bar"
+		return card
+	var d: Dictionary = DRINKS[sp]
+	card.bet += "    %s: %s" % [d.name, "free" if int(d.price) == 0 else "%d chips" % int(d.price)]
+	if int(casino.me.get("cut", 0)) > 0 and float(d.get("buzz", 0)) != 0.0:
+		card.keys = "Earl's cut you off (%d s). Water's free." % int(casino.me.cut)
+	else:
+		card.keys = "{use} order %s    (or just shout)" % d.name
+	return card
+
+
 func prompt(p) -> String:
 	var h = held_by(p)
 	if toy_of(h) == "drink":

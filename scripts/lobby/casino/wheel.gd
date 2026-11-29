@@ -117,7 +117,7 @@ func build() -> void:
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
 		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
 		_board.pixel_size = 0.006
-	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(L.SPIN.x + OUT * 2.55, 1.8, L.SPIN.z)), 6.0)
+	key_hint("Stand on a pad: {use} bet %d.  On SPIN: {use} spins the wheel" % BET, L.at(Vector3(L.SPIN.x + OUT * 0.8, L.SPIN.y + L.SPIN_R + 0.6, L.SPIN.z)), 7.0)   # (over the wheel, not in your face)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -384,6 +384,26 @@ func focus_xf(p):
 		return null
 	var w := L.at(L.SPIN)
 	return Transform3D(Basis(), w + Vector3(OUT * 5.4, 0.5, 0.3)).looking_at(w + Vector3(0, -0.1, 0), Vector3.UP)
+
+
+func panel(p) -> Dictionary:
+	if held_by(p) != null:
+		return {}
+	var i := pad_at(p.global_position)
+	var spot := on_spot(p.global_position)
+	if i < 0 and not spot:
+		return {}
+	var ph := str(cs.get("ph", "bets"))
+	var card := {"title": "THE BIG SPIN", "how": "Bet on a pad, then anyone on SPIN spins. Where the flapper stops pays: 2x 4x 6x, GRANDMA 12x, SMUCK 24x.",
+		"bet": "%d a bet    riding %d" % [BET, riding()]}
+	if ph != "bets":
+		card.keys = "The wheel is spinning..."
+		card.hot = true
+	elif i >= 0:
+		card.keys = "{use} bet %d on %s (a win pays %d)" % [BET, SEGS[i][0], win_of(i, BET)]
+	else:
+		card.keys = "{use} SPIN THE WHEEL"
+	return card
 
 
 func prompt(p) -> String:

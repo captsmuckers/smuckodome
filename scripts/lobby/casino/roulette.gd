@@ -316,6 +316,10 @@ func on_join(pid: int) -> void:
 	to_peer(pid, "_c_state", [_state()])
 
 
+func my_state(p) -> Dictionary:
+	return {"rchip": CHIPS[int(_step.get(p.peer_id, 1))]}
+
+
 # ------------------------------------------------------------------ client
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -399,6 +403,25 @@ func focus_xf(p):
 	if ph == "bets" or absf(d.x) > L.MAT_SIZE.x * 0.5 + 1.5 or d.z < L.WHEEL.z - L.PLATFORM_R - 1.0 or d.z > L.MAT.z + L.MAT_SIZE.y * 0.5 + 1.5:
 		return null
 	return Transform3D(Basis(), L.at(L.WHEEL + Vector3(0, 4.6, 4.4))).looking_at(L.at(L.WHEEL + Vector3(0, 0.5, 0.4)), Vector3.UP)
+
+
+func panel(p) -> Dictionary:
+	var d: Vector3 = p.global_position - L.C
+	var sq := square_at(d.x, d.z)
+	var watching := riding() > 0 and focus_xf(p) != null
+	if (sq == "" or d.y > 1.6) and not watching:
+		return {}
+	var ph := str(cs.get("ph", "bets"))
+	var card := {"title": "THE BIG WHEEL OF MAYBE", "how": "Stand on a square and drop chips; at the whistle the wheel picks a number. A number pays 17:1, the rest 1:1.",
+		"bet": "Chip %d    on the mat %d" % [int(casino.me.get("rchip", 25)), riding()]}
+	if ph != "bets":
+		card.keys = "NO MORE BETS: the wheel is spinning"
+		card.hot = true
+	else:
+		if float(cs.get("t", 0.0)) > 0.0:
+			card.bet += "    whistle in %d s" % ceili(float(cs.t))
+		card.keys = "{use} drop a chip on %s    {grab} change chip" % label_of(sq) if sq != "" else ""
+	return card
 
 
 func prompt(p) -> String:

@@ -65,7 +65,8 @@ func _limit() -> float:
 
 ## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
 ##   --buzz=N keeps your buzz at N, --at=x,z stands you there (casino coordinates), --face=x,z looks there,
-##   --use-at=SEC presses {use} once at SEC (with --slot-demo=a,b,c: a slot spin that lands on those stops).
+##   --use-at=SEC presses {use} once at SEC (with --slot-demo=a,b,c: a slot spin that lands on those stops),
+##   --grab-from=SEC holds {grab} from SEC on (a pachinko cabinet fires).
 func _casino_show() -> void:
 	var args := OS.get_cmdline_user_args()
 	var bz := -1.0
@@ -80,6 +81,8 @@ func _casino_show() -> void:
 		elif a.begins_with("--face="):
 			var v := a.substr(7).split(",")
 			face = Vector3(float(v[0]), 0, float(v[1]))
+		elif a.begins_with("--grab-from=") and t > float(a.substr(12)):
+			game.inputs[1] = {"m": Vector2.ZERO, "b": int(game.inputs[1].get("b", 0)) | 2}   # hold {grab} (pachinko: fire)
 		elif a.begins_with("--use-at=") and at(float(a.substr(9))):
 			press(8)   # press {use} once (the slots demo)
 	if at(0.3):
@@ -1281,6 +1284,77 @@ func _casino_camera() -> void:
 					ok = ok and r[0] == k and r[1] == ""
 				_report(ok and m.spin_cam_while_betting == "" and m.roulette_still_spinning and m.craps_read
 					and m.shot_before == "pachinko" and m.shot_cam_by == "" and m.shot_after == "pachinko" and m.released)
+
+
+# ------------------------------------------------------------------ casino_ui (one game card at every table)
+# Standing at every game (and sitting at the seated ones), the casino's game card shows that game: a
+# title, a one-line how-to-play, the button line, and the bet line where there's a bet; the HUD's own
+# prompt line is hidden under it, and comes back (and the card goes) when you walk away.
+
+var _ui := {}
+
+
+func _casino_ui() -> void:
+	var T: Dictionary = casino.tables
+	if at(0.3):
+		casino.wallet(1).chips = 2000
+		casino.wallet(1).earned = 10
+		var bar = T.bar
+		var pac := 1
+		_ui = {"i": 0, "t": 0.0, "spots": [
+			["slots", L.stool_pos(1) + Vector3(0.3, 1.0, 0)],
+			["pachinko", T.pachinko.spot(2) + Vector3(0, 1.0, 0)],
+			["roulette", L.at(Vector3(-0.5, 1.0, 1.5))],
+			["craps", L.at(Vector3(L.PIT.x, 1.0, T.craps.pit_lo().z - 0.65))],
+			["craps", T.craps.shooter_spot() + Vector3(0, 1.0, 0)],
+			["spin", T.spin.pad_pos(2) + Vector3(0, 1.0, 0)],
+			["spin", T.spin.spin_spot() + Vector3(0, 1.0, 0)],
+			["derby", T.derby.coaster_pos(3) + Vector3(0, 1.0, 0)],
+			["pegdrop", T.pegdrop.pad_pos() + Vector3(1.0, 1.0, 0)],
+			["blackjack", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
+			["cashier", T.cashier.spot() + Vector3(0, 1.0, 0)],
+			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.order_z(pac)))],
+			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.BELL_Z))],
+			["cage", T.cage.spot(0) + Vector3(0, 1.0, 0)],
+			["stage", L.at(L.STAGE + Vector3(0, 1.4, 0))],
+			["", L.at(Vector3(-8.0, 1.0, -3.0))]]}
+		m["cards"] = []
+		return
+	if t < 0.4:
+		return
+	_ui.t = float(_ui.t) + 1.0 / 60.0
+	var sp: Array = _ui.spots
+	var i := int(_ui.i)
+	if i >= sp.size():
+		# Seated: the pachinko card follows you onto the stool
+		if float(_ui.t) < 0.02:
+			mode.respawn(me, T.pachinko.spot(0) + Vector3(0, 1.0, 0))
+		elif float(_ui.t) > 0.3 and float(_ui.t) < 0.34:
+			press(8)
+		elif float(_ui.t) > 0.9 and not m.has("seated_card"):
+			var c: Dictionary = casino.card_now
+			m["seated_card"] = [c.get("tid", ""), c.get("keys", ""), c.get("bet", "")]
+			press(8)
+		elif float(_ui.t) > 1.4:
+			var ok := true
+			for r in m.cards:
+				var want: String = r[0]
+				ok = ok and str(r[1]) == want and (want == "" or (r[2] and r[3] and r[4] and r[5] == 0.0)) and (want != "" or (not r[2] and r[5] == 1.0))
+			var sc: Array = m.seated_card
+			ok = ok and sc[0] == "pachinko" and str(sc[1]).contains("fire") and str(sc[2]).contains("1 chip a ball")
+			_report(ok)
+		return
+	if float(_ui.t) < 0.02:
+		mode.respawn(me, sp[i][1])
+	elif float(_ui.t) > 0.6:
+		var c: Dictionary = casino.card_now
+		var hud = game.hud
+		var shown: bool = casino._card != null and casino._card.visible
+		# [want, got, card visible, has how, has keys, prompt line alpha, title, keys]
+		m.cards.append([sp[i][0], c.get("tid", ""), shown, str(c.get("how", "")) != "", str(c.get("keys", "")) != "",
+			(hud._prompt as Control).modulate.a if hud != null else -1.0, c.get("title", ""), c.get("keys", "")])
+		_ui.i = i + 1
+		_ui.t = 0.0
 
 
 # ------------------------------------------------------------------ casino_pacifico (Earl's new beer)

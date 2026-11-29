@@ -537,6 +537,24 @@ func seat_prompt(_p) -> String:
 	return "Grandma's dealing...    {use} stand up"
 
 
+func panel(p) -> Dictionary:
+	var s: Array = casino.me.get("seat", [])
+	var seated := s.size() > 1 and str(s[0]) == id
+	if not seated and (seat_near(p.global_position) < 0 or held_by(p) != null):
+		return {}
+	var card := {"title": "GRANDMA'S BLACKJACK", "how": "Beat Grandma's hand without going over 21. Blackjack pays 3:2; she stands on 17.",
+		"bet": "Table bets 10 to 250"}
+	if seated:
+		var i: int = int(s[1])
+		var rows: Array = cs.get("seats", [])
+		var row: Array = rows[i] if i < rows.size() else ["", [], 0, 25, false]
+		card.bet = "Your bet %d" % int(row[3]) + ("" if int(row[2]) == 0 else " (locked in)")
+		card.keys = seat_prompt(p)
+	else:
+		card.keys = "{use} sit down"
+	return card
+
+
 func prompt(p) -> String:
 	if seat_near(p.global_position) >= 0 and held_by(p) == null:
 		return "{use} sit at Grandma's blackjack table"

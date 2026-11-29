@@ -471,6 +471,12 @@ which is what you aim with), the Peg Drop (the board, following you down). Each 
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
 ### HUD and prompts (placeholders only; no new buttons, no popups)
+- **As built (2026-11-28 playtest: "Overall UI change for how the casino games work would help"):** at any casino
+  game the prompt line becomes one **game card**, the same at every table (bottom centre, like the Team LTW prompt
+  pill): the game's name and your bet / what's riding on top, how to play in one line, then what the buttons do
+  right now (highlighted when something's happening: NO MORE BETS, FEVER, THEY'RE OFF). Each table's `panel(p)`
+  fills it; casino.gd draws it and hides the HUD's own prompt line under it. `--lab=casino_ui` visits every game.
+  The per-table prompt strings below still exist (bots, labs) and match the card's button line.
 - **The top-right wallet** shows the chip count next to Smuckbucks, but **only inside the casino** (`chip` icon + number).
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
