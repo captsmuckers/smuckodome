@@ -1,12 +1,17 @@
 extends RefCounted
 ## SMUCKO'S, the basement casino (docs/designs/casino.md): where everything sits, and the static room
-## (built on every peer from casino.gd build()). The room is a toy diorama box with an open top, built far
-## from the yard at C so it is its own voice room and its own lighting.
+## (built on every peer from casino.gd build()). The room is a closed box (walls to a ceiling at CEIL_H:
+## 2026-11-28 playtest, "close off the walls, we can see the lobby in the distance"), built far from the
+## yard at C so it is its own voice room and its own lighting. The ceiling is high enough for the Peg Drop
+## and solid to the camera's spring arm, so the orbit camera stays inside and pulls in under it.
 ##
 ##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
-##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   BIG SPIN (east wall)
-##                                                                        EARL'S BAR (east wall, derby on top)
+##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + mat)   EARL'S BAR (east wall, derby on top)
+##   SW corner       BIG SPIN (west wall, south of the slots)
 ##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    CRAPS PIT
+## (2026-11-28 playtest: "the Spin Wheel and Pachinko are too close": the Big Spin left the NE corner, where it
+## stood right next to the Peg Drop's giant pin board, for the far end of the west wall, 16 m from the
+## pachinko cabinets and 25 m from the Peg Drop.)
 ## All positions below are relative to C; use at(v) for world space.
 
 const Build = preload("res://scripts/build.gd")
@@ -14,7 +19,8 @@ const Models = preload("res://scripts/models.gd")
 
 const C := Vector3(0, 0, -160)
 const HALF := Vector2(15.0, 12.0)
-const WALL_H := 3.2
+const WALL_H := 3.2             # the panelled + papered part of the walls
+const CEIL_H := 10.6            # the walls go on up (dark) to a ceiling here (the Peg Drop's top is at 9.6)
 
 ## The way in, in the yard (world space): slanted cellar doors against the house.
 const DOOR := Vector3(9.6, 0, -18.0)
@@ -53,20 +59,20 @@ const PLATFORM_H := 0.6
 const WHEEL_R := 2.0
 const MAT := Vector3(0, 0, 1.0)            # centre of the 10 x 4 mat
 const MAT_SIZE := Vector2(10.0, 4.0)
-# Big Spin: upright wheel on the east wall, facing west; 7 bet pads in front of it.
-const SPIN := Vector3(14.55, 2.0, -6.4)
+# Big Spin: upright wheel on the west wall south of the slots, facing east; 5 bet pads in front of it.
+const SPIN := Vector3(-14.55, 2.0, 8.9)
 const SPIN_R := 1.75
 # Earl's bar: the counter along the east wall, open side to the west.
 const BAR_X := 11.6
-const BAR_Z0 := -3.0
+const BAR_Z0 := -4.6            # (longer since the Big Spin left the NE corner: room for PACIFICO)
 const BAR_Z1 := 11.4
 const BAR_H := 1.1
 const BAR_D := 0.8
 const EARL_X := 13.2
 const SHELF_X := 14.6
-const ORDER_Z0 := -2.4          # 9 order spots along the counter, then the bell, then the derby coasters
+const ORDER_Z0 := -4.0          # 11 order spots along the counter, then the bell, then the derby coasters
 const ORDER_GAP := 0.95
-const BELL_Z := 6.3
+const BELL_Z := 6.45
 const COASTER_Z0 := 7.2
 const COASTER_GAP := 0.72
 const PATRON_X := 10.5          # where you stand to use the counter
@@ -247,7 +253,7 @@ static func _room(m: Node3D) -> void:
 		for i in 9:
 			Build.box(m, Vector3(0.35, 0.01, 0.35), c + Vector3(-7.5, 0.006, -9.0 + i * 2.2), CARPET_GOLD, Vector3(0, 45, 0), false)
 			Build.box(m, Vector3(0.35, 0.01, 0.35), c + Vector3(7.5, 0.006, -9.0 + i * 2.2), CARPET_GOLD, Vector3(0, 45, 0), false)
-	# Walls: wood panelling below, green wallpaper above (open top: no ceiling).
+	# Walls: wood panelling below, green wallpaper above, then dark plaster up to the ceiling.
 	var t := 0.4
 	for s in [-1.0, 1.0]:
 		Build.box(m, Vector3(hx * 2 + t * 2, 1.1, t), c + Vector3(0, 0.55, s * (hz + t * 0.5)), PANEL)
@@ -257,15 +263,28 @@ static func _room(m: Node3D) -> void:
 		# a brass rail along the top of the panelling
 		Build.box(m, Vector3(hx * 2, 0.06, 0.08), c + Vector3(0, 1.12, s * (hz - 0.02)), BRASS, Vector3.ZERO, false)
 		Build.box(m, Vector3(0.08, 0.06, hz * 2), c + Vector3(s * (hx - 0.02), 1.12, 0), BRASS, Vector3.ZERO, false)
-	# Tall invisible walls so nothing gets thrown out of the open top easily
+	# The upper walls and the ceiling: a closed box, solid (nothing gets thrown out, the camera's spring arm
+	# stays in) and seen from inside only as dark plaster and a pressed-tin ceiling. The long walls overlap
+	# the short ones at the corners, so there is no gap anywhere.
+	var up := CEIL_H - WALL_H
+	var upper := Color(0.16, 0.11, 0.12)
 	for s in [-1.0, 1.0]:
-		Build.collider(m, Vector3(hx * 2 + 2, 6.0, 0.4), c + Vector3(0, WALL_H + 3.0, s * (hz + 0.2)))
-		Build.collider(m, Vector3(0.4, 6.0, hz * 2 + 2), c + Vector3(s * (hx + 0.2), WALL_H + 3.0, 0))
+		Build.box(m, Vector3(hx * 2 + t * 2, up + 0.2, t), c + Vector3(0, WALL_H + up * 0.5, s * (hz + t * 0.5)), upper)
+		Build.box(m, Vector3(t, up + 0.2, hz * 2 + t * 2), c + Vector3(s * (hx + t * 0.5), WALL_H + up * 0.5, 0), upper)
+		# a brass crown rail where the wallpaper ends
+		Build.box(m, Vector3(hx * 2, 0.1, 0.1), c + Vector3(0, WALL_H, s * (hz - 0.03)), BRASS, Vector3.ZERO, false)
+		Build.box(m, Vector3(0.1, 0.1, hz * 2), c + Vector3(s * (hx - 0.03), WALL_H, 0), BRASS, Vector3.ZERO, false)
+	Build.box(m, Vector3(hx * 2 + t * 4, t, hz * 2 + t * 4), c + Vector3(0, CEIL_H + t * 0.5, 0), Color(0.1, 0.07, 0.08))
+	if not Net.dedicated:   # pressed-tin ceiling tiles (a grid of brass-ish beams)
+		for i in range(1, 10):
+			Build.box(m, Vector3(0.12, 0.1, hz * 2), c + Vector3(-hx + i * hx * 0.2, CEIL_H - 0.05, 0), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
+		for i in range(1, 8):
+			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
 		for lp in [Vector3(-12.5, 0, 0), Vector3(-8, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
-			Build.box(m, Vector3(0.02, 1.2, 0.02), c + lp + Vector3(0, 5.0, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
+			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
 			for gi in shade.find_children("*", "GeometryInstance3D", true, false):
 				(gi as GeometryInstance3D).visibility_range_begin = 3.0   # never a lamp shade filling the camera
@@ -274,11 +293,11 @@ static func _room(m: Node3D) -> void:
 		fan.name = "Fan"
 		fan.position = c + WHEEL + Vector3(0, 4.4, 0)
 		m.add_child(fan)
-		Build.box(m, Vector3(0.03, 1.2, 0.03), c + WHEEL + Vector3(0, 5.0, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
+		Build.box(m, Vector3(0.03, CEIL_H - 4.4, 0.03), c + WHEEL + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)
 		for k in 4:
 			Build.box(fan, Vector3(1.6, 0.03, 0.25), Vector3(cos(k * PI / 2) * 0.8, 0, sin(k * PI / 2) * 0.8), PANEL, Vector3(0, -k * 90, 0), false)
 		# Plants and lamps (Kenney furniture)
-		for pl in [Vector3(-14.2, 0, 11.2), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2), Vector3(-5.2, 0, 11.2)]:
+		for pl in [Vector3(-11.2, 0, 11.3), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2), Vector3(-5.2, 0, 11.2)]:
 			Build.model(m, "furniture/pottedPlant", c + pl, Vector3(0, 1.3, 0))
 	# Big painted sign on the south wall inside (seen as you come down the stairs: no, behind you) and the north wall
 	neon(m, "SMUCKO'S", c + Vector3(-1.0, 2.75, -hz + 0.02), 120, Color(1.0, 0.35, 0.7))

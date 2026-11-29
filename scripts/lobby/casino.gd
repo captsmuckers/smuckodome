@@ -13,6 +13,7 @@ extends "res://scripts/lobby/part.gd"
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const Vision = preload("res://scripts/lobby/casino/vision.gd")
+const UI = preload("res://scripts/ui/theme.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -102,7 +103,7 @@ func _lights() -> void:
 	for d in [[Vector3(-12.5, 2.6, 0), Color(1, 0.8, 0.6), 4.0, 9.0], [Vector3(0, 3.2, -1.0), Color(1, 0.85, 0.6), 5.0, 11.0],
 			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [Vector3(6, 2.6, 6.6), Color(1, 0.9, 0.7), 4.0, 7.0],
 			[Vector3(-8, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
-			[Vector3(11, 4.0, -8), Color(1, 0.8, 0.9), 4.0, 9.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
+			[Vector3(12, 4.0, -9), Color(1, 0.8, 0.9), 4.0, 8.0], [Vector3(-12.2, 3.2, 8.9), Color(1, 0.85, 0.7), 4.0, 7.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
 		var o := OmniLight3D.new()
 		o.position = L.at(d[0])
 		o.light_color = d[1]
@@ -316,6 +317,7 @@ func casino_bet(tid: String, kind: String, amount: int) -> void:
 
 
 func _exit_tree() -> void:
+	_cam_release()   # (never leave anyone in a casino camera)
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or game == null:
 		return
 	teardown()
@@ -438,7 +440,7 @@ static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, 1.5), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
 	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(12.55, 1, -7.0), Vector3(13.9, 1, -3.9), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
+	Vector3(-12.55, 1, 8.9), Vector3(-13.9, 1, 11.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35)]
 
 
 func _smoke_tick(dt: float) -> void:
@@ -714,8 +716,12 @@ func _sync(dt: float) -> void:
 		if not _sent.has(pid) and pid != multiplayer.get_unique_id():
 			on_join(pid)
 		var w := wallet(pid)
+		var held := {}
+		for tid in escrow:
+			if int(escrow[tid].get(pid, 0)) > 0:
+				held[tid] = int(escrow[tid][pid])
 		var d := {"chips": int(w.get("chips", -1)) if not w.is_empty() else -1, "in": is_inside(p), "seat": seat_of(p),
-			"ban": ceili(float(banned.get(pid, 0.0)))}
+			"ban": ceili(float(banned.get(pid, 0.0))), "held": held}
 		for t in tables.values():
 			if t.has_method("my_state"):
 				d.merge(t.my_state(p), true)
@@ -806,6 +812,187 @@ func _process(dt: float) -> void:
 	var inside := _viewer_inside()
 	_set_env(inside)
 	_hud_tick(inside)
+	_cam_tick()
+	_card_t -= dt
+	if _card_t <= 0.0:
+		_card_t = 0.1   # (the card's text at 10 Hz; the camera above every frame)
+		_card_tick(inside)
+
+
+# ------------------------------------------------------------------ the game card (client)
+## 2026-11-28 playtest: "Overall UI change for how the casino games work would help". At any casino game
+## the prompt line becomes one card, the same at every table (each table's panel(p)): the game's name and
+## your bet on top, how to play in one line, then what the buttons do right now. It replaces the HUD's
+## prompt line while it shows (the Team LTW prompt pill does the same).
+var _card: Control = null
+var _card_box: PanelContainer = null
+var _card_title: Label = null
+var _card_bet: Label = null
+var _card_how: Label = null
+var _card_keys: Label = null
+var _hid_prompt := false
+var _card_t := 0.0
+var card_now := {}             # (labs) the card on screen, with "tid"
+
+
+func active_card() -> Dictionary:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p) or not L.inside(p.global_position):
+		return {}
+	var s: Array = me.get("seat", [])
+	var order: Array = tables.values()
+	if not s.is_empty() and tables.has(s[0]):
+		order.erase(tables[s[0]])
+		order.push_front(tables[s[0]])
+	for t in order:
+		var c: Dictionary = t.panel(p)
+		if not c.is_empty():
+			c["tid"] = t.id
+			return c
+	return {}
+
+
+func _card_tick(inside: bool) -> void:
+	var h = game.hud
+	if h == null:
+		return
+	var c := {}
+	if inside and h.visible and not h.blocking() and not OS.get_cmdline_user_args().has("--no-hud"):
+		c = active_card()
+	card_now = c
+	if c.is_empty():
+		if _card != null:
+			_card.visible = false
+		_prompt_alpha(1.0)
+		return
+	_ensure_card()
+	_card_title.text = str(c.get("title", ""))
+	_card_bet.text = h._fill(str(c.get("bet", "")))
+	_card_bet.visible = _card_bet.text != ""
+	_card_how.text = h._fill(str(c.get("how", "")))
+	_card_how.visible = _card_how.text != ""
+	_card_keys.text = h._fill(str(c.get("keys", "")))
+	_card_keys.visible = _card_keys.text != ""
+	_card_keys.add_theme_color_override("font_color", Color(1, 0.62, 0.35) if c.get("hot", false) else Color(1, 0.96, 0.75))
+	_card.visible = true
+	_prompt_alpha(0.0)
+
+
+func _prompt_alpha(a: float) -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	var h = game.hud
+	if h == null or not is_instance_valid(h) or h.get("_prompt") == null:
+		return
+	if a < 1.0 or _hid_prompt:
+		(h._prompt as Control).modulate.a = a
+		_hid_prompt = a < 1.0
+
+
+func _lbl(parent: Node, size: int, col: Color, bold := false) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	if bold:
+		l.add_theme_font_override("font", UI.bold())
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _ensure_card() -> void:
+	if _card != null:
+		return
+	var cc := CenterContainer.new()
+	cc.name = "CasinoCard"
+	cc.anchor_left = 0.0
+	cc.anchor_right = 1.0
+	cc.anchor_top = 1.0
+	cc.anchor_bottom = 1.0
+	cc.offset_top = -160
+	cc.offset_bottom = -36
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	game.hud.add_child(cc)
+	_card = cc
+	_card_box = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.1, 0.05, 0.09, 0.86)
+	sb.set_corner_radius_all(12)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(1, 0.8, 0.35, 0.9)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 8
+	sb.anti_aliasing = true
+	_card_box.add_theme_stylebox_override("panel", sb)
+	_card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(_card_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_box.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top)
+	_card_title = _lbl(top, 19, Color(1, 0.8, 0.35), true)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(gap)
+	_card_bet = _lbl(top, 16, Color(0.75, 1.0, 0.8), true)
+	_card_how = _lbl(v, 14, Color(1, 1, 1, 0.82))
+	_card_keys = _lbl(v, 19, Color(1, 0.96, 0.75), true)
+
+
+# ------------------------------------------------------------------ the game camera (client)
+## While you're at a game, the camera frames it: every table can answer focus_xf(p) (your own player)
+## with a camera transform, or null. The first table that wants the camera gets it; when none does, the
+## orbit camera comes back. Pulled fresh every frame, so leaving a game (or a table resetting) can never
+## leave you stuck in a fixed camera. --cam screenshots keep their own camera.
+var _cam_owned := false
+var cam_by := ""               # (labs) which table has the camera, "" = the orbit camera
+var _focusers: Array = []      # the tables that have a focus_xf
+
+
+func focus_now() -> Array:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p == null or not is_instance_valid(p) or not L.inside(p.global_position) and me.get("seat", []).is_empty():
+		return []
+	if _focusers.is_empty():
+		for t in tables.values():
+			if t.has_method("focus_xf"):
+				_focusers.append(t)
+	for t in _focusers:
+		var xf = t.focus_xf(p)
+		if xf != null:
+			return [t.id, xf]
+	return []
+
+
+func _cam_tick() -> void:
+	var rig = game.rig
+	if rig == null:
+		return
+	var f := focus_now() if (game.get("_shot_cam") as Array).size() != 6 else []
+	if not f.is_empty():
+		rig.override_xf = f[1]
+		_cam_owned = true
+		cam_by = str(f[0])
+	elif _cam_owned:
+		_cam_release()
+
+
+func _cam_release() -> void:
+	if _cam_owned and game != null and is_instance_valid(game) and game.rig != null:
+		game.rig.override_xf = null
+	_cam_owned = false
+	cam_by = ""
 
 
 ## Is the camera's player (you, or whoever a spectator follows) in the casino?
@@ -886,9 +1073,11 @@ func _hud_tick(inside: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not Net.dedicated:
 		# Our HUD bits live on the HUD (which outlives the lobby); put the sun and the camera back.
-		for n in [_hud, _fade]:
+		for n in [_hud, _fade, _card]:
 			if n != null and is_instance_valid(n):
 				n.queue_free()
+		_prompt_alpha(1.0)
+		_cam_release()
 		if _env_on and game != null and is_instance_valid(game) and game.cam != null:
 			game.cam.environment = null
 			if game.rig != null:

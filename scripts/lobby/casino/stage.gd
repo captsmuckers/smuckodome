@@ -92,6 +92,12 @@ func _c_state(s: Dictionary) -> void:
 		_spot.light_energy = 6.0 if bool(s.get("on", false)) else 0.0
 
 
+func panel(p) -> Dictionary:
+	if not on_stage(p.global_position):
+		return {}
+	return {"title": "KARAOKE", "how": "On stage your voice reaches the whole room. The audience has tomatoes.", "bet": "", "keys": "Talk to sing    walk off to stop", "hot": true}
+
+
 func prompt(p) -> String:
 	if on_stage(p.global_position):
 		return "You're on stage: SING (the whole room hears you)"
