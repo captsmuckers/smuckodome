@@ -257,7 +257,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
   a compact 10 Hz packet (11 bytes each) instead of the generic 30 Hz snapshot: ~22 KB/s per player with 80 toys a team.
 - **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
   Dart towers pop fliers; sprinklers soak and knock back soft and electric toys; smash toys open walls.
-- **Kids:** 100 HP (bots 60). Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
+- **Kids:** 100 HP (bots 60). A team-coloured HP bar floats over every hurt kid (hidden at full HP), and your own
+  HP is a big bar in the HUD. Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
   Heal at home. Slaps hurt toys (and chip walls and towers a little).
 - **Heist:** only kids carry the lunch. It's heavy (about half speed, no sprint) and any slap drops it. Enemy toys switch to
   the carrier. A defender touching a dropped lunch sends it home; left alone it goes home after 10 s (20 s late).

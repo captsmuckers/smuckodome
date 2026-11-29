@@ -269,7 +269,16 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return _at(t, NAP_TENT + Vector2((idx % 3) * 1.3 - 1.3, (idx / 3 % 3) * 1.1 - 1.1), 1.2)
 
 
+const LunchUI = preload("res://scripts/modes/lunch_ui.gd")
+var ui = null     # client presentation (HUD panels, floating HP bars, live stand text); null on a dedicated server
+
+
 func build_static() -> void:
+	if not Net.dedicated and ui == null:
+		ui = LunchUI.new()
+		ui.name = "LunchUI"
+		add_child(ui)
+		ui.setup(self)
 	Build.box(self, Vector3(112, 1, 38), Vector3(0, -0.5, -3), GRASS)
 	# Main road (asphalt) and the back alley (gravel).
 	Build.box(self, Vector3(62, 0.02, ROAD_Z * 2), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
@@ -2157,7 +2166,14 @@ func _client_state() -> Dictionary:
 	for t in 2:
 		for k in ["whistle", "bell"]:
 			sup[t].append(-1 if not _supers_on else maxi(0, ceili(super_cd[t][k] - _clock)))
-	return {"me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
+	# HP in whole percent, only for kids who are hurt (a full-HP kid shows no bar): a few bytes each.
+	var hp := {}
+	for p in players():
+		var pid: int = p.peer_id
+		var pc := clampi(int(ceilf(100.0 * float(kid_hp.get(pid, _max_hp(pid))) / _max_hp(pid))), 0, 100)
+		if pc < 100:
+			hp[pid] = pc
+	return {"hp": hp, "me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
 		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate(),
 		"ar": armor.duplicate(), "vit": vitamins.duplicate(),
 		"split": [maxi(0, ceili(split_at[0] - _clock)), maxi(0, ceili(split_at[1] - _clock))],
@@ -2167,6 +2183,12 @@ func _client_state() -> Dictionary:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
 	_cs = d
+
+
+## Max HP as the client sees it (same rule as _max_hp, from the client state's vitamins level).
+func client_max_hp(pid: int, t: int) -> int:
+	var v: int = int(_cs.get("vit", [0, 0])[t]) if not _cs.is_empty() else 0
+	return int(BOT_HP + 15.0 * v) if pid < 0 else int(KID_HP + VITAMIN_HP * v)
 
 
 func prompt_for(p) -> String:
@@ -2407,6 +2429,15 @@ func _lab_tick(dt: float) -> void:
 						s.tier = 3
 			if time_left <= 0.0:
 				lab_m["slots"] = [slots[0].size(), slots[1].size()]
+				# Health bars: what the 4 Hz client state costs, and the floating bars the host's UI drew for hurt kids.
+				lab_m["cs_bytes"] = var_to_bytes(_cs).size()
+				lab_m["hurt"] = (_cs.get("hp", {}) as Dictionary).size()
+				var shown := 0
+				if ui != null:
+					for pid in ui._bars:
+						if (ui._bars[pid].root as Node3D).visible:
+							shown += 1
+				lab_m["hp_bars"] = shown
 				lab_m["peak"] = _peak_toys.duplicate()
 				lab_m["ents"] = game.entities.size()
 				lab_m["fps"] = Engine.get_frames_per_second()
