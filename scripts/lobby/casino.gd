@@ -29,6 +29,8 @@ const TABLES := [
 	["PegDrop", "res://scripts/lobby/casino/pegdrop.gd"],
 	["Blackjack", "res://scripts/lobby/casino/blackjack.gd"],
 	["Stage", "res://scripts/lobby/casino/stage.gd"],
+	# THE REC ROOM (the annex through the archway: casino/wing.gd)
+	["HiLo", "res://scripts/lobby/casino/hilo.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
