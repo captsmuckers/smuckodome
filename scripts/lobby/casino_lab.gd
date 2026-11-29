@@ -6,6 +6,7 @@ extends "res://scripts/lobby/part.gd"
 ##   casino_slots   the slot machines: RTP / hit rate over 400k spins, then 12 real spins (see _casino_slots)
 ##   casino_buttons the machine buttons: hover picking, server refusals (range / sight / disabled / rate), the
 ##                  keypad, and a Big Spin and a blackjack hand played only with buttons
+##   casino_hints   table hints only near (3-4 m) the nearest table; no "[LMB] grab" chip while aiming at a button
 ## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
@@ -2805,3 +2806,113 @@ func _casino_pay() -> void:
 					and m.roulette_other_tokens == 1 and m.pachinko_other_slaps == [0.0, 0, 0] and m.spin_held == 25 * W.SEGS.size() \
 					and m.spin_phase == "spin" and m.peg_riding and m.spin_top_ok and float(m.spin_s) >= 3.9 and float(m.spin_s) <= 5.6
 				_report(ok)
+
+
+# ------------------------------------------------------------------ casino_hints (world hints + the grab chip)
+# The tables' "<TABLE>: aim at a button, {use}..." hints show only for the nearest table and only within ~3-4 m
+# of its buttons (none from across the room; HI-LO's not at KENO). Aiming at a drink button at Earl's hides the
+# generic "[LMB] grab <mug>" chip (the button's own label says what to do); aiming at the mug brings it back.
+
+var _hn := {}
+
+
+func _hint_alpha(tid: String) -> float:
+	var a := 0.0
+	for h in casino.tables[tid]._hints:
+		if is_instance_valid(h[0]) and (h[0] as Label3D).visible:
+			a = maxf(a, (h[0] as Label3D).modulate.a)
+	return a
+
+
+## Aim the orbit camera's crosshair at a world point (as --aim does for screenshots).
+func _aim(pos: Vector3) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null or game.rig == null:
+		return
+	var f := (pos - cam.global_position).normalized()
+	game.rig.yaw = atan2(-f.x, -f.z)
+	game.rig.pitch = rad_to_deg(asin(f.y))
+
+
+## Face and aim the host's body at a point (the server's grab pick reads input "a").
+func _face_aim(pos: Vector3) -> void:
+	me.facing = ((pos - me.global_position) * Vector3(1, 0, 1)).normalized()
+	game.inputs[1]["a"] = (pos - (me.global_position + Vector3.UP * 0.6)).normalized()
+
+
+func _casino_hints() -> void:
+	var T: Dictionary = casino.tables
+	var bar = T.bar
+	var dk := 0   # the first drink on the rail: far down the counter from the bar's hint sign
+	if at(0.3):
+		_hn = {"i": 0, "t": 0.0, "spots": [
+			["hilo", T.hilo.stand_pos()],
+			["keno", T.keno.stand_pos()],
+			["bar", bar.drink_spot(dk) + Vector3(0, 1.0, 0)],
+			["", (T.hilo.stand_pos() + T.keno.stand_pos()) * 0.5 + Vector3(4.5, 0, 0)],   # mid Rec Room
+			["", L.at(Vector3(-8.0, 1.0, -3.0))]]}
+		m["spots"] = []
+		return
+	if t < 0.4:
+		return
+	_hn.t = float(_hn.t) + 1.0 / 60.0
+	var sp: Array = _hn.spots
+	var i := int(_hn.i)
+	if i < sp.size():
+		if float(_hn.t) < 0.02:
+			mode.respawn(me, sp[i][1])
+		elif float(_hn.t) > 0.5:
+			var want: String = sp[i][0]
+			var got: String = casino.hint_shown
+			var others := 0
+			for tid in T:
+				if str(tid) != got and _hint_alpha(str(tid)) > 0.0:
+					others += 1
+			m.spots.append([want, got, snappedf(_hint_alpha(got) if got != "" else 0.0, 0.01), others])
+			_hn.i = i + 1
+			_hn.t = 0.0
+		return
+	# the grab chip at Earl's: a mug on the counter in front of you, then aim at its drink button / at the mug
+	var k := i - sp.size()
+	var spot: Vector3 = bar.drink_spot(dk)
+	var key := ""
+	var kd := 1e9
+	for b in casino.btn.all:
+		if str(casino.btn.all[b].tid) == "bar":
+			var d: float = casino.btn.pos_of(b).distance_to(spot + Vector3(1.0, 1.0, 0))
+			if d < kd:
+				kd = d
+				key = b
+	m["drink_key"] = key
+	if k == 0:
+		if float(_hn.t) < 0.02:
+			mode.respawn(me, spot + Vector3(0, 1.0, 0))
+			var mp := L.at(Vector3(L.BAR_X - 0.25, L.BAR_H + 0.12, 0))
+			_hn["mug"] = casino.spawn_prop(Vector3(mp.x, mp.y, spot.z), bar._mug_data(bar.DRINKS[0]))   # (right behind its button)
+		_aim(casino.btn.pos_of(key))
+		_face_aim(casino.btn.pos_of(key))
+		if float(_hn.t) > 0.8:
+			m["hover_button"] = casino.btn.hover
+			m["prompt_on_button"] = str(game.hud._prompt.text) if game.hud != null else "?"
+			m["cand_on_button"] = is_instance_valid(_hn.mug) and (me.net_flags >> 8) == int(_hn.mug.eid)
+			_hn.i = i + 1
+			_hn.t = 0.0
+	elif k == 1:
+		if is_instance_valid(_hn.mug):
+			_aim(_hn.mug.global_position)
+			_face_aim(_hn.mug.global_position)
+		if float(_hn.t) > 0.8:
+			m["hover_mug"] = casino.btn.hover
+			m["prompt_on_mug"] = str(game.hud._prompt.text) if game.hud != null else "?"
+			_hn.i = i + 1
+			_hn.t = 0.0
+	else:
+		var ok := true
+		for r in m.spots:
+			ok = ok and str(r[1]) == str(r[0]) and int(r[3]) == 0 and (r[0] == "" or float(r[2]) > 0.9)
+		m["spots_ok"] = ok
+		# (the mug is your grab pick in both: "cand_on_button" says the chip had something to hide)
+		var chip_ok: bool = str(m.hover_button) == key and m.cand_on_button and not str(m.prompt_on_button).to_lower().contains("grab") \
+			and str(m.prompt_on_mug).to_lower().contains("grab")
+		m["chip_ok"] = chip_ok
+		_report(ok and chip_ok)

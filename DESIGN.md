@@ -464,7 +464,8 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
   so a bought model can replace it without touching the logic.
 - Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
   `casino_spectacle`, `casino_load`, `casino_buttons` (hover picking, refusals, keypad, then every table played by
-  its buttons), `casino_pachinko`, `casino_pegdrop`, `casino_camera`, `casino_ui`, `casino_layout`, `casino_pay`.
+  its buttons), `casino_pachinko`, `casino_pegdrop`, `casino_camera`, `casino_ui`, `casino_layout`, `casino_pay`,
+  `casino_hints` (table hints only near the nearest table; no grab chip while aiming at a button).
   The Rec Room: `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (RTP over 200k
   simulated rounds, a full round by buttons that pays exactly, a bust, walking off mid-round, the camera;
   `casino/wing_lab.gd`); `casino_pay` and `casino_layout` cover them too. `--wing=TID` sets up a mid-round screenshot.

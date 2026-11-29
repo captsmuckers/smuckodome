@@ -22,6 +22,7 @@ var _vote := {}     # server: {"target", "name", "starter", "yes": {pid: true}, 
 var _send_t := 0.0
 var state := {}     # every peer: the vote as the server last sent it ({} = no vote)
 var lab = null      # scripts/kick_lab.gd (--lab=kick / votekick)
+var handled := 0    # server: vote-kick requests handled so far (labs wait on it instead of a fixed delay)
 
 
 var _lab_seen := ""
@@ -79,12 +80,37 @@ func remove(pid: int, msg: String, why: String) -> void:
 	if not _vote.is_empty() and int(_vote.target) == pid:
 		_end_vote()
 	if multiplayer.get_peers().has(pid):
+		# Tell them why, then drop them once they've read it: a client still loading the level gets the
+		# reason and the disconnect in one poll, and the disconnect wins ("Disconnected from the server.").
+		# _c_bye rides the same reliable channel after the reason; their answer (_s_bye) drops them.
 		Net.rpc_id(pid, "_c_rejected", msg)
-		get_tree().create_timer(0.3).timeout.connect(func():
-			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(pid):
-				multiplayer.multiplayer_peer.disconnect_peer(pid))
+		rpc_id(pid, "_c_bye")
+		_leaving[pid] = true
+		get_tree().create_timer(5.0).timeout.connect(_drop.bind(pid))   # (a client that never answers)
 	else:
 		Net._on_peer_disconnected(pid)   # not a real connection (lab dummies)
+
+
+var _leaving := {}   # server: removed peers we're about to disconnect
+
+
+func _drop(pid: int) -> void:
+	if not _leaving.has(pid):
+		return
+	_leaving.erase(pid)
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(pid):
+		multiplayer.multiplayer_peer.disconnect_peer(pid)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_bye() -> void:
+	_s_bye.rpc_id(1)   # (Net._c_rejected ran before this: we have the reason)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_bye() -> void:
+	if multiplayer.is_server():
+		_drop(multiplayer.get_remote_sender_id())
 
 
 func _announce(text: String) -> void:
@@ -154,6 +180,7 @@ func voters(target: int) -> Array:
 func votekick_by(pid: int, target: int) -> String:
 	if pid == 0:
 		pid = 1
+	handled += 1
 	if not multiplayer.is_server():
 		return "not the server"
 	var why := ""
@@ -187,6 +214,7 @@ func votekick_by(pid: int, target: int) -> String:
 func vote_by(pid: int, yes: bool) -> void:
 	if pid == 0:
 		pid = 1
+	handled += 1
 	if _vote.is_empty() or not voters(int(_vote.target)).has(pid):
 		return
 	_vote.yes.erase(pid)

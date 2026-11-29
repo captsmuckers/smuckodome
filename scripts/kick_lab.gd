@@ -139,8 +139,12 @@ func _kick() -> void:
 			_check("non_host_cant_kick", _pid("Bob") != 0 and _pid("Ann") != 0)
 			_check("cant_kick_self", not kick.kick_by(1, 1))
 			_check("host_kicks", kick.kick_by(1, _pids.Bob))
-			_later(1500)
+			_order()
+			_step += 1
 		2:
+			# Bob is dropped once his client has the reason (it may still be loading the lobby)
+			if (_pid("Bob") != 0 or multiplayer.get_peers().has(_pids.Bob) or _msg("Bob") == "") and Time.get_ticks_msec() - _since < 15000:
+				return
 			_check("bob_gone", _pid("Bob") == 0 and not multiplayer.get_peers().has(_pids.Bob))
 			_out["bob_msg"] = _msg("Bob")
 			_check("bob_told", _msg("Bob").contains("kicked by the host"))
@@ -168,21 +172,41 @@ func _kick() -> void:
 				_finish()
 
 
+## Wait (up to 15 s of wall clock) until the server handled `n` more vote-kick requests than at the
+## last order: a freshly joined client can still be building the lobby, so its RPC may take seconds.
+var _handled0 := 0
+var _since := 0
+func _order() -> void:
+	_handled0 = kick.handled
+	_since = Time.get_ticks_msec()
+
+
+func _arrived(n: int) -> bool:
+	return kick.handled - _handled0 >= n or Time.get_ticks_msec() - _since > 15000
+
+
 func _votekick() -> void:
 	match _step:
 		0:
 			if _joined(["Ann", "Bob", "Cat", "Robo"]):
 				Net.players[_pids.Robo]["bot"] = true   # stands in for a --bot client (they'd vote for games)
 				kick.vote_time = 30.0
+				_order()
 				_cmd("Ann", "votekick", _pids.Cat)
-				_later(800)
+				_step += 1
 		1:
+			if not _arrived(1):
+				return
+			_out["ann_request_ms"] = Time.get_ticks_msec() - _since
 			_check("vote_started", not kick._vote.is_empty() and int(kick._vote.target) == _pids.Cat)
 			_check("voters_humans_only", kick.voters(_pids.Cat).size() == 3)
+			_order()
 			_cmd("Cat", "vote", false)    # the target can't vote
 			_cmd("Robo", "vote", true)    # bots can't vote
-			_later(800)
+			_step += 1
 		2:
+			if not _arrived(2):
+				return
 			var c: Array = kick._counts() if not kick._vote.is_empty() else [-1, -1, -1]
 			_out["counts_after_cat_robo"] = c
 			_check("target_and_bot_ignored", c[0] == 1 and c[1] == 0)
@@ -191,17 +215,27 @@ func _votekick() -> void:
 			_later(1500)
 		3:
 			_check("fails_without_majority", kick._vote.is_empty() and _pid("Cat") != 0)
+			_order()
 			_cmd("Ann", "votekick", _pids.Cat)   # cooldown
-			_later(800)
+			_step += 1
 		4:
+			if not _arrived(1):
+				return
 			_check("cooldown", kick._vote.is_empty())
+			_order()
 			_cmd("Bob", "votekick", _pids.Cat)
-			_later(800)
+			_step += 1
 		5:
+			if not _arrived(1):
+				return
 			_check("second_vote_started", not kick._vote.is_empty())
 			_cmd("Ann", "vote", true)   # 2 of 3 others: passes
-			_later(1500)
+			_order()
+			_step += 1
 		6:
+			# Cat is dropped 0.3 s after being told; then the client writes why
+			if (_pid("Cat") != 0 or _msg("Cat") == "") and Time.get_ticks_msec() - _since < 15000:
+				return
 			_check("passes_with_majority", _pid("Cat") == 0)
 			_out["cat_msg"] = _msg("Cat")
 			_check("cat_told", _msg("Cat").contains("vote kicked"))

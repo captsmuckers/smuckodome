@@ -1078,6 +1078,7 @@ var _lab_pos := {}
 var _lab_dummy = null
 var _lab_carts: Array = []
 var _lab_me = null
+var _lab_lost := 0.0
 
 
 func _lab_setup() -> void:
@@ -1176,7 +1177,14 @@ func _lab_crumble() -> void:
 func _lab_abilities(dt: float) -> void:
 	var me = game.players_by_peer.get(1)
 	if me == null or me.vehicle == null:
+		# Never wait forever: losing the cart (a crash ejects you) ends the lab with a failure.
+		_lab_lost += dt
+		if _lab_lost > 3.0 and _lab_phase > 0:
+			lab_m["lost_cart_in_phase"] = _lab_phase
+			lab_m["ok"] = false
+			lab_report()
 		return
+	_lab_lost = 0.0
 	var v = me.vehicle
 	var inp := {"m": Vector2.ZERO, "b": 0}
 	match _lab_phase:
@@ -1221,13 +1229,15 @@ func _lab_abilities(dt: float) -> void:
 				lab_m["pie_push"] = (_lab_carts[0].global_position - _lab_pos["c0"]).length()
 				game.despawn(_lab_carts[0].eid)
 				_lab_carts.clear()
-				v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-7.0, 0.7, 3.7))
+				# (start far west: a rocketing cart covers ~20 m and must stop short of the hard wall at x = 15,
+				# or the crash ejects you and there's no cart left to test the oil with)
+				v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-12.0, 0.7, 3.7))
 				v.linear_velocity = Vector3.ZERO
 				_lab_phase = 5
 				_dl_t = 0.0
 		5:
-			# drive east along the lane, rocket after a moment
-			inp = {"m": Vector2(1, 0), "b": 0}
+			# drive east along the lane, rocket after a moment; let go of the gas once it's measured
+			inp = {"m": Vector2(1, 0) if _dl_t < 1.4 else Vector2.ZERO, "b": 0}
 			if _dl_t < 0.8:
 				lab_m["drive_speed"] = maxf(lab_m.get("drive_speed", 0.0), v.linear_velocity.length())
 			if _dl_t > 0.8 and not lab_m.has("_rocketed"):
@@ -1266,6 +1276,9 @@ func _lab_abilities(dt: float) -> void:
 				if _lab_carts.size() > 0 and is_instance_valid(_lab_carts[0]):
 					lab_m["grip_restored"] = _lab_carts[0].grip
 				lab_m["used"] = used
+				lab_m["ok"] = used.size() == 4 and float(lab_m.get("shock_push", 0.0)) > 1.5 and float(lab_m.get("pie_push", 0.0)) > 0.5 \
+					and float(lab_m.get("rocket_speed", 0.0)) > float(lab_m.get("drive_speed", 0.0)) * 1.4 and lab_m.get("mass_restored", false) \
+					and lab_m.get("oiled", false) and is_equal_approx(float(lab_m.get("grip_restored", 0.0)), 5.0)   # (the cart preset grip)
 				lab_report()
 				return
 	game.inputs[1] = inp
