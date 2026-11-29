@@ -17,6 +17,11 @@ extends RefCounted
 ##   hedges            [[centre, size], ...] cuttable hedges (props: the robo-mower eats them)
 ##   pool / tramps / sprinklers / mower_lanes   features the problems use (empty = that problem is skipped)
 ##   crate_box         Rect2 (x, z) where supply drops land; dog_start: where Biscuit comes out
+##   size              "small" | "medium" | "large": the rotation (maps.gd) fits it to the head count;
+##                     round_time and max_team (spawn slots per team) go with it
+##   nav               bot waypoints (Vector3 on a walkable floor); pb_bots.gd links the ones that see each
+##                     other and walks the graph when something solid is in the way (houses, upper floors)
+## Bases sit at -x (RED) and +x (BLUE); decks at -z / +z (see deck_point). Every map is mirrored on x = 0.
 
 const Build = preload("res://scripts/build.gd")
 
@@ -46,6 +51,12 @@ var dog_start := Vector3(0, 0.6, -6.5)
 var kill_y := -8.0
 var cam_shot := "0,22,30,0,0,0"    # tools/level_shots.sh overview camera
 var ground: StaticBody3D = null
+var size := "medium"
+var round_time := 90.0
+var max_team := 6
+var nav: Array = []
+var nav_links: Array = []           # filled by pb_bots.gd
+var blurb := ""                    # one line for the round-1 card
 
 
 func build(_m) -> void:
@@ -58,7 +69,7 @@ func props(_m) -> void:
 
 func spawn_point(t: int, k: int) -> Vector3:
 	var b: Vector3 = bases[t]
-	k = k % 6
+	k = k % maxi(6, max_team)
 	return b + Vector3((-1.0 if t == 0 else 1.0) * (k / 3) * 1.2, 1.3, (k % 3 - 1) * 1.8 + randf_range(-0.2, 0.2))
 
 
@@ -74,3 +85,18 @@ func supports(problem: String) -> bool:
 		"mower":
 			return not mower_lanes.is_empty()
 	return true
+
+
+## Cover spots on the two long sides of a box obstacle (centre on the ground, size): bots hide there.
+func add_cover(c: Vector3, sz: Vector3, gap := 0.7) -> void:
+	if sz.x > sz.z:
+		for s in [-1.0, 1.0]:
+			cover.append([c + Vector3(0, 0, s * (sz.z * 0.5 + gap)), c])
+	else:
+		for s in [-1.0, 1.0]:
+			cover.append([c + Vector3(s * (sz.x * 0.5 + gap), 0, 0), c])
+
+
+## The same thing on both halves: p and p mirrored on x = 0.
+static func both(p: Vector3) -> Array:
+	return [p, Vector3(-p.x, p.y, p.z)]

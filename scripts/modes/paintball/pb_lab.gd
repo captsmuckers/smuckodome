@@ -18,7 +18,12 @@ const MATCH := ["paintball", "paintball_1v1", "paintball_3v3", "paintball_bots",
 
 ## Mechanic labs run without problems (no sprinklers knocking the host over) and without a round end.
 static func quiet() -> bool:
-	return Net.lab.begins_with("paintball") and not Net.lab in MATCH
+	return Net.lab.begins_with("paintball") and not _is_match()
+
+
+## paintball_map_<id> (4v4) / paintball_map_<id>_6v6: a whole match on that map.
+static func _is_match() -> bool:
+	return Net.lab in MATCH or Net.lab.begins_with("paintball_map_")
 
 
 static func tick(m, dt: float) -> void:
@@ -27,13 +32,15 @@ static func tick(m, dt: float) -> void:
 		return
 	if not Net.lab.begins_with("paintball"):
 		return
-	if Net.lab in MATCH:
+	if _is_match():
 		_match(m, dt)
 	else:
 		_mechanic(m, dt)
 
 
 static func _per_team() -> int:
+	if Net.lab.begins_with("paintball_map_"):
+		return 6 if Net.lab.ends_with("_6v6") else 4
 	match Net.lab:
 		"paintball", "paintball_net":
 			return 6
@@ -106,12 +113,13 @@ static func _match(m, dt: float) -> void:
 				inp.b = 2 | 4
 				m._ps(1).hp = 100.0   # (nobody shoots the dog catcher in this lab)
 		m.game.inputs[pid] = inp
+		_track_stuck(m, L, p, inp)
 	L["shots"] = m.shots_fired
 	L["hits"] = m.hits_landed
 	L["outs"] = m.outs_by.values().reduce(func(x, y): return x + y, 0)
 	L["points"] = m.points
 	L["t"] = snappedf(m._clock, 0.1)
-	if m._winner >= 0 or m._clock > 170.0:
+	if m._winner >= 0 or m._clock > maxf(170.0, (m.round_time() + 5.0) * 5.0 + 10.0):
 		L["winner"] = m._winner
 		L["reloads"] = m.reloads
 		L["heads"] = m.heads.values().reduce(func(x, y): return x + y, 0)
@@ -140,10 +148,37 @@ static func _match(m, dt: float) -> void:
 				ok = ok and m.reloads >= 3 and int(L["cover_moves"]) >= 1 and float(L["_ads_t"]) > 2.0
 			"paintball_net":
 				ok = float(L["bps_per_client"]) < 4000.0 and m.hits_landed > 0
+		if Net.lab.begins_with("paintball_map_"):
+			# A whole match on this map: it ends normally, the bots get to cover, nobody stays stuck.
+			L["map"] = m.map_id
+			L["cover_reached"] = int(L.get("_cover_reached", 0))
+			L["unsticks"] = int(L.get("_unsticks", 0))
+			L["max_stuck_s"] = snappedf(float(L.get("_max_stuck", 0.0)), 0.1)
+			L["nav"] = m.map.nav.size()
+			ok = m._winner >= 0 and m._clock <= (m.round_time() + 5.0) * 5.0 + 10.0 and m.hits_landed > 0 and m.outs_by.size() > 0 \
+				and (L.get("rounds", []) as Array).size() >= 2 and int(L["cover_reached"]) >= 2 and float(L["max_stuck_s"]) < 8.0
 		L["ok"] = ok
-		for k in ["_dummies"]:
+		for k in ["_dummies", "_trk", "_cover_reached", "_unsticks", "_max_stuck", "_cover_moves"]:
 			L.erase(k)
 		m.lab_report()
+
+
+## Stuck: a living bot that wants to move but stays within 1.5 m of the same spot. Keeps the longest.
+static func _track_stuck(m, L: Dictionary, p, inp: Dictionary) -> void:
+	if not L.has("_trk"):
+		L["_trk"] = {}
+	var trk: Dictionary = L["_trk"]
+	var pos: Vector3 = p.global_position
+	var e: Array = trk.get(p.peer_id, [pos, m._clock])
+	var wants: bool = (inp.m as Vector2).length() > 0.5 and not m.out.get(p.peer_id, false) and m._pause <= 0.0
+	if not wants or pos.distance_to(e[0]) > 1.5:
+		e = [pos, m._clock]
+	else:
+		var st: float = m._clock - float(e[1])
+		if st > float(L.get("_max_stuck", 0.0)):
+			L["_max_stuck"] = st
+			L["stuck_at"] = "%.0f,%.1f,%.0f" % [pos.x, pos.y, pos.z]
+	trk[p.peer_id] = e
 
 
 # ------------------------------------------------------------------ mechanic labs (host + scripted dummies)

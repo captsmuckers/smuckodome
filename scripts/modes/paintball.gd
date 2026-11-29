@@ -200,7 +200,7 @@ func _deck_point(side: float) -> Vector3:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server says which map (_c_map)
-	var id := Maps.pick(last_map)
+	var id := Maps.pick(Net.players.size())
 	last_map = id
 	_set_map(id)
 	for pid in Net.audience():
@@ -310,7 +310,7 @@ func _start_round() -> void:
 		_hist.erase(p.peer_id)
 	contested = n[0] > 0 and n[1] > 0
 	_board_dirty = true
-	game.announce("ROUND %d" % round_n, true)
+	game.announce(("%s\nROUND 1" % map.name) if round_n == 1 else "ROUND %d" % round_n, true)
 
 
 func _end_round(t: int, why: String) -> void:
@@ -340,8 +340,12 @@ func alive_of(t: int) -> int:
 	return n
 
 
+## The map's round length (bigger maps run longer); labs: short rounds, a bit longer on bigger maps.
 func round_time() -> float:
-	return ROUND_TIME if not Net.lab.begins_with("paintball") else 35.0
+	var rt: float = map.round_time if map != null else ROUND_TIME
+	if Net.lab.begins_with("paintball_map_"):
+		return rt * 0.5
+	return rt if not Net.lab.begins_with("paintball") else 35.0
 
 
 func server_tick(dt: float) -> void:
