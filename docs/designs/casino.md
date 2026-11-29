@@ -361,8 +361,11 @@ and up) get a single casino-wide line, at most one every 10 s.
 - A 12 m counter along the east wall (with the Snail Derby track inlaid), 8 stools that are seats like the blackjack chairs, a
   back shelf of glowing bottles (generic toy bottles: **no real brands, no real drink names**), a neon "EARL'S" sign and
   a tip jar.
-- {use} at the counter opens a tiny drink picker (the vote-menu style: {choose} to move, {jump} to buy, {slap} to close). Or just
-  shout. Earl slides the drink down the bar: the mug is a **real prop that slides along the slippery counter** and stops
+- **The drink rail (as built, 2026-11-29, machine buttons; the order spots painted on the floor are gone):** a slanted ledge
+  along the counter front with a button per drink (its name over it, its price on the cap; WATER is FREE, COFFEE 5), the BELL
+  at the south end (a round of SUDS for everyone at the counter, 10 a head) and three LEDs showing your own buzz level and
+  your **tab** (chips spent at the bar), or CUT OFF 45. Refusals and "POURING SUDS" flash on them; while Earl has cut you
+  off the boozy buttons aren't lit. Or just shout (the drink whose button is nearest you). Earl slides the drink down the bar: the mug is a **real prop that slides along the slippery counter** and stops
   near you, or sometimes, if Earl is "having a day", flies off the end.
 - **Drinking:** pick the mug up ({grab}), then {use} = a sip (3 sips a mug, each adds a third of the drink's effect, with a
   hand-to-mouth animation and a gulp sound). Empty mugs can be thrown like any prop.
@@ -556,7 +559,7 @@ the floor... we should be interacting with the machines themselves."
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
   - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko, the Peg Drop: none (machine buttons, above)
-  - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
+  - Bar: none at the rail (machine buttons); holding a drink, {use} sips (the mug's own label says FULL / 2 SIPS LEFT...)
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
   High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's

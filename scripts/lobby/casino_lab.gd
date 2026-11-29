@@ -505,11 +505,11 @@ func _drunk() -> void:
 		var w: Dictionary = casino.wallet(1)
 		w.chips = 5000
 		w.earned = 10
-		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
+		mode.respawn(me, bar.drink_spot(0) + Vector3(0, 1.0, 0))
 		me.facing = Vector3(1, 0, 0)
 		_y = game.spawn("player", L.at(Vector3(L.PATRON_X - 2.0, 1.0, 2.0)), {"peer": 902, "name": "Dummy", "color": Color.GRAY})
-	elif t > 0.6 and t < 0.65:
-		press(8)   # order a SUDS at its spot
+	elif at(0.6):
+		m["order_press"] = bp("bar", "d0")   # order a SUDS: its button on the drink rail
 	elif at(0.7):
 		m["chips_after_order"] = casino.chips_of(1)
 	elif at(3.0):
@@ -1339,8 +1339,8 @@ func _casino_ui() -> void:
 			["", T.pegdrop.stand_spot() + Vector3(0, 1.0, 0)],
 			["", T.blackjack.seat_pos(3) + Vector3(0, 1.0, 0)],
 			["", T.cashier.spot() + Vector3(0, 1.0, 0)],
-			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.order_z(pac)))],
-			["bar", L.at(Vector3(L.PATRON_X, 1.0, L.BELL_Z))],
+			["", bar.drink_spot(pac) + Vector3(0, 1.0, 0)],
+			["", bar.bell_spot() + Vector3(0, 1.0, 0)],
 			["cage", T.cage.spot(0) + Vector3(0, 1.0, 0)],
 			["stage", L.at(L.STAGE + Vector3(0, 1.4, 0))],
 			["", L.at(Vector3(-8.0, 1.0, -3.0))]]}
@@ -1401,13 +1401,13 @@ func _casino_pacifico() -> void:
 		m["strength_ok"] = float(d.buzz) > float(suds.buzz) and float(d.buzz) < top and float(d.buzz) >= top * 0.5
 		var parts: Array = bar._mug_data(d).parts
 		m["yellow_label"] = parts.any(func(pp): return (pp.color as Color).r > 0.9 and (pp.color as Color).g > 0.7 and (pp.color as Color).b < 0.2)
-		m["spot"] = bar.spot_at(L.at(Vector3(L.PATRON_X, 1.0, L.order_z(i))))
+		m["spot"] = i if casino.btn.all.has("bar|d%d" % i) else -1   # (its own button on the drink rail)
 		m["scratch_index"] = str(bar.DRINKS[bar.SCRATCH].id) == "scratch"
-		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(i))))
+		mode.respawn(me, bar.drink_spot(i) + Vector3(0, 1.0, 0))
 		me.facing = Vector3(1, 0, 0)
-	elif t > 0.6 and t < 0.65:
-		m["prompt"] = bar.prompt(me)
-		press(8)   # order at its spot
+	elif at(0.6):
+		m["prompt"] = str(casino.btn.all.get("bar|d%d" % i, {}).get("label", ""))
+		m["order_press"] = bp("bar", "d%d" % i)   # order with its button
 	elif at(0.8):
 		m["chips_after"] = casino.chips_of(1)
 	elif at(3.5):
@@ -1447,8 +1447,9 @@ func _zones_at(pos: Vector3) -> Array:
 	if T.spin.at_stand(pos): out.append("spin")
 	if T.roulette.at_console(pos) >= 0: out.append("roulette")
 	if T.craps.at_console(pos) >= 0: out.append("craps")
-	var sp: int = T.bar.spot_at(pos)
-	if sp >= 0: out.append("bar_bell" if sp == T.bar.BELL else "bar_drink")
+	var d := pos - L.C
+	if absf(d.x - L.PATRON_X) < 0.5 and d.z > T.bar.rail_z(0) - 0.4 and d.z < T.bar.rail_z(T.bar.RAIL.size() - 1) + 0.4 and d.y < 2.0:
+		out.append("bar_bell" if absf(pos.z - T.bar.bell_spot().z) < 0.39 else "bar_drink")
 	if T.derby.at_console(pos): out.append("derby")
 	if T.pegdrop.on_pad(pos): out.append("pegdrop")
 	if T.blackjack.seat_near(pos) >= 0: out.append("blackjack")
@@ -2095,7 +2096,7 @@ func _casino_buttons() -> void:
 				_report(false)
 
 
-const WB_STAGES := ["rou", "craps", "derby", "pach", "peg"]
+const WB_STAGES := ["rou", "craps", "derby", "pach", "peg", "bar"]
 
 
 ## The vantage a table gives my camera now (its focus_xf), and the button a crosshair ray from there to
@@ -2108,6 +2109,45 @@ func _vantage_pick(tb, key: String) -> String:
 	return _pick(o, casino.btn.pos_of(key) - o, me.global_position)
 
 
+## Earl's: SUDS from its rail button (10 on the tab), the BELL (a round: 10 a head), then cut off: a boozy
+## drink is refused (no chips taken), water still pours.
+func _wb_bar(tt: float) -> bool:
+	var B = casino.bar
+	var r: Dictionary = m.wb.get("bar", {})
+	m.wb["bar"] = r
+	if tt < 0.02:
+		casino.wallet(1).chips = 100
+		B.tab.erase(1)
+		B._queue.clear()
+		B.cut.erase(1)
+		mode.respawn(me, B.drink_spot(0) + Vector3(0, 1.0, 0))
+		_y.global_position = L.at(Vector3(-4.0, 1.0, 4.4))
+	elif tt > 0.3 and not r.has("presses"):
+		var p: Array = []
+		p.append(bp("bar", "d0"))
+		r["hover_d1"] = _vantage_pick(B, "bar|d1")
+		r["queued"] = B._queue.size()
+		B._queue.clear()
+		me.global_position = B.bell_spot() + Vector3(0, 1.0, 0)   # (the bell is at the far end of the rail)
+		p.append(bp("bar", "bell"))
+		r["round"] = B._queue.size()
+		B._queue.clear()
+		r["presses"] = p
+		r["chips"] = casino.chips_of(1)
+		r["tab"] = int(B.tab.get(1, 0))
+		B.cut[1] = 30.0
+		r["cut_order"] = B.order(1, 1)
+		r["cut_press"] = bp("bar", "d1")
+		r["chips_cut"] = casino.chips_of(1)
+		r["water"] = B.order(1, 7)
+		B._queue.clear()
+		B.cut.erase(1)
+		r["ok"] = r.presses == ["", ""] and r.hover_d1 == "bar|d1" and r.queued == 1 and r.round == 1 and r.chips == 80 and r.tab == 20 \
+			and r.cut_order == "cut" and r.chips_cut == 80 and r.water == ""
+		return true
+	return false
+
+
 ## The Peg Drop: keypad 2 5, DROP AT 5 (far right), DROP: a ball goes in over the right of the board, 25 rides;
 ## the camera follows it; a forced 10x pays 250.
 func _wb_peg(tt: float) -> bool:
@@ -2117,7 +2157,8 @@ func _wb_peg(tt: float) -> bool:
 	if tt < 0.02:
 		casino.wallet(1).chips = 1000
 		mode.respawn(me, P.stand_spot() + Vector3(0, 1.0, 0))
-	elif tt > 0.3 and not r.has("presses"):
+	elif tt > 0.3 and not r.has("presses") and casino.tables.pachinko.flying.is_empty():   # (the pachinko stage's last balls land first)
+		casino.wallet(1).chips = 1000
 		var p: Array = []
 		for b in ["kC", "k2", "k5", "at4"]:
 			p.append(bp("pegdrop", b))
@@ -2367,9 +2408,11 @@ func _casino_load() -> void:
 					casino.btn._rate.erase(pid)
 					casino.btn.press(pid, "roulette", "c2." + ["red", "black", "odd", "n%d" % randi_range(0, 18)][randi() % 4])
 			11:           # the bar: drinks
-				if b.global_position.distance_to(L.at(Vector3(L.PATRON_X, 0, L.order_z(0)))) > 2.0:
-					mode.respawn(b, L.at(Vector3(L.PATRON_X, 1.0, L.order_z(0))))
-				bt = 8 if phase < 0.05 else 0
+				if b.global_position.distance_to(casino.bar.drink_spot(0)) > 2.0:
+					mode.respawn(b, casino.bar.drink_spot(0) + Vector3(0, 1.0, 0))
+				if phase < 0.02:
+					casino.btn._rate.erase(pid)
+					casino.btn.press(pid, "bar", "d0")
 		game.inputs[pid] = {"m": Vector2.ZERO, "b": bt}
 	var ce := 0
 	for e in game.entities.values():
