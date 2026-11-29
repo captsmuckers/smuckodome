@@ -14,21 +14,21 @@ const PETE := 8   # index used for Pete the Possum's look
 ## weight: knockback taken is divided by this (and the body mass is 60 kg x weight).
 ## speed: top walking speed (m/s). cd: attack cooldown (s). jump: what {jump} does.
 const STATS := {
-	"bee": {"name": "BEE", "weight": 0.5, "speed": 7.0, "cd": 1.3, "top": 0.34,
+	"bee": {"name": "BEE", "weight": 0.6, "speed": 7.5, "cd": 1.3, "top": 0.34,
 		"line": "{slap} STING DASH (5 m dash, hard shove)   hold {jump} in the air to HOVER back to the ring"},
-	"skunk": {"name": "SKUNK", "weight": 1.0, "speed": 6.0, "cd": 2.6, "top": 0.25,
+	"skunk": {"name": "SKUNK", "weight": 1.15, "speed": 6.5, "cd": 2.0, "top": 0.25,
 		"line": "{slap} STINK CLOUD (enemies inside get DIZZY: mirrored controls)   {jump} hop"},
-	"chicken": {"name": "CHICKEN", "weight": 0.75, "speed": 6.5, "cd": 0.9, "top": 0.5,
+	"chicken": {"name": "CHICKEN", "weight": 0.75, "speed": 6.2, "cd": 1.1, "top": 0.5,
 		"line": "{slap} PECK FLURRY (4 pecks, the last one shoves)   {jump} up to 3 times in the air"},
-	"goat": {"name": "GOAT", "weight": 1.6, "speed": 5.0, "cd": 2.2, "top": 0.55,
+	"goat": {"name": "GOAT", "weight": 1.6, "speed": 5.2, "cd": 2.0, "top": 0.55,
 		"line": "hold {slap} to wind up, let go to CHARGE (the ring-out king)   {jump} hop"},
-	"snail": {"name": "SNAIL", "weight": 2.5, "speed": 3.6, "cd": 2.0, "top": 0.5,
+	"snail": {"name": "SNAIL", "weight": 1.4, "speed": 3.6, "cd": 2.0, "top": 0.5,
 		"line": "hold {slap} to hide in your SHELL: nothing can shove you, chargers bounce off   (no jumping)"},
-	"spider": {"name": "SPIDER", "weight": 0.9, "speed": 6.0, "cd": 2.0, "top": 0.25,
+	"spider": {"name": "SPIDER", "weight": 0.9, "speed": 6.0, "cd": 3.0, "top": 0.25,
 		"line": "{slap} WEB SHOT: roots them, then yanks them to you   hold {jump} off the edge to CLING"},
 	"pig": {"name": "PIG", "weight": 1.8, "speed": 5.0, "cd": 2.5, "top": 0.45,
 		"line": "{jump} then {slap} in the air: BELLY FLOP shockwave   {slap} on the ground: shove"},
-	"beetle": {"name": "DUNG BEETLE", "weight": 1.3, "speed": 5.0, "cd": 1.6, "top": 0.35,
+	"beetle": {"name": "DUNG BEETLE", "weight": 1.5, "speed": 5.0, "cd": 1.6, "top": 0.35,
 		"line": "{slap} KICK your dung ball (it rolls back to you and flattens everyone)   {jump} hop"},
 }
 const PETE_STATS := {"name": "PETE THE POSSUM", "weight": 1.4, "speed": 3.8, "cd": 2.0, "top": 0.3}
