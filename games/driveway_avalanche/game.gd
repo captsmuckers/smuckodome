@@ -895,20 +895,20 @@ func prompt_for(p) -> String:
 		if h.is_empty():
 			return ""
 		var kind: String = MENU[int(h[0])]
-		var ready: String = "" if float(h[1]) <= 0.0 else " (%.1f)" % float(h[1])
+		var ready: String = "" if float(h[1]) <= 0.0 else " %.1f s" % float(h[1])
 		var fr: String = "READY" if float(h[2]) <= 0.0 else "%d s" % ceili(float(h[2]))
-		return "=TOP | {slap} ROLL %s%s    {use} next junk    {grab} FRIDGE %s    Up close: {slap} SHOVE" % [JUNK[kind]["label"], ready, fr]
+		return "={slap} roll %s%s    {use} next    {grab} FRIDGE %s" % [JUNK[kind]["label"], ready, fr]
 	if its.is_empty():
 		return ""
 	if float(_cl.get("im", {}).get(pid, 0.0)) > 0.0 and p.global_position.z < Z_BOT:
-		return "Bowled over! Get up and go again (junk can't hit you for a moment)."
+		return "BOWLED OVER"
 	for ip in its:
 		var it = game.players_by_peer.get(ip)
 		if it != null and is_instance_valid(it) and _flat(it.global_position, p.global_position) < 4.0:
-			return "{slap} TAG %s!" % str(it.pname)
+			return "{slap} TAG %s" % str(it.pname)
 	if p.global_position.z > Z_BOT:
-		return "Climb the driveway and tag the IT at the top!"
-	return "Climb! Hide behind the car or the fence. {grab} catches a beach ball."
+		return ""
+	return ""
 
 
 func _process(_dt: float) -> void:
@@ -925,7 +925,7 @@ func _process(_dt: float) -> void:
 			game.rig.yaw = PI
 			game.rig.pitch = -24.0
 			if game.hud != null:
-				game.hud.announce("You're at the TOP. %s rolls junk where you look!" % game.hud.key_of("slap"), true)
+				game.hud.announce("YOU'RE IT", true)
 		else:
 			game.rig.yaw = 0.0
 			game.rig.pitch = cam_pitch

@@ -1324,8 +1324,8 @@ func prompt_for(player) -> String:
 		if int(st[0]) == 1 and int(st[3]) == me and int(st[5]) == St.TURN:
 			for i in int(st[1]):
 				if (int(st[2]) & (1 << i)) == 0 and _flat(lever_pos(k, i, int(st[1])), player.global_position) < REACH:
-					return "={use} flip this switch"
-			return "=Step up to a switch, then {use}"
+					return "={use} flip"
+			return "="   # the YOUR TURN banner + spotlight say it; the chip shows at a switch
 	return "=" if bool(_cs.get("play", false)) else ""
 
 

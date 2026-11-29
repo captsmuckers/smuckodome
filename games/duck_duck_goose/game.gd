@@ -45,7 +45,8 @@ const META := {
 		"how": [
 			"Picker: walk round the circle. {grab} a head = duck, {slap} a head = GOOSE!",
 			"Goosed? {jump} to get up, run the other way round, {use} to sit in your spot first. Losing as Picker = a strike.",
-			"Most strikes = the Goose on the grill. Throw sauce with {slap}. Goose: reach the pool! {use} honks.",
+			"Sitting during a race? {slap} sticks a leg out to trip a runner (once per race).",
+			"Most strikes = the Goose on the grill. {grab} sauce at the tables, throw it with {slap}; a Goose that escapes the grill gets thrown back on. Goose: reach the pool! {use} honks.",
 		],
 		"tip": "Only the slap is a goose. Your friend's mouth is a liar.",
 		"team": "Free-for-all",
@@ -2403,68 +2404,68 @@ func prompt_for(player) -> String:
 	var pid: int = player.peer_id
 	var st: String = _cl.get("st", "")
 	var pos: Vector3 = player.global_position
-	var mine := "   (strikes: %d, pies: %d)" % [int(_cl.get("k", {}).get(pid, 0)), int(_cl.get("pies", {}).get(pid, 0))]
+	var mine := "    %d strikes    %d pies" % [int(_cl.get("k", {}).get(pid, 0)), int(_cl.get("pies", {}).get(pid, 0))]
 	if st == "sit":
-		return "=Wait for the goose. Only a {slap} is a goose." + mine
+		return "=waiting" + mine
 	if st == "circle":
 		var b = _cl_bl_of(pid)
 		if b == null:
-			return "=Watching the picnic. You'll throw sauce at the roast."
+			return "=watching"
 		var bst: String = b.get("st", "")
 		if bst == "done":
-			return "=Waiting for the other blanket..." + mine
+			return "=waiting" + mine
 		if bst == "result":
 			return ""
 		if int(b.pk) == pid:
 			if bst == "pick":
 				var pt := float(b.get("pt", 10.0))
 				if b.get("stl", false):
-					return "=STALLED! Your next tap is a goose!"
+					return "=STALLED: next tap = GOOSE"
 				if pt <= PICK_MAX - PICK_WARN:
-					return "=Pick a goose! %d..." % ceili(pt)
+					return "={slap} GOOSE!    %d s" % ceili(pt)
 				if int(b.dk) < MIN_DUCKS:
-					return "={grab} a head: duck (%d first)" % MIN_DUCKS
-				return "={grab} duck   {slap} GOOSE!"
+					return "={grab} duck    %d first" % MIN_DUCKS
+				return "={grab} duck    {slap} GOOSE!"
 			return _runner_prompt(b, pid, pos)
 		if int(b.g) == pid and bst == "race":
 			if not b.get("up", false):
-				return "=GOOSE! {jump} GET UP!"
+				return "={jump} GET UP!"
 			return _runner_prompt(b, pid, pos)
 		# seated
 		if bst == "race":
 			if (b.get("used", []) as Array).has(pid):
-				return "=Leg used. Cheer (or boo)."
+				return "=leg used"
 			for r in [int(b.pk), int(b.g)]:
 				var rp = game.players_by_peer.get(r)
 				if rp != null and is_instance_valid(rp) and _flat(rp.global_position, pos) < 2.2:
 					return "={slap} stick a leg out"
-			return "=Race on! {slap} sticks a leg out when they pass you"
-		return "=Wait for the goose. Only a {slap} is a goose." + mine
+			return ""
+		return "=waiting" + mine
 	if st == "reveal":
-		return "=Get to the pool!" if (_cl.get("gz", []) as Array).has(pid) else "=Sauce time. Keep the Goose on the grill."
+		return "=RUN TO THE POOL" if (_cl.get("gz", []) as Array).has(pid) else "=SAUCE TIME"
 	if st == "roast":
 		if (_cl.get("gz", []) as Array).has(pid):
 			if (_cl.get("rst", []) as Array).has(pid):
-				return "=ROASTED. Golden brown."
+				return "=ROASTED"
 			if (_cl.get("esc", []) as Array).has(pid):
-				return "=You're loose! Splash!"
-			var honk := "{use} honk" if (_cl.get("hcd", []) as Array).has(pid) else "(honk recharging)"
-			return "=Get to the pool! %s  {slap} smack  {jump} in the air: flap" % honk
+				return "=LOOSE!"
+			var honk := "{use} honk" if (_cl.get("hcd", []) as Array).has(pid) else "honk recharging"
+			return "=%s    {slap} smack    {jump} flap" % honk
 		if int(player.net_flags) & 1:
 			var eid := int(player.net_flags) >> 8
 			var e = game.entities.get(eid)
 			if e != null and is_instance_valid(e) and e.has_meta("is_player"):
-				return "={slap} throw it back on the grill!"
-			return "={slap} throw it at the Goose"
+				return "={slap} throw on the GRILL"
+			return "={slap} throw"
 		var near_t := false
 		for t in TABLES:
 			if _flat(pos, t) < TABLE_R:
 				near_t = true
 		var pie := int(_cl.get("pies", {}).get(pid, 0))
-		var pie_txt := ("   {use} a pie (%d left)" % pie) if pie > 0 else ""
+		var pie_txt := ("    {use} pie %d" % pie) if pie > 0 else ""
 		if near_t:
-			return "={grab} sauce from the table (balloons on the right)" + pie_txt
-		return "=Get sauce from a table, or {grab} the Goose and throw it back on!" + pie_txt
+			return "={grab} sauce" + pie_txt
+		return ("=" + pie_txt.strip_edges()) if pie > 0 else ""
 	return ""
 
 
@@ -2476,16 +2477,16 @@ func _runner_prompt(b: Dictionary, pid: int, pos: Vector3) -> String:
 		return ""
 	var sp := _cl_seat_pt(b, gs)
 	if sitter != 0 and sitter != pid and _flat(pos, sp) < 2.5:
-		return "={grab} yank them off!"
+		return "={grab} yank off"
 	if sitter == pid:
-		return "=Hold on..."
+		return "=hold on..."
 	if prog >= UNLOCK and _flat(pos, sp) < SIT_R + 0.6:
 		return "={use} SIT!"
-	var way := "follow the arrows" if int(b.pk) == pid else "the OTHER way"
+	var way := "" if int(b.pk) == pid else "OTHER WAY    "
 	var p = game.players_by_peer.get(pid)
 	if p != null and _wrong_way(b, pid, p):
 		return "=WRONG WAY"
-	return "=RUN! (%s)  %d%%" % [way, int(prog * 100.0)]
+	return "=RUN!    %s%d%%" % [way, int(prog * 100.0)]
 
 
 var _cl_last_ang := {}

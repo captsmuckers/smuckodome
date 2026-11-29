@@ -41,7 +41,7 @@ const META := {
 		"how": [
 			"Your turn: move left/right picks FOLD / CHECK / RAISE / ALL IN, up/down sets the raise, {jump} confirms.",
 			"Waiting: hold {grab} to peek at a neighbour, hold {sprint} to swap a card up your sleeve. Don't let Grandma see.",
-			"{use} stand up. Slap a chair to spill their chips into the yard, carry chips to YOUR chair to keep them.",
+			"{use} stand up. Slap a chair to spill their chips into the yard, carry chips to YOUR chair to keep them (busted? that's how you get back in).",
 		],
 		"tip": "Grandma's reading light means she's watching. Cheat when it's pointed at your cousin.",
 		"team": "Free-for-all",
@@ -1728,12 +1728,12 @@ func prompt_for(p) -> String:
 			best = i
 	if best >= 0 and best == me:
 		if str(_cs.get("st", "")) == "bet" and int(_cs.get("act", -1)) == me:
-			return "=It's your turn! {use} Sit down"
-		return "={use} Sit back down"
+			return "=YOUR TURN    {use} sit down"
+		return "={use} sit down"
 	if best >= 0 and best < ss.size():
-		return "{slap} the chair: knock over %s's chips" % ss[best][0]
+		return "{slap} spill %s's chips" % ss[best][0]
 	if me >= 0 and me < ss.size() and int(ss[me][1]) <= 0:
-		return "Busted: carry spilled chips to your chair"
+		return "BUSTED"
 	return ""
 
 
@@ -1743,7 +1743,7 @@ func drive_prompt_for(p) -> String:
 	var me := _my_seat()
 	if me >= 0 and str(_cs.get("st", "")) == "bet" and int(_cs.get("act", -1)) == me:
 		return " "   # the betting panel shows its own key line
-	return "hold {grab}: peek (push toward a neighbour)    hold {sprint}: sleeve swap    {slap}: trash talk    {use}: stand up"
+	return "hold {grab} peek    hold {sprint} sleeve swap    {slap} trash talk    {use} stand up"
 
 
 # ================================================================== client: the table in 3D

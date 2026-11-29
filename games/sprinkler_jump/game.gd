@@ -458,8 +458,8 @@ func round_lines() -> Array:
 
 func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
-		return "Soaked! Dry off on the porch. You're back next round."
-	return "{jump} over the yellow arm  ·  {slap} shoves people into it"
+		return "OUT"
+	return ""   # the Tab card explains the arm; nothing to press until it comes
 
 
 func extra_results() -> Array:

@@ -1490,13 +1490,13 @@ func prompt_for(p) -> String:
 	if _cl.is_empty():
 		return ""
 	if not _menu.is_empty():
-		return "={choose}: choose    {use} / {jump}: OK    {slap}: close"
+		return "={choose} choose    {use} OK    {slap} close"
 	var li := _lane_of_pid(p.peer_id)
 	if li < 0:
-		return "You're watching. Next round you get a yard!"
+		return "watching"
 	var me: Array = _cl[li]
 	if not me[3]:
-		return "Your yard is overrun. Watch the others (or slap them)."
+		return "OVERRUN"
 	var here := lane_of_pos(p.global_position)
 	if here != li:
 		return ""
@@ -1506,22 +1506,20 @@ func prompt_for(p) -> String:
 		if lp.distance_to(Vector2(DRIVE_X, SEND_Z[k])) < PAD_R + 0.15:
 			var cd: Dictionary = CREEPS[k]
 			if _cel < int(cd.unlock):
-				return "%s unlocks at %d:%02d" % [cd.name, int(cd.unlock) / 60, int(cd.unlock) % 60]
+				return "unlocks at %d:%02d" % [int(cd.unlock) / 60, int(cd.unlock) % 60]
 			var who: String = _cl[tgt][1] if tgt >= 0 else "nobody"
-			return "{use} SEND %s%s to %s: $%d, +%d income forever (%s)   you have $%d" % ["5 " if cd.n > 1 else "", cd.name, who, cd.cost, cd.inc, cd.tip, me[4]]
+			return "{use} send %s $%d    +%d income    to %s" % [cd.name, cd.cost, cd.inc, who]
 	var c := cell_at(lp.x, lp.y)
 	if c >= 0:
 		var kinds: PackedByteArray = _vis_kinds[li]
 		if kinds[c] != 0:
 			var T: Dictionary = TOWERS[kinds[c]]
-			return "{use} upgrade / sell this %s (level %d)   $%d" % [T.name, _vis_lvls[li][c], me[4]]
+			return "{use} upgrade/sell %s lv%d" % [T.name, _vis_lvls[li][c]]
 		if c == ENTRY or c == EXIT:
-			return "The pests' gate path: keep it clear"
+			return ""
 		if _would_block(li, c):
-			return "Can't build here: it would BLOCK the path"
-		return "{use} build a gadget here   $%d" % me[4]
-	if lp.x > HALF_W:
-		return "SEND BOARD: stand on a pad and press {use} to send pests to %s" % (_cl[tgt][1] if tgt >= 0 else "nobody")
+			return "BLOCKS PATH"
+		return "{use} build"
 	return ""
 
 

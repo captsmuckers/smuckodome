@@ -109,6 +109,7 @@ var _tip_body: Label
 var _tip_why: Label
 var _prompt_box: Control
 var _prompt: Label
+var _prompt_row: HBoxContainer
 var _flash: Label
 var _flash_t := 0.0
 
@@ -447,6 +448,11 @@ func _build_console() -> void:
 	_root.add_child(pr)
 	var pp := _panel(pr, sb(Color(0.1, 0.08, 0.17, 0.9), GOLD, 2, 14, 14, 4, 3))
 	_prompt = _lbl(pp, 17, Color(1, 0.96, 0.78), true, 0)
+	_prompt.visible = false   # holds the text; _prompt_row draws it as key-cap chips (hud.fill_chips)
+	_prompt_row = HBoxContainer.new()
+	_prompt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_row.add_theme_constant_override("separation", 18)
+	pp.add_child(_prompt_row)
 	_prompt_box = pr
 
 
@@ -507,7 +513,9 @@ func _process(dt: float) -> void:
 		_set_on(vis, h)
 	if not vis:
 		return
-	_prompt.text = h._prompt.text
+	if _prompt.text != h._prompt.text:
+		_prompt.text = h._prompt.text
+		h.fill_chips(_prompt_row, h._prompt.text, 17)
 	_prompt_box.visible = h._prompt.text != ""
 	_focus_t -= dt
 	_armed_t -= dt

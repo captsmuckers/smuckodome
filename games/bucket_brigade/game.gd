@@ -759,7 +759,7 @@ func hud() -> Dictionary:
 
 
 func round_lines() -> Array:
-	return ["POOLS   RED %d L  -  %d L BLUE      (brim full at %d L)" % [roundi(pool[0]), roundi(pool[1]), roundi(cap)]]
+	return ["POOLS   RED %d L  -  %d L BLUE   / %d L" % [roundi(pool[0]), roundi(pool[1]), roundi(cap)]]
 
 
 func prompt_for(p) -> String:
@@ -771,17 +771,17 @@ func prompt_for(p) -> String:
 		var L := _bucket_level(held.eid)
 		var amt := "bucket %d/%d L" % [roundi(L), roundi(BUCKET_L)]
 		if _flat(p.global_position, pool_c(t)) < POOL_R + 1.6:
-			return "Hold it over your pool to pour   (%s)" % amt
+			return "pour    %s" % amt
 		if _flat(p.global_position, pool_c(1 - t)) < POOL_R + 1.6:
-			return "That's the %s pool! Yours is the %s one   (%s)" % [TEAM_NAMES[1 - t], TEAM_NAMES[t], amt]
+			return "WRONG POOL    %s" % amt
 		if L < BUCKET_L - 0.5 and _flat(p.global_position, Vector3.ZERO) < 2.2:
-			return "Hold it under a tap to fill   (%s)" % amt
+			return "fill at a tap    %s" % amt
 		if L < 1.0:
-			return "Empty! Fill it under a tap at the SPIGOT in the middle"
-		return "Carry it to the %s pool   {sprint} faster but spills   {slap} throw = SPLASH   (%s)" % [TEAM_NAMES[t], amt]
+			return "EMPTY"
+		return "{sprint} run (spills)    {slap} SPLASH    %s" % amt
 	if _flat(p.global_position, pool_c(1 - t)) < POOL_R + 1.1:
-		return "{slap} the %s pool to slosh their water out" % TEAM_NAMES[1 - t]
-	return "{grab} a bucket, fill it at the spigot, pour it in the %s pool. Grab theirs to steal it!" % TEAM_NAMES[t]
+		return "{slap} slosh"
+	return ""
 
 
 func extra_results() -> Array:

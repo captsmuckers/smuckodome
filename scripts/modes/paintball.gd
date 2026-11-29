@@ -1208,19 +1208,23 @@ func prompt_for(p) -> String:
 	if st.is_empty():
 		return ""
 	if st[4]:
-		return "You're OUT: {grab} a water balloon, {slap} to throw. Splash teammates = wash paint off, enemies = knock over"
+		return "OUT    {grab} balloon    {slap} throw"
 	var parts: Array = []
 	if not st[2]:
-		parts.append("BISCUIT HAS YOUR MARKER: chase him and {grab} him (or grab a dropped marker)")
+		parts.append("{grab} get your MARKER back")
 	elif int(p.net_flags) & 1:
-		parts.append("let go to shoot again")
+		parts.append("let go to shoot")
 	else:
 		var pk: String = st[3]
-		var pw := "  RAPID FIRE!" if pk == "rapid" else ("  MEGA BALLS!" if pk == "mega" else "")
-		var spr: String = ("[%s]" % game.hud.key_of("sprint")) if game.hud != null else "Sprint"
-		parts.append("Hold {slap} FIRE   {use} Dive   %s Sprint   Paint %d/%d   Hits %d/%d%s" % [spr, st[1], AMMO_MAX, st[0], HITS_OUT, pw])
 		if st[1] <= 0 and pk != "rapid":
-			parts[0] = "OUT OF PAINT: run back to your base bucket!   Hits %d/%d" % [st[0], HITS_OUT]
+			parts.append("NO PAINT: refill at base")
+		else:
+			parts.append("{slap} FIRE")
+			parts.append("{use} dive")
+			parts.append("PAINT %d/%d" % [st[1], AMMO_MAX])
+		if pk == "rapid" or pk == "mega":
+			parts.append("RAPID FIRE" if pk == "rapid" else "MEGA BALLS")
+	parts.append("HITS %d/%d" % [st[0], HITS_OUT])
 	return "    ".join(PackedStringArray(parts))
 
 

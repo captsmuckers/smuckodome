@@ -619,14 +619,14 @@ func _bump_tick(dt: float) -> void:
 func round_lines() -> Array:
 	if phase != "play":
 		return []
-	var c := "CALL: %s" % COLS[call_col][0] if call_col >= 0 else "Wait for the call..."
+	var c := "CALL: %s" % COLS[call_col][0] if call_col >= 0 else "CALL: ..."
 	return [c, "On deck: %d of %d" % [alive_ids().size(), players().size()]]
 
 
 func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
-		return "Splash! Drip dry on the lounge. You're back next round."
-	return "Get on the colour on the flags  ·  {slap} bumps people"
+		return "OUT"
+	return ""
 
 
 func extra_results() -> Array:

@@ -932,7 +932,7 @@ func round_lines() -> Array:
 	var out: Array = ["LAWN   RED %d%%   BLUE %d%%   grass %d%%" % [roundi(share(0) * 100.0), roundi(share(1) * 100.0),
 		roundi((1.0 - share(0) - share(1)) * 100.0)]]
 	if _sprink_state != "off":
-		out.append("SPRINKLER ON: the grass grows back!")
+		out.append("SPRINKLER ON")
 	if _dog_state != "off":
 		out.append("THE DOG IS LOOSE!")
 	return out
@@ -943,8 +943,8 @@ func drive_prompt_for(p) -> String:
 	if int(p.team) < 0 or int(p.team) > 1:
 		return ""
 	if _cl_stalled.has(p.peer_id):
-		return "STALLED!  Hang on..."
-	return "Mow it %s!   {drive}   [{jump}] Boost   [{slap}] RAM their mowers" % TEAM_NAMES[int(p.team)]
+		return "STALLED!"
+	return "{drive}    {jump} boost    {slap} ram"
 
 
 func extra_results() -> Array:

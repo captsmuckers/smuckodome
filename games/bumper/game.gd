@@ -1041,12 +1041,12 @@ func round_lines() -> Array:
 
 
 func drive_prompt_for(_p) -> String:
-	return "Move to roll    {jump} Hop    {slap} Dash    hold {grab} Brace"
+	return "{jump} hop    {slap} dash    {grab} brace"
 
 
 func prompt_for(p) -> String:
 	if p.eliminated:
-		return "Grab a pie from a table and {slap} it at a ball: a hit shoves it"
+		return ""
 	return ""
 
 

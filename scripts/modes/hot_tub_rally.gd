@@ -1201,19 +1201,18 @@ func _c_me(d: Dictionary) -> void:
 func drive_prompt_for(_p) -> String:
 	if _me.is_empty():
 		return ""
-	var tn: String = TEAM_NAMES[int(_me.t)]
 	if _me.st == "over" or _me.st == "after":
-		return "%s tub. Hold on, back to the top..." % tn if _me.st == "after" else "%s tub" % tn
+		return "back to the top" if _me.st == "after" else ""
 	if _me.job == "driver":
-		return "YOU DRIVE THE %s TUB:  {drive}   [{jump}] Boost   [{slap}] RAM the other tub" % tn
-	return "%s CREW:  [{grab}] PADDLE when the bar hits STROKE   [{slap}] Shove a crewmate out" % tn
+		return "{drive}    {jump} boost    {slap} ram"
+	return "{grab} paddle on STROKE    {slap} shove"
 
 
 func prompt_for(_p) -> String:
 	if _me.is_empty() or not (_me.st in ["count", "run"]):
 		return ""
 	if _me.job == "out":
-		return "=OVERBOARD! Climbing back into the %s tub in %.1f s..." % [TEAM_NAMES[int(_me.t)], float(_me.out)]
+		return "=OVERBOARD    %.1f s" % float(_me.out)
 	return ""
 
 

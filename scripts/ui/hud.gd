@@ -138,8 +138,129 @@ func _ready() -> void:
 
 
 func set_prompt(text: String) -> void:
-	if _prompt:
-		_prompt.text = text
+	if _prompt == null:
+		return
+	if _chips == null:
+		# The prompt Label keeps the text (mode HUDs mirror _prompt.text, and their modulate.a = 0
+		# still hides it) but draws nothing itself: a row of key-cap chips under it shows it instead.
+		_prompt.self_modulate = Color(1, 1, 1, 0)
+		var cc := CenterContainer.new()
+		cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		cc.offset_left = -640
+		cc.offset_right = 640
+		cc.offset_top = -40
+		cc.offset_bottom = 0
+		_prompt.add_child(cc)
+		_chips = PanelContainer.new()
+		_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_chips.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.72), 12, 0, 0), 12, 5))
+		cc.add_child(_chips)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 18)
+		_chips.add_child(row)
+	var on := text.strip_edges() != ""
+	if _prompt.text == text and _chips.visible == on:
+		return
+	_prompt.text = text
+	_chips.visible = on
+	fill_chips(_chips.get_child(0), text)
+
+
+var _chips: PanelContainer = null   # the bottom prompt, drawn as key caps + short verbs (set_prompt)
+
+
+## Draws a prompt line into `row` as chips: "[E] build GRILL $45    [RMB] battery" becomes a key cap
+## "E" + "build GRILL $45", then a key cap "RMB" + "battery". Parts split on 3+ spaces or " · ";
+## text without [..] is a plain status chip. Mode HUDs that mirror the prompt can call this too.
+func fill_chips(row: HBoxContainer, text: String, size := 18) -> void:
+	for c in row.get_children():
+		row.remove_child(c)
+		c.queue_free()
+	var re := RegEx.create_from_string("\\s{3,}|\\s+·\\s+")
+	var key := RegEx.create_from_string("\\[([^\\]]+)\\]")
+	var last := 0
+	var parts: Array = []
+	for m in re.search_all(text):
+		parts.append(text.substr(last, m.get_start() - last))
+		last = m.get_end()
+	parts.append(text.substr(last))
+	for p in parts:
+		var seg := str(p).strip_edges()
+		if seg == "":
+			continue
+		var chip := HBoxContainer.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_theme_constant_override("separation", 6)
+		row.add_child(chip)
+		var at := 0
+		for m in key.search_all(seg):
+			var before := seg.substr(at, m.get_start() - at).strip_edges()
+			if before != "":
+				chip.add_child(_chip_text(before, size))
+			chip.add_child(_key_cap(m.get_string(1), size))
+			at = m.get_end()
+		var rest := seg.substr(at).strip_edges()
+		if rest != "":
+			chip.add_child(_chip_text(rest, size))
+
+
+func _chip_text(t: String, size: int) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	return l
+
+
+func _key_cap(k: String, size: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UI._pad(UI.box(UI.CREAM, 6, 2, 3), 7, 1))
+	var l := Label.new()
+	l.text = k
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", size - 3)
+	l.add_theme_font_override("font", UI.bold())
+	l.add_theme_color_override("font_color", UI.INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = size
+	p.add_child(l)
+	return p
+
+
+## A key cap name for prompts: short mouse names ("LMB"), otherwise key_of().
+func cap_of(action: String) -> String:
+	var t := key_of(action)
+	return {"Left click": "LMB", "Right click": "RMB", "Middle click": "MMB", "Wheel up": "Wheel", "Wheel down": "Wheel"}.get(t, t)
+
+
+## Driving controls as prompt chips.
+func drive_chips() -> String:
+	if Controls.using_pad:
+		return "[%s/%s] gas/brake    [L-stick] steer" % [Controls.text_for("grab", true).get_slice(" /", 0), Controls.text_for("brake", true).get_slice(" /", 0)]
+	return "[%s/%s] gas/brake    [%s/%s] steer" % [cap_of("move_up"), cap_of("move_down"), cap_of("move_left"), cap_of("move_right")]
+
+
+## _fill() for the prompt line: {use} etc. become key caps "[E]" ("[{use}]" works too), {drive} the
+## driving chips. Everything else as _fill().
+func fill_prompt(text: String) -> String:
+	if not "{" in text:
+		return text
+	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores"]:
+		text = text.replace("[{%s}]" % a, "{%s}" % a).replace("{%s}" % a, "[%s]" % cap_of(a))
+	text = text.replace("[{talk}]", "{talk}").replace("{talk}", "[%s]" % cap_of("voice_ptt"))
+	text = text.replace("{drive}", drive_chips())
+	var ch := "[L-stick]" if Controls.using_pad else "[%s/%s]" % [cap_of("move_up"), cap_of("move_down")]
+	text = text.replace("[{choose}]", "{choose}").replace("{choose}", ch)
+	var mv := "[L-stick]" if Controls.using_pad else "[%s%s%s%s]" % [cap_of("move_up"), cap_of("move_left"), cap_of("move_down"), cap_of("move_right")]
+	for a in ["aim", "move"]:
+		text = text.replace("[{%s}]" % a, "{%s}" % a).replace("{%s}" % a, mv)
+	return _fill(text)
 
 
 var _hint_pad := false
@@ -488,7 +609,11 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 	return l
 
 
+var last_hud: Dictionary = {}   # the latest HUD dictionary (a mode's client prompt can read extra keys)
+
+
 func set_hud(h: Dictionary) -> void:
+	last_hud = h
 	_endvote_on = bool(h.get("endvote", false))
 	if h.has("votes"):
 		var ls: Array = h.get("lines", [])

@@ -611,21 +611,21 @@ func _c_me(d: Dictionary) -> void:
 func prompt(p) -> String:
 	var h = held_by(p)
 	var bal := int(_me.get("bal", 0))
-	var up := ("    {use} Let a balloon go (%d)" % bal) if bal > 0 else ""
+	var up := ("    {use} balloon (%d)" % bal) if bal > 0 else ""
 	match toy_of(h):
 		"paintgun":
 			var a := int(_me.get("ammo", PAINT_MAX))
 			if a <= 0:
-				return "=OUT OF PAINT: put it back on the toy rack    {grab} Put it down" + up
-			return "={slap} Fire paint (hold)  %d/%d    {grab} Put it down%s" % [a, PAINT_MAX, up]
+				return "=NO PAINT    {grab} put down" + up
+			return "={slap} fire    PAINT %d/%d    {grab} put down%s" % [a, PAINT_MAX, up]
 		"rpg":
 			if float(_me.get("rcd", 0.0)) > 0.0:
-				return "=Reloading the rocket...    {grab} Put it down" + up
-			return "={slap} Fire a foam rocket    {grab} Put it down" + up
+				return "=reloading    {grab} put down" + up
+			return "={slap} fire    {grab} put down" + up
 		"blower":
-			return "={slap} Blow (hold)    {grab} Put it down" + up
+			return "={slap} blow    {grab} put down" + up
 		"frisbee":
-			return "Hold {slap} and let go to fling it" + up
+			return "={slap} fling    {grab} let go: drop" + up
 	return up.strip_edges()
 
 

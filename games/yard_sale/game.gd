@@ -764,7 +764,7 @@ func round_lines() -> Array:
 		return []
 	var lines: Array = []
 	if rain_t > 0.0:
-		lines.append("RAIN! Anything left out goes soggy (%d s)" % ceili(rain_t))
+		lines.append("RAIN  %d s" % ceili(rain_t))
 	elif _rain_warn > 0.0:
 		lines.append("RAIN IN %d..." % ceili(_rain_warn))
 	if half_kind != "":
@@ -782,8 +782,8 @@ func prompt_for(player) -> String:
 	if int(player.net_flags) & 8:
 		return ""
 	if int(player.net_flags) & 1:
-		return "Drop it on YOUR blanket to bank it"
-	return "{grab} price tags  ·  snatch from hands  ·  raid unguarded blankets"
+		return "drop on YOUR blanket"
+	return ""   # the grab chip shows on a price tag
 
 
 ## Tied on rounds won (e.g. three different round winners): the most value banked over the match wins.

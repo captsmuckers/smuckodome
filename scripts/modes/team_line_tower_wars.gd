@@ -2337,7 +2337,7 @@ func prompt_for(p) -> String:
 	var t: int = p.team
 	var mine: Array = _cs.me.get(p.peer_id, [])
 	if mine.is_empty():
-		return "Helping out: {slap} pests in your team's yards"
+		return "{slap} pests"
 	var gold: int = mine[0]
 	var tm: Array = _cs.team[t]
 	var pos: Vector3 = p.global_position
@@ -2346,22 +2346,22 @@ func prompt_for(p) -> String:
 			var fund: Array = tm[4]
 			var give := mini(CHIP, gold)
 			if gold <= 0:
-				return "You're broke: wait for income"
+				return "broke"
 			match k:
 				0:
 					if tm[2] >= 3:
-						return "WATER PRESSURE is maxed (+45% tower damage)"
-					return "[{use}] chip in $%d to WATER PRESSURE %d   ($%d / $%d)" % [give, tm[2] + 1, fund[0], PRESSURE_COST[tm[2]]]
+						return "MAXED"
+					return "{use} chip in $%d    $%d/$%d" % [give, fund[0], PRESSURE_COST[tm[2]]]
 				1:
 					if tm[3] >= FLAMINGO_MAX:
-						return "No room for more flamingos"
-					return "[{use}] chip in $%d to MORE FLAMINGOS   ($%d / $%d)" % [give, fund[1], FLAMINGO_COST]
+						return "MAXED"
+					return "{use} chip in $%d    $%d/$%d" % [give, fund[1], FLAMINGO_COST]
 				2:
 					if int(_cs.party_unl) > 0:
-						return "BLOCK PARTY unlocks in %d s" % _cs.party_unl
-					return "[{use}] chip in $%d to a BLOCK PARTY   ($%d / $%d)" % [give, fund[2], PARTY_COST]
+						return "unlocks in %d s" % _cs.party_unl
+					return "{use} chip in $%d    $%d/$%d" % [give, fund[2], PARTY_COST]
 				3:
-					return "[{use}] HELP A NEIGHBOR: give $%d to your poorest teammate" % mini(GIFT, gold)
+					return "{use} give $%d" % mini(GIFT, gold)
 	var L := _lane_at(pos.x)
 	if L >= 0 and L / MAX_LANES == t and pos.z > GRID_BOT:
 		var target: int = (1 - t) * MAX_LANES + L % MAX_LANES
@@ -2370,11 +2370,11 @@ func prompt_for(p) -> String:
 			if _on(p, _pad_pos(L, k)):
 				var u: Dictionary = CREEPS[k]
 				if int(_cs.unl[k]) > 0:
-					return "%s unlock in %d s" % [u.name, _cs.unl[k]]
+					return "unlocks in %d s" % _cs.unl[k]
 				var tname: String = str(lanes[target][0]) if lanes.has(target) else "nobody"
 				if gold < u.cost:
-					return "Need $%d to send %s" % [u.cost, u.name]
-				return "[{use}] SEND %d %s into %s's yard   ($%d, +%d income)" % [u.n, u.name, tname, u.cost, u.inc]
+					return "need $%d" % u.cost
+				return "{use} send %d %s $%d    to %s" % [u.n, u.name, u.cost, tname]
 	var key := _front_key(pos, -p.global_basis.z)
 	var kit: Dictionary = TOWERS[mine[2]]
 	if key >= 0 and (key / N) / MAX_LANES == t:
@@ -2383,21 +2383,21 @@ func prompt_for(p) -> String:
 			var tk: Dictionary = TOWERS[tw[2]]
 			var lvl: int = tw[3]
 			var own: bool = int(tw[4]) == p.peer_id
-			var s := "%s lv%d" % [tk.name, lvl]
+			var parts: Array = []
 			if lvl < 3:
-				s += ("   [{use}] upgrade ($%d)" if gold >= tk.cost[lvl] else "   upgrade needs $%d") % tk.cost[lvl]
+				parts.append(("{use} upgrade $%d" if gold >= tk.cost[lvl] else "upgrade $%d") % tk.cost[lvl])
 			else:
-				s += " (max)"
+				parts.append("%s MAX" % tk.name)
 			if own:
-				s += "   hold [{use}] sell"
-			return s
+				parts.append("hold {use} sell")
+			return "    ".join(PackedStringArray(parts))
 		if not _cs.lanes.has(key / N):
 			return ""
 		if not _client_can_build(key):
-			return "Can't build here: it would close the path"
+			return "BLOCKS PATH"
 		if gold < kit.cost[0]:
-			return "Need $%d for a %s   ([{rotate}] next kit)" % [kit.cost[0], kit.name]
-		return "[{use}] BUILD %s here   ($%d)" % [kit.name, kit.cost[0]]
+			return "need $%d    {rotate} next kit" % kit.cost[0]
+		return "{use} build %s $%d" % [kit.name, kit.cost[0]]
 	return ""
 
 

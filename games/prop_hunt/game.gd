@@ -1131,37 +1131,36 @@ func prompt_for(p) -> String:
 	var hiding_now: bool = _cl.get("hide", false)
 	if _cl_hunter(pid):
 		if its.has(pid) and hiding_now:
-			return "=Counting... %d   (no peeking)" % hl
+			return "=counting %d" % hl
 		if p.net_flags & 1:
 			return ""   # holding a ball: the usual throw prompt
 		var cid: int = p.net_flags >> 8
 		var c = game.entities.get(cid) if cid > 0 else null
-		var lead := "You're found: help hunt! " if not its.has(pid) else ""
+		var lead := ""
 		if c != null and is_instance_valid(c):
 			var k := kind_of(c)
 			if c.has_meta("is_player"):
 				k = _cl_kind(c.peer_id)
 				if k < 0:
-					return "=%s{grab} Tag %s" % [lead, c.pname]
+					return "=%s{grab} tag %s" % [lead, c.pname]
 			if k >= 0:
-				return "=%s{grab} Check the %s (real furniture stuns you)" % [lead, str(KINDS[k]["label"]).to_lower()]
-			return "=%s{grab} Pick up the ball, {slap} throw it at a suspect" % lead
-		return "=%sFind the fakes. Listen for taunts. {grab} checks a suspect" % lead
+				return "=%s{grab} check %s" % [lead, str(KINDS[k]["label"]).to_upper()]
+			return "=%s{grab} ball" % lead
+		return "=" + lead
 	var k := _cl_kind(pid)
 	var tt: int = int((_cl.get("tt", {}) as Dictionary).get(pid, -1))
-	var taunt := ("   Taunt in %d" % tt) if tt >= 0 and not hiding_now else ""
+	var taunt := ("    taunt %d s" % tt) if tt >= 0 and not hiding_now else ""
 	var cand = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing)
 	var change := ""
 	if cand != null and kind_of(cand) != k:
-		change = "{use} Become the %s   " % str(KINDS[kind_of(cand)]["label"]).to_lower()
+		change = "{use} become %s    " % str(KINDS[kind_of(cand)]["label"]).to_upper()
 	if k < 0:
 		if change != "":
-			return "=" + change + ("(%d s to hide)" % hl if hiding_now else "")
-		return "=HIDE! Look at a chair, lamp, gnome... and press {use} to become it" + ("   %d s" % hl if hiding_now else "")
-	var label := str(KINDS[k]["label"]).to_upper()
+			return "=" + change + ("%d s" % hl if hiding_now else "")
+		return "=HIDE" + ("    %d s" % hl if hiding_now else "")
 	if (_cl.get("lk", []) as Array).has(pid):
-		return "=LOCKED: you're a %s. {grab} unlock   %s{slap} taunt%s" % [label, change, taunt]
-	return "=You're a %s. {grab} lock in place   %s{slap} taunt%s" % [label, change, taunt]
+		return "={grab} unlock    %s{slap} taunt%s" % [change, taunt]
+	return "={grab} lock    %s{slap} taunt%s" % [change, taunt]
 
 
 func _process(_dt: float) -> void:

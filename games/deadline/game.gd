@@ -22,6 +22,7 @@ const META := {
 			"{slap} fires your weapon. {grab} picks up office junk, and {slap} throws it.",
 			"Hits and kills earn $. Press {use} to buy doors, weapons, snacks and the Secret Santa box.",
 			"Hold {use} on a downed coworker to revive them. Use {grab} to drag them out of danger first.",
+			"Snacks (max 4): DONUT 5 hits, ESPRESSO +30% speed, ENERGY DRINK fast revive, BURRITO stink blast when you go down, SECOND MONITOR 2nd weapon ({rotate} swaps). Most machines need POWER: the breaker is in the IT Closet.",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the coworkers",
@@ -3033,13 +3034,13 @@ func prompt_for(p) -> String:
 	var st := int(me[3])
 	match st:
 		DOWN:
-			return "=OUT COLD %d s!  Crawl with {move}, {slap} fires your stapler. Yell for help!" % ceili(float(me[4]))
+			return "=OUT COLD %d s    {slap} stapler" % ceili(float(me[4]))
 		BENCH:
-			return "=Benched: {grab} a pie and {slap} throws it at coworkers. Back at the next round"
+			return "=BENCHED    {grab} pie    {slap} throw"
 		HIRE:
-			return "=THE NEW HIRE: you start at the next round. Pies on the balcony: {grab}, then {slap}"
+			return "=NEW HIRE: next round    {grab} pie    {slap} throw"
 		OUT:
-			return "=CLOCKED OUT. Watch the overtime crew from the security office"
+			return "=CLOCKED OUT"
 	var pos := Vector2(p.global_position.x, p.global_position.z)
 	# a downed friend next to you
 	for pid in (_cl.get("p", {}) as Dictionary):
@@ -3048,27 +3049,26 @@ func prompt_for(p) -> String:
 			continue
 		var q = game.players_by_peer.get(pid)
 		if q != null and q.global_position.distance_to(p.global_position) < REVIVE_R:
-			return "Hold {use} Revive %s  (%d%%)    {grab} Drag %s" % [q.pname, int(float(o[8]) * 100.0), q.pname]
+			return "{use} revive %s %d%%    {grab} drag" % [q.pname, int(float(o[8]) * 100.0)]
 	var bd: Array = _cl.get("b", [])
 	var w := _window_near(pos)
 	if w >= 0 and w < bd.size() and int(bd[w]) < Floor.BOARDS:
-		return "Hold {use} Fix window (+$10)   %d/%d boards" % [int(bd[w]), Floor.BOARDS]
+		return "{use} fix window +$10    %d/%d" % [int(bd[w]), Floor.BOARDS]
 	var el := float(_cl.get("el", -1.0))
 	if el >= 0.0:
 		if in_cab(p.global_position):
-			return "=In the elevator: you CLOCK OUT when the doors close (%d s). Step out to stay for OVERTIME" % ceili(el)
-		return "THE ELEVATOR leaves in %d s: get in to CLOCK OUT (Reception)" % ceili(el)
+			return "=CLOCK OUT in %d s" % ceili(el)
 	var it := _interact_at(pos, _cl)
 	if not it.is_empty():
 		return _prompt_text(it, me)
 	if str(me[9]) != "":
-		return "{rotate} Swap to the %s" % me[9]
+		return "{rotate} swap %s" % me[9]
 	return ""
 
 
 func _afford(price: int, me: Array) -> String:
 	var have := int(me[0])
-	return "" if have >= price else "  (need $%d more)" % (price - have)
+	return "" if have >= price else "    need $%d" % (price - have)
 
 
 func _prompt_text(it: Array, me: Array) -> String:
@@ -3080,73 +3080,73 @@ func _prompt_text(it: Array, me: Array) -> String:
 			var paid := int((_cl.get("d", []) as Array)[int(it[1])])
 			var rest := price - paid
 			if int(me[0]) >= rest:
-				return "{use} Open the %s: $%d%s" % [dd[0], rest, "  (%d / %d chipped in)" % [paid, price] if paid > 0 else ""]
+				return "{use} open %s $%d" % [dd[0], rest]
 			if int(me[0]) >= 250:
-				return "{use} Chip in $250 for the %s (%d / %d)" % [dd[0], paid, price]
-			return "{use} Open the %s: $%d%s" % [dd[0], rest, _afford(rest, me)]
+				return "{use} chip in $250    %d/%d" % [paid, price]
+			return "{use} open %s $%d%s" % [dd[0], rest, _afford(rest, me)]
 		"perk":
 			var pk: String = Floor.PERKS[int(it[1])][0]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
 			var price2 := _perk_price(pk, solo)
 			if _perk_list(me[5]).has(pk):
-				return "=%s: you've had one (%s)" % [pk, PERK_INFO[pk].what]
+				return "=%s: HAVE IT" % pk
 			if not pw and not (solo and pk == "ENERGY DRINK"):
-				return "%s needs power (the breaker is in the IT Closet)" % pk
+				return "NO POWER"
 			if _perk_list(me[5]).size() >= MAX_PERKS:
-				return "=%s: max %d snacks" % [pk, MAX_PERKS]
-			return "{use} %s: $%d  (%s)%s" % [pk, price2, PERK_INFO[pk].what, _afford(price2, me)]
+				return "=MAX %d SNACKS" % MAX_PERKS
+			return "{use} %s $%d%s" % [pk, price2, _afford(price2, me)]
 		"breaker":
-			return "=The power is on" if pw else "{use} Flip the breaker (POWER)"
+			return "=POWER ON" if pw else "{use} flip BREAKER"
 		"pa":
-			return "{use} Speak on the PA (the whole floor hears you)"
+			return "{use} PA"
 		"safe":
-			return "{use} The boss's safe"
+			return "{use} open SAFE"
 		"box":
 			var bx: Array = _cl.get("bx", [])
 			if bx.is_empty():
 				return ""
 			match str(bx[1]):
 				"spin":
-					return "=Secret Santa is spinning..."
+					return "=spinning..."
 				"offer":
 					var mine := int(bx[3]) == _my_id()
 					if mine:
-						return "{use} Take the %s" % bx[2]
+						return "{use} take %s" % bx[2]
 					if float(bx[4]) >= 8.0:
-						return "{use} Take it (re-gift!): %s" % bx[2]
-					return "=%s's present: %s (anyone can take it in %d s)" % [_cl_name(int(bx[3])), bx[2], ceili(8.0 - float(bx[4]))]
-			return "{use} Secret Santa: $%d%s" % [BOX_PRICE, _afford(BOX_PRICE, me)]
+						return "{use} re-gift %s" % bx[2]
+					return "=%s: %s    %d s" % [_cl_name(int(bx[3])), bx[2], ceili(8.0 - float(bx[4]))]
+			return "{use} SECRET SANTA $%d%s" % [BOX_PRICE, _afford(BOX_PRICE, me)]
 		"copier":
 			var cp: Array = _cl.get("cp", [])
 			if not pw:
-				return "THE BIG COPIER needs power"
+				return "NO POWER"
 			if not cp.is_empty():
 				match str(cp[0]):
 					"copy":
-						return "=Copying... (%s)" % _cl_name(int(cp[1]))
+						return "=copying..."
 					"jam":
-						return "{slap} Unjam the copier (%d/3)" % int(cp[3])
+						return "{slap} unjam    %d/3" % int(cp[3])
 			if str(me[6]).contains("COPY") or COPY_NAMES.values().has(str(me[6])):
-				return "=THE BIG COPIER: that's already a copy"
-			return "{use} Copy your %s: $%d%s" % [me[6], COPIER_PRICE, _afford(COPIER_PRICE, me)]
+				return "=ALREADY A COPY"
+			return "{use} copy %s $%d%s" % [me[6], COPIER_PRICE, _afford(COPIER_PRICE, me)]
 		"trap":
 			var tr: Array = (_cl.get("tr", []) as Array)
 			var tn: String = Floor.TRAPS[int(it[1])][0]
 			if not pw:
-				return "%s: needs power" % tn
+				return "NO POWER"
 			if tr.size() > int(it[1]):
 				var t: Array = tr[int(it[1])]
 				if str(t[0]) == "on":
-					return "=%s: ON (%d s)" % [tn, ceili(float(t[1]))]
+					return "=ON %d s" % ceili(float(t[1]))
 				if str(t[0]) == "cool":
-					return "=%s: cooling down %d:%02d" % [tn, int(float(t[1])) / 60, int(float(t[1])) % 60]
-			return "{use} %s: $%d%s" % [tn, TRAP_PRICE, _afford(TRAP_PRICE, me)]
+					return "=cooldown %d:%02d" % [int(float(t[1])) / 60, int(float(t[1])) % 60]
+			return "{use} %s $%d%s" % [tn, TRAP_PRICE, _afford(TRAP_PRICE, me)]
 		"wall":
 			var wname: String = Floor.WALLBUYS[int(it[1])][0]
 			var spec: Dictionary = WEAPONS[wname]
 			if str(me[6]).begins_with(wname) or str(me[9]).begins_with(wname):
-				return "{use} Ammo for the %s: $%d%s" % [wname, spec.refill, _afford(int(spec.refill), me)]
-			return "{use} Buy %s: $%d%s" % [wname, spec.price, _afford(int(spec.price), me)]
+				return "{use} ammo $%d%s" % [spec.refill, _afford(int(spec.refill), me)]
+			return "{use} buy %s $%d%s" % [wname, spec.price, _afford(int(spec.price), me)]
 	return ""
 
 
@@ -3166,10 +3166,10 @@ func hud() -> Dictionary:
 				var c: Dictionary = crowd.z[ceo_id]
 				bars.append({"text": "THE CEO", "v": float(c.hp) / float(c.max), "c": Color(0.85, 0.2, 0.15)})
 		"elevator":
-			center = "ELEVATOR: %d:%02d  ·  get in to CLOCK OUT" % [int(elevator_t) / 60, int(elevator_t) % 60]
+			center = "ELEVATOR %d:%02d  ·  CLOCK OUT" % [int(elevator_t) / 60, int(elevator_t) % 60]
 			timer = elevator_t
 	if not power and round_no >= 2:
-		lines.append("No power: the breaker is in the IT Closet")
+		lines.append("NO POWER")
 	if double_t > 0.0:
 		lines.append("CASUAL FRIDAY: double $  %d s" % ceili(double_t))
 	if pink_t > 0.0:

@@ -43,7 +43,7 @@ const META := {
 		"how": [
 			"{jump} from furniture to furniture. Couches float, fridges sink, wood burns.",
 			"Hold {grab} in the air to hang on the fan or the curtains. {slap} shoves people off.",
-			"Touch it once and your pants catch fire. Twice, you're toast and you lurk in the lava: drag them in.",
+			"Touch it once and your pants catch fire. Twice, you're toast and you lurk in the lava: {grab} drags furniture under, {slap} splashes, and once you can pull someone in to swap places and climb out.",
 		],
 		"tip": "The fan switch is by the door. Your friends are on the fan.",
 		"team": "Free-for-all",
@@ -1704,26 +1704,26 @@ func round_lines() -> Array:
 func prompt_for(player) -> String:
 	var pid: int = player.peer_id
 	if pid in _cl.get("o", []):
-		return "=LURKING:  {grab} drag furniture under   {slap} lava splash   ·   swap %s" % ("used" if pid in _cl.get("sw", []) else "ready: pull someone in and climb out")
+		return "={grab} drag under    {slap} splash    swap %s" % ("used" if pid in _cl.get("sw", []) else "READY")
 	var r := int(_cl.get("r", 0))
 	var hh: Dictionary = _cl.get("h", {})
 	for i in hh:
 		if int(hh[i]) == pid:
-			return "=%s{move} swing, let go of {grab} to drop" % ("GRIP SLIPPING!  " if pid in _cl.get("lo", []) else "")
+			return "=%s{grab} let go: drop" % ("GRIP SLIPPING!    " if pid in _cl.get("lo", []) else "")
 	var pos: Vector3 = player.global_position
 	if r == 0 and pos.distance_to(_rc(0) + SWITCH) < 1.6 and float(_cl.get("fs", 0.0)) < 2.0:
-		return "{use} Fan: HIGH"
+		return "{use} fan HIGH"
 	var defs := hang_defs(r)
 	for i in defs.size():
 		if hh.has(i) or defs[i].k == "fan" and float(_cl.get("fs", 0.0)) > 2.0:
 			continue
 		var g := anchor_of(r, i, _cl_fan, _cl.get("rx", {})) + Vector3.DOWN * float(defs[i].L)
 		if (pos + Vector3.UP * HAND_UP).distance_to(g) < 1.7:
-			return "Hold {grab} in the air to hang"
+			return "{grab} hang"
 	if pid in _cl.get("f", []):
-		return "PANTS ON FIRE: one more touch and you're toast"
+		return "PANTS ON FIRE"
 	if float(_cl.get("y", 0.0)) > 0.0 and float(_cl.get("t", 99.0)) < GRACE_END:
-		return "GET UP! Get off the floor"
+		return "GET UP!"
 	return ""
 
 

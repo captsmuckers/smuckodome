@@ -568,19 +568,19 @@ func _held_kind(p) -> String:
 func prompt_for(p) -> String:
 	var kind := _held_kind(p)
 	if kind == "rope":
-		var parts: Array = ["{slap} HEAVE on the drum's BOOM"]
+		var parts: Array = ["{slap} HEAVE on BOOM"]
 		var t: int = p.team
 		if t >= 0:
 			var mine: Vector3 = STUMPS[t]
 			var theirs: Vector3 = STUMPS[1 - t]
 			if p.global_position.distance_to(theirs) < 3.0:
-				parts.append("{use} RIP their tape")
+				parts.append("{use} rip tape")
 			elif p.global_position.distance_to(mine) < 3.0 or _near_own_truck(p):
-				parts.append("{use} TAPE the rope down")
-		parts.append("let go of {grab} to drop")
+				parts.append("{use} tape rope")
+		parts.append("{grab} let go: drop")
 		return "=" + "    ".join(PackedStringArray(parts))
 	if kind == "balloon":
-		return "={slap} THROW the balloon (look up to lob)    let go of {grab} to drop"
+		return "={slap} throw    {grab} let go: drop"
 	return ""
 
 
