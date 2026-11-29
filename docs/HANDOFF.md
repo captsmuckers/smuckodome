@@ -1,88 +1,93 @@
-# Handoff: SmuckoDome development moves to the dev VM
+# SmuckoDome: session handoff (2026-11-29)
 
-Written 2026-11-28 by the orchestrator session on the owner's main PC for the new session on the dev VM
-(CachyOS, 12 vCPU, 16 GB, no GPU). Read this, then `CLAUDE.md`, `README.md`, `docs/briefs/ROADMAP_feel_and_net.md`.
+This is for the next Claude Code session working on SmuckoDome on the dev VM. Read this first, then `CLAUDE.md`. The owner's playtest checklist is `docs/briefs/PLAYTEST_2026-11-28.md`. Private details (the prod host, IPs, domain, the owner's email) are **not** in this public repo. They're in the session memory notes under `~/.claude/projects/-home-main/memory/`, which load automatically.
 
-## Machines
+## Where things stand
+- **Live:** **v0.10.1**, published 2026-11-29. The prod server picks up a release only when the owner restarts `start-server.bat`.
+- **master** is at the v0.10.1 release plus a backlog commit, and is **pushed** to GitHub. Nothing is half-merged.
+- Every item in `docs/briefs/PLAYTEST_2026-11-28.md` is done, except the open questions at the bottom.
+- **Releases this session:**
+  - **v0.9.2:** the casino only.
+  - **v0.9.3:** a hotfix: the roulette payout, a stuck camera after Siege, and sending Siege crossers home.
+  - **v0.10.0:** the whole playtest backlog.
+  - **v0.10.1:** the paintball rebuild and 4 new maps.
+
+## Machines and roles
 | Machine | Role |
 |---|---|
-| **Prod game server** | A dedicated headless Windows machine in a rack. It only runs the SmuckoDome room manager (`start-server.bat`). It updates itself from the latest **GitHub release** when the owner restarts it. Never connect tests to it. |
-| **Owner's PC** | Where the owner plays. Old dev box; repo at `~/Projects/smuckodome`. |
-| **Dev VM (you)** | All development, tests, agents and builds from now on. Publishing still goes through GitHub releases. |
+| Dev VM (this one, CachyOS, 12 vCPU, no GPU) | All development, tests and builds. Repo at `~/Projects/smuckodome`. Godot 4.7.2 (pacman `godot 4.7.2-2.1`); export templates are in `~/.local/share/godot/export_templates/4.7.2.stable`. |
+| Prod game server (headless Windows, in a rack) | Runs the room manager (`start-server.bat`) and updates itself from the **latest GitHub release** on restart. Never point tests at it. |
+| Owner's PC | Where the owner plays. It used to be the dev box; the old orchestrator session there has finished. |
 
-**Publishing = deploying to friends.** `tools/publish.sh` pushes master, tags and makes a GitHub release; the prod
-server takes it on its next restart. Only publish when the owner says so (they decide; they restart the server).
+## Owner preferences (also saved in memory)
+- **Decide small design details yourself** and list them. Ask about anything product-shaped: what to build, publishing, cutting games. The owner did authorize the overnight autonomous work and publishing for the 2026-11-28 backlog. For a **new** direction, ask first.
+- **No floor pads or mats.** Machines and objects get **physical buttons you aim at and press E** (casino: a keypad + LED + SPIN/PLAY/CASH OUT). Avoid pads in new designs everywhere.
+- **No sentence text lines on screen.** Put info on the object (LEDs, signs) or in HUD widgets. Prompts are short key chips like `[LMB] grab · [RMB] throw`; goals go on the Tab how-to-play card.
+- Card tables (poker, blackjack) **seat up to 6**, with physical cards and a button console at each place.
+- They like reference-driven UI: Warcraft 3 for the Line Tower Wars HUD, League/Dota for Lunch Wars, *Gambling with Your Friends* for the casino. Their reference screenshots are in `~/Projects/smuckodome-shots/ref/`. **Never commit them**: they contain third-party footage and the repo is public.
+- **Don't recreate other games' content** (maps, characters, names). When asked for, for example, a Call of Duty map, build an original map with the same feel instead. That's what Cul-de-Sac Showdown is.
+- Commits: `smucko <178247864+captsmuckers@users.noreply.github.com>` (already set in the global git config). Never put the owner's personal details in the repo.
 
-## Hard rules (also in CLAUDE.md and the owner's memory)
-- Commits use `smucko <178247864+captsmuckers@users.noreply.github.com>`. Never put the owner's personal email or
-  other personal details in the repo (it's public on GitHub) or in requests to outside services.
-- Paid/licensed assets never go in the repo. Kenney (CC0) is fine.
-- Each session/agent uses its own `LAB_PORT` (7810, 7820 ...). Never use 9960-9980 for tests.
-- Don't kill a godot process you didn't start. Use process-specific kills (by PID); `pkill -f` patterns can match
-  your own shell (exit 144) and leftover test servers on a port make every later test on that port silently fail.
-- On the VM there's no screen to steal: windowed `--screenshot` runs go through `xvfb-run -a godot ...` (software
-  Vulkan via lavapipe; slower). `tools/check_game.sh` and `tools/level_shots.sh` take screenshots; wrap them in
-  `xvfb-run -a` or pass `--no-shot`.
-- Decide small design questions yourself and list them under "Decisions made"; ask the owner about anything
-  product-shaped (what to build, publishing, cutting games).
+## How to work here
+- **Tests:**
+  - **Labs:** `LAB_PORT=78xx ./lab.sh [scenario...]`.
+  - **Everything:** `tools/all_tests.sh`, which takes about 1 h 50 min on this VM.
+  - **Over the network:** `tools/net_smoke.sh`, about 32 min for all modes.
+  - **Walls:** `tools/wall_audit.sh`.
+  - **Casino:** `tools/casino_smoke.sh 60`.
+  - **One add-on game:** `tools/check_game.sh <id> [--no-shot]`.
+- **Ports:** each session or agent uses its own `LAB_PORT` (7800-7899). Never use 9960-9980, which prod uses, or 7900-7910, which are reserved for a dev room manager.
+- **Screenshots:** there's no GPU, so wrap them in `xvfb-run -a godot --path . --resolution 1280x720 -- --host --port=... --mode=... --no-intro --screenshot=/abs.png --shot-delay=N`. Each takes 1-2 min, more under load; run them one at a time.
+- **After any merge that touches `lab.sh`:**
+  - On a conflict, run `python3 tools/labsh_union.py lab.sh`. It keeps the scenarios from both sides.
+  - Then run `tools/labsh_check.sh` and check every scenario maps to the right mode.
+  - Make sure `bumper_vote` is **not** in the list. It's retired, but the union script keeps bringing it back.
+- **Never `pkill -f` a pattern.** It can match your own shell. Kill by PID.
+- **Publishing:** `tools/publish.sh [patch|minor] "notes"` from a clean tree. It builds, pushes the current branch, tags and creates the GitHub release.
+  - **Hotfix:** branch a worktree off the last release tag, cherry-pick the fixes and publish from there. That's how v0.9.2 and v0.9.3 were done.
+  - If the tag push fails ("missing necessary objects"), it was a GitHub hiccup: `git push origin vX.Y.Z`, then `gh release create vX.Y.Z --verify-tag --latest --notes-file ... build/content.pck build/SmuckoDome-*.zip`.
+  - Before publishing, run the full suite, net smoke and the wall audit; rerun flaky failures alone; review screenshots of changed UI.
+- **Parallel agents:** use worktree isolation, give each its own port range, and run about 5 at once at most (the VM overloads and timing labs flake). Each agent merges master before finishing. The orchestrator merges into master, runs `tools/labsh_check.sh`, and looks at the agent's screenshots before reporting.
 
-## Setup on the VM
-1. The repo is already at `~/Projects/smuckodome` (copied from the PC with its unpushed commits; `origin` is
-   GitHub). Don't clone over it. Work on master; push only as part of a publish the owner OKs.
-2. Export templates are already in `~/.local/share/godot/export_templates/4.7.2.stable` (copied from the PC).
-3. Kenney All-in-1 zip: `~/handoff/` (only needed to import new kits into `models/`).
-4. `cd ~/Projects/smuckodome && godot --headless --path . --import` (builds the `.godot` cache).
-5. Smoke check: `LAB_PORT=7810 ./lab.sh vote` and `xvfb-run -a godot --path . --resolution 1280x720 -- --host
-   --port=7810 --name=Dev --mode=lobby --no-intro --screenshot=/tmp/shot.png --shot-delay=5`.
-6. Full check: `LAB_PORT=7810 tools/all_tests.sh` (built-in labs + every add-on's check; a scenario with no
-   result is a failure) then `BOTS=4 LAB_PORT=7810 tools/net_smoke.sh 40` (every mode over real ENet).
-7. The owner's Claude memory notes are in `~/handoff/memory/`; copy them into your session's memory folder.
+## Known test debt
+- **Flaky labs:** `voice_relay`, `voice_level` and `kart_items` flip between pass and fail on unchanged code. Rerun them alone before chasing.
+- **Shared wallet file:** casino labs share `user://wallets_lab` across worktrees, so wallet-file checks can fail when several agents run casino labs at once. Rerun alone.
+- **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine.
+- **Team-plan side effect:** with the team plan, labs that use lab-only bots (not in the roster) can end up with uneven teams (3v1 in cookout labs). Real games are fine.
+- **Disconnect noise:** kicked or refused clients print "multiplayer instance isn't currently active" for a frame. Harmless.
 
-## Dev servers and clients on the VM (keep them off the prod ports)
-- One bare game server: `godot --headless --path . -- --server --port=7811 --mode=lobby`
-- A full room manager like prod: `godot --headless --path . -- --directory --port=7900 --rooms=7901-7909 --http-port=7910`
-  (lobbies list/create over UDP 7900, one process per lobby on 7901-7909). List them:
-  `godot --headless --path . -- --browse=127.0.0.1:7900`.
-- Clients: `godot --path . -- --join=127.0.0.1 --port=7811 --name=X`; bots: add `--bot` (and `--headless`).
-  Spectate: `--spectate`. Watch a bot match: `tools/watch.sh [mode] [bots] --port=7812`.
-- Lag testing: `--fake-lag=120,25,2` on a joining client (ms round trip, jitter, loss %).
-- No secrets, keys or dev/prod config differ: clients find servers by the address typed in the menu (saved in
-  `user://settings.cfg [net]`); the only prod values are the prod hostname (in the friends' settings, not the repo)
-  and the GitHub repo the prod server updates from (`--update-from=captsmuckers/smuckodome`). Wallets and their
-  signing key live in each server's `user://` (dev servers get their own; never copy prod's).
-- The owner's friends play on prod only. The owner may join the VM's dev server from their PC to playtest
-  (LAN 192.168.40.21; the PC is on another subnet but routed; the VM runs ufw, open only the ports needed).
+## What changed this session (big picture; details in the playtest doc and DESIGN.md)
+- **Casino** (`scripts/lobby/casino/`):
+  - **Buttons:** a button framework (`buttons.gd`, `keypad.gd`) with every table on it, a per-table camera (`focus_xf`), and LEDs with no screen text.
+  - **Tables:** slots (4), Big Spin, blackjack (6 places, `scripts/cards.gd`), poker (6 places, no-limit Hold'em), roulette, craps, snail derby, pachinko, Peg Drop (bowling ball), Earl's bar (+Pacifico), prize counter, cashier (Smuckbucks to chips 10:1, chips back 20:1 above a 1,000 floor).
+  - **THE REC ROOM wing:** Hi-Lo, Balloon Pop, Keno, Treehouse Climb, Cross the Street.
+  - Design notes are in `docs/designs/casino.md`.
+- **Lunch Wars:** combat phase 1 (abilities, levels, SNACK SHACK items; `scripts/modes/lunch_combat.gd`), a MOBA-style HUD (`lunch_ui.gd`), packed network state, bots that push, break walls and steal. Design and phase 2 ideas are in `docs/designs/lunch_wars_combat.md`.
+- **LTW and Team LTW:** a shared Warcraft 3-style HUD (`scripts/ui/ltw_hud.gd`) with a hotkey 1-9 command card. Team LTW has a street barrier so nobody crosses to the other team.
+- **Paintball:** rebuilt as a shooter: aim-down-sights, spread, hitscan with tracers, lag compensation, health, ammo, reload (R), crouch and slide (C), 3 weapons, kill feed. A maps API (`scripts/modes/paintball/maps/*.gd`) with 5 rotating maps.
+- **Siege:** one tower with HP, upgrades, BRACE, crossers sent home, a new HUD.
+- **Fuse Box:** waiting players stand behind the glass, turns are clear, no pushing.
+- **Smaller fixes:** Patio Panic's shove is a light bump; Big Rick's mouth is reachable and his keg works; Yoga Ball Sumo plays its stages in random order; Critter Court gets protection at round start.
+- **Everywhere:**
+  - the camera can look up to +40° and throws aim at the crosshair (`scripts/aim.gd`);
+  - hard walls in every mode (`mode.wall_in`);
+  - key-chip prompts (`hud.fill_chips` / `fill_prompt`);
+  - the camera resets on every mode change.
+- **Lobby:** host kick and vote kick (`scripts/kick.gd`), champion crown and dunce cap (`scripts/lobby/titles.gd`), team mixing (`scripts/teams.gd`), a vote menu with a VOTED row, a chip row in the corner.
+- **Tools:** an in-game bug report (F8 / Esc) and UNSTUCK (Esc), with per-mode `unstuck_point` / `unstuck_allowed`. Reports go to `bug_reports.jsonl` next to `server.log`, and the server app has a "Bug reports" tab.
 
-## State of master (all merged, tests run on the PC)
-Published: **v0.9.1** (Big Rick, five game-bug fixes). Merged after it, unpublished:
-- Grab overhaul **Phase A** (fake lag, loss-proof taps, crosshair, placement bug fixes, red never drops,
-  hold-to-drop, holder/held collision). Plan: `docs/briefs/fable_grab_review_answer.md`.
-- **Smucko's casino** M0-M4 (cellar doors, chips, Earl's bar + drunk system, slots, roulette, craps, Big Spin,
-  snail derby, pachinko, peg drop, blackjack, karaoke). M5 drop-in poker not built. Visuals are placeholders the
-  owner may replace later (each machine's look is in one place: `scripts/lobby/casino/layout.gd`).
-- **The Floor Is Lava**, **Duck Duck Goose** (owner still reviewing its design; tunables in one block).
-- Hot Tub Rally and Hose Down **parked** (`lobby.PARKED`); release builds default to borderless fullscreen.
-- Full test run on all of this: see the last commits / rerun step 6 above.
+## Open questions for the owner
+- The lobby is capped at **12 players** (`Net.MAX_PLAYERS`, so 6 a side). The big paintball maps support 8 a side, but raising the cap affects every mode (Team LTW has 6 yards per team). Left at 12.
 
-## Merged at the end of the PC session (not yet fully tested together)
-- **Deadline** (co-op zombie office shift; vote picture taken). Owner should check difficulty and ~13-15 min length.
-- **Critter Court**: built through M4, playable with bots, but NOT cleanly ready: `critter_match_2` (2 v 2) fails
-  about 1 run in 10 (one round ended after 1.1 s; the lab's average also stops at the first failing round), and it
-  has no `level.png` yet (take it with `xvfb-run -a tools/check_game.sh critter_court`). Last commit is WIP.
-- **First job on the VM:** run the full `tools/all_tests.sh` + `net_smoke.sh` on master (the PC's last full run
-  was cut short by the handoff), fix what fails, take Critter Court's picture.
+## Possible next work (not started; ask the owner)
+- Lunch Wars combat phase 2: recall, buyback, active items, KO bounties. See the design doc.
+- Fable review follow-ups in `docs/briefs/ROADMAP_feel_and_net.md`:
+  - **Net step 1/2:** counters and an F3 overlay, binary snapshots;
+  - **grab Phase B/C:** client-side pick, ghost, arc;
+  - **game fixes:** from `docs/briefs/fable_games_review_answer.md`.
+- Siege "ideas not built" (gunner/loader abilities, fire-cracker ammo, a crumbling tower) are listed in the Siege merge commit message.
+- Read prod bug reports from the server app's Bug reports tab once friends have played v0.10.1.
 
-## Next work (in order), details in `docs/briefs/ROADMAP_feel_and_net.md`
-1. **Champion crown**: the Hall of Fame (party ledger) leader wears a gold crown (earned only, not in the shop)
-   and a gold CHAMPION title over the name tag, **in the lobby only**; moves live to the new leader.
-2. **Game fixes from `docs/briefs/fable_games_review_answer.md`**: 6 agents (shared round machine + engine;
-   vote menu + lobby incl. one "Tower Wars" entry and Poker/Blackjack out to the casino; 4 game groups that also
-   rewrite their how-to-play cards). Owner decisions are at the top of that file and in the roadmap.
-3. **Net step 1** (counters + F3 overlay, server hygiene, voice sequence/jitter buffer, binary input), **Net
-   step 2** (binary tick-stamped snapshots, paced spawns, channel split), **grab Phase B** (client-side pick,
-   ghost, arc; own-set 60 Hz). Then a friends playtest, then Phase C.
-4. Designs not built yet: furniture mechs (`docs/designs/furniture_mechs.md`, needs Phase B-D first).
-
-## Reviews from an outside model (Fable)
-`docs/briefs/fable_*_review.md` are the briefs we sent; `*_answer.md` are its answers. The owner pastes new
-answers in; turn them into roadmap items.
+## Housekeeping
+- `git worktree list` shows many leftover agent worktrees, under `.claude/worktrees/` and the PC's old paths (prunable). They're safe to clean up with `git worktree prune`, and `git worktree remove <path>` for the local ones whose branches are merged. Check each branch is merged into master first.
+- Screenshots from this session are in `~/Projects/smuckodome-shots/`, outside the repo.
