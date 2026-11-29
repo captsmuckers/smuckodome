@@ -1298,7 +1298,22 @@ func _fine(i: int, amt: int) -> int:
 	var s: Dictionary = seats[i]
 	var f := mini(amt, int(s.chips))
 	s.chips -= f
+	_broke_check(i)
 	return f
+
+
+## A stack knocked to 0 outside betting (a fine, a slapped-over pile) is ALL IN for what it already
+## put in. Before this the table offered "check", rejected it, and the timeout folded them out of a
+## pot they'd paid into.
+func _broke_check(i: int) -> void:
+	var s: Dictionary = seats[i]
+	if int(s.chips) > 0 or s.allin or not s.live or s.fold or not stage in ["bet", "deal"]:
+		return
+	s.allin = true
+	s.last = "ALL IN %d" % int(s.bet)
+	_dirty = true
+	if actor == i:
+		_advance(i)
 
 
 func _caught(i: int, what: String) -> void:
@@ -1390,6 +1405,7 @@ func spill(i: int, amt: int, dir: Vector3) -> void:
 		return
 	s.chips -= amt
 	s.wob = int(s.wob) + 1
+	_broke_check(i)
 	var parts := clampi(amt / maxi(bb, 1), 1, 3)
 	var left := amt
 	for k in parts:

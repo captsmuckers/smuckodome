@@ -937,6 +937,8 @@ func _landed(b) -> void:
 		b.remove_meta("live")
 		# Delivery pay: junk (or a teammate) that lands in the enemy yard earns allowance.
 		var lt: int = b.get_meta("live_team", -1)
+		if b.has_meta("robot") and lt >= 0:
+			b.set_meta("robot_team", lt)   # a fired robot marches for whoever fired it (the ammo meta flips below)
 		var inside: bool = absf(b.global_position.x) < 21.0 and absf(b.global_position.z) < 12.0
 		if lt >= 0 and (b.global_position.x > 0.5) == (lt == 0) and inside:
 			money[lt] += DELIVERY * (2.0 if b.has_meta("is_player") else 1.0)

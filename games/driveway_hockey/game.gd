@@ -288,10 +288,19 @@ func _remove_bot(pid: int) -> void:
 ## A human who joins while filler bots play takes a bot's team (the bot then leaves).
 func spawn_data(pid: int) -> Dictionary:
 	if not teams.has(pid) and not my_bots.has(pid) and pid < 900:
-		for b in my_bots:
-			if game.players_by_peer.has(b):
-				teams[pid] = teams[b]
-				break
+		# A joining human goes to the side with fewer HUMANS (tie: the side with more filler bots, so
+		# _balance drops one of those). Taking the first bot's side used to stack every human on one team.
+		var humans := [0, 0]
+		var bots := [0, 0]
+		for k in teams:
+			if not game.players_by_peer.has(k):
+				continue
+			if my_bots.has(k):
+				bots[teams[k]] += 1
+			else:
+				humans[teams[k]] += 1
+		var t := 0 if humans[0] < humans[1] else (1 if humans[1] < humans[0] else (0 if bots[0] >= bots[1] else 1))
+		teams[pid] = t
 	return team_spawn_data(pid)
 
 
@@ -321,6 +330,7 @@ func setup_round(_n: int) -> void:
 	_ot = false
 	_pause = 0.0
 	_clock = 0.0
+	_car_hit_cd.clear()   # cooldowns are stamped on _clock, which restarts every round
 	_idle_t = 0.0
 	_last_touch = 0
 	_shot_v = Vector3.ZERO

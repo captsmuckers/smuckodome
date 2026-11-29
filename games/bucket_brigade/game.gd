@@ -386,12 +386,14 @@ func round_tick(dt: float) -> void:
 	_wob[1] = maxf(_wob[1] - dt, 0.0)
 	# Who holds which bucket (and steals: the newest grabber from the other team wins).
 	var hands := {}
+	_held_last.clear()
 	for p in players():
 		var g = p.grab_target
 		if g != null and is_instance_valid(g) and lvl.has(g.eid):
 			if not hands.has(g.eid):
 				hands[g.eid] = []
 			hands[g.eid].append(p)
+			_held_last[p.peer_id] = g
 	for p in players():
 		_player_tick(p, dt)
 	for b in buckets:
@@ -644,10 +646,17 @@ func _splash(b, by: int) -> void:
 
 
 ## Slapping a carrier knocks the bucket loose and spills some.
+## Who held which bucket last tick: the slap knocks the victim (which drops the bucket) BEFORE this
+## hook runs, so b.grab_target is already empty here.
+var _held_last := {}
+
+
 func on_slap(a, b) -> void:
 	if phase != "play" or b == null or not is_instance_valid(b) or not b.has_meta("is_player"):
 		return
 	var g = b.grab_target
+	if g == null or not is_instance_valid(g):
+		g = _held_last.get(b.peer_id)
 	if g != null and is_instance_valid(g) and lvl.has(g.eid):
 		_spill(g, lvl[g.eid] * HIT_SPILL, b.peer_id)
 		_log("%s slaps %s's bucket" % [a.pname, b.pname])

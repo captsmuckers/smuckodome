@@ -942,8 +942,11 @@ func _toys_tick(dt: float) -> void:
 			var soak: float = {"elec": 25.0, "soft": 10.0}.get(u.arm, 3.0)
 			if _hurt_toy(id, soak * dt, -1):
 				continue
-		if int(e.get_meta("grabbers", 0)) > 0:
-			continue     # held by a kid: just dangles
+		# Held by kids: it dangles, but only if they can actually lift it (about 40 kg per kid) and never a
+		# boss. One kid hugging a golem used to switch it off completely.
+		var gr := int(e.get_meta("grabbers", 0))
+		if gr > 0 and not u.get("boss", false) and float(u.mass) <= 40.0 * gr:
+			continue
 		if _clock < frozen_until[t]:
 			e.linear_velocity = Vector3(0, e.linear_velocity.y, 0)
 			continue
@@ -1693,6 +1696,14 @@ func _pad_still_useful(t: int, s: Dictionary, goal: Vector3) -> bool:
 	return true
 
 
+func _wall_hp(t: int) -> float:
+	var hp := 0.0
+	for pc in pieces[t]:
+		if pc.on:
+			hp += pc.hp
+	return hp
+
+
 func _walls_hurt(t: int) -> bool:
 	var lost := 0.0
 	for pc in pieces[t]:
@@ -1975,7 +1986,16 @@ func results_text() -> String:
 		var b := _pieces_up(1)
 		_tie_pieces = [a, b]
 		w = 0 if a > b else (1 if b > a else -1)
-		if w >= 0:
+		var by_hp := false
+		if w < 0:   # same wall count: the sturdier clubhouse (more wall health left) wins
+			var ha := _wall_hp(0)
+			var hb := _wall_hp(1)
+			if absf(ha - hb) >= 1.0:
+				w = 0 if ha > hb else 1
+				by_hp = true
+		if by_hp:
+			lines.append("THE BELL! %s WINS: same walls (%d each), but their clubhouse is in better shape" % [TEAM_NAMES[w], a])
+		elif w >= 0:
 			lines.append("THE BELL! %s WINS with more clubhouse standing (%d vs %d)" % [TEAM_NAMES[w], maxi(a, b), mini(a, b)])
 		else:
 			lines.append("THE BELL! A DRAW (%d walls each). Everyone eats their own sad lunch." % a)
