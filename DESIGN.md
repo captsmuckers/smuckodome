@@ -250,7 +250,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
   kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
   ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). Upgrade costs
-  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 30 per team (sends may go 10 over).
+  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 80 per team (sends may go 20 over). Toys stream in
+  a compact 10 Hz packet (11 bytes each) instead of the generic 30 Hz snapshot: ~22 KB/s per player with 80 toys a team.
 - **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
   Dart towers pop fliers; sprinklers soak and knock back soft and electric toys; smash toys open walls.
 - **Kids:** 100 HP (bots 60). Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
@@ -267,7 +268,8 @@ towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `sc
 - **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
   `lunch_pick` (store pad, chip-in, send), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
   (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
-  back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge).
+  back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge), `lunch_net` (a real client joins; both teams
+  held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts).
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane

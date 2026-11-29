@@ -23,7 +23,8 @@ const TICK := 10.0               # allowance period
 const TEAM_ALLOWANCE := 36.0     # per tick, split between a team's players (same total at 3v3 and 6v6)
 const PERSONAL := 0.6
 const BOT_ALLOWANCE := 0.7
-const SUPPLY_CAP := 30
+const SUPPLY_CAP := 80               # per team (was 30; playtest: "at least doubled"). Sends may go SEND_OVER past it.
+const SEND_OVER := 20
 const UP_COST := [0, 60, 110, 200]          # [tier] -> price of the next tier
 const SEND_COST := [0, 25, 35, 50, 70]      # [tier]
 const SEND_BONUS := 2.0                     # allowance per tick, forever
@@ -755,6 +756,7 @@ func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
 		d["damp"] = 0.6
 		y = u.fly
 	var e = game.spawn("prop", Vector3(pos.x, y, pos.z), d)
+	e.net_sync = false     # positions go out in our own compact toy stream (_send_toys), not the 30 Hz snapshot
 	var small: bool = u.get("small", false)
 	var lane := 1 if small and randf() < 0.4 else 0
 	var off := randf_range(-3.0, 3.0) if lane == 0 else randf_range(-1.0, 1.0)
@@ -794,7 +796,7 @@ func _send(t: int, s: Dictionary, payer: Dictionary) -> void:
 	var n: int = 3 * int(u.get("n", 1))
 	var base := _at(t, PLOTS[s.plot]) + Vector3(_f(t) * 1.6, 0, -signf(PLOTS[s.plot].y) * 1.6)
 	for k in n:
-		if supply[t] + int(u.sup) > SUPPLY_CAP + 10:
+		if supply[t] + int(u.sup) > SUPPLY_CAP + SEND_OVER:
 			break
 		_spawn_toy(t, s.tree, tier, base + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), payer.pid)
 	payer.bonus += SEND_BONUS
@@ -976,7 +978,9 @@ func _toys_tick(dt: float) -> void:
 				lb.apply_central_force(Vector3(to2.x, 0, to2.z).normalized() * 8.0 * lb.mass)
 		d.cd -= dt
 		d.re -= dt
-		if d.re <= 0.0 or not _valid_target(d, d.tgt):
+		# Look around on a timer (or at once when the current target is gone). A toy with no target used to
+		# rescan every frame: 160 toys x O(n) = 15 ms a tick.
+		if d.re <= 0.0 or (d.tgt != null and not _valid_target(d, d.tgt)):
 			d.re = randf_range(0.3, 0.5)
 			d.tgt = _pick_target(d, pos)
 		var goal: Vector3
@@ -1785,7 +1789,16 @@ var _autopilot := false
 var _quiet := false        # labs: no bots moving, no toys
 
 
+var _tick_us := 0     # labs: how long the last server_tick took
+
+
 func server_tick(dt: float) -> void:
+	var us0 := Time.get_ticks_usec()
+	_server_tick(dt)
+	_tick_us = Time.get_ticks_usec() - us0
+
+
+func _server_tick(dt: float) -> void:
 	_clock += dt
 	if Net.lab.begins_with("lunch"):
 		_lab_tick(dt)    # first, so scripted inputs are seen by the pads this tick
@@ -1830,6 +1843,85 @@ func server_tick(dt: float) -> void:
 		for pid in Net.audience():   # (spectators too)
 			if pid != 1:
 				rpc_id(pid, "_c_state", _cs)
+	_toy_t -= dt
+	if _toy_t <= 0.0:
+		_toy_t = TOY_NET_DT
+		_send_toys()
+
+
+# ------------------------------------------------------------------ the toy stream
+## Toys are most of what moves. The generic snapshot sends 36 bytes per moving body 30 times a second
+## (160 toys = ~175 KB/s per player). Toys stream here instead: 11 bytes each, 10 times a second
+## (eid u32, x/z i16 in 5 mm, height u8 in 5 cm, yaw u8, status u8). Clients' puppet props already
+## glide toward their target, so 10 Hz looks smooth.
+const TOY_NET_DT := 0.1
+const TOY_CHUNK := 120          # 120 * 11 bytes < one 1392-byte packet
+var _toy_t := 0.0
+
+
+func _send_toys() -> void:
+	var aud: Array = Net.audience()
+	if aud.size() <= 1 and aud.has(1):
+		return
+	var buf := PackedByteArray()
+	var n := 0
+	for id in toys:
+		var e = toys[id].b
+		if not is_instance_valid(e):
+			continue
+		var at := buf.size()
+		buf.resize(at + 11)
+		var pos: Vector3 = e.global_position
+		var fwd: Vector3 = -e.global_basis.z
+		buf.encode_u32(at, id)
+		buf.encode_s16(at + 4, clampi(roundi(pos.x * 200.0), -32767, 32767))
+		buf.encode_s16(at + 6, clampi(roundi(pos.z * 200.0), -32767, 32767))
+		buf.encode_u8(at + 8, clampi(roundi(pos.y * 20.0), 0, 255))
+		buf.encode_u8(at + 9, posmod(roundi(atan2(-fwd.x, -fwd.z) / TAU * 256.0), 256))
+		buf.encode_u8(at + 10, clampi(int(e.state), 0, 255))
+		n += 1
+		if n >= TOY_CHUNK:
+			_bcast_toys(aud, buf)
+			buf = PackedByteArray()
+			n = 0
+	if n > 0:
+		_bcast_toys(aud, buf)
+
+
+func _bcast_toys(aud: Array, buf: PackedByteArray) -> void:
+	for pid in aud:
+		if pid != 1:
+			rpc_id(pid, "_c_toys", buf)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func _c_toys(buf: PackedByteArray) -> void:
+	if game == null:
+		return
+	for at in range(0, buf.size() - 10, 11):
+		var e = game.entities.get(int(buf.decode_u32(at)))
+		if e == null or not is_instance_valid(e) or not e.has_method("net_apply"):
+			continue
+		var pos := Vector3(buf.decode_s16(at + 4) / 200.0, buf.decode_u8(at + 8) / 20.0, buf.decode_s16(at + 6) / 200.0)
+		var yaw := buf.decode_u8(at + 9) / 256.0 * TAU
+		# Lead the target a little along the toy's own motion, so the puppet's glide doesn't stutter at 10 Hz.
+		var eid: int = e.eid
+		var now := Time.get_ticks_msec() / 1000.0
+		var last = _toy_last.get(eid)
+		var lead := pos
+		if last != null and now - float(last[1]) > 0.02 and now - float(last[1]) < 0.4:
+			var v: Vector3 = (pos - (last[0] as Vector3)) / (now - float(last[1]))
+			lead = pos + v.limit_length(8.0) * TOY_NET_DT * 0.6
+		_toy_last[eid] = [pos, now]
+		e.net_apply(lead, Quaternion(Vector3.UP, yaw), 100 | (buf.decode_u8(at + 10) << 8))
+	if _toy_last.size() > 600:
+		var now2 := Time.get_ticks_msec() / 1000.0
+		for k in _toy_last.keys():
+			if now2 - float(_toy_last[k][1]) > 2.0:
+				_toy_last.erase(k)
+
+
+var _toy_last := {}    # client: eid -> [last streamed position, when]
 
 
 func is_over() -> bool:
@@ -2129,6 +2221,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_repair(host)
 		"lunch_tower":
 			_lab_tower(host)
+		"lunch_net":
+			_lab_net(dt)
 
 
 ## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
@@ -2345,3 +2439,80 @@ func _lab_tower(host) -> void:
 					lab_m["ok"] = ok
 					_lab_done = true
 					lab_report()
+
+
+## Network cost of a full field: a real headless client joins over ENet, both teams are topped up to
+## LW_NET_TOYS toys (default 80) marching down both lanes, and we count what the server sends for 10 s.
+var _lab_kids: Array = []
+
+
+func _lab_net(dt: float) -> void:
+	var want := int(OS.get_environment("LW_NET_TOYS")) if OS.has_environment("LW_NET_TOYS") else 80
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				var args := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--",
+					"--join=127.0.0.1", "--port=%d" % Net._port, "--name=NetLab"])
+				var kid := OS.create_process(OS.get_executable_path(), args)
+				if kid > 0:
+					_lab_kids.append(kid)
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if Net.players.size() >= 2 and _lab_clk > 4.0:
+				_lab_phase = 2
+				_lab_clk = 0.0
+			elif _lab_clk > 30.0:
+				lab_m["ok"] = false
+				lab_m["why"] = "client never joined"
+				_lab_net_end()
+		2, 3:
+			for t in 2:
+				var n := 0
+				for id in toys:
+					if toys[id].t == t:
+						n += 1
+				var k := 0
+				while n < want and k < 12:
+					var tree := (n + k) % 4
+					var tier := 2 if n % 3 == 0 else 1
+					var lane_x := randf_range(10.0, 26.0)
+					_spawn_toy(t, tree, tier, _at(t, Vector2(lane_x, randf_range(-3, 3) if k % 3 else ALLEY_Z)), -1)
+					n += 1
+					k += 1
+			if _lab_phase == 2 and _lab_clk > 4.0:
+				_lab_phase = 3
+				_lab_clk = 0.0
+				_lab_x["b0"] = _enet_sent()
+			elif _lab_phase == 3:
+				lab_m["_n"] = int(lab_m.get("_n", 0)) + 1
+				lab_m["_toys"] = int(lab_m.get("_toys", 0)) + toys.size()
+				lab_m["_phys"] = float(lab_m.get("_phys", 0.0)) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+				lab_m["_mode"] = float(lab_m.get("_mode", 0.0)) + _tick_us / 1000.0
+				if _lab_clk > 10.0:
+					var clients := maxi(1, Net.players.size() - 1)
+					lab_m["toys"] = int(lab_m["_toys"]) / maxi(1, int(lab_m["_n"]))
+					lab_m["bytes_per_s_per_player"] = int((_enet_sent() - int(_lab_x["b0"])) / _lab_clk / clients)
+					lab_m["ents"] = game.entities.size()
+					lab_m["phys_ms"] = float(lab_m["_phys"]) / maxi(1, int(lab_m["_n"]))
+					lab_m["mode_ms"] = float(lab_m["_mode"]) / maxi(1, int(lab_m["_n"]))
+					lab_m["ok"] = true
+					_lab_net_end()
+
+
+var _bw_total := 0
+
+
+func _enet_sent() -> int:
+	var mp = multiplayer.multiplayer_peer
+	if mp is ENetMultiplayerPeer and mp.host != null:
+		_bw_total += mp.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
+	return _bw_total
+
+
+func _lab_net_end() -> void:
+	for k in _lab_kids:
+		OS.kill(k)
+	_lab_kids.clear()
+	_lab_done = true
+	lab_report()
