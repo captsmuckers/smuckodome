@@ -149,6 +149,8 @@ static func _court(m: Node3D) -> void:
 		var p := HOOP + Vector3(cos(a), 0, sin(a)) * RIM_R
 		Build.collider(m, Vector3(0.28, 0.05, 0.05), p, rad_to_deg(-a) + 90.0)
 	Build.box(m, Vector3(0.1, 0.05, 0.5), Vector3(HOOP.x, HOOP.y, (BACKBOARD_Z + HOOP.z - RIM_R) * 0.5), Color(0.95, 0.45, 0.1), Vector3.ZERO, false)
+	# Throws aimed near the rim go for it, dropping in from above (scripts/aim.gd).
+	preload("res://scripts/aim.gd").add_target(m, HOOP + Vector3(0, 0.2, 0), 0.8, true)
 	if not Net.dedicated:
 		var rim := MeshInstance3D.new()
 		var tm := TorusMesh.new()

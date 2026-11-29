@@ -21,8 +21,29 @@ const J := 1
 const SPRINT := 16
 const SCENARIOS := ["grab_lag_0", "grab_lag_60", "grab_lag_120", "red_tap", "throw_lag", "carry_size", "aim_origin",
 	"bug_teleport", "bug_cocarry", "bug_fence", "bug_sprint", "bug_lob", "bug_windup", "bug_grip", "bug_player",
-	"shot_cand", "shot_red", "shot_drop"]
+	"shot_cand", "shot_red", "shot_drop", "aim_reach", "shot_aim"]
 const WOOD := Color(0.55, 0.38, 0.22)
+const CamRig = preload("res://scripts/camera_rig.gd")
+const Aim = preload("res://scripts/aim.gd")
+## aim_reach (aim overhaul: look up, throws arc to the crosshair): real human throws of a basketball
+## (input "r" + camera origin "o" + aim, from a camera pose camera_rig.gd can make: CamRig.view) at
+## targets up high and far off, straight ahead (-Z). [name, distance m, height m, wind-up frames, hoop?]
+## Hoops: the ball must drop through the rim plane within HOOP_OK of the centre (no rim collider).
+## Others: a 0.5 m static box; the ball must come within BOX_OK of its centre.
+const REACH := [
+	["hoop_3.05m_at_5m", 5.0, 3.05, 40, true],
+	["hoop_3.05m_at_5m_half_windup", 5.0, 3.05, 22, true],
+	["hoop_3.05m_at_7m", 7.0, 3.05, 40, true],
+	["box_5m_high_at_8m", 8.0, 5.0, 40, false],
+	["box_7m_high_at_6m", 6.0, 7.0, 40, false],
+	["box_2m_high_at_12m", 12.0, 2.0, 40, false],
+	["box_3m_high_at_15m", 15.0, 3.0, 40, false],
+	["ground_at_10m", 10.0, 0.0, 40, false],
+]
+const HOOP_OK := 0.3
+const BOX_OK := 0.6
+const BALL := {"name": "ball", "shape": "sphere", "radius": 0.19, "color": Color(0.95, 0.5, 0.15), "mass": 0.6,
+	"bounce": 0.3, "friction": 0.8, "damp": 0.05, "fragility": 0.0}
 
 var lab          # the lab mode (scripts/modes/lab.gd)
 var game
@@ -104,6 +125,20 @@ func spawned(p) -> void:
 			obj = _box(Vector3(0, 1.1, -3.0), 0.3, 1.0, {"gravity": 0.0, "vel": Vector3(0, 0, 3.5)})
 		"bug_player":
 			dummy = game.spawn("player", Vector3(0, 1.3, -1.5), {"peer": 999, "name": "Dummy", "color": Color.GRAY})
+		"aim_reach", "shot_aim":
+			obj = game.spawn("prop", Vector3(0, 1.0, -0.9), BALL)
+			if scenario == "shot_aim":   # a hoop up ahead to look up at (--pitch=12 for the screenshot)
+				Build.box(lab, Vector3(0.15, 3.9, 0.15), Vector3(0, 1.95, -6.2), Color(0.3, 0.3, 0.33))
+				Build.box(lab, Vector3(1.8, 1.1, 0.08), Vector3(0, 3.5, -5.6), Color(0.97, 0.97, 0.97))
+				var rim := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 0.47
+				tm.outer_radius = 0.53
+				rim.mesh = tm
+				rim.material_override = Build.mat(Color(0.95, 0.45, 0.1))
+				rim.position = Vector3(0, 3.05, -5.0)
+				lab.add_child(rim)
+				Aim.add_target(lab, Vector3(0, 3.25, -5.0), 0.8, true)
 
 
 const Build = preload("res://scripts/build.gd")
@@ -194,8 +229,10 @@ func tick(dt: float) -> void:
 			_carry_size(dt)
 		"aim_origin":
 			_aim_origin(dt)
-		"shot_cand", "shot_red", "shot_drop":
+		"shot_cand", "shot_red", "shot_drop", "shot_aim":
 			_shot(dt)
+		"aim_reach":
+			_aim_reach(dt)
 		_:
 			_bug(dt)
 	_t += dt
@@ -570,6 +607,120 @@ func _bug(dt: float) -> void:
 					and float(m.get("mash_bar_max", 0.0)) > 0.9)
 
 
+# ------------------------------------------------------------------ aim overhaul: reach
+
+var _tgt = null
+var _prev_p := Vector3.ZERO
+var _rel := {}
+
+
+## The crosshair on `tp`: the pitch (the camera's whole range, 0.25 degree steps; camera behind you looking
+## along -Z) whose ray passes closest to it. [camera origin, aim, pitch, how far the ray passes from tp].
+func _cam_on(tp: Vector3) -> Array:
+	var best := [Vector3.ZERO, Vector3.FORWARD, 0.0, 1e9]
+	var p := CamRig.PITCH_MIN
+	while p <= CamRig.PITCH_MAX + 0.001:
+		var v: Array = CamRig.view(me.global_position, 0.0, p)
+		var w: Vector3 = tp - v[0]
+		var along: float = w.dot(v[1])
+		var off: float = (w - v[1] * along).length() if along > 0.0 else 1e9
+		if off < best[3]:
+			best = [v[0], v[1], p, off]
+		p += 0.25
+	return best
+
+
+## For the report: the closest the old aim got (camera capped at level, throw = camera pitch + 0.35 rad,
+## any wind-up), from the same release point.
+static func _old_best(p0: Vector3, tp: Vector3) -> float:
+	var best := 1e9
+	for pd in range(-70, 1):
+		var pitch := clampf(deg_to_rad(pd) + 0.35, -0.35, 1.15)
+		for ci in 21:
+			var v := Vector3(0, sin(pitch), -cos(pitch)) * lerpf(PlayerScript.THROW_MIN, PlayerScript.THROW_MAX, ci / 20.0)
+			best = minf(best, _sim_miss(p0, v, tp))
+	return best
+
+
+static func _sim_miss(p0: Vector3, v0: Vector3, tp: Vector3) -> float:
+	var p := p0
+	var v := v0
+	var best := p.distance_to(tp)
+	for i in 300:
+		v = (v + Vector3.DOWN * 9.8 / 60.0) * (1.0 - 0.15 / 60.0)
+		p += v / 60.0
+		best = minf(best, p.distance_to(tp))
+		if p.y < -0.5:
+			break
+	return best
+
+
+func _aim_reach(_dt: float) -> void:
+	if _set >= REACH.size():
+		var ok := true
+		for r in REACH:
+			ok = ok and bool(m[r[0]]["hit"])
+		m["cam_pitch_range"] = [CamRig.PITCH_MIN, CamRig.PITCH_MAX]
+		_report(ok)
+		return
+	var cfg: Array = REACH[_set]
+	var tp := Vector3(0, float(cfg[2]), -float(cfg[1]))
+	var hoop: bool = cfg[4]
+	var cam := _cam_on(tp)
+	var z := Vector2.ZERO
+	match _ph:
+		"start":
+			_reset_me()
+			_reset_body(obj, Vector3(0, 1.0, -0.9))
+			me._grab(obj)
+			if hoop:
+				_tgt = Aim.add_target(lab, tp + Vector3(0, 0.2, 0), 0.8, true)   # like the lobby hoop (scripts/lobby/yard.gd)
+			elif tp.y > 0.1:
+				_tgt = Build.box(lab, Vector3(0.5, 0.5, 0.5), tp, Color(1.0, 0.45, 0.2))
+			_rel = {"pitch": cam[2], "ray_off": cam[3], "miss": 1e9, "rim_off": -1.0, "apex": 0.0}
+			_phase("settle")
+			_send(z, cam[1], 0, cam[0])
+		"settle":
+			_send(z, cam[1], 0, cam[0])
+			if _ph_t >= 0.9:
+				_phase("wind")
+		"wind":
+			_send(z, cam[1], S, cam[0])
+			if _ph_n + 1 >= int(cfg[3]):
+				_phase("fly")
+				_was = false
+		"fly":
+			_send(z, cam[1], 0, cam[0])
+			var p: Vector3 = obj.global_position
+			if me.grab_target == null and not _was:
+				_was = true
+				var v0: Vector3 = obj.linear_velocity
+				_rel["speed"] = v0.length()
+				_rel["launch_deg"] = rad_to_deg(asin(clampf(v0.y / maxf(v0.length(), 0.01), -1.0, 1.0)))
+				_rel["old_best_miss"] = _old_best(p, tp)
+				_prev_p = p
+			if _was:
+				_rel["miss"] = minf(float(_rel["miss"]), p.distance_to(tp))
+				_rel["apex"] = maxf(float(_rel["apex"]), p.y)
+				if hoop and float(_rel["rim_off"]) < 0.0 and _prev_p.y >= tp.y and p.y < tp.y and obj.linear_velocity.y < 0.0:
+					_rel["rim_off"] = Vector2(p.x - tp.x, p.z - tp.z).length()
+				_prev_p = p
+			if (_was and _ph_t > 0.4 and p.y < 0.3) or _ph_t > 5.0:
+				if hoop:
+					_rel["hit"] = float(_rel["rim_off"]) >= 0.0 and float(_rel["rim_off"]) <= HOOP_OK
+				else:
+					_rel["hit"] = float(_rel["miss"]) <= BOX_OK
+				for k in _rel:
+					if _rel[k] is float:
+						_rel[k] = snappedf(_rel[k], 0.01)
+				m[cfg[0]] = _rel
+				if _tgt != null and is_instance_valid(_tgt):
+					_tgt.queue_free()
+				_tgt = null
+				_set += 1
+				_phase("start")
+
+
 # ------------------------------------------------------------------ screenshot set-ups (never end)
 
 ## The real camera drives the aim, exactly like a client: o = camera position, a = camera forward.
@@ -583,6 +734,10 @@ func _shot(_dt: float) -> void:
 	match scenario:
 		"shot_cand":
 			_send(Vector2.ZERO, a, 0, o)
+		"shot_aim":
+			if me.grab_target == null and _t > 0.3 and _t < 0.5:
+				me._grab(obj)
+			_send(Vector2.ZERO, a, S if _t > 1.0 else 0, o)   # winding up: the arc to the crosshair shows
 		"shot_red", "shot_drop":
 			if me.grab_target == null and _t > 0.3:
 				me._grab(obj)
