@@ -456,9 +456,9 @@ func callout(text: String) -> void:
 ## tools/casino_smoke.sh exercises every table's client RPCs over real ENet.
 static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
-const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.5, 1, 1.5), Vector3(2.0, 1, -0.5), Vector3(10.5, 1, -2.4),
-	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.5, 1, 9.4), Vector3(6.0, 1, 5.0), Vector3(6.0, 1, 8.3), Vector3(2.1, 1, 6.6),
-	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(11.0, 1, -9.5), Vector3(-10.3, 1, -8.85), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
+const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.75, 1, 2.4), Vector3(2.25, 1, 2.4), Vector3(10.5, 1, -2.4),
+	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.13, 1, 9.0), Vector3(4.6, 1, 3.85), Vector3(7.4, 1, 3.85), Vector3(2.1, 1, 6.6),
+	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(12.0, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
 	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
 	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
 	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82)]   # (the last 8: the Rec Room's machines and Balloon Pop stations)
@@ -1021,6 +1021,17 @@ func _hide_me(on: bool) -> void:
 		cc.cull_mask |= SELF_LAYER
 
 
+func _rehide() -> void:
+	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return
+	for v in p.find_children("*", "VisualInstance3D", true, false):
+		if (v as VisualInstance3D).layers != SELF_LAYER:
+			_hid.append([v, (v as VisualInstance3D).layers])
+			(v as VisualInstance3D).layers = SELF_LAYER
+
+
 func focus_now() -> Array:
 	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid) if game != null else null
@@ -1054,6 +1065,8 @@ func _cam_tick() -> void:
 			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 		_cam_key = ck
 		_hide_me(bool(f[2]))
+		if _body_hidden and Engine.get_process_frames() % 20 == 0:
+			_rehide()   # (a prize put on at the counter re-dresses you: hide the new pieces too)
 		rig.override_look = bool(f[2])
 		rig.override_xf = xf
 		_cam_owned = true

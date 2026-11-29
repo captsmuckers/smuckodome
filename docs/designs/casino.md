@@ -193,42 +193,49 @@ and up) get a single casino-wide line, at most one every 10 s.
 
 ### 3.2 Roulette ("THE BIG WHEEL OF MAYBE")
 - **The look:** in the middle of the room, a **giant 4 m wheel** on a raised platform, so everyone can watch it from anywhere,
-  with a bowling-ball-sized ball. In front of it, a **walk-on betting layout**: a 10 x 4 m floor mat, like a giant board game, with
-  squares for every number, RED, BLACK, ODD, EVEN, 1-9 and 10-18.
+  with a bowling-ball-sized ball. In front of it, **the betting table** (as built, 2026-11-29: it replaced the walk-on floor
+  mat): a 6 m felt layout with a square for every number, RED, BLACK, ODD, EVEN, 1-9 and 10-18, and four **betting consoles**
+  on its south rail (`casino/buttons.gd` machine buttons).
 - **Simplified rules:** 19 pockets, 0 and 1 to 18, so the pockets are bigger and the physics more reliable. Bets: a single number
   pays 17:1, red/black, odd/even and the halves pay 1:1, and 0 takes the even-money bets.
-- **Betting is walking:** stand on a square and press {use} to drop a chip **token** there (25 a press, {grab} changes the
-  step). The token is a real prop in your player colour, with your name on its label.
-  - **Other people can kick your tokens onto other squares** (body bumps, slaps, thrown stuff) until Aunt Dot blows the whistle:
-    "NO MORE BETS". Then the tokens freeze, and the square each one sits on is its bet. **Who it pays doesn't change: only
-    the square does.** You bet on red, Dale's cousin kicked your stack onto 13, 13 came in, and now you owe him a drink.
-  - The server only reads token positions at the whistle. A token kicked off the mat is "a donation to the house" and is
-    lost, which is a shame award waiting to happen.
-- **The spin:** Aunt Dot spins the wheel (an `AnimatableBody3D` slowing down over time) and flicks the ball (a real
-  Jolt `RigidBody3D` with high friction) against the spin. The ball rattles over real pocket dividers.
-  - The server calls the pocket when the ball's speed relative to the wheel stays under 0.2 m/s for 1 s.
-  - Failsafes: at 14 s Dot taps the wheel (an impulse); at 20 s the pocket under the ball wins.
-  - A clear dome (an invisible collider) covers the wheel during the spin, so nobody can grab the ball.
-- **Comedy:** each player may **slap the platform once per spin**. That shakes the wheel and gives the ball a small random kick
-  (neutral on average; Dot glares). The whole room yelling at a bouncing ball is the game.
+- **Betting is buttons:** each console has the bet keypad (10 to 100, with its LED), a 19-button number pick (0 tall and green,
+  1-9 over 10-18 in the wheel's red and black), the six outside bets (RED BLACK ODD EVEN 1-9 10-18), a SPIN NOW bar and a
+  clock LED. Type a bet, press where it goes: each press puts the keypad's bet there (press again for more, up to 1,000 on the
+  table). Your chips appear on the felt as a **stack in your colour** in that square (one spot per player, a chip per 10), so
+  the whole room sees every bet. **Nobody can touch anyone else's bets:** only your own presses bet your chips, and walking
+  away leaves your bets riding.
+- **The clock:** the first bet starts Aunt Dot's 20 s clock, counted down on every console's clock LED ("SPIN IN 12", then
+  "NO MORE BETS", then "17 RED"; plus "YOURS 75" while you have chips down). SPIN NOW (lit only while you have a bet down)
+  cuts the clock to 3 s, so the others get a moment. Wins flash on your console's LED ("WIN +180"); the board over the wheel
+  keeps the last 10 numbers.
+- **The spin:** the server picks the pocket with its own RNG and sends one event; every client spins the wheel and drops the
+  ball into that pocket (the network review replaced the Jolt ball). Each player may **slap the platform once per spin**: it
+  shakes (cosmetic).
+- **Camera:** your first press at a console puts the camera at your eyes over it (the felt and the stacks beyond); while the
+  wheel spins it looks down on the wheel from over the table.
 
 ### 3.3 Craps ("BACKYARD CRAPS")
 - **The look:** a sunken felt pit (6 x 3 m), with a padded back wall covered in rubber pyramids, **oversized fuzzy dice** (0.3 m) and
-  Dale's hook stick. The bet zones are floor pads around the rail: **PASS** (with the shooter) and **DON'T PASS** (against).
+  Dale's hook stick. A POINT puck on the felt (OFF on the come-out).
 - **Simplified rules:** come-out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the POINT (a big puck on the felt).
   Then roll the point again before a 7 to win; a 7 first is "seven out", and the dice pass to the next shooter. Only 2 bets, both 1:1.
   Everyone shows up to bet **on the shooter**, so the whole table cheers or groans together: one person, everyone's fate.
-- **Shooting with the real grab/throw:** the shooter is whoever stands on the SHOOTER pad. Grab the dice (they come as a pair), wind up with
-  {slap} as usual (the arc and ring show), and throw.
-  - **A roll counts if:** both dice left the shooter's hand at 3 m/s or more, hit the back wall, and each turned at least
-    360°. Then the server reads each die's up face once both are asleep (or after 4 s).
+- **As built (2026-11-29, machine buttons; the PASS / DON'T PASS floor pads and the SHOOTER pad are gone):** two consoles on
+  the north rail, each with the bet keypad (10 to 100) and its LED, **PASS**, **DON'T PASS** (lit only on the come-out), a big
+  **ROLL** and the table LED (COME OUT / "6 POINT IS 6" / "7 PASS WINS" / "7 SEVEN OUT" / NO ROLL, your bets, who's shooting).
+  Wins flash on your bet LED.
+- **Shooting:** whoever presses ROLL on the come-out is the shooter and keeps the dice (nobody else's ROLL is lit) until they
+  seven out or walk away from the consoles. ROLL makes Dale's tray at the west end **throw both dice hard at the back wall**:
+  real Jolt dice with a random speed, spread and spin from the server; about 1 throw in 33 sails off the table (1 in 4 when
+  the shooter is buzzed or worse: "drunk shooters get aim jitter"). The dice can't be picked up any more.
+  - **A roll counts if:** both dice left at 3 m/s or more, hit the back wall, and each turned at least 360°. Then the server
+    reads each die's up face once both are asleep (or after 4 s).
   - **A cocked die** (no face within 15° of up) means "NO ROLL", and Dale hands them back.
   - **Off the table** ("DICE OFF THE TABLE!") means Dale walks over, hooks them and hands them back.
-  - **Placing a die** (setting it down instead of throwing it) never counts.
 - **Legal chaos:** once the dice are thrown, anything that knocks them still counts: a slap to the rail, a thrown mug, a friend
-  diving into the pit. The board says who touched the dice last. **Blowing on the dice:** while the shooter holds them,
-  anyone next to them can press {use} to blow (a puff sound and sparkles, no effect, all superstition).
-- **Drunk shooters** get aim jitter, so dice fly into the bar a lot more.
+  diving into the pit. The board says who touched the dice last.
+- **Camera:** your first press puts the camera at your eyes over the console (the pit beyond it); while the dice fly everyone
+  near the pit watches from behind Dale's tray.
 
 ### 3.4 The Big Spin (a money-wheel game, also called Big Six)
 - **The look:** a 3.5 m upright carnival wheel on the east wall, with pegs and a leather flapper that clacks.
@@ -244,7 +251,10 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **The look:** a little 6-lane racetrack inlaid down the length of the 12 m bar top. **Wind-up toy snails** with numbered shells
   race every 2 minutes. A tote board above the bar shows the odds (2:1 to 8:1, each snail with a "form" line:
   "Gary: hates loud noises").
-- **Betting:** 6 coasters at the end of the bar, one per lane; face one and press {use} to bet 25 on that snail.
+- **Betting (as built, 2026-11-29, machine buttons; the coasters are gone):** the DERBY CONSOLE stands against the bar front by
+  the finish line: the bet keypad (10 to 100) and its LED, six round snail buttons in the shells' colours, each with its odds
+  on a little LED over it and your chips under it, and the race LED ("OFF IN 45", "THEY'RE OFF!", "TURBO WINS"). Type a bet,
+  press a snail (again for more, up to 500 a race). Wins flash on the bet LED. Races still run on their own 80 s clock.
 - **The race:** server random-walk speeds, plus events: a snail tips over and spins, Biscuit jumps onto the bar and licks one, a snail
   just stops to "rest". It's sent as seed + event list; clients play it out.
 - **Rigging is legal.** Snails are light physics props on the bar top. Slide a mug into the favourite, slap the bar, throw a pie.
@@ -254,8 +264,12 @@ and up) get a single casino-wide line, at most one every 10 s.
 ### 3.6 Pachinko ("PEGGY'S PACHINKO")
 - **The look:** 3 tall upright toy pinball-style cabinets (2.6 m, with a glass front, brass pegs, flashing tulip pockets and a little
   spinning windmill), at the end of the slot row.
-- **Play:** stand at a cabinet. Hold {grab} = auto-fire one ball every 0.5 s (each ball costs 1 chip). {choose} up/down turns the launch
-  knob (power). Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
+- **Play (as built, 2026-11-29, machine buttons; no stepping up, no stool):** each cabinet has a control deck under the glass:
+  a keypad for how many balls a FIRE loads (1 to 40, 1 chip a ball) with its LED, a big round **FIRE** (press: those balls
+  shoot one every 0.5 s; hold {use} on it and it keeps firing), the launch knob as **POWER - / POWER +** (5% a press; the
+  power, FEVER, TILT and the balls left in the tray on the second LED) and **NUDGE**. Your first press takes the cabinet
+  (everyone else's presses there are refused); walking away frees it and empties its tray. The camera stands at your eyes in
+  front of the glass. Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
   pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
 - **Physics without lag:** the balls are a **deterministic 2D circle simulation on the cabinet's board plane** (pins as circles,
   gravity along the leaning board, bounces), not Jolt bodies, and the same code runs on every peer. **As built (2026-11-28 playtest:
@@ -265,9 +279,9 @@ and up) get a single casino-wide line, at most one every 10 s.
   the ball land there. Chips are paid when the ball lands. No positions are synced. Seated, the camera frames the cabinet.
   `--lab=casino_pachinko` checks it (determinism, pockets reachable, pays on landing, client sim agrees, camera set and cleared).
 - **Comedy:**
-  - **Nudging:** {slap} the cabinet to shake every ball in it (impulse in the sim). 3 slaps within 10 s = **TILT**: the lights die,
-    10 s lockout, and a sad trombone.
-  - You can slap **someone else's** cabinet during their FEVER. It doesn't tilt them, but it does scatter their balls.
+  - **Nudging:** NUDGE shakes your cabinet. 3 nudges within 10 s = **TILT**: the lights die, 10 s lockout (no FIRE), and a
+    sad trombone.
+  - Nobody can touch someone else's cabinet (the owner's call, 2026-11-29: no messing with other people's bets).
 
 ### 3.7 The Peg Drop (a giant peg board you drop a bowling ball down, the room's spectacle)
 - **The look:** a 9 m peg board in the north-east corner, past the diorama wall height so it shows from the yard-side
@@ -276,12 +290,14 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **As built (2026-11-29, playtest 2026-11-28: "should use a ball not a player"):** it used to launch *you* down the
   board (knocked/limp, a padded boot when stuck, popped out at the end). Now you drop a **big glossy bowling ball**
   (0.64 m, in your colour, with finger holes and a dark outline so it reads against the board):
-  - Stand on the pad in front of the board, {use} = drop a ball (bet 50; {grab} cycles 25 / 50 / 100). The ball pops
-    in along the top right above where you stood, rattles down 9 staggered peg rows (a clunk per hit) and lands in a slot;
-    the slot pays stake x 0 / 1 / 3 / 10. Payment happens when the ball lands (it rides in escrow until then).
+  - **The stand (as built, 2026-11-29, machine buttons; the floor pad and the game card are gone):** a console in front
+    of the board's middle: the bet keypad (25 to 100) and its LED, five DROP AT buttons (<< < | > >>: where the ball goes
+    in along the top, a ghost ball in your colour marks it on the dropper rail), a big DROP and a second LED ("DROP AT 4",
+    "ROLLING...", "10x +1,000"). DROP calls `drop(pid, bet, x)`. The ball rattles down 9 staggered peg rows (a clunk per
+    hit) and lands in a slot; the slot pays stake x 0 / 1 / 3 / 10 (the odds don't depend on where it goes in). Payment
+    happens when the ball lands (it rides in escrow until then).
   - **The camera** frames the board face on and follows your ball down while it falls; it lets go when the ball
-    lands or you walk off the pad area (`focus_xf`).
-  - **The game card:** `PEG DROP · bet 50 · {use} drop a ball`.
+    lands or you walk away from the stand (`focus_xf`); between balls it's at your eyes over the stand.
   - **Several balls at once:** anyone can drop while other balls fall (0.8 s between your own drops, the table limit 400
     in the air). Balls don't knock each other: each rolls in its own lane through the 1.1 m deep glass box (4 lanes),
     so they pass by each other instead of overlapping. (Knocking would break the pre-rolled outcome; see below.)
@@ -298,7 +314,7 @@ and up) get a single casino-wide line, at most one every 10 s.
   - **The board** is laid out so the sim looks honest: every peg sits over a slot divider (or is a half-peg in a side
     wall), 1.71 m apart, so a ball coming off a peg drops into the slot either side of it. Left to itself (no server
     roll) it spreads 27/9/10/10/10/10/24% over the slots, so every slot is a real place for a ball to end up.
-  - A server function `drop(pid, bet, x)` buys and drops a ball (every check is `casino.try_bet`), for a DROP button.
+  - The server function `drop(pid, bet, x)` buys and drops a ball (every check is `casino.try_bet`); the DROP button calls it.
   - `--lab=casino_pegdrop` checks it: the sim is deterministic and never sticks, every start bin reaches every slot,
     200k rolls give 92-96% back, 3000 full drops (roll, cached launch, sim) all land where the server said, then a real
     drop holds the stake, takes the camera, lands, pays stake x slot and lets the camera go; a forced 10x at bet 100 pays
@@ -454,8 +470,11 @@ hover label of the aimed button).
 - A 12 m counter along the east wall (with the Snail Derby track inlaid), 8 stools that are seats like the blackjack chairs, a
   back shelf of glowing bottles (generic toy bottles: **no real brands, no real drink names**), a neon "EARL'S" sign and
   a tip jar.
-- {use} at the counter opens a tiny drink picker (the vote-menu style: {choose} to move, {jump} to buy, {slap} to close). Or just
-  shout. Earl slides the drink down the bar: the mug is a **real prop that slides along the slippery counter** and stops
+- **The drink rail (as built, 2026-11-29, machine buttons; the order spots painted on the floor are gone):** a slanted ledge
+  along the counter front with a button per drink (its name over it, its price on the cap; WATER is FREE, COFFEE 5), the BELL
+  at the south end (a round of SUDS for everyone at the counter, 10 a head) and three LEDs showing your own buzz level and
+  your **tab** (chips spent at the bar), or CUT OFF 45. Refusals and "POURING SUDS" flash on them; while Earl has cut you
+  off the boozy buttons aren't lit. Or just shout (the drink whose button is nearest you). Earl slides the drink down the bar: the mug is a **real prop that slides along the slippery counter** and stops
   near you, or sometimes, if Earl is "having a day", flies off the end.
 - **Drinking:** pick the mug up ({grab}), then {use} = a sip (3 sips a mug, each adds a third of the drink's effect, with a
   hand-to-mouth animation and a gulp sound). Empty mugs can be thrown like any prop.
@@ -606,9 +625,8 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 Every table frames its game while you play it and gives the orbit camera back the moment you stop:
 slots and blackjack (while you play / sit), pachinko (at the cabinet), the cashier (at the window), roulette
 (top-down on the wheel while it spins, if you're at the table), the Big Spin (face on while it spins, if
-you're at the pads), the Snail Derby (the whole track during the race, if you're at the counter), craps
-(from behind the SHOOTER spot while the dice are in the air: the throw itself stays on the orbit camera,
-which is what you aim with), the Peg Drop (the board, following your ball down). Each table answers
+you're at the pads), the Snail Derby (the whole track during the race, if you have a bet down or are at its console), craps
+(from behind Dale's tray while the dice are in the air), the Peg Drop (the board, following your ball down). Each table answers
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
@@ -643,10 +661,17 @@ the floor... we should be interacting with the machines themselves."
   (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; your first press takes the place, walking away gives
   it up and stands a live hand), a rules plaque on the felt. Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
   amount (shown on the counter's LED), CONFIRM does it.
+- **Wave B (as built, 2026-11-29):** roulette (3.2), craps (3.3), the Snail Derby (3.5), pachinko (3.6), the Peg Drop
+  (3.7), Earl's drink rail (section 4) and the prize counter (below) got the same treatment: no floor pad, mat or
+  step-up is left in the room, and no table shows a game card or a prompt line.
+- **The prize counter:** a counter ledge along the outside of the cage's wire, under each prize its name and price
+  and one button: BUY (trade the chips, wear it), then WEAR / OFF once it's yours; BUY is lit only when you have the
+  chips. An LED on the counter front shows your chips; PRIZE! and refusals flash on it.
 - Labs: `casino_buttons` (hover from real camera poses, refusals for range / sight / disabled / rate, the keypad,
-  a Big Spin and a blackjack hand played only with buttons); the table labs press by id.
+  a Big Spin and a blackjack hand played only with buttons, then a stage per wave B table: roulette, craps, derby,
+  pachinko, the Peg Drop, the bar, the prize counter); the table labs press by id.
 
-### HUD and prompts (placeholders only; no new buttons, no popups)
+### HUD and prompts (placeholders only; no new buttons, no popups; superseded 2026-11-29 by the machine buttons: no table shows the card any more)
 - **As built (2026-11-28 playtest: "Overall UI change for how the casino games work would help"):** at any casino
   game the prompt line becomes one **game card**, the same at every table (bottom centre, like the Team LTW prompt
   pill): the game's name and your bet / what's riding on top, how to play in one line, then what the buttons do
@@ -657,12 +682,9 @@ the floor... we should be interacting with the machines themselves."
 - **The buzz indicator:** a small mug icon under the chip count that fills with foam (4 steps), with bubbles when you have hiccups.
 - **Prompts** (from the casino part's `prompt(p)`, using the device-following placeholders):
   - `{use} go down to SMUCKO'S` (cellar doors) / `{use} back up to the yard`
-  - Slots, Big Spin, blackjack, cashier: none (machine buttons, above)
-  - Roulette: `{use} drop 25 on RED · {grab} change chip` → after the whistle: `NO MORE BETS`
-  - Craps: `{grab} pick up the dice · hold {slap} to throw` (shooter) / `{use} bet PASS 25` (on a pad) / `{use} blow on the dice`
-  - Pachinko: `hold {grab} to fire · {choose} power · {slap} nudge`
-  - Bar: `{use} order (or just shout)` / holding a drink: `{use} sip · {slap} throw`
-  - Peg Drop: `{use} drop a ball (bet 50) · {grab} change bet`
+  - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko, the Peg Drop: none (machine buttons, above)
+  - Bar: none at the rail (machine buttons); holding a drink, {use} sips (the mug's own label says FULL / 2 SIPS LEFT...)
+  - Prize counter: none (machine buttons)
 - **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
   High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
@@ -766,7 +788,7 @@ funny even with only 2 people in it.
 ## 10. The pitch (5 lines, for a phone)
 
 1. **SMUCKO'S**: a basement casino under Grandma's house, down the cellar doors in the lobby.
-2. Slots that spray jackpot chips onto the floor, a giant roulette wheel you bet on by standing on a mat (friends kick your chips), and craps with fuzzy dice you actually throw.
+2. Slots that spray jackpot chips onto the floor, a giant roulette wheel with your chip stacks on its felt, and craps with fuzzy dice you actually throw.
 3. Pachinko, a carnival wheel, snail races on the bar top, and a 9 m peg board you drop a bowling ball down.
 4. Earl's bar: drinks make your screen wobble, your voice slur for everyone, and your legs give out. Uncle Rick throws out the brawlers, and there's karaoke with tomatoes.
 5. Free chips every day, so nobody loses Smuckbucks, and winners get bragging rights, casino-only hats and a small nightly prize.
