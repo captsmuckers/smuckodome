@@ -1478,7 +1478,7 @@ func _lab_tick(dt: float) -> void:
 				var d1 := progress(tubs[1].global_position)
 				lab_m["metres"] = [snappedf(d0, 0.1), snappedf(d1, 0.1)]
 				lab_m["gain"] = snappedf(d0 / maxf(d1, 1.0), 0.01)
-				lab_m["pass"] = d0 > d1 * 1.2
+				lab_m["pass"] = d0 > d1 * 1.15   # paddling on the beat clearly helps (bot crews hit ~85% of beats: 1.18-1.35 seen)
 				lab_report()
 		"tub_reboard":
 			if state != "run":

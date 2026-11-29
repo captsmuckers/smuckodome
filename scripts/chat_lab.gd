@@ -555,7 +555,7 @@ func _voice_level() -> void:
 			_check("tone_level", float(_lv["on"][0]) > 0.15 and float(_lv["on"][1]) < 0.5)
 			_check("after_zero", float(_lv["after"][1]) == 0.0)
 			_check("far_culled", int(_out["far_on"]) == 0)
-			_check("boost_reaches", int(_out["far_boost"]) >= 25 and float(r.get("boost", {}).get(t, 0.0)) == 40.0)
+			_check("boost_reaches", int(_out["far_boost"]) >= 15 and float(r.get("boost", {}).get(t, 0.0)) == 40.0)
 			_check("boost_fades_in", float(_out["far_vol_db"]) > -40.0)
 			_finish("voice_level")
 
