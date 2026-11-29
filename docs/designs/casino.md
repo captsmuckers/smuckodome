@@ -282,6 +282,11 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Differences from the match:** no hand count or clock. Hands run continuously, every 25 s or once everyone seated has
   locked a bet. Casino chips, with table steps of 10 / 25 / 50 / 100 / 250. No loans (that's the pity stack). It keeps the
   light hijinks (slap a chair, dozing-Grandma peek) but drops the hot seat and double-or-nothing so it plays fair over time.
+- **Real cards on the felt** (playtest: "needs actual cards not just numbers on a screen"): Grandma deals 3D cards
+  (`scripts/cards.gd`: big rank and pips, red/black) from a shoe to each seat's spot and her own, hole card face down until
+  she turns it; hits slide out, busted hands grey out, small floating totals (BUST / BLACKJACK! / WIN / PUSH / LOSE), and the
+  next betting round sweeps the cards into her discard rack. Seated, the camera frames the table. All client-side from the
+  same compact state (no extra bytes); `--lab=casino_cards` checks it, `--lab=casino_bj_show` stages a hand for screenshots.
 - The match game **BACKYARD BLACKJACK stays in the vote list unchanged**: it's a competitive 10 minute event with a winner and
   awards, which a drop-in table can't be.
 

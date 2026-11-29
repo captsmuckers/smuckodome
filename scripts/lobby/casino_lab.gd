@@ -1156,16 +1156,17 @@ func _casino_cards() -> void:
 				_cc.st = "hand"
 				_cc.t = 0.0
 				m["deal_animates"] = cards.values().filter(func(c): return c.busy()).size()
-				m["peeked_bj"] = B.phase == "dealer"
+				m["skipped_play"] = B.phase != "play"   # a blackjack, or Grandma peeked one
 			elif _cc.t > 20.0:
 				m["no_deal"] = true
 				_report(false)
 		"hand":
 			if _cc.t > 2.5 and not m.has("landed"):
 				m["cards_on_felt"] = cards.size()
-				m["landed"] = _bj_cards_ok(B, 2, h.cards) and _bj_cards_ok(B, B.SEATS, [B.dealer[0], B.dealer[1] if m.peeked_bj else -1])
+				# (a blackjack or Grandma's peek skips straight to her turn: her hole card is up and she may have drawn)
+				m["landed"] = _bj_cards_ok(B, 2, h.cards) and _bj_cards_ok(B, B.SEATS, [B.dealer[0], -1] if B.phase == "play" else B.dealer)
 				var hole = cards.get("d1")
-				m["hole_down"] = hole != null and (m.peeked_bj or int(hole.face) == -1)
+				m["hole_down"] = hole != null and (m.skipped_play or int(hole.face) == -1)
 				m["zoomed"] = game.rig.override_xf != null
 				m["total_label"] = (B._totals[2] as Label3D).text
 				if B.phase == "play" and not h.done:
