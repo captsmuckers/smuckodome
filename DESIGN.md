@@ -405,6 +405,15 @@ Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: section 
   `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way.
 
 ### Lobby: the toy yard (hang out between games)
+**The vote menu** (2026-11-29, games review): one **TOWER WARS** tile for both Tower Wars games, whose voters pick
+FREE-FOR-ALL or TEAMS on its card (`towers:ltw` / `towers:tltw`; the type most of its voters picked plays, a tie =
+teams from 4 players). Every tile is tagged with its type, its length (QUICK / MEDIUM / LONG, `lobby.LENGTH` or the
+add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS 3+ / MAX 12): out-of-range games are
+greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
+Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
+how-to-play card shows for 10 s (5 s when everyone present saw that card this session). The lobby takes up to 16
+players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
+
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
 friends. There is no tutorial: the hoop, the lane, cornhole and the cans are how people learn tap-to-keep and
 the charged throw, and each has a short hint sign naming the buttons for your device (`key_hint`, e.g. "Hold {slap} to

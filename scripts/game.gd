@@ -149,6 +149,17 @@ func server_load_mode(id: String) -> void:
 	if id != "lobby" and Intros.has_card(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
 		_state = "intro"
 		_intro_t = INTRO_TIME
+		# (5 s when everyone here has already seen this card this session: games review 2026-11-29)
+		var all_seen := not Net.players.is_empty()
+		for pid in Net.players:
+			if not (_cards_seen.get(pid, {}) as Dictionary).has(id):
+				all_seen = false
+		if all_seen:
+			_intro_t = INTRO_SEEN_TIME
+		for pid in Net.players:
+			if not _cards_seen.has(pid):
+				_cards_seen[pid] = {}
+			_cards_seen[pid][id] = true
 		_ready_set.clear()
 		_intro_prev.clear()
 
@@ -451,7 +462,9 @@ func _lab_end(dt: float) -> void:
 					get_tree().quit()
 
 
-const INTRO_TIME := 14.0
+const INTRO_TIME := 10.0        # (14 -> 10, games review 2026-11-29)
+const INTRO_SEEN_TIME := 5.0    # when everyone present has seen this card this session
+static var _cards_seen := {}    # server: peer -> {mode id: true} (how-to-play cards shown this session)
 var _shot_cam: Array = (func():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--cam="):
