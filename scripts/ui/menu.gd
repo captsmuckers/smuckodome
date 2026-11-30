@@ -74,7 +74,7 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	left.add_child(spacer)
-	left.add_child(_changes_card())   # (2026-11-29, the owner: release notes here instead of the controls)
+	left.add_child(_changes_card())   # (2026-11-29, the owner: the release notes here instead of the controls)
 
 	# ---- right: the play card
 	var card := PanelContainer.new()
@@ -414,9 +414,16 @@ func _make_logo(holder: Control) -> void:
 	_sticker.pivot_offset = Vector2(130, 28)
 
 
-## WHAT'S NEW: the notes of the release this game is running (res://changes.txt, written by tools/publish.sh
-## and packed with the content, so an update brings its own notes). Controls live in Settings > Controls
-## and on each game's how-to-play card.
+## WHAT'S NEW: the GitHub release notes of the version this game runs (2026-11-29, the owner: "just reference
+## the change notes in the github release"). Fetched from the public GitHub API (releases/tags/v<content
+## version>; source runs: the latest release), cached in user:// so it still shows offline. Controls live in
+## Settings > Controls and on each game's how-to-play card.
+const RELEASES_REPO := "captsmuckers/smuckodome"
+const NOTES_CACHE := "user://release_notes.json"
+var _notes_list: VBoxContainer = null
+var _notes_head: Label = null
+
+
 func _changes_card() -> Control:
 	var p := PanelContainer.new()
 	var s := UI.box(Color(UI.INK, 0.82), 16, 0, 0)
@@ -430,41 +437,83 @@ func _changes_card() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	p.add_child(v)
-	var ver := Boot.content_version()
-	var head := Label.new()
-	head.text = "WHAT'S NEW" + (("  ·  v" + ver) if ver != "dev" else "")
-	head.add_theme_font_override("font", UI.bold())
-	head.add_theme_font_size_override("font_size", 16)
-	head.add_theme_color_override("font_color", UI.YELLOW)
-	v.add_child(head)
-	var notes := ""
-	if FileAccess.file_exists("res://changes.txt"):
-		notes = FileAccess.get_file_as_string("res://changes.txt").strip_edges()
-	if notes == "":
-		notes = "- Running from source: release notes come with published builds."
+	_notes_head = Label.new()
+	_notes_head.add_theme_font_override("font", UI.bold())
+	_notes_head.add_theme_font_size_override("font_size", 16)
+	_notes_head.add_theme_color_override("font_color", UI.YELLOW)
+	v.add_child(_notes_head)
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 150)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 3)
-	sc.add_child(list)
-	for raw in notes.split("\n"):
+	_notes_list = VBoxContainer.new()
+	_notes_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_notes_list.add_theme_constant_override("separation", 3)
+	sc.add_child(_notes_list)
+	var ver := Boot.content_version()
+	var tag := ("v" + ver) if ver != "dev" else ""
+	var cached := _notes_cached(tag)
+	_show_notes(str(cached.get("tag", tag)), str(cached.get("body", "")) if not cached.is_empty() else "")
+	var req := HTTPRequest.new()
+	req.timeout = 15.0
+	req.use_threads = true   # (polled on its own thread: a slow first frame or a busy menu doesn't stall the TLS handshake)
+	p.add_child(req)
+	req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray):
+		req.queue_free()
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			if cached.is_empty():
+				_show_notes(tag, "")
+			return
+		var d = JSON.parse_string(body.get_string_from_utf8())
+		if d is Dictionary and d.has("body"):
+			var got := {"tag": str(d.get("tag_name", tag)), "body": str(d.body)}
+			_save_notes(got)
+			_show_notes(got.tag, got.body))
+	var url := "https://api.github.com/repos/%s/releases/%s" % [RELEASES_REPO, ("tags/" + tag) if tag != "" else "latest"]
+	req.request.call_deferred(url, PackedStringArray(["User-Agent: SmuckoDome", "Accept: application/vnd.github+json"]))
+	return p
+
+
+func _show_notes(tag: String, body: String) -> void:
+	if _notes_list == null:
+		return
+	_notes_head.text = "WHAT'S NEW" + (("  ·  " + tag) if tag != "" else "")
+	for c in _notes_list.get_children():
+		c.queue_free()
+	var lines: Array = []
+	for raw in body.split("\n"):
 		var line := str(raw).strip_edges()
-		if line == "":
-			continue
-		var sub := line.begins_with("- ") or line.begins_with("* ")
+		if line == "" or line.begins_with("Content version") or line.begins_with("**Players:**") or line.begins_with("**Server:**"):
+			continue   # (the old releases' boilerplate)
+		lines.append(line)
+	if lines.is_empty():
+		lines = ["Release notes show here once the game can reach GitHub."]
+	for line in lines:
+		var sub: bool = line.begins_with("- ") or line.begins_with("* ")
 		var l := Label.new()
-		l.text = ("•  " + line.substr(2)) if sub else line
+		l.text = ("•  " + line.substr(2)) if sub else line.replace("**", "")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
 		l.add_theme_font_size_override("font_size", 13)
 		l.add_theme_color_override("font_color", UI.CREAM if sub else UI.YELLOW)
 		if not sub:
 			l.add_theme_font_override("font", UI.bold())
-		list.add_child(l)
-	return p
+		_notes_list.add_child(l)
+
+
+func _notes_cached(tag: String) -> Dictionary:
+	if not FileAccess.file_exists(NOTES_CACHE):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(NOTES_CACHE))
+	if not d is Dictionary or (tag != "" and str(d.get("tag", "")) != tag):
+		return {}
+	return d
+
+
+func _save_notes(d: Dictionary) -> void:
+	var f := FileAccess.open(NOTES_CACHE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
 
 
 func _caption(text: String, size := 13) -> Label:
