@@ -286,6 +286,7 @@ func _freeze() -> void:
 func _join() -> void:
 	await _until_phase("play")
 	await _wait(0.5)
+	rm._lab_joiners[950] = true   # joins like a person would (bots a game spawns itself just play)
 	var j = _spawn(950)
 	await ticked
 	await ticked
@@ -307,6 +308,7 @@ func _join() -> void:
 	await _until_phase("countdown")
 	await ticked
 	_check("joiner_plays_next_round", not j.benched and not j.eliminated and rm.everyone().has(950), [j.benched, j.eliminated])
+	rm._lab_joiners[951] = true
 	var c = _spawn(951)
 	await ticked
 	_check("countdown_joiner_plays", rm.everyone().has(951) and not c.benched, rm.everyone())

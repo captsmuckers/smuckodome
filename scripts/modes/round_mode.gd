@@ -78,6 +78,7 @@ const RoundLab = preload("res://scripts/modes/round_lab.gd")
 var _rlab = null             # lab.sh round_* / knock_immune (scripts/modes/round_lab.gd)
 var lab_quiet := false       # (labs) the game's round_tick doesn't run; the lab ends the rounds
 var _lab_tw = null           # (labs) what timeout_winners() says
+var _lab_joiners := {}       # (labs) bots that join like people (benched mid-round)
 
 
 func _meta() -> Dictionary:
@@ -222,7 +223,13 @@ func credit_helper(pid: int) -> void:
 
 ## Playing this round (not a mid-round joiner, not sitting out a sudden-death round).
 func in_round(pid: int) -> bool:
-	return not _roster_built or _round_ids.has(pid) or (not sudden_death and phase == "countdown")
+	return not _roster_built or _round_ids.has(pid) or (not sudden_death and (phase == "countdown" or not _joins(pid)))
+
+
+## Joiners who get benched are people (Net.players). Bots a game spawns itself mid-round (filler bots,
+## lab bots) are the game's business and play at once (except outside a sudden-death round).
+func _joins(pid: int) -> bool:
+	return Net.players.has(pid) or _lab_joiners.has(pid)
 
 
 ## Everyone playing this round (mode.everyone() minus the benched).
