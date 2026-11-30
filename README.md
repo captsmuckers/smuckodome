@@ -53,7 +53,8 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
   docs/designs/casino.md.
 
 ### Smuckbucks and the mirror shop
-- Every finished game pays everyone who played: +10 for playing, +30 for a win, +15 per award, +20 per shame award.
+- Every finished game pays everyone who played: +10 for playing, +30 for a win, +20 per award, +10 per shame award,
+  +5 for every minute past the first two (up to +100), and an MVP bonus (one per team in team games; DESIGN.md "Payouts").
   New players start with $150. The coin count shows top-right in the lobby.
 - The mirror booth in the lobby is the shop: Body (free character picks), Hats, Face, Back, 37 wearables
   (`scripts/cosmetics.gd`, models in `models/wear/`). Try things on for free (only you see it), buy, wear, take off.

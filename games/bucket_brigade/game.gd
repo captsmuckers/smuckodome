@@ -298,6 +298,11 @@ func on_player_spawned(p) -> void:
 	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
 
 
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own pool (the one you fill).
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return pool_c(team) - from
+
+
 func spawn_point(pid: int, idx: int) -> Vector3:
 	return round_spawn(pid, idx)
 

@@ -69,6 +69,11 @@ func _s(t: int) -> float:
 	return -1.0 if t == 0 else 1.0
 
 
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own house (the one you empty).
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return Vector3(0, 0, _s(team) * (HOUSE_FRONT + HOUSE_DEPTH * 0.5)) - from
+
+
 func spawn_point(pid: int, idx: int) -> Vector3:
 	var t := team_of(pid)
 	return Vector3(-2.0 + (idx % 4) * 1.2, 1.3, _s(t) * (HOUSE_FRONT - 1.5))

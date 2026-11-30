@@ -86,6 +86,10 @@ func _ready() -> void:
 			var wa: Node = load("res://scripts/wall_audit.gd").new()
 			wa.set("game", self)
 			add_child(wa)
+		if Net.lab.begins_with("payout") or Net.lab.begins_with("team_id_"):   # scripts/payout_lab.gd
+			var pl: Node = load("res://scripts/payout_lab.gd").new()
+			pl.set("game", self)
+			add_child(pl)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
@@ -145,6 +149,17 @@ func server_load_mode(id: String) -> void:
 	if id != "lobby" and Intros.has_card(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
 		_state = "intro"
 		_intro_t = INTRO_TIME
+		# (5 s when everyone here has already seen this card this session: games review 2026-11-29)
+		var all_seen := not Net.players.is_empty()
+		for pid in Net.players:
+			if not (_cards_seen.get(pid, {}) as Dictionary).has(id):
+				all_seen = false
+		if all_seen:
+			_intro_t = INTRO_SEEN_TIME
+		for pid in Net.players:
+			if not _cards_seen.has(pid):
+				_cards_seen[pid] = {}
+			_cards_seen[pid][id] = true
 		_ready_set.clear()
 		_intro_prev.clear()
 
@@ -295,6 +310,7 @@ func _physics_process(dt: float) -> void:
 	_send_local_input(dt)
 	if not is_server or mode == null:
 		return
+	mode.wb_pre(dt, _state == "play")   # world buttons: a click aimed at one is the button's (scripts/world_buttons.gd)
 	if _state != "results" and mode_id != "lobby":
 		_endvote_tick(dt)
 		_lab_end(dt)
@@ -304,12 +320,17 @@ func _physics_process(dt: float) -> void:
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
 		mode.server_tick(dt)
+		mode.wb_post()
+		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)
 		_check_tape(dt)
 		_check_falls()
 		if mode_id != "lobby" and mode.is_over():
 			_state = "results"
 			_results_t = RESULTS_TIME
 			var txt: String = mode.results_text()
+			var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
+			if not pay.is_empty():
+				txt += "\n\n" + "\n".join(PackedStringArray(pay))
 			Net.record_round(mode.awarded)
 			txt += "\n\n" + Net.standings_line()
 			Net.log_line("Round over:\n" + txt)
@@ -443,7 +464,9 @@ func _lab_end(dt: float) -> void:
 					get_tree().quit()
 
 
-const INTRO_TIME := 14.0
+const INTRO_TIME := 10.0        # (14 -> 10, games review 2026-11-29)
+const INTRO_SEEN_TIME := 5.0    # when everyone present has seen this card this session
+static var _cards_seen := {}    # server: peer -> {mode id: true} (how-to-play cards shown this session)
 var _shot_cam: Array = (func():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--cam="):

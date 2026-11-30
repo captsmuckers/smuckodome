@@ -313,6 +313,11 @@ func on_player_spawned(p) -> void:
 	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
 
 
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own garage (the goal you defend).
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return Vector3(side(team) * HX, 0, 0) - from
+
+
 func spawn_point(pid: int, idx: int) -> Vector3:
 	return round_spawn(pid, idx)
 

@@ -111,6 +111,10 @@ func _ready() -> void:
 	Net.wallet_changed.connect(func(earned: int, _msg: String):
 		if earned > 0:
 			announce("+%d Smuckbucks" % earned, false))
+	team_banner = preload("res://scripts/ui/team_banner.gd").new()   # YOU ARE RED + camera turn (team games)
+	team_banner.name = "TeamBanner"
+	team_banner.hud = self
+	add_child(team_banner)
 	_vote = VoteMenu.new()
 	add_child(_vote)
 	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
@@ -621,6 +625,7 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 	return l
 
 
+var team_banner: Control
 var last_hud: Dictionary = {}   # the latest HUD dictionary (a mode's client prompt can read extra keys)
 
 
@@ -784,6 +789,11 @@ func _process(dt: float) -> void:
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
+	if _chips != null:
+		_chips.get_parent().visible = not _vote.visible and not _picker.visible   # (no "LMB grab" chip over the vote menu)
+	for l in [_hint, _players]:
+		if l != null:
+			l.visible = not _vote.visible   # (the key hints / online line stay out from under the vote menu)
 	if _corner != null:
 		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).
