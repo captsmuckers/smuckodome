@@ -153,7 +153,7 @@ func _build_garage() -> void:
 	for end: float in [-1.0, 1.0]:
 		Build.box(m, Vector3(6.2, 0.4, 0.4), w3(c + f * end * L * 0.5, 2.8), Color(0.9, 0.9, 0.88), Vector3(0, yaw, 0), false)
 	Build.box(m, Vector3(5.4, 0.03, L), w3(c, 0.04), Color(0.55, 0.55, 0.56), Vector3(0, yaw, 0), false)
-	Build.hint(m, "THE KOWALSKIS' GARAGE\n(doors on a timer)", w3(c - f * 7.0 + r * 5.0, 3.8), 44, Color(1, 0.8, 0.5), 35.0)
+	Build.hint(m, "THE KOWALSKIS' GARAGE", w3(c - f * 7.0 + r * 5.0, 3.8), 44, Color(1, 0.8, 0.5), 35.0)
 	# junk along the inside walls (visual)
 	Build.model(m, "furniture/washer", w3(c + r * 2.2 + f * 2.0), Vector3(0.9, 0, 0), yaw + 90.0)
 	Build.model(m, "survival/barrel", w3(c - r * 2.2 - f * 1.5), Vector3(0, 1.0, 0), 0.0)

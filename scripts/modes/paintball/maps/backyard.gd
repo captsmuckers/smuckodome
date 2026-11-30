@@ -53,6 +53,7 @@ func build(m) -> void:
 	var HALF_X := half.x
 	var HALF_Z := half.y
 	m.wall_in(Vector3(-HALF_X - 3, -3, -HALF_Z - 5), Vector3(HALF_X + 3, 0, HALF_Z + 5))   # hard walls: nobody leaves the map (playtest 2026-11-28)
+	cage(m, HALF_X + 1.3, HALF_Z + 1.4)   # the fences (x) and the low wall under the deck rail (z): no bounce clears them
 	ground = Build.box(m, Vector3(HALF_X * 2 + 6, 1, HALF_Z * 2 + 10), Vector3(0, -0.5, 0), GRASS) as StaticBody3D
 	ground.physics_material_override = PhysicsMaterial.new()
 	# Mowed stripes (visual)

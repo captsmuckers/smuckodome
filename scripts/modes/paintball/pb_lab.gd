@@ -6,19 +6,25 @@ extends RefCounted
 ## Mechanic labs (the host alone with dummies): paintball_spread (hip vs ADS vs crouch vs moving),
 ##   paintball_aim (a shot lands on the crosshair target), paintball_lag (rewind: hit with lag
 ##   compensation, miss without), paintball_reload (mag / reserve counts, reload, auto reload, refills),
-##   paintball_elim (damage, headshots, elimination, kill feed, regen).
+##   paintball_elim (damage, headshots, elimination, kill feed, regen), paintball_tramp_<map> (every
+##   trampoline, bounced off in every direction: never knocked down, never out of the arena cage),
+##   paintball_storm (THUNDERSTORM strikes: nobody twice in a row, once per 15 s at most, a shove, never a
+##   knock-down), paintball_bucket (hold LMB on the base paint bucket: reserve refills, no shot fired; the
+##   other team's bucket refuses), paintball_overtime (time runs out with both teams standing: the drip
+##   ends it, one winner).
 
 const Guns = preload("res://scripts/modes/paintball/guns.gd")
 const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
 const Rig = preload("res://scripts/camera_rig.gd")
 const Aim = preload("res://scripts/aim.gd")
+const Intros = preload("res://scripts/intros.gd")
 const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 const MATCH := ["paintball", "paintball_1v1", "paintball_3v3", "paintball_bots", "paintball_bighead", "paintball_dog", "paintball_net"]
 
 
 ## Mechanic labs run without problems (no sprinklers knocking the host over) and without a round end.
 static func quiet() -> bool:
-	return Net.lab.begins_with("paintball") and not _is_match()
+	return Net.lab.begins_with("paintball") and not _is_match() and Net.lab != "paintball_overtime"
 
 
 ## paintball_map_<id> (4v4) / paintball_map_<id>_6v6: a whole match on that map.
@@ -32,6 +38,9 @@ static func tick(m, dt: float) -> void:
 		return
 	if not Net.lab.begins_with("paintball"):
 		return
+	if Net.lab == "paintball_fill":
+		_lab_fill(m, dt)
+		return
 	if _is_match():
 		_match(m, dt)
 	else:
@@ -40,7 +49,7 @@ static func tick(m, dt: float) -> void:
 
 static func _per_team() -> int:
 	if Net.lab.begins_with("paintball_map_"):
-		return 6 if Net.lab.ends_with("_6v6") else 4
+		return 8 if Net.lab.ends_with("_8v8") else (6 if Net.lab.ends_with("_6v6") else 4)
 	match Net.lab:
 		"paintball", "paintball_net":
 			return 6
@@ -187,6 +196,8 @@ static func _track_stuck(m, L: Dictionary, p, inp: Dictionary) -> void:
 
 static func _host_input(m, aim: Vector3, b: int, cam: Vector3, mv := Vector2.ZERO) -> void:
 	m.game.inputs[1] = {"m": mv, "a": aim.normalized(), "b": b, "o": cam}
+	if Net.lab in ["paintball_bucket", "paintball_reload"]:
+		m.lab_m["_inp"] = m.game.inputs[1].duplicate()   # (paintball.gd wb_pre: the world buttons see it first)
 
 
 ## Camera position + aim for the host looking at `pt` (like the shoulder rig: behind, right, a bit up).
@@ -230,7 +241,16 @@ static func _mechanic(m, dt: float) -> void:
 			_lab_reload(m, L, host, dt)
 		"paintball_elim":
 			_lab_elim(m, L, host, dt)
+		"paintball_storm":
+			_lab_storm(m, L, host, dt)
+		"paintball_bucket":
+			_lab_bucket(m, L, host, dt)
+		"paintball_overtime":
+			_lab_overtime(m, L, host, dt)
 		_:
+			if Net.lab.begins_with("paintball_tramp_"):
+				_lab_tramp(m, L, host, dt)
+				return
 			print("LAB %s FAIL: unknown paintball scenario" % Net.lab)
 			m.game.get_tree().quit()
 
@@ -440,9 +460,18 @@ static func _lab_reload(m, L: Dictionary, host, dt: float) -> void:
 			b = 2
 			if t > 1.0:
 				step.call(4, {"dry": [s.mag, s.res], "dry_shots": m.shots_fired})
-		4:   # the base bucket refills the reserve
-			_place(host, m.map.bases[0] + Vector3(0, 1.0, 0))
+		4:   # the base bucket refills the reserve: aim at it, hold LMB (a world button)
+			var bk: Vector3 = m.map.buckets[0]
+			var tb: Vector3 = m.map.bases[0] - bk
+			tb.y = 0.0
+			var stand: Vector3 = bk + tb.normalized() * 1.3 + Vector3(0, 1.0, 0)
+			_place(host, stand)
+			aim = (bk + Vector3.UP * 0.68 - (stand + Vector3.UP * 0.55)).normalized()
+			cam = stand + Vector3.UP * 0.55 - aim * 2.5 + Vector3.UP * 0.4
+			m.buttons.aim_at(1, "m|bucket0")
+			b = 2 if t > 0.15 else 0   # (a fresh press: the one held from the dry step isn't the bucket's)
 			if t > 2.5:
+				m.buttons.aim_at(1, "")
 				step.call(5, {"at_base": [s.mag, s.res]})
 		5:   # a paint jug fills it all the way
 			if t < 0.05:
@@ -620,3 +649,260 @@ static func _pose(m, dt: float) -> void:
 		rig.pitch = lerpf(rig.pitch, clampf(want_pitch, -30.0, 20.0), 0.2)
 	if t < 0.2:
 		m.round_t = 20.0
+
+
+# ------------------------------------------------------------------ trampolines, storm, bucket, overtime
+
+## Every trampoline on this map: run onto it and off in 12 directions (sprinting, and at dive speed), and
+## bounce in place. The host must never be knocked down or tip over, and never land outside the arena cage
+## (map.cage_rect, else map.half): playtest 2026-11-29, a bounce took the owner out of the arena.
+static func _lab_tramp(m, L: Dictionary, host, dt: float) -> void:
+	_hold_dummies(m, L, [Vector3(0, 1.0, -2.0), Vector3(2, 1.0, -2.0), Vector3(-2, 1.0, -2.0)])
+	var tramps: Array = m.map.tramps
+	var rect: Rect2 = m.map.cage_rect if m.map.cage_rect.has_area() else Rect2(-m.map.half.x, -m.map.half.y, m.map.half.x * 2.0, m.map.half.y * 2.0)
+	if tramps.is_empty():
+		L["tramps"] = 0
+		L["ok"] = false
+		L["why"] = "no trampolines on this map: don't list a tramp lab for it"
+		m.lab_report()
+		return
+	# trials: per trampoline, 12 directions x 2 speeds, then one in place
+	var per := 12 * 2 + 1
+	var i: int = L["_n"]
+	if i >= tramps.size() * per:
+		L["tramps"] = tramps.size()
+		L["trials"] = i
+		L["cage"] = [rect.position.x, rect.position.y, rect.end.x, rect.end.y]
+		L["ok"] = int(L.get("outs", 0)) == 0 and int(L.get("knocks", 0)) == 0 and float(L.get("min_up", 1.0)) > 0.5 \
+			and int(L.get("fell", 0)) == 0 and int(L.get("high", 0)) == 0 and m.tramp_bounces >= i and float(L.get("max_y", 0.0)) > 4.0
+		L["bounces"] = m.tramp_bounces
+		m.lab_report()
+		return
+	var tp: Vector3 = tramps[i / per]
+	var k: int = i % per
+	var still: bool = k == per - 1
+	var a := TAU * float(k % 12) / 12.0
+	var dir := Vector3(cos(a), 0, sin(a))
+	var spd := 0.0 if still else (8.0 if k < 12 else 12.0)
+	var t: float = L["_t"]
+	if t < dt * 1.5:
+		_place(host, tp + Vector3(0, m.map.tramp_top + 0.85 + 0.25, 0) - dir * (0.0 if still else 0.6))
+		host.linear_velocity = dir * spd + Vector3.DOWN * 1.0
+		host.last_v = host.linear_velocity
+		host.knocked = 0.0
+		L["_out"] = false
+	var mv := Vector2(dir.x, dir.z) if not still else Vector2.ZERO
+	_host_input(m, dir + Vector3.DOWN * 0.1, 16 if not still else 0, host.global_position - dir * 3.0 + Vector3.UP * 1.5, mv)
+	var pos: Vector3 = host.global_position
+	L["max_y"] = maxf(float(L.get("max_y", 0.0)), pos.y)
+	var upd: float = host.global_basis.y.dot(Vector3.UP)
+	if upd < float(L.get("min_up", 1.0)) and pos.y > 1.7 and spd < 10.0:   # (tipping in the air off a sprint's bounce; crashing into a house corner later is the usual wobble)
+		L["min_up"] = upd
+		L["min_up_at"] = "%d:%.1f,%.1f,%.1f t%.1f" % [i, pos.x, pos.y, pos.z, t]
+	if host.knocked > 0.0 and not bool(L.get("_kn", false)):
+		L["_kn"] = true
+		L["knocks"] = int(L.get("knocks", 0)) + 1
+		L["knock_at"] = "%d:%.0f,%.1f,%.0f" % [i, pos.x, pos.y, pos.z]
+	if not rect.grow(0.4).has_point(Vector2(pos.x, pos.z)) and not bool(L["_out"]):
+		L["_out"] = true
+		L["outs"] = int(L.get("outs", 0)) + 1
+		L["out_at"] = "%d:%.1f,%.1f,%.1f" % [i, pos.x, pos.y, pos.z]
+	if pos.y < m.kill_y + 1.0:
+		L["fell"] = int(L.get("fell", 0)) + 1
+	if t > (4.0 if still else 3.2):
+		if pos.y > 4.4 and absf(host.linear_velocity.y) < 0.5:
+			L["high"] = int(L.get("high", 0)) + 1   # came to rest up high: a roof (upper floors are at 3 m)
+			L["high_at"] = "%d:%.1f,%.1f,%.1f" % [i, pos.x, pos.y, pos.z]
+		L["_n"] = i + 1
+		L["_t"] = 0.0
+		L["_kn"] = false
+
+
+## THUNDERSTORM: four players stand still, spread over the lawn, for 150 s of storm. Every strike's ring
+## shows BOLT_WARN s; nobody is aimed at twice in a row; nobody is struck (or aimed at) twice within
+## BOLT_PLAYER_CD s; at most about BOLT_AIMED of the strikes are aimed; a strike shoves, never knocks.
+static func _lab_storm(m, L: Dictionary, host, dt: float) -> void:
+	var spots := [Vector3(-8, 1.0, 4), Vector3(8, 1.0, -4), Vector3(0, 1.0, 8), Vector3(-9, 1.0, -7)]
+	var ds: Array = L["_d"]
+	var all: Array = [host] + ds
+	var t: float = L["_t"]
+	if t < dt * 1.5:
+		m._bolt_t = 1.0
+	m._tick_storm(dt)
+	for k in all.size():
+		var q = all[k]
+		if not is_instance_valid(q):
+			continue
+		if fmod(t, 1.0) < dt:
+			_place(q, spots[k])   # back to the spot once a second (the shove moves them in between)
+		m.game.inputs[q.peer_id] = {}
+		L["_kn"] = int(L.get("_kn", 0)) + (1 if q.knocked > 0.0 else 0)
+		var hv := Vector2(q.linear_velocity.x, q.linear_velocity.z).length()
+		L["max_shove"] = maxf(float(L.get("max_shove", 0.0)), hv)
+	if t < 150.0:
+		return
+	# Read the log: [clock, aimed pid, [struck pids]]
+	var last_aimed := 0
+	var twice := 0
+	var aimed := 0
+	var gaps := {}
+	var min_gap := 999.0
+	var struck_n := 0
+	for e in m.bolt_log:
+		var who: int = int(e[1])
+		if who != 0:
+			aimed += 1
+			if who == last_aimed:
+				twice += 1
+			last_aimed = who
+		var hit: Array = e[2] if e.size() > 2 else []
+		var evs: Array = hit.duplicate()
+		if who != 0 and not evs.has(who):
+			evs.append(who)
+		for pid in evs:
+			struck_n += 1
+			if gaps.has(pid):
+				min_gap = minf(min_gap, float(e[0]) - float(gaps[pid]))
+			gaps[pid] = float(e[0])
+	L["strikes"] = m.bolt_log.size()
+	L["aimed"] = aimed
+	L["aimed_twice_in_a_row"] = twice
+	L["player_events"] = struck_n
+	L["min_gap_s"] = snappedf(min_gap, 0.1)
+	L["warn_s"] = _k(m, "BOLT_WARN")
+	L["knocked_ticks"] = int(L.get("_kn", 0))
+	L["ok"] = m.bolt_log.size() >= 20 and twice == 0 and min_gap >= float(_k(m, "BOLT_PLAYER_CD")) - 2.6 - 0.05 \
+		and float(aimed) <= m.bolt_log.size() * 0.6 and int(L["knocked_ticks"]) == 0 and float(L["max_shove"]) > 2.0 \
+		and float(_k(m, "BOLT_WARN")) >= 2.2 and struck_n >= 4
+	m.lab_report()
+
+
+## The base paint bucket is a world button: aim at it, hold LMB, the reserve refills (no shot fired);
+## full = it refuses; the other team's bucket refuses; a passing stroll by the base no longer refills.
+static func _lab_bucket(m, L: Dictionary, host, dt: float) -> void:
+	_hold_dummies(m, L, [Vector3(12, 1.0, 10), Vector3(12, 1.0, -10), Vector3(-10, 1.0, -11)])
+	var s: Dictionary = m._ps(1)
+	var t: float = L["_t"]
+	var ph: int = L["_ph"]
+	var bk: Vector3 = m.map.buckets[0]
+	var to_base: Vector3 = m.map.bases[0] - bk
+	to_base.y = 0.0
+	var stand: Vector3 = bk + to_base.normalized() * 1.3 + Vector3(0, 1.0, 0)
+	var eye: Vector3 = stand + Vector3.UP * 0.55
+	var aim: Vector3 = (bk + Vector3.UP * 0.68 - eye).normalized()
+	var cam: Vector3 = eye - aim * 2.5 + Vector3.UP * 0.4
+	var B = m.buttons
+	var b := 0
+	match ph:
+		0:   # standing in the base, not aiming at the bucket: no refill any more (no zone)
+			_place(host, m.map.bases[0] + Vector3(0, 1.0, 0))
+			if t < 0.05:
+				s.mag = 20
+				s.res = 5
+			B.aim_at(1, "")
+			if t > 2.0:
+				L["zone_res"] = int(s.res)
+				L["_ph"] = 1
+				L["_t"] = 0.0
+		1:   # aim at our bucket, hold LMB
+			_place(host, stand)
+			B.aim_at(1, "m|bucket0")
+			if t < 0.05:
+				L["_shots"] = m.shots_fired
+			b = 2
+			if t > 0.6 and not L.has("res_mid"):
+				L["res_mid"] = int(s.res)
+				L["check"] = B._check(1, "m", "bucket0", false)
+			if t > 2.5:
+				L["res_full"] = int(s.res)
+				L["shots_while_dunking"] = m.shots_fired - int(L["_shots"])
+				L["holds"] = m.bucket_fills
+				L["_ph"] = 2
+				L["_t"] = 0.0
+		2:   # let go; full now: a press is refused
+			_place(host, stand)
+			B.aim_at(1, "m|bucket0")
+			b = 2 if t > 0.3 and t < 0.5 else 0
+			if t > 0.4 and not L.has("refused_full"):
+				L["refused_full"] = B.press(1, "m", "bucket0")   # (what a click's RPC does)
+			if t > 0.8:
+				L["_ph"] = 3
+				L["_t"] = 0.0
+		3:   # the other team's bucket: refused
+			var bk1: Vector3 = m.map.buckets[1]
+			var tb1: Vector3 = m.map.bases[1] - bk1
+			tb1.y = 0.0
+			var st1: Vector3 = bk1 + tb1.normalized() * 1.3 + Vector3(0, 1.0, 0)
+			_place(host, st1)
+			aim = (bk1 + Vector3.UP * 0.68 - (st1 + Vector3.UP * 0.55)).normalized()
+			cam = st1 + Vector3.UP * 0.55 - aim * 2.5 + Vector3.UP * 0.4
+			if t < 0.05:
+				s.res = 5
+			B.aim_at(1, "m|bucket1")
+			b = 2 if t > 0.3 else 0
+			if t > 0.4 and not L.has("refused_team"):
+				L["refused_team"] = B.press(1, "m", "bucket1")
+			if t > 1.2:
+				L["res_enemy"] = int(s.res)
+				L["ok"] = int(L["zone_res"]) == 5 and int(L["res_mid"]) > 5 and int(L["res_mid"]) < 60 and int(L["res_full"]) == 60 \
+					and int(L["shots_while_dunking"]) == 0 and str(L["refused_full"]) == "disabled" and str(L["refused_team"]) == "team" and int(L["res_enemy"]) == 5
+				L["stats"] = B.stats
+				m.lab_report()
+	_host_input(m, aim, b, cam)
+
+
+## Overtime: a 1v1 where nobody shoots. The round clock runs out with both standing: OVERTIME, the paint
+## drip takes everyone down, no regen, and the round ends inside OT_MAX with one team winning (here the
+## host dealt the only damage, so RED takes it even if both drip out together). The HUD says overtime.
+static func _lab_overtime(m, L: Dictionary, host, dt: float) -> void:
+	var ds: Array = L["_d"]
+	var far := [Vector3(10, 1.0, 8), Vector3(12, 1.0, -8), Vector3(-12, 1.0, -9)]
+	if m.round_n >= 1 and m._pause <= 0.0 and not L.has("_hit"):
+		L["_hit"] = true
+		m._damage(ds[0], host, 10.0, Vector3(1, 0, 0), false, Guns.w("marker"))   # 10 damage dealt by RED
+	if not L.has("rounds_seen") and m._pause <= 0.0:
+		_place(host, Vector3(-10, 1.0, 0))
+		for i in ds.size():
+			if is_instance_valid(ds[i]) and not m.out.get(ds[i].peer_id, false):
+				_place(ds[i], far[i])
+				m.game.inputs[ds[i].peer_id] = {}
+		_host_input(m, Vector3(0, -0.3, -1).normalized(), 0, host.global_position + Vector3(0.6, 1.1, 3.0))
+	if m.overtime and not L.has("ot_at"):
+		L["ot_at"] = snappedf(m.round_t, 0.1)
+		L["hud_ot"] = int(m.hud().pb[11])
+	if m.overtime:
+		L["ot_regen"] = bool(L.get("ot_regen", false)) or bool(m._ps(1).regen)
+	if m._round_winner >= 0 or (m._pause > 0.0 and m.round_n >= 1 and L.has("ot_at")):
+		L["rounds_seen"] = true
+		L["round_winner"] = m._round_winner
+		L["ot_len"] = snappedf(m._ot_t, 0.1) if m.overtime else snappedf(m.round_t - float(L["ot_at"]), 0.1)
+		# The card's numbers come from the constants (overtime length, regen delay)
+		var card := JSON.stringify(Intros.card("paintball"))
+		L["card_numbers"] = ("%d s" % int(_k(m, "OT_MAX"))) in card and ("%s s" % str(_k(m, "REGEN_DELAY"))) in card
+		L["ok"] = L.has("ot_at") and int(L["hud_ot"]) == 1 and m._round_winner == 0 and float(L["ot_len"]) <= float(_k(m, "OT_MAX")) + 0.5 \
+			and not bool(L.get("ot_regen", false)) and bool(L["card_numbers"])
+		m.lab_report()
+	if m._clock > 120.0:
+		L["ok"] = false
+		L["why"] = "no end"
+		m.lab_report()
+
+
+## Alone in a match: a bot fills the other team (review 3.9 S2: a one-team match used to end as a draw),
+## plays (moves and shoots), and the round can be won.
+static func _lab_fill(m, dt: float) -> void:
+	var L: Dictionary = m.lab_m
+	var host = m.game.players_by_peer.get(1)
+	if host == null or m.round_n < 1:
+		return
+	L["_t"] = float(L.get("_t", 0.0)) + dt
+	_host_input(m, Vector3(0, -0.2, -1).normalized(), 0, host.global_position + Vector3(0.6, 1.1, 3.0))
+	if not L.has("bots"):
+		L["bots"] = m._fill_bots.size()
+		L["bot_team"] = int(m._fill_bots[0].team) if not m._fill_bots.is_empty() else -1
+		L["host_team"] = int(host.team)
+		L["contested"] = m.contested
+	if float(L["_t"]) > 20.0:
+		L["bot_shots"] = m.shots_fired
+		L["ok"] = int(L["bots"]) == 1 and int(L["bot_team"]) == 1 - int(L["host_team"]) and bool(L["contested"]) and m.shots_fired > 0
+		m.lab_report()
