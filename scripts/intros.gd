@@ -138,7 +138,7 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"tltw": {
-		"goal": "Red vs Blue, about 12 min: every player owns a BACKYARD. Pests that reach your patio knock over your team's FLAMINGOS. Out of flamingos = you lose.",
+		"goal": "Red vs Blue, about 20 min: every player owns a BACKYARD. Pests that reach your patio knock over your team's FLAMINGOS. Out of flamingos = you lose.",
 		"how": [
 			"The mouse is free here, RTS style. Pick a tower on the command card (bottom right, or keys 1-4): its ghost follows the cursor. Click a square of any yard on your team to build it (Shift+click keeps building, right click cancels).",
 			"Pests walk the shortest way round your stuff: build a MAZE. The ghost turns red where a tower would close the path. Click a tower to select it: the card upgrades it (anyone on the team) or sells it (yours only).",

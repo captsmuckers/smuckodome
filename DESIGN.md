@@ -321,10 +321,10 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   with time; last one with lives wins. **Team versions** add shared lives, sends that go to the opposing team's lanes,
   helping a teammate's lane (defending it, pooled upgrades/king-style team buys), sender/builder roles and saving up for a
   combined big send.
-- **Goal (about 12 min):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
+- **Goal (about 20 min):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
   `TeamLineTowerWars.next_team_size`). Pests that reach your patio knock over the team's plastic **FLAMINGOS** (shared lives,
-  20 + 15 per yard). Out of flamingos = lose. At 12:00 more flamingos wins (then income, then pests stopped). (Was 20
-  minutes; the games review cut it to 12, block party from 8:00.)
+  20 + 15 per yard). Out of flamingos = lose. At 20:00 more flamingos wins (then income, then pests stopped). (The games
+  review suggested 12 minutes; the owner keeps the long games' length until playtests decide.)
 - **Map:** yards side by side on each team's half (RED -x, BLUE +x), the street between them. Each yard: a 7 x 16 lawn grid
   (1.5 m squares), the back gate on the alley (pests come in) and a patio (pests go out; you spawn here).
   The sidewalk joins every patio and the street. The street has each team's flamingo lawn. No pads anywhere.
@@ -367,7 +367,7 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   (or the slapper: Slap does 12 to pests in your team's yards).
 - **Money:** income every 12 s (start $80, +10 base). **Neighborhood waves** every 45 s from 1:00 hit every yard of both
   teams (gnomes, raccoons, mowers, drones, later a president; each costs 1 flamingo) so even quiet yards get tested.
-  8:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends. A yard that opens
+  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends. A yard that opens
   mid-match (a 7th+ person) starts with $80 + $40 per minute played (review S4).
 - **HOA BOARD (team chip-in, $40 a press; the last button of the card's bottom row opens it, BACK returns):** prices
   are for 3-yard teams and scale with team size (x size / 3, review S2): WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS

@@ -1,5 +1,5 @@
 extends "res://scripts/modes/mode.gd"
-## TEAM LINE TOWER WARS (Teams, about 12 min). Our take on the team line-tower-wars custom maps.
+## TEAM LINE TOWER WARS (Teams, about 20 min). Our take on the team line-tower-wars custom maps.
 ##
 ## Every player owns one BACKYARD (a lane: a 7 x 16 lawn grid). Pests come in through the back
 ## gate and try to reach the patio door of your house. Each one that gets in knocks over one or
@@ -22,7 +22,7 @@ extends "res://scripts/modes/mode.gd"
 ## the HOA BOARD (the card's last button: chip-in team buys: WATER PRESSURE, MORE FLAMINGOS, BLOCK PARTY
 ## sends into every enemy yard, HELP A NEIGHBOR gives gold to your poorest teammate).
 ## Neighborhood waves hit every yard on both teams every 45 s so idle yards still get tested.
-## 8:00 BLOCK PARTY: waves every 25 s, pests get tougher every minute. 12:00: more flamingos wins.
+## 14:00 BLOCK PARTY: waves every 25 s, pests get tougher every minute. 20:00: more flamingos wins.
 ##
 ## Bots own every empty yard (real player bodies, peer ids < 0); a joining player takes one over.
 ##
@@ -34,8 +34,8 @@ extends "res://scripts/modes/mode.gd"
 const Fx = preload("res://scripts/fx.gd")
 const Models = preload("res://scripts/models.gd")
 
-const MATCH_TIME := 720.0        # 12 minutes (was 20: the games review, a party night's longest)
-const PARTY_AT := 480.0          # clock: BLOCK PARTY overtime from 8:00
+const MATCH_TIME := 1200.0       # 20 minutes (owner: the long games' length is settled by playing, not changed yet)
+const PARTY_AT := 840.0          # clock: BLOCK PARTY overtime
 const LATE_GOLD := 40.0          # a yard that opens mid-match starts with this much more per minute played
 const HOME_PAN := 8.0           # the RTS camera rests this far up the yard from your kid
 const INCOME_T := 12.0
