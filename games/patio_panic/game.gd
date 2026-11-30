@@ -19,6 +19,13 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Labs: pp_call (standing on the called colour survives, the other board drops and its player is out,
 ##   only non-called boards drop, all come back), pp_match (8 bots, a whole match ends with a winner),
 ##   pp_shove (bump distance, no knockdown, an outward bump at the deck edge keeps you dry).
+## - Phase 2 (2026-11-29, review 3.17): no call repeats the one before (_prev_call); out is decided by
+##   position, JUDGE_T after the drop, all at once (jumping doesn't save you); from SQUEEZE_AT only
+##   SQUEEZE_SAFE boards of the called colour are left; every colour has a shape (circle, square, plus,
+##   diamond, ring, bars) on its boards and on the flags. Overtime (the buzzer with 2+ dry): one safe board a
+##   call, quick calls. Last ones in together: the one nearest the safe board / middle takes it.
+##   HUD: no lines (the flags and the big call). Labs: pp_judge, pp_overtime, pp_big (16 players).
+##   N1 (a pie role for the soaked) not done: it needs a lounge kit of its own; the soaked heckle as before.
 ## - Unfinished / ideas: there is no Dad model yet (the lifeguard chair is empty, the flags do the calling);
 ##   soaked players just watch from the lounge (a pool noodle to bonk the survivors would be fun).
 
@@ -27,20 +34,21 @@ const META := {
 	"name": "PATIO PANIC",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Stand on the colour that's called. Everything else drops into the pool. Last one dry wins the round. Best of 3.",
+		"goal": "Stand on the colour that's called. Everything else drops into the pool. Last one dry wins the round.",
 		"how": [
-			"Watch the corner flags: get onto a board of that colour before the others stop shaking and drop.",
-			"{slap} gives a light bump: nudge someone a step off the safe board. {sprint} when the safe colour is far away.",
-			"Calls come faster and the colours get scarcer. Dropped boards come back in new colours.",
+			"Watch the corner flags (a colour and its shape) and get onto a board of that colour before the rest drop.",
+			"{slap} gives a light bump: nudge someone off the safe board. {sprint} when the safe colour is far away.",
+			"Calls come faster; from %d s only two boards of the called colour are left." % int(SQUEEZE_AT),
+			"Best of 3. At the buzzer: one safe board per call until one of you is dry.",
 		],
 		"tip": "There's always room on the blue boards. Until you get there.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,15,0,-1,0",
-	"labs": ["pp_call", "pp_match", "pp_shove"],
+	"labs": ["pp_call", "pp_match", "pp_shove", "pp_judge", "pp_overtime", "pp_big"],
 }
 
 const T := 2.0               # board size
@@ -66,7 +74,15 @@ const BUMP_T := 0.7           # ... and eases to nothing over this long: about 1
 const BUMP_UP := 1.0          # a little hop (m/s), for the feel
 const EDGE_KEEP := 0.5        # a bump never carries you closer than this to the deck edge
 const IDLE_FLAG := Color(0.3, 0.3, 0.32)
-const BOT_NAMES := ["Noodle", "Floatie", "Cannonball", "Chlorine", "Lifeguard", "Belly Flop", "Sunscreen", "Goggles", "Splash", "Towel", "Deep End"]
+const JUDGE_T := 0.5          # this long after the drop, anyone not over a called board that's up is out (review 3.17 S2)
+const SQUEEZE_AT := 40.0      # from here every call leaves only SQUEEZE_SAFE boards of the colour (review 3.17 S3)
+const SQUEEZE_SAFE := 2
+const OT_WARN := 1.2          # overtime: one safe board a call, and quick calls
+const OT_CALM := 0.6
+## A shape per colour (review 3.17 S4: colour was the only cue), on the boards and the flags.
+const SHAPES := ["circle", "square", "plus", "diamond", "ring", "bars"]
+const BOT_NAMES := ["Noodle", "Floatie", "Cannonball", "Chlorine", "Lifeguard", "Belly Flop", "Sunscreen", "Goggles", "Splash", "Towel", "Deep End",
+	"Inflatable", "Snorkel", "Dive", "Ripple"]
 
 var grid := 6
 var tiles: Array = []        # kinematic entities
@@ -96,6 +112,15 @@ var _lab_a := -1
 var _lab_b := -1
 var _lab_inp := {}
 var _bumps := {}             # pid -> [direction, seconds]: a light bump in progress
+var _prev_call := -1         # the last call (no repeats: call_col is reset between calls; review 3.17 S1)
+var _judge_t := -1.0         # >= 0: seconds to the position judgement after a drop
+var _repeats := 0            # labs: a call the same as the one before (must stay 0)
+var _squeeze_max := 0        # labs: most safe boards left by a call after SQUEEZE_AT
+var _ot_rounds := 0
+var _ended_in_ot := false
+var _ot_len := 0.0
+var _ot_board := -1          # overtime: the last safe board (overtime_center)
+var _judged := 0             # labs: players put out by the position judgement
 
 
 func _init() -> void:
@@ -202,7 +227,9 @@ func _grid_for(n: int) -> int:
 
 ## Players about to play (the host may not have its body yet when round 1 is set up).
 func _headcount() -> int:
-	return maxi(players().size(), Net.players.size())
+	if sudden_death or round_n > 1:
+		return maxi(everyone().size(), 1)
+	return maxi(everyone().size(), Net.players.size())
 
 
 func _tile_pos(i: int) -> Vector3:
@@ -223,15 +250,56 @@ func _tile_at(p: Vector3) -> int:
 
 func _board_parts(ci: int) -> Array:
 	var c: Color = COLS[ci][1]
-	var line := c.darkened(0.35)
 	var parts: Array = [{"size": Vector3(T - 0.08, BOARD_H, T - 0.08), "color": c}]
-	for k in 3:
-		parts.append({"size": Vector3(T - 0.12, 0.02, 0.05), "offset": Vector3(0, BOARD_H * 0.5 + 0.005, -0.48 + k * 0.48), "color": line, "nocol": true})
+	parts.append_array(_shape_parts(ci, Vector3(0, BOARD_H * 0.5 + 0.006, 0), false, 1.0))
 	return parts
 
 
+## The colour's shape as flat parts: lying on a board (vertical false) or standing on a flag (true, facing
+## +z and -z). Ink: the colour much darker (light grey on the white).
+static func _shape_parts(ci: int, at: Vector3, vertical: bool, k: float) -> Array:
+	var c: Color = COLS[ci][1]
+	var ink := c.darkened(0.55) if ci != 5 else Color(0.45, 0.47, 0.5)
+	var th := 0.012
+	var out: Array = []
+	var flat := func(sx: float, sz: float, off: Vector3, turn: float) -> Dictionary:
+		if vertical:
+			return {"size": Vector3(sx, sz, th), "offset": at + Vector3(off.x, -off.z, 0), "rot": Vector3(0, 0, turn), "color": ink, "nocol": true}
+		return {"size": Vector3(sx, th, sz), "offset": at + off, "rot": Vector3(0, turn, 0), "color": ink, "nocol": true}
+	var disc := func(r: float, col: Color, lift: float) -> Dictionary:
+		if vertical:
+			return {"shape": "cyl", "radius": r, "height": th, "offset": at + Vector3(0, 0, lift), "rot": Vector3(90, 0, 0), "color": col, "nocol": true}
+		return {"shape": "cyl", "radius": r, "height": th, "offset": at + Vector3(0, lift, 0), "color": col, "nocol": true}
+	match SHAPES[ci % SHAPES.size()]:
+		"circle":
+			out.append(disc.call(0.45 * k, ink, 0.0))
+		"square":
+			out.append(flat.call(0.8 * k, 0.8 * k, Vector3.ZERO, 0.0))
+		"plus":
+			out.append(flat.call(0.95 * k, 0.26 * k, Vector3.ZERO, 0.0))
+			out.append(flat.call(0.26 * k, 0.95 * k, Vector3.ZERO, 0.0))
+		"diamond":
+			out.append(flat.call(0.66 * k, 0.66 * k, Vector3.ZERO, 45.0))
+		"ring":
+			out.append(disc.call(0.48 * k, ink, 0.0))
+			out.append(disc.call(0.28 * k, c, th * 0.6))
+		"bars":
+			out.append(flat.call(0.9 * k, 0.2 * k, Vector3(0, 0, -0.22 * k), 0.0))
+			out.append(flat.call(0.9 * k, 0.2 * k, Vector3(0, 0, 0.22 * k), 0.0))
+	if vertical:
+		# the same shape on the back of the flag
+		var back: Array = []
+		for pt in out:
+			var q: Dictionary = pt.duplicate()
+			var o: Vector3 = q.offset
+			q["offset"] = Vector3(o.x, o.y, at.z - (o.z - at.z) - 0.1)
+			back.append(q)
+		out.append_array(back)
+	return out
+
+
 func round_spawn(_pid: int, i: int) -> Vector3:
-	var n := maxi(players().size(), 1)
+	var n := maxi(everyone().size(), 1)
 	var g := _grid_for(_headcount())
 	var r := (g - 1) * T * 0.32
 	var a := TAU * i / n + 0.4
@@ -241,8 +309,13 @@ func round_spawn(_pid: int, i: int) -> Vector3:
 func setup_round(n: int) -> void:
 	if Net.lab == "pp_match" and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(7)
-	elif Net.lab in ["pp_call", "pp_shove"] and n == 1 and my_bots.is_empty():
+	elif Net.lab in ["pp_call", "pp_shove", "pp_judge"] and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(1)
+	elif Net.lab == "pp_overtime" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(2)
+		round_time = 6.0   # the buzzer before the first drop: all three dry
+	elif Net.lab == "pp_big" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(15)   # 16 players: the lobby cap
 	for e in tiles + flags:
 		if e != null and is_instance_valid(e):
 			game.despawn(e.eid)
@@ -272,9 +345,14 @@ func setup_round(n: int) -> void:
 	_pending.clear()
 	last_shove.clear()
 	_bumps.clear()
-	for p in players():
-		p.eliminated = false
-	if Net.lab == "pp_call":
+	_prev_call = -1
+	_judge_t = -1.0
+	_ot_board = -1
+	for pid in everyone():
+		var pl = game.players_by_peer.get(pid)
+		if pl != null:
+			pl.eliminated = false
+	if Net.lab in ["pp_call", "pp_judge"]:
 		round_time = 999.0
 		_lab_a = grid + 1
 		for i in tiles.size():
@@ -286,7 +364,8 @@ func setup_round(n: int) -> void:
 	if Net.lab == "pp_shove":
 		round_time = 999.0
 		cyc_t = 999.0   # no calls: the deck stays up while we measure bumps
-	game.announce("ROUND %d: WATCH THE FLAGS" % n, true)
+	if Net.lab == "pp_judge":
+		round_time = 999.0
 
 
 func _set_flags(ci: int) -> void:
@@ -298,8 +377,10 @@ func _set_flags(ci: int) -> void:
 	for s in _flag_spots():
 		var yaw := atan2(-s.x, -s.z)   # the flag faces the pool
 		var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(s.x, 4.3, s.z))
-		flags.append(game.spawn("kinematic", xf, {"parts": [
-			{"size": Vector3(2.2, 1.4, 0.08), "offset": Vector3(1.15, 0, 0), "color": c, "nocol": true}]}))
+		var parts: Array = [{"size": Vector3(2.2, 1.4, 0.08), "offset": Vector3(1.15, 0, 0), "color": c, "nocol": true}]
+		if ci >= 0:
+			parts.append_array(_shape_parts(ci, Vector3(1.15, 0, 0.05), true, 1.15))
+		flags.append(game.spawn("kinematic", xf, {"parts": parts}))
 
 
 ## Colours in play: 4, then a new one every 3 calls, up to 6.
@@ -325,7 +406,7 @@ func _pick_call() -> int:
 			count[tcol[i]] += 1
 	var opts: Array = []
 	for c in cols:
-		if count[c] >= 1 and c != call_col:
+		if count[c] >= 1 and c != _prev_call:
 			opts.append(c)
 	if opts.is_empty():
 		return tcol[0]
@@ -339,11 +420,19 @@ func _pick_call() -> int:
 func server_tick(dt: float) -> void:
 	_bt += dt
 	for pid in my_bots:
-		game.inputs[pid] = bot_input(pid, _bt) if Net.lab != "pp_call" else {"m": Vector2.ZERO, "b": 0}
-	if Net.lab == "pp_match":
+		game.inputs[pid] = bot_input(pid, _bt) if not Net.lab in ["pp_call", "pp_judge"] else {"m": Vector2.ZERO, "b": 0}
+	if Net.lab in ["pp_match", "pp_overtime", "pp_big"]:
 		game.inputs[1] = bot_input(1, _bt)
 	elif Net.lab == "pp_call":
 		game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	elif Net.lab == "pp_judge":
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 1 if fmod(_bt, 0.9) < 0.05 else 0}   # hops the whole time
+	if Net.lab == "pp_overtime" and phase == "post" and not lab_m.has("_done"):
+		lab_m = {"_done": true, "winners": _last_winners.size(), "overtimes": _ot_rounds, "ended_in_overtime": _ended_in_ot,
+			"overtime_s": snappedf(_ot_len, 0.1), "squeeze_max": _squeeze_max}
+		if _ot_rounds < 1 or not _ended_in_ot or _last_winners.size() != 1:
+			lab_m["FAIL"] = "a buzzer with three dry didn't end in overtime with one winner"
+		lab_report()
 	elif Net.lab == "pp_shove":
 		for pid in my_bots:
 			game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
@@ -358,6 +447,7 @@ func round_tick(dt: float) -> void:
 	_clock += dt
 	_fell_now.clear()
 	_cycle_tick(dt)
+	_judge_tick(dt)
 	_out_tick()
 	if Net.lab == "pp_call":
 		_lab_call_tick()
@@ -365,13 +455,15 @@ func round_tick(dt: float) -> void:
 	if Net.lab == "pp_shove":
 		_lab_shove_tick(dt)
 		return
+	if Net.lab == "pp_judge":
+		_lab_judge_tick()
+		return
 	var alive := alive_ids()
-	var n := players().size()
+	var n := everyone().size()
 	if n >= 2 and alive.size() <= 1:
-		_round_lens.append(snappedf(_clock, 0.1))
-		end_round(alive if not alive.is_empty() else _fell_now.duplicate())
+		# The last ones all went in together: whoever was nearest a safe board (or the middle) takes it.
+		end_round(alive if not alive.is_empty() else (overtime_pick(_fell_now) if _fell_now.size() > 1 else _fell_now.duplicate()))
 	elif n == 1 and alive.is_empty():
-		_round_lens.append(snappedf(_clock, 0.1))
 		end_round([])
 
 
@@ -382,8 +474,15 @@ func _cycle_tick(dt: float) -> void:
 	match cyc:
 		"calm":
 			call_col = _pick_call()
-			if Net.lab == "pp_call":
+			if Net.lab in ["pp_call", "pp_judge"]:
 				call_col = tcol[_lab_a]
+			if call_col == _prev_call:
+				_repeats += 1
+			_prev_call = call_col
+			if overtime:
+				_squeeze(1)
+			elif _clock >= SQUEEZE_AT and not Net.lab in ["pp_call", "pp_judge"]:
+				_squeeze(SQUEEZE_SAFE)
 			for i in tiles.size():
 				if tstate[i] == 0 and tcol[i] != call_col:
 					tstate[i] = 1
@@ -391,7 +490,7 @@ func _cycle_tick(dt: float) -> void:
 			_set_flags(call_col)
 			game.announce("%s!" % COLS[call_col][0], true)
 			cyc = "warn"
-			cyc_t = warn_time(calls)
+			cyc_t = OT_WARN if overtime else warn_time(calls)
 			_calls_total += 1
 		"warn":
 			var k := 0
@@ -405,6 +504,7 @@ func _cycle_tick(dt: float) -> void:
 						game.fx("splash", Vector3(_tile_pos(i).x, WATER_Y + 0.2, _tile_pos(i).z), 1.6)
 			cyc = "drop"
 			cyc_t = DOWN_HOLD + 0.5
+			_judge_t = JUDGE_T
 		"drop":
 			for i in tiles.size():
 				if tstate[i] == 3:
@@ -419,9 +519,53 @@ func _cycle_tick(dt: float) -> void:
 			call_col = -1
 			_set_flags(-1)
 			cyc = "calm"
-			cyc_t = calm_time(calls)
+			cyc_t = OT_CALM if overtime else calm_time(calls)
 			if calls == 6:
 				game.announce("FASTER!", false)
+
+
+## Leave only `keep` boards of the called colour that are up (the ones nearest the middle of the deck); the rest
+## take another colour now, so they shake and drop with everything else.
+func _squeeze(keep: int) -> void:
+	var mine: Array = []
+	for i in tiles.size():
+		if tcol[i] == call_col and tstate[i] == 0:
+			mine.append(i)
+	if mine.is_empty():
+		var best := -1
+		for i in tiles.size():
+			if tstate[i] == 0 and (best < 0 or _tile_pos(i).length() < _tile_pos(best).length()):
+				best = i
+		if best < 0:
+			return
+		_reskin(best, call_col, _tile_pos(best))
+		mine = [best]
+	mine.sort_custom(func(a, b): return _tile_pos(a).length() < _tile_pos(b).length())
+	var cols := colours_now(calls)
+	for j in range(keep, mine.size()):
+		var i: int = mine[j]
+		_reskin(i, (call_col + 1 + randi() % maxi(cols - 1, 1)) % maxi(cols, 2), _tile_pos(i))
+	_squeeze_max = maxi(_squeeze_max, mini(keep, mine.size()))
+	_ot_board = mine[0]
+
+
+## JUDGE_T after the drop: everyone not standing over a called board that's up is out, all at once (jumping
+## doesn't save you: review 3.17 S2).
+func _judge_tick(dt: float) -> void:
+	if _judge_t < 0.0:
+		return
+	_judge_t -= dt
+	if _judge_t > 0.0:
+		return
+	_judge_t = -1.0
+	for pid in alive_ids():
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p):
+			continue
+		var i := _tile_at(p.global_position)
+		if i < 0 or tcol[i] != call_col or tstate[i] != 0:
+			_judged += 1
+			_splash_out(p)
 
 
 func _tiles_tick(dt: float) -> void:
@@ -522,22 +666,31 @@ func _splash_out(p) -> void:
 	_outs_total += 1
 	_pending[pid] = OUT_DELAY
 	game.fx("splash", Vector3(p.global_position.x, WATER_Y + 0.2, p.global_position.z), 1.4)
-	if out.size() == 1 and players().size() >= 3:
-		first_in[pid] = first_in.get(pid, 0) + 1
-	var by := ""
+	if out.size() == 1 and everyone().size() >= 3:
+		bump(first_in, pid)
 	var sh: Array = last_shove.get(pid, [0, -100.0])
 	if _clock - float(sh[1]) < 2.5 and int(sh[0]) != pid and int(sh[0]) != 0:
-		shoves_in[int(sh[0])] = shoves_in.get(int(sh[0]), 0) + 1
-		by = " (shoved by %s!)" % pname_of(int(sh[0]))
+		bump(shoves_in, int(sh[0]))
 	var left := alive_ids().size()
-	game.announce("SPLASH! %s is in the pool%s%s" % [pname_of(pid), by, ("  ·  %d left" % left) if left > 1 else ""], left <= 2)
+	game.announce("%s: SPLASH%s" % [pname_of(pid).to_upper(), ("  ·  %d LEFT" % left) if left > 1 else ""], left <= 2)
+
+
+
+## Names for the calls: test bots aren't in Net.players, so fall back to the body's name.
+func pname_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return Net.players[pid].name
+	var p = game.players_by_peer.get(pid) if game else null
+	if p != null and is_instance_valid(p) and str(p.pname) != "":
+		return p.pname
+	return "someone"
 
 
 func alive_ids() -> Array:
 	var ids: Array = []
-	for p in players():
-		if not out.has(p.peer_id):
-			ids.append(p.peer_id)
+	for pid in everyone():
+		if not out.has(pid) and game.players_by_peer.has(pid):
+			ids.append(pid)
 	return ids
 
 
@@ -552,9 +705,34 @@ func voice_fx(pid: int) -> String:
 
 
 func timeout_winners() -> Array:
-	_round_lens.append(snappedf(_clock, 0.1))
 	_timeouts.append(alive_ids().size())
-	return alive_ids()   # everyone still dry shares the round
+	return alive_ids()   # 2+ dry: overtime (never a shared round)
+
+
+## The buzzer with 2+ dry: every call from now leaves ONE safe board (the one nearest the middle), with quick
+## calls, so the deck decides it in a call or two. (The machine's 20 s cap: closest to that board.)
+func overtime_begin(_tied: Array) -> bool:
+	_ot_rounds += 1
+	if cyc == "calm":
+		cyc_t = minf(cyc_t, 0.3)
+	return true
+
+
+func overtime_center() -> Vector3:
+	return _tile_pos(_ot_board) if _ot_board >= 0 else Vector3.ZERO
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
+		_round_lens.append(snappedf(_clock, 0.1))
+	super.end_round(winners)
+
+
+## Benched players (joined mid-round, or out of the sudden-death round) watch from the lounge.
+func bench_spot(_p):
+	return LOUNGE + Vector3(randf_range(-5.0, 5.0), 1.4, randf_range(-0.4, 1.0))
 
 
 func on_player_fell(p) -> void:
@@ -616,11 +794,9 @@ func _bump_tick(dt: float) -> void:
 
 # ------------------------------------------------------------------ HUD, prompts, results
 
+## No HUD lines: the flags (colour + shape) and the big call say it.
 func round_lines() -> Array:
-	if phase != "play":
-		return []
-	var c := "CALL: %s" % COLS[call_col][0] if call_col >= 0 else "CALL: ..."
-	return [c, "On deck: %d of %d" % [alive_ids().size(), players().size()]]
+	return []
 
 
 func prompt_for(player) -> String:
@@ -773,6 +949,35 @@ func _lab_call_tick() -> void:
 		lab_report()
 
 
+## pp_judge: the host hops up and down on a board that's not the call. JUDGE_T after the drop they're out
+## (in the air or not); the bot stands on a called board and stays in.
+func _lab_judge_tick() -> void:
+	if not lab_m.has("_placed"):
+		var host = game.players_by_peer.get(1)
+		var bot = game.players_by_peer.get(my_bots[0])
+		if host == null or bot == null:
+			return
+		lab_m["_placed"] = true
+		respawn(bot, _tile_pos(_lab_a) + Vector3.UP * 1.2)
+		respawn(host, _tile_pos(_lab_b) + Vector3.UP * 1.2)
+	if cyc == "drop" and not lab_m.has("_drop_at"):
+		lab_m["_drop_at"] = _clock
+	if out.has(1) and not lab_m.has("out_after_drop"):
+		lab_m["out_after_drop"] = snappedf(_clock - float(lab_m.get("_drop_at", _clock)), 0.01)
+		lab_m["host_y_at_out"] = snappedf(game.players_by_peer.get(1).global_position.y, 0.01)
+		lab_m["judged"] = _judged
+	if cyc == "rise" and lab_m.has("_drop_at"):
+		lab_m["bot_in"] = not out.has(my_bots[0])
+		lab_m["host_out"] = out.has(1)
+		var t_out := float(lab_m.get("out_after_drop", 99.0))
+		if not lab_m.host_out or not lab_m.bot_in or t_out > JUDGE_T + 0.05 or int(lab_m.get("judged", 0)) < 1:
+			lab_m["FAIL"] = "the position judgement didn't put the hopping host out at the drop + %.1f s" % JUDGE_T
+		lab_report()
+	elif _clock > 30.0:
+		lab_m["FAIL"] = "timeout"
+		lab_report()
+
+
 ## pp_shove: the host bumps a standing bot. Trial "mid" in the middle of the deck, trial "edge" on the edge
 ## board, outwards. Measures how far the bot goes, whether it was knocked down, and whether it stays dry.
 func _lab_shove_tick(dt: float) -> void:
@@ -836,16 +1041,21 @@ func _lab_shove_verdict() -> void:
 
 func is_over() -> bool:
 	var over := super.is_over()
-	if over and Net.lab == "pp_match" and not lab_m.has("_done"):
+	if over and Net.lab in ["pp_match", "pp_big"] and not lab_m.has("_done"):
 		lab_m = {"_done": true, "rounds": round_n, "winners": match_winners().size(), "round_lens": _round_lens,
 			"timeout_survivors": _timeouts, "calls": _calls_total, "outs": _outs_total, "shoved_in": _sum(shoves_in),
-			"players": players().size(), "grid": grid}
-		if match_winners().is_empty():
-			lab_m["FAIL"] = "no match winner"
+			"players": players().size(), "grid": grid, "repeats": _repeats, "squeeze_max": _squeeze_max, "overtimes": _ot_rounds,
+			"judged": _judged}
+		if match_winners().size() != 1:
+			lab_m["FAIL"] = "the match should end with one winner"
 		elif _outs_total < players().size():
 			lab_m["FAIL"] = "hardly anyone fell in"
+		elif _repeats != 0:
+			lab_m["FAIL"] = "a call repeated the one before"
+		elif _squeeze_max > SQUEEZE_SAFE:
+			lab_m["FAIL"] = "a late call left more than %d safe boards" % SQUEEZE_SAFE
 		for l in _round_lens:
-			if float(l) < 8.0 or float(l) > 61.0:
+			if float(l) < 5.0 or float(l) > round_time + OVERTIME_MAX + 1.0:
 				lab_m["FAIL"] = "round length %.1f s out of range" % l
 		lab_report()
 	return over

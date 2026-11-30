@@ -517,6 +517,17 @@ func _live_chairs() -> int:
 	return chairs.size()
 
 
+
+## Names for the calls: test bots aren't in Net.players, so fall back to the body's name.
+func pname_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return Net.players[pid].name
+	var p = game.players_by_peer.get(pid) if game else null
+	if p != null and is_instance_valid(p) and str(p.pname) != "":
+		return p.pname
+	return "someone"
+
+
 func _longest_sitter() -> int:
 	var best := 0
 	var bt := -1.0
