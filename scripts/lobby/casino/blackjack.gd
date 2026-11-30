@@ -106,9 +106,9 @@ static func discard_xf(k: int) -> Transform3D:
 ## The floating total by hand i (i = SEATS: Grandma's).
 static func total_pos(i: int) -> Vector3:
 	if i >= SEATS:
-		return L.at(L.BJ + Vector3(0, TOP + 0.32, -0.95))
+		return L.at(L.BJ + Vector3(0, TOP + 0.004, -0.3))   # on the felt in front of Grandma's cards
 	var o := spot(i)
-	return o + ((o - L.at(L.BJ)) * Vector3(1, 0, 1)).normalized() * 0.3 + Vector3(0, 0.12, 0)   # over the betting circle
+	return Vector3(0, L.C.y + TOP + 0.004, 0) + (o + ((o - L.at(L.BJ)) * Vector3(1, 0, 1)).normalized() * 0.52) * Vector3(1, 0, 1)   # on the felt, between the circle and the rail
 
 
 ## Place i's console: a slanted desk on the rail. Its frame: out (from the table), n (out of the desk top),
@@ -179,25 +179,18 @@ func build() -> void:
 	for i in SEATS:
 		_console(i)
 	if not Net.dedicated:
-		_board = Build.label(self, "", L.at(L.BJ + Vector3(0, 2.3, -0.9)), 26, Color(1, 0.95, 0.8))
-		_board.pixel_size = 0.004
+		# each hand's total lies on the felt by its cards, read from that place (2026-11-29: no floating text,
+		# no rules plaque: the rules are on the {scores} card)
 		for i in SEATS + 1:
-			var l := Build.label(self, "", total_pos(i), 30, Color.WHITE)
-			l.pixel_size = 0.0035
-			l.outline_size = 10
+			var l := Build.label(self, "", total_pos(i), 30, Color.WHITE, false)
+			l.pixel_size = 0.0028
+			l.outline_size = 8
+			l.double_sided = false
+			var o := (total_pos(i) - L.at(L.BJ)) * Vector3(1, 0, 1)
+			var out := o.normalized() if i < SEATS else Vector3(0, 0, 1)
+			# lying flat, the text's bottom toward the player at that place (Grandma's: toward the room)
+			l.basis = Basis((-out).cross(Vector3.UP), -out, Vector3.UP)
 			_totals.append(l)
-		# the house rules, on a plaque on the felt in front of Grandma
-		var r := Label3D.new()
-		r.text = "DEALER STANDS ON 17  ·  BLACKJACK PAYS 3:2"
-		r.font_size = 48
-		r.pixel_size = 0.05 / 48.0
-		r.modulate = Color(1, 0.88, 0.5)
-		r.outline_size = 0
-		r.double_sided = false
-		r.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
-		r.position = L.at(L.BJ + Vector3(0, TOP + 0.003, -0.28))
-		add_child(r)
-	key_hint("BLACKJACK: aim at a button on a console, {grab} to press it", L.at(L.BJ + Vector3(0, 2.1, L.BJ_R + 1.6)), 6.0)
 
 
 ## Placeholder table (Layout.MODELS["blackjack_table"]): origin = table centre on the floor; the dealer
@@ -486,10 +479,9 @@ func on_join(pid: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _c_state(s: Dictionary) -> void:
 	cs = s
-	if _board == null:
+	if _totals.is_empty():
 		return
 	_sync_cards()
-	_board.text = "GRANDMA'S BLACKJACK\n" + _status_line()
 
 
 func _status_line() -> String:
@@ -713,7 +705,7 @@ func focus_xf(_p):
 	return {"xf": Transform3D(Basis(), c + out * 2.75 + Vector3(0, 2.0, 0)).looking_at(c + out * 1.0 + Vector3(0, TOP, 0), Vector3.UP), "key": i}
 
 
-## (No card, no prompt line: the console's LED, the totals on the felt and the rules plaque say it all.)
+## (No card, no prompt line: the console's LED and the totals on the felt say it all; rules on the card.)
 func panel(_p) -> Dictionary:
 	return {}
 
