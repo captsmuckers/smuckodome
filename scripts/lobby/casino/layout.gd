@@ -6,9 +6,13 @@ extends RefCounted
 ## and solid to the camera's spring arm, so the orbit camera stays inside and pulls in under it.
 ##
 ##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
-##   west wall       PACHINKO x3 / SLOTS x8      ROULETTE (wheel + betting table)   EARL'S BAR (east wall, derby on top)
+##   north-east      CRAPS PIT (between the roulette wheel and the bar's north end)
+##   west wall       PACHINKO x3 / SLOTS x4 / POKER    ROULETTE (wheel + betting table)   EARL'S BAR (east wall, derby on top)
 ##   SW corner       BIG SPIN (west wall, south of the slots)
-##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    CRAPS PIT
+##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    the archway to THE REC ROOM
+## (2026-11-29, the owner: "Craps needs to move, it's blocking access to the other room": the pit stood
+## between the stairs and the Rec Room archway. It's in the open north-east floor now; casino_layout checks
+## 2 m walkways from the foot of the stairs to the archway, the bar, the cashier and the exit.)
 ## (2026-11-28 playtest: "the Spin Wheel and Pachinko are too close": the Big Spin left the NE corner, where it
 ## stood right next to the Peg Drop's giant pin board, for the far end of the west wall, 16 m from the
 ## pachinko cabinets and 25 m from the Peg Drop.)
@@ -57,7 +61,9 @@ const STAGE := Vector3(-1.0, 0, -10.6)
 const STAGE_SIZE := Vector3(6.0, 0.4, 2.6)
 const HIGH_ROLLERS := Vector3(5.0, 0, -11.75)
 # The Peg Drop, north-east corner (board in a plane facing south).
-const PEG := Vector3(12.0, 0, -10.6)
+## (x 11.7, not 12: at 12 the board's right brass post stood flush with the east wall's inner face, x 15,
+## and the two coplanar faces z-fought: "an insane flicker" on the right of the board, 2026-11-29)
+const PEG := Vector3(11.7, 0, -10.6)
 # Roulette: wheel on a round platform, the betting table in front of it (south).
 const WHEEL := Vector3(0, 0, -4.6)
 const PLATFORM_R := 2.7
@@ -84,8 +90,8 @@ const BELL_Z := 6.45
 const COASTER_Z0 := 7.2
 const COASTER_GAP := 0.72
 const PATRON_X := 10.5          # where you stand to use the counter
-# Craps pit (east end = the padded back wall), shooter pad at the west end.
-const PIT := Vector3(6.0, 0, 6.6)
+# Craps pit (east end = the padded back wall), Dale's tray at the west end, the consoles on the north rail.
+const PIT := Vector3(6.5, 0, -7.0)
 const PIT_SIZE := Vector2(6.0, 3.0)
 # Blackjack, dealt by Grandma.
 const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
@@ -319,7 +325,7 @@ static func _room(m: Node3D) -> void:
 			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
-		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6, 0, 6.6), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
+		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), PIT, Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
@@ -489,5 +495,3 @@ static func _corners(m: Node3D) -> void:
 	# The cast that stands around (more in each game's file)
 	npc(m, "character-male-e", c + RICK, 160.0)
 	npc(m, "character-female-f", c + BJ + Vector3(0, 0, -BJ_R - 0.5), 0.0)
-	Build.hint(m, "GRANDMA", c + BJ + Vector3(0, 2.1, -BJ_R - 0.5), 18, Color(1, 0.85, 0.7), 6.0)
-	Build.hint(m, "UNCLE RICK", c + RICK + Vector3(0, 2.1, 0), 18, Color(1, 0.85, 0.7), 6.0)

@@ -27,7 +27,7 @@ const READ_AFTER := 4.0
 const GIVE_UP := 6.0
 const COCKED := 15.0
 const DIE := 0.3
-const BACK_X := 9.0           # the padded back wall (casino coordinates)
+const BACK_X := L.PIT.x + L.PIT_SIZE.x * 0.5   # the padded back wall (casino coordinates)
 
 var dice: Array = []          # 2 entity ids
 var point := 0
@@ -85,7 +85,7 @@ static func launch_pos(k: int) -> Vector3:
 
 # ------------------------------------------------------------------ the consoles (north rail, facing north)
 const CONS := 2
-const CON_X := [4.6, 7.4]
+const CON_X := [L.PIT.x - 1.4, L.PIT.x + 1.4]
 const TILT := 32.0
 const CON_W := 1.34
 const CON_D := 0.46
@@ -181,16 +181,6 @@ func _console(i: int) -> void:
 		l.double_sided = false
 		l.transform = Buttons.face(on_desk(i, -0.19, float(t[1])) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
 		add_child(l)
-	var head := Label3D.new()
-	head.text = "BETS ON THE COME-OUT ROLL ONLY"
-	head.font_size = 40
-	head.pixel_size = 0.016 / 40.0
-	head.modulate = Color(1, 0.95, 0.75)
-	head.outline_size = 6
-	head.outline_modulate = Color(0.1, 0.05, 0.03)
-	head.double_sided = false
-	head.transform = Buttons.face(on_desk(i, 0.17, 0.2) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
-	add_child(head)
 
 
 static func tray_pos(k: int) -> Vector3:
@@ -227,12 +217,9 @@ func build() -> void:
 		_puck.pixel_size = 0.004
 		_puck.outline_size = 0
 	# Cousin Dale with his hook stick
-	L.npc(self, "character-male-d", L.at(Vector3(hi.x + 0.9, 0, lo.z - 0.6)), -120.0)
-	Build.hint(self, "COUSIN DALE", L.at(Vector3(hi.x + 0.9, 2.1, lo.z - 0.6)), 18, Color(1, 0.85, 0.7), 6.0)
-	if not Net.dedicated:
-		_board = Build.label(self, "", L.at(Vector3(c.x + 0.8, 2.6, c.z)), 28, Color(1, 0.95, 0.8))
-		_board.pixel_size = 0.006
-	key_hint("CRAPS: aim at a button on a console, {grab} to press it", L.at(Vector3(c.x, 2.0, lo.z - 0.2)), 6.0)
+	L.npc(self, "character-male-d", L.at(Vector3(hi.x + 0.8, 0, c.z)), -90.0)   # (behind the back wall, facing the pit)
+	# (2026-11-29: no floating board over the pit: the point is on the puck, the roll / shooter / your bets
+	# on each console's table LED, the rules on the {scores} card)
 
 
 func server_start() -> void:
@@ -655,15 +642,6 @@ func my_state(p) -> Dictionary:
 @rpc("authority", "call_remote", "reliable")
 func _c_state(s: Dictionary) -> void:
 	cs = s
-	if _board == null:
-		return
-	var ls: Array = []
-	for n in s.get("last", []):
-		ls.append(str(n))
-	_board.text = "%s\n%s\nlast: %s   touched last: %s\nPASS %d   DON'T %d%s" % [
-		("POINT: %d" % int(s.point)) if int(s.get("point", 0)) > 0 else "COME OUT ROLL", str(s.get("msg", "")),
-		" ".join(PackedStringArray(ls)), str(s.get("touched", "")), int(s.bets.pass), int(s.bets.dont),
-		("\nSHOOTER: %s" % s.shn) if str(s.get("shn", "")) != "" else ""]
 	if _puck != null:
 		_puck.text = str(int(s.point)) if int(s.get("point", 0)) > 0 else "OFF"
 		_puck.modulate = Color(1, 1, 1) if int(s.get("point", 0)) > 0 else Color(0.6, 0.6, 0.6)

@@ -413,7 +413,6 @@ func build() -> void:
 		_mm.material_override = steel
 		_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_mm)
-	key_hint("PACHINKO: aim at a button on a cabinet, {grab} to press it", L.at(Vector3(L.SLOT_X + 2.6, 2.6, L.PACH_Z[1])), 6.0)
 
 
 ## Placeholder cabinet (Layout.MODELS["pachinko"]): origin on the floor, glass facing +X. The ball board
@@ -781,8 +780,6 @@ func _process(dt: float) -> void:
 
 
 func _draw_cabs(dt: float) -> void:
-	if not _hints.is_empty() and is_instance_valid(_hints[0][0]):   # (the floating help sign stays out of the cabinet camera)
-		(_hints[0][0] as Label3D).visible = not btn.engaged(id)
 	var cl: Array = cs.get("cabs", [])
 	_draw_leds(cl)
 	if cl == _cl_drawn and _shake == [0.0, 0.0, 0.0]:
