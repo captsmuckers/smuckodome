@@ -13,7 +13,18 @@ const PER_AWARD := {"win": 30, "fame": 15, "shame": 20}   # chaos pays
 
 
 static func dir() -> String:
-	return "user://wallets_lab/" if Net.lab != "" else "user://wallets/"
+	return "user://wallets%s/" % lab_tag()
+
+
+## "" in real games; in labs "_lab_<port>" (from --port=), so lab runs on different ports (parallel
+## workers in tools/lab_parallel.sh, other worktrees) never share wallet files, the key or backups.
+static func lab_tag() -> String:
+	if Net.lab == "":
+		return ""
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--port=") and str(a).substr(7).is_valid_int():
+			return "_lab_%d" % int(str(a).substr(7))
+	return "_lab"
 
 
 static func key_of(token: String) -> String:
@@ -174,7 +185,7 @@ static var _secret := PackedByteArray()
 static func secret() -> PackedByteArray:
 	if not _secret.is_empty():
 		return _secret
-	var path := "user://wallet_secret_lab.txt" if Net.lab != "" else "user://wallet_secret.txt"
+	var path := "user://wallet_secret%s.txt" % lab_tag()
 	var f := FileAccess.open(path, FileAccess.READ)
 	var hex := f.get_as_text().strip_edges() if f != null else ""
 	if hex.length() != 64 or not hex.is_valid_hex_number():
@@ -223,7 +234,7 @@ static func keep_copy(copy: Dictionary) -> void:
 	var sid := str(copy.get("server", ""))
 	if sid.length() != 12 or not sid.is_valid_hex_number():
 		return
-	var d := "user://wallet_backups_lab/" if Net.lab != "" else "user://wallet_backups/"
+	var d := "user://wallet_backups%s/" % lab_tag()
 	DirAccess.make_dir_recursive_absolute(d)
 	var f := FileAccess.open(d + sid + ".json.tmp", FileAccess.WRITE)
 	if f == null:
@@ -238,7 +249,7 @@ static func keep_copy(copy: Dictionary) -> void:
 ## Client: every copy we have, {server id: copy}, sent along when joining.
 static func my_copies() -> Dictionary:
 	var out := {}
-	var d := "user://wallet_backups_lab/" if Net.lab != "" else "user://wallet_backups/"
+	var d := "user://wallet_backups%s/" % lab_tag()
 	var da := DirAccess.open(d)
 	if da == null:
 		return out

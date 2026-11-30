@@ -367,7 +367,7 @@ func voice_fx(pid: int) -> String:
 # ------------------------------------------------------------------ the night's board + payout
 
 func _night_path() -> String:
-	return "user://casino_night_lab.json" if Net.lab != "" else "user://casino_night.json"
+	return "user://casino_night%s.json" % Net.Wallet.lab_tag()   # (labs: one per port, see Wallet.lab_tag)
 
 
 func _load_night() -> Dictionary:
