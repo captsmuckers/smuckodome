@@ -48,6 +48,7 @@ const THROW_MIN := 3.5           # throw speed (m/s) for a tap ...
 const THROW_MAX := 15.0          # ... and a full wind-up (light things; heavy ones go slower)
 const THROW_TD_SLACK := 0.1      # the client-timed wind-up (input "td") may exceed the server's by this much
 const PLACE_REACH := 3.0         # how far away you can set something down
+const KNOCK_IMMUNE := 1.0        # after a slap knock-down ends, another slap can't knock you for this long (it still shoves)
 const ROT_STEP := PI / 4.0       # rotate key turns what you carry by 45 degrees
 # =====================================================================================
 ## Labs: use the real multiplayer grab strength even when playing alone.
@@ -72,6 +73,14 @@ var aim_flat := Vector3(0, 0, -1)
 const SPRINT := 1.45
 var knocked := 0.0
 var slap_cd := 0.0
+var slap_immune := 0.0           # seconds a slap can't knock this player (KNOCK_IMMUNE after a slap knock-down)
+var _slap_ko := false            # the current knock-down came from a slap
+## Set by a mode on the server (round_mode: the round countdown): no moving, jumping, grabbing, slapping or
+## getting in; the camera and aim still turn.
+var frozen := false
+## Set by a mode on the server (round_mode: a mid-round joiner, or someone sitting out a sudden-death round):
+## your slaps don't knock or shove players (props still fly), so you can heckle but not decide the round.
+var benched := false
 var slap_anim := 0.0
 var grab_target = null
 var grab_local := Vector3.ZERO
@@ -225,10 +234,18 @@ func _server_step(dt: float) -> void:
 			has_cam = true
 	var pressed := _edges(inp, b) & button_mask
 	prev_buttons = b
+	if frozen:
+		m = Vector2.ZERO
+		b = 0
+		pressed = 0
 	var mv := Vector3(m.x, 0, m.y)
 	if not mods.is_empty():
 		mv = _modded(mv, dt)
 	knocked = maxf(knocked - dt, 0.0)
+	slap_immune = maxf(slap_immune - dt, 0.0)
+	if _slap_ko and knocked <= 0.0:
+		_slap_ko = false
+		slap_immune = KNOCK_IMMUNE
 	slap_cd = maxf(slap_cd - dt, 0.0)
 	slap_anim = maxf(slap_anim - dt, 0.0)
 	grab_immune = maxf(grab_immune - dt, 0.0)
@@ -1148,10 +1165,13 @@ func _slap() -> void:
 	slap_anim = 0.25
 	for c in _query(global_position + facing * 0.8, 0.75):
 		if c.has_meta("is_player"):
-			if c.vehicle != null:
+			if c.vehicle != null or benched:
 				continue
 			c.apply_central_impulse((facing * 6.0 + Vector3.UP * 2.5) * c.mass)
-			c.knock(0.8)
+			# KNOCK_IMMUNE: down from a slap, or just up from one = shoved, not knocked (no stun-lock).
+			if not c._slap_ko and c.slap_immune <= 0.0:
+				c.knock(0.8)
+				c._slap_ko = true
 			game.on_slap(self, c)
 		else:
 			c.apply_central_impulse((facing * 5.0 + Vector3.UP * 2.0) * minf(c.mass, 25.0))

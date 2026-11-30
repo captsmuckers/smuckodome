@@ -4086,6 +4086,12 @@ func _lab_shift(dt: float) -> void:
 				_revive(pid, 0)
 			if pl.has(pid):
 				pl[pid].hp = pl[pid].max
+	# ...and walked to the 7 PM ride if a bot got wedged somewhere on the way (seed(13) makes the run
+	# repeatable, so any engine change, like the slap-knock immunity, can leave Jess stuck in a corner)
+	if rides == 1 and stage == "elevator" and elevator_t < 6.0 and pl.has(901) and int(pl[901].st) == UP:
+		var jp = game.players_by_peer.get(901)
+		if jp != null and not in_cab(jp.global_position):
+			respawn(jp, Vector3(0, 1.0, 19.2))
 	if rides >= 2 and pl.has(902) and int(pl[902].st) == UP:
 		pl[902].hit_t = 0.0
 		_hurt(902, 9, Vector2(0, 0))
