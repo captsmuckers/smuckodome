@@ -174,15 +174,33 @@ static func load_event(event: String) -> Array:
 		if n.ends_with(".ogg"):
 			names[n] = true
 	for n in names:
-		var path := dir.path_join(n)
-		var s: AudioStream = null
-		if ResourceLoader.exists(path):
-			s = load(path) as AudioStream
-		if s == null and FileAccess.file_exists(path):
-			s = AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(path))
+		var s := load_file(dir.path_join(n))
 		if s != null:
 			out.append(s)
 	return out
+
+
+## One .ogg: imported (built in) or raw (added later by a content update).
+static func load_file(path: String) -> AudioStream:
+	var s: AudioStream = null
+	if ResourceLoader.exists(path):
+		s = load(path) as AudioStream
+	if s == null and FileAccess.file_exists(path):
+		s = AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(path))
+	return s
+
+
+## A music set's tracks (audio/music.txt), loaded once.
+func music_streams(set_name: String) -> Array:
+	var key := "music:" + set_name
+	if not _bank.has(key):
+		var out: Array = []
+		for path in Music.tracks(set_name):
+			var s := load_file(path)
+			if s != null:
+				out.append(s)
+		_bank[key] = out
+	return _bank[key]
 
 
 func _ok_rate(event: String, gap: float) -> bool:
@@ -227,7 +245,7 @@ func _play_music(name: String) -> void:
 	_mgap = -1.0
 	_mlast = int(_mlast_by.get(name, -1))   # back from the casino: not the same yard track again
 	_morder.clear()
-	_mtracks = _streams(Music.folder(name)) if name != "" else []
+	_mtracks = music_streams(name) if name != "" else []
 	if _mtracks.is_empty():
 		for k in 2:
 			_fade(k, -80.0, 0.0)   # "" stops at once (Lawn Chairs: the music stopping is the game)

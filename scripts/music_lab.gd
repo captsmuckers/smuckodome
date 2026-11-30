@@ -1,7 +1,7 @@
 extends Node
 ## ./lab.sh music_pick (in the lobby): the music picks (scripts/music.gd).
-##   every mode (built-in and add-on) resolves to a known set whose folder has tracks; every music file
-##   has a credits row in audio/CREDITS.txt and every row a file (Settings > Credits reads it);
+##   every mode (built-in and add-on) resolves to a known set with tracks; every file in audio/music/
+##   has a line in the manifest audio/music.txt and every line a file that loads (Settings > Credits reads it);
 ##   a shuffled playlist never plays a track twice in a row (also across reshuffles) and plays them all;
 ##   the lobby asks for the yard music, going down to SMUCKO'S asks for the casino set, back up the yard;
 ##   Audio's static calls are safe with no audio device (headless).
@@ -74,46 +74,43 @@ func _static_checks(game) -> void:
 		used[id] = s
 		if not Music.SETS.has(s):
 			fails.append("%s: unknown set %s" % [id, s])
-		elif Audio.load_event(Music.folder(s)).is_empty():
+		elif Music.tracks(s).is_empty():
 			fails.append("%s: set %s has no tracks" % [id, s])
 	m["modes"] = used.size()
 	var per := {}
 	for id in used:
 		per[used[id]] = per.get(used[id], 0) + 1
 	m["per_set"] = per
-	# 2. tracks <-> credits
+	# 2. manifest <-> files: every line complete and its file loads, every file in audio/music/ has a line
 	var rows := {}
 	for r in Credits.music_rows():
 		rows[str(r.file)] = r
-		if str(r.title) == "" or str(r.author) == "" or not str(r.url).begins_with("http") or not str(r.licence_url).begins_with("http"):
-			fails.append("credits row incomplete: %s" % r.file)
-	var files := 0
-	var counts := {}
-	for s in Music.SETS:
-		var dir := Music.folder(s)
-		var d := DirAccess.open("res://audio/" + dir)
-		if d == null:
-			fails.append("no folder for set %s" % s)
-			continue
-		var names := {}
+		if str(r.title) == "" or str(r.author) == "" or str(r.licence) == "" or not str(r.url).begins_with("http") or not str(r.licence_url).begins_with("http"):
+			fails.append("manifest line incomplete: %s" % r.file)
+		for st in r.sets:
+			if not Music.SETS.has(str(st)):
+				fails.append("%s: unknown set %s" % [r.file, st])
+		if Audio.load_file(Music.DIR.path_join(str(r.file))) == null:
+			fails.append("manifest file does not load: %s" % r.file)
+	var names := {}
+	var d := DirAccess.open(Music.DIR)
+	if d == null:
+		fails.append("no audio/music folder")
+	else:
 		for f in d.get_files():
 			var n := f.trim_suffix(".import").trim_suffix(".remap")
 			if n.ends_with(".ogg"):
 				names[n] = true
-		counts[s] = names.size()
+	for n in names:
+		if not rows.has(n):
+			fails.append("no manifest line for audio/music/%s" % n)
+	var counts := {}
+	for s in Music.SETS:
+		counts[s] = Music.tracks(s).size()
 		var need := 1 if s in ["menu", "results"] else 3
-		if names.size() < need:
-			fails.append("set %s has %d tracks (< %d)" % [s, names.size(), need])
-		if Audio.load_event(dir).size() != names.size():
-			fails.append("set %s: %d files but %d load" % [s, names.size(), Audio.load_event(dir).size()])
-		for n in names:
-			files += 1
-			if not rows.has(dir + "/" + n):
-				fails.append("no credits row for %s/%s" % [dir, n])
-	for f in rows:
-		if not FileAccess.file_exists("res://audio/" + str(f)) and not FileAccess.file_exists("res://audio/" + str(f) + ".import"):
-			fails.append("credits row without a file: %s" % f)
-	m["tracks"] = files
+		if counts[s] < need:
+			fails.append("set %s has %d tracks (< %d)" % [s, counts[s], need])
+	m["tracks"] = names.size()
 	m["per_set_tracks"] = counts
 	# 3. shuffle: never the same twice in a row, all played
 	var rng := RandomNumberGenerator.new()

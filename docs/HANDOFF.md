@@ -53,6 +53,27 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
   - Before publishing, run the full suite, net smoke and the wall audit; rerun flaky failures alone; review screenshots of changed UI.
 - **Parallel agents:** use worktree isolation, give each its own port range, and run about 5 at once at most (the VM overloads and timing labs flake). Each agent merges master before finishing. The orchestrator merges into master, runs `tools/labsh_check.sh`, and looks at the agent's screenshots before reporting.
 
+## Music (adding or swapping a track)
+- Tracks are `.ogg` files in `audio/music/`. The manifest **`audio/music.txt`** has one line per track:
+  `file | sets | title | author | source URL | licence | licence URL`. The game takes each set's tracks
+  from it and Settings > Credits lists it, so a track needs nothing else.
+- **Sets:** `menu`, `lobby` (the backyard), `casino` (SMUCKO'S), `party` (the default for games), `racing`,
+  `tense`, `sporty`, `sneaky`, `results` (a short sting played once). One track can be in several sets
+  (`lobby,casino`). Which set plays where is in `scripts/music.gd`: a built-in table for the built-in modes,
+  META `"music"` for add-on games, else by game type (Teams gets sporty, the rest get party).
+- **Add one:** `tools/add_music.sh <file-or-url> <set[,set]> "<title> | <author> | <source URL> | <licence> | <licence URL>"`.
+  It checks the licence (CC0 or CC BY only), checks the file is audio, converts it the way the shipped
+  tracks were (Ogg Vorbis about 80 kbps, -16 LUFS, cut to 150 s with a fade if longer; `--max=SEC` changes
+  that), saves it to `audio/music/` and adds its manifest line. Then run
+  `godot --headless --path . --import` and `LAB_PORT=78xx ./lab.sh music_pick`.
+- **By hand:** drop a converted `.ogg` into `audio/music/` and add its line to `audio/music.txt`.
+- **Remove or move one:** delete its line (and the file), or change its sets.
+- `music_pick` fails if a file has no line, a line has no file, a field is missing, a set has fewer than
+  3 tracks (1 for menu and results), or a mode resolves to a set with no tracks.
+- The lobby yard plays a shuffled playlist with no track twice in a row and about 4 s of quiet between
+  tracks. Short Kenney loops repeat for about 80 s. Sets crossfade over 2 s. `Audio.music("")` stops at once.
+- The content pack is downloaded on every update, so keep all the music under about 40 MB (it's ~34 MB now).
+
 ## Known test debt
 - **Flaky labs:** `voice_relay`, `voice_level` and `kart_items` flip between pass and fail on unchanged code. Rerun them alone before chasing.
 - **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine. It's on the parallel runner's SERIAL list, with `casino_load`.

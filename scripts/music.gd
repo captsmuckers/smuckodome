@@ -1,10 +1,11 @@
 extends RefCounted
 ## Which music plays where (pure logic, works headless; scripts/audio.gd plays it).
-## Sets are folders audio/music_<set>/ (credits: audio/CREDITS.txt, shown in Settings > Credits).
+## Tracks live in audio/music/; the manifest audio/music.txt gives each one its set(s) and its credit
+## (Settings > Credits reads it too). Adding a track = drop the .ogg in + one manifest line (docs/HANDOFF.md).
 ##   menu     the main menu
 ##   lobby    the backyard (a shuffled playlist with a short quiet gap between tracks)
 ##   casino   SMUCKO'S, the cellar (lounge / jazz); scripts/lobby/casino.gd switches when you go down / up
-##   party    the default for games (silly, bouncy); folder music_round (older name, kept so updates are small)
+##   party    the default for games (silly, bouncy); "round" is its old name
 ##   racing   karts, hot tub, carts      tense   long strategy / war games
 ##   sporty   team sports and contests    sneaky  hide / sneak games
 ##   results  one short sting on the results screen (not looped)
@@ -15,7 +16,8 @@ extends RefCounted
 const Registry = preload("res://scripts/registry.gd")
 
 const SETS := ["menu", "lobby", "casino", "party", "racing", "tense", "sporty", "sneaky", "results"]
-const FOLDER := {"party": "round"}   # set -> audio/music_<folder>
+const DIR := "res://audio/music"
+const MANIFEST := "res://audio/music.txt"
 const ALIAS := {"round": "party"}    # old names callers may still use (games/lawn_chairs: "round")
 ## Built-in modes (scripts/modes/*), kept here so their (busy) files don't need a line each.
 const BUILTIN := {
@@ -54,9 +56,41 @@ static func canon(s: String) -> String:
 	return ALIAS.get(s, s)
 
 
-static func folder(s: String) -> String:
+static var _rows: Array = []
+
+
+## The manifest: [{file, sets: Array, title, author, url, licence, licence_url}] (cached).
+static func manifest() -> Array:
+	if not _rows.is_empty():
+		return _rows
+	if not FileAccess.file_exists(MANIFEST):
+		return _rows
+	for l in FileAccess.get_file_as_string(MANIFEST).split("\n"):
+		var line := l.strip_edges()
+		if line == "" or line.begins_with("#"):
+			continue
+		var f := line.split("|")
+		if f.size() < 7:
+			push_warning("audio/music.txt: needs 7 fields: " + line)
+			continue
+		var sets: Array = []
+		for s in f[1].split(","):
+			if s.strip_edges() != "":
+				sets.append(canon(s.strip_edges()))
+		_rows.append({"file": f[0].strip_edges(), "sets": sets, "title": f[2].strip_edges(),
+			"author": f[3].strip_edges(), "url": f[4].strip_edges(), "licence": f[5].strip_edges(),
+			"licence_url": f[6].strip_edges()})
+	return _rows
+
+
+## res:// paths of a set's tracks.
+static func tracks(s: String) -> Array:
 	s = canon(s)
-	return "music_" + str(FOLDER.get(s, s))
+	var out: Array = []
+	for r in manifest():
+		if (r.sets as Array).has(s):
+			out.append(DIR.path_join(str(r.file)))
+	return out
 
 
 ## The lobby music for where the viewer is (yard or cellar).

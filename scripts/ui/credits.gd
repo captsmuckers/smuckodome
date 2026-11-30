@@ -1,29 +1,19 @@
 extends RefCounted
-## Settings > Credits: built from the CREDITS.txt files at runtime, so the list can't drift from them.
-## Music rows in audio/CREDITS.txt look like (one per file; the music_pick lab checks every track has one):
-##   MUSIC: music_lobby/Wallpaper.ogg | Wallpaper | Kevin MacLeod (incompetech.com) | <source URL> | CC BY 4.0 | <licence URL>
-## Other non-comment lines are shown as they are.
+## Settings > Credits: built at runtime from audio/music.txt (the music manifest, scripts/music.gd) and the
+## CREDITS.txt files, so the list can't drift from them.
 
 const UI = preload("res://scripts/ui/theme.gd")
+const Music = preload("res://scripts/music.gd")
 const FILES := ["res://audio/CREDITS.txt", "res://models/CREDITS.txt", "res://models/surfaces/CREDITS.txt",
 	"res://models/characters/CREDITS.txt", "res://models/wear/CREDITS.txt"]
-const SET_NAMES := {"music_menu": "Main menu", "music_lobby": "The backyard", "music_casino": "SMUCKO'S (the casino)",
-	"music_round": "Party games", "music_racing": "Racing", "music_tense": "Big battles", "music_sporty": "Sports",
-	"music_sneaky": "Sneaky games", "music_results": "Results"}
+const SET_NAMES := {"menu": "Main menu", "lobby": "The backyard", "casino": "SMUCKO'S (the casino)",
+	"party": "Party games", "racing": "Racing", "tense": "Big battles", "sporty": "Sports",
+	"sneaky": "Sneaky games", "results": "Results"}
 
 
-## [{file, title, author, url, licence, licence_url}] from audio/CREDITS.txt.
+## [{file, sets, title, author, url, licence, licence_url}] from audio/music.txt.
 static func music_rows() -> Array:
-	var out: Array = []
-	for line: String in _lines("res://audio/CREDITS.txt"):
-		if not line.begins_with("MUSIC:"):
-			continue
-		var f := line.substr(6).split("|")
-		if f.size() < 6:
-			continue
-		out.append({"file": f[0].strip_edges(), "title": f[1].strip_edges(), "author": f[2].strip_edges(),
-			"url": f[3].strip_edges(), "licence": f[4].strip_edges(), "licence_url": f[5].strip_edges()})
-	return out
+	return Music.manifest()
 
 
 ## Every other line worth showing (sounds, models...), per file.
@@ -31,9 +21,8 @@ static func other_lines() -> Array:
 	var out: Array = []
 	for path in FILES:
 		for line: String in _lines(path):
-			if line.begins_with("MUSIC:") or line.begins_with("#"):
-				continue
-			out.append(line)
+			if not line.begins_with("#"):
+				out.append(line)
 	return out
 
 
@@ -59,18 +48,22 @@ static func page() -> Control:
 	_head(v, "MUSIC")
 	var by := {}
 	var order: Array = []
+	var lic := {}
 	for r in music_rows():
-		var set_dir: String = str(r.file).get_slice("/", 0)
-		if not by.has(set_dir):
-			by[set_dir] = []
-			order.append(set_dir)
-		by[set_dir].append(r)
-	for set_dir in order:
-		_sub(v, str(SET_NAMES.get(set_dir, set_dir)))
-		for r in by[set_dir]:
+		var s: String = str(r.sets[0]) if not (r.sets as Array).is_empty() else ""
+		if not by.has(s):
+			by[s] = []
+			order.append(s)
+		by[s].append(r)
+		lic[str(r.licence)] = str(r.licence_url)
+	for s in order:
+		_sub(v, str(SET_NAMES.get(s, s)))
+		for r in by[s]:
 			var l := _text(v, "\"%s\"  by %s  (%s)" % [r.title, r.author, r.licence], 15, UI.INK)
 			l.tooltip_text = "%s\n%s" % [r.url, r.licence_url]
-	_text(v, "Kevin MacLeod tracks (incompetech.com) are licensed under Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0/. Tracks marked CC0 are public domain. Some tracks are trimmed and volume-matched.", 13, UI.MUTED)
+	for k in lic:
+		_text(v, "%s: %s" % [k, lic[k]], 13, UI.MUTED)
+	_text(v, "Some tracks are trimmed, faded and volume-matched.", 13, UI.MUTED)
 	_head(v, "SOUNDS AND MODELS")
 	for line in other_lines():
 		_text(v, line, 14, UI.INK)

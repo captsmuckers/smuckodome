@@ -286,8 +286,8 @@ Other flags (after `--`): `--host` (host & play), `--join=ADDR`, `--name=X`, `--
 4. Register it in `MODES` in `game.gd` and add a pad in `lobby.gd`.
 
 ## Credits
-- Models, sounds and some music: [Kenney](https://www.kenney.nl), CC0. Details: `models/CREDITS.txt`, `audio/CREDITS.txt`.
+- Models, sounds and some music: [Kenney](https://www.kenney.nl), CC0. Details: `models/CREDITS.txt`, `audio/CREDITS.txt`, `audio/music.txt`.
 - Music by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under
   [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Every track, with its
-  title and source, is listed in `audio/CREDITS.txt` and in the game under Settings > Credits.
-- Which music plays where (menu, backyard, casino, each game): `scripts/music.gd`.
+  title and source, is listed in `audio/music.txt` and in the game under Settings > Credits.
+- Which music plays where (menu, backyard, casino, each game): `scripts/music.gd`. Adding a track: docs/HANDOFF.md "Music".
