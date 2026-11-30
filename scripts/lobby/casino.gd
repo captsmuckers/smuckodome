@@ -99,6 +99,7 @@ func build() -> void:
 	btn.mode = mode
 	btn.game = game
 	btn.chips_fn = func() -> int: return maxi(0, int(me.get("chips", 0)))
+	btn.on_out = leave_machine
 	add_child(btn)
 	for t in TABLES:
 		var n: Node3D = load(t[1]).new()
@@ -122,7 +123,7 @@ func _lights() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	for d in [[Vector3(-12.5, 2.6, 0), Color(1, 0.8, 0.6), 4.0, 9.0], [Vector3(0, 3.2, -1.0), Color(1, 0.85, 0.6), 5.0, 11.0],
-			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [Vector3(6, 2.6, 6.6), Color(1, 0.9, 0.7), 4.0, 7.0],
+			[Vector3(10.8, 2.6, 4.0), Color(1, 0.7, 0.4), 4.0, 10.0], [L.PIT + Vector3(0, 2.6, 0), Color(1, 0.9, 0.7), 4.0, 7.0],
 			[Vector3(-7.4, 2.6, 7), Color(1, 0.85, 0.65), 4.0, 7.0], [Vector3(-1, 3.0, -10), Color(0.7, 0.75, 1.0), 4.0, 7.0],
 			[Vector3(12, 4.0, -9), Color(1, 0.8, 0.9), 4.0, 8.0], [Vector3(-12.2, 3.2, 8.9), Color(1, 0.85, 0.7), 4.0, 7.0], [Vector3(-9, 2.6, -9.5), Color(1, 0.9, 0.6), 3.0, 6.0]]:
 		var o := OmniLight3D.new()
@@ -423,6 +424,7 @@ func teardown() -> void:
 	for p in mode.players():
 		if p.button_mask == ~2:
 			p.button_mask = -1   # (the grab mask from aiming at a button)
+	btn.inside.clear()
 	_flush_all()
 
 
@@ -532,8 +534,8 @@ func callout(text: String) -> void:
 static var SMOKE: bool = OS.get_cmdline_user_args().has("--casino-smoke")
 var _smoke_t := 0.0
 const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3(-0.75, 1, 2.4), Vector3(2.25, 1, 2.4), Vector3(10.5, 1, -2.4),
-	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.13, 1, 9.0), Vector3(4.6, 1, 3.85), Vector3(7.4, 1, 3.85), Vector3(2.1, 1, 6.6),
-	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(12.0, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
+	Vector3(10.5, 1, 0.4), Vector3(10.5, 1, 7.2), Vector3(10.13, 1, 9.0), L.PIT + Vector3(-1.4, 1, -2.72), L.PIT + Vector3(1.4, 1, -2.72), L.PIT + Vector3(-3.9, 1, 0),
+	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(L.PEG.x, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
 	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
 	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
 	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82)]   # (the last 8: the Rec Room's machines and Balloon Pop stations)
@@ -568,7 +570,7 @@ func _smoke_tick(dt: float) -> void:
 				near = acts   # (mostly the action buttons: SPIN, PLAY, HIT, segments...)
 			if not near.is_empty():
 				var e: Dictionary = btn.all[near[randi() % near.size()]]
-				var r: String = btn.press(pid, e.tid, e.bid)
+				var r: String = btn.use(pid, e.tid, e.bid)   # (enters that machine first, like a player clicking PLAY)
 				stats["bot_presses"] = int(stats.get("bot_presses", 0)) + (1 if r == "" else 0)
 		var w := wallet(pid)
 		if int(w.get("chips", 0)) < 200:
@@ -931,7 +933,6 @@ func _process(dt: float) -> void:
 		game.hud.title_override = "SMUCKO'S" if inside else ""   # (not LOBBY down here; 2026-11-29)
 	_set_env(inside)
 	_hud_tick(inside)
-	_hints_tick(inside)
 	_cam_tick()
 	_card_t -= dt
 	if _card_t <= 0.0:
@@ -1086,34 +1087,44 @@ var _body_hidden := false
 
 
 ## At a machine the camera stands at your eyes (like leaning over the console), so your own body is hidden
-## from it (on your screen only; everyone else still sees you).
-func _hide_me(on: bool) -> void:
-	if on == _body_hidden or game == null or not is_instance_valid(game) or game.rig == null:
+## from it (on your screen only; everyone else still sees you). Your own floating labels (the CHAMPION / LOSER
+## title over your head, the name tag) are hidden from every machine camera, the watch views too (2026-11-29,
+## the owner: the CHAMPION title floated in the middle of the Peg Drop's view).
+## how: 0 = nothing hidden, 1 = my labels, 2 = my labels and my body.
+var _hide_how := 0
+
+
+func _hide_me(on: bool, labels := true) -> void:
+	var how := 2 if on else (1 if labels else 0)
+	if how == _hide_how or game == null or not is_instance_valid(game) or game.rig == null:
 		return
-	_body_hidden = on
-	var cc: Camera3D = game.rig.close_cam
-	if on:
-		var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-		var p = game.players_by_peer.get(pid)
-		if p != null and is_instance_valid(p):
-			for v in p.find_children("*", "VisualInstance3D", true, false):
-				_hid.append([v, (v as VisualInstance3D).layers])
-				(v as VisualInstance3D).layers = SELF_LAYER
-		cc.cull_mask &= ~SELF_LAYER
-	else:
-		for h in _hid:
-			if is_instance_valid(h[0]):
-				(h[0] as VisualInstance3D).layers = int(h[1])
-		_hid.clear()
-		cc.cull_mask |= SELF_LAYER
+	_unhide()
+	_hide_how = how
+	_body_hidden = how == 2
+	if how > 0:
+		_rehide()
+		(game.rig.close_cam as Camera3D).cull_mask &= ~SELF_LAYER
+
+
+func _unhide() -> void:
+	for h in _hid:
+		if is_instance_valid(h[0]):
+			(h[0] as VisualInstance3D).layers = int(h[1])
+	_hid.clear()
+	_hide_how = 0
+	_body_hidden = false
+	if game != null and is_instance_valid(game) and game.rig != null:
+		(game.rig.close_cam as Camera3D).cull_mask |= SELF_LAYER
 
 
 func _rehide() -> void:
 	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
-	if p == null or not is_instance_valid(p):
+	if p == null or not is_instance_valid(p) or _hide_how == 0:
 		return
 	for v in p.find_children("*", "VisualInstance3D", true, false):
+		if _hide_how == 1 and not v is Label3D:
+			continue
 		if (v as VisualInstance3D).layers != SELF_LAYER:
 			_hid.append([v, (v as VisualInstance3D).layers])
 			(v as VisualInstance3D).layers = SELF_LAYER
@@ -1130,8 +1141,8 @@ func focus_now() -> Array:
 				_focusers.append(t)
 	for t in _focusers:
 		if _left_at.has(t.id):
-			if str(btn.last_press.get("tid", "")) == t.id and int(btn.last_press.get("t", 0)) > int(_left_at[t.id]):
-				_left_at.erase(t.id)   # (a fresh press there: that table's camera is wanted again)
+			if str(btn.at.get("tid", "")) == t.id and int(btn.at.get("t", 0)) >= int(_left_at[t.id]):
+				_left_at.erase(t.id)   # (entered again: that table's camera is wanted again)
 			else:
 				continue
 		var xf = t.focus_xf(p)
@@ -1145,8 +1156,9 @@ func focus_now() -> Array:
 ## LEAVE (2026-11-29, the owner: "i don't see a way to exit the game once i interacted with it and my camera
 ## changed"; and after UNSTUCK "the camera would lock back to roulette if i walked back near the station"):
 ## {jump} at a machine lets go of it, and a jump in position (UNSTUCK, a respawn, the stairs) lets go of every
-## machine. A table you left keeps its camera to itself (its spin / race / dice views too) until you press
-## one of its buttons again.
+## machine; walking away does too (buttons.gd). Leaving takes you out of the machine on the server as well
+## (buttons.gd release / drop), so you're back to "[LMB] Play". A table you left keeps its camera to itself
+## (its spin / race / dice views too) until you enter it again.
 var _left_at := {}             # tid -> msec I left it
 var _last_pos := Vector3.INF
 var _leave_ui: PanelContainer = null
@@ -1155,15 +1167,16 @@ var _leave_ui: PanelContainer = null
 func leave_machine() -> void:
 	if cam_by != "":
 		_left_at[cam_by] = Time.get_ticks_msec()
-	var lt := str(btn.last_press.get("tid", ""))
-	if lt != "":
-		_left_at[lt] = Time.get_ticks_msec()
+	for lt in [str(btn.last_press.get("tid", "")), str(btn.at.get("tid", ""))]:
+		if lt != "":
+			_left_at[lt] = Time.get_ticks_msec()
 	btn.release()
 	_cam_release()
 
 
-## Server: this player was moved (UNSTUCK): their client lets go of every machine.
+## Server: this player was moved (UNSTUCK): out of their machine, and their client lets go of every machine.
 func let_go(pid: int) -> void:
+	btn.drop(pid, false)
 	to_peer(pid, "_c_let_go", [])
 
 
@@ -1181,10 +1194,11 @@ func _leave_tick() -> void:
 			leave_machine()   # (teleported: UNSTUCK, a respawn)
 		_last_pos = at
 	var h = game.hud
-	if _cam_owned and h != null and not h.blocking() and get_window().has_focus() and Input.is_action_just_pressed("jump") and me.get("seat", []).is_empty():
+	var playing: bool = _cam_owned or not btn.at.is_empty()
+	if playing and h != null and not h.blocking() and get_window().has_focus() and Input.is_action_just_pressed("jump") and me.get("seat", []).is_empty():
 		leave_machine()
-	# the LEAVE chip, bottom centre, while a machine has the camera
-	var on: bool = _cam_owned and h != null and h.visible and not h.blocking() and not OS.get_cmdline_user_args().has("--no-hud")
+	# the LEAVE chip, bottom centre, while you're in a machine
+	var on: bool = playing and h != null and h.visible and not h.blocking() and not OS.get_cmdline_user_args().has("--no-hud")
 	if on and _leave_ui == null:
 		var cc := CenterContainer.new()
 		cc.name = "CasinoLeave"
@@ -1229,8 +1243,8 @@ func _cam_tick() -> void:
 			rig.yaw = atan2(-fw.x, -fw.z)
 			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 		_cam_key = ck
-		_hide_me(bool(f[2]))
-		if _body_hidden and Engine.get_process_frames() % 20 == 0:
+		_hide_me(bool(f[2]), true)
+		if _hide_how > 0 and Engine.get_process_frames() % 20 == 0:
 			_rehide()   # (a prize put on at the counter re-dresses you: hide the new pieces too)
 		rig.override_look = bool(f[2])
 		rig.override_xf = xf
@@ -1244,49 +1258,23 @@ func _cam_release() -> void:
 	if _cam_owned and game != null and is_instance_valid(game) and game.rig != null:
 		game.rig.override_xf = null
 		game.rig.override_look = false
-	_hide_me(false)
+	_hide_me(false, false)
 	_cam_owned = false
 	cam_by = ""
 	_cam_key = ""
 
 
-## The tables' world hints ("<TABLE>: aim at a button, {use}..."): only the nearest table's, and only within
-## HINT_FULL..HINT_GONE metres of its buttons (the reach you press them from), fading out over that metre
-## (2026-11-29: they showed from across the room, HI-LO's over the KENO sign). Tables without buttons (the
-## stage) measure from the hint itself. Distances are from the camera's player, not the camera.
-const HINT_FULL := 3.0
-const HINT_GONE := 4.0
+## (2026-11-29, the owner: "I don't like all the remaining floating text": the tables' floating key hints
+## "<TABLE>: aim at a button, {grab} to press it" are gone. Aiming at a machine says "[LMB] Play" under the
+## crosshair (buttons.gd); the rules are on the {scores} card, casino/help.gd.)
 var _btn_pos := {}             # tid -> [button positions] (static: the buttons never move)
-var hint_shown := ""           # (labs) the tid whose hint is showing ("" = none)
 
 
-func _hints_tick(inside: bool) -> void:
-	var pos := _viewer_pos()
-	var best := ""
-	var bd := HINT_GONE
-	if inside and pos != Vector3.INF:
-		for tid in tables:
-			var t = tables[tid]
-			if t._hints.is_empty():
-				continue
-			var d := _hint_dist(str(tid), t, pos)
-			if d < bd:
-				bd = d
-				best = str(tid)
-	hint_shown = best
-	for tid in tables:
-		var a := clampf((HINT_GONE - bd) / (HINT_GONE - HINT_FULL), 0.0, 1.0) if str(tid) == best else 0.0
-		for h in tables[tid]._hints:
-			var l = h[0]
-			if not is_instance_valid(l):
-				continue
-			(l as Label3D).visibility_range_end = 0.0   # (we fade it here instead of by camera distance)
-			l.visible = a > 0.0
-			l.modulate.a = a
-			l.outline_modulate.a = a
-
-
-func _hint_dist(tid: String, t, pos: Vector3) -> float:
+## How far a position is from a table's nearest button (the stage, without buttons: from its edge).
+func _table_dist(tid: String, pos: Vector3) -> float:
+	if tid == "stage":
+		var d := (pos - L.at(L.STAGE)) * Vector3(1, 0, 1)
+		return maxf(0.0, maxf(absf(d.x) - L.STAGE_SIZE.x * 0.5, absf(d.z) - L.STAGE_SIZE.z * 0.5))
 	if not _btn_pos.has(tid):
 		var pts: Array = []
 		for k in btn.all:
@@ -1294,11 +1282,6 @@ func _hint_dist(tid: String, t, pos: Vector3) -> float:
 				var bp: Vector3 = btn.pos_of(k)
 				if bp != Vector3.INF:
 					pts.append(bp)
-		if pts.is_empty():
-			for h in t._hints:
-				if is_instance_valid(h[0]):
-					var hp: Vector3 = (h[0] as Node3D).global_position
-					pts.append(Vector3(hp.x, pos.y, hp.z))   # (no buttons: across the floor to the sign)
 		if pts.is_empty():
 			return 1e9
 		_btn_pos[tid] = pts
@@ -1319,6 +1302,8 @@ func tab_card() -> Dictionary:
 func table_here() -> String:
 	if cam_by != "":
 		return cam_by
+	if not btn.at.is_empty():
+		return str(btn.at.tid)
 	var s: Array = me.get("seat", [])
 	if not s.is_empty():
 		return str(s[0])
@@ -1328,10 +1313,7 @@ func table_here() -> String:
 	var best := ""
 	var bd := 4.5
 	for tid in tables:
-		var t = tables[tid]
-		if t._hints.is_empty() and t.id != "bar":
-			continue
-		var d := _hint_dist(str(tid), t, pos)
+		var d := _table_dist(str(tid), pos)
 		if d < bd:
 			bd = d
 			best = str(tid)
@@ -1421,6 +1403,7 @@ func _notification(what: int) -> void:
 				n.queue_free()
 		_prompt_alpha(1.0)
 		_cam_release()
+		_unhide()
 		if game != null and is_instance_valid(game) and game.hud != null and is_instance_valid(game.hud):
 			game.hud.title_override = ""
 			if game.hud.get("wallet") != null:

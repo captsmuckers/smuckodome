@@ -142,7 +142,7 @@ static func _others_steps(tid: String, bid: String) -> Array:
 		lab._y = lab.game.spawn("player", at + Vector3(0, 0, 0.3), {"peer": 907, "name": "Cousin", "color": Color.ORANGE})
 		lab.casino.wallet(907).chips = 500
 		lab.casino.btn._rate.clear()
-		lab.m["others_dummy"] = lab.casino.btn.press(907, tid, bid)
+		lab.m["others_dummy"] = lab.casino.btn.use(907, tid, bid)
 		return true, 0.1],
 		["others_refused", func(lab) -> bool:
 		lab.m["others_refused"] = lab.bp(tid, bid)
@@ -494,8 +494,8 @@ static func _balloon() -> Array:
 			r.append(lab.bp("balloon", "s1.play"))   # one bet a round
 			r.append(lab.bp("balloon", "s1.cash"))   # not up yet
 			lab.casino.btn._rate.clear()
-			r.append(lab.casino.btn.press(908, "balloon", "s2.play"))   # the cousin: 25 (the keypad's start)
-			r.append(lab.casino.btn.press(908, "balloon", "s1.k5"))     # not his station
+			r.append(lab.casino.btn.use(908, "balloon", "s2.play"))   # the cousin: 25 (the keypad's start)
+			r.append(lab.casino.btn.use(908, "balloon", "s1.k5"))     # not his station
 			lab.m["bets_presses"] = r
 			lab.m["phase_bets"] = b.phase
 			lab.m["held"] = [lab.casino.held_on("balloon", 1), lab.casino.held_on("balloon", 908)]
@@ -526,7 +526,7 @@ static func _balloon() -> Array:
 			if b.mult_at(b.t_up) < 2.0:
 				return false
 			lab.casino.btn._rate.clear()
-			lab.m["cousin_cash"] = lab.casino.btn.press(908, "balloon", "s2.cash")
+			lab.m["cousin_cash"] = lab.casino.btn.use(908, "balloon", "s2.cash")
 			lab.m["cousin_out"] = float(b.bets[908].out)
 			return true],
 		["pop", func(lab) -> bool:
@@ -576,7 +576,7 @@ static func _balloon() -> Array:
 			return true, 0.2],
 		_away_cam_step(),
 		_report_step(func(m) -> bool:
-			return m.bets_presses == ["", "", "", "", "disabled", "disabled", "", "disabled"] and m.phase_bets == "bets" and m.held == [50, 25] \
+			return m.bets_presses == ["", "", "", "", "disabled", "disabled", "", "taken"] and m.phase_bets == "bets" and m.held == [50, 25] \
 				and m.no_leak and not m.state_keys.has("pop_at") and m.cash == "" and m.cash_again == "disabled" and m.round_chips[0] == m.round_chips[1] \
 				and m.cousin_cash == "" and m.cousin_out >= 2.0 and m.popped_at >= 3.0 and m.after_pop_chips == m.round_chips[1] \
 				and m.bust_play == "" and m.bust_chips[0] == m.bust_chips[1] and m.away_play == "" and m.away_ok and m.away_free)]

@@ -147,8 +147,6 @@ func _console() -> void:
 		var nm := _face_label(on_desk(0.083, a) + n * 0.003, 0.019, (COLS[i] as Color).lightened(0.3), lb)
 		nm.text = NAMES[i]
 		_mine_l.append(_face_label(on_desk(0.118, a) + n * 0.003, 0.022, Color(1, 0.9, 0.45), lb))
-	var head := _face_label(on_desk(-0.2, 0.23) + n * 0.003, 0.02, Color(1, 0.95, 0.75), lb)
-	head.text = "TYPE A BET, PRESS YOUR SNAIL · ODDS ON THE LEDS"
 	var sign := L.neon(self, "SNAIL DERBY", Vector3(c.x - 0.05, L.C.y + 0.6, c.z), 40, Color(0.6, 1.0, 0.5), -90.0)
 	sign.pixel_size = 0.005
 
@@ -213,7 +211,6 @@ func build() -> void:
 		_tote.outline_size = 0
 		_tote.double_sided = false
 	_console()
-	key_hint("SNAIL DERBY: aim at a button on the console, {grab} to press it", con_c() + Vector3(-0.3, 1.25, 0.9), 6.0)
 
 
 func server_start() -> void:
