@@ -39,6 +39,12 @@ var zoom := 0.0
 var zoom_fov := 0.68       # FOV multiplier at zoom 1 (a mode can set it per weapon)
 var _sh := Vector2.ZERO
 var _zm := 0.0
+## Cursor modes (a mode with `cursor_mode = true`, e.g. the Tower Wars RTS view): the mouse is free, so
+## the mode's UI drives the view instead: focus_offset pans the camera away from your body (world metres),
+## dist_max is the zoom-out limit (mode `cam_dist_max`), and the right stick no longer orbits (it moves
+## the on-screen cursor). reset_for() clears them.
+var focus_offset := Vector3.ZERO
+var dist_max := DIST_MAX
 
 
 func _ready() -> void:
@@ -80,6 +86,8 @@ func reset_for(mode) -> void:
 	zoom_fov = 0.68
 	_sh = Vector2.ZERO
 	_zm = 0.0
+	focus_offset = Vector3.ZERO
+	dist_max = float(mode.get("cam_dist_max")) if mode.get("cam_dist_max") != null else DIST_MAX
 	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
 	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0
 	yaw = float(mode.get("cam_yaw")) if mode.get("cam_yaw") != null else 0.0
@@ -99,9 +107,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		pitch = clampf(pitch - rel.y * sens * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
 		_last_look = _t
 	elif e.is_action_pressed("zoom_in"):
-		dist = clampf(dist * 0.88, DIST_MIN, DIST_MAX)
+		dist = clampf(dist * 0.88, DIST_MIN, dist_max)
 	elif e.is_action_pressed("zoom_out"):
-		dist = clampf(dist * 1.14, DIST_MIN, DIST_MAX)
+		dist = clampf(dist * 1.14, DIST_MIN, dist_max)
 
 
 func _process(dt: float) -> void:
@@ -113,7 +121,7 @@ func _process(dt: float) -> void:
 	if game == null or game.mode == null:
 		return
 	var blocked: bool = game.hud != null and game.hud.blocking()
-	if not blocked and get_window().has_focus():
+	if not blocked and get_window().has_focus() and game.mode.get("cursor_mode") != true:
 		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		if look.length() > 0.05:
 			yaw -= deg_to_rad(look.x * pad_sens * dt)
@@ -134,6 +142,7 @@ func _process(dt: float) -> void:
 				var vf: Vector3 = -v.global_basis.z
 				var want := atan2(-vf.x, -vf.z)
 				yaw = lerp_angle(yaw, want, 1.0 - exp(-2.5 * dt))
+	focus += focus_offset
 	arm.clear_excluded_objects()
 	for r in excl:
 		arm.add_excluded_object(r)
