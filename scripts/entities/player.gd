@@ -197,6 +197,8 @@ func _physics_process(dt: float) -> void:
 		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0)
 		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
 		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
+		if shown == grab_cand and game.mode and game.mode.get("_wbtn") != null and game.mode._wbtn.hovering(peer_id):
+			shown = null   # (aiming at a world button: the prop beside it isn't outlined as the thing you'd grab)
 		if is_instance_valid(shown) and shown.get("eid") != null:
 			net_flags |= int(shown.eid) << 8
 	_animate(dt)
@@ -1522,6 +1524,10 @@ func _update_prompt() -> void:
 	var hud = game.hud
 	if hud == null or hud.blocking():
 		return   # a menu (e.g. the mirror picker) owns the prompt line
+	var wb = game.mode.get("_wbtn") if game.mode else null
+	if wb != null and wb.hover != "":
+		hud.set_prompt("")   # aiming at a world button: its name and key chip under the crosshair say it all
+		return
 	var k := func(a: String) -> String: return "[%s]" % hud.cap_of(a)
 	var parts: Array = []
 	var seated := (net_flags & 16) != 0

@@ -310,6 +310,7 @@ func _physics_process(dt: float) -> void:
 	_send_local_input(dt)
 	if not is_server or mode == null:
 		return
+	mode.wb_pre(dt, _state == "play")   # world buttons: a click aimed at one is the button's (scripts/world_buttons.gd)
 	if _state != "results" and mode_id != "lobby":
 		_endvote_tick(dt)
 		_lab_end(dt)
@@ -319,6 +320,7 @@ func _physics_process(dt: float) -> void:
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
 		mode.server_tick(dt)
+		mode.wb_post()
 		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)
 		_check_tape(dt)
 		_check_falls()
