@@ -19,7 +19,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## Labs: mow_paint (mowing paints cells for the right team, repainting moves cells between teams, the counts
 ## always match a recount, the sprinkler regrows a patch), mow_ram (a ram stalls an enemy and a stalled
 ## mower can't mow; teammates and slow bumps don't stall; a gnome stalls you), mow_bots (4 v 4 bots play a
-## whole match: lawn mown, rams happen, a team wins).
+## whole match: lawn mown, rams happen, a team wins), mow_rules (cell credit cooldown, tailgating isn't a ram).
 ## Unfinished / not verified: sounds are stock (kart_hit, splash, oof, kart_horn); no mower engine sound;
 ## the look of the lawn/gnomes/dog was only checked in screenshots, never in a real networked game.
 
@@ -28,20 +28,21 @@ const META := {
 	"name": "MOW YOUR STRIPES",
 	"type": "Teams",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Mow the lawn in your team's colour. Biggest share of the lawn when the clock runs out wins the round. Best of 3.",
+		"goal": "Mow the lawn in your team's colour (bots fill the teams to at least 2 a side).",
 		"how": [
-			"{drive} your mower. Grass you cut turns your colour, even the other team's stripes.",
-			"Ram an enemy mower to STALL it: hit it at speed, or {slap} to lunge. {jump} is a quick boost.",
-			"Miss the garden gnomes and the dog. The sprinkler makes the grass grow back.",
+			"{drive} your mower: grass you cut turns your colour, even the other team's stripes.",
+			"Ram an enemy mower at speed, or {slap} to lunge into it: it STALLS. {jump} is a quick boost.",
+			"Miss the gnomes and the dog. The sprinkler makes the grass grow back.",
+			"Biggest share of the lawn after 60 s takes the round. Best of 3.",
 		],
 		"tip": "Their stripes look so much better in your colour.",
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,19,0,0,1.5",
-	"labs": ["mow_paint", "mow_ram", "mow_bots"],
+	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -76,10 +77,12 @@ const DOG_V := 7.5
 const DOG_HIT_R := 1.3
 const DOG_STALL := 1.8
 const SYNC_DT := 0.15
+const CREDIT_CD := 5.0         # a cell credits whoever takes it at most once per this many s (review 3.28 S1)
+const MAX_PLAYERS := 16
 const BOT_NAMES := ["Chet", "Deb", "Lou", "Kit", "Moe", "Ida", "Sal", "Viv", "Ray", "Fay", "Hal"]
 const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
-const LAB_SOLO := ["mow_paint", "mow_ram"]   # scripted labs: no filler bots, no hazards
+const LAB_SOLO := ["mow_paint", "mow_ram", "mow_rules"]   # scripted labs: no filler bots, no hazards
 
 # ------------------------------------------------------------------ server state
 var grid := PackedByteArray()
@@ -110,6 +113,7 @@ var _dog_hit: Array = []
 var _bot := {}                # peer -> bot brain
 # Stats.
 var cells_by := {}
+var _credit_t := PackedFloat32Array()   # cell -> _clock when it last credited someone
 var rams := {}
 var stalled_n := {}
 var gnome_hits := {}
@@ -272,7 +276,7 @@ func _balance() -> void:
 			if bot != 0:
 				_remove_bot(bot)
 				continue
-		if a[0] + a[1] >= 12:
+		if a[0] + a[1] >= MAX_PLAYERS:
 			return
 		_add_bot(small if a[small] < a[big] else 0)
 
@@ -331,6 +335,11 @@ func on_player_spawned(p) -> void:
 
 func spawn_point(pid: int, idx: int) -> Vector3:
 	return round_spawn(pid, idx)
+
+
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward the middle of the lawn.
+func home_dir(_team: int, from: Vector3) -> Vector3:
+	return Vector3(0, 0, 0) - from
 
 
 func round_spawn(pid: int, _i: int) -> Vector3:
@@ -611,7 +620,15 @@ func paint_cell(i: int, val: int, pid := 0) -> void:
 		if nw > 0:
 			counts[nw - 1] += 1
 			if pid != 0:
-				cells_by[pid] = cells_by.get(pid, 0) + 1
+				# Credit (the Lawn Pro award): taking a cell from the other team always counts; cutting grass
+				# counts once per cell per CREDIT_CD, so re-mowing the patch the sprinkler keeps regrowing
+				# doesn't farm it.
+				if _credit_t.size() != N:
+					_credit_t.resize(N)
+					_credit_t.fill(-99.0)
+				if o > 0 or _clock - _credit_t[i] >= CREDIT_CD:
+					_credit_t[i] = _clock
+					cells_by[pid] = cells_by.get(pid, 0) + 1
 	grid[i] = val
 	_dirty = true
 
@@ -667,8 +684,12 @@ func _rams() -> void:
 			var n := d.normalized()
 			var sa: float = va.linear_velocity.dot(n)      # a toward b
 			var sb: float = -vb.linear_velocity.dot(n)     # b toward a
-			var a_hits := sa > RAM_V and sa > sb + HEADON_DV
-			var b_hits := sb > RAM_V and sb > sa + HEADON_DV
+			# A ram needs a real impact: the two closing on each other at RAM_V (review 3.28 S2: a tailgater at
+			# the same speed as the mower ahead used to stall it without touching it). The one coming in
+			# faster did the ramming; both fast = head-on, both stall.
+			var closing := sa + sb
+			var a_hits := closing > RAM_V and sa > sb + HEADON_DV and sa > 0.5
+			var b_hits := closing > RAM_V and sb > sa + HEADON_DV and sb > 0.5
 			if a_hits:
 				_stall_by(pb, pa, n)
 			elif b_hits:
@@ -929,13 +950,7 @@ func hud() -> Dictionary:
 
 
 func round_lines() -> Array:
-	var out: Array = ["LAWN   RED %d%%   BLUE %d%%   grass %d%%" % [roundi(share(0) * 100.0), roundi(share(1) * 100.0),
-		roundi((1.0 - share(0) - share(1)) * 100.0)]]
-	if _sprink_state != "off":
-		out.append("SPRINKLER ON")
-	if _dog_state != "off":
-		out.append("THE DOG IS LOOSE!")
-	return out
+	return []   # the two lawn bars say it; the sprinkler and the dog show themselves (owner: no text lines)
 
 
 ## The driving line while you're on your mower (player.gd asks the mode for it).
@@ -1128,6 +1143,8 @@ func _lab_tick(dt: float) -> void:
 		return
 	if Net.lab == "mow_paint":
 		_lab_paint()
+	elif Net.lab == "mow_rules":
+		_lab_rules()
 	else:
 		_lab_ram()
 
@@ -1341,3 +1358,49 @@ func unstuck(p, at: Vector3) -> void:
 			_seat(p)
 		return
 	respawn(p, at)
+
+
+## mow_rules (review 3.28): (0) re-cutting a cell the sprinkler regrew within CREDIT_CD credits nobody, taking
+## it from the other team does; (1) a mower tailgating an enemy at the same speed doesn't stall it, a real
+## hit (closing at more than RAM_V) does; (2) the card's round time is ROUND_T.
+func _lab_rules() -> void:
+	var blue: int = _lab.blue
+	match int(_lab.step):
+		0:
+			var i := 5 * NX + 5
+			paint_cell(i, 0)
+			var c0: int = cells_by.get(1, 0)
+			paint_cell(i, 1, 1)            # RED cuts it: credit
+			paint_cell(i, 0)               # the sprinkler regrows it
+			paint_cell(i, 1, 1)            # RED cuts it again at once: no credit
+			var c1: int = cells_by.get(1, 0)
+			paint_cell(i, 2, blue)         # BLUE takes it from RED: credit
+			lab_m["recut_credit"] = c1 - c0
+			lab_m["take_credit"] = int(cells_by.get(blue, 0))
+			if c1 - c0 != 1 or int(cells_by.get(blue, 0)) != 1:
+				lab_m["result"] = "FAIL: cell credit"
+			_lab.step = 1
+			_lab.t = 0.0
+		1:
+			_place(1, Vector3(-4.0, 0.7, 0.0), -PI * 0.5)
+			_place(blue, Vector3(-2.5, 0.7, 0.0), -PI * 0.5)
+			mowers[1].linear_velocity = Vector3(5.0, 0, 0)
+			mowers[blue].linear_velocity = Vector3(5.0, 0, 0)
+			_rams()
+			lab_m["tailgate_stalls"] = stall.size()
+			_place(1, Vector3(-4.0, 0.7, 0.0), -PI * 0.5)
+			_place(blue, Vector3(-2.5, 0.7, 0.0), -PI * 0.5)
+			mowers[1].linear_velocity = Vector3(5.0, 0, 0)
+			mowers[blue].linear_velocity = Vector3.ZERO
+			_rams()
+			lab_m["hit_stalls_blue"] = stall.has(blue) and not stall.has(1)
+			if int(lab_m.tailgate_stalls) != 0 or not lab_m.hit_stalls_blue:
+				lab_m["result"] = "FAIL: ram rule"
+			var how: Array = META.card.how
+			lab_m["card_round_time"] = str(how[3]).contains("%d s" % int(ROUND_T))
+			if not lab_m.card_round_time:
+				lab_m["result"] = "FAIL: card round time"
+			if not lab_m.has("result"):
+				lab_m["result"] = "ok"
+			_lab_done = true
+			lab_report()
