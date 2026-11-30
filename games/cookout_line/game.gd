@@ -213,12 +213,7 @@ func _station(t: int, s: float, tc: Color) -> void:
 	Build.box(self, Vector3(1.0, 0.08, 2.4), Vector3(s * 14.6, 2.5, WIN_Z), tc, Vector3(0, 0, -s * 12), false)
 	for z in [4.0, 6.0]:
 		Build.box(self, Vector3(0.12, 2.4, 0.12), Vector3(s * 14.95, 1.2, z), WALL, Vector3.ZERO, false)
-	var sv := Build.label(self, "SERVE HERE", Vector3(s * 14.83, 2.2, WIN_Z), 44, tc.darkened(0.35), false)   # painted on the lintel
-	sv.pixel_size = 0.006
-	sv.outline_size = 0
-	sv.shaded = true
-	sv.double_sided = false
-	sv.rotation_degrees.y = -s * 90.0
+	# (No SERVE HERE words: the team awning, the burger on the counter and the hungry crowd say it.)
 	Build.collider(self, Vector3(0.2, 2.4, 1.8), Vector3(s * 15.6, 1.2, WIN_Z))
 	Build.model(self, "food/burger", Vector3(s * 15.2, 1.0, WIN_Z + 0.7), Vector3(0, 0.25, 0))
 	var folks := ["characters/character-male-b", "characters/character-female-c", "characters/character-male-e"] if t == 0 else ["characters/character-female-a", "characters/character-male-d", "characters/character-female-f"]
@@ -252,7 +247,6 @@ func _grill() -> void:
 	Build.box(self, Vector3(0.12, 0.012, 1.4), Vector3(0, 0.956, 0.0), Color(0.9, 0.35, 0.1), Vector3(0, 90, 0), false)
 	Build.box(self, Vector3(0.4, 1.4, 0.4), Vector3(1.3, 1.55, -1.05), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
 	Build.box(self, Vector3(3.2, 0.25, 0.06), Vector3(0, 1.0, -0.83), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
-	Build.hint(self, "brown = done   black = BURNT", Vector3(0, 1.9, 0), 28, Color(1, 1, 0.85))
 	Build.model(self, "food/bottle-ketchup", Vector3(-1.45, 0.85, 0.65), Vector3(0, 0.3, 0))
 	Build.model(self, "food/soda-can", Vector3(1.45, 0.85, 0.65), Vector3(0, 0.15, 0))
 
@@ -1347,6 +1341,16 @@ func timeout_winners() -> Array:
 		elif t_reached[0] != t_reached[1]:
 			w = 0 if t_reached[0] < t_reached[1] else 1
 	return [] if w < 0 else team_ids(w)
+
+
+## The burger score goes first, and the base "RED 0  BLUE 0" line says it counts rounds.
+func hud() -> Dictionary:
+	var h := super.hud()
+	var lines: Array = h.get("lines", [])
+	if lines.size() >= 3:
+		lines[1] = lines[2]
+		lines[2] = "Rounds: RED %d  BLUE %d" % team_wins
+	return h
 
 
 func round_lines() -> Array:

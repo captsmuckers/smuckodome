@@ -15,7 +15,8 @@ extends "res://scripts/modes/round_mode.gd"
 ## BUCKET_LOG=1 prints a trace (throws, splashes, steals, sloshes, bot raids).
 ## Labs: bucket_deliver (fill at a tap, walk it home, the pool rises by what was poured), bucket_spill
 ## (tipped / walked / sprinted / slapped / thrown buckets lose the right amounts; a splash knocks an enemy),
-## bucket_bots (4 v 4 bots play a whole match and it ends with a winner).
+## bucket_bots (4 v 4 bots play a whole match and it ends with a winner), bucket_rules (slosh amount and
+## cooldown, steal lock, a fast release over your own pool pours).
 ## Mode-side helpers: the sprint boost for carriers is a force from the mode (player.gd doesn't sprint
 ## while carrying); buckets are found by name ("BUCKET") on clients and get a water disc drawn inside.
 
@@ -24,20 +25,21 @@ const META := {
 	"name": "BUCKET BRIGADE",
 	"type": "Teams",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Fill your team's kiddie pool with buckets from the spigot. Fuller pool after 60 s wins the round. Best of 3.",
+		"goal": "Fill your team's kiddie pool with water from the spigot in the middle.",
 		"how": [
-			"{grab} a bucket, hold it under a tap in the middle, carry it to your pool and hold it over the water.",
-			"Walking spills a little, {sprint} spills a lot. {slap} throws it: a big splash that knocks people over.",
-			"Grab buckets out of enemy hands, slap carriers, and {slap} the other pool to slosh it out.",
+			"{grab} a bucket, hold it under a tap, carry it home: any bucket over any pool pours into it.",
+			"{sprint} is faster but spills. {slap} throws it: a splash that knocks people over.",
+			"Grab buckets out of enemy hands, slap carriers, {slap} their pool to slosh a little out.",
+			"Fill your pool to the brim, or have the fuller pool after 60 s, to take the round. Best of 3.",
 		],
 		"tip": "Spilt water lands somewhere. Trip a carrier over your own pool and say thank you.",
 		"team": "Teams",
 	},
 	"shot_cam": "0,13,13.5,0,0,0.5",
-	"labs": ["bucket_deliver", "bucket_spill", "bucket_bots"],
+	"labs": ["bucket_deliver", "bucket_spill", "bucket_bots", "bucket_rules"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -48,7 +50,7 @@ const POUR_RATE := 16.0       # L/s out of a bucket over a pool
 const WALK_SPILL := 0.45      # L/s per m/s of carrying speed above WALK_FREE
 const WALK_FREE := 2.6
 const SPRINT_V := 5.6         # m/s carrying speed while sprinting (walking with a bucket is 3.85)
-const SPRINT_SPILL := 2.0     # extra L/s while sprinting with a bucket
+const SPRINT_SPILL := 0.8     # extra L/s while sprinting with a bucket (review 3.29 S3: was 2.0)
 const JOLT_DV := 3.0          # a bucket's speed changing more than this in one tick spills...
 const JOLT_K := 0.6           # ...this many L per m/s over it
 const TIP_UP := 0.5           # a bucket tipped further than this (up.y) pours out...
@@ -59,8 +61,10 @@ const THROWN_V := 4.5         # released at this speed: it was thrown
 const SPLASH_R := 1.9         # a thrown bucket's splash knocks enemies within this
 const SPLASH_MIN := 2.0       # litres needed for a splash to knock anyone
 const SPLASH_KEEP := 0.6      # share of a splash that lands in the pool it's over
-const SLOSH_L := 3.0          # litres out of the enemy pool per {slap}
-const SLOSH_CD := 1.0
+const SLOSH_L := 1.0          # litres out of the enemy pool per {slap} (review 3.29 S2: was 3; carrying nets ~1.2 L/s)
+const SLOSH_CD := 2.0         # (was 1.0)
+const STEAL_LOCK := 1.0       # s a stolen bucket can't be stolen straight back (review 3.29 S4)
+const MAX_PLAYERS := 16
 const POOL_CAP_BASE := 30.0   # pool holds BASE + PER * (biggest team) litres; brim full wins the round
 const POOL_CAP_PER := 30.0
 const IDLE_RESET := 12.0      # an empty bucket lying far from everything goes back to the spigot
@@ -98,6 +102,7 @@ var _fx_acc := {}             # bucket eid -> litres spilt since the last splash
 var _fx_t := {}
 var _wob := [0.0, 0.0]        # pool wobble (client visual)
 var _slosh_cd := {}
+var _steal_t := {}            # bucket eid -> _bt when it was last stolen
 var my_bots: Array = []
 var _bstate := {}
 var _bt := 0.0
@@ -219,7 +224,7 @@ func _pool(t: int, tc: Color) -> void:
 func server_start() -> void:
 	if Net.short_rounds:
 		round_time = minf(round_time, 12.0)
-	if Net.lab in ["bucket_deliver", "bucket_spill"]:
+	if Net.lab in ["bucket_deliver", "bucket_spill", "bucket_rules"]:
 		round_time = 999.0
 	if Net.lab == "smoke":
 		_spawn_bots()
@@ -229,7 +234,7 @@ func server_start() -> void:
 
 ## Filler bots (like Driveway Hockey): at least 2 v 2 and even teams. A human who joins takes a bot's place.
 func _balance() -> void:
-	if Net.lab in ["bucket_deliver", "bucket_spill"]:
+	if Net.lab in ["bucket_deliver", "bucket_spill", "bucket_rules"]:
 		return
 	var per_team := 4 if Net.lab == "bucket_bots" else 2
 	for _k in 12:
@@ -243,7 +248,7 @@ func _balance() -> void:
 			if bot != 0:
 				_remove_bot(bot)
 				continue
-		if a[0] + a[1] >= 12:
+		if a[0] + a[1] >= MAX_PLAYERS:
 			return
 		_add_bot(small if a[small] < a[big] else 0)
 
@@ -306,15 +311,15 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return round_spawn(pid, idx)
 
 
-## Lined up between your pool and the spigot.
+## Lined up between your pool and the spigot: rows of 4 (8 a side fit in two rows, clear of the pool).
 func round_spawn(pid: int, _i: int) -> Vector3:
 	var t := team_of(pid)
 	var mates := team_ids(t)
 	mates.sort()
 	var k := maxi(mates.find(pid), 0)
-	var row := k / 3
-	var col := k % 3
-	return Vector3(side(t) * (5.0 + row * 1.6), 1.0, (col - 1) * 2.2 + (1.1 if row % 2 == 1 else 0.0))
+	var row := k / 4
+	var col := k % 4
+	return Vector3(side(t) * (4.6 + (row % 2) * 1.6), 1.0, (col - 1.5) * 2.0 + (1.0 if row >= 2 else 0.0))
 
 
 func setup_round(_n: int) -> void:
@@ -366,7 +371,7 @@ func server_tick(dt: float) -> void:
 		game.inputs[pid] = bot_input(pid, _bt)
 	if Net.lab == "bucket_bots":
 		game.inputs[1] = bot_input(1, _bt)
-	if phase == "play" and Net.lab in ["bucket_deliver", "bucket_spill"]:
+	if phase == "play" and Net.lab in ["bucket_deliver", "bucket_spill", "bucket_rules"]:
 		_lab_tick(dt)   # sets the host's input for this tick
 	super.server_tick(dt)
 	_sync_t += dt
@@ -461,7 +466,16 @@ func _bucket_tick(b, hands: Array, dt: float) -> void:
 			for q in hands:
 				if team_of(q.peer_id) != old_t:
 					thief = q
-			if thief != null and old_t >= 0:
+			if thief != null and old_t >= 0 and _bt - float(_steal_t.get(e, -99.0)) < STEAL_LOCK:
+				# Just stolen: the new holder keeps it a moment (no steal ping-pong).
+				for q in hands:
+					if team_of(q.peer_id) != old_t:
+						q._release()
+						q.grab_lock = true
+				now = was
+				thief = null
+			elif thief != null and old_t >= 0:
+				_steal_t[e] = _bt
 				for q in hands:
 					if q != thief and team_of(q.peer_id) == old_t:
 						q._release()
@@ -491,7 +505,8 @@ func _bucket_tick(b, hands: Array, dt: float) -> void:
 		_rel_t[e] += dt
 		if _rel_t[e] > 0.25:
 			_rel_t.erase(e)
-		elif not thrower.has(e) and v.length() > THROWN_V:
+		elif not thrower.has(e) and v.length() > THROWN_V and _pool_at(pos) != teams.get(int(_rel_by.get(e, was)), -1):
+			# (Let go fast over your own pool: that's a pour, not a throw. Review 3.29 S3.)
 			thrower[e] = int(_rel_by.get(e, was))
 			fly_t[e] = 0.0
 			_rel_t.erase(e)
@@ -764,7 +779,7 @@ func hud() -> Dictionary:
 
 
 func round_lines() -> Array:
-	return ["POOLS   RED %d L  -  %d L BLUE   / %d L" % [roundi(pool[0]), roundi(pool[1]), roundi(cap)]]
+	return []   # the two pool bars say it (owner: only what you need now)
 
 
 func prompt_for(p) -> String:
@@ -962,6 +977,8 @@ func _lab_tick(dt: float) -> void:
 	_lab.t += dt
 	if Net.lab == "bucket_deliver":
 		_lab_deliver(host)
+	elif Net.lab == "bucket_rules":
+		_lab_rules(host)
 	else:
 		_lab_spill(host)
 
@@ -1068,7 +1085,7 @@ func _lab_spill(host) -> void:
 				lab_m[key + "_s"] = snappedf(_lab.t - float(_lab.go), 0.01)
 				if not sprint and BUCKET_L - lvl[b.eid] > 3.0:
 					lab_m["result"] = "FAIL: walking spilled too much"
-				if sprint and (lab_m.sprint_spilt_L <= lab_m.walk_spilt_L + 1.0 or lab_m.sprint_s >= lab_m.walk_s):
+				if sprint and (lab_m.sprint_spilt_L <= lab_m.walk_spilt_L + 0.3 or lab_m.sprint_spilt_L > lab_m.walk_spilt_L + 3.0 or lab_m.sprint_s >= lab_m.walk_s):
 					lab_m["result"] = "FAIL: sprinting should be faster and spill more"
 				_lab.step = step + 1
 				_lab.t = 0.0
@@ -1129,3 +1146,106 @@ func _lab_spill(host) -> void:
 					lab_m["result"] = "ok"
 				_lab_done = true
 				lab_report()
+
+
+## bucket_rules (review 3.29): (0) a {slap} at the enemy pool sloshes SLOSH_L out, and not again inside
+## SLOSH_CD; (1) a stolen bucket can't be grabbed straight back (STEAL_LOCK); (2) a bucket let go fast over
+## your own pool pours into it (no throw, no splash); (3) the card's round time is ROUND_T.
+func _lab_rules(host) -> void:
+	var tm := team_of(1)
+	var et := 1 - tm
+	var b = buckets[0]
+	if not _lab.has("foe"):
+		_lab["foe"] = _add_bot(et)
+	var foe = game.players_by_peer.get(int(_lab.foe))
+	game.inputs[int(_lab.foe)] = {"m": Vector2.ZERO, "a": Vector3(-1, 0, 0), "b": 0}
+	game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, 0, 0), "b": 0}
+	var step := int(_lab.step)
+	match step:
+		0:
+			var c := pool_c(et)
+			var at := c - Vector3(side(et), 0, 0) * (POOL_R + 0.5)
+			var aim := Vector3(side(et), 0, 0)
+			if _lab.t < 0.05:
+				respawn(host, at + Vector3.UP)
+				if foe != null:
+					respawn(foe, Vector3(0, 1, 6))
+				pool[et] = 20.0
+			var press := _once("p1", 0.5) or _once("p2", 1.0) or _once("p3", 0.6 + SLOSH_CD)
+			game.inputs[1] = {"m": Vector2.ZERO, "a": aim, "b": 4 if press else 0}
+			if _once("s1", 1.3):
+				lab_m["slosh_after_2_presses_L"] = snappedf(20.0 - pool[et], 0.01)
+			if _lab.t > 0.6 + SLOSH_CD + 0.3:
+				lab_m["slosh_after_cd_L"] = snappedf(20.0 - pool[et], 0.01)
+				if absf(float(lab_m.slosh_after_2_presses_L) - SLOSH_L) > 0.01 or absf(float(lab_m.slosh_after_cd_L) - 2.0 * SLOSH_L) > 0.01:
+					lab_m["result"] = "FAIL: slosh amount / cooldown"
+				_lab.step = 1
+				_lab.t = 0.0
+		1:
+			if _lab.t < 0.05:
+				respawn(host, Vector3(-1.0, 1, -5))
+				if foe != null:
+					respawn(foe, Vector3(0.0, 1, -5))
+				reset_prop(b, Vector3(-0.5, 1.2, -5))
+				lvl[b.eid] = 4.0
+			if _once("g1", 0.3) and foe != null:
+				foe._grab(b)
+			if _once("g2", 0.6):
+				host._grab(b)   # the steal
+			if _once("g3", 0.9) and foe != null:
+				foe._grab(b)   # straight back: locked
+			# (No {grab} input: a mode-given grab stays in hand, and a fresh press would let go.)
+			if _once("c1", 0.8):
+				lab_m["steal_holder_is_host"] = int(holder.get(b.eid, 0)) == 1
+			if _once("c2", 1.2):
+				lab_m["steal_back_refused"] = int(holder.get(b.eid, 0)) == 1
+				lab_m["steals"] = int(stolen.get(1, 0)) + int(stolen.get(int(_lab.foe), 0))
+				if not lab_m.steal_holder_is_host or not lab_m.steal_back_refused or lab_m.steals != 1:
+					lab_m["result"] = "FAIL: steal lock"
+			if _lab.t > 2.1:
+				host._release()
+				if foe != null:
+					foe._release()
+				_lab.step = 2
+				_lab.t = 0.0
+		2:
+			var own := pool_c(tm)
+			if _lab.t < 0.05:
+				respawn(host, own - Vector3(side(tm), 0, 0) * (POOL_R + 0.4) + Vector3.UP)
+				if foe != null:
+					respawn(foe, Vector3(0, 1, 6))
+				pool[tm] = 0.0
+				splashed.erase(1)
+				reset_prop(b, own + Vector3(0, 1.3, 0))
+				lvl[b.eid] = BUCKET_L
+			if _lab.t > 0.1 and _lab.t < 0.2:
+				lvl[b.eid] = BUCKET_L
+				_hold(host, b, Vector3(side(tm), 0, 0))
+			elif _once("flick", 0.2):
+				pool[tm] = 0.0
+				lvl[b.eid] = BUCKET_L
+				b.global_position = own + Vector3(0, 1.0, 0)
+				host._release()
+				b.linear_velocity = Vector3(0, 6.0, 0)   # a hard flick upward, right over the pool
+			if _lab.t > 2.5:
+				lab_m["own_pool_release_splashes"] = int(splashed.get(1, 0))
+				lab_m["own_pool_got_L"] = snappedf(pool[tm], 0.1)
+				if int(splashed.get(1, 0)) > 0 or pool[tm] < BUCKET_L * 0.9:
+					lab_m["result"] = "FAIL: a release over your own pool should pour"
+				var how: Array = META.card.how
+				lab_m["card_round_time"] = str(how[3]).contains("%d s" % int(ROUND_T))
+				if not lab_m.card_round_time:
+					lab_m["result"] = "FAIL: card round time"
+				if not lab_m.has("result"):
+					lab_m["result"] = "ok"
+				_lab_done = true
+				lab_report()
+
+
+## (labs) true on the first tick at or after `at` s into the step
+func _once(key: String, at: float) -> bool:
+	var k := "once_%d_%s" % [int(_lab.step), key]
+	if _lab.t >= at and not _lab.has(k):
+		_lab[k] = true
+		return true
+	return false
