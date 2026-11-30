@@ -37,13 +37,22 @@ var _chips := {}       # filter -> Button
 var _random: Button
 var _start: Button
 var _by_game := {}
-var _shown := ""       # id in the details panel
+var _shown := ""       # id in the details panel (= the selected card)
+## 2026-11-29, the owner: "a single click shouldn't be a vote; you naturally want to click on a card to look
+## at it", and a yellow outline on the card you're looking at. A click (or A) SELECTS a card: a thick yellow
+## outline, its details on the right. The VOTE button there votes; so does a double click, or A again on the
+## selected card (controller). Hovering a card outlines it thinly.
+var _d_vote: Button = null
+var _mouse_t := -10000         # msec of the last mouse click on a tile (a mouse re-click selects, never votes)
 var _d_img: TextureRect
 var _d_name: Label
 var _d_tag: Label
 var _d_goal: Label
 var _d_how: Label
 var _d_votes: Label
+var _d_types: HBoxContainer = null   # TOWER WARS: FREE-FOR-ALL / TEAMS (picked on its card)
+var tower_pick := ""                 # my TOWER WARS type: "towers:ltw" / "towers:tltw" ("" = by player count)
+var _n_shown := -1                   # the player count the tiles were last greyed for
 
 
 func _ready() -> void:
@@ -118,9 +127,7 @@ func _ready() -> void:
 	bar.add_child(_search)
 	_random = Button.new()
 	_random.custom_minimum_size = Vector2(220, 0)
-	_random.pressed.connect(func(): _vote(_random_id()))
-	_random.mouse_entered.connect(_show.bind("random"))
-	_random.focus_entered.connect(_show.bind("random"))
+	_random.pressed.connect(func(): _select("random"))
 	bar.add_child(_random)
 
 	_tally = _label("", 15, UI.CREAM, true)
@@ -188,9 +195,13 @@ func _tile(id: String, title: String, kind: String) -> Control:
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.clip_contents = true
 	UI.paint(b, UI.CREAM, UI.INK, 14)
-	b.pressed.connect(_vote.bind(id))
-	b.mouse_entered.connect(_show.bind(id))
-	b.focus_entered.connect(_show.bind(id))
+	b.pressed.connect(_select.bind(id))
+	b.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_t = Time.get_ticks_msec()
+			if e.double_click and e.pressed:
+				_select(id)
+				_vote(id))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	v.offset_left = 6
@@ -234,7 +245,7 @@ func _tile(id: String, title: String, kind: String) -> Control:
 	voters.mouse_filter = MOUSE_FILTER_IGNORE
 	voters.custom_minimum_size = Vector2(0, 18)
 	v.add_child(voters)
-	cards[id] = {"button": b, "count": count, "voters": voters, "mine": mine, "home": cards.size(), "sig": ""}
+	cards[id] = {"button": b, "count": count, "voters": voters, "mine": mine, "home": cards.size(), "sig": "", "tag": tag, "kind": kind}
 	return b
 
 
@@ -248,7 +259,19 @@ func _badge(bg: Color) -> StyleBoxFlat:
 func _tag_text(id: String, kind: String) -> String:
 	if id.begins_with("random"):
 		return "RANDOM PICK"
-	return kind.to_upper() + ("  ·  QUICK" if Lobby.is_quick(id) else "")
+	var note := Lobby.range_note(id, _humans())
+	return kind.to_upper() + "  ·  " + Lobby.length_of(id) + (("  ·  " + note) if note != "" else "")
+
+
+func _humans() -> int:
+	return maxi(1, Net.players.size())
+
+
+## My TOWER WARS vote id: what I picked on its card, else teams from 4 players.
+func tower_vote() -> String:
+	if tower_pick != "":
+		return tower_pick
+	return "towers:tltw" if _humans() >= 4 else "towers:ltw"
 
 
 func _details() -> Control:
@@ -261,9 +284,19 @@ func _details() -> Control:
 	sb.set_corner_radius_all(16)
 	sb.set_content_margin_all(14)
 	p.add_theme_stylebox_override("panel", sb)
+	# (2026-11-29, the owner: the menu's height followed the details text: long text pushed the card grid off
+	# the bottom, short text left a strip of the yard showing, and it flickered as you hovered. The details
+	# scroll inside the panel now, so their text never sizes the menu.)
+	p.size_flags_vertical = SIZE_EXPAND_FILL
+	var dsc := ScrollContainer.new()
+	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dsc.size_flags_vertical = SIZE_EXPAND_FILL
+	p.add_child(dsc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	p.add_child(v)
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.size_flags_vertical = SIZE_EXPAND_FILL
+	dsc.add_child(v)
 	_d_img = TextureRect.new()
 	_d_img.custom_minimum_size = Vector2(0, 150)
 	_d_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -274,6 +307,22 @@ func _details() -> Control:
 	v.add_child(_d_name)
 	_d_tag = _label("", 13, UI.BLUE, true)
 	v.add_child(_d_tag)
+	_d_types = HBoxContainer.new()
+	_d_types.add_theme_constant_override("separation", 8)
+	_d_types.visible = false
+	v.add_child(_d_types)
+	for t in Lobby.TOWER_TYPES:
+		var tb := Button.new()
+		tb.text = str(t[2])
+		tb.name = str(t[1])
+		tb.size_flags_horizontal = SIZE_EXPAND_FILL
+		tb.pressed.connect(func():
+			tower_pick = str(t[0])
+			Audio.ui("click")
+			if my_vote == "towers":
+				_vote("towers")   # (re-cast with the new type)
+			_show("towers"))
+		_d_types.add_child(tb)
 	_d_goal = _label("", 16, UI.INK, true)
 	_d_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_d_goal)
@@ -284,6 +333,14 @@ func _details() -> Control:
 	_d_votes = _label("", 14, UI.GREEN.darkened(0.25), true)
 	_d_votes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_d_votes)
+	_d_vote = Button.new()
+	_d_vote.text = "VOTE"
+	_d_vote.custom_minimum_size = Vector2(0, 46)
+	UI.paint(_d_vote, UI.GREEN, UI.CREAM, 20)
+	_d_vote.pressed.connect(func():
+		if _shown != "":
+			_vote(_random_id() if _shown == "random" else _shown))
+	v.add_child(_d_vote)
 	var hint := _label(_vote_hint(), 12, UI.MUTED, false)
 	hint.name = "VoteHint"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -293,7 +350,7 @@ func _details() -> Control:
 
 ## Level picture: Godot's import, or the raw file from a content update. Falls back to a plain colour.
 func _picture(id: String) -> Texture2D:
-	var path := "res://ui/levels/%s.png" % id
+	var path := "res://ui/levels/%s.png" % ("ltw" if id == "towers" else id)
 	if not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
 		path = "res://games/%s/level.png" % id   # add-on games keep their picture in their folder
 	if ResourceLoader.exists(path):
@@ -318,6 +375,15 @@ func _random_id() -> String:
 	return "random:" + filter if filter != "all" else "random"
 
 
+## Select a card: show it (a second press of A on the selected card votes; a mouse re-click just selects).
+func _select(id: String) -> void:
+	var again := id == _shown
+	_show(id)
+	_paint()
+	if again and Time.get_ticks_msec() - _mouse_t > 400:
+		_vote(_random_id() if id == "random" else id)
+
+
 func _show(id: String) -> void:
 	_shown = id
 	if id.begins_with("random"):
@@ -325,10 +391,10 @@ func _show(id: String) -> void:
 		var f := Lobby.filter_of(rid)
 		_d_img.texture = _picture("random")
 		_d_name.text = Lobby.random_name(rid)
-		_d_tag.text = "%d GAMES IN THE HAT" % Lobby.pool(f).size()
+		_d_tag.text = "%d GAMES IN THE HAT" % Lobby.pool(f, _humans(), true).size()
 		_d_tag.add_theme_color_override("font_color", UI.ORANGE)
 		_d_goal.text = "Can't decide? Let fate pick."
-		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random. It never picks the game you just played." % ("" if f == "all" else " from the %s filter" % _chip_name(f))
+		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random that fits this many players. It never picks the game you just played%s." % ["" if f == "all" else " from the %s filter" % _chip_name(f), ", or a LONG game" if f == "all" else ""]
 		_d_votes.text = _voters_text(rid)
 		return
 	var title := ""
@@ -337,7 +403,14 @@ func _show(id: String) -> void:
 		if gm[0] == id:
 			title = gm[1]
 			kind = gm[2]
-	var card: Dictionary = Intros.card(id)
+	var card_id := id
+	_d_types.visible = id == "towers"
+	if id == "towers":
+		var tv := tower_vote()
+		card_id = tv.get_slice(":", 1)
+		for b in _d_types.get_children():
+			UI.paint(b, UI.YELLOW if "towers:" + str(b.name) == tv else UI.PAPER, UI.INK, 15)
+	var card: Dictionary = Intros.card(card_id)
 	_d_img.texture = _picture(id)
 	_d_name.text = title
 	_d_tag.text = _tag_text(id, kind)
@@ -391,7 +464,7 @@ func _apply_filter() -> void:
 	_paint()
 	if _shown == "" or (_shown != "random" and not _shown.begins_with("random") and not passes(_shown) and not voted_ids.has(_shown)):
 		var first := _first_visible()
-		_show(first if first != "" else "random")
+		_show(first if first != "" else "random")   # (the first card starts selected)
 
 
 func _first_visible() -> String:
@@ -432,7 +505,7 @@ func _focus_first() -> void:
 
 
 func _vote_hint() -> String:
-	return ("A to vote, LB / RB to filter." if Controls.using_pad else "Click to vote.") + " Change your mind any time."
+	return ("A to look, A again to vote, LB / RB to filter." if Controls.using_pad else "Click a game to look, VOTE (or double-click) to vote.") + " Change your mind any time."
 
 
 var _pad_shown := false
@@ -477,8 +550,13 @@ func _start_now() -> void:
 
 
 func _vote(id: String) -> void:
+	if not id.begins_with("random") and Lobby.range_note(id, _humans()) != "" and not Net.i_am_host():
+		Audio.ui("click")
+		return   # out of its player range (the tile says why); the host may still pick it
 	my_vote = id
 	Audio.ui("click")
+	if id == "towers":
+		id = tower_vote()
 	var g = get_node_or_null("/root/Main/Game")
 	if g == null or g.mode == null or not g.mode.has_method("cast"):
 		return
@@ -615,9 +693,51 @@ static func _title_of(id: String) -> String:
 
 
 func _paint() -> void:
+	var n := _humans()
+	if n != _n_shown:
+		_n_shown = n
+		for id in cards:   # (the tags carry the player-count note)
+			var tg = cards[id].get("tag")
+			if tg != null:
+				tg.text = _tag_text(id, str(cards[id].get("kind", "")))
+	for id in cards:
+		var out: bool = not id.begins_with("random") and Lobby.range_note(id, n) != ""
+		(cards[id].button as Control).modulate = Color(1, 1, 1, 0.45) if out else Color.WHITE
 	for id in cards:
 		var mine: bool = id == my_vote
 		var voted: bool = voted_ids.has(id)
 		UI.paint(cards[id].button, UI.YELLOW if mine else (UI.PAPER if voted else UI.CREAM), UI.INK, 14)
+		_outline(cards[id].button, id == _shown, mine)
 		cards[id].mine.visible = mine
 	UI.paint(_random, UI.YELLOW if my_vote.begins_with("random") else UI.ORANGE, UI.INK, 17)
+	_outline(_random, _shown == "random" or _shown.begins_with("random:"), my_vote.begins_with("random"))
+	if _d_vote != null:
+		var sid := _random_id() if _shown == "random" else _shown
+		var is_mine := sid == my_vote or (sid == "towers" and my_vote == "towers")
+		_d_vote.text = "YOUR VOTE" if is_mine else "VOTE"
+		UI.paint(_d_vote, UI.YELLOW if is_mine else UI.GREEN, UI.INK if is_mine else UI.CREAM, 20)
+		var blocked := not sid.begins_with("random") and Lobby.range_note(sid, _humans()) != "" and not Net.i_am_host()
+		_d_vote.disabled = blocked or sid == ""
+
+
+## The look of a card: hovered = a thin yellow outline, selected (the one in the details) = a thick one
+## (orange on your own yellow voted card, so it still shows).
+func _outline(b: Button, selected: bool, mine: bool) -> void:
+	var t: Theme = b.theme
+	if t == null:
+		return
+	var col := UI.ORANGE if mine else UI.YELLOW
+	for st in ["hover", "normal", "focus", "pressed", "hover_pressed"]:
+		var sb = t.get_stylebox(st, "Button")
+		if not sb is StyleBoxFlat:
+			continue
+		var f: StyleBoxFlat = (sb as StyleBoxFlat).duplicate()
+		if selected:
+			f.border_color = col
+			f.set_border_width_all(6)
+		elif st == "hover":
+			f.border_color = col
+			f.set_border_width_all(4)
+		else:
+			continue
+		t.set_stylebox(st, "Button", f)

@@ -1453,8 +1453,8 @@ func results_text() -> String:
 			swims[r.pid] = r.respawns
 		if r.shortcuts > 1:
 			cuts[r.pid] = r.shortcuts
-	if not fastest.is_empty():
-		var fp := top_of(fastest)
+	var fp := top_of(fastest)   # (the best human: 0 when only CPUs set a lap)
+	if fp != 0:
 		lines.append("Fastest lap: %s (%.1fs)" % [by_pid[fp].name, 1000.0 - fastest[fp]])
 		note(fp, "Fastest lap")
 	_award_named(lines, drifts, "Drift royalty: %s (%d drift boosts)", "fame")
@@ -1470,7 +1470,9 @@ func results_text() -> String:
 func _award_named(lines: Array, d: Dictionary, fmt: String, kind: String) -> void:
 	if d.is_empty():
 		return
-	var b := top_of(d)
+	var b := top_of(d)   # (the best human)
+	if b == 0:
+		return
 	lines.append(fmt % [by_pid[b].name, d[b]])
 	note(b, fmt.get_slice(":", 0).strip_edges(), kind)
 

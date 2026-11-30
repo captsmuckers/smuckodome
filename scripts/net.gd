@@ -17,7 +17,7 @@ const Wallet = preload("res://scripts/wallet.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
 
 const DEFAULT_PORT := 9960
-const MAX_PLAYERS := 12
+const MAX_PLAYERS := 16   # (12 -> 16, owner 2026-11-29; games out of their META "players" range grey out in the vote menu)
 const PALETTE := [
 	Color("e6194b"), Color("3cb44b"), Color("ffe119"), Color("4363d8"),
 	Color("f58231"), Color("911eb4"), Color("46f0f0"), Color("f032e6"),
@@ -405,6 +405,8 @@ func record_round(awarded: Array) -> void:
 		var pid: int = a[0]
 		if not players.has(pid):
 			continue
+		if str(a[2]).begins_with("pay:"):
+			continue   # coins only (Wallet.earnings): no points, no title
 		var nm: String = players[pid].name
 		if not ledger.has(nm):
 			ledger[nm] = {"pts": 0, "wins": 0, "titles": {}, "shame": {}}

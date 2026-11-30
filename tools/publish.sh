@@ -59,11 +59,9 @@ elif [ -n "$PREV" ]; then
 else
   CHANGES=$(git log -10 --format='- %s')
 fi
+# (2026-11-29, the owner: no Players / Server boilerplate in the notes. The main menu's WHAT'S NEW card shows
+# this release's notes, read from GitHub: keep them player-facing.)
 NOTES="$CHANGES
-
-**Players:** already have the game? It updates itself, nothing to do. New players: download the zip for your system, unzip, run, type the server address, Refresh.
-
-**Server:** restart \`start-server.bat\`; it installs this release by itself. Fresh install: \`SmuckoDome-server-windows.zip\`.
 
 Content version \`$V\`"
 

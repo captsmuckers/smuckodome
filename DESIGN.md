@@ -164,17 +164,18 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **History.** After the first 2026-11-28 playtest the old catapult (crank, stomp pad, junk machines) became the one-gunner catapult with snap-on huts and a shop. After the second playtest notes the three knock-over gnomes became one tower with HP (a direct pass knocked a gnome off however light the junk, so a round was decided by three lucky passes; now heavy, fast junk matters and every hit shows), AIR MAIL was cut and a no-crossing rule added (a friend launched into the other yard knocked the gnomes over by hand), and team upgrades and the BRACE ability were added.
 - **Build phase (20 s): snap-on hut.** The tower has 8 hut slots: front roof, front wall, back roof, porch roof, two sides, outer front wall, back wall (filled in that order; see-through outlines show the free ones to your team). Carry any fort piece (box, door, plank, sandbag, bin, mattress) near your tower and press Use, or just drop it there: it snaps into the next free slot, frozen in place. Twelve kit pieces lie round the tower. Shots aimed at the tower cross roof height ~0.7 m in front of its middle, so the front roof matters most.
 - **Damage:** anything of theirs (a shot, or something one of them threw) that reaches the tower at 4 m/s or more takes `mass x speed x 0.05` HP off it (min 2, max 30): at catapult speed (~15 m/s) a flamingo 2, a watermelon ~4, a tire ~7, a bowling ball ~9, a cinder block ~11, a recliner ~22. A shot that hits a hut piece instead does 25% of that to the tower and the piece takes the hit: a snapped piece takes 2 hits (the bouncy mattress 3) before it's knocked loose. Hut roofs are sloped: junk that comes to rest on one slides off (a pile of junk on the roof would be a free shield). When the tower falls its hut collapses. Grabbing a snapped piece pulls it off; loose pieces can be snapped back on any time.
-- **The gunner (one per catapult):** Use at the GUNNER post beside the catapult. Your camera jumps high behind the catapult with their whole yard in view; the stick slides the landing ring anywhere in their yard (camera-relative, 10 m/s) and the turntable follows (90°/s, so the bucket isn't swatted). **Jump fires**, Use gets off. Every peer draws the trajectory arc and the ring ("RED READY" / "reloading" / "bucket empty"). It's exact: launched things fly without drag and each one gets its own velocity aimed at the ring. Reload 4 s.
+- **The gunner (one per catapult):** aim at the big red **MAN IT** button on the GUNNER post's wheel and click (a world button; its LED says FREE or the gunner's name). Pressed from up to 3 m away it pulls you onto the post. Your camera jumps high behind the catapult with their whole yard in view; the stick slides the landing ring anywhere in their yard (camera-relative, 10 m/s) and the turntable follows (90°/s, so the bucket isn't swatted). **Jump fires**, Use gets off. Every peer draws the trajectory arc and the ring ("RED READY" / "reloading" / "bucket empty"). It's exact: launched things fly without drag and each one gets its own velocity aimed at the ring. Reload 4 s.
 - **Ammo:** the bucket reloads itself from your junk pile (anything of yours within 6 m) once the arm is back. The pile tops up every 6 s (up to 10), and junk that lands in your yard becomes yours: send it back. Teammates can load anything by hand (Use while holding it near the bucket). People can't be loaded or fired.
 - **No crossing:** a player-only wall (14 m, invisible) stands over the fence, so nobody walks, jumps or gets flung over; junk isn't blocked by it. Anyone who still ends up in the other yard is **sent home** at once ("<name> got sent home"; Border jumper shame award).
 - **Allowance:** each team earns $0.75/s ($0.25/s in the build), +$1 per thing landed in their yard, +$0.3 per HP of damage dealt (+$0.1 per HP taken), +$3 per catch, +$2 per lid block.
-- **SHOP pads (one shot each, dropped straight into your bucket):** WATERMELON $10 (splat: knocks people over), BOWLING BALL $20 (knocks loose hut pieces within 1 m of what it hits), WIND-UP ROBOT $25 (marches to their tower and bonks it, 1 HP a bonk, ~19 HP if nobody grabs it in its 20 s; short enough to walk under hut walls), THE TOILET $50 (flattens every hut piece within 4 m, knocks everyone near it over, +12 HP splash on a tower within 4 m).
-- **UPGRADE pads (whole round, per team):** BRICK PATCH +15 HP (3 per round, $15 / $25 / $35), QUICK RELOAD $30 (reload 4 s -> 2.5 s), SPIKED JUNK $35 (+50% tower damage from everything you send).
-- **BRACE (the builders' ability):** Use with empty hands at your own tower (after the build): every snapped hut piece is back to full strength. Team cooldown 40 s.
+- **The SHOP counter (one shot each, dropped straight into your bucket):** a lemonade-stand counter at the yard's -z edge, the four things standing on it, a BUY button for each on its slanted console and an LED under it with the name and price (green when the team can pay, red when it can't; a press you can't afford flashes `NEED $6`, a buy flashes `IN BUCKET` for the team). No pads (2026-11-29). WATERMELON $10 (splat: knocks people over), BOWLING BALL $20 (knocks loose hut pieces within 1 m of what it hits), WIND-UP ROBOT $25 (marches to their tower and bonks it, 1 HP a bonk, ~19 HP if nobody grabs it in its 20 s; short enough to walk under hut walls), THE TOILET $50 (flattens every hut piece within 4 m, knocks everyone near it over, +12 HP splash on a tower within 4 m).
+- **The UPGRADES counter (whole round, per team; the same kind of counter at the +z edge, LEDs show `$30`, `OWNED`, `BRICK PATCH 2/3 $25`, `SOLD OUT`):** BRICK PATCH +15 HP (3 per round, $15 / $25 / $35), QUICK RELOAD $30 (reload 4 s -> 2.5 s), SPIKED JUNK $35 (+50% tower damage from everything you send).
+- **BRACE (the builders' ability):** a hazard-striped plunger on a post beside your hut (after the build): every snapped hut piece is back to full strength. Team cooldown 40 s, counted down on its LED (`BUILD` in the build phase, then `READY` / `23`).
+- **Buttons:** every Siege button is a world button (DESIGN "World buttons"): only your team's light up and work, a click on one never grabs the fort piece next to it, refusals flash on the LED and clunk, nothing is a line on screen.
 - **Defense:** hold Grab as enemy junk arrives to **catch** it (then throw it back, or load it). Holding a **trash-can lid** bats incoming junk away and makes you immune to splashes. Rebuild and BRACE the hut, grab their robots.
 - **Awards:** tower buster (HP of damage), wrecking ball (hut pieces knocked loose), safe hands, lid lord, artillery officer (shots), architect (pieces snapped on), big spender, foreman (BRACEs), border jumper (sent home; shame).
 - **Tuning (bot labs, perfect aim with ±0.9 m wobble, no catching):** before the tower (3 gnomes) matches ended at 44-160 s or ran past the bell; now 1v1 ends at 70-110 s and 3v3 at 64 s or the bell (three builders who rebuild and BRACE make a sturdy hut).
-- **Labs:** `siege` / `siege_solo` (a new player walks to the post, takes it, steers the ring onto their tower and fires a cinder block / a tire: `time_to_fire` ~1.3 s, `tower_dmg` ~11 / ~7), `siege_aim` (the far back corner: `land_err` < 1 m), `siege_ride` (a player in the bucket is not fired: stays home, tower untouched), `siege_home` (dropped in their yard, flung at the fence, dropped mid-air over their yard: back in ~0.02 s, tower at 100), `siege_load` (Use with a melon by the bucket loads it), `siege_fort` (3 pieces snapped with Use + 1 dropped; the first block shots only bleed through), `siege_hut` (a full 8-piece hut vs 8 recliners), `siege_toilet` (bought at the shop, flattens a full hut, ~30 HP), `siege_robot` (~19 HP), `siege_tower` (damage table per ammo kind at 14 m/s; the synced HP matches; the last HP falls, RED wins, collider off), `siege_upgrade` (QUICK RELOAD, SPIKED JUNK, a patch, a refused rebuy, BRACE through real Use presses), `siege_1v1` / `siege_3v3` (scripted teams build, shoot, rebuild, BRACE, upgrade and shop until a tower falls or the bell). `--lab=siege_view` / `siege_gunview` set up screenshots.
+- **Labs:** `siege` / `siege_solo` (a new player walks to the post, takes it, steers the ring onto their tower and fires a cinder block / a tire: `time_to_fire` ~1.3 s, `tower_dmg` ~11 / ~7), `siege_aim` (the far back corner: `land_err` < 1 m), `siege_ride` (a player in the bucket is not fired: stays home, tower untouched), `siege_home` (dropped in their yard, flung at the fence, dropped mid-air over their yard: back in ~0.02 s, tower at 100), `siege_load` (Use with a melon by the bucket loads it), `siege_fort` (3 pieces snapped with Use + 1 dropped; the first block shots only bleed through), `siege_hut` (a full 8-piece hut vs 8 recliners), `siege_toilet` (bought with the SHOP counter's button, flattens a full hut, ~30 HP), `siege_robot` (~19 HP), `siege_tower` (damage table per ammo kind at 14 m/s; the synced HP matches; the last HP falls, RED wins, collider off), `siege_upgrade` (QUICK RELOAD, SPIKED JUNK, a patch, a refused rebuy, BRACE and a refused second BRACE, all button presses through the server path), `siege_buttons` (every Siege button picked from an orbit-camera pose; team / money / owned / taken / cooldown refusals change nothing; MAN IT from 2.5 m pulls you onto the post, again lets you off; a click on the SHOP button doesn't grab the box in front of it), `siege_1v1` / `siege_3v3` (scripted teams build, shoot, rebuild, BRACE, upgrade and shop until a tower falls or the bell; the bots press the buttons). `--lab=siege_view` / `siege_gunview` / `siege_buttons_view` set up screenshots.
 
 ### 10. Cul-de-sac Cup (kart race, free-for-all), built
 - **Goal:** 3 laps in a go-kart (~550-625 m a lap, ~45-55 s). First across the line wins.
@@ -405,6 +406,15 @@ Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: section 
   `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way.
 
 ### Lobby: the toy yard (hang out between games)
+**The vote menu** (2026-11-29, games review): one **TOWER WARS** tile for both Tower Wars games, whose voters pick
+FREE-FOR-ALL or TEAMS on its card (`towers:ltw` / `towers:tltw`; the type most of its voters picked plays, a tie =
+teams from 4 players). Every tile is tagged with its type, its length (QUICK / MEDIUM / LONG, `lobby.LENGTH` or the
+add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS 3+ / MAX 12): out-of-range games are
+greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
+Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
+how-to-play card shows for 10 s (5 s when everyone present saw that card this session). The lobby takes up to 16
+players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
+
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
 friends. There is no tutorial: the hoop, the lane, cornhole and the cans are how people learn tap-to-keep and
 the charged throw, and each has a short hint sign naming the buttons for your device (`key_hint`, e.g. "Hold {slap} to
@@ -506,6 +516,48 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
   `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --aim=x,y,z` (not in lab.sh) for
   screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet.
 
+## World buttons (every mode: `scripts/world_buttons.gd`, 2026-11-29)
+The owner, 2026-11-29: "Pads are a terrible design across the board. Replace this everywhere." Anything you used to
+trigger by standing somewhere becomes a **button on the object**: aim the crosshair at it, **left click** ({grab};
+{use} works too). It's the casino's idea in a general form; the casino keeps its own buttons (`casino/buttons.gd`,
+`keypad.gd`: bets, chips, the focus camera), "meant for gambling", and doesn't use this one. Pad audit and the
+per-mode plan: `docs/briefs/PADS_AUDIT.md`. **First mode converted: Neighbor Siege** (SHOP / UPGRADES counters,
+MAN IT on the gunner post, the BRACE plunger).
+- **What you see:** chunky caps (0.22-0.35 m outdoors, default 0.26) on dark bezels, an optional word on the cap
+  (BUY, MAN IT), and LEDs on the object (a dark panel with glowing text: the price, `NEED $6`, `OWNED`, a
+  cooldown, a name). Aiming at one (within **3 m** of your body, not behind a wall, from the front) outlines it in
+  gold and shows its NAME and a `[LMB] press` key chip under the crosshair; the bottom prompt goes away and the prop
+  beside it isn't outlined as the thing you'd grab. Not your team's: dark, `RED ONLY`. Not now: dark, `not now`.
+  Works with the normal orbit camera (no focus camera: the audit found no mode that needs one).
+- **Pressing:** the click animates at once (prediction) and sends one reliable RPC; the server checks the button
+  exists, reach (3 m), line of sight from your head, the team, the button's cooldown, the handler's
+  `button_enabled`, and 8 presses a second; then **one broadcast** dips the cap for everyone with a click. A
+  refused press clunks and can flash a word on the button's LED.
+- **Input masking (core):** a {grab}/{use} press that *starts* while you aim at a button in reach belongs to the
+  button until you let go. The server takes those bits (and their press counters) out of `game.inputs` before
+  player.gd and the mode read them (`mode.wb_pre` from game.gd, before the mode's tick, and `wb_post` after it, for
+  labs that write inputs during the tick), so a click never grabs, throws, fires a paintball marker or triggers the
+  mode's own {use}. A button already down when you aim at one stays where it started (carrying keeps carrying),
+  and the press counters are offset, not frozen, so letting go never replays a grab.
+- **Hold-to-use:** `hold: true` buttons call the handler's `on_hold(pid, bid, dt)` every tick while you keep the
+  button down on it (in reach, still aimed): crates, keg pumps, window boarding.
+- **Network:** hover = one reliable RPC when what you aim at changes; press = one RPC up, one broadcast down;
+  server LEDs (`set_led`) go out only when they change, late joiners ask for them once. LED text a client can
+  work out itself (prices from synced state) costs nothing.
+- **Bots and labs:** `buttons.press(pid, tid, bid)` is the one way in (clients, bots, labs), returning "" or the
+  refusal (unknown / rate / player / range / sight / team / cooldown / disabled). `spot_for(key)` is where to stand,
+  `near(pos)` lists buttons in reach, `aim_at(pid, key)` is what a client's hover would say (for masking and holds).
+- **Labs:** `wbtn_basic` (lab mode: orbit-camera pick, behind-the-board / out-of-reach / off-ray picks find nothing,
+  every refusal, cooldown, rate, the mask with plain bits and with press counters (no grab, no phantom grab, the
+  same press elsewhere grabs), hold-to-use for 1 s, server LED + per-player flash), `wbtn_paintball` (LMB held on a
+  button never fires; off it, it fires), `siege_buttons` and the converted Siege labs.
+- **API** (any mode, `buttons` on mode.gd; add-on games the same, see docs/MINIGAMES.md):
+  `buttons.add(handler, bid, parent, WorldButtons.face(pos, normal, text_up), {"label", "glyph", "color", "size",
+  "round", "team", "cooldown", "hold", "led", "visual", "sphere"})`, `buttons.led(handler, lid, parent, xf,
+  {"size", "text", "text_h"})`; handler hooks `on_button(pid, bid)`, `button_enabled(pid, bid)`,
+  `button_refused(pid, bid, why)`, `on_hold(pid, bid, dt)` (server), `button_lit(bid)`, `button_label(bid)`,
+  `led_text(lid)` (client); `set_led(tid, lid, text, col)`, `flash(pid, tid, lid, text, secs, col)` (server).
+
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
 
@@ -545,14 +597,46 @@ Per game:
 - **Duct Tape Bridge**: carry a piece, aim where it should go (the ghost snaps), E tapes it; E on taped junk rips it, right click throws.
 - **Fire Wars**: no grabbing. Stock molotovs at your crate, slap throws one where the camera aims (look up = further, a ring shows the landing). Use takes / puts down a hose; hold slap to spray, look up for the upstairs windows. Prompts say which.
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
-- **Neighbor Siege**: E at the GUNNER post, then the stick slides the landing ring and Space fires (E gets off); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; E on a shop or upgrade pad buys; E with empty hands at your tower = BRACE; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
+- **Neighbor Siege**: aim at MAN IT on the GUNNER post and click (LMB/RT, or E), then the stick slides the landing ring and Space fires (E gets off, or MAN IT again); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; click BUY on the SHOP / UPGRADES counters; click the BRACE plunger; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
 - **Backyard Paintball**: left click / RT fires, right click / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; out players grab + throw water balloons.
 - **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests. Command card: 1-4 build a kit, 5 upgrade, 6 6 sell; on the patio 1-5 send, at the HOA board 1-4 chip in; controller: D-pad left/right picks, X does it.
 - **Line Tower Wars**: E / X on a tile opens the build / upgrade / sell menu, E on a send pad sends. Command card: 1-5 build that gadget on your tile, 6 upgrade, 7 7 sell; on the driveway 1-6 send; controller: D-pad left/right picks, X does it.
 - **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
 
 ## Shared systems these need
-- **Teams:** `mode.team_of()` and hats.
+- **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +
+  `scripts/ui/team_banner.gd`): every body with a team (spawn data `team`) is tinted in the team colour (a 38%
+  see-through overlay, so the chosen look and clothes still show) with a team-colour outline; at the start a 3 s
+  **YOU ARE RED** banner (a team-colour HUD panel, after the how-to-play card) and the camera swings toward
+  your own goal or base: `mode.home_dir(team, from) -> Vector3` (client side; default `Vector3.ZERO` = no turn).
+  Built in: Moving Day (your house), Duct Tape Bridge (your BBQ), Neighbor Siege (your tower), Fire Wars
+  (your house), Driveway Hockey (your garage), Bucket Brigade (your pool). `mode.team_name(t)` names the
+  banner. Labs: `team_id_siege`, `team_id_moving`, `team_id_fire`, `team_id_bridge`, `team_id_tug` (no
+  turn), `team_id_driveway_hockey`.
+- **Payouts** (`scripts/wallet.gd`, `mode.gd` "match pay"; owner, 2026-11-29). Per finished match, per
+  player: PLAYED 10 + win 30 + fame **20** + shame **10** (was 15 / 20: chaos still pays, but below fame) +
+  **length pay** + the **MVP bonus**; an award row of kind `"pay:N"` pays exactly N and is not a title (no
+  party points, no ledger entry).
+  - **Length pay** = 5 x (full minutes you were in play - 2), from 0 to 20 of those minutes (so 0-100).
+    Counted per player from the play state only (not the how-to-play card or results).
+  - **MVP**: every match with 2+ humans names one MVP (one per team when humans are on both teams):
+    the best human by `mode.mvp_score(pid)`, which must be above 0. Default score: party points from this
+    match's awards (win 3, fame 1, shame 0) plus up to 0.5 from `mode.mvp_tiebreak()` (`scores`, else
+    `credit_by`; round games: points over the whole match). The bonus is 10 + half the MVP's length pay
+    (10-60). It shows on the results screen (`MVP: Ann (+12 Smuckbucks)`, `RED MVP` / `BLUE MVP`).
+  - **Bots never take a title or the MVP** (`mode.is_bot_id`: `--bot` clients and mode-made bodies not in
+    the roster). `top_of` picks the best human; ties go to whoever reached the value first (count a stat
+    with `mode.bump(d, pid, n)` to keep that order; `d[pid] += 1` keeps first-scored order).
+  - A mode that pays its own way (Floor Is Lava's coming time pay) sets `pays_length` / `pays_mvp` = false.
+  - Lab: `payout`. Screenshot: `--mode=lobby --lab=payout_show`.
+
+  | Typical match (play time) | Length pay | MVP bonus | Nobody special, before / after | Winner + 1 fame, before / after | Same + MVP (after) | 1 shame, no win, before / after |
+  |---|---|---|---|---|---|---|
+  | Quick FFA best of 3 (Patio Panic, Sumo...; ~3 min) | 5 | 12 | 10 / 15 | 55 / 65 | 77 | 30 / 25 |
+  | Fire Wars (~2 min) | 0 | 10 | 10 / 10 | 55 / 60 | 70 | 30 / 20 |
+  | Team games (Hockey, Bucket Brigade, Siege, Moving Day, Bridge; ~4-5 min) | 10-15 | 15-17 | 10 / 20-25 | 55 / 70-75 | 85-92 | 30 / 30-35 |
+  | DEADLINE (a full shift, ~13 min) | 55 | 37 | 10 / 65 | 55 / 115 | 152 | 30 / 75 |
+  | Lunch Wars / Line Tower Wars / Team LTW (~20 min) | 90 | 55 | 10 / 100 | 55 / 150 | 205 | 30 / 110 |
 - **Multi-seat vehicles:** passengers, paddling, shoving crewmates out.
 - **Tools:** held props with their own Slap action (hose).
 - **Projectiles:** `splat` props (pies).
