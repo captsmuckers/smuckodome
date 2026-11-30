@@ -3117,6 +3117,9 @@ func _casino_enter() -> void:
 				m["in_at"] = BT.at.duplicate()
 				m["in_server"] = BT.in_of(1).duplicate()
 				m["in_cam"] = casino.cam_by
+				# my own floating labels (name tag, a CHAMPION title) are off the machine camera
+				var lbl: Array = me.find_children("*", "Label3D", true, false)
+				m["my_labels_hidden"] = [lbl.size(), lbl.filter(func(l): return (l as Label3D).layers == casino.SELF_LAYER).size()]
 				_en_next()
 		3:   # inside: the buttons hover with their names, and press
 			_en_hover_at(red)
@@ -3134,6 +3137,7 @@ func _casino_enter() -> void:
 			_en_hover_at(red)
 			if float(_en.t) > 0.5:
 				m["jump_out"] = [BT.at.is_empty(), BT.in_of(1).is_empty(), casino.cam_by, BT.hover.begins_with("@roulette|")]
+				m["my_labels_back"] = me.find_children("*", "Label3D", true, false).filter(func(l): return (l as Label3D).layers == casino.SELF_LAYER).size()
 				BT._rate.clear()
 				m["jump_press"] = BT.press(1, "roulette", "c1.k5")
 				BT.ask_enter("@roulette|c1")
@@ -3176,6 +3180,7 @@ func _casino_enter() -> void:
 				and str(m.wheel_hover) == "@spin|" and str(m.wheel_label).contains("Play") \
 				and str(m.enter_hover) == "@roulette|c1" and str(m.in_at.get("tid", "")) == "roulette" and str(m.in_at.get("place", "")) == "c1" \
 				and str(m.in_server.get("place", "")) == "c1" and str(m.in_cam) == "roulette" \
+				and int(m.my_labels_hidden[0]) > 0 and m.my_labels_hidden[0] == m.my_labels_hidden[1] and int(m.my_labels_back) == 0 \
 				and str(m.in_hover) == "roulette|c1.red" and str(m.in_label[1]).contains("press") and str(m.in_label[2]) == "" \
 				and str(m.in_press) == "" and str(m.other_console) == "outside" and str(m.other_table) == "outside" \
 				and m.jump_out == [true, true, "", true] and str(m.jump_press) == "outside" \
