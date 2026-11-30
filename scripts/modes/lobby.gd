@@ -539,7 +539,7 @@ func _shop_lab(dt: float) -> void:
 			Net.shop_do(1, "wear", "ballcap", "head")
 		4:
 			_shop_m["rewear"] = str(me.outfit.get("head", ""))
-			Net.record_round([[1, "Winner", "win"], [1, "Most damage", "shame"]])
+			Net.record_round([[1, "Winner", "win"], [1, "Most damage", "shame"]])   # 90 + 40 win + 10 shame = 140
 		5:
 			_shop_m["after_round"] = int(e.w.coins)
 			var back := Net.Wallet.load_wallet(e.key)
@@ -547,7 +547,7 @@ func _shop_lab(dt: float) -> void:
 			_shop_m["reloaded_owned"] = ",".join(PackedStringArray(back.owned))
 			var ok: bool = _shop_m.after_buy == 90 and _shop_m.wearing == "ballcap" and _shop_m.client_coins == 90 \
 				and _shop_m.after_refused == 90 and _shop_m.after_takeoff == "" and _shop_m.rewear == "ballcap" \
-				and _shop_m.after_round == 150 and _shop_m.reloaded == 150 and _shop_m.reloaded_owned == "ballcap"
+				and _shop_m.after_round == 140 and _shop_m.reloaded == 140 and _shop_m.reloaded_owned == "ballcap"
 			_shop_m["ok_basic"] = ok
 		6:
 			# The server loses the wallet: the player's signed copy brings it back.
@@ -561,7 +561,7 @@ func _shop_lab(dt: float) -> void:
 			# A copy someone edited (coins bumped) is refused: they get a fresh wallet instead.
 			var copies: Dictionary = W.my_copies()
 			var c: Dictionary = copies[W.server_id()].duplicate()
-			c["data"] = str(c.data).replace('"coins":150', '"coins":9999')
+			c["data"] = str(c.data).replace('"coins":140', '"coins":9999')
 			copies[W.server_id()] = c
 			DirAccess.remove_absolute(W.dir() + e.key + ".json")
 			Net._wallets.erase(1)
@@ -569,7 +569,7 @@ func _shop_lab(dt: float) -> void:
 			var t: Dictionary = Net._wallets[1].w
 			_shop_m["tampered_coins"] = int(t.coins)
 			_shop_m["tampered_owned"] = ",".join(PackedStringArray(t.owned))
-			_shop_m["ok"] = _shop_m.ok_basic and _shop_m.restored_coins == 150 and _shop_m.restored_owned == "ballcap" \
+			_shop_m["ok"] = _shop_m.ok_basic and _shop_m.restored_coins == 140 and _shop_m.restored_owned == "ballcap" \
 				and _shop_m.tampered_coins == W.START_COINS and _shop_m.tampered_owned == ""
 			print("LAB shop %s" % JSON.stringify(_shop_m))
 			game.get_tree().quit()
@@ -651,7 +651,8 @@ func _name_of(id: String) -> String:
 ## Built-in games (GAMES) and add-on games from games/<id>/ (scripts/registry.gd), as [id, NAME, type].
 ## Parked games: out of the vote list for now (code, labs and --mode=ID still work). Owner's call 2026-11-28.
 ## Poker and Blackjack moved to the casino (owner, games review): out of the vote list too.
-const PARKED := ["hottub", "hose_down", "poker", "blackjack"]
+## Ready or Not out too (owner, 2026-11-29: "we already have a prop hunt game which is better": Just a Lamp).
+const PARKED := ["hottub", "hose_down", "poker", "blackjack", "ready_or_not"]
 
 
 static func all_games() -> Array:

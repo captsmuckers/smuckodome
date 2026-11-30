@@ -7,6 +7,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
+const Teams = preload("res://scripts/teams.gd")
 const HandFx = preload("res://scripts/entities/hand_fx.gd")
 const Aim = preload("res://scripts/aim.gd")
 var look := ""
@@ -205,6 +206,8 @@ func _physics_process(dt: float) -> void:
 		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0)
 		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
 		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
+		if shown == grab_cand and game.mode and game.mode.get("_wbtn") != null and game.mode._wbtn.hovering(peer_id):
+			shown = null   # (aiming at a world button: the prop beside it isn't outlined as the thing you'd grab)
 		if is_instance_valid(shown) and shown.get("eid") != null:
 			net_flags |= int(shown.eid) << 8
 	_animate(dt)
@@ -1323,6 +1326,8 @@ func _build_model() -> bool:
 	holder.scale = Looks.build_of(pick)   # stockier / slighter builds (visual only; the capsule is the same)
 	_char = holder
 	Cosmetics.dress(holder, outfit)
+	if team >= 0:
+		Teams.dress(holder, Teams.color_of(team, hat))   # team games: tint + outline (scripts/teams.gd)
 	var aps := holder.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty():
 		_anim = aps[0]
@@ -1355,6 +1360,8 @@ func redress(o: Dictionary) -> void:
 		return
 	Cosmetics.undress(_char)
 	Cosmetics.dress(_char, Cosmetics.clean(o))
+	if team >= 0:
+		Teams.dress(_char, Teams.color_of(team, hat))
 
 
 func _play(n: String, speed := 1.0) -> void:
@@ -1390,6 +1397,8 @@ func _build_visual() -> void:
 	_visual.add_child(_ko)
 	_arm_l = _arm(-0.46)
 	_arm_r = _arm(0.46)
+	if team >= 0:
+		Teams.dress(_visual, Teams.color_of(team, hat))
 	if hat.a > 0.0:
 		_mesh(_visual, _sphere(0.22), Vector3(0, 0.82, 0), hat).scale = Vector3(1, 0.6, 1)
 		_mesh(_visual, CylinderMesh.new(), Vector3(0, 0.75, 0), hat).scale = Vector3(0.55, 0.03, 0.55)
@@ -1535,6 +1544,10 @@ func _update_prompt() -> void:
 	var hud = game.hud
 	if hud == null or hud.blocking():
 		return   # a menu (e.g. the mirror picker) owns the prompt line
+	var wb = game.mode.get("_wbtn") if game.mode else null
+	if wb != null and wb.hover != "":
+		hud.set_prompt("")   # aiming at a world button: its name and key chip under the crosshair say it all
+		return
 	var k := func(a: String) -> String: return "[%s]" % hud.cap_of(a)
 	var parts: Array = []
 	var seated := (net_flags & 16) != 0

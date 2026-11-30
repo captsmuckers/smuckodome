@@ -3,17 +3,17 @@ extends "res://scripts/modes/mode.gd"
 ## BUILD (20 s): carry fort pieces to your tower and press Use (or just drop them there): each one snaps into
 ##   the next free slot of a hut round the tower (roofs first, then walls). Snapped pieces stay put until a
 ##   shot knocks them loose; grabbing one pulls it off again.
-## SIEGE: one GUNNER per catapult. Use at the gunner post, then the stick slides the landing ring anywhere in
+## SIEGE: one GUNNER per catapult. Click MAN IT on the gunner post, then the stick slides the landing ring anywhere in
 ##   their yard and Jump fires. The bucket reloads itself from your junk pile (junk that lands in your yard
 ##   becomes yours). Teammates load special ammo (Use while holding it by the bucket). People can't be fired.
 ## DAMAGE: anything of theirs that hits your tower at speed takes mass x speed x DMG_K HP off it (a cinder
 ##   block ~11, a recliner ~22, a flamingo the minimum 2). Hut pieces in the way soak the hit instead.
 ## NO CROSSING: a player-only wall stands over the fence, and anyone who ends up in the other yard anyway is
 ##   sent straight home (so nobody can knock their tower about by hand).
-## ALLOWANCE: team money from time, deliveries, damage, catches. SHOP pads sell one shot each, dropped
-##   straight into your bucket (watermelon, bowling ball, wind-up robot, THE TOILET); UPGRADE pads sell
-##   team upgrades (brick patch, quick reload, spiked junk). BRACE: Use at your own tower with empty hands
-##   restores every hut piece (team cooldown).
+## ALLOWANCE: team money from time, deliveries, damage, catches. The SHOP counter sells one shot each, dropped
+##   straight into your bucket (watermelon, bowling ball, wind-up robot, THE TOILET); the UPGRADES counter sells
+##   team upgrades (brick patch, quick reload, spiked junk). BRACE: the plunger by your tower restores every
+##   hut piece (team cooldown). Every one of these is a world button (scripts/world_buttons.gd): aim, click.
 ## Tower at 0 HP loses on the spot; at the bell the tower with more HP left wins.
 
 const BUILD_TIME := 20.0
@@ -65,18 +65,19 @@ const WALL_Y := 1.55
 # the porch roof and the outer wall catch the short ones.
 const SLOTS := [["roof", 0.5, 0.0], ["front", 1.2, 0.0], ["roof", -0.45, 0.0], ["roof", 1.45, 0.0], ["side", 0.0, -1.2],
 	["side", 0.0, 1.2], ["front", 2.3, 0.0], ["back", -1.2, 0.0]]
-# The allowance shop: one shot each, dropped straight into your bucket.
+# The allowance shop: one shot each, dropped straight into your bucket. "at": the item's spot on the SHOP counter.
 const SHOP := [
-	{"id": "melon", "name": "WATERMELON", "cost": 10, "what": "splat! knocks people over", "at": Vector2(10.0, -10.2), "color": Color(0.35, 0.85, 0.35)},
-	{"id": "bowling", "name": "BOWLING BALL", "cost": 20, "what": "smashes fort pieces", "at": Vector2(12.6, -10.2), "color": Color(0.6, 0.5, 1.0)},
-	{"id": "robot", "name": "WIND-UP ROBOT", "cost": 25, "what": "walks to their tower, chips it", "at": Vector2(15.2, -10.2), "color": Color(0.8, 0.85, 0.95)},
-	{"id": "toilet", "name": "THE TOILET", "cost": 50, "what": "flattens a fort, +12 splash", "at": Vector2(17.8, -10.2), "color": Color(1.0, 0.85, 0.2)},
+	{"id": "melon", "name": "WATERMELON", "cost": 10, "what": "splat! knocks people over", "at": Vector2(11.8, -10.75), "color": Color(0.35, 0.85, 0.35)},
+	{"id": "bowling", "name": "BOWLING BALL", "cost": 20, "what": "smashes fort pieces", "at": Vector2(13.2, -10.75), "color": Color(0.6, 0.5, 1.0)},
+	{"id": "robot", "name": "WIND-UP ROBOT", "cost": 25, "what": "walks to their tower, chips it", "at": Vector2(14.6, -10.75), "color": Color(0.8, 0.85, 0.95)},
+	{"id": "toilet", "name": "THE TOILET", "cost": 50, "what": "flattens a fort, +12 splash", "at": Vector2(16.0, -10.75), "color": Color(1.0, 0.85, 0.2)},
 ]
 # Team upgrades: bought once, they last the whole round. The patch: up to PATCH_MAX times, dearer each time.
+# "at": the upgrade's spot on the UPGRADES counter.
 const UPGRADES := [
-	{"id": "patch", "name": "BRICK PATCH", "cost": 15, "what": "+15 HP (3 max, +$10 each)", "at": Vector2(10.0, 10.2), "color": Color(0.85, 0.45, 0.35)},
-	{"id": "reload", "name": "QUICK RELOAD", "cost": 30, "what": "reload 4 s -> 2.5 s", "at": Vector2(12.6, 10.2), "color": Color(0.4, 0.85, 0.9)},
-	{"id": "spiked", "name": "SPIKED JUNK", "cost": 35, "what": "+50% tower damage", "at": Vector2(15.2, 10.2), "color": Color(0.95, 0.55, 0.2)},
+	{"id": "patch", "name": "BRICK PATCH", "cost": 15, "what": "+15 HP (3 max, +$10 each)", "at": Vector2(11.0, 10.75), "color": Color(0.85, 0.45, 0.35)},
+	{"id": "reload", "name": "QUICK RELOAD", "cost": 30, "what": "reload 4 s -> 2.5 s", "at": Vector2(12.6, 10.75), "color": Color(0.4, 0.85, 0.9)},
+	{"id": "spiked", "name": "SPIKED JUNK", "cost": 35, "what": "+50% tower damage", "at": Vector2(14.2, 10.75), "color": Color(0.95, 0.55, 0.2)},
 ]
 const PATCH_HP := 15.0
 const PATCH_MAX := 3
@@ -119,7 +120,7 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -30.0
 	title = "NEIGHBOR SIEGE"
-	blurb = "BUILD: carry boxes, doors and planks to your tower; interact snaps them into a hut.\nSIEGE: interact at the GUNNER post, slide the ring onto their tower, jump to FIRE."
+	blurb = "BUILD: carry boxes, doors and planks to your tower; interact snaps them into a hut.\nSIEGE: click MAN IT on the GUNNER post, slide the ring onto their tower, jump to FIRE."
 	time_left = ROUND_TIME
 	kill_y = -6.0
 	allow_tape = true   # so Use-while-holding reaches on_use_held (snapping and loading; no free taping)
@@ -154,13 +155,6 @@ func _tower_pos(t: int) -> Vector3:
 
 func _upg_pos(t: int, i: int) -> Vector3:
 	return _yard(t, UPGRADES[i]["at"])
-
-
-func _upg_at(pos: Vector3, t: int) -> int:
-	for i in UPGRADES.size():
-		if _near2(pos, _upg_pos(t, i), 1.0):
-			return i
-	return -1
 
 
 func _seat_pos(t: int) -> Vector3:
@@ -226,15 +220,13 @@ func _shop_pos(t: int, i: int) -> Vector3:
 	return _yard(t, SHOP[i]["at"])
 
 
-func _shop_at(pos: Vector3, t: int) -> int:
-	for i in SHOP.size():
-		if _near2(pos, _shop_pos(t, i), 1.0):
-			return i
-	return -1
-
-
 func spawn_data(pid: int) -> Dictionary:
 	return team_spawn_data(pid)
+
+
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own tower.
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return _yard(team, TOWER) - from
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
@@ -262,13 +254,19 @@ func build_static() -> void:
 		var col: Color = TEAM_COLORS[t]
 		Build.banner(self, TEAM_NAMES[t] + " YARD", _yard(t, Vector2(9, -11.5)), col, 0.0, 90, 2.0)
 		Build.hint(self, "BUCKET", Vector3(pv.x - _f(t) * ARM_BUCKET, 2.0, -1.3), 28, gold)
-		# The gunner post: a post with a wheel beside the catapult.
+		# The gunner post: a post with a wheel beside the catapult, a big MAN IT button on the wheel's hub (no
+		# floor mat: 2026-11-29 "pads are a terrible design") and an LED over it (FREE / the gunner's name).
 		var cp := _seat_pos(t)
 		Build.box(self, Vector3(0.2, 1.1, 0.2), cp + Vector3(0, 0.55, -0.6), DARK_WOOD)
 		Build.cyl(self, 0.38, 0.08, cp + Vector3(0, 1.15, -0.6), col.darkened(0.2), Vector3(90, 0, 0), false)
-		Build.box(self, Vector3(0.08, 0.5, 0.08), cp + Vector3(0, 1.15, -0.45), WHITE, Vector3.ZERO, false)
-		Build.box(self, Vector3(1.4, 0.02, 1.4), cp + Vector3(0, 0.01, 0), col.darkened(0.45), Vector3.ZERO, false)
-		Build.hint(self, "GUNNER", cp + Vector3(0, 1.9, -0.6), 32, gold, 16.0)
+		buttons.add(self, "gun.%d" % t, self, WorldButtons.face(cp + Vector3(0, 1.15, -0.555), Vector3.BACK, Vector3.UP),
+			{"label": "MAN IT", "glyph": "MAN IT", "round": true, "size": Vector3(0.34, 0.09, 0.34), "glyph_h": 0.075,
+			"color": Color(0.9, 0.18, 0.15), "team": t, "led": "gun.%d" % t})
+		Build.box(self, Vector3(0.08, 0.5, 0.08), cp + Vector3(0, 1.6, -0.62), DARK_WOOD, Vector3.ZERO, false)
+		buttons.led(self, "gun.%d" % t, self, WorldButtons.face(cp + Vector3(0, 1.92, -0.6), Vector3.BACK, Vector3.UP),
+			{"size": Vector2(0.95, 0.24), "text": "FREE"})
+		Build.hint(self, "GUNNER", cp + Vector3(0, 2.35, -0.6), 32, gold, 16.0)
+		_build_brace(t, col)
 		# The tower: brick, a team band, battlements, a door, a flag over the hut roof. Posts carry the hut.
 		var tp := _tower_pos(t)
 		var tv := Node3D.new()
@@ -294,33 +292,11 @@ func build_static() -> void:
 		for cx in [-1.25, 1.25, 1.95]:
 			for cz in [-1.25, 1.25]:
 				Build.box(self, Vector3(0.09, ROOF_Y, 0.09), tp + Vector3(_f(t) * cx, ROOF_Y * 0.5, cz), WOOD.lightened(0.2), Vector3.ZERO, false)
-		# Team upgrades: one pad each, like the shop.
-		for i in UPGRADES.size():
-			var it: Dictionary = UPGRADES[i]
-			var up := _upg_pos(t, i)
-			Build.cyl(self, 0.9, 0.06, up + Vector3(0, 0.03, 0), it["color"], Vector3.ZERO, false)
-			Build.box(self, Vector3(0.5, 0.5, 0.5), up + Vector3(0, 0.25, 0), it["color"].darkened(0.3), Vector3.ZERO, false)
-			Build.hint(self, "%s  $%d" % [it["name"], it["cost"]], up + Vector3(0, 1.75, 0), 30, it["color"], 11.0)
-			Build.hint(self, it["what"], up + Vector3(0, 1.45, 0), 22, WHITE, 11.0)
-		Build.board(self, "UPGRADES\nlast the whole round", _yard(t, Vector2(12.6, 11.5)), 180.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
-		# The allowance shop: one pad per item, its price and what it does on the sign.
-		for i in SHOP.size():
-			var it: Dictionary = SHOP[i]
-			var sp := _shop_pos(t, i)
-			Build.cyl(self, 0.9, 0.06, sp + Vector3(0, 0.03, 0), it["color"], Vector3.ZERO, false)
-			Build.cyl(self, 0.25, 0.5, sp + Vector3(0, 0.25, 0), WHITE, Vector3.ZERO, false)
-			match it["id"]:
-				"melon":
-					Build.model(self, "food/watermelon", sp + Vector3(0, 0.5, 0), Vector3(0.5, 0.5, 0.5))
-				"bowling":
-					Build.cyl(self, 0.2, 0.38, sp + Vector3(0, 0.69, 0), Color(0.12, 0.1, 0.3), Vector3.ZERO, false)
-				"robot":
-					Build.box(self, Vector3(0.36, 0.4, 0.28), sp + Vector3(0, 0.7, 0), Color(0.75, 0.78, 0.82), Vector3.ZERO, false)
-				"toilet":
-					Build.model(self, "furniture/toilet", sp + Vector3(0, 0.5, 0), Vector3(0.6, 0.7, 0.7))
-			Build.hint(self, "%s  $%d" % [it["name"], it["cost"]], sp + Vector3(0, 1.75, 0), 30, it["color"], 11.0)
-			Build.hint(self, it["what"], sp + Vector3(0, 1.45, 0), 22, WHITE, 11.0)
-		Build.board(self, "SHOP\ndrops into your bucket", _yard(t, Vector2(13.9, -11.5)), 0.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
+		# The UPGRADES and SHOP counters: a button per thing on a slanted console, its name and price on an LED.
+		_build_counter(t, 1, UPGRADES, "upg")
+		Build.board(self, "UPGRADES\nlast the whole round", _yard(t, Vector2(12.6, 11.55)), 180.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
+		_build_counter(t, -1, SHOP, "shop")
+		Build.board(self, "SHOP\ndrops into your bucket", _yard(t, Vector2(13.9, -11.55)), 0.0, 36, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.0)
 	# Kenney neighbourhood around the play area (visual only)
 	Build.surround(self, Vector3(0, 0, 0), Vector2(21, 12), 17, "nwe")
 	if not Net.dedicated:
@@ -328,6 +304,233 @@ func build_static() -> void:
 		_build_ghosts()
 		_build_bars()
 		_build_ui()
+
+
+# ------------------------------------------------------------------ world buttons (scripts/world_buttons.gd)
+# 2026-11-29, the owner: "Pads are a terrible design across the board." Everything you used to stand on is a
+# button on an object now, aimed with the crosshair and clicked ({grab}; {use} works too):
+#   shop.<t>.<i>  the SHOP counter (one shot into your bucket)    upg.<t>.<i>  the UPGRADES counter
+#   gun.<t>       MAN IT on the gunner post (press again to get off)   brace.<t>  the BRACE plunger by the tower
+# Each has an LED with the same id. Only your own team's buttons light up (team), and refusals flash on the
+# LED (NEED $6, SOLD OUT, 23), never as a line on screen.
+const COUNTER_H := 0.95
+const COUNTER_TILT := 40.0
+const COUNTER_D := 0.7
+
+
+## A counter along the yard's edge (zs = +1: the +z edge, facing -z; -1: the -z edge): a slanted console with
+## one button per item, the items standing behind it, an LED with the name and price under each button.
+func _build_counter(t: int, zs: int, items: Array, kind: String) -> void:
+	var x0: float = items[0]["at"].x
+	var x1: float = items[items.size() - 1]["at"].x
+	var gap := (x1 - x0) / float(maxi(1, items.size() - 1))
+	var length := x1 - x0 + gap
+	var zc := float(zs) * (absf(items[0]["at"].y) + 0.0)
+	var c := _yard(t, Vector2((x0 + x1) * 0.5, zc))
+	Build.box(self, Vector3(length, COUNTER_H, COUNTER_D), c + Vector3(0, COUNTER_H * 0.5, 0), WOOD)
+	Build.box(self, Vector3(length + 0.08, 0.06, COUNTER_D + 0.08), c + Vector3(0, COUNTER_H + 0.03, 0), DARK_WOOD, Vector3.ZERO, false)
+	var a := deg_to_rad(COUNTER_TILT)
+	var n := Vector3(0, cos(a), -float(zs) * sin(a))      # out of the console, up and toward the yard
+	var up := Vector3(0, sin(a), float(zs) * cos(a))      # up the slope
+	var front := -float(zs)                               # the counter's front face looks this way (z)
+	var con := c + Vector3(0, COUNTER_H + 0.06 + 0.13, front * (COUNTER_D * 0.5 - 0.2))
+	Build.box(self, Vector3(length - 0.1, 0.05, 0.38), con, Color(0.16, 0.15, 0.17), Vector3(-float(zs) * COUNTER_TILT, 0, 0), false)
+	for i in items.size():
+		var it: Dictionary = items[i]
+		var at := _yard(t, it["at"])
+		var bid := "%s.%d.%d" % [kind, t, i]
+		var col: Color = it["color"]
+		buttons.add(self, bid, self, WorldButtons.face(Vector3(at.x, con.y, con.z) + n * 0.026, n, up),
+			{"label": it["name"], "glyph": "BUY", "color": col, "size": Vector3(0.3, 0.08, 0.24), "team": t, "led": bid})
+		buttons.led(self, bid, self, WorldButtons.face(Vector3(at.x, COUNTER_H * 0.52, c.z + front * (COUNTER_D * 0.5 + 0.002)), Vector3(0, 0, front), Vector3.UP),
+			{"size": Vector2(gap - 0.14, 0.3), "text_h": 0.1, "text": "%s\n$%d" % [it["name"], it["cost"]]})
+		# the thing itself, standing on the counter behind its button
+		var on := Vector3(at.x, COUNTER_H + 0.06, c.z - front * 0.14)
+		match str(it["id"]):
+			"melon":
+				Build.model(self, "food/watermelon", on, Vector3(0.42, 0.42, 0.42))
+			"bowling":
+				Build.cyl(self, 0.17, 0.32, on + Vector3(0, 0.16, 0), Color(0.12, 0.1, 0.3), Vector3.ZERO, false)
+			"robot":
+				Build.box(self, Vector3(0.3, 0.34, 0.24), on + Vector3(0, 0.17, 0), Color(0.75, 0.78, 0.82), Vector3.ZERO, false)
+				Build.box(self, Vector3(0.2, 0.06, 0.02), on + Vector3(0, 0.24, front * 0.13), Color(0.3, 0.9, 1.0), Vector3.ZERO, false)
+			"toilet":
+				Build.model(self, "furniture/toilet", on, Vector3(0.5, 0.6, 0.55))
+			"patch":
+				for k in 3:
+					Build.box(self, Vector3(0.24, 0.11, 0.12), on + Vector3(-0.13 + k * 0.13, 0.055 + (k % 2) * 0.11, 0), BRICK, Vector3.ZERO, false)
+			"reload":
+				Build.cyl(self, 0.13, 0.04, on + Vector3(0, 0.25, 0), Color(0.85, 0.85, 0.8), Vector3(90, 0, 0), false)
+				Build.box(self, Vector3(0.04, 0.22, 0.04), on + Vector3(0, 0.11, 0), DARK_WOOD, Vector3.ZERO, false)
+			"spiked":
+				Build.box(self, Vector3(0.3, 0.3, 0.3), on + Vector3(0, 0.15, 0), Color(0.5, 0.5, 0.52), Vector3.ZERO, false)
+				for k in 4:
+					Build.box(self, Vector3(0.05, 0.16, 0.05), on + Vector3(-0.1 + (k % 2) * 0.2, 0.36, -0.1 + (k / 2) * 0.2), col, Vector3.ZERO, false)
+		if not Net.dedicated:   # what it does, on a little card standing behind it (flat, so the cards never overlap)
+			var card := Label3D.new()
+			card.text = it["what"]
+			card.font_size = 48
+			card.pixel_size = 0.13 / 48.0
+			card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.width = (gap - 0.25) / card.pixel_size
+			card.modulate = Color(1, 0.97, 0.88)
+			card.outline_size = 10
+			card.outline_modulate = Color(0.1, 0.07, 0.05)
+			card.double_sided = false
+			card.position = Vector3(at.x, 1.68, c.z - front * 0.25)
+			card.rotation.y = 0.0 if front > 0.0 else PI
+			add_child(card)
+
+
+## The BRACE plunger: a hazard-striped box on a post beside the hut, facing the catapult side; its LED counts
+## the team cooldown down.
+func _build_brace(t: int, col: Color) -> void:
+	var at := _brace_post(t)
+	var n := Vector3(_f(t), 0, 0)
+	Build.box(self, Vector3(0.16, 1.0, 0.16), at + Vector3(0, 0.5, 0), DARK_WOOD)
+	Build.box(self, Vector3(0.14, 0.42, 0.5), at + Vector3(0, 1.12, 0), Color(0.95, 0.8, 0.15))
+	for k in 3:
+		Build.box(self, Vector3(0.145, 0.06, 0.5), at + Vector3(0, 0.96 + k * 0.13, 0), BLACK, Vector3(0, 0, 0), false)
+	buttons.add(self, "brace.%d" % t, self, WorldButtons.face(at + Vector3(0, 1.12, 0) + n * 0.07, n, Vector3.UP),
+		{"label": "BRACE", "glyph": "BRACE", "round": true, "size": Vector3(0.3, 0.1, 0.3), "glyph_h": 0.07,
+		"color": Color(0.95, 0.35, 0.1), "team": t, "led": "brace.%d" % t})
+	buttons.led(self, "brace.%d" % t, self, WorldButtons.face(at + Vector3(0, 1.55, 0) + n * 0.02, n, Vector3.UP),
+		{"size": Vector2(0.5, 0.2), "text": "BRACE"})
+	Build.box(self, Vector3(0.05, 0.25, 0.05), at + Vector3(0, 1.42, 0), DARK_WOOD, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.03, 0.08, 0.58), at + Vector3(0, 1.34, 0), col.darkened(0.2), Vector3.ZERO, false)   # (a team stripe)
+
+
+## Where the BRACE post stands: beside the hut, on the yard's open side, toward the catapult.
+func _brace_post(t: int) -> Vector3:
+	return _yard(t, Vector2(TOWER.x - 1.0, TOWER.y + 2.15))
+
+
+func _bkey(bid: String) -> String:
+	return "m|" + bid
+
+
+## Server: a press that passed reach, sight, team and rate (world_buttons.gd).
+func on_button(pid: int, bid: String) -> void:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	match parts[0]:
+		"shop":
+			_buy(t, int(parts[2]), pid)
+		"upg":
+			_upgrade(t, int(parts[2]), pid)
+		"gun":
+			var c: Dictionary = cats[t]
+			if c.gunner == pid:
+				c.gunner = 0
+			elif c.gunner == 0:
+				c.gunner = pid
+				c["pull"] = 1.2   # (pressed from up to 3 m away: pulled onto the post)
+			_led_tick()
+		"brace":
+			_brace(t, pid)
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	match parts[0]:
+		"gun":
+			return cats.size() > t and (cats[t].gunner == 0 or cats[t].gunner == pid)
+		"brace":
+			return _build_t <= 0.0 and brace_cd[t] <= 0.0
+	return true
+
+
+func button_refused(pid: int, bid: String, why: String) -> void:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	if why == "disabled" and parts[0] == "gun":
+		buttons.flash(pid, "m", bid, "TAKEN")
+	elif why == "disabled" and parts[0] == "brace":
+		buttons.flash(pid, "m", bid, "AFTER BUILD" if _build_t > 0.0 else str(ceili(brace_cd[t])))
+
+
+## Client: lit = worth pressing for me now (my team is checked by world_buttons.gd).
+func button_lit(bid: String) -> bool:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	var fl := _cl_flags(t)
+	match parts[0]:
+		"upg":
+			var id: String = UPGRADES[int(parts[2])]["id"]
+			if id == "patch":
+				return (fl >> 29) & 3 < PATCH_MAX
+			return not (fl & (1 << (26 if id == "reload" else 27)))
+		"gun":
+			var me = _cl_me()
+			var mine: bool = me != null and (fl & 128) and _near2(me.global_position, _seat_pos(t), 0.8)
+			return not (fl & 128) or mine
+		"brace":
+			return not (fl & 32) and (fl & (1 << 28)) != 0
+	return true
+
+
+func button_label(bid: String) -> String:
+	if bid.begins_with("gun."):
+		var t := int(bid.get_slice(".", 1))
+		var me = _cl_me()
+		if me != null and (_cl_flags(t) & 128) and _near2(me.global_position, _seat_pos(t), 0.8):
+			return "GET OFF"
+	return ""
+
+
+## Client: each LED's text from the synced catapult flags (null = the server's text: the gunner, BRACE).
+func led_text(lid: String):
+	var parts := lid.split(".")
+	var t := int(parts[1])
+	var fl := _cl_flags(t)
+	var cash := (fl >> 8) & 1023
+	var ok := Color(0.55, 1.0, 0.55)
+	var short := Color(1.0, 0.4, 0.3)
+	match parts[0]:
+		"shop":
+			var it: Dictionary = SHOP[int(parts[2])]
+			return ["%s\n$%d" % [it["name"], it["cost"]], ok if cash >= int(it["cost"]) else short]
+		"upg":
+			var i := int(parts[2])
+			var up: Dictionary = UPGRADES[i]
+			var np := (fl >> 29) & 3
+			if up["id"] == "patch":
+				if np >= PATCH_MAX:
+					return ["BRICK PATCH\nSOLD OUT", Color(0.7, 0.7, 0.7)]
+				var cost := _upg_cost(t, i, np)
+				return ["BRICK PATCH %d/%d\n$%d" % [np + 1, PATCH_MAX, cost], ok if cash >= cost else short]
+			if fl & (1 << (26 if up["id"] == "reload" else 27)):
+				return ["%s\nOWNED" % up["name"], Color(1, 0.85, 0.35)]
+			return ["%s\n$%d" % [up["name"], up["cost"]], ok if cash >= int(up["cost"]) else short]
+		"brace":
+			if fl & 32:
+				return ["BUILD", short]   # (BRACE opens when the siege starts)
+	return null
+
+
+## Server: the LEDs only the server knows (the gunner's name, the BRACE countdown); sent when they change.
+func _led_tick() -> void:
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or cats.size() < 2:
+		return
+	for t in 2:
+		var g: int = cats[t].gunner
+		buttons.set_led("m", "gun.%d" % t, pname_of(g).to_upper().left(12) if g != 0 else "FREE", Color(1, 0.85, 0.35) if g != 0 else Color(0.55, 1.0, 0.55))
+		if brace_cd[t] > 0.0:
+			buttons.set_led("m", "brace.%d" % t, str(ceili(brace_cd[t])), Color(1.0, 0.4, 0.3))
+		else:
+			buttons.set_led("m", "brace.%d" % t, "READY", Color(0.55, 1.0, 0.55))
+
+
+## A short word on a button's LED for one player (a refusal), or for a whole team (a buy).
+func _say(pid: int, lid: String, text: String, team := false, col := Color(1, 0.3, 0.25)) -> void:
+	if pid <= 0:
+		return
+	if team:
+		for p in team_players(team_of(pid)):
+			buttons.flash(p.peer_id, "m", lid, text, 1.6, col)
+	else:
+		buttons.flash(pid, "m", lid, text, 1.4, col)
 
 
 func server_start() -> void:
@@ -784,31 +987,14 @@ func _input_tick(dt: float) -> void:
 		_gun_tick(t, dt)
 
 
+## {use} not aimed at a button: the gunner gets off. (Taking the post, the shop, the upgrades and BRACE are
+## world buttons now: on_button.)
 func _use_pressed(p) -> void:
 	for t in 2:
 		var c: Dictionary = cats[t]
 		if c.gunner == p.peer_id:
 			c.gunner = 0
-			return
-		if _near2(p.global_position, _seat_pos(t), 1.1):
-			if team_of(p.peer_id) != t:
-				game.announce("That's the %s catapult. Slap their gunner off it instead!" % TEAM_NAMES[t])
-			elif c.gunner != 0:
-				game.announce("%s is already the %s gunner" % [pname_of(c.gunner), TEAM_NAMES[t]])
-			else:
-				c.gunner = p.peer_id
-				game.announce("%s is the %s GUNNER" % [p.pname, TEAM_NAMES[t]])
-			return
-		var si := _shop_at(p.global_position, t)
-		if si >= 0:
-			_buy(t, si, p.peer_id)
-			return
-		var ui := _upg_at(p.global_position, t)
-		if ui >= 0:
-			_upgrade(t, ui, p.peer_id)
-			return
-		if t == team_of(p.peer_id) and _at_tower(t, p.global_position, 2.4) and _build_t <= 0.0:
-			_brace(t, p.peer_id)
+			_led_tick()
 			return
 
 
@@ -818,9 +1004,12 @@ func _gun_tick(t: int, dt: float) -> void:
 	if c.gunner == 0:
 		return
 	var p = game.players_by_peer.get(c.gunner)
+	var pull := float(c.get("pull", 0.0))
+	c["pull"] = maxf(0.0, pull - dt)
 	if p == null or not is_instance_valid(p) or p.knocked > 0.0 or p.grab_target != null or p.vehicle != null \
-			or not _near2(p.global_position, _seat_pos(t), 1.8):
+			or not _near2(p.global_position, _seat_pos(t), 3.6 if pull > 0.0 else 1.8):
 		c.gunner = 0
+		_led_tick()
 		return
 	var m: Vector2 = _read(p).m
 	var inp: Dictionary = game.inputs.get(p.peer_id, {})
@@ -832,7 +1021,7 @@ func _gun_tick(t: int, dt: float) -> void:
 		c.tgt = _clamp_tgt(t, c.tgt + Vector3(m.x, 0, m.y) * AIM_SPEED * dt)
 		_aim_at_tgt(t)
 	var spot := _seat_pos(t)
-	var hv := Vector3(spot.x - p.global_position.x, 0, spot.z - p.global_position.z) * 6.0
+	var hv := (Vector3(spot.x - p.global_position.x, 0, spot.z - p.global_position.z) * 6.0).limit_length(6.0)
 	p.linear_velocity = Vector3(hv.x, p.linear_velocity.y, hv.z)
 	p.facing = Vector3(_f(t), 0, 0)
 
@@ -1027,18 +1216,19 @@ func _defend(b, launch_team: int) -> bool:
 # ------------------------------------------------------------------ allowance & shop
 
 func _buy(t: int, i: int, pid: int) -> bool:
+	var lid := "shop.%d.%d" % [t, i]
 	if team_of(pid) != t:
-		game.announce("That's the %s shop. Spend your own allowance!" % TEAM_NAMES[t])
 		return false
 	var it: Dictionary = SHOP[i]
 	var cost: int = it["cost"]
 	if money[t] < cost:
-		game.announce("%s costs $%d. %s has $%d" % [it["name"], cost, TEAM_NAMES[t], int(money[t])])
+		_say(pid, lid, "NEED $%d" % ceili(cost - money[t]))
 		return false
 	money[t] -= cost
 	spenders[pid] = spenders.get(pid, 0) + cost
 	_ammo(t, it["id"], false, _rest_bucket(t, _yaw(t)) + Vector3(0, 0.7, 0))
-	game.announce("%s bought %s: it's in the bucket. FIRE!" % [TEAM_NAMES[t], it["name"]], it["id"] == "toilet")
+	game.fx("poof", _rest_bucket(t, _yaw(t)) + Vector3(0, 0.9, 0), 1.0)
+	_say(pid, lid, "IN BUCKET", true, Color(0.55, 1.0, 0.55))
 	_sync_flags()
 	return true
 
@@ -1058,17 +1248,18 @@ func _upgrade(t: int, i: int, pid: int) -> bool:
 	var it: Dictionary = UPGRADES[i]
 	var id: String = it["id"]
 	var cost: int = _upg_cost(t, i)
+	var lid := "upg.%d.%d" % [t, i]
 	if id == "patch" and int(owned[t].get("patch", 0)) >= PATCH_MAX:
-		game.announce("No bricks left: %d patches is the lot" % PATCH_MAX)
+		_say(pid, lid, "SOLD OUT")
 		return false
 	if owned[t].has(id) and id != "patch":
-		game.announce("%s already has %s" % [TEAM_NAMES[t], it["name"]])
+		_say(pid, lid, "OWNED")
 		return false
 	if id == "patch" and hp[t] >= TOWER_HP:
-		game.announce("Your tower is already at full HP")
+		_say(pid, lid, "FULL HP")
 		return false
 	if money[t] < cost:
-		game.announce("%s costs $%d. %s has $%d" % [it["name"], cost, TEAM_NAMES[t], int(money[t])])
+		_say(pid, lid, "NEED $%d" % ceili(cost - money[t]))
 		return false
 	money[t] -= cost
 	spenders[pid] = spenders.get(pid, 0) + cost
@@ -1076,10 +1267,10 @@ func _upgrade(t: int, i: int, pid: int) -> bool:
 		owned[t]["patch"] = int(owned[t].get("patch", 0)) + 1
 		hp[t] = minf(TOWER_HP, hp[t] + PATCH_HP)
 		game.fx("tape", _tower_pos(t) + Vector3.UP * 1.2, 1.2)
-		game.announce("%s patched the %s tower: %d HP" % [pname_of(pid), TEAM_NAMES[t], ceili(hp[t])])
+		_say(pid, lid, "%d HP" % ceili(hp[t]), true, Color(0.55, 1.0, 0.55))
 	else:
 		owned[t][id] = true
-		game.announce("%s bought %s: %s" % [TEAM_NAMES[t], it["name"], it["what"]], true)
+		_say(pid, lid, "BOUGHT", true, Color(0.55, 1.0, 0.55))
 	_sync_flags()
 	return true
 
@@ -1248,11 +1439,11 @@ func _tower_down(t: int, by: int) -> void:
 		lab_m["fell_at"] = snappedf(_clock, 0.1)
 
 
-## BRACE (the builder's ability): Use with empty hands at your own tower and every snapped hut piece is
+## BRACE (the builder's ability): the plunger by your tower (a world button) puts every snapped hut piece
 ## back to full strength. One per team every BRACE_CD seconds.
 func _brace(t: int, pid: int) -> void:
 	if brace_cd[t] > 0.0:
-		game.announce("BRACE is recharging: %d s" % ceili(brace_cd[t]))
+		_say(pid, "brace.%d" % t, str(ceili(brace_cd[t])))
 		return
 	var n := 0
 	for k in SLOTS.size():
@@ -1264,7 +1455,9 @@ func _brace(t: int, pid: int) -> void:
 			game.fx("tape", s.global_position, 0.6)
 	brace_cd[t] = BRACE_CD
 	braces[pid] = braces.get(pid, 0) + 1
-	game.announce("%s BRACED the %s hut (%d pieces patched)" % [pname_of(pid), TEAM_NAMES[t], n])
+	game.fx("tape", _tower_pos(t) + Vector3.UP * 1.6, 1.4)
+	_say(pid, "brace.%d" % t, "+%d" % n, true, Color(0.55, 1.0, 0.55))
+	_led_tick()
 
 
 # ------------------------------------------------------------------ round
@@ -1279,7 +1472,7 @@ func server_tick(dt: float) -> void:
 	if _build_t > 0.0:
 		_build_t -= dt
 		if _build_t <= 0.0:
-			game.announce("SIEGE! Get on the GUNNER post, slide the ring onto their TOWER, jump to FIRE.", true)
+			game.announce("SIEGE!", true)
 	_input_tick(dt)
 	for t in 2:
 		_cat_tick(t, dt)
@@ -1291,6 +1484,8 @@ func server_tick(dt: float) -> void:
 	for t in 2:
 		brace_cd[t] = maxf(0.0, brace_cd[t] - dt)
 	_sync_flags()
+	if Engine.get_physics_frames() % 15 == 0:
+		_led_tick()
 
 
 ## Nobody plays in the other yard: anyone who gets over (flung, glitched, whatever) goes straight home.
@@ -1607,36 +1802,13 @@ func prompt_for(p) -> String:
 		var fl := _cl_flags(t)
 		if _near2(pos, _seat_pos(t), 0.8) and (fl & 128) and t == my_t:
 			if fl & 32:
-				return "{aim} aim    locked till BUILD ends    {use} get off"
+				return "{aim} aim    LOCKED    {use} get off"
 			return "{aim} aim    {jump} FIRE    {use} get off"
-		if _near2(pos, _seat_pos(t), 1.1):
-			if t != my_t:
-				return "{slap} knock gunner off"
-			return "{use} GUNNER" if not (fl & 128) else "taken"
-		var si := _shop_at(pos, t)
-		if si >= 0:
-			if t != my_t:
-				return ""
-			var it: Dictionary = SHOP[si]
-			return "{use} buy %s $%d" % [it["name"], it["cost"]]
-		var ui := _upg_at(pos, t)
-		if ui >= 0:
-			if t != my_t:
-				return ""
-			var up: Dictionary = UPGRADES[ui]
-			if (up["id"] == "reload" and fl & (1 << 26)) or (up["id"] == "spiked" and fl & (1 << 27)):
-				return "OWNED"
-			var np := (fl >> 29) & 3
-			if up["id"] == "patch":
-				if np >= PATCH_MAX:
-					return "SOLD OUT"
-				return "{use} buy BRICK PATCH $%d    %d/%d" % [_upg_cost(t, ui, np), np + 1, PATCH_MAX]
-			return "{use} buy %s $%d" % [up["name"], up["cost"]]
+		if _near2(pos, _seat_pos(t), 1.1) and t != my_t and (fl & 128):
+			return "{slap} knock gunner off"
 	var mf := _cl_flags(my_t)
 	if mf & 32:
 		return "{grab} grab a piece"
-	if _near2(pos, _tower_pos(my_t) + Vector3(_f(my_t) * 0.7, 0, 0), 2.4):
-		return "{use} BRACE" if mf & (1 << 28) else "BRACE recharging"
 	return ""
 
 
@@ -1687,7 +1859,7 @@ func results_text() -> String:
 
 
 # ------------------------------------------------------------------ headless lab
-## --lab=siege       a new player: walks to the GUNNER post, takes it, slides the ring onto their TOWER with the
+## --lab=siege       a new player: walks to the GUNNER post, clicks MAN IT, slides the ring onto their TOWER with the
 ##                   stick and fires a cinder block (time_to_fire ~1.5 s, tower_dmg ~9)
 ## --lab=siege_solo  same with a tire (lighter: less damage)
 ## --lab=siege_aim   same at the far back corner of their yard (land_err: the arc is honest out there too)
@@ -1699,11 +1871,18 @@ func results_text() -> String:
 ## --lab=siege_fort  host (BLUE) snaps 3 pieces onto its tower's hut with Use and drops a 4th by it;
 ##                   RED fires blocks at the tower: the hut soaks the first hits (dmg list starts with zeros)
 ## --lab=siege_hut   a full 8-piece hut soaks recliner shots: far less damage than the same shots on a bare tower
-## --lab=siege_toilet host buys THE TOILET at the shop; a full hut round their tower gets flattened, +splash
+## --lab=siege_toilet host buys THE TOILET at the SHOP counter (its button, server path); a full hut round their
+##                   tower gets flattened, +splash
 ## --lab=siege_robot a red wind-up robot dropped in the blue yard marches on the tower and bonks it
 ## --lab=siege_tower damage table: each ammo kind thrown at the tower at 14 m/s; the synced HP matches; then the
 ##                   last HP goes and the tower falls (winner RED, collider off)
-## --lab=siege_upgrade RED buys QUICK RELOAD, SPIKED JUNK and a BRICK PATCH at the pads, then BRACEs its hut
+## --lab=siege_upgrade RED buys QUICK RELOAD, SPIKED JUNK and a BRICK PATCH at the UPGRADES counter, then BRACEs its
+##                   hut with the plunger (all world-button presses through the server path)
+## --lab=siege_buttons every Siege world button: picked from an orbit-camera pose, team / money / owned / taken /
+##                   cooldown refusals (nothing changes), the buys that pass, MAN IT from 2.5 m pulls you onto the
+##                   post and pressing it again lets you off, BRACE locked in the build, and a click on the SHOP
+##                   button never grabs the fort piece lying in front of it
+## --lab=siege_buttons_view  screenshot setup (never reports): the host at the RED SHOP counter
 ## --lab=siege_1v1 / siege_3v3  scripted teams build, fire, rebuild, shop and upgrade until a tower falls or
 ##                   the bell (240 s)
 ## --lab=siege_view / siege_gunview  screenshot setups (never report); gunview puts the host on the GUNNER post
@@ -1730,6 +1909,10 @@ func _lab_siege(dt: float) -> void:
 			_lab_match(dt, me)
 		"siege_view", "siege_gunview":
 			_lab_view()
+		"siege_buttons":
+			_lab_buttons(me)
+		"siege_buttons_view":
+			_lab_buttons_view(me)
 		"siege_robot":
 			_lab_robot()
 		"siege", "siege_solo", "siege_aim":
@@ -1808,8 +1991,10 @@ func _lab_gunner(dt: float, me) -> void:
 				_lab_phase = 2
 			else:
 				m = to.normalized()
-		2:   # take it
-			b = 8
+		2:   # take it: MAN IT, through the server path (what the client's click sends)
+			buttons.aim_at(1, _bkey("gun.0"))
+			lab_m["man_it"] = buttons.press(1, "m", "gun.0")
+			buttons.aim_at(1, "")
 			_lab_phase = 3
 		3:   # steer the ring onto the target
 			if cats[0].gunner != 1:
@@ -1869,7 +2054,7 @@ func _lab_shot(me) -> void:
 				_lab_go = 99.0
 			"siege_toilet":
 				money[0] = 60.0
-				respawn(me, _shop_pos(0, 3) + Vector3(0, 1.0, 0))
+				respawn(me, buttons.spot_for(_bkey("shop.0.3")))
 				_lab_full_hut(1)
 				lab_m["hut_pieces"] = SLOTS.size() - _free_slot_count(1)
 				_lab_go = 99.0
@@ -1899,7 +2084,7 @@ func _lab_shot(me) -> void:
 			_lab_go = _clock + 1.0
 		game.inputs[1] = {"m": Vector2.ZERO, "b": b}
 	if Net.lab == "siege_toilet" and _lab_phase == 0:
-		game.inputs[1] = {"m": Vector2.ZERO, "b": 8}
+		lab_m["buy"] = buttons.press(1, "m", "shop.0.3")   # THE TOILET's BUY button (server path)
 		_lab_phase = 1
 		return
 	if Net.lab == "siege_toilet" and _lab_phase == 1:
@@ -2163,8 +2348,7 @@ func _lab_upgrade(me) -> void:
 			slots[0][k].set_meta("hp", 1)
 		_lab_phase = 1
 		return
-	var brace_at := _tower_pos(0) + Vector3(_f(0) * 0.7, 0, 2.0)
-	var stops := [_upg_pos(0, 1), _upg_pos(0, 2), _upg_pos(0, 0), _upg_pos(0, 1), brace_at, brace_at]
+	var stops := ["upg.0.1", "upg.0.2", "upg.0.0", "upg.0.1", "brace.0", "brace.0"]
 	var step := (_lab_phase - 1) / 2
 	if step >= stops.size():
 		lab_m["owned"] = owned[0]
@@ -2176,14 +2360,172 @@ func _lab_upgrade(me) -> void:
 		lab_m["braces"] = braces.get(1, 0)
 		# SPIKED JUNK: the same cinder block on BLUE's tower now does x1.5.
 		lab_m["spiked_mul"] = SPIKED_MUL if owned[0].has("spiked") else 1.0
+		lab_m["ok"] = lab_m.presses == ["", "", "", "", "", "disabled"] and owned[0].has("reload") and owned[0].has("spiked") \
+			and int(owned[0].get("patch", 0)) == 1 and int(money[0]) == 40 and int(braces.get(1, 0)) == 1
 		lab_report()
 		return
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
 	if _lab_phase % 2 == 1:
-		respawn(me, stops[step] + Vector3(0, 1.0, 0))
-		game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+		respawn(me, buttons.spot_for(_bkey(stops[step])))
 	else:
-		game.inputs[1] = {"m": Vector2.ZERO, "b": 8}
+		buttons.aim_at(1, _bkey(stops[step]))
+		lab_m["presses"] = lab_m.get("presses", []) + [buttons.press(1, "m", stops[step])]
+		buttons.aim_at(1, "")
 	_lab_phase += 1
+
+
+## Lab bots: step up to a world button and press it through the server path (reach, sight, team all checked).
+func _lab_press(p, bid: String) -> String:
+	respawn(p, buttons.spot_for(_bkey(bid)))
+	return buttons.press(p.peer_id, "m", bid)
+
+
+## --lab=siege_buttons (see the list above).
+var _lb := {}
+
+
+func _lab_buttons(me) -> void:
+	var B = buttons
+	var t := _clock
+	if _lab_phase == 0:
+		teams[1] = 0
+		me.team = 0
+		teams[900] = 0
+		teams[901] = 1
+		_lab_bots = [game.spawn("player", spawn_point(900, 1), {"peer": 900, "name": "Mate", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]}),
+			game.spawn("player", spawn_point(901, 0), {"peer": 901, "name": "Foe", "color": Color.GRAY, "team": 1, "hat": TEAM_COLORS[1]})]
+		_lab_phase = 1
+		_lab_go = t
+		return
+	var dt := t - _lab_go
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	match _lab_phase:
+		1:   # in the build: pick from the orbit camera, refusals, a buy
+			var key := _bkey("shop.0.0")
+			respawn(me, B.spot_for(key))
+			var space := get_world_3d().direct_space_state
+			var body: Vector3 = B.spot_for(key)
+			var cam := body + Vector3(0.8, 2.7, 6.0)
+			_lb["pick_shop"] = str(WorldButtons.pick(space, cam, B.pos_of(key) - cam, body, [me.get_rid()]).get("key", "")) == key
+			var gk := _bkey("gun.0")
+			var gb: Vector3 = _seat_pos(0) + Vector3(0, 0.95, 0.9)
+			var gcam := gb + Vector3(0.0, 2.8, 6.5)
+			_lb["pick_gun"] = str(WorldButtons.pick(space, gcam, B.pos_of(gk) - gcam, gb, [me.get_rid()]).get("key", "")) == gk
+			var bk := _bkey("brace.0")
+			var bb: Vector3 = B.spot_for(bk)
+			var bcam: Vector3 = bb + Vector3(_f(0) * 6.0, 2.8, 1.0)
+			_lb["pick_brace"] = str(WorldButtons.pick(space, bcam, B.pos_of(bk) - bcam, bb, [me.get_rid()]).get("key", "")) == bk
+			var uk := _bkey("upg.0.1")
+			var ub: Vector3 = B.spot_for(uk)
+			var ucam: Vector3 = ub + Vector3(0.5, 2.7, -6.0)
+			_lb["pick_upg"] = str(WorldButtons.pick(space, ucam, B.pos_of(uk) - ucam, ub, [me.get_rid()]).get("key", "")) == uk
+			money[0] = 5.0
+			var ammo0 := _count(0, "ammo")
+			_lb["broke"] = B.press(1, "m", "shop.0.0")
+			_lb["broke_money"] = money[0]
+			_lb["broke_ammo"] = _count(0, "ammo") - ammo0
+			respawn(_lab_bots[1], B.spot_for(key))
+			_lb["foe"] = B.press(901, "m", "shop.0.0")
+			respawn(_lab_bots[1], spawn_point(901, 0))
+			money[0] = 100.0
+			_lb["buy"] = B.press(1, "m", "shop.0.0")
+			_lb["buy_money"] = int(money[0])
+			_lb["brace_build"] = _lab_press(me, "brace.0")
+			_lab_phase = 2
+			_lab_go = t
+		2:   # upgrades: QUICK RELOAD, then again (OWNED: nothing changes)
+			if dt < 0.1:
+				return
+			_lb["reload"] = _lab_press(me, "upg.0.1")
+			var m0: float = money[0]
+			_lb["reload_again"] = B.press(1, "m", "upg.0.1")
+			_lb["reload_again_free"] = money[0] == m0
+			# MAN IT from 2.5 m: pulled onto the post
+			respawn(me, _seat_pos(0) + Vector3(0, 0.95, 2.4))
+			_lab_phase = 3
+			_lab_go = t
+		3:
+			if dt < 0.1:
+				return
+			_lb["man_dist"] = snappedf(me.global_position.distance_to(B.pos_of(_bkey("gun.0"))), 0.01)
+			_lb["man_it"] = B.press(1, "m", "gun.0")
+			_lb["gunner"] = cats[0].gunner
+			respawn(_lab_bots[0], _seat_pos(0) + Vector3(0.9, 0.95, 1.2))
+			_lab_phase = 4
+			_lab_go = t
+		4:
+			if dt < 1.5:
+				return
+			_lb["pulled"] = snappedf(Vector2(me.global_position.x - _seat_pos(0).x, me.global_position.z - _seat_pos(0).z).length(), 0.01)
+			_lb["still_gunner"] = cats[0].gunner == 1
+			_lb["mate_taken"] = B.press(900, "m", "gun.0")
+			_lb["off"] = B.press(1, "m", "gun.0")
+			_lb["gunner_after_off"] = cats[0].gunner
+			# the build ends: BRACE works once, then it's on its cooldown
+			_build_t = 0.0
+			_lab_phase = 5
+			_lab_go = t
+		5:
+			if dt < 0.1:
+				return
+			_lb["brace"] = _lab_press(me, "brace.0")
+			_lb["brace_cd"] = snappedf(brace_cd[0], 0.1)
+			_lb["brace_again"] = B.press(1, "m", "brace.0")
+			# the mask: a fort piece lying right in front of the SHOP counter
+			var key := _bkey("shop.0.1")
+			respawn(me, B.spot_for(key, 1.2))
+			_lab_piece = _piece(0, "box", B.spot_for(key, 0.55) + Vector3(0, -0.45, 0))
+			_lab_phase = 6
+			_lab_go = t
+		6:
+			B.aim_at(1, _bkey("shop.0.1"))
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 2}
+			B.filter(game.inputs)   # (what game.gd does before the mode reads the input)
+			if dt > 0.5:
+				_lb["grabbed_on_button"] = me.grab_target != null
+				_lb["cand_hidden"] = (me.net_flags >> 8) == 0
+				B.aim_at(1, "")
+				_lab_phase = 7
+				_lab_go = t
+		7:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			if dt > 0.2:
+				_lab_phase = 8
+				_lab_go = t
+		8:
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 2}   # control: no button aimed at
+			if dt > 0.5:
+				_lb["control_grabbed"] = me.grab_target != null
+				_lb["stats"] = B.stats
+				lab_m["b"] = _lb
+				lab_m["ok"] = _lb.pick_shop and _lb.pick_gun and _lb.pick_brace and _lb.pick_upg \
+					and _lb.broke == "" and _lb.broke_money == 5.0 and _lb.broke_ammo == 0 and _lb.foe == "team" \
+					and _lb.buy == "" and _lb.buy_money == 90 and _lb.brace_build == "disabled" \
+					and _lb.reload == "" and _lb.reload_again == "" and _lb.reload_again_free \
+					and _lb.man_it == "" and _lb.gunner == 1 and float(_lb.man_dist) > 1.8 and float(_lb.pulled) < 0.8 and _lb.still_gunner \
+					and _lb.mate_taken == "disabled" and _lb.off == "" and _lb.gunner_after_off == 0 \
+					and _lb.brace == "" and float(_lb.brace_cd) > 39.0 and _lb.brace_again == "disabled" \
+					and not _lb.grabbed_on_button and _lb.control_grabbed
+				lab_report()
+
+
+## Screenshot setup (never reports): RED at its SHOP counter with $22 (two things affordable), mid-siege.
+func _lab_buttons_view(me) -> void:
+	if lab_m.has("_v"):
+		return
+	lab_m["_v"] = true
+	_build_t = 0.0
+	money = [22.0, 30.0]
+	owned[0]["reload"] = true
+	teams[1] = 0
+	me.team = 0
+	var bid := "shop.0.1"   # --wb-at=<button id> stands somewhere else (upg.0.1, gun.0, brace.0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wb-at="):
+			bid = a.substr(8)
+	respawn(me, buttons.spot_for(_bkey(bid), 1.1))
+	if bid.begins_with("brace"):
+		brace_cd[0] = 23.0
 
 
 ## Screenshot setup (never reports): siege phase, half-built huts, both catapults aimed, a dented tower.
@@ -2255,14 +2597,14 @@ func _lab_match(dt: float, me) -> void:
 							lab_m["built"][t] += 1
 						break
 			elif _build_t <= 0.0 and brace_cd[t] <= 0.0 and crew.size() > 1:
-				_brace(t, crew[1].peer_id)
+				_lab_press(crew[1], "brace.%d" % t)
 		if _build_t > 0.0:
 			continue
 		var c: Dictionary = cats[t]
 		var gunner = crew[0]
 		if c.gunner != gunner.peer_id:
 			respawn(gunner, _seat_pos(t) + Vector3(0, 0.9, 0))
-			c.gunner = gunner.peer_id
+			buttons.press(gunner.peer_id, "m", "gun.%d" % t)   # MAN IT (server path)
 		# Upgrades first (reload, then spiked, a patch when hurt), then shots: now and then, with $5 spare.
 		if randf() < 0.02:
 			var want := -1
@@ -2272,13 +2614,16 @@ func _lab_match(dt: float, me) -> void:
 				want = 2
 			elif hp[t] < TOWER_HP - PATCH_HP and int(owned[t].get("patch", 0)) < PATCH_MAX:
 				want = 0
+			var shopper = crew[1] if crew.size() > 1 else gunner   # (walks over, presses the button, walks back)
 			if want >= 0:   # saving up for it
-				if money[t] >= _upg_cost(t, want) + 5 and _upgrade(t, want, gunner.peer_id):
+				var spent: float = money[t]
+				if money[t] >= _upg_cost(t, want) + 5 and _lab_press(shopper, "upg.%d.%d" % [t, want]) == "" and money[t] < spent:
 					lab_m["items"] = lab_m.get("items", []) + ["%s:%s@%d" % [TEAM_NAMES[t][0], UPGRADES[want]["id"], int(_clock)]]
 			else:
 				for i in range(SHOP.size() - 1, -1, -1):
 					if money[t] >= SHOP[i]["cost"] + 5:
-						if _buy(t, i, gunner.peer_id):
+						var spent: float = money[t]
+						if _lab_press(shopper, "shop.%d.%d" % [t, i]) == "" and money[t] < spent:
 							lab_m["bought"][t] += 1
 							lab_m["items"] = lab_m.get("items", []) + ["%s:%s" % [TEAM_NAMES[t][0], SHOP[i]["id"]]]
 						break

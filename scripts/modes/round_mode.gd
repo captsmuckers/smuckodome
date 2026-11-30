@@ -213,6 +213,15 @@ func end_round(winners: Array) -> void:
 
 func add_points(pid: int, n: float) -> void:
 	round_points[pid] = round_points.get(pid, 0.0) + n
+	bump(match_points, pid, n)   # (MVP tie-break, mode.gd match_pay)
+
+
+## MVP (mode.gd match_pay): equal award points are split by points over the whole match.
+var match_points := {}
+
+
+func mvp_tiebreak() -> Dictionary:
+	return match_points if not match_points.is_empty() else super()
 
 
 ## 1 vs All: a crowd member working for the IT (caught, turned...) made a tag this round. If the IT wins the

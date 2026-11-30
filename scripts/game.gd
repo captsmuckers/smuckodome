@@ -86,6 +86,10 @@ func _ready() -> void:
 			var wa: Node = load("res://scripts/wall_audit.gd").new()
 			wa.set("game", self)
 			add_child(wa)
+		if Net.lab.begins_with("payout") or Net.lab.begins_with("team_id_"):   # scripts/payout_lab.gd
+			var pl: Node = load("res://scripts/payout_lab.gd").new()
+			pl.set("game", self)
+			add_child(pl)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
@@ -308,6 +312,7 @@ func _physics_process(dt: float) -> void:
 	_send_local_input(dt)
 	if not is_server or mode == null:
 		return
+	mode.wb_pre(dt, _state == "play")   # world buttons: a click aimed at one is the button's (scripts/world_buttons.gd)
 	if _state != "results" and mode_id != "lobby":
 		_endvote_tick(dt)
 		_lab_end(dt)
@@ -317,12 +322,17 @@ func _physics_process(dt: float) -> void:
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
 		mode.server_tick(dt)
+		mode.wb_post()
+		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)
 		_check_tape(dt)
 		_check_falls()
 		if mode_id != "lobby" and mode.is_over():
 			_state = "results"
 			_results_t = RESULTS_TIME
 			var txt: String = mode.results_text()
+			var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
+			if not pay.is_empty():
+				txt += "\n\n" + "\n".join(PackedStringArray(pay))
 			Net.record_round(mode.awarded)
 			txt += "\n\n" + Net.standings_line()
 			Net.log_line("Round over:\n" + txt)
