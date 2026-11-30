@@ -1,7 +1,7 @@
 extends "res://scripts/modes/round_mode.gd"
 ## FUSE BOX: the garage breaker panel has a row of big lever switches and one of them is wired wrong.
 ## Everyone waits in the bleachers behind the glass. When it's your turn you're sent to a panel: flip a
-## switch with {use}. Wrong one = ZAP, blackout, you're out. Flipped switches stay down, so every safe
+## switch (aim at it, {grab}). Wrong one = ZAP, blackout, you're out. Flipped switches stay down, so every safe
 ## flip makes the next one riskier. Pure nerve: nobody can slap, grab or shove. Last one un-zapped wins,
 ## best of 3. Design: jobs/fuse_box.md.
 ##
@@ -12,46 +12,54 @@ extends "res://scripts/modes/round_mode.gd"
 ##   are needed. Each panel resets after a zap with (players per panel + 2) switches, 4 to 7.
 ## - The garage is split by a glass wall at z = WALL_Z: the pit (panels) behind it, the bleachers in front.
 ##   The glass is a low wall + see-through pane + a player-only barrier (layer 2) up to 8 m. The active
-##   player is teleported to their panel's hazard stripe when the turn starts and back to the bleachers
+##   player is teleported in front of their panel when the turn starts and back to the bleachers
 ##   when it ends (teleport, not a gate: with three panels running at once a gate would let others slip
 ##   through). _fence_tick is the safety net: anyone in the pit who isn't mid-turn goes back to the
-##   bleachers, a mid-turn player outside the pit goes back to their stripe (so nobody stays stuck in the
+##   bleachers, a mid-turn player outside the pit goes back to their panel (so nobody stays stuck in the
 ##   barrier). A zapped player gets ZAP_HOLD seconds of flying before being walked out.
 ## - No pushing: _filter_inputs strips {grab} and {slap} (bits 2 and 4) from every input each tick, so
-##   players can't slap, shove, grab or carry each other. Levers have no colliders; only the active
-##   player's {use} near a knob flips one (or the turn timer's auto-pick).
-## - Whose turn: a big banner at the top of every screen (YOUR TURN for you, "<Name>'s turn" per panel for
-##   everyone else, plus "You're next" / your place in line), a glowing ring + spotlight on each active
-##   player, a name sign with the countdown over each live panel, the bolt marker over their head, and a
-##   local YOUR TURN announce (with its sound) when your turn starts.
+##   players can't slap, shove, grab or carry each other. Each lever knob is a world button
+##   (scripts/world_buttons.gd, 2026-11-29 phase 2): aim at the switch you mean and press {grab} ({use} works
+##   too). Only the player whose turn it is at that panel may press it (button_enabled); the hover outline
+##   and chip say which one you're on. No more "nearest knob to your feet".
+## - Whose turn (owner, 2026-11-29: "This UI is overwhelming, it just needs a timer and Your Turn"): the
+##   round timer, one big YOUR TURN + seconds on your own screen, and the countdown on the panel's own LED
+##   (with the lamp blinking). For everyone watching: a glowing ring + spotlight and the bolt marker over the
+##   active player. No banner lines, no cards, no turn-order strip, no floating name signs, no floor text.
 ## - Clients draw all that from a small state dict (_c_state: panels with the player's name and time left,
-##   plus the queue order, sent on change and twice a second) and a _c_zap event. Sounds: zap.ogg,
-##   clunk.ogg (made with ffmpeg, loaded from raw bytes).
+##   sent on change and twice a second) and a _c_zap event. Sounds: zap.ogg, clunk.ogg (made with ffmpeg,
+##   loaded from raw bytes).
+## - Overtime (the clock runs out with 2+ in): every panel comes back with OT_SW switches and turns are
+##   OT_TURN_T s, so it ends within a few turns; overtime_pick (the machine's 20 s cap) prefers the most
+##   safe flips this round.
 ## - What to tune: TURN_T / SURGE_T / SURGE_AT (turn length), sw_count() (switches per panel),
 ##   panels_needed(). Labs: fb_zap (bad switch zaps + resets + passes turn), fb_safe (safe switch passes
 ##   the turn), fb_noslap (slapping/grabbing the active player does nothing), fb_wall (waiting players
 ##   can't get into the pit), fb_turns (active players reach their panel and come back, two panels at
-##   once), fb_match (8 bots), fb_big (12 bots, three panels).
+##   once), fb_match (8 bots), fb_big (16 players, three panels), fb_buttons (presses: only your turn, only
+##   unflipped, only at your panel, from the orbit camera), fb_overtime (a timeout with 3 left ends in
+##   overtime with one winner), fb_double (two last players zapped in one tick share the round).
 
 const META := {
 	"id": "fuse_box",
 	"name": "FUSE BOX",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [3, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Flip a breaker switch on your turn. One is wired wrong: ZAP, you're out. Last one un-zapped wins. Best of 3.",
+		"goal": "Flip a breaker switch on your turn. One is wired wrong: ZAP, you're out. Last one un-zapped wins the round.",
 		"how": [
-			"Wait in the bleachers behind the glass. When it's YOUR TURN (big banner, spotlight) you're sent to a panel.",
-			"Press {use} at a switch. Be quick, or the panel picks one for you.",
-			"Flipped switches stay down, so each safe flip leaves fewer to pick from. No pushing: pure nerve.",
+			"Wait behind the glass. On YOUR TURN you're sent to a panel (its light counts down).",
+			"Aim at a switch and press {grab}. Wait %d s and the panel flips one for you." % TURN_T,
+			"Flipped switches stay down, so every safe flip makes the next one riskier.",
+			"Best of 3. Clock out with 2+ left: OVERTIME, panels come back with %d switches." % OT_SW,
 		],
 		"tip": "Heckling through the glass is encouraged. It's the only thing you can do.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,8.5,11,0,1,-2",
-	"labs": ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns", "fb_match", "fb_big"],
+	"labs": ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns", "fb_match", "fb_big", "fb_buttons", "fb_overtime", "fb_double"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -66,24 +74,28 @@ const LEVER_Y := 1.25         # knob height (up position)
 const FACE := 0.22            # panel box depth from the wall
 const PANEL_W := 4.8
 const KNOB_OUT := 0.3         # knob sticks out this far past the panel face
-const REACH := 1.0            # {use} works this close to a knob (horizontal)
 const WALL_Z := 2.4           # the glass: panels behind it (z < WALL_Z), bleachers in front
 const TURN_T := 5.0           # seconds to flip on your turn
+const BIG_TURN_T := 4.0       # ...with BIG_AT or more players still in (review 3.18 N1: less waiting at 12-16)
+const BIG_AT := 7
+const OT_SW := 2              # overtime: every fresh panel has this many switches (a coin flip)
+const OT_TURN_T := 3.0        # overtime: seconds per turn
 const SURGE_T := 3.5          # ...once the round clock gets low
 const SURGE_AT := 30.0        # round_left below this = SURGE
 const RESOLVE_T := 0.45       # lever clunks down... then we find out
 const SAFE_T := 0.25          # pause before the next turn
 const ZAP_T := 1.5            # zap + blackout, then the panel resets
 const ZAP_HOLD := 1.2         # a zapped player flies this long before being walked back out
-const LAB_SOLO := ["fb_zap", "fb_safe", "fb_noslap", "fb_wall"]   # one panel, host goes first
-const LAB_ENDLESS := ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns"]   # rounds never end
+const LAB_SOLO := ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_buttons"]   # one panel, host goes first
+const LAB_ENDLESS := ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns", "fb_buttons"]   # rounds never end
 const PANELS := [
 	{"o": Vector3(0, 0, -HALF_Z), "n": Vector3(0, 0, 1), "name": "BACK", "col": Color(1.0, 0.8, 0.1)},
 	{"o": Vector3(-HALF_X, 0, -0.8), "n": Vector3(1, 0, 0), "name": "LEFT", "col": Color(0.2, 0.8, 1.0)},
 	{"o": Vector3(HALF_X, 0, -0.8), "n": Vector3(-1, 0, 0), "name": "RIGHT", "col": Color(1.0, 0.4, 0.65)},
 ]
 enum St { OFF, WAIT, TURN, RESOLVE, ZAP }
-const BOT_NAMES := ["Sparky", "Volt", "Fuse", "Amp", "Ohm", "Watt", "Breaker", "Socket", "Dimmer", "Relay", "Coil"]
+const BOT_NAMES := ["Sparky", "Volt", "Fuse", "Amp", "Ohm", "Watt", "Breaker", "Socket", "Dimmer", "Relay", "Coil", "Diode",
+	"Joule", "Spark", "Tesla"]
 
 # ------------------------------------------------------------------ server state
 var panels: Array = []        # per panel: {on, n, bad, flipped[], pid, t, stage, st, lever, by}
@@ -108,6 +120,12 @@ var _turns := 0
 var _fenced := 0              # times _fence_tick had to move a waiting player out of the pit
 var _slaps := 0               # on_slap calls (must stay 0: slap is filtered out)
 var _zaps := 0
+var round_safe := {}          # pid -> safe flips this round (overtime_pick)
+var _zapped_tick: Array = []  # zapped since this tick began (a double zap of the last two shares the round)
+var _doubles := 0
+var _ot_rounds := 0
+var _presses := 0             # switch buttons pressed
+var _refused := {}            # bot/lab presses refused, by reason
 # labs
 var my_bots: Array = []
 var _bt := 0.0
@@ -127,7 +145,7 @@ var _lamps: Array = []        # [panel] -> material
 var _markers: Array = []      # [panel] -> Node3D
 var _rings: Array = []        # [panel] -> MeshInstance3D (glowing ring under the active player)
 var _spots: Array = []        # [panel] -> SpotLight3D (follows the active player)
-var _signs: Array = []        # [panel] -> Label3D (name + countdown over the panel)
+var _piv: Array = []          # [panel][i] -> Node3D lever pivot (every computer: it carries the switch's button)
 var _was_mine := false
 var _my_turn_t := 9.0         # seconds since your turn started (the banner pops)
 var _shown_mask: Array = [0, 0, 0]
@@ -232,38 +250,40 @@ func _build_glass() -> void:
 	for j in 9:
 		Build.box(self, Vector3(0.08, 1.6, 0.1), Vector3(-HALF_X + j * 2.0, 1.7, WALL_Z), metal, Vector3.ZERO, false)
 	Build.barrier(self, Vector3(w + 0.6, 8.0, 0.3), Vector3(0, 4.0, WALL_Z))
-	# Yellow line on the pit side, signs on the floor, and two benches at the back of the bleachers.
+	# Yellow line on the pit side and two benches at the back of the bleachers (no words on the floor).
 	Build.box(self, Vector3(w, 0.02, 0.18), Vector3(0, 0.012, WALL_Z - 0.3), Color(0.95, 0.78, 0.1), Vector3.ZERO, false)
-	Build.paint(self, "WAIT YOUR TURN", Vector3(0, 0, 4.4), 64, Color(1, 1, 1, 0.7))
-	Build.paint(self, "ONE AT A TIME", Vector3(0, 0, 1.2), 56, Color(0.95, 0.78, 0.1, 0.8))
 	for x in [-3.6, 3.6]:
-		Build.box(self, Vector3(5.0, 0.45, 0.6), Vector3(x, 0.225, 6.4), WOOD)
+		Build.box(self, Vector3(5.0, 0.45, 0.6), Vector3(x, 0.225, 6.65), WOOD)
 
 
 func _build_panel(k: int) -> void:
 	var o: Vector3 = PANELS[k].o
 	var n := p_n(k)
-	var r := p_r(k)
 	var yaw := p_yaw(k)
 	var col: Color = PANELS[k].col
 	Build.box(self, Vector3(PANEL_W, 1.7, FACE), o + n * (FACE * 0.5) + Vector3.UP * 1.35, Color(0.5, 0.53, 0.56), Vector3(0, yaw, 0))
 	Build.box(self, Vector3(PANEL_W - 0.2, 0.14, 0.05), o + n * (FACE + 0.02) + Vector3.UP * 2.08, col, Vector3(0, yaw, 0), false)
 	Build.box(self, Vector3(PANEL_W - 0.2, 0.06, 0.05), o + n * (FACE + 0.02) + Vector3.UP * 0.62, col, Vector3(0, yaw, 0), false)
 	Build.cyl(self, 0.07, WALL_H - 2.2, o + n * 0.12 + Vector3.UP * (2.2 + (WALL_H - 2.2) * 0.5), Color(0.4, 0.4, 0.42), Vector3.ZERO, false)   # conduit
-	# Hazard stripes on the floor in front: where you stand to flip.
-	var fz := o + n * (FACE + 0.75) + Vector3.UP * 0.012
-	Build.box(self, Vector3(PANEL_W, 0.02, 1.1), fz, Color(0.95, 0.78, 0.1), Vector3(0, yaw, 0), false)
-	for j in 8:
-		var off := (j - 3.5) * 0.62
-		Build.box(self, Vector3(0.16, 0.024, 1.1), fz + r * off, Color(0.1, 0.1, 0.1), Vector3(0, yaw + 35.0, 0), false)
-	if Net.dedicated:
-		return
-	# Levers (visual only; the server tracks them in code).
+	# (No hazard-stripe zone on the floor any more: it read as a pad. The ring + spotlight mark the active
+	# player; the switches themselves are the buttons.)
+	# The countdown LED on the panel (its own light: the turn's seconds, ZAP, ...): led_text() draws it.
+	buttons.led(self, "led.%d" % k, self, WorldButtons.face(o + n * (FACE + 0.005) + Vector3.UP * 1.82, n, Vector3.UP),
+		{"size": Vector2(0.9, 0.36), "text_h": 0.32})
+	# Levers: a pivot per slot on every computer (it carries the switch's world button, a ball picker on the
+	# knob); the meshes only where there's a screen. _place_slots() moves unused slots out of the way.
 	var row: Array = []
+	var prow: Array = []
 	for i in MAX_SW:
 		var pivot := Node3D.new()
 		pivot.rotation_degrees.y = yaw
+		pivot.position = Vector3(0, -50, 0)
 		add_child(pivot)
+		prow.append(pivot)
+		buttons.add(self, "sw.%d.%d" % [k, i], pivot, Transform3D(Basis(), Vector3(0, 0.12, 0.27)),
+			{"visual": false, "sphere": true, "size": Vector3(0.36, 0.36, 0.36), "label": "SWITCH %d" % (i + 1)})
+		if Net.dedicated:
+			continue
 		var plate := MeshInstance3D.new()
 		var pm := BoxMesh.new()
 		pm.size = Vector3(0.34, 0.62, 0.05)
@@ -297,6 +317,9 @@ func _build_panel(k: int) -> void:
 		Build.ink(knob)
 		pivot.visible = false
 		row.append({"pivot": pivot, "arm": arm, "mat": mt, "ang": -0.75})
+	_piv.append(prow)
+	if Net.dedicated:
+		return
 	_slots.append(row)
 	# Status lamp over the panel, and the turn marker that floats over whoever's turn it is.
 	var lamp := MeshInstance3D.new()
@@ -350,15 +373,11 @@ func _build_panel(k: int) -> void:
 	sp.visible = false
 	add_child(sp)
 	_spots.append(sp)
-	var sg := Build.label(self, "", o + n * 1.0 + Vector3.UP * 3.55, 64, col)   # (above the wall top: no clipping)
-	sg.pixel_size = 0.005
-	sg.visible = false
-	_signs.append(sg)
 
 
 # ------------------------------------------------------------------ rounds (server)
 
-## Everyone starts (and waits) in the bleachers: two rows of six in front of the glass.
+## Everyone starts (and waits) in the bleachers: two rows of eight (16 players) in front of the glass.
 func round_spawn(_pid: int, i: int) -> Vector3:
 	return bleacher_spot(i)
 
@@ -368,8 +387,8 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 
 
 static func bleacher_spot(i: int) -> Vector3:
-	var row := (i / 6) % 2
-	return Vector3(-5.0 + (i % 6) * 2.0 + row * 0.5, 1.0, 3.6 + row * 1.7)
+	var row := (i / 8) % 2
+	return Vector3(-5.95 + (i % 8) * 1.7 + row * 0.4, 1.0, 3.6 + row * 1.7)
 
 
 ## Where the active player stands for panel k: the middle of its hazard stripe.
@@ -398,6 +417,8 @@ func sw_count() -> int:
 		if P.on:
 			on += 1
 	var per := ceili(float(alive_ids().size()) / float(maxi(on, 1)))
+	if overtime:
+		return OT_SW
 	var sw := clampi(per + 2, 4, 5 if on >= 3 else MAX_SW)   # three panels at once: keep them short
 	if phase == "play" and round_left < SURGE_AT:
 		sw = maxi(sw - 2, 3)   # POWER SURGE: fresh panels come back with fewer switches
@@ -408,28 +429,37 @@ func setup_round(n: int) -> void:
 	if Net.lab == "fb_match" and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(7)
 	elif Net.lab == "fb_big" and n == 1 and my_bots.is_empty():
-		_spawn_my_bots(11)
+		_spawn_my_bots(15)   # 16 players: the lobby cap
+	elif Net.lab == "fb_overtime" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(2)
+	elif Net.lab == "fb_double" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(1)
 	elif Net.lab in LAB_SOLO and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(2)
 	elif Net.lab == "fb_turns" and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(4)
 	elif Net.lab == "" and _arg("fb-bots") != "" and n == 1 and my_bots.is_empty():
-		_spawn_my_bots(clampi(int(_arg("fb-bots")), 1, 11))   # screenshots: --fb-bots=N (the host plays as a bot too)
+		_spawn_my_bots(clampi(int(_arg("fb-bots")), 1, 15))   # screenshots: --fb-bots=N (the host plays as a bot too)
 	_clock = 0.0
 	out.clear()
 	prev_b.clear()
 	hold.clear()
 	bot_target.clear()
 	_first_zap_done = false
-	for p in players():
-		p.eliminated = false
+	round_safe.clear()
+	for pid in everyone():
+		var p = game.players_by_peer.get(pid)
+		if p != null:
+			p.eliminated = false
 	queue = everyone()
 	queue.shuffle()
-	if Net.lab in LAB_SOLO:
+	if Net.lab in LAB_SOLO or _arg("fb-me-first") != "":   # (--fb-me-first: screenshots of your turn)
 		queue.erase(1)
 		queue.push_front(1)
 	if Net.lab in LAB_ENDLESS:
 		round_time = 999.0
+	elif Net.lab == "fb_overtime":
+		round_time = 4.0   # the clock runs out with all three in
 	panels.clear()
 	var need := panels_needed(queue.size())
 	for k in PANELS.size():
@@ -455,13 +485,15 @@ func _reset_panel(k: int) -> void:
 	P["msg"] = ""
 	P.stage = St.WAIT
 	P.st = SAFE_T
+	_place_slots()
 
 
+## Still un-zapped and playing this round (benched sudden-death onlookers and mid-round joiners aren't).
 func alive_ids() -> Array:
 	var ids: Array = []
-	for p in players():
-		if not out.has(p.peer_id):
-			ids.append(p.peer_id)
+	for pid in everyone():
+		if not out.has(pid) and game.players_by_peer.has(pid):
+			ids.append(pid)
 	return ids
 
 
@@ -478,14 +510,42 @@ func timeout_winners() -> Array:
 
 
 func turn_len() -> float:
-	return SURGE_T if round_left < SURGE_AT else TURN_T
+	if overtime:
+		return OT_TURN_T
+	var t := BIG_TURN_T if alive_ids().size() >= BIG_AT else TURN_T
+	return minf(t, SURGE_T) if round_left < SURGE_AT else t
+
+
+## The clock ran out with 2+ still in: every panel comes back with OT_SW switches (a coin flip, then a sure
+## zap) and turns get short, so it's over in a few turns. Panels mid-turn finish that turn first.
+func overtime_begin(_tied: Array) -> bool:
+	_ot_rounds += 1
+	for k in panels.size():
+		if panels[k].on and panels[k].stage == St.WAIT:
+			_reset_panel(k)
+	_send_state()
+	return true
+
+
+## The machine's 20 s cap (or nobody left of the tied): the steadiest hand this round, then turn order.
+func overtime_pick(tied: Array) -> Array:
+	var best := 0
+	var bs := -1
+	for pid in tied:
+		if not game.players_by_peer.has(pid):
+			continue
+		var sc := int(round_safe.get(pid, 0))
+		if sc > bs:
+			bs = sc
+			best = pid
+	return [best] if best != 0 else []
 
 
 func server_tick(dt: float) -> void:
 	_bt += dt
 	for pid in my_bots:
 		game.inputs[pid] = bot_input(pid, _bt)
-	if Net.lab in ["fb_match", "fb_big", "fb_turns"] or (Net.lab == "" and not my_bots.is_empty()):
+	if Net.lab in ["fb_match", "fb_big", "fb_turns", "fb_overtime"] or (Net.lab == "" and not my_bots.is_empty()):
 		game.inputs[1] = bot_input(1, _bt)
 	elif Net.lab in LAB_SOLO:
 		_lab_inputs()
@@ -495,22 +555,73 @@ func server_tick(dt: float) -> void:
 	_send_t -= dt
 	if _send_t <= 0.0:
 		_send_state()
+	if Net.lab in ["fb_overtime", "fb_double"] and phase == "post" and not lab_m.has("_done"):
+		_lab_round_report()
+
+
+## Labs: who won, and whether overtime ended it (not the machine's 20 s pick).
+var _ended_in_ot := false
+var _ot_len := 0.0
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
+	super.end_round(winners)
+
+
+func _lab_round_report() -> void:
+	lab_m = {"_done": true, "winners": _last_winners.size(), "overtimes": _ot_rounds, "ended_in_overtime": _ended_in_ot,
+		"overtime_s": snappedf(_ot_len, 0.1), "doubles": _doubles, "zaps": _zaps, "refused": _refused}
+	if Net.lab == "fb_overtime":
+		if _ot_rounds < 1 or not _ended_in_ot or _last_winners.size() != 1 or _ot_len >= OVERTIME_MAX - 0.5:
+			lab_m["FAIL"] = "a timeout with three in didn't end in overtime with one winner (before the 20 s cap)"
+	elif _last_winners.size() != 2 or _doubles != 1:
+		lab_m["FAIL"] = "the last two zapped in one tick didn't share the round"
+	lab_report()
+
+
+## fb_double: the last two are each mid-click at their own panel on the bad switch; both zap in one tick.
+func _double_lab() -> void:
+	if _lab_phase != 0 or _clock < 0.3:
+		return
+	_lab_phase = 1
+	var ids := alive_ids()
+	for k in 2:
+		var P: Dictionary = panels[k]
+		if not P.on:
+			P.on = true
+			_reset_panel(k)
+		P.pid = ids[k]
+		P.by = ids[k]
+		P.lever = P.bad
+		P.flipped[P.bad] = true
+		P.stage = St.RESOLVE
+		P.st = 0.0
 
 
 func round_tick(dt: float) -> void:
 	_clock += dt
-	_inputs_tick()
+	_zapped_tick.clear()
 	_wake_panels()
 	for k in panels.size():
 		_panel_tick(k, dt)
 	_lab_tick(dt)
+	if Net.lab == "fb_double":
+		_double_lab()
 	if Net.lab in LAB_ENDLESS:
 		return
 	var alive := alive_ids()
-	var n := players().size()
+	var n := everyone().size()
 	if (n >= 2 and alive.size() <= 1) or (n == 1 and alive.is_empty()):
 		_round_lens.append(snappedf(_clock, 0.1))
-		end_round(alive)
+		if alive.is_empty() and n >= 2:
+			_doubles += 1
+			end_round(_zapped_tick.duplicate())   # the last ones zapped in the same tick share it (review 3.18 S4)
+		else:
+			end_round(alive)
+	_zapped_tick.clear()
 
 
 func _panel_tick(k: int, dt: float) -> void:
@@ -539,6 +650,8 @@ func _panel_tick(k: int, dt: float) -> void:
 			P.stage = St.TURN
 			_turns += 1
 			bot_think[pid] = 0.0 if Net.lab in LAB_SOLO else (randf_range(0.5, 2.3) if randf() > 0.08 else 9.0)
+			if pid == 1 and _arg("fb-me-first") != "":
+				bot_think[pid] = 99.0
 			bot_target.erase(pid)
 			_send_to_panel(k, pid)
 			_send_state()
@@ -562,7 +675,8 @@ func _panel_tick(k: int, dt: float) -> void:
 			if P.lever == P.bad:
 				_zap(k, P.by)
 			else:
-				safe_flips[P.by] = safe_flips.get(P.by, 0) + 1
+				bump(safe_flips, P.by)
+				round_safe[P.by] = int(round_safe.get(P.by, 0)) + 1
 				var left := _unflipped(k).size()
 				P.stage = St.WAIT
 				P.st = SAFE_T
@@ -597,9 +711,9 @@ func _wake_panels() -> void:
 ## The next player in the rotation who is still in and not busy at another panel. Anyone who joined
 ## after the round was set up (and isn't out) goes to the back of the line.
 func _next_player() -> int:
-	for p in players():
-		if not queue.has(p.peer_id) and not out.has(p.peer_id):
-			queue.append(p.peer_id)
+	for pid in everyone():
+		if not queue.has(pid) and not out.has(pid):
+			queue.append(pid)
 	for j in queue.size():
 		var pid: int = queue[j]
 		if out.has(pid) or game.players_by_peer.get(pid) == null:
@@ -638,27 +752,85 @@ func _flip(k: int, i: int, by: int) -> void:
 	_send_state()
 
 
-func _inputs_tick() -> void:
-	for p in players():
-		var pid: int = p.peer_id
-		var b: int = int(game.inputs.get(pid, {}).get("b", 0))
-		var pr: int = b & ~int(prev_b.get(pid, 0))
-		prev_b[pid] = b
-		if (pr & 8) == 0 or out.has(pid):
-			continue
-		for k in panels.size():
-			var P: Dictionary = panels[k]
-			if not P.on or P.stage != St.TURN or P.pid != pid:
-				continue
-			var best := -1
-			var bd := REACH
-			for i in _unflipped(k):
-				var d := _flat(lever_pos(k, i, P.n), p.global_position)
-				if d < bd:
-					bd = d
-					best = i
-			if best >= 0:
-				_flip(k, best, pid)
+# ------------------------------------------------------------------ the switches (world buttons)
+
+func _slot_pos(k: int, i: int, n: int, on: bool) -> Vector3:
+	return lever_pos(k, i, n) - p_n(k) * KNOB_OUT if on and i < n else Vector3(k * 3.0, -50.0, i)
+
+
+## Server: put every lever pivot (and so its button) where the panel's current row has it; unused slots
+## go under the floor so nobody can aim at them.
+func _place_slots() -> void:
+	for k in mini(panels.size(), _piv.size()):
+		var P: Dictionary = panels[k]
+		for i in MAX_SW:
+			(_piv[k][i] as Node3D).position = _slot_pos(k, i, int(P.n), bool(P.on))
+
+
+static func _sw_of(bid: String) -> Vector2i:
+	var parts := bid.split(".")
+	if parts.size() != 3 or parts[0] != "sw":
+		return Vector2i(-1, -1)
+	return Vector2i(int(parts[1]), int(parts[2]))
+
+
+## Server: may pid flip this switch now? Only on their own turn at that panel, and only one still up.
+func button_enabled(pid: int, bid: String) -> bool:
+	var s := _sw_of(bid)
+	if s.x < 0 or s.x >= panels.size() or phase != "play" or out.has(pid):
+		return false
+	var P: Dictionary = panels[s.x]
+	return bool(P.on) and P.stage == St.TURN and int(P.pid) == pid and s.y < int(P.n) and not P.flipped[s.y]
+
+
+func on_button(pid: int, bid: String) -> void:
+	var s := _sw_of(bid)
+	if s.x >= 0 and button_enabled(pid, bid):
+		_presses += 1
+		_flip(s.x, s.y, pid)
+
+
+## Server: a bot (or a lab) flips switch i on panel k the way a client does: aimed at it, then pressed.
+func _press_switch(pid: int, k: int, i: int) -> String:
+	var bid := "sw.%d.%d" % [k, i]
+	buttons.aim_at(pid, "m|" + bid)
+	var why: String = buttons.press(pid, "m", bid)
+	buttons.aim_at(pid, "")
+	if why != "":
+		_refused[why] = int(_refused.get(why, 0)) + 1
+	return why
+
+
+## Client: lit = mine to press now (my turn at that panel, still up).
+func button_lit(bid: String) -> bool:
+	var s := _sw_of(bid)
+	var mine := _my_panel()
+	if s.x < 0 or s.x != mine:
+		return false
+	var st: Array = (_cs.get("p", []) as Array)[mine]
+	return s.y < int(st[1]) and (int(st[2]) & (1 << s.y)) == 0
+
+
+## Client: the panel's own light: the turn's seconds (red when short), then the click, the zap.
+func led_text(lid: String):
+	if not lid.begins_with("led."):
+		return null
+	var k := int(lid.substr(4))
+	var ps: Array = _cs.get("p", [])
+	if k >= ps.size() or not bool(_cs.get("play", false)):
+		return ""
+	var st: Array = ps[k]
+	if int(st[0]) != 1:
+		return ""
+	match int(st[5]):
+		St.TURN:
+			var tl := maxf(float(st[4]) - (_now - _cs_at), 0.0)
+			return [str(ceili(tl)), Color(0.4, 1.0, 0.45) if tl > 2.0 else Color(1.0, 0.3, 0.2)]
+		St.RESOLVE:
+			return ["...", Color(1.0, 0.85, 0.2)]
+		St.ZAP:
+			return ["ZAP", Color(1.0, 0.25, 0.15) if fmod(_now, 0.16) < 0.1 else Color(1.0, 0.95, 0.4)]
+	return ""
 
 
 ## No pushing in this game: {grab} and {slap} (bits 2 and 4) never reach player.gd, so nobody can slap,
@@ -733,6 +905,7 @@ func _zap(k: int, victim: int) -> void:
 	var p = game.players_by_peer.get(victim)
 	if p != null and is_instance_valid(p) and not out.has(victim):
 		out[victim] = true
+		_zapped_tick.append(victim)
 		p.eliminated = true
 		fried[victim] = fried.get(victim, 0) + 1
 		if not _first_zap_done and players().size() >= 3:
@@ -789,6 +962,7 @@ func on_player_spawned(p) -> void:
 
 func _send_state() -> void:
 	_send_t = 0.5
+	_place_slots()
 	var ps: Array = []
 	for k in panels.size():
 		var P: Dictionary = panels[k]
@@ -893,9 +1067,9 @@ func _process(dt: float) -> void:
 			var s: Dictionary = row[i]
 			var piv: Node3D = s.pivot
 			piv.visible = on and i < n
+			piv.position = _slot_pos(k, i, n, on)
 			if not piv.visible:
 				continue
-			piv.position = lever_pos(k, i, n) - p_n(k) * KNOB_OUT
 			if newly & (1 << i):
 				_sound("clunk", piv.global_position, 0.0)
 			var down := (mask & (1 << i)) != 0
@@ -943,36 +1117,19 @@ func _process(dt: float) -> void:
 			ring.global_position = feet
 			ring.scale = Vector3.ONE * (1.0 + 0.08 * sin(_now * 6.0))
 			sp.global_position = feet + Vector3.UP * 4.5
-		var sg: Label3D = _signs[k]
-		var nm: String = str(st[7]) if st.size() > 7 else ""
-		sg.visible = on and bool(_cs.get("play", false))
-		match stage:
-			St.TURN:
-				sg.text = "%s'S TURN  %d" % [nm.to_upper(), ceili(maxf(tl, 0.0))]
-			St.RESOLVE:
-				sg.text = "%s ...click..." % nm.to_upper()
-			St.ZAP:
-				sg.text = "ZAP! %s IS OUT" % nm.to_upper()
-			_:
-				sg.text = "NEXT TURN..."
 	_ui_tick()
 	_bolts_tick(dt)
 	_blackout_tick(dt)
 
 
 # ------------------------------------------------------------------ the Fuse Box screen (client)
-## Top: one big status line (YOUR TURN / you're next / your place in line / fried), with a timer bar on
-## your turn. Under it, a card per live panel: whose turn, the odds of the bad switch (1 in N, big),
-## switches left and a turn-timer bar. Bottom: the queue strip (at the panels, then the line in order,
-## then the zapped in grey), with you outlined in gold. The kit's corner text is cut down (see hud()).
+## The owner (2026-11-29): "This UI is overwhelming, it just needs a timer and Your Turn." So the screen has
+## the round timer (the HUD's) and, only on your turn, one big YOUR TURN with the seconds left. Everything
+## else is in the garage: the countdown on the panel's LED, its lamp, the ring + spotlight on the active
+## player. The kit's corner lines are cut (see hud()).
 
 var _ui: Control
 var _ui_banner: Label
-var _ui_mybar: Array = []      # [bg, fill]
-var _ui_cards: HBoxContainer
-var _cards: Array = []         # [{root, style, name, odds, sw, fill}]
-var _ui_strip: HBoxContainer
-var _chips: Array = []         # [{root, style, label}]
 
 
 func _ui_build() -> void:
@@ -982,242 +1139,36 @@ func _ui_build() -> void:
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(_ui)
-	_ui_banner = _ui_label(_ui, 36)
+	_ui_banner = Label.new()
+	_ui_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ui_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_banner.add_theme_constant_override("outline_size", 10)
+	_ui_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	_ui.add_child(_ui_banner)
 	_ui_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_ui_banner.offset_top = 94
-	var bg := ColorRect.new()
-	bg.color = Color(0, 0, 0, 0.5)
-	var fill := ColorRect.new()
-	for r in [bg, fill]:
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r.anchor_left = 0.5
-		r.anchor_right = 0.5
-		r.offset_top = 146
-		r.offset_bottom = 158
-		_ui.add_child(r)
-	bg.offset_left = -220
-	bg.offset_right = 220
-	_ui_mybar = [bg, fill]
-	_ui_cards = HBoxContainer.new()
-	_ui_cards.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_ui_cards.offset_top = 166
-	_ui_cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	_ui_cards.add_theme_constant_override("separation", 14)
-	_ui_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_ui_cards)
-	for k in PANELS.size():
-		var c := _ui_box(_ui_cards, Color(0, 0, 0, 0.55))
-		(c.root as Control).custom_minimum_size = Vector2(240, 0)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.root.add_child(v)
-		c["name"] = _ui_label(v, 19)
-		c["odds"] = _ui_label(v, 34)
-		c["sw"] = _ui_label(v, 15)
-		var bar := Control.new()
-		bar.custom_minimum_size = Vector2(0, 9)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(bar)
-		var bb := ColorRect.new()
-		bb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bb.color = Color(1, 1, 1, 0.15)
-		bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(bb)
-		var bf := ColorRect.new()
-		bf.anchor_bottom = 1.0
-		bf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(bf)
-		c["fill"] = bf
-		_cards.append(c)
-	_ui_strip = HBoxContainer.new()
-	_ui_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_ui_strip.offset_top = -114
-	_ui_strip.offset_bottom = -78
-	_ui_strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	_ui_strip.add_theme_constant_override("separation", 6)
-	_ui_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_ui_strip)
-	var head := _ui_label(_ui_strip, 17)
-	head.text = "TURN ORDER"
-	head.modulate = Color(1, 1, 1, 0.75)
-
-
-func _ui_label(parent: Node, size: int) -> Label:
-	var l := Label.new()
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_constant_override("outline_size", 8)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	parent.add_child(l)
-	return l
-
-
-func _ui_box(parent: Node, col: Color) -> Dictionary:
-	var pc := PanelContainer.new()
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(5)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	pc.add_theme_stylebox_override("panel", sb)
-	parent.add_child(pc)
-	return {"root": pc, "style": sb}
 
 
 func _ui_tick() -> void:
 	_my_turn_t += get_process_delta_time()
 	if _ui == null:
 		_ui_build()
-	var me := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 0
-	var ps: Array = _cs.get("p", [])
 	var vis: bool = bool(_cs.get("play", false)) and game != null and game.hud != null and game.hud.visible and not game.hud.blocking()   # (hidden with the HUD: --no-hud vote pictures)
-	_ui.visible = vis
-	if not vis:
-		return
 	var mine := _my_panel()
-	var q: Array = _cs.get("q", [])
-	var xs: Array = _cs.get("x", [])
-	var at := -1
-	for j in q.size():
-		if int(q[j][0]) == me:
-			at = j
-	var fried := false
-	for e in xs:
-		fried = fried or int(e[0]) == me
-	# The status line (and your timer bar).
-	var flash := fmod(_now, 0.3) < 0.18
-	(_ui_mybar[0] as ColorRect).visible = mine >= 0
-	(_ui_mybar[1] as ColorRect).visible = mine >= 0
-	if mine >= 0:
-		var tl := maxf(float(ps[mine][4]) - (_now - _cs_at), 0.0)
-		var frac := clampf(tl / maxf(float(ps[mine][8]) if ps[mine].size() > 8 else TURN_T, 0.1), 0.0, 1.0)
-		_ui_banner.text = "YOUR TURN: flip a switch!  %d" % ceili(tl)
-		_ui_banner.add_theme_font_size_override("font_size", 40 + int(14.0 * maxf(0.6 - _my_turn_t, 0.0) / 0.6))   # pops in
-		_ui_banner.modulate = Color(1.0, 0.9, 0.2) if tl > 2.0 or flash else Color(1.0, 0.35, 0.2)
-		var f: ColorRect = _ui_mybar[1]
-		f.offset_left = -220
-		f.offset_right = -220 + 440 * frac
-		f.color = Color(0.3, 1.0, 0.35).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
-	else:
-		_ui_banner.add_theme_font_size_override("font_size", 32)
-		if fried:
-			_ui_banner.text = "FRIED: heckle from behind the glass"
-			_ui_banner.modulate = Color(0.7, 0.7, 0.7)
-		elif at == 0:
-			_ui_banner.text = "You're NEXT! Get ready"
-			_ui_banner.modulate = Color(0.45, 1.0, 0.5)
-		elif at > 0:
-			_ui_banner.text = "Wait behind the glass: you're #%d in line" % (at + 1)
-			_ui_banner.modulate = Color.WHITE
-		else:
-			_ui_banner.text = ""
-	if bool(_cs.get("surge", false)) and mine < 0:
-		_ui_banner.text += "   ·   POWER SURGE!"
-	# A card per live panel.
-	for k in _cards.size():
-		var c: Dictionary = _cards[k]
-		var st: Array = ps[k] if k < ps.size() else []
-		var on := not st.is_empty() and int(st[0]) == 1
-		(c.root as Control).visible = on
-		if not on:
-			continue
-		var n: int = int(st[1])
-		var left := 0
-		for i in n:
-			if (int(st[2]) & (1 << i)) == 0:
-				left += 1
-		var stage: int = int(st[5])
-		var nm: String = "YOU" if int(st[3]) == me and me != 0 else (str(st[7]) if st.size() > 7 else "")
-		var col: Color = PANELS[k].col
-		var sb: StyleBoxFlat = c.style
-		sb.bg_color = Color(0.45, 0.35, 0.0, 0.85) if k == mine else Color(0, 0, 0, 0.55)
-		sb.set_border_width_all(3 if stage in [St.TURN, St.RESOLVE] else 0)
-		sb.border_color = col
-		var tl := maxf(float(st[4]) - (_now - _cs_at), 0.0)
-		var lab_name: Label = c.name
-		var lab_odds: Label = c.odds
-		lab_name.modulate = col.lerp(Color.WHITE, 0.35)
-		lab_odds.modulate = Color.WHITE
-		match stage:
-			St.TURN:
-				lab_name.text = "%s  ·  %s" % [PANELS[k].name, "YOUR TURN" if nm == "YOU" else nm + "'s turn"]
-				lab_odds.text = "1 in %d" % maxi(left, 1)
-			St.RESOLVE:
-				lab_name.text = "%s  ·  %s" % [PANELS[k].name, nm]
-				lab_odds.text = "...click..."
-			St.ZAP:
-				lab_name.text = "%s  ·  %s" % [PANELS[k].name, nm]
-				lab_odds.text = "ZAP!"
-				lab_odds.modulate = Color(1.0, 0.3, 0.2) if flash else Color(1.0, 0.9, 0.3)
-			_:
-				lab_name.text = "%s  ·  next turn..." % PANELS[k].name
-				lab_odds.text = "1 in %d" % maxi(left, 1)
-		var msg: String = str(st[9]) if st.size() > 9 else ""
-		(c.sw as Label).text = msg if msg != "" and stage in [St.RESOLVE, St.ZAP] else ("chance it's the bad one  ·  %d up" % left)
-		var frac := 0.0
-		if stage == St.TURN:
-			frac = clampf(tl / maxf(float(st[8]) if st.size() > 8 else TURN_T, 0.1), 0.0, 1.0)
-		var bf: ColorRect = c.fill
-		bf.anchor_right = frac
-		bf.offset_right = 0
-		bf.color = Color(0.3, 1.0, 0.35).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
-	# Queue strip: at the panels, then the line in order, then the fried (grey).
-	var rows: Array = []   # [pid, name, kind (0 at a panel, 1 waiting, 2 fried), panel]
-	for k in ps.size():
-		var st: Array = ps[k]
-		if int(st[0]) == 1 and int(st[3]) != 0 and int(st[5]) in [St.TURN, St.RESOLVE]:
-			rows.append([int(st[3]), str(st[7]) if st.size() > 7 else "", 0, k])
-	var busy := rows.size()
-	for e in q:
-		rows.append([int(e[0]), str(e[1]), 1, -1])
-	for e in xs:
-		rows.append([int(e[0]), str(e[1]), 2, -1])
-	while _chips.size() < rows.size():
-		var c := _ui_box(_ui_strip, Color(0, 0, 0, 0.55))
-		c["label"] = _ui_label(c.root, 17)
-		_chips.append(c)
-	for j in _chips.size():
-		var c: Dictionary = _chips[j]
-		(c.root as Control).visible = j < rows.size()
-		if j >= rows.size():
-			continue
-		var r: Array = rows[j]
-		var sb: StyleBoxFlat = c.style
-		var l: Label = c.label
-		sb.set_border_width_all(0)
-		l.modulate = Color.WHITE
-		match int(r[2]):
-			0:
-				l.text = "%s @ %s" % [r[1], PANELS[int(r[3])].name]
-				sb.bg_color = Color(PANELS[int(r[3])].col.darkened(0.35), 0.85)
-			1:
-				l.text = "%d. %s" % [j - busy + 1, r[1]]
-				sb.bg_color = Color(0.1, 0.4, 0.15, 0.85) if j == busy else Color(0, 0, 0, 0.55)
-			2:
-				l.text = str(r[1])
-				sb.bg_color = Color(0.2, 0.2, 0.2, 0.4)
-				l.modulate = Color(0.55, 0.55, 0.55, 0.7)
-		if int(r[0]) == me:
-			sb.set_border_width_all(3)
-			sb.border_color = Color(1.0, 0.85, 0.2)
+	_ui.visible = vis and mine >= 0
+	if not _ui.visible:
+		return
+	var ps: Array = _cs.get("p", [])
+	var tl := maxf(float(ps[mine][4]) - (_now - _cs_at), 0.0)
+	_ui_banner.text = "YOUR TURN  %d" % ceili(tl)
+	_ui_banner.add_theme_font_size_override("font_size", 46 + int(18.0 * maxf(0.6 - _my_turn_t, 0.0) / 0.6))   # pops in
+	_ui_banner.modulate = Color(1.0, 0.9, 0.2) if tl > 2.0 or fmod(_now, 0.3) < 0.18 else Color(1.0, 0.35, 0.2)
 
 
-## The kit's corner text, cut down to the round and who has won one (the Fuse Box screen shows the
-## turns, the odds and the line).
+## The kit's corner lines are cut: the timer (and the YOUR TURN above) is all the screen shows.
 func hud() -> Dictionary:
 	var h := super.hud()
-	var lines: Array = ["ROUND %d of %d" % [maxi(round_n, 1), ROUNDS]]
-	if not round_wins.is_empty():
-		var parts: Array = []
-		for pid in round_wins:
-			parts.append("%s %d" % [_nm(pid), round_wins[pid]])
-		lines.append("Wins: " + "  ".join(PackedStringArray(parts)))
-	h["lines"] = lines
+	h["lines"] = []
 	return h
 
 
@@ -1314,18 +1265,9 @@ func _sound(nm: String, pos: Vector3, vol_db: float) -> void:
 
 # ------------------------------------------------------------------ HUD, prompts, results
 
-## The bottom line only says which button to press; the Fuse Box screen says everything else ("=" with
-## nothing after it clears the default prompt, so nobody is offered a grab that wouldn't work).
-func prompt_for(player) -> String:
-	var ps: Array = _cs.get("p", [])
-	var me: int = player.peer_id
-	for k in ps.size():
-		var st: Array = ps[k]
-		if int(st[0]) == 1 and int(st[3]) == me and int(st[5]) == St.TURN:
-			for i in int(st[1]):
-				if (int(st[2]) & (1 << i)) == 0 and _flat(lever_pos(k, i, int(st[1])), player.global_position) < REACH:
-					return "={use} flip"
-			return "="   # the YOUR TURN banner + spotlight say it; the chip shows at a switch
+## No bottom-line prompt (the switches are world buttons: their hover chip is the prompt). "=" with nothing
+## after it clears the default one, so nobody is offered a grab that wouldn't work.
+func prompt_for(_player) -> String:
 	return "=" if bool(_cs.get("play", false)) else ""
 
 
@@ -1365,16 +1307,12 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				left.erase(int(P.bad))   # keep everyone in so the lab sees lots of turns
 			tgt = left[randi() % left.size()] if not left.is_empty() else 0
 			bot_target[pid] = tgt
-		var lp := lever_pos(k, tgt, P.n)
-		var stand := lp + p_n(k) * 0.4
-		var to := stand - pos
-		to.y = 0.0
-		var mv := to.normalized() * clampf(to.length() * 2.0, 0.0, 1.0) if to.length() > 0.05 else Vector3.ZERO
-		var b := 0
-		var waited := turn_len() - float(P.t)
-		if _flat(stand, pos) < 0.2 and waited >= float(bot_think.get(pid, 0.0)) and tick % 2 == 0:
-			b = 8
-		return {"m": Vector2(mv.x, mv.z), "a": -p_n(k), "b": b}
+		# Every switch is in reach from where the turn puts you: look at the one you mean, think, click it.
+		var to := lever_pos(k, tgt, P.n) - (pos + Vector3.UP * 0.65)
+		var waited := float(P.get("tt", TURN_T)) - float(P.t)
+		if waited >= float(bot_think.get(pid, 0.0)) and tick % 2 == 0:
+			_press_switch(pid, k, tgt)
+		return {"m": Vector2.ZERO, "a": to.normalized(), "b": 0}
 	# Not my turn: mill about the bleachers (and now and then lean on the glass for a better look).
 	var home := Vector3(sin(t * 0.3 + pid * 1.7) * 4.5, 0, 4.4 + cos(t * 0.25 + pid) * 1.5)
 	var to2 := home - pos
@@ -1542,6 +1480,53 @@ func _lab_tick(dt: float) -> void:
 				lab_report()
 		"fb_turns":
 			_turns_lab()
+		"fb_buttons":
+			_buttons_lab(host, P)
+
+
+## fb_buttons: the switches are world buttons. Only the active player at that panel, only switches still up,
+## only the panel's current row (hidden slots and a dark panel are out of reach under the floor); the orbit
+## camera's crosshair picks the knob; a press flips exactly that switch.
+func _buttons_lab(host, P: Dictionary) -> void:
+	if _lab_phase != 0 or P.stage != St.TURN or int(P.pid) != 1 or _flat(host.global_position, stand_spot(0)) > 0.3:
+		if _fl_t > 15.0:
+			lab_m["FAIL"] = "timeout"
+			lab_report()
+		return
+	_lab_phase = 1
+	P.t = 30.0
+	var n := int(P.n)
+	var r := {}
+	var bot = game.players_by_peer.get(940)
+	_lab_free[940] = true
+	respawn(bot, stand_spot(0) + p_r(0) * 1.0)
+	bot.global_position = stand_spot(0) + p_r(0) * 1.0
+	r["not_your_turn"] = buttons.press(940, "m", "sw.0.0")
+	r["hidden_slot"] = buttons.press(1, "m", "sw.0.%d" % (MAX_SW - 1)) if n < MAX_SW else "range"
+	r["dark_panel"] = buttons.press(1, "m", "sw.1.0")
+	var safe := (int(P.bad) + 1) % n
+	var other := (int(P.bad) + 2) % n
+	P.flipped[other] = true
+	r["already_down"] = buttons.press(1, "m", "sw.0.%d" % other)
+	P.flipped[other] = false
+	# The crosshair from where the orbit camera sits (behind and above you), through the knob.
+	var space := get_world_3d().direct_space_state
+	var body: Vector3 = host.global_position
+	var cam: Vector3 = body + p_n(0) * 4.5 + Vector3.UP * 3.2
+	var key := "m|sw.0.%d" % safe
+	r["pick"] = str(WorldButtons.pick(space, cam, buttons.pos_of(key) - cam, body, [host.get_rid()]).get("key", "")) == key
+	var edge := "m|sw.0.%d" % (n - 1)
+	r["pick_edge"] = str(WorldButtons.pick(space, cam, buttons.pos_of(edge) - cam, body, [host.get_rid()]).get("key", "")) == edge
+	r["edge_reach"] = buttons.pos_of("m|sw.0.0").distance_to(body) <= WorldButtons.REACH
+	r["press"] = buttons.press(1, "m", "sw.0.%d" % safe)
+	r["flipped_that_one"] = P.flipped[safe] and P.stage == St.RESOLVE and _unflipped(0).size() == n - 1
+	r["press_again"] = buttons.press(1, "m", "sw.0.%d" % ((safe + 1) % n))
+	r["n"] = n
+	lab_m = r
+	if r.not_your_turn != "disabled" or r.hidden_slot != "range" or r.dark_panel != "range" or r.already_down != "disabled" \
+			or not r.pick or not r.pick_edge or r.press != "" or not r.flipped_that_one or r.press_again != "disabled":
+		lab_m["FAIL"] = "a switch button let the wrong press through (or refused the right one)"
+	lab_report()
 
 
 ## fb_turns: every turn, the active player is at their panel's stripe right away, and back behind the
@@ -1607,13 +1592,16 @@ func is_over() -> bool:
 	var over := super.is_over()
 	if over and Net.lab in ["fb_match", "fb_big"] and not lab_m.has("_done"):
 		lab_m = {"_done": true, "rounds": round_n, "winners": match_winners().size(), "round_lens": _round_lens, "turns": _turns,
-			"zaps": _zaps, "too_slow": _sum(too_slow), "fenced": _fenced, "slaps": _slaps, "players": players().size()}
-		if match_winners().is_empty():
-			lab_m["FAIL"] = "no match winner"
+			"zaps": _zaps, "too_slow": _sum(too_slow), "fenced": _fenced, "slaps": _slaps, "players": players().size(),
+			"presses": _presses, "refused": _refused, "overtimes": _ot_rounds}
+		if match_winners().size() != 1:
+			lab_m["FAIL"] = "the match should end with one winner"
 		if _fenced != 0 or _slaps != 0:
 			lab_m["FAIL"] = "someone got into the pit out of turn, or a slap landed"
+		if _presses < 5 or not _refused.is_empty():
+			lab_m["FAIL"] = "the bots' switch presses didn't go through the buttons"
 		for l in _round_lens:
-			if float(l) < 10.0 or float(l) > 75.0:
+			if float(l) < 2.0 or float(l) > round_time + OVERTIME_MAX:
 				lab_m["FAIL"] = "round length %.1f s out of range" % l
 		lab_report()
 	return over
