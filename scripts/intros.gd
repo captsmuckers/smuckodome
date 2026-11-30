@@ -118,9 +118,9 @@ const CARDS := {
 		"goal": "Red vs Blue: knock their TOWER down to 0 HP (or have more HP left at the bell).",
 		"how": [
 			"First 20 s: build a hut round your tower. Carry a box, door or plank to it and press {use}: it snaps on.",
-			"Be the GUNNER: {use} at the post, {aim} slides the ring onto their tower, {jump} FIRES. Heavy, fast junk hurts more.",
-			"SHOP pads: one special shot each. UPGRADE pads: brick patch, quick reload, spiked junk (whole round).",
-			"{use} at your own tower with empty hands = BRACE: every hut piece back to full strength (40 s cooldown).",
+			"Be the GUNNER: aim at MAN IT on the post and click ({grab}), {aim} slides the ring onto their tower, {jump} FIRES. Heavy, fast junk hurts more.",
+			"SHOP counter: click BUY for one special shot each. UPGRADES counter: brick patch, quick reload, spiked junk (whole round).",
+			"The BRACE plunger by your tower: every hut piece back to full strength (40 s cooldown).",
 		],
 		"tip": "Hold {grab} as junk lands on you to catch it. Nobody crosses the fence: get over somehow and you're sent home.",
 		"team": "Teams",

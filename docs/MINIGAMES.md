@@ -98,6 +98,33 @@ On the server each player's input is `game.inputs[peer] = {"m": Vector2 move, "a
 needs a special action, e.g. "press {use} on the chair to sit" means checking `b & 8` near the chair.
 Track the previous value to catch the moment the button is pressed.
 
+### Buttons on things (never floor pads)
+No pads, mats or "stand here and press {use}" spots (the owner, 2026-11-29: "Pads are a terrible design across
+the board"). When something is bought, switched, called or pumped, put a **world button** on the object and
+let players aim at it and click (`scripts/world_buttons.gd`; DESIGN.md "World buttons"). In `build_static()`:
+
+```gdscript
+var at := Vector3(2, 1.1, -3)   # on the front face of your doorbell post, facing +z
+buttons.add(self, "bell", self, WorldButtons.face(at, Vector3.BACK, Vector3.UP),
+	{"label": "DOORBELL", "glyph": "DING", "round": true, "color": Color(1, 0.8, 0.2), "cooldown": 1.0})
+buttons.led(self, "bell", self, WorldButtons.face(at + Vector3(0, 0.35, 0), Vector3.BACK, Vector3.UP), {"text": "0/3"})
+
+func on_button(pid: int, bid: String) -> void:          # server: it passed reach, sight, team, rate
+	if bid == "bell":
+		add_points(pid, 1)
+		buttons.set_led("m", "bell", "%d/3" % round_points.get(pid, 0))
+```
+
+- Options: `team` (only that team; others see it dark), `cooldown`, `hold: true` + `on_hold(pid, bid, dt)`
+  (pump it while held), `size` (caps 0.22-0.35 m read well from the orbit camera), `round`, `glyph`, `color`.
+- Optional hooks: `button_enabled(pid, bid)` (server: may they press it now?), `button_refused(pid, bid, why)`,
+  `button_lit(bid)` and `led_text(lid)` (client: drawn from your synced state), `button_label(bid)`.
+- The engine masks the click: a {grab}/{use} that starts on a button never grabs, throws or reaches your own
+  `b & 2` / `b & 8` checks. You get `on_button` instead.
+- Bots and labs: `buttons.press(pid, "m", bid)` (returns "" or why not), `buttons.spot_for("m|" + bid)` (where to
+  stand), `buttons.aim_at(pid, "m|" + bid)` (a held aim, for `on_hold`). The id "m" is your game's (the handler).
+- LEDs and caps carry the information (price, cooldown, `2/3`): no sentence lines on screen.
+
 ## The round machine (scripts/modes/round_mode.gd)
 
 Your game `extends "res://scripts/modes/round_mode.gd"`. Override what you need:
@@ -120,6 +147,17 @@ Helpers: `end_round(ids)`, `add_points(pid, n)`, `round_points`, `round_n`, `rou
 `everyone()` (peer ids), `pname_of(pid)`, `respawn(p, pos)`, `team_of(pid)` / `team_ids(t)` /
 `team_players(t)` (Teams), `it_ids()` / `is_it(pid)` / `crowd_ids()` (1 vs All; the IT rotates every round,
 2 ITs with 7+ players), `game.announce(text, big)`, `award(lines, dict, "Title: %s (%d)")`.
+
+Payout and team hooks (`scripts/modes/mode.gd`; the numbers are in DESIGN.md "Payouts"):
+- Awards pay Smuckbucks: win 30, fame 20, shame 10. `note(pid, "Time pay", "pay:%d" % n)` pays exactly n
+  coins and is not a title (no party points). Titles skip bots and ties go to whoever got there first:
+  count stats with `bump(dict, pid)` (or `add_points`) rather than `dict[pid] += 1`.
+- Every match pays for its length and names an MVP (one per team in Teams games). Override
+  `mvp_score(pid) -> float` if "most award points" isn't who carried your game; set `pays_length = false` /
+  `pays_mvp = false` in `_init()` if your game pays its own way with `pay:N` rows.
+- Teams games: bodies are tinted in the team colour and a YOU ARE RED banner shows at the start. Override
+  `home_dir(team, from) -> Vector3` (runs on every screen: use build_static data, not `teams`) to turn the
+  camera toward that team's goal or base at the start, e.g. `return Vector3(side(team) * GOAL_X, 0, 0) - from`.
 
 Formats:
 - **Free-for-all**: winners are players. First to 2 round wins takes the match.

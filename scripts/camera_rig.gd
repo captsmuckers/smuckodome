@@ -106,6 +106,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		yaw -= deg_to_rad(rel.x * sens)
 		pitch = clampf(pitch - rel.y * sens * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
 		_last_look = _t
+	elif (e.is_action_pressed("zoom_in") or e.is_action_pressed("zoom_out")) and game != null and game.hud != null and game.hud.blocking():
+		return   # (a menu is open: the vote list's wheel must not zoom the camera behind it; 2026-11-29)
 	elif e.is_action_pressed("zoom_in"):
 		dist = clampf(dist * 0.88, DIST_MIN, dist_max)
 	elif e.is_action_pressed("zoom_out"):
