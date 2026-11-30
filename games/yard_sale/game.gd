@@ -31,24 +31,28 @@ const META := {
 	"name": "YARD SALE",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Have the most valuable junk on your own blanket when the clock runs out. Best of 3.",
+		"goal": "Have the most valuable junk on your own blanket when the clock runs out.",
 		"how": [
-			"{grab} anything with a price tag and drop it on your coloured blanket. Heavy stuff slows you down.",
-			"{grab} it out of someone's hands, {slap} carriers to make them drop it, raid blankets nobody is standing on.",
-			"Watch for HALF PRICE!, Bargain Barb buying off the tables, and the rain (soggy junk is worth less).",
+			"{grab} anything with a price tag and drop it on your coloured blanket. Heavy stuff is slow to carry.",
+			"{grab} it out of someone's hands, {slap} carriers, raid blankets nobody is standing on.",
+			"Watch for HALF PRICE, Bargain Barb buying off the tables, and the rain (soggy junk is worth less).",
+			"Best of 3, %d s rounds. Level at the buzzer: overtime, the next sale on a blanket wins it." % ROUND_T,
 		],
 		"tip": "It's not stealing. It's a very aggressive negotiation.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,15,0,0,1",
-	"labs": ["ys_bank", "ys_steal", "ys_match"],
+	"labs": ["ys_bank", "ys_steal", "ys_match", "ys_check", "ys_overtime", "ys_big"],
 }
 
+const ROUND_T := 60.0
 const HALF := 12.5            # fence square half size
 const RING_R := 9.0           # blankets sit on this ring
+const RING_IN := 5.9          # ...and late joiners on this inner one when the outer ring is full (review 3.16 S4)
+const BL_GAP := 3.0           # centre to centre, the least between two blankets
 const BL_R := 1.3             # blanket radius
 const GUARD_R := 1.5          # owner this close to the blanket centre guards it
 const TABLE_SIZE := Vector3(2.4, 0.8, 0.9)
@@ -73,7 +77,8 @@ const BARB_SPEED := 1.9
 const BARB_BUY_T := 0.8
 const BARB_REST := 4.5
 const GOLD := Color(1.0, 0.78, 0.2)
-const BOT_NAMES := ["Haggler", "Bargain", "Coupon", "Thrifty", "Clutter", "Junky", "Penny", "Dibs", "Lowball", "Garage", "Mothball"]
+const BOT_NAMES := ["Haggler", "Bargain", "Coupon", "Thrifty", "Clutter", "Junky", "Penny", "Dibs", "Lowball", "Garage", "Mothball",
+	"Knickknack", "Doodad", "Trinket", "Rummage"]
 
 ## kind -> [name, value, mass, fragility, weight in the restock draw]
 const KINDS := {
@@ -83,7 +88,7 @@ const KINDS := {
 	"lamp": ["Lamp", 30, 6.0, 0.8, 3],
 	"guitar": ["Guitar", 40, 5.0, 0.6, 2],
 	"speaker": ["Speaker", 35, 10.0, 0.5, 2],
-	"tv": ["TV", 60, 18.0, 0.5, 2],
+	"tv": ["TV", 90, 18.0, 0.5, 2],   # (review 3.16 S3: was 60, 1.5x the guitar for far more effort)
 	"balloon": ["Helium balloon", 5, 0.5, 0.0, 1],   # holding it gives you a helium voice
 	"flamingo": ["Golden Flamingo", 120, 14.0, 0.0, 0],
 }
@@ -126,10 +131,14 @@ var _ys_t := 0.0
 var _lab_obj = null
 var _round_winners: Array = []
 var _banked_total := 0
+var _blanket_of := {}         # pid -> its blanket prop
+var _ot_rounds := 0
+var _ended_in_ot := false
+var _ot_len := 0.0
 
 
 func _init() -> void:
-	round_time = 60.0
+	round_time = ROUND_T
 	cam_dist = 11.0
 	cam_pitch = -38.0
 	spawn_center = Vector3(0, 1.0, 5.0)
@@ -158,7 +167,6 @@ func build_static() -> void:
 	Build.board(self, "YARD SALE", Vector3(0, 0, -HALF + 0.7), 0.0, 60)
 	Build.board(self, "EVERYTHING MUST GO", Vector3(-6.5, 0, -HALF + 0.7), 0.0, 32)
 	Build.board(self, "NO REFUNDS", Vector3(6.5, 0, -HALF + 0.7), 0.0, 32)
-	Build.paint(self, "PRICES FIRM-ISH", Vector3(0, 0, 3.4), 64, Color(1, 1, 0.85))
 	Build.model(self, "survival/signpost", CORNER + Vector3(0.6, 0, 0.6), Vector3(0, 1.4, 0), 225.0)
 	for k in 6:
 		var a := TAU * k / 6.0 + 0.4
@@ -168,7 +176,7 @@ func build_static() -> void:
 # ------------------------------------------------------------------ rounds (server)
 
 func round_spawn(_pid: int, i: int) -> Vector3:
-	return _ring_pos(i, maxi(players().size(), 1)) * 0.85 + Vector3.UP
+	return _ring_pos(i, maxi(everyone().size(), 1)) * 0.85 + Vector3.UP
 
 
 func _ring_pos(i: int, n: int) -> Vector3:
@@ -181,6 +189,13 @@ func setup_round(n: int) -> void:
 		_spawn_my_bots(7)
 	elif Net.lab == "ys_steal" and n == 1 and my_bots.is_empty():
 		_spawn_my_bots(1)
+	elif Net.lab == "ys_check" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(14)
+	elif Net.lab == "ys_overtime" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(2)
+		round_time = 3.0   # the buzzer before anyone has banked a thing: level on $0
+	elif Net.lab == "ys_big" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(15)   # 16 players: the lobby cap
 	for it in items:
 		if is_instance_valid(it):
 			game.despawn(it.eid)
@@ -189,6 +204,7 @@ func setup_round(n: int) -> void:
 		if is_instance_valid(bp):
 			game.despawn(bp.eid)
 	_blanket_props.clear()
+	_blanket_of.clear()
 	if barb != null and is_instance_valid(barb):
 		game.despawn(barb.eid)
 	barb = null
@@ -207,14 +223,17 @@ func setup_round(n: int) -> void:
 	_ev = {"barb": rt * EV_BARB, "half": rt * randf_range(EV_HALF[0], EV_HALF[1]),
 		"flamingo": rt * EV_FLAMINGO, "rain": rt * randf_range(EV_RAIN[0], EV_RAIN[1])}
 	# Blankets: one per player on a ring, in the player's colour. Start next to yours.
-	var ps := players()
+	var ps: Array = []
+	for pid in everyone():
+		var pl = game.players_by_peer.get(pid)
+		if pl != null and is_instance_valid(pl):
+			ps.append(pl)
 	for i in ps.size():
 		_give_blanket(ps[i], _ring_pos(i, ps.size()))
 	if _is_unit_lab():
 		round_time = 999.0
 		return
 	_restock(99)
-	game.announce("ROUND %d: grab it, bank it on your blanket!" % n, true)
 
 
 func _give_blanket(p, c: Vector3) -> void:
@@ -222,32 +241,64 @@ func _give_blanket(p, c: Vector3) -> void:
 	stash[p.peer_id] = 0
 	round_points[p.peer_id] = 0.0
 	var col: Color = p.color
+	if _blanket_of.has(p.peer_id) and is_instance_valid(_blanket_of[p.peer_id]):
+		game.despawn(_blanket_of[p.peer_id].eid)
 	_blanket_props.append(game.spawn("prop", c + Vector3(0, 0.012, 0), {"name": "",
 		"parts": [{"shape": "cyl", "radius": BL_R, "height": 0.02, "color": col, "nocol": true}],
 		"frozen": true, "nograb": true, "fragility": 0.0, "status": ["%s's blanket" % _nm(p.peer_id)],
 		"status_near": 22.0, "label_h": 0.0}))
+	_blanket_of[p.peer_id] = _blanket_props[-1]
 	respawn(p, c - c.normalized() * 1.8 + Vector3.UP)
 
 
-## Someone joined after the blankets were laid out: the free spot on the ring furthest from the others.
+## Someone joined during the countdown (a mid-round joiner is benched: no blanket until the next round):
+## the free spot furthest from the others.
 func on_player_spawned(p) -> void:
-	if round_n <= 0 or blankets.has(p.peer_id):
+	if round_n <= 0 or blankets.has(p.peer_id) or phase == "play":
 		return
+	_give_blanket(p, free_blanket_spot())
+
+
+## The spot on the blanket ring furthest from every blanket; once that's under BL_GAP (a full ring), the
+## inner ring between the ring and the tables too (review 3.16 S4: late blankets overlapped).
+func free_blanket_spot() -> Vector3:
 	var best := Vector3.ZERO
 	var bd := -1.0
-	for i in 24:
-		var c := _ring_pos(i, 24)
-		var d := 1e9
-		for o in blankets.values():
-			d = minf(d, c.distance_to(o))
-		if d > bd:
-			bd = d
-			best = c
-	_give_blanket(p, best)
+	for ring in [RING_R, RING_IN]:
+		for i in 32:
+			var a := TAU * i / 32.0 + PI * 0.5
+			var c := Vector3(cos(a), 0, sin(a)) * float(ring)
+			var d := 1e9
+			for o in blankets.values():
+				d = minf(d, c.distance_to(o))
+			if d > bd + 0.01:
+				bd = d
+				best = c
+		if bd >= BL_GAP:
+			break
+	return best
+
+
+## Someone left: their blanket goes (what's on it is anyone's) and the restock follows the head count.
+func recompute_target() -> void:
+	for pid in blankets.keys():
+		if game.players_by_peer.has(pid) and in_round(pid):
+			continue
+		blankets.erase(pid)
+		stash.erase(pid)
+		var bp = _blanket_of.get(pid)
+		_blanket_of.erase(pid)
+		if bp != null and is_instance_valid(bp):
+			_blanket_props.erase(bp)
+			game.despawn(bp.eid)
+		for it in items:
+			if is_instance_valid(it) and int(it.get_meta("bank", 0)) == pid:
+				it.set_meta("bank", 0)
+				it.set_meta("nograb", false)
 
 
 func _is_unit_lab() -> bool:
-	return Net.lab in ["ys_bank", "ys_steal"]
+	return Net.lab in ["ys_bank", "ys_steal", "ys_check"]
 
 
 func _nm(pid: int) -> String:
@@ -471,8 +522,17 @@ func server_tick(dt: float) -> void:
 	for pid in my_bots:
 		if not _is_unit_lab():
 			game.inputs[pid] = bot_input(pid, _bt)
-	if Net.lab == "ys_match":
+	if Net.lab in ["ys_match", "ys_big"]:
 		game.inputs[1] = bot_input(1, _bt)
+	if Net.lab == "ys_overtime":
+		for pid in my_bots + [1]:
+			game.inputs[pid] = bot_input(pid, _bt) if overtime else {"m": Vector2.ZERO, "b": 0}
+		if phase == "post" and not lab_m.has("_done"):
+			lab_m = {"_done": true, "winners": _last_winners.size(), "overtimes": _ot_rounds, "ended_in_overtime": _ended_in_ot,
+				"overtime_s": snappedf(_ot_len, 0.1), "stash": stash.values()}
+			if _ot_rounds < 1 or _last_winners.size() != 1:
+				lab_m["FAIL"] = "a level buzzer didn't go to overtime and one winner"
+			lab_report()
 	super.server_tick(dt)
 
 
@@ -491,7 +551,9 @@ func round_tick(dt: float) -> void:
 	_restock_t -= dt
 	if _restock_t <= 0.0:
 		_restock_t = RESTOCK_EVERY
-		_restock(1 + players().size() / 2)
+		_restock(1 + everyone().size() / 2)
+	if overtime:
+		_overtime_check()
 
 
 ## Two hands on one item: the newest grab wins it.
@@ -508,8 +570,7 @@ func _snatch_tick() -> void:
 			if h != keep:
 				h._release()
 				h.grab_lock = true   # let go of the button before grabbing again
-				game.announce("%s snatched the %s out of %s's hands!" % [_nm(keep.peer_id), it.pname, _nm(h.peer_id)])
-		snatches[keep.peer_id] = snatches.get(keep.peer_id, 0) + 1
+		bump(snatches, keep.peer_id)
 		it.set_meta("snatch_until", _clock + SNATCH_CD)
 		game.fx("slap", it.global_position, 0.4)
 
@@ -546,8 +607,6 @@ func _bank_tick() -> void:
 			var h: int = hs[0].peer_id
 			if bank != 0 and h != bank:
 				it.set_meta("raided_from", bank)
-				if _nm(bank) != "someone":
-					game.announce("%s is raiding %s's blanket!" % [_nm(h), _nm(bank)])
 			elif bank != 0:
 				it.remove_meta("raided_from")
 			it.set_meta("bank", 0)
@@ -555,8 +614,8 @@ func _bank_tick() -> void:
 			if bank != on:
 				var from: int = it.get_meta("raided_from", 0)
 				if from != 0 and from != on:
-					stolen[on] = stolen.get(on, 0) + worth(it)
-					game.announce("%s stole the %s from %s! ($%d)" % [_nm(on), it.pname, _nm(from), worth(it)])
+					bump(stolen, on, worth(it))
+					game.announce("%s STOLE $%d" % [_nm(on).to_upper(), worth(it)])
 				it.set_meta("bank", on)
 				it.remove_meta("raided_from")
 			tot[on] = tot.get(on, 0) + worth(it)
@@ -581,7 +640,6 @@ func _bounds_tick() -> void:
 	for it in items.duplicate():
 		var p: Vector3 = it.global_position
 		if absf(p.x) > HALF + 0.4 or absf(p.z) > HALF + 0.4 or p.y < -3.0:
-			game.announce("The %s went over the fence. Gone forever." % it.pname)
 			items.erase(it)
 			game.despawn(it.eid)
 	for p in players():
@@ -601,12 +659,76 @@ func on_prop_damaged(prop, dollars: float, who: int) -> void:
 		broken[who] = broken.get(who, 0.0) + dollars
 
 
+## The buzzer with 2+ level: OVERTIME. A fresh Golden Flamingo on the pedestal and a restock; the moment one of
+## the tied pulls ahead on their blanket, they take it. (The machine's 20 s cap: overtime_pick.)
+func overtime_begin(_tied: Array) -> bool:
+	_ot_rounds += 1
+	var has_f := false
+	for it in items:
+		if is_instance_valid(it) and str(it.data.get("kind", "")) == "flamingo":
+			has_f = true
+	if not has_f:
+		var f := spawn_item("flamingo", PEDESTAL + Vector3(0, PED_H, 0), randf() * TAU)
+		game.fx("poof", f.global_position, 1.2)
+	_restock(99)
+	game.announce("NEXT SALE WINS", true)
+	return true
+
+
+func _overtime_check() -> void:
+	var best := -1
+	var lead := 0
+	var level := false
+	for pid in _ot_tied:
+		if not game.players_by_peer.has(pid):
+			continue
+		var v := int(stash.get(pid, 0))
+		if v > best:
+			best = v
+			lead = pid
+			level = false
+		elif v == best:
+			level = true
+	if lead != 0 and not level:
+		end_round([lead])
+
+
+## The 20 s cap with the tied still level: the most banked over the whole match, then the default (nearest
+## the pedestal).
+func overtime_pick(tied: Array) -> Array:
+	var best := -1
+	var out: Array = []
+	for pid in tied:
+		if not game.players_by_peer.has(pid):
+			continue
+		var v := int(match_banked.get(pid, 0)) + int(stash.get(pid, 0))
+		if v > best:
+			best = v
+			out = [pid]
+		elif v == best:
+			out.append(pid)
+	return out if out.size() == 1 else super.overtime_pick(out if not out.is_empty() else tied)
+
+
+func overtime_center() -> Vector3:
+	return PEDESTAL
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
+	super.end_round(winners)
+
+
 func timeout_winners() -> Array:
 	for pid in stash:
 		best_haul[pid] = maxi(int(best_haul.get(pid, 0)), int(stash[pid]))
 		_banked_total += int(stash[pid])
 		match_banked[pid] = int(match_banked.get(pid, 0)) + int(stash[pid])
 	var w := super.timeout_winners()
+	if w.is_empty():
+		w = blankets.keys().filter(func(pid): return game.players_by_peer.has(pid) and in_round(pid))   # all on $0: everyone's level
 	_round_winners.append(w.size())
 	return w
 
@@ -624,15 +746,15 @@ func _events_tick(dt: float) -> void:
 		_ev_done["flamingo"] = true
 		var f := spawn_item("flamingo", PEDESTAL + Vector3(0, PED_H, 0), randf() * TAU)
 		game.fx("poof", f.global_position, 1.2)
-		game.announce("THE GOLDEN FLAMINGO IS ON THE PEDESTAL! ($%d)" % f.value, true)
+		game.announce("GOLDEN FLAMINGO  $%d" % f.value, true)
 	if _clock >= _ev.rain - RAIN_WARN and not _ev_done.has("warn"):
 		_ev_done["warn"] = true
 		_rain_warn = RAIN_WARN
-		game.announce("Dark clouds... RAIN IN 3 SECONDS! Get your stuff off the tables!", true)
+		game.announce("RAIN IN %d!" % int(RAIN_WARN), true)
 	if _clock >= _ev.rain and not _ev_done.has("rain"):
 		_ev_done["rain"] = true
 		rain_t = RAIN_LEN
-		game.announce("RAIN SHOWER! Anything left out goes soggy!", true)
+		game.announce("RAIN!", true)
 	if _rain_warn > 0.0:
 		_rain_warn -= dt
 	if rain_t > 0.0:
@@ -664,7 +786,7 @@ func _half_price() -> void:
 			_reprice(it, int(ceil(it.value * 0.5)), "half off")
 			n += 1
 	_halved += n
-	game.announce("HALF PRICE! Every %s is half off! (%d of them)" % [str(KINDS[half_kind][0]).to_upper(), n], true)
+	game.announce("HALF PRICE: %s" % str(KINDS[half_kind][0]).to_upper(), true)
 
 
 func _soak() -> void:
@@ -675,7 +797,8 @@ func _soak() -> void:
 			n += 1
 	_soaked += n
 	_rains += 1
-	game.announce("The rain stops. %d things got soggy." % n if n > 0 else "The rain stops. Everything was saved!", n > 0)
+	if n > 0:
+		game.announce("SOGGY x%d" % n)
 
 
 # ------------------------------------------------------------------ Bargain Barb (an NPC shopper)
@@ -688,7 +811,7 @@ func _spawn_barb() -> void:
 		"damp": 0.5, "status": ["Bargain Barb", "Bargain Barb: SHOPPING"], "status_near": 30.0, "label_h": 1.0})
 	_barb_state = "shop"
 	_barb_rest = 1.0
-	game.announce("Bargain Barb is here. She buys whatever's left on the tables!", true)
+	game.announce("BARGAIN BARB!", true)
 
 
 func _barb_tick(dt: float) -> void:
@@ -739,7 +862,7 @@ func _barb_tick(dt: float) -> void:
 		_barb_buy += dt
 		if _barb_buy >= BARB_BUY_T:
 			var it = _barb_tgt
-			game.announce("Bargain Barb bought the %s for $%d. Too slow!" % [it.pname, worth(it)])
+			game.announce("SOLD  $%d" % worth(it))
 			game.fx("jingle", it.global_position, 0.6)
 			items.erase(it)
 			game.despawn(it.eid)
@@ -749,9 +872,12 @@ func _barb_tick(dt: float) -> void:
 			_barb_rest = BARB_REST
 
 
-## Still for sale: on a table or the pedestal, nobody holding it, not on a blanket.
+## Still for sale: on a table or the pedestal, nobody holding it, not on a blanket. Barb never buys the Golden
+## Flamingo (review 3.16 S5).
 func _on_table(it) -> bool:
 	if not is_instance_valid(it) or not _holders(it).is_empty() or int(it.get_meta("bank", 0)) != 0:
+		return false
+	if str(it.data.get("kind", "")) == "flamingo":
 		return false
 	var p: Vector3 = it.global_position
 	return p.y > 0.6 and absf(p.x) < 4.2 and absf(p.z) < 2.6
@@ -759,31 +885,21 @@ func _on_table(it) -> bool:
 
 # ------------------------------------------------------------------ HUD, prompts, results
 
+## One line: the top three hauls. The rain, HALF PRICE and Barb are calls in the middle of the screen; the rest
+## is on the tables and the blankets.
 func round_lines() -> Array:
 	if phase != "play" and phase != "post":
 		return []
-	var lines: Array = []
-	if rain_t > 0.0:
-		lines.append("RAIN  %d s" % ceili(rain_t))
-	elif _rain_warn > 0.0:
-		lines.append("RAIN IN %d..." % ceili(_rain_warn))
-	if half_kind != "":
-		lines.append("HALF PRICE: %s" % str(KINDS[half_kind][0]).to_upper())
 	var ids := stash.keys()
 	ids.sort_custom(func(a, b): return stash[a] > stash[b])
-	for i in mini(ids.size(), 6):
-		lines.append("%d. %s  $%d" % [i + 1, _nm(ids[i]), stash[ids[i]]])
-	if ids.size() > 6:
-		lines.append("... and %d more" % (ids.size() - 6))
-	return lines
+	var parts: Array = []
+	for i in mini(ids.size(), 3):
+		parts.append("%s $%d" % [_nm(ids[i]), stash[ids[i]]])
+	return ["  ·  ".join(PackedStringArray(parts))] if not parts.is_empty() else []
 
 
-func prompt_for(player) -> String:
-	if int(player.net_flags) & 8:
-		return ""
-	if int(player.net_flags) & 1:
-		return "drop on YOUR blanket"
-	return ""   # the grab chip shows on a price tag
+func prompt_for(_player) -> String:
+	return ""   # the grab chip shows on a price tag; the card says where it goes
 
 
 ## Tied on rounds won (e.g. three different round winners): the most value banked over the match wins.
@@ -955,9 +1071,42 @@ func _lab_tick(dt: float) -> void:
 			_lab_bank()
 		"ys_steal":
 			_lab_steal()
+		"ys_check":
+			_lab_check()
 	if _ys_t > 60.0:
 		lab_m["FAIL"] = "timeout in phase %d" % _lab_phase
 		lab_report()
+
+
+## ys_check: a full ring of 15 blankets, then a late joiner's spot still clears every blanket (S4); Barb won't
+## buy the Golden Flamingo (S5); a leaver's blanket goes and what was on it is up for grabs (recompute_target).
+func _lab_check() -> void:
+	if _lab_phase != 0 or _ys_t < 0.5:
+		return
+	_lab_phase = 1
+	var r := {"blankets": blankets.size()}
+	var spot := free_blanket_spot()
+	var d := 1e9
+	for o in blankets.values():
+		d = minf(d, spot.distance_to(o))
+	r["late_spot_gap"] = snappedf(d, 0.01)
+	var f := spawn_item("flamingo", PEDESTAL + Vector3(0, PED_H, 0))
+	var tv := spawn_item("tv", TABLES[0] + Vector3(0, TABLE_SIZE.y, 0))
+	r["barb_wants_flamingo"] = _on_table(f)
+	r["barb_wants_tv"] = _on_table(tv)
+	var leaver: int = my_bots[0]
+	var on := spawn_item("radio", blankets[leaver])
+	on.set_meta("bank", leaver)
+	var body = game.players_by_peer.get(leaver)
+	game.despawn(body.eid)
+	on_player_left(leaver)
+	r["leaver_blanket"] = blankets.has(leaver)
+	r["leaver_stash"] = stash.has(leaver)
+	r["left_item_free"] = int(on.get_meta("bank", 0)) == 0
+	lab_m = r
+	if d < BL_GAP - 0.01 or r.barb_wants_flamingo or not r.barb_wants_tv or r.leaver_blanket or r.leaver_stash or not r.left_item_free:
+		lab_m["FAIL"] = "late blanket overlap / Barb buys the flamingo / a leaver's blanket stayed"
+	lab_report()
 
 
 func _next(ph: int) -> void:
@@ -1131,13 +1280,14 @@ func _lab_steal() -> void:
 
 func is_over() -> bool:
 	var over := super.is_over()
-	if over and Net.lab == "ys_match" and not lab_m.has("_done"):
+	if over and Net.lab in ["ys_match", "ys_big"] and not lab_m.has("_done"):
 		lab_m = {"_done": true, "rounds": round_n, "winners": match_winners().size(), "round_winners": _round_winners,
 			"banked_total": _banked_total, "stolen": _sum(stolen), "snatches": _sum(snatches), "barb_bought": barb_bought,
 			"halved": _halved, "rains": _rains, "soaked": _soaked,
 			"players": players().size(), "round_wins": round_wins.values(), "match_banked": match_banked.values()}
-		if match_winners().is_empty():
-			lab_m["FAIL"] = "no match winner"
+		lab_m["overtimes"] = _ot_rounds
+		if match_winners().size() != 1:
+			lab_m["FAIL"] = "the match should end with one winner"
 		elif _banked_total < 100:
 			lab_m["FAIL"] = "bots hardly banked anything"
 		elif _halved == 0 or _rains < round_n:
