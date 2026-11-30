@@ -321,32 +321,60 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   with time; last one with lives wins. **Team versions** add shared lives, sends that go to the opposing team's lanes,
   helping a teammate's lane (defending it, pooled upgrades/king-style team buys), sender/builder roles and saving up for a
   combined big send.
-- **Goal (12-20 min):** RED vs BLUE, 1-6 yards per side (3 by default, more if more people; `--team-size=N` or
+- **Goal (about 20 min):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
   `TeamLineTowerWars.next_team_size`). Pests that reach your patio knock over the team's plastic **FLAMINGOS** (shared lives,
-  20 + 15 per yard). Out of flamingos = lose. At 20:00 more flamingos wins (then income, then pests stopped).
+  20 + 15 per yard). Out of flamingos = lose. At 20:00 more flamingos wins (then income, then pests stopped). (The games
+  review suggested 12 minutes; the owner keeps the long games' length until playtests decide.)
 - **Map:** yards side by side on each team's half (RED -x, BLUE +x), the street between them. Each yard: a 7 x 16 lawn grid
-  (1.5 m squares), the back gate on the alley (pests come in) and a patio (pests go out; 5 SEND pads; you spawn here).
-  The sidewalk joins every patio and the street. The street has each team's **HOA BOARD** (4 pads) and flamingo lawn.
-  Unused yards are fenced off with a SOLD sign; a 7th+ human opens a new pair of yards.
-- **Build (no menus):** face a lawn square of any yard on your team and press Use: builds your current kit (Q / LT cycles
-  it). A ghost shows the square: green ok, red would close the path, yellow = a tower (tap Use upgrades, any teammate may
-  pay; hold Use 0.9 s sells your own for 70%). Towers: **GARDEN HOSE** $10 (blocker, single target, hits drones),
-  **SPRINKLER** $30 (soaks everything near: damage + slow, hits drones), **BBQ GRILL** $45 (big damage + splash, ground
-  only), **TRAMPOLINE** $35 (bounces a walker 2-4 squares back up the yard; the HOA President is too heavy and just gets
-  hurt). Three levels each. Building is refused if it would close the path or trap a pest.
+  (1.5 m squares), the back gate on the alley (pests come in) and a patio (pests go out; you spawn here).
+  The sidewalk joins every patio and the street. The street has each team's flamingo lawn. No pads anywhere.
+  Unused yards are fenced off with a SOLD sign; a person who finds every bot yard taken opens a new pair of yards.
+- **Controls (RTS style, both Tower Wars modes, 2026-11-29 playtest):** the owner's verdict on the old {use} text menu was
+  "unacceptable, unintuitive": they asked for Warcraft 3-style hotkey + mouse placing with a ghost and hover tooltips.
+  So the mouse is **free** in these modes (`cursor_mode = true`: hud.gd doesn't capture it, the camera rig stops
+  orbiting, the crosshair hides); the rest of the game keeps the captured orbit camera. Why a free cursor rather than
+  "hold a key to free it": in Tower Wars you point at the lawn all match, and a held key would be held all match.
+  - **Camera:** a high RTS view that follows your kid, resting a few metres up your yard (`HOME_PAN`) so the whole maze
+    and your kid both fit. Wheel zooms (out to 40 m), middle-drag turns and tilts, the screen edges pan, a minimap click
+    looks there, F1 comes back. {move} still walks your kid (WASD).
+  - **Build:** a build button (or its hotkey) picks the tower: a see-through **ghost** of it follows the cursor over the
+    lawn with its range ring, **green** if it can go there, **red** with the reason next to the cursor (would close the
+    path, a pest is there, taken, not your yard, can't pay). LMB builds, Shift+LMB keeps placing, RMB / Esc cancels.
+    **You build anywhere in your own yard (Team: any yard of your team) without walking there:** WC3 builders walk, but
+    here you'd be steering the kid with WASD while aiming with the mouse for every tower of a 60-tower maze; the cursor
+    already says where. The kid stays for slapping pests (Team) and being there.
+  - **Select:** click your own tower: the card's top row becomes UPGRADE / SELL (press twice) / BACK and the middle
+    panel shows its stats and range; click empty ground, RMB or Esc deselects.
+  - **Command card:** 6 x 2 (bottom right). Top row: build (keys 1-6) or the selected tower's commands; bottom row:
+    the sends (keys 7, 8, 9, 0, -, =), always there. There are no pads.
+  - **Tooltips:** hover a tower, a pest, a card button or the minimap: a compact popup (name, what it does, stats /
+    cost). Those and short key chips ("LMB place · Shift keep placing · RMB cancel") are the only text.
+  - **Controller:** the right stick moves an on-screen cursor, {grab} clicks, {slap} cancels; D-pad left/right walks
+    the card and {use} presses it; D-pad up/down zooms.
+  - **Server authority:** the client only asks: `_s_req(action, arg)` = build kind at a cell / upgrade / sell a cell /
+    send a pest / chip in. The server checks yard, cell, gold, path (and who built it, for sells) and rate-limits
+    (about 12 a second, bursts of 20); refusals come back as the red note by the cursor. Grab and use are masked off
+    people's bodies (`button_mask`) so clicks don't make the kid grab the air.
+- **Towers:** **GARDEN HOSE** $10 (blocker, single target, hits drones), **SPRINKLER** $30 (soaks everything near:
+  damage + slow, hits drones), **BBQ GRILL** $45 (big damage + splash, ground only), **TRAMPOLINE** $35 (bounces a walker
+  2-4 squares back up the yard; the HOA President is too heavy and just gets hurt). Three levels each; anyone on the team
+  may pay to upgrade, only the builder's yard can sell (70% back). Towers belong to the builder's **yard**, so a bot or
+  person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
-  from 7:00, takes 5 flamingos). A pad sends into the enemy yard *straight across from that patio*, so you can walk to a
-  teammate's patio to pile on one enemy yard. Leaks pay the sender a little. Kills pay a bounty to the tower's builder
+  from 7:00, takes 5 flamingos). A send goes into the enemy yard *straight across from the team yard your kid stands in*
+  (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. Leaks pay the sender a little. Kills pay a bounty to the tower's builder
   (or the slapper: Slap does 12 to pests in your team's yards).
 - **Money:** income every 12 s (start $80, +10 base). **Neighborhood waves** every 45 s from 1:00 hit every yard of both
   teams (gnomes, raccoons, mowers, drones, later a president; each costs 1 flamingo) so even quiet yards get tested.
-  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends.
-- **HOA BOARD (team chip-in, $40 a press):** WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS
+  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends. A yard that opens
+  mid-match (a 7th+ person) starts with $80 + $40 per minute played (review S4).
+- **HOA BOARD (team chip-in, $40 a press; the last button of the card's bottom row opens it, BACK returns):** prices
+  are for 3-yard teams and scale with team size (x size / 3, review S2): WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS
   (+6, three times), BLOCK PARTY (from 3:00, $180: 5 gnomes + 2 raccoons (+ a mower late) into EVERY enemy yard; chipping in
   raises your income), HELP A NEIGHBOR (gives $25 to your poorest teammate).
-- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = both teams' flamingos | the clock | gold, income, pests at your gate, status (BLOCK PARTY countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players: all drawn from what the client already has), the selected thing (you, the tower in front of you with level pips, or the pest / buy you are on) and a 4x3 COMMAND CARD with little 3D-rendered icons, costs and a tooltip. Keys 1-9 press the card slots; on a controller the D-pad moves a cursor and {use} does it. Top left: the last sends.
-- **Bots:** every empty yard is a bot (a real body, peer id < 0). They build a serpentine maze (walls every 3 rows, the gap
+- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = both teams' flamingos | the clock | gold, income, pests at your gate, status (BLOCK PARTY countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players; click to look), the selected thing (you, the tower you selected or the one you're placing) and the 6 x 2 command card with little 3D-rendered icons. Top left: the last sends.
+- **Bots:** every empty yard is a bot (a real body, peer id < 0; they walk to the square before building, server side). They build a serpentine maze (walls every 3 rows, the gap
   switching sides, grills in the walls, sprinklers by the gaps, two trampolines), then upgrade; send about a third of what
   they spend (less while leaking, a lot when rich), and chip in at the HOA board. A joining player takes over a bot's yard.
 - **Network:** towers are frozen props with `net_sync` off (in the spawn log for late joiners, never in snapshots). Pests are
@@ -356,54 +384,58 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 - **Awards:** Pest control, Landscaper, Mail-order menace (sent), Tycoon (income), Good neighbor (chipped in / gifts);
   shame: Left the gate open.
 - **Labs:** `./lab.sh tltw_path` (a full wall is refused, a maze stays open, tough gnomes walk 45+ squares and get in),
-  `tltw_build` (walk up, Use builds, Q changes kit), `tltw_towers` (a bot maze stops a stack of sends; grills can't hit
-  drones, hoses can), `tltw_send` (pad sends raise income and land across; a BLOCK PARTY fills every enemy yard),
-  `tltw_3v3` (bots, 2x clock: a team wins in 12-20 game minutes). Screenshot: `--tltw-demo`.
-
-### 13. Line Tower Wars (maze + send, free-for-all), first playable
-Inspired by the "line tower wars" custom maps (each player defends their own lane and sends creeps into the next one).
-Code: `scripts/modes/line_tower_wars.gd` (mode id `ltw`). Team version: section 12 (`tltw`). This one is free-for-all, one yard each, sends go round the ring.
-- **Goal (12-20 min):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
+  `tltw_build` (requests: own and teammate yards ok, enemy refused, a teammate upgrades but can't sell, towers survive a
+  takeover), `tltw_keys` (the RTS controls through the HUD: hotkey, ghost, click to build / select, upgrade, sell, Shift,
+  RMB, a send, the HOA page; a controller send), `tltw_ghost` (green / red for the right reasons, the server refuses the
+  same, floods dropped), `tltw_tips` (tooltips over a tower, a pest, the minimap, a card button), `tltw_towers` (a bot
+  maze stops a stack of sends; grills can't hit drones, hoses can), `tltw_send` (card sends land across, from a
+  teammate's yard too; a BLOCK PARTY fills every enemy yard; HOA prices scale), `tltw_3v3` (bots, 2x clock: a team wins),
+  `tltw_6v6` (8 v 8 perf). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa` to point the cursor.
+- **Goal (12-20 min, 1-16 players):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
   the ice cream truck 5). If every human yard is overrun the match ends (the bots "split the block"); at 20:00 the
   most lives wins (then income).
-- **Map:** one fenced backyard per player side by side (4 by default, more if more humans join, up to 12; `--lanes=N`).
+- **Map:** one fenced backyard per player side by side (4 by default, more if more humans join, up to 16; `--lanes=N`).
   Each yard: a GATE at the far end (pests come in), an 11 x 18 checkered lawn grid (1.3 m tiles), a patio and the house
-  (back door = the exit), a DRIVEWAY with the SEND BOARD (6 pads). Fences keep everyone in their own yard.
-- **Building (no ghost placing, no carrying):** stand on a tile, Use opens a small menu (the stick / W/S moves the
-  cursor, Use or Jump picks, Slap closes; you stand still while it's open). It remembers your last gadget, so mazing is
-  Use, Use. On a gadget the same menu upgrades (3 levels) or sells (75% back). The tile under you is outlined green
-  (buildable), red (would block / gate tiles) or yellow (gadget), with a range ring. White dots show the pests' path.
+  (back door = the exit), a driveway. Fences keep everyone in their own yard. Humans are seated as far apart round the
+  ring as possible (two humans in 4 yards: yards 0 and 2, review S4).
+- **Controls:** the RTS controls of section 12 (free cursor, ghost placing, select, 6 x 2 card, tooltips, controller
+  cursor, server-checked requests). Top row: the 5 gadgets (keys 1-5); bottom row: the 6 sends (keys 7-=).
 - **Mazing rule:** gadgets block their tile. A build that would cut the gate off from the door, trap a pest, or land on
   a pest is refused (with the reason). Pests path with 8-direction Dijkstra, no corner cutting. Flying drones ignore it.
-- **Gadgets:** SPRINKLER $10 (cheap maze filler, water), BALL LAUNCHER $35 (long range, the only anti-air, impact),
+- **Gadgets:** SPRINKLER $15 (cheap maze filler, water; was $10, review S3), BALL LAUNCHER $35 (long range, the only anti-air, impact),
   BBQ GRILL $45 (splash fire), KIDDIE POOL $30 (slows 35-60% + a little water), TRAMPOLINE $40 (bounces a pest 2-4
-  tiles back up the path; not the truck). Damage vs armour (`MULT`): water shorts metal, impact cracks ceramic,
+  tiles back up the path; not the truck; a bounced pest can't be bounced again for 3 s, review S5). Damage vs armour (`MULT`): water shorts metal, impact cracks ceramic,
   fire roasts fur.
 - **Pests (sends):** GARDEN GNOME $6 (+1 income, ceramic), RACCOON $12 (+2, fast, fur, 0:45), ROBO MOWER $25 (+3,
   tank, metal, 2:30), DELIVERY DRONE $30 (+3, flies, 4:00), FLAMINGO FLOCK $45 (+4, five at once, 5:30), ICE CREAM
   TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
-  Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives.
+  Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives. Sends work
+  from anywhere (no pads).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
-  every yard every 20 s, so matches end.
-- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = your lives and the yard you send to | the clock | gold, income, pests at your gate, status (RUSH HOUR countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players: all drawn from what the client already has), the selected thing (you, the tower you stand on with level pips, or the pest / buy you are on) and a 4x3 COMMAND CARD with little 3D-rendered icons, costs and a tooltip. Keys 1-9 press the card slots; on a controller the D-pad moves a cursor and {use} does it. The {use} build menu stays.
-  Pests have health bars; gadgets shoot visible water / balls / flames.
-- **Bots** fill every empty yard (player bodies that walk to the tile or pad before acting; a joining human takes over a
+  every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
+  ramp more gently (2 + n/2 mowers, n/3 trucks, drones from the 4th); if the last yards fall on the same tick, whoever
+  held out longest wins (review S1, S2).
+- **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = your lives and the yard you send to | the clock | gold, income, pests at your gate, status (RUSH HOUR countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (click to look), the selected thing and the 6 x 2 command card. Pests have health bars; gadgets shoot visible water / balls / flames.
+- **Bots** fill every empty yard (player bodies that walk to the tile or the driveway before acting, server side; a joining human takes over a
   bot yard, a leaver's yard goes back to a bot). They follow a serpentine maze plan (5 walls with alternating gaps,
   specials in the middle), keep about half their spending in gadgets (more when sent at / leaking), add launchers when
   drones show up, and send the rest (drones if the target has no air defence).
 - **Network:** pests are not entities. The server sends one packed byte array 10x/s (10 bytes per pest + 4 per shot);
   every peer draws them itself (and interpolates). Gadgets are a per-yard byte grid sent reliably on change; late joiners
-  get the setup + every grid. 12 yards at peak: ~12 entities (the players), ~22 kB/s per client.
+  get the setup + every grid. 16 yards at peak: ~16 entities (the players), ~8 kB/s per client (ltw_load).
 - **Awards:** win, Tycoon (income), Exterminator (pests), Worst neighbor (lives taken by your sends), Architect
   (longest maze); shame: Leaky (pests that got in).
 - **Labs:** `ltw_path` (a full wall is refused, the bot maze is 2.5x the straight path, a gnome walks it to the door),
   `ltw_kill` (a maze with upgrades stops 20 gnomes + 6 raccoons + 3 mowers, nothing gets in), `ltw_send` (gold, income,
-  payout, the next yard gets them, a locked pest is refused, a knocked-out yard is skipped), `ltw_menu` (the real
-  controls: Use opens, the stick moves the cursor, builds a launcher, upgrades it, Slap closes, a pad sends, you don't
-  drift while choosing), `ltw_bots` (4 bots incl. the host, 6x sim speed: must end with a winner between 8 and 21 min;
-  tuned runs end at 17-18 min), `ltw_load` (12 yards, 600 s in, rich bots: entity count + packet size).
-  `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way.
+  payout, the next yard gets them, a locked pest is refused, a knocked-out yard is skipped), `ltw_keys` (the RTS controls
+  through the HUD: hotkey, ghost, click to build, click to select, upgrade, sell twice, Shift keeps placing, RMB cancels, a
+  send from mid-lawn, a controller send), `ltw_ghost` (green / red for the right reasons; the server refuses the same;
+  floods dropped), `ltw_tips` (tooltips over a gadget, a pest, the minimap, a card button), `ltw_bots` (4 bots incl. the
+  host, 6x sim speed: must end with a winner between 8 and 21 min), `ltw_load` (16 yards, 600 s in, rich bots: entity
+  count + packet size).
+  `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way;
+  `--ltw-shot=ghost|tower|pest|select` points the cursor for a screenshot.
 
 ### Lobby: the toy yard (hang out between games)
 **The vote menu** (2026-11-29, games review): one **TOWER WARS** tile for both Tower Wars games, whose voters pick
@@ -455,16 +487,27 @@ above the free 1,000 back out (20:1, 100 a day): BUY / CASH OUT buttons on the c
 no floor mats): every table is played with chunky 3D buttons on the machine (wave A: the slots, the Big Spin,
 blackjack, the cashier; wave B: roulette, craps, the Snail Derby, pachinko, the Peg Drop, Earl's drink rail, the
 prize counter).
-Aim the crosshair at one (within 3 m): it glows and "SPIN BUTTON / [LMB] press" shows under the crosshair; {grab}
+**Enter to play** (2026-11-29, the owner: "Looking at a game the only prompt should be 'Play'... and only then
+should I be able to look closer at the buttons"): outside a game, aiming at a machine (its console, a slot cabinet,
+the Big Spin's wheel: a PLAY zone per place) shows one chip under the crosshair, "[LMB] Play   ROULETTE", and nothing
+else. {grab} enters: the server puts you at that place (a console / machine / station; a taken one gives you the
+nearest free place of that table in reach, else a clunk), the table's camera takes over, and only now do that
+place's buttons hover and press. The server knows who's in which machine (`btn.inside`) and refuses a press anywhere
+else ("outside"); bots and labs enter through `btn.use()`.
+Inside, aim at a button (within 3 m): it glows and "SPIN BUTTON / [LMB] press" shows under the crosshair; {grab}
 (left click) presses it, {use} does too (2026-11-29, the owner: "I'd rather use the left mouse button"). While you aim
 at a button the server masks your body's grab (`button_mask`), so a click never grabs or drops anything. Presses are
 server-checked: reach, line of sight, enabled, 8 a second. A bet keypad (1-9, C, 0, 000, MIN 1/4 1/2
 ALL) and an LED hold your pending bet per machine; results and errors show on the LED or over the machine, never as
-screen text, and no table shows a game card or a prompt line (holding a drink, {use} still sips). Your first press frames the machine (the camera at your eyes, your
-own body hidden, you still aim); a `[LMB] press  [Space] leave` chip shows while it does. **{jump} leaves**, walking
-away does too, and so does UNSTUCK or any teleport (the server tells your client: `casino.let_go`). A table you left
-keeps its camera to itself, its spin / race / dice views included, until you press one of its buttons again; those
+screen text, and no table shows a game card or a prompt line (holding a drink, {use} still sips). Entering frames the machine (the camera at your eyes, your
+own body and your floating title hidden, you still aim); a `[LMB] press  [Space] leave` chip shows while you're in. **{jump} leaves**, walking
+away does too, and so does UNSTUCK or any teleport (the server tells your client: `casino.let_go`), back to "Play". A table you left
+keeps its camera to itself, its spin / race / dice views included, until you enter it again; those
 views only take the camera of a player who is playing there, never a bystander with a bet down.
+**No floating text** (same day): no key-hint signs over the tables, no floating status boards (Big Spin, roulette,
+craps, blackjack), no rules plaques or how-to lines on the felt or consoles; the rules are on the {scores} card.
+Kept: LEDs, prices and pay lines on the machines, name signs and neon, blackjack's totals (flat on the felt), the
+craps POINT puck, the High Rollers board.
 **Results** (`casino/win_fx.gd`): `casino.settle()` batches every table's results, one per player per table, and
 sends them once a tick. A win flashes coloured lamps, bursts confetti and floats "+250" at the table (the table's
 `fx_pos()`: the roulette wheel, the Big Spin's face, the derby's finish line; else over the button you pressed), for
@@ -481,9 +524,9 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 | Where | What | Code |
 |---|---|---|
 | East wall | **EARL'S bar**: the drink rail on the counter front, a button per drink with its price (or shout), the BELL buys a round, three LEDs show your buzz and tab; mugs slide down the slick counter, {use} sips; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
-| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; your first press takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {grab} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; first press takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
+| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; PLAY takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {grab} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; PLAY takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
 | Middle | **Roulette**: 19 pockets; a felt betting table with four consoles on its rail (keypad bet 10-100, a 0-18 number pick, RED BLACK ODD EVEN 1-9 10-18, SPIN NOW, a clock LED); everyone's bets stand on the felt as chip stacks in their colour; nobody can touch anyone's bets. | `roulette.gd` |
-| South | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), two consoles on the rail: keypad bet 10-100, PASS / DON'T PASS, ROLL (the presser shoots until they seven out; Dale's tray throws the dice), a point / result LED. **Grandma's blackjack** (6 places, each with a console on the rail: keypad bet 10-250 and PLAY / HIT / STAND / DOUBLE lit only when legal; LED shows YOUR TURN / WIN +50; rules plaque on the felt; games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
+| North-east floor (craps, moved 2026-11-29: it blocked the way to the Rec Room) / South (blackjack) | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), two consoles on the rail: keypad bet 10-100, PASS / DON'T PASS, ROLL (the presser shoots until they seven out; Dale's tray throws the dice), a point / result LED. **Grandma's blackjack** (6 places, each with a console on the rail: keypad bet 10-250 and PLAY / HIT / STAND / DOUBLE lit only when legal; LED shows YOUR TURN / WIN +50; totals flat on the felt; games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
 | East / NE | **Snail Derby** on the bar top (a console by the finish: keypad bet 10-100, a button per snail with its odds on an LED; slap the bar to rig it), the **Peg Drop** (a stand: keypad bet 25-100, DROP AT 1-5 where it goes in, DROP drops a big bowling ball; it bounces down the 9 m board into 0x 1x 3x 10x 3x 1x 0x, ~94% back; the camera follows it down). | `derby.gd`, `pegdrop.gd` |
 | North | **Prize counter** (5 chip-only wearables in cosmetics.gd; a BUY / WEAR / OFF button under each on the counter, your chips on its LED), **karaoke stage** (whole-room voice range, echo, tomatoes), the High Rollers board, three ambient Regulars. | `cage.gd`, `stage.gd` |
 | **THE REC ROOM** (the annex behind the south wall, through a wide archway east of the stairs; "THE REC ROOM" in neon over it; same closed walls and ceiling, the casino's lighting and zone) | Five one-console machines, each with a keypad bet + LED, PLAY, CASH OUT where it has one, a status LED with BET / multiplier / result, results popping up over the machine; outcomes rolled on the server, chips through `try_bet` / `settle`. **HI-LO** (west: a big card; HIGHER / LOWER buttons beside it labelled with what you'd hold and your chance, ties push, 95% any strategy), **KENO** (west: 40 number buttons, pick up to 10 / QUICK PICK / CLEAR, 10 balls blown into the tray, pay table on the cabinet follows your picks, 93-96% per pick count), **TREEHOUSE CLIMB** (east: 8 rows of boards up a tree, EASY 4 boards 1 rotten / MEDIUM 3-1 / HARD 4-2, a BOARD button steps the kid up, rotten = into the leaves, 95%), **CROSS THE STREET** (east: a toy street under glass, STEP hops the kid one lane (10% to 35% bonk chance), the multiplier's painted on each lane, a cartoon BONK, 95%), **BALLOON POP** (south: one shared round, 4 stations; a 6 s betting window, the balloon inflates and the multiplier climbs, CASH OUT before it pops; the pop point is rolled when it starts, P(> x) = 0.95 / x, never sent early; everyone's cash-outs pop up over it; confetti). Walking away mid-round cashes out. | `wing.gd`, `wing_machine.gd`, `hilo.gd`, `keno.gd`, `climb.gd`, `cross.gd`, `balloon.gd` |
@@ -497,7 +540,8 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 - Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
   `casino_spectacle`, `casino_load`, `casino_buttons` (hover picking, refusals, keypad, then every table played by
   its buttons), `casino_pachinko`, `casino_pegdrop`, `casino_camera`, `casino_ui`, `casino_layout`, `casino_pay`,
-  `casino_hints` (table hints only near the nearest table; no grab chip while aiming at a button), `casino_leave` (grab masked while aiming at a button; LEAVE and UNSTUCK give the camera back for good; a bystander keeps their camera; a result reaches the client and the wallet; the Tab card and title).
+  `casino_hints` (no floating text over any table; no grab chip while aiming at a machine), `casino_leave` (grab masked while aiming at a button; LEAVE and UNSTUCK give the camera back for good; a bystander keeps their camera; a result reaches the client and the wallet; the Tab card and title),
+  `casino_enter` (outside only "[LMB] Play"; presses refused until you enter; {jump} / walking away / UNSTUCK take you out; a taken place gives you the next one). `casino_layout` also checks 2 m walkways from the stairs to the Rec Room, the bar, the cashier and the exit.
   The Rec Room: `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (RTP over 200k
   simulated rounds, a full round by buttons that pays exactly, a bust, walking off mid-round, the camera;
   `casino/wing_lab.gd`); `casino_pay` and `casino_layout` cover them too. `--wing=TID` sets up a mid-round screenshot.
@@ -630,3 +674,21 @@ Per game:
 - **Projectiles:** `splat` props (pies).
 - **Frozen anchors:** posts, stumps, fires.
 - **Tape:** flex, snapping, ripping.
+- **Slaps (`player.gd`):** a slap knocks you down for 0.8 s; once a slap knock-down ends you can't be knocked
+  by another slap for `KNOCK_IMMUNE` = 1.0 s (you're still shoved), and a slap while you're already down from
+  one doesn't extend it. No stun-locks.
+- **The round machine (`round_mode.gd`, every best-of-3 add-on game; API in docs/MINIGAMES.md):**
+  - *Countdown:* `countdown_freeze` (default on): frozen, no slaps, until GO (hide-and-seek games freeze only the seekers).
+  - *Ties:* a Free-for-all match tied on round wins after the last round plays one sudden-death round (60% of
+    the round clock) between only the tied players; the rest are benched and heckle. Teams: a 1-1 or 0-0
+    series plays one sudden-death round instead of a draw. Still tied: FFA shares, Teams draws.
+  - *Timeouts (FFA):* no shared rounds. 2+ survivors at the buzzer go to the game's own sudden-death phase
+    (`overtime_begin`) or, without one, to the survivor closest to the centre (`overtime_pick`).
+  - *1 vs All:* points, not rounds (crowd win 1 each; IT win 2 for the IT, 1 for each helper who tagged);
+    two ITs from 8 players; who has been IT is remembered for the whole session (by name, every 1-vs-All game).
+  - *Leavers:* purged from round points, round wins and winners lists; the game's `recompute_target()` resizes
+    targets. Winners are always connected players.
+  - *Mid-round joiners* are benched (eliminated, slaps don't knock players) until the next round and never
+    counted in targets, chairs or alive counts; a countdown joiner plays.
+  - Labs: `round_tie`, `round_share`, `round_teams`, `round_leave`, `round_points`, `round_freeze`,
+    `round_join`, `knock_immune` (scripts/modes/round_lab.gd); the smoke test fails a FFA match with 0 or 3+ winners.

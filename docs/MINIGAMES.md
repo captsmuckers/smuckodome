@@ -137,7 +137,13 @@ Your game `extends "res://scripts/modes/round_mode.gd"`. Override what you need:
 | `build_static()` | everyone | build the level (ground, walls, decorations) |
 | `setup_round(n)` | server | reset props and hazards for round n (players were just respawned) |
 | `round_tick(dt)` | server | the game; call `end_round([peer ids])` when the round is decided |
-| `timeout_winners()` | server | who wins when the clock runs out (default: most `round_points`) |
+| `timeout_winners()` | server | who wins when the clock runs out (default: most `round_points`). Called once per round |
+| `overtime_begin(tied)` | server | Free-for-all: the clock ran out with 2+ `timeout_winners()`. Return `true` to run your own sudden-death phase (raise the water, shrink the ring): the round goes on with `overtime == true` and no clock until one of `tied` is left in `alive_ids()`, you call `end_round`, or `OVERTIME_MAX` (20 s) passes. Default `false` |
+| `overtime_pick(tied) -> Array` | server | the generic tie-break when there's no phase (or it ran out): `[the one of tied closest to overtime_center()]` |
+| `overtime_center()` | server | the middle of your arena for `overtime_pick` (default `spawn_center`) |
+| `recompute_target()` | server | optional: someone left mid-round; resize anything sized for the old head count (targets, quotas, chairs) |
+| `bench_spot(p)` | server | where a benched player waits (a balcony, the lounge); default `null` = where they stand |
+| `freeze_in_countdown(pid) -> bool` | server | frozen during the round countdown? (default `countdown_freeze`, which is `true`; hide-and-seek games return `is_it(pid)` so hiders can hide) |
 | `round_spawn(pid, i)` | server | where each player starts a round |
 | `round_lines()` | server | extra HUD lines |
 | `extra_results()` | server | extra results lines and awards |
@@ -148,7 +154,32 @@ Your game `extends "res://scripts/modes/round_mode.gd"`. Override what you need:
 Helpers: `end_round(ids)`, `add_points(pid, n)`, `round_points`, `round_n`, `round_left`, `players()`,
 `everyone()` (peer ids), `pname_of(pid)`, `respawn(p, pos)`, `team_of(pid)` / `team_ids(t)` /
 `team_players(t)` (Teams), `it_ids()` / `is_it(pid)` / `crowd_ids()` (1 vs All; the IT rotates every round,
-2 ITs with 7+ players), `game.announce(text, big)`, `award(lines, dict, "Title: %s (%d)")`.
+2 ITs with 8+ players), `credit_helper(pid)` (1 vs All: a crowd member working for the IT made a tag),
+`in_round(pid)`, `benched_ids()`, `sudden_death` / `overtime` (true during those), `game.announce(text, big)`,
+`award(lines, dict, "Title: %s (%d)")`.
+
+**Who's playing.** `everyone()`, `alive_ids()` and `crowd_ids()` list only the players in this round. Count
+with them, not with `players()`: someone who joins **during play** is *benched* until the next round
+(`p.eliminated` and `p.benched` are set, they go to `bench_spot(p)`, and their slaps don't knock or shove
+players, so they can heckle but not decide the round). A joiner during the countdown plays. `end_round`
+ignores benched and disconnected ids, and a player who leaves is purged from `round_points`, the round
+wins and every winners list (`on_player_left(pid)` in the machine), then `recompute_target()` runs.
+
+**Countdown.** `countdown_freeze` (default `true`): during the 3 s countdown every player is frozen
+(`p.frozen`: no moving, jumping, grabbing, slapping) until GO. Set it to `false` or override
+`freeze_in_countdown(pid)` if your countdown is part of the game.
+
+**Ties.** A Free-for-all match tied on round wins after the last round plays **one sudden-death round**
+between only the tied players (`sudden_death == true`, `round_n == ROUNDS + 1`, 60% of `round_time`);
+everyone else is benched. Teams: a level series (1-1, 0-0) plays one sudden-death round with everyone.
+Still tied: Free-for-all shares the win, Teams draws. `tie_round = false` turns it off. `setup_round(n)` runs
+with `n == 4` for it, so don't index arrays by `n` without a clamp.
+
+**Timeouts.** In Free-for-all a round never goes to "everyone still alive": 2+ `timeout_winners()` go to
+your `overtime_begin` phase or to `overtime_pick` (closest to the centre). Elimination games should give
+themselves a phase that guarantees an end (escalate the hazard) and return `true` from `overtime_begin`.
+
+**Smoke test.** A Free-for-all match must end with 1 or 2 winners; 0 or 3+ fails `check_game.sh`.
 
 Payout and team hooks (`scripts/modes/mode.gd`; the numbers are in DESIGN.md "Payouts"):
 - Awards pay Smuckbucks: win 30, fame 20, shame 10. `note(pid, "Time pay", "pay:%d" % n)` pays exactly n
@@ -162,10 +193,13 @@ Payout and team hooks (`scripts/modes/mode.gd`; the numbers are in DESIGN.md "Pa
   camera toward that team's goal or base at the start, e.g. `return Vector3(side(team) * GOAL_X, 0, 0) - from`.
 
 Formats:
-- **Free-for-all**: winners are players. First to 2 round wins takes the match.
+- **Free-for-all**: winners are players. First to 2 round wins takes the match (ties: sudden death, above).
 - **Teams**: RED vs BLUE, with hats on. `end_round(team_ids(t))`. First team to 2 round wins.
-- **1 vs All**: all 3 rounds are always played, so everyone gets a turn at being IT. If the clock
-  runs out, the crowd wins by default; the IT has to *do* something to win (`end_round(it_ids())`).
+- **1 vs All**: all 3 rounds are always played, and the match is scored in **points**: a crowd win gives
+  each winner 1, an IT win gives each IT `IT_WIN_POINTS` (2) and each helper who made a tag
+  (`credit_helper(pid)`) 1. Who has been IT is remembered for the whole session (`it_turns`, by name, across
+  all 1-vs-All games), so the fewest-turns player is picked first. If the clock runs out, the crowd wins by
+  default; the IT has to *do* something to win (`end_round(it_ids())`).
 
 ## Textures and images (important)
 Content updates ship your folder's raw `.png` files, but not Godot's imported versions. `load("res://games/<id>/x.png")`

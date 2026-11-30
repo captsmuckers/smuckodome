@@ -391,6 +391,11 @@ func hiding() -> bool:
 	return phase == "countdown" or (phase == "play" and not _released)
 
 
+## round_mode countdown_freeze: the countdown is hiding time, so only the seekers wait frozen.
+func freeze_in_countdown(pid: int) -> bool:
+	return is_it(pid)
+
+
 func _fx_all(method: String, args: Array) -> void:
 	if not Net.dedicated:
 		callv(method, args)

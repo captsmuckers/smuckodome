@@ -484,6 +484,11 @@ func _setup_its() -> void:
 	_calc_target()
 
 
+## round_mode: someone left mid-round; the target was sized for the old head count.
+func recompute_target() -> void:
+	_calc_target()
+
+
 func _calc_target() -> void:
 	var crowd := everyone().size() - _present_its().size()
 	target = 1 if crowd <= 1 else maxi(2, ceili(crowd * 0.4))

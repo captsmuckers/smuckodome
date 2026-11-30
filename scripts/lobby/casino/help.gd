@@ -8,7 +8,7 @@ const CASINO := {
 	"title": "SMUCKO'S",
 	"goal": "The basement casino. Win chips at the tables; spend them at the PRIZE COUNTER.",
 	"how": [
-		"Walk up to a game, aim at a button and press {grab}. The camera moves in; {jump} (or walking away) leaves.",
+		"Aim at a game and press {grab} to PLAY: the camera moves in and its buttons wake up. {jump} (or walking away) leaves.",
 		"Earl hands out free chips once a day. The CASHIER trades Smuckbucks for chips (10 a buck) and back (20 chips a buck, above the free 1,000).",
 		"Wins light up the table and your wallet (top right). EARL'S bar is on the east wall; THE REC ROOM is through the archway.",
 		"Hold {scores} at a game for its rules. Stuck? {menu} > UNSTUCK.",
@@ -17,7 +17,7 @@ const CASINO := {
 }
 
 ## The casino line added under a table's own steps.
-const FOOT := "{grab} presses a button, {jump} leaves the game. Your chips and wins: top right."
+const FOOT := "In a game {grab} presses the button you aim at; {jump} leaves. Your chips and wins: top right."
 
 const TABLES := {
 	"roulette": {"name": "ROULETTE",
@@ -29,7 +29,7 @@ const TABLES := {
 	"slots": {"name": "SLOTS",
 		"goal": "Line up three of a kind on the middle row. Three golden toilets win the progressive jackpot.",
 		"how": ["Type a bet on the keypad (10 to 100), then press SPIN or pull the lever.",
-			"Your first press takes the machine; walking away frees it.",
+			"PLAY takes the machine; walking away frees it.",
 			"A hot dog pays 2x; the bigger the win, the louder the machine."],
 		"tip": "Bet 100 to win the whole jackpot pot."},
 	"spin": {"name": "THE BIG SPIN",
@@ -46,7 +46,7 @@ const TABLES := {
 		"tip": "A die that ends up leaning is NO ROLL."},
 	"derby": {"name": "THE SNAIL DERBY",
 		"goal": "Bet on one of 6 wind-up snails racing down the bar. Odds 2:1 to 8:1 on the tote board.",
-		"how": ["Type a bet (10 to 100), then press a snail's button (up to 500 a race).",
+		"how": ["Type a bet (10 to 100), then press a snail's button (up to 500 a race). Each snail's odds are on the LED by its button.",
 			"The race LED counts down to post time; the camera watches the race.",
 			"A win pays the snail's odds."],
 		"tip": "Rigging is legal: {slap} the bar next to a snail mid-race and it stops for a rest."},
@@ -64,13 +64,13 @@ const TABLES := {
 		"tip": "Where you drop it doesn't change the odds. It just feels like it does."},
 	"blackjack": {"name": "BLACKJACK",
 		"goal": "Beat Grandma's hand without going over 21. Blackjack pays 3:2; she stands on all 17s.",
-		"how": ["Your first press at a console takes that place (6 places round the table).",
+		"how": ["PLAY at a console takes that place (6 places round the table; a taken one gives you the next free one).",
 			"Type a bet (10 to 250), press PLAY. The deal comes 20 s after the first bet, or once everyone has bet.",
 			"HIT, STAND and DOUBLE light up when you can use them."],
 		"tip": "No splits: a pair just plays as a hand."},
 	"poker": {"name": "POKER",
-		"goal": "No-limit Texas Hold'em against the other players. Blinds 10 / 20; the house takes nothing.",
-		"how": ["Your first press at a console takes that place. Type a buy-in (200 to 2,000), press BUY IN.",
+		"goal": "No-limit Texas Hold'em against the other players. Blinds 10 / 20; no rake: the house takes nothing.",
+		"how": ["PLAY at a console takes that place. Type a buy-in (200 to 2,000), press BUY IN.",
 			"On your turn FOLD / CHECK / CALL / RAISE / ALL IN light up; MIN / HALF / POT / MAX set the raise.",
 			"CASH OUT puts your stack back with your chips."],
 		"tip": "Hands start by themselves once two players have chips down."},

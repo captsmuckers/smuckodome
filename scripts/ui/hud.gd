@@ -761,7 +761,7 @@ func announce(text: String, big := false) -> void:
 func show_results(text: String) -> void:
 	if text != "" and not _results.visible:
 		Audio.ui("results")
-		Audio.music("results")   # a short sting (audio/music_results), instead of the round music
+		Audio.music("results")   # a short sting (the results set, audio/music.txt), instead of the round music
 	_results.visible = text != ""
 	_results_l.text = text
 
@@ -815,6 +815,8 @@ func _process(dt: float) -> void:
 	var want := Input.MOUSE_MODE_CAPTURED if get_window().has_focus() and not blocking() and not _results.visible else Input.MOUSE_MODE_VISIBLE
 	if _picker.visible or _vote.visible:
 		want = Input.MOUSE_MODE_VISIBLE
+	if gm != null and gm.mode != null and gm.mode.get("cursor_mode") == true:
+		want = Input.MOUSE_MODE_VISIBLE   # an RTS-style mode (Tower Wars): the mouse points, its own UI moves the camera
 	if OS.get_cmdline_user_args().has("--bot") or DisplayServer.get_name() == "headless" or _no_capture:
 		want = Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want:

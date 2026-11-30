@@ -43,7 +43,7 @@ func _init(l) -> void:
 
 func press(pid: int, bid: String) -> String:
 	casino.btn._rate.erase(pid)
-	return casino.btn.press(pid, "poker", bid)
+	return casino.btn.use(pid, "poker", bid)
 
 
 func presses(pid: int, bids: Array) -> Array:

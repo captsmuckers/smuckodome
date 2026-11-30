@@ -297,6 +297,8 @@ func _on_player_left(pid: int) -> void:
 		p.knock(0.0)
 		despawn(p.eid)
 	inputs.erase(pid)
+	if mode != null and _state != "results":
+		mode.on_player_left(pid)
 
 
 # ------------------------------------------------------------------ loop

@@ -4,15 +4,23 @@ extends CanvasLayer
 ##   top:          lives / flamingo bars | the clock medallion | gold, income, pests, status
 ##   top left:     [Tab] Help and [B] Board keys, then the last few sends (small)
 ##   top right:    NEXT INCOME countdown, then the scoreboard (every player in their colour; B folds it)
-##   bottom:       minimap | the selected thing (portrait, stats, level pips, a bar) | 4x3 command card
-##                 with a tooltip above it; the prompt pill floats over the middle panel
+##   bottom:       minimap | the selected thing (portrait, stats, level pips, a bar) | 6x2 command card
+##                 (top row: build, bottom row: send); tooltips pop up over whatever the cursor points at
 ##
 ## Client only, built in code, scaled from a 1280x720 layout to the window. The mode keeps every rule:
 ## it calls show_view(v) ~10x a second with what to show, gives us a minimap source (map_src) and gets
 ## the player's picks back through the signals; it sends them to the server itself (its own RPC).
-## Keys: 1-9, 0, -, = press the card slots in reading order (the mouse is busy with the camera).
-## Controller: D-pad left/right moves a cursor over the card, {use} then does it (the mode's server
-## side knows the cursor). Nothing here reads or writes the network.
+##
+## RTS controls (the mode sets cursor_mode = true: hud.gd frees the mouse, the camera rig stops orbiting):
+##   mouse        points. Hover a tower, pest, card button or the minimap: a tooltip (hover_src / map_hover_src)
+##   card / 1-=   a build button picks a tower: its ghost follows the cursor (ghost_src draws it, green/red);
+##                LMB places it (Shift+LMB keeps placing), RMB / Esc cancels. Other buttons do their thing.
+##   LMB          on the world: select what's there (pick), on the minimap: look there
+##   RMB / Esc    cancel placing / deselect (unpick)
+##   camera       wheel zoom, middle-drag turns and tilts, the screen edges pan, F1 back to your kid
+##   controller   right stick moves a cursor, {grab} (RT) clicks, {slap} (RB) cancels; D-pad < > walks
+##                the card and {use} presses it; D-pad up/down zooms
+## Nothing here reads or writes the network.
 ##
 ## View dictionary (every key optional):
 ##   lives:   [{"text", "v" 0..1, "c" Color}]  one or two bars left of the clock
@@ -23,14 +31,19 @@ extends CanvasLayer
 ##   feed:    [[text, Color]]
 ##   port:    {"icon" id | "glyph", "c", "title", "sub", "stats": [[k, v]], "pips": [n, lv], "bar": [v, text, Color]}
 ##   card:    {"title", "items": [12 x null | {"a", "icon" | "glyph", "c", "name", "cost", "state" (0 ok,
-##            1 can't afford, 2 locked, 3 not here), "note", "sel", "tip": [lines], "why", "confirm"}]}
+##            1 can't afford, 2 locked, 3 not now), "note", "sel", "tip": [lines], "why", "confirm"}]}
 ##   prompt:  text (already filled with key names)
+## Tooltip dictionary (hover_src, map_hover_src): {"title", "cost", "lines": [..], "why", "c"}.
 
-signal command(action: int)      # a hotkey picked a card slot: do it now
-signal cursor(action: int)       # the controller cursor moved (-1 = none): {use} does it
+signal command(action: int)      # a card slot that isn't a build: do it now
+signal cursor(action: int)       # the controller's card cursor moved (-1 = none): the portrait can show it
+signal place(action: int, at: Vector3)   # LMB with a tower ghost up: build it there (the mode checks the cell)
+signal pick(at: Vector3)         # LMB on the world (not placing): select what's there, or nothing
+signal unpick()                  # RMB / Esc with nothing to cancel: deselect
 
 const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
+const Audio = preload("res://scripts/audio.gd")
 
 const REF := Vector2(1280, 720)
 const INK := Color("2b2340")
@@ -41,22 +54,33 @@ const GOLD := Color("ffd23f")
 const GREEN := Color("7ee081")
 const RED := Color("ff6b6b")
 const MUTED := Color("a99fc0")
-const CELL := 48.0
+const CELL := 54.0
+const CARD_COLS := 6
 const CON_H := 170.0             # bottom console height
-const MID_W := 560.0             # the middle (selected thing) panel
+const MID_W := 500.0             # the middle (selected thing) panel
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
 const KP := [KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9, KEY_KP_0]
 const KEY_NAMES := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
-## Card actions (the modes' _cmd understands these): build kit k, upgrade / sell the tower here,
-## send pest k, HOA buy k (Team LTW).
+## Card actions (the modes understand these): build kit k (starts placing), upgrade / sell the selected
+## tower, deselect, send pest k, HOA buy k (Team LTW), open / close a sub-card (PAGE + n).
 const A_BUILD := 16
 const A_UPGRADE := 32
 const A_SELL := 33
 const A_SEND := 48
 const A_HOA := 64
+const A_DESELECT := 34
+const A_PAGE := 80
+const EDGE_PX := 10.0            # edge pan: the cursor this close to the window edge
 
 var game = null                  # set by the mode
 var map_src: Callable            # -> {"bounds": Rect2, "rects": [[Rect2, fill, border]], "dots": [[Vector2, Color, r]], "me": Vector2}
+var ghost_src: Callable          # (action, ground point) -> {"ok": bool, "why": String}; draws the ghost. action -1 hides it
+var hover_src: Callable          # (ground point, ray origin, ray dir) -> tooltip dict ({} = nothing there)
+var map_hover_src: Callable      # (world xz) -> tooltip dict for the minimap
+var cursor_on := false           # the mode is a cursor mode (set by the mode)
+var placing := -1                # the build action whose ghost follows the cursor (-1 = none)
+var home_pan := Vector3.ZERO     # where the camera rests relative to your kid (F1 goes back here)
+var selected := false            # the mode has something selected (RMB / Esc deselects before anything else)
 var icons := {}                  # id -> Texture2D (rendered once at startup)
 
 var _root: Control
@@ -112,6 +136,18 @@ var _prompt: Label
 var _prompt_row: HBoxContainer
 var _flash: Label
 var _flash_t := 0.0
+var _s := 1.0                    # root scale (window px per layout px)
+var _pan := Vector3.ZERO
+var _pan_set := false
+var _mouse := Vector2(-1, -1)    # last mouse position (viewport px), -1 until it moves
+var _vc := Vector2.ZERO          # controller cursor (viewport px)
+var _vcur: Control               # ...drawn here
+var _drag := false               # middle-drag turning the camera
+var _ghost := {}                 # last ghost_src answer
+var _hover_tip := {}             # tooltip for what's under the cursor (world / minimap)
+var _hover_cell := -1            # card slot under the cursor
+var _ui_rects: Array = []        # Controls that swallow clicks (the console panels, top bar, board)
+var _card_panel: Control
 
 
 # ------------------------------------------------------------------ small builders
@@ -186,7 +222,14 @@ func _ready() -> void:
 	_build_top()
 	_build_right()
 	_build_console()
+	_ui_rects.append_array([_lives_box, _res_box.get_parent(), _board, _next_panel])
+	_vcur = VCursor.new()
+	_root.add_child(_vcur)
+	_root.move_child(_tip, -1)
+	_root.move_child(_flash, -1)
+	_root.move_child(_vcur, -1)
 	_fit()
+	_vc = get_viewport().get_visible_rect().size * 0.5
 
 
 func _build_top() -> void:
@@ -298,7 +341,7 @@ func _build_right() -> void:
 		cl.custom_minimum_size.x = 50
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_board_head.append(cl)
-	for k in 16:
+	for k in 18:   # (Team LTW: 2 team rows + 8 yards a side)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -328,16 +371,20 @@ func _build_console() -> void:
 	_map = MiniMap.new()
 	_map.hud = self
 	mp.add_child(_map)
-	# Command card (right): a header tab, the 4x3 grid, a footer with the controller hint.
-	var cw := CELL * 4 + 5 * 3 + 20
+	_ui_rects.append(mp)
+	# Command card (right): a header tab, the 6x2 grid (top row build, bottom row send).
+	var cw := CELL * CARD_COLS + 5 * (CARD_COLS - 1) + 20
+	var ch := CELL * 2 + 5 + 16
 	var cp := _panel(_root, sb(PANEL, EDGE, 3, 14, 10, 8, 4))
-	_at(cp, 1, 1, 1, 1, -cw - 10, -h - 10, -10, -10)
+	_at(cp, 1, 1, 1, 1, -cw - 10, -ch - 10, -10, -10)
+	_ui_rects.append(cp)
+	_card_panel = cp
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 4)
 	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cp.add_child(cv)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = CARD_COLS
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -345,7 +392,8 @@ func _build_console() -> void:
 	for i in 12:
 		_cells.append(_make_cell(grid, i))
 	var tab := _panel(_root, sb(Color("3d2f5e"), EDGE, 2, 8, 10, 1))
-	_at(tab, 1, 1, 1, 1, -cw - 2, -h - 30, -12, -h - 8)
+	_at(tab, 1, 1, 1, 1, -cw - 2, -ch - 30, -12, -ch - 8)
+	_ui_rects.append(tab)
 	var th := HBoxContainer.new()
 	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tab.add_child(th)
@@ -356,6 +404,7 @@ func _build_console() -> void:
 	# Selected thing (middle): portrait, name, pips, stats, a bar.
 	var sp := _panel(_root, sb(PANEL, EDGE, 3, 14, 12, 10, 4))
 	_at(sp, 0.5, 1, 0.5, 1, -MID_W * 0.5, -h - 10, MID_W * 0.5, -10)
+	_ui_rects.append(sp)
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 14)
 	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -423,10 +472,9 @@ func _build_console() -> void:
 	_port_bar_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_port_bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_port_bar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Tooltip (above the card).
+	# Tooltip: above the card for card buttons, next to the cursor for things in the world / the minimap.
 	_tip = _panel(_root, sb(Color(0.1, 0.08, 0.17, 0.95), GOLD.darkened(0.3), 2, 12, 12, 8, 4))
-	_at(_tip, 1, 1, 1, 1, -330, -h - 40, -10, -h - 40)
-	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_at(_tip, 0, 0, 0, 0, 0, 0, 0, 0)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 2)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -435,16 +483,15 @@ func _build_console() -> void:
 	_tip_cost = _lbl(tv, 14, Color(1, 0.9, 0.55), true, 3)
 	_tip_body = _lbl(tv, 14, CREAM, false, 3)
 	_tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_body.custom_minimum_size.x = 290
+	_tip_body.custom_minimum_size.x = 260
 	_tip_why = _lbl(tv, 14, RED, true, 3)
 	_tip.visible = false
 	# The prompt pill (what {use} does right here).
 	var pr := CenterContainer.new()
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_at(pr, 0.5, 1, 0.5, 1, -MID_W * 0.5, -h - 52, MID_W * 0.5, -h - 16)
-	_flash = _lbl(_root, 18, RED, true, 6)
-	_at(_flash, 0.5, 1, 0.5, 1, -400, -h - 84, 400, -h - 56)
-	_flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flash = _lbl(_root, 16, RED, true, 6)   # a short "can't" next to the cursor
+	_at(_flash, 0, 0, 0, 0, 0, 0, 0, 0)
 	_root.add_child(pr)
 	var pp := _panel(pr, sb(Color(0.1, 0.08, 0.17, 0.9), GOLD, 2, 14, 14, 4, 3))
 	_prompt = _lbl(pp, 17, Color(1, 0.96, 0.78), true, 0)
@@ -498,6 +545,7 @@ func _make_cell(parent: Node, i: int) -> Dictionary:
 func _fit() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var s := minf(vs.x / REF.x, vs.y / REF.y)
+	_s = s
 	_root.scale = Vector2(s, s)
 	_root.position = Vector2.ZERO
 	_root.size = vs / s
@@ -512,6 +560,9 @@ func _process(dt: float) -> void:
 	if vis != _on:
 		_set_on(vis, h)
 	if not vis:
+		if placing >= 0:
+			cancel_place()
+		_vcur.visible = false
 		return
 	if _prompt.text != h._prompt.text:
 		_prompt.text = h._prompt.text
@@ -523,11 +574,235 @@ func _process(dt: float) -> void:
 	_flash.modulate.a = clampf(_flash_t, 0.0, 1.0)
 	if _armed_t <= 0.0:
 		_armed = -1
+	if cursor_on:
+		_cursor_tick(dt, h)
 	_tip_tick()
 	_map_t -= dt
 	if _map_t <= 0.0:
 		_map_t = 0.1
 		_map.queue_redraw()
+
+
+# ------------------------------------------------------------------ the RTS cursor
+
+## Where the cursor is (viewport px): the mouse, or the controller's cursor.
+func cursor_pos() -> Vector2:
+	if Controls.using_pad:
+		return _vc
+	if _mouse.x < 0.0:
+		return get_viewport().get_mouse_position()
+	return _mouse
+
+
+## The ground point (y = 0) under a screen point, and the ray: [point, origin, dir]. Empty if the ray misses.
+func ground_ray(sp: Vector2) -> Array:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return []
+	var o := cam.project_ray_origin(sp)
+	var d := cam.project_ray_normal(sp)
+	if d.y > -0.02:
+		return []
+	var t := -o.y / d.y
+	return [o + d * t, o, d]
+
+
+## Is a screen point over one of our panels (so a click there isn't a click on the lawn)?
+func over_ui(sp: Vector2) -> bool:
+	for c in _ui_rects:
+		if c is Control and (c as Control).is_visible_in_tree() and _rect_of(c).has_point(sp):
+			return true
+	return false
+
+
+func _rect_of(c: Control) -> Rect2:
+	var xf := c.get_global_transform()
+	return Rect2(xf.origin, c.size * xf.get_scale())
+
+
+func _cell_at(sp: Vector2) -> int:
+	for i in _cells.size():
+		var p: Control = _cells[i].p
+		if p.is_visible_in_tree() and _rect_of(p).has_point(sp):
+			return i
+	return -1
+
+
+## The world point (x, z) under a screen point on the minimap, or null.
+func _map_point(sp: Vector2):
+	if not _rect_of(_map).has_point(sp) or not map_src.is_valid():
+		return null
+	var d: Dictionary = map_src.call()
+	if d.is_empty():
+		return null
+	var b: Rect2 = d.bounds
+	var sz: Vector2 = _map.size
+	var s := minf(sz.x / b.size.x, sz.y / b.size.y)
+	var off := (sz - b.size * s) * 0.5 - b.position * s
+	var local: Vector2 = (sp - _rect_of(_map).position) / _s
+	return (local - off) / s
+
+
+func _rig():
+	return game.rig if game != null and game.get("rig") != null else null
+
+
+func _me():
+	if game == null or not multiplayer.has_multiplayer_peer():
+		return null
+	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	return me if me != null and is_instance_valid(me) else null
+
+
+## Per frame in a cursor mode: the controller cursor, the camera (edge pan, F1), the ghost and the hover.
+func _cursor_tick(dt: float, h) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var focus: bool = get_window().has_focus() and not h.blocking()
+	var pad := Controls.using_pad
+	if pad and focus:
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if look.length() > 0.15:
+			_vc += look * 900.0 * dt * clampf(look.length(), 0.3, 1.0)
+		_vc = _vc.clamp(Vector2(4, 4), vs - Vector2(4, 4))
+		if Input.is_action_just_pressed("grab"):
+			_click(_vc, false)
+		if Input.is_action_just_pressed("slap"):
+			_cancel()
+	_vcur.visible = pad
+	_vcur.position = _vc / _s
+	var rig = _rig()
+	if rig != null:
+		if not _pan_set:
+			_pan_set = true
+			_pan = home_pan
+		# Edge pan (mouse only, and only once the mouse has really been in the window).
+		var sp := cursor_pos()
+		var e := Vector2.ZERO
+		var w := get_window()
+		var inside := Rect2i(w.position, w.size).has_point(DisplayServer.mouse_get_position())   # (not when it has left the window)
+		if focus and inside and not pad and _mouse.x >= 0.0 and Rect2(Vector2.ZERO, vs).has_point(sp) and not _drag:
+			if sp.x < EDGE_PX:
+				e.x = -1
+			elif sp.x > vs.x - EDGE_PX:
+				e.x = 1
+			if sp.y < EDGE_PX:
+				e.y = -1
+			elif sp.y > vs.y - EDGE_PX:
+				e.y = 1
+		if e != Vector2.ZERO:
+			var yb := Basis(Vector3.UP, float(rig.yaw))
+			_pan += (yb * Vector3(e.x, 0, e.y)) * dt * (14.0 + float(rig.dist) * 0.8)
+		_pan = _pan.limit_length(70.0)
+		rig.focus_offset = Vector3(_pan.x, 0, _pan.z)
+	# The ghost (placing) or the hover tooltip.
+	var sp2 := cursor_pos()
+	_hover_cell = -1
+	_hover_tip = {}
+	var gr := [] if over_ui(sp2) else ground_ray(sp2)
+	if placing >= 0:
+		if ghost_src.is_valid():
+			_ghost = ghost_src.call(placing, gr[0] if not gr.is_empty() else Vector3.INF)
+	if over_ui(sp2):
+		_hover_cell = _cell_at(sp2)
+		var mp = _map_point(sp2)
+		if mp != null and map_hover_src.is_valid():
+			_hover_tip = map_hover_src.call(mp)
+	elif placing < 0 and not gr.is_empty() and hover_src.is_valid():
+		_hover_tip = hover_src.call(gr[0], gr[1], gr[2])
+
+
+func cancel_place() -> void:
+	if placing < 0:
+		return
+	placing = -1
+	_ghost = {}
+	if ghost_src.is_valid():
+		ghost_src.call(-1, Vector3.INF)
+	_show_card(_v.get("card", {}))
+
+
+## RMB / Esc / {slap} on the controller: cancel placing, else deselect. True if it did something.
+func _cancel() -> bool:
+	if placing >= 0:
+		cancel_place()
+		return true
+	if selected:
+		unpick.emit()
+		return true
+	return false
+
+
+## A click (LMB, or the controller's {grab}) at a screen point.
+func _click(sp: Vector2, shift: bool) -> void:
+	if over_ui(sp):
+		var i := _cell_at(sp)
+		if i >= 0:
+			press(i)
+			return
+		var mp = _map_point(sp)
+		if mp != null:
+			look_at_world(Vector3(mp.x, 0, mp.y))
+		return
+	var gr := ground_ray(sp)
+	if gr.is_empty():
+		return
+	if placing >= 0:
+		var g: Dictionary = ghost_src.call(placing, gr[0]) if ghost_src.is_valid() else {}
+		if not bool(g.get("ok", false)):
+			flash(str(g.get("why", "Can't build there")))
+			Audio.ui("clunk", 0.6)
+			return
+		var a := placing
+		if not shift:
+			cancel_place()
+		place.emit(a, gr[0])
+		return
+	pick.emit(gr[0])
+
+
+## Point the camera at a world spot (the minimap, labs).
+func look_at_world(at: Vector3) -> void:
+	var me = _me()
+	if me == null:
+		return
+	_pan = Vector3(at.x - me.global_position.x, 0, at.z - me.global_position.z).limit_length(70.0)
+
+
+## F1: back to your kid's resting view.
+func recenter() -> void:
+	_pan = home_pan
+
+
+func _input(e: InputEvent) -> void:
+	if not cursor_on or not _on or game == null or game.hud == null or game.hud.blocking():
+		return
+	if e is InputEventMouseMotion:
+		_mouse = e.position
+		if _drag:
+			var rig = _rig()
+			if rig != null:
+				rig.yaw -= e.relative.x * 0.006
+				rig.pitch = clampf(rig.pitch - e.relative.y * 0.25, -80.0, -25.0)
+	elif e is InputEventMouseButton:
+		_mouse = e.position
+		if e.button_index == MOUSE_BUTTON_MIDDLE:
+			_drag = e.pressed
+			get_viewport().set_input_as_handled()
+		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_click(e.position, e.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			_cancel()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
+		if k == KEY_ESCAPE and _cancel():
+			get_viewport().set_input_as_handled()
+		elif k == KEY_F1:
+			recenter()
+			get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed and e.is_action_pressed("use") and _pad_cur >= 0:
+		press(_pad_cur)
+		get_viewport().set_input_as_handled()
 
 
 ## Our panels replace the generic HUD's corner text, prompt line and player list while we're up.
@@ -558,9 +833,9 @@ func _exit_tree() -> void:
 	_restore()
 
 
-## A short red line over the prompt ("Can't: ...", "A pest got in!").
+## A short red note next to the cursor ("Need $12 more").
 func flash(text: String) -> void:
-	if _flash != null:
+	if _flash != null and text != "":
 		_flash.text = text
 		_flash_t = 2.5
 
@@ -706,7 +981,7 @@ func _show_card(c: Dictionary) -> void:
 	_card_head.text = title
 	var pad := Controls.using_pad
 	var use_key: String = game.hud.key_of("use") if game != null and game.hud != null else "E"
-	_card_foot.text = ("D-pad < >  then  %s" % use_key) if pad else "keys 1-9"
+	_card_foot.text = ("D-pad  %s" % use_key) if pad else ""
 	var items: Array = c.get("items", [])
 	for i in _cells.size():
 		var w: Dictionary = _cells[i]
@@ -723,7 +998,7 @@ func _show_card(c: Dictionary) -> void:
 			w.note.text = ""
 			continue
 		var stt := int(it.get("state", 0))
-		var sel := bool(it.get("sel", false)) or i == _armed
+		var sel := bool(it.get("sel", false)) or i == _armed or (placing >= 0 and int(it.a) == placing)
 		var col: Color = it.get("c", CREAM)
 		var bg := Color("3d2f5e") if stt == 0 else Color(0.16, 0.13, 0.24)
 		var border := GOLD if sel else (col.darkened(0.15) if stt == 0 else Color(0.32, 0.28, 0.42))
@@ -741,25 +1016,67 @@ func _show_card(c: Dictionary) -> void:
 
 
 func _tip_tick() -> void:
-	var i := _focus if _focus_t > 0.0 else -1
-	if _pad_cur >= 0 and Controls.using_pad:
-		i = _pad_cur
 	var items: Array = _v.get("card", {}).get("items", [])
+	var i := -1
+	if _armed >= 0:
+		i = _armed
+	elif _hover_cell >= 0 and not Controls.using_pad:
+		i = _hover_cell
+	elif _pad_cur >= 0 and Controls.using_pad:
+		i = _pad_cur
+	elif _focus_t > 0.0 and placing < 0:
+		i = _focus
 	var it = items[i] if i >= 0 and i < items.size() else null
-	_tip.visible = it != null
-	if it == null:
+	var sp := cursor_pos() / _s
+	var d := {}
+	var near := false
+	if it != null:
+		d = {"title": str(it.get("name", "")), "key": "" if Controls.using_pad else KEY_NAMES[i], "cost": str(it.get("cost_long", it.get("cost", ""))),
+			"lines": it.get("tip", []), "why": str(it.get("why", ""))}
+		if i == _armed:
+			d.why = "Press %s again to sell" % KEY_NAMES[i]
+			d.gold = true
+	elif placing >= 0:
+		for x in items:
+			if x != null and int(x.a) == placing:
+				d = {"title": str(x.get("name", "")), "cost": str(x.get("cost", "")), "lines": [], "why": str(_ghost.get("why", ""))}
+		near = true
+	elif not _hover_tip.is_empty():
+		d = _hover_tip
+		near = true
+	if _flash_t > 0.0:
+		_flash.position = sp + Vector2(18, -30)
+	_tip.visible = not d.is_empty()
+	if d.is_empty():
 		return
-	_tip_title.text = str(it.get("name", "")) + ("" if Controls.using_pad else "   [%s]" % KEY_NAMES[i])
-	_tip_cost.text = str(it.get("cost_long", it.get("cost", "")))
+	_tip_title.text = str(d.get("title", "")) + (("   [%s]" % d.key) if str(d.get("key", "")) != "" else "")
+	_tip_title.add_theme_color_override("font_color", (d.get("c", GOLD) as Color).lightened(0.25) if d.has("c") else GOLD)
+	_tip_cost.text = str(d.get("cost", ""))
 	_tip_cost.visible = _tip_cost.text != ""
-	var lines: Array = it.get("tip", [])
+	var lines: Array = d.get("lines", [])
 	_tip_body.text = "\n".join(PackedStringArray(lines))
-	var why := str(it.get("why", ""))
-	if i == _armed:
-		why = "Press %s again to sell" % KEY_NAMES[i]
+	_tip_body.visible = not lines.is_empty()
+	var why := str(d.get("why", ""))
+	var hint := why == "" and str(d.get("hint", "")) != ""
+	if hint:
+		why = str(d.hint)
 	_tip_why.text = why
 	_tip_why.visible = why != ""
-	_tip_why.add_theme_color_override("font_color", GOLD if i == _armed else RED)
+	_tip_why.add_theme_color_override("font_color", MUTED if hint else (GOLD if d.get("gold", false) else RED))
+	_tip.reset_size()
+	var tsz: Vector2 = _tip.get_combined_minimum_size()
+	var root_sz: Vector2 = _root.size
+	var pos: Vector2
+	if near:
+		pos = sp + Vector2(22, 18)
+		if pos.x + tsz.x > root_sz.x - 6:
+			pos.x = sp.x - tsz.x - 14
+		if pos.y + tsz.y > root_sz.y - 6:
+			pos.y = sp.y - tsz.y - 10
+	else:   # card buttons: just above the card, right-aligned (WC3 style)
+		var cr := _rect_of(_card_panel)
+		pos = Vector2(root_sz.x - 10 - tsz.x, cr.position.y / _s - 34 - tsz.y)
+	_tip.position = pos.clamp(Vector2(4, 4), root_sz - tsz - Vector2(4, 4))
 
 
 # ------------------------------------------------------------------ input
@@ -795,14 +1112,32 @@ func press(i: int) -> void:
 		return
 	var stt := int(it.get("state", 0))
 	if stt == 2 or stt == 3:
-		return   # locked / not here: the tooltip says why
+		flash(str(it.get("why", "")))
+		return   # locked / not now: the tooltip says why
+	var a := int(it.a)
+	if cursor_on and a >= A_BUILD and a < A_BUILD + 16:
+		if stt == 1:
+			flash(str(it.get("why", "")))
+			Audio.ui("clunk", 0.6)
+			return
+		if placing == a:
+			cancel_place()
+			return
+		placing = a
+		_ghost = {}
+		if Controls.using_pad:
+			_vc = get_viewport().get_visible_rect().size * Vector2(0.5, 0.42)
+		Audio.ui("click", 0.6)
+		_show_card(_v.get("card", {}))
+		return
 	if bool(it.get("confirm", false)) and _armed != i:
 		_armed = i
 		_armed_t = 2.0
 		_show_card(_v.get("card", {}))
 		return
 	_armed = -1
-	command.emit(int(it.a))
+	Audio.ui("click", 0.6)
+	command.emit(a)
 
 
 ## Controller: move the cursor to the next / previous filled slot.
@@ -948,6 +1283,12 @@ class Glyph extends Control:
 				draw_polyline(pts + PackedVector2Array([pts[0]]), ink, 2.0, true)
 			"up":
 				_arrow(c, r * 0.95, true, Color("7ee081"))
+			"back":   # a curved "go back" arrow
+				draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.55, -PI * 0.5, PI * 0.5, 16, ink, r * 0.34)
+				draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.55, -PI * 0.5, PI * 0.5, 16, Color("a99fc0"), r * 0.2)
+				var tip := PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.45), c + Vector2(r * 0.1, -r * 0.95), c + Vector2(r * 0.1, r * 0.05)])
+				draw_colored_polygon(tip, Color("a99fc0"))
+				draw_polyline(tip + PackedVector2Array([tip[0]]), ink, 2.0, true)
 			"water":
 				var pts := PackedVector2Array([c + Vector2(0, -r * 0.95)])
 				for k in 13:
@@ -1038,3 +1379,15 @@ class MiniMap extends Control:
 			draw_circle(m, 5.0, Color("2b2340"))
 			draw_circle(m, 3.6, Color.WHITE)
 			draw_arc(m, 7.5, 0, TAU, 20, Color(1, 1, 1, 0.9), 1.5)
+
+
+## The controller's cursor: a little arrow (the mouse has the system one).
+class VCursor extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func _draw() -> void:
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(0, 22), Vector2(6, 17), Vector2(10, 26), Vector2(14, 24), Vector2(10, 15), Vector2(17, 15)])
+		draw_colored_polygon(pts, Color.WHITE)
+		draw_polyline(pts + PackedVector2Array([pts[0]]), Color("2b2340"), 2.0, true)

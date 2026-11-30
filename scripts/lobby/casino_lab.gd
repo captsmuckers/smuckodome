@@ -6,8 +6,9 @@ extends "res://scripts/lobby/part.gd"
 ##   casino_slots   the slot machines: RTP / hit rate over 400k spins, then 12 real spins (see _casino_slots)
 ##   casino_buttons the machine buttons: hover picking, server refusals (range / sight / disabled / rate), the
 ##                  keypad, and a Big Spin and a blackjack hand played only with buttons
-##   casino_hints   table hints only near (3-4 m) the nearest table; no "[LMB] grab" chip while aiming at a button
+##   casino_hints   no floating text / how-to labels at the tables; no "[LMB] grab" chip while aiming at a machine
 ##   casino_leave   LMB presses (grab masked), LEAVE / UNSTUCK let go of the camera, results, the Tab card
+##   casino_enter   enter to play: outside only "[LMB] Play", presses refused until you enter, leaving, full places
 ## (more scenarios are added per milestone: drunk, casino_odds, casino_dice, casino_load...)
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
@@ -107,7 +108,7 @@ func _casino_show() -> void:
 			for k in lst.size():
 				if at(1.0 + k * 0.2):
 					var tb := lst[k].split(":")
-					m["press_" + str(k)] = casino.btn.press(1, tb[0], tb[1])
+					m["press_" + str(k)] = casino.btn.use(1, tb[0], tb[1])
 		elif a.begins_with("--poker-demo="):   # a staged hand at the poker table (casino/poker_lab.gd demo())
 			if _pkr == null:
 				_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
@@ -697,7 +698,7 @@ var _sl := {}
 ## labs press faster than people; casino_buttons checks the limit itself).
 func bp(tid: String, bid: String) -> String:
 	casino.btn._rate.clear()
-	return casino.btn.press(1, tid, bid)
+	return casino.btn.use(1, tid, bid)
 
 
 func _casino_slots() -> void:
@@ -979,8 +980,8 @@ func _casino_dice() -> void:
 			# Both dice still in the pit after a good throw, one leaning against the wall at 40 degrees
 			ds[0].freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			ds[0].freeze = true
-			put(ds[0], Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40)), L.at(Vector3(8.5, 0.25, L.PIT.z))))
-			put(ds[1], Transform3D(Basis(), L.at(Vector3(8.0, 0.2, L.PIT.z + 0.6))))
+			put(ds[0], Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40)), L.at(Vector3(L.PIT.x + 2.5, 0.25, L.PIT.z))))
+			put(ds[1], Transform3D(Basis(), L.at(Vector3(L.PIT.x + 2.0, 0.2, L.PIT.z + 0.6))))
 			var before: int = C.st.cocked
 			C.roll = {"by": 1, "t": 2.0, "speed": 8.0, "rot": [20.0, 20.0], "wall": true, "still": 1.0, "shooter": true}
 			C._track(ds, 1.0 / 60.0)
@@ -1492,6 +1493,7 @@ func _casino_layout() -> void:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var q := PhysicsPointQueryParameters3D.new()
 	q.collide_with_areas = false
+	q.collision_mask = 1   # (solid things: not the buttons' or the PLAY zones' picking layers)
 	for ix in 300:
 		for iz in 404:   # (z -12..28.4: the main room and the Rec Room behind it)
 			var pos := L.at(Vector3(-15.0 + ix * 0.1 + 0.05, 1.0, -12.0 + iz * 0.1 + 0.05))
@@ -1521,7 +1523,38 @@ func _casino_layout() -> void:
 		clear = clear and int(blocked.get(k, 0)) < int(area.get(k, 0)) * 0.2   # (a stool or a rail may poke into a zone's edge)
 	m["all_there"] = all_there
 	m["clear"] = clear
-	_report(overlaps.is_empty() and all_there and clear and float(m.spin_to_pachinko) > 12.0 and float(m.spin_to_pegdrop) > 12.0)
+	# Walkways (2026-11-29, the owner: "Craps needs to move, it's blocking access to the other room"): a 2 m wide
+	# lane, nothing solid in it from the knees to over your head, from the foot of the stairs to the Rec Room
+	# archway, along the bar, to the cashier window and up to the foot of the stairs (the exit).
+	var routes := {
+		"rec_room": [Vector3(0, 0, 4.2), Vector3(3.4, 0, 4.2), Vector3((L.ARCH_X0 + L.ARCH_X1) * 0.5, 0, L.HALF.y - 1.0)],
+		"bar": [Vector3(0, 0, 4.2), Vector3(L.PATRON_X - 0.4, 0, 4.2)],
+		"cashier": [Vector3(0, 0, 4.2), Vector3(-4.6, 0, 3.0), Vector3(L.CASHIER.x, 0, L.CASHIER.z + 1.9)],
+		"exit": [Vector3(0, 0, 4.2), Vector3(0, 0, L.RAMP_Z0 - 0.1)]}
+	var lanes := {}
+	var lanes_ok := true
+	for rk in routes:
+		var pts: Array = routes[rk]
+		var bad: Array = []
+		for s in pts.size() - 1:
+			var a: Vector3 = pts[s]
+			var b: Vector3 = pts[s + 1]
+			var along := (b - a).normalized()
+			var across := Vector3(-along.z, 0, along.x)
+			var n := int(a.distance_to(b) / 0.2) + 1
+			for i in n + 1:
+				var c := a.lerp(b, float(i) / n)
+				for j in 9:
+					for hy in [0.35, 0.9, 1.6]:
+						q.position = L.at(c + across * (-1.0 + j * 0.25) + Vector3(0, hy, 0))
+						var hit: Array = space.intersect_point(q, 4).filter(func(h): return h.collider is CollisionObject3D and not (h.collider as Object).has_meta("is_player"))
+						if not hit.is_empty() and bad.size() < 6:
+							var o: Object = hit[0].collider
+							bad.append([snappedf(c.x, 0.1), snappedf(c.z, 0.1), str(o.get_parent().name if o is Node else o)])
+		lanes[rk] = bad
+		lanes_ok = lanes_ok and bad.is_empty()
+	m["walkways"] = lanes
+	_report(overlaps.is_empty() and all_there and clear and lanes_ok and float(m.spin_to_pachinko) > 12.0 and float(m.spin_to_pegdrop) > 12.0)
 
 
 # ------------------------------------------------------------------ casino_pachinko (real steel balls)
@@ -1764,7 +1797,7 @@ func _casino_pegdrop() -> void:
 			elif tt > 0.3 and tt < 0.32:
 				bp("pegdrop", "drop")
 				casino.btn._rate.clear()
-				casino.btn.press(904, "pegdrop", "drop")
+				casino.btn.use(904, "pegdrop", "drop")
 			elif tt > 0.5 and not _pd.has("s2"):
 				var s2: Array = []
 				for f in P.flying:
@@ -2003,13 +2036,13 @@ func _casino_buttons() -> void:
 			elif tt > 0.7 and not m.refused.has("other"):
 				var rf: Dictionary = m.refused
 				BT._rate.clear()
-				rf["dummy_takes"] = BT.press(904, "slots", "m2.k1")
+				rf["dummy_takes"] = BT.use(904, "slots", "m2.k1")
 				rf["other"] = bp("slots", "m2.spin")
 				# the rate limit: 12 presses in one second, 8 go through
 				BT._rate.clear()
 				var got: Array = []
 				for i in 12:
-					got.append(BT.press(1, "slots", "m1.k1"))
+					got.append(BT.use(1, "slots", "m1.k1"))
 				rf["rate"] = "%d ok, then %s" % [got.count(""), got[-1]]
 				_bt.st = "keypad"
 				_bt.t = 0.0
@@ -2092,7 +2125,7 @@ func _casino_buttons() -> void:
 				var ok: bool = hv.vantage_k5 == "slots|m1.k5" and hv.vantage_spin == "slots|m1.spin" and hv.vantage_reels == "" \
 					and hv.orbit_k9 == "slots|m1.k9" and hv.far_body == ""
 				ok = ok and rf.hover_behind_wall == "" and rf.sight == "sight" and rf.range == "range" and rf.unknown == "unknown" \
-					and rf.dummy_takes == "" and rf.other == "disabled" and rf.rate == "8 ok, then rate"
+					and rf.dummy_takes == "" and rf.other == "taken" and rf.rate == "8 ok, then rate"
 				ok = ok and kv.typed_15 == 15 and kv.fresh_after_preset == 30 and kv.clear == 0 and kv.capped_000 == 100 and kv.capped_digits == 100 \
 					and kv.min == 10 and kv.quarter == 25 and kv.half == 50 and kv.all == 100 and kv.mirrored and kv.all_poor == 30 \
 					and kv.quarter_poor == 10 and kv.invalid_low == [5, false] and kv.invalid_spin == "" and kv.no_bet_taken and kv.led_invalid \
@@ -2266,7 +2299,7 @@ func _wb_pach(tt: float) -> bool:
 		r["power_up"] = snappedf(float(K.cabs[2].power) - p0, 0.01)
 		r["owner"] = int(K.cabs[2].pid)
 		casino.btn._rate.clear()
-		r["other"] = casino.btn.press(904, "pachinko", "c2.fire")
+		r["other"] = casino.btn.use(904, "pachinko", "c2.fire")
 		r["hover_fire"] = _vantage_pick(K, key)
 		_x = K.st.balls
 		p.append(bp("pachinko", "c2.fire"))
@@ -2289,7 +2322,7 @@ func _wb_pach(tt: float) -> bool:
 		mode.respawn(me, L.at(Vector3(-8.0, 1.0, -3.0)))   # walk away
 	elif r.has("held") and tt > 5.0:
 		r["freed"] = int(K.cabs[2].pid) == 0
-		r["ok"] = r.presses == ["", "", "", "", "", ""] and r.power_up == 0.05 and r.owner == 1 and r.other == "disabled" and r.hover_fire == key \
+		r["ok"] = r.presses == ["", "", "", "", "", ""] and r.power_up == 0.05 and r.owner == 1 and r.other == "taken" and r.hover_fire == key \
 			and r.fired == 3 and int(r.held) >= 3 and r.nudges == ["", "", ""] and r.tilt and r.fire_tilted == "disabled" and r.freed
 		K.cabs[2].tilt = 0.0
 		return true
@@ -2353,21 +2386,21 @@ func _wb_craps(tt: float) -> bool:
 		r["shooter"] = C.shooter
 		r["flying"] = C.roll != null
 		casino.btn._rate.clear()
-		r["other_roll_flying"] = casino.btn.press(904, "craps", "c1.roll")
+		r["other_roll_flying"] = casino.btn.use(904, "craps", "c1.roll")
 	elif r.has("presses") and C.roll == null and not r.has("after") and casino.held_on("craps", 1) > 0 and C.point == 0 and int(r.get("rerolls", 0)) < 6 and C.shooter == 1:
 		r["rerolls"] = int(r.get("rerolls", 0)) + 1   # (a NO ROLL / off the table: the shooter rolls again)
 		bp("craps", "c0.roll")
 	elif r.has("presses") and C.roll == null and not r.has("after"):
 		r["after"] = [C.st.rolls, C.st.no_roll, C.st.off]
 		casino.btn._rate.clear()
-		r["other_roll"] = casino.btn.press(904, "craps", "c1.roll")   # my dice
+		r["other_roll"] = casino.btn.use(904, "craps", "c1.roll")   # my dice
 		r["late_bet"] = bp("craps", "c0.pass") if C.point != 0 else "disabled"   # (a point is on: no bets; come-out decided: fine)
 		r["settled_or_point"] = casino.held_on("craps", 1) == 0 or C.point != 0
 		mode.respawn(me, L.at(Vector3(-4.0, 1.0, 4.4)))   # walk away
 	elif r.has("after") and tt > 0.3 and not r.has("free"):
 		if C.shooter == 0:
 			casino.btn._rate.clear()
-			r["free"] = casino.btn.press(904, "craps", "c1.roll")   # now anyone can
+			r["free"] = casino.btn.use(904, "craps", "c1.roll")   # now anyone can
 	elif r.has("free") and C.roll == null:
 		r["ok"] = r.presses == ["", "", "", "", ""] and r.held == 25 and r.shooter == 1 and r.flying and r.hover_roll == "craps|c0.roll" \
 			and r.other_roll_flying == "disabled" and r.other_roll == "disabled" and r.late_bet == "disabled" and r.settled_or_point and r.free == ""
@@ -2397,7 +2430,7 @@ func _wb_rou(tt: float) -> bool:
 		r["held"] = casino.held_on("roulette", 1)
 		casino.btn._rate.clear()
 		_y.global_position = R.con_spot(0) + Vector3(0.5, 1.0, 0.2)
-		r["other_spin"] = casino.btn.press(904, "roulette", "c0.spin")   # no bet of theirs: no
+		r["other_spin"] = casino.btn.use(904, "roulette", "c0.spin")   # no bet of theirs: no
 		r["spin_now"] = bp("roulette", "c0.spin")
 		r["timer"] = snappedf(R.timer, 0.1)
 		r["spin_twice"] = bp("roulette", "c0.spin")
@@ -2408,7 +2441,7 @@ func _wb_rou(tt: float) -> bool:
 		r["late"] = bp("roulette", "c0.red")
 	elif R.phase == "show" and r.has("late"):
 		r["paid"] = casino.chips_of(1) - 1000
-		r["ok"] = r.presses == ["", "", "", ""] and r.held == 10 and r.other_spin == "disabled" and r.spin_now == "" and float(r.timer) <= 3.0 \
+		r["ok"] = r.presses == ["", "", "", ""] and r.held == 10 and r.other_spin == "taken" and r.spin_now == "" and float(r.timer) <= 3.0 \
 			and r.spin_twice == "disabled" and r.hover_n18 == "roulette|c0.n18" and r.hover_red == "roulette|c0.red" and r.late == "disabled" and r.paid == 170
 		return true
 	return false
@@ -2462,33 +2495,33 @@ func _casino_load() -> void:
 					mode.respawn(b, L.stool_pos(k) + Vector3(0.15, 1.0, 0))
 				if phase < 0.1 and not S.machines[k].spin:
 					casino.btn._rate.erase(pid)
-					casino.btn.press(pid, "slots", "m%d.%s" % [k, "spin" if k % 2 == 0 else "lever"])
+					casino.btn.use(pid, "slots", "m%d.%s" % [k, "spin" if k % 2 == 0 else "lever"])
 			4, 5, 6:      # pachinko: ALL (40 balls) and FIRE whenever the tray runs dry
 				if b.global_position.distance_to(K.spot(k - 4)) > 0.8:
 					mode.respawn(b, K.spot(k - 4) + Vector3(0, 1.0, 0))
 				if int(K.cabs[k - 4].get("queue", 0)) == 0 and phase < 0.1:
 					casino.btn._rate.erase(pid)
-					casino.btn.press(pid, "pachinko", "c%d.pALL" % (k - 4))
-					casino.btn.press(pid, "pachinko", "c%d.fire" % (k - 4))
+					casino.btn.use(pid, "pachinko", "c%d.pALL" % (k - 4))
+					casino.btn.use(pid, "pachinko", "c%d.fire" % (k - 4))
 			7, 8, 9:      # the peg drop: a ball every 2 s each, from DROP AT 1 / 3 / 5
 				if b.global_position.distance_to(P.stand_spot()) > 1.2:
 					mode.respawn(b, P.stand_spot() + Vector3(-0.6 + (k - 7) * 0.6, 1.0, 0.1))
 				if phase < 0.02:
 					casino.btn._rate.erase(pid)
-					casino.btn.press(pid, "pegdrop", "at%d" % ((k - 7) * 2))
-					casino.btn.press(pid, "pegdrop", "drop")
+					casino.btn.use(pid, "pegdrop", "at%d" % ((k - 7) * 2))
+					casino.btn.use(pid, "pegdrop", "drop")
 			10:           # roulette: a bet button at console 2 now and then
 				if R.at_console(b.global_position) != 2:
 					mode.respawn(b, R.con_spot(2) + Vector3(0, 1.0, 0))
 				if phase < 0.02:
 					casino.btn._rate.erase(pid)
-					casino.btn.press(pid, "roulette", "c2." + ["red", "black", "odd", "n%d" % randi_range(0, 18)][randi() % 4])
+					casino.btn.use(pid, "roulette", "c2." + ["red", "black", "odd", "n%d" % randi_range(0, 18)][randi() % 4])
 			11:           # the bar: drinks
 				if b.global_position.distance_to(casino.bar.drink_spot(0)) > 2.0:
 					mode.respawn(b, casino.bar.drink_spot(0) + Vector3(0, 1.0, 0))
 				if phase < 0.02:
 					casino.btn._rate.erase(pid)
-					casino.btn.press(pid, "bar", "d0")
+					casino.btn.use(pid, "bar", "d0")
 		game.inputs[pid] = {"m": Vector2.ZERO, "b": bt}
 	var ce := 0
 	for e in game.entities.values():
@@ -2627,7 +2660,7 @@ func _casino_pay() -> void:
 				game.inputs[903] = {"m": Vector2.ZERO, "b": 4 if int(tt * 60.0) % 2 == 0 else 2}   # slap, grab, slap, grab...
 				if tt > 1.5 and tt < 1.52:
 					casino.btn._rate.erase(903)
-					casino.btn.press(903, "roulette", "c1.n7")   # and a chip of their own, at the console I used
+					casino.btn.use(903, "roulette", "c1.n7")   # and a chip of their own, at the console I used
 			elif tt > 2.5 and int(_pay.i) == 0:
 				game.inputs[903] = {"m": Vector2.ZERO, "b": 0}
 				var sq: Array = []
@@ -2749,14 +2782,14 @@ func _casino_pay() -> void:
 					bp("poker", b)
 				for b in ["s2.kC", "s2.k5", "s2.k0", "s2.k0", "s2.buyin"]:
 					casino.btn._rate.erase(913)
-					casino.btn.press(913, "poker", b)
+					casino.btn.use(913, "poker", b)
 				m["poker_held"] = casino.held_on("poker", 1)
 				_pay.i = 2
 			elif int(_pay.i) == 2 and PK.stage == "bet" and PK.actor >= 0 and int(tt * 60.0) % 6 == 0:
 				var pid: int = 1 if PK.actor == 0 else 913
 				var kind: String = "call" if int(PK.options_for(PK.actor).call) > 0 else "check"
 				casino.btn._rate.erase(pid)
-				casino.btn.press(pid, "poker", "s%d.%s" % [PK.actor, kind])
+				casino.btn.use(pid, "poker", "s%d.%s" % [PK.actor, kind])
 			elif int(_pay.i) == 2 and PK.stage == "show":
 				bp("poker", "s0.cashout")
 				_pay_got("poker", 1000 + 20)
@@ -2821,20 +2854,24 @@ func _casino_pay() -> void:
 				_report(ok)
 
 
-# ------------------------------------------------------------------ casino_hints (world hints + the grab chip)
-# The tables' "<TABLE>: aim at a button, {use}..." hints show only for the nearest table and only within ~3-4 m
-# of its buttons (none from across the room; HI-LO's not at KENO). Aiming at a drink button at Earl's hides the
-# generic "[LMB] grab <mug>" chip (the button's own label says what to do); aiming at the mug brings it back.
+# ------------------------------------------------------------------ casino_hints (no floating text + the grab chip)
+# 2026-11-29, the owner: "I don't like all the remaining floating text, like the Big Spin info and Grandma's
+# blackjack info." No table has a floating key hint any more, nothing in the casino says how to play (no "aim at a
+# button", "TYPE A BET...", rules plaques), and the Big Spin, roulette, craps and blackjack have no floating
+# (billboard) text left. Aiming at a drink button at Earl's (the bar's PLAY zone, from outside) hides the generic
+# "[LMB] grab <mug>" chip; aiming at the mug brings it back.
 
 var _hn := {}
+const HOWTO_WORDS := ["aim at", "TYPE A BET, PICK", "TYPE A BET, THEN", "PRESS PLAY", "DEALER STANDS", "NO RAKE", "COME-OUT ROLL ONLY", "PRESS YOUR SNAIL", "{grab}", "(for the audience)"]
+const NPC_NAMES := ["AUNT DOT", "COUSIN DALE", "GRANDMA", "UNCLE RICK"]   # (their floating name tags are gone too)
 
 
-func _hint_alpha(tid: String) -> float:
-	var a := 0.0
-	for h in casino.tables[tid]._hints:
-		if is_instance_valid(h[0]) and (h[0] as Label3D).visible:
-			a = maxf(a, (h[0] as Label3D).modulate.a)
-	return a
+## Every Label3D under a node: [text, billboard?].
+func _labels_under(n: Node) -> Array:
+	var out: Array = []
+	for l in n.find_children("*", "Label3D", true, false):
+		out.append([str((l as Label3D).text), (l as Label3D).billboard != BaseMaterial3D.BILLBOARD_DISABLED])
+	return out
 
 
 ## Aim the orbit camera's crosshair at a world point (as --aim does for screenshots).
@@ -2856,35 +2893,36 @@ func _face_aim(pos: Vector3) -> void:
 func _casino_hints() -> void:
 	var T: Dictionary = casino.tables
 	var bar = T.bar
-	var dk := 0   # the first drink on the rail: far down the counter from the bar's hint sign
+	var dk := 0   # the first drink on the rail
 	if at(0.3):
-		_hn = {"i": 0, "t": 0.0, "spots": [
-			["hilo", T.hilo.stand_pos()],
-			["keno", T.keno.stand_pos()],
-			["bar", bar.drink_spot(dk) + Vector3(0, 1.0, 0)],
-			["", (T.hilo.stand_pos() + T.keno.stand_pos()) * 0.5 + Vector3(4.5, 0, 0)],   # mid Rec Room
-			["", L.at(Vector3(-8.0, 1.0, -3.0))]]}
-		m["spots"] = []
+		_hn = {"i": 0, "t": 0.0}
+		var hints := 0
+		for tid in T:
+			hints += (T[tid]._hints as Array).size()
+		m["table_hints"] = hints
+		var howto: Array = []
+		for l in _labels_under(casino):
+			for w in HOWTO_WORDS:
+				if str(l[0]).to_upper().contains(str(w).to_upper()):
+					howto.append(l[0])
+		m["howto"] = howto
+		var tags: Array = []
+		for l in _labels_under(casino):
+			if l[1] and NPC_NAMES.has(str(l[0])):   # (floating name tags; GRANDMA on the Big Spin is a segment)
+				tags.append(l[0])
+		m["npc_tags"] = tags
+		var floating := {}
+		for tid in ["spin", "roulette", "craps", "blackjack"]:
+			for l in _labels_under(T[tid]):
+				if l[1]:
+					floating[tid] = int(floating.get(tid, 0)) + 1
+		m["floating"] = floating
 		return
 	if t < 0.4:
 		return
 	_hn.t = float(_hn.t) + 1.0 / 60.0
-	var sp: Array = _hn.spots
 	var i := int(_hn.i)
-	if i < sp.size():
-		if float(_hn.t) < 0.02:
-			mode.respawn(me, sp[i][1])
-		elif float(_hn.t) > 0.5:
-			var want: String = sp[i][0]
-			var got: String = casino.hint_shown
-			var others := 0
-			for tid in T:
-				if str(tid) != got and _hint_alpha(str(tid)) > 0.0:
-					others += 1
-			m.spots.append([want, got, snappedf(_hint_alpha(got) if got != "" else 0.0, 0.01), others])
-			_hn.i = i + 1
-			_hn.t = 0.0
-		return
+	var sp: Array = []
 	# the grab chip at Earl's: a mug on the counter in front of you, then aim at its drink button / at the mug
 	var k := i - sp.size()
 	var spot: Vector3 = bar.drink_spot(dk)
@@ -2897,6 +2935,7 @@ func _casino_hints() -> void:
 				kd = d
 				key = b
 	m["drink_key"] = key
+	var zkey := "@bar|"   # (outside a game the rail is the bar's PLAY zone: one "Play" chip, no grab chip)
 	if k == 0:
 		if float(_hn.t) < 0.02:
 			mode.respawn(me, spot + Vector3(0, 1.0, 0))
@@ -2920,12 +2959,10 @@ func _casino_hints() -> void:
 			_hn.i = i + 1
 			_hn.t = 0.0
 	else:
-		var ok := true
-		for r in m.spots:
-			ok = ok and str(r[1]) == str(r[0]) and int(r[3]) == 0 and (r[0] == "" or float(r[2]) > 0.9)
-		m["spots_ok"] = ok
+		var ok: bool = int(m.table_hints) == 0 and (m.howto as Array).is_empty() and (m.floating as Dictionary).is_empty() and (m.npc_tags as Array).is_empty()
+		m["text_ok"] = ok
 		# (the mug is your grab pick in both: "cand_on_button" says the chip had something to hide)
-		var chip_ok: bool = str(m.hover_button) == key and m.cand_on_button and not str(m.prompt_on_button).to_lower().contains("grab") \
+		var chip_ok: bool = str(m.hover_button) == zkey and m.cand_on_button and not str(m.prompt_on_button).to_lower().contains("grab") \
 			and str(m.prompt_on_mug).to_lower().contains("grab")
 		m["chip_ok"] = chip_ok
 		_report(ok and chip_ok)
@@ -3000,3 +3037,155 @@ func _casino_leave() -> void:
 			and _lv.spinning == "spin" and _lv.cam_while_spin_left == "" and int(_lv.results_seen) >= 1 and str(lr.get("tid", "")) == "roulette"
 			and int(lr.get("stake", 0)) > 0 and _lv.cam_again == "roulette" and _lv.cam_after_teleport == "" and _lv.cam_back_spin == ""
 			and not (_lv.pops as Array).is_empty())
+
+
+# ------------------------------------------------------------------ casino_enter (enter to play, 2026-11-29)
+# The owner: "Looking at a game the only prompt should be 'Play' or something to enter the game, and only then
+# should I be able to look closer at the buttons."
+#   outside   aiming at a roulette console (at one of its buttons, even) picks its PLAY zone: the label says
+#             "[<key>] Play   ROULETTE", no button is hovered or outlined, no camera; aiming at the Big Spin's wheel
+#             (its play_zone) says Play too
+#   refused   a press on a table you haven't entered is refused by the server ("outside")
+#   enter     PLAY (the client path: ask_enter) puts you in console c1: the camera takes it, now its buttons
+#             hover (name + "press") and press; a button of console c0 or of another table is still refused
+#   leave     {jump}'s leave_machine, walking away and UNSTUCK each take you out (client and server), back to Play
+#   full      a console another player is in: PLAY there puts you at the next free one in reach; a strict
+#             enter (bots, labs) is refused ("taken")
+
+var _en := {}
+
+
+func _en_hover_at(pos: Vector3) -> void:
+	_aim(pos)
+	_face_aim(pos)
+
+
+func _en_next() -> void:
+	_en.step = int(_en.step) + 1
+	_en.t = 0.0
+
+
+func _casino_enter() -> void:
+	var R = casino.tables.roulette
+	var B = casino.tables.blackjack
+	var W = casino.tables.spin
+	var BT = casino.btn
+	if at(0.3):
+		casino.wallet(1).chips = 5000
+		mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 0))
+		me.facing = Vector3(0, 0, -1)
+		_en = {"step": 0, "t": 0.0}
+		return
+	if t < 0.5 or _en.is_empty():
+		return
+	_en.t = float(_en.t) + 1.0 / 60.0
+	var st := int(_en.step)
+	var red: Vector3 = BT.pos_of("roulette|c1.red")
+	match st:
+		0:   # outside, aiming right at a button: only PLAY
+			_en_hover_at(red)
+			if float(_en.t) > 0.6:
+				m["out_hover"] = BT.hover
+				m["out_label"] = BT.play_shown
+				m["out_name_hidden"] = BT._ui_name != null and not BT._ui_name.visible
+				var lit := 0
+				for k in BT.all:
+					var e: Dictionary = BT.all[k]
+					if e.hl != null and (e.hl as MeshInstance3D).visible:
+						lit += 1
+				m["out_outlines"] = lit
+				m["out_cam"] = casino.cam_by
+				m["out_prompt"] = casino.prompt(me)
+				m["out_press"] = BT.press(1, "roulette", "c1.red")
+				_en_next()
+		1:   # the Big Spin's wheel is part of its PLAY zone
+			if float(_en.t) < 0.02:
+				mode.respawn(me, W.stand_pos() * Vector3(1, 0, 1) + Vector3(W.OUT * 1.1, L.C.y + 1.0, 0))
+			_en_hover_at(L.at(L.SPIN) + Vector3(0, 0.3, 0.4))
+			if float(_en.t) > 0.6:
+				m["wheel_hover"] = BT.hover
+				m["wheel_label"] = BT.play_shown
+				mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 0))
+				_en_next()
+		2:   # PLAY: enter (the client path)
+			_en_hover_at(red)
+			if float(_en.t) > 0.5 and not _en.has("asked"):
+				_en["asked"] = true
+				m["enter_hover"] = BT.hover
+				BT.ask_enter(BT.hover)
+			if float(_en.t) > 1.2:
+				m["in_at"] = BT.at.duplicate()
+				m["in_server"] = BT.in_of(1).duplicate()
+				m["in_cam"] = casino.cam_by
+				# my own floating labels (name tag, a CHAMPION title) are off the machine camera
+				var lbl: Array = me.find_children("*", "Label3D", true, false)
+				m["my_labels_hidden"] = [lbl.size(), lbl.filter(func(l): return (l as Label3D).layers == casino.SELF_LAYER).size()]
+				_en_next()
+		3:   # inside: the buttons hover with their names, and press
+			_en_hover_at(red)
+			if float(_en.t) > 0.5:
+				m["in_hover"] = BT.hover
+				m["in_label"] = [BT._ui_name.text if BT._ui_name != null else "", BT._ui_hint.text if BT._ui_hint != null else "", BT.play_shown]
+				BT._rate.clear()
+				m["in_press"] = BT.press(1, "roulette", "c1.k5")
+				m["other_console"] = BT.press(1, "roulette", "c0.k5")
+				m["other_table"] = BT.press(1, "spin", "seg0")
+				_en_next()
+		4:   # {jump}: leave_machine (what the jump does)
+			if float(_en.t) < 0.02:
+				casino.leave_machine()
+			_en_hover_at(red)
+			if float(_en.t) > 0.5:
+				m["jump_out"] = [BT.at.is_empty(), BT.in_of(1).is_empty(), casino.cam_by, BT.hover.begins_with("@roulette|")]
+				m["my_labels_back"] = me.find_children("*", "Label3D", true, false).filter(func(l): return (l as Label3D).layers == casino.SELF_LAYER).size()
+				BT._rate.clear()
+				m["jump_press"] = BT.press(1, "roulette", "c1.k5")
+				BT.ask_enter("@roulette|c1")
+				_en_next()
+		5:   # walk away (6 m): out again, client and server
+			if float(_en.t) < 0.02:
+				m["walk_in"] = str(BT.at.get("tid", ""))
+				mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 6.0))
+			if float(_en.t) > 1.0:
+				m["walk_out"] = [BT.at.is_empty(), BT.in_of(1).is_empty(), casino.cam_by]
+				mode.respawn(me, R.con_spot(1) + Vector3(0, 1.0, 0))
+				_en_next()
+		6:   # UNSTUCK: out
+			if float(_en.t) > 0.3 and not _en.has("in3"):
+				_en["in3"] = true
+				BT.ask_enter("@roulette|c1")
+			if float(_en.t) > 0.8 and not _en.has("stuck"):
+				_en["stuck"] = true
+				m["unstuck_in"] = str(BT.at.get("tid", ""))
+				mode.unstuck(me, L.at(L.ARRIVE))
+			if float(_en.t) > 1.4:
+				m["unstuck_out"] = [BT.at.is_empty(), BT.in_of(1).is_empty(), casino.cam_by]
+				_en_next()
+		7:   # full: a cousin is in blackjack place 0; PLAY there gets the next free place; strict is refused
+			if float(_en.t) < 0.02:
+				_y = game.spawn("player", B.seat_pos(0) + Vector3(0, 1.0, 0), {"peer": 905, "name": "Cousin", "color": Color.ORANGE})
+				mode.respawn(me, B.seat_pos(0) + Vector3(0.25, 1.0, 0.1))
+			if float(_en.t) > 0.3 and not _en.has("cousin"):
+				_en["cousin"] = true
+				m["cousin_in"] = BT.enter(905, "blackjack", "s0", true)
+				m["strict_taken"] = BT.use(1, "blackjack", "s0.play")
+				BT.ask_enter("@blackjack|s0")
+			if float(_en.t) > 1.0:
+				m["full_at"] = BT.at.duplicate()
+				m["full_cam"] = casino.cam_by
+				_en_next()
+		_:
+			var ok: bool = str(m.out_hover) == "@roulette|c1" and str(m.out_label).contains("Play") and str(m.out_label).contains("ROULETTE") \
+				and m.out_name_hidden and int(m.out_outlines) == 0 and str(m.out_cam) == "" and str(m.out_press) == "outside" \
+				and str(m.wheel_hover) == "@spin|" and str(m.wheel_label).contains("Play") \
+				and str(m.enter_hover) == "@roulette|c1" and str(m.in_at.get("tid", "")) == "roulette" and str(m.in_at.get("place", "")) == "c1" \
+				and str(m.in_server.get("place", "")) == "c1" and str(m.in_cam) == "roulette" \
+				and int(m.my_labels_hidden[0]) > 0 and m.my_labels_hidden[0] == m.my_labels_hidden[1] and int(m.my_labels_back) == 0 \
+				and str(m.in_hover) == "roulette|c1.red" and str(m.in_label[1]).contains("press") and str(m.in_label[2]) == "" \
+				and str(m.in_press) == "" and str(m.other_console) == "outside" and str(m.other_table) == "outside" \
+				and m.jump_out == [true, true, "", true] and str(m.jump_press) == "outside" \
+				and str(m.walk_in) == "roulette" and m.walk_out == [true, true, ""] \
+				and str(m.unstuck_in) == "roulette" and m.unstuck_out == [true, true, ""] \
+				and str(m.cousin_in) == "" and str(m.strict_taken) == "taken" and str(m.full_at.get("tid", "")) == "blackjack" \
+				and not (str(m.full_at.get("place", "")) in ["", "s0"]) and str(m.full_cam) == "blackjack"
+			_report(ok)
