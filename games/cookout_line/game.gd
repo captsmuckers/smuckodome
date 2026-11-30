@@ -3,11 +3,12 @@ extends "res://scripts/modes/round_mode.gd"
 ##
 ## RED and BLUE each run a burger station. Belts bring buns, toppings and raw patties; the patties cook
 ## on ONE shared grill in the middle. {use} snaps a held ingredient onto a tray (taped, wobbly), and a
-## tray that goes through your team's window is judged against the shared order board.
+## tray that goes through your team's window is judged against that team's own order board (both start with
+## the same orders; a served slot refills on the serving team's board only).
 ##
 ## Tuning knobs: the constants block below (COOK_T/BURN_T, BELT_*, JOLT_TOPPLE/TRAY_JOLT, LEAN_*,
 ## SNAP_*, SWIPE_R, LOOSE_LIFE, MAX_ING, LAST_CALL, STEADY_*, THROW_K). Labs: cookout_judge,
-## cookout_grill, cookout_topple, cookout_window, cookout_bots, cookout_crowd (see META.labs).
+## cookout_grill, cookout_topple, cookout_window, cookout_bots, cookout_crowd, cookout_rules (see META.labs).
 ## COOKOUT_LOG=1 in the environment prints lab traces (topples, serves, bot resets).
 ##
 ## Mode-side helpers the engine doesn't give (see the build notes for the grab overhaul):
@@ -25,20 +26,21 @@ const META := {
 	"name": "COOKOUT LINE",
 	"type": "Teams",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Make the burgers on the order board and serve them at your window. Most points when time runs out wins the round. Best of 3.",
+		"goal": "Build the burgers on your team's order board and serve them through your window.",
 		"how": [
-			"Grab buns and toppings off your conveyor ({grab}). Raw patties go on the grill in the middle until they're brown, not black.",
-			"Hold an ingredient over your tray and press {use} to stack it: bottom bun first, top bun last. {use} empty-handed knocks a tower's top layer off.",
-			"Carry the tray (or throw it with {slap}) into your WINDOW. Exact order = 2 points, right stuff in the wrong order = 1.",
+			"{grab} buns and toppings off your belt. Cook raw patties on the grill: brown, not black.",
+			"Hold a piece over your tray, {use} stacks it: bottom bun first, top bun last (swapped buns don't count).",
+			"Carry or throw ({slap}) the tray into your window: exact order 2 points, right stuff in the wrong order 1.",
+			"Most points when the clock runs out takes the round. Best of 3.",
 		],
 		"tip": "Any burger in your window is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,20,0,0,0.5",
-	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd", "cookout_hands"],
+	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd", "cookout_hands", "cookout_rules"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -64,6 +66,7 @@ const MAX_ING := 90
 const PTS_PERFECT := 2
 const PTS_SLOPPY := 1
 const LAST_CALL := 15.0
+const BURNT_LIFE := 4.0      # a burnt patty left on the grill this long turns to ash (review 3.27 S1)
 const REFILL_T := 1.5
 const TRAY_RESPAWN := 1.0
 const TRAY_HOME_T := 6.0     # an empty tray (or one on the grass) left away from its table goes home after this
@@ -89,6 +92,7 @@ const GRATE_LO := Vector3(-1.6, 0.95, -0.8)
 const GRATE_HI := Vector3(1.6, 1.30, 0.8)
 const BUN := Color(0.86, 0.62, 0.32)
 const BRICK := Color(0.62, 0.27, 0.2)
+const BOARD_DX := 2.2        # each team's order board is centred this far to its side of x = 0
 
 # Ingredients: physics shape height (h), mass, colours.
 const ING := {
@@ -118,7 +122,8 @@ var _tray_queue: Array = [] # [time, team, slot]
 var cook := {}              # patty eid -> seconds of heat
 var _steam_t := {}
 var ings := {}              # ingredient eid -> last time it was busy (held, belt, grill, tower)
-var board: Array = []       # slot -> {"name", "mid", "born"} or {"wait": time}
+var boards := [[], []]      # team -> its own order board (review 3.27 S2: serving never takes the other team's order)
+var board: Array = []       # the board being worked on (= boards[t], set by _use_board): slot -> {"name", "mid", "born"} or {"wait": time}
 var decks := [[], []]
 var belt_t := [0.0, 0.0]
 var belt_dt := [1.7, 1.7]
@@ -132,7 +137,7 @@ var _flare_t := 0.0
 var _lean := {}             # layer/tray eid -> seconds leaning
 var _bprev := {}            # pid -> buttons last tick (empty-handed swipe)
 var _swipe_cd := {}
-var _board_prop := -1
+var _board_props := [-1, -1]
 var topples := [0, 0]
 var rejects := [0, 0]
 # awards (peer -> count)
@@ -178,15 +183,15 @@ func build_static() -> void:
 		Build.fence_wall(self, Vector3(0.2, 1.2, 4.1), Vector3(s * 15, 0.6, 7.95))
 		_station(t, s, tc)
 	_grill()
-	# Order board behind the grill (the live orders hang on it as a label, and in the HUD).
-	for x in [-1.9, 1.9]:
+	# Order boards behind the grill: RED's half on the RED side, BLUE's on the BLUE side (the live orders
+	# hang on each as a label), each framed in its team colour.
+	for x in [-BOARD_DX * 2.0, 0.0, BOARD_DX * 2.0]:
 		Build.box(self, Vector3(0.15, 3.4, 0.15), Vector3(x, 1.7, -5.1), DARK_WOOD)
-	Build.box(self, Vector3(4.0, 1.9, 0.12), Vector3(0, 2.75, -5.1), Color(0.15, 0.2, 0.17))
-	Build.box(self, Vector3(4.2, 0.12, 0.2), Vector3(0, 3.75, -5.1), DARK_WOOD)
-	var hdr := Build.label(self, "ORDERS", Vector3(0, 3.42, -5.03), 48, Color(1, 0.95, 0.7), false)   # chalk on the board
-	hdr.pixel_size = 0.007
-	hdr.outline_size = 0
-	hdr.double_sided = false
+	for t in 2:
+		var bx := side(t) * BOARD_DX
+		Build.box(self, Vector3(BOARD_DX * 2.0 - 0.2, 1.9, 0.12), Vector3(bx, 2.75, -5.1), Color(0.15, 0.2, 0.17))
+		Build.box(self, Vector3(BOARD_DX * 2.0, 0.14, 0.2), Vector3(bx, 3.75, -5.1), TEAM_COLORS[t])
+		Build.box(self, Vector3(BOARD_DX * 2.0, 0.08, 0.16), Vector3(bx, 1.8, -5.1), TEAM_COLORS[t])
 	# Dressing: picnic tables, string lights, lanterns.
 	for x in [-4.5, 4.5]:
 		Build.model(self, "furniture/table", Vector3(x, 0, 8.4), Vector3(2.2, 0, 0))
@@ -264,6 +269,12 @@ func round_spawn(pid: int, i: int) -> Vector3:
 
 func spawn_point(pid: int, idx: int) -> Vector3:
 	return round_spawn(pid, idx)
+
+
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own belt (where the
+## buns come from), with your order board in view.
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return Vector3(side(team) * BELT_X, 0, -6.0) - from
 
 
 func on_player_fell(p) -> void:
@@ -681,10 +692,13 @@ func _tick_swipes(dt: float) -> void:
 		swipe(tray, p)
 
 
-## A slap knocks over every tower it reaches (the same reach as the player's slap).
+## A slap knocks over every OTHER-team tower it reaches (the same reach as the player's slap). Your own
+## team's towers are safe from your slaps (review 3.27 N1: a slap near your own tower used to topple it).
 func _slap_towers(p) -> void:
 	var at: Vector3 = p.global_position + p.aim_flat * 0.8
 	for t in 2:
+		if teams.has(p.peer_id) and team_of(p.peer_id) == t:
+			continue
 		for id in trays[t]:
 			var tr = _ent(id)
 			if tr == null or stacks[tr.eid].is_empty():
@@ -772,7 +786,13 @@ func _draw_order(n: int) -> Array:
 	return pool[randi() % pool.size()]
 
 
-func _fill_slot(i: int) -> void:
+func _use_board(t: int) -> Array:
+	board = boards[t]
+	return board
+
+
+func _fill_slot(t: int, i: int) -> void:
+	_use_board(t)
 	var o := _draw_order(round_n)
 	board[i] = {"name": o[0], "mid": o[1], "born": clock + i * 0.001}
 	_board_dirty = true
@@ -855,6 +875,7 @@ func _tick_windows() -> void:
 func serve(tray, w: int) -> Dictionary:
 	var hatch := Vector3(side(w) * WIN_X, 1.4, WIN_Z)
 	var kinds := tower_kinds(tray)
+	_use_board(w)   # judged against the window team's own board
 	var r := judge_kinds(kinds)
 	if r.res != "empty":
 		_lab_log("serve %s at %s: %s %s" % [TEAM_NAMES[int(tray.data.team)], TEAM_NAMES[w], ",".join(PackedStringArray(kinds)), r.res])
@@ -992,6 +1013,7 @@ func _clear_stale_belt(t: int) -> void:
 ## The belt deals one burger at a time from the open orders (patties first: they need the grill), in a
 ## random order of orders, plus one spare topping.
 func _refill_deck(t: int) -> void:
+	_use_board(t)
 	var groups: Array = []
 	for o in board:
 		if o.has("name"):
@@ -1079,9 +1101,12 @@ func _tick_grill(dt: float) -> void:
 		if who != 0:
 			e.set_meta("placed_by", who)
 		var st := _stage(e)
-		if st >= 2:
-			continue
 		cook[id] = float(cook.get(id, 0.0)) + dt
+		if st >= 2:
+			if cook[id] >= COOK_T + BURN_T + BURNT_LIFE:
+				game.fx("steam", e.global_position, 0.6)
+				_poof_ing(id)
+			continue
 		_steam_t[id] = float(_steam_t.get(id, 0.0)) - dt
 		if _steam_t[id] <= 0.0:
 			_steam_t[id] = 1.2
@@ -1180,14 +1205,25 @@ func server_start() -> void:
 	match Net.lab:
 		"cookout_bots", "cookout_topple":
 			_lab_bots(3)
+		"cookout_rules":
+			_lab_bots(1)
 		"cookout_crowd":
 			_lab_bots(11)
 	super.server_start()
 
 
+## Lab bots fill the teams around the people in the team plan (the host spawns after server_start). They
+## used to take teams 0,1,0 before the host was counted, and the host joined RED too: cookout_bots played 3 v 1
+## and the lone BLUE bot sometimes never finished a burger (the lab's pass/fail flip).
 func _lab_bots(n: int) -> void:
+	for pid in team_plan:
+		team_of(pid)
 	for k in n:
 		var pid := 900 + k
+		var c := [0, 0]
+		for q in teams:
+			c[int(teams[q])] += 1
+		teams[pid] = 1 if c[1] <= c[0] else 0
 		var d := spawn_data(pid)
 		d.merge({"peer": pid, "name": "Bot%d" % k, "color": Color.from_hsv(k * 0.17, 0.6, 0.9)})
 		game.spawn("player", spawn_point(pid, k + 1) + Vector3.UP, d)
@@ -1221,11 +1257,14 @@ func setup_round(n: int) -> void:
 	# Round 1 is set up before the humans spawn (round_mode calls setup_round from server_start), so
 	# count the connected players too.
 	var np := maxi(players().size(), Net.players.size() + _bots.size())
-	board = []
+	# Both teams start on the same orders; each team's served slot then refills on its own board.
+	boards = [[], []]
 	for i in (4 if np >= 9 else 3):
-		board.append({})
-	for i in board.size():
-		_fill_slot(i)
+		boards[0].append({})
+	for i in boards[0].size():
+		_fill_slot(0, i)
+	boards[1] = boards[0].duplicate(true)
+	_use_board(0)
 	for t in 2:
 		var nt := maxi(1, maxi(team_players(t).size(), (np + 1 - t) / 2))
 		belt_dt[t] = clampf(2.15 - 0.25 * nt, 1.0, 1.9)
@@ -1245,9 +1284,10 @@ func round_tick(dt: float) -> void:
 	if Net.lab.begins_with("cookout_"):
 		_lab_tick(dt)
 	var t0 := Time.get_ticks_usec()
-	for i in board.size():
-		if board[i].has("wait") and clock >= float(board[i].wait):
-			_fill_slot(i)
+	for t in 2:
+		for i in boards[t].size():
+			if boards[t][i].has("wait") and clock >= float(boards[t][i].wait):
+				_fill_slot(t, i)
 	_tick_belts(dt)
 	_tick_grill(dt)
 	_tick_towers(dt)
@@ -1270,7 +1310,8 @@ func round_tick(dt: float) -> void:
 		lab_m["max_tick_ms"] = maxf(float(lab_m.get("max_tick_ms", 0.0)), (Time.get_ticks_usec() - t0) / 1000.0)
 
 
-func _board_text() -> String:
+func _board_text(t: int) -> String:
+	_use_board(t)
 	var lines: Array = []
 	for i in board.size():
 		var o: Dictionary = board[i]
@@ -1285,13 +1326,15 @@ func _board_text() -> String:
 	return "\n".join(PackedStringArray(lines))
 
 
-## The live board: a frozen prop on the sign whose status label is the order list (re-spawned when it changes).
+## The live boards: a frozen prop on each team's half of the sign whose status label is that team's orders
+## (re-spawned when it changes).
 func _update_board_prop() -> void:
-	if _board_prop >= 0:
-		game.despawn(_board_prop)
-	var e = game.spawn("prop", Vector3(0, 2.0, -5.0), {"parts": [{"shape": "box", "size": Vector3(0.1, 0.1, 0.1), "color": Color(0.15, 0.2, 0.17), "nocol": true}],
-		"frozen": true, "nograb": true, "mass": 1.0, "fragility": 0.0, "status": [_board_text()], "status_far": true, "status_flat": true, "label_h": 0.4})
-	_board_prop = e.eid
+	for t in 2:
+		if _board_props[t] >= 0:
+			game.despawn(_board_props[t])
+		var e = game.spawn("prop", Vector3(side(t) * BOARD_DX, 2.0, -5.0), {"parts": [{"shape": "box", "size": Vector3(0.1, 0.1, 0.1), "color": Color(0.15, 0.2, 0.17), "nocol": true}],
+			"frozen": true, "nograb": true, "mass": 1.0, "fragility": 0.0, "status": [_board_text(t)], "status_far": true, "status_flat": true, "label_h": 0.4})
+		_board_props[t] = e.eid
 
 
 func timeout_winners() -> Array:
@@ -1307,21 +1350,8 @@ func timeout_winners() -> Array:
 
 
 func round_lines() -> Array:
-	var out: Array = ["RED %d pts (%d burger%s)    BLUE %d pts (%d burger%s)" % [team_pts[0], burgers[0], "" if burgers[0] == 1 else "s", team_pts[1], burgers[1], "" if burgers[1] == 1 else "s"]]
-	out.append("ORDERS (bottom to top):")
-	for i in board.size():
-		var o: Dictionary = board[i]
-		var tag := "ABCD"[i]
-		if not o.has("name"):
-			out.append(" %s  ..." % tag)
-			continue
-		var parts: Array = []
-		for k in full_of(o):
-			parts.append(SHORT[k])
-		out.append(" %s  %s   %s" % [tag, o.name, "  ".join(PackedStringArray(parts))])
-	if last_call:
-		out.append("LAST CALL!")
-	return out
+	# Only the score: the orders are on each team's board behind the grill (owner: no text lines on screen).
+	return ["RED %d  -  %d BLUE" % team_pts]
 
 
 func extra_results() -> Array:
@@ -1402,7 +1432,7 @@ const OBST := [
 	[Vector2(-9.5, 0.5), Vector2(1.4, 0.6)], [Vector2(9.5, 0.5), Vector2(1.4, 0.6)],   # prep tables
 	[Vector2(-11, -6), Vector2(0.55, 3.05)], [Vector2(11, -6), Vector2(0.55, 3.05)],   # belts
 	[Vector2(-14.9, 5), Vector2(0.5, 0.9)], [Vector2(14.9, 5), Vector2(0.5, 0.9)],     # window counters
-	[Vector2(0, -5.1), Vector2(2.1, 0.2)],          # order board
+	[Vector2(0, -5.1), Vector2(4.5, 0.2)],          # order boards
 ]
 
 
@@ -1513,6 +1543,8 @@ func _crew_size(pid: int, tray) -> int:
 func _fit_order(tower: Array, p = null) -> Array:
 	var best: Array = []
 	var bs := 1e9
+	if p != null:
+		_use_board(team_of(p.peer_id))
 	for o in board:
 		if not o.has("name"):
 			continue
@@ -1563,6 +1595,7 @@ func _bot_think(p, bm: Dictionary, t: float) -> Dictionary:
 	var pid: int = p.peer_id
 	var team := team_of(pid)
 	var s := side(team)
+	_use_board(team)
 	var held = p.grab_target if is_instance_valid(p.grab_target) else null
 	var tray = _bot_tray(pid)
 	# Stuck: no progress for 8 s -> drop everything and start over.
@@ -1924,12 +1957,14 @@ func _move_tower(tray, xf: Transform3D, vel := Vector3.ZERO) -> void:
 
 
 func _set_board(names: Array) -> void:
-	board = []
+	var b: Array = []
 	for n in names:
 		for tier in TIERS:
 			for o in tier:
 				if o[0] == n:
-					board.append({"name": o[0], "mid": o[1], "born": clock + board.size() * 0.01})
+					b.append({"name": o[0], "mid": o[1], "born": clock + b.size() * 0.01})
+	boards = [b, b.duplicate(true)]
+	_use_board(0)
 	_board_dirty = true
 
 
@@ -1954,6 +1989,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_crowd(dt)
 		"cookout_hands":
 			_lab_hands(dt)
+		"cookout_rules":
+			_lab_rules()
 
 
 func _expect(key: String, got, want) -> void:
@@ -2452,3 +2489,87 @@ func _lab_hands(dt: float) -> void:
 				_expect("e_thrown_scored", team_pts[0] - int(_lx.pts0), 2)
 				lab_m["e_charge"] = snappedf(float(_lx.e_c), 0.01)
 				lab_report()
+
+
+## cookout_rules (review 3.27): (a) serving at RED's window takes the order off RED's board only (one board
+## per team); (b) a slap from your own team leaves your tower standing, an enemy slap topples it; (c) a burnt
+## patty left on the grill is gone after BURNT_LIFE; (d) the card's points are PTS_PERFECT / PTS_SLOPPY;
+## (e) the lab bot was seated on the other team (no 2 v 0 / 3 v 1 lab teams).
+func _lab_rules() -> void:
+	var h = _host()
+	if h == null:
+		return
+	for pid in _bots:
+		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	match _ls:
+		"":
+			if _lt < 0.3:
+				return
+			lab_m["teams"] = [team_ids(0).size(), team_ids(1).size()]
+			if lab_m.teams[0] != lab_m.teams[1]:
+				lab_m["result"] = "FAIL: lab teams uneven"
+			_set_board(["CHEESY", "PLAIN", "RED ONE"])
+			var tr := _lab_tower(0, 0, ["bun_b", "patty", "bun_t"])
+			var r := serve(tr, 0)
+			lab_m["a_pts"] = int(r.pts)
+			lab_m["a_red_slot_wait"] = boards[0][1].has("wait")
+			lab_m["a_blue_still_plain"] = str(boards[1][1].get("name", "")) == "PLAIN"
+			if int(r.pts) != PTS_PERFECT or not lab_m.a_red_slot_wait or not lab_m.a_blue_still_plain:
+				lab_m["result"] = "FAIL: boards aren't per team"
+			_lab_go("b_own")
+		"b_own":
+			if _lt < TRAY_RESPAWN + 0.3:
+				return
+			var tr = _ent(trays[0][0]) if not trays[0].is_empty() else null
+			if tr == null:
+				return
+			if stacks[tr.eid].is_empty():
+				_lab_tower(0, 0, SIX)
+			respawn(h, Vector3(tr.global_position.x, 1.0, tr.global_position.z + 1.0))
+			h.aim_flat = Vector3(0, 0, -1)
+			_lx["slap_at"] = 0.3
+			_lab_go("b_own_slap")
+		"b_own_slap":
+			var tr = _ent(trays[0][0])
+			if _lt > 0.3 and not _lx.has("own_done"):
+				_lx["own_done"] = true
+				_slap_towers(h)
+			if _lt > 0.8:
+				lab_m["b_own_slap_left"] = stacks[tr.eid].size()
+				var bp = game.players_by_peer.get(_bots[0])
+				lab_m["b_bot_team"] = team_of(_bots[0])
+				respawn(bp, Vector3(tr.global_position.x, 1.0, tr.global_position.z + 1.0))
+				bp.aim_flat = Vector3(0, 0, -1)
+				respawn(h, Vector3(-TABLE_X - 2.5, 1, TABLE_Z + 2.5))
+				_lab_go("b_enemy_slap")
+		"b_enemy_slap":
+			var tr = _ent(trays[0][0])
+			if _lt > 0.3 and not _lx.has("enemy_done"):
+				_lx["enemy_done"] = true
+				_slap_towers(game.players_by_peer.get(_bots[0]))
+			if _lt > 0.8:
+				lab_m["b_enemy_slap_left"] = stacks[tr.eid].size()
+				if int(lab_m.b_own_slap_left) < SIX.size() or int(lab_m.b_enemy_slap_left) >= SIX.size():
+					lab_m["result"] = "FAIL: slap topple rule"
+				var e := spawn_ing("patty", Vector3(0.5, 1.05, 0.0), 2)
+				cook[e.eid] = COOK_T + BURN_T
+				_lx["burnt_id"] = e.eid
+				_lab_go("c_burnt")
+		"c_burnt":
+			var id: int = _lx.burnt_id
+			if _lt > BURNT_LIFE - 1.0 and not _lx.has("early"):
+				_lx["early"] = true
+				lab_m["c_burnt_there_before"] = ings.has(id)
+			if _lt > BURNT_LIFE + 0.6:
+				lab_m["c_burnt_gone_after"] = not ings.has(id) and _ent(id) == null
+				if not lab_m.c_burnt_there_before or not lab_m.c_burnt_gone_after:
+					lab_m["result"] = "FAIL: burnt patty life"
+				var how: Array = META.card.how
+				lab_m["d_card_points"] = str(how[2]).contains("order %d points" % PTS_PERFECT) and str(how[2]).contains("order %d." % PTS_SLOPPY)
+				if not lab_m.d_card_points:
+					lab_m["result"] = "FAIL: card points"
+				if not lab_m.has("result"):
+					lab_m["result"] = "ok"
+				lab_report()
+				_lab_go("done")
