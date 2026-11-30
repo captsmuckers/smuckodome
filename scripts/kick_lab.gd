@@ -1,7 +1,7 @@
 extends Node
 ## Kick labs (./lab.sh kick votekick), run by the host in the lobby. They start their own headless
 ## clients (this process's children, --lab=kick_client) that join over real ENet, take orders through
-## Kick._c_lab, and write the reason they were dropped to user://lab_kick_<name>.txt.
+## Kick._c_lab, and write the reason they were dropped to user://lab_kick_lab_<port>_<name>.txt.
 ##   kick      a non-host can't kick (over the RPC); the host kicks Bob: Bob is disconnected and told
 ##             "kicked by the host"; Bob rejoining is refused (ban) and told so; after the ban runs
 ##             out Bob gets back in
@@ -32,7 +32,7 @@ func _start() -> void:
 		return
 	_started = true
 	for nm in ["Ann", "Bob", "Cat", "Robo"]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://lab_kick_%s.txt" % nm))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://lab_kick%s_%s.txt" % [Net.Wallet.lab_tag(), nm]))
 	var names := ["Ann", "Bob"] if Net.lab == "kick" else ["Ann", "Bob", "Cat", "Robo"]
 	for nm in names:
 		_spawn(nm)
@@ -75,7 +75,7 @@ func _joined(names: Array) -> bool:
 
 
 func _msg(nm: String) -> String:
-	var f := FileAccess.open("user://lab_kick_%s.txt" % nm, FileAccess.READ)
+	var f := FileAccess.open("user://lab_kick%s_%s.txt" % [Net.Wallet.lab_tag(), nm], FileAccess.READ)
 	return f.get_as_text() if f != null else ""
 
 
@@ -149,7 +149,7 @@ func _kick() -> void:
 			_out["bob_msg"] = _msg("Bob")
 			_check("bob_told", _msg("Bob").contains("kicked by the host"))
 			_check("ann_stays", _pid("Ann") != 0)
-			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://lab_kick_Bob.txt"))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://lab_kick%s_Bob.txt" % Net.Wallet.lab_tag()))
 			_spawn("Bob")   # tries to come straight back
 			_later(500)
 		3:

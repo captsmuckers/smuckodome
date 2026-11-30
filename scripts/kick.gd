@@ -38,7 +38,7 @@ func _lab_setup() -> void:
 	elif Net.lab == "kick_client":
 		# Labs: remember why the server dropped us (the lab reads the file).
 		Net.failed.connect(func(msg: String):
-			var f := FileAccess.open("user://lab_kick_%s.txt" % Net.local_name, FileAccess.WRITE)
+			var f := FileAccess.open("user://lab_kick%s_%s.txt" % [Net.Wallet.lab_tag(), Net.local_name], FileAccess.WRITE)
 			if f != null:
 				f.store_string(msg))
 

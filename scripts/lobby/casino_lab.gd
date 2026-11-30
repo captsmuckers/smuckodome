@@ -2543,8 +2543,8 @@ func _pay_stage(st: String) -> void:
 
 
 ## A game's result: server chips vs want now; the client's copies a moment later (pachinko saves on
-## the casino's 5 s debounce, so its wallet copy is checked after that; its file isn't: labs running in other
-## worktrees share user://wallets_lab and can write it meanwhile).
+## the casino's 5 s debounce, so its wallet copy is checked after that; its file isn't (labs used to share
+## one wallets dir; it's per port now, user://wallets_lab_<port>/, see Wallet.lab_tag()).
 func _pay_got(game_id: String, want: int, wait := 0.6) -> void:
 	m[game_id] = {"want": want, "got": casino.chips_of(1)}
 	_pay["check"] = [game_id, wait]

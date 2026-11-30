@@ -31,7 +31,11 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 ## How to work here
 - **Tests:**
   - **Labs:** `LAB_PORT=78xx ./lab.sh [scenario...]`.
-  - **Everything:** `tools/all_tests.sh`, which takes about 1 h 50 min on this VM.
+  - **What your change needs:** `LAB_PORT=7800 tools/test_changed.sh`. It maps the files changed since the last release tag (`--base REF` for another) to test groups, prints what runs and why, then runs it in parallel. `--dry-run` prints the plan only; `--files a.gd b.gd` plans for those files; `--full` is the whole pre-release suite (all labs, walls in every mode, every add-on game, net smoke, casino smoke). Files the mapping doesn't know fall back to `--full`; add them to `classify()` in the script.
+    - Casino files -> `casino_*` + `drunk` + `unstuck_casino` + `walls_lobby` + casino smoke. A mode's script(s) or its intros card -> its labs (lab.sh `mode_of`), `walls_<mode>`, `unstuck_all`, a net smoke. `games/<id>/` -> the same plus `check_game.sh <id>`. Shared core (`game.gd`, `net.gd`, `entities/*`, `mode.gd`, `ui/*`...) -> the lab-mode control labs, vote/spectate/shop labs and a 30 s one-bot net smoke in every mode. Docs -> nothing.
+  - **Parallel runner:** `tools/lab_parallel.sh [-j N] [--dry-run] [job...]`. Jobs are lab.sh scenarios, `game:<id>`, `net:<mode>` or `casino_smoke`; no jobs means every lab.sh scenario. Each worker calls `LAB_PORT=p ./lab.sh <s>` on its own port: `LAB_PORT`, +2, +4... (port+1 is kept for `bugreport_forward`), only 7800-7899, skipping busy ones. Workers default to `nproc` (`JOBS=` or `-j` to change). The SERIAL list at the top of the script (timing labs, each with its reason) runs alone at the end, then every failure is rerun alone: if it passes then it's reported as `FLAKY`, not as a failure. Logs are kept (the last line says where). Job durations go to `~/.cache/smuckodome/lab_times` so the longest start first next time. It uses every core: don't run it while other agents run labs.
+  - **Everything:** `tools/all_tests.sh` (all labs + every add-on game, through the parallel runner, same report format). It took about 1 h 50 min one at a time; `JOBS=1` still does that.
+  - Labs keep their wallet files, wallet key, backups, casino night board and kick-lab files per port (`user://wallets_lab_<port>/`..., see `Wallet.lab_tag()`), so parallel workers and other worktrees don't share them.
   - **Over the network:** `tools/net_smoke.sh`, about 32 min for all modes.
   - **Walls:** `tools/wall_audit.sh`.
   - **Casino:** `tools/casino_smoke.sh 60`.
@@ -51,8 +55,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 
 ## Known test debt
 - **Flaky labs:** `voice_relay`, `voice_level` and `kart_items` flip between pass and fail on unchanged code. Rerun them alone before chasing.
-- **Shared wallet file:** casino labs share `user://wallets_lab` across worktrees, so wallet-file checks can fail when several agents run casino labs at once. Rerun alone.
-- **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine.
+- **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine. It's on the parallel runner's SERIAL list, with `casino_load`.
 - **Team-plan side effect:** with the team plan, labs that use lab-only bots (not in the roster) can end up with uneven teams (3v1 in cookout labs). Real games are fine.
 - **Disconnect noise:** kicked or refused clients print "multiplayer instance isn't currently active" for a frame. Harmless.
 
