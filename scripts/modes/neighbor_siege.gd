@@ -237,6 +237,11 @@ func spawn_data(pid: int) -> Dictionary:
 	return team_spawn_data(pid)
 
 
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own tower.
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return _yard(team, TOWER) - from
+
+
 func spawn_point(pid: int, idx: int) -> Vector3:
 	var t := team_of(pid)
 	return _yard(t, Vector2(5.0 + (idx % 2) * 1.3, 3.8 + (idx / 2 % 3) * 1.3), 1.3)

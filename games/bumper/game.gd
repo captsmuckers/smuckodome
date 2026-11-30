@@ -1036,7 +1036,8 @@ func round_lines() -> Array:
 		lines.append("Next: %s" % MAPS[stage_order[round_n]].name)
 	if not knockoffs.is_empty():
 		var best := top_of(knockoffs)
-		lines.append("Most knock-offs: %s %d" % [pname_of(best), knockoffs[best]])
+		if best != 0:   # (top_of skips bots)
+			lines.append("Most knock-offs: %s %d" % [pname_of(best), knockoffs[best]])
 	return lines
 
 
