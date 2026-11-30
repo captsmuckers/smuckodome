@@ -83,6 +83,12 @@ func on_player_spawned(_p) -> void:
 	pass
 
 
+## Server: a player left the game (their body is already gone; players() no longer has them).
+## round_mode uses it to forget them in round_points, alive sets and winner lists.
+func on_player_left(_pid: int) -> void:
+	pass
+
+
 func on_player_fell(p) -> void:
 	respawn(p)
 

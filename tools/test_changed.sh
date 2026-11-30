@@ -67,7 +67,7 @@ group() {  # group <file> <what> <job...>
   local f="$1" w="$2"; shift 2
   add "$@"; why "$f -> $w"
 }
-CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote shop spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix"
+CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote shop spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix knock_immune $(labs_where "round_*" | tr "\n" " ")"
 
 intros() {  # map each changed line of scripts/intros.gd to the mode whose card it's in
   local f=scripts/intros.gd starts lines l m hit=0 mods=""

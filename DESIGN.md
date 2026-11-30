@@ -546,3 +546,21 @@ Per game:
 - **Projectiles:** `splat` props (pies).
 - **Frozen anchors:** posts, stumps, fires.
 - **Tape:** flex, snapping, ripping.
+- **Slaps (`player.gd`):** a slap knocks you down for 0.8 s; once a slap knock-down ends you can't be knocked
+  by another slap for `KNOCK_IMMUNE` = 1.0 s (you're still shoved), and a slap while you're already down from
+  one doesn't extend it. No stun-locks.
+- **The round machine (`round_mode.gd`, every best-of-3 add-on game; API in docs/MINIGAMES.md):**
+  - *Countdown:* `countdown_freeze` (default on): frozen, no slaps, until GO (hide-and-seek games freeze only the seekers).
+  - *Ties:* a Free-for-all match tied on round wins after the last round plays one sudden-death round (60% of
+    the round clock) between only the tied players; the rest are benched and heckle. Teams: a 1-1 or 0-0
+    series plays one sudden-death round instead of a draw. Still tied: FFA shares, Teams draws.
+  - *Timeouts (FFA):* no shared rounds. 2+ survivors at the buzzer go to the game's own sudden-death phase
+    (`overtime_begin`) or, without one, to the survivor closest to the centre (`overtime_pick`).
+  - *1 vs All:* points, not rounds (crowd win 1 each; IT win 2 for the IT, 1 for each helper who tagged);
+    two ITs from 8 players; who has been IT is remembered for the whole session (by name, every 1-vs-All game).
+  - *Leavers:* purged from round points, round wins and winners lists; the game's `recompute_target()` resizes
+    targets. Winners are always connected players.
+  - *Mid-round joiners* are benched (eliminated, slaps don't knock players) until the next round and never
+    counted in targets, chairs or alive counts; a countdown joiner plays.
+  - Labs: `round_tie`, `round_share`, `round_teams`, `round_leave`, `round_points`, `round_freeze`,
+    `round_join`, `knock_immune` (scripts/modes/round_lab.gd); the smoke test fails a FFA match with 0 or 3+ winners.

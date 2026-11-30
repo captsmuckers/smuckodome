@@ -532,6 +532,11 @@ func _setup_its() -> void:
 	_calc_target()
 
 
+## round_mode: someone left mid-round; the target was sized for the old head count.
+func recompute_target() -> void:
+	_calc_target()
+
+
 func _calc_target() -> void:
 	var n_its := _present_its().size()
 	var raiders := maxi(0, everyone().size() - n_its)
