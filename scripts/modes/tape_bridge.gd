@@ -7,14 +7,25 @@ extends "res://scripts/modes/mode.gd"
 ## your stakes, the pier, and junk you've already taped, and turns with your aim). The Use action tapes it
 ## down at every contact. Use while holding a taped piece RIPS it off; the Slap action then throws it.
 ## First team with everyone across, plus its grill and its cooler at its BBQ, wins.
+## Review 3.4 (2026-11-29): the bridge is no longer optional. The pier is a thin POST that holds the bridge
+## but is too thin to stand on (you slip off), and nobody sails over open water: a body in the air over the
+## drain with no deck under it keeps at most OPEN_MAX_V of its forward speed and drops in. The grill and cooler can't be thrown (a throw just drops them), the grill is 30 kg for a
+## team of 1-2 and 55 kg for bigger teams, the flood starts at FLOOD_AT s, a timeout is scored by the SHARE
+## of each team across (+ half a point each for the grill and cooler), and when the wall closes it sends
+## a stolen grill or cooler home too.
 
 const Audio = preload("res://scripts/audio.gd")
 
 const CANAL := 3.0                 # canal spans z in [-CANAL, CANAL]
 const LANES := [-6.0, 6.0]         # lane centre x per team
 const STAKE_DX := [-1.2, 0.0, 1.2] # stakes per bank, per lane
-const PIER_DEPTH := 1.2
+const PIER_DEPTH := 0.3            # the mid-drain post (1.2 m deep pier before: people jumped across on it)
 const ROUND := 240.0
+const FLOOD_AT := 150.0            # the flash flood starts here (192 s before, review 3.4 S4)
+const OPEN_MAX_V := 3.5            # m/s: the most horizontal speed you keep in the air over open water (a sprint
+                                   # jump is 8 m/s: it would clear the 6 m drain; capped, with double gravity, you drop in)
+const GRILL_BIG := 55.0            # grill kg for a team of 3+ (two carriers)...
+const GRILL_SMALL := 30.0          # ...and for a team of 1-2
 const WATER_START := -1.6
 const ZONE_HALF := Vector3(2.6, 3.0, 2.0)
 # The wall down the middle (x = 0). Closed for WALL_CLOSED s, then down for WALL_OPEN s, repeat.
@@ -67,7 +78,7 @@ func _init() -> void:
 	cam_dist = 9.0
 	cam_pitch = -28.0
 	title = "DUCT TAPE BRIDGE"
-	blurb = "RED (left half) vs BLUE (right half). Grab junk from your pile and carry it to your lane: a ghost shows where it goes, Use tapes it there.\nThe wall in the middle drops for 15 s every 30 s: raid time.\nEveryone + your grill + your cooler at your BBQ first wins."
+	blurb = "Bridge the drain, get your team and BBQ across first."
 	kill_y = -3.0
 	time_left = ROUND
 	allow_tape = true
@@ -129,9 +140,7 @@ func _wall_tick(dt: float) -> void:
 	if left <= WALL_WARN and not _wall_warned:
 		_wall_warned = true
 		if wall_open:
-			game.announce("WALL CLOSES IN 5! Get back to your own side!", true)
-		else:
-			game.announce("The wall drops in 5... RAID TIME is coming")
+			game.announce("WALL CLOSES IN 5", true)
 	if left <= 0.0:
 		if wall_open:
 			_close_wall()
@@ -151,7 +160,7 @@ func _open_wall() -> void:
 	_wall_t = 0.0
 	_wall_warned = false
 	wall_opens += 1
-	game.announce("THE WALL IS DOWN! %d s to raid their side!" % int(WALL_OPEN), true)
+	game.announce("WALL DOWN", true)
 	for z in [CANAL + 3.0, CANAL + 8.0, -CANAL - 3.0, -CANAL - 8.0]:
 		game.fx("poof", Vector3(0, 0.5, z), 1.2)
 
@@ -192,14 +201,21 @@ func _close_wall() -> void:
 			var sx := signf(ex) if absf(ex) > 0.01 else (1.0 if randf() < 0.5 else -1.0)
 			e.global_position = Vector3(sx * (reach + 0.05), e.global_position.y + 0.1, e.global_position.z)
 			e.linear_velocity = Vector3.ZERO
-	for id in grills + coolers:
-		var e = game.entities.get(id)
-		if e != null and is_instance_valid(e) and absf(e.global_position.x) < 0.8:
-			e.global_position.x = signf(e.global_position.x if absf(e.global_position.x) > 0.01 else 1.0) * 0.85
-	if caught.is_empty():
-		game.announce("WALL UP! Everyone made it home.", true)
-	else:
-		game.announce("WALL UP! Sent home: %s" % ", ".join(PackedStringArray(caught)), true)
+	# A grill or cooler on the other team's half goes home too (review 3.4 S6: it was a hostage for a whole
+	# wall cycle); one on the line is pushed off it.
+	for t in 2:
+		for id in [grills[t], coolers[t]]:
+			var e = game.entities.get(id)
+			if e == null or not is_instance_valid(e):
+				continue
+			if e.global_position.x * signf(LANES[t]) < 0.0:
+				for q in players():
+					if q.grab_target == e:
+						q._release()
+				reset_prop(e, _bbq_home(t, id == coolers[t]))
+			elif absf(e.global_position.x) < 0.8:
+				e.global_position.x = signf(e.global_position.x if absf(e.global_position.x) > 0.01 else 1.0) * 0.85
+	game.announce("WALL UP", true)
 
 
 # ------------------------------------------------------------------ the yard (every peer)
@@ -230,11 +246,10 @@ func build_static() -> void:
 		var c: Color = TEAM_COLORS[t]
 		var zc := _zone(t)
 		Build.box(self, Vector3(ZONE_HALF.x * 2, 0.02, ZONE_HALF.z * 2), zc + Vector3(0, 0.01, 0), Color(c.r, c.g, c.b, 0.45), Vector3.ZERO, false)
-		Build.board(self, "%s BBQ\ngrill + cooler here" % TEAM_NAMES[t], zc + Vector3(0, 0, -2.3), 0.0, 44, Color(1, 1, 1), c.darkened(0.1), 1.1)
+		Build.board(self, "%s BBQ" % TEAM_NAMES[t], zc + Vector3(0, 0, -2.3), 0.0, 44, Color(1, 1, 1), c.darkened(0.1), 1.1)
 		Build.model(self, "furniture/table", zc + Vector3(0, 0, -1.4), Vector3(1.8, 0.8, 0.9))
 		Build.model(self, "food/burger", zc + Vector3(-0.4, 0.8, -1.4), Vector3(0.3, 0.2, 0.3))
 		Build.model(self, "food/hot-dog", zc + Vector3(0.4, 0.8, -1.4), Vector3(0.3, 0.15, 0.3))
-		Build.paint(self, "%s TEAM\nbuild here" % TEAM_NAMES[t], Vector3(LANES[t], 0.02, CANAL + 1.4), 64, c.lightened(0.2))
 		Build.paint(self, "%s SIDE" % TEAM_NAMES[t], Vector3(signf(LANES[t]) * 7.5, 0.02, CANAL + 7.5), 110, c)
 	var n0 := get_child_count()
 	Build.surround(self, Vector3(0, 0, 0), Vector2(15, 13.5), 15, "nwe")
@@ -252,15 +267,17 @@ func server_start() -> void:
 					{"shape": "cyl", "radius": 0.07, "height": 0.7, "offset": Vector3(0.38, 0.4, 0), "color": TEAM_COLORS[t], "nocol": true},
 				], "sock": [Vector3(0, 0.15, -0.3 * s)], "team": t}
 				_anchor(d, Vector3(LANES[t] + dx, -0.1, s * (CANAL + 0.25)))
-		# Concrete pier in the middle of the lane
+		# A thin concrete post in the middle of the lane: it holds the bridge up, but it's too thin to stand on
+		# (_mode_rules shoves anyone standing on it into the drain).
 		var socks: Array = []
 		for dx in STAKE_DX:
 			for s in [1.0, -1.0]:
-				socks.append(Vector3(dx, 2.5, s * (PIER_DEPTH * 0.5 - 0.18)))
-		_anchor({"parts": [
+				socks.append(Vector3(dx, 2.5, s * 0.42))   # (where the old 1.2 m pier's were: same plank spans)
+		var post = _anchor({"parts": [
 			{"size": Vector3(3.8, 5.0, PIER_DEPTH), "color": Color(0.62, 0.62, 0.65)},
 			{"size": Vector3(3.8, 0.04, 0.12), "offset": Vector3(0, 2.51, 0), "color": TEAM_COLORS[t], "nocol": true},
 		], "sock": socks, "team": t}, Vector3(LANES[t], -2.45, 0))
+		posts.append(post)
 	for t in 2:
 		var px := _pile_x(t)
 		var s := signf(LANES[t])
@@ -277,7 +294,7 @@ func server_start() -> void:
 			{"size": Vector3(1.0, 0.5, 0.6), "offset": Vector3(0, 0.45, 0), "color": BLACK},
 			{"size": Vector3(0.9, 0.45, 0.5), "offset": Vector3(0, -0.05, 0), "color": Color(0.25, 0.25, 0.25)},
 			{"shape": "sphere", "radius": 0.12, "offset": Vector3(0, 0.78, 0), "color": TEAM_COLORS[t], "nocol": true},
-		], "mass": 30.0 if solo else 55.0, "value": 0, "fragility": 0.0, "label_h": 1.4}, Vector3(ox, 0.6, CANAL + 5.5))
+		], "mass": GRILL_SMALL if solo else GRILL_BIG, "value": 0, "fragility": 0.0, "label_h": 1.4}, Vector3(ox, 0.6, CANAL + 5.5))
 		grills[t] = g.eid
 		var c = furniture("%s cooler" % tn, {"parts": [
 			{"size": Vector3(0.8, 0.5, 0.5), "color": TEAM_COLORS[t].lerp(WHITE, 0.3)},
@@ -303,13 +320,23 @@ func server_start() -> void:
 	_wall_flags()
 
 
-func _anchor(d: Dictionary, pos: Vector3) -> void:
+func _anchor(d: Dictionary, pos: Vector3):
 	d["frozen"] = true
 	d["nograb"] = true
 	d["fragility"] = 0.0
 	d["name"] = ""
 	d["mass"] = 500.0
-	game.spawn("prop", pos, d)
+	return game.spawn("prop", pos, d)
+
+
+## Where a team's grill / cooler starts (and goes back to).
+func _bbq_home(t: int, cooler: bool) -> Vector3:
+	return Vector3(LANES[t] + signf(LANES[t]) * 2.7, 0.3 if cooler else 0.6, CANAL + (7.8 if cooler else 5.5))
+
+
+## Grill weight for a team of n (review 3.4 S2: it went by the whole match's size).
+static func grill_kg(n: int) -> float:
+	return GRILL_SMALL if n <= 2 else GRILL_BIG
 
 
 func _junk(pname: String, span: Vector3, col: Color, mass: float, pos: Vector3, yaw := 0.0):
@@ -621,17 +648,18 @@ func server_tick(dt: float) -> void:
 	_lab_tick(dt)
 	# The storm drain fills up. Slowly, then not slowly.
 	var k := clampf(_t / ROUND, 0.0, 1.0)
-	water_y = lerpf(WATER_START, -0.25, k / 0.8) if k < 0.8 else lerpf(-0.25, 0.14, (k - 0.8) / 0.2)
+	var kf := FLOOD_AT / ROUND
+	water_y = lerpf(WATER_START, -0.25, k / kf) if k < kf else lerpf(-0.25, 0.14, (k - kf) / (1.0 - kf))
 	if water:
 		water.global_position = Vector3(0, water_y, 0)
-	if not _flood_said and k >= 0.8:
+	if not _flood_said and k >= kf:
 		_flood_said = true
-		game.announce("FLASH FLOOD! The tape is getting soggy!", true)
+		game.announce("FLASH FLOOD", true)
+	_mode_rules()
 	# The neighbor keeps throwing junk over the fence onto the pile.
 	_junk_t -= dt
 	if _junk_t <= 0.0:
 		_junk_t = 35.0
-		game.announce("The neighbor threw more junk over the fence (a plank each)")
 		for t in 2:
 			var j = _junk("Plank", Vector3(3.4, 0.12, 0.5), WOOD.darkened(randf() * 0.3), 14.0, Vector3(_pile_x(t) + randf_range(-0.4, 0.4), 3.0, CANAL + 6.0))
 			j.linear_velocity = Vector3(0, 0, -1)
@@ -660,7 +688,6 @@ func server_tick(dt: float) -> void:
 				_sog.erase(id)
 				game.untape(e)
 				e.state = 0
-				game.announce("Soggy tape let go of a %s" % str(e.data.get("junk", "piece")).to_lower())
 		else:
 			_sog.erase(id)
 	# People and BBQ stuff in the water
@@ -696,13 +723,88 @@ func _in_zone(id: int, t: int) -> bool:
 	return absf(d.x) < ZONE_HALF.x and absf(d.z) < ZONE_HALF.z and e.global_position.y > -0.5
 
 
-func _points(t: int) -> int:
-	return across[t] + (1 if _in_zone(grills[t], t) else 0) + (1 if _in_zone(coolers[t], t) else 0)
+## Timeout score (review 3.4 S3): the SHARE of the team across (0..1), + 0.5 each for the grill and the
+## cooler at the BBQ. Heads used to count, so the bigger team won uneven matches.
+func _points(t: int) -> float:
+	var n := team_players(t).size()
+	var share := float(across[t]) / n if n > 0 else 0.0
+	return share + (0.5 if _in_zone(grills[t], t) else 0.0) + (0.5 if _in_zone(coolers[t], t) else 0.0)
+
+
+var _rules_t := 0.0
+
+
+## Is this spot over (or on) a piece of junk somebody taped down? (with a little margin: seams count)
+func _over_deck(pos: Vector3) -> bool:
+	for id in junk:
+		var e = game.entities.get(id)
+		if e == null or not is_instance_valid(e) or _st(e) == 0:
+			continue
+		var l: Vector3 = e.global_transform.affine_inverse() * pos
+		var sp: Vector3 = e.data.span
+		if absf(l.x) < sp.x * 0.5 + 0.35 and absf(l.z) < sp.z * 0.5 + 0.35 and l.y > -0.5 and l.y < 2.2:
+			return true
+	return false
+
+var posts: Array = []               # the two mid-drain posts (server)
+var _held_bbq := {}                # grill/cooler id -> true while somebody holds it
+
+
+## Every tick: no jumping the drain, no standing on the post, team-sized grills, and no throwing the grill or
+## cooler (a throw just drops it).
+func _mode_rules() -> void:
+	var space := get_world_3d().direct_space_state
+	for p in players():
+		var pp: Vector3 = p.global_position
+		# Over open water with nothing under you (a jump across, a running leap): your forward speed is capped
+		# and you drop in. Over the deck (taped junk), the banks or the post, nothing happens.
+		if absf(pp.z) < CANAL - 0.25 and pp.y > -0.4 and p.vehicle == null and p.grab_target == null and p._ground() == null:
+			var dq := PhysicsRayQueryParameters3D.create(pp, pp + Vector3.DOWN * 3.0)
+			dq.exclude = [p.get_rid()]
+			dq.collision_mask = 1
+			var under := space.intersect_ray(dq)
+			var deck: bool = _over_deck(pp) or (not under.is_empty() and (under.collider is RigidBody3D) and not under.collider.has_meta("is_player"))
+			if not deck:
+				var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
+				if hv.length() > OPEN_MAX_V:
+					var keep := hv.normalized() * OPEN_MAX_V
+					p.linear_velocity = Vector3(keep.x, p.linear_velocity.y, keep.z)
+				p.apply_central_force(Vector3.DOWN * 9.8 * p.mass)   # (and it drops twice as fast)
+		# standing on a post (not on a plank over it): too thin, you slip off into the drain
+		if absf(pp.z) < 0.6 and pp.y > -0.6 and pp.y < 1.6:
+			var q := PhysicsRayQueryParameters3D.create(pp, pp + Vector3.DOWN * 1.4)
+			q.exclude = [p.get_rid()]
+			q.collision_mask = 1
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty() and posts.has(hit.collider) and not _over_deck(pp):
+				var side := signf(pp.z) if absf(pp.z) > 0.02 else (1.0 if randf() < 0.5 else -1.0)
+				p.apply_central_impulse(Vector3(0, -1.0, side * 3.5) * p.mass)
+				p.knock(0.6)
+	for t in 2:
+		for id in [grills[t], coolers[t]]:
+			var e = game.entities.get(id)
+			if e == null or not is_instance_valid(e):
+				continue
+			var held := int(e.get_meta("grabbers", 0)) > 0
+			if not held and _held_bbq.has(id):
+				# just let go: whatever speed a throw gave it, it only drops (review 3.4 N1)
+				e.linear_velocity = Vector3(0, minf(e.linear_velocity.y, 0.0), 0)
+			if held:
+				_held_bbq[id] = true
+			else:
+				_held_bbq.erase(id)
+	_rules_t -= get_physics_process_delta_time()
+	if _rules_t <= 0.0:
+		_rules_t = 1.0
+		for t in 2:
+			var g = game.entities.get(grills[t])
+			var kg := grill_kg(team_players(t).size())
+			if g != null and is_instance_valid(g) and absf(g.mass - kg) > 0.1:
+				g.mass = kg
 
 
 func on_player_fell(p) -> void:
 	game.fx("splash", Vector3(p.global_position.x, water_y, p.global_position.z), 1.2)
-	game.announce("%s fell in the storm drain" % p.pname)
 	dunks[p.peer_id] = dunks.get(p.peer_id, 0) + 1
 	respawn(p, _home(maxi(0, int(p.team))))
 
@@ -716,7 +818,6 @@ func on_prop_fell(prop) -> void:
 					q._release()
 			reset_prop(prop, Vector3(LANES[t] + randf_range(-1, 1), 0.8, CANAL + 6.0))
 			game.fx("splash", Vector3(prop.global_position.x, water_y, prop.global_position.z), 0.8)
-			game.announce("The %s fell in. Fished it out." % prop.pname.to_lower())
 			return
 	if junk.has(prop.eid):
 		lost += 1
@@ -732,7 +833,6 @@ func on_untape(a, by: int) -> void:
 		tn = TEAM_NAMES[st - 1] + "'s "
 	if st > 0 and game.players_by_peer.has(by) and int(game.players_by_peer[by].team) != st - 1:
 		rips[by] = rips.get(by, 0) + 1
-	game.announce("%s ripped the tape off %s%s" % [pname_of(by), tn, str(a.data.get("junk", "thing")).to_lower()])
 
 
 func on_tape_snap(_a, _b) -> void:
@@ -745,26 +845,17 @@ func is_over() -> bool:
 	return time_left == 0.0 or winner >= 0
 
 
+## Owner HUD rule: the clock, one chip (the wall and who's across), the wall's last 5 s in the centre.
 func hud() -> Dictionary:
-	var lines: Array = []
-	for t in 2:
-		lines.append("%s  across %d/%d   grill %s   cooler %s" % [TEAM_NAMES[t], across[t], team_players(t).size(),
-			"OK" if _in_zone(grills[t], t) else "--", "OK" if _in_zone(coolers[t], t) else "--"])
-	var rise := water_y - WATER_START
-	lines.append("Water +%.1f m%s" % [rise, "   FLOODING!" if _flood_said else ""])
 	var left := wall_left()
 	var center := ""
-	if wall_open:
-		lines.append("WALL DOWN: closes in %d s" % ceili(left))
-		if left <= WALL_WARN:
-			center = "WALL CLOSES IN %d\nGET BACK TO YOUR SIDE!" % ceili(left)
-	else:
-		lines.append("WALL UP: drops in %d s" % ceili(left))
-		if left <= WALL_WARN:
-			center = "WALL DROPS IN %d" % ceili(left)
-	if _t < 7.0:
-		center = "RED = LEFT  ·  BLUE = RIGHT"
-	return {"title": title, "timer": time_left, "lines": lines, "center": center}
+	if left <= WALL_WARN:
+		center = ("WALL UP IN %d" if wall_open else "WALL DOWN IN %d") % ceili(left)
+	var chips: Array = [("WALL DOWN %d" if wall_open else "WALL UP %d") % ceili(left)]
+	for t in 2:
+		var bbq := (1 if _in_zone(grills[t], t) else 0) + (1 if _in_zone(coolers[t], t) else 0)
+		chips.append("%s %d/%d%s" % [TEAM_NAMES[t], across[t], team_players(t).size(), " +BBQ" if bbq == 2 else (" +½" if bbq == 1 else "")])
+	return {"title": title, "timer": time_left, "lines": [], "center": center, "chips": "  ·  ".join(PackedStringArray(chips))}
 
 
 func results_text() -> String:
@@ -773,8 +864,8 @@ func results_text() -> String:
 	if w < 0:
 		var p0 := _points(0)
 		var p1 := _points(1)
-		w = 0 if p0 > p1 else (1 if p1 > p0 else -1)
-		lines.append("Time! RED %d - %d BLUE (people across + grill + cooler at the BBQ)" % [p0, p1])
+		w = 0 if p0 > p1 + 0.001 else (1 if p1 > p0 + 0.001 else -1)
+		lines.append("Time! RED %.1f - %.1f BLUE (share of the team across + half a point each for the grill and cooler)" % [p0, p1])
 	else:
 		lines.append("%s TEAM got everyone and the BBQ across with %ds to spare!" % [TEAM_NAMES[w], int(time_left)])
 	if w >= 0:
@@ -893,8 +984,57 @@ func _lab_tick(dt: float) -> void:
 			_lab_sim(dt)
 		"bridge_wall", "bridge_wall_open", "bridge_wall_home":
 			_lab_wall(dt)
+		"bridge_rules":
+			_lab_rules()
 		_:
 			_lab_measure(dt)
+
+
+## bridge_rules (review 3.4): a player dropped on the mid-drain post falls through into the drain; a jump
+## sprinting off the bank to jump it lands you in the drain; a thrown cooler only drops; a team of 2 gets the 30 kg grill; the wall closing
+## sends a stolen grill home; the timeout score is the share across.
+var _rd = null
+
+
+func _lab_rules() -> void:
+	var me = game.players_by_peer.get(1)
+	if me == null:
+		return
+	if _rd == null:
+		teams[950] = 0
+		_rd = game.spawn("player", Vector3(LANES[0] + 1.5, 1.3, CANAL + 6.0), {"peer": 950, "name": "Jumper", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]})
+		respawn(me, Vector3(LANES[0], 1.2, 0.0))   # standing on top of RED's post
+		_rd.global_position = Vector3(LANES[0] + 1.5, 1.0, CANAL + 3.5)
+		return
+	# the jumper sprints at the drain from 3.5 m back and jumps at the edge: lands in the drain
+	var jz: float = _rd.global_position.z
+	game.inputs[950] = {"m": Vector2(0, -1), "a": Vector3(0, 0, -1), "b": 16 | (1 if jz < CANAL + 0.4 and jz > CANAL - 0.2 else 0)}
+	lab_m["jump_min_z"] = minf(float(lab_m.get("jump_min_z", 99.0)), jz if _rd.global_position.y > -0.5 else 99.0)
+	lab_m["jumper_dunked"] = int(dunks.get(950, 0)) > 0
+	if _lt > 1.2 and not lab_m.has("post_fell"):
+		lab_m["post_fell"] = int(dunks.get(1, 0)) > 0 or me.global_position.y < -0.5 or me.global_position.z > CANAL
+	var c = game.entities.get(coolers[0])
+	if _lt > 0.5 and _lt < 0.55:
+		c.set_meta("grabbers", 1)   # (as if held for a moment...)
+	elif _lt >= 0.55 and not lab_m.has("_thrown"):
+		lab_m["_thrown"] = true
+		c.set_meta("grabbers", 0)   # (...then thrown hard across the drain)
+		c.linear_velocity = Vector3(0, 3.0, -9.0)
+	elif lab_m.has("_thrown") and not lab_m.has("cooler_v_after"):
+		lab_m["cooler_v_after"] = Vector2(c.linear_velocity.x, c.linear_velocity.z).length()
+	if _lt > 1.5 and not lab_m.has("grill_kg"):
+		lab_m["grill_kg"] = game.entities[grills[0]].mass
+		var g = game.entities[grills[0]]
+		g.global_position = Vector3(5.0, 0.6, CANAL + 5.0)   # on BLUE's half
+		_close_wall()
+		lab_m["grill_home_x"] = g.global_position.x
+	if _lt > 2.6:
+		across[0] = 1
+		lab_m["points_half_across"] = _points(0)
+		lab_m["ok"] = bool(lab_m["post_fell"]) and bool(lab_m["jumper_dunked"]) and float(lab_m["jump_min_z"]) > -CANAL \
+			and float(lab_m["cooler_v_after"]) < 0.5 and absf(float(lab_m["grill_kg"]) - GRILL_SMALL) < 0.1 \
+			and float(lab_m["grill_home_x"]) < 0.0 and absf(float(lab_m["points_half_across"]) - 0.5) < 0.01
+		lab_report()
 
 
 func _lab_measure(dt: float) -> void:

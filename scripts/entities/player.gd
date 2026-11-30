@@ -692,7 +692,7 @@ func _grab_candidate():
 	var best = null
 	var bs := 1e9
 	for c in _query(chest + aim_flat * 1.0, REACH + 0.9):
-		if c.get_meta("nograb", false) or c.freeze or c.get("vehicle") != null and c.vehicle != null:
+		if c.get_meta("nograb", false) or (c.freeze and not c.get_meta("grab_frozen", false)) or c.get("vehicle") != null and c.vehicle != null:
 			continue
 		if c.has_meta("is_player") and c.grab_immune > 0.0:
 			continue   # just wriggled free

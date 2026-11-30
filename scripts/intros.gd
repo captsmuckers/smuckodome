@@ -83,13 +83,14 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"bridge": {
-		"goal": "RED (left half) vs BLUE (right half): bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",
+		"goal": "RED (left) vs BLUE (right): bridge the storm drain, then get your whole team, grill and cooler to your BBQ first.",
 		"how": [
-			"Grab junk from YOUR pile ({grab}) and carry it to your lane. A ghost shows where it goes: green = both ends, solid.",
-			"{use} tapes it down. Yellow (one end) snaps when someone stands on it. The water keeps rising.",
-			"A wall splits the yard. Every 30 s it drops for 15 s: raid their pile or rip their bridge. Still on their side when it comes back up? Sent home.",
+			"{grab} junk from your pile and carry it to your lane: the ghost shows where it goes (green = both ends). {use} tapes it.",
+			"The drain is too wide to jump and the post in the middle won't hold you: build. The grill and cooler can't be thrown, carry them.",
+			"The middle wall drops for 15 s every 30 s: raid their pile, {use} on their bridge rips it. Caught on their side when it rises: sent home.",
+			"At 4:00 the team with the bigger share across wins (grill and cooler: half a point each).",
 		],
-		"tip": "Wall down: grab THEIR bridge + {use} rips the tape, then {slap} chucks it in the drain.",
+		"tip": "Water rises, then floods at 2:30: soggy tape lets go.",
 		"team": "Teams",
 	},
 	"fire": {
@@ -114,14 +115,14 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"siege": {
-		"goal": "Red vs Blue: knock their TOWER down to 0 HP (or have more HP left at the bell).",
+		"goal": "RED vs BLUE: knock their TOWER down to 0 HP.",
 		"how": [
-			"First 20 s: build a hut round your tower. Carry a box, door or plank to it and press {use}: it snaps on.",
-			"Be the GUNNER: aim at MAN IT on the post and click ({grab}), {aim} slides the ring onto their tower, {jump} FIRES. Heavy, fast junk hurts more.",
-			"SHOP counter: click BUY for one special shot each. UPGRADES counter: brick patch, quick reload, spiked junk (whole round).",
-			"The BRACE plunger by your tower: every hut piece back to full strength (40 s cooldown).",
+			"First 20 s (the catapults are locked): carry boxes, doors and planks to your tower, {use} snaps them into a hut.",
+			"GUNNER: aim at MAN IT on the post and {grab}. {aim} slides the ring onto their tower, {slap} FIRES. Heavy, fast junk hurts more.",
+			"Defend: {grab} as junk arrives, facing it, to catch it (specials burst in your hands). The SHOP and UPGRADES counters and the BRACE plunger are buttons too.",
+			"At the bell (3:00) the tower with more HP wins; equal HP is a draw.",
 		],
-		"tip": "Hold {grab} as junk lands on you to catch it. Nobody crosses the fence: get over somehow and you're sent home.",
+		"tip": "Nobody crosses the fence: get over somehow and you're sent home. A trash-can lid bats incoming junk away.",
 		"team": "Teams",
 	},
 	"lunch": {
