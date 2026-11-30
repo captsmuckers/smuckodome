@@ -756,8 +756,7 @@ func announce(text: String, big := false) -> void:
 func show_results(text: String) -> void:
 	if text != "" and not _results.visible:
 		Audio.ui("results")
-		Audio.ui("jingle", 0.8)
-		Audio.music("")
+		Audio.music("results")   # a short sting (audio/music_results), instead of the round music
 	_results.visible = text != ""
 	_results_l.text = text
 

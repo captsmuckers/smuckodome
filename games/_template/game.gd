@@ -10,6 +10,7 @@ const META := {
 	"name": "__NAME__",
 	"type": "__TYPE__",            # Free-for-all, Teams, 1 vs All, Co-op, Crews
 	"quick": true,                 # short best-of-3 game: gets the QUICK tag and filter
+	# "music": "party",            # optional background music set: party, racing, tense, sporty, sneaky, casino
 	"players": [2, 12],
 	"author": "__AUTHOR__",
 	"card": {

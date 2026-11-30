@@ -927,6 +927,7 @@ func _process(dt: float) -> void:
 	if ball != null:
 		ball.rotation.y += dt * 0.8
 	var inside := _viewer_inside()
+	preload("res://scripts/audio.gd").music("casino" if inside else "lobby")   # yard / cellar music (scripts/music.gd)
 	if game.hud != null and game.hud.get("title_override") != null:
 		game.hud.title_override = "SMUCKO'S" if inside else ""   # (not LOBBY down here; 2026-11-29)
 	_set_env(inside)

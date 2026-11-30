@@ -1,2 +1,45 @@
 Sounds and music: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
 kart_engine, kart_skid, kart_horn, kart_beepback, kart_beep, kart_go: synthesized for SmuckoDome (numpy), CC0.
+Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Trimmed to 2.5 minutes at most, faded out, volume-matched and re-encoded as Ogg Vorbis.
+
+# Every music file, one row each (Settings > Credits shows them; ./lab.sh music_pick checks every file has a row):
+# MUSIC: <file under audio/> | <title> | <author> | <source URL> | <licence> | <licence URL>
+# music_round is the "party" set (the default for games). Which set plays where: scripts/music.gd.
+MUSIC: music_menu/Wacky_Waiting.ogg | Wacky Waiting | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_lobby/Cheerful_Annoyance.ogg | Cheerful Annoyance | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_lobby/Farm_Frolics.ogg | Farm Frolics | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_round/Drumming_Sticks.ogg | Drumming Sticks | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_round/Italian_Mom.ogg | Italian Mom | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_round/Mishief_Stroll.ogg | Mishief Stroll | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_round/Polka_Train.ogg | Polka Train | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_round/Swinging_Pants.ogg | Swinging Pants | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_lobby/Wallpaper.ogg | Wallpaper | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100843 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_lobby/Carefree.ogg | Carefree | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_lobby/Easy_Lemon.ogg | Easy Lemon | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200076 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_lobby/Gonna_Start.ogg | Gonna Start | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400001 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_casino/Bossa_Antigua.ogg | Bossa Antigua | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_casino/Lobby_Time.ogg | Lobby Time | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_casino/Local_Forecast_Elevator.ogg | Local Forecast - Elevator | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300012 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_casino/George_Street_Shuffle.ogg | George Street Shuffle | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300035 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_casino/Kool_Kats.ogg | Kool Kats | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100601 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_round/Fluffing_a_Duck.ogg | Fluffing a Duck | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100768 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_round/Monkeys_Spinning_Monkeys.ogg | Monkeys Spinning Monkeys | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_round/Pixel_Peeker_Polka_faster.ogg | Pixel Peeker Polka - faster | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100833 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_round/Spazzmatica_Polka.ogg | Spazzmatica Polka | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100721 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_round/Quirky_Dog.ogg | Quirky Dog | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500053 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_racing/Hustle.ogg | Hustle | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100793 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_racing/Exhilarate.ogg | Exhilarate | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300028 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_racing/Ouroboros.ogg | Ouroboros | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400007 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_tense/Volatile_Reaction.ogg | Volatile Reaction | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_tense/Cut_and_Run.ogg | Cut and Run | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100851 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_tense/Movement_Proposition.ogg | Movement Proposition | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100778 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sporty/The_Cannery.ogg | The Cannery | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100845 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sporty/Run_Amok.ogg | Run Amok | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400024 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sporty/Sergio_s_Magic_Dustbin.ogg | Sergio's Magic Dustbin | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300012 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sneaky/Sneaky_Snitch.ogg | Sneaky Snitch | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100772 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sneaky/Investigations.ogg | Investigations | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100646 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_sneaky/Amazing_Plan.ogg | Amazing Plan | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100737 | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/
+MUSIC: music_results/jingles_SAX07.ogg | Sax jingle 07 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_results/jingles_SAX03.ogg | Sax jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_results/jingles_PIZZI07.ogg | Pizzicato jingle 07 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+MUSIC: music_results/jingles_PIZZI03.ogg | Pizzicato jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/

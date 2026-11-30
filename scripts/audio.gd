@@ -7,6 +7,7 @@ extends Node
 ##   Audio.at("boom", pos, 1.5)     3D one-shot (size scales volume)
 ##   Audio.ui("click")              2D one-shot (interface)
 ##   Audio.impact(pos, dv, mass)    physics bump, picks soft/hard and volume from how hard it hit
+##   Audio.music("racing")          music set (scripts/music.gd: which set where); "" stops it at once
 ##
 ## Buses: SFX, UI, Music; volumes live in user://settings.cfg [audio].
 
@@ -14,23 +15,37 @@ const ROOT := "res://audio"
 const POOL_3D := 24
 const POOL_2D := 8
 const CFG := "user://settings.cfg"
+const Music = preload("res://scripts/music.gd")
 const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof": 0.08, "jump": 0.1}
 
 static var i: Node = null   # the instance (null on headless / before Main is ready)
+static var requested := ""  # the last music set asked for (kept on headless too, for labs)
 
 var _bank := {}        # event -> Array[AudioStream] (lazy)
 var _p3: Array = []
 var _p2: Array = []
 var _n3 := 0
 var _n2 := 0
-var _music: AudioStreamPlayer
-var _music_name := ""
+var _mp: Array = []         # two music players, crossfaded
+var _mcur := 0              # the one playing now
+var _mtw: Array = [null, null]
+var _music_name := ""       # the set playing ("" = none)
+var _mtracks: Array = []
+var _morder: Array = []
+var _mlast := -1
+var _mleft := 0.0           # s until this track fades out (INF: loop forever)
+var _mgap := -1.0           # >= 0: quiet before the next track
+var _mrng := RandomNumberGenerator.new()
 var _last := {}        # event -> time last played (rate limit)
 var _test_muted := false
 var volumes := {"Master": 0.7, "SFX": 0.7, "UI": 0.55, "Music": 0.35}
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--lab=music_pick"):
+		var lab: Node = load("res://scripts/music_lab.gd").new()   # (runs headless too)
+		lab.name = "MusicLab"
+		add_child(lab)
 	if DisplayServer.get_name() == "headless":
 		return
 	i = self
@@ -64,9 +79,17 @@ func _ready() -> void:
 		p.bus = "UI"
 		add_child(p)
 		_p2.append(p)
-	_music = AudioStreamPlayer.new()
-	_music.bus = "Music"
-	add_child(_music)
+	make_music_players()
+
+
+## (also used by the music_pick lab on a headless copy)
+func make_music_players() -> void:
+	for n in 2:
+		var mp := AudioStreamPlayer.new()
+		mp.bus = "Music"
+		add_child(mp)
+		_mp.append(mp)
+	_mrng.randomize()
 
 
 func _exit_tree() -> void:
@@ -97,8 +120,9 @@ static func impact(pos: Vector3, dv: float, mass := 10.0) -> void:
 
 
 static func music(name: String) -> void:
+	requested = Music.canon(name)
 	if i != null:
-		i._play_music(name)
+		i._play_music(requested)
 
 
 static func set_volume(bus: String, v: float) -> void:
@@ -194,15 +218,84 @@ func _play2(event: String, vol: float) -> void:
 
 
 func _play_music(name: String) -> void:
-	if name == _music_name and _music.playing:
+	if name == _music_name and (name == "" or _mp[_mcur].playing or _mgap >= 0.0):
 		return
 	_music_name = name
-	var s: Array = _streams("music_" + name) if name != "" else []
-	if s.is_empty():
-		_music.stop()
+	_mgap = -1.0
+	_mlast = -1
+	_morder.clear()
+	_mtracks = _streams(Music.folder(name)) if name != "" else []
+	if _mtracks.is_empty():
+		for k in 2:
+			_fade(k, -80.0, 0.0)   # "" stops at once (Lawn Chairs: the music stopping is the game)
 		return
-	var st: AudioStream = s[randi() % s.size()]
+	_next_track(0.6 if name == "results" else Music.FADE)
+
+
+func _next_track(fade: float) -> void:
+	if _morder.is_empty():
+		_morder = Music.shuffle(_mtracks.size(), _mlast, _mrng)
+	var idx: int = _morder.pop_front()
+	_mlast = idx
+	var st: AudioStream = _mtracks[idx]
+	var one_shot := _music_name == "results"
+	var length := st.get_length()
 	if st is AudioStreamOggVorbis:
-		(st as AudioStreamOggVorbis).loop = true
-	_music.stream = st
-	_music.play()
+		(st as AudioStreamOggVorbis).loop = not one_shot and (_mtracks.size() == 1 or length < Music.LOOP_LEN)
+	if one_shot:
+		_mleft = INF
+	elif _mtracks.size() == 1:
+		_mleft = INF
+	else:
+		_mleft = Music.play_time(length)
+	_fade(_mcur, -80.0, fade)
+	_mcur = 1 - _mcur
+	var p: AudioStreamPlayer = _mp[_mcur]
+	p.stream = st
+	p.volume_db = -30.0 if fade > 0.0 else 0.0
+	p.play()
+	_fade(_mcur, 0.0, fade)
+
+
+## Fade one music player to db over t s (stops it when it reaches silence).
+func _fade(k: int, db: float, t: float) -> void:
+	if _mtw[k] != null:
+		(_mtw[k] as Tween).kill()
+		_mtw[k] = null
+	var p: AudioStreamPlayer = _mp[k]
+	if t <= 0.0:
+		p.volume_db = db
+		if db <= -79.0:
+			p.stop()
+		return
+	if not p.playing:
+		return
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", db, t).set_trans(Tween.TRANS_SINE)
+	if db <= -79.0:
+		tw.tween_callback(p.stop)
+	_mtw[k] = tw
+
+
+func _process(dt: float) -> void:
+	music_step(dt)
+
+
+func music_step(dt: float) -> void:
+	if _music_name == "" or _mtracks.is_empty() or _mp.is_empty():
+		return
+	if _mgap >= 0.0:
+		_mgap -= dt
+		if _mgap < 0.0:
+			_next_track(Music.FADE)
+		return
+	if _mleft == INF:
+		return
+	_mleft -= dt
+	var gap: float = Music.GAP.get(_music_name, 0.0)
+	if _mleft <= Music.FADE or not _mp[_mcur].playing:
+		if gap > 0.0:
+			_fade(_mcur, -80.0, Music.FADE)
+			_mgap = gap + Music.FADE
+		else:
+			_next_track(Music.FADE)

@@ -27,6 +27,7 @@ const META := {
 	"id": "mow_your_stripes",
 	"name": "MOW YOUR STRIPES",
 	"type": "Teams",
+	"music": "racing",   # scripts/music.gd
 	"quick": true,
 	"players": [2, 12],
 	"author": "Claude",

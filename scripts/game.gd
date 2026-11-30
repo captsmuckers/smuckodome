@@ -166,7 +166,7 @@ func _c_load_mode(id: String) -> void:
 	Lighting.for_mode(get_tree(), id, mode)
 	if rig != null:
 		rig.reset_for(mode)
-	Audio.music("lobby" if id == "lobby" else "round")
+	Audio.music(Audio.Music.set_for(id, mode))   # scripts/music.gd
 	if hud:
 		hud.show_results("")
 	if cam:

@@ -1,5 +1,5 @@
 extends Control
-## Settings window (Video / Audio / Controls). Opened from the main menu and the in-game pause menu:
+## Settings window (Video / Audio / Voice / Controls / Profile / Credits). Opened from the main menu and the in-game pause menu:
 ##   SettingsScript.open(parent)
 ## Esc / Start closes it (unless it's waiting for a key to rebind).
 
@@ -56,7 +56,7 @@ func _ready() -> void:
 	t.add_theme_font_size_override("font_size", 30)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(t)
-	for p in ["Video", "Audio", "Voice", "Controls", "Profile"]:
+	for p in ["Video", "Audio", "Voice", "Controls", "Profile", "Credits"]:
 		var b := Button.new()
 		b.text = p
 		b.pressed.connect(_show.bind(p))
@@ -76,6 +76,7 @@ func _ready() -> void:
 	pages["Voice"].settings = self
 	pages["Controls"] = _controls()
 	pages["Profile"] = _profile()
+	pages["Credits"] = load("res://scripts/ui/credits.gd").page()   # from audio/CREDITS.txt etc.
 	for k in pages:
 		pages[k].set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		stack.add_child(pages[k])

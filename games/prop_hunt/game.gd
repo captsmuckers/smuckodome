@@ -42,6 +42,7 @@ const META := {
 	"id": "prop_hunt",
 	"name": "JUST A LAMP",
 	"type": "1 vs All",
+	"music": "sneaky",   # scripts/music.gd
 	"quick": false,
 	"players": [2, 12],
 	"author": "Claude",

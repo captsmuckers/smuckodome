@@ -23,6 +23,7 @@ const META := {
 	"id": "bucket_brigade",
 	"name": "BUCKET BRIGADE",
 	"type": "Teams",
+	"music": "sporty",   # scripts/music.gd
 	"quick": true,
 	"players": [2, 12],
 	"author": "Claude",

@@ -35,6 +35,7 @@ const META := {
 	"id": "ready_or_not",
 	"name": "READY OR NOT",
 	"type": "1 vs All",
+	"music": "sneaky",   # scripts/music.gd
 	"quick": false,
 	"players": [2, 12],
 	"author": "Claude",
