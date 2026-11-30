@@ -10,13 +10,23 @@ extends "res://scripts/lobby/part.gd"
 ##   handler.on_button(pid, bid)        server: a press that passed every check
 ##   handler.button_enabled(pid, bid)   server: may this player press it now? (optional, default yes)
 ##   handler.button_lit(bid)            client: draw it lit (legal for me now)? (optional, default yes)
-##   btn.press(pid, tid, bid)           server: THE way in (clients' RPCs, bots and labs all come here)
-##   btn.engaged(tid)                   client: I pressed one of this table's buttons and I'm still in reach
+##   btn.press(pid, tid, bid)           server: THE way a press is checked (clients' RPCs come here)
+##   btn.use(pid, tid, bid)             server: enter that machine if needed, then press (bots and labs)
+##   btn.engaged(tid)                   client: I'm in this table (entered it) and still in reach
 ##   Keypad (casino/keypad.gd)          the bet keypad widget built from these buttons
 ##
 ## - Each button: a cap (box or round) on a dark bezel, an optional glyph on its face, and a small collider on
 ##   physics layer 23 (LAYER) that only button picking looks at: nothing collides with it, it never blocks
 ##   anyone's movement, the camera's spring arm or a throw.
+## - ENTER TO PLAY (2026-11-29, the owner: "Looking at a game the only prompt should be 'Play' or something to
+##   enter the game, and only then should I be able to look closer at the buttons"). Every table is made of
+##   places: a console / machine / station, from the button ids ("s2.hit" = place "s2" at blackjack, "m1.spin" =
+##   slot machine "m1"; a table without prefixes is one place ""). Outside a game, the crosshair picks a place's
+##   PLAY ZONE (an invisible box round its buttons, plus whatever the table adds in play_zone(place)) and the
+##   only label is "[LMB] Play  ROULETTE"; a click asks the server to enter (s_enter): it puts you at that place,
+##   or the nearest free one of the same table in reach (a place with a prefix holds one player), else refuses
+##   ("taken"). Only then do that place's buttons hover and press; a press anywhere else is refused ("outside").
+##   Leaving: {jump}, walking away (client and server both check), UNSTUCK / a teleport (casino.let_go).
 ## - Hover (client, every frame): the ray from the current camera through the crosshair (the screen centre),
 ##   against LAYER, a hit no further than REACH from your body and not hidden behind a wall. The hovered
 ##   button gets a glowing outline, and a label under the crosshair says "<NAME>" and "[LMB] press" (the key
@@ -32,6 +42,12 @@ const LAYER := 1 << 22         # physics layer 23: button picking only
 const REACH := 3.0             # metres from your body to the button
 const RATE := 8                # presses a second, most (per player)
 const EYE := 0.65              # line of sight starts this far above the body centre (the head)
+const ZONE_LAYER := 1 << 21    # physics layer 22: the PLAY zones (picking only, outside a game)
+const ENTER_REACH := REACH + 0.5   # server: you can enter a place this close to one of its buttons
+const ZONE_REACH := 5.0        # client: a PLAY zone can be picked this far from your body (then the place's buttons decide)
+const AWAY := REACH + 1.6      # client: further than this from your place's buttons = you walked away
+const AWAY_SERVER := REACH + 2.6   # server: the same, with slack (the client usually says so first)
+static var _PLACE_RE := RegEx.create_from_string("^[a-z][0-9]+$")
 
 var handlers := {}             # tid -> handler (a table)
 var all := {}                  # "tid|bid" -> {"tid", "bid", "root", "size", "label", "lit", "cap", "mesh", "hl", "on", "off"}
@@ -40,12 +56,21 @@ var stats := {"pressed": 0, "refused": {}}
 var chips_fn := Callable()     # client: my chips (keypad LEDs go red past them)
 var _rate := {}                # server: pid -> [second, count]
 var _clock := 0.0
-var _hover_of := {}            # server: pid -> key of the button they aim at
+var _hover_of := {}            # server: pid -> key of the button (or play zone) they aim at
 var _logged := {}
+var places := {}               # "tid|place" -> [button keys] (every peer; built in add())
+var inside := {}               # server: pid -> {"tid", "place"}: the machine each player entered
+var _away_t := 0.0
+var zones := {}                # "tid|place" -> {"body", "pos"} (every peer: the PLAY boxes, built once in the tree)
+var _zones_built := false
 
 # client
-var hover := ""                # the key I aim at ("" = none)
-var last_press := {}           # my last press the server took: {"tid", "bid", "t"} (engages that machine's camera)
+var hover := ""                # the key I aim at ("" = none; "@tid|place" = a PLAY zone, outside a game)
+var at := {}                   # the machine I'm in (the server said so): {"tid", "place", "t"} ({} = none)
+var last_press := {}           # my place's button the camera frames: {"tid", "bid", "t"} (set on enter, then each press)
+var last_nope := {}            # (labs) the last refusal the server sent me
+var on_out := Callable()       # client: the casino lets go of the camera when I'm taken out / walk away
+var _asked := 0
 var last_by := {}              # every peer: pid -> {tid: bid} of their last press there (where a win pops up)
 var _sent_hover := ""
 var _predicted := {}           # key -> ticks of a press I animated before the server echoed it
@@ -55,6 +80,7 @@ var _hl_off: StandardMaterial3D
 var _ui: Control = null
 var _ui_name: Label = null
 var _ui_hint: Label = null
+var _ui_row: HBoxContainer = null
 
 
 ## A pose for a button (or a label) on a face: +Y out of the face along `normal`, text reading up along
@@ -80,6 +106,10 @@ func add(h, bid: String, parent: Node3D, xf: Transform3D, opts := {}) -> Diction
 	root.transform = xf
 	parent.add_child(root)
 	var key := tid + "|" + bid
+	var pk := tid + "|" + place_of(bid)
+	if not places.has(pk):
+		places[pk] = []
+	places[pk].append(key)
 	var e := {"tid": tid, "bid": bid, "root": root, "size": size, "lit": true, "cap": null, "mesh": null, "hl": null,
 		"label": str(opts.get("label", (glyph if glyph != "" else bid) + " BUTTON")).to_upper(), "sphere": bool(opts.get("sphere", false))}
 	all[key] = e
@@ -229,12 +259,13 @@ func near(pos: Vector3, reach := REACH) -> Array:
 ## The button the camera ray from `o` along `dir` points at: {"key", "pos"}, or {} (nothing, a button out of
 ## reach of the body at `body`, or one hidden behind something solid). `ex`: bodies the wall check ignores
 ## (players). Clients call it every frame; labs call it with a camera pose.
-static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, body: Vector3, ex: Array = [], reach := REACH) -> Dictionary:
+## mask LAYER | ZONE_LAYER: outside a game, a PLAY zone (key "@tid|place") or a button (its key).
+static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, body: Vector3, ex: Array = [], reach := REACH, mask := LAYER) -> Dictionary:
 	dir = dir.normalized()
 	var q := PhysicsRayQueryParameters3D.create(o, o + dir * (o.distance_to(body) + reach + 0.5))
-	q.collision_mask = LAYER
+	q.collision_mask = mask
 	var hit := space.intersect_ray(q)
-	if hit.is_empty() or hit.collider == null or not (hit.collider as Object).has_meta("btn"):
+	if hit.is_empty() or hit.collider == null or not ((hit.collider as Object).has_meta("btn") or (hit.collider as Object).has_meta("zone")):
 		return {}
 	var at: Vector3 = hit.position
 	if at.distance_to(body) > reach:
@@ -245,13 +276,78 @@ static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, bod
 	var wall := space.intersect_ray(w)
 	if not wall.is_empty() and (wall.position as Vector3).distance_to(at) > 0.12:
 		return {}
-	return {"key": str((hit.collider as Object).get_meta("btn")), "pos": at}
+	var c := hit.collider as Object
+	return {"key": str(c.get_meta("btn")) if c.has_meta("btn") else "@" + str(c.get_meta("zone")), "pos": at}
+
+
+## The place a button id belongs to: "s2.hit" -> "s2", "m1.k5" -> "m1"; "spin", "k5", "led." -> "" (the table).
+static func place_of(bid: String) -> String:
+	var dot := bid.find(".")
+	if dot < 2:
+		return ""
+	var pre := bid.substr(0, dot)
+	return pre if _PLACE_RE.search(pre) != null else ""
+
+
+## The PLAY zones: per place, an invisible box round its buttons (in the frame of its first button, so a
+## tilted console gets a tilted box), plus the table's own boxes (play_zone(place) -> [[Transform3D, size]],
+## world space: a slot cabinet, the Big Spin's wheel). Layer ZONE_LAYER; nothing collides with them.
+func _build_zones() -> void:
+	if _zones_built:
+		return
+	for pk in places:
+		var r0: Node3D = all[places[pk][0]].root
+		if not r0.is_inside_tree() or not is_inside_tree():
+			return   # (not yet: try again next frame)
+	_zones_built = true
+	for pk in places:
+		var keys: Array = places[pk]
+		var tid := str(pk).get_slice("|", 0)
+		var place := str(pk).get_slice("|", 1)
+		var fr := Transform3D((all[keys[0]].root as Node3D).global_basis.orthonormalized(), pos_of(keys[0]))
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for k in keys:
+			var lp: Vector3 = fr.affine_inverse() * pos_of(k)
+			var hs: Vector3 = (all[k].size as Vector3) * 0.5
+			lo = lo.min(lp - hs)
+			hi = hi.max(lp + hs)
+		lo -= Vector3(0.07, 0.06, 0.07)
+		hi += Vector3(0.07, 0.1, 0.07)
+		var body := StaticBody3D.new()
+		body.name = "Zone_" + str(pk).replace("|", "_").replace(".", "_")
+		body.collision_layer = ZONE_LAYER
+		body.collision_mask = 0
+		body.set_meta("zone", pk)
+		add_child(body)
+		body.global_transform = Transform3D()
+		var boxes: Array = [[fr * Transform3D(Basis(), (lo + hi) * 0.5), hi - lo]]
+		var h = handlers.get(tid)
+		if h != null and h.has_method("play_zone"):
+			boxes.append_array(h.play_zone(place))
+		for b in boxes:
+			var cs := CollisionShape3D.new()
+			var sh := BoxShape3D.new()
+			sh.size = (b[1] as Vector3).abs().max(Vector3.ONE * 0.05)
+			cs.shape = sh
+			body.add_child(cs)
+			cs.global_transform = b[0]
+		zones[pk] = {"body": body, "pos": fr * ((lo + hi) * 0.5)}
+
+
+## How far a body position is from a place's nearest button (INF: no such place).
+func place_dist(pk: String, pos: Vector3) -> float:
+	var d := INF
+	for k in places.get(pk, []):
+		d = minf(d, pos.distance_to(pos_of(k)))
+	return d
 
 
 # ------------------------------------------------------------------ server
 
 func tick(dt: float) -> void:
 	_clock += dt
+	_tick_inside(dt)
 
 
 ## The one way to press a button (client RPCs, bots, labs). "" = pressed; otherwise why not:
@@ -259,13 +355,7 @@ func tick(dt: float) -> void:
 func press(pid: int, tid: String, bid: String) -> String:
 	var err := _check(pid, tid, bid)
 	if err != "":
-		stats.refused[err] = int(stats.refused.get(err, 0)) + 1
-		var lk := "%d/%s" % [pid, err]
-		if not _logged.has(lk):
-			_logged[lk] = true
-			Net.log_line("buttons: refused %s|%s from %s (%s)" % [tid, bid, mode.pname_of(pid) if mode != null else str(pid), err])
-		to_peer(pid, "_c_nope", [tid, bid, err])
-		return err
+		return _refuse(pid, tid, bid, err)
 	stats.pressed += 1
 	bcast("_c_press", [tid, bid, pid])
 	handlers[tid].on_button(pid, bid)
@@ -287,6 +377,9 @@ func _check(pid: int, tid: String, bid: String) -> String:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
 		return "player"
+	var e: Dictionary = inside.get(pid, {})
+	if str(e.get("tid", "")) != tid or str(e.get("place", "")) != place_of(bid):
+		return "outside"   # (you press only the machine you entered)
 	var at := pos_of(key)
 	if not at.is_finite() or p.global_position.distance_to(at) > REACH:
 		return "range"
@@ -296,6 +389,131 @@ func _check(pid: int, tid: String, bid: String) -> String:
 	if h.has_method("button_enabled") and not h.button_enabled(pid, bid):
 		return "disabled"
 	return ""
+
+
+# ------------------------------------------------------------------ entering a machine (server)
+
+## Enter a table at a place ("?" = the nearest free one in reach). A place with a prefix ("s2") holds one
+## player; if the one asked for is taken (or out of reach), the nearest free place of the same table in reach
+## is used instead, unless strict. "" = in; otherwise why not: unknown / player / range / taken. near_bid: the
+## button the camera frames first (else the place's button nearest to you).
+func enter(pid: int, tid: String, place := "?", strict := false, near_bid := "") -> String:
+	if not handlers.has(tid):
+		return _refuse(pid, tid, "", "unknown")
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return _refuse(pid, tid, "", "player")
+	var pos: Vector3 = p.global_position
+	var cands: Array = []
+	for pk in places:
+		if str(pk).get_slice("|", 0) == tid:
+			cands.append(str(pk).get_slice("|", 1))
+	if place != "?" and not cands.has(place):
+		return _refuse(pid, tid, "", "unknown")
+	var want := place
+	if place == "?" or (not strict and (not _free(pid, tid, place) or place_dist(tid + "|" + place, pos) > ENTER_REACH)):
+		want = ""
+		var bd := INF
+		var any_near := false
+		for c in cands:
+			var d := place_dist(tid + "|" + c, pos)
+			if d > ENTER_REACH:
+				continue
+			any_near = true
+			if c == place:
+				d -= 0.5   # (the one you aimed at wins a near tie)
+			if d < bd and _free(pid, tid, c):
+				bd = d
+				want = c
+		if want == "":
+			return _refuse(pid, tid, "", "taken" if any_near else "range")
+	if place_dist(tid + "|" + want, pos) > ENTER_REACH:
+		return _refuse(pid, tid, "", "range")
+	if not _free(pid, tid, want):
+		return _refuse(pid, tid, "", "taken")
+	var rep := near_bid if all.has(tid + "|" + near_bid) and place_of(near_bid) == want else ""
+	if rep == "":
+		var bd2 := INF
+		for k in places[tid + "|" + want]:
+			var d2 := pos.distance_to(pos_of(k))
+			if d2 < bd2:
+				bd2 = d2
+				rep = str(all[k].bid)
+	inside[pid] = {"tid": tid, "place": want}
+	stats["entered"] = int(stats.get("entered", 0)) + 1
+	to_peer(pid, "_c_enter", [tid, want, rep])
+	return ""
+
+
+func _free(pid: int, tid: String, place: String) -> bool:
+	if place == "":
+		return true   # (a one-place table: the Big Spin's stand, the bar, a Rec Room machine: the table decides)
+	for o in inside:
+		if o != pid and str(inside[o].tid) == tid and str(inside[o].place) == place:
+			return false
+	return true
+
+
+func _refuse(pid: int, tid: String, bid: String, err: String) -> String:
+	stats.refused[err] = int(stats.refused.get(err, 0)) + 1
+	var lk := "%d/%s" % [pid, err]
+	if not _logged.has(lk):
+		_logged[lk] = true
+		Net.log_line("buttons: refused %s|%s from %s (%s)" % [tid, bid, mode.pname_of(pid) if mode != null else str(pid), err])
+	to_peer(pid, "_c_nope", [tid, bid, err])
+	return err
+
+
+## Server: this player is out of whatever machine they were in (LEAVE, walking away, UNSTUCK, gone).
+func drop(pid: int, tell := true) -> void:
+	if inside.has(pid):
+		inside.erase(pid)
+		if tell:
+			to_peer(pid, "_c_out", [])
+
+
+## The machine a player is in: {"tid", "place"} or {}.
+func in_of(pid: int) -> Dictionary:
+	return inside.get(pid, {})
+
+
+## Bots and labs: enter the machine this button is on (that exact place) if you aren't in it, then press.
+func use(pid: int, tid: String, bid: String) -> String:
+	var e: Dictionary = inside.get(pid, {})
+	if str(e.get("tid", "")) != tid or str(e.get("place", "")) != place_of(bid):
+		if not all.has(tid + "|" + bid):
+			return _refuse(pid, tid, bid, "unknown")
+		var err := enter(pid, tid, place_of(bid), true, bid)
+		if err != "":
+			return err
+	return press(pid, tid, bid)
+
+
+## Walking away (and players who left the game): out of the machine (checked 4 times a second).
+func _tick_inside(dt: float) -> void:
+	_away_t -= dt
+	if _away_t > 0.0 or inside.is_empty():
+		return
+	_away_t = 0.25
+	for pid in inside.keys():
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p):
+			inside.erase(pid)
+			continue
+		if place_dist(str(inside[pid].tid) + "|" + str(inside[pid].place), p.global_position) > AWAY_SERVER:
+			drop(pid)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func s_enter(tid: String, place: String) -> void:
+	if multiplayer.is_server():
+		enter(multiplayer.get_remote_sender_id(), tid, place)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func s_leave() -> void:
+	if multiplayer.is_server():
+		drop(multiplayer.get_remote_sender_id(), false)
 
 
 ## A clear line from the player's head to a point (other players and the presser don't block it).
@@ -318,7 +536,11 @@ func hovering(pid: int) -> bool:
 	if k == "":
 		return false
 	var p = game.players_by_peer.get(pid)
-	return p != null and is_instance_valid(p) and p.global_position.distance_to(pos_of(k)) <= REACH + 0.6
+	if p == null or not is_instance_valid(p):
+		return false
+	if k.begins_with("@"):
+		return place_dist(k.substr(1), p.global_position) <= ENTER_REACH + 0.6
+	return p.global_position.distance_to(pos_of(k)) <= REACH + 0.6
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -334,7 +556,7 @@ func s_hover(key: String) -> void:
 
 
 func _set_hover(pid: int, key: String) -> void:
-	if key == "" or not all.has(key):
+	if key == "" or not (all.has(key) or (key.begins_with("@") and places.has(key.substr(1)))):
 		_hover_of.erase(pid)
 	else:
 		_hover_of[pid] = key
@@ -361,10 +583,37 @@ func _c_press(tid: String, bid: String, pid: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_nope(tid: String, bid: String, _why: String) -> void:
-	var at := pos_of(tid + "|" + bid)
-	if at.is_finite():
-		AudioX.at("clunk", at, 0.35, 1.6)
+func _c_nope(tid: String, bid: String, why: String) -> void:
+	last_nope = {"tid": tid, "bid": bid, "why": why, "t": Time.get_ticks_msec()}
+	if Net.dedicated:
+		return
+	var w := pos_of(tid + "|" + bid)
+	if not w.is_finite():
+		var me = _me()
+		w = me.global_position if me != null else Vector3.INF
+	if w.is_finite():
+		AudioX.at("clunk", w, 0.35, 1.6)
+
+
+## The server put me in a machine: its camera takes over (the tables' focus_xf read engaged() / last_press).
+@rpc("authority", "call_remote", "reliable")
+func _c_enter(tid: String, place: String, bid: String) -> void:
+	var now := Time.get_ticks_msec()
+	at = {"tid": tid, "place": place, "t": now}
+	last_press = {"tid": tid, "bid": bid, "t": now}
+	var w := pos_of(tid + "|" + bid)
+	if w.is_finite() and not Net.dedicated:
+		AudioX.at("click", w, 0.4, 0.8)
+
+
+## The server took me out (walked away, UNSTUCK).
+@rpc("authority", "call_remote", "reliable")
+func _c_out() -> void:
+	var was := not at.is_empty()
+	if was and on_out.is_valid():
+		on_out.call()
+	at = {}
+	last_press = {}
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -404,9 +653,9 @@ func anim(key: String) -> void:
 	cap.set_meta("tw", tw)
 
 
-## I pressed one of this table's buttons (the server took it) and I'm still within reach of that button.
+## I'm in this table (entered it: the server said so) and still within reach of my place's button.
 func engaged(tid: String, slack := 0.8) -> bool:
-	if str(last_press.get("tid", "")) != tid:
+	if str(at.get("tid", "")) != tid or str(last_press.get("tid", "")) != tid:
 		return false
 	var me = _me()
 	if me == null:
@@ -415,9 +664,28 @@ func engaged(tid: String, slack := 0.8) -> bool:
 	return at.is_finite() and me.global_position.distance_to(at) <= REACH + slack
 
 
-## Client: let go of the machine I'm at (LEAVE, or a teleport): its camera hands back the orbit camera.
+## Client: let go of the machine I'm at (LEAVE, a teleport, walking away): its camera hands back the orbit
+## camera, and the server hears I'm out.
 func release() -> void:
+	var was := not at.is_empty()
 	last_press = {}
+	at = {}
+	if was and game != null and multiplayer.has_multiplayer_peer():
+		if multiplayer.is_server():
+			drop(multiplayer.get_unique_id(), false)
+		else:
+			rpc_id(1, "s_leave")
+
+
+## Client: ask to enter the place behind this PLAY zone key ("@tid|place").
+func ask_enter(zkey: String) -> void:
+	var pk := zkey.substr(1)
+	var tid := pk.get_slice("|", 0)
+	var place := pk.get_slice("|", 1)
+	if multiplayer.is_server():
+		enter(multiplayer.get_unique_id(), tid, place)
+	else:
+		rpc_id(1, "s_enter", tid, place)
 
 
 func _me():
@@ -432,8 +700,17 @@ func _my_chips() -> int:
 
 
 func _process(dt: float) -> void:
-	if Net.dedicated or game == null or all.is_empty():
+	if game == null or all.is_empty():
 		return
+	_build_zones()
+	if Net.dedicated:
+		return
+	if not at.is_empty():
+		var me = _me()
+		if me == null or place_dist(str(at.tid) + "|" + str(at.place), me.global_position) > AWAY:
+			if on_out.is_valid():
+				on_out.call()   # (walked away: the casino lets go of the camera, which calls release())
+			release()
 	_lit_t -= dt
 	if _lit_t <= 0.0:
 		_lit_t = 0.1
@@ -452,7 +729,11 @@ func _process(dt: float) -> void:
 	_ui_tick()
 	# (2026-11-29, the owner: "I'd rather use the left mouse button to click on the buttons than E": {grab}
 	# presses, {use} still does; the server masks your grab while you aim at a button, casino.gd tick)
-	if hover != "" and (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus():
+	if hover.begins_with("@"):
+		if (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus() and Time.get_ticks_msec() - _asked > 400:
+			_asked = Time.get_ticks_msec()
+			ask_enter(hover)   # PLAY: the server puts me in (or says no: a clunk)
+	elif hover != "" and (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus():
 		var e: Dictionary = all[hover]
 		if e.lit:
 			_predicted[hover] = Time.get_ticks_msec()
@@ -477,8 +758,23 @@ func _pick_now() -> String:
 	for p in game.players_by_peer.values():
 		if is_instance_valid(p):
 			ex.append(p.get_rid())
+	if at.is_empty():
+		# outside a game: only the PLAY zones (a button hit counts as its place's zone)
+		# (a zone can be bigger than the console, the Big Spin's wheel: what counts is how near you are to the
+		# place's buttons, as the server checks)
+		var r0 := pick(get_world_3d().direct_space_state, cam.global_position, -cam.global_basis.z, me.global_position, ex, ZONE_REACH, LAYER | ZONE_LAYER)
+		var k0 := str(r0.get("key", ""))
+		if k0 != "" and not k0.begins_with("@"):
+			k0 = "@" + str(all[k0].tid) + "|" + place_of(str(all[k0].bid))
+		if k0 != "" and place_dist(k0.substr(1), me.global_position) > ENTER_REACH - 0.2:
+			return ""
+		return k0
+	# in a game: only my place's buttons
 	var r := pick(get_world_3d().direct_space_state, cam.global_position, -cam.global_basis.z, me.global_position, ex)
-	return str(r.get("key", ""))
+	var k := str(r.get("key", ""))
+	if k != "" and (str(all[k].tid) != str(at.tid) or place_of(str(all[k].bid)) != str(at.place)):
+		return ""
+	return k
 
 
 func _show_hl(key: String, on: bool) -> void:
@@ -509,7 +805,10 @@ func _refresh() -> void:
 		kp.redraw(c)
 
 
-## The label under the crosshair: "SPIN BUTTON" / "[LMB] press".
+var play_shown := ""           # (labs) the PLAY label on screen ("" = none)
+
+
+## The label under the crosshair: outside a game "[LMB] Play   ROULETTE"; in one "SPIN BUTTON" / "[LMB] press".
 func _ui_tick() -> void:
 	var h = game.hud
 	if h == null:
@@ -532,7 +831,31 @@ func _ui_tick() -> void:
 		cc.add_child(v)
 		_ui_name = _lbl(v, 22, Color(1, 0.93, 0.45))
 		_ui_hint = _lbl(v, 16, Color(1, 1, 1, 0.92))
+		var rc := CenterContainer.new()
+		rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(rc)
+		_ui_row = HBoxContainer.new()
+		_ui_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ui_row.add_theme_constant_override("separation", 12)
+		rc.add_child(_ui_row)
 		_ui = cc
+	if hover.begins_with("@"):
+		# outside a game: ONE prompt, the PLAY chip and the game's name
+		_ui.visible = true
+		var hd0 = handlers.get(hover.substr(1).get_slice("|", 0))
+		var nm := str(hd0.play_name()) if hd0 != null and hd0.has_method("play_name") else ""
+		_ui_name.visible = false
+		_ui_hint.visible = false
+		var txt: String = h.fill_prompt("{grab} Play" + ("  " + nm if nm != "" else ""))   # (one key chip: "[LMB] Play  ROULETTE")
+		if txt != play_shown:
+			play_shown = txt
+			h.fill_chips(_ui_row, txt, 20)
+		(_ui_row.get_parent() as Control).visible = true
+		return
+	play_shown = ""
+	(_ui_row.get_parent() as Control).visible = false
+	_ui_name.visible = true
+	_ui_hint.visible = true
 	var e: Dictionary = all.get(hover, {})
 	_ui.visible = not e.is_empty()
 	if e.is_empty():
@@ -545,7 +868,7 @@ func _ui_tick() -> void:
 			name = o.to_upper()
 	_ui_name.text = name
 	_ui_name.add_theme_color_override("font_color", Color(1, 0.93, 0.45) if e.lit else Color(0.75, 0.75, 0.75))
-	_ui_hint.text = ("[%s] press" % h.key_of("grab")) if e.lit else "not now"
+	_ui_hint.text = ("[%s] press" % h.cap_of("grab")) if e.lit else "not now"
 
 
 func _lbl(parent: Node, size: int, col: Color) -> Label:

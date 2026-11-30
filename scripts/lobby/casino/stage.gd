@@ -30,7 +30,6 @@ func build() -> void:
 	load("res://scripts/voice.gd").echo_zone(self, L.at(L.STAGE + Vector3(0, 1.5, 0)), Vector3(L.STAGE_SIZE.x, 3.0, L.STAGE_SIZE.z), 0.7)
 	Build.box(self, Vector3(2.0, 0.2, 0.5), L.at(L.STAGE + Vector3(0, 0.1, L.STAGE_SIZE.z * 0.5 + 0.25)), L.PANEL)   # a step up
 	Build.cyl(self, 0.3, 0.5, L.at(L.STAGE + Vector3(L.STAGE_SIZE.x * 0.5 + 0.6, 0.25, L.STAGE_SIZE.z * 0.5 + 0.4)), Color(0.75, 0.75, 0.8))
-	Build.hint(self, "TOMATOES (for the audience)", L.at(L.STAGE + Vector3(L.STAGE_SIZE.x * 0.5 + 0.6, 1.2, L.STAGE_SIZE.z * 0.5 + 0.4)), 18, Color(1, 0.6, 0.5), 6.0)
 	if DisplayServer.get_name() != "headless" and not Net.dedicated:
 		_spot = SpotLight3D.new()
 		_spot.light_color = Color(1, 0.9, 0.8)
@@ -46,7 +45,6 @@ func build() -> void:
 	if sleeper != null:
 		sleeper.rotation_degrees.x = 18.0   # slumped over the bar
 	Build.hint(self, "Z z z", L.at(Vector3(L.PATRON_X + 0.2, 1.9, 10.9)), 26, Color(0.7, 0.8, 1.0), 8.0)
-	key_hint("KARAOKE: get on stage and sing (the whole room hears you)", L.at(L.STAGE + Vector3(0, 2.4, 1.6)), 6.0)
 
 
 func tick(dt: float) -> void:

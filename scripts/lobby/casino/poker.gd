@@ -289,19 +289,7 @@ func build() -> void:
 		_plaque2 = Build.label(self, "", L.at(PK) + Vector3(0, TOP + 0.62, 0), 34, Color(1, 1, 0.92))
 		_plaque2.pixel_size = 0.0036
 		_plaque2.outline_size = 10
-		# the house rules on a brass plaque at the north end of the felt, and the sign on the wall
-		for e in [[Vector3(A - 0.3, 0, 0), 90.0], [Vector3(-A + 0.3, 0, 0), -90.0]]:   # (in the gaps between places, east and west)
-			var r := Label3D.new()
-			r.text = "NO-LIMIT HOLD'EM  ·  NO RAKE\nBLINDS %d / %d  ·  BUY-IN %s-%s" % [SB, BB, Chips.fmt(BUY_MIN), Chips.fmt(BUY_MAX)]
-			r.font_size = 48
-			r.pixel_size = 0.032 / 48.0
-			r.modulate = Color(1, 0.88, 0.5)
-			r.outline_size = 0
-			r.double_sided = false
-			r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			r.basis = Basis(Vector3.UP, deg_to_rad(float(e[1]))) * Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
-			r.position = L.at(PK + (e[0] as Vector3)) + Vector3(0, TOP + 0.003, 0)
-			add_child(r)
+		# the name and the stakes in neon on the wall (2026-11-29: no rules plaques on the felt; the rules are on the {scores} card)
 		L.neon(self, "POKER", L.at(Vector3(-14.82, 2.45, PK.z)), 80, Color(0.35, 1.0, 0.5), 90.0)
 		L.neon(self, "NO-LIMIT HOLD'EM  ·  %d / %d" % [SB, BB], L.at(Vector3(-14.82, 1.95, PK.z)), 34, Color(1.0, 0.85, 0.4), 90.0)
 		if DisplayServer.get_name() != "headless":
@@ -313,7 +301,6 @@ func build() -> void:
 			lamp.shadow_enabled = false
 			add_child(lamp)
 		set_process(true)
-	key_hint("POKER: aim at a button on a console, {grab} to press it", L.at(PK + Vector3(0, 2.7, 0)), 7.0)
 
 
 ## Placeholder table (Layout.MODELS["poker_table"] would replace it): an oval of felt on a padded rail,

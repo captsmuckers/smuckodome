@@ -585,7 +585,8 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  +-----------------------------------------------------------------------------+
  | PRIZE CAGE    [  KARAOKE STAGE  ]   HIGH ROLLERS board            PEG DROP  |
  |  (chips ->                (disco ball)                         (9 m board,  |
- |   wearables)                                                bowling ball)  |
+ |   wearables)                         CRAPS PIT (Dale)        bowling ball)  |
+ |   (as built 2026-11-29: craps moved here, between the wheel and the bar's north end)  |
  | S                                                                         B |
  | L   PACHINKO x3          +-----------+                                    A |
  | O                        |  ROULETTE |                                    R |
@@ -594,7 +595,7 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
  |  jackpot counter)        +-----------+                 stools  stools     A |
  |                         [ walk-on bet mat ]            Earl's back shelf  R |
  |                                                                           L |
- |   BLACKJACK (Grandma)          CRAPS PIT (Dale)          bead curtain ->   '|
+ |   BLACKJACK (Grandma)       (open floor: the way to the Rec Room)  bead curtain -> '|
  |                                                          POKER back room S |
  |  Uncle Rick  [STAIRS up to the yard / cellar doors]       (M5)             |
  |  (as built: BIG SPIN on the west wall south of the slots, SW corner)       |
@@ -610,6 +611,10 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
 ```
 - **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the
   blinking slots on the left. Everything is visible from the door, so there's no confusion about what's in here.
+  (2026-11-29, the owner: "Craps needs to move, it's blocking access to the other room": the pit stood between the
+  stairs and the Rec Room archway. It's in the open north-east floor now (`Layout.PIT` (6.5, -7)), and the Peg Drop
+  moved 0.3 m west (its right post was flush with the east wall and z-fought). `casino_layout` checks a clear 2 m
+  lane from the foot of the stairs to the Rec Room archway, along the bar, to the cashier and to the stairs.)
 - **The style:** the same toy diorama look as the yard, with a casino palette: deep green felt, burgundy carpet with a gold
   pattern (one tiled texture), warm brass, candy-coloured machines. Kenney furniture models for stools, the bar counter,
   lamps and plants; everything new (wheels, slot cabinets, pachinko) is built from simple shapes with the project's toon materials,
@@ -630,6 +635,39 @@ you're at the pads), the Snail Derby (the whole track during the race, if you ha
 `focus_xf(p)`; casino.gd pulls it every frame, so nobody can be left in a fixed camera, and `--cam`
 screenshots keep theirs. `--lab=casino_camera` checks every table takes and gives back the camera.
 
+### Enter to play (as built, 2026-11-29, evening)
+The owner: "In the casino, if I aim at the buttons for a machine it gives me the control info for each button...
+Looking at a game the only prompt should be 'Play' or something to enter the game, and only then should I be able
+to look closer at the buttons. Also, I don't like all the remaining floating text."
+- **Places:** every table is made of places, taken from its button ids: a console / machine / station with a
+  prefix ("s2.hit" is blackjack place s2, "m1.spin" slot machine m1, "c0.red" roulette console c0); a table without
+  prefixes is one place (the Big Spin's stand, the Snail Derby console, the Peg Drop stand, the bar rail, the prize
+  counter, the cashier, each Rec Room machine).
+- **Outside a game:** the crosshair picks a place's PLAY zone (`buttons.gd`: an invisible box round its buttons,
+  tilted with the console, plus anything the table adds in `play_zone()`, e.g. the Big Spin's whole wheel), within
+  3 m of you. The only label is the chip "[LMB] Play   ROULETTE" (the game's name from its {scores} card). No
+  button names, no "not now", no outlines; your grab is masked so the click never grabs the stool next to it.
+- **Entering:** the click asks the server (`s_enter`); it puts you at that place, or the nearest free place of the
+  same table within reach when it's taken (a prefixed place holds one player; one-place tables are shared, the
+  table decides as before), else refuses with a clunk. Then the table's focus camera takes over (`focus_xf`, as
+  before), and only that place's buttons hover (name + "[LMB] press") and press.
+- **The server knows who's in what** (`btn.inside`): a press on a machine you haven't entered is refused
+  ("outside"). Bots and labs go through `btn.use(pid, tid, bid)`, which enters that exact place first.
+- **Leaving:** {jump}, walking away (more than 4.6 m from your place's buttons; the server drops you past 5.6 m),
+  UNSTUCK or any teleport. You're back to "[LMB] Play"; a table you left keeps its watch views to itself until you
+  enter it again. `[LMB] press  [Space] leave` shows while you're in.
+- **No floating text:** the floating key-hint signs over every table ("THE BIG SPIN: aim at a button..."), the
+  status boards floating over the Big Spin, roulette, craps and blackjack, the rules plaques on the blackjack and
+  poker felt, and the how-to lines printed on consoles ("TYPE A BET, PICK A SEGMENT, SPIN", "BETS ON THE COME-OUT
+  ROLL ONLY", ...) are gone; the {scores} card says it all. Kept: LEDs, prices and pay lines on buttons and
+  consoles, table names on marquees and neon (the Big Spin's name is a flat plate over the wheel now), blackjack's
+  hand totals (lying flat on the felt now), the craps POINT puck, the High Rollers board, the bar rail, NPC name tags.
+- **Your own labels:** while a machine has your camera, your floating CHAMPION / LOSER title is hidden from it (on
+  your screen only), watch views included; your body is hidden in the eyes-over-the-console views as before.
+- Lab: `casino_enter` (outside only Play, also at the Big Spin's wheel; presses refused until you enter; enter by
+  the client path; the buttons then hover and press, other consoles / tables still refused; {jump}, walking away and
+  UNSTUCK take you out; a taken place gives you the next one, a strict enter is refused).
+
 ### Machine buttons (as built, 2026-11-29)
 The owner: "I want the casino machines/games to have interactive buttons. I don't want to walk into some space on
 the floor... we should be interacting with the machines themselves."
@@ -637,8 +675,9 @@ the floor... we should be interacting with the machines themselves."
   machine (`casino/buttons.gd`): a cap on a dark bezel with its glyph, a small collider on physics layer 23 that only
   button picking looks at (it blocks nothing). Wave B converts the rest (roulette, craps, derby, pachinko, the Peg
   Drop, the bar, the prize cage) with the same framework.
-- **Hover:** the ray from the current camera through the crosshair, up to 3 m from your body, not behind a wall:
-  the button gets a glowing outline and the label under the crosshair says "SPIN BUTTON" and "[E] Interact" (the key
+- **Hover** (once you've entered the machine, see "Enter to play"): the ray from the current camera through the
+  crosshair, up to 3 m from your body, not behind a wall:
+  the button gets a glowing outline and the label under the crosshair says "SPIN BUTTON" and "[LMB] press" (the key
   for the device you're on). The server is told what you aim at, so that {use} isn't also read by a stool or a door.
 - **Press:** {use} sends (table, button) to the server; `btn.press()` checks reach, line of sight from your head,
   that the table says it's enabled, and 8 presses a second; then everyone sees it dip in with a click and the
@@ -650,16 +689,16 @@ the floor... we should be interacting with the machines themselves."
   take it. Bets: slots 10-100, Big Spin 10-250 (500 riding), blackjack 10-250.
 - **No screen text at these tables** (the owner, same day: "I don't like reading a random text line on my screen"):
   the LED says your bet, NOT ENOUGH CHIPS, IN USE, YOUR TURN 14, WIN +50; wins pop up over the machine; the game
-  card is not shown. The only screen text is the hover label. A world hint over each ("aim at a button, {use} to
-  press it") fades in up close.
-- **Camera:** your first press takes the machine and moves the camera to your eyes in front of it (your own body is
+  card is not shown. The only screen text is the hover label. (The world hints that used to fade in over each
+  table are gone since the enter-to-play change.)
+- **Camera:** entering takes the machine and moves the camera to your eyes in front of it (your own body is
   hidden from that camera, on your screen only); you still look round with the mouse / stick, so the crosshair aims
   at the buttons. Walking out of reach frees the machine and gives the orbit camera back. Nothing holds you in place.
 - **Per table:** slots (4 machines now): a slanted console with the keypad, a big green SPIN, and the lever's ball
   is a button too. Big Spin: a stand in front of the wheel, a button per segment puts your keypad bet on it (each
   segment still returns 96%), a long SPIN anyone can press. Blackjack: six places, each with a console on the rail
   (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; your first press takes the place, walking away gives
-  it up and stands a live hand), a rules plaque on the felt. Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
+  it up and stands a live hand). Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
   amount (shown on the counter's LED), CONFIRM does it.
 - **Wave B (as built, 2026-11-29):** roulette (3.2), craps (3.3), the Snail Derby (3.5), pachinko (3.6), the Peg Drop
   (3.7), Earl's drink rail (section 4) and the prize counter (below) got the same treatment: no floor pad, mat or
@@ -685,8 +724,8 @@ the floor... we should be interacting with the machines themselves."
   - Slots, Big Spin, blackjack, cashier, roulette, craps, the Snail Derby, pachinko, the Peg Drop: none (machine buttons, above)
   - Bar: none at the rail (machine buttons); holding a drink, {use} sips (the mug's own label says FULL / 2 SIPS LEFT...)
   - Prize counter: none (machine buttons)
-- **The world boards** carry the table state: the roulette last-10 numbers, the craps POINT puck, the Snail Derby odds, the jackpot counter,
-  High Rollers. Results show on the table's own board and as a chip-count change (+ sound), not a popup.
+- **The world boards** carry the table state: the craps POINT puck, the Snail Derby odds, the jackpot counter, High Rollers
+  (2026-11-29: the floating status boards are gone; see "Enter to play"). Results show as win effects and a chip-count change.
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
   event feed, at most one every 10 s.
 
