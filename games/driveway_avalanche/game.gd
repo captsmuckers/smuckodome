@@ -27,7 +27,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## A solo host (or the vote picture) gets a self-rolling "demo avalanche" until a second player joins.
 ## Labs: da_hit (a rolled bin and then the fridge knock a climber down and he slides back), da_top (reaching the
 ## top and tagging the IT wins the round for the climbers), da_match (a whole bot match ends with a winner),
-## da_scale (12 players: two ITs, faster junk, the round ends).
+## da_scale (12 players: two ITs, faster junk, the round ends), da_rules (shove reach and grace, junk rate floor, card).
 ## Debug (screenshots): --da-host-it (host is IT), --da-bots=N (N extra bot players), --da-bot-host (a bot plays the host).
 ## Not done / ideas: no dedicated rumble/roll sound (uses "impact"/"oof"/"boom" from audio/). The roll guide is drawn
 ## client-side from your own camera, so it is exact for you; the server uses your last sent aim.
@@ -37,20 +37,21 @@ const META := {
 	"name": "DRIVEWAY AVALANCHE",
 	"type": "1 vs All",
 	"quick": true,
-	"players": [2, 12],
+	"players": [3, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Climbers: get up the driveway and tag the IT at the top before time runs out. IT: roll junk down and hold out.",
+		"goal": "Climbers: tag the IT at the top of the driveway. IT: roll junk down and hold out.",
 		"how": [
-			"Climbers: reach the top and tag the IT ({slap} or just bump into them). One tag wins the round for everybody.",
-			"Junk bowls you over and you slide back down. Hide behind the parked car, sneak up behind the fence, {grab} a beach ball to catch it.",
-			"IT: {slap} rolls junk where you look, {use} picks BIN / TYRE / BEACH BALL / GRILL, {grab} drops the FRIDGE. Up close, {slap} shoves.",
+			"Climbers: reach the top and tag the IT ({slap} or bump). One tag wins the round for every climber.",
+			"Junk bowls you over and you slide back. Use the car and the fence; {grab} catches a bin, tyre or beach ball.",
+			"IT: {slap} rolls junk where you look, {use} picks BIN / TYRE / BEACH BALL / GRILL, {grab} drops the FRIDGE; {slap} shoves a climber who reaches you.",
+			"The IT wins if the clock (45 s) runs out. 3 rounds, IT points.",
 		],
-		"tip": "The fridge clears the whole driveway. Everyone knows when it's coming. Nobody moves anyway.",
+		"tip": "The fridge flattens its whole lane. Everyone knows when it's coming. Nobody moves anyway.",
 		"team": "1 vs All",
 	},
 	"shot_cam": "13,15,24,0,5,-6",
-	"labs": ["da_hit", "da_top", "da_match", "da_scale"],
+	"labs": ["da_hit", "da_top", "da_match", "da_scale", "da_rules"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -72,8 +73,9 @@ const SLIDE_F := 2.0        # extra downhill accel (m/s^2) while you're bowled o
 const SLIDE_MAX := 6.0      # but never faster than this (m/s): a hit costs a few metres, not the whole hill
 const IMMUNE := 0.8         # grace after you get back up: junk can't bowl you over
 const SPREAD_DEG := 38.0    # how far off straight-down the IT can aim
-const SHOVE_R := 3.0
-const SHOVE_CD := 1.5
+const SHOVE_R := 2.6          # (review 3.22 S1 said 1.6, was 3.0: 1.6 is inside a slap-tag (TAG_SLAP_R 2.0), so the IT never
+                              # got a shove in; 0.6 m past it, with a longer cooldown and the grace, it can't pin one climber)
+const SHOVE_CD := 3.0         # (was 1.5); scaled by _rate() like the junk, and never on a climber in their grace
 const SHOVE_KO := 1.4
 const UP_WALK := 3.2         # it's steep: top uphill speed on the slope (m/s)...
 const UP_SPRINT := 4.0       # ...and sprinting
@@ -213,9 +215,7 @@ func build_static() -> void:
 	_build_cover(frame)
 	_build_top()
 	_build_sides()
-	Build.paint(self, "START", Vector3(0, 0.03, 18.4), 110, WHITE)
 	Build.board(self, "PRIVATE DRIVE", Vector3(-5.8, 0, 16.2), 0.0, 40)
-	Build.hint(self, "CLIMB! Tag the IT at the top", Vector3(0, 2.0, 16.5), 30)
 
 
 func _build_cover(frame: Node3D) -> void:
@@ -328,9 +328,14 @@ func _present_its() -> Array:
 func _climbers() -> Array:
 	var out: Array = []
 	for p in players():
-		if not is_it(p.peer_id):
+		if not is_it(p.peer_id) and in_round(p.peer_id):
 			out.append(p)
 	return out
+
+
+## A climber who joins mid-round sits it out (round machine) across the street, off the driveway.
+func bench_spot(_p):
+	return Vector3(-7.5, 1.0, 20.0)
 
 
 func _flat(a: Vector3, b: Vector3) -> float:
@@ -359,14 +364,19 @@ func _arg(name: String) -> String:
 
 
 func _street_spot(i: int) -> Vector3:
-	return Vector3(-6.0 + (i % 7) * 2.0, 1.0, 17.2 + float(i / 7 % 2) * 1.4)
+	return Vector3(-6.0 + (i % 7) * 2.0, 1.0, 17.2 + float(i / 7 % 3) * 1.3)   # 21 spots (16 players)
 
 
 ## Cooldown multiplier: more climbers per IT = faster junk.
 func _rate() -> float:
 	var its := maxi(_present_its().size(), 1)
 	var per := float(_climbers().size()) / its
-	return clampf(2.6 / maxf(per, 0.5), 0.5, 1.3)
+	return rate_for(per)
+
+
+## (review 3.22 S2: the floor was 0.5, so 6 climbers got junk every 0.2 s, then twice as slow at 7 with 2 ITs.)
+static func rate_for(per_it: float) -> float:
+	return clampf(2.6 / maxf(per_it, 0.5), 0.7, 1.3)
 
 
 ## Where the IT would roll junk: the direction (flat, clamped toward the street) from the IT along its aim.
@@ -403,6 +413,7 @@ func server_start() -> void:
 		"da_hit", "da_top": _lab_bots(1)
 		"da_match": _lab_bots(3)
 		"da_scale": _lab_bots(11)
+		"da_rules": _lab_bots(2)
 	_pen = Build.barrier(self, Vector3(HALF_X * 2, 4.0, 0.3), Vector3(0, 2.0, PEN_Z))
 	super.server_start()
 	var n := int(_arg("da-bots"))
@@ -422,6 +433,9 @@ func _lab_bots(n: int) -> void:
 func _pick_its() -> void:
 	if Net.lab in ["da_hit", "da_top"]:
 		_its = [900]
+		return
+	if Net.lab == "da_rules":
+		_its = [1]
 		return
 	super._pick_its()
 	if _arg("da-host-it") != "" and _player(1) != null:
@@ -445,7 +459,8 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func on_player_spawned(p) -> void:
-	respawn(p, round_spawn(p.peer_id, players().size()))
+	if in_round(p.peer_id):
+		respawn(p, round_spawn(p.peer_id, players().size()))
 
 
 func on_player_fell(p) -> void:
@@ -605,7 +620,7 @@ func _tick_it(pid: int, dt: float) -> void:
 		var victim = _shove_target(p, a)
 		if victim != null and float(s["shove"]) <= 0.0:
 			_shove(pid, p, victim)
-			s["shove"] = SHOVE_CD
+			s["shove"] = SHOVE_CD * _rate()
 		else:
 			var kind: String = MENU[int(s["sel"])]
 			if float(cds.get(kind, 0.0)) <= 0.0:
@@ -625,6 +640,8 @@ func _shove_target(p, a: Vector3):
 	for c in _climbers():
 		var d: Vector3 = c.global_position - p.global_position
 		var fl := Vector3(d.x, 0, d.z)
+		if float(_imm.get(c.peer_id, 0.0)) > 0.0:
+			continue   # just got up: their grace covers shoves too
 		if fl.length() < bd and absf(d.y) < 1.6 and c.knocked <= 0.0 and (fl.length() < 1.2 or af.dot(fl.normalized()) > -0.2):
 			bd = fl.length()
 			best = c
@@ -834,16 +851,7 @@ func _tick_climber(c, dt: float) -> void:
 
 
 func round_lines() -> Array:
-	var out: Array = []
-	var best := INF
-	var who := -1
-	for c in _climbers():
-		if c.global_position.z < best:
-			best = c.global_position.z
-			who = c.peer_id
-	if who >= 0 and best < Z_BOT:
-		out.append("Highest: %s (%d m to go)" % [_nm(who), maxi(0, int(best - Z_TOP))])
-	return out
+	return []   # (owner: only what you need now; the climb is in plain view)
 
 
 func extra_results() -> Array:
@@ -1131,6 +1139,9 @@ var _lab_z0 := 0.0
 
 
 func _lab_drive(dt: float) -> void:
+	if Net.lab == "da_rules":
+		_lab_rules(dt)
+		return
 	if not Net.lab.begins_with("da_") or phase != "play":
 		if Net.lab in ["da_hit", "da_top"]:
 			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
@@ -1234,3 +1245,50 @@ func _lab_round_end(winners: Array, it_won: bool) -> void:
 			if _its.size() != 2 or _rate() > 0.8:
 				lab_m["FAIL"] = "12 players should mean two ITs and faster junk"
 			lab_report()
+
+
+## da_rules (review 3.22): (a) the IT's shove reaches SHOVE_R (2.6 m), not a climber 3 m away, and never a
+## climber in their after-hit grace; (b) the junk rate floor is 0.7 (2 players: 1.3); (c) the card says the
+## round time. The host is the IT, two bots climb.
+func _lab_rules(dt: float) -> void:
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	for pid in _bots:
+		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
+	if phase != "play" or lab_m.has("result"):
+		return
+	var host = _player(1)
+	var b0 = _player(900)
+	var b1 = _player(901)
+	if host == null or b0 == null or b1 == null:
+		return
+	var first := _ll_t == 0.0
+	_ll_t += dt
+	var at: Vector3 = Vector3(0, RISE + 1.0, IT_Z)
+	if first:
+		respawn(host, at)
+		respawn(b0, at + Vector3(0, 0, 3.0))
+		respawn(b1, at + Vector3(0.3, 0, 1.25))
+		return
+	if _ll_t < 0.8:
+		return
+	_imm[901] = 1.0
+	var t_imm = _shove_target(host, Vector3.BACK)
+	_imm.erase(901)
+	var t_ok = _shove_target(host, Vector3.BACK)
+	var d0: float = _flat(b0.global_position, host.global_position)
+	lab_m["far_climber_m"] = snappedf(d0, 0.01)
+	lab_m["shove_far_or_immune"] = t_imm != null
+	lab_m["shove_near"] = t_ok == b1
+	lab_m["rate_floor"] = rate_for(10.0)
+	lab_m["rate_two"] = rate_for(1.0)
+	var how: Array = META.card.how
+	lab_m["card_time"] = str(how[3]).contains("(%d s)" % int(ROUND_TIME))
+	var bad: Array = []
+	if lab_m.shove_far_or_immune or not lab_m.shove_near or d0 < SHOVE_R:
+		bad.append("shove range / grace")
+	if absf(float(lab_m.rate_floor) - 0.7) > 0.001 or absf(float(lab_m.rate_two) - 1.3) > 0.001:
+		bad.append("junk rate")
+	if not lab_m.card_time:
+		bad.append("card")
+	lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
+	lab_report()
