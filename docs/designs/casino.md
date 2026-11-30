@@ -211,7 +211,7 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **The spin:** the server picks the pocket with its own RNG and sends one event; every client spins the wheel and drops the
   ball into that pocket (the network review replaced the Jolt ball). Each player may **slap the platform once per spin**: it
   shakes (cosmetic).
-- **Camera:** your first press at a console puts the camera at your eyes over it (the felt and the stacks beyond); while the
+- **Camera:** entering a console (PLAY) puts the camera at your eyes over it (the felt and the stacks beyond); while the
   wheel spins it looks down on the wheel from over the table.
 
 ### 3.3 Craps ("BACKYARD CRAPS")
@@ -234,7 +234,7 @@ and up) get a single casino-wide line, at most one every 10 s.
   - **Off the table** ("DICE OFF THE TABLE!") means Dale walks over, hooks them and hands them back.
 - **Legal chaos:** once the dice are thrown, anything that knocks them still counts: a slap to the rail, a thrown mug, a friend
   diving into the pit. The board says who touched the dice last.
-- **Camera:** your first press puts the camera at your eyes over the console (the pit beyond it); while the dice fly everyone
+- **Camera:** entering a console (PLAY) puts the camera at your eyes over the console (the pit beyond it); while the dice fly everyone
   near the pit watches from behind Dale's tray.
 
 ### 3.4 The Big Spin (a money-wheel game, also called Big Six)
@@ -267,7 +267,7 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Play (as built, 2026-11-29, machine buttons; no stepping up, no stool):** each cabinet has a control deck under the glass:
   a keypad for how many balls a FIRE loads (1 to 40, 1 chip a ball) with its LED, a big round **FIRE** (press: those balls
   shoot one every 0.5 s; hold {use} on it and it keeps firing), the launch knob as **POWER - / POWER +** (5% a press; the
-  power, FEVER, TILT and the balls left in the tray on the second LED) and **NUDGE**. Your first press takes the cabinet
+  power, FEVER, TILT and the balls left in the tray on the second LED) and **NUDGE**. PLAY takes the cabinet
   (everyone else's presses there are refused); walking away frees it and empties its tray. The camera stands at your eyes in
   front of the glass. Balls ping down the pegs; most fall out the bottom; the **side tulips** pay 5 balls' worth; the **centre start
   pocket** opens a gate for **FEVER**: 15 s where the tulips stay wide open and every catch pays 15. Payout about 92%.
@@ -359,8 +359,8 @@ and up) get a single casino-wide line, at most one every 10 s.
   - **The felt:** the community cards in the middle (turned to face your place, on your screen), your hole cards
     face up at your place and face down for everyone else until the showdown; chip stacks for the pot (+ its number)
     and each bet; a dealer button that moves; at the showdown the cards flip, the hand's name goes up over the pot
-    ("FULL HOUSE", the winner and +chips) and the chips slide to the winner. Blinds, buy-in and NO RAKE on brass
-    plaques on the felt, POKER in neon on the wall.
+    ("FULL HOUSE", the winner and +chips) and the chips slide to the winner. POKER and the blinds in neon on the wall (the brass
+    rules plaques on the felt went 2026-11-29: the rules are on the {scores} card).
   - **Network:** one packed public state on change (about 200 bytes; no hole card until shown), each player's hole
     cards to them only, the turn clock counted down on the clients. `./lab.sh casino_poker` checks the RPC payloads
     and chip conservation; screenshots: `--lab=casino_show --poker-demo=mid|show`.
@@ -388,7 +388,7 @@ hover label of the aimed button).
   press takes it, walking out of reach frees it (and cashes out what you had: the stake back before your first
   step). PLAY takes the bet through `casino.try_bet`; a win pays `floor(bet x multiplier)` (the multiplier
   floored to 0.01) through `casino.settle`. Outcomes are rolled on the server when you press. The camera goes to
-  your eyes in front of the machine after your first press (`focus_xf`).
+  your eyes in front of the machine once you enter it (PLAY; `focus_xf`).
 - **The maths, once for the step games** (HI-LO, the climb, the street): every step is a fair bet and the house
   takes 5% once, so the multiplier after k steps is 0.95 / (the chance of getting there): **every way of
   playing returns 95%**, less the rounding down to whole chips. Measured over 200k simulated rounds in each lab.
@@ -697,7 +697,7 @@ the floor... we should be interacting with the machines themselves."
 - **Per table:** slots (4 machines now): a slanted console with the keypad, a big green SPIN, and the lever's ball
   is a button too. Big Spin: a stand in front of the wheel, a button per segment puts your keypad bet on it (each
   segment still returns 96%), a long SPIN anyone can press. Blackjack: six places, each with a console on the rail
-  (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; your first press takes the place, walking away gives
+  (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; PLAY takes the place, walking away gives
   it up and stands a live hand). Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
   amount (shown on the counter's LED), CONFIRM does it.
 - **Wave B (as built, 2026-11-29):** roulette (3.2), craps (3.3), the Snail Derby (3.5), pachinko (3.6), the Peg Drop

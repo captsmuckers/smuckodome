@@ -2908,7 +2908,7 @@ func _casino_hints() -> void:
 		m["howto"] = howto
 		var tags: Array = []
 		for l in _labels_under(casino):
-			if NPC_NAMES.has(str(l[0])):
+			if l[1] and NPC_NAMES.has(str(l[0])):   # (floating name tags; GRANDMA on the Big Spin is a segment)
 				tags.append(l[0])
 		m["npc_tags"] = tags
 		var floating := {}
