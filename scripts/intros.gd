@@ -41,16 +41,15 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"elevator": {
-		"goal": "Ride the open elevator down 10 floors to G without falling off. Everyone still on at G wins.",
+		"goal": "Be the LAST ONE ON the elevator as it falls 10 floors.",
 		"how": [
-			"It tilts toward the weight and you slide downhill. Keep the RED DOT on the floor inside the GREEN ring: spread out!",
-			"The first floor is a safety demo: watch the crash-test dummy. Then something goes wrong every floor.",
-			"Cracked tiles drop: step off them. Low beam: {jump}. Glowing tiles: get off. Trap door: leave the middle.",
-			"The last floor is a free fall. Be on a tile when it slams.",
-			"Fell off? Pies on the balcony ({grab}, aim, {slap}): 2 hits on riders and you're back on, once. {use} on a DOOM button sends a hijink down.",
+			"It tips toward the weight and you slide downhill: crowd a side to tip a rival off, {slap} to shove them over the edge.",
+			"Step off cracked and glowing tiles, {jump} the low beam, stay out of the middle when the trap door shakes.",
+			"Out? {grab} a pie, {slap} throws it: 2 hits on riders and you're back on (once). Click a DOOM button to send a hijink down.",
+			"Ends when one rider is left. Still a crowd at G: SUDDEN DEATH, the floor falls apart until one is left.",
 		],
-		"tip": "If the crowd runs one way, go the other way: you're the counterweight.",
-		"team": "Co-op",
+		"tip": "If everyone runs one way, go the other: the whole floor tips them off for you.",
+		"team": "Free-for-all",
 	},
 	"bombs": {
 		"goal": "Bombs are falling on a birthday party. Throw them in the POOL before they blow up. Keep the PARTY meter (top of the screen) above zero for 2 minutes.",
