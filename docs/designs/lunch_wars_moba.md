@@ -24,7 +24,7 @@ PICNIC BLANKET.
 | Built tower plots (dart, sprinkler) | **Fixed towers:** 2 per lane + 1 roof sprinkler per team | Lanes need structure: towers are the map's checkpoints |
 | Whistle / recess bell super weapons | Cut. **Ultimates** and the **ICE CREAM TRUCK** objective take that role | Big moments now come from heroes and a fight over the middle |
 | Batteries to pick up | Cut. Bounties go straight into the wallet with a coin pop | Less clutter on the ground and in the toy stream |
-| Levels 1-5, Q signature + E belly flop, 9 items | **Levels 1-10, Q / E / R + F ultimate, 15 items with 2-step recipes, 6 actives on 1-6** | The "abilities and tools" the owner asked for |
+| Levels 1-5, Q signature + E belly flop, 9 items | **Levels 1-15, Q / E / R + F ultimate, 15 items with 2-step recipes, 6 actives on 1-6** | The "abilities and tools" the owner asked for |
 | Pads everywhere | **No pads.** Every interaction is an aim-and-LEFT-CLICK button on an object (scripts/lobby/casino/buttons.gd) | Hard owner rule |
 | Prompt lines | Info on chests, counters, lockers and HUD widgets; key chips; goals on the Tab card | Hard owner rule |
 
@@ -44,11 +44,12 @@ base (lunch_ui.gd), bot routing, group pushes and steals.
 | every 30 s | A new wave per lane per team. Every 3rd wave adds a BRICK TANK (siege toy) |
 | 0:00-3:00 | Towers are **FORTIFIED** (take 50% damage): no early tower dives |
 | 2:00 | Jungle camps spawn (GARDEN GNOMES, WASP NESTS), respawning 60 / 120 s after they're cleared |
-| ~5:00-7:00 | Most kids reach level 6 and get their ultimate |
+| ~4:15-6:00 | Most kids reach level 6 and get their ultimate (rank 2 at 11, rank 3 at 15) |
 | 5:00 onward | Toys get +4% HP and damage per minute (late waves keep up with strong kids) |
 | 8:00 | **ICE CREAM TRUCK** parks in the playground. It respawns 5:00 after it's beaten |
 | 12:00 | BOSS sends unlock at the TOY CHESTS |
 | 16:00 | **SUDDEN RECESS:** waves +2 toys, buildings take +50% damage |
+| 16:00-18:00 | The leaders reach level 15 (everything maxed) |
 | 20:00 | **Bell.** Tie-break: more clubhouse walls standing, then more towers standing, then more KOs, otherwise a draw |
 
 Target pacing (for the bot labs): first tower falls at 6-9 min, first broken lane at 10-14, first steal attempt
@@ -81,7 +82,7 @@ at 12-17. A steal ends the match at once, as it does today.
 | Send income | +$1 to +$8 per 10 s, forever, per send | See the send table. Tracked per kid, as `bonus` is today |
 | Toy bounty | $6-25 per toy (table below) | Split between allied kids within 12 m. **The kid who landed the killing blow gets +25% on top** |
 | Jungle | $45 a gnome camp, $40 a wasp nest | Split between allied kids within 12 m, +25% for the killing blow |
-| Kid KO | $60 + $8 x victim level, +$20 per victim streak above 2 (up to +$100) | Killing blow gets it all. Assisters (hit the victim in the last 10 s, within 15 m) split another $40 |
+| Kid KO | $60 + $6 x victim level ($150 at 15), +$20 per victim streak above 2 (up to +$100) | Killing blow gets it all. Assisters (hit the victim in the last 10 s, within 15 m) split another $40 |
 | First KO of the match | +$50 | |
 | Tower | $120 per kid on the team, +$50 for the killing blow | |
 | Wall piece torn off | $30 per kid on the team | |
@@ -133,46 +134,84 @@ current MULT table.
 
 ## 5. Levels and XP
 
-**Cap: 10.** Why 10 and not 18 (League) or 30 (Dota): matches are 15-20 minutes and the cast is casual. 10 levels
-give 10 skill points: 3 basics with 3 ranks each (9) plus the ultimate (2 ranks) is 11, so **one basic always stays at
-rank 2**. That's a real choice every game without a big menu.
+**Cap: 15, so every hero can max every skill** (owner, 2026-11-29: a 10 cap "limits upgrades too much").
 
-| Level | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|
-| Total XP | 80 | 200 | 350 | 530 | 740 | 980 | 1250 | 1550 | 1880 |
+- **Formula:** 1 skill point per level, from level 1. Points needed = 3 basics x 4 ranks + ultimate x 3 ranks
+  = 12 + 3 = **15 = the cap**. No spare points, none missing: at 15 everything is maxed.
+- **Rank limits:** a basic's rank can be at most ceil(level / 2) (rank 4 from level 7). Ultimate ranks at
+  **6 / 11 / 15**. These never block a point: at every level there's always a legal place for it.
+- **No auto-spending.** Unspent points wait. The HUD reminds you (see section 12): a pulsing "+" on every ability
+  you can rank, a "+1" chip on the portrait with the unspent count, and the level ring glows. Bots spend at once in
+  their suggested order.
 
-- **Ranks:** a basic ability's rank can be at most ceil(level / 2) (rank 3 from level 5). Ultimate rank 1 at 6, rank 2 at 10.
-- **XP:** toys dying within 14 m share their XP between your team's kids there (each gets XP x (1 + 0.25 x (n - 1)) / n).
-  KO: 60 + 20 x victim level, shared by the killer and assisters. Tower: 100 to every teammate within 20 m.
-  Camps: gnomes 90, wasp nest 80. **Passive: 30 XP a minute** to everyone (supports, roamers and defenders keep up).
-- **Pace:** a solo laner reaches 6 at ~5:00 and 10 at ~11:30. A shared lane: 6 at ~7:00, 10 at ~16:00.
-- **Each level:** + hero HP per level, + slap damage per level, +8 energy (see hero stats).
-- **Unspent points:** after 8 s an unspent point goes to the hero's suggested order (bots always use it). People who
-  want to choose have time to. It also makes pick-up play on a controller painless.
-- **Nap (respawn):** 4 s + 2 s x level (6 s at level 1, 24 s at level 10), +3 s in SUDDEN RECESS.
-  **MOM'S PICK-UP (buyback):** $50 + $15 x level, wake up now, 3:00 cooldown. You're asleep and can't aim at a button,
-  so it's the [B] key while napping (see controls). The tent's alarm clock shows the price.
+### XP per level
+
+| Level | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| XP for this level | 90 | 125 | 145 | 170 | 190 | 215 | 235 | 260 | 285 | 305 | 330 | 350 | 375 | 395 |
+| Total XP | 90 | 215 | 360 | 530 | 720 | 935 | 1170 | 1430 | 1715 | 2020 | 2350 | 2700 | 3075 | 3470 |
+
+### XP sources
+
+| Source | XP | Notes |
+|---|---|---|
+| Lane toys dying within 14 m | robot 14, lobber 12, tank 30 (~76 a wave) | Shared: each of n kids gets XP x (1 + 0.25 x (n - 1)) / n |
+| Jungle | gnome camp 90, wasp nest 80 | Same sharing |
+| Kid KO | 60 + 14 x victim level (270 at 15) | Shared by the killer and assisters |
+| Pet KO (WOOF WES's BISCUIT) | 40 | To the killer |
+| Tower | 100 to every teammate within 20 m | |
+| ICE CREAM TRUCK | 150 to every kid on the team | |
+| Passive | 30 a minute, everyone | Supports and defenders keep up |
+| Catch-up | +20% on all XP while 2+ levels under the match's highest kid | Keeps a 6v6 lobby within reach |
+
+Kills by your pets and summons count as yours (XP and bounty).
+
+### Pace (3v3, from the first wave at 1:00)
+
+| Kid | XP a minute (lane + camps + passive + KOs) | Level 6 | Level 15 |
+|---|---|---|---|
+| Solo laner (a leader) | ~217 (152 + 0 + 30 + ~35) | ~4:20 | **~17:00** |
+| Jungler / roamer (a leader) | ~230 (40 + 130 + 30 + ~30) | ~4:10 | **~16:10** |
+| Shared lane | ~160 (95 + 0 + 30 + ~35) | ~5:30 | ~13 by 18:00 (catch-up helps) |
+
+So the leaders max out at 16-18 minutes, right before the bell, and most kids are 12-14 by then.
+
+### What keys off level
+
+| Thing | Formula | Level 1 | Level 15 |
+|---|---|---|---|
+| Nap (respawn) | 4 s + 1.4 s x level (+3 s in SUDDEN RECESS) | 5.4 s | 25 s |
+| MOM'S PICK-UP (buyback) | $50 + $10 x level, 3:00 cooldown | $60 | $200 |
+| KO bounty | $60 + $6 x victim level (+ streaks, section 4) | $66 | $150 |
+| KO XP | 60 + 14 x victim level | 74 | 270 |
+| Energy | 100 + 5 x (level - 1) | 100 | 170 |
+| HP and attack | per hero, below | | |
+
+Buyback: you're asleep and can't aim at a button, so it's the [B] key while napping (see controls). The tent's
+alarm clock shows the price.
 
 ---
 
 ## 6. Heroes
 
-Original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R), an ultimate (F) and a slap (RMB). Ranged
-heroes' RMB throws along the aim instead of slapping. Numbers are rank 1 / 2 / 3 (ultimates rank 1 / 2).
+Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R), an ultimate (F) and a basic attack
+(RMB). Ranged heroes' RMB throws along the aim instead of slapping. Numbers are rank 1 / 2 / 3 / 4 for basics and
+1 / 2 / 3 for ultimates. **Both teams may pick the same hero** (owner: yes); within a team each hero once.
 
 ### Base stats
 
-| Hero | Role | HP (+/lv) | Slap (+/lv) | Attack | Speed | Energy regen/s |
+| Hero | Role | HP (+/lv) -> at 15 | Attack damage (+/lv) | Attack | Speed | Energy regen/s |
 |---|---|---|---|---|---|---|
-| BOX KEV | Tank | 320 (+30) | 22 (+2) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
-| BAND-AID BRI | Healer | 240 (+22) | 18 (+2) | thrown cotton ball, 7 m, 1.1 s | 1.0 | 3.5 |
-| SLINGSHOT SADIE | Damage (ranged) | 220 (+20) | 22 (+3) | pebble, 8 m, 0.9 s | 1.0 | 2.5 |
-| PJ PIP | Damage (melee) | 250 (+24) | 26 (+3) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
-| FIZZY FINN | Damage (area) | 230 (+20) | 18 (+2) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
-| BUILDER BEA | Pusher | 270 (+26) | 22 (+2), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
-| BUBBLES BO | Support (control) | 240 (+22) | 18 (+2) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
+| BOX KEV | Tank | 320 (+20) -> 600 | 22 (+1.5) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
+| BAND-AID BRI | Healer | 240 (+15) -> 450 | 18 (+1.5) | thrown cotton ball, 7 m, 1.1 s | 1.0 | 3.5 |
+| SLINGSHOT SADIE | Damage (ranged) | 220 (+14) -> 416 | 22 (+2) | pebble, 8 m, 0.9 s | 1.0 | 2.5 |
+| PJ PIP | Damage (melee) | 250 (+16) -> 474 | 26 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
+| FIZZY FINN | Damage (area) | 230 (+14) -> 426 | 18 (+1.5) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
+| BUILDER BEA | Pusher | 270 (+17) -> 508 | 22 (+1.5), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
+| BUBBLES BO | Support (control) | 240 (+15) -> 450 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
+| WOOF WES | Summoner (jungle / roamer) | 230 (+14) -> 426 | 16 (+1.5) | tennis ball, 7 m, 1.0 s | 1.0 | 3.0 |
 
-Energy: 100 + 8 per level. Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
+Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 ### Kits
 
@@ -180,64 +219,112 @@ Energy: 100 + 8 per level. Bots: x0.85 damage, x0.75 vs buildings (as today), sa
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | BOX BASH | Dash 6 m along your aim. The first enemy kid is knocked down 1 s and takes 50 / 80 / 110. Toys in the strip take x1.2 (reuses SHOULDER BASH) | 14 / 12 / 10 | 30 |
-| E | PACKING TAPE | Shield 80 / 130 / 180 for 4 s; enemy kids who slap it are slowed 20% for 1 s | 16 / 14 / 12 | 30 |
-| R | BELLY FLOP | 3 m slam: 40 / 70 / 100 to kids (x2 to toys), knockback, slow 30% for 1.5 s (reuses BELLY FLOP) | 10 / 9 / 8 | 25 |
-| F | FORT TIME | A cardboard fort drops at the aimed spot (up to 8 m): 4 real physics panels in a 4 m ring for 3 / 4 s. Enemies inside are boxed in. Panels have 300 / 500 HP each and block throws and skillshots | 90 / 70 | 70 |
+| Q | BOX BASH | Dash 6 m along your aim. The first enemy kid is knocked down 1 s and takes 50 / 80 / 110 / 140. Toys in the strip take x1.2 (reuses SHOULDER BASH) | 14 / 12.5 / 11 / 9.5 | 30 |
+| E | PACKING TAPE | Shield 80 / 130 / 180 / 230 for 4 s; enemy kids who slap it are slowed 20% for 1 s | 16 / 14.5 / 13 / 11.5 | 30 |
+| R | BELLY FLOP | 3 m slam: 40 / 70 / 100 / 130 to kids (x2 to toys), knockback, slow 30% for 1.5 s (reuses BELLY FLOP) | 10 / 9 / 8 / 7 | 25 |
+| F | FORT TIME | A cardboard fort drops at the aimed spot (up to 8 m): 4 real physics panels in a 4 m ring for 3 / 4 / 5 s. Enemies inside are boxed in. Panels have 300 / 450 / 600 HP each and block throws and skillshots | 90 / 75 / 60 | 70 |
 
 **BAND-AID BRI**, healer. A kid with a fanny pack of band-aids and stickers.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | GROUP HUG | Heal teammates and your toys within 4.5 m by 60 / 90 / 120 (reuses GROUP HUG) | 14 / 12 / 10 | 35 |
-| E | STICKER SHIELD | The teammate nearest your crosshair (within 8 m; else you): shield 70 / 110 / 150 for 4 s, removes slows | 12 / 11 / 10 | 30 |
-| R | JUICE SPLASH | Throw a juice box at a spot (up to 8 m), 3 m splash: teammates heal 40 / 60 / 80, enemies slowed 25% for 2 s | 10 / 9 / 8 | 30 |
-| F | NOT NAP TIME | Teammates within 12 m heal 200 / 300 over 4 / 5 s. Nobody in it can be knocked out for the duration (they stay at 1 HP) | 120 / 100 | 80 |
+| Q | GROUP HUG | Heal teammates and your toys within 4.5 m by 60 / 90 / 120 / 150 (reuses GROUP HUG) | 14 / 12.5 / 11 / 9.5 | 35 |
+| E | STICKER SHIELD | The teammate nearest your crosshair (within 8 m; else you): shield 70 / 110 / 150 / 190 for 4 s, removes slows | 12 / 11 / 10 / 9 | 30 |
+| R | JUICE SPLASH | Throw a juice box at a spot (up to 8 m), 3 m splash: teammates heal 40 / 60 / 80 / 100, enemies slowed 25% for 2 s | 10 / 9 / 8 / 7 | 30 |
+| F | NOT NAP TIME | Teammates within 12 m heal 200 / 280 / 360 over 4 / 4.5 / 5 s. Nobody in it can be knocked out for the duration (they stay at 1 HP) | 120 / 105 / 90 | 80 |
 
 **SLINGSHOT SADIE**, ranged damage. Weak early, deadly with items.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | PEA VOLLEY | 3 peas in a 6 m cone, 30 / 45 / 60 each | 9 / 8 / 7 | 25 |
-| E | HOPSCOTCH | Hop 4 m the way you're moving; your next shot within 3 s does +40 / 60 / 80 | 12 / 10 / 8 | 20 |
-| R | MARBLE SPILL | Marbles on a 3 m circle (up to 8 m away) for 3 s: enemies slip (less grip, slide) and take 15 / 25 / 35 per second | 16 / 14 / 12 | 35 |
-| F | SUPER SLINGSHOT | Hold to wind up (up to 1.5 s), release: a 25 m line shot, 250 / 400 to the first kid, passes through toys, huge knockback | 70 / 55 | 60 |
+| Q | PEA VOLLEY | 3 peas in a 6 m cone, 30 / 45 / 60 / 75 each | 9 / 8 / 7 / 6 | 25 |
+| E | HOPSCOTCH | Hop 4 m the way you're moving; your next shot within 3 s does +40 / 60 / 80 / 100 | 12 / 10.5 / 9 / 7.5 | 20 |
+| R | MARBLE SPILL | Marbles on a 3 m circle (up to 8 m away) for 3 s: enemies slip (less grip, slide) and take 15 / 25 / 35 / 45 per second | 16 / 14.5 / 13 / 11.5 | 35 |
+| F | SUPER SLINGSHOT | Hold to wind up (up to 1.5 s), release: a 25 m line shot, 250 / 350 / 450 to the first kid, passes through toys, huge knockback | 70 / 60 / 50 | 60 |
 
 **PJ PIP**, melee damage. A pyjama kid with a pillow, picks off lone kids.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | PILLOW SMACK | Your next slap within 4 s does +60 / 90 / 120 and knocks back | 8 / 7 / 6 | 20 |
-| E | SNEAK | 3 s invisible to enemies further than 4 m (towers and bots ignore you), +20% speed. A slap out of it does +50% | 22 / 19 / 16 | 35 |
-| R | TACKLE | Lunge at the enemy kid nearest the crosshair (up to 6 m): 50 / 75 / 100, stun 0.5 s | 14 / 12 / 10 | 30 |
-| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 260 / 400 in all; they can't move meanwhile | 80 / 60 | 70 |
+| Q | PILLOW SMACK | Your next slap within 4 s does +60 / 90 / 120 / 150 and knocks back | 8 / 7 / 6 / 5 | 20 |
+| E | SNEAK | 3 s invisible to enemies further than 4 m (towers and bots ignore you), +20% speed. A slap out of it does +50% | 22 / 20 / 18 / 16 | 35 |
+| R | TACKLE | Lunge at the enemy kid nearest the crosshair (up to 6 m): 50 / 75 / 100 / 125, stun 0.5 s | 14 / 12.5 / 11 / 9.5 | 30 |
+| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 260 / 360 / 460 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
 
 **FIZZY FINN**, area damage. The science-fair kid: soda, baking soda, static socks.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | SODA GEYSER | 4.5 m cone: 50 / 80 / 110, blasts kids and toys back, shorts robots 2 s (reuses SODA GEYSER) | 10 / 9 / 8 | 30 |
-| E | FIZZ BOMB | Toss a bottle at a spot (up to 10 m); it pops after 1 s, 3 m: 70 / 110 / 150 | 12 / 11 / 10 | 35 |
-| R | STATIC SOCKS | Zap the 3 nearest enemies within 5 m: 40 / 60 / 80, robots and Magnet Tanks stunned 2 s | 14 / 12 / 10 | 30 |
-| F | VOLCANO PROJECT | A vinegar volcano at a spot (up to 10 m) erupts for 5 s: 3 m, 60 / 90 per second, throws enemies up | 100 / 80 | 80 |
+| Q | SODA GEYSER | 4.5 m cone: 50 / 80 / 110 / 140, blasts kids and toys back, shorts robots 2 s (reuses SODA GEYSER) | 10 / 9 / 8 / 7 | 30 |
+| E | FIZZ BOMB | Toss a bottle at a spot (up to 10 m); it pops after 1 s, 3 m: 70 / 110 / 150 / 190 | 12 / 11 / 10 / 9 | 35 |
+| R | STATIC SOCKS | Zap the 3 nearest enemies within 5 m: 40 / 60 / 80 / 100, robots and Magnet Tanks stunned 2 s | 14 / 12.5 / 11 / 9.5 | 30 |
+| F | VOLCANO PROJECT | A vinegar volcano at a spot (up to 10 m) erupts for 5 s: 3 m, 60 / 80 / 100 per second, throws enemies up | 100 / 90 / 80 | 80 |
 
 **BUILDER BEA**, pusher. Glue, blocks and a brick buddy who walks down the lane.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | GLUE PUDDLE | Puddle 4 m ahead for 5 s: enemies crawl, 15 / 22 / 30 per second, fliers ignore it (reuses GLUE PUDDLE) | 15 / 13 / 11 | 30 |
-| E | BLOCK TURRET | Build a block turret at a spot (up to 5 m): 300 HP, shoots enemies for 20 / 30 / 40 per second for 20 s, x2 vs buildings. 2 at most | 18 / 16 / 14 | 35 |
-| R | RALLY | Your toys within 8 m get +30 / 45 / 60% speed and damage for 5 s | 16 / 14 / 12 | 25 |
-| F | BIG BLOCK BUDDY | A BRICK GOLEM (UNITS boss) on your team walks down the nearest lane for 40 / 60 s; 700 / 1100 HP | 100 / 80 | 70 |
+| Q | GLUE PUDDLE | Puddle 4 m ahead for 5 s: enemies crawl, 15 / 22 / 30 / 38 per second, fliers ignore it (reuses GLUE PUDDLE) | 15 / 13.5 / 12 / 10.5 | 30 |
+| E | BLOCK TURRET | Build a block turret at a spot (up to 5 m): 300 HP, shoots enemies for 20 / 30 / 40 / 50 per second for 20 s, x2 vs buildings. 2 at most (3 at rank 4) | 18 / 16.5 / 15 / 13.5 | 35 |
+| R | RALLY | Your toys within 8 m get +30 / 45 / 60 / 75% speed and damage for 5 s | 16 / 14.5 / 13 / 11.5 | 25 |
+| F | BIG BLOCK BUDDY | A BRICK GOLEM (UNITS boss) on your team walks down the nearest lane for 40 / 50 / 60 s; 700 / 950 / 1200 HP | 100 / 90 / 80 | 70 |
 
 **BUBBLES BO**, support (control). A bubble wand, soap foam and a very big bubble.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | BUBBLE TRAP | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.6 / 2.0 s | 16 / 14 / 12 | 35 |
-| E | BUBBLE BOOST | The teammate nearest your crosshair (within 8 m; else you): +30% speed for 3 s, toys don't block them | 14 / 12 / 10 | 25 |
-| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 20 / 35 / 50 in all; teammates in it are +15% faster | 15 / 13 / 11 | 30 |
-| F | GIANT BUBBLE | Every enemy within 4 m of the aimed spot floats in one big bubble for 2.5 / 3.5 s and drifts with the wind | 110 / 90 | 80 |
+| Q | BUBBLE TRAP | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.5 / 1.8 / 2.1 s | 16 / 14.5 / 13 / 11.5 | 35 |
+| E | BUBBLE BOOST | The teammate nearest your crosshair (within 8 m; else you): +30 / 35 / 40 / 45% speed for 3 s, toys don't block them | 14 / 12.5 / 11 / 9.5 | 25 |
+| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 20 / 35 / 50 / 65 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
+| F | GIANT BUBBLE | Every enemy within 4 m of the aimed spot floats in one big bubble for 2.5 / 3 / 3.5 s and drifts with the wind | 110 / 100 / 90 | 80 |
+
+**WOOF WES**, summoner (jungle / roamer). The kid with the family dog, a pocket full of treats and a whistle every
+pet on the street knows. **The gap he fills:** none of the seven owns the jungle or fights through other units.
+Wes clears camps with his pack, holds a lane alone, and his pets soak tower shots on a push.
+
+The kit is about his pets: a **main pet** that's always with him, **summons** that come and go (he "raises" broken
+toys back up), **pet buffs**, and the ultimate is the big pet moment.
+
+| Key | Ability | Effect | Cooldown | Energy |
+|---|---|---|---|---|
+| Passive | BISCUIT | The family dog follows you from the start (stats below). BISCUIT gets 30% of your item HP and attack damage | - | - |
+| Q | FETCH! | **Tap with an enemy near the crosshair** (12 m, 20° cone): BISCUIT charges it, 40 / 65 / 90 / 115 and a 0.6 s knockdown, then keeps attacking it for 5 s. **Tap at the ground:** BISCUIT runs there and guards the spot for 8 s (attacks anything within 5 m; scouts: enemies near it show on your team's minimap). **Double-tap:** HEEL (BISCUIT and your summons run back to you at +50% speed; free, no cooldown) | 10 / 9 / 8 / 7 | 20 |
+| E | GOOD BOY! | A treat for BISCUIT and every summon within 8 m: heal 60 / 90 / 120 / 150 and +20 / 25 / 30 / 35% attack speed for 4 s. While BISCUIT is knocked out, E becomes the WHISTLE: his respawn timer drops by 8 s | 14 / 13 / 12 / 11 | 25 |
+| R | GOOD AS NEW | Raise up to 2 / 3 / 4 / 5 broken toys (either team's) that broke within 8 m in the last 8 s: they get up taped and stitched on your side for 15 s, at 50% of their old HP and damage. No wreckage near: 2 ALLEY CATS answer the whistle instead (80 HP, 10 damage / 0.8 s, 15 s) | 20 / 18 / 16 / 14 | 40 |
+| F | THE WHOLE STREET'S DOGS | For 12 / 15 / 18 s BISCUIT grows huge (BIG BISCUIT: x2 HP, +60% bite, his bites knock kids down 0.5 s, x2 size and mass: he shoves kids and toys around) and 2 / 3 / 4 neighbourhood dogs run in to join him (180 HP, 18 damage / 0.8 s). They all pile on the enemy kid nearest the crosshair when cast | 110 / 95 / 80 | 80 |
+
+**BISCUIT's stats** (scale with Wes's level, not a rank):
+
+| | Level 1 | Per level | Level 15 |
+|---|---|---|---|
+| HP | 220 | +18 | 472 |
+| Bite | 14 / 0.8 s | +1.5 | 35 |
+| Speed | 1.15 x a kid | | |
+| Respawn when knocked out | 20 s at your side | -1 s per 2 levels | 13 s (minus 8 s per WHISTLE) |
+| Worth to the enemy | $25, 40 XP | | |
+
+**How the pets work as units**
+
+- **They're toys.** Pets and summons live in the mode's `toys` dict with Wes's team and `owner = Wes`, and a `pet`
+  flag. They reuse `_toys_tick` movement, `_pick_target`, `_attack` and the toy-vs-toy MULT ("bonk", armour "soft").
+  Towers and enemy toys treat them as toys (towers still prefer the lane wave first). They don't count toward the
+  supply cap.
+- **At most 10 units per Wes:** BISCUIT + 5 raised toys or cats + 4 ult dogs. A new summon past the cap replaces the
+  oldest one.
+- **AI, in priority order:** (1) a FETCH! target or guard spot while it lasts; (2) the enemy that last hit Wes in the
+  last 3 s; (3) whatever Wes hit last within 2 s; (4) the nearest enemy toy or camp monster within 6 m of Wes;
+  (5) follow Wes, 2-4 m behind. Leash: further than 18 m from Wes, they drop everything and run back. Summons follow
+  BISCUIT's target. Pets never enter the enemy clubhouse and never carry the lunch.
+- **Controls:** all on Wes's normal keys, no new bindings. Q tap = sic 'em or guard, Q double-tap = heel; holding Q
+  shows the target highlight or ground ring like any ability. The HUD has a BISCUIT card beside Wes's portrait
+  (section 12).
+- **Network:** they ride the 10 Hz toy stream (11 B each), so worst case one Wes in his ultimate adds 10 x 11 B
+  = 110 B a tick (~1.1 KB/s per recipient). In practice 1-4 units (~0.2-0.4 KB/s). BIG BISCUIT's size goes in the
+  status byte. The pet card needs BISCUIT's HP % and respawn clock in Wes's own FAST record (+2 B).
+- **Bots playing Wes:** jungle by default. FETCH! the target they fight, or a camp monster when clearing. HEEL when
+  BISCUIT is under 25% HP or 15 m away in a losing fight. GOOD BOY! when BISCUIT is under 60% or in a fight, WHISTLE as
+  soon as he's down. GOOD AS NEW right after a wave or camp breaks near them (2+ wreckage) or at the start of a
+  fight. The ultimate in a fight with 2+ enemy kids, or with their wave at an enemy tower.
 
 **Aiming (mouse captured, orbit camera):** every ability aims with the crosshair, like throws do today.
 
@@ -252,14 +339,48 @@ Energy: 100 + 8 per level. Bots: x0.85 damage, x0.75 vs buildings (as today), sa
 Tap = cast at once. Hold = show the indicator, release = cast. Sprint-jumping into a cast is fine; casting is blocked
 while carrying the lunch or a wall piece.
 
-**Suggested skill orders** (bots, and the 8 s auto-spend): KEV R Q E, BRI Q E R, SADIE Q E R, PIP Q R E, FINN Q E R,
-BEA E Q R, BO Q R E (the ultimate whenever it can rank).
+**Suggested skill orders** (bots only; people choose): KEV R Q E, BRI Q E R, SADIE Q E R, PIP Q R E, FINN Q E R,
+BEA E Q R, BO Q R E, WES Q R E (the ultimate whenever it can rank).
 
-**Grabbing enemy kids stays.** LMB still grabs a kid and RMB throws them (they wriggle free under today's grab rules).
-Throwing a kid under your tower is everyone's free "hook": physics chaos is the SmuckoDome flavour. A throw does no
-damage but counts as hitting a kid, for tower and toy aggro.
+**Grabbing enemy kids stays, for everyone** (owner: yes, for now). LMB still grabs a kid and RMB throws them (they
+wriggle free under today's grab rules). Throwing a kid under your tower is everyone's free "hook": physics chaos is
+the SmuckoDome flavour. A throw does no damage but counts as hitting a kid, for tower and toy aggro.
+
+### Hero looks
+
+All eight kids are built from today's **Kenney Animated Characters rig** (scripts/looks.gd: one rig, a skin texture
+each, plus BUILD scaling) with props attached to the hand / torso / head bones. They're scaled to about 0.8 height
+so they read as kids next to the neighbours in other modes. **No new model packs** (owner): worn props, colours
+and scale only. Props come from the repo's Kenney kits (food, suburban, furniture, holiday...) or simple primitives.
+
+| Hero | Base skin (looks.gd) | Build | Props / extras |
+|---|---|---|---|
+| BOX KEV | a casual male skin | wide (1.15 x 0.85 x 1.15) | Cardboard box over the torso with arm holes, tape strips |
+| BAND-AID BRI | a casual female skin | 0.8 | Fanny pack, nurse-cross cap, band-aid decal on a cheek |
+| SLINGSHOT SADIE | the skater female skin | 0.8 | Slingshot in the right hand, pebble pouch, backwards cap |
+| PJ PIP | a new pyjama recolour of a male skin | 0.78 | Pillow in hand, sleep mask on the forehead |
+| FIZZY FINN | a new lab-coat recolour | 0.8 | Goggles, soda bottle (food/soda-can exists) |
+| BUILDER BEA | an athlete female skin | 0.82 | Hard hat, tool belt, a toy block in hand |
+| BUBBLES BO | a casual skin | 0.78 | Bubble wand, rain boots, a bubble FX round the wand |
+| WOOF WES | a casual male skin | 0.8 | Whistle on a cord, treat bag, tennis ball in hand, a dog-ear hat |
+
+**WES's pets are built from primitives**, the same way the toys are today (`_toy_parts` in lunch_wars.gd: a list
+of boxes, spheres and cylinders on one physics body). The repo has no animal models (models/ holds food, furniture,
+holiday, nature, platformer, suburban, car and the character rig), so:
+
+| Pet | Parts | Motion (code, no rig) |
+|---|---|---|
+| BISCUIT (dog) | Box body 0.5 x 0.4 x 0.8, box head with a box snout and a black sphere nose, 2 flat box ears, 4 cylinder legs, a thin cylinder tail, a team-coloured collar band; golden brown | Body bob and leg swing from speed, tail wag (a sine on the tail's rotation), head dip on a bite |
+| Neighbourhood dogs | BISCUIT's parts in other colours and sizes (dalmatian white with black spheres, a tiny brown one, a big grey one) | Same |
+| BIG BISCUIT | BISCUIT at x2 scale | Same, slower bob |
+| ALLEY CATS | Smaller box body, sphere head, 2 triangle-ish box ears, a long curved tail of 3 cylinders; grey / ginger / black | Bob, tail sway, a crouch before a pounce |
+| Raised toys | The toy's own parts with a team-coloured tape band (already part of `_toy_parts`) and a tilt | Toy motion |
+
+Later upgrade only: a free CC0 animal pack (a dog and a cat with animations) could replace the primitives without
+changing the gameplay.
 
 ---
+
 
 ## 7. Items: the SNACK SHACK
 
@@ -312,6 +433,7 @@ keep their names and icons.
 | FIZZY FINN | MAGNIFYING GLASS, SQUIRT GUN, GOALIE PADS |
 | BUILDER BEA | FOAM BAT, WALKIE-TALKIE, GOALIE PADS |
 | BUBBLES BO | WALKIE-TALKIE, FIRST-AID KIT, MAGNIFYING GLASS |
+| WOOF WES | ROLLER SKATES, GOALIE PADS (his HP feeds BISCUIT), MAGNIFYING GLASS |
 
 ---
 
@@ -365,7 +487,7 @@ label shows its name and "[LMB] ...", left click presses (E works too, as in the
 
 | Object | Buttons | Live displays (no sentences) |
 |---|---|---|
-| HERO LOCKERS (7 per team, in the yard) | PICK on each locker; one RANDOM button (+$50 starting money) | The hero figure on top, 4 ability icons with key chips on the door, the role icon; a picked locker lights in the picker's colour and shows their name |
+| HERO LOCKERS (8 per team, in the yard) | PICK on each locker; one RANDOM button (+$50 starting money) | The hero figure on top, 4 ability icons with key chips on the door, the role icon; a picked locker lights in the picker's colour and shows their name |
 | SNACK SHACK counter | 15 item buttons on the counter and its menu board; RETURNS (then a slot key sells that slot) | Each button: icon, your price on an LED (green: affordable, red: not), a check when owned |
 | TOY CHEST (per lane) | 7 send buttons | Price LED, "+$2" income chip, lock LED with the unlock clock, the next wave's countdown, queued sends as little ribbons, BROKEN light |
 | NAP TENT alarm clock | (none, you're asleep: buyback is a key, see below) | Your nap countdown on the clock face |
@@ -408,8 +530,9 @@ League/Dota layout in SmuckoDome's cartoon cards. Words only as names, numbers a
 
 | Where | What |
 |---|---|
-| Bottom centre | Portrait with a level ring (XP fill) and the hero's role icon. **4 ability squares** Q E R F: icon, key chip, rank pips, radial cooldown sweep with seconds, energy cost, grey when short of energy, a pulsing "+" when you can learn. HP and energy bars with numbers. **6 item squares** with key chips 1-6, cooldown sweeps and stack counts. Wallet "$340" with "+$9 / 10s" |
+| Bottom centre | Portrait with a level ring (XP fill) and the hero's role icon. **4 ability squares** Q E R F: icon, key chip, rank pips, radial cooldown sweep with seconds, energy cost, grey when short of energy, a pulsing "+" on each ability you can rank, and a "+1" chip on the portrait while points are unspent (no auto-spend). HP and energy bars with numbers. **6 item squares** with key chips 1-6, cooldown sweeps and stack counts. Wallet "$340" with "+$9 / 10s" |
 | Bottom right | Minimap (today's, plus jungle camps as dots, the truck icon, broken-lane red bars), with the recall ring when channeling |
+| Beside your portrait (WOOF WES) | BISCUIT's card: HP bar, an order icon (follow / fetch / guard / heel), the respawn sweep when he's down, a chip with the number of summons |
 | Left | Teammates' portraits: HP bar, level, an ult-ready dot, a nap countdown over a napping portrait |
 | Top centre | Clock; KOs per team; per lane a row of tower icons (5 per team: 2 + 2 + roof), crossed out when down; walls left per clubhouse; next wave countdown; the truck's timer |
 | Top right | Kill feed as icons only: killer portrait, icon (slap, ability icon, tower), victim portrait |
@@ -431,8 +554,8 @@ Bots fill every empty slot (as today); a joining player takes over a bot's hero,
 
 | Part | Rule |
 |---|---|
-| Pick | Fill the team's missing roles in order: tank, healer, ranged, area, pusher, support, melee. Then random |
-| Lanes | 3v3: MAIN ROAD 1, BACK ALLEY 1, the 3rd jungles and rotates. 4-6 per team: road 2, alley 2, the rest jungle / roam. People get first choice: bots fill the lane with the fewest kids |
+| Pick | Fill the team's missing roles in order: tank, healer, ranged, summoner, area, pusher, support, melee. Then random |
+| Lanes | 3v3: MAIN ROAD 1, BACK ALLEY 1, the 3rd jungles and rotates (WOOF WES if the team has him). 4-6 per team: road 2, alley 2, the rest jungle / roam. People get first choice: bots fill the lane with the fewest kids |
 | Lane | Stand behind your own wave front, slap toys, aim killing blows at toys below one slap (70% of the time, so they're beatable). Stay out of enemy tower range unless your toys are there |
 | Fight | When an enemy kid is within 7 m and (our kids nearby >= theirs, or the target is under 40% HP). Abilities by rule: damage at the target, stuns first, heals and shields on the most-hurt teammate, ultimates when 2+ enemies are in the area or a KO is sure. 0.4-1 s random delay per check (as today) |
 | Retreat | Under 35% HP, or under an enemy tower without own toys, or outnumbered 2 to 1 |
@@ -464,6 +587,7 @@ Changes:
   hits are decided by the server and come back as damage numbers.
 - FORT TIME panels and BLOCK TURRETs are real props in the normal entity snapshot (short-lived, capped).
 - Camp monsters and the truck go in the 10 Hz toy stream with a neutral team value.
+- WOOF WES's pets and summons are toys too (up to 10 per WES, ~1.1 KB/s per recipient at worst, see section 6).
 - SNEAK: the server keeps sending the kid; clients hide enemy sneakers beyond 4 m. Friends game, so cheating isn't a
   concern; it saves touching net.gd.
 - Budget: `lunch_net --team-size=6` should stay under ~22 KB/s per player (18.7 today).
@@ -474,15 +598,15 @@ Changes:
 
 | Lab | Proves |
 |---|---|
-| `lunch_pick` (rewritten) | A locker PICK button press from a human path picks the hero; taken heroes refuse; auto-pick at 0:45 |
-| `lunch_kits` | Each hero casts every ability on a dummy kid and toys: damage, cooldowns, energy, ranks, ultimate at 6 match the tables |
+| `lunch_pick` (rewritten) | A locker PICK button press from a human path picks the hero; a hero a teammate took refuses, one the enemy took doesn't; auto-pick at 0:45 |
+| `lunch_kits` | Each hero casts every ability on a dummy kid and toys: damage, cooldowns, energy, ranks (4 / 4 / 4 / 3), ultimate at 6 / 11 / 15 match the tables; WES's pets: FETCH!, guard, heel, the 10-unit cap, BISCUIT's respawn |
 | `lunch_items` | Buy parts, buy a finished item (fee only), sell for half, each active works and its cooldown runs, slots cap at 6 |
 | `lunch_sends` | Chest button sends join the next wave on that lane, income rises, unlock times and the 24-toy cap hold |
 | `lunch_towers` | Aggro rules (toys first, switches on a kid-hit), backdoor 75%, fortify before 3:00, inner and walls locked until the order is met |
 | `lunch_lane` | One bot per side farms 3:00: wallet $250-400 and level 4-6 by 4:00 (pace check) |
 | `lunch_jungle` | Camps spawn at 2:00, pay, respawn; the truck at 8:00 pays and buffs; camps reset when left |
 | `lunch_heist` (kept) | Steal and carry wins; the alarm rings |
-| `lunch_bots` / `lunch_6v6` | Whole bot matches: prints first tower, first broken lane, first steal, levels at 6 / 12 min, gold per kid, sends bought. Pass: 3 of 3 decided before the bell, first tower between 5 and 10 min |
+| `lunch_bots` / `lunch_6v6` | Whole bot matches: prints first tower, first broken lane, first steal, levels at 6 / 12 / 18 min (pass: the leader reaches 15 between 15:30 and 18:30), gold per kid, sends bought. Pass: 3 of 3 decided before the bell, first tower between 5 and 10 min |
 | `lunch_net` (kept) | Bytes per player at 6v6 under budget |
 | `lunch_controls` | The new bits (ability, ultimate, recall) arrive through press counters; other modes ignore them |
 | `lunch_nopads` | No `_on(` pad checks remain in lunch_wars.gd; every station has a button |
@@ -495,9 +619,9 @@ Each phase ends playable and with its labs passing.
 
 | Phase | Builds | Reuses | Replaces / removes |
 |---|---|---|---|
-| **A: playable MOBA skeleton** | Automatic waves from 2 chests per team; fixed towers (outer, inner, roof) with the new aggro and locks; one wallet, bounties, last-hit bonus; HERO LOCKERS with 4 heroes (KEV, BRI, FINN, BEA) using their existing Q (bash, hug, geyser, glue) + belly flop; levels 1-10, learn with Ctrl+key and auto-spend; the SNACK SHACK counter (today's 9 items moved onto buttons); 3 sends (PUPS, BRICKS, PLANES) on chest buttons | UNITS, MULT, `_toys_tick`, `_spawn_toy`, toy stream, walls, heist, naps, buttons.gd, combat.gd XP and ranks, lunch_ui bottom bar and minimap, bot routing | Factories, tiers, TOY STORE, re-tool, tower plots, team pot and all pot pads, batteries, super weapons, every pad |
+| **A: playable MOBA skeleton** | Automatic waves from 2 chests per team; fixed towers (outer, inner, roof) with the new aggro and locks; one wallet, bounties, last-hit bonus; HERO LOCKERS with 4 heroes (KEV, BRI, FINN, BEA) using their existing Q (bash, hug, geyser, glue) + belly flop; levels 1-15, learn with Ctrl+key and the "+" reminder; the SNACK SHACK counter (today's 9 items moved onto buttons); 3 sends (PUPS, BRICKS, PLANES) on chest buttons | UNITS, MULT, `_toys_tick`, `_spawn_toy`, toy stream, walls, heist, naps, buttons.gd, combat.gd XP and ranks, lunch_ui bottom bar and minimap, bot routing | Factories, tiers, TOY STORE, re-tool, tower plots, team pot and all pot pads, batteries, super weapons, every pad |
 | **B: full kits and items** | The new `ability` / `ultimate` / `recall` actions; R and F for the 4 heroes; the 15 items with recipes and actives on 1-6; the 4-ability HUD and item keys; recall and buyback | combat.gd cast code, puddles, `hit_buildings` | The 9 phase-1 items, Shift+key learning |
-| **C: the rest of the roster and the map** | SADIE, PIP, BO; back-yard hedge gaps, GNOMES, WASP NEST, ICE CREAM TRUCK; all 7 sends; SUDDEN RECESS numbers; toy scaling per minute | Toy engine for camps (neutral team) | |
+| **C: the rest of the roster and the map** | SADIE, PIP, BO, WES (pets as toys with the `pet` flag, primitive-built dog and cat); back-yard hedge gaps, GNOMES, WASP NEST, ICE CREAM TRUCK; all 7 sends; SUDDEN RECESS numbers; toy scaling per minute | Toy engine for camps (neutral team) | |
 | **D: bots and balance** | The bot brain in section 13; balance passes from `lunch_bots` / `lunch_6v6` numbers; network budget | `_bot_route`, `_push_tick`, `_steal_goal` | Old bot plan for factories and pads |
 | **E: polish** | Damage numbers, coin pops, icon kill feed, Tab scoreboard, hero models and looks (cardboard suit, pyjamas, fanny pack...), cast sounds, the truck jingle and the alarm | lunch_ui.gd bars, Audio events | |
 
@@ -509,26 +633,29 @@ keeping the map, waves, buildings, heist and net. DESIGN.md section 11 is rewrit
 
 ## 17. Decisions made (and why)
 
-- **Level cap 10**, ult at 6 and 10: fits 15-20 minute matches and forces one basic to stay at rank 2.
+- **Level cap 15** = 3 basics x 4 ranks + ultimate x 3 ranks (6 / 11 / 15): every hero can max every skill, the
+  leaders get there at 16-18 minutes. No auto-spending; the HUD reminds you.
 - **Small last-hit bonus (+25%), no denies:** rewards skill without starving casual friends.
 - **A jungle, kept small** (2 camps a side + the truck): gives the 3rd kid in 3v3 a job and the middle a fight.
 - **Sends at the lane's TOY CHEST:** the lane choice is where you walk, and going home to send or shop is the
-  trade-off (recall makes it quick).
+  trade-off (recall makes it quick). Sent toys pay the enemy 40% bounty (owner: OK). Shopping is home only (owner).
 - **Cut:** factories, tiers, trees as a pick, re-tooling, the team pot and its 7 buys, super weapons, batteries.
   The trees live on as the send list, the boss rotation and four heroes' moves.
-- **Kept:** walls with physical repair, the lunch heist, grabbing and throwing kids, the map.
+- **Kept:** walls with physical repair, the lunch heist, grabbing and throwing kids for everyone (owner: yes, for
+  now), the map, the 20:00 cap with walls > towers > KOs (owner: yes).
 - **Same allowance per kid at any team size**, waves grow with team size.
-- **7 heroes** (enough for 6 distinct per team at 6v6; a hero can be on both teams). Phase A ships 4 of them.
+- **8 heroes**, the 8th a summoner kid (WOOF WES and his dog BISCUIT). Both teams may pick the same hero (owner: yes).
+  Phase A ships 4 of them.
+- **Looks:** today's character rig + props for every kid; WES's pets built from primitives like the toys. No new
+  model packs.
 
 ---
 
 ## 18. Open questions for the owner
 
-1. Should a hero be pickable by both teams at once (planned: yes), or once per match?
-2. Is 20:00 still the right cap with the tie-break order walls, towers, KOs?
-3. Grabbing and throwing enemy kids: keep it for everyone (planned) or make it one hero's thing?
-4. Sent toys give the enemy 40% bounty: good tension, or should sends be "free" pressure?
-5. Should shopping be home-only (planned), or should a WALKIE-TALKIE also let you buy from the field?
-6. 7 heroes enough to start, or should the 8th (a dog-walker pusher with a leash pull) be in the first release?
-7. Hero looks: built from today's character looks (looks.gd) with props (box suit, pyjamas), or new models?
-8. Is the 8 s auto-learn ok, or does it feel like the game playing for you?
+1. WES's GOOD AS NEW raises **either** team's broken toys: fun, or should it be enemy wreckage only?
+2. 10 pet units at once for one WES in his ultimate: too much chaos at 6v6 (two WESes = 20), or keep?
+3. Heroes start with a level-1 point in any basic: fine, or should level 1 always give the hero's signature
+   ability (so new players aren't stuck with an empty bar)?
+4. Hero names (BOX KEV, BAND-AID BRI, SLINGSHOT SADIE, PJ PIP, FIZZY FINN, BUILDER BEA, BUBBLES BO, WOOF WES): keep,
+   or would the friends like to name them?
