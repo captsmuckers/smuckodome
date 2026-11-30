@@ -9,9 +9,21 @@ const GAMES := [
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"],
 	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],
 	["lunch", "LUNCH WARS", "Teams"],
-	["ltw", "LINE TOWER WARS", "Free-for-all"],
-	["tltw", "TEAM LINE TOWER WARS", "Teams"],
+	# (2026-11-29, the owner: both Tower Wars stay, as ONE vote entry; the voters pick free-for-all or
+	# teams on its card: "towers:ltw" / "towers:tltw". --mode=ltw / tltw still run them directly.)
+	["towers", "TOWER WARS", "Free-for-all / Teams"],
 ]
+## TOWER WARS' two types: [vote id, mode id, label].
+const TOWER_TYPES := [["towers:ltw", "ltw", "FREE-FOR-ALL"], ["towers:tltw", "tltw", "TEAMS"]]
+## How long a game runs (vote tags; plain Random skips LONG). Add-on games: META "length", else "quick" -> QUICK,
+## else MEDIUM. 2026-11-29 (games review: "label length in the vote menu and exclude Long from plain Random").
+const LENGTH := {"lunch": "LONG", "towers": "LONG", "ltw": "LONG", "tltw": "LONG",
+	"moving": "MEDIUM", "elevator": "MEDIUM", "fire": "MEDIUM", "bridge": "MEDIUM", "hottub": "MEDIUM", "tug": "MEDIUM",
+	"siege": "MEDIUM", "kart": "MEDIUM", "paintball": "MEDIUM"}
+## Player ranges for the built-in games ([min, max]); add-on games use META "players". The vote menu greys a
+## game out of range (the host can still pick it, for testing). 1-vs-All games need 3 (games review).
+const PLAYERS := {"lunch": [1, 12], "towers": [1, 12], "ltw": [1, 12], "tltw": [2, 12], "paintball": [2, 16]}
+const DEFAULT_PLAYERS := [2, 12]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
 const QUICK := []
 ## Vote menu filters: "all", "quick", or a game type. A random vote can be limited to one: "random:Teams".
@@ -19,7 +31,7 @@ const FILTERS := [["all", "All"], ["quick", "Quick"], ["Teams", "Teams"], ["Free
 	["Co-op", "Co-op"], ["Crews", "Crews"], ["1 vs All", "1 vs All"]]
 const VOTE_TIME := 5.0
 ## Voting closes this long after the first vote, even if not everyone has voted.
-const VOTE_WINDOW := 30.0
+const VOTE_WINDOW := 20.0   # (30 -> 20, games review 2026-11-29)
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
 const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
@@ -198,6 +210,8 @@ func server_tick(dt: float) -> void:
 		_crown_lab(dt)
 	if Net.lab == "team_mix":
 		_team_mix_lab()
+	if Net.lab == "vote_towers" and game.players_by_peer.has(1) and not _crown_m.has("towers_lab"):
+		_vote_towers_lab()
 	if Net.lab in ["vote_order", "vote_show"] and game.players_by_peer.has(1) and not _crown_m.has("vote_lab"):
 		_vote_order_lab()
 	if Net.lab == "crown_show" and not _crown_m.has("shown") and game.players_by_peer.has(1):
@@ -280,6 +294,54 @@ func _team_mix_lab() -> void:
 
 ## --lab=vote_order: the vote menu's VOTED row (scripts/ui/vote_menu.gd) with made-up votes: games with
 ## votes move up there, most votes first, your own vote is marked, voters' names show on the card, and
+## --lab=vote_towers (2026-11-29 games review, vote menu): one TOWER WARS entry whose voters pick the type;
+## player ranges (a non-host can't pick a game out of range, the host can); plain Random never lands on a
+## LONG game; Poker / Blackjack are out of the list; the length and range tags.
+func _vote_towers_lab() -> void:
+	_crown_m["towers_lab"] = true
+	var m := {}
+	for k in 3:
+		Net.players[901 + k] = {"name": "V%d" % k, "color": Net.PALETTE[(k + 1) % Net.PALETTE.size()], "seq": 100 + k}
+		game.spawn_player(901 + k)
+	var ids: Array = []
+	for g in all_games():
+		ids.append(str(g[0]))
+	m["one_entry"] = ids.has("towers") and not ids.has("ltw") and not ids.has("tltw")
+	m["cards_out"] = not ids.has("poker") and not ids.has("blackjack")
+	cast(1, "towers:ltw")
+	cast(901, "towers:ltw")
+	cast(902, "towers:tltw")
+	cast(903, "kart")
+	m["winner"] = _winner()   # towers 3 votes > kart 1; ltw 2 > tltw 1
+	var h := hud()
+	m["tally_entry"] = h.votes.has("towers") and not h.votes.has("towers:ltw")
+	votes.clear()
+	cast(901, "towers:tltw")
+	cast(902, "towers:ltw")
+	m["tie_4p"] = mode_for("towers")   # a tie with 4 players: teams
+	votes.clear()
+	# ranges: a 1-vs-All game needing 3 with 2 players
+	var r3 := ""
+	for g in all_games():
+		if int(players_of(str(g[0]))[0]) >= 3:
+			r3 = str(g[0])
+			break
+	m["needs3_game"] = r3
+	m["range_note_2p"] = range_note(r3, 2) if r3 != "" else ""
+	m["range_note_17"] = range_note("kart", 17)
+	m["paintball_16"] = fits("paintball", 16)
+	var hat := pool("all", 4, true)
+	m["random_no_long"] = not hat.has("lunch") and not hat.has("towers") and hat.has("kart")
+	m["list_has_long"] = pool("all").has("lunch") and pool("all").has("towers")
+	m["len_tags"] = [length_of("lunch"), length_of("towers:ltw"), length_of("kart")]
+	var ok: bool = m.one_entry and m.cards_out and m.winner == "ltw" and m.tally_entry and m.tie_4p == "tltw" \
+		and m.range_note_17 == "MAX 12" and m.paintball_16 and m.random_no_long and m.list_has_long \
+		and m.len_tags == ["LONG", "LONG", "MEDIUM"] and (r3 == "" or m.range_note_2p == "NEEDS 3+")
+	m["ok"] = ok
+	print("LAB vote_towers %s" % JSON.stringify(m))
+	get_tree().quit()
+
+
 ## a game whose votes go away goes back to its place in the grid. --lab=vote_show: the same votes, left
 ## open for a screenshot.
 func _vote_order_lab() -> void:
@@ -560,16 +622,26 @@ func cast_vote(id: String) -> void:
 
 
 func cast(pid: int, id: String) -> void:
+	if id == "towers":
+		id = default_tower_vote()
 	var ok := id.begins_with("random") and not pool(filter_of(id)).is_empty()
 	for g in all_games():
 		if g[0] == id:
 			ok = true
+	for t in TOWER_TYPES:
+		if t[0] == id:
+			ok = true
+	if ok and not id.begins_with("random") and not fits(entry_of(id), players().size()) and not Net.is_host(pid):
+		ok = false   # out of its player range: only the host may pick it (testing)
 	if ok and Net.players.has(pid):
 		votes[pid] = id
 		game.announce("%s votes %s" % [pname_of(pid), _name_of(id)])
 
 
 func _name_of(id: String) -> String:
+	for t in TOWER_TYPES:
+		if t[0] == id or t[1] == id:
+			return "TOWER WARS (%s)" % t[2]
 	for g in all_games():
 		if g[0] == id:
 			return g[1]
@@ -578,7 +650,8 @@ func _name_of(id: String) -> String:
 
 ## Built-in games (GAMES) and add-on games from games/<id>/ (scripts/registry.gd), as [id, NAME, type].
 ## Parked games: out of the vote list for now (code, labs and --mode=ID still work). Owner's call 2026-11-28.
-const PARKED := ["hottub", "hose_down"]
+## Poker and Blackjack moved to the casino (owner, games review): out of the vote list too.
+const PARKED := ["hottub", "hose_down", "poker", "blackjack"]
 
 
 static func all_games() -> Array:
@@ -602,18 +675,90 @@ static func is_quick(id: String) -> bool:
 	return QUICK.has(id) or Registry.is_quick(id)
 
 
+## "QUICK", "MEDIUM" or "LONG".
+static func length_of(id: String) -> String:
+	id = entry_of(id)
+	if LENGTH.has(id):
+		return LENGTH[id]
+	var m := Registry.meta(id)
+	if m.has("length"):
+		return str(m.length).to_upper()
+	return "QUICK" if is_quick(id) else "MEDIUM"
+
+
+## [min, max] players for a game (vote entry id).
+static func players_of(id: String) -> Array:
+	id = entry_of(id)
+	if PLAYERS.has(id):
+		return PLAYERS[id]
+	var m := Registry.meta(id)
+	var r = m.get("players", DEFAULT_PLAYERS)
+	return r if r is Array and r.size() == 2 else DEFAULT_PLAYERS
+
+
+static func fits(id: String, n: int) -> bool:
+	var r := players_of(id)
+	return n >= int(r[0]) and n <= int(r[1])
+
+
+## Why a game can't be picked with n players ("" = it can): "NEEDS 3+" / "MAX 12".
+static func range_note(id: String, n: int) -> String:
+	var r := players_of(id)
+	if n < int(r[0]):
+		return "NEEDS %d+" % int(r[0])
+	if n > int(r[1]):
+		return "MAX %d" % int(r[1])
+	return ""
+
+
+## A vote id's vote-list entry ("towers:ltw" -> "towers").
+static func entry_of(id: String) -> String:
+	return "towers" if id.begins_with("towers:") else id
+
+
+## TOWER WARS without a type picked: teams from 4 players, else free-for-all.
+func default_tower_vote() -> String:
+	return "towers:tltw" if players().size() >= 4 else "towers:ltw"
+
+
+## The mode a winning vote entry plays: TOWER WARS -> the type most of its voters picked (a tie: teams
+## from 4 players, else free-for-all).
+func mode_for(entry: String) -> String:
+	if entry != "towers":
+		return entry
+	var n := {"ltw": 0, "tltw": 0}
+	for pid in votes:
+		for t in TOWER_TYPES:
+			if votes[pid] == t[0]:
+				n[t[1]] += 1
+	if n.ltw == n.tltw:
+		return default_tower_vote().get_slice(":", 1)
+	return "ltw" if n.ltw > n.tltw else "tltw"
+
+
 ## Mode ids that match a filter ("all"/"" = everything, "quick", or a type).
-static func pool(filter: String) -> Array:
+## for_random: what a Random vote can land on: plain Random ("all") skips LONG games, and any Random skips
+## games outside their player range (n >= 0). Without it: the vote menu's list for a filter chip.
+static func pool(filter: String, n := -1, for_random := false) -> Array:
 	var out: Array = []
 	for g in all_games():
-		if filter == "" or filter == "all" or (filter == "quick" and is_quick(g[0])) or g[2] == filter:
+		if n >= 0 and not fits(str(g[0]), n):
+			continue
+		if filter == "" or filter == "all":
+			if not for_random or length_of(g[0]) != "LONG":
+				out.append(g[0])
+		elif (filter == "quick" and is_quick(g[0])) or g[2] == filter or (g[0] == "towers" and filter in ["Teams", "Free-for-all"]):
 			out.append(g[0])
 	return out
 
 
 ## A random game from a filter, never the one you just played (unless it's the only one).
-static func random_pick(filter: String) -> String:
-	var ids := pool(filter)
+static func random_pick(filter: String, n := -1) -> String:
+	var ids := pool(filter, n, true)
+	if ids.is_empty():
+		ids = pool(filter, -1, true)
+	if ids.is_empty():
+		ids = pool(filter)
 	if ids.size() > 1:
 		ids.erase(last_played)
 	return ids[randi() % ids.size()] if not ids.is_empty() else str(GAMES[0][0])
@@ -666,7 +811,7 @@ func _tally(dt: float) -> void:
 			votes.clear()
 			_forced = false
 			window = -1.0
-			last_played = pick
+			last_played = "towers" if pick in ["ltw", "tltw"] else pick
 			if Net.lab.begins_with("vote"):
 				print("LAB %s %s" % [Net.lab, JSON.stringify({"picked": pick, "random": _leader_random, "type": type_of(pick)}.merged(how))])
 				var tree := get_tree()
@@ -679,6 +824,10 @@ func _tally(dt: float) -> void:
 
 
 static func type_of(id: String) -> String:
+	if id == "ltw":
+		return "Free-for-all"
+	if id == "tltw":
+		return "Teams"
 	for g in all_games():
 		if g[0] == id:
 			return g[2]
@@ -690,7 +839,7 @@ static func type_of(id: String) -> String:
 func _winner() -> String:
 	var counts := {}
 	for pid in votes:
-		var id: String = votes[pid]
+		var id: String = entry_of(votes[pid])
 		counts[id] = counts.get(id, 0) + 1
 	if counts.is_empty():
 		counts["random"] = 1   # the host started it before anyone voted
@@ -705,8 +854,8 @@ func _winner() -> String:
 	var win: String = tied[randi() % tied.size()] if not tied.is_empty() else str(GAMES[0][0])
 	_leader_random = win.begins_with("random")
 	if _leader_random:
-		win = random_pick(filter_of(win))
-	return win
+		win = random_pick(filter_of(win), players().size())
+	return mode_for(win)
 
 
 var _leader_id := ""
@@ -769,7 +918,7 @@ func hud() -> Dictionary:
 		center = ("Random pick: %s in %d" if _leader_random else "%s in %d") % [_name_of(_leader_id), ceili(countdown)]
 	var by_game := {}
 	for pid in votes:
-		var id: String = votes[pid]
+		var id: String = entry_of(votes[pid])   # (TOWER WARS' two types share its card)
 		if not by_game.has(id):
 			by_game[id] = []
 		by_game[id].append(pname_of(pid))
