@@ -70,6 +70,8 @@ const BURP_HALF := 30.0
 const LAUGH_T := 2.5
 const DOWN_T := [10.0, 10.0, 8.0]
 const WIPE_HEAL := 0.08
+const REVIVE_SLAPS := 2         # slaps from friends that get a DOWN player up
+const UP_GRACE := 1.5           # seconds after getting up before he can put you DOWN again
 const AGGRO_BOOP := 3.0
 const AGGRO_ANKLE := 4.0
 # MAIN COURSE
@@ -84,6 +86,8 @@ const SNACK_CAP := 15.0         # one human snack per player per 15 s
 const HOSE_TETHER := 7.0
 const WOBBLE_RATE := 0.25       # per second of beer in his mouth at full pressure (lab boss_keg)
 const SELF_PUMP := 0.5          # flow with nobody on the pump, crews of 3 or less ...
+const PSI_UP := 0.8             # seconds of pumping from empty to FULL BLAST (the keg's LED)
+const PSI_DOWN := 2.5           # seconds for a full keg to bleed back to nothing once nobody pumps
 const TRICKLE := 0.35           # ... and bigger crews (it used to be 0: the hose sprayed nothing at all)
 const WOBBLE_DECAY := 0.03
 const TIPPED_T := 6.0
@@ -198,6 +202,7 @@ var rescues := {}
 var _hic_t := 6.0
 var _snack_cd := 0.0
 var _hold := {}
+var _up_t := {}                # pid -> server clock until which they can't be put DOWN again
 var _snack_t := {}             # pid -> last time eaten (the human-snack cap)
 var _spat := {}                # pid -> time spat out (DOWN on landing)
 var _pprev := {}
@@ -205,6 +210,8 @@ var _carried := {}
 var _hoses: Array = []
 var _hose_by := [0, 0]         # keg -> pid holding its hose
 var _pumping := [false, false]
+var _pump_t := [-9.0, -9.0]   # last on_hold on each keg's PUMP button (server clock)
+var _psi := [0.0, 0.0]        # keg pressure 0..1: builds while pumped, bleeds off after
 var _unmanned_t := 0.0
 var _chug_cd := 10.0
 var _wobble := 0.0
@@ -240,6 +247,8 @@ var _hidden := 0
 var _beer_done := {}
 var _dec_nodes: Array = []
 var _cl_t := 0.0
+var _handles: Array = []        # the kegs' pump handles (bob while pumped)
+var _bob := [0.0, 0.0]          # stroke phase 0..1 per handle
 
 
 func _init() -> void:
@@ -270,8 +279,8 @@ func build_static() -> void:
 	_build_grill()
 	for t in TABLES:
 		_build_table(t)
-	for k in KEGS:
-		_build_keg(k)
+	for i in KEGS.size():
+		_build_keg(i)
 	_build_tramp()
 	_build_pool()
 	# The melon cooler (melons sit on top; refilled every course).
@@ -332,11 +341,28 @@ func _build_table(t: Vector3) -> void:
 	Build.box(self, Vector3(1.32, 0.02, 2.42), t + Vector3(0, 0.81, 0), Color(0.9, 0.25, 0.25), Vector3.ZERO, false)
 
 
-func _build_keg(k: Vector3) -> void:
+## A keg: the barrel, a pump head on top with a T-handle (it bobs while someone pumps), a big round PUMP
+## button on the front (a hold button: keep {grab} down on it) and a pressure LED above it. No floor spot.
+func _build_keg(i: int) -> void:
+	var k: Vector3 = KEGS[i]
 	Build.model(self, "survival/barrel", k, Vector3(1.1, 1.4, 1.1))
 	Build.collider(self, Vector3(1.0, 1.4, 1.0), k + Vector3(0, 0.7, 0))
 	Build.box(self, Vector3(0.5, 0.3, 0.5), k + Vector3(0, 1.5, 0), Color(0.6, 0.6, 0.62), Vector3.ZERO, false)
-	Build.board(self, "BEER", k + Vector3(0, 0, 1.0 if k.z < 0 else -1.0), 0.0, 28, Build.SIGN_INK, Build.SIGN_FACE, 0.6)
+	var handle := Node3D.new()
+	handle.name = "PumpHandle%d" % i
+	handle.position = k + Vector3(0, 1.65, 0)
+	add_child(handle)
+	Build.cyl(handle, 0.04, 0.5, Vector3(0, 0.25, 0), Color(0.75, 0.75, 0.78), Vector3.ZERO, false)
+	Build.cyl(handle, 0.06, 0.6, Vector3(0, 0.52, 0), Color(0.85, 0.2, 0.15), Vector3(0, 0, 90), false)
+	_handles.append(handle)
+	var front := k + Vector3(0, 0, 0.56)
+	buttons.add(self, "pump%d" % i, self, WorldButtons.face(front + Vector3(0, 0.95, 0), Vector3.BACK, Vector3.UP),
+		{"label": "KEG PUMP (HOLD)", "glyph": "PUMP", "round": true, "color": Color(0.95, 0.65, 0.12), "hold": true,
+		"size": Vector3(0.34, 0.1, 0.34)})
+	buttons.led(self, "psi%d" % i, self, WorldButtons.face(k + Vector3(0, 1.5, 0.26), Vector3.BACK, Vector3.UP),
+		{"size": Vector2(0.46, 0.2), "text": "OFF", "text_h": 0.11})
+	# (the name board stands off to the outer side, so it never hides the button)
+	Build.board(self, "BEER", k + Vector3(signf(k.x) * 1.25, 0, 0.5), 0.0, 28, Build.SIGN_INK, Build.SIGN_FACE, 0.6)
 
 
 func _build_tramp() -> void:
@@ -363,6 +389,15 @@ func _build_pool() -> void:
 func _player(pid: int):
 	var p = game.players_by_peer.get(pid)
 	return p if p != null and is_instance_valid(p) else null
+
+
+## The crew playing this course (not a mid-course joiner waiting on the deck: the round machine benches them).
+func _crew() -> Array:
+	return players().filter(func(p): return in_round(p.peer_id))
+
+
+func _crew_n() -> int:
+	return everyone().size()
 
 
 static func _flat(v: Vector3) -> Vector2:
@@ -464,7 +499,7 @@ func _arg(name: String, def := "") -> String:
 func _lab_bots(n: int) -> void:
 	for k in n:
 		var pid := 900 + k
-		game.spawn("player", round_spawn(pid, k + 1), {"peer": pid, "name": "Bot" + "ABCDEFGHIJK"[k], "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+		game.spawn("player", round_spawn(pid, k + 1), {"peer": pid, "name": "Bot" + "ABCDEFGHIJKLMNOP"[k % 16], "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
 		_bots.append(pid)
 
 
@@ -495,8 +530,8 @@ func _round_result_text() -> String:
 	if _won:
 		return "BIG RICK IS OUT COLD!"
 	if round_n >= ROUNDS:
-		return "LAST CALL! Rick's off to the after-party..."
-	return "%s done. Rick goes inside for more beer..." % COURSES[_course_i()].capitalize()
+		return "LAST CALL: RICK'S OFF TO THE PARTY"
+	return "%s DONE" % COURSES[_course_i()]
 
 
 func round_spawn(_pid: int, i: int) -> Vector3:
@@ -515,12 +550,14 @@ func setup_round(n: int) -> void:
 	if Net.lab.begins_with("boss_") and Net.lab != "boss_run" and not Net.lab.begins_with("boss_scale"):
 		round_time = 600.0
 	if n == 1 or total == 100.0 and _match_t == 0.0:
-		var crew := maxf(players().size(), 2.0)
+		var crew := maxf(_crew_n(), 2.0)
 		total = _hp_for(crew)
 		if Net.lab.begins_with("boss_mouth"):
 			total = 100000.0
 		awake = total * (1.0 if n == 1 else NOTCH[ci - 1])
 		_match_t = 0.0
+	elif not Net.lab.begins_with("boss_mouth"):
+		_resize_hp(_hp_for(maxf(_crew_n(), 2.0)))   # people who joined (or left) between courses
 	# Fresh food every course: clear what's lying around, stock the tables and the cooler.
 	for id in _food.keys():
 		game.despawn(id)
@@ -554,6 +591,8 @@ func setup_round(n: int) -> void:
 	_eaten_pid = 0
 	_spat.clear()
 	_wobble = 0.0
+	_psi = [0.0, 0.0]
+	_pump_t = [-9.0, -9.0]
 	_unmanned_t = 0.0
 	_cannon_done = false
 	_wave = {}
@@ -667,10 +706,34 @@ static func _hp_for(n: float) -> float:
 func _rescale_hp() -> void:
 	if round_n != 1 or Net.lab.begins_with("boss_mouth"):
 		return
-	var want := _hp_for(players().size())
+	var want := _hp_for(_crew_n())
 	if want > total + 0.01:
 		awake += want - total
 		total = want
+
+
+## Rick's HP for a new crew size, keeping how far down AWAKE is.
+func _resize_hp(want: float) -> void:
+	if absf(want - total) < 0.01:
+		return
+	awake = awake * want / maxf(total, 1.0)
+	total = want
+
+
+## Round machine: someone left mid-course. A smaller crew gets a smaller Rick (same AWAKE %).
+func recompute_target() -> void:
+	if Net.lab.begins_with("boss_mouth") or _won:
+		return
+	_resize_hp(_hp_for(maxf(_crew_n(), 2.0)))
+	for j in _jobs.keys():
+		if _player(_jobs[j]) == null:
+			_jobs.erase(j)
+
+
+## Mid-course joiners wait on the deck (out of his reach) until the next course.
+func bench_spot(p):
+	var i := absi(int(p.peer_id)) % 5
+	return Vector3(-6.0 + i * 3.0, DECK_Y + 1.0, -15.0)
 
 
 func _win(how: String) -> void:
@@ -906,7 +969,7 @@ func _hit(id: String) -> void:
 
 
 func _hittable(p) -> bool:
-	return p.peer_id != _held_pid and p.peer_id != _eaten_pid
+	return p.peer_id != _held_pid and p.peer_id != _eaten_pid and in_round(p.peer_id)
 
 
 func _in_wedge(pos: Vector3, origin: Vector3, yaw: float, r: float, half_deg: float) -> bool:
@@ -959,8 +1022,8 @@ func _start_laugh() -> void:
 
 func down_player(p, by := "") -> void:
 	var pid: int = p.peer_id
-	if _down.has(pid) or not _hittable(p):
-		return
+	if _down.has(pid) or not _hittable(p) or _now < float(_up_t.get(pid, -9.0)):
+		return   # (just back up: UP_GRACE seconds before anything can put you DOWN again, no down-locks)
 	_down[pid] = {"t": DOWN_T[_course_i()], "slaps": 0}
 	p.knock(0.5)
 	downs[pid] = downs.get(pid, 0) + 1
@@ -982,21 +1045,27 @@ func _tick_downs(dt: float) -> void:
 		d["t"] = float(d["t"]) - dt
 		p.knock(0.15)
 		if float(d["t"]) <= 0.0:
-			_down.erase(pid)
-	var ps := players()
+			_back_up(pid)
+	var ps := _crew()
 	if ps.is_empty() or not _attacks_on:
 		return
 	for p in ps:
 		if not _down.has(p.peer_id):
 			return
 	# WIPE: everyone's on the lawn. Rick celebrates with a chug, and everyone gets up.
-	_down.clear()
+	for pid in _down.keys():
+		_back_up(pid)
 	awake = minf(total, awake + total * WIPE_HEAL)
 	wipes += 1
-	game.announce("WIPE! Rick celebrates with a chug (+8%)", true)
+	game.announce("WIPE!  +%d%% AWAKE" % roundi(WIPE_HEAL * 100.0), true)
 	_voice("laugh")
 	for p in ps:
 		p.knocked = 0.0
+
+
+func _back_up(pid: int) -> void:
+	_down.erase(pid)
+	_up_t[pid] = _now + UP_GRACE
 
 
 func on_slap(a, b) -> void:
@@ -1005,8 +1074,8 @@ func on_slap(a, b) -> void:
 	var pid: int = b.peer_id
 	if _down.has(pid):
 		_down[pid]["slaps"] = int(_down[pid]["slaps"]) + 1
-		if int(_down[pid]["slaps"]) >= 2:
-			_down.erase(pid)
+		if int(_down[pid]["slaps"]) >= REVIVE_SLAPS:
+			_back_up(pid)
 			b.knocked = 0.0
 			medic[a.peer_id] = medic.get(a.peer_id, 0) + 1
 			game.fx("poof", b.global_position + Vector3.UP, 0.6)
@@ -1064,7 +1133,7 @@ func _spawn_food(kind: String, pos: Vector3, vel := Vector3.ZERO, flip := false)
 
 
 func _food_cap() -> int:
-	return 8 + 2 * players().size()
+	return 8 + 2 * _crew_n()
 
 
 ## Make room for `need` more: the oldest food that's just lying there goes (poof).
@@ -1387,7 +1456,7 @@ func extra_results() -> Array:
 	award(lines, mad_s, "Rick's Favourite: %s (%d s with his aggro)", "shame")
 	award(lines, burped, "Burp Victim: %s (%d burped back)", "shame")
 	if wipes > 0:
-		lines.append("Wipes: %d (Rick chugged %d%% back)" % [wipes, wipes * 8])
+		lines.append("Wipes: %d (Rick chugged %d%% back)" % [wipes, roundi(wipes * WIPE_HEAL * 100.0)])
 	if tips > 0:
 		lines.append("Tipped him over: %d time%s" % [tips, "" if tips == 1 else "s"])
 	return lines
@@ -1400,19 +1469,12 @@ func _add_decal(k: String, p: Vector3, yaw: float, a: float, b: float, T: float)
 	_fx_all("_c_decal", [k, p, yaw, a, b, T])
 
 
-func _dmg_ints() -> Dictionary:
-	var out := {}
-	for k in dealt:
-		out[k] = int(dealt[k])
-	return out
-
-
 ## The boss bar numbers, only when they change (at most 4 times a second).
 func _send_status() -> void:
 	var d := {"aw": snappedf(awake / maxf(total, 1.0), 0.002), "c": _course_i(), "ph": phase, "el": int(round_time - round_left),
-		"dn": _down.keys(), "agg": pname_of(_target) if _target != 0 else "", "st": _st,
-		"wb": snappedf(_wobble, 0.02), "held": _held_pid, "eat": _eaten_pid, "hb": _hose_by.duplicate(), "pu": _pumping.duplicate(),
-		"kg": not _hoses.is_empty(), "fin": _finale, "won": _won, "dm": _dmg_ints()}
+		"dn": _down.keys(), "ag": _target, "st": _st,
+		"wb": snappedf(_wobble, 0.02), "held": _held_pid, "eat": _eaten_pid, "hb": _hose_by.duplicate(), "pu": _pumping.duplicate(), "pr": [snappedf(_psi[0], 0.05), snappedf(_psi[1], 0.05)],
+		"kg": not _hoses.is_empty(), "fin": _finale, "won": _won}
 	if d == _status_last:
 		return
 	_status_last = d
@@ -1517,6 +1579,11 @@ func _process(dt: float) -> void:
 	_draw_decals()
 	_draw_stars()
 	_client_fx(dt)
+	var pu: Array = _cl.get("pu", [false, false])
+	for i in _handles.size():   # the pump handle strokes while someone holds PUMP (from the synced state)
+		var on := i < pu.size() and bool(pu[i])
+		_bob[i] = fmod(float(_bob[i]) + dt * 2.2, 1.0) if on else move_toward(float(_bob[i]), 0.0, dt * 2.0)
+		(_handles[i] as Node3D).position.y = KEGS[i].y + 1.65 - 0.24 * sin(float(_bob[i]) * PI)
 
 
 func _client_fx(dt: float) -> void:
@@ -1777,18 +1844,13 @@ func prompt_for(p) -> String:
 	if dn.has(p.peer_id):
 		return "={jump} MASH!"
 	var hb: Array = _cl.get("hb", [0, 0])
-	var pu: Array = _cl.get("pu", [false, false])
 	if hb.has(p.peer_id):
-		if not bool(pu[hb.find(p.peer_id)]):
-			return "={slap} spray (weak)"
-		return "={slap} FULL BLAST    {use} put down"
+		var pr: Array = _cl.get("pr", [0.0, 0.0])
+		if float(pr[hb.find(p.peer_id)]) < 0.5:
+			return "{slap} spray    {use} put down"
+		return "{slap} FULL BLAST    {use} put down"
 	if _cl.get("kg", false) and not (int(p.net_flags) & 1):
 		for i in KEGS.size():
-			var k: Vector3 = KEGS[i]
-			if p.global_position.distance_to(k + Vector3(0, 0, 1.4)) < 1.7:
-				if bool(pu[i]):
-					return "={use} PUMPING" + ("" if int(hb[i]) != 0 else "    no hose yet")
-				return "{use} pump (hold)"
 			if int(hb[i]) == 0 and p.global_position.distance_to(_hose_home(i)) < 2.3:
 				return "{grab} take hose"
 	if str(_cl.get("st", "")) == "tipped" and not (int(p.net_flags) & 1):
@@ -1876,13 +1938,16 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		return _go(pos, q.global_position, 0)
 	# 3. MAIN COURSE on: work a keg (hose or pump) if that job is free and this bot has it.
 	var job := _bot_job(pid)
+	if not job.begins_with("pump") and buttons.hover_of(pid) != "":
+		buttons.aim_at(pid, "")   # (a stale hover would make its next {grab} the button's)
 	if job != "":
 		var i := int(job.substr(job.length() - 1))
 		if job.begins_with("pump"):
 			var pp := _pump_pos(i)
 			if _flat(pp - pos).length() > 0.9:
+				buttons.aim_at(pid, "")
 				return _go(pos, pp, 0)
-			return {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 8}
+			return _bot_pump(pid, i, pos)
 		if _hose_by[i] == pid:
 			var to: Vector3 = mouth_pos() - pos
 			var aim := to.normalized()
@@ -1930,6 +1995,18 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	return _go(pos, best.global_position, 2 if _flat(to).length() < 1.3 else 0)
 
 
+## A bot on keg i's PUMP button: aim at it (what a client's hover says), then press {grab} and keep it down
+## (the press has to start on the button to be the button's: scripts/world_buttons.gd).
+func _bot_pump(pid: int, i: int, pos: Vector3) -> Dictionary:
+	var key := "m|pump%d" % i
+	var at: Vector3 = buttons.pos_of(key)
+	var aim := (at - (pos + Vector3.UP * 0.65)).normalized()
+	if buttons.hover_of(pid) != key:
+		buttons.aim_at(pid, key)
+		return {"m": Vector2.ZERO, "a": aim, "b": 0}
+	return {"m": Vector2.ZERO, "a": aim, "b": 2}
+
+
 var _bot_seen := {}
 var _crew: Array = []
 var _crew_t := -9.0
@@ -1954,7 +2031,7 @@ var _jobs_t := 0.0
 
 ## Keg jobs for bots: one bot per job, at most half the crew, the closest free bot gets it.
 func _bot_job(pid: int) -> String:
-	if _hoses.is_empty() or _st == "tipped" or (players().size() <= 3 and _course_i() == 2):   # small crews: dessert is all hands on food
+	if _hoses.is_empty() or _st == "tipped" or (_crew_n() <= 3 and _course_i() == 2):   # small crews: dessert is all hands on food
 		return ""
 	if _now - _jobs_t > 2.0:
 		_jobs_t = _now
@@ -1963,9 +2040,9 @@ func _bot_job(pid: int) -> String:
 			if _now - float(_bot_seen[k]) < 1.0 and _player(k) != null:
 				bots.append(k)
 		var want: Array = ["hose0", "hose1"]
-		if players().size() > 3:
+		if _crew_n() > 3:
 			want = ["hose0", "pump0", "hose1", "pump1"]
-		want = want.slice(0, maxi(1, players().size() / 2))
+		want = want.slice(0, maxi(1, _crew_n() / 2))
 		for j in _jobs.keys():
 			if not want.has(j) or _player(_jobs[j]) == null or _down.has(_jobs[j]):
 				_jobs.erase(j)
@@ -2382,9 +2459,23 @@ func _lab_keg(dt: float) -> void:
 			_lt_in[1] = {"m": Vector2.ZERO, "a": (tf * cos(r) + Vector3.UP * sin(r)).normalized(), "b": 4}
 			var bot = _player(900)
 			if bot != null:
-				if phase == "pumped" and bot.global_position.distance_to(_pump_pos(0)) > 1.0:
-					respawn(bot, _pump_pos(0) + Vector3.UP * 0.3)
-				_lt_in[900] = {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 8 if phase == "pumped" else 0}
+				if phase == "pumped":
+					# The PUMP button: stand in front of the keg, aim at the button, hold {grab}.
+					if _flat(bot.global_position - _pump_pos(0)).length() > 1.0:
+						respawn(bot, _pump_pos(0) + Vector3.UP * 0.3)
+					_lt_in[900] = _bot_pump(900, 0, bot.global_position)
+					_lk["psi_max"] = maxf(float(_lk.get("psi_max", 0.0)), float(_psi[0]))
+					if not _lk.has("press"):
+						_lk["press"] = buttons.press(900, "m", "pump0")   # a click: "" = it works from there
+				else:
+					# The old pad: standing where the pump spot was and holding {use}, not aimed at it: nothing.
+					var old_pad: Vector3 = KEGS[0] + Vector3(0, 0, 1.4)
+					if _flat(bot.global_position - old_pad).length() > 0.6:
+						respawn(bot, old_pad + Vector3.UP * 0.95)
+					buttons.aim_at(900, "")
+					_lt_in[900] = {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 8 if fmod(float(_lk["t"]), 1.0) < 0.5 else 0}
+					if _pumping[0]:
+						_lk["pad_pumped"] = true
 			if _st == "tipped" or float(_lk["t"]) > 40.0:
 				_lk["out"][phase + "_s"] = snappedf(float(_lk["t"]), 0.1) if _st == "tipped" else -1.0
 				_lk["out"][phase + "_dist"] = sw["dist"]
@@ -2406,6 +2497,11 @@ func _lab_keg(dt: float) -> void:
 						ok = ok and o[k]["hit"]
 					for k in [["pumped_s", 6.0], ["small_s", 12.0], ["crowd_s", 20.0]]:
 						ok = ok and float(o[k[0]]) > 0.0 and float(o[k[0]]) <= k[1]
+					lab_m["button_press"] = str(_lk.get("press", "never"))
+					lab_m["psi_max"] = snappedf(float(_lk.get("psi_max", 0.0)), 0.01)
+					lab_m["held_ticks"] = int(buttons.stats.held)
+					lab_m["old_pad_pumps"] = bool(_lk.get("pad_pumped", false))
+					ok = ok and lab_m["button_press"] == "" and float(lab_m["psi_max"]) >= 0.99 and not lab_m["old_pad_pumps"]
 					lab_m["result"] = "ok" if ok else "FAIL"
 					lab_report()
 
@@ -2722,7 +2818,7 @@ func _grab_player(p) -> void:
 	_freeze(p, true)
 	_set_state("lift", "lift", true)
 	_voice("grab")
-	game.announce("Rick grabbed %s! Feed his face to save them!" % pname_of(p.peer_id))
+	game.announce("GRABBED: %s" % pname_of(p.peer_id).to_upper())
 	grabbed[p.peer_id] = grabbed.get(p.peer_id, 0) + 1
 
 
@@ -2769,7 +2865,7 @@ func _drop_held(rescued: bool) -> void:
 		p.global_position += rick.forward() * 1.5
 		p.knock(1.0)
 		if rescued:
-			game.announce("%s is saved!" % pname_of(p.peer_id))
+			game.announce("SAVED: %s" % pname_of(p.peer_id).to_upper())
 			for r in _rescuers:
 				if r != 0:
 					rescues[r] = rescues.get(r, 0) + 1
@@ -2794,9 +2890,9 @@ func _swallow(p, by: int) -> void:
 	_damage(by, SNACK_DMG)
 	if by != 0:
 		fed_friend[by] = fed_friend.get(by, 0) + 1
-		game.announce("%s fed %s to Rick! (+%d)" % [pname_of(by), pname_of(p.peer_id), int(SNACK_DMG)])
+		game.announce("%s FED %s TO RICK  +%d" % [pname_of(by).to_upper(), pname_of(p.peer_id).to_upper(), int(SNACK_DMG)])
 	else:
-		game.announce("Rick ate %s!" % pname_of(p.peer_id))
+		game.announce("EATEN: %s" % pname_of(p.peer_id).to_upper())
 	_clear_decals()
 	_set_state("chew", "chew", true)
 	_voice("chew")
@@ -2915,9 +3011,10 @@ func _hose_home(i: int) -> Vector3:
 	return k + Vector3(0, 1.0, 0) + Vector3(signf(-k.x) * 0.9, 0, 0.5)
 
 
+## Where a body stands to work keg i's PUMP button (in front of the barrel).
 func _pump_pos(i: int) -> Vector3:
-	var k: Vector3 = KEGS[i]
-	return k + Vector3(0, 0, 1.4)
+	var at: Vector3 = buttons.spot_for("m|pump%d" % i, 1.1)
+	return at if at.is_finite() else KEGS[i] + Vector3(0, 0.95, 1.65)
 
 
 func _nearest_keg() -> int:
@@ -2938,8 +3035,10 @@ func _tick_kegs(dt: float) -> void:
 	_snack_cd -= dt
 	if _hoses.is_empty():
 		return
-	_pumping = [false, false]
-	var self_pump := players().size() <= 3
+	for i in 2:
+		_pumping[i] = _now - float(_pump_t[i]) < 0.1
+		_psi[i] = minf(1.0, float(_psi[i]) + dt / PSI_UP) if _pumping[i] else maxf(0.0, float(_psi[i]) - dt / PSI_DOWN)
+	var self_pump := _crew_n() <= 3
 	for p in players():
 		var pid: int = p.peer_id
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
@@ -2955,9 +3054,6 @@ func _tick_kegs(dt: float) -> void:
 		if busy:
 			continue
 		for i in 2:
-			if (b & 8) and p.global_position.distance_to(_pump_pos(i)) < 1.7:
-				_pumping[i] = true
-				pumped[pid] = pumped.get(pid, 0.0) + dt
 			if (pressed & 2) and _hose_by[i] == 0 and p.grab_target == null and i < _hoses.size() \
 					and is_instance_valid(_hoses[i]) and _hoses[i].global_position.distance_to(p.global_position) < 2.3:
 				_take_hose(i, p)
@@ -2978,7 +3074,7 @@ func _tick_kegs(dt: float) -> void:
 		if off.length() > HOSE_TETHER:
 			p.apply_central_force(-off.normalized() * (off.length() - HOSE_TETHER) * 1800.0)
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
-		var flow := 1.0 if _pumping[i] else (SELF_PUMP if self_pump else TRICKLE)
+		var flow := maxf(float(_psi[i]), SELF_PUMP if self_pump else TRICKLE)
 		var spraying: bool = (b & 4) != 0 and flow > 0.0
 		_place_hose(p, h, sin(_now * 5.0 + pid) * 0.1 if spraying else 0.0)
 		if spraying:
@@ -2992,6 +3088,50 @@ func _tick_kegs(dt: float) -> void:
 		_tip_over()
 	elif _st != "tipped":
 		_wobble = maxf(0.0, _wobble - WOBBLE_DECAY * dt)
+
+
+## The kegs' PUMP buttons (scripts/world_buttons.gd): hold {grab} on one to pump it. A click alone is one
+## stroke; keep holding and the pressure (the LED) climbs to FULL BLAST in PSI_UP seconds.
+func on_button(pid: int, bid: String) -> void:
+	on_hold(pid, bid, 1.0 / 60.0)
+
+
+func on_hold(pid: int, bid: String, dt: float) -> void:
+	if not bid.begins_with("pump"):
+		return
+	var i := int(bid.substr(4))
+	var p = _player(pid)
+	if p == null or _hoses.is_empty() or p.knocked > 0.0 or _down.has(pid) or pid == _held_pid or pid == _eaten_pid:
+		return
+	if _hose_by.has(pid):
+		return   # (you can't hold the hose and pump at once)
+	_pump_t[i] = _now
+	pumped[pid] = pumped.get(pid, 0.0) + dt
+
+
+func button_enabled(_pid: int, bid: String) -> bool:
+	return not bid.begins_with("pump") or not _hoses.is_empty()
+
+
+## Client: the PUMP buttons light during the courses with beer hoses out.
+func button_lit(bid: String) -> bool:
+	return not bid.begins_with("pump") or bool(_cl.get("kg", false))
+
+
+## Client: the pressure LED on each keg.
+func led_text(lid: String):
+	if not lid.begins_with("psi"):
+		return null
+	var i := int(lid.substr(3))
+	if not bool(_cl.get("kg", false)):
+		return ["OFF", Color(0.45, 0.45, 0.45)]
+	var pr: Array = _cl.get("pr", [0.0, 0.0])
+	var v := float(pr[i]) if i < pr.size() else 0.0
+	if v >= 0.95:
+		return ["FULL", Color(0.4, 1.0, 0.35)]
+	if v > 0.02:
+		return ["PSI %d" % roundi(v * 100.0), Color(1.0, 0.8, 0.25)]
+	return ["PUMP", Color(1.0, 0.45, 0.2) if fmod(_cl_t, 1.0) < 0.6 else Color(0.5, 0.25, 0.1)]
 
 
 func _take_hose(i: int, p) -> void:
@@ -3058,7 +3198,7 @@ func _tip_over() -> void:
 	tips += 1
 	if not _seen.has("tipped"):
 		_seen["tipped"] = true
-		game.announce("HE'S DOWN! Feed him and slap his face!", true)
+		game.announce("TIPPED OVER!", true)
 
 
 func _tick_tipped(_dt: float) -> void:
@@ -3260,7 +3400,7 @@ func _attack_options_m4(o: Array, _tp, d: float, ang: float) -> void:
 		return
 	if d < 10.0 and ang < 40.0:
 		o.append_array(["flop", "flop"])
-	if players().size() >= 7 and d < 7.0:
+	if _crew_n() >= 7 and d < 7.0:
 		o.append("double")
 	if not _cannon_done and round_time - round_left > CANNON_AT * round_time / COURSE_TIME[2]:
 		o.clear()
@@ -3400,7 +3540,7 @@ func _wave_tick() -> void:
 # ------------------------------------------------------------------ the finisher: the birthday cake
 
 func _cake_needed() -> int:
-	var n := players().size()
+	var n := _crew_n()
 	return 2 if n < 6 else (3 if n < 10 else 4)
 
 
@@ -3414,7 +3554,7 @@ func _start_finale() -> void:
 		_spit(e)
 	_set_state("finale_walk", "walk")
 	_voice("whoa")
-	game.announce("One... more... bite...  BRING HIM THE CAKE! (needs %d)" % _cake_needed(), true)
+	game.announce("BRING HIM THE CAKE!", true)
 	_spawn_cake()
 
 
@@ -3424,9 +3564,18 @@ func _spawn_cake() -> void:
 	var k := _cake_needed()
 	_cake = game.spawn("prop", Transform3D(Basis(), CAKE_SPOT + Vector3.UP * 0.6), {"name": "Birthday Cake",
 		"parts": [{"shape": "cyl", "radius": 0.95, "height": 0.9, "color": Color(0.98, 0.85, 0.9)}],
-		"mass": 40.0 + 15.0 * k, "fragility": 0.0, "model": "food/cake-birthday", "friction": 0.9, "bounce": 0.0})
+		"mass": 40.0 + 15.0 * k, "fragility": 0.0, "model": "food/cake-birthday", "friction": 0.9, "bounce": 0.0,
+		"status": _cake_status(k), "status_near": 40.0, "label_h": 1.4})
 	_cake_bad_t = 0.0
 	_fx_all("_c_sound", ["jingle", CAKE_SPOT, 1.5, 1.0])
+
+
+## The cake's tag: how many hands are on it out of how many it needs (state = hands on it).
+static func _cake_status(k: int) -> Array:
+	var out: Array = []
+	for i in k + 1:
+		out.append("%d/%d" % [i, k])
+	return out
 
 
 func _tick_finale(dt: float) -> void:
@@ -3436,6 +3585,7 @@ func _tick_finale(dt: float) -> void:
 		_spawn_cake()
 		return
 	var cp: Vector3 = _cake.global_position
+	_cake.state = mini(int(_cake.get_meta("grabbers", 0)), _cake_needed())
 	_face(cp)
 	if _burp_t <= 0.0:
 		_burp_t = CAKE_BURP
@@ -3516,7 +3666,7 @@ func _lab_run_report() -> void:
 	if not (phase == "done" or (phase == "post" and _match_decided() and _phase_t <= 0.1)):
 		return
 	_run_done = true
-	lab_m = {"crew": players().size(), "hp": snappedf(total, 0.1), "result": "win" if _won else "loss", "finish": _finish if _won else "after-party",
+	lab_m = {"crew": _crew_n(), "hp": snappedf(total, 0.1), "result": "win" if _won else "loss", "finish": _finish if _won else "after-party",
 		"notch_66": _notch_hit.get(0, -1.0), "notch_33": _notch_hit.get(1, -1.0), "t": snappedf(_match_t, 0.1),
 		"dessert_left": snappedf(round_left, 0.1) if _won else 0.0, "awake_left": snappedf(awake / maxf(total, 1.0), 0.01),
 		"wipes": wipes, "tips": tips, "eaten": _sum(eaten), "fed_friend": _sum(fed_friend), "downs": _sum(downs),

@@ -4088,7 +4088,12 @@ func _lab_shift(dt: float) -> void:
 				pl[pid].hp = pl[pid].max
 	# ...and walked to the 7 PM ride if a bot got wedged somewhere on the way (seed(13) makes the run
 	# repeatable, so any engine change, like the slap-knock immunity, can leave Jess stuck in a corner)
-	if rides == 1 and stage == "elevator" and elevator_t < 6.0 and pl.has(901) and int(pl[901].st) == UP:
+	if OS.get_environment("DL_TRACE") != "" and rides == 1 and stage == "elevator" and int(_lab.t * 2.0) != int((_lab.t - dt) * 2.0):
+		var jq = game.players_by_peer.get(901)
+		if jq != null:
+			var ji: Dictionary = game.inputs.get(901, {})
+			print("JESS t=%.1f el=%.1f pos=%s v=%s st=%d knocked=%.2f grab=%s m=%s b=%d imm=%.2f" % [_lab.t, elevator_t, str(jq.global_position.snapped(Vector3.ONE * 0.01)), str(jq.linear_velocity.snapped(Vector3.ONE * 0.01)), int(pl[901].st), jq.knocked, str(jq.grab_target), str(ji.get("m")), int(ji.get("b", 0)), jq.slap_immune])
+	if OS.get_environment("DL_NO_ASSIST") == "" and rides == 1 and stage == "elevator" and elevator_t < 6.0 and pl.has(901) and int(pl[901].st) == UP:
 		var jp = game.players_by_peer.get(901)
 		if jp != null and not in_cab(jp.global_position):
 			respawn(jp, Vector3(0, 1.0, 19.2))
