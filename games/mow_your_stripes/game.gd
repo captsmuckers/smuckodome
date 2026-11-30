@@ -42,7 +42,7 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,19,0,0,1.5",
-	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules"],
+	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules", "mow_spawn"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -265,6 +265,8 @@ func _balance() -> void:
 	if Net.lab in LAB_SOLO:
 		return
 	var per_team := 4 if Net.lab == "mow_bots" else 2
+	if Net.lab == "mow_spawn" and _lab.has("per_team"):
+		per_team = int(_lab.per_team)
 	for _k in 12:
 		var a := [team_ids(0).size(), team_ids(1).size()]
 		var big := 0 if a[0] > a[1] else 1
@@ -296,7 +298,7 @@ func _add_bot(t: int) -> int:
 	teams[pid] = t
 	var d := spawn_data(pid)
 	d.merge({"peer": pid, "name": "Bot " + BOT_NAMES[k % BOT_NAMES.size()], "color": Color.from_hsv(fmod(k * 0.17 + 0.1, 1.0), 0.55, 0.9)})
-	var p = game.spawn("player", round_spawn(pid, 0) + Vector3.UP, d)
+	var p = game.spawn("player", spawn_point(pid, 0) + Vector3.UP, d)
 	my_bots.append(pid)
 	game.inputs[pid] = {"b": 1}   # bots are "ready" on the how-to-play card
 	_log("bot %s joins %s" % [p.pname, TEAM_NAMES[t]])
@@ -330,11 +332,53 @@ func on_player_spawned(p) -> void:
 	if my_bots.has(p.peer_id) or round_n == 0:
 		return
 	_balance()
-	_seat(p)
+	if in_round(p.peer_id):
+		_seat(p)   # (a mid-round joiner gets no mower: benched until the next round)
 
 
+## A human who joins mid-round sits it out (round machine) on the patio by the house, off the lawn.
+func bench_spot(_p):
+	return Vector3(0.0, 1.0, HZ + 3.0)
+
+
+## Where a body or a fresh mower goes: the player's spawn slot if it's clear, else the nearest clear slot on
+## the team's start lines. (Owner bug 2026-11-29, "I spawned on top of a bot": round_spawn() counts the team
+## as it is NOW, so a player seated later (a joiner before they're in team_ids, a re-seat after a filler bot
+## left or arrived, a flipped mower put back) got the slot of a mower already parked there for the old
+## head count: two mowers, and two riders, in one spot.)
 func spawn_point(pid: int, idx: int) -> Vector3:
-	return round_spawn(pid, idx)
+	return _free_spot(pid) if round_n > 0 else round_spawn(pid, idx)
+
+
+const SPOT_GAP := 2.0   # m between parked mowers (they're ~1.2 wide)
+
+
+func _free_spot(pid: int) -> Vector3:
+	var want := round_spawn(pid, 0)
+	if _spot_free(want, pid):
+		return want
+	var t := team_of(pid)
+	var best := want
+	var bd := INF
+	for row in 3:
+		for k in 13:
+			var c := Vector3(side(t) * (HX - 1.6 - row * 2.4), 0.7, -HZ + 1.5 + k * (HZ * 2.0 - 3.0) / 12.0)
+			var d := c.distance_to(want)
+			if d < bd and _spot_free(c, pid):
+				bd = d
+				best = c
+	return best
+
+
+func _spot_free(at: Vector3, pid: int) -> bool:
+	for q in mowers:
+		var v = mowers[q]
+		if q != pid and v != null and is_instance_valid(v) and Vector2(v.global_position.x - at.x, v.global_position.z - at.z).length() < SPOT_GAP:
+			return false
+	for p in players():
+		if p.peer_id != pid and p.vehicle == null and not p.benched and Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 1.2:
+			return false
+	return true
 
 
 ## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward the middle of the lawn.
@@ -377,7 +421,9 @@ func _seat(p) -> void:
 	if v == null or not is_instance_valid(v) or (v.driver != null and v.driver != p):
 		_drop_mower(pid)
 		var t := team_of(pid)
-		var pos := round_spawn(pid, 0)
+		var pos := _free_spot(pid)
+		if Net.lab == "mow_spawn":
+			_lab_gap(pid, pos)
 		v = game.spawn("vehicle", Transform3D(Basis(Vector3.UP, _spawn_yaw(t)), pos), {"kind": "mower",
 			"color": TEAM_COLORS[t], "no_exit": true, "deco": _mower_deco(t)})
 		v.top_speed = MOWER_SPEED
@@ -495,6 +541,8 @@ func server_tick(dt: float) -> void:
 		game.inputs[1] = bot_input(1, _bt)
 	if Net.lab in LAB_SOLO and phase in ["play", "post"]:
 		_lab_tick(dt)   # before the round tick: it sets inputs for this tick
+	if Net.lab == "mow_spawn":
+		_lab_spawn(dt)
 	super.server_tick(dt)
 	_mowers_tick(dt)
 	if _log_on and fmod(_bt, 3.0) < dt and phase == "play":
@@ -537,13 +585,15 @@ func _cleanup() -> void:
 	if round_n == 0:
 		return
 	for p in players():
+		if p.benched:
+			continue   # sitting this round out: no mower (bench_spot)
 		var v = mowers.get(p.peer_id)
 		if p.vehicle == null or v == null or not is_instance_valid(v) or p.vehicle != v:
 			_seat(p)
 			continue
 		var pos: Vector3 = v.global_position
 		if absf(pos.x) > HX + 3.0 or absf(pos.z) > HZ + 3.0 or pos.y < -2.0 or v.global_basis.y.y < 0.3:
-			reset_prop(v, round_spawn(p.peer_id, 0))
+			reset_prop(v, _free_spot(p.peer_id))
 			v.global_basis = Basis(Vector3.UP, _spawn_yaw(team_of(p.peer_id)))
 
 
@@ -1404,3 +1454,108 @@ func _lab_rules() -> void:
 				lab_m["result"] = "ok"
 			_lab_done = true
 			lab_report()
+
+
+## mow_spawn (owner bug: two riders on one mower): the host plus filler bots, then people join one by one
+## (in the countdown and in play), the filler bots come and go as the teams change (2 a side, then 3, then
+## 1), one joiner leaves, a mower is flipped and put back, and round 2 starts. Every fresh mower must land
+## SPOT_GAP clear of every other mower, no mower ever has two riders, nobody shares a mower, and every
+## player in the round sits on their own mower.
+func _lab_gap(pid: int, pos: Vector3) -> void:
+	for q in mowers:
+		var v = mowers[q]
+		if q != pid and v != null and is_instance_valid(v):
+			var g: float = Vector2(v.global_position.x - pos.x, v.global_position.z - pos.z).length()
+			lab_m["min_seat_gap"] = snappedf(minf(float(lab_m.get("min_seat_gap", 99.0)), g), 0.01)
+	lab_m["seats"] = int(lab_m.get("seats", 0)) + 1
+
+
+func _lab_join(k: int) -> void:
+	var pid := 2 + k
+	var d := {"peer": pid, "name": "Late%d" % k, "color": Color.from_hsv(k * 0.21, 0.6, 0.9)}
+	d.merge(spawn_data(pid), true)
+	var p = game.spawn("player", spawn_point(pid, k), d)
+	on_player_spawned(p)
+	lab_m["joins"] = int(lab_m.get("joins", 0)) + 1
+
+
+func _lab_spawn(dt: float) -> void:
+	if _lab_done:
+		return
+	if not _lab.has("t"):
+		_lab = {"t": 0.0, "step": 0, "per_team": 2}
+		lab_m = {}
+		round_time = 14.0
+	_lab.t += dt
+	var t: float = _lab.t
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	# The script: [time, action]
+	var steps := [[0.5, "join"], [1.2, "join"], [2.0, "join"], [5.0, "join"], [6.0, "per3"], [8.0, "leave"],
+		[9.0, "flip"], [10.0, "per1"], [11.0, "join"]]
+	var i: int = _lab.step
+	if i < steps.size() and t >= float(steps[i][0]):
+		match str(steps[i][1]):
+			"join":
+				_lab_join(int(lab_m.get("joins", 0)))
+			"per3":
+				_lab.per_team = 3
+				_balance()
+			"per1":
+				_lab.per_team = 1
+				_balance()
+			"leave":
+				var q = game.players_by_peer.get(3)
+				if q != null:
+					_drop_mower(3)
+					game.despawn(q.eid)
+					on_player_left(3)
+			"flip":
+				var v = mowers.get(1)
+				if v != null and is_instance_valid(v):
+					v.global_basis = Basis(Vector3.RIGHT, PI)
+		_lab.step = i + 1
+	# Checks: never two riders on one mower, never one mower for two players; parked mowers apart.
+	var by_v := {}
+	for p in players():
+		if p.vehicle != null and is_instance_valid(p.vehicle):
+			var id: int = p.vehicle.eid
+			by_v[id] = int(by_v.get(id, 0)) + 1
+			if by_v[id] > 1:
+				lab_m["shared_mower"] = "%d at %.1f s" % [p.peer_id, t]
+	for p in players():
+		var v = mowers.get(p.peer_id)
+		if v != null and is_instance_valid(v) and v.driver != null and v.driver != p:
+			lab_m["wrong_driver"] = "%d at %.1f s" % [p.peer_id, t]
+	if phase == "countdown" and _phase_t < 0.3:
+		var ids := mowers.keys()
+		for a in ids.size():
+			for b in range(a + 1, ids.size()):
+				var va = mowers[ids[a]]
+				var vb = mowers[ids[b]]
+				if is_instance_valid(va) and is_instance_valid(vb):
+					var g: float = Vector2(va.global_position.x - vb.global_position.x, va.global_position.z - vb.global_position.z).length()
+					lab_m["min_parked_gap"] = snappedf(minf(float(lab_m.get("min_parked_gap", 99.0)), g), 0.01)
+	if round_n >= 2 and phase == "play" and not _lab.has("end"):
+		_lab["end"] = t + 1.5
+	if _lab.has("end") and t >= float(_lab.end):
+		var unseated: Array = []
+		for p in players():
+			if not p.benched and (p.vehicle == null or p.vehicle != mowers.get(p.peer_id)):
+				unseated.append(p.peer_id)
+		lab_m["unseated"] = unseated
+		lab_m["players"] = players().size()
+		lab_m["teams"] = [team_ids(0).size(), team_ids(1).size()]
+		var bad: Array = []
+		if float(lab_m.get("min_seat_gap", 99.0)) < SPOT_GAP - 0.05:
+			bad.append("a mower spawned on another")
+		if float(lab_m.get("min_parked_gap", 99.0)) < SPOT_GAP - 0.3:
+			bad.append("parked mowers overlap")
+		if lab_m.has("shared_mower") or lab_m.has("wrong_driver"):
+			bad.append("two riders on one mower")
+		if not unseated.is_empty():
+			bad.append("someone without their mower")
+		if int(lab_m.get("joins", 0)) < 5:
+			bad.append("joins didn't run")
+		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
+		_lab_done = true
+		lab_report()
