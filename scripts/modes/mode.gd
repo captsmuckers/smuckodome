@@ -241,14 +241,38 @@ func blame_lines() -> Array:
 	return out
 
 
+## The best HUMAN in d ({peer: value}), 0 if there is none: bots never take a title (is_bot_id).
+## Ties: the value reached first. That's the earlier entry in d (the strict > keeps the first one): a stat
+## counted with bump() moves to the end of d every time it goes up, so among equal values the earliest entry
+## is the one that got there first. A stat written as d[pid] += 1 keeps first-scored order instead.
 func top_of(d: Dictionary) -> int:
 	var best := 0
-	var bv := -1.0
+	var bv := -1.0   # (as before: a value of -1 or less never takes a title)
 	for k in d:
-		if d[k] > bv:
-			bv = d[k]
+		if is_bot_id(int(k)):
+			continue
+		if float(d[k]) > bv:
+			bv = float(d[k])
 			best = k
 	return best
+
+
+## d[pid] += n, keeping d in "who got to their value first" order (top_of breaks ties with it).
+func bump(d: Dictionary, pid: int, n := 1.0) -> void:
+	var v = d.get(pid, 0.0) + n
+	d.erase(pid)
+	d[pid] = v
+
+
+## Bots: --bot clients (Net.is_bot) and bodies a mode made up (filler bots, CPU racers: not in the roster).
+## They're skipped for titles, MVP and match pay. Labs spawn stand-in people that aren't in the roster
+## either: there, a body in the game counts as a person.
+func is_bot_id(pid: int) -> bool:
+	if Net.is_bot(pid):
+		return true
+	if Net.players.has(pid):
+		return false
+	return not (Net.lab != "" and game != null and game.players_by_peer.has(pid))
 
 
 ## Spawns a valuable prop. Furniture helper used by several modes.
@@ -290,6 +314,98 @@ func note_all(pids: Array, award_title: String) -> void:
 		note(pid, award_title, "win")
 
 
+# ------------------------------------------------------------------ match pay: length and MVP (wallet.gd)
+## Longer matches pay more and every match names an MVP (owner, 2026-11-29). game.gd counts play_time
+## and calls match_pay() when the match ends, right after results_text(). Hooks a mode can use:
+##   mvp_score(pid) -> float   how much pid carried this match (default below); the best human per group
+##                             (per team in team games) with a score above 0 is MVP
+##   mvp_tiebreak() -> Dictionary   {peer: value} that splits equal award points (default `scores`, else
+##                             `credit_by`; round_mode: points over the whole match)
+##   pays_length / pays_mvp = false   the mode pays its own (a Floor Is Lava style "pay:N" time pay)
+var play_time := {}       # peer -> seconds in play this match (game.gd, every play tick)
+var pays_length := true
+var pays_mvp := true
+
+
+func count_play_time(dt: float) -> void:
+	for pid in game.players_by_peer:
+		play_time[pid] = play_time.get(pid, 0.0) + dt
+
+
+## Default MVP score: party points from this match's awards (win 3, fame 1, shame 0), plus up to 0.5 from
+## mvp_tiebreak() (your share of the top value), so the stat only splits equal award points.
+func mvp_score(pid: int) -> float:
+	var pts := 0.0
+	for a in awarded:
+		if int(a[0]) == pid:
+			pts += float(Net.POINTS.get(str(a[2]), 0))
+	var tb := mvp_tiebreak()
+	if tb.has(pid):
+		var hi := 0.0
+		for k in tb:
+			hi = maxf(hi, float(tb[k]))
+		if hi > 0.0:
+			pts += 0.5 * clampf(float(tb[pid]) / hi, 0.0, 1.0)
+	return pts
+
+
+func mvp_tiebreak() -> Dictionary:
+	return scores if not scores.is_empty() else credit_by
+
+
+## Humans who took part: in play at some point, or named in an award.
+func match_humans() -> Array:
+	var out: Array = []
+	for pid in play_time:
+		if not out.has(pid) and not is_bot_id(pid):
+			out.append(pid)
+	for a in awarded:
+		var pid := int(a[0])
+		if not out.has(pid) and not is_bot_id(pid) and game.players_by_peer.has(pid):
+			out.append(pid)
+	return out
+
+
+## Pay rows for the match ("pay:N": coins only) and the results lines for them. Called once per match.
+func match_pay() -> Array:
+	var lines: Array = []
+	var humans := match_humans()
+	if pays_length:
+		for pid in humans:
+			var n: int = Net.Wallet.length_pay(play_time.get(pid, 0.0))
+			if n > 0:
+				note(pid, "Match length", "pay:%d" % n)
+	if not pays_mvp or humans.size() < 2:
+		return lines
+	# Team games (humans on both teams): one MVP per team; otherwise one for the match.
+	var groups := {}
+	for pid in humans:
+		var t: int = int(teams.get(pid, -1)) if teams.has(pid) else -1
+		if not groups.has(t):
+			groups[t] = []
+		groups[t].append(pid)
+	var team_game := groups.has(0) and groups.has(1)
+	var keys := groups.keys()
+	keys.sort()
+	for t in keys:
+		if team_game and t < 0:
+			continue   # (a helper with no team)
+		var sc := {}
+		for pid in groups[t] if team_game else humans:
+			var v := mvp_score(pid)
+			if v > 0.0:
+				sc[pid] = v
+		var mvp := top_of(sc)
+		if mvp != 0:
+			var n: int = Net.Wallet.mvp_pay(play_time.get(mvp, 0.0))
+			note(mvp, "MVP", "pay:%d" % n)
+			var tag: String = (team_name(t) + " MVP") if team_game else "MVP"
+			lines.append("%s: %s (+%d Smuckbucks)" % [tag, pname_of(mvp), n])
+		if not team_game:
+			break
+	return lines
+
+
 func everyone() -> Array:
 	var out: Array = []
 	for p in players():
@@ -308,7 +424,7 @@ func team_ids(t: int) -> Array:
 # ------------------------------------------------------------------ competitive helpers
 
 func add_score(pid: int, n: float) -> void:
-	scores[pid] = scores.get(pid, 0.0) + n
+	bump(scores, pid, n)
 
 
 ## Lines like "1. Alex  12" sorted high to low.
@@ -409,6 +525,18 @@ func team_of(pid: int) -> int:
 			n[teams[k]] += 1
 		teams[pid] = 0 if n[0] <= n[1] else 1
 	return teams[pid]
+
+
+## Team identity (scripts/teams.gd, scripts/ui/team_banner.gd): at the start of a team game your screen
+## shows YOU ARE <TEAM> and turns the camera this way: a world direction from `from` (your body) for team
+## t. Runs on the client (build_static data only). Vector3.ZERO = don't turn (the default).
+func home_dir(_team: int, _from: Vector3) -> Vector3:
+	return Vector3.ZERO
+
+
+## The team's name on the YOU ARE banner (default RED / BLUE).
+func team_name(t: int) -> String:
+	return TEAM_NAMES[t] if t >= 0 and t < TEAM_NAMES.size() else "TEAM %d" % (t + 1)
 
 
 func team_spawn_data(pid: int) -> Dictionary:

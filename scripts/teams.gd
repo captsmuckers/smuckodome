@@ -107,3 +107,58 @@ static func spawn_order(team_plan: Dictionary) -> Array:
 			if i < by_t[t].size():
 				out.append(by_t[t][i])
 	return out
+
+
+# ------------------------------------------------------------------ team identity (every team game)
+## "Teams unclear" came up three times in playtests. Every body with a team (spawn data "team" >= 0, which
+## mode.team_spawn_data() and the team modes already send) is tinted in the team colour on every screen,
+## and a team-coloured outline goes round it, so your chosen look stays recognisable under the tint. The
+## start-of-match YOU ARE RED banner and the camera turn are scripts/ui/team_banner.gd (hook: mode.home_dir).
+
+const TINT := 0.38           # how much of the team colour lies over the body and clothes (0 = none)
+const OUTLINE := 0.035       # metres the outline shell grows out of the body
+const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]   # (= mode.gd TEAM_COLORS)
+
+static var _mats := {}       # colour -> the shared overlay material (one per team colour)
+
+
+## The colour for team t: the hat colour a mode sent (its own team colour), else RED / BLUE.
+static func color_of(t: int, hat := Color(0, 0, 0, 0)) -> Color:
+	if hat.a > 0.0:
+		return Color(hat, 1.0)
+	return TEAM_COLORS[t] if t >= 0 and t < TEAM_COLORS.size() else Color.WHITE
+
+
+## The overlay material for colour c: a see-through team-colour pass over the body (lit, so the shading and
+## the look's own colours show through) with an unshaded outline shell as its next pass.
+static func overlay(c: Color) -> Material:
+	var key := c.to_html()
+	if _mats.has(key):
+		return _mats[key]
+	var tint := StandardMaterial3D.new()
+	tint.albedo_color = Color(c, TINT)
+	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tint.roughness = 0.9
+	tint.render_priority = 1
+	var line := StandardMaterial3D.new()
+	line.albedo_color = c
+	line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	line.cull_mode = BaseMaterial3D.CULL_FRONT
+	line.grow = true
+	line.grow_amount = OUTLINE
+	tint.next_pass = line
+	_mats[key] = tint
+	return tint
+
+
+## Tint every mesh under `root` (the character and what it wears) in colour c.
+static func dress(root: Node, c: Color) -> int:
+	var n := 0
+	var mat := overlay(c)
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_overlay = mat
+		n += 1
+	if root is MeshInstance3D:
+		(root as MeshInstance3D).material_overlay = mat
+		n += 1
+	return n

@@ -540,7 +540,39 @@ Per game:
 - **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
 
 ## Shared systems these need
-- **Teams:** `mode.team_of()` and hats.
+- **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +
+  `scripts/ui/team_banner.gd`): every body with a team (spawn data `team`) is tinted in the team colour (a 38%
+  see-through overlay, so the chosen look and clothes still show) with a team-colour outline; at the start a 3 s
+  **YOU ARE RED** banner (a team-colour HUD panel, after the how-to-play card) and the camera swings toward
+  your own goal or base: `mode.home_dir(team, from) -> Vector3` (client side; default `Vector3.ZERO` = no turn).
+  Built in: Moving Day (your house), Duct Tape Bridge (your BBQ), Neighbor Siege (your tower), Fire Wars
+  (your house), Driveway Hockey (your garage), Bucket Brigade (your pool). `mode.team_name(t)` names the
+  banner. Labs: `team_id_siege`, `team_id_moving`, `team_id_fire`, `team_id_bridge`, `team_id_tug` (no
+  turn), `team_id_driveway_hockey`.
+- **Payouts** (`scripts/wallet.gd`, `mode.gd` "match pay"; owner, 2026-11-29). Per finished match, per
+  player: PLAYED 10 + win 30 + fame **20** + shame **10** (was 15 / 20: chaos still pays, but below fame) +
+  **length pay** + the **MVP bonus**; an award row of kind `"pay:N"` pays exactly N and is not a title (no
+  party points, no ledger entry).
+  - **Length pay** = 5 x (full minutes you were in play - 2), from 0 to 20 of those minutes (so 0-100).
+    Counted per player from the play state only (not the how-to-play card or results).
+  - **MVP**: every match with 2+ humans names one MVP (one per team when humans are on both teams):
+    the best human by `mode.mvp_score(pid)`, which must be above 0. Default score: party points from this
+    match's awards (win 3, fame 1, shame 0) plus up to 0.5 from `mode.mvp_tiebreak()` (`scores`, else
+    `credit_by`; round games: points over the whole match). The bonus is 10 + half the MVP's length pay
+    (10-60). It shows on the results screen (`MVP: Ann (+12 Smuckbucks)`, `RED MVP` / `BLUE MVP`).
+  - **Bots never take a title or the MVP** (`mode.is_bot_id`: `--bot` clients and mode-made bodies not in
+    the roster). `top_of` picks the best human; ties go to whoever reached the value first (count a stat
+    with `mode.bump(d, pid, n)` to keep that order; `d[pid] += 1` keeps first-scored order).
+  - A mode that pays its own way (Floor Is Lava's coming time pay) sets `pays_length` / `pays_mvp` = false.
+  - Lab: `payout`. Screenshot: `--mode=lobby --lab=payout_show`.
+
+  | Typical match (play time) | Length pay | MVP bonus | Nobody special, before / after | Winner + 1 fame, before / after | Same + MVP (after) | 1 shame, no win, before / after |
+  |---|---|---|---|---|---|---|
+  | Quick FFA best of 3 (Patio Panic, Sumo...; ~3 min) | 5 | 12 | 10 / 15 | 55 / 65 | 77 | 30 / 25 |
+  | Fire Wars (~2 min) | 0 | 10 | 10 / 10 | 55 / 60 | 70 | 30 / 20 |
+  | Team games (Hockey, Bucket Brigade, Siege, Moving Day, Bridge; ~4-5 min) | 10-15 | 15-17 | 10 / 20-25 | 55 / 70-75 | 85-92 | 30 / 30-35 |
+  | DEADLINE (a full shift, ~13 min) | 55 | 37 | 10 / 65 | 55 / 115 | 152 | 30 / 75 |
+  | Lunch Wars / Line Tower Wars / Team LTW (~20 min) | 90 | 55 | 10 / 100 | 55 / 150 | 205 | 30 / 110 |
 - **Multi-seat vehicles:** passengers, paddling, shoving crewmates out.
 - **Tools:** held props with their own Slap action (hose).
 - **Projectiles:** `splat` props (pies).

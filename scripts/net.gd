@@ -405,6 +405,8 @@ func record_round(awarded: Array) -> void:
 		var pid: int = a[0]
 		if not players.has(pid):
 			continue
+		if str(a[2]).begins_with("pay:"):
+			continue   # coins only (Wallet.earnings): no points, no title
 		var nm: String = players[pid].name
 		if not ledger.has(nm):
 			ledger[nm] = {"pts": 0, "wins": 0, "titles": {}, "shame": {}}

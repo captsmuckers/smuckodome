@@ -82,6 +82,11 @@ func spawn_data(pid: int) -> Dictionary:
 	return team_spawn_data(pid)
 
 
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own BBQ across the drain.
+func home_dir(team: int, from: Vector3) -> Vector3:
+	return _zone(team) - from
+
+
 func spawn_point(pid: int, idx: int) -> Vector3:
 	var t := team_of(pid)
 	return Vector3(LANES[t] + ((idx / 2) % 3 - 1) * 1.3, 1.3, 6.0 + (idx / 6) * 1.3)

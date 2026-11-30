@@ -9,7 +9,18 @@ const Cosmetics = preload("res://scripts/cosmetics.gd")
 const START_COINS := 150
 ## Every finished game (not the lobby): everyone who played gets PLAYED, plus per award.
 const PLAYED := 10
-const PER_AWARD := {"win": 30, "fame": 15, "shame": 20}   # chaos pays
+## Chaos pays, but below fame (owner, 2026-11-29: fame 15 -> 20, shame 20 -> 10), so own goals and standing in
+## traffic are no longer the best-paid things to do. A row of kind "pay:N" pays exactly N Smuckbucks and is
+## not a title (no party points, no ledger entry): the match-length pay, the MVP bonus, a mode's own pay.
+const PER_AWARD := {"win": 30, "fame": 20, "shame": 10}
+## Longer matches pay more (owner, 2026-11-29). mode.gd's match_pay() adds, per human who played:
+##   length pay = PER_MINUTE x (full minutes you were in play - FREE_MINUTES), from 0 up to MAX_MINUTES of them
+##   MVP bonus  = MVP_BASE + half the MVP's length pay (one MVP per match; one per team in team games)
+## So a 3-minute quick game adds 5 (+12 for its MVP), a 20-minute Lunch Wars / Tower Wars adds 90 (+55).
+const PER_MINUTE := 5
+const FREE_MINUTES := 2
+const MAX_MINUTES := 20
+const MVP_BASE := 10
 
 
 static func dir() -> String:
@@ -96,13 +107,24 @@ static func save_wallet(key: String, w: Dictionary) -> void:
 	DirAccess.rename_absolute(path + ".tmp", path)
 
 
-## Coins earned for one finished game from its awards ([peer, title, kind] rows).
+## Coins earned for one finished game from its awards ([peer, title, kind] rows; "pay:N" pays N).
 static func earnings(pid: int, awarded: Array) -> int:
 	var n := PLAYED
 	for a in awarded:
 		if int(a[0]) == pid:
-			n += int(PER_AWARD.get(str(a[2]), 0))
+			var k := str(a[2])
+			n += maxi(0, int(k.substr(4))) if k.begins_with("pay:") else int(PER_AWARD.get(k, 0))
 	return n
+
+
+## The match-length pay for `seconds` in play (see PER_MINUTE).
+static func length_pay(seconds: float) -> int:
+	return PER_MINUTE * clampi(int(seconds / 60.0) - FREE_MINUTES, 0, MAX_MINUTES)
+
+
+## The MVP bonus for an MVP who was in play for `seconds`.
+static func mvp_pay(seconds: float) -> int:
+	return MVP_BASE + length_pay(seconds) / 2
 
 
 ## Buy (if needed) and wear. Returns "" on success or why not.

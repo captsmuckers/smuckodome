@@ -121,6 +121,17 @@ Helpers: `end_round(ids)`, `add_points(pid, n)`, `round_points`, `round_n`, `rou
 `team_players(t)` (Teams), `it_ids()` / `is_it(pid)` / `crowd_ids()` (1 vs All; the IT rotates every round,
 2 ITs with 7+ players), `game.announce(text, big)`, `award(lines, dict, "Title: %s (%d)")`.
 
+Payout and team hooks (`scripts/modes/mode.gd`; the numbers are in DESIGN.md "Payouts"):
+- Awards pay Smuckbucks: win 30, fame 20, shame 10. `note(pid, "Time pay", "pay:%d" % n)` pays exactly n
+  coins and is not a title (no party points). Titles skip bots and ties go to whoever got there first:
+  count stats with `bump(dict, pid)` (or `add_points`) rather than `dict[pid] += 1`.
+- Every match pays for its length and names an MVP (one per team in Teams games). Override
+  `mvp_score(pid) -> float` if "most award points" isn't who carried your game; set `pays_length = false` /
+  `pays_mvp = false` in `_init()` if your game pays its own way with `pay:N` rows.
+- Teams games: bodies are tinted in the team colour and a YOU ARE RED banner shows at the start. Override
+  `home_dir(team, from) -> Vector3` (runs on every screen: use build_static data, not `teams`) to turn the
+  camera toward that team's goal or base at the start, e.g. `return Vector3(side(team) * GOAL_X, 0, 0) - from`.
+
 Formats:
 - **Free-for-all**: winners are players. First to 2 round wins takes the match.
 - **Teams**: RED vs BLUE, with hats on. `end_round(team_ids(t))`. First team to 2 round wins.

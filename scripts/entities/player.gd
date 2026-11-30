@@ -7,6 +7,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
+const Teams = preload("res://scripts/teams.gd")
 const HandFx = preload("res://scripts/entities/hand_fx.gd")
 const Aim = preload("res://scripts/aim.gd")
 var look := ""
@@ -1303,6 +1304,8 @@ func _build_model() -> bool:
 	holder.scale = Looks.build_of(pick)   # stockier / slighter builds (visual only; the capsule is the same)
 	_char = holder
 	Cosmetics.dress(holder, outfit)
+	if team >= 0:
+		Teams.dress(holder, Teams.color_of(team, hat))   # team games: tint + outline (scripts/teams.gd)
 	var aps := holder.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty():
 		_anim = aps[0]
@@ -1335,6 +1338,8 @@ func redress(o: Dictionary) -> void:
 		return
 	Cosmetics.undress(_char)
 	Cosmetics.dress(_char, Cosmetics.clean(o))
+	if team >= 0:
+		Teams.dress(_char, Teams.color_of(team, hat))
 
 
 func _play(n: String, speed := 1.0) -> void:
@@ -1370,6 +1375,8 @@ func _build_visual() -> void:
 	_visual.add_child(_ko)
 	_arm_l = _arm(-0.46)
 	_arm_r = _arm(0.46)
+	if team >= 0:
+		Teams.dress(_visual, Teams.color_of(team, hat))
 	if hat.a > 0.0:
 		_mesh(_visual, _sphere(0.22), Vector3(0, 0.82, 0), hat).scale = Vector3(1, 0.6, 1)
 		_mesh(_visual, CylinderMesh.new(), Vector3(0, 0.75, 0), hat).scale = Vector3(0.55, 0.03, 0.55)

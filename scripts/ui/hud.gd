@@ -111,6 +111,10 @@ func _ready() -> void:
 	Net.wallet_changed.connect(func(earned: int, _msg: String):
 		if earned > 0:
 			announce("+%d Smuckbucks" % earned, false))
+	team_banner = preload("res://scripts/ui/team_banner.gd").new()   # YOU ARE RED + camera turn (team games)
+	team_banner.name = "TeamBanner"
+	team_banner.hud = self
+	add_child(team_banner)
 	_vote = VoteMenu.new()
 	add_child(_vote)
 	_prompt = _label(20, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM)
@@ -621,6 +625,7 @@ func _label(size: int, h: HorizontalAlignment, v: VerticalAlignment) -> Label:
 	return l
 
 
+var team_banner: Control
 var last_hud: Dictionary = {}   # the latest HUD dictionary (a mode's client prompt can read extra keys)
 
 
