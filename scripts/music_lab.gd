@@ -163,10 +163,16 @@ func _player_checks() -> void:
 	if quiet < 4.0 * (seq.size() - 1):
 		fails.append("no quiet gaps between lobby tracks (%.1f s)" % quiet)
 	# crossfade to the casino: the old player fades, the new one plays; "" stops both at once
+	var yard_last: int = a._mlast
 	a._play_music("casino")
 	m["casino_playing"] = a._mp[a._mcur].playing and a._music_name == "casino"
 	if not m.casino_playing:
 		fails.append("casino set did not start")
+	a._play_music("casino")   # asked again every frame: no restart
+	a.music_step(0.25)
+	a._play_music("lobby")    # back up the stairs: a different yard track than the one before
+	if a._mlast == yard_last:
+		fails.append("back from the casino replayed yard track %d" % yard_last)
 	a._play_music("results")
 	if a._mleft != INF:
 		fails.append("results sting would repeat")

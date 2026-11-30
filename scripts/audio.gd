@@ -33,6 +33,7 @@ var _music_name := ""       # the set playing ("" = none)
 var _mtracks: Array = []
 var _morder: Array = []
 var _mlast := -1
+var _mlast_by := {}         # set -> its last track
 var _mleft := 0.0           # s until this track fades out (INF: loop forever)
 var _mgap := -1.0           # >= 0: quiet before the next track
 var _mrng := RandomNumberGenerator.new()
@@ -218,11 +219,13 @@ func _play2(event: String, vol: float) -> void:
 
 
 func _play_music(name: String) -> void:
-	if name == _music_name and (name == "" or _mp[_mcur].playing or _mgap >= 0.0):
+	if name == _music_name:   # (the casino asks every frame; music_step moves the playlist on)
 		return
+	if _music_name != "":
+		_mlast_by[_music_name] = _mlast
 	_music_name = name
 	_mgap = -1.0
-	_mlast = -1
+	_mlast = int(_mlast_by.get(name, -1))   # back from the casino: not the same yard track again
 	_morder.clear()
 	_mtracks = _streams(Music.folder(name)) if name != "" else []
 	if _mtracks.is_empty():
