@@ -372,9 +372,14 @@ func _player(pid: int):
 func _raiders() -> Array:
 	var out: Array = []
 	for p in players():
-		if not _it.has(p.peer_id) and not is_it(p.peer_id):
+		if not _it.has(p.peer_id) and not is_it(p.peer_id) and in_round(p.peer_id):
 			out.append(p)
 	return out
+
+
+## A kid who joins mid-round sits it out (round machine) on the front lawn, outside the house.
+func bench_spot(_p):
+	return Vector3(-3.0, 1.0, 6.5)
 
 
 func _present_its() -> Array:
@@ -495,7 +500,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 func on_player_spawned(p) -> void:
 	if is_it(p.peer_id):
 		_seat(p.peer_id)
-	else:
+	elif in_round(p.peer_id):
 		respawn(p, round_spawn(p.peer_id, players().size()))
 
 
@@ -949,6 +954,12 @@ func _bust(r, by: int) -> void:
 		var bl: Array = lab_m.get("_busts", [])
 		bl.append([pid, round_time - round_left])
 		lab_m["_busts"] = bl
+
+
+## Bots (labs, --gn-bots) aren't in Net.players: name them from their body (the HUD's IT line said "someone").
+func pname_of(pid: int) -> String:
+	var p = _player(pid) if game != null else null
+	return p.pname if p != null else super(pid)
 
 
 func _nm(pid: int) -> String:

@@ -272,7 +272,12 @@ func home_dir(team: int, from: Vector3) -> Vector3:
 
 
 func on_player_fell(p) -> void:
-	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+	respawn(p, (bench_spot(p) if p.benched else round_spawn(p.peer_id, 0)) + Vector3.UP * 0.5)
+
+
+## Someone who joins mid-round sits it out (round machine) behind the front fence, away from the stations.
+func bench_spot(_p):
+	return Vector3(0.0, 1.0, 11.0)
 
 
 # ------------------------------------------------------------------ props

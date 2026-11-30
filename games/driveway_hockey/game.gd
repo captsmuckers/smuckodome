@@ -313,7 +313,13 @@ func on_player_spawned(p) -> void:
 	if my_bots.has(p.peer_id) or round_n == 0:
 		return
 	_balance()
-	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+	if in_round(p.peer_id):
+		respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+
+
+## A human who joins mid-round sits it out (round machine) on the grass behind the side fence.
+func bench_spot(_p):
+	return Vector3(-6.0, 1.0, HZ + 2.5)
 
 
 ## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward the garage you ATTACK (owner, 2026-11-29:
@@ -466,6 +472,8 @@ func _player_tick(p, dt: float) -> void:
 	_shot_cd[pid] = maxf(float(_shot_cd.get(pid, 0.0)) - dt, 0.0)
 	# Out of the driveway (through Gary's lane) for a while: back to your half.
 	var pos: Vector3 = p.global_position
+	if p.benched:
+		return   # sitting this round out on the sideline (bench_spot)
 	if absf(pos.z) > HZ + 1.0 or absf(pos.x) > HX + GD + 1.0 or pos.y < -2.0:
 		_oob[pid] = float(_oob.get(pid, 0.0)) + dt
 		if _oob[pid] > 3.0:

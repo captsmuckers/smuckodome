@@ -297,7 +297,13 @@ func on_player_spawned(p) -> void:
 	if my_bots.has(p.peer_id) or round_n == 0:
 		return
 	_balance()
-	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+	if in_round(p.peer_id):
+		respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+
+
+## A human who joins mid-round sits it out (round machine) behind the back fence, away from the buckets.
+func bench_spot(_p):
+	return Vector3(0.0, 1.0, -HZ - 1.5)
 
 
 ## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own pool (the one you fill).
@@ -425,6 +431,9 @@ func _player_tick(p, dt: float) -> void:
 	_slosh_cd[pid] = maxf(float(_slosh_cd.get(pid, 0.0)) - dt, 0.0)
 	var g = p.grab_target
 	var carrying: bool = g != null and is_instance_valid(g) and lvl.has(g.eid)
+	if carrying and p.benched:
+		p._release()   # sitting this round out: no water runs
+		return
 	# Sprinting with a bucket: the player script won't, so the mode pushes (and the bucket sloshes).
 	if carrying and (b & 16) and p.knocked <= 0.0:
 		var m: Vector2 = inp.get("m", Vector2.ZERO)
