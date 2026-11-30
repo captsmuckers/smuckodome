@@ -32,6 +32,16 @@ PREV="v$(tools/version.sh latest)"
 git rev-parse -q --verify "refs/tags/$PREV" >/dev/null || PREV=""
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "Tag $TAG already exists."; exit 1; }
 
+if [ -n "$NOTES_IN" ]; then
+  CHANGES=$NOTES_IN
+elif [ -n "$PREV" ]; then
+  CHANGES=$(git log "$PREV"..HEAD --format='- %s')
+else
+  CHANGES=$(git log -10 --format='- %s')
+fi
+# The main menu's WHAT'S NEW card reads these from the game (changes.txt, packed like version.txt).
+printf '%s' "$CHANGES" > changes.txt
+trap 'rm -f changes.txt' EXIT
 tools/release.sh "$V" | grep -E "Version|MISSING"
 
 python3 - <<'PY'
@@ -52,13 +62,6 @@ z("release/client/linux", "SmuckoDome-linux.zip")
 PY
 cp build/release/server/content.pck build/content.pck
 
-if [ -n "$NOTES_IN" ]; then
-  CHANGES=$NOTES_IN
-elif [ -n "$PREV" ]; then
-  CHANGES=$(git log "$PREV"..HEAD --format='- %s')
-else
-  CHANGES=$(git log -10 --format='- %s')
-fi
 NOTES="$CHANGES
 
 **Players:** already have the game? It updates itself, nothing to do. New players: download the zip for your system, unzip, run, type the server address, Refresh.

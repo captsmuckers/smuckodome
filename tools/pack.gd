@@ -47,6 +47,8 @@ func _init() -> void:
 			pk.add_file(path + ".remap", tmp_r)
 			n_remap += 1
 	pk.add_file("res://version.txt", tmp)
+	if FileAccess.file_exists("res://changes.txt"):
+		pk.add_file("res://changes.txt", ProjectSettings.globalize_path("res://changes.txt"))   # the menu's WHAT'S NEW (tools/publish.sh)
 	pk.flush()
 	print("Packed %d files (+%d remaps) into %s (version %s)" % [files.size() + 1, n_remap, out, version])
 	quit()

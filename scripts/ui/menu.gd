@@ -74,7 +74,7 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	left.add_child(spacer)
-	left.add_child(_controls_card())
+	left.add_child(_changes_card())   # (2026-11-29, the owner: release notes here instead of the controls)
 
 	# ---- right: the play card
 	var card := PanelContainer.new()
@@ -414,7 +414,10 @@ func _make_logo(holder: Control) -> void:
 	_sticker.pivot_offset = Vector2(130, 28)
 
 
-func _controls_card() -> Control:
+## WHAT'S NEW: the notes of the release this game is running (res://changes.txt, written by tools/publish.sh
+## and packed with the content, so an update brings its own notes). Controls live in Settings > Controls
+## and on each game's how-to-play card.
+func _changes_card() -> Control:
 	var p := PanelContainer.new()
 	var s := UI.box(Color(UI.INK, 0.82), 16, 0, 0)
 	s.content_margin_left = 16
@@ -423,31 +426,44 @@ func _controls_card() -> Control:
 	s.content_margin_bottom = 12
 	p.add_theme_stylebox_override("panel", s)
 	p.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 1)
-	p.add_child(g)
-	var C = preload("res://scripts/controls.gd")
-	var rows := [["Move", "%s%s%s%s / left stick" % [C.text_for("move_up").get_slice(" /", 0), C.text_for("move_left").get_slice(" /", 0),
-		C.text_for("move_down").get_slice(" /", 0), C.text_for("move_right").get_slice(" /", 0)]]]
-	rows.append(["Camera / zoom", "Mouse, wheel  ·  Right stick, D-pad"])
-	var short := {"jump": "Jump / boost", "grab": "Grab (hold)", "slap": "Slap / throw", "use": "Interact", "sprint": "Sprint",
-		"vote": "Vote (lobby)", "scores": "How to play", "menu": "Pause"}
-	for a in ["jump", "grab", "slap", "use", "sprint", "vote", "scores", "menu"]:
-		rows.append([short[a], "%s  ·  %s" % [C.text_for(a).get_slice(" /", 0), C.text_for(a, true).get_slice(" /", 0)]])
-	for row in rows:
-		var k := Label.new()
-		k.text = row[0]
-		k.add_theme_font_override("font", UI.bold())
-		k.add_theme_font_size_override("font_size", 13)
-		k.add_theme_color_override("font_color", UI.YELLOW)
-		g.add_child(k)
-		var d := Label.new()
-		d.text = row[1]
-		d.add_theme_font_size_override("font_size", 13)
-		d.add_theme_color_override("font_color", UI.CREAM)
-		g.add_child(d)
+	p.custom_minimum_size = Vector2(540, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var ver := Boot.content_version()
+	var head := Label.new()
+	head.text = "WHAT'S NEW" + (("  ·  v" + ver) if ver != "dev" else "")
+	head.add_theme_font_override("font", UI.bold())
+	head.add_theme_font_size_override("font_size", 16)
+	head.add_theme_color_override("font_color", UI.YELLOW)
+	v.add_child(head)
+	var notes := ""
+	if FileAccess.file_exists("res://changes.txt"):
+		notes = FileAccess.get_file_as_string("res://changes.txt").strip_edges()
+	if notes == "":
+		notes = "- Running from source: release notes come with published builds."
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 150)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 3)
+	sc.add_child(list)
+	for raw in notes.split("\n"):
+		var line := str(raw).strip_edges()
+		if line == "":
+			continue
+		var sub := line.begins_with("- ") or line.begins_with("* ")
+		var l := Label.new()
+		l.text = ("•  " + line.substr(2)) if sub else line
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = SIZE_EXPAND_FILL
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", UI.CREAM if sub else UI.YELLOW)
+		if not sub:
+			l.add_theme_font_override("font", UI.bold())
+		list.add_child(l)
 	return p
 
 
