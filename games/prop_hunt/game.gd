@@ -370,6 +370,12 @@ func _player(pid: int):
 	return p if p != null and is_instance_valid(p) else null
 
 
+## Bots (labs, debug bots) aren't in Net.players: name them from their body (the HUD said "someone").
+func pname_of(pid: int) -> String:
+	var p = _player(pid) if game != null else null
+	return p.pname if p != null else super(pid)
+
+
 func _nm(pid: int) -> String:
 	var p = _player(pid)
 	return str(p.pname) if p != null else pname_of(pid)
@@ -1176,7 +1182,7 @@ func prompt_for(p) -> String:
 	var hiding_now: bool = _cl.get("hide", false)
 	if _cl_hunter(pid):
 		if its.has(pid) and hiding_now:
-			return "=counting %d" % hl
+			return ""   # (the blackout's own COUNTING number says it: owner, no repeated text lines)
 		if p.net_flags & 1:
 			return ""   # holding a ball: the usual throw prompt
 		var cid: int = p.net_flags >> 8
@@ -1225,7 +1231,7 @@ func _process(_dt: float) -> void:
 		game.rig.yaw = PI if its.has(me) else 0.0
 		game.rig.pitch = -10.0 if its.has(me) else cam_pitch
 		if its.has(me) and game.hud != null:
-			game.hud.announce("You're the HUNTER. Eyes shut... no peeking!", true)
+			game.hud.announce("YOU'RE THE HUNTER", true)
 	var hide_now: bool = bool(_cl.get("hide", false))
 	if game.rig != null and its.has(me):
 		if hide_now:
@@ -1258,12 +1264,6 @@ func _update_blind(on: bool) -> void:
 		_blind_lbl.add_theme_font_size_override("font_size", 64)
 		_blind_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 		box.add_child(_blind_lbl)
-		var sub := Label.new()
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub.add_theme_font_size_override("font_size", 26)
-		sub.add_theme_color_override("font_color", Color(0.75, 0.78, 0.9))
-		sub.text = "Eyes shut. Somewhere in that house, the furniture is moving."
-		box.add_child(sub)
 	_blind.visible = on
 	if on:
 		var hl := ceili(float(_cl.get("hl", 0.0)))

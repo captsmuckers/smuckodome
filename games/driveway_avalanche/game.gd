@@ -309,6 +309,12 @@ func _player(pid: int):
 	return p if p != null and is_instance_valid(p) else null
 
 
+## Bots (labs, debug bots) aren't in Net.players: name them from their body (the HUD said "someone").
+func pname_of(pid: int) -> String:
+	var p = _player(pid) if game != null else null
+	return p.pname if p != null else super(pid)
+
+
 func _nm(pid: int) -> String:
 	var p = _player(pid)
 	return str(p.pname) if p != null else pname_of(pid)
