@@ -14,27 +14,37 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Engine asks that would help (jobs/lawn_chairs.md section 9): 1 sit pose (biggest visual win),
 ##   3 "can't be thrown" meta (replaces the throw guard). The grab code is being redesigned by the
 ##   grab-overhaul session: re-run lc_tug after that lands.
+## Phase 2 (2026-11-29, review 3.15):
+## - Points mode only at 2 players (first to POINTS_TO_WIN = 2); 3+ is a real elimination.
+## - No rescue: a seat emptied by a drag-off stays empty and its sitter is out (the dragger can take it).
+##   Chairs counted when the music stops: a chair LOST during the stop (over the fence) spares the standing
+##   player who sat longest. Nobody seated at the bell: if everyone sat at some point (all dragged off) or
+##   nobody sat, the stop replays; otherwise the ones who never sat are out.
+## - SIT_WINDOW 3.0 -> 3.15 s (the lag allowance). recompute_target folds/lobs chairs when someone leaves.
+## - Overtime (the buzzer with 2+ level on seats): LAST CALL, one chair, short music, no fakes, no dog.
+## - HUD: no lines but the 2-player score; calls are short (OUT: names, CHAIR LOST!, HANDS OFF!).
+## - Labs: lc_three (3 players eliminate), lc_check (no rescue / lost chair), lc_overtime, lc_big (16).
 
 const META := {
 	"id": "lawn_chairs",
 	"name": "LAWN CHAIRS",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "When the music stops, sit down. No seat, you're out. Last one sitting wins the round. Best of 3.",
+		"goal": "When the music stops, sit in a chair. No seat, you're out. Last one sitting wins the round.",
 		"how": [
-			"Keep moving while the radio plays. When it cuts out, press {use} next to a chair.",
-			"Hold {grab} on a sitter and drag, or yank the chair away. {slap} back at whoever grabs you; {jump} stands up.",
-			"Biscuit the dog steals chairs: {grab} him to make him drop it.",
-			"Out? Stay and ruin it: {grab}, {slap}, and hold {slap} to throw chairs over the fence.",
+			"Keep moving while the radio plays. When it cuts out, press {use} by a chair.",
+			"Hold {grab} on a sitter to drag them off (their seat stays empty), or yank the chair. {slap} back; {jump} stands up.",
+			"Biscuit the dog steals chairs: {grab} him. Out? Heckle: {grab}, {slap}, throw chairs over the fence.",
+			"Best of 3. Two players: first to %d seats. At the buzzer: one chair left, a last scramble." % POINTS_TO_WIN,
 		],
 		"tip": "The radio doesn't always mean it. Neither does Biscuit.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,14,0,0,0",
-	"labs": ["lc_sit", "lc_tug", "lc_twists", "lc_small", "lc_round12"],
+	"labs": ["lc_sit", "lc_tug", "lc_twists", "lc_small", "lc_round12", "lc_three", "lc_check", "lc_overtime", "lc_big"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -47,7 +57,7 @@ const MUSIC_R3 := Vector2(3.0, 6.0)     # round 3 "Last Call"
 const MUSIC_AFTER_FAKE := Vector2(2.0, 4.0)
 const HUSH := 0.7                       # silence before SIT! (sitting now is a gamble)
 const FAKE_LEN := Vector2(0.9, 1.4)
-const SIT_WINDOW := 3.0
+const SIT_WINDOW := 3.15                # 3 s + the most one-way lag we allow for (review 3.15 N1)
 const REVEAL := 1.5
 const SIT_R := 1.4                      # how close to a seat {use} works
 const K_SEAT := 60.0
@@ -65,7 +75,8 @@ const DOG_DRAG_SPEED := 3.2
 const DOG_DELAY := Vector2(1.0, 2.0)
 const REFILL_MAX := 2                   # chairs thrown back at the end of a stop
 const LOB_LATE := 1.5                   # during the music Mrs. Okafor throws lost chairs back, except in its last LOB_LATE s
-const POINTS_TO_WIN := 3
+const POINTS_TO_WIN := 2                # 2-player points mode (review 3.15 S1: 3 players is a real elimination)
+const SMALL_BELOW := 3                  # fewer players than this = points mode
 const PLAYER_STRENGTH := 420.0          # player.gd STRENGTH
 
 const DOGHOUSE := Vector3(-7, 0, -7)
@@ -84,7 +95,11 @@ const DOG := {"name": "Biscuit", "mass": 14.0, "lock_tilt": true, "fragility": 0
 var radio = null
 var chairs: Array = []
 var alive: Array = []          # peers still in (chair-points mode: everyone)
-var small_mode := false        # 2-3 players: chair points, nobody goes out
+var small_mode := false        # 2 players: chair points, nobody goes out
+var _chairs_at_stop := 0       # chairs in the yard when the music stopped (review 3.15 S5)
+var _ot_rounds := 0
+var _ended_in_ot := false
+var _ot_len := 0.0
 var seat_of := {}              # peer -> chair
 var sitter_of := {}            # chair eid -> peer
 var stage := "pre"             # pre, music, hush, fake, sit, reveal, done (lab: held)
@@ -109,6 +124,7 @@ var _music_id := 0
 var outs_log: Array = []
 var sit_time := {}             # peer -> seconds seated this stop (tiebreak when nobody's seated at the check)
 var _nobody := 0               # stops in a row where nobody sat at all
+var _spared := 0               # labs: players spared by a chair lost during the stop
 var _lobs := 0                 # chairs Mrs. Okafor threw back this stop
 var _lob_cd := 0.0
 var dog = null
@@ -198,7 +214,7 @@ func _wanted_for(n: int, small: bool) -> int:
 
 
 func _wanted() -> int:
-	return _wanted_for(players().size() if small_mode else alive.size(), small_mode)
+	return _wanted_for(everyone().size() if small_mode else alive.size(), small_mode)
 
 
 ## Everyone who will play this round: spawned players plus humans not spawned yet (round 1).
@@ -220,7 +236,7 @@ func _ring_offset() -> float:
 
 func round_spawn(_pid: int, i: int) -> Vector3:
 	var n := _roster().size()
-	var c := maxi(1, _wanted_for(n, n < 4))
+	var c := maxi(1, _wanted_for(n, n < SMALL_BELOW))
 	var a := TAU * i / maxf(n, 1.0) + _ring_offset() + PI / c
 	return Vector3(cos(a), 0, sin(a)) * (ring_radius(c) + 2.2) + Vector3.UP
 
@@ -278,8 +294,10 @@ func setup_round(n: int) -> void:
 		radio = game.spawn("prop", Vector3(0, 0.875, 0), {"name": "Radio", "model": "furniture/radio", "frozen": true,
 			"nograb": true, "fragility": 0.0, "parts": [{"shape": "box", "size": Vector3(0.4, 0.25, 0.2), "color": Color(0.7, 0.2, 0.15)}]})
 	_set_radio(0)
-	for p in players():
-		p.eliminated = false
+	for pid in everyone():
+		var pl = game.players_by_peer.get(pid)
+		if pl != null:
+			pl.eliminated = false
 	stage = "pre"
 	stop_i = 0
 	fakes = 0
@@ -293,7 +311,7 @@ func setup_round(n: int) -> void:
 	holder_of.clear()
 	slap_log.clear()
 	var ids := _roster()
-	small_mode = ids.size() < 4
+	small_mode = ids.size() < SMALL_BELOW
 	_spawn_ring(_wanted_for(ids.size(), small_mode) if not _shot else 6)   # the vote picture shows a full ring
 	dog_plan = []
 	dog_runs = 0
@@ -302,7 +320,7 @@ func setup_round(n: int) -> void:
 		dog_plan = [randi_range(1, 2)]
 	if Net.lab.begins_with("lc_") and n == 1:
 		_lab_setup()
-	if (Net.lab == "lc_small" or Net.lab == "lc_round12") and n > 1:
+	if Net.lab in ["lc_small", "lc_round12", "lc_three", "lc_overtime", "lc_big"] and n > 1:
 		lab_m["result"] = "FAIL: round 1 hit the %d s safety cap" % int(round_time)
 		lab_report()
 
@@ -312,9 +330,11 @@ func _begin_round() -> void:
 	if _shot:
 		return   # screenshot run: keep the picture's ring
 	alive = everyone()
-	small_mode = alive.size() < 4
-	for p in players():
-		p.eliminated = false
+	small_mode = alive.size() < SMALL_BELOW
+	for pid in alive:
+		var pl = game.players_by_peer.get(pid)
+		if pl != null:
+			pl.eliminated = false
 	var w := _wanted()
 	_prune_chairs()
 	if chairs.size() != w:
@@ -365,11 +385,11 @@ func _stage_tick(dt: float) -> void:
 			if stage_t > LOB_LATE and _lob_cd <= 0.0 and chairs.size() < _wanted():
 				_lob_cd = 1.2
 				_lob_chair()
-				game.announce("Mrs. Okafor threw a chair back!")
 			if stage_t <= 0.0:
 				_hands_off_said = false
 				_set_radio(2)
 				_upright_all()   # chairs knocked over while wandering pop back up when the music cuts
+				_chairs_at_stop = _live_chairs()
 				if next_fake:
 					stage = "fake"
 					stage_t = randf_range(FAKE_LEN.x, FAKE_LEN.y)
@@ -410,6 +430,10 @@ func _start_music(after_fake := false) -> void:
 		next_fake = false
 		return
 	sit_time.clear()
+	if overtime:
+		stage_t = randf_range(1.0, 2.0)   # LAST CALL again: short music, no fakes, no dog
+		next_fake = false
+		return
 	next_fake = stop_i >= 1 and fakes < FAKE_MAX and randf() < float(FAKE_P[clampi(cfg_round - 1, 0, 2)])
 	if dog == null and chairs.size() >= 2 and dog_t < 0.0:
 		var second: bool = cfg_round >= 3 and dog_runs == 1 and not dog_plan.is_empty() and stop_i == int(dog_plan[0]) + 1 and alive.size() >= 6
@@ -433,11 +457,9 @@ func _check() -> void:
 	if small_mode:
 		if seated.is_empty() and not sit_time.is_empty():
 			seated = [_longest_sitter()]
-			game.announce("Nobody's sitting! Longest sit gets the point: " + _names(seated))
 		_score(seated)
-		reveal_text = ("+1: " + _names(seated)) if not seated.is_empty() else "Nobody sat down?!"
+		reveal_text = ("+1: " + _names(seated)) if not seated.is_empty() else "NOBODY SAT!"
 		if seated.is_empty():
-			game.announce("Nobody sat down?! Again.")
 			_nobody += 1
 		var w: Array = []
 		for pid in round_points:
@@ -445,31 +467,39 @@ func _check() -> void:
 				w.append(pid)
 		if not w.is_empty():
 			pending_win = w
-	elif seated.is_empty() and sit_time.is_empty():
-		reveal_text = "Nobody sat down?!"
-		game.announce("Nobody sat down?! Again.")
+	elif seated.is_empty() and (sit_time.is_empty() or sit_time.size() >= alive.size()):
+		# Nobody in a chair at the bell, and nobody sat at all (or everyone sat and got dragged off): again.
+		reveal_text = "NOBODY SAT!"
 		_nobody += 1
+	elif seated.is_empty():
+		# Every sitter got dragged off: the ones who never sat at all this stop are out.
+		var never: Array = alive.filter(func(pid): return not sit_time.has(pid))
+		for pid in never:
+			_knock_out(pid)
+		outs_log.append(never.size())
+		reveal_text = "OUT: " + _names(never)
+		game.announce(reveal_text, true)
+		if alive.size() <= 1:
+			pending_win = alive.duplicate()
 	else:
-		# Chairs left empty at the bell (their sitters got dragged off)? The standing players who sat the
-		# longest this stop keep those places. No endless brawls, and the pace stays close to the plan.
-		var empty := mini(_wanted(), chairs.size()) - seated.size()
-		if seated.is_empty():
-			empty = maxi(empty, 1)
-		if empty > 0:
-			var by: Array = sit_time.keys().filter(func(pid): return standing.has(pid))
-			by.sort_custom(func(x, y): return sit_time[x] > sit_time[y])
-			var saved: Array = by.slice(0, empty)
-			if seated.is_empty() and saved.is_empty() and not by.is_empty():
-				saved = [by[0]]
-			if not saved.is_empty():
-				seated.append_array(saved)
-				standing = alive.filter(func(pid): return not seated.has(pid))
-				game.announce("Longest sit stays in: " + _names(saved))
+		# No rescue (review 3.15 S4): a seat emptied by a drag-off stays empty and its sitter is out. Only chairs
+		# LOST since the music stopped (over the fence, buried) spare someone (S5): the standing players who sat
+		# longest this stop, one per lost chair, never more than the plan's outs.
+		var plan_out := maxi(0, alive.size() - _chairs_at_stop)
+		var lost := maxi(0, _chairs_at_stop - _live_chairs())
+		var spare := mini(lost, standing.size() - plan_out)
+		if spare > 0:
+			var by: Array = standing.duplicate()
+			by.sort_custom(func(x, y): return float(sit_time.get(x, 0.0)) > float(sit_time.get(y, 0.0)))
+			var saved: Array = by.slice(0, spare)
+			seated.append_array(saved)
+			standing = alive.filter(func(pid): return not seated.has(pid))
+			_spared += saved.size()
 		_score(seated)
 		for pid in standing:
 			_knock_out(pid)
 		outs_log.append(standing.size())
-		reveal_text = ("OUT: " + _names(standing)) if not standing.is_empty() else "Safe!"
+		reveal_text = ("OUT: " + _names(standing)) if not standing.is_empty() else "SAFE!"
 		if not standing.is_empty():
 			game.announce(reveal_text, true)
 		if alive.size() <= 1:
@@ -479,6 +509,12 @@ func _check() -> void:
 	stage = "reveal"
 	stage_t = REVEAL
 	_set_radio(0)
+
+
+## Chairs still in the yard.
+func _live_chairs() -> int:
+	_prune_chairs()
+	return chairs.size()
 
 
 func _longest_sitter() -> int:
@@ -522,9 +558,62 @@ func _finish(ids: Array) -> void:
 	for pid in seat_of.keys():
 		_unseat(pid)
 	stage = "done"
-	if Net.lab == "lc_small" or Net.lab == "lc_round12":
+	if Net.lab in ["lc_small", "lc_round12", "lc_three", "lc_overtime", "lc_big"]:
 		_lab_round_over(ids)
 	end_round(ids)
+
+
+## The buzzer with 2+ level on seats: LAST CALL. Everyone else is out, every chair but one is folded, the
+## music plays a moment and stops: whoever's in the last chair at the bell takes it. (Nobody sat: it goes
+## again, and the machine's 20 s cap picks whoever's nearest the chair.)
+func overtime_begin(tied: Array) -> bool:
+	_ot_rounds += 1
+	for pid in seat_of.keys():
+		_unseat(pid)
+	for pid in alive.duplicate():
+		if not tied.has(pid):
+			_knock_out(pid)
+	alive = tied.duplicate()
+	small_mode = false
+	pending_win = null
+	_dog_gone()
+	_prune_chairs()
+	var keep = null
+	for c in chairs:
+		if keep == null or _flat(c.global_position, Vector3.ZERO) < _flat(keep.global_position, Vector3.ZERO):
+			keep = c
+	for c in chairs.duplicate():
+		if c != keep:
+			chairs.erase(c)
+			game.despawn(c.eid)
+	if keep == null:
+		_spawn_chair(Vector3(ring_radius(1), 0.1, 0), PI * 0.5)
+	_upright_all()
+	stage = "music"
+	stage_t = randf_range(1.0, 2.0)
+	next_fake = false
+	_set_radio(1)
+	return true
+
+
+func overtime_center() -> Vector3:
+	_prune_chairs()
+	return chairs[0].global_position if not chairs.is_empty() else Vector3.ZERO
+
+
+## Someone left mid-round: resize the chairs to the players still in (during the music; a stop already
+## called plays out with what's there).
+func recompute_target() -> void:
+	_prune()
+	if stage == "music" and pending_win == null and not overtime:
+		_manage_chairs()
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
+	super.end_round(winners)
 
 
 func timeout_winners() -> Array:
@@ -563,15 +652,13 @@ func _manage_chairs() -> void:
 			game.fx("poof", free[i].global_position + Vector3.UP * 0.4, 0.6)
 			chairs.erase(free[i])
 			game.despawn(free[i].eid)
-		if n > 0:
-			game.announce("Folded a chair." if n == 1 else "Folded %d chairs." % n)
+
 	elif chairs.size() < w:
 		var n := mini(REFILL_MAX if _nobody == 0 else w, w - chairs.size())   # a stop with no chairs at all: refill fully
 		_nobody = 0
 		for i in n:
 			_lob_chair()
 		_lobs += n
-		game.announce("Mrs. Okafor threw a chair back!" if n == 1 else "Mrs. Okafor threw %d chairs back!" % n)
 
 
 ## Mrs. Okafor next door lobs a chair over the fence toward the patio.
@@ -838,7 +925,7 @@ func _jump_gun(p) -> void:
 	p.apply_central_impulse((Vector3.UP * 5.0 + Vector3(r.x, 0, r.y)) * p.mass)
 	p.knock(1.0)
 	game.fx("poof", p.global_position, 0.5)
-	game.announce("%s jumped the gun!" % pname_of(p.peer_id))
+	game.announce("%s: TOO SOON!" % pname_of(p.peer_id).to_upper())
 	jumped_gun[p.peer_id] = jumped_gun.get(p.peer_id, 0) + 1
 
 
@@ -852,7 +939,7 @@ func _hecklers_tick() -> void:
 			p.knock(0.3)
 			if not _hands_off_said:
 				_hands_off_said = true
-				game.announce("Hands off, you're out!")
+				game.announce("HANDS OFF!")
 
 
 func _bounds_tick() -> void:
@@ -864,7 +951,7 @@ func _bounds_tick() -> void:
 		var who: int = int(c.get_meta("last_toucher", 0))
 		if who != 0 and game.players_by_peer.has(who):
 			fence_throws[who] = fence_throws.get(who, 0) + 1
-		game.announce("Chair lost to the neighbours!")
+		game.announce("CHAIR LOST!")
 		chairs.erase(c)
 		game.despawn(c.eid)
 	for p in players():
@@ -885,8 +972,8 @@ func on_player_fell(p) -> void:
 
 
 func on_player_spawned(p) -> void:
-	if phase == "play" and stage != "pre" and stage != "done" and not small_mode:
-		p.eliminated = true   # joined mid-round: heckle until the next round
+	if phase == "play" and stage != "pre" and stage != "done":
+		p.eliminated = true   # joined mid-round: heckle until the next round (the machine benches them too)
 
 
 # ------------------------------------------------------------------ Biscuit
@@ -1074,27 +1161,16 @@ func prompt_for(player) -> String:
 
 # ------------------------------------------------------------------ HUD, results
 
+## Only what you need now: the score in the 2-player points mode. The radio, the chairs and the SIT!/OUT
+## calls in the middle of the screen say the rest.
 func round_lines() -> Array:
-	var out: Array = []
-	if small_mode:
-		var parts: Array = []
-		for p in players():
-			parts.append("%s %d" % [p.pname, int(round_points.get(p.peer_id, 0))])
-		out.append("Points (first to %d): %s" % [POINTS_TO_WIN, "  ".join(PackedStringArray(parts))])
-	else:
-		out.append("Still in: %d   Chairs: %d" % [alive.size(), chairs.size()])
-		var outs: Array = []
-		for p in players():
-			if p.eliminated:
-				outs.append(p.pname)
-		if not outs.is_empty():
-			out.append("Out (heckling): " + ", ".join(PackedStringArray(outs)))
-	match stage:
-		"music":
-			out.append("♪ MUSIC")
-		"hush", "fake":
-			out.append("...?")
-	return out
+	if not small_mode or phase != "play" or stage == "pre":
+		return []
+	var parts: Array = []
+	for pid in everyone():
+		var p = game.players_by_peer.get(pid)
+		parts.append("%s %d" % [str(p.pname) if p != null else pname_of(pid), int(round_points.get(pid, 0))])
+	return ["  ·  ".join(PackedStringArray(parts)) + "  (to %d)" % POINTS_TO_WIN]
 
 
 func hud() -> Dictionary:
@@ -1163,6 +1239,10 @@ func _bot_tug(p, mem: Dictionary, t: float) -> Array:
 	var gt = p.grab_target
 	if gt != null and is_instance_valid(gt) and not gt.has_meta("is_player") and not (chairs.has(gt) and sitter_of.has(gt.eid)):
 		mem["cool"] = t + 0.3   # grabbed an empty chair or junk by mistake: let go
+		return [pos, 0, Vector3.ZERO]
+	if gt != null and is_instance_valid(gt) and gt.has_meta("is_player") and not seat_of.has(gt.peer_id) and alive.has(p.peer_id):
+		mem.erase("grab_t")
+		mem["cool"] = t + 0.1   # dragged them off: let go and take the seat (it stays empty otherwise)
 		return [pos, 0, Vector3.ZERO]
 	if gt != null and is_instance_valid(gt):
 		if not mem.has("grab_t"):
@@ -1302,12 +1382,15 @@ var _lab_chair = null
 
 
 func _lab_setup() -> void:
-	var n := {"lc_sit": 1, "lc_tug": 3, "lc_twists": 3, "lc_small": 1, "lc_round12": 11}.get(Net.lab, 0) as int
+	var n := {"lc_sit": 1, "lc_tug": 3, "lc_twists": 3, "lc_small": 1, "lc_round12": 11, "lc_three": 2, "lc_check": 2,
+		"lc_overtime": 3, "lc_big": 15}.get(Net.lab, 0) as int
 	for k in n:
 		var pid := 910 + k
 		game.spawn("player", Vector3(-4 + k * 0.9, 1.0, 6.5), {"peer": pid, "name": "Bot%d" % k, "color": Color.from_hsv(k * 0.09, 0.6, 0.9)})
 		_lab_bots.append(pid)
-	_lab_hold = Net.lab == "lc_sit" or Net.lab == "lc_tug" or Net.lab == "lc_twists"
+	_lab_hold = Net.lab in ["lc_sit", "lc_tug", "lc_twists", "lc_check"]
+	if Net.lab == "lc_overtime":
+		round_time = 5.0   # the buzzer before the first stop: four players level on 0
 
 
 func _lab_force(st: String) -> void:
@@ -1363,7 +1446,9 @@ func _lab(dt: float) -> void:
 			_lab_tug()
 		"lc_twists":
 			_lab_twists()
-		"lc_small", "lc_round12":
+		"lc_check":
+			_lab_check()
+		"lc_small", "lc_round12", "lc_three", "lc_overtime", "lc_big":
 			for p in players():
 				_li[p.peer_id] = bot_input(p.peer_id, _now)
 			lab_m["max_chairs"] = maxi(int(lab_m.get("max_chairs", 0)), chairs.size())
@@ -1622,6 +1707,46 @@ func _lab_twists() -> void:
 				lab_report()
 
 
+## lc_check: the stop's verdict, set up by hand. A: a sitter dragged off leaves the seat empty and is out
+## (no rescue). B: a chair thrown out after the music stopped spares the standing player who sat longest.
+func _lab_check() -> void:
+	if _ls != 0 or _lt < 0.5:
+		return
+	_ls = 1
+	var a = _lab_p(0)
+	var b = _lab_p(1)
+	var ids: Array = [1, a.peer_id, b.peer_id]
+	var r := {}
+	for scen in ["A", "B"]:
+		for pid in ids:
+			game.players_by_peer[pid].eliminated = false
+		alive = ids.duplicate()
+		small_mode = false
+		pending_win = null
+		outs_log = []
+		_spawn_ring(2)
+		_chairs_at_stop = 2
+		_seat(a, chairs[0])
+		sit_time = {1: 0.2, a.peer_id: 2.0, b.peer_id: 1.5}
+		if scen == "A":
+			_seat(b, chairs[1])
+			_unseat(b.peer_id, 1)   # dragged off by the host
+		else:
+			var gone = chairs[1]
+			chairs.erase(gone)
+			game.despawn(gone.eid)   # over the fence
+		stage = "sit"
+		_check()
+		r[scen] = {"alive": alive.size(), "a_in": alive.has(a.peer_id), "b_in": alive.has(b.peer_id), "host_in": alive.has(1)}
+		for pid in seat_of.keys():
+			_unseat(pid)
+	lab_m = r
+	var ok: bool = r.A.alive == 1 and r.A.a_in and not r.A.b_in and not r.A.host_in \
+		and r.B.alive == 2 and r.B.a_in and r.B.b_in and not r.B.host_in
+	lab_m["result"] = "ok" if ok else "FAIL"
+	lab_report()
+
+
 func _lab_round_over(ids: Array) -> void:
 	var best := 0.0
 	for pid in round_points:
@@ -1635,10 +1760,19 @@ func _lab_round_over(ids: Array) -> void:
 	lab_m["fakes"] = fakes
 	lab_m["dog_runs"] = dog_runs
 	var ok: bool
+	lab_m["players"] = players().size()
+	lab_m["overtimes"] = _ot_rounds
 	if Net.lab == "lc_small":
-		ok = small_mode and int(best) == POINTS_TO_WIN and _now >= 25.0 and _now <= 70.0
+		ok = small_mode and int(best) == POINTS_TO_WIN and _now >= 10.0 and _now <= 70.0
+	elif Net.lab == "lc_three":
+		ok = not small_mode and ids.size() == 1 and outs_log.size() >= 2 and stop_i >= 2
+	elif Net.lab == "lc_overtime":
+		ok = overtime and ids.size() == 1 and _ot_rounds == 1 and overtime_t < OVERTIME_MAX - 0.5
+		lab_m["overtime_s"] = snappedf(overtime_t, 0.1)
+	elif Net.lab == "lc_big":
+		ok = ids.size() == 1 and _now <= round_time and stop_i >= 2 and int(lab_m.get("max_chairs", 99)) <= 10
 	else:
-		ok = ids.size() == 1 and _now <= 90.0 and stop_i >= 3 and int(lab_m.get("max_chairs", 99)) <= 8
+		ok = ids.size() == 1 and _now <= round_time and stop_i >= 3 and int(lab_m.get("max_chairs", 99)) <= 8
 	lab_m["result"] = "ok" if ok else "FAIL"
 	lab_report()
 
