@@ -757,6 +757,8 @@ func _led_draw(key: String) -> void:
 			var s: Array = _srv_led.get(key, [])
 			if not s.is_empty():
 				v = [s[0], s[1]]
+			else:
+				v = [e.text, e.col]   # (nothing from the server yet: the LED's start text)
 		if v is Array and (v as Array).size() >= 2:
 			text = str(v[0])
 			col = v[1]

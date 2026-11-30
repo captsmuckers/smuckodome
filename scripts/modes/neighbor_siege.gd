@@ -361,7 +361,20 @@ func _build_counter(t: int, zs: int, items: Array, kind: String) -> void:
 				Build.box(self, Vector3(0.3, 0.3, 0.3), on + Vector3(0, 0.15, 0), Color(0.5, 0.5, 0.52), Vector3.ZERO, false)
 				for k in 4:
 					Build.box(self, Vector3(0.05, 0.16, 0.05), on + Vector3(-0.1 + (k % 2) * 0.2, 0.36, -0.1 + (k / 2) * 0.2), col, Vector3.ZERO, false)
-		Build.hint(self, it["what"], Vector3(at.x, 1.85, c.z), 22, WHITE, 11.0)
+		if not Net.dedicated:   # what it does, on a little card standing behind it (flat, so the cards never overlap)
+			var card := Label3D.new()
+			card.text = it["what"]
+			card.font_size = 48
+			card.pixel_size = 0.13 / 48.0
+			card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.width = (gap - 0.25) / card.pixel_size
+			card.modulate = Color(1, 0.97, 0.88)
+			card.outline_size = 10
+			card.outline_modulate = Color(0.1, 0.07, 0.05)
+			card.double_sided = false
+			card.position = Vector3(at.x, 1.68, c.z - front * 0.25)
+			card.rotation.y = 0.0 if front > 0.0 else PI
+			add_child(card)
 
 
 ## The BRACE plunger: a hazard-striped box on a post beside the hut, facing the catapult side; its LED counts
@@ -2501,8 +2514,13 @@ func _lab_buttons_view(me) -> void:
 	owned[0]["reload"] = true
 	teams[1] = 0
 	me.team = 0
-	var spot := OS.get_cmdline_user_args().has("--at-upg")
-	respawn(me, buttons.spot_for(_bkey("upg.0.1" if spot else "shop.0.1"), 1.1))
+	var bid := "shop.0.1"   # --wb-at=<button id> stands somewhere else (upg.0.1, gun.0, brace.0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wb-at="):
+			bid = a.substr(8)
+	respawn(me, buttons.spot_for(_bkey(bid), 1.1))
+	if bid.begins_with("brace"):
+		brace_cd[0] = 23.0
 
 
 ## Screenshot setup (never reports): siege phase, half-built huts, both catapults aimed, a dented tower.
