@@ -6,10 +6,12 @@ extends "res://scripts/modes/mode.gd"
 ## of your house. Each one that gets in costs you lives. Build yard gadgets on the grid to make a MAZE (they block
 ## the lawn, but you can never close the path completely) and to knock the pests out.
 ## SEND pests into the NEXT player's yard from the SEND BOARD on your driveway: it costs gold now and raises your
-## INCOME for the rest of the match (paid every 10 s). Last yard standing wins. Bots fill empty yards.
+## INCOME for the rest of the match (paid every 12 s). Last yard standing wins. Bots fill empty yards.
 ##
-## Controls: stand on a lawn tile, {use} opens a small build menu (W/S or the stick to choose, {use}/{jump} OK,
-## {slap} close). On a gadget the same menu upgrades or sells it. On the driveway, {use} on a SEND pad sends.
+## Controls (RTS style, cursor_mode: the mouse is free, scripts/ui/ltw_hud.gd runs the cursor and the camera):
+## pick a gadget on the command card (or 1-5), its ghost follows the cursor over your lawn (green / red),
+## LMB builds it (Shift keeps placing), RMB / Esc cancels. Click one of your gadgets to select it: the card
+## then upgrades / sells it. The bottom row of the card (7-=) sends pests. WASD still walks your kid.
 ##
 ## Network: pests are NOT entities. The server simulates them as plain data and sends one packed byte array
 ## (10 bytes per pest + 4 per shot) ten times a second; every peer draws them itself. Gadgets are a per-yard byte
@@ -26,9 +28,9 @@ const EXIT := (ROWS - 1) * COLS + 5         # last row, col 5
 const GATE_Z := -HALF_L - 1.0               # pests appear here
 const DOOR_Z := HALF_L + 2.8                # ...and get in here
 const DRIVE_X := HALF_W + 2.5               # the send board (lane-local x)
-const SEND_Z := [-8.5, -5.2, -1.9, 1.4, 4.7, 8.0]
-const PAD_R := 0.85
-const MAX_LANES := 12
+const SEND_Z := [-8.5, -5.2, -1.9, 1.4, 4.7, 8.0]   # where bots stroll on the driveway when they send
+const HOME_PAN := 6.5                       # the RTS camera rests this far up the yard from your kid
+const MAX_LANES := 16
 const MIN_LANES := 4
 const START_GOLD := 60.0
 const BASE_INCOME := 10.0
@@ -43,11 +45,12 @@ const SELL_BACK := 0.75
 const NET_T := 0.1
 const BOLD_T := 300.0                       # +100% pest HP every 5 minutes
 const MAX_QUEUE := 40                       # a jammed gate refuses more sends
+const BOUNCE_IMMUNE := 3.0                  # a bounced pest can't be bounced again for this long
 
 ## Gadgets (tower kinds 1..5). cost[i] = price of level i+1.
 const TOWERS := [
 	{},
-	{"name": "SPRINKLER", "tip": "cheap: build your maze with these", "cost": [10, 20, 40], "dmg": [8.0, 18.0, 40.0], "cd": [0.7, 0.7, 0.7], "rng": [3.2, 3.5, 3.9], "dt": "water", "air": false},
+	{"name": "SPRINKLER", "tip": "cheap: build your maze with these", "cost": [15, 20, 40], "dmg": [8.0, 18.0, 40.0], "cd": [0.7, 0.7, 0.7], "rng": [3.2, 3.5, 3.9], "dt": "water", "air": false},
 	{"name": "BALL LAUNCHER", "tip": "long range, the only thing that hits DRONES", "cost": [35, 60, 110], "dmg": [26.0, 58.0, 125.0], "cd": [1.1, 1.1, 1.0], "rng": [6.0, 6.6, 7.2], "dt": "impact", "air": true},
 	{"name": "BBQ GRILL", "tip": "splash fire, roasts raccoons", "cost": [45, 80, 140], "dmg": [15.0, 32.0, 70.0], "cd": [1.4, 1.4, 1.3], "rng": [3.4, 3.7, 4.0], "dt": "fire", "air": false, "splash": 1.6},
 	{"name": "KIDDIE POOL", "tip": "slows every pest nearby", "cost": [30, 50, 90], "dmg": [3.0, 7.0, 14.0], "cd": [0.25, 0.25, 0.25], "rng": [2.6, 3.0, 3.4], "dt": "water", "air": false, "slow": [0.35, 0.5, 0.6]},
@@ -82,9 +85,13 @@ const MULT := {
 }
 const LANE_COLORS := [Color(0.95, 0.3, 0.25), Color(0.25, 0.55, 1.0), Color(0.3, 0.85, 0.35), Color(1.0, 0.8, 0.2),
 	Color(0.75, 0.4, 0.95), Color(1.0, 0.55, 0.15), Color(0.2, 0.85, 0.85), Color(1.0, 0.45, 0.7),
-	Color(0.6, 0.6, 0.6), Color(0.55, 0.35, 0.2), Color(0.7, 0.95, 0.4), Color(0.3, 0.3, 0.75)]
-const BOT_NAMES := ["Doris", "Hank", "Marge", "Earl", "Bev", "Walt", "Phyllis", "Del", "Gladys", "Lou", "Norma", "Gus"]
+	Color(0.6, 0.6, 0.6), Color(0.55, 0.35, 0.2), Color(0.7, 0.95, 0.4), Color(0.3, 0.3, 0.75),
+	Color(0.9, 0.9, 0.55), Color(0.45, 0.75, 0.6), Color(0.85, 0.3, 0.55), Color(0.4, 0.6, 0.9)]
+const BOT_NAMES := ["Doris", "Hank", "Marge", "Earl", "Bev", "Walt", "Phyllis", "Del", "Gladys", "Lou", "Norma", "Gus", "Irma", "Vern", "Opal", "Clem"]
 
+## RTS controls: hud.gd frees the mouse, the camera rig stops orbiting, the LTW HUD runs the cursor.
+var cursor_mode := true
+var cam_dist_max := 40.0
 var n_lanes := 0
 var lanes: Array = []        # server: per yard {pid, bot, name, gold, inc, lives, alive, kinds, lvls, towers, dist, nxt, queue, ...}
 var creeps := {}             # server: id -> {id, lane, k, x, z, hp, max, slow, slow_t, from, hop}
@@ -97,10 +104,6 @@ var _net_t := 0.0
 var _cs_t := 0.0
 var _shots := PackedByteArray()
 var _nshots := 0
-var _prev_b := {}
-var _prev_ry := {}
-var _raw := {}
-var menus := {}              # server: pid -> {type, lane, cell, cur, opts}
 var _out_order: Array = []   # lanes in the order they were knocked out
 var _winner := -1
 var _over_why := ""
@@ -134,8 +137,9 @@ func _init() -> void:
 	blurb = "Every player owns a backyard. Maze it with yard gadgets, send pests next door, last yard standing wins."
 	time_left = MATCH_TIME
 	kill_y = -8.0
-	cam_dist = 16.0   # pulled back: you need to see your whole maze
-	cam_pitch = -55.0
+	cam_dist = 27.0   # pulled back: you need to see your whole maze
+	cam_pitch = -58.0
+	cam_dist_max = 40.0
 	cam_offset = Vector3(0, 26, 22)
 
 
@@ -356,13 +360,6 @@ func _build_yard(i: int) -> void:
 		for k in 5:
 			Build.model(self, Build.BUSHES[(i + k) % Build.BUSHES.size()], Vector3(cx + SPACING * 0.5 + 0.9, 0, -10.0 + k * 5.0), Vector3(1.3, 0, 0))
 	Build.model(self, Build.TREES[i % Build.TREES.size()], Vector3(cx - HALF_W - 1.6, 0, HALF_L + 4.0), Vector3(0, 5.0, 0), i * 40.0)
-	# Send board pads on the driveway.
-	for k in CREEPS.size():
-		var pz: float = SEND_Z[k]
-		var cd: Dictionary = CREEPS[k]
-		var pc := Color(1.0, 0.6, 0.2).lerp(Color(1, 0.3, 0.5), k / 5.0)
-		Build.cyl(self, PAD_R, 0.06, Vector3(cx + DRIVE_X, 0.04, pz), pc, Vector3.ZERO, false)
-		Build.label(self, "%s\n$%d  +%d income" % [cd.name, cd.cost, cd.inc], Vector3(cx + DRIVE_X, 1.45, pz), 30, pc.lightened(0.3))
 	if not Net.dedicated:
 		var signs := {}
 		# Owner sign: up over the house, constant small on-screen size, so it never covers your own yard.
@@ -370,7 +367,6 @@ func _build_yard(i: int) -> void:
 		(signs["owner"] as Label3D).fixed_size = true
 		(signs["owner"] as Label3D).pixel_size = 0.0006
 		signs["gate"] = Build.label(self, "", Vector3(cx, 3.3, GATE_Z - 0.6), 46, Color(1, 0.85, 0.6))
-		signs["send"] = Build.label(self, "", Vector3(cx + DRIVE_X, 2.6, -11.6), 40, Color(1, 0.75, 0.4))
 		_signs.append(signs)
 
 
@@ -391,10 +387,10 @@ func server_start() -> void:
 			n = int(a.substr(8))
 	match Net.lab:
 		"ltw_load":
-			n = 12
+			n = MAX_LANES
 		"ltw_net":
 			n = 8
-		"ltw_path", "ltw_kill", "ltw_send", "ltw_menu", "ltw_bots", "ltw_walk", "ltw_keys":
+		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys":
 			n = 4
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
 	_setup_lanes(n)
@@ -436,7 +432,7 @@ func _new_lane(i: int) -> Dictionary:
 	var dist := compute_dist(kinds)
 	return {"i": i, "pid": -(i + 1), "bot": true, "name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "gold": START_GOLD, "inc": 0.0,
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
-		"nxt": compute_next(kinds, dist), "queue": [], "q_t": 0.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
+		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
 		"brain": {}, "body": false, "count": 0}
 
 
@@ -460,11 +456,24 @@ func is_server_side() -> bool:
 func spawn_data(pid: int) -> Dictionary:
 	var li := _lane_of_pid(pid)
 	if li < 0 and pid > 0:
+		# The free bot yard farthest round the ring from every human (two humans: yards 0 and 2 of 4,
+		# so each one is sent at by a bot and a human, not one by a human and one by a bot).
+		var best = null
+		var bd := -1
 		for L in lanes:
-			if L.bot and L.alive:
-				_take_lane(L, pid)
-				li = L.i
-				break
+			if not (L.bot and L.alive):
+				continue
+			var d := n_lanes
+			for H in lanes:
+				if not H.bot:
+					var g := absi(int(H.i) - int(L.i))
+					d = mini(d, mini(g, n_lanes - g))
+			if d > bd:
+				bd = d
+				best = L
+		if best != null:
+			_take_lane(best, pid)
+			li = best.i
 	if li < 0:
 		return {}
 	return {"hat": LANE_COLORS[li % LANE_COLORS.size()]}
@@ -503,7 +512,6 @@ func _lanes_tick() -> void:
 			L.name = "Bot " + BOT_NAMES[L.i % BOT_NAMES.size()]
 			L.body = false
 			L.brain = {}
-			menus.erase(L.pid)
 			if L.alive:
 				game.announce("%s left: %s takes over the yard" % [was, L.name])
 		if L.bot and L.alive and not game.players_by_peer.has(L.pid):
@@ -681,7 +689,7 @@ func _spawn_creep(i: int, k: int, from: int) -> void:
 	var id := _next_cid
 	_next_cid = (_next_cid % 65000) + 1
 	creeps[id] = {"id": id, "lane": i, "k": k, "x": randf_range(-0.5, 0.5), "z": GATE_Z, "hp": hp, "max": hp,
-		"slow": 0.0, "slow_t": 0.0, "from": from, "hop": 0.0}
+		"slow": 0.0, "slow_t": 0.0, "from": from, "hop": 0.0, "imm": 0.0}
 	lanes[i].count += 1
 
 
@@ -689,11 +697,15 @@ func _queue_tick(dt: float) -> void:
 	for L in lanes:
 		if not L.alive:
 			L.queue.clear()
+			L.rq.clear()
 			continue
 		L.q_t -= dt
-		if L.q_t > 0.0 or L.queue.is_empty() or L.count >= MAX_IN_LANE:
+		if L.q_t > 0.0 or (L.queue.is_empty() and L.rq.is_empty()) or L.count >= MAX_IN_LANE:
 			continue
-		var e: Array = L.queue.pop_front()
+		# Player sends and rush-hour pests take turns at the gate (rush hour never blocks a send).
+		var from_rush: bool = L.queue.is_empty() or (not L.rq.is_empty() and L.get("rush_turn", false))
+		L.rush_turn = not from_rush
+		var e: Array = L.rq.pop_front() if from_rush else L.queue.pop_front()
 		_spawn_creep(L.i, e[0], e[1])
 		L.q_t = SPAWN_GAP * (0.5 if e[0] == C_FLAMINGO else 1.0)
 
@@ -709,6 +721,7 @@ func _creeps_tick(dt: float) -> void:
 		var cd: Dictionary = CREEPS[d.k]
 		d.slow_t -= dt
 		d.hop = maxf(0.0, d.hop - dt)
+		d.imm = maxf(0.0, d.imm - dt)
 		var spd: float = cd.spd * (1.0 - d.slow if d.slow_t > 0.0 else 1.0)
 		var tgt: Vector2
 		if cd.get("fly", false):
@@ -773,7 +786,8 @@ func _knock_out(L: Dictionary) -> void:
 			creeps.erase(id)
 	L.count = 0
 	L.queue.clear()
-	menus.erase(L.pid)
+	L.rq.clear()
+	L.out_at = _clock
 	var left := _alive_lanes()
 	game.announce("%s's yard is OVERRUN! %d yard%s left" % [L.name, left.size(), "" if left.size() == 1 else "s"], true)
 	game.fx("boom", _w(L.i, Vector2(0, DOOR_Z), 1.5), 1.5)
@@ -847,7 +861,7 @@ func _towers_tick(dt: float) -> void:
 				var cd: Dictionary = CREEPS[d.k]
 				if cd.get("fly", false) and not T.air:
 					continue
-				if tw.k == T_TRAMP and (cd.get("boss", false) or d.hop > 0.0):
+				if tw.k == T_TRAMP and (cd.get("boss", false) or d.imm > 0.0):
 					continue
 				if at.distance_squared_to(Vector2(d.x, d.z)) > r2:
 					continue
@@ -900,6 +914,7 @@ func _bounce(d: Dictionary, L: Dictionary, n: int) -> void:
 	d.x = cc.x
 	d.z = cc.y
 	d.hop = 0.6
+	d.imm = BOUNCE_IMMUNE   # (two trampolines can't juggle a pest forever)
 
 
 # ------------------------------------------------------------------ economy + rush hour
@@ -928,174 +943,27 @@ func _rush_tick(dt: float) -> void:
 	for L in lanes:
 		if not L.alive:
 			continue
-		for k in 2 + _rush_n:
-			L.queue.append([C_MOWER, -1])
-		for k in _rush_n / 2:
-			L.queue.append([C_TRUCK, -1])
-		if _rush_n >= 3:
-			for k in _rush_n:
-				L.queue.append([C_DRONE, -1])
+		# A gentler ramp than before (2 + n mowers, n/2 trucks): rush hour ends matches, it shouldn't wipe
+		# every yard on the same tick.
+		for k in 2 + _rush_n / 2:
+			L.rq.append([C_MOWER, -1])
+		for k in _rush_n / 3:
+			L.rq.append([C_TRUCK, -1])
+		if _rush_n >= 4:
+			for k in _rush_n / 2:
+				L.rq.append([C_DRONE, -1])
 	_rush_n += 1
 
 
-# ------------------------------------------------------------------ input: use, menus (server)
+# ------------------------------------------------------------------ input (server)
+## Everything is done with the cursor and the command card (_srv_req). The mouse buttons still reach the
+## body as grab / use: mask them for people, so clicking the lawn doesn't make your kid grab the air.
+## (Slap stays: right click cancels in the UI and gives a harmless slap.)
 
-func _input_of(pid: int) -> Dictionary:
-	var inp: Dictionary = game.inputs.get(pid, {})
-	if inp.has("_z"):
-		return _raw.get(pid, {})
-	return inp
-
-
-func _interact_tick() -> void:
+func _mask_tick() -> void:
 	for p in players():
-		var pid: int = p.peer_id
-		if pid < 0:
-			continue
-		var inp := _input_of(pid)
-		var b: int = inp.get("b", 0)
-		var pressed := b & ~int(_prev_b.get(pid, 0))
-		_prev_b[pid] = b
-		var r: Vector2 = inp.get("r", inp.get("m", Vector2.ZERO))
-		var pry: float = _prev_ry.get(pid, 0.0)
-		_prev_ry[pid] = r.y
-		if menus.has(pid):
-			var mn: Dictionary = menus[pid]
-			var nopt: int = mn.opts.size()
-			if r.y < -0.5 and pry >= -0.5:
-				mn.cur = (mn.cur + nopt - 1) % nopt
-				_menu_changed(pid)
-			elif r.y > 0.5 and pry <= 0.5:
-				mn.cur = (mn.cur + 1) % nopt
-				_menu_changed(pid)
-			if pressed & (8 | 1):
-				_menu_pick(p, mn)
-			elif pressed & 4:
-				_close_menu(pid)
-			if menus.has(pid):
-				# Frozen while choosing: the player stands still.
-				_raw[pid] = inp
-				game.inputs[pid] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": inp.get("a", Vector3.FORWARD), "b": 0, "_z": true}
-			elif game.inputs.get(pid, {}).has("_z"):
-				game.inputs[pid] = inp
-			continue
-		if game.inputs.get(pid, {}).has("_z"):
-			game.inputs[pid] = inp
-		if (pressed & 8) and p.knocked <= 0.0 and p.grab_target == null:
-			_use(p)
-
-
-func _use(p) -> void:
-	var pid: int = p.peer_id
-	var li := _lane_of_pid(pid)
-	if li < 0 or not lanes[li].alive:
-		return
-	var here := lane_of_pos(p.global_position)
-	if here != li or p.global_position.y > 2.5:
-		return
-	var lp := local_of(li, p.global_position)
-	for k in CREEPS.size():
-		if lp.distance_to(Vector2(DRIVE_X, SEND_Z[k])) < PAD_R + 0.15:
-			var why := send(li, k)
-			if why != "":
-				_tell(pid, why)
-			else:
-				game.fx("poof", p.global_position + Vector3.UP, 0.5)
-			return
-	if _use_cursor(p, li, lp):
-		return
-	var c := cell_at(lp.x, lp.y)
-	if c >= 0:
-		_open_menu(pid, li, c)
-
-
-func _open_menu(pid: int, li: int, c: int) -> void:
-	var L: Dictionary = lanes[li]
-	var mn := {"lane": li, "cell": c, "cur": 0, "opts": []}
-	if L.towers.has(c):
-		mn.type = "tower"
-		mn.cur = 0
-	else:
-		mn.type = "build"
-		mn.cur = clampi(int(L.get("last_kind", 1)) - 1, 0, 4)
-	menus[pid] = mn
-	_menu_opts(mn)
-	_menu_changed(pid)
-
-
-## Options: [text, enabled]. Rebuilt every time the menu changes (gold moves).
-func _menu_opts(mn: Dictionary) -> void:
-	var L: Dictionary = lanes[mn.lane]
-	var o: Array = []
-	if mn.type == "build":
-		var why := build_problem(mn.lane, mn.cell)
-		for k in range(1, TOWERS.size()):
-			var T: Dictionary = TOWERS[k]
-			var ok: bool = why == "" and L.gold >= T.cost[0]
-			o.append(["%s  $%d   %s" % [T.name, T.cost[0], T.tip], ok, k])
-		if why != "":
-			o.append(["(can't build here: %s)" % why, false, -1])
-		o.append(["Cancel", true, 0])
-	else:
-		var tw: Dictionary = L.towers[mn.cell]
-		var T: Dictionary = TOWERS[tw.k]
-		if tw.l < 3:
-			var cost: int = T.cost[tw.l]
-			var extra := "slow %d%% -> %d%%" % [int(T.slow[tw.l - 1] * 100), int(T.slow[tw.l] * 100)] if tw.k == T_POOL else "damage %d -> %d" % [int(T.dmg[tw.l - 1]), int(T.dmg[tw.l])]
-			o.append(["UPGRADE %s to level %d  $%d   (%s, range %.1f)" % [T.name, tw.l + 1, cost, extra, T.rng[tw.l]], L.gold >= cost, 10])
-		else:
-			o.append(["%s is MAXED (level 3)" % T.name, false, 10])
-		o.append(["SELL it  +$%d" % int(floorf(tw.spent * SELL_BACK)), true, 11])
-		o.append(["Cancel", true, 0])
-	mn.opts = o
-	mn.cur = clampi(mn.cur, 0, o.size() - 1)
-
-
-func _menu_pick(p, mn: Dictionary) -> void:
-	var pid: int = p.peer_id
-	_menu_opts(mn)
-	var opt: Array = mn.opts[mn.cur]
-	var act: int = opt[2]
-	if act == 0 or act == -1:
-		_close_menu(pid)
-		return
-	var L: Dictionary = lanes[mn.lane]
-	var why := ""
-	if act >= 1 and act <= 5:
-		why = build(mn.lane, mn.cell, act, pid)
-		if why == "":
-			L.last_kind = act
-	elif act == 10:
-		why = upgrade(mn.lane, mn.cell)
-	elif act == 11:
-		sell(mn.lane, mn.cell)
-	if why != "":
-		_tell(pid, why)
-		_menu_opts(mn)
-		_menu_changed(pid)
-		return
-	_close_menu(pid)
-
-
-func _close_menu(pid: int) -> void:
-	menus.erase(pid)
-	_menu_changed(pid)
-
-
-func _menu_changed(pid: int) -> void:
-	var d := {}
-	if menus.has(pid):
-		var mn: Dictionary = menus[pid]
-		var texts: Array = []
-		var oks: Array = []
-		for o in mn.opts:
-			texts.append(o[0])
-			oks.append(o[1])
-		d = {"type": mn.type, "cur": mn.cur, "t": texts, "ok": oks, "lane": mn.lane, "cell": mn.cell}
-	if pid == 1:
-		_c_menu(d)
-	elif pid > 0 and multiplayer.get_peers().has(pid):
-		rpc_id(pid, "_c_menu", d)
+		if int(p.peer_id) > 0 and not Net.is_bot(p.peer_id):
+			p.button_mask = ~(2 | 8)
 
 
 func _tell(pid: int, text: String) -> void:
@@ -1320,7 +1188,7 @@ func server_tick(dt: float) -> void:
 		_shot_at = []
 	_lanes_tick()
 	_sync_tick()
-	_interact_tick()
+	_mask_tick()
 	for s in _sim_mult:
 		_sim(dt)
 	_net_t -= dt
@@ -1336,9 +1204,6 @@ func server_tick(dt: float) -> void:
 		for pid in _synced:
 			if pid != 1 and multiplayer.get_peers().has(pid):
 				rpc_id(pid, "_c_state", st)
-		for pid in menus:
-			_menu_opts(menus[pid])
-			_menu_changed(pid)
 	_check_end()
 
 
@@ -1362,7 +1227,7 @@ func _check_end() -> void:
 		return
 	var alive := _alive_lanes()
 	if alive.size() <= 1:
-		_winner = alive[0] if alive.size() == 1 else (_out_order[-1] if not _out_order.is_empty() else 0)
+		_winner = alive[0] if alive.size() == 1 else _last_out()
 		_over_why = "last yard standing"
 		return
 	if _had_humans and not _autopilot:
@@ -1377,6 +1242,15 @@ func _check_end() -> void:
 	if time_left <= 0.0:
 		_winner = _best_of(alive)
 		_over_why = "time's up: most lives left"
+
+
+## Everyone left went out on the same tick: whoever held out longest (out_at), then the best income.
+func _last_out() -> int:
+	var best := -1
+	for L in lanes:
+		if best < 0 or float(L.out_at) > float(lanes[best].out_at) or (float(L.out_at) == float(lanes[best].out_at) and L.inc > lanes[best].inc):
+			best = L.i
+	return maxi(best, 0)
 
 
 func _best_of(ids: Array) -> int:
@@ -1450,7 +1324,7 @@ func _shared_state() -> Dictionary:
 	var inc: Array = []
 	for L in lanes:
 		var coming := [0, 0, 0, 0, 0, 0]
-		for e in L.queue:
+		for e in L.queue + L.rq:
 			coming[e[0]] += 1
 		inc.append(coming)
 		l.append([L.pid, L.name, L.lives, L.alive, int(L.gold), int(BASE_INCOME + L.inc), target_of(L.i), int(path_len(L.dist) * 10.0)])
@@ -1486,40 +1360,14 @@ func hud() -> Dictionary:
 	return {"title": title, "timer": time_left, "lines": lines, "center": ""}
 
 
-func prompt_for(p) -> String:
-	if _cl.is_empty():
+## Key chips only (the card, the ghost and the tooltips say the rest).
+func prompt_for(_p) -> String:
+	if _hud == null or _cl.is_empty():
 		return ""
-	if not _menu.is_empty():
-		return "={choose} choose    {use} OK    {slap} close"
-	var li := _lane_of_pid(p.peer_id)
-	if li < 0:
-		return "watching"
-	var me: Array = _cl[li]
-	if not me[3]:
-		return "OVERRUN"
-	var here := lane_of_pos(p.global_position)
-	if here != li:
-		return ""
-	var lp := local_of(li, p.global_position)
-	var tgt: int = me[6]
-	for k in CREEPS.size():
-		if lp.distance_to(Vector2(DRIVE_X, SEND_Z[k])) < PAD_R + 0.15:
-			var cd: Dictionary = CREEPS[k]
-			if _cel < int(cd.unlock):
-				return "unlocks at %d:%02d" % [int(cd.unlock) / 60, int(cd.unlock) % 60]
-			var who: String = _cl[tgt][1] if tgt >= 0 else "nobody"
-			return "{use} send %s $%d    +%d income    to %s" % [cd.name, cd.cost, cd.inc, who]
-	var c := cell_at(lp.x, lp.y)
-	if c >= 0:
-		var kinds: PackedByteArray = _vis_kinds[li]
-		if kinds[c] != 0:
-			var T: Dictionary = TOWERS[kinds[c]]
-			return "{use} upgrade/sell %s lv%d" % [T.name, _vis_lvls[li][c]]
-		if c == ENTRY or c == EXIT:
-			return ""
-		if _would_block(li, c):
-			return "BLOCKS PATH"
-		return "{use} build"
+	if _hud.placing >= 0:
+		return "{grab} place    [Shift] keep placing    {slap} cancel"
+	if _sel >= 0:
+		return "[Esc] back"
 	return ""
 
 
@@ -1580,7 +1428,6 @@ var _cc: Array = []          # what's coming per lane
 var _cit := 0
 var _cel := 0
 var _crush := false
-var _menu := {}
 var _vis_kinds: Array = []
 var _vis_lvls: Array = []
 var _vis_nxt: Array = []
@@ -1593,8 +1440,6 @@ var _proj: Array = []        # [node, from, to, t, dur]
 var _hl: Node3D = null
 var _hl_mat: StandardMaterial3D = null
 var _ring: MeshInstance3D = null
-var _ui: CanvasLayer = null      # holds the {use} build menu (the rest is the shared LTW HUD)
-var _menu_box: VBoxContainer = null
 var _my_lives := -1
 static var _meshes := {}
 
@@ -1629,7 +1474,7 @@ func _c_state(d: Dictionary) -> void:
 		for g in _vis_kinds:
 			for x in g:
 				nt += 1 if x != 0 else 0
-		print("LTWC t=%d lanes=%d gadgets=%d pest_visuals=%d menu=%s me=%d" % [_cel, n_lanes, nt, _cv.size(), not _menu.is_empty(), _lane_of_pid(multiplayer.get_unique_id())])
+		print("LTWC t=%d lanes=%d gadgets=%d pest_visuals=%d me=%d" % [_cel, n_lanes, nt, _cv.size(), _lane_of_pid(multiplayer.get_unique_id())])
 	for i in mini(_signs.size(), _cl.size()):
 		var s: Dictionary = _signs[i]
 		var me: Array = _cl[i]
@@ -1640,20 +1485,12 @@ func _c_state(d: Dictionary) -> void:
 		(s.owner as Label3D).text = "%s'S YARD\n%s" % [str(me[1]).to_upper(), ("%d lives   income %d" % [me[2], me[5]]) if me[3] else "OVERRUN"]
 		(s.owner as Label3D).visible = i != _lane_of_pid(multiplayer.get_unique_id())   # your own: the HUD has it
 		(s.gate as Label3D).text = ("PESTS FROM %s" % str(_cl[from][1]).to_upper()) if from >= 0 and me[3] else ""
-		var t: int = me[6]
-		(s.send as Label3D).text = ("SEND BOARD\nto %s >" % str(_cl[t][1]).to_upper()) if t >= 0 and me[3] else "SEND BOARD"
-
-
-@rpc("authority", "call_remote", "reliable")
-func _c_menu(d: Dictionary) -> void:
-	_menu = d
-	_draw_menu()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _c_tell(text: String) -> void:
-	if _hud != null:
-		_hud.flash("Can't: " + text)
+	if _hud != null and text != "":
+		_hud.flash(text[0].to_upper() + text.substr(1))
 
 
 func _mesh(key: String, make: Callable) -> Mesh:
@@ -1945,61 +1782,57 @@ func _process(dt: float) -> void:
 	_local_tick(dt)
 
 
-## The tile under your feet, the range ring, the side panel.
+## The selected gadget's outline and range ring (the ghost draws its own while placing), the panels.
 func _local_tick(dt: float) -> void:
 	if _hl == null or n_lanes <= 0:
 		return
 	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
 	var li := _lane_of_pid(pid)
-	_hl.visible = false
-	_ring.visible = false
-	if p != null and is_instance_valid(p) and li >= 0 and li < _cl.size() and _cl[li][3]:
-		var c := -1
-		if not _menu.is_empty():
-			c = int(_menu.cell)
-		elif lane_of_pos(p.global_position) == li and p.global_position.y < 2.5:
-			var lp := local_of(li, p.global_position)
-			c = cell_at(lp.x, lp.y)
-		if c >= 0:
-			var cc := cell_center(c)
-			_hl.position = Vector3(lane_x(li, n_lanes) + cc.x, 0.05, cc.y)
-			_hl.visible = true
-			var k: int = _vis_kinds[li][c]
-			var col := Color(0.3, 1.0, 0.4)
-			if k != 0:
-				col = Color(1.0, 0.85, 0.2)
-			elif c == ENTRY or c == EXIT or _would_block(li, c):
-				col = Color(1.0, 0.25, 0.2)
-			_hl_mat.albedo_color = Color(col, 0.55)
-			# Range ring: the gadget here, or the one you're about to build.
-			var rk := k
-			var rl: int = _vis_lvls[li][c]
-			if k == 0 and not _menu.is_empty() and _menu.type == "build" and int(_menu.cur) < 5:
-				rk = int(_menu.cur) + 1
-				rl = 1
-			if rk != 0:
-				var rr: float = TOWERS[rk].rng[clampi(rl - 1, 0, 2)]
-				_ring.scale = Vector3(rr, 1, rr)
-				_ring.position = _hl.position + Vector3.UP * 0.02
-				_ring.visible = true
+	if _hud != null and _hud.placing < 0:
+		_hl.visible = false
+		_ring.visible = false
+		if li >= 0 and _sel >= 0 and _vis_kinds[li][_sel] == 0:
+			_sel = -1   # (sold, or gone)
+		if li >= 0 and _sel >= 0:
+			_outline(li, _sel, Color(1.0, 0.85, 0.2), int(_vis_kinds[li][_sel]), int(_vis_lvls[li][_sel]))
+	if _hud != null:
+		_hud.selected = _sel >= 0
+	_shot_tick()
 	_ui_tick(dt, p, li)
 
 
+## Outline a tile of yard li (and the range ring of gadget kind k at level lv, if k > 0).
+func _outline(li: int, c: int, col: Color, k := 0, lv := 1) -> void:
+	var cc := cell_center(c)
+	_hl.position = Vector3(lane_x(li, n_lanes) + cc.x, 0.05, cc.y)
+	_hl.visible = true
+	_hl_mat.albedo_color = Color(col, 0.6)
+	_ring.visible = k > 0
+	if k > 0:
+		var rr: float = TOWERS[k].rng[clampi(lv - 1, 0, 2)]
+		_ring.scale = Vector3(rr, 1, rr)
+		_ring.position = _hl.position + Vector3.UP * 0.02
+
+
 # ------------------------------------------------------------------ on-screen UI (clients)
-# The shared Line Tower Wars HUD (scripts/ui/ltw_hud.gd) draws everything; here we only say what to
-# show (from the 4 Hz shared state _cl, the grids we draw and the pests we see) and turn its command
-# card picks into _s_cmd / _s_cur calls. The {use} build menu stays for controllers.
+# The shared Line Tower Wars HUD (scripts/ui/ltw_hud.gd) draws everything and runs the RTS cursor:
+# here we say what to show (from the 4 Hz shared state _cl, the grids we draw and the pests we see),
+# draw the tower ghost it asks for, answer its hover questions and turn its picks into requests
+# (_s_req: build kind at a cell / upgrade / sell a cell / send a pest) that the server checks.
 
 const LtwHud = preload("res://scripts/ui/ltw_hud.gd")
 ## Command-card / minimap colours per gadget kind (1..5) and pest kind (0..5).
 const TOWER_COL := [Color.WHITE, Color(0.3, 0.72, 1.0), Color(0.95, 0.9, 0.3), Color(1.0, 0.45, 0.2), Color(1.0, 0.55, 0.8), Color(0.55, 0.55, 1.0)]
 const CREEP_COL := [Color(0.95, 0.3, 0.25), Color(0.62, 0.64, 0.7), Color(0.9, 0.3, 0.2), Color(0.35, 0.75, 1.0), Color(1.0, 0.5, 0.7), Color(1.0, 0.85, 0.5)]
+const ROLE := ["", "Cheap maze filler", "Long range; the only anti-air", "Splash fire; roasts raccoons", "Slows every pest nearby", "Bounces a pest back up the path"]
 
 var _hud = null                 # LtwHud
 var _ui_t := 0.0
-var _ui_kit := 1                # client: the kit we picked last (lit on the card)
-var _cur_view := -1             # client: our controller cursor
+var _sel := -1                  # client: the selected gadget (a cell of our own yard), -1 = none
+var _cur_view := -1             # client: the controller's card cursor
+var _ghosts := {}               # client: kind -> ghost model
+var _gmat: StandardMaterial3D = null
 
 
 func _ui_build() -> void:
@@ -2008,22 +1841,20 @@ func _ui_build() -> void:
 	_hl_setup()
 	if OS.get_cmdline_user_args().has("--no-hud"):
 		return
-	_ui = CanvasLayer.new()
-	_ui.layer = 3
-	add_child(_ui)
-	_menu_box = VBoxContainer.new()
-	_menu_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_menu_box.position = Vector2(-330, -440)
-	_menu_box.size = Vector2(660, 250)
-	_menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu_box.visible = false
-	_ui.add_child(_menu_box)
 	_hud = LtwHud.new()
 	_hud.game = game
 	_hud.map_src = _map_data
+	_hud.ghost_src = _ui_ghost
+	_hud.hover_src = _ui_hover
+	_hud.map_hover_src = _ui_map_hover
+	_hud.cursor_on = cursor_mode
+	_hud.home_pan = Vector3(0, 0, -HOME_PAN)
 	add_child(_hud)
-	_hud.command.connect(func(a: int): _cmd_local(a, false))
-	_hud.cursor.connect(func(a: int): _cmd_local(a, true))
+	_hud.command.connect(_cmd_local)
+	_hud.cursor.connect(func(a: int): _cur_view = a)
+	_hud.place.connect(_ui_place)
+	_hud.pick.connect(_ui_pick)
+	_hud.unpick.connect(func(): _sel = -1)
 	var makers := {}
 	for k in range(1, TOWERS.size()):
 		makers["t%d" % k] = _icon_tower.bind(k)
@@ -2046,85 +1877,251 @@ func _icon_creep(k: int) -> Node3D:
 	return n
 
 
-## A card pick: the host runs it straight away, a client asks the server (reliable, a few bytes).
-func _cmd_local(a: int, is_cursor: bool) -> void:
-	if a >= LtwHud.A_BUILD and a < LtwHud.A_BUILD + TOWERS.size():
-		_ui_kit = a - LtwHud.A_BUILD
-	if is_cursor:
-		_cur_view = a
+func _my_lane() -> int:
+	return _lane_of_pid(multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
+
+
+## A request to the server: the host runs it straight away, a client asks (reliable, a few bytes).
+func _req(a: int, arg: int) -> void:
 	if game.is_server:
-		_cmd(multiplayer.get_unique_id(), a, is_cursor)
+		_srv_req(multiplayer.get_unique_id(), a, arg)
 	else:
-		rpc_id(1, "_s_cur" if is_cursor else "_s_cmd", a)
+		rpc_id(1, "_s_req", a, arg)
+
+
+## Card picks that aren't builds (the HUD places those itself): upgrade / sell the selected gadget, send.
+func _cmd_local(a: int) -> void:
+	if a == LtwHud.A_UPGRADE or a == LtwHud.A_SELL:
+		if _sel >= 0:
+			_req(a, _sel)
+			if a == LtwHud.A_SELL:
+				_sel = -1
+	elif a == LtwHud.A_DESELECT:
+		_sel = -1
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
+		_req(a, 0)
+
+
+## The ghost of gadget (action a) under the cursor: a see-through model, the tile outline and its range.
+## Green = it can go there, red = it can't (and why). a < 0 hides it.
+func _ui_ghost(a: int, at: Vector3) -> Dictionary:
+	for k in _ghosts:
+		(_ghosts[k] as Node3D).visible = false
+	if a < 0 or not at.is_finite() or _hl == null:
+		_hl.visible = false
+		_ring.visible = false
+		return {}
+	var k := a - LtwHud.A_BUILD
+	var li := _my_lane()
+	if li < 0 or k < 1 or k >= TOWERS.size():
+		return {"ok": false, "why": ""}
+	var c := cell_at(at.x - lane_x(li, n_lanes), at.z) if lane_of_pos(at) == li else -1
+	if c < 0:
+		_hl.visible = false
+		_ring.visible = false
+		return {"ok": false, "why": "Build in your own yard"}
+	var why := ghost_problem(li, c, k)
+	var ok := why == ""
+	_outline(li, c, Color(0.3, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), k, 1)
+	if not _ghosts.has(k):
+		_ghosts[k] = _make_ghost(k)
+	var g: Node3D = _ghosts[k]
+	var cc := cell_center(c)
+	g.position = Vector3(lane_x(li, n_lanes) + cc.x, 0.02, cc.y)
+	g.visible = true
+	_gmat.albedo_color = Color(0.45, 1.0, 0.5, 0.62) if ok else Color(1.0, 0.3, 0.25, 0.62)
+	return {"ok": ok, "why": why, "cell": c}
+
+
+## Client-side check of a build (the server checks again): "" = fine.
+func ghost_problem(li: int, c: int, k: int) -> String:
+	if li >= _cl.size() or not _cl[li][3]:
+		return "You're out"
+	var kinds: PackedByteArray = _vis_kinds[li]
+	if kinds[c] != 0:
+		return "Something's already there"
+	if c == ENTRY or c == EXIT:
+		return "Keep the gate path clear"
+	var gold := int(_cl[li][4])
+	if gold < int(TOWERS[k].cost[0]):
+		return "Need $%d more" % (int(TOWERS[k].cost[0]) - gold)
+	if _would_block(li, c):
+		return "That would block the path"
+	var cc := cell_center(c)
+	var cx := lane_x(li, n_lanes)
+	for id in _cv:
+		var v: Dictionary = _cv[id]
+		var pos: Vector3 = (v.n as Node3D).position
+		if int(v.k) != C_DRONE and absf(pos.x - cx - cc.x) < CELL * 0.95 and absf(pos.z - cc.y) < CELL * 0.95:
+			return "A pest is in the way"
+	return ""
+
+
+func _make_ghost(k: int) -> Node3D:
+	if _gmat == null:
+		_gmat = StandardMaterial3D.new()
+		_gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var n := _tower_visual(k, 1, Color.WHITE)
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var x = stack.pop_back()
+		stack.append_array(x.get_children())
+		if x is MeshInstance3D:
+			(x as MeshInstance3D).material_override = _gmat
+			(x as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.visible = false
+	add_child(n)
+	return n
+
+
+## LMB with a ghost up: build there (the HUD already checked the ghost was green).
+func _ui_place(a: int, at: Vector3) -> void:
+	var li := _my_lane()
+	if li < 0 or lane_of_pos(at) != li:
+		return
+	var c := cell_at(at.x - lane_x(li, n_lanes), at.z)
+	if c >= 0:
+		_req(a, c)
+
+
+## LMB on the world: select your own gadget there, or nothing.
+func _ui_pick(at: Vector3) -> void:
+	var li := _my_lane()
+	_sel = -1
+	if li >= 0 and lane_of_pos(at) == li:
+		var c := cell_at(at.x - lane_x(li, n_lanes), at.z)
+		if c >= 0 and _vis_kinds[li][c] != 0:
+			_sel = c
+
+
+## What's under the cursor: a pest (nearest to the ray) or a gadget (any yard). {} = nothing.
+func _ui_hover(at: Vector3, o: Vector3, d: Vector3) -> Dictionary:
+	var best := -1
+	var bd := 0.75
+	for id in _cv:
+		var v: Dictionary = _cv[id]
+		var pos: Vector3 = (v.n as Node3D).position + Vector3.UP * (1.7 if int(v.k) == C_DRONE else (0.7 if int(v.k) == C_TRUCK else 0.35))
+		var r := (pos - o).length() * sin(d.angle_to(pos - o))
+		if r < bd:
+			bd = r
+			best = id
+	if best >= 0:
+		return pest_tip(int(_cv[best].k), float(_cv[best].hp))
+	var li := lane_of_pos(at)
+	if li < 0:
+		return {}
+	var c := cell_at(at.x - lane_x(li, n_lanes), at.z)
+	if c < 0 or _vis_kinds[li][c] == 0:
+		return {}
+	return tower_tip(li, c)
+
+
+func tower_tip(li: int, c: int) -> Dictionary:
+	var k: int = _vis_kinds[li][c]
+	var lv: int = _vis_lvls[li][c]
+	var T: Dictionary = TOWERS[k]
+	var i := clampi(lv - 1, 0, 2)
+	var spent := 0
+	for j in lv:
+		spent += int(T.cost[j])
+	var lines: Array = [ROLE[k] + ".", "Damage %d · range %.1f · every %.2f s" % [int(T.dmg[i]), T.rng[i], T.cd[i]]]
+	if T.has("slow"):
+		lines.append("Slows %d%%" % int(T.slow[i] * 100))
+	if T.has("back"):
+		lines.append("Bounces pests %d tiles back" % T.back[i])
+	lines.append(("%s · hits drones" if T.air else "%s · ground only") % str(T.dt).capitalize())
+	var mine := li == _my_lane()
+	var cost := ("Upgrade $%d" % T.cost[lv]) if lv < 3 else "Max level"
+	cost += " · sells $%d" % int(floorf(spent * SELL_BACK))
+	return {"title": "%s  lv %d" % [T.name, lv], "c": TOWER_COL[k], "lines": lines,
+		"cost": cost if mine else ("%s's yard" % (str(_cl[li][1]) if li < _cl.size() else "?")), "hint": "Click to select" if mine and _sel != c else ""}
+
+
+## "slow, ceramic" -> "Slow, ceramic" (String.capitalize() would do every word).
+static func _cap1(t: String) -> String:
+	return t if t == "" else t[0].to_upper() + t.substr(1)
+
+
+func pest_tip(k: int, hp: float) -> Dictionary:
+	var cd: Dictionary = CREEPS[k]
+	var mx := int(cd.hp * (1.0 + _cel / BOLD_T))
+	var weak := []
+	for dt in MULT:
+		if float(MULT[dt][cd.arm]) > 1.05:
+			weak.append(dt)
+	var lines: Array = [_cap1(str(cd.tip)) + ".", "HP %d / %d · speed %.1f" % [int(mx * hp), mx, cd.spd],
+		"Costs %d li%s%s" % [cd.lives, "fe" if cd.lives == 1 else "ves", (" · weak to " + ", ".join(PackedStringArray(weak))) if not weak.is_empty() else ""]]
+	return {"title": cd.name, "c": CREEP_COL[k], "lines": lines, "cost": "Bounty $%d" % cd.bounty}
+
+
+## The minimap: whose yard is under the cursor.
+func _ui_map_hover(xz: Vector2) -> Dictionary:
+	var i := lane_of_pos(Vector3(xz.x, 0, xz.y))
+	if i < 0 or i >= _cl.size():
+		return {}
+	var r: Array = _cl[i]
+	var coming := 0
+	if i < _cc.size():
+		for x in _cc[i]:
+			coming += int(x)
+	var t: int = r[6]
+	return {"title": "%s%s" % [str(r[1]), "  (you)" if i == _my_lane() else ""], "c": LANE_COLORS[i % LANE_COLORS.size()],
+		"lines": [("%d lives · income +%d" % [r[2], r[5]]) if r[3] else "Overrun", "%d pests on the way" % coming, "Sends to %s" % (str(_cl[t][1]) if t >= 0 else "-")],
+		"hint": "Click: look there"}
 
 
 var _bot_keys := OS.get_cmdline_user_args().has("--bot")
-var _cmd_seen := {}             # server: peers whose card commands arrived (logged once each)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _s_cmd(a: int) -> void:
-	var pid := multiplayer.get_remote_sender_id()
-	if not _cmd_seen.has(pid):
-		_cmd_seen[pid] = true
-		print("%s: card command %d from peer %d" % [title, a, pid])
-	_cmd(pid, a, false)
+func _s_req(a: int, arg: int) -> void:
+	_srv_req(multiplayer.get_remote_sender_id(), a, arg)
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _s_cur(a: int) -> void:
-	_cmd(multiplayer.get_remote_sender_id(), a, true)
+var _rate := {}                 # server: pid -> [tokens, last time]
+var _req_seen := {}             # server: peers whose requests arrived (logged once each)
 
 
-var _cur := {}                  # server: pid -> the controller cursor's action ({use} off the pads does it)
-
-
-## Server: a command-card action, checked like {use}: build / upgrade / sell the tile you stand on,
-## send from your driveway. An open build menu closes first. is_cursor: only remember it.
-func _cmd(pid: int, a: int, is_cursor: bool) -> void:
-	var p = game.players_by_peer.get(pid)
+## Server: a request from a player's UI. Everything is checked here: your own yard, the cell, the
+## gold, the path (build()), and a rate limit (about 12 a second, bursts of 20).
+func _srv_req(pid: int, a: int, arg: int) -> String:
 	var li := _lane_of_pid(pid)
-	if p == null or not is_instance_valid(p) or li < 0 or not lanes[li].alive:
-		return
+	if li < 0 or not lanes[li].alive:
+		return "no yard"
+	if not _req_seen.has(pid):
+		_req_seen[pid] = true
+		print("%s: first UI request %d from peer %d" % [title, a, pid])
+	var now := Time.get_ticks_msec() / 1000.0
+	var rt: Array = _rate.get(pid, [20.0, now])
+	rt[0] = minf(20.0, float(rt[0]) + (now - float(rt[1])) * 12.0)
+	rt[1] = now
+	_rate[pid] = rt
+	if rt[0] < 1.0:
+		return "slow down"
+	rt[0] -= 1.0
 	var L: Dictionary = lanes[li]
-	var kind := a - LtwHud.A_BUILD
-	if is_cursor:
-		_cur[pid] = a
-		if kind >= 1 and kind < TOWERS.size():
-			L.last_kind = kind
-		return
-	if p.knocked > 0.0 or lane_of_pos(p.global_position) != li or p.global_position.y > 2.5:
-		return
-	if menus.has(pid):
-		_close_menu(pid)
-	var lp := local_of(li, p.global_position)
-	var c := cell_at(lp.x, lp.y)
 	var why := ""
+	var kind := a - LtwHud.A_BUILD
 	if kind >= 1 and kind < TOWERS.size():
-		L.last_kind = kind
-		if c >= 0 and L.kinds[c] == 0:
-			why = build(li, c, kind, pid)
-	elif a == LtwHud.A_UPGRADE and c >= 0 and L.towers.has(c):
-		why = upgrade(li, c)
-	elif a == LtwHud.A_SELL and c >= 0 and L.towers.has(c):
-		sell(li, c)
-	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size() and lp.x > HALF_W:
+		why = build(li, arg, kind, pid) if arg >= 0 and arg < COLS * ROWS else "not on the lawn"
+	elif a == LtwHud.A_UPGRADE:
+		why = upgrade(li, arg) if L.towers.has(arg) else "nothing there"
+	elif a == LtwHud.A_SELL:
+		if L.towers.has(arg):
+			sell(li, arg)
+		else:
+			why = "nothing there"
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
 		why = send(li, a - LtwHud.A_SEND)
 		if why == "":
-			game.fx("poof", p.global_position + Vector3.UP, 0.5)
+			game.fx("poof", _w(li, Vector2(0, GATE_Z + 1.0), 1.2), 0.4)
+	else:
+		why = "?"
 	if why != "":
 		_tell(pid, why)
-
-
-## On the driveway but off the pads, {use} sends what the controller cursor points at.
-func _use_cursor(p, li: int, lp: Vector2) -> bool:
-	var a := int(_cur.get(p.peer_id, -1))
-	if lp.x > HALF_W and a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
-		var why := send(li, a - LtwHud.A_SEND)
-		if why != "":
-			_tell(p.peer_id, why)
-		return true
-	return false
+	return why
 
 
 func _ui_tick(dt: float, p, li: int) -> void:
@@ -2135,8 +2132,12 @@ func _ui_tick(dt: float, p, li: int) -> void:
 		return
 	_ui_t = 0.1
 	_hud.show_view(_view(p, li))
-	if _bot_keys and randf() < 0.05:   # --bot clients (tools/net_smoke.sh) press card keys now and then
-		_hud.press(randi() % 12)
+	if _bot_keys and li >= 0 and randf() < 0.05:   # --bot clients (tools/net_smoke.sh) use the card now and then
+		var k := randi() % 12
+		if k < 5:
+			_req(LtwHud.A_BUILD + 1 + k, randi() % (COLS * ROWS))
+		else:
+			_hud.press(k)
 
 
 func _mmss(s: int) -> String:
@@ -2164,7 +2165,6 @@ func _view(p, li: int) -> Dictionary:
 		v.status = ["RUSH HOUR!", Color(0.95, 0.3, 0.3)]
 	elif left >= 0:
 		v.status = ["RUSH HOUR in %s" % _mmss(maxi(0, left - int(RUSH_LEFT))), Color(0.23, 0.6, 0.4)]
-	var my_pid := multiplayer.get_unique_id()
 	var rows: Array = []
 	for i in _cl.size():
 		var r: Array = _cl[i]
@@ -2178,7 +2178,7 @@ func _view(p, li: int) -> Dictionary:
 	var gold := int(me[4])
 	var tgt: int = me[6]
 	if _my_lives >= 0 and int(me[2]) < _my_lives:
-		_hud.flash("A pest got in!  %d lives left" % me[2])
+		_hud.flash("-%d" % (_my_lives - int(me[2])))
 	_my_lives = int(me[2])
 	var mc: Color = LANE_COLORS[li % LANE_COLORS.size()]
 	v.lives = [{"text": "YOU  %d lives" % me[2] if me[3] else "YOU  OVERRUN", "v": float(me[2]) / START_LIVES, "c": mc}]
@@ -2196,16 +2196,17 @@ func _view(p, li: int) -> Dictionary:
 	var items: Array = []
 	items.resize(12)
 	var port := {}
-	var lp := local_of(li, p.global_position)
-	var home: bool = lane_of_pos(p.global_position) == li and p.global_position.y < 2.5
 	if not me[3]:
 		v.card = {"title": "", "items": []}
-	elif home and lp.x > HALF_W:
-		port = _card_sends(items, gold, tgt, lp)
-		v.card = {"title": "SEND PESTS", "items": items}
 	else:
-		port = _card_build(items, gold, li, cell_at(lp.x, lp.y) if home else -1)
-		v.card = {"title": "BUILD", "items": items}
+		if _sel >= 0 and _vis_kinds[li][_sel] != 0:
+			port = _card_tower(items, gold, li, _sel)
+		else:
+			port = _card_build(items, gold)
+		var sp := _card_sends(items, gold, tgt)
+		if port.is_empty():
+			port = sp
+		v.card = {"title": str(TOWERS[_vis_kinds[li][_sel]].name) if _sel >= 0 and _vis_kinds[li][_sel] != 0 else "BUILD  ·  SEND", "items": items}
 	if port.is_empty():
 		port = {"glyph": "face", "c": mc.lightened(0.2), "title": str(me[1]),
 			"sub": ("Coming at you: " + ", ".join(PackedStringArray(parts))) if coming > 0 else "Nothing coming at you (for now)",
@@ -2219,8 +2220,8 @@ func _view(p, li: int) -> Dictionary:
 func _tower_tip(k: int, lv: int) -> Array:
 	var T: Dictionary = TOWERS[k]
 	var i := clampi(lv - 1, 0, 2)
-	var out := [str(T.tip).capitalize() + "."]
-	out.append("Damage %d  ·  range %.1f  ·  every %.2f s  (%s)" % [int(T.dmg[i]), T.rng[i], T.cd[i], T.dt])
+	var out := [ROLE[k] + "."]
+	out.append("Damage %d · range %.1f · every %.2f s (%s)" % [int(T.dmg[i]), T.rng[i], T.cd[i], T.dt])
 	if T.has("slow"):
 		out.append("Slows %d%%" % int(T.slow[i] * 100))
 	if T.has("back"):
@@ -2231,29 +2232,26 @@ func _tower_tip(k: int, lv: int) -> Array:
 	return out
 
 
-func _card_build(items: Array, gold: int, li: int, c: int) -> Dictionary:
-	var kinds: PackedByteArray = _vis_kinds[li]
-	var tk: int = kinds[c] if c >= 0 else 0
-	var free_cell: bool = c >= 0 and tk == 0
-	var bad := ""
-	if free_cell and (c == ENTRY or c == EXIT):
-		bad = "Keep the gate path clear"
-	elif free_cell and _would_block(li, c):
-		bad = "That tile would BLOCK the path"
-	var sel := _ui_kit
-	if not _menu.is_empty() and _menu.type == "build" and int(_menu.cur) < 5:
-		sel = int(_menu.cur) + 1
+## Top row, nothing selected: the five gadgets (pick one, then click the lawn). The portrait shows the
+## one you're placing.
+func _card_build(items: Array, gold: int) -> Dictionary:
+	var placing: int = _hud.placing - LtwHud.A_BUILD if _hud != null and _hud.placing >= 0 else -1
 	for k in range(1, TOWERS.size()):
 		var T: Dictionary = TOWERS[k]
 		var cost: int = T.cost[0]
-		var tip := _tower_tip(k, 1)
-		tip.append("Builds on the tile you stand on." if free_cell else "Picks this gadget; stand on an empty tile to build.")
 		items[k - 1] = {"a": LtwHud.A_BUILD + k, "icon": "t%d" % k, "c": TOWER_COL[k], "name": T.name, "cost": "$%d" % cost, "state": 1 if gold < cost else 0,
-			"sel": sel == k, "tip": tip, "why": ("Need $%d more" % (cost - gold)) if gold < cost else bad}
-	if tk == 0:
-		items[5] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "", "state": 3, "tip": ["Upgrade the gadget you stand on (3 levels)."], "why": "Stand on one of your gadgets"}
-		items[6] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL", "cost": "", "state": 3, "tip": ["Sell a gadget for %d%% back." % int(SELL_BACK * 100)], "why": "Stand on one of your gadgets"}
+			"tip": _tower_tip(k, 1), "why": ("Need $%d more" % (cost - gold)) if gold < cost else ""}
+	if placing < 1 or placing >= TOWERS.size():
 		return {}
+	var T: Dictionary = TOWERS[placing]
+	return {"icon": "t%d" % placing, "c": TOWER_COL[placing], "title": T.name, "sub": ROLE[placing], "pips": [3, 1],
+		"stats": [["Damage", "%d" % int(T.dmg[0])], ["Range", "%.1f" % T.rng[0]], ["Rate", "%.2f s" % T.cd[0]], ["Type", str(T.dt)], ["Hits", "air + ground" if T.air else "ground"]],
+		"bar": [minf(1.0, float(gold) / T.cost[0]), "$%d / $%d" % [mini(gold, T.cost[0]), T.cost[0]], Color(0.3, 0.7, 0.35) if gold >= T.cost[0] else Color(0.75, 0.3, 0.3)]}
+
+
+## Top row with a gadget selected: upgrade, sell (press twice), deselect. The portrait shows its stats.
+func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
+	var tk: int = _vis_kinds[li][c]
 	var lv: int = _vis_lvls[li][c]
 	var T: Dictionary = TOWERS[tk]
 	var spent := 0
@@ -2261,12 +2259,13 @@ func _card_build(items: Array, gold: int, li: int, c: int) -> Dictionary:
 		spent += int(T.cost[i])
 	if lv < 3:
 		var uc: int = T.cost[lv]
-		items[5] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE to level %d" % (lv + 1), "cost": "$%d" % uc, "state": 1 if gold < uc else 0,
+		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE to level %d" % (lv + 1), "cost": "$%d" % uc, "state": 1 if gold < uc else 0,
 			"tip": ["Level %d: %s" % [lv + 1, _tower_tip(tk, lv + 1)[1]]], "why": ("Need $%d more" % (uc - gold)) if gold < uc else ""}
 	else:
-		items[5] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "MAX", "state": 3, "tip": ["Level 3 is the top."], "why": "Already maxed"}
-	items[6] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL", "cost": "+$%d" % int(floorf(spent * SELL_BACK)), "state": 0, "confirm": true,
+		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "MAX", "state": 3, "tip": ["Level 3 is the top."], "why": "Already maxed"}
+	items[1] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL", "cost": "+$%d" % int(floorf(spent * SELL_BACK)), "state": 0, "confirm": true,
 		"tip": ["Sell it for %d%% of what it cost." % int(SELL_BACK * 100)]}
+	items[5] = {"a": LtwHud.A_DESELECT, "glyph": "back", "c": LtwHud.MUTED, "name": "BACK", "cost": "", "state": 0, "tip": ["Back to building (or RMB / Esc)."]}
 	var i := lv - 1
 	var stats := [["Damage", "%d" % int(T.dmg[i])], ["Range", "%.1f" % T.rng[i]], ["Rate", "%.2f s" % T.cd[i]], ["Type", str(T.dt)], ["Hits", "air + ground" if T.air else "ground"]]
 	if T.has("slow"):
@@ -2275,39 +2274,105 @@ func _card_build(items: Array, gold: int, li: int, c: int) -> Dictionary:
 		stats.append(["Bounce", "%d tiles" % T.back[i]])
 	if T.has("splash"):
 		stats.append(["Splash", "%.1f m" % T.splash])
-	return {"icon": "t%d" % tk, "c": TOWER_COL[tk], "title": T.name, "pips": [3, lv], "sub": str(T.tip).capitalize(), "stats": stats,
+	return {"icon": "t%d" % tk, "c": TOWER_COL[tk], "title": T.name, "pips": [3, lv], "sub": ROLE[tk], "stats": stats,
 		"bar": [lv / 3.0, ("Upgrade to level %d: $%d" % [lv + 1, T.cost[lv]]) if lv < 3 else "MAX LEVEL", Color(0.85, 0.65, 0.15)]}
 
 
-func _card_sends(items: Array, gold: int, tgt: int, lp: Vector2) -> Dictionary:
+## Bottom row: the six sends (they go to the next yard round the ring). The portrait shows the one the
+## controller's card cursor is on.
+func _card_sends(items: Array, gold: int, tgt: int) -> Dictionary:
 	var who: String = str(_cl[tgt][1]) if tgt >= 0 else "nobody"
-	var on_k := -1
-	for k in CREEPS.size():
-		if lp.distance_to(Vector2(DRIVE_X, SEND_Z[k])) < PAD_R + 0.15:
-			on_k = k
 	var bold := 1.0 + _cel / BOLD_T
 	for k in CREEPS.size():
 		var cd: Dictionary = CREEPS[k]
 		var unl := maxi(0, int(cd.unlock) - _cel)
 		var stt := 2 if unl > 0 else (1 if gold < cd.cost else 0)
-		var tip := ["To %s's yard: %s." % [who, cd.tip], "HP %d  ·  speed %.1f  ·  %s armor  ·  %d li%s if it gets in" % [int(cd.hp * bold), cd.spd, cd.arm, cd.lives, "fe" if cd.lives == 1 else "ves"],
-			"+%d income for the rest of the match." % cd.inc]
-		items[k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %s%s" % ["5 " if cd.n > 1 else "", cd.name], "cost": "$%d" % cd.cost, "state": stt,
-			"note": _mmss(unl), "sel": k == on_k, "tip": tip,
+		var tip := ["To %s: %s." % [who, cd.tip], "HP %d · speed %.1f · %s armour" % [int(cd.hp * bold), cd.spd, cd.arm],
+			"Costs them %d li%s · +%d income for you" % [cd.lives, "fe" if cd.lives == 1 else "ves", cd.inc]]
+		items[6 + k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %s%s" % ["5 " if cd.n > 1 else "", cd.name], "cost": "$%d" % cd.cost, "state": stt,
+			"note": _mmss(unl), "tip": tip,
 			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Need $%d more" % (cd.cost - gold)) if gold < cd.cost else "")}
-	var k := on_k
-	if k < 0 and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
+	var k := -1
+	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
 		k = _cur_view - LtwHud.A_SEND
 	if k < 0:
-		return {"glyph": "pests", "c": Color(1, 0.6, 0.4), "title": "SEND BOARD", "sub": "Everything you send goes to %s" % who, "stats": [["Gold", "$%d" % gold], ["Target", who]]}
+		return {}
 	var cd: Dictionary = CREEPS[k]
 	var unl := maxi(0, int(cd.unlock) - _cel)
 	var bar := [0.0, "Unlocks in %s" % _mmss(unl), Color(0.5, 0.5, 0.55)]
 	if unl <= 0:
 		bar = [minf(1.0, float(gold) / cd.cost), "$%d / $%d" % [mini(gold, cd.cost), cd.cost], Color(0.3, 0.7, 0.35) if gold >= cd.cost else Color(0.75, 0.3, 0.3)]
-	return {"icon": "c%d" % k, "c": CREEP_COL[k], "title": ("5 " if cd.n > 1 else "") + cd.name, "sub": "To %s's yard: %s" % [who, cd.tip],
+	return {"icon": "c%d" % k, "c": CREEP_COL[k], "title": ("5 " if cd.n > 1 else "") + cd.name, "sub": "To %s: %s" % [who, cd.tip],
 		"stats": [["HP", "%d" % int(cd.hp * bold)], ["Speed", "%.1f" % cd.spd], ["Armor", str(cd.arm)], ["Lives", "%d" % cd.lives], ["Bounty", "$%d" % cd.bounty], ["Income", "+%d" % cd.inc]],
 		"bar": bar}
+
+
+## Screenshots of the cursor UI (--ltw-shot=ghost|tower|pest|select): point the cursor for the camera.
+var _ui_shot: String = (func():
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ltw-shot="):
+			return a.substr(11)
+	return "").call()
+var _shot_x := {}
+
+
+func _shot_tick() -> void:
+	if _ui_shot == "" or _hud == null or _cl.is_empty():
+		return
+	var li := _my_lane()
+	var cam := get_viewport().get_camera_3d()
+	if li < 0 or cam == null or _cel < 1:
+		return
+	var mid := get_viewport().get_visible_rect().size * Vector2(0.5, 0.42)
+	var near := func(cells: Array) -> int:
+		var best := -1
+		var bd := INF
+		for c in cells:
+			var d := cam.unproject_position(_w(li, cell_center(c))).distance_to(mid)
+			if d < bd:
+				bd = d
+				best = c
+		return best
+	var kinds: PackedByteArray = _vis_kinds[li]
+	match _ui_shot:
+		"ghost":
+			_hud.placing = LtwHud.A_BUILD + T_LAUNCHER
+			if _cel % 2 == 0 or not _shot_x.has("c"):   # (again while the camera settles)
+				var free: Array = []
+				for c in COLS * ROWS:
+					if ghost_problem(li, c, T_LAUNCHER) == "":
+						free.append(c)
+				_shot_x["c"] = near.call(free)
+			_hud._mouse = cam.unproject_position(_w(li, cell_center(int(_shot_x.c))))
+		"tower", "select":
+			if not _shot_x.has("c") or kinds[int(_shot_x.c)] == 0:
+				var tw: Array = []
+				for c in COLS * ROWS:
+					if kinds[c] != 0 and kinds[c] != T_SPRINKLER:
+						tw.append(c)
+				_shot_x["c"] = near.call(tw)
+			if int(_shot_x.c) >= 0:
+				if _ui_shot == "select":
+					_sel = int(_shot_x.c)
+					_hud._mouse = mid + Vector2(260, 140)
+				else:
+					_hud._mouse = cam.unproject_position(_w(li, cell_center(int(_shot_x.c))) + Vector3.UP * 0.4)
+		"pest":
+			if not _shot_x.has("id") or not _cv.has(int(_shot_x.id)):
+				var best := -1
+				var bd := INF
+				for id in _cv:
+					var n: Node3D = _cv[id].n
+					if lane_of_pos(n.position) != li:
+						continue
+					var d := cam.unproject_position(n.position).distance_to(mid)
+					if d < bd:
+						bd = d
+						best = id
+				_shot_x["id"] = best
+			if _cv.has(int(_shot_x.id)):
+				var v: Dictionary = _cv[int(_shot_x.id)]
+				_hud._mouse = cam.unproject_position((v.n as Node3D).position + Vector3.UP * (1.7 if int(v.k) == C_DRONE else 0.35))
 
 
 ## The minimap: every yard (lawn, driveway), gadgets, pests and players. Only what we already draw.
@@ -2385,34 +2450,6 @@ func _hl_setup() -> void:
 	add_child(_ring)
 
 
-func _draw_menu() -> void:
-	if _menu_box == null:
-		return
-	for ch in _menu_box.get_children():
-		ch.queue_free()
-	_menu_box.visible = not _menu.is_empty()
-	if _menu.is_empty():
-		return
-	var head := Label.new()
-	head.text = "BUILD A GADGET" if _menu.type == "build" else "THIS GADGET"
-	head.add_theme_font_size_override("font_size", 26)
-	head.add_theme_constant_override("outline_size", 8)
-	head.add_theme_color_override("font_outline_color", Color.BLACK)
-	head.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
-	_menu_box.add_child(head)
-	var texts: Array = _menu.t
-	for j in texts.size():
-		var l := Label.new()
-		var sel: bool = j == int(_menu.cur)
-		l.text = ("> " if sel else "   ") + str(texts[j])
-		l.add_theme_font_size_override("font_size", 22 if not sel else 24)
-		l.add_theme_constant_override("outline_size", 8)
-		l.add_theme_color_override("font_outline_color", Color.BLACK)
-		var ok: bool = _menu.ok[j]
-		l.add_theme_color_override("font_color", (Color(0.55, 1.0, 0.55) if ok else Color(1.0, 0.5, 0.45)) if sel else (Color.WHITE if ok else Color(0.6, 0.6, 0.6)))
-		_menu_box.add_child(l)
-
-
 # ------------------------------------------------------------------ labs (headless tests)
 
 func _lab_setup() -> void:
@@ -2446,8 +2483,10 @@ func _lab_tick(dt: float) -> void:
 			_lab_kill()
 		"ltw_send":
 			_lab_send()
-		"ltw_menu":
-			_lab_menu(host)
+		"ltw_ghost":
+			_lab_ghost()
+		"ltw_tips":
+			_lab_tips(host)
 		"ltw_keys":
 			_lab_keys(host)
 		"ltw_bots", "ltw_walk":
@@ -2624,58 +2663,6 @@ func _lab_send() -> void:
 		lab_report()
 
 
-## The real controls: walk onto a tile, {use} opens the menu, S moves the cursor, {use} builds a ball launcher;
-## {use} again opens the gadget menu, {use} upgrades it, a send pad sends.
-func _lab_menu(host) -> void:
-	if host == null:
-		return
-	var L: Dictionary = lanes[_lane_of_pid(1)] if _lane_of_pid(1) >= 0 else {}
-	if L.is_empty():
-		return
-	var li: int = L.i
-	var c := 9 * COLS + 3
-	var steps := [
-		[0.3, Vector2.ZERO, 0], [0.1, Vector2.ZERO, 8], [0.2, Vector2.ZERO, 0],      # open
-		[0.1, Vector2(0, 1), 0], [0.2, Vector2.ZERO, 0],                              # cursor down: ball launcher
-		[0.1, Vector2.ZERO, 8], [0.3, Vector2.ZERO, 0],                               # build
-		[0.1, Vector2.ZERO, 8], [0.2, Vector2.ZERO, 0], [0.1, Vector2.ZERO, 8], [0.3, Vector2.ZERO, 0],  # open + upgrade
-		[0.1, Vector2.ZERO, 8], [0.2, Vector2.ZERO, 0], [0.1, Vector2.ZERO, 4], [0.3, Vector2.ZERO, 0],  # open + close with slap
-		[0.1, Vector2.ZERO, 0], [0.1, Vector2.ZERO, 8], [0.4, Vector2.ZERO, 0],      # send pad
-	]
-	if _lab_phase == 0:
-		_lab_phase = 1
-		L.gold = 300.0
-		var cc := cell_center(c)
-		respawn(host, _w(li, cc, 1.0))
-		_lab_x["k"] = 0
-		_lab_x["st"] = 0.0
-		_lab_x["moved"] = 0.0
-		return
-	var k: int = _lab_x.k
-	if k >= steps.size():
-		lab_m["kind"] = L.kinds[c]
-		lab_m["level"] = L.lvls[c]
-		lab_m["menu_closed"] = not menus.has(1)
-		lab_m["sent"] = int(L.inc)
-		lab_m["frozen_drift"] = snappedf(float(_lab_x.moved), 0.01)
-		lab_m["ok"] = L.kinds[c] == T_LAUNCHER and L.lvls[c] == 2 and not menus.has(1) and int(lab_m.sent) == 1 and float(_lab_x.moved) < 0.3
-		_lab_done = true
-		lab_report()
-		return
-	var st: Array = steps[k]
-	if k == 15 and float(_lab_x.st) == 0.0:
-		respawn(host, _w(li, Vector2(DRIVE_X, SEND_Z[0]), 1.0))
-	if k == 3 and float(_lab_x.st) == 0.0:
-		_lab_x["p0"] = host.global_position
-	if k == 5 and _lab_x.has("p0"):
-		_lab_x["moved"] = Vector2(host.global_position.x - _lab_x.p0.x, host.global_position.z - _lab_x.p0.z).length()
-	game.inputs[1] = {"m": st[1], "r": st[1], "a": Vector3.FORWARD, "b": st[2]}
-	_lab_x["st"] = float(_lab_x.st) + get_physics_process_delta_time()
-	if float(_lab_x.st) >= st[0]:
-		_lab_x["k"] = k + 1
-		_lab_x["st"] = 0.0
-
-
 ## Presses a key (or a pad button) the way a player would: through Input, so the HUD's own handler runs.
 func _lab_key(code: int, pad := false) -> void:
 	for down in [true, false]:
@@ -2690,17 +2677,52 @@ func _lab_key(code: int, pad := false) -> void:
 		Input.parse_input_event(e)
 
 
-## ltw_keys: the command card by hotkey. On a tile: 2 builds a ball launcher, 6 upgrades it, 7 7 sells it
-## (one press only arms it). On the driveway (off the pads): 1 sends a gnome; a controller picks the
-## gnome with D-pad right and sends it with {use}.
+## A mouse click (or just a move) at a screen point, through Input like a real one.
+func _lab_mouse(at: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+	at = get_viewport().get_final_transform() * at   # (events arrive in window pixels)
+	var mv := InputEventMouseMotion.new()
+	mv.position = at
+	mv.global_position = at
+	Input.parse_input_event(mv)
+	if button == 0:
+		return
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.position = at
+		e.global_position = at
+		e.shift_pressed = shift
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+## Where a tile of yard li is on screen (and pan the camera over it first with look=true).
+func _lab_screen(li: int, c: int) -> Vector2:
+	var cam := get_viewport().get_camera_3d()
+	var cc := cell_center(c)
+	return cam.unproject_position(_w(li, cc, 0.0)) if cam != null else Vector2(-1, -1)
+
+
+## ltw_keys: the RTS controls end to end, through the HUD (keys, clicks, the controller):
+## 2 picks a ball launcher (its ghost follows the cursor), a click on the lawn builds it; a click on it
+## selects it, 1 upgrades it, 2 2 sells it (one press only arms it); 1 + Shift-clicks build two sprinklers
+## and keep placing, RMB cancels; 7 sends a gnome from anywhere; a controller walks the card with D-pad
+## right and sends with {use}. Every one of them goes to the server as a request (_srv_req).
 func _lab_keys(host) -> void:
-	if host == null:
+	if host == null or _hud == null:
+		if _ltw_t > 5.0 and not _lab_done:
+			lab_m["ok"] = false
+			lab_m["why"] = "no HUD"
+			_lab_done = true
+			lab_report()
 		return
 	var li := _lane_of_pid(1)
 	if li < 0:
 		return
 	var L: Dictionary = lanes[li]
 	var c := 9 * COLS + 3
+	var c2 := 9 * COLS + 6
+	var c3 := 9 * COLS + 7
 	var x: Dictionary = _lab_x
 	var t := _ltw_t - float(x.get("t", 0.0))
 	var step := func(n: int) -> void:
@@ -2710,57 +2732,259 @@ func _lab_keys(host) -> void:
 		0:
 			if _ltw_t > 0.8:
 				L.gold = 1000.0
-				respawn(host, _w(li, cell_center(c), 1.0))
+				_hud.look_at_world(_w(li, cell_center(c)))
 				step.call(1)
 		1:
 			if t > 1.0:
 				_lab_key(KEY_2)
 				step.call(2)
 		2:
-			if t > 0.5:
-				lab_m["built"] = TOWERS[L.kinds[c]].get("name", "none") if L.kinds[c] != 0 else "none"
-				_lab_key(KEY_6)
+			if t > 0.3:
+				lab_m["placing"] = _hud.placing == LtwHud.A_BUILD + T_LAUNCHER
+				_lab_mouse(_lab_screen(li, c), 0)
 				step.call(3)
 		3:
-			if t > 0.5:
-				lab_m["level"] = L.lvls[c]
-				_lab_key(KEY_7)
+			if t > 0.3:
+				lab_m["ghost_green"] = bool(_hud._ghost.get("ok", false))
+				_lab_mouse(_lab_screen(li, c))
 				step.call(4)
 		4:
-			if t > 0.3:
-				x["after_1"] = L.kinds[c] != 0
-				_lab_key(KEY_7)
+			if t > 0.5:
+				lab_m["built"] = TOWERS[L.kinds[c]].get("name", "none") if L.kinds[c] != 0 else "none"
+				lab_m["placing_after"] = _hud.placing
+				_lab_mouse(_lab_screen(li, c))   # select it
 				step.call(5)
 		5:
-			if t > 0.5:
-				lab_m["sold"] = L.kinds[c] == 0 and bool(x.after_1)
-				respawn(host, _w(li, Vector2(DRIVE_X, (SEND_Z[0] + SEND_Z[1]) * 0.5), 1.0))
+			if t > 0.3:
+				lab_m["selected"] = _sel == c
 				step.call(6)
 		6:
-			if t > 1.0:
-				x["inc0"] = L.inc
+			if t > 0.3:
 				_lab_key(KEY_1)
 				step.call(7)
 		7:
 			if t > 0.5:
-				lab_m["send_income"] = int(L.inc - float(x.inc0))
-				x["inc1"] = L.inc
-				_lab_key(JOY_BUTTON_DPAD_RIGHT, true)
+				lab_m["level"] = L.lvls[c]
+				_lab_key(KEY_2)
 				step.call(8)
 		8:
-			if t > 0.5:
-				lab_m["cursor"] = int(_cur.get(1, -1)) - LtwHud.A_SEND
-				x["k"] = 0
+			if t > 0.3:
+				x["after_1"] = L.kinds[c] != 0
+				_lab_key(KEY_2)
 				step.call(9)
 		9:
-			var k: int = x.k
-			game.inputs[1] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": Vector3.FORWARD, "b": 8 if k < 10 else 0}
-			x["k"] = k + 1
-			if k > 40:
+			if t > 0.5:
+				lab_m["sold"] = L.kinds[c] == 0 and bool(x.after_1)
+				lab_m["deselected"] = _sel == -1
+				_lab_key(KEY_1)
+				step.call(10)
+		10:
+			if t > 0.3:
+				_lab_mouse(_lab_screen(li, c2), MOUSE_BUTTON_LEFT, true)
+				step.call(11)
+		11:
+			if t > 0.4:
+				_lab_mouse(_lab_screen(li, c3), MOUSE_BUTTON_LEFT, true)
+				step.call(12)
+		12:
+			if t > 0.4:
+				lab_m["shift_built"] = int(L.kinds[c2] == T_SPRINKLER) + int(L.kinds[c3] == T_SPRINKLER)
+				lab_m["still_placing"] = _hud.placing == LtwHud.A_BUILD + T_SPRINKLER
+				_lab_mouse(_lab_screen(li, c), MOUSE_BUTTON_RIGHT)
+				step.call(13)
+		13:
+			if t > 0.3:
+				lab_m["rmb_cancel"] = _hud.placing == -1
+				x["inc0"] = L.inc
+				respawn(host, _w(li, Vector2(-3, -6), 1.0))   # in the middle of the lawn: sends work from anywhere
+				step.call(14)
+		14:
+			if t > 0.6:
+				_lab_key(KEY_7)
+				step.call(15)
+		15:
+			if t > 0.5:
+				lab_m["send_income"] = int(L.inc - float(x.inc0))
+				x["inc1"] = L.inc
+				x["k"] = 0
+				step.call(16)
+		16:
+			# Controller: D-pad right walks the card (0, 1, 2, 3, 4, then the gnome: slot 5 is empty).
+			if t > 0.15:
+				x["t"] = _ltw_t
+				_lab_key(JOY_BUTTON_DPAD_RIGHT, true)
+				x["k"] = int(x.k) + 1
+				if int(x.k) >= 6:
+					step.call(17)
+		17:
+			if t > 0.3:
+				lab_m["cursor"] = _cur_view - LtwHud.A_SEND
+				_lab_key(JOY_BUTTON_X, true)
+				step.call(18)
+		18:
+			if t > 0.5:
 				lab_m["pad_send_income"] = int(L.inc - float(x.inc1))
-				lab_m["menu_open"] = menus.has(1)
-				lab_m["ok"] = lab_m.built == TOWERS[T_LAUNCHER].name and lab_m.level == 2 and lab_m.sold and lab_m.send_income == CREEPS[C_GNOME].inc \
-					and lab_m.cursor == C_GNOME and lab_m.pad_send_income == CREEPS[C_GNOME].inc and not lab_m.menu_open
+				lab_m["ok"] = lab_m.placing and lab_m.ghost_green and lab_m.built == TOWERS[T_LAUNCHER].name and lab_m.placing_after == -1 and lab_m.selected \
+					and lab_m.level == 2 and lab_m.sold and lab_m.deselected and lab_m.shift_built == 2 and lab_m.still_placing and lab_m.rmb_cancel \
+					and lab_m.send_income == CREEPS[C_GNOME].inc and lab_m.cursor == C_GNOME and lab_m.pad_send_income == CREEPS[C_GNOME].inc
+				_lab_done = true
+				lab_report()
+
+
+## ltw_ghost: the ghost is green on a free tile and red (with the reason) on the gate tile, a taken tile,
+## a neighbour's yard, a tile that would close the path and when you can't pay. The server refuses the
+## same things when asked directly (a client that skips the ghost), and rate-limits a flood.
+func _lab_ghost() -> void:
+	if _hud == null:
+		return
+	var li := _lane_of_pid(1)
+	if li < 0:
+		return
+	var L: Dictionary = lanes[li]
+	var x: Dictionary = _lab_x
+	var t := _ltw_t - float(x.get("t", 0.0))
+	var a := LtwHud.A_BUILD + T_SPRINKLER
+	var at := func(lane: int, c: int) -> Vector3:
+		return _w(lane, cell_center(c), 0.0)
+	match _lab_phase:
+		0:
+			if _ltw_t > 0.8:
+				L.gold = 1000.0
+				# A wall across row 6 with one gap at the right edge.
+				for col in COLS - 1:
+					build(li, 6 * COLS + col, T_SPRINKLER)
+				build(li, 10 * COLS + 2, T_SPRINKLER)
+				_lab_phase = 1
+				x["t"] = _ltw_t
+		1:
+			if t > 0.5:
+				var g := {}
+				g["free"] = _ui_ghost(a, at.call(li, 12 * COLS + 4))
+				g["gate"] = _ui_ghost(a, at.call(li, ENTRY))
+				g["taken"] = _ui_ghost(a, at.call(li, 10 * COLS + 2))
+				g["block"] = _ui_ghost(a, at.call(li, 6 * COLS + COLS - 1))
+				g["neighbour"] = _ui_ghost(a, at.call((li + 1) % n_lanes, 12 * COLS + 4))
+				for k in g:
+					lab_m["ghost_" + k] = [bool(g[k].get("ok", false)), str(g[k].get("why", ""))]
+				# The server, asked directly.
+				lab_m["srv_block"] = _srv_req(1, a, 6 * COLS + COLS - 1)
+				lab_m["srv_gate"] = _srv_req(1, a, ENTRY)
+				lab_m["srv_bad_cell"] = _srv_req(1, a, 9999)
+				lab_m["srv_sell_empty"] = _srv_req(1, LtwHud.A_SELL, 12 * COLS + 4)
+				L.gold = 3.0
+				_lab_phase = 2
+				x["t"] = _ltw_t
+		2:
+			if t > 0.5:   # (the client sees the new gold with the next 4 Hz state)
+				var g: Dictionary = _ui_ghost(a, at.call(li, 12 * COLS + 4))
+				lab_m["ghost_poor"] = [bool(g.get("ok", false)), str(g.get("why", ""))]
+				lab_m["srv_poor"] = _srv_req(1, a, 12 * COLS + 4)
+				_ui_ghost(-1, Vector3.INF)
+				# A flood: 40 requests at once, most are dropped.
+				L.gold = 100000.0
+				var slow := 0
+				for k in 40:
+					if _srv_req(1, LtwHud.A_SEND + C_GNOME, 0) == "slow down":
+						slow += 1
+				lab_m["flood_dropped"] = slow
+				var gr: Dictionary = lab_m
+				lab_m["ok"] = gr.ghost_free[0] and not gr.ghost_gate[0] and not gr.ghost_taken[0] and not gr.ghost_block[0] and not gr.ghost_neighbour[0] \
+					and not gr.ghost_poor[0] and str(gr.ghost_block[1]).contains("block") and str(gr.ghost_poor[1]).contains("Need") \
+					and gr.srv_block != "" and gr.srv_gate != "" and gr.srv_bad_cell != "" and gr.srv_sell_empty != "" and gr.srv_poor != "" \
+					and slow >= 10 and slow <= 30 and L.kinds[6 * COLS + COLS - 1] == 0
+				_lab_done = true
+				lab_report()
+
+
+## ltw_tips: hover tooltips. The mouse over one of your gadgets, over a pest and over the minimap pops a
+## tooltip with its name; the data has the stats; a card button has its own (cost, what it does).
+func _lab_tips(host) -> void:
+	if _hud == null or host == null:
+		return
+	var li := _lane_of_pid(1)
+	if li < 0:
+		return
+	var L: Dictionary = lanes[li]
+	var x: Dictionary = _lab_x
+	var t := _ltw_t - float(x.get("t", 0.0))
+	var c := 9 * COLS + 3
+	var step := func(n: int) -> void:
+		_lab_phase = n
+		x["t"] = _ltw_t
+	match _lab_phase:
+		0:
+			if _ltw_t > 0.8:
+				L.gold = 1000.0
+				build(li, c, T_LAUNCHER)
+				upgrade(li, c)
+				_hud.look_at_world(_w(li, cell_center(c)))
+				step.call(1)
+		1:
+			if t > 1.0:
+				_lab_mouse(_lab_screen(li, c), 0)
+				step.call(2)
+		2:
+			if t > 0.3:
+				lab_m["tower_tip"] = _hud._tip_title.text if _hud._tip.visible else ""
+				lab_m["tower_lines"] = _hud._tip_body.text.split("\n").size()
+				# A pest standing still in our yard, in view.
+				_spawn_creep(li, C_MOWER, -1)
+				var d: Dictionary = creeps[_next_cid - 1]
+				var cc := cell_center(12 * COLS + 3)
+				d.x = cc.x
+				d.z = cc.y
+				x["pid"] = d.id
+				for tw in L.towers.values():
+					tw.cd = 1e9   # (don't shoot it)
+				step.call(3)
+		3:
+			if creeps.has(int(x.pid)):
+				var d: Dictionary = creeps[int(x.pid)]
+				var cc := cell_center(12 * COLS + 3)
+				d.x = cc.x
+				d.z = cc.y
+			if t > 0.8 and _cv.has(int(x.pid)):
+				var n: Node3D = _cv[int(x.pid)].n
+				var cam := get_viewport().get_camera_3d()
+				_lab_mouse(cam.unproject_position(n.position + Vector3.UP * 0.35), 0)
+				step.call(4)
+		4:
+			if creeps.has(int(x.pid)):
+				var d: Dictionary = creeps[int(x.pid)]
+				var cc := cell_center(12 * COLS + 3)
+				d.x = cc.x
+				d.z = cc.y
+			if t > 0.3:
+				lab_m["pest_tip"] = _hud._tip_title.text if _hud._tip.visible else ""
+				lab_m["pest_cost"] = _hud._tip_cost.text
+				# The minimap: over the next yard.
+				var mr: Rect2 = _hud._rect_of(_hud._map)
+				var d: Dictionary = _map_data()
+				var b: Rect2 = d.bounds
+				var sz: Vector2 = _hud._map.size
+				var s := minf(sz.x / b.size.x, sz.y / b.size.y)
+				var off: Vector2 = (sz - b.size * s) * 0.5 - b.position * s
+				var nx := (li + 1) % n_lanes
+				var wp := Vector2(lane_x(nx, n_lanes), 0.0)
+				_lab_mouse(mr.position + (wp * s + off) * _hud._s, 0)
+				x["nx"] = nx
+				step.call(5)
+		5:
+			if t > 0.3:
+				lab_m["map_tip"] = _hud._tip_title.text if _hud._tip.visible else ""
+				# A card button (top row, slot 1: the ball launcher).
+				_lab_mouse(_hud._rect_of(_hud._cells[1].p).get_center(), 0)
+				step.call(6)
+		6:
+			if t > 0.3:
+				lab_m["card_tip"] = _hud._tip_title.text if _hud._tip.visible else ""
+				lab_m["card_cost"] = _hud._tip_cost.text
+				var tt: Dictionary = tower_tip(li, c)
+				var pt: Dictionary = pest_tip(C_MOWER, 0.5)
+				lab_m["data_ok"] = str(tt.title).contains("lv 2") and str(tt.cost).contains("Upgrade") and str(pt.cost).contains("Bounty") and (pt.lines as Array).size() >= 3
+				lab_m["ok"] = str(lab_m.tower_tip).begins_with(TOWERS[T_LAUNCHER].name) and int(lab_m.tower_lines) >= 3 and str(lab_m.pest_tip) == CREEPS[C_MOWER].name \
+					and str(lab_m.map_tip).begins_with(str(lanes[int(x.nx)].name)) and str(lab_m.card_tip).begins_with(TOWERS[T_LAUNCHER].name) \
+					and str(lab_m.card_cost).contains("$") and lab_m.data_ok
 				_lab_done = true
 				lab_report()
 
