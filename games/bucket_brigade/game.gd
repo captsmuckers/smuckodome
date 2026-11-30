@@ -187,7 +187,6 @@ func build_static() -> void:
 		Build.cyl(self, 0.08, 0.03, Vector3(s.x * 0.8, NOZ_Y + 0.2, s.z * 0.8), Color(0.85, 0.15, 0.12), Vector3.ZERO, false)
 		Build.cyl(self, 0.03, NOZ_Y - 0.04, Vector3(s.x, (NOZ_Y - 0.04) * 0.5, s.z), WATER, Vector3.ZERO, false)   # the stream
 		Build.cyl(self, NOZ_FILL_R, 0.01, Vector3(s.x, 0.045, s.z), Color(0.35, 0.6, 0.9, 0.55), Vector3.ZERO, false)   # wet patch
-	Build.paint(self, "FILL UP", Vector3(0, 0.05, 2.35), 120, Color(0.2, 0.35, 0.6))
 	Build.board(self, "SPIGOT", Vector3(0, 0, -2.4), 0.0, 40)
 	Build.model(self, "suburban/tree-large", Vector3(-4.0, 0, HZ + 3.5), Vector3(0, 6.0, 0))
 	Build.model(self, "suburban/tree-small", Vector3(5.0, 0, -HZ - 3.0), Vector3(0, 4.0, 0))
@@ -216,7 +215,6 @@ func _pool(t: int, tc: Color) -> void:
 	_gauge[t].scale = Vector3(1, 0.01, 1)
 	var s := side(t)
 	Build.banner(self, "%s POOL" % TEAM_NAMES[t], c + Vector3(s * 2.9, 0, 0), tc, 90.0 if t == 0 else -90.0)
-	Build.paint(self, TEAM_NAMES[t], c + Vector3(-s * 2.6, 0.03, 0), 150, tc.darkened(0.1), -90.0 * s)
 
 
 # ------------------------------------------------------------------ the match (server)
