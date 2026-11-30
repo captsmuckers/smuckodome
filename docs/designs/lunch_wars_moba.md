@@ -138,8 +138,20 @@ current MULT table.
 
 - **Formula:** 1 skill point per level, from level 1. Points needed = 3 basics x 4 ranks + ultimate x 3 ranks
   = 12 + 3 = **15 = the cap**. No spare points, none missing: at 15 everything is maxed.
-- **Rank limits:** a basic's rank can be at most ceil(level / 2) (rank 4 from level 7). Ultimate ranks at
-  **6 / 11 / 15**. These never block a point: at every level there's always a legal place for it.
+- **Signature lock (owner):** each hero's **SIGNATURE** basic (marked in the kits below) can't be learned before
+  **level 3**. The signature is the hero's defining basic, not the ultimate.
+- **Rank caps at level L:**
+
+  | Ability | Max rank at level L | Level 1-2 | 3-4 | 5-6 | 7-8 | 9-10 | 11-14 | 15 |
+  |---|---|---|---|---|---|---|---|---|
+  | The 2 other basics | ceil(L / 2), max 4 | 1 | 2 | 3 | 4 | 4 | 4 | 4 |
+  | Signature basic | ceil(L / 2) - 1, max 4 | 0 (locked) | 1 | 2 | 3 | 4 | 4 | 4 |
+  | Ultimate | 1 at 6, 2 at 11, 3 at 15 | 0 | 0 | 1 | 1 | 1 | 2 | 3 |
+
+- **It still fits exactly:** the caps' sum at level L is always >= L (1: 2, 2: 2, 3: 5, 6: 9, 9: 13, 15: 15), so
+  there's never a point with nowhere to go, and at 15 the caps total exactly 15 = every ability maxed. Levels 1 and 2
+  always put one point in each of the two other basics (the only legal places); the signature opens at 3. The HUD
+  shows the locked signature with a small "3" lock chip until then.
 - **No auto-spending.** Unspent points wait. The HUD reminds you (see section 12): a pulsing "+" on every ability
   you can rank, a "+1" chip on the portrait with the unspent count, and the level ring glows. Bots spend at once in
   their suggested order.
@@ -196,7 +208,7 @@ alarm clock shows the price.
 
 Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R), an ultimate (F) and a basic attack
 (RMB). Ranged heroes' RMB throws along the aim instead of slapping. Numbers are rank 1 / 2 / 3 / 4 for basics and
-1 / 2 / 3 for ultimates. **Both teams may pick the same hero** (owner: yes); within a team each hero once.
+1 / 2 / 3 for ultimates. Each hero has one **(signature)** basic, learnable from level 3. **Both teams may pick the same hero** (owner: yes); within a team each hero once.
 
 ### Base stats
 
@@ -219,7 +231,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | BOX BASH | Dash 6 m along your aim. The first enemy kid is knocked down 1 s and takes 50 / 80 / 110 / 140. Toys in the strip take x1.2 (reuses SHOULDER BASH) | 14 / 12.5 / 11 / 9.5 | 30 |
+| Q | BOX BASH (signature) | Dash 6 m along your aim. The first enemy kid is knocked down 1 s and takes 50 / 80 / 110 / 140. Toys in the strip take x1.2 (reuses SHOULDER BASH) | 14 / 12.5 / 11 / 9.5 | 30 |
 | E | PACKING TAPE | Shield 80 / 130 / 180 / 230 for 4 s; enemy kids who slap it are slowed 20% for 1 s | 16 / 14.5 / 13 / 11.5 | 30 |
 | R | BELLY FLOP | 3 m slam: 40 / 70 / 100 / 130 to kids (x2 to toys), knockback, slow 30% for 1.5 s (reuses BELLY FLOP) | 10 / 9 / 8 / 7 | 25 |
 | F | FORT TIME | A cardboard fort drops at the aimed spot (up to 8 m): 4 real physics panels in a 4 m ring for 3 / 4 / 5 s. Enemies inside are boxed in. Panels have 300 / 450 / 600 HP each and block throws and skillshots | 90 / 75 / 60 | 70 |
@@ -228,7 +240,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | GROUP HUG | Heal teammates and your toys within 4.5 m by 60 / 90 / 120 / 150 (reuses GROUP HUG) | 14 / 12.5 / 11 / 9.5 | 35 |
+| Q | GROUP HUG (signature) | Heal teammates and your toys within 4.5 m by 60 / 90 / 120 / 150 (reuses GROUP HUG) | 14 / 12.5 / 11 / 9.5 | 35 |
 | E | STICKER SHIELD | The teammate nearest your crosshair (within 8 m; else you): shield 70 / 110 / 150 / 190 for 4 s, removes slows | 12 / 11 / 10 / 9 | 30 |
 | R | JUICE SPLASH | Throw a juice box at a spot (up to 8 m), 3 m splash: teammates heal 40 / 60 / 80 / 100, enemies slowed 25% for 2 s | 10 / 9 / 8 / 7 | 30 |
 | F | NOT NAP TIME | Teammates within 12 m heal 200 / 280 / 360 over 4 / 4.5 / 5 s. Nobody in it can be knocked out for the duration (they stay at 1 HP) | 120 / 105 / 90 | 80 |
@@ -237,7 +249,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | PEA VOLLEY | 3 peas in a 6 m cone, 30 / 45 / 60 / 75 each | 9 / 8 / 7 / 6 | 25 |
+| Q | PEA VOLLEY (signature) | 3 peas in a 6 m cone, 30 / 45 / 60 / 75 each | 9 / 8 / 7 / 6 | 25 |
 | E | HOPSCOTCH | Hop 4 m the way you're moving; your next shot within 3 s does +40 / 60 / 80 / 100 | 12 / 10.5 / 9 / 7.5 | 20 |
 | R | MARBLE SPILL | Marbles on a 3 m circle (up to 8 m away) for 3 s: enemies slip (less grip, slide) and take 15 / 25 / 35 / 45 per second | 16 / 14.5 / 13 / 11.5 | 35 |
 | F | SUPER SLINGSHOT | Hold to wind up (up to 1.5 s), release: a 25 m line shot, 250 / 350 / 450 to the first kid, passes through toys, huge knockback | 70 / 60 / 50 | 60 |
@@ -246,7 +258,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | PILLOW SMACK | Your next slap within 4 s does +60 / 90 / 120 / 150 and knocks back | 8 / 7 / 6 / 5 | 20 |
+| Q | PILLOW SMACK (signature) | Your next slap within 4 s does +60 / 90 / 120 / 150 and knocks back | 8 / 7 / 6 / 5 | 20 |
 | E | SNEAK | 3 s invisible to enemies further than 4 m (towers and bots ignore you), +20% speed. A slap out of it does +50% | 22 / 20 / 18 / 16 | 35 |
 | R | TACKLE | Lunge at the enemy kid nearest the crosshair (up to 6 m): 50 / 75 / 100 / 125, stun 0.5 s | 14 / 12.5 / 11 / 9.5 | 30 |
 | F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 260 / 360 / 460 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
@@ -255,7 +267,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | SODA GEYSER | 4.5 m cone: 50 / 80 / 110 / 140, blasts kids and toys back, shorts robots 2 s (reuses SODA GEYSER) | 10 / 9 / 8 / 7 | 30 |
+| Q | SODA GEYSER (signature) | 4.5 m cone: 50 / 80 / 110 / 140, blasts kids and toys back, shorts robots 2 s (reuses SODA GEYSER) | 10 / 9 / 8 / 7 | 30 |
 | E | FIZZ BOMB | Toss a bottle at a spot (up to 10 m); it pops after 1 s, 3 m: 70 / 110 / 150 / 190 | 12 / 11 / 10 / 9 | 35 |
 | R | STATIC SOCKS | Zap the 3 nearest enemies within 5 m: 40 / 60 / 80 / 100, robots and Magnet Tanks stunned 2 s | 14 / 12.5 / 11 / 9.5 | 30 |
 | F | VOLCANO PROJECT | A vinegar volcano at a spot (up to 10 m) erupts for 5 s: 3 m, 60 / 80 / 100 per second, throws enemies up | 100 / 90 / 80 | 80 |
@@ -265,7 +277,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
 | Q | GLUE PUDDLE | Puddle 4 m ahead for 5 s: enemies crawl, 15 / 22 / 30 / 38 per second, fliers ignore it (reuses GLUE PUDDLE) | 15 / 13.5 / 12 / 10.5 | 30 |
-| E | BLOCK TURRET | Build a block turret at a spot (up to 5 m): 300 HP, shoots enemies for 20 / 30 / 40 / 50 per second for 20 s, x2 vs buildings. 2 at most (3 at rank 4) | 18 / 16.5 / 15 / 13.5 | 35 |
+| E | BLOCK TURRET (signature) | Build a block turret at a spot (up to 5 m): 300 HP, shoots enemies for 20 / 30 / 40 / 50 per second for 20 s, x2 vs buildings. 2 at most (3 at rank 4) | 18 / 16.5 / 15 / 13.5 | 35 |
 | R | RALLY | Your toys within 8 m get +30 / 45 / 60 / 75% speed and damage for 5 s | 16 / 14.5 / 13 / 11.5 | 25 |
 | F | BIG BLOCK BUDDY | A BRICK GOLEM (UNITS boss) on your team walks down the nearest lane for 40 / 50 / 60 s; 700 / 950 / 1200 HP | 100 / 90 / 80 | 70 |
 
@@ -273,7 +285,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
-| Q | BUBBLE TRAP | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.5 / 1.8 / 2.1 s | 16 / 14.5 / 13 / 11.5 | 35 |
+| Q | BUBBLE TRAP (signature) | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.5 / 1.8 / 2.1 s | 16 / 14.5 / 13 / 11.5 | 35 |
 | E | BUBBLE BOOST | The teammate nearest your crosshair (within 8 m; else you): +30 / 35 / 40 / 45% speed for 3 s, toys don't block them | 14 / 12.5 / 11 / 9.5 | 25 |
 | R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 20 / 35 / 50 / 65 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
 | F | GIANT BUBBLE | Every enemy within 4 m of the aimed spot floats in one big bubble for 2.5 / 3 / 3.5 s and drifts with the wind | 110 / 100 / 90 | 80 |
@@ -290,8 +302,8 @@ toys back up), **pet buffs**, and the ultimate is the big pet moment.
 | Passive | BISCUIT | The family dog follows you from the start (stats below). BISCUIT gets 30% of your item HP and attack damage | - | - |
 | Q | FETCH! | **Tap with an enemy near the crosshair** (12 m, 20° cone): BISCUIT charges it, 40 / 65 / 90 / 115 and a 0.6 s knockdown, then keeps attacking it for 5 s. **Tap at the ground:** BISCUIT runs there and guards the spot for 8 s (attacks anything within 5 m; scouts: enemies near it show on your team's minimap). **Double-tap:** HEEL (BISCUIT and your summons run back to you at +50% speed; free, no cooldown) | 10 / 9 / 8 / 7 | 20 |
 | E | GOOD BOY! | A treat for BISCUIT and every summon within 8 m: heal 60 / 90 / 120 / 150 and +20 / 25 / 30 / 35% attack speed for 4 s. While BISCUIT is knocked out, E becomes the WHISTLE: his respawn timer drops by 8 s | 14 / 13 / 12 / 11 | 25 |
-| R | GOOD AS NEW | Raise up to 2 / 3 / 4 / 5 broken toys (either team's) that broke within 8 m in the last 8 s: they get up taped and stitched on your side for 15 s, at 50% of their old HP and damage. No wreckage near: 2 ALLEY CATS answer the whistle instead (80 HP, 10 damage / 0.8 s, 15 s) | 20 / 18 / 16 / 14 | 40 |
-| F | THE WHOLE STREET'S DOGS | For 12 / 15 / 18 s BISCUIT grows huge (BIG BISCUIT: x2 HP, +60% bite, his bites knock kids down 0.5 s, x2 size and mass: he shoves kids and toys around) and 2 / 3 / 4 neighbourhood dogs run in to join him (180 HP, 18 damage / 0.8 s). They all pile on the enemy kid nearest the crosshair when cast | 110 / 95 / 80 | 80 |
+| R | GOOD AS NEW (signature) | Raise up to 2 / 3 / 4 / 5 broken toys (either team's) that broke within 8 m in the last 8 s: they get up taped and stitched on your side for 15 s, at 50% of their old HP and damage. No wreckage near: 2 ALLEY CATS answer the whistle instead (80 HP, 10 damage / 0.8 s, 15 s) | 20 / 18 / 16 / 14 | 40 |
+| F | THE WHOLE STREET'S DOGS | For 12 / 15 / 18 s BISCUIT grows huge (BIG BISCUIT: x2 HP, +60% bite, his bites knock kids down 0.5 s, x2 size and mass: he shoves kids and toys around) and 2 / 3 / 4 neighbourhood dogs run in to join him (220 HP, 22 damage / 0.8 s; they push out the oldest raised toys if the 6-unit cap is full). They all pile on the enemy kid nearest the crosshair when cast | 110 / 95 / 80 | 80 |
 
 **BISCUIT's stats** (scale with Wes's level, not a rank):
 
@@ -309,8 +321,10 @@ toys back up), **pet buffs**, and the ultimate is the big pet moment.
   flag. They reuse `_toys_tick` movement, `_pick_target`, `_attack` and the toy-vs-toy MULT ("bonk", armour "soft").
   Towers and enemy toys treat them as toys (towers still prefer the lane wave first). They don't count toward the
   supply cap.
-- **At most 10 units per Wes:** BISCUIT + 5 raised toys or cats + 4 ult dogs. A new summon past the cap replaces the
-  oldest one.
+- **At most 6 units per Wes** (owner): BISCUIT + 5 summons. GOOD AS NEW at rank 4 fills the cap by itself; in the
+  ultimate BIG BISCUIT + 2 / 3 / 4 dogs leave 3 / 2 / 1 slots for raised toys. A new summon past the cap replaces
+  the oldest raised toy (dogs before toys, BISCUIT never). The ult dogs are a bit stronger (220 HP, 22 damage) so the
+  ultimate stays the big moment with fewer bodies.
 - **AI, in priority order:** (1) a FETCH! target or guard spot while it lasts; (2) the enemy that last hit Wes in the
   last 3 s; (3) whatever Wes hit last within 2 s; (4) the nearest enemy toy or camp monster within 6 m of Wes;
   (5) follow Wes, 2-4 m behind. Leash: further than 18 m from Wes, they drop everything and run back. Summons follow
@@ -318,8 +332,8 @@ toys back up), **pet buffs**, and the ultimate is the big pet moment.
 - **Controls:** all on Wes's normal keys, no new bindings. Q tap = sic 'em or guard, Q double-tap = heel; holding Q
   shows the target highlight or ground ring like any ability. The HUD has a BISCUIT card beside Wes's portrait
   (section 12).
-- **Network:** they ride the 10 Hz toy stream (11 B each), so worst case one Wes in his ultimate adds 10 x 11 B
-  = 110 B a tick (~1.1 KB/s per recipient). In practice 1-4 units (~0.2-0.4 KB/s). BIG BISCUIT's size goes in the
+- **Network:** they ride the 10 Hz toy stream (11 B each), so worst case one Wes adds 6 x 11 B
+  = 66 B a tick (~0.66 KB/s per recipient; two WESes at 6v6: ~1.3 KB/s). In practice 1-4 units (~0.1-0.45 KB/s). BIG BISCUIT's size goes in the
   status byte. The pet card needs BISCUIT's HP % and respawn clock in Wes's own FAST record (+2 B).
 - **Bots playing Wes:** jungle by default. FETCH! the target they fight, or a camp monster when clearing. HEEL when
   BISCUIT is under 25% HP or 15 m away in a losing fight. GOOD BOY! when BISCUIT is under 60% or in a fight, WHISTLE as
@@ -339,8 +353,22 @@ toys back up), **pet buffs**, and the ultimate is the big pet moment.
 Tap = cast at once. Hold = show the indicator, release = cast. Sprint-jumping into a cast is fine; casting is blocked
 while carrying the lunch or a wall piece.
 
-**Suggested skill orders** (bots only; people choose): KEV R Q E, BRI Q E R, SADIE Q E R, PIP Q R E, FINN Q E R,
-BEA E Q R, BO Q R E, WES Q R E (the ultimate whenever it can rank).
+**Bot learn orders** (bots only; people choose). Levels 1-2 go to the two other basics; from 3, each point goes to
+the first ability in the max order that its rank cap allows; the ultimate whenever it can rank.
+
+| Hero | Levels 1, 2 | Max order from 3 (signature first) |
+|---|---|---|
+| BOX KEV | R, E | Q, R, E |
+| BAND-AID BRI | E, R | Q, E, R |
+| SLINGSHOT SADIE | E, R | Q, E, R |
+| PJ PIP | R, E | Q, R, E |
+| FIZZY FINN | E, R | Q, E, R |
+| BUILDER BEA | Q, R | E, Q, R |
+| BUBBLES BO | E, R | Q, R, E |
+| WOOF WES | Q, E | R, Q, E |
+
+WES can't raise toys before level 3; BISCUIT still follows and fights from level 1, and FETCH! (his level-1 pick)
+lets him command the dog from the start.
 
 **Grabbing enemy kids stays, for everyone** (owner: yes, for now). LMB still grabs a kid and RMB throws them (they
 wriggle free under today's grab rules). Throwing a kid under your tower is everyone's free "hook": physics chaos is
@@ -587,7 +615,7 @@ Changes:
   hits are decided by the server and come back as damage numbers.
 - FORT TIME panels and BLOCK TURRETs are real props in the normal entity snapshot (short-lived, capped).
 - Camp monsters and the truck go in the 10 Hz toy stream with a neutral team value.
-- WOOF WES's pets and summons are toys too (up to 10 per WES, ~1.1 KB/s per recipient at worst, see section 6).
+- WOOF WES's pets and summons are toys too (up to 6 per WES, ~0.66 KB/s per recipient at worst, see section 6).
 - SNEAK: the server keeps sending the kid; clients hide enemy sneakers beyond 4 m. Friends game, so cheating isn't a
   concern; it saves touching net.gd.
 - Budget: `lunch_net --team-size=6` should stay under ~22 KB/s per player (18.7 today).
@@ -599,7 +627,7 @@ Changes:
 | Lab | Proves |
 |---|---|
 | `lunch_pick` (rewritten) | A locker PICK button press from a human path picks the hero; a hero a teammate took refuses, one the enemy took doesn't; auto-pick at 0:45 |
-| `lunch_kits` | Each hero casts every ability on a dummy kid and toys: damage, cooldowns, energy, ranks (4 / 4 / 4 / 3), ultimate at 6 / 11 / 15 match the tables; WES's pets: FETCH!, guard, heel, the 10-unit cap, BISCUIT's respawn |
+| `lunch_kits` | Each hero casts every ability on a dummy kid and toys: damage, cooldowns, energy, ranks (4 / 4 / 4 / 3), ultimate at 6 / 11 / 15 match the tables; WES's pets: FETCH!, guard, heel, the 6-unit cap, BISCUIT's respawn |
 | `lunch_items` | Buy parts, buy a finished item (fee only), sell for half, each active works and its cooldown runs, slots cap at 6 |
 | `lunch_sends` | Chest button sends join the next wave on that lane, income rises, unlock times and the 24-toy cap hold |
 | `lunch_towers` | Aggro rules (toys first, switches on a kid-hit), backdoor 75%, fortify before 3:00, inner and walls locked until the order is met |
@@ -634,7 +662,9 @@ keeping the map, waves, buildings, heist and net. DESIGN.md section 11 is rewrit
 ## 17. Decisions made (and why)
 
 - **Level cap 15** = 3 basics x 4 ranks + ultimate x 3 ranks (6 / 11 / 15): every hero can max every skill, the
-  leaders get there at 16-18 minutes. No auto-spending; the HUD reminds you.
+  leaders get there at 16-18 minutes. No auto-spending; the HUD reminds you. Each hero's signature basic unlocks
+  at level 3 (owner), so levels 1-2 go to the other two basics. Phase A's 4 heroes therefore need their E and R
+  (not just Q + belly flop) before the lock is switched on.
 - **Small last-hit bonus (+25%), no denies:** rewards skill without starving casual friends.
 - **A jungle, kept small** (2 camps a side + the truck): gives the 3rd kid in 3v3 a job and the middle a fight.
 - **Sends at the lane's TOY CHEST:** the lane choice is where you walk, and going home to send or shop is the
@@ -653,9 +683,5 @@ keeping the map, waves, buildings, heist and net. DESIGN.md section 11 is rewrit
 
 ## 18. Open questions for the owner
 
-1. WES's GOOD AS NEW raises **either** team's broken toys: fun, or should it be enemy wreckage only?
-2. 10 pet units at once for one WES in his ultimate: too much chaos at 6v6 (two WESes = 20), or keep?
-3. Heroes start with a level-1 point in any basic: fine, or should level 1 always give the hero's signature
-   ability (so new players aren't stuck with an empty bar)?
-4. Hero names (BOX KEV, BAND-AID BRI, SLINGSHOT SADIE, PJ PIP, FIZZY FINN, BUILDER BEA, BUBBLES BO, WOOF WES): keep,
-   or would the friends like to name them?
+None open. Answered on 2026-11-29: WES raises either team's broken toys; his pets are capped at 6; signatures unlock
+at level 3; the hero names stay for now (the friends may rename them later).
