@@ -5,10 +5,13 @@ extends "res://scripts/modes/mode.gd"
 ## LEAVE EARLY: a team's driver can sit in the cab and hold gas to hit the road before loading time is up
 ##   (the crew is pulled into the back). The other team then only has LAST_CALL seconds left to load.
 ## DRIVE: each team's driver races the truck across town to the new houses while the crew rides in the
-##   back holding the furniture down. Paid for what's still in the truck at the finish, plus a bonus for
-##   arriving first.
+##   back holding the furniture down. Paid for what's in the truck when it ARRIVES (counted and locked at
+##   arrival), plus a bonus for arriving first; a truck that never arrives counts half (UNARRIVED).
+## Review 3.1 (2026-11-29): half pay for a parked truck, strength scaled by team size (STRENGTH_TEAM), only
+## your own team can sit in your cab, an arrived truck can't be emptied, Grandma wakes at most GRANDMA_WAKES
+## times and doesn't slap while the truck moves, lighter piano / fridge / Grandma, LOAD_TIME 150 -> 120.
 
-const LOAD_TIME := 150.0
+const LOAD_TIME := 120.0
 const DRIVE_TIME := 100.0
 const FLOOR_Y := 0.5
 const FLOOR2_Y := 3.6
@@ -20,6 +23,9 @@ const FINISH_X := 168.0
 const FIRST_BONUS := 2000
 const LEAVE_HOLD := 1.5        # seconds of gas from the driver's seat to leave early
 const LAST_CALL := 30.0        # loading time the other team has left once one truck leaves
+const UNARRIVED := 0.5         # a truck that never reached the new houses pays this share of its cargo
+const STRENGTH_TEAM := 3.0     # grip strength x clamp(STRENGTH_TEAM / team size, 1, 2): small crews can lift the piano
+const GRANDMA_WAKES := 3       # per Grandma per match
 
 ## Kenney Furniture Kit models drawn over each item's physics shapes.
 const LOOKS := {
@@ -48,11 +54,12 @@ var _left_behind := {}       # peer -> seconds far from their truck during the d
 var left := [false, false]   # team's truck has hit the road (early, or when loading time ran out)
 var _leave_hold := [0.0, 0.0]
 var _seated := [0, 0]        # peer of the own-team driver sitting in each cab during loading
+var arrived_value := [0, 0]  # cargo counted the moment each truck arrived (then locked)
 
 
 func _init() -> void:
 	title = "MOVING DAY"
-	blurb = "Red vs Blue movers. Load your truck, then race it across town.\nWhatever's still in the back at the finish gets you paid."
+	blurb = "Red vs Blue movers: load your truck, steal theirs, race to the new houses."
 	time_left = LOAD_TIME + DRIVE_TIME + 5.0
 	kill_y = -8.0
 	cam_dist = 8.0
@@ -76,7 +83,7 @@ func home_dir(team: int, from: Vector3) -> Vector3:
 
 func spawn_point(pid: int, idx: int) -> Vector3:
 	var t := team_of(pid)
-	return Vector3(-2.0 + (idx % 4) * 1.2, 1.3, _s(t) * (HOUSE_FRONT - 1.5))
+	return Vector3(-2.0 + (idx % 4) * 1.2, 1.3, _s(t) * (HOUSE_FRONT - 1.5 - (idx / 4 % 2) * 1.2))
 
 
 # ------------------------------------------------------------------ the street, the houses, the road
@@ -161,7 +168,7 @@ func _build_road() -> void:
 		Build.box(self, Vector3(FINISH_X - 25.0, 0.35, 0.4), Vector3((25.0 + FINISH_X) * 0.5 + 2.5, 0.17, side * (w * 0.5 + 0.2)), Color(0.8, 0.8, 0.78))
 	# the new houses
 	Build.box(self, Vector3(16, 0.02, w), Vector3(FINISH_X + 4, 0.03, 0), Color(0.95, 0.95, 0.95, 0.5), Vector3.ZERO, false)
-	Build.banner(self, "NEW HOUSES\nPARK HERE", Vector3(FINISH_X + 12.6, 0, 0), Color(0.85, 0.6, 0.1), -90.0, 90, 2.4)
+	Build.banner(self, "NEW HOUSES", Vector3(FINISH_X + 12.6, 0, 0), Color(0.85, 0.6, 0.1), -90.0, 90, 2.4)
 	for t in 2:
 		Build.model(self, "suburban/building-type-" + ["d", "n"][t], Vector3(FINISH_X + 4, 0, _s(t) * (LANE + 12.0)), Vector3(13, 0, 0), 0.0 if t == 1 else 180.0)
 	Build.surround(self, Vector3((25.0 + FINISH_X) * 0.5 + 6.0, 0, 0), Vector2((FINISH_X - 25.0) * 0.5 + 4.0, w * 0.5 + 6.0), 21, "nse", 7.0)
@@ -200,12 +207,12 @@ func _furnish(t: int) -> void:
 		_add(t, "Box", {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8}, Vector3(-2.0 + i * 0.6, fy + 0.26, f + s * 1.5))
 	_add(t, "Bookshelf", {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, Vector3(-2.5, fy + 0.91, cz - s * 0.4))
 	# kitchen (back half)
-	_add(t, "Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 80.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.6, fy + 0.91, b - s * 0.8))
+	_add(t, "Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 60.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.6, fy + 0.91, b - s * 0.8))
 	_add(t, "Microwave", {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, Vector3(4.4, fy + 0.16, b - s * 0.6))
 	_add(t, "Piano", {"parts": [
 		{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
 		{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
-	], "mass": 150.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(0.5, fy + 0.61, b - s * 0.6))
+	], "mass": 100.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(0.5, fy + 0.61, b - s * 0.6))
 	_add(t, "Wedding Cake (don't ask)", {"parts": [
 		{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
 		{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
@@ -236,7 +243,7 @@ func _furnish(t: int) -> void:
 		{"size": Vector3(1.0, 0.5, 1.0), "color": chair},
 		{"size": Vector3(1.0, 1.0, 0.25), "offset": Vector3(0, 0.6, 0.45), "color": chair.darkened(0.1)},
 		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 1.02, 0.08), "color": Color(1.0, 0.82, 0.7), "nocol": true},
-	], "mass": 75.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5, "value": 1500, "name": "Grandma",
+	], "mass": 60.0, "fragility": 0.0, "friction": 0.5, "label_h": 1.5, "value": 1500, "name": "Grandma",
 		"status": ["Grandma\nzzz", "GRANDMA\n!!! AWAKE !!!"],
 		"model": "furniture/loungeChair", "model_yaw": 180.0 if s < 0 else 0.0,
 		"extra": [{"name": "characters/character-female-f", "pos": Vector3.ZERO, "h": 1.45, "yaw": 180.0 if s < 0 else 0.0, "anim": "sit"}]})
@@ -295,6 +302,7 @@ func server_tick(dt: float) -> void:
 	if _scan_t <= 0.0:
 		_scan_t = 0.3
 		_scan()
+		_scale_strength()
 	_lab_movers(dt)
 	phase_t -= dt
 	if phase != "done" and (left[0] or left[1]):
@@ -307,6 +315,16 @@ func server_tick(dt: float) -> void:
 		"drive":
 			if phase_t <= 0.0 or (_team_done(0) and _team_done(1)):
 				_finish()
+
+
+## Small crews grip harder (review 3.1 S2): x clamp(STRENGTH_TEAM / team size, 1, 2), through player.mods.
+func _scale_strength() -> void:
+	for p in players():
+		if p.team < 0:
+			continue
+		var k := clampf(STRENGTH_TEAM / maxf(1.0, team_players(p.team).size()), 1.0, 2.0)
+		if absf(float(p.mods.get("strength", 1.0)) - k) > 0.001:
+			p.mods["strength"] = k
 
 
 func _team_done(t: int) -> bool:
@@ -335,16 +353,18 @@ func _leave_tick(dt: float) -> void:
 		if left[t] or tr == null or not is_instance_valid(tr):
 			continue
 		var d = tr.driver
+		# Only the truck's own team may sit in its cab (review 3.1 S3: a squatter blocked leaving early).
+		if d != null and is_instance_valid(d) and d.team != t:
+			tr.remove(d, true)
+			d = null
 		var mine: bool = d != null and is_instance_valid(d) and d.team == t
 		var who: int = d.peer_id if mine else 0
 		if who != _seated[t]:
 			_seated[t] = who
 			_leave_hold[t] = 0.0
-			if mine:
-				game.announce("%s: %s is in the driver's seat. Hold gas to leave early!" % [TEAM_NAMES[t], d.pname])
 		if mine and _gas(d):
 			if _leave_hold[t] == 0.0:
-				game.announce("%s MOVERS ARE LEAVING... (keep holding gas)" % TEAM_NAMES[t])
+				game.announce("%s LEAVING..." % TEAM_NAMES[t], true)
 			_leave_hold[t] += dt
 			if _leave_hold[t] >= LEAVE_HOLD:
 				_depart(t, true)
@@ -398,7 +418,7 @@ func _start_drive() -> void:
 			_depart(t, false)
 			late = true
 	if late:
-		game.announce("EVERYBODY IN THE TRUCK! DRIVE! (crew: hold the furniture down)", true)
+		game.announce("DRIVE!", true)
 
 
 func _drive_tick(dt: float) -> void:
@@ -413,6 +433,7 @@ func _drive_tick(dt: float) -> void:
 			game.announce("%s MOVERS ARRIVED%s" % [TEAM_NAMES[t], " FIRST! (+$%d)" % FIRST_BONUS if first else ""], true)
 			game.fx("poof", tr.global_position + Vector3.UP * 2, 1.5)
 			tr.locked = true
+			_lock_cargo(t)
 	# truck-on-truck ramming
 	_ram_cd -= dt
 	if left[0] and left[1] and trucks[0] != null and trucks[1] != null and _ram_cd <= 0.0:
@@ -434,7 +455,21 @@ func _drive_tick(dt: float) -> void:
 		if _left_behind[p.peer_id] > 2.5:
 			_left_behind[p.peer_id] = 0.0
 			respawn(p, _bed_spot(t, randi() % 6))
-			game.announce("%s got thrown back in the truck" % p.pname)
+
+
+## A truck that arrives is counted right then and its cargo is locked (review 3.1 S4: the late team could
+## empty it): frozen in place, nobody can grab it.
+func _lock_cargo(t: int) -> void:
+	_scan()
+	arrived_value[t] = cargo_value[t]
+	for id in props:
+		var p = game.entities.get(id)
+		if p != null and is_instance_valid(p) and _in_bed(t, p.global_position):
+			for q in players():
+				if q.grab_target == p:
+					q._release()
+			p.set_meta("nograb", true)
+			p.freeze = true
 
 
 func _finish() -> void:
@@ -442,7 +477,8 @@ func _finish() -> void:
 	_lab_movers(0.0)
 	_scan()
 	for t in 2:
-		delivered[t] = cargo_value[t]
+		# arrived: what was in it at arrival; never arrived: half of what's in it now (review 3.1 S1)
+		delivered[t] = arrived_value[t] if arrived[t] >= 0.0 else int(cargo_value[t] * UNARRIVED)
 		if arrived[t] >= 0.0 and (arrived[1 - t] < 0.0 or arrived[t] < arrived[1 - t]):
 			delivered[t] += FIRST_BONUS
 	# who got the other team's stuff into their own truck
@@ -456,6 +492,8 @@ func _finish() -> void:
 				if who != 0 and teams.get(who, -1) == t:
 					stolen_by[who] = stolen_by.get(who, 0) + int(p.value * p.health)
 	time_left = 0.0
+	if Net.lab == "movers_rules":
+		_lab_rules_done()
 
 
 func is_over() -> bool:
@@ -515,7 +553,12 @@ func _grandma_tick(dt: float) -> void:
 		if gm.awake > 0.0:
 			gm.awake -= dt
 			gm.slap -= dt
-			if gm.slap <= 0.0:
+			# no slapping while she rides in a moving truck (review 3.1 S5: she knocked the crew off the back)
+			var riding := false
+			for tr in trucks:
+				if tr != null and is_instance_valid(tr) and _in_truck(tr, g.global_position) and tr.linear_velocity.length() > 1.5:
+					riding = true
+			if gm.slap <= 0.0 and not riding:
 				gm.slap = 0.7
 				g.apply_central_impulse(Vector3.UP * 2.5 * g.mass)
 				for p in players():
@@ -527,41 +570,29 @@ func _grandma_tick(dt: float) -> void:
 			if gm.awake <= 0.0:
 				g.state = 0
 				gm.annoy = 0.0
-				game.announce("%s Grandma fell back asleep." % TEAM_NAMES[gm.team])
+				pass
 		else:
 			gm.annoy = maxf(0.0, gm.annoy - 7.0 * dt)
-			if gm.annoy >= 100.0:
+			if gm.annoy >= 100.0 and int(gm.wakeups) < GRANDMA_WAKES:
 				gm.awake = 5.0
 				gm.slap = 0.0
 				gm.wakeups += 1
 				g.state = 1
 				g.value = maxi(300, g.value - 300)   # she's worth less every time you wake her
-				game.announce("%s GRANDMA IS AWAKE AND FURIOUS" % TEAM_NAMES[gm.team], true)
+				game.announce("GRANDMA IS AWAKE", true)
 
 
 # ------------------------------------------------------------------ HUD and results
 
+## Owner HUD rule: the phase clock and a chip with what each truck is worth now (ARRIVED when it's in).
 func hud() -> Dictionary:
-	var lines: Array = []
-	if phase == "load":
-		if left[0] != left[1]:
-			lines.append("%s: LAST CALL, %d s TO LOAD" % [TEAM_NAMES[1 if left[0] else 0], int(ceil(phase_t))])
-		else:
-			lines.append("LOAD YOUR TRUCK: %d s" % int(ceil(phase_t)))
-	elif phase == "drive":
-		lines.append("DRIVE TO THE NEW HOUSES: %d s" % int(ceil(phase_t)))
+	var parts: Array = ["LOAD" if phase == "load" else ("DRIVE" if phase == "drive" else "")]
 	for t in 2:
 		if team_ids(t).is_empty():
 			continue
-		var tag := ""
-		if arrived[t] >= 0.0:
-			tag = "  ARRIVED"
-		elif trucks[t] != null and is_instance_valid(trucks[t]) and left[t]:
-			tag = "  %d m to go" % int(maxf(0.0, FINISH_X - trucks[t].global_position.x))
-		elif _leave_hold[t] > 0.0:
-			tag = "  LEAVING..."
-		lines.append("%s truck: $%d%s" % [TEAM_NAMES[t], cargo_value[t], tag])
-	return {"title": title, "timer": phase_t, "lines": lines}
+		var v: int = arrived_value[t] if arrived[t] >= 0.0 else cargo_value[t]
+		parts.append("%s $%d%s" % [TEAM_NAMES[t], v, " ARRIVED" if arrived[t] >= 0.0 else ""])
+	return {"title": title, "timer": phase_t, "lines": [], "chips": "  ·  ".join(PackedStringArray(parts))}
 
 
 func results_text() -> String:
@@ -573,7 +604,8 @@ func results_text() -> String:
 		if not team_ids(t).is_empty():
 			playing.append(t)
 			lines.append("%s MOVERS delivered $%d%s" % [TEAM_NAMES[t], delivered[t],
-				"  (first to arrive +$%d)" % FIRST_BONUS if arrived[t] >= 0.0 and (arrived[1 - t] < 0.0 or arrived[t] < arrived[1 - t]) else ""])
+				"  (first to arrive +$%d)" % FIRST_BONUS if arrived[t] >= 0.0 and (arrived[1 - t] < 0.0 or arrived[t] < arrived[1 - t]) else
+				("  (never arrived: half pay)" if arrived[t] < 0.0 else "")])
 	if playing.size() == 2 and delivered[0] != delivered[1]:
 		var w := 0 if delivered[0] > delivered[1] else 1
 		lines.append("")
@@ -601,6 +633,9 @@ func results_text() -> String:
 # ------------------------------------------------------------------ headless lab
 ## --lab=movers: skip loading, fill the red truck with boxes, autopilot it to the finish and count what's left.
 ## --lab=movers_ride: same, with the host standing in the back of the truck.
+## --lab=movers_rules: review 3.1 in one run: a RED squatter in BLUE's cab is thrown out, small crews grip
+##   harder (mods strength), Grandma wakes at most GRANDMA_WAKES times, RED's truck arrives (counted and its
+##   cargo locked: frozen, nograb), BLUE's never does (half pay).
 ## --lab=movers_leave: Red's driver holds gas during loading: Red leaves early, the host (Red) is pulled into
 ##   the back, Blue (a dummy) drops to LAST_CALL seconds of loading, and Red's truck gets going.
 
@@ -614,6 +649,9 @@ func _lab_movers(_dt: float) -> void:
 		return
 	var me = game.players_by_peer.get(1)
 	if me == null or trucks[0] == null:
+		return
+	if Net.lab == "movers_rules":
+		_lab_rules(me)
 		return
 	if not _lab_started and _clock > 0.5:
 		_lab_started = true
@@ -685,6 +723,81 @@ func _lab_movers(_dt: float) -> void:
 		if arrived[0] >= 0.0 or _clock > 70.0:
 			lab_m["arrived"] = arrived[0] >= 0.0
 			lab_report()
+
+
+func _lab_rules(me) -> void:
+	if phase == "done":
+		return
+	if not _lab_started and _clock > 0.5:
+		_lab_started = true
+		teams[1] = 0
+		me.team = 0
+		teams[901] = 1
+		game.spawn("player", spawn_point(901, 0), {"peer": 901, "name": "Blue", "color": Color.GRAY, "team": 1, "hat": TEAM_COLORS[1]})
+		# a RED player climbs into BLUE's cab during loading
+		trucks[1].enter(me)
+		for k in 6:
+			var b = game.spawn("prop", _bed_spot(0, k), {"size": Vector3(0.5, 0.5, 0.5), "mass": 8.0, "fragility": 0.0, "value": 100, "name": ""})
+			props.append(b.eid)
+			origin[b.eid] = 0
+			_lab_boxes.append(b)
+		for k in 2:
+			var b = game.spawn("prop", _bed_spot(1, k), {"size": Vector3(0.5, 0.5, 0.5), "mass": 8.0, "fragility": 0.0, "value": 100, "name": ""})
+			props.append(b.eid)
+			origin[b.eid] = 1
+		return
+	if not _lab_started:
+		return
+	if not lab_m.has("squatter_out") and _clock > 0.7:
+		lab_m["squatter_out"] = trucks[1].driver != me
+		lab_m["strength_red"] = float(me.mods.get("strength", 1.0))
+		# Grandma: annoy her awake five times; she only wakes GRANDMA_WAKES times
+		for id in grandmas:
+			if grandmas[id].team == 0:
+				for k in 5:
+					grandmas[id].awake = 0.0
+					grandmas[id].annoy = 150.0
+					_grandma_tick(0.0)
+				lab_m["grandma_wakes"] = int(grandmas[id].wakeups)
+				grandmas[id].awake = 0.0
+		# RED hits the road and teleports to the new houses: counted at arrival, cargo locked
+		_depart(0, true)
+		var xf: Transform3D = trucks[0].global_transform
+		var delta := Vector3(FINISH_X - 2.0, 1.2, -LANE) - xf.origin
+		for bx in _lab_boxes:
+			if is_instance_valid(bx):
+				bx.global_position += delta
+				bx.linear_velocity = Vector3.ZERO
+		xf.origin += delta
+		trucks[0].global_transform = xf
+		trucks[0].linear_velocity = Vector3.ZERO
+		lab_m["_t_arr"] = _clock
+		return
+	if lab_m.has("_t_arr") and not lab_m.has("arrived_value") and arrived[0] >= 0.0:
+		lab_m["arrived_value"] = arrived_value[0]
+		var locked := 0
+		for bx in _lab_boxes:
+			if is_instance_valid(bx) and bx.freeze and bool(bx.get_meta("nograb", false)):
+				locked += 1
+		lab_m["locked"] = locked
+		phase_t = 0.01   # loading over; then the drive: BLUE never leaves the street
+	if phase == "drive" and not lab_m.has("_drive"):
+		lab_m["_drive"] = true
+		phase_t = 0.5
+	if _clock > 12.0 and phase != "done":
+		lab_m["ok"] = false
+		lab_m["phase"] = phase
+		lab_report()
+
+
+## Called from _finish(): the movers_rules verdict.
+func _lab_rules_done() -> void:
+	lab_m["delivered"] = delivered.duplicate()
+	lab_m["blue_cargo"] = cargo_value[1]
+	lab_m["ok"] = bool(lab_m.get("squatter_out", false)) and absf(float(lab_m.get("strength_red", 0.0)) - 2.0) < 0.01 \
+		and int(lab_m.get("grandma_wakes", 0)) == GRANDMA_WAKES and int(lab_m.get("locked", 0)) >= 4 \
+		and delivered[0] == int(lab_m.get("arrived_value", -1)) + FIRST_BONUS and int(lab_m.get("arrived_value", 0)) >= 400 and delivered[1] == int(cargo_value[1] * UNARRIVED)
+	lab_report()
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

@@ -39,14 +39,15 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 
 ## The lineup
 
-### 1. Moving Day (carry, co-op), built
-- **Goal:** everything into the truck, paid for what survives.
-- **Leave early:** a team's driver sits in the cab during loading and holds gas for 1.5 s: that truck hits the
-  road (crew pulled into the back) and the other team gets at most 30 s more to load. Greed vs the $2000
-  first-to-arrive bonus. Lab: `movers_leave`.
-- **Needs two:** the piano, fridge and couch are too heavy for one person, and the cake has to be kept level.
-- **Messing with friends:** sleeping Grandma wakes up if you jostle her and slaps everyone. Throwing the TV.
-- **Awards:** Employee of the Month, FIRED.
+### 1. Moving Day (carry, teams), built
+- **Goal:** RED vs BLUE movers (team vs team, not co-op: the review's N1). Load your own truck from your two-story house, steal from theirs (their house or straight out of their truck), then race to the new houses. **Paid for what's in your truck when it arrives** (counted at the moment it arrives, and then its cargo is locked: frozen, nobody can grab it out, review 3.1 S4), +$2000 for arriving first. **A truck that never arrives pays half** of what's in it at the end (S1: parking used to pay in full).
+- **Phases:** LOAD 120 s (150 before, N2), then DRIVE 100 s. HUD: the phase clock and one chip (`LOAD · RED $3400 · BLUE $2100`, ARRIVED when a truck is in).
+- **Leave early:** a team's driver sits in the cab during loading and holds gas for 1.5 s: that truck hits the road (crew pulled into the back) and the other team gets at most 30 s more to load. **Only your own team can sit in your cab** (an enemy who climbs in is thrown out at once, S3). Lab: `movers_leave`.
+- **Needs two:** the piano (100 kg), fridge (60 kg) and couch are too heavy for one person, and the cake has to be kept level. Small crews grip harder: strength x clamp(3 / team size, 1, 2) (S2, through player `mods.strength`), so a team of one or two can still move the piano.
+- **Messing with friends:** sleeping Grandma (60 kg) wakes up if you jostle her and slaps everyone near her, **at most 3 times a match**, and not while she rides in a moving truck (S5). She's worth $300 less every time. Throwing the TV.
+- **Players:** 2-16 (8 a side: two rows of spawns on each lawn, 8 bed spots).
+- **Awards:** Employee of the Month, Grand Theft Furniture, Road Rage, FIRED.
+- **Labs:** `movers`, `movers_ride` (autopilot drive with boxes / a rider), `movers_leave`, `movers_rules` (a RED player in BLUE's cab is thrown out, a crew of one grips x2, Grandma wakes 3 times out of 5 tries, RED's truck arrives: counted and its 6 boxes locked; BLUE's never leaves: half pay).
 
 ### 2. Elevator of Doom (balance, free-for-all)
 - **Goal (2026-11-29, owner: "everyone is fighting to be the last remaining on the elevator"):** ride the open platform down 10 floors (about 78 s). **The last rider on board wins**: the round ends the moment one is left. Still 2+ on at G: **SUDDEN DEATH** (railings gone, the lean doubled, a tile cracks every 0.7 s on the 4x4 floor, faster on bigger ones, down to one tile) until one is left; after 20 s the rider nearest the middle wins. Everyone falling in the same moment: the last to fall, then the one nearest the middle. A solo rider wins by reaching G. It was co-op until then.
