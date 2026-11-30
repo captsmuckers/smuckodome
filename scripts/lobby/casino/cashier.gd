@@ -139,7 +139,6 @@ func build() -> void:
 		var r := Build.label(self, "BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)" % [RATE, DAILY_CAP, CASHOUT_RATE, Chips.fmt(CASHOUT_FLOOR), CASHOUT_DAILY_CAP], c + Vector3(0, 2.92, 0.05), 20, Color(1, 0.95, 0.7), false)
 		r.pixel_size = 0.0045
 		r.outline_size = 6
-	key_hint("CASHIER: aim at a button, {grab} to press it", L.at(L.CASHIER + Vector3(0, 3.35, 0.6)), 6.0)
 
 
 ## The buttons: BUY amounts on the far row, CASH OUT on the near row, the LED and a big CONFIRM on the right.

@@ -32,6 +32,7 @@ var shortcuts: Array = []
 var curb_props: Array = []  # trash cans by the curb: [segment, t, side]
 var fall_y := -1.6          # below this (and not just airborne) = in the water
 var offroad := 0.55         # top speed on grass
+var grid_cols := 2          # starting grid columns (4 from 9 karts)
 
 
 func setup(mode) -> void:
@@ -153,10 +154,20 @@ func row_right(row: Array) -> Vector2:
 	return Vector2(-d.y, d.x)
 
 
-## Starting grid slot i (two columns behind the line, facing -Z).
+## Starting grid slot i (behind the line, facing -Z): two staggered columns for up to 8 karts, four for
+## 9-16 (review 3.8 S2: slot 8+ used to start 21 m back). kart_race.gd sets grid_cols (sent to every peer).
 func grid_pos(i: int) -> Vector3:
+	if grid_cols == 4:
+		var k := i % 16
+		var col := k % 4
+		var p4 := Vector2((col - 1.5) * 2.5, 5.0 + (k / 4) * 3.6 + (col % 2) * 1.2)
+		return g3(p4, 0.75)
 	var p := Vector2(-2.6 if i % 2 == 0 else 2.6, 5.0 + (i % 8) * 2.6 + (i / 8) * 21.0)
 	return g3(p, 0.75)
+
+
+func grid_slots() -> int:
+	return 16 if grid_cols == 4 else 8
 
 
 # ------------------------------------------------------------------ shared builders
@@ -216,7 +227,7 @@ func build_start() -> void:
 	for side: float in [-1.0, 1.0]:
 		Build.collider(m, Vector3(0.5, 5, 0.5), Vector3(side * (W * 0.5 + 0.8), y + 2.5, 0))
 	Build.hint(m, title, Vector3(0, y + 6.2, 0), 110, Color(1, 0.85, 0.3), 45.0)
-	for i in 8:
+	for i in grid_slots():
 		var g := grid_pos(i)
 		Build.box(m, Vector3(1.8, 0.02, 0.12), Vector3(g.x, g.y - 0.685, g.z - 1.2), WHITE, Vector3.ZERO, false)
 

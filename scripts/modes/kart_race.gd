@@ -6,12 +6,16 @@ extends "res://scripts/modes/mode.gd"
 ## you hold it, the bigger the boost when you let go (blue, orange, pink sparks). RMB/RB (or E/X) uses your item.
 ## Yard-sale boxes hand out items; the further back you are, the better they get. Grass is slow.
 ## Fewer than 4 humans? The neighbours join in (CPU karts). Fall in the water = back to the last checkpoint.
+## The best-placed human who finishes wins (alone with the CPUs: only 1st place overall). A human crossing the
+## line starts the 30 s for everyone else. The match clock running out ends the race: the furthest-along
+## human takes it (the race's overtime). Up to 16 karts: four columns on the grid from 9.
 
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const LAPS := 3
 const BASE_SPEED := 13.5
 const CPU_FILL := 4          # CPU neighbours fill the grid up to this many karts
+const FINISH_WINDOW := 30.0  # seconds the rest get once a human crosses the line
 const KART_MODELS := ["car/kart-oodi", "car/kart-ooli", "car/kart-oopi"]
 const CPU_NAMES := ["Gary Next Door", "Mrs. Henderson", "Coach Dave", "Little Timmy", "Grandpa Lou", "The Paperboy",
 	"Barb (HOA)", "Pool Guy Steve", "Dentist Ron", "Twins (both)", "Mail Carrier Jo"]
@@ -41,7 +45,10 @@ var by_pid := {}
 var state := "intro"        # intro -> grid -> race -> done
 var race_t := 0.0
 var _grid_t := 0.0
-var _first_fin_t := -1.0
+var _first_fin_t := -1.0     # the first HUMAN across the line (starts FINISH_WINDOW); track labs: anyone
+var _any_fin := false
+var timed_out := false
+var winner_pid := 0          # the human who took the cup (0 = nobody: the CPUs did)
 var _fin_order: Array = []
 var boxes: Array = []       # [prop, home Vector3, respawn timer]
 var traps: Array = []       # sprinklers: [prop, owner pid, life]
@@ -79,7 +86,7 @@ func _pick_track() -> String:
 		if s.begins_with("--track=") and TRACKS.has(s.substr(8)):
 			return s.substr(8)
 	match Net.lab:
-		"kart", "kart_solo", "kart_drift", "kart_items", "kart_court":
+		"kart", "kart_solo", "kart_drift", "kart_items", "kart_court", "kart_grid16", "kart_rules":
 			return "court"
 		"kart_park", "kart_jump":
 			return "park"
@@ -94,24 +101,50 @@ func build_static() -> void:
 		return   # clients build when the server tells them which track (_c_track)
 	var t := _pick_track()
 	last_track = t
-	_set_track(t)
+	_set_track(t, _grid_cols())
 	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
-			rpc_id(pid, "_c_track", t)
+			rpc_id(pid, "_c_track", t, T.grid_cols)
 
 
-func _set_track(t: String) -> void:
+## Four grid columns from 9 karts (review 3.8 S2: slots 8+ started 21 m back): humans + the CPU fill.
+func _grid_cols() -> int:
+	var n := maxi(Net.players.size(), _cpu_fill())
+	return 4 if n > 8 else 2
+
+
+func _cpu_fill() -> int:
+	match Net.lab:
+		"kart":
+			return 8
+		"kart_grid16":
+			return 16
+		"kart_court", "kart_park", "kart_alley":
+			return 6
+		"kart_drift":
+			return 0
+		"kart_items":
+			return 3
+		"kart_jump":
+			return 2
+		"kart_rules":
+			return 4
+	return CPU_FILL
+
+
+func _set_track(t: String, cols := 2) -> void:
 	track_id = t
 	T = TRACKS[t].new()
+	T.grid_cols = cols
 	T.setup(self)
 	T.build()
 	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_track(t: String) -> void:
+func _c_track(t: String, cols := 2) -> void:
 	if T == null and TRACKS.has(t):
-		_set_track(t)
+		_set_track(t, cols)
 
 
 func seg(p: Vector2, a: Vector2, b: Vector2) -> Array:
@@ -261,7 +294,7 @@ func _loop_player(parent: Node3D, stream, vol: float):
 # ------------------------------------------------------------------ server: setup
 
 func spawn_point(_pid: int, idx: int) -> Vector3:
-	return T.grid_pos(idx % 8) + Vector3(0, 1.0, 0)
+	return T.grid_pos(idx % T.grid_slots()) + Vector3(0, 1.0, 0)
 
 
 func server_start() -> void:
@@ -300,13 +333,13 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 
 func on_player_spawned(p) -> void:
 	if p.peer_id != 1 and Net.players.has(p.peer_id):
-		rpc_id(p.peer_id, "_c_track", track_id)   # late joiners
+		rpc_id(p.peer_id, "_c_track", track_id, T.grid_cols)   # late joiners
 	_new_racer(p, false)
 
 
 ## A spectator joined mid-race (scripts/spectator.gd): it needs the track too.
 func on_spectator_joined(pid: int) -> void:
-	rpc_id(pid, "_c_track", track_id)
+	rpc_id(pid, "_c_track", track_id, T.grid_cols)
 
 
 func _add_cpus(total: int) -> void:
@@ -328,19 +361,7 @@ func server_tick(dt: float) -> void:
 	if state == "intro":
 		state = "grid"
 		_grid_t = 3.5
-		var fill := CPU_FILL
-		match Net.lab:
-			"kart":
-				fill = 8
-			"kart_court", "kart_park", "kart_alley":
-				fill = 6
-			"kart_drift":
-				fill = 0
-			"kart_items":
-				fill = 3
-			"kart_jump":
-				fill = 2
-		_add_cpus(fill)
+		_add_cpus(_cpu_fill())
 	_drop_gone()
 	_lab_tick(dt)
 	T.tick(dt)
@@ -368,7 +389,7 @@ func server_tick(dt: float) -> void:
 		_rank()
 		_items_tick(dt)
 		# Once someone finishes, the rest get 30 seconds.
-		if _first_fin_t >= 0.0 and race_t - _first_fin_t > (60.0 if Net.lab.begins_with("kart") and Net.lab != "kart_solo" else 30.0):
+		if _first_fin_t >= 0.0 and race_t - _first_fin_t > (60.0 if Net.lab.begins_with("kart") and Net.lab != "kart_solo" else FINISH_WINDOW):
 			state = "done"
 		var humans_left := false
 		for r in racers:
@@ -376,6 +397,11 @@ func server_tick(dt: float) -> void:
 				humans_left = true   # (the track labs wait for the CPUs too)
 		if not humans_left and _first_fin_t >= 0.0:
 			state = "done"
+		# The match clock ran out mid-race: the race ends here, the furthest-along human wins (results_text).
+		if time_left == 0.0 and state == "race":
+			timed_out = true
+			state = "done"
+			game.announce("TIME", true)
 	_me_t -= dt
 	if _me_t <= 0.0:
 		_me_t = 0.2
@@ -581,9 +607,35 @@ func _lap_done(r: Dictionary) -> void:
 		r.fin_t = race_t
 		r.item = ""
 		_fin_order.append(r)
-		if _first_fin_t < 0.0:
-			_first_fin_t = race_t
-			game.announce("%s WINS!%s" % [r.name, "  Everyone else: 30 s" if racers.size() > 1 else ""], true)
+		_clear_effects(r)
+		var track_lab: bool = Net.lab in ["kart", "kart_court", "kart_park", "kart_alley", "kart_grid16"]
+		if r.cpu:
+			# A CPU first across the line doesn't start the clock or "win" (review 3.8 S3)
+			if not _any_fin:
+				game.announce("%s CROSSES FIRST" % r.name, true)
+			if track_lab and _first_fin_t < 0.0:
+				_first_fin_t = race_t
+		elif _fin_order.filter(func(x): return not x.cpu).size() == 1:   # the first human home
+			if _first_fin_t < 0.0:
+				_first_fin_t = race_t
+			var solo: bool = _humans().size() == 1
+			if r.rank == 0 or not solo:
+				game.announce("%s WINS!" % r.name, true)
+			else:
+				game.announce("%s: %s" % [r.name, _ord(_fin_order.size())], true)
+		_any_fin = true
+
+
+func _humans() -> Array:
+	return racers.filter(func(x): return not x.cpu)
+
+
+## Finished: out of the race's way (review 3.8 S6): no spin, no shield, no slip, no fine.
+func _clear_effects(r: Dictionary) -> void:
+	r.spin_t = 0.0
+	r.slick_t = 0.0
+	r.fined_t = 0.0
+	r.jet_t = 0.0
 
 
 func _rank() -> void:
@@ -1104,8 +1156,7 @@ func _use_item(r: Dictionary) -> void:
 				fined += 1
 				game.fx("poof", o.kart.global_position + Vector3.UP * 1.5, 0.8)
 				snd("kart_hit", o.kart.global_position, 0.8, 0.8)
-			lab_m["hoa_fined"] = lab_m.get("hoa_fined", 0) + fined
-			r.pies_hit += fined
+			lab_m["hoa_fined"] = lab_m.get("hoa_fined", 0) + fined   # (a fine isn't a hit: not Menace, review 3.8 S5)
 		"decoy":
 			var home := _drop_pos(at, -fwd * 3.0, 1.1)
 			var dc = game.spawn("prop", home, {"size": Vector3(0.9, 0.9, 0.9), "nocol": true, "frozen": true, "nograb": true,
@@ -1127,7 +1178,7 @@ func _items_tick(dt: float) -> void:
 		var best = null
 		var bd := 40.0
 		for o in racers:
-			if o.pid == pr[1] or not is_instance_valid(o.kart):
+			if o.pid == pr[1] or o.fin or not is_instance_valid(o.kart):
 				continue
 			var d: Vector3 = o.kart.global_position - pie.global_position
 			var dl := d.length()
@@ -1151,7 +1202,7 @@ func _items_tick(dt: float) -> void:
 		if fmod(_clock + t[2], 0.6) < dt:
 			game.fx("splash", home + Vector3.UP * 0.4, 0.5)
 		for o in racers:
-			if not is_instance_valid(o.kart) or (o.pid == t[1] and t[2] > 24.0):
+			if o.fin or not is_instance_valid(o.kart) or (o.pid == t[1] and t[2] > 24.0):
 				continue
 			var d: Vector3 = o.kart.global_position - home
 			if Vector2(d.x, d.z).length() < 1.7 and absf(d.y) < 1.5:
@@ -1167,7 +1218,7 @@ func _items_tick(dt: float) -> void:
 			gnomes.erase(g)
 			continue
 		for o in racers:
-			if not is_instance_valid(o.kart) or o.spin_t > 0.0:
+			if o.fin or not is_instance_valid(o.kart) or o.spin_t > 0.0:
 				continue
 			var d: Vector3 = o.kart.global_position - gn.global_position
 			if d.length() < 1.5 and o.kart.linear_velocity.length() > 4.0:
@@ -1192,7 +1243,7 @@ func _items_tick(dt: float) -> void:
 			continue
 		cp.linear_velocity = hv.normalized() * c[5] + Vector3(0, lv.y, 0)
 		for o in racers:
-			if not is_instance_valid(o.kart) or (c[4] as Dictionary).has(o.pid) or (o.pid == c[1] and c[2] < 1.0):
+			if o.fin or not is_instance_valid(o.kart) or (c[4] as Dictionary).has(o.pid) or (o.pid == c[1] and c[2] < 1.0):
 				continue
 			if o.kart.global_position.distance_to(cp.global_position) < 1.7:
 				c[4][o.pid] = true
@@ -1214,7 +1265,7 @@ func _items_tick(dt: float) -> void:
 			continue
 		var home: Vector3 = s[0].global_position
 		for o in racers:
-			if not is_instance_valid(o.kart) or o.slick_t > 0.0 or o.spin_t > 0.0 or (o.pid == s[1] and s[2] > 19.0):
+			if o.fin or not is_instance_valid(o.kart) or o.slick_t > 0.0 or o.spin_t > 0.0 or (o.pid == s[1] and s[2] > 19.0):
 				continue
 			var d: Vector3 = o.kart.global_position - home
 			if Vector2(d.x, d.z).length() < 2.1 and absf(d.y) < 1.5:
@@ -1226,12 +1277,8 @@ func _items_tick(dt: float) -> void:
 				var av: Vector3 = o.kart.angular_velocity
 				o.kart.angular_velocity = Vector3(av.x, av.y + (4.0 if randf() < 0.5 else -4.0), av.z)
 				s[3] -= 1
-				o.spun += 1
-				lab_m["slips"] = lab_m.get("slips", 0) + 1
+				lab_m["slips"] = lab_m.get("slips", 0) + 1   # (a slip: not a spin-out, not a hit for the awards: review 3.8 S5)
 				snd("splash", o.kart.global_position, 0.7, 1.4)
-				var by = by_pid.get(s[1])
-				if by != null and by.pid != o.pid:
-					by.pies_hit += 1
 	# Fake yard sales: they look just like the real thing (almost)
 	var spin := Basis(Vector3.UP, -_clock * 2.0) * Basis(Vector3.RIGHT, 0.4)
 	for dc in decoys.duplicate():
@@ -1243,7 +1290,7 @@ func _items_tick(dt: float) -> void:
 			continue
 		dc[0].global_transform = Transform3D(spin, (dc[3] as Vector3) + Vector3.UP * sin(_clock * 3.0 + 1.0) * 0.15)
 		for o in racers:
-			if not is_instance_valid(o.kart) or (o.pid == dc[1] and dc[2] > 29.0):
+			if o.fin or not is_instance_valid(o.kart) or (o.pid == dc[1] and dc[2] > 29.0):
 				continue
 			var d: Vector3 = o.kart.global_position - (dc[3] as Vector3)
 			if Vector2(d.x, d.z).length() < 1.7 and absf(d.y) < 2.2:
@@ -1282,8 +1329,8 @@ func _shield_pop(o: Dictionary) -> bool:
 
 ## Spin someone out. False if they were already spinning or their floatie took it.
 func _spin(o: Dictionary, t: float, by, how: String) -> bool:
-	if o.spin_t > 0.0:
-		return false
+	if o.spin_t > 0.0 or o.fin:
+		return false   # (finished karts are out of it: review 3.8 S6)
 	if _shield_pop(o):
 		return false
 	o.spin_t = t
@@ -1337,21 +1384,13 @@ func _clock_str(t: float) -> String:
 	return "%d:%04.1f" % [int(t) / 60, fmod(t, 60.0)]
 
 
+## HUD: the clock and GET READY. Your place and lap are on your own chip row (drive_prompt_for); the full
+## standings are on the results screen (owner: "it just needs a timer").
 func hud() -> Dictionary:
-	var lines: Array = []
-	var order := racers.duplicate()
-	order.sort_custom(func(x, y): return x.rank < y.rank)
-	for r in order:
-		var st := ""
-		if r.fin:
-			st = "FINISHED %s" % _clock_str(r.fin_t)
-		else:
-			st = "lap %d/%d" % [mini(r.laps + 1, laps), laps]
-		lines.append("%s  %s%s   %s" % [_ord(r.rank + 1), r.name, " (CPU)" if r.cpu else "", st])
 	var center := ""
 	if state == "grid":
 		center = "GET READY" if _grid_t > 3.0 else ""
-	return {"title": "%s: %s" % [title, T.title] if T != null else title, "timer": time_left, "lines": lines, "center": center}
+	return {"title": "%s: %s" % [title, T.title] if T != null else title, "timer": time_left, "lines": [], "center": center}
 
 
 ## Each player's own kart status (position, lap, item, drift) for the prompt line.
@@ -1387,7 +1426,7 @@ func drive_prompt_for(_p) -> String:
 	var parts: Array = [head]
 	var it: String = _me.item
 	if _me.get("roll", false):
-		parts.append("rolling...")
+		parts.append("? ? ?")
 	elif it != "":
 		parts.append("{slap} %s" % ITEM_NAMES.get(it, it))
 	if _me.get("shield", false):
@@ -1400,7 +1439,7 @@ func drive_prompt_for(_p) -> String:
 	elif _me.get("slick", false):
 		parts.append("NO GRIP")
 	elif _me.get("fined", false):
-		parts.append("FINED: slow")
+		parts.append("FINED")
 	else:
 		parts.append("{sprint} drift")
 	return "    ".join(PackedStringArray(parts))
@@ -1421,16 +1460,26 @@ func results_text() -> String:
 	for r in order:
 		if not r.cpu:
 			humans.append(r)
-	if not humans.is_empty() and humans[0].fin:
-		var w: Dictionary = humans[0]
-		if w.rank == 0:
-			lines.append("%s WINS THE CUP" % w.name)
+	var solo := humans.size() == 1
+	var w = null
+	if not humans.is_empty() and (humans[0].fin or timed_out):
+		w = humans[0]   # finished first among humans, or furthest along when the clock ran out
+	if w != null and solo and w.rank != 0:
+		w = null        # alone with the CPUs: only 1st place overall wins (review 3.8 S1)
+	if w != null:
+		if timed_out and not w.fin:
+			lines.append("%s WINS THE CUP (furthest along at the bell)" % w.name)
 		else:
-			lines.append("%s beat every other human (the neighbours were faster)" % w.name)
+			lines.append("%s WINS THE CUP" % w.name)
+		winner_pid = w.pid
 		note(w.pid, "Won the Cul-de-sac Cup", "win")
 		for k in range(1, mini(3, humans.size())):
 			if humans[k].fin:
 				note(humans[k].pid, "Podium", "fame")
+	elif not humans.is_empty() and humans[0].fin:
+		lines.append("%s: %s. The neighbours took the cup." % [humans[0].name, _ord(humans[0].rank + 1)])
+		if humans[0].rank < 3:
+			note(humans[0].pid, "Podium", "fame")
 	elif not humans.is_empty():
 		lines.append("No human finished. The neighbours are insufferable now.")
 	lines.append("")
@@ -1462,7 +1511,7 @@ func results_text() -> String:
 	_award_named(lines, cuts, "Knows a shortcut: %s (%d shortcuts taken)", "fame")
 	_award_named(lines, spun, "Gnome magnet: %s (spun out %d times)", "shame")
 	_award_named(lines, swims, "Took the scenic route: %s (%d trips back to a checkpoint)", "shame")
-	if Net.lab.begins_with("kart"):
+	if Net.lab.begins_with("kart") and Net.lab != "kart_rules":
 		_lab_finish(order)
 	return "\n".join(PackedStringArray(lines))
 
@@ -1507,12 +1556,114 @@ func _lab_tick(dt: float) -> void:
 		"kart_items":
 			_lab_items(dt)
 			return
+		"kart_grid16":
+			_lab_grid(dt)
+			return
+		"kart_rules":
+			_lab_rules(dt)
+			return
 	# The host races on CPU autopilot like everyone else.
 	if state == "race" and not me.fin:
 		_bot_drive(me, dt)
 	if _klab_t > 300.0:
 		print("LAB %s timeout" % Net.lab)
 		state = "done"
+
+
+## 16 karts (review 3.8 S2): four grid columns, every slot on the road, none overlapping, all within 22 m
+## of the line; after GO everyone gets away (nobody back to a checkpoint in the first 6 s).
+func _lab_grid(_dt: float) -> void:
+	if state == "grid" and not lab_m.has("slots"):
+		var pts: Array = []
+		var off_road := 0
+		var max_back := 0.0
+		for i in racers.size():
+			var g: Vector3 = T.grid_pos(i)
+			pts.append(g)
+			if T.road_dist(Vector2(g.x, g.z))[0] > T.W * 0.5 - 0.6:
+				off_road += 1
+			max_back = maxf(max_back, g.z)
+		var min_gap := 99.0
+		for a in pts.size():
+			for b in range(a + 1, pts.size()):
+				min_gap = minf(min_gap, (pts[a] as Vector3).distance_to(pts[b]))
+		lab_m["slots"] = pts.size()
+		lab_m["cols"] = T.grid_cols
+		lab_m["off_road"] = off_road
+		lab_m["min_gap"] = snappedf(min_gap, 0.01)
+		lab_m["max_back"] = snappedf(max_back, 0.1)
+	if state == "race":
+		var me = by_pid.get(1)
+		if me != null and not me.fin:
+			_bot_drive(me, 1.0 / 60.0)
+		if race_t > 6.0:
+			lab_m["respawns_6s"] = int(lab_m.get("respawns", 0))
+			var moved := 0
+			for r in racers:
+				if r.prog > 20.0:
+					moved += 1
+			lab_m["got_away"] = moved
+			lab_m["ok"] = int(lab_m["slots"]) == 16 and int(lab_m["cols"]) == 4 and int(lab_m["off_road"]) == 0 and float(lab_m["min_gap"]) > 2.2 \
+				and float(lab_m["max_back"]) < 22.0 and int(lab_m["respawns_6s"]) == 0 and moved >= 14
+			lab_report()
+
+
+## The race rules (review 3.8 S1, S3, S5, S6) on the live mode, then the clock running out (overtime):
+## a CPU crossing first doesn't start the 30 s; a lone human 2nd doesn't win; finished karts can't be spun;
+## a lemonade slip isn't a spin-out or a hit; an HOA fine isn't a hit; time out = the furthest human wins.
+func _lab_rules(_dt: float) -> void:
+	if state != "race" or lab_m.has("ok"):
+		return
+	var me = by_pid.get(1)
+	var cpu = null
+	var other = null
+	for r in racers:
+		if r.cpu and cpu == null:
+			cpu = r
+		elif r.cpu and other == null:
+			other = r
+	if me == null or cpu == null or other == null or race_t < 1.0:
+		return
+	# S3: a CPU finishes first
+	cpu.laps = laps - 1
+	_lap_done(cpu)
+	lab_m["cpu_first_starts_window"] = _first_fin_t >= 0.0
+	# S6: the finished CPU can't be spun
+	lab_m["finished_spun"] = _spin(cpu, 1.0, me, "test")
+	# S5: a lemonade slip and an HOA fine don't count as hits or spins
+	var hits0: int = me.pies_hit
+	var spun0: int = other.spun
+	var lemon = game.spawn("prop", other.kart.global_position + Vector3.UP * 0.05, {"frozen": true, "nograb": true, "fragility": 0.0, "name": "",
+		"parts": [{"shape": "cyl", "radius": 2.0, "height": 0.03, "color": Color(1, 0.9, 0.3), "nocol": true}]})
+	slicks.append([lemon, me.pid, 18.0, 3])
+	_items_tick(1.0 / 60.0)
+	lab_m["slipped"] = other.slick_t > 0.0
+	me.item = "hoa"
+	me.rank = racers.size() - 1
+	_use_item(me)
+	lab_m["hoa_fined"] = int(lab_m.get("hoa_fined", 0))
+	lab_m["hits_from_slip_and_fine"] = me.pies_hit - hits0
+	lab_m["spun_from_slip"] = other.spun - spun0
+	var card := JSON.stringify(load("res://scripts/intros.gd").card("kart"))
+	lab_m["card_numbers"] = ("%d laps" % LAPS) in card and ("%d s" % int(FINISH_WINDOW)) in card
+	# S1 + overtime: the clock runs out with the lone human behind a CPU -> no human win; then ahead -> wins
+	time_left = 0.0
+	timed_out = true
+	state = "done"
+	var txt := results_text()
+	lab_m["solo_behind_wins"] = winner_pid != 0
+	for r in racers:
+		if r != me:
+			r.fin = false
+	me.prog = 1e6   # furthest along now
+	winner_pid = 0
+	awarded.clear()
+	results_text()
+	lab_m["solo_ahead_wins"] = winner_pid == 1
+	lab_m["ok"] = not bool(lab_m["cpu_first_starts_window"]) and not bool(lab_m["finished_spun"]) and bool(lab_m["slipped"]) \
+		and int(lab_m["hits_from_slip_and_fine"]) == 0 and int(lab_m["spun_from_slip"]) == 0 and not bool(lab_m["solo_behind_wins"]) \
+		and bool(lab_m["solo_ahead_wins"]) and txt != "" and int(lab_m["hoa_fined"]) >= 1 and bool(lab_m["card_numbers"])
+	lab_report()
 
 
 ## Drift test: gas up Elm St, drift right, let go, measure the boost.

@@ -411,7 +411,7 @@ func _build_jump() -> void:
 	Build.ramp(m, 6.0, 6.0, top_y - base_y, Vector3((base.x + RAMP_TOP.x) * 0.5, (base_y + top_y) * 0.5 - 0.1, (base.y + RAMP_TOP.y) * 0.5), yaw, Color(0.78, 0.62, 0.4))
 	# a solid block under the lip (kept below the ramp surface) so you can't drive under it
 	Build.box(m, Vector3(6.0, top_y - y + 0.2, 0.6), Vector3(RAMP_TOP.x, (top_y + y) * 0.5 - 0.5, RAMP_TOP.y) - w3(JUMP_DIR * 0.6), DARK_WOOD, Vector3(0, yaw, 0))
-	Build.hint(m, "DUCK POND JUMP\nboost or swim", Vector3(base.x + 5.0, y + 3.2, base.y), 48, Color(0.6, 0.9, 1), 35.0)
+	Build.hint(m, "DUCK POND JUMP", Vector3(base.x + 5.0, y + 3.2, base.y), 48, Color(0.6, 0.9, 1), 35.0)
 	# lily pads and ducks (visual)
 	for k in 5:
 		var a := k * 1.3
@@ -473,7 +473,7 @@ func _build_scenery() -> void:
 	Build.cyl(m, 3.5, 0.3, g3(bs, 3.3), Color(0.75, 0.25, 0.2), Vector3.ZERO, false)
 	Build.hint(m, "BANDSTAND", g3(bs, 4.6), 48, Color(1, 0.9, 0.9), 35.0)
 	Build.hint(m, "PINECONE PARK\nest. 1962", g3(Vector2(-10, -20), 3.0), 56, Color(0.8, 1, 0.7), 35.0)
-	Build.hint(m, "SWITCHBACKS\ndrift 'em", g3(Vector2(-84, -90), 3.0), 48, Color(1, 0.85, 0.5), 35.0)
+	Build.hint(m, "SWITCHBACKS", g3(Vector2(-84, -90), 3.0), 48, Color(1, 0.85, 0.5), 35.0)
 
 
 # ------------------------------------------------------------------ server

@@ -249,16 +249,6 @@ func _console(i: int) -> void:
 	add_child(trim)
 	Build.box(self, Vector3(CON_W - 0.04, 0.8, 0.26), con_c(i) * Vector3(1, 0, 1) + Vector3(0, L.C.y + 0.4, 0.0), L.PANEL, Vector3.ZERO, false)
 	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
-	var head := Label3D.new()
-	head.text = "TYPE A BET, THEN PRESS WHERE IT GOES"
-	head.font_size = 40
-	head.pixel_size = 0.02 / 40.0
-	head.modulate = Color(1, 0.95, 0.75)
-	head.outline_size = 6
-	head.outline_modulate = Color(0.1, 0.05, 0.03)
-	head.double_sided = false
-	head.transform = Buttons.face(on_desk(i, -0.238, 0.36) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
-	add_child(head)
 	var pays := Label3D.new()
 	pays.text = "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)"
 	pays.font_size = 40
@@ -301,11 +291,9 @@ func build() -> void:
 		_build_wheel()
 		_stack_mm = _chips_mm(Color.WHITE)
 		_rim_mm = _chips_mm(Color(1, 1, 1))
-		_board = Build.label(self, "", L.at(L.WHEEL + Vector3(0, 3.5, 0)), 30, Color(1, 0.95, 0.8))
-		_board.pixel_size = 0.006
+		# (2026-11-29: no floating board over the wheel: the clock and your result are on the console LEDs;
+		# the rules are on the {scores} card)
 	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
-	Build.hint(self, "AUNT DOT", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 2.1, 0.6)), 20, Color(1, 0.85, 0.7), 9.0)
-	key_hint("ROULETTE: aim at a button on a console, {grab} to press it", L.at(Vector3(L.ROU_TABLE.x, 2.6, L.ROU_TABLE.z - 0.2)), 6.0)
 
 
 ## The chip stacks on the felt: one multimesh of stacks (a cylinder, scaled to the stack's height, in its
@@ -598,21 +586,6 @@ func _process(dt: float) -> void:
 	_ball.position = _wheel.position + Vector3(cos(ball_a), 0, sin(ball_a)) * ball_r + Vector3(0, ball_y, 0)
 	_draw_stacks()
 	_draw_leds()
-	# Board: last 10, the phase
-	var ph := str(cs.get("ph", "bets"))
-	var txt := "THE BIG WHEEL OF MAYBE\n"
-	if ph == "bets":
-		txt += ("BETS CLOSE IN %d" % ceili(float(cs.get("t", 0)))) if float(cs.get("t", 0)) > 0.0 else "PLACE YOUR BETS"
-	elif ph == "spin":
-		txt += "NO MORE BETS"
-	else:
-		var n := int(cs.get("n", 0))
-		txt += "%d %s" % [n, "GREEN" if n == 0 else ("RED" if is_red(n) else "BLACK")]
-	var ls: Array = []
-	for n in cs.get("last", []):
-		ls.append(str(n))
-	txt += "\nlast: " + " ".join(PackedStringArray(ls))
-	_board.text = txt
 
 
 ## Each stack stands in its square, one spot per player (up to 6 side by side in a square), a chip

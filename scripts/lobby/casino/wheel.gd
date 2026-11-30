@@ -179,16 +179,6 @@ func _stand() -> void:
 		rl.transform = Buttons.face(on_desk(0.017, SEG_Z[k]) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
 		add_child(rl)
 		_riding_l.append(rl)
-	var head := Label3D.new()
-	head.text = "TYPE A BET, PICK A SEGMENT, SPIN"
-	head.font_size = 40
-	head.pixel_size = 0.03 / 40.0
-	head.modulate = Color(1, 0.95, 0.75)
-	head.outline_size = 6
-	head.outline_modulate = Color(0.1, 0.05, 0.03)
-	head.double_sided = false
-	head.transform = Buttons.face(on_desk(-0.235, 0.42) + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
-	add_child(head)
 
 
 func build() -> void:
@@ -196,9 +186,16 @@ func build() -> void:
 	if not Net.dedicated:
 		# (the placeholder is built facing -X; turned round to face the room)
 		_disc = L.visual(self, "big_spin", Transform3D(Basis(Vector3.UP, PI if OUT > 0.0 else 0.0), L.at(L.SPIN)), _placeholder)
-		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.15, 0)), 30, Color(1, 0.95, 0.8))
-		_board.pixel_size = 0.006
-	key_hint("THE BIG SPIN: aim at a button on the stand, {grab} to press it", stand_pos() + Vector3(OUT * 0.4, 1.35, -1.3), 6.0)
+		# its name on a plate over the wheel (2026-11-29: no floating status text; the rules are on the card)
+		_board = Build.label(self, "THE BIG SPIN", L.at(L.SPIN + Vector3(OUT * 0.3, 2.1, 0)), 64, Color(1, 0.9, 0.55), false)
+		_board.pixel_size = 0.0075
+		_board.rotation_degrees.y = 90.0 if OUT > 0.0 else -90.0
+		_board.double_sided = false
+		_board.outline_size = 10
+		_board.outline_modulate = Color(0.3, 0.1, 0.02)
+		# on a dark marquee board (a sign, not text in the air)
+		Build.box(self, Vector3(0.05, 0.62, 2.7), L.at(L.SPIN + Vector3(OUT * 0.25, 2.1, 0)), Color(0.14, 0.06, 0.1), Vector3.ZERO, false)
+		Build.box(self, Vector3(0.04, 0.7, 2.8), L.at(L.SPIN + Vector3(OUT * 0.22, 2.1, 0)), L.BRASS, Vector3.ZERO, false)
 
 
 ## Placeholder look (a bought model can replace it: Layout.MODELS["big_spin"]). Faces west (-X); the
@@ -463,24 +460,6 @@ func _process(dt: float) -> void:
 			_c_t = -1.0
 	# The disc turns so the segment at angle a sits under the flapper (top)
 	_disc.rotation.x = -_c_a
-	if _board != null:
-		var ph := str(cs.get("ph", "bets"))
-		var r := int(cs.get("res", -1))
-		var txt := "THE BIG SPIN\n"
-		if ph == "show" and r >= 0:
-			txt += "%s!" % SEGS[r][0] if str(SEGS[r][0]).length() <= 3 else "%s! %dx" % [SEGS[r][0], int(SEGS[r][1])]
-		elif ph == "spin":
-			txt += "SPINNING (%s)" % cs.get("by", "")
-		else:
-			txt += "PLACE YOUR BETS"
-		var on: Array = []
-		var tot: Dictionary = cs.get("bets", {})
-		for i in SEGS.size():
-			if int(tot.get(i, 0)) > 0:
-				on.append("%s %d" % [SEGS[i][0], int(tot[i])])
-		if not on.is_empty() and ph != "show":
-			txt += "\n" + "   ".join(PackedStringArray(on))
-		_board.text = txt
 	var mine: Dictionary = casino.me.get("spin_mine", {})
 	for k in _riding_l.size():
 		var v := int(mine.get(k, 0))
@@ -511,7 +490,12 @@ func button_lit(bid: String) -> bool:
 	return true
 
 
-## (No card, no prompt line: the stand, its LED and the board over the wheel say it all.)
+## Outside: the whole wheel is the PLAY zone too (buttons.gd), so aiming at it from the stand says "Play".
+func play_zone(_place: String) -> Array:
+	return [[Transform3D(Basis(), L.at(L.SPIN) + Vector3(OUT * 0.1, 0, 0)), Vector3(0.6, L.SPIN_R * 2.0, L.SPIN_R * 2.0)]]
+
+
+## (No card, no prompt line: the stand and its LED say it all; the rules are on the {scores} card.)
 func panel(_p) -> Dictionary:
 	return {}
 

@@ -124,7 +124,7 @@ func _build_backyard() -> void:
 	Build.cyl(m, 2.0, 0.3, t + Vector3(0, 0.15, 0), Color(0.2, 0.4, 0.9))
 	Build.cyl(m, 1.75, 0.05, t + Vector3(0, 0.32, 0), Color(0.08, 0.08, 0.1), Vector3.ZERO, false)
 	Build.hint(m, "BOING", t + Vector3(0, 2.0, 0), 48, Color(0.6, 0.8, 1), 35.0)
-	Build.hint(m, "SHORTCUT?\n(private property)", Vector3(127, 2.6, -9), 44, Color(1, 0.7, 0.5), 35.0)
+	Build.hint(m, "PRIVATE PROPERTY", Vector3(127, 2.6, -9), 44, Color(1, 0.7, 0.5), 35.0)
 	var pts: Array = shortcuts[0].pts
 	for i in [1, 2]:
 		var a: Vector2 = pts[i]

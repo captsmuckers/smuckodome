@@ -104,6 +104,7 @@ static func base(m: Node, map, t: int, tarp := Vector2(4.0, 7.0)) -> void:
 ## A tree: a trunk collider (shots and people stop on it) and the model, batched by `mm` if given.
 static func tree(m: Node, pos: Vector3, model := "nature/tree_oak", h := 6.0, trunk := 0.7, mm = null) -> void:
 	Build.collider(m, Vector3(trunk, 4.0, trunk), pos + Vector3(0, 2.0, 0))
+	Build.barrier(m, Vector3(trunk, 6.0, trunk), pos + Vector3(0, 7.0, 0))   # (players only: nobody lands on top of the trunk)
 	if mm != null:
 		mm.add(model, pos, Vector3(0, h, 0), fmod(absf(pos.x * 37.0 + pos.z * 91.0), 360.0))
 	elif Build.model(m, model, pos, Vector3(0, h, 0)) == null:

@@ -17,6 +17,7 @@ var limit := 1000   # most one player can have on this table at once
 var btn             # the casino's machine buttons (casino/buttons.gd), set before build()
 const Buttons = preload("res://scripts/lobby/casino/buttons.gd")
 const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
+const Help = preload("res://scripts/lobby/casino/help.gd")
 
 
 ## Server: is this table taking bets right now?
@@ -61,6 +62,12 @@ func button_enabled(_pid: int, _bid: String) -> bool:
 ## Client: draw this button lit (it's legal for me now)?
 func button_lit(_bid: String) -> bool:
 	return true
+
+
+## Client: the game's short name on the "[LMB] Play" label (buttons.gd), from its {scores} card.
+func play_name() -> String:
+	var t: Dictionary = Help.TABLES.get(id, {})
+	return str(t.get("name", id.to_upper()))
 
 
 ## Client: chips of mine riding on this table (from the casino's state for me).

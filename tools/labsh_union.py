@@ -7,8 +7,11 @@ if not m:
     sys.exit("no conflict")
 lst = lambda l: re.search(r"\$\{@:-(.*)\}; do", l).group(1).split()
 h, t = lst(m.group(1)), lst(m.group(2))
-extra = [x for x in t if x not in h]
-s = s[:m.start()] + m.group(1).replace(" ".join(h), " ".join(h + extra)) + "\n" + s[m.end():]
+# Retired scenarios: an older branch's list still carries them; never bring them back.
+RETIRED = {"bumper_vote", "ltw_menu"}
+extra = [x for x in t if x not in h and x not in RETIRED]
+h = [x for x in h if x not in RETIRED]
+s = s[:m.start()] + m.group(1).replace(" ".join(lst(m.group(1))), " ".join(h + extra)) + "\n" + s[m.end():]
 assert "<<<<<<<" not in s
 open(p, "w").write(s)
 print("added:", extra)

@@ -159,7 +159,6 @@ func build() -> void:
 		if not Net.dedicated:
 			_station_look(root, i)
 	Build.collider(self, Vector3(1.0, 1.3, 1.0), centre() + Vector3(0, 0.65, 0))
-	key_hint("BALLOON POP: aim at a button, {grab} to press it", centre() + Vector3(0, 2.4, -3.6), 7.0)
 	if not Net.dedicated:
 		_look()
 
@@ -572,7 +571,7 @@ func _draw() -> void:
 	var who: Array = cs.get("who", [])
 	match ph:
 		"idle":
-			_board.text = "×1.00\nPRESS PLAY TO START"
+			_board.text = "×1.00"
 			_board.modulate = Color(1, 0.95, 0.6)
 		"bets":
 			_board.text = "BETS IN: %d\nINFLATING IN %d" % [who.size(), ceili(float(cs.get("left", 0.0)))]
