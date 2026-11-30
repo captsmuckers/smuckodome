@@ -564,3 +564,43 @@ func standing_spot(p, c: Vector3):
 		if col != null and not (col is RigidBody3D):
 			return null   # inside a wall / static thing (loose props get pushed aside, that's fine)
 	return at
+
+
+# ------------------------------------------------------------------ world buttons (scripts/world_buttons.gd)
+## Aim-and-click buttons on objects, for any mode (no floor pads). `buttons` makes this mode's node the first
+## time it's read (read it in build_static(), which runs on every peer, so the node path matches):
+##   buttons.add(self, "shop.melon", parent, WorldButtons.face(pos, normal, text_up), {"label": "WATERMELON", ...})
+## and implement on_button(pid, bid) (+ the optional hooks listed in world_buttons.gd). game.gd runs
+## wb_pre() before the mode's tick (the input mask, hold-to-use) and wb_post() after it.
+const WorldButtons = preload("res://scripts/world_buttons.gd")
+const WorldButtonsLab = preload("res://scripts/world_buttons_lab.gd")
+var _wbtn = null
+var _wb_lab = null
+var buttons:
+	get:
+		if _wbtn == null:
+			_wbtn = WorldButtons.new(self)
+			add_child(_wbtn)
+		return _wbtn
+
+
+## Server: is this player aiming at one of this mode's world buttons (in reach)?
+func button_hover(pid: int) -> bool:
+	return _wbtn != null and _wbtn.hovering(pid)
+
+
+func wb_pre(dt: float, playing: bool) -> void:
+	if playing and Net.lab.begins_with("wbtn_"):
+		if _wb_lab == null:
+			_wb_lab = WorldButtonsLab.new(self)
+		_wb_lab.tick(dt)
+	if _wbtn == null:
+		return
+	_wbtn.filter(game.inputs)
+	if playing:
+		_wbtn.tick(dt)
+
+
+func wb_post() -> void:
+	if _wbtn != null:
+		_wbtn.filter(game.inputs)
