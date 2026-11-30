@@ -284,9 +284,19 @@ func _details() -> Control:
 	sb.set_corner_radius_all(16)
 	sb.set_content_margin_all(14)
 	p.add_theme_stylebox_override("panel", sb)
+	# (2026-11-29, the owner: the menu's height followed the details text: long text pushed the card grid off
+	# the bottom, short text left a strip of the yard showing, and it flickered as you hovered. The details
+	# scroll inside the panel now, so their text never sizes the menu.)
+	p.size_flags_vertical = SIZE_EXPAND_FILL
+	var dsc := ScrollContainer.new()
+	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dsc.size_flags_vertical = SIZE_EXPAND_FILL
+	p.add_child(dsc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	p.add_child(v)
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.size_flags_vertical = SIZE_EXPAND_FILL
+	dsc.add_child(v)
 	_d_img = TextureRect.new()
 	_d_img.custom_minimum_size = Vector2(0, 150)
 	_d_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

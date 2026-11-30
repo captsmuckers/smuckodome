@@ -790,6 +790,11 @@ func _process(dt: float) -> void:
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
+	if _chips != null:
+		_chips.get_parent().visible = not _vote.visible and not _picker.visible   # (no "LMB grab" chip over the vote menu)
+	for l in [_hint, _players]:
+		if l != null:
+			l.visible = not _vote.visible   # (the key hints / online line stay out from under the vote menu)
 	if _corner != null:
 		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).
