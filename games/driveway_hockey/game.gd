@@ -153,7 +153,7 @@ func build_static() -> void:
 	for t in 2:
 		var s := side(t)
 		var tc: Color = TEAM_COLORS[t]
-		Build.box(self, Vector3(HX, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX * 0.5, 0.045, 0), tc.lerp(Color(0.72, 0.72, 0.7), 0.72), Vector3.ZERO, false)
+		Build.box(self, Vector3(HX, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX * 0.5, 0.045, 0), tc.lerp(Color(0.72, 0.72, 0.7), 0.5), Vector3.ZERO, false)
 		Build.cyl(self, 2.7, 0.01, Vector3(s * HX, 0.05, 0), tc.lerp(Color.WHITE, 0.25), Vector3.ZERO, false)   # goal crease
 		Build.box(self, Vector3(0.12, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX, 0.052, 0), Color(0.95, 0.95, 0.95), Vector3.ZERO, false)   # goal line
 		_garage(t, s, tc)
@@ -316,9 +316,10 @@ func on_player_spawned(p) -> void:
 	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
 
 
-## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own garage (the goal you defend).
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward the garage you ATTACK (owner, 2026-11-29:
+## "the start-of-match camera turn + YOU ARE RED banner say which way you attack").
 func home_dir(team: int, from: Vector3) -> Vector3:
-	return Vector3(side(team) * HX, 0, 0) - from
+	return Vector3(-side(team) * HX, 0, 0) - from
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
