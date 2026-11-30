@@ -4,7 +4,8 @@ extends RefCounted
 ## - pick the nearest enemy they can see (line of sight), react after a beat, aim with an error that
 ##   settles while they track (never perfect), fire in bursts, aim down sights at range, crouch sometimes;
 ## - reload when dry or when nobody is in sight; duck behind cover (map.cover) to reload or when hurt;
-## - out of paint: back to base or the nearest paint jug; out of the round: lob water balloons.
+## - out of paint: back to the base PAINT BUCKET (aim at it, hold LMB: a world button) or the nearest paint
+##   jug; out of the round: lob water balloons.
 ## - getting somewhere (cover, refills, a hidden enemy): straight when nothing solid is in the way, else
 ##   along the map's waypoints (map.nav, linked where they see each other: through doors, up stairs).
 
@@ -81,7 +82,23 @@ static func think(m, p, dt: float) -> Dictionary:
 	# Where to go
 	var want_cover: bool = visible and (reloading or (hp < 45.0 and float(s.hurt) > m._clock - 3.0) or (mag == 0 and res > 0))
 	var no_paint: bool = mag == 0 and res == 0
-	if no_paint:
+	var bkey := "m|bucket%d" % p.team
+	var bk: Vector3 = m.map.buckets[p.team] if p.team >= 0 and p.team < m.map.buckets.size() else Vector3.INF
+	var at_bucket: bool = bk != Vector3.INF and Vector2(bk.x - p.global_position.x, bk.z - p.global_position.z).length() < 2.0
+	var dunking: bool = at_bucket and res < int(wd.reserve) and (no_paint or bool(mem.get("dunk", false)))
+	if dunking:
+		# At the bucket: look at it and hold LMB until the reserve is full (the click is the bucket's, not a shot)
+		mem.dunk = true
+		a = (bk + Vector3.UP * 0.68 - eye).normalized()
+		_hover(m, pid, mem, bkey)
+		b |= 2
+	else:
+		if bool(mem.get("dunk", false)):
+			mem.dunk = false
+		_hover(m, pid, mem, "")
+	if dunking:
+		pass
+	elif no_paint:
 		mv = _go(m, p, mem, _nearest_refill(m, p))
 		b |= 16
 	elif want_cover:
@@ -132,7 +149,9 @@ static func think(m, p, dt: float) -> Dictionary:
 					mv = _go(m, p, mem, pk.ent.global_position)
 	mv = mv.limit_length(1.0)
 	# Shooting: once they've reacted, in bursts, while in range.
-	if visible and not reloading and float(mem.react) <= 0.0 and dist < float(wd.range) * 0.85 and mag > 0:
+	if dunking:
+		pass
+	elif visible and not reloading and float(mem.react) <= 0.0 and dist < float(wd.range) * 0.85 and mag > 0:
 		mem.burst = float(mem.burst) + dt
 		var cyc: float = fmod(float(mem.burst), 1.3)
 		if s.w != "marker" or cyc < 0.6:
@@ -336,8 +355,26 @@ static func _toward(p, pos: Vector3) -> Vector3:
 	return d.normalized() if d.length() > 0.3 else Vector3.ZERO
 
 
+## Tell the world buttons what this bot aims at (on the server directly; a --bot client sends it like a
+## player's screen does).
+static func _hover(m, pid: int, mem: Dictionary, key: String) -> void:
+	if str(mem.get("hover", "")) == key:
+		return
+	mem.hover = key
+	if m.game.is_server:
+		m.buttons.aim_at(pid, key)
+	else:
+		m.buttons.rpc_id(1, "s_hover", key)
+
+
+## The base paint bucket (where a bot stands to dunk) or the nearest paint jug.
 static func _nearest_refill(m, p) -> Vector3:
 	var best: Vector3 = m.map.bases[p.team]
+	if p.team >= 0 and p.team < m.map.buckets.size():
+		var bk: Vector3 = m.map.buckets[p.team]
+		var to: Vector3 = (m.map.bases[p.team] - bk)
+		to.y = 0.0
+		best = bk + (to.normalized() if to.length() > 0.1 else Vector3.RIGHT) * 1.1
 	var bd: float = best.distance_to(p.global_position)
 	for pk in m._pickups:
 		if pk.kind == "jug" and pk.ent != null and is_instance_valid(pk.ent):

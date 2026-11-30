@@ -87,6 +87,25 @@ func supports(problem: String) -> bool:
 	return true
 
 
+## The arena cage: invisible player-only walls (layer 2, like the deck barriers: balloons and paint fly
+## through) along the visible edge of the fight (the fences), CAGE_H tall, so no trampoline bounce or
+## launch lands anyone outside it (playtest 2026-11-29: a BOING bounce cleared the backyard fence). The
+## heckler decks sit outside it (the eliminated are teleported up there and back). Every map with
+## trampolines calls it; pb_lab.gd paintball_tramp_<map> bounces off each one and checks.
+const CAGE_H := 40.0
+var cage_rect := Rect2()   # x/z of the cage (empty = only the hard walls, wall_in)
+
+
+func cage(m, x_half: float, z_half: float) -> void:
+	cage_rect = Rect2(-x_half, -z_half, x_half * 2.0, z_half * 2.0)
+	var t := 0.3
+	var slick := PhysicsMaterial.new()
+	slick.friction = 0.0   # (running into it in the air doesn't hold you up there: you slide down)
+	for s in [-1.0, 1.0]:
+		Build.barrier(m, Vector3(x_half * 2.0 + t * 2.0, CAGE_H, t), Vector3(0, CAGE_H * 0.5 - 1.0, s * (z_half + t * 0.5))).physics_material_override = slick
+		Build.barrier(m, Vector3(t, CAGE_H, z_half * 2.0 + t * 2.0), Vector3(s * (x_half + t * 0.5), CAGE_H * 0.5 - 1.0, 0)).physics_material_override = slick
+
+
 ## Cover spots on the two long sides of a box obstacle (centre on the ground, size): bots hide there.
 func add_cover(c: Vector3, sz: Vector3, gap := 0.7) -> void:
 	if sz.x > sz.z:

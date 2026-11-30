@@ -23,6 +23,7 @@ const PbLab = preload("res://scripts/modes/paintball/pb_lab.gd")
 const Fx = preload("res://scripts/fx.gd")
 const AudioS = preload("res://scripts/audio.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
+const PbGrip = preload("res://scripts/modes/paintball/pb_grip.gd")
 const Rig = preload("res://scripts/camera_rig.gd")
 
 # The lobby's paint-marker toys (scripts/lobby/toys.gd) still use the old arcing blob aim below.
@@ -39,7 +40,6 @@ const REGEN_DELAY := 4.5        # seconds without a hit before paint health come
 const REGEN_RATE := 14.0        # ...at this many HP per second
 const POOL_HEAL := 25.0         # HP per second in the kiddie pool
 const WASH_HEAL := 30.0         # a sprinkler soak / a friendly water balloon
-const BASE_REFILL := 30.0       # reserve paint per second at your base bucket
 const ADS_SPEED := 0.6          # walk speed x while aiming down sights
 const CROUCH_SPEED := 0.5
 const SLIDE_TIME := 0.65
@@ -56,6 +56,21 @@ const CRATE_NAMES := {"slugger": "SLUGGER", "splatter": "SPLATTER", "bighead": "
 const CRATE_COLORS := {"slugger": Color(1.0, 0.8, 0.15), "splatter": Color(1.0, 0.35, 0.75), "bighead": Color(0.55, 0.95, 0.4), "jug": Color(0.9, 0.95, 1.0)}
 ## Biscuit plays fair: he leaves a player he robbed alone for a while, gives up long chases, and
 ## 4 paint hits or slaps send him inside for the rest of the round. He steals your RESERVE paint.
+const TRAMP_V := 10.5           # m/s up off a trampoline (~5.6 m: the maps' cages are 40 m tall, see pb_map.cage)
+# THUNDERSTORM (playtest 2026-11-29: "a yellow circle kept appearing under my feet ... 6 or 7 times in a row")
+const BOLT_EVERY := [3.5, 5.5]  # seconds between strikes
+const BOLT_AIMED := 0.35        # chance a strike is aimed near someone (else anywhere on the lawn)
+const BOLT_WARN := 2.4          # seconds the ring shows before it strikes
+const BOLT_R := 2.6             # ring radius (the strike reaches 2.8 m)
+const BOLT_PLAYER_CD := 15.0    # a player is struck (or aimed at) at most once in this many seconds
+const BOLT_SHOVE := 4.5         # a shove, never a knock-down
+# Overtime: the clock ran out with both teams standing. Everyone's paint health drips away (no regen, no
+# washing) until a team is wiped; after OT_MAX the team that dealt more damage this round takes it.
+const OT_DRIP := 6.0            # HP per second
+const OT_MAX := 20.0
+const BALLOON_CD := 4.0         # hecklers: seconds after a throw before they can pick up another balloon
+const BALLOON_REFILL := 3.0     # one balloon back on each deck's pile every this many seconds (pile of 5)
+const BUCKET_RATE := 40.0       # reserve paint per second while you hold LMB on your base's paint bucket
 const DOG_HITS := 4
 const DOG_IMMUNE := 20.0
 const DOG_CHASE_MAX := 6.0
@@ -117,6 +132,19 @@ var _mow_lane := 0
 var _mow_dir := 1.0
 var _bolt_t := 4.0
 var _bolts: Array = []
+var _bolt_last := 0           # the player the last aimed strike went for
+var _bolt_hit := {}           # pid -> clock of the last strike aimed at / landing on them
+var bolt_log: Array = []      # labs: [clock, aimed pid (0 = random), [pids in reach]]
+var _bounce := {}             # pid -> [bounce clock, until]: a trampoline bounce in the air (no knock-down)
+var tramp_bounces := 0
+var overtime := false
+var _ot_t := 0.0
+var _round_dmg := [0.0, 0.0]  # damage each team dealt this round (the overtime tie-break)
+var _bal_cd := {}             # heckler pid -> clock they can pick up a balloon again
+var _bal_held := {}           # heckler pid -> the balloon they hold
+var _bal_t := [0.0, 0.0]      # per deck: time to the next balloon on the pile
+var _fill_bots: Array = []    # bots that fill an empty team (a solo player gets a match)
+var bucket_fills := 0         # labs: ticks someone refilled at a bucket
 var _crate_t := 3.0
 var _crates: Array = []
 var head_t := [0.0, 0.0]
@@ -151,7 +179,7 @@ var _head_s := {}
 var _flying: Array = []       # tracers in flight
 var _splats: Array = []
 var _paint := {}
-var _guns := {}               # eid -> [gun node, weapon id]
+var _guns := {}               # eid -> [gun node, weapon id, pb_grip.gd modifier or null]
 var _jets: Array = []
 var _rain: CPUParticles3D = null
 var _leaves: CPUParticles3D = null
@@ -191,6 +219,13 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return map.spawn_point(team_of(pid), idx) if map != null else Vector3(0, 1.5, 0)
 
 
+## Team identity (scripts/ui/team_banner.gd): you start at your base; the camera turns toward the enemy's.
+func home_dir(team: int, from: Vector3) -> Vector3:
+	if map == null or team < 0 or team > 1:
+		return Vector3.ZERO
+	return (map.bases[1 - team] as Vector3) - from
+
+
 func _deck_point(side: float) -> Vector3:
 	return map.deck_point(side)
 
@@ -213,11 +248,82 @@ func _set_map(id: String) -> void:
 	map = Maps.make(id)
 	kill_y = map.kill_y
 	map.build(self)
+	_build_buckets()
 	if not Net.dedicated:
 		_build_client_fx()
 		ui = PbUI.new()
 		ui.m = self
 		add_child(ui)
+
+
+## Labs: the host's scripted input goes in before the world buttons read it (the host's own screen writes
+## its idle input in between physics ticks; pb_lab.gd keeps the last scripted one).
+func wb_pre(dt: float, playing: bool) -> void:
+	if Net.lab.begins_with("paintball") and lab_m.has("_inp"):
+		game.inputs[1] = (lab_m["_inp"] as Dictionary).duplicate()
+	super.wb_pre(dt, playing)
+
+
+## The base PAINT BUCKETS (no refill zone: pads are out, the owner 2026-11-29): aim at your team's bucket
+## and hold LMB to dunk your marker, BUCKET_RATE reserve paint a second (scripts/world_buttons.gd: while you
+## aim at it the click doesn't fire). An LED on its side shows your own reserve.
+func _build_buckets() -> void:
+	for t in 2:
+		if t >= map.buckets.size():
+			continue
+		var bk: Vector3 = map.buckets[t]
+		var to_base: Vector3 = map.bases[t] - bk
+		to_base.y = 0.0
+		var n := to_base.normalized() if to_base.length() > 0.1 else Vector3(1 if t == 0 else -1, 0, 0)
+		buttons.add(self, "bucket%d" % t, self, WorldButtons.face(bk + Vector3(0, 0.66, 0), Vector3.UP, n),
+			{"label": "PAINT BUCKET", "team": t, "hold": true, "round": true, "size": Vector3(0.52, 0.05, 0.52),
+			"color": TEAM_COLORS[t].lightened(0.15), "led": "bucket%d" % t})
+		buttons.led(self, "bucket%d" % t, self, WorldButtons.face(bk + n * 0.37 + Vector3(0, 0.38, 0), n, Vector3.UP),
+			{"size": Vector2(0.42, 0.14), "text": ""})
+
+
+func on_button(_pid: int, _bid: String) -> void:
+	pass   # (the hold does the work: on_hold)
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	if not bid.begins_with("bucket") or out.get(pid, false) or not pl.has(pid):
+		return false
+	var s: Dictionary = pl[pid]
+	return int(s.res) < int(Guns.w(s.w).reserve)
+
+
+func button_refused(pid: int, bid: String, why: String) -> void:
+	if why == "disabled" and pl.has(pid) and not out.get(pid, false):
+		buttons.flash(pid, "m", bid, "FULL", 1.0, Color(0.5, 1.0, 0.5))
+
+
+func on_hold(pid: int, bid: String, dt: float) -> void:
+	if not bid.begins_with("bucket") or out.get(pid, false) or not pl.has(pid):
+		return
+	var s: Dictionary = pl[pid]
+	var wd := Guns.w(s.w)
+	if int(s.res) >= int(wd.reserve):
+		return
+	s.rf = float(s.rf) + BUCKET_RATE * dt
+	if s.rf >= 1.0:
+		var add := int(s.rf)
+		s.rf = float(s.rf) - add
+		s.res = mini(int(wd.reserve), int(s.res) + add)
+	bucket_fills += 1
+
+
+## Client: the bucket LED shows MY reserve paint (green when full), on my own team's bucket only.
+func led_text(lid: String):
+	if not lid.begins_with("bucket"):
+		return null
+	var me = _me()
+	var st: Dictionary = _st.get(multiplayer.get_unique_id(), {})
+	if me == null or st.is_empty() or str(me.team) != lid.substr(6) or (int(st.fl) & 1):
+		return ["", Color.WHITE]
+	var wd := Guns.w(Guns.IDS[int(st.w)])
+	var full: bool = int(st.res) >= int(wd.reserve)
+	return ["%d/%d" % [int(st.res), int(wd.reserve)], Color(0.5, 1.0, 0.5) if full else Color(1.0, 0.72, 0.25)]
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -293,11 +399,15 @@ func _start_round() -> void:
 	_stop_problems()
 	active = [problem_order[(round_n - 1) % problem_order.size()]]
 	out.clear()
+	overtime = false
+	_ot_t = 0.0
+	_round_dmg = [0.0, 0.0]
 	head_t = [0.0, 0.0]
 	_out_t.clear()
 	_soak.clear()
 	_respawn_hedges()
 	_send_all("_c_clear", [])
+	_fill_teams()
 	var n := [0, 0]
 	for p in players():
 		var t := team_of(p.peer_id)
@@ -313,8 +423,49 @@ func _start_round() -> void:
 	game.announce(("%s\nROUND 1" % map.name) if round_n == 1 else "ROUND %d" % round_n, true)
 
 
+## Everyone on one team (a solo player, or the rest left): bots fill the empty team, as many as the other
+## team has people (up to 3), so the match is a match and not a draw (review 3.9 S2). Gone again as soon
+## as both teams have people. Labs bring their own teams.
+func _fill_teams() -> void:
+	if (Net.lab != "" and Net.lab != "paintball_fill") or pose != "":
+		return   # (labs bring their own teams; paintball_fill tests this)
+	var humans := [0, 0]
+	for p in players():
+		if not _fill_bots.has(p):
+			humans[team_of(p.peer_id)] += 1
+	var need := [0, 0]
+	for t in 2:
+		if humans[t] == 0 and humans[1 - t] > 0:
+			need[t] = clampi(humans[1 - t], 1, 3)
+	for b in _fill_bots.duplicate():
+		if not is_instance_valid(b):
+			_fill_bots.erase(b)
+			continue
+		if need[b.team] > 0:
+			need[b.team] -= 1
+			continue
+		_fill_bots.erase(b)   # not needed any more
+		teams.erase(b.peer_id)
+		pl.erase(b.peer_id)
+		bot_mem.erase(b.peer_id)
+		game.inputs.erase(b.peer_id)
+		game.despawn(b.eid)
+	for t in 2:
+		for k in need[t]:
+			var pid := 950
+			while game.players_by_peer.has(pid) or teams.has(pid):
+				pid += 1
+			teams[pid] = t
+			var nm: String = ["Gary Next Door", "Mrs. Henderson", "Coach Dave", "Little Timmy"][(pid - 950) % 4]
+			var b = game.spawn("player", spawn_point(pid, k), {"peer": pid, "name": nm, "color": Color.from_hsv(randf(), 0.5, 0.9), "team": t, "hat": TEAM_COLORS[t]})
+			_fresh(pid)
+			_fill_bots.append(b)
+			Net.log_line("Paintball: a bot fills %s (%s)" % [TEAM_NAMES[t], nm])
+
+
 func _end_round(t: int, why: String) -> void:
 	_round_winner = t
+	overtime = false
 	_pause = PAUSE_TIME
 	_stop_problems()
 	for p in players():
@@ -352,10 +503,14 @@ func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_clock += dt
 	PbLab.tick(self, dt)
+	for b in _fill_bots:
+		if is_instance_valid(b):
+			game.inputs[b.peer_id] = PbBots.think(self, b, dt)
 	_record_history()
-	_tick_balloons()
+	_tick_balloons(dt)
 	_tick_pickups(dt)
 	_tick_players(dt)
+	_tick_tramps()   # (always: between rounds and in the mechanic labs too)
 	_flush_tracers()
 	_sync_t -= dt
 	if _sync_t <= 0.0:
@@ -389,25 +544,41 @@ func server_tick(dt: float) -> void:
 	for pr in active:
 		if round_t >= first_at and (pr == active[0] or round_t >= second_at):
 			_tick_problem(pr, dt)
-	_tick_tramps()
 	if contested:
 		var a0 := alive_of(0)
 		var a1 := alive_of(1)
 		if a0 == 0 and a1 == 0:
-			_end_round(-1, "everyone got painted")
+			# Both wiped on the same tick (the overtime drip, a trade): more damage dealt this round takes it.
+			var dw := -1 if absf(_round_dmg[0] - _round_dmg[1]) < 1.0 else (0 if _round_dmg[0] > _round_dmg[1] else 1)
+			_end_round(dw, "everyone got painted")
 		elif a0 == 0:
 			_end_round(1, "RED wiped out")
 		elif a1 == 0:
 			_end_round(0, "BLUE wiped out")
-		elif round_t >= rt:
-			if a0 != a1:
-				_end_round(0 if a0 > a1 else 1, "more players standing")
-			else:
+		elif round_t >= rt and not overtime:
+			overtime = true   # both teams still standing: OVERTIME (review 3.9 S6: no win for hiding at base)
+			_ot_t = 0.0
+			game.announce("OVERTIME", true)
+			Net.log_line("Paintball round %d: overtime" % round_n)
+		elif overtime:
+			_ot_t += dt
+			for p in players():
+				if not out.get(p.peer_id, false):
+					var ps: Dictionary = _ps(p.peer_id)
+					ps.hp = float(ps.hp) - OT_DRIP * dt
+					ps.hurt = _clock   # (no regen in overtime)
+					if float(ps.hp) <= 0.0:
+						_eliminate(p, 0, false)
+			if _ot_t >= OT_MAX:
+				# Still both standing: the team that dealt more damage this round, then more paint health left.
 				var h := [0.0, 0.0]
 				for p in players():
 					if not out.get(p.peer_id, false):
 						h[p.team] += float(_ps(p.peer_id).hp)
-				_end_round(-1 if absf(h[0] - h[1]) < 1.0 else (0 if h[0] > h[1] else 1), "time")
+				var w := 0 if _round_dmg[0] > _round_dmg[1] else 1
+				if absf(_round_dmg[0] - _round_dmg[1]) < 1.0:
+					w = -1 if absf(h[0] - h[1]) < 1.0 else (0 if h[0] > h[1] else 1)
+				_end_round(w, "overtime: more damage dealt")
 	elif not team_players(0).is_empty() and not team_players(1).is_empty():
 		round_n -= 1   # people joined a round that had nobody to fight: start it properly
 		_start_round()
@@ -427,6 +598,8 @@ func _record_history() -> void:
 # ------------------------------------------------------------------ players: movement, ammo, health
 
 func _tick_players(dt: float) -> void:
+	if _wbtn != null:
+		_wbtn.filter(game.inputs)   # (bot and lab inputs written this tick: a click on the bucket is the bucket's)
 	for p in players():
 		var pid: int = p.peer_id
 		var s: Dictionary = _ps(pid)
@@ -435,8 +608,7 @@ func _tick_players(dt: float) -> void:
 		var pressed: int = b & ~int(_prev_b.get(pid, 0))
 		_prev_b[pid] = b
 		if out.get(pid, false):
-			p.button_mask = -1
-			p.face_aim = false
+			p.face_aim = false   # (button_mask: _tick_balloons, the throw cooldown)
 			if p.mods.has("speed") or p.mods.has("grip"):
 				p.mods = {}
 			if _out_t.has(pid):
@@ -515,14 +687,7 @@ func _tick_players(dt: float) -> void:
 		if float(s.hp) < Guns.HP and _clock - float(s.hurt) > REGEN_DELAY:
 			s.hp = minf(float(Guns.HP), float(s.hp) + REGEN_RATE * dt)
 			s.regen = true
-		# Base bucket: reserve paint refills.
-		var bp: Vector3 = map.bases[p.team]
-		if Vector2(p.global_position.x - bp.x, p.global_position.z - bp.z).length() < map.base_r and int(s.res) < int(wd.reserve):
-			s.rf = float(s.rf) + BASE_REFILL * dt
-			if s.rf >= 1.0:
-				var add := int(s.rf)
-				s.rf = float(s.rf) - add
-				s.res = mini(int(wd.reserve), int(s.res) + add)
+		# (Reserve paint: hold LMB on your base's paint bucket, on_hold below; a paint jug.)
 		# Kiddie pool: washes paint off (heals)
 		if map.pool != Vector3.INF:
 			var in_pool: bool = Vector2(p.global_position.x - map.pool.x, p.global_position.z - map.pool.z).length() < map.pool_r - 0.2 and p.global_position.y < 1.6
@@ -530,6 +695,10 @@ func _tick_players(dt: float) -> void:
 				_heal(p, POOL_HEAL * dt, false)
 
 
+## Trampolines (BOING). A bounce never knocks you down (playtest 2026-11-29: the sudden velocity change and
+## the hard landing both tripped player.gd's "hit hard = knocked" check): while a bounce is in the air, and a
+## moment after it lands, we keep the player's last_v in step with its velocity, so that check sees no jolt.
+## (The mode ticks before the player bodies: game.gd is their ancestor.)
 func _tick_tramps() -> void:
 	for e in game.entities.values():
 		if not is_instance_valid(e) or not (e is RigidBody3D) or e.freeze:
@@ -538,14 +707,32 @@ func _tick_tramps() -> void:
 			var d := Vector2(e.global_position.x - tp.x, e.global_position.z - tp.z).length()
 			var feet: float = e.global_position.y - (0.85 if e.has_meta("is_player") else 0.3)
 			if d < map.tramp_r and feet > map.tramp_top - 0.15 and feet < map.tramp_top + 0.35 and e.linear_velocity.y < 1.0:
-				e.linear_velocity.y = 10.5
+				e.linear_velocity.y = TRAMP_V
 				if e.has_meta("is_player"):
+					e.last_v = e.linear_velocity
+					_bounce[e.peer_id] = [_clock, _clock + 0.4]
+					tramp_bounces += 1
 					game.fx("poof", e.global_position + Vector3.DOWN * 0.8, 0.4)
+	_tick_bounce()
+
+
+func _tick_bounce() -> void:
+	for pid in _bounce.keys():
+		var p = game.players_by_peer.get(pid)
+		var bt: Array = _bounce[pid]
+		if p == null or not is_instance_valid(p) or _clock > float(bt[0]) + 6.0:
+			_bounce.erase(pid)
+			continue
+		p.last_v = p.linear_velocity
+		if absf(p.linear_velocity.y) > 0.6:
+			bt[1] = maxf(float(bt[1]), _clock + 0.35)   # still in the air: keep it going
+		elif _clock > float(bt[1]):
+			_bounce.erase(pid)   # landed a moment ago: done
 
 
 func _heal(p, amount: float, fx := true) -> void:
 	var s: Dictionary = _ps(p.peer_id)
-	if float(s.hp) >= Guns.HP:
+	if float(s.hp) >= Guns.HP or overtime:
 		return
 	s.hp = minf(float(Guns.HP), float(s.hp) + amount)
 	if fx:
@@ -737,6 +924,8 @@ func _damage(q, by, dmg: float, dir: Vector3, head: bool, wd: Dictionary) -> voi
 	painted[q.peer_id] = painted.get(q.peer_id, 0) + 1
 	tags[bpid] = tags.get(bpid, 0) + 1
 	dmg_by[bpid] = float(dmg_by.get(bpid, 0.0)) + dmg
+	if by != null and teams.has(bpid) and by.team != q.team:
+		_round_dmg[teams[bpid]] += dmg
 	if head:
 		heads[bpid] = heads.get(bpid, 0) + 1
 	hits_landed += 1
@@ -819,7 +1008,7 @@ func _hurt_note(pid: int, from: Vector3, dmg: int) -> void:
 func _sync() -> void:
 	var ps := players()
 	var b := PackedByteArray()
-	b.resize(9 + ps.size() * 10)
+	b.resize(9 + ps.size() * 11)
 	var gf := (1 if map.ground != null and map.ground.get_meta("slippery", false) else 0) | (2 if _sprk_on else 0) | (4 if head_t[0] > 0.0 else 0) | (8 if head_t[1] > 0.0 else 0)
 	b.encode_u8(0, gf)
 	b.encode_half(1, wind.x)
@@ -840,7 +1029,8 @@ func _sync() -> void:
 		b.encode_u8(o + 7, fl)
 		b.encode_u8(o + 8, maxi(0, Guns.IDS.find(str(s.w))))
 		b.encode_u8(o + 9, clampi(int(255.0 * (1.0 - float(s.rl) / float(wd.reload))) if float(s.rl) > 0.0 else 0, 0, 255))
-		o += 10
+		b.encode_s8(o + 10, clampi(int(round(clampf(p.aim.y, -1.0, 1.0) * 127.0)), -127, 127))   # aim pitch (the marker's angle)
+		o += 11
 	_net_count(b.size())
 	_send_all("_c_state", [b])
 	if _board_dirty:
@@ -960,7 +1150,10 @@ func _take(p, kind: String) -> bool:
 
 # ------------------------------------------------------------------ hecklers: water balloons
 
-func _tick_balloons() -> void:
+## Hecklers' water balloons: a pile of 5 on each deck, one back every BALLOON_REFILL seconds; after a throw a
+## heckler waits BALLOON_CD seconds before picking up the next (review 3.9 S1: unlimited instant balloons
+## dominated at 8+ players).
+func _tick_balloons(dt: float) -> void:
 	var live: Array = []
 	for b in _balloons:
 		if is_instance_valid(b) and not b.dead:
@@ -968,21 +1161,44 @@ func _tick_balloons() -> void:
 	_balloons = live
 	var per_deck := {-1.0: 0, 1.0: 0}
 	for b in _balloons:
-		per_deck[-1.0 if b.global_position.z < 0 else 1.0] += 1
-	for s in [-1.0, 1.0]:
-		if per_deck[s] < 5:
+		if b.has_meta("on_pile"):
+			per_deck[-1.0 if b.global_position.z < 0 else 1.0] += 1
+	for k in 2:
+		var s := -1.0 if k == 0 else 1.0
+		_bal_t[k] = maxf(0.0, float(_bal_t[k]) - dt)
+		if per_deck[s] < 5 and (_bal_t[k] <= 0.0 or round_n == 0):
+			_bal_t[k] = BALLOON_REFILL
 			var x := randf_range(-map.deck_x - 1.0, map.deck_x + 1.0)
 			var c: Color = [Color(0.4, 0.7, 1.0), Color(1.0, 0.5, 0.8), Color(1.0, 0.85, 0.3)][randi() % 3]
 			var bal = game.spawn("prop", Vector3(x, map.deck_y - 0.5, s * (map.deck_z + 1.2)), {"shape": "sphere", "radius": 0.22, "color": c,
 				"mass": 1.0, "fragility": 0.0, "splat": true, "bounce": 0.0})
 			bal.set_meta("balloon", true)
+			bal.set_meta("on_pile", true)
 			_balloons.append(bal)
+	# Who holds one, who just threw one
+	for p in players():
+		var pid: int = p.peer_id
+		if not out.get(pid, false):
+			continue
+		var held = p.grab_target if is_instance_valid(p.grab_target) and p.grab_target.has_meta("balloon") else null
+		var had = _bal_held.get(pid)
+		if held != null:
+			if held.has_meta("on_pile"):
+				held.remove_meta("on_pile")
+			_bal_held[pid] = held
+		elif had != null:
+			_bal_held.erase(pid)
+			_bal_cd[pid] = _clock + BALLOON_CD   # let go of it (a throw): wait before the next
+		# On cooldown: no picking up (the grab button does nothing up there for a moment)
+		p.button_mask = (~2) if held == null and _clock < float(_bal_cd.get(pid, 0.0)) else -1
 
 
 func on_splat(prop, _body) -> void:
 	if not prop.has_meta("balloon"):
 		return
 	var who: int = prop.get_meta("last_toucher", 0)
+	if who == 0 or not teams.has(who):
+		return   # nobody threw it (it rolled off the deck): no splash, no award (review 3.9 S4)
 	var t: int = teams.get(who, -1)
 	balloon_splats += 1
 	game.fx("splash", prop.global_position, 1.4)
@@ -1109,6 +1325,8 @@ static func jet_angle(i: int, phase: float) -> float:
 
 
 func _spawn_dog() -> void:
+	if dog != null and is_instance_valid(dog):
+		return   # (one Biscuit: a problem started twice never orphans a dog, review 3.9 S3)
 	dog = game.spawn("prop", map.dog_start, {"name": "Biscuit", "parts": [
 		{"size": Vector3(0.32, 0.32, 0.75), "color": Color(0.75, 0.5, 0.25)},
 		{"shape": "sphere", "radius": 0.2, "offset": Vector3(0, 0.22, -0.45), "color": Color(0.8, 0.55, 0.3)},
@@ -1360,16 +1578,17 @@ func _tick_mower(dt: float) -> void:
 func _tick_storm(dt: float) -> void:
 	_bolt_t -= dt
 	if _bolt_t <= 0.0:
-		_bolt_t = randf_range(3.0, 5.0)
-		var ps: Array = players().filter(func(q): return not out.get(q.peer_id, false))
-		var at := Vector3(randf_range(-map.half.x * 0.7, map.half.x * 0.7), 0, randf_range(-map.half.y * 0.7, map.half.y * 0.7))
-		if not ps.is_empty() and randf() < 0.7:
-			var q = ps[randi() % ps.size()]
-			at = q.global_position + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-		at.y = 0.05
-		var ring = game.spawn("prop", at, {"shape": "cyl", "radius": 2.6, "height": 0.04, "color": Color(1, 0.95, 0.3, 0.45), "nocol": true,
-			"frozen": true, "nograb": true, "fragility": 0.0})
-		_bolts.append([ring, at, 1.6])
+		_bolt_t = randf_range(BOLT_EVERY[0], BOLT_EVERY[1])
+		var spot = _bolt_spot()
+		if spot != null:
+			var at: Vector3 = spot[0]
+			var ring = game.spawn("prop", at, {"shape": "cyl", "radius": BOLT_R, "height": 0.04, "color": Color(1, 0.95, 0.3, 0.45), "nocol": true,
+				"frozen": true, "nograb": true, "fragility": 0.0})
+			var li := -1
+			if Net.lab != "":
+				bolt_log.append([snappedf(_clock, 0.01), spot[1]])
+				li = bolt_log.size() - 1
+			_bolts.append([ring, at, BOLT_WARN, li])
 	var keep: Array = []
 	for b in _bolts:
 		b[2] -= dt
@@ -1380,17 +1599,62 @@ func _tick_storm(dt: float) -> void:
 			game.despawn(b[0].eid)
 		var at: Vector3 = b[1]
 		game.fx("boom", at + Vector3.UP * 0.5, 0.7)
+		var struck: Array = []
 		for e in game.entities.values():
 			if not is_instance_valid(e) or not (e is RigidBody3D) or e.freeze:
 				continue
 			var d: Vector3 = e.global_position - at
-			if d.length() < 2.8:
+			if d.length() < BOLT_R + 0.2:
+				var flat := Vector3(d.x, 0, d.z).normalized() if Vector2(d.x, d.z).length() > 0.05 else Vector3(1, 0, 0)
 				if e.has_meta("is_player"):
 					if out.get(e.peer_id, false):
 						continue
-					e.knock(1.6)
-				e.apply_central_impulse((Vector3(d.x, 0, d.z).normalized() * 4.0 + Vector3.UP * 7.0) * minf(e.mass, 60.0))
+					# A shove out of the ring, never a knock-down (it took people's controls away)
+					_bolt_hit[e.peer_id] = _clock
+					struck.append(e.peer_id)
+					e.apply_central_impulse((flat * BOLT_SHOVE + Vector3.UP * 1.5) * e.mass)
+					e.last_v = e.linear_velocity
+					continue
+				e.apply_central_impulse((flat * 4.0 + Vector3.UP * 7.0) * minf(e.mass, 60.0))
+		if int(b[3]) >= 0:
+			bolt_log[int(b[3])].append(struck)
 	_bolts = keep
+
+
+## Where the next strike goes: [spot, the pid it's aimed at or 0], or null = skip this one. Aimed strikes (BOLT_AIMED) go near a live player who
+## wasn't the last one aimed at and hasn't been struck or aimed at in BOLT_PLAYER_CD seconds; every strike
+## (aimed or not) keeps BOLT_R + 1 m away from anyone still in that cooldown.
+func _bolt_spot():
+	var ps: Array = players().filter(func(q): return not out.get(q.peer_id, false))
+	var cooling := func(q) -> bool: return _clock - float(_bolt_hit.get(q.peer_id, -99.0)) < BOLT_PLAYER_CD
+	var clear := func(pos: Vector3) -> bool:
+		for q in ps:
+			if cooling.call(q) and Vector2(q.global_position.x - pos.x, q.global_position.z - pos.z).length() < BOLT_R + 1.0:
+				return false
+		return true
+	var aimed := 0
+	var at = null
+	if randf() < BOLT_AIMED:
+		var cands: Array = ps.filter(func(q): return q.peer_id != _bolt_last and not cooling.call(q))
+		if not cands.is_empty():
+			var q = cands[randi() % cands.size()]
+			var pos: Vector3 = q.global_position + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+			if clear.call(pos):
+				at = pos
+				aimed = q.peer_id
+	if at == null:
+		for i in 10:
+			var pos := Vector3(randf_range(-map.half.x * 0.7, map.half.x * 0.7), 0, randf_range(-map.half.y * 0.7, map.half.y * 0.7))
+			if clear.call(pos):
+				at = pos
+				break
+	if at == null:
+		return null
+	at.y = 0.05
+	if aimed != 0:
+		_bolt_last = aimed
+		_bolt_hit[aimed] = _clock
+	return [at, aimed]
 
 
 ## Crates parachute into the middle. Touch one: a SLUGGER, a SPLATTER, a paint refill, or BIG HEAD
@@ -1442,6 +1706,8 @@ func on_player_spawned(p) -> void:
 	if pid != 1 and Net.players.has(pid):
 		rpc_id(pid, "_c_map", map_id)   # late joiners
 	_fresh(pid)
+	if not _fill_bots.is_empty() and not teams.has(pid) and not team_plan.has(pid) and is_instance_valid(_fill_bots[0]):
+		teams[pid] = int(_fill_bots[0].team)   # a newcomer takes a bot's team (the bot leaves at the next round)
 	p.team = team_of(pid)
 	_board_dirty = true
 	if _pause <= 0.0 and round_t > 5.0 and contested:
@@ -1497,7 +1763,7 @@ func prompt_for(p) -> String:
 	if int(st.fl) & 2:
 		return "="
 	if mag <= 0 and int(st.res) <= 0:
-		return "=NO PAINT    BASE"
+		return "=NO PAINT"
 	if mag < int(wd.mag) * 0.35 and int(st.res) > 0:
 		return "={reload} reload"
 	if _cl_t < 14.0:
@@ -1506,14 +1772,19 @@ func prompt_for(p) -> String:
 
 
 ## The server's HUD dictionary: just numbers; pb_ui.gd draws the score bar.
-## pb = [red pts, blue pts, round, seconds left (-1 between rounds), match winner, round winner,
-##       pause seconds, red alive, blue alive, red players, blue players]; pbp = active problems.
+## pb = [red pts, blue pts, round, seconds left (-1 between rounds; overtime: its seconds left), match winner,
+##       round winner, pause seconds, red alive, blue alive, red players, blue players, overtime (0/1)];
+## pbp = active problems.
 func hud() -> Dictionary:
 	var pbp := PackedByteArray()
 	for pr in active:
 		pbp.append(PROBLEMS.find(pr))
-	var h := {"pb": PackedInt32Array([points[0], points[1], round_n, ceili(maxf(0.0, round_time() - round_t)) if _pause <= 0.0 and round_n > 0 else -1,
-			_winner, _round_winner, ceili(_pause) if _pause > 0.0 else 0, alive_of(0), alive_of(1), team_players(0).size(), team_players(1).size()]),
+	var secs := ceili(maxf(0.0, round_time() - round_t)) if _pause <= 0.0 and round_n > 0 else -1
+	if overtime and _pause <= 0.0:
+		secs = ceili(maxf(0.0, OT_MAX - _ot_t))
+	var h := {"pb": PackedInt32Array([points[0], points[1], round_n, secs,
+			_winner, _round_winner, ceili(_pause) if _pause > 0.0 else 0, alive_of(0), alive_of(1), team_players(0).size(), team_players(1).size(),
+			1 if overtime and _pause <= 0.0 else 0]),
 		"pbp": pbp}
 	if _pause > 0.0 and round_n > 0:
 		if _winner >= 0:
@@ -1570,12 +1841,12 @@ func _c_state(b: PackedByteArray) -> void:
 	var st := {}
 	var o := 9
 	for i in n:
-		if o + 10 > b.size():
+		if o + 11 > b.size():
 			break
 		var pid := b.decode_u32(o)
 		st[pid] = {"hp": b.decode_u8(o + 4), "mag": b.decode_u8(o + 5), "res": b.decode_u8(o + 6), "fl": b.decode_u8(o + 7),
-			"w": mini(b.decode_u8(o + 8), Guns.IDS.size() - 1), "rl": b.decode_u8(o + 9) / 255.0}
-		o += 10
+			"w": mini(b.decode_u8(o + 8), Guns.IDS.size() - 1), "rl": b.decode_u8(o + 9) / 255.0, "ay": b.decode_s8(o + 10) / 127.0}
+		o += 11
 	_st = st
 	if multiplayer.has_multiplayer_peer():
 		_on_my_state(st.get(multiplayer.get_unique_id()))
@@ -1957,10 +2228,25 @@ func _process(dt: float) -> void:
 			p.add_child(nd)
 			Build.add_parts(nd, gun_parts(wid, TEAM_COLORS[maxi(0, p.team) % 2], true), true)
 			nd.position = Vector3(0.36, 0.28, -0.32)
-			g = [nd, wid]
+			var grip = g[2] if g != null and g.size() > 2 and is_instance_valid(g[2]) else null
+			if grip == null:
+				grip = _make_grip(p)
+			if grip != null:
+				grip.gun = nd
+				grip.kind = wid
+			g = [nd, wid, grip]
 			_guns[p.eid] = g
-		g[0].visible = not st.is_empty() and not is_out and not (int(p.net_flags) & 1)
-		var crouch: bool = (int(st.get("fl", 0)) & 4) != 0 and not is_out and not (int(p.net_flags) & 2)
+		var shown: bool = not st.is_empty() and not is_out and not (int(p.net_flags) & 1)
+		var knocked: bool = (int(p.net_flags) & 2) != 0
+		g[0].visible = shown and (not knocked or g[2] == null)   # (knocked flat: the marker is out of your hands)
+		var crouch: bool = (int(st.get("fl", 0)) & 4) != 0 and not is_out and not knocked
+		if g[2] != null and is_instance_valid(g[2]):
+			# The two-handed hold (pb_grip.gd): on while the marker is out and you're on your feet.
+			g[2].active = shown and not knocked
+			var want := asin(clampf(float(st.get("ay", 0.0)), -1.0, 1.0))
+			if pid == multiplayer.get_unique_id() and game.rig != null and game.rig.cam != null:
+				want = asin(clampf(-game.rig.cam.global_basis.z.y, -1.0, 1.0))   # my own: the camera, no lag
+			g[2].pitch = lerpf(float(g[2].pitch), want, clampf(dt * 14.0, 0.0, 1.0))
 		if crouch:
 			var anim := "crouch-walk" if float(p.get("_speed")) > 0.6 else "crouch"
 			if str(p.get_meta("anim_override", "")) != anim:
@@ -1971,6 +2257,21 @@ func _process(dt: float) -> void:
 			g[0].position = Vector3(0.36, 0.28, -0.32)
 		_scale_head(p, 2.6 if p.team >= 0 and p.team < 2 and _cl_heads[p.team] else 1.0, dt)
 	_local_shooter(dt)
+
+
+## The two-handed marker hold for a character (pb_grip.gd under its skeleton); null for the old capsule body.
+func _make_grip(p):
+	var ch = p.get("_char")
+	if ch == null or not is_instance_valid(ch):
+		return null
+	var sks: Array = (ch as Node).find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return null
+	var grip := PbGrip.new()
+	grip.name = "PbGrip"
+	grip.body = p
+	(sks[0] as Skeleton3D).add_child(grip)
+	return grip
 
 
 ## Own player: ADS zoom, the shoulder camera, predicted shots (recoil, sound, the magazine count).

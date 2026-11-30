@@ -377,7 +377,8 @@ func _draw_top(vs: Vector2, pb: Array, probs: Array) -> void:
 	var mid := Rect2(cx - 62, y, 124, 54)
 	_panel(mid, Color(0.08, 0.06, 0.14, 0.8))
 	var secs: int = pb[3]
-	_text(Vector2(mid.position.x, y + 20), "ROUND %d" % maxi(1, int(pb[2])), 14, Color(1, 0.92, 0.6), HORIZONTAL_ALIGNMENT_CENTER, mid.size.x, true, 0)
+	var ot: bool = pb.size() > 11 and int(pb[11]) == 1
+	_text(Vector2(mid.position.x, y + 20), "OVERTIME" if ot else "ROUND %d" % maxi(1, int(pb[2])), 14, Color(1, 0.45, 0.35) if ot else Color(1, 0.92, 0.6), HORIZONTAL_ALIGNMENT_CENTER, mid.size.x, true, 0)
 	var clock := "%d:%02d" % [secs / 60, secs % 60] if secs >= 0 else "--"
 	_text(Vector2(mid.position.x, y + 46), clock, 26, Color(1, 0.4, 0.35) if secs >= 0 and secs <= 10 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, mid.size.x, true, 0)
 	for t in 2:
