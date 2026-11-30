@@ -15,7 +15,7 @@ buoyancy, sinkers, burners, hot-foot/toast, lurkers + swaps, hang grips, perch-g
 jump 5.2 m/s, about 1.4 m of clearance) and `camera_rig.gd` (spring arm on layer 1).
 
 **Revised 2026-11-29 with the owner's answers** (one climb per match; pay milestones at floors 3, 6, 9 and the
-roof; the valve win is shared; sprinklers and splashdown stay; a new general world-button system instead of
+roof, time pay, MVP boosts and 150 for the valve opener; the valve win is shared; sprinklers and splashdown stay; a new general world-button system instead of
 the casino's buttons; no victory lap; no cat; keep the name; a straight box). See 11.
 
 ---
@@ -266,52 +266,82 @@ and surge are tunables (`FLOORS[k]`).
 
 The results show one ranking line, `FLOOR  Smucko 10 · Ember 7 · Crispy 7 · ...`, followed by the awards.
 
-### Pay: through the existing system only (no core change)
+### Pay (owner, 2026-11-29: "150 for valve opener. Longer matches should pay more, MVPs/key players on these matches should provide boosts.")
 
-`Wallet.earnings` pays **10 for playing + 30 per "win" + 15 per "fame" + 20 per "shame"**. Pay by floor
-uses fame **milestone notes** (`note(pid, title, "fame")`), given once per match:
+**The formula, per player, per climb:**
 
-| Note | Kind | Pays | Who |
+```
+take-home = 10                                  played (existing PLAYED)
+          + 15 x milestones reached             FLOOR 3, FLOOR 6, FLOOR 9, THE ROOF (fame notes)
+          + 10 x full minutes you stayed dry    time pay, at most 3 minutes (30)
+          + 30 if you're a climb winner         round_mode's note_all(match_winners) (win)
+          + your ONE best boost                 15, or 20 for the valve (fame, + a 5 top-up for the valve)
+          + shame awards                        20 each (existing "chaos pays")
+          capped at 150                         the mode trims the time pay first
+```
+
+- **Longer climbs pay more** in two ways: you reach more milestones, and every full minute you stay dry
+  pays 10. The time pay stops at 3 minutes because the roof arrives at 3:09: past that, the roof milestone
+  and the win do the paying (and the valve opener's 150 stays the top).
+- **The valve opener's take-home is 150**: 10 + 60 (all four milestones) + 30 (3 minutes) + 30 (the win) +
+  20 (the valve boost). Nobody can beat it: a player keeps only one boost, and the other boosts are 15, so
+  any other roof winner tops out at 145. The 150 cap covers shame awards too (the mode trims the time pay
+  so the sum never goes over).
+
+**MVP / key-player boosts** (each goes to the top player for it, via `award(lines, dict, ...)`; a player
+keeps only their best one, the next one in line gets it instead):
+
+| Boost | Who | Pays | How the server counts it |
 |---|---|---|---|
-| (played) | - | 10 | everyone |
-| **FLOOR 3** | fame | 15 | reached floor 3 |
-| **FLOOR 6** | fame | 15 | reached floor 6 |
-| **FLOOR 9** | fame | 15 | reached floor 9 |
-| **THE ROOF** | fame | 15 | reached the roof (the top) |
-| Climb winner (`round_mode` `note_all(match_winners)`) | win | 30 | everyone dry at the end (last one dry, the valve opening, or the buzzer) |
-| **Turned the valve** | fame | 15 | whoever gave the last quarter turn |
-| Lurker of the deep (kept) | fame | 15 | top lurker: drags + swaps |
-| Pushed a friend in (kept) | shame | 20 | most toasts caused while alive |
-| First one in (kept) | shame | 20 | first toast of the climb (3+ players) |
-| Sent back down (new, F7) | shame | 20 | most dumbwaiter riders sent down to the lava |
-| ~~Highest perch, Fan club, Saved the cat, Threw the cat, Pants on fire~~ | | | dropped: the floors are the "how high" award now, and fewer side awards keep the total in line |
+| **Turned the valve** | whoever gave the last quarter turn | 20 (fame 15 + a 5 top-up) | the valve's `on_button` |
+| **First up** | the most floors where you were first through the lock | 15 | the first pid to stand dry on floor k+1, per floor |
+| **Stack builder** (F5) | the most foam blocks / toy chests carried into the stack under a hatch that somebody then climbed through | 15 | a block's last carrier, counted when a player goes up the hatch within 2 s of standing on a stack within 1.5 m of it |
+| **Bridge builder** (F9) | the most scaffold planks laid across the gap that somebody else then walked over | 15 | a plank's last carrier, counted when another player is grounded on it over the gap |
+| **Lift operator** (F4, F7) | the most other players carried up by your button presses (dumbwaiter UP, a dentist chair raised under someone who then made the cage) | 15 | the presser of the trip, counted when the rider reaches the next floor |
+| **Lurker of the deep** (kept) | the top lurker: drags + swaps | 15 | today's code |
 
-**What you take home, by best floor**
+Shame awards (20 each, not boosts, kept from today plus one new): **Pushed a friend in**, **First one in**
+(3+ players), **Sent back down** (most dumbwaiter riders sent down to the lava). Dropped: Highest perch,
+Fan club, Saved the cat, Threw the cat, Pants on fire.
 
-| Best floor | Not a winner | Winner | Winner + valve |
-|---|---|---|---|
-| 1-2 | 10 | 40 | - |
-| 3-5 | 25 | 55 | - |
-| 6-8 | 40 | 70 | - |
-| 9 | 55 | 85 | - |
-| Roof | 70 | 100 | **115** (the most anyone can get, before side awards) |
+**What you take home** (typical minutes dry for each best floor; boosts and shame not included)
 
-The winner's pay is simply the floor they were on when the climb ended, plus the win: last one dry on F4
-takes 55, on F7 70. The valve is only on the roof, so 115 needs the roof.
+| Best floor | Minutes dry (typical) | Not a winner | Winner | Winner + a 15 boost | Valve opener |
+|---|---|---|---|---|---|
+| 1-2 | 0 | 10 | 40 (a 2-player climb) | 55 | - |
+| 3-5 | 1-2 | 35-45 | 65-75 | 80-90 | - |
+| 6-8 | 2 | 60 | 90 | 105 | - |
+| 9 | 2-3 | 75-85 | 105-115 | 120-130 | - |
+| Roof | 3 | 100 | 130 | 145 | **150** |
 
 ### Checked against the other games
-| Game | Typical winner | Typical other player | 8-player match total |
+| Match | Typical winner | Typical other player | 8-player total |
 |---|---|---|---|
-| A best-of-3 FFA (today's Floor is Lava, Patio Panic...) | 40-70 (played + match win + 0-2 awards) | 10-30 | about 250 (31 a player) |
-| DEADLINE (co-op shift) | 40-100 (CLOCKED OUT win + 15 per overtime ride) | the same | about 320-450 |
-| **Skyrise, a good climb** (2 reach the roof and share the valve win, 1 reaches F9, 1 F7, 2 reach F3-5, 2 out on F1-2) | 115 / 100 | 10-55 | **about 435** (54 a player): 80 played + 15 milestones (225) + 2 wins (60) + valve 15 + about 55 of side awards |
-| **Skyrise, a short climb** (the last one dry wins on F6; 1 more reached F6, 2 reached F3-5, 4 out on F1-2) | 70 | 10-40 | **about 255** (32 a player): 80 + 6 milestones (90) + 1 win (30) + 55 |
+| A best-of-3 FFA (today's Floor is Lava, Patio Panic...) | 40-70 | 10-30 | about 250 (31 a player) |
+| DEADLINE (co-op shift) | 40-100 | the same | about 320-450 (40-56 a player) |
+| **Skyrise, a short climb** (over at 2:10: last one dry on F6 with a boost; 1 more reached F6; 2 reached F3-5; 4 out on F1-2 with 3 side awards) | 105 | 10-60 | **about 345** (43 a player): 105 + 60 + 2 x 35 + 4 x 10 + Stack builder 15 + side awards 55 |
+| **Skyrise, a full climb** (2 on the roof share the win, one opens the valve; 1 reached F9, 1 F7, 2 F3-5, 2 out on F1-2) | 150 / 145 | 10-100 | **about 615** (77 a player): 150 + 145 + F9 85 (+ Bridge builder 15) + F7 60 (+ Lift operator 15) + 2 x 35 + 2 x 10 + side awards 55 |
 
-So Skyrise pays like a normal FFA match when the climb ends low, and like a good DEADLINE shift when people
-reach the roof, which is what "paid by floor" should mean. The worst case (all 12 reach the roof and open
-the valve) is 12 x (10 + 60 + 30) + 15 = 1215, about 101 each. That's rare (12 people through F9's 6 s
-window) and about what a full-overtime DEADLINE crew gets.
-Ledger points follow the same notes (fame 1, win 3), so climbing also counts on the party ledger.
+So a short climb pays like a good DEADLINE shift, and a full climb pays about 2.5x a normal FFA match and
+about 1.5x DEADLINE. That's what the owner asked for: long climbs and key players are paid. The worst case
+(all 12 on the roof, the valve opened) is 150 + 11 x 145 at the very most, about 1745 (145 each); in
+practice it's lower, because only one player gets each boost (12 x 130 + 5 x 15 + 20 = about 1655).
+Ledger points follow the notes (fame 1, win 3); the time pay and the valve's 5 top-up give no ledger points.
+
+### The one core change the payout needs
+The existing kinds only pay 30 / 15 / 20, so the time pay (10 a minute), the valve's 5 top-up and the cap's
+trim need a coins-only note. Exactly:
+- `scripts/wallet.gd`, `earnings()`: a kind written `"pay:N"` pays N coins:
+  ```gdscript
+  var k := str(a[2])
+  n += int(k.substr(4)) if k.begins_with("pay:") else int(PER_AWARD.get(k, 0))
+  ```
+- `scripts/net.gd`, `record_round()`: skip `"pay:N"` rows in the ledger loop (no points, no title):
+  `if str(a[2]).begins_with("pay:"): continue`
+- Nothing in `mode.gd`: the add-on calls `note(pid, "Time pay", "pay:%d" % coins)` itself.
+Without the change, the fallback is fame-only: time pay as a 15 fame note per full minute (max 45), the
+valve boost as a plain 15 fame note, and the cap at 150 by trimming time notes. That's coarser, but needs
+no core edit.
 
 ---
 
@@ -433,7 +463,7 @@ phase 2 waits for the system.
 | `lava_locks` | lava driven fast through all 40 m: every lock goes warning -> open at its height (within 0.05 m) and never before; the opening is clear (a layer-1 ray through it hits nothing); drowned after its last chance; `lk` on a client copy matches |
 | `lava_routes` | for each floor, a scripted bot starts on the arrival side with the lava pinned at h_open + 0.1, follows `ROUTE[k]` waypoints and must stand dry on floor k+1 within 12 s; a "late" pass from a raft near the last chance for the through-the-ceiling routes; the F5 hatch with a 2-block stack; the F8 springboard height; FAIL names the floor |
 | `lava_climb` (7 bots) and `lava_climb_12` | a full match: at least one bot reaches F7, the median bot reaches F3, the match ends before 4:05, best floors only ever go up by one at a time, nobody above the highest open ceiling (`_wall_bad` 0), live props never over 64 |
-| `lava_pay` | scripted best floors [2, 3, 5, 6, 8, 9, 10, 10], two winners, one valve, plus a short climb won on F6: the `awarded` rows give `Wallet.earnings` of exactly the table in 6 |
+| `lava_pay` | scripted best floors [2, 3, 5, 6, 8, 9, 10, 10] with set dry times, two winners, one valve, one of each boost, a shame award on the valve opener, plus a short climb won on F6: `Wallet.earnings` gives exactly the formula in 6, the valve opener gets exactly 150, nobody gets over 150, nobody keeps two boosts |
 | `lava_valve` | bots on the catwalk press the wheel 8 times through the world-button `press()`: the lava crusts, the climb ends, everyone dry is a match winner |
 | `lava_unstuck` | `unstuck_point` never returns a higher floor than yours, and refuses inside routes |
 | kept: `lava_float`, `lava_touch`, `lava_hang`, `lava_scale` (now per floor + the prop cap), `walls`, `smoke` | |
@@ -450,7 +480,7 @@ plus button presses for the dumbwaiter and the valve. Lurker bots stay as they a
 
 | Phase | What | Labs that must pass |
 |---|---|---|
-| **1. Shell, schedule, money** | the 10-floor shell + lava sea + LAVA-O-METER; `FLOORS[k]` schedule; lock state machine with kinematic placeholder doors; **placeholder routes** (a plain stair on every floor); single-climb match; best-floor tracking, ranking, milestone notes; sprinkler and splashdown rules; unstuck, walls, bounds; one screenshot to check the camera | `lava_sched`, `lava_locks`, `lava_pay`, `smoke`, `walls`, `lava_unstuck` |
+| **1. Shell, schedule, money** | the 10-floor shell + lava sea + LAVA-O-METER; `FLOORS[k]` schedule; lock state machine with kinematic placeholder doors; **placeholder routes** (a plain stair on every floor); single-climb match; best-floor tracking, ranking, milestones, time pay, boosts and the 150 cap (with the `pay:N` core change or its fallback); sprinkler and splashdown rules; unstuck, walls, bounds; one screenshot to check the camera | `lava_sched`, `lava_locks`, `lava_pay`, `smoke`, `walls`, `lava_unstuck` |
 | **2. The real routes** | the 10 routes of section 4 (stairs with gaps, duct + updraft, fire escape, cage rungs + floating car, hatch, climbing wall, dumbwaiter + collapse, springboard, plank bridge + scaffold, the valve); the world-button system (core, the orchestrator's); bot routes | `lava_routes`, `lava_valve`, `lava_climb` |
 | **3. Floors and hazards** | furniture per floor (F1-F3 first, reusing `KINDS`, then F4-F10); per-floor spawning and despawning; soap and tiles, treadmills, ball pit, box towers, steam + crust islands, the I-beam, wind; random events per floor; new awards | `lava_climb_12`, `lava_scale`, `lava_float`, `lava_touch`, `lava_hang` |
 | **4. Look and feel** | gauges, beacons, ▲ arrows, LEDs; the neighbourhood going under; the lava light from below per floor; sounds (klaxon, shutter, splashdown, valve); level.png; the new card; the DESIGN.md section | `lava_shot_f*` (not gated), the full `check_game.sh` |
@@ -465,7 +495,8 @@ round-1/2/3 room order, the cat (and its awards and tie-break), the {use} fan sw
 
 ## 11. Owner's answers (2026-11-29) and open questions
 
-Decided: one climb per match; pay milestones at floors 3, 6, 9 and the roof; the valve win is shared by
+Decided: one climb per match; pay milestones at floors 3, 6, 9 and the roof, plus time pay and MVP boosts,
+with 150 for the valve opener; the valve win is shared by
 everyone dry; sprinklers put your pants out on each new floor; falling off the outside = out at once; a new
 general world-button system, not the casino's; no victory lap; no cat; keep the name THE FLOOR IS LAVA; a
 straight 16 x 8 box, no setbacks.
@@ -473,5 +504,5 @@ straight 16 x 8 box, no setbacks.
 Still open (with what I'd pick):
 1. **World buttons**: who builds `scripts/world_buttons.gd` and when? It's a core file, so the orchestrator;
    Floor is Lava's phase 2 waits for it. *Build it once, then convert the pad modes onto it too.*
-2. **Pay range**: about 32 a player for a short climb, about 54 for a good one, up to about 101 each if all
-   12 make the roof. Fine, or should a milestone pay less? *Keep it: it only gets rich when people climb.*
+2. **The `"pay:N"` core change** to `wallet.gd` and `net.gd` (section 6): OK for the orchestrator to make,
+   or use the fame-only fallback? *Make it: other modes can use it for per-minute or per-kill pay too.*
