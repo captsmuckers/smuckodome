@@ -1,14 +1,15 @@
 extends "res://scripts/modes/mode.gd"
 ## FIRE WARS (teams, mode id "fire"). Red and Blue houses face each other across the street,
 ## with a tall chain-link fence down the middle: nobody crosses, molotovs and water go over/through.
-## Molotovs are ammo (no grabbing): walk past your crate to stock up (3), tap throw (RMB/RB) to lob
-## one where the camera looks. Hoses: Use (E/X) next to one of your hoses takes it, hold throw to
+## Molotovs are ammo (no grabbing): aim at your MOLOTOVS crate and click (hold to fill up to 3; a world
+## button, no pads since 2026-11-29), tap throw (RMB/RB) to lob one where the camera looks. Hoses: Use (E/X) next to one of your hoses takes it, hold throw to
 ## spray, Use again puts it down. Water knocks enemies flat and smashes the bottles they carry.
 ## Each house has 100% health. Every burning room drains it (0.25%/s, up to 0.6%/s fully ablaze).
-## Cats jump out of burning windows: bring them to the cat lady for +5% repairs.
-## Most house left after 2 min wins. A house at 0% burns down and loses on the spot.
+## Cats jump out of burning windows: put them in the cat lady's basket on the fence for CAT_REPAIR % repairs.
+## Most house left after ROUND_TIME wins. A house at 0% burns down and loses on the spot (both in the same
+## tick: a draw). Hoses per yard scale with the team (1-3).
 
-const ROUND_TIME := 120.0
+const ROUND_TIME := 90.0             # (120 -> 90, review 3.3 N2)
 const HP_MAX := 100.0
 const DRAIN_MIN := 0.25              # % per second for a just-lit room...
 const DRAIN_MAX := 0.6               # ...up to this when it's fully ablaze
@@ -20,22 +21,26 @@ const FENCE_H := 2.6                 # the chain-link down the middle of the str
 const ROOM_X := [-4.5, 0.0, 4.5]
 const ROOM_Y := [1.7, 4.7]
 const NEIGHBORS := [[1, 3], [0, 2, 4], [1, 5], [0, 4], [1, 3, 5], [2, 4]]
-const HYDRANT_X := [-8.5, 8.5]
+const HYDRANT_X := [-8.5, 8.5, 0.0]   # a hose on the first N: clamp(ceil(team / 2), 1, 3) (review 3.3 S2)
 const HYDRANT_Z := 5.6               # distance from the middle of the street
 const CRATE_X := 3.0
 const CRATE_Z := 6.0
-const CRATE_R := 2.4                 # stand this close to your crate to restock
 const TETHER := 15.0
 const SPRAY_R := 2.0
 const CAT_LADY_X := -17.0
-const CAT_REPAIR := 5.0
+const BASKET := Vector3(-17.0, 1.25, 0.0)   # the cat lady's basket, on the fence: a cat in it is rescued
+const BASKET_R := 0.75
+const CAT_REPAIR := 3.0              # (5 -> 3, review 3.3 S1)
+const SPRAY_RATE := 0.4              # fire intensity a hose takes off a room per second (1.0 -> 0.4, review 3.3 S1)
+const SOAK_ENEMY := 0.8              # seconds of water before an enemy falls over (0.3 -> 0.8, review 3.3 N1)
+const SOAK_MATE := 0.9
 const AMMO_MAX := 3
-const REFILL_T := 0.45               # seconds per bottle at the crate
+const REFILL_T := 0.45               # seconds per bottle while you hold the crate's button
 const THROW_CD := 0.5
 const THROW_FLAT := 9.5              # molotov throw: flat speed along the camera...
 const THROW_UP := 4.0                # ...plus this much up...
 const THROW_AIM := 9.0               # ...plus this much per unit of camera pitch (look up = further)
-const GROW := 0.04                   # fire intensity per second
+const GROW := 0.08                   # fire intensity per second (0.04 -> 0.08, review 3.3 S1)
 const SPREAD_T := 8.0
 const HOUSE_COLORS := [Color(0.86, 0.32, 0.27), Color(0.33, 0.52, 0.9)]
 const ROOF_COLORS := [Color(0.42, 0.12, 0.1), Color(0.12, 0.18, 0.4)]
@@ -49,7 +54,7 @@ var hp := [HP_MAX, HP_MAX]
 var hoses: Array = []
 var ground_fires := {}      # eid -> {"t": life left, "by": peer}
 var cats := {}              # eid -> {"t", "team", "jumped", "landed"}
-var _burned := -1           # team whose house burned down
+var _burned := -1           # team whose house burned down (2 = both in the same tick: a draw)
 var _t := 0.0
 var _soak := {}
 var _burn_cd := {}
@@ -87,7 +92,7 @@ func _init() -> void:
 	cam_dist = 8.0
 	cam_pitch = -16.0
 	title = "FIRE WARS"
-	blurb = "Walk past your crate for molotovs, throw them at their house. Take a hose (Use) to spray your fires out.\nHose them, too. Most house left wins."
+	blurb = "Burn their house, save yours."
 	time_left = ROUND_TIME
 	cam_focus = Vector3(0, 1.5, 0)
 	cam_offset = Vector3(0, 14, 16)
@@ -110,8 +115,14 @@ func crate_pos(t: int) -> Vector3:
 	return Vector3(CRATE_X, 0.0, -_f(t) * CRATE_Z)
 
 
-func cat_pad(t: int) -> Vector3:
-	return Vector3(CAT_LADY_X, 0.0, -_f(t) * 2.2)
+## A team's hoses (1-3, by team size at the start).
+func hoses_of(t: int) -> Array:
+	return hoses.filter(func(h): return is_instance_valid(h) and int(h.get_meta("team", -1)) == t)
+
+
+## Hoses for a team of n: clamp(ceil(n / 2), 1, 3).
+static func hose_count(n: int) -> int:
+	return clampi(ceili(n / 2.0), 1, HYDRANT_X.size())
 
 
 func hp_pct(t: int) -> int:
@@ -151,15 +162,22 @@ func build_static() -> void:
 			Build.paint(self, "%s SIDE" % TEAM_NAMES[t], Vector3(x, 0.035, s * 2.3), 220, tc.lightened(0.15), 180.0 if t == 0 else 0.0)   # readable from your own side
 		_build_house(t)
 	_build_fence()
-	# The cat lady sits on the fence at the end of the street, with a drop-off pad on each side.
+	# The cat lady stands at the end of the street holding a wicker basket out over the fence (no pads,
+	# 2026-11-29): carry or throw a cat into it from either side. An LED on its post says what it's worth.
+	var bk := BASKET
+	Build.cyl(self, 0.06, bk.y - 0.15, Vector3(bk.x, (bk.y - 0.15) * 0.5, bk.z), Color(0.45, 0.32, 0.2), Vector3.ZERO, false)
+	Build.cyl(self, 0.55, 0.06, bk + Vector3(0, -0.15, 0), Color(0.62, 0.45, 0.25), Vector3.ZERO, false)
+	for k in 12:
+		var a := TAU * k / 12.0
+		Build.box(self, Vector3(0.3, 0.42, 0.05), bk + Vector3(cos(a) * 0.55, 0.06, sin(a) * 0.55), Color(0.7, 0.52, 0.3), Vector3(0, -rad_to_deg(a) + 90.0, 0), false)
+	Build.cyl(self, 0.5, 0.03, bk + Vector3(0, -0.1, 0), Color(1.0, 0.6, 0.8), Vector3.ZERO, false)
 	for t in 2:
-		var pad := cat_pad(t)
-		Build.box(self, Vector3(2.6, 0.05, 2.6), pad + Vector3(0, 0.04, 0), Color(1.0, 0.6, 0.8, 0.6), Vector3.ZERO, false)
-		Build.board(self, "CAT LADY\ncats here: +%d%%" % int(CAT_REPAIR), pad + Vector3(signf(CAT_LADY_X) * 1.5, 0, 0), 90.0, 34, Build.SIGN_INK, Color(1, 0.85, 0.93), 1.0)
-	var lady := Build.model(self, "characters/character-female-b", Vector3(CAT_LADY_X - 1.9, 0, 0), Vector3(0, 1.7, 0), 90.0)
+		buttons.led(self, "cat%d" % t, self, WorldButtons.face(Vector3(bk.x, 0.55, bk.z - _f(t) * 0.07), Vector3(0, 0, -_f(t)), Vector3.UP),
+			{"size": Vector2(0.5, 0.2), "text": "+%d%%" % int(CAT_REPAIR), "color": Color(1.0, 0.6, 0.85)})
+	var lady := Build.model(self, "characters/character-female-b", Vector3(CAT_LADY_X - 1.0, 0, 0), Vector3(0, 1.7, 0), 90.0)
 	if lady != null:
 		Build.Models.play(lady, "idle")
-	Build.collider(self, Vector3(0.6, 1.7, 0.6), Vector3(CAT_LADY_X - 1.9, 0.85, 0))
+	Build.collider(self, Vector3(0.6, 1.7, 0.6), Vector3(CAT_LADY_X - 1.0, 0.85, 0))
 	# The fire department showed up and decided to watch (parked on the fence line).
 	Build.model(self, "car/firetruck", Vector3(18.5, 0, 0), Vector3(7.5, 0, 0), 90.0)
 	Build.collider(self, Vector3(7, 3, 2.6), Vector3(18.5, 1.5, 0))
@@ -240,9 +258,12 @@ func _build_house(t: int) -> void:
 	Build.collider(self, Vector3(1.4, 0.5, 1.1), c + Vector3(0, 0.25, 0))
 	for k in 5:
 		Build.cyl(self, 0.09, 0.3, c + Vector3(-0.5 + k * 0.25, 0.65, 0.1 * (k % 2)), Color(0.3, 0.6, 0.32, 0.9), Vector3.ZERO, false)
-	# A painted ring on the lawn shows where you restock.
-	Build.cyl(self, CRATE_R, 0.02, c + Vector3(0, 0.015, 0), Color(team_c, 0.35), Vector3.ZERO, false)
-	Build.hint(self, "MOLOTOVS\nwalk here to stock up", c + Vector3(0, 1.5, 0), 30, team_c.lightened(0.35))
+	# The crate is the button (no pads, 2026-11-29): aim at the bottles and click for one, hold to keep
+	# filling (one every REFILL_T). Only your team's crate works for you. The LED faces the street.
+	buttons.add(self, "crate%d" % t, self, WorldButtons.face(c + Vector3(0, 0.6, 0), Vector3.UP, Vector3(0, 0, f)),
+		{"label": "MOLOTOVS", "visual": false, "sphere": true, "size": Vector3(1.3, 0.3, 1.3), "team": t, "hold": true, "led": "crate%d" % t})
+	buttons.led(self, "crate%d" % t, self, WorldButtons.face(c + Vector3(0, 0.26, f * 0.56), Vector3(0, 0, f), Vector3.UP),
+		{"size": Vector2(1.0, 0.24), "text": "MOLOTOVS", "color": team_c.lightened(0.35)})
 	for sx in [-1.0, 1.0]:
 		Build.fence_line(self, Vector3(sx * 11.5, 0, -f * 4.9), Vector3(sx * 11.5, 0, fz - f * DEPTH))
 	for bx in [-6.2, 6.2]:
@@ -268,8 +289,8 @@ func server_start() -> void:
 			], "frozen": true, "nograb": true, "fragility": 0.0, "name": "", "fx": "window"})
 			r.health = 0.0
 			rooms[t].append(r)
-		for hx in HYDRANT_X:
-			var h := Vector3(hx, 0, -_f(t) * HYDRANT_Z)
+		for hi in hose_count(_team_size_at_start(t)):
+			var h := Vector3(HYDRANT_X[hi], 0, -_f(t) * HYDRANT_Z)
 			var n = game.spawn("prop", Transform3D(Basis(Vector3.UP, 0.0 if t == 1 else PI), _hose_home(h, t)), {"parts": [
 				{"shape": "cyl", "radius": 0.12, "height": 0.8, "rot": Vector3(90, 0, 0), "color": Color(0.75, 0.2, 0.15)},
 				{"shape": "cyl", "radius": 0.08, "height": 0.25, "rot": Vector3(90, 0, 0), "offset": Vector3(0, 0, -0.5), "color": Color(0.85, 0.7, 0.3)},
@@ -279,6 +300,20 @@ func server_start() -> void:
 			hoses.append(n)
 	if Net.lab != "":
 		_cat_t = 1e9 if not Net.lab.begins_with("fire_") else _cat_t
+
+
+## How big a team is when the round starts (the server's team plan, else half the players; labs say).
+func _team_size_at_start(t: int) -> int:
+	match Net.lab:
+		"fire_3v3", "fire_demo":
+			return 3
+		"fire_8v8":
+			return 8
+	var n := 0
+	for pid in team_plan:
+		if int(team_plan[pid]) == t:
+			n += 1
+	return maxi(n, ceili(Net.players.size() / 2.0))
 
 
 func _hose_home(h: Vector3, t: int) -> Vector3:
@@ -330,7 +365,6 @@ func _extinguish(t: int, i: int, by: int) -> void:
 	game.fx("steam", slot(t, i) + Vector3(0, 0.4, 0), 1.3)
 	if by != 0:
 		put_out[by] = put_out.get(by, 0) + 1
-		_say("%s put out a fire" % _name(by))
 
 
 func _fires_tick(dt: float) -> void:
@@ -357,17 +391,19 @@ func _fires_tick(dt: float) -> void:
 							fire[t][n] = 0.2
 							igniter[t][n] = igniter[t][i]
 							game.fx("fire", slot(t, n), 1.0)
-							_say("%s HOUSE: the fire is spreading!" % TEAM_NAMES[t])
 			var r = rooms[t][i]
 			if is_instance_valid(r):
 				r.health = f
 				r.state = int(soot[t][i] * 100.0)
-		if _burned < 0 and hp[t] <= 0.0:
-			_burned = t
-			_say("THE %s HOUSE BURNED DOWN" % TEAM_NAMES[t], true)
-		elif hp[t] < 50.0 and not _told.has("half%d" % t):
+		if hp[t] < 50.0 and hp[t] > 0.0 and not _told.has("half%d" % t):
 			_told["half%d" % t] = true
 			_say("%s HOUSE IS HALF GONE" % TEAM_NAMES[t], true)
+
+
+		# A house at 0% burns down; both in the same tick is a draw (review 3.3 S4: it used to go against RED).
+	if _burned < 0 and (hp[0] <= 0.0 or hp[1] <= 0.0):
+		_burned = 2 if hp[0] <= 0.0 and hp[1] <= 0.0 else (0 if hp[0] <= 0.0 else 1)
+		_say("BOTH HOUSES BURNED DOWN" if _burned == 2 else "THE %s HOUSE BURNED DOWN" % TEAM_NAMES[_burned], true)
 
 
 func burning(t: int) -> int:
@@ -411,10 +447,9 @@ func on_splat(prop, body) -> void:
 		if my_t >= 0:
 			if my_t == t:
 				own_goals[by] = own_goals.get(by, 0) + 1
-				_say("%s set their OWN house on fire" % _name(by), true)
+				_say("OWN GOAL", true)
 			else:
 				hits[my_t] += 1
-				_say("%s hit the %s house!" % [_name(by), TEAM_NAMES[t]])
 	elif pos.y < 2.0:
 		var g = game.spawn("prop", Vector3(pos.x, 0.08, pos.z), {"parts": [
 			{"shape": "sphere", "radius": 0.05, "color": Color(0, 0, 0, 0), "nocol": true},
@@ -439,7 +474,6 @@ func _torch(p, from: Vector3, by: int) -> void:
 	game.fx("fire", p.global_position, 0.7)
 	if by != 0 and by != p.peer_id and teams.get(by, -1) != p.team:
 		torched[by] = torched.get(by, 0) + 1
-		_say("%s torched %s" % [_name(by), p.pname])
 
 
 func _ground_fires_tick(dt: float) -> void:
@@ -488,10 +522,10 @@ func server_tick(dt: float) -> void:
 func _callouts() -> void:
 	if _t > 0.8 and not _told.has("start"):
 		_told["start"] = true
-		_say("RED vs BLUE: burn their house, save yours!", true)
+		_say("BURN THEIRS, SAVE YOURS", true)
 	if time_left > 0.0 and time_left <= 60.0 and not _told.has("60"):
 		_told["60"] = true
-		_say("ONE MINUTE LEFT   RED %d%%  -  %d%% BLUE" % [hp_pct(0), hp_pct(1)], true)
+		_say("ONE MINUTE", true)
 	if time_left > 0.0 and time_left <= 15.0 and not _told.has("15"):
 		_told["15"] = true
 		_say("15 SECONDS!", true)
@@ -513,14 +547,8 @@ func _tools_tick(dt: float) -> void:
 		if h != null and not is_instance_valid(h):
 			held_hose.erase(pid)
 			h = null
-		# Restock at your own crate.
-		if p.team >= 0 and n < AMMO_MAX and _flat_dist(p.global_position, crate_pos(p.team)) < CRATE_R:
-			_refill[pid] = float(_refill.get(pid, 0.0)) + dt
-			if _refill[pid] >= REFILL_T:
-				_refill[pid] = 0.0
-				n += 1
-				ammo[pid] = n
-		else:
+		# (restocking: the crate's world button, on_button / on_hold below)
+		if not buttons.hovering(pid):
 			_refill[pid] = 0.0
 		# Somebody on the wrong side of the fence (launched over it somehow)? Back home.
 		if p.team >= 0 and p.global_position.z * _f(p.team) > 0.4:
@@ -543,6 +571,45 @@ func _tools_tick(dt: float) -> void:
 		# Armed or hosing: the throw button is yours, so no accidental slaps.
 		if h != null or int(ammo.get(pid, 0)) > 0:
 			p.slap_cd = maxf(p.slap_cd, 0.15)
+
+
+# World buttons: the MOLOTOVS crate (your team's only; scripts/world_buttons.gd checks reach, sight, team).
+func button_enabled(pid: int, bid: String) -> bool:
+	if bid.begins_with("crate"):
+		return int(ammo.get(pid, AMMO_MAX)) < AMMO_MAX and held_hose.get(pid) == null
+	return true
+
+
+func button_refused(pid: int, bid: String, why: String) -> void:
+	if why == "disabled" and int(ammo.get(pid, 0)) >= AMMO_MAX:
+		buttons.flash(pid, "m", bid, "FULL %d/%d" % [AMMO_MAX, AMMO_MAX], 1.0, Color(0.5, 1, 0.5))
+
+
+## A click takes a bottle at once; holding keeps filling, one every REFILL_T.
+func on_button(pid: int, bid: String) -> void:
+	if bid.begins_with("crate"):
+		_give_bottle(pid)
+		_refill[pid] = 0.0
+
+
+func on_hold(pid: int, bid: String, dt: float) -> void:
+	if not bid.begins_with("crate") or int(ammo.get(pid, 0)) >= AMMO_MAX:
+		return
+	_refill[pid] = float(_refill.get(pid, 0.0)) + dt
+	if _refill[pid] >= REFILL_T:
+		_refill[pid] = 0.0
+		_give_bottle(pid)
+
+
+func _give_bottle(pid: int) -> void:
+	var n := int(ammo.get(pid, 0))
+	if n >= AMMO_MAX:
+		return
+	ammo[pid] = n + 1
+	stocked[pid] = int(stocked.get(pid, 0)) + 1
+
+
+var stocked := {}           # peer -> bottles taken from the crate (labs)
 
 
 func _flat_dist(a: Vector3, b: Vector3) -> float:
@@ -653,7 +720,7 @@ func _spray(p, tool, dt: float) -> void:
 			break
 		used.append(q)
 		prev = q
-	var rate := dt * 1.0
+	var rate := dt * SPRAY_RATE
 	for t in 2:
 		for i in 6:
 			if fire[t][i] <= 0.0:
@@ -691,16 +758,14 @@ func _spray(p, tool, dt: float) -> void:
 				c.apply_central_force(fwd * (2600.0 if enemy else 1600.0))
 				var s: float = _soak.get(c.peer_id, 0.0) + dt
 				_soak[c.peer_id] = s
-				if s > (0.3 if enemy else 0.9) and c.knocked <= 0.0:
+				if s > (SOAK_ENEMY if enemy else SOAK_MATE) and c.knocked <= 0.0:
 					c.knock(1.2)
 					_soak[c.peer_id] = 0.0
 					if enemy:
 						hosed[p.peer_id] = hosed.get(p.peer_id, 0) + 1
-						_say("%s hosed %s" % [p.pname, c.pname])
 						_smash_bottle(c, p.peer_id)
 					else:
 						hosed_mates[p.peer_id] = hosed_mates.get(p.peer_id, 0) + 1
-						_say("%s hosed their own teammate %s" % [p.pname, c.pname])
 			else:
 				c.apply_central_force(fwd * minf(c.mass, 20.0) * 30.0)
 
@@ -735,7 +800,7 @@ func _cat_tick(dt: float) -> void:
 				{"size": Vector3(0.05, 0.05, 0.35), "offset": Vector3(0, 0.12, -0.25), "rot": Vector3(-40, 0, 0), "color": Color(1.0, 0.6, 0.2), "nocol": true},
 			], "mass": 4.0, "fragility": 0.0, "frozen": true, "label_h": 0.6, "status": ["MEOW!!", "*zoomies*"], "name": "Cat"})
 			cats[cat.eid] = {"t": 0.0, "team": t, "jumped": false, "landed": false}
-			_say("CAT IN THE %s HOUSE WINDOW: catch it, take it to the cat lady (+%d%%)" % [TEAM_NAMES[t], int(CAT_REPAIR)], true)
+			_say("CAT!", true)
 	for id in cats.keys():
 		var c = game.entities.get(id)
 		if c == null or not is_instance_valid(c):
@@ -747,34 +812,28 @@ func _cat_tick(dt: float) -> void:
 			info["jumped"] = true
 			c.freeze = false
 			c.apply_central_impulse(Vector3(randf_range(-1.5, 1.5), 2.0, _f(info["team"]) * 3.0) * c.mass)
-			_say("THE CAT JUMPED. CATCH IT!")
 		elif info["jumped"] and not info["landed"]:
 			if int(c.get_meta("grabbers", 0)) > 0:
 				info["landed"] = true
 				var who: int = c.get_meta("last_toucher", 0)
 				caught[who] = caught.get(who, 0) + 1
-				_say("%s CAUGHT THE CAT" % _name(who), true)
 			elif c.global_position.y < 0.5 and c.linear_velocity.y > -0.5:
 				info["landed"] = true
 				c.ai = "hop"
 				c.state = 1
-				_say("The cat landed. It is FURIOUS. Grab it!")
-		var at_pad := -1
-		for t in 2:
-			if _flat_dist(c.global_position, cat_pad(t)) < 1.7 and c.global_position.y < 2.0:
-				at_pad = t
-		if at_pad >= 0:
+		# In the basket (carried in or thrown in): rescued, for the team of whoever touched it last.
+		var cp: Vector3 = c.global_position
+		if _flat_dist(cp, BASKET) < BASKET_R and cp.y > BASKET.y - 0.45 and cp.y < BASKET.y + 0.8:
 			var who: int = c.get_meta("last_toucher", 0)
-			var t: int = teams.get(who, at_pad)
+			var t: int = teams.get(who, 0 if cp.z < 0.0 else 1)
 			hp[t] = minf(HP_MAX, hp[t] + CAT_REPAIR)
 			if who != 0:
 				rescued_by[who] = rescued_by.get(who, 0) + 1
-			_say("%s rescued a cat: +%d%% for the %s house" % [_name(who) if who != 0 else "Somebody", int(CAT_REPAIR), TEAM_NAMES[t]], true)
+			_say("CAT SAVED +%d%% %s" % [int(CAT_REPAIR), TEAM_NAMES[t]], true)
 			game.fx("poof", c.global_position, 1.0)
 			cats.erase(id)
 			game.despawn(id)
 		elif info["t"] > 50.0:
-			_say("A cat ran away. It will remember this.")
 			cats.erase(id)
 			game.despawn(id)
 
@@ -805,7 +864,6 @@ func _neighbor_tick(dt: float) -> void:
 	var target := 1 - empty
 	if not _neighbor_told:
 		_neighbor_told = true
-		_say("Nobody's on %s, so their neighbour is throwing for them." % TEAM_NAMES[empty], true)
 	_neighbor_t -= dt
 	if _neighbor_t > 0.0:
 		return
@@ -847,11 +905,8 @@ func prompt_for(p) -> String:
 				and e.global_position.distance_to(p.global_position) < 2.0:
 			near_hose = true
 	var n: int = st[0]
-	var at_crate := _flat_dist(p.global_position, crate_pos(p.team)) < CRATE_R
 	if n > 0:
 		parts.append("{slap} molotov %d/%d" % [n, AMMO_MAX])
-	elif at_crate:
-		parts.append("stocking %d/%d" % [n, AMMO_MAX])
 	else:
 		parts.append("molotovs 0/%d" % AMMO_MAX)
 	if near_hose:
@@ -868,8 +923,6 @@ func _process(dt: float) -> void:
 	if not _cam_set and game.rig != null and me != null and is_instance_valid(me):
 		_cam_set = true
 		game.rig.yaw = PI if me.global_position.z < 0.0 else 0.0
-		if game.hud != null and me.team >= 0:
-			game.hud.announce("You're on %s. Burn the %s house, save yours!" % [TEAM_NAMES[me.team], TEAM_NAMES[1 - me.team]], true)
 	if Net.dedicated:
 		return
 	_bottles_tick()
@@ -963,11 +1016,14 @@ func is_over() -> bool:
 
 
 func winner() -> int:
+	if _burned == 2:
+		return -1
 	if _burned >= 0:
 		return 1 - _burned
-	var a := hp_pct(0)
-	var b := hp_pct(1)
-	return 0 if a > b else (1 if b > a else -1)
+	# unrounded (review 3.3 S4: 50.1 vs 50.9 used to be a draw)
+	if absf(hp[0] - hp[1]) < 0.001:
+		return -1
+	return 0 if hp[0] > hp[1] else 1
 
 
 func hud() -> Dictionary:
@@ -978,14 +1034,15 @@ func hud() -> Dictionary:
 	for t in 2:
 		var n := burning(t)
 		on_fire.append("%s %d" % [TEAM_NAMES[t], n])
-	var lines: Array = ["Rooms on fire: " + ",  ".join(PackedStringArray(on_fire)), "Most house left wins"]
-	return {"title": title, "timer": time_left, "lines": lines, "bars": bars}
+	return {"title": title, "timer": time_left, "lines": [], "bars": bars}
 
 
 func results_text() -> String:
 	var lines: Array = ["FIRE WARS", ""]
 	var w := winner()
-	if _burned >= 0:
+	if _burned == 2:
+		lines.append("BOTH HOUSES BURNED DOWN AT ONCE.")
+	elif _burned >= 0:
 		lines.append("THE %s HOUSE BURNED DOWN." % TEAM_NAMES[_burned])
 	if w >= 0:
 		var names: Array = []
@@ -995,7 +1052,7 @@ func results_text() -> String:
 		lines.append(", ".join(PackedStringArray(names)))
 		note_all(team_ids(w), "Won Fire Wars")
 	else:
-		lines.append("A DRAW (%d%% each). Two houses, equally crispy." % hp_pct(0))
+		lines.append("A DRAW (%d%% vs %d%%). Two houses, equally crispy." % [hp_pct(0), hp_pct(1)])
 	lines.append("")
 	award(lines, arson, "Arsonist: %s (burned %d%% of their house)")
 	award(lines, put_out, "Fire chief: %s (%d fires out)")
@@ -1031,7 +1088,7 @@ func on_player_spawned(p) -> void:
 	var stand := Vector3(0, 1.3, front_z(0) + (7.0 if upstairs else 2.2))
 	respawn(p, stand)
 	p.facing = Vector3(0, 0, -1)
-	reset_prop(hoses[0], stand + Vector3(0, -0.3, -0.8))
+	reset_prop(hoses_of(0)[0], stand + Vector3(0, -0.3, -0.8))
 	lab_m["fire_before"] = fire[0][room]
 	lab_m["_start"] = stand
 	var z := Vector2.ZERO
@@ -1047,19 +1104,21 @@ func _lab_tick(dt: float) -> void:
 			var room := 4 if Net.lab == "hose_up" else 1
 			lab_m["fire_now"] = fire[0][room]
 			if ph == "spray":
-				lab_m["held"] = held_hose.get(1) == hoses[0]
+				lab_m["held"] = held_hose.get(1) == hoses_of(0)[0]
 			if ph == "dropped":
 				lab_m["held_after_drop"] = held_hose.has(1)
 			if me != null and ph == "spray":
 				lab_m["holder_pushed_m"] = me.global_position.distance_to(lab_m["_start"])
-				lab_m["spraying"] = hoses[0].state >= 1
+				lab_m["spraying"] = hoses_of(0)[0].state >= 1
 			if fire[0][room] <= 0.0 and not lab_m.has("out_after_s"):
 				lab_m["out_after_s"] = _t
 	elif Net.lab == "molotov":
 		_lab_molotov(dt)
 	elif Net.lab == "fire_wall":
 		_lab_wall(dt)
-	elif Net.lab == "fire_1v1" or Net.lab == "fire_3v3" or Net.lab == "fire_demo":
+	elif Net.lab == "fire_cat":
+		_lab_cat()
+	elif Net.lab in ["fire_1v1", "fire_3v3", "fire_8v8", "fire_demo"]:
 		_lab_war(dt)
 
 
@@ -1092,18 +1151,89 @@ func _lab_wall(_dt: float) -> void:
 			lab_m["crossed"] = lab_m["crossed"] or me.global_position.z > 0.3
 			if _t > 4.3:
 				_lab_phase = "stock"
-				ammo[1] = 0
-				respawn(me, crate_pos(0) + Vector3(0, 1.3, 1.2))
+				# (a dummy RED player does the stocking: the host's own input is rewritten every frame by its
+				# local client, so it can't hold a button in a lab)
+				_dummy(950, 0, crate_pos(0) + Vector3(0, 1.3, 1.6))
+				ammo[950] = 0
+				_dummy(951, 0, crate_pos(0) + Vector3(1.0, 1.3, 1.6))
+				respawn(me, Vector3(4, 1.3, -3.0))
 				lab_m["_stock_t"] = _t
+				# standing by the crate does nothing any more (no pads): the ammo must stay 0 for a second
+				lab_m["_idle_until"] = _t + 1.0
 		"stock":
 			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
-			if int(ammo.get(1, 0)) >= AMMO_MAX:
+			if _t < float(lab_m["_idle_until"]):
+				game.inputs[950] = {"m": Vector2.ZERO, "b": 0}
+				lab_m["idle_ammo"] = int(ammo.get(950, 0))
+				lab_m["_stock_t"] = _t
+				# a BLUE player at RED's crate: refused (team)
+				if not lab_m.has("enemy_crate"):
+					buttons.aim_at(951, "m|crate0")
+					teams[951] = 1   # (as a BLUE player: one can't get to RED's side of the fence)
+					lab_m["enemy_crate"] = buttons.press(951, "m", "crate0")
+					teams[951] = 0
+				return
+			# aim at our crate and hold the button: a click takes one, holding fills up
+			buttons.aim_at(950, "m|crate0")
+			if not lab_m.has("press"):
+				lab_m["press"] = buttons.press(950, "m", "crate0")
+				lab_m["after_click"] = int(ammo.get(950, 0))
+			game.inputs[950] = {"m": Vector2.ZERO, "b": 2}
+			if int(ammo.get(950, 0)) >= AMMO_MAX:
 				lab_m["stock_full_s"] = snappedf(_t - float(lab_m["_stock_t"]), 0.01)
-				lab_m["ammo"] = ammo[1]
+				lab_m["ammo"] = ammo[950]
+				lab_m["full_press"] = buttons.press(950, "m", "crate0")
+				lab_m["ok"] = not bool(lab_m["crossed"]) and int(lab_m["idle_ammo"]) == 0 and str(lab_m["press"]) == "" and int(lab_m["after_click"]) == 1 and str(lab_m["enemy_crate"]) == "team" and str(lab_m["full_press"]) == "disabled"
 				lab_report()
-			elif _t > 10.0:
-				lab_m["ammo"] = ammo.get(1, 0)
+			elif _t > 12.0:
+				lab_m["ammo"] = ammo.get(950, 0)
+				lab_m["ok"] = false
 				lab_report()
+
+
+## fire_cat: a cat lying on the ground where the old pad was does nothing; one thrown into the basket from
+## RED's side is rescued (+CAT_REPAIR % for RED, Cat rescuer credited).
+func _lab_cat() -> void:
+	var me = game.players_by_peer.get(1)
+	if me == null or _t < 0.3:
+		return
+	if _lab_phase == "":
+		_lab_phase = "ground"
+		teams[1] = 0
+		me.team = 0
+		hp = [80.0, 80.0]
+		_cat_t = 1e9
+		respawn(me, Vector3(BASKET.x + 1.5, 1.3, -2.0))
+		lab_m["_c"] = _lab_spawn_cat(Vector3(BASKET.x, 0.3, -2.2))
+		lab_m["_t0"] = _t
+	var c = lab_m.get("_c")
+	match _lab_phase:
+		"ground":
+			if _t - float(lab_m["_t0"]) > 1.5:
+				lab_m["hp_after_ground"] = snappedf(hp[0], 0.01)
+				game.despawn(c.eid)
+				cats.erase(c.eid)
+				# thrown in from RED's side
+				var k = _lab_spawn_cat(Vector3(BASKET.x + 0.8, BASKET.y + 1.2, -0.9))
+				k.linear_velocity = Vector3(-1.6, 0.5, 1.8)
+				lab_m["_c"] = k
+				lab_m["_t0"] = _t
+				_lab_phase = "throw"
+		"throw":
+			if not is_instance_valid(c) or not cats.has(c.eid) or _t - float(lab_m["_t0"]) > 3.0:
+				_lab_phase = "done"
+				lab_m["hp_after_basket"] = snappedf(hp[0], 0.01)
+				lab_m["rescued"] = int(rescued_by.get(1, 0))
+				lab_m["ok"] = absf(float(lab_m["hp_after_ground"]) - 80.0) < 0.01 and absf(hp[0] - (80.0 + CAT_REPAIR)) < 0.01 and int(lab_m["rescued"]) == 1
+				lab_report()
+
+
+func _lab_spawn_cat(at: Vector3):
+	var cat = game.spawn("prop", at, {"parts": [{"size": Vector3(0.45, 0.28, 0.25), "color": Color(1.0, 0.6, 0.2)}],
+		"mass": 4.0, "fragility": 0.0, "name": "Cat"})
+	cat.set_meta("last_toucher", 1)
+	cats[cat.eid] = {"t": 5.0, "team": 0, "jumped": true, "landed": true}
+	return cat
 
 
 func _lab_molotov(_dt: float) -> void:
@@ -1136,7 +1266,7 @@ func _lab_molotov(_dt: float) -> void:
 				lab_m["over_fence"] = true
 				_lab_phase = "hose"
 				# The BLUE dummy takes a hose (Use) and puts it out.
-				reset_prop(hoses[2], dummy.global_position + Vector3(0, -0.3, 0.8))
+				reset_prop(hoses_of(1)[0], dummy.global_position + Vector3(0, -0.3, 0.8))
 			elif _t > 6.0:
 				lab_m["lit_room"] = -1
 				for t in 2:
@@ -1187,7 +1317,7 @@ func _lab_war(dt: float) -> void:
 	if _bots.is_empty():
 		teams[1] = 0
 		me.team = 0
-		var per := 1 if Net.lab == "fire_1v1" else 3
+		var per := 1 if Net.lab == "fire_1v1" else (8 if Net.lab == "fire_8v8" else 3)
 		if Net.lab == "fire_demo":
 			time_left = 1e6
 		var all: Array = [me]
@@ -1212,7 +1342,7 @@ func _lab_war(dt: float) -> void:
 			lab_m["_demo"] = true
 			respawn(me, Vector3(-1.5, 1.3, front_z(0) + 5.0))
 			me.facing = Vector3(0, 0, -1)
-			_take_hose(me, hoses[1])
+			_take_hose(me, hoses_of(0).back())
 		game.inputs[1] = {"m": Vector2.ZERO, "a": _hose_aim(me, slot(0, 4)), "b": 4 if _t > 1.0 else 0}
 	lab_m["red_hp"] = hp_pct(0)
 	lab_m["blue_hp"] = hp_pct(1)
@@ -1233,7 +1363,9 @@ func _lab_war_end() -> void:
 		lab_m["blue_hp"] = hp_pct(1)
 		lab_m["t"] = snappedf(_t, 0.1)
 		lab_m["winner"] = TEAM_NAMES[winner()] if winner() >= 0 else "DRAW"
-		lab_m["burned"] = TEAM_NAMES[_burned] if _burned >= 0 else "none"
+		lab_m["burned"] = "BOTH" if _burned == 2 else (TEAM_NAMES[_burned] if _burned >= 0 else "none")
+		lab_m["hoses"] = [hoses_of(0).size(), hoses_of(1).size()]
+		lab_m["stocked"] = stocked.values().reduce(func(a, c): return a + c, 0)
 		var per_team := func(d: Dictionary, t: int) -> int:
 			var n := 0
 			for k in d:
@@ -1256,6 +1388,8 @@ func _lab_war_end() -> void:
 		for p in players():
 			crossed = crossed or (p.team >= 0 and p.global_position.z * _f(p.team) > 0.4)
 		lab_m["crossed"] = crossed
+		var per := 1 if Net.lab == "fire_1v1" else (8 if Net.lab == "fire_8v8" else 3)
+		lab_m["ok"] = not crossed and int(lab_m["stocked"]) > 0 and lab_m["hoses"] == [hose_count(per), hose_count(per)]
 		lab_report()
 
 
@@ -1270,6 +1404,7 @@ func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
 	var f := _f(t)
 	var pid: int = p.peer_id
 	bot.t += dt
+	buttons.aim_at(pid, "")   # (set again below while it stocks up at the crate)
 	if p.grab_target != null:
 		return {"m": Vector2.ZERO, "b": 0}   # grabbed something: let go
 	if p.knocked > 0.0:
@@ -1314,10 +1449,17 @@ func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
 		return {"m": Vector2.ZERO, "a": _hose_aim(p, target), "b": 4}
 	if h != null:
 		return {"m": Vector2.ZERO, "b": _tap(bot, 8)}   # fires out: put the hose down
-	# Throwing. Out of bottles: restock at the crate (fill up).
+	# Throwing. Out of bottles: restock at the crate (fill up): walk up, aim at it, hold the button.
 	if n <= 0 or (bot.state == "stock" and n < AMMO_MAX):
 		bot.state = "stock"
-		return _walk_to(p, crate_pos(t) + Vector3(0, 0, f * 1.2), 0, 0.8)
+		var key := "m|crate%d" % t
+		var w := _walk_to(p, crate_pos(t) + Vector3(0, 0, f * 1.4), 0, 0.8)
+		if buttons.pos_of(key).distance_to(p.global_position) < WorldButtons.REACH - 0.3:
+			buttons.aim_at(pid, key)
+			if int(bot.lb) & 2 == 0:
+				buttons.press(pid, "m", "crate%d" % t)
+			w["b"] = 2
+		return w
 	if bot.state != "aim":
 		bot.state = "aim"
 		bot.t = 0.0

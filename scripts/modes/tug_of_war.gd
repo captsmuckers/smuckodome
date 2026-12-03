@@ -3,12 +3,20 @@ extends "res://scripts/modes/mode.gd"
 ## A drum keeps the beat. Hold the rope (grab) and press Slap/Throw to HEAVE: on the beat it's strong,
 ## the whole crew on the same beat is huge, off the beat is a feeble tug. Space just jumps.
 ## Water balloons by each stump: let go, throw one, knock them off the rope.
-## Use while holding the rope next to your stump (or truck) tapes it there; next to theirs, rips their tape.
-## On-beat heaves from the other team tear your tape loose. Final round: tow trucks.
+## Use while holding the rope next to your stump tapes it there; next to theirs, rips their tape.
+## On-beat heaves from the other team tear your tape loose.
+## Every round: a 3 s countdown (players and rope frozen), then a ROUND_TIME clock; in its last SD_FROM s the
+## win lines slide in from WIN_X to SD_WIN_X (sudden death), and at 0 the side the flag is on takes the round.
+## (Review 3.6: one shared 180 s clock and no countdown before; the tow trucks of round 3 are gone.)
 
 const SEGS := 25
 const SEG_LEN := 0.8
 const WIN_X := 5.0
+const SD_WIN_X := 2.5          # the win lines slide in to here by the end of a round...
+const SD_FROM := 15.0          # ...starting this many seconds before its end
+const ROUND_TIME := 50.0       # per round (review 3.6 S1)
+const COUNTDOWN := 3.0         # before every round: players and rope frozen
+const TAPE_REACH := 3.0        # rope to stump for a tape (2.3 -> 3.0: the rope rests 2.5 m from it, review 3.6 S2)
 const MUD_HALF := 3.0          # mud from -3 to +3: no footing, heaves count half
 const STUMPS := [Vector3(-11.5, 0.5, -1.6), Vector3(11.5, 0.5, -1.6)]   # beside the rope, not in your way
 const DRUM := Vector3(0, 0, -6.5)
@@ -24,6 +32,7 @@ const LEG_DAMP := 840.0        # N per m/s: how hard a player's legs resist bein
 const LEASH_K := 5000.0        # N/m: legs-to-rope spring...
 const LEASH_SLACK := 0.5
 const GRIP := 4000.0           # ...capped above what legs can push, so you only slip off when knocked
+const BIG_CREW := 3.0          # rope tension tops out at this many pullers a side (see _leash)
 const TAPE_HP := 3             # on-beat heaves (per enemy player) it takes to tear a tape loose
 const BALLOONS := 3            # balloons kept in each team's pile
 const SPLASH := 1.8            # balloon splash radius: knocks people off the rope
@@ -47,7 +56,11 @@ var tapes := {}
 var rips := {}
 var stumps: Array = []
 var _tape := [{}, {}]     # team -> {"seg", "anchor", "hp"} while taped
-var trucks: Array = []
+var round_left := ROUND_TIME
+var round_time := ROUND_TIME
+var _countdown := COUNTDOWN
+var _round_beats := [0, 0] # on-beat heaves per team this round (a dead-centre flag at the clock)
+var win_lines: Array = []  # the two win-line markers (synced kinematics that slide in during sudden death)
 var _balloons := [[], []]
 var _drum_beat := -1
 var _yanks: Array = []    # [signed power, time left]
@@ -61,8 +74,8 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -28.0
 	title = "TUG OF WAR"
-	blurb = "Pull the flag past your line. Slap/Throw while holding the rope = HEAVE, on the drum beat, together.\nWater balloons knock them off the rope. Tape the rope to your stump."
-	time_left = 180.0
+	blurb = "Pull the flag past your line."
+	time_left = -1.0   # (a clock per round: round_left)
 	allow_tape = false   # the rope's tape is handled here (Use next to a stump); nothing else gets taped
 	cam_focus = Vector3(0, 0, 0)
 
@@ -71,10 +84,14 @@ func spawn_data(pid: int) -> Dictionary:
 	return team_spawn_data(pid)
 
 
+## Slot i of a team: pairs along the rope, one each side of it (8 a side fit: x 5.0 .. 8.3).
 func spawn_point(pid: int, idx: int) -> Vector3:
 	var t := team_of(pid)
 	var side := -1.0 if t == 0 else 1.0
-	return Vector3(side * (5.0 + (idx / 2 % 3) * 1.6), 1.3, 0.9 + ((idx / 2) % 2) * 0.5 + randf_range(-0.1, 0.1))
+	var i := idx / 2
+	return Vector3(side * (5.0 + (i / 2 % 4) * 1.1), 1.3, (0.9 if i % 2 == 0 else -0.9) + randf_range(-0.1, 0.1))
+
+# (no home_dir: the default side-on view sees the whole rope and both lines; payout_lab team_id_tug)
 
 
 func build_static() -> void:
@@ -92,13 +109,11 @@ func build_static() -> void:
 		c.scale = Vector3(1.6, 1, 1)
 	for t in 2:
 		var side := -1.0 if t == 0 else 1.0
-		Build.box(self, Vector3(0.25, 0.04, 20), Vector3(side * WIN_X, 0.03, 0), TEAM_COLORS[t], Vector3.ZERO, false)
+		# (the win lines are synced kinematics now, see server_start: they slide in during sudden death)
+		Build.box(self, Vector3(0.12, 0.03, 20), Vector3(side * SD_WIN_X, 0.025, 0), TEAM_COLORS[t].darkened(0.45), Vector3.ZERO, false)
 		Build.banner(self, TEAM_NAMES[t], Vector3(side * 12, 0, -9.4), TEAM_COLORS[t], 0.0, 110)
-		Build.paint(self, "pull the flag\npast this line", Vector3(side * WIN_X, 0.05, 4.5), 36, TEAM_COLORS[t].lightened(0.3))
-		Build.hint(self, "water balloons", Vector3(side * 13.0, 1.3, 3.0), 30, Color(0.5, 0.85, 1.0))
 	# The drum (the mallet is a synced prop, see _make_drum)
 	Build.box(self, Vector3(0.1, 0.1, 0.1), DRUM + Vector3(0, 0.05, 0), DARK_WOOD, Vector3.ZERO, false)
-	Build.hint(self, "HEAVE ON THE BOOM", DRUM + Vector3(0, 2.0, 0), 34, Color(1, 0.9, 0.3), 14.0)
 	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, -10))
 	Build.fence_wall(self, Vector3(40, 1.0, 0.2), Vector3(0, 0.5, 10))
 	# Kenney neighbourhood around the play area (visual only)
@@ -113,6 +128,30 @@ func server_start() -> void:
 	_make_rope()
 	for t in 2:
 		_stock_balloons(t)
+		win_lines.append(game.spawn("kinematic", Vector3(_side(t) * WIN_X, 0.03, 0), {"parts": [
+			{"size": Vector3(0.3, 0.05, 20), "color": TEAM_COLORS[t], "nocol": true}]}))
+	if Net.lab.begins_with("tug") and Net.lab not in ["tug_clock"]:
+		_countdown = 0.0   # (the older labs start pulling at once)
+	if Net.lab == "tug_clock":
+		round_time = 18.0
+		round_left = round_time
+
+
+func _side(t: int) -> float:
+	return -1.0 if t == 0 else 1.0
+
+
+## Where the flag has to go this second: WIN_X, sliding in to SD_WIN_X over the last SD_FROM s.
+func win_x() -> float:
+	return lerpf(WIN_X, SD_WIN_X, clampf((SD_FROM - round_left) / SD_FROM, 0.0, 1.0))
+
+
+func _freeze_round(on: bool) -> void:
+	for p in players():
+		p.frozen = on
+	for s in rope:
+		if is_instance_valid(s):
+			s.freeze = on
 
 
 func _make_drum() -> void:
@@ -180,18 +219,30 @@ func _make_rope() -> void:
 		joints.append(j)
 
 
+func _pile_spot(t: int, n: int) -> Vector3:
+	return Vector3(_side(t) * (12.6 + (n % 2) * 0.5), 0.3, 2.2 + n * 0.55)
+
+
+## Keep BALLOONS on each pile. Only balloons lying on the pile count (review 3.6 S3: held or thrown ones used
+## to block the restock).
 func _stock_balloons(t: int) -> void:
 	var live: Array = []
 	for id in _balloons[t]:
 		var e = game.entities.get(id)
-		if e != null and is_instance_valid(e):
+		if e != null and is_instance_valid(e) and int(e.get_meta("grabbers", 0)) == 0 and e.global_position.distance_to(_pile_spot(t, 1)) < 1.8:
 			live.append(id)
 	_balloons[t] = live
-	var side := -1.0 if t == 0 else 1.0
 	var colors := [Color(0.3, 0.75, 1.0), Color(1.0, 0.45, 0.75), Color(0.5, 1.0, 0.5)]
-	while _balloons[t].size() < BALLOONS:
-		var n: int = _balloons[t].size()
-		var b = game.spawn("prop", Vector3(side * (12.6 + (n % 2) * 0.5), 0.3, 2.2 + n * 0.55), {"parts": [
+	for n in BALLOONS:
+		if _balloons[t].size() >= BALLOONS:
+			break
+		var taken := false
+		for id in _balloons[t]:
+			if game.entities[id].global_position.distance_to(_pile_spot(t, n)) < 0.35:
+				taken = true
+		if taken:
+			continue
+		var b = game.spawn("prop", _pile_spot(t, n), {"parts": [
 			{"shape": "sphere", "radius": 0.22, "color": colors[n % 3]},
 			{"shape": "sphere", "radius": 0.05, "offset": Vector3(0, 0.22, 0), "color": colors[n % 3].darkened(0.3), "nocol": true},
 		], "mass": 1.0, "fragility": 0.0, "splat": true, "name": "water balloon", "bounce": 0.0, "balloon": true})
@@ -204,23 +255,16 @@ func _start_round() -> void:
 		respawn(p, spawn_point(p.peer_id, _slot_of(p)))
 	_heaved.clear()
 	_crew = [{}, {}]
-	if round_n == 3 or (points[0] == 1 and points[1] == 1):
-		_bring_trucks()
+	round_left = round_time
+	_round_beats = [0, 0]
+	_countdown = COUNTDOWN
+	_freeze_round(true)
 	game.announce("ROUND %d" % round_n, true)
 
 
 func _slot_of(p) -> int:
 	var mates := team_players(p.team)
 	return maxi(0, mates.find(p)) * 2
-
-
-func _bring_trucks() -> void:
-	if not trucks.is_empty():
-		return
-	for t in 2:
-		var side := -1.0 if t == 0 else 1.0
-		trucks.append(game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -side * PI * 0.5), Vector3(side * 15.5, 1.0, -4.0)), {"kind": "towtruck", "color": TEAM_COLORS[t]}))
-	game.announce("FINAL ROUND: TOW TRUCKS. Tape the rope to yours!", true)
 
 
 # ------------------------------------------------------------------ heave / tape
@@ -243,6 +287,7 @@ func _heave(p, seg) -> void:
 	var w := 0.5 if absf(p.global_position.x) < MUD_HALF else 1.0   # no footing in the mud
 	if off >= -EARLY and off <= LATE:
 		beats[p.peer_id] = beats.get(p.peer_id, 0) + 1
+		_round_beats[t] += 1
 		var c: Dictionary = _crew[t]
 		if not c.has(k):
 			c[k] = {}
@@ -319,7 +364,7 @@ func _resolve_crews() -> void:
 					game.fx("boom", flag.global_position + Vector3.UP * 0.8, 0.3 + n * 0.1)
 				if _clock - _crew_ann[t] > 3.0:
 					_crew_ann[t] = _clock
-					game.announce("%s: FULL CREW HEAVE!" % TEAM_NAMES[t])
+					game.announce("FULL CREW!")
 
 
 ## Your legs pull the rope: walking away from your grip turns into rope tension (the grab alone slips).
@@ -341,9 +386,10 @@ func _leash(dt: float) -> void:
 			continue
 		var f := d / dist * minf((dist - LEASH_SLACK) * LEASH_K, GRIP)
 		p.apply_central_force(f)
-		seg.apply_central_force(-f)
-		if p.team >= 0 and sizes[p.team] > 0 and sizes[p.team] < big:
-			seg.apply_central_force(-f * (float(big) / sizes[p.team] - 1.0))
+		# Each team's grips add up to min(the bigger team, BIG_CREW) pullers: a smaller team pulls harder per
+		# head (2 can hold 3), and big crews (6-8 a side) don't stretch the rope's pin joints apart.
+		var mine := float(sizes[p.team]) if p.team >= 0 and sizes[p.team] > 0 else 1.0
+		seg.apply_central_force(-f * minf(float(big), BIG_CREW) / mine)
 
 
 ## On-beat heaves from the other team tear at a tape.
@@ -358,7 +404,7 @@ func _tear_tape(t: int, n: int, by: int) -> void:
 		if is_instance_valid(seg):
 			game.untape(seg)
 		rips[by] = rips.get(by, 0) + 1
-		game.announce("*RRRIP* %s heaved %s's tape loose!" % [TEAM_NAMES[1 - t], TEAM_NAMES[t]])
+		game.announce("*RRRIP*")
 
 
 func _use(p, seg) -> void:
@@ -372,14 +418,13 @@ func _use(p, seg) -> void:
 			return
 	# Next to their anchor? Rip whatever they taped there.
 	var theirs: Dictionary = _tape[1 - t]
-	if not theirs.is_empty() and is_instance_valid(theirs["anchor"]) and p.global_position.distance_to(theirs["anchor"].global_position) < 2.6:
+	if not theirs.is_empty() and is_instance_valid(theirs["anchor"]) and p.global_position.distance_to(theirs["anchor"].global_position) < TAPE_REACH:
 		_tape[1 - t] = {}
 		if is_instance_valid(theirs["seg"]):
 			game.untape(theirs["seg"], p.peer_id)
 		return
 	var anchor = _anchor_near(t, seg.global_position)
 	if anchor == null:
-		game.announce("Tape needs your stump (or truck) right next to the rope")
 		return
 	if not _tape[t].is_empty():
 		var old = _tape[t]["seg"]
@@ -393,10 +438,8 @@ func _use(p, seg) -> void:
 func _anchor_near(t: int, at: Vector3):
 	if t < stumps.size() and is_instance_valid(stumps[t]):
 		var s: Vector3 = stumps[t].global_position
-		if Vector2(at.x - s.x, at.z - s.z).length() < 2.3:
+		if Vector2(at.x - s.x, at.z - s.z).length() < TAPE_REACH:
 			return stumps[t]
-	if t < trucks.size() and is_instance_valid(trucks[t]) and trucks[t].global_position.distance_to(at) < 3.0:
-		return trucks[t]
 	return null
 
 
@@ -414,6 +457,16 @@ func server_tick(dt: float) -> void:
 		if _pause <= 0.0:
 			_start_round()
 		return
+	if _countdown > 0.0:
+		_countdown -= dt
+		_freeze_round(_countdown > 0.0)
+		if _countdown <= 0.0:
+			game.announce("PULL!", true)
+		return
+	round_left = maxf(0.0, round_left - dt)
+	for t in win_lines.size():
+		if is_instance_valid(win_lines[t]):
+			win_lines[t].global_position = Vector3(_side(t) * win_x(), 0.03, 0)
 	for p in players():
 		var b: int = game.inputs.get(p.peer_id, {}).get("b", 0)
 		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
@@ -436,10 +489,19 @@ func server_tick(dt: float) -> void:
 	if flag != null and is_instance_valid(flag):
 		var fx: float = flag.global_position.x
 		var t := -1
-		if fx < -WIN_X:
+		var wx := win_x()
+		if fx < -wx:
 			t = 0
-		elif fx > WIN_X:
+		elif fx > wx:
 			t = 1
+		elif round_left <= 0.0:
+			# the clock: the side the flag is on; dead centre: more on-beat heaves this round, then a coin
+			if absf(fx) > 0.02:
+				t = 0 if fx < 0.0 else 1
+			elif _round_beats[0] != _round_beats[1]:
+				t = 0 if _round_beats[0] > _round_beats[1] else 1
+			else:
+				t = randi() % 2
 		if t >= 0:
 			points[t] += 1
 			game.announce("%s TAKES ROUND %d" % [TEAM_NAMES[t], round_n], true)
@@ -448,7 +510,7 @@ func server_tick(dt: float) -> void:
 			if points[t] >= 2:
 				_winner = t
 			else:
-				_pause = 3.0
+				_pause = 2.0
 
 
 func on_player_fell(p) -> void:
@@ -471,26 +533,25 @@ func on_splat(prop, body) -> void:
 	for p in players():
 		if p.global_position.distance_to(prop.global_position) > SPLASH and p != body:
 			continue
+		if thrower != null and p.team == thrower.team:
+			continue   # enemies only (review 3.6 S3)
 		var was_on: bool = _clock - float(_on_rope_t.get(p.peer_id, -9.0)) < 0.1
 		p.knock(0.9)   # soaked: lets go of everything
 		if was_on and who != 0 and (thrower == null or thrower.team != p.team):
 			soaks[who] = soaks.get(who, 0) + 1
-			game.announce("%s got soaked by %s" % [p.pname, pname_of(who)])
 
 
 func on_tape(_a, _b, by := 0) -> void:
 	if by != 0:
 		tapes[by] = tapes.get(by, 0) + 1
-		game.announce("%s taped the rope down!" % pname_of(by))
 
 
 func on_untape(_a, by: int) -> void:
 	rips[by] = rips.get(by, 0) + 1
-	game.announce("%s ripped the tape!" % pname_of(by))
 
 
 func is_over() -> bool:
-	return _winner >= 0 or time_left == 0.0
+	return _winner >= 0
 
 
 func _flag_x() -> float:
@@ -499,20 +560,10 @@ func _flag_x() -> float:
 
 
 func hud() -> Dictionary:
-	var lines: Array = ["RED %d  -  %d BLUE      Round %d" % [points[0], points[1], round_n]]
-	var fx := _flag_x()
-	var bar := ""
-	for i in 21:
-		var x := -WIN_X + i * WIN_X / 10.0
-		bar += "|" if absf(x - fx) < WIN_X / 20.0 else "-"
-	lines.append("RED [%s] BLUE" % bar)
-	for t in 2:
-		var s: String = _crew_last[t]
-		if not _tape[t].is_empty():
-			s += "   TAPED (%d)" % int(_tape[t]["hp"])
-		if s != "":
-			lines.append("%s: %s" % [TEAM_NAMES[t], s])
-	return {"title": title, "timer": time_left, "lines": lines}
+	# Owner HUD rule: the round clock and the score, nothing else (the beat bar is drawn by _ready()).
+	var center := "%d" % ceili(_countdown) if _countdown > 0.0 and _winner < 0 and _pause <= 0.0 else ""
+	return {"title": title, "timer": round_left if _winner < 0 else -1.0, "lines": [], "center": center,
+		"chips": "RED %d - %d BLUE" % [points[0], points[1]]}
 
 
 func results_text() -> String:
@@ -521,9 +572,6 @@ func results_text() -> String:
 	var how := ""
 	if w < 0:
 		w = 0 if points[0] > points[1] else (1 if points[1] > points[0] else -1)
-		if w < 0 and absf(_flag_x()) > 0.5:
-			w = 0 if _flag_x() < 0.0 else 1
-			how = " (flag on their side at the whistle)"
 	if w >= 0:
 		var names: Array = []
 		for pid in teams:
@@ -573,23 +621,15 @@ func prompt_for(p) -> String:
 		if t >= 0:
 			var mine: Vector3 = STUMPS[t]
 			var theirs: Vector3 = STUMPS[1 - t]
-			if p.global_position.distance_to(theirs) < 3.0:
+			if p.global_position.distance_to(theirs) < TAPE_REACH + 0.5:
 				parts.append("{use} rip tape")
-			elif p.global_position.distance_to(mine) < 3.0 or _near_own_truck(p):
+			elif p.global_position.distance_to(mine) < TAPE_REACH + 0.5:
 				parts.append("{use} tape rope")
 		parts.append("{grab} let go: drop")
 		return "=" + "    ".join(PackedStringArray(parts))
 	if kind == "balloon":
 		return "={slap} throw    {grab} let go: drop"
 	return ""
-
-
-func _near_own_truck(p) -> bool:
-	for e in game.entities.values():
-		if is_instance_valid(e) and e.has_meta("is_vehicle") and e.get("data") != null and e.data.get("color") == TEAM_COLORS[maxi(0, p.team)]:
-			if e.global_position.distance_to(p.global_position) < 3.5:
-				return true
-	return false
 
 
 var _ui: CanvasLayer
@@ -728,7 +768,7 @@ var _dummies: Array = []
 var _lab_x := 0.0
 
 
-func _lab_team(n_red: int, n_blue: int) -> void:
+func _lab_team(n_red: int, n_blue: int, wide := false) -> void:
 	var me = game.players_by_peer.get(1)
 	teams[1] = 0
 	me.team = 0
@@ -740,7 +780,10 @@ func _lab_team(n_red: int, n_blue: int) -> void:
 			teams[pid] = t
 			var side := -1.0 if t == 0 else 1.0
 			var slot := i + (1 if t == 0 else 0)
-			_dummies.append(game.spawn("player", Vector3(side * (5.0 + slot * 1.6), 1.3, 0.9), {"peer": pid, "name": "D%d" % k,
+			var at := Vector3(side * (5.0 + slot * 1.6), 1.3, 0.9)
+			if wide:
+				at = Vector3(side * (5.0 + (slot / 2) * 1.1), 1.3, 0.9 if slot % 2 == 0 else -0.9)
+			_dummies.append(game.spawn("player", at, {"peer": pid, "name": "D%d" % k,
 				"color": Color.GRAY, "team": t, "hat": TEAM_COLORS[t]}))
 			k += 1
 	respawn(me, Vector3(-5.0, 1.3, 0.9))
@@ -757,7 +800,12 @@ func _lab_pull(p, heave: String) -> void:
 		"mash":
 			if fmod(_clock, 0.3) < 0.05:
 				b |= 4
-	var m := Vector2(0, -1) if _clock < 0.4 else Vector2(side, 0)
+	var m := Vector2(0, -signf(p.global_position.z)) if _clock < 0.4 or (Net.lab == "tug_8v8" and _clock < 0.6) else Vector2(side, 0)
+	if Net.lab == "tug_8v8" and _held_rope(p) == null:
+		# not on the rope yet: step to it and grab again (a grab is a press)
+		m = Vector2(0, -signf(p.global_position.z)) * 0.6
+		if fmod(_clock + p.peer_id * 0.07, 0.5) < 0.05:
+			b = 0
 	game.inputs[p.peer_id] = {"m": m, "b": b}
 	if _held_rope(p) != null:
 		lab_m["held_frames"] = lab_m.get("held_frames", 0) + 1
@@ -805,6 +853,44 @@ func _lab(_dt: float) -> void:
 				if points[0] + points[1] > 0 or _clock > 15.0:
 					lab_m["t_first_point"] = _clock if points[0] + points[1] > 0 else -1.0
 					_lab_done(_clock > 8.0 and lab_m["max_seg_gap"] < 1.3)
+		"tug_8v8":
+			# 16 players: everyone gets a grip on the 20 m rope, two full crews heave; the rope holds together
+			if _dummies.is_empty():
+				_lab_team(8, 8, true)
+			all = _dummies + [me]
+			for p in all:
+				_lab_pull(p, "beat" if _clock > 3.0 else "")
+			_lab_common()
+			var held := 0
+			for p in all:
+				if _held_rope(p) != null:
+					held += 1
+			lab_m["holding"] = maxi(int(lab_m.get("holding", 0)), held)
+			if points[0] + points[1] > 0 or _clock > 15.0:
+				_lab_done(int(lab_m["holding"]) >= 14 and lab_m["max_seg_gap"] < 1.3)
+		"tug_clock":
+			# the round flow: a frozen countdown, then an 18 s round (lab) with both pulling evenly and nobody
+			# heaving; the win lines slide in and the clock gives the round to the flag's side.
+			if _dummies.is_empty():
+				_lab_team(1, 1)
+				lab_m["_x0"] = me.global_position.x
+				lab_m["_seg0"] = rope[0].global_position.x
+			all = _dummies + [me]
+			for p in all:
+				_lab_pull(p, "")
+			if _countdown > 0.0 and _clock > 0.5:
+				game.inputs[1] = {"m": Vector2(-1, 0), "b": 2}
+				lab_m["moved_in_countdown"] = absf(me.global_position.x - float(lab_m["_x0"]))
+				lab_m["rope_moved_in_countdown"] = absf(rope[0].global_position.x - float(lab_m["_seg0"]))
+				lab_m["frozen"] = me.frozen
+			if _countdown <= 0.0:
+				lab_m["min_win_x"] = minf(float(lab_m.get("min_win_x", 99.0)), win_x())
+				lab_m["round_left"] = round_left
+			_lab_common()
+			if points[0] + points[1] > 0 or _clock > 40.0:
+				lab_m["scored_at_left"] = round_left
+				_lab_done(points[0] + points[1] == 1 and bool(lab_m.get("frozen", false)) and float(lab_m.get("moved_in_countdown", 9.0)) < 0.05 \
+					and float(lab_m.get("rope_moved_in_countdown", 9.0)) < 0.01 and float(lab_m["min_win_x"]) < WIN_X)
 		"tug_2v3":
 			# 2 RED vs 3 BLUE, nobody heaves for 8 s (the handicap should hold it), then RED heaves in sync.
 			if _dummies.is_empty():

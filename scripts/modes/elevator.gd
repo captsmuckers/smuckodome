@@ -1,13 +1,16 @@
 extends "res://scripts/modes/mode.gd"
 ## An open elevator drops 10 floors, faster every floor. The platform grows with the crew (4x4 tiles for up
-## to 4 riders, up to 7x7 for 10-12). Co-op BALANCE: it tilts hard toward wherever the weight is, so the
-## crew has to spread out over the tiles that are left. A red dot on the floor (and a gauge on the back wall)
-## shows where the weight is: keep it inside the green ring.
+## to 4 riders, up to 7x7 for 10-16). FREE-FOR-ALL (owner, 2026-11-29: "everyone is fighting to be the last
+## remaining on the elevator"): the last rider on board wins. It tilts hard toward wherever the weight is and
+## riders slide downhill, so the lean is a weapon: crowd one side to tip a rival off, slap them over the edge.
+## A red dot on the floor (and a gauge on the back wall) shows where the weight is pulling.
 ## The first floor is a SAFETY DEMO: a crash-test dummy lands on one edge, the floor tips toward it, the
 ## railing drops and the dummy slides off to the balcony. Then every floor something terrible happens
 ## (more from floor 5 down, more for big crews) and tiles crack and fall away. The last floor is a free fall
-## that ends in a SLAM. Fall off and you're a heckler: throw pies (2 hits on riders = back on, once) and
-## press the DOOM buttons on the balcony to send hijinks down.
+## that ends in a SLAM. Still 2+ on board at G: SUDDEN DEATH (railings gone, a tile drops every OT_CRACK s,
+## the lean doubles) until one is left; after OT_MAX s the one nearest the middle wins.
+## Fall off and you're a heckler: throw pies (2 hits on riders = back on, once, if you started as a rider)
+## and press the DOOM buttons (world buttons) on the balcony to send hijinks down.
 
 const EVENTS := ["BEES", "PIANO", "TILT", "EARTHQUAKE", "MARIACHI BAND", "GREASED FLOOR", "NO RAILINGS",
 	"BOWLING BALL RAIN", "OVERWEIGHT", "FRIDGE DELIVERY", "WIND",
@@ -40,7 +43,13 @@ const DOOM_POOLS := [
 	["PIANO", "FRIDGE DELIVERY", "BOWLING BALL RAIN", "BEACH BALLS", "LARGE UNCLE"],
 	["EARTHQUAKE", "TILT", "SEESAW", "BOUNCY FLOOR", "WIND"],
 	["BEES", "MARIACHI BAND", "GREASED FLOOR", "TELEPORTER MALFUNCTION", "LOW BEAM", "THE FLOOR IS LAVA", "TRAP DOOR", "OVERWEIGHT"]]
-const DOOM_CD := 12.0
+const DOOM_CD := 12.0          # each DOOM button recharges this long
+const DOOM_SHARED_CD := 8.0    # and no DOOM button works for this long after any press (review 3.2 S2)
+const MAX_ACTIVE := 3          # a DOOM press waits while this many hijinks are still running
+const OT_MAX := 20.0           # sudden death at G: this long, then the rider nearest the middle wins
+const OT_CRACK := 0.7          # sudden death: a tile cracks this often
+const SLAP_KEEP := 0.6         # riders keep this share of a slap's push (a full slap launched people off a 5 m floor)
+const KO_CREDIT := 4.0         # a fall within this long of a slap or shove counts for the slapper (Bouncer)
 const COMEBACK_HITS := 2
 const LAVA_WARN := 1.5
 const LAVA_ON := 3.0
@@ -120,6 +129,19 @@ var _prev_b := {}
 var comeback_hits := {}      # peer -> pie hits on riders since falling off
 var came_back := {}          # peer -> true (once per round)
 var _caps_client: Array = []
+var doom_shared := 0.0       # the shared DOOM cooldown
+var _ev_until: Array = []    # end times of the hijinks still running (MAX_ACTIVE)
+# free-for-all
+var winner := 0              # the last rider on (0 = none yet)
+var overtime := false        # sudden death at G
+var ot_t := 0.0
+var _ot_crack := 0.0
+var _starters := {}          # peer -> true: rode from the start (only they can pie their way back on)
+var _fell_t := {}            # peer -> when they fell (the results order; a same-moment wipe)
+var _last_on := {}           # peer -> last spot on the platform
+var _last_hit := {}          # victim -> [attacker, time] (slaps and shoves)
+var knocked_off := {}        # peer -> riders they knocked off (Bouncer)
+var _end_why := ""
 
 # lab
 var _lab_noevents := false
@@ -133,7 +155,7 @@ var _lab_ev_t := 0.0
 var _last_pos := {}
 
 
-## Floor size for a crew: 4x4 tiles up to 4 riders, 5x5 for 5-6, 6x6 for 7-9, 7x7 for 10-12.
+## Floor size for a crew: 4x4 tiles up to 4 riders, 5x5 for 5-6, 6x6 for 7-9, 7x7 for 10-16.
 static func grid_for(n: int) -> int:
 	if n <= 4:
 		return 4
@@ -147,10 +169,10 @@ static func grid_for(n: int) -> int:
 static func _lab_crew() -> int:
 	match Net.lab:
 		"elev_crowd":
-			return 12
+			return 16
 		"elev_events", "elev_mid":
 			return 6
-		"elev_heckle":
+		"elev_heckle", "elev_ot":
 			return 3
 	return 4
 
@@ -159,7 +181,7 @@ func _init() -> void:
 	_set_grid(grid_for(_lab_crew() if Net.lab.begins_with("elev") else Net.players.size()))
 	cam_pitch = -42.0
 	title = "ELEVATOR OF DOOM"
-	blurb = "Ride it down %d floors together.\nIt tilts toward the weight: keep the RED DOT in the GREEN ring." % FLOORS
+	blurb = "Last one on the elevator wins."
 	kill_y = -3.0
 	cam_fixed = true
 	cam_focus = Vector3(0, 0.5, -1.0)
@@ -227,23 +249,28 @@ func build_static() -> void:
 	Build.box(self, Vector3(bw, 1.0, 0.15), BALCONY + Vector3(0, 0.5, 1.65), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(-bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
 	Build.box(self, Vector3(0.15, 1.0, 3.4), BALCONY + Vector3(bw / 2, 0.5, 0), Color(0.6, 0.6, 0.6))
-	Build.hint(self, "HECKLERS: throw pies!\n2 hits = you're back on (once)", BALCONY + Vector3(0, 2.0, -1.6), 30, Color(1, 0.45, 0.4), 14.0)
 	Build.barrier(self, Vector3(bw, 6, 0.2), BALCONY + Vector3(0, 3.0, 1.8))
 	Build.model(self, "furniture/trashcan", BALCONY + Vector3(-5.4, 0, -1.1), Vector3(0, 0.8, 0))
 	Build.model(self, "furniture/plantSmall1", BALCONY + Vector3(5.4, 0, -1.1), Vector3(0, 0.6, 0))
 	for i in 3:
 		var b := BALCONY + Vector3(DOOM_X[i], 0, -1.1)
 		Build.box(self, Vector3(1.1, 0.5, 1.1), b + Vector3(0, 0.25, 0), Color(0.85, 0.75, 0.2))
-		Build.hint(self, DOOM_NAMES[i], b + Vector3(0, 1.2, 0), 30, Color(1, 0.9, 0.3), 14.0)
+		# World buttons (no pads, 2026-11-29): aim at the big red cap and click. The cap itself is the server's
+		# kinematic puppet (it sits pressed in while it recharges), so the button is only the picker + outline;
+		# the LED on the block's front shows its name, the seconds left, or OUT (riders can't use it).
+		buttons.add(self, "doom%d" % i, self, WorldButtons.face(_cap_pos(i, false), Vector3.UP, Vector3.FORWARD),
+			{"label": DOOM_NAMES[i], "visual": false, "sphere": true, "size": Vector3(0.9, 0.22, 0.9), "led": "doom%d" % i})
+		buttons.led(self, "doom%d" % i, self, WorldButtons.face(b + Vector3(0, 0.25, 0.555), Vector3.BACK, Vector3.UP),
+			{"size": Vector2(1.0, 0.3), "text": DOOM_NAMES[i]})
 	# Under the balcony: the lean gauge (where the weight is: keep the ball in the green) and the floor dial (G = WIN).
 	Build.box(self, Vector3(9.6, 0.5, 0.2), BALCONY + Vector3(0, -0.45, 1.75), Color(0.35, 0.35, 0.4), Vector3.ZERO, false)
 	for x in [GAUGE_POS.x, DIAL_POS.x]:
 		Build.box(self, Vector3(0.08, 0.5, 0.08), Vector3(x, GAUGE_POS.y + GAUGE_R + 0.2, GAUGE_POS.z - 0.05), Color(0.2, 0.2, 0.2), Vector3.ZERO, false)
 	Build.cyl(self, GAUGE_R, 0.1, GAUGE_POS, Color(0.12, 0.12, 0.14), Vector3(90, 0, 0), false)
 	Build.cyl(self, GAUGE_R * SAFE_DEG / TILT_MAX, 0.12, GAUGE_POS + Vector3(0, 0, 0.01), Color(0.25, 0.7, 0.3), Vector3(90, 0, 0), false)
-	Build.label(self, "LEAN: keep the dot\nin the green", GAUGE_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
+	Build.label(self, "LEAN", GAUGE_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
 	Build.cyl(self, GAUGE_R, 0.1, DIAL_POS, Color(0.12, 0.12, 0.14), Vector3(90, 0, 0), false)
-	Build.label(self, "FLOOR\nG = YOU WIN", DIAL_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
+	Build.label(self, "FLOOR", DIAL_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
 	for f in range(FLOORS, -1, -1):
 		var a := PI * float(f) / FLOORS
 		var txt := "G" if f == 0 else str(f)
@@ -261,6 +288,9 @@ func build_static() -> void:
 func _process(dt: float) -> void:
 	if Net.dedicated:
 		return
+	# Riders get the fixed overview (no crosshair); hecklers aim pies and DOOM buttons, so they get one.
+	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	cam_fixed = not (me != null and is_instance_valid(me) and (int(me.net_flags) & 8) != 0)
 	if _cw_node == null or not is_instance_valid(_cw_node):
 		_cw_node = null
 		for n in game.entities.values():
@@ -380,11 +410,16 @@ func on_player_fell(p) -> void:
 	alive.erase(p.peer_id)
 	p.eliminated = true
 	comeback_hits[p.peer_id] = 0
+	_fell_t[p.peer_id] = _t
+	_fell_floor[p.peer_id] = floor_n
+	var lh: Array = _last_hit.get(p.peer_id, [])
+	if not lh.is_empty() and _t - float(lh[1]) <= KO_CREDIT and int(lh[0]) != p.peer_id:
+		bump(knocked_off, int(lh[0]))
 	if Net.lab != "":
 		print("ELEV fell %d t=%.1f floor=%d events=%s tiles=%d at=%s" % [p.peer_id, _t, floor_n, _lab_recent.replace(" ", "_"), intact_tiles(), _last_pos.get(p.peer_id, Vector3.ZERO).snapped(Vector3.ONE * 0.1)])
-	if first_off == 0:
+	if first_off == 0 and _begun:
 		first_off = p.peer_id
-	game.announce("%s is OUT!" % p.pname)
+	game.announce("%s OUT" % p.pname)
 	respawn(p, _balcony_spot())
 
 
@@ -421,6 +456,8 @@ func _tick(dt: float) -> void:
 			return  # wait for someone to ride
 		_begun = true
 		started_with = alive.size()
+		for pid in alive:
+			_starters[pid] = true
 		if grid_for(started_with) > grid:
 			# more riders joined than the floor was built for: build a bigger one under them
 			_set_grid(grid_for(started_with))
@@ -433,14 +470,19 @@ func _tick(dt: float) -> void:
 		if demo:
 			floor_t = DEMO_TIME
 			game.announce("SAFETY DEMO", true)
-			game.announce("Watch the crash-test dummy. The RED DOT shows where the weight is.")
 		else:
 			game.announce("GOING DOWN", true)
 	for pid in alive.keys():
 		if not game.players_by_peer.has(pid):
 			alive.erase(pid)  # disconnected
-		elif Net.lab != "" and game.players_by_peer[pid].global_position.y > -0.3:
+		elif game.players_by_peer[pid].global_position.y > -0.3:
 			_last_pos[pid] = game.players_by_peer[pid].global_position
+	_check_winner()
+	if winner != 0:
+		return
+	# no slapping on the first floor (the start / the safety demo): the fight starts when it goes down
+	for p in players():
+		p.button_mask = (-1 & ~4) if (floor_n == FLOORS and alive.has(p.peer_id)) else -1
 
 	_move_platform(dt)
 	_tick_tiles(dt)
@@ -461,6 +503,13 @@ func _tick(dt: float) -> void:
 		return
 	if settle_t > 0.0:
 		settle_t -= dt
+		if settle_t <= 0.0 and alive.size() >= 2:
+			_start_overtime()
+		return
+	if overtime:
+		_tick_overtime(dt)
+		return
+	if landed:
 		return
 
 	floor_t -= dt
@@ -486,6 +535,87 @@ func _tick(dt: float) -> void:
 				_crack_at = _t + 1.5 + randf() * 1.5
 
 
+# ------------------------------------------------------------------ free-for-all: the last one on wins
+
+## The round ends the moment one rider is left (2+ started), or when everyone is gone (the last to fall wins).
+func _check_winner() -> void:
+	if winner != 0 or not _begun or Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_heckle", "elev_events"]:
+		return
+	var rs := alive.keys()
+	if started_with >= 2 and rs.size() == 1:
+		_win(int(rs[0]), "last")
+	elif rs.is_empty() and started_with >= 2:
+		# a same-moment wipe: the one who fell last, then the one who was nearest the middle
+		var best := 0
+		for pid in _fell_t:
+			if not game.players_by_peer.has(pid):
+				continue
+			if best == 0 or float(_fell_t[pid]) > float(_fell_t[best]) + 0.01 or (absf(float(_fell_t[pid]) - float(_fell_t[best])) <= 0.01 and _mid_d(pid) < _mid_d(best)):
+				best = int(pid)
+		if best != 0:
+			_win(best, "wipe")
+	elif started_with == 1 and landed and settle_t <= 0.0 and rs.size() == 1:
+		_win(int(rs[0]), "solo")
+
+
+func _mid_d(pid: int) -> float:
+	var v: Vector3 = _last_pos.get(pid, Vector3.ONE * 99.0)
+	return Vector2(v.x, v.z).length()
+
+
+func _win(pid: int, why: String) -> void:
+	winner = pid
+	_end_why = why
+	overtime = false
+	game.announce("%s WINS" % pname_of(pid), true)
+	if Net.lab != "":
+		print("ELEV winner %d why=%s t=%.1f floor=%d" % [pid, why, _t, floor_n])
+
+
+## Still 2+ on board at G: the floor keeps falling apart until one is left.
+func _start_overtime() -> void:
+	overtime = true
+	ot_t = OT_MAX
+	_ot_crack = 0.6
+	norail_t = OT_MAX + 1.0
+	game.announce("SUDDEN DEATH", true)
+
+
+func _tick_overtime(dt: float) -> void:
+	ot_t -= dt
+	norail_t = maxf(norail_t, 1.0)
+	_ot_crack -= dt
+	if _ot_crack <= 0.0:
+		_ot_crack = OT_CRACK * 4.0 / grid   # (faster on the bigger floors)
+		_crack(_pick_tile())
+	if ot_t <= 0.0:
+		# time: the rider nearest the middle of the platform
+		var best := 0
+		for p in _riders():
+			var lp: Vector3 = platform_xf.affine_inverse() * p.global_position
+			var d := Vector2(lp.x, lp.z).length()
+			if best == 0 or d < _ot_d:
+				best = p.peer_id
+				_ot_d = d
+		if best != 0:
+			_win(best, "closest")
+
+
+var _ot_d := 0.0
+
+
+func on_slap(a, b) -> void:
+	if b != null and b.has_meta("is_player") and a != null and a.has_meta("is_player") and alive.has(b.peer_id):
+		_last_hit[b.peer_id] = [a.peer_id, _t]
+		# a slap on this small floor is a shove, not a launch: keep SLAP_KEEP of the push (the lean and the
+		# slide do the rest)
+		b.linear_velocity = Vector3(b.linear_velocity.x * SLAP_KEEP, minf(b.linear_velocity.y, 1.2), b.linear_velocity.z * SLAP_KEEP)
+
+
+func on_shove(a, b) -> void:
+	on_slap(a, b)
+
+
 ## How many things go wrong on floor k (1..9): one, two from floor 5, three on the last floors for big crews.
 static func events_for(k: int, riders: int) -> int:
 	return 1 + (1 if k >= 5 else 0) + (1 if k >= 7 and riders >= 7 else 0)
@@ -504,15 +634,12 @@ func _tick_demo() -> void:
 	elif _demo_step == 1 and e >= 2.2:
 		_demo_step = 2
 		game.announce("IT TIPS TOWARD THE WEIGHT", true)
-		game.announce("Balance it: stand on the OTHER side!")
 	elif _demo_step == 2 and e >= 4.8:
 		_demo_step = 3
 		game.announce("FALL OFF = YOU'RE OUT", true)
-		game.announce("(then you heckle from the balcony)")
 	elif _demo_step == 3 and e >= 7.2:
 		_demo_step = 4
-		game.announce("LAST ONES ON AT G WIN", true)
-		game.announce("Floor %d: here we go." % (FLOORS - 1))
+		game.announce("LAST ONE ON WINS", true)
 	# the railing on the dummy's side drops and he gets shoved off
 	if _demo_step >= 3 and _demo_step < 4 and _dummy != null and is_instance_valid(_dummy):
 		rail_drop[3] = move_toward(rail_drop[3], 3.0, 0.2)
@@ -540,7 +667,7 @@ func _move_platform(dt: float) -> void:
 		seesaw_t -= dt
 		tilt_target = seesaw_axis * deg_to_rad(13.0) * (1.0 if sin(_t * 2.4) > 0.0 else -1.0)
 		tilt_t = 0.1
-	if tilt_t <= 0.0:
+	if tilt_t <= 0.0 or settle_t > 0.0:
 		tilt_target = Vector3.ZERO
 	overweight_t = maxf(0.0, overweight_t - dt)
 	var moment := Vector3.ZERO
@@ -555,7 +682,9 @@ func _move_platform(dt: float) -> void:
 		moment += Vector3(pos.x, 0, pos.z) * (n.mass / 60.0)
 	# A bigger floor has longer levers: scale so one rider at the edge leans it the same on every size.
 	# grease already makes you slide on any slope, so the platform leans less while it lasts
-	var gain := TILT_PER_M * (2.6 / half) * (2.0 if overweight_t > 0.0 else 1.0) * (0.5 if grease_t > 0.0 else 1.0) / 3.0
+	var gain := TILT_PER_M * (2.6 / half) * (2.0 if overweight_t > 0.0 or overtime else 1.0) * (0.5 if grease_t > 0.0 else 1.0) / 3.0
+	if settle_t > 0.0:
+		gain = 0.0   # (review 3.2 S5: no lean and no slide during the 2.5 s settle after the SLAM)
 	var wt := Vector3(deg_to_rad(clampf(moment.z * gain, -TILT_MAX, TILT_MAX)), 0, deg_to_rad(clampf(-moment.x * gain, -TILT_MAX, TILT_MAX)))
 	weight_tilt = weight_tilt.lerp(wt, 1.0 - exp(-3.0 * dt))
 	tilt = tilt.lerp(tilt_target, 1.0 - exp(-3.0 * dt))
@@ -588,7 +717,7 @@ func _move_platform(dt: float) -> void:
 	var up := platform_xf.basis.y
 	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
 	# the safety demo only teaches: riders slide a little while it tips, not at all while the railing is down
-	var slide := 0.0 if grease_t > 0.0 else SLIDE
+	var slide := 0.0 if grease_t > 0.0 or settle_t > 0.0 else SLIDE
 	if demo and floor_n == FLOORS:
 		slide *= 0.4 if _demo_step < 3 else 0.0
 	for p in _riders():
@@ -682,7 +811,7 @@ func intact_tiles() -> int:
 
 ## Which tile cracks next: usually one somebody is standing on (move!), otherwise the outer ring first.
 func _pick_tile() -> int:
-	if intact_tiles() <= min_tiles():
+	if intact_tiles() <= (1 if overtime else min_tiles()):
 		return -1
 	var under: Array = []
 	for p in _riders():
@@ -830,6 +959,11 @@ func _next_event() -> String:
 	return e
 
 
+## Riders standing on the floor (not already sliding off or falling).
+func _standing() -> Array:
+	return _riders().filter(func(p): return _on_platform(p.global_position, 1.6) and p.global_position.y > 0.4 and p.linear_velocity.y > -2.0)
+
+
 func _rnd_on(margin := 0.6) -> Vector3:
 	var r := half - margin
 	return Vector3(randf_range(-r, r), 0, randf_range(-r, r))
@@ -838,7 +972,7 @@ func _rnd_on(margin := 0.6) -> Vector3:
 func _event(forced := "", dur_cap := 99.0) -> String:
 	var e := forced if forced != "" else _next_event()
 	# hijinks that need something to work on
-	if e == "TELEPORTER MALFUNCTION" and alive.size() < 2:
+	if e == "TELEPORTER MALFUNCTION" and _standing().size() < 2:
 		e = "BEES"
 	if (e == "TRAP DOOR" and trap_t >= 0.0) or (e == "THE FLOOR IS LAVA" and lava_t >= 0.0) or (e == "LOW BEAM" and beam != null):
 		e = "BOWLING BALL RAIN"
@@ -849,6 +983,7 @@ func _event(forced := "", dur_cap := 99.0) -> String:
 	if forced == "":
 		game.announce(e, true)
 	var dur := minf(floor_t + 1.0, dur_cap)
+	_ev_until.append(_t + minf(dur, 6.0))
 	match e:
 		"BEES":
 			for i in 6 + grid:
@@ -963,7 +1098,8 @@ func _event(forced := "", dur_cap := 99.0) -> String:
 			lava_t = 0.0
 			game.announce("GET OFF THE GLOWING TILES")
 		"TELEPORTER MALFUNCTION":
-			var rs := _riders()
+			# only riders standing on the floor (review 3.2 S3: not someone already falling off)
+			var rs: Array = _standing()
 			var spots: Array = []
 			for p in rs:
 				spots.append(p.global_position)
@@ -983,40 +1119,69 @@ func _event(forced := "", dur_cap := 99.0) -> String:
 # ------------------------------------------------------------------ hecklers: DOOM buttons and the comeback
 
 func _tick_hecklers(dt: float) -> void:
+	doom_shared = maxf(0.0, doom_shared - dt)
 	for i in 3:
 		doom_cd[i] = maxf(0.0, doom_cd[i] - dt)
 		doom_caps[i].global_position = _cap_pos(i, doom_cd[i] > 0.0)
-	for p in players():
-		var b: int = game.inputs.get(p.peer_id, {}).get("b", 0)
-		var pressed: int = b & ~int(_prev_b.get(p.peer_id, 0))
-		_prev_b[p.peer_id] = b
-		if not p.eliminated or not (pressed & 8):
-			continue
-		var i := _near_button(p.global_position)
-		if i >= 0:
-			press_doom(p.peer_id, i)
+		# the LED: its name when it works, the seconds until it does, a dash while it can't
+		var wait := maxf(doom_cd[i], doom_shared)
+		if not doom_ready() or winner != 0:
+			buttons.set_led("m", "doom%d" % i, "-", Color(0.5, 0.5, 0.5))
+		elif wait > 0.0:
+			buttons.set_led("m", "doom%d" % i, "%d" % ceili(wait), Color(1, 0.35, 0.25))
+		elif _active_events() >= MAX_ACTIVE:
+			buttons.set_led("m", "doom%d" % i, "WAIT", Color(1, 0.7, 0.25))
+		else:
+			buttons.set_led("m", "doom%d" % i, DOOM_NAMES[i], Color(0.4, 1, 0.45))
 
 
-func _near_button(pos: Vector3) -> int:
-	for i in 3:
-		var c := _cap_pos(i, false)
-		if Vector2(pos.x - c.x, pos.z - c.z).length() < 1.3 and absf(pos.y - c.y) < 2.0:
-			return i
-	return -1
+func _active_events() -> int:
+	var n := 0
+	for u in _ev_until:
+		if float(u) > _t:
+			n += 1
+	return n
 
 
 func doom_ready() -> bool:
 	return _begun and floor_n < FLOORS and floor_n > 0 and freefall_t < 0.0 and not landed
 
 
+func doom_free(i: int) -> bool:
+	return doom_cd[i] <= 0.0 and doom_shared <= 0.0 and doom_ready() and not alive.is_empty() and _active_events() < MAX_ACTIVE and winner == 0
+
+
+# World buttons (scripts/world_buttons.gd): only hecklers (out players) may press.
+func button_enabled(pid: int, bid: String) -> bool:
+	var p = game.players_by_peer.get(pid)
+	return p != null and p.eliminated and not p.benched and doom_free(int(bid.substr(4)))
+
+
+func button_lit(_bid: String) -> bool:
+	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	return me != null and is_instance_valid(me) and (int(me.net_flags) & 8) != 0
+
+
+func button_refused(pid: int, bid: String, _why: String) -> void:
+	var p = game.players_by_peer.get(pid)
+	if p != null and not p.eliminated:
+		buttons.flash(pid, "m", bid, "OUT ONLY", 1.2)
+
+
+func on_button(pid: int, bid: String) -> void:
+	if bid.begins_with("doom"):
+		press_doom(pid, int(bid.substr(4)))
+
+
 func press_doom(pid: int, i: int) -> void:
-	if doom_cd[i] > 0.0 or not doom_ready() or alive.is_empty():
+	if not doom_free(i):
 		return
 	doom_cd[i] = DOOM_CD
+	doom_shared = DOOM_SHARED_CD
 	var pool: Array = DOOM_POOLS[i]
 	var e := _event(pool[randi() % pool.size()], 6.0)
 	doom_presses[pid] = doom_presses.get(pid, 0) + 1
-	game.announce("%s pressed %s: %s" % [pname_of(pid), DOOM_NAMES[i], e], true)
+	game.announce(e, true)
 	game.fx("poof", _cap_pos(i, false), 0.6)
 
 
@@ -1031,15 +1196,19 @@ func on_splat(prop, body) -> void:
 	heckler_hit(who)
 
 
-## A heckler landed a pie on a rider: two of those and they jump back on (once, and not on the last floors).
+## Can this heckler still pie their way back on? (started as a rider, not back yet, floor 3 or higher)
+func comeback_open(pid: int) -> bool:
+	return _starters.has(pid) and not came_back.has(pid) and floor_n >= 3 and freefall_t <= 0.0 and not landed and winner == 0
+
+
+## A heckler landed a pie on a rider: two of those and they jump back on (once, only players who started
+## the round as riders (review 3.2 S4), and not on the last floors).
 func heckler_hit(pid: int) -> void:
-	if came_back.has(pid):
+	if not comeback_open(pid):
 		return
 	comeback_hits[pid] = comeback_hits.get(pid, 0) + 1
 	var p = game.players_by_peer.get(pid)
-	if comeback_hits[pid] < COMEBACK_HITS or p == null or floor_n < 3 or freefall_t > 0.0 or landed:
-		if comeback_hits[pid] < COMEBACK_HITS:
-			game.announce("%s: %d more pie hit to get back on" % [p.pname if p else "?", COMEBACK_HITS - comeback_hits[pid]])
+	if comeback_hits[pid] < COMEBACK_HITS or p == null:
 		return
 	var best := -1
 	var bd := 1e9
@@ -1055,35 +1224,48 @@ func heckler_hit(pid: int) -> void:
 	p.eliminated = false
 	p.gravity_scale = 1.0
 	alive[pid] = true
+	_fell_t.erase(pid)
 	respawn(p, platform_xf * _tile_local(best) + Vector3.UP * 2.5)
 	game.fx("poof", p.global_position, 1.0)
-	game.announce("%s FOUGHT THEIR WAY BACK ON!" % p.pname, true)
+	game.announce("%s IS BACK" % p.pname, true)
 
 
 func is_over() -> bool:
 	if Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_heckle", "elev_events"] and not lab_tl.is_empty():
 		return false   # the scripted tests report themselves
-	var over := (landed and settle_t <= 0.0) or (started_with >= 1 and alive.is_empty())
-	if over and Net.lab in ["elev_run", "elev_crowd", "elev_mid"] and not lab_tl.is_empty():
+	var over := winner != 0 or (_begun and alive.is_empty() and (started_with == 1 or _fell_t.is_empty()))
+	if over and Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa"] and not lab_tl.is_empty():
 		lab_m["survivors"] = alive.size()
 		lab_m["landed"] = landed
 		lab_m["round_s"] = _t
 		lab_m["schedule_s"] = schedule_s()
+		lab_m["winner"] = winner
+		lab_m["why"] = _end_why
+		lab_m["bouncer"] = knocked_off.duplicate()
+		var ok := winner != 0 and alive.size() <= 1 or _end_why == "closest"
+		if Net.lab == "elev_ot":
+			ok = ok and landed and _end_why in ["last", "closest", "wipe"] and lab_m.get("_ot_seen", false)
+			lab_m["overtime_ran"] = lab_m.get("_ot_seen", false)
+		if Net.lab == "elev_ffa":
+			ok = ok and not knocked_off.is_empty()
+		lab_m["ok"] = ok
 		lab_report()
 	return over
 
 
 func hud() -> Dictionary:
-	var lean := rad_to_deg(weight_tilt.length())
 	var center := ""
 	if freefall_t > 0.0:
 		center = "FREE FALL!"
-	var lines := [
-		"Floor: %s   Tiles: %d/%d" % ["G" if floor_n <= 0 else str(floor_n), intact_tiles(), grid * grid],
-		"Riding: %d of %d" % [alive.size(), started_with],
-		"Lean: %d deg %s" % [int(lean), "!! SPREAD OUT !!" if lean > 10.0 else ""],
-	]
-	return {"title": title, "timer": -1.0, "lines": lines, "center": center}
+	elif overtime:
+		center = "SUDDEN DEATH"
+	var fl := "G" if floor_n <= 0 else str(floor_n)
+	var back := {}
+	for pid in comeback_hits:
+		if comeback_open(pid):
+			back[pid] = comeback_hits[pid]
+	return {"title": title, "timer": ot_t if overtime else -1.0, "lines": [], "center": center,
+		"chips": "FLOOR %s  ·  %d ON" % [fl, alive.size()], "elev_back": back}
 
 
 func prompt_for(p) -> String:
@@ -1091,13 +1273,11 @@ func prompt_for(p) -> String:
 		return ""
 	if int(p.net_flags) & 1:
 		return ""
-	# Near a DOOM button? (the caps are puppets on clients; a pressed-in cap is recharging)
-	var i := _near_button(p.global_position)
-	if i >= 0:
-		var cap = _cap_entity(i)
-		if cap != null and cap.global_position.y < _cap_pos(i, false).y - 0.07:
-			return "recharging"
-		return "{use} %s" % DOOM_NAMES[i]
+	# a heckler: the pie keys, and the comeback count while it's still open (S6: hidden when it isn't)
+	var back: Dictionary = game.hud.last_hud.get("elev_back", {}) if game.hud != null else {}
+	var k = back.get(p.peer_id, back.get(str(p.peer_id), null))
+	if k != null:
+		return "{grab} pie    {slap} throw    BACK ON %d/%d" % [int(k), COMEBACK_HITS]
 	return "{grab} pie    {slap} throw"
 
 
@@ -1115,40 +1295,56 @@ func _cap_entity(i: int):
 	return _caps_client[i]
 
 
+## Everyone who rode, best first: the winner, then whoever fell last.
+func finish_order() -> Array:
+	var ids: Array = []
+	for pid in _starters.keys() + came_back.keys():
+		if not ids.has(pid) and game.players_by_peer.has(pid):
+			ids.append(pid)
+	ids.sort_custom(func(a, b):
+		if a == winner or b == winner:
+			return a == winner
+		return float(_fell_t.get(a, 1e9)) > float(_fell_t.get(b, 1e9)))
+	return ids
+
+
 func results_text() -> String:
 	for p in players():
 		p.gravity_scale = 1.0
-	var names: Array = []
-	for pid in alive:
-		names.append(pname_of(pid))
+		p.button_mask = -1
 	var lines: Array = []
-	if landed and names.size() > 0:
-		lines.append("GROUND FLOOR! %d of %d made it" % [names.size(), started_with])
-		lines.append("")
-		lines.append("Hazard pay goes to: %s" % ", ".join(PackedStringArray(names)))
-		note_all(alive.keys(), "Survived the elevator")
-		if names.size() == started_with and started_with > 1 and came_back.is_empty():
-			lines.append("NOBODY FELL. The inspector is suspicious.")
+	if winner != 0:
+		var how := {"last": "the last one on", "closest": "nearest the middle when time ran out", "wipe": "the last to fall",
+			"solo": "rode it all the way down"}
+		lines.append("%s WINS THE ELEVATOR (%s)" % [pname_of(winner), how.get(_end_why, "")])
+		note_all([winner], "Last one on the elevator")
 	else:
 		lines.append("NOBODY SURVIVED THE ELEVATOR (made it to floor %d)." % maxi(floor_n, 0))
-		lines.append("The building is up for sale.")
+	var order := finish_order()
+	for i in order.size():
+		var pid: int = order[i]
+		var f := "" if pid == winner else "  (out at %s)" % _floor_of(pid)
+		lines.append("%d. %s%s" % [i + 1, pname_of(pid), f])
 	lines.append("")
-	var bal := {}
-	for pid in balance_s:
-		if balance_s[pid] >= 3.0:
-			bal[pid] = balance_s[pid]
-	award(lines, bal, "Counterweight: %s (%d s balancing the crowd)")
+	award(lines, knocked_off, "Bouncer: %s (%d riders knocked off)")
 	award(lines, pie_hits, "Heckler of the day: %s (%d pies landed)")
 	award(lines, doom_presses, "Agent of doom: %s (%d buttons pressed)")
 	var back := {}
 	for pid in came_back:
-		if alive.has(pid):
-			back[pid] = 1
-	award(lines, back, "Comeback kid: %s (pied their way back on and made it)")
+		back[pid] = 1
+	award(lines, back, "Comeback kid: %s (pied their way back on)")
 	if first_off != 0 and started_with > 1:
 		lines.append("First off the elevator: %s" % pname_of(first_off))
 		note(first_off, "First off the elevator", "shame")
 	return "\n".join(PackedStringArray(lines))
+
+
+var _fell_floor := {}   # peer -> the floor they fell at
+
+
+func _floor_of(pid: int) -> String:
+	var f := int(_fell_floor.get(pid, -1))
+	return "?" if f < 0 else ("G" if f <= 0 else "floor %d" % f)
 
 
 # ------------------------------------------------------------------ lab (headless)
@@ -1161,7 +1357,7 @@ func results_text() -> String:
 ## elev_heckle: the host falls off, presses a DOOM button (an event fires), lands 2 pie hits, is back on.
 
 func _lab_setup() -> void:
-	_lab_noevents = Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_events", "elev_heckle"]
+	_lab_noevents = Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_events", "elev_heckle", "elev_ot"]
 	demo = Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_demo"]
 	var spots := _spawn_spots()
 	respawn(game.players_by_peer[1], Vector3(spots[0].x, 1.3, spots[0].z))
@@ -1187,8 +1383,13 @@ func _lab_setup() -> void:
 			respawn(game.players_by_peer[1], Vector3(-0.65, 1.3, -0.65))
 			_lab_dummies[0].global_position = Vector3(0.65, 1.3, 0.65)
 			lab_run([[1.0, z, 0, "settle"], [0.1, z, 0, "crack"], [CRACK_TIME + 1.5, z, 0, "falling"]])
-		"elev_run", "elev_calm", "elev_crowd", "elev_mid":
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ffa":
 			lab_run([[150.0, z, 0, "ride"]])
+		"elev_ot":
+			# straight to the last floor: three balancing riders land together, sudden death has to pick one
+			floor_n = 1
+			floor_t = 1.0
+			lab_run([[60.0, z, 0, "ride"]])
 		"elev_demo":
 			lab_run([[DEMO_TIME + 0.5, z, 0, "demo"]])
 		"elev_events":
@@ -1242,8 +1443,11 @@ func _lab_tick_elev(dt: float) -> void:
 					lab_m["host_still_on_cracked"] = _tile_at(me.global_position) == t
 				lab_m["host_out"] = me.eliminated
 				lab_m["tiles_left"] = intact_tiles()
-		"elev_run", "elev_calm", "elev_crowd", "elev_mid":
-			_lab_bots()
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa":
+			_lab_bots(null, Net.lab == "elev_ffa")
+			if overtime:
+				lab_m["_ot_seen"] = true
+				lab_m["ot_tiles_min"] = mini(int(lab_m.get("ot_tiles_min", 99)), intact_tiles())
 			lab_m["grid"] = grid
 			lab_m["floor"] = floor_n
 			lab_m["tiles_left"] = intact_tiles()
@@ -1283,7 +1487,17 @@ func _lab_tick_elev(dt: float) -> void:
 					on_player_fell(me)
 				lab_m["host_out"] = me.eliminated
 			elif phase == "walk":
-				respawn(me, _cap_pos(1, false) + Vector3(0, 0.8, 0.9))
+				respawn(me, _cap_pos(1, false) + Vector3(0, 0.3, 1.1))
+			elif phase == "press" or phase == "press_again":
+				# a real world-button press (reach, sight, the heckler check, the shared cooldown)
+				if not lab_m.has("_pressed_" + phase):
+					lab_m["_pressed_" + phase] = true
+					lab_m["_ev_before"] = _lab_events
+					buttons.aim_at(1, "m|doom1")
+					lab_m["press_" + phase] = buttons.press(1, "m", "doom1")
+					if phase == "press_again":
+						lab_m["doom0_shared_blocked"] = not doom_free(0)
+						lab_m["rider_refused"] = not button_enabled(_lab_dummies[0].peer_id, "doom2")
 			elif phase == "pressed":
 				lab_m["event_from_button"] = event_name
 				lab_m["cap_down"] = doom_caps[1].global_position.y < _cap_pos(1, false).y - 0.07
@@ -1300,18 +1514,34 @@ func _lab_tick_elev(dt: float) -> void:
 				lab_m["back_on"] = alive.has(1) and not me.eliminated
 				lab_m["host_on_platform"] = _on_platform(me.global_position, 3.0)
 				lab_m["riders"] = alive.size()
+				lab_m["ok"] = str(lab_m.get("press_press", "x")) == "" and str(lab_m.get("press_press_again", "")) != "" and bool(lab_m.get("doom0_shared_blocked", false)) and bool(lab_m.get("rider_refused", false)) and bool(lab_m.get("second_press_blocked", false)) and bool(lab_m.get("back_on", false)) and not bool(lab_m.get("back_after_1_hit", true))
 
 
 ## Simple balancing bots: walk uphill (toward the light side), step off cracked or hot tiles toward the
 ## middle, jump the low beam.
-func _lab_bots(skip = null) -> void:
+func _lab_bots(skip = null, shove := false) -> void:
 	var up := platform_xf.basis.y
 	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
-	for p in _riders():
+	var rs := _riders()
+	for p in rs:
 		if p == skip:
 			continue
 		var pos: Vector3 = p.global_position
 		var want := -downhill * 3.0
+		var aim := Vector3.ZERO
+		var slap := false
+		if shove and p.peer_id != 1:
+			# free-for-all bots: go for the nearest rival and slap them toward the edge
+			var tgt = null
+			for o in rs:
+				if o != p and (tgt == null or o.global_position.distance_to(pos) < tgt.global_position.distance_to(pos)):
+					tgt = o
+			if tgt != null:
+				var to: Vector3 = tgt.global_position - pos
+				to.y = 0.0
+				want = to.normalized() * 2.0
+				aim = to.normalized()
+				slap = to.length() < 1.2 and int(_t * 3.0 + p.peer_id) % 2 == 0
 		var t := _tile_at(pos)
 		if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
 			var best := Vector3.ZERO
@@ -1333,7 +1563,12 @@ func _lab_bots(skip = null) -> void:
 			var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
 			if dd < 0.9:
 				b = 1
-		game.inputs[p.peer_id] = {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
+		if slap:
+			b |= 4
+		var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
+		if aim != Vector3.ZERO:
+			inp["a"] = aim
+		game.inputs[p.peer_id] = inp
 
 
 ## Seconds from the first floor to the end of the round, by the floor schedule.

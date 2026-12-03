@@ -17,7 +17,9 @@ extends "res://scripts/modes/mode.gd"
 ## Tower at 0 HP loses on the spot; at the bell the tower with more HP left wins.
 
 const BUILD_TIME := 20.0
-const ROUND_TIME := 240.0
+const ROUND_TIME := 180.0   # (240 -> 180, review 3.7: a game that can stall)
+const CATCH_R := 1.2       # catch reach (1.7 -> 1.2, review 3.7 S5), and you must face the shot:
+const CATCH_FACE := 0.5    # cos of the widest angle between where you look and where it comes from (60 deg)
 const PIVOT_X := 7.0       # catapult pivot distance from the fence
 const PIVOT_Y := 1.0
 const ARM_PAD := 1.6       # pivot -> front end (toward the enemy)
@@ -120,7 +122,7 @@ func _init() -> void:
 	cam_dist = 11.0
 	cam_pitch = -30.0
 	title = "NEIGHBOR SIEGE"
-	blurb = "BUILD: carry boxes, doors and planks to your tower; interact snaps them into a hut.\nSIEGE: click MAN IT on the GUNNER post, slide the ring onto their tower, jump to FIRE."
+	blurb = "Knock their tower down."
 	time_left = ROUND_TIME
 	kill_y = -6.0
 	allow_tape = true   # so Use-while-holding reaches on_use_held (snapping and loading; no free taping)
@@ -691,6 +693,7 @@ func _snap(piece, t: int, by := 0) -> bool:
 	piece.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	piece.freeze = true
 	piece.set_meta("slot", [t, k])
+	piece.set_meta("grab_frozen", true)   # (people can still grab it: that pulls it off, _hands_tick; review 3.7 S2)
 	piece.set_meta("hp", _piece_hp(piece))
 	slots[t][k] = piece
 	game.fx("tape", piece.global_position, 1.0)
@@ -712,6 +715,7 @@ func _unslot(piece, push := Vector3.ZERO) -> void:
 	slots[s[0]][s[1]] = null
 	piece.remove_meta("slot")
 	piece.remove_meta("hp")
+	piece.remove_meta("grab_frozen")
 	piece.freeze = false
 	piece.linear_velocity = push.limit_length(9.0)
 	piece.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
@@ -979,7 +983,7 @@ func _input_tick(dt: float) -> void:
 			continue
 		if (pressed & 8) and p.grab_target == null:
 			_use_pressed(p)
-		if pressed & 1:
+		if pressed & (1 | 4):   # the throw button fires (review 3.7 N1); jump still does too
 			for t in 2:
 				if cats[t].gunner == p.peer_id:
 					_fire(t, p.peer_id)
@@ -1029,7 +1033,8 @@ func _gun_tick(t: int, dt: float) -> void:
 func _fire(t: int, pid: int) -> void:
 	var c: Dictionary = cats[t]
 	if _build_t > 0.0:
-		game.announce("Catapults unlock in %d s. BUILD your fort!" % int(ceil(_build_t)))
+		# only the gunner who tried hears it, on the post's LED (review 3.7 S4: it was everyone's screen)
+		buttons.flash(pid, "m", "gun.%d" % t, "BUILD %d" % int(ceil(_build_t)), 1.2)
 		return
 	if c.cd > 0.0 or c.swing > 0.0:
 		return
@@ -1195,12 +1200,30 @@ func _defend(b, launch_team: int) -> bool:
 				blocks[p.peer_id] = blocks.get(p.peer_id, 0) + 1
 				money[team_of(p.peer_id)] += 2.0
 				game.fx("poof", bp, 0.8)
-				game.announce("BLOCKED by %s's trash-can lid!" % p.pname)
+				game.announce("BLOCKED!")
 				_landed(b)
 				return true
 			continue
 		var held: int = int(_read(p).b)
-		if (held & 2) and p.grab_target == null and d < 1.7:
+		# facing the shot: where you look vs where it comes from (review 3.7 S5)
+		var from := -Vector3(b.linear_velocity.x, 0, b.linear_velocity.z)
+		var facing: bool = from.length() < 0.5 or (p.aim_flat as Vector3).dot(from.normalized()) >= CATCH_FACE
+		if (held & 2) and p.grab_target == null and d < CATCH_R and facing and b.has_meta("boom"):
+			# a special bursts in your hands: the melon splats, the toilet lands on you, the ball flattens you
+			var kind: String = b.get_meta("boom")
+			var by: int = b.get_meta("last_toucher", 0)
+			_landed(b)
+			if kind == "bowling":
+				p.knock(1.6)
+				p.apply_central_impulse(b.linear_velocity * minf(b.mass, 20.0) * 0.3)
+			else:
+				_burst(kind, bp, by)
+				b.remove_meta("boom")
+				if kind != "toilet":
+					b.dead = true
+					game.despawn(b.eid)
+			return true
+		if (held & 2) and p.grab_target == null and d < CATCH_R and facing:
 			b.linear_velocity = p.linear_velocity
 			b.angular_velocity = Vector3.ZERO
 			b.last_v = b.linear_velocity
@@ -1208,7 +1231,7 @@ func _defend(b, launch_team: int) -> bool:
 			p._grab(b)
 			catches[p.peer_id] = catches.get(p.peer_id, 0) + 1
 			money[team_of(p.peer_id)] += 3.0
-			game.announce("CAUGHT by %s! Throw it back!" % p.pname)
+			game.announce("CAUGHT!")
 			return true
 	return false
 
@@ -1927,8 +1950,64 @@ func _lab_siege(dt: float) -> void:
 			_lab_tower()
 		"siege_upgrade":
 			_lab_upgrade(me)
+		"siege_catch":
+			_lab_catch()
 		_:
 			_lab_shot(me)
+
+
+## --lab=siege_catch (review 3.7): a RED player grabs a snapped piece of their hut (it comes off in their
+## hands: grab_frozen), then catching: facing the shot within 1.2 m catches it, facing away doesn't, and a
+## watermelon caught bursts in your hands.
+var _lc := {}
+
+
+func _lab_catch() -> void:
+	if _lc.is_empty():
+		_snap(_piece(0, "box", _tower_pos(0) + Vector3(-3.0, 0.6, 2.0)), 0, 0)   # the front roof (out of reach)
+		var piece = _piece(0, "box", _tower_pos(0) + Vector3(-3.0, 0.6, 0.0))
+		_snap(piece, 0, 0)   # the front wall
+		var pp: Vector3 = piece.global_position
+		var tp := _tower_pos(0)
+		var stand := Vector3(tp.x + _f(0) * 1.9, 1.0, tp.z)   # in front of the hut (slot 0 is its front roof)
+		_lc = {"piece": piece, "ripper": game.spawn("player", stand, {"peer": 960, "name": "Ripper", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]}),
+			"catcher": game.spawn("player", Vector3(-6.0, 1.0, 4.0), {"peer": 961, "name": "Catcher", "color": Color.GRAY, "team": 0, "hat": TEAM_COLORS[0]}),
+			"t0": _clock}
+		teams[960] = 0
+		teams[961] = 0
+		lab_m["snapped"] = piece.has_meta("slot")
+		return
+	var e: float = _clock - float(_lc.t0)
+	var piece = _lc.piece
+	var rp = _lc.ripper
+	var cp = _lc.catcher
+	var to: Vector3 = (piece.global_position - rp.global_position) if is_instance_valid(piece) else Vector3.RIGHT
+	game.inputs[960] = {"m": Vector2.ZERO, "a": to.normalized(), "b": 2 if e > 0.3 and e < 1.4 else 0}
+	var face := Vector3(1, 0, 0)
+	var away: bool = e > 1.75 and e < 2.1
+	game.inputs[961] = {"m": Vector2.ZERO, "a": -face if away else face, "b": 2 if e > 1.45 else 0}
+	if e > 1.2 and not _lc.has("rip"):
+		_lc["rip"] = true
+		lab_m["rip_unslotted"] = is_instance_valid(piece) and not piece.has_meta("slot")
+		lab_m["rip_held"] = rp.grab_target == piece
+		lab_m["rip_dist"] = rp.global_position.distance_to(piece.global_position) if is_instance_valid(piece) else -1.0
+	for k in [[1.6, "caught_facing", "block"], [2.0, "caught_away", "block"], [2.4, "melon_burst", "melon"]]:
+		if e > float(k[0]) and not _lc.has(k[1]):
+			_lc[k[1]] = true
+			if cp.grab_target != null:
+				cp._release()
+			var b = game.spawn("prop", cp.global_position + face * 0.8 + Vector3.UP * 0.3, {"size": Vector3(0.45, 0.3, 0.3), "mass": 6.0, "name": "", "fragility": 0.0})
+			if k[2] == "melon":
+				b.set_meta("boom", "melon")
+			b.linear_velocity = -face * 10.0
+			var got: bool = _defend(b, 1)
+			lab_m[k[1]] = got and (k[2] != "melon" or not is_instance_valid(b) or b.dead)
+			if k[2] == "melon":
+				lab_m["catcher_knocked"] = cp.knocked > 0.0
+	if e > 2.6:
+		lab_m["ok"] = bool(lab_m["snapped"]) and bool(lab_m["rip_unslotted"]) and bool(lab_m["rip_held"]) and bool(lab_m["caught_facing"]) \
+			and not bool(lab_m["caught_away"]) and bool(lab_m["melon_burst"]) and bool(lab_m["catcher_knocked"])
+		lab_report()
 
 
 ## A spot just in front of team t's tower, where the ring goes to hit it.

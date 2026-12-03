@@ -425,8 +425,9 @@ func _modded(mv: Vector3, dt: float) -> Vector3:
 
 
 func strength() -> float:
-	# Solo players get double strength so every mode is testable alone.
-	return STRENGTH * (2.0 if Net.players.size() <= 1 and not party_strength else 1.0)
+	# Solo players get double strength so every mode is testable alone. A mode can scale it (mods "strength":
+	# Moving Day's small crews).
+	return STRENGTH * (2.0 if Net.players.size() <= 1 and not party_strength else 1.0) * float(mods.get("strength", 1.0))
 
 
 # ------------------------------------------------------------------ grab overhaul, phase A helpers
@@ -691,7 +692,7 @@ func _grab_candidate():
 	var best = null
 	var bs := 1e9
 	for c in _query(chest + aim_flat * 1.0, REACH + 0.9):
-		if c.get_meta("nograb", false) or c.freeze or c.get("vehicle") != null and c.vehicle != null:
+		if c.get_meta("nograb", false) or (c.freeze and not c.get_meta("grab_frozen", false)) or c.get("vehicle") != null and c.vehicle != null:
 			continue
 		if c.has_meta("is_player") and c.grab_immune > 0.0:
 			continue   # just wriggled free
