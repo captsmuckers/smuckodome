@@ -876,7 +876,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			_open_picker()
 			get_viewport().set_input_as_handled()
 			return
-	if e.is_action_pressed("menu") and _intro_manual and _intro.visible:
+	var pad_back: bool = e is InputEventJoypadButton and e.is_action_pressed("ui_cancel")   # B backs out of the pause menu / card
+	if pad_back and _pause.visible and _settings == null and _report == null:
+		_set_paused(false)
+		get_viewport().set_input_as_handled()
+		return
+	if (e.is_action_pressed("menu") or pad_back) and _intro_manual and _intro.visible:
 		_intro.visible = false
 		_intro_manual = false
 		get_viewport().set_input_as_handled()

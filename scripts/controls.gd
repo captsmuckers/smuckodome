@@ -31,7 +31,7 @@ const DEFAULTS := {
 	"menu": ["Pause menu", ["k:%d" % KEY_ESCAPE], ["b:%d" % JOY_BUTTON_START]],
 	"chat": ["Text chat (Tab: All / Team)", ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], []],
 	"chat_team": ["Team chat", ["k:%d" % KEY_Y], []],
-	"voice_ptt": ["Push to talk (voice)", ["k:%d" % KEY_T], ["b:%d" % JOY_BUTTON_DPAD_RIGHT]],
+	"voice_ptt": ["Push to talk (voice)", ["k:%d" % KEY_T], ["b:%d" % JOY_BUTTON_LEFT_STICK]],
 	"bug_report": ["Report a bug", ["k:%d" % KEY_F8], []],
 }
 ## The old layout's saved bindings (E grab / F slap / Q use) are dropped once: the scheme changed.
