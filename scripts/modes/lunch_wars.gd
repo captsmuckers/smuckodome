@@ -893,6 +893,14 @@ func _repair_tick() -> void:
 				best = j
 		if best < 0:
 			continue
+		# Contested: no taping a gap back with an enemy kid within 6 m of it (sieges used to be undone as fast
+		# as they broke in: one 6v6 bot match tore 48 slabs off a clubhouse that ended with 10 of 12 up).
+		var contested := false
+		for p in players():
+			if teams.get(p.peer_id, -1) == 1 - t and not napping(p.peer_id) and _near2(p.global_position, pieces[t][best].pos, 6.0):
+				contested = true
+		if contested:
+			continue
 		for p in players():
 			if p.grab_target == e:
 				p._release()

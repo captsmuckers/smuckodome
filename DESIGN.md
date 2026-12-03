@@ -298,7 +298,7 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
 - **Towers:** OUTER (dart) and INNER (sprinkler, splash) on each lane, ROOF SPRINKLER behind the clubhouse (2 targets, reaches
   enemy kids anywhere in its yard). Toys first; switch to a kid who hits one of their kids in range; +30% a shot in a row on
   a kid. Fortified (half damage) before 3:00, backdoor protection (-75% with no attacking toys within 10 m). Inner after the
-  outer; walls and the roof after a broken lane. Walls 500 HP, taped back at 50%.
+  outer; walls and the roof after a broken lane. Walls 500 HP, taped back at 50% (not with an enemy kid within 6 m).
 - **Economy (one wallet):** $150 start, $6 / 10 s + send income, toy bounties shared by kids within 12 m (+25% last hit; sent
   toys pay 40%), KO $60 + $6 x level + streak (+$50 first KO), assists share $40, towers $120 a kid (+$50 last hit), walls $30
   a kid. XP: toys within 14 m, KOs, towers, 30 a minute passive, +20% catch-up.
