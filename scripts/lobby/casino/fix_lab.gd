@@ -4,7 +4,8 @@ extends RefCounted
 ##                 posted cards worth up to 107%), slapping snails never changes the winner (a long-shot bet plus
 ##                 slapping every leader back was about +4,000 chips a race), CHEERS pays once per drink and never
 ##                 more than it cost (three people sipping free WATER made 10 chips a minute each), blackjack
-##                 reshuffles at half a shoe
+##                 reshuffles at half a shoe, no pity stack while your chips sit on a table (a stack parked at the
+##                 poker table got 100 free chips every 10 minutes), and the daily top-up counts bets riding
 ##   casino_gone   chips of someone who leaves or drops are never lost or paid twice: a Rec Room round cashes out
 ##                 its multiplier on a disconnect (it gave back only the stake), so does BALLOON POP, a result that lands after the
 ##                 leaver refund pays only what's still owed, a refund in the gap before it lands in their file,
@@ -184,6 +185,37 @@ static func _fair() -> Array:
 			for pid in ps:
 				lab.game._on_player_left(pid)
 			return true],
+		["no pity with a stack on a table", func(lab) -> bool:
+			var c = lab.casino
+			var w: Dictionary = c.wallet(1)
+			w.chips = 0
+			w.pity_t = 0
+			if not c.escrow.has("poker"):
+				c.escrow["poker"] = {}
+			c.escrow.poker[1] = 2000   # (a whole stack parked at the poker table)
+			c.pity_check(1)
+			lab.m["pity_parked"] = int(w.chips)
+			c.escrow.poker.erase(1)
+			c.pity_check(1)
+			lab.m["pity_bust"] = int(w.chips)
+			return true],
+		["no top-up on top of bets riding", func(lab) -> bool:
+			var c = lab.casino
+			var w: Dictionary = c.wallet(1)
+			w.chips = 0
+			w.chips_day = ""
+			w.earned = 10
+			if not c.escrow.has("roulette"):
+				c.escrow["roulette"] = {}
+			c.escrow.roulette[1] = 1000   # (all of it on the wheel, then up the stairs and back down before the spin)
+			c.welcome(1)
+			lab.m["topup_riding"] = int(w.chips)
+			c.escrow.roulette[1] = 300
+			w.chips_day = ""
+			c.welcome(1)
+			lab.m["topup_part"] = int(w.chips)   # 0 + 300 riding: topped up to 1,000 together
+			c.escrow.roulette.erase(1)
+			return true],
 		["blackjack shoe", func(lab) -> bool:
 			var BJ = lab.casino.tables.blackjack
 			lab.m["bj_shuffle_at"] = BJ.SHUFFLE_AT
@@ -191,7 +223,8 @@ static func _fair() -> Array:
 		_report_step(func(m) -> bool:
 			return float(m.derby_card_max) <= Derby.RTP_MAX + 0.0001 and float(m.derby_card_mean) > 0.86 and int(m.derby_winner_changed) == 0 \
 				and int(m.derby_winner_late) == 0 and m.cheers_water_ok and m.cheers_water == [100, 100, 100] and m.cheers_suds == [110, 110, 110] \
-				and float(m.bj_shuffle_at) >= 0.5),
+				and float(m.bj_shuffle_at) >= 0.5 and m.pity_parked == 0 and m.pity_bust == 100 \
+				and m.topup_riding == 0 and m.topup_part == 700),
 	]
 
 
@@ -321,12 +354,25 @@ static func _gone() -> Array:
 			lab.m["pk_away_paid"] = int(P.st.get("away_paid", 0))
 			lab.m["pk_conserved"] = lab.casino.chips_of(1) + lab.casino.chips_of(DAN) + P.table_chips() == int(s.pk_total)
 			return true, 0.5],
+		["a live round at the quit", func(lab) -> bool:   # (the lab quits with it live: casino.teardown cashes it up, no SCRIPT ERROR)
+			var X = lab.casino.tables.cross
+			if not s.has("quit_at"):
+				s["quit_at"] = true
+				lab.mode.respawn(lab.me, X.stand_pos())
+				return false
+			if since(lab) < 0.4:
+				return false
+			X.force = [false]
+			for b in ["kC", "k2", "k0", "play", "step"]:
+				lab.bp("cross", b)
+			lab.m["quit_round_live"] = not X.rnd.is_empty()
+			return true],
 		_report_step(func(m) -> bool:
 			return m.cross_presses == ["", "", "", "", ""] and absf(float(m.cross_mult) - 1.0555) < 0.001 and m.cross_held == 20 \
 				and m.cross_file == 1001 and m.cross_escrow == 0 and m.bal_presses == ["", "", "", ""] and m.bal_ok \
 				and m.late_refunded == 1000 and m.late_file == 1050 and m.late_file2 == 1050 and m.gap_file == 1000 \
 				and m.pk_buy.count("") == 10 and m.pk_dan_allin == "" and m.pk_dan_place and m.pk_dan_chips == 2500 \
-				and m.pk_away_paid == 1000 and m.pk_conserved),
+				and m.pk_away_paid == 1000 and m.pk_conserved and m.quit_round_live),
 	]
 
 

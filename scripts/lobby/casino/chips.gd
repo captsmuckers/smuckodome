@@ -35,13 +35,15 @@ static func day_id(unix: float) -> String:
 
 
 ## Daily top-up on the first casino visit of a server day. Only profiles that have finished at least
-## one match get it (a fresh profile code can't farm it). Returns the chips added (0 = nothing).
-static func top_up(w: Dictionary, day: String) -> int:
+## one match get it (a fresh profile code can't farm it). held: chips of theirs riding on the tables, which count
+## (2026-12-03: bet it all on roulette, run up the stairs and back down, and the top-up came on top). Returns the
+## chips added (0 = nothing).
+static func top_up(w: Dictionary, day: String, held := 0) -> int:
 	ensure(w)
 	if str(w.chips_day) == day or int(w.get("earned", 0)) <= 0:
 		return 0
 	w.chips_day = day
-	var add := maxi(0, DAILY - int(w.chips))
+	var add := maxi(0, DAILY - int(w.chips) - maxi(0, held))
 	w.chips = int(w.chips) + add
 	return add
 

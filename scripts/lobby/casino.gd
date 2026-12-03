@@ -323,6 +323,14 @@ func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 	return ""
 
 
+## Chips this player has riding on every table together (poker stacks too).
+func held_total(pid: int) -> int:
+	var n := 0
+	for tid in escrow:
+		n += int(escrow[tid].get(pid, 0))
+	return n
+
+
 ## Chips this player has riding on a table.
 func held_on(tid: String, pid: int) -> int:
 	return int(escrow.get(tid, {}).get(pid, 0))
@@ -768,7 +776,7 @@ func welcome(pid: int) -> void:
 	var w := wallet(pid)
 	if w.is_empty():
 		return   # (bots and watchers don't get chips: their wallet card stays hidden)
-	var add := Chips.top_up(w, Chips.day_id(Time.get_unix_time_from_system()))
+	var add := Chips.top_up(w, Chips.day_id(Time.get_unix_time_from_system()), held_total(pid))
 	if add > 0:
 		stats.topups += 1
 		_touch(pid, true)
@@ -785,6 +793,8 @@ func pity_check(pid: int) -> void:
 	var w := wallet(pid)
 	if w.is_empty():
 		return
+	if held_total(pid) > 0:
+		return   # (not bust with chips on a table: a whole stack parked at the poker table got 100 free chips every 10 min)
 	var add := Chips.pity(w, int(Time.get_unix_time_from_system()))
 	if add > 0:
 		stats.pity += 1

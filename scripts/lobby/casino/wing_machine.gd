@@ -291,8 +291,8 @@ func cash_out(why := "cash") -> int:
 	casino.settle(id, pid, bet, pay, true)
 	st.paid += pay
 	st.cashouts += 1
-	if pay > bet:
-		kp.flash(pid, "WIN +%s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
+	if pay > bet and is_inside_tree():   # (cash_up() at the lobby closing: nobody to flash at)
+		kp.flash(pid, "WIN %s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
 	if mult >= 20.0:
 		callout("%s cashed out %s chips at %s on %s!" % [mode.pname_of(pid), Chips.fmt(pay), mult_s(mult), title])
 	bcast("_c_end", [why, pay, mult])
@@ -490,7 +490,7 @@ func show_end(why: String, pay: int, mult: float, lose_text := "BUSTED!") -> voi
 	var at := w(Vector3(0.5, 1.6, 0))
 	if pay > 0 and mult > 1.0:
 		var big := mult >= 5.0
-		pop(("BIG WIN!\n" if big else "WIN!  ") + "+%s" % Chips.fmt(pay), Color(1, 0.9, 0.3), 1.1 if big else 0.85, 3.0 if big else 2.0)
+		pop(("BIG WIN!\n" if big else "WIN!  ") + Chips.fmt(pay), Color(1, 0.9, 0.3), 1.1 if big else 0.85, 3.0 if big else 2.0)
 		AudioS.at("slot_bigwin" if big else "slot_win", at, 1.1 if big else 0.9, 1.0)
 		AudioS.at("slot_coins", at, 0.9, 1.0)
 		coins(70 if big else 35)
