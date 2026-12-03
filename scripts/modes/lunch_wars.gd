@@ -69,7 +69,7 @@ const CHEST_W := 3.1
 ## Towers: [where, lane (-1 = the clubhouse), kind]. OUTER on each lane, INNER at the lane mouth, ROOF behind the clubhouse.
 const TOWERS := [[Vector2(16.0, 4.2), 0, "outer"], [Vector2(28.5, 4.6), 0, "inner"], [Vector2(16.0, -17.75), 1, "outer"],
 	[Vector2(27.5, -17.75), 1, "inner"], [Vector2(49.8, 0.0), -1, "roof"]]
-const TOWER_HP := {"outer": 1400.0, "inner": 1800.0, "roof": 2400.0}
+const TOWER_HP := {"outer": 1400.0, "inner": 1800.0, "roof": 1800.0}   # (roof: the doc says 2400; bot matches stalled at it, 2026-12-03)
 const TOWER_RANGE := {"outer": 9.0, "inner": 9.0, "roof": 10.0}
 const TOWER_KIDS_YARD := 17.0        # the roof sprinkler reaches enemy kids anywhere in its yard
 const LOCKER_X := 53.7
