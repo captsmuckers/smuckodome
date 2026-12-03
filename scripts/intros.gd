@@ -134,7 +134,7 @@ const CARDS := {
 			"TOY CHEST buttons = SENDS: toys join that lane's next wave and your allowance grows for good. [B] = go home (3 s); napping, [B] = wake up now ($).",
 			"Towers shoot toys first, but switch to you if you hit a kid under them. Inner towers after the outer; walls and the roof sprinkler after a lane is BROKEN.",
 		],
-		"tip": "Your yard heals you fast. Hold Alt for the mouse and tooltips. After the pick, hold {scores} for the scoreboard (this card: pause menu). Controller: LT / X / B abilities, Y ultimate, LB + the button learns, D-pad picks an item and R3 uses it, L3 goes home (in your yard: the shop). No steal by the bell: more walls, then more towers, then more KOs.",
+		"tip": "The corner by your NAP TENT heals you fast. Hold Alt for the mouse and tooltips. After the pick, hold {scores} for the scoreboard (this card: pause menu). Controller: LT / X / B abilities, Y ultimate, LB + the button learns, D-pad picks an item and R3 uses it, L3 goes home (in your yard: the shop). No steal by the bell: more walls, then more towers, then more KOs.",
 		"team": "Teams",
 	},
 	"tltw": {

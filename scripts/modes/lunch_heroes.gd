@@ -13,6 +13,9 @@ extends RefCounted
 const LunchItems = preload("res://scripts/modes/lunch_items.gd")
 
 const MAX_LV := 15
+const CARRY_RECESS := 1.0  # SUDDEN RECESS (the last 4 minutes): the carrier keeps the plain holding speed (70%), to end games
+const CARRY_SPEED := 0.8   # the lunch carrier: x0.8 on top of player.gd's x0.7 for holding anything = 56% ("half speed"). It was x0.5
+                            # (35% in all, ~2 m/s): an 84 m carry took 40 s+ and full bot matches never ended in a steal.
 ## Total XP to reach level i + 1 (index 0 = level 1).
 const XP_TOTAL := [0, 90, 215, 360, 530, 720, 935, 1170, 1430, 1715, 2020, 2350, 2700, 3075, 3470]
 const SLOTS := ["q", "e", "r", "f"]
@@ -409,7 +412,7 @@ func tick(dt: float) -> void:
 				hs.remove_at(i)
 			else:
 				heal(pid, float(hs[i][0]) * dt)
-		p.mods = {"speed": speed(pid) * (0.5 if m.carrying_lunch(p) else 1.0)}
+		p.mods = {"speed": speed(pid) * ((CARRY_SPEED if not m._recess else CARRY_RECESS) if m.carrying_lunch(p) else 1.0)}
 		# Basic attacks are ours: player.gd's own slap is off while your hands are empty (it knocks kids down).
 		p.button_mask = -1 if p.grab_target != null else ~4
 		LunchItems.tick(self, p, d, dt)

@@ -1,6 +1,6 @@
 # Lunch Wars: the MOBA rework
 
-**Status: design only, nothing built.** Replaces the tech-war layer described in DESIGN.md section 11 and builds on
+**Status: built (phases A-E, round 2 on 2026-12-03: section 17b).** Replaces the tech-war layer described in DESIGN.md section 11 and builds on
 combat phase 1 (docs/designs/lunch_wars_combat.md, built).
 
 **Owner verdict, 2026-11-29:** the game felt "simple, confusing and boring". The lack of abilities and tools made it
@@ -680,6 +680,32 @@ keeping the map, waves, buildings, heist and net. DESIGN.md section 11 is rewrit
   model packs.
 
 ---
+
+## 17b. Round 2 (2026-12-03, overnight): fixes, ending games, missing pieces
+
+**Why full bot matches never ended (every one ran to the bell with ~3 towers a side):**
+- Bots attacking the ROOF SPRINKLER walked back and forth between two corners of the clubhouse (the detour picked "the
+  nearer corner" every think), stuck at its side under fire. Fixed in `_detour`.
+- The whole yard was the fountain (8% a second), so defenders at their clubhouse out-healed any siege. The fountain is now
+  the NAP TENT corner (9.5 m: the tent and the SNACK SHACK), not the clubhouse.
+- The carrier walked at 35% (x0.5 on top of the x0.7 for holding anything): an 84 m carry took 40 s+. Now x0.8 (56%,
+  the "half speed" the doc meant), x1.0 in SUDDEN RECESS.
+- Thieves went in whenever a gap was open, at any HP, into full defenses. Now only in a steal window (half of them
+  napping, nobody home, or 2 more of us at their clubhouse) and above 55% HP; everyone within 35 m escorts the carrier.
+- Defenders: up to 5 bots stood at one wall slab that fell inside the clubhouse. Now one repairer at a time (two at
+  5v5+), through the gap if it's inside, giving up after 15 s (fetch) / 20 s (carry).
+- Pushes: also after a won fight and with a big wave past the middle (not only on a timer); a lost fight ends the push;
+  winning in their yard keeps it going. The roof is hit only with our wave soaking it (or to finish it).
+- Late deaths cost more: nap +2 s a minute from 10:00 (Dota / League style), so a won late fight is a steal window.
+- 6v6: tower HP +20% a kid above 3 (+60%) and shared XP / (1 + 0.1 a kid above 3), so 6v6 paces like 3v3.
+- Rich bots (> $800) walk to a chest and send, any send, late too.
+
+**Built:** the Tab scoreboard (per team KOs / towers / walls, per kid hero, name, level, K / D / A, items, net worth; Tab
+shows the rules card during the pick, the pause menu always), ability cast sounds (CAST_SFX, Kenney sets in audio/),
+sent-toy ribbons in the sender's colour, minimap vision (enemies only near your kids, toys, towers, yard and WES's pets,
+which scout 15 m), the controller layout (section 11 of DESIGN.md; one 2-line core hook in game.gd), the real wave
+counter, the key-hint line hidden under the MOBA HUD, `lunch_endgame` (by hand) and the steal assertion for `LW_FULL`
+runs, which also print the sides and builds.
 
 ## 18. Open questions for the owner
 
