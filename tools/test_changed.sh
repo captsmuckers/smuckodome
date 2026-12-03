@@ -136,6 +136,7 @@ classify() {
     scripts/intros.gd) intros ;;
     scripts/chat.gd|scripts/chat_lab.gd|scripts/voice.gd|scripts/voice_codec.gd|scripts/mic.gd|scripts/ui/chat_box.gd|scripts/ui/voice_*.gd)
       group "$f" "chat + voice: chat_* voice_* + lobby net smoke" $(labs_where "chat_*") $(labs_where "voice_*") net:lobby ;;
+    scripts/smooth_lab.gd) group "$f" "smooth motion (120 fps client)" smooth_motion ;;
     scripts/kick.gd|scripts/kick_lab.gd) group "$f" "kick, votekick" kick votekick ;;
     scripts/bugs.gd|scripts/bugs_lab.gd|scripts/bug_log.gd|scripts/ui/bug_report.gd)
       group "$f" "bug report + UNSTUCK: bugreport_* unstuck_* + lobby net smoke" $(labs_where "bugreport_*") $(labs_where "unstuck_*") net:lobby ;;
