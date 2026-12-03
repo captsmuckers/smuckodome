@@ -3716,8 +3716,8 @@ func _build_overlay() -> void:
 	_ov_ups.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_ov_ups.offset_left = -200
 	_ov_ups.offset_right = 200
-	_ov_ups.offset_top = -150
-	_ov_ups.offset_bottom = -96
+	_ov_ups.offset_top = -205
+	_ov_ups.offset_bottom = -120   # (above the key chips)
 	_ov_ups.alignment = BoxContainer.ALIGNMENT_CENTER
 	_ov_ups.add_theme_constant_override("separation", 10)
 	_ov.add_child(_ov_ups)
@@ -4360,7 +4360,7 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	if power and door_paid[4] >= 0 and money > 900:
 		return _bot_door(4)
 	if power and door_paid[4] < 0 and (s.perks as Array).size() < MAX_PERKS:
-		for pk in ["DONUT", "ENERGY DRINK", "DRIVE-THRU FRIES", "ESPRESSO", "SUGAR RUSH"]:
+		for pk in ["DONUT", "ENERGY DRINK", "DRIVE-THRU FRIES", "ESPRESSO", "SECOND MONITOR", "SUGAR RUSH"]:
 			var i := _perk_index(pk)
 			if not (s.perks as Array).has(pk) and money >= int(PERK_INFO[pk].price) and room_open[int(Floor.PERKS[i][1])]:
 				return [_bot_spot("perk.%d" % i), "perk.%d" % i]
@@ -4368,7 +4368,7 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	if room_open[Floor.BREAK] and _owns(s, "STAPLE GUN") and _owns(s, "STAPLER") and money >= 1600:
 		var hp := Floor.WALLBUYS.size() - 1
 		return [_bot_spot("wall.%d" % hp), "wall.%d" % hp]
-	if box_ok and (money >= 2500 or int(s.get("free_spin", 0)) > 0):
+	if box_ok and (money >= 2500 or int(s.get("free_spin", 0)) > 0 or (surplus_t > 0.0 and money >= SURPLUS_PRICE and int(s.spins) < 6)):
 		return [_bot_spot(bk), bk]
 	return []
 
@@ -4516,6 +4516,9 @@ func _lab_start() -> void:
 		"deadline_buttons", "deadline_cod":
 			stage = "lab"
 			_lab = {"t": 0.0, "step": 0}
+		"deadline_hud":
+			stage = "lab"
+			_lab = {"t": 0.0}
 		"deadline_box", "deadline_trap", "deadline_egg":
 			stage = "lab"
 			power = true
@@ -4549,6 +4552,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_trap(dt)
 		"deadline_buttons":
 			_lab_buttons(dt)
+		"deadline_hud":
+			_lab_hud(dt)
 		"deadline_cod":
 			_lab_cod(dt)
 
@@ -5292,6 +5297,28 @@ func _lab_scale(dt: float) -> void:
 	# skip the long breaks
 	if stage == "break" and stage_t > 0.5:
 		stage_t = 0.5
+
+
+## deadline_hud (not in META.labs: for screenshots, --lab=deadline_hud): round 7 at 3 PM, 4 perks, two guns
+## (one low), two power-ups running, a squad of 4 with points; it never reports.
+func _lab_hud(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	var s := _pstate(1)
+	if not _lab.has("set"):
+		_lab.set = true
+		for k in 3:
+			_lab_bot(900 + k, ["Kevin", "Jess", "Barb"][k], Floor.START + Vector3(k * 1.3 - 1.3, 0.5, 1.5), false)
+			_pstate(900 + k)["$"] = 1240 + 870 * k
+		round_no = 7
+		s["$"] = 4730
+		s.perks = ["DONUT", "ESPRESSO", "DRIVE-THRU FRIES", "SUGAR RUSH"]
+		s.slots = [_weapon("STAPLER"), _weapon("RUBBER BAND GATLING", true)]
+		s.cur = 1
+		s.slots[1].ammo = 17
+		for k in 5:
+			crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-4.0 + k * 2.0, -5.5)}, 9999.0, 0.0)
+	double_t = 24.0
+	pink_t = 4.0
 
 
 ## deadline_cod: the CoD Zombies rules (docs/designs/wave_survival.md, "CoD Zombies parity"): the endless clock
