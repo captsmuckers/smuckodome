@@ -11,6 +11,7 @@ extends Node
 ##   - Right: a context panel on a station; the SNACK SHACK list (DOTA-style rows) with a tooltip on the shop.
 ##   - Live text on the station stands (costs, owners, cooldowns), registered by the mode's build_static.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const UI = preload("res://scripts/ui/theme.gd")
 const C = preload("res://scripts/modes/lunch_combat.gd")
 const PANEL_BG := Color(0.1, 0.08, 0.16, 0.86)
@@ -583,7 +584,7 @@ func _bars_tick() -> void:
 			b = _make_bar(p.team, BAR_W, BAR_H, true)
 			_bars[pid] = b
 		var root: Node3D = b.root
-		root.global_position = p.global_position + Vector3.UP * 1.35
+		root.global_position = Interp.drawn_pos(p) + Vector3.UP * 1.35
 		var kp := _kpack(pid)
 		var lv := str(kp[0]) if kp.size() > 0 else "1"
 		if (b.lv as Label3D).text != lv:
@@ -629,7 +630,7 @@ func _toy_bars_tick() -> void:
 			var team := 0 if str(e.pname).begins_with(m.TEAM_NAMES[0]) else 1
 			b = _make_bar(team, TOY_W, TOY_H, false)
 			_tbars[eid] = b
-		(b.root as Node3D).global_position = e.global_position + Vector3.UP * 0.6
+		(b.root as Node3D).global_position = Interp.drawn_pos(e) + Vector3.UP * 0.6
 		if int(b.pct) != pct:
 			b.pct = pct
 			_set_bar(b, pct, int(b.team), TOY_W, TOY_H)
