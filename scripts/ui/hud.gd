@@ -14,6 +14,9 @@ signal device_changed
 var _pause: Control
 var _settings: Control = null
 const Intros = preload("res://scripts/intros.gd")
+const PregameHud = preload("res://scripts/ui/pregame_hud.gd")
+var pregame_hud: Control   # the pre-game clock, READY / PRACTICE chips and keys (scripts/ui/pregame_hud.gd)
+var _pregame_on := false
 var _intro: Control
 var _intro_title: Label
 var _intro_team: Label
@@ -102,6 +105,9 @@ func _ready() -> void:
 	Net.players_updated.connect(_refresh_players)
 	_refresh_players()
 	_build_pause()
+	pregame_hud = PregameHud.new()
+	pregame_hud.hud = self
+	add_child(pregame_hud)
 	_build_intro()
 	_build_picker()
 	# Smuckbucks: shown in the lobby; a toast when a game pays out.
@@ -650,6 +656,10 @@ func set_hud(h: Dictionary) -> void:
 		if not _tab_card and not _intro_manual:
 			_intro.visible = false
 		Audio.ui("round_start")
+	pregame_hud.show_hud(h)
+	if _pregame_on and not h.has("pregame"):
+		Audio.ui("round_start")
+	_pregame_on = h.has("pregame")
 	_title.text = title_override if title_override != "" else h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
@@ -790,7 +800,7 @@ func _process(dt: float) -> void:
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible
 	if _chips != null:
-		_chips.get_parent().visible = not _vote.visible and not _picker.visible   # (no "LMB grab" chip over the vote menu)
+		_chips.get_parent().visible = not _vote.visible and not _picker.visible and not _pregame_on   # (no "LMB grab" chip over the vote menu / the pre-game's keys)
 	for l in [_hint, _players]:
 		if l != null:
 			l.visible = not _vote.visible   # (the key hints / online line stay out from under the vote menu)
@@ -838,6 +848,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("vote"):
 		var gv = get_node_or_null("/root/Main/Game")
+		if gv != null and _pregame_on:   # the pre-game: vote for (host: decide on) a practice round
+			gv.pregame_local("practice")
+			Audio.ui("click")
+			get_viewport().set_input_as_handled()
+			return
 		if gv != null and gv.mode_id == "lobby":
 			_vote.open()
 			get_viewport().set_input_as_handled()

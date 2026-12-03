@@ -555,7 +555,7 @@ func _process(dt: float) -> void:
 	_fit()
 	var h = game.hud if game != null else null
 	var vis: bool = h != null and is_instance_valid(h) and h.visible and not _v.is_empty() and not OS.get_cmdline_user_args().has("--no-hud")
-	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible):
+	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible or h._pregame_on):
 		vis = false
 	if vis != _on:
 		_set_on(vis, h)
