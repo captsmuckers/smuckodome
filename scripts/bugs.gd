@@ -52,7 +52,7 @@ signal unstuck_result(d: Dictionary)
 
 
 func _ready() -> void:
-	if Net.lab.begins_with("bugreport_") or Net.lab.begins_with("unstuck"):
+	if Net.lab.begins_with("bugreport_") or Net.lab.begins_with("unstuck") or Net.lab.begins_with("netswitch"):
 		lab = load("res://scripts/bugs_lab.gd").new()
 		lab.name = "Lab"
 		lab.bugs = self

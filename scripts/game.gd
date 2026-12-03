@@ -164,7 +164,7 @@ func _c_load_mode(id: String) -> void:
 		spawn_log.clear()
 	mode_id = id
 	mode = mode_script(id).new()
-	mode.name = "Mode"
+	mode.name = "Mode_" + id   # (per mode: a stale unreliable RPC from the last mode can't land on this one's methods)
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
