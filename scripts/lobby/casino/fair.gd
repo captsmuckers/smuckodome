@@ -18,7 +18,7 @@ extends Node
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const OPEN_TABLES := ["bar"]     # entering these doesn't guard you (Earl's rail: the hijinks corner)
-const NEAR := 4.5                # exceptions with bodies this close to a protected one (re-made 10 times a second)
+const NEAR := 4.5                # exceptions with bodies this close to a protected one (checked 10 times a second)
 const VEIL_CONE := 0.62          # tan of the veil cone's half angle (about 32 degrees)...
 const VEIL_R0 := 0.45            # ...plus this much round the camera itself
 const VEIL_PAST := 0.6           # ...out to this far past my console
@@ -122,11 +122,11 @@ func _exceptions() -> void:
 		for b in loose:
 			if b == a or (_toy(a) == "die" and _toy(b) == "die") or (b as Node3D).global_position.distance_to(a.global_position) > NEAR:
 				continue
-			# (re-made every time: player.gd drops its own exception with a thing you held NOCOLLIDE_AFTER after you
-			# let go, which would drop ours too)
-			a.add_collision_exception_with(b)
-			b.add_collision_exception_with(a)
-			if not r.has(b):
+			# (once per pair: Jolt keeps a list, so player.gd's own exception with a thing you hold and ours are two
+			# entries, and each side removes only its own)
+			if not r.has(b) and not (_rec.has(b) and (_rec[b] as Dictionary).has(a)):
+				a.add_collision_exception_with(b)
+				b.add_collision_exception_with(a)
 				r[b] = true
 				stats.exceptions += 1
 		_rec[a] = r
@@ -142,21 +142,13 @@ func _drop_exceptions(a) -> void:
 	var r: Dictionary = _rec.get(a, {})
 	_rec.erase(a)
 	for b in r:
-		if not is_instance_valid(b) or _rec.has(b):
-			continue   # (gone, or still protected itself: it keeps the pair)
-		if _held_pair(a, b):
+		if not is_instance_valid(b) or not is_instance_valid(a):
 			continue
-		a.remove_collision_exception_with(b)
+		if _rec.has(b):
+			(_rec[b] as Dictionary)[a] = true   # (still protected itself: the pair is its now)
+			continue
+		a.remove_collision_exception_with(b)   # (only our entry: player.gd's own, for a thing held, stays)
 		b.remove_collision_exception_with(a)
-
-
-## player.gd's own exception (you and what you're holding) stays.
-static func _held_pair(a, b) -> bool:
-	for x in [[a, b], [b, a]]:
-		var ex = x[0].get("_exc")
-		if ex is Dictionary and (ex as Dictionary).has(x[1]):
-			return true
-	return false
 
 
 static func _toy(e) -> String:

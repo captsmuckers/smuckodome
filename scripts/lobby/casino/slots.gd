@@ -465,23 +465,6 @@ func tick(dt: float) -> void:
 	_tick_spray()
 
 
-## Someone slaps someone else's spinning machine: one reel that hasn't landed re-rolls.
-func _kick(i: int, p) -> void:
-	var m: Dictionary = machines[i]
-	var free: Array = []
-	for r in 3:
-		if float(m.t) < stop_at(r, m.syms) - 0.1:
-			free.append(r)
-	if free.is_empty():
-		return
-	var r: int = free[_rng.randi() % free.size()]
-	m.stops[r] = _rng.randi() % N
-	m.syms = names_of(m.stops)
-	m.bump = p.peer_id
-	st.bumps += 1
-	bcast("_c_bump", [i, r, int(m.stops[r]), p.pname])
-
-
 func _resolve(i: int) -> void:
 	var m: Dictionary = machines[i]
 	m.spin = false
@@ -553,9 +536,10 @@ func teardown() -> void:
 			_release(i, true)   # (the lobby is going: nobody to tell)
 
 
-## Slapped while playing: knocked off the machine (it's free again).
+## (A slap used to knock you off your machine, then re-roll a reel of someone's spin: gone. Since 2026-12-03 a
+## player at a machine can't even be slapped: casino/fair.gd.)
 func on_slap(_a, _b) -> void:
-	pass   # a slap no longer knocks a player off their machine (nobody touches anyone's bet)
+	pass
 
 
 func on_join(pid: int) -> void:

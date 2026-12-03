@@ -88,22 +88,31 @@ static func cashable(w: Dictionary) -> int:
 	return maxi(0, int(w.get("chips", 0)) - DAILY - maxi(0, int(w.get("chips_gift", 0))))
 
 
+## Free chips in a wallet: the first 1,000 (whatever they are) + the gift.
+static func free_in(w: Dictionary) -> int:
+	return mini(int(w.get("chips", 0)), DAILY) + maxi(0, int(w.get("chips_gift", 0)))
+
+
 ## `amount` chips just left this wallet for a poker stack (w.chips is already down by it): how many of them
-## were free (cashable chips go first, then the gift, then the daily 1,000). The gift shrinks by its part.
-static func take_free(w: Dictionary, amount: int, held := 0) -> int:
+## were free. Cashable chips go first, then free ones; the wallet keeps the rest of its free chips (the gift
+## shrinks so that free chips are neither lost nor made out of thin air).
+static func take_free(w: Dictionary, amount: int, _held := 0) -> int:
 	var before := int(w.get("chips", 0)) + amount
-	var g := clampi(int(w.get("chips_gift", 0)), 0, maxi(0, before + held - DAILY))
+	var g := maxi(0, int(w.get("chips_gift", 0)))
+	var free0 := mini(before, DAILY) + g
 	var cash := maxi(0, before - DAILY - g)
-	var from_cash := mini(amount, cash)
-	var from_gift := mini(amount - from_cash, g)
-	w["chips_gift"] = g - from_gift
-	return amount - from_cash
+	var free := amount - mini(amount, cash)
+	w["chips_gift"] = maxi(0, free0 - free - mini(int(w.get("chips", 0)), DAILY))
+	return free
 
 
-## `free` free chips just came back into this wallet (with the chips themselves, added by the caller).
-static func give_free(w: Dictionary, free: int) -> void:
-	if free > 0:
-		w["chips_gift"] = maxi(0, int(w.get("chips_gift", 0))) + free
+## `n` chips come back into this wallet, `free` of them free gifts (a poker stack, a pot): adds the chips and
+## keeps the free ones free (the first 1,000 already count as free, so only what's above goes in the gift).
+static func receive(w: Dictionary, n: int, free := 0) -> void:
+	var f0 := free_in(w)
+	w["chips"] = int(w.get("chips", 0)) + n
+	if free > 0 or w.has("chips_gift"):
+		w["chips_gift"] = maxi(0, f0 + clampi(free, 0, n) - mini(int(w.chips), DAILY))
 
 
 ## The High Rollers board counts chips that aren't free gifts (dumped chips don't buy a night prize).

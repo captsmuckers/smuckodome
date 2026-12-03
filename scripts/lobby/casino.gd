@@ -202,22 +202,35 @@ func credit(pid: int, n: int, free := 0) -> bool:
 	if n <= 0:
 		return true
 	if not wallet(pid).is_empty():
-		Chips.give_free(wallet(pid), mini(free, n))
-		return add_chips(pid, n, true)
+		return _chips_back(pid, n, free)
 	var key := str(_keys.get(pid, ""))
 	if key == "":
 		return false
 	for q in Net._wallets:
 		if str(Net._wallets[q].key) == key and not Net.is_bot(q):
-			Chips.give_free(wallet(int(q)), mini(free, n))
-			return add_chips(int(q), n, true)
+			return _chips_back(int(q), n, free)
 	var w := Net.Wallet.load_wallet(key)
-	w.chips = int(w.get("chips", 0)) + n
-	Chips.give_free(w, mini(free, n))
+	_put_in(w, n, free)
 	Chips.norm(w)
 	Net.Wallet.save_wallet(key, w)
 	stats.refunded += n
 	Net.log_line("casino: %d chips owed to %s (gone) went into their wallet file" % [n, str(w.get("name", pid))])
+	return true
+
+
+## Chips into a wallet dictionary, `free` of them free gifts (casino/chips.gd: only poker stacks carry any).
+static func _put_in(w: Dictionary, n: int, free: int) -> void:
+	if free > 0:
+		Chips.receive(w, n, free)
+	else:
+		w["chips"] = int(w.get("chips", 0)) + n
+
+
+func _chips_back(pid: int, n: int, free: int) -> bool:
+	if free <= 0:
+		return add_chips(pid, n, true)
+	_put_in(wallet(pid), n, free)
+	_touch(pid, true)
 	return true
 
 
@@ -255,8 +268,7 @@ func _refund_leavers() -> void:
 			escrow[tid].erase(pid)
 			free += _take_free(tid, pid, int(1e9))
 		if back > 0 or _dirty.has(pid):
-			e.w.chips = int(e.w.get("chips", 0)) + back
-			Chips.give_free(e.w, mini(free, back))
+			_put_in(e.w, back, mini(free, back))
 			Chips.norm(e.w)
 			Net.Wallet.save_wallet(e.key, e.w)
 			stats.refunded += back
@@ -373,8 +385,7 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 	if w.is_empty():
 		credit(pid, pay, free)   # (gone and already refunded: a win still reaches their wallet file)
 		return
-	w.chips = int(w.chips) + pay
-	Chips.give_free(w, free)
+	_put_in(w, pay, free)
 	var rk := tid + "|" + str(pid)
 	var rr: Array = _results.get(rk, [tid, pid, 0, 0, Time.get_ticks_msec()])
 	rr[2] = int(rr[2]) + stake
@@ -478,8 +489,7 @@ func refund(tid: String, pid := -1) -> void:
 		e.erase(k)
 		var free := _take_free(tid, int(k), back)
 		if not w.is_empty():
-			w.chips = int(w.chips) + back
-			Chips.give_free(w, free)
+			_put_in(w, back, free)
 			stats.refunded += back
 			_touch(int(k), false)
 		else:

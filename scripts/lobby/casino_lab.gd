@@ -15,6 +15,7 @@ const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const WingLab = preload("res://scripts/lobby/casino/wing_lab.gd")
 const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
+const FairLab = preload("res://scripts/lobby/casino/fair_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -65,6 +66,8 @@ func tick(dt: float) -> void:
 		WingLab.run(self)   # (the Rec Room's machines: casino/wing_lab.gd)
 	elif FixLab.handles(Net.lab):
 		FixLab.run(self)    # (the 2026-12-03 bug pass: casino/fix_lab.gd)
+	elif FairLab.handles(Net.lab):
+		FairLab.run(self)   # (fair play, 2026-12-03: casino/fair_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
