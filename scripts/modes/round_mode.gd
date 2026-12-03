@@ -548,6 +548,19 @@ func extra_results() -> Array:
 	return []
 
 
+## The results card (scripts/results.gd): rounds won (1 vs All: points), RED - BLUE rounds in Teams.
+func results_rank() -> Dictionary:
+	return _connected_wins()
+
+
+func results_unit() -> String:
+	return "PTS" if format() == "1 vs All" else "ROUNDS"
+
+
+func team_score() -> Array:
+	return team_wins.duplicate() if format() == "Teams" else []
+
+
 func hud() -> Dictionary:
 	var lines: Array = ["SUDDEN DEATH" if sudden_death else "ROUND %d of %d" % [maxi(round_n, 1), ROUNDS]]
 	if format() == "Teams":
