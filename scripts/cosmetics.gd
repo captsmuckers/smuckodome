@@ -4,6 +4,7 @@ extends RefCounted
 ## An outfit is {"head": id, "face": id, "back": id} (missing / "" = nothing in that slot).
 ## Wallets live on the server: see scripts/wallet.gd.
 
+const Interp = preload("res://scripts/interp.gd")
 const Models = preload("res://scripts/models.gd")
 
 const SLOTS := ["head", "face", "back"]
@@ -206,6 +207,7 @@ class WearAnchor extends Node3D:
 
 	func _ready() -> void:
 		top_level = true
+		Interp.off(self)   # moved every frame; placed where the body is drawn (Interp.to_drawn)
 		if corr_init != null:
 			_corr = corr_init
 		_follow()
@@ -222,6 +224,6 @@ class WearAnchor extends Node3D:
 			# wait a couple of frames so the animation has posed the skeleton
 			if _frames >= 3:
 				_corr = bb.inverse() * body.global_basis.orthonormalized()
-			global_transform = Transform3D(body.global_basis.orthonormalized(), att.global_position)
+			global_transform = Interp.to_drawn(body) * Transform3D(body.global_basis.orthonormalized(), att.global_position)
 			return
-		global_transform = Transform3D(bb * _corr, att.global_position)
+		global_transform = Interp.to_drawn(body) * Transform3D(bb * _corr, att.global_position)

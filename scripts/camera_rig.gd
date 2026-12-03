@@ -11,6 +11,7 @@ const UP_RAISE := 0.7        # ...and the pivot this much higher, so the camera 
 const DIST_MIN := 2.5
 const DIST_MAX := 16.0
 const CFG := "user://settings.cfg"
+const Interp = preload("res://scripts/interp.gd")
 
 var game
 var cam: Camera3D
@@ -48,6 +49,9 @@ var dist_max := DIST_MAX
 
 
 func _ready() -> void:
+	# Moved at render rate (_process), so never physics-interpolated (it would lag a tick and judder); it
+	# follows where the bodies are drawn instead (Interp.drawn), so they don't double on 120 Hz screens.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	arm = SpringArm3D.new()
 	arm.collision_mask = 1
 	var sh := SphereShape3D.new()
@@ -134,14 +138,14 @@ func _process(dt: float) -> void:
 	var focus: Vector3 = game.mode.cam_focus
 	var excl: Array = []
 	if me != null and is_instance_valid(me):
-		focus = me.global_position + Vector3.UP * (0.9 + UP_RAISE * _up())
+		focus = Interp.drawn_pos(me) + Vector3.UP * (0.9 + UP_RAISE * _up())
 		excl.append(me.get_rid())
 		var v = _vehicle_of(me)
 		if v != null:
 			excl.append(v.get_rid())
 			# Chase cam: drift behind the vehicle unless you're looking around.
 			if _t - _last_look > 1.2:
-				var vf: Vector3 = -v.global_basis.z
+				var vf: Vector3 = -Interp.drawn(v).basis.z
 				var want := atan2(-vf.x, -vf.z)
 				yaw = lerp_angle(yaw, want, 1.0 - exp(-2.5 * dt))
 	focus += focus_offset
