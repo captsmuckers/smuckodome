@@ -152,6 +152,7 @@ var _junk: Array = []            # supply-cabinet slots: [junk index, entity id]
 var _junk_t := 0.0
 var _nades: Array = []
 var box := {"spot": 0, "state": "idle", "t": 0.0, "owner": 0, "item": "", "uses": 0, "limit": 8}
+var sale := {}                   # BUDGET SURPLUS (CoD's Fire Sale): spot -> an extra box at every other box spot
 var copier := {"state": "idle", "t": 0.0, "owner": 0, "w": {}, "slaps": 0}
 var traps: Array = [{"state": "ready", "t": 0.0, "by": 0}, {"state": "ready", "t": 0.0, "by": 0}, {"state": "ready", "t": 0.0, "by": 0}]
 var drops: Array = []            # [{"k": index, "pos": Vector2, "t": life}]
@@ -169,7 +170,8 @@ const MIDNIGHT := 16
 var elevator_t := 0.0
 var rides := 0                   # elevators so far (0 = the 5 PM one is next)
 var ceo_id := 0
-var _ceo_props: Array = []       # [entity id, despawn time]
+var _ceo_props: Array = []
+var swipes := 0                  # hits through a window (labs)       # [entity id, despawn time]
 var _lunch_paid := false
 var rode := {}                   # pid -> clock text of their ride
 var ot_crew: Array = []          # who was standing at 5 PM and stayed
@@ -384,13 +386,15 @@ func server_tick(dt: float) -> void:
 	_gamble_tick(dt)
 	if Net.lab != "deadline_path":
 		_set_targets()
-	_place_buttons(door_paid, int(box.spot), str(box.state))
+	_place_buttons(door_paid, _box_spots())
 	var t3 := Time.get_ticks_usec()
 	crowd.tick(dt)
 	var t4 := Time.get_ticks_usec()
 	_crowd_rules(dt)
 	var t5 := Time.get_ticks_usec()
 	_check_wipe()
+	if not _marks_out.is_empty():
+		_send_marks()
 	_st_t -= dt
 	if _st_t <= 0.0:
 		_st_t = 0.25
@@ -461,7 +465,7 @@ func _fill_squad(force := false) -> void:
 
 ## Bots: lab bots and filler bots (900+), --bot test clients. People: everyone else.
 func _is_bot(pid: int) -> bool:
-	return pid >= 900 or Net.is_bot(pid) or Net.lab in ["smoke", "deadline_shift"]   # (those labs drive the host too)
+	return pid >= 900 or Net.is_bot(pid) or Net.lab in ["smoke", "deadline_shift", "deadline_squad"]   # (those labs drive the host too)
 
 
 func _has_people() -> bool:
@@ -498,7 +502,7 @@ func _start_round() -> void:
 	round_no += 1
 	round_n = round_no
 	var n := _shift_n()
-	if Net.lab in ["deadline_shift", "smoke"]:
+	if Net.lab in ["deadline_shift", "smoke", "deadline_squad"]:
 		var info: Array = []
 		for pid in pl:
 			var q = game.players_by_peer.get(pid)
@@ -534,7 +538,7 @@ func _start_round() -> void:
 		if int(s.st) == UP:
 			s.rounds += 1
 	game.announce("%s  ·  ROUND %d" % [clock_text(round_no), round_no], true)
-	_fx_all("_c_ui", ["bell", 0.9])   # the hour chimes: the round-change cue (with the tally flashing)
+	_fx_all("_c_sting", ["round_start", Vector3.INF, 0.0])   # (CoD) the round's music sting, with the tally flashing
 	if round_no == 1 and n >= 9:
 		_open_door(4, 0)
 		_open_door(5, 0)
@@ -577,7 +581,7 @@ func _end_round() -> void:
 	if _elevator_due():
 		_shift_over()
 		return
-	_fx_all("_c_ui", ["jingle", 0.7])   # the round is over (everyone hears it, like CoD's sting)
+	_fx_all("_c_sting", ["round_end", Vector3.INF, -2.0])   # the round is over (everyone hears it, like CoD's sting)
 
 
 func _shift_over() -> void:
@@ -832,7 +836,7 @@ func _spawn_ceo() -> void:
 		return
 	var n := _shift_n()
 	var hp := hp_for(round_no) * (15.0 + 6.0 * n)   # (design: 25 + 10n; trimmed so the 4 PM fight fits the ~13 min shift)
-	if Net.lab == "smoke" or Net.short_rounds:
+	if Net.lab in ["smoke", "deadline_shift"] or Net.short_rounds:   # (the shift lab checks he dies, not how long it takes)
 		hp = hp_for(round_no) * 4.0
 	ceo_id = crowd.spawn(Crowd.CEO, e, hp, 1.35)
 	crowd.z[ceo_id].boss = {"stomp": 4.0, "throw": 5.0, "call": 12.0}
@@ -846,22 +850,19 @@ static func is_drill(r: int) -> bool:
 	return r >= 5 and (r - 5) % 4 == 0
 
 
+## CoD's move speed: each coworker rolls 8 a round + 0..35; under 35 it walks, under 70 it jogs, else it
+## sprints. Round 1 is all walkers, runners from round 2, the first sprinters at round 6, all sprinters by 10.
+static func speed_roll(r: int, x: float) -> float:
+	var v := 8.0 * (r - 1) + x * 35.0
+	if v < 35.0:
+		return Crowd.WALK * (0.9 + 0.25 * fposmod(x * 7.3, 1.0))
+	if v < 70.0:
+		return Crowd.JOG * (0.95 + 0.1 * fposmod(x * 5.1, 1.0))
+	return Crowd.SPRINT * (0.95 + 0.1 * fposmod(x * 3.7, 1.0))
+
+
 func _pick_speed(_k: int) -> float:
-	var r := round_no
-	var jog := 0.0
-	var sprint := 0.0
-	if r >= 4:
-		jog = 0.25
-	if r >= 6:
-		jog = 0.5
-	if r >= 7:
-		sprint = clampf(0.15 + (r - 7) * 0.07, 0.15, 0.5)
-	var x := randf()
-	if x < sprint:
-		return Crowd.SPRINT
-	if x < sprint + jog:
-		return Crowd.JOG
-	return Crowd.WALK * randf_range(0.9, 1.15)
+	return speed_roll(round_no, randf())
 
 
 ## Active entries (rooms that are open), weighted toward the players.
@@ -1407,6 +1408,8 @@ func _hit(pid: int, id: int, dmg: float, push: Vector2, how: String, stun := 0.0
 	var r: int = crowd.damage(id, dmg, push, pid, how, stun)
 	if r == 1 and pid > 0:
 		_earn(pid, HIT_PAY)
+	if r > 0:
+		_mark(pid, 1)
 
 
 ## LASER POINTER: coworkers near the red dot chase it for as long as you hold it.
@@ -1509,14 +1512,41 @@ func box_price() -> int:
 	return SURPLUS_PRICE if surplus_t > 0.0 else BOX_PRICE
 
 
-func _box_pos() -> Vector2:
-	var b: Array = Floor.BOX_SPOTS[int(box.spot)]
+func _box_pos(spot := -1) -> Vector2:
+	var b: Array = Floor.BOX_SPOTS[int(box.spot) if spot < 0 else spot]
 	return Vector2(b[1], b[2])
 
 
-func _use_box(p, s: Dictionary) -> void:
+## The box standing at a spot: the real one, a BUDGET SURPLUS one, or {} (nothing there).
+func _box_at(spot: int) -> Dictionary:
+	if spot == int(box.spot) and str(box.state) != "moving":
+		return box
+	return sale.get(spot, {})
+
+
+## Every spot with a box on it now (the buttons and the presents show there).
+func _box_spots() -> Array:
+	var out: Array = []
+	for i in Floor.BOX_SPOTS.size():
+		if not _box_at(i).is_empty():
+			out.append(i)
+	return out
+
+
+## BUDGET SURPLUS (CoD's Fire Sale): a $10 box appears at every box spot for the 30 s.
+func _sale_open() -> void:
+	for i in Floor.BOX_SPOTS.size():
+		if _box_at(i).is_empty():
+			sale[i] = {"spot": i, "state": "idle", "t": 0.0, "owner": 0, "item": "", "uses": 0, "limit": 99, "paid": 0}
+
+
+func _use_box(p, s: Dictionary, spot := -1) -> void:
 	var pid: int = p.peer_id
-	match str(box.state):
+	var bx: Dictionary = box if spot < 0 else _box_at(spot)
+	if bx.is_empty():
+		return
+	var at := _box_pos(int(bx.spot))
+	match str(bx.state):
 		"idle":
 			var free := int(s.get("free_spin", 0)) > 0
 			var price := box_price()
@@ -1526,28 +1556,28 @@ func _use_box(p, s: Dictionary) -> void:
 			if free:
 				s.free_spin = int(s.free_spin) - 1
 			s.spins = int(s.spins) + 1
-			box.uses = int(box.uses) + 1
-			box.owner = pid
-			box.t = 0.0
-			box.paid = 0 if free else price
-			if int(box.uses) > int(box.limit) and surplus_t <= 0.0:
-				box.item = "OUT OF OFFICE"
+			bx.uses = int(bx.uses) + 1
+			bx.owner = pid
+			bx.t = 0.0
+			bx.paid = 0 if free else price
+			if int(bx.uses) > int(bx.limit) and surplus_t <= 0.0 and is_same(bx, box):
+				bx.item = "OUT OF OFFICE"
 			else:
 				var held: Array = []
 				for w in s.slots:
 					held.append(str(w.w))
-				box.item = _roll(held)
-			box.state = "spin"
-			_fx_all("_c_sound", ["kart_item", Vector3(_box_pos().x, 1, _box_pos().y), 1.0, 1.0])
+				bx.item = _roll(held)
+			bx.state = "spin"
+			_fx_all("_c_sting", ["box", Vector3(at.x, 1, at.y), 0.0])   # (CoD) the box's music-box tune while it rolls
 		"offer":
-			if pid != int(box.owner) and float(box.t) < 8.0:
+			if pid != int(bx.owner) and float(bx.t) < 8.0:
 				_nope(pid, "NOT YOURS")
 				return
-			_give_weapon(s, str(box.item))
-			if pid != int(box.owner):
+			_give_weapon(s, str(bx.item))
+			if pid != int(bx.owner):
 				game.announce("RE-GIFTED!", true)
-			box.state = "idle"
-			box.t = 0.0
+			bx.state = "idle"
+			bx.t = 0.0
 
 
 func _use_copier(p, s: Dictionary) -> void:
@@ -1583,7 +1613,7 @@ func _use_copier(p, s: Dictionary) -> void:
 				(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
 			s.rl = 0.0
 			s.copies = int(s.get("copies", 0)) + 1
-			_fx_all("_c_sound", ["kart_charge", Vector3(Floor.COPIER.x, 1, Floor.COPIER.y - 1), 1.0, 1.3])
+			_fx_all("_c_sting", ["copier", Vector3(Floor.COPIER.x, 1, Floor.COPIER.y - 1), 2.0])
 		"ready":
 			# CoD's Pack-a-Punch: the upgraded gun waits in the tray; take it (only you can) before it's shredded
 			if pid != int(copier.owner):
@@ -1604,27 +1634,20 @@ func _copier_done() -> void:
 	copier.state = "ready"
 	copier.t = 0.0
 	_fx_all("_c_boom", [0, Vector3(Floor.COPIER.x, 1.4, Floor.COPIER.y - 1.2), "paper"])
+	_fx_all("_c_sting", ["copier_done", Vector3(Floor.COPIER.x, 1.4, Floor.COPIER.y - 1.0), 0.0])
 
 
 func _gamble_tick(dt: float) -> void:
 	double_t = maxf(0.0, double_t - dt)
 	pink_t = maxf(0.0, pink_t - dt)
 	surplus_t = maxf(0.0, surplus_t - dt)
-	box.t = float(box.t) + dt
+	for i in sale.keys():
+		var sb: Dictionary = sale[i]
+		_box_step(sb, dt)
+		if str(sb.state) == "idle" and surplus_t <= 0.0:
+			sale.erase(i)   # the sale is over (a box mid-roll finishes first, like CoD)
+	_box_step(box, dt)
 	match str(box.state):
-		"spin":
-			if float(box.t) >= 4.0:
-				box.t = 0.0
-				if str(box.item) == "OUT OF OFFICE":
-					_earn(int(box.owner), int(box.get("paid", BOX_PRICE)))
-					game.announce("OUT OF OFFICE", true)
-					box.state = "moving"
-				else:
-					box.state = "offer"
-		"offer":
-			if float(box.t) >= 14.0:
-				box.state = "idle"
-				box.t = 0.0
 		"moving":
 			if float(box.t) >= 5.0:
 				var spots: Array = []
@@ -1796,6 +1819,7 @@ func _drop_effect(k: int, by: int) -> void:
 					_earn(pid, 200)
 		5:
 			surplus_t = 30.0
+			_sale_open()
 	if by > 0:
 		game.announce("%s!  %s" % [nm, DROPS[k][2]], true)
 
@@ -2091,8 +2115,27 @@ static func _face_off(yaw: float) -> Vector2:
 	return Vector2(sin(a), cos(a)) * 0.7
 
 
+## One box's roll: spin 4 s, then the offer waits 14 s (8 s for its owner only, then anyone: RE-GIFT).
+func _box_step(bx: Dictionary, dt: float) -> void:
+	bx.t = float(bx.t) + dt
+	match str(bx.state):
+		"spin":
+			if float(bx.t) >= 4.0:
+				bx.t = 0.0
+				if str(bx.item) == "OUT OF OFFICE":
+					_earn(int(bx.owner), int(bx.get("paid", BOX_PRICE)))
+					game.announce("OUT OF OFFICE", true)
+					bx.state = "moving"
+				else:
+					bx.state = "offer"
+		"offer":
+			if float(bx.t) >= 14.0:
+				bx.state = "idle"
+				bx.t = 0.0
+
+
 ## Every peer: open doors' buttons and the box's buttons where the box isn't go out of the world.
-func _place_buttons(dp: Array, spot: int, bstate: String) -> void:
+func _place_buttons(dp: Array, spots: Array) -> void:
 	for d in mini(dp.size(), _door_holders.size()):
 		var h: Node3D = _door_holders[d]
 		var want := AWAY if int(dp[d]) < 0 else Vector3.ZERO
@@ -2101,7 +2144,7 @@ func _place_buttons(dp: Array, spot: int, bstate: String) -> void:
 	for i in _box_holders.size():
 		var hb: Node3D = _box_holders[i]
 		var bs: Array = Floor.BOX_SPOTS[i]
-		var want2 := Vector3(bs[1], 0, bs[2]) + (Vector3.ZERO if i == spot and bstate != "moving" else AWAY)
+		var want2 := Vector3(bs[1], 0, bs[2]) + (Vector3.ZERO if spots.has(i) else AWAY)
 		if hb.position != want2:
 			hb.position = want2
 
@@ -2129,7 +2172,7 @@ func on_button(pid: int, bid: String) -> void:
 			if not power:
 				_power_on(pid)
 		"box":
-			_use_box(p, s)
+			_use_box(p, s, int(parts[1]))
 		"copier":
 			_use_copier(p, s)
 		"pa":
@@ -2152,7 +2195,7 @@ func button_enabled(pid: int, bid: String) -> bool:
 		"door":
 			return door_paid[int(parts[1])] >= 0
 		"box":
-			return int(parts[1]) == int(box.spot) and str(box.state) != "moving"
+			return not _box_at(int(parts[1])).is_empty()
 		"win":
 			return boards[int(parts[1])] < Floor.BOARDS
 		"breaker":
@@ -2219,8 +2262,8 @@ func button_lit(bid: String) -> bool:
 			var i := int(parts[1])
 			return pw and (tr.size() <= i or str(tr[i][0]) == "ready")
 		"box":
-			var bx: Array = _cl.get("bx", [])
-			return bx.is_empty() or str(bx[1]) in ["idle", "offer"]
+			var bx: Array = _cl_box(int(parts[1]))
+			return not bx.is_empty() and str(bx[1]) in ["idle", "offer"]
 		"safe":
 			var eg: Array = _cl.get("egg", [])
 			return eg.is_empty() or not bool(eg[1])
@@ -2231,7 +2274,7 @@ func button_label(bid: String) -> String:
 	var parts := bid.split(".")
 	match parts[0]:
 		"box":
-			var bx: Array = _cl.get("bx", [])
+			var bx: Array = _cl_box(int(parts[1]))
 			if not bx.is_empty() and str(bx[1]) == "offer":
 				return "TAKE %s" % bx[2] if int(bx[3]) == _my_id() or float(bx[4]) >= 8.0 else str(bx[2])
 		"door":
@@ -2291,7 +2334,7 @@ func led_text(lid: String):
 		"breaker":
 			return ["POWER ON", BTN_OK] if pw else ["POWER", BTN_SHORT]
 		"box":
-			var bx: Array = _cl.get("bx", [])
+			var bx: Array = _cl_box(int(parts[1]))
 			if bx.is_empty():
 				return null
 			match str(bx[1]):
@@ -2497,10 +2540,22 @@ func _hurt(pid: int, n: int, from: Vector2, knock := 0.35, push := 4.0) -> void:
 		_go_down(pid)
 
 
+var _hurt_kind := ""
+var down_log: Array = []   # (labs) [round, name, room, what did it, coworkers within 4 m]
+
+
 func _go_down(pid: int) -> void:
 	var s: Dictionary = pl[pid]
 	_last_down = pid
 	var p = game.players_by_peer.get(pid)
+	if p != null and Net.lab == "deadline_squad":
+		var pp := Vector2(p.global_position.x, p.global_position.z)
+		var near := 0
+		for d0 in crowd.z.values():
+			if Vector2(d0.x, d0.z).distance_to(pp) < 4.0:
+				near += 1
+		var rm := Floor.room_at(pp.x, pp.y)
+		down_log.append([round_no, str(s.name), str(Floor.ROOMS[rm][0]) if rm >= 0 else "?", _hurt_kind, near])
 	s.st = DOWN
 	s.bleed = BLEED_T
 	s.rev = 0.0
@@ -2651,7 +2706,19 @@ func crowd_attack(d: Dictionary) -> void:
 	var reach: float = 1.5 + float(d.r)
 	var to := Vector2(p.global_position.x, p.global_position.z)
 	if to.distance_to(Vector2(d.x, d.z)) <= reach:
+		_hurt_kind = Crowd.KIND_NAMES[int(d.k)]
 		_hurt(int(d.tgt), 1, Vector2(d.x, d.z))
+
+
+## (CoD) A coworker at a window swipes through the boards at whoever stands close inside.
+func crowd_swipe(d: Dictionary) -> void:
+	var p = game.players_by_peer.get(int(d.tgt))
+	if p == null:
+		return
+	if Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(d.x, d.z)) <= Crowd.SWIPE_R + 0.2:
+		_hurt_kind = "WINDOW"
+		_hurt(int(d.tgt), 1, Vector2(d.x, d.z), 0.2, 2.5)
+		swipes += 1
 
 
 func crowd_pop(d: Dictionary, _pid: int) -> void:
@@ -2718,6 +2785,7 @@ func crowd_grab_tick(d: Dictionary, dt: float) -> bool:
 			s.grabbed_by = 0
 			d.grab = 0
 			s.hp = 1
+			_hurt_kind = "DRAGGED"
 			_hurt(pid, 1, at, 1.2, 6.0)
 			return false
 		dir = dir.normalized()
@@ -2760,6 +2828,7 @@ func crowd_charge_hits(d: Dictionary) -> void:
 			d.hit[pid] = true
 			var dir: Vector2 = d.dir
 			q.apply_central_impulse(Vector3(dir.x, 0.5, dir.y) * 8.0 * q.mass)
+			_hurt_kind = "CHARGE"
 			_hurt(pid, 1, Vector2(d.x, d.z) - dir, 1.2, 2.0)
 
 
@@ -2785,6 +2854,7 @@ func crowd_boss(d: Dictionary, tgt: Array, td: float, dt: float) -> void:
 				q.apply_central_impulse(Vector3(dir.x, 0.7, dir.y) * 8.0 * q.mass)
 				q.knock(0.9)
 				if dist < 2.6:
+					_hurt_kind = "STOMP"
 					_hurt(q.peer_id, 1, at, 1.0, 2.0)
 		crowd.blast(at, 3.0, 0.0, 6.0, 0, "boom", 0.5)
 		_fx_all("_c_boom", [0, Vector3(d.x, 0.2, d.z), "stomp"])
@@ -2815,6 +2885,39 @@ func crowd_boss(d: Dictionary, tgt: Array, td: float, dt: float) -> void:
 				n += 1
 
 
+## Hit markers (CoD): 1 hit, 2 kill, 3 headshot kill; the strongest this tick goes to the shooter.
+var _marks_out := {}
+var hit_marks := 0   # (labs)
+
+
+func _mark(pid: int, k: int) -> void:
+	if pid > 0 and pl.has(pid):
+		_marks_out[pid] = maxi(int(_marks_out.get(pid, 0)), k)
+
+
+func _send_marks() -> void:
+	for pid in _marks_out:
+		var k: int = _marks_out[pid]
+		hit_marks += 1
+		if pid == 1 and not Net.dedicated:
+			_c_mark(k)
+		elif pid != 1 and pid < 900 and multiplayer.get_peers().has(pid):
+			rpc_id(pid, "_c_mark", k)
+	_marks_out.clear()
+
+
+var _hm_t := 0.0
+var _hm_k := 0
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_mark(k: int) -> void:
+	_hm_t = 0.28 if k == 1 else 0.45
+	_hm_k = k
+	if not _headless:
+		_c_sting(["", "hit", "kill", "head"][clampi(k, 1, 3)], Vector3.INF, -4.0 if k == 1 else -1.0)
+
+
 func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
 	stats.kills += 1
 	_last_kill = Vector2(d.x, d.z)
@@ -2832,6 +2935,7 @@ func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
 	if by > 0 and pl.has(by):
 		pl[by].kills = int(pl[by].kills) + 1
 		_earn(by, int(KILL_PAY.get(how, 60)))
+		_mark(by, 3 if how == "head" else 2)
 
 
 func _ceo_down(by: int) -> void:
@@ -2943,6 +3047,36 @@ func _c_private(text: String) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
 	Audio.at(event, pos, size, pitch)
+
+
+const Stings = preload("res://games/deadline/stings.gd")
+
+
+## A synthesized cue (stings.gd): flat (pos = Vector3.INF: the round stings, hit ticks) or at a place.
+@rpc("authority", "call_remote", "unreliable")
+func _c_sting(name: String, pos: Vector3, vol_db := 0.0) -> void:
+	if Net.dedicated or not is_inside_tree():
+		return
+	var st := Stings.get_sound(name)
+	if pos == Vector3.INF:
+		var p := AudioStreamPlayer.new()
+		p.stream = st
+		p.bus = "UI"
+		p.volume_db = vol_db
+		add_child(p)
+		p.play()
+		p.finished.connect(p.queue_free)
+	else:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.stream = st
+		p3.bus = "SFX"
+		p3.volume_db = vol_db
+		p3.unit_size = 6.0
+		p3.max_distance = 60.0
+		add_child(p3)
+		p3.global_position = pos
+		p3.play()
+		p3.finished.connect(p3.queue_free)
 
 
 ## A sound everyone hears flat (the round cues).
@@ -3075,8 +3209,13 @@ static func _perk_list(bits) -> Array:
 
 func _extra_state(st: Dictionary) -> void:
 	st["pw"] = power
-	st["bx"] = [int(box.spot), str(box.state), str(box.item) if str(box.state) == "offer" else "", int(box.owner), snappedf(float(box.t), 0.1)]
-	st["cp"] = [str(copier.state), int(copier.owner), snappedf(float(copier.t), 0.1), int(copier.slaps)]
+	st["bx"] = _box_state(box)
+	if not sale.is_empty():
+		var sx: Array = []
+		for i in sale:
+			sx.append(_box_state(sale[i]))
+		st["sx"] = sx
+	st["cp"] = [str(copier.state), int(copier.owner), snappedf(float(copier.t), 0.1), int(copier.slaps), str((copier.w as Dictionary).get("w", ""))]
 	var ts: Array = []
 	for tr in traps:
 		ts.append([str(tr.state), snappedf(float(tr.t), 0.1)])
@@ -3089,6 +3228,31 @@ func _extra_state(st: Dictionary) -> void:
 	st["el"] = snappedf(elevator_t, 0.1) if stage == "elevator" else -1.0
 	st["egg"] = [int(egg.cards), bool(egg.safe), snappedf(float(egg.upload), 1.0), bool(egg.done)]
 	st["fx"] = [snappedf(double_t, 1.0), snappedf(pink_t, 1.0), snappedf(surplus_t, 1.0)]
+
+
+## One box on the wire: [spot, state, item (on offer; the roll's end while it spins, for the cycling models), owner, t]
+static func _box_state(bx: Dictionary) -> Array:
+	var item := str(bx.item) if str(bx.state) in ["offer", "spin"] else ""
+	return [int(bx.spot), str(bx.state), item, int(bx.owner), snappedf(float(bx.t), 0.1)]
+
+
+## Client: the box at a spot (the real one or a BUDGET SURPLUS one), as _box_state, or [] (none there).
+func _cl_box(spot: int) -> Array:
+	var bx: Array = _cl.get("bx", [])
+	if not bx.is_empty() and int(bx[0]) == spot and str(bx[1]) != "moving":
+		return bx
+	for sb in _cl.get("sx", []):
+		if int(sb[0]) == spot:
+			return sb
+	return []
+
+
+func _cl_box_spots() -> Array:
+	var out: Array = []
+	for i in Floor.BOX_SPOTS.size():
+		if not _cl_box(i).is_empty():
+			out.append(i)
+	return out
 
 
 func _wname(w: Dictionary) -> String:
@@ -3124,13 +3288,12 @@ func _apply_state(old: Dictionary, st: Dictionary) -> void:
 		if int(dp[d]) < 0:
 			_door_node(d, false)
 	if not multiplayer.is_server():
-		var bx: Array = st.get("bx", [0, "idle"])
-		_place_buttons(dp, int(bx[0]), str(bx[1]))
+		_place_buttons(dp, _cl_box_spots())
 	if bool(st.get("pw", false)) != bool(old.get("pw", false)) or old.is_empty():
 		_lights(bool(st.get("pw", false)))
 	_perk_wear(st.get("p", {}))
 	_down_marks(st.get("p", {}))
-	_box_vis(st.get("bx", []))
+	_box_vis()
 	_drop_vis(st.get("dr", []))
 	_trap_vis(st.get("tr", []), bool(st.get("wet", false)))
 	_egg_vis(st.get("egg", []))
@@ -3292,53 +3455,143 @@ func _c_spray(pos: Vector3, dir: Vector3, vis: int) -> void:
 	Audio.at("steam", pos, 0.35, 1.4)
 
 
-var _box_n: Node3D = null
-var _box_spot := -1
-var _box_lbl: Label3D = null
+var _box_ns := {}   # spot -> {"n": the present, "gun": the rising model holder, "cur": model shown, "st", "t"}
+const GunLook = preload("res://games/deadline/gunlook.gd")
 
 
-func _box_vis(bx: Array) -> void:
-	if bx.is_empty() or not is_inside_tree():
+## Client: a present at every spot that has a box (the real one; every spot in a BUDGET SURPLUS).
+func _box_vis() -> void:
+	if not is_inside_tree():
 		return
-	var spot := int(bx[0])
-	var st := str(bx[1])
-	if _box_n == null or spot != _box_spot:
-		if _box_n != null:
-			_box_n.queue_free()
-		_box_spot = spot
-		_box_n = Node3D.new()
-		add_child(_box_n)
-		var b: Array = Floor.BOX_SPOTS[spot]
-		_box_n.position = Vector3(b[1], 0, b[2])
-		if Models.place(_box_n, "holiday/present-a-cube", Vector3.ZERO, Vector3(0.9, 0, 0)) == null:
-			Build.box(_box_n, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0), Color(0.85, 0.15, 0.2), Vector3.ZERO, false)
-		Build.box(_box_n, Vector3(0.95, 0.12, 0.2), Vector3(0, 0.92, 0), Color(1.0, 0.85, 0.2), Vector3.ZERO, false)
-		var beam := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.5
-		cm.bottom_radius = 0.6
-		cm.height = 6.0
-		beam.mesh = cm
+	var spots := _cl_box_spots()
+	for sp in _box_ns.keys():
+		if not spots.has(sp):
+			(_box_ns[sp].n as Node3D).queue_free()
+			_box_ns.erase(sp)
+	var real := int((_cl.get("bx", [0]) as Array)[0])
+	for sp in spots:
+		var bx := _cl_box(sp)
+		if not _box_ns.has(sp):
+			_box_ns[sp] = _box_node(sp, sp != real)
+		var e: Dictionary = _box_ns[sp]
+		var st := str(bx[1])
+		if st != str(e.st) or absf(float(e.t) - float(bx[4])) > 0.6:
+			e.t = float(bx[4])   # (the box's clock, run on locally between packets)
+		e.st = st
+		e.item = str(bx[2])
+
+
+func _box_node(spot: int, sale_box: bool) -> Dictionary:
+	var n := Node3D.new()
+	add_child(n)
+	var b: Array = Floor.BOX_SPOTS[spot]
+	n.position = Vector3(b[1], 0, b[2])
+	if Models.place(n, "holiday/present-a-cube", Vector3.ZERO, Vector3(0.9, 0, 0)) == null:
+		Build.box(n, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0), Color(0.85, 0.15, 0.2), Vector3.ZERO, false)
+	Build.box(n, Vector3(0.95, 0.12, 0.2), Vector3(0, 0.92, 0), Color(1.0, 0.85, 0.2), Vector3.ZERO, false)
+	var beam := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.5
+	cm.bottom_radius = 0.6
+	cm.height = 6.0
+	beam.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.4, 1.0, 0.45, 0.14) if sale_box else Color(1.0, 0.9, 0.5, 0.12)   # (BUDGET SURPLUS: green)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = m
+	beam.position.y = 3.0
+	n.add_child(beam)
+	var gun := Node3D.new()
+	gun.position.y = 0.9
+	n.add_child(gun)
+	return {"n": n, "gun": gun, "cur": "", "st": "", "t": 0.0, "item": ""}
+
+
+## Client, every frame: CoD's box roll. The lid opens and guns cycle as they rise, fast then slower, landing
+## on the roll; the offered gun floats and turns, and sinks back into the box as its 14 s run out.
+func _box_anim(dt: float) -> void:
+	for sp in _box_ns:
+		var e: Dictionary = _box_ns[sp]
+		e.t = float(e.t) + dt
+		var gun: Node3D = e.gun
+		var want := ""
+		var t := float(e.t)
+		match str(e.st):
+			"spin":
+				var f := clampf(t / 4.0, 0.0, 1.0)
+				gun.position.y = 0.95 + 0.7 * sqrt(f)
+				if t >= 3.5 and str(e.item) != "":
+					want = str(e.item)
+				else:
+					var step := 0.07 + 0.25 * f * f   # the cycle slows down near the end
+					var k := int(t / step) if step > 0.0 else 0
+					want = str(ROLLS[(k * 7 + int(sp)) % ROLLS.size()][0])
+			"offer":
+				want = str(e.item)
+				gun.position.y = 1.65 - 0.65 * clampf((t - 8.0) / 6.0, 0.0, 1.0) + sin(t * 2.5) * 0.04
+		gun.rotation.y += dt * (9.0 if str(e.st) == "spin" else 1.5)
+		if want != str(e.cur):
+			for c in gun.get_children():
+				c.queue_free()
+			e.cur = want
+			if want != "":
+				gun.add_child(GunLook.make(want))
+
+
+var _cp_n: Node3D = null       # THE BIG COPIER's look: a scan light under the lid, the COPY in the tray
+var _cp_scan: MeshInstance3D = null
+var _cp_gun := ""
+
+
+## Client, every frame: while it copies a green light sweeps under the lid (red and stuttering when jammed);
+## when it's done the COPY rises glowing out of the tray and turns until someone takes it.
+func _copier_anim(dt: float) -> void:
+	var cp: Array = _cl.get("cp", [])
+	if cp.is_empty() or not is_inside_tree():
+		return
+	if _cp_n == null:
+		_cp_n = Node3D.new()
+		add_child(_cp_n)
+		_cp_n.position = Vector3(Floor.COPIER.x, 0, -16.0)
+		_cp_scan = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.12, 0.03, 1.1)
+		_cp_scan.mesh = bm
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(1.0, 0.9, 0.5, 0.12)
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		beam.material_override = m
-		beam.position.y = 3.0
-		_box_n.add_child(beam)
-		_box_lbl = Build.label(_box_n, "", Vector3(0, 1.9, 0), 46, Color(1, 0.95, 0.6))
-	_box_n.visible = st != "moving"
-	match st:
-		"spin":
-			var names: Array = []
-			for r in ROLLS:
-				names.append(r[0])
-			_box_lbl.text = names[int(Time.get_ticks_msec() / 120) % names.size()]
-		"offer":
-			_box_lbl.text = "%s\n%s" % [bx[2], "ANYONE" if float(bx[4]) >= 8.0 else _cl_name(int(bx[3])).to_upper()]
-		_:
-			_box_lbl.text = ""
+		m.albedo_color = Color(0.4, 1.0, 0.5)
+		_cp_scan.material_override = m
+		_cp_scan.position = Vector3(0, 1.515, 0)
+		_cp_n.add_child(_cp_scan)
+	var st := str(cp[0])
+	var t := Time.get_ticks_msec() * 0.001
+	_cp_scan.visible = st in ["copy", "jam"]
+	if _cp_scan.visible:
+		var m2 := _cp_scan.material_override as StandardMaterial3D
+		if st == "jam":
+			m2.albedo_color = Color(1.0, 0.15, 0.1) if fmod(t, 0.3) < 0.15 else Color(0.3, 0.05, 0.05)
+			_cp_scan.position.x = -0.35
+		else:
+			m2.albedo_color = Color(0.4, 1.0, 0.5)
+			_cp_scan.position.x = sin(t * 4.0) * 0.6
+	var want := str(cp[4]) if st == "ready" and cp.size() > 4 else ""
+	if want != _cp_gun:
+		_cp_gun = want
+		for c in _cp_n.get_children():
+			if c != _cp_scan:
+				c.queue_free()
+		if want != "":
+			var g := GunLook.make(want, true)
+			g.position = Vector3(0, 1.1, 1.25)
+			_cp_n.add_child(g)
+	if _cp_gun != "":
+		for c in _cp_n.get_children():
+			if c != _cp_scan and c is Node3D:
+				var rise := clampf(float(cp[2]) / 1.0, 0.0, 1.0)
+				(c as Node3D).position.y = 0.95 + 0.35 * rise + sin(t * 2.0) * 0.03
+				(c as Node3D).rotation.y += dt * 1.8
 
 
 func _cl_name(pid: int) -> String:
@@ -3661,6 +3914,26 @@ var _ov_pop: Label = null
 var _ov_team: Label = null
 var _ov_hint: Label = null
 var _ov_red: ColorRect = null
+var _ov_ls: ColorRect = null
+var _ov_fx: Control = null
+var _ls_amt := 0.0
+var _bleed := 0.0          # my bleed-out seconds left (downed), run down locally between packets
+var _rev := 0.0            # my revive progress 0..1
+const LAST_STAND_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform float amount = 0.0;
+uniform float pulse = 0.0;
+void fragment() {
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	vec3 d = mix(c, vec3(g), 0.8 * amount);
+	d = mix(d, d * vec3(1.1, 0.6, 0.55), 0.3 * amount);
+	float v = smoothstep(0.42, 0.95, length((SCREEN_UV - 0.5) * vec2(1.3, 1.0)) * 1.25);
+	d = mix(d, vec3(0.35, 0.0, 0.0), v * (0.65 + 0.25 * pulse) * amount);
+	COLOR = vec4(d, 1.0);
+}
+"""
 var _ov_tally: Control = null
 var _ov_round: Label = null
 var _ov_clock: Label = null
@@ -3684,6 +3957,23 @@ func _build_overlay() -> void:
 	_ov_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ov_red.color = Color(0.8, 0.0, 0.0, 0.0)
 	_ov.add_child(_ov_red)
+	# (CoD) last stand: the world drains of colour, goes red at the edges and pulses
+	_ov_ls = ColorRect.new()
+	_ov_ls.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ov_ls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = LAST_STAND_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	_ov_ls.material = sm
+	_ov_ls.visible = false
+	_ov.add_child(_ov_ls)
+	# hit markers and the bleed-out ring, drawn round the crosshair
+	_ov_fx = Control.new()
+	_ov_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ov_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov_fx.draw.connect(_draw_fx)
+	_ov.add_child(_ov_fx)
 	# bottom right: points, the squad, the gun
 	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -340, -224)
 	_ov_team.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -3790,6 +4080,12 @@ func _process(dt: float) -> void:
 		_marks_tick()
 	if not _drop_ns.is_empty():
 		_drops_anim()
+	if not _box_ns.is_empty():
+		_box_anim(dt)
+	_copier_anim(dt)
+	if _hm_t > 0.0:
+		_hm_t -= dt
+		_ov_fx.queue_redraw()
 	var hide_all: bool = OS.get_cmdline_user_args().has("--no-hud")
 	_ov.visible = not hide_all
 	# the round tally (everyone sees it, spectators too)
@@ -3814,6 +4110,7 @@ func _process(dt: float) -> void:
 		_ov_team.text = ""
 		_ov_hint.text = ""
 		_ov_red.color.a = 0.0
+		_ov_ls.visible = false
 		_set_perk_icons([])
 		return
 	_ov_money.text = "%d" % int(me[0])
@@ -3828,7 +4125,7 @@ func _process(dt: float) -> void:
 	_ov_weapon.text = str(me[6]) + ("" if str(me[9]) == "" else "   ·   " + str(me[9])) + ("" if str(me[10]) == "" else "   ·   " + str(me[10]))
 	_ov_ammo.text = "" if mag < 0 else ("%d / %d" % [mag, res] if res > 0 or mag > 0 else "0 / 0")
 	_ov_ammo.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color(1, 1, 1))
-	if st != UP and st != DOWN:
+	if st != UP:   # (down: the bleed-out ring is in the middle; no words)
 		_ov_hint.text = ""
 	elif bool(me[12]):
 		_ov_hint.text = "RELOADING"
@@ -3846,7 +4143,24 @@ func _process(dt: float) -> void:
 		red = 0.28 + 0.08 * sin(Time.get_ticks_msec() * 0.006)
 	elif st == UP and int(me[1]) == 1 and int(me[2]) > 1:
 		red = 0.16
+	if st == DOWN:
+		red = 0.0   # (the last-stand shader does it)
 	_ov_red.color.a = lerpf(_ov_red.color.a, red, clampf(dt * 6.0, 0.0, 1.0))
+	# last stand: desaturate + red edges, and the bleed-out ring round the crosshair
+	_ls_amt = move_toward(_ls_amt, 1.0 if st == DOWN else 0.0, dt * 2.5)
+	_ov_ls.visible = _ls_amt > 0.01
+	if _ov_ls.visible:
+		var mat := _ov_ls.material as ShaderMaterial
+		mat.set_shader_parameter("amount", _ls_amt)
+		mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
+	if st == DOWN:
+		var b := float(me[4])
+		_bleed = b if absf(_bleed - b) > 1.0 or _bleed <= 0.0 else maxf(0.0, _bleed - dt)
+		_rev = float(me[8])
+		_ov_fx.queue_redraw()
+	elif _bleed > 0.0:
+		_bleed = 0.0
+		_ov_fx.queue_redraw()
 	if _pop_t > 0.0:
 		_pop_t -= dt
 		_pop_merge -= dt
@@ -3856,6 +4170,31 @@ func _process(dt: float) -> void:
 			_pop_amount = 0
 	else:
 		_ov_pop.text = ""
+
+
+## The crosshair layer: CoD's hit marker (white X on a hit, red on a kill, gold on a headshot kill) and, while
+## you're down, the bleed-out ring (red, running out) with the revive progress (white) inside it.
+func _draw_fx() -> void:
+	var c := _ov_fx.size * 0.5
+	if _hm_t > 0.0:
+		var col := Color(1, 1, 1) if _hm_k == 1 else (Color(1.0, 0.2, 0.15) if _hm_k == 2 else Color(1.0, 0.8, 0.2))
+		col.a = clampf(_hm_t / 0.2, 0.0, 1.0)
+		var r0 := 7.0
+		var r1 := 17.0 if _hm_k == 1 else 21.0
+		for k in 4:
+			var d := Vector2.from_angle(PI * 0.25 + k * PI * 0.5)
+			_ov_fx.draw_line(c + d * r0, c + d * r1, Color(0, 0, 0, col.a * 0.5), 5.0, true)
+			_ov_fx.draw_line(c + d * r0, c + d * r1, col, 2.5, true)
+	if _bleed > 0.0:
+		var at := c
+		var f := clampf(_bleed / BLEED_T, 0.0, 1.0)
+		_ov_fx.draw_arc(at, 30.0, 0.0, TAU, 48, Color(0, 0, 0, 0.55), 9.0, true)
+		_ov_fx.draw_arc(at, 30.0, -PI * 0.5, -PI * 0.5 + TAU * f, 48, Color(0.95, 0.15, 0.1), 6.0, true)
+		if _rev > 0.0:
+			_ov_fx.draw_arc(at, 20.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_rev, 0.0, 1.0), 40, Color(1, 1, 1), 5.0, true)
+		# a first-aid cross in the middle
+		_ov_fx.draw_rect(Rect2(at - Vector2(3, 9), Vector2(6, 18)), Color(1, 1, 1, 0.9))
+		_ov_fx.draw_rect(Rect2(at - Vector2(9, 3), Vector2(18, 6)), Color(1, 1, 1, 0.9))
 
 
 ## A perk icon: the snack machine's colour with its letter (rebuilt only when your perks change).
@@ -4015,6 +4354,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var pos := Vector2(p.global_position.x, p.global_position.z)
 	var out := {"m": Vector2.ZERO, "a": p.aim_flat, "b": 0}
 	var tick := int(t * 10.0) % 2 == 0
+	_bwhy = ""
 	buttons.aim_at(pid, "")   # (aimed at nothing unless boarding a window below)
 	match int(s.st):
 		DOWN:
@@ -4028,10 +4368,16 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			return _bot_heckle(p, t)
 		OUT:
 			return out
+	# (staying for overtime: out of the cab before the doors close, or it rides anyway)
+	if in_cab(p.global_position) and not (stage == "elevator" and _bot_rides(pid)):
+		_bwhy = "leave cab"
+		out.m = _bot_go(pos, Vector2(0, 15.0))
+		return out
 	# 5. the elevator: get in when the people do (a bot never leaves a person behind)
 	if stage == "elevator" and _bot_rides(pid):
 		var cab := Vector2(0, 19.2)
 		if not in_cab(p.global_position) or cab.distance_to(pos) > 1.2:
+			_bwhy = "cab"
 			out.m = _bot_go(pos, cab)
 			out.b = 16
 			var zc := _nearest_z(pos, 7.0, true)
@@ -4058,6 +4404,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if qpos.distance_to(pos) < REVIVE_R * 0.8:
 				out.b = 8
 			else:
+				_bwhy = "revive"
 				out.m = _bot_go(pos, qpos)
 			return out
 	# (the FIRE ALARM when the Cubicle Farm is swarming)
@@ -4072,6 +4419,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				if tick:
 					buttons.press(pid, "m", "trap.0")
 			else:
+				_bwhy = "trap"
 				out.m = _bot_go(pos, tp)
 			return out
 	# (guns: swap off a dry one, reload in a quiet moment)
@@ -4083,12 +4431,23 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				break
 	elif _can_reload(cw) and int(cw.ammo) < mag_of(cw) / 2 and _nearest_z(pos, 7.0, true) == 0 and float(s.get("rl", 0.0)) <= 0.0:
 		out.b = 128 if tick else 0     # {reload}
+	elif float(s.get("rl", 0.0)) <= 0.0 and (s.slots as Array).size() > 1:
+		# hold the best gun that has ammo (what a person does: the STAPLER is for emergencies)
+		var best := int(s.cur)
+		for k in (s.slots as Array).size():
+			if not _dry(s.slots[k]) and _gun_score(s.slots[k]) > _gun_score(s.slots[best]) * 1.4:
+				best = k
+		if best != int(s.cur):
+			out.b = 64 if tick else 0   # {rotate}
 	# my COPY in the tray / my present on offer: take it before it's gone (that beats fighting)
 	var mine := ""
 	if str(copier.state) == "ready" and int(copier.owner) == pid:
 		mine = "copier"
-	elif str(box.state) == "offer" and int(box.owner) == pid:
-		mine = "box.%d" % int(box.spot)
+	else:
+		for i in _box_spots():
+			var bo := _box_at(i)
+			if str(bo.state) == "offer" and int(bo.owner) == pid and _bot_wants(s, str(bo.item)):
+				mine = "box.%d" % i
 	if mine != "":
 		var sp := _bot_spot(mine)
 		if sp.distance_to(pos) < 1.1:
@@ -4096,6 +4455,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				_bot_free_hand(s, mine)
 				buttons.press(pid, "m", mine)
 		else:
+			_bwhy = "take"
 			out.m = _bot_go(pos, sp)
 			out.b = int(out.b) | 16
 		return out
@@ -4119,7 +4479,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var zm := Vector2(dm.x, dm.z)
 		out.a = Vector3(zm.x - pos.x, 0, zm.y - pos.y).normalized()
 		if zm.distance_to(pos) > 1.2:
-			out.m = _bot_go(pos, zm)
+			_bwhy = "melee"
+			out.m = _bot_go(pos, _z_spot(dm))
 		out.b = int(out.b) | (4 if tick else 0)
 		return out
 	if zid > 0:
@@ -4133,17 +4494,31 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if Vector2(d2.x, d2.z).distance_to(pos) < 4.5 and d2.st != Crowd.S_OUT and d2.st != Crowd.S_TEAR:
 				threats += 1
 		if dist < 3.5 or threats >= 3:
+			_bwhy = "flee"
 			out.m = _bot_flee(pos, zp)      # back off (somewhere you can actually go)
 			out.b |= 16
 		elif dist > 9.0:
-			out.m = _bot_go(pos, zp) * 0.6
+			_bwhy = "approach"
+			out.m = _bot_go(pos, _z_spot(d)) * 0.6
 		else:
+			_bwhy = "strafe"
 			var c := _team_center(pid)
-			out.m = (c - pos).limit_length(0.5) if c.distance_to(pos) > 4.0 else Vector2(-(zp - pos).y, (zp - pos).x).normalized() * (0.3 if int(t / 3.0 + pid) % 2 == 0 else -0.3)
+			if c.distance_to(pos) > 4.0:
+				out.m = _bot_go(pos, c) * 0.5   # (on the walk grid: the team can be round a wall)
+			else:
+				# side-step, the way that isn't into a wall or a desk
+				var side := Vector2(-(zp - pos).y, (zp - pos).x).normalized() * (1.0 if int(t / 3.0 + pid) % 2 == 0 else -1.0)
+				for k in 2:
+					var np: Vector2 = grid.slide(pos.x, pos.y, side.x * 0.8, side.y * 0.8, 0.45)
+					if np.distance_to(pos) > 0.5:
+						out.m = side * 0.3
+						break
+					side = -side
 		return out
 	# power-ups: grab one that's close
 	for dr in drops:
 		if (dr.pos as Vector2).distance_to(pos) < 12.0 and _nearest_z(dr.pos, 3.0, true) == 0:
+			_bwhy = "drop"
 			out.m = _bot_go(pos, dr.pos)
 			return out
 	# 4. spend
@@ -4157,6 +4532,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				_bot_free_hand(s, str(goal[1]))
 				buttons.press(pid, "m", str(goal[1]))   # (the server path: a bot "aims and clicks")
 		else:
+			_bwhy = "goal " + str(goal[1])
 			out.m = _bot_go(pos, gp)
 		return out
 	# 3. fix a broken window in this room when it's quiet
@@ -4167,13 +4543,44 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			buttons.aim_at(pid, _bkey("win.%d" % w))   # hold FIX: aimed at it, {use} held
 			out.b = 8
 		else:
+			_bwhy = "window"
 			out.m = _bot_go(pos, spot)
 		return out
 	# 6. hang out: with the others, drifting
-	var c := _team_center(pid) + Vector2(cos(t * 0.3 + pid), sin(t * 0.3 + pid)) * 2.0
-	if c.distance_to(pos) > 1.0:
+	# (spread round the team, each at its own angle, and only walking when well off it: bots that all chased
+	# the same drifting point kept shouldering each other into walls)
+	var c := _team_center(pid) + Vector2.from_angle(t * 0.15 + pid * 1.7) * 2.2
+	if c.distance_to(pos) > 1.8:
+		_bwhy = "hang"
 		out.m = _bot_go(pos, c) * 0.6
 	return out
+
+
+## How good a gun is for a bot (rough damage a second; joke guns ~0). A COPY counts double.
+static func _gun_score(w: Dictionary) -> float:
+	var spec: Dictionary = WEAPONS.get(str(w.w), {})
+	if spec.is_empty():
+		return 0.0
+	var sc := float(spec.dmg) / maxf(0.05, float(spec.cd)) * float(spec.get("pellets", 1)) * (1.0 + 0.5 * float(int(spec.get("pierce", 1)) - 1))
+	match str(spec.kind):
+		"cone":
+			sc *= 3.0       # (hits a crowd)
+		"laser", "trophy", "speaker":
+			sc = 1.0
+		"club", "shred":
+			sc *= 0.5       # (you have to be in their face)
+	return sc * (2.0 if bool(w.get("up", false)) else 1.0)
+
+
+## A bot takes a Secret Santa roll only if it beats the worst gun it would drop (people leave the joke ones).
+func _bot_wants(s: Dictionary, item: String) -> bool:
+	var new_sc := _gun_score({"w": item})
+	if (s.slots as Array).size() < _nslots(s):
+		return new_sc > 1.0
+	var worst := 1e9
+	for w in s.slots:
+		worst = minf(worst, 0.0 if _dry(w) else _gun_score(w))
+	return new_sc > worst
 
 
 ## Out of everything (magazine and reserve) and no melee.
@@ -4194,7 +4601,7 @@ func _bot_free_hand(s: Dictionary, bid: String) -> void:
 	var slots: Array = s.slots
 	if slots.size() < _nslots(s):
 		return
-	var taking := bid.begins_with("box.") and str(box.state) == "offer"
+	var taking := bid.begins_with("box.") and str(_box_at(int(bid.get_slice(".", 1))).get("state", "")) == "offer"
 	if bid.begins_with("wall."):
 		taking = not _owns(s, str(Floor.WALLBUYS[int(bid.get_slice(".", 1))][0]))
 	if bid == "copier" and str(copier.state) == "ready":
@@ -4215,7 +4622,7 @@ func _bot_free_hand(s: Dictionary, bid: String) -> void:
 ## A bot rides the elevator when every person still in the game is in the cab (or there are no people: then
 ## all but the one workaholic bot ride). Filler bots stay for the overtime of anyone who stays.
 func _bot_rides(pid: int) -> bool:
-	if Net.lab == "deadline_shift" and _lab_stays(pid):
+	if (Net.lab == "deadline_shift" and _lab_stays(pid)) or Net.lab == "deadline_squad":
 		return false
 	var people := false
 	for q in pl:
@@ -4241,8 +4648,8 @@ func _bot_flee(pos: Vector2, threat: Vector2) -> Vector2:
 		var dir := Vector2.from_angle(k * TAU / 8.0)
 		var np: Vector2 = grid.slide(pos.x, pos.y, dir.x * 1.6, dir.y * 1.6, 0.4)
 		var moved := np.distance_to(pos)
-		if moved < 0.8:
-			continue
+		if moved < 0.8 or Floor.room_at(np.x, np.y) == Floor.CAB:
+			continue   # (never back into the elevator: a staying bot that did rode it)
 		var score := np.distance_to(threat) * 2.0 + moved
 		for d in crowd.z.values():
 			var dd := Vector2(d.x, d.z).distance_to(np)
@@ -4267,12 +4674,14 @@ func _team_center(pid: int) -> Vector2:
 
 func _bot_heckle(p, t: float) -> Dictionary:
 	var out := {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 0}
+	_bwhy = "heckle"
 	if p.grab_target == null:
 		var best = null
 		var bd := 1e9
 		for id in _pie_pile:
 			var e = game.entities.get(id)
-			if e != null and is_instance_valid(e):
+			# (only the pies still up on the balcony: walking at one that fell to the floor wedged bots on the rail)
+			if e != null and is_instance_valid(e) and e.global_position.y > Floor.BALCONY_Y - 0.3 and _on_balcony(e.global_position):
 				var d: float = e.global_position.distance_to(p.global_position)
 				if d < bd:
 					bd = d
@@ -4288,6 +4697,18 @@ func _bot_heckle(p, t: float) -> Dictionary:
 			var d2: Dictionary = crowd.z[z]
 			out.a = Vector3(d2.x - p.global_position.x, -0.4, d2.z - p.global_position.z).normalized()
 	return out
+
+
+static func _on_balcony(at: Vector3) -> bool:
+	return at.x > Floor.BALCONY_LO.x + 0.3 and at.x < Floor.BALCONY_HI.x - 0.3 and at.z > Floor.BALCONY_LO.y + 0.3 and at.z < Floor.BALCONY_HI.y - 0.3
+
+
+## Where a bot walks to get at a coworker: one still outside a window is reached from inside that window.
+func _z_spot(d: Dictionary) -> Vector2:
+	if int(d.st) in [Crowd.S_OUT, Crowd.S_TEAR, Crowd.S_SWIPE] and str(d.e.get("kind", "")) == "window":
+		var g := Floor.window_geo(int(d.e.w))
+		return (g[0] as Vector2) - (g[1] as Vector2) * 1.5
+	return Vector2(d.x, d.z)
 
 
 func _nearest_z(pos: Vector2, rng: float, inside_only := false) -> int:
@@ -4319,8 +4740,10 @@ func _bot_window(pos: Vector2) -> int:
 func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	var money := int(s["$"])
 	# my present / my copy: stay and take it
-	if int(box.owner) == _pid and str(box.state) in ["spin", "offer"]:
-		return [_bot_spot("box.%d" % int(box.spot)), "box.%d" % int(box.spot)]
+	for i in _box_spots():
+		var bo := _box_at(i)
+		if int(bo.owner) == _pid and (str(bo.state) == "spin" or (str(bo.state) == "offer" and _bot_wants(s, str(bo.item)))):
+			return [_bot_spot("box.%d" % i), "box.%d" % i]
 	if str(copier.state) == "jam":
 		return [Floor.COPIER, "slap"]
 	if str(copier.state) == "ready" and int(copier.owner) == _pid:
@@ -4351,9 +4774,18 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	# the Conference Room (the box starts there), then a first spin
 	if door_paid[0] >= 0 and money > 700 and door_paid[3] < 0:
 		return _bot_door(0)
-	var bs: Array = Floor.BOX_SPOTS[int(box.spot)]
-	var box_ok: bool = room_open[int(bs[0])] and str(box.state) == "idle"
-	var bk := "box.%d" % int(box.spot)
+	# the box to go to: the real one, or in a BUDGET SURPLUS the nearest idle one in an open room
+	var bspot := int(box.spot)
+	var bd := 1e9
+	for i in _box_spots():
+		var bo := _box_at(i)
+		var bpos := _box_pos(i)
+		var dd := bpos.distance_to(_bot_pos(_pid))
+		if str(bo.state) == "idle" and room_open[int(Floor.BOX_SPOTS[i][0])] and dd < bd:
+			bd = dd
+			bspot = i
+	var box_ok: bool = room_open[int(Floor.BOX_SPOTS[bspot][0])] and str(_box_at(bspot).get("state", "")) == "idle"
+	var bk := "box.%d" % bspot
 	if box_ok and int(s.spins) == 0 and (money >= BOX_PRICE + 200 or int(s.get("free_spin", 0)) > 0):
 		return [_bot_spot(bk), bk]
 	if power and round_no >= 6 and money >= COPIER_PRICE and str(copier.state) == "idle" and not bool(_cur_weapon(s).up) and str(_cur_weapon(s).w) != "STAPLER":
@@ -4421,6 +4853,9 @@ func _door_side(d: int, _r: int) -> Vector2:
 ## deadline_shift lab used to teleport a wedged Jess to the 7 PM ride; now it counts unwedges instead.)
 var _wedge := {}   # pid -> {"at": Vector3, "t": seconds without progress, "esc": seconds left, "k": escapes}
 var unwedges := 0
+var wedge_log: Array = []   # [x, z, why] per unwedge (labs print where bots get stuck)
+var _bwhy := ""
+var _wedge_why := {}            # what the bot being driven is walking for (set in bot_input)
 
 
 func _unwedge(pid: int, inp: Dictionary, dt: float) -> Dictionary:
@@ -4452,11 +4887,49 @@ func _unwedge(pid: int, inp: Dictionary, dt: float) -> Dictionary:
 			w.esc = 0.5
 			w.k = int(w.k) + 1
 			unwedges += 1
+			if wedge_log.size() < 400:
+				wedge_log.append([snappedf(p.global_position.x, 0.1), snappedf(p.global_position.z, 0.1), _wedge_why.get(pid, ""),
+					snappedf(p.global_position.y, 0.1), str(m.normalized().snappedf(0.1)), _wedge_probe(p)])
 	return inp
 
 
+## Nothing between two close points on the walk grid (a wall, a desk): slid along in half-metre steps.
+func _clear_line(from: Vector2, to: Vector2) -> bool:
+	var n := maxi(1, ceili(from.distance_to(to) / 0.5))
+	var step := (to - from) / n
+	var p := from
+	for k in n:
+		p = grid.slide(p.x, p.y, step.x, step.y, 0.4)
+	return p.distance_to(to) < 0.25
+
+
+## (labs) What a wedged bot is touching: the bodies within 0.55 m of its capsule's middle.
+func _wedge_probe(p) -> String:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 0.55
+	q.shape = sp
+	q.transform = Transform3D(Basis(), p.global_position)
+	q.collision_mask = 0xFFFF
+	q.exclude = [p.get_rid()]
+	var out: Array = []
+	for h in p.get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var c = h.collider
+		if c == null:
+			continue
+		var nm: String = str(c.get("pname")) if c.get("pname") != null else (str(c.get_meta("kind", "")) if c.has_meta("kind") else c.get_class())
+		if c is Node3D:
+			nm += "@%s" % str(Vector2((c as Node3D).global_position.x, (c as Node3D).global_position.z).snappedf(0.1))
+			if c is StaticBody3D:
+				var cs = (c as Node).get_child(0) if (c as Node).get_child_count() > 0 else null
+				nm += "[%s %s %s]" % [str((c as Node).get_path()).get_file(), str((c as Node).get_parent().name), str(cs.shape.size) if cs is CollisionShape3D and cs.shape is BoxShape3D else ""]
+		out.append(nm)
+	return ",".join(PackedStringArray(out))
+
+
 func _bot_go(from: Vector2, to: Vector2) -> Vector2:
-	if from.distance_to(to) < 2.0:
+	# close and nothing in between on the walk grid: straight there (else round the desk / wall on the field)
+	if from.distance_to(to) < 2.0 and _clear_line(from, to):
 		return (to - from).limit_length(1.0)
 	var gc := Floor.cell_at(to.x, to.y)
 	var e: Array = _bot_goals.get(gc, [])
@@ -4474,7 +4947,9 @@ func _bot_go(from: Vector2, to: Vector2) -> Vector2:
 func _drive_bots(dt: float) -> void:
 	_bot_t += dt
 	for pid in _bots:
-		game.inputs[pid] = _unwedge(pid, bot_input(pid, _bot_t), dt)
+		var bi := bot_input(pid, _bot_t)
+		_wedge_why[pid] = _bwhy
+		game.inputs[pid] = _unwedge(pid, bi, dt)
 	if Net.lab == "smoke":
 		game.inputs[1] = bot_input(1, _bot_t)
 		if stage == "over" or (stage == "wait" and stage_t <= dt):
@@ -4514,6 +4989,17 @@ func _lab_start() -> void:
 				_lab_bot(900 + k, ["Kevin", "Jess", "Barb"][k], Floor.START + Vector3(k * 1.3 - 1.3, 0.5, 1.2))
 			_lab = {"t": 0.0, "power_r": 0, "spin_r": 0, "copy_r": 0, "elev": []}
 			workaholic_bot = 0
+		"deadline_squad":
+			# the balance run: 4 bots that can be hurt play until they're all down (seed: --seed=N on the command line)
+			var sd := 7
+			for a in OS.get_cmdline_user_args():
+				if str(a).begins_with("--seed="):
+					sd = int(str(a).get_slice("=", 1))
+			seed(sd)
+			for k in 3:
+				_lab_bot(900 + k, ["Kevin", "Jess", "Barb"][k], Floor.START + Vector3(k * 1.3 - 1.3, 0.5, 1.2))
+			_lab = {"t": 0.0, "seed": sd, "rt": {}, "downs": {}}
+			workaholic_bot = 0
 		"deadline_buttons", "deadline_cod":
 			stage = "lab"
 			_lab = {"t": 0.0, "step": 0}
@@ -4547,6 +5033,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_box(dt)
 		"deadline_shift":
 			_lab_shift(dt)
+		"deadline_squad":
+			_lab_squad(dt)
 		"deadline_egg":
 			_lab_egg(dt)
 		"deadline_trap":
@@ -4855,6 +5343,39 @@ func _lab_egg(dt: float) -> void:
 
 
 ## In deadline_shift, Jess (901) rides at 7 PM and Barb (902) never rides.
+## deadline_squad (a tuning run, not in META.labs): 4 bots that can go down play the endless night until the
+## squad wipes. Prints the round they reached and each round's length. CoD's curve: a squad of 4 should
+## usually fall somewhere in rounds 10-20. Run: godot --headless ... --mode=deadline --lab=deadline_squad -- --seed=N
+func _lab_squad(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	game.inputs[1] = _unwedge(1, bot_input(1, _bot_t), dt)
+	var rt: Dictionary = _lab.rt
+	rt[str(round_no)] = float(rt.get(str(round_no), 0.0)) + dt
+	if int(_lab.t / 60.0) != int((_lab.t - dt) / 60.0):
+		var hp: Array = []
+		for pid in pl:
+			var qq = game.players_by_peer.get(pid)
+			hp.append("%s:%s$%d%s" % [pl[pid].name, ["UP", "DOWN", "BENCH", "OUT", "HIRE"][int(pl[pid].st)], int(pl[pid]["$"]), str(Vector3i(qq.global_position)) if qq else ""])
+		print("T%d r%d alive=%d queue=%d %s" % [int(_lab.t), round_no, crowd.alive(), queue, " ".join(PackedStringArray(hp))])
+	if stage == "over" or (stage == "wait" and stage_t <= dt) or float(_lab.t) > 3600.0:
+		lab_m["seed"] = _lab.seed
+		lab_m["wiped_round"] = round_no
+		lab_m["laid_off"] = laid_off
+		lab_m["game_min"] = snappedf(float(_lab.t) / 60.0, 0.1)
+		lab_m["downs"] = stats.downs
+		lab_m["kills"] = stats.kills
+		var rs := {}
+		for k in rt:
+			rs[k] = int(rt[k])
+		lab_m["round_s"] = rs
+		lab_m["unwedges"] = unwedges
+		lab_m["swipes"] = swipes
+		lab_m["down_log"] = down_log
+		lab_m["result"] = "ok"
+		print("WEDGES %s" % JSON.stringify(wedge_log))
+		lab_report()
+
+
 func _lab_stays(pid: int) -> bool:
 	return (pid == 901 and rides == 0) or pid == 902
 
@@ -4903,7 +5424,10 @@ func _lab_shift(dt: float) -> void:
 	for id in crowd.z.keys():
 		if crowd.z[id].k != Crowd.CEO and float(crowd.z[id].life) > 40.0:
 			crowd.kill(id, Vector2(0, 1), 0, "lab")
-	if stage == "over" or (stage == "wait" and stage_t <= dt) or float(_lab.t) > 1800.0:
+	# Everything is decided once Barb (the second workaholic) is down after the 7 PM ride: stop there instead
+	# of playing out his bleed-out. 15 game minutes is the safety cap (a bot that can't reach the elevator).
+	var decided: bool = rides >= 2 and pl.has(902) and int(pl[902].st) != UP
+	if decided or stage == "over" or (stage == "wait" and stage_t <= dt) or float(_lab.t) > 900.0:
 		var titles := {}
 		for a in awarded:
 			var k := "%s:%d" % [a[1], a[0]]
@@ -4919,6 +5443,7 @@ func _lab_shift(dt: float) -> void:
 		lab_m["jess_ot"] = titles.has("CLOCKED OUT:901") and titles.has("OVERTIME:901")
 		lab_m["jess_teleported"] = bool(_lab.get("jess_tp", false))
 		lab_m["unwedges"] = unwedges
+		print("WEDGES %s" % JSON.stringify(wedge_log))
 		lab_m["barb_no_clockout"] = not titles.has("CLOCKED OUT:902")
 		lab_m["barb_left_behind"] = titles.has("LEFT BEHIND:902")
 		lab_m["laid_off"] = laid_off
@@ -4970,7 +5495,7 @@ func _lab_buttons(dt: float) -> void:
 			for k in keys:
 				var at: Vector3 = buttons.pos_of(k)
 				var sp: Vector3 = buttons.spot_for(k, 1.0)
-				if k.begins_with("m|box.") and int(k.get_slice(".", 1)) != int(box.spot):
+				if k.begins_with("m|box.") and not _box_spots().has(int(k.get_slice(".", 1))):
 					continue   # (the box's other spots are out of the world until it moves there)
 				if at.y < 0.25 or at.y > 2.0 or absf(at.x) > 24.0 or absf(at.z) > 17.0:
 					fails.append("place %s %s" % [k, str(at.snapped(Vector3.ONE * 0.01))])
@@ -4997,7 +5522,7 @@ func _lab_buttons(dt: float) -> void:
 			_lab_press(host, "door.1.0")
 			if door_paid[1] >= 0:
 				fails.append("door didn't open")
-			_place_buttons(door_paid, int(box.spot), str(box.state))
+			_place_buttons(door_paid, _box_spots())
 			var r1: String = _lab_press(host, "door.1.0")
 			if r1 == "":
 				fails.append("an open door's button still works")
@@ -5318,8 +5843,48 @@ func _lab_hud(dt: float) -> void:
 		s.slots[1].ammo = 17
 		for k in 5:
 			crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-4.0 + k * 2.0, -5.5)}, 9999.0, 0.0)
+		_lab.scene = ""
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--scene="):
+				_lab.scene = str(a).get_slice("=", 1)
+		match str(_lab.scene):
+			"sale", "copier":
+				power = true
+				for d in Floor.DOORS.size():
+					_open_door(d, 0)
+				surplus_t = 999.0
+				_sale_open()
 	double_t = 24.0
 	pink_t = 4.0
+	# --scene=... (screenshots of round 2's looks; --cam aims at them)
+	match str(_lab.get("scene", "")):
+		"sale":
+			# BUDGET SURPLUS: a box at every spot; the Conference Room one rolling, the Corner Office one offering
+			surplus_t = 999.0
+			box.state = "spin"
+			box.item = "RUBBER BAND GATLING"
+			box.owner = 1
+			box.t = 1.0 + fmod(float(_lab.t), 2.5)
+			var cb: Dictionary = _box_at(1)
+			if not cb.is_empty():
+				cb.state = "offer"
+				cb.item = "T-SHIRT CANNON"
+				cb.owner = 900
+				cb.t = 2.0
+		"copier":
+			copier.state = "ready"
+			copier.owner = 1
+			copier.w = _weapon("STAPLE GUN")
+			copier.t = minf(float(_lab.t) * 0.3, 1.5)
+		"down":
+			s.st = DOWN
+			s.bleed = 17.0
+			s.rev = 0.45
+			s.rev_by = 900
+		"hit":
+			if fmod(float(_lab.t), 0.3) < dt:
+				_mark(1, 2 if fmod(float(_lab.t), 0.9) < 0.3 else 1)
+				_send_marks()
 
 
 ## deadline_cod: the CoD Zombies rules (docs/designs/wave_survival.md, "CoD Zombies parity"): the endless clock
@@ -5347,6 +5912,16 @@ func _lab_cod(dt: float) -> void:
 			# the clock never stops; a FIRE DRILL every 4th round from 5
 			chk.call(clock_text(1) == "9:00 AM" and clock_text(16) == "MIDNIGHT" and clock_text(17) == "1:00 AM" and clock_text(25) == "DAY 2  9:00 AM", "clock %s %s %s" % [clock_text(16), clock_text(17), clock_text(25)])
 			chk.call(is_drill(5) and is_drill(9) and is_drill(13) and is_drill(17) and is_drill(21) and not is_drill(6) and not is_drill(4), "drill schedule")
+			# CoD speeds: walkers in round 1, runners from 2, sprinters from 6, every one sprints by 10
+			var mix := {}
+			for r in [1, 2, 6, 10]:
+				var c := [0, 0, 0]
+				for k in 100:
+					var v := speed_roll(r, k / 100.0)
+					c[0 if v < Crowd.JOG * 0.9 else (1 if v < Crowd.SPRINT * 0.9 else 2)] += 1
+				mix[r] = c
+			lab_m["speeds"] = mix
+			chk.call(mix[1] == [100, 0, 0] and int(mix[2][1]) > 0 and int(mix[6][2]) > 0 and int(mix[6][0]) == 0 and mix[10] == [0, 0, 100], "speed mix %s" % str(mix))
 			# guns: start with a STAPLER (finite ammo), 2 slots, a new gun with full hands replaces the one held
 			chk.call((s.slots as Array).size() == 1 and str(s.slots[0].w) == "STAPLER" and int(s.slots[0].ammo) == 12 and int(s.slots[0].res) == 84, "start stapler %s" % str(s.slots))
 			_give_weapon(s, "STAPLE GUN")
@@ -5412,7 +5987,20 @@ func _lab_cod(dt: float) -> void:
 			chk.call(box_price() == BOX_PRICE, "box price")
 			_drop_effect(5, 0)
 			chk.call(box_price() == SURPLUS_PRICE, "surplus price %d" % box_price())
+			# (CoD's Fire Sale) a box at every box spot, each one rolls on its own
+			chk.call(_box_spots().size() == Floor.BOX_SPOTS.size(), "surplus boxes at %s" % str(_box_spots()))
+			var other := (int(box.spot) + 1) % Floor.BOX_SPOTS.size()
+			var hs: Dictionary = pl[1]
+			hs["$"] = 100
+			_use_box(game.players_by_peer[1], hs, other)
+			chk.call(str(_box_at(other).get("state", "")) == "spin" and int(hs["$"]) == 90 and str(box.state) == "idle", "sale box roll %s $%d" % [str(_box_at(other)), int(hs["$"])])
 			surplus_t = 0.0
+			_gamble_tick(0.1)
+			chk.call(_box_spots().size() == 2 and str(_box_at(other).get("state", "")) == "spin", "after the sale: rolling box stays, idle ones go %s" % str(_box_spots()))
+			for k in 200:
+				_gamble_tick(0.1)
+			chk.call(_box_spots() == [int(box.spot)], "after the roll: only the real box %s" % str(_box_spots()))
+			lab_m["sale_boxes"] = Floor.BOX_SPOTS.size()
 			# at most 4 power-ups a round
 			drops.clear()
 			_drops_round = 0
@@ -5483,10 +6071,33 @@ func _lab_cod(dt: float) -> void:
 				lab_m["tray_s"] = snappedf(t - float(_lab.ready_t), 0.1)
 				chk.call(absf(float(lab_m.tray_s) - TRAY_T) < 0.3 and not _owns(s, "STAPLE GUN"), "tray %s" % str(lab_m.tray_s))
 				_lab.step = 5
+				_lab.t = 0.0
 			elif t > 30.0:
 				fails.append("copier stuck %s" % copier.state)
 				_lab.step = 5
-		5:
+				_lab.t = 0.0
+		5:   # (CoD) a coworker tearing at a window swipes at you through the boards when you stand at it
+			if not _lab.has("win_z"):
+				boards[0] = Floor.BOARDS
+				var g := Floor.window_geo(0)
+				_lab.win_z = crowd.spawn(Crowd.INTERN, _entries[0], 100.0, Crowd.WALK)
+				var zd: Dictionary = crowd.z[int(_lab.win_z)]
+				var outp: Vector2 = (g[0] as Vector2) + (g[1] as Vector2) * 0.75
+				zd.x = outp.x
+				zd.z = outp.y
+				zd.st = Crowd.S_TEAR
+				var inp: Vector2 = (g[0] as Vector2) - (g[1] as Vector2) * 1.3
+				respawn(host, Vector3(inp.x, 1.0, inp.y))
+				s.hp = s.max
+				s.hit_t = 99.0
+				swipes = 0
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			if swipes > 0 or t > 4.0:
+				lab_m["window_swipes"] = swipes
+				chk.call(swipes > 0 and int(s.hp) < int(s.max), "no swipe through the window (hp %d/%d)" % [int(s.hp), int(s.max)])
+				crowd.kill(int(_lab.win_z), Vector2.ZERO, 0, "", true)
+				_lab.step = 6
+		6:
 			if fails.is_empty():
 				lab_m.erase("problems")
 				lab_m["result"] = "ok"
