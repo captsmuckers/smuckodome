@@ -1305,6 +1305,14 @@ class Glyph extends Control:
 				draw_polyline(pts + PackedVector2Array([pts[0]]), ink, 2.0, true)
 			"up":
 				_arrow(c, r * 0.95, true, Color("7ee081"))
+			"research":   # a lab flask (WC3's research button)
+				var fl := PackedVector2Array([c + Vector2(-r * 0.18, -r * 0.85), c + Vector2(r * 0.18, -r * 0.85), c + Vector2(r * 0.18, -r * 0.25),
+					c + Vector2(r * 0.75, r * 0.75), c + Vector2(-r * 0.75, r * 0.75), c + Vector2(-r * 0.18, -r * 0.25)])
+				draw_colored_polygon(fl, Color(0.85, 0.95, 1.0))
+				var liq := PackedVector2Array([c + Vector2(-r * 0.42, r * 0.2), c + Vector2(r * 0.42, r * 0.2), c + Vector2(r * 0.75, r * 0.75), c + Vector2(-r * 0.75, r * 0.75)])
+				draw_colored_polygon(liq, col)
+				draw_polyline(fl + PackedVector2Array([fl[0]]), ink, 2.5, true)
+				draw_circle(c + Vector2(r * 0.15, r * 0.45), r * 0.1, Color(1, 1, 1, 0.8))
 			"back":   # a curved "go back" arrow
 				draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.55, -PI * 0.5, PI * 0.5, 16, ink, r * 0.34)
 				draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.55, -PI * 0.5, PI * 0.5, 16, Color("a99fc0"), r * 0.2)
