@@ -49,7 +49,7 @@ const LIVES_PER_YARD := 15
 const LANE_CAP := 40             # pests alive per yard (more wait at the gate)
 const SPAWN_GAP := 0.45
 const SELL_HOLD := 0.9
-const SELL_BACK := 0.7
+const SELL_BACK := 0.75          # (WC3 LTW: 75%)
 const SNAP_T := 0.125
 
 const COLS := 7
@@ -71,23 +71,30 @@ const PAD_NAMES := ["GNOMES", "RACCOONS", "MOWER", "DRONES", "HOA PREZ"]
 
 ## Towers: costs are [build, upgrade to 2, upgrade to 3].
 const TOWERS := [
-	{"id": "hose", "name": "GARDEN HOSE", "cost": [10, 15, 30], "dmg": [7.0, 14.0, 26.0], "rate": 0.55, "rng": 3.2, "air": true,
+	{"id": "hose", "name": "GARDEN HOSE", "cost": [10, 15, 30], "dmg": [7.0, 14.0, 26.0], "rate": 0.55, "rng": 3.2, "air": true, "dt": "water",
 		"blurb": "cheap blocker, hits drones"},
-	{"id": "sprinkler", "name": "SPRINKLER", "cost": [30, 35, 70], "dmg": [4.0, 8.0, 14.0], "rate": 1.1, "rng": 2.6, "air": true,
+	{"id": "sprinkler", "name": "SPRINKLER", "cost": [30, 35, 70], "dmg": [4.0, 8.0, 14.0], "rate": 1.1, "rng": 2.6, "air": true, "dt": "water",
 		"slow": [0.35, 0.45, 0.55], "blurb": "soaks everything near (slow)"},
-	{"id": "bbq", "name": "BBQ GRILL", "cost": [45, 50, 100], "dmg": [32.0, 66.0, 125.0], "rate": 1.25, "rng": 4.2, "air": false,
+	{"id": "bbq", "name": "BBQ GRILL", "cost": [45, 50, 100], "dmg": [32.0, 66.0, 125.0], "rate": 1.25, "rng": 4.2, "air": false, "dt": "fire",
 		"blurb": "big damage, ground only"},
-	{"id": "tramp", "name": "TRAMPOLINE", "cost": [35, 40, 80], "dmg": [8.0, 14.0, 22.0], "rate": [4.0, 3.2, 2.4], "rng": 1.75, "air": false,
+	{"id": "tramp", "name": "TRAMPOLINE", "cost": [35, 40, 80], "dmg": [8.0, 14.0, 22.0], "rate": [4.0, 3.2, 2.4], "rng": 1.75, "air": false, "dt": "impact",
 		"back": [2, 3, 4], "blurb": "bounces pests back up the yard"},
 ]
 ## Pests. n = how many one send buys; inc = income it adds; at = unlock time (clock seconds).
 const CREEPS := [
-	{"id": "gnome", "name": "GARDEN GNOMES", "n": 3, "cost": 10, "inc": 1, "hp": 55.0, "spd": 1.7, "bounty": 2, "lives": 1, "at": 0.0},
-	{"id": "raccoon", "name": "RACCOONS", "n": 2, "cost": 20, "inc": 2, "hp": 80.0, "spd": 3.0, "bounty": 3, "lives": 1, "at": 0.0},
-	{"id": "mower", "name": "RIDING MOWER", "n": 1, "cost": 40, "inc": 3, "hp": 520.0, "spd": 1.25, "bounty": 9, "lives": 2, "at": 120.0, "armor": 0.25},
-	{"id": "drone", "name": "DELIVERY DRONES", "n": 2, "cost": 55, "inc": 4, "hp": 170.0, "spd": 2.1, "bounty": 7, "lives": 2, "at": 240.0, "air": true},
-	{"id": "hoa", "name": "HOA PRESIDENT", "n": 1, "cost": 130, "inc": 8, "hp": 3000.0, "spd": 1.0, "bounty": 40, "lives": 5, "at": 420.0, "boss": true},
+	{"id": "gnome", "name": "GARDEN GNOMES", "n": 3, "cost": 10, "inc": 1, "hp": 55.0, "spd": 1.7, "bounty": 2, "lives": 1, "at": 0.0, "arm": "ceramic", "stock": 15, "rs": 1.0},
+	{"id": "raccoon", "name": "RACCOONS", "n": 2, "cost": 20, "inc": 2, "hp": 80.0, "spd": 3.0, "bounty": 3, "lives": 1, "at": 0.0, "arm": "fur", "stock": 10, "rs": 1.5},
+	{"id": "mower", "name": "RIDING MOWER", "n": 1, "cost": 40, "inc": 3, "hp": 520.0, "spd": 1.25, "bounty": 9, "lives": 2, "at": 120.0, "armor": 0.1, "arm": "metal", "stock": 6, "rs": 3.0},
+	{"id": "drone", "name": "DELIVERY DRONES", "n": 2, "cost": 55, "inc": 4, "hp": 170.0, "spd": 2.1, "bounty": 7, "lives": 2, "at": 240.0, "air": true, "arm": "metal", "stock": 5, "rs": 4.0},
+	{"id": "hoa", "name": "HOA PRESIDENT", "n": 1, "cost": 130, "inc": 8, "hp": 3000.0, "spd": 1.0, "bounty": 40, "lives": 5, "at": 420.0, "boss": true, "arm": "plain", "stock": 2, "rs": 30.0},
 ]
+## stock / rs: WC3-style send stock per player (banked sends, one more every rs seconds once unlocked).
+## Damage type vs armour (WC3 attack / armour types; the same table as solo Line Tower Wars).
+const MULT := {
+	"water": {"plain": 1.0, "ceramic": 0.8, "fur": 1.0, "metal": 1.4},
+	"impact": {"plain": 1.0, "ceramic": 1.5, "fur": 0.8, "metal": 0.7},
+	"fire": {"plain": 1.2, "ceramic": 0.7, "fur": 1.6, "metal": 0.6},
+}
 ## HOA board (team chip-in pads, per team): water pressure, more flamingos, block party, help a neighbor.
 const PRESSURE_COST := [120, 220, 360]
 const PRESSURE_BONUS := 0.15
@@ -125,6 +132,7 @@ var lane_n: Array = []           # [L] -> pests alive in that yard
 var lane_log: Array = []         # [L] -> last sends into this yard (strings)
 var closed_props: Array = []     # [L] -> [eids]
 var tlives := [0, 0]
+var stolen := [0, 0]             # flamingos stood back up by leaks (WC3 life stealing)
 var max_lives := [0, 0]
 var pressure := [0, 0]
 var flamingos_bought := [0, 0]
@@ -864,9 +872,12 @@ func _leak(cr: Dictionary) -> void:
 		leaks_in[s.pid] = leaks_in.get(s.pid, 0) + 1
 		if s.bot:
 			s.brain["leak_t"] = _clock
-	var snd = _slot_of(cr.from)
-	if snd != null:
-		snd.gold += 3 * cost
+	# WC3 LTW: a leak STEALS lives: the sending team's knocked-over flamingos stand back up (up to its
+	# max). Neighborhood waves (st 2) steal for nobody.
+	if cr.st != 2 and int(cr.st) != t:
+		var got := clampi(max_lives[cr.st] - tlives[cr.st], 0, cost)
+		tlives[cr.st] += got
+		stolen[cr.st] += got
 	_remove_creep(cr, true)
 	game.fx("boom", Vector3(cr.x, 0.5, GRID_BOT + 0.8), 0.6)
 	_leak_acc[t] += cost
@@ -888,9 +899,11 @@ func _remove_creep(cr: Dictionary, leak: bool) -> void:
 	_dead.append(cr.id | ((1 if leak else 0) << 16))
 
 
-func _hurt(cr: Dictionary, dmg: float, by_pid: int) -> void:
+func _hurt(cr: Dictionary, dmg: float, by_pid: int, dt := "") -> void:
 	if not creeps.has(cr.id):
 		return
+	if dt != "":
+		dmg *= float(MULT[dt].get(str(CREEPS[cr.k].get("arm", "plain")), 1.0))
 	cr.hp -= dmg * (1.0 - cr.armor)
 	if cr.hp <= 0.0:
 		var u: Dictionary = CREEPS[cr.k]
@@ -956,25 +969,25 @@ func _towers_tick(dt: float) -> void:
 			_shots.append(best.id)
 		match tw.k:
 			0:
-				_hurt(best, dmg, _tw_pid(tw))
+				_hurt(best, dmg, _tw_pid(tw), u.dt)
 			1:
 				var sf := _lv(u.slow, tw.lvl)
 				for cr in near:
 					cr.slow_f = maxf(cr.slow_f, sf) if cr.slow_t > 0.0 else sf
 					cr.slow_t = 1.6
-					_hurt(cr, dmg, _tw_pid(tw))
+					_hurt(cr, dmg, _tw_pid(tw), u.dt)
 			2:
 				for cr in near:
 					if cr == best:
-						_hurt(cr, dmg, _tw_pid(tw))
+						_hurt(cr, dmg, _tw_pid(tw), u.dt)
 					elif not cr.air and Vector2(cr.x - best.x, cr.z - best.z).length() < 0.9:
-						_hurt(cr, dmg * 0.4, _tw_pid(tw))
+						_hurt(cr, dmg * 0.4, _tw_pid(tw), u.dt)
 			3:
 				if best.boss:
-					_hurt(best, dmg * 2.0, _tw_pid(tw))
+					_hurt(best, dmg * 2.0, _tw_pid(tw), u.dt)
 				else:
 					_bounce(best, int(_lv(u.back, tw.lvl)))
-					_hurt(best, dmg, _tw_pid(tw))
+					_hurt(best, dmg, _tw_pid(tw), u.dt)
 
 
 ## Trampoline: launch a walking pest back up its yard (a few cells further from the patio).
@@ -1020,6 +1033,9 @@ func _send(s: Dictionary, L: int, k: int) -> String:
 	var u: Dictionary = CREEPS[k]
 	if _clock < _unlock_at(k):
 		return "unlocks at %d:%02d" % [int(_unlock_at(k)) / 60, int(_unlock_at(k)) % 60]
+	_stock_init(s)
+	if int(s.stock[k]) <= 0:
+		return "out of stock (next in %ds)" % ceili((float(u.rs) - float(s.st_t[k])) / _pace)
 	if s.gold < u.cost:
 		return "need $%d" % u.cost
 	var t: int = L / MAX_LANES
@@ -1027,6 +1043,7 @@ func _send(s: Dictionary, L: int, k: int) -> String:
 	if slots[target] == null:
 		return "nobody lives there"
 	s.gold -= u.cost
+	s.stock[k] = int(s.stock[k]) - 1
 	s.inc += u.inc
 	sent_gold[s.pid] = sent_gold.get(s.pid, 0) + u.cost
 	for n in u.n:
@@ -1041,6 +1058,32 @@ func _send(s: Dictionary, L: int, k: int) -> String:
 		lane_log[target].resize(3)
 	game.fx("poof", _pad_pos(L, k) + Vector3.UP * 0.6, 0.7)
 	return ""
+
+
+## WC3 send stock: each player banks up to `stock` sends of a kind, one more every `rs` s once unlocked.
+func _stock_init(s: Dictionary) -> void:
+	if s.has("stock"):
+		return
+	s.stock = []
+	s.st_t = []
+	for u in CREEPS:
+		s.stock.append(int(u.stock))
+		s.st_t.append(0.0)
+
+
+func _stock_tick(dt: float) -> void:
+	for s in slots:
+		if s == null:
+			continue
+		_stock_init(s)
+		for k in CREEPS.size():
+			if int(s.stock[k]) >= int(CREEPS[k].stock) or _clock < _unlock_at(k):
+				s.st_t[k] = 0.0
+				continue
+			s.st_t[k] = float(s.st_t[k]) + dt * _pace
+			if float(s.st_t[k]) >= float(CREEPS[k].rs):
+				s.st_t[k] = 0.0
+				s.stock[k] = int(s.stock[k]) + 1
 
 
 ## Pests get tougher late: +8% a minute after the block party starts.
@@ -1310,7 +1353,7 @@ func _bot_plan(s: Dictionary, br: Dictionary) -> void:
 		for n in (3 if rich else 1):
 			var best := -1
 			for k in CREEPS.size():
-				if _clock >= _unlock_at(k) and CREEPS[k].cost <= s.gold * 0.8:
+				if _clock >= _unlock_at(k) and CREEPS[k].cost <= s.gold * 0.8 and int(s.get("stock", [99, 99, 99, 99, 99])[k]) > 0:
 					best = k
 			if best < 0:
 				break
@@ -1447,6 +1490,7 @@ func _server_tick(dt: float) -> void:
 		_waves_tick(dt)
 	_interact_tick(dt)
 	_income_tick(dt)
+	_stock_tick(dt)
 	_creeps_tick(dt)
 	_towers_tick(dt)
 	peak_creeps = maxi(peak_creeps, creeps.size())
@@ -2060,7 +2104,7 @@ static func _cap1(t: String) -> String:
 
 func pest_tip(k: int, hp: float) -> Dictionary:
 	var u: Dictionary = CREEPS[k]
-	var lines: Array = ["HP %d%% of %d · speed %.1f" % [int(hp * 100), int(u.hp), u.spd], "Knocks over %d flamingo%s" % [u.lives, "" if u.lives == 1 else "s"]]
+	var lines: Array = ["HP %d%% of %d · speed %.1f" % [int(hp * 100), int(u.hp), u.spd], _armor_line(str(u.arm)), "Knocks over %d flamingo%s" % [u.lives, "" if u.lives == 1 else "s"]]
 	if u.has("air"):
 		lines.append("Flies over the maze (hoses and sprinklers hit it)")
 	if u.has("armor"):
@@ -2278,7 +2322,7 @@ func _view(me) -> Dictionary:
 		bp = _card_hoa(items, t, gold, tm[t])
 		title = "HOA BOARD" if _sel < 0 else title
 	else:
-		bp = _card_sends(items, _send_from_client(me, L), gold)
+		bp = _card_sends(items, _send_from_client(me, L), gold, mine)
 	if port.is_empty():
 		port = bp
 	v.card = {"title": title, "items": items}
@@ -2299,11 +2343,49 @@ func _send_from_client(me, own: int) -> int:
 	return own
 
 
+## WC3-style armour line for tooltips: what hits it hard / soft.
+func _armor_line(arm: String) -> String:
+	var strong: Array = []
+	var weak: Array = []
+	for dt in MULT:
+		var m: float = MULT[dt].get(arm, 1.0)
+		if m > 1.05:
+			strong.append(str(dt))
+		elif m < 0.95:
+			weak.append(str(dt))
+	var s := "%s armour" % arm
+	if not strong.is_empty():
+		s += " (weak to %s" % "/".join(PackedStringArray(strong))
+		s += ("; resists %s)" % "/".join(PackedStringArray(weak))) if not weak.is_empty() else ")"
+	elif not weak.is_empty():
+		s += " (resists %s)" % "/".join(PackedStringArray(weak))
+	return s
+
+
+## WC3-style damage line: what this damage type is strong / weak against.
+func _dmg_line(dt: String) -> String:
+	var strong: Array = []
+	var weak: Array = []
+	for arm in MULT[dt]:
+		var m: float = MULT[dt][arm]
+		if m > 1.05:
+			strong.append(str(arm))
+		elif m < 0.95:
+			weak.append(str(arm))
+	var s := "%s damage" % dt
+	if not strong.is_empty():
+		s += ": strong vs %s" % "/".join(PackedStringArray(strong))
+	if not weak.is_empty():
+		s += ("; weak vs %s" if not strong.is_empty() else ": weak vs %s") % "/".join(PackedStringArray(weak))
+	return s
+
+
 func _tower_tip(k: int, lvl: int) -> Array:
 	var tk: Dictionary = TOWERS[k]
 	var i := clampi(lvl - 1, 0, 2)
 	var out := [_cap1(str(tk.blurb)) + "."]
 	out.append("Damage %d · range %.1f · every %.2f s" % [int(_lv(tk.dmg, lvl)), tk.rng, _lv(tk.rate, lvl)])
+	out.append(_dmg_line(str(tk.dt)))
 	if tk.has("slow"):
 		out.append("Slows %d%%" % int(tk.slow[i] * 100))
 	if tk.has("back"):
@@ -2359,23 +2441,28 @@ func _card_tower(items: Array, gold: int, my_l: int, me) -> Dictionary:
 
 
 ## Bottom row: the five sends (into the enemy yard straight across from yard L) and the HOA board.
-func _card_sends(items: Array, L: int, gold: int) -> Dictionary:
+func _card_sends(items: Array, L: int, gold: int, mine: Array = []) -> Dictionary:
 	var lanes: Dictionary = _cs.lanes
 	var target: int = (1 - L / MAX_LANES) * MAX_LANES + L % MAX_LANES
 	var tname: String = str(lanes[target][0]) if lanes.has(target) else "nobody"
+	var stock: Array = mine[4] if mine.size() > 5 else []
+	var rf: Array = mine[5] if mine.size() > 5 else []
+	var pace := float(_cs.get("pace", 1.0))
 	for k in CREEPS.size():
 		var u: Dictionary = CREEPS[k]
 		var unl := int(_cs.unl[k])
-		var stt := 2 if unl > 0 else (1 if gold < u.cost else 0)
-		var tip := ["Into %s's yard (across from the yard you're in)." % tname, "HP %d · speed %.1f · costs them %d flamingo%s" % [int(u.hp), u.spd, u.lives, "" if u.lives == 1 else "s"],
-			"+%d income for the rest of the match." % u.inc]
+		var st := int(stock[k]) if k < stock.size() else int(u.stock)
+		var stt := 2 if unl > 0 else (3 if st <= 0 else (1 if gold < u.cost else 0))
+		var refill := ceili(float(u.rs) / pace * (1.0 - (float(rf[k]) / 100.0 if k < rf.size() else 0.0)))
+		var tip := ["Into %s's yard (across from the yard you're in)." % tname, "HP %d · speed %.1f · %s" % [int(u.hp), u.spd, _armor_line(str(u.arm))],
+			"Steals %d flamingo%s if it gets in · +%d income for you" % [u.lives, "" if u.lives == 1 else "s", u.inc],
+			"Stock %d / %d, one more every %ds" % [st, int(u.stock), int(float(u.rs) / pace)]]
 		if u.has("air"):
 			tip.append("Flies over the maze (only hoses and sprinklers hit it).")
-		if u.has("armor"):
-			tip.append("Armored: takes %d%% less damage." % int(u.armor * 100))
 		items[6 + k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %d %s" % [u.n, u.name], "cost": "$%d" % u.cost, "state": stt,
-			"note": _mmss(unl), "tip": tip,
-			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Need $%d more" % (u.cost - gold)) if gold < u.cost else "")}
+			"note": _mmss(unl), "tip": tip, "stock": st if unl <= 0 else -1,
+			"cd": (float(rf[k]) / 100.0 if k < rf.size() else 0.0) if unl <= 0 and st < int(u.stock) else 0.0,
+			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Out of stock: one more in %ds" % refill) if st <= 0 else (("Need $%d more" % (u.cost - gold)) if gold < u.cost else ""))}
 	items[11] = {"a": LtwHud.A_PAGE + 1, "glyph": "water", "c": HOA_COL[0], "name": "HOA BOARD", "cost": "", "state": 0,
 		"tip": ["Team buys everyone chips in for: water pressure, more flamingos, a block party, help a neighbor."]}
 	var k := -1
@@ -2546,7 +2633,11 @@ func _client_state() -> Dictionary:
 		var s = slots[L]
 		if s == null:
 			continue
-		me[s.pid] = [int(s.gold), int(s.inc * (1.5 if _party else 1.0)), s.kit, L]
+		_stock_init(s)
+		var rf: Array = []
+		for k in CREEPS.size():
+			rf.append(int(float(s.st_t[k]) / float(CREEPS[k].rs) * 100.0))
+		me[s.pid] = [int(s.gold), int(s.inc * (1.5 if _party else 1.0)), s.kit, L, s.stock.duplicate(), rf]
 		lanes[L] = [_owner_name(L), s.pid, lane_n[L], lane_q[L].size(), lane_log[L].duplicate()]
 	var tm: Array = []
 	for t in 2:
@@ -2661,6 +2752,8 @@ func results_text() -> String:
 ##              the HOA page; a controller walks the card with the D-pad and sends with {use}.
 ## tltw_ghost:  the ghost is green / red for the right reasons; the server refuses the same; floods are dropped.
 ## tltw_tips:   hover tooltips over a tower, a pest, the minimap and a card button.
+## tltw_econ:   WC3 economy: send stock (the 16th gnome send refused, refills), a leak steals a flamingo back
+##              for the sending team, damage types vs armour (fire roasts raccoons, chips at gnomes).
 ## tltw_net:    bytes/s one client gets from the mode in a busy 3v3 (state, pests, deaths).
 
 var _lab_done := false
@@ -2710,6 +2803,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_ghost()
 		"tltw_tips":
 			_lab_tips(host)
+		"tltw_econ":
+			_lab_econ()
 		"tltw_3v3":
 			if OS.has_environment("TLTW_DEBUG") and fmod(_clock * _pace, 30.0) < dt * _pace:
 				var g: Array = []
@@ -2929,6 +3024,52 @@ func _lab_towers() -> void:
 			lab_m["drones_leaked"] = team_leaks[0] - int(_lab_x.l0)
 			lab_m["ok"] = lab_m.killed >= lab_m.sent * 0.8 and lab_m.leaked <= lab_m.sent * 0.2 and lab_m.drone_kills_grills == 0 and lab_m.drone_kills_hoses >= 3
 			_lab_finish()
+
+
+func _lab_econ() -> void:
+	if _lab_phase == 0 and _lab_clk > 0.5:
+		_lab_phase = 1
+		var s: Dictionary = _host_slot()
+		var L: int = s.L
+		var t: int = L / MAX_LANES
+		var e: int = (1 - t) * MAX_LANES + L % MAX_LANES
+		s.gold = 9999.0
+		var n := 0
+		for i in 16:
+			if _send(s, L, 0) == "":
+				n += 1
+		lab_m["gnome_sends"] = n
+		lab_m["refused"] = _send(s, L, 0)
+		lane_q[e].clear()
+		# A leak from this team into the enemy yard: the enemy loses a flamingo, this team gets one back.
+		tlives[t] = max_lives[t] - 3
+		var t0 := [tlives[0], tlives[1]]
+		_spawn_creep(e, 1, t, s.pid, 1.0)
+		var cr: Dictionary = creeps[_next_id - 1]
+		cr.exit = true
+		cr.wx = cr.x
+		cr.z = GRID_BOT + 0.5
+		cr.wz = GRID_BOT + 0.6
+		_lab_x["t0"] = t0
+		_lab_x["t"] = t
+		_lab_x["clk"] = _lab_clk
+		# Damage types: 100 fire into a raccoon (fur x1.6) and a gnome (ceramic x0.7).
+		_spawn_creep(L, 1, 2, 0, 10.0)
+		var rc: Dictionary = creeps[_next_id - 1]
+		_hurt(rc, 100.0, 0, "fire")
+		lab_m["fire_vs_fur"] = int(rc.mx - rc.hp)
+		_spawn_creep(L, 0, 2, 0, 10.0)
+		var gn: Dictionary = creeps[_next_id - 1]
+		_hurt(gn, 100.0, 0, "fire")
+		lab_m["fire_vs_ceramic"] = int(gn.mx - gn.hp)
+	elif _lab_phase == 1 and _lab_clk - float(_lab_x.clk) > 2.0:
+		var t: int = _lab_x.t
+		lab_m["stock_refilled"] = int(_host_slot().stock[0])
+		lab_m["my_team"] = tlives[t] - int(_lab_x.t0[t])
+		lab_m["their_team"] = tlives[1 - t] - int(_lab_x.t0[1 - t])
+		lab_m["ok"] = lab_m.gnome_sends == 15 and str(lab_m.refused).begins_with("out of stock") and lab_m.stock_refilled >= 1 \
+			and lab_m.my_team == 1 and lab_m.their_team == -1 and lab_m.fire_vs_fur == 160 and lab_m.fire_vs_ceramic == 70
+		_lab_finish()
 
 
 ## tltw_send: sends and the HOA board from the command card (no pads): a send from your own patio lands

@@ -66,12 +66,12 @@ const T_TRAMP := 5
 ## Pests you send (kinds 0..5). inc = income per payout added for the rest of the match.
 ## stock / rs: WC3-style send stock: at most `stock` sends banked, one more every `rs` seconds (from the unlock).
 const CREEPS := [
-	{"name": "GARDEN GNOME", "cost": 6, "inc": 1, "hp": 45.0, "spd": 1.5, "arm": "ceramic", "lives": 1, "bounty": 1, "unlock": 0.0, "n": 1, "stock": 20, "rs": 1.0, "tip": "slow, ceramic"},
-	{"name": "RACCOON", "cost": 12, "inc": 2, "hp": 60.0, "spd": 2.6, "arm": "fur", "lives": 1, "bounty": 2, "unlock": 45.0, "n": 1, "stock": 12, "rs": 2.0, "tip": "fast, furry"},
-	{"name": "ROBO MOWER", "cost": 25, "inc": 3, "hp": 260.0, "spd": 1.0, "arm": "metal", "lives": 2, "bounty": 4, "unlock": 150.0, "n": 1, "stock": 6, "rs": 5.0, "tip": "tank, metal"},
-	{"name": "DELIVERY DRONE", "cost": 30, "inc": 3, "hp": 100.0, "spd": 1.8, "arm": "metal", "lives": 1, "bounty": 5, "unlock": 240.0, "n": 1, "stock": 6, "rs": 6.0, "fly": true, "tip": "FLIES over the maze"},
-	{"name": "FLAMINGO FLOCK", "cost": 45, "inc": 4, "hp": 40.0, "spd": 2.1, "arm": "plain", "lives": 1, "bounty": 1, "unlock": 330.0, "n": 5, "stock": 4, "rs": 8.0, "tip": "5 plastic flamingos"},
-	{"name": "ICE CREAM TRUCK", "cost": 200, "inc": 12, "hp": 2200.0, "spd": 0.75, "arm": "metal", "lives": 5, "bounty": 20, "unlock": 540.0, "n": 1, "stock": 2, "rs": 40.0, "boss": true, "tip": "BOSS: 5 lives, won't bounce"},
+	{"name": "GARDEN GNOME", "cost": 6, "inc": 1, "hp": 45.0, "spd": 1.5, "arm": "ceramic", "lives": 1, "bounty": 1, "unlock": 0.0, "n": 1, "stock": 20, "rs": 0.5, "tip": "slow, ceramic"},
+	{"name": "RACCOON", "cost": 12, "inc": 2, "hp": 60.0, "spd": 2.6, "arm": "fur", "lives": 1, "bounty": 2, "unlock": 45.0, "n": 1, "stock": 12, "rs": 1.0, "tip": "fast, furry"},
+	{"name": "ROBO MOWER", "cost": 25, "inc": 3, "hp": 260.0, "spd": 1.0, "arm": "metal", "lives": 2, "bounty": 4, "unlock": 150.0, "n": 1, "stock": 8, "rs": 2.0, "tip": "tank, metal"},
+	{"name": "DELIVERY DRONE", "cost": 30, "inc": 3, "hp": 100.0, "spd": 1.8, "arm": "metal", "lives": 1, "bounty": 5, "unlock": 240.0, "n": 1, "stock": 6, "rs": 2.5, "fly": true, "tip": "FLIES over the maze"},
+	{"name": "FLAMINGO FLOCK", "cost": 45, "inc": 4, "hp": 40.0, "spd": 2.1, "arm": "plain", "lives": 1, "bounty": 1, "unlock": 330.0, "n": 5, "stock": 5, "rs": 3.0, "tip": "5 plastic flamingos"},
+	{"name": "ICE CREAM TRUCK", "cost": 200, "inc": 12, "hp": 2200.0, "spd": 0.75, "arm": "metal", "lives": 5, "bounty": 20, "unlock": 540.0, "n": 1, "stock": 3, "rs": 12.0, "boss": true, "tip": "BOSS: 5 lives, won't bounce"},
 ]
 const C_GNOME := 0
 const C_RACCOON := 1
