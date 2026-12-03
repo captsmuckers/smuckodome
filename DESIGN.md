@@ -307,8 +307,9 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
 - **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 8 finished items (2-step recipes:
   owned parts count), BAND-AIDS; 6 actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, BAND-AID). Sell for half.
 - **Home:** the fountain (within 9.5 m of your NAP TENT: the tent and SNACK SHACK corner, not the clubhouse) heals 8% HP and
-  energy a second; nap = 4 s + 1.4 s x level + 2 s a minute from 10:00 (+3 s in recess),
-  so late fights decide games; alarm bell on a steal. The lunch carrier walks at 56% (x0.8 on top of the 70% for holding
+  energy a second; nap = 4 s + 1.4 s x level + 3.5 s a minute from 10:00 (+3 s in recess),
+  x1.1 a kid a side above 3 (6v6 x1.3), so late fights decide games; MOM'S PICK-UP (buyback) $100 + $10 x level + net
+  worth / 15; alarm bell on a steal. The lunch carrier walks at 63% (x0.9 on top of the 70% for holding
   anything), 70% in SUDDEN RECESS.
 - **HUD:** portrait (level, XP, unspent points), 4 ability squares (key chips, rank pips, cooldowns, energy, learn plus, lock
   chip), HP + shield + energy, 6 items, wallet + income, BISCUIT card for Wes; teammates on the left; towers, KOs and the
@@ -318,12 +319,14 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   wear their sender's colour ribbon; every ability has a cast sound. **Tab:** scoreboard per team (KOs, towers, walls) and
   per kid (hero, name, level, K / D / A, 6 items, net worth). The generic key-hint line is hidden under this HUD.
 - **Bots:** pick missing roles, lane behind their wave (last hits 70% of the time), fight with the numbers, go home under 30%
-  (recall when quiet), shop at home on a build list, send from the chests (any send when rich, late too), push lanes
-  together: on a timer, after a won fight (they have kids napping, we have more up) or with a big wave past the middle;
-  towers when their toys tank, then the roof (with their wave soaking it) and walls; back off after a lost fight. A thief
-  goes in through a gap from 7:00 when there's a steal window (half of them napping, nobody home, or 2 more of us than
-  them at their clubhouse); the rest escort. Defenders chase thieves and tape walls back (one bot a slab, through the gap
-  if it fell inside, giving up after 15 s).
+  (recall when quiet), shop at home (role builds: BAND-AIDS, boots first, six finished items, GOALIE PADS sooner against a
+  fed enemy; item actives used), send from the chests (any send when rich, late too). Team strength = levels + items:
+  they push together after a won fight (what's up of ours 1.5x theirs: the whole team), or on a timer / a big wave unless
+  behind (a team under 80% farms its half and defends); towers when their toys tank, walls, the roof with a wave on it or
+  while they nap; back off after a lost fight; with a gap open they take the fight to the defenders. A thief goes in from
+  10:00 when more of us are at their clubhouse than they can bring to the carry; escorts block behind the carrier, who goes
+  home down the lane with fewer of their towers. Defenders chase thieves and tape walls back (one bot a slab); napping bots
+  buy back only to save the lunch or join a won push.
 - **Network:** FAST 4 Hz per recipient (clocks, your record, per kid HP / nap / status bits) + SLOW on change (towers, chests,
   per kid hero / level / K-D-A / items), the 10 Hz toy stream (pets ride it), effect RPCs. `lunch_net`: ~19 KB/s per
   player with 160 toys.
@@ -739,7 +742,7 @@ Per game:
 - **Neighbor Siege**: aim at MAN IT on the GUNNER post and click (LMB/RT, or E), then the stick slides the landing ring and Space fires (E gets off, or MAN IT again); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; click BUY on the SHOP / UPGRADES counters; click the BRACE plunger; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
 - **Backyard Paintball**: left click / RT fires, right click or Q / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
 - **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid, L-stick click folds the YARDS board (B on the keyboard), Back holds Help (Tab).
-- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate, LB + the button learns, D-pad picks an item and R-stick click uses it, L-stick click recall / shop.
+- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate (in an end-match vote the first Y agrees), LB + the button learns, D-pad right picks an item and R-stick click uses it, L-stick click recall / shop (in the shop D-pad down reaches your items: R-stick click sells).
 - **DEADLINE** (add-on, games/deadline): keyboard + mouse: RMB fires (up close it melees), LMB presses a button / grabs, R reloads, Q swaps guns, hold E revives. Controller, CoD's layout (`local_input_bits`, `button_actions` in games/deadline/game.gd): RT fires, RB melee / shove, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), LT grabs (junk, drag a friend, a balcony pie). Lab: `deadline_pad` (pad events only: fire, melee, reload, swap, buy a wall gun, revive, the card's words).
 
 ## Shared systems these need

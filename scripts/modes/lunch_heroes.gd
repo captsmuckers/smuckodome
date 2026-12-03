@@ -14,8 +14,7 @@ const LunchItems = preload("res://scripts/modes/lunch_items.gd")
 
 const MAX_LV := 15
 const CARRY_RECESS := 1.0  # SUDDEN RECESS (the last 4 minutes): the carrier keeps the plain holding speed (70%), to end games
-const CARRY_SPEED := 0.8   # the lunch carrier: x0.8 on top of player.gd's x0.7 for holding anything = 56% ("half speed"). It was x0.5
-                            # (35% in all, ~2 m/s): an 84 m carry took 40 s+ and full bot matches never ended in a steal.
+const CARRY_SPEED := 0.9   # the lunch carrier: x0.9 on top of player.gd's x0.7 for holding anything = 63%. x0.8 (56%): bot carriers died 15 m short of the blanket (round 3)
 ## Total XP to reach level i + 1 (index 0 = level 1).
 const XP_TOTAL := [0, 90, 215, 360, 530, 720, 935, 1170, 1430, 1715, 2020, 2350, 2700, 3075, 3470]
 const SLOTS := ["q", "e", "r", "f"]
@@ -31,7 +30,7 @@ const REGEN_HP := 1.0           # everyone's base HP regen a second
 ## order from 3. Ability fields: name, icon (ui/lunch/<icon>.png), aim (line / spot / self / ally / enemy),
 ## r (range m), cd / pow per rank, en (energy), tip (the tooltip line).
 const HEROES := [
-	{"id": "kev", "name": "BOX KEV", "role": "TANK", "c": Color(0.85, 0.62, 0.36), "hp": 320.0, "hpl": 20.0, "dmg": 22.0, "dmgl": 1.5,
+	{"id": "kev", "name": "BOX KEV", "role": "TANK", "c": Color(0.85, 0.62, 0.36), "hp": 340.0, "hpl": 20.0, "dmg": 22.0, "dmgl": 2.0,
 		"rng": 1.8, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "BOX BASH", "icon": "bash", "aim": "line", "r": 6.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [50.0, 80.0, 110.0, 140.0],
 			"tip": "Dash along your aim. The first enemy kid is knocked down for 1 s; toys in the way take x1.2."},
@@ -61,7 +60,7 @@ const HEROES := [
 			"tip": "Marbles on a 3 m circle for 3 s: enemies slip (slow) and take damage every second."},
 		"f": {"name": "SUPER SLINGSHOT", "icon": "slingshot", "aim": "line", "r": 25.0, "cd": [70.0, 60.0, 50.0], "en": 60, "pow": [250.0, 350.0, 450.0],
 			"tip": "A long line shot: big damage to the first kid it meets (toys don't stop it) and a huge knockback."}},
-	{"id": "pip", "name": "PJ PIP", "role": "MELEE", "c": Color(0.55, 0.6, 1.0), "hp": 250.0, "hpl": 16.0, "dmg": 26.0, "dmgl": 2.0,
+	{"id": "pip", "name": "PJ PIP", "role": "MELEE", "c": Color(0.55, 0.6, 1.0), "hp": 250.0, "hpl": 16.0, "dmg": 25.0, "dmgl": 2.0,
 		"rng": 1.8, "acd": 0.8, "spd": 1.08, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "PILLOW SMACK", "icon": "pillow", "aim": "self", "r": 0.0, "cd": [8.0, 7.0, 6.0, 5.0], "en": 20, "pow": [60.0, 90.0, 120.0, 150.0],
 			"tip": "Your next hit within 4 s does extra damage and knocks back."},
@@ -69,7 +68,7 @@ const HEROES := [
 			"tip": "3 s hidden from enemies further than 4 m (towers and toys ignore you), +20% speed. A hit out of it does +50%."},
 		"r": {"name": "TACKLE", "icon": "tackle", "aim": "enemy", "r": 6.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [50.0, 75.0, 100.0, 125.0],
 			"tip": "Lunge at the enemy kid nearest your crosshair: damage and a 0.5 s stun."},
-		"f": {"name": "PILLOW FIGHT", "icon": "pillowfight", "aim": "enemy", "r": 10.0, "cd": [80.0, 70.0, 60.0], "en": 70, "pow": [260.0, 360.0, 460.0],
+		"f": {"name": "PILLOW FIGHT", "icon": "pillowfight", "aim": "enemy", "r": 10.0, "cd": [80.0, 70.0, 60.0], "en": 70, "pow": [240.0, 330.0, 420.0],
 			"tip": "Jump to an enemy kid and smack them 4 times over 1.2 s; they can't move meanwhile."}},
 	{"id": "finn", "name": "FIZZY FINN", "role": "AREA", "c": Color(0.4, 0.9, 0.62), "hp": 230.0, "hpl": 14.0, "dmg": 18.0, "dmgl": 1.5,
 		"rng": 1.8, "acd": 1.0, "spd": 1.0, "reg": 3.5, "ranged": false, "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
@@ -983,6 +982,68 @@ func bot_cast(p, foe, br: Dictionary) -> void:
 		inp["a"] = aim
 		m.game.inputs[pid] = inp
 		if cast(p, slot, spot, tg) == "":
+			return
+
+
+## Bots use their item actives (one a check): BAND-AIDS when hurt and out of a fight, BRACE when hurt in one,
+## SOAK at a kid in front, ZOOM to catch a kid or to run home hurt, PATCH UP on a hurt teammate (or itself).
+func bot_items(p, foe, br: Dictionary) -> void:
+	var pid: int = p.peer_id
+	var d := kid(pid)
+	if int(d.hero) < 0 or p.knocked > 0.0 or p.grab_target != null:
+		return
+	var t: int = m.teams.get(pid, 0)
+	var pos: Vector3 = p.global_position
+	var my_hp: float = float(m.kid_hp.get(pid, 1.0)) / maxf(1.0, max_hp(pid))
+	var foe_kid: bool = foe != null and is_instance_valid(foe) and foe.has_meta("is_player")
+	var fdist: float = Vector2(foe.global_position.x - pos.x, foe.global_position.z - pos.z).length() if foe_kid else 99.0
+	var fighting: bool = foe_kid and fdist < 9.0
+	for i in LunchItems.SLOTS:
+		var sl: Dictionary = d.items[i]
+		if sl.is_empty() or not LunchItems.ITEMS[sl.k].has("active") or m._clock < float(sl.cd):
+			continue
+		var want := false
+		var aim := Vector3.INF
+		match str(sl.k):
+			"bandaids":
+				want = my_hp < 0.55 and not fighting and (d.hots as Array).is_empty()
+			"pads":
+				want = fighting and my_hp < 0.5
+			"squirt":
+				want = foe_kid and fdist < 5.5
+				aim = foe.global_position if want else aim
+			"skates":
+				if foe_kid and fdist > 3.0 and fdist < 9.0 and my_hp > 0.5 and str(br.get("do", "")) == "fight":
+					want = true
+					aim = foe.global_position
+				elif bool(br.get("healing", false)) and foe_kid and fdist < 6.0:
+					want = true
+					aim = pos + (pos - foe.global_position)
+			"firstaid":
+				var q = null
+				var worst := 0.5
+				for k2 in m.players():
+					if m.teams.get(k2.peer_id, -1) == t and k2 != p and k2.knocked <= 0.0 and k2.global_position.distance_to(pos) < 7.5:
+						var f: float = float(m.kid_hp.get(k2.peer_id, 1.0)) / maxf(1.0, max_hp(k2.peer_id))
+						if f < worst:
+							worst = f
+							q = k2
+				if q != null:
+					want = true
+					aim = q.global_position
+				elif my_hp < 0.45 and fighting:
+					want = true
+					aim = pos - Vector3(0, 0, 50)   # (nobody at the crosshair: PATCH UP heals itself)
+		if not want:
+			continue
+		if aim != Vector3.INF:
+			var a2 := Vector3(aim.x - pos.x, 0, aim.z - pos.z)
+			if a2.length() > 0.2:
+				p.facing = a2.normalized()
+				var inp: Dictionary = m.game.inputs.get(pid, {})
+				inp["a"] = a2.normalized()
+				m.game.inputs[pid] = inp
+		if LunchItems.use(self, p, i) == "":
 			return
 
 

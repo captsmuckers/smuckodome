@@ -192,8 +192,8 @@ So the leaders max out at 16-18 minutes, right before the bell, and most kids ar
 
 | Thing | Formula | Level 1 | Level 15 |
 |---|---|---|---|
-| Nap (respawn) | 4 s + 1.4 s x level (+3 s in SUDDEN RECESS) | 5.4 s | 25 s |
-| MOM'S PICK-UP (buyback) | $50 + $10 x level, 3:00 cooldown | $60 | $200 |
+| Nap (respawn) | 4 s + 1.4 s x level, +3.5 s a minute from 10:00, +3 s in SUDDEN RECESS; x(1 + 0.1 a kid a side above 3) (6v6 x1.3) | 5.4 s | ~50 s at 17:00 (3v3) |
+| MOM'S PICK-UP (buyback) | $100 + $10 x level + net worth / 15, 3:00 cooldown (round 3: Dota-style) | $110 | ~$400 |
 | KO bounty | $60 + $6 x victim level (+ streaks, section 4) | $66 | $150 |
 | KO XP | 60 + 14 x victim level | 74 | 270 |
 | Energy | 100 + 5 x (level - 1) | 100 | 170 |
@@ -214,10 +214,10 @@ Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R),
 
 | Hero | Role | HP (+/lv) -> at 15 | Attack damage (+/lv) | Attack | Speed | Energy regen/s |
 |---|---|---|---|---|---|---|
-| BOX KEV | Tank | 320 (+20) -> 600 | 22 (+1.5) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
+| BOX KEV | Tank | 340 (+20) -> 620 | 22 (+2) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
 | BAND-AID BRI | Healer | 240 (+15) -> 450 | 18 (+1.5) | thrown cotton ball, 7 m, 1.1 s | 1.0 | 3.5 |
 | SLINGSHOT SADIE | Damage (ranged) | 220 (+14) -> 416 | 22 (+2) | pebble, 8 m, 0.9 s | 1.0 | 2.5 |
-| PJ PIP | Damage (melee) | 250 (+16) -> 474 | 26 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
+| PJ PIP | Damage (melee) | 250 (+16) -> 474 | 25 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
 | FIZZY FINN | Damage (area) | 230 (+14) -> 426 | 18 (+1.5) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
 | BUILDER BEA | Pusher | 270 (+17) -> 508 | 22 (+1.5), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
 | BUBBLES BO | Support (control) | 240 (+15) -> 450 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
@@ -261,7 +261,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 | Q | PILLOW SMACK (signature) | Your next slap within 4 s does +60 / 90 / 120 / 150 and knocks back | 8 / 7 / 6 / 5 | 20 |
 | E | SNEAK | 3 s invisible to enemies further than 4 m (towers and bots ignore you), +20% speed. A slap out of it does +50% | 22 / 20 / 18 / 16 | 35 |
 | R | TACKLE | Lunge at the enemy kid nearest the crosshair (up to 6 m): 50 / 75 / 100 / 125, stun 0.5 s | 14 / 12.5 / 11 / 9.5 | 30 |
-| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 260 / 360 / 460 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
+| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 240 / 330 / 420 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
 
 **FIZZY FINN**, area damage. The science-fair kid: soda, baking soda, static socks.
 
@@ -450,10 +450,25 @@ shows your price). Item actives go on the slot keys 1-6.
 with level, and slows belong to heroes. BIKE HELMET, JUICE BOX, ENERGY DRINK, FOAM BAT, POOL NOODLE and SQUIRT GUN
 keep their names and icons.
 
-**Bot builds** (in order; parts first, then the finished item):
+**Bot builds** (round 3, `BOT_BUILDS` in lunch_items.gd): BAND-AIDS to lane with (refilled at 1 left until 3 finished
+items), SNEAKERS next (boots), upgraded into the first item, then the role's core, ending with **six finished items**
+(late BAND-AIDS and stray parts are sold to make room; the last item is bought outright when slots run short). Against
+a fed enemy (4+ KOs over their naps, or 3+ levels above the bot) GOALIE PADS move up to the 3rd item (or replace the
+last). Bots use every active: BAND-AIDS hurt out of a fight, BRACE hurt in one, SOAK at a kid, ZOOM to catch a kid or
+to run home, PATCH UP on a hurt teammate.
 
-| Hero | Build |
-|---|---|
+| Hero | Role | Build (finished items, in order) |
+|---|---|---|
+| BOX KEV | tank | ROLLER SKATES, GOALIE PADS, WALKIE-TALKIE, FOAM BAT, FIRST-AID KIT, SQUIRT GUN |
+| BAND-AID BRI | healer | WALKIE-TALKIE, FIRST-AID KIT, GOALIE PADS, MAGNIFYING GLASS, ROLLER SKATES, SQUIRT GUN |
+| SLINGSHOT SADIE | ranged carry | ROLLER SKATES, POOL NOODLE, FOAM BAT, SQUIRT GUN, MAGNIFYING GLASS, GOALIE PADS |
+| PJ PIP | melee assassin | ROLLER SKATES, FOAM BAT, MAGNIFYING GLASS, POOL NOODLE, SQUIRT GUN, GOALIE PADS |
+| FIZZY FINN | area caster | WALKIE-TALKIE, MAGNIFYING GLASS, SQUIRT GUN, FIRST-AID KIT, GOALIE PADS, ROLLER SKATES |
+| BUILDER BEA | pusher | ROLLER SKATES, FOAM BAT, WALKIE-TALKIE, GOALIE PADS, MAGNIFYING GLASS, FIRST-AID KIT |
+| BUBBLES BO | support | WALKIE-TALKIE, FIRST-AID KIT, MAGNIFYING GLASS, GOALIE PADS, ROLLER SKATES, SQUIRT GUN |
+| WOOF WES | summoner | ROLLER SKATES, GOALIE PADS (his HP feeds BISCUIT), MAGNIFYING GLASS, WALKIE-TALKIE, FIRST-AID KIT, FOAM BAT |
+
+---|---|
 | BOX KEV | GOALIE PADS, ROLLER SKATES, FOAM BAT, BAND-AIDS (refill under 2) |
 | BAND-AID BRI | FIRST-AID KIT, WALKIE-TALKIE, GOALIE PADS |
 | SLINGSHOT SADIE | POOL NOODLE, FOAM BAT, SQUIRT GUN, ROLLER SKATES |
@@ -588,12 +603,12 @@ Bots fill every empty slot (as today); a joining player takes over a bot's hero,
 | Fight | When an enemy kid is within 7 m and (our kids nearby >= theirs, or the target is under 40% HP). Abilities by rule: damage at the target, stuns first, heals and shields on the most-hurt teammate, ultimates when 2+ enemies are in the area or a KO is sure. 0.4-1 s random delay per check (as today) |
 | Retreat | Under 35% HP, or under an enemy tower without own toys, or outnumbered 2 to 1 |
 | Recall | Under 25% HP with no enemy within 15 m, or the wallet covers the next item and the lane is quiet |
-| Shop | The build list in section 7, parts as soon as affordable. BAND-AIDS refilled when 1 left |
+| Shop | The build list in section 7 (six finished items; sells BAND-AIDS and stray parts for room). Item actives by rule |
 | Send | After buying, when the wallet still has $100+ and the clock is under 14:00: the best unlocked send it can afford on the lane where its team's front is furthest forward. After 14:00 only BOSS sends |
 | Jungle | The jungle bot clears its own camps between waves; any bot takes a camp it passes when the lane is empty |
 | Truck | From 8:00 a team with 2+ more kids alive than the enemy goes for the truck together |
-| Push / steal | Today's group push and steal logic, now gated on towers: they push the lane with the fewest enemy towers left; the thief goes when a gap is open |
-| Defend | Two bots go home when enemy toys reach the inner tower and fewer than 2 kids defend; one always returns a dropped lunch |
+| Push / steal | Team strength = levels ($120 each) + items + half the wallet. A push starts after a won fight (the kids up of ours 1.5x theirs), or (not when behind, and with 90% of our strength up) on the timer / a big wave; it backs off under 60%. Won fights and a team 20% ahead take everyone (6v6's guard too), no repairs or sends meanwhile. The thief goes in when more of us are at their clubhouse than they can bring to the carry (kids up or awake within 15 s), or 2+ of us and their team mostly napping. Escorts body-block behind the carrier and hit its chasers first; the carrier goes home down the lane with fewer of their towers. Their ROOF SPRINKLER is hit with our wave on it, to finish it, or while they nap |
+| Defend | Two bots go home when enemy toys reach the inner tower and fewer than 2 kids defend; one always returns a dropped lunch. A team under 80% of the other's strength farms on its half and pushes only after a won fight. Napping bots buy back (MOM'S PICK-UP) only to save the lunch / clubhouse or to join a won push |
 
 ---
 
@@ -715,6 +730,50 @@ sent-toy ribbons in the sender's colour, minimap vision (enemies only near your 
 which scout 15 m), the controller layout (section 11 of DESIGN.md; one 2-line core hook in game.gd), the real wave
 counter, the key-hint line hidden under the MOBA HUD, `lunch_endgame` (by hand) and the steal assertion for `LW_FULL`
 runs, which also print the sides and builds.
+
+## 17c. Round 3 (2026-12-03): endings, bot builds, pad selling, balance
+
+**Endings (bots, `_push_tick` / `_bot_push_plan` / `_steal_window`):**
+- Team strength = levels ($120 each) + item value + half the wallet (`_kid_power`). `_rating` (whole teams) and `_edge`
+  (only kids up now or awake within N s) drive the bots: a won fight = what's up of ours 1.5x theirs, and that push takes
+  the whole team (6v6's home guard too), with no repairs or sends meanwhile. Timer / wave pushes need 90% of our strength
+  up; a team under 80% of the other's farms its half and defends; a push backs off under 60%.
+- With a gap open and no steal window the push fights the defenders (over 75%) or backs off (it used to stand round the
+  clubhouse for minutes, 3/3 up on both sides).
+- Steal window: more of us at their clubhouse than they can bring to the carry (their kids up or awake within 20 s:
+  **one slap drops the lunch**, so carries with their team up always died), or 2+ of us with their team mostly napping;
+  and our wave on their ROOF SPRINKLER (it shoots toys first), or the roof down, or them napping. Bots steal from 10:00
+  (at 7:00 6v6 matches ended at 8-10 min). A thief whose window shuts on the way, or under 35% HP, drops the role.
+- Carries: the carrier goes home down the lane with fewer of their towers (it always took the road and died under its
+  outer tower); escorts body-block behind it and hit the kid chasing it (within 14 m) before toys. Carrier speed x0.9
+  (63%; at 56% bot carriers died 15 m short of the blanket).
+- 6v6 / late: naps +3.5 s a minute from 10:00 (was 2) and x1.1 a kid a side above 3 (6v6 x1.3); buyback $100 + $10 x
+  level + net worth / 15 (was $50 + $10 x level); napping bots buy back only to save the lunch / clubhouse or join a won
+  push. Hurt bots keep pushing (down to 15%) while the other team is mostly napping.
+- `LW_DEBUG` prints PUSH (start / end with strength), END (every 5 s from 10:00: window, kids near, jobs), STEAL, CARRY
+  (every 2 s: spot, HP, chasers, escorts) and RETURN lines.
+
+**Results (full `LW_FULL` bot matches, random heroes, final code):** 3v3: 3 of 6 ended in a steal (12:35, 17:49, 18:25);
+6v6: 2 of 4 (10:58, 18:55), and 4 of 4 one change earlier (8:15, 9:53, 14:17, 18:57; steals then allowed from 7:00).
+Round 2's 3v3 baseline in this session: to the bell with 17 steal tries. Not yet the ≥4/5 and ≥3/5 targets: the bells now
+come from a team that's ahead on walls but never gets a 20 s window (a 3v3 needs 2 of 3 napping long).
+
+**Bot builds:** section 7 (six finished items per role, boots first, PADS vs a fed enemy, actives used); proved by
+`lunch_pot` (`bot_builds`: every hero's bot ends with its six finished items, SNEAKERS among its first two buys, PADS
+in the first three vs a fed enemy).
+
+**Controller:** shop open, D-pad down from the last shop row moves onto your item slots, R3 sells (`pad_sell` in
+`lunch_pot`). Pad Y is taken in `_input` by lunch_ui.gd: the pre-game and the first Y of an end-match vote go to the vote,
+otherwise Y is the ultimate and never reaches the HUD (`pad_y`). Outside the shop D-pad right steps the item slot
+(wrapping), D-pad left stays push-to-talk.
+
+**Balance (25 random-hero 3v3 bot matches, winner = steal or the bell tie-break):** PIP 70% (17 of 24), WES 63%, SADIE
+52%, FINN 50%, BEA 42%, BRI 41%, BO 33% (12 games), KEV 29% (5 of 17). Changed: KEV 340 HP (was 320) and +2 damage a
+level (was 1.5); PIP 25 damage (was 26) and PILLOW FIGHT 240 / 330 / 420 (was 260 / 360 / 460). WES and BO left alone
+(WES close to the line, BO too few games).
+
+**Next:** a 3v3 conversion that doesn't need a 2-kill window (the steal window is the limit now); more balance runs
+on the final code; a bot use for WALKIE-TALKIE (COMING!).
 
 ## 18. Open questions for the owner
 
