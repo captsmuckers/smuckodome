@@ -6,9 +6,19 @@ const UI = preload("res://scripts/ui/theme.gd")
 const Music = preload("res://scripts/music.gd")
 const FILES := ["res://audio/CREDITS.txt", "res://models/CREDITS.txt", "res://models/surfaces/CREDITS.txt",
 	"res://models/characters/CREDITS.txt", "res://models/wear/CREDITS.txt"]
+## Where a set plays (a set is a place, a shared set or a game id: scripts/music.gd).
 const SET_NAMES := {"menu": "Main menu", "lobby": "The backyard", "casino": "SMUCKO'S (the casino)",
-	"party": "Party games", "racing": "Racing", "tense": "Big battles", "sporty": "Sports",
-	"sneaky": "Sneaky games", "results": "Results"}
+	"party": "Party games", "racing": "Racing games", "tense": "Big battles", "sporty": "Sports",
+	"sneaky": "Sneaky games", "results": "Results",
+	# built-in games (add-on games use their META name)
+	"moving": "Moving Day", "elevator": "Elevator of Doom", "fire": "Fire Wars", "bridge": "Duct Tape Bridge",
+	"hottub": "Hot Tub Rally", "tug": "Tug of War", "siege": "Neighbor Siege", "kart": "Cul-de-sac Cup",
+	"paintball": "Backyard Paintball", "lunch": "Lunch Wars", "ltw": "Tower Wars", "tltw": "Tower Wars (teams)",
+	"derby": "Cart Derby", "bombs": "Bomb Squad", "lab": "The lab"}
+## The licence lines as the authors ask for them (incompetech.com's CC BY wording).
+const LICENCE_TEXT := {"CC BY 4.0": "Licensed under Creative Commons: By Attribution 4.0",
+	"CC BY 3.0": "Licensed under Creative Commons: By Attribution 3.0", "CC0 1.0": "Creative Commons Zero (CC0)"}
+const Registry = preload("res://scripts/registry.gd")
 
 
 ## [{file, sets, title, author, url, licence, licence_url}] from audio/music.txt.
@@ -16,12 +26,28 @@ static func music_rows() -> Array:
 	return Music.manifest()
 
 
+## Where a track plays, in words: "Neighbor Siege, Tug of War".
+static func places(sets: Array) -> String:
+	var out: Array = []
+	for s in sets:
+		var n := str(SET_NAMES.get(s, ""))
+		if n == "" and Registry.has(str(s)):
+			n = str(Registry.meta(str(s)).get("name", s)).capitalize()
+		out.append(n if n != "" else str(s))
+	return ", ".join(out)
+
+
 ## Every other line worth showing (sounds, models...), per file.
 static func other_lines() -> Array:
 	var out: Array = []
 	for path in FILES:
+		var skip := false   # (audio/CREDITS.txt's music block: the MUSIC part of the page shows it)
 		for line: String in _lines(path):
-			if not line.begins_with("#"):
+			if line.begins_with("# music begin"):
+				skip = true
+			elif line.begins_with("# music end"):
+				skip = false
+			elif not line.begins_with("#") and not skip:
 				out.append(line)
 	return out
 
@@ -46,23 +72,24 @@ static func page() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
 	_head(v, "MUSIC")
+	# One group per author + licence: each track as "Title" Author, where it plays, then the licence lines.
 	var by := {}
 	var order: Array = []
-	var lic := {}
 	for r in music_rows():
-		var s: String = str(r.sets[0]) if not (r.sets as Array).is_empty() else ""
-		if not by.has(s):
-			by[s] = []
-			order.append(s)
-		by[s].append(r)
-		lic[str(r.licence)] = str(r.licence_url)
-	for s in order:
-		_sub(v, str(SET_NAMES.get(s, s)))
-		for r in by[s]:
-			var l := _text(v, "\"%s\"  by %s  (%s)" % [r.title, r.author, r.licence], 15, UI.INK)
-			l.tooltip_text = "%s\n%s" % [r.url, r.licence_url]
-	for k in lic:
-		_text(v, "%s: %s" % [k, lic[k]], 13, UI.MUTED)
+		var k := "%s|%s" % [r.author, r.licence]
+		if not by.has(k):
+			by[k] = []
+			order.append(k)
+		by[k].append(r)
+	for k in order:
+		var rows: Array = by[k]
+		for r in rows:
+			var l := _text(v, "\"%s\" %s" % [r.title, r.author], 15, UI.INK)
+			l.tooltip_text = str(r.url)
+			_text(v, "    " + places(r.sets), 13, UI.MUTED)
+		var lic := str(rows[0].licence)
+		_text(v, str(LICENCE_TEXT.get(lic, lic)), 14, UI.INK)
+		_text(v, str(rows[0].licence_url), 14, UI.INK)
 	_text(v, "Some tracks are trimmed, faded and volume-matched.", 13, UI.MUTED)
 	_head(v, "SOUNDS AND MODELS")
 	for line in other_lines():

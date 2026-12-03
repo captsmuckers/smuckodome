@@ -74,10 +74,20 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 - Tracks are `.ogg` files in `audio/music/`. The manifest **`audio/music.txt`** has one line per track:
   `file | sets | title | author | source URL | licence | licence URL`. The game takes each set's tracks
   from it and Settings > Credits lists it, so a track needs nothing else.
-- **Sets:** `menu`, `lobby` (the backyard), `casino` (SMUCKO'S), `party` (the default for games), `racing`,
-  `tense`, `sporty`, `sneaky`, `results` (a short sting played once). One track can be in several sets
-  (`lobby,casino`). Which set plays where is in `scripts/music.gd`: a built-in table for the built-in modes,
-  META `"music"` for add-on games, else by game type (Teams gets sporty, the rest get party).
+- **Sets:** places `menu`, `lobby` (the backyard), `casino` (SMUCKO'S), `results` (a short sting played once);
+  **a game's own id** (`siege`, `prop_hunt`...: that game plays the track); shared fallbacks `racing`, `party`
+  (the default), `tense`, `sporty`, `sneaky`. One track can be in several sets (`siege,tug`). `scripts/music.gd`
+  `set_for()`: a game's own manifest line wins, else the BUILTIN table, META `"music"`, else by game type.
+- **The owner's picks (2026-11-29, Kevin MacLeod, CC BY 4.0, source MP3s in SmuckoDome-Audio/, not in git):**
+  Blue Ska = menu + lobby, Arroz Con Pollo = casino, Surf Shimmy = racing (kart, hot tub, derby), Marty Gots a
+  Plan = Just a Lamp / Grandma's Nap / Fuse Box, The Builder = Duct Tape Bridge / Yard Sale, Jaunty Gumption =
+  Patio Panic / Yoga Ball Sumo, Master of the Feast = Mow Your Stripes / Sprinkler Jump, Trouble with Tribals =
+  Neighbor Siege / Tug of War, Call to Adventure = Cookout Line, Five Armies = Lunch Wars, Crusade = both Tower
+  Wars, The Entertainer = Duck Duck Goose, Circus of Freaks = Floor Is Lava, Hillbilly Swing = Lawn Chairs
+  (starts at a random point each stop), Hot Pursuit = Elevator of Doom, Rhinoceros = Paintball. Their
+  "Claude decides" five: Balloon Game = Moving Day, Galway = Fire Wars, Still Pickin = Hose Down, Funin and
+  Sunin = Bucket Brigade, Derp Nugget = Big Rick. Games with no pick use the shared sets (party, sporty,
+  sneaky, tense; blackjack / poker use casino). The exact CC BY lines are in audio/CREDITS.txt.
 - **Add one:** `tools/add_music.sh <file-or-url> <set[,set]> "<title> | <author> | <source URL> | <licence> | <licence URL>"`.
   It checks the licence (CC0 or CC BY only), checks the file is audio, converts it the way the shipped
   tracks were (Ogg Vorbis about 80 kbps, -16 LUFS, cut to 150 s with a fade if longer; `--max=SEC` changes
@@ -85,11 +95,12 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
   `godot --headless --path . --import` and `LAB_PORT=78xx ./lab.sh music_pick`.
 - **By hand:** drop a converted `.ogg` into `audio/music/` and add its line to `audio/music.txt`.
 - **Remove or move one:** delete its line (and the file), or change its sets.
-- `music_pick` fails if a file has no line, a line has no file, a field is missing, a set has fewer than
-  3 tracks (1 for menu and results), or a mode resolves to a set with no tracks.
-- The lobby yard plays a shuffled playlist with no track twice in a row and about 4 s of quiet between
-  tracks. Short Kenney loops repeat for about 80 s. Sets crossfade over 2 s. `Audio.music("")` stops at once.
-- The content pack is downloaded on every update, so keep all the music under about 40 MB (it's ~34 MB now).
+- `music_pick` fails if a file has no line, a line has no file, a field is missing, a set is neither a shared
+  set nor a mode id, a shared set is empty, a mode resolves to a set with no tracks, or a game with its own
+  line plays something else.
+- A one-track set loops. A set of several plays a shuffled playlist with no track twice in a row (the yard
+  and casino get a few seconds of quiet between tracks, GAP). Short Kenney loops repeat for about 80 s. Sets crossfade over 2 s. `Audio.music("")` stops at once.
+- The content pack is downloaded on every update, so keep all the music under about 40 MB (it's ~39 MB now: the owner's 21 are ~29 MB).
 
 ## Known test debt
 - **Flaky labs:** `voice_relay`, `voice_level` and `kart_items` flip between pass and fail on unchanged code. Rerun them alone before chasing.

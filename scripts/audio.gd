@@ -30,6 +30,7 @@ var _mp: Array = []         # two music players, crossfaded
 var _mcur := 0              # the one playing now
 var _mtw: Array = [null, null]
 var _music_name := ""       # the set playing ("" = none)
+var _mfrom := 0.0           # where the current track started (s; Music.RANDOM_START sets)
 var _mtracks: Array = []
 var _morder: Array = []
 var _mlast := -1
@@ -274,7 +275,8 @@ func _next_track(fade: float) -> void:
 	var p: AudioStreamPlayer = _mp[_mcur]
 	p.stream = st
 	p.volume_db = -30.0 if fade > 0.0 else 0.0
-	p.play()
+	_mfrom = _mrng.randf_range(0.0, length - 15.0) if Music.RANDOM_START.has(_music_name) and length > 30.0 else 0.0
+	p.play(_mfrom)
 	_fade(_mcur, 0.0, fade)
 
 

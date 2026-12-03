@@ -8,12 +8,13 @@
 #   e.g. tools/add_music.sh ~/Downloads/song.mp3 lobby,casino \
 #          "Song Title | Some Artist | https://opengameart.org/content/... | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/"
 #
-# Sets: menu lobby casino party racing tense sporty sneaky results. Only CC0 / CC BY tracks (no NC, ND, SA).
+# Sets: places (menu lobby casino results), shared sets (party racing tense sporty sneaky) or a game's own id
+# (e.g. siege, prop_hunt: that game then plays this track). Only CC0 / CC BY tracks (no NC, ND, SA).
 # Afterwards: godot --headless --path . --import   then   LAB_PORT=78xx ./lab.sh music_pick
 set -e
 cd "$(dirname "$0")/.."
 SRC="$1"; SETS="$2"; CREDIT="$3"
-[ -n "$SRC" ] && [ -n "$SETS" ] && [ -n "$CREDIT" ] || { sed -n '2,13p' "$0"; exit 1; }
+[ -n "$SRC" ] && [ -n "$SETS" ] && [ -n "$CREDIT" ] || { sed -n '2,14p' "$0"; exit 1; }
 shift 3
 MAX=150; FORCE=0
 for a in "$@"; do
@@ -24,7 +25,10 @@ for a in "$@"; do
   esac
 done
 for s in $(echo "$SETS" | tr ',' ' '); do
-  case "$s" in menu|lobby|casino|party|racing|tense|sporty|sneaky|results) ;; *) echo "unknown set: $s"; exit 1 ;; esac
+  case "$s" in
+    menu|lobby|casino|party|racing|tense|sporty|sneaky|results) ;;
+    *) [ -d "games/$s" ] || grep -q "^	\"$s\": preload" scripts/game.gd || { echo "unknown set or game id: $s"; exit 1; } ;;
+  esac
 done
 NF=$(echo "$CREDIT" | awk -F'|' '{print NF}')
 [ "$NF" = 5 ] || { echo "credit needs 5 fields: title | author | source URL | licence | licence URL"; exit 1; }

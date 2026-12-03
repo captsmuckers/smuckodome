@@ -2,46 +2,47 @@ extends RefCounted
 ## Which music plays where (pure logic, works headless; scripts/audio.gd plays it).
 ## Tracks live in audio/music/; the manifest audio/music.txt gives each one its set(s) and its credit
 ## (Settings > Credits reads it too). Adding a track = drop the .ogg in + one manifest line (docs/HANDOFF.md).
-##   menu     the main menu
-##   lobby    the backyard (a shuffled playlist with a short quiet gap between tracks)
-##   casino   SMUCKO'S, the cellar (lounge / jazz); scripts/lobby/casino.gd switches when you go down / up
-##   party    the default for games (silly, bouncy); "round" is its old name
-##   racing   karts, hot tub, carts      tense   long strategy / war games
-##   sporty   team sports and contests    sneaky  hide / sneak games
+## A set is a place or a game:
+##   menu     the main menu (and the login)          lobby    the backyard
+##   casino   SMUCKO'S, the cellar; scripts/lobby/casino.gd switches when you go down / up
 ##   results  one short sting on the results screen (not looped)
-## A mode names its set with `var music := "racing"`; an add-on game with META "music": "racing"
-## (games/<id>/game.gd). Otherwise the BUILTIN table below, else by the game's type (TYPE_SET),
-## and META "long": true gets the tense set.
+##   <mode id> a game's own music: a manifest line with the game's id in its sets (the owner's picks,
+##            2026-11-29: e.g. "siege,tug" for Trouble with Tribals)
+##   shared sets for games with no line of their own: racing, party (the default; "round" is its old name),
+##            tense (long war games), sporty (teams), sneaky (hide / sneak)
+## set_for(): a mode's own `var music := "..."`, else its id if the manifest has tracks for it, else the
+## BUILTIN table, else META "music" (games/<id>/game.gd), else META "long" -> tense, else by type (TYPE_SET).
 
 const Registry = preload("res://scripts/registry.gd")
 
+## The shared sets (a mode id is a set too, see valid_set()).
 const SETS := ["menu", "lobby", "casino", "party", "racing", "tense", "sporty", "sneaky", "results"]
 const DIR := "res://audio/music"
 const MANIFEST := "res://audio/music.txt"
-const ALIAS := {"round": "party"}    # old names callers may still use (games/lawn_chairs: "round")
-## Built-in modes (scripts/modes/*), kept here so their (busy) files don't need a line each.
-const BUILTIN := {
-	"lobby": "lobby", "lab": "party",
-	"moving": "party", "elevator": "party", "bridge": "party",
-	"hottub": "racing", "kart": "racing", "derby": "racing",
-	"tug": "sporty", "fire": "sporty",
-	"siege": "tense", "lunch": "tense", "ltw": "tense", "tltw": "tense", "paintball": "tense", "bombs": "tense",
-}
+const ALIAS := {"round": "party"}    # old names callers may still use
+## Built-in modes with no manifest line of their own (kept here so their busy files don't need a line each).
+const BUILTIN := {"lobby": "lobby", "lab": "party", "hottub": "racing", "kart": "racing", "derby": "racing", "bombs": "tense"}
 const TYPE_SET := {"Teams": "sporty", "Free-for-all": "party", "Co-op": "party", "1 vs All": "party", "Crews": "party"}
 ## Playlists: a track shorter than this is a loop (Kenney's), so it repeats until about LOOP_PLAY s have passed.
 const LOOP_LEN := 45.0
 const LOOP_PLAY := 80.0
+## Sets whose (single, looping) track starts at a random point each time it is asked for again, so a
+## restart doesn't replay the same intro (Lawn Chairs: the radio comes back on at every stop).
+const RANDOM_START := ["lawn_chairs"]
 ## Quiet between two tracks, per set (s); sets not listed crossfade straight into the next track.
 const GAP := {"lobby": 4.0, "casino": 2.5, "menu": 0.0}
 const FADE := 2.0
 
 
-## The set for a mode: its own `music` var, its META "music", the built-in table, then by type / length.
+## The set for a mode: its own `music` var, its own manifest tracks, the built-in table, its META "music",
+## then by type / length.
 static func set_for(id: String, mode: Object = null) -> String:
 	if mode != null:
 		var own = mode.get("music")
 		if own is String and own != "":
 			return canon(own)
+	if not tracks(id).is_empty():
+		return id
 	if BUILTIN.has(id):
 		return BUILTIN[id]
 	var m := Registry.meta(id)
@@ -54,6 +55,11 @@ static func set_for(id: String, mode: Object = null) -> String:
 
 static func canon(s: String) -> String:
 	return ALIAS.get(s, s)
+
+
+## A set name the manifest may use: a shared set or a game id (built-in ids: pass scripts/game.gd MODES keys).
+static func valid_set(s: String, builtin_ids: Array = []) -> bool:
+	return SETS.has(s) or builtin_ids.has(s) or Registry.has(s)
 
 
 static var _rows: Array = []
