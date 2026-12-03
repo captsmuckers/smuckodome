@@ -28,12 +28,11 @@ shared HUD `scripts/ui/ltw_hud.gd`.
 ## Done (2026-12-03, branch of v0.11.0)
 1. Economy + sends: stock (both modes), life stealing (both), catch-up gold (FFA). Labs `ltw_econ`, `tltw_econ`.
 2. Pathing: checked, no change (row 1).
-3. Tower variety: research + level-4 branches (FFA), ZAP damage type, damage / armour tooltips (both), Team armour /
+3. Tower variety: research + level-4 branches (both modes; Team research is per player), ZAP damage type, damage / armour tooltips (both), Team armour /
    damage types + 75% sell. Labs `ltw_branch`, `tltw_econ`.
 4. Tab cards and DESIGN.md.
 
 ## Not done / next
-- Team LTW research + branches (its towers are props; the card has no free top-row slot: needs a page like HOA).
 - More send tiers for late game (WC3 has 4 tiers / 36 creeps; ours 6 / 5): late-game gold still piles up for rich bots.
 - WC3 grid hotkeys (QWER / ASDF) as an option next to 1-=.
 

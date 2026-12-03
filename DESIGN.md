@@ -382,7 +382,13 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   2-4 squares back up the yard; the HOA President is too heavy and just gets hurt). Three levels each; anyone on the team
   may pay to upgrade, only the builder's yard can sell (75% back, WC3). **Damage types vs armour** (WC3 attack / armour
   types, the solo table): hose + sprinkler water, grill fire, trampoline impact; gnomes ceramic, raccoons fur, mower +
-  drones metal (the mower keeps 10% flat armour too), the HOA President plain. Tooltips say what's strong / weak. Towers belong to the builder's **yard**, so a bot or
+  drones metal (the mower keeps 10% flat armour too), the HOA President plain. Tooltips say what's strong / weak.
+- **Tech tree (WC3 research + branches, 2026-12-03):** the build row's 6th button opens RESEARCH (per player: hose $120,
+  sprinkler $150, grill $200, trampoline $160; 20 s). Whoever pays for a level-3 tower's next upgrade picks one of two
+  level-4 branches (if THEY researched it): GARDEN HOSE -> FIRE HOSE (70 water) / SOAKER CANNON (chills); SPRINKLER ->
+  IMPACT SPRINKLER (harder soak) / ICE MISTER (72% slow); BBQ GRILL -> SMOKER (1.8 m splash) / BUG ZAPPER (zap, jumps to
+  3, hits drones); TRAMPOLINE -> BOUNCE HOUSE (bounces all in range) / SUPER TRAMPOLINE (7 squares). Level byte 4 / 5
+  (`_ts()`, `_spent_at()`); each branch has a topper and a star. Bots research and branch once their yard is all level 3. Towers belong to the builder's **yard**, so a bot or
   person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
@@ -419,7 +425,8 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   maze stops a stack of sends; grills can't hit drones, hoses can), `tltw_send` (card sends land across, from a
   teammate's yard too; a BLOCK PARTY fills every enemy yard; HOA prices scale), `tltw_3v3` (bots, 2x clock: a team wins),
   `tltw_6v6` (8 v 8 perf), `tltw_econ` (stock: the 16th gnome send refused, refills; a leak steals a flamingo back;
-  fire vs fur / ceramic). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa` to point the cursor.
+  fire vs fur / ceramic), `tltw_branch` (no branch before research; a BUG ZAPPER zaps 3 incl. a drone, a BOUNCE HOUSE
+  bounces 2, a SOAKER CANNON chills). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa|research` to point the cursor.
 - **Goal (12-20 min, 1-16 players):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
   the ice cream truck 5). If every human yard is overrun the match ends (the bots "split the block"); at 20:00 the
   most lives wins (then income).
