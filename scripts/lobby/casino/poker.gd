@@ -1479,12 +1479,12 @@ func _leds() -> void:
 		kp.status = txt
 		kp.status_col = col
 		if kp.lim != null and kp.led != null:
-			# (MIN / MAX is the buy-in: shown at a free place; at a seat the LED's whole face is the status)
+			# (the LED's whole face is the status: BUY IN 1,000, STACK 980 / YOUR TURN...)
 			if not kp.led.has_meta("p0"):
 				kp.led.set_meta("p0", kp.led.position)
 			var p0: Vector3 = kp.led.get_meta("p0")
-			kp.lim.visible = who == 0
-			kp.led.position = p0 if who == 0 else p0 + kp.led.transform.basis.y.normalized() * 0.011
+			kp.lim.visible = false   # (2026-12-03: its two-line status says the buy-in range itself; the caption overlapped it)
+			kp.led.position = p0 + kp.led.transform.basis.y.normalized() * 0.011
 		kp.redraw(btn._my_chips())
 
 
@@ -1548,8 +1548,8 @@ func focus_xf(_p):
 	var i: int = _split(str(btn.last_press.bid))[0]
 	if i < 0 or i >= SEATS:
 		return null
-	var eye := L.at(PK + rim(i, 1.35)) + Vector3(0, 2.1, 0)
-	return {"xf": Transform3D(Basis(), eye).looking_at(L.at(PK + rim(i, -0.75)) + Vector3(0, TOP, 0), Vector3.UP), "key": i}
+	var eye := L.at(PK + rim(i, 1.5)) + Vector3(0, 2.15, 0)   # (2026-12-03: back a little and looking lower, so RAISE /
+	return {"xf": Transform3D(Basis(), eye).looking_at(L.at(PK + rim(i, -0.5)) + Vector3(0, TOP, 0), Vector3.UP), "key": i}   # ALL IN clear the key chips)
 
 
 func panel(_p) -> Dictionary:
