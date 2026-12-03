@@ -52,6 +52,7 @@ var _players: Label
 var _hint: Label
 var _results: Control          # the results screen: the card (results_card.gd) or, for a plain text, _results_box
 var _results_box: CenterContainer
+var _results_layer: CanvasLayer
 var results_card: Control      # scripts/ui/results_card.gd
 var _toast_earn := 0           # a "+N Smuckbucks" waiting to see if a results card shows it instead
 var _toast_t := 0.0
@@ -87,11 +88,17 @@ func _ready() -> void:
 	_kick_l.offset_top = 96
 	_kick_l.add_theme_color_override("font_color", Color("ff6b6b"))
 
+	# Its own layer, over the modes' own HUD layers (2, 5): their meters drew over the card. It steps aside
+	# while the pause menu / settings / bug report (on this HUD layer) are open.
+	_results_layer = CanvasLayer.new()
+	_results_layer.name = "ResultsLayer"
+	_results_layer.layer = 8
+	add_child(_results_layer)
 	_results = Control.new()
 	_results.name = "Results"
-	_results.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_results.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_results.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_results)
+	_results_layer.add_child(_results)
 	results_card = preload("res://scripts/ui/results_card.gd").new()
 	results_card.hud = self
 	_results.add_child(results_card)
@@ -811,7 +818,7 @@ func _refresh_players() -> void:
 
 func _process(dt: float) -> void:
 	var gm = get_node_or_null("/root/Main/Game")
-	wallet.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible
+	wallet.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible and not card_on()
 	wallet.coins = int(Net.my_wallet.get("coins", 0)) if not Net.my_wallet.is_empty() else -1
 	_esc_t = maxf(_esc_t - dt, 0.0)
 	if Controls.using_pad != _hint_pad:
@@ -826,6 +833,7 @@ func _process(dt: float) -> void:
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible and not card_on()   # (the card has its own title)
 	_ann.visible = not card_on()
+	_results_layer.visible = visible and not blocking()
 	if _toast_t > 0.0:
 		_toast_t -= dt
 		if _toast_t <= 0.0 and _toast_earn > 0 and not card_on():

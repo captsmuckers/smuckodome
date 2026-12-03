@@ -35,7 +35,7 @@ var _coin_done := false
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
@@ -60,7 +60,7 @@ func show_data(d: Dictionary, my_pid: int) -> void:
 	visible = true
 	var dim := ColorRect.new()
 	dim.color = Color(UI.INK, 0.5)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	_box = VBoxContainer.new()
@@ -284,6 +284,8 @@ static func coin(ci: CanvasItem, c: Vector2, r: float) -> void:
 
 
 static func star(ci: CanvasItem, c: Vector2, r: float, col: Color, ink := true) -> void:
+	if r < 1.0:
+		return
 	var pts := PackedVector2Array()
 	for i in 10:
 		var a := -PI * 0.5 + i * PI / 5.0
@@ -527,9 +529,9 @@ class PodiumCard extends Piece:
 		ResultsCard.text(self, Vector2(0, y + 16), nm, 22 if place == 0 else 19, UI.INK, 0, w, HORIZONTAL_ALIGNMENT_CENTER)
 		y += 22.0
 		var unit := str(card.data.get("unit", ""))
-		if unit == "ROUNDS" and float(row.val) >= 0.0:
-			var pw := maxi(3, int(row.val)) * 18.0
-			ResultsCard.pips(self, Vector2((w - pw) * 0.5, y + 2), int(row.val), 7.0)
+		if unit == "ROUNDS":
+			var pw := maxi(3, int(row.val)) * 18.0 - 4.0
+			ResultsCard.pips(self, Vector2((w - pw) * 0.5, y + 2), maxi(0, int(row.val)), 7.0)
 		else:
 			ResultsCard.text(self, Vector2(0, y + 15), ResultsCard.val_text(float(row.val), unit), 15, UI.MUTED, 0, w, HORIZONTAL_ALIGNMENT_CENTER)
 		y += 22.0
@@ -626,8 +628,8 @@ class RowCard extends Piece:
 			ResultsCard.text(self, Vector2(x, 48), "BOT", 12, UI.MUTED)
 			lx += 32.0
 		var unit := str(card.data.get("unit", ""))
-		if unit == "ROUNDS" and float(row.val) >= 0.0:
-			lx += ResultsCard.pips(self, Vector2(lx, 37), int(row.val), 6.0) + 4.0
+		if unit == "ROUNDS":
+			lx += ResultsCard.pips(self, Vector2(lx, 37), maxi(0, int(row.val)), 6.0) + 4.0
 		else:
 			var vt := ResultsCard.val_text(float(row.val), unit)
 			if vt != "":

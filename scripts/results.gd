@@ -170,5 +170,7 @@ static func _short_line(txt: String, title: String) -> String:
 		var s := l.strip_edges()
 		if s == "" or s.to_upper() == title.to_upper():
 			continue
+		if s.contains("MVP") or s.contains("Smuckbucks"):
+			return ""   # (match_pay's lines: the mode itself said nothing)
 		return s.to_upper() if s.length() <= 34 else ""
 	return ""
