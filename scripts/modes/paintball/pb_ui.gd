@@ -108,7 +108,7 @@ func _process(_dt: float) -> void:
 	if m == null or m.game == null:
 		return
 	var h = m.game.hud
-	var show: bool = h != null and is_instance_valid(h) and h.visible and not h._results.visible and not h.blocking()
+	var show: bool = h != null and is_instance_valid(h) and h.visible and not h._results.visible and not h.blocking() and not h._pregame_on
 	_layer.visible = show
 	if show:
 		_hide_defaults()

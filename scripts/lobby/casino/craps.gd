@@ -145,7 +145,7 @@ func _console(i: int) -> void:
 	leds.append(lk)
 	lk.build_led(self, on_desk(i, 0.075, -0.165) + n * 0.001, -d, n, 0.17, 0.13)
 	if lk.lim != null:
-		lk.lim.text = "THE TABLE"
+		lk.lim_text("THE TABLE")
 	btn.add(self, pre + "pass", self, Buttons.face(on_desk(i, -0.1, 0.08), n, -d), {"glyph": "PASS", "label": "BET ON PASS",
 		"color": Color(0.3, 0.8, 0.35), "size": Vector3(0.2, 0.045, 0.13), "glyph_h": 0.05})
 	btn.add(self, pre + "dont", self, Buttons.face(on_desk(i, -0.1, 0.32), n, -d), {"glyph": "DON'T\nPASS", "label": "BET ON DON'T PASS",
@@ -606,7 +606,7 @@ func _pay(res: Dictionary) -> void:
 		casino.settle(id, int(b.pid), amt, pay, true)
 		var kp = kps[int(_con_of.get(int(b.pid), 0))]
 		if pay > amt:
-			kp.flash(int(b.pid), "WIN +%s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 4.0)
+			kp.flash(int(b.pid), "WIN %s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 4.0)
 		elif pay == amt:
 			kp.flash(int(b.pid), "PUSH", Color(1, 0.9, 0.5), 3.0)
 		else:

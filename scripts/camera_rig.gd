@@ -45,6 +45,12 @@ var _zm := 0.0
 ## the on-screen cursor). reset_for() clears them.
 var focus_offset := Vector3.ZERO
 var dist_max := DIST_MAX
+## The pre-game (scripts/pregame.gd): while the HUD says "pregame", the camera flies over the level
+## (scripts/flyover.gd) instead of following you. A close-up (override_xf, --cam screenshots) still wins.
+const Flyover = preload("res://scripts/flyover.gd")
+var _fly = null           # the fly-over plan for _fly_mode (null = not flying)
+var _fly_mode = null
+var _fly_t := 0.0
 
 
 func _ready() -> void:
@@ -149,6 +155,17 @@ func _process(dt: float) -> void:
 	for r in excl:
 		arm.add_excluded_object(r)
 	global_position = global_position.lerp(focus, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(focus) < 12.0 else focus
+	if override_xf == null and game.hud != null and game.hud.last_hud.has("pregame") and watch_peer == 0:
+		if _fly == null or not is_same(_fly_mode, game.mode):
+			_fly = Flyover.plan(game.mode)
+			_fly_mode = game.mode
+			_fly_t = 0.0
+			close_cam.global_transform = Flyover.at(_fly, 0.0)   # (start up there: no swoop through the level)
+		_fly_t += dt
+		close_cam.current = true
+		close_cam.global_transform = close_cam.global_transform.interpolate_with(Flyover.at(_fly, _fly_t), 1.0 - exp(-4.0 * dt))
+		return
+	_fly = null
 	if override_xf != null:
 		if not close_cam.current:
 			close_cam.global_transform = cam.global_transform

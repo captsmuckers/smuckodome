@@ -36,6 +36,7 @@ var _search: LineEdit
 var _chips := {}       # filter -> Button
 var _random: Button
 var _start: Button
+var _practice: Button   # host: PRACTICE ON / OFF, the pre-game's practice vote at all (scripts/pregame.gd)
 var _by_game := {}
 var _shown := ""       # id in the details panel (= the selected card)
 ## 2026-11-29, the owner: "a single click shouldn't be a vote; you naturally want to click on a card to look
@@ -92,6 +93,16 @@ func _ready() -> void:
 	_start.visible = false
 	_start.pressed.connect(_start_now)
 	head.add_child(_start)
+	_practice = Button.new()
+	_practice.tooltip_text = "You're the host: offer a PRACTICE round vote before each match"
+	_practice.visible = false
+	_practice.pressed.connect(func():
+		Audio.ui("click")
+		var g = get_node_or_null("/root/Main/Game")
+		if g != null:
+			g.pregame_local("practice_off" if _practice_on() else "practice_on")
+			_paint_practice(not _practice_on()))
+	head.add_child(_practice)
 	var close := Button.new()
 	close.text = "Back to the yard"
 	UI.paint(close, UI.PAPER, UI.INK, 16)
@@ -537,6 +548,23 @@ func open() -> void:
 		_focus_first()
 
 
+## The host setting as the server last sent it (HUD key "practice_ok").
+func _practice_on() -> bool:
+	var h = get_parent().get("last_hud")
+	return bool(h.get("practice_ok", true)) if h is Dictionary else true
+
+
+var _practice_shown = null
+
+
+func _paint_practice(on: bool) -> void:
+	if _practice_shown == on:
+		return
+	_practice_shown = on
+	_practice.text = "PRACTICE ON" if on else "PRACTICE OFF"
+	UI.paint(_practice, UI.YELLOW if on else UI.PAPER, UI.INK, 16)
+
+
 func _start_now() -> void:
 	Audio.ui("click")
 	var g = get_node_or_null("/root/Main/Game")
@@ -629,6 +657,9 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 	_tally.text = tally_text(by_game, "   ·   ", 99) if not order.is_empty() else "No votes yet. Pick something!"
 	_status.text = line
 	_start.visible = Net.i_am_host()
+	_practice.visible = Net.i_am_host()
+	if _practice.visible:
+		_paint_practice(_practice_on())
 	if not line.contains(" in "):
 		_start.disabled = false   # re-enabled once the countdown is over / reset
 	if _shown != "":

@@ -14,6 +14,7 @@ var pages := {}
 var tabs := {}
 var _listen: Array = []     # [action, "kb"/"pad", button] while waiting for a key
 var _controls_box: GridContainer
+var _ltw_grid_check: CheckButton
 var _res_opt: OptionButton
 var _first: Control
 
@@ -263,6 +264,9 @@ func _audio() -> Control:
 func _controls() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
+	var og := _grid()   # Tower Wars: the Warcraft 3 command-card hotkeys instead of 1-=
+	v.add_child(og)
+	_ltw_grid_check = _check(og, "Tower Wars: grid hotkeys (QWER / ASDF / ZXCV)", Controls.ltw_grid, func(on): Controls.set_ltw_grid(on))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -287,6 +291,7 @@ func _controls() -> Control:
 	UI.paint(reset, UI.RED, Color.WHITE, 15)
 	reset.pressed.connect(func():
 		Controls.reset()
+		_ltw_grid_check.set_pressed_no_signal(Controls.ltw_grid)
 		_fill_controls())
 	h.add_child(reset)
 	_fill_controls()

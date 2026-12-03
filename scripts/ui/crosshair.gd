@@ -31,7 +31,7 @@ func _read() -> Dictionary:
 	var g = get_node_or_null("/root/Main/Game")
 	if g == null or g.mode == null or Net.spectating or g.mode.get("cam_fixed") == true or g.mode.get("cursor_mode") == true:
 		return {}
-	if hud != null and (hud.blocking() or not hud.visible or hud._results.visible):
+	if hud != null and (hud.blocking() or not hud.visible or hud._results.visible or hud._pregame_on):
 		return {}
 	if not multiplayer.has_multiplayer_peer():
 		return {}
