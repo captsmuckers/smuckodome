@@ -10,6 +10,9 @@ extends RefCounted
 ##                       pad, device 1): X gets in, RT drives (or paddles), A boosts, X gets out. The seated prompt
 ##                       says [X] out.
 ##   --lab=pad_derby     (derby) the same in Cart Derby: X hops into a spare cart, RT drives, X gets out.
+##   --lab=pad_menu      (lab mode) the pause menu on a pad: Start opens it on Resume, A resumes, D-pad down x2 + A
+##                       opens Settings, B closes Settings (focus back on Resume), B closes the pause menu.
+##   --lab=pad_vote      (lobby) Y opens the vote menu with a card focused, D-pad moves, A looks, A again votes, B closes.
 
 const Controls = preload("res://scripts/controls.gd")
 
@@ -70,6 +73,10 @@ func tick(dt: float) -> void:
 			_vehicles()
 		"pad_derby":
 			_derby()
+		"pad_menu":
+			_menu()
+		"pad_vote":
+			_vote()
 		_:
 			_report(false)
 	if t > 90.0 and not _done:
@@ -305,3 +312,82 @@ func _derby() -> void:
 	elif _at(_t0 + 3.8):
 		m["cart_out"] = me.vehicle == null
 		_report(m.get("cart_out", false) and (m.get("started_seated", false) or (m.get("cart_in", false) and m.get("cart_moved", 0.0) > 0.4)))
+
+
+# ------------------------------------------------------------------ pad_menu (pause menu + Settings)
+
+func tap(b: int, t0: float) -> void:
+	if _at(t0):
+		btn(b, true)
+	elif _at(t0 + 0.08):
+		btn(b, false)
+
+
+func _focus_name() -> String:
+	var f = game.get_viewport().gui_get_focus_owner()
+	return str(f.name) if f != null else ""
+
+
+func _menu() -> void:
+	var h = game.hud
+	if h == null:
+		return
+	tap(JOY_BUTTON_START, 1.0)
+	if _at(1.4):
+		m["start_opens"] = h._pause.visible
+		m["focus_resume"] = _focus_name()
+	tap(JOY_BUTTON_A, 1.5)
+	if _at(1.9):
+		m["a_resumes"] = not h._pause.visible
+	tap(JOY_BUTTON_START, 2.0)
+	tap(JOY_BUTTON_DPAD_DOWN, 2.4)
+	tap(JOY_BUTTON_DPAD_DOWN, 2.7)
+	if _at(3.0):
+		m["focus_settings"] = _focus_name()
+	tap(JOY_BUTTON_A, 3.1)
+	if _at(3.6):
+		m["settings_open"] = h._settings != null
+		m["settings_focus"] = _focus_name()
+	tap(JOY_BUTTON_B, 3.8)
+	if _at(4.3):
+		m["b_closes_settings"] = h._settings == null and h._pause.visible
+		m["focus_back"] = _focus_name()
+	tap(JOY_BUTTON_B, 4.5)
+	if _at(5.0):
+		m["b_closes_pause"] = not h._pause.visible
+		_report(m.start_opens and m.focus_resume == "Resume" and m.a_resumes and m.focus_settings == "Settings" and m.settings_open
+			and m.b_closes_settings and m.focus_back == "Resume" and m.b_closes_pause)
+
+
+# ------------------------------------------------------------------ pad_vote (lobby vote menu)
+
+func _vote() -> void:
+	var h = game.hud
+	if h == null:
+		return
+	var vm = h._vote
+	tap(JOY_BUTTON_Y, 2.0)
+	if _at(2.5):
+		m["y_opens"] = vm.visible
+		m["focused_card"] = _card_of(game.get_viewport().gui_get_focus_owner())
+	tap(JOY_BUTTON_DPAD_RIGHT, 2.6)
+	if _at(3.0):
+		m["moved_to"] = _card_of(game.get_viewport().gui_get_focus_owner())
+	tap(JOY_BUTTON_A, 3.1)
+	tap(JOY_BUTTON_A, 3.6)
+	if _at(4.4):
+		m["my_vote"] = str(vm.my_vote)
+		m["voted"] = str(vm.my_vote) != "" and str(vm.my_vote) == str(m.moved_to)
+	tap(JOY_BUTTON_B, 4.5)
+	if _at(5.0):
+		m["b_closes"] = not vm.visible
+		_report(m.y_opens and m.focused_card != "" and m.moved_to != "" and m.moved_to != m.focused_card and m.voted and m.b_closes)
+
+
+func _card_of(f) -> String:
+	if f == null:
+		return ""
+	for id in game.hud._vote.cards:
+		if game.hud._vote.cards[id].button == f:
+			return str(id)
+	return ""
