@@ -285,6 +285,7 @@ func drive_chips() -> String:
 func fill_prompt(text: String) -> String:
 	if not "{" in text:
 		return text
+	text = _pair_tokens(text, true)
 	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch"]:
 		text = text.replace("[{%s}]" % a, "{%s}" % a).replace("{%s}" % a, "[%s]" % cap_of(a))
 	text = text.replace("[{talk}]", "{talk}").replace("{talk}", "[%s]" % cap_of("voice_ptt"))
@@ -484,6 +485,22 @@ func key_of(action: String) -> String:
 	return t
 
 
+var _pair_re: RegEx = null
+
+
+## "{kb|pad}": a game whose controller layout differs from the global one names both actions, the first for
+## keyboard + mouse, the second for a pad, e.g. Deadline's "{slap|grab} fires" = "Right click fires" / "RT fires".
+func _pair_tokens(text: String, caps: bool) -> String:
+	if not "|" in text:
+		return text
+	if _pair_re == null:
+		_pair_re = RegEx.create_from_string("\\[?\\{(\\w+)\\|(\\w+)\\}\\]?")
+	for m in _pair_re.search_all(text):
+		var a := m.get_string(2) if Controls.using_pad else m.get_string(1)
+		text = text.replace(m.get_string(), "[%s]" % cap_of(a) if caps else key_of(a))
+	return text
+
+
 ## Driving controls in words, for the device you're using.
 func drive_text() -> String:
 	if Controls.using_pad:
@@ -494,6 +511,7 @@ func drive_text() -> String:
 func _fill(text: String) -> String:
 	if not "{" in text:
 		return text
+	text = _pair_tokens(text, false)
 	for a in ["grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch"]:
 		text = text.replace("{%s}" % a, key_of(a))
 	text = text.replace("{talk}", key_of("voice_ptt"))
