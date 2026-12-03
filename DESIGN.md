@@ -461,6 +461,22 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
   Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives. Sends work
   from anywhere (no pads).
+- **Send tiers (WC3 LTW Reforged's tier buttons, round 2, 2026-12-03):** the card's header has I / II / III tabs
+  (click, or ` / LB cycles the open ones; a newly opened tab glows) that switch the bottom row. TIER II opens 7:00-10:00:
+  GNOME KING $70, RACCOON GANG (4) $110, RIDING MOWER $180, CARGO DRONE $170 (flies), FLAMINGO PARADE (6) $220, GARBAGE
+  TRUCK $650 (boss, 8 lives). TIER III 10:00-13:00: GARDEN GIANT $320, BLACK BEAR $480, TRACTOR $800, BLIMP $750 (flies),
+  FLAMINGO STAMPEDE (8) $900, MONSTER TRUCK $2600 (boss, 12 lives). They are the tier-I models scaled up (some
+  recoloured, kings crowned) with far more HP per gold, because the gate lets one pest in at a time: late gold buys
+  HP per pest, not more pests. HEAVY ones (riding mower, garbage truck, giant, bear, tractor, monster truck) can't be
+  bounced and take half the slow. Income per gold drops a little per tier. The server picks the kind from the slot +
+  the tab (`_srv_req` arg). Bots send from the top two open tiers and often save for the newest one. From the 4th
+  RUSH HOUR wave (~14:00) one more of each wave's pests is its tier-II version every wave. Bot matches (4, 6, 8 yards)
+  now end by elimination around 15-18 min with little gold left over (were: the clock at 20:00, 10-48k unspent, 0-1
+  yards out); `ltw_bots` / `ltw_bots8` assert it.
+- **Grid hotkeys (option):** Settings > Controls > "Tower Wars: grid hotkeys" lays the card out as Warcraft 3's 4x3
+  (QWER / ASDF / ZXCV, the same 12 slots read left to right, top to bottom). While the card is up those letters belong
+  to it (WASD stops walking the kid, arrows still do; E / Q / R / C / V lose their usual jobs) and come back after.
+  1-= stays the default (both modes).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
   every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
@@ -482,8 +498,11 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   through the HUD: hotkey, ghost, click to build, click to select, upgrade, sell twice, Shift keeps placing, RMB cancels, a
   send from mid-lawn, a controller send), `ltw_ghost` (green / red for the right reasons; the server refuses the same;
   floods dropped), `ltw_tips` (tooltips over a gadget, a pest, the minimap, a card button), `ltw_bots` (4 bots incl. the
-  host, 6x sim speed: must end with a winner between 8 and 21 min), `ltw_load` (16 yards, 600 s in, rich bots: entity
-  count + packet size).
+  host, 6x sim speed: must end by elimination, last yard standing, between 8 and 21 min, half the yards knocked out and
+  tier II used; `ltw_bots8` the same with 8 yards; LTW_SIM=n / LTW_LANES=n / LTW_DEBUG=1 for tuning runs),
+  `ltw_tiers` (tier tabs: locked until their time and refused by the server, ` cycles the open ones and wraps, a click
+  picks one, the bottom row sends that tier; grid hotkeys: 4x3 card, Q places, D sends, W is lifted off walking and
+  comes back), `ltw_load` (16 yards, 600 s in, rich bots: entity count + packet size).
   `ltw_econ` (stock: the 21st gnome refused, refills; a leak steals 2 lives for the sender; the 40 cap; catch-up gold),
   `ltw_branch` (no branch before research; research through the card request; a BUG ZAPPER zaps 3 incl. a drone, a
   BOUNCE HOUSE bounces 2, a SNOW CONE MACHINE chills).

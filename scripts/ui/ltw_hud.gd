@@ -62,6 +62,10 @@ const MID_W := 500.0             # the middle (selected thing) panel
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
 const KP := [KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9, KEY_KP_0]
 const KEY_NAMES := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
+## Warcraft 3 grid hotkeys (Controls.ltw_grid): the 12 slots on a 4x3 card.
+const GRID_KEYS := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_X, KEY_C, KEY_V]
+const GRID_NAMES := ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X", "C", "V"]
+const GRID_COLS := 4
 ## Card actions (the modes understand these): build kit k (starts placing), upgrade / sell the selected
 ## tower, deselect, send pest k, HOA buy k (Team LTW), open / close a sub-card (PAGE + n).
 const A_BUILD := 16
@@ -71,6 +75,7 @@ const A_SEND := 48
 const A_HOA := 64
 const A_DESELECT := 34
 const A_PAGE := 80
+const A_TIER := 112              # a send-tier tab (A_TIER + tier): the mode switches the bottom row
 const EDGE_PX := 10.0            # edge pan: the cursor this close to the window edge
 
 var game = null                  # set by the mode
@@ -149,6 +154,12 @@ var _hover_tip := {}             # tooltip for what's under the cursor (world / 
 var _hover_cell := -1            # card slot under the cursor
 var _ui_rects: Array = []        # Controls that swallow clicks (the console panels, top bar, board)
 var _card_panel: Control
+var _card_grid: GridContainer
+var _card_tab: Control
+var _grid_on := false            # the card is laid out 4x3 for grid hotkeys
+var _stolen: Array = []          # grid hotkeys: [action, event] key bindings lifted off while the card owns QWER...
+var _tiers: Array = []           # send-tier tabs in the card's header: [{"p": Panel, "l": Label}]
+var _hover_tier := -1            # tier tab under the cursor
 
 
 # ------------------------------------------------------------------ small builders
@@ -373,11 +384,10 @@ func _build_console() -> void:
 	_map.hud = self
 	mp.add_child(_map)
 	_ui_rects.append(mp)
-	# Command card (right): a header tab, the 6x2 grid (top row build, bottom row send).
-	var cw := CELL * CARD_COLS + 5 * (CARD_COLS - 1) + 20
-	var ch := CELL * 2 + 5 + 16
+	# Command card (right): a header tab, the 6x2 grid (top row build, bottom row send), or with grid
+	# hotkeys on (Settings > Controls) the Warcraft 3 4x3 card on QWER / ASDF / ZXCV (same slots, read
+	# left to right, top to bottom). _layout_card() sizes it.
 	var cp := _panel(_root, sb(PANEL, EDGE, 3, 14, 10, 8, 4))
-	_at(cp, 1, 1, 1, 1, -cw - 10, -ch - 10, -10, -10)
 	_ui_rects.append(cp)
 	_card_panel = cp
 	var cv := VBoxContainer.new()
@@ -390,18 +400,39 @@ func _build_console() -> void:
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(grid)
+	_card_grid = grid
 	for i in 12:
 		_cells.append(_make_cell(grid, i))
 	var tab := _panel(_root, sb(Color("3d2f5e"), EDGE, 2, 8, 10, 1))
-	_at(tab, 1, 1, 1, 1, -cw - 2, -ch - 30, -12, -ch - 8)
 	_ui_rects.append(tab)
+	_card_tab = tab
 	var th := HBoxContainer.new()
 	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tab.add_child(th)
 	_card_head = _lbl(th, 13, GOLD, true, 4)
 	_card_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_head.clip_text = true
+	_card_head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_card_head.custom_minimum_size.x = 60
+	# WC3 LTW (Reforged) send tiers: small tabs that switch the bottom row (` or LB cycles them).
+	var tb := HBoxContainer.new()
+	tb.add_theme_constant_override("separation", 4)
+	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	th.add_child(tb)
+	for j in 4:
+		var tp := Panel.new()
+		tp.custom_minimum_size = Vector2(32, 18)
+		tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tp.visible = false
+		tb.add_child(tp)
+		var tl := _lbl(tp, 12, CREAM, true, 3)
+		tl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_tiers.append({"p": tp, "l": tl})
 	_card_foot = _lbl(th, 11, MUTED, false, 3)
 	_card_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_layout_card()
 	# Selected thing (middle): portrait, name, pips, stats, a bar.
 	var sp := _panel(_root, sb(PANEL, EDGE, 3, 14, 12, 10, 4))
 	_at(sp, 0.5, 1, 0.5, 1, -MID_W * 0.5, -h - 10, MID_W * 0.5, -10)
@@ -504,6 +535,44 @@ func _build_console() -> void:
 	_prompt_box = pr
 
 
+## Size the command card for the hotkey layout: 6x2 on 1-= (default) or the WC3 4x3 on QWER / ASDF / ZXCV.
+func _layout_card() -> void:
+	_grid_on = Controls.ltw_grid
+	var cols := GRID_COLS if _grid_on else CARD_COLS
+	var rows := 12 / cols
+	var cw := CELL * cols + 5 * (cols - 1) + 20
+	var ch := CELL * rows + 5 * (rows - 1) + 16
+	_card_grid.columns = cols
+	_at(_card_panel, 1, 1, 1, 1, -cw - 10, -ch - 10, -10, -10)
+	_at(_card_tab, 1, 1, 1, 1, -cw - 2, -ch - 30, -12, -ch - 8)
+	for i in _cells.size():
+		(_cells[i].key as Label).text = key_name(i)
+
+
+## The hotkey of card slot i.
+func key_name(i: int) -> String:
+	return GRID_NAMES[i] if _grid_on else KEY_NAMES[i]
+
+
+## Grid hotkeys: while the card is up, the letters belong to it (WASD stops walking your kid, E / Q / R /
+## C / V stop doing their usual thing); the bindings come back when it goes away or the option is off.
+## (Arrow keys still walk.)
+func _steal_keys(want: bool) -> void:
+	if want and _stolen.is_empty():
+		for action in InputMap.get_actions():
+			if str(action).begins_with("ui_"):
+				continue
+			for ev in InputMap.action_get_events(action):
+				if ev is InputEventKey and (GRID_KEYS.has((ev as InputEventKey).physical_keycode) or GRID_KEYS.has((ev as InputEventKey).keycode)):
+					InputMap.action_erase_event(action, ev)
+					_stolen.append([action, ev])
+	elif not want and not _stolen.is_empty():
+		for s in _stolen:
+			if InputMap.has_action(s[0]) and not InputMap.action_has_event(s[0], s[1]):
+				InputMap.action_add_event(s[0], s[1])
+		_stolen = []
+
+
 func _make_cell(parent: Node, i: int) -> Dictionary:
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(CELL, CELL)
@@ -521,7 +590,7 @@ func _make_cell(parent: Node, i: int) -> Dictionary:
 	var key := _lbl(p, 12, INK, true, 0)
 	key.add_theme_stylebox_override("normal", sb(CREAM, INK, 1, 5, 4, 0))
 	_at(key, 0, 0, 0, 0, -3, -3, 13, 13)
-	key.text = KEY_NAMES[i]
+	key.text = key_name(i)
 	var cost := _lbl(p, 12, GOLD, true, 3)
 	cost.add_theme_stylebox_override("normal", sb(Color(0.08, 0.06, 0.14, 0.85), Color(0, 0, 0, 0), 0, 5, 3, 0))
 	_at(cost, 1, 1, 1, 1, -40, -17, 2, 2)
@@ -572,6 +641,9 @@ func _process(dt: float) -> void:
 		vis = false
 	if vis != _on:
 		_set_on(vis, h)
+	if Controls.ltw_grid != _grid_on:
+		_layout_card()
+	_steal_keys(vis and _grid_on and not h.blocking() and not _v.get("card", {}).get("items", []).is_empty())
 	if not vis:
 		if placing >= 0:
 			cancel_place()
@@ -639,6 +711,30 @@ func _cell_at(sp: Vector2) -> int:
 		if p.is_visible_in_tree() and _rect_of(p).has_point(sp):
 			return i
 	return -1
+
+
+func _tier_at(sp: Vector2) -> int:
+	for j in _tiers.size():
+		var p: Control = _tiers[j].p
+		if p.is_visible_in_tree() and _rect_of(p).grow(2.0).has_point(sp):
+			return j
+	return -1
+
+
+## ` / LB: the next send tier that's open (wraps round; locked ones are skipped).
+func cycle_tier() -> void:
+	var c: Dictionary = _v.get("card", {})
+	var tiers: Array = c.get("tiers", [])
+	if tiers.is_empty():
+		return
+	var cur := int(c.get("tier", 0))
+	for s in range(1, tiers.size() + 1):
+		var j := (cur + s) % tiers.size()
+		if int(tiers[j].get("state", 0)) != 2:
+			if j != cur:
+				Audio.ui("click", 0.6)
+				command.emit(A_TIER + j)
+			return
 
 
 ## The world point (x, z) under a screen point on the minimap, or null.
@@ -715,8 +811,10 @@ func _cursor_tick(dt: float, h) -> void:
 	if placing >= 0:
 		if ghost_src.is_valid():
 			_ghost = ghost_src.call(placing, gr[0] if not gr.is_empty() else Vector3.INF)
+	_hover_tier = -1
 	if over_ui(sp2):
 		_hover_cell = _cell_at(sp2)
+		_hover_tier = _tier_at(sp2)
 		var mp = _map_point(sp2)
 		if mp != null and map_hover_src.is_valid():
 			_hover_tip = map_hover_src.call(mp)
@@ -751,6 +849,16 @@ func _click(sp: Vector2, shift: bool) -> void:
 		var i := _cell_at(sp)
 		if i >= 0:
 			press(i)
+			return
+		var tj := _tier_at(sp)
+		if tj >= 0:
+			var tiers: Array = _v.get("card", {}).get("tiers", [])
+			if tj < tiers.size() and int(tiers[tj].get("state", 0)) == 2:
+				flash(str(tiers[tj].get("why", "")))
+				Audio.ui("clunk", 0.6)
+			else:
+				Audio.ui("click", 0.6)
+				command.emit(A_TIER + tj)
 			return
 		var mp = _map_point(sp)
 		if mp != null:
@@ -844,6 +952,7 @@ func _restore() -> void:
 
 func _exit_tree() -> void:
 	_restore()
+	_steal_keys(false)
 
 
 ## A short red note next to the cursor ("Need $12 more").
@@ -995,6 +1104,21 @@ func _show_card(c: Dictionary) -> void:
 	var pad := Controls.using_pad
 	var use_key: String = game.hud.key_of("use") if game != null and game.hud != null else "E"
 	_card_foot.text = ("D-pad  %s" % use_key) if pad else ""
+	var tiers: Array = c.get("tiers", [])
+	for j in _tiers.size():
+		var tw: Dictionary = _tiers[j]
+		var tp: Panel = tw.p
+		tp.visible = j < tiers.size()
+		if not tp.visible:
+			continue
+		var t: Dictionary = tiers[j]
+		var on: bool = j == int(c.get("tier", 0))
+		var locked: bool = int(t.get("state", 0)) == 2
+		tp.add_theme_stylebox_override("panel", sb(GOLD if on else (Color(0.16, 0.13, 0.24) if locked else Color("3d2f5e")),
+			CREAM if on else (GOLD if bool(t.get("new", false)) else EDGE), 2, 6, 0, 0))
+		(tw.l as Label).text = str(t.get("text", ""))
+		(tw.l as Label).add_theme_color_override("font_color", INK if on else (MUTED if locked else CREAM))
+		(tw.l as Label).add_theme_constant_override("outline_size", 0 if on else 3)
 	var items: Array = c.get("items", [])
 	for i in _cells.size():
 		var w: Dictionary = _cells[i]
@@ -1053,11 +1177,14 @@ func _tip_tick() -> void:
 	var d := {}
 	var near := false
 	if it != null:
-		d = {"title": str(it.get("name", "")), "key": "" if Controls.using_pad else KEY_NAMES[i], "cost": str(it.get("cost_long", it.get("cost", ""))),
+		d = {"title": str(it.get("name", "")), "key": "" if Controls.using_pad else key_name(i), "cost": str(it.get("cost_long", it.get("cost", ""))),
 			"lines": it.get("tip", []), "why": str(it.get("why", ""))}
 		if i == _armed:
-			d.why = "Press %s again to sell" % KEY_NAMES[i]
+			d.why = "Press %s again to sell" % key_name(i)
 			d.gold = true
+	elif _hover_tier >= 0 and _hover_tier < _v.get("card", {}).get("tiers", []).size() and not Controls.using_pad:
+		var t: Dictionary = _v.card.tiers[_hover_tier]
+		d = {"title": str(t.get("name", "")), "key": "`", "cost": "", "lines": t.get("tip", []), "why": str(t.get("why", ""))}
 	elif placing >= 0:
 		for x in items:
 			if x != null and int(x.a) == placing:
@@ -1113,7 +1240,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			_show_board(_v.get("board", {}))
 			get_viewport().set_input_as_handled()
 			return
-		var i := KEYS.find(k)
+		if k == KEY_QUOTELEFT and not _v.get("card", {}).get("tiers", []).is_empty():
+			cycle_tier()
+			get_viewport().set_input_as_handled()
+			return
+		var i := GRID_KEYS.find(k) if _grid_on else -1
+		if i < 0:
+			i = KEYS.find(k)
 		if i < 0:
 			i = KP.find(k)
 		if i >= 0 and not _v.get("card", {}).get("items", []).is_empty():   # (spectators keep 1-9 for the camera)
@@ -1121,6 +1254,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
 		step_cursor(1 if e.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
+		get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_SHOULDER and not _v.get("card", {}).get("tiers", []).is_empty():
+		cycle_tier()
 		get_viewport().set_input_as_handled()
 
 
