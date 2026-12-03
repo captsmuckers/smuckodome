@@ -5,9 +5,15 @@ extends RefCounted
 ## environment and sun. Lighting.for_mode(tree, mode_id) applies a mode's small tweaks (MODE_LOOK).
 ##
 ## Quality (Video "quality"): low / medium / high.
-##   low:    2 shadow cascades over 45 m, hard-ish shadows, no SSAO/SSIL, no bloom.
-##   medium: 4 cascades over 70 m, soft PCF, half-res SSAO, bloom. (default)
-##   high:   4 blended cascades, bigger shadow map, soft sun (angular size), SSAO + SSIL.
+##   low:    2 blended shadow cascades over 45 m, hard-ish shadows, no SSAO/SSIL, no bloom.
+##   medium: 4 blended cascades over 70 m, soft PCF, half-res SSAO, bloom. (default)
+##   high:   4 blended cascades, soft sun (angular size), SSAO + SSIL.
+## Shadows (playtest 2026-11-29, tuned on before/after screenshots): every preset blends its cascade
+## splits (an unblended split is the line that swept across the lobby houses as you moved). The first
+## cascade reaches 12.6 m, past the orbit camera's player (7.5-8 m), so your own shadow uses the sharpest
+## map. Bias 0.05 / normal bias 0.5 on Medium/High: the old 1.2 normal bias floated character shadows
+## off their feet and stippled window frames; below ~0.04 bias the walls and grass go grainy (acne).
+## Low's two coarse 16-bit cascades need 0.12 / 1.0 or the ground turns into a moire.
 
 const Video = preload("res://scripts/video.gd")
 const SKY_SHADER = preload("res://scripts/sky.gdshader")
@@ -15,6 +21,8 @@ const SKY_SHADER = preload("res://scripts/sky.gdshader")
 const SUN_ROT := Vector3(-38, 55, 0)         # mid-afternoon, from over the right shoulder: lit fronts, shadows fall back-left
 const SUN_COLOR := Color(1.0, 0.88, 0.72)
 const SUN_ENERGY := 1.6
+const SUN_BIAS := 0.05
+const SUN_NORMAL_BIAS := 0.5
 const AMBIENT_ENERGY := 0.75
 const FOG_COLOR := Color(0.84, 0.85, 0.85)
 
@@ -129,8 +137,8 @@ static func make_sun() -> DirectionalLight3D:
 	sun.light_energy = SUN_ENERGY
 	sun.set_meta("base_energy", SUN_ENERGY)
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
+	sun.shadow_bias = SUN_BIAS
+	sun.shadow_normal_bias = SUN_NORMAL_BIAS
 	sun.add_to_group("sun")
 	sun.add_to_group("main_sun")
 	return sun
@@ -186,21 +194,25 @@ static func apply_quality(tree: SceneTree) -> void:
 		if q == "low":
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			sun.directional_shadow_max_distance = 45.0
-			sun.directional_shadow_split_1 = 0.25
-			sun.directional_shadow_blend_splits = false
+			sun.directional_shadow_split_1 = 0.3
+			sun.directional_shadow_blend_splits = true
+			sun.shadow_bias = 0.12
+			sun.shadow_normal_bias = 1.0
 			sun.light_angular_distance = 0.0
 			sun.shadow_blur = 1.0
 		else:
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			sun.directional_shadow_max_distance = 70.0
-			sun.directional_shadow_split_1 = 0.07
-			sun.directional_shadow_split_2 = 0.18
-			sun.directional_shadow_split_3 = 0.42
+			sun.directional_shadow_split_1 = 0.18
+			sun.directional_shadow_split_2 = 0.34
+			sun.directional_shadow_split_3 = 0.55
 			sun.directional_shadow_fade_start = 0.85
-			sun.directional_shadow_blend_splits = q == "high"
+			sun.directional_shadow_blend_splits = true
+			sun.shadow_bias = SUN_BIAS
+			sun.shadow_normal_bias = SUN_NORMAL_BIAS
 			# A real sun is ~0.5 deg wide: contact-hardening soft shadows on High only (PCSS costs).
 			sun.light_angular_distance = 0.6 if q == "high" else 0.0
-			sun.shadow_blur = 1.6 if q == "medium" else 1.0
+			sun.shadow_blur = 1.3 if q == "medium" else 1.0
 	# Mesh LOD: Low trades a little far detail for speed.
 	tree.root.mesh_lod_threshold = 2.5 if q == "low" else 1.0
 
