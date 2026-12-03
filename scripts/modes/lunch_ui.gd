@@ -967,6 +967,11 @@ func _bars_tick() -> void:
 			b.a = a
 			(b.bg.material_override as StandardMaterial3D).albedo_color.a = 0.8 * a
 			b.pct = -1
+		var pips: Array = b.pips
+		(pips[0] as Node3D).visible = (f & 2) != 0
+		(pips[1] as Node3D).visible = (f & 8) != 0
+		(pips[2] as Node3D).visible = (f & 32) != 0
+		(pips[3] as Node3D).visible = (f & 4) != 0 and p.team == my_team
 		var sh := (f & 1) != 0
 		if int(b.pct) != pct or bool(b.get("sh", false)) != sh:
 			b.pct = pct
@@ -1063,6 +1068,20 @@ func _make_bar(team: int, w: float, h: float, badge: bool) -> Dictionary:
 		root.add_child(shm)
 		out["shield"] = shm
 		out["shq"] = shq
+		# Status pips right of the bar: slowed (blue), floating / stunned (yellow), NOT NAP TIME (green), sneaking (purple).
+		var pips: Array = []
+		for k in 4:
+			var pm := MeshInstance3D.new()
+			var pq := QuadMesh.new()
+			pq.size = Vector2(h, h)
+			pq.center_offset = Vector3(w * 0.5 + 0.004 + h * 0.6 + k * (h + 0.002), y, 0)
+			pm.mesh = pq
+			pm.material_override = _bar_mat([Color(0.4, 0.7, 1.0), Color(1.0, 0.9, 0.3), Color(0.4, 1.0, 0.5), Color(0.75, 0.5, 1.0)][k], 3)
+			pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pm.visible = false
+			root.add_child(pm)
+			pips.append(pm)
+		out["pips"] = pips
 		var sq := MeshInstance3D.new()
 		var sqm := QuadMesh.new()
 		var bs := h + 0.01
