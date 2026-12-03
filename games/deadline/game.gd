@@ -14,6 +14,7 @@ const META := {
 	"name": "DEADLINE",
 	"type": "Co-op",
 	"quick": false,
+	"length": "LONG",   # endless rounds (CoD-style): a long game in the vote menu; plain Random skips it
 	"players": [1, 16],
 	"author": "Claude",
 	"card": {
