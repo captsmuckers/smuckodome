@@ -703,3 +703,9 @@ and what changes. **Built** = in this pass; **kept** = ours already matches (or 
 **Not copied on purpose:** points into Smuckbucks (awards only, as before), friendly fire (knockback only), the
 balcony instead of a spectator camera, chip-in doors, junk throwing, REPLY-ALL / IT GUY / MIDDLE MANAGER / CEO
 (our special enemies stay).
+
+**Still different from CoD (left for later):**
+- Fire stays on {slap} (right mouse): left click is the world-button and junk-grab key, so there's no aim-down-sights.
+- TONER GRENADES take a gun slot (CoD has a separate grenade key); they do top up by 2 a round like CoD's.
+- BUDGET SURPLUS lowers the price but doesn't put a box at every spot; coworkers can't swipe through boards.
+- Lab coverage: `deadline_cod` (the rules above), `deadline_hud` (a screenshot scene, `--lab=deadline_hud`, never reports).
