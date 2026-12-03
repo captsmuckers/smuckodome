@@ -288,14 +288,17 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   Ctrl + the key = learn (a point a level; the signature basic from level 3, the ultimate at 6 / 11 / 15; 15 = all maxed).
   1-6 item actives, B = recall (3 s, moving or a hit cancels) / wake up now while napping ($50 + $10 x level, 3 min), P = shop,
   Alt = free mouse (tooltips; click an ability to learn). R reads the existing reload bit; F, 1-6, B, P are raw keys sent
-  as a reliable mode RPC (no shared input changes).
+  as a reliable mode RPC. **Controller:** Q = LT, E = X, R = B, ultimate = Y, LB + the button learns, D-pad left / right picks an
+  item slot and R-stick click uses it, L-stick click = recall / wake up / (in your yard) the shop, where the D-pad moves and
+  R-stick click buys. The only shared change: game.gd asks the mode's optional `local_input_bits(b)` (pad R off X).
+  Hold {scores} after the pick: the Tab scoreboard (this card is in the pause menu then).
 - **Waves:** every 30 s from 1:00 per lane per team out of the TOY CHESTS: 3 robots + 2 lobbers (more at 4v4+), a tank every
   3rd wave, +1 tank on a broken lane, +2 robots in SUDDEN RECESS; +4% HP/damage a minute from 5:00. Toys hit toys first,
   then buildings, then kids (x0.6); a kid who hits a kid near them draws them for 2 s.
 - **Towers:** OUTER (dart) and INNER (sprinkler, splash) on each lane, ROOF SPRINKLER behind the clubhouse (2 targets, reaches
   enemy kids anywhere in its yard). Toys first; switch to a kid who hits one of their kids in range; +30% a shot in a row on
   a kid. Fortified (half damage) before 3:00, backdoor protection (-75% with no attacking toys within 10 m). Inner after the
-  outer; walls and the roof after a broken lane. Walls 500 HP, taped back at 50%.
+  outer; walls and the roof after a broken lane. Walls 500 HP, taped back at 50% (not with an enemy kid within 6 m).
 - **Economy (one wallet):** $150 start, $6 / 10 s + send income, toy bounties shared by kids within 12 m (+25% last hit; sent
   toys pay 40%), KO $60 + $6 x level + streak (+$50 first KO), assists share $40, towers $120 a kid (+$50 last hit), walls $30
   a kid. XP: toys within 14 m, KOs, towers, 30 a minute passive, +20% catch-up.
@@ -303,24 +306,36 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   wave, +$1-8 allowance for good, unlocks over time, BOSS on a 90 s chest cooldown, 24 sent toys alive a lane.
 - **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 8 finished items (2-step recipes:
   owned parts count), BAND-AIDS; 6 actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, BAND-AID). Sell for half.
-- **Home:** your yard heals 8% HP and energy a second; nap = 4 s + 1.4 s x level (+3 s in recess); alarm bell on a steal.
+- **Home:** the fountain (within 9.5 m of your NAP TENT: the tent and SNACK SHACK corner, not the clubhouse) heals 8% HP and
+  energy a second; nap = 4 s + 1.4 s x level + 2 s a minute from 10:00 (+3 s in recess),
+  so late fights decide games; alarm bell on a steal. The lunch carrier walks at 56% (x0.8 on top of the 70% for holding
+  anything), 70% in SUDDEN RECESS.
 - **HUD:** portrait (level, XP, unspent points), 4 ability squares (key chips, rank pips, cooldowns, energy, learn plus, lock
   chip), HP + shield + energy, 6 items, wallet + income, BISCUIT card for Wes; teammates on the left; towers, KOs and the
-  next wave under the clock; kill feed top right; minimap; nap card with the buyback key; hero cards at the lockers;
-  projectile, ground-ring and coin-pop effects; bars with level badges over kids, thin bars over toys.
+  waves sent and the next one's countdown under the clock; kill feed top right; minimap with vision (enemies show only near
+  your kids, toys, towers, yard, and WES's pets, which scout 15 m); nap card with the buyback key; hero cards at the
+  lockers; projectile, ground-ring and coin-pop effects; bars with level badges over kids, thin bars over toys; sent toys
+  wear their sender's colour ribbon; every ability has a cast sound. **Tab:** scoreboard per team (KOs, towers, walls) and
+  per kid (hero, name, level, K / D / A, 6 items, net worth). The generic key-hint line is hidden under this HUD.
 - **Bots:** pick missing roles, lane behind their wave (last hits 70% of the time), fight with the numbers, go home under 30%
-  (recall when quiet), shop at home on a build list, send from the chests, push lanes together (towers when their toys tank,
-  then walls), steal through a gap from 7:00, chase thieves, tape walls back.
+  (recall when quiet), shop at home on a build list, send from the chests (any send when rich, late too), push lanes
+  together: on a timer, after a won fight (they have kids napping, we have more up) or with a big wave past the middle;
+  towers when their toys tank, then the roof (with their wave soaking it) and walls; back off after a lost fight. A thief
+  goes in through a gap from 7:00 when there's a steal window (half of them napping, nobody home, or 2 more of us than
+  them at their clubhouse); the rest escort. Defenders chase thieves and tape walls back (one bot a slab, through the gap
+  if it fell inside, giving up after 15 s).
 - **Network:** FAST 4 Hz per recipient (clocks, your record, per kid HP / nap / status bits) + SLOW on change (towers, chests,
   per kid hero / level / K-D-A / items), the 10 Hz toy stream (pets ride it), effect RPCs. `lunch_net`: ~19 KB/s per
   player with 160 toys.
 - **Labs:** `lunch_pick` (lockers through the button path), `lunch_combat` (rank rules; every hero casts every ability),
   `lunch_pot` (shop: recipes, sell, actives, slots, home only), `lunch_tower` (aggro switch, fortify, backdoor, locks),
   `lunch_sends`, `lunch_siege` (wave makeup, they meet and fight, tanks), `lunch_lane` (pace at 4:00; `LW_FULL=1` a whole
-  match: first tower, broken lane, steal, levels a minute), `lunch_heist`, `lunch_repair`, `lunch_steal`, `lunch_net`,
-  `lunch` / `lunch_bots` / `lunch_6v6` (bot matches). Screenshots: `--lunch-at=x,z [--lunch-hero=id]`.
-- **Not built yet (design doc phase C-E):** jungle camps, the ICE CREAM TRUCK, the item / ability sounds, the icon-only
-  Tab scoreboard.
+  match, which must end in a steal: first tower, broken lane, steal, levels a minute, sides and builds), `lunch_heist`,
+  `lunch_repair`, `lunch_steal`, `lunch_net`, `lunch_jungle`, `lunch_endgame` (by hand: bots at 10:00 with a lane broken must steal
+  before the bell; `LW_DEBUG=2` prints every bot), `lunch` / `lunch_bots` / `lunch_6v6` (bot matches; `LW_FULL=1` whole).
+  Screenshots: `--lunch-at=x,z [--lunch-hero=id] [--lunch-clock=s] [--lunch-board] [--pad]`.
+- **Bigger teams:** tower HP +20% and shared XP / (1 + 0.1) per kid a side above 3 (6v6: +60% HP, XP x0.77), so 6v6 paces
+  like 3v3.
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane

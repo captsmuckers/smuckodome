@@ -581,6 +581,8 @@ func _send_local_input(dt: float) -> void:
 			b |= 128
 		if Input.is_action_pressed("crouch"):
 			b |= 256
+		if mode != null and mode.has_method("local_input_bits"):
+			b = mode.local_input_bits(b)   # (a mode may remap controller buttons, e.g. Lunch Wars' R on pad B)
 		if hud != null and hud.last_hud.has("pregame"):
 			m = Vector2.ZERO   # the pre-game's fly-over owns the camera: you stand still (Jump still readies up)
 			r = Vector2.ZERO
