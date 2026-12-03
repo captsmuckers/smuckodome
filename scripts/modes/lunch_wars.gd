@@ -4784,6 +4784,7 @@ func _lab_items(host) -> void:
 				lab_m["braced_dmg"] = snappedf(hp1 - float(kid_hp[1]), 0.1)
 				lab_m["bot_builds"] = _lab_bot_builds()
 				lab_m["pad_sell"] = _lab_pad_sell()
+				lab_m["pad_y"] = _lab_pad_y()
 				# Away from home: no shopping.
 				respawn(host, Vector3(0, 1.0, 0))
 				_lab_phase = 2
@@ -4796,7 +4797,8 @@ func _lab_items(host) -> void:
 					and lab_m.pads == "" and int(lab_m.pads_hp) == 180 and lab_m.seventh == "slots full" and int(lab_m.slots) == 6 \
 					and lab_m.sell == "" and int(lab_m.sell_back) == 80 and lab_m.brace == "" and lab_m.brace_again == "cooldown" \
 					and is_equal_approx(float(lab_m.braced_dmg), 100.0 * 0.88 * 0.5) and lab_m.away == "not home" and str(lab_m.bot_builds) == "ok" \
-					and str(lab_m.pad_sell) in ["ok", "no ui"]
+					and str(lab_m.pad_sell) in ["ok", "no ui"] \
+					and str(lab_m.pad_y) in ["ok", "no ui"]
 				_lab_done = true
 				lab_report()
 
@@ -4876,6 +4878,39 @@ func _lab_pad_sell() -> String:
 		if int(ui._pad_shop) >= n:
 			out = "up stayed on the slots"
 	ui.close_shop()
+	_Controls.using_pad = was
+	return out
+
+
+## Pad Y (lunch_pot): the ultimate and the global vote button. During an end-match vote the first Y is the
+## vote's (not the ultimate's), the next one is the ultimate again; no vote, Y is the ultimate.
+func _lab_pad_y() -> String:
+	if ui == null:
+		return "no ui"
+	if not ui._playing() or game.hud.blocking():
+		return "not playing (ui %s)" % ui._ui.visible
+	var was: bool = _Controls.using_pad
+	_Controls.using_pad = true
+	var y := func(down: bool):
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = JOY_BUTTON_Y
+		ev.pressed = down
+		ui._input(ev)
+	var out := "ok"
+	game.hud._endvote_on = true
+	y.call(true)
+	if bool(ui._f_held) or not bool(ui._y_vote_down):
+		out = "1st Y in a vote went to the ultimate"
+	y.call(false)
+	y.call(true)
+	if out == "ok" and not bool(ui._f_held):
+		out = "2nd Y in a vote didn't aim the ultimate"
+	y.call(false)
+	game.hud._endvote_on = false
+	y.call(true)
+	if out == "ok" and not bool(ui._f_held):
+		out = "Y without a vote didn't aim the ultimate"
+	y.call(false)
 	_Controls.using_pad = was
 	return out
 

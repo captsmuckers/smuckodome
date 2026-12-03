@@ -827,11 +827,21 @@ func _playing() -> bool:
 	return me != null and is_instance_valid(me) and me.team >= 0 and not m._cs.is_empty() and _ui.visible
 
 
+## Pad Y first (before the HUD's unhandled "vote"): it's the ultimate, and only the vote's while one wants it
+## (_y_is_vote), so one press never does both.
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_Y:
+		if game == null or game.hud == null or game.hud.blocking() or not _playing():
+			return
+		_pad_button(e)
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if game == null or game.hud == null or game.hud.blocking() or not _playing():
 		return
 	if e is InputEventJoypadButton:
-		_pad_button(e)
+		if e.button_index != JOY_BUTTON_Y:   # (Y: _input)
+			_pad_button(e)
 		return
 	if e is InputEventKey:
 		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
@@ -872,13 +882,18 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 ## The controller's Lunch Wars buttons (raw, like the keys above; other modes never see them):
-##   Y = ultimate (hold to aim, release to cast; LB + Y learns it), D-pad left / right = pick an item slot,
+##   Y = ultimate (hold to aim, release to cast; LB + Y learns it), D-pad right = next item slot (wraps; left is
+##   push-to-talk),
 ##   R-stick click = use it, L-stick click = recall (asleep: buyback; in your yard: open / close the SNACK SHACK).
 ##   With the shop open: D-pad left / right / up / down moves the highlight, R-stick click buys. D-pad down from
 ##   the last shop row moves the highlight onto your own item slots (the bottom bar): R-stick click there sells.
 ##   (R is pad B and E is X through lunch_wars.gd local_input_bits; Q stays LT.)
 func _pad_button(e: InputEventJoypadButton) -> void:
 	var bi: int = e.button_index
+	# Y is also the global "vote" button: during the pre-game (practice vote) and the first press of an
+	# end-match vote it's the vote's (the HUD agrees to end); after that it's the ultimate again.
+	if bi == JOY_BUTTON_Y and _y_is_vote(e.pressed):
+		return
 	if bi == JOY_BUTTON_Y and not e.pressed:
 		if _f_held:
 			_f_held = false
@@ -902,8 +917,10 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			elif _shop_open:
 				_pad_shop = posmod(_pad_shop + d, n)
 				_pad_hover()
+			elif bi == JOY_BUTTON_DPAD_RIGHT:
+				_pad_slot = posmod(_pad_slot + 1, _slots.size())   # (wraps; D-pad left stays push-to-talk outside the shop)
 			else:
-				_pad_slot = posmod(_pad_slot + d, _slots.size())
+				return
 		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
 			if not _shop_open:
 				return   # (the camera zoom keeps these outside the shop)
@@ -938,6 +955,27 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+var _end_voted := false   # (this end-match vote already got our Y)
+var _y_vote_down := false  # (the Y press went to the vote: its release too)
+
+
+func _y_is_vote(pressed: bool) -> bool:
+	var h = game.hud if game != null else null
+	if h == null:
+		return false
+	if not bool(h.get("_endvote_on")):
+		_end_voted = false
+	if not pressed:
+		var was := _y_vote_down
+		_y_vote_down = false
+		return was
+	if bool(h.get("_pregame_on")) or bool(h.get("_endvote_on")) and not _end_voted:
+		_end_voted = bool(h.get("_endvote_on"))
+		_y_vote_down = true
+		return true
+	return false
 
 
 ## The controller's shop highlight -> the tooltip (a shop cell, or one of your slots with its sell price).
