@@ -38,6 +38,7 @@ const Grid = preload("res://games/deadline/grid.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ------------------------------------------------------------------ tuning
 const START_MONEY := 500
@@ -3415,7 +3416,7 @@ func _marks_tick() -> void:
 		var q = game.players_by_peer.get(pid)
 		var n = _marks[pid]
 		if q != null and is_instance_valid(n):
-			(n as Node3D).global_position = q.global_position + Vector3.UP * (1.6 + 0.15 * sin(t))
+			(n as Node3D).global_position = Interp.drawn_pos(q) + Vector3.UP * (1.6 + 0.15 * sin(t))
 
 
 ## Snacks you can see: small food props riding on each player's shoulders (client only).
@@ -3798,9 +3799,14 @@ func _c_fax(id: int, owner_eid: int, dir: Vector3, t: float) -> void:
 	if Net.dedicated or not is_inside_tree():
 		return
 	var h := Node3D.new()
+	h.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # moved per tick off its owner: drawn between ticks like the owner
 	add_child(h)
 	Build.box(h, Vector3(0.5, 0.25, 0.4), Vector3.ZERO, Color(0.85, 0.85, 0.82), Vector3.ZERO, false)
 	Build.box(h, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.15, 0), Color(0.2, 0.2, 0.22), Vector3.ZERO, false)
+	var o = game.entities.get(owner_eid)
+	if o != null and is_instance_valid(o):
+		h.global_position = o.global_position + Vector3(0, 0.4, 0) + dir * 0.6
+	h.reset_physics_interpolation()   # don't fly in from the origin on the first frame
 	_cl_fax[id] = [h, owner_eid, dir, 0.0, t]
 
 
