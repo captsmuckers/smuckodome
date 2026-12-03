@@ -195,12 +195,15 @@ func _leave() -> void:
 	await _until_phase("play")
 	var t_before = rm.get("target")
 	rm.add_points(leaver, 3.0)
+	if t_before != null:
+		rm.set("target", 999)   # a sentinel: recompute_target must replace it (a flat formula may keep the old value)
 	rm.game._on_player_left(leaver)
 	await ticked
 	_check("purged_round_points", not rm.round_points.has(leaver), rm.round_points)
 	_check("purged_round_wins", not rm.round_wins.has(leaver), rm.round_wins)
 	if t_before != null:
-		_check("target_recomputed", int(rm.get("target")) == int(t_before) - 1, [t_before, rm.get("target")])
+		var t_after := int(rm.get("target"))
+		_check("target_recomputed", t_after != 999 and t_after <= int(t_before), [t_before, t_after])
 	rm.end_round(crowd)   # a stale list with the leaver in it
 	_check("winners_connected", not rm._last_winners.has(leaver), rm._last_winners)
 	await _until(func(): return rm.phase == "done", 60.0)
