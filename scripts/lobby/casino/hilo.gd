@@ -299,7 +299,7 @@ func draw() -> void:
 		led_text("BET %s   %s\nCASH OUT %s" % [Chips.fmt(int(cs.bet)), mult_s(m).replace("x", "×"), Chips.fmt(pay_of(int(cs.bet), m)) if int(cs.get("step", 0)) > 0 else "-"],
 			Color(0.45, 1.0, 0.55))
 	else:
-		led_idle("HIGHER OR LOWER?\nTYPE A BET, DEAL", Color(1.0, 0.85, 0.35))
+		led_idle("HIGHER\nOR LOWER?", Color(1.0, 0.85, 0.35))
 
 
 func _flip_fx(last: String) -> void:

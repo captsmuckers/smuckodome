@@ -305,7 +305,7 @@ func draw() -> void:
 		led_text("BET %s   LANE %d/%d   %s\nCASH OUT %s" % [Chips.fmt(int(cs.bet)), k, LANES, mult_s(m).replace("x", "×"),
 			Chips.fmt(pay_of(int(cs.bet), m)) if k > 0 else "-"], Color(0.45, 1.0, 0.55))
 	else:
-		led_idle("LOOK BOTH WAYS!\nTYPE A BET, GO", Color(1.0, 0.85, 0.35))
+		led_idle("LOOK\nBOTH WAYS!", Color(1.0, 0.85, 0.35))
 
 
 func _process(dt: float) -> void:

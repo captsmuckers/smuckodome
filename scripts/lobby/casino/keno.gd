@@ -317,7 +317,7 @@ func build_game() -> void:
 	_pay_l.rotation_degrees.y = 90
 	_pay_l.position = Vector3(0.085, 1.5, -0.65)
 	root.add_child(_pay_l)
-	desk_text("PICK UP TO 10", -0.215, -0.24, 0.026, Color(1, 0.95, 0.75))
+	# (no "PICK UP TO 10" printed on the desk: the LED says it while you pick; 2026-12-03 no how-to lines on consoles)
 
 
 static func _tray(i: int) -> Vector3:
@@ -417,7 +417,7 @@ func draw() -> void:
 		var h := hits(p, dn)
 		led_text("BET %s   %d PICKS\nHITS %d" % [Chips.fmt(int(cs.get("bet", _anim.get("bet", 0)))), k, h], Color(0.45, 1.0, 0.55))
 	elif k > 0:
-		led_idle("%d PICK%s\nTYPE A BET, PLAY" % [k, "" if k == 1 else "S"], Color(1.0, 0.85, 0.35))
+		led_idle("%d PICK%s" % [k, "" if k == 1 else "S"], Color(1.0, 0.85, 0.35))
 	else:
 		led_idle("PICK UP TO 10\nNUMBERS", Color(1.0, 0.85, 0.35))
 
@@ -487,8 +487,8 @@ func _end_show(why: String, pay: int, mult: float) -> void:
 
 
 func cam_from() -> Vector3:
-	return Vector3(2.55, 1.85, 0.0)
+	return Vector3(2.8, 1.95, 0.0)   # (2026-12-03: back and higher, so PLAY and CLEAR clear the key chips)
 
 
 func cam_to() -> Vector3:
-	return Vector3(0.25, 1.55, 0.0)
+	return Vector3(0.25, 1.45, 0.0)
