@@ -15,6 +15,7 @@ extends "res://scripts/modes/mode.gd"
 ## a stolen grill or cooler home too.
 
 const Audio = preload("res://scripts/audio.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 const CANAL := 3.0                 # canal spans z in [-CANAL, CANAL]
 const LANES := [-6.0, 6.0]         # lane centre x per team
@@ -533,7 +534,7 @@ func _process(_dt: float) -> void:
 	_local_plan = {}
 	if t != null and t.get("data") != null and t.data.has("span") and _st(t) == 0:
 		var aim: Vector3 = game.rig.aim() if game.rig != null else me.aim_flat
-		_local_plan = plan(me.global_position, aim, t)
+		_local_plan = plan(Interp.drawn_pos(me), aim, t)   # the ghost sits by the drawn body
 	_show_ghost(t)
 	_wall_sounds()
 

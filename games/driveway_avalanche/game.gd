@@ -55,6 +55,7 @@ const META := {
 }
 
 const Audio = preload("res://scripts/audio.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ---------------------------------------------------------------- tuning knobs
 const ROUND_TIME := 45.0
@@ -969,14 +970,15 @@ func _guide_tick(me, is_me_it: bool) -> void:
 		for g in _guide:
 			g.visible = false
 		return
-	var head: Vector3 = me.global_position + Vector3.UP * 0.9
+	var at: Vector3 = Interp.drawn_pos(me)   # the guide starts by the drawn body
+	var head: Vector3 = at + Vector3.UP * 0.9
 	var rq := PhysicsRayQueryParameters3D.create(head, head + game.rig.aim() * 60.0)
 	rq.collision_mask = 1
 	rq.exclude = [me.get_rid()]
 	var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(rq)
 	var tgt: Vector3 = hit["position"] if not hit.is_empty() else head + game.rig.aim() * 60.0
-	var dir := roll_dir(me.global_position, tgt)
-	var start: Vector3 = me.global_position + dir * 1.3
+	var dir := roll_dir(at, tgt)
+	var start: Vector3 = at + dir * 1.3
 	for i in _guide.size():
 		var q: Vector3 = start + dir * (1.2 + i * 2.6)
 		var g: MeshInstance3D = _guide[i]

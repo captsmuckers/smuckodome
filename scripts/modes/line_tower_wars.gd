@@ -3372,7 +3372,7 @@ func _lab_screen(li: int, c: int) -> Vector2:
 ## 2 picks a ball launcher (its ghost follows the cursor), a click on the lawn builds it; a click on it
 ## selects it, 1 upgrades it, 2 2 sells it (one press only arms it); 1 + Shift-clicks build two sprinklers
 ## and keep placing, RMB cancels; 7 sends a gnome from anywhere; a controller walks the card with D-pad
-## right and sends with {use}. Every one of them goes to the server as a request (_srv_req).
+## right and sends with {use}, L-stick click folds and unfolds the YARDS board. Every one of them goes to the server as a request (_srv_req).
 func _lab_keys(host) -> void:
 	if host == null or _hud == null:
 		if _ltw_t > 5.0 and not _lab_done:
@@ -3489,7 +3489,17 @@ func _lab_keys(host) -> void:
 		18:
 			if t > 0.5:
 				lab_m["pad_send_income"] = int(L.inc - float(x.inc1))
-				lab_m["ok"] = lab_m.placing and lab_m.ghost_green and lab_m.built == TOWERS[T_LAUNCHER].name and lab_m.placing_after == -1 and lab_m.selected \
+				_lab_key(JOY_BUTTON_LEFT_STICK, true)   # L-stick click folds the YARDS board (B)
+				step.call(19)
+		19:
+			if t > 0.3:
+				lab_m["l3_folds"] = not _hud._board_open and "(L3)" in str(_hud._board_head[0].text)
+				_lab_key(JOY_BUTTON_LEFT_STICK, true)
+				step.call(20)
+		20:
+			if t > 0.3:
+				lab_m["l3_unfolds"] = _hud._board_open
+				lab_m["ok"] = lab_m.l3_folds and lab_m.l3_unfolds and lab_m.placing and lab_m.ghost_green and lab_m.built == TOWERS[T_LAUNCHER].name and lab_m.placing_after == -1 and lab_m.selected \
 					and lab_m.level == 2 and lab_m.sold and lab_m.deselected and lab_m.shift_built == 2 and lab_m.still_placing and lab_m.rmb_cancel \
 					and lab_m.send_income == CREEPS[C_GNOME].inc and lab_m.cursor == C_GNOME and lab_m.pad_send_income == CREEPS[C_GNOME].inc
 				_lab_done = true

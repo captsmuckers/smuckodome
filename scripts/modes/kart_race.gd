@@ -12,6 +12,7 @@ extends "res://scripts/modes/mode.gd"
 
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const LAPS := 3
 const BASE_SPEED := 13.5
 const CPU_FILL := 4          # CPU neighbours fill the grid up to this many karts
@@ -264,7 +265,7 @@ func _process(dt: float) -> void:
 			s = {"e": _loop_player(e, _eng_streams[0], -10.0), "s": _loop_player(e, _skid_streams[0] if not _skid_streams.is_empty() else null, -60.0),
 				"p": e.global_position, "v": 0.0, "slip": 0.0}
 			_eng[k] = s
-		var pos: Vector3 = e.global_position
+		var pos: Vector3 = Interp.drawn_pos(e)   # per frame: the tick position would stall every other frame on fast screens
 		var vel: Vector3 = (pos - (s.p as Vector3)) / maxf(dt, 0.001)
 		s.p = pos
 		if vel.length() > 45.0:

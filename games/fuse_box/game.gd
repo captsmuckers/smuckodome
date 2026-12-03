@@ -63,6 +63,7 @@ const META := {
 }
 
 const Audio = preload("res://scripts/audio.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ------------------------------------------------------------------ tuning
 const HALF_X := 8.0           # garage half width (x)
@@ -1104,7 +1105,7 @@ func _process(dt: float) -> void:
 		var who = game.players_by_peer.get(int(st[3])) if game != null else null
 		mk.visible = on and stage in [St.TURN, St.RESOLVE] and who != null and is_instance_valid(who)
 		if mk.visible:
-			mk.global_position = who.global_position + Vector3.UP * (1.55 + sin(_now * 4.0) * 0.08)
+			mk.global_position = Interp.drawn_pos(who) + Vector3.UP * (1.55 + sin(_now * 4.0) * 0.08)
 			mk.rotation.y = _now * 3.0
 			mk.scale = Vector3.ONE * (1.6 if tl < 2.0 and stage == St.TURN and fmod(_now, 0.3) < 0.15 else 1.3)
 		var ring: MeshInstance3D = _rings[k]
@@ -1112,7 +1113,7 @@ func _process(dt: float) -> void:
 		ring.visible = mk.visible
 		sp.visible = mk.visible
 		if mk.visible:
-			var feet: Vector3 = who.global_position
+			var feet: Vector3 = Interp.drawn_pos(who)
 			feet.y = 0.05
 			ring.global_position = feet
 			ring.scale = Vector3.ONE * (1.0 + 0.08 * sin(_now * 6.0))
@@ -1186,7 +1187,7 @@ func _bolts_tick(dt: float) -> void:
 		var to: Vector3 = b[2] + Vector3(0, -0.4, 1.0)
 		var e = game.entities.get(int(b[3])) if int(b[3]) > 0 else null
 		if e != null and is_instance_valid(e):
-			to = e.global_position + Vector3.UP * 0.3
+			to = Interp.drawn_pos(e) + Vector3.UP * 0.3
 		var from: Vector3 = b[2]
 		var segs := 7
 		var prev := from

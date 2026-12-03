@@ -2,8 +2,8 @@ extends CanvasLayer
 ## The on-screen UI both Line Tower Wars modes share (solo `ltw`, Team `tltw`). The layout follows the
 ## classic tower-wars console, drawn in SmuckoDome's cartoon look (ink panels, chunky outlines):
 ##   top:          lives / flamingo bars | the clock medallion | gold, income, pests, status
-##   top left:     [Tab] Help and [B] Board keys, then the last few sends (small)
-##   top right:    NEXT INCOME countdown, then the scoreboard (every player in their colour; B folds it)
+##   top left:     [Tab] Help and [B] Board keys (pad: Back / L3), then the last few sends (small)
+##   top right:    NEXT INCOME countdown, then the scoreboard (every player in their colour; B or L-stick click folds it)
 ##   bottom:       minimap | the selected thing (portrait, stats, level pips, a bar) | 6x2 command card
 ##                 (top row: build, bottom row: send); tooltips pop up over whatever the cursor points at
 ##
@@ -1089,14 +1089,15 @@ func _show_top(v: Dictionary) -> void:
 	for hk in _help_keys:
 		if hk[1] != "" and game != null and game.hud != null:
 			hk[0].text = game.hud.key_of(hk[1])
-	_help_keys[1][0].get_parent().get_parent().get_parent().visible = not Controls.using_pad
+		elif hk[1] == "":
+			hk[0].text = _board_key()
 
 
 func _show_board(b: Dictionary) -> void:
 	_board.visible = not b.is_empty()
 	if b.is_empty():
 		return
-	_board_head[0].text = str(b.get("title", "")) + ("" if _board_open else "   (B)")
+	_board_head[0].text = str(b.get("title", "")) + ("" if _board_open else "   (%s)" % _board_key())
 	var cols: Array = b.get("cols", [])
 	for i in 2:
 		_board_head[i + 1].text = str(cols[i]) if i < cols.size() and _board_open else ""
@@ -1308,8 +1309,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
 		if k == KEY_B:
-			_board_open = not _board_open
-			_show_board(_v.get("board", {}))
+			toggle_board()
 			get_viewport().set_input_as_handled()
 			return
 		if k == KEY_QUOTELEFT and not _v.get("card", {}).get("tiers", []).is_empty():
@@ -1324,12 +1324,25 @@ func _unhandled_input(e: InputEvent) -> void:
 		if i >= 0 and not _v.get("card", {}).get("items", []).is_empty():   # (spectators keep 1-9 for the camera)
 			press(i)
 			get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_STICK:
+		toggle_board()   # L-stick click: the pad's B (R-stick click recentres; Back is Help, as Tab)
+		get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
 		step_cursor(1 if e.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_SHOULDER and not _v.get("card", {}).get("tiers", []).is_empty():
 		cycle_tier()
 		get_viewport().set_input_as_handled()
+
+
+## B / L-stick click: fold or unfold the YARDS board.
+func toggle_board() -> void:
+	_board_open = not _board_open
+	_show_board(_v.get("board", {}))
+
+
+func _board_key() -> String:
+	return "L3" if Controls.using_pad else "B"
 
 
 ## A card slot was pressed (a hotkey, or a lab): tell the mode, unless it's greyed out.

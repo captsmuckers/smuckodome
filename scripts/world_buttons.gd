@@ -21,6 +21,8 @@ extends Node3D
 ##   button_label(bid) -> String      client: the hover name now ("" = the one from add())
 ##   led_text(lid)                    client: an LED's text now: a String, [String, Color], or null for the
 ##                                    server's text (set_led)
+##   (mode) button_actions() -> Array client: the actions that press a button now (default ["grab", "use"];
+##                                    Deadline on a pad: ["use"], its RT fires)
 ##   id                               (optional) the handler's id (tid); default "m". Button ids (bid) are
 ##                                    the handler's own strings.
 ##
@@ -675,7 +677,8 @@ func _process(dt: float) -> void:
 		else:
 			rpc_id(1, "s_hover", hover)
 	_ui_tick()
-	if hover != "" and (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus():
+	var acts := _press_actions()
+	if hover != "" and (Input.is_action_just_pressed(acts[0]) or (acts.size() > 1 and Input.is_action_just_pressed(acts[1]))) and get_window().has_focus():
 		var e: Dictionary = all[hover]
 		if e.lit:
 			_predicted[hover] = _now
@@ -686,6 +689,15 @@ func _process(dt: float) -> void:
 				rpc_id(1, "s_press", e.tid, e.bid)
 		else:
 			AudioX.at("clunk", pos_of(hover), 0.3, 1.5)
+
+
+## {grab} and {use} press a button, unless the mode narrows it (Deadline on a pad: only X, its RT fires).
+func _press_actions() -> Array:
+	if mode != null and is_instance_valid(mode) and mode.has_method("button_actions"):
+		var a: Array = mode.button_actions()
+		if not a.is_empty():
+			return a
+	return ["grab", "use"]
 
 
 func _pick_now() -> String:
@@ -818,7 +830,7 @@ func _ui_tick() -> void:
 			nm = o.to_upper()
 	_ui_name.text = nm
 	_ui_name.add_theme_color_override("font_color", Color(1, 0.93, 0.45) if e.lit else Color(0.75, 0.75, 0.75))
-	var chip := "[%s] press" % h.cap_of("grab")
+	var chip := "[%s] press" % h.cap_of(str(_press_actions()[0]))
 	if not e.lit:
 		var t := int(e.team)
 		chip = ("%s ONLY" % ["RED", "BLUE"][t]) if t >= 0 and t < 2 and _my_team() != t else "not now"

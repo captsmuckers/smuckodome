@@ -44,6 +44,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Rick = preload("res://games/big_rick/rick.gd")
 const BossBar = preload("res://games/big_rick/boss_bar.gd")
 const CamRig = preload("res://scripts/camera_rig.gd")   # bots and labs aim only where a camera can look
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ------------------------------------------------------------------ tuning knobs
 const COURSES := ["APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL"]
@@ -1800,7 +1801,7 @@ func _draw_stars() -> void:
 			l.pixel_size = 0.006
 			_stars[pid] = l
 		var l: Label3D = _stars[pid]
-		l.global_position = p.global_position + Vector3(0, 1.2 + 0.08 * sin(_cl_t * 6.0), 0)
+		l.global_position = Interp.drawn_pos(p) + Vector3(0, 1.2 + 0.08 * sin(_cl_t * 6.0), 0)
 		l.rotation_degrees.z = sin(_cl_t * 4.0) * 12.0
 
 

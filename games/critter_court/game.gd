@@ -2294,7 +2294,7 @@ func _tick_spins(dt: float) -> void:
 		s["t"] = float(s["t"]) + dt
 		var p = game.players_by_peer.get(int(s["pid"]))
 		if p != null and is_instance_valid(p):
-			l.global_position = p.global_position + Vector3.UP * 1.5
+			l.global_position = Interp.drawn_pos(p) + Vector3.UP * 1.5
 		var t: float = s["t"]
 		if t < 0.9:
 			var step := int(t * 14.0)
@@ -2364,7 +2364,7 @@ func _update_pen_goal() -> void:
 			var d: float = q.global_position.distance_to(me.global_position)
 			if d < bd:
 				bd = d
-				best = q.global_position
+				best = Interp.drawn_pos(q)
 		if best == Vector3.INF and _cl_pete != Vector3.INF:
 			best = _cl_pete
 		arrow_target = best
@@ -2565,7 +2565,7 @@ func _update_reticle() -> void:
 		return
 	var aim: Vector3 = game.rig.aim()
 	var flat := Vector3(aim.x, 0, aim.z).normalized()
-	var origin: Vector3 = me.global_position + Vector3.UP * 0.5 + flat * 0.55
+	var origin: Vector3 = Interp.drawn_pos(me) + Vector3.UP * 0.5 + flat * 0.55
 	var cands: Array = []
 	for pid in game.players_by_peer:
 		var q = game.players_by_peer[pid]

@@ -9,6 +9,7 @@ extends "res://scripts/modes/mode.gd"
 ## Most house left after ROUND_TIME wins. A house at 0% burns down and loses on the spot (both in the same
 ## tick: a draw). Hoses per yard scale with the team (1-3).
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const ROUND_TIME := 90.0             # (120 -> 90, review 3.3 N2)
 const HP_MAX := 100.0
 const DRAIN_MIN := 0.25              # % per second for a just-lit room...
@@ -988,7 +989,7 @@ func _reticle_tick(me) -> void:
 		_reticle.visible = false
 		return
 	var aim: Vector3 = game.rig.aim()
-	var pos := hand_pos(me.global_position, aim)
+	var pos := hand_pos(Interp.drawn_pos(me), aim)
 	var v := throw_vel(aim)
 	var space := get_world_3d().direct_space_state
 	var step := 1.0 / 30.0

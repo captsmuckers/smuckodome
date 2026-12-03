@@ -224,56 +224,95 @@ static func tick(_h, _p, _d: Dictionary, _dt: float) -> void:
 	pass
 
 
-## A bot's next buy on its build list (parts first), or "".
+## Bot builds (Dota / League style): BAND-AIDS to lane with, SNEAKERS first (boots), upgraded into the build's
+## first item, then the role's core, and six finished items at the end (no parts left in a slot). Against a fed
+## enemy (see bot_step's `fed`) GOALIE PADS move up to the third buy (or replace the last item).
 const BOT_BUILDS := {
-	"kev": ["pads", "skates", "bat", "bandaids"],
-	"bri": ["firstaid", "walkie", "pads"],
-	"sadie": ["noodle", "bat", "squirt", "skates"],
-	"pip": ["bat", "skates", "glass"],
-	"finn": ["glass", "squirt", "pads"],
-	"bea": ["bat", "walkie", "pads"],
-	"bo": ["walkie", "firstaid", "glass"],
-	"wes": ["skates", "pads", "glass"],
+	"kev": ["skates", "pads", "walkie", "bat", "firstaid", "squirt"],     # tank: boots, armour, join fights, then damage
+	"bri": ["walkie", "firstaid", "pads", "glass", "skates", "squirt"],   # healer: be where the fight is, heal more
+	"sadie": ["skates", "noodle", "bat", "squirt", "glass", "pads"],      # ranged carry: range, then damage
+	"pip": ["skates", "bat", "glass", "noodle", "squirt", "pads"],        # melee assassin: speed and burst
+	"finn": ["walkie", "glass", "squirt", "firstaid", "pads", "skates"],  # area caster: ability damage, cooldowns
+	"bea": ["skates", "bat", "walkie", "pads", "glass", "firstaid"],      # pusher: damage vs buildings
+	"bo": ["walkie", "firstaid", "glass", "pads", "skates", "squirt"],    # support: utility first
+	"wes": ["skates", "pads", "glass", "walkie", "firstaid", "bat"],      # summoner: survive, cooldowns for the pets
 }
+const BOT_BANDAIDS_UNTIL := 3    # keep a BAND-AIDS stack until this many finished items
 
 
-## After its own build, a bot fills its slots from this list (then the rest goes on sends).
-const BOT_MORE := ["pads", "skates", "glass", "bat", "firstaid", "squirt", "walkie", "noodle"]
+## The finished items this bot is building, in order (the defensive pick moved up against a fed enemy).
+static func bot_plan(hero_id: String, fed := false) -> Array:
+	var plan: Array = BOT_BUILDS.get(hero_id, BOT_BUILDS.kev).duplicate()
+	if fed:
+		var i := plan.find("pads")
+		if i < 0:
+			plan[plan.size() - 1] = "pads"
+			i = plan.size() - 1
+		if i > 2:
+			plan.remove_at(i)
+			plan.insert(2, "pads")
+	return plan
 
 
-static func bot_next(d: Dictionary, hero_id: String) -> String:
-	var build: Array = BOT_BUILDS.get(hero_id, []).duplicate()
-	for key in BOT_MORE:
-		if not build.has(key) and build.size() < 7:
-			build.append(key)
-	var free := SLOTS - count(d)
-	for key in build:
-		if free <= 0 and has(d, key) < 0 and not ITEMS[key].has("stack"):
-			# (full: only a finished item whose parts are already in the slots fits)
-			var parts_owned := 0
-			for pk in ITEMS[key].parts:
-				if has(d, pk) >= 0:
-					parts_owned += 1
-			if parts_owned == 0:
-				continue
-		if key == "bandaids":
-			var j := has(d, "bandaids")
-			if j < 0 or int(d.items[j].n) <= 1:
-				return key
-			continue
-		if has(d, key) >= 0:
-			continue
-		# Parts first (the cheapest missing one), then the finished item.
-		for pk in ITEMS[key].parts:
-			var need := 0
-			for q in ITEMS[key].parts:
-				if q == pk:
-					need += 1
-			var own := 0
-			for sl in d.items:
-				if not (sl as Dictionary).is_empty() and sl.k == pk:
-					own += 1
-			if own < need:
-				return pk
-		return key
+static func _finished_owned(d: Dictionary, plan: Array) -> int:
+	var n := 0
+	for k in plan:
+		if has(d, k) >= 0:
+			n += 1
+	return n
+
+
+## The next finished item on the plan this bot doesn't have, or "" (build done).
+static func bot_next(d: Dictionary, hero_id: String, fed := false) -> String:
+	for k in bot_plan(hero_id, fed):
+		if has(d, k) < 0:
+			return k
 	return ""
+
+
+## The bot's next shop step: ["buy", key], ["sell", slot] or [] (nothing to do / can't afford it yet).
+## Parts of the next item while there are slots for them; when slots run short it buys the finished item
+## outright (the price covers the missing parts) and sells what isn't on the plan (BAND-AIDS late, stray parts).
+static func bot_step(d: Dictionary, hero_id: String, wallet: float, fed := false) -> Array:
+	var plan := bot_plan(hero_id, fed)
+	var nfin := _finished_owned(d, plan)
+	var bj := has(d, "bandaids")
+	if nfin < BOT_BANDAIDS_UNTIL and (bj < 0 or int(d.items[bj].n) <= 1) and count(d) < SLOTS:
+		return ["buy", "bandaids"] if wallet >= float(ITEMS.bandaids.fee) else []
+	var target := bot_next(d, hero_id, fed)
+	if target == "":
+		return []
+	# Parts of the target still missing (a recipe may need the same part twice).
+	var missing: Array = []
+	var want := {}
+	for pk in ITEMS[target].parts:
+		want[pk] = int(want.get(pk, 0)) + 1
+		var have := 0
+		for sl in d.items:
+			if not (sl as Dictionary).is_empty() and sl.k == pk:
+				have += 1
+		if have < int(want[pk]):
+			missing.append(pk)
+	var free := SLOTS - count(d)
+	if missing.size() > 0 and free >= missing.size():
+		# The cheapest missing part (SNEAKERS first: boots early).
+		var best: String = missing[0]
+		for pk in missing:
+			if best != "sneakers" and (pk == "sneakers" or total(pk) < total(best)):
+				best = pk
+		return ["buy", best] if wallet >= float(total(best)) else []
+	var pr: Array = price(d, target)
+	if wallet < float(pr[0]):
+		return []
+	# Room for the finished item? (its owned parts free their slots)
+	if count(d) - (pr[1] as Array).size() < SLOTS:
+		return ["buy", target]
+	# No room: sell something that isn't on the plan and isn't a part of the target (BAND-AIDS first).
+	var junk := -1
+	for i in SLOTS:
+		var sl: Dictionary = d.items[i]
+		if sl.is_empty() or plan.has(sl.k) or ITEMS[target].parts.has(sl.k):
+			continue
+		if junk < 0 or sl.k == "bandaids":
+			junk = i
+	return ["sell", junk] if junk >= 0 else []
