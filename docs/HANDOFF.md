@@ -5,8 +5,17 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 ## Where things stand (updated 2026-12-03 overnight; owner asleep, autonomous work authorized "until I tell you otherwise")
 - **Live:** **v0.11.0** (published 2026-12-03: phase 2 A-E games review, owner's music picks, 16 players, RTS Tower Wars, casino enter-to-play, karts/paintball). The owner restarts the server to pick it up.
 - Known test debt: `voice_level` fails on this VM on every run, v0.10.2 included (`tone_level`: the level meter dips to 0 inside the "on" window). `ys_big` (16-player Yard Sale) times out under parallel load and passes alone.
-- **Wave 1 in flight (agent worktrees under .claude/worktrees/):** Lunch Wars MOBA phase A+ (Dota/LoL parity, docs/designs/lunch_wars_moba.md), Tower Wars WC3 LTW parity (docs/designs/tower_wars_wc3.md), Deadline CoD-Zombies parity (docs/designs/wave_survival.md), shadows/cascades + main menu backdrop, game start redesign (30 s ready-up -> 5 s, level fly-over, practice-round vote, host overrides, lobby setting to disable practice).
-- **Wave 2 queued:** physics interpolation at 120 Hz, results screen redesign, casino polish/bug pass, Duck Duck Goose 12-player escape tuning, voice_level investigation, then general bug hunting across modes.
+- **Merged on master since v0.11.0 (pushed, NOT released):** Tower Wars WC3 rounds 1+2, Deadline CoD round 1, Lunch Wars MOBA round 1, shadows + menu backdrop, casino bug pass, game start redesign (pre-game / fly-over / practice). Release it as v0.12.0 after `tools/test_changed.sh --full` with no agents running.
+- **Stopped mid-work 2026-12-03 ~07:00 (usage limit), each in .claude/worktrees/agent-<id> (branch worktree-agent-<id>); commits are partial, check `git status` there for uncommitted work, finish, test, merge:**
+  | Agent id | Work |
+  |---|---|
+  | a4c6fa305f3b92e25 | Deadline round 2: deadline_shift runs to its 30-min cap, bot unwedges, fire-sale boxes, window swipes, CoD feel, balance |
+  | a3d2c49ef55e52fec | Lunch Wars round 2: wave counter bug, hint line under the ability bar, bots push to a steal, Tab scoreboard, sounds, controller keys |
+  | ae51691afc3ece1de | Results screen podium/card redesign (labs were passing; screenshots not taken) |
+  | af703003c642ec445 | Physics interpolation at 120 Hz (owner's "blur") |
+  | aa87103e9d5554e95 | Bug hunt: error sweep with extra bots, DDG 12-player tuning, voice_level verdict, physics sanity |
+- **Owner questions:** poker chip dumping (friends can lose daily chips to one player who cashes out up to 100 Smuckbucks/day; stopping it = no cash-out of poker winnings). (Elevator's "FALL OFF = YOU'RE OUT" callout: owner OK'd it, 2026-12-03.)
+
 - Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline should match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible; names/art/maps stay original.
 
 ## Machines and roles

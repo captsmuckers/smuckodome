@@ -32,8 +32,24 @@ shared HUD `scripts/ui/ltw_hud.gd`.
    damage types + 75% sell. Labs `ltw_branch`, `tltw_econ`.
 4. Tab cards and DESIGN.md.
 
+## Round 2 (2026-12-03)
+1. **Send tiers** (row 3 / late game): I / II / III tabs in the card header (Reforged's tier buttons; click, ` or
+   LB cycles). Solo 18 sends (tier II 7:00-10:00, III 10:00-13:00), Team 15 (II 7:00-9:00, III 10:00-12:00): the
+   tier-I models scaled up with far more HP per gold (the gate admits one pest at a time, so late gold has to buy HP
+   per pest); HEAVY ones can't be bounced and take half the slow. Bots send from the top two open tiers and often save
+   for the newest. Solo rush hour turns one more pest per wave into its tier-II version from its 4th wave.
+   Result (bot matches): solo 4 / 6 / 8 yards end by elimination at ~15-18 min with < $500 banked (were: the clock,
+   $10-48k unspent, 0-1 yards out); Team 3v3 spends its gold and ends on flamingos near the end (20 min kept).
+   Labs `ltw_bots` (asserts elimination, half the yards out, tier II used), `ltw_bots8`, `ltw_tiers`.
+2. **Grid hotkeys** (row 13): Settings > Controls option, WC3 4x3 card on QWER / ASDF / ZXCV (both modes); the
+   letters are lifted off walking / use / reload... while the card is up. 1-= stays the default.
+3. **HUD overlaps:** world labels under a HUD panel are hidden (the "PEST..." sign behind the YARDS board, name tags
+   under the minimap); announcements wrap between the side panels.
+
 ## Not done / next
-- More send tiers for late game (WC3 has 4 tiers / 36 creeps; ours 6 / 5): late-game gold still piles up for rich bots.
-- WC3 grid hotkeys (QWER / ASDF) as an option next to 1-=.
+- WC3 has 4 tiers / 36 creeps; ours 3 tiers / 18 (solo). A 4th tier, or more per tier (a page per tier), if late
+  games still feel samey once humans play them.
+- Food chip (tower count / cap) still left out (row 11).
+- Balance with humans: bots defend with half their spend; humans who turtle may still reach rush hour.
 
 Decisions are listed in the final report and in DESIGN.md.

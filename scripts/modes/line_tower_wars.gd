@@ -92,7 +92,30 @@ const CREEPS := [
 	{"name": "DELIVERY DRONE", "cost": 30, "inc": 3, "hp": 100.0, "spd": 1.8, "arm": "metal", "lives": 1, "bounty": 5, "unlock": 240.0, "n": 1, "stock": 6, "rs": 2.5, "fly": true, "tip": "FLIES over the maze"},
 	{"name": "FLAMINGO FLOCK", "cost": 45, "inc": 4, "hp": 40.0, "spd": 2.1, "arm": "plain", "lives": 1, "bounty": 1, "unlock": 330.0, "n": 5, "stock": 5, "rs": 3.0, "tip": "5 plastic flamingos"},
 	{"name": "ICE CREAM TRUCK", "cost": 200, "inc": 12, "hp": 2200.0, "spd": 0.75, "arm": "metal", "lives": 5, "bounty": 20, "unlock": 540.0, "n": 1, "stock": 3, "rs": 12.0, "boss": true, "tip": "BOSS: 5 lives, won't bounce"},
+	# TIER II (WC3 LTW's later send tiers: the card's tier tabs). Bigger versions of the six (vis = the model
+	# they're built from, sc = its scale): late gold buys HP per pest, since the gate lets one in at a time.
+	{"name": "GNOME KING", "cost": 70, "inc": 5, "hp": 1000.0, "spd": 1.4, "arm": "ceramic", "lives": 2, "bounty": 4, "unlock": 420.0, "n": 1, "stock": 10, "rs": 2.0, "vis": 0, "sc": 1.6, "crown": true, "tip": "a crowned gnome, ceramic"},
+	{"name": "RACCOON GANG", "cost": 110, "inc": 8, "hp": 340.0, "spd": 2.7, "arm": "fur", "lives": 1, "bounty": 3, "unlock": 450.0, "n": 4, "stock": 6, "rs": 3.0, "vis": 1, "sc": 1.2, "tip": "4 big raccoons, fast, furry"},
+	{"name": "RIDING MOWER", "cost": 180, "inc": 12, "hp": 3600.0, "spd": 1.0, "arm": "metal", "lives": 3, "bounty": 10, "unlock": 480.0, "n": 1, "stock": 6, "rs": 4.0, "vis": 2, "sc": 1.4, "col": Color(0.25, 0.6, 0.3), "heavy": true, "tip": "HEAVY tank, metal: won't bounce, half slow"},
+	{"name": "CARGO DRONE", "cost": 170, "inc": 11, "hp": 1400.0, "spd": 1.7, "arm": "metal", "lives": 2, "bounty": 9, "unlock": 510.0, "n": 1, "stock": 5, "rs": 4.0, "vis": 3, "sc": 1.6, "fly": true, "tip": "FLIES, carries 2 lives"},
+	{"name": "FLAMINGO PARADE", "cost": 220, "inc": 14, "hp": 320.0, "spd": 2.2, "arm": "plain", "lives": 1, "bounty": 2, "unlock": 540.0, "n": 6, "stock": 4, "rs": 6.0, "vis": 4, "sc": 1.3, "tip": "6 big flamingos"},
+	{"name": "GARBAGE TRUCK", "cost": 650, "inc": 36, "hp": 14000.0, "spd": 0.7, "arm": "metal", "lives": 8, "bounty": 40, "unlock": 600.0, "n": 1, "stock": 3, "rs": 15.0, "vis": 5, "sc": 1.15, "col": Color(0.35, 0.55, 0.3), "boss": true, "heavy": true, "tip": "BOSS: 8 lives, won't bounce"},
+	# TIER III: the end game.
+	{"name": "GARDEN GIANT", "cost": 320, "inc": 18, "hp": 8500.0, "spd": 1.3, "arm": "ceramic", "lives": 3, "bounty": 16, "unlock": 600.0, "n": 1, "stock": 8, "rs": 3.0, "vis": 0, "sc": 2.3, "crown": true, "heavy": true, "tip": "HEAVY ceramic giant: won't bounce"},
+	{"name": "BLACK BEAR", "cost": 480, "inc": 26, "hp": 10500.0, "spd": 2.1, "arm": "fur", "lives": 4, "bounty": 24, "unlock": 630.0, "n": 1, "stock": 6, "rs": 4.0, "vis": 1, "sc": 2.1, "col": Color(0.16, 0.13, 0.12), "heavy": true, "tip": "HEAVY, fast and furry, 4 lives"},
+	{"name": "TRACTOR", "cost": 800, "inc": 40, "hp": 28000.0, "spd": 0.85, "arm": "metal", "lives": 5, "bounty": 40, "unlock": 660.0, "n": 1, "stock": 5, "rs": 6.0, "vis": 2, "sc": 2.0, "col": Color(0.2, 0.55, 0.25), "heavy": true, "tip": "HEAVY metal wall on wheels"},
+	{"name": "BLIMP", "cost": 750, "inc": 38, "hp": 13000.0, "spd": 1.2, "arm": "metal", "lives": 4, "bounty": 36, "unlock": 690.0, "n": 1, "stock": 4, "rs": 7.0, "vis": 3, "sc": 2.5, "col": Color(0.75, 0.8, 0.95), "fly": true, "tip": "FLIES, 4 lives"},
+	{"name": "FLAMINGO STAMPEDE", "cost": 900, "inc": 44, "hp": 1900.0, "spd": 2.4, "arm": "plain", "lives": 1, "bounty": 6, "unlock": 720.0, "n": 8, "stock": 3, "rs": 9.0, "vis": 4, "sc": 1.6, "tip": "8 giant flamingos"},
+	{"name": "MONSTER TRUCK", "cost": 2600, "inc": 110, "hp": 110000.0, "spd": 0.6, "arm": "metal", "lives": 12, "bounty": 150, "unlock": 780.0, "n": 1, "stock": 2, "rs": 25.0, "vis": 5, "sc": 1.35, "col": Color(0.9, 0.25, 0.2), "boss": true, "heavy": true, "tip": "BOSS: 12 lives, won't bounce"},
 ]
+const TIER_N := 6                            # sends per tier (the card's bottom row)
+const TIERS := 3
+const TIER_NAMES := ["I", "II", "III"]
+
+
+## The tier-I pest a send is drawn as (its model, its colour, flamingo spacing...).
+static func vis_of(k: int) -> int:
+	return int(CREEPS[k].get("vis", k))
 const C_GNOME := 0
 const C_RACCOON := 1
 const C_MOWER := 2
@@ -138,6 +161,7 @@ var kills := {}
 var leaks_caused := {}
 var lives_lost := {}
 var sent_gold := {}
+var _tier_sent := [0, 0, 0]   # sends per tier (labs, results)
 
 # labs
 var _autopilot := false
@@ -413,8 +437,12 @@ func server_start() -> void:
 			n = MAX_LANES
 		"ltw_net":
 			n = 8
-		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys", "ltw_econ", "ltw_branch":
+		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys", "ltw_econ", "ltw_branch", "ltw_tiers":
 			n = 4
+		"ltw_bots8":
+			n = 8
+	if Net.lab.begins_with("ltw_bots") and OS.has_environment("LTW_LANES"):   # (tuning runs)
+		n = int(OS.get_environment("LTW_LANES"))
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
 	_setup_lanes(n)
 	for pid in Net.audience():   # (spectators too)
@@ -470,7 +498,7 @@ func _new_lane(i: int) -> Dictionary:
 	return {"i": i, "pid": -(i + 1), "bot": true, "name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "gold": START_GOLD, "inc": 0.0,
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
 		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
-		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "stolen": 0,
+		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": _zeros(CREEPS.size()), "stolen": 0,
 		"res": [0, 0, 0, 0, 0, 0], "res_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
 
 
@@ -505,6 +533,13 @@ static func _full_stock() -> Array:
 	var out: Array = []
 	for cd in CREEPS:
 		out.append(int(cd.stock))
+	return out
+
+
+static func _zeros(n: int) -> Array:
+	var out: Array = []
+	out.resize(n)
+	out.fill(0.0)
 	return out
 
 
@@ -785,6 +820,7 @@ func send(i: int, k: int) -> String:
 	L.stock[k] = int(L.stock[k]) - 1
 	L.inc += cd.inc
 	sent_gold[L.pid] = sent_gold.get(L.pid, 0) + cd.cost
+	_tier_sent[k / TIER_N] += 1
 	lanes[t].threat += cd.cost
 	for n in int(cd.n):
 		lanes[t].queue.append([k, i])
@@ -833,7 +869,7 @@ func _queue_tick(dt: float) -> void:
 		L.rush_turn = not from_rush
 		var e: Array = L.rq.pop_front() if from_rush else L.queue.pop_front()
 		_spawn_creep(L.i, e[0], e[1])
-		L.q_t = SPAWN_GAP * (0.5 if e[0] == C_FLAMINGO else 1.0)
+		L.q_t = SPAWN_GAP * (0.5 if vis_of(e[0]) == C_FLAMINGO else 1.0)
 
 
 # ------------------------------------------------------------------ pests (server)
@@ -904,7 +940,7 @@ func _leak(id: int) -> void:
 			S.stolen = int(S.stolen) + got
 	game.fx("poof", _w(d.lane, Vector2(0, DOOR_Z), 1.0), 0.8)
 	if cd.get("boss", false):
-		game.announce("The ICE CREAM TRUCK got into %s's house! (-%d lives)" % [L.name, n])
+		game.announce("The %s got into %s's house! (-%d lives)" % [cd.name, L.name, n])
 	if L.lives <= 0:
 		_knock_out(L)
 
@@ -996,7 +1032,7 @@ func _towers_tick(dt: float) -> void:
 				tw.cd = S.cd
 				for d in list:
 					if creeps.has(d.id) and not CREEPS[d.k].get("fly", false) and at.distance_squared_to(Vector2(d.x, d.z)) < r2:
-						d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, S.slow)
+						d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, S.slow * (0.5 if CREEPS[d.k].get("heavy", false) else 1.0))
 						d.slow_t = 0.4
 						_hurt(d.id, S.dmg * S.cd * dmt[CREEPS[d.k].arm], L.i)
 				continue
@@ -1010,7 +1046,7 @@ func _towers_tick(dt: float) -> void:
 				var cd: Dictionary = CREEPS[d.k]
 				if cd.get("fly", false) and not S.air:
 					continue
-				if tw.k == T_TRAMP and (cd.get("boss", false) or d.imm > 0.0):
+				if tw.k == T_TRAMP and (cd.get("boss", false) or cd.get("heavy", false) or d.imm > 0.0):
 					continue
 				if at.distance_squared_to(Vector2(d.x, d.z)) > r2:
 					continue
@@ -1058,7 +1094,7 @@ func _towers_tick(dt: float) -> void:
 						_hurt(d.id, S.dmg * dmt[CREEPS[d.k].arm], L.i)
 			else:
 				if S.has("chill") and creeps.has(best.id):
-					best.slow = maxf(best.slow if best.slow_t > 0.0 else 0.0, float(S.chill))
+					best.slow = maxf(best.slow if best.slow_t > 0.0 else 0.0, float(S.chill) * (0.5 if CREEPS[best.k].get("heavy", false) else 1.0))
 					best.slow_t = 1.5
 				_hurt(best.id, dmg, L.i)
 
@@ -1121,13 +1157,17 @@ func _rush_tick(dt: float) -> void:
 			continue
 		# A gentler ramp than before (2 + n mowers, n/2 trucks): rush hour ends matches, it shouldn't wipe
 		# every yard on the same tick.
+		# From the 4th wave (~14:00) the neighbourhood sends tier-II pests (riding mowers, garbage trucks,
+		# cargo drones), so late defences that hold tier I still get tested.
+		# One more of them each wave from the 4th, so it ramps instead of hitting everyone like a wall.
+		var big := maxi(0, _rush_n - 3)
 		for k in 2 + _rush_n / 2:
-			L.rq.append([C_MOWER, -1])
+			L.rq.append([C_MOWER + (TIER_N if k < big else 0), -1])
 		for k in _rush_n / 3:
-			L.rq.append([C_TRUCK, -1])
+			L.rq.append([C_TRUCK + (TIER_N if k < big / 3 else 0), -1])
 		if _rush_n >= 4:
 			for k in _rush_n / 2:
-				L.rq.append([C_DRONE, -1])
+				L.rq.append([C_DRONE + (TIER_N if k < big / 2 else 0), -1])
 	_rush_n += 1
 
 
@@ -1228,10 +1268,10 @@ func _bot_decide(L: Dictionary) -> Dictionary:
 	# Drones coming? Make sure there are launchers.
 	var drones := 0
 	for e in L.queue:
-		if e[0] == C_DRONE:
+		if CREEPS[e[0]].get("fly", false):
 			drones += 1
 	for id in creeps:
-		if creeps[id].lane == L.i and creeps[id].k == C_DRONE:
+		if creeps[id].lane == L.i and CREEPS[creeps[id].k].get("fly", false):
 			drones += 1
 	var launchers := 0
 	for c in L.towers:
@@ -1345,13 +1385,22 @@ func _bot_send(L: Dictionary) -> Dictionary:
 			air += tl.towers[c].l
 	var opts: Array = []
 	var wsum := 0.0
+	# Only the top two open tiers: late, tier-I pests just clog the gate (one pest in every SPAWN_GAP).
+	var top := 0
+	for ti in TIERS:
+		if unlocked(ti * TIER_N):
+			top = ti
+	# Once a new tier is open, often save up for it rather than spend on the one below (WC3 players do).
+	var lo := top - 1
+	if top >= 1 and randf() < 0.55:
+		lo = top
 	for k in CREEPS.size():
-		if not unlocked(k) or L.gold < CREEPS[k].cost or int(L.stock[k]) <= 0:
+		if k / TIER_N < lo or not unlocked(k) or L.gold < CREEPS[k].cost or int(L.stock[k]) <= 0:
 			continue
 		var w: float = 1.0 + CREEPS[k].cost / 20.0
-		if k == C_DRONE and air < 3:
+		if CREEPS[k].get("fly", false) and air < 3 + 2 * (k / TIER_N):
 			w *= 3.0
-		if k == C_TRUCK:
+		if CREEPS[k].get("boss", false):
 			w *= 2.0
 		opts.append([k, w])
 		wsum += w
@@ -1364,7 +1413,7 @@ func _bot_send(L: Dictionary) -> Dictionary:
 		if roll <= 0.0:
 			k = o[0]
 			break
-	return {"do": "send", "kind": k, "at": Vector2(DRIVE_X, SEND_Z[k])}
+	return {"do": "send", "kind": k, "at": Vector2(DRIVE_X, SEND_Z[k % TIER_N])}
 
 
 func _bot_do(L: Dictionary, a: Dictionary) -> void:
@@ -1543,7 +1592,9 @@ func _shared_state() -> Dictionary:
 	var l: Array = []
 	var inc: Array = []
 	for L in lanes:
-		var coming := [0, 0, 0, 0, 0, 0]
+		var coming: Array = []
+		coming.resize(CREEPS.size())
+		coming.fill(0)
 		for e in L.queue + L.rq:
 			coming[e[0]] += 1
 		inc.append(coming)
@@ -1562,6 +1613,11 @@ func _shared_state() -> Dictionary:
 	for id in creeps:
 		var d: Dictionary = creeps[id]
 		inc[d.lane][d.k] += 1
+	for j in inc.size():   # (18 kinds per yard: bytes keep ltw_net in budget)
+		var pb := PackedByteArray()
+		for x in inc[j]:
+			pb.append(mini(int(x), 255))
+		inc[j] = pb
 	return {"l": l, "c": inc, "it": ceili(_income_t), "el": int(_clock), "rush": time_left <= RUSH_LEFT}
 
 
@@ -1909,45 +1965,57 @@ func _branch_bits(n: Node3D, k: int, b: int) -> void:
 
 func _creep_visual(k: int) -> Dictionary:
 	var n := Node3D.new()
-	match k:
+	# Tier II / III sends are a tier-I model (vis), scaled (sc), maybe recoloured (col) or crowned.
+	var cd: Dictionary = CREEPS[k]
+	var v := vis_of(k)
+	var sc := float(cd.get("sc", 1.0))
+	var m := Node3D.new()
+	m.scale = Vector3.ONE * sc
+	n.add_child(m)
+	match v:
 		C_GNOME:
-			_part(n, "gn_b", _cyl(0.2, 0.4, 0.14), Color(0.25, 0.45, 0.9), Vector3(0, 0.2, 0))
-			_part(n, "gn_f", _sph(0.14), Color(1.0, 0.8, 0.65), Vector3(0, 0.48, 0))
-			_part(n, "gn_beard", _sph(0.12), Color(0.95, 0.95, 0.95), Vector3(0, 0.4, -0.09))
-			_part(n, "gn_h", _cyl(0.15, 0.4, 0.0), Color(0.9, 0.15, 0.15), Vector3(0, 0.75, 0))
+			_part(m, "gn_b", _cyl(0.2, 0.4, 0.14), Color(0.25, 0.45, 0.9), Vector3(0, 0.2, 0))
+			_part(m, "gn_f", _sph(0.14), Color(1.0, 0.8, 0.65), Vector3(0, 0.48, 0))
+			_part(m, "gn_beard", _sph(0.12), Color(0.95, 0.95, 0.95), Vector3(0, 0.4, -0.09))
+			_part(m, "gn_h", _cyl(0.15, 0.4, 0.0), Color(0.9, 0.15, 0.15), Vector3(0, 0.75, 0))
 		C_RACCOON:
-			_part(n, "rc_b", _box(Vector3(0.36, 0.3, 0.6)), Color(0.45, 0.45, 0.48), Vector3(0, 0.2, 0))
-			_part(n, "rc_h", _sph(0.17), Color(0.5, 0.5, 0.52), Vector3(0, 0.35, -0.35))
-			_part(n, "rc_m", _box(Vector3(0.3, 0.07, 0.05)), Color(0.08, 0.08, 0.08), Vector3(0, 0.38, -0.5))
-			_part(n, "rc_t", _cyl(0.07, 0.45), Color(0.15, 0.15, 0.15), Vector3(0, 0.35, 0.45), Vector3(60, 0, 0))
+			_part(m, "rc_b", _box(Vector3(0.36, 0.3, 0.6)), Color(0.45, 0.45, 0.48), Vector3(0, 0.2, 0))
+			_part(m, "rc_h", _sph(0.17), Color(0.5, 0.5, 0.52), Vector3(0, 0.35, -0.35))
+			_part(m, "rc_m", _box(Vector3(0.3, 0.07, 0.05)), Color(0.08, 0.08, 0.08), Vector3(0, 0.38, -0.5))
+			_part(m, "rc_t", _cyl(0.07, 0.45), Color(0.15, 0.15, 0.15), Vector3(0, 0.35, 0.45), Vector3(60, 0, 0))
 		C_MOWER:
-			_part(n, "mw_b", _box(Vector3(0.8, 0.35, 0.95)), Color(0.85, 0.2, 0.15), Vector3(0, 0.28, 0))
-			_part(n, "mw_t", _box(Vector3(0.5, 0.2, 0.4)), Color(0.15, 0.15, 0.15), Vector3(0, 0.55, 0.1))
+			_part(m, "mw_b", _box(Vector3(0.8, 0.35, 0.95)), Color(0.85, 0.2, 0.15), Vector3(0, 0.28, 0))
+			_part(m, "mw_t", _box(Vector3(0.5, 0.2, 0.4)), Color(0.15, 0.15, 0.15), Vector3(0, 0.55, 0.1))
 			for wx in [-0.42, 0.42]:
 				for wz in [-0.35, 0.35]:
-					_part(n, "mw_w", _cyl(0.13, 0.08), Color(0.1, 0.1, 0.1), Vector3(wx, 0.13, wz), Vector3(0, 0, 90))
+					_part(m, "mw_w", _cyl(0.13, 0.08), Color(0.1, 0.1, 0.1), Vector3(wx, 0.13, wz), Vector3(0, 0, 90))
 		C_DRONE:
-			_part(n, "dr_b", _box(Vector3(0.4, 0.15, 0.4)), Color(0.9, 0.9, 0.92), Vector3(0, 1.8, 0))
-			_part(n, "dr_box", _box(Vector3(0.32, 0.26, 0.32)), Color(0.7, 0.55, 0.35), Vector3(0, 1.55, 0))
+			_part(m, "dr_b", _box(Vector3(0.4, 0.15, 0.4)), Color(0.9, 0.9, 0.92), Vector3(0, 1.8, 0))
+			_part(m, "dr_box", _box(Vector3(0.32, 0.26, 0.32)), Color(0.7, 0.55, 0.35), Vector3(0, 1.55, 0))
 			for a in 4:
 				var ang := a * PI * 0.5 + PI * 0.25
-				_part(n, "dr_r", _cyl(0.16, 0.02), Color(0.2, 0.2, 0.2), Vector3(cos(ang) * 0.3, 1.9, sin(ang) * 0.3))
-			_part(n, "dr_sh", _cyl(0.25, 0.01), Color(0, 0, 0, 0.3), Vector3(0, 0.03, 0))
+				_part(m, "dr_r", _cyl(0.16, 0.02), Color(0.2, 0.2, 0.2), Vector3(cos(ang) * 0.3, 1.9, sin(ang) * 0.3))
+			_part(m, "dr_sh", _cyl(0.25, 0.01), Color(0, 0, 0, 0.3), Vector3(0, 0.03, 0))
 		C_FLAMINGO:
-			_part(n, "fl_b", _sph(0.16), Color(1.0, 0.45, 0.65), Vector3(0, 0.55, 0))
-			_part(n, "fl_n", _cyl(0.035, 0.35), Color(1.0, 0.45, 0.65), Vector3(0, 0.8, -0.1), Vector3(-20, 0, 0))
-			_part(n, "fl_hd", _sph(0.07), Color(1.0, 0.5, 0.7), Vector3(0, 0.98, -0.16))
-			_part(n, "fl_l", _cyl(0.015, 0.45), Color(0.3, 0.3, 0.3), Vector3(0, 0.22, 0))
+			_part(m, "fl_b", _sph(0.16), Color(1.0, 0.45, 0.65), Vector3(0, 0.55, 0))
+			_part(m, "fl_n", _cyl(0.035, 0.35), Color(1.0, 0.45, 0.65), Vector3(0, 0.8, -0.1), Vector3(-20, 0, 0))
+			_part(m, "fl_hd", _sph(0.07), Color(1.0, 0.5, 0.7), Vector3(0, 0.98, -0.16))
+			_part(m, "fl_l", _cyl(0.015, 0.45), Color(0.3, 0.3, 0.3), Vector3(0, 0.22, 0))
 		C_TRUCK:
-			_part(n, "tk_b", _box(Vector3(1.0, 0.95, 1.9)), Color(0.98, 0.95, 0.9), Vector3(0, 0.65, 0))
-			_part(n, "tk_c", _box(Vector3(0.95, 0.5, 0.6)), Color(0.55, 0.8, 1.0), Vector3(0, 0.55, -1.2))
-			_part(n, "tk_cone", _cyl(0.22, 0.5, 0.0), Color(1.0, 0.75, 0.55), Vector3(0, 1.4, 0.3), Vector3(180, 0, 0))
-			_part(n, "tk_scoop", _sph(0.24), Color(1.0, 0.6, 0.8), Vector3(0, 1.75, 0.3))
+			_part(m, "tk_b", _box(Vector3(1.0, 0.95, 1.9)), Color(0.98, 0.95, 0.9), Vector3(0, 0.65, 0))
+			_part(m, "tk_c", _box(Vector3(0.95, 0.5, 0.6)), Color(0.55, 0.8, 1.0), Vector3(0, 0.55, -1.2))
+			_part(m, "tk_cone", _cyl(0.22, 0.5, 0.0), Color(1.0, 0.75, 0.55), Vector3(0, 1.4, 0.3), Vector3(180, 0, 0))
+			_part(m, "tk_scoop", _sph(0.24), Color(1.0, 0.6, 0.8), Vector3(0, 1.75, 0.3))
 			for wx in [-0.5, 0.5]:
 				for wz in [-1.0, 0.6]:
-					_part(n, "tk_w", _cyl(0.2, 0.12), Color(0.1, 0.1, 0.1), Vector3(wx, 0.2, wz), Vector3(0, 0, 90))
-	var top := 2.1 if k == C_DRONE else (1.95 if k == C_TRUCK else 1.05)
-	var bw := 1.0 if k == C_TRUCK else 0.6
+					_part(m, "tk_w", _cyl(0.2, 0.12), Color(0.1, 0.1, 0.1), Vector3(wx, 0.2, wz), Vector3(0, 0, 90))
+	if cd.has("col"):   # recolour the body (and a bear's head)
+		for j in mini(2 if v == C_RACCOON else 1, m.get_child_count()):
+			(m.get_child(j) as MeshInstance3D).material_override = Build.mat(cd.col)
+	if cd.get("crown", false):
+		_part(m, "crown", _cyl(0.17, 0.12, 0.2), Color(1.0, 0.82, 0.2), Vector3(0, 0.62, 0))
+	var top := (2.1 if v == C_DRONE else (1.95 if v == C_TRUCK else 1.05)) * sc + (0.0 if sc <= 1.0 else 0.1)
+	var bw := (1.0 if v == C_TRUCK else 0.6) * maxf(1.0, sc * 0.8)
 	_part(n, "bar_bg%d" % k, _box(Vector3(bw, 0.07, 0.03)), Color(0.1, 0.1, 0.1), Vector3(0, top, 0))
 	var bar := _part(n, "bar%d" % k, _box(Vector3(bw, 0.08, 0.04)), Color(0.3, 1.0, 0.3), Vector3(0, top, 0))
 	add_child(n)
@@ -2113,6 +2181,8 @@ var _sel := -1                  # client: the selected gadget (a cell of our own
 var _page := 0                  # client: the card's top row: 0 = build, 1 = the RESEARCH page
 const A_BRANCH_B := 35          # card action: upgrade the selected level-3 gadget into its second branch
 var _cur_view := -1             # client: the controller's card cursor
+var _tier := 0                  # client: the send tier tab the bottom row shows
+var _tier_seen := {0: true}     # client: tiers looked at since they opened (a new one's tab glows)
 var _ghosts := {}               # client: kind -> ghost model
 var _gmat: StandardMaterial3D = null
 
@@ -2195,8 +2265,11 @@ func _cmd_local(a: int) -> void:
 		_sel = -1
 	elif a > A_RESEARCH and a < A_RESEARCH + TOWERS.size():
 		_req(a, 0)
-	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
-		_req(a, 0)
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + TIER_N:
+		_req(a, _tier)   # (the slot + the tier tab: the server picks the kind)
+	elif a >= LtwHud.A_TIER and a < LtwHud.A_TIER + TIERS:
+		_tier = a - LtwHud.A_TIER
+		_tier_seen[_tier] = true
 
 
 ## The ghost of gadget (action a) under the cursor: a see-through model, the tile outline and its range.
@@ -2249,7 +2322,7 @@ func ghost_problem(li: int, c: int, k: int) -> String:
 	for id in _cv:
 		var v: Dictionary = _cv[id]
 		var pos: Vector3 = (v.n as Node3D).position
-		if int(v.k) != C_DRONE and absf(pos.x - cx - cc.x) < CELL * 0.95 and absf(pos.z - cc.y) < CELL * 0.95:
+		if not CREEPS[int(v.k)].get("fly", false) and absf(pos.x - cx - cc.x) < CELL * 0.95 and absf(pos.z - cc.y) < CELL * 0.95:
 			return "A pest is in the way"
 	return ""
 
@@ -2299,7 +2372,7 @@ func _ui_hover(at: Vector3, o: Vector3, d: Vector3) -> Dictionary:
 	var bd := 0.75
 	for id in _cv:
 		var v: Dictionary = _cv[id]
-		var pos: Vector3 = (v.n as Node3D).position + Vector3.UP * (1.7 if int(v.k) == C_DRONE else (0.7 if int(v.k) == C_TRUCK else 0.35))
+		var pos: Vector3 = (v.n as Node3D).position + Vector3.UP * (1.7 if vis_of(int(v.k)) == C_DRONE else (0.7 if vis_of(int(v.k)) == C_TRUCK else 0.35)) * float(CREEPS[int(v.k)].get("sc", 1.0))
 		var r := (pos - o).length() * sin(d.angle_to(pos - o))
 		if r < bd:
 			bd = r
@@ -2342,7 +2415,9 @@ func pest_tip(k: int, hp: float) -> Dictionary:
 			weak.append(dt)
 	var lines: Array = [_cap1(str(cd.tip)) + ".", "HP %d / %d · speed %.1f" % [int(mx * hp), mx, cd.spd],
 		"Costs %d li%s%s" % [cd.lives, "fe" if cd.lives == 1 else "ves", (" · weak to " + ", ".join(PackedStringArray(weak))) if not weak.is_empty() else ""]]
-	return {"title": cd.name, "c": CREEP_COL[k], "lines": lines, "cost": "Bounty $%d" % cd.bounty}
+	if cd.get("heavy", false):
+		lines.append("Heavy: no bouncing, half slow")
+	return {"title": cd.name, "c": CREEP_COL[vis_of(k)], "lines": lines, "cost": "Bounty $%d" % cd.bounty}
 
 
 ## The minimap: whose yard is under the cursor.
@@ -2405,8 +2480,8 @@ func _srv_req(pid: int, a: int, arg: int) -> String:
 			sell(li, arg)
 		else:
 			why = "nothing there"
-	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
-		why = send(li, a - LtwHud.A_SEND)
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + TIER_N:
+		why = send(li, a - LtwHud.A_SEND + TIER_N * clampi(arg, 0, TIERS - 1))   # arg = the tier tab
 		if why == "":
 			game.fx("poof", _w(li, Vector2(0, GATE_Z + 1.0), 1.2), 0.4)
 	else:
@@ -2500,7 +2575,8 @@ func _view(p, li: int) -> Dictionary:
 		var sp := _card_sends(items, gold, tgt, me)
 		if port.is_empty():
 			port = sp
-		v.card = {"title": str(stat(_vis_kinds[li][_sel], _vis_lvls[li][_sel]).name) if _sel >= 0 and _vis_kinds[li][_sel] != 0 else ("RESEARCH  ·  SEND" if _page == 1 else "BUILD  ·  SEND"), "items": items}
+		v.card = {"title": str(stat(_vis_kinds[li][_sel], _vis_lvls[li][_sel]).name) if _sel >= 0 and _vis_kinds[li][_sel] != 0 else ("RESEARCH  ·  SEND" if _page == 1 else "BUILD  ·  SEND"), "items": items,
+			"tiers": _tier_tabs(), "tier": _tier}
 	if port.is_empty():
 		port = {"glyph": "face", "c": mc.lightened(0.2), "title": str(me[1]),
 			"sub": ("Coming at you: " + ", ".join(PackedStringArray(parts))) if coming > 0 else "Nothing coming at you (for now)",
@@ -2660,12 +2736,33 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 
 ## Bottom row: the six sends (they go to the next yard round the ring). The portrait shows the one the
 ## controller's card cursor is on.
+## "5 " for tier-I groups (5 FLAMINGO FLOCK); later tiers' names already say it (RACCOON GANG).
+static func _n_of(k: int) -> String:
+	return ("%d " % int(CREEPS[k].n)) if int(CREEPS[k].n) > 1 and k < TIER_N else ""
+
+
+## The send-tier tabs in the card's header (WC3 LTW Reforged's tier buttons): open once the tier's
+## first send unlocks; a newly opened one glows until you look at it.
+func _tier_tabs() -> Array:
+	var out: Array = []
+	for t in TIERS:
+		var first := float(CREEPS[t * TIER_N].unlock)
+		var unl := maxi(0, int(first) - _cel)
+		var names: Array = []
+		for s in TIER_N:
+			names.append(str(CREEPS[t * TIER_N + s].name).capitalize())
+		out.append({"text": TIER_NAMES[t], "state": 2 if unl > 0 else 0, "new": unl <= 0 and not _tier_seen.has(t), "name": "SEND TIER %s" % TIER_NAMES[t],
+			"tip": [", ".join(PackedStringArray(names)) + ".", "Opens at %s · ` (LB) switches tiers" % _mmss(int(first))], "why": ("Opens in %s" % _mmss(unl)) if unl > 0 else ""})
+	return out
+
+
 func _card_sends(items: Array, gold: int, tgt: int, me: Array = []) -> Dictionary:
 	var who: String = str(_cl[tgt][1]) if tgt >= 0 else "nobody"
 	var bold := 1.0 + _cel / BOLD_T
 	var stock: Array = me[8] if me.size() > 9 else []
 	var rf: Array = me[9] if me.size() > 9 else []
-	for k in CREEPS.size():
+	for slot in TIER_N:
+		var k := _tier * TIER_N + slot
 		var cd: Dictionary = CREEPS[k]
 		var unl := maxi(0, int(cd.unlock) - _cel)
 		var st := int(stock[k]) if k < stock.size() else int(cd.stock)
@@ -2674,13 +2771,15 @@ func _card_sends(items: Array, gold: int, tgt: int, me: Array = []) -> Dictionar
 		var tip := ["To %s: %s." % [who, cd.tip], "HP %d · speed %.1f · %s" % [int(cd.hp * bold), cd.spd, _armor_line(str(cd.arm))],
 			"Steals %d li%s if it gets in · +%d income for you" % [cd.lives, "fe" if cd.lives == 1 else "ves", cd.inc],
 			"Stock %d / %d, one more every %ds" % [st, int(cd.stock), int(cd.rs)]]
-		items[6 + k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %s%s" % ["5 " if cd.n > 1 else "", cd.name], "cost": "$%d" % cd.cost, "state": stt,
+		if cd.get("heavy", false):
+			tip.insert(2, "Heavy: trampolines can't bounce it, slows work half as well")
+		items[6 + slot] = {"a": LtwHud.A_SEND + slot, "icon": "c%d" % k, "c": CREEP_COL[vis_of(k)], "name": "SEND %s%s" % [_n_of(k), cd.name], "cost": "$%d" % cd.cost, "state": stt,
 			"note": _mmss(unl), "tip": tip, "stock": st if unl <= 0 else -1,
 			"cd": (float(rf[k]) / 100.0 if k < rf.size() else 0.0) if unl <= 0 and st < int(cd.stock) else 0.0,
 			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Out of stock: one more in %ds" % refill) if st <= 0 else (("Need $%d more" % (cd.cost - gold)) if gold < cd.cost else ""))}
 	var k := -1
-	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
-		k = _cur_view - LtwHud.A_SEND
+	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + TIER_N:
+		k = _tier * TIER_N + _cur_view - LtwHud.A_SEND
 	if k < 0:
 		return {}
 	var cd: Dictionary = CREEPS[k]
@@ -2688,7 +2787,7 @@ func _card_sends(items: Array, gold: int, tgt: int, me: Array = []) -> Dictionar
 	var bar := [0.0, "Unlocks in %s" % _mmss(unl), Color(0.5, 0.5, 0.55)]
 	if unl <= 0:
 		bar = [minf(1.0, float(gold) / cd.cost), "$%d / $%d" % [mini(gold, cd.cost), cd.cost], Color(0.3, 0.7, 0.35) if gold >= cd.cost else Color(0.75, 0.3, 0.3)]
-	return {"icon": "c%d" % k, "c": CREEP_COL[k], "title": ("5 " if cd.n > 1 else "") + cd.name, "sub": "To %s: %s" % [who, cd.tip],
+	return {"icon": "c%d" % k, "c": CREEP_COL[vis_of(k)], "title": _n_of(k) + cd.name, "sub": "To %s: %s" % [who, cd.tip],
 		"stats": [["HP", "%d" % int(cd.hp * bold)], ["Speed", "%.1f" % cd.spd], ["Armor", str(cd.arm)], ["Lives", "%d" % cd.lives], ["Bounty", "$%d" % cd.bounty], ["Income", "+%d" % cd.inc]],
 		"bar": bar}
 
@@ -2743,6 +2842,17 @@ func _shot_tick() -> void:
 					_hud._mouse = mid + Vector2(260, 140)
 				else:
 					_hud._mouse = cam.unproject_position(_w(li, cell_center(int(_shot_x.c))) + Vector3.UP * 0.4)
+		"tiers":   # 13:50 in, tier III on the card (the cursor on the monster truck), big pests walking in
+			if not _shot_x.has("t") and game.is_server:
+				_shot_x["t"] = true
+				_clock = 830.0
+				lanes[li].gold = 3000.0
+				for k in [6, 8, 12, 13, 9, 14, 7, 10, 15, 11]:
+					lanes[li].queue.append([k, (li + 1) % n_lanes])
+			_tier = 2
+			_tier_seen[2] = true
+			var cell: Panel = _hud._cells[11].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
 		"research":   # the RESEARCH page, the cursor on the grill's research
 			_page = 1
 			var cell: Panel = _hud._cells[2].p
@@ -2773,7 +2883,7 @@ func _shot_tick() -> void:
 				_shot_x["id"] = best
 			if _cv.has(int(_shot_x.id)):
 				var v: Dictionary = _cv[int(_shot_x.id)]
-				_hud._mouse = cam.unproject_position((v.n as Node3D).position + Vector3.UP * (1.7 if int(v.k) == C_DRONE else 0.35))
+				_hud._mouse = cam.unproject_position((v.n as Node3D).position + Vector3.UP * (1.7 if vis_of(int(v.k)) == C_DRONE else 0.35))
 
 
 ## The minimap: every yard (lawn, driveway), gadgets, pests and players. Only what we already draw.
@@ -2803,7 +2913,7 @@ func _map_data() -> Dictionary:
 	var dots: Array = []
 	for id in _cv:
 		var n: Node3D = _cv[id].n
-		var boss: bool = int(_cv[id].k) == C_TRUCK
+		var boss: bool = CREEPS[int(_cv[id].k)].get("boss", false)
 		dots.append([Vector2(n.position.x, n.position.z), Color(1, 0.85, 0.2) if boss else Color(1, 0.3, 0.25), 3.0 if boss else 1.7])
 	for pid in game.players_by_peer:
 		var p = game.players_by_peer[pid]
@@ -2857,10 +2967,10 @@ func _lab_setup() -> void:
 	if not Net.lab.begins_with("ltw"):
 		return
 	match Net.lab:
-		"ltw_bots":
+		"ltw_bots", "ltw_bots8":
 			_autopilot = true
 			_instant = true
-			_sim_mult = 6
+			_sim_mult = int(OS.get_environment("LTW_SIM")) if OS.has_environment("LTW_SIM") else 6   # (LTW_SIM: faster tuning runs)
 		"ltw_walk":
 			_autopilot = true
 		"ltw_load":
@@ -2894,7 +3004,12 @@ func _lab_tick(dt: float) -> void:
 			_lab_tips(host)
 		"ltw_keys":
 			_lab_keys(host)
-		"ltw_bots", "ltw_walk":
+		"ltw_tiers":
+			_lab_tiers(host)
+		"ltw_bots", "ltw_bots8", "ltw_walk":
+			for L in lanes:
+				if not L.alive and not _lab_x.has("out%d" % L.i):
+					_lab_x["out%d" % L.i] = snappedf(_clock / 60.0, 0.1)
 			if OS.has_environment("LTW_DEBUG") and int(_clock / 30.0) != int(_lab_x.get("dbg", -1)):
 				_lab_x["dbg"] = int(_clock / 30.0)
 				var row: Array = []
@@ -2913,7 +3028,19 @@ func _lab_tick(dt: float) -> void:
 					tws.append(L.towers.size())
 				lab_m["income"] = incs
 				lab_m["towers"] = tws
-				lab_m["ok"] = _winner >= 0 and _clock >= 8.0 * 60.0 and _clock <= 21.0 * 60.0
+				var outs_at: Array = []
+				var banked := 0
+				for L in lanes:
+					outs_at.append(_lab_x.get("out%d" % L.i, -1))
+					if L.alive:
+						banked = maxi(banked, int(L.gold))
+				lab_m["out_min"] = outs_at
+				lab_m["banked"] = banked   # the most gold any surviving yard sat on at the end
+				lab_m["tier_sends"] = _tier_sent
+				# Late game (WC3 LTW): big send tiers soak up the gold and end the match by elimination before
+				# the clock; at least half the yards get knocked out and the last tier gets used.
+				lab_m["ok"] = _winner >= 0 and _clock >= 8.0 * 60.0 and _clock <= 21.0 * 60.0 and _out_order.size() >= n_lanes / 2 \
+					and (Net.lab == "ltw_walk" or (_over_why == "last yard standing" and int(_tier_sent[1]) > 0))
 				_lab_done = true
 				lab_report()
 		"ltw_net":
@@ -3365,6 +3492,107 @@ func _lab_keys(host) -> void:
 				lab_m["ok"] = lab_m.placing and lab_m.ghost_green and lab_m.built == TOWERS[T_LAUNCHER].name and lab_m.placing_after == -1 and lab_m.selected \
 					and lab_m.level == 2 and lab_m.sold and lab_m.deselected and lab_m.shift_built == 2 and lab_m.still_placing and lab_m.rmb_cancel \
 					and lab_m.send_income == CREEPS[C_GNOME].inc and lab_m.cursor == C_GNOME and lab_m.pad_send_income == CREEPS[C_GNOME].inc
+				_lab_done = true
+				lab_report()
+
+
+## ltw_tiers: the send-tier tabs (locked until their time, ` cycles the open ones, a click picks one, the
+## bottom row then sends that tier) and the WC3 grid hotkeys (4x3 card, QWER... press the slots, WASD
+## stops walking while the card is up and comes back after).
+func _lab_tiers(host) -> void:
+	if host == null or _hud == null:
+		if _ltw_t > 5.0 and not _lab_done:
+			lab_m["ok"] = false
+			lab_m["why"] = "no HUD"
+			_lab_done = true
+			lab_report()
+		return
+	var li := _lane_of_pid(1)
+	if li < 0:
+		return
+	var L: Dictionary = lanes[li]
+	var x: Dictionary = _lab_x
+	var t := _ltw_t - float(x.get("t", 0.0))
+	var step := func(n: int) -> void:
+		_lab_phase = n
+		x["t"] = _ltw_t
+	match _lab_phase:
+		0:
+			if _ltw_t > 0.8:
+				L.gold = 20000.0
+				lab_m["tabs"] = _hud._v.get("card", {}).get("tiers", []).size()
+				_lab_key(KEY_QUOTELEFT)   # tier II is locked at 0:00: stays on I
+				step.call(1)
+		1:
+			if t > 0.4:
+				lab_m["locked_stays"] = _tier == 0
+				lab_m["locked_refused"] = _srv_req(1, LtwHud.A_SEND + 0, 1) != ""   # (a client that skips the tab)
+				_clock = 540.0   # tier II open, III not yet
+				step.call(2)
+		2:
+			if t > 0.6:
+				_lab_key(KEY_QUOTELEFT)
+				step.call(3)
+		3:
+			if t > 0.4:
+				lab_m["tier_after_key"] = _tier
+				x["inc0"] = L.inc
+				_lab_key(KEY_7)   # tier II, slot 0: GNOME KING
+				step.call(4)
+		4:
+			if t > 0.5:
+				lab_m["tier2_income"] = int(L.inc - float(x.inc0))
+				_lab_key(KEY_QUOTELEFT)   # III is locked: wraps round to I
+				step.call(5)
+		5:
+			if t > 0.4:
+				lab_m["wrapped"] = _tier == 0
+				var tp: Control = _hud._tiers[1].p
+				var r: Rect2 = _hud._rect_of(tp)
+				_lab_mouse(r.position + r.size * 0.5)
+				step.call(6)
+		6:
+			if t > 0.4:
+				lab_m["clicked_tab"] = _tier
+				# Grid hotkeys on: the card goes 4x3 with QWER... keys.
+				LtwHud.Controls.ltw_grid = true
+				step.call(7)
+		7:
+			if t > 0.4:
+				lab_m["grid_cols"] = _hud._card_grid.columns
+				lab_m["grid_key0"] = (_hud._cells[0].key as Label).text
+				var w_bound := false
+				for ev in InputMap.action_get_events("move_up"):
+					if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_W:
+						w_bound = true
+				lab_m["w_lifted"] = not w_bound
+				_lab_key(KEY_Q)   # slot 0: SPRINKLER
+				step.call(8)
+		8:
+			if t > 0.4:
+				lab_m["q_places"] = _hud.placing == LtwHud.A_BUILD + T_SPRINKLER
+				_hud.cancel_place()
+				x["inc1"] = L.inc
+				_lab_key(KEY_D)   # slot 6: the bottom row's first send (tier II now: GNOME KING)
+				step.call(9)
+		9:
+			if t > 0.5:
+				lab_m["d_sends"] = int(L.inc - float(x.inc1))
+				LtwHud.Controls.ltw_grid = false
+				step.call(10)
+		10:
+			if t > 0.4:
+				var w_back := false
+				for ev in InputMap.action_get_events("move_up"):
+					if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_W:
+						w_back = true
+				lab_m["w_back"] = w_back
+				lab_m["cols_back"] = _hud._card_grid.columns
+				lab_m["key0_back"] = (_hud._cells[0].key as Label).text
+				lab_m["ok"] = lab_m.tabs == TIERS and lab_m.locked_stays and lab_m.locked_refused and lab_m.tier_after_key == 1 \
+					and lab_m.tier2_income == CREEPS[TIER_N].inc and lab_m.wrapped and lab_m.clicked_tab == 1 and lab_m.grid_cols == 4 \
+					and lab_m.grid_key0 == "Q" and lab_m.w_lifted and lab_m.q_places and lab_m.d_sends == CREEPS[TIER_N].inc \
+					and w_back and lab_m.cols_back == 6 and lab_m.key0_back == "1"
 				_lab_done = true
 				lab_report()
 
