@@ -92,7 +92,7 @@ var _shop_foot: Label
 var _alt := false
 var _f_held := false
 var _pad_slot := 0                # controller: the item slot D-pad left / right picks (R-stick click uses it)
-var _pad_shop := 0                # controller: the highlighted SNACK SHACK cell
+var _pad_shop := 0                # controller: the highlighted SNACK SHACK cell; ORDER.size() + k = your item slot k (sell)
 var _ind: MeshInstance3D = null   # the aim indicator (a strip, a ring at the spot, a ring round you)
 var _ind_range: MeshInstance3D = null
 var _looks_t := 0.0
@@ -873,7 +873,8 @@ func _unhandled_input(e: InputEvent) -> void:
 ## The controller's Lunch Wars buttons (raw, like the keys above; other modes never see them):
 ##   Y = ultimate (hold to aim, release to cast; LB + Y learns it), D-pad left / right = pick an item slot,
 ##   R-stick click = use it, L-stick click = recall (asleep: buyback; in your yard: open / close the SNACK SHACK).
-##   With the shop open: D-pad left / right / up / down moves the highlight, R-stick click buys.
+##   With the shop open: D-pad left / right / up / down moves the highlight, R-stick click buys. D-pad down from
+##   the last shop row moves the highlight onto your own item slots (the bottom bar): R-stick click there sells.
 ##   (R is pad B and E is X through lunch_wars.gd local_input_bits; Q stays LT.)
 func _pad_button(e: InputEventJoypadButton) -> void:
 	var bi: int = e.button_index
@@ -894,18 +895,34 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				_f_held = true
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
 			var d := -1 if bi == JOY_BUTTON_DPAD_LEFT else 1
-			if _shop_open:
+			if _shop_open and _pad_shop >= n:
+				_pad_shop = n + posmod(_pad_shop - n + d, _slots.size())
+				_pad_hover()
+			elif _shop_open:
 				_pad_shop = posmod(_pad_shop + d, n)
-				_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+				_pad_hover()
 			else:
 				_pad_slot = posmod(_pad_slot + d, _slots.size())
 		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
 			if not _shop_open:
 				return   # (the camera zoom keeps these outside the shop)
-			_pad_shop = clampi(_pad_shop + (-6 if bi == JOY_BUTTON_DPAD_UP else 6), 0, n - 1)
-			_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+			var up := bi == JOY_BUTTON_DPAD_UP
+			if _pad_shop >= n:   # (on your slots: up goes back to the shop's last row)
+				if up:
+					_pad_shop = mini((n - 1) / 6 * 6 + (_pad_shop - n), n - 1)
+			elif up:
+				_pad_shop = maxi(0, _pad_shop - 6) if _pad_shop >= 6 else _pad_shop
+			elif _pad_shop + 6 < n:
+				_pad_shop += 6
+			elif _pad_shop / 6 == (n - 1) / 6:
+				_pad_shop = n + mini(_pad_shop % 6, _slots.size() - 1)   # (below the last row: your slots)
+			else:
+				_pad_shop = n - 1
+			_pad_hover()
 		JOY_BUTTON_RIGHT_STICK:
-			if _shop_open:
+			if _shop_open and _pad_shop >= n:
+				_act(5, _pad_shop - n)
+			elif _shop_open:
 				_act(4, _pad_shop)
 			else:
 				_act(2, _pad_slot)
@@ -914,12 +931,22 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				close_shop()
 			elif int(m._cs.get("me", {}).get("home", 0)) == 1 and int(m._cs.get("nap", {}).get(multiplayer.get_unique_id(), 0)) <= 0:
 				open_shop()
-				_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+				_pad_hover()
 			else:
 				_act(3)
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+## The controller's shop highlight -> the tooltip (a shop cell, or one of your slots with its sell price).
+func _pad_hover() -> void:
+	var n := IT.ORDER.size()
+	if _pad_shop >= n:
+		_pad_slot = _pad_shop - n
+		_hover_tip = "it:%d" % _pad_slot
+	else:
+		_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
 
 
 func _abil_click(ev: InputEvent, slot: int) -> void:
@@ -1761,7 +1788,7 @@ func _tip_tick(me) -> void:
 			var k2 := int(parts[1])
 			if k2 >= items.size() or int(items[k2]) <= 0:
 				return
-			_item_tip(IT.ORDER[int(items[k2]) - 1], "[%d]  SELL $%d" % [k2 + 1, int(IT.total(IT.ORDER[int(items[k2]) - 1]) * IT.SELL_BACK)])
+			_item_tip(IT.ORDER[int(items[k2]) - 1], "[%s]  SELL $%d" % ["R3" if _Controls.using_pad and _shop_open else str(k2 + 1), int(IT.total(IT.ORDER[int(items[k2]) - 1]) * IT.SELL_BACK)])
 		"shop":
 			_item_tip(parts[1], "")
 	_tip.visible = true
@@ -1805,7 +1832,7 @@ func _shop_tick(mine: Dictionary, me) -> void:
 	var w: int = int(mine.get("w", 0))
 	var home: bool = int(mine.get("home", 0)) == 1
 	_shop_wal.text = "$%d%s" % [w, "" if home else "   ·   HOME ONLY"]
-	_shop_foot.text = "[D-PAD] PICK   ·   [R3] BUY   ·   [L3] CLOSE" if _Controls.using_pad else "[LMB] BUY   ·   [RMB] ON YOUR SLOT: SELL   ·   [Esc] / [P] CLOSE"
+	_shop_foot.text = ("[D-PAD] PICK   ·   [R3] SELL   ·   [L3] CLOSE" if _pad_shop >= IT.ORDER.size() else "[D-PAD] PICK   ·   [R3] BUY   ·   [D-PAD ▼] YOUR SLOTS   ·   [L3] CLOSE") if _Controls.using_pad else "[LMB] BUY   ·   [RMB] ON YOUR SLOT: SELL   ·   [Esc] / [P] CLOSE"
 	var kd := _kid(me.peer_id)
 	var items: Array = kd.get("it", [])
 	var owned := {}
@@ -1827,7 +1854,7 @@ func _shop_tick(mine: Dictionary, me) -> void:
 		c.price.add_theme_color_override("font_color", MONEY_GREEN if w >= pr and home else Color(1, 0.4, 0.35))
 		c.owned.text = "✓" if owned.has(key) else ""
 		var itd: Dictionary = IT.ITEMS[key]
-		var hl: bool = _Controls.using_pad and IT.ORDER[_pad_shop] == key
+		var hl: bool = _Controls.using_pad and _pad_shop < IT.ORDER.size() and IT.ORDER[_pad_shop] == key
 		(c.panel as Panel).add_theme_stylebox_override("panel", _sb((itd.c as Color).darkened(0.7), GOLD if hl else ((itd.c as Color) if w >= pr and home else Color(1, 1, 1, 0.12)), 4 if hl else 2, 10, 0, 0))
 
 
