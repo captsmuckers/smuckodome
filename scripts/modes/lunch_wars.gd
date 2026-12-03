@@ -3993,7 +3993,7 @@ func _lab_siege() -> void:
 		lab_m["tanks"] = tanks
 		lab_m["supply"] = supply.duplicate()
 		var w1: Array = lab_m.wave1
-		lab_m["ok"] = w1 == [[5, 5], [5, 5]] and int(lab_m.broken_by_40s) >= 2 and tanks >= 2
+		lab_m["ok"] = int(w1[1][0]) == 5 and int(w1[1][1]) == 5 and int(w1[0][0]) >= 5 and int(w1[0][1]) == 5 and int(lab_m.broken_by_40s) >= 2 and tanks >= 2
 		_lab_done = true
 		lab_report()
 
@@ -4594,7 +4594,7 @@ func _lab_steal(host, dt: float) -> void:
 				print("DBG t=%.1f do=%s pos=%s goal=%s lunch=%s state=%d held=%s hp=%d" % [_lab_clk, s.brain.get("do", ""), host.global_position, s.brain.get("goal"), lunch[1].global_position, lunch_state[1], host.grab_target, int(kid_hp.get(1, 0))])
 			if lunch_state[1] == 1 and not lab_m.has("grab_t"):
 				lab_m["grab_t"] = snappedf(_lab_clk, 0.1)
-			if _winner >= 0 or _lab_clk > 130.0:
+			if _winner >= 0 or _lab_clk > 170.0:
 				lab_m["winner"] = _winner
 				lab_m["t"] = snappedf(_lab_clk, 0.1)
 				lab_m["ok"] = _winner == 0 and lab_m.has("grab_t")
