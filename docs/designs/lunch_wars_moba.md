@@ -700,6 +700,15 @@ keeping the map, waves, buildings, heist and net. DESIGN.md section 11 is rewrit
 - 6v6: tower HP +20% a kid above 3 (+60%) and shared XP / (1 + 0.1 a kid above 3), so 6v6 paces like 3v3.
 - Rich bots (> $800) walk to a chest and send, any send, late too.
 
+- Wall repairs are contested: no taping a gap back with an enemy kid within 6 m (one 6v6 match tore 48 slabs off).
+
+**Where it stands (full `LW_FULL` bot matches, random heroes):** 3v3 with all of the above: 2 of 3 ended in a steal
+(14:07, 14:55); first tower 3:45-6:20, first broken lane 6:00-9:00, leaders level 15 at 14-17 min. 6v6: 0 of 3 since
+the contested-repair change (1 of 1 before it, 14:40): 12-18 steal tries a match, carriers die to six defenders.
+The losing team keeps diving for steals and feeding; the winning team often wins fights at home and doesn't convert.
+Next: a "group and go" steal after a won fight *near their clubhouse* (not at home), bigger 6v6 naps or one less
+defender respawn, then hero balance (12 random-hero matches are too few: 4 decided).
+
 **Built:** the Tab scoreboard (per team KOs / towers / walls, per kid hero, name, level, K / D / A, items, net worth; Tab
 shows the rules card during the pick, the pause menu always), ability cast sounds (CAST_SFX, Kenney sets in audio/),
 sent-toy ribbons in the sender's colour, minimap vision (enemies only near your kids, toys, towers, yard and WES's pets,
