@@ -140,6 +140,8 @@ var double_t := 0.0
 var pink_t := 0.0
 var fire_drill := false
 var _seen_kinds := {}
+var _last_kill := Vector2(9999, 9999)   # where the last coworker fell (the FIRE DRILL's SUPPLY ORDER)
+const DROP_LIFE := 26.0
 const ELEVATOR_T := 60.0
 const MIDNIGHT := 16
 var elevator_t := 0.0
@@ -206,6 +208,7 @@ func server_start() -> void:
 		_spawn_bots()
 	_build_entries()
 	_spawn_junk()
+	_fill_squad()
 	box.limit = randi_range(6, 10)
 	if randf() < 0.3:
 		workaholic_bot = -1   # picked from the bots at the first round
@@ -369,6 +372,56 @@ func is_over() -> bool:
 	return stage == "over"
 
 
+## A CoD squad is 4: filler bots top the team up to SQUAD (real games only; labs pick their own bots). A
+## person who joins mid-round is THE NEW HIRE on the balcony; at the next round start a filler bot leaves to
+## make room. Filler bots are 940+ and play like the lab bots (bot_input).
+const SQUAD := 4
+const FILLER_NAMES := ["Gary", "Linda", "Doug", "Trish", "Marv", "Deb", "Stu", "Rhonda"]
+var fillers: Array = []
+
+
+func _fill_squad() -> void:
+	if Net.lab != "" or not game.is_server:
+		return
+	var n := game.players_by_peer.size()
+	# too many: the newest filler goes home
+	while n > SQUAD and not fillers.is_empty():
+		var pid: int = fillers.pop_back()
+		var b = game.players_by_peer.get(pid)
+		_bots.erase(pid)
+		pl.erase(pid)
+		game.inputs.erase(pid)
+		if b != null and is_instance_valid(b):
+			game.despawn(b.eid)
+		n -= 1
+	while n < SQUAD:
+		var pid := 940
+		while game.players_by_peer.has(pid) or fillers.has(pid):
+			pid += 1
+		var k := pid - 940
+		game.spawn("player", spawn_point(pid, n) + Vector3.UP * 0.3, {"peer": pid, "name": FILLER_NAMES[k % FILLER_NAMES.size()],
+			"color": Color.from_hsv(fmod(k * 0.23 + 0.05, 1.0), 0.5, 0.85)})
+		fillers.append(pid)
+		_bots.append(pid)
+		game.inputs[pid] = {"b": 1}   # (ready on the how-to-play card)
+		var st := _pstate(pid)
+		if round_no >= 1:
+			st["$"] = START_MONEY + 150 * round_no   # joins like THE NEW HIRE (cash for the rounds missed)
+		n += 1
+
+
+## Bots: lab bots and filler bots (900+), --bot test clients. People: everyone else.
+func _is_bot(pid: int) -> bool:
+	return pid >= 900 or Net.is_bot(pid)
+
+
+func _has_people() -> bool:
+	for pid in pl:
+		if not _is_bot(pid) and game.players_by_peer.has(pid):
+			return true
+	return false
+
+
 func _shift_n() -> int:
 	var n := 0
 	for pid in pl:
@@ -409,6 +462,8 @@ func _start_round() -> void:
 				bots.append(pid)
 		workaholic_bot = bots[randi() % bots.size()] if not bots.is_empty() else 0
 	fire_drill = is_drill(round_no)
+	_fill_squad()
+	n = _shift_n()
 	round_total = count_for(round_no, n)
 	if fire_drill:
 		round_total = int(round(round_total * 0.6))
@@ -448,15 +503,22 @@ func _end_round() -> void:
 	if fire_drill:
 		fire_drill = false
 		_set_wet(traps[0].state == "on")
-		_drop_effect(0, 0)
+		# (CoD: the last dog drops a Max Ammo) the last temp leaves a SUPPLY ORDER where it fell
+		if Floor.room_at(_last_kill.x, _last_kill.y) >= 0:
+			drops.append({"k": 0, "pos": _last_kill, "t": DROP_LIFE})
+		else:
+			_drop_effect(0, 0)
 	stage = "break"
 	stage_t = BREAK_T
 	if Net.short_rounds or Net.lab == "smoke":
 		stage_t = 3.0
-	var ot_rounds := 2 if (Net.lab == "smoke" or Net.short_rounds) else 8   # (the smoke test's short shift: one overtime ride)
-	if round_no >= MIDNIGHT or (round_no > shift_end and round_no >= shift_end + ot_rounds):
+	# Endless, like CoD: the night goes on until everyone is down or every person has clocked out. (The smoke
+	# test's short shift still closes the building after one overtime ride so the match ends.)
+	if (Net.lab == "smoke" or Net.short_rounds) and round_no >= shift_end + 2:
 		_midnight()
 		return
+	if round_no == MIDNIGHT:
+		_past_midnight()
 	if _elevator_due():
 		_shift_over()
 		return
@@ -556,7 +618,12 @@ func _elevator_tick(dt: float) -> void:
 	var names: Array = []
 	for pid in riders:
 		names.append(pl[pid].name)
-	if stayers.is_empty():
+	# every person clocked out (only bots would stay): the night is over
+	var people_stay := false
+	for pid in stayers:
+		if not _is_bot(pid):
+			people_stay = true
+	if stayers.is_empty() or (_has_people() and not people_stay):
 		game.announce("CLOCKED OUT: %d" % names.size(), true)
 		stage = "wait"
 		stage_t = 3.0
@@ -569,7 +636,17 @@ func _elevator_tick(dt: float) -> void:
 		stage_t = 3.0
 
 
-## Midnight: the building closes. Whoever is still standing clocks out (and is a WORKAHOLIC).
+## Midnight (the end of round 16): nothing closes any more (CoD rounds are endless), but whoever is still
+## standing is a WORKAHOLIC.
+func _past_midnight() -> void:
+	for pid in pl:
+		if game.players_by_peer.has(pid) and int(pl[pid].st) in [UP, DOWN]:
+			note(pid, "WORKAHOLIC", "shame")
+			pl[pid].workaholic = true
+	_say("MIDNIGHT", true)
+
+
+## The smoke test's short shift: the building closes. Whoever is still standing clocks out (a WORKAHOLIC).
 func _midnight() -> void:
 	for pid in pl:
 		if game.players_by_peer.has(pid) and int(pl[pid].st) in [UP, DOWN]:
@@ -585,15 +662,18 @@ func _midnight() -> void:
 	stage_t = 3.0
 
 
+## The wall clock for round r (round 1 = 9 AM). It never stops: midnight, 1 AM... and the next morning is DAY 2.
 static func clock_text(r: int) -> String:
-	var h := 8 + r
-	var ampm := "AM" if h < 12 or h >= 24 else "PM"
+	var total := 8 + r
+	var h := total % 24
+	var day := (total - 9) / 24 + 1
+	if h == 0:
+		return "MIDNIGHT"
+	var ampm := "AM" if h < 12 else "PM"
 	var h12 := h % 12
 	if h12 == 0:
 		h12 = 12
-	if h >= 24:
-		return "MIDNIGHT"
-	return "%d:00 %s" % [h12, ampm]
+	return ("DAY %d  " % day if day > 1 else "") + "%d:00 %s" % [h12, ampm]
 
 
 func _wave_tick(dt: float) -> void:
@@ -614,7 +694,8 @@ func _wave_tick(dt: float) -> void:
 					queue -= 1
 					spawned_round += 1
 	elif queue > 0 and crowd.alive() < cap_for(n) and spawn_t <= 0.0:
-		spawn_t = randf_range(0.45, 1.0) / (1.0 + n * 0.08)
+		# (CoD: the spawn delay shrinks 5% a round)
+		spawn_t = maxf(0.12, randf_range(0.45, 1.0) / (1.0 + n * 0.08) * pow(0.95, mini(round_no - 1, 40)))
 		_spawn_one()
 	# re-queue stuck or lost coworkers at a better entry (COD does this quietly)
 	for id in crowd.z.keys():
@@ -679,7 +760,7 @@ func _pick_kind() -> int:
 func _boss_round(r: int) -> bool:
 	if Net.lab == "deadline_scale":
 		return false
-	return r == shift_end or (r > shift_end and r % 2 == 0 and r < MIDNIGHT and r - shift_end >= 2)
+	return r == shift_end or (r > shift_end and r % 2 == 0 and r - shift_end >= 2)
 
 
 var _ceo_t := 0.0
@@ -705,8 +786,9 @@ func _spawn_ceo() -> void:
 	game.announce("4:00 PM  ·  THE CEO" if round_no == shift_end else "THE CEO IS BACK", true)
 
 
+## FIRE DRILL (CoD's dog round): round 5, then every 4th round for as long as you last.
 static func is_drill(r: int) -> bool:
-	return r == 5 or r == 9 or r == 13
+	return r >= 5 and (r - 5) % 4 == 0
 
 
 func _pick_speed(_k: int) -> float:
@@ -777,6 +859,15 @@ func _set_targets() -> void:
 func _check_wipe() -> void:
 	if stage in ["wait", "over"] or round_no < 1:
 		return
+	if not fillers.is_empty():
+		var clients := false
+		for pid in game.players_by_peer:
+			if int(pid) < 900:
+				clients = true
+		if not clients:
+			stage = "wait"   # everyone left: the filler bots don't play on alone
+			stage_t = 1.0
+			return
 	var present := 0
 	var standing := 0
 	for pid in pl:
@@ -2527,6 +2618,7 @@ func crowd_boss(d: Dictionary, tgt: Array, td: float, dt: float) -> void:
 
 func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
 	stats.kills += 1
+	_last_kill = Vector2(d.x, d.z)
 	if d.k == Crowd.CEO:
 		_ceo_down(by)
 	if d.k == Crowd.REPLY:
@@ -3539,8 +3631,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			return _bot_heckle(p, t)
 		OUT:
 			return out
-	# 5. the elevator: always get in (except the one workaholic)
-	if stage == "elevator" and pid != workaholic_bot and not (Net.lab == "deadline_shift" and _lab_stays(pid)):
+	# 5. the elevator: get in when the people do (a bot never leaves a person behind)
+	if stage == "elevator" and _bot_rides(pid):
 		var cab := Vector2(0, 19.2)
 		if not in_cab(p.global_position) or cab.distance_to(pos) > 1.2:
 			out.m = _bot_go(pos, cab)
@@ -3641,6 +3733,27 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	if c.distance_to(pos) > 1.0:
 		out.m = _bot_go(pos, c) * 0.6
 	return out
+
+
+## A bot rides the elevator when every person still in the game is in the cab (or there are no people: then
+## all but the one workaholic bot ride). Filler bots stay for the overtime of anyone who stays.
+func _bot_rides(pid: int) -> bool:
+	if Net.lab == "deadline_shift" and _lab_stays(pid):
+		return false
+	var people := false
+	for q in pl:
+		if _is_bot(q) or not game.players_by_peer.has(q):
+			continue
+		var st := int(pl[q].st)
+		if st == OUT:
+			continue
+		people = true
+		var qp = game.players_by_peer.get(q)
+		if st in [BENCH, HIRE] or not in_cab(qp.global_position):
+			return false
+	if not people:
+		return pid != workaholic_bot
+	return true
 
 
 ## The best of 8 directions away from a threat that isn't into a wall (and not away from the team).
