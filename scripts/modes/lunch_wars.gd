@@ -4892,6 +4892,8 @@ func _lab_steal(host, dt: float) -> void:
 			if _lab_clk > 3.0:
 				_clock = maxf(_clock, STEAL_AT + 1.0)
 				respawn(host, _at(1, Vector2(41.6, 4.6), 1.0))     # (the clubhouse corner, where thieves got stuck)
+				for sl in slots[1]:   # (a steal window: BLUE just lost a fight, they're napping)
+					nap_until[sl.pid] = _clock + 300.0
 				_push[0] = {}
 				_push_tick(0)
 				_push[0].on = true
