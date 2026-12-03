@@ -49,6 +49,7 @@ var _lv_lbl: Label
 var _pts_chip: Panel
 var _pts_lbl: Label
 var _xp_fill: Panel
+var _pet: Array = []              # [row, fill, label, summons]
 var _abil: Array = []             # per slot: {panel, icon, name, key, ov, cd, plus, pips, cost, lock}
 var _hp_fill: Panel
 var _hp_lbl: Label
@@ -87,6 +88,10 @@ var _shop_cells: Array = []       # [{panel, icon, price, owned, key}]
 var _shop_wal: Label
 var _shop_open := false
 var _alt := false
+var _f_held := false
+var _ind: MeshInstance3D = null   # the aim indicator (a strip, a ring at the spot, a ring round you)
+var _ind_range: MeshInstance3D = null
+var _looks_t := 0.0
 var _hover_tip := ""              # what the tooltip shows now ("ab:N" / "it:N" / "shop:key")
 var _fx: Node3D
 var _shots: Array = []            # [{node, from, to, t, dur}]
@@ -337,6 +342,16 @@ func _build_bottom() -> void:
 	var xm := _meter(pv, 9, Color(0, 0, 0, 0.5))
 	(xm[2] as Label).visible = false
 	_xp_fill = xm[1]
+	# WOOF WES: BISCUIT's card (HP, nap countdown, summons).
+	var pc := HBoxContainer.new()
+	pc.add_theme_constant_override("separation", 3)
+	pv.add_child(pc)
+	var pi := _tex(pc, Vector2(18, 18))
+	pi.texture = icon("treat")
+	var pm := _meter(pc, 12, Color(0, 0, 0, 0.5))
+	(pm[0] as Control).custom_minimum_size.x = 50
+	var pn := _lbl(pc, 11, GOLD, true, 3)
+	_pet = [pc, pm[1], pm[2], pn]
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 5)
 	row.add_child(mid)
@@ -636,10 +651,19 @@ func _unhandled_input(e: InputEvent) -> void:
 		if k == KEY_ALT:
 			_alt = e.pressed
 			return
+		if k == KEY_F and not e.pressed:
+			if _f_held:   # hold F = aim the ultimate (the indicator shows), release = cast
+				_f_held = false
+				_act(0, 3)
+			get_viewport().set_input_as_handled()
+			return
 		if not e.pressed or e.echo:
 			return
 		if k == KEY_F:
-			_act(1 if e.ctrl_pressed else 0, 3)
+			if e.ctrl_pressed:
+				_act(1, 3)
+			else:
+				_f_held = true
 			get_viewport().set_input_as_handled()
 		elif k == KEY_B:
 			_act(3)
@@ -698,6 +722,206 @@ func _process(dt: float) -> void:
 	var me = game.players_by_peer.get(multiplayer.get_unique_id())
 	_ui_tick(dt, me)
 	_labels_tick(dt, me)
+	_indicator_tick(me)
+	_looks_t -= dt
+	if _looks_t <= 0.0:
+		_looks_t = 0.5
+		_looks_tick()
+
+
+# ------------------------------------------------------------------ aim indicators (hold Q / E / R / F)
+
+func _ind_mat(c: Color) -> StandardMaterial3D:
+	var mt := _mat(c)
+	mt.no_depth_test = true
+	mt.render_priority = 1
+	return mt
+
+
+func _indicator_tick(me) -> void:
+	if _ind == null:
+		_ind = MeshInstance3D.new()
+		_ind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx.add_child(_ind)
+		_ind_range = MeshInstance3D.new()
+		_ind_range.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.96
+		tm.outer_radius = 1.0
+		tm.rings = 48
+		tm.ring_segments = 4
+		_ind_range.mesh = tm
+		_ind_range.material_override = _ind_mat(Color(1, 1, 1, 0.35))
+		_fx.add_child(_ind_range)
+	_ind.visible = false
+	_ind_range.visible = false
+	if me == null or not is_instance_valid(me) or not _ui.visible or m.cursor_mode or game.hud.blocking():
+		return
+	var kd := _kid(me.peer_id)
+	var hi: int = int(kd.get("h", -1))
+	if hi < 0 or (me.net_flags & 3) != 0:
+		return
+	var slot := -1
+	if _f_held:
+		slot = 3
+	elif Input.is_action_pressed("rotate"):
+		slot = 0
+	elif Input.is_action_pressed("use") and str(m._wbtn.hover if m.get("_wbtn") != null else "") == "":
+		slot = 1
+	elif Input.is_action_pressed("reload"):
+		slot = 2
+	if slot < 0 or Input.is_key_pressed(KEY_CTRL):
+		return
+	var rk: Array = m._cs.get("me", {}).get("rk", [0, 0, 0, 0])
+	if int(rk[slot]) <= 0:
+		return
+	var ab: Dictionary = H.ab_of(H.HEROES[hi], slot)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var pos: Vector3 = me.global_position
+	var fwd := -cam.global_basis.z
+	var fa := Vector3(fwd.x, 0, fwd.z).normalized()
+	var r := float(ab.r)
+	var col := Color(0.55, 0.85, 1.0, 0.4) if slot < 3 else Color(1, 0.8, 0.3, 0.45)
+	match str(ab.aim):
+		"line":
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1.0 if r < 10.0 else 0.6, 0.02, r)
+			_ind.mesh = bm
+			_ind.material_override = _ind_mat(col)
+			_ind.global_transform = Transform3D(Basis.looking_at(fa, Vector3.UP), Vector3(pos.x, 0.08, pos.z) + fa * r * 0.5)
+			_ind.visible = true
+		"spot":
+			var spot := pos + fa * r
+			if fwd.y < -0.03:
+				var o := cam.global_position
+				spot = o + fwd * ((0.0 - o.y) / fwd.y)
+			var off := Vector3(spot.x - pos.x, 0, spot.z - pos.z).limit_length(r)
+			var cm := CylinderMesh.new()
+			var ar := float(ab.get("ar", 1.0))
+			cm.top_radius = ar
+			cm.bottom_radius = ar
+			cm.height = 0.02
+			cm.radial_segments = 32
+			_ind.mesh = cm
+			_ind.material_override = _ind_mat(col)
+			_ind.global_transform = Transform3D(Basis(), Vector3(pos.x + off.x, 0.08, pos.z + off.z))
+			_ind.visible = true
+			_ind_range.visible = true
+			_ind_range.global_transform = Transform3D(Basis().scaled(Vector3(r, 1, r)), Vector3(pos.x, 0.08, pos.z))
+		_:
+			var rr := float(ab.get("ar", r))
+			if rr <= 0.1:
+				return
+			_ind_range.visible = true
+			_ind_range.global_transform = Transform3D(Basis().scaled(Vector3(rr, 1, rr)), Vector3(pos.x, 0.08, pos.z))
+
+
+# ------------------------------------------------------------------ hero looks (props on the body, client side)
+
+func _looks_tick() -> void:
+	for pid in game.players_by_peer:
+		var p = game.players_by_peer[pid]
+		if not is_instance_valid(p):
+			continue
+		var vis = p.get("_visual")
+		if vis == null or not is_instance_valid(vis):
+			continue
+		var hi: int = int(_kid(pid).get("h", -1))
+		var cur: int = int((vis as Node).get_meta("hero", -1))
+		if cur == hi:
+			continue
+		var old = (vis as Node).get_node_or_null("HeroLook")
+		if old != null:
+			old.queue_free()
+		(vis as Node).set_meta("hero", hi)
+		if hi >= 0:
+			var n := Node3D.new()
+			n.name = "HeroLook"
+			(vis as Node).add_child(n)
+			_dress(n, str(H.HEROES[hi].id))
+
+
+func _part(n: Node3D, mesh: Mesh, at: Vector3, c: Color, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.roughness = 0.7
+	if c.a < 1.0:
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = mt
+	mi.position = at
+	mi.rotation_degrees = rot
+	n.add_child(mi)
+	return mi
+
+
+static func _bx(x: float, y: float, z: float) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(x, y, z)
+	return b
+
+
+static func _cy(r: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 16
+	return c
+
+
+static func _sp(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 12
+	s.rings = 6
+	return s
+
+
+## Each hero's props, from primitives (the design doc's "Hero looks"; -z is the front).
+func _dress(n: Node3D, id: String) -> void:
+	match id:
+		"kev":   # a cardboard box over the torso, tape strips
+			_part(n, _bx(0.66, 0.6, 0.52), Vector3(0, 0.02, 0), Color(0.74, 0.56, 0.36))
+			_part(n, _bx(0.68, 0.07, 0.54), Vector3(0, 0.2, 0), Color(0.86, 0.78, 0.6))
+			_part(n, _bx(0.08, 0.62, 0.54), Vector3(0.12, 0.02, 0), Color(0.86, 0.78, 0.6))
+		"bri":   # a nurse cap with a red cross, a fanny pack
+			_part(n, _cy(0.21, 0.12), Vector3(0, 0.86, 0), Color(1, 1, 1))
+			_part(n, _bx(0.1, 0.03, 0.03), Vector3(0, 0.88, -0.21), Color(0.9, 0.15, 0.15))
+			_part(n, _bx(0.03, 0.1, 0.03), Vector3(0, 0.88, -0.21), Color(0.9, 0.15, 0.15))
+			_part(n, _bx(0.34, 0.15, 0.14), Vector3(0, -0.16, -0.24), Color(1.0, 0.5, 0.65))
+		"sadie":   # a backwards cap, a slingshot in the right hand
+			_part(n, _sp(0.2), Vector3(0, 0.82, 0), Color(0.35, 0.75, 0.35)).scale = Vector3(1, 0.5, 1)
+			_part(n, _bx(0.26, 0.03, 0.18), Vector3(0, 0.8, 0.24), Color(0.25, 0.6, 0.25))
+			_part(n, _bx(0.04, 0.22, 0.04), Vector3(0.36, -0.08, -0.12), Color(0.5, 0.32, 0.18))
+			_part(n, _bx(0.04, 0.14, 0.04), Vector3(0.31, 0.08, -0.12), Color(0.5, 0.32, 0.18), Vector3(0, 0, 25))
+			_part(n, _bx(0.04, 0.14, 0.04), Vector3(0.41, 0.08, -0.12), Color(0.5, 0.32, 0.18), Vector3(0, 0, -25))
+		"pip":   # a pillow in hand, a sleep mask on the forehead
+			_part(n, _bx(0.46, 0.26, 0.13), Vector3(0.4, -0.02, -0.08), Color(0.95, 0.95, 1.0), Vector3(0, 0, 70))
+			_part(n, _bx(0.42, 0.07, 0.42), Vector3(0, 0.74, 0), Color(0.3, 0.32, 0.6))
+		"finn":   # goggles, a soda bottle
+			for sx in [-0.09, 0.09]:
+				_part(n, _cy(0.07, 0.05), Vector3(sx, 0.64, -0.24), Color(0.6, 0.9, 1.0, 0.8), Vector3(90, 0, 0))
+			_part(n, _bx(0.44, 0.04, 0.44), Vector3(0, 0.64, 0), Color(0.2, 0.2, 0.25))
+			_part(n, _cy(0.06, 0.26), Vector3(0.36, -0.06, -0.12), Color(0.3, 0.8, 0.45))
+		"bea":   # a hard hat, a tool belt, a toy block
+			_part(n, _sp(0.23), Vector3(0, 0.82, 0), Color(1.0, 0.82, 0.15)).scale = Vector3(1, 0.6, 1)
+			_part(n, _cy(0.29, 0.03), Vector3(0, 0.78, 0), Color(1.0, 0.82, 0.15))
+			_part(n, _bx(0.6, 0.09, 0.5), Vector3(0, -0.2, 0), Color(0.5, 0.33, 0.18))
+			_part(n, _bx(0.2, 0.2, 0.2), Vector3(0.38, -0.05, -0.12), Color(0.95, 0.35, 0.3))
+		"bo":   # a bubble wand with a bubble on it
+			_part(n, _cy(0.02, 0.42), Vector3(0.36, 0.02, -0.14), Color(0.9, 0.5, 0.8))
+			_part(n, _cy(0.1, 0.02), Vector3(0.36, 0.25, -0.14), Color(0.9, 0.5, 0.8), Vector3(90, 0, 0))
+			_part(n, _sp(0.16), Vector3(0.36, 0.48, -0.3), Color(0.75, 0.92, 1.0, 0.45))
+			_part(n, _bx(0.3, 0.16, 0.3), Vector3(0, -0.78, -0.02), Color(1.0, 0.85, 0.2))
+		"wes":   # floppy dog ears, a whistle
+			for sx in [-0.2, 0.2]:
+				_part(n, _bx(0.08, 0.26, 0.14), Vector3(sx, 0.68, 0), Color(0.55, 0.35, 0.2), Vector3(0, 0, -20.0 * signf(sx)))
+			_part(n, _cy(0.04, 0.1), Vector3(0, 0.3, -0.26), Color(0.85, 0.85, 0.9), Vector3(90, 0, 0))
 
 
 func _kid(pid: int) -> Dictionary:
@@ -733,8 +957,6 @@ func _bars_tick() -> void:
 		var f: int = int(fl.get(pid, 0))
 		# SNEAK: enemies see a sneaking kid only up close (the server still sends them: a friends' game).
 		var hide: bool = (f & 4) != 0 and p.team != my_team and me != null and is_instance_valid(me) and me.global_position.distance_to(p.global_position) > 4.0
-		if p.get("_body") != null:
-			pass
 		p.visible = not hide
 		var kd := _kid(pid)
 		var lv := str(kd.get("lv", 1))
@@ -939,6 +1161,13 @@ func _bottom(me, t: int, mine: Dictionary) -> void:
 	_port_lbl.text = hero_short(hero) if hi >= 0 else "?"
 	_lv_lbl.text = str(lv)
 	_set_meter(_xp_fill, int(mine.get("xp", 0)) / 100.0, Color(0.75, 0.5, 1.0))
+	var pc: Array = mine.get("pet", [255, 0, 0])
+	_pet[0].visible = hi >= 0 and str(hero.id) == "wes"
+	if _pet[0].visible:
+		var php: int = int(pc[0])
+		_set_meter(_pet[1], (php / 100.0) if php != 255 else 0.0, Color(0.85, 0.6, 0.3))
+		_pet[2].text = str(int(pc[1])) if php == 255 else ""
+		_pet[3].text = ("+%d" % int(pc[2])) if int(pc[2]) > 0 else ""
 	var pts: int = int(mine.get("pts", 0)) if hi >= 0 else 0
 	_pts_chip.visible = pts > 0
 	_pts_lbl.text = "+%d" % pts

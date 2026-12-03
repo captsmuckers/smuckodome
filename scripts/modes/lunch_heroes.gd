@@ -34,19 +34,19 @@ const HEROES := [
 			"tip": "Dash along your aim. The first enemy kid is knocked down for 1 s; toys in the way take x1.2."},
 		"e": {"name": "PACKING TAPE", "icon": "tape", "aim": "self", "r": 0.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 30, "pow": [80.0, 130.0, 180.0, 230.0],
 			"tip": "A shield for 4 s. Enemy kids who hit it are slowed 20% for 1 s."},
-		"r": {"name": "BELLY FLOP", "icon": "flop", "aim": "self", "r": 3.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 25, "pow": [40.0, 70.0, 100.0, 130.0],
+		"r": {"name": "BELLY FLOP", "ar": 3.0, "icon": "flop", "aim": "self", "r": 3.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 25, "pow": [40.0, 70.0, 100.0, 130.0],
 			"tip": "Slam the ground: damage around you (x2 to toys), knockback, 30% slow for 1.5 s."},
-		"f": {"name": "FORT TIME", "icon": "fort", "aim": "spot", "r": 8.0, "cd": [90.0, 75.0, 60.0], "en": 70, "pow": [3.0, 4.0, 5.0],
+		"f": {"name": "FORT TIME", "ar": 2.2, "icon": "fort", "aim": "spot", "r": 8.0, "cd": [90.0, 75.0, 60.0], "en": 70, "pow": [3.0, 4.0, 5.0],
 			"tip": "A cardboard fort drops on the spot: 4 panels in a ring for 3 / 4 / 5 s. Whoever is inside is boxed in."}},
 	{"id": "bri", "name": "BAND-AID BRI", "role": "HEALER", "c": Color(1.0, 0.55, 0.65), "hp": 240.0, "hpl": 15.0, "dmg": 18.0, "dmgl": 1.5,
 		"rng": 7.0, "acd": 1.1, "spd": 1.0, "reg": 3.5, "ranged": true, "shot": "cotton", "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
-		"q": {"name": "GROUP HUG", "icon": "hug", "aim": "self", "r": 4.5, "cd": [14.0, 12.5, 11.0, 9.5], "en": 35, "pow": [60.0, 90.0, 120.0, 150.0],
+		"q": {"name": "GROUP HUG", "ar": 4.5, "icon": "hug", "aim": "self", "r": 4.5, "cd": [14.0, 12.5, 11.0, 9.5], "en": 35, "pow": [60.0, 90.0, 120.0, 150.0],
 			"tip": "Heal your teammates and your toys around you."},
 		"e": {"name": "STICKER SHIELD", "icon": "sticker", "aim": "ally", "r": 8.0, "cd": [12.0, 11.0, 10.0, 9.0], "en": 30, "pow": [70.0, 110.0, 150.0, 190.0],
 			"tip": "The teammate nearest your crosshair (else you) gets a shield for 4 s and loses slows."},
-		"r": {"name": "JUICE SPLASH", "icon": "juice", "aim": "spot", "r": 8.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 30, "pow": [40.0, 60.0, 80.0, 100.0],
+		"r": {"name": "JUICE SPLASH", "ar": 3.0, "icon": "juice", "aim": "spot", "r": 8.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 30, "pow": [40.0, 60.0, 80.0, 100.0],
 			"tip": "A juice box bursts on the spot (3 m): teammates heal, enemies are slowed 25% for 2 s."},
-		"f": {"name": "NOT NAP TIME", "icon": "notnap", "aim": "self", "r": 12.0, "cd": [120.0, 105.0, 90.0], "en": 80, "pow": [200.0, 280.0, 360.0],
+		"f": {"name": "NOT NAP TIME", "ar": 12.0, "icon": "notnap", "aim": "self", "r": 12.0, "cd": [120.0, 105.0, 90.0], "en": 80, "pow": [200.0, 280.0, 360.0],
 			"tip": "Teammates near you heal over 4-5 s, and nobody in it can be knocked out (they stay at 1 HP)."}},
 	{"id": "sadie", "name": "SLINGSHOT SADIE", "role": "RANGED", "c": Color(0.55, 0.85, 0.45), "hp": 220.0, "hpl": 14.0, "dmg": 22.0, "dmgl": 2.0,
 		"rng": 8.0, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": true, "shot": "pebble", "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
@@ -54,7 +54,7 @@ const HEROES := [
 			"tip": "3 peas in a cone; each one that hits deals the damage."},
 		"e": {"name": "HOPSCOTCH", "icon": "hop", "aim": "line", "r": 4.0, "cd": [12.0, 10.5, 9.0, 7.5], "en": 20, "pow": [40.0, 60.0, 80.0, 100.0],
 			"tip": "Hop the way you aim; your next shot within 3 s does extra damage."},
-		"r": {"name": "MARBLE SPILL", "icon": "marbles", "aim": "spot", "r": 8.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [15.0, 25.0, 35.0, 45.0],
+		"r": {"name": "MARBLE SPILL", "ar": 3.0, "icon": "marbles", "aim": "spot", "r": 8.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [15.0, 25.0, 35.0, 45.0],
 			"tip": "Marbles on a 3 m circle for 3 s: enemies slip (slow) and take damage every second."},
 		"f": {"name": "SUPER SLINGSHOT", "icon": "slingshot", "aim": "line", "r": 25.0, "cd": [70.0, 60.0, 50.0], "en": 60, "pow": [250.0, 350.0, 450.0],
 			"tip": "A long line shot: big damage to the first kid it meets (toys don't stop it) and a huge knockback."}},
@@ -72,19 +72,19 @@ const HEROES := [
 		"rng": 1.8, "acd": 1.0, "spd": 1.0, "reg": 3.5, "ranged": false, "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
 		"q": {"name": "SODA GEYSER", "icon": "geyser", "aim": "line", "r": 4.5, "cd": [10.0, 9.0, 8.0, 7.0], "en": 30, "pow": [50.0, 80.0, 110.0, 140.0],
 			"tip": "A fizzy cone blasts kids and toys back and shorts robots for 2 s."},
-		"e": {"name": "FIZZ BOMB", "icon": "fizzbomb", "aim": "spot", "r": 10.0, "cd": [12.0, 11.0, 10.0, 9.0], "en": 35, "pow": [70.0, 110.0, 150.0, 190.0],
+		"e": {"name": "FIZZ BOMB", "ar": 3.0, "icon": "fizzbomb", "aim": "spot", "r": 10.0, "cd": [12.0, 11.0, 10.0, 9.0], "en": 35, "pow": [70.0, 110.0, 150.0, 190.0],
 			"tip": "Toss a bottle at the spot; it pops after 1 s (3 m)."},
-		"r": {"name": "STATIC SOCKS", "icon": "socks", "aim": "self", "r": 5.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [40.0, 60.0, 80.0, 100.0],
+		"r": {"name": "STATIC SOCKS", "ar": 5.0, "icon": "socks", "aim": "self", "r": 5.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [40.0, 60.0, 80.0, 100.0],
 			"tip": "Zap the 3 nearest enemies; robots and magnet tanks are stunned for 2 s."},
-		"f": {"name": "VOLCANO PROJECT", "icon": "volcano", "aim": "spot", "r": 10.0, "cd": [100.0, 90.0, 80.0], "en": 80, "pow": [60.0, 80.0, 100.0],
+		"f": {"name": "VOLCANO PROJECT", "ar": 3.0, "icon": "volcano", "aim": "spot", "r": 10.0, "cd": [100.0, 90.0, 80.0], "en": 80, "pow": [60.0, 80.0, 100.0],
 			"tip": "A vinegar volcano erupts on the spot for 5 s: damage every second (3 m) and enemies thrown up."}},
 	{"id": "bea", "name": "BUILDER BEA", "role": "PUSHER", "c": Color(0.98, 0.78, 0.2), "hp": 270.0, "hpl": 17.0, "dmg": 22.0, "dmgl": 1.5,
 		"rng": 1.8, "acd": 0.9, "spd": 1.0, "reg": 3.0, "ranged": false, "bldg": 1.5, "sig": "e", "learn": ["q", "r"], "order": ["e", "q", "r"],
-		"q": {"name": "GLUE PUDDLE", "icon": "glue", "aim": "line", "r": 4.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [15.0, 22.0, 30.0, 38.0],
+		"q": {"name": "GLUE PUDDLE", "ar": 2.5, "icon": "glue", "aim": "line", "r": 4.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [15.0, 22.0, 30.0, 38.0],
 			"tip": "A glue puddle 4 m ahead for 5 s: enemies crawl and take damage every second (fliers ignore it)."},
-		"e": {"name": "BLOCK TURRET", "icon": "turret", "aim": "spot", "r": 5.0, "cd": [18.0, 16.5, 15.0, 13.5], "en": 35, "pow": [20.0, 30.0, 40.0, 50.0],
+		"e": {"name": "BLOCK TURRET", "ar": 0.7, "icon": "turret", "aim": "spot", "r": 5.0, "cd": [18.0, 16.5, 15.0, 13.5], "en": 35, "pow": [20.0, 30.0, 40.0, 50.0],
 			"tip": "Build a block turret (300 HP) on the spot for 20 s: it shoots enemies (x2 vs buildings). 2 at most (3 at rank 4)."},
-		"r": {"name": "RALLY", "icon": "rally", "aim": "self", "r": 8.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 25, "pow": [30.0, 45.0, 60.0, 75.0],
+		"r": {"name": "RALLY", "ar": 8.0, "icon": "rally", "aim": "self", "r": 8.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 25, "pow": [30.0, 45.0, 60.0, 75.0],
 			"tip": "Your toys near you get faster and hit harder (+%) for 5 s."},
 		"f": {"name": "BIG BLOCK BUDDY", "icon": "golem", "aim": "self", "r": 0.0, "cd": [100.0, 90.0, 80.0], "en": 70, "pow": [700.0, 950.0, 1200.0],
 			"tip": "A BRICK GOLEM on your side walks down the nearest lane for 40 / 50 / 60 s."}},
@@ -94,23 +94,23 @@ const HEROES := [
 			"tip": "A slow bubble along your aim: the first enemy kid floats up, helpless, for 1.2-2.1 s."},
 		"e": {"name": "BUBBLE BOOST", "icon": "boost", "aim": "ally", "r": 8.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 25, "pow": [30.0, 35.0, 40.0, 45.0],
 			"tip": "The teammate nearest your crosshair (else you) runs faster (+%) for 3 s."},
-		"r": {"name": "SUDS", "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [20.0, 35.0, 50.0, 65.0],
+		"r": {"name": "SUDS", "ar": 4.0, "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [20.0, 35.0, 50.0, 65.0],
 			"tip": "Foam a 4 m circle for 3 s: enemies slide and take damage; teammates in it are 15% faster."},
-		"f": {"name": "GIANT BUBBLE", "icon": "giantbubble", "aim": "spot", "r": 12.0, "cd": [110.0, 100.0, 90.0], "en": 80, "pow": [2.5, 3.0, 3.5],
+		"f": {"name": "GIANT BUBBLE", "ar": 4.0, "icon": "giantbubble", "aim": "spot", "r": 12.0, "cd": [110.0, 100.0, 90.0], "en": 80, "pow": [2.5, 3.0, 3.5],
 			"tip": "Every enemy within 4 m of the spot floats in one big bubble for 2.5 / 3 / 3.5 s."}},
 	{"id": "wes", "name": "WOOF WES", "role": "SUMMONER", "c": Color(0.8, 0.55, 0.3), "hp": 230.0, "hpl": 14.0, "dmg": 16.0, "dmgl": 1.5,
 		"rng": 7.0, "acd": 1.0, "spd": 1.0, "reg": 3.0, "ranged": true, "shot": "ball", "sig": "r", "learn": ["q", "e"], "order": ["r", "q", "e"],
-		"q": {"name": "FETCH!", "icon": "fetch", "aim": "enemy", "r": 12.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 20, "pow": [40.0, 65.0, 90.0, 115.0],
+		"q": {"name": "FETCH!", "icon": "fetch", "aim": "spot", "r": 12.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 20, "pow": [40.0, 65.0, 90.0, 115.0],
 			"tip": "BISCUIT charges the enemy nearest your crosshair (knockdown), or guards the spot you aim at. Double-tap: HEEL."},
 		"e": {"name": "GOOD BOY!", "icon": "treat", "aim": "self", "r": 8.0, "cd": [14.0, 13.0, 12.0, 11.0], "en": 25, "pow": [60.0, 90.0, 120.0, 150.0],
 			"tip": "A treat for BISCUIT and your pets nearby: heal and faster bites for 4 s. While BISCUIT naps: the WHISTLE (-8 s)."},
 		"r": {"name": "GOOD AS NEW", "icon": "raise", "aim": "self", "r": 8.0, "cd": [20.0, 18.0, 16.0, 14.0], "en": 40, "pow": [2.0, 3.0, 4.0, 5.0],
 			"tip": "Raise broken toys nearby (either team's) on your side for 15 s. No wreckage: 2 ALLEY CATS come."},
-		"f": {"name": "THE WHOLE STREET'S DOGS", "icon": "dogs", "aim": "enemy", "r": 14.0, "cd": [110.0, 95.0, 80.0], "en": 80, "pow": [12.0, 15.0, 18.0],
+		"f": {"name": "THE WHOLE STREET'S DOGS", "icon": "dogs", "aim": "self", "r": 14.0, "cd": [110.0, 95.0, 80.0], "en": 80, "pow": [12.0, 15.0, 18.0],
 			"tip": "BISCUIT grows huge and neighbourhood dogs run in; they all pile on the enemy kid nearest your crosshair."}},
 ]
 ## Heroes you can pick (the rest are listed in the design doc and come later).
-const PLAYABLE := ["kev", "bri", "sadie", "pip", "finn", "bea", "bo"]
+const PLAYABLE := ["kev", "bri", "sadie", "pip", "finn", "bea", "bo", "wes"]
 ## Bots fill their team's missing roles in this order.
 const ROLE_ORDER := ["kev", "bri", "sadie", "wes", "finn", "bea", "bo", "pip"]
 
@@ -411,18 +411,25 @@ func tick(dt: float) -> void:
 		_chan_tick(p, d)
 		var b: int = int(m.game.inputs.get(pid, {}).get("b", 0))
 		var pressed: int = b & ~int(d.pb)
+		var released: int = int(d.pb) & ~b
 		d.pb = b
 		if p.knocked > 0.0 or p.grab_target != null or now < float(d.float_t):
+			d.skip = int(d.get("skip", 0)) | (b & (64 | 8 | 128))   # (a key held through a stun doesn't fire on release)
 			continue
 		if (b & 4) and now >= float(d.atk):
 			attack(p)
-		if pressed == 0:
+		if pressed == 0 and released == 0:
 			continue
+		# Hold = aim (the HUD shows the range), release = cast. Ctrl + the key learns instead.
 		var learn: bool = (b & 256) != 0
 		for pair in [[64, 0], [8, 1], [128, 2]]:
-			if pressed & int(pair[0]):
-				if learn:
-					rank_up(pid, int(pair[1]))
+			var bit: int = pair[0]
+			if (pressed & bit) and learn:
+				rank_up(pid, int(pair[1]))
+				d.skip = int(d.get("skip", 0)) | bit
+			elif released & bit:
+				if int(d.get("skip", 0)) & bit:
+					d.skip = int(d.skip) & ~bit
 				else:
 					cast(p, int(pair[1]))
 
@@ -523,6 +530,9 @@ func attack(p) -> void:
 func _hit(pid: int, t: int, tgt, dmg: float, kb: bool, from: Vector3) -> void:
 	if tgt == null or not is_instance_valid(tgt):
 		return
+	var d := kid(pid)
+	d.last_tgt = tgt     # (WOOF WES's pets go for what he hits)
+	d.last_t = m._clock
 	if tgt.has_meta("is_player"):
 		var push: Vector3 = tgt.global_position - from
 		push.y = 0.0
@@ -547,6 +557,9 @@ func cast(p, slot: int, spot := Vector3.INF, target = null) -> String:
 	if rank <= 0:
 		return "not learned"
 	if m._clock < float(d.ready[slot]):
+		if slot == 0 and hero_of(pid).id == "wes":
+			m.pet_heel(pid)   # FETCH! again on cooldown: HEEL (free)
+			return ""
 		return "cooldown"
 	var h := hero_of(pid)
 	var ab := ab_of(h, slot)
@@ -789,6 +802,19 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			m.game.fx("splash", target.global_position + Vector3.UP, 0.8)
 		"bo.r":   # SUDS
 			m.add_zone({"pos": spot, "r": 4.0, "t": t, "until": m._clock + 3.0, "dps": pw * am / 3.0, "by": pid, "slow": 0.65, "kind": "suds", "ally_haste": 0.15})
+		# ---------------- WOOF WES (the pets: lunch_wars.gd)
+		"wes.q":   # FETCH!: the enemy nearest the crosshair (kid or toy), else guard the spot
+			var tg = target if target != null else m.target_at_aim(t, pos, fa, 12.0, 20.0)
+			if tg != null and not (tg.has_meta("is_player") or m.toys.has(tg.eid)):
+				tg = null
+			return m.pet_fetch(pid, tg, spot, pw * am)
+		"wes.e":   # GOOD BOY! (or the WHISTLE)
+			return m.pet_treat(pid, pw, [0.2, 0.25, 0.3, 0.35][r])
+		"wes.r":   # GOOD AS NEW
+			return m.pet_raise(pid, int(pw), pos)
+		"wes.f":   # THE WHOLE STREET'S DOGS
+			var tg2 = target if target != null else kid_at_aim(p, 1 - t, 14.0, 30.0)
+			return m.pet_ult(pid, pw, [2, 3, 4][r], tg2)
 		"bo.f":   # GIANT BUBBLE: every enemy kid near the spot floats
 			var any := false
 			for q in m.players():
@@ -921,6 +947,17 @@ func bot_cast(p, foe, br: Dictionary) -> void:
 				want = m.toys_near(t, pos, 8.0) >= 3 and foes.size() >= 2
 			"bea.f":
 				want = kids >= 1 or bool(br.get("sieging", false)) or foes.size() >= 5
+			"wes.q":
+				want = foe != null and fdist < 11.0
+				tg = foe
+			"wes.e":
+				var card: Array = m.pet_card(pid)
+				want = int(card[0]) == 255 or (int(card[0]) < 60 or foes.size() >= 2)
+			"wes.r":
+				want = m.wrecks_near(pos, 8.0) >= 2 or kids >= 1
+			"wes.f":
+				want = kids >= 2 or (foe_kid and fdist < 10.0 and float(m.kid_hp.get(foe.peer_id, 999.0)) < 200.0)
+				tg = foe if foe_kid else null
 		if not want:
 			continue
 		var aim := face

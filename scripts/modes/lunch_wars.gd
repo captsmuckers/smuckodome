@@ -161,6 +161,8 @@ var boss_at: Array = [[0.0, 0.0], [0.0, 0.0]]   # per team, per lane: the next B
 var boss_n: Array = [[0, 0], [0, 0]]
 var gates: Array = []                 # the yard gates' eids (pick phase)
 var zones: Array = []                 # ground effects: puddles, marbles, suds, volcanoes
+var pets := {}                        # WOOF WES pid -> {bis (eid), bis_at (respawn clock), order {}, big_until, units [eids]}
+var wrecks: Array = []                # broken toys of the last 8 s: [{pos, u, look, t}] (GOOD AS NEW)
 var _later: Array = []                # [clock, Callable]
 var _clock := 0.0
 var _tick_t := TICK
@@ -432,8 +434,8 @@ func server_start() -> void:
 	var humans := Net.players.size()
 	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, 6)
 	for t in 2:
-		for i in team_size:
-			slots[t].append(_new_slot(t, i))
+		while slots[t].size() < team_size:   # (a host who spawned first already has a slot)
+			slots[t].append(_new_slot(t, slots[t].size()))
 		_build_clubhouse(t)
 		_spawn_lunch(t)
 		for i in TOWERS.size():
@@ -999,8 +1001,10 @@ func _lunch_tick(dt: float) -> void:
 
 func _toy_parts(t: int, look: int, u: Dictionary) -> Array:
 	var s: Vector3 = u.size
-	var c: Color = TREE_COLORS[look]
 	var tc: Color = TEAM_COLORS[t]
+	if look >= 4:
+		return _pet_parts(t, look, u)
+	var c: Color = TREE_COLORS[look]
 	var band := {"size": Vector3(s.x * 1.04, s.y * 0.2, s.z * 1.04), "offset": Vector3(0, -s.y * 0.05, 0), "color": tc, "nocol": true}
 	if u.get("turret", false):
 		return [{"size": s, "color": Color(0.98, 0.78, 0.2)}, band,
@@ -1077,6 +1081,10 @@ func _kill_toy(id: int, by_team: int, by_pid := 0, pay := true) -> void:
 		game.despawn(e.eid)
 	if by_pid != 0:
 		toy_kills[by_pid] = toy_kills.get(by_pid, 0) + 1
+	if d.get("pet", false):
+		_pet_gone(d)
+	elif not d.u.get("turret", false) and not d.u.get("boss", false) and is_instance_valid(e):
+		wrecks.append({"pos": at, "u": d.u, "look": d.look, "t": _clock})   # (WOOF WES can raise it for 8 s)
 	if pay and by_team >= 0 and by_team <= 1 and by_team != d.t:
 		var gold: float = float(d.u.get("gold", 6)) * (SENT_BOUNTY if d.sent else 1.0)
 		_share_bounty(by_team, at, gold, by_pid)
@@ -1257,6 +1265,9 @@ func _toys_tick(dt: float) -> void:
 			continue
 		if e.has_meta("stun") and float(e.get_meta("stun")) > _clock:
 			e.linear_velocity = Vector3(0, e.linear_velocity.y, 0)
+			continue
+		if d.get("pet", false):
+			_pet_tick(id, d, dt)
 			continue
 		# Healing teddy.
 		if u.has("heal"):
@@ -2965,7 +2976,7 @@ func _front_x(t: int, lane: int) -> float:
 	var best := -_f(t) * 18.0
 	for id in toys:
 		var d: Dictionary = toys[id]
-		if d.t == t and d.lane == lane and is_instance_valid(d.b) and not d.u.get("turret", false):
+		if d.t == t and d.lane == lane and is_instance_valid(d.b) and not d.u.get("turret", false) and not d.get("pet", false):
 			var x: float = d.b.global_position.x
 			if (x - best) * _f(t) > 0.0:
 				best = x
@@ -3020,8 +3031,54 @@ func server_tick(dt: float) -> void:
 	_tick_us = Time.get_ticks_usec() - us0
 
 
+var _shot_done := false
+
+
+## Screenshots only: --lunch-at=x,z (a yard spot, ax / z) puts the host there with a hero (--lunch-hero=id,
+## default bea) at level 7 with ranks, three items, money and a few cooldowns running, 75 s into the match.
+func _shot_setup() -> void:
+	_shot_done = true
+	var at := ""
+	var hid := "bea"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--lunch-at="):
+			at = a.substr(11)
+		elif a.begins_with("--lunch-hero="):
+			hid = a.substr(13)
+	var host = game.players_by_peer.get(1)
+	var s = _slot_of(1)
+	if at == "" or host == null or s == null:
+		return
+	var v := at.split(",")
+	var t: int = teams.get(1, 0)
+	_clock = maxf(_clock, FIRST_WAVE + 15.0)
+	_open_gates()
+	var d: Dictionary = heroes.kid(1)
+	d.hero = -1
+	_pick_hero(t, 1, LunchHeroes.hero_idx(hid))
+	heroes.give_xp(1, float(LunchHeroes.XP_TOTAL[6]) + 60.0)
+	d.ranks = [2, 2, 1, 1] if LunchHeroes.HEROES[d.hero].sig != "q" else [1, 2, 2, 1]
+	s.wallet = 400.0
+	for key in ["pads", "skates", "bandaids"]:
+		LunchItems.buy(heroes, 1, s, key)
+	s.wallet = 233.0
+	s.inc = 3.0
+	d.ready[1] = _clock + 6.0
+	d.ready[2] = _clock + 2.5
+	d.en = 61.0
+	kid_hp[1] = max_hp(1) * 0.72
+	shield(1)
+	respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
+
+
+func shield(pid: int) -> void:
+	heroes.shield(pid, 60.0, 30.0)
+
+
 func _server_tick(dt: float) -> void:
 	_clock += dt
+	if not _shot_done and _clock > 1.0:
+		_shot_setup()
 	if Net.lab.begins_with("lunch"):
 		_lab_tick(dt)    # first, so scripted inputs are seen this tick
 	if _winner < 0:
@@ -3040,6 +3097,7 @@ func _server_tick(dt: float) -> void:
 	_toys_tick(dt)
 	_towers_tick(dt)
 	_zones_tick(dt)
+	_pets_tick()
 	_kids_tick(dt)
 	_later_tick()
 	_repair_tick()
@@ -3233,7 +3291,7 @@ func _me_record(pid: int) -> Dictionary:
 	return {"w": int(s.wallet), "inc": int(income(s)), "en": int(d.en), "emx": int(heroes.max_energy(pid)), "rk": (d.ranks as Array).duplicate(),
 		"pts": heroes.points(pid), "rd": (d.ready as Array).duplicate(), "ird": ird, "xp": heroes.xp_pct(pid),
 		"ch": (1 if str(ch.get("kind", "")) == "recall" else 2) if not ch.is_empty() else 0, "chp": prog,
-		"bb": float(d.bb_t), "bbc": buyback_cost(pid), "home": 1 if _in_yard_pid(pid) else 0}
+		"bb": float(d.bb_t), "bbc": buyback_cost(pid), "home": 1 if _in_yard_pid(pid) else 0, "pet": pet_card(pid)}
 
 
 func _in_yard_pid(pid: int) -> bool:
@@ -3401,7 +3459,9 @@ func _pack_fast(to: int, key: bool) -> PackedByteArray:
 		b.encode_u16(at + 32, _tenths(float(me.bb)))
 		b.encode_u16(at + 34, clampi(int(me.bbc), 0, 65535))
 		b.encode_u8(at + 36, int(me.home))
-		b.encode_u32(at + 37, 0)
+		for i in 3:
+			b.encode_u8(at + 37 + i, int(me.pet[i]))
+		b.encode_u8(at + 40, 0)
 	# Kids: changed records only (all on a keyframe).
 	var prev: Dictionary = _fast_prev.get(to, {})
 	var now := {}
@@ -3499,7 +3559,7 @@ func _c_fast(b: PackedByteArray) -> void:
 		me = {"w": b.decode_u16(o + 1), "inc": b.decode_u8(o + 3), "en": b.decode_u8(o + 4), "emx": b.decode_u8(o + 5),
 			"rk": [rk & 15, (rk >> 4) & 15, (rk >> 8) & 15, (rk >> 12) & 15], "pts": b.decode_u8(o + 8), "rd": rd, "ird": ird,
 			"xp": b.decode_u8(o + 29), "ch": b.decode_u8(o + 30), "chp": b.decode_u8(o + 31), "bb": b.decode_u16(o + 32) / 10.0,
-			"bbc": b.decode_u16(o + 34), "home": b.decode_u8(o + 36)}
+			"bbc": b.decode_u16(o + 34), "home": b.decode_u8(o + 36), "pet": [b.decode_u8(o + 37), b.decode_u8(o + 38), b.decode_u8(o + 39)]}
 		o += 41
 	else:
 		o += 1
@@ -3782,7 +3842,7 @@ func _lab_match() -> void:
 ## One bot per side would be 1v1; this is the default 3v3 bots, sampled at 4:00 (the pace check: levels and
 ## gold by then). The whole match length runs only with LW_FULL.
 func _lab_lane() -> void:
-	if _clock < 240.0 and not (OS.has_environment("LW_FULL") and time_left > 0.0 and _winner < 0):
+	if _clock < 240.0:
 		return
 	if not lab_m.has("lv_4min"):
 		var lvs: Array = []
@@ -4274,6 +4334,8 @@ func _lab_kit_one(host, id: String) -> void:
 		foe_p.knocked = 0.0
 		respawn(mate_p, here - fwd * 1.5)
 		kid_hp[mate_p.peer_id] = 50.0
+		pets.erase(1)
+		_pets_tick()   # (WES: BISCUIT at his side)
 		for k in 4:
 			var tid := _spawn_toy(1 if k < 3 else 0, 2, WAVE_ROBOT, here + fwd * (2.0 + k * 0.7 if k < 3 else -1.0) + Vector3(0, -0.6, 0.8), 0, 0)
 			if toys.has(tid):
@@ -4309,7 +4371,7 @@ func _lab_kit_one(host, id: String) -> void:
 			or float(heroes.kid(mate_p.peer_id).haste_t) > _clock or not (heroes.kid(mate_p.peer_id).hots as Array).is_empty() \
 			or float(d.haste_t) > _clock or not (d.hots as Array).is_empty()
 		for tid in toys:
-			if toys[tid].t == 0 and float(toys[tid].get("rally_t", 0.0)) > _clock:
+			if toys[tid].t == 0 and (float(toys[tid].get("rally_t", 0.0)) > _clock or float(toys[tid].get("frenzy_t", 0.0)) > _clock):
 				did = true
 		var key := "%s.%s" % [id, LunchHeroes.SLOTS[slot]]
 		if res != "":
@@ -4451,3 +4513,381 @@ func _lab_steal(host, dt: float) -> void:
 				lab_m["ok"] = _winner == 0 and lab_m.has("grab_t")
 				_lab_done = true
 				lab_report()
+
+
+# ------------------------------------------------------------------ WOOF WES's pets (toys with a "pet" flag)
+## BISCUIT follows Wes from the start (stats grow with Wes's level, +30% of his item HP and damage). Summons
+## (raised toys, ALLEY CATS, the ult's neighbourhood dogs) come and go. At most 6 units a Wes (BISCUIT + 5).
+## Pets live in `toys` with Wes's team and owner, so towers, toys and kids treat them as toys; they ride the
+## toy stream. AI: a FETCH! target or guard spot, else whoever hit Wes (3 s), else what Wes hit (2 s), else the
+## nearest enemy toy within 6 m of Wes, else follow him. Further than 18 m from Wes: back to him.
+const PET_BISCUIT := {"name": "BISCUIT", "hp": 220, "dmg": 14, "atk": "bonk", "arm": "soft", "spd": 6.2, "rng": 1.3, "cd": 0.8, "mass": 14,
+	"size": Vector3(0.5, 0.45, 0.85), "sup": 0, "gold": 25, "xp": 40, "kind": "biscuit"}
+const PET_BIG := {"name": "BIG BISCUIT", "hp": 440, "dmg": 22, "atk": "bonk", "arm": "soft", "spd": 6.2, "rng": 1.8, "cd": 0.8, "mass": 40,
+	"size": Vector3(1.0, 0.9, 1.7), "sup": 0, "gold": 25, "xp": 40, "kind": "big"}
+const PET_DOG := {"name": "Neighbour Dog", "hp": 220, "dmg": 22, "atk": "bonk", "arm": "soft", "spd": 6.0, "rng": 1.3, "cd": 0.8, "mass": 14,
+	"size": Vector3(0.45, 0.42, 0.8), "sup": 0, "gold": 20, "xp": 20, "kind": "dog"}
+const PET_CAT := {"name": "Alley Cat", "hp": 80, "dmg": 10, "atk": "bonk", "arm": "soft", "spd": 6.0, "rng": 1.1, "cd": 0.8, "mass": 6,
+	"size": Vector3(0.32, 0.3, 0.6), "sup": 0, "gold": 10, "xp": 10, "kind": "cat"}
+const PET_MAX := 6
+
+
+func _pet_parts(t: int, look: int, u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	var tc: Color = TEAM_COLORS[t]
+	var c := Color(0.78, 0.55, 0.28)    # BISCUIT's golden brown
+	if look == 5:
+		c = [Color(0.55, 0.55, 0.58), Color(0.95, 0.6, 0.25), Color(0.15, 0.15, 0.17)][randi() % 3]
+	elif look == 6:
+		c = [Color(0.95, 0.95, 0.95), Color(0.45, 0.3, 0.2), Color(0.5, 0.52, 0.55)][randi() % 3]
+	var hx := s.x * 0.8
+	var parts: Array = [{"size": Vector3(s.x, s.y * 0.7, s.z * 0.75), "offset": Vector3(0, 0, s.z * 0.05), "color": c},
+		{"size": Vector3(hx, s.y * 0.6, s.z * 0.35), "offset": Vector3(0, s.y * 0.35, -s.z * 0.45), "color": c.lightened(0.05), "nocol": true},
+		{"size": Vector3(hx * 0.5, s.y * 0.25, s.z * 0.2), "offset": Vector3(0, s.y * 0.22, -s.z * 0.68), "color": c.lightened(0.15), "nocol": true},
+		{"shape": "sphere", "radius": s.x * 0.09, "offset": Vector3(0, s.y * 0.3, -s.z * 0.79), "color": BLACK, "nocol": true},
+		{"size": Vector3(s.x * 1.02, s.y * 0.12, s.z * 0.12), "offset": Vector3(0, s.y * 0.18, -s.z * 0.28), "color": tc, "nocol": true}]
+	for sx in [-1.0, 1.0]:
+		if look == 5:   # pointy cat ears
+			parts.append({"size": Vector3(hx * 0.22, s.y * 0.3, s.z * 0.06), "offset": Vector3(sx * hx * 0.3, s.y * 0.72, -s.z * 0.45), "color": c.darkened(0.2), "nocol": true})
+		else:   # floppy dog ears
+			parts.append({"size": Vector3(hx * 0.18, s.y * 0.4, s.z * 0.15), "offset": Vector3(sx * hx * 0.55, s.y * 0.3, -s.z * 0.42), "color": c.darkened(0.3), "nocol": true})
+		for sz in [-1.0, 1.0]:
+			parts.append({"shape": "cyl", "radius": s.x * 0.1, "height": s.y * 0.5, "offset": Vector3(sx * s.x * 0.32, -s.y * 0.42, sz * s.z * 0.28), "color": c.darkened(0.15), "nocol": true})
+	parts.append({"shape": "cyl", "radius": s.x * 0.06, "height": s.z * (0.6 if look == 5 else 0.35), "offset": Vector3(0, s.y * 0.3, s.z * 0.5), "rot": Vector3(-55, 0, 0), "color": c.darkened(0.1), "nocol": true})
+	if look == 6 and c.r > 0.9:   # a dalmatian's spots
+		for k in 3:
+			parts.append({"shape": "sphere", "radius": s.x * 0.12, "offset": Vector3((k - 1) * s.x * 0.3, s.y * 0.33, (k - 1) * s.z * 0.15), "color": BLACK, "nocol": true})
+	return parts
+
+
+func is_wes(pid: int) -> bool:
+	return hero_of_pid(pid) == LunchHeroes.hero_idx("wes")
+
+
+func _pets_of(pid: int) -> Dictionary:
+	if not pets.has(pid):
+		pets[pid] = {"bis": 0, "bis_at": 0.0, "order": {}, "big_until": 0.0, "units": []}
+	return pets[pid]
+
+
+## Every Wes gets BISCUIT back at his side when his nap clock runs out; BIG BISCUIT shrinks back.
+func _pets_tick() -> void:
+	for i in range(wrecks.size() - 1, -1, -1):
+		if _clock - float(wrecks[i].t) > 8.0:
+			wrecks.remove_at(i)
+	for pid in pets.keys():
+		if not is_wes(pid) or not game.players_by_peer.has(pid):
+			for id in (pets[pid].units as Array).duplicate() + [int(pets[pid].bis)]:
+				if toys.has(id):
+					_kill_toy(id, -1, 0, false)
+			pets.erase(pid)
+	for p in players():
+		var pid: int = p.peer_id
+		if not is_wes(pid):
+			continue
+		var pt := _pets_of(pid)
+		if int(pt.bis) != 0 and not toys.has(int(pt.bis)):
+			pt.bis = 0
+		if float(pt.big_until) > 0.0 and _clock >= float(pt.big_until):
+			pt.big_until = 0.0
+			if toys.has(int(pt.bis)):
+				_swap_biscuit(pid, false)
+		if int(pt.bis) == 0 and _clock >= float(pt.bis_at) and not napping(pid):
+			_spawn_biscuit(pid, false)
+
+
+func _biscuit_stats(pid: int, big: bool) -> Array:
+	var lv := int(heroes.kid(pid).lv)
+	var hp: float = 220.0 + 18.0 * (lv - 1) + 0.3 * heroes.item_stat(pid, "hp")
+	var bite: float = 14.0 + 1.5 * (lv - 1) + 0.3 * heroes.item_stat(pid, "dmg")
+	if big:
+		hp *= 2.0
+		bite *= 1.6
+	return [hp, bite]
+
+
+func _spawn_biscuit(pid: int, big: bool, hp_frac := 1.0) -> void:
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return
+	var t: int = teams.get(pid, 0)
+	var st := _biscuit_stats(pid, big)
+	var at: Vector3 = p.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	var id := _spawn_toy(t, 4, PET_BIG if big else PET_BISCUIT, at, pid, -1, {"hp": float(st[0]), "dmg": float(st[1]), "force": true})
+	if toys.has(id):
+		toys[id].pet = true
+		toys[id].hp = float(st[0]) * hp_frac
+		_pets_of(pid).bis = id
+		game.fx("poof", at, 0.8)
+
+
+## The ultimate: BISCUIT grows (same HP share), or shrinks back.
+func _swap_biscuit(pid: int, big: bool) -> void:
+	var pt := _pets_of(pid)
+	var frac := 1.0
+	var at = null
+	if toys.has(int(pt.bis)):
+		var d: Dictionary = toys[int(pt.bis)]
+		frac = clampf(d.hp / maxf(1.0, d.max), 0.1, 1.0)
+		at = d.b.global_position
+		toys.erase(int(pt.bis))
+		supply[d.t] = maxi(0, supply[d.t] - 1)
+		game.despawn(d.b.eid)
+	pt.bis = 0
+	_spawn_biscuit(pid, big, frac)
+	if at != null and toys.has(int(pt.bis)):
+		toys[int(pt.bis)].b.global_position = at + Vector3.UP * (0.4 if big else 0.0)
+
+
+## A pet broke: BISCUIT naps (20 s, -1 s every 2 Wes levels), summons just go.
+func _pet_gone(d: Dictionary) -> void:
+	var pid: int = d.owner
+	if not pets.has(pid):
+		return
+	var pt: Dictionary = pets[pid]
+	var eid: int = d.b.eid if is_instance_valid(d.b) else -1
+	(pt.units as Array).erase(eid)
+	if int(pt.bis) == eid and eid != -1:
+		pt.bis = 0
+		pt.big_until = 0.0
+		pt.bis_at = _clock + maxf(8.0, 20.0 - floorf(int(heroes.kid(pid).lv) / 2.0))
+
+
+## A summon (a raised toy, a cat, a dog): past the cap of 6 units the oldest summon goes (never BISCUIT).
+func _summon(pid: int, look: int, u: Dictionary, at: Vector3, secs: float, extra := {}) -> int:
+	var pt := _pets_of(pid)
+	var units: Array = pt.units
+	for i in range(units.size() - 1, -1, -1):
+		if not toys.has(int(units[i])):
+			units.remove_at(i)
+	while units.size() >= PET_MAX - 1:
+		var old: int = units.pop_front()
+		if toys.has(old):
+			_kill_toy(old, -1, 0, false)
+	var x := extra.duplicate()
+	x["until"] = _clock + secs
+	x["force"] = true
+	var id := _spawn_toy(teams.get(pid, 0), look, u, at, pid, -1, x)
+	if toys.has(id):
+		toys[id].pet = true
+		units.append(id)
+	return id
+
+
+func _pet_ids(pid: int) -> Array:
+	var pt := _pets_of(pid)
+	var out: Array = []
+	if toys.has(int(pt.bis)):
+		out.append(int(pt.bis))
+	for id in pt.units:
+		if toys.has(int(id)):
+			out.append(int(id))
+	return out
+
+
+func _pet_tick(id: int, d: Dictionary, dt: float) -> void:
+	var e = d.b
+	var wes = game.players_by_peer.get(int(d.owner))
+	if wes == null or not is_instance_valid(wes):
+		_kill_toy(id, -1, 0, false)
+		return
+	var t: int = d.t
+	var u: Dictionary = d.u
+	var pos: Vector3 = e.global_position
+	var wpos: Vector3 = wes.global_position
+	var pt := _pets_of(int(d.owner))
+	var o: Dictionary = pt.order
+	var tgt = null
+	var goal := pos
+	var spd: float = float(u.spd)
+	var frenzy: bool = _clock < float(d.get("frenzy_t", 0.0))
+	d.cd -= dt
+	var okind := str(o.get("kind", "")) if _clock < float(o.get("until", 0.0)) else ""
+	if not _near2(pos, wpos, 18.0) or okind == "heel":
+		goal = wpos
+		spd *= 1.5
+	elif okind == "fetch" and o.tgt != null and _valid_target(d, o.tgt):
+		tgt = o.tgt
+	elif okind == "guard":
+		tgt = _pet_near(t, o.spot, 5.0)
+		if tgt == null:
+			goal = o.spot
+	else:
+		var wd: Dictionary = heroes.kid(int(d.owner))
+		for by in wd.hitby:
+			if _clock - float(wd.hitby[by]) < 3.0:
+				var q = game.players_by_peer.get(by)
+				if q != null and _valid_target(d, q) and _near2(q.global_position, wpos, 12.0):
+					tgt = q
+		var lt = wd.get("last_tgt")
+		if tgt == null and lt != null and _clock - float(wd.get("last_t", -9.0)) < 2.0 and _valid_target(d, lt):
+			tgt = lt
+		if tgt == null:
+			tgt = _pet_near(t, wpos, 6.0, true)
+		if tgt == null:
+			var behind: Vector3 = wpos - Vector3(wes.facing.x, 0, wes.facing.z).normalized() * 2.5
+			goal = behind if not _near2(pos, behind, 1.5) else pos
+	if tgt != null and _in_box(tgt.global_position, 1 - t):
+		tgt = null   # (never into the enemy clubhouse)
+		goal = wpos
+	var stop := false
+	if tgt != null:
+		goal = tgt.global_position
+		var reach: float = float(u.rng) + (0.5 if tgt.has_meta("is_player") else _radius_of(tgt))
+		if _near2(pos, goal, reach):
+			stop = true
+			if d.cd <= 0.0:
+				d.cd = float(u.cd) / ((1.0 + float(d.get("frenzy", 0.0))) if frenzy else 1.0)
+				if str(u.get("kind", "")) == "big" and tgt.has_meta("is_player"):
+					tgt.knock(0.5)
+				_attack(id, d, tgt)
+				if not toys.has(id):
+					return
+	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+	var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+	var want := Vector3.ZERO if stop or to.length() < 0.4 else to.normalized() * spd
+	e.apply_central_force((want - hv) * 8.0 * e.mass)
+	var fwd: Vector3 = -e.global_basis.z
+	fwd.y = 0.0
+	if to.length() > 0.2 and fwd.length() > 0.1:
+		e.angular_velocity.y = clampf(fwd.normalized().signed_angle_to(to.normalized(), Vector3.UP) * 5.0, -6.0, 6.0)
+	if not stop and want.length() > 1.0 and hv.length() < 0.4:
+		d.stuck += dt
+		if d.stuck > 1.0:
+			d.stuck = 0.0
+			e.apply_central_impulse((Vector3.UP * 3.5 + Vector3(-to.z, 0, to.x).normalized() * 2.0) * e.mass)
+	else:
+		d.stuck = maxf(0.0, d.stuck - dt)
+
+
+## The nearest enemy (a toy; kids too unless toys_only) within r of at that a pet may bite.
+func _pet_near(t: int, at: Vector3, r: float, toys_only := false):
+	var best = null
+	var bd := r
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t or not is_instance_valid(o.b) or float(o.u.get("fly", 0.0)) >= 2.0:
+			continue
+		var dd: float = o.b.global_position.distance_to(at)
+		if dd < bd:
+			bd = dd
+			best = o.b
+	if not toys_only:
+		for q in players():
+			if teams.get(q.peer_id, -1) == 1 - t and q.knocked <= 0.0 and can_see(t, q) and not in_tent(q):
+				var dd: float = q.global_position.distance_to(at)
+				if dd < bd:
+					bd = dd
+					best = q
+	return best
+
+
+# ------------------------------------------------------------------ WOOF WES's abilities (lunch_heroes.gd calls these)
+
+## FETCH!: BISCUIT charges the enemy nearest the crosshair (a knockdown and the bite), then keeps at it 5 s;
+## nothing there: he guards the spot 8 s.
+func pet_fetch(pid: int, tgt, spot: Vector3, pw: float) -> String:
+	var pt := _pets_of(pid)
+	if not toys.has(int(pt.bis)):
+		return "no biscuit"
+	var b = toys[int(pt.bis)].b
+	if tgt != null:
+		pt.order = {"kind": "fetch", "tgt": tgt, "until": _clock + 5.0}
+		var to: Vector3 = tgt.global_position - b.global_position
+		to.y = 0.0
+		b.apply_central_impulse((to.normalized() * clampf(to.length() * 1.6, 4.0, 14.0) + Vector3.UP * 2.0) * b.mass)
+		var t: int = teams.get(pid, 0)
+		var bis := int(pt.bis)
+		var fn := func():
+			if is_instance_valid(tgt) and toys.has(bis):
+				_deal(tgt, pw, t, pid, toys[bis].b.global_position, {})
+				if tgt.has_meta("is_player"):
+					tgt.knock(0.6)
+		later(clampf(to.length() / 12.0, 0.15, 0.9), fn)
+	else:
+		pt.order = {"kind": "guard", "spot": spot, "until": _clock + 8.0}
+	game.fx("poof", b.global_position, 0.5)
+	return ""
+
+
+## HEEL (FETCH! again while it's on cooldown): every pet runs back to Wes fast. Free.
+func pet_heel(pid: int) -> void:
+	_pets_of(pid).order = {"kind": "heel", "until": _clock + 2.5}
+
+
+## GOOD BOY!: a treat for BISCUIT and every summon within 8 m (heal, faster bites 4 s); BISCUIT napping: the
+## WHISTLE takes 8 s off his nap.
+func pet_treat(pid: int, pw: float, frenzy: float) -> String:
+	var pt := _pets_of(pid)
+	if not toys.has(int(pt.bis)):
+		pt.bis_at = float(pt.bis_at) - 8.0
+		return ""
+	var p = game.players_by_peer.get(pid)
+	for id in _pet_ids(pid):
+		var d: Dictionary = toys[id]
+		if id == int(pt.bis) or (p != null and d.b.global_position.distance_to(p.global_position) < 8.0):
+			d.hp = minf(d.max, d.hp + pw)
+			d.frenzy = frenzy
+			d.frenzy_t = _clock + 4.0
+			game.fx("tape", d.b.global_position + Vector3.UP * 0.5, 0.6)
+	return ""
+
+
+## GOOD AS NEW: broken toys (either team's) within 8 m in the last 8 s get up on Wes's side for 15 s at half
+## HP and damage. No wreckage: 2 ALLEY CATS.
+func pet_raise(pid: int, n: int, pos: Vector3) -> String:
+	var got := 0
+	for i in range(wrecks.size() - 1, -1, -1):
+		if got >= n:
+			break
+		var w: Dictionary = wrecks[i]
+		if not _near2(w.pos, pos, 8.0):
+			continue
+		var u: Dictionary = w.u
+		_summon(pid, int(w.look), u, w.pos, 15.0, {"hp": float(u.hp) * 0.5, "dmg": float(u.dmg) * 0.5})
+		game.fx("tape", w.pos + Vector3.UP * 0.5, 0.9)
+		wrecks.remove_at(i)
+		got += 1
+	if got == 0:
+		for k in 2:
+			_summon(pid, 5, PET_CAT, pos + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)), 15.0)
+	return ""
+
+
+## THE WHOLE STREET'S DOGS: BIG BISCUIT for secs and n neighbourhood dogs; all on the target (an enemy kid
+## near the crosshair) if there is one.
+func pet_ult(pid: int, secs: float, n: int, tgt) -> String:
+	var pt := _pets_of(pid)
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return "no kid"
+	if toys.has(int(pt.bis)):
+		_swap_biscuit(pid, true)
+		pt.big_until = _clock + secs
+	for k in n:
+		var a := TAU * k / maxf(1.0, n)
+		_summon(pid, 6, PET_DOG, p.global_position + Vector3(cos(a), 0, sin(a)) * 2.0, secs)
+	if tgt != null:
+		pt.order = {"kind": "fetch", "tgt": tgt, "until": _clock + secs}
+	game.fx("boom", p.global_position, 1.2)
+	return ""
+
+
+## Wes's HUD card: [BISCUIT HP %, 255 = none; nap seconds; summons].
+func pet_card(pid: int) -> Array:
+	if heroes == null or not is_wes(pid):
+		return [255, 0, 0]
+	var pt := _pets_of(pid)
+	var hp := 255
+	if toys.has(int(pt.bis)):
+		hp = clampi(int(ceilf(100.0 * toys[int(pt.bis)].hp / maxf(1.0, toys[int(pt.bis)].max))), 0, 100)
+	var nap := maxi(0, ceili(float(pt.bis_at) - _clock)) if hp == 255 else 0
+	return [hp, mini(255, nap), mini(255, _pet_ids(pid).size() - (0 if hp == 255 else 1))]
+
+
+func wrecks_near(pos: Vector3, r: float) -> int:
+	var n := 0
+	for w in wrecks:
+		if _near2(w.pos, pos, r):
+			n += 1
+	return n
