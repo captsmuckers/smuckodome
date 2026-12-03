@@ -179,12 +179,21 @@ func _pick_track() -> String:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server tells them which course (_c_track)
-	var t := _pick_track()
+	var t: String = game.replay_level if Tracks.has(game.replay_level) else _pick_track()   # (after a practice round: the same course)
 	last_track = t
 	_set_track(t)
 	for pid in Net.players.keys():
 		if pid != 1:
 			rpc_id(pid, "_c_track", t)
+
+
+func level_key() -> String:
+	return track_id
+
+
+## The pre-game fly-over: down the course, start to finish (scripts/flyover.gd).
+func flyover_path() -> Array:
+	return WP.duplicate()
 
 
 @rpc("authority", "call_remote", "reliable")
