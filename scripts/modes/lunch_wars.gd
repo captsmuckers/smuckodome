@@ -674,7 +674,7 @@ func on_button(pid: int, bid: String) -> void:
 		"send":
 			_send(t, int(parts[2]), int(parts[3]), pid)
 		"shop":
-			if pid == multiplayer.get_unique_id():
+			if pid == Net.my_id():
 				_c_shop()
 			else:
 				rpc_id(pid, "_c_shop")
@@ -710,7 +710,7 @@ func button_lit(bid: String) -> bool:
 	if _cs.is_empty():
 		return true
 	var parts := bid.split(".")
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	match parts[0]:
 		"pick":
 			if not bool(_cs.get("pick", false)) or _cl_hero(me) >= 0:
@@ -2385,7 +2385,7 @@ func zone_fx(pos: Vector3, r: float, dur: float, kind: String) -> void:
 
 
 func coin_fx(pid: int, at: Vector3, amount: int) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		if ui != null:
 			ui.coin(at, amount)
 	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
@@ -3781,7 +3781,7 @@ func _client_state() -> Dictionary:
 	return {"clk": _clock, "tl": ceili(time_left), "kos": team_kos.duplicate(), "wave": _wave_at, "wn": _waves, "pick": _clock < PICK_TIME, "recess": _recess,
 		"ls": lunch_state.duplicate(), "walls": [_pieces_up(0), _pieces_up(1)], "tw": tw, "broken": broken, "q": q,
 		"boss": [boss_at[0].duplicate(), boss_at[1].duplicate()], "kids": kids, "truck": _truck_back(), "hp": hp, "nap": naps, "fl": fl,
-		"me": _me_record(multiplayer.get_unique_id())}
+		"me": _me_record(Net.my_id())}
 
 
 # ------------------------------------------------------------------ the client state on the wire
@@ -5876,7 +5876,7 @@ func _lab_jungle(host) -> void:
 
 ## Damage numbers: only the kid who dealt it sees them (big and gold for the killing blow).
 func dmg_fx(pid: int, at: Vector3, amount: int, kill: bool) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		if ui != null:
 			ui.dmg(at, amount, kill)
 	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):

@@ -87,7 +87,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 ## Known test debt
 - **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine. It's on the parallel runner's SERIAL list, with `casino_load`.
 - **Team-plan side effect:** with the team plan, labs that use lab-only bots (not in the roster) can end up with uneven teams (3v1 in cookout labs). Real games are fine.
-- **Disconnect noise:** fixed 2026-12-03: per-frame client code uses `Net.my_id()` / `Net.am_server()` (0 / false once the peer is gone), not `multiplayer.get_unique_id()` / `is_server()`, which print "multiplayer instance isn't currently active" every call after a drop. The kick / votekick labs fail on any such line in a client log. Lunch Wars files (lunch_wars.gd, lunch_ui.gd) still call `get_unique_id()`: switch them once round 3 lands.
+- **Disconnect noise:** fixed 2026-12-03: per-frame client code uses `Net.my_id()` / `Net.am_server()` (0 / false once the peer is gone), not `multiplayer.get_unique_id()` / `is_server()`, which print "multiplayer instance isn't currently active" every call after a drop. The kick / votekick labs fail on any such line in a client log.
 
 ## What changed this session (big picture; details in the playtest doc and DESIGN.md)
 - **Casino** (`scripts/lobby/casino/`):

@@ -668,7 +668,7 @@ func _board_tick(cs: Dictionary) -> void:
 	if not tab:
 		return
 	var kids: Dictionary = cs.get("kids", {})
-	var me_id := multiplayer.get_unique_id()
+	var me_id := Net.my_id()
 	var by_team := [[], []]
 	for pid in kids:
 		var kt := clampi(int(kids[pid].t), 0, 1)
@@ -817,13 +817,13 @@ func _act(kind: int, arg := 0) -> void:
 	if m == null:
 		return
 	if multiplayer.is_server():
-		m.act(multiplayer.get_unique_id(), kind, arg)
+		m.act(Net.my_id(), kind, arg)
 	else:
 		m.rpc_id(1, "_s_act", kind, arg)
 
 
 func _playing() -> bool:
-	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if game != null else null
+	var me = game.players_by_peer.get(Net.my_id()) if game != null else null
 	return me != null and is_instance_valid(me) and me.team >= 0 and not m._cs.is_empty() and _ui.visible
 
 
@@ -947,7 +947,7 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 		JOY_BUTTON_LEFT_STICK:
 			if _shop_open:
 				close_shop()
-			elif int(m._cs.get("me", {}).get("home", 0)) == 1 and int(m._cs.get("nap", {}).get(multiplayer.get_unique_id(), 0)) <= 0:
+			elif int(m._cs.get("me", {}).get("home", 0)) == 1 and int(m._cs.get("nap", {}).get(Net.my_id(), 0)) <= 0:
 				open_shop()
 				_pad_hover()
 			else:
@@ -1023,7 +1023,7 @@ func _process(dt: float) -> void:
 	_bars_tick()
 	_toy_bars_tick()
 	_fx_tick(dt)
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	_ui_tick(dt, me)
 	_labels_tick(dt, me)
 	_indicator_tick(me)
@@ -1240,7 +1240,7 @@ func _bars_tick() -> void:
 	var hp: Dictionary = m._cs.get("hp", {}) if not m._cs.is_empty() else {}
 	var fl: Dictionary = m._cs.get("fl", {}) if not m._cs.is_empty() else {}
 	var my_team := -1
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	if me != null and is_instance_valid(me):
 		my_team = me.team
 	for pid in _bars.keys():
@@ -1696,7 +1696,7 @@ func _draw_map() -> void:
 				_map.draw_rect(Rect2(at2 - Vector2(2, 8), Vector2(4, 16)), Color(1, 0.2, 0.15))
 	# Vision (Dota / League minimap fog): enemies show only near what your team can see with: your kids, toys
 	# and towers, your yard, and WOOF WES's pets, which see further (a guarding BISCUIT is a scout ward).
-	var my_id := multiplayer.get_unique_id()
+	var my_id := Net.my_id()
 	var me_q = game.players_by_peer.get(my_id)
 	var my_t: int = me_q.team if me_q != null and is_instance_valid(me_q) and me_q.team >= 0 else -1
 	var eyes: Array = []    # [Vector2 xz, radius]
