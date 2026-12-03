@@ -359,10 +359,9 @@ static func _furniture(m: Node3D) -> void:
 		Build.model(m, "furniture/plantSmall1", Vector3(-17.0, 0.85, -12.0), Vector3(0, 0.4, 0), 0.0)
 		Build.model(m, "furniture/computerScreen", Vector3(-18.0, 0.85, -12.3), Vector3(0.6, 0, 0), 180.0)
 		Build.model(m, "furniture/radio", Vector3(1.8, 1.05, 9.5), Vector3(0.35, 0, 0), 0.0)
-		# the boss's safe and a sticky note (the only hint for the Easter egg)
+		# the boss's safe and a blank sticky note (the Easter egg's sign is the safe's 0/3 LED, game.gd)
 		Build.box(m, Vector3(0.7, 0.7, 0.6), Vector3(-18.0, 0.35, -10.6), Color(0.25, 0.27, 0.3), Vector3.ZERO, false)
 		Build.box(m, Vector3(0.18, 0.18, 0.02), Vector3(-17.4, 0.87, -11.5), Color(1.0, 0.95, 0.4), Vector3(-90, 0, 0), false)
-		Build.hint(m, "3 keycards. The safe. The upload.", Vector3(-17.4, 1.1, -11.5), 22, Color(1, 1, 0.7), 4.0)
 		for rp in [Vector2(-22.6, -15.6), Vector2(11.4, -8.0), Vector2(23.0, 15.8)]:
 			Build.model(m, "furniture/radio", Vector3(rp.x, 0.0, rp.y), Vector3(0.3, 0, 0), 0.0)
 		# room names painted on the carpet near each door (no floating text)

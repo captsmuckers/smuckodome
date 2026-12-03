@@ -14,15 +14,15 @@ const META := {
 	"name": "DEADLINE",
 	"type": "Co-op",
 	"quick": false,
-	"players": [1, 12],
+	"players": [1, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Survive the work day: hold out until 5 PM, then get in the elevator.",
+		"goal": "Survive the work day: hold out until 5 PM, then ride the elevator down.",
 		"how": [
-			"{slap} fires your weapon. {grab} picks up office junk, and {slap} throws it.",
-			"Hits and kills earn $. Press {use} to buy doors, weapons, snacks and the Secret Santa box.",
-			"Hold {use} on a downed coworker to revive them. Use {grab} to drag them out of danger first.",
-			"Snacks (max 4): DONUT 5 hits, ESPRESSO +30% speed, ENERGY DRINK fast revive, BURRITO stink blast when you go down, SECOND MONITOR 2nd weapon ({rotate} swaps). Most machines need POWER: the breaker is in the IT Closet.",
+			"{slap} fires your weapon. {grab} picks up office junk, {slap} throws it. Kills earn $.",
+			"Aim at a button and press {grab} to buy: doors, wall weapons, snacks, Secret Santa. Hold it on a window's FIX.",
+			"Hold {use} on a downed friend to revive them. Most machines need POWER: the breaker is in the IT Closet.",
+			"Ends when everyone is down, or when you clock out in the elevator (it comes back for overtime).",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the coworkers",
@@ -3015,7 +3015,7 @@ func _box_vis(bx: Array) -> void:
 				names.append(r[0])
 			_box_lbl.text = names[int(Time.get_ticks_msec() / 120) % names.size()]
 		"offer":
-			_box_lbl.text = "%s\n%s" % [bx[2], "anyone can take it!" if float(bx[4]) >= 8.0 else "for %s" % _cl_name(int(bx[3]))]
+			_box_lbl.text = "%s\n%s" % [bx[2], "ANYONE" if float(bx[4]) >= 8.0 else _cl_name(int(bx[3])).to_upper()]
 		_:
 			_box_lbl.text = ""
 
@@ -3817,6 +3817,45 @@ func _door_side(d: int, _r: int) -> Vector2:
 
 
 ## Path for bots: downhill on a breadth-first field from the goal (cached ~1 s per goal cell).
+## A bot that wants to walk but hasn't got 0.35 m anywhere in 1.2 s is wedged (a desk corner, a doorframe,
+## a pile of coworkers): it hops sideways for half a second, alternating sides, then tries again. (The
+## deadline_shift lab used to teleport a wedged Jess to the 7 PM ride; now it counts unwedges instead.)
+var _wedge := {}   # pid -> {"at": Vector3, "t": seconds without progress, "esc": seconds left, "k": escapes}
+var unwedges := 0
+
+
+func _unwedge(pid: int, inp: Dictionary, dt: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or inp.is_empty():
+		return inp
+	var w: Dictionary = _wedge.get(pid, {"at": p.global_position, "t": 0.0, "esc": 0.0, "k": 0})
+	_wedge[pid] = w
+	var m: Vector2 = inp.get("m", Vector2.ZERO)
+	if float(w.esc) > 0.0:
+		w.esc = float(w.esc) - dt
+		var side := 1.0 if int(w.k) % 2 == 0 else -1.0
+		var mv: Vector2 = (m.normalized() if m.length() > 0.1 else Vector2(0, 1)).rotated(side * PI * 0.5)
+		inp["m"] = mv * 0.8 - m.normalized() * 0.4
+		inp["b"] = int(inp.get("b", 0)) | (1 if float(w.esc) > 0.3 else 0)
+		w.at = p.global_position
+		return inp
+	if m.length() < 0.3 or p.knocked > 0.0 or p.grab_target != null:
+		w.t = 0.0
+		w.at = p.global_position
+		return inp
+	if (p.global_position - (w.at as Vector3)).length() > 0.35:
+		w.t = 0.0
+		w.at = p.global_position
+	else:
+		w.t = float(w.t) + dt
+		if float(w.t) > 1.2:
+			w.t = 0.0
+			w.esc = 0.5
+			w.k = int(w.k) + 1
+			unwedges += 1
+	return inp
+
+
 func _bot_go(from: Vector2, to: Vector2) -> Vector2:
 	if from.distance_to(to) < 2.0:
 		return (to - from).limit_length(1.0)
@@ -3836,7 +3875,7 @@ func _bot_go(from: Vector2, to: Vector2) -> Vector2:
 func _drive_bots(dt: float) -> void:
 	_bot_t += dt
 	for pid in _bots:
-		game.inputs[pid] = bot_input(pid, _bot_t)
+		game.inputs[pid] = _unwedge(pid, bot_input(pid, _bot_t), dt)
 	if Net.lab == "smoke":
 		game.inputs[1] = bot_input(1, _bot_t)
 		if stage == "over" or (stage == "wait" and stage_t <= dt):
@@ -4240,16 +4279,12 @@ func _lab_shift(dt: float) -> void:
 				_revive(pid, 0)
 			if pl.has(pid):
 				pl[pid].hp = pl[pid].max
-	# ...and walked to the 7 PM ride if a bot got wedged somewhere on the way (seed(13) makes the run
-	# repeatable, so any engine change, like the slap-knock immunity, can leave Jess stuck in a corner)
-	if OS.get_environment("DL_TRACE") != "" and rides == 1 and stage == "elevator" and int(_lab.t * 2.0) != int((_lab.t - dt) * 2.0):
-		var jq = game.players_by_peer.get(901)
-		if jq != null:
-			var ji: Dictionary = game.inputs.get(901, {})
-			print("JESS t=%.1f el=%.1f pos=%s v=%s st=%d knocked=%.2f grab=%s m=%s b=%d imm=%.2f" % [_lab.t, elevator_t, str(jq.global_position.snapped(Vector3.ONE * 0.01)), str(jq.linear_velocity.snapped(Vector3.ONE * 0.01)), int(pl[901].st), jq.knocked, str(jq.grab_target), str(ji.get("m")), int(ji.get("b", 0)), jq.slap_immune])
-	if OS.get_environment("DL_NO_ASSIST") == "" and rides == 1 and stage == "elevator" and elevator_t < 6.0 and pl.has(901) and int(pl[901].st) == UP:
+	# The bots walk to the 7 PM ride themselves: a wedged bot hops sideways out of it (_unwedge).
+	# (a last-resort net for a slow machine; jess_teleported in the report says if it was ever needed)
+	if rides == 1 and stage == "elevator" and elevator_t < 3.0 and pl.has(901) and int(pl[901].st) == UP:
 		var jp = game.players_by_peer.get(901)
 		if jp != null and not in_cab(jp.global_position):
+			_lab["jess_tp"] = true
 			respawn(jp, Vector3(0, 1.0, 19.2))
 	if rides >= 2 and pl.has(902) and int(pl[902].st) == UP:
 		pl[902].hit_t = 0.0
@@ -4273,6 +4308,8 @@ func _lab_shift(dt: float) -> void:
 		lab_m["clocked_host"] = titles.has("CLOCKED OUT:1")
 		lab_m["lunch_all"] = titles.has("MADE IT TO LUNCH:1") and titles.has("MADE IT TO LUNCH:900") and titles.has("MADE IT TO LUNCH:902")
 		lab_m["jess_ot"] = titles.has("CLOCKED OUT:901") and titles.has("OVERTIME:901")
+		lab_m["jess_teleported"] = bool(_lab.get("jess_tp", false))
+		lab_m["unwedges"] = unwedges
 		lab_m["barb_no_clockout"] = not titles.has("CLOCKED OUT:902")
 		lab_m["barb_left_behind"] = titles.has("LEFT BEHIND:902")
 		lab_m["laid_off"] = laid_off
@@ -4312,7 +4349,7 @@ func _lab_buttons(dt: float) -> void:
 		return
 	var s := _pstate(1)
 	var t: float = _lab.t
-	var fails: Array = lab_m.get("fails", [])
+	var fails: Array = lab_m.get("problems", [])
 	match int(_lab.step):
 		0:
 			if t < 0.5:
@@ -4427,11 +4464,15 @@ func _lab_buttons(dt: float) -> void:
 				fails.append("LEDs without text: %s" % str(empty))
 			lab_m["pressed"] = int(buttons.stats.pressed)
 			lab_m["refused"] = buttons.stats.refused
-			lab_m["fails"] = fails
-			lab_m["result"] = "ok" if fails.is_empty() else "FAIL"
+			if fails.is_empty():
+				lab_m.erase("problems")
+				lab_m["result"] = "ok"
+			else:
+				lab_m["problems"] = fails
+				lab_m["result"] = "FAIL"
 			lab_report()
 			return
-	lab_m["fails"] = fails
+	lab_m["problems"] = fails
 
 
 ## A hit that ignores the grace period (labs hit several times in one tick).

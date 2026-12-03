@@ -31,7 +31,7 @@ const META := {
 			"{grab} food, hold {slap} to wind up, throw it in his MOUTH (glowing mouth = double).",
 			"Red on the ground: get out. A friend DOWN? {slap} them %d times." % REVIVE_SLAPS,
 			"MAIN COURSE: {grab} a beer hose, spray his mouth while a friend holds {grab} on the keg's PUMP. Tipped over? {slap} his face.",
-			"Win: AWAKE to 0 (last bite: %d+ of you carry the cake to his lap). Lose: DESSERT's clock runs out." % 2,
+			"Win: AWAKE to 0 (last bite: 2-4 of you carry the cake to his lap). Lose: DESSERT's clock runs out.",
 		],
 		"tip": "If he grabs your friend, you could save them. Or throw another friend in: %d damage." % int(SNACK_DMG),
 		"team": "Co-op",

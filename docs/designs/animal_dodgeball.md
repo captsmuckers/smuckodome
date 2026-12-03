@@ -1,6 +1,18 @@
 # CRITTER COURT (working title): rocket dodgeball where getting hit turns you into an animal
 
 Design only, nothing built. Status: for the user to review.
+
+> **Phase 2 changes (2026-11-29, owner playtest: "the reloading didn't make sense; in the arena I don't understand
+> what is happening").** Built as `games/critter_court/`; where this doc and the code disagree, the code wins:
+> - No ROCKET RACK (it was a floor pad): the launcher holds 4 and refills one rocket every 2 s by itself (1.5x
+>   faster for the team with fewer humans). An ammo widget (`cc_ui.gd`: rocket pips + a refill bar) replaces the
+>   ammo text and the OUT OF ROCKETS line.
+> - Getting hit: a big `YOU'RE A <ANIMAL>` banner, then the Pen. In the Pen a red arrow floats over the nearest
+>   enemy animal and the ring's edge glows; rules live on the Tab card. Prompts are key chips only.
+> - Pete the Possum keeps one job: the stand-in enemy when no enemy animal is in the Pen (after 3 s alone); the
+>   arrow marks him. He no longer plays dead.
+> - A dead-even buzzer (same humans, same animals made) goes to NEXT HIT WINS for 20 s, then a draw.
+> - 2-16 players (8 v 8 on the big court).
 The user's idea: "Dodgeball - but instead of throwing balls it's like an rpg and when you get hit you're turned
 into a random animal/insect (with attack abilities based on what you are) and sent to an arena. If you defeat an
 opposing player in the arena you get to come back to the dodgeball game (Only once)".
