@@ -14,6 +14,7 @@ extends "res://scripts/lobby/part.gd"
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const WingLab = preload("res://scripts/lobby/casino/wing_lab.gd")
+const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -62,6 +63,8 @@ func tick(dt: float) -> void:
 		call("_" + Net.lab)
 	elif WingLab.handles(Net.lab):
 		WingLab.run(self)   # (the Rec Room's machines: casino/wing_lab.gd)
+	elif FixLab.handles(Net.lab):
+		FixLab.run(self)    # (the 2026-12-03 bug pass: casino/fix_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
@@ -2718,6 +2721,8 @@ func _casino_pay() -> void:
 				var top := ""   # the label under the flapper on the drawn wheel (it's played back on this peer too)
 				var ty := -1e9
 				if W._disc != null:
+					if float(W._c_t) >= 0.0:   # (where the drawn wheel comes to rest: under load physics can run ahead of frames)
+						W._c_t = maxf(float(W._c_t), float(W._c_w0) / W.FRICTION)
 					W._process(0.0)
 					for c in W._disc.get_children():
 						if not (c is Label3D):

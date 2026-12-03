@@ -94,6 +94,8 @@ func on_stand(_pid: int, _idx: int) -> void:
 
 ## (casino_load counts what the casino sends: every bcast reaches every client.)
 func bcast(method: String, args: Array) -> void:
+	if not is_inside_tree():
+		return   # (the lobby closing: casino.teardown pays Rec Room rounds out after the tables have left the tree)
 	if casino != null and casino.count_bytes:
 		var n := var_to_bytes(args).size() + 12
 		casino.sent_bytes += n
@@ -102,6 +104,8 @@ func bcast(method: String, args: Array) -> void:
 
 
 func to_peer(pid: int, method: String, args: Array) -> void:
+	if not is_inside_tree():
+		return
 	if casino != null and casino.count_bytes:
 		casino.sent_bytes += (var_to_bytes(args).size() + 12) / maxi(1, mode.players().size())
 	super(pid, method, args)

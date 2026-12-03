@@ -7,7 +7,7 @@ extends RefCounted
 ## take that share of your chips or the table max (whichever is smaller, never under MIN), ALL is your chips
 ## capped at MAX (the first digit after a preset, a spin or a deal starts a new number). Below MIN or above your chips the LED says "Invalid" in red, and the machine won't take it.
 ## The table decides what the bet is for: kp.value(pid) and kp.ok(pid, chips) when its PLAY / SPIN is pressed.
-## No words on the player's screen: messages ("NOT ENOUGH CHIPS", "WIN +50") flash on this LED (flash()), or
+## No words on the player's screen: messages ("NOT ENOUGH CHIPS", "WIN 50": what it paid) flash on this LED (flash()), or
 ## the table sets a standing line (status, client) like "YOUR TURN".
 ##
 ##   var kp := Keypad.new(btn, table, "m3.", 10, 100, 25)
@@ -123,7 +123,7 @@ func used(pid: int) -> void:
 	typing.erase(pid)
 
 
-## A message on this player's LED for a moment ("NOT ENOUGH CHIPS", "WIN +250").
+## A message on this player's LED for a moment ("NOT ENOUGH CHIPS", "WIN 250").
 func flash(pid: int, text: String, col := Color(1, 0.35, 0.3), secs := 1.8) -> void:
 	btn.to_peer(pid, "_c_flash", [key(), text, col, secs])
 
@@ -153,6 +153,17 @@ func build_presets(parent: Node3D, o: Vector3, across: Vector3, down: Vector3, n
 
 ## The LED: a dark screen (w x hgt metres, centre c) with the bet in big green digits and MIN / MAX above it.
 ## up: the screen's up, on its face.
+var _lim_box := Vector2(0.2, 0.13)
+
+
+## The small line over the LED's number (the bet range, or a table's own caption), as big as fits.
+func lim_text(t: String) -> void:
+	if lim == null:
+		return
+	lim.text = t
+	lim.pixel_size = minf(_lim_box.y * 0.19, _lim_box.x * 0.9 / (maxi(t.length(), 4) * 0.6)) / 40.0
+
+
 func build_led(parent: Node3D, c: Vector3, up: Vector3, normal: Vector3, w := 0.2, hgt := 0.13) -> void:
 	if Net.dedicated:
 		return
@@ -171,8 +182,8 @@ func build_led(parent: Node3D, c: Vector3, up: Vector3, normal: Vector3, w := 0.
 	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))   # (a label lying on the face)
 	lim = Label3D.new()
 	lim.font_size = 40
-	lim.text = "MIN %s   MAX %s" % [Chips.fmt(mn), Chips.fmt(mx)]
-	lim.pixel_size = minf(hgt * 0.17, w * 0.9 / (lim.text.length() * 0.6)) / 40.0
+	_lim_box = Vector2(w, hgt)
+	lim_text("BET %s-%s" % [Chips.fmt(mn), Chips.fmt(mx)])   # (2026-12-03: was "MIN 10   MAX 100", too small to read at the machine)
 	lim.outline_size = 0
 	lim.double_sided = false
 	lim.modulate = Color(0.55, 1.0, 0.65, 0.85)

@@ -9,7 +9,8 @@ extends "res://scripts/lobby/casino/table.gd"
 ## of the time) and sent as one event: each snail's progress curve (time, distance points, with its
 ## tip-overs, naps and Biscuit licks). Clients play the curves; snails are not entities.
 ## Rigging is legal: {slap} the bar right next to a snail during the race and it stops to "rest" for a
-## moment (the server changes its curve from now on and sends it again). The board names the meddlers.
+## moment (the server changes its curve from now on and sends it again). The board names the meddlers. It
+## can't change the winner (meddle_with), so it's comedy, not an edge.
 
 const N := 6
 const NAMES := ["GARY", "SHELLY", "TURBO", "SIR SLIMES", "NUGGET", "DOT JR."]
@@ -24,6 +25,8 @@ const SHOW := 8.0
 const TRACK_Z0 := -1.6        # start (casino coordinates, along the bar)
 const TRACK_Z1 := 9.6         # finish
 const RTP := 0.9
+const RTP_MAX := 0.95       # no race card may return more than this (the posted odds are rounded and clamped)
+const REST := 1.5           # a slapped snail stops this long
 
 var phase := "bets"
 var timer := CYCLE_BETS
@@ -94,8 +97,8 @@ static func at_console(pos: Vector3) -> bool:
 	return absf(d.z) < 0.75 and d.x > -0.5 and d.x < 0.3 and d.y < 2.0
 
 
-const SNAIL_A0 := -0.08
-const SNAIL_PITCH := 0.125
+const SNAIL_A0 := -0.06
+const SNAIL_PITCH := 0.148      # (2026-12-03: was 0.125, the round caps crowded each other in the console camera)
 
 
 func _console() -> void:
@@ -111,7 +114,7 @@ func _console() -> void:
 	race_led = Keypad.new(btn, self, "race.", 0, 0, 0)
 	race_led.build_led(self, on_desk(0.075, -0.325) + n * 0.001, -d, n, 0.17, 0.13)
 	if race_led.lim != null:
-		race_led.lim.text = "POST TIME"
+		race_led.lim_text("POST TIME")
 	for i in N:
 		btn.add(self, "s%d" % i, self, Buttons.face(on_desk(0.01, SNAIL_A0 + i * SNAIL_PITCH), n, -d), {"glyph": str(i + 1), "label": "BET ON %s" % NAMES[i],
 			"color": COLS[i], "size": Vector3(0.105, 0.045, 0.105), "glyph_h": 0.06, "round": true})
@@ -230,6 +233,16 @@ func _new_card() -> void:
 	for i in N:
 		strength[i] = float(strength[i]) / tot
 		odds.append(clampi(int(round(RTP / float(strength[i]) - 1.0)), 2, 8))
+	# Every bet on a card returns 1 / sum(1 / (odds + 1)) (the chances below follow the odds): rounding and the
+	# 2..8 clamp could post a card worth up to 107% (1 race in ~2,700): shorten the longest odds until it isn't.
+	while card_rtp(odds) > RTP_MAX:
+		var k := 0
+		for j in N:
+			if int(odds[j]) > int(odds[k]):
+				k = j
+		if int(odds[k]) <= 2:
+			break
+		odds[k] = int(odds[k]) - 1
 	# The real chances follow the posted odds (about 90% back on every snail)
 	tot = 0.0
 	for i in N:
@@ -239,6 +252,14 @@ func _new_card() -> void:
 		strength[i] = float(strength[i]) / tot
 	meddle.clear()
 	_dirty = true
+
+
+## What every bet on a race card returns (the same on each snail).
+static func card_rtp(o: Array) -> float:
+	var inv := 0.0
+	for x in o:
+		inv += 1.0 / (int(x) + 1.0)
+	return 1.0 / inv
 
 
 func pick_winner() -> int:
@@ -292,19 +313,28 @@ func _start_race() -> void:
 
 
 ## Slapping the bar next to a snail mid-race: it stops to rest for 1.5 s from now (the server re-draws its
-## curve). Can change the winner; the board says who did it.
+## curve); the board says who did it. It never changes the winner (2026-12-03 casino bug pass: a player
+## could bet a long shot and slap every leader back, about +4,000 chips a race): the winner was drawn at post
+## time at the posted odds, so a slapped winner rests (less near the line), then sprints to its old finish time,
+## and a slapped loser only loses by more.
 func meddle_with(pid: int, i: int) -> void:
 	var c: Array = curves[i]
 	var now := at_time(c, race_t)
+	var fin := _finish_time(i)
+	var rest := REST if i != winner else clampf(fin - 0.4 - race_t, 0.0, REST)
 	var out: Array = []
 	for p in c:
 		if float(p[0]) < race_t:
 			out.append(p)
 	out.append([race_t, now])
-	out.append([race_t + 1.5, now])
+	out.append([race_t + rest, now])
+	var from := race_t + rest
 	for p in c:
 		if float(p[0]) > race_t:
-			out.append([float(p[0]) + 1.5, p[1]])
+			var tt := float(p[0]) + rest
+			if i == winner and fin > race_t:   # (squeezed back into the time it had left: it still finishes at fin)
+				tt = from + (float(p[0]) - race_t) / (fin - race_t) * (fin - from)
+			out.append([tt, p[1]])
 	curves[i] = out
 	meddle[pid] = int(meddle.get(pid, 0)) + 1
 	st.meddles += 1
@@ -421,7 +451,7 @@ func _resolve(first: int) -> void:
 		won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
 	for pid in won:
 		if int(won[pid]) > 0:
-			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 5.0)
+			kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 5.0)
 		else:
 			kp.flash(pid, "NO LUCK", Color(1, 0.4, 0.35), 3.0)
 	bets.clear()

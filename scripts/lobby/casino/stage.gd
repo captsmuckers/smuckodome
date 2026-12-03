@@ -56,7 +56,7 @@ func tick(dt: float) -> void:
 		if not singers.has(pid):
 			mode.voice_range_boost(pid, BOOST)
 			st.songs += 1
-			note(pid, "You're on stage: the whole room can hear you. SING!", false)
+			casino.pop_head(pid, "SING!", casino.POP_PINK, 1.2)   # (on stage: the whole room hears you)
 	for pid in singers:
 		if not now.has(pid):
 			mode.voice_range_boost(pid, 0.0)
@@ -75,6 +75,9 @@ func tick(dt: float) -> void:
 
 
 func teardown() -> void:
+	var v = mode._voice_node() if mode.has_method("_voice_node") else null
+	if v == null or not v.is_inside_tree():
+		return   # (quitting with someone on stage: the voice node has already left the tree, 2026-12-03)
 	for pid in singers:
 		mode.voice_range_boost(pid, 0.0)
 
@@ -98,5 +101,5 @@ func panel(p) -> Dictionary:
 
 func prompt(p) -> String:
 	if on_stage(p.global_position):
-		return "You're on stage: SING (the whole room hears you)"
+		return ""   # (no screen line: a SING! pop-up when you step up; the spotlight is on you)
 	return ""
