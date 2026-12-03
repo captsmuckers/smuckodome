@@ -203,6 +203,15 @@ static func _split(bid: String) -> Array:
 	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
 
 
+## (a station is someone's while their chips ride on the round from it)
+func owner_of(place: String) -> int:
+	var i: int = _split(place + ".x")[0]
+	if i < 0 or i >= STATIONS or int(seat_of[i]) == 0:
+		return 0
+	var o := int(seat_of[i])
+	return o if bets.has(o) and int(bets[o].st) == i else 0
+
+
 func button_enabled(pid: int, bid: String) -> bool:
 	var sp := _split(bid)
 	var i: int = sp[0]

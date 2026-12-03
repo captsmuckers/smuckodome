@@ -239,7 +239,8 @@ func exchange(pid: int, kind: String, coins: int) -> String:
 		if kind == "buy":
 			err = Wallet.buy_chips(w, coins, day, RATE, DAILY_CAP)
 		else:
-			err = Wallet.cash_out_chips(w, coins, day, CASHOUT_RATE, CASHOUT_DAILY_CAP, CASHOUT_FLOOR)
+			# (2026-12-03, poker anti-dumping: free chips won at the poker table raise the floor; casino/chips.gd)
+			err = Wallet.cash_out_chips(w, coins, day, CASHOUT_RATE, CASHOUT_DAILY_CAP, CASHOUT_FLOOR + Chips.gift_of(w, casino.held_total(pid)))
 		if err == "":
 			_last[pid] = _clock
 			var n := chips_for(kind, coins)
@@ -266,7 +267,8 @@ func exchange(pid: int, kind: String, coins: int) -> String:
 	if err == "coins":
 		kp.flash(pid, "NOT ENOUGH $")
 	elif err == "chips":
-		kp.flash(pid, "ONLY ABOVE %s" % Chips.fmt(CASHOUT_FLOOR))
+		var g := Chips.gift_of(casino.wallet(pid), casino.held_total(pid))
+		kp.flash(pid, ("ONLY ABOVE %s" % Chips.fmt(CASHOUT_FLOOR)) if g <= 0 else ("FREE CHIPS: %s" % Chips.fmt(g)))
 	elif err == "cap":
 		var w2: Dictionary = casino.wallet(pid)
 		var left := left_today(w2, day) if kind == "buy" else cashout_left_today(w2, day)
@@ -318,7 +320,7 @@ func my_state(p) -> Dictionary:
 		return {}
 	var w: Dictionary = Net._wallets[pid].w
 	var day := _today()
-	return {"cash_left": left_today(w, day), "cash_out_left": cashout_left_today(w, day)}
+	return {"cash_left": left_today(w, day), "cash_out_left": cashout_left_today(w, day), "gift": Chips.gift_of(w, casino.held_total(pid))}
 
 
 func on_join(_pid: int) -> void:
@@ -360,7 +362,7 @@ func button_lit(bid: String) -> bool:
 			var c := int(o[1])
 			if o[0] == "buy":
 				return c <= have and c <= int(casino.me.get("cash_left", DAILY_CAP))
-			return chips_for("out", c) <= cashable(chips) and c <= int(casino.me.get("cash_out_left", CASHOUT_DAILY_CAP))
+			return chips_for("out", c) <= cashable(chips - int(casino.me.get("gift", 0))) and c <= int(casino.me.get("cash_out_left", CASHOUT_DAILY_CAP))
 	return true
 
 

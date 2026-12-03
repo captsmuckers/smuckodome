@@ -422,6 +422,7 @@ func _spawn_card(pid: int, from: Vector3, dir: float, tz: float) -> void:
 			if not (syms[0] == syms[1] and syms[1] == syms[2]):
 				break
 	cards[e.eid] = {"syms": syms, "shown": 0, "by": pid, "idle": 0.0, "price": int(DRINKS[SCRATCH].price)}
+	e.set_meta("touch_only", pid)   # (fair play, 2026-12-03: only its buyer picks it up and scratches it; litter once scratched)
 	mugs[e.eid] = {"d": SCRATCH, "sips": 0, "b": 0.0, "by": pid, "idle": 0.0, "slide": tz, "wild": false, "dir": dir, "card": true}
 	e.linear_velocity = Vector3(0, 0, dir * SLIDE_SPEED)
 	bcast("_c_card", [e.eid, "? ? ?"])
@@ -677,7 +678,11 @@ func _scratch(p, e) -> void:
 	var c: Dictionary = cards[e.eid]
 	if int(c.shown) >= 3:
 		return   # (already scratched: litter it)
+	if int(c.by) != p.peer_id:
+		return   # (fair play: somebody else's ticket)
 	c.shown = int(c.shown) + 1
+	if int(c.shown) >= 3 and e.has_meta("touch_only"):
+		e.remove_meta("touch_only")
 	var syms: Array = c.syms
 	var txt := ""
 	for i in 3:

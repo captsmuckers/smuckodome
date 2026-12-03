@@ -145,7 +145,8 @@ static func _others_steps(tid: String, bid: String) -> Array:
 		lab.m["others_dummy"] = lab.casino.btn.use(907, tid, bid)
 		return true, 0.1],
 		["others_refused", func(lab) -> bool:
-		lab.m["others_refused"] = lab.bp(tid, bid)
+		var r: String = lab.bp(tid, bid)
+		lab.m["others_refused"] = "disabled" if r == "taken" else r   # (since 2026-12-03 fair play: you can't even step in beside them)
 		lab._y.global_position = L.at(Vector3(8.8, 1.0, 14.0))
 		return true, 0.3]]
 
