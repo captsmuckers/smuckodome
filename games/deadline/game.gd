@@ -22,7 +22,7 @@ const META := {
 		"how": [
 			"{slap} fires, {reload} reloads, {rotate} swaps your 2 guns. Hits pay $10; headshot and melee kills pay most.",
 			"Aim at a button, press {grab}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
-			"Hold a window's FIX to board it up. Hold {use} on a downed friend to revive. The breaker (IT Closet) powers the machines.",
+			"Hold a window's FIX to board it up (they swipe through it). Hold {use} on a downed friend to revive. The breaker (IT Closet) powers the machines.",
 			"Kills drop power-ups. THE BIG COPIER upgrades your gun. Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
@@ -835,7 +835,7 @@ func _spawn_ceo() -> void:
 	if e.is_empty():
 		return
 	var n := _shift_n()
-	var hp := hp_for(round_no) * (15.0 + 6.0 * n)   # (design: 25 + 10n; trimmed so the 4 PM fight fits the ~13 min shift)
+	var hp := hp_for(round_no) * (8.0 + 3.0 * n)   # (design: 25 + 10n; trimmed to about a CoD boss zombie: 20x a coworker for a squad of 4)
 	if Net.lab in ["smoke", "deadline_shift"] or Net.short_rounds:   # (the shift lab checks he dies, not how long it takes)
 		hp = hp_for(round_no) * 4.0
 	ceo_id = crowd.spawn(Crowd.CEO, e, hp, 1.35)
@@ -850,10 +850,10 @@ static func is_drill(r: int) -> bool:
 	return r >= 5 and (r - 5) % 4 == 0
 
 
-## CoD's move speed: each coworker rolls 8 a round + 0..35; under 35 it walks, under 70 it jogs, else it
-## sprints. Round 1 is all walkers, runners from round 2, the first sprinters at round 6, all sprinters by 10.
+## CoD's move speed (BO2: round x multiplier + 0..35; under 35 it walks, under 70 it runs, else it sprints),
+## at 6 a round: round 1 all walkers, runners from round 2, the first sprinters at round 7, all sprinters by 13.
 static func speed_roll(r: int, x: float) -> float:
-	var v := 8.0 * (r - 1) + x * 35.0
+	var v := 6.0 * (r - 1) + x * 35.0
 	if v < 35.0:
 		return Crowd.WALK * (0.9 + 0.25 * fposmod(x * 7.3, 1.0))
 	if v < 70.0:
@@ -953,7 +953,51 @@ func _check_wipe() -> void:
 
 # ================================================================== server: players
 
+## A player standing in a room that isn't open yet got through a wall (a blast, a door hit hard): out of
+## bounds, so back to the nearest open doorway. (The coworkers can't path there, so a round could never
+## end: a deadline_squad bot did it.) Every half second.
+var _oob_t := 0.0
+var oob_moves := 0
+var _last_ok := {}   # (labs) pid -> [last in-bounds position, what it was doing, last hit by]
+
+
+func _oob_tick(dt: float) -> void:
+	_oob_t -= dt
+	if _oob_t > 0.0 or not stage in ["wave", "break", "elevator"]:
+		return
+	_oob_t = 0.5
+	for pid in pl:
+		var p = game.players_by_peer.get(pid)
+		if p == null or int(pl[pid].st) != UP or p.global_position.y > 3.0:
+			continue
+		var r := Floor.room_at(p.global_position.x, p.global_position.z)
+		if r < 0 or r == Floor.CAB or room_open[r]:
+			_last_ok[pid] = [p.global_position, _wedge_why.get(pid, ""), _hurt_kind]
+			continue
+		var best := Vector2(Floor.START.x, Floor.START.z)
+		var bd := 1e9
+		var at := Vector2(p.global_position.x, p.global_position.z)
+		for d in Floor.DOORS.size():
+			var dd: Array = Floor.DOORS[d]
+			if int(dd[2]) != r and int(dd[3]) != r:
+				continue
+			var other := int(dd[3]) if int(dd[2]) == r else int(dd[2])
+			if not room_open[other]:
+				continue
+			var c := Floor.door_center(dd)
+			var o := Floor.room_center(other)
+			var side := c + ((Vector2(0, signf(o.y - c.y)) if dd[4] == "z" else Vector2(signf(o.x - c.x), 0)) * 1.2)
+			if side.distance_to(at) < bd:
+				bd = side.distance_to(at)
+				best = side
+		respawn(p, Vector3(best.x, 1.0, best.y))
+		oob_moves += 1
+		if Net.lab != "":
+			print("OOB %s in %s at %s (y %.1f) -> %s, last ok %s" % [pl[pid].name, Floor.ROOMS[r][0], str(at.snappedf(0.1)), p.global_position.y, str(best), str(_last_ok.get(pid, []))])
+
+
 func _players_tick(dt: float) -> void:
+	_oob_tick(dt)
 	for pid in pl.keys():
 		var p = game.players_by_peer.get(pid)
 		if p == null:
@@ -2784,9 +2828,8 @@ func crowd_grab_tick(d: Dictionary, dt: float) -> bool:
 			# made it to the window: you're done
 			s.grabbed_by = 0
 			d.grab = 0
-			s.hp = 1
 			_hurt_kind = "DRAGGED"
-			_hurt(pid, 1, at, 1.2, 6.0)
+			_hurt(pid, 1, at, 1.2, 6.0)   # (one hit and thrown off; it used to leave you on your last hit)
 			return false
 		dir = dir.normalized()
 		var np: Vector2 = grid.slide(d.x, d.z, dir.x * 1.0 * dt, dir.y * 1.0 * dt, 0.3)
@@ -3586,6 +3629,11 @@ func _copier_anim(dt: float) -> void:
 			var g := GunLook.make(want, true)
 			g.position = Vector3(0, 1.1, 1.25)
 			_cp_n.add_child(g)
+			var gl := OmniLight3D.new()   # (the COPY glows gold, like a fresh Pack-a-Punch)
+			gl.light_color = Color(1.0, 0.8, 0.3)
+			gl.light_energy = 1.6
+			gl.omni_range = 2.5
+			g.add_child(gl)
 	if _cp_gun != "":
 		for c in _cp_n.get_children():
 			if c != _cp_scan and c is Node3D:
@@ -4429,16 +4477,17 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if not _dry(s.slots[k]) and k != int(s.cur):
 				out.b = 64 if tick else 0   # {rotate}
 				break
-	elif _can_reload(cw) and int(cw.ammo) < mag_of(cw) / 2 and _nearest_z(pos, 7.0, true) == 0 and float(s.get("rl", 0.0)) <= 0.0:
-		out.b = 128 if tick else 0     # {reload}
-	elif float(s.get("rl", 0.0)) <= 0.0 and (s.slots as Array).size() > 1:
-		# hold the best gun that has ammo (what a person does: the STAPLER is for emergencies)
+	else:
+		# hold the best gun that has ammo (what a person does: the STAPLER is for emergencies), then reload it
 		var best := int(s.cur)
-		for k in (s.slots as Array).size():
-			if not _dry(s.slots[k]) and _gun_score(s.slots[k]) > _gun_score(s.slots[best]) * 1.4:
-				best = k
+		if float(s.get("rl", 0.0)) <= 0.0:
+			for k in (s.slots as Array).size():
+				if not _dry(s.slots[k]) and _gun_score(s.slots[k]) > _gun_score(s.slots[best]) * 1.4:
+					best = k
 		if best != int(s.cur):
 			out.b = 64 if tick else 0   # {rotate}
+		elif _can_reload(cw) and int(cw.ammo) < mag_of(cw) / 2 and _nearest_z(pos, 7.0, true) == 0 and float(s.get("rl", 0.0)) <= 0.0:
+			out.b = 128 if tick else 0     # {reload}
 	# my COPY in the tray / my present on offer: take it before it's gone (that beats fighting)
 	var mine := ""
 	if str(copier.state) == "ready" and int(copier.owner) == pid:
@@ -4488,12 +4537,31 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var zp := Vector2(d.x, d.z)
 		out.a = Vector3(zp.x - pos.x, 0, zp.y - pos.y).normalized()
 		out.b = int(out.b) | (4 if int(t * 10.0) % 5 != 0 else 0)   # hold fire (let go now and then so a shove can land)
+		# (CoD) buy on the move: nothing in your face, so walk to the next buy, shooting the closest one
+		# (a refill when you're down to the STAPLER can't wait for a quiet moment)
+		var urgent := str(_cur_weapon(s).w) == "STAPLER" and zp.distance_to(pos) > 3.5
+		if (zp.distance_to(pos) > 8.0 or urgent) and Floor.room_at(zp.x, zp.y) >= 0:
+			var g2 := _bot_spend_goal(pid, s)
+			if not g2.is_empty() and str(g2[1]) != "slap" and not str(g2[1]).begins_with("door") and (not urgent or zp.distance_to(pos) > 8.0 or str(g2[1]).begins_with("wall.")):
+				var gp2: Vector2 = g2[0]
+				if gp2.distance_to(pos) < 1.1:
+					if tick:
+						_bot_free_hand(s, str(g2[1]))
+						buttons.press(pid, "m", str(g2[1]))
+				else:
+					_bwhy = "goal " + str(g2[1])
+					out.m = _bot_go(pos, gp2)
+				return out
 		var dist := zp.distance_to(pos)
 		var threats := 0
 		for d2 in crowd.z.values():
 			if Vector2(d2.x, d2.z).distance_to(pos) < 4.5 and d2.st != Crowd.S_OUT and d2.st != Crowd.S_TEAR:
 				threats += 1
-		if dist < 3.5 or threats >= 3:
+		var tr := _bot_train(pid, pos) if (dist < 3.5 or threats >= 3) else Vector2.ZERO
+		if tr != Vector2.ZERO:
+			_bwhy = "train"
+			out.m = tr                      # (CoD) run the loop round a cubicle island, shooting back
+		elif dist < 3.5 or threats >= 3:
 			_bwhy = "flee"
 			out.m = _bot_flee(pos, zp)      # back off (somewhere you can actually go)
 			out.b |= 16
@@ -4576,11 +4644,11 @@ static func _gun_score(w: Dictionary) -> float:
 func _bot_wants(s: Dictionary, item: String) -> bool:
 	var new_sc := _gun_score({"w": item})
 	if (s.slots as Array).size() < _nslots(s):
-		return new_sc > 1.0
+		return new_sc > 50.0
 	var worst := 1e9
 	for w in s.slots:
 		worst = minf(worst, 0.0 if _dry(w) else _gun_score(w))
-	return new_sc > worst
+	return new_sc > maxf(worst, 50.0)
 
 
 ## Out of everything (magazine and reserve) and no melee.
@@ -4638,6 +4706,42 @@ func _bot_rides(pid: int) -> bool:
 	if not people:
 		return pid != workaholic_bot
 	return true
+
+
+## CoD's training: in the Cubicle Farm, circle the nearest cubicle island (the BLOCKS loop), each bot its
+## own way round; turn back if the way ahead is full of coworkers. ZERO outside the Farm (then: flee).
+var _train_dir := {}
+
+
+func _bot_train(pid: int, pos: Vector2) -> Vector2:
+	if Floor.room_at(pos.x, pos.y) != Floor.FARM:
+		return Vector2.ZERO
+	var best := Vector2.ZERO
+	var bd := 1e9
+	for b in Floor.BLOCKS.slice(0, 6):
+		var ic := Vector2((b[0] + b[1]) * 0.5, (b[2] + b[3]) * 0.5)
+		var dd := ic.distance_to(pos)
+		if dd < bd:
+			bd = dd
+			best = ic
+	if bd > 6.0:
+		return Vector2.ZERO
+	var v := pos - best
+	var sgn: float = _train_dir.get(pid, 1.0 if pid % 2 == 0 else -1.0)
+	var tan := Vector2(-v.y, v.x).normalized() * sgn
+	# keep about 3.3 m out from the island's middle (round its 4 x 2 m block, clear of the corners)
+	var want := tan + v.normalized() * clampf((3.3 - v.length()) * 0.8, -0.6, 0.6)
+	# coworkers in the way ahead: turn round
+	var ahead := 0
+	for d in crowd.z.values():
+		var rel := Vector2(d.x, d.z) - pos
+		if rel.length() < 2.6 and rel.normalized().dot(want.normalized()) > 0.6:
+			ahead += 1
+	var np: Vector2 = grid.slide(pos.x, pos.y, want.normalized().x * 1.2, want.normalized().y * 1.2, 0.4)
+	if ahead >= 2 or np.distance_to(pos) < 0.6:
+		_train_dir[pid] = -sgn
+		want = Vector2(-tan.x, -tan.y) + v.normalized() * 0.3
+	return want.normalized()
 
 
 ## The best of 8 directions away from a threat that isn't into a wall (and not away from the team).
@@ -4748,6 +4852,15 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 		return [Floor.COPIER, "slap"]
 	if str(copier.state) == "ready" and int(copier.owner) == _pid:
 		return [_bot_spot("copier"), "copier"]
+	# low on ammo in any wall gun: refill it at its wall (CoD players top up long before they're dry)
+	for k in (s.slots as Array).size():
+		var wk: Dictionary = s.slots[k]
+		if mag_of(wk) <= 0 or str(wk.w) == "STAPLER" or int(wk.get("res", 0)) > mag_of(wk):
+			continue
+		for i in Floor.WALLBUYS.size():
+			var wbk: Array = Floor.WALLBUYS[i]
+			if wbk[0] == str(wk.w) and room_open[int(wbk[1])] and money >= (COPY_REFILL if bool(wk.up) else int(WEAPONS[wbk[0]].refill)) + 300:
+				return [_bot_spot("wall.%d" % i), "wall.%d" % i]
 	# bone dry: refill at the wall (box guns can't be refilled: hold another gun meanwhile)
 	var cw := _cur_weapon(s)
 	if _dry(cw):
@@ -5355,7 +5468,7 @@ func _lab_squad(dt: float) -> void:
 		var hp: Array = []
 		for pid in pl:
 			var qq = game.players_by_peer.get(pid)
-			hp.append("%s:%s$%d%s" % [pl[pid].name, ["UP", "DOWN", "BENCH", "OUT", "HIRE"][int(pl[pid].st)], int(pl[pid]["$"]), str(Vector3i(qq.global_position)) if qq else ""])
+			hp.append("%s:%s$%d%s" % [pl[pid].name, ["UP", "DOWN", "BENCH", "OUT", "HIRE"][int(pl[pid].st)], int(pl[pid]["$"]), str(Vector3i(qq.global_position)) if qq else ""] + "[%s|%s]" % [",".join(PackedStringArray(pl[pid].perks)).replace("SECOND ", "2").left(30), _wname(_cur_weapon(pl[pid]))])
 		print("T%d r%d alive=%d queue=%d %s" % [int(_lab.t), round_no, crowd.alive(), queue, " ".join(PackedStringArray(hp))])
 	if stage == "over" or (stage == "wait" and stage_t <= dt) or float(_lab.t) > 3600.0:
 		lab_m["seed"] = _lab.seed
@@ -5370,6 +5483,7 @@ func _lab_squad(dt: float) -> void:
 		lab_m["round_s"] = rs
 		lab_m["unwedges"] = unwedges
 		lab_m["swipes"] = swipes
+		lab_m["oob"] = oob_moves
 		lab_m["down_log"] = down_log
 		lab_m["result"] = "ok"
 		print("WEDGES %s" % JSON.stringify(wedge_log))
@@ -5443,6 +5557,7 @@ func _lab_shift(dt: float) -> void:
 		lab_m["jess_ot"] = titles.has("CLOCKED OUT:901") and titles.has("OVERTIME:901")
 		lab_m["jess_teleported"] = bool(_lab.get("jess_tp", false))
 		lab_m["unwedges"] = unwedges
+		lab_m["oob"] = oob_moves
 		print("WEDGES %s" % JSON.stringify(wedge_log))
 		lab_m["barb_no_clockout"] = not titles.has("CLOCKED OUT:902")
 		lab_m["barb_left_behind"] = titles.has("LEFT BEHIND:902")
@@ -5912,16 +6027,16 @@ func _lab_cod(dt: float) -> void:
 			# the clock never stops; a FIRE DRILL every 4th round from 5
 			chk.call(clock_text(1) == "9:00 AM" and clock_text(16) == "MIDNIGHT" and clock_text(17) == "1:00 AM" and clock_text(25) == "DAY 2  9:00 AM", "clock %s %s %s" % [clock_text(16), clock_text(17), clock_text(25)])
 			chk.call(is_drill(5) and is_drill(9) and is_drill(13) and is_drill(17) and is_drill(21) and not is_drill(6) and not is_drill(4), "drill schedule")
-			# CoD speeds: walkers in round 1, runners from 2, sprinters from 6, every one sprints by 10
+			# CoD speeds: walkers in round 1, runners from 2, sprinters from 7, every one sprints by 13
 			var mix := {}
-			for r in [1, 2, 6, 10]:
+			for r in [1, 2, 8, 13]:
 				var c := [0, 0, 0]
 				for k in 100:
 					var v := speed_roll(r, k / 100.0)
 					c[0 if v < Crowd.JOG * 0.9 else (1 if v < Crowd.SPRINT * 0.9 else 2)] += 1
 				mix[r] = c
 			lab_m["speeds"] = mix
-			chk.call(mix[1] == [100, 0, 0] and int(mix[2][1]) > 0 and int(mix[6][2]) > 0 and int(mix[6][0]) == 0 and mix[10] == [0, 0, 100], "speed mix %s" % str(mix))
+			chk.call(mix[1] == [100, 0, 0] and int(mix[2][1]) > 0 and int(mix[2][2]) == 0 and int(mix[8][2]) > 0 and mix[13] == [0, 0, 100], "speed mix %s" % str(mix))
 			# guns: start with a STAPLER (finite ammo), 2 slots, a new gun with full hands replaces the one held
 			chk.call((s.slots as Array).size() == 1 and str(s.slots[0].w) == "STAPLER" and int(s.slots[0].ammo) == 12 and int(s.slots[0].res) == 84, "start stapler %s" % str(s.slots))
 			_give_weapon(s, "STAPLE GUN")
