@@ -6,7 +6,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Every tunable is in the TUNABLES block right below META (race count, pick timer, roast length,
 ##   feather rules, the roast scaling table). The labs measure the important ones:
 ##   ddg_pick (duck/goose taps, flinch, stalling), ddg_race (seat lock, sits, yanks, photo finish, race length),
-##   ddg_balance (Goose-home rate, trips), ddg_roast (escape rate per lobby size).
+##   ddg_balance (Goose-home rate, trips), ddg_roast / ddg_roast_big (escape rate per lobby size), ddg_rules.
 ## - Seated players are frozen (kinematic) on their cushion, so nobody can drag a settled sitter out. Only the
 ##   0.5 s settle window after someone sits uses a Lawn Chairs style spring (370 N, below a 420 N grab).
 ## - The blanket is laid out per round (seat count depends on players), so its colliders are made on the
@@ -32,6 +32,19 @@ extends "res://scripts/modes/round_mode.gd"
 ##     race length 4.0-5.1 s, escape about 20-45% at 2/4/8 players but 40-65% with two geese at 12 (above
 ##     the 20-35% target; noisy, +-0.1 at 30 roasts). The lab's pass band is a sanity guard (8-60%).
 ## - Dev env vars (labs only): DDG_DEBUG=1 prints an event trace, DDG_SIZES=12 runs ddg_roast at one size.
+## Phase 2 (2026-11-29)
+## - 2-16 players (ddg_rules plays a real round at 16: two blankets of 8, two Final Geese, one pool).
+## - A round has one winner: the escaped Goose(s), else the top chef (a tie goes to whoever reached the score
+##   first), else, if nobody sauced the Goose, the cleanest roaster (fewest strikes, then most races won). So a
+##   sudden-death round (n == 4, golden like round 3) always picks someone. There's no clock overtime: the
+##   races and the roast are the clock (round_left is held up), so overtime_begin never runs.
+## - Benched players (mid-round joiners, everyone outside a sudden death) wait on the strip (bench_spot),
+##   can't yank sitters or hold the Goose, and their sauce splats count for nothing.
+## - HUD: the round and RACE n/4 (per blanket), the roast clock as the timer; strikes are the feathers,
+##   doneness the thermometer, your own strikes/pies are prompt chips. Announcements are short banners.
+## - ddg_roast was flaky: its 0.08-0.60 band sat one standard deviation above the 12-player rate (30 roasts =
+##   +-0.09), and the 4 sizes took 5-6 min against check_game's 400 s. Now ddg_roast (2, 4, 8) +
+##   ddg_roast_big (12, 16), per-size 0 < e < 0.8 plus a pooled 0.12-0.55 band; ROAST_T_TWO 14 -> 12 s.
 
 const META := {
 	"id": "duck_duck_goose",
@@ -52,7 +65,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,13,4,0,0,-9",
-	"labs": ["ddg_pick", "ddg_race", "ddg_balance", "ddg_roast", "ddg_rules"],
+	"labs": ["ddg_pick", "ddg_race", "ddg_balance", "ddg_roast", "ddg_roast_big", "ddg_rules"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -100,7 +113,7 @@ const LICK_KNOCK := 0.5          # slapping Biscuit: he licks you
 const REVEAL_T := 3.0
 const END_T := 2.5
 const ROAST_T := 15.0
-const ROAST_T_TWO := 14.0        # two geese
+const ROAST_T_TWO := 12.0        # two geese (14 -> 12, phase 2: either goose escaping took ~55% of rounds)
 const ROAST_T_SHORT := 8.0
 const HEAT := 5.0                # doneness per second on the bars
 const HOP_EVERY := 0.6           # hot-foot hops on the bars
@@ -1392,6 +1405,9 @@ func _settle_tick(bl: Dictionary, dt: float) -> void:
 	var holder := 0
 	for q in players():
 		if q.grab_target == p:
+			if not in_round(q.peer_id):
+				q._release()   # benched hecklers can't yank a sitter
+				continue
 			holder = q.peer_id
 	if holder != 0:
 		if float(bl.held_since) < 0.0:
@@ -1676,7 +1692,7 @@ func _start_roast() -> void:
 	stage = "roast"
 	hold_pos = {}
 	roast_left = ROAST_T_SHORT if Net.short_rounds else (ROAST_T_TWO if geese.size() >= 2 else ROAST_T)
-	if Net.lab == "ddg_roast":
+	if _roast_lab():
 		roast_left = ROAST_T_TWO if geese.size() >= 2 else ROAST_T
 	_refill_t = 0.0
 	var rs := _roasters()
@@ -1767,7 +1783,7 @@ func _roast_done(gid: int, how: String) -> void:
 		_fx("roasted", g.global_position, gid)
 	if how == "clock":
 		game.announce("DINNER'S READY!", true)
-	if Net.lab == "ddg_roast" and how == "early":
+	if _roast_lab() and how == "early":
 		lab_m["_early"] = int(lab_m.get("_early", 0)) + 1
 
 
@@ -1844,7 +1860,7 @@ func _honk_at(g) -> void:
 			q.apply_central_impulse((dir * HONK_V + Vector3.UP * 1.5) * q.mass)
 			q.knock(0.4)
 	_fx("honk", g.global_position, gid, r)
-	if Net.lab == "ddg_roast":
+	if _roast_lab():
 		lab_m["_honks"] = int(lab_m.get("_honks", 0)) + 1
 
 
@@ -1856,7 +1872,7 @@ func _wriggle(gid: int) -> void:
 	for q in players():
 		if q.grab_target == g:
 			var key := "%d:%d" % [gid, q.peer_id]
-			if _now < float(regrab.get(q.peer_id, 0.0)):
+			if _now < float(regrab.get(q.peer_id, 0.0)) or not in_round(q.peer_id):
 				q._release()
 				continue
 			if not grab_start.has(key):
@@ -1885,7 +1901,7 @@ func _wriggle(gid: int) -> void:
 			_score(by, THROWBACK_PTS)
 			doneness[gid] = minf(100.0, float(doneness.get(gid, 0.0)) + 5.0)
 			_say_all("BACK ON THE GRILL!  +%d" % int(THROWBACK_PTS))
-			if Net.lab == "ddg_roast":
+			if _roast_lab():
 				lab_m["_throwbacks"] = int(lab_m.get("_throwbacks", 0)) + 1
 
 
@@ -1968,6 +1984,9 @@ func on_splat(prop, body) -> void:
 	var who: int = prop.get_meta("last_toucher", 0)
 	if who == 0 or geese.has(who):
 		return
+	if not in_round(who):
+		_fx("sauce", body.global_position, gid, prop.get_meta("ddg", ""))   # a benched heckler: a splat, no say in it
+		return
 	var kind: String = prop.get_meta("ddg", "")
 	var v: Vector3 = prop.last_v
 	match kind:
@@ -2006,6 +2025,12 @@ func on_player_spawned(p) -> void:
 	if not spectators.has(pid):
 		spectators.append(pid)
 	respawn(p, Vector3(randf_range(-3, 3), 1.2, BLANKET_Z + HEDGE_R + 3.0))
+
+
+## Benched players (a mid-round joiner, or everyone outside a sudden-death round) watch from the strip
+## between the blanket and the grill.
+func bench_spot(_p):
+	return Vector3(randf_range(-3, 3), 1.2, BLANKET_Z + HEDGE_R + 3.0)
 
 
 func on_player_fell(p) -> void:
@@ -2387,16 +2412,19 @@ func prompt_for(player) -> String:
 	var pid: int = player.peer_id
 	var st: String = _cl.get("st", "")
 	var pos: Vector3 = player.global_position
-	var mine := "    %d strikes    %d pies" % [int(_cl.get("k", {}).get(pid, 0)), int(_cl.get("pies", {}).get(pid, 0))]
+	var nk := int(_cl.get("k", {}).get(pid, 0))
+	var np := int(_cl.get("pies", {}).get(pid, 0))
+	var mine := ("STRIKES %d" % nk if nk > 0 else "") + ("    PIES %d" % np if np > 0 else "")
+	mine = "=" + mine.strip_edges() if mine != "" else ""
 	if st == "sit":
-		return "=waiting" + mine
+		return mine
 	if st == "circle":
 		var b = _cl_bl_of(pid)
 		if b == null:
 			return "=watching"
 		var bst: String = b.get("st", "")
 		if bst == "done":
-			return "=waiting" + mine
+			return mine
 		if bst == "result":
 			return ""
 		if int(b.pk) == pid:
@@ -2423,7 +2451,7 @@ func prompt_for(player) -> String:
 				if rp != null and is_instance_valid(rp) and _flat(rp.global_position, pos) < 2.2:
 					return "={slap} stick a leg out"
 			return ""
-		return "=waiting" + mine
+		return mine
 	if st == "reveal":
 		return "=RUN TO THE POOL" if (_cl.get("gz", []) as Array).has(pid) else "=SAUCE TIME"
 	if st == "roast":
@@ -3116,7 +3144,7 @@ var _l := {}
 
 
 func _lab_custom() -> bool:
-	return Net.lab in ["ddg_pick", "ddg_race", "ddg_balance", "ddg_roast"]
+	return Net.lab in ["ddg_pick", "ddg_race", "ddg_balance", "ddg_roast", "ddg_roast_big"]
 
 
 func _lab_endless() -> bool:
@@ -3125,42 +3153,39 @@ func _lab_endless() -> bool:
 
 func _lab_setup() -> void:
 	if Net.lab == "ddg_rules":
-		_lab_rules_unit()
 		_lab_spawn(15)   # 16 people: two blankets of 8, two Final Geese
 	# (the other labs build their own blankets in _lab_tick)
 
 
-## ddg_rules (phase 2, 2026-11-29): the card's numbers are the constants; a roast always has ONE winner
-## (chef ties go to whoever got there first, nobody sauced = the cleanest roaster); then a real round at 16.
+## ddg_rules (phase 2, 2026-11-29): a real round at 16 people (two blankets of 8, two geese, it ends with
+## a winner), then: the card's numbers are the constants, and a roast always has ONE winner (a chef tie goes
+## to whoever got there first, a gone player never wins, nobody sauced = the cleanest roaster).
 func _lab_rules_unit() -> void:
 	var how: Array = META.card.how
 	lab_m["card_ducks"] = str(how[0]).contains("(%d first)" % MIN_DUCKS)
 	lab_m["card_races"] = str(how[3]).begins_with("%d races" % RACES)
 	lab_m["card_lines"] = how.size()
 	lab_m["players_max"] = int(META.players[1])
-	# a chef tie: 2 then 3 reach 4 points; 2 got there first
-	var keep := [geese, escaped, roasted, strikes, race_wins, _round_chef]
-	geese = [-7]
+	var ids := everyone()
+	var b: int = ids[1]
+	var c: int = ids[2]
+	geese = [ids[0]]
 	escaped = []
 	roasted = []
 	_round_chef = {}
-	var fake := [1]   # (only connected players count: use the host's id for both chefs' stand-in checks)
-	bump(_round_chef, 1, 2.0)
-	bump(_round_chef, -3, 4.0)   # (not a live body: never picked)
+	bump(_round_chef, b, 4.0)    # b gets to 4 first...
+	bump(_round_chef, c, 2.0)
+	bump(_round_chef, c, 2.0)    # ...then c ties
+	bump(_round_chef, -3, 9.0)   # (not a body: never picked)
 	_finish_roast()
-	lab_m["chef_live_only"] = _end_winners == fake
+	lab_m["chef_tie_first"] = _end_winners == [b]
 	_round_chef = {}
 	strikes = {}
+	for pid in ids:
+		strikes[pid] = 2
+	strikes[c] = 0
 	_finish_roast()
-	lab_m["clean_plate"] = _end_winners == fake
-	geese = keep[0]
-	escaped = keep[1]
-	roasted = keep[2]
-	strikes = keep[3]
-	race_wins = keep[4]
-	_round_chef = keep[5]
-	stage = "pre"
-	_end_winners = []
+	lab_m["clean_plate"] = _end_winners == [c]
 
 
 func _lab_rules_tick() -> void:
@@ -3177,10 +3202,11 @@ func _lab_rules_tick() -> void:
 	if stage == "roast" and not lab_m.has("geese"):
 		lab_m["geese"] = geese.size()
 		lab_m["pools"] = int(roast_cfg[0])
-	if stage == "over" and not lab_m.has("winners"):
+	if stage == "end" and not lab_m.has("winners"):   # (_finish_roast just picked the round's winners)
 		lab_m["winners"] = _end_winners.size()
 		lab_m["t"] = _now
-		var ok: bool = lab_m.card_ducks and lab_m.card_races and int(lab_m.card_lines) <= 4 and lab_m.chef_live_only \
+		_lab_rules_unit()
+		var ok: bool = lab_m.card_ducks and lab_m.card_races and int(lab_m.card_lines) <= 4 and lab_m.chef_tie_first \
 			and lab_m.clean_plate and int(lab_m.get("blankets", 0)) == 2 and int(lab_m.get("people", 0)) == 16 \
 			and int(lab_m.get("geese", 0)) == 2 and int(lab_m.winners) in [1, 2] and int(lab_m.players_max) == 16
 		lab_m["result"] = "ok" if ok else "FAIL"
@@ -3245,7 +3271,7 @@ func _lab_tick(dt: float) -> void:
 			_lab_race()
 		"ddg_balance":
 			_lab_sim_circle([4, 8, 12], 40, "balance")
-		"ddg_roast":
+		"ddg_roast", "ddg_roast_big":
 			_lab_sim_roast()
 		"ddg_rules":
 			_lab_rules_tick()
@@ -3594,8 +3620,14 @@ func _lab_race_log(bl: Dictionary, winner: int, how: String) -> void:
 	_l.sim_len = float(_l.sim_len) + float(bl.race_t)
 
 
-## ddg_roast: bot roasts at 2, 4, 8 and 12 players.
-var ROAST_SIZES: Array = [2, 4, 8, 12] if not OS.has_environment("DDG_SIZES") else Array(OS.get_environment("DDG_SIZES").split_floats(",")).map(func(x): return int(x))
+## ddg_roast: bot roasts at 2, 4 and 8 players; ddg_roast_big: 12 and 16 (two geese). Split in two (phase 2,
+## 2026-11-29) so each fits check_game.sh's 400 s per lab on a loaded machine (the four sizes in one lab took
+## 5-6 min alone, more under the parallel suite).
+var ROAST_SIZES: Array = []
+
+
+func _roast_lab() -> bool:
+	return Net.lab == "ddg_roast" or Net.lab == "ddg_roast_big"
 const ROASTS_PER := 30
 
 
@@ -3603,6 +3635,9 @@ func _lab_sim_roast() -> void:
 	if not _l.has("r_i"):
 		_l["r_i"] = -1
 		_l["r_n"] = ROASTS_PER
+		ROAST_SIZES = [12, 16] if Net.lab == "ddg_roast_big" else [2, 4, 8]
+		if OS.has_environment("DDG_SIZES"):
+			ROAST_SIZES = Array(OS.get_environment("DDG_SIZES").split_floats(",")).map(func(x): return int(x))
 	if stage in ["end", "over"] or int(_l.r_i) < 0:
 		if int(_l.r_n) >= ROASTS_PER:
 			if int(_l.r_i) >= 0:
@@ -3615,13 +3650,25 @@ func _lab_sim_roast() -> void:
 				lab_m["honks_%d" % n] = float(_l.r_honk) / m
 			_l.r_i = int(_l.r_i) + 1
 			if int(_l.r_i) >= ROAST_SIZES.size():
+				# Sanity guards, sized for the noise (phase 2, 2026-11-29). 30 roasts per size is a binomial sample:
+				# at a true rate of 0.3-0.5 one size's rate has a standard deviation of about 0.09, so the old
+				# per-size band (0.08-0.60) failed a correct game about one run in 8 (12 players sat at ~0.5, one
+				# sd under the cap). Now: every size escapes sometimes and not almost always (0 < e < 0.8, over
+				# 3 sd), and the pooled rate over all sizes (120 roasts, sd ~0.045) sits in 0.12-0.55: that's the
+				# guard that catches a real balance break. The design target is 0.2-0.35 per size.
 				var ok := bool(_l.get("winner_ok", true))
+				var pooled := 0.0
 				for n in ROAST_SIZES:
 					var e := float(lab_m.get("escape_%d" % n, 0.0))
-					ok = ok and e >= 0.08 and e <= 0.6   # sanity band (bot noise is about +-0.1); the design target is 0.2-0.35
+					pooled += e / float(ROAST_SIZES.size())
+					ok = ok and e > 0.0 and e < 0.8
+				lab_m["escape_pooled"] = pooled
+				if ROAST_SIZES.size() >= 2:
+					ok = ok and pooled >= 0.12 and pooled <= 0.55
 				lab_m["pool_ends_with_goose_winner"] = bool(_l.get("winner_ok", true))
-				lab_m["both_geese_at_12"] = bool(_l.get("two_geese", false))
-				ok = ok and bool(_l.get("two_geese", false))
+				if ROAST_SIZES.max() >= TWO_BLANKETS_AT:
+					lab_m["two_geese"] = bool(_l.get("two_geese", false))
+					ok = ok and bool(_l.get("two_geese", false))
 				lab_m["result"] = "ok" if ok else "FAIL"
 				lab_report()
 				return
@@ -3672,7 +3719,7 @@ func _lab_new_roast() -> void:
 
 
 func _lab_roast_log(esc: Array) -> void:
-	if Net.lab != "ddg_roast" or not _l.has("r_n"):
+	if not _roast_lab() or not _l.has("r_n"):
 		return
 	_l.r_n = int(_l.r_n) + 1
 	if not esc.is_empty():

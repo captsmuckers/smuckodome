@@ -1,6 +1,6 @@
 # DUCK DUCK GOOSE: picnic-blanket races, and the loser gets roasted (design only, nothing built)
 
-Add-on game `games/duck_duck_goose/`, **Free-for-all**, best of 3, 2-12 players. Written 2026-11-28 by a
+Add-on game `games/duck_duck_goose/`, **Free-for-all**, best of 3, 2-16 players (16 since phase 2, 2026-11-29; the build notes at the top of `game.gd` list what changed then). Written 2026-11-28 by a
 design-only session from a friend's idea: *"duck duck goose, 3-4 rounds of a goose in play, final goose gets
 roasted"*. Grounded in `games/lawn_chairs/game.gd` (seat spring, collision exceptions, yank-off tug, slap-back
 for sitters), `scripts/entities/player.gd` (SPEED 5.5, sprint x1.45 = 8 m/s, JUMP 5.2, REACH 2.0, STRENGTH
@@ -67,7 +67,7 @@ because the roast is the payoff (see Risks).
 ### Roast points (the finale) and the round winner
 - Bottle hit on a Goose **1**, pie hit **2**, throwing a grabbed Goose back onto the grill **3**.
 - **The Goose reaches the kiddie pool: the Goose wins the round** (with two geese, whoever gets there).
-- **Otherwise the top roaster wins the round** (ties share it; `end_round` accepts several ids).
+- **Otherwise the top roaster wins the round** (phase 2, 2026-11-29: a tie goes to whoever reached the score first; nobody sauced it = the roaster with the fewest strikes, then most races won, so every round has one winner).
 - **Race wins buy roast ammo.** Every race you win (Picker home safe, or Goose home first) puts **a pie** by
   your spot on the blanket, max 3. Bottles are free from the condiment tables, **pies only come from your own
   stash**. So playing the circle well is how you win the roast, and the circle isn't just "avoid losing".

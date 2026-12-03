@@ -23,20 +23,21 @@ const META := {
 	"name": "BIG RICK",
 	"type": "Co-op",
 	"quick": false,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Feed Big Rick until he passes out, before the after-party.",
+		"goal": "Feed Big Rick until he passes out: three courses, one AWAKE bar.",
 		"how": [
-			"Grab food with {grab}, hold {slap} to wind up, and throw it in his MOUTH. A glowing mouth = double.",
-			"Red on the ground = he's about to hit there. Get out. A friend {slap}s you up if you go down.",
-			"Main course: one friend grabs a beer hose, another holds {use} on its keg pump = FULL BLAST into his mouth. Tipped over? {slap} his face. Dessert: lift the cake together and carry it to his LAP.",
+			"{grab} food, hold {slap} to wind up, throw it in his MOUTH (glowing mouth = double).",
+			"Red on the ground: get out. A friend DOWN? {slap} them %d times." % REVIVE_SLAPS,
+			"MAIN COURSE: {grab} a beer hose, spray his mouth while a friend holds {grab} on the keg's PUMP. Tipped over? {slap} his face.",
+			"Win: AWAKE to 0 (last bite: %d+ of you carry the cake to his lap). Lose: DESSERT's clock runs out." % 2,
 		],
-		"tip": "If he grabs your friend, you could save them. Or you could throw another friend in. It's 12 damage.",
+		"tip": "If he grabs your friend, you could save them. Or throw another friend in: %d damage." % int(SNACK_DMG),
 		"team": "Co-op",
 	},
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth", "boss_mouth_reach", "boss_keg", "boss_tells", "boss_snack", "boss_run", "boss_scale"],
+	"labs": ["boss_mouth", "boss_mouth_reach", "boss_keg", "boss_tells", "boss_snack", "boss_run", "boss_scale", "boss_scale_16", "boss_leave"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -392,7 +393,7 @@ func _player(pid: int):
 
 
 ## The crew playing this course (not a mid-course joiner waiting on the deck: the round machine benches them).
-func _crew() -> Array:
+func _in_play() -> Array:
 	return players().filter(func(p): return in_round(p.peer_id))
 
 
@@ -478,8 +479,10 @@ func server_start() -> void:
 		_lab_bots(4)
 	elif Net.lab == "boss_run":
 		_lab_bots(3)
-	elif Net.lab == "boss_scale":
-		_lab_bots(int(_arg("br-crew", "12")) - 1)
+	elif Net.lab.begins_with("boss_scale"):
+		_lab_bots(int(_arg("br-crew", "16" if Net.lab == "boss_scale_16" else "12")) - 1)
+	elif Net.lab == "boss_leave":
+		_lab_bots(3)
 	var sd := int(_arg("br-seed", "0"))
 	if sd != 0:
 		seed(sd)
@@ -1046,7 +1049,7 @@ func _tick_downs(dt: float) -> void:
 		p.knock(0.15)
 		if float(d["t"]) <= 0.0:
 			_back_up(pid)
-	var ps := _crew()
+	var ps := _in_play()
 	if ps.is_empty() or not _attacks_on:
 		return
 	for p in ps:
@@ -2486,6 +2489,10 @@ func _lab_keg(dt: float) -> void:
 				if phase == "small":
 					_lk["st"] = "pumped"
 				elif phase == "pumped":
+					_pump_t = [-9.0, -9.0]
+					_psi = [0.0, 0.0]
+					buttons.aim_at(900, "")
+					_lt_in[900] = {}
 					game.spawn("player", round_spawn(902, 3), {"peer": 902, "name": "BotC", "color": Color(0.5, 0.9, 0.6)})
 					_bots.append(902)   # a 4th player: no more self-pumping, nobody on the pump
 					_lk["st"] = "crowd"
@@ -3661,7 +3668,9 @@ func _burp_blast() -> void:
 ## boss_run / boss_scale: a whole 3-course match with bots (boss_run: 4 players; boss_scale: --br-crew=N,
 ## default 12). Prints the notch times, wipes, tips, how it ended and the food count (must stay under the cap).
 func _lab_run_report() -> void:
-	if not (Net.lab == "boss_run" or Net.lab == "boss_scale") or _run_done:
+	if Net.lab == "boss_leave":
+		_lab_leave()
+	if not (Net.lab == "boss_run" or Net.lab.begins_with("boss_scale")) or _run_done:
 		return
 	if not (phase == "done" or (phase == "post" and _match_decided() and _phase_t <= 0.1)):
 		return
@@ -3672,7 +3681,49 @@ func _lab_run_report() -> void:
 		"wipes": wipes, "tips": tips, "eaten": _sum(eaten), "fed_friend": _sum(fed_friend), "downs": _sum(downs),
 		"mouth_hits": _sum(mouth_hits), "food_max": _food_max, "food_cap": _food_cap(), "cake_out": _finale,
 		"poured": snappedf(_sumf(poured), 0.01), "pumped_s": int(_sumf(pumped)), "cake_best": snappedf(_cake_best, 0.1), "chugged": int(chugged),
-		"verdict": "ok" if _food_max <= _food_cap() and results_text().length() > 0 else "FAIL"}
+		"spawns_in": _spawns_ok(_crew_n()),
+		"verdict": "ok" if _food_max <= _food_cap() and results_text().length() > 0 and _spawns_ok(_crew_n()) else "FAIL"}
+	lab_report()
+
+
+## Every start spot for a crew of n is on the lawn, inside the fence, clear of the grill and of each other.
+func _spawns_ok(n: int) -> bool:
+	var pts: Array = []
+	for i in n:
+		var q := round_spawn(0, i)
+		if absf(q.x) > HALF.x - 1.0 or absf(q.z) > HALF.y - 1.0 or _flat(q - GRILL).length() < 3.0 or _flat(q - POOL).length() < POOL_R + 0.5 \
+				or _flat(q - TRAMP).length() < TRAMP_R + 0.5:
+			return false
+		for o in pts:
+			if _flat(q - o).length() < 1.5:
+				return false
+		pts.append(q)
+	return true
+
+
+## boss_leave: 4 players; 3 s into APPETIZERS one leaves. Rick's HP shrinks to a 3-crew Rick (recompute_target)
+## with the same AWAKE %, and the leaver's keg job goes.
+var _ll := {"t": 0.0, "done": false}
+
+
+func _lab_leave() -> void:
+	if phase != "play" or _ll["done"]:
+		return
+	_ll["t"] = float(_ll["t"]) + 1.0 / 60.0
+	if float(_ll["t"]) < 3.0:
+		return
+	if not _ll.has("before"):
+		awake = total * 0.8
+		_ll["before"] = [total, awake / total, _crew_n()]
+		game._on_player_left(903 if _player(903) != null else 902)
+		return
+	_ll["done"] = true
+	var b: Array = _ll["before"]
+	var want := _hp_for(maxf(_crew_n(), 2.0))
+	lab_m = {"crew_before": b[2], "crew_after": _crew_n(), "hp_before": snappedf(b[0], 0.1), "hp_after": snappedf(total, 0.1),
+		"want": snappedf(want, 0.1), "awake_pct_before": snappedf(b[1], 0.001), "awake_pct_after": snappedf(awake / total, 0.001)}
+	var ok: bool = _crew_n() == int(b[2]) - 1 and absf(total - want) < 0.5 and total < float(b[0]) and absf(awake / total - float(b[1])) < 0.002
+	lab_m["result"] = "ok" if ok else "FAIL"
 	lab_report()
 
 
