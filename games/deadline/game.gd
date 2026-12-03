@@ -460,7 +460,7 @@ func _fill_squad(force := false) -> void:
 
 ## Bots: lab bots and filler bots (900+), --bot test clients. People: everyone else.
 func _is_bot(pid: int) -> bool:
-	return pid >= 900 or Net.is_bot(pid)
+	return pid >= 900 or Net.is_bot(pid) or Net.lab in ["smoke", "deadline_shift"]   # (those labs drive the host too)
 
 
 func _has_people() -> bool:
@@ -497,7 +497,7 @@ func _start_round() -> void:
 	round_no += 1
 	round_n = round_no
 	var n := _shift_n()
-	if Net.lab == "deadline_shift":
+	if Net.lab in ["deadline_shift", "smoke"]:
 		var info: Array = []
 		for pid in pl:
 			var q = game.players_by_peer.get(pid)
@@ -526,6 +526,10 @@ func _start_round() -> void:
 		s.board_cash = 0
 		if int(s.st) in [BENCH, HIRE]:
 			_back_to_work(pid)
+		# (CoD: grenades top up every round) +2 TONER, up to a full pack
+		for w in s.slots:
+			if str(w.w) == "TONER GRENADES":
+				w.ammo = mini(mag_of(w), int(w.ammo) + 2)
 		if int(s.st) == UP:
 			s.rounds += 1
 	game.announce("%s  ·  ROUND %d" % [clock_text(round_no), round_no], true)
@@ -633,7 +637,7 @@ func _elevator_tick(dt: float) -> void:
 		var st := int(pl[pid].st)
 		if p != null and st in [UP, DOWN] and in_cab(p.global_position):
 			riders.append(pid)
-	if Net.lab == "deadline_shift":
+	if Net.lab in ["deadline_shift", "smoke"]:
 		print("ELEVATOR at %s: riders %s" % [when, str(riders)])
 	for pid in riders:
 		var s: Dictionary = pl[pid]
@@ -3672,7 +3676,7 @@ func _build_overlay() -> void:
 	_ov_red.color = Color(0.8, 0.0, 0.0, 0.0)
 	_ov.add_child(_ov_red)
 	# bottom right: points, the squad, the gun
-	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -250, -235)
+	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -340, -224)
 	_ov_team.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_ov_money = _ov_corner_label(40, Color(0.6, 1.0, 0.55), true, -185, -135)
 	_ov_weapon = _ov_corner_label(22, Color(1, 1, 1), true, -135, -105)
@@ -3710,12 +3714,8 @@ func _build_overlay() -> void:
 	_ov_ups.add_theme_constant_override("separation", 10)
 	_ov.add_child(_ov_ups)
 	# near the crosshair: +$ and a one-word gun hint (RELOAD / NO AMMO)
-	_ov_pop = _ov_label(34, Color(0.6, 1.0, 0.5))
-	_ov_pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_ov_pop.offset_left = 40
-	_ov_pop.offset_top = -80
-	_ov_pop.offset_right = 300
-	_ov_pop.offset_bottom = -40
+	# (CoD: the +points float up beside your score)
+	_ov_pop = _ov_corner_label(28, Color(1.0, 0.9, 0.35), true, -222, -188)
 	_ov_hint = _ov_label(22, Color(1.0, 0.85, 0.3))
 	_ov_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_ov_hint.offset_left = -150
@@ -4074,6 +4074,22 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				break
 	elif _can_reload(cw) and int(cw.ammo) < mag_of(cw) / 2 and _nearest_z(pos, 7.0, true) == 0 and float(s.get("rl", 0.0)) <= 0.0:
 		out.b = 128 if tick else 0     # {reload}
+	# my COPY in the tray / my present on offer: take it before it's gone (that beats fighting)
+	var mine := ""
+	if str(copier.state) == "ready" and int(copier.owner) == pid:
+		mine = "copier"
+	elif str(box.state) == "offer" and int(box.owner) == pid:
+		mine = "box.%d" % int(box.spot)
+	if mine != "":
+		var sp := _bot_spot(mine)
+		if sp.distance_to(pos) < 1.1:
+			if tick:
+				_bot_free_hand(s, mine)
+				buttons.press(pid, "m", mine)
+		else:
+			out.m = _bot_go(pos, sp)
+			out.b = int(out.b) | 16
+		return out
 	# 2. fight (the CEO, or a Manager dragging a friend, first)
 	var zid := _nearest_z(pos, 18.0, true)
 	if _dry(cw):
@@ -4084,6 +4100,19 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if (d1.k == Crowd.CEO or d1.st == Crowd.S_GRAB) and Vector2(d1.x, d1.z).distance_to(pos) < 16.0:
 			zid = int(d1.id)
 			break
+	var dry_all := true
+	for w in s.slots:
+		if not _dry(w):
+			dry_all = false
+	if zid > 0 and dry_all:
+		# nothing to shoot: walk up and shove (melee pays the most anyway)
+		var dm: Dictionary = crowd.z[zid]
+		var zm := Vector2(dm.x, dm.z)
+		out.a = Vector3(zm.x - pos.x, 0, zm.y - pos.y).normalized()
+		if zm.distance_to(pos) > 1.2:
+			out.m = _bot_go(pos, zm)
+		out.b = int(out.b) | (4 if tick else 0)
+		return out
 	if zid > 0:
 		var d: Dictionary = crowd.z[zid]
 		var zp := Vector2(d.x, d.z)
