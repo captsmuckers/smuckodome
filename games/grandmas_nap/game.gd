@@ -568,7 +568,7 @@ func recompute_target() -> void:
 
 
 static func target_for(raiders: int, n_its: int) -> int:
-	return clampi(ceili(raiders * 0.8) + (TARGET_BONUS_1IT if n_its <= 1 else TARGET_BONUS_2IT), 3, TARGET_MAX)
+	return clampi(roundi(raiders * 0.8) + (TARGET_BONUS_1IT if n_its <= 1 else TARGET_BONUS_2IT), 3, TARGET_MAX)
 
 
 func _calc_target() -> void:
