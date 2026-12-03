@@ -6,7 +6,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 - **Live:** **v0.11.0**. **master** (pushed) holds a big unreleased batch, the v0.12.0 candidate: Tower Wars WC3 rounds 1+2, Deadline CoD rounds 1+2, Lunch Wars MOBA rounds 1+2, shadows + menu backdrop, casino bug pass + fair play (no interference, poker free chips stay free), game start redesign (pre-game, fly-over, practice), results screen podium cards, physics interpolation (smooth at 120/144 Hz), bug hunt (ENet throttle, stale-RPC node names, DDG tuning).
 - **Still in flight (agent worktrees):** Lunch Wars round 3 (bots convert to steals, 6v6 endings, item builds, pad selling, balance), the full controller pass (vehicle exit on pad, every input mapped, prompts), interpolation leftovers (markers that trail a body).
 - **Then:** `tools/test_changed.sh --full` with no agents running, screenshot review, publish v0.12.0.
-- **Known test debt:** `ys_big` (16-player Yard Sale) times out under parallel load and passes alone. `kart_items` flips. Team LTW's `_c_state` is ~2.2 KB unreliable (over the packet-size warning; resent every 0.25 s). Casino clients print "multiplayer instance isn't currently active" up to ~228 times on disconnect (`get_unique_id` calls in scripts/lobby/casino/).
+- **Known test debt:** `ys_big` (16-player Yard Sale) times out under parallel load and passes alone. `kart_items` flips.
 - **Parked by the owner:** the local-LLM "dev mode" (opencode -> halo devgate :8790). The VM can't reach halo yet; see memory notes.
 - Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible (names/art/maps original). The casino must be strictly fair: no player can affect another's game; hijinks only at side spots like the bar.
 
@@ -87,7 +87,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 ## Known test debt
 - **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine. It's on the parallel runner's SERIAL list, with `casino_load`.
 - **Team-plan side effect:** with the team plan, labs that use lab-only bots (not in the roster) can end up with uneven teams (3v1 in cookout labs). Real games are fine.
-- **Disconnect noise:** kicked or refused clients print "multiplayer instance isn't currently active" for a frame. Harmless.
+- **Disconnect noise:** fixed 2026-12-03: per-frame client code uses `Net.my_id()` / `Net.am_server()` (0 / false once the peer is gone), not `multiplayer.get_unique_id()` / `is_server()`, which print "multiplayer instance isn't currently active" every call after a drop. The kick / votekick labs fail on any such line in a client log. Lunch Wars files (lunch_wars.gd, lunch_ui.gd) still call `get_unique_id()`: switch them once round 3 lands.
 
 ## What changed this session (big picture; details in the playtest doc and DESIGN.md)
 - **Casino** (`scripts/lobby/casino/`):
