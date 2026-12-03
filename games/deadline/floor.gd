@@ -221,6 +221,19 @@ static func build(m: Node3D) -> Dictionary:
 		_wall_line(m, wl, _gaps_for(wl), OFFICE_WALL, WALL_H)
 	for wl in OUTER:
 		_wall_line(m, wl, _gaps_for(wl), Color(0.7, 0.74, 0.8), WALL_H + 0.6)
+	# an invisible player-only lid over every inside wall up to 4.9 m: from a desk top (1.25 m) a jump or a
+	# REPLY-ALL blast cleared the 2.6 m walls into rooms that were still locked (a deadline_shift bot ended
+	# up in the Restrooms and could never reach the elevator)
+	for wl in WALLS:
+		var a: float = float(wl[2])
+		var b: float = float(wl[3])
+		var c: float = float(wl[1])
+		var hgt := 4.9 - (WALL_H - 0.2)
+		var y := WALL_H - 0.2 + hgt * 0.5
+		if wl[0] == "z":
+			Build.barrier(m, Vector3(b - a + 0.3, hgt, 0.3), Vector3((a + b) * 0.5, y, c))
+		else:
+			Build.barrier(m, Vector3(0.3, hgt, b - a + 0.3), Vector3(c, y, (a + b) * 0.5))
 	# doors
 	for d in DOORS.size():
 		out.doors.append(_door(m, DOORS[d]))
@@ -255,7 +268,12 @@ static func _gaps_for(wl: Array) -> Array:
 			gaps.append([float(w[3]) - 1.0, float(w[3]) + 1.0])
 	if wl[0] == "z" and int(wl[1]) == 17:
 		gaps.append([STAIRS[1] - 1.0, STAIRS[1] + 1.0])
-	return gaps
+	# only the gaps on this stretch of the line: x = 12 has two walls (IT Closet, Restrooms), and the
+	# Restrooms door counted as a gap in the IT Closet wall built a phantom wall across the Cubicle Farm
+	# (x = 12, z -11..10) that the walk grid didn't know about (bots wedged on it; the east end was cut off)
+	var lo: float = float(wl[2])
+	var hi: float = float(wl[3])
+	return gaps.filter(func(g): return g[1] > lo and g[0] < hi)
 
 
 static func _wall_line(m: Node3D, wl: Array, gaps: Array, col: Color, h: float) -> void:
@@ -281,8 +299,15 @@ static func _wall_line(m: Node3D, wl: Array, gaps: Array, col: Color, h: float) 
 		var hh := h - y0
 		if hh <= 0.05 or hi - lo < 0.01:
 			continue
+		# a piece overlaps the crossing walls at the line's ends (no seams), but stops flush at a door or
+		# window gap: poking 0.15 m into a 2 m doorway caught every capsule walking a door cell's centre
+		if not header:
+			var ext_lo := 0.15 if is_equal_approx(lo, a) else 0.0
+			var ext_hi := 0.15 if is_equal_approx(hi, b) else 0.0
+			lo -= ext_lo
+			hi += ext_hi
 		var mid := (lo + hi) * 0.5
-		var size := Vector3(hi - lo + 0.3, hh, 0.3) if wl[0] == "z" else Vector3(0.3, hh, hi - lo + 0.3)
+		var size := Vector3(hi - lo, hh, 0.3) if wl[0] == "z" else Vector3(0.3, hh, hi - lo)
 		var pos := Vector3(mid, y0 + hh * 0.5, c) if wl[0] == "z" else Vector3(c, y0 + hh * 0.5, mid)
 		if header:
 			size = Vector3(hi - lo, hh, 0.3) if wl[0] == "z" else Vector3(0.3, hh, hi - lo)

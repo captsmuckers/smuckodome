@@ -29,7 +29,8 @@ const KINDS := [
 	[0.5, 0.4, 0.9, ["character-female-d", "character-male-d", "character-female-a"], {}],
 	[1.0, 1.1, 2.5, ["character-male-f"], {"face": "sunglasses"}],
 ]
-enum { S_OUT, S_TEAR, S_CLIMB, S_WALK, S_ATTACK, S_STAGGER, S_GRAB, S_CHARGE, S_DROP, S_EAT, S_CRAWL }
+enum { S_OUT, S_TEAR, S_CLIMB, S_WALK, S_ATTACK, S_STAGGER, S_GRAB, S_CHARGE, S_DROP, S_EAT, S_CRAWL, S_SWIPE }
+const SWIPE_R := 2.4           # (CoD) a coworker at a window swipes at anyone this close inside
 const WALK := 1.3
 const JOG := 2.6
 const SPRINT := 4.3
@@ -139,7 +140,7 @@ func _step(d: Dictionary, dt: float) -> void:
 	d.t += dt
 	d.life += dt
 	d.cd = maxf(0.0, d.cd - dt)
-	var inside: bool = d.st != S_OUT and d.st != S_TEAR and d.st != S_CLIMB
+	var inside: bool = d.st != S_OUT and d.st != S_TEAR and d.st != S_CLIMB and d.st != S_SWIPE
 	# knockback velocity (slides along walls, fades fast)
 	var kv := Vector2(d.vx, d.vz)
 	if kv.length_squared() > 0.0025:
@@ -160,7 +161,13 @@ func _step(d: Dictionary, dt: float) -> void:
 		S_TEAR:
 			var g2 := Floor.window_geo(int(d.e.w))
 			_face(d, -(g2[1] as Vector2), dt)
-			if mode.boards[int(d.e.w)] <= 0:
+			var nt := _nearest_target(d.x, d.z)
+			if d.cd <= 0.0 and not (nt[0] as Array).is_empty() and float(nt[1]) < SWIPE_R and d.k != CEO:
+				# (CoD) someone's standing at the window: swipe at them through the boards
+				d.tgt = int(nt[0][0])
+				d.st = S_SWIPE
+				d.t = 0.0
+			elif mode.boards[int(d.e.w)] <= 0:
 				d.st = S_CLIMB
 				d.t = 0.0
 			elif d.t >= TEAR_T:
@@ -189,6 +196,12 @@ func _step(d: Dictionary, dt: float) -> void:
 		S_STAGGER:
 			if d.t >= d.stun:
 				d.st = S_CRAWL if (d.k == ITGUY and not d.chair) else S_WALK
+				d.t = 0.0
+		S_SWIPE:
+			if d.t >= 0.5:
+				mode.crowd_swipe(d)
+				d.st = S_TEAR
+				d.cd = 1.4
 				d.t = 0.0
 		S_ATTACK:
 			if d.t >= (0.5 if d.k != CEO else 0.9):
@@ -377,7 +390,7 @@ func _separate(dt: float) -> void:
 
 
 func _nudge(d: Dictionary, dx: float, dz: float) -> void:
-	if d.st == S_OUT or d.st == S_TEAR:
+	if d.st == S_OUT or d.st == S_TEAR or d.st == S_SWIPE:
 		d.x += dx
 		d.z += dz
 		return
@@ -588,7 +601,7 @@ func _anim(v: Dictionary, speed: float) -> void:
 	var anim := "holding-walk"
 	var rate := 1.0
 	match st:
-		S_ATTACK:
+		S_ATTACK, S_SWIPE:
 			anim = "attack-melee-right"
 			rate = 1.4
 		S_TEAR:
