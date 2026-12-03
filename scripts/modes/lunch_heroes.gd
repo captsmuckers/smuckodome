@@ -215,7 +215,7 @@ func max_energy(pid: int) -> float:
 func attack_dmg(pid: int) -> float:
 	var d := kid(pid)
 	var h := hero_of(pid)
-	return (float(h.dmg) + float(h.dmgl) * (int(d.lv) - 1) + item_stat(pid, "dmg")) * (BOT_DMG if pid < 0 else 1.0)
+	return (float(h.dmg) + float(h.dmgl) * (int(d.lv) - 1) + item_stat(pid, "dmg")) * (BOT_DMG if pid < 0 else 1.0) * sugar(pid)
 
 
 func attack_range(pid: int) -> float:
@@ -224,7 +224,12 @@ func attack_range(pid: int) -> float:
 
 
 func ability_mul(pid: int) -> float:
-	return (1.0 + item_stat(pid, "apow")) * (BOT_DMG if pid < 0 else 1.0)
+	return (1.0 + item_stat(pid, "apow")) * (BOT_DMG if pid < 0 else 1.0) * sugar(pid)
+
+
+## SUGAR RUSH (the ICE CREAM TRUCK): +15% damage.
+func sugar(pid: int) -> float:
+	return 1.15 if m._clock < float(kid(pid).buffs.get("sugar", 0.0)) else 1.0
 
 
 func cd_mul(pid: int) -> float:

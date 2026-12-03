@@ -237,8 +237,25 @@ const BOT_BUILDS := {
 }
 
 
+## After its own build, a bot fills its slots from this list (then the rest goes on sends).
+const BOT_MORE := ["pads", "skates", "glass", "bat", "firstaid", "squirt", "walkie", "noodle"]
+
+
 static func bot_next(d: Dictionary, hero_id: String) -> String:
-	for key in BOT_BUILDS.get(hero_id, []):
+	var build: Array = BOT_BUILDS.get(hero_id, []).duplicate()
+	for key in BOT_MORE:
+		if not build.has(key) and build.size() < 7:
+			build.append(key)
+	var free := SLOTS - count(d)
+	for key in build:
+		if free <= 0 and has(d, key) < 0 and not ITEMS[key].has("stack"):
+			# (full: only a finished item whose parts are already in the slots fits)
+			var parts_owned := 0
+			for pk in ITEMS[key].parts:
+				if has(d, pk) >= 0:
+					parts_owned += 1
+			if parts_owned == 0:
+				continue
 		if key == "bandaids":
 			var j := has(d, "bandaids")
 			if j < 0 or int(d.items[j].n) <= 1:

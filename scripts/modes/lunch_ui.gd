@@ -980,7 +980,7 @@ func _set_bar(b: Dictionary, pct: int, team: int, w: float, h: float) -> void:
 	var q: QuadMesh = b.fill
 	q.size = Vector2(maxf(0.0005, w * f), h)
 	q.center_offset = Vector3(-w * 0.5 + w * f * 0.5, float(b.y), 0.0)
-	var c: Color = (m.TEAM_COLORS[clampi(team, 0, 1)] as Color).lightened(0.15)
+	var c: Color = _tcol(team).lightened(0.15)
 	if f < 0.3:
 		c = c.lerp(Color(1, 0.95, 0.3), 0.35)
 	c.a = float(b.get("a", 1.0))
@@ -1007,7 +1007,7 @@ func _toy_bars_tick() -> void:
 		if b == null:
 			if _tbars.size() >= 220:
 				continue
-			var team := 0 if str(e.pname).begins_with(m.TEAM_NAMES[0]) else 1
+			var team := 0 if str(e.pname).begins_with(m.TEAM_NAMES[0]) else (1 if str(e.pname).begins_with(m.TEAM_NAMES[1]) else 2)
 			b = _make_bar(team, TOY_W, TOY_H, false)
 			_tbars[eid] = b
 		(b.root as Node3D).global_position = e.global_position + Vector3.UP * 0.6
@@ -1049,7 +1049,7 @@ func _make_bar(team: int, w: float, h: float, badge: bool) -> Dictionary:
 	var fmi := MeshInstance3D.new()
 	var fq := QuadMesh.new()
 	fmi.mesh = fq
-	fmi.material_override = _bar_mat(m.TEAM_COLORS[clampi(team, 0, 1)], 2)
+	fmi.material_override = _bar_mat(_tcol(team), 2)
 	fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(fmi)
 	var out := {"root": root, "fill": fq, "fmi": fmi, "bg": bg, "pct": -1, "y": y, "a": 1.0, "team": team}
@@ -1319,6 +1319,11 @@ func _draw_top() -> void:
 	_top.draw_string_outline(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, 6, Color(0, 0, 0, 0.9))
 	_top.draw_string(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color.WHITE)
 	var wl := ("WAVE %d" % nw) if not bool(cs.get("recess", false)) else "RECESS!  WAVE %d" % nw
+	var tb := float(cs.get("truck", 0.0))
+	if tb > float(cs.clk):
+		wl += "  ·  TRUCK %s" % _mmss(ceili(tb - float(cs.clk)))
+	elif float(cs.clk) >= 480.0:
+		wl += "  ·  TRUCK UP!"
 	_top.draw_string_outline(font, Vector2(w * 0.5 - 100, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, 5, Color(0, 0, 0, 0.9))
 	_top.draw_string(font, Vector2(w * 0.5 - 100, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(1, 0.95, 0.8))
 
@@ -1362,7 +1367,7 @@ func _draw_map() -> void:
 		var e = game.entities.get(eid)
 		if e == null or not is_instance_valid(e):
 			continue
-		var tc: Color = cols[0 if str(e.pname).begins_with(m.TEAM_NAMES[0]) else 1]
+		var tc: Color = cols[0] if str(e.pname).begins_with(m.TEAM_NAMES[0]) else (cols[1] if str(e.pname).begins_with(m.TEAM_NAMES[1]) else Color(1, 0.85, 0.3))
 		_map.draw_rect(Rect2(_mp(e.global_position.x, e.global_position.z) - Vector2(1.5, 1.5), Vector2(3, 3)), tc)
 	var my_id := multiplayer.get_unique_id()
 	for pid in game.players_by_peer:
@@ -1514,7 +1519,7 @@ func feed(kind: String, an: String, ah: int, bn: String, bh: int, team: int) -> 
 	row.add_child(h)
 	_feed_kid(h, an, ah, team)
 	var ic := _lbl(h, 13, GOLD, true, 4)
-	ic.text = {"ko": "KO", "tower": "TOWER", "wall": "WALL", "alarm": "LUNCH!"}.get(kind, kind.to_upper())
+	ic.text = {"ko": "KO", "tower": "TOWER", "wall": "WALL", "alarm": "LUNCH!", "truck": "ICE CREAM!"}.get(kind, kind.to_upper())
 	if kind == "ko":
 		_feed_kid(h, bn, bh, 1 - team)
 	_feed.append([row, Time.get_ticks_msec()])
@@ -1605,6 +1610,25 @@ func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:
 		sm.height = r * 2.0
 		mi.mesh = sm
 	_zones.append({"node": mi, "until": Time.get_ticks_msec() / 1000.0 + dur})
+
+
+## A damage number popping off something you hit (gold and bigger for the killing blow).
+func dmg(at: Vector3, amount: int, kill: bool) -> void:
+	if _fx == null or _coins.size() > 40:
+		return
+	var l := Label3D.new()
+	l.text = str(amount)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011 if kill else 0.0008
+	l.font_size = 30 if kill else 24
+	l.outline_size = 8
+	l.modulate = Color(1, 0.85, 0.2) if kill else Color(1, 1, 1)
+	l.outline_modulate = Color(0.1, 0.05, 0.05)
+	_fx.add_child(l)
+	l.global_position = at + Vector3(randf_range(-0.3, 0.3), 1.0, randf_range(-0.3, 0.3))
+	_coins.append({"label": l, "t": 0.6})
 
 
 func coin(at: Vector3, amount: int) -> void:
@@ -1729,3 +1753,8 @@ func _labels_tick(dt: float, me) -> void:
 ## (The old stations API: nothing to refresh now, the chests and lockers have LEDs.)
 func refresh_stands(_texts: Dictionary) -> void:
 	pass
+
+
+## A team's colour (2 = the neutral camps: gold).
+func _tcol(team: int) -> Color:
+	return m.TEAM_COLORS[team] if team == 0 or team == 1 else Color(1.0, 0.8, 0.25)

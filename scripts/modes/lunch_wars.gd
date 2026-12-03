@@ -59,8 +59,8 @@ const TABLE := Vector2(39, 5.5)      # picnic blanket: bring their lunch here
 const NAP_TENT := Vector2(50, 12)
 const ROAD_Z := 6.0
 const ALLEY_Z := -16.25
-const POOL := Vector2(0, -10.5)
-const POOL_R := 2.3
+const POOL := Vector2(0, -12.0)
+const POOL_R := 1.6
 const SANDBOX := Vector2(4.0, 5.0)    # half size, centred on the middle of the road
 const LANES := ["MAIN ROAD", "BACK ALLEY"]
 ## TOY CHESTS (one per lane): where the box stands; its console faces -z (you stand on the lane side of it).
@@ -149,7 +149,7 @@ var lunch_state := [0, 0]             # 0 home, 1 carried by the enemy, 2 droppe
 var lunch_drop_t := [0.0, 0.0]
 var lunch_carriers: Array = [[], []]
 var toys := {}                        # eid -> toy dict
-var supply := [0, 0]
+var supply := [0, 0, 0]               # (index 2: neutral camps)
 var towers: Array = [[null, null, null, null, null], [null, null, null, null, null]]   # per TOWERS index: {eid, kind, lane, hp, max, cd, tgt, ramp, force, force_t}
 var kid_hp := {}
 var kid_hurt := {}                    # pid -> clock of the last hit
@@ -191,8 +191,8 @@ var spent := {}
 var sent_n := {}
 var walls_torn := [0, 0]
 var towers_down := [0, 0]
-var toys_made := [0, 0]
-var toys_broken := [0, 0]
+var toys_made := [0, 0, 0]
+var toys_broken := [0, 0, 0]
 var first_tower_t := -1.0
 var first_broken_t := -1.0
 var first_steal_t := -1.0
@@ -297,9 +297,13 @@ func build_static() -> void:
 	# Hedges between the lanes (the alley has its own fences).
 	Build.box(self, Vector3(60, hh, 0.6), Vector3(0, hh * 0.5, ROAD_Z + 1.0), hedge)
 	for s in [-1.0, 1.0]:
-		Build.box(self, Vector3(24, hh, 0.6), Vector3(s * 18.0, hh * 0.5, -ROAD_Z - 1.0), hedge)
+		# Road side of the back yard (the jungle): a 2 m gap at x 19-21 (GARDEN GNOMES behind it).
+		Build.box(self, Vector3(13, hh, 0.6), Vector3(s * 12.5, hh * 0.5, -ROAD_Z - 1.0), hedge)
+		Build.box(self, Vector3(9, hh, 0.6), Vector3(s * 25.5, hh * 0.5, -ROAD_Z - 1.0), hedge)
 		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 6.0, hh * 0.5, -10.5), hedge)       # playground sides
-		Build.box(self, Vector3(28.5, hh, 0.6), Vector3(s * 15.75, hh * 0.5, -14.0), hedge)   # alley north (gap in the middle)
+		# Alley north (a gap in the middle, and a 2 m gap at x 9-11 into the back yard: the WASP NEST).
+		Build.box(self, Vector3(7.5, hh, 0.6), Vector3(s * 5.25, hh * 0.5, -14.0), hedge)
+		Build.box(self, Vector3(19, hh, 0.6), Vector3(s * 20.5, hh * 0.5, -14.0), hedge)
 		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 30.0, hh * 0.5, -10.5), hedge)     # closes the block between road and alley
 		Build.box(self, Vector3(0.6, hh, 8.0), Vector3(s * 30.0, hh * 0.5, 11.0), hedge)      # north of the road
 		Build.box(self, Vector3(0.6, hh, 2.5), Vector3(s * 30.0, hh * 0.5, -19.75), hedge)    # south of the alley
@@ -313,7 +317,7 @@ func build_static() -> void:
 	for s in [-1.0, 1.0]:
 		for i in 3:
 			Build.model(self, "nature/tree_oak", Vector3(s * (11.0 + i * 7.0), 0, 11.0), Vector3(0, 5, 0), i * 70.0)
-			Build.model(self, "nature/tree_default", Vector3(s * (12.0 + i * 6.5), 0, -10.5), Vector3(0, 4, 0), i * 50.0)
+			Build.model(self, "nature/tree_default", Vector3(s * (13.5 + i * 6.0), 0, -11.8 + (i % 2) * 2.6), Vector3(0, 4, 0), i * 50.0)
 	# The playground: sandbox on the road, kiddie pool in the pocket between the road and the alley.
 	Build.box(self, Vector3(SANDBOX.x * 2, 0.04, SANDBOX.y * 2), Vector3(0, 0.02, 0), Color(0.93, 0.83, 0.55), Vector3.ZERO, false)
 	Build.cyl(self, POOL_R, 0.3, Vector3(POOL.x, 0.15, POOL.y), Color(0.3, 0.65, 0.95), Vector3.ZERO, false)
@@ -441,6 +445,7 @@ func server_start() -> void:
 		for i in TOWERS.size():
 			_build_tower(t, i)
 		_close_gate(t)
+	_camps_setup()
 	_lab_setup()
 
 
@@ -1171,7 +1176,7 @@ func _pick_target(d: Dictionary, pos: Vector3):
 	var toy_r: float = 5.0 if melee else float(u.rng) + 1.0
 	for id in toys:
 		var o: Dictionary = toys[id]
-		if o.t == t or not is_instance_valid(o.b):
+		if o.t == t or not is_instance_valid(o.b) or o.has("camp"):
 			continue
 		if melee and float(o.u.get("fly", 0.0)) >= 2.0:
 			continue    # ground melee can't reach high fliers
@@ -1248,6 +1253,9 @@ func _toys_tick(dt: float) -> void:
 		var t: int = d.t
 		if float(d.until) > 0.0 and _clock >= float(d.until):
 			_kill_toy(id, -1, 0, false)
+			continue
+		if d.has("camp"):
+			_camp_tick(id, d, dt)
 			continue
 		var pos: Vector3 = e.global_position
 		var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
@@ -1487,7 +1495,11 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 	var d: Dictionary = toys[id]
 	if by_team == d.t:
 		return false
+	if d.has("camp"):
+		_camp_aggro(int(d.camp), by_pid)
 	d.hp -= dmg
+	if by_pid > 0 and dmg >= 1.0 and is_instance_valid(d.b):
+		dmg_fx(by_pid, d.b.global_position, int(roundf(dmg)), d.hp <= 0.0)
 	if d.hp <= 0.0:
 		_kill_toy(id, by_team, by_pid)
 		return true
@@ -1612,7 +1624,7 @@ func _damage_tower(b, dmg: float, by_team: int, by_pid := 0) -> void:
 	if _clock < FORTIFY_UNTIL:
 		dmg *= 0.5
 	# Backdoor protection: with none of the attackers' toys within 10 m, a tower takes 75% less.
-	if _toys_near(by_team, b.global_position, 10.0) == 0:
+	if _toys_near(by_team, b.global_position, 16.0 if tw.kind == "roof" else 10.0) == 0:   # (the roof stands behind the clubhouse: attackers' toys stop in front)
 		dmg *= 0.25
 	if _recess:
 		dmg *= 1.5
@@ -1894,6 +1906,8 @@ func _hurt_kid(p, dmg: float, by_team: int, by_pid: int, kid_hit := false) -> vo
 	dmg = heroes.mitigate(pid, dmg, by_pid)
 	kid_hurt[pid] = _clock
 	kid_hp[pid] = float(kid_hp.get(pid, max_hp(pid))) - dmg
+	if by_pid > 0 and dmg >= 1.0:
+		dmg_fx(by_pid, p.global_position, int(roundf(dmg)), kid_hp[pid] <= 0.0 and not heroes.nonap(pid))
 	if kid_hp[pid] > 0.0:
 		return
 	if heroes.nonap(pid):
@@ -2455,6 +2469,8 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 func _zone(p: Vector3) -> String:
 	if absf(p.x) >= 30.6:
 		return "yard0" if p.x < 0.0 else "yard1"
+	if absf(p.x) > 6.3 and absf(p.x) < 29.7 and p.z < -7.3 and p.z > -13.7:
+		return "jg"
 	if p.z < -13.6:
 		return "alley"
 	if absf(p.x) < 6.0 and p.z < -6.6:
@@ -2466,6 +2482,23 @@ func _zone(p: Vector3) -> String:
 func _bot_route(pos: Vector3, goal: Vector3) -> Vector3:
 	var a := _zone(pos)
 	var b := _zone(goal)
+	# The back yards (jungle): in and out through their hedge gaps (road side x 20, alley side x 10).
+	if b == "jg" and a != "jg":
+		var sx := signf(goal.x)
+		var alley := a == "alley"
+		var gap := Vector3(sx * (10.0 if alley else 20.0), 0, -15.0 if alley else -5.8)
+		var inside := Vector3(gap.x, 0, -12.6 if alley else -8.3)
+		if _near2(pos, gap, 1.0):
+			return inside
+		if a == "road" or a == "alley":
+			return gap
+		return _bot_route(pos, gap)
+	if a == "jg" and b != "jg":
+		var sx2 := signf(pos.x)
+		var alley2 := b == "alley"
+		var gap2 := Vector3(sx2 * (10.0 if alley2 else 20.0), 0, -15.0 if alley2 else -5.8)
+		var inside2 := Vector3(gap2.x, 0, -12.6 if alley2 else -8.3)
+		return gap2 if _near2(pos, inside2, 1.0) or (absf(pos.x - gap2.x) < 0.8) else inside2
 	if a == b:
 		return _detour(pos, goal) if a.begins_with("yard") else goal
 	if a.begins_with("yard"):
@@ -2633,9 +2666,23 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 	# A send from a TOY CHEST now and then (when the wallet's still fat after shopping).
 	if br.do == "press" and str(br.get("key", "")) != "" and _clock < float(br.get("press_until", 0.0)):
 		return
-	if _clock > float(br.send_t) and _bot_send(t, s, br):
+	if in_yard and _clock > float(br.send_t) and _bot_send(t, s, br):
 		return
 	br.wall = Vector3.INF
+	# The ICE CREAM TRUCK: from 8:00, a team with 2+ more kids up than the other goes for it together.
+	if truck_up() and _kids_up(t) - _kids_up(1 - t) >= 2 and _nearest_kid(1 - t, pos, 9.0, t) == null:
+		var tr = toys.get(int(camps[camps.size() - 1].ids[0]))
+		if tr != null:
+			br.do = "fight"
+			br.tgt = tr.b
+			return
+	# Jungle: WES clears his side's camps between fights; anyone takes a camp right next to them.
+	var jr := 40.0 if is_wes(pid) else 6.0
+	var camp = _camp_for(t, pos, jr)
+	if camp != null and _nearest_kid(1 - t, pos, 10.0, t) == null and hp > 0.5:
+		br.do = "fight"
+		br.tgt = camp
+		return
 	# A fight: an enemy kid near and we have the numbers (or they're hurt).
 	var foe = _nearest_kid(1 - t, pos, 7.5, t)
 	if foe != null:
@@ -2676,7 +2723,7 @@ func _bot_lane_target(t: int, s: Dictionary, pos: Vector3):
 	var last_hit := randf() < 0.7
 	for id in toys:
 		var o: Dictionary = toys[id]
-		if o.t == t or not is_instance_valid(o.b) or float(o.u.get("fly", 0.0)) >= 2.0 and not heroes.hero_of(s.pid).ranged:
+		if o.t == t or o.has("camp") or not is_instance_valid(o.b) or float(o.u.get("fly", 0.0)) >= 2.0 and not heroes.hero_of(s.pid).ranged:
 			continue
 		var dd: float = o.b.global_position.distance_to(pos)
 		if dd > rng:
@@ -2714,8 +2761,10 @@ func _bot_shop(t: int, s: Dictionary, br: Dictionary) -> void:
 ## A send: the best unlocked one it can afford (after 14:00 only the BOSS) on the lane where its team's front is
 ## furthest forward. It walks to that chest and presses the button.
 func _bot_send(t: int, s: Dictionary, br: Dictionary) -> bool:
-	br.send_t = _clock + randf_range(15.0, 35.0)
-	var keep := 100.0
+	br.send_t = _clock + (3.5 if float(s.wallet) > 450.0 else randf_range(15.0, 35.0))   # (rich: keep sending)
+	var keep := 100.0 if LunchItems.bot_next(heroes.kid(s.pid), str(heroes.hero_of(s.pid).id)) != "" else 0.0   # (build done: spend it all on sends)
+	if randf() < 0.35:
+		keep = 20.0   # (sometimes a send before the next item: an economy that grows)
 	var key := ""
 	var lane := 0 if _front_x(t, 0) * _f(t) >= _front_x(t, 1) * _f(t) else 1
 	var best := -1
@@ -2891,6 +2940,20 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 	br.chase = false
 	br.sieging = true
 	if walls_open(e) and (_in_yard(pos, e) or _near2(pos, c, 16.0)):
+		# The ROOF SPRINKLER first (it shoots thieves anywhere in its yard), round the clubhouse to it.
+		var roof = towers[e][4]
+		var rb = game.entities.get(roof.eid) if roof != null else null
+		if rb != null and lunch_state[e] == 0:
+			var close_r = _nearest_enemy(t, pos, 2.6)
+			if close_r != null and close_r.has_meta("is_player"):
+				br.tgt = close_r
+				br.foe = close_r
+				br.chase = true
+				br.goal = close_r.global_position
+				return true
+			br.tgt = rb
+			br.goal = rb.global_position + Vector3(0, 0, 1.6 if pos.z >= 0.0 else -1.6)
+			return true
 		var door := _gap_door(e, pos)
 		if door != Vector3.INF and lunch_state[e] == 0 and _clock >= STEAL_AT and (int(pu.thief) == 0 or int(pu.thief) == s.pid):
 			pu.thief = s.pid
@@ -2988,7 +3051,7 @@ func _nearest_enemy(t: int, pos: Vector3, r: float):
 	var bd := r
 	for id in toys:
 		var d: Dictionary = toys[id]
-		if d.t == t or not is_instance_valid(d.b) or float(d.u.get("fly", 0.0)) >= 2.0:
+		if d.t == t or d.has("camp") or not is_instance_valid(d.b) or float(d.u.get("fly", 0.0)) >= 2.0:
 			continue
 		var dd: float = d.b.global_position.distance_to(pos)
 		if dd < bd:
@@ -3032,6 +3095,7 @@ func server_tick(dt: float) -> void:
 
 
 var _shot_done := false
+var shot_clock := FIRST_WAVE + 15.0
 
 
 ## Screenshots only: --lunch-at=x,z (a yard spot, ax / z) puts the host there with a hero (--lunch-hero=id,
@@ -3043,6 +3107,8 @@ func _shot_setup() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--lunch-at="):
 			at = a.substr(11)
+		elif a.begins_with("--lunch-clock="):
+			shot_clock = float(a.substr(14))
 		elif a.begins_with("--lunch-hero="):
 			hid = a.substr(13)
 	var host = game.players_by_peer.get(1)
@@ -3051,7 +3117,7 @@ func _shot_setup() -> void:
 		return
 	var v := at.split(",")
 	var t: int = teams.get(1, 0)
-	_clock = maxf(_clock, FIRST_WAVE + 15.0)
+	_clock = maxf(_clock, shot_clock)
 	_open_gates()
 	var d: Dictionary = heroes.kid(1)
 	d.hero = -1
@@ -3093,6 +3159,7 @@ func _server_tick(dt: float) -> void:
 		_bots_tick(dt)
 	heroes.tick(dt)
 	_allowance_tick(dt)
+	_camps_tick(dt)
 	_waves_tick()
 	_toys_tick(dt)
 	_towers_tick(dt)
@@ -3334,7 +3401,7 @@ func _client_state() -> Dictionary:
 	var q := [[chest_q[0][0].size(), chest_q[0][1].size()], [chest_q[1][0].size(), chest_q[1][1].size()]]
 	return {"clk": _clock, "tl": ceili(time_left), "kos": team_kos.duplicate(), "wave": _wave_at, "pick": _clock < PICK_TIME, "recess": _recess,
 		"ls": lunch_state.duplicate(), "walls": [_pieces_up(0), _pieces_up(1)], "tw": tw, "broken": broken, "q": q,
-		"boss": [boss_at[0].duplicate(), boss_at[1].duplicate()], "kids": kids, "hp": hp, "nap": naps, "fl": fl,
+		"boss": [boss_at[0].duplicate(), boss_at[1].duplicate()], "kids": kids, "truck": _truck_back(), "hp": hp, "nap": naps, "fl": fl,
 		"me": _me_record(multiplayer.get_unique_id())}
 
 
@@ -3423,6 +3490,8 @@ func _pack_slow() -> PackedByteArray:
 		for i in 6:
 			b.encode_u8(at + 10 + i, int(k.it[i]))
 			b.encode_u8(at + 16 + i, mini(255, int(k.st[i])))
+	b.append_array(PackedByteArray([0, 0]))
+	b.encode_u16(b.size() - 2, _tenths(_truck_back()))
 	return b
 
 
@@ -3526,7 +3595,10 @@ func _c_slow(b: PackedByteArray) -> void:
 		kids[b.decode_s32(o)] = {"h": b.decode_s8(o + 4), "t": b.decode_u8(o + 5), "lv": b.decode_u8(o + 6), "k": b.decode_u8(o + 7),
 			"d": b.decode_u8(o + 8), "a": b.decode_u8(o + 9), "it": it, "st": st}
 		o += 22
-	d.merge({"ls": ls, "walls": walls, "tw": tw, "broken": broken, "q": q, "boss": boss, "kids": kids})
+	var truck := 0.0
+	if o + 2 <= b.size():
+		truck = b.decode_u16(o) / 10.0
+	d.merge({"ls": ls, "walls": walls, "tw": tw, "broken": broken, "q": q, "boss": boss, "kids": kids, "truck": truck})
 	_cl_slow = d
 	_cl_rebuild()
 
@@ -3740,7 +3812,7 @@ func _lab_setup() -> void:
 		"lunch_lane":
 			_autopilot = true
 			time_left = MATCH_TIME
-		"lunch_siege", "lunch_sends":
+		"lunch_siege", "lunch_sends", "lunch_jungle":
 			_no_bots = true    # waves on, no bots
 		_:
 			_quiet = true
@@ -3772,6 +3844,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_kits(host)
 		"lunch_sends":
 			_lab_sends(host)
+		"lunch_jungle":
+			_lab_jungle(host)
 		"lunch_steal":
 			_lab_steal(host, dt)
 		_:
@@ -3842,6 +3916,19 @@ func _lab_match() -> void:
 ## One bot per side would be 1v1; this is the default 3v3 bots, sampled at 4:00 (the pace check: levels and
 ## gold by then). The whole match length runs only with LW_FULL.
 func _lab_lane() -> void:
+	if OS.has_environment("LW_DEBUG") and fmod(_clock, 30.0) < 1.0 / 60.0:
+		var hist := {}
+		for t in 2:
+			for s in slots[t]:
+				var k := "%d:%s" % [t, s.brain.get("do", "?")]
+				hist[k] = hist.get(k, 0) + 1
+		var tws: Array = []
+		for t in 2:
+			for i in TOWERS.size():
+				tws.append(-1 if towers[t][i] == null else int(towers[t][i].hp))
+		print("DBG t=%d towers=%s push=%s/%s lanes=%s do=%s toys=%s kos=%s sends=%d wallets=%s" % [int(_clock), tws,
+			_push[0].get("on", false), _push[1].get("on", false), [_push[0].get("lane", -1), _push[1].get("lane", -1)], hist, supply, team_kos,
+			sent_n.values().reduce(func(a, b): return a + b, 0), slots[0].map(func(q): return int(q.wallet)) + slots[1].map(func(q): return int(q.wallet))])
 	if _clock < 240.0:
 		return
 	if not lab_m.has("lv_4min"):
@@ -4891,3 +4978,321 @@ func wrecks_near(pos: Vector3, r: float) -> int:
 		if _near2(w.pos, pos, r):
 			n += 1
 	return n
+
+
+# ------------------------------------------------------------------ the jungle: camps and the ICE CREAM TRUCK
+## Each team side's back yard (the square between the lanes, hedge gaps from both lanes) has GARDEN GNOMES by the
+## road gap and a WASP NEST by the alley gap. The playground pocket has the ICE CREAM TRUCK. They're neutral
+## toys (team 2): kids, abilities and pets hit them; lane toys and towers ignore them. They stay home, fight
+## whoever hurts them (the whole camp), and reset (full HP) when nobody is near or they're pulled 6 m away.
+##   GARDEN GNOMES: 2 gnomes + a big gnome, $45 / 90 XP in all, back 60 s after they're cleared (from 2:00).
+##   WASP NEST: 400 HP, its wasps sting everyone within 3 m; $40 / 80 XP + LEMONADE (90 s: +3 HP/s, +3 energy/s)
+##     for the kids near it, back 120 s after.
+##   ICE CREAM TRUCK (from 8:00): 3000 HP, a slam every 4 s (3 m, 60); $60 and 150 XP to every kid of the team
+##     that beat it + SUGAR RUSH (120 s, living kids: +15% damage, +10% speed); back 5:00 after.
+const CAMP_FIRST := 120.0
+const TRUCK_FIRST := 480.0
+const TRUCK_BACK := 300.0
+const TRUCK_POS := Vector2(0.0, -8.9)
+const GNOME := {"name": "Garden Gnome", "hp": 120, "dmg": 10, "atk": "bonk", "arm": "hard", "spd": 2.6, "rng": 1.2, "cd": 1.0, "mass": 12,
+	"size": Vector3(0.45, 0.7, 0.45), "sup": 0, "gold": 10, "xp": 20}
+const BIG_GNOME := {"name": "Garden Gnome KING", "hp": 300, "dmg": 18, "atk": "bonk", "arm": "hard", "spd": 2.2, "rng": 1.4, "cd": 1.1, "mass": 25,
+	"size": Vector3(0.7, 1.1, 0.7), "sup": 0, "gold": 25, "xp": 50}
+const NEST := {"name": "Wasp Nest", "hp": 400, "dmg": 6, "atk": "pop", "arm": "soft", "spd": 0.0, "rng": 3.0, "cd": 1.0, "mass": 20,
+	"size": Vector3(0.9, 1.1, 0.9), "sup": 0, "gold": 40, "xp": 80, "still": true}
+const TRUCK := {"name": "ICE CREAM TRUCK", "hp": 3000, "dmg": 60, "atk": "smash", "arm": "hard", "spd": 0.0, "rng": 3.0, "cd": 4.0, "mass": 200,
+	"size": Vector3(3.2, 1.7, 1.6), "sup": 0, "gold": 0, "xp": 0, "still": true}
+var camps: Array = []      # [{kind, side, pos (Vector3), ids [], back (clock), killer (team)}]
+
+
+func _camps_setup() -> void:
+	for side in 2:
+		camps.append({"kind": "gnomes", "side": side, "pos": _at(side, Vector2(22.5, -9.8)), "ids": [], "back": CAMP_FIRST, "killer": -1})
+		camps.append({"kind": "wasps", "side": side, "pos": _at(side, Vector2(10.0, -11.8)), "ids": [], "back": CAMP_FIRST, "killer": -1})
+	camps.append({"kind": "truck", "side": -1, "pos": Vector3(TRUCK_POS.x, 0, TRUCK_POS.y), "ids": [], "back": TRUCK_FIRST, "killer": -1})
+
+
+func _camp_parts(u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	match u.name:
+		"Wasp Nest":
+			return [{"shape": "sphere", "radius": s.x * 0.5, "offset": Vector3(0, s.y * 0.1, 0), "color": Color(0.62, 0.55, 0.42)},
+				{"shape": "sphere", "radius": s.x * 0.38, "offset": Vector3(0, s.y * 0.38, 0), "color": Color(0.7, 0.62, 0.48), "nocol": true},
+				{"shape": "cyl", "radius": 0.12, "height": 0.06, "offset": Vector3(0, -s.y * 0.05, -s.z * 0.45), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true},
+				{"size": Vector3(0.12, s.y * 0.9, 0.12), "offset": Vector3(0, -s.y * 0.25, 0), "color": WOOD, "nocol": true}]
+		"ICE CREAM TRUCK":
+			return [{"size": s, "color": Color(0.97, 0.97, 1.0)},
+				{"size": Vector3(s.x * 1.01, s.y * 0.18, s.z * 1.01), "offset": Vector3(0, -s.y * 0.1, 0), "color": Color(1.0, 0.55, 0.75), "nocol": true},
+				{"size": Vector3(s.x * 0.28, s.y * 0.5, s.z * 0.9), "offset": Vector3(-s.x * 0.62, -s.y * 0.25, 0), "color": Color(0.95, 0.95, 1.0), "nocol": true},
+				{"size": Vector3(s.x * 0.2, s.y * 0.25, s.z * 0.85), "offset": Vector3(-s.x * 0.62, 0.05, 0), "color": Color(0.5, 0.75, 0.95), "nocol": true},
+				{"shape": "sphere", "radius": 0.32, "offset": Vector3(0.2, s.y * 0.5 + 0.55, 0), "color": Color(1.0, 0.75, 0.85), "nocol": true},
+				{"shape": "cyl", "radius": 0.16, "height": 0.5, "offset": Vector3(0.2, s.y * 0.5 + 0.22, 0), "color": Color(0.9, 0.7, 0.4), "nocol": true}] \
+				+ [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(func(w): return {"shape": "cyl", "radius": 0.3, "height": 0.25,
+					"offset": Vector3(w[0] * s.x * 0.36, -s.y * 0.5, w[1] * s.z * 0.5), "rot": Vector3(90, 0, 0), "color": Color(0.15, 0.15, 0.17), "nocol": true})
+	var big: bool = u.name.ends_with("KING")
+	return [{"size": Vector3(s.x, s.y * 0.55, s.z), "offset": Vector3(0, -s.y * 0.2, 0), "color": Color(0.3, 0.45, 0.85)},
+		{"shape": "sphere", "radius": s.x * 0.36, "offset": Vector3(0, s.y * 0.18, 0), "color": Color(0.98, 0.82, 0.7), "nocol": true},
+		{"shape": "sphere", "radius": s.x * 0.3, "offset": Vector3(0, s.y * 0.06, -s.z * 0.2), "color": WHITE, "nocol": true},
+		{"size": Vector3(s.x * 0.7, s.y * 0.22, s.z * 0.7), "offset": Vector3(0, s.y * 0.4, 0), "color": Color(0.9, 0.2, 0.2), "nocol": true},
+		{"size": Vector3(s.x * 0.36, s.y * 0.2, s.z * 0.36), "offset": Vector3(0, s.y * 0.58, 0), "color": Color(0.95, 0.85, 0.2) if big else Color(0.9, 0.2, 0.2), "nocol": true}]
+
+
+func _spawn_camp_toy(ci: int, u: Dictionary, at: Vector3) -> int:
+	var d := {"parts": _camp_parts(u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.6, "adamp": 3.0,
+		"name": u.name, "label_h": u.size.y * 0.5 + 0.4}
+	if u.get("still", false):
+		d["frozen"] = true
+		d["nograb"] = true
+	var e = game.spawn("prop", Vector3(at.x, u.size.y * 0.5 + 0.05, at.z), d)
+	e.net_sync = false
+	toys[e.eid] = {"b": e, "t": 2, "look": -1, "u": u, "hp": float(u.hp), "max": float(u.hp), "lane": -1, "dmul": 1.0, "wp": 0, "pts": [],
+		"cd": 0.5, "tgt": null, "re": 0.0, "owner": 0, "stuck": 0.0, "hop": 0.0, "sent": false, "until": 0.0, "force": null, "force_t": 0.0,
+		"camp": ci, "home": Vector3(at.x, 0, at.z), "angry_t": 0.0}
+	e.set_meta("toy", 2)
+	return e.eid
+
+
+func _camps_tick(dt: float) -> void:
+	if camps.is_empty() or _quiet:
+		return
+	for ci in camps.size():
+		var c: Dictionary = camps[ci]
+		var ids: Array = c.ids
+		for i in range(ids.size() - 1, -1, -1):
+			if not toys.has(int(ids[i])):
+				ids.remove_at(i)
+		if ids.is_empty() and float(c.back) <= 0.0:
+			_camp_cleared(ci)
+		if ids.is_empty() and float(c.back) > 0.0 and _clock >= float(c.back):
+			c.back = 0.0
+			c.killer = -1
+			var at: Vector3 = c.pos
+			match str(c.kind):
+				"gnomes":
+					ids.append(_spawn_camp_toy(ci, GNOME, at + Vector3(-0.9, 0, 0.5)))
+					ids.append(_spawn_camp_toy(ci, GNOME, at + Vector3(0.9, 0, 0.5)))
+					ids.append(_spawn_camp_toy(ci, BIG_GNOME, at + Vector3(0, 0, -0.6)))
+				"wasps":
+					ids.append(_spawn_camp_toy(ci, NEST, at))
+				"truck":
+					ids.append(_spawn_camp_toy(ci, TRUCK, at))
+					game.fx("tape", at + Vector3.UP * 2.0, 2.0)
+
+
+## A camp's last monster broke: the rewards and the respawn clock.
+func _camp_cleared(ci: int) -> void:
+	var c: Dictionary = camps[ci]
+	var t: int = c.killer
+	c.back = _clock + {"gnomes": 60.0, "wasps": 120.0, "truck": TRUCK_BACK}[c.kind]
+	if t < 0 or t > 1:
+		return
+	match str(c.kind):
+		"wasps":
+			for p in players():
+				if teams.get(p.peer_id, -1) == t and _near2(p.global_position, c.pos, 15.0):
+					heroes.kid(p.peer_id).buffs["lemon"] = _clock + 90.0
+		"truck":
+			for s in slots[t]:
+				earn(s, 60.0, c.pos)
+				heroes.give_xp(s.pid, 150.0)
+				if not napping(s.pid):
+					heroes.kid(s.pid).buffs["sugar"] = _clock + 120.0
+			feed("truck", 0, -1, t)
+			game.fx("boom", c.pos + Vector3.UP, 2.0)
+
+
+func _camp_aggro(ci: int, by_pid: int) -> void:
+	if ci < 0 or ci >= camps.size():
+		return
+	var c: Dictionary = camps[ci]
+	var tt: int = teams.get(by_pid, -1)
+	if tt >= 0:
+		c.killer = tt
+	for id in c.ids:
+		if toys.has(int(id)):
+			toys[int(id)].angry_t = _clock + 5.0
+
+
+func _camp_tick(id: int, d: Dictionary, dt: float) -> void:
+	var e = d.b
+	var u: Dictionary = d.u
+	var pos: Vector3 = e.global_position
+	var home: Vector3 = d.home
+	d.cd -= dt
+	var still: bool = u.get("still", false)
+	var angry: bool = _clock < float(d.angry_t)
+	if not _near2(pos, home, 6.0) and not still:
+		angry = false
+		d.angry_t = 0.0
+	if not angry:
+		d.hp = minf(d.max, d.hp + d.max * 0.2 * dt)   # reset when left alone
+		e.state = _hp_state(d.hp, d.max)
+		if not still:
+			var to0 := Vector3(home.x - pos.x, 0, home.z - pos.z)
+			var hv0 := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+			var want0 := to0.normalized() * float(u.spd) if to0.length() > 0.4 else Vector3.ZERO
+			e.apply_central_force((want0 - hv0) * 8.0 * e.mass)
+		return
+	# The nearest kid or pet near home.
+	var best = null
+	var bd := 7.0
+	for q in players():
+		if teams.get(q.peer_id, -1) < 0 or q.knocked > 0.0:
+			continue
+		var dd: float = q.global_position.distance_to(pos)
+		if dd < bd and _near2(q.global_position, home, 7.0):
+			bd = dd
+			best = q
+	for oid in toys:
+		var o: Dictionary = toys[oid]
+		if o.get("pet", false) and is_instance_valid(o.b):
+			var dd2: float = o.b.global_position.distance_to(pos)
+			if dd2 < bd and _near2(o.b.global_position, home, 7.0):
+				bd = dd2
+				best = o.b
+	if best == null:
+		return
+	if still:   # wasps sting everyone near; the truck slams round itself
+		if d.cd <= 0.0 and bd <= float(u.rng):
+			d.cd = float(u.cd)
+			var r: float = u.rng
+			if u.name == "ICE CREAM TRUCK":
+				game.fx("boom", pos, 1.4)
+			else:
+				game.fx("splat", pos + Vector3.UP * 0.5, 0.8)
+			for q in players():
+				if teams.get(q.peer_id, -1) >= 0 and _near2(q.global_position, pos, r + 0.6):
+					if u.name == "ICE CREAM TRUCK":
+						var push: Vector3 = q.global_position - pos
+						push.y = 0.0
+						q.apply_central_impulse((push.normalized() * 5.0 + Vector3.UP * 3.0) * q.mass)
+					_hurt_kid(q, float(u.dmg), 2, 0)
+			for oid in toys.keys():
+				if toys.has(oid) and toys[oid].get("pet", false) and _near2(toys[oid].b.global_position, pos, r + 0.6):
+					_hurt_toy(oid, float(u.dmg), 2, 0)
+		return
+	var goal: Vector3 = best.global_position
+	var reach: float = float(u.rng) + (0.5 if best.has_meta("is_player") else 0.4)
+	var stop := _near2(pos, goal, reach)
+	if stop and d.cd <= 0.0:
+		d.cd = float(u.cd)
+		_deal(best, float(u.dmg), 2, 0, pos, {})
+		if not toys.has(id):
+			return
+	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+	var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+	var want := Vector3.ZERO if stop else to.normalized() * float(u.spd)
+	e.apply_central_force((want - hv) * 8.0 * e.mass)
+
+
+## Bots: a live camp on this team's side (WES jungles; anyone takes one right next to them).
+func _camp_for(t: int, pos: Vector3, r: float):
+	for c in camps:
+		if int(c.side) == t and not (c.ids as Array).is_empty() and _near2(c.pos, pos, r):
+			for id in c.ids:
+				if toys.has(int(id)):
+					return toys[int(id)].b
+	return null
+
+
+func truck_up() -> bool:
+	return not camps.is_empty() and not (camps[camps.size() - 1].ids as Array).is_empty()
+
+
+func _kids_up(t: int) -> int:
+	var n := 0
+	for s in slots[t]:
+		if game.players_by_peer.has(s.pid) and not napping(s.pid):
+			n += 1
+	return n
+
+
+## The jungle: camps appear at 2:00, pay their bounty (last hit +25%) and come back 60 s later; a hurt camp
+## left alone heals back up; the ICE CREAM TRUCK at 8:00 pays every kid of the team $60 and gives SUGAR RUSH.
+func _lab_jungle(host) -> void:
+	var s = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _clock > 0.5:
+				_lab_give_hero(1, "kev", 8)
+				_clock = CAMP_FIRST + 0.1
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if _lab_clk > 0.3:
+				var c: Dictionary = camps[0]   # RED's gnomes
+				lab_m["gnomes"] = (c.ids as Array).size()
+				respawn(host, c.pos + Vector3(0, 1.0, 2.0))
+				_lab_x["w0"] = float(s.wallet)
+				_lab_x["xp0"] = float(heroes.kid(1).xp)
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			if _lab_clk > 0.3:
+				for id in (camps[0].ids as Array).duplicate():
+					hit_toy(int(id), 9999.0, 0, 1, host.global_position)
+				_lab_phase = 3
+				_lab_clk = 0.0
+		3:
+			if _lab_clk > 0.3:
+				lab_m["gnome_gold"] = snappedf(float(s.wallet) - float(_lab_x.w0), 0.1)
+				lab_m["gnome_xp"] = snappedf(float(heroes.kid(1).xp) - float(_lab_x.xp0), 0.1)
+				lab_m["back_in"] = snappedf(float(camps[0].back) - _clock, 1.0)
+				# Hurt the wasp nest, walk away: it heals back.
+				var nest = toys.get(int(camps[1].ids[0]))
+				hit_toy(nest.b.eid, 150.0, 0, 1, host.global_position)
+				lab_m["nest_hurt"] = int(nest.hp)
+				respawn(host, _at(0, Vector2(40, 8), 1.0))
+				_lab_phase = 4
+				_lab_clk = 0.0
+		4:
+			if _lab_clk > 8.0:
+				var nest = toys.get(int(camps[1].ids[0]))
+				lab_m["nest_healed"] = int(nest.hp)
+				_clock = TRUCK_FIRST + 0.1
+				_lab_phase = 5
+				_lab_clk = 0.0
+		5:
+			if _lab_clk > 0.3:
+				var tc: Dictionary = camps[camps.size() - 1]
+				lab_m["truck"] = (tc.ids as Array).size()
+				respawn(host, tc.pos + Vector3(0, 1.0, 3.0))
+				_lab_x["w1"] = float(_slot_of(slots[0][0].pid).wallet)
+				for id in (tc.ids as Array).duplicate():
+					hit_toy(int(id), 99999.0, 0, 1, host.global_position)
+				_lab_phase = 6
+				_lab_clk = 0.0
+		6:
+			if _lab_clk > 0.3:
+				var mate = _slot_of(slots[0][0].pid)
+				lab_m["truck_pay_mate"] = int(float(mate.wallet) - float(_lab_x.w1))
+				lab_m["sugar"] = heroes.sugar(1)
+				lab_m["truck_back"] = snappedf(float(camps[camps.size() - 1].back) - _clock, 1.0)
+				lab_m["ok"] = int(lab_m.gnomes) == 3 and is_equal_approx(float(lab_m.gnome_gold), 56.3) and float(lab_m.gnome_xp) >= 90.0 \
+					and is_equal_approx(float(lab_m.back_in), 60.0) and int(lab_m.nest_hurt) == 250 and int(lab_m.nest_healed) == 400 \
+					and int(lab_m.truck) == 1 and int(lab_m.truck_pay_mate) >= 60 and is_equal_approx(float(lab_m.sugar), 1.15) \
+					and is_equal_approx(float(lab_m.truck_back), TRUCK_BACK)
+				_lab_done = true
+				lab_report()
+
+
+## Damage numbers: only the kid who dealt it sees them (big and gold for the killing blow).
+func dmg_fx(pid: int, at: Vector3, amount: int, kill: bool) -> void:
+	if pid == multiplayer.get_unique_id():
+		if ui != null:
+			ui.dmg(at, amount, kill)
+	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_dmg", at, amount, kill)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_dmg(at: Vector3, amount: int, kill: bool) -> void:
+	if ui != null:
+		ui.dmg(at, amount, kill)
+
+
+## When the ICE CREAM TRUCK is next up (0 = it is up now).
+func _truck_back() -> float:
+	if camps.is_empty() or truck_up():
+		return 0.0
+	return float(camps[camps.size() - 1].back)
