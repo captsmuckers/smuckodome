@@ -193,7 +193,7 @@ So the leaders max out at 16-18 minutes, right before the bell, and most kids ar
 | Thing | Formula | Level 1 | Level 15 |
 |---|---|---|---|
 | Nap (respawn) | 4 s + 1.4 s x level (+3 s in SUDDEN RECESS) | 5.4 s | 25 s |
-| MOM'S PICK-UP (buyback) | $50 + $10 x level, 3:00 cooldown | $60 | $200 |
+| MOM'S PICK-UP (buyback) | $100 + $10 x level + net worth / 15, 3:00 cooldown (round 3: Dota-style) | $110 | ~$400 |
 | KO bounty | $60 + $6 x victim level (+ streaks, section 4) | $66 | $150 |
 | KO XP | 60 + 14 x victim level | 74 | 270 |
 | Energy | 100 + 5 x (level - 1) | 100 | 170 |
@@ -450,10 +450,25 @@ shows your price). Item actives go on the slot keys 1-6.
 with level, and slows belong to heroes. BIKE HELMET, JUICE BOX, ENERGY DRINK, FOAM BAT, POOL NOODLE and SQUIRT GUN
 keep their names and icons.
 
-**Bot builds** (in order; parts first, then the finished item):
+**Bot builds** (round 3, `BOT_BUILDS` in lunch_items.gd): BAND-AIDS to lane with (refilled at 1 left until 3 finished
+items), SNEAKERS next (boots), upgraded into the first item, then the role's core, ending with **six finished items**
+(late BAND-AIDS and stray parts are sold to make room; the last item is bought outright when slots run short). Against
+a fed enemy (4+ KOs over their naps, or 3+ levels above the bot) GOALIE PADS move up to the 3rd item (or replace the
+last). Bots use every active: BAND-AIDS hurt out of a fight, BRACE hurt in one, SOAK at a kid, ZOOM to catch a kid or
+to run home, PATCH UP on a hurt teammate.
 
-| Hero | Build |
-|---|---|
+| Hero | Role | Build (finished items, in order) |
+|---|---|---|
+| BOX KEV | tank | ROLLER SKATES, GOALIE PADS, WALKIE-TALKIE, FOAM BAT, FIRST-AID KIT, SQUIRT GUN |
+| BAND-AID BRI | healer | WALKIE-TALKIE, FIRST-AID KIT, GOALIE PADS, MAGNIFYING GLASS, ROLLER SKATES, SQUIRT GUN |
+| SLINGSHOT SADIE | ranged carry | ROLLER SKATES, POOL NOODLE, FOAM BAT, SQUIRT GUN, MAGNIFYING GLASS, GOALIE PADS |
+| PJ PIP | melee assassin | ROLLER SKATES, FOAM BAT, MAGNIFYING GLASS, POOL NOODLE, SQUIRT GUN, GOALIE PADS |
+| FIZZY FINN | area caster | WALKIE-TALKIE, MAGNIFYING GLASS, SQUIRT GUN, FIRST-AID KIT, GOALIE PADS, ROLLER SKATES |
+| BUILDER BEA | pusher | ROLLER SKATES, FOAM BAT, WALKIE-TALKIE, GOALIE PADS, MAGNIFYING GLASS, FIRST-AID KIT |
+| BUBBLES BO | support | WALKIE-TALKIE, FIRST-AID KIT, MAGNIFYING GLASS, GOALIE PADS, ROLLER SKATES, SQUIRT GUN |
+| WOOF WES | summoner | ROLLER SKATES, GOALIE PADS (his HP feeds BISCUIT), MAGNIFYING GLASS, WALKIE-TALKIE, FIRST-AID KIT, FOAM BAT |
+
+---|---|
 | BOX KEV | GOALIE PADS, ROLLER SKATES, FOAM BAT, BAND-AIDS (refill under 2) |
 | BAND-AID BRI | FIRST-AID KIT, WALKIE-TALKIE, GOALIE PADS |
 | SLINGSHOT SADIE | POOL NOODLE, FOAM BAT, SQUIRT GUN, ROLLER SKATES |
@@ -588,7 +603,7 @@ Bots fill every empty slot (as today); a joining player takes over a bot's hero,
 | Fight | When an enemy kid is within 7 m and (our kids nearby >= theirs, or the target is under 40% HP). Abilities by rule: damage at the target, stuns first, heals and shields on the most-hurt teammate, ultimates when 2+ enemies are in the area or a KO is sure. 0.4-1 s random delay per check (as today) |
 | Retreat | Under 35% HP, or under an enemy tower without own toys, or outnumbered 2 to 1 |
 | Recall | Under 25% HP with no enemy within 15 m, or the wallet covers the next item and the lane is quiet |
-| Shop | The build list in section 7, parts as soon as affordable. BAND-AIDS refilled when 1 left |
+| Shop | The build list in section 7 (six finished items; sells BAND-AIDS and stray parts for room). Item actives by rule |
 | Send | After buying, when the wallet still has $100+ and the clock is under 14:00: the best unlocked send it can afford on the lane where its team's front is furthest forward. After 14:00 only BOSS sends |
 | Jungle | The jungle bot clears its own camps between waves; any bot takes a camp it passes when the lane is empty |
 | Truck | From 8:00 a team with 2+ more kids alive than the enemy goes for the truck together |
