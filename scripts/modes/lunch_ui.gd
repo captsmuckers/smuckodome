@@ -256,7 +256,7 @@ func _build_ui() -> void:
 	cl.add_child(_ui)
 	# Top: towers per team, the next wave and KOs, under the clock (drawn).
 	_top = Control.new()
-	_anchor(_top, 0.5, 0, 0.5, 0, -300, 84, 300, 126)
+	_anchor(_top, 0.5, 0, 0.5, 0, -300, 90, 300, 132)
 	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.draw.connect(_draw_top)
 	_ui.add_child(_top)
@@ -617,6 +617,12 @@ func _ui_vis(on: bool) -> void:
 	var h = game.hud if game != null else null
 	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
 		h._prompt.modulate.a = 0.0 if on else 1.0   # our prompt pill shows that text instead
+		# The generic key-hint line and the online list sit under the ability bar and the minimap: hidden while
+		# our HUD is up (the Tab scoreboard lists everyone; the keys are on the Tab card).
+		for n in ["_hint", "_players"]:
+			var c = h.get(n)
+			if c is CanvasItem:
+				c.modulate.a = 0.0 if on else (0.65 if n == "_hint" else 1.0)
 
 
 func _exit_tree() -> void:
@@ -625,6 +631,10 @@ func _exit_tree() -> void:
 	var h = game.hud if game != null else null
 	if h != null and is_instance_valid(h) and h.get("_prompt") != null:
 		h._prompt.modulate.a = 1.0
+		for n in ["_hint", "_players"]:
+			var c = h.get(n)
+			if c is CanvasItem:
+				c.modulate.a = 0.65 if n == "_hint" else 1.0
 
 
 # ------------------------------------------------------------------ input: raw keys (F, Ctrl+F, 1-6, B, P, Alt)
@@ -1337,14 +1347,16 @@ func _draw_top() -> void:
 	var mid := "%d  ·  %d" % [int(kos[0]), int(kos[1])]
 	_top.draw_string_outline(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, 6, Color(0, 0, 0, 0.9))
 	_top.draw_string(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color.WHITE)
-	var wl := ("WAVE %d" % nw) if not bool(cs.get("recess", false)) else "RECESS!  WAVE %d" % nw
+	var wl := "WAVE %d  ·  NEXT %d" % [int(cs.get("wn", 0)), nw]
+	if bool(cs.get("recess", false)):
+		wl = "RECESS!  " + wl
 	var tb := float(cs.get("truck", 0.0))
 	if tb > float(cs.clk):
 		wl += "  ·  TRUCK %s" % _mmss(ceili(tb - float(cs.clk)))
 	elif float(cs.clk) >= 480.0:
 		wl += "  ·  TRUCK UP!"
-	_top.draw_string_outline(font, Vector2(w * 0.5 - 100, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, 5, Color(0, 0, 0, 0.9))
-	_top.draw_string(font, Vector2(w * 0.5 - 100, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(1, 0.95, 0.8))
+	_top.draw_string_outline(font, Vector2(w * 0.5 - 160, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 320, 13, 5, Color(0, 0, 0, 0.9))
+	_top.draw_string(font, Vector2(w * 0.5 - 160, 40), wl, HORIZONTAL_ALIGNMENT_CENTER, 320, 13, Color(1, 0.95, 0.8))
 
 
 func _mp(x: float, z: float) -> Vector2:

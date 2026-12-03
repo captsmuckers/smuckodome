@@ -3118,6 +3118,11 @@ func _shot_setup() -> void:
 	var v := at.split(",")
 	var t: int = teams.get(1, 0)
 	_clock = maxf(_clock, shot_clock)
+	# Keep the bell clock and the wave count in step with the jumped clock (a match that really ran this long).
+	time_left = minf(time_left, maxf(0.0, MATCH_TIME - _clock))
+	if _clock >= FIRST_WAVE:
+		_waves = int((_clock - FIRST_WAVE) / WAVE_EVERY)
+		_wave_at = FIRST_WAVE + _waves * WAVE_EVERY
 	_open_gates()
 	var d: Dictionary = heroes.kid(1)
 	d.hero = -1
@@ -3399,7 +3404,7 @@ func _client_state() -> Dictionary:
 		for lane in 2:
 			broken[t][lane] = lane_broken(t, lane)
 	var q := [[chest_q[0][0].size(), chest_q[0][1].size()], [chest_q[1][0].size(), chest_q[1][1].size()]]
-	return {"clk": _clock, "tl": ceili(time_left), "kos": team_kos.duplicate(), "wave": _wave_at, "pick": _clock < PICK_TIME, "recess": _recess,
+	return {"clk": _clock, "tl": ceili(time_left), "kos": team_kos.duplicate(), "wave": _wave_at, "wn": _waves, "pick": _clock < PICK_TIME, "recess": _recess,
 		"ls": lunch_state.duplicate(), "walls": [_pieces_up(0), _pieces_up(1)], "tw": tw, "broken": broken, "q": q,
 		"boss": [boss_at[0].duplicate(), boss_at[1].duplicate()], "kids": kids, "truck": _truck_back(), "hp": hp, "nap": naps, "fl": fl,
 		"me": _me_record(multiplayer.get_unique_id())}
@@ -3504,7 +3509,7 @@ func _pack_fast(to: int, key: bool) -> PackedByteArray:
 	b.encode_u16(5, clampi(team_kos[0], 0, 65535))
 	b.encode_u16(7, clampi(team_kos[1], 0, 65535))
 	b.encode_u16(9, _tenths(_wave_at))
-	b.encode_u16(11, 0)
+	b.encode_u16(11, clampi(_waves, 0, 65535))
 	var me := _me_record(to)
 	if me.is_empty():
 		b.append(0)
@@ -3616,6 +3621,7 @@ func _c_fast(b: PackedByteArray) -> void:
 	f.tl = b.decode_u16(3)
 	f.kos = [b.decode_u16(5), b.decode_u16(7)]
 	f.wave = b.decode_u16(9) / 10.0
+	f.wn = b.decode_u16(11)
 	f.recess = (flags & 2) != 0
 	f.pick = (flags & 4) != 0
 	var o := 13
@@ -3667,7 +3673,7 @@ func _cl_rebuild() -> void:
 	if _cl_fast.is_empty() or _cl_slow.is_empty():
 		return
 	var d := _cl_slow.duplicate()
-	d.merge({"clk": _cl_fast.clk, "tl": _cl_fast.tl, "kos": _cl_fast.kos, "wave": _cl_fast.wave, "pick": _cl_fast.pick, "recess": _cl_fast.recess,
+	d.merge({"clk": _cl_fast.clk, "tl": _cl_fast.tl, "kos": _cl_fast.kos, "wave": _cl_fast.wave, "wn": _cl_fast.wn, "pick": _cl_fast.pick, "recess": _cl_fast.recess,
 		"me": _cl_fast.me, "hp": _cl.hp, "nap": _cl.nap, "fl": _cl.fl})
 	_cs = d
 
