@@ -22,6 +22,7 @@ const META := {
 	"id": "driveway_hockey",
 	"name": "DRIVEWAY HOCKEY",
 	"type": "Teams",
+	"music": "sporty",   # scripts/music.gd
 	"quick": true,
 	"players": [2, 16],
 	"author": "Claude",

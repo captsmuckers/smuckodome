@@ -60,6 +60,8 @@ const META := {
 	"name": "LAWN CHAIRS",         # shown on the vote card
 	"type": "Free-for-all",        # Free-for-all | Teams | 1 vs All | Co-op | Crews
 	"quick": true,                 # short game: QUICK tag + filter in the vote menu
+	"music": "party",              # optional: party | racing | tense | sporty | sneaky | casino (scripts/music.gd);
+	                               # left out: by type (Teams -> sporty, else party); "long": true -> tense
 	"players": [2, 12],
 	"author": "Athena",
 	"card": {                      # how-to-play card (before the round, and Tab)

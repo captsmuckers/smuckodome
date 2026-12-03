@@ -29,6 +29,7 @@ const META := {
 	"id": "grandmas_nap",
 	"name": "GRANDMA'S NAP",
 	"type": "1 vs All",
+	"music": "sneaky",   # scripts/music.gd
 	"quick": true,
 	"players": [3, 16],
 	"author": "Claude",

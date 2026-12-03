@@ -105,6 +105,7 @@ classify() {
     *.uid|*.import) classify "${f%.*}"; return ;;
   esac
   case "$f" in
+    audio/music.txt|audio/music/*|scripts/music_lab.gd|scripts/ui/credits.gd|tools/add_music.sh) add music_pick; why "$f -> music_pick (music manifest / tracks / credits)" ;;
     *.md|docs/*|jobs/*|LICENSE*|.gitignore|.gitattributes|*.txt) why "$f -> nothing (docs)" ;;
     games/_template/*) why "$f -> nothing (the template only runs once tools/new_game.sh copies it)" ;;
     games/*/*) m=${f#games/}; m=${m%%/*}; add_mode "$m" "$f" ;;

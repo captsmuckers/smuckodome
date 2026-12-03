@@ -32,6 +32,7 @@ const META := {
 	"id": "poker",
 	"name": "BACKYARD POKER",
 	"type": "Free-for-all",
+	"music": "casino",   # scripts/music.gd
 	"quick": false,
 	"players": [1, 12],
 	"author": "Claude",

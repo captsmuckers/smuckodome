@@ -1,0 +1,51 @@
+# SmuckoDome music manifest: one line per track. The game reads it for which sets a track is in and for
+# Settings > Credits. How to add or swap a track: docs/HANDOFF.md "Music" (or tools/add_music.sh).
+#
+#   file (in audio/music/) | sets, comma-separated | title | author | source URL | licence | licence URL
+#
+# A set is a place or a game. Places: menu, lobby (the backyard), casino (SMUCKO'S), results (a short sting,
+# played once). A game's own id (scripts/game.gd MODES or games/<id>/) gives that game its music; a game with
+# no line of its own falls back to a shared set: racing, party (the default), tense, sporty, sneaky.
+# Which set plays where: scripts/music.gd. Licences we take: CC0, CC BY 3.0/4.0. No NC / ND / SA.
+
+# The owner's picks (2026-11-29, SmuckoDome-Audio/"Audio info"):
+Blue_Ska.ogg | menu,lobby | Blue Ska | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Arroz_Con_Pollo.ogg | casino | Arroz Con Pollo | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Surf_Shimmy.ogg | racing | Surf Shimmy | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Marty_Gots_a_Plan.ogg | prop_hunt,grandmas_nap,fuse_box | Marty Gots a Plan | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+The_Builder.ogg | bridge,yard_sale | The Builder | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Jaunty_Gumption.ogg | patio_panic,bumper | Jaunty Gumption | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Master_of_the_Feast.ogg | mow_your_stripes,sprinkler_jump | Master of the Feast | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Trouble_with_Tribals.ogg | siege,tug | Trouble with Tribals | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Call_to_Adventure.ogg | cookout_line | Call to Adventure | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Five_Armies.ogg | lunch | Five Armies | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Crusade.ogg | ltw,tltw | Crusade | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+The_Entertainer.ogg | duck_duck_goose | The Entertainer | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Circus_of_Freaks.ogg | floor_is_lava | Circus of Freaks | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Hillbilly_Swing.ogg | lawn_chairs | Hillbilly Swing | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Hot_Pursuit.ogg | elevator | Hot Pursuit | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Rhinoceros.ogg | paintball | Rhinoceros | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+# The owner's "Random, Claude decides" tracks, given to games the owner had no pick for:
+Balloon_Game.ogg | moving | Balloon Game | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Galway.ogg | fire | Galway | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Still_Pickin.ogg | hose_down | Still Pickin | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Funin_and_Sunin.ogg | bucket_brigade | Funin and Sunin | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Derp_Nugget.ogg | big_rick | Derp Nugget | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+# Shared sets for games with no track of their own (party = the default for new games) and the results sting:
+Drumming_Sticks.ogg | party | Drumming Sticks | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Italian_Mom.ogg | party | Italian Mom | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Mishief_Stroll.ogg | party | Mishief Stroll | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Polka_Train.ogg | party | Polka Train | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Swinging_Pants.ogg | party | Swinging Pants | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Fluffing_a_Duck.ogg | party | Fluffing a Duck | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100768 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Monkeys_Spinning_Monkeys.ogg | party | Monkeys Spinning Monkeys | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Volatile_Reaction.ogg | tense | Volatile Reaction | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Cut_and_Run.ogg | tense | Cut and Run | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100851 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+The_Cannery.ogg | sporty | The Cannery | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100845 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Run_Amok.ogg | sporty | Run Amok | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400024 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Sneaky_Snitch.ogg | sneaky | Sneaky Snitch | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100772 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Investigations.ogg | sneaky | Investigations | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100646 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+jingles_SAX07.ogg | results | Sax jingle 07 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+jingles_SAX03.ogg | results | Sax jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+jingles_PIZZI07.ogg | results | Pizzicato jingle 07 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+jingles_PIZZI03.ogg | results | Pizzicato jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/

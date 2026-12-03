@@ -1140,7 +1140,7 @@ func _process(_dt: float) -> void:
 	_shown_radio = st
 	if st == 1:
 		Audio.music("")
-		Audio.music("round")   # a new station every stop
+		Audio.music("lawn_chairs")   # its own track (audio/music.txt), from a random point every stop
 	elif was != -1:
 		Audio.music("")
 		if was == 1:
