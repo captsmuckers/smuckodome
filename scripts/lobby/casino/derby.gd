@@ -114,7 +114,7 @@ func _console() -> void:
 	race_led = Keypad.new(btn, self, "race.", 0, 0, 0)
 	race_led.build_led(self, on_desk(0.075, -0.325) + n * 0.001, -d, n, 0.17, 0.13)
 	if race_led.lim != null:
-		race_led.lim.text = "POST TIME"
+		race_led.lim_text("POST TIME")
 	for i in N:
 		btn.add(self, "s%d" % i, self, Buttons.face(on_desk(0.01, SNAIL_A0 + i * SNAIL_PITCH), n, -d), {"glyph": str(i + 1), "label": "BET ON %s" % NAMES[i],
 			"color": COLS[i], "size": Vector3(0.105, 0.045, 0.105), "glyph_h": 0.06, "round": true})

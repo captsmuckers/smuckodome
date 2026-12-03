@@ -134,7 +134,7 @@ func _stand() -> void:
 	info_led = Keypad.new(btn, self, "i.", 0, 0, 0)
 	info_led.build_led(self, on_desk(0.08, -0.295) + n * 0.001, -d, n, 0.16, 0.12)
 	if info_led.lim != null:
-		info_led.lim.text = "PEG DROP"
+		info_led.lim_text("PEG DROP")
 	for k in POS_U.size():
 		btn.add(self, "at%d" % k, self, Buttons.face(on_desk(-0.09, POS_A0 + k * POS_PITCH), n, -d), {"glyph": ["<<", "<", "|", ">", ">>"][k],
 			"label": "DROP AT %d (%s)" % [k + 1, ["FAR LEFT", "LEFT", "MIDDLE", "RIGHT", "FAR RIGHT"][k]], "color": Color(0.55, 0.85, 1.0),

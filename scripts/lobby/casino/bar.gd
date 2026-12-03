@@ -172,7 +172,7 @@ func build() -> void:
 			var lk := Keypad.new(btn, self, "led%d." % k, 0, 0, 0)
 			lk.build_led(self, c + n * 0.004, -d, n, 0.5, 0.2)
 			if lk.lim != null:
-				lk.lim.text = "YOUR BUZZ AND TAB"
+				lk.lim_text("YOUR BUZZ AND TAB")
 			leds.append(lk)
 		elif str(it) == "bell":
 			btn.add(self, "bell", self, Buttons.face(c, n, -d), {"glyph": "BELL", "label": "RING THE BELL: A ROUND FOR THE BAR",

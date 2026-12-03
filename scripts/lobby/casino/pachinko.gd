@@ -150,12 +150,12 @@ func _deck(i: int) -> void:
 	kp.build_presets(self, on_deck(i, -0.111, -0.315), across, d, n, 0.06, 0.074)
 	kp.build_led(self, on_deck(i, -0.085, -0.155) + n * 0.001, -d, n, 0.15, 0.12)
 	if kp.lim != null:
-		kp.lim.text = "BALLS A FIRE (1 CHIP EACH)"
+		kp.lim_text("BALLS A FIRE (1 CHIP EACH)")
 	var lk := Keypad.new(btn, self, pre + "t.", 0, 0, 0)
 	leds.append(lk)
 	lk.build_led(self, on_deck(i, 0.08, -0.155) + n * 0.001, -d, n, 0.15, 0.12)
 	if lk.lim != null:
-		lk.lim.text = "LAUNCH KNOB"
+		lk.lim_text("LAUNCH KNOB")
 	btn.add(self, pre + "pm", self, Buttons.face(on_deck(i, -0.075, 0.025), n, -d), {"glyph": "-", "label": "POWER -",
 		"color": Color(0.35, 0.6, 1.0), "size": Vector3(0.1, 0.04, 0.08), "glyph_h": 0.07})
 	btn.add(self, pre + "pp", self, Buttons.face(on_deck(i, -0.075, 0.14), n, -d), {"glyph": "+", "label": "POWER +",
