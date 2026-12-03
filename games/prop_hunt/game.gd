@@ -30,33 +30,35 @@ extends "res://scripts/modes/round_mode.gd"
 ## ph_wrong (grabbing real scenery stuns the hunter, nobody tagged), ph_tag (grabbing a disguised prop
 ## tags it, the hunter wins), ph_taunt (taunts fire on their own, faster for the last prop), ph_hide (a
 ## still, locked prop next to its cluster survives a hunter circling 3 m away and wins), ph_match
-## (8 players, 2 hunters, a whole bot match ends with a winner).
+## (8 players, 2 hunters, a whole bot match ends with a winner), ph_rules (disguise mass, single move scaling,
+## talking scrapes, a ball on real scenery stuns, helper credit, card).
 ## Debug (screenshots, server side): --ph-bots=N (N bot players), --ph-it=host|client|bots (who hunts),
 ## --ph-auto (every prop instantly disguises next to a cluster and locks), --ph-kind=gnome (that cluster),
 ## --ph-headstart=S, --ph-host-bot (bots drive the host).
-## Not done / ideas: a talking prop could make a noise cue once a voice-level API exists (none on master).
-## Real scenery has its own mass, prop-players weigh 60 kg: bumping a "bucket" that doesn't budge is a
-## tell (kept on purpose: it's physics detective work). Bot hunters never throw balls.
+## Review 3.25: a prop talking near a hunter (voice_level) scrapes like moving does; a disguised prop weighs
+## what it copies; a hunter's ball that hits real scenery stuns the thrower; the move input is scaled once.
+## Not done: grab reach on a fake vs the real thing (player._size_of, a shared file). Bot hunters never throw balls.
 
 const META := {
 	"id": "prop_hunt",
 	"name": "JUST A LAMP",
 	"type": "1 vs All",
 	"quick": false,
-	"players": [2, 12],
+	"players": [3, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Props: be furniture until the clock runs out. Hunter: find (grab) every fake before time's up.",
+		"goal": "Props: be furniture until the clock runs out. Hunter: grab every fake.",
 		"how": [
-			"Props: look at a chair, lamp, gnome, grill... and press {use} to become it. {grab} locks you in place.",
-			"Stand still and you're silent, but every prop squeaks a taunt every 20 s. {slap} taunts on purpose.",
-			"Hunter: {grab} a suspect. A real prop is tagged and joins you. Real furniture stuns you. Throw balls to test.",
+			"Props: look at a chair, lamp, gnome... and {use} to become it; {grab} locks you in place.",
+			"Still and quiet is silent; moving or talking near a hunter scrapes, and every prop taunts every 20 s ({slap}: now).",
+			"Hunter: {grab} a suspect: a fake is tagged and hunts with you; real furniture stuns you, and so does a ball that hits it.",
+			"All found: the hunters win. Anyone hidden when the clock runs out wins. 3 rounds, IT points.",
 		],
 		"tip": "Three identical lamps in a corner is a lamp shop. Four is a hiding spot.",
 		"team": "1 vs All",
 	},
 	"shot_cam": "2,24,20,-2,0,-4",
-	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match"],
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -66,7 +68,7 @@ const DIR := "res://games/prop_hunt/"
 
 # ---------------------------------------------------------------- tuning knobs
 const ROUND_TIME := 90.0      # includes the head start
-const HEADSTART := 22.0       # seconds after GO the hunter still counts (plus the 3 s countdown)
+const HEADSTART := 16.0       # seconds after GO the hunter still counts (plus the 3 s countdown) (review 3.25: was 22)
 const TAUNT_T := 20.0         # every prop taunts this often...
 const TAUNT_FAST := 10.0      # ...this often for the last quarter alive, and in the last LATE_T seconds
 const LATE_T := 20.0
@@ -81,6 +83,8 @@ const USE_R := 4.5            # {use} reaches things this far (and within USE_AN
 const USE_ANG := 26.0
 const USE_CD := 0.8
 const BALL_HIT_V := 5.5
+const BALL_MISS_STUN := 0.75  # a hunter's ball that hits real scenery stuns the thrower (review 3.25 S1)
+const TALK_LEVEL := 0.03      # a prop's voice louder than this near a hunter scrapes (review 3.25 S2)
 const N_BALLS := 6
 
 # ---------------------------------------------------------------- what you can be
@@ -219,6 +223,9 @@ var _now := 0.0
 var _shot_bots: Array = []
 var _shot_t := 0.0
 var _headstart := HEADSTART
+var _raw_m := {}              # pid -> the last fresh move input (unscaled)
+var _orig_mass := {}          # pid -> body mass before the disguise
+var _lab_talk := {}           # (labs) pid -> true: counts as talking
 # results
 var tags_by := {}
 var survived := {}
@@ -267,7 +274,6 @@ func build_static() -> void:
 	_build_walls()
 	_build_fixtures()
 	_build_yard()
-	Build.paint(self, "COUNT HERE", Vector3(9.0, 0.03, COUNT_Z - 1.6), 64, WHITE)
 
 
 func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, fallback := Color(0, 0, 0, 0), stretch := false) -> void:
@@ -364,6 +370,12 @@ func _player(pid: int):
 	return p if p != null and is_instance_valid(p) else null
 
 
+## Bots (labs, debug bots) aren't in Net.players: name them from their body (the HUD said "someone").
+func pname_of(pid: int) -> String:
+	var p = _player(pid) if game != null else null
+	return p.pname if p != null else super(pid)
+
+
 func _nm(pid: int) -> String:
 	var p = _player(pid)
 	return str(p.pname) if p != null else pname_of(pid)
@@ -387,7 +399,7 @@ func is_hunter(pid: int) -> bool:
 func _props() -> Array:
 	var out: Array = []
 	for p in players():
-		if not is_hunter(p.peer_id):
+		if not is_hunter(p.peer_id) and in_round(p.peer_id):
 			out.append(p)
 	return out
 
@@ -395,9 +407,14 @@ func _props() -> Array:
 func _hunters() -> Array:
 	var out: Array = []
 	for p in players():
-		if is_hunter(p.peer_id):
+		if is_hunter(p.peer_id) and in_round(p.peer_id):
 			out.append(p)
 	return out
+
+
+## A player who joins mid-round sits it out (round machine) on the driveway by the ball pile.
+func bench_spot(_p):
+	return Vector3(13.4, 1.0, COUNT_Z)
 
 
 func hiding() -> bool:
@@ -439,7 +456,7 @@ func _count_spot(k: int) -> Vector3:
 
 
 func _prop_spot(i: int) -> Vector3:
-	return Vector3(-4.0 + (i % 6) * 1.6, 1.0, 5.2 + float(i / 6 % 2) * 1.6)
+	return Vector3(-4.0 + (i % 6) * 1.6, 1.0, 5.2 + float(i / 6 % 3) * 1.6)   # 18 spots (16 players)
 
 
 ## What {use} would copy from pos looking along aim: the best real-scenery object in reach (or null).
@@ -477,7 +494,8 @@ func server_start() -> void:
 		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide": _lab_bots(1)
 		"ph_taunt": _lab_bots(2)
 		"ph_match": _lab_bots(7)
-	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt"]:
+		"ph_rules": _lab_bots(2)
+	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt", "ph_rules"]:
 		_headstart = 3.0
 	if _arg("ph-headstart") != "":
 		_headstart = float(_arg("ph-headstart"))
@@ -504,7 +522,7 @@ func _lab_bots(n: int) -> void:
 
 func _forced_its() -> Array:
 	match Net.lab:
-		"ph_wrong", "ph_tag": return [1]
+		"ph_wrong", "ph_tag", "ph_rules": return [1]
 		"ph_disguise", "ph_hide": return [900]
 		"ph_taunt": return [901]
 	match _arg("ph-it"):
@@ -545,9 +563,9 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func on_player_spawned(p) -> void:
-	if _released and phase == "play" and not is_it(p.peer_id) and not found.has(p.peer_id):
-		found.append(p.peer_id)   # joined mid-hunt: help hunt
-	respawn(p, round_spawn(p.peer_id, players().size()))
+	# (Joined mid-round: the round machine benches them until the next round; they no longer join the hunt.)
+	if in_round(p.peer_id):
+		respawn(p, round_spawn(p.peer_id, players().size()))
 
 
 func on_player_fell(p) -> void:
@@ -718,7 +736,11 @@ func _filter_inputs(_dt: float) -> void:
 			if (pressed & 4) and _released and _now - float(_last_taunt.get(pid, -99.0)) > TAUNT_MIN_GAP:
 				_taunt(p, true)
 		b &= ~(2 | 4 | 8)
-		var m: Vector2 = inp.get("m", Vector2.ZERO)
+		# Scale the RAW stick, never an already-scaled one (review 3.25 S4: a tick with no fresh input
+		# re-scaled the stored move, so remote props slowed down under jitter).
+		if fresh:
+			_raw_m[pid] = inp.get("m", Vector2.ZERO)
+		var m: Vector2 = _raw_m.get(pid, inp.get("m", Vector2.ZERO))
 		if _disg.has(pid):
 			var kd: Dictionary = KINDS[_disg[pid]]
 			m *= float(kd["speed"])
@@ -767,6 +789,11 @@ func _disguise(p, k: int, src = null) -> void:
 	cs.position = Vector3(0, -0.85 + size.y * 0.5, 0)
 	var was: bool = _disg.has(pid)
 	_disg[pid] = k
+	# Weigh what you copy (review 3.25 S1): bumping a "bucket" that doesn't budge was a free test.
+	# (player.gd scales its walk force and jump by mass, so speed doesn't change.)
+	if not _orig_mass.has(pid):
+		_orig_mass[pid] = p.mass
+	p.mass = float(KINDS[k]["mass"])
 	if src != null and is_instance_valid(src):
 		var f: Vector3 = -src.global_basis.z
 		f.y = 0.0
@@ -791,6 +818,9 @@ func _undisguise(p) -> void:
 	if cs != null and _orig_shape.has(pid):
 		cs.shape = _orig_shape[pid][0]
 		cs.position = _orig_shape[pid][1]
+	if _orig_mass.has(pid):
+		p.mass = float(_orig_mass[pid])
+		_orig_mass.erase(pid)
 	_disg.erase(pid)
 	_set_lock(p, false)
 
@@ -854,6 +884,8 @@ func _tick_checks() -> void:
 			if not is_hunter(tid):
 				h._release()
 				_tag(tid, h.peer_id)
+				if not is_it(h.peer_id):
+					credit_helper(h.peer_id)   # 1 vs All: a found prop hunting with the IT made a tag
 		elif t.has_meta("decoy"):
 			_wrong(h, t)
 
@@ -867,7 +899,7 @@ func _wrong(h, t) -> void:
 	h.knock(stun)   # (knock lets go of it too)
 	_play_sfx("buzz", t.global_position + Vector3.UP * 0.5, 1.0)
 	_fx_all("_c_puff", [t.global_position + Vector3.UP * 0.4, "dust"])
-	_tell(pid, "JUST A %s. Stunned %.1f s" % [str(KINDS[kind_of(t)]["label"]).to_upper(), stun])
+	_tell(pid, "JUST A %s" % str(KINDS[kind_of(t)]["label"]).to_upper())
 	lab_m["wrong"] = int(lab_m.get("wrong", 0)) + 1
 	lab_m["last_stun"] = stun
 
@@ -939,7 +971,8 @@ func _tick_scrapes(dt: float) -> void:
 		_scrape_cd[pid] = float(_scrape_cd.get(pid, 0.0)) - dt
 		if not _disg.has(pid) or float(_scrape_cd[pid]) > 0.0:
 			continue
-		if Vector2(p.linear_velocity.x, p.linear_velocity.z).length() < SCRAPE_SPEED:
+		var talking := voice_level(pid) > TALK_LEVEL or _lab_talk.has(pid)
+		if Vector2(p.linear_velocity.x, p.linear_velocity.z).length() < SCRAPE_SPEED and not talking:
 			continue
 		var near := false
 		for h in hs:
@@ -981,16 +1014,29 @@ func _tick_balls() -> void:
 					p.knock(0.5)
 				lab_m["ball_hits"] = int(lab_m.get("ball_hits", 0)) + 1
 				break
+		if _now < float(b.get_meta("hit_cd", 0.0)):
+			continue
+		# A ball that hits real scenery: the thrower is stunned a moment (review 3.25 S1: balls were free tests).
+		for did in _decoys:
+			var e = game.entities.get(did)
+			if e == null or not is_instance_valid(e):
+				continue
+			var size: Vector3 = KINDS[kind_of(e)]["size"]
+			var lp: Vector3 = e.global_transform.affine_inverse() * b.global_position
+			var half := size * 0.5 + Vector3.ONE * 0.16
+			if absf(lp.x) < half.x and absf(lp.y) < half.y and absf(lp.z) < half.z:
+				b.set_meta("hit_cd", _now + 0.6)
+				var h = _player(by)
+				if h != null and h.knocked <= 0.0:
+					h.knock(BALL_MISS_STUN)
+					_play_sfx("buzz", e.global_position + Vector3.UP * 0.5, 1.3)
+					lab_m["ball_misses"] = int(lab_m.get("ball_misses", 0)) + 1
+				break
 
 
 func round_lines() -> Array:
-	var out: Array = []
-	if hiding():
-		out.append("Hiding time: %d" % ceili(_headstart - _play_t + (_phase_t if phase == "countdown" else 0.0)))
-	out.append("Props still hidden: %d" % _props().size())
-	if not found.is_empty():
-		out.append("Found: " + _names(found))
-	return out
+	# Only what you need now (owner): how many props are left. The hiding countdown is the big centre number.
+	return ["PROPS LEFT %d" % _props().size()]
 
 
 func hud() -> Dictionary:
@@ -1136,7 +1182,7 @@ func prompt_for(p) -> String:
 	var hiding_now: bool = _cl.get("hide", false)
 	if _cl_hunter(pid):
 		if its.has(pid) and hiding_now:
-			return "=counting %d" % hl
+			return ""   # (the blackout's own COUNTING number says it: owner, no repeated text lines)
 		if p.net_flags & 1:
 			return ""   # holding a ball: the usual throw prompt
 		var cid: int = p.net_flags >> 8
@@ -1185,7 +1231,7 @@ func _process(_dt: float) -> void:
 		game.rig.yaw = PI if its.has(me) else 0.0
 		game.rig.pitch = -10.0 if its.has(me) else cam_pitch
 		if its.has(me) and game.hud != null:
-			game.hud.announce("You're the HUNTER. Eyes shut... no peeking!", true)
+			game.hud.announce("YOU'RE THE HUNTER", true)
 	var hide_now: bool = bool(_cl.get("hide", false))
 	if game.rig != null and its.has(me):
 		if hide_now:
@@ -1218,12 +1264,6 @@ func _update_blind(on: bool) -> void:
 		_blind_lbl.add_theme_font_size_override("font_size", 64)
 		_blind_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 		box.add_child(_blind_lbl)
-		var sub := Label.new()
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub.add_theme_font_size_override("font_size", 26)
-		sub.add_theme_color_override("font_color", Color(0.75, 0.78, 0.9))
-		sub.text = "Eyes shut. Somewhere in that house, the furniture is moving."
-		box.add_child(sub)
 	_blind.visible = on
 	if on:
 		var hl := ceili(float(_cl.get("hl", 0.0)))
@@ -1656,6 +1696,8 @@ func _lab_drive(_dt: float) -> void:
 	var host = _player(1)
 	var ht := _play_t - _headstart
 	match Net.lab:
+		"ph_rules":
+			_lab_rules(host, ht)
 		"ph_disguise":
 			var inp := {"m": Vector2.ZERO, "b": 0}
 			if phase == "play" and host != null:
@@ -1855,3 +1897,91 @@ func unstuck_allowed(p) -> String:
 	if is_it(p.peer_id) and not _released:
 		return "Wait for the head start to end."
 	return ""
+
+
+## ph_rules (review 3.25): (a) a disguised prop weighs what it copies, and 60 kg again after; (b) a move
+## input that isn't fresh isn't scaled twice; (c) a still prop talking near the hunter scrapes; (d) a
+## hunter's ball that hits real scenery stuns the hunter; (e) a found prop who tags another scores as a
+## helper (credit_helper); (f) the card's taunt period is TAUNT_T.
+func _lab_rules(host, ht: float) -> void:
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+	game.inputs[901] = {"m": Vector2.ZERO, "b": 0}
+	var b0 = _player(900)
+	var b1 = _player(901)
+	if host == null or b0 == null or b1 == null or not _released or lab_m.has("result"):
+		return
+	if not lab_m.has("_a"):
+		lab_m["_a"] = true
+		respawn(host, Vector3(-2.0, 0.95, 3.0))
+		respawn(b0, Vector3(-4.0, 0.95, 5.0))
+		respawn(b1, Vector3(-1.0, 0.95, 5.0))
+		var m0: float = b0.mass
+		_disguise(b0, CHAIR, null)
+		lab_m["chair_mass"] = b0.mass
+		_disguise(b0, FRIDGE, null)
+		lab_m["fridge_mass"] = b0.mass
+		# (b) a fresh move, then the same input again (no new packet): scaled once.
+		game.inputs[900] = {"m": Vector2(1, 0), "b": 0}
+		_filter_inputs(0.0)
+		_filter_inputs(0.0)
+		lab_m["stale_move_x"] = snappedf(float(game.inputs[900]["m"].x), 0.001)
+		game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
+		_undisguise(b0)
+		lab_m["back_mass"] = b0.mass
+		lab_m["_m0"] = m0
+		# (c) a still, talking prop 2-3 m from the hunter.
+		_disguise(b1, CHAIR, null)
+		_set_lock(b1, true)
+		_scrape_cd.erase(901)
+		lab_m["_s0"] = int(lab_m.get("scrapes", 0))
+		_lab_talk[901] = true
+		lab_m["_t0"] = ht
+		return
+	var t: float = ht - float(lab_m._t0)
+	if t > 0.5 and not lab_m.has("talk_scraped"):
+		_lab_talk.erase(901)
+		lab_m["talk_scraped"] = int(lab_m.get("scrapes", 0)) > int(lab_m._s0)
+		# (d) a hunter's ball flying through a real chair.
+		var e = null
+		for id in _decoys:
+			var d = game.entities.get(id)
+			if d != null and is_instance_valid(d) and kind_of(d) == CHAIR:
+				e = d
+				break
+		var ball = game.entities.get(_balls[0])
+		if e != null and ball != null:
+			var size: Vector3 = KINDS[CHAIR]["size"]
+			ball.global_position = e.global_position + Vector3(0, size.y * 0.5 + 0.08, 0)
+			ball.linear_velocity = Vector3(8, 0, 0)
+			ball.set_meta("last_toucher", 1)
+			ball.set_meta("hit_cd", 0.0)
+		return
+	if t > 0.8 and not lab_m.has("ball_stunned"):
+		lab_m["ball_stunned"] = host.knocked > 0.0 or int(lab_m.get("ball_misses", 0)) > 0
+		# (e) the found prop 900 grabs prop 901.
+		_set_lock(b1, false)
+		_tag(900, 1)
+		b0._grab(b1)
+		_tick_checks()
+		lab_m["helper_tags"] = int(_helper_tags.get(900, 0))
+		var how: Array = META.card.how
+		lab_m["card_taunt"] = str(how[1]).contains("every %d s" % int(TAUNT_T))
+		var bad: Array = []
+		if absf(float(lab_m.chair_mass) - float(KINDS[CHAIR]["mass"])) > 0.01 or absf(float(lab_m.fridge_mass) - float(KINDS[FRIDGE]["mass"])) > 0.01 or absf(float(lab_m.back_mass) - float(lab_m._m0)) > 0.01:
+			bad.append("disguise mass")
+		if absf(float(lab_m.stale_move_x) - float(KINDS[FRIDGE]["speed"])) > 0.01:
+			bad.append("move scaled twice")
+		if not lab_m.talk_scraped:
+			bad.append("talking prop")
+		if not lab_m.ball_stunned:
+			bad.append("ball on scenery")
+		if int(lab_m.helper_tags) != 1:
+			bad.append("helper credit")
+		if not lab_m.card_taunt:
+			bad.append("card")
+		for k in ["_a", "_t0", "_s0", "_m0"]:
+			lab_m.erase(k)
+		lab_m.erase("_taunts")
+		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
+		lab_report()

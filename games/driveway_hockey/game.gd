@@ -12,7 +12,8 @@ extends "res://scripts/modes/round_mode.gd"
 ##
 ## Tuning knobs: the constants block (SHOT_*, ASSIST_*, DRIB_*, BIN_*, CAR_*, OIL_*, WIN_GOALS,
 ## round_time). HOCKEY_LOG=1 prints a trace (shots, goals, can resets, bots joining/leaving).
-## Labs: hockey_shot (a slap sends the can along the aim, fast; stick-handling keeps it), hockey_goal (goals and own
+## Labs: hockey_rules (players not grabbable, assist range, face-off freeze, team plan, card numbers),
+## hockey_shot (a slap sends the can along the aim, fast; stick-handling keeps it), hockey_goal (goals and own
 ## goals score for the right team; 3 goals end the round), hockey_bots (4 v 4 bots play a full match).
 ## Unfinished / not verified: sounds are stock (slap/impact/jingle/kart horn); the car is a box body
 ## with the Kenney sedan drawn over it (client side), and its look was only checked in screenshots.
@@ -22,20 +23,21 @@ const META := {
 	"name": "DRIVEWAY HOCKEY",
 	"type": "Teams",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Shoot the soup can into the OTHER team's garage. First team to 3 goals wins the round. Best of 3.",
+		"goal": "Shoot the soup can into the other team's coloured garage.",
 		"how": [
-			"Run to the can and {slap} to shoot it where your camera looks. Aim at a teammate to pass.",
-			"Hold {grab} next to the can to keep it at your feet. {sprint} to get there first.",
-			"RED shoots at the BLUE garage, BLUE at the RED one. Mind the bin goalie, the oil and Gary's car.",
+			"{slap} near the can: shoot where you look (aim at a teammate to pass).",
+			"Hold {grab} by the can: keep it at your feet. {sprint} to get there first.",
+			"Dodge the bin goalie, the oil and Gary's car.",
+			"First to 3 goals takes the round; tied at the clock, next goal wins. Best of 3.",
 		],
 		"tip": "Gary never looks before he backs out. Stand in his lane and blame Gary.",
 		"team": "Teams",
 	},
 	"shot_cam": "0,17,15,0,0,0.5",
-	"labs": ["hockey_shot", "hockey_goal", "hockey_bots"],
+	"labs": ["hockey_shot", "hockey_goal", "hockey_bots", "hockey_rules"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -49,7 +51,10 @@ const SHOT_V := 17.0          # m/s of a shot
 const SHOT_LIFT := 0.6        # m/s up (a little hop so it doesn't snag)
 const SHOT_CD := 0.35
 const ASSIST_GOAL := 1.4      # a shot that would cross the goal line this far outside the post gets pulled in
+const ASSIST_RANGE := 9.0     # ...but only from this close to that goal line (review 3.26 S5: was any range)
 const ASSIST_PASS_DEG := 12.0 # a shot within this of a teammate goes right to them
+const FACEOFF_FREEZE := 1.0   # s everyone stands still after the face-off respawn (no head start)
+const MAX_PLAYERS := 16       # filler bots never take the driveway past this
 const PASS_V := 13.0
 const DRIB_R := 1.6           # hold {grab} with the can this close: it sticks in front of you
 const DRIB_K := 45.0
@@ -88,6 +93,7 @@ var my_bots: Array = []
 var _clock := 0.0
 var _bt := 0.0
 var _pause := 0.0
+var _freeze_t := 0.0          # face-off freeze left
 var _ot := false
 var _prev_b := {}
 var _shot_cd := {}
@@ -147,17 +153,15 @@ func build_static() -> void:
 	for t in 2:
 		var s := side(t)
 		var tc: Color = TEAM_COLORS[t]
-		Build.box(self, Vector3(HX, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX * 0.5, 0.045, 0), tc.lerp(Color(0.72, 0.72, 0.7), 0.72), Vector3.ZERO, false)
+		Build.box(self, Vector3(HX, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX * 0.5, 0.045, 0), tc.lerp(Color(0.72, 0.72, 0.7), 0.5), Vector3.ZERO, false)
 		Build.cyl(self, 2.7, 0.01, Vector3(s * HX, 0.05, 0), tc.lerp(Color.WHITE, 0.25), Vector3.ZERO, false)   # goal crease
 		Build.box(self, Vector3(0.12, 0.01, HZ * 2.0 - 0.1), Vector3(s * HX, 0.052, 0), Color(0.95, 0.95, 0.95), Vector3.ZERO, false)   # goal line
 		_garage(t, s, tc)
 	Build.box(self, Vector3(0.18, 0.01, HZ * 2.0 - 0.1), Vector3(0, 0.05, 0), Color(0.95, 0.95, 0.95), Vector3.ZERO, false)
 	Build.cyl(self, 2.0, 0.01, Vector3(0, 0.051, 0), Color(0.95, 0.95, 0.95), Vector3.ZERO, false)
 	Build.cyl(self, 1.8, 0.01, Vector3(0, 0.053, 0), Color(0.86, 0.83, 0.55), Vector3.ZERO, false)
-	Build.paint(self, "RED SHOOTS  >>>", Vector3(-6.5, 0.05, 4.6), 150, TEAM_COLORS[0].darkened(0.15))
-	Build.paint(self, "<<<  BLUE SHOOTS", Vector3(6.5, 0.05, 4.6), 150, TEAM_COLORS[1].darkened(0.15))
-	Build.paint(self, "RED SHOOTS  >>>", Vector3(-6.5, 0.05, -4.6), 150, TEAM_COLORS[0].darkened(0.15))
-	Build.paint(self, "<<<  BLUE SHOOTS", Vector3(6.5, 0.05, -4.6), 150, TEAM_COLORS[1].darkened(0.15))
+	# (No painted words or arrows on the rink: owner, 2026-11-29. The tinted halves, the coloured garages and
+	# the start-of-match camera turn say which way you attack.)
 	# Side fences with Gary's lane through the middle (an invisible thicker wall behind keeps the can in).
 	var seg := HX - LANE_W * 0.5
 	for sz in [-1.0, 1.0]:
@@ -215,8 +219,6 @@ func _garage(t: int, s: float, tc: Color) -> void:
 	for sz in [-1.0, 1.0]:
 		Build.box(self, Vector3(0.1, GH, 0.18), Vector3(s * (HX - 0.03), GH * 0.5, sz * (GW * 0.5 + 0.09)), Color(0.97, 0.97, 0.97), Vector3.ZERO, false)
 	Build.box(self, Vector3(0.1, 0.18, GW + 0.36), Vector3(s * (HX - 0.03), GH + 0.09, 0), Color(0.97, 0.97, 0.97), Vector3.ZERO, false)
-	Build.banner(self, "%s GARAGE" % TEAM_NAMES[t], Vector3(s * (HX - 0.12), GH + 0.35, 0), tc, -s * 90.0, 84, 0.25)
-	Build.paint(self, "%s DEFENDS" % TEAM_NAMES[t], Vector3(s * (HX - 3.6), 0.05, 0), 110, tc.darkened(0.25), -s * 90.0)
 
 
 # ------------------------------------------------------------------ the match (server)
@@ -224,7 +226,7 @@ func _garage(t: int, s: float, tc: Color) -> void:
 func server_start() -> void:
 	if Net.short_rounds:
 		round_time = minf(round_time, 12.0)
-	if Net.lab in ["hockey_shot", "hockey_goal"]:
+	if Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		round_time = 999.0
 	if Net.lab == "smoke":
 		_spawn_bots()
@@ -236,7 +238,7 @@ func server_start() -> void:
 ## takes a filler bot's place (spawn_data puts them on that bot's team, then the bot leaves), and a human
 ## who leaves is replaced by a bot.
 func _balance() -> void:
-	if Net.lab in ["hockey_shot", "hockey_goal"]:
+	if Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		return
 	var per_team := 4 if Net.lab == "hockey_bots" else 2
 	for _k in 12:
@@ -250,7 +252,7 @@ func _balance() -> void:
 			if bot != 0:
 				_remove_bot(bot)
 				continue
-		if a[0] + a[1] >= 12:
+		if a[0] + a[1] >= MAX_PLAYERS:
 			return
 		_add_bot(small if a[small] < a[big] else 0)
 
@@ -288,7 +290,9 @@ func _remove_bot(pid: int) -> void:
 
 ## A human who joins while filler bots play takes a bot's team (the bot then leaves).
 func spawn_data(pid: int) -> Dictionary:
-	if not teams.has(pid) and not my_bots.has(pid) and pid < 900:
+	if not teams.has(pid) and not my_bots.has(pid) and pid < 900 and team_plan.has(pid):
+		teams[pid] = int(team_plan[pid])   # the server's human-only plan (scripts/teams.gd): humans first
+	elif not teams.has(pid) and not my_bots.has(pid) and pid < 900:
 		# A joining human goes to the side with fewer HUMANS (tie: the side with more filler bots, so
 		# _balance drops one of those). Taking the first bot's side used to stack every human on one team.
 		var humans := [0, 0]
@@ -309,12 +313,19 @@ func on_player_spawned(p) -> void:
 	if my_bots.has(p.peer_id) or round_n == 0:
 		return
 	_balance()
-	respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+	if in_round(p.peer_id):
+		respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
 
 
-## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward your own garage (the goal you defend).
+## A human who joins mid-round sits it out (round machine) on the grass behind the side fence.
+func bench_spot(_p):
+	return Vector3(-6.0, 1.0, HZ + 2.5)
+
+
+## Team identity (scripts/ui/team_banner.gd): the camera starts turned toward the garage you ATTACK (owner, 2026-11-29:
+## "the start-of-match camera turn + YOU ARE RED banner say which way you attack").
 func home_dir(team: int, from: Vector3) -> Vector3:
-	return Vector3(side(team) * HX, 0, 0) - from
+	return Vector3(-side(team) * HX, 0, 0) - from
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
@@ -335,6 +346,7 @@ func setup_round(_n: int) -> void:
 	goals = [0, 0]
 	_ot = false
 	_pause = 0.0
+	_freeze_t = 0.0
 	_clock = 0.0
 	_car_hit_cd.clear()   # cooldowns are stamped on _clock, which restarts every round
 	_idle_t = 0.0
@@ -363,7 +375,7 @@ func setup_round(_n: int) -> void:
 		if is_instance_valid(o):
 			game.despawn(o.eid)
 	oils.clear()
-	if not Net.lab in ["hockey_shot", "hockey_goal"]:
+	if not Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		var c := Vector3(randf_range(4.0, 8.5), 0.0, randf_range(-4.5, 4.5))
 		for k in [-1.0, 1.0]:   # mirrored through the middle: fair for both teams
 			var o = game.spawn("prop", Vector3(c.x * k, 0.055, c.z * k), {"name": "", "parts": [
@@ -379,10 +391,8 @@ func setup_round(_n: int) -> void:
 	_car_state = "park_n" if _car_dir < 0.0 else "park_s"
 	car.global_position = Vector3(0, 0, CAR_PARK if _car_state == "park_n" else -CAR_PARK)
 	_car_t = CAR_FIRST
-	if Net.lab in ["hockey_shot", "hockey_goal"]:
+	if Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		_car_t = 99999.0
-	if round_n == 1:
-		game.announce("RED vs BLUE: first to %d goals!" % WIN_GOALS, true)
 
 
 func _bin_home(t: int) -> Vector3:
@@ -397,11 +407,17 @@ func server_tick(dt: float) -> void:
 		game.inputs[pid] = bot_input(pid, _bt)
 	if Net.lab == "hockey_bots":
 		game.inputs[1] = bot_input(1, _bt)
+	if Net.lab == "hockey_rules":
+		for pid in my_bots:
+			game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}   # a dummy to grab at
 	if phase in ["play", "post"] and puck != null and is_instance_valid(puck):
 		_lab_tick_hockey(dt)   # before the round tick: it sets the host's input for this tick
 	super.server_tick(dt)
 	if phase == "countdown" and puck != null and is_instance_valid(puck):
 		reset_prop(puck, Vector3(0, CAN_H * 0.5 + 0.1, 0))   # nobody gets a head start
+	if phase == "play" and _freeze_t > 0.0:
+		for p in players():
+			p.frozen = true   # (after super: the machine's _bench_tick clears it every tick)
 	if phase == "done" and Net.lab == "hockey_bots" and not _lab_done:
 		_lab_done = true
 		var w := match_winners()
@@ -427,6 +443,8 @@ func round_tick(dt: float) -> void:
 		_pause -= dt
 		if _pause <= 0.0:
 			_faceoff()
+	elif _freeze_t > 0.0:
+		_freeze_t -= dt   # face-off: everyone holds still, the clock runs
 	else:
 		for p in players():
 			_player_tick(p, dt)
@@ -454,6 +472,8 @@ func _player_tick(p, dt: float) -> void:
 	_shot_cd[pid] = maxf(float(_shot_cd.get(pid, 0.0)) - dt, 0.0)
 	# Out of the driveway (through Gary's lane) for a while: back to your half.
 	var pos: Vector3 = p.global_position
+	if p.benched:
+		return   # sitting this round out on the sideline (bench_spot)
 	if absf(pos.z) > HZ + 1.0 or absf(pos.x) > HX + GD + 1.0 or pos.y < -2.0:
 		_oob[pid] = float(_oob.get(pid, 0.0)) + dt
 		if _oob[pid] > 3.0:
@@ -461,7 +481,7 @@ func _player_tick(p, dt: float) -> void:
 			respawn(p, round_spawn(pid, 0) + Vector3.UP * 0.5)
 	else:
 		_oob[pid] = 0.0
-	if p.vehicle != null or p.knocked > 0.0 or p.eliminated:
+	if p.vehicle != null or p.knocked > 0.0 or p.eliminated or p.frozen:
 		return
 	var to: Vector3 = puck.global_position - pos
 	var flat := Vector3(to.x, 0, to.z)
@@ -535,6 +555,8 @@ func _goal_assist(t: int, from: Vector3, dir: Vector3) -> Vector3:
 	var gx := -side(t) * HX
 	if dir.x * (gx - from.x) <= 0.01:
 		return dir   # not shooting toward their end
+	if absf(gx - from.x) > ASSIST_RANGE:
+		return dir   # a long shot gets no help
 	var k := (gx - from.x) / dir.x
 	var z := from.z + dir.z * k
 	var post := GW * 0.5 - CAN_R - 0.15
@@ -590,7 +612,18 @@ func _faceoff() -> void:
 	for p in players():
 		if p.vehicle == null:
 			respawn(p, round_spawn(p.peer_id, 0) + Vector3.UP * 0.5)
+	_freeze_t = FACEOFF_FREEZE
 	game.announce("FACE-OFF!")
+
+
+## Players can't be grabbed here (review 3.26 N1): holding {grab} to stick-handle used to grab whoever
+## stood by the can. Let go at once; stick-handling needs empty hands anyway.
+func on_grab(p, what) -> void:
+	if what != null and is_instance_valid(what) and what.has_meta("is_player"):
+		p._release(false, false)
+		what.grab_immune = 0.5   # (and don't re-pick them every tick while {grab} is held)
+		if Net.lab == "hockey_rules":
+			lab_m["player_grabs_dropped"] = int(lab_m.get("player_grabs_dropped", 0)) + 1
 
 
 ## The can left the driveway, or sat alone in a corner: back to the middle.
@@ -607,7 +640,8 @@ func _check_can(dt: float) -> void:
 		_log("can reset (%s) at %s v %s" % ["out" if out else "idle", pp, puck.linear_velocity])
 		reset_prop(puck, Vector3(0, CAN_H * 0.5 + 0.6, 0))
 		_idle_t = 0.0
-		game.announce("OUT! Soup's back in the middle" if out else "Soup's back in the middle")
+		if out:
+			game.announce("OUT!")
 		game.fx("poof", Vector3(0, 0.5, 0), 0.6)
 
 
@@ -653,7 +687,7 @@ func _car_tick(dt: float) -> void:
 			if _car_t <= CAR_WARN:
 				_car_state = "warn"
 				_car_dir = -1.0 if car.global_position.z > 0.0 else 1.0
-				game.announce("BEEP BEEP! Gary is backing out!" if _car_dir < 0.0 else "HONK! Gary's coming home!", true)
+				game.announce("BEEP BEEP!" if _car_dir < 0.0 else "HONK!", true)
 				game.fx("kart_beepback" if _car_dir < 0.0 else "kart_horn", car.global_position, 1.5)
 		"warn":
 			if _car_t <= 0.0:
@@ -700,11 +734,10 @@ func hud() -> Dictionary:
 
 
 func round_lines() -> Array:
-	var out: Array = ["GOALS   RED %d  -  %d BLUE   / %d" % [goals[0], goals[1], WIN_GOALS]]
+	# Only what you need now: the goal score (and NEXT GOAL in overtime). Gary honks and beeps for himself.
+	var out: Array = ["RED %d  -  %d BLUE" % [goals[0], goals[1]]]
 	if _ot:
-		out.append("OVERTIME: NEXT GOAL WINS")
-	if _car_state == "warn" or _car_state == "go":
-		out.append("CAR IN THE MIDDLE LANE!")
+		out.append("NEXT GOAL WINS")
 	return out
 
 
@@ -827,7 +860,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 # ------------------------------------------------------------------ labs
 
 func _lab_tick_hockey(dt: float) -> void:
-	if _lab_done or not Net.lab in ["hockey_shot", "hockey_goal"]:
+	if _lab_done or not Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		return
 	var host = game.players_by_peer.get(1)
 	if host == null:
@@ -838,6 +871,8 @@ func _lab_tick_hockey(dt: float) -> void:
 	_lab.t += dt
 	if Net.lab == "hockey_shot":
 		_lab_shot(host)
+	elif Net.lab == "hockey_rules":
+		_lab_rules(host)
 	else:
 		_lab_goal(host)
 
@@ -951,3 +986,80 @@ func _lab_goal(host) -> void:
 			return
 		_lab.step = i + 1
 		_lab.t = 0.0
+
+
+## hockey_rules (review 3.26): (0) holding {grab} into a player never holds them; (1) the goal assist pulls a
+## near-wide shot in from 6 m but not from 12 m (ASSIST_RANGE); (2) after a goal, the face-off freezes
+## everyone for FACEOFF_FREEZE s and then lets go; (3) a human's team comes from the server's human-only
+## plan; (4) the card's goal count is WIN_GOALS.
+func _lab_rules(host) -> void:
+	var i: int = _lab.step
+	game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, 0, 0), "b": 0}
+	match i:
+		0:
+			if _lab.t < 0.05:
+				if my_bots.is_empty():
+					_add_bot(1)
+				respawn(host, Vector3(-4.0, 1.0, 0))
+				var bot = game.players_by_peer.get(my_bots[0])
+				respawn(bot, Vector3(-3.1, 1.0, 0))
+				reset_prop(puck, Vector3(0, CAN_H * 0.5 + 0.05, 6.0))
+			elif _lab.t > 0.3 and _lab.t < 1.0:
+				game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, -0.3, 0).normalized(), "b": 2}
+				if host.grab_target != null and is_instance_valid(host.grab_target) and host.grab_target.has_meta("is_player"):
+					lab_m["held_a_player"] = true
+			elif _lab.t >= 1.0:
+				if lab_m.get("held_a_player", false):
+					lab_m["result"] = "FAIL: a player was held"
+				_lab.step = 1
+				_lab.t = 0.0
+		1:
+			var gx := HX
+			var wide := Vector3(gx, 0.3, GW * 0.5 + 0.7)
+			var near_from := Vector3(gx - 6.0, 0.3, 0.0)
+			var far_from := Vector3(gx - 12.0, 0.3, 0.0)
+			var nd: Vector3 = (wide - near_from).normalized()
+			var fd: Vector3 = (wide - far_from).normalized()
+			lab_m["assist_near_pulled"] = not _goal_assist(0, near_from, nd).is_equal_approx(nd)
+			lab_m["assist_far_pulled"] = not _goal_assist(0, far_from, fd).is_equal_approx(fd)
+			if not lab_m.assist_near_pulled or lab_m.assist_far_pulled:
+				lab_m["result"] = "FAIL: goal assist range"
+			_lab.step = 2
+			_lab.t = 0.0
+		2:
+			if _lab.t < 0.05:
+				_last_touch = 0
+				_goal(0)
+				_lab["fo"] = -1.0
+			if _pause <= 0.0 and _lab.fo < 0.0:
+				_lab.fo = _lab.t
+				_lab["p0"] = host.global_position
+				lab_m["frozen_at_faceoff"] = host.frozen
+			if _lab.fo >= 0.0:
+				game.inputs[1] = {"m": Vector2(1, 0), "a": Vector3(1, 0, 0), "b": 16}
+				var since: float = _lab.t - _lab.fo
+				var moved: float = Vector2(host.global_position.x - _lab.p0.x, host.global_position.z - _lab.p0.z).length()
+				if since > FACEOFF_FREEZE - 0.2 and not _lab.has("moved_frozen"):
+					_lab["moved_frozen"] = moved
+					lab_m["moved_while_frozen_m"] = snappedf(moved, 0.01)
+				if since > FACEOFF_FREEZE + 1.0:
+					lab_m["moved_after_m"] = snappedf(moved, 0.01)
+					if not lab_m.frozen_at_faceoff or float(_lab.moved_frozen) > 0.3 or moved < 1.5:
+						lab_m["result"] = "FAIL: face-off freeze"
+					_lab.step = 3
+					_lab.t = 0.0
+		3:
+			team_plan[777] = 1
+			lab_m["plan_team"] = int(spawn_data(777).get("team", -1))
+			teams.erase(777)
+			team_plan.erase(777)
+			if lab_m.plan_team != 1:
+				lab_m["result"] = "FAIL: the team plan wasn't used"
+			var how: Array = META.card.how
+			lab_m["card_goals"] = str(how[how.size() - 1]).contains("%d goals" % WIN_GOALS)
+			if not lab_m.card_goals:
+				lab_m["result"] = "FAIL: the card's goal count isn't WIN_GOALS"
+			if not lab_m.has("result"):
+				lab_m["result"] = "ok"
+			_lab_done = true
+			lab_report()

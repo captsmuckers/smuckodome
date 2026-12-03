@@ -16,9 +16,9 @@ extends "res://scripts/modes/round_mode.gd"
 ## _calc_target(). Labs: gn_seat, gn_catch, gn_noise, gn_run (cookie pace, use it to tune the target),
 ## gn_win, gn_scale.
 ## Pace (gn_run, one uncaught bot kid): living-room route about 6 cookies a minute (9 s a trip), hallway
-## about 4 (15 s). Target = kids + 2 (1 IT) or + 1 (2 ITs), at least 3. Against bot Grandmas the 4-player
-## smoke match splits rounds; 12 players jam the kitchen (the jar is the chokepoint; a second jar at 9+
-## would be the first thing to try if real 10-12 player rounds stall).
+## about 4 (15 s). Target = round(kids x 0.8) + 2 (1 IT) or + 1 (2 ITs), 3..8 (target_for). Against bot Grandmas the 4-player
+## smoke match splits rounds; 12 players jam the kitchen (the jar is the chokepoint), so from JAR2_FROM (7) players
+## a second jar opens on the kitchen table. Labs also: gn_rules (target, cane, bed, jar 2, wedge, card).
 ## Debug (screenshots): --gn-host-it (host is Grandma), --gn-it=950 (the first bot kid is Grandma), --gn-bots=N (N bot kids), --gn-look=T (open
 ## the host's eyes at T s, skipping the deep sleep).
 ## Not done / ideas: real creak/snore/meow sounds need add-on audio (audio.gd only reads res://audio/);
@@ -30,20 +30,21 @@ const META := {
 	"name": "GRANDMA'S NAP",
 	"type": "1 vs All",
 	"quick": true,
-	"players": [2, 12],
+	"players": [3, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Kids: sneak cookies from the kitchen to the blanket fort. Grandma: catch them moving before the clock runs out.",
+		"goal": "Kids: sneak cookies from the jar to the blanket fort. Grandma: send them to bed.",
 		"how": [
-			"Grandma naps blind and hears creaks, sprints and crashes. {use} opens her eyes, {jump} fakes a snort, {slap} pokes with her cane; the camera turns her.",
-			"Kids: hold {grab} at the jar and carry cookies home. When she stirs, FREEZE. Moving in her sight sends you to bed.",
-			"Creaky boards, the cat and anything you knock over wake her. Hide behind tall things. Or your cousin.",
+			"Grandma: you nap blind but hear creaks and crashes. {use} opens your eyes, {jump} fakes a snort, {slap} pokes the cane (a knock, not a bust).",
+			"Kids: hold {grab} at the jar, carry cookies home. When she stirs, FREEZE: moving in her sight (12 m) sends you to bed.",
+			"Creaky boards, the cat and anything you knock over wake her. A kid slapped into motion isn't caught.",
+			"Kids win when the fort has enough cookies; Grandma wins when the clock runs out. 3 rounds, IT points.",
 		],
 		"tip": "Standing perfectly still in front of Grandma is legal. Being slapped into motion by your cousin is not your fault.",
 		"team": "1 vs All",
 	},
 	"shot_cam": "0,24,12,0,0,-2",
-	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale"],
+	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -60,7 +61,10 @@ const SNORT_COOL := 2.0
 const RESTLESS_AT := 15.0
 const RESTLESS_MULT := 0.6
 const CONE_HALF := 35.0
-const SIGHT_RANGE := 16.0
+const SIGHT_RANGE := 12.0      # (review 3.21 S1: was 16 with an 8 m floor wedge; now both 12)
+const SHOVE_GRACE := 1.5       # a kid slapped or caned this recently isn't "moving" (review 3.21 S2)
+const JAR2_FROM := 7           # players: a second cookie jar opens on the kitchen table (review 3.21 S3)
+const TARGET_MAX := 8
 const MOVE_SPEED := 0.9
 const MOVE_VY := 2.0
 const SPOT_TIME := 0.15
@@ -98,6 +102,7 @@ const SEATS := [Vector3(0, 0.45, -1.5), Vector3(10, 0.45, 2.5)]
 const SEAT_YAW := [0.0, PI * 0.5]                # Grandma faces north, Grandpa faces west down the hallway
 const EYE_UP := 1.25                             # eyes above the recliner origin (y ~1.7)
 const JAR := Vector3(9.8, 0.95, -7.2)
+const JAR2 := Vector3(7.0, 0.78, -2.5)            # on the kitchen table (only with JAR2_FROM+ players)
 const FORT_LO := Vector2(-10.5, -7.5)
 const FORT_HI := Vector2(-7.5, -4.5)
 const FORT_C := Vector3(-9.0, 0.0, -6.0)
@@ -146,6 +151,8 @@ var _cats: Array = []
 var _cat_st := {}        # cat eid -> {"held", "thrown", "hiss_t", "creak_t"}
 var _jolt_t := {}        # eid -> last clatter time
 var _slapped_by := {}    # victim pid -> [slapper pid, time]
+var _shoved := {}        # pid -> time last slapped or caned (SHOVE_GRACE)
+var _jar2 := -1          # the second jar's prop eid (JAR2_FROM+ players), or -1
 var cookies := 0
 var target := 3
 var restless := false
@@ -365,9 +372,14 @@ func _player(pid: int):
 func _raiders() -> Array:
 	var out: Array = []
 	for p in players():
-		if not _it.has(p.peer_id) and not is_it(p.peer_id):
+		if not _it.has(p.peer_id) and not is_it(p.peer_id) and in_round(p.peer_id):
 			out.append(p)
 	return out
+
+
+## A kid who joins mid-round sits it out (round machine) on the front lawn, outside the house.
+func bench_spot(_p):
+	return Vector3(-3.0, 1.0, 6.5)
 
 
 func _present_its() -> Array:
@@ -440,6 +452,7 @@ func server_start() -> void:
 		"gn_run": _lab_bots(1)
 		"gn_win": _lab_bots(3)
 		"gn_scale": _lab_bots(11)
+		"gn_rules": _lab_bots(2)
 	super.server_start()
 	var n := int(_arg("gn-bots"))
 	for k in n:
@@ -477,7 +490,7 @@ func round_spawn(pid: int, i: int) -> Vector3:
 	var k := _its.find(pid)
 	if k >= 0 and k < SEATS.size():
 		return SEATS[k] + Vector3.UP
-	return Vector3(-8.8 + (i % 4) * 1.05, 1.0, -3.3 + (i / 4 % 3) * 1.05)
+	return Vector3(-8.8 + (i % 4) * 1.05, 1.0, -3.3 + (i / 4 % 4) * 1.05)   # 16 spots in the bedroom
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
@@ -487,7 +500,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 func on_player_spawned(p) -> void:
 	if is_it(p.peer_id):
 		_seat(p.peer_id)
-	else:
+	elif in_round(p.peer_id):
 		respawn(p, round_spawn(p.peer_id, players().size()))
 
 
@@ -503,11 +516,28 @@ func setup_round(_n: int) -> void:
 	_rs.clear()
 	_bs.clear()
 	_slapped_by.clear()
+	_shoved.clear()
 	_it.clear()
 	cookies = 0
 	restless = false
 	_setup_its()
 	_spawn_props()
+	_open_jar2()
+
+
+## A second jar (a frozen prop on the kitchen table) when the house is busy.
+func _open_jar2() -> void:
+	if _jar2 >= 0:
+		game.despawn(_jar2)
+		_jar2 = -1
+	if everyone().size() < JAR2_FROM and not Net.lab == "gn_rules":
+		return
+	var j = game.spawn("prop", JAR2 + Vector3(0, 0.2, 0), {"name": "", "parts": [
+		{"shape": "cyl", "radius": 0.25, "height": 0.4, "color": Color(0.75, 0.9, 1.0, 0.35)},
+		{"shape": "cyl", "radius": 0.27, "height": 0.06, "offset": Vector3(0, 0.23, 0), "color": Color(0.85, 0.25, 0.2), "nocol": true},
+		{"shape": "cyl", "radius": 0.17, "height": 0.12, "offset": Vector3(0, -0.08, 0), "color": COOKIE, "nocol": true}],
+		"frozen": true, "nograb": true, "mass": 1.0, "fragility": 0.0})
+	_jar2 = j.eid
 
 
 ## Grandma (and Grandpa) states and recliners for this round's ITs.
@@ -537,10 +567,15 @@ func recompute_target() -> void:
 	_calc_target()
 
 
+static func target_for(raiders: int, n_its: int) -> int:
+	return clampi(roundi(raiders * 0.8) + (TARGET_BONUS_1IT if n_its <= 1 else TARGET_BONUS_2IT), 3, TARGET_MAX)
+
+
 func _calc_target() -> void:
 	var n_its := _present_its().size()
 	var raiders := maxi(0, everyone().size() - n_its)
-	target = maxi(3, raiders + (TARGET_BONUS_1IT if n_its <= 1 else TARGET_BONUS_2IT))
+	# Flatter than kids + 2 (review 3.21 S3: 11 cookies for ten kids through one jar); the second jar opens at 7+.
+	target = target_for(raiders, n_its)
 	if Net.lab == "gn_run":
 		target = 99
 
@@ -866,6 +901,13 @@ func _see(pid: int, s: Dictionary, dt: float, seen_moving: Dictionary) -> void:
 		if not clear:
 			continue
 		var moving: bool = _hv(r) > MOVE_SPEED or absf(r.linear_velocity.y) > MOVE_VY or r.knocked > 0.0
+		# Not their fault: slapped or caned into motion just now (review 3.21 S2). Not there yet: a busted kid
+		# lying in bed can't be seen until they stand up (S4: they were busted again while still knocked).
+		var rs0 := _rsd(r.peer_id)
+		if _now - float(_shoved.get(r.peer_id, -99.0)) <= SHOVE_GRACE or _now < float(rs0.get("bed_until", -1.0)):
+			moving = false
+			if Net.lab == "gn_rules":
+				lab_m["spared"] = int(lab_m.get("spared", 0)) + 1
 		if moving:
 			if not seen_moving.has(r.peer_id):
 				seen_moving[r.peer_id] = pid
@@ -887,6 +929,7 @@ func _bust(r, by: int) -> void:
 	_bed_i += 1
 	r.knock(GROUNDED)
 	var rs := _rsd(pid)
+	rs["bed_until"] = _now + GROUNDED + 0.3   # in bed: unseen until they're up (review 3.21 S4)
 	rs["spot"] = 0.0
 	rs["hide"] = 0.0
 	rs["jar"] = 0.0
@@ -896,8 +939,10 @@ func _bust(r, by: int) -> void:
 	_tot_busts += 1
 	var blame := ""
 	var sl = _slapped_by.get(pid)
-	if sl != null and _now - float(sl[1]) <= 1.5 and int(sl[0]) != pid:
+	if sl != null and _now - float(sl[1]) <= SHOVE_GRACE + 1.5 and int(sl[0]) != pid:   # (still tumbling after the grace)
 		snitch[sl[0]] = int(snitch.get(sl[0], 0)) + 1
+		if not is_it(int(sl[0])):
+			credit_helper(int(sl[0]))   # 1 vs All: a kid who slapped a cousin into her sight helped Grandma
 		blame = "   (thanks, %s)" % _nm(sl[0])
 	game.announce("BUSTED! %s → back to bed%s" % [r.pname, blame], true)
 	for ip in _it:
@@ -909,6 +954,12 @@ func _bust(r, by: int) -> void:
 		var bl: Array = lab_m.get("_busts", [])
 		bl.append([pid, round_time - round_left])
 		lab_m["_busts"] = bl
+
+
+## Bots (labs, --gn-bots) aren't in Net.players: name them from their body (the HUD's IT line said "someone").
+func pname_of(pid: int) -> String:
+	var p = _player(pid) if game != null else null
+	return p.pname if p != null else super(pid)
 
 
 func _nm(pid: int) -> String:
@@ -925,17 +976,17 @@ func _cane(pid: int, s: Dictionary) -> void:
 		var fl := Vector2(to.x, to.z)
 		if fl.length() > CANE_REACH or absf(rad_to_deg(Vector2(fwd.x, fwd.z).angle_to(fl))) > CANE_ARC:
 			continue
-		if s["st"] == "look":
-			_bust(r, pid)
-		else:
-			r.knock(1.0)   # drops what they hold
-			r.apply_central_impulse((Vector3(to.x, 0, to.z).normalized() * 3.0 + Vector3.UP * 1.5) * r.mass)
-			game.fx("poof", r.global_position, 0.4)
+		# The cane only knocks, even with her eyes open (review 3.21 S2: the card said so; the code busted).
+		r.knock(1.0)   # drops what they hold
+		r.apply_central_impulse((Vector3(to.x, 0, to.z).normalized() * 3.0 + Vector3.UP * 1.5) * r.mass)
+		_shoved[r.peer_id] = _now
+		game.fx("poof", r.global_position, 0.4)
 
 
 func on_slap(a, b) -> void:
 	if b.has_meta("is_player"):
 		_slapped_by[b.peer_id] = [a.peer_id, _now]
+		_shoved[b.peer_id] = _now
 
 
 # ------------------------------------------------------------------ noise
@@ -1015,7 +1066,7 @@ func _tick_raiders(dt: float) -> void:
 			_noise("shout" if shout else "chatter", r.global_position, pid)
 		# Cookie jar: hold grab next to it.
 		rs["jcd"] = float(rs["jcd"]) - dt
-		var near_jar := _flat(r.global_position - JAR).length() <= JAR_R
+		var near_jar := _near_jar(r.global_position) != Vector3.INF
 		# At the jar, {grab} means "a cookie", not "the cousin in front of me": let go of people there.
 		var gt = r.grab_target
 		if near_jar and gt != null and is_instance_valid(gt) and gt.has_meta("is_player") and r.has_method("_release"):
@@ -1041,6 +1092,18 @@ func _tick_raiders(dt: float) -> void:
 			_sound("grab", r.global_position, 0.5, 0.7)
 
 
+## The cookie jars open this round (the second only with JAR2_FROM+ players).
+func _jars() -> Array:
+	return [JAR, JAR2] if _jar2 >= 0 else [JAR]
+
+
+func _near_jar(pos: Vector3) -> Vector3:
+	for j in _jars():
+		if _flat(pos - j).length() <= JAR_R:
+			return j
+	return Vector3.INF
+
+
 func _take_cookie(r) -> void:
 	var at: Vector3 = r.global_position + r.aim_flat * 0.7 + Vector3.UP * 0.1
 	at.y = maxf(at.y, 1.1)
@@ -1059,7 +1122,8 @@ func _take_cookie(r) -> void:
 		r._grab(c)   # straight into their hands (the engine's hold-to-grab would also find it)
 		if r.grab_target == c and "grab_local" in r:
 			r.grab_local = Vector3.ZERO   # held by its middle: steady
-	_noise("clink", JAR, r.peer_id)
+	var jat := _near_jar(r.global_position)
+	_noise("clink", JAR if jat == Vector3.INF else jat, r.peer_id)
 	while _cookies.size() > MAX_COOKIES:
 		var old = game.entities.get(_cookies[0])
 		_cookies.pop_front()
@@ -1200,16 +1264,8 @@ func _state_word(st: String, tl: float) -> String:
 
 
 func round_lines() -> Array:
-	var lines: Array = ["COOKIES %d / %d" % [cookies, target]]
-	var parts: Array = []
-	for pid in _it:
-		var s: Dictionary = _it[pid]
-		parts.append("%s: %s" % ["Grandma" if s["idx"] == 0 else "Grandpa", _state_word(s["st"], s["t"])])
-	if not parts.is_empty():
-		lines.append("   ".join(PackedStringArray(parts)))
-	if restless:
-		lines.append("Grandma is restless!")
-	return lines
+	# Only what you need now (owner): the cookie count. Her state shows over her chair.
+	return ["COOKIES %d / %d" % [cookies, target]]
 
 
 func extra_results() -> Array:
@@ -1227,7 +1283,7 @@ func extra_results() -> Array:
 
 func _broadcast_state() -> void:
 	var d := {"its": [], "st": [], "yaw": [], "seat": [], "tl": [], "cookies": cookies, "target": target,
-		"restless": restless, "ph": phase, "el": round_time - round_left}
+		"restless": restless, "ph": phase, "el": round_time - round_left, "j2": _jar2 >= 0}
 	for pid in _it:
 		var s: Dictionary = _it[pid]
 		d["its"].append(pid)
@@ -1406,6 +1462,10 @@ func _lab_drive(_dt: float) -> void:
 	var ts := _ts() if phase == "play" else -1.0
 	var still := {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": Vector3(0, 0, -1), "b": 0}
 	match Net.lab:
+		"gn_rules":
+			game.inputs[1] = still.duplicate()
+			for k in 2:
+				game.inputs[900 + k] = still.duplicate()
 		"gn_seat":
 			var yaw := 0.0
 			if ts > 0.5:
@@ -1502,6 +1562,8 @@ func _lab_measure(_dt: float) -> void:
 		return
 	var ts := _ts()
 	match Net.lab:
+		"gn_rules":
+			_lab_rules(ts)
 		"gn_seat":
 			var s = _it.get(1)
 			var p = _player(1)
@@ -1542,7 +1604,8 @@ func _lab_measure(_dt: float) -> void:
 				lab_m["caught_hidden"] = ch
 				lab_m["slapped_busted"] = bs
 				lab_m["snitch"] = int(snitch.get(903, 0))
-				var ok := cm == 1 and cs == 0 and ch == 0 and bs and int(lab_m["snitch"]) == 1
+				# (review 3.21 S2: a kid slapped into motion is spared for SHOVE_GRACE, as the card says; was: busted + Snitch)
+				var ok := cm == 1 and cs == 0 and ch == 0 and not bs and int(lab_m["snitch"]) == 0
 				lab_m["result"] = "ok" if ok else "FAIL"
 				lab_report()
 		"gn_noise":
@@ -1612,7 +1675,7 @@ func _lab_round_end(winners: Array) -> void:
 			lab_m["winner"] = who
 			lab_m["t"] = snappedf(_ts(), 0.1)
 			var both: bool = pings.size() == 2 and pings.min() > 0
-			var ok: bool = lab_m["its"] == 2 and n_rec == 2 and target == 11 and both and _ts() <= 63.0
+			var ok: bool = lab_m["its"] == 2 and n_rec == 2 and target == target_for(10, 2) and both and _ts() <= 63.0
 			lab_m["result"] = "ok" if ok else "FAIL"
 			lab_report()
 
@@ -1767,7 +1830,7 @@ func _exit_tree() -> void:
 func _update_wedge(i: int) -> void:
 	while _wedges.size() <= i:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _fan_mesh(CONE_HALF, 8.0)
+		mi.mesh = _fan_mesh(CONE_HALF, SIGHT_RANGE)
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1835,7 +1898,7 @@ func prompt_for(p) -> String:
 	if _cl.get("ph", "") == "play":
 		for i in its.size():
 			if _cl_st(i) in ["stir", "look", "snort"]:
-				return "=FREEZE! Grandma's looking"
+				return "=FREEZE!"
 	if (int(p.net_flags) & 2) and room_of(p.global_position) == "Bedroom":
 		return "=GROUNDED"
 	if int(p.net_flags) & 1:
@@ -1843,7 +1906,7 @@ func prompt_for(p) -> String:
 		if c != null and is_instance_valid(c) and str(c.get("pname")) == "Cookie":
 			return "={slap} throw    {use} eat"
 		return ""
-	if _near(p, JAR, JAR_R):
+	if _near(p, JAR, JAR_R) or (bool(_cl.get("j2", false)) and _near(p, JAR2, JAR_R)):
 		return "=hold {grab} COOKIE"
 	for s in _cl.get("seat", []):
 		if _near(p, s, 2.6):
@@ -1930,3 +1993,82 @@ func unstuck_allowed(p) -> String:
 	if _it.has(p.peer_id) and p.vehicle != null:
 		return "You're Grandma: stay in your chair!"
 	return ""
+
+
+## gn_rules (review 3.21): (a) the target formula (flat, capped); (b) the cane knocks but never busts, even
+## with her eyes open, and a caned kid isn't "moving" for SHOVE_GRACE; (c) a kid in bed can't be seen, the
+## same kid up and moving is; (d) the second jar works; (e) her floor wedge is SIGHT_RANGE long; (f) the card
+## says the sight range.
+func _lab_rules(ts: float) -> void:
+	var s = _it.get(1)
+	if s == null or ts < 1.0 or lab_m.has("result"):
+		return
+	if not lab_m.has("_a"):
+		lab_m["_a"] = true
+		lab_m["targets"] = [target_for(1, 1), target_for(2, 1), target_for(5, 1), target_for(10, 2), target_for(14, 2)]
+		if lab_m.targets != [3, 4, 6, 8, 8]:
+			lab_m["result_t"] = "FAIL: target formula"
+		# Kid 1 stands where gn_catch's kid stands in plain view; she looks straight at them; kid 0 is in cane reach.
+		var at1 := Vector3(-1.3, 1.0, -3.7)
+		var d: Vector3 = at1 - s["seat"]
+		s["yaw"] = atan2(-d.x, -d.z)
+		var fwd := _fwd(s["yaw"])
+		var kid0 = _bot(0)
+		var kid1 = _bot(1)
+		respawn(kid0, s["seat"] + fwd * 1.4 + Vector3(0.5, 0.6, 0))
+		respawn(kid1, at1)
+		lab_m["_t0"] = ts
+		return
+	if not lab_m.has("_b") and ts - float(lab_m._t0) > 0.5:
+		lab_m["_b"] = true
+		var kid0 = _bot(0)
+		var kid1 = _bot(1)
+		var at1: Vector3 = Vector3(-1.3, 1.0, -3.7) - s["seat"]
+		s["yaw"] = atan2(-at1.x, -at1.z)
+		s["st"] = "look"
+		_cane(1, s)
+		lab_m["cane_knocked"] = kid0.knocked > 0.0
+		lab_m["cane_busted"] = int(busted.get(kid0.peer_id, 0))
+		var seen := {}
+		_see(1, s, 1.0 / 60.0, seen)
+		lab_m["caned_seen"] = seen.has(kid0.peer_id)
+		var rs := _rsd(kid1.peer_id)
+		rs["bed_until"] = _now + 2.0
+		kid1.linear_velocity = Vector3(3, 0, 0)
+		seen = {}
+		_see(1, s, 1.0 / 60.0, seen)
+		lab_m["in_bed_seen"] = seen.has(kid1.peer_id)
+		rs["bed_until"] = -1.0
+		_shoved.erase(kid1.peer_id)
+		kid1.linear_velocity = Vector3(3, 0, 0)
+		seen = {}
+		_see(1, s, 1.0 / 60.0, seen)
+		lab_m["up_moving_seen"] = seen.has(kid1.peer_id)
+		lab_m["jar2_open"] = _jar2 >= 0 and _near_jar(JAR2 + Vector3(0.5, 0, 0)) == JAR2
+		var how: Array = META.card.how
+		lab_m["card_sight"] = str(how[1]).contains("(%d m)" % int(SIGHT_RANGE))
+		return
+	if lab_m.has("_b") and ts - float(lab_m._t0) > 1.5:
+		var wl := 0.0
+		if not _wedges.is_empty():
+			var bb: AABB = _wedges[0].mesh.get_aabb()
+			wl = bb.size.z   # (the fan points along -z: its length)
+		lab_m["wedge_m"] = snappedf(wl, 0.1)
+		var bad: Array = []
+		if lab_m.has("result_t"):
+			bad.append("target formula")
+		if not lab_m.cane_knocked or int(lab_m.cane_busted) != 0 or lab_m.caned_seen:
+			bad.append("cane")
+		if lab_m.in_bed_seen or not lab_m.up_moving_seen:
+			bad.append("bed sight")
+		if not lab_m.jar2_open:
+			bad.append("jar 2")
+		if absf(wl - SIGHT_RANGE) > 0.6:
+			bad.append("wedge length")
+		if not lab_m.card_sight:
+			bad.append("card")
+		lab_m.erase("result_t")
+		for k in ["_a", "_b", "_t0"]:
+			lab_m.erase(k)
+		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
+		lab_report()
