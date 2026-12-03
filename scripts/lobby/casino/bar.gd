@@ -172,7 +172,7 @@ func build() -> void:
 			var lk := Keypad.new(btn, self, "led%d." % k, 0, 0, 0)
 			lk.build_led(self, c + n * 0.004, -d, n, 0.5, 0.2)
 			if lk.lim != null:
-				lk.lim.text = "YOUR BUZZ AND TAB"
+				lk.lim_text("YOUR BUZZ AND TAB")
 			leds.append(lk)
 		elif str(it) == "bell":
 			btn.add(self, "bell", self, Buttons.face(c, n, -d), {"glyph": "BELL", "label": "RING THE BELL: A ROUND FOR THE BAR",
@@ -341,7 +341,7 @@ func buy_round(pid: int) -> String:
 		return "chips"
 	tab[pid] = int(tab.get(pid, 0)) + 10 * at.size()
 	sfx("bell", L.at(Vector3(L.BAR_X, L.BAR_H + 0.2, L.BELL_Z)), 1.0, 1.0)
-	game.announce("%s buys a round for the bar!" % mode.pname_of(pid))
+	casino.pop(-1, L.at(Vector3(L.BAR_X, L.BAR_H + 1.4, L.BELL_Z)), "ROUND ON %s!" % mode.pname_of(pid).to_upper(), casino.POP_GOLD, 1.2)
 	for q in at:
 		if not cut.has(q):
 			_queue.append([q, 0])
@@ -557,13 +557,13 @@ func _tick_player(p, dt: float) -> void:
 			asleep.erase(pid)
 			buzz[pid] = WAKE_AT
 			cut[pid] = CUT_OFF
-			note(pid, "You wake up on the floor. Earl: \"You're done, pal.\"", false)
+			casino.pop_head(pid, "CUT OFF", casino.POP_RED)   # (Earl: "You're done, pal.")
 	elif buzz_of(pid) >= float(LEVELS[4][1]):
 		_pass_out(p)
 	var lv := level_of(pid)
 	if lv != int(_lvl.get(pid, 0)):
 		if lv > int(_lvl.get(pid, 0)) and lv < 4:
-			note(pid, "You feel %s" % LEVELS[lv][0], false)
+			casino.pop_head(pid, str(LEVELS[lv][0]), casino.POP_PINK)
 		_lvl[pid] = lv
 	var want: Dictionary = MODS[lv].duplicate()
 	if jitters.has(pid):
@@ -607,7 +607,7 @@ func _pass_out(p) -> void:
 	if p.grab_target != null:
 		p._release()
 	p.knock(NAP)
-	game.announce("%s passed out" % p.pname)
+	casino.pop_head(pid, "Z z z", Color(0.7, 0.8, 1.0), 1.4, true)   # (everyone sees who passed out)
 	if casino.tables.has("craps") and casino.tables.craps.has_method("in_pit") and casino.tables.craps.in_pit(p.global_position):
 		casino.throw_out(p, "napping on the craps table")
 		st.bounced += 1
@@ -618,11 +618,11 @@ func sip(p, e) -> void:
 	var pid: int = p.peer_id
 	var mg: Dictionary = mugs[e.eid]
 	if int(mg.sips) <= 0:
-		note(pid, "It's empty. Throw it at someone.", false)
+		casino.pop(pid, e.global_position + Vector3.UP * 0.5, "EMPTY", casino.POP_GREY, 0.8)   # (throw it at someone)
 		return
 	var d: Dictionary = DRINKS[int(mg.d)]
 	if float(d.get("buzz", 0)) != 0.0 and cut.has(pid):
-		note(pid, "Earl: \"You're done, pal.\"", false)
+		casino.pop(pid, e.global_position + Vector3.UP * 0.5, "CUT OFF", casino.POP_RED, 0.8)   # (Earl: "You're done, pal.")
 		return
 	mg.sips = int(mg.sips) - 1
 	e.state = SIPS - int(mg.sips)
@@ -648,9 +648,9 @@ func sip(p, e) -> void:
 	if d.get("fire", false) and not fire.has(pid):
 		fire[pid] = 5.0
 	if d.id == "pickle":
-		note(pid, "Pickle juice. Disgusting. Hiccups: gone.", false)
+		casino.pop_head(pid, "NO HICCUPS", Color(0.7, 0.85, 0.3))   # (pickle juice. Disgusting.)
 	sfx("gulp", p.global_position + Vector3.UP * 1.4, 0.9, _rng.randf_range(0.9, 1.15))
-	_toast(p)
+	_toast(p, mg)
 
 
 func _breathe_fire(pid: int) -> void:
@@ -675,8 +675,7 @@ func hiccup(p) -> void:
 func _scratch(p, e) -> void:
 	var c: Dictionary = cards[e.eid]
 	if int(c.shown) >= 3:
-		note(p.peer_id, "Already scratched. Litter it.", false)
-		return
+		return   # (already scratched: litter it)
 	c.shown = int(c.shown) + 1
 	var syms: Array = c.syms
 	var txt := ""
@@ -692,7 +691,7 @@ func _scratch(p, e) -> void:
 			if not r.is_empty():
 				r.won = int(r.won) + win
 				r.best = maxi(int(r.best), win)
-			note(p.peer_id, "SCRATCHER: 3 %s! +%d chips" % [syms[0], win], true)
+			casino.result_fx("bar", p.peer_id, int(c.price), win)   # (the win effect over the card, like any table)
 			sfx("cash", e.global_position, 1.0, 1.0)
 			if int(SCRATCH_PAY[syms[0]]) >= 20:
 				callout("%s won %d on a scratcher!" % [p.pname, win])
@@ -701,14 +700,16 @@ func _scratch(p, e) -> void:
 			var r: Dictionary = casino.night_row(p.peer_id)
 			if not r.is_empty():
 				r.lost = int(r.lost) + int(c.price)
+			casino.result_fx("bar", p.peer_id, int(c.price), 0)
 	bcast("_c_card", [e.eid, txt])
 
 
 ## CHEERS: 3 or more people within 3 m sip within 2 s of each other. The house pays 10 chips each
-## (once a minute each).
-func _toast(p) -> void:
+## (once a minute each), once per drink and never more than that drink cost: three people sipping free
+## WATER used to make 10 chips a minute each, a Smuckbucks farm through the cashier (2026-12-03 bug pass).
+func _toast(p, mg: Dictionary) -> void:
 	_sips = _sips.filter(func(s): return _now - float(s[1]) < TOAST_WINDOW)
-	_sips.append([p.peer_id, _now, p.global_position])
+	_sips.append([p.peer_id, _now, p.global_position, mg])
 	var group: Array = []
 	for s in _sips:
 		if (s[2] as Vector3).distance_to(p.global_position) < TOAST_R and not group.has(s[0]):
@@ -718,11 +719,21 @@ func _toast(p) -> void:
 	st.toasts += 1
 	sfx("clink", p.global_position + Vector3.UP * 1.5, 1.2, 1.0)
 	game.fx("poof", p.global_position + Vector3.UP * 2.0, 0.8)
-	for pid in group:
-		if not _toast_cd.has(pid):
+	var paid := {}
+	for s in _sips:
+		var pid := int(s[0])
+		var m: Dictionary = s[3]
+		var n := mini(TOAST_CHIPS, int(DRINKS[int(m.d)].price))
+		if not group.has(pid) or paid.has(pid) or _toast_cd.has(pid) or m.get("toasted", false):
+			continue
+		paid[pid] = true
+		m["toasted"] = true
+		if n > 0:
 			_toast_cd[pid] = 60.0
-			casino.add_chips(pid, TOAST_CHIPS, true)
-			note(pid, "CHEERS! +%d chips from the house" % TOAST_CHIPS, false)
+			casino.add_chips(pid, n, true)
+			casino.pop_head(pid, "CHEERS +%d" % n, casino.POP_GOLD, 1.0, true)
+		else:
+			casino.pop_head(pid, "CHEERS", casino.POP_GOLD, 1.0, true)
 	_sips.clear()
 
 

@@ -421,7 +421,11 @@ func _leave(i: int) -> void:
 	if int(o.stack) > 0:
 		kps[i].flash(pid, "CASHED OUT %s" % Chips.fmt(int(o.stack)), Color(0.5, 1, 0.45), 2.5)
 	_dirty = true
-	if bool(h.live) and not bool(h.fold) and _in_hand():
+	if bool(h.live) and not bool(h.fold) and bool(h.allin) and _in_hand():
+		# All in: there's nothing left to decide, so walking off (or dropping) doesn't throw the hand away
+		# (2026-12-03: it folded, and the all-in was lost). The hand plays out; _pay credits what it wins to them.
+		h["away"] = true
+	elif bool(h.live) and not bool(h.fold) and _in_hand():
 		h.fold = true
 		h.last = "FOLD"
 		if was_actor:
@@ -947,8 +951,14 @@ func _pay(won: Dictionary) -> void:
 	result = {"won": []}
 	for i in won:
 		var o: Dictionary = occ[int(i)]
-		if o.is_empty():
-			continue   # (can't happen: a place that leaves folds first)
+		var hp := int(hs[int(i)].pid)
+		if o.is_empty() or int(o.pid) != hp:
+			# (an all-in player who walked off or dropped: the place may even be someone else's now)
+			casino.credit(hp, int(won[i]))
+			st["away_paid"] = int(st.get("away_paid", 0)) + int(won[i])
+			hs[int(i)].last = "WIN"
+			result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
+			continue
 		o.stack = int(o.stack) + int(won[i])
 		hs[int(i)].last = "WIN"
 		result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
@@ -1015,7 +1025,7 @@ func teardown() -> void:
 	# to whoever put it in.
 	for h in hs:
 		if int(h.tot) > 0 and int(h.pid) != 0:
-			casino.add_chips(int(h.pid), int(h.tot), true)
+			casino.credit(int(h.pid), int(h.tot))   # (credit: even if they've gone)
 		h.tot = 0
 	for i in SEATS:
 		occ[i] = {}
@@ -1469,12 +1479,12 @@ func _leds() -> void:
 		kp.status = txt
 		kp.status_col = col
 		if kp.lim != null and kp.led != null:
-			# (MIN / MAX is the buy-in: shown at a free place; at a seat the LED's whole face is the status)
+			# (the LED's whole face is the status: BUY IN 1,000, STACK 980 / YOUR TURN...)
 			if not kp.led.has_meta("p0"):
 				kp.led.set_meta("p0", kp.led.position)
 			var p0: Vector3 = kp.led.get_meta("p0")
-			kp.lim.visible = who == 0
-			kp.led.position = p0 if who == 0 else p0 + kp.led.transform.basis.y.normalized() * 0.011
+			kp.lim.visible = false   # (2026-12-03: its two-line status says the buy-in range itself; the caption overlapped it)
+			kp.led.position = p0 + kp.led.transform.basis.y.normalized() * 0.011
 		kp.redraw(btn._my_chips())
 
 
@@ -1538,8 +1548,8 @@ func focus_xf(_p):
 	var i: int = _split(str(btn.last_press.bid))[0]
 	if i < 0 or i >= SEATS:
 		return null
-	var eye := L.at(PK + rim(i, 1.35)) + Vector3(0, 2.1, 0)
-	return {"xf": Transform3D(Basis(), eye).looking_at(L.at(PK + rim(i, -0.75)) + Vector3(0, TOP, 0), Vector3.UP), "key": i}
+	var eye := L.at(PK + rim(i, 1.5)) + Vector3(0, 2.15, 0)   # (2026-12-03: back a little and looking lower, so RAISE /
+	return {"xf": Transform3D(Basis(), eye).looking_at(L.at(PK + rim(i, -0.5)) + Vector3(0, TOP, 0), Vector3.UP), "key": i}   # ALL IN clear the key chips)
 
 
 func panel(_p) -> Dictionary:

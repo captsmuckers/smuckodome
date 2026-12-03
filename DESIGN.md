@@ -269,70 +269,58 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Awards:** eliminator, sharpshooter, headhunter, heckler of the year, action hero (slides and dives), untouchable, dog catcher; shame: human canvas, friendly fire, robbed by a dog.
 - **Test:** per map: `paintball_map_<id>` (4v4 bots play a whole match on it: a normal end, bots reach cover, nobody stuck 8 s; `_6v6` on park and mall), `walls_paintball_<id>`, `unstuck_paintball_<id>`. `BOTS=4 SERVER_ARGS=--pb-map=<id> tools/net_smoke.sh 40 paintball`. Mechanics: `./lab.sh paintball_1v1 paintball_3v3 paintball paintball_bighead paintball_dog paintball_bots paintball_net paintball_spread paintball_aim paintball_lag paintball_reload paintball_elim` (bot matches; hip vs ADS spread; shots land on the crosshair; lag compensation hit vs miss; magazine / reserve / reload / refills; damage, headshot, elimination, feed, regen). `paintball_tramp_backyard` / `_culdesac` (every trampoline, 12 directions at sprint and at 12 m/s, and bouncing in place: never knocked, never tipped in the air, never outside the cage, never resting on a roof), `paintball_storm` (150 s of storm on 4 players), `paintball_bucket` (hold on the bucket refills, no shot, FULL and team refusals, no zone), `paintball_overtime` (a 1v1 nobody fights: overtime ends it inside 20 s, RED takes it on damage; the card's numbers match), `paintball_fill` (alone: a bot fills BLUE and plays), `paintball_map_park_8v8` (16 players), `team_id_paintball`. `--pb-problems=mower,storm` forces the problem rotation. Screenshots: `--pb-pose=hip|ads|hit|reload|board` (pb_lab.gd).
 
-### 11. Lunch Wars (tech war, teams, the long main event), first playable
-Inspired by tech-war custom maps (Warcraft III "Preschool Tech Wars" style): factories, tiers, sends that raise income,
-towers, super weapons. Full design: the "Lunch Wars: Game Design" doc. Code: `scripts/modes/lunch_wars.gd` (mode id `lunch`).
-- **Goal (15-20 min):** steal the other team's LUNCH BOX from inside their clubhouse and carry it to your own PICNIC BLANKET
-  (in front of your clubhouse). By the 20:00 bell: the clubhouse with more walls standing wins (equal = draw). The results
-  screen reads out a random sad lunch ("BLUE stole: a soggy tuna sandwich and a damp napkin").
-- **Teams:** 3v3 by default, up to 6v6 (`--team-size=N`, or the lobby sets `LunchWars.next_team_size`). Bots fill every
-  empty slot: real player bodies with fake inputs (peer ids < 0). A joining player takes over a bot's slot (toy box,
-  tier, wallet); a leaver's slot goes back to a bot.
-- **Map:** long mirrored backyard on x. Each home yard: clubhouse (12 taped walls round the lunch pedestal, door facing the
-  road), 6 factory plots (one per player, each with an UPGRADE and a SEND pad), a TOY STORE (4 pads, one per tree),
-  4 tower plots (2 dart, 2 sprinkler), REINFORCE / WHISTLE / BELL team pads, and four more pot buys: SPLIT THE POT (half the pot shared out to every
-  teammate's wallet, 45 s cooldown), TOY ARMOR (+20% toy HP per level, 120/200/320), KID VITAMINS (+25 kid HP per level,
-  100/180/280), HIRE MERCS (4 tier-3 toys of a random tree, $150, 60 s cooldown, from 3:00), a NAP TENT (respawn). Between them: the wide
-  MAIN ROAD (sandbox in the middle slows walkers) and the narrow BACK ALLEY behind hedges, joined by a playground pocket
-  with a kiddie pool (soaks soft toys, shorts robots).
-- **No menus, few placements (playtest: placing was rough):** every choice is "stand on a pad + interact". Every pad is a
-  **station**: a coloured pad, a little counter beside it with an icon (stairs = upgrade, arrow = send, a mini toy for each
-  store tree, a shield, a pill, coins...), the name in big outlined letters and a live cost line ("$35 / $60", "3x for
-  $25", "$70 pot", "ready in 40s", "switch: $30"). Standing on one opens a panel on the right: what it does, the cost,
-  what you'd get, your wallet or the team pot, and the button. Picking a tree,
-  upgrading (anyone can chip in on a teammate's pad), sending, towers, reinforcing, super weapons. Broken walls fall off
-  as grabbable pieces; carry one near any gap in your own clubhouse and it snaps in (no aiming, no tape).
-- **Economy:** allowance every 10 s, the same team total at any team size (36 per tick split between the players),
-  70% personal wallet, 30% team pot (was 60/40: wallets were broke while the pot sat over $1k). Sends cost now and add +$2 per tick forever. Batteries from broken toys and
-  knocked-out kids (bots drop more). Tearing a wall off pays the team pot; the team that has lost more walls gets a
-  catch-up bonus and 25% off towers. **Money HUD** (bottom bar, Team LTW style): your HP, your wallet big with "+N in
-  Ns", the team pot with what it can buy right now, a fading feed of money in (+$8 allowance, +$6 battery, +$33 split);
-  each team's toys and pot under its clubhouse bar, the next phase under the clock. The prompt pill only says what {use}
-  does.
-- **Toy boxes:** BLOCKS (hard, smash buildings; boss Brick Golem), PLUSHIES (cheap swarms, a healer; boss Mega Teddy hugs
-  kids so they drop things), SCIENCE KIT (robots, one-shot soda rockets, a magnet tank; boss Mecha-Dino stomps),
-  ARTS & CRAFTS (paper planes, glue, crane flocks; boss Origami Dragon flies out of slap reach). **Re-tool:** stand on another TOY STORE pad to switch
-  trees; you keep your tier and upgrade money. Free during the pick phase, then $15 per tier, 20 s cooldown. Upgrade costs
-  60 / 110 / 200; at tier 4 the boss comes every third wave. Supply cap 80 per team (sends may go 20 over). Toys stream in
-  a compact 10 Hz packet (11 bytes each) instead of the generic 30 Hz snapshot: ~22 KB/s per player with 80 toys a team.
-- **Counters:** bonk / squirt / pop / smash against hard / soft / electric / flying / buildings / kids (table `MULT`).
-  Dart towers pop fliers; sprinklers soak and knock back soft and electric toys; smash toys open walls.
-- **Kids:** 100 HP (bots 60). A team-coloured HP bar floats over every hurt kid (hidden at full HP), and your own
-  HP is a big bar in the HUD. Toys and enemy slaps hurt; at 0 you drop everything and nap 5 s in your tent (8 s late).
-  Heal at home. Slaps hurt toys (and chip walls and towers a little).
-- **Combat (phase 1, docs/designs/lunch_wars_combat.md):** ENERGY 100; Q = your toy box's signature move (BLOCKS
-  shoulder bash, PLUSHIES group hug, SCIENCE soda geyser, ARTS glue puddle), E off a pad = BELLY FLOP; Shift+Q / Shift+E
-  spend skill points (3 ranks). LEVELS 1-5 from lane XP (+12 HP, +8% damage, a point each). SNACK SHACK in each yard:
-  9 items, 6 slots, wallet money (Q next, E buy, Shift+E sell). Naps grow 1.5 s per level. HUD: portrait + level, ability
-  row with cooldowns, HP/energy bars, items, money, minimap, teammates, shop list with tooltip; bars over kids (with a
-  level badge) and thin bars over hurt toys. Lab `lunch_combat`.
-- **Heist:** only kids carry the lunch. It's heavy (about half speed, no sprint) and any slap drops it. Enemy toys switch to
-  the carrier. A defender touching a dropped lunch sends it home; left alone it goes home after 10 s (20 s late).
-- **Phases:** 0:40 pick (auto-pick after), 8:00 super weapons unlock (TEACHER'S WHISTLE freezes their toys 5 s; RECESS
-  BELL makes yours charge 15 s; 90 s cooldowns), 16:00 SUDDEN RECESS (spawns twice as fast, walls take 50% more).
-- **Bots:** pick missing trees, upgrade slowly (save for tiers, rarely send), build towers and reinforce from the pot,
-  defend the clubhouse, carry fallen walls back, return a dropped lunch, chase thieves, fight near their toys' front.
-  Every minute or so a team's bots PUSH a lane together and break walls (slaps, belly flops, shoulder bashes); from 7:00
-  in, with a gap open, one of them tries to steal the lunch while the rest escort. One stays home on guard (4+ bots).
-  They path through the lane mouths and the playground cut-through.
-- **Awards:** Lunch thief, Recess monitor (returns), Tycoon (allowance), Generous (chipped in), Contractor (walls taped
-  back), Bot bully, Toy breaker; shame: Dropped the lunch.
-- **Labs:** `./lab.sh lunch` (3v3 bots, host on autopilot, 90 s at 4x economy), `lunch_bots` (150 s), `lunch_6v6` (perf),
-  `lunch_pick` (store pad, chip-in, send, re-tool + cooldown), `lunch_heist` (grab their lunch, carry it home: win), `lunch_repair`
-  (a torn-off wall snaps back), `lunch_siege` (towers vs a wave with a boss; walls fall), `lunch_tower` (build the
-  back-alley dart tower standing on its plot, both teams: the builder steps off and can walk out past the hedge), `lunch_net` (a real client joins; both teams
-  held at 80 toys; prints bytes/s per player and the server's tick cost; `LW_NET_TOYS=N` for other counts), `lunch_pot` (split, armor,
-  vitamins, mercs from the pads). `lunch_bots` also prints wallet vs pot per team; `LW_BOTS_T=300` runs a whole match of income.
+### 11. Lunch Wars (MOBA, teams, the long main event)
+A MOBA with a bit of economy (owner, 2026-11-29). Full design and the owner's answers: docs/designs/lunch_wars_moba.md.
+Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, bots, net, labs), `lunch_heroes.gd`
+(heroes, levels, abilities, statuses), `lunch_items.gd` (the SNACK SHACK), `lunch_ui.gd` (HUD, shop, effects). Mode id `lunch`.
+- **Goal (20 min):** take a lane's 2 towers (the lane is BROKEN), break the clubhouse walls, steal their LUNCH BOX and carry
+  it to your PICNIC BLANKET. By the bell: more walls standing, then more towers, then more KOs; else a draw.
+- **Teams:** 3v3 by default, up to 6v6 (`--team-size=N` / `LunchWars.next_team_size`). Bots fill every empty slot; a
+  joining player takes over a bot's hero, level, items and wallet.
+- **Pick (0:00-0:45):** HERO LOCKERS behind the clubhouse (world buttons; aim + {grab}); RANDOM = +$50. Each hero once per
+  team (both teams may take the same one). Yard gates open at 0:45; no hero by then = a random one.
+- **Heroes (8):** BOX KEV (tank), BAND-AID BRI (healer), SLINGSHOT SADIE (ranged), PJ PIP (melee), FIZZY FINN (area),
+  BUILDER BEA (pusher), BUBBLES BO (control), WOOF WES (summoner: BISCUIT the dog follows him; FETCH! / heel, GOOD BOY!,
+  GOOD AS NEW raises broken toys of either team, the ult brings the street's dogs; 6 units at most). Kits and numbers:
+  the design doc section 6. Props from primitives on each kid (KEV's cardboard box, BEA's hard hat...).
+- **Controls:** {slap} held = basic attack (melee arc, or ranged throws at what's nearest the crosshair). Q / E / R =
+  abilities ({rotate} / {use} / reload): hold to aim (a strip / ring on the ground), release to cast. F = ultimate (same).
+  Ctrl + the key = learn (a point a level; the signature basic from level 3, the ultimate at 6 / 11 / 15; 15 = all maxed).
+  1-6 item actives, B = recall (3 s, moving or a hit cancels) / wake up now while napping ($50 + $10 x level, 3 min), P = shop,
+  Alt = free mouse (tooltips; click an ability to learn). R reads the existing reload bit; F, 1-6, B, P are raw keys sent
+  as a reliable mode RPC (no shared input changes).
+- **Waves:** every 30 s from 1:00 per lane per team out of the TOY CHESTS: 3 robots + 2 lobbers (more at 4v4+), a tank every
+  3rd wave, +1 tank on a broken lane, +2 robots in SUDDEN RECESS; +4% HP/damage a minute from 5:00. Toys hit toys first,
+  then buildings, then kids (x0.6); a kid who hits a kid near them draws them for 2 s.
+- **Towers:** OUTER (dart) and INNER (sprinkler, splash) on each lane, ROOF SPRINKLER behind the clubhouse (2 targets, reaches
+  enemy kids anywhere in its yard). Toys first; switch to a kid who hits one of their kids in range; +30% a shot in a row on
+  a kid. Fortified (half damage) before 3:00, backdoor protection (-75% with no attacking toys within 10 m). Inner after the
+  outer; walls and the roof after a broken lane. Walls 500 HP, taped back at 50%.
+- **Economy (one wallet):** $150 start, $6 / 10 s + send income, toy bounties shared by kids within 12 m (+25% last hit; sent
+  toys pay 40%), KO $60 + $6 x level + streak (+$50 first KO), assists share $40, towers $120 a kid (+$50 last hit), walls $30
+  a kid. XP: toys within 14 m, KOs, towers, 30 a minute passive, +20% catch-up.
+- **SENDS:** 7 buttons on each TOY CHEST (PUPS, BRICKS, PLANES, GUNNERS, TEDDY, MAGNET, BOSS): queued into that lane's next
+  wave, +$1-8 allowance for good, unlocks over time, BOSS on a 90 s chest cooldown, 24 sent toys alive a lane.
+- **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 8 finished items (2-step recipes:
+  owned parts count), BAND-AIDS; 6 actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, BAND-AID). Sell for half.
+- **Home:** your yard heals 8% HP and energy a second; nap = 4 s + 1.4 s x level (+3 s in recess); alarm bell on a steal.
+- **HUD:** portrait (level, XP, unspent points), 4 ability squares (key chips, rank pips, cooldowns, energy, learn plus, lock
+  chip), HP + shield + energy, 6 items, wallet + income, BISCUIT card for Wes; teammates on the left; towers, KOs and the
+  next wave under the clock; kill feed top right; minimap; nap card with the buyback key; hero cards at the lockers;
+  projectile, ground-ring and coin-pop effects; bars with level badges over kids, thin bars over toys.
+- **Bots:** pick missing roles, lane behind their wave (last hits 70% of the time), fight with the numbers, go home under 30%
+  (recall when quiet), shop at home on a build list, send from the chests, push lanes together (towers when their toys tank,
+  then walls), steal through a gap from 7:00, chase thieves, tape walls back.
+- **Network:** FAST 4 Hz per recipient (clocks, your record, per kid HP / nap / status bits) + SLOW on change (towers, chests,
+  per kid hero / level / K-D-A / items), the 10 Hz toy stream (pets ride it), effect RPCs. `lunch_net`: ~19 KB/s per
+  player with 160 toys.
+- **Labs:** `lunch_pick` (lockers through the button path), `lunch_combat` (rank rules; every hero casts every ability),
+  `lunch_pot` (shop: recipes, sell, actives, slots, home only), `lunch_tower` (aggro switch, fortify, backdoor, locks),
+  `lunch_sends`, `lunch_siege` (wave makeup, they meet and fight, tanks), `lunch_lane` (pace at 4:00; `LW_FULL=1` a whole
+  match: first tower, broken lane, steal, levels a minute), `lunch_heist`, `lunch_repair`, `lunch_steal`, `lunch_net`,
+  `lunch` / `lunch_bots` / `lunch_6v6` (bot matches). Screenshots: `--lunch-at=x,z [--lunch-hero=id]`.
+- **Not built yet (design doc phase C-E):** jungle camps, the ICE CREAM TRUCK, the item / ability sounds, the icon-only
+  Tab scoreboard.
 
 ### 12. Team Line Tower Wars (lane defense, teams), first playable
 Our take on the team versions of the Warcraft III "Line Tower Wars" custom maps (and the Legion-TD style of team lane
@@ -392,7 +380,13 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
-  from 7:00, takes 5 flamingos). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
+  from 7:00, takes 5 flamingos). **Send tiers (WC3 LTW Reforged, round 2):** the card header's I / II / III tabs
+  (click, ` / LB) switch the five sends: TIER II 7:00-9:00 (GNOME KINGS x2 $70, RACCOON GANG x4 $120, LAWN TRACTOR $200,
+  CARGO DRONES x2 $220, CODE INSPECTOR boss $650), TIER III 10:00-12:00 (GARDEN GIANT $350, BLACK BEAR $500, COMBINE
+  HARVESTER $900, BLIMP $800, THE WHOLE HOA BOARD boss $2600, 12 flamingos); the tier-I models scaled up / recoloured,
+  heavy ones (tractor, giant, bear, combine) can't be bounced and take half the slow. Bots send from the top two open
+  tiers and often save for the newest; a 3v3 bot game now spends its gold and swings on stolen flamingos to the end
+  (the match stays 20 minutes). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
   second; raccoons 10 / 1.5 s; mower 6 / 3 s; drones 5 / 4 s; president 2 / 30 s): the number in the button's corner and a
   dark refill sweep. A send goes into the enemy yard *straight across from the team yard your kid stands in*
   (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. **Leaks steal lives (WC3):** a
@@ -461,6 +455,22 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
   Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives. Sends work
   from anywhere (no pads).
+- **Send tiers (WC3 LTW Reforged's tier buttons, round 2, 2026-12-03):** the card's header has I / II / III tabs
+  (click, or ` / LB cycles the open ones; a newly opened tab glows) that switch the bottom row. TIER II opens 7:00-10:00:
+  GNOME KING $70, RACCOON GANG (4) $110, RIDING MOWER $180, CARGO DRONE $170 (flies), FLAMINGO PARADE (6) $220, GARBAGE
+  TRUCK $650 (boss, 8 lives). TIER III 10:00-13:00: GARDEN GIANT $320, BLACK BEAR $480, TRACTOR $800, BLIMP $750 (flies),
+  FLAMINGO STAMPEDE (8) $900, MONSTER TRUCK $2600 (boss, 12 lives). They are the tier-I models scaled up (some
+  recoloured, kings crowned) with far more HP per gold, because the gate lets one pest in at a time: late gold buys
+  HP per pest, not more pests. HEAVY ones (riding mower, garbage truck, giant, bear, tractor, monster truck) can't be
+  bounced and take half the slow. Income per gold drops a little per tier. The server picks the kind from the slot +
+  the tab (`_srv_req` arg). Bots send from the top two open tiers and often save for the newest one. From the 4th
+  RUSH HOUR wave (~14:00) one more of each wave's pests is its tier-II version every wave. Bot matches (4, 6, 8 yards)
+  now end by elimination around 15-18 min with little gold left over (were: the clock at 20:00, 10-48k unspent, 0-1
+  yards out); `ltw_bots` / `ltw_bots8` assert it.
+- **Grid hotkeys (option):** Settings > Controls > "Tower Wars: grid hotkeys" lays the card out as Warcraft 3's 4x3
+  (QWER / ASDF / ZXCV, the same 12 slots read left to right, top to bottom). While the card is up those letters belong
+  to it (WASD stops walking the kid, arrows still do; E / Q / R / C / V lose their usual jobs) and come back after.
+  1-= stays the default (both modes).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
   every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
@@ -482,8 +492,11 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   through the HUD: hotkey, ghost, click to build, click to select, upgrade, sell twice, Shift keeps placing, RMB cancels, a
   send from mid-lawn, a controller send), `ltw_ghost` (green / red for the right reasons; the server refuses the same;
   floods dropped), `ltw_tips` (tooltips over a gadget, a pest, the minimap, a card button), `ltw_bots` (4 bots incl. the
-  host, 6x sim speed: must end with a winner between 8 and 21 min), `ltw_load` (16 yards, 600 s in, rich bots: entity
-  count + packet size).
+  host, 6x sim speed: must end by elimination, last yard standing, between 8 and 21 min, half the yards knocked out and
+  tier II used; `ltw_bots8` the same with 8 yards; LTW_SIM=n / LTW_LANES=n / LTW_DEBUG=1 for tuning runs),
+  `ltw_tiers` (tier tabs: locked until their time and refused by the server, ` cycles the open ones and wraps, a click
+  picks one, the bottom row sends that tier; grid hotkeys: 4x3 card, Q places, D sends, W is lifted off walking and
+  comes back), `ltw_load` (16 yards, 600 s in, rich bots: entity count + packet size).
   `ltw_econ` (stock: the 21st gnome refused, refills; a leak steals 2 lives for the sender; the 40 cap; catch-up gold),
   `ltw_branch` (no branch before research; research through the card request; a BUG ZAPPER zaps 3 incl. a drone, a
   BOUNCE HOUSE bounces 2, a SNOW CONE MACHINE chills).
@@ -497,7 +510,9 @@ teams from 4 players). Every tile is tagged with its type, its length (QUICK / M
 add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS 3+ / MAX 12): out-of-range games are
 greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
 Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
-how-to-play card shows for 10 s (5 s when everyone present saw that card this session). The lobby takes up to 16
+pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
+PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
+vote menu), the how-to-play card on Tab. The lobby takes up to 16
 players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
 
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
@@ -686,7 +701,7 @@ Per game:
 - **Backyard Paintball**: left click / RT fires, right click / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
 - **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests. Command card: 1-4 build a kit, 5 upgrade, 6 6 sell; on the patio 1-5 send, at the HOA board 1-4 chip in; controller: D-pad left/right picks, X does it.
 - **Line Tower Wars**: E / X on a tile opens the build / upgrade / sell menu, E on a send pad sends. Command card: 1-5 build that gadget on your tile, 6 upgrade, 7 7 sell; on the driveway 1-6 send; controller: D-pad left/right picks, X does it.
-- **Lunch Wars**: E / X on a pad does everything (pick, upgrade, send, towers, team buys); hold LMB/RT to carry the lunch or a fallen wall; right click / RB slaps toys.
+- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +

@@ -97,6 +97,11 @@ static func _lose(parent: Node3D, pos: Vector3, lost: int) -> void:
 		AudioX.at("clunk", pos, 0.35, 0.8)
 
 
+## A word or two that pops up in the room instead of a line on the screen (casino.gd pop()): rises and fades.
+static func word(parent: Node3D, pos: Vector3, text: String, col: Color, size := 1.0) -> void:
+	_number(parent, pos, text, col, 0.75 * size, 2.6, 0.45)
+
+
 ## A number that pops up, drifts (rise metres up, negative = down) and fades.
 static func _number(parent: Node3D, pos: Vector3, text: String, col: Color, scale: float, dur: float, rise: float) -> void:
 	var lb := Label3D.new()

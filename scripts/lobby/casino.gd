@@ -42,6 +42,7 @@ const TABLES := [
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
 const CALLOUT_GAP := 10.0
+const HOT_TIME := 30.0         # a callout stays on the High Rollers board this long
 const BOUNCE_TIME := 60.0     # 86'd: the cellar doors won't open for you
 
 var tables := {}              # table id -> node
@@ -60,6 +61,8 @@ var _prev_b := {}
 var _pressed := {}
 var _held := {}
 var _callout_t := 0.0
+var hot := ""                  # the latest callout (on the High Rollers board for HOT_TIME)
+var _hot_t := 0.0
 var _results := {}             # server: "tid|pid" -> [tid, pid, stake, pay, first msec] (settle() batches; _flush_results)
 var last_result := {}          # client: my latest result {"tid", "stake", "pay", "t"} (labs; the wallet widget)
 var results_seen := 0          # client (labs): results played here
@@ -150,8 +153,13 @@ func wallet(pid: int) -> Dictionary:
 		var w: Dictionary = Net._wallets[pid].w
 		Chips.ensure(w)
 		_left[pid] = Net._wallets[pid]   # (kept: if they disconnect with chips on a table, the refund still lands)
+		_keys[pid] = str(Net._wallets[pid].key)
 		return w
-	if Net.lab.begins_with("casino") or Net.lab == "drunk" or SMOKE:
+	if _left.has(pid) and not Net.is_bot(pid):
+		# Gone, but their leaver refund hasn't run yet (it runs twice a second): a result or a refund in that gap
+		# lands in the same wallet the refund saves (2026-12-03: it used to be dropped, escrow and all).
+		return _left[pid].w
+	if (Net.lab.begins_with("casino") or Net.lab == "drunk" or SMOKE) and not _keys.has(pid):   # (a real wallet that left stays gone)
 		if not _lab_w.has(pid):
 			_lab_w[pid] = {"chips": 0, "chips_day": "", "pity_t": 0, "earned": 10}
 		return _lab_w[pid]
@@ -177,6 +185,28 @@ func add_chips(pid: int, n: int, save_now := false) -> bool:
 	return true
 
 
+## Chips owed to someone who may have gone (a poker all-in that ran out after they walked off or dropped, a
+## result or refund after their leaver refund ran): their wallet while they're here (or back under a new peer
+## id), else straight into their wallet file. false = nowhere to put them (a bot, a lab dummy).
+func credit(pid: int, n: int) -> bool:
+	if n <= 0:
+		return true
+	if not wallet(pid).is_empty():
+		return add_chips(pid, n, true)
+	var key := str(_keys.get(pid, ""))
+	if key == "":
+		return false
+	for q in Net._wallets:
+		if str(Net._wallets[q].key) == key and not Net.is_bot(q):
+			return add_chips(int(q), n, true)
+	var w := Net.Wallet.load_wallet(key)
+	w.chips = int(w.get("chips", 0)) + n
+	Net.Wallet.save_wallet(key, w)
+	stats.refunded += n
+	Net.log_line("casino: %d chips owed to %s (gone) went into their wallet file" % [n, str(w.get("name", pid))])
+	return true
+
+
 ## Buying something from the house (drinks, scratchers, prizes): counts as spent, not lost.
 func spend(pid: int, n: int) -> bool:
 	return add_chips(pid, -n, true)
@@ -192,6 +222,7 @@ func _touch(pid: int, save_now: bool) -> void:
 
 
 var _left := {}                # pid -> their wallet entry {key, w}, while they're here
+var _keys := {}                # pid -> wallet key, kept after they've gone (credit(): chips owed to a leaver)
 
 
 ## Someone left with chips on a table: give it all back into their wallet file right away.
@@ -214,6 +245,8 @@ func _refund_leavers() -> void:
 
 
 func _flush(pid: int) -> void:
+	if not Net._wallets.has(pid) and _left.has(pid):
+		return   # (gone: _refund_leavers saves their wallet, still dirty)
 	_dirty.erase(pid)
 	if Net._wallets.has(pid):
 		var e: Dictionary = Net._wallets[pid]
@@ -290,6 +323,14 @@ func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 	return ""
 
 
+## Chips this player has riding on every table together (poker stacks too).
+func held_total(pid: int) -> int:
+	var n := 0
+	for tid in escrow:
+		n += int(escrow[tid].get(pid, 0))
+	return n
+
+
 ## Chips this player has riding on a table.
 func held_on(tid: String, pid: int) -> int:
 	return int(escrow.get(tid, {}).get(pid, 0))
@@ -299,6 +340,9 @@ func held_on(tid: String, pid: int) -> int:
 func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> void:
 	var e: Dictionary = escrow.get(tid, {})
 	var had := int(e.get(pid, 0))
+	# Escrow short of the stake = that part was already given back (a leaver refund that ran first, the same tick
+	# they dropped): the result pays only the rest, so nobody gets their stake twice (2026-12-03 bug pass).
+	pay = maxi(0, pay - maxi(0, stake - had))
 	stake = mini(stake, had)
 	if had - stake <= 0:
 		e.erase(pid)
@@ -306,6 +350,7 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 		e[pid] = had - stake
 	var w := wallet(pid)
 	if w.is_empty():
+		credit(pid, pay)   # (gone and already refunded: a win still reaches their wallet file)
 		return
 	w.chips = int(w.chips) + pay
 	var rk := tid + "|" + str(pid)
@@ -314,7 +359,9 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 	rr[3] = int(rr[3]) + pay
 	_results[rk] = rr
 	var r := night_row(pid)
-	if pay < stake:
+	if r.is_empty():
+		pass   # (a bot's lab chips, or someone who has just gone)
+	elif pay < stake:
 		r.lost = int(r.lost) + (stake - pay)
 	elif pay > stake:
 		r.won = int(r.won) + (pay - stake)
@@ -396,6 +443,8 @@ func refund(tid: String, pid := -1) -> void:
 			w.chips = int(w.chips) + int(e[k])
 			stats.refunded += int(e[k])
 			_touch(int(k), false)
+		else:
+			credit(int(k), int(e[k]))   # (gone: straight into their wallet file, never dropped)
 		e.erase(k)
 
 
@@ -416,6 +465,9 @@ func _exit_tree() -> void:
 ## The lobby is going away (a match is loading): every open bet goes back to its owner first.
 func teardown() -> void:
 	_refund_leavers()
+	for t in tables.values():
+		if t.has_method("cash_up"):
+			t.cash_up()   # (a Rec Room round at x5 pays its x5, not just the stake back)
 	for tid in escrow.keys():
 		refund(tid)
 	for t in tables.values():
@@ -519,12 +571,59 @@ func inside_players() -> Array:
 	return out
 
 
+## (2026-12-03: on the High Rollers board for HOT_TIME seconds, no longer a line on everyone's screen.)
 func callout(text: String) -> void:
 	if _callout_t > 0.0:
 		return
 	_callout_t = CALLOUT_GAP
-	for p in inside_players():
-		note(p.peer_id, text, false)
+	hot = text
+	_hot_t = HOT_TIME
+	_board_t = 0.0
+
+
+# ------------------------------------------------------------------ pop-ups (no screen text)
+## The owner (2026-11-29): "I don't like reading a random text line on my screen". Everything the casino has to
+## tell you (the daily stack, Grandma's pity chips, LAST CALL, CHEERS, you're cut off...) pops up in the room
+## instead: one to three words over a machine, the bar or a head, rising and fading (casino/win_fx.gd word()).
+## pid -1 = everyone (the casino is far from the yard, so only people down here see it).
+const POP_GOLD := Color(1.0, 0.86, 0.25)
+const POP_PINK := Color(1.0, 0.55, 0.8)
+const POP_RED := Color(1.0, 0.42, 0.35)
+const POP_GREY := Color(0.85, 0.88, 0.95)
+var pops_sent: Array = []      # (labs) [pid, text] of every pop the server sent
+
+
+func pop(pid: int, at: Vector3, text: String, col := POP_GOLD, size := 1.0) -> void:
+	if pops_sent.size() < 200:
+		pops_sent.append([pid, text])
+	if pid == -1:
+		bcast("_c_pop", [at, text, col, size])
+	else:
+		to_peer(pid, "_c_pop", [at, text, col, size])
+
+
+## Over this player's head (their own pop-ups: the daily stack, TIPSY...).
+func pop_head(pid: int, text: String, col := POP_GOLD, size := 1.0, everyone := false) -> void:
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p == null or not is_instance_valid(p):
+		return
+	pop(-1 if everyone else pid, p.global_position + Vector3.UP * 2.1, text, col, size)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_pop(at: Vector3, text: String, col: Color, size: float) -> void:
+	if Net.dedicated:
+		return
+	WinFx.word(self, at, text, col, size)
+
+
+## A result that wasn't a table bet (a scratcher): the same win / lose effect as a settled bet.
+func result_fx(tid: String, pid: int, stake: int, pay: int) -> void:
+	var rk := tid + "|" + str(pid)
+	var rr: Array = _results.get(rk, [tid, pid, 0, 0, Time.get_ticks_msec()])
+	rr[2] = int(rr[2]) + stake
+	rr[3] = int(rr[3]) + pay
+	_results[rk] = rr
 
 
 ## --casino-smoke (server, network tests): --bot clients are taken into the casino, get a lab-only
@@ -586,6 +685,11 @@ func tick(dt: float) -> void:
 	if SMOKE:
 		_smoke_tick(dt)
 	_callout_t = maxf(0.0, _callout_t - dt)
+	if _hot_t > 0.0:
+		_hot_t -= dt
+		if _hot_t <= 0.0:
+			hot = ""
+			_board_t = 0.0
 	for p in mode.players():
 		var pid: int = p.peer_id
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
@@ -649,7 +753,7 @@ func _tick_doors() -> void:
 			continue
 		if L.on_door(p.global_position):
 			if banned.has(pid):
-				note(pid, "86'd! Uncle Rick says come back in %d s" % ceili(banned[pid]), false)
+				pop_head(pid, "86'd  %ds" % ceili(banned[pid]), POP_RED)
 				continue
 			enter(p)
 		elif L.at_exit(p.global_position):
@@ -671,16 +775,16 @@ func enter(p) -> void:
 func welcome(pid: int) -> void:
 	var w := wallet(pid)
 	if w.is_empty():
-		note(pid, "SMUCKO'S  (bots and watchers don't get chips)", false)
-		return
-	var add := Chips.top_up(w, Chips.day_id(Time.get_unix_time_from_system()))
+		return   # (bots and watchers don't get chips: their wallet card stays hidden)
+	var add := Chips.top_up(w, Chips.day_id(Time.get_unix_time_from_system()), held_total(pid))
 	if add > 0:
 		stats.topups += 1
 		_touch(pid, true)
-		note(pid, "Earl slides you a stack: +%s chips. \"Morning, sunshine.\"" % Chips.fmt(add), false)
+		pop_head(pid, "+%s CHIPS" % Chips.fmt(add), POP_GOLD, 1.3)   # (Earl's daily stack)
+		sfx("slot_coins", L.at(L.ARRIVE), 0.7, 1.0)
 		return
 	if int(w.get("earned", 0)) <= 0 and int(w.chips) <= 0 and str(w.get("chips_day", "")) == "":
-		note(pid, "Finish a match first: then Earl gives you 1,000 chips a day", false)
+		pop_head(pid, "PLAY A MATCH FIRST", POP_GREY)   # (then Earl gives you 1,000 chips a day: the Tab card says so)
 	pity_check(pid)
 
 
@@ -689,11 +793,13 @@ func pity_check(pid: int) -> void:
 	var w := wallet(pid)
 	if w.is_empty():
 		return
+	if held_total(pid) > 0:
+		return   # (not bust with chips on a table: a whole stack parked at the poker table got 100 free chips every 10 min)
 	var add := Chips.pity(w, int(Time.get_unix_time_from_system()))
 	if add > 0:
 		stats.pity += 1
 		_touch(pid, true)
-		note(pid, "Grandma slips you %d chips. \"Don't tell your mother.\"" % add, false)
+		pop_head(pid, "+%d  GRANDMA" % add, POP_PINK, 1.1)   # ("Don't tell your mother.")
 
 
 func leave(p) -> void:
@@ -712,7 +818,8 @@ func throw_out(p, why: String) -> void:
 	leave(p)
 	p.apply_central_impulse(Vector3(0, 4.0, 5.0) * p.mass)
 	p.knock(1.5)
-	game.announce("Uncle Rick threw %s out of SMUCKO'S (%s)" % [p.pname, why])
+	pop_head(pid, "86'd!", POP_RED, 1.4, true)   # (everyone sees it; the why goes to the server log)
+	Net.log_line("casino: Uncle Rick threw %s out (%s)" % [p.pname, why])
 	sfx("oof", L.OUTSIDE, 1.2, 0.8)
 
 
@@ -720,8 +827,9 @@ func _tick_last_call() -> void:
 	var on: bool = float(mode.get("countdown")) >= 0.0
 	if on and not _last_call:
 		sfx("announce_big", L.at(Vector3(L.BAR_X, 2.0, 3.0)), 1.4, 0.8)
+		pop(-1, L.at(Vector3(L.BAR_X, 3.0, 3.0)), "LAST CALL!", POP_RED, 1.6)   # (open bets get refunded: teardown)
 		for p in inside_players():
-			note(p.peer_id, "Earl: \"LAST CALL!\"  (the next game is loading: open bets get refunded)", false)
+			pop_head(p.peer_id, "LAST CALL!", POP_RED, 1.2)
 	_last_call = on
 
 
@@ -803,6 +911,8 @@ func _tick_board(dt: float) -> void:
 		return
 	_board_t = 3.0
 	var txt := Chips.board_text(night)
+	if hot != "":
+		txt = "JUST NOW\n%s\n\n%s" % [hot, txt]
 	if txt != _board_sent:
 		_board_sent = txt
 		bcast("_c_board", [txt])
@@ -873,7 +983,7 @@ func prompt(p) -> String:
 	var pos: Vector3 = p.global_position
 	if L.on_door(pos):
 		if int(me.get("ban", 0)) > 0:
-			return "86'd: the cellar doors stay shut for %d s" % int(me.ban)
+			return "86'd  %d s" % int(me.ban)
 		return "{use} go down to SMUCKO'S"
 	if not L.inside(pos):
 		return ""

@@ -99,7 +99,7 @@ func _process(dt: float) -> void:
 		_panel.visible = false
 	if _done or g.mode_id == "lobby" or hud == null:
 		return
-	if is_same(hud.last_hud, _stale) or hud.last_hud.has("intro") or hud._intro_from_server or hud._results.visible:
+	if is_same(hud.last_hud, _stale) or hud.last_hud.has("intro") or hud.last_hud.has("pregame") or hud._intro_from_server or hud._results.visible:
 		return   # no HUD from this mode yet, or the how-to-play card / results are up
 	if g.rig != null and g.rig.watch_peer != 0:
 		return   # spectating someone
