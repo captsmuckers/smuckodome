@@ -421,7 +421,11 @@ func _leave(i: int) -> void:
 	if int(o.stack) > 0:
 		kps[i].flash(pid, "CASHED OUT %s" % Chips.fmt(int(o.stack)), Color(0.5, 1, 0.45), 2.5)
 	_dirty = true
-	if bool(h.live) and not bool(h.fold) and _in_hand():
+	if bool(h.live) and not bool(h.fold) and bool(h.allin) and _in_hand():
+		# All in: there's nothing left to decide, so walking off (or dropping) doesn't throw the hand away
+		# (2026-12-03: it folded, and the all-in was lost). The hand plays out; _pay credits what it wins to them.
+		h["away"] = true
+	elif bool(h.live) and not bool(h.fold) and _in_hand():
 		h.fold = true
 		h.last = "FOLD"
 		if was_actor:
@@ -947,8 +951,14 @@ func _pay(won: Dictionary) -> void:
 	result = {"won": []}
 	for i in won:
 		var o: Dictionary = occ[int(i)]
-		if o.is_empty():
-			continue   # (can't happen: a place that leaves folds first)
+		var hp := int(hs[int(i)].pid)
+		if o.is_empty() or int(o.pid) != hp:
+			# (an all-in player who walked off or dropped: the place may even be someone else's now)
+			casino.credit(hp, int(won[i]))
+			st["away_paid"] = int(st.get("away_paid", 0)) + int(won[i])
+			hs[int(i)].last = "WIN"
+			result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
+			continue
 		o.stack = int(o.stack) + int(won[i])
 		hs[int(i)].last = "WIN"
 		result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
@@ -1015,7 +1025,7 @@ func teardown() -> void:
 	# to whoever put it in.
 	for h in hs:
 		if int(h.tot) > 0 and int(h.pid) != 0:
-			casino.add_chips(int(h.pid), int(h.tot), true)
+			casino.credit(int(h.pid), int(h.tot))   # (credit: even if they've gone)
 		h.tot = 0
 	for i in SEATS:
 		occ[i] = {}

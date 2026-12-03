@@ -493,7 +493,9 @@ func _resolve(i: int) -> void:
 		casino.settle(id, pid, bet, direct, true)
 		st.paid += pay
 		_spray_out(i, pay - direct)
-		game.announce("JACKPOT! %s hit three golden toilets: %s chips (and some of it is on the floor!)" % [nm, Chips.fmt(pay)], true)
+		casino.pop(-1, L.slot_pos(i) + Vector3.UP * 2.6, "JACKPOT!", casino.POP_GOLD, 2.0)   # (the win effect has the number; some of it is on the floor)
+		casino._callout_t = 0.0
+		callout("%s hit the JACKPOT: %s" % [nm, Chips.fmt(pay)])
 		_jp_sent = -1
 		return
 	casino.settle(id, pid, bet, bet * mult, false)

@@ -379,7 +379,7 @@ func _resolve() -> void:
 	bets.clear()
 	if s[0] == "GRANDMA":
 		st.grandma += 1
-		game.announce("GRANDMA! She buys everyone at the wheel a drink")
+		casino.pop(-1, L.at(L.SPIN + Vector3(0, 3.2, 0.6)), "GRANDMA'S ROUND!", casino.POP_PINK, 1.5)   # (she buys everyone at the wheel a drink)
 		if casino.bar != null:
 			for p in inside_players():
 				if p.global_position.distance_to(stand_pos()) < 4.0:

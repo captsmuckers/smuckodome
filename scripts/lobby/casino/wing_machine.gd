@@ -9,8 +9,8 @@ extends "res://scripts/lobby/casino/table.gd"
 ##   PLAY      takes the keypad bet through casino.try_bet (chips into escrow) and starts the round
 ##   the game  steps the multiplier up (or busts: the stake is lost, settle(..., 0))
 ##   CASH OUT  pays floor(bet x multiplier) through casino.settle
-## Walking away mid-round cashes out what you've got (the stake back if you haven't stepped yet); leaving the
-## game (a disconnect) leaves the escrow to the casino's leaver refund; the lobby ending refunds the stake.
+## Walking away mid-round cashes out what you've got (the stake back if you haven't stepped yet); so do leaving the
+## game (a disconnect) and the lobby ending (cash_up(), before the casino refunds the escrow).
 ##
 ## Machine space (root): +X toward the player, +Y up, +Z the player's left. The machine stands at L.at(spot)
 ## turned by `yaw` (0: faces +X, the west wall; 180: faces -X, the east wall).
@@ -331,8 +331,8 @@ func tick(_dt: float) -> void:
 	if player != 0:
 		var p = game.players_by_peer.get(player)
 		if p == null or not is_instance_valid(p):
-			rnd = {}   # (gone: the casino's leaver refund gives the stake back)
-			player = 0
+			walk_away()   # (gone: cashed out like walking off; casino.settle finds their wallet, 2026-12-03:
+			player = 0    #  it used to give back only the stake, so a disconnect at x5 lost the x5)
 			_dirty = true
 		elif not casino.is_inside(p) or p.global_position.distance_to(w(DESK)) > Buttons.REACH + 0.6:
 			walk_away()
@@ -357,8 +357,13 @@ func walk_away() -> void:
 	cash_out("away")
 
 
+## The lobby is closing (casino.teardown calls this before it refunds the escrow): cash out like walking off.
+func cash_up() -> void:
+	walk_away()
+
+
 func teardown() -> void:
-	rnd = {}   # (the casino refunds the escrow)
+	rnd = {}   # (cash_up() paid a live round; the casino refunds any escrow left)
 	player = 0
 
 
