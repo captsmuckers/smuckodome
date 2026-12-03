@@ -17,9 +17,9 @@ You only download once. When the server gets new mini-games, the game updates it
 
 Controls: WASD / left stick move (relative to the camera), mouse / right stick camera, Space / A jump,
 left click / RT grab (tap: pick up / place, hold: hang on), right click / RB slap or throw (hold to throw further),
-Q / LT turn what you carry, E / X interact, Shift / LB sprint,
+Q / LT turn what you carry, E / X interact (get in / out of vehicles), Shift / LB sprint,
 Tab / Back how to play, Esc / Start pause. Vehicles: W/S or RT/LT gas/brake, A/D or stick steer.
-All rebindable in Settings > Controls.
+Every game and menu works on a controller (any slot, any brand Godot maps). All rebindable in Settings > Controls.
 
 ## Modes
 Each mode is built around a different verb, and most are co-op: work together, blame each other.
@@ -111,19 +111,37 @@ and on-screen prompts show the buttons for whatever you're using.
 | | Keyboard + mouse | Controller |
 |---|---|---|
 | Move | WASD | Left stick |
-| Camera / zoom | Mouse / wheel | Right stick / D-pad |
+| Camera / zoom | Mouse / wheel | Right stick / D-pad up, down |
 | Jump (boost in vehicles) | Space | A |
-| Grab (tap: pick up / place it at the ghost, hold: hang on) / paddle in the hot tub | Left click | RT |
+| Grab (tap: pick up / place it at the ghost, hold: hang on) / paddle in the hot tub / press a world or casino button | Left click | RT |
 | Slap / throw (hold to wind up, follow the arc) / ram / spray a hose | Right click | RB |
 | Turn what you carry | Q | LT |
-| Interact: get in/out, tape, rip tape, mirror | E | X |
+| Interact: get in / out of a vehicle, tape, rip tape, mirror | E | X |
 | Sprint | Shift | LB |
+| Crouch / slide (shooters) | C / Ctrl | B |
+| Reload (shooters) | R | X (shared with Interact: tap reloads, Deadline's revive is a hold) |
+| Aim down the sights (Paintball) | Right click or Q | LT (or RB) |
 | Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
+| Vote (lobby) / practice round (pre-game) / agree to end the match | V | Y |
 | How to play (hold) | Tab | Back |
-| Pause (also: mute players' voices) | Esc | Start |
-| Text chat (Tab switches All / Team, Enter sends, Esc closes) | Enter | - |
-| Team chat | Y | - |
-| Push to talk (voice) | T (hold) | - (bind one) |
+| Pause (also: mute players' voices, unstuck, report a bug) | Esc | Start |
+| Text chat (Tab switches All / Team, Enter sends, Esc closes) | Enter | - (typing) |
+| Team chat | Y | - (typing) |
+| Push to talk (voice) | T (hold) | D-pad left (hold) |
+
+**Menus on a controller:** the D-pad or left stick moves between buttons, A presses, B backs out (pause menu,
+Settings, vote menu, mirror / shop; LB / RB switch tabs there). The main menu focuses the first JOIN on your first
+press. In Settings > Controls, A on a binding then a button rebinds it (Back cancels); the same page sets mouse
+sensitivity, controller look speed and invert look. Typing (your name, a server address, chat) needs a keyboard.
+
+**Cursor games on a controller:** Tower Wars: the right stick moves a cursor (against a screen edge it pans), RT
+clicks, RB cancels, D-pad left / right walks the command card and X presses it, LB switches send tier, R-stick click
+comes back to your kid. Lunch Wars: LT / X / B abilities, Y ultimate (LB + the button learns), D-pad picks an item and
+R-stick click uses it, L-stick click recalls (in your yard: the shop, D-pad + R-stick click buys). Casino tables and
+world buttons are aim-and-press: aim with the right stick, RT (or X) presses.
+
+A controller that isn't the first one the computer lists (a second pad, Steam's virtual pad, DS4Windows) works too.
+Labs: `./lab.sh pad_coverage pad_vehicles pad_derby pad_menu pad_vote` (scripts/pad_lab.gd).
 
 **Chat.** Recent lines fade in the bottom-left corner; the whole history shows while typing, and nothing you type moves
 you or fires a bind. Names are in team colours in team matches. **Voice** is push-to-talk by default and proximity-based:

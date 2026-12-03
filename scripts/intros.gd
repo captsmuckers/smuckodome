@@ -146,7 +146,7 @@ const CARDS := {
 			"Send TIERS: the I / II / III tabs on the card (or `) switch the sends. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income.",
 			"Hover anything (a tower, a pest, a button, the minimap) for what it is. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back. {move} still walks your kid; {slap} smacks pests in your yards.",
 		],
-		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier. Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV): Settings > Controls. Drones fly over your maze: only hoses and sprinklers reach them. Water shorts metal, fire roasts fur, impact cracks gnomes.",
+		"tip": "Controller: the right stick moves the cursor (push it against a screen edge to pan), {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier, D-pad up/down zooms, R-stick click comes back. Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV): Settings > Controls. Drones fly over your maze: only hoses and sprinklers reach them. Water shorts metal, fire roasts fur, impact cracks gnomes.",
 		"team": "Teams",
 	},
 	"ltw": {
@@ -159,7 +159,7 @@ const CARDS := {
 			"Send TIERS: the I / II / III tabs on the card (or `) switch the bottom row. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income. Late gold is for sending: spend it and knock yards out.",
 			"Damage types vs armour: water shorts metal, impact cracks ceramic, fire roasts fur, zap fries metal and fur. Hover anything (a gadget, a pest, a button, the minimap) for what it is. Wheel zooms, middle-drag turns, the screen edges pan, F1 comes back.",
 		],
-		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier. Warcraft 3 hotkeys (a 4x3 card on QWER / ASDF / ZXCV): Settings > Controls. If your attacker is knocked out and the next one is richer, you get the difference as gold.",
+		"tip": "Controller: the right stick moves the cursor (push it against a screen edge to pan), {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier, D-pad up/down zooms, R-stick click comes back. Warcraft 3 hotkeys (a 4x3 card on QWER / ASDF / ZXCV): Settings > Controls. If your attacker is knocked out and the next one is richer, you get the difference as gold.",
 		"team": "Free-for-all",
 	},
 	"kart": {
@@ -175,7 +175,7 @@ const CARDS := {
 	"paintball": {
 		"goal": "Red vs Blue, best of 3 rounds: paint the whole other team out (and every round, something goes wrong).",
 		"how": [
-			"{grab} fires, {slap} aims down the sights, {reload} reloads, {crouch} crouches (sprint + crouch slides).",
+			"{grab} fires, {slap} or {rotate} aims down the sights, {reload} reloads, {crouch} crouches (sprint + crouch slides).",
 			"100 paint health, back after 4.5 s without a hit. More paint: hold {grab} on your base's PAINT BUCKET, or grab a jug.",
 			"Out? Up on the deck: {grab} a water balloon, {slap} to throw. It heals your team and flattens theirs.",
 		],
