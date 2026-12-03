@@ -30,6 +30,7 @@ var title_override := ""       # the top title, set by the client (SMUCKO'S whil
 var _intro_manual := false
 var _prompt: Label
 const CrosshairScript = preload("res://scripts/ui/crosshair.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 var crosshair: Control = null
 var _tab_card := false
 var _intro_from_server := false
@@ -429,6 +430,8 @@ func _close_picker() -> void:
 	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
 	if me != null and is_instance_valid(me) and me._visual != null:
 		me._visual.rotation = Vector3.ZERO
+		me._visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		me._visual.reset_physics_interpolation()
 
 
 func _set_look(i: int) -> void:
@@ -461,13 +464,14 @@ func _picker_tick() -> void:
 		return
 	# Close-up from the booth's open side (never behind the mirror), and your character turns to
 	# face it (only on your screen; the server's body doesn't move).
-	var chest: Vector3 = me.global_position
-	var booth: Vector3 = g.mode.WARDROBE if g.mode.get("WARDROBE") != null else me.global_position
+	var chest: Vector3 = Interp.drawn_pos(me)
+	var booth: Vector3 = g.mode.WARDROBE if g.mode.get("WARDROBE") != null else chest
 	var cam_pos: Vector3 = Vector3(chest.x, chest.y + 0.9, booth.z + 4.6)
 	# Look a bit to the right of the character so they stand on the left, clear of the shop panel.
 	g.rig.override_xf = Transform3D(Basis(), cam_pos).looking_at(chest + Vector3(1.35, 0.25, 0), Vector3.UP)
 	if me._visual != null:
-		var d: Vector3 = cam_pos - me.global_position
+		Interp.off(me._visual)   # turned every frame here: rides the drawn body (back to INHERIT in _close_picker)
+		var d: Vector3 = cam_pos - chest
 		me._visual.global_rotation = Vector3(0, atan2(-d.x, -d.z), 0)
 
 

@@ -1018,7 +1018,7 @@ func _indicator_tick(me) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var pos: Vector3 = me.global_position
+	var pos: Vector3 = Interp.drawn_pos(me)   # the ground indicator sits under the drawn body
 	var fwd := -cam.global_basis.z
 	var fa := Vector3(fwd.x, 0, fwd.z).normalized()
 	var r := float(ab.r)

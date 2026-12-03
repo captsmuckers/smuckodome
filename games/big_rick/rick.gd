@@ -15,6 +15,7 @@ extends Node3D
 
 const Models = preload("res://scripts/models.gd")
 const Build = preload("res://scripts/build.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 const H := 8.4                                   # standing height (metres)
 const MODEL := "characters/character-male-c"
@@ -217,8 +218,9 @@ static func pose_mouth(n: String) -> float:
 func step(dt: float) -> void:
 	_t += dt
 	if follow != null and is_instance_valid(follow):
-		global_position = follow.global_position
-		rotation.y = follow.global_rotation.y
+		var fx: Transform3D = Interp.drawn(follow)   # every frame: where his entity is drawn, not its last tick
+		global_position = fx.origin
+		rotation.y = fx.basis.get_euler().y
 	var P: Array = POSES.get(pose, POSES["idle"])
 	var k := 1.0 - exp(-6.0 * dt)
 	bend = lerpf(bend, float(P[2]), k)
