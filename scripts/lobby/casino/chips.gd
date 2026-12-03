@@ -6,6 +6,7 @@ extends RefCounted
 ##   chips       the balance
 ##   chips_day   the server day of the last daily top-up ("2026-11-28"; days turn over at 06:00)
 ##   pity_t      unix time of the last pity stack
+##   chips_gift  FREE chips above the daily 1,000 (poker anti-dumping, 2026-12-03, see gift_of below)
 ## Pure functions on wallet dictionaries, so --lab=casino_wallet can test them directly.
 
 const DAILY := 1000            # the daily top-up fills a balance up to this (never lowers one above it)
@@ -26,6 +27,8 @@ static func ensure(w: Dictionary) -> void:
 		w["chips_day"] = ""
 	if not w.has("pity_t"):
 		w["pity_t"] = 0
+	if not w.has("chips_gift"):
+		w["chips_gift"] = 0
 
 
 ## The server day for a unix time (local clock, turning over at 06:00).
@@ -56,6 +59,65 @@ static func pity(w: Dictionary, now: int) -> int:
 	w.pity_t = now
 	w.chips = int(w.chips) + PITY
 	return PITY
+
+
+# ------------------------------------------------------------------ free chips (poker anti-dumping, 2026-12-03)
+## The house gives chips away: the daily 1,000 and Grandma's pity stack. The cashier only cashes chips above
+## 1,000, so nobody turns their own free stack into Smuckbucks. Poker is the one place chips move between
+## players, so friends could lose their free stacks to one player on purpose ("chip dumping") and that player
+## could cash them out. So free chips stay free when they change hands at the poker table: a buy-in takes your
+## cashable chips first, then your free ones (the first 1,000 always count as free); the poker stack remembers
+## how much of it is free, every chip into the pot carries its owner's share, a pot pays out with the pot's
+## share, and the free part of what you stand up with lands in chips_gift. The cashier floor is 1,000 +
+## chips_gift. Free chips play like any other chip (bets, drinks, prizes, more poker): what they WIN at a house
+## game is yours to cash, exactly like the daily stack's winnings; losses eat the gift first.
+
+## chips_gift as it counts now: never more than the chips above 1,000 (held = chips of theirs riding on tables).
+static func gift_of(w: Dictionary, held := 0) -> int:
+	return clampi(int(w.get("chips_gift", 0)), 0, maxi(0, int(w.get("chips", 0)) + held - DAILY))
+
+
+## Losses eat the gift first: called whenever the wallet changes (casino._touch).
+static func norm(w: Dictionary, held := 0) -> void:
+	if w.has("chips_gift"):
+		w["chips_gift"] = gift_of(w, held)
+
+
+## Chips the cashier may cash out: above 1,000 + the gift.
+static func cashable(w: Dictionary) -> int:
+	return maxi(0, int(w.get("chips", 0)) - DAILY - maxi(0, int(w.get("chips_gift", 0))))
+
+
+## Free chips in a wallet: the first 1,000 (whatever they are) + the gift.
+static func free_in(w: Dictionary) -> int:
+	return mini(int(w.get("chips", 0)), DAILY) + maxi(0, int(w.get("chips_gift", 0)))
+
+
+## `amount` chips just left this wallet for a poker stack (w.chips is already down by it): how many of them
+## were free. Cashable chips go first, then free ones; the wallet keeps the rest of its free chips (the gift
+## shrinks so that free chips are neither lost nor made out of thin air).
+static func take_free(w: Dictionary, amount: int, _held := 0) -> int:
+	var before := int(w.get("chips", 0)) + amount
+	var g := maxi(0, int(w.get("chips_gift", 0)))
+	var free0 := mini(before, DAILY) + g
+	var cash := maxi(0, before - DAILY - g)
+	var free := amount - mini(amount, cash)
+	w["chips_gift"] = maxi(0, free0 - free - mini(int(w.get("chips", 0)), DAILY))
+	return free
+
+
+## `n` chips come back into this wallet, `free` of them free gifts (a poker stack, a pot): adds the chips and
+## keeps the free ones free (the first 1,000 already count as free, so only what's above goes in the gift).
+static func receive(w: Dictionary, n: int, free := 0) -> void:
+	var f0 := free_in(w)
+	w["chips"] = int(w.get("chips", 0)) + n
+	if free > 0 or w.has("chips_gift"):
+		w["chips_gift"] = maxi(0, f0 + clampi(free, 0, n) - mini(int(w.chips), DAILY))
+
+
+## The High Rollers board counts chips that aren't free gifts (dumped chips don't buy a night prize).
+static func board_stack(w: Dictionary) -> int:
+	return int(w.get("chips", 0)) - gift_of(w)
 
 
 # ------------------------------------------------------------------ the night's board

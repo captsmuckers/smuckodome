@@ -37,6 +37,14 @@ var opts := {}
 
 
 func _ready() -> void:
+	# Physics interpolation: bodies move in 60 Hz physics ticks; on a faster screen each position was shown
+	# for 2+ frames (a doubled, "motion blurred" look at 120 Hz). It's opt-in per node: off from the root
+	# down, switched on only for the networked bodies (game.gd _make). Everything moved at render rate
+	# (camera, UI, mode decorations animated in _process) must not be interpolated (it would lag a tick
+	# and judder); code that places things by a body each frame uses scripts/interp.gd. Teleports:
+	# game.gd _interp_guard / _c_snap. Dedicated servers turn it off again (game.gd).
+	get_tree().physics_interpolation = true
+	get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	Controls.setup()
 	var snd := AudioScript.new()
 	snd.name = "Audio"

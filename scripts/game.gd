@@ -22,6 +22,7 @@ const KINDS := {
 }
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
+const Results = preload("res://scripts/results.gd")   # the end-of-match results card data
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
@@ -70,6 +71,12 @@ var _dbg_t := 0.0
 
 func _ready() -> void:
 	is_server = multiplayer.is_server()
+	if Net.dedicated:
+		get_tree().physics_interpolation = false   # nothing is drawn: skip the per-frame interpolation work
+	else:
+		var ig := InterpGuard.new()
+		ig.game = self
+		add_child(ig)
 	world = Node3D.new()
 	world.name = "World"
 	add_child(world)
@@ -90,6 +97,15 @@ func _ready() -> void:
 			var pl: Node = load("res://scripts/payout_lab.gd").new()
 			pl.set("game", self)
 			add_child(pl)
+		if Net.lab.begins_with("results_card") or Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--results-shot=")):
+			var rl: Node = load("res://scripts/results_lab.gd").new()   # the results card lab / screenshots
+			rl.set("game", self)
+			add_child(rl)
+	if Net.lab in ["smooth_motion", "smooth_client"]:   # 120 fps render vs 60 Hz physics (scripts/smooth_lab.gd)
+		var sl: Node = load("res://scripts/smooth_lab.gd").new()
+		sl.name = "SmoothLab"
+		sl.set("game", self)
+		add_child(sl)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
@@ -164,7 +180,7 @@ func _c_load_mode(id: String) -> void:
 		spawn_log.clear()
 	mode_id = id
 	mode = mode_script(id).new()
-	mode.name = "Mode"
+	mode.name = "Mode_" + id   # (per mode: a stale unreliable RPC from the last mode can't land on this one's methods)
 	mode.game = self
 	world.add_child(mode)
 	mode.build_static()
@@ -203,9 +219,11 @@ func _make(id: int, kind: String, xf: Transform3D, data: Dictionary) -> Node3D:
 	n.game = self
 	n.puppet = not is_server
 	n.setup(data)
+	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # drawn between ticks (main.gd)
 	n.transform = xf   # place it before it enters the physics space, or it starts at the origin for a step
 	mode.add_child(n)
 	n.global_transform = xf
+	n.reset_physics_interpolation()
 	entities[id] = n
 	if kind == "player":
 		players_by_peer[data["peer"]] = n
@@ -294,6 +312,10 @@ func _on_player_left(pid: int) -> void:
 # ------------------------------------------------------------------ loop
 
 func _physics_process(dt: float) -> void:
+	if not _jumps.is_empty():
+		_apply_jumps()
+	if not _ramps.is_empty():
+		_apply_ramps(dt)
 	if is_server and _pending_mode != "":
 		var m := _pending_mode
 		_pending_mode = ""
@@ -320,16 +342,7 @@ func _physics_process(dt: float) -> void:
 		if _pregame.practice_tick(dt):
 			pass   # a practice round ended: no results, no pay; the same level reloads for real
 		elif mode_id != "lobby" and mode.is_over():
-			_state = "results"
-			_results_t = RESULTS_TIME
-			var txt: String = mode.results_text()
-			var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
-			if not pay.is_empty():
-				txt += "\n\n" + "\n".join(PackedStringArray(pay))
-			Net.record_round(mode.awarded)
-			txt += "\n\n" + Net.standings_line()
-			Net.log_line("Round over:\n" + txt)
-			show_results(txt)
+			finish_match()
 	elif _state == "results":
 		_check_falls()
 		_results_t -= dt
@@ -365,6 +378,20 @@ func _physics_process(dt: float) -> void:
 		_bcast("_c_hud", [h])
 
 
+## The match is over: awards, pay, the party ledger, then the results card (scripts/results.gd) on every
+## screen. (Its own function so the results_card lab can end a match on cue.)
+func finish_match() -> void:
+	_state = "results"
+	_results_t = RESULTS_TIME
+	var txt: String = mode.results_text()
+	var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
+	if not pay.is_empty():
+		txt += "\n\n" + "\n".join(PackedStringArray(pay))
+	Net.record_round(mode.awarded)
+	Net.log_line("Round over:\n" + txt + "\n\n" + Net.standings_line())
+	show_card(Results.build(self, mode, txt, Net.last_pay, RESULTS_TIME))
+
+
 # ------------------------------------------------------------------ ending a match early
 ## The host can end the match from the pause menu. Anyone else starts (or joins) a vote: it passes
 ## when more than half of the players agree within 30 s. Ending early goes back to the lobby with
@@ -396,7 +423,7 @@ func end_request(pid: int) -> void:
 		_pregame.end_practice()   # the host cuts the practice round short: on to the real match
 		return
 	if Net.is_host(pid):
-		_end_early("%s (the host) ended the match" % Net.players[pid].name)
+		_end_early("%s (the host) ended the match" % Net.players[pid].name, true)
 		return
 	if _endvote_t < 0.0:
 		_endvote.clear()
@@ -435,7 +462,8 @@ func _endvote_tick(dt: float) -> void:
 		announce("Not enough votes to end the match. Playing on!")
 
 
-func _end_early(why: String) -> void:
+func _end_early(why: String, by_host := false) -> void:
+	var yes := _endvote_yes()
 	_endvote_t = -1.0
 	_endvote.clear()
 	if _pregame.practicing:
@@ -443,12 +471,11 @@ func _end_early(why: String) -> void:
 		return
 	_state = "results"
 	_results_t = 5.0
-	var txt := "MATCH ENDED EARLY\n%s\n\nNo results or Smuckbucks for this one. Back to the yard!" % why
 	Net.log_line("Match ended early: " + why)
 	if Net.lab in ["endmatch", "endvote"]:
 		print("LAB %s %s" % [Net.lab, JSON.stringify({"ended": true, "why": why, "mode": mode_id})])
 		get_tree().quit()
-	show_results(txt)
+	show_card(Results.early(self, mode, by_host, yes, _endvote_voters(), _results_t))
 
 
 ## --lab=endmatch: the host ends the match. --lab=endvote: three non-host players; 1 of 4 and 2 of 4 don't pass, 3 of 4 does.
@@ -656,13 +683,56 @@ func _send_snapshot() -> void:
 				_snap_last.erase(id)
 
 
+const SNAP_JUMP := 8.0   # metres between a puppet and its snapshot that count as a teleport (a kart lags ~3)
+
+
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _c_snap(ids: PackedInt32Array, f: PackedFloat32Array, fl: PackedInt32Array) -> void:
 	for i in ids.size():
 		var n = entities.get(ids[i])
 		if n:
 			var o := i * 7
-			n.net_apply(Vector3(f[o], f[o + 1], f[o + 2]), Quaternion(f[o + 3], f[o + 4], f[o + 5], f[o + 6]).normalized(), fl[i])
+			var p := Vector3(f[o], f[o + 1], f[o + 2])
+			var q := Quaternion(f[o + 3], f[o + 4], f[o + 5], f[o + 6]).normalized()
+			if n.global_position.distance_squared_to(p) > SNAP_JUMP * SNAP_JUMP:
+				_jumps[ids[i]] = true   # a teleport (respawn, round reset, unstuck): jump there, don't slide
+				_ramps.erase(ids[i])
+				n.net_apply(p, q, fl[i])
+			else:
+				var fp: Vector3 = n._tgt_pos
+				var fq: Quaternion = n._tgt_rot
+				n.net_apply(p, q, fl[i])
+				n._tgt_pos = fp
+				n._tgt_rot = fq
+				_ramps[ids[i]] = [fp, fq, p, q, 0.0]
+
+
+## Puppets whose snapshot jumped (_c_snap): put them there at the start of the next physics tick (game.gd
+## ticks before its entities). It has to be in a tick: a body moved from the RPC (frame time) gets its old
+## transform back from the physics server.
+var _jumps := {}
+var _ramps := {}
+func _apply_ramps(dt: float) -> void:
+	for id in _ramps.keys():
+		var n = entities.get(id)
+		var r: Array = _ramps[id]
+		r[4] = minf(1.0, r[4] + dt / SNAP_INTERVAL)
+		if n == null or not is_instance_valid(n):
+			_ramps.erase(id)
+			continue
+		n._tgt_pos = (r[0] as Vector3).lerp(r[2], r[4])
+		n._tgt_rot = (r[1] as Quaternion).slerp(r[3], r[4])
+		if r[4] >= 1.0:
+			_ramps.erase(id)
+
+
+func _apply_jumps() -> void:
+	for id in _jumps:
+		var n = entities.get(id)
+		if n != null and is_instance_valid(n) and n.get("puppet") == true:
+			n.global_transform = Transform3D(Basis(n._tgt_rot), n._tgt_pos)
+			n.reset_physics_interpolation()
+	_jumps.clear()
 
 
 func _debug_status(dt: float) -> void:
@@ -683,9 +753,46 @@ func _process(dt: float) -> void:
 		_debug_status(dt)
 	if rig == null or mode == null:
 		return
+	_interp_guard(dt)
 	if _shot_cam.size() == 6:   # --cam=x,y,z,tx,ty,tz (screenshots)
 		rig.override_xf = Transform3D(Basis(), Vector3(_shot_cam[0], _shot_cam[1], _shot_cam[2])).looking_at(Vector3(_shot_cam[3], _shot_cam[4], _shot_cam[5]), Vector3.UP)
 		rig.cam.global_transform = rig.override_xf
+
+
+## Physics interpolation draws each body between its last two physics ticks (main.gd, _make). A body that
+## was teleported (respawn, round reset, unstuck, any bare `global_position =` in a mode) would be drawn
+## part-way across the map for a frame. Modes don't have to remember reset_physics_interpolation(): any
+## body that moved further since the last check than anything moves gets reset here. Checked at the END
+## of every physics tick (InterpGuard, after every script's _physics_process: catches server_tick and
+## lab teleports in the same tick, which a reset must be) and again every frame (moves made from RPCs or
+## physics signals: from the next frame on). Puppets that jump are snapped in _c_snap.
+var _interp_last := {}   # eid -> position at the last check
+
+
+class InterpGuard extends Node:
+	var game
+	func _ready() -> void:
+		process_physics_priority = 100000   # after every other _physics_process this tick
+	func _physics_process(dt: float) -> void:
+		game._interp_guard(dt)
+
+
+func _interp_guard(dt: float) -> void:
+	if not get_tree().physics_interpolation:
+		return
+	var lim := 1.5 + 80.0 * dt   # metres: 80 m/s is faster than anything in the game; 1.5 for hitches
+	lim *= lim
+	if _interp_last.size() > entities.size() + 64:
+		_interp_last.clear()
+	for id in entities:
+		var n = entities[id]
+		if not is_instance_valid(n):
+			continue
+		var p: Vector3 = n.global_position
+		var last = _interp_last.get(id)
+		if last != null and (last as Vector3).distance_squared_to(p) > lim:
+			n.reset_physics_interpolation()
+		_interp_last[id] = p
 
 
 # ------------------------------------------------------------------ events from entities (server)
@@ -929,6 +1036,23 @@ func show_results(text: String) -> void:
 func _c_results(text: String) -> void:
 	if hud:
 		hud.show_results(text)
+
+
+## The results card (scripts/results.gd data, drawn by scripts/ui/results_card.gd).
+func show_card(d: Dictionary) -> void:
+	last_card = d
+	if hud:
+		hud.show_card(d)
+	_bcast("_c_card", [d])
+
+
+var last_card := {}   # (server) the last results card sent: the results_card lab checks it
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_card(d: Dictionary) -> void:
+	if hud:
+		hud.show_card(d)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)

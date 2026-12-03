@@ -13,6 +13,11 @@ extends Node
 ##                "not allowed" case is refused
 ##   unstuck_all  every mode (built-in and add-on): the unstuck spot has floor under it, above kill_y,
 ##                and the player is still standing there a second later
+##   netswitch    (bug hunt 2026-12-03) a real client ("Switcher") through lobby -> hottub -> lobby -> bombs ->
+##                hottub -> lobby: each mode node is named per mode on both ends (a stale unreliable mode RPC
+##                was dispatched by method index onto the NEXT mode's script: "lobby.gd::cast_vote: cannot
+##                convert Dictionary"), the server holds _c_hand until the client has its body (acked), and
+##                the client logged no RPC / node-not-found errors
 
 const BugLog = preload("res://scripts/bug_log.gd")
 const Registry = preload("res://scripts/registry.gd")
@@ -41,6 +46,8 @@ func _ready() -> void:
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 		if Net.lab == "bugreport_send":
 			_spawn_client("Reporter")
+		if Net.lab == "netswitch":
+			_spawn_client("Switcher", "netswitch_client")
 	elif FileAccess.file_exists(bugs.my_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(bugs.my_path))
 
@@ -52,11 +59,11 @@ func _exit_tree() -> void:
 		_dir.queue_free()
 
 
-func _spawn_client(nm: String) -> void:
+func _spawn_client(nm: String, lab := "bugreport_client") -> void:
 	var args := PackedStringArray(["--headless"])
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=bugreport_client"])
+	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=" + lab])
 	var pid := OS.create_process(OS.get_executable_path(), args)
 	if pid > 0:
 		_kids.append(pid)
@@ -98,6 +105,10 @@ func _physics_process(dt: float) -> void:
 			_report_tick()
 		"bugreport_forward":
 			_forward_tick()
+		"netswitch":
+			_switch_tick()
+		"netswitch_client":
+			_switch_client_tick()
 		"unstuck_all":
 			_all_tick()
 		_:
@@ -195,6 +206,55 @@ func _report_tick() -> void:
 
 
 # ------------------------------------------------------------------ bugreport_forward (room manager over loopback UDP)
+
+# ------------------------------------------------------------------ netswitch (network, mode changes)
+
+const SWITCH_SEQ := ["hottub", "lobby", "bombs", "lobby", "hottub", "lobby"]
+
+
+func _switch_client_tick() -> void:
+	if game.mode == null or _t < 1.0:
+		return
+	_wait = 0.5
+	var errs: Array = []
+	for e in BugLog.errors(200):
+		var t := str(e)
+		if t.contains("Node not found") or t.contains("RPC") or t.contains("cache_config") or t.contains("Invalid packet"):
+			errs.append(t.substr(0, 160))
+	_s_client.rpc_id(1, {"mode": game.mode_id, "node": str(game.mode.name), "errs": errs.slice(0, 5), "n_errs": errs.size()})
+
+
+func _switch_tick() -> void:
+	match _step:
+		0:
+			if not _client.get("_in", false):
+				if _t > 90.0:
+					_fail.append("client never reported")
+					_done()
+				return
+			_step = 1
+		1, 2, 3, 4, 5, 6:
+			var i := _step - 1
+			if i > 0:
+				_check(str(game.mode.name) == "Mode_" + str(SWITCH_SEQ[i - 1]), "server node name in " + str(SWITCH_SEQ[i - 1]))
+			game.request_mode(SWITCH_SEQ[i])
+			_step += 1
+			_wait = 2.5
+		7:
+			_check(str(game.mode.name) == "Mode_lobby", "server node name back in lobby")
+			_step = 8
+			_wait = 3.0
+		8:
+			var me = null
+			for pid in game.players_by_peer:
+				if pid != 1:
+					me = game.players_by_peer[pid]
+			_m["client"] = _client
+			_check(me != null and me._body_acked, "client body acked")
+			_check(str(_client.get("mode", "")) == "lobby" and str(_client.get("node", "")) == "Mode_lobby", "client node name")
+			_check(int(_client.get("n_errs", -1)) == 0, "client RPC errors")
+			_done()
+
 
 func _forward_tick() -> void:
 	if _step == 0:

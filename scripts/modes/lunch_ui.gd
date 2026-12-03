@@ -16,6 +16,7 @@ extends Node
 ##   - Hero cards: aim at a HERO LOCKER during the pick and its kit shows.
 ##   - Effects: projectiles, ground rings, coin pops.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const UI = preload("res://scripts/ui/theme.gd")
 const H = preload("res://scripts/modes/lunch_heroes.gd")
 const IT = preload("res://scripts/modes/lunch_items.gd")
@@ -1191,7 +1192,7 @@ func _bars_tick() -> void:
 			b = _make_bar(p.team, BAR_W, BAR_H, true)
 			_bars[pid] = b
 		var root: Node3D = b.root
-		root.global_position = p.global_position + Vector3.UP * 1.35
+		root.global_position = Interp.drawn_pos(p) + Vector3.UP * 1.35
 		var f: int = int(fl.get(pid, 0))
 		# SNEAK: enemies see a sneaking kid only up close (the server still sends them: a friends' game).
 		var hide: bool = (f & 4) != 0 and p.team != my_team and me != null and is_instance_valid(me) and me.global_position.distance_to(p.global_position) > 4.0
@@ -1253,7 +1254,7 @@ func _toy_bars_tick() -> void:
 			var team := 0 if str(e.pname).begins_with(m.TEAM_NAMES[0]) else (1 if str(e.pname).begins_with(m.TEAM_NAMES[1]) else 2)
 			b = _make_bar(team, TOY_W, TOY_H, false)
 			_tbars[eid] = b
-		(b.root as Node3D).global_position = e.global_position + Vector3.UP * 0.6
+		(b.root as Node3D).global_position = Interp.drawn_pos(e) + Vector3.UP * 0.6
 		if int(b.pct) != pct:
 			b.pct = pct
 			_set_bar(b, pct, int(b.team), TOY_W, TOY_H)

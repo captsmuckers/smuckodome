@@ -25,6 +25,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## until then sounds reuse existing events with pitch. Round 1 of the base class picks the IT before
 ## anyone has spawned, so this game picks Grandma on its first tick when needed (_ensure_its).
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "grandmas_nap",
 	"name": "GRANDMA'S NAP",
@@ -1870,7 +1871,7 @@ func _update_tag(i: int, pid: int) -> void:
 	var st := _cl_st(i)
 	tag.text = {"deep": "zzz", "nap": "zzz", "stir": "HM?!", "snort": "HM?!", "look": "EYES OPEN", "cool": "...zzz"}.get(st, "zzz")
 	tag.modulate = Color(1, 0.35, 0.25) if st in ["look"] else (Color(1, 0.85, 0.3) if st in ["stir", "snort"] else Color(0.8, 0.85, 1.0))
-	tag.global_position = p.global_position + Vector3.UP * 1.6
+	tag.global_position = Interp.drawn_pos(p) + Vector3.UP * 1.6
 
 
 static func _fan_mesh(half_deg: float, length: float) -> ArrayMesh:

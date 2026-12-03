@@ -2,7 +2,9 @@ extends "res://scripts/lobby/casino/table.gd"
 ## THE BIG SPIN (casino.md 3.4): an upright carnival money wheel on the west wall (south of the slots), and in
 ## front of it the STAND: a console of machine buttons (casino/buttons.gd). Type a bet on its keypad (10 to 250),
 ## then press a segment button (2x, 4x, 6x, GRANDMA 12x, SMUCK 24x) to put that bet on it (press again for
-## more, up to 500 riding); anyone at the stand presses the big SPIN. A win pays the segment's multiple (2x
+## more, up to 500 riding); the big SPIN is pressed by players with chips riding (2026-12-03, fair play:
+## anyone used to spin it, cutting off everyone's betting): once everyone with chips riding has pressed it,
+## it spins; else the first press starts LAST_CALL seconds of last bets (their LEDs say so), then it spins. A win pays the segment's multiple (2x
 ## on 25 = 50 back), the same odds as before. The LED and the chips shown on each segment are yours; the
 ## board over the wheel says what's happening. No floor pads, no screen text. Every spin is a standard one: the server picks a random speed, so nobody can aim
 ## it (owner's call 2026-11-29: no wind-up). The wheel is a 1D sim (angle, speed, constant friction) sent as one event
@@ -26,6 +28,7 @@ const BET := 25               # the keypad's starting bet
 const MIN_BET := 10
 const MAX_BET := 250
 const SHOW := 4.0
+const LAST_CALL := 8.0        # the first SPIN press when not everyone with chips riding is ready: last bets
 
 var layout: Array = []        # segment index for each of the 25 slots round the wheel
 var bets: Array = []          # {"pid", "seg", "amt"}
@@ -35,6 +38,8 @@ var angle := 0.0
 var spin_speed := 0.0
 var result := -1
 var spinner := 0
+var ready_to_spin := {}       # pid -> true: pressed SPIN this round
+var call_t := -1.0            # last bets: seconds left (-1 = no SPIN pressed yet)
 var _rng := RandomNumberGenerator.new()
 var _dirty := true
 var _refresh := 0.0
@@ -299,6 +304,8 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 func spin(pid: int) -> void:
 	phase = "spin"
 	spinner = pid
+	ready_to_spin.clear()
+	call_t = -1.0
 	spin_speed = _rng.randf_range(SPEED_MIN, SPEED_MAX)
 	var a0 := fposmod(angle, TAU)
 	angle = a0
@@ -315,8 +322,10 @@ func spin(pid: int) -> void:
 
 
 ## Machine buttons: the keypad's keys, "seg0".."seg4" (put my bet on that segment), "spin".
-func button_enabled(_pid: int, bid: String) -> bool:
-	if bid == "spin" or bid.begins_with("seg"):
+func button_enabled(pid: int, bid: String) -> bool:
+	if bid == "spin":
+		return phase == "bets" and casino.held_on(id, pid) > 0 and not ready_to_spin.has(pid)
+	if bid.begins_with("seg"):
 		return phase == "bets"
 	return true
 
@@ -326,7 +335,14 @@ func on_button(pid: int, bid: String) -> void:
 		kp.on_key(pid, bid, chips(pid))
 	elif bid == "spin":
 		if phase == "bets":
-			spin(pid)
+			ready_to_spin[pid] = true
+			if all_ready():
+				spin(pid)
+			elif call_t < 0.0:
+				call_t = LAST_CALL
+				spinner = pid
+				for b in casino.escrow.get(id, {}):
+					kp.flash(int(b), "SPIN IN %d" % int(LAST_CALL), Color(1.0, 0.85, 0.3), 2.5)
 	elif bid.begins_with("seg"):
 		var k := int(bid.substr(3))
 		if not kp.ok(pid, chips(pid)):
@@ -343,7 +359,19 @@ func on_button(pid: int, bid: String) -> void:
 			casino.pity_check(pid)
 
 
+## Everyone with chips riding has pressed SPIN.
+func all_ready() -> bool:
+	for pid in casino.escrow.get(id, {}):
+		if int(casino.escrow[id][pid]) > 0 and not ready_to_spin.has(int(pid)):
+			return false
+	return true
+
+
 func tick(dt: float) -> void:
+	if phase == "bets" and call_t >= 0.0:
+		call_t -= dt
+		if call_t <= 0.0:
+			spin(spinner)
 	if phase == "spin":
 		timer -= dt
 		if timer <= 0.0:

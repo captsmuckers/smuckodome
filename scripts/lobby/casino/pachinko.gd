@@ -508,6 +508,11 @@ func _release(i: int) -> void:
 	_sync()
 
 
+func owner_of(place: String) -> int:
+	var i: int = _split(place + ".x")[0]
+	return int(cabs[i].pid) if i >= 0 and i < cabs.size() else 0
+
+
 func button_enabled(pid: int, bid: String) -> bool:
 	var sp := _split(bid)
 	var i: int = sp[0]
