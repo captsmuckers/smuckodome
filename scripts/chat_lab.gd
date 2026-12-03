@@ -514,6 +514,17 @@ func _voice_level() -> void:
 			_step = 1
 			_wait_until = now + 800
 		1:
+			# A fresh client can still be loading when "tone off" is sent, then flush the tone it
+			# generated meanwhile: start the "off" window only once the server has heard nothing for a
+			# while after hearing it (or 4 s), so it measures the meter, not the talker's start-up.
+			if not _out.has("_quiet_cap"):
+				_out["_quiet_cap"] = now + 4000
+			if game.mode.voice_level(t) > 0.0:
+				_out["_quiet_at"] = now
+			if (not _out.has("_quiet_at") or now - int(_out["_quiet_at"]) < 500) and now < int(_out["_quiet_cap"]):
+				return
+			_out.erase("_quiet_at")
+			_out.erase("_quiet_cap")
 			_step = 2
 			_wait_until = now + 1500
 		2:
