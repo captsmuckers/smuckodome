@@ -59,6 +59,12 @@ func button_enabled(_pid: int, _bid: String) -> bool:
 	return true
 
 
+## Server: whose place this is (0 = nobody's): buttons.gd won't let anyone else step into it, even while its
+## owner steps back for a moment (2026-12-03, fair play). place: "s2", "m1"... ("" = a one-place table).
+func owner_of(_place: String) -> int:
+	return 0
+
+
 ## Client: draw this button lit (it's legal for me now)?
 func button_lit(_bid: String) -> bool:
 	return true

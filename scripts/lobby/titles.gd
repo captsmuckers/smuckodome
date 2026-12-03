@@ -8,6 +8,7 @@ extends "res://scripts/lobby/part.gd"
 ## Server: picks the two every half second and sends them to everyone (late joiners too).
 ## Every drawing peer: puts the hats and titles on whoever the server named.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const Cosmetics = preload("res://scripts/cosmetics.gd")
 const UI = preload("res://scripts/ui/theme.gd")
 const GOLD := Color(1.0, 0.8, 0.2)
@@ -148,11 +149,12 @@ func _wear(p: Node3D, kind: String) -> void:
 			t.pixel_size = 0.0009
 			t.offset = Vector2(0, 52 if kind == "crown" else 64)   # (pixels) just above the name tag
 			t.top_level = true
+			Interp.off(t)   # moved every frame below
 			p.add_child(t)
 			p.set_meta("earned_title", t)
 	var tl = _meta(p, "earned_title")
 	if tl != null and is_instance_valid(tl):
-		(tl as Label3D).global_position = p.global_position + Vector3.UP * 1.35
+		(tl as Label3D).global_position = Interp.drawn_pos(p) + Vector3.UP * 1.35
 	# The shop hat comes off while an earned one is on (it would poke through), and back on after.
 	if holder != null and is_instance_valid(holder):
 		for n in holder.find_children("wear_att_head", "BoneAttachment3D", true, false):

@@ -709,6 +709,8 @@ func _grab_candidate():
 			continue
 		if c.has_meta("is_player") and c.grab_immune > 0.0:
 			continue   # just wriggled free
+		if not _may_touch(c):
+			continue
 		var to: Vector3 = c.global_position - chest
 		var d := maxf(0.0, to.length() - _size_of(c))   # about the distance to its near side
 		var flying := _flying_at_me(c)
@@ -733,7 +735,7 @@ func _grab_candidate_legacy():
 	for c in _query(global_position + aim_flat * 0.6 + Vector3.DOWN * 0.1, 1.0):
 		if c.get_meta("nograb", false) or c.get("vehicle") != null and c.vehicle != null:
 			continue
-		if c.has_meta("is_player") and c.grab_immune > 0.0:
+		if c.has_meta("is_player") and c.grab_immune > 0.0 or not _may_touch(c):
 			continue
 		var to: Vector3 = c.global_position - global_position
 		to.y = 0.0
@@ -1173,11 +1175,20 @@ func _use_held() -> void:
 	_tape(t, true)
 
 
+## A mode can put a body out of other players' reach: meta "touch_only" = the one peer id that may grab or
+## slap it (the casino, 2026-12-03: a player playing a machine is touch_only themselves, the craps dice -1, a
+## scratcher its buyer: nobody messes with anyone else's game).
+func _may_touch(c) -> bool:
+	return not c.has_meta("touch_only") or int(c.get_meta("touch_only")) == peer_id
+
+
 func _slap() -> void:
 	facing = aim_flat   # slap where you're looking
 	slap_cd = 0.4
 	slap_anim = 0.25
 	for c in _query(global_position + facing * 0.8, 0.75):
+		if not _may_touch(c):
+			continue
 		if c.has_meta("is_player"):
 			if c.vehicle != null or benched:
 				continue

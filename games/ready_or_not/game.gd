@@ -31,6 +31,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## Bot hiders only use the listed SPOTS and bot seekers sweep exactly those, so bot seekers win most bot rounds.
 ## No anti-camping: if real rounds stall, the first thing to try is a "hot/cold" hint for the seeker late.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "ready_or_not",
 	"name": "READY OR NOT",
@@ -946,8 +947,9 @@ func _update_cones(done: bool) -> void:
 		if c == null:
 			c = _make_cone((_cl.get("its", []) as Array).has(p.peer_id))
 			_cones[p.peer_id] = c
-		c.global_position = p.global_position + Vector3.UP * 1.12
-		c.rotation = Vector3(0, p.rotation.y, 0)
+		var px := Interp.drawn(p)
+		c.global_position = px.origin + Vector3.UP * 1.12
+		c.rotation = Vector3(0, px.basis.get_euler().y, 0)
 
 
 func _make_cone(big: bool) -> MeshInstance3D:

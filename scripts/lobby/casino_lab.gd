@@ -15,6 +15,7 @@ const L = preload("res://scripts/lobby/casino/layout.gd")
 const Chips = preload("res://scripts/lobby/casino/chips.gd")
 const WingLab = preload("res://scripts/lobby/casino/wing_lab.gd")
 const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
+const FairLab = preload("res://scripts/lobby/casino/fair_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -65,6 +66,8 @@ func tick(dt: float) -> void:
 		WingLab.run(self)   # (the Rec Room's machines: casino/wing_lab.gd)
 	elif FixLab.handles(Net.lab):
 		FixLab.run(self)    # (the 2026-12-03 bug pass: casino/fix_lab.gd)
+	elif FairLab.handles(Net.lab):
+		FairLab.run(self)   # (fair play, 2026-12-03: casino/fair_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
@@ -1035,7 +1038,7 @@ func _casino_games() -> void:
 		var want := 1000 - 25 + (50 if int(_x) == 0 else 0)
 		m["spin_paid_right"] = casino.chips_of(1) == want
 		m["spin_matches_sim"] = W.seg_at(W.angle) == int(_x)
-		# Derby: bet on snail 3, start the race, meddle with the leader, the right snail gets paid
+		# Derby: bet on snail 3, start the race, slap the bar by the leader (nothing happens), the right snail gets paid
 		w.chips = 1000
 		D.phase = "bets"
 		D.timer = 60.0
@@ -1052,10 +1055,12 @@ func _casino_games() -> void:
 		# stand next to the planned winner and slap the bar
 		var sp: Vector3 = D.snail_pos(int(_y), D.at_time(D.curves[int(_y)], D.race_t))
 		mode.respawn(me, L.at(Vector3(L.PATRON_X, 1.0, sp.z - L.C.z)))
+		m["curves_before"] = var_to_str(D.curves)
 	elif t > 17.0 and t < 17.05:
 		press(4)
 	elif at(17.2):
-		m["meddled"] = D.st.meddles
+		m["meddled"] = var_to_str(D.curves) != str(m.curves_before)   # (fair play: a slap on the bar touches no snail)
+		m.erase("curves_before")
 	elif at(45.0):
 		m["derby_done"] = D.phase != "race"
 		var first: int = D.winner
@@ -1063,7 +1068,7 @@ func _casino_games() -> void:
 		m["derby_paid_right"] = casino.chips_of(1) == want
 		m["derby_winner"] = first
 		var ok: bool = m.spin_bet_press == "" and m.spin_press == "" and m.spin_bet == 25 and m.spinning == "spin" and m.spin_speed > 4.0 and m.spin_done and m.spin_paid_right \
-			and m.spin_matches_sim and m.derby_bet == 25 and m.racing == "race" and m.meddled >= 1 and m.derby_done and m.derby_paid_right
+			and m.spin_matches_sim and m.derby_bet == 25 and m.racing == "race" and not m.meddled and m.derby_done and m.derby_paid_right
 		var rt: Dictionary = D.lab_rtp(20000)
 		m["derby_rtp"] = rt
 		_report(ok and bool(rt.ok))

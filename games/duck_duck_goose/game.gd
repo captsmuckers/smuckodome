@@ -49,6 +49,7 @@ extends "res://scripts/modes/round_mode.gd"
 ##   the one-goose two-pool row: 83-87% escapes). 18 m pool / rim 1.1 / 9 s up to 11 roasters, 14 m / 0.8 beyond;
 ##   measured 0.27 (9), 0.33-0.40 (10), 0.30-0.33 (12), 0.27 (14), 0.30 (16); two-geese lab band now 0.10-0.50.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "duck_duck_goose",
 	"name": "DUCK DUCK GOOSE",
@@ -2689,7 +2690,7 @@ func _update_rings(want: Dictionary) -> void:
 		if w[0] is Vector3:
 			at = w[0]
 		elif w[0] != null and is_instance_valid(w[0]):
-			at = w[0].global_position + Vector3.DOWN * 0.82
+			at = Interp.drawn_pos(w[0]) + Vector3.DOWN * 0.82
 		else:
 			continue
 		if not _rings.has(key) or not is_instance_valid(_rings[key]):
@@ -2728,6 +2729,7 @@ func _update_costumes() -> void:
 			if cur != null and is_instance_valid(cur[1]):
 				cur[1].queue_free()
 			var n := _make_costume(s, goose, pickers.has(pid), bool(pickers.get(pid, false)), rst.has(pid))
+			Interp.off(n)   # its thermometer moves every frame; it rides the drawn body
 			p.add_child(n)
 			cur = [sig, n]
 			_costume[pid] = cur

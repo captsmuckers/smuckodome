@@ -2229,6 +2229,7 @@ func _process(dt: float) -> void:
 			if g != null and is_instance_valid(g[0]):
 				g[0].queue_free()
 			var nd := Node3D.new()
+			nd.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # posed every frame (pb_grip.gd): rides the drawn body
 			p.add_child(nd)
 			Build.add_parts(nd, gun_parts(wid, TEAM_COLORS[maxi(0, p.team) % 2], true), true)
 			nd.position = Vector3(0.36, 0.28, -0.32)
