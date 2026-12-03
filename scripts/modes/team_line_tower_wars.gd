@@ -1701,14 +1701,12 @@ func _server_tick(dt: float) -> void:
 	if _snap_t <= 0.0:
 		_snap_t = SNAP_T
 		_send_creeps()
+	_net_clk += dt
 	_cs_t -= dt
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
-		_nb([_cs])
-		for pid in Net.audience():   # (spectators too)
-			if pid != 1 and multiplayer.get_peers().has(pid):
-				rpc_id(pid, "_c_state", _cs)
+		_send_state()
 
 
 func is_over() -> bool:
@@ -1718,12 +1716,14 @@ func is_over() -> bool:
 
 
 ## 10 bytes a pest: u16 id, u8 kind | sender team << 4, u8 hp, s16 x, s16 z (1/20 m), u8 height, u8 flags.
+## Chunks stay under STATE_MAX bytes with the shots (140 pests a chunk was 1.4 KB + up to 640 B of shots).
 func _send_creeps() -> void:
 	var ids := creeps.keys()
 	var chunks: Array = []
 	var i := 0
 	while i < ids.size() or chunks.is_empty():
-		var n := mini(140, ids.size() - i)
+		var room := STATE_MAX - 100 - (_shots.size() * 4 if chunks.is_empty() else 0)   # (the first chunk carries the shots)
+		var n := mini(maxi(30, room / 10), ids.size() - i)
 		var data := PackedByteArray()
 		data.resize(n * 10)
 		for j in n:
@@ -1744,6 +1744,8 @@ func _send_creeps() -> void:
 	for c in chunks.size():
 		var shots := _shots if c == 0 else PackedInt32Array()
 		_nb([chunks[c], shots])
+		if Net.lab in ["tltw_net", "tltw_6v6"]:
+			lab_m["snap_max"] = maxi(int(lab_m.get("snap_max", 0)), var_to_bytes([chunks[c], shots]).size())
 		for pid in Net.audience():   # (spectators too)
 			if pid != 1 and peers.has(pid):
 				rpc_id(pid, "_c_creeps", chunks[c], shots)
@@ -2504,8 +2506,7 @@ func _view(me) -> Dictionary:
 			if not lanes.has(L):
 				continue
 			var ln: Array = lanes[L]
-			var pm: Array = _cs.me.get(ln[1], [0, 0])
-			rows.append({"name": str(ln[0]), "c": TEAM_COLORS[t], "v": [int(ln[2]) + int(ln[3]), "+%d" % int(pm[1])], "me": int(ln[1]) == my_pid})
+			rows.append({"name": str(ln[0]), "c": TEAM_COLORS[t], "v": [int(ln[2]) + int(ln[3]), "+%d" % int(ln[5])], "me": int(ln[1]) == my_pid})
 	v.board = {"title": "YARDS", "cols": ["Pests", "Income"], "rows": rows}
 	var mine: Array = _cs.me.get(my_pid, [])
 	if me == null or not is_instance_valid(me) or mine.is_empty():
@@ -2932,7 +2933,7 @@ func _client_state() -> Dictionary:
 		for k in TOWERS.size():
 			rl.append(ceili(float(s.res_t[k]) / _pace) if int(s.res[k]) == 1 else 0)
 		me[s.pid] = [int(s.gold), int(s.inc * (1.5 if _party else 1.0)), s.kit, L, PackedByteArray(s.stock), PackedByteArray(rf), s.res.duplicate(), rl]
-		lanes[L] = [_owner_name(L), s.pid, lane_n[L], lane_q[L].size(), lane_log[L].duplicate()]
+		lanes[L] = [_owner_name(L), s.pid, lane_n[L], lane_q[L].size(), lane_log[L].duplicate(), int(me[s.pid][1])]
 	var tm: Array = []
 	for t in 2:
 		var inc := 0
@@ -2949,9 +2950,115 @@ func _client_state() -> Dictionary:
 		"wave_t": ceili(_wave_t), "wave_n": _wave_n + 1, "party": _party, "feed": feed.duplicate(true)}
 
 
+## The state goes out in two parts (it was one ~2.8 KB dictionary every 0.25 s in a 3v3, more at 6v6: over
+## the unreliable packet-size warning, so ENet split it and one lost piece lost the lot):
+##   _c_state  unreliable, every 0.25 s, per peer: only YOUR yard record (the others' only fed the
+##             scoreboard income, which rides in the lane row now); lanes and teams packed into int arrays.
+##             Under STATE_MAX bytes at 6v6 (tltw_net and tltw_6v6 check it).
+##   _c_text   reliable, only when it changed and at most once a TEXT_T: yard names, each yard's send log, the feed.
+## The client puts them back together into the same _cs the HUD always read (_client_state's shape).
+const STATE_MAX := 1100
+const TEXT_T := 1.0
+const LAB_PEER := -999   # (labs: a stand-in client, measured but not sent)
+var _net_clk := 0.0
+var _text_sent := {}    # server: peer -> [hash of the text part they have, _net_clk when it went]
+var _text := {}         # client: the last text part ({"names", "logs", "feed"})
+
+
+func _send_state() -> void:
+	var text := {"names": {}, "logs": {}, "feed": _cs.feed}
+	for L in _cs.lanes:
+		text.names[L] = _cs.lanes[L][0]
+		text.logs[L] = _cs.lanes[L][4]
+	var th := hash(text)
+	var peers := multiplayer.get_peers()
+	var to: Array = []
+	for pid in Net.audience():   # (spectators too)
+		if pid != 1 and peers.has(pid):
+			to.append(pid)
+	if Net.lab in ["tltw_net", "tltw_6v6"]:
+		to.append(LAB_PEER)
+	for pid in to:
+		var pkt := _peer_state(_cs, _lab_peer() if pid == LAB_PEER else pid)
+		var tx: Array = _text_sent.get(pid, [0, -100.0])
+		var send_text := int(tx[0]) != th and _net_clk - float(tx[1]) >= TEXT_T
+		if send_text:
+			_text_sent[pid] = [th, _net_clk]
+		if pid == LAB_PEER:
+			_nb([pkt])
+			lab_m["state_max"] = maxi(int(lab_m.get("state_max", 0)), var_to_bytes([pkt]).size())
+			if send_text:
+				_nb([text])
+			continue
+		if send_text:
+			rpc_id(pid, "_c_text", text)
+		rpc_id(pid, "_c_state", pkt)
+
+
+## Labs: a bot's yard (not the host's) stands in for a client's.
+func _lab_peer() -> int:
+	for sl in slots:
+		if sl != null and int(sl.pid) != 1:
+			return int(sl.pid)
+	return 1
+
+
+## _client_state packed for one peer (see _send_state).
+func _peer_state(cs: Dictionary, pid: int) -> Dictionary:
+	var d := cs.duplicate()
+	d.erase("feed")
+	d.erase("lanes")
+	var me := {}
+	if cs.me.has(pid):
+		var r: Array = cs.me[pid]
+		me[pid] = [r[0], r[1], r[2], r[3], r[4], r[5], PackedByteArray(r[6]), PackedInt32Array(r[7])]
+	d.me = me
+	var ln := PackedInt32Array()
+	for L in cs.lanes:
+		var row: Array = cs.lanes[L]
+		ln.append_array([L, row[1], row[2], row[3], row[5]])
+	d.ln = ln
+	var tm := PackedInt32Array()
+	for row in cs.team:
+		var f: Array = row[4]
+		tm.append_array([row[0], row[1], row[2], row[3], f[0], f[1], f[2], row[5], row[6]])
+	d.team = tm
+	return d
+
+
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
+	for pid in d.me:
+		var r: Array = d.me[pid]
+		r[6] = Array(r[6])
+		r[7] = Array(r[7])
+	var names: Dictionary = _text.get("names", {})
+	var logs: Dictionary = _text.get("logs", {})
+	var lanes := {}
+	var ln: PackedInt32Array = d.ln
+	for i in range(0, ln.size() - 4, 5):
+		var L := ln[i]
+		lanes[L] = [str(names.get(L, "")), ln[i + 1], ln[i + 2], ln[i + 3], logs.get(L, []), ln[i + 4]]
+	d.erase("ln")
+	d.lanes = lanes
+	var tm: Array = []
+	var tp: PackedInt32Array = d.team
+	for i in range(0, tp.size() - 8, 9):
+		tm.append([tp[i], tp[i + 1], tp[i + 2], tp[i + 3], [tp[i + 4], tp[i + 5], tp[i + 6]], tp[i + 7], tp[i + 8]])
+	d.team = tm
+	d.feed = _text.get("feed", [])
 	_cs = d
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_text(t: Dictionary) -> void:
+	_text = t
+	if _cs.is_empty():
+		return
+	_cs.feed = t.feed
+	for L in _cs.lanes:
+		_cs.lanes[L][0] = str(t.names.get(L, ""))
+		_cs.lanes[L][4] = t.logs.get(L, [])
 
 
 ## The generic HUD only gets the title, clock and banner (our HUD shows the clock in its medallion
@@ -3041,7 +3148,7 @@ func results_text() -> String:
 ## tltw_towers: a bot-style maze kills a stack of sends (and hoses hit drones, grills can't).
 ## tltw_send:   card sends raise income and land across (from the yard you stand in); a BLOCK PARTY fills every enemy yard.
 ## tltw_3v3:    a 3v3 bot match on a fast clock ends with a winning team.
-## tltw_6v6:    perf with 12 yards.
+## tltw_6v6:    perf with 12 yards; the per-peer state packet stays under STATE_MAX bytes.
 ## tltw_keys:   the RTS controls through the HUD: hotkeys, the ghost, clicks to place / select, Shift, RMB, sends,
 ##              the HOA page; a controller walks the card with the D-pad and sends with {use}.
 ## tltw_ghost:  the ghost is green / red for the right reasons; the server refuses the same; floods are dropped.
@@ -3050,7 +3157,7 @@ func results_text() -> String:
 ##              for the sending team, damage types vs armour (fire roasts raccoons, chips at gnomes).
 ## tltw_branch: WC3 tech tree: no branch before your research (through the card requests), then a BUG ZAPPER
 ##              zaps 3 (a drone too), a BOUNCE HOUSE bounces 2, a SOAKER CANNON chills.
-## tltw_net:    bytes/s one client gets from the mode in a busy 3v3 (state, pests, deaths).
+## tltw_net:    bytes/s one client gets from the mode in a busy 3v3 (state, pests, deaths); the per-peer state packet stays under STATE_MAX bytes.
 
 var _lab_done := false
 var _lab_clk := 0.0
@@ -3144,7 +3251,7 @@ func _lab_tick(dt: float) -> void:
 				lab_m["bytes_s"] = int(_netb / (_lab_clk - 20.0))
 				lab_m["pests"] = creeps.size()
 				lab_m["towers"] = towers.size()
-				lab_m["ok"] = creeps.size() > 10 and int(lab_m.bytes_s) < 16000
+				lab_m["ok"] = creeps.size() > 10 and int(lab_m.bytes_s) < 11000 and int(lab_m.get("state_max", 0)) > 0 and int(lab_m.state_max) < STATE_MAX and int(lab_m.get("snap_max", 0)) < STATE_MAX
 				_lab_finish()
 		"tltw_6v6":
 			lab_m["_n"] = lab_m.get("_n", 0) + 1
@@ -3155,7 +3262,7 @@ func _lab_tick(dt: float) -> void:
 				lab_m["ents"] = game.entities.size()
 				lab_m["towers"] = towers.size()
 				lab_m["snap_bytes"] = creeps.size() * 10
-				lab_m["ok"] = slots.filter(func(s): return s != null).size() == 2 * MAX_LANES and peak_creeps > 50 and lab_m.avg_ms < 8.0
+				lab_m["ok"] = slots.filter(func(s): return s != null).size() == 2 * MAX_LANES and peak_creeps > 50 and lab_m.avg_ms < 8.0 and int(lab_m.get("state_max", 0)) > 0 and int(lab_m.state_max) < STATE_MAX and int(lab_m.get("snap_max", 0)) < STATE_MAX
 				_lab_done = true
 				lab_report()
 
