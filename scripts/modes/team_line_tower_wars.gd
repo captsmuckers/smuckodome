@@ -3043,7 +3043,8 @@ func results_text() -> String:
 ## tltw_3v3:    a 3v3 bot match on a fast clock ends with a winning team.
 ## tltw_6v6:    perf with 12 yards.
 ## tltw_keys:   the RTS controls through the HUD: hotkeys, the ghost, clicks to place / select, Shift, RMB, sends,
-##              the HOA page; a controller walks the card with the D-pad and sends with {use}.
+##              the HOA page; a controller walks the card with the D-pad and sends with {use}; L-stick click
+##              folds and unfolds the YARDS board.
 ## tltw_ghost:  the ghost is green / red for the right reasons; the server refuses the same; floods are dropped.
 ## tltw_tips:   hover tooltips over a tower, a pest, the minimap and a card button.
 ## tltw_econ:   WC3 economy: send stock (the 16th gnome send refused, refills), a leak steals a flamingo back
@@ -3676,7 +3677,17 @@ func _lab_keys(host) -> void:
 		20:
 			if dt > 0.5:
 				lab_m["pad_send_income"] = s.inc - int(x.inc1)
-				lab_m["ok"] = lab_m.placing and lab_m.ghost_green and lab_m.built == "sprinkler" and lab_m.selected and lab_m.level == 2 and lab_m.sold \
+				_lab_key(JOY_BUTTON_LEFT_STICK, true)   # L-stick click folds the YARDS board (B)
+				step.call(21)
+		21:
+			if dt > 0.3:
+				lab_m["l3_folds"] = not _ui._board_open and "(L3)" in str(_ui._board_head[0].text)
+				_lab_key(JOY_BUTTON_LEFT_STICK, true)
+				step.call(22)
+		22:
+			if dt > 0.3:
+				lab_m["l3_unfolds"] = _ui._board_open
+				lab_m["ok"] = lab_m.l3_folds and lab_m.l3_unfolds and lab_m.placing and lab_m.ghost_green and lab_m.built == "sprinkler" and lab_m.selected and lab_m.level == 2 and lab_m.sold \
 					and lab_m.shift_built == 2 and lab_m.still_placing and lab_m.rmb_cancel and lab_m.send_income == CREEPS[1].inc \
 					and lab_m.send_pests == CREEPS[1].n and lab_m.hoa_page and lab_m.chipped == CHIP and lab_m.back and lab_m.cursor == 0 \
 					and lab_m.pad_send_income == CREEPS[0].inc
