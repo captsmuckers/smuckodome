@@ -6418,7 +6418,7 @@ func _lab_pad(dt: float) -> void:
 			respawn(host, buttons.spot_for(wk, 1.0) + Vector3(0, 0.1, 0))
 		var away: Vector3 = host.global_position - bp
 		away.y = 0.0
-		var o: Vector3 = bp + away.normalized() * 1.2 + Vector3(0, 0.45, 0)
+		var o: Vector3 = bp + away.normalized() * 2.4 + Vector3(0.5, 1.1, 0)   # (behind and above your head, as the orbit camera)
 		game.rig.override_xf = Transform3D(Basis.looking_at(bp - o, Vector3.UP), o)
 	if at.call(6.8):
 		lab_m["hover"] = str(_wbtn.hover) == wk
