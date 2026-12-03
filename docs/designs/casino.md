@@ -101,7 +101,8 @@ rejection above: a player can now lose Smuckbucks in the casino, but only ones t
   5 / 10 / 25 / 50 Smuckbucks' worth, each with its chip amount. {grab} moves the highlight, {slap} asks "SURE?", {slap}
   again within 4 s does it. {use} steps away. A "+N chips" (or "+N Smuckbucks") pops out of the window with a ka-ching.
 - **Buying:** 1 Smuckbuck = 10 chips, at most **500 Smuckbucks a day** per player. Bought chips are normal chips.
-- **Cashing out:** 20 chips = 1 Smuckbuck, at most **100 Smuckbucks a day**, and **only chips above 1,000**.
+- **Cashing out:** 20 chips = 1 Smuckbuck, at most **100 Smuckbucks a day**, and **only chips above 1,000** (since
+  2026-12-03, 1,000 + your `chips_gift`: free chips won at the poker table; see "Fair play" below).
   - **Why the floor:** everyone gets a free top-up to 1,000 chips every day. If those could be cashed out, every player
     could turn the free stack into 50 free Smuckbucks a day without playing. Chips above 1,000 were won or bought, so
     those can go. (Cashing out below 1,000 also wouldn't help: the next top-up only fills you back to 1,000.)
@@ -133,7 +134,8 @@ rejection above: a player can now lose Smuckbucks in the casino, but only ones t
 - **Hidden information** reuses the existing no-leak rules: the blackjack hole card is never sent, and poker hole cards
   are only sent to their owner. The labs `bj_holecard` and `poker_noleak` are reused for the casino tables.
 - **Physical outcomes have validity rules** (dice must be thrown and must tumble, the roulette ball must settle in a
-  pocket), so you can't just place a die on a 6. Interfering is **legal and encouraged** (it's the blame engine), as long as it
+  pocket), so you can't just place a die on a 6. (Superseded 2026-12-03 by "Fair play" below: nobody can touch anyone's game any
+  more, the dice included.) Interfering was **legal and encouraged** (it's the blame engine), as long as it
   happens through physics. See each game below.
 - **Wallet writes:** after every resolution, plus a 5 s debounce for the busy tables (slots, pachinko), so 12 people
   spamming slots don't write 12 files a second.
@@ -209,8 +211,8 @@ and up) get a single casino-wide line, at most one every 10 s.
   cuts the clock to 3 s, so the others get a moment. Wins flash on your console's LED ("WIN +180"); the board over the wheel
   keeps the last 10 numbers.
 - **The spin:** the server picks the pocket with its own RNG and sends one event; every client spins the wheel and drops the
-  ball into that pocket (the network review replaced the Jolt ball). Each player may **slap the platform once per spin**: it
-  shakes (cosmetic).
+  ball into that pocket (the network review replaced the Jolt ball). (Slapping the platform to shake it is gone since
+  2026-12-03, fair play.) SPIN NOW (since 2026-12-03) only cuts the clock once everyone with chips down has pressed it.
 - **Camera:** entering a console (PLAY) puts the camera at your eyes over it (the felt and the stacks beyond); while the
   wheel spins it looks down on the wheel from over the table.
 
@@ -232,8 +234,9 @@ and up) get a single casino-wide line, at most one every 10 s.
     reads each die's up face once both are asleep (or after 4 s).
   - **A cocked die** (no face within 15° of up) means "NO ROLL", and Dale hands them back.
   - **Off the table** ("DICE OFF THE TABLE!") means Dale walks over, hooks them and hands them back.
-- **Legal chaos:** once the dice are thrown, anything that knocks them still counts: a slap to the rail, a thrown mug, a friend
-  diving into the pit. The board says who touched the dice last.
+- **No more legal chaos (2026-12-03, fair play):** the dice pass through players and props and nobody can slap or grab them;
+  a shooter who sits on the dice with a point on gets Dale rolling for them after 25 s. (It used to be: anything that knocks
+  them still counts.)
 - **Camera:** entering a console (PLAY) puts the camera at your eyes over the console (the pit beyond it); while the dice fly everyone
   near the pit watches from behind Dale's tray.
 
@@ -257,7 +260,10 @@ and up) get a single casino-wide line, at most one every 10 s.
   press a snail (again for more, up to 500 a race). Wins flash on the bet LED. Races still run on their own 80 s clock.
 - **The race:** server random-walk speeds, plus events: a snail tips over and spins, Biscuit jumps onto the bar and licks one, a snail
   just stops to "rest". It's sent as seed + event list; clients play it out.
-- **Rigging is legal.** Snails are light physics props on the bar top. Slide a mug into the favourite, slap the bar, throw a pie.
+- **No rigging (2026-12-03, fair play):** the snails aren't entities (the race is a server curve the clients play), and
+  slapping the bar next to one used to make it stop for a rest; that's gone, so nothing anyone does touches a race. (The
+  original plan below had physics snails you could knock: superseded.)
+- *(Original plan)* **Rigging is legal.** Snails are light physics props on the bar top. Slide a mug into the favourite, slap the bar, throw a pie.
   Grandpa Earl sighs. The tote board lists "Interference: 3 (Alex x2)" after the race. Friends who bet against each other sit
   at the same bar. Perfect.
 
@@ -339,7 +345,8 @@ and up) get a single casino-wide line, at most one every 10 s.
   It's a drop-in cash game: sit with a 1,000 buy-in, blinds 10/20 that never rise, and stand up whenever you like.
 - It needs 2+ humans. Bots don't play for casino chips (bots taking a friend's chips is no fun, and bots losing them is a
   printing press).
-- **Chip-dumping risk** (an alt profile losing to a main): small blinds, a 2,000 cap on a buy-in, and the leaderboard prizes being
+- **Chip dumping is closed (2026-12-03):** free chips stay free when they change hands at the table (see "Fair play" below).
+- *(Original plan)* **Chip-dumping risk** (an alt profile losing to a main): small blinds, a 2,000 cap on a buy-in, and the leaderboard prizes being
   small make it not worth it.
 - **BACKYARD POKER the match game also stays.** Same reasons.
 - **As built (2026-11-29, `casino/poker.gd`):** not a back room: the table stands in the free floor south of the slots
@@ -696,7 +703,7 @@ the floor... we should be interacting with the machines themselves."
   at the buttons. Walking out of reach frees the machine and gives the orbit camera back. Nothing holds you in place.
 - **Per table:** slots (4 machines now): a slanted console with the keypad, a big green SPIN, and the lever's ball
   is a button too. Big Spin: a stand in front of the wheel, a button per segment puts your keypad bet on it (each
-  segment still returns 96%), a long SPIN anyone can press. Blackjack: six places, each with a console on the rail
+  segment still returns 96%), a long SPIN (since 2026-12-03: pressed by players with chips riding; see "Fair play"). Blackjack: six places, each with a console on the rail
   (keypad, PLAY / HIT / STAND / DOUBLE lit only when legal; PLAY takes the place, walking away gives
   it up and stands a live hand). Cashier: BUY $10-$100 and CASH OUT $5-$50 pick an
   amount (shown on the counter's LED), CONFIRM does it.
@@ -755,16 +762,16 @@ the floor... we should be interacting with the machines themselves."
 | Slots | 94.6% (90.6% paytable + ~4% jackpot) | progressive pot: at a huge pot a max bet is +EV for a while, like a real one; bounded by the cashier's 100/day (`casino_slots`) |
 | Roulette | 94.7% every bet | 19 pockets, a number pays 17:1, even bets lose on 0 (`casino_odds`) |
 | Big Spin | 96% every segment | (`casino_games`) |
-| Snail Derby | ~88% a card, never over 95% | slaps can't change the winner (`casino_fair`, `casino_games`) |
+| Snail Derby | ~88% a card, never over 95% | nobody can touch a race (`casino_fair`, `casino_games`) |
 | Craps | 98.6% pass, 98.6% don't (12 pushes) | real dice; bets on the come-out only (`casino_dice`) |
 | Blackjack | ~99.1% with basic strategy | 6 decks, S17, 3:2, peek, double any two, no splits; reshuffle at 50% (`casino_fair`) |
-| Poker | 100% (player against player, no rake) | chip dumping between friends moves chips (see below) (`casino_poker`) |
+| Poker | 100% (player against player, no rake) | free chips stay free across the table (`casino_poker`, `casino_fair_poker`) |
 | Pachinko | 92% | (`casino_pachinko`) |
 | Peg Drop | 92% | (`casino_pegdrop`) |
 | Hi-Lo / Balloon / Keno / Climb / Cross | 94.5% / 93.9% / 92.9-95.9% / 95.6% / 94.6% | (each game's lab) |
 | Scratchers | ~90% | (`casino_odds`) |
 
-Open (the owner's call): poker chip dumping. Friends can lose their free daily 1,000 to one player at the poker table,
+Closed 2026-12-03 (see "Fair play"): poker chip dumping. Friends could lose their free daily 1,000 to one player at the poker table,
 who can then cash chips above 1,000 out (at most 100 Smuckbucks a day, the cashier cap). Chips moving between friends is
 what poker is; stopping it would mean poker winnings that can't be cashed out.
 **No screen text:** every casino message that used to be a line on the screen (the daily stack, Grandma's chips, TIPSY,
@@ -774,6 +781,69 @@ NOW"). LEDs: "WIN 125" is what a machine paid, the floating "+100" what you gain
 `casino_gone`, `casino_quiet` (`casino/fix_lab.gd`).
 
 ---
+
+### Fair play (as built, 2026-12-03)
+The owner: "Nothing in the casino should be open to be messed with by others. I want them to actually be able to gamble
+fairly here. We'll find a way to add hijinks on the side like the bar or something." So **no player can affect another
+player's game, bet, camera, buttons, chips or outcome**, and everything below is checked on the server.
+`scripts/lobby/casino/fair.gd` (owned by the casino), labs in `casino/fair_lab.gd`.
+
+| Hole | Closed by | Lab |
+|---|---|---|
+| Slapping, shoving, grabbing / carrying someone at a game; throwing a mug, a scratcher or a person at them; a ragdoll or a walker bumping them off their place | **The guard:** everyone in a place (buttons.gd `inside`, every table but Earl's drink rail) gets meta `touch_only` = their own id, which `player.gd` honours (grab candidates and slaps skip a body whose `touch_only` is somebody else; 3 checks, the only core change), and collision exceptions with every other player and loose casino prop within 4.5 m, so nothing hits them and they can't be pushed off. Anyone already carrying them drops them. Step out ({jump}, walk away) and you're touchable again. | `casino_fair_touch` (slap, grab, shove, a thrown mug and a thrown player at someone spinning a slot: no movement, no knock, still in, still theirs, the reels pay what was rolled; then the control: stepped out, a slap knocks them) |
+| Someone standing in front of your machine camera, a mug on the cabinet in front of the reels | **The veil (client):** while a machine's camera is yours, any other player or loose prop in a cone in front of it is hidden from it, on your screen only: at your eyes over a console out to just past the console (so the players across a poker or blackjack table stay in sight: they're the game), in a table's watch view (the spinning wheel, the race, the Peg Drop board, the dice) 8 m out. | `casino_fair_view` |
+| A crate or a mug on your console, someone at your elbow, blocking your presses | Button line of sight (`buttons.gd` `solid_hit`) looks through players and every loose body: only the room blocks it | `casino_fair_touch` |
+| Knocking the craps dice in flight (a slap to the rail, a thrown mug, a dive into the pit) | The dice are `touch_only` -1 (nobody grabs or slaps them) and pass through every player and every other prop: only Dale's throw, the felt and the padded wall decide a roll | `casino_fair_dice` |
+| Slapping the bar to make a snail rest (Snail Derby) | Gone. A slap on the bar is a slap on the bar | `casino_games`, `casino_fair` |
+| Slapping the roulette platform to shake the wheel | Gone (it was cosmetic, but it shook everyone's view) | |
+| Stepping into someone's place while they step back (their slot machine, their blackjack or poker place, their pachinko cabinet, their BALLOON POP station with chips riding) or in beside someone at a one-player Rec Room machine | `table.owner_of(place)`: `buttons.gd` won't put anyone else in a place that's somebody's (the Rec Room machines are one player's from the moment they step up) | `casino_fair_places` |
+| Pressing someone else's buttons | Already closed: a press needs you to be in that place, and every table checks it's yours (`button_enabled`) | `casino_enter`, `casino_fair_places` |
+| A bystander spinning the Big Spin while you're still betting; one bettor's SPIN NOW cutting everyone's roulette clock | Big Spin: SPIN needs your chips riding; it spins when everyone riding has pressed it, else the first press starts 8 s of last bets (the riders' LEDs say SPIN IN 8). Roulette: SPIN NOW is "ready"; the clock is cut to 3 s once everyone riding pressed it | `casino_fair_shared` |
+| A craps shooter sitting on the dice with a point on (everyone's bets stuck) | After 25 s, Dale rolls for the shooter | `casino_fair_shared` |
+| Someone grabbing your scratcher and scratching it (the win went to whoever scratched) | A scratcher is `touch_only` its buyer until it's scratched (then it's litter); only the buyer scratches it, and the win is theirs | `casino_fair_touch` |
+| Walking over a jackpot winner's sprayed chips (anyone could bank them) | Only the winner banks them; what they don't pick up is credited to them when the lobby closes | `casino_slots` |
+| Hole cards | Already closed: the blackjack hole card never leaves the server until it's turned, poker hole cards only go to their owner | `casino_poker`, `casino_cards` |
+| Poker chip dumping (friends lose their free daily 1,000s to one player, who cashes them out) | **Free chips stay free** (below) | `casino_fair_poker` |
+
+**The poker rule (the least intrusive one we found):** the house gives chips away (the daily 1,000, Grandma's pity
+stack), and the cashier already refused the free 1,000 (only chips above it cash). Poker is the only place chips move
+between players, so it's the only place that needs anything: **free chips stay free when they change hands.**
+- A buy-in takes your cashable chips first, then your free ones (the first 1,000 always count as free, plus your
+  `chips_gift`); the stack remembers how many are free. Every chip into the pot carries its owner's share, a pot pays
+  out at the pot's share, and whatever you stand up with brings its free part home: `chips_gift` (`casino/chips.gd`
+  `take_free` / `receive`; the wallet field is signed with the backup). Disconnects, refunds, an all-in that ran out
+  after you walked off and the lobby closing all carry it (`casino.free_held` follows the stacks like the escrow).
+- The cashier's floor is 1,000 + `chips_gift`. The High Rollers board's stack doesn't count it (dumped chips don't win
+  a night prize either).
+- Free chips play like any other chip: bets, drinks, prizes, more poker. What they **win at a house game** is yours to
+  cash, exactly like the daily stack's winnings always were; losses eat the gift first.
+- So: three friends dumping their 1,000s on D give D 2,000 chips that won't cash (D's cashable stays 0); chips someone
+  **bought** with Smuckbucks and lost to you at the table do cash. Dumping is now worth exactly what each friend could
+  have made by free-rolling their own 1,000 at a house game, under their own daily cap: nothing extra.
+- Why not the alternatives: blocking poker winnings from the cashier altogether punishes honest winners of bought chips;
+  per-day caps on poker winnings can be split over days; tracking every chip's origin through the house games too would
+  stop the daily stack's winnings from cashing, which the cashier rules always allowed.
+
+**Kept as they are (decisions):**
+- **Drinks:** buzz only comes from your own sips (a round from the bell or GRANDMA's round puts a mug in front of you; you
+  don't have to drink it), so nobody forces a drink on anyone. Drunk controls are your own doing. Mugs on the bar are
+  fair game (the bar is the hijinks corner): a stolen drink is a bar gag, and a mug thrown at someone playing passes through.
+- **Shared tables stay shared:** blackjack deals from one shoe (another player's HIT changes which card you get next, as in
+  any casino; it doesn't change the odds), BALLOON POP is one balloon for everyone, the craps shooter picks when to roll
+  (as in a real casino). None of these let anyone steer an outcome.
+- **Poker collusion** between players at the same table (two friends talking hole cards over voice) can't be stopped by
+  code; with no rake and free chips staying free, it can't print Smuckbucks either.
+- **Earl's drink rail isn't guarded** (you can be slapped while ordering), the bar, the karaoke stage and the floor stay open.
+
+**Hijinks on the side (ideas, not built):** the owner wants the chaos somewhere that doesn't touch anyone's bets.
+- **Snail heckling at the bar:** a seventh "house" snail nobody can bet on that people *can* slap and trip (the old
+  meddling gag, moved out of the betting).
+- **Bar brawl ring:** a taped square by Earl's where slaps hit harder and Uncle Rick doesn't count knock-downs.
+- **Mug sliding:** shuffleboard with empty mugs down the slick counter, a free points board (no chips).
+- **Tomato bucket at the karaoke stage** (in the original plan, M4): throw at the singer, never at the tables.
+- **Prank drinks:** buy a SWAMP JUICE that only appears in someone's hands when they *leave* a game (never mid-game), and they
+  choose whether to sip.
+- **Peanut gallery:** spectators heckle a table with emotes / thrown confetti that the players can switch off (veil).
 
 ## 6. Networking
 
@@ -814,6 +884,8 @@ NOW"). LEDs: "WIN 125" is what a machine paid, the floating "+100" what you gain
 5. **`casino_load`**: 12 bots spread over every table, slots and pachinko on auto-fire, 3 dropping Peg Drop balls, for 5 minutes. Checks the entity count,
    the bytes per player per second (goal under 8 KB/s extra), no stuck pachinko balls, no stuck Peg Drop balls, and
    wallet writes per second.
+6. **Fair play** (`casino/fair_lab.gd`): `casino_fair_touch`, `casino_fair_dice`, `casino_fair_places`,
+   `casino_fair_shared`, `casino_fair_poker`, `casino_fair_view` (see "Fair play" in section 5).
 
 ---
 
@@ -843,7 +915,8 @@ funny even with only 2 people in it.
    how-to-play card). If anyone in a playtest feels sick, switch the default to Reduced.
 4. **Isn't a lot of drinking a bad look?** It's cartoon and generic by design (section 4, Tone). Water and coffee are on the menu.
    **Recommendation:** fine for this group as designed. No real brands, ever.
-5. **Should physical meddling count in the outcomes?** Yes. Kicking roulette tokens, knocking dice and rigging snail races is the
+5. **Should physical meddling count in the outcomes?** **No (the owner, 2026-12-03):** "Nothing in the casino should be open
+   to be messed with by others." See "Fair play" in section 5. The original answer was: Yes. Kicking roulette tokens, knocking dice and rigging snail races is the
    game: chips are play money, and the meddler gets blamed by name on the board. The only hard rules are the validity
    checks (thrown dice, a settled ball) that stop *placing* an outcome. **Recommendation:** keep it legal.
 6. **Will people hide in the casino and slow down votes?** The 30 s vote window already caps it, and the last-call bell tells

@@ -11,8 +11,9 @@ extends "res://scripts/lobby/casino/table.gd"
 ## real Jolt dice, a random speed, spread and spin from the server, now and then far too hard (more when
 ## drunk: Dale fetches them). A roll counts only if the dice left at 3 m/s or more, hit the back wall and each
 ## turned a full 360 degrees; then the server reads the up faces once both are still (or after 4 s). A cocked
-## die (no face within 15 deg of up) = NO ROLL. The dice can't be picked up; once thrown, anything that knocks
-## them still counts (the board says who touched them last).
+## die (no face within 15 deg of up) = NO ROLL. Nobody can touch the dice (2026-12-03, fair play: casino/fair.gd
+## makes them pass through every player and loose prop, and nobody can slap or grab them), and a shooter who
+## sits on the dice with a point on doesn't hold everyone's bets hostage: after SHOOTER_IDLE s Dale rolls.
 
 const MIN_BET := 10
 const MAX_BET := 100
@@ -21,6 +22,7 @@ const ROLL_SPEED := [7.2, 8.6]  # m/s out of the tray (a hard throw at the back 
 const WILD := 0.03             # a throw that sails off the table (drunk: WILD_DRUNK)
 const WILD_DRUNK := 0.25
 const SHOOTER_REACH := 4.5     # the shooter walking further than this from the consoles gives up the dice
+const SHOOTER_IDLE := 25.0     # a point on and no ROLL for this long: Dale rolls for the shooter
 const MIN_SPEED := 3.0
 const SETTLE := 0.3
 const READ_AFTER := 4.0
@@ -39,6 +41,7 @@ var touched := ""
 var _held_by := {}            # die eid -> pid holding it last tick
 var _home_t := -1.0
 var shooter := 0              # pid with the dice (0 = anyone's)
+var idle_t := 0.0             # seconds the point has waited for a ROLL
 var _con_of := {}             # pid -> the console they last pressed (their LED)
 var led := "COME OUT"         # the table LED's text
 var _rng := RandomNumberGenerator.new()
@@ -379,6 +382,13 @@ func tick(dt: float) -> void:
 		if not near and roll == null:
 			shooter = 0
 			_dirty = true
+	if point != 0 and roll == null and _home_t < 0.0:
+		idle_t += dt
+		if idle_t >= SHOOTER_IDLE:
+			st["dale_rolled"] = int(st.get("dale_rolled", 0)) + 1
+			throw_dice(shooter)   # (shooter 0: the dice were anyone's; Dale throws for the table)
+	else:
+		idle_t = 0.0
 	_tick_dice(dt)
 	_refresh -= dt
 	if _dirty or _refresh <= 0.0:

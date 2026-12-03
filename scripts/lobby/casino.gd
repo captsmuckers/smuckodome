@@ -18,6 +18,7 @@ const ButtonsScript = preload("res://scripts/lobby/casino/buttons.gd")
 const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
 const WinFx = preload("res://scripts/lobby/casino/win_fx.gd")
 const Help = preload("res://scripts/lobby/casino/help.gd")
+const FairScript = preload("res://scripts/lobby/casino/fair.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -46,9 +47,11 @@ const HOT_TIME := 30.0         # a callout stays on the High Rollers board this 
 const BOUNCE_TIME := 60.0     # 86'd: the cellar doors won't open for you
 
 var tables := {}              # table id -> node
+var fair                       # fair play (casino/fair.gd): nobody touches a player at a game, the dice, or their view
 var btn                        # the machine buttons (casino/buttons.gd): slots, the Big Spin, blackjack, the cashier
 var bar                        # the Bar (buzz lives there)
 var escrow := {}               # table id -> {pid: chips held}
+var free_held := {}            # table id -> {pid: how many of those chips are free gifts} (poker stacks; casino/chips.gd)
 var night := {}                # the night's High Rollers rows (casino/chips.gd)
 var stats := {"bets": 0, "rejected": {}, "refunded": 0, "saves": 0, "topups": 0, "pity": 0, "entered": 0, "left": 0}
 var banned := {}               # pid -> seconds left 86'd
@@ -104,6 +107,12 @@ func build() -> void:
 	btn.chips_fn = func() -> int: return maxi(0, int(me.get("chips", 0)))
 	btn.on_out = leave_machine
 	add_child(btn)
+	fair = FairScript.new()
+	fair.name = "Fair"
+	fair.casino = self
+	fair.mode = mode
+	fair.game = game
+	add_child(fair)
 	for t in TABLES:
 		var n: Node3D = load(t[1]).new()
 		n.name = t[0]
@@ -188,22 +197,40 @@ func add_chips(pid: int, n: int, save_now := false) -> bool:
 ## Chips owed to someone who may have gone (a poker all-in that ran out after they walked off or dropped, a
 ## result or refund after their leaver refund ran): their wallet while they're here (or back under a new peer
 ## id), else straight into their wallet file. false = nowhere to put them (a bot, a lab dummy).
-func credit(pid: int, n: int) -> bool:
+## free: how many of them are free gifts (poker: casino/chips.gd).
+func credit(pid: int, n: int, free := 0) -> bool:
 	if n <= 0:
 		return true
 	if not wallet(pid).is_empty():
-		return add_chips(pid, n, true)
+		return _chips_back(pid, n, free)
 	var key := str(_keys.get(pid, ""))
 	if key == "":
 		return false
 	for q in Net._wallets:
 		if str(Net._wallets[q].key) == key and not Net.is_bot(q):
-			return add_chips(int(q), n, true)
+			return _chips_back(int(q), n, free)
 	var w := Net.Wallet.load_wallet(key)
-	w.chips = int(w.get("chips", 0)) + n
+	_put_in(w, n, free)
+	Chips.norm(w)
 	Net.Wallet.save_wallet(key, w)
 	stats.refunded += n
 	Net.log_line("casino: %d chips owed to %s (gone) went into their wallet file" % [n, str(w.get("name", pid))])
+	return true
+
+
+## Chips into a wallet dictionary, `free` of them free gifts (casino/chips.gd: only poker stacks carry any).
+static func _put_in(w: Dictionary, n: int, free: int) -> void:
+	if free > 0:
+		Chips.receive(w, n, free)
+	else:
+		w["chips"] = int(w.get("chips", 0)) + n
+
+
+func _chips_back(pid: int, n: int, free: int) -> bool:
+	if free <= 0:
+		return add_chips(pid, n, true)
+	_put_in(wallet(pid), n, free)
+	_touch(pid, true)
 	return true
 
 
@@ -214,9 +241,11 @@ func spend(pid: int, n: int) -> bool:
 
 func _touch(pid: int, save_now: bool) -> void:
 	_dirty[pid] = true
+	var w := wallet(pid)
+	Chips.norm(w, held_total(pid))   # (losses eat free gift chips first)
 	var r := night_row(pid)
 	if not r.is_empty():
-		r.stack = chips_of(pid)
+		r.stack = Chips.board_stack(w)
 	if save_now:
 		_flush(pid)
 
@@ -233,11 +262,14 @@ func _refund_leavers() -> void:
 		var e: Dictionary = _left[pid]
 		_left.erase(pid)
 		var back := 0
+		var free := 0
 		for tid in escrow:
 			back += int(escrow[tid].get(pid, 0))
 			escrow[tid].erase(pid)
+			free += _take_free(tid, pid, int(1e9))
 		if back > 0 or _dirty.has(pid):
-			e.w.chips = int(e.w.get("chips", 0)) + back
+			_put_in(e.w, back, mini(free, back))
+			Chips.norm(e.w)
 			Net.Wallet.save_wallet(e.key, e.w)
 			stats.refunded += back
 			Net.log_line("casino: %s left with %d chips on the tables: refunded" % [str(e.w.get("name", pid)), back])
@@ -286,7 +318,7 @@ func try_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 	stats.bets += 1
 	var r := night_row(pid)
 	r.played = true
-	r.stack = int(w.chips)
+	r.stack = Chips.board_stack(w)
 	_dirty[pid] = true
 	tables[tid].on_bet(pid, kind, amount)
 	return ""
@@ -348,11 +380,12 @@ func settle(tid: String, pid: int, stake: int, pay: int, save_now := true) -> vo
 		e.erase(pid)
 	else:
 		e[pid] = had - stake
+	var free := _take_free(tid, pid, pay)   # (a poker stack's free gift chips stay free: casino/chips.gd)
 	var w := wallet(pid)
 	if w.is_empty():
-		credit(pid, pay)   # (gone and already refunded: a win still reaches their wallet file)
+		credit(pid, pay, free)   # (gone and already refunded: a win still reaches their wallet file)
 		return
-	w.chips = int(w.chips) + pay
+	_put_in(w, pay, free)
 	var rk := tid + "|" + str(pid)
 	var rr: Array = _results.get(rk, [tid, pid, 0, 0, Time.get_ticks_msec()])
 	rr[2] = int(rr[2]) + stake
@@ -432,6 +465,19 @@ func fx_pos(tid: String, pid: int) -> Vector3:
 	return L.at(L.ARRIVE + Vector3.UP * 2.0)
 
 
+## Up to `most` of the free gift chips this player has on a table, taken off its record (gone once their
+## escrow there is). Only poker stacks carry free chips (poker.gd keeps free_held in step with its stacks).
+func _take_free(tid: String, pid: int, most: int) -> int:
+	var fh: Dictionary = free_held.get(tid, {})
+	if not fh.has(pid):
+		return 0
+	var f := mini(int(fh[pid]), maxi(0, most))
+	fh[pid] = int(fh[pid]) - f
+	if int(fh[pid]) <= 0 or not escrow.get(tid, {}).has(pid):
+		fh.erase(pid)
+	return f
+
+
 ## Give back everything a table holds (teardown, a crashed or emptied table). pid -1 = everyone.
 func refund(tid: String, pid := -1) -> void:
 	var e: Dictionary = escrow.get(tid, {})
@@ -439,13 +485,15 @@ func refund(tid: String, pid := -1) -> void:
 		if pid != -1 and int(k) != pid:
 			continue
 		var w := wallet(int(k))
+		var back := int(e[k])
+		e.erase(k)
+		var free := _take_free(tid, int(k), back)
 		if not w.is_empty():
-			w.chips = int(w.chips) + int(e[k])
-			stats.refunded += int(e[k])
+			_put_in(w, back, free)
+			stats.refunded += back
 			_touch(int(k), false)
 		else:
-			credit(int(k), int(e[k]))   # (gone: straight into their wallet file, never dropped)
-		e.erase(k)
+			credit(int(k), back, free)   # (gone: straight into their wallet file, never dropped)
 
 
 ## Client -> server: a bet from a menu (labs; most bets come from walking + {use}, read on the server).
@@ -477,6 +525,7 @@ func teardown() -> void:
 		if p.button_mask == ~2:
 			p.button_mask = -1   # (the grab mask from aiming at a button)
 	btn.inside.clear()
+	fair.teardown()
 	_flush_all()
 
 
@@ -709,6 +758,7 @@ func tick(dt: float) -> void:
 		if banned[pid] <= 0.0:
 			banned.erase(pid)
 	_tick_seats()
+	fair.tick(dt)
 	if Engine.get_physics_frames() % 30 == 0:
 		_refund_leavers()
 	_tick_doors()
@@ -1370,6 +1420,8 @@ func _cam_release() -> void:
 		game.rig.override_xf = null
 		game.rig.override_look = false
 	_hide_me(false, false)
+	if fair != null:
+		fair.unveil_all()
 	_cam_owned = false
 	cam_by = ""
 	_cam_key = ""
