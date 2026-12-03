@@ -71,6 +71,29 @@ func results_text() -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ the pre-game (scripts/pregame.gd, scripts/flyover.gd)
+## A practice round lasts at most this long (seconds of play), unless practice_done() or is_over() first.
+func practice_time() -> float:
+	return 90.0
+
+
+## True when the practice round has shown enough (round_mode: after the first round).
+func practice_done() -> bool:
+	return false
+
+
+## Which level this match built (a track or map id), so the real match after a practice round builds the
+## same one: a mode that picks levels reads game.replay_level in build_static and builds that one if set.
+func level_key() -> String:
+	return ""
+
+
+## The pre-game fly-over: points to fly along (a race course, in order), or [] for the default (an orbit or
+## a sweep over the hard-wall areas, play_areas). Every peer calls it after build_static.
+func flyover_path() -> Array:
+	return []
+
+
 func hud() -> Dictionary:
 	return {"title": title, "timer": time_left, "lines": []}
 

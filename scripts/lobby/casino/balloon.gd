@@ -261,7 +261,7 @@ func cash_out(pid: int) -> int:
 	casino.settle(id, pid, int(b.bet), pay, true)
 	st.paid += pay
 	st.cashouts += 1
-	kps[int(b.st)].flash(pid, "WIN +%s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
+	kps[int(b.st)].flash(pid, "WIN %s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
 	if m >= 20.0:
 		callout("%s cashed out at x%.2f on BALLOON POP!" % [mode.pname_of(pid), m])
 	bcast("_c_out", [mode.pname_of(pid), m, pay, int(b.st)])
@@ -277,8 +277,15 @@ func tick(dt: float) -> void:
 			continue
 		var p = game.players_by_peer.get(pid)
 		if p == null or not is_instance_valid(p):
+			# Gone (a disconnect): like walking off, cashed out at the multiplier now if it's rising (2026-12-03:
+			# it only gave the stake back); the bet back before the start. casino.settle finds their wallet.
+			if bets.has(pid) and float(bets[pid].out) <= 0.0:
+				if phase == "up":
+					cash_out(pid)
+				elif phase == "bets":
+					casino.settle(id, pid, int(bets[pid].bet), int(bets[pid].bet), true)
 			seat_of[i] = 0
-			bets.erase(pid)   # (gone: the casino's leaver refund gives the stake back)
+			bets.erase(pid)
 			_dirty = true
 		elif not casino.is_inside(p) or p.global_position.distance_to(desk_at(i)) > Buttons.REACH + 0.6:
 			if bets.has(pid):

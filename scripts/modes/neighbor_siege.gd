@@ -2896,7 +2896,7 @@ func _ui_tick() -> void:
 		return
 	var h = game.hud
 	var vis: bool = h != null and h.visible and _cl_base[0] != null and not OS.get_cmdline_user_args().has("--no-hud")
-	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible):
+	if vis and (h._vote.visible or h._results.visible or h._intro.visible or h._picker.visible or h._pregame_on):
 		vis = false
 	if vis != _ui.visible:
 		_ui_vis(vis)

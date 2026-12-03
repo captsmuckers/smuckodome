@@ -240,7 +240,7 @@ func build_game() -> void:
 		l.modulate = Color(1, 1, 0.85)
 		l.double_sided = false
 		l.rotation_degrees.y = 90
-		l.position = Vector3(-0.31, ROW_Y0 + r * ROW_DY + 0.06, -0.78)
+		l.position = Vector3(ROW_X - 0.08, ROW_Y0 + r * ROW_DY - 0.02, -0.66)   # (by its row of boards: on the backdrop it sat in a cloud and drifted off its row)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		root.add_child(l)
 		_row_l.append(l)
@@ -343,7 +343,7 @@ func draw() -> void:
 		led_text("%s\nBET %s\nROW %d/%d\n%s\nCASH %s" % [DIFFS[d][0], Chips.fmt(int(cs.bet)), int(cs.get("step", 0)), ROWS,
 			mult_s(m).replace("x", "×"), Chips.fmt(pay_of(int(cs.bet), m)) if int(cs.get("step", 0)) > 0 else "-"], Color(0.45, 1.0, 0.55))
 	else:
-		led_idle("%s\n%d BOARDS\n%d ROTTEN\nBET, CLIMB" % [DIFFS[d][0], DIFFS[d][1], DIFFS[d][2]], Color(1.0, 0.85, 0.35))
+		led_idle("%s\n%d BOARDS\n%d ROTTEN" % [DIFFS[d][0], DIFFS[d][1], DIFFS[d][2]], Color(1.0, 0.85, 0.35))
 	# the difficulty buttons: the picked one stays bright
 	for k in 3:
 		var e: Dictionary = btn.all.get(id + "|d%d" % k, {})

@@ -729,6 +729,50 @@ the floor... we should be interacting with the machines themselves."
 - **Casino-wide callouts:** only wins of 20x or more, the jackpot, and the bouncer throwing someone out. One line in the HUD's
   event feed, at most one every 10 s.
 
+### Bug pass and odds audit (as built, 2026-12-03)
+**Chips of people who leave are never lost or paid twice** (friends lost chips to bugs before):
+- A Rec Room round (Hi-Lo, Keno, Climb, Cross) and BALLOON POP cash out at the multiplier you had when you
+  disconnect or the lobby closes, like walking off (they gave back only the stake).
+- A result or refund in the ~0.5 s between a disconnect and the leaver refund lands in the wallet that refund saves;
+  one after it pays only what's still owed (escrow short of the stake = already given back). `casino.credit()` pays
+  someone who has gone straight into their wallet file (or their new session if they're back).
+- Poker: an all-in player who walks off or drops stays in the hand (nothing left to decide); what it wins is credited
+  to them, even if someone else has sat down at the place.
+**Nothing farms Smuckbucks** (chips above 1,000 cash out at 20:1):
+- CHEERS paid 10 chips a minute each to three people sipping free WATER: it pays once per drink and never more than
+  the drink cost.
+- Grandma's pity stack paid 100 chips every 10 minutes to someone whose whole stack sat at the poker table: bust =
+  wallet + every table's escrow. The daily top-up counts bets riding too (bet it all on roulette, run up the stairs
+  and back down before the spin: the top-up came on top).
+- Snail Derby: slapping the bar could change the winner (a long shot + slapping every leader back: about +4,000 a
+  race). The winner is drawn at post time at the posted odds and never changes: a slapped winner rests, then sprints
+  to its old finish time. No race card returns over 95% (rounding and the 2..8 clamp posted up to 107%).
+- Blackjack reshuffles at half the shoe (counting cards with a 10-250 spread could beat its ~0.9% edge at 75%).
+**The odds, game by game** (what a bet returns on average; labs in brackets):
+
+| Game | Return | Notes |
+|---|---|---|
+| Slots | 94.6% (90.6% paytable + ~4% jackpot) | progressive pot: at a huge pot a max bet is +EV for a while, like a real one; bounded by the cashier's 100/day (`casino_slots`) |
+| Roulette | 94.7% every bet | 19 pockets, a number pays 17:1, even bets lose on 0 (`casino_odds`) |
+| Big Spin | 96% every segment | (`casino_games`) |
+| Snail Derby | ~88% a card, never over 95% | slaps can't change the winner (`casino_fair`, `casino_games`) |
+| Craps | 98.6% pass, 98.6% don't (12 pushes) | real dice; bets on the come-out only (`casino_dice`) |
+| Blackjack | ~99.1% with basic strategy | 6 decks, S17, 3:2, peek, double any two, no splits; reshuffle at 50% (`casino_fair`) |
+| Poker | 100% (player against player, no rake) | chip dumping between friends moves chips (see below) (`casino_poker`) |
+| Pachinko | 92% | (`casino_pachinko`) |
+| Peg Drop | 92% | (`casino_pegdrop`) |
+| Hi-Lo / Balloon / Keno / Climb / Cross | 94.5% / 93.9% / 92.9-95.9% / 95.6% / 94.6% | (each game's lab) |
+| Scratchers | ~90% | (`casino_odds`) |
+
+Open (the owner's call): poker chip dumping. Friends can lose their free daily 1,000 to one player at the poker table,
+who can then cash chips above 1,000 out (at most 100 Smuckbucks a day, the cashier cap). Chips moving between friends is
+what poker is; stopping it would mean poker winnings that can't be cashed out.
+**No screen text:** every casino message that used to be a line on the screen (the daily stack, Grandma's chips, TIPSY,
+CUT OFF, EMPTY, CHEERS, SING!, 86'd, LAST CALL, a round, Grandma's round, JACKPOT) pops up in the room over the bar,
+the machine or a head (`casino.pop`, `win_fx.word`); big-win callouts go on the High Rollers board for 30 s ("JUST
+NOW"). LEDs: "WIN 125" is what a machine paid, the floating "+100" what you gained. Labs: `casino_fair`,
+`casino_gone`, `casino_quiet` (`casino/fix_lab.gd`).
+
 ---
 
 ## 6. Networking

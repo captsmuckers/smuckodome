@@ -75,7 +75,7 @@ func build() -> void:
 	led = Keypad.new(btn, self, "led.", 0, 0, 0)
 	led.build_led(self, Vector3(mid.x, L.C.y + 0.6, mid.z + 0.09), Vector3.UP, Vector3(0, 0, 1), 0.6, 0.22)   # (on the counter front)
 	if led.lim != null:
-		led.lim.text = "YOUR CHIPS"
+		led.lim_text("YOUR CHIPS")
 	if not Net.dedicated:
 		var top := MeshInstance3D.new()
 		var bm := BoxMesh.new()

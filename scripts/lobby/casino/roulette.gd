@@ -215,7 +215,7 @@ func _console(i: int) -> void:
 	leds.append(lk)
 	lk.build_led(self, on_desk(i, 0.075, -0.215) + n * 0.001, -d, n, 0.17, 0.13)
 	if lk.lim != null:
-		lk.lim.text = "AUNT DOT'S CLOCK"
+		lk.lim_text("AUNT DOT'S CLOCK")
 	# the numbers: 0 (tall, green) then 1-9 over 10-18, coloured like the wheel
 	btn.add(self, pre + "n0", self, Buttons.face(on_desk(i, (NUM_U[0] + NUM_U[1]) * 0.5, NUM_X0), n, -d), {"glyph": "0", "label": "BET ON 0",
 		"color": Color(0.15, 0.6, 0.3), "size": Vector3(0.068, 0.028, 0.15), "glyph_h": 0.045})
@@ -506,7 +506,7 @@ func _resolve() -> void:
 		var net := int(won[pid]) - int(staked[pid])
 		var kp = kps[int(_con_of.get(pid, 0))]
 		if int(won[pid]) > 0:
-			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 4.0)
+			kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 4.0)
 			if net >= 20 * 25:
 				callout("%s won %s on the wheel!" % [mode.pname_of(pid), Chips.fmt(net)])
 		else:

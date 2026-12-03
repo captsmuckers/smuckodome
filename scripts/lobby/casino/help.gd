@@ -49,7 +49,7 @@ const TABLES := {
 		"how": ["Type a bet (10 to 100), then press a snail's button (up to 500 a race). Each snail's odds are on the LED by its button.",
 			"The race LED counts down to post time; the camera watches the race.",
 			"A win pays the snail's odds."],
-		"tip": "Rigging is legal: {slap} the bar next to a snail mid-race and it stops for a rest."},
+		"tip": "{slap} the bar next to a snail mid-race and it stops for a rest. The winner always sprints back."},
 	"pachinko": {"name": "PACHINKO",
 		"goal": "Shoot little steel balls into the pins. The tulips pay 5 balls; the centre pocket starts FEVER.",
 		"how": ["The keypad sets how many balls a FIRE loads (1 to 40; a ball is 1 chip). Hold {grab} on FIRE to keep it going.",

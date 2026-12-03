@@ -373,13 +373,13 @@ func _resolve() -> void:
 		if win:
 			won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
 	for pid in won:
-		kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 3.5)
+		kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 3.5)
 		if int(s[1]) >= 12:
 			callout("%s hit %s on the Big Spin!" % [mode.pname_of(pid), s[0]])
 	bets.clear()
 	if s[0] == "GRANDMA":
 		st.grandma += 1
-		game.announce("GRANDMA! She buys everyone at the wheel a drink")
+		casino.pop(-1, L.at(L.SPIN + Vector3(0, 3.2, 0.6)), "GRANDMA'S ROUND!", casino.POP_PINK, 1.5)   # (she buys everyone at the wheel a drink)
 		if casino.bar != null:
 			for p in inside_players():
 				if p.global_position.distance_to(stand_pos()) < 4.0:
