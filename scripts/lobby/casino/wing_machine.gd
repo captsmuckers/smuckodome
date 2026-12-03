@@ -243,6 +243,17 @@ func can(_pid: int, _bid: String) -> bool:
 	return true
 
 
+## One player at a time (2026-12-03, fair play): the machine is its player's, or, before anyone has pressed
+## anything, whoever stepped up to it first; nobody else can step in beside them.
+func owner_of(_place: String) -> int:
+	if player != 0:
+		return player
+	for o in btn.inside:
+		if str(btn.inside[o].tid) == id:
+			return int(o)
+	return 0
+
+
 func button_enabled(pid: int, bid: String) -> bool:
 	if player != 0 and player != pid:
 		return false   # someone else's machine: hands off

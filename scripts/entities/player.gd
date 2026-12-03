@@ -96,6 +96,7 @@ var scripted := false   # input from a bot or lab script (no "r" stick): old hol
 var hand := {}          # own player, client side: what the server says your hands are doing (ghost / arc)
 var _hand_fx = null
 var _hand_n := 0
+var _body_acked := false  # server: the owner's client has this body (make_puppet -> _s_have_body)
 var _hand_on := false
 var vehicle = null
 ## Movement modifiers a mode can set on the server (the casino's drunk buzz; reusable for "dizzy",
@@ -180,6 +181,18 @@ func make_puppet() -> void:
 	collision_mask = 0
 	_tgt_pos = global_position
 	_tgt_rot = global_basis.get_rotation_quaternion()
+	if peer_id == multiplayer.get_unique_id() and multiplayer.multiplayer_peer != null \
+			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		rpc_id(1, "_s_have_body")
+
+
+## Client -> server: my own body exists here now. Until then the server keeps the per-tick hand state
+## (_c_hand, unreliable on its own channel) to itself: it overtook the reliable spawn on a loaded join or
+## mode load and each one printed "Node not found: .../E118" on the client (net smoke, 8 bots).
+@rpc("any_peer", "call_remote", "reliable")
+func _s_have_body() -> void:
+	if multiplayer.get_remote_sender_id() == peer_id:
+		_body_acked = true
 
 
 func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
@@ -696,6 +709,8 @@ func _grab_candidate():
 			continue
 		if c.has_meta("is_player") and c.grab_immune > 0.0:
 			continue   # just wriggled free
+		if not _may_touch(c):
+			continue
 		var to: Vector3 = c.global_position - chest
 		var d := maxf(0.0, to.length() - _size_of(c))   # about the distance to its near side
 		var flying := _flying_at_me(c)
@@ -720,7 +735,7 @@ func _grab_candidate_legacy():
 	for c in _query(global_position + aim_flat * 0.6 + Vector3.DOWN * 0.1, 1.0):
 		if c.get_meta("nograb", false) or c.get("vehicle") != null and c.vehicle != null:
 			continue
-		if c.has_meta("is_player") and c.grab_immune > 0.0:
+		if c.has_meta("is_player") and c.grab_immune > 0.0 or not _may_touch(c):
 			continue
 		var to: Vector3 = c.global_position - global_position
 		to.y = 0.0
@@ -1160,11 +1175,20 @@ func _use_held() -> void:
 	_tape(t, true)
 
 
+## A mode can put a body out of other players' reach: meta "touch_only" = the one peer id that may grab or
+## slap it (the casino, 2026-12-03: a player playing a machine is touch_only themselves, the craps dice -1, a
+## scratcher its buyer: nobody messes with anyone else's game).
+func _may_touch(c) -> bool:
+	return not c.has_meta("touch_only") or int(c.get_meta("touch_only")) == peer_id
+
+
 func _slap() -> void:
 	facing = aim_flat   # slap where you're looking
 	slap_cd = 0.4
 	slap_anim = 0.25
 	for c in _query(global_position + facing * 0.8, 0.75):
+		if not _may_touch(c):
+			continue
 		if c.has_meta("is_player"):
 			if c.vehicle != null or benched:
 				continue
@@ -1242,7 +1266,7 @@ func _send_hand() -> void:
 				h["ghost"] = [pl.xf, pl.box, ok, "" if ok else why]
 	if peer_id == multiplayer.get_unique_id():
 		_c_hand(h)
-	else:
+	elif _body_acked:
 		rpc_id(peer_id, "_c_hand", h)
 
 

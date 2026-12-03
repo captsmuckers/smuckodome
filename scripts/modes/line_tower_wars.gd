@@ -1652,9 +1652,9 @@ func prompt_for(_p) -> String:
 	if _hud == null or _cl.is_empty():
 		return ""
 	if _hud.placing >= 0:
-		return "{grab} place    [Shift] keep placing    {slap} cancel"
+		return "{grab} place    {slap} cancel" if LtwHud.Controls.using_pad else "{grab} place    [Shift] keep placing    {slap} cancel"   # (a pad has no keep-placing modifier)
 	if _sel >= 0:
-		return "[Esc] back"
+		return "{slap} back" if LtwHud.Controls.using_pad else "[Esc] back"
 	return ""
 
 

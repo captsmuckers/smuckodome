@@ -374,8 +374,9 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
     the sends (keys 7, 8, 9, 0, -, =), always there. There are no pads.
   - **Tooltips:** hover a tower, a pest, a card button or the minimap: a compact popup (name, what it does, stats /
     cost). Those and short key chips ("LMB place · Shift keep placing · RMB cancel") are the only text.
-  - **Controller:** the right stick moves an on-screen cursor, {grab} clicks, {slap} cancels; D-pad left/right walks
-    the card and {use} presses it; D-pad up/down zooms.
+  - **Controller:** the right stick moves an on-screen cursor (pushed against a screen edge it pans), {grab} clicks,
+    {slap} cancels; D-pad left/right walks the card and {use} presses it; D-pad up/down zooms; R-stick click comes
+    back to your kid (F1); LB switches the send tier.
   - **Server authority:** the client only asks: `_s_req(action, arg)` = build kind at a cell / upgrade / sell a cell /
     send a pest / chip in. The server checks yard, cell, gold, path (and who built it, for sells) and rate-limits
     (about 12 a second, bursts of 20); refusals come back as the red note by the cursor. Grab and use are masked off
@@ -607,7 +608,7 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
 | Where | What | Code |
 |---|---|---|
 | East wall | **EARL'S bar**: the drink rail on the counter front, a button per drink with its price (or shout), the BELL buys a round, three LEDs show your buzz and tab; mugs slide down the slick counter, {use} sips; Scratchers. **Buzz** 0-100: TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (8 s nap, cut off 60 s). Drunk movement (player.mods: sway, lag, grip, upright, turn, aim jitter), drunk voices (tipsy/drunk/wasted effects), drunk vision (client shader + tiny roll/FOV, Settings > Video > Screen effects Full/Reduced/Off), hiccups, air grabs, wasted haymakers that whiff, trips, toasts (+10 chips), Uncle Rick throws brawlers out (86'd 60 s). Buzz never leaves the lobby: WASTED players only hiccup for 20 s of the next match. | `bar.gd`, `vision.gd` |
-| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; PLAY takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {grab} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; PLAY takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), anyone presses the big SPIN: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
+| West wall | **Slots** x4 (cut from 8, 2026-11-29; the freed wall south of them, x -15..-11 z 0..6.6, is for new tables). A console on each: keypad bet 10-100, a big green SPIN, and the lever's ball is a button too; PLAY takes a free machine, walking away frees it; cookout picture reels, one payline, ~94.6% with a win on 31% of spins; the progressive jackpot pays bet/100 of the pot and sprays 20% across the floor as chips anyone walks over), **Pachinko** x3 (a deck under each glass: a keypad for balls a FIRE loads (1-40, 1 chip each), FIRE (hold {grab} on it to keep firing), POWER - / + on an LED, NUDGE (3 = TILT), FEVER; PLAY takes the cabinet, walking away frees it). SW corner: **The Big Spin** (25 segments 2x/4x/6x/GRANDMA 12x/SMUCK 24x, each 96%; a stand in front of it: keypad bet 10-250, a button per segment puts your bet on it (500 riding at most), the big SPIN spins once everyone with chips riding has pressed it, or 8 s after the first press: a 4-5 s spin at a random speed) (moved here from the NE corner, next to the Peg Drop, 2026-11-28). | `slots.gd`, `pachinko.gd`, `wheel.gd` |
 | Middle | **Roulette**: 19 pockets; a felt betting table with four consoles on its rail (keypad bet 10-100, a 0-18 number pick, RED BLACK ODD EVEN 1-9 10-18, SPIN NOW, a clock LED); everyone's bets stand on the felt as chip stacks in their colour; nobody can touch anyone's bets. | `roulette.gd` |
 | North-east floor (craps, moved 2026-11-29: it blocked the way to the Rec Room) / South (blackjack) | **Craps** with two real fuzzy dice (the casino's only always-there entities; a valid roll is thrown hard, hits the back wall and tumbles), two consoles on the rail: keypad bet 10-100, PASS / DON'T PASS, ROLL (the presser shoots until they seven out; Dale's tray throws the dice), a point / result LED. **Grandma's blackjack** (6 places, each with a console on the rail: keypad bet 10-250 and PLAY / HIT / STAND / DOUBLE lit only when legal; LED shows YOUR TURN / WIN +50; totals flat on the felt; games/blackjack/rules.gd, hole card never sent; no splits). | `craps.gd`, `blackjack.gd` |
 | East / NE | **Snail Derby** on the bar top (a console by the finish: keypad bet 10-100, a button per snail with its odds on an LED; slap the bar to rig it), the **Peg Drop** (a stand: keypad bet 25-100, DROP AT 1-5 where it goes in, DROP drops a big bowling ball; it bounces down the 9 m board into 0x 1x 3x 10x 3x 1x 0x, ~94% back; the camera follows it down). | `derby.gd`, `pegdrop.gd` |
@@ -620,6 +621,13 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
   the 2 dice, at most 4 bar props (mugs/scratchers) and 3 stage pies; everything carries a `zone` meta.
 - **Visuals** are simple-shape placeholders, each machine's look built in one place (`Layout.MODELS` + `visual()`),
   so a bought model can replace it without touching the logic.
+- **Fair play** (2026-12-03, the owner: "Nothing in the casino should be open to be messed with by others", `casino/fair.gd`,
+  docs/designs/casino.md "Fair play"): a player in a game (every place but Earl's rail) can't be slapped, grabbed, pushed or
+  hit by anything thrown (player.gd meta `touch_only` + collision exceptions); nobody standing in front of your machine camera
+  shows on your screen; the craps dice are untouchable; nobody steps into someone else's place; shared SPIN buttons wait for
+  everyone riding; no snail slapping; scratchers and jackpot spray belong to their winner; poker: free chips stay free when
+  they change hands (`chips_gift`, the cashier floor is 1,000 + it). Labs `casino_fair_touch` / `_dice` / `_places` /
+  `_shared` / `_poker` / `_view`.
 - Labs: `casino_wallet`, `casino_door`, `drunk`, `casino_odds`, `casino_tables`, `casino_dice`, `casino_games`,
   `casino_spectacle`, `casino_load`, `casino_buttons` (hover picking, refusals, keypad, then every table played by
   its buttons), `casino_pachinko`, `casino_pegdrop`, `casino_camera`, `casino_ui`, `casino_layout`, `casino_pay`,
@@ -681,15 +689,31 @@ Keyboard + mouse / controller, everywhere on foot:
 | Move (relative to the camera) | WASD | left stick |
 | Camera | mouse | right stick |
 | Zoom | wheel | D-pad up/down |
-| Jump | Space | A |
-| Grab (hold) / paddle | left click | RT |
-| Slap / throw where you aim / ram | right click | RB |
-| Interact (get in, tape, mirror) | E | X |
-| Sprint | Shift | LB |
+| Jump / boost / ready up | Space | A |
+| Grab (hold) / paddle / gas / press a world button | left click | RT |
+| Slap / throw where you aim / ram / kart item | right click | RB |
+| Turn what you carry / brake + reverse / aim (paintball) | Q (driving: S) | LT |
+| Interact (get in / out, tape, mirror) / host start | E | X |
+| Reload (shooters) | R | X (tap; Deadline's revive is a hold) |
+| Crouch / slide (shooters) | C / Ctrl | B |
+| Sprint / drift / derby power-up | Shift | LB |
+| Vote / practice round / agree to end | V | Y |
 | How to play (hold) | Tab | Back |
 | Pause (+ per-player voice mute) | Esc | Start |
-| Text chat / team chat | Enter / Y | - |
-| Push to talk | T (hold) | - |
+| Text chat / team chat | Enter / Y | - (typing) |
+| Push to talk | T (hold) | D-pad left (hold) |
+| Menus | mouse | D-pad / left stick move the focus, A presses, B backs out, LB / RB tabs |
+
+**Every game is played on both.** The rule (2026-12-03, the owner: "every mini-game designed around the control
+scheme for KB+M AND controller"): a new game reads actions (`Input.is_action_*` or the `b` bits), never raw keys,
+unless it also handles the pad (Tower Wars and Lunch Wars read raw D-pad / stick clicks for their command cards);
+any cursor UI needs a pad cursor or focus navigation; prompts use `{grab}`-style tokens so the chips follow the
+device. Pad inputs left for a new game: none spare on foot, so reuse what the context frees (vehicles free LT, RT,
+the shooters free LT). Overlaps on purpose: X = Interact + Reload (tap reloads, hold uses), LT = turn + brake (never
+at once). `./lab.sh pad_coverage` checks the map (scripts/pad_lab.gd: every action has a pad binding, no two
+actions of one context share a button, any pad slot matches, menu confirm / back exist, prompt tokens show pad
+names); `pad_vehicles` / `pad_derby` get in, drive and get out of every vehicle with pad events only; `pad_menu`
+and `pad_vote` work the pause menu, Settings and the vote menu with pad events only.
 
 Voice is proximity (3D, ~28 m) by default in every mode, so it doubles as a game mechanic: shout across the yard and
 only the people near you hear it. Team games can switch to team-only or team + nearby (Settings > Voice). The lobby is
@@ -713,10 +737,9 @@ Per game:
 - **Fire Wars**: no grabbing. Stock molotovs at your crate, slap throws one where the camera aims (look up = further, a ring shows the landing). Use takes / puts down a hose; hold slap to spray, look up for the upstairs windows. Prompts say which.
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: aim at MAN IT on the GUNNER post and click (LMB/RT, or E), then the stick slides the landing ring and Space fires (E gets off, or MAN IT again); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; click BUY on the SHOP / UPGRADES counters; click the BRACE plunger; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
-- **Backyard Paintball**: left click / RT fires, right click / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
-- **Team Line Tower Wars**: E / X builds on the square in front of you (tap a tower: upgrade, hold: sell), Q / LT changes the kit, E on a patio pad sends, E on an HOA pad chips in; right click / RB slaps pests. Command card: 1-4 build a kit, 5 upgrade, 6 6 sell; on the patio 1-5 send, at the HOA board 1-4 chip in; controller: D-pad left/right picks, X does it.
-- **Line Tower Wars**: E / X on a tile opens the build / upgrade / sell menu, E on a send pad sends. Command card: 1-5 build that gadget on your tile, 6 upgrade, 7 7 sell; on the driveway 1-6 send; controller: D-pad left/right picks, X does it.
-- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall.
+- **Backyard Paintball**: left click / RT fires, right click or Q / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
+- **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid.
+- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate, LB + the button learns, D-pad picks an item and R-stick click uses it, L-stick click recall / shop.
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +

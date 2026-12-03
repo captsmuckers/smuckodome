@@ -31,6 +31,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Unfinished / ideas: no level.png or screenshots yet (needs a display); no new sound files (uses steam,
 ##   fire, poof, impact); no hang arm pose (needs a player.gd flag); no char tint on sinking furniture.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "floor_is_lava",
 	"name": "THE FLOOR IS LAVA",
@@ -1856,7 +1857,7 @@ func _ropes_tick(r: int) -> void:
 		var who = game.players_by_peer.get(int(hh.get(i, 0))) if hh.has(i) else null
 		var end := a + Vector3(sin(tm * 0.8 + i) * 0.05, -float(d.L), 0)
 		if who != null and is_instance_valid(who):
-			end = who.global_position + Vector3.UP * HAND_UP
+			end = Interp.drawn_pos(who) + Vector3.UP * HAND_UP
 		var rope: MeshInstance3D = _ropes[key][0]
 		var hd: MeshInstance3D = _ropes[key][1]
 		var ln := a.distance_to(end)

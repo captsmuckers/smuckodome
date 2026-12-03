@@ -57,7 +57,8 @@ var _color_i := 0
 
 func _ready() -> void:
 	load("res://scripts/bug_log.gd").install()   # last log lines + errors for bug reports (scripts/bugs.gd)
-	multiplayer.connected_to_server.connect(func(): connected.emit())
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.connection_failed.connect(func(): failed.emit("Could not connect to the server."))
 	multiplayer.server_disconnected.connect(func(): failed.emit(_rejected if _rejected != "" else "Disconnected from the server."))
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -116,6 +117,29 @@ func join(address: String, port: int) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	return OK
+
+
+## ENet's packet throttle drops unreliable packets (voice frames, snapshots) whenever the round trip
+## time wobbles, even on localhost under load: voice came out with 130-450 ms holes while the talker sent
+## every frame (the voice_level lab). Our traffic is small, so keep the throttle at full (deceleration 0).
+## Throttle settings travel to the other end too, but each side sets them anyway.
+func _on_connected() -> void:
+	_no_throttle(1)
+	connected.emit()
+
+
+func _on_peer_connected(id: int) -> void:
+	if multiplayer.is_server():
+		_no_throttle(id)
+
+
+func _no_throttle(id: int) -> void:
+	var ep := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if ep == null or ep.host == null:
+		return
+	var pp := ep.get_peer(id)
+	if pp != null:
+		pp.throttle_configure(5000, 2, 0)
 
 
 func _stop_lag_proxy() -> void:
@@ -558,12 +582,15 @@ func _dress(pid: int) -> void:
 
 
 ## After every finished game: everyone who played earns Smuckbucks (more for awards).
+var last_pay := {}   # peer -> Smuckbucks the last finished game paid them (the results card shows it)
 func _pay_round(awarded: Array) -> void:
+	last_pay.clear()
 	for pid in players:
 		if not _wallets.has(pid):
 			continue
 		var e: Dictionary = _wallets[pid]
 		var n := Wallet.earnings(pid, awarded)
+		last_pay[pid] = n
 		e.w.coins = int(e.w.coins) + n
 		e.w.earned = int(e.w.get("earned", 0)) + n
 		Wallet.save_wallet(e.key, e.w)

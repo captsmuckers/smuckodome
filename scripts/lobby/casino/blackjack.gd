@@ -286,6 +286,14 @@ static func _split(bid: String) -> Array:
 	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
 
 
+func owner_of(place: String) -> int:
+	var i: int = _split(place + ".x")[0]
+	if i < 0 or i >= SEATS:
+		return 0
+	var h: Dictionary = hands.get(i, {})
+	return int(claims.get(i, h.get("pid", 0)))
+
+
 func button_enabled(pid: int, bid: String) -> bool:
 	var sp := _split(bid)
 	var i: int = sp[0]

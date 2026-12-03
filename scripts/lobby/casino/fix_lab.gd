@@ -1,8 +1,8 @@
 extends RefCounted
 ## Headless labs for the 2026-12-03 casino bug pass (run from casino_lab.gd, like wing_lab.gd):
 ##   casino_fair   the odds can't be beaten: no Snail Derby card returns over 95% (rounding and the 2..8 clamp
-##                 posted cards worth up to 107%), slapping snails never changes the winner (a long-shot bet plus
-##                 slapping every leader back was about +4,000 chips a race), CHEERS pays once per drink and never
+##                 posted cards worth up to 107%), slapping snails does nothing (it could change the winner: a long-shot
+##                 bet plus slapping every leader back was about +4,000 chips a race; since fair play it's gone), CHEERS pays once per drink and never
 ##                 more than it cost (three people sipping free WATER made 10 chips a minute each), blackjack
 ##                 reshuffles at half a shoe, no pity stack while your chips sit on a table (a stack parked at the
 ##                 poker table got 100 free chips every 10 minutes), and the daily top-up counts bets riding
@@ -119,36 +119,10 @@ static func _fair() -> Array:
 			lab.m["derby_card_mean"] = snappedf(sum / n, 0.0001)
 			lab.m["derby_rtp"] = D.lab_rtp(20000)
 			return true],
-		["derby meddling", func(lab) -> bool:
-			var D = lab.casino.tables.derby
-			var rng := RandomNumberGenerator.new()
-			rng.seed = 4242
-			var changed := 0
-			var winner_slowed := 0
-			var races := 300
-			for r in races:
-				D._new_card()
-				D._start_race()
-				var fin0: float = D._finish_time(D.winner)
-				for k in 6:
-					D.race_t = rng.randf_range(0.0, Derby.RACE + 1.0)
-					var i: int = D.winner if k % 2 == 0 else rng.randi() % Derby.N
-					if D._finish_time(i) > D.race_t:
-						D.meddle_with(1, i)
-				var first := 0
-				for i in Derby.N:
-					if D._finish_time(i) < D._finish_time(first):
-						first = i
-				if first != D.winner:
-					changed += 1
-				if absf(D._finish_time(D.winner) - fin0) > 0.001:
-					winner_slowed += 1
-			D.phase = "bets"
-			D.timer = Derby.CYCLE_BETS
-			D.race_t = 0.0
-			lab.m["derby_races"] = races
-			lab.m["derby_winner_changed"] = changed
-			lab.m["derby_winner_late"] = winner_slowed
+		["derby: nobody meddles", func(lab) -> bool:
+			# (2026-12-03 fair play: slapping the bar by a snail no longer does anything at all; casino_games
+			# slaps the bar mid-race and checks every curve is untouched)
+			lab.m["derby_meddle_api"] = lab.casino.tables.derby.has_method("meddle_with")
 			return true],
 		["toasts", func(lab) -> bool:
 			var ps: Array = []
@@ -221,8 +195,8 @@ static func _fair() -> Array:
 			lab.m["bj_shuffle_at"] = BJ.SHUFFLE_AT
 			return true],
 		_report_step(func(m) -> bool:
-			return float(m.derby_card_max) <= Derby.RTP_MAX + 0.0001 and float(m.derby_card_mean) > 0.86 and int(m.derby_winner_changed) == 0 \
-				and int(m.derby_winner_late) == 0 and m.cheers_water_ok and m.cheers_water == [100, 100, 100] and m.cheers_suds == [110, 110, 110] \
+			return float(m.derby_card_max) <= Derby.RTP_MAX + 0.0001 and float(m.derby_card_mean) > 0.86 and not m.derby_meddle_api \
+				and m.cheers_water_ok and m.cheers_water == [100, 100, 100] and m.cheers_suds == [110, 110, 110] \
 				and float(m.bj_shuffle_at) >= 0.5 and m.pity_parked == 0 and m.pity_bust == 100 \
 				and m.topup_riding == 0 and m.topup_part == 700),
 	]

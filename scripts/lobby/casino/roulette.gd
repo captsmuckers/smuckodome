@@ -7,11 +7,12 @@ extends "res://scripts/lobby/casino/table.gd"
 ## bet there (press again for more, up to 1,000 on the table). Your chips stand on the felt layout as a stack
 ## in your colour, so everyone sees every bet; nobody can touch anyone else's (only you bet your chips).
 ## The first bet starts Aunt Dot's 20 s clock (the console LEDs count it down); SPIN NOW (only with a bet
-## of yours down) cuts it to 3 s. Then the whistle: NO MORE BETS, the wheel spins, the number shows on the
+## of yours down) says you're ready, and once everyone with chips down has pressed it the clock is cut to 3 s
+## (2026-12-03, fair play: one player's SPIN NOW used to cut everyone's betting short). Then the whistle: NO MORE BETS, the wheel spins, the number shows on the
 ## LEDs and over the wheel, the stacks pay out.
 ## The spin (network review): the server picks the pocket with its own RNG and sends one event
-## {pocket}; every client spins the wheel and drops the ball into that pocket. The platform shakes when
-## slapped (once per spin each; cosmetic: the server already knows where it lands).
+## {pocket}; every client spins the wheel and drops the ball into that pocket. (Slapping the platform used to
+## shake the wheel under everyone's eyes: gone with fair play, 2026-12-03.)
 ## Rules: 0 and 1..18. A number pays 17:1; RED/BLACK, ODD/EVEN, 1-9/10-18 pay 1:1; 0 takes the even bets.
 
 const N := 19
@@ -33,7 +34,7 @@ var bets: Array = []           # [{"pid", "sq", "amt", "col"}] (one row per play
 var pocket := -1
 var last: Array = []
 var _con_of := {}              # server: pid -> the console they last pressed (their LED)
-var _shook := {}
+var ready_to_spin := {}        # pid -> true: pressed SPIN NOW this round
 var _rng := RandomNumberGenerator.new()
 var _dirty := false
 var _send_t := 0.0
@@ -401,7 +402,7 @@ func button_enabled(pid: int, bid: String) -> bool:
 	if kps[i].handles(bid):
 		return true
 	if k == "spin":
-		return phase == "bets" and timer > HURRY and casino.held_on(id, pid) > 0
+		return phase == "bets" and timer > HURRY and casino.held_on(id, pid) > 0 and not ready_to_spin.has(pid)
 	return phase == "bets"
 
 
@@ -416,10 +417,13 @@ func on_button(pid: int, bid: String) -> void:
 		return
 	if k == "spin":
 		if phase == "bets" and timer > HURRY:
-			timer = HURRY
-			st.hurried += 1
-			_dirty = true
-			sfx("bell", L.at(L.WHEEL + Vector3(2.5, 1.5, 0)), 0.8, 1.2)
+			ready_to_spin[pid] = true
+			kp.flash(pid, "READY", Color(0.5, 1.0, 0.45), 1.5)
+			if all_ready():
+				timer = HURRY
+				st.hurried += 1
+				_dirty = true
+				sfx("bell", L.at(L.WHEEL + Vector3(2.5, 1.5, 0)), 0.8, 1.2)
 		return
 	if not is_square(k):
 		return
@@ -439,17 +443,19 @@ func on_button(pid: int, bid: String) -> void:
 		kp.flash(pid, "NO MORE BETS")
 
 
+## Everyone with chips on the table has pressed SPIN NOW (nobody cuts anyone else's betting short).
+func all_ready() -> bool:
+	for pid in casino.escrow.get(id, {}):
+		if int(casino.escrow[id][pid]) > 0 and not ready_to_spin.has(int(pid)):
+			return false
+	return true
+
+
 func pick_pocket() -> int:
 	return _rng.randi() % N
 
 
 func tick(dt: float) -> void:
-	for p in inside_players():
-		var pid: int = p.peer_id
-		if phase == "spin" and (pressed(pid) & 4) and not _shook.has(pid) and p.global_position.distance_to(L.at(L.WHEEL)) < L.PLATFORM_R + 1.2:
-			_shook[pid] = true
-			bcast("_c_shake", [])
-			sfx("clunk", L.at(L.WHEEL + Vector3(0, 0.6, 0)), 1.3, 0.6)
 	match phase:
 		"bets":
 			if timer >= 0.0:
@@ -479,7 +485,7 @@ func _whistle() -> void:
 	phase = "spin"
 	timer = SPIN_TIME
 	pocket = pick_pocket()
-	_shook.clear()
+	ready_to_spin.clear()
 	st.spins += 1
 	sfx("whistle", L.at(L.WHEEL + Vector3(2.5, 2, 0)), 1.2, 1.0)
 	bcast("_c_spin", [pocket])

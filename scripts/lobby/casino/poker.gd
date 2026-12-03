@@ -22,6 +22,11 @@ extends "res://scripts/lobby/casino/table.gd"
 ##     goes up over the pot ("FULL HOUSE") and the chips slide to the winner.
 ## Money: your stack is held in the casino's escrow for this table (escrow == stack, always), so a crash,
 ## a disconnect or the lobby closing gives you your stack back; chips in the pot belong to the hand.
+## Chip dumping (2026-12-03, fair play): free chips stay free here. A buy-in takes your cashable chips first,
+## then your free ones (Chips.take_free); the stack remembers how many are free ("free"), every chip into the
+## pot carries its owner's share ("ftot"), a pot pays out at the pot's share, and whatever you stand up with
+## brings its free part home as chips_gift (casino.free_held follows the stacks, like the escrow). So friends
+## losing their free daily 1,000s to one player on purpose give that player chips the cashier won't take.
 ## Bots never sit here (casino bots don't gamble friends' chips: they have no wallet), so a lone human sees
 ## WAITING FOR PLAYERS. Labs use lab-only players.
 ## Network: one compact public state on change (no hole cards in it until they're shown), and each
@@ -118,7 +123,7 @@ func _init() -> void:
 
 
 static func _blank() -> Dictionary:
-	return {"pid": 0, "live": false, "fold": false, "allin": false, "acted": false, "lock": false, "bet": 0, "tot": 0, "cards": [], "last": "", "shown": false}
+	return {"pid": 0, "live": false, "fold": false, "allin": false, "acted": false, "lock": false, "bet": 0, "tot": 0, "cards": [], "last": "", "shown": false, "ftot": 0}
 
 
 # ------------------------------------------------------------------ geometry (casino coordinates unless said)
@@ -374,7 +379,9 @@ func on_bet(pid: int, _kind: String, amount: int) -> void:
 	if i < 0 or not occ[i].is_empty():
 		casino.refund(id, pid)   # (can't happen: BUY IN checks first)
 		return
-	occ[i] = {"pid": pid, "name": mode.pname_of(pid), "stack": amount, "buy": amount, "out": false, "to": 0, "new": _in_hand()}
+	var w: Dictionary = casino.wallet(pid)
+	var free := Chips.take_free(w, amount, casino.held_total(pid) - amount) if not w.is_empty() else 0
+	occ[i] = {"pid": pid, "name": mode.pname_of(pid), "stack": amount, "buy": amount, "out": false, "to": 0, "new": _in_hand(), "free": free}
 	st.buyins += 1
 	_esc(i)
 	if stage == "wait":
@@ -390,10 +397,19 @@ func _esc(i: int) -> void:
 	if not casino.escrow.has(id):
 		casino.escrow[id] = {}
 	var e: Dictionary = casino.escrow[id]
+	if not casino.free_held.has(id):
+		casino.free_held[id] = {}
+	var fh: Dictionary = casino.free_held[id]
+	o["free"] = clampi(int(o.get("free", 0)), 0, maxi(0, int(o.stack)))
 	if int(o.stack) > 0:
 		e[int(o.pid)] = int(o.stack)
+		if int(o.free) > 0:
+			fh[int(o.pid)] = int(o.free)
+		else:
+			fh.erase(int(o.pid))
 	else:
 		e.erase(int(o.pid))
+		fh.erase(int(o.pid))
 
 
 ## Stand up from place i with your stack (CASH OUT, walking away, busting). A live hand is folded first.
@@ -477,6 +493,13 @@ func options_for(i: int) -> Dictionary:
 	var to_call := mini(cur_bet - int(h.bet), stack)
 	var max_to := int(h.bet) + stack
 	return {"call": to_call, "min": mini(cur_bet + min_raise, max_to), "max": max_to, "raise": not bool(h.lock) and max_to > cur_bet}
+
+
+func owner_of(place: String) -> int:
+	var i: int = _split(place + ".x")[0]
+	if i < 0 or i >= SEATS:
+		return 0
+	return int(occ[i].pid) if not occ[i].is_empty() else int(claims.get(i, 0))
 
 
 func button_enabled(pid: int, bid: String) -> bool:
@@ -732,6 +755,10 @@ func _put(i: int, a: int) -> void:
 	var h: Dictionary = hs[i]
 	var o: Dictionary = occ[i]
 	a = clampi(a, 0, int(o.stack))
+	var fr := int(o.get("free", 0))
+	var fm := 0 if int(o.stack) <= 0 else mini(fr, roundi(float(a) * fr / float(o.stack)))   # (its share of free chips)
+	o["free"] = fr - fm
+	h["ftot"] = int(h.get("ftot", 0)) + fm
 	o.stack = int(o.stack) - a
 	h.bet = int(h.bet) + a
 	h.tot = int(h.tot) + a
@@ -949,23 +976,33 @@ func _win_uncontested(i: int) -> void:
 ## The pot goes to the winners (place -> chips); RAKE (none) would come off here.
 func _pay(won: Dictionary) -> void:
 	result = {"won": []}
+	var pot := 0
+	var pot_free := 0
+	for h in hs:
+		pot += int(h.tot)
+		pot_free += int(h.get("ftot", 0))
 	for i in won:
 		var o: Dictionary = occ[int(i)]
 		var hp := int(hs[int(i)].pid)
+		var wf := 0 if pot <= 0 else mini(pot_free, roundi(float(won[i]) * pot_free / float(pot)))   # (the pot's share of free chips)
+		pot_free -= wf
+		pot -= int(won[i])
 		if o.is_empty() or int(o.pid) != hp:
 			# (an all-in player who walked off or dropped: the place may even be someone else's now)
-			casino.credit(hp, int(won[i]))
+			casino.credit(hp, int(won[i]), wf)
 			st["away_paid"] = int(st.get("away_paid", 0)) + int(won[i])
 			hs[int(i)].last = "WIN"
 			result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
 			continue
 		o.stack = int(o.stack) + int(won[i])
+		o["free"] = int(o.get("free", 0)) + wf
 		hs[int(i)].last = "WIN"
 		result.won.append([int(i), int(won[i]) - int(hs[int(i)].tot)])
 		_esc(int(i))
 	for h in hs:
 		h.tot = 0
 		h.bet = 0
+		h.ftot = 0
 	_dirty = true
 
 
@@ -1025,8 +1062,9 @@ func teardown() -> void:
 	# to whoever put it in.
 	for h in hs:
 		if int(h.tot) > 0 and int(h.pid) != 0:
-			casino.credit(int(h.pid), int(h.tot))   # (credit: even if they've gone)
+			casino.credit(int(h.pid), int(h.tot), int(h.get("ftot", 0)))   # (credit: even if they've gone)
 		h.tot = 0
+		h.ftot = 0
 	for i in SEATS:
 		occ[i] = {}
 

@@ -39,6 +39,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## what it copies; a hunter's ball that hits real scenery stuns the thrower; the move input is scaled once.
 ## Not done: grab reach on a fake vs the real thing (player._size_of, a shared file). Bot hunters never throw balls.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "prop_hunt",
 	"name": "JUST A LAMP",
@@ -1348,7 +1349,7 @@ func _update_looks(done: bool) -> void:
 		_me_arrow.visible = show
 		if show:
 			var size: Vector3 = KINDS[int(_looks[me][0])]["size"]
-			_me_arrow.global_position = mine.global_position + Vector3.UP * (-0.85 + size.y + 0.45 + sin(Time.get_ticks_msec() * 0.005) * 0.05)
+			_me_arrow.global_position = Interp.drawn_pos(mine) + Vector3.UP * (-0.85 + size.y + 0.45 + sin(Time.get_ticks_msec() * 0.005) * 0.05)
 
 
 ## The yellow "you'd grab this" arrow (player.gd, your own screen only). Props: it points at what {use}
@@ -1359,12 +1360,13 @@ func _update_marker(me: int) -> void:
 	if p == null or not (p.get("_marker") is MeshInstance3D):
 		return
 	var mk: MeshInstance3D = p._marker
+	Interp.off(mk)   # placed every frame here (player.gd places it per tick elsewhere)
 	var bob := sin(Time.get_ticks_msec() * 0.006) * 0.06
 	if not _cl_hunter(me):
 		var c = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing) if _cl.get("ph", "") in ["countdown", "play"] else null
 		mk.visible = c != null and kind_of(c) != _cl_kind(me)
 		if mk.visible:
-			mk.global_position = c.global_position + Vector3.UP * (0.4 + float(c.radius) + bob)
+			mk.global_position = Interp.drawn_pos(c) + Vector3.UP * (0.4 + float(c.radius) + bob)
 		return
 	if not mk.visible:
 		return
@@ -1374,7 +1376,7 @@ func _update_marker(me: int) -> void:
 		var kd: Dictionary = KINDS[_cl_kind(c.peer_id)]
 		var size: Vector3 = kd["size"]
 		var r: float = Build.parts_radius(kd["parts"]) if kd.has("parts") else size.length() * 0.5
-		mk.global_position = c.global_position + Vector3.UP * (-0.85 + size.y * 0.5 + 0.4 + r + bob)
+		mk.global_position = Interp.drawn_pos(c) + Vector3.UP * (-0.85 + size.y * 0.5 + 0.4 + r + bob)
 
 
 func make_look(p: Node3D, k: int) -> Node3D:
@@ -1413,8 +1415,9 @@ func _update_cones(done: bool) -> void:
 		if c == null:
 			c = _make_cone((_cl.get("its", []) as Array).has(p.peer_id))
 			_cones[p.peer_id] = c
-		c.global_position = p.global_position + Vector3.UP * 1.12
-		c.rotation = Vector3(0, p.rotation.y, 0)
+		var px := Interp.drawn(p)
+		c.global_position = px.origin + Vector3.UP * 1.12
+		c.rotation = Vector3(0, px.basis.get_euler().y, 0)
 
 
 func _make_cone(big: bool) -> MeshInstance3D:

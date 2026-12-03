@@ -14,10 +14,10 @@ const DEFAULTS := {
 	"jump": ["Jump / boost", ["k:%d" % KEY_SPACE], ["b:%d" % JOY_BUTTON_A]],
 	"grab": ["Grab (tap: pick up / place, hold: hang on) / paddle", ["m:%d" % MOUSE_BUTTON_LEFT], ["a:%d:1" % JOY_AXIS_TRIGGER_RIGHT]],
 	"slap": ["Slap / throw (hold to throw further) / ram", ["m:%d" % MOUSE_BUTTON_RIGHT], ["b:%d" % JOY_BUTTON_RIGHT_SHOULDER]],
-	"use": ["Interact (get in, tape...)", ["k:%d" % KEY_E], ["b:%d" % JOY_BUTTON_X]],
+	"use": ["Interact (get in / out, tape...)", ["k:%d" % KEY_E], ["b:%d" % JOY_BUTTON_X]],
 	"rotate": ["Turn what you carry", ["k:%d" % KEY_Q], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
 	"sprint": ["Sprint", ["k:%d" % KEY_SHIFT], ["b:%d" % JOY_BUTTON_LEFT_SHOULDER]],
-	"reload": ["Reload (paintball)", ["k:%d" % KEY_R], ["b:%d" % JOY_BUTTON_X]],
+	"reload": ["Reload (shooters; pad: shares X with Interact)", ["k:%d" % KEY_R], ["b:%d" % JOY_BUTTON_X]],
 	"crouch": ["Crouch / slide (paintball)", ["k:%d" % KEY_C, "k:%d" % KEY_CTRL], ["b:%d" % JOY_BUTTON_B]],
 	"brake": ["Brake / reverse (driving)", [], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
 	"vote": ["Vote for the next game (lobby)", ["k:%d" % KEY_V], ["b:%d" % JOY_BUTTON_Y]],
@@ -31,7 +31,7 @@ const DEFAULTS := {
 	"menu": ["Pause menu", ["k:%d" % KEY_ESCAPE], ["b:%d" % JOY_BUTTON_START]],
 	"chat": ["Text chat (Tab: All / Team)", ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], []],
 	"chat_team": ["Team chat", ["k:%d" % KEY_Y], []],
-	"voice_ptt": ["Push to talk (voice)", ["k:%d" % KEY_T], []],
+	"voice_ptt": ["Push to talk (voice)", ["k:%d" % KEY_T], ["b:%d" % JOY_BUTTON_DPAD_LEFT]],
 	"bug_report": ["Report a bug", ["k:%d" % KEY_F8], []],
 }
 ## The old layout's saved bindings (E grab / F slap / Q use) are dropped once: the scheme changed.
@@ -77,6 +77,30 @@ static func setup() -> void:
 		var kb: Array = cfg.get_value("controls", action + ".kb", DEFAULTS[action][1])
 		var pad: Array = cfg.get_value("controls", action + ".pad", DEFAULTS[action][2])
 		_apply(action, kb + pad)
+	_menu_pad()
+
+
+## Godot's built-in menu actions have no controller confirm / back: A presses the focused button, B backs out
+## (the D-pad / left stick already move the focus). Pad events match any pad slot.
+static func _menu_pad() -> void:
+	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		if not InputMap.has_action(pair[0]):
+			continue
+		var has := false
+		for e in InputMap.action_get_events(pair[0]):
+			if e is InputEventJoypadButton and e.button_index == pair[1]:
+				has = true
+		if not has:
+			var e := InputEventJoypadButton.new()
+			e.device = -1
+			e.button_index = pair[1]
+			InputMap.action_add_event(pair[0], e)
+	# (the built-in focus / scroll actions: make their pad events match any pad slot too)
+	for a in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_page_up", "ui_page_down"]:
+		if InputMap.has_action(a):
+			for e in InputMap.action_get_events(a):
+				if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+					e.device = -1
 
 
 static func _apply(action: String, codes: Array) -> void:
@@ -89,7 +113,17 @@ static func _apply(action: String, codes: Array) -> void:
 			InputMap.action_add_event(action, e)
 
 
+## Every event matches any device (-1): an event built in code is device 0 by default, so a controller the OS
+## lists in another slot (a second pad, Steam's virtual pad, DS4Windows, a wheel or headset registered first)
+## showed controller prompts but moved nothing.
 static func event_of(code: String) -> InputEvent:
+	var e := _event_of(code)
+	if e != null:
+		e.device = -1
+	return e
+
+
+static func _event_of(code: String) -> InputEvent:
 	var p := code.split(":")
 	match p[0]:
 		"k":
