@@ -323,6 +323,10 @@ next to their own pie stash, which is brought over from their spot on the blanke
 | 9-11 (2 geese) | 2 | 10 m | 18 s | 5 | +5 |
 The `ddg_roast` lab measures the escape rate with bots per row and these numbers are the knobs.
 
+As built (2026-12-03 tuning): two geese (9+ players) have their own rows, picked by the number of geese, with
+**one pool** and a **9 s** roast: up to 11 roasters the pool is 18 m out with a 1.1 m rim, 12+ roasters 14 m and
+0.8 m. Bot labs: either goose escaping in 27-40% of roasts at 9-16 players (it was 52% at 12 and 85% at 9-10).
+
 ---
 
 ## 7. The goose costume and the strike feathers

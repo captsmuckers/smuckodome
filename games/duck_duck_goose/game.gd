@@ -45,6 +45,9 @@ extends "res://scripts/modes/round_mode.gd"
 ## - ddg_roast was flaky: its 0.08-0.60 band sat one standard deviation above the 12-player rate (30 roasts =
 ##   +-0.09), and the 4 sizes took 5-6 min against check_game's 400 s. Now ddg_roast (2, 4, 8) +
 ##   ddg_roast_big (12, 16), per-size 0 < e < 0.8 plus a pooled band (0.12-0.55; 0.12-0.65 for the two-geese sizes); ROAST_T_TWO 14 -> 12 s.
+## Bug hunt (2026-12-03): two geese get their own ROAST_SCALE_TWO, picked by the geese count (9-10 players used
+##   the one-goose two-pool row: 83-87% escapes). 18 m pool / rim 1.1 / 9 s up to 11 roasters, 14 m / 0.8 beyond;
+##   measured 0.27 (9), 0.33-0.40 (10), 0.30-0.33 (12), 0.27 (14), 0.30 (16); two-geese lab band now 0.10-0.50.
 
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
@@ -114,7 +117,7 @@ const LICK_KNOCK := 0.5          # slapping Biscuit: he licks you
 const REVEAL_T := 3.0
 const END_T := 2.5
 const ROAST_T := 15.0
-const ROAST_T_TWO := 12.0        # two geese (14 -> 12, phase 2: either goose escaping took ~55% of rounds)
+const ROAST_T_TWO := 9.0         # two geese (14 -> 12 phase 2; 12 -> 9 bug hunt 2026-12-03: either escaping took ~52%)
 const ROAST_T_SHORT := 8.0
 const HEAT := 5.0                # doneness per second on the bars
 const HOP_EVERY := 0.6           # hot-foot hops on the bars
@@ -146,6 +149,11 @@ const REFILL_EVERY := 1.0
 const AMMO_LIFE := 5.0           # loose ammo nobody holds vanishes after this
 # roasters -> [pools, pool distance from the grill centre, bottle doneness, extra rim height (m)]
 const ROAST_SCALE := [[2, 1, 13.0, 10.0, 0.6], [5, 2, 12.5, 7.0, 0.0], [8, 2, 11.0, 6.0, 0.0], [99, 1, 15.0, 5.0, 0.8]]
+# two geese (9+ players), same columns. Picked by the geese count, not the roasters: at 9-10 players (7-8
+# roasters) the one-goose "6-8" row gave two geese two close pools and 83-87% escapes. Bug hunt 2026-12-03:
+# 15 m / rim 0.8 / 12 s escaped 50-57% at 12 players; 18 m / 1.1 / 9 s (ROAST_T_TWO) lands in 0.2-0.35 up to 11
+# roasters, but 12+ roasters block so well that it fell to 0.10-0.17: 14 m / 0.8 there (0.27-0.30 at 14-16).
+const ROAST_SCALE_TWO := [[11, 1, 18.0, 5.0, 1.1], [99, 1, 14.0, 5.0, 0.8]]
 
 # ================================================================== the yard (fixed)
 const YARD := 20.0
@@ -1637,7 +1645,7 @@ func _place_roast() -> void:
 		k += 1
 	var rs := _roasters()
 	var nr := rs.size()
-	roast_cfg = _roast_scale(nr)
+	roast_cfg = _roast_scale(nr, geese.size())
 	for i in nr:
 		var a := TAU * (i + 0.5) / maxf(nr, 1.0) - PI * 0.5
 		hold_pos[rs[i]] = GRILL + Vector3(cos(a), 0, sin(a)) * (SAUCE_R + 0.4) + Vector3.UP * 1.0
@@ -1669,8 +1677,9 @@ func _place_roast() -> void:
 			_box_body(Vector3(0.24, extra, GRILL_R * TAU / segs + 0.05), rp, -ra)
 
 
-func _roast_scale(nr: int) -> Array:
-	for row in ROAST_SCALE:
+func _roast_scale(nr: int, n_geese := 1) -> Array:
+	var tab: Array = ROAST_SCALE_TWO if n_geese >= 2 else ROAST_SCALE
+	for row in tab:
 		if nr <= int(row[0]):
 			return [row[1], row[2], row[3], row[4]]
 	return [2, 10.0, 5.0, 0.0]
@@ -3665,9 +3674,13 @@ func _lab_sim_roast() -> void:
 					pooled += e / float(ROAST_SIZES.size())
 					ok = ok and e > 0.0 and e < 0.8
 				lab_m["escape_pooled"] = pooled
-				# (two geese at 12+: either one escaping counts, so the big lab's pooled rate sits ~0.4-0.5: cap 0.65)
+				# (two geese: either one escaping counts. ROAST_SCALE_TWO + ROAST_T_TWO were re-tuned 2026-12-03 from
+				# ~0.52 to ~0.2-0.35 at 9-16 players, so the big lab's band is 0.10-0.50: 60 roasts, sd ~0.06)
 				if ROAST_SIZES.size() >= 2:
-					ok = ok and pooled >= 0.12 and pooled <= (0.65 if ROAST_SIZES.min() >= TWO_BLANKETS_AT else 0.55)
+					if ROAST_SIZES.min() >= TWO_BLANKETS_AT:
+						ok = ok and pooled >= 0.10 and pooled <= 0.50
+					else:
+						ok = ok and pooled >= 0.12 and pooled <= 0.55
 				lab_m["pool_ends_with_goose_winner"] = bool(_l.get("winner_ok", true))
 				if ROAST_SIZES.max() >= TWO_BLANKETS_AT:
 					lab_m["two_geese"] = bool(_l.get("two_geese", false))
