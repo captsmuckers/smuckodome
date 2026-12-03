@@ -17,18 +17,18 @@ const META := {
 	"players": [1, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Survive the work day: hold out until 5 PM, then ride the elevator down.",
+		"goal": "Survive the night: every hour is a round, and it never stops. The elevator out comes at 5 PM, then every 2nd hour.",
 		"how": [
-			"{slap} fires your weapon. {grab} picks up office junk, {slap} throws it. Kills earn $.",
-			"Aim at a button and press {grab} to buy: doors, wall weapons, snacks, Secret Santa. Hold it on a window's FIX.",
-			"Hold {use} on a downed friend to revive them. Most machines need POWER: the breaker is in the IT Closet.",
-			"Ends when everyone is down, or when you clock out in the elevator (it comes back for overtime).",
+			"{slap} fires, {reload} reloads, {rotate} swaps your 2 guns. Hits pay $10; headshot and melee kills pay most.",
+			"Aim at a button, press {grab}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
+			"Hold a window's FIX to board it up. Hold {use} on a downed friend to revive. The breaker (IT Closet) powers the machines.",
+			"Kills drop power-ups. THE BIG COPIER upgrades your gun. Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the coworkers",
 	},
 	"shot_cam": "0,30,22,0,0,-1",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -51,28 +51,38 @@ const CAP := 24
 const BOARD_T := 0.9            # seconds per board you put back
 const BOARD_CAP := 200          # $ per round per player from boards
 const HIT_PAY := 10
-const KILL_PAY := {"gun": 60, "prop": 100, "melee": 130, "trap": 60, "boom": 60}
+## CoD: +10 a hit; a kill pays 50 (body), 100 (headshot), 130 (melee). Thrown junk pays 100 (our physics twist).
+const KILL_PAY := {"gun": 50, "head": 100, "prop": 100, "melee": 130, "trap": 50, "boom": 50}
+const HEAD_X := 2.0             # headshot damage
+const BOT_HEAD := 0.2           # bots (no camera): this share of their shots are headshots
 
-## Weapons: dmg, cooldown, ammo (-1 = infinite), kind, price (wall), ammo price
+## Weapons (CoD-style: a magazine and a reserve, {reload} moves one into the other; a COPY doubles both):
+## dmg, cooldown, mag (-1 = never runs out: melee, the shredder), res (reserve; 0 = no reloads: throwables),
+## rl (reload seconds), kind, price (wall), refill (ammo at the same wall)
 const WEAPONS := {
-	"STAPLER": {"dmg": 25.0, "cd": 0.42, "ammo": -1, "kind": "line", "push": 1.5},
-	"STAPLE GUN": {"dmg": 40.0, "cd": 0.12, "ammo": 160, "kind": "line", "push": 1.2, "price": 500, "refill": 250},
-	"FIRE EXTINGUISHER": {"dmg": 9.0, "cd": 0.1, "ammo": 110, "kind": "cone", "push": 5.5, "price": 750, "refill": 300},
-	"TONER GRENADES": {"dmg": 380.0, "cd": 0.8, "ammo": 3, "kind": "nade", "push": 9.0, "price": 250, "refill": 250},
-	"GOLF CLUB": {"dmg": 520.0, "cd": 0.55, "ammo": -1, "kind": "club", "push": 11.0, "price": 1500, "refill": 0},
+	"STAPLER": {"dmg": 25.0, "cd": 0.3, "mag": 12, "res": 84, "rl": 1.2, "kind": "line", "push": 1.5},
+	"STAPLE GUN": {"dmg": 40.0, "cd": 0.12, "mag": 30, "res": 150, "rl": 2.0, "kind": "line", "push": 1.2, "price": 500, "refill": 250},
+	"FIRE EXTINGUISHER": {"dmg": 9.0, "cd": 0.1, "mag": 55, "res": 110, "rl": 2.2, "kind": "cone", "push": 5.5, "price": 750, "refill": 300},
+	"TONER GRENADES": {"dmg": 380.0, "cd": 0.8, "mag": 3, "res": 0, "rl": 0.0, "kind": "nade", "push": 9.0, "price": 250, "refill": 250},
+	"GOLF CLUB": {"dmg": 520.0, "cd": 0.55, "mag": -1, "res": 0, "rl": 0.0, "kind": "club", "push": 11.0, "price": 1500, "refill": 0},
+	"HOLE PUNCH": {"dmg": 45.0, "cd": 0.75, "mag": 6, "res": 36, "rl": 2.6, "kind": "pellets", "push": 3.0, "pellets": 6, "price": 1000, "refill": 500},
 	# Secret Santa rolls
-	"T-SHIRT CANNON": {"dmg": 110.0, "cd": 0.55, "ammo": 24, "kind": "line", "push": 10.0, "pierce": 3, "vis": 1},
-	"FAX MACHINE": {"dmg": 260.0, "cd": 1.7, "ammo": 12, "kind": "fax", "push": 7.0},
-	"BIRTHDAY CAKE": {"dmg": 520.0, "cd": 1.0, "ammo": 2, "kind": "nade", "push": 10.0},
-	"SPEAKERPHONE": {"dmg": 3.0, "cd": 0.1, "ammo": 160, "kind": "speaker", "push": 8.5},
-	"LASER POINTER": {"dmg": 0.0, "cd": 0.1, "ammo": 300, "kind": "laser", "push": 0.0},
-	"PAPER SHREDDER": {"dmg": 32.0, "cd": 0.1, "ammo": -1, "kind": "shred", "push": 2.0},
-	"COFFEE CANNON": {"dmg": 450.0, "cd": 0.7, "ammo": 20, "kind": "coffee", "push": 6.0},
-	"PARTICIPATION TROPHY": {"dmg": 1.0, "cd": 0.5, "ammo": 1, "kind": "trophy", "push": 0.5},
+	"T-SHIRT CANNON": {"dmg": 110.0, "cd": 0.55, "mag": 6, "res": 24, "rl": 2.5, "kind": "line", "push": 10.0, "pierce": 3, "vis": 1},
+	"FAX MACHINE": {"dmg": 260.0, "cd": 1.7, "mag": 4, "res": 8, "rl": 1.6, "kind": "fax", "push": 7.0},
+	"BIRTHDAY CAKE": {"dmg": 520.0, "cd": 1.0, "mag": 1, "res": 2, "rl": 1.0, "kind": "nade", "push": 10.0},
+	"SPEAKERPHONE": {"dmg": 3.0, "cd": 0.1, "mag": 80, "res": 160, "rl": 2.0, "kind": "speaker", "push": 8.5},
+	"LASER POINTER": {"dmg": 0.0, "cd": 0.1, "mag": 150, "res": 300, "rl": 1.5, "kind": "laser", "push": 0.0},
+	"PAPER SHREDDER": {"dmg": 32.0, "cd": 0.1, "mag": -1, "res": 0, "rl": 0.0, "kind": "shred", "push": 2.0},
+	"COFFEE CANNON": {"dmg": 450.0, "cd": 0.7, "mag": 20, "res": 60, "rl": 2.6, "kind": "coffee", "push": 6.0},
+	"PARTICIPATION TROPHY": {"dmg": 1.0, "cd": 0.5, "mag": 1, "res": 0, "rl": 0.0, "kind": "trophy", "push": 0.5},
+	"RUBBER BAND GATLING": {"dmg": 55.0, "cd": 0.08, "mag": 100, "res": 300, "rl": 4.0, "kind": "line", "push": 1.4, "pierce": 2},
 }
-## Secret Santa: roll, weight
-const ROLLS := [["T-SHIRT CANNON", 20], ["FAX MACHINE", 18], ["BIRTHDAY CAKE", 18], ["SPEAKERPHONE", 12], ["LASER POINTER", 12],
-	["PAPER SHREDDER", 7], ["COFFEE CANNON", 5], ["PARTICIPATION TROPHY", 10]]
+## Secret Santa: roll, weight. Like CoD's box, it also offers the wall guns, and never one you're holding.
+const ROLLS := [["T-SHIRT CANNON", 16], ["FAX MACHINE", 12], ["BIRTHDAY CAKE", 12], ["SPEAKERPHONE", 9], ["LASER POINTER", 8],
+	["PAPER SHREDDER", 7], ["COFFEE CANNON", 5], ["PARTICIPATION TROPHY", 8], ["HOLE PUNCH", 10], ["RUBBER BAND GATLING", 9],
+	["STAPLE GUN", 6], ["FIRE EXTINGUISHER", 5], ["GOLF CLUB", 4]]
+const COPY_REFILL := 1500       # ammo for a COPY at its wall (CoD: Pack-a-Punched wall ammo costs a lot more)
+const SLOTS := 2                # CoD: two guns (SECOND MONITOR, the Mule Kick, makes it three)
 const BOX_PRICE := 950
 const COPIER_PRICE := 3000
 const TRAP_PRICE := 1000
@@ -82,24 +92,33 @@ const TRAP_COOL := 60.0
 const COPY_NAMES := {"STAPLE GUN": "DOUBLE-SIDED STAPLER", "FIRE EXTINGUISHER": "FOAM PARTY", "T-SHIRT CANNON": "XXL",
 	"BIRTHDAY CAKE": "TIERED CAKE", "COFFEE CANNON": "QUAD ESPRESSO", "STAPLER": "STAPLER COPY", "TONER GRENADES": "TONER (HIGH YIELD)",
 	"GOLF CLUB": "GOLF CLUB COPY", "FAX MACHINE": "FAX FAX", "SPEAKERPHONE": "CONFERENCE CALL", "LASER POINTER": "LASER POINTER PRO",
-	"PAPER SHREDDER": "CROSS-CUT SHREDDER", "PARTICIPATION TROPHY": "PARTICIPATION TROPHY (COPY)"}
+	"PAPER SHREDDER": "CROSS-CUT SHREDDER", "PARTICIPATION TROPHY": "PARTICIPATION TROPHY (COPY)", "HOLE PUNCH": "THREE-HOLE PUNCH",
+	"RUBBER BAND GATLING": "RUBBER BAND BARRAGE"}
 ## Power-up drops: name, model, line
+## (CoD: Max Ammo, Double Points, Insta-Kill, Nuke, Carpenter, Fire Sale)
 const DROPS := [["SUPPLY ORDER", "food/pizza-box", "FULL AMMO"], ["CASUAL FRIDAY", "wear/ballcap", "2x $"],
 	["PINK SLIP", "", "1-HIT KILLS"], ["ALL-HANDS MEETING", "food/soda-can", "EVERYONE DROPS"],
-	["FACILITIES", "wear/hardhat", "WINDOWS FIXED"]]
+	["FACILITIES", "wear/hardhat", "WINDOWS FIXED"], ["BUDGET SURPLUS", "holiday/present-a-cube", "SANTA $10"]]
+const DROP_CHANCE := 0.025      # per kill
+const DROPS_PER_ROUND := 4      # CoD's cap
+const SURPLUS_PRICE := 10
 ## New-type callouts (one each, the first time)
 const CALLOUTS := {1: "REPLY-ALL: HE POPS", 2: "IT GUY: HE CHARGES", 3: "MIDDLE MANAGER: HE DRAGS", 5: "THE CEO"}
 
 ## Break-room snacks: price, needs power, model (worn on your shoulders)
 const PERK_INFO := {
 	"DONUT": {"price": 2500, "model": "food/donut-sprinkles", "what": "take 5 hits instead of 3"},
-	"ESPRESSO": {"price": 2000, "model": "", "what": "+30% sprint and fire rate"},
+	"ESPRESSO": {"price": 2000, "model": "", "what": "+30% fire rate"},
 	"ENERGY DRINK": {"price": 1500, "model": "food/soda-can", "what": "revive twice as fast (solo: pick yourself up, 3 times)"},
-	"OFFICE BURRITO": {"price": 2000, "model": "food/burger", "what": "going down lets out a stink blast"},
-	"SECOND MONITOR": {"price": 4000, "model": "furniture/computerScreen", "what": "a second weapon slot ({rotate} swaps)"},
+	"OFFICE BURRITO": {"price": 2000, "model": "food/burger", "what": "a stink blast when you go down or reload an empty magazine"},
+	"SECOND MONITOR": {"price": 4000, "model": "furniture/computerScreen", "what": "a third weapon slot ({rotate} swaps)"},
+	"DRIVE-THRU FRIES": {"price": 3000, "model": "food/fries", "what": "reload twice as fast"},
+	"SUGAR RUSH": {"price": 2000, "model": "food/cupcake", "what": "run faster"},
 }
 const MAX_PERKS := 4
-const PERK_LETTER := {"DONUT": "D", "ESPRESSO": "E", "ENERGY DRINK": "N", "OFFICE BURRITO": "B", "SECOND MONITOR": "M"}
+## HUD perk icons: a letter on the snack's colour (the machines are painted the same colour)
+const PERK_LETTER := {"DONUT": "D", "ESPRESSO": "E", "ENERGY DRINK": "N", "OFFICE BURRITO": "B", "SECOND MONITOR": "M",
+	"DRIVE-THRU FRIES": "F", "SUGAR RUSH": "S"}
 
 enum { UP, DOWN, BENCH, OUT, HIRE }
 const ST_NAMES := ["", "OUT COLD", "balcony", "clocked out", "new hire"]
@@ -138,6 +157,8 @@ var drops: Array = []            # [{"k": index, "pos": Vector2, "t": life}]
 var _drop_t := -99.0
 var double_t := 0.0
 var pink_t := 0.0
+var surplus_t := 0.0            # BUDGET SURPLUS (CoD's Fire Sale): the Secret Santa costs $10 and stays put
+var _drops_round := 0
 var fire_drill := false
 var _seen_kinds := {}
 var _last_kill := Vector2(9999, 9999)   # where the last coworker fell (the FIRE DRILL's SUPPLY ORDER)
@@ -283,9 +304,36 @@ func _pstate(pid: int) -> Dictionary:
 	return pl[pid]
 
 
-func _weapon(wname: String) -> Dictionary:
-	var w: Dictionary = WEAPONS.get(wname, WEAPONS["STAPLER"])
-	return {"w": wname, "ammo": int(w.ammo), "up": false}
+func _weapon(wname: String, up := false) -> Dictionary:
+	var w := {"w": wname, "ammo": 0, "res": 0, "up": up}
+	_fill(w)
+	return w
+
+
+## Magazine and reserve sizes (a COPY carries twice as much, like a Pack-a-Punched gun).
+static func mag_of(w: Dictionary) -> int:
+	var spec: Dictionary = WEAPONS.get(str(w.w), WEAPONS["STAPLER"])
+	return int(spec.mag) * (2 if int(spec.mag) > 0 and bool(w.get("up", false)) else 1)
+
+
+static func res_of(w: Dictionary) -> int:
+	var spec: Dictionary = WEAPONS.get(str(w.w), WEAPONS["STAPLER"])
+	return int(spec.res) * (2 if bool(w.get("up", false)) else 1)
+
+
+## Full magazine and full reserve (a wall refill, a SUPPLY ORDER).
+static func _fill(w: Dictionary) -> void:
+	w.ammo = mag_of(w)
+	w.res = res_of(w)
+
+
+static func _full(w: Dictionary) -> bool:
+	return int(w.ammo) >= mag_of(w) and int(w.get("res", 0)) >= res_of(w)
+
+
+## How many guns you can carry: 2, 3 with SECOND MONITOR.
+static func _nslots(s: Dictionary) -> int:
+	return SLOTS + (1 if (s.perks as Array).has("SECOND MONITOR") else 0)
 
 
 func on_player_spawned(p) -> void:
@@ -380,10 +428,10 @@ const FILLER_NAMES := ["Gary", "Linda", "Doug", "Trish", "Marv", "Deb", "Stu", "
 var fillers: Array = []
 
 
-func _fill_squad() -> void:
-	if Net.lab != "" or not game.is_server:
+func _fill_squad(force := false) -> void:
+	if (Net.lab != "" and not force) or not game.is_server:
 		return
-	var n := game.players_by_peer.size()
+	var n: int = game.players_by_peer.size()
 	# too many: the newest filler goes home
 	while n > SQUAD and not fillers.is_empty():
 		var pid: int = fillers.pop_back()
@@ -469,6 +517,7 @@ func _start_round() -> void:
 		round_total = int(round(round_total * 0.6))
 	queue = round_total
 	spawned_round = 0
+	_drops_round = 0
 	last_t = 0.0
 	spawn_t = 1.0
 	stage = "wave"
@@ -914,11 +963,13 @@ func _players_tick(dt: float) -> void:
 				s.max = 5 if (s.perks as Array).has("DONUT") else HITS
 				if int(s.hp) < int(s.max) and float(s.hit_t) > REGEN_T:
 					s.hp = s.max
-				if (s.perks as Array).has("ESPRESSO") and (b & 16) and p.grab_target == null and p.knocked <= 0.0:
+				if (s.perks as Array).has("SUGAR RUSH") and (b & 16) and p.grab_target == null and p.knocked <= 0.0:
 					var mv: Vector2 = inp.get("m", Vector2.ZERO)
 					p.apply_central_force(Vector3(mv.x, 0, mv.y) * p.mass * 9.0)
 				if (pressed & 64) and p.grab_target == null and (s.slots as Array).size() > 1:
-					s.cur = 1 - int(s.cur)
+					s.cur = (int(s.cur) + 1) % (s.slots as Array).size()   # {rotate}: next gun (a swap cancels a reload)
+					s.rl = 0.0
+				_reload_tick(p, s, pressed, dt)
 				_fire_tick(p, s, b, pressed, dt)
 				_use_tick(p, s, b, pressed, dt)
 			DOWN:
@@ -940,17 +991,60 @@ func _cur_weapon(s: Dictionary) -> Dictionary:
 	return slots[int(s.cur)]
 
 
+## The gun in your hands: your current slot, or the loaner STAPLER while you're down without one.
+func _held(s: Dictionary) -> Dictionary:
+	if int(s.st) == DOWN and s.has("loaner"):
+		return s.loaner
+	return _cur_weapon(s)
+
+
+## {reload}: magazine from the reserve (DRIVE-THRU FRIES: twice as fast). An empty magazine reloads by itself
+## when you pull the trigger.
+func _reload_tick(p, s: Dictionary, pressed: int, dt: float) -> void:
+	var w := _held(s)
+	if float(s.get("rl", 0.0)) > 0.0:
+		s.rl = float(s.rl) - dt
+		if float(s.rl) <= 0.0:
+			s.rl = 0.0
+			var take := mini(mag_of(w) - int(w.ammo), int(w.res))
+			w.ammo = int(w.ammo) + take
+			w.res = int(w.res) - take
+		return
+	if (pressed & 128) and _can_reload(w):
+		_start_reload(p, s, w)
+
+
+static func _can_reload(w: Dictionary) -> bool:
+	return mag_of(w) > 0 and int(w.ammo) < mag_of(w) and int(w.get("res", 0)) > 0 and float(WEAPONS.get(str(w.w), {}).get("rl", 0.0)) > 0.0
+
+
+func _start_reload(p, s: Dictionary, w: Dictionary) -> void:
+	var t: float = float(WEAPONS[str(w.w)].rl) * (0.5 if (s.perks as Array).has("DRIVE-THRU FRIES") else 1.0)
+	s.rl = t
+	s.rl_max = t
+	s.reloads = int(s.get("reloads", 0)) + 1
+	_fx_all("_c_sound", ["click", p.global_position, 0.8, 0.8])
+	# OFFICE BURRITO (CoD's Electric Cherry): reloading an empty magazine lets out a little stink blast
+	if int(w.ammo) == 0 and (s.perks as Array).has("OFFICE BURRITO"):
+		var at := Vector2(p.global_position.x, p.global_position.z)
+		crowd.blast(at, 2.6, 40.0 + 10.0 * round_no, 7.0, p.peer_id, "boom", 0.9)
+		_fx_all("_c_boom", [0, p.global_position, "stink"])
+
+
 func _fire_tick(p, s: Dictionary, b: int, pressed: int, _dt: float) -> void:
 	if p.grab_target != null or p.knocked > 0.0 or p.vehicle != null:
 		return
 	if not (b & 4) or float(s.cd) > 0.0:
 		return
-	# a coworker right in front of you: the slap is a shove (melee) instead of a shot
+	# a coworker right in front of you: the slap is a shove (melee) instead of a shot (it cancels a reload, like a knife)
 	if pressed & 4:
 		var m := _melee_target(p)
 		if m > 0:
+			s.rl = 0.0
 			_melee(p, s, m)
 			return
+	if float(s.get("rl", 0.0)) > 0.0:
+		return
 	var w := _cur_weapon(s)
 	_fire(p, s, w, pressed)
 
@@ -982,14 +1076,13 @@ func _melee(p, s: Dictionary, id: int) -> void:
 func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	var spec: Dictionary = WEAPONS.get(str(w.w), WEAPONS["STAPLER"])
 	if int(w.ammo) == 0:
-		s.cd = 0.5
-		var wall := false
-		for wb in Floor.WALLBUYS:
-			if wb[0] == str(w.w):
-				wall = true
-		if not wall:
-			# Secret Santa weapons can't be refilled: toss it, back to the trusty stapler
-			(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+		# empty: reload if there's a reserve, else click (the gun stays yours until a wall or a SUPPLY ORDER fills it)
+		if _can_reload(w):
+			_start_reload(p, s, w)
+		else:
+			s.cd = 0.4
+			if pressed & 4:
+				_fx_all("_c_sound", ["click", p.global_position, 0.5, 1.6])
 		return
 	var kind: String = spec.kind
 	if kind in ["nade", "fax", "trophy"] and not (pressed & 4):
@@ -1023,10 +1116,17 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 			_fx_all("_c_boom", [0, end, "coffee"])
 		"fax":
 			_throw_fax(p, dmg, up)
+		"pellets":
+			for k in int(spec.get("pellets", 6)) * (2 if up else 1):
+				_shoot_line(p, float(spec.dmg) * (1.5 if up else 1.0), float(spec.push), 1, 0, 11.0, 0.13)
 		"trophy":
 			_shoot_line(p, 1.0, 0.5, 1, 0)
 			_say("YOU TRIED.", false)
-			(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+			if (s.slots as Array).size() > 1:
+				(s.slots as Array).remove_at(int(s.cur))
+				s.cur = 0
+			else:
+				(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
 		_:
 			if str(w.w) == "STAPLE GUN" and up:
 				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05)
@@ -1267,10 +1367,31 @@ func _shoot_line(p, dmg: float, push: float, pierce: int, vis: int, rng := 26.0,
 			break
 		var d: Dictionary = crowd.z[c[1]]
 		end = Vector3(d.x, o.y, d.z)
-		_hit(p.peer_id, c[1], dmg, dir * push, "gun", 0.15)
+		if _headshot(p, d):
+			stats.heads = int(stats.get("heads", 0)) + 1
+			_hit(p.peer_id, c[1], dmg * HEAD_X, dir * push, "head", 0.15)
+		else:
+			_hit(p.peer_id, c[1], dmg, dir * push, "gun", 0.15)
 		n += 1
 	_fx_all("_c_shot", [o, end, vis])
 	return end
+
+
+## A headshot: the crosshair's camera ray (input "o" + "a") passes through the coworker's head. Bots have no
+## camera: a share of their shots count.
+func _headshot(p, d: Dictionary) -> bool:
+	if d.k == Crowd.CEO:
+		return false
+	if not p.has_cam:
+		return randf() < BOT_HEAD if p.peer_id >= 900 or Net.is_bot(p.peer_id) else false
+	var sc: float = float(Crowd.KINDS[d.k][2])
+	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
+	var a: Vector3 = p.aim.normalized()
+	var v: Vector3 = head - p.cam_o
+	var along := v.dot(a)
+	if along < 0.5:
+		return false
+	return (v - a * along).length() < 0.32 * sc
 
 
 ## Damage a coworker and pay for it.
@@ -1360,16 +1481,26 @@ func _fax_step(nd: Dictionary) -> bool:
 
 # ------------------------------------------------------------------ the gamble: box, copier, drops, traps
 
-func _roll() -> String:
+## A weighted roll, never one of `skip` (the guns you're holding: CoD's box doesn't offer those).
+func _roll(skip: Array = []) -> String:
 	var total := 0
 	for r in ROLLS:
-		total += int(r[1])
+		if not skip.has(r[0]):
+			total += int(r[1])
+	if total <= 0:
+		return ROLLS[0][0]
 	var x := randi() % total
 	for r in ROLLS:
+		if skip.has(r[0]):
+			continue
 		x -= int(r[1])
 		if x < 0:
 			return r[0]
 	return ROLLS[0][0]
+
+
+func box_price() -> int:
+	return SURPLUS_PRICE if surplus_t > 0.0 else BOX_PRICE
 
 
 func _box_pos() -> Vector2:
@@ -1382,8 +1513,9 @@ func _use_box(p, s: Dictionary) -> void:
 	match str(box.state):
 		"idle":
 			var free := int(s.get("free_spin", 0)) > 0
-			if not free and not _spend(pid, BOX_PRICE):
-				_nope(pid, "NEED $%d" % BOX_PRICE)
+			var price := box_price()
+			if not free and not _spend(pid, price):
+				_nope(pid, "NEED $%d" % price)
 				return
 			if free:
 				s.free_spin = int(s.free_spin) - 1
@@ -1391,11 +1523,14 @@ func _use_box(p, s: Dictionary) -> void:
 			box.uses = int(box.uses) + 1
 			box.owner = pid
 			box.t = 0.0
-			box.paid = 0 if free else BOX_PRICE
-			if int(box.uses) > int(box.limit):
+			box.paid = 0 if free else price
+			if int(box.uses) > int(box.limit) and surplus_t <= 0.0:
 				box.item = "OUT OF OFFICE"
 			else:
-				box.item = _roll()
+				var held: Array = []
+				for w in s.slots:
+					held.append(str(w.w))
+				box.item = _roll(held)
 			box.state = "spin"
 			_fx_all("_c_sound", ["kart_item", Vector3(_box_pos().x, 1, _box_pos().y), 1.0, 1.0])
 		"offer":
@@ -1434,24 +1569,41 @@ func _use_copier(p, s: Dictionary) -> void:
 				copier.will_jam = true
 			else:
 				copier.will_jam = false
-			(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+			# the gun goes into the machine: you're holding your other one meanwhile
+			if (s.slots as Array).size() > 1:
+				(s.slots as Array).remove_at(int(s.cur))
+				s.cur = 0
+			else:
+				(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+			s.rl = 0.0
 			s.copies = int(s.get("copies", 0)) + 1
 			_fx_all("_c_sound", ["kart_charge", Vector3(Floor.COPIER.x, 1, Floor.COPIER.y - 1), 1.0, 1.3])
+		"ready":
+			# CoD's Pack-a-Punch: the upgraded gun waits in the tray; take it (only you can) before it's shredded
+			if pid != int(copier.owner):
+				_nope(pid, "NOT YOURS")
+				return
+			_give_weapon(s, str(copier.w.w), true)
+			copier.state = "idle"
+			copier.owner = 0
+			copier.t = 0.0
+			_fx_all("_c_sound", ["jingle", Vector3(Floor.COPIER.x, 1, Floor.COPIER.y - 1), 0.8, 1.2])
 
 
+const TRAY_T := 15.0
+
+
+## The COPY is done: it sits in the output tray for TRAY_T seconds (press TAKE).
 func _copier_done() -> void:
-	var s: Dictionary = pl.get(int(copier.owner), {})
-	if not s.is_empty():
-		_give_weapon(s, str(copier.w.w), true)
-		buttons.flash(int(copier.owner), "m", "copier", "READY", 3.0, BTN_OK)
-	copier.state = "idle"
-	copier.owner = 0
+	copier.state = "ready"
+	copier.t = 0.0
 	_fx_all("_c_boom", [0, Vector3(Floor.COPIER.x, 1.4, Floor.COPIER.y - 1.2), "paper"])
 
 
 func _gamble_tick(dt: float) -> void:
 	double_t = maxf(0.0, double_t - dt)
 	pink_t = maxf(0.0, pink_t - dt)
+	surplus_t = maxf(0.0, surplus_t - dt)
 	box.t = float(box.t) + dt
 	match str(box.state):
 		"spin":
@@ -1486,6 +1638,11 @@ func _gamble_tick(dt: float) -> void:
 			game.announce("COPIER JAMMED", true)
 		elif float(copier.t) >= 5.0:
 			_copier_done()
+	elif str(copier.state) == "ready":
+		if float(copier.t) >= TRAY_T or not pl.has(int(copier.owner)):
+			copier.state = "idle"   # nobody took it: shredded
+			copier.owner = 0
+			_fx_all("_c_boom", [0, Vector3(Floor.COPIER.x, 1.4, Floor.COPIER.y - 1.2), "paper"])
 	elif str(copier.state) == "jam":
 		for q in players():
 			if q.slap_anim > 0.24 and Vector2(q.global_position.x, q.global_position.z).distance_to(Floor.COPIER) < 2.2:
@@ -1611,9 +1768,10 @@ func _drop_effect(k: int, by: int) -> void:
 		0:
 			for pid in pl:
 				for w in pl[pid].slots:
-					var spec: Dictionary = WEAPONS.get(str(w.w), {})
-					if int(spec.get("ammo", -1)) > 0:
-						w.ammo = int(spec.ammo) * (2 if bool(w.up) else 1)
+					if mag_of(w) > 0:
+						_fill(w)
+				if pl[pid].has("loaner"):
+					_fill(pl[pid].loaner)
 		1:
 			double_t = 30.0
 		2:
@@ -1630,15 +1788,19 @@ func _drop_effect(k: int, by: int) -> void:
 			for pid in pl:
 				if int(pl[pid].st) != OUT:
 					_earn(pid, 200)
+		5:
+			surplus_t = 30.0
 	if by > 0:
 		game.announce("%s!  %s" % [nm, DROPS[k][2]], true)
 
 
+## CoD: a kill sometimes drops a power-up, at most 4 a round (and a few seconds apart); it blinks, then goes.
 func _maybe_drop(d: Dictionary) -> void:
-	if _now - _drop_t < 30.0 or randf() > 0.02 or Floor.room_at(d.x, d.z) < 0:
+	if _drops_round >= DROPS_PER_ROUND or _now - _drop_t < 6.0 or randf() > DROP_CHANCE or Floor.room_at(d.x, d.z) < 0:
 		return
 	_drop_t = _now
-	drops.append({"k": randi() % DROPS.size(), "pos": Vector2(d.x, d.z), "t": 25.0})
+	_drops_round += 1
+	drops.append({"k": randi() % DROPS.size(), "pos": Vector2(d.x, d.z), "t": DROP_LIFE})
 
 
 func _use_trap(p, s: Dictionary, i: int) -> void:
@@ -2045,7 +2207,7 @@ func button_lit(bid: String) -> bool:
 			return (pw or (solo and pk == "ENERGY DRINK")) and not _perk_list(me[5]).has(pk)
 		"copier":
 			var cp: Array = _cl.get("cp", [])
-			return pw and (cp.is_empty() or str(cp[0]) == "idle")
+			return pw and (cp.is_empty() or str(cp[0]) == "idle" or (str(cp[0]) == "ready" and int(cp[1]) == _my_id()))
 		"trap":
 			var tr: Array = _cl.get("tr", [])
 			var i := int(parts[1])
@@ -2076,8 +2238,7 @@ func button_label(bid: String) -> String:
 			return "OPEN %s" % dd[0]
 		"wall":
 			var wname: String = Floor.WALLBUYS[int(parts[1])][0]
-			var me2 := _me()
-			if not me2.is_empty() and (str(me2[6]).begins_with(wname) or str(me2[9]).begins_with(wname)):
+			if _my_gun(wname) >= 0:
 				return "%s AMMO" % wname
 	return ""
 
@@ -2104,13 +2265,15 @@ func led_text(lid: String):
 		"wall":
 			var wname: String = Floor.WALLBUYS[int(parts[1])][0]
 			var spec: Dictionary = WEAPONS[wname]
-			if not me.is_empty() and (str(me[6]).begins_with(wname) or str(me[9]).begins_with(wname)):
-				return ["AMMO $%d" % int(spec.refill), pay.call(int(spec.refill))]
+			var have := _my_gun(wname)
+			if have >= 0:
+				var rp := COPY_REFILL if have >= 100 else int(spec.refill)
+				return ["AMMO $%d" % rp, pay.call(rp)]
 			return ["$%d" % int(spec.price), pay.call(int(spec.price))]
 		"perk":
 			var pk: String = Floor.PERKS[int(parts[1])][0]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
-			var nm := pk.replace("OFFICE ", "").replace("SECOND ", "2ND ")
+			var nm := pk.replace("OFFICE ", "").replace("SECOND ", "2ND ").replace("DRIVE-THRU ", "")
 			if not me.is_empty() and _perk_list(me[5]).has(pk):
 				return ["%s\nHAVE IT" % nm, BTN_CHIP]
 			if not pw and not (solo and pk == "ENERGY DRINK"):
@@ -2134,7 +2297,8 @@ func led_text(lid: String):
 					if float(bx[4]) >= 8.0:
 						return ["ANYONE", BTN_OK]
 					return [str(ceili(8.0 - float(bx[4]))), BTN_CHIP]
-			return ["$%d" % BOX_PRICE, pay.call(BOX_PRICE)]
+			var bp := SURPLUS_PRICE if float((_cl.get("fx", [0, 0, 0]) as Array)[2] if (_cl.get("fx", []) as Array).size() > 2 else 0.0) > 0.0 else BOX_PRICE
+			return ["$%d" % bp, pay.call(bp)]
 		"copier":
 			var cp: Array = _cl.get("cp", [])
 			if not pw:
@@ -2145,6 +2309,8 @@ func led_text(lid: String):
 						return ["COPYING", BTN_CHIP]
 					"jam":
 						return ["JAM %d/3" % int(cp[3]), BTN_SHORT]
+					"ready":
+						return ["TAKE %d" % ceili(TRAY_T - float(cp[2])), BTN_OK] if int(cp[1]) == _my_id() else ["COPY %d" % ceili(TRAY_T - float(cp[2])), BTN_CHIP]
 			return ["$%d" % COPIER_PRICE, pay.call(COPIER_PRICE)]
 		"trap":
 			var tr: Array = _cl.get("tr", [])
@@ -2269,12 +2435,12 @@ func _buy_wall(p, s: Dictionary, i: int) -> void:
 		if str(s.slots[k].w) == wname:
 			owned = k
 	if owned >= 0:
-		var price := int(spec.refill)
-		if int(s.slots[owned].ammo) >= int(spec.ammo) * (2 if bool(s.slots[owned].up) else 1):
+		var price := COPY_REFILL if bool(s.slots[owned].up) else int(spec.refill)
+		if _full(s.slots[owned]):
 			_nope(p.peer_id, "FULL")
 			return
 		if _spend(p.peer_id, price):
-			s.slots[owned].ammo = int(spec.ammo) * (2 if bool(s.slots[owned].up) else 1)
+			_fill(s.slots[owned])
 			_fx_all("_c_sound", ["click", p.global_position, 1.0, 1.0])
 		else:
 			_nope(p.peer_id, "NEED $%d" % price)
@@ -2286,14 +2452,12 @@ func _buy_wall(p, s: Dictionary, i: int) -> void:
 		_nope(p.peer_id, "NEED $%d" % int(spec.price))
 
 
+## A new gun: into a free slot, else it replaces the one in your hands (CoD).
 func _give_weapon(s: Dictionary, wname: String, up := false) -> void:
-	var w := _weapon(wname)
-	w.up = up
-	if up and int(w.ammo) > 0:
-		w.ammo = int(w.ammo) * 2
+	var w := _weapon(wname, up)
 	var slots: Array = s.slots
-	var nslots := 2 if (s.perks as Array).has("SECOND MONITOR") else 1
-	if slots.size() < nslots:
+	s.rl = 0.0
+	if slots.size() < _nslots(s):
 		slots.append(w)
 		s.cur = slots.size() - 1
 	else:
@@ -2345,9 +2509,25 @@ func _go_down(pid: int) -> void:
 	var solo := _shift_n() == 1
 	var keep_energy: bool = solo and (s.perks as Array).has("ENERGY DRINK") and int(s.self_rev) > 0
 	s.perks = ["ENERGY DRINK"] if keep_energy else []
-	if (s.slots as Array).size() > 1:
-		s.slots = [s.slots[int(s.cur)]]
-		s.cur = 0
+	# CoD: SECOND MONITOR's third gun goes with the perk
+	if (s.slots as Array).size() > SLOTS:
+		s.slots = (s.slots as Array).slice(0, SLOTS)
+	s.cur = clampi(int(s.cur), 0, (s.slots as Array).size() - 1)
+	# last stand: out comes your STAPLER with a fresh magazine (a loaner if you swapped yours away)
+	s.rl = 0.0
+	s.up_cur = int(s.cur)
+	s.erase("loaner")
+	var si := -1
+	for k in (s.slots as Array).size():
+		if str(s.slots[k].w) == "STAPLER":
+			si = k
+	if si >= 0:
+		s.cur = si
+		var sw: Dictionary = s.slots[si]
+		sw.ammo = maxi(int(sw.ammo), mag_of(sw))
+		sw.res = maxi(int(sw.res), mag_of(sw) * 2)
+	else:
+		s.loaner = _weapon("STAPLER")
 	if p != null:
 		p.knock(1.5)
 		if p.grab_target != null:
@@ -2363,12 +2543,20 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 	var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
 	if p.get_meta("grabbers", 0) == 0:
 		p.apply_central_force((Vector3(m.x, 0, m.y) * 1.1 - hv) * 5.0 * p.mass)
-	# fire the stapler from the floor
-	if (b & 4) and float(s.cd) <= 0.0:
-		s.cd = WEAPONS["STAPLER"].cd
-		stats.shots += 1
-		s.down_shots = int(s.get("down_shots", 0)) + 1
-		_shoot_line(p, WEAPONS["STAPLER"].dmg, 1.0, 1, 0)
+	# fire the stapler from the floor (it reloads too)
+	_reload_tick(p, s, pressed, dt)
+	var w := _held(s)
+	if (b & 4) and float(s.cd) <= 0.0 and float(s.get("rl", 0.0)) <= 0.0:
+		if int(w.ammo) == 0:
+			if _can_reload(w):
+				_start_reload(p, s, w)
+			s.cd = 0.3
+		else:
+			w.ammo = int(w.ammo) - 1
+			s.cd = WEAPONS["STAPLER"].cd
+			stats.shots += 1
+			s.down_shots = int(s.get("down_shots", 0)) + 1
+			_shoot_line(p, WEAPONS["STAPLER"].dmg * (2.0 if bool(w.up) else 1.0), 1.0, 1, 0)
 	# a revive that stopped being held fades
 	if int(s.rev_by) != 0 and _now - float(s.get("rev_held", 0.0)) > 0.25:
 		s.rev = 0.0
@@ -2388,6 +2576,9 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 func _revive(pid: int, by: int) -> void:
 	var s: Dictionary = pl[pid]
 	s.st = UP
+	s.erase("loaner")
+	s.rl = 0.0
+	s.cur = clampi(int(s.get("up_cur", s.cur)), 0, (s.slots as Array).size() - 1)
 	s.hp = 1
 	s.hit_t = 0.0
 	s.rev = 0.0
@@ -2428,6 +2619,8 @@ func _back_to_work(pid: int) -> void:
 	s.perks = []
 	s.slots = [_weapon("STAPLER")]
 	s.cur = 0
+	s.rl = 0.0
+	s.erase("loaner")
 	var p = game.players_by_peer.get(pid)
 	if p != null:
 		p.eliminated = false
@@ -2751,11 +2944,16 @@ func _broadcast() -> void:
 	var ps := {}
 	for pid in pl:
 		var s: Dictionary = pl[pid]
-		var w := _cur_weapon(s)
-		var oi := -1
-		if (s.slots as Array).size() > 1:
-			oi = _wcode(s.slots[1 - int(s.cur)])
-		ps[pid] = [int(s["$"]), int(s.hp), int(s.max), int(s.st), int(ceil(float(s.bleed))), _perk_bits(s.perks), _wcode(w), int(w.ammo), int(float(s.rev) * 100.0), oi]
+		var w := _held(s)
+		var others: Array = [-1, -1]
+		var k := 0
+		for i in (s.slots as Array).size():
+			if i != int(s.cur) and k < 2:
+				others[k] = _wcode(s.slots[i])
+				k += 1
+		var rl := 1 if float(s.get("rl", 0.0)) > 0.0 else 0
+		ps[pid] = [int(s["$"]), int(s.hp), int(s.max), int(s.st), int(ceil(float(s.bleed))), _perk_bits(s.perks), _wcode(w), int(w.ammo),
+			int(float(s.rev) * 100.0), others[0], others[1], int(w.get("res", 0)), rl]
 	var st := {"s": stage, "r": round_no, "t": snappedf(stage_t, 0.1), "q": queue + crowd.alive(), "b": PackedByteArray(boards), "d": PackedInt32Array(door_paid), "p": _pack_players(ps)}
 	_extra_state(st)
 	if Net.lab == "deadline_scale":
@@ -2774,7 +2972,8 @@ func _broadcast() -> void:
 
 ## Perks travel as one small int (the state packet has to fit one network packet with 12 players).
 const _WKEYS := ["STAPLER", "STAPLE GUN", "FIRE EXTINGUISHER", "TONER GRENADES", "GOLF CLUB", "T-SHIRT CANNON", "FAX MACHINE",
-	"BIRTHDAY CAKE", "SPEAKERPHONE", "LASER POINTER", "PAPER SHREDDER", "COFFEE CANNON", "PARTICIPATION TROPHY"]
+	"BIRTHDAY CAKE", "SPEAKERPHONE", "LASER POINTER", "PAPER SHREDDER", "COFFEE CANNON", "PARTICIPATION TROPHY", "HOLE PUNCH",
+	"RUBBER BAND GATLING"]
 
 
 ## A weapon as one int: its index, +100 for a COPY.
@@ -2788,7 +2987,8 @@ func _wdecode(code: int) -> String:
 	return _wname({"w": _WKEYS[code % 100], "up": code >= 100})
 
 
-## Every player in one int array, 5 ints each: pid, money, hp|max|state|bleed|perks, weapon|other, ammo|revive.
+## Every player in one int array, 5 ints each: pid, money, hp|max|state|bleed|perks, weapon|other|other2,
+## mag|reserve|revive|reloading.
 static func _pack_players(ps: Dictionary) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	for pid in ps:
@@ -2796,8 +2996,8 @@ static func _pack_players(ps: Dictionary) -> PackedInt32Array:
 		out.append(pid)
 		out.append(int(a[0]))
 		out.append(int(a[1]) | (int(a[2]) << 4) | (int(a[3]) << 8) | (clampi(int(a[4]), 0, 63) << 12) | (int(a[5]) << 18))
-		out.append((int(a[6]) + 1) | ((int(a[9]) + 1) << 8))
-		out.append(clampi(int(a[7]) + 1, 0, 65535) | (clampi(int(a[8]), 0, 100) << 16))
+		out.append((int(a[6]) + 1) | ((int(a[9]) + 1) << 8) | ((int(a[10]) + 1) << 16))
+		out.append(clampi(int(a[7]) + 1, 0, 1023) | (clampi(int(a[11]) + 1, 0, 2047) << 10) | (clampi(int(a[8]), 0, 100) << 21) | (int(a[12]) << 28))
 	return out
 
 
@@ -2808,21 +3008,37 @@ static func _unpack_players(buf) -> Dictionary:
 	var b: PackedInt32Array = buf
 	for i in range(0, b.size() - 4, 5):
 		var f: int = b[i + 2]
+		var g: int = b[i + 4]
 		out[b[i]] = PackedInt32Array([b[i + 1], f & 15, (f >> 4) & 15, (f >> 8) & 15, (f >> 12) & 63, (f >> 18) & 255,
-			(b[i + 3] & 255) - 1, (b[i + 4] & 65535) - 1, (b[i + 4] >> 16) & 255, ((b[i + 3] >> 8) & 255) - 1])
+			(b[i + 3] & 255) - 1, (g & 1023) - 1, (g >> 21) & 127, ((b[i + 3] >> 8) & 255) - 1, ((b[i + 3] >> 16) & 255) - 1,
+			((g >> 10) & 2047) - 1, (g >> 28) & 1])
 	return out
 
 
-## Client: the packed per-player ints back into [money, hp, max, state, bleed, perks, weapon, ammo, revive 0..1, other weapon].
+## Client: the packed per-player ints back into [money, hp, max, state, bleed, perks, weapon, mag, revive 0..1,
+## other weapon, third weapon, reserve, reloading, [weapon codes]].
 func _decode_players(ps: Dictionary) -> Dictionary:
 	var out := {}
 	for pid in ps:
 		var a = ps[pid]
-		if a is PackedInt32Array and a.size() >= 10:
-			out[pid] = [a[0], a[1], a[2], a[3], a[4], a[5], _wdecode(a[6]), a[7], a[8] / 100.0, _wdecode(a[9])]
+		if a is PackedInt32Array and a.size() >= 13:
+			out[pid] = [a[0], a[1], a[2], a[3], a[4], a[5], _wdecode(a[6]), a[7], a[8] / 100.0, _wdecode(a[9]), _wdecode(a[10]), a[11], a[12] == 1,
+				[a[6], a[9], a[10]]]
 		else:
 			out[pid] = a
 	return out
+
+
+## Client: am I carrying this gun (any slot)? -> its code (+100 = a COPY), or -1.
+func _my_gun(wname: String) -> int:
+	var me := _me()
+	if me.size() < 14:
+		return -1
+	var i := _WKEYS.find(wname)
+	for c in me[13]:
+		if int(c) >= 0 and int(c) % 100 == i:
+			return int(c)
+	return -1
 
 
 static func _perk_bits(perks: Array) -> int:
@@ -2854,12 +3070,12 @@ func _extra_state(st: Dictionary) -> void:
 	st["tr"] = ts
 	var dr: Array = []
 	for d in drops:
-		dr.append([int(d.k), snappedf(d.pos.x, 0.01), snappedf(d.pos.y, 0.01)])
+		dr.append([int(d.k), snappedf(d.pos.x, 0.01), snappedf(d.pos.y, 0.01), int(float(d.t) < 6.0)])
 	st["dr"] = dr
 	st["wet"] = wet
 	st["el"] = snappedf(elevator_t, 0.1) if stage == "elevator" else -1.0
 	st["egg"] = [int(egg.cards), bool(egg.safe), snappedf(float(egg.upload), 1.0), bool(egg.done)]
-	st["fx"] = [snappedf(double_t, 1.0), snappedf(pink_t, 1.0)]
+	st["fx"] = [snappedf(double_t, 1.0), snappedf(pink_t, 1.0), snappedf(surplus_t, 1.0)]
 
 
 func _wname(w: Dictionary) -> String:
@@ -3173,7 +3389,20 @@ func _drop_vis(dr: Array) -> void:
 		glow.omni_range = 3.0
 		glow.light_energy = 1.5
 		h.add_child(glow)
+		h.set_meta("blink", d.size() > 3 and int(d[3]) == 1)
 		_drop_ns.append(h)
+
+
+## Power-ups spin and bob; in their last seconds they blink (CoD).
+func _drops_anim() -> void:
+	var ms := Time.get_ticks_msec()
+	for n in _drop_ns:
+		if not is_instance_valid(n):
+			continue
+		var h := n as Node3D
+		h.rotation.y = ms * 0.002
+		h.position.y = 0.6 + 0.12 * sin(ms * 0.004)
+		h.visible = not bool(h.get_meta("blink", false)) or (ms / 150) % 2 == 0
 
 
 var _rain: GPUParticles3D = null
@@ -3381,58 +3610,56 @@ func prompt_for(p) -> String:
 	var cp: Array = _cl.get("cp", [])
 	if not cp.is_empty() and str(cp[0]) == "jam" and Vector2(p.global_position.x, p.global_position.z).distance_to(Floor.COPIER) < 2.2:
 		return "{slap} unjam %d/3" % int(cp[3])
+	var chips: Array = []
+	if me.size() >= 14 and int(me[7]) >= 0 and int(me[11]) > 0 and int(me[7]) < _full_mag(int(me[13][0])) and not bool(me[12]):
+		chips.append("{reload} reload")
 	if str(me[9]) != "":
-		return "{rotate} swap"
-	return ""
+		chips.append("{rotate} swap")
+	return "    ".join(PackedStringArray(chips))
 
 
-## HUD: the clock and what's left now (owner: only what you need right now). Money, health and the weapon
-## are the overlay by the crosshair; downed friends are marks on the floor; prices live on the buttons' LEDs.
+## HUD (CoD-style, the owner's rule: no sentence lines): the round as a red tally in the bottom-left corner with
+## the hour under it, your perk icons above it; points (yours big, the squad's small) and the gun with
+## magazine / reserve bottom right; active power-ups as icons with their seconds, bottom centre. The core HUD
+## only gets the elevator countdown and the CEO's bar.
 func hud() -> Dictionary:
-	var lines: Array = []
 	var center := ""
 	var timer := -1.0
 	var bars: Array = []
-	var ot := round_no > shift_end
 	match stage:
-		"break":
-			center = "%s  ·  WAVE IN %d" % [clock_text(round_no + 1) if round_no > 0 else "9:00 AM", ceili(stage_t)]
 		"wave":
-			var left: int = queue + crowd.alive() + (1 if _boss_round(round_no) and ceo_id == 0 else 0)
-			lines.append("%s%s  ·  %d LEFT" % ["OT  " if ot else "", clock_text(round_no), left])
 			if ceo_id != 0 and crowd.z.has(ceo_id):
 				var c: Dictionary = crowd.z[ceo_id]
 				bars.append({"text": "THE CEO", "v": float(c.hp) / float(c.max), "c": Color(0.85, 0.2, 0.15)})
 		"elevator":
 			center = "ELEVATOR %d:%02d" % [int(elevator_t) / 60, int(elevator_t) % 60]
 			timer = elevator_t
-	if double_t > 0.0:
-		lines.append("2x $  %d" % ceili(double_t))
-	if pink_t > 0.0:
-		lines.append("1-HIT KILLS  %d" % ceili(pink_t))
-	return {"title": "DEADLINE", "timer": timer, "lines": lines, "center": center, "bars": bars}
+	return {"title": "DEADLINE", "timer": timer, "lines": [], "center": center, "bars": bars}
 
 
-func _perk_icons(perks: Array) -> String:
-	if perks.is_empty():
-		return ""
-	var out := " "
-	for k in perks:
-		out += "[%s]" % PERK_LETTER.get(k, "?")
-	return out
+# ------------------------------------------------------------------ own overlay (the CoD corners)
 
-
-# ------------------------------------------------------------------ own overlay (bottom right, near the crosshair)
-
+const TALLY_RED := Color(0.78, 0.06, 0.04)
 var _ov: CanvasLayer = null
 var _ov_money: Label = null
 var _ov_weapon: Label = null
+var _ov_ammo: Label = null
 var _ov_pop: Label = null
-var _ov_hp: Label = null
+var _ov_team: Label = null
+var _ov_hint: Label = null
 var _ov_red: ColorRect = null
+var _ov_tally: Control = null
+var _ov_round: Label = null
+var _ov_clock: Label = null
+var _ov_perks: HBoxContainer = null
+var _ov_ups: HBoxContainer = null
 var _pop_amount := 0
 var _pop_t := 0.0
 var _pop_merge := 0.0
+var _tally_r := 0
+var _tally_t := 0.0          # flashes after a round change (the CoD chalk cue)
+var _perk_sig := ""
+var _ups_sig := ""
 
 
 func _build_overlay() -> void:
@@ -3444,33 +3671,58 @@ func _build_overlay() -> void:
 	_ov_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ov_red.color = Color(0.8, 0.0, 0.0, 0.0)
 	_ov.add_child(_ov_red)
-	_ov_money = _ov_label(40, Color(0.6, 1.0, 0.55))
-	_ov_money.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ov_money.offset_left = -420
-	_ov_money.offset_top = -150
-	_ov_money.offset_right = -30
-	_ov_money.offset_bottom = -100
-	_ov_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ov_weapon = _ov_label(26, Color(1, 1, 1))
-	_ov_weapon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ov_weapon.offset_left = -520
-	_ov_weapon.offset_top = -100
-	_ov_weapon.offset_right = -30
-	_ov_weapon.offset_bottom = -64
-	_ov_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ov_hp = _ov_label(28, Color(1, 0.45, 0.4))
-	_ov_hp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ov_hp.offset_left = -420
-	_ov_hp.offset_top = -195
-	_ov_hp.offset_right = -30
-	_ov_hp.offset_bottom = -150
-	_ov_hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# bottom right: points, the squad, the gun
+	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -250, -235)
+	_ov_team.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_ov_money = _ov_corner_label(40, Color(0.6, 1.0, 0.55), true, -185, -135)
+	_ov_weapon = _ov_corner_label(22, Color(1, 1, 1), true, -135, -105)
+	_ov_ammo = _ov_corner_label(36, Color(1, 1, 1), true, -105, -60)
+	# bottom left: the round tally, the hour, perk icons
+	_ov_tally = Control.new()
+	_ov_tally.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov_tally.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_ov_tally.offset_left = 30
+	_ov_tally.offset_right = 230
+	_ov_tally.offset_top = -190
+	_ov_tally.offset_bottom = -95
+	_ov_tally.draw.connect(_draw_tally)
+	_ov.add_child(_ov_tally)
+	_ov_round = _ov_corner_label(84, TALLY_RED, false, -200, -90)
+	_ov_clock = _ov_corner_label(20, Color(0.95, 0.9, 0.85), false, -92, -64)
+	_ov_perks = HBoxContainer.new()
+	_ov_perks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov_perks.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_ov_perks.offset_left = 30
+	_ov_perks.offset_right = 330
+	_ov_perks.offset_top = -244
+	_ov_perks.offset_bottom = -204
+	_ov_perks.add_theme_constant_override("separation", 6)
+	_ov.add_child(_ov_perks)
+	# bottom centre: power-ups
+	_ov_ups = HBoxContainer.new()
+	_ov_ups.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov_ups.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_ov_ups.offset_left = -200
+	_ov_ups.offset_right = 200
+	_ov_ups.offset_top = -150
+	_ov_ups.offset_bottom = -96
+	_ov_ups.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ov_ups.add_theme_constant_override("separation", 10)
+	_ov.add_child(_ov_ups)
+	# near the crosshair: +$ and a one-word gun hint (RELOAD / NO AMMO)
 	_ov_pop = _ov_label(34, Color(0.6, 1.0, 0.5))
 	_ov_pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_ov_pop.offset_left = 40
 	_ov_pop.offset_top = -80
 	_ov_pop.offset_right = 300
 	_ov_pop.offset_bottom = -40
+	_ov_hint = _ov_label(22, Color(1.0, 0.85, 0.3))
+	_ov_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_ov_hint.offset_left = -150
+	_ov_hint.offset_right = 150
+	_ov_hint.offset_top = 40
+	_ov_hint.offset_bottom = 70
+	_ov_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _ov_label(size: int, col: Color) -> Label:
@@ -3484,28 +3736,102 @@ func _ov_label(size: int, col: Color) -> Label:
 	return l
 
 
+## A label in a bottom corner (right = right-aligned in the bottom-right one), top..bottom from the screen's bottom.
+func _ov_corner_label(size: int, col: Color, right: bool, top: int, bottom: int) -> Label:
+	var l := _ov_label(size, col)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if right else Control.PRESET_BOTTOM_LEFT)
+	if right:
+		l.offset_left = -560
+		l.offset_right = -30
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		l.offset_left = 30
+		l.offset_right = 400
+	l.offset_top = top
+	l.offset_bottom = bottom
+	return l
+
+
+## The tally: rounds 1-5 as chalk strokes (the fifth across the four), a numeral from 6 on (that's the label).
+func _draw_tally() -> void:
+	if _tally_r <= 0 or _tally_r > 5:
+		return
+	var col := _tally_col()
+	var h := 80.0
+	for k in mini(_tally_r, 4):
+		var x := 12.0 + k * 26.0
+		var tilt := 4.0 if k % 2 == 0 else -3.0
+		_ov_tally.draw_line(Vector2(x + tilt, 6), Vector2(x - tilt * 0.5, h), Color(0, 0, 0, 0.6), 13.0)
+		_ov_tally.draw_line(Vector2(x + tilt, 6), Vector2(x - tilt * 0.5, h), col, 8.0)
+	if _tally_r == 5:
+		_ov_tally.draw_line(Vector2(0, h - 8), Vector2(110, 14), Color(0, 0, 0, 0.6), 13.0)
+		_ov_tally.draw_line(Vector2(0, h - 8), Vector2(110, 14), col, 8.0)
+
+
+func _tally_col() -> Color:
+	if _tally_t <= 0.0:
+		return TALLY_RED
+	return TALLY_RED.lerp(Color(1, 1, 1), 0.5 + 0.5 * sin(_tally_t * 9.0))
+
+
 func _process(dt: float) -> void:
 	if _ov == null:
 		return
 	if not _marks.is_empty():
 		_marks_tick()
+	if not _drop_ns.is_empty():
+		_drops_anim()
 	var hide_all: bool = OS.get_cmdline_user_args().has("--no-hud")
 	_ov.visible = not hide_all
+	# the round tally (everyone sees it, spectators too)
+	var r := int(_cl.get("r", 0))
+	if r != _tally_r:
+		if _tally_r != 0 or r == 1:
+			_tally_t = 3.0
+		_tally_r = r
+		_ov_tally.queue_redraw()
+	if _tally_t > 0.0:
+		_tally_t -= dt
+		_ov_tally.queue_redraw()
+	_ov_round.text = str(r) if r > 5 else ""
+	_ov_round.add_theme_color_override("font_color", _tally_col())
+	_ov_clock.text = clock_text(r) if r > 0 else ""
+	_ups_tick()
 	var me := _me()
-	if me.is_empty() or Net.spectating:
+	if me.size() < 14 or Net.spectating:
 		_ov_money.text = ""
 		_ov_weapon.text = ""
-		_ov_hp.text = ""
+		_ov_ammo.text = ""
+		_ov_team.text = ""
+		_ov_hint.text = ""
 		_ov_red.color.a = 0.0
+		_set_perk_icons([])
 		return
-	_ov_money.text = "$%d" % int(me[0])
-	var ammo := int(me[7])
-	_ov_weapon.text = "%s  %s" % [me[6], "∞" if ammo < 0 else str(ammo)]
+	_ov_money.text = "%d" % int(me[0])
+	var team: Array = []
+	for pid in (_cl.get("p", {}) as Dictionary):
+		if pid != _my_id():
+			team.append("%s  %d" % [_cl_name(pid), int(_cl.p[pid][0])])
+	_ov_team.text = "\n".join(PackedStringArray(team))
+	var mag := int(me[7])
+	var res := int(me[11])
 	var st := int(me[3])
-	if st == UP:
-		_ov_hp.text = "HEALTH %d/%d" % [int(me[1]), int(me[2])]
+	_ov_weapon.text = str(me[6]) + ("" if str(me[9]) == "" else "   ·   " + str(me[9])) + ("" if str(me[10]) == "" else "   ·   " + str(me[10]))
+	_ov_ammo.text = "" if mag < 0 else ("%d / %d" % [mag, res] if res > 0 or mag > 0 else "0 / 0")
+	_ov_ammo.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color(1, 1, 1))
+	if st != UP and st != DOWN:
+		_ov_hint.text = ""
+	elif bool(me[12]):
+		_ov_hint.text = "RELOADING"
+	elif mag == 0 and res > 0:
+		_ov_hint.text = "RELOAD"
+	elif mag == 0 and res == 0:
+		_ov_hint.text = "NO AMMO"
+	elif mag > 0 and res > 0 and mag <= maxi(2, _full_mag(int(me[13][0])) / 5):
+		_ov_hint.text = "LOW AMMO"
 	else:
-		_ov_hp.text = ST_NAMES[st].to_upper()
+		_ov_hint.text = ""
+	_set_perk_icons(_perk_list(me[5]))
 	var red := 0.0
 	if st == DOWN:
 		red = 0.28 + 0.08 * sin(Time.get_ticks_msec() * 0.006)
@@ -3515,12 +3841,74 @@ func _process(dt: float) -> void:
 	if _pop_t > 0.0:
 		_pop_t -= dt
 		_pop_merge -= dt
-		_ov_pop.text = "+$%d" % _pop_amount if _pop_amount >= 0 else "-$%d" % -_pop_amount
+		_ov_pop.text = "+%d" % _pop_amount if _pop_amount >= 0 else "-%d" % -_pop_amount
 		_ov_pop.modulate.a = clampf(_pop_t / 0.4, 0.0, 1.0)
 		if _pop_t <= 0.0:
 			_pop_amount = 0
 	else:
 		_ov_pop.text = ""
+
+
+## A perk icon: the snack machine's colour with its letter (rebuilt only when your perks change).
+func _set_perk_icons(perks: Array) -> void:
+	var sig := str(perks)
+	if sig == _perk_sig:
+		return
+	_perk_sig = sig
+	for c in _ov_perks.get_children():
+		c.queue_free()
+	for k in perks:
+		_ov_perks.add_child(_icon(str(PERK_LETTER.get(k, "?")), Floor.PERK_COL.get(k, Color(0.5, 0.5, 0.5)), 40))
+
+
+func _icon(text: String, col: Color, size: int) -> Control:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.border_color = Color(1, 1, 1, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(size, size)
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", int(size * 0.5))
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	p.add_child(l)
+	return p
+
+
+## Active power-ups: an icon each with its seconds left (they blink in the last 5, like CoD's).
+func _ups_tick() -> void:
+	var fx: Array = _cl.get("fx", [])
+	var ups: Array = []
+	var names := ["2x", "1HIT", "$10"]
+	var cols := [Color(0.95, 0.75, 0.15), Color(0.9, 0.2, 0.3), Color(0.3, 0.75, 0.95)]
+	for i in mini(fx.size(), 3):
+		if float(fx[i]) > 0.0:
+			ups.append([i, int(ceil(float(fx[i])))])
+	var sig := str(ups)
+	if sig != _ups_sig:
+		_ups_sig = sig
+		for c in _ov_ups.get_children():
+			c.queue_free()
+		for u in ups:
+			var ic := _icon("%s\n%d" % [names[u[0]], u[1]], cols[u[0]], 54)
+			ic.set_meta("left", u[1])
+			_ov_ups.add_child(ic)
+	for c in _ov_ups.get_children():
+		var left := int(c.get_meta("left", 99))
+		c.modulate.a = 1.0 if left > 5 else (0.35 + 0.65 * absf(sin(Time.get_ticks_msec() * 0.008)))
+
+
+static func _full_mag(code: int) -> int:
+	if code < 0:
+		return 0
+	return int(WEAPONS.get(_WKEYS[code % 100], {}).get("mag", 0)) * (2 if code >= 100 else 1)
 
 
 # ================================================================== voice
@@ -3677,12 +4065,21 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			else:
 				out.m = _bot_go(pos, tp)
 			return out
+	# (guns: swap off a dry one, reload in a quiet moment)
+	var cw := _cur_weapon(s)
+	if _dry(cw) and (s.slots as Array).size() > 1 and float(s.get("rl", 0.0)) <= 0.0:
+		for k in (s.slots as Array).size():
+			if not _dry(s.slots[k]) and k != int(s.cur):
+				out.b = 64 if tick else 0   # {rotate}
+				break
+	elif _can_reload(cw) and int(cw.ammo) < mag_of(cw) / 2 and _nearest_z(pos, 7.0, true) == 0 and float(s.get("rl", 0.0)) <= 0.0:
+		out.b = 128 if tick else 0     # {reload}
 	# 2. fight (the CEO, or a Manager dragging a friend, first)
 	var zid := _nearest_z(pos, 18.0, true)
-	if int(_cur_weapon(s).ammo) == 0:
-		var g0 := _bot_spend_goal(pid, s)   # empty: go refill first (or fall back to the stapler)
-		if not g0.is_empty() and int(_cur_weapon(s).ammo) == 0:
-			zid = 0
+	if _dry(cw):
+		var g0 := _bot_spend_goal(pid, s)   # bone dry: go refill first (melee whatever is in the way)
+		if not g0.is_empty():
+			zid = _nearest_z(pos, 1.8, true)
 	for d1 in crowd.z.values():
 		if (d1.k == Crowd.CEO or d1.st == Crowd.S_GRAB) and Vector2(d1.x, d1.z).distance_to(pos) < 16.0:
 			zid = int(d1.id)
@@ -3691,7 +4088,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var d: Dictionary = crowd.z[zid]
 		var zp := Vector2(d.x, d.z)
 		out.a = Vector3(zp.x - pos.x, 0, zp.y - pos.y).normalized()
-		out.b = 4 if int(t * 10.0) % 5 != 0 else 0   # hold fire (let go now and then so a shove can land)
+		out.b = int(out.b) | (4 if int(t * 10.0) % 5 != 0 else 0)   # hold fire (let go now and then so a shove can land)
 		var dist := zp.distance_to(pos)
 		var threats := 0
 		for d2 in crowd.z.values():
@@ -3706,6 +4103,11 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			var c := _team_center(pid)
 			out.m = (c - pos).limit_length(0.5) if c.distance_to(pos) > 4.0 else Vector2(-(zp - pos).y, (zp - pos).x).normalized() * (0.3 if int(t / 3.0 + pid) % 2 == 0 else -0.3)
 		return out
+	# power-ups: grab one that's close
+	for dr in drops:
+		if (dr.pos as Vector2).distance_to(pos) < 12.0 and _nearest_z(dr.pos, 3.0, true) == 0:
+			out.m = _bot_go(pos, dr.pos)
+			return out
 	# 4. spend
 	var goal := _bot_spend_goal(pid, s)
 	if not goal.is_empty():
@@ -3714,6 +4116,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if str(goal[1]) == "slap":
 				out.b = 4 if tick else 0
 			elif tick:
+				_bot_free_hand(s, str(goal[1]))
 				buttons.press(pid, "m", str(goal[1]))   # (the server path: a bot "aims and clicks")
 		else:
 			out.m = _bot_go(pos, gp)
@@ -3733,6 +4136,42 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	if c.distance_to(pos) > 1.0:
 		out.m = _bot_go(pos, c) * 0.6
 	return out
+
+
+## Out of everything (magazine and reserve) and no melee.
+static func _dry(w: Dictionary) -> bool:
+	return mag_of(w) > 0 and int(w.ammo) == 0 and int(w.get("res", 0)) == 0
+
+
+static func _owns(s: Dictionary, wname: String) -> bool:
+	for w in s.slots:
+		if str(w.w) == wname:
+			return true
+	return false
+
+
+## Before a bot takes a new gun with full hands, it holds the one it minds losing least (the STAPLER, a dry
+## gun), so that's the one replaced (what people do in CoD).
+func _bot_free_hand(s: Dictionary, bid: String) -> void:
+	var slots: Array = s.slots
+	if slots.size() < _nslots(s):
+		return
+	var taking := bid.begins_with("box.") and str(box.state) == "offer"
+	if bid.begins_with("wall."):
+		taking = not _owns(s, str(Floor.WALLBUYS[int(bid.get_slice(".", 1))][0]))
+	if bid == "copier" and str(copier.state) == "ready":
+		taking = true
+	if not taking:
+		return
+	var worst := int(s.cur)
+	var ws := 1e9
+	for k in slots.size():
+		var w: Dictionary = slots[k]
+		var score := 0.0 if str(w.w) == "STAPLER" else (1.0 if _dry(w) else 10.0 + (5.0 if bool(w.up) else 0.0))
+		if score < ws:
+			ws = score
+			worst = k
+	s.cur = worst
 
 
 ## A bot rides the elevator when every person still in the game is in the cab (or there are no people: then
@@ -3846,20 +4285,25 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 		return [_bot_spot("box.%d" % int(box.spot)), "box.%d" % int(box.spot)]
 	if str(copier.state) == "jam":
 		return [Floor.COPIER, "slap"]
-	# out of ammo: refill at the wall (box weapons can't be refilled: back to the stapler)
+	if str(copier.state) == "ready" and int(copier.owner) == _pid:
+		return [_bot_spot("copier"), "copier"]
+	# bone dry: refill at the wall (box guns can't be refilled: hold another gun meanwhile)
 	var cw := _cur_weapon(s)
-	if int(cw.ammo) == 0:
+	if _dry(cw):
 		for i in Floor.WALLBUYS.size():
 			var wb0: Array = Floor.WALLBUYS[i]
 			if wb0[0] == str(cw.w) and room_open[int(wb0[1])]:
-				if money >= int(WEAPONS[wb0[0]].refill):
+				if money >= (COPY_REFILL if bool(cw.up) else int(WEAPONS[wb0[0]].refill)):
 					return [_bot_spot("wall.%d" % i), "wall.%d" % i]
-		(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
+		for k in (s.slots as Array).size():
+			if not _dry(s.slots[k]):
+				s.cur = k
+				break
 	# the next door on the path to the power: Copy Room, then IT Closet (chip in above $500)
 	if door_paid[1] >= 0:
 		if money > 500:
 			return _bot_door(1)
-	elif str(_cur_weapon(s).w) == "STAPLER" and money >= 500:
+	elif not _owns(s, "STAPLE GUN") and money >= 500:
 		return [_bot_spot("wall.0"), "wall.0"]
 	elif door_paid[3] >= 0:
 		if money > 500:
@@ -3878,11 +4322,15 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 		return [_bot_spot("copier"), "copier"]
 	if power and door_paid[4] >= 0 and money > 900:
 		return _bot_door(4)
-	if power and door_paid[4] < 0:
-		for pk in ["DONUT", "ENERGY DRINK"]:
+	if power and door_paid[4] < 0 and (s.perks as Array).size() < MAX_PERKS:
+		for pk in ["DONUT", "ENERGY DRINK", "DRIVE-THRU FRIES", "ESPRESSO", "SUGAR RUSH"]:
 			var i := _perk_index(pk)
-			if not (s.perks as Array).has(pk) and money >= int(PERK_INFO[pk].price):
+			if not (s.perks as Array).has(pk) and money >= int(PERK_INFO[pk].price) and room_open[int(Floor.PERKS[i][1])]:
 				return [_bot_spot("perk.%d" % i), "perk.%d" % i]
+	# a second real gun: the HOLE PUNCH in the Break Room
+	if room_open[Floor.BREAK] and _owns(s, "STAPLE GUN") and _owns(s, "STAPLER") and money >= 1600:
+		var hp := Floor.WALLBUYS.size() - 1
+		return [_bot_spot("wall.%d" % hp), "wall.%d" % hp]
 	if box_ok and (money >= 2500 or int(s.get("free_spin", 0)) > 0):
 		return [_bot_spot(bk), bk]
 	return []
@@ -4028,7 +4476,7 @@ func _lab_start() -> void:
 				_lab_bot(900 + k, ["Kevin", "Jess", "Barb"][k], Floor.START + Vector3(k * 1.3 - 1.3, 0.5, 1.2))
 			_lab = {"t": 0.0, "power_r": 0, "spin_r": 0, "copy_r": 0, "elev": []}
 			workaholic_bot = 0
-		"deadline_buttons":
+		"deadline_buttons", "deadline_cod":
 			stage = "lab"
 			_lab = {"t": 0.0, "step": 0}
 		"deadline_box", "deadline_trap", "deadline_egg":
@@ -4064,6 +4512,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_trap(dt)
 		"deadline_buttons":
 			_lab_buttons(dt)
+		"deadline_cod":
+			_lab_cod(dt)
 
 
 const ROOM_SPOTS := {0: Vector2(0, -0.5), 1: Vector2(-18, 10), 2: Vector2(0, 13), 3: Vector2(17, 11), 4: Vector2(4, -12),
@@ -4229,13 +4679,16 @@ func _lab_box(dt: float) -> void:
 				respawn(host, Vector3(Floor.COPIER.x, 1, Floor.COPIER.y + 0.6))
 				if int(t * 10) % 5 == 0:
 					host.slap_anim = 0.25
+			if str(copier.state) == "ready":
+				lab_m["tray"] = true
+				_lab_press(host, "copier")
 			if t > 2.0 and str(copier.state) == "idle":
 				var w := _cur_weapon(s)
 				lab_m["copy_name"] = _wname(w)
 				lab_m["copy_up"] = bool(w.up)
 				var ok: bool = float(lab_m.roll_worst_err) < 0.03 and int(lab_m.get("moved_after_uses", 0)) >= 6 and int(lab_m.get("moved_after_uses", 0)) <= 10 \
 					and lab_m.get("refunded", false) and lab_m.get("new_spot", false) and lab_m.get("early_steal_blocked", false) and lab_m.get("regift_after_8", false) \
-					and lab_m.get("copy_up", false) and str(lab_m.copy_name) == "DOUBLE-SIDED STAPLER"
+					and lab_m.get("copy_up", false) and str(lab_m.copy_name) == "DOUBLE-SIDED STAPLER" and lab_m.get("tray", false)
 				lab_m["result"] = "ok" if ok else "FAIL"
 				lab_report()
 			elif t > 15.0:
@@ -4802,6 +5255,179 @@ func _lab_scale(dt: float) -> void:
 	# skip the long breaks
 	if stage == "break" and stage_t > 0.5:
 		stage_t = 0.5
+
+
+## deadline_cod: the CoD Zombies rules (docs/designs/wave_survival.md, "CoD Zombies parity"): the endless clock
+## and FIRE DRILL schedule; 2 slots (3 with SECOND MONITOR, the third lost on a down; last stand holds the
+## STAPLER); reload timing (DRIVE-THRU FRIES halves it), auto-reload on an empty trigger; headshots through the
+## camera ray; kill pay 50 / 100 / 130; the box never offers a gun you hold; BUDGET SURPLUS makes it $10; at
+## most 4 power-ups a round; the COPY waits in the tray and is shredded after 15 s; filler bots top the squad
+## up to 4 and leave for a person; bots ride the elevator only when the people do.
+func _lab_cod(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	var s := _pstate(1)
+	var t: float = _lab.t
+	var fails: Array = lab_m.get("problems", [])
+	lab_m["problems"] = fails
+	var chk := func(ok: bool, what: String) -> void:
+		if not ok:
+			fails.append(what)
+	match int(_lab.step):
+		0:
+			if t < 0.3:
+				return
+			# the clock never stops; a FIRE DRILL every 4th round from 5
+			chk.call(clock_text(1) == "9:00 AM" and clock_text(16) == "MIDNIGHT" and clock_text(17) == "1:00 AM" and clock_text(25) == "DAY 2  9:00 AM", "clock %s %s %s" % [clock_text(16), clock_text(17), clock_text(25)])
+			chk.call(is_drill(5) and is_drill(9) and is_drill(13) and is_drill(17) and is_drill(21) and not is_drill(6) and not is_drill(4), "drill schedule")
+			# guns: start with a STAPLER (finite ammo), 2 slots, a new gun with full hands replaces the one held
+			chk.call((s.slots as Array).size() == 1 and str(s.slots[0].w) == "STAPLER" and int(s.slots[0].ammo) == 12 and int(s.slots[0].res) == 84, "start stapler %s" % str(s.slots))
+			_give_weapon(s, "STAPLE GUN")
+			chk.call((s.slots as Array).size() == 2 and int(s.cur) == 1, "second slot")
+			_give_weapon(s, "HOLE PUNCH")
+			chk.call((s.slots as Array).size() == 2 and str(s.slots[0].w) == "STAPLER" and str(s.slots[1].w) == "HOLE PUNCH", "replace held %s" % str(s.slots))
+			s.perks = ["SECOND MONITOR"]
+			_give_weapon(s, "TONER GRENADES")
+			chk.call((s.slots as Array).size() == 3, "third slot")
+			var copy := _weapon("STAPLE GUN", true)
+			chk.call(mag_of(copy) == 60 and res_of(copy) == 300, "copy ammo %d/%d" % [mag_of(copy), res_of(copy)])
+			# a down: perks go, the third gun goes, out comes the STAPLER with a fresh mag; revived: your gun back
+			s.cur = 1
+			s.slots[0].ammo = 0
+			s.slots[0].res = 0
+			s.hit_t = 99.0
+			_go_down(1)
+			chk.call(int(s.st) == DOWN and (s.perks as Array).is_empty() and (s.slots as Array).size() == 2, "down: perks/slots %s %s" % [str(s.perks), str((s.slots as Array).size())])
+			chk.call(str(_held(s).w) == "STAPLER" and int(_held(s).ammo) == 12 and int(_held(s).res) >= 24, "last stand stapler %s" % str(_held(s)))
+			_revive(1, 0)
+			chk.call(int(s.st) == UP and str(_cur_weapon(s).w) == "HOLE PUNCH", "revived holding %s" % str(_cur_weapon(s).w))
+			# a loaner when you have no stapler
+			s.slots = [_weapon("STAPLE GUN"), _weapon("HOLE PUNCH")]
+			s.cur = 0
+			_go_down(1)
+			chk.call(s.has("loaner") and str(_held(s).w) == "STAPLER", "loaner")
+			_revive(1, 0)
+			chk.call(not s.has("loaner") and str(_cur_weapon(s).w) == "STAPLE GUN", "loaner gone")
+			# headshots: the camera ray through the head; the body isn't one
+			var zid: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(3.0, -0.5)}, 9999.0, 0.0)
+			var d: Dictionary = crowd.z[zid]
+			var head := Vector3(d.x, 1.42 * float(Crowd.KINDS[Crowd.INTERN][2]), d.z)
+			host.has_cam = true
+			host.cam_o = head + Vector3(-6, 2.5, 0)
+			host.aim = (head - host.cam_o).normalized()
+			chk.call(_headshot(host, d), "headshot")
+			host.aim = (Vector3(d.x, 0.6, d.z) - host.cam_o).normalized()
+			chk.call(not _headshot(host, d), "body counted as head")
+			host.has_cam = false
+			crowd.kill(zid, Vector2.ZERO, 0, "", true)
+			# kill pay: gun 50, head 100, melee 130 (+10 for a hit that doesn't kill)
+			var pays := {}
+			for how in ["gun", "head", "melee"]:
+				var id2: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(5.0, -0.5)}, 10.0, 0.0)
+				var m0 := int(s["$"])
+				_hit(1, id2, 999.0, Vector2.ZERO, how)
+				pays[how] = int(s["$"]) - m0
+			var id3: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(5.0, -0.5)}, 1000.0, 0.0)
+			var m1 := int(s["$"])
+			_hit(1, id3, 1.0, Vector2.ZERO, "gun")
+			pays["hit"] = int(s["$"]) - m1
+			crowd.kill(id3, Vector2.ZERO, 0, "", true)
+			lab_m["pay"] = pays
+			chk.call(int(pays.gun) == 50 and int(pays.head) == 100 and int(pays.melee) == 130 and int(pays.hit) == 10, "kill pay %s" % str(pays))
+			# the box never offers what you hold
+			var held := ["STAPLER", "STAPLE GUN", "HOLE PUNCH"]
+			var dup := 0
+			for k in 400:
+				if held.has(_roll(held)):
+					dup += 1
+			chk.call(dup == 0, "box offered a held gun %d times" % dup)
+			# BUDGET SURPLUS
+			chk.call(box_price() == BOX_PRICE, "box price")
+			_drop_effect(5, 0)
+			chk.call(box_price() == SURPLUS_PRICE, "surplus price %d" % box_price())
+			surplus_t = 0.0
+			# at most 4 power-ups a round
+			drops.clear()
+			_drops_round = 0
+			for k in 3000:
+				_drop_t = -99.0
+				_maybe_drop({"x": 0.0, "z": -0.5})
+			lab_m["drops_capped"] = drops.size()
+			chk.call(drops.size() == DROPS_PER_ROUND, "drops in a round: %d" % drops.size())
+			drops.clear()
+			# filler bots: 2 here -> 2 fillers; a third player -> one filler leaves
+			_lab_bot(900, "Kevin", Floor.START + Vector3(2, 0.5, 1), false)
+			_fill_squad(true)
+			chk.call(game.players_by_peer.size() == SQUAD and fillers.size() == 2, "fill to 4: %d players, %d fillers" % [game.players_by_peer.size(), fillers.size()])
+			_lab_bot(901, "Jess", Floor.START + Vector3(-2, 0.5, 1), false)
+			_fill_squad(true)
+			chk.call(game.players_by_peer.size() == SQUAD and fillers.size() == 1, "a joiner replaces a filler: %d players, %d fillers" % [game.players_by_peer.size(), fillers.size()])
+			# the elevator: bots go when the people do
+			respawn(host, Floor.START + Vector3.UP)
+			chk.call(not _bot_rides(900), "bot rode without the person")
+			respawn(host, Vector3(0, 1.0, 19.0))
+			chk.call(_bot_rides(900), "bot didn't ride with the person")
+			respawn(host, Floor.START + Vector3.UP)
+			# next: reload timing
+			s.perks = []
+			s.slots = [_weapon("STAPLER")]
+			s.cur = 0
+			s.slots[0].ammo = 0
+			_lab.step = 1
+			_lab.t = 0.0
+		1:   # {reload}: 1.2 s for the STAPLER; the magazine fills from the reserve
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 128 if t < 0.1 else 0}
+			if t > 0.6 and not _lab.has("mid"):
+				_lab.mid = true
+				chk.call(int(s.slots[0].ammo) == 0 and float(s.get("rl", 0.0)) > 0.0, "reload too fast")
+			if t > 1.45:
+				chk.call(int(s.slots[0].ammo) == 12 and int(s.slots[0].res) == 72, "reload %d/%d" % [int(s.slots[0].ammo), int(s.slots[0].res)])
+				s.perks = ["DRIVE-THRU FRIES"]
+				s.slots[0].ammo = 0
+				_lab.step = 2
+				_lab.t = 0.0
+		2:   # DRIVE-THRU FRIES: half the time
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 128 if t < 0.1 else 0}
+			if t > 0.85:
+				chk.call(int(s.slots[0].ammo) == 12, "fries reload %d" % int(s.slots[0].ammo))
+				s.perks = []
+				s.slots[0].ammo = 0
+				s.slots[0].res = 5
+				_lab.step = 3
+				_lab.t = 0.0
+		3:   # pulling the trigger on an empty magazine reloads; the last of the reserve goes in
+			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(0, 0, 1), "b": 4 if t < 0.1 else 0}
+			if t > 1.6:
+				chk.call(int(s.slots[0].ammo) == 5 and int(s.slots[0].res) == 0, "auto reload %d/%d" % [int(s.slots[0].ammo), int(s.slots[0].res)])
+				# the copier: the COPY waits in the tray, then it's shredded
+				power = true
+				s["$"] = COPIER_PRICE
+				s.slots = [_weapon("STAPLER"), _weapon("STAPLE GUN")]
+				s.cur = 1
+				_use_copier(host, s)
+				copier.will_jam = false
+				chk.call(str(copier.state) == "copy" and (s.slots as Array).size() == 1, "copier took the gun %s" % copier.state)
+				_lab.step = 4
+				_lab.t = 0.0
+		4:
+			if str(copier.state) == "ready" and not _lab.has("ready_t"):
+				_lab.ready_t = t
+			if _lab.has("ready_t") and str(copier.state) == "idle":
+				lab_m["tray_s"] = snappedf(t - float(_lab.ready_t), 0.1)
+				chk.call(absf(float(lab_m.tray_s) - TRAY_T) < 0.3 and not _owns(s, "STAPLE GUN"), "tray %s" % str(lab_m.tray_s))
+				_lab.step = 5
+			elif t > 30.0:
+				fails.append("copier stuck %s" % copier.state)
+				_lab.step = 5
+		5:
+			if fails.is_empty():
+				lab_m.erase("problems")
+				lab_m["result"] = "ok"
+			else:
+				lab_m["result"] = "FAIL"
+			lab_report()
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

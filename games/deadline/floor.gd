@@ -87,6 +87,7 @@ const WALLBUYS := [
 	["FIRE EXTINGUISHER", FARM, 15.0, -6.75, 0.0],
 	["TONER GRENADES", RECEPTION, -11.75, 8.0, 90.0],
 	["GOLF CLUB", CORNER, -23.75, -9.5, 90.0],
+	["HOLE PUNCH", BREAK, -14.5, 5.25, 0.0],
 ]
 ## Perk machines (break-room snacks): perk, room, x, z, yaw
 const PERKS := [
@@ -95,7 +96,13 @@ const PERKS := [
 	["ENERGY DRINK", BREAK, -12.7, 9.0, -90.0],
 	["OFFICE BURRITO", BREAK, -18.5, 16.6, 180.0],
 	["SECOND MONITOR", IT, 14.5, -16.5, 0.0],
+	["DRIVE-THRU FRIES", RESTROOMS, 16.5, 16.3, 180.0],
+	["SUGAR RUSH", CONFERENCE, -0.7, -9.5, -90.0],
 ]
+## Snack machine colours (the HUD's perk icons use the same ones)
+const PERK_COL := {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
+	"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6), "DRIVE-THRU FRIES": Color(0.95, 0.2, 0.15),
+	"SUGAR RUSH": Color(0.65, 0.4, 0.9)}
 const BREAKER := Vector2(23.6, -12.5)
 const COPIER := Vector2(8.5, -14.3)          # where you stand to use it
 const BOX_SPOTS := [[CONFERENCE, -10.5, -15.8], [CORNER, -14.0, -15.8], [BREAK, -16.5, 7.0], [RESTROOMS, 19.5, 7.2]]
@@ -373,8 +380,7 @@ static func _furniture(m: Node3D) -> void:
 	# perk machines, wall buys, breaker, PA desk, trap panels: simple boxes + signs
 	for pk in PERKS:
 		var pos := Vector3(pk[2], 0, pk[3])
-		var col: Color = {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
-			"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6)}[pk[0]]
+		var col: Color = PERK_COL[pk[0]]
 		Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))   # (name + price: its LED, game.gd)
 	if not Net.dedicated:
 		for wb in WALLBUYS:
