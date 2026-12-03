@@ -126,15 +126,15 @@ const CARDS := {
 		"team": "Teams",
 	},
 	"lunch": {
-		"goal": "Red vs Blue, 15-20 min: break into their clubhouse, steal their LUNCH BOX and carry it to your PICNIC BLANKET.",
+		"goal": "Red vs Blue, 20 min MOBA: take a lane's 2 towers, break their clubhouse walls, steal their LUNCH BOX and carry it to your PICNIC BLANKET.",
 		"how": [
-			"First 40 s: walk to your TOY STORE (behind your clubhouse) and press {use} on a toy box pad. It becomes your factory. Another pad later = switch (keeps your tier).",
-			"Your factory sends toys down the MAIN ROAD and the BACK ALLEY. {use} on its UPGRADE pad = better toys (teammates can chip in).",
-			"Allowance every 10 s: 70% your wallet, 30% the team pot. SEND pad = toys now + more allowance forever. The pot buys towers, walls, armor, vitamins, mercs, or SPLIT THE POT.",
-			"{slap} toys and kids for batteries (walk over them). Bots fill empty slots; they're weaker, and worth more.",
-			"Toys break walls; only a kid can grab the lunch ({grab}). It's heavy, and a slap drops it. Carry fallen walls back to the gap: they snap in.",
+			"First 45 s: aim at a HERO LOCKER behind your clubhouse and {grab} PICK (RANDOM = +$50). Toy waves leave your TOY CHESTS every 30 s, down the MAIN ROAD and the BACK ALLEY.",
+			"{slap} (hold) attacks. {rotate} {use} [R] abilities, [F] ultimate. A level gives a skill point: Ctrl + the key learns it (the signature from level 3, the ultimate at 6 / 11 / 15).",
+			"Gold: allowance, toys broken near you (+25% for the last hit), KOs and assists, towers. SNACK SHACK (home only, [P]): items with recipes, actives on [1-6].",
+			"TOY CHEST buttons = SENDS: toys join that lane's next wave and your allowance grows for good. [B] = go home (3 s); napping, [B] = wake up now ($).",
+			"Towers shoot toys first, but switch to you if you hit a kid under them. Inner towers after the outer; walls and the roof sprinkler after a lane is BROKEN.",
 		],
-		"tip": "No steal by the bell? The clubhouse with more walls standing wins. Touch your own dropped lunch to send it home.",
+		"tip": "Your yard heals you fast. Hold Alt for the mouse and tooltips. No steal by the bell: more walls, then more towers, then more KOs.",
 		"team": "Teams",
 	},
 	"tltw": {
