@@ -20,8 +20,8 @@ const META := {
 	"card": {
 		"goal": "Survive the night: every hour is a round, and it never stops. The elevator out comes at 5 PM, then every 2nd hour.",
 		"how": [
-			"{slap} fires, {reload} reloads, {rotate} swaps your 2 guns. Hits pay $10; headshot and melee kills pay most.",
-			"Aim at a button, press {grab}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
+			"{slap|grab} fires, {reload} reloads, {rotate|vote} swaps your 2 guns, {slap} melees up close. Hits pay $10; headshot and melee kills pay most.",
+			"Aim at a button, press {grab|use}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
 			"Hold a window's FIX to board it up (they swipe through it). Hold {use} on a downed friend to revive. The breaker (IT Closet) powers the machines.",
 			"Kills drop power-ups. THE BIG COPIER upgrades your gun. Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
 		],
@@ -29,7 +29,7 @@ const META := {
 		"team": "Co-op: everyone vs the coworkers",
 	},
 	"shot_cam": "0,30,22,0,0,-1",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -112,7 +112,7 @@ const PERK_INFO := {
 	"ESPRESSO": {"price": 2000, "model": "", "what": "+30% fire rate"},
 	"ENERGY DRINK": {"price": 1500, "model": "food/soda-can", "what": "revive twice as fast (solo: pick yourself up, 3 times)"},
 	"OFFICE BURRITO": {"price": 2000, "model": "food/burger", "what": "a stink blast when you go down or reload an empty magazine"},
-	"SECOND MONITOR": {"price": 4000, "model": "furniture/computerScreen", "what": "a third weapon slot ({rotate} swaps)"},
+	"SECOND MONITOR": {"price": 4000, "model": "furniture/computerScreen", "what": "a third weapon slot ({rotate|vote} swaps)"},
 	"DRIVE-THRU FRIES": {"price": 3000, "model": "food/fries", "what": "reload twice as fast"},
 	"SUGAR RUSH": {"price": 2000, "model": "food/cupcake", "what": "run faster"},
 }
@@ -1027,6 +1027,8 @@ func _players_tick(dt: float) -> void:
 				if (pressed & 64) and p.grab_target == null and (s.slots as Array).size() > 1:
 					s.cur = (int(s.cur) + 1) % (s.slots as Array).size()   # {rotate}: next gun (a swap cancels a reload)
 					s.rl = 0.0
+				if pressed & MELEE_BIT:
+					_melee_press(p, s)
 				_reload_tick(p, s, pressed, dt)
 				_fire_tick(p, s, b, pressed, dt)
 				_use_tick(p, s, b, pressed, dt)
@@ -1105,6 +1107,21 @@ func _fire_tick(p, s: Dictionary, b: int, pressed: int, _dt: float) -> void:
 		return
 	var w := _cur_weapon(s)
 	_fire(p, s, w, pressed)
+
+
+## The controller's RB (MELEE_BIT, local_input_bits): a shove (the core slap: coworkers, the copier jam, the
+## radios) and a melee hit on the nearest one in reach. It never fires.
+func _melee_press(p, s: Dictionary) -> void:
+	if p.grab_target != null or p.knocked > 0.0 or p.vehicle != null:
+		return
+	if float(p.slap_cd) <= 0.0:
+		p._slap()
+	if float(s.cd) > 0.0:
+		return
+	var m := _melee_target(p)
+	if m > 0:
+		s.rl = 0.0
+		_melee(p, s, m)
 
 
 func _melee_target(p) -> int:
@@ -3917,9 +3934,9 @@ func prompt_for(p) -> String:
 	var st := int(me[3])
 	match st:
 		DOWN:
-			return "=OUT COLD %d    {slap} stapler" % ceili(float(me[4]))
+			return "=OUT COLD %d    {slap|grab} stapler" % ceili(float(me[4]))
 		BENCH, HIRE:
-			return "{grab} pie    {slap} throw"
+			return "{grab|rotate} pie    {slap|grab} throw"
 		OUT:
 			return ""
 	# a downed friend next to you (the one thing that isn't a button: you revive a person)
@@ -3929,7 +3946,7 @@ func prompt_for(p) -> String:
 			continue
 		var q = game.players_by_peer.get(pid)
 		if q != null and q.global_position.distance_to(p.global_position) < REVIVE_R:
-			return "{use} revive %d%%    {grab} drag" % int(float(o[8]) * 100.0)
+			return "{use} revive %d%%    {grab|rotate} drag" % int(float(o[8]) * 100.0)
 	var cp: Array = _cl.get("cp", [])
 	if not cp.is_empty() and str(cp[0]) == "jam" and Vector2(p.global_position.x, p.global_position.z).distance_to(Floor.COPIER) < 2.2:
 		return "{slap} unjam %d/3" % int(cp[3])
@@ -3937,8 +3954,66 @@ func prompt_for(p) -> String:
 	if me.size() >= 14 and int(me[7]) >= 0 and int(me[11]) > 0 and int(me[7]) < _full_mag(int(me[13][0])) and not bool(me[12]):
 		chips.append("{reload} reload")
 	if str(me[9]) != "":
-		chips.append("{rotate} swap")
+		chips.append("{rotate|vote} swap")
 	return "    ".join(PackedStringArray(chips))
+
+
+# ------------------------------------------------------------------ controller (CoD layout)
+
+const _Controls = preload("res://scripts/controls.gd")
+const MELEE_BIT := 512
+var _x_eaten := false   # client: this X press went to a button or a revive, not a reload
+
+## Client, a controller only (keyboard + mouse keep LMB = press / grab, RMB = fire, Q = swap): CoD's layout.
+## The global pad layout's bits become:
+##   RT  fire ({slap}'s bit; it throws what you carry, as RMB does)
+##   RB  melee / shove (MELEE_BIT: _melee_press, never a shot)
+##   LT  grab ({grab}'s bit: pick up junk, drag a downed friend, a pie on the balcony)
+##   Y   swap guns ({rotate}'s bit), except while an end-match vote or the pre-game runs: Y agrees / votes then
+##   X   aimed at a button: presses it (button_actions); by a downed friend: hold to revive ({use}); anywhere
+##       else: reload ({reload}'s bit is dropped in the first two, so a press or a revive never reloads)
+func local_input_bits(b: int) -> int:
+	if not _Controls.using_pad:
+		return b
+	var rt := b & 2
+	var rb := b & 4
+	var lt := b & (32 | 64)
+	b &= ~(2 | 4 | 32 | 64)
+	if rt:
+		b |= 4
+	if rb:
+		b |= MELEE_BIT
+	if lt:
+		b |= 2
+	var h = game.hud
+	if Input.is_action_pressed("vote") and h != null and not bool(h.get("_endvote_on")) and not bool(h.get("_pregame_on")):
+		b |= 64
+	if not (b & 128):
+		_x_eaten = false
+	elif _x_eaten or (_wbtn != null and str(_wbtn.hover) != "") or _cl_downed_near():
+		_x_eaten = true   # (until X is let go: a revive that ends under your thumb doesn't reload either)
+		b &= ~128
+	return b
+
+
+## world_buttons.gd: on a pad only X presses a button (RT is the trigger).
+func button_actions() -> Array:
+	return ["use"] if _Controls.using_pad else ["grab", "use"]
+
+
+## Client: is a downed coworker (player) within revive reach of me?
+func _cl_downed_near() -> bool:
+	var me = game.players_by_peer.get(_my_id())
+	if me == null or _cl.is_empty():
+		return false
+	for pid in (_cl.get("p", {}) as Dictionary):
+		var o: Array = _cl.p[pid]
+		if pid == _my_id() or o.size() < 4 or int(o[3]) != DOWN:
+			continue
+		var q = game.players_by_peer.get(pid)
+		if q != null and q.global_position.distance_to(me.global_position) < REVIVE_R:
+			return true
+	return false
 
 
 ## HUD (CoD-style, the owner's rule: no sentence lines): the round as a red tally in the bottom-left corner with
@@ -5128,6 +5203,11 @@ func _lab_start() -> void:
 		"deadline_hud":
 			stage = "lab"
 			_lab = {"t": 0.0}
+		"deadline_pad":
+			stage = "lab"
+			power = true
+			_lab = {"t": 0.0}
+			_lab_bot(900, "Kevin", Floor.START + Vector3(3.0, 0.5, 0.0), false)
 		"deadline_box", "deadline_trap", "deadline_egg":
 			stage = "lab"
 			power = true
@@ -5167,6 +5247,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_hud(dt)
 		"deadline_cod":
 			_lab_cod(dt)
+		"deadline_pad":
+			_lab_pad(dt)
 
 
 const ROOM_SPOTS := {0: Vector2(0, -0.5), 1: Vector2(-18, 10), 2: Vector2(0, 13), 3: Vector2(17, 11), 4: Vector2(4, -12),
@@ -6253,3 +6335,174 @@ func unstuck_allowed(p) -> String:
 	if stage == "elevator" and not (s is Dictionary and int(s.get("st", UP)) != UP):
 		return "Hold on: you're riding the elevator."
 	return ""
+
+
+# ------------------------------------------------------------------ deadline_pad
+
+## deadline_pad: the CoD controller layout (local_input_bits) with real pad events through Input, as a second
+## pad (device 1), through the client path (game.gd's input bits, the world-button hover from the camera):
+## RT fires; RB melees (a hit, no shot); X reloads; Y swaps guns (and not while an end-match vote runs);
+## aimed at a wall gun RT doesn't buy it and X does (no reload); hold X by a downed friend revives (no reload);
+## the card and the prompts name the pad's buttons (RT fires, Y swaps, [X] revive, [LT] drag), the keyboard's
+## stay (Right click fires, Q swaps).
+func _lab_pad(dt: float) -> void:
+	var t0: float = _lab.t
+	_lab.t = t0 + dt
+	var t: float = _lab.t
+	var at := func(x: float) -> bool: return t0 < x and t >= x
+	var host = game.players_by_peer.get(1)
+	if host == null or game.hud == null:
+		return
+	var s := _pstate(1)
+	if at.call(0.5):
+		s["$"] = 20000
+		s.slots = [_weapon("STAPLER")]
+		s.cur = 0
+		s.reloads = 0
+		respawn(host, Floor.START + Vector3(0, 0.5, 0))
+		lab_m["_shots0"] = stats.shots
+	# fire: RT
+	if at.call(1.0):
+		_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	if at.call(1.3):
+		_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if at.call(1.6):
+		lab_m["pad_mode"] = _Controls.using_pad
+		lab_m["rt_shots"] = stats.shots - int(lab_m._shots0)
+		lab_m["_shots1"] = stats.shots
+		var f := Vector2(host.aim_flat.x, host.aim_flat.z).normalized()
+		_lab["z"] = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(host.global_position.x, host.global_position.z) + f * 1.0}, 9999.0, 0.0)
+	# melee: RB (a hit on the one in front, no shot)
+	if at.call(1.8):
+		_pad_btn(JOY_BUTTON_RIGHT_SHOULDER, true)
+	if at.call(1.9):
+		_pad_btn(JOY_BUTTON_RIGHT_SHOULDER, false)
+	if at.call(2.2):
+		var zd: Dictionary = crowd.z.get(int(_lab.z), {})
+		lab_m["rb_hit"] = not zd.is_empty() and float(zd.hp) < 9999.0
+		lab_m["rb_shots"] = stats.shots - int(lab_m._shots1)
+		if not zd.is_empty():
+			crowd.kill(int(_lab.z), Vector2.ZERO, 0, "", true)
+		s.hp = s.max
+		lab_m["_reloads0"] = int(s.get("reloads", 0))
+	# reload: tap X
+	if at.call(2.6):
+		_pad_btn(JOY_BUTTON_X, true)
+	if at.call(2.7):
+		_pad_btn(JOY_BUTTON_X, false)
+	if at.call(2.9):
+		lab_m["x_reloads"] = int(s.get("reloads", 0)) - int(lab_m._reloads0)
+	# swap: Y (not while an end-match vote runs)
+	if at.call(4.4):
+		s.rl = 0.0
+		_give_weapon(s, "HOLE PUNCH")
+		lab_m["_cur0"] = int(s.cur)
+	if at.call(4.6):
+		_pad_btn(JOY_BUTTON_Y, true)
+	if at.call(4.65):
+		var h = game.hud
+		lab_m["y_bit"] = local_input_bits(0) & 64 != 0
+		h._endvote_on = true
+		lab_m["y_bit_endvote"] = local_input_bits(0) & 64 != 0
+		h._endvote_on = false
+	if at.call(4.7):
+		_pad_btn(JOY_BUTTON_Y, false)
+	if at.call(5.0):
+		lab_m["y_swapped"] = int(s.cur) != int(lab_m._cur0)
+		s.cur = 0   # (the STAPLER: the wall gun below replaces it)
+	# buy a wall gun: aim at it, RT doesn't buy (it fires), X does (and doesn't reload)
+	var wk := _bkey("wall.0")
+	if t >= 5.5 and t < 8.2:
+		var bp: Vector3 = buttons.pos_of(wk)
+		if at.call(5.5):
+			respawn(host, buttons.spot_for(wk, 1.0) + Vector3(0, 0.1, 0))
+		var away: Vector3 = host.global_position - bp
+		away.y = 0.0
+		var o: Vector3 = bp + away.normalized() * 1.2 + Vector3(0, 0.45, 0)
+		game.rig.override_xf = Transform3D(Basis.looking_at(bp - o, Vector3.UP), o)
+	if at.call(6.8):
+		lab_m["hover"] = str(_wbtn.hover) == wk
+		lab_m["chip"] = str(_wbtn._ui_last)
+		lab_m["_money0"] = int(s["$"])
+		lab_m["_shots2"] = stats.shots
+		_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	if at.call(7.0):
+		_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if at.call(7.3):
+		lab_m["rt_no_buy"] = int(s["$"]) == int(lab_m._money0) and not _has_gun(s, "STAPLE GUN")
+		lab_m["rt_fired_on_button"] = stats.shots - int(lab_m._shots2)
+		lab_m["_reloads1"] = int(s.get("reloads", 0))
+		s.rl = 0.0
+		_cur_weapon(s).ammo = 1
+	if at.call(7.5):
+		_pad_btn(JOY_BUTTON_X, true)
+	if at.call(7.6):
+		_pad_btn(JOY_BUTTON_X, false)
+	if at.call(8.0):
+		lab_m["x_bought"] = _has_gun(s, "STAPLE GUN") and int(s["$"]) < int(lab_m._money0)
+		lab_m["x_button_reloads"] = int(s.get("reloads", 0)) - int(lab_m._reloads1)
+	# revive: hold X by a downed friend
+	if at.call(8.2):
+		game.rig.override_xf = null
+		respawn(host, Floor.START + Vector3(0, 0.5, 0))
+		var bot = game.players_by_peer.get(900)
+		if bot != null:
+			respawn(bot, Floor.START + Vector3(1.0, 0.5, 0))
+		_pstate(900)
+		_go_down(900)
+	if at.call(8.6):
+		s.rl = 0.0
+		_cur_weapon(s).ammo = 1
+		lab_m["_reloads2"] = int(s.get("reloads", 0))
+		_pad_btn(JOY_BUTTON_X, true)
+	if at.call(9.3):
+		lab_m["revive_prompt"] = game.hud.fill_prompt(prompt_for(host))
+	if at.call(8.6 + REVIVE_T + 0.6):
+		_pad_btn(JOY_BUTTON_X, false)
+		lab_m["revived"] = int(_pstate(900).st) == UP
+		lab_m["revive_reloads"] = int(s.get("reloads", 0)) - int(lab_m._reloads2)
+		# the card on both devices
+		var how: Array = META.card.how
+		lab_m["card_pad"] = game.hud._fill(str(how[0])).get_slice(".", 0)
+		lab_m["buy_pad"] = game.hud._fill(str(how[1])).get_slice(":", 0)
+		_Controls.using_pad = false
+		lab_m["card_kb"] = game.hud._fill(str(how[0])).get_slice(".", 0)
+		lab_m["buy_kb"] = game.hud._fill(str(how[1])).get_slice(":", 0)
+		_Controls.using_pad = true
+		var cp: String = lab_m.card_pad
+		var ck: String = lab_m.card_kb
+		var rp: String = lab_m.revive_prompt
+		var ok: bool = lab_m.pad_mode and int(lab_m.rt_shots) > 0 and lab_m.rb_hit and int(lab_m.rb_shots) == 0 \
+			and int(lab_m.x_reloads) == 1 and lab_m.y_bit and not lab_m.y_bit_endvote and lab_m.y_swapped \
+			and lab_m.hover and "[X]" in str(lab_m.chip) and lab_m.rt_no_buy and lab_m.x_bought and int(lab_m.x_button_reloads) == 0 \
+			and lab_m.revived and int(lab_m.revive_reloads) == 0 and "[X] revive" in rp and "[LT] drag" in rp \
+			and cp.begins_with("RT fires") and "Y swaps" in cp and "RB melees" in cp \
+			and ck.begins_with("Right click fires") and "Q swaps" in ck and str(lab_m.buy_pad).ends_with("press X") \
+			and str(lab_m.buy_kb).ends_with("press Left click")
+		lab_m["result"] = "ok" if ok else "FAIL"
+		_pad_btn(JOY_BUTTON_X, false)
+		lab_report()
+
+
+func _has_gun(s: Dictionary, wname: String) -> bool:
+	for w in s.slots:
+		if str(w.w) == wname:
+			return true
+	return false
+
+
+func _pad_btn(btn: int, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = 1
+	e.button_index = btn
+	e.pressed = down
+	e.pressure = 1.0 if down else 0.0
+	Input.parse_input_event(e)
+
+
+func _pad_axis(ax: int, v: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.device = 1
+	e.axis = ax
+	e.axis_value = v
+	Input.parse_input_event(e)
