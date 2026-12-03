@@ -22,7 +22,7 @@ const LENGTH := {"lunch": "LONG", "towers": "LONG", "ltw": "LONG", "tltw": "LONG
 	"siege": "MEDIUM", "kart": "MEDIUM", "paintball": "MEDIUM"}
 ## Player ranges for the built-in games ([min, max]); add-on games use META "players". The vote menu greys a
 ## game out of range (the host can still pick it, for testing). 1-vs-All games need 3 (games review).
-const PLAYERS := {"lunch": [1, 12], "towers": [1, 16], "ltw": [1, 16], "tltw": [2, 16], "paintball": [2, 16]}
+const PLAYERS := {"lunch": [1, 12], "towers": [1, 16], "ltw": [1, 16], "tltw": [2, 16], "paintball": [1, 16], "kart": [1, 16]}
 const DEFAULT_PLAYERS := [2, 12]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
 const QUICK := []
