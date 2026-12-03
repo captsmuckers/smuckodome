@@ -72,6 +72,10 @@ func _ready() -> void:
 	is_server = multiplayer.is_server()
 	if Net.dedicated:
 		get_tree().physics_interpolation = false   # nothing is drawn: skip the per-frame interpolation work
+	else:
+		var ig := InterpGuard.new()
+		ig.game = self
+		add_child(ig)
 	world = Node3D.new()
 	world.name = "World"
 	add_child(world)
@@ -733,9 +737,21 @@ func _process(dt: float) -> void:
 ## Physics interpolation draws each body between its last two physics ticks (main.gd, _make). A body that
 ## was teleported (respawn, round reset, unstuck, any bare `global_position =` in a mode) would be drawn
 ## part-way across the map for a frame. Modes don't have to remember reset_physics_interpolation(): any
-## body that moved further since the last frame than anything moves gets reset here, before the frame is
-## drawn. (Puppets that jump are snapped in _c_snap.)
-var _interp_last := {}   # eid -> position last frame
+## body that moved further since the last check than anything moves gets reset here. Checked at the END
+## of every physics tick (InterpGuard, after every script's _physics_process: catches server_tick and
+## lab teleports in the same tick, which a reset must be) and again every frame (moves made from RPCs or
+## physics signals: from the next frame on). Puppets that jump are snapped in _c_snap.
+var _interp_last := {}   # eid -> position at the last check
+
+
+class InterpGuard extends Node:
+	var game
+	func _ready() -> void:
+		process_physics_priority = 100000   # after every other _physics_process this tick
+	func _physics_process(dt: float) -> void:
+		game._interp_guard(dt)
+
+
 func _interp_guard(dt: float) -> void:
 	if not get_tree().physics_interpolation:
 		return
