@@ -1138,6 +1138,25 @@ func _armor_of(tgt) -> String:
 	return "bldg"
 
 
+## Controller layout (client, called by game.gd's input sender): the shared map puts both E (`use`) and R
+## (`reload`) on X, and the learn modifier (`crouch`) on B. In Lunch Wars on a pad, R is B and learning is
+## LB + the ability button (only while you have a point; otherwise LB is just sprint). Keyboard is untouched.
+## F / 1-6 / recall / shop on the pad are raw buttons in lunch_ui.gd (Y, D-pad + R-stick click, L-stick click).
+const _Controls = preload("res://scripts/controls.gd")
+
+
+func local_input_bits(b: int) -> int:
+	if not _Controls.using_pad:
+		return b
+	b &= ~(128 | 256)
+	for dev in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_B):
+			b |= 128
+	if (b & 16) and int(_cs.get("me", {}).get("pts", 0)) > 0:
+		b |= 256
+	return b
+
+
 ## Can team t hurt this building now? (inner towers after the outer, the roof and walls after a broken lane)
 func bldg_open(b) -> bool:
 	if b.has_meta("tower"):

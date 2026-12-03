@@ -554,6 +554,8 @@ func _send_local_input(dt: float) -> void:
 			b |= 128
 		if Input.is_action_pressed("crouch"):
 			b |= 256
+		if mode != null and mode.has_method("local_input_bits"):
+			b = mode.local_input_bits(b)   # (a mode may remap controller buttons, e.g. Lunch Wars' R on pad B)
 	elif rig != null:
 		aim = rig.aim()
 	_press.step(b)

@@ -31,6 +31,7 @@ const TOY_H := 0.007
 const MAP := Rect2(-55, -21, 110, 36)
 const MAP_SIZE := Vector2(300, 102)
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
+const _Controls = preload("res://scripts/controls.gd")
 const AB_KEYS := ["rotate", "use", "reload", ""]
 
 var m            # the mode (lunch_wars.gd)
@@ -87,8 +88,11 @@ var _shop: PanelContainer
 var _shop_cells: Array = []       # [{panel, icon, price, owned, key}]
 var _shop_wal: Label
 var _shop_open := false
+var _shop_foot: Label
 var _alt := false
 var _f_held := false
+var _pad_slot := 0                # controller: the item slot D-pad left / right picks (R-stick click uses it)
+var _pad_shop := 0                # controller: the highlighted SNACK SHACK cell
 var _ind: MeshInstance3D = null   # the aim indicator (a strip, a ring at the spot, a ring round you)
 var _ind_range: MeshInstance3D = null
 var _looks_t := 0.0
@@ -776,9 +780,8 @@ func _build_shop() -> void:
 			var ok := _lbl(cell, 14, MONEY_GREEN, true, 4)
 			_anchor(ok, 1, 0, 1, 0, -18, 2, -4, 18)
 			_shop_cells.append({"panel": cell, "icon": ic, "name": nm, "price": pr, "owned": ok, "key": key})
-	var foot := _lbl(v, 12, Color(1, 1, 1, 0.7), true, 3)
-	foot.text = "[LMB] BUY   ·   [RMB] ON YOUR SLOT: SELL   ·   [Esc] / [P] CLOSE"
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_foot = _lbl(v, 12, Color(1, 1, 1, 0.7), true, 3)
+	_shop_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _ui_vis(on: bool) -> void:
@@ -826,6 +829,9 @@ func _playing() -> bool:
 func _unhandled_input(e: InputEvent) -> void:
 	if game == null or game.hud == null or game.hud.blocking() or not _playing():
 		return
+	if e is InputEventJoypadButton:
+		_pad_button(e)
+		return
 	if e is InputEventKey:
 		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
 		if k == KEY_ALT:
@@ -862,6 +868,58 @@ func _unhandled_input(e: InputEvent) -> void:
 			if i >= 0:
 				_act(2, i)
 				get_viewport().set_input_as_handled()
+
+
+## The controller's Lunch Wars buttons (raw, like the keys above; other modes never see them):
+##   Y = ultimate (hold to aim, release to cast; LB + Y learns it), D-pad left / right = pick an item slot,
+##   R-stick click = use it, L-stick click = recall (asleep: buyback; in your yard: open / close the SNACK SHACK).
+##   With the shop open: D-pad left / right / up / down moves the highlight, R-stick click buys.
+##   (R is pad B and E is X through lunch_wars.gd local_input_bits; Q stays LT.)
+func _pad_button(e: InputEventJoypadButton) -> void:
+	var bi: int = e.button_index
+	if bi == JOY_BUTTON_Y and not e.pressed:
+		if _f_held:
+			_f_held = false
+			_act(0, 3)
+		get_viewport().set_input_as_handled()
+		return
+	if not e.pressed:
+		return
+	var n := IT.ORDER.size()
+	match bi:
+		JOY_BUTTON_Y:
+			if Input.is_action_pressed("sprint") and int(m._cs.get("me", {}).get("pts", 0)) > 0:
+				_act(1, 3)
+			else:
+				_f_held = true
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			var d := -1 if bi == JOY_BUTTON_DPAD_LEFT else 1
+			if _shop_open:
+				_pad_shop = posmod(_pad_shop + d, n)
+				_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+			else:
+				_pad_slot = posmod(_pad_slot + d, _slots.size())
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if not _shop_open:
+				return   # (the camera zoom keeps these outside the shop)
+			_pad_shop = clampi(_pad_shop + (-6 if bi == JOY_BUTTON_DPAD_UP else 6), 0, n - 1)
+			_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+		JOY_BUTTON_RIGHT_STICK:
+			if _shop_open:
+				_act(4, _pad_shop)
+			else:
+				_act(2, _pad_slot)
+		JOY_BUTTON_LEFT_STICK:
+			if _shop_open:
+				close_shop()
+			elif int(m._cs.get("me", {}).get("home", 0)) == 1 and int(m._cs.get("nap", {}).get(multiplayer.get_unique_id(), 0)) <= 0:
+				open_shop()
+				_hover_tip = "shop:" + str(IT.ORDER[_pad_shop])
+			else:
+				_act(3)
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func _abil_click(ev: InputEvent, slot: int) -> void:
@@ -1335,7 +1393,7 @@ func _ui_tick(dt: float, me) -> void:
 		_nap_lbl.text = "NAP  %d" % nap
 		var clk: float = float(cs.clk)
 		var bbr: float = float(mine.get("bb", 0.0))
-		_bb_lbl.text = ("[B] WAKE UP  $%d" % int(mine.get("bbc", 0))) if bbr <= clk else "WAKE UP %ds" % ceili(bbr - clk)
+		_bb_lbl.text = ("[%s] WAKE UP  $%d" % ["L3" if _Controls.using_pad else "B", int(mine.get("bbc", 0))]) if bbr <= clk else "WAKE UP %ds" % ceili(bbr - clk)
 		_bb_lbl.add_theme_color_override("font_color", GOLD if bbr <= clk and int(mine.get("w", 0)) >= int(mine.get("bbc", 0)) else Color(0.7, 0.7, 0.7))
 	if int(mine.get("ch", 0)) > 0:
 		_chan[0].visible = true
@@ -1402,7 +1460,7 @@ func _bottom(me, t: int, mine: Dictionary) -> void:
 		var tex := icon(str(ab.icon))
 		(a.icon as TextureRect).texture = tex
 		a.name.text = "" if tex != null else str(ab.name)
-		a.key.text = _cap(hud.key_of(AB_KEYS[k])) if k < 3 else "F"
+		a.key.text = (_cap(hud.key_of(AB_KEYS[k])) if k < 3 else "F") if not _Controls.using_pad else ["LT", "X", "B", "Y"][k]
 		var cd := maxf(0.0, float(rd[k]) - clk)
 		var full: float = float(ab.cd[maxi(0, r - 1)])
 		var ov: Panel = a.ov
@@ -1447,6 +1505,11 @@ func _bottom(me, t: int, mine: Dictionary) -> void:
 			sl.n.text = ""
 			(sl.ov as Panel).anchor_top = 1.0
 			(sl.panel as Panel).add_theme_stylebox_override("panel", _sb(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.18), 2, 8, 0, 0))
+		if _Controls.using_pad and k == _pad_slot:   # (the controller's picked slot: R-stick click uses it)
+			var sbp: StyleBoxFlat = (sl.panel as Panel).get_theme_stylebox("panel").duplicate()
+			sbp.border_color = GOLD
+			sbp.set_border_width_all(4)
+			(sl.panel as Panel).add_theme_stylebox_override("panel", sbp)
 	_wal_lbl.text = "$%d" % int(mine.get("w", 0))
 	_inc_lbl.text = "+$%d / 10s" % int(mine.get("inc", 0))
 
@@ -1635,7 +1698,7 @@ func _tip_tick(me) -> void:
 			var pw: Array = ab.pow
 			var cds: Array = ab.cd
 			_tip_chips.text = "POWER %s   ·   CD %s s   ·   %d ENERGY%s" % [_ranks(pw, r), _ranks(cds, r), int(ab.en), ("   ·   %d m" % int(ab.r)) if float(ab.r) > 0.0 else ""]
-			_tip_body.text = str(ab.tip) + ("\n[Ctrl+%s] or click: LEARN" % ["Q", "E", "R", "F"][k] if int(mine.get("pts", 0)) > 0 else "")
+			_tip_body.text = str(ab.tip) + (("\n[LB+%s] LEARN" % ["LT", "X", "B", "Y"][k] if _Controls.using_pad else "\n[Ctrl+%s] or click: LEARN" % ["Q", "E", "R", "F"][k]) if int(mine.get("pts", 0)) > 0 else "")
 		"it":
 			var items: Array = kd.get("it", [])
 			var k2 := int(parts[1])
@@ -1685,6 +1748,7 @@ func _shop_tick(mine: Dictionary, me) -> void:
 	var w: int = int(mine.get("w", 0))
 	var home: bool = int(mine.get("home", 0)) == 1
 	_shop_wal.text = "$%d%s" % [w, "" if home else "   ·   HOME ONLY"]
+	_shop_foot.text = "[D-PAD] PICK   ·   [R3] BUY   ·   [L3] CLOSE" if _Controls.using_pad else "[LMB] BUY   ·   [RMB] ON YOUR SLOT: SELL   ·   [Esc] / [P] CLOSE"
 	var kd := _kid(me.peer_id)
 	var items: Array = kd.get("it", [])
 	var owned := {}
@@ -1706,7 +1770,8 @@ func _shop_tick(mine: Dictionary, me) -> void:
 		c.price.add_theme_color_override("font_color", MONEY_GREEN if w >= pr and home else Color(1, 0.4, 0.35))
 		c.owned.text = "✓" if owned.has(key) else ""
 		var itd: Dictionary = IT.ITEMS[key]
-		(c.panel as Panel).add_theme_stylebox_override("panel", _sb((itd.c as Color).darkened(0.7), (itd.c as Color) if w >= pr and home else Color(1, 1, 1, 0.12), 2, 10, 0, 0))
+		var hl: bool = _Controls.using_pad and IT.ORDER[_pad_shop] == key
+		(c.panel as Panel).add_theme_stylebox_override("panel", _sb((itd.c as Color).darkened(0.7), GOLD if hl else ((itd.c as Color) if w >= pr and home else Color(1, 1, 1, 0.12)), 4 if hl else 2, 10, 0, 0))
 
 
 # ------------------------------------------------------------------ the kill feed
