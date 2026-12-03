@@ -5512,7 +5512,7 @@ func _lab_shift(dt: float) -> void:
 		print("T%d r%d stage=%s queue=%d alive=%d ms/tick: %s | engine physics %.2f ms, process %.2f ms, objects %d, nodes %d" % [int(_lab.t), round_no, stage, queue, crowd.alive(), prof_text(),
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
-	game.inputs[1] = bot_input(1, _bot_t)
+	game.inputs[1] = _unwedge(1, bot_input(1, _bot_t), dt)   # (the host bot hops out of a wedge too: under load it once missed the 5 PM ride)
 	if power and int(_lab.power_r) == 0:
 		_lab.power_r = round_no
 	if int(_lab.spin_r) == 0:
