@@ -2,21 +2,13 @@
 
 This is for the next Claude Code session working on SmuckoDome on the dev VM. Read this first, then `CLAUDE.md`. The owner's playtest checklist is `docs/briefs/PLAYTEST_2026-11-28.md`. Private details (the prod host, IPs, domain, the owner's email) are **not** in this public repo. They're in the session memory notes under `~/.claude/projects/-home-main/memory/`, which load automatically.
 
-## Where things stand (updated 2026-12-03 overnight; owner asleep, autonomous work authorized "until I tell you otherwise")
-- **Live:** **v0.11.0** (published 2026-12-03: phase 2 A-E games review, owner's music picks, 16 players, RTS Tower Wars, casino enter-to-play, karts/paintball). The owner restarts the server to pick it up.
-- Known test debt: `voice_level` fails on this VM on every run, v0.10.2 included (`tone_level`: the level meter dips to 0 inside the "on" window). `ys_big` (16-player Yard Sale) times out under parallel load and passes alone.
-- **Merged on master since v0.11.0 (pushed, NOT released):** Tower Wars WC3 rounds 1+2, Deadline CoD round 1, Lunch Wars MOBA round 1, shadows + menu backdrop, casino bug pass, game start redesign (pre-game / fly-over / practice). Release it as v0.12.0 after `tools/test_changed.sh --full` with no agents running.
-- **Stopped mid-work 2026-12-03 ~07:00 (usage limit), each in .claude/worktrees/agent-<id> (branch worktree-agent-<id>); commits are partial, check `git status` there for uncommitted work, finish, test, merge:**
-  | Agent id | Work |
-  |---|---|
-  | a4c6fa305f3b92e25 | Deadline round 2: deadline_shift runs to its 30-min cap, bot unwedges, fire-sale boxes, window swipes, CoD feel, balance |
-  | a3d2c49ef55e52fec | Lunch Wars round 2: wave counter bug, hint line under the ability bar, bots push to a steal, Tab scoreboard, sounds, controller keys |
-  | ae51691afc3ece1de | Results screen podium/card redesign (labs were passing; screenshots not taken) |
-  | af703003c642ec445 | Physics interpolation at 120 Hz (owner's "blur") |
-  | aa87103e9d5554e95 | Bug hunt: error sweep with extra bots, DDG 12-player tuning, voice_level verdict, physics sanity |
-- **Owner questions:** poker chip dumping (friends can lose daily chips to one player who cashes out up to 100 Smuckbucks/day; stopping it = no cash-out of poker winnings). (Elevator's "FALL OFF = YOU'RE OUT" callout: owner OK'd it, 2026-12-03.)
-
-- Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline should match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible; names/art/maps stay original.
+## Where things stand (updated 2026-12-03 afternoon)
+- **Live:** **v0.11.0**. **master** (pushed) holds a big unreleased batch, the v0.12.0 candidate: Tower Wars WC3 rounds 1+2, Deadline CoD rounds 1+2, Lunch Wars MOBA rounds 1+2, shadows + menu backdrop, casino bug pass + fair play (no interference, poker free chips stay free), game start redesign (pre-game, fly-over, practice), results screen podium cards, physics interpolation (smooth at 120/144 Hz), bug hunt (ENet throttle, stale-RPC node names, DDG tuning).
+- **Still in flight (agent worktrees):** Lunch Wars round 3 (bots convert to steals, 6v6 endings, item builds, pad selling, balance), the full controller pass (vehicle exit on pad, every input mapped, prompts), interpolation leftovers (markers that trail a body).
+- **Then:** `tools/test_changed.sh --full` with no agents running, screenshot review, publish v0.12.0.
+- **Known test debt:** `ys_big` (16-player Yard Sale) times out under parallel load and passes alone. `kart_items` flips. Team LTW's `_c_state` is ~2.2 KB unreliable (over the packet-size warning; resent every 0.25 s). Casino clients print "multiplayer instance isn't currently active" up to ~228 times on disconnect (`get_unique_id` calls in scripts/lobby/casino/).
+- **Parked by the owner:** the local-LLM "dev mode" (opencode -> halo devgate :8790). The VM can't reach halo yet; see memory notes.
+- Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible (names/art/maps original). The casino must be strictly fair: no player can affect another's game; hijinks only at side spots like the bar.
 
 ## Machines and roles
 | Machine | Role |
@@ -93,7 +85,6 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 - The content pack is downloaded on every update, so keep all the music under about 40 MB (it's ~39 MB now: the owner's 21 are ~29 MB).
 
 ## Known test debt
-- **Flaky labs:** `voice_relay`, `voice_level` and `kart_items` flip between pass and fail on unchanged code. Rerun them alone before chasing.
 - **`casino_dice`:** can exceed lab.sh's 240 s timeout on a loaded machine. It's on the parallel runner's SERIAL list, with `casino_load`.
 - **Team-plan side effect:** with the team plan, labs that use lab-only bots (not in the roster) can end up with uneven teams (3v1 in cookout labs). Real games are fine.
 - **Disconnect noise:** kicked or refused clients print "multiplayer instance isn't currently active" for a frame. Harmless.
