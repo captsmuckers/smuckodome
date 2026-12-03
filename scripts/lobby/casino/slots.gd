@@ -19,9 +19,10 @@ extends "res://scripts/lobby/casino/table.gd"
 ## Maths (--lab=casino_slots checks it): 90.6% from the paytable (exact) + the jackpot (3% cut + seed top-ups,
 ## ~4% over a mix of bets) ~= 94.6% back, and a win on 31% of spins (mostly a hot dog: 2x).
 ## The progressive jackpot (3 golden toilets) pays bet/100 of the pot (bet 100 wins all of it): 80% straight
-## to you, 20% sprayed across the floor as chips anyone can walk over to bank.
+## to you, 20% sprayed across the floor as chips YOU walk over to bank (2026-12-03, fair play: anyone could
+## grab them; what you don't pick up is credited to you when the lobby closes).
 ## Nobody touches anyone else's bet: slapping someone else's machine (or its player) does nothing
-## (owner, 2026-11-28). _kick is kept for reference but never called.
+## (owner, 2026-11-28; since 2026-12-03 a player at a machine can't be slapped at all: casino/fair.gd).
 
 const Models = preload("res://scripts/models.gd")
 
@@ -79,7 +80,7 @@ var machines: Array = []     # server: {"pid", "spin", "t", "stops", "syms", "be
 var kps: Array = []          # every peer: each machine's keypad (the pending bets live in it on the server)
 var roots: Array = []        # every peer: each machine's root node (faces +X; its buttons hang off it)
 var jackpot := JACKPOT_SEED
-var spray: Array = []        # server: [[x, z, chips], ...] chips on the floor
+var spray: Array = []        # server: [[x, z, chips, owner pid], ...] chips on the floor (the jackpot winner's)
 var _rng := RandomNumberGenerator.new()
 var _jp_sent := -1
 var _spray_dirty := false
@@ -480,7 +481,7 @@ func _resolve(i: int) -> void:
 		var direct := int(pay * (1.0 - SPRAY))
 		casino.settle(id, pid, bet, direct, true)
 		st.paid += pay
-		_spray_out(i, pay - direct)
+		_spray_out(i, pay - direct, pid)
 		casino.pop(-1, L.slot_pos(i) + Vector3.UP * 2.6, "JACKPOT!", casino.POP_GOLD, 2.0)   # (the win effect has the number; some of it is on the floor)
 		casino._callout_t = 0.0
 		callout("%s hit the JACKPOT: %s" % [nm, Chips.fmt(pay)])
@@ -494,7 +495,7 @@ func _resolve(i: int) -> void:
 		casino.pity_check(pid)
 
 
-func _spray_out(i: int, chips: int) -> void:
+func _spray_out(i: int, chips: int, pid: int) -> void:
 	var each := maxi(1, chips / SPRAY_N)
 	var left := chips
 	var o := L.slot_pos(i) - L.C
@@ -503,17 +504,19 @@ func _spray_out(i: int, chips: int) -> void:
 		left -= v
 		var a := _rng.randf_range(-1.2, 1.2)
 		var d := _rng.randf_range(1.5, 6.0)
-		spray.append([o.x + 1.0 + cos(a) * d, clampf(o.z + sin(a) * d, -L.HALF.y + 0.5, L.HALF.y - 0.5), v])
+		spray.append([o.x + 1.0 + cos(a) * d, clampf(o.z + sin(a) * d, -L.HALF.y + 0.5, L.HALF.y - 0.5), v, pid])
 	_spray_dirty = true
 
 
-## Walk over a sprayed chip to bank it (anyone).
+## Walk over a sprayed chip to bank it (the winner only: nobody else walks off with their jackpot).
 func _tick_spray() -> void:
 	if not spray.is_empty() or _spray_dirty:
 		for p in inside_players():
 			var d: Vector3 = p.global_position - L.C
 			for k in range(spray.size() - 1, -1, -1):
 				var c: Array = spray[k]
+				if c.size() > 3 and int(c[3]) != p.peer_id:
+					continue
 				if Vector2(d.x - float(c[0]), d.z - float(c[1])).length() < 0.8 and d.y < 1.6:
 					if casino.add_chips(p.peer_id, int(c[2]), false):
 						st.banked += int(c[2])
@@ -529,7 +532,10 @@ func _tick_spray() -> void:
 
 
 func teardown() -> void:
-	# Sprayed chips nobody picked up were paid out of the jackpot pot, not anyone's bet: nothing is owed.
+	# Sprayed chips the winner didn't pick up are still theirs (fair play, 2026-12-03).
+	for c in spray:
+		if c.size() > 3 and int(c[3]) != 0:
+			casino.credit(int(c[3]), int(c[2]))
 	spray.clear()
 	for i in machines.size():
 		if int(machines[i].pid) != 0:

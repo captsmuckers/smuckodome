@@ -21,7 +21,8 @@ const OPEN_TABLES := ["bar"]     # entering these doesn't guard you (Earl's rail
 const NEAR := 4.5                # exceptions with bodies this close to a protected one (checked 10 times a second)
 const VEIL_CONE := 0.62          # tan of the veil cone's half angle (about 32 degrees)...
 const VEIL_R0 := 0.45            # ...plus this much round the camera itself
-const VEIL_PAST := 0.6           # ...out to this far past my console
+const VEIL_PAST := 1.0           # ...out to this far past my console (a slot's reels, a mug on the cabinet)
+const WATCH_FAR := 8.0           # ...or this far in a table's watch view
 
 var casino
 var game
@@ -185,40 +186,52 @@ func _process(dt: float) -> void:
 func veil_tick() -> void:
 	var want := {}
 	var rig = game.rig
-	var at: Dictionary = casino.btn.at
-	if casino._cam_owned and casino._hide_how > 0 and rig != null and not at.is_empty():
-		var cam: Camera3D = rig.close_cam
+	var cam: Camera3D = rig.close_cam if rig != null else null
+	var far := view_far()
+	if far > 0.0 and cam != null:
 		var me_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
-		var keys: Array = casino.btn.places.get(str(at.tid) + "|" + str(at.place), [])
-		var c := Vector3.ZERO
-		var n := 0
-		for k in keys:
-			var p: Vector3 = casino.btn.pos_of(k)
-			if p.is_finite():
-				c += p
-				n += 1
-		if cam != null and n > 0:
-			c /= n
-			var o := cam.global_position
-			var fw := -cam.global_basis.z
-			var far := o.distance_to(c) + VEIL_PAST
-			var me = game.players_by_peer.get(me_id)
-			var held = me.get("grab_target") if me != null and is_instance_valid(me) else null
-			for b in _candidates():
-				if b == me or b == held:
-					continue
-				var d: Vector3 = (b as Node3D).global_position - o
-				var t := d.dot(fw)
-				if t < -0.3 or t > far:
-					continue
-				if (d - fw * t).length() <= VEIL_R0 + maxf(t, 0.0) * VEIL_CONE:
-					want[b] = true
+		var o := cam.global_position
+		var fw := -cam.global_basis.z
+		var me = game.players_by_peer.get(me_id)
+		var held = me.get("grab_target") if me != null and is_instance_valid(me) else null
+		for b in _candidates():
+			if b == me or b == held:
+				continue
+			var d: Vector3 = (b as Node3D).global_position - o
+			var t := d.dot(fw)
+			if t < -0.3 or t > far:
+				continue
+			if (d - fw * t).length() <= VEIL_R0 + maxf(t, 0.0) * VEIL_CONE:
+				want[b] = true
 	for b in _veiled.keys():
 		if not want.has(b) or not is_instance_valid(b):
 			_unveil(b)
 	for b in want:
 		_veil(b)
 	veiled_n = _veiled.size()
+
+
+## How deep the veil reaches from my camera (0 = no veil): at my eyes over a console, to just past the console
+## (players across a poker or blackjack table stay in sight: they're the game); a table's watch view (the
+## roulette wheel spinning, the race, the Peg Drop board, the dice) WATCH_FAR.
+func view_far() -> float:
+	if not casino._cam_owned or casino._hide_how <= 0:
+		return 0.0
+	if casino._hide_how < 2:
+		return WATCH_FAR
+	var at: Dictionary = casino.btn.at
+	if at.is_empty() or game.rig == null:
+		return 0.0
+	var c := Vector3.ZERO
+	var n := 0
+	for k in casino.btn.places.get(str(at.tid) + "|" + str(at.place), []):
+		var p: Vector3 = casino.btn.pos_of(k)
+		if p.is_finite():
+			c += p
+			n += 1
+	if n == 0:
+		return 0.0
+	return (game.rig.close_cam as Camera3D).global_position.distance_to(c / n) + VEIL_PAST
 
 
 func _candidates() -> Array:

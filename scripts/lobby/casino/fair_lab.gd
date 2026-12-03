@@ -4,7 +4,8 @@ extends RefCounted
 ##   casino_fair_touch   bots slap, grab, shove, throw a mug and throw a person at a player spinning a slot
 ##                       machine: they don't move, aren't knocked, stay in their machine and keep it, the reels
 ##                       land where the server rolled them and pay that; a crate on their console doesn't stop
-##                       their presses; a scratcher can't be picked up or scratched by anyone but its buyer.
+##                       their presses; a scratcher can't be picked up or scratched by anyone but its buyer;
+##                       nobody but a jackpot winner banks its sprayed chips.
 ##                       Stepping out of the machine makes them slappable again (the control).
 ##   casino_fair_dice    the craps dice: touch_only nobody, pass through players and props, a slap next to a die
 ##                       in flight doesn't change its speed, a grab never picks one
@@ -220,6 +221,22 @@ static func _touch() -> Array:
 			lab.m["thief_scratched"] = int(B.cards[card.eid].shown)
 			lab.m["thief_chips"] = lab.casino.chips_of(952) - c0
 			return true],
+		["a jackpot's spray is the winner's", func(lab) -> bool:
+			var S = lab.casino.tables.slots
+			S.spray.clear()
+			s.bots.shove.global_position = L.at(Vector3(8, 1.0, 9))   # (the winner, across the room)
+			S._spray_out(SLOT, 160, 953)
+			var thief = s.bots.grab
+			var c0: int = lab.casino.chips_of(952)
+			for c in S.spray.duplicate():   # the bot walks over every sprayed chip
+				thief.global_position = L.at(Vector3(float(c[0]), 0.9, float(c[1])))
+				S._tick_spray()
+			lab.m["spray_left"] = S.spray.size()
+			lab.m["spray_thief"] = lab.casino.chips_of(952) - c0
+			var m0: int = lab.casino.chips_of(953)
+			S.teardown()   # (the lobby closes: what's left is credited to the winner)
+			lab.m["spray_credited"] = lab.casino.chips_of(953) - m0
+			return true],
 		["step out (control)", func(lab) -> bool:
 			lab.m["rec_before"] = (lab.casino.fair._rec.get(lab.me, {}) as Dictionary).size()
 			lab.casino.btn.drop(1)
@@ -242,6 +259,7 @@ static func _touch() -> Array:
 				and float(m.slap_knocked) == 0.0 and not m.grab_picks_me and not m.grab_picks_me_aimed \
 				and float(m.moved) < 0.12 and float(m.knocked) == 0.0 and m.still_in and m.still_mine and m.stops_same and m.paid_right \
 				and m.crate_press == "" and m.card_touch_only == 1 and not m.thief_picks_card and m.thief_scratched == 0 and m.thief_chips == 0 \
+				and m.spray_left == Slots.SPRAY_N and m.spray_thief == 0 and m.spray_credited == 160 \
 				and m.touch_only_after == 0 and not m.apart_after and float(m.control_moved) > 0.3 and m.control_knocked),
 	]
 
