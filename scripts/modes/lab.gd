@@ -51,8 +51,8 @@ func server_start() -> void:
 	if LabHands.has(scenario):
 		hands = LabHands.new(self, scenario)
 		return
-	if scenario.begins_with("wbtn_"):
-		return   # world-button labs (scripts/world_buttons_lab.gd, run from mode.gd)
+	if scenario.begins_with("wbtn_") or scenario.begins_with("pad_"):
+		return   # world-button labs (scripts/world_buttons_lab.gd) and pad_* (scripts/pad_lab.gd), run from mode.gd
 	var up := Vector2(0, -1)
 	var right := Vector2(1, 0)
 	var left := Vector2(-1, 0)
@@ -156,7 +156,7 @@ func server_tick(dt: float) -> void:
 	if hands != null:
 		hands.tick(dt)
 		return
-	if me == null or _done or scenario.begins_with("wbtn_"):
+	if me == null or _done or scenario.begins_with("wbtn_") or scenario.begins_with("pad_"):
 		return
 	if _step >= timeline.size():
 		_report()
