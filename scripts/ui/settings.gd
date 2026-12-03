@@ -99,7 +99,8 @@ func _close() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if _listen.is_empty() and e.is_action_pressed("menu"):
+	# Start / Esc, or B on a controller (ui_cancel), closes Settings
+	if _listen.is_empty() and (e.is_action_pressed("menu") or (e is InputEventJoypadButton and e.is_action_pressed("ui_cancel"))):
 		get_viewport().set_input_as_handled()
 		_close()
 
@@ -267,6 +268,12 @@ func _controls() -> Control:
 	var og := _grid()   # Tower Wars: the Warcraft 3 command-card hotkeys instead of 1-=
 	v.add_child(og)
 	_ltw_grid_check = _check(og, "Tower Wars: grid hotkeys (QWER / ASDF / ZXCV)", Controls.ltw_grid, func(on): Controls.set_ltw_grid(on))
+	# Camera feel (scripts/camera_rig.gd reads these from [controls]; set live on the running camera too)
+	_option(og, "Mouse sensitivity", [[0.12, "Low"], [0.18, "Lower"], [0.25, "Normal"], [0.35, "Higher"], [0.5, "High"]],
+		float(_cam_pref("mouse_sens", 0.25)), func(x): _set_cam_pref("mouse_sens", "sens", x))
+	_option(og, "Controller look speed", [[100.0, "Slow"], [130.0, "Slower"], [160.0, "Normal"], [210.0, "Faster"], [270.0, "Fast"]],
+		float(_cam_pref("pad_sens", 160.0)), func(x): _set_cam_pref("pad_sens", "pad_sens", x))
+	_check(og, "Invert look up / down", bool(_cam_pref("invert_y", false)), func(on): _set_cam_pref("invert_y", "invert_y", on))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -280,7 +287,7 @@ func _controls() -> Control:
 	var h := HBoxContainer.new()
 	v.add_child(h)
 	var hint := Label.new()
-	hint.text = "Click a binding, then press the new key / mouse button / controller button. Esc cancels."
+	hint.text = "Click a binding (or A on a controller), then press the new key / mouse button / controller button. Esc (Back) cancels."
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", UI.MUTED)
 	hint.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -296,6 +303,22 @@ func _controls() -> Control:
 	h.add_child(reset)
 	_fill_controls()
 	return v
+
+
+func _cam_pref(key: String, def):
+	var cfg := ConfigFile.new()
+	cfg.load(Controls.CFG)
+	return cfg.get_value("controls", key, def)
+
+
+func _set_cam_pref(key: String, prop: String, val) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(Controls.CFG)
+	cfg.set_value("controls", key, val)
+	cfg.save(Controls.CFG)
+	var g = get_node_or_null("/root/Main/Game")
+	if g != null and g.get("rig") != null:
+		g.rig.set(prop, val)
 
 
 func _fill_controls() -> void:
@@ -323,6 +346,7 @@ func _fill_controls() -> void:
 			b.clip_text = true
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b.add_theme_font_size_override("font_size", 14)
+			b.set_meta("bind", action + "." + col)
 			b.pressed.connect(_start_listen.bind(action, col, b))
 			_controls_box.add_child(b)
 
@@ -339,11 +363,14 @@ func _start_listen(action: String, col: String, b: Button) -> void:
 func _input(e: InputEvent) -> void:
 	if _listen.is_empty():
 		return
-	if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE and _listen[0] != "menu":
-		# Esc cancels (unless you're rebinding the pause key itself)
+	var pad_cancel: bool = e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_BACK and _listen[1] == "pad" and _listen[0] != "scores"
+	if (e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE and _listen[0] != "menu") or pad_cancel:
+		# Esc (or Back on a controller) cancels, unless you're rebinding that very key
 		get_viewport().set_input_as_handled()
+		var was: Array = _listen
 		_listen = []
 		_fill_controls()
+		_refocus.call_deferred(was[0], was[1])
 		return
 	var code := Controls.code_of(e)
 	if code == "":
@@ -352,5 +379,15 @@ func _input(e: InputEvent) -> void:
 		return   # keyboard column takes keys/mouse, controller column takes the pad
 	get_viewport().set_input_as_handled()
 	Controls.rebind(_listen[0], code)
+	var was: Array = _listen
 	_listen = []
 	_fill_controls.call_deferred()
+	_refocus.call_deferred(was[0], was[1])
+
+
+## After the binding buttons are rebuilt, a controller keeps its place: focus the button that was rebound.
+func _refocus(action: String, col: String) -> void:
+	for b in _controls_box.get_children():
+		if b is Button and not b.is_queued_for_deletion() and b.get_meta("bind", "") == action + "." + col:
+			b.grab_focus()
+			return

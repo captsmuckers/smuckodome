@@ -18,8 +18,9 @@ extends CanvasLayer
 ##   LMB          on the world: select what's there (pick), on the minimap: look there
 ##   RMB / Esc    cancel placing / deselect (unpick)
 ##   camera       wheel zoom, middle-drag turns and tilts, the screen edges pan, F1 back to your kid
-##   controller   right stick moves a cursor, {grab} (RT) clicks, {slap} (RB) cancels; D-pad < > walks
-##                the card and {use} presses it; D-pad up/down zooms
+##   controller   right stick moves a cursor (against a screen edge: pans), {grab} (RT) clicks, {slap} (RB)
+##                cancels; D-pad < > walks the card and {use} presses it; D-pad up/down zooms; R-stick click
+##                back to your kid; LB the send tiers
 ## Nothing here reads or writes the network.
 ##
 ## View dictionary (every key optional):
@@ -841,6 +842,11 @@ func _cursor_tick(dt: float, h) -> void:
 				e.y = -1
 			elif sp.y > vs.y - EDGE_PX:
 				e.y = 1
+		elif focus and pad and not over_ui(_vc):
+			# controller: pushing the cursor against a screen edge pans, like the mouse at the edge
+			var pe := EDGE_PX * 1.5
+			e.x = -1.0 if _vc.x < pe else (1.0 if _vc.x > vs.x - pe else 0.0)
+			e.y = -1.0 if _vc.y < pe else (1.0 if _vc.y > vs.y - pe else 0.0)
 		if e != Vector2.ZERO:
 			var yb := Basis(Vector3.UP, float(rig.yaw))
 			_pan += (yb * Vector3(e.x, 0, e.y)) * dt * (14.0 + float(rig.dist) * 0.8)
@@ -964,6 +970,9 @@ func _input(e: InputEvent) -> void:
 		elif k == KEY_F1:
 			recenter()
 			get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_RIGHT_STICK:
+		recenter()   # R-stick click: back to your kid (F1)
+		get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed and e.is_action_pressed("use") and _pad_cur >= 0:
 		press(_pad_cur)
 		get_viewport().set_input_as_handled()

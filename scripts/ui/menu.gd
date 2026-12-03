@@ -37,6 +37,7 @@ var look := ""
 var _look_l: Label
 var _preview_world: Node3D
 var _preview_char: Node3D
+var _refresh_b: Button
 
 
 func _ready() -> void:
@@ -103,6 +104,7 @@ func _ready() -> void:
 	UI.paint(refresh, UI.BLUE, Color.WHITE, 16)
 	refresh.pressed.connect(_refresh)
 	r1.add_child(refresh)
+	_refresh_b = refresh
 
 	var lh := HBoxContainer.new()
 	v.add_child(lh)
@@ -572,6 +574,39 @@ func _process(dt: float) -> void:
 		_refresh(true)
 
 
+## A controller: the first press with nothing focused lands on the first JOIN (or Refresh); then the D-pad /
+## left stick move between buttons and A presses (Controls adds A / B to ui_accept / ui_cancel).
+func _input(e: InputEvent) -> void:
+	var pad: bool = (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5)
+	if pad and is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+		_pad_focus(0)
+		get_viewport().set_input_as_handled()
+
+
+func _focused_join() -> int:
+	var f := get_viewport().gui_get_focus_owner()
+	if f == null or not list_box.is_ancestor_of(f):
+		return -1
+	for i in list_box.get_child_count():
+		if list_box.get_child(i).is_ancestor_of(f):
+			return i
+	return -1
+
+
+func _pad_focus(row: int) -> void:
+	var joins: Array = []
+	for c in list_box.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		for b in c.find_children("*", "Button", true, false):
+			if not (b as Button).disabled:
+				joins.append(b)
+	if not joins.is_empty():
+		(joins[clampi(row, 0, joins.size() - 1)] as Control).grab_focus()
+	elif _refresh_b != null:
+		_refresh_b.grab_focus()
+
+
 func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("net", "name", name_e.text)
@@ -631,6 +666,7 @@ func _on_rooms(r: Array) -> void:
 		set_status("The server runs content %s, this copy runs %s and can't update itself (running from source?)." % [browser.info.version, Boot.content_version()])
 	elif status_l.text.begins_with("Asking") or status_l.text.begins_with("No answer"):
 		set_status("" if not r.is_empty() else "No lobbies yet. Make one!")
+	var pad_at := _focused_join()   # (a controller on a JOIN button stays on that row through the refresh)
 	for c in list_box.get_children():
 		c.queue_free()
 	lobby_head.text = "LOBBIES" if r.is_empty() else "LOBBIES (%d)" % r.size()
@@ -639,6 +675,8 @@ func _on_rooms(r: Array) -> void:
 	for room in r:
 		list_box.add_child(_lobby_card(room))
 	_wire_sounds(list_box)
+	if pad_at >= 0:
+		_pad_focus.call_deferred(pad_at)
 	if _test != "":
 		Net.log_line("[menu] %d lobbies listed" % r.size())
 		if not r.is_empty():

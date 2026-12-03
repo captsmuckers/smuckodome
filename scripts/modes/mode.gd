@@ -761,8 +761,10 @@ func standing_spot(p, c: Vector3):
 ## wb_pre() before the mode's tick (the input mask, hold-to-use) and wb_post() after it.
 const WorldButtons = preload("res://scripts/world_buttons.gd")
 const WorldButtonsLab = preload("res://scripts/world_buttons_lab.gd")
+const PadLab = preload("res://scripts/pad_lab.gd")
 var _wbtn = null
 var _wb_lab = null
+var _pad_lab = null   # --lab=pad_* (scripts/pad_lab.gd): controller coverage + get in / out of vehicles on a pad
 var buttons:
 	get:
 		if _wbtn == null:
@@ -781,6 +783,10 @@ func wb_pre(dt: float, playing: bool) -> void:
 		if _wb_lab == null:
 			_wb_lab = WorldButtonsLab.new(self)
 		_wb_lab.tick(dt)
+	if playing and Net.lab.begins_with("pad_"):
+		if _pad_lab == null:
+			_pad_lab = PadLab.new(self)
+		_pad_lab.tick(dt)
 	if _wbtn == null:
 		return
 	_wbtn.filter(game.inputs)
