@@ -533,6 +533,7 @@ func _start_round() -> void:
 		if int(s.st) == UP:
 			s.rounds += 1
 	game.announce("%s  ·  ROUND %d" % [clock_text(round_no), round_no], true)
+	_fx_all("_c_ui", ["bell", 0.9])   # the hour chimes: the round-change cue (with the tally flashing)
 	if round_no == 1 and n >= 9:
 		_open_door(4, 0)
 		_open_door(5, 0)
@@ -575,7 +576,7 @@ func _end_round() -> void:
 	if _elevator_due():
 		_shift_over()
 		return
-	Audio.at("jingle", Floor.START, 0.6)
+	_fx_all("_c_ui", ["jingle", 0.7])   # the round is over (everyone hears it, like CoD's sting)
 
 
 func _shift_over() -> void:
@@ -2941,6 +2942,13 @@ func _c_private(text: String) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
 	Audio.at(event, pos, size, pitch)
+
+
+## A sound everyone hears flat (the round cues).
+@rpc("authority", "call_remote", "reliable")
+func _c_ui(event: String, vol: float) -> void:
+	if not Net.dedicated:
+		Audio.ui(event, vol)
 
 
 ## 4x a second: everything the clients need for prompts, the HUD overlay and world toggles.
