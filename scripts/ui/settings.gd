@@ -268,6 +268,12 @@ func _controls() -> Control:
 	var og := _grid()   # Tower Wars: the Warcraft 3 command-card hotkeys instead of 1-=
 	v.add_child(og)
 	_ltw_grid_check = _check(og, "Tower Wars: grid hotkeys (QWER / ASDF / ZXCV)", Controls.ltw_grid, func(on): Controls.set_ltw_grid(on))
+	# Camera feel (scripts/camera_rig.gd reads these from [controls]; set live on the running camera too)
+	_option(og, "Mouse sensitivity", [[0.12, "Low"], [0.18, "Lower"], [0.25, "Normal"], [0.35, "Higher"], [0.5, "High"]],
+		float(_cam_pref("mouse_sens", 0.25)), func(x): _set_cam_pref("mouse_sens", "sens", x))
+	_option(og, "Controller look speed", [[100.0, "Slow"], [130.0, "Slower"], [160.0, "Normal"], [210.0, "Faster"], [270.0, "Fast"]],
+		float(_cam_pref("pad_sens", 160.0)), func(x): _set_cam_pref("pad_sens", "pad_sens", x))
+	_check(og, "Invert look up / down", bool(_cam_pref("invert_y", false)), func(on): _set_cam_pref("invert_y", "invert_y", on))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -297,6 +303,22 @@ func _controls() -> Control:
 	h.add_child(reset)
 	_fill_controls()
 	return v
+
+
+func _cam_pref(key: String, def):
+	var cfg := ConfigFile.new()
+	cfg.load(Controls.CFG)
+	return cfg.get_value("controls", key, def)
+
+
+func _set_cam_pref(key: String, prop: String, val) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(Controls.CFG)
+	cfg.set_value("controls", key, val)
+	cfg.save(Controls.CFG)
+	var g = get_node_or_null("/root/Main/Game")
+	if g != null and g.get("rig") != null:
+		g.rig.set(prop, val)
 
 
 func _fill_controls() -> void:

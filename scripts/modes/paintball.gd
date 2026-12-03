@@ -24,6 +24,7 @@ const Fx = preload("res://scripts/fx.gd")
 const AudioS = preload("res://scripts/audio.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
 const PbGrip = preload("res://scripts/modes/paintball/pb_grip.gd")
+const Controls = preload("res://scripts/controls.gd")
 const Rig = preload("res://scripts/camera_rig.gd")
 
 # The lobby's paint-marker toys (scripts/lobby/toys.gd) still use the old arcing blob aim below.
@@ -1771,7 +1772,8 @@ func prompt_for(p) -> String:
 	if mag < int(wd.mag) * 0.35 and int(st.res) > 0:
 		return "={reload} reload"
 	if _cl_t < 14.0:
-		return "={grab} fire    {slap} aim    {crouch} crouch"
+		# (aim is {slap} or {rotate}: on a controller that's LT, the shooter's aim trigger, next to RT fire)
+		return "={grab} fire    %s aim    {crouch} crouch" % ("{rotate}" if Controls.using_pad else "{slap}")
 	return "="
 
 
