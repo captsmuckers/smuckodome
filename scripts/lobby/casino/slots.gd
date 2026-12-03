@@ -406,6 +406,11 @@ static func _split(bid: String) -> Array:
 	return [int(bid.substr(1, dot - 1)), bid.substr(dot + 1)]
 
 
+func owner_of(place: String) -> int:
+	var i: int = _split(place + ".x")[0]
+	return int(machines[i].pid) if i >= 0 and i < machines.size() else 0
+
+
 func button_enabled(pid: int, bid: String) -> bool:
 	var sp := _split(bid)
 	var i: int = sp[0]

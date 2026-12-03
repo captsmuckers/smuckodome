@@ -67,6 +67,7 @@ static func _from(d: Dictionary) -> Dictionary:
 	w["chips_bought_day"] = ""
 	w["chips_cashed"] = 0          # ...and Smuckbucks cashed out of chips on server day chips_cashed_day
 	w["chips_cashed_day"] = ""
+	w["chips_gift"] = 0            # free chips above the daily 1,000 won at the poker table (casino/chips.gd gift_of)
 	if not d.is_empty():
 		w.coins = int(d.get("coins", START_COINS))
 		# Casino chips (scripts/lobby/casino/chips.gd): play money, never converted to coins.
@@ -77,6 +78,7 @@ static func _from(d: Dictionary) -> Dictionary:
 		w.chips_bought_day = str(d.get("chips_bought_day", ""))
 		w.chips_cashed = maxi(0, int(d.get("chips_cashed", 0)))
 		w.chips_cashed_day = str(d.get("chips_cashed_day", ""))
+		w.chips_gift = maxi(0, int(d.get("chips_gift", 0)))
 		w.earned = int(d.get("earned", 0))
 		w.name = str(d.get("name", ""))
 		w.rev = int(d.get("rev", 0))
@@ -234,7 +236,8 @@ static func signed_copy(key: String, w: Dictionary) -> Dictionary:
 		"outfit": w.outfit, "earned": int(w.get("earned", 0)), "name": str(w.get("name", "")),
 		"chips": int(w.get("chips", 0)), "chips_day": str(w.get("chips_day", "")), "pity_t": int(w.get("pity_t", 0)),
 		"chips_bought": int(w.get("chips_bought", 0)), "chips_bought_day": str(w.get("chips_bought_day", "")),
-		"chips_cashed": int(w.get("chips_cashed", 0)), "chips_cashed_day": str(w.get("chips_cashed_day", ""))})
+		"chips_cashed": int(w.get("chips_cashed", 0)), "chips_cashed_day": str(w.get("chips_cashed_day", "")),
+		"chips_gift": int(w.get("chips_gift", 0))})
 	return {"server": server_id(), "data": data, "sig": _hmac(data)}
 
 

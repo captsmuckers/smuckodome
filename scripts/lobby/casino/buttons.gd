@@ -270,14 +270,28 @@ static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, bod
 	var at: Vector3 = hit.position
 	if at.distance_to(body) > reach:
 		return {}
-	var w := PhysicsRayQueryParameters3D.create(o, at)
-	w.collision_mask = 1
-	w.exclude = ex
-	var wall := space.intersect_ray(w)
+	var wall := solid_hit(space, o, at, ex)
 	if not wall.is_empty() and (wall.position as Vector3).distance_to(at) > 0.12:
 		return {}
 	var c := hit.collider as Object
 	return {"key": str(c.get_meta("btn")) if c.has_meta("btn") else "@" + str(c.get_meta("zone")), "pos": at}
+
+
+## The first solid thing on the line from `o` to `at` ({} = clear). Only the room counts: players, mugs,
+## dice and other loose bodies are looked through (2026-12-03, fair play: a mug set on someone's console, or
+## someone standing at their elbow, mustn't stop their presses).
+static func solid_hit(space: PhysicsDirectSpaceState3D, o: Vector3, at: Vector3, ex: Array = []) -> Dictionary:
+	var w := PhysicsRayQueryParameters3D.create(o, at)
+	w.collision_mask = 1
+	w.exclude = ex.duplicate()
+	for k in 8:
+		var hit := space.intersect_ray(w)
+		if hit.is_empty() or not (hit.collider is RigidBody3D):
+			return hit
+		var xs: Array = w.exclude
+		xs.append(hit.rid)
+		w.exclude = xs
+	return {}
 
 
 ## The place a button id belongs to: "s2.hit" -> "s2", "m1.k5" -> "m1"; "spin", "k5", "led." -> "" (the table).
@@ -446,8 +460,15 @@ func enter(pid: int, tid: String, place := "?", strict := false, near_bid := "")
 
 
 func _free(pid: int, tid: String, place: String) -> bool:
+	# (2026-12-03, fair play: a place that's someone else's, their slot machine, their blackjack place, their
+	# Rec Room machine mid-round, stays theirs while they step back: nobody squats on it; table.owner_of())
+	var h = handlers.get(tid)
+	if h != null and h.has_method("owner_of"):
+		var o := int(h.owner_of(place))
+		if o != 0 and o != pid and game.players_by_peer.has(o):
+			return false
 	if place == "":
-		return true   # (a one-place table: the Big Spin's stand, the bar, a Rec Room machine: the table decides)
+		return true   # (a one-place table: the Big Spin's stand, the bar, the Peg Drop's stand: the table decides)
 	for o in inside:
 		if o != pid and str(inside[o].tid) == tid and str(inside[o].place) == place:
 			return false
@@ -519,14 +540,7 @@ func s_leave() -> void:
 ## A clear line from the player's head to a point (other players and the presser don't block it).
 func sight(p, at: Vector3) -> bool:
 	var eye: Vector3 = p.global_position + Vector3.UP * EYE
-	var q := PhysicsRayQueryParameters3D.create(eye, at)
-	q.collision_mask = 1
-	var ex: Array = []
-	for o in game.players_by_peer.values():
-		if is_instance_valid(o):
-			ex.append(o.get_rid())
-	q.exclude = ex
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := solid_hit(get_world_3d().direct_space_state, eye, at)
 	return hit.is_empty() or (hit.position as Vector3).distance_to(at) < 0.3
 
 
