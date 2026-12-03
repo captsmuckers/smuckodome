@@ -380,12 +380,24 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 - **Towers:** **GARDEN HOSE** $10 (blocker, single target, hits drones), **SPRINKLER** $30 (soaks everything near:
   damage + slow, hits drones), **BBQ GRILL** $45 (big damage + splash, ground only), **TRAMPOLINE** $35 (bounces a walker
   2-4 squares back up the yard; the HOA President is too heavy and just gets hurt). Three levels each; anyone on the team
-  may pay to upgrade, only the builder's yard can sell (70% back). Towers belong to the builder's **yard**, so a bot or
+  may pay to upgrade, only the builder's yard can sell (75% back, WC3). **Damage types vs armour** (WC3 attack / armour
+  types, the solo table): hose + sprinkler water, grill fire, trampoline impact; gnomes ceramic, raccoons fur, mower +
+  drones metal (the mower keeps 10% flat armour too), the HOA President plain. Tooltips say what's strong / weak.
+- **Tech tree (WC3 research + branches, 2026-12-03):** the build row's 6th button opens RESEARCH (per player: hose $120,
+  sprinkler $150, grill $200, trampoline $160; 20 s). Whoever pays for a level-3 tower's next upgrade picks one of two
+  level-4 branches (if THEY researched it): GARDEN HOSE -> FIRE HOSE (70 water) / SOAKER CANNON (chills); SPRINKLER ->
+  IMPACT SPRINKLER (harder soak) / ICE MISTER (72% slow); BBQ GRILL -> SMOKER (1.8 m splash) / BUG ZAPPER (zap, jumps to
+  3, hits drones); TRAMPOLINE -> BOUNCE HOUSE (bounces all in range) / SUPER TRAMPOLINE (7 squares). Level byte 4 / 5
+  (`_ts()`, `_spent_at()`); each branch has a topper and a star. Bots research and branch once their yard is all level 3. Towers belong to the builder's **yard**, so a bot or
   person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
-  from 7:00, takes 5 flamingos). A send goes into the enemy yard *straight across from the team yard your kid stands in*
-  (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. Leaks pay the sender a little. Kills pay a bounty to the tower's builder
+  from 7:00, takes 5 flamingos). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
+  second; raccoons 10 / 1.5 s; mower 6 / 3 s; drones 5 / 4 s; president 2 / 30 s): the number in the button's corner and a
+  dark refill sweep. A send goes into the enemy yard *straight across from the team yard your kid stands in*
+  (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. **Leaks steal lives (WC3):** a
+  player-sent pest that gets in stands one of the sending team's knocked-over flamingos back up per flamingo it took (up
+  to the team's max); neighborhood waves steal for nobody (this replaced the little gold a leak used to pay). Kills pay a bounty to the tower's builder
   (or the slapper: Slap does 12 to pests in your team's yards).
 - **Money:** income every 12 s (start $80, +10 base). **Neighborhood waves** every 45 s from 1:00 hit every yard of both
   teams (gnomes, raccoons, mowers, drones, later a president; each costs 1 flamingo) so even quiet yards get tested.
@@ -412,7 +424,9 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   same, floods dropped), `tltw_tips` (tooltips over a tower, a pest, the minimap, a card button), `tltw_towers` (a bot
   maze stops a stack of sends; grills can't hit drones, hoses can), `tltw_send` (card sends land across, from a
   teammate's yard too; a BLOCK PARTY fills every enemy yard; HOA prices scale), `tltw_3v3` (bots, 2x clock: a team wins),
-  `tltw_6v6` (8 v 8 perf). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa` to point the cursor.
+  `tltw_6v6` (8 v 8 perf), `tltw_econ` (stock: the 16th gnome send refused, refills; a leak steals a flamingo back;
+  fire vs fur / ceramic), `tltw_branch` (no branch before research; a BUG ZAPPER zaps 3 incl. a drone, a BOUNCE HOUSE
+  bounces 2, a SOAKER CANNON chills). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa|research` to point the cursor.
 - **Goal (12-20 min, 1-16 players):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
   the ice cream truck 5). If every human yard is overrun the match ends (the bots "split the block"); at 20:00 the
   most lives wins (then income).
@@ -427,7 +441,21 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 - **Gadgets:** SPRINKLER $15 (cheap maze filler, water; was $10, review S3), BALL LAUNCHER $35 (long range, the only anti-air, impact),
   BBQ GRILL $45 (splash fire), KIDDIE POOL $30 (slows 35-60% + a little water), TRAMPOLINE $40 (bounces a pest 2-4
   tiles back up the path; not the truck; a bounced pest can't be bounced again for 3 s, review S5). Damage vs armour (`MULT`): water shorts metal, impact cracks ceramic,
-  fire roasts fur.
+  fire roasts fur, zap fries metal and fur (and fizzles on ceramic). Tooltips say what each is strong / weak against.
+- **Tech tree (WC3 LTW research + branching upgrades, 2026-12-03):** the build row's 6th button opens RESEARCH: one
+  research per gadget (sprinkler $120, launcher $180, grill $200, pool $150, trampoline $180; 20 s, a timer on the button
+  and the portrait). A researched level-3 gadget upgrades in place into one of two level-4 branches (the card's slots 1
+  and 3; sell stays on 2): SPRINKLER -> PRESSURE WASHER (110 water, single) / SNOW CONE MACHINE (chills what it hits);
+  BALL LAUNCHER -> PITCHING MACHINE (rapid) / BALLOON CANNON (water splash, air too); BBQ GRILL -> SMOKER (2.4 m
+  splash) / BUG ZAPPER (zap, jumps to 3 pests, hits drones); KIDDIE POOL -> WAVE POOL (75% slow) / HOT TUB (fire aura);
+  TRAMPOLINE -> BOUNCE HOUSE (bounces every pest in range) / SUPER TRAMPOLINE (7 tiles). Each branch has its own look
+  (a pump, a snow cone, wheels, a balloon, a chimney, a lantern, a slide, a tub rim, a castle, a net) and a star pip.
+  Grid level byte 4 / 5 = branch 0 / 1 (`stat()`, `spent_at()`). Bots research once everything is level 3, then branch.
+- **Stock + stealing + catch-up (WC3 LTW, 2026-12-03):** every send has a STOCK per player that refills one at a
+  time once unlocked (gnome 20 / 0.5 s, raccoon 12 / 1 s, mower 8 / 2 s, drone 6 / 2.5 s, flock 5 / 3 s, truck 3 / 12 s),
+  shown as the number in the button's corner plus a dark refill sweep. A pest that gets in STEALS the lives it took for
+  its sender (up to 40; rush-hour pests steal for nobody). When your attacker is knocked out and the next one round the
+  ring has more income than they had, you get the difference once as gold.
 - **Pests (sends):** GARDEN GNOME $6 (+1 income, ceramic), RACCOON $12 (+2, fast, fur, 0:45), ROBO MOWER $25 (+3,
   tank, metal, 2:30), DELIVERY DRONE $30 (+3, flies, 4:00), FLAMINGO FLOCK $45 (+4, five at once, 5:30), ICE CREAM
   TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
@@ -456,8 +484,11 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   floods dropped), `ltw_tips` (tooltips over a gadget, a pest, the minimap, a card button), `ltw_bots` (4 bots incl. the
   host, 6x sim speed: must end with a winner between 8 and 21 min), `ltw_load` (16 yards, 600 s in, rich bots: entity
   count + packet size).
-  `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes and pests on the way;
-  `--ltw-shot=ghost|tower|pest|select` points the cursor for a screenshot.
+  `ltw_econ` (stock: the 21st gnome refused, refills; a leak steals 2 lives for the sender; the 40 cap; catch-up gold),
+  `ltw_branch` (no branch before research; research through the card request; a BUG ZAPPER zaps 3 incl. a drone, a
+  BOUNCE HOUSE bounces 2, a SNOW CONE MACHINE chills).
+  `--ltw-demo` (screenshots / the vote card) starts 4 minutes in with half-built mazes, some branches and pests on the way;
+  `--ltw-shot=ghost|tower|pest|select|research|branch` points the cursor for a screenshot.
 
 ### Lobby: the toy yard (hang out between games)
 **The vote menu** (2026-11-29, games review): one **TOWER WARS** tile for both Tower Wars games, whose voters pick
