@@ -392,7 +392,13 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
-  from 7:00, takes 5 flamingos). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
+  from 7:00, takes 5 flamingos). **Send tiers (WC3 LTW Reforged, round 2):** the card header's I / II / III tabs
+  (click, ` / LB) switch the five sends: TIER II 7:00-9:00 (GNOME KINGS x2 $70, RACCOON GANG x4 $120, LAWN TRACTOR $200,
+  CARGO DRONES x2 $220, CODE INSPECTOR boss $650), TIER III 10:00-12:00 (GARDEN GIANT $350, BLACK BEAR $500, COMBINE
+  HARVESTER $900, BLIMP $800, THE WHOLE HOA BOARD boss $2600, 12 flamingos); the tier-I models scaled up / recoloured,
+  heavy ones (tractor, giant, bear, combine) can't be bounced and take half the slow. Bots send from the top two open
+  tiers and often save for the newest; a 3v3 bot game now spends its gold and swings on stolen flamingos to the end
+  (the match stays 20 minutes). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
   second; raccoons 10 / 1.5 s; mower 6 / 3 s; drones 5 / 4 s; president 2 / 30 s): the number in the button's corner and a
   dark refill sweep. A send goes into the enemy yard *straight across from the team yard your kid stands in*
   (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. **Leaks steal lives (WC3):** a

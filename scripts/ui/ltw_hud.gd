@@ -421,7 +421,7 @@ func _build_console() -> void:
 	th.add_child(tb)
 	for j in 4:
 		var tp := Panel.new()
-		tp.custom_minimum_size = Vector2(32, 18)
+		tp.custom_minimum_size = Vector2(28, 18)
 		tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tp.visible = false
 		tb.add_child(tp)
@@ -662,10 +662,53 @@ func _process(dt: float) -> void:
 	if cursor_on:
 		_cursor_tick(dt, h)
 	_tip_tick()
+	_fade_labels(dt)
 	_map_t -= dt
 	if _map_t <= 0.0:
 		_map_t = 0.1
 		_map.queue_redraw()
+
+
+var _labels: Array = []          # the world's Label3Ds (yard signs, name tags...), refreshed every second
+var _labels_t := 0.0
+var _faded := {}                 # Label3D -> true: ones we hid behind a panel
+
+
+## World labels (a yard's sign, "PESTS FROM ...", a kid's name tag) that sit behind one of our panels
+## (the YARDS board, the next-income box, the minimap...) are hidden instead of poking out half-covered
+## round its edge. Uses GeometryInstance3D.transparency, so it doesn't fight whoever sets their colour.
+func _fade_labels(dt: float) -> void:
+	_labels_t -= dt
+	if _labels_t <= 0.0 and game != null:
+		_labels_t = 1.0
+		_labels = game.find_children("*", "Label3D", true, false)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for l in _labels:
+		if not is_instance_valid(l):
+			continue
+		var lb: Label3D = l
+		var under := false
+		if lb.visible and lb.text != "" and not cam.is_position_behind(lb.global_position):
+			var sp := cam.unproject_position(lb.global_position)
+			for o in [Vector2(-40, 0), Vector2(0, 0), Vector2(40, 0), Vector2(-30, 12), Vector2(30, 12), Vector2(0, -10)]:
+				if over_ui(sp + o * _s):
+					under = true
+					break
+		if under and not _faded.has(lb):
+			_faded[lb] = true
+			lb.transparency = 1.0
+		elif not under and _faded.has(lb):
+			_faded.erase(lb)
+			lb.transparency = 0.0
+
+
+func _unfade_labels() -> void:
+	for lb in _faded:
+		if is_instance_valid(lb):
+			(lb as Label3D).transparency = 0.0
+	_faded = {}
 
 
 # ------------------------------------------------------------------ the RTS cursor
@@ -939,8 +982,21 @@ func _set_on(on: bool, h) -> void:
 			if c is CanvasItem:
 				_hidden_hud.append(c)
 				c.modulate.a = 0.0
+		# Announcements (RUSH HOUR, a yard overrun...) wrap between the side panels instead of running
+		# under the YARDS board.
+		var ann = h.get("_ann")
+		if ann is Label and _ann_saved.is_empty():
+			_ann_saved = [ann, ann.offset_left, ann.offset_right, ann.autowrap_mode]
+			var m := 300.0 * _s
+			ann.offset_left = m
+			ann.offset_right = -m
+			ann.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	else:
 		_restore()
+		_unfade_labels()
+
+
+var _ann_saved: Array = []       # the generic HUD's announcement label + its offsets / wrap while we narrow it
 
 
 func _restore() -> void:
@@ -948,11 +1004,18 @@ func _restore() -> void:
 		if is_instance_valid(c):
 			c.modulate.a = 1.0
 	_hidden_hud = []
+	if not _ann_saved.is_empty() and is_instance_valid(_ann_saved[0]):
+		var ann: Label = _ann_saved[0]
+		ann.offset_left = _ann_saved[1]
+		ann.offset_right = _ann_saved[2]
+		ann.autowrap_mode = _ann_saved[3]
+	_ann_saved = []
 
 
 func _exit_tree() -> void:
 	_restore()
 	_steal_keys(false)
+	_unfade_labels()
 
 
 ## A short red note next to the cursor ("Need $12 more").

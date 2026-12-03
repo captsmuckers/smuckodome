@@ -2146,31 +2146,8 @@ func _local_tick(dt: float) -> void:
 			_outline(li, _sel, Color(1.0, 0.85, 0.2), int(_vis_kinds[li][_sel]), int(_vis_lvls[li][_sel]))
 	if _hud != null:
 		_hud.selected = _sel >= 0
-		_fade_signs()
 	_shot_tick()
 	_ui_tick(dt, p, li)
-
-
-## World signs (a yard's owner sign, "PESTS FROM ...") that sit behind a HUD panel (the board, the
-## next-income box, the console) fade out instead of poking out half-hidden round its edge.
-func _fade_signs() -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	for s in _signs:
-		for key in s:
-			var l: Label3D = s[key]
-			if not l.visible or l.text == "":
-				continue
-			var under := false
-			if not cam.is_position_behind(l.global_position):
-				var sp := cam.unproject_position(l.global_position)
-				for dx in [-50.0, 0.0, 50.0]:
-					if _hud.over_ui(sp + Vector2(dx, 0.0) * _hud._s):
-						under = true
-			var a := 0.0 if under else 1.0
-			l.modulate.a = a
-			l.outline_modulate.a = a
 
 
 ## Outline a tile of yard li (and the range ring of gadget kind k at level lv, if k > 0).

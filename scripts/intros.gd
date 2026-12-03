@@ -143,9 +143,10 @@ const CARDS := {
 			"The mouse is free here, RTS style. Pick a tower on the command card (bottom right, or keys 1-4): its ghost follows the cursor. Click a square of any yard on your team to build it (Shift+click keeps building, right click cancels).",
 			"Pests walk the shortest way round your stuff: build a MAZE. The ghost turns red where a tower would close the path. Click a tower to select it: the card upgrades it (anyone on the team) or sells it (yours only). At level 3 it can become one of two level-4 towers if you RESEARCH it (the card's 6th button).",
 			"The bottom row SENDS pests (keys 7-0, -) into the enemy yard across from the yard you stand in. Costs gold now, raises your INCOME (every 12 s) for good. Each send has a STOCK (the corner number) that refills; a pest that gets in stands one of YOUR team's flamingos back up. The last button opens the HOA BOARD: team buys everyone chips in for.",
+			"Send TIERS: the I / II / III tabs on the card (or `) switch the sends. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income.",
 			"Hover anything (a tower, a pest, a button, the minimap) for what it is. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back. {move} still walks your kid; {slap} smacks pests in your yards.",
 		],
-		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card and {use} presses it. Drones fly over your maze: only hoses and sprinklers reach them. Water shorts metal, fire roasts fur, impact cracks gnomes.",
+		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier. Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV): Settings > Controls. Drones fly over your maze: only hoses and sprinklers reach them. Water shorts metal, fire roasts fur, impact cracks gnomes.",
 		"team": "Teams",
 	},
 	"ltw": {
