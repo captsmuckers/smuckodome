@@ -2,32 +2,12 @@
 
 This is for the next Claude Code session working on SmuckoDome on the dev VM. Read this first, then `CLAUDE.md`. The owner's playtest checklist is `docs/briefs/PLAYTEST_2026-11-28.md`. Private details (the prod host, IPs, domain, the owner's email) are **not** in this public repo. They're in the session memory notes under `~/.claude/projects/-home-main/memory/`, which load automatically.
 
-## Where things stand (updated 2026-11-29 late: the owner ran out of weekly tokens; all agents STOPPED)
-- **Live:** **v0.10.2** (casino playtest fixes). The prod server is updated to it.
-- **master** (pushed, 01e3254 + the docs commit after it) holds everything merged for **v0.10.3**, NOT yet released:
-  - test runner: `tools/test_changed.sh` (targeted, parallel), `tools/lab_parallel.sh`; `--full` ~37 min vs ~2.5 h before. Use `--full` before a release.
-  - games-review phase 1: round machine (sudden death, overtime hooks, leavers, 1-vs-All points, countdown freeze, benched joiners, 1 s slap-knock immunity), payouts (fame 20 / shame 10, length pay, MVP, `pay:N`, no titles to bots), team identity (tint, YOU ARE RED, camera turn), world buttons (`scripts/world_buttons.gd`) + core input masking, Siege pads -> buttons.
-  - lobby/vote menu: one TOWER WARS entry (type picked on its card), player ranges grey games out (host override), QUICK/MEDIUM/LONG tags, Random skips LONG, click selects / VOTE button votes, details panel fixed height, Poker/Blackjack/Ready or Not parked, vote window 20 s, intro 10 s (5 s seen), lobby cap 16, wheel doesn't zoom under menus.
-  - main menu WHAT'S NEW card (reads the running version's GitHub release notes; `tools/publish.sh` no longer adds the Players/Server boilerplate).
-  - Tower Wars RTS controls (free cursor, ghost placement, tooltips, sends on the card; Team LTW kept at 20 min by the owner's rule).
-  - casino: enter-to-play ([LMB] Play, then buttons), no floating text, craps moved, Peg Drop z-fight fix, own title hidden in machine cameras.
-  - phase 2 group B: karts + paintball (trampolines, arena cage, two-handed grip, fair lightning, bucket button, overtime).
-- **Unmerged agent branches (each in `.claude/worktrees/agent-<id>`):**
-  | Branch | What | State |
-  |---|---|---|
-  | `worktree-agent-a6ccf13ba69c1541d` | phase 2 group A: Moving Day, Elevator (now FFA), Fire Wars, Tape Bridge, Tug, Siege | 5 commits, master merged; was finishing a Tape Bridge rule when stopped. Needs its tests run, then merge. **Tell the lobby:** elevator's vote tag -> "Free-for-all" (lobby.gd GAMES) and its built-in ranges. |
-  | `worktree-agent-a582bf3739edfc6e6` | group C: Sprinkler Jump, Sumo, Lawn Chairs, Yard Sale, Patio Panic, Fuse Box (timer + YOUR TURN) | 8 commits, master merged; was in its final test run. Likely mergeable after a targeted run. |
-  | `worktree-agent-a3961dbb690aedc5c` | group D: Nap, Avalanche, Just a Lamp, Hockey (no floor text), Cookout (flaky bots lab), Mow (spawn-on-a-bot fix), Bucket | 8 commits + a WIP commit (b310786, 3 files, UNTESTED). Check the WIP, test, merge. Hockey floor text + cookout_bots may be unfinished: check. |
-  | `worktree-agent-a8f08fe03c5b3f4fe` | group E: Critter Court (owner notes), Deadline (pads -> buttons, wedged bot), Big Rick, Duck Duck Goose (flaky ddg_roast) | only a WIP commit (05b1980, ~500 lines in 6 files, UNTESTED, mid-edit). Treat as a draft: review/finish or redo. |
-  | `worktree-agent-a04b8712807a7f911` | music: 30 tracks, music by place/game, crossfades, Settings > Credits, `audio/music.txt` manifest, `tools/add_music.sh` | 5 commits, done except its final report; **replace/merge with the owner's picks (below) before merging.** |
-  | `worktree-agent-a24b12c837dcac39d` | docs/designs/lunch_wars_moba.md (final, owner answers in) | merge the doc any time |
-  | `worktree-agent-a4fa2d435dd86698d` | docs/designs/floor_is_lava_skyrise.md (final) | merge the doc any time |
-  | `worktree-agent-af4d3dad621ab8170` | docs/briefs/PADS_AUDIT.md | merge the doc any time |
-- **The owner's music picks** (2026-11-29): the folder `SmuckoDome-Audio/` at the repo root (git-ignored locally via .git/info/exclude: never commit the raw MP3s). All Kevin MacLeod (incompetech.com), **CC-BY 4.0**; its `Credits` file has the credit text. Its `Audio info` file maps tracks to places:
-  - Marty Gots a Plan: Just a Lamp, Grandma's Nap, Fuse Box · Arroz Con Pollo: Casino · The Builder: Duct Tape Bridge, Yard Sale · Jaunty Gumption: Patio Panic, Yoga Ball Sumo · Master of the Feast: Mow Your Stripes, Sprinkler Jump · Trouble with Tribals: Neighbor Siege, Tug of War · Call to Adventure: Cookout Line · Five Armies: Lunch Wars · Crusade: Tower Wars · The Entertainer: Duck Duck Goose · Circus of Freaks: Floor Is Lava · Hillbilly Swing: Lawn Chairs · Surf Shimmy: racing games · Hot Pursuit: Elevator of Doom · Rhinoceros: Paintball · Blue Ska: login (main menu) and lobby · "Random, Claude decides": Balloon Game, Still Pickin, Derp Nugget, Galway, Funin and Sunin (games without a pick).
-  - All 21 listed tracks are in the folder (the owner added the last 4 on 2026-11-29).
-  - To do: convert with the music branch's `tools/add_music.sh` (ogg, loudness-normalised), put them in `audio/music.txt` with these sets (the owner's picks win over the agent's), keep a few of the agent's tracks only where the owner left gaps, credit lines in audio/CREDITS.txt + the in-game credits.
-- **Next, in the owner's order:** finish phase 2 (merge A-E), set lobby PLAYERS ranges from the agents' reports, `tools/test_changed.sh --full`, screenshot review, **publish v0.10.3 without asking** (standing rule). Then v0.10.4: the backlog in docs/briefs/PLAYTEST_2026-11-28.md ("Queued for v0.10.4": menu backdrop, shadow cascade line + character shadows, physics interpolation at 120 Hz, results screen redesign) + music + Lunch Wars MOBA phase A + Floor Is Lava skyrise + remaining pads.
+## Where things stand (updated 2026-12-03 overnight; owner asleep, autonomous work authorized "until I tell you otherwise")
+- **Live:** **v0.11.0** (published 2026-12-03: phase 2 A-E games review, owner's music picks, 16 players, RTS Tower Wars, casino enter-to-play, karts/paintball). The owner restarts the server to pick it up.
+- Known test debt: `voice_level` fails on this VM on every run, v0.10.2 included (`tone_level`: the level meter dips to 0 inside the "on" window). `ys_big` (16-player Yard Sale) times out under parallel load and passes alone.
+- **Wave 1 in flight (agent worktrees under .claude/worktrees/):** Lunch Wars MOBA phase A+ (Dota/LoL parity, docs/designs/lunch_wars_moba.md), Tower Wars WC3 LTW parity (docs/designs/tower_wars_wc3.md), Deadline CoD-Zombies parity (docs/designs/wave_survival.md), shadows/cascades + main menu backdrop, game start redesign (30 s ready-up -> 5 s, level fly-over, practice-round vote, host overrides, lobby setting to disable practice).
+- **Wave 2 queued:** physics interpolation at 120 Hz, results screen redesign, casino polish/bug pass, Duck Duck Goose 12-player escape tuning, voice_level investigation, then general bug hunting across modes.
+- Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline should match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible; names/art/maps stay original.
 
 ## Machines and roles
 | Machine | Role |
