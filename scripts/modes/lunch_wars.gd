@@ -3129,7 +3129,7 @@ func _steal_window(t: int) -> bool:
 		var q = game.players_by_peer.get(sl.pid)
 		if q != null and is_instance_valid(q) and q.knocked <= 0.0 and not napping(sl.pid) and _near2(q.global_position, c, 30.0):
 			ours += 1
-	return ours >= threats + 1 or ours >= 2 and _edge(t, 15.0) >= CRUSH_EDGE
+	return ours >= threats + 1 or ours >= 2 and (ours >= threats and _edge(t, 15.0) >= WON_EDGE or _edge(t, 15.0) >= CRUSH_EDGE)
 
 
 ## Team strength (levels, items, gold) in dollars: what a kid brings to a fight. Levels count $120 each.
@@ -3276,17 +3276,15 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 		if int(pu.thief) == s.pid and lunch_state[e] == 0 and (_hp_frac(s.pid) < 0.35 or not _steal_window(t) and not _near2(pos, c, CLUB + 1.0)):
 			pu.thief = 0   # (the window shut before it got there: no lone dive)
 		var roof = towers[e][4]
-		# Like Dota's base towers before the throne: the ROOF SPRINKLER (it shoots carriers anywhere in its yard)
-		# goes first, unless their team is mostly napping (then it's a race).
-		var roof_first: bool = roof != null and _edge(t, 15.0) < CRUSH_EDGE
-		if door != Vector3.INF and lunch_state[e] == 0 and _clock >= STEAL_AT and not roof_first and (int(pu.thief) == s.pid or int(pu.thief) == 0 and _hp_frac(s.pid) > (0.3 if _edge(t, 15.0) >= CRUSH_EDGE else 0.55) and _steal_window(t)):
+		if door != Vector3.INF and lunch_state[e] == 0 and _clock >= STEAL_AT and (int(pu.thief) == s.pid or int(pu.thief) == 0 and _hp_frac(s.pid) > (0.3 if _edge(t, 15.0) >= CRUSH_EDGE else 0.55) and _steal_window(t)):
 			pu.thief = s.pid
 			br.do = "steal"
 			br.wall = Vector3.INF
 			return true
-		# The ROOF SPRINKLER, round the clubhouse to it (fighting kids that come at us on the way).
+		# No steal window yet: the ROOF SPRINKLER (it shoots carriers anywhere in its yard), round the clubhouse to
+		# it: with our wave soaking it, to finish it, or while their team is mostly napping.
 		var rb = game.entities.get(roof.eid) if roof != null else null
-		if rb != null and lunch_state[e] != 1:
+		if rb != null and lunch_state[e] != 1 and (_toys_near(t, rb.global_position, 12.0) >= 2 or float(roof.hp) < float(roof.max) * 0.35 or _edge(t, 8.0) >= CRUSH_EDGE):
 			var close_r = _nearest_enemy(t, pos, 2.6)
 			if close_r != null and close_r.has_meta("is_player"):
 				br.tgt = close_r
