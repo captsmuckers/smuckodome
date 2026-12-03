@@ -443,6 +443,20 @@ func _demo() -> void:
 			if n % 3 == 0:
 				upgrade(L.i, c)
 			n += 1
+		# A bit of the tech tree: grills and launchers researched, some maxed into branches, pools researching.
+		L.res[T_BBQ] = 2
+		L.res[T_LAUNCHER] = 2
+		L.res[T_POOL] = 1
+		L.res_t[T_POOL] = 12.0
+		n = 0
+		for c in L.towers.keys():
+			var tw: Dictionary = L.towers[c]
+			if tw.k != T_SPRINKLER:
+				upgrade(L.i, c)
+				upgrade(L.i, c)
+				if (tw.k == T_BBQ or tw.k == T_LAUNCHER) and n % 2 == 0:
+					upgrade(L.i, c, (n / 2) % 2)
+				n += 1
 		L.gold = 120.0
 		for k in [C_GNOME, C_GNOME, C_RACCOON, C_GNOME, C_MOWER, C_RACCOON, C_DRONE, C_GNOME, C_MOWER, C_RACCOON]:
 			lanes[L.i].queue.append([k, (L.i + n_lanes - 1) % n_lanes])
@@ -2587,9 +2601,9 @@ func _card_research(items: Array, gold: int, me: Array) -> Dictionary:
 		if st == 1:
 			busy = k
 		items[k - 1] = {"a": A_RESEARCH + k, "icon": "t%d" % k, "c": TOWER_COL[k], "name": "RESEARCH %s" % TOWERS[k].name,
-			"cost": "DONE" if st == 2 else "$%d" % cost, "state": 3 if st != 0 else (1 if gold < cost else 0), "tip": tip,
+			"cost": "DONE" if st == 2 else "$%d" % cost, "state": 3 if st == 2 else (2 if st == 1 else (1 if gold < cost else 0)), "tip": tip,
 			"note": "%ds" % int(left[k]) if st == 1 else "", "sel": st == 1,
-			"why": "Researched" if st == 2 else ("Researching: %ds" % int(left[k]) if st == 1 else (("Need $%d more" % (cost - gold)) if gold < cost else ""))}
+			"why": "" if st == 2 else ("Researching: %ds" % int(left[k]) if st == 1 else (("Need $%d more" % (cost - gold)) if gold < cost else ""))}
 	items[5] = {"a": LtwHud.A_PAGE + 0, "glyph": "back", "c": LtwHud.MUTED, "name": "BACK", "cost": "", "state": 0, "tip": ["Back to building."]}
 	if busy < 0:
 		return {"glyph": "research", "c": Color(0.55, 0.9, 1.0), "title": "RESEARCH", "sub": "Unlock level-4 branches",
@@ -2729,6 +2743,21 @@ func _shot_tick() -> void:
 					_hud._mouse = mid + Vector2(260, 140)
 				else:
 					_hud._mouse = cam.unproject_position(_w(li, cell_center(int(_shot_x.c))) + Vector3.UP * 0.4)
+		"research":   # the RESEARCH page, the cursor on the grill's research
+			_page = 1
+			var cell: Panel = _hud._cells[2].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
+		"branch":   # a level-3 grill or launcher selected, the cursor on its second branch
+			if not _shot_x.has("c") or _vis_lvls[li][int(_shot_x.c)] != 3:
+				var tw: Array = []
+				for c in COLS * ROWS:
+					if (kinds[c] == T_BBQ or kinds[c] == T_LAUNCHER) and _vis_lvls[li][c] == 3:
+						tw.append(c)
+				_shot_x["c"] = near.call(tw)
+			if int(_shot_x.c) >= 0:
+				_sel = int(_shot_x.c)
+				var cell: Panel = _hud._cells[2].p
+				_hud._mouse = cell.global_position + cell.size * 0.5
 		"pest":
 			if not _shot_x.has("id") or not _cv.has(int(_shot_x.id)):
 				var best := -1

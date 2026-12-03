@@ -142,10 +142,10 @@ const CARDS := {
 		"how": [
 			"The mouse is free here, RTS style. Pick a tower on the command card (bottom right, or keys 1-4): its ghost follows the cursor. Click a square of any yard on your team to build it (Shift+click keeps building, right click cancels).",
 			"Pests walk the shortest way round your stuff: build a MAZE. The ghost turns red where a tower would close the path. Click a tower to select it: the card upgrades it (anyone on the team) or sells it (yours only).",
-			"The bottom row SENDS pests (keys 7-0, -) into the enemy yard across from the yard you stand in. Costs gold now, raises your INCOME (every 12 s) for good. The last button opens the HOA BOARD: team buys everyone chips in for.",
+			"The bottom row SENDS pests (keys 7-0, -) into the enemy yard across from the yard you stand in. Costs gold now, raises your INCOME (every 12 s) for good. Each send has a STOCK (the corner number) that refills; a pest that gets in stands one of YOUR team's flamingos back up. The last button opens the HOA BOARD: team buys everyone chips in for.",
 			"Hover anything (a tower, a pest, a button, the minimap) for what it is. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back. {move} still walks your kid; {slap} smacks pests in your yards.",
 		],
-		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card and {use} presses it. Drones fly over your maze: only hoses and sprinklers reach them.",
+		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card and {use} presses it. Drones fly over your maze: only hoses and sprinklers reach them. Water shorts metal, fire roasts fur, impact cracks gnomes.",
 		"team": "Teams",
 	},
 	"ltw": {
@@ -153,10 +153,11 @@ const CARDS := {
 		"how": [
 			"The mouse is free here, RTS style. Pick a gadget on the command card (bottom right, or keys 1-5): its ghost follows the cursor. Click your lawn to build it (Shift+click keeps building, right click cancels).",
 			"Gadgets block the lawn: build a MAZE so pests walk past more of them. The ghost turns red where a gadget would close the path (the white dots show it).",
-			"Click one of your gadgets to select it: the card then upgrades it (3 levels) or sells it. The bottom row SENDS pests (keys 7-=) to the NEXT yard: gold now, INCOME forever (every 12 s).",
-			"Hover anything (a gadget, a pest, a button, the minimap) for what it is. Only BALL LAUNCHERS hit drones. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back.",
+			"Click one of your gadgets to select it: the card upgrades it in place or sells it (75%). At level 3 it can become one of two level-4 gadgets once you RESEARCH it (the card's 6th button: gold + 20 s).",
+			"The bottom row SENDS pests (keys 7-=) to the NEXT yard: gold now, INCOME forever (every 12 s). Each send has a STOCK (the corner number) that refills over time. A pest that gets in STEALS its lives for its sender.",
+			"Damage types vs armour: water shorts metal, impact cracks ceramic, fire roasts fur, zap fries metal and fur. Hover anything (a gadget, a pest, a button, the minimap) for what it is. Wheel zooms, middle-drag turns, the screen edges pan, F1 comes back.",
 		],
-		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card and {use} presses it. Send early: income wins long games.",
+		"tip": "Controller: the right stick moves the cursor, {grab} clicks, {slap} cancels; D-pad left/right walks the card and {use} presses it. Send early: income wins long games. If your attacker is knocked out and the next one is richer, you get the difference as gold.",
 		"team": "Free-for-all",
 	},
 	"kart": {
