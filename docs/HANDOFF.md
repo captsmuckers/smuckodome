@@ -14,7 +14,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
   | ae51691afc3ece1de | Results screen podium/card redesign (labs were passing; screenshots not taken) |
   | af703003c642ec445 | Physics interpolation at 120 Hz (owner's "blur") |
   | aa87103e9d5554e95 | Bug hunt: error sweep with extra bots, DDG 12-player tuning, voice_level verdict, physics sanity |
-- **Owner questions:** poker chip dumping (friends can lose daily chips to one player who cashes out up to 100 Smuckbucks/day; stopping it = no cash-out of poker winnings); keep Elevator's "FALL OFF = YOU'RE OUT" start callout?
+- **Owner questions:** poker chip dumping (friends can lose daily chips to one player who cashes out up to 100 Smuckbucks/day; stopping it = no cash-out of poker winnings). (Elevator's "FALL OFF = YOU'RE OUT" callout: owner OK'd it, 2026-12-03.)
 
 - Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline should match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible; names/art/maps stay original.
 
