@@ -1626,22 +1626,77 @@ func _draw_map() -> void:
 				var z: float = 0.0 if lane == 0 else m.ALLEY_Z
 				var at2 := _mp(-m._f(t) * 30.0, z)
 				_map.draw_rect(Rect2(at2 - Vector2(2, 8), Vector2(4, 16)), Color(1, 0.2, 0.15))
+	# Vision (Dota / League minimap fog): enemies show only near what your team can see with: your kids, toys
+	# and towers, your yard, and WOOF WES's pets, which see further (a guarding BISCUIT is a scout ward).
+	var my_id := multiplayer.get_unique_id()
+	var me_q = game.players_by_peer.get(my_id)
+	var my_t: int = me_q.team if me_q != null and is_instance_valid(me_q) and me_q.team >= 0 else -1
+	var eyes: Array = []    # [Vector2 xz, radius]
+	if my_t >= 0:
+		for pid in game.players_by_peer:
+			var q = game.players_by_peer[pid]
+			if is_instance_valid(q) and q.team == my_t:
+				eyes.append([Vector2(q.global_position.x, q.global_position.z), VISION_KID])
+		for i in m.TOWERS.size():
+			if i < tw[my_t].size() and int(tw[my_t][i]) >= 0:
+				var tp2: Vector2 = m.TOWERS[i][0]
+				eyes.append([Vector2(-m._f(my_t) * tp2.x, tp2.y), VISION_TOWER])
 	var ids: Array = m.toys.keys() if not m.toys.is_empty() else m.toy_hp.keys()
 	var cols := [(m.TEAM_COLORS[0] as Color).lightened(0.3), (m.TEAM_COLORS[1] as Color).lightened(0.3)]
+	var foes: Array = []    # [entity, colour]
 	for eid in ids:
 		var e = game.entities.get(eid)
 		if e == null or not is_instance_valid(e):
 			continue
-		var tc: Color = cols[0] if str(e.pname).begins_with(m.TEAM_NAMES[0]) else (cols[1] if str(e.pname).begins_with(m.TEAM_NAMES[1]) else Color(1, 0.85, 0.3))
-		_map.draw_rect(Rect2(_mp(e.global_position.x, e.global_position.z) - Vector2(1.5, 1.5), Vector2(3, 3)), tc)
-	var my_id := multiplayer.get_unique_id()
+		var nm := str(e.pname)
+		var et := 0 if nm.begins_with(m.TEAM_NAMES[0]) else (1 if nm.begins_with(m.TEAM_NAMES[1]) else -1)
+		var tc: Color = cols[et] if et >= 0 else Color(1, 0.85, 0.3)
+		if et == my_t and my_t >= 0:
+			var pet := _is_pet(nm)
+			eyes.append([Vector2(e.global_position.x, e.global_position.z), VISION_PET if pet else VISION_TOY])
+			_map.draw_rect(Rect2(_mp(e.global_position.x, e.global_position.z) - Vector2(1.5, 1.5), Vector2(3, 3)), tc)
+			if pet:   # a scout: a ring the size of what it sees
+				_map.draw_arc(_mp(e.global_position.x, e.global_position.z), VISION_PET / MAP.size.x * MAP_SIZE.x, 0, TAU, 20, Color(1, 1, 1, 0.35), 1.0)
+		else:
+			foes.append([e, tc])
+	for f in foes:
+		var fe = f[0]
+		if my_t < 0 or _seen(eyes, fe.global_position, my_t):
+			_map.draw_rect(Rect2(_mp(fe.global_position.x, fe.global_position.z) - Vector2(1.5, 1.5), Vector2(3, 3)), f[1])
 	for pid in game.players_by_peer:
 		var q = game.players_by_peer[pid]
 		if not is_instance_valid(q) or q.team < 0 or not q.visible:
 			continue
+		if my_t >= 0 and q.team != my_t and not _seen(eyes, q.global_position, my_t):
+			continue
 		var at := _mp(q.global_position.x, q.global_position.z)
 		_map.draw_circle(at, 5.0 if pid == my_id else 3.8, Color.WHITE if pid == my_id else Color.BLACK)
 		_map.draw_circle(at, 3.2 if pid == my_id else 2.6, m.TEAM_COLORS[q.team])
+
+
+const VISION_KID := 12.0
+const VISION_TOY := 8.0
+const VISION_TOWER := 10.0
+const VISION_PET := 15.0
+const PET_NAMES := ["BISCUIT", "Neighbour Dog", "Alley Cat"]
+
+
+func _is_pet(nm: String) -> bool:
+	for k in PET_NAMES:
+		if nm.contains(k):
+			return true
+	return false
+
+
+## Can team t see this spot (their own yard always)?
+func _seen(eyes: Array, pos: Vector3, t: int) -> bool:
+	if m._in_yard(pos, t):
+		return true
+	var p2 := Vector2(pos.x, pos.z)
+	for ey in eyes:
+		if (ey[0] as Vector2).distance_squared_to(p2) <= float(ey[1]) * float(ey[1]):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ hero cards (the pick), tooltips, the shop
