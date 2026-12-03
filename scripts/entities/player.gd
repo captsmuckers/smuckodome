@@ -96,6 +96,7 @@ var scripted := false   # input from a bot or lab script (no "r" stick): old hol
 var hand := {}          # own player, client side: what the server says your hands are doing (ghost / arc)
 var _hand_fx = null
 var _hand_n := 0
+var _body_acked := false  # server: the owner's client has this body (make_puppet -> _s_have_body)
 var _hand_on := false
 var vehicle = null
 ## Movement modifiers a mode can set on the server (the casino's drunk buzz; reusable for "dizzy",
@@ -180,6 +181,18 @@ func make_puppet() -> void:
 	collision_mask = 0
 	_tgt_pos = global_position
 	_tgt_rot = global_basis.get_rotation_quaternion()
+	if peer_id == multiplayer.get_unique_id() and multiplayer.multiplayer_peer != null \
+			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		rpc_id(1, "_s_have_body")
+
+
+## Client -> server: my own body exists here now. Until then the server keeps the per-tick hand state
+## (_c_hand, unreliable on its own channel) to itself: it overtook the reliable spawn on a loaded join or
+## mode load and each one printed "Node not found: .../E118" on the client (net smoke, 8 bots).
+@rpc("any_peer", "call_remote", "reliable")
+func _s_have_body() -> void:
+	if multiplayer.get_remote_sender_id() == peer_id:
+		_body_acked = true
 
 
 func net_apply(p: Vector3, q: Quaternion, fl: int) -> void:
@@ -1242,7 +1255,7 @@ func _send_hand() -> void:
 				h["ghost"] = [pl.xf, pl.box, ok, "" if ok else why]
 	if peer_id == multiplayer.get_unique_id():
 		_c_hand(h)
-	else:
+	elif _body_acked:
 		rpc_id(peer_id, "_c_hand", h)
 
 
