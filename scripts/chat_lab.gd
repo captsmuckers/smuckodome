@@ -274,6 +274,19 @@ func _voice_relay() -> void:
 			_cmd("Talker", "mode", maxi(0, PHASES[ph][1]))
 			_wait_until = now + 600
 		1:
+			# idle: a fresh talker still loading can flush tone it generated before "tone off" arrived
+			# (1 frame in the idle window, a flaky idle_silent): wait for 500 ms of silence at the server
+			# after hearing it (cap 4 s), as voice_level does.
+			if phase == "idle":
+				var t: int = _pids.get("Talker", -1)
+				if not _out.has("_quiet_cap"):
+					_out["_quiet_cap"] = now + 4000
+				if game.mode.voice_level(t) > 0.0:
+					_out["_quiet_at"] = now
+				if (not _out.has("_quiet_at") or now - int(_out["_quiet_at"]) < 500) and now < int(_out["_quiet_cap"]):
+					return
+				_out.erase("_quiet_at")
+				_out.erase("_quiet_cap")
 			_all_cmd("reset")
 			v.stats.relayed = {}
 			v.stats.rx = {}
