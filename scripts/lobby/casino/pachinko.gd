@@ -807,7 +807,7 @@ func _draw_cabs(dt: float) -> void:
 
 
 func _me_id() -> int:
-	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	return Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 
 
 ## Each cabinet's knob LED: POWER 68% (and FEVER / TILT / balls in the tray), or IN USE on someone else's.

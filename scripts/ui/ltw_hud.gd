@@ -803,7 +803,7 @@ func _rig():
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	return me if me != null and is_instance_valid(me) else null
 
 

@@ -2083,7 +2083,7 @@ func extra_results() -> Array:
 # ================================================================ sync (server -> clients)
 
 func _tell(pid: int, text: String) -> void:
-	if pid == multiplayer.get_unique_id() or (pid == 1 and not Net.dedicated):
+	if pid == Net.my_id() or (pid == 1 and not Net.dedicated):
 		if game.hud != null:
 			game.hud.announce(text, false)
 	elif Net.players.has(pid) and pid < 900 and multiplayer.get_peers().has(pid):
@@ -2350,7 +2350,7 @@ func _build_client_fx() -> void:
 func _update_pen_goal() -> void:
 	arrow_target = Vector3.INF
 	var me = _me()
-	var st: Array = _st_of(multiplayer.get_unique_id()) if me != null else []
+	var st: Array = _st_of(Net.my_id()) if me != null else []
 	var in_pen := me != null and is_instance_valid(me) and not st.is_empty() and int(st[0]) != 0 and bool(st[10]) \
 		and not bool(st[13]) and not bool(st[9])
 	if in_pen:
@@ -2552,14 +2552,14 @@ func _update_pen_visual() -> void:
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
-	return game.players_by_peer.get(multiplayer.get_unique_id())
+	return game.players_by_peer.get(Net.my_id())
 
 
 func _update_reticle() -> void:
 	if _reticle == null:
 		return
 	var me = _me()
-	var st: Array = _st_of(multiplayer.get_unique_id()) if me != null else []
+	var st: Array = _st_of(Net.my_id()) if me != null else []
 	if me == null or not is_instance_valid(me) or st.is_empty() or int(st[0]) != 0 or game.rig == null or (int(me.net_flags) & 1) or int(st[4]) + int(st[5]) == 0:
 		_reticle.visible = false
 		return
@@ -2609,7 +2609,7 @@ func round_n_client() -> int:
 func _ammo_alert() -> void:
 	if ui == null or game == null or not multiplayer.has_multiplayer_peer():
 		return
-	var st := _st_of(multiplayer.get_unique_id())
+	var st := _st_of(Net.my_id())
 	var nm := Animals.label(int(st[1])).to_upper() if not st.is_empty() and int(st[0]) != 0 and int(st[1]) >= 0 else ""
 	ui.feed(st, MAG, nm)
 

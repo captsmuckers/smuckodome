@@ -289,7 +289,7 @@ func _process(dt: float) -> void:
 	if Net.dedicated:
 		return
 	# Riders get the fixed overview (no crosshair); hecklers aim pies and DOOM buttons, so they get one.
-	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	var me = game.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
 	cam_fixed = not (me != null and is_instance_valid(me) and (int(me.net_flags) & 8) != 0)
 	if _cw_node == null or not is_instance_valid(_cw_node):
 		_cw_node = null
@@ -1158,7 +1158,7 @@ func button_enabled(pid: int, bid: String) -> bool:
 
 
 func button_lit(_bid: String) -> bool:
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	return me != null and is_instance_valid(me) and (int(me.net_flags) & 8) != 0
 
 

@@ -571,7 +571,7 @@ func _start_now() -> void:
 	if g == null or g.mode == null or not g.mode.has_method("start_now_by"):
 		return
 	if multiplayer.is_server():
-		g.mode.start_now_by(multiplayer.get_unique_id())
+		g.mode.start_now_by(Net.my_id())
 	else:
 		g.mode.rpc_id(1, "start_now")
 	_start.disabled = true
@@ -589,7 +589,7 @@ func _vote(id: String) -> void:
 	if g == null or g.mode == null or not g.mode.has_method("cast"):
 		return
 	if multiplayer.is_server():
-		g.mode.cast(multiplayer.get_unique_id(), id)
+		g.mode.cast(Net.my_id(), id)
 	else:
 		g.mode.rpc_id(1, "cast_vote", id)
 	_paint()
@@ -611,7 +611,7 @@ static func voted_order(by_game: Dictionary) -> Array:
 ## Called with the server's {mode id: [voter names]} a few times a second.
 func show_votes(by_game: Dictionary, line: String) -> void:
 	_by_game = by_game
-	var me := str(Net.players.get(multiplayer.get_unique_id(), {}).get("name", ""))
+	var me := str(Net.players.get(Net.my_id(), {}).get("name", ""))
 	for id in by_game:
 		if me != "" and (by_game[id] as Array).has(me):
 			my_vote = id   # what the server counted for me

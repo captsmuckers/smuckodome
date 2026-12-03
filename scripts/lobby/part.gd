@@ -73,7 +73,7 @@ func bcast(method: String, args: Array) -> void:
 
 ## Run a client method for one player only (the host player runs it directly).
 func to_peer(pid: int, method: String, args: Array) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		if not Net.dedicated:
 			callv(method, args)
 	elif multiplayer.get_peers().has(pid):

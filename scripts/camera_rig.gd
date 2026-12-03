@@ -140,7 +140,7 @@ func _process(dt: float) -> void:
 			pitch = clampf(pitch - look.y * pad_sens * 0.6 * dt * (-1.0 if invert_y else 1.0), PITCH_MIN, PITCH_MAX)
 			_last_look = _t
 	var connected: bool = multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
-	var me = game.players_by_peer.get(watch_peer if watch_peer != 0 else multiplayer.get_unique_id()) if connected else null   # (not after a disconnect)
+	var me = game.players_by_peer.get(watch_peer if watch_peer != 0 else Net.my_id()) if connected else null   # (not after a disconnect)
 	var focus: Vector3 = game.mode.cam_focus
 	var excl: Array = []
 	if me != null and is_instance_valid(me):

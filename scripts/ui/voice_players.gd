@@ -84,7 +84,7 @@ func refresh() -> void:
 	_armed.clear()
 	var muted: Array = VoicePrefs.pref("muted")
 	var n := 0
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	var ids: Array = Net.players.keys()
 	ids.sort_custom(func(a, b): return int(Net.players[a].get("seq", 0)) < int(Net.players[b].get("seq", 0)))
 	for pid in ids:

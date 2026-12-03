@@ -415,13 +415,13 @@ func ended(_why: String, _pay: int, _mult: float) -> void:
 
 
 func mine() -> bool:
-	return multiplayer.has_multiplayer_peer() and int(cs.get("own", 0)) == multiplayer.get_unique_id()
+	return multiplayer.has_multiplayer_peer() and int(cs.get("own", 0)) == Net.my_id()
 
 
 ## Client: lit = it's mine (or free) and the game says it's legal now.
 func button_lit(bid: String) -> bool:
 	var own := int(cs.get("own", 0))
-	if own != 0 and multiplayer.has_multiplayer_peer() and own != multiplayer.get_unique_id():
+	if own != 0 and multiplayer.has_multiplayer_peer() and own != Net.my_id():
 		return false
 	if kp.handles(bid):
 		return true

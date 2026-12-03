@@ -133,7 +133,7 @@ static func valid_category(c: String) -> bool:
 # ------------------------------------------------------------------ client: what's my situation?
 
 func _me():
-	return game.players_by_peer.get(multiplayer.get_unique_id())
+	return game.players_by_peer.get(Net.my_id())
 
 
 func _casino():
@@ -203,7 +203,7 @@ func send_report(category: String, text: String, ctx: Dictionary, follow_n := 0)
 	var d := {"cat": category, "text": text.substr(0, MAX_TEXT), "ctx": ctx, "re": follow_n}
 	_keep_mine(d, 0)
 	if multiplayer.is_server():
-		_receive(multiplayer.get_unique_id(), d)
+		_receive(Net.my_id(), d)
 	else:
 		_s_report.rpc_id(1, d)
 
@@ -212,7 +212,7 @@ func send_report(category: String, text: String, ctx: Dictionary, follow_n := 0)
 func request_unstuck() -> void:
 	var ctx := client_context()
 	if multiplayer.is_server():
-		_unstuck(multiplayer.get_unique_id(), ctx)
+		_unstuck(Net.my_id(), ctx)
 	else:
 		_s_unstuck.rpc_id(1, ctx)
 
@@ -282,7 +282,7 @@ func _s_unstuck(ctx) -> void:
 
 
 func _answer(pid: int, ok: bool, n: int, msg: String) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		_report_done(ok, n, msg)
 	elif multiplayer.get_peers().has(pid):
 		_c_report.rpc_id(pid, ok, n, msg)
@@ -476,7 +476,7 @@ func _write_local(rep: Dictionary) -> int:
 # ------------------------------------------------------------------ server: unstuck
 
 func _unstuck_answer(pid: int, d: Dictionary) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		_unstuck_done(d)
 	elif multiplayer.get_peers().has(pid):
 		_c_unstuck.rpc_id(pid, d)

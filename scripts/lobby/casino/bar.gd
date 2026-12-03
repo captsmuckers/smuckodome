@@ -920,13 +920,13 @@ func _c_card(eid: int, txt: String) -> void:
 
 ## Client: what my own buzz is (0..100) as the server last sent it.
 func my_buzz() -> float:
-	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var s = shown.get(me)
 	return float(s[0]) if s != null else 0.0
 
 
 func my_flags() -> int:
-	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var s = shown.get(me)
 	return int(s[1]) if s != null else 0
 

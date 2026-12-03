@@ -8,6 +8,9 @@ extends Node
 ##   votekick  host + Ann, Bob, Cat + a "bot" (Robo). Ann's vote on Cat runs out with too few yes
 ##             votes (Cat's own vote and the bot's don't count); Ann can't start another at once
 ##             (cooldown); Bob's vote on Cat passes with 2 of 3 and Cat is told "vote kicked"
+## Both: no client log (--log-file, user://lab_kick_lab_<port>_<name>_<n>.log) has a "multiplayer instance
+## isn't currently active" line. A kicked client in the lobby printed ~230 (casino tables, voice, crosshair
+## calling multiplayer.get_unique_id() in the frame after the drop; they use Net.my_id() now).
 
 var kick
 var _t0 := 0
@@ -19,6 +22,7 @@ var _out := {}
 var _ok := true
 var _done := false
 var _started := false
+var _logs: Array = []   # every client's log file (--log-file), in spawn order
 
 
 func _ready() -> void:
@@ -50,13 +54,21 @@ func _ms() -> int:
 
 
 func _spawn(nm: String) -> void:
-	var args := PackedStringArray(["--headless"])
+	var log_path := _log_path(nm)
+	DirAccess.remove_absolute(log_path)   # (a last run's)
+	var args := PackedStringArray(["--headless", "--log-file", log_path])
+	_logs.append(log_path)
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
 	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=kick_client"])
 	var pid := OS.create_process(OS.get_executable_path(), args)
 	if pid > 0:
 		_kids.append(pid)
+
+
+## Each client's own log (engine errors included), so the lab can read what it printed.
+func _log_path(nm: String) -> String:
+	return ProjectSettings.globalize_path("user://lab_kick%s_%s_%d.log" % [Net.Wallet.lab_tag(), nm, _logs.size()])
 
 
 func _pid(nm: String) -> int:
@@ -94,12 +106,29 @@ func _finish() -> void:
 	if _done:
 		return
 	_done = true
+	_quiet_logs()
 	_out["ok"] = _ok
 	print("LAB %s %s" % [Net.lab, JSON.stringify(_out)])
 	for k in _kids:
 		OS.kill(k)
 	_kids.clear()
 	get_tree().quit()
+
+
+## The dropped clients' logs: no "isn't currently active" spam (the ones still running are read as far as they got).
+func _quiet_logs() -> void:
+	var n := 0
+	var size := 0
+	for path in _logs:
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			continue
+		var txt := f.get_as_text()
+		size += txt.length()
+		n += txt.count("isn't currently active")
+	_out["client_inactive_lines"] = n
+	_check("client_logs_read", size > 0)
+	_check("client_logs_quiet", n == 0)
 
 
 ## Wait this long on the game clock AND the wall clock (client RPCs take real time).

@@ -411,7 +411,7 @@ func _build_picker() -> void:
 
 func _open_picker() -> void:
 	var g = get_node_or_null("/root/Main/Game")
-	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	var me = g.players_by_peer.get(Net.my_id()) if g else null
 	if me == null:
 		return
 	_pick_i = maxi(0, Looks.index_of(Looks.resolve(str(me.look), me.pname)))
@@ -427,7 +427,7 @@ func _close_picker() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	if g and g.rig:
 		g.rig.override_xf = null
-	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	var me = g.players_by_peer.get(Net.my_id()) if g else null
 	if me != null and is_instance_valid(me) and me._visual != null:
 		me._visual.rotation = Vector3.ZERO
 		me._visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
@@ -438,7 +438,7 @@ func _set_look(i: int) -> void:
 	_pick_i = posmod(i, Looks.LIST.size())
 	var look: String = Looks.LIST[_pick_i][0]
 	if multiplayer.is_server():
-		Net.change_look(multiplayer.get_unique_id(), look)
+		Net.change_look(Net.my_id(), look)
 	else:
 		Net.set_look.rpc_id(1, look)
 	Net.local_look = look
@@ -458,7 +458,7 @@ func _picker_tick() -> void:
 	if not _picker.visible:
 		return
 	var g = get_node_or_null("/root/Main/Game")
-	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	var me = g.players_by_peer.get(Net.my_id()) if g else null
 	if me == null or not is_instance_valid(me):
 		_close_picker()
 		return
@@ -834,7 +834,7 @@ func show_card(d: Dictionary) -> void:
 	_results_box.visible = false
 	_toast_earn = 0   # (the card shows the pay)
 	_ann_t = minf(_ann_t, 0.3)
-	results_card.show_data(d, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
+	results_card.show_data(d, Net.my_id() if multiplayer.has_multiplayer_peer() else 1)
 
 
 func card_on() -> bool:
@@ -946,7 +946,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("use"):
 		var g = get_node_or_null("/root/Main/Game")
-		var me = g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+		var me = g.players_by_peer.get(Net.my_id()) if g else null
 		if me != null and g.mode != null and g.mode.has_method("in_wardrobe") and g.mode.in_wardrobe(me):
 			_open_picker()
 			get_viewport().set_input_as_handled()

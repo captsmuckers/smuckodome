@@ -181,7 +181,7 @@ func make_puppet() -> void:
 	collision_mask = 0
 	_tgt_pos = global_position
 	_tgt_rot = global_basis.get_rotation_quaternion()
-	if peer_id == multiplayer.get_unique_id() and multiplayer.multiplayer_peer != null \
+	if peer_id == Net.my_id() and multiplayer.multiplayer_peer != null \
 			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		rpc_id(1, "_s_have_body")
 
@@ -618,7 +618,7 @@ func _feedback(word: String, snd := "") -> void:
 		fb_log.pop_front()
 	if not Net.players.has(peer_id):
 		return
-	if peer_id == multiplayer.get_unique_id():
+	if peer_id == Net.my_id():
 		_c_feedback(word, snd)
 	else:
 		rpc_id(peer_id, "_c_feedback", word, snd)
@@ -1264,7 +1264,7 @@ func _send_hand() -> void:
 				if not ok and why == "":
 					why = "No room"
 				h["ghost"] = [pl.xf, pl.box, ok, "" if ok else why]
-	if peer_id == multiplayer.get_unique_id():
+	if peer_id == Net.my_id():
 		_c_hand(h)
 	elif _body_acked:
 		rpc_id(peer_id, "_c_hand", h)
@@ -1667,7 +1667,7 @@ func _update_tag(out: bool) -> void:
 	if _label.text != t:
 		_label.text = t
 	_label.global_position = global_position + Vector3.UP * 1.35
-	var me_id := multiplayer.get_unique_id()
+	var me_id := Net.my_id()
 	if peer_id == me_id:
 		_label.visible = false
 		return
@@ -1693,7 +1693,7 @@ func _update_tag(out: bool) -> void:
 ## Only your own player shows what you're about to grab: a small bobbing arrow over it (the bottom
 ## prompt already says "{grab} Grab X", so no text here).
 func _update_marker() -> void:
-	if peer_id != multiplayer.get_unique_id():
+	if peer_id != Net.my_id():
 		return
 	_update_prompt()
 	if _marker == null:

@@ -529,7 +529,7 @@ func place(t, pl: Dictionary, by: int, team: int) -> int:
 func _process(_dt: float) -> void:
 	if Net.dedicated or game == null:
 		return
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	var t = held_of(me)
 	_local_plan = {}
 	if t != null and t.get("data") != null and t.data.has("span") and _st(t) == 0:

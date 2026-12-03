@@ -1496,7 +1496,7 @@ func _c_status(d: Dictionary) -> void:
 		add_child(_bar_layer)
 		_bar_ui = BossBar.new()
 		_bar_layer.add_child(_bar_ui)
-	_bar_ui.feed(_cl, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
+	_bar_ui.feed(_cl, Net.my_id() if multiplayer.has_multiplayer_peer() else 1)
 
 
 ## A ground mark (attack tell or landing ring): kind, centre, yaw, size a, size b, seconds. Aged locally.

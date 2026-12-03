@@ -575,7 +575,7 @@ func bcast(method: String, args: Array) -> void:
 
 ## Run a client method for one player only (the host player runs it directly).
 func to_peer(pid: int, method: String, args: Array) -> void:
-	if not multiplayer.has_multiplayer_peer() or pid == multiplayer.get_unique_id():
+	if not multiplayer.has_multiplayer_peer() or pid == Net.my_id():
 		if not Net.dedicated:
 			callv(method, args)
 	elif multiplayer.get_peers().has(pid):
@@ -586,7 +586,7 @@ func to_peer(pid: int, method: String, args: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _c_press(key: String, pid: int) -> void:
-	if multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id():
+	if multiplayer.has_multiplayer_peer() and pid == Net.my_id():
 		if _now - float(_predicted.get(key, -100.0)) < 0.6:
 			return   # (I already animated it)
 	anim(key)
@@ -645,7 +645,7 @@ func anim(key: String) -> void:
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
-	var p = game.players_by_peer.get(multiplayer.get_unique_id())
+	var p = game.players_by_peer.get(Net.my_id())
 	return p if p != null and is_instance_valid(p) else null
 
 
@@ -656,7 +656,7 @@ func _my_team() -> int:
 
 func _process(dt: float) -> void:
 	_now += dt
-	if Net.dedicated or game == null or (all.is_empty() and leds.is_empty()):
+	if Net.dedicated or game == null or (all.is_empty() and leds.is_empty()) or Net.my_id() == 0:
 		return
 	if not _hello and not multiplayer.is_server() and _me() != null:
 		_hello = true
@@ -673,7 +673,7 @@ func _process(dt: float) -> void:
 	if hover != _sent_hover:
 		_sent_hover = hover
 		if multiplayer.is_server():
-			_set_hover(multiplayer.get_unique_id(), hover)
+			_set_hover(Net.my_id(), hover)
 		else:
 			rpc_id(1, "s_hover", hover)
 	_ui_tick()
@@ -684,7 +684,7 @@ func _process(dt: float) -> void:
 			_predicted[hover] = _now
 			anim(hover)
 			if multiplayer.is_server():
-				press(multiplayer.get_unique_id(), e.tid, e.bid)
+				press(Net.my_id(), e.tid, e.bid)
 			else:
 				rpc_id(1, "s_press", e.tid, e.bid)
 		else:

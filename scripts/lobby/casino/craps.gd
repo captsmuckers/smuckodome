@@ -658,7 +658,7 @@ func _c_state(s: Dictionary) -> void:
 
 
 func _me_id() -> int:
-	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	return Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 
 
 ## The table LED on each console: the point, the last roll, who's shooting; my bets under it.

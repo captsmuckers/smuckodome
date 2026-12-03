@@ -1161,7 +1161,7 @@ func _c_puff(pos: Vector3, kind: String) -> void:
 
 
 func _my_id() -> int:
-	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	return Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 
 
 func _cl_hunter(pid: int) -> bool:

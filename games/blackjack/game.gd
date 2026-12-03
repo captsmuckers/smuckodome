@@ -1295,7 +1295,7 @@ func _c_peek(t: int, card: int) -> void:
 
 
 func _my_seat() -> Dictionary:
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	for s in _cl.get("s", []):
 		if s.p == me:
 			return s
@@ -1490,7 +1490,7 @@ func _sync_panel() -> void:
 		info += "   insured %d" % s.ins
 	if str(s.note) != "":
 		info += "   (%s)" % s.note
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	var seated: bool = me != null and (int(me.net_flags) & 16) != 0
 	if not seated and (ph == "bet" or s.acts != ""):
 		info += "\nGet back in your chair! ({use})"
@@ -1560,7 +1560,7 @@ func prompt_for(p) -> String:
 			return "peeking..."
 		if _flat_dist(p.global_position, dealer_pos(t)) < 1.9 and _cl.ph in ["insure", "play", "dealer"]:
 			return "{slap} bump dealer" if int(tb[t].nap) == 0 else "asleep: sneak behind"
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	for s in _cl.get("s", []):
 		if s.npc or s.p == me:
 			continue

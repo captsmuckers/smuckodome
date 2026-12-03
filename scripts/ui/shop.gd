@@ -154,7 +154,7 @@ func tab_step(d: int) -> void:
 
 func _me():
 	var g = get_node_or_null("/root/Main/Game")
-	return g.players_by_peer.get(multiplayer.get_unique_id()) if g else null
+	return g.players_by_peer.get(Net.my_id()) if g else null
 
 
 func _wallet() -> Dictionary:

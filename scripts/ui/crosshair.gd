@@ -35,7 +35,7 @@ func _read() -> Dictionary:
 		return {}
 	if not multiplayer.has_multiplayer_peer():
 		return {}
-	var me = g.players_by_peer.get(multiplayer.get_unique_id())
+	var me = g.players_by_peer.get(Net.my_id())
 	if me == null or not is_instance_valid(me) or (int(me.net_flags) & 16) != 0:
 		return {}
 	var fl := int(me.net_flags)

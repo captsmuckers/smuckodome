@@ -88,7 +88,7 @@ func _process(_dt: float) -> void:
 		_badge_l.text = "ON AIR" + m
 	var want := {}
 	for pid in Net.players:
-		if pid != multiplayer.get_unique_id() and voice.is_talking(pid):
+		if pid != Net.my_id() and voice.is_talking(pid):
 			want[pid] = true
 	for pid in _rows.keys():
 		if not want.has(pid):

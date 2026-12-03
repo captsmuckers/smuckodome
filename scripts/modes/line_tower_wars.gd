@@ -1771,7 +1771,7 @@ func _c_state(d: Dictionary) -> void:
 		for g in _vis_kinds:
 			for x in g:
 				nt += 1 if x != 0 else 0
-		print("LTWC t=%d lanes=%d gadgets=%d pest_visuals=%d me=%d" % [_cel, n_lanes, nt, _cv.size(), _lane_of_pid(multiplayer.get_unique_id())])
+		print("LTWC t=%d lanes=%d gadgets=%d pest_visuals=%d me=%d" % [_cel, n_lanes, nt, _cv.size(), _lane_of_pid(Net.my_id())])
 	for i in mini(_signs.size(), _cl.size()):
 		var s: Dictionary = _signs[i]
 		var me: Array = _cl[i]
@@ -1780,7 +1780,7 @@ func _c_state(d: Dictionary) -> void:
 			if int(_cl[j][6]) == i and _cl[j][3]:
 				from = j
 		(s.owner as Label3D).text = "%s'S YARD\n%s" % [str(me[1]).to_upper(), ("%d lives   income %d" % [me[2], me[5]]) if me[3] else "OVERRUN"]
-		(s.owner as Label3D).visible = i != _lane_of_pid(multiplayer.get_unique_id())   # your own: the HUD has it
+		(s.owner as Label3D).visible = i != _lane_of_pid(Net.my_id())   # your own: the HUD has it
 		(s.gate as Label3D).text = ("PESTS FROM %s" % str(_cl[from][1]).to_upper()) if from >= 0 and me[3] else ""
 
 
@@ -2134,7 +2134,7 @@ func _process(dt: float) -> void:
 func _local_tick(dt: float) -> void:
 	if _hl == null or n_lanes <= 0:
 		return
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
 	var li := _lane_of_pid(pid)
 	if _hud != null and _hud.placing < 0:
@@ -2236,13 +2236,13 @@ func _icon_creep(k: int) -> Node3D:
 
 
 func _my_lane() -> int:
-	return _lane_of_pid(multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
+	return _lane_of_pid(Net.my_id() if multiplayer.has_multiplayer_peer() else 1)
 
 
 ## A request to the server: the host runs it straight away, a client asks (reliable, a few bytes).
 func _req(a: int, arg: int) -> void:
 	if game.is_server:
-		_srv_req(multiplayer.get_unique_id(), a, arg)
+		_srv_req(Net.my_id(), a, arg)
 	else:
 		rpc_id(1, "_s_req", a, arg)
 
@@ -2893,7 +2893,7 @@ func _map_data() -> Dictionary:
 	var x0 := lane_x(0, n_lanes) - HALF_W - 1.0
 	var x1 := lane_x(n_lanes - 1, n_lanes) + DRIVE_X + 2.0
 	var out := {"bounds": Rect2(x0, GATE_Z - 0.5, x1 - x0, DOOR_Z - GATE_Z + 1.0)}
-	var my_pid := multiplayer.get_unique_id()
+	var my_pid := Net.my_id()
 	var li := _lane_of_pid(my_pid)
 	var rects: Array = []
 	var tws: Array = []

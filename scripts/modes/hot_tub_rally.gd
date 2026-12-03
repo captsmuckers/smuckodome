@@ -1191,7 +1191,7 @@ func _send_me() -> void:
 				job = "driver" if tubs[t].driver == p else "crew"
 			var m := {"t": t, "job": job, "drv": pid == d, "st": state, "ph": beat_phase(), "out": maxf(0.0, REBOARD - out_t.get(pid, 0.0)),
 				"tub_eid": tubs[t].eid}
-			if pid == 1 or (multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()):
+			if pid == 1 or (multiplayer.has_multiplayer_peer() and pid == Net.my_id()):
 				_c_me(m)
 			elif Net.players.has(pid):
 				rpc_id(pid, "_c_me", m)

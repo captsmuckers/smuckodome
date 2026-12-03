@@ -1013,7 +1013,7 @@ func _c_state(d: Dictionary) -> void:
 func _my_panel() -> int:
 	if not bool(_cs.get("play", false)) or multiplayer.multiplayer_peer == null:
 		return -1
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	var ps: Array = _cs.get("p", [])
 	for k in ps.size():
 		var st: Array = ps[k]

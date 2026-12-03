@@ -871,7 +871,7 @@ func prompt_for(p) -> String:
 func _process(dt: float) -> void:
 	if game == null or Net.dedicated or not multiplayer.has_multiplayer_peer() or _cl.is_empty():
 		return
-	var my_id := multiplayer.get_unique_id()
+	var my_id := Net.my_id()
 	var me = game.players_by_peer.get(my_id)
 	var its: Array = _cl.get("its", [])
 	# Turn the camera the right way once per round: ITs look out over the yard, runners look at the house.
