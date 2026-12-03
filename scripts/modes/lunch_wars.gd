@@ -1,118 +1,128 @@
 extends "res://scripts/modes/mode.gd"
-## LUNCH WARS (Teams, the long "main event", 15-20 min). Inspired by tech-war custom maps.
+## LUNCH WARS (Teams, the long "main event", 20 min): a MOBA with a bit of economy (the rework in
+## docs/designs/lunch_wars_moba.md; DESIGN.md section 11).
 ##
-## Each player owns one TOY BOX (a factory). It spawns toys that march down two lanes (the wide MAIN
-## ROAD and the narrow BACK ALLEY) and fight the other team's toys, kids and towers. Toys open the
-## enemy clubhouse walls; only a kid can steal the LUNCH BOX inside and carry it to their own PICNIC
-## BLANKET (in front of their own clubhouse). No steal by the bell: the clubhouse with more walls standing wins.
+## Pick a kid hero at the HERO LOCKERS (aim + {grab}). Waves of toys walk out of both teams' TOY CHESTS down the
+## MAIN ROAD and the BACK ALLEY every 30 s and fight. Each lane has 2 towers a side (OUTER, INNER) and every
+## clubhouse a ROOF SPRINKLER. Take a lane's 2 towers (the lane is BROKEN), then break the clubhouse walls,
+## then steal their LUNCH and carry it to your PICNIC BLANKET. No steal by the bell: more walls standing, then
+## more towers, then more KOs.
 ##
-## Everything is a pad + interact (no build menus, very little precise placing):
-##   TOY STORE pads (pick your tree; later RE-TOOL to another for $15 a tier, keeping the tier), UPGRADE / SEND pads on your factory plot, TOWER plots,
-##   REINFORCE / WHISTLE / BELL / SPLIT THE POT / TOY ARMOR / VITAMINS / MERCS pads (team pot). Broken walls
-##   fall off; carry one back to any gap in your clubhouse and it snaps in by itself.
-## Money: allowance every 10 s, 70% to your wallet, 30% to the team pot. Sends cost money now and
-## raise your allowance for the rest of the match. Broken toys and knocked-out kids drop batteries.
-## Bots fill every empty slot (real player bodies with fake inputs, peer ids < 0). They are weaker,
-## build slowly and wander the lanes; every minute or so a team's bots PUSH a lane together, break walls
-## (slaps, belly flops, shoulder bashes) and try to steal the lunch through a gap. A joining player takes
-## over a bot's slot.
+## One wallet per kid: allowance, toy bounties (shared by kids near, +25% for the last hit), KOs and assists,
+## towers, walls. Spend it at the SNACK SHACK (items, home only) or on SENDS at your TOY CHESTS: extra toys in
+## that lane's next wave, and more allowance for the rest of the match. Heroes, levels and abilities:
+## lunch_heroes.gd; items: lunch_items.gd; HUD: lunch_ui.gd.
+##
+## Bots fill every empty slot (real player bodies with fake inputs, peer ids < 0). A joining player takes over a
+## bot's hero, level, items and wallet.
+
+const LunchHeroes = preload("res://scripts/modes/lunch_heroes.gd")
+const LunchItems = preload("res://scripts/modes/lunch_items.gd")
+const LunchUI = preload("res://scripts/modes/lunch_ui.gd")
 
 const MATCH_TIME := 1200.0
-const PICK_TIME := 40.0
-const RECESS_LEFT := 240.0       # sudden recess for the last 4 minutes
-const SUPER_LEFT := 720.0        # super weapons unlock 8 minutes in
-const TICK := 10.0               # allowance period
-const TEAM_ALLOWANCE := 36.0     # per tick, split between a team's players (same total at 3v3 and 6v6)
-const PERSONAL := 0.7             # was 0.6: playtest wallets were always broke while the pot sat over $1k
-const BOT_ALLOWANCE := 0.7
-const SUPPLY_CAP := 80               # per team (was 30; playtest: "at least doubled"). Sends may go SEND_OVER past it.
-const SEND_OVER := 20
-const UP_COST := [0, 60, 110, 200]          # [tier] -> price of the next tier
-const SEND_COST := [0, 25, 35, 50, 70]      # [tier]
-const SEND_BONUS := 2.0                     # allowance per tick, forever
-const SWITCH_COST := 15                     # per tier: RE-TOOL your toy box to another tree (free while picking)
-const SWITCH_CD := 20.0
-const WAVE_T := [0.0, 12.0, 14.0, 16.0, 18.0]
-const TOWER_COST := {"dart": 50, "sprinkler": 60}
-const REINFORCE_COST := [70, 120, 180]
-const SUPER_COST := {"whistle": 100, "bell": 120}
-const SUPER_CD := 90.0
-# More things the team pot buys (anyone presses the pad; it comes out of the pot).
-const SPLIT_SHARE := 0.5            # SPLIT THE POT: half the pot, shared out evenly to every teammate's wallet
-const SPLIT_MIN := 60
-const SPLIT_CD := 45.0
-const ARMOR_COST := [120, 200, 320] # TOY ARMOR: +20% HP for every toy your team makes from now on, per level
-const ARMOR_HP := 0.2
-const VITAMIN_COST := [100, 180, 280]   # KID VITAMINS: +25 max HP for your team's kids (bots +15), per level
-const VITAMIN_HP := 25.0
-const MERC_COST := 150              # HIRE MERCS: a squad of tier-3 toys from a random tree marches out
-const MERC_N := 4
-const MERC_CD := 60.0
-const MERC_AT := 180.0              # unlocks 3 minutes in
-const KID_HP := 100.0
-const BOT_HP := 60.0
-const NAP := 5.0
-const NAP_LATE := 8.0
-const PIECE_HP := 200.0
-const TOWER_HP := 450.0
+const PICK_TIME := 45.0             # hero pick: the yard gates open after this
+const FIRST_WAVE := 60.0
+const WAVE_EVERY := 30.0
+const RECESS_LEFT := 240.0          # SUDDEN RECESS for the last 4 minutes
+const FORTIFY_UNTIL := 180.0        # towers take half damage before 3:00
+const SCALE_FROM := 300.0           # lane toys +4% HP and damage a minute from 5:00
+const TICK := 10.0                  # allowance period
+const ALLOWANCE := 6.0
+const START_MONEY := 150.0
+const RANDOM_BONUS := 50.0
+const SEND_CAP := 24                # sent toys alive per lane per team
+const SEND_RATE := 3.0              # a kid may send once every 3 s
+const BOSS_CD := 90.0
+const SUPPLY_MAX := 130             # every toy a team has (lane + sent + summons), a safety cap
+const PIECE_HP := 500.0
 const LUNCH_BACK := 10.0
 const LUNCH_BACK_LATE := 20.0
+const BOUNTY_R := 12.0
+const XP_R := 14.0
+const LAST_HIT := 0.25
+const SENT_BOUNTY := 0.4
+const ASSIST_T := 10.0
+const ASSIST_R := 15.0
+const PASSIVE_XP := 5.0             # every allowance tick (30 a minute)
+const BUYBACK_CD := 180.0
+const RECALL_T := 3.0
+const FOUNTAIN := 0.08              # your yard heals 8% max HP and energy a second
+const TOY_KID_MUL := 0.6            # toys hit kids softer
+const NAP_BASE := 4.0
+const NAP_LV := 1.4
 
 # ------------------------------------------------------------------ layout (ax = distance from the middle line)
 const HOME := Vector2(45, 0)         # clubhouse centre / lunch pedestal
 const CLUB := 3.0                    # clubhouse half size
-const TABLE := Vector2(39, 5.5)      # picnic table: bring their lunch here
+const TABLE := Vector2(39, 5.5)      # picnic blanket: bring their lunch here
 const NAP_TENT := Vector2(50, 12)
-const PLOTS := [Vector2(35, 11), Vector2(39.5, 11), Vector2(44, 11), Vector2(35, -10.5), Vector2(39.5, -10.5), Vector2(44, -10.5)]
-const STORE := [Vector2(51.5, -6.0), Vector2(51.5, -2.0), Vector2(51.5, 2.0), Vector2(51.5, 6.0)]
-## The back-alley dart plot sits 1.45 m from both the hedge (x 30.3) and its factory (x 34.1): at x 31.5 it left a
-## 0.75 m slot that a kid (0.76 m wide) got stuck in (playtest 2026-11-28).
-const TOWER_PLOTS := [[Vector2(31.5, 4.5), "dart"], [Vector2(31.5, -4.5), "sprinkler"], [Vector2(32.2, -12.0), "dart"], [Vector2(38.5, -1.5), "sprinkler"]]
-const PAD_REINFORCE := Vector2(49.5, -9.5)
-const PAD_WHISTLE := Vector2(49.5, -13.0)
-const PAD_BELL := Vector2(49.5, -16.5)
-const PAD_SPLIT := Vector2(53.0, -9.5)
-const PAD_ARMOR := Vector2(53.0, -13.0)
-const PAD_VITAMIN := Vector2(53.0, -16.5)
-const PAD_MERC := Vector2(46.5, -16.5)
-const SHOP := Vector2(48.0, 7.0)          # the SNACK SHACK (combat items)
-const PAD_R := 0.9
 const ROAD_Z := 6.0
 const ALLEY_Z := -16.25
-const POOL := Vector2(0, -10.5)
-const POOL_R := 2.3
+const POOL := Vector2(0, -12.0)
+const POOL_R := 1.6
 const SANDBOX := Vector2(4.0, 5.0)    # half size, centred on the middle of the road
+const LANES := ["MAIN ROAD", "BACK ALLEY"]
+## TOY CHESTS (one per lane): where the box stands; its console faces -z (you stand on the lane side of it).
+const CHEST := [Vector2(35.6, 9.7), Vector2(35.6, -12.1)]
+const CHEST_W := 3.1
+## Towers: [where, lane (-1 = the clubhouse), kind]. OUTER on each lane, INNER at the lane mouth, ROOF behind the clubhouse.
+const TOWERS := [[Vector2(16.0, 4.2), 0, "outer"], [Vector2(28.5, 4.6), 0, "inner"], [Vector2(16.0, -17.75), 1, "outer"],
+	[Vector2(27.5, -17.75), 1, "inner"], [Vector2(49.8, 0.0), -1, "roof"]]
+const TOWER_HP := {"outer": 1400.0, "inner": 1800.0, "roof": 1800.0}   # (roof: the doc says 2400; bot matches stalled at it, 2026-12-03)
+const TOWER_RANGE := {"outer": 9.0, "inner": 9.0, "roof": 10.0}
+const TOWER_KIDS_YARD := 17.0        # the roof sprinkler reaches enemy kids anywhere in its yard
+const LOCKER_X := 53.7
+const LOCKER_Z0 := -6.3
+const LOCKER_DZ := 1.8
+const SHOP := Vector2(42.0, 10.6)    # the SNACK SHACK counter (its front faces -z)
 
 # ------------------------------------------------------------------ toys
-const TREES := ["BLOCKS", "PLUSHIES", "SCIENCE KIT", "ARTS & CRAFTS"]
-const TREE_BLURB := ["sturdy, smash buildings", "cheap bouncy swarms", "robots and rockets", "fliers and glue"]
 const TREE_COLORS := [Color(0.98, 0.78, 0.2), Color(1.0, 0.6, 0.82), Color(0.4, 0.9, 0.62), Color(0.62, 0.78, 1.0)]
+## Send toys and bosses by look (0 blocks, 1 plushies, 2 science, 3 arts) and tier. gold / xp: their bounty.
 const UNITS := [
 	[
-		{"name": "Brick Buddy", "hp": 60, "dmg": 8, "atk": "bonk", "arm": "hard", "spd": 2.2, "rng": 1.2, "cd": 1.0, "mass": 14, "size": Vector3(0.6, 0.6, 0.6), "sup": 1},
-		{"name": "Brick Lobber", "hp": 70, "dmg": 9, "atk": "smash", "arm": "hard", "spd": 2.0, "rng": 6.0, "cd": 2.0, "mass": 16, "size": Vector3(0.65, 0.8, 0.65), "sup": 2, "ranged": true},
-		{"name": "Brick Tank", "hp": 230, "dmg": 16, "atk": "smash", "arm": "hard", "spd": 1.5, "rng": 1.4, "cd": 1.4, "mass": 40, "size": Vector3(1.0, 0.8, 1.2), "sup": 3},
-		{"name": "BRICK GOLEM", "hp": 700, "dmg": 40, "atk": "smash", "arm": "hard", "spd": 1.4, "rng": 1.8, "cd": 1.6, "mass": 80, "size": Vector3(1.3, 2.0, 1.3), "sup": 6, "boss": true},
+		{"name": "Brick Buddy", "hp": 60, "dmg": 8, "atk": "bonk", "arm": "hard", "spd": 2.2, "rng": 1.2, "cd": 1.0, "mass": 14, "size": Vector3(0.6, 0.6, 0.6), "sup": 1, "gold": 9, "xp": 10},
+		{"name": "Brick Lobber", "hp": 70, "dmg": 9, "atk": "smash", "arm": "hard", "spd": 2.0, "rng": 6.0, "cd": 2.0, "mass": 16, "size": Vector3(0.65, 0.8, 0.65), "sup": 2, "ranged": true, "gold": 9, "xp": 12},
+		{"name": "Brick Tank", "hp": 230, "dmg": 16, "atk": "smash", "arm": "hard", "spd": 1.5, "rng": 1.4, "cd": 1.4, "mass": 40, "size": Vector3(1.0, 0.8, 1.2), "sup": 3, "gold": 25, "xp": 30},
+		{"name": "BRICK GOLEM", "hp": 700, "dmg": 40, "atk": "smash", "arm": "hard", "spd": 1.4, "rng": 1.8, "cd": 1.6, "mass": 80, "size": Vector3(1.3, 2.0, 1.3), "sup": 6, "boss": true, "gold": 60, "xp": 80},
 	],
 	[
-		{"name": "Fluff Pup", "hp": 30, "dmg": 5, "atk": "bonk", "arm": "soft", "spd": 3.0, "rng": 1.0, "cd": 0.7, "mass": 6, "size": Vector3(0.5, 0.5, 0.5), "sup": 1, "n": 2, "small": true},
-		{"name": "Bouncy Bunny", "hp": 70, "dmg": 9, "atk": "bonk", "arm": "soft", "spd": 2.8, "rng": 1.1, "cd": 0.9, "mass": 9, "size": Vector3(0.6, 0.7, 0.6), "sup": 2, "hop": true},
-		{"name": "Healing Teddy", "hp": 130, "dmg": 4, "atk": "bonk", "arm": "soft", "spd": 2.0, "rng": 1.2, "cd": 1.0, "mass": 16, "size": Vector3(0.8, 0.9, 0.8), "sup": 3, "heal": 7.0},
-		{"name": "MEGA TEDDY", "hp": 900, "dmg": 25, "atk": "bonk", "arm": "soft", "spd": 1.5, "rng": 1.9, "cd": 1.4, "mass": 70, "size": Vector3(1.6, 1.9, 1.6), "sup": 6, "boss": true, "hug": true},
+		{"name": "Fluff Pup", "hp": 30, "dmg": 5, "atk": "bonk", "arm": "soft", "spd": 3.0, "rng": 1.0, "cd": 0.7, "mass": 6, "size": Vector3(0.5, 0.5, 0.5), "sup": 1, "small": true, "gold": 5, "xp": 6},
+		{"name": "Bouncy Bunny", "hp": 70, "dmg": 9, "atk": "bonk", "arm": "soft", "spd": 2.8, "rng": 1.1, "cd": 0.9, "mass": 9, "size": Vector3(0.6, 0.7, 0.6), "sup": 2, "hop": true, "gold": 9, "xp": 10},
+		{"name": "Healing Teddy", "hp": 130, "dmg": 4, "atk": "bonk", "arm": "soft", "spd": 2.0, "rng": 1.2, "cd": 1.0, "mass": 16, "size": Vector3(0.8, 0.9, 0.8), "sup": 3, "heal": 7.0, "gold": 16, "xp": 18},
+		{"name": "MEGA TEDDY", "hp": 900, "dmg": 25, "atk": "bonk", "arm": "soft", "spd": 1.5, "rng": 1.9, "cd": 1.4, "mass": 70, "size": Vector3(1.6, 1.9, 1.6), "sup": 6, "boss": true, "hug": true, "gold": 60, "xp": 80},
 	],
 	[
-		{"name": "Wind-up Robot", "hp": 55, "dmg": 9, "atk": "bonk", "arm": "elec", "spd": 2.2, "rng": 1.2, "cd": 0.9, "mass": 12, "size": Vector3(0.55, 0.75, 0.5), "sup": 1, "small": true},
-		{"name": "Soda Rocket", "hp": 45, "dmg": 45, "atk": "smash", "arm": "hard", "spd": 3.2, "rng": 7.0, "cd": 1.0, "mass": 8, "size": Vector3(0.4, 0.9, 0.4), "sup": 2, "ranged": true, "once": true},
-		{"name": "Magnet Tank", "hp": 210, "dmg": 12, "atk": "bonk", "arm": "elec", "spd": 1.6, "rng": 1.4, "cd": 1.2, "mass": 40, "size": Vector3(1.0, 0.7, 1.1), "sup": 3, "magnet": true},
-		{"name": "MECHA-DINO", "hp": 750, "dmg": 30, "atk": "smash", "arm": "elec", "spd": 1.5, "rng": 2.0, "cd": 1.8, "mass": 80, "size": Vector3(1.2, 1.8, 2.0), "sup": 6, "boss": true, "stomp": true},
+		{"name": "Wind-up Robot", "hp": 55, "dmg": 9, "atk": "bonk", "arm": "elec", "spd": 2.2, "rng": 1.2, "cd": 0.9, "mass": 12, "size": Vector3(0.55, 0.75, 0.5), "sup": 1, "small": true, "gold": 8, "xp": 14},
+		{"name": "Soda Rocket", "hp": 45, "dmg": 45, "atk": "smash", "arm": "hard", "spd": 3.2, "rng": 7.0, "cd": 1.0, "mass": 8, "size": Vector3(0.4, 0.9, 0.4), "sup": 2, "ranged": true, "once": true, "gold": 8, "xp": 10},
+		{"name": "Magnet Tank", "hp": 210, "dmg": 12, "atk": "bonk", "arm": "elec", "spd": 1.6, "rng": 1.4, "cd": 1.2, "mass": 40, "size": Vector3(1.0, 0.7, 1.1), "sup": 3, "magnet": true, "gold": 25, "xp": 30},
+		{"name": "MECHA-DINO", "hp": 750, "dmg": 30, "atk": "smash", "arm": "elec", "spd": 1.5, "rng": 2.0, "cd": 1.8, "mass": 80, "size": Vector3(1.2, 1.8, 2.0), "sup": 6, "boss": true, "stomp": true, "gold": 60, "xp": 80},
 	],
 	[
-		{"name": "Paper Plane", "hp": 28, "dmg": 6, "atk": "pop", "arm": "fly", "spd": 4.0, "rng": 1.2, "cd": 0.8, "mass": 3, "size": Vector3(0.5, 0.25, 0.7), "sup": 1, "fly": 1.3, "small": true},
-		{"name": "Glue Gunner", "hp": 80, "dmg": 7, "atk": "squirt", "arm": "soft", "spd": 2.2, "rng": 5.0, "cd": 1.5, "mass": 12, "size": Vector3(0.6, 0.8, 0.6), "sup": 2, "ranged": true, "glue": true},
-		{"name": "Paper Crane", "hp": 40, "dmg": 8, "atk": "pop", "arm": "fly", "spd": 3.4, "rng": 1.5, "cd": 0.9, "mass": 3, "size": Vector3(0.5, 0.3, 0.6), "sup": 1, "n": 3, "fly": 2.4},
-		{"name": "ORIGAMI DRAGON", "hp": 600, "dmg": 30, "atk": "smash", "arm": "fly", "spd": 1.8, "rng": 4.0, "cd": 1.8, "mass": 40, "size": Vector3(1.4, 0.8, 2.2), "sup": 6, "boss": true, "fly": 3.2, "ranged": true},
+		{"name": "Paper Plane", "hp": 28, "dmg": 6, "atk": "pop", "arm": "fly", "spd": 4.0, "rng": 1.2, "cd": 0.8, "mass": 3, "size": Vector3(0.5, 0.25, 0.7), "sup": 1, "fly": 1.3, "small": true, "gold": 5, "xp": 6},
+		{"name": "Glue Gunner", "hp": 80, "dmg": 7, "atk": "squirt", "arm": "soft", "spd": 2.2, "rng": 5.0, "cd": 1.5, "mass": 12, "size": Vector3(0.6, 0.8, 0.6), "sup": 2, "ranged": true, "glue": true, "gold": 10, "xp": 12},
+		{"name": "Paper Crane", "hp": 40, "dmg": 8, "atk": "pop", "arm": "fly", "spd": 3.4, "rng": 1.5, "cd": 0.9, "mass": 3, "size": Vector3(0.5, 0.3, 0.6), "sup": 1, "fly": 2.4, "gold": 6, "xp": 8},
+		{"name": "ORIGAMI DRAGON", "hp": 600, "dmg": 30, "atk": "smash", "arm": "fly", "spd": 1.8, "rng": 4.0, "cd": 1.8, "mass": 40, "size": Vector3(1.4, 0.8, 2.2), "sup": 6, "boss": true, "fly": 3.2, "ranged": true, "gold": 60, "xp": 80},
 	],
 ]
+## The automatic lane wave: [look, unit]. ROBOT melee, LOBBER ranged, TANK siege (x2 vs buildings).
+const WAVE_ROBOT := {"name": "Wind-up Robot", "hp": 55, "dmg": 9, "atk": "bonk", "arm": "elec", "spd": 2.2, "rng": 1.2, "cd": 0.9, "mass": 12, "size": Vector3(0.55, 0.75, 0.5), "sup": 1, "gold": 8, "xp": 14}
+const WAVE_LOBBER := {"name": "Brick Lobber", "hp": 70, "dmg": 9, "atk": "smash", "arm": "hard", "spd": 2.0, "rng": 6.0, "cd": 2.0, "mass": 16, "size": Vector3(0.65, 0.8, 0.65), "sup": 1, "ranged": true, "gold": 9, "xp": 12}
+const WAVE_TANK := {"name": "Brick Tank", "hp": 230, "dmg": 16, "atk": "smash", "arm": "hard", "spd": 1.5, "rng": 1.4, "cd": 1.4, "mass": 40, "size": Vector3(1.0, 0.8, 1.2), "sup": 2, "gold": 25, "xp": 30}
+## Summons (hero abilities).
+const TURRET := {"name": "Block Turret", "hp": 300, "dmg": 0, "atk": "smash", "arm": "hard", "spd": 0.0, "rng": 6.0, "cd": 0.5, "mass": 30, "size": Vector3(0.7, 0.9, 0.7), "sup": 0, "turret": true, "gold": 20, "xp": 20}
+## SENDS (the TOY CHEST buttons): units = [[look, tier, count]]; inc = allowance per tick for good; at = unlock clock.
+const SENDS := [
+	{"key": "pups", "name": "FLUFF PUPS", "units": [[1, 1, 4]], "cost": 35, "inc": 1, "at": 45.0},
+	{"key": "bricks", "name": "BRICK BUDDIES", "units": [[0, 1, 3]], "cost": 70, "inc": 2, "at": 45.0},
+	{"key": "planes", "name": "PAPER PLANES", "units": [[3, 1, 4]], "cost": 70, "inc": 2, "at": 180.0},
+	{"key": "gunners", "name": "GLUE GUNNERS", "units": [[3, 2, 2]], "cost": 105, "inc": 3, "at": 300.0},
+	{"key": "teddy", "name": "HEALING TEDDY", "units": [[1, 3, 1], [1, 1, 2]], "cost": 140, "inc": 4, "at": 420.0},
+	{"key": "magnet", "name": "MAGNET TANK", "units": [[2, 3, 1]], "cost": 175, "inc": 5, "at": 540.0},
+	{"key": "boss", "name": "BOSS", "units": [], "cost": 400, "inc": 8, "at": 720.0},
+]
+const BOSS_LOOKS := [0, 1, 2, 3]
 ## Damage multiplier: attack type -> armour type. "bldg" = walls and towers, "kid" = players.
 const MULT := {
 	"bonk": {"hard": 1.4, "soft": 1.0, "elec": 1.0, "fly": 0.25, "bldg": 0.5, "kid": 1.0},
@@ -131,69 +141,67 @@ const SAD_DETAIL := ["and a damp napkin", "that has seen things", "and three col
 # ------------------------------------------------------------------ server state
 static var next_team_size := 0        # set by the lobby before loading (0 = default / command line)
 var team_size := 3
-var slots: Array = [[], []]           # per team: {pid, bot, name, tree, tier, funded, wallet, bonus, plot, fac, wave_t, waves}
-var pot := [0.0, 0.0]
-var pieces: Array = [[], []]          # per team: {pos, size, eid, hp, max, on}
+var slots: Array = [[], []]           # per team: {pid, bot, name, wallet, inc, body, brain, send_t}
+var pieces: Array = [[], []]          # per team: {pos, size, eid, hp, max, on, door}
 var piece_of := {}                    # eid -> [team, index]
 var lunch: Array = [null, null]
 var lunch_state := [0, 0]             # 0 home, 1 carried by the enemy, 2 dropped
 var lunch_drop_t := [0.0, 0.0]
 var lunch_carriers: Array = [[], []]
 var toys := {}                        # eid -> toy dict
-var supply := [0, 0]
-var towers: Array = [[null, null, null, null], [null, null, null, null]]   # per plot: {eid, kind, hp, max, cd}
-var batteries := {}                   # eid -> $ value
+var supply := [0, 0, 0]               # (index 2: neutral camps)
+var towers: Array = [[null, null, null, null, null], [null, null, null, null, null]]   # per TOWERS index: {eid, kind, lane, hp, max, cd, tgt, ramp, force, force_t}
 var kid_hp := {}
 var kid_hurt := {}                    # pid -> clock of the last hit
-var reinforce := [0, 0]
-const LunchCombat = preload("res://scripts/modes/lunch_combat.gd")
-var combat = null                     # server: levels, energy, abilities, items (lunch_combat.gd)
+var heroes = null                     # server: levels, energy, abilities, items (lunch_heroes.gd)
 var nap_until := {}                   # pid -> clock when the nap ends
 var team_kos := [0, 0]
-var armor := [0, 0]
-var vitamins := [0, 0]
-var split_at := [0.0, 0.0]            # cooldowns: usable again at this clock
-var merc_at := [MERC_AT, MERC_AT]
-var super_cd: Array = [{"whistle": 0.0, "bell": 0.0}, {"whistle": 0.0, "bell": 0.0}]
-var frozen_until := [0.0, 0.0]        # this team's toys are frozen until...
-var bell_until := [0.0, 0.0]          # this team's toys charge until...
+var chest_q: Array = [[[], []], [[], []]]   # per team, per lane: queued sends [[look, tier, owner]]
+var boss_at: Array = [[0.0, 0.0], [0.0, 0.0]]   # per team, per lane: the next BOSS send's clock
+var boss_n: Array = [[0, 0], [0, 0]]
+var gates: Array = []                 # the yard gates' eids (pick phase)
+var zones: Array = []                 # ground effects: puddles, marbles, suds, volcanoes
+var pets := {}                        # WOOF WES pid -> {bis (eid), bis_at (respawn clock), order {}, big_until, units [eids]}
+var wrecks: Array = []                # broken toys of the last 8 s: [{pos, u, look, t}] (GOOD AS NEW)
+var _later: Array = []                # [clock, Callable]
 var _clock := 0.0
 var _tick_t := TICK
+var _wave_at := FIRST_WAVE
+var _waves := 0
 var _winner := -1
-var _win_by := 0
 var _win_text := ""
 var _bot_seq := 0
-var _prev_b := {}
-var _prev_cd := {}
-var _cs := {}                          # client state (also used by the host's own prompt)
+var _cs := {}                          # client state (also used by the host's own UI)
 var _cs_t := 0.0
 var _recess := false
-var _supers_on := false
-var _banner := ""
-var _banner_t := 0.0
-var _tie_pieces := [0, 0]
+var _gates_open := false
+var _first_blood := false
 var _peak_toys := [0, 0]
 var _push: Array = [{}, {}]            # per team: the bots' group push (see _push_tick)
 var steal_tries := [0, 0]              # per team: times it picked up the other lunch (labs)
+var cursor_mode := false               # client: the mouse is free (shop open, or Alt held): hud.gd reads it
 
 # results / awards (peer -> count)
 var thief_pid := 0
 var returns := {}
-var chipped := {}
 var repairs := {}
-var bot_kos := {}
-var drops := {}
 var toy_kills := {}
-var kid_kos := {}
+var drops := {}
 var spent := {}
+var sent_n := {}
 var walls_torn := [0, 0]
-var toys_made := [0, 0]
-var toys_broken := [0, 0]
+var towers_down := [0, 0]
+var toys_made := [0, 0, 0]
+var toys_broken := [0, 0, 0]
+var first_tower_t := -1.0
+var first_broken_t := -1.0
+var first_steal_t := -1.0
+var lv_at := {}                        # labs: minute -> highest level
 
 
 func _init() -> void:
 	title = "LUNCH WARS"
-	blurb = "Toy factories, two lanes, one lunch box. Pick a toy box, upgrade it, send armies,\nthen steal their LUNCH and carry it to your PICNIC TABLE."
+	blurb = "Pick a kid hero, push two lanes with your toy waves, take their towers,\nthen steal their LUNCH and carry it to your PICNIC BLANKET."
 	time_left = MATCH_TIME
 	kill_y = -6.0
 	cam_dist = 12.0
@@ -223,32 +231,13 @@ func _near2(a: Vector3, b: Vector3, r: float) -> bool:
 	return Vector2(a.x - b.x, a.z - b.z).length_squared() < r * r
 
 
-func _on(p, t: int, v: Vector2, r := PAD_R) -> bool:
-	var pos: Vector3 = p.global_position
-	return _near2(pos, _at(t, v), r) and pos.y < 2.5
-
-
 ## Which half a point is in: 0 = RED's side, 1 = BLUE's.
 func _side(pos: Vector3) -> int:
 	return 0 if pos.x < 0.0 else 1
 
 
 func _in_yard(pos: Vector3, t: int) -> bool:
-	return _side(pos) == t and absf(pos.x) > 30.0
-
-
-func _upgrade_pad(t: int, i: int) -> Vector2:
-	var pl: Vector2 = PLOTS[i]
-	return pl + Vector2(-1.15, -2.3 * signf(pl.y))
-
-
-func _send_pad(t: int, i: int) -> Vector2:
-	var pl: Vector2 = PLOTS[i]
-	return pl + Vector2(1.15, -2.3 * signf(pl.y))
-
-
-func _slot_pos(t: int, i: int) -> Vector3:
-	return pieces[t][i].pos
+	return _side(pos) == t and absf(pos.x) > 30.6
 
 
 ## Clubhouse wall slots: 3 per side. Front faces the road (the middle one is the door).
@@ -269,8 +258,18 @@ func _wall_layout() -> Array:
 func _lane_pts(t: int, lane: int, off: float) -> Array:
 	var e := 1 - t
 	if lane == 0:
-		return [_at(t, Vector2(33, off * 0.5)), Vector3(0, 0, off), _at(e, Vector2(33, off * 0.5)), _at(e, Vector2(HOME.x - CLUB - 1.5, off * 0.4))]
-	return [_at(t, Vector2(33, ALLEY_Z + off * 0.3)), _at(e, Vector2(33, ALLEY_Z + off * 0.3)), _at(e, Vector2(40, -7)), _at(e, Vector2(HOME.x, -CLUB - 1.3))]
+		return [_at(t, Vector2(31, off * 0.5)), Vector3(0, 0, off), _at(e, Vector2(33, off * 0.5)), _at(e, Vector2(HOME.x - CLUB - 1.5, off * 0.4))]
+	return [_at(t, Vector2(32, ALLEY_Z + off * 0.3)), _at(e, Vector2(33, ALLEY_Z + off * 0.3)), _at(e, Vector2(40, -7)), _at(e, Vector2(HOME.x, -CLUB - 1.3))]
+
+
+## Where a lane's wave leaves its chest (in front of the console, on the lane side).
+func _chest_out(t: int, lane: int) -> Vector3:
+	var c: Vector2 = CHEST[lane]
+	return _at(t, Vector2(c.x - 2.2, c.y - 1.9))
+
+
+func _locker_pos(t: int, i: int) -> Vector3:
+	return _at(t, Vector2(LOCKER_X, LOCKER_Z0 + i * LOCKER_DZ))
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
@@ -278,8 +277,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return _at(t, NAP_TENT + Vector2((idx % 3) * 1.3 - 1.3, (idx / 3 % 3) * 1.1 - 1.1), 1.2)
 
 
-const LunchUI = preload("res://scripts/modes/lunch_ui.gd")
-var ui = null     # client presentation (HUD panels, floating HP bars, live stand text); null on a dedicated server
+var ui = null     # client presentation (HUD, floating HP bars, shop); null on a dedicated server
 
 
 func build_static() -> void:
@@ -299,9 +297,13 @@ func build_static() -> void:
 	# Hedges between the lanes (the alley has its own fences).
 	Build.box(self, Vector3(60, hh, 0.6), Vector3(0, hh * 0.5, ROAD_Z + 1.0), hedge)
 	for s in [-1.0, 1.0]:
-		Build.box(self, Vector3(24, hh, 0.6), Vector3(s * 18.0, hh * 0.5, -ROAD_Z - 1.0), hedge)
+		# Road side of the back yard (the jungle): a 2 m gap at x 19-21 (GARDEN GNOMES behind it).
+		Build.box(self, Vector3(13, hh, 0.6), Vector3(s * 12.5, hh * 0.5, -ROAD_Z - 1.0), hedge)
+		Build.box(self, Vector3(9, hh, 0.6), Vector3(s * 25.5, hh * 0.5, -ROAD_Z - 1.0), hedge)
 		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 6.0, hh * 0.5, -10.5), hedge)       # playground sides
-		Build.box(self, Vector3(28.5, hh, 0.6), Vector3(s * 15.75, hh * 0.5, -14.0), hedge)   # alley north (gap in the middle)
+		# Alley north (a gap in the middle, and a 2 m gap at x 9-11 into the back yard: the WASP NEST).
+		Build.box(self, Vector3(7.5, hh, 0.6), Vector3(s * 5.25, hh * 0.5, -14.0), hedge)
+		Build.box(self, Vector3(19, hh, 0.6), Vector3(s * 20.5, hh * 0.5, -14.0), hedge)
 		Build.box(self, Vector3(0.6, hh, 7.0), Vector3(s * 30.0, hh * 0.5, -10.5), hedge)     # closes the block between road and alley
 		Build.box(self, Vector3(0.6, hh, 8.0), Vector3(s * 30.0, hh * 0.5, 11.0), hedge)      # north of the road
 		Build.box(self, Vector3(0.6, hh, 2.5), Vector3(s * 30.0, hh * 0.5, -19.75), hedge)    # south of the alley
@@ -315,17 +317,14 @@ func build_static() -> void:
 	for s in [-1.0, 1.0]:
 		for i in 3:
 			Build.model(self, "nature/tree_oak", Vector3(s * (11.0 + i * 7.0), 0, 11.0), Vector3(0, 5, 0), i * 70.0)
-			Build.model(self, "nature/tree_default", Vector3(s * (12.0 + i * 6.5), 0, -10.5), Vector3(0, 4, 0), i * 50.0)
+			Build.model(self, "nature/tree_default", Vector3(s * (13.5 + i * 6.0), 0, -11.8 + (i % 2) * 2.6), Vector3(0, 4, 0), i * 50.0)
 	# The playground: sandbox on the road, kiddie pool in the pocket between the road and the alley.
 	Build.box(self, Vector3(SANDBOX.x * 2, 0.04, SANDBOX.y * 2), Vector3(0, 0.02, 0), Color(0.93, 0.83, 0.55), Vector3.ZERO, false)
-	Build.paint(self, "SANDBOX (slow)", Vector3(0, 0.04, 3.2), 64, Color(0.6, 0.5, 0.3))
 	Build.cyl(self, POOL_R, 0.3, Vector3(POOL.x, 0.15, POOL.y), Color(0.3, 0.65, 0.95), Vector3.ZERO, false)
-	Build.hint(self, "KIDDIE POOL\n(soaks toys, shorts robots)", Vector3(POOL.x, 1.6, POOL.y), 30, Color(0.7, 0.9, 1.0))
 	Build.paint(self, "MAIN ROAD", Vector3(-15, 0.02, 0), 120, Color(1, 1, 1, 0.7), -90.0)
 	Build.paint(self, "MAIN ROAD", Vector3(15, 0.02, 0), 120, Color(1, 1, 1, 0.7), 90.0)
 	Build.paint(self, "BACK ALLEY", Vector3(-12, 0.02, ALLEY_Z), 90, Color(0.95, 0.9, 0.75, 0.8), -90.0)
 	Build.paint(self, "BACK ALLEY", Vector3(12, 0.02, ALLEY_Z), 90, Color(0.95, 0.9, 0.75, 0.8), 90.0)
-	var gold := Color(1, 0.9, 0.4)
 	for t in 2:
 		var col: Color = TEAM_COLORS[t]
 		var tn: String = TEAM_NAMES[t]
@@ -335,6 +334,9 @@ func build_static() -> void:
 		# Lunch pedestal inside the clubhouse, and the floor.
 		Build.box(self, Vector3(CLUB * 2, 0.04, CLUB * 2), _at(t, HOME, 0.02), WOOD.lightened(0.2), Vector3.ZERO, false)
 		Build.cyl(self, 0.45, 0.8, _at(t, HOME, 0.4), WHITE)
+		# The alarm bell on the clubhouse (rings when the lunch is lifted).
+		Build.box(self, Vector3(0.12, 0.9, 0.12), _at(t, HOME + Vector2(-CLUB - 0.25, CLUB + 0.25), 2.65), WOOD, Vector3.ZERO, false)
+		Build.cyl(self, 0.22, 0.28, _at(t, HOME + Vector2(-CLUB - 0.25, CLUB + 0.25), 3.15), Color(0.95, 0.78, 0.25), Vector3.ZERO, false)
 		# Picnic blanket: where you bring THEIR lunch. Flat (walk right onto it), checkered in team colours.
 		var tp := _at(t, TABLE)
 		for ix in 4:
@@ -343,158 +345,116 @@ func build_static() -> void:
 				Build.box(self, Vector3(0.9, 0.03, 0.9), tp + Vector3(-1.35 + ix * 0.9, 0.02, -1.35 + iz * 0.9), chk, Vector3.ZERO, false)
 		Build.model(self, "food/pie", tp + Vector3(0.9, 0.03, 0.9), Vector3(0.5, 0, 0))
 		Build.model(self, "food/soda-can", tp + Vector3(-1.0, 0.03, 1.0), Vector3(0, 0.25, 0))
-		Build.board(self, "PICNIC BLANKET\nbring THEIR lunch here!", tp + Vector3(0, 0, 2.5), 180.0, 40, Build.SIGN_INK, col.lerp(WHITE, 0.6), 1.0)
-		# Factory plots with their two pads.
-		for i in PLOTS.size():
-			var pl := _at(t, PLOTS[i])
-			Build.box(self, Vector3(3.0, 0.03, 3.0), pl + Vector3(0, 0.015, 0), Color(0.45, 0.32, 0.2), Vector3.ZERO, false)
-			var away := Vector2(0, -1.2 * signf(PLOTS[i].y))     # stands sit on the road side of the pads
-			_stand("%d:up:%d" % [t, i], t, _upgrade_pad(t, i), away, C_UP, "UPGRADE", "up", -1, true, 32)
-			_stand("%d:send:%d" % [t, i], t, _send_pad(t, i), away, C_SEND, "SEND", "send", -1, true, 32)
-		# Toy store (pick your toy box).
-		Build.board(self, "TOY STORE\npick / switch your toy box", _at(t, Vector2(54.6, 0)), 90.0 if t == 0 else -90.0, 48, Build.SIGN_INK, gold.lerp(WHITE, 0.4), 1.3)
-		for i in 4:
-			_stand("%d:store:%d" % [t, i], t, STORE[i], Vector2(1.25, 0), TREE_COLORS[i], TREES[i], "store", i)
-		# Tower plots.
-		for tp2 in TOWER_PLOTS:
-			var ppos := _at(t, tp2[0])
-			Build.box(self, Vector3(2.0, 0.03, 2.0), ppos + Vector3(0, 0.015, 0), Color(0.5, 0.5, 0.55), Vector3.ZERO, false)
-			var ti := TOWER_PLOTS.find(tp2)
-			var pl2: Vector2 = tp2[0]
-			_stand("%d:tower:%d" % [t, ti], t, pl2, Vector2(0, 1.5 * signf(pl2.y)), C_TOWER, "DART TOWER" if tp2[1] == "dart" else "SPRINKLER", tp2[1], -1, false)
-		# Team pads.
-		_stand("%d:shop" % t, t, SHOP, Vector2(0, 1.35), Color(1.0, 0.45, 0.55), "SNACK SHACK", "shop")
-		for k in TEAM_PADS:
-			_stand("%d:%s" % [t, k], t, TEAM_PADS[k][0], Vector2(0, -1.25), TEAM_PADS[k][1], TEAM_PADS[k][2], k)
-		Build.board(self, "TEAM POT\nanyone can spend it", _at(t, Vector2(51.25, -19.6)), 0.0, 40, Build.SIGN_INK, Color(0.85, 1.0, 0.8), 1.0)
 		# Nap tent.
 		var nt := _at(t, NAP_TENT)
 		Build.box(self, Vector3(4.2, 0.03, 3.6), nt + Vector3(0, 0.015, 0), col.darkened(0.5), Vector3.ZERO, false)
+		for sx in [-1.0, 1.0]:
+			Build.box(self, Vector3(0.1, 1.6, 0.1), nt + Vector3(sx * 2.0, 0.8, 1.7), WOOD, Vector3.ZERO, false)
+		Build.box(self, Vector3(4.2, 0.06, 0.4), nt + Vector3(0, 1.6, 1.7), col.lightened(0.2), Vector3.ZERO, false)
+		_build_chests(t)
+		_build_lockers(t)
+		_build_shop(t)
 	Build.surround(self, Vector3(0, 0, -3), Vector2(55, 18), 23)
 	wall_in(Vector3(-56, -3, -22), Vector3(56, 0, 16))   # hard walls round the grass: nobody leaves the map
 
 
-const C_UP := Color(0.4, 0.9, 0.4)
-const C_SEND := Color(1.0, 0.55, 0.2)
-const C_TOWER := Color(0.7, 0.75, 0.85)
-## Team pot pads: key -> [where, colour, big name]. (The order is the order in the HUD panel.)
-const TEAM_PADS := {
-	"reinforce": [PAD_REINFORCE, Color(0.85, 0.7, 0.45), "REINFORCE"],
-	"whistle": [PAD_WHISTLE, Color(0.95, 0.95, 0.4), "WHISTLE"],
-	"bell": [PAD_BELL, Color(0.95, 0.5, 0.5), "RECESS BELL"],
-	"split": [PAD_SPLIT, Color(0.5, 0.95, 0.5), "SPLIT THE POT"],
-	"armor": [PAD_ARMOR, Color(0.75, 0.78, 0.9), "TOY ARMOR"],
-	"vitamin": [PAD_VITAMIN, Color(1.0, 0.65, 0.3), "VITAMINS"],
-	"merc": [PAD_MERC, Color(0.85, 0.45, 0.95), "HIRE MERCS"],
-}
+## A TOY CHEST: a big toy box with a slanted console of 7 SEND buttons and a price LED under each, plus a
+## status LED on top (the next wave, the queue, a BROKEN lane).
+func _build_chests(t: int) -> void:
+	for lane in 2:
+		var c := _at(t, CHEST[lane])
+		var col: Color = TEAM_COLORS[t]
+		Build.box(self, Vector3(CHEST_W, 0.85, 1.0), c + Vector3(0, 0.425, 0), Color(0.55, 0.36, 0.2))
+		Build.box(self, Vector3(CHEST_W + 0.1, 0.12, 1.1), c + Vector3(0, 0.9, 0), col.darkened(0.15), Vector3.ZERO, false)
+		Build.box(self, Vector3(CHEST_W + 0.12, 0.1, 0.08), c + Vector3(0, 0.5, -0.51), col.lightened(0.2), Vector3.ZERO, false)
+		var n := Vector3(0, 0.82, -0.57).normalized()
+		var up := Vector3(0, 0.57, 0.82).normalized()
+		var con := c + Vector3(0, 0.98, -0.18)
+		Build.box(self, Vector3(CHEST_W - 0.1, 0.05, 0.42), con, Color(0.16, 0.15, 0.17), Vector3(-35, 0, 0), false)
+		var gap := (CHEST_W - 0.3) / SENDS.size()
+		for i in SENDS.size():
+			var x := -(CHEST_W - 0.3) * 0.5 + gap * (i + 0.5)
+			var sx: float = -x     # (the cheap sends on the left as you stand at the console)
+			var bid := "send.%d.%d.%d" % [t, lane, i]
+			var bc: Color = [Color(1, 0.6, 0.82), Color(0.98, 0.78, 0.2), Color(0.62, 0.78, 1.0), Color(0.5, 0.75, 1.0), Color(1, 0.5, 0.7), Color(0.4, 0.9, 0.62), Color(0.85, 0.35, 0.95)][i]
+			buttons.add(self, bid, self, WorldButtons.face(con + Vector3(sx, 0.03, 0) + n * 0.02, n, up),
+				{"label": SENDS[i].name, "glyph": str(i + 1), "color": bc, "size": Vector3(0.3, 0.07, 0.24), "team": t, "led": bid})
+			buttons.led(self, bid, self, WorldButtons.face(c + Vector3(sx, 0.55, -0.505), Vector3(0, 0, -1), Vector3.UP),
+				{"size": Vector2(gap - 0.06, 0.2), "text_h": 0.085, "text": "$%d" % SENDS[i].cost})
+		# Status LED on a little sign above the chest.
+		Build.box(self, Vector3(0.08, 0.7, 0.08), c + Vector3(-CHEST_W * 0.5 + 0.1, 1.25, 0.3), WOOD, Vector3.ZERO, false)
+		Build.box(self, Vector3(0.08, 0.7, 0.08), c + Vector3(CHEST_W * 0.5 - 0.1, 1.25, 0.3), WOOD, Vector3.ZERO, false)
+		Build.box(self, Vector3(CHEST_W, 0.42, 0.06), c + Vector3(0, 1.72, 0.3), col.darkened(0.45), Vector3.ZERO, false)
+		buttons.led(self, "chest.%d.%d" % [t, lane], self, WorldButtons.face(c + Vector3(0, 1.72, 0.265), Vector3(0, 0, -1), Vector3.UP),
+			{"size": Vector2(CHEST_W - 0.2, 0.32), "text_h": 0.15, "text": LANES[lane], "bezel": false})
 
 
-## A station: a coloured pad on the ground (stand on it + {use}) and, beside it, a little counter with an
-## icon on top, the name in big outlined letters and a live cost line (the client fills it in from the
-## client state, see _stand_texts). The counter is visual only: nothing new to get stuck on.
-func _stand(key: String, t: int, v: Vector2, back: Vector2, c: Color, name: String, icon: String, tree := -1, pad := true, size := 40) -> void:
-	var at := _at(t, v)
-	if pad:
-		Build.cyl(self, PAD_R + 0.1, 0.05, at + Vector3(0, 0.025, 0), Color(0.15, 0.12, 0.1), Vector3.ZERO, false)
-		Build.cyl(self, PAD_R, 0.07, at + Vector3(0, 0.035, 0), c, Vector3.ZERO, false)
-	var sp := _at(t, v + back)
-	Build.box(self, Vector3(0.8, 0.5, 0.45), sp + Vector3(0, 0.25, 0), c.darkened(0.4), Vector3.ZERO, false)
-	Build.box(self, Vector3(0.88, 0.06, 0.52), sp + Vector3(0, 0.53, 0), c.lightened(0.15), Vector3.ZERO, false)
-	_icon(icon, sp + Vector3(0, 0.56, 0), c, t, tree)
-	if ui == null:
-		return
-	var nl := Build.label(self, name, sp + Vector3(0, 1.75, 0), size, Color(1, 0.97, 0.9))
-	nl.outline_size = 16
-	nl.outline_modulate = c.darkened(0.6)
-	Build.fade_near(nl, 42.0)
-	var cl := Build.label(self, "", sp + Vector3(0, 1.75 - size * 0.011, 0), size - 4, Color(1, 0.88, 0.35))
-	cl.outline_size = 14
-	cl.outline_modulate = Color(0, 0, 0, 0.85)
-	Build.fade_near(cl, 42.0)
-	ui.stand_lbl[key] = cl
-	ui.stand_lbl["n:" + key] = nl
+## The HERO LOCKERS: one per playable hero and a RANDOM one, along the back fence of the yard, doors facing
+## the clubhouse. A PICK button on each door, the hero's name and role on an LED above it.
+func _build_lockers(t: int) -> void:
+	var ids: Array = LunchHeroes.playable_idx()
+	var n := Vector3(_f(t), 0, 0)      # (doors face the middle of the map)
+	for i in ids.size() + 1:
+		var at := _locker_pos(t, i)
+		var rnd := i == ids.size()
+		var h: Dictionary = {} if rnd else LunchHeroes.HEROES[ids[i]]
+		var c: Color = Color(0.7, 0.7, 0.75) if rnd else h.c
+		Build.box(self, Vector3(0.6, 2.0, 1.5), at + Vector3(0, 1.0, 0), Color(0.42, 0.48, 0.55))
+		Build.box(self, Vector3(0.05, 1.8, 1.32), at + Vector3(n.x * 0.31, 1.0, 0), c.darkened(0.25), Vector3.ZERO, false)
+		for k in 3:   # door vents
+			Build.box(self, Vector3(0.02, 0.04, 0.7), at + Vector3(n.x * 0.34, 1.62 - k * 0.09, 0), c.darkened(0.6), Vector3.ZERO, false)
+		var bid := ("random.%d" % t) if rnd else ("pick.%d.%d" % [t, ids[i]])
+		buttons.add(self, bid, self, WorldButtons.face(at + Vector3(n.x * 0.34, 1.05, 0), n, Vector3.UP),
+			{"label": "RANDOM HERO" if rnd else str(h.name), "glyph": "?" if rnd else "PICK", "color": c, "size": Vector3(0.4, 0.08, 0.3), "team": t, "led": bid, "glyph_h": 0.08})
+		buttons.led(self, bid, self, WorldButtons.face(at + Vector3(n.x * 0.34, 1.52, 0), n, Vector3.UP),
+			{"size": Vector2(1.25, 0.34), "text_h": 0.12, "text": "RANDOM\n+$%d" % int(RANDOM_BONUS) if rnd else "%s\n%s" % [h.name, h.role]})
+		if not rnd:   # a little figure of the hero on top: a body in its colour and a head
+			Build.box(self, Vector3(0.3, 0.36, 0.22), at + Vector3(0, 2.2, 0), c, Vector3.ZERO, false)
+			Build.cyl(self, 0.12, 0.2, at + Vector3(0, 2.48, 0), Color(0.95, 0.8, 0.65), Vector3.ZERO, false)
 
 
-## Little icons on the stands, from primitives (visual only).
-func _icon(kind: String, at: Vector3, c: Color, t: int, tree: int) -> void:
-	var n := Node3D.new()
-	n.position = at
-	add_child(n)
-	var parts: Array = []
-	match kind:
-		"store":
-			parts = _toy_parts(t, tree, UNITS[tree][1])
-			n.scale = Vector3.ONE * 0.6
-			n.position.y += float(UNITS[tree][1].size.y) * 0.3 + (0.25 if tree == 3 else 0.0)
-		"up":   # stairs going up
-			for k in 3:
-				parts.append({"size": Vector3(0.18, 0.12 + k * 0.12, 0.3), "offset": Vector3(-0.2 + k * 0.2, 0.06 + k * 0.06, 0), "color": c.lightened(0.1 * k)})
-		"send":   # an arrow pointing at the enemy
-			n.rotation_degrees.y = 0.0 if t == 0 else 180.0
-			parts = [{"size": Vector3(0.4, 0.12, 0.14), "offset": Vector3(-0.08, 0.1, 0), "color": c},
-				{"size": Vector3(0.2, 0.12, 0.2), "offset": Vector3(0.16, 0.1, 0.07), "rot": Vector3(0, 45, 0), "color": c},
-				{"size": Vector3(0.2, 0.12, 0.2), "offset": Vector3(0.16, 0.1, -0.07), "rot": Vector3(0, -45, 0), "color": c}]
-		"dart":
-			parts = [{"size": Vector3(0.22, 0.5, 0.22), "offset": Vector3(0, 0.25, 0), "color": Color(0.85, 0.85, 0.9)},
-				{"size": Vector3(0.3, 0.1, 0.3), "offset": Vector3(0, 0.52, 0), "color": TEAM_COLORS[t]}]
-		"sprinkler":
-			parts = [{"shape": "cyl", "radius": 0.14, "height": 0.3, "offset": Vector3(0, 0.15, 0), "color": Color(0.3, 0.6, 0.9)},
-				{"shape": "cyl", "radius": 0.22, "height": 0.05, "offset": Vector3(0, 0.32, 0), "color": TEAM_COLORS[t]}]
-		"reinforce":   # two crossed planks and a roll of tape
-			parts = [{"size": Vector3(0.55, 0.06, 0.14), "offset": Vector3(0, 0.05, 0), "rot": Vector3(0, 30, 0), "color": WOOD},
-				{"size": Vector3(0.55, 0.06, 0.14), "offset": Vector3(0, 0.11, 0), "rot": Vector3(0, -30, 0), "color": WOOD},
-				{"shape": "cyl", "radius": 0.11, "height": 0.08, "offset": Vector3(0.12, 0.2, 0), "color": Color(0.75, 0.75, 0.78)}]
-		"whistle":
-			parts = [{"shape": "cyl", "radius": 0.1, "height": 0.32, "offset": Vector3(0.05, 0.12, 0), "rot": Vector3(0, 0, 90), "color": c},
-				{"shape": "sphere", "radius": 0.14, "offset": Vector3(-0.12, 0.14, 0), "color": c}]
-		"bell":
-			parts = [{"shape": "cyl", "radius": 0.2, "height": 0.26, "offset": Vector3(0, 0.15, 0), "color": c},
-				{"shape": "sphere", "radius": 0.07, "offset": Vector3(0, 0.33, 0), "color": WOOD}]
-		"split":   # stacks of coins
-			for k in 3:
-				parts.append({"shape": "cyl", "radius": 0.11, "height": 0.07 + k * 0.08, "offset": Vector3(-0.2 + k * 0.2, 0.035 + k * 0.04, 0), "color": Color(1, 0.85, 0.25)})
-		"armor":   # a shield
-			parts = [{"size": Vector3(0.42, 0.46, 0.08), "offset": Vector3(0, 0.25, 0), "color": c},
-				{"size": Vector3(0.1, 0.46, 0.1), "offset": Vector3(0, 0.25, 0.01), "color": TEAM_COLORS[t]}]
-		"vitamin":   # a pill
-			parts = [{"shape": "cyl", "radius": 0.1, "height": 0.26, "offset": Vector3(0, 0.12, 0), "rot": Vector3(0, 0, 90), "color": c},
-				{"shape": "sphere", "radius": 0.1, "offset": Vector3(0.13, 0.12, 0), "color": c},
-				{"shape": "sphere", "radius": 0.1, "offset": Vector3(-0.13, 0.12, 0), "color": WHITE}]
-		"shop":   # a striped awning on poles
-			for k2 in 4:
-				parts.append({"size": Vector3(0.22, 0.05, 0.5), "offset": Vector3(-0.33 + k2 * 0.22, 0.62, 0), "color": c if k2 % 2 == 0 else WHITE})
-			parts.append({"size": Vector3(0.05, 0.6, 0.05), "offset": Vector3(-0.4, 0.3, 0), "color": WOOD})
-			parts.append({"size": Vector3(0.05, 0.6, 0.05), "offset": Vector3(0.4, 0.3, 0), "color": WOOD})
-		"merc":   # a helmet
-			parts = [{"shape": "sphere", "radius": 0.22, "offset": Vector3(0, 0.08, 0), "color": c},
-				{"size": Vector3(0.36, 0.06, 0.1), "offset": Vector3(0, 0.12, 0.18), "color": BLACK}]
-	for pt in parts:
-		pt["nocol"] = true
-	Build.add_parts(n, parts, true)
+## The SNACK SHACK: a counter with a striped awning and one SHOP button (it opens the shop panel).
+func _build_shop(t: int) -> void:
+	var c := _at(t, SHOP)
+	var col := Color(1.0, 0.45, 0.55)
+	Build.box(self, Vector3(2.6, 1.0, 0.8), c + Vector3(0, 0.5, 0), WOOD)
+	Build.box(self, Vector3(2.7, 0.06, 0.9), c + Vector3(0, 1.03, 0), col.darkened(0.2), Vector3.ZERO, false)
+	for sx in [-1.25, 1.25]:
+		Build.box(self, Vector3(0.08, 1.4, 0.08), c + Vector3(sx, 1.7, 0.3), WOOD, Vector3.ZERO, false)
+	for k in 6:
+		Build.box(self, Vector3(0.46, 0.06, 1.0), c + Vector3(-1.15 + k * 0.46, 2.42, 0.0), col if k % 2 == 0 else WHITE, Vector3(-12, 0, 0), false)
+	Build.model(self, "food/soda-can", c + Vector3(-0.8, 1.06, 0.1), Vector3(0, 0.25, 0))
+	Build.model(self, "food/pie", c + Vector3(0.85, 1.06, 0.1), Vector3(0.4, 0, 0))
+	buttons.add(self, "shop.%d" % t, self, WorldButtons.face(c + Vector3(0, 0.62, -0.41), Vector3(0, 0, -1), Vector3.UP),
+		{"label": "SNACK SHACK", "glyph": "SHOP", "color": col, "size": Vector3(0.6, 0.08, 0.3), "team": t, "glyph_h": 0.1})
+	buttons.led(self, "shop.%d" % t, self, WorldButtons.face(c + Vector3(0, 1.85, 0.36), Vector3(0, 0, -1), Vector3.UP),
+		{"size": Vector2(2.2, 0.36), "text_h": 0.2, "text": "SNACK SHACK", "color": Color(1, 0.85, 0.5), "bezel": false})
 
 
 # ------------------------------------------------------------------ setup
 
 func server_start() -> void:
-	combat = LunchCombat.new(self)
+	heroes = LunchHeroes.new(self)
 	var humans := Net.players.size()
 	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, 6)
 	for t in 2:
-		for i in team_size:
-			slots[t].append(_new_slot(t, i))
+		while slots[t].size() < team_size:   # (a host who spawned first already has a slot)
+			slots[t].append(_new_slot(t, slots[t].size()))
 		_build_clubhouse(t)
 		_spawn_lunch(t)
-	pot = [20.0, 20.0]
+		for i in TOWERS.size():
+			_build_tower(t, i)
+		_close_gate(t)
+	_camps_setup()
 	_lab_setup()
 
 
-func _new_slot(t: int, i: int) -> Dictionary:
+func _new_slot(t: int, _i: int) -> Dictionary:
 	_bot_seq += 1
 	var bid := -_bot_seq
 	var nm: String = "Bot " + BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()]
 	teams[bid] = t
-	return {"pid": bid, "bot": true, "name": nm, "tree": -1, "tier": 0, "funded": 0.0, "wallet": 15.0, "bonus": 0.0,
-		"plot": i, "fac": 0, "wave_t": 4.0, "waves": 0, "body": false, "brain": {}}
+	return {"pid": bid, "bot": true, "name": nm, "wallet": START_MONEY, "inc": 0.0, "body": false, "brain": {}, "send_t": 0.0}
 
 
 ## A human gets a team the moment they spawn: the team with fewer humans, taking over one of its bots.
@@ -511,11 +471,12 @@ func spawn_data(pid: int) -> Dictionary:
 		if s == null:
 			s = _take_bot_slot(1 - t, pid)
 		if s == null:
-			teams[pid] = t   # both teams full of people: a helper with no factory
+			teams[pid] = t   # both teams full of people: a helper with no wallet
 	var tt: int = teams.get(pid, 0)
 	return {"team": tt, "hat": TEAM_COLORS[tt]}
 
 
+## Taking over a bot keeps its hero, level, items and wallet.
 func _take_bot_slot(t: int, pid: int):
 	for i in range(slots[t].size() - 1, -1, -1):
 		var s: Dictionary = slots[t][i]
@@ -525,14 +486,14 @@ func _take_bot_slot(t: int, pid: int):
 				game.despawn(game.players_by_peer[old].eid)
 			game.inputs.erase(old)
 			teams.erase(old)
+			if heroes != null and heroes.k.has(old):
+				heroes.k[pid] = heroes.k[old]
+				heroes.k.erase(old)
 			s.pid = pid
 			s.bot = false
 			s.name = pname_of(pid)
 			s.brain = {}
 			teams[pid] = t
-			_refresh_factory(t, s)
-			if _clock > 0.0:
-				game.announce("%s took over %s's toy box" % [s.name, _bot_name_from(old)])
 			return s
 	if slots[t].size() < 6:
 		var s := _new_slot(t, slots[t].size())
@@ -546,12 +507,9 @@ func _take_bot_slot(t: int, pid: int):
 	return null
 
 
-func _bot_name_from(_pid: int) -> String:
-	return "a bot"
-
-
 func on_player_spawned(p) -> void:
-	kid_hp[p.peer_id] = _max_hp(p.peer_id)
+	if heroes != null:
+		kid_hp[p.peer_id] = max_hp(p.peer_id)
 
 
 func _slot_of(pid: int):
@@ -579,42 +537,260 @@ func pname_of(pid: int) -> String:
 func _spawn_bot_body(t: int, s: Dictionary) -> void:
 	var pos := _at(t, NAP_TENT + Vector2(randf_range(-1.5, 1.5), randf_range(-1.2, 1.2)), 1.2)
 	var col := Color.from_hsv(randf(), 0.55, 0.9)
-	var p = game.spawn("player", pos, {"peer": s.pid, "name": s.name, "color": col, "look": "", "outfit": {}, "team": t, "hat": TEAM_COLORS[t]})
+	game.spawn("player", pos, {"peer": s.pid, "name": s.name, "color": col, "look": "", "outfit": {}, "team": t, "hat": TEAM_COLORS[t]})
 	s.body = true
-	kid_hp[s.pid] = _max_hp(s.pid)
+	kid_hp[s.pid] = max_hp(s.pid)
 
 
-## Slots whose person left become bots; bot slots without a body get one.
+## Slots whose person left become bots (keeping the hero); bot slots without a body get one.
 func _slots_tick() -> void:
 	for t in 2:
 		for s in slots[t]:
 			if not s.bot and s.pid > 0 and not game.players_by_peer.has(s.pid) and not Net.players.has(s.pid):
-				var was: String = s.name
 				_bot_seq += 1
+				var old: int = s.pid
 				s.pid = -_bot_seq
 				s.bot = true
 				s.name = "Bot " + BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()]
 				s.body = false
 				teams[s.pid] = t
-				_refresh_factory(t, s)
-				game.announce("%s left: %s takes over the toy box" % [was, s.name])
+				if heroes.k.has(old):
+					heroes.k[s.pid] = heroes.k[old]
+					heroes.k.erase(old)
+				heroes.bot_learn(s.pid)
 			if s.bot and not game.players_by_peer.has(s.pid):
 				_spawn_bot_body(t, s)
 
 
+# ------------------------------------------------------------------ hero pick
+
+func hero_of_pid(pid: int) -> int:
+	return int(heroes.kid(pid).hero) if heroes != null else -1
+
+
+## Which heroes team t has picked.
+func _team_heroes(t: int) -> Array:
+	var out: Array = []
+	for s in slots[t]:
+		var h := hero_of_pid(s.pid)
+		if h >= 0:
+			out.append(h)
+	return out
+
+
+## May pid (team t) pick hero hi? Each hero once per team, unless the team has more kids than heroes left.
+func _can_pick(t: int, hi: int) -> bool:
+	var taken := _team_heroes(t)
+	if not taken.has(hi):
+		return true
+	for h in LunchHeroes.playable_idx():
+		if not taken.has(h):
+			return false
+	return true
+
+
+func _pick_hero(t: int, pid: int, hi: int, bonus := 0.0) -> void:
+	if hero_of_pid(pid) >= 0:
+		return
+	heroes.set_hero(pid, hi)
+	var s = _slot_of(pid)
+	if s != null:
+		s.wallet = float(s.wallet) + bonus
+	if pid < 0 or Net.is_bot(pid) or (pid == 1 and _autopilot):
+		heroes.bot_learn(pid)
+	var p = game.players_by_peer.get(pid)
+	if p != null:
+		game.fx("tape", p.global_position + Vector3.UP, 1.4)
+
+
+## A random hero this team hasn't got (any, if it has them all).
+func _random_hero(t: int) -> int:
+	var free: Array = []
+	for h in LunchHeroes.playable_idx():
+		if _can_pick(t, h) and not _team_heroes(t).has(h):
+			free.append(h)
+	if free.is_empty():
+		free = LunchHeroes.playable_idx()
+	return free[randi() % free.size()]
+
+
+## A bot's pick: the team's first missing role, else random.
+func _bot_hero(t: int) -> int:
+	var taken := _team_heroes(t)
+	for id in LunchHeroes.ROLE_ORDER:
+		var hi := LunchHeroes.hero_idx(id)
+		if LunchHeroes.PLAYABLE.has(id) and not taken.has(hi):
+			return hi
+	return _random_hero(t)
+
+
+func _pick_tick() -> void:
+	for t in 2:
+		for s in slots[t]:
+			if hero_of_pid(s.pid) >= 0:
+				continue
+			var bot: bool = s.bot or Net.is_bot(s.pid) or (s.pid == 1 and _autopilot)
+			if bot and not s.brain.has("pick_at"):
+				s.brain["pick_at"] = randf_range(2.0, 14.0) if not Net.lab.begins_with("lunch") else 0.3
+			if _clock >= PICK_TIME or (bot and _clock > float(s.brain.get("pick_at", 0.0))):
+				_pick_hero(t, s.pid, _bot_hero(t) if bot else _random_hero(t))
+
+
+func _close_gate(t: int) -> void:
+	for g in [[Vector3(0.4, 2.2, 13.6), Vector2(30.4, 0.3)], [Vector3(0.4, 2.2, 4.4), Vector2(30.4, -16.4)]]:
+		var e = game.spawn("prop", _at(t, g[1], 1.1), {"size": g[0], "color": TEAM_COLORS[t].lerp(WHITE, 0.5), "frozen": true, "nograb": true,
+			"mass": 50.0, "fragility": 0.0, "name": "%s gate" % TEAM_NAMES[t]})
+		gates.append(e.eid)
+
+
+func _open_gates() -> void:
+	_gates_open = true
+	for id in gates:
+		var e = game.entities.get(id)
+		if e != null:
+			game.fx("poof", e.global_position, 2.0)
+		game.despawn(id)
+	gates.clear()
+
+
+# ------------------------------------------------------------------ world buttons (lockers, chests, the shop)
+
+func on_button(pid: int, bid: String) -> void:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	match parts[0]:
+		"pick":
+			_pick_hero(t, pid, int(parts[2]))
+		"random":
+			_pick_hero(t, pid, _random_hero(t), RANDOM_BONUS)
+		"send":
+			_send(t, int(parts[2]), int(parts[3]), pid)
+		"shop":
+			if pid == multiplayer.get_unique_id():
+				_c_shop()
+			else:
+				rpc_id(pid, "_c_shop")
+
+
+func button_enabled(pid: int, bid: String) -> bool:
+	var parts := bid.split(".")
+	var t := int(parts[1])
+	match parts[0]:
+		"pick":
+			return _clock < PICK_TIME and hero_of_pid(pid) < 0 and _can_pick(t, int(parts[2]))
+		"random":
+			return _clock < PICK_TIME and hero_of_pid(pid) < 0
+		"send":
+			return _send_why(t, int(parts[2]), int(parts[3]), pid) == ""
+	return true
+
+
+func button_refused(pid: int, bid: String, why: String) -> void:
+	var parts := bid.split(".")
+	if why != "disabled":
+		return
+	match parts[0]:
+		"pick", "random":
+			buttons.flash(pid, "m", bid, "TAKEN" if _clock < PICK_TIME and hero_of_pid(pid) < 0 else "CLOSED")
+		"send":
+			var w := _send_why(int(parts[1]), int(parts[2]), int(parts[3]), pid)
+			buttons.flash(pid, "m", bid, {"money": "NEED $", "locked": "LOCKED", "rate": "WAIT", "boss": "COOLDOWN", "hero": "PICK A HERO"}.get(w, "NO"))
+
+
+## Client: lit = worth pressing for me now.
+func button_lit(bid: String) -> bool:
+	if _cs.is_empty():
+		return true
+	var parts := bid.split(".")
+	var me := multiplayer.get_unique_id()
+	match parts[0]:
+		"pick":
+			if not bool(_cs.get("pick", false)) or _cl_hero(me) >= 0:
+				return false
+			var t := int(parts[1])
+			for pid in _cs.kids:
+				if int(_cs.kids[pid].h) == int(parts[2]) and _cl_team(pid) == t:
+					return false
+			return true
+		"random":
+			return bool(_cs.get("pick", false)) and _cl_hero(me) < 0
+		"send":
+			var i := int(parts[3])
+			var mine: Dictionary = _cs.get("me", {})
+			return float(_cs.clk) >= float(SENDS[i].at) and int(mine.get("w", 0)) >= int(SENDS[i].cost) and (i < SENDS.size() - 1 or float(_cs.boss[int(parts[1])][int(parts[2])]) <= float(_cs.clk))
+	return true
+
+
+func _cl_hero(pid: int) -> int:
+	var k = _cs.get("kids", {}).get(pid)
+	return int(k.h) if k != null else -1
+
+
+func _cl_team(pid: int) -> int:
+	var p = game.players_by_peer.get(pid)
+	return int(p.team) if p != null and is_instance_valid(p) else -1
+
+
+## Client: LED texts from the client state.
+func led_text(lid: String):
+	if _cs.is_empty():
+		return null
+	var parts := lid.split(".")
+	var ok := Color(0.55, 1.0, 0.55)
+	var short := Color(1.0, 0.4, 0.3)
+	var dim := Color(0.6, 0.6, 0.6)
+	var clk: float = float(_cs.clk)
+	match parts[0]:
+		"send":
+			var i := int(parts[3])
+			var sd: Dictionary = SENDS[i]
+			if clk < float(sd.at):
+				return [_mmss(int(sd.at)), dim]
+			if i == SENDS.size() - 1:
+				var ready: float = float(_cs.boss[int(parts[1])][int(parts[2])])
+				if ready > clk:
+					return [str(ceili(ready - clk)), dim]
+			var w := int(_cs.get("me", {}).get("w", 0))
+			return ["$%d" % int(sd.cost), ok if w >= int(sd.cost) else short]
+		"chest":
+			var t := int(parts[1])
+			var lane := int(parts[2])
+			var line: String = LANES[lane]
+			if _cs.broken[1 - t][lane]:
+				line += "  ·  BROKEN"
+			var q: int = _cs.q[t][lane]
+			var nw: int = maxi(0, ceili(float(_cs.wave) - clk))
+			return ["%s\nNEXT %d%s" % [line, nw, ("  ·  +%d" % q) if q > 0 else ""], Color(1, 0.9, 0.6)]
+		"pick":
+			var hi := int(parts[2])
+			var h: Dictionary = LunchHeroes.HEROES[hi]
+			var t2 := int(parts[1])
+			for pid in _cs.kids:
+				if int(_cs.kids[pid].h) == hi and _cl_team(pid) == t2:
+					return ["%s\n%s" % [h.name, pname_of(pid).to_upper().left(12)], (TEAM_COLORS[t2] as Color).lightened(0.4)]
+			return ["%s\n%s" % [h.name, h.role], Color(1, 0.9, 0.6) if bool(_cs.get("pick", false)) else dim]
+	return null
+
+
+static func _mmss(s: int) -> String:
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## Client: the shop panel opens (the SNACK SHACK button).
+@rpc("authority", "call_remote", "reliable")
+func _c_shop() -> void:
+	if ui != null:
+		ui.open_shop()
+
+
 # ------------------------------------------------------------------ clubhouse and lunch
-
-func _piece_hp() -> float:
-	return PIECE_HP * (0.6 + 0.4 * team_size / 3.0) * (1.0 + 0.25 * 0)
-
 
 func _build_clubhouse(t: int) -> void:
 	var lay := _wall_layout()
 	for i in lay.size():
 		var l: Array = lay[i]
 		var pos := _at(t, l[0], 1.1)
-		var mx := _piece_hp()
-		pieces[t].append({"pos": pos, "size": l[1], "eid": 0, "hp": mx, "max": mx, "on": true, "door": l[2]})
+		pieces[t].append({"pos": pos, "size": l[1], "eid": 0, "hp": PIECE_HP, "max": PIECE_HP, "on": true, "door": l[2]})
 		_spawn_piece(t, i)
 
 
@@ -644,9 +820,21 @@ func _hp_state(hp: float, mx: float) -> int:
 	return clampi(1 + int((1.0 - hp / mx) * 4.0), 1, 4)
 
 
-func _damage_piece(t: int, i: int, dmg: float, by_team: int) -> void:
+## Clubhouse walls (and the roof sprinkler) can be hurt once one of the team's lanes is broken.
+func walls_open(t: int) -> bool:
+	return lane_broken(t, 0) or lane_broken(t, 1)
+
+
+func lane_broken(t: int, lane: int) -> bool:
+	for i in 4:
+		if int(TOWERS[i][1]) == lane and towers[t][i] != null:
+			return false
+	return true
+
+
+func _damage_piece(t: int, i: int, dmg: float, by_team: int, by_pid := 0) -> void:
 	var pc: Dictionary = pieces[t][i]
-	if not pc.on:
+	if not pc.on or not walls_open(t):
 		return
 	if _recess:
 		dmg *= 1.5
@@ -666,13 +854,12 @@ func _damage_piece(t: int, i: int, dmg: float, by_team: int) -> void:
 		e.apply_central_impulse((out.normalized() * 3.5 + Vector3.UP * 2.5) * e.mass)
 		game.fx("poof", e.global_position, 1.2)
 		walls_torn[by_team] += 1
-		if combat != null:
-			combat.on_wall(by_team, pc.pos)
-		pot[by_team] += 15.0
-		game.announce("%s tore a %s off %s's clubhouse! (%d/%d left)" % [TEAM_NAMES[by_team], "door" if pc.door else "wall", TEAM_NAMES[t], _pieces_up(t), pieces[t].size()])
+		for s in slots[by_team]:
+			earn(s, 30.0)
+		feed("wall", by_pid, -1, by_team)
 
 
-## A team's loose wall, carried near any gap in its own clubhouse, snaps back in.
+## A team's loose wall, carried near any gap in its own clubhouse, snaps back in at 50% HP.
 func _repair_tick() -> void:
 	for eid in piece_of.keys():
 		var e = game.entities.get(eid)
@@ -705,15 +892,14 @@ func _repair_tick() -> void:
 		# The piece takes the gap's place (pieces are interchangeable within a team).
 		var q: Dictionary = pieces[t][best]
 		if info[1] != best:
-			# The gap's own fallen piece (if any) now belongs to this piece's old gap.
 			var other: int = q.eid
 			pieces[t][info[1]].eid = other
 			if piece_of.has(other):
 				piece_of[other] = [t, info[1]]
 		piece_of.erase(eid)
 		game.despawn(eid)
-		q.max = _piece_hp() * (1.0 + 0.25 * reinforce[t])
-		q.hp = q.max * 0.6
+		q.max = PIECE_HP
+		q.hp = q.max * 0.5
 		q.on = true
 		_spawn_piece(t, best)
 		var ne = game.entities.get(q.eid)
@@ -721,7 +907,6 @@ func _repair_tick() -> void:
 			ne.state = _hp_state(q.hp, q.max)
 		repairs[holder] = repairs.get(holder, 0) + 1
 		game.fx("tape", q.pos, 1.2)
-		game.announce("%s taped a wall back on (%s %d/%d)" % [pname_of(holder), TEAM_NAMES[t], _pieces_up(t), pieces[t].size()])
 
 
 func _spawn_lunch(t: int) -> void:
@@ -747,6 +932,10 @@ func _lunch_home(t: int) -> void:
 	lunch_carriers[t] = []
 
 
+func carrying_lunch(p) -> bool:
+	return p.grab_target != null and is_instance_valid(p.grab_target) and p.grab_target.has_meta("lunch")
+
+
 func _lunch_tick(dt: float) -> void:
 	for t in 2:
 		var e = lunch[t]
@@ -768,13 +957,15 @@ func _lunch_tick(dt: float) -> void:
 		if own_touch != 0:
 			if lunch_state[t] != 0:
 				returns[own_touch] = returns.get(own_touch, 0) + 1
-				game.announce("%s saved %s's lunch!" % [pname_of(own_touch), TEAM_NAMES[t]])
 			_lunch_home(t)
 			continue
 		if not holders.is_empty():
 			if lunch_state[t] != 1:
-				game.announce("%s HAS %s'S LUNCH! (%s)" % [TEAM_NAMES[1 - t], TEAM_NAMES[t], pname_of(holders[0].peer_id)], true)
 				steal_tries[1 - t] += 1
+				if first_steal_t < 0.0:
+					first_steal_t = _clock
+				feed("alarm", holders[0].peer_id, -1, 1 - t)
+				game.fx("boom", _at(t, HOME + Vector2(-CLUB - 0.25, CLUB + 0.25), 3.2), 0.6)   # the alarm bell
 			lunch_state[t] = 1
 			e.state = 1
 			var ids: Array = []
@@ -790,7 +981,7 @@ func _lunch_tick(dt: float) -> void:
 			lunch_drop_t[t] = 0.0
 			for pid in lunch_carriers[t]:
 				drops[pid] = drops.get(pid, 0) + 1
-		# Scored? Their lunch on our picnic table.
+		# Scored? Their lunch on our picnic blanket.
 		var u := 1 - t
 		if lunch_state[t] != 0 and _near2(pos, _at(u, TABLE), 2.0) and pos.y < 3.0:
 			_winner = u
@@ -803,87 +994,28 @@ func _lunch_tick(dt: float) -> void:
 			for p in players():
 				if teams.get(p.peer_id, -1) == t and p.knocked <= 0.0 and p.global_position.distance_to(pos) < 1.5:
 					returns[p.peer_id] = returns.get(p.peer_id, 0) + 1
-					game.announce("%s returned %s's lunch!" % [pname_of(p.peer_id), TEAM_NAMES[t]])
 					_lunch_home(t)
 					break
 			if lunch_state[t] == 2 and lunch_drop_t[t] > (LUNCH_BACK_LATE if _recess else LUNCH_BACK):
-				game.announce("%s's lunch went back home by itself" % TEAM_NAMES[t])
 				_lunch_home(t)
 		elif lunch_state[t] == 0 and pos.distance_to(home) > 1.5 and int(e.get_meta("grabbers", 0)) == 0:
 			reset_prop(e, home)
 
 
-# ------------------------------------------------------------------ factories and toys
+# ------------------------------------------------------------------ toys
 
-func _fac_parts(tree: int, t: int) -> Array:
-	var c: Color = TREE_COLORS[tree]
-	return [
-		{"size": Vector3(1.8, 1.2, 1.8), "color": c},
-		{"size": Vector3(1.9, 0.25, 1.9), "offset": Vector3(0, 0.7, 0), "color": TEAM_COLORS[t], "nocol": true},
-		{"shape": "cyl", "radius": 0.25, "height": 1.0, "offset": Vector3(0.5, 1.2, 0.5), "color": c.darkened(0.3), "nocol": true},
-	]
-
-
-func _refresh_factory(t: int, s: Dictionary) -> void:
-	if s.tree < 0:
-		return
-	if s.fac != 0:
-		game.despawn(s.fac)
-	var texts: Array = []
-	for k in 5:
-		texts.append("%s's %s\ntier %d" % [s.name, TREES[s.tree], k] if k > 0 else "")
-	var e = game.spawn("prop", _at(t, PLOTS[s.plot], 0.6), {"parts": _fac_parts(s.tree, t), "frozen": true, "nograb": true,
-		"mass": 50.0, "fragility": 0.0, "name": "%s's %s" % [s.name, TREES[s.tree]], "status": texts, "label_h": 1.6})
-	e.state = s.tier
-	s.fac = e.eid
-
-
-func _pick(t: int, s: Dictionary, tree: int) -> void:
-	if s.tree >= 0:
-		return
-	s.tree = tree
-	s.tier = 1
-	s.wave_t = 3.0
-	_refresh_factory(t, s)
-	game.fx("poof", _at(t, PLOTS[s.plot], 1.0), 1.5)
-	if not s.bot:
-		game.announce("%s picked %s" % [s.name, TREES[tree]])
-
-
-## Switching trees keeps the tier: the tier is how big your toy box is, not what it makes. A small fee
-## (free during the pick phase) and a short cooldown make it a real counter-pick, not a per-wave toggle.
-func _switch_cost(s: Dictionary) -> int:
-	return 0 if _clock < PICK_TIME else SWITCH_COST * int(s.tier)
-
-
-func _switch(t: int, s: Dictionary, tree: int) -> void:
-	var was: int = s.tree
-	s.tree = tree
-	s.switch_at = _clock + SWITCH_CD
-	s.wave_t = maxf(s.wave_t, 3.0)
-	_refresh_factory(t, s)
-	game.fx("poof", _at(t, PLOTS[s.plot], 1.0), 1.5)
-	game.announce("%s re-tooled: %s -> %s (tier %d)" % [s.name, TREES[was], TREES[tree], s.tier])
-
-
-func _missing_tree(t: int) -> int:
-	var have := [0, 0, 0, 0]
-	for s in slots[t]:
-		if s.tree >= 0:
-			have[s.tree] += 1
-	var best := 0
-	for i in 4:
-		if have[i] < have[best] or (have[i] == have[best] and randf() < 0.3):
-			best = i
-	return best
-
-
-func _toy_parts(t: int, tree: int, u: Dictionary) -> Array:
+func _toy_parts(t: int, look: int, u: Dictionary) -> Array:
 	var s: Vector3 = u.size
-	var c: Color = TREE_COLORS[tree]
 	var tc: Color = TEAM_COLORS[t]
+	if look >= 4:
+		return _pet_parts(t, look, u)
+	var c: Color = TREE_COLORS[look]
 	var band := {"size": Vector3(s.x * 1.04, s.y * 0.2, s.z * 1.04), "offset": Vector3(0, -s.y * 0.05, 0), "color": tc, "nocol": true}
-	match tree:
+	if u.get("turret", false):
+		return [{"size": s, "color": Color(0.98, 0.78, 0.2)}, band,
+			{"size": Vector3(s.x * 0.5, s.y * 0.3, s.z * 0.5), "offset": Vector3(0, s.y * 0.62, 0), "color": Color(0.95, 0.35, 0.3), "nocol": true},
+			{"shape": "cyl", "radius": 0.07, "height": 0.5, "offset": Vector3(0, s.y * 0.65, -0.3), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true}]
+	match look:
 		0:
 			return [{"size": s, "color": c}, band,
 				{"shape": "cyl", "radius": s.x * 0.18, "height": 0.12, "offset": Vector3(s.x * 0.22, s.y * 0.55, s.z * 0.22), "color": c.lightened(0.2), "nocol": true},
@@ -905,108 +1037,96 @@ func _toy_parts(t: int, tree: int, u: Dictionary) -> Array:
 				{"shape": "cyl", "radius": 0.08, "height": 0.5, "offset": Vector3(0, 0, -s.z * 0.6), "rot": Vector3(90, 0, 0), "color": WHITE, "nocol": true}]
 
 
-func _spawn_toy(t: int, tree: int, tier: int, pos: Vector3, owner: int) -> void:
-	var u: Dictionary = UNITS[tree][tier - 1]
-	var d := {"parts": _toy_parts(t, tree, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
+## Toy strength over time: lane toys (and sends) gain 4% HP and damage a minute from 5:00.
+func _toy_scale() -> float:
+	return 1.0 + 0.04 * maxf(0.0, (_clock - SCALE_FROM) / 60.0)
+
+
+## Spawn a toy. extra: "sent" (a send: 40% bounty to the enemy), "turret", "until" (expires), "hp" (override).
+func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane := -1, extra := {}) -> int:
+	if supply[t] >= SUPPLY_MAX and not extra.has("force"):
+		return 0
+	var d := {"parts": _toy_parts(t, look, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
 		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "label_h": u.size.y * 0.5 + 0.3}
 	var y: float = u.size.y * 0.5 + 0.05
 	if u.has("fly"):
 		d["gravity"] = 0.0
 		d["damp"] = 0.6
 		y = u.fly
+	if u.get("turret", false):
+		d["frozen"] = true
+		d["nograb"] = true
 	var e = game.spawn("prop", Vector3(pos.x, y, pos.z), d)
 	e.net_sync = false     # positions go out in our own compact toy stream (_send_toys), not the 30 Hz snapshot
-	var small: bool = u.get("small", false)
-	var lane := 1 if small and randf() < 0.4 else 0
+	if lane < 0:
+		lane = 0 if absf(pos.z - ALLEY_Z) > 6.0 else 1
 	var off := randf_range(-3.0, 3.0) if lane == 0 else randf_range(-1.0, 1.0)
-	var hp: float = float(u.hp) * (1.0 + ARMOR_HP * armor[t])
-	toys[e.eid] = {"b": e, "t": t, "tree": tree, "tier": tier, "u": u, "hp": hp, "max": hp, "lane": lane,
-		"wp": 0, "pts": _lane_pts(t, lane, off), "cd": randf() * 0.5, "tgt": null, "re": 0.0, "owner": owner, "stuck": 0.0, "hop": randf() * 2.0}
+	var sc := _toy_scale() if not u.get("turret", false) else 1.0
+	var hp: float = float(extra.get("hp", float(u.hp) * sc))
+	toys[e.eid] = {"b": e, "t": t, "look": look, "u": u, "hp": hp, "max": hp, "lane": lane, "dmul": sc,
+		"wp": 0, "pts": _lane_pts(t, lane, off), "cd": randf() * 0.5, "tgt": null, "re": 0.0, "owner": owner, "stuck": 0.0, "hop": randf() * 2.0,
+		"sent": bool(extra.get("sent", false)), "until": float(extra.get("until", 0.0)), "force": null, "force_t": 0.0}
+	if extra.has("dmg"):
+		toys[e.eid].dmg = float(extra.dmg)
 	e.set_meta("toy", t)
-	supply[t] += int(u.sup)
+	supply[t] += 1
 	toys_made[t] += 1
+	return e.eid
 
 
-func _factories_tick(dt: float) -> void:
-	for t in 2:
-		for s in slots[t]:
-			if s.tree < 0:
-				continue
-			s.wave_t -= dt * (2.0 if _recess else 1.0)
-			if s.wave_t > 0.0:
-				continue
-			var tier: int = s.tier
-			if tier == 4 and s.waves % 3 != 2:
-				tier = 3      # the boss comes every third wave; tier 3 toys in between
-			var u: Dictionary = UNITS[s.tree][tier - 1]
-			var n: int = u.get("n", 1)
-			if supply[t] + int(u.sup) * n > SUPPLY_CAP:
-				s.wave_t = 1.0
-				continue
-			s.wave_t = WAVE_T[s.tier]
-			s.waves += 1
-			var base := _at(t, PLOTS[s.plot]) + Vector3(_f(t) * 1.6, 0, -signf(PLOTS[s.plot].y) * 1.6)
-			for k in n:
-				_spawn_toy(t, s.tree, tier, base + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), s.pid)
-
-
-func _send(t: int, s: Dictionary, payer: Dictionary) -> void:
-	var tier: int = mini(s.tier, 3)
-	var u: Dictionary = UNITS[s.tree][tier - 1]
-	var n: int = 3 * int(u.get("n", 1))
-	var base := _at(t, PLOTS[s.plot]) + Vector3(_f(t) * 1.6, 0, -signf(PLOTS[s.plot].y) * 1.6)
-	for k in n:
-		if supply[t] + int(u.sup) > SUPPLY_CAP + SEND_OVER:
-			break
-		_spawn_toy(t, s.tree, tier, base + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), payer.pid)
-	payer.bonus += SEND_BONUS
-	game.fx("poof", base + Vector3.UP, 1.4)
-
-
-func _kill_toy(id: int, by_team: int, by_pid := 0, drop := true) -> void:
+func _kill_toy(id: int, by_team: int, by_pid := 0, pay := true) -> void:
 	var d: Dictionary = toys[id]
 	toys.erase(id)
-	supply[d.t] = maxi(0, supply[d.t] - int(d.u.sup))
+	supply[d.t] = maxi(0, supply[d.t] - 1)
 	toys_broken[d.t] += 1
 	var e = d.b
+	var at: Vector3 = e.global_position if is_instance_valid(e) else Vector3.ZERO
 	if is_instance_valid(e):
-		game.fx("poof", e.global_position, 0.6 + 0.3 * d.tier)
-		if drop:
-			_battery(e.global_position, 2 + d.tier * (3 if d.u.get("boss", false) else 1))
+		game.fx("poof", at, 0.6 + 0.2 * float(d.u.size.y))
 		game.despawn(e.eid)
 	if by_pid != 0:
 		toy_kills[by_pid] = toy_kills.get(by_pid, 0) + 1
-	if combat != null and is_instance_valid(e):
-		combat.on_toy_killed(by_team, e.global_position, d, by_pid)
+	if d.get("pet", false):
+		_pet_gone(d)
+	elif not d.u.get("turret", false) and not d.u.get("boss", false) and is_instance_valid(e):
+		wrecks.append({"pos": at, "u": d.u, "look": d.look, "t": _clock})   # (WOOF WES can raise it for 8 s)
+	if pay and by_team >= 0 and by_team <= 1 and by_team != d.t:
+		var gold: float = float(d.u.get("gold", 6)) * (SENT_BOUNTY if d.sent else 1.0)
+		_share_bounty(by_team, at, gold, by_pid)
+		_share_xp(by_team, at, XP_R, float(d.u.get("xp", 8)))
 
 
-func _battery(pos: Vector3, value: int) -> void:
-	var big := value >= 10
-	var e = game.spawn("prop", Vector3(pos.x, 0.5, pos.z), {"parts": [
-		{"shape": "cyl", "radius": 0.16 if not big else 0.28, "height": 0.36 if not big else 0.5, "color": Color(0.2, 0.2, 0.22)},
-		{"shape": "cyl", "radius": 0.17 if not big else 0.29, "height": 0.12, "offset": Vector3(0, 0.1, 0), "color": Color(1, 0.85, 0.1), "nocol": true},
-	], "mass": 1.0, "fragility": 0.0, "nograb": true, "life": 30.0, "name": "$%d" % value})
-	batteries[e.eid] = value
+## A toy's bounty: shared by the team's kids within BOUNTY_R; the kid who landed the killing blow gets +25%.
+## Nobody near: lost (it rewards being in lane).
+func _share_bounty(t: int, at: Vector3, gold: float, by_pid: int) -> void:
+	var near: Array = []
+	for p in players():
+		if teams.get(p.peer_id, -1) == t and not napping(p.peer_id) and _near2(p.global_position, at, BOUNTY_R):
+			near.append(p.peer_id)
+	if by_pid > 0 or by_pid < 0:
+		if not near.has(by_pid) and game.players_by_peer.has(by_pid):
+			near.append(by_pid)
+	if near.is_empty():
+		return
+	var each := gold / near.size()
+	for pid in near:
+		var s = _slot_of(pid)
+		if s != null:
+			earn(s, each + (gold * LAST_HIT if pid == by_pid else 0.0), at)
 
 
-func _batteries_tick() -> void:
-	for id in batteries.keys():
-		var e = game.entities.get(id)
-		if e == null or not is_instance_valid(e):
-			batteries.erase(id)
-			continue
+## XP for the team's kids within r: each gets xp x (1 + 0.25 x (n - 1)) / n.
+func _share_xp(t: int, at: Vector3, r: float, xp: float, only: Array = []) -> void:
+	var near: Array = only.duplicate()
+	if near.is_empty():
 		for p in players():
-			if p.knocked <= 0.0 and p.global_position.distance_to(e.global_position) < 1.3:
-				var s = _slot_of(p.peer_id)
-				if s != null:
-					s.wallet += batteries[id]
-					_income(s, batteries[id], "battery")
-				else:
-					pot[teams.get(p.peer_id, 0)] += batteries[id]
-				game.fx("tape", e.global_position, 0.5)
-				batteries.erase(id)
-				game.despawn(id)
-				break
+			if teams.get(p.peer_id, -1) == t and not napping(p.peer_id) and _near2(p.global_position, at, r):
+				near.append(p.peer_id)
+	if near.is_empty():
+		return
+	var each := xp * (1.0 + 0.25 * (near.size() - 1)) / near.size()
+	for pid in near:
+		heroes.give_xp(pid, each)
 
 
 func _armor_of(tgt) -> String:
@@ -1017,60 +1137,90 @@ func _armor_of(tgt) -> String:
 	return "bldg"
 
 
-## What a toy wants to hit: the lunch thief first, then whatever is near.
+## Can team t hurt this building now? (inner towers after the outer, the roof and walls after a broken lane)
+func bldg_open(b) -> bool:
+	if b.has_meta("tower"):
+		var ti: Array = b.get_meta("tower")
+		return tower_open(ti[0], ti[1])
+	if b.has_meta("piece"):
+		var info = piece_of.get(b.eid)
+		return info != null and pieces[info[0]][info[1]].on and walls_open(info[0])
+	return false
+
+
+func tower_open(t: int, i: int) -> bool:
+	var kind: String = TOWERS[i][2]
+	if kind == "outer":
+		return true
+	if kind == "inner":
+		return towers[t][i - 1] == null
+	return walls_open(t)
+
+
+## What a toy wants to hit (League-style): a kid who just hit one of our kids nearby (2 s), the lunch thief,
+## then enemy toys, then towers and walls, then kids.
 func _pick_target(d: Dictionary, pos: Vector3):
 	var t: int = d.t
 	var u: Dictionary = d.u
 	var e := 1 - t
-	var melee: bool = not u.get("ranged", false) and not u.has("fly")
+	if d.force != null and _clock < float(d.force_t) and _valid_target(d, d.force) and _near2(d.force.global_position, pos, 9.0):
+		return d.force
 	if lunch_state[t] == 1:
 		for pid in lunch_carriers[t]:
 			var c = game.players_by_peer.get(pid)
 			if c != null and is_instance_valid(c) and c.global_position.distance_to(pos) < 25.0:
 				return c
+	var melee: bool = not u.get("ranged", false) and not u.has("fly") and not u.get("turret", false)
 	var best = null
 	var bd := 1e9
-	var smash: bool = u.atk == "smash"
-	var toy_r: float = 5.0 if not u.get("ranged", false) else u.rng + 1.0
+	var toy_r: float = 5.0 if melee else float(u.rng) + 1.0
 	for id in toys:
 		var o: Dictionary = toys[id]
-		if o.t == t or not is_instance_valid(o.b):
+		if o.t == t or not is_instance_valid(o.b) or o.has("camp"):
 			continue
-		if melee and o.u.get("fly", 0.0) >= 2.0:
+		if melee and float(o.u.get("fly", 0.0)) >= 2.0:
 			continue    # ground melee can't reach high fliers
 		var dd: float = o.b.global_position.distance_to(pos)
-		if dd < toy_r and dd + (4.0 if smash else 0.0) < bd:
-			bd = dd + (4.0 if smash else 0.0)
+		if dd < toy_r and dd < bd:
+			bd = dd
 			best = o.b
-	for p in players():
-		if teams.get(p.peer_id, -1) != e or p.knocked > 0.0 or _in_tent(p, e):
-			continue
-		var dd: float = p.global_position.distance_to(pos)
-		if dd < 4.5 and dd + 0.5 < bd:
-			bd = dd + 0.5
-			best = p
+	if best != null:
+		return best
 	var sieging: bool = d.wp >= d.pts.size()
-	var bldg_r := 30.0 if sieging else (9.0 if smash else 6.0)
-	for i in 4:
+	var smash: bool = u.atk == "smash"
+	var bldg_r := 30.0 if sieging else (9.0 if smash else 7.0)
+	if u.get("turret", false):
+		bldg_r = float(u.rng) + 1.0
+	for i in TOWERS.size():
 		var tw = towers[e][i]
-		if tw == null:
+		if tw == null or not tower_open(e, i):
 			continue
 		var b = game.entities.get(tw.eid)
 		if b == null:
 			continue
 		var dd: float = b.global_position.distance_to(pos)
-		if dd < bldg_r and dd - (3.0 if smash else 0.0) < bd:
-			bd = dd - (3.0 if smash else 0.0)
+		if dd < bldg_r and dd < bd:
+			bd = dd
 			best = b
-	if sieging or _near2(pos, _at(e, HOME), 12.0):
+	if walls_open(e) and (sieging or _near2(pos, _at(e, HOME), 12.0) or u.get("turret", false)):
 		for i in pieces[e].size():
 			var pc: Dictionary = pieces[e][i]
 			if not pc.on:
 				continue
 			var dd: float = pc.pos.distance_to(pos) + (0.0 if pc.door else 1.0)
-			if dd < bldg_r and dd - (3.0 if smash else 0.0) < bd:
-				bd = dd - (3.0 if smash else 0.0)
+			if dd < bldg_r and dd < bd:
+				bd = dd
 				best = game.entities.get(pc.eid)
+	if best != null:
+		return best
+	var kid_r: float = 4.5 if melee else float(u.rng) + 0.5
+	for p in players():
+		if teams.get(p.peer_id, -1) != e or p.knocked > 0.0 or in_tent(p) or not can_see(t, p):
+			continue
+		var dd: float = p.global_position.distance_to(pos)
+		if dd < kid_r and dd < bd:
+			bd = dd
+			best = p
 	return best
 
 
@@ -1078,13 +1228,15 @@ func _valid_target(d: Dictionary, tgt) -> bool:
 	if tgt == null or not is_instance_valid(tgt):
 		return false
 	if tgt.has_meta("is_player"):
-		return tgt.knocked <= 0.0 and teams.get(tgt.peer_id, -1) == 1 - d.t
+		return tgt.knocked <= 0.0 and teams.get(tgt.peer_id, -1) == 1 - d.t and can_see(d.t, tgt)
 	if tgt.has_meta("toy"):
 		return toys.has(tgt.eid)
-	if tgt.has_meta("piece"):
-		var info = piece_of.get(tgt.eid)
-		return info != null and pieces[info[0]][info[1]].on
-	return tgt.has_meta("tower")
+	return bldg_open(tgt)
+
+
+func stun_toy(id: int, secs: float) -> void:
+	if toys.has(id):
+		toys[id].b.set_meta("stun", _clock + secs)
 
 
 func _toys_tick(dt: float) -> void:
@@ -1095,10 +1247,16 @@ func _toys_tick(dt: float) -> void:
 		var e = d.b
 		if not is_instance_valid(e):
 			toys.erase(id)
-			supply[d.t] = maxi(0, supply[d.t] - int(d.u.sup))
+			supply[d.t] = maxi(0, supply[d.t] - 1)
 			continue
 		var u: Dictionary = d.u
 		var t: int = d.t
+		if float(d.until) > 0.0 and _clock >= float(d.until):
+			_kill_toy(id, -1, 0, false)
+			continue
+		if d.has("camp"):
+			_camp_tick(id, d, dt)
+			continue
 		var pos: Vector3 = e.global_position
 		var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
 		# Fliers hover at their height.
@@ -1109,29 +1267,27 @@ func _toys_tick(dt: float) -> void:
 			var soak: float = {"elec": 25.0, "soft": 10.0}.get(u.arm, 3.0)
 			if _hurt_toy(id, soak * dt, -1):
 				continue
-		# Held by kids: it dangles, but only if they can actually lift it (about 40 kg per kid) and never a
-		# boss. One kid hugging a golem used to switch it off completely.
+		# Held by kids: it dangles, but only if they can actually lift it (about 40 kg per kid) and never a boss.
 		var gr := int(e.get_meta("grabbers", 0))
 		if gr > 0 and not u.get("boss", false) and float(u.mass) <= 40.0 * gr:
 			continue
-		if _clock < frozen_until[t]:
+		if e.has_meta("stun") and float(e.get_meta("stun")) > _clock:
 			e.linear_velocity = Vector3(0, e.linear_velocity.y, 0)
+			continue
+		if d.get("pet", false):
+			_pet_tick(id, d, dt)
 			continue
 		# Healing teddy.
 		if u.has("heal"):
-			for oid in toys:
-				var o: Dictionary = toys[oid]
-				if o.t == t and o.hp < o.max and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < 4.0:
-					o.hp = minf(o.max, o.hp + float(u.heal) * dt)
-					o.b.state = _hp_state(o.hp, o.max)
+			heal_toys(t, pos, 4.0, float(u.heal) * dt)
 			for p in players():
 				if teams.get(p.peer_id, -1) == t and p.global_position.distance_to(pos) < 4.0:
-					kid_hp[p.peer_id] = minf(_max_hp(p.peer_id), kid_hp.get(p.peer_id, KID_HP) + float(u.heal) * 0.6 * dt)
+					heroes.heal(p.peer_id, float(u.heal) * 0.6 * dt)
 		# Magnet tank: drags enemy toys (and a dropped lunch box) in.
 		if u.get("magnet", false):
 			for oid in toys:
 				var o: Dictionary = toys[oid]
-				if o.t != t and is_instance_valid(o.b):
+				if o.t != t and is_instance_valid(o.b) and not o.u.get("turret", false):
 					var to: Vector3 = pos - o.b.global_position
 					if to.length() < 6.0 and to.length() > 1.2:
 						o.b.apply_central_force(Vector3(to.x, 0, to.z).normalized() * 6.0 * o.b.mass)
@@ -1141,14 +1297,23 @@ func _toys_tick(dt: float) -> void:
 				lb.apply_central_force(Vector3(to2.x, 0, to2.z).normalized() * 8.0 * lb.mass)
 		d.cd -= dt
 		d.re -= dt
-		# Look around on a timer (or at once when the current target is gone). A toy with no target used to
-		# rescan every frame: 160 toys x O(n) = 15 ms a tick.
+		# Look around on a timer (or at once when the current target is gone).
 		if d.re <= 0.0 or (d.tgt != null and not _valid_target(d, d.tgt)):
 			d.re = randf_range(0.3, 0.5)
 			d.tgt = _pick_target(d, pos)
-		var goal: Vector3
 		var tgt = d.tgt
-		var spd: float = u.spd * (1.8 if _clock < bell_until[t] else 1.0)
+		var rally: float = float(d.get("rally", 0.0)) if _clock < float(d.get("rally_t", 0.0)) else 0.0
+		if u.get("turret", false):
+			if _valid_target(d, tgt) and _near2(pos, tgt.global_position, float(u.rng) + _radius_of(tgt)) and d.cd <= 0.0:
+				d.cd = float(u.cd)
+				var dmg: float = float(d.get("dmg", 20.0)) * float(u.cd)
+				if not tgt.has_meta("is_player") and not tgt.has_meta("toy"):
+					dmg *= 2.0
+				shot_fx(pos + Vector3.UP * 0.6, tgt.global_position + Vector3.UP * 0.3, 0.15, "block")
+				_deal(tgt, dmg, t, int(d.owner), pos, {})
+			continue
+		var goal: Vector3
+		var spd: float = float(u.spd) * (1.0 + rally)
 		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y and not u.has("fly"):
 			spd *= 0.5
 		if e.has_meta("glued") and float(e.get_meta("glued")) > _clock:
@@ -1161,7 +1326,7 @@ func _toys_tick(dt: float) -> void:
 				stop = true
 				if d.cd <= 0.0:
 					d.cd = float(u.cd)
-					_attack(id, d, tgt)
+					_attack(id, d, tgt, 1.0 + rally)
 					if not toys.has(id):
 						continue
 		else:
@@ -1197,7 +1362,9 @@ func _toys_tick(dt: float) -> void:
 
 
 func _radius_of(tgt) -> float:
-	if tgt.has_meta("piece") or tgt.has_meta("tower"):
+	if tgt.has_meta("tower"):
+		return 0.8
+	if tgt.has_meta("piece"):
 		return 1.1
 	if toys.has(tgt.eid):
 		var s: Vector3 = toys[tgt.eid].u.size
@@ -1205,12 +1372,14 @@ func _radius_of(tgt) -> float:
 	return 0.5
 
 
-func _attack(id: int, d: Dictionary, tgt) -> void:
+func _attack(id: int, d: Dictionary, tgt, mul := 1.0) -> void:
 	var u: Dictionary = d.u
-	var dmg: float = float(u.dmg) * float(MULT[u.atk][_armor_of(tgt)])
+	var dmg: float = float(d.get("dmg", float(u.dmg) * float(d.dmul))) * float(MULT[u.atk][_armor_of(tgt)]) * mul
+	if tgt.has_meta("is_player"):
+		dmg *= TOY_KID_MUL
 	var pos: Vector3 = d.b.global_position
 	if u.get("ranged", false):
-		game.fx("boom" if u.atk == "smash" and (u.get("once", false) or u.get("boss", false)) else ("splat" if u.get("glue", false) else "poof"), tgt.global_position + Vector3.UP * 0.4, 0.6)
+		shot_fx(pos + Vector3.UP * 0.4, tgt.global_position + Vector3.UP * 0.4, 0.3, "glue" if u.get("glue", false) else "brick")
 	if u.get("stomp", false):
 		game.fx("boom", pos, 1.2)
 		for oid in toys.keys():
@@ -1222,71 +1391,101 @@ func _attack(id: int, d: Dictionary, tgt) -> void:
 		_kill_toy(id, 1 - d.t, 0, false)
 
 
-## Damage anything: an enemy toy, kid, tower or clubhouse piece.
+## Damage anything: an enemy toy, kid, tower or clubhouse piece. by_pid: the kid it counts for (their toys too).
 func _deal(tgt, dmg: float, by_team: int, by_pid: int, from: Vector3, u := {}) -> void:
 	if tgt.has_meta("is_player"):
 		var push: Vector3 = tgt.global_position - from
 		push.y = 0.0
 		var big: bool = u.get("boss", false)
-		tgt.apply_central_impulse((push.normalized() * (3.0 if big else 1.5) + Vector3.UP * (2.0 if big else 0.8)) * tgt.mass)
+		tgt.apply_central_impulse((push.normalized() * (3.0 if big else 0.8) + Vector3.UP * (2.0 if big else 0.3)) * tgt.mass)
 		if u.get("hug", false):
 			tgt.knock(1.5)
 		elif big:
 			tgt.knock(0.6)
-		_hurt_kid(tgt, dmg, by_team, by_pid)
+		if u.get("glue", false):
+			heroes.slow(tgt.peer_id, 0.7, 1.5)
+		_hurt_kid(tgt, dmg, by_team, by_pid, false)
 	elif tgt.has_meta("toy"):
 		var push2: Vector3 = tgt.global_position - from
 		push2.y = 0.0
-		tgt.apply_central_impulse((push2.normalized() * 1.5 + Vector3.UP * 0.6) * minf(tgt.mass, 30.0))
+		if not toys.has(tgt.eid) or not toys[tgt.eid].u.get("turret", false):
+			tgt.apply_central_impulse((push2.normalized() * 1.5 + Vector3.UP * 0.6) * minf(tgt.mass, 30.0))
 		if u.get("glue", false):
 			tgt.set_meta("glued", _clock + 3.0)
 		_hurt_toy(tgt.eid, dmg, by_team, by_pid)
-	elif tgt.has_meta("piece"):
-		var info = piece_of.get(tgt.eid)
-		if info != null:
-			_damage_piece(info[0], info[1], dmg, by_team)
-	elif tgt.has_meta("tower"):
-		_damage_tower(tgt, dmg, by_team)
+	else:
+		hit_building(tgt, dmg, by_team, by_pid)
+
+
+## A kid's (or ability's) damage on a toy: the push, then the damage.
+func hit_toy(id: int, dmg: float, by_team: int, by_pid: int, from: Vector3, push := false) -> void:
+	if not toys.has(id):
+		return
+	var e = toys[id].b
+	if push and is_instance_valid(e) and not toys[id].u.get("turret", false):
+		var p: Vector3 = e.global_position - from
+		p.y = 0.0
+		e.apply_central_impulse((p.normalized() * 2.5 + Vector3.UP * 1.0) * minf(e.mass, 30.0))
+	_hurt_toy(id, dmg, by_team, by_pid)
+
+
+func heal_toys(t: int, pos: Vector3, r: float, amt: float) -> void:
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t and o.hp < o.max and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < r:
+			o.hp = minf(o.max, o.hp + amt)
+			o.b.state = _hp_state(o.hp, o.max)
 
 
 ## Abilities vs buildings: the enemy's wall pieces and towers within r of pos (inside a cone of half-angle
 ## deg around fwd; 180 = all round) take dmg. At most `most` of them, nearest first.
-func hit_buildings(t: int, pos: Vector3, fwd: Vector3, r: float, deg: float, dmg: float, most: int) -> int:
+func hit_buildings(t: int, pos: Vector3, fwd: Vector3, r: float, deg: float, dmg: float, most: int, by_pid := 0) -> int:
 	var e := 1 - t
 	var cosv := cos(deg_to_rad(deg))
 	var hits: Array = []
-	for i in pieces[e].size():
-		var pc: Dictionary = pieces[e][i]
-		if not pc.on:
-			continue
-		var to: Vector3 = pc.pos - pos
-		to.y = 0.0
-		var dd := maxf(0.0, to.length() - 0.6)
-		if dd < r and (deg >= 180.0 or to.length() < 0.8 or fwd.dot(to.normalized()) >= cosv):
-			hits.append([dd, "piece", i])
-	for i in 4:
+	if walls_open(e):
+		for i in pieces[e].size():
+			var pc: Dictionary = pieces[e][i]
+			if not pc.on:
+				continue
+			var to: Vector3 = pc.pos - pos
+			to.y = 0.0
+			var dd := maxf(0.0, to.length() - 0.6)
+			if dd < r and (deg >= 180.0 or to.length() < 0.8 or fwd.dot(to.normalized()) >= cosv):
+				hits.append([dd, "piece", i])
+	for i in TOWERS.size():
 		var tw = towers[e][i]
-		if tw == null:
+		if tw == null or not tower_open(e, i):
 			continue
 		var b = game.entities.get(tw.eid)
 		if b == null:
 			continue
 		var to2: Vector3 = b.global_position - pos
 		to2.y = 0.0
-		var dd2 := maxf(0.0, to2.length() - 0.6)
+		var dd2 := maxf(0.0, to2.length() - 0.8)
 		if dd2 < r and (deg >= 180.0 or fwd.dot(to2.normalized()) >= cosv):
 			hits.append([dd2, "tower", b])
 	hits.sort_custom(func(a, b): return a[0] < b[0])
 	var n := 0
+	var bm := (LunchHeroes.BOT_BLDG if by_pid < 0 else 1.0) * (1.5 if hero_of_pid(by_pid) == LunchHeroes.hero_idx("bea") else 1.0)
 	for h in hits:
 		if n >= most:
 			break
 		n += 1
 		if h[1] == "piece":
-			_damage_piece(e, h[2], dmg, t)
+			_damage_piece(e, h[2], dmg * bm, t, by_pid)
 		else:
-			_damage_tower(h[2], dmg, t)
+			_damage_tower(h[2], dmg * bm, t, by_pid)
 	return n
+
+
+func hit_building(b, dmg: float, by_team: int, by_pid := 0) -> void:
+	if b.has_meta("piece"):
+		var info = piece_of.get(b.eid)
+		if info != null:
+			_damage_piece(info[0], info[1], dmg, by_team, by_pid)
+	elif b.has_meta("tower"):
+		_damage_tower(b, dmg, by_team, by_pid)
 
 
 ## Returns true if the toy broke.
@@ -1294,7 +1493,13 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 	if not toys.has(id):
 		return true
 	var d: Dictionary = toys[id]
+	if by_team == d.t:
+		return false
+	if d.has("camp"):
+		_camp_aggro(int(d.camp), by_pid)
 	d.hp -= dmg
+	if by_pid > 0 and dmg >= 1.0 and is_instance_valid(d.b):
+		dmg_fx(by_pid, d.b.global_position, int(roundf(dmg)), d.hp <= 0.0)
 	if d.hp <= 0.0:
 		_kill_toy(id, by_team, by_pid)
 		return true
@@ -1302,165 +1507,148 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 	return false
 
 
-func _max_hp(pid: int) -> float:
-	var v: int = vitamins[teams.get(pid, 0)]
-	var bonus: float = combat.bonus_hp(pid) if combat != null else 0.0
-	return (BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v) + bonus
+# ------------------------------------------------------------------ waves and sends
 
-
-func _in_tent(p, t: int) -> bool:
-	return _near2(p.global_position, _at(t, NAP_TENT), 3.0)
-
-
-func _hurt_kid(p, dmg: float, by_team: int, by_pid: int) -> void:
-	var pid: int = p.peer_id
-	if teams.get(pid, -1) == by_team:
+func _waves_tick() -> void:
+	if _clock < _wave_at or _quiet:
 		return
-	kid_hurt[pid] = _clock
-	kid_hp[pid] = kid_hp.get(pid, _max_hp(pid)) - dmg
-	if kid_hp[pid] > 0.0:
-		return
-	# Knocked out: drop everything, nap in the tent.
-	var t: int = teams.get(pid, 0)
-	_battery(p.global_position, 12 if pid < 0 else 6)
-	if pid < 0 and by_pid > 0:
-		bot_kos[by_pid] = bot_kos.get(by_pid, 0) + 1
-	if by_pid != 0:
-		kid_kos[by_pid] = kid_kos.get(by_pid, 0) + 1
-	if by_team >= 0 and by_team <= 1:
-		team_kos[by_team] += 1
-		if combat != null:
-			combat.on_kid_ko(pid, by_team, by_pid, p.global_position)
-	game.fx("poof", p.global_position, 1.0)
-	p._release()
-	respawn(p, _at(t, NAP_TENT + Vector2(randf_range(-1.4, 1.4), randf_range(-1.0, 1.0)), 1.2))
-	var nap: float = NAP + (3.0 if _recess else 0.0)
-	if combat != null:
-		nap = combat.nap_time(pid, nap)
-	p.knock(nap)
-	nap_until[pid] = _clock + nap
-	kid_hp[pid] = _max_hp(pid)
-	if pid > 0:
-		game.announce("%s got knocked out (nap time)" % pname_of(pid))
+	_wave_at += WAVE_EVERY
+	_waves += 1
+	for t in 2:
+		var n: int = slots[t].size()
+		for lane in 2:
+			var robots := 3 + maxi(0, n - 3) + (2 if _recess else 0)
+			var lobbers := 2 + maxi(0, n - 3) / 2
+			var tanks := (1 if _waves % 3 == 0 else 0) + (1 if lane_broken(1 - t, lane) else 0)
+			var base := _chest_out(t, lane)
+			var k := 0
+			for list in [[WAVE_ROBOT, 2, robots], [WAVE_LOBBER, 0, lobbers], [WAVE_TANK, 0, tanks]]:
+				for i in int(list[2]):
+					var at := base + Vector3(_f(t) * -(k % 3) * 0.9, 0, -(k / 3) * 0.9 + randf_range(-0.2, 0.2))
+					_spawn_toy(t, int(list[1]), list[0], at, 0, lane)
+					k += 1
+			# Queued sends join this wave (up to the cap of sent toys alive on the lane).
+			var alive := 0
+			for id in toys:
+				if toys[id].t == t and toys[id].lane == lane and toys[id].sent:
+					alive += 1
+			var q: Array = chest_q[t][lane]
+			while not q.is_empty() and alive < SEND_CAP:
+				var it: Array = q.pop_front()
+				var u: Dictionary = UNITS[it[0]][int(it[1]) - 1]
+				_spawn_toy(t, int(it[0]), u, base + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.0, 0.5)), int(it[2]), lane, {"sent": true})
+				alive += 1
+			game.fx("poof", base + Vector3.UP * 0.6, 1.5)
 
 
-func _kids_tick(dt: float) -> void:
-	for p in players():
-		var pid: int = p.peer_id
-		if not kid_hp.has(pid):
-			kid_hp[pid] = _max_hp(pid)
-		# Heal at home when nobody has hit you for a bit.
-		if _clock - float(kid_hurt.get(pid, -10.0)) > 4.0 and _in_yard(p.global_position, teams.get(pid, 0)):
-			kid_hp[pid] = minf(_max_hp(pid), kid_hp[pid] + 6.0 * dt)
-		# Sandbox drags your feet.
-		var pos: Vector3 = p.global_position
-		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y:
-			var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
-			p.apply_central_force(-hv * 9.0 * p.mass)
-		# A new slap (slap_cd jumps up): hit toys, towers and walls in front.
-		var cd: float = p.slap_cd
-		if cd > float(_prev_cd.get(pid, 0.0)) + 0.1:
-			_kid_slap(p)
-		_prev_cd[pid] = cd
+func _send_why(t: int, lane: int, i: int, pid: int) -> String:
+	var s = _slot_of(pid)
+	if s == null or teams.get(pid, -1) != t:
+		return "team"
+	if hero_of_pid(pid) < 0:
+		return "hero"
+	var sd: Dictionary = SENDS[i]
+	if _clock < float(sd.at):
+		return "locked"
+	if i == SENDS.size() - 1 and _clock < float(boss_at[t][lane]):
+		return "boss"
+	if _clock < float(s.send_t):
+		return "rate"
+	if float(s.wallet) < float(sd.cost):
+		return "money"
+	return ""
 
 
-func _kid_slap(p) -> void:
-	var t: int = teams.get(p.peer_id, -1)
-	if t < 0:
-		return
-	var reach: float = combat.slap_reach(p.peer_id) if combat != null else 0.0
-	var c: Vector3 = p.global_position + p.facing * (0.8 + reach * 0.5)
-	var dmg := 14.0 if p.peer_id > 0 else 8.0
-	var dmg_b := dmg
-	if combat != null:
-		dmg = dmg * combat.slap_mul(p.peer_id, "toy")
-		dmg_b = dmg_b * combat.slap_mul(p.peer_id, "bldg")
-		combat.on_slap(p)
-	for id in toys.keys():
-		if not toys.has(id):
-			continue
-		var d: Dictionary = toys[id]
-		if d.t == t or not is_instance_valid(d.b):
-			continue
-		var bp: Vector3 = d.b.global_position
-		if _near2(bp, c, 1.0 + reach * 0.5 + _radius_of(d.b)) and absf(bp.y - c.y) < 1.4:
-			if combat != null:
-				combat.on_slap_hit(p.peer_id, d.b)
-			_hurt_toy(id, dmg * float(MULT.slap[d.u.arm]), t, p.peer_id)
-	var e := 1 - t
-	for i in 4:
-		var tw = towers[e][i]
-		if tw != null:
-			var b = game.entities.get(tw.eid)
-			if b != null and _near2(b.global_position, c, 1.6):
-				_damage_tower(b, dmg_b * MULT.slap.bldg, t)
-	for i in pieces[e].size():
-		var pc: Dictionary = pieces[e][i]
-		if pc.on and _near2(pc.pos, c, 1.4):
-			_damage_piece(e, i, dmg_b * MULT.slap.bldg, t)
+## A send: its toys join the next wave out of that chest; the sender's allowance goes up for good.
+func _send(t: int, lane: int, i: int, pid: int) -> String:
+	var why := _send_why(t, lane, i, pid)
+	if why != "":
+		return why
+	var s = _slot_of(pid)
+	var sd: Dictionary = SENDS[i]
+	pay(s, float(sd.cost))
+	s.inc = float(s.inc) + float(sd.inc)
+	s.send_t = _clock + SEND_RATE
+	sent_n[pid] = sent_n.get(pid, 0) + 1
+	var q: Array = chest_q[t][lane]
+	if i == SENDS.size() - 1:
+		boss_at[t][lane] = _clock + BOSS_CD
+		var look: int = BOSS_LOOKS[boss_n[t][lane] % BOSS_LOOKS.size()]
+		boss_n[t][lane] += 1
+		q.append([look, 4, pid])
+	else:
+		for g in sd.units:
+			for k in int(g[2]):
+				q.append([int(g[0]), int(g[1]), pid])
+	game.fx("tape", _at(t, CHEST[lane], 1.2), 1.0)
+	return ""
 
 
-func on_slap(a, b) -> void:
-	var ta: int = teams.get(a.peer_id, -1)
-	var tb: int = teams.get(b.peer_id, -1)
-	if ta >= 0 and tb >= 0 and ta != tb:
-		var mul: float = combat.slap_mul(a.peer_id, "kid") if combat != null else 1.0
-		if combat != null:
-			combat.on_slap_hit(a.peer_id, b)
-		_hurt_kid(b, (15.0 if a.peer_id > 0 else 9.0) * mul, ta, a.peer_id)
-
-
-# ------------------------------------------------------------------ towers and team pads
+# ------------------------------------------------------------------ towers
 
 func _build_tower(t: int, i: int) -> void:
-	var kind: String = TOWER_PLOTS[i][1]
+	var kind: String = TOWERS[i][2]
 	var col: Color = TEAM_COLORS[t]
 	var parts: Array
-	if kind == "dart":
-		parts = [{"size": Vector3(0.9, 2.2, 0.9), "color": Color(0.85, 0.85, 0.9)},
-			{"size": Vector3(1.2, 0.4, 1.2), "offset": Vector3(0, 1.2, 0), "color": col, "nocol": true},
-			{"shape": "cyl", "radius": 0.1, "height": 0.9, "offset": Vector3(0, 1.3, -0.5), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true}]
+	var h := 3.0
+	if kind == "roof":
+		h = 3.4
+		parts = [{"size": Vector3(1.1, h, 1.1), "color": Color(0.82, 0.8, 0.75)},
+			{"size": Vector3(1.4, 0.3, 1.4), "offset": Vector3(0, h * 0.5 - 0.1, 0), "color": col, "nocol": true},
+			{"shape": "cyl", "radius": 0.5, "height": 0.25, "offset": Vector3(0, h * 0.5 + 0.15, 0), "color": Color(0.3, 0.6, 0.9), "nocol": true},
+			{"shape": "cyl", "radius": 0.1, "height": 0.5, "offset": Vector3(0, h * 0.5 + 0.45, 0), "color": WHITE, "nocol": true}]
+	elif kind == "inner":
+		parts = [{"shape": "cyl", "radius": 0.65, "height": h, "color": Color(0.35, 0.6, 0.85)},
+			{"shape": "cyl", "radius": 0.85, "height": 0.25, "offset": Vector3(0, h * 0.5 - 0.1, 0), "color": col, "nocol": true},
+			{"shape": "cyl", "radius": 0.12, "height": 0.6, "offset": Vector3(0, h * 0.5 + 0.3, 0), "color": WHITE, "nocol": true},
+			{"shape": "cyl", "radius": 0.4, "height": 0.08, "offset": Vector3(0, h * 0.5 + 0.6, 0), "color": Color(0.5, 0.8, 1.0), "nocol": true}]
 	else:
-		parts = [{"shape": "cyl", "radius": 0.5, "height": 1.2, "color": Color(0.3, 0.6, 0.9)},
-			{"shape": "cyl", "radius": 0.8, "height": 0.15, "offset": Vector3(0, 0.7, 0), "color": col, "nocol": true},
-			{"shape": "cyl", "radius": 0.08, "height": 0.6, "offset": Vector3(0, 1.0, 0), "color": WHITE, "nocol": true}]
-	var y := 1.1 if kind == "dart" else 0.6
-	var e = game.spawn("prop", _at(t, TOWER_PLOTS[i][0], y), {"parts": parts, "frozen": true, "nograb": true, "mass": 50.0,
-		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], "DART TOWER" if kind == "dart" else "SPRINKLER"], "status": HP_TEXT, "status_near": 20.0, "label_h": 1.2})
+		parts = [{"size": Vector3(1.1, h, 1.1), "color": Color(0.85, 0.85, 0.9)},
+			{"size": Vector3(1.45, 0.45, 1.45), "offset": Vector3(0, h * 0.5 - 0.1, 0), "color": col, "nocol": true},
+			{"shape": "cyl", "radius": 0.12, "height": 1.0, "offset": Vector3(0, h * 0.5 + 0.1, -0.55), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true}]
+	var names := {"outer": "OUTER TOWER", "inner": "INNER TOWER", "roof": "ROOF SPRINKLER"}
+	var e = game.spawn("prop", _at(t, TOWERS[i][0], h * 0.5), {"parts": parts, "frozen": true, "nograb": true, "mass": 80.0,
+		"fragility": 0.0, "name": "%s %s" % [TEAM_NAMES[t], names[kind]], "status": HP_TEXT, "status_near": 24.0, "label_h": h * 0.5 + 0.6})
 	e.set_meta("tower", [t, i])
-	_clear_plot(t, i)
-	var mx := TOWER_HP * (0.6 + 0.4 * team_size / 3.0)
-	towers[t][i] = {"eid": e.eid, "kind": kind, "hp": mx, "max": mx, "cd": 0.5}
+	var mx: float = TOWER_HP[kind]
+	towers[t][i] = {"eid": e.eid, "kind": kind, "lane": int(TOWERS[i][1]), "hp": mx, "max": mx, "cd": 1.0, "tgt": null, "tgt2": null,
+		"ramp": 0, "force": null, "force_t": 0.0}
 
 
-## Whoever stood on the plot when the tower went up steps off it, toward the road (never toward a hedge).
-func _clear_plot(t: int, i: int) -> void:
-	var pl: Vector2 = TOWER_PLOTS[i][0]
-	var c := _at(t, pl)
-	var out := _at(t, pl + Vector2(0, -signf(pl.y) * 1.45))
-	for p in players():
-		if _near2(p.global_position, c, 1.05) and p.global_position.y < 3.0:
-			respawn(p, Vector3(out.x, maxf(p.global_position.y, 1.0), out.z))
-
-
-func _damage_tower(b, dmg: float, by_team: int) -> void:
+func _damage_tower(b, dmg: float, by_team: int, by_pid := 0) -> void:
 	var ti: Array = b.get_meta("tower")
-	var tw = towers[ti[0]][ti[1]]
-	if tw == null or tw.eid != b.eid:
+	var t: int = ti[0]
+	var tw = towers[t][ti[1]]
+	if tw == null or tw.eid != b.eid or by_team == t or not tower_open(t, ti[1]):
 		return
+	if _clock < FORTIFY_UNTIL:
+		dmg *= 0.5
+	# Backdoor protection: with none of the attackers' toys within 10 m, a tower takes 75% less.
+	if _toys_near(by_team, b.global_position, 16.0 if tw.kind == "roof" else 10.0) == 0:   # (the roof stands behind the clubhouse: attackers' toys stop in front)
+		dmg *= 0.25
+	if _recess:
+		dmg *= 1.5
 	tw.hp -= dmg
 	b.state = _hp_state(tw.hp, tw.max)
 	if tw.hp <= 0.0:
-		towers[ti[0]][ti[1]] = null
-		game.fx("boom", b.global_position, 1.0)
+		towers[t][ti[1]] = null
+		towers_down[by_team] += 1
+		game.fx("boom", b.global_position, 1.6)
 		game.despawn(b.eid)
-		pot[by_team] += 20.0
-		game.announce("%s smashed %s's %s" % [TEAM_NAMES[by_team], TEAM_NAMES[ti[0]], "dart tower" if tw.kind == "dart" else "sprinkler"])
+		if first_tower_t < 0.0:
+			first_tower_t = _clock
+		for s in slots[by_team]:
+			earn(s, 120.0 + (50.0 if s.pid == by_pid else 0.0))
+		_share_xp(by_team, b.global_position, 20.0, 100.0 * 1.0, [])
+		feed("tower", by_pid, -1, by_team)
+		var lane := int(TOWERS[ti[1]][1])
+		if lane >= 0 and lane_broken(t, lane) and first_broken_t < 0.0:
+			first_broken_t = _clock
 
 
 func _towers_tick(dt: float) -> void:
 	for t in 2:
-		for i in 4:
+		for i in TOWERS.size():
 			var tw = towers[t][i]
 			if tw == null:
 				continue
@@ -1472,283 +1660,684 @@ func _towers_tick(dt: float) -> void:
 			if tw.cd > 0.0:
 				continue
 			var pos: Vector3 = b.global_position
-			if tw.kind == "dart":
-				var best = null
-				var bd := 10.0
-				for id in toys:
-					var o: Dictionary = toys[id]
-					if o.t == t or not is_instance_valid(o.b):
-						continue
-					var dd: float = o.b.global_position.distance_to(pos) - (3.0 if o.u.has("fly") else 0.0)
-					if dd < bd:
-						bd = dd
-						best = o
-				if best != null:
-					tw.cd = 0.8
-					game.fx("poof", best.b.global_position, 0.35)
-					_hurt_toy(best.b.eid, 20.0 * float(MULT.pop[best.u.arm]), t)
-				else:
-					for p in players():
-						if teams.get(p.peer_id, -1) == 1 - t and p.knocked <= 0.0 and p.global_position.distance_to(pos) < 9.0:
-							tw.cd = 1.2
-							game.fx("poof", p.global_position, 0.35)
-							_hurt_kid(p, 6.0, t, 0)
-							break
-			else:
-				var hit := false
-				for id in toys.keys():
-					if not toys.has(id):
-						continue
-					var o: Dictionary = toys[id]
-					if o.t == t or not is_instance_valid(o.b):
-						continue
-					var to: Vector3 = o.b.global_position - pos
-					if to.length() < 5.0:
-						hit = true
-						var arm: String = o.u.arm
-						var mb = o.b
-						mb.apply_central_impulse((Vector3(to.x, 0, to.z).normalized() * 3.0 + Vector3.UP * 1.0) * minf(mb.mass, 30.0))
-						_hurt_toy(id, 18.0 * float(MULT.squirt[arm]), t)
-				for p in players():
-					var to2: Vector3 = p.global_position - pos
-					if teams.get(p.peer_id, -1) == 1 - t and to2.length() < 5.0:
-						hit = true
-						p.apply_central_impulse((Vector3(to2.x, 0, to2.z).normalized() * 4.0 + Vector3.UP * 2.0) * p.mass)
-						p.knock(0.5)
-				if hit:
-					tw.cd = 1.5
-					game.fx("splash", pos + Vector3.UP * 1.0, 1.6)
+			var tgt = _tower_target(t, tw, pos, null)
+			if tgt == null:
+				tw.ramp = 0
+				continue
+			tw.cd = 1.0
+			_tower_shoot(t, tw, pos, tgt)
+			if tw.kind == "roof":   # two targets at once
+				var t2 = _tower_target(t, tw, pos, tgt)
+				if t2 != null:
+					_tower_shoot(t, tw, pos, t2)
 
 
-func _super(t: int, kind: String) -> void:
-	super_cd[t][kind] = _clock + SUPER_CD
-	if kind == "whistle":
-		frozen_until[1 - t] = _clock + 5.0
-		_banner = "%s BLEW THE TEACHER'S WHISTLE! %s toys freeze" % [TEAM_NAMES[t], TEAM_NAMES[1 - t]]
+func _tower_range(tw: Dictionary, q) -> float:
+	var r: float = TOWER_RANGE[tw.kind]
+	if tw.kind == "roof" and q != null and q.has_meta("is_player") and _in_yard(q.global_position, 1 - teams.get(q.peer_id, 0)):
+		r = TOWER_KIDS_YARD
+	return r
+
+
+## Tower aggro, League-style: a kid who just hit one of our kids in range, else the current target while it
+## stays in range, else the nearest enemy toy, else the nearest enemy kid.
+func _tower_target(t: int, tw: Dictionary, pos: Vector3, skip):
+	var e := 1 - t
+	var f = tw.force
+	if f != null and f != skip and _clock < float(tw.force_t) and is_instance_valid(f) and f.knocked <= 0.0 and _near2(f.global_position, pos, _tower_range(tw, f) + 0.5):
+		return f
+	var cur = tw.tgt
+	if cur != null and cur != skip and is_instance_valid(cur) and _tower_ok(t, cur) and _near2(cur.global_position, pos, _tower_range(tw, cur) + 0.5):
+		return cur
+	var best = null
+	var bd := 1e9
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t != e or not is_instance_valid(o.b) or o.b == skip:
+			continue
+		var dd: float = o.b.global_position.distance_to(pos)
+		if dd < TOWER_RANGE[tw.kind] + 0.5 and dd < bd:
+			bd = dd
+			best = o.b
+	if best == null:
+		for p in players():
+			if p == skip or not _tower_ok(t, p):
+				continue
+			var dd: float = Vector2(p.global_position.x - pos.x, p.global_position.z - pos.z).length()
+			if dd < _tower_range(tw, p) and dd < bd:
+				bd = dd
+				best = p
+	return best
+
+
+func _tower_ok(t: int, q) -> bool:
+	if q.has_meta("is_player"):
+		return teams.get(q.peer_id, -1) == 1 - t and q.knocked <= 0.0 and not in_tent(q) and can_see(t, q)
+	return toys.has(q.eid)
+
+
+func _tower_shoot(t: int, tw: Dictionary, pos: Vector3, tgt) -> void:
+	if tgt == tw.tgt and tgt.has_meta("is_player"):
+		tw.ramp = mini(int(tw.ramp) + 1, 3)
 	else:
-		bell_until[t] = _clock + 15.0
-		_banner = "%s RANG THE RECESS BELL! %s toys charge" % [TEAM_NAMES[t], TEAM_NAMES[t]]
-	_banner_t = 4.0
-	game.announce(_banner, true)
+		tw.ramp = 0
+	if tw.tgt != tgt and tgt != tw.get("tgt2"):
+		tw.tgt = tgt
+	var top := pos + Vector3.UP * 1.7
+	var to: Vector3 = tgt.global_position + Vector3.UP * 0.3
+	shot_fx(top, to, top.distance_to(to) / 26.0, "dart" if tw.kind == "outer" else "water")
+	var kid: bool = tgt.has_meta("is_player")
+	var dmg: float = (45.0 if tw.kind == "roof" else (40.0 if kid else 50.0))
+	if kid:
+		dmg *= 1.0 + 0.3 * int(tw.ramp)
+		_hurt_kid(tgt, dmg, t, 0)
+	elif toys.has(tgt.eid):
+		var u: Dictionary = toys[tgt.eid].u
+		dmg *= 2.0 if u.has("fly") else (0.7 if u.get("boss", false) else 1.0)
+		_hurt_toy(tgt.eid, dmg, t)
+	if tw.kind == "inner":   # the sprinkler: a 2 m splash with knockback
+		var at: Vector3 = to
+		game.fx("splash", at, 0.9)
+		for id in toys.keys():
+			if toys.has(id) and toys[id].t == 1 - t and is_instance_valid(toys[id].b) and toys[id].b != tgt and _near2(toys[id].b.global_position, at, 2.0):
+				var mb = toys[id].b
+				mb.apply_central_impulse((Vector3(mb.global_position.x - at.x, 0, mb.global_position.z - at.z).normalized() * 2.5 + Vector3.UP) * minf(mb.mass, 30.0))
+				_hurt_toy(id, dmg * 0.4, t)
 
 
-# ------------------------------------------------------------------ interact (pads)
+# ------------------------------------------------------------------ hero summons and ground effects
 
-func _interact_tick() -> void:
+## BEA's BLOCK TURRET: a toy that doesn't move and shoots (x2 vs buildings). The oldest goes past the cap.
+func turret(t: int, spot: Vector3, dps: float, pid: int, most: int) -> void:
+	var mine: Array = []
+	for id in toys:
+		if toys[id].owner == pid and toys[id].u.get("turret", false):
+			mine.append(id)
+	while mine.size() >= most:
+		var oldest: int = mine.pop_front()
+		_kill_toy(oldest, -1, 0, false)
+	_spawn_toy(t, 0, TURRET, spot, pid, -1, {"until": _clock + 20.0, "dmg": dps, "force": true})
+	game.fx("poof", spot + Vector3.UP * 0.5, 1.2)
+
+
+## BEA's BIG BLOCK BUDDY: a BRICK GOLEM on her side walks down the nearest lane.
+func golem(t: int, pos: Vector3, hp: float, secs: float, pid: int) -> void:
+	var lane := 0 if absf(pos.z - ALLEY_Z) > absf(pos.z) else 1
+	var id := _spawn_toy(t, 0, UNITS[0][3], pos + _at(t, Vector2(-1.5, 0)) - _at(t, Vector2.ZERO), pid, lane, {"until": _clock + secs, "hp": hp, "force": true})
+	if toys.has(id):
+		# Start it at the nearest point of its lane.
+		var d: Dictionary = toys[id]
+		var best := 0
+		var bd := 1e9
+		for i in d.pts.size():
+			var dd: float = (d.pts[i] as Vector3).distance_to(pos)
+			if dd < bd:
+				bd = dd
+				best = i
+		d.wp = best
+	game.fx("boom", pos, 1.5)
+
+
+## BEA's RALLY: her team's toys near her get faster and hit harder.
+func rally(t: int, pos: Vector3, r: float, add: float, secs: float) -> void:
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < r:
+			o.rally = add
+			o.rally_t = _clock + secs
+
+
+## KEV's FORT TIME: 4 cardboard panels in a ring round the spot, for secs.
+func fort(t: int, spot: Vector3, secs: float, _pid: int) -> void:
+	for k in 4:
+		var a := TAU * k / 4.0 + PI * 0.25
+		var at := spot + Vector3(cos(a), 0, sin(a)) * 2.0
+		var e = game.spawn("prop", at + Vector3.UP * 0.9, {"size": Vector3(2.6, 1.8, 0.2), "color": Color(0.78, 0.62, 0.42), "frozen": true, "nograb": true,
+			"mass": 40.0, "fragility": 0.0, "name": "%s fort" % TEAM_NAMES[t]})
+		e.global_basis = Basis(Vector3.UP, -a + PI * 0.5)
+		var id: int = e.eid
+		later(secs, func(): game.despawn(id))
+	game.fx("boom", spot, 1.2)
+
+
+## BO's bubbles: a kid floats up, helpless.
+func float_kid(q, secs: float, by_team: int, by_pid: int) -> void:
+	if q == null or not is_instance_valid(q) or teams.get(q.peer_id, -1) != 1 - by_team or q.knocked > 0.0 and napping(q.peer_id):
+		return
+	q.knock(secs)
+	var d: Dictionary = heroes.kid(q.peer_id)
+	d.float_t = _clock + secs
+	q.apply_central_impulse(Vector3.UP * 5.0 * q.mass)
+	game.fx("splash", q.global_position + Vector3.UP, 1.0)
+	zone_fx(q.global_position, 0.9, secs, "bubble")
+	heroes.mitigate(q.peer_id, 0.0, by_pid)
+
+
+## A ground effect: {pos, r, t, until, dps, by, slow?, kind, toss?, ally_haste?, ground?}.
+func add_zone(z: Dictionary) -> void:
+	z["next"] = _clock
+	zones.append(z)
+	zone_fx(z.pos, z.r, float(z.until) - _clock, str(z.kind))
+
+
+func _zones_tick(dt: float) -> void:
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		if _clock > float(z.until):
+			zones.remove_at(i)
+			continue
+		var t: int = z.t
+		var tick := _clock >= float(z.next)
+		if tick:
+			z.next = _clock + 0.5
+		for id in toys.keys():
+			var o: Dictionary = toys.get(id, {})
+			if o.is_empty() or o.t == t or not is_instance_valid(o.b) or not _near2(o.b.global_position, z.pos, z.r):
+				continue
+			if o.u.has("fly") and z.get("ground", false):
+				continue
+			if z.has("slow"):
+				o.b.set_meta("glued", _clock + 0.3)
+			if tick:
+				_hurt_toy(id, float(z.dps) * 0.5, t, int(z.by))
+				if z.get("toss", false) and toys.has(id):
+					o.b.apply_central_impulse(Vector3.UP * 3.0 * minf(o.b.mass, 20.0))
+		for q in players():
+			if not _near2(q.global_position, z.pos, z.r):
+				continue
+			var qt: int = teams.get(q.peer_id, -1)
+			if qt == t and z.has("ally_haste"):
+				heroes.haste(q.peer_id, float(z.ally_haste), 0.3)
+			if qt != 1 - t:
+				continue
+			if z.has("slow"):
+				heroes.slow(q.peer_id, float(z.slow), 0.3)
+			if tick:
+				_hurt_kid(q, float(z.dps) * 0.5, t, int(z.by))
+				if z.get("toss", false):
+					q.apply_central_impulse(Vector3.UP * 4.0 * q.mass)
+	if not zones.is_empty():
+		var any := false
+		for z in zones:
+			if z.kind == "volcano":
+				any = true
+		if any and fmod(_clock, 0.5) < dt:
+			for z in zones:
+				if z.kind == "volcano":
+					game.fx("fire", z.pos + Vector3(randf_range(-1, 1), 0.3, randf_range(-1, 1)), 1.0)
+
+
+# ------------------------------------------------------------------ kids
+
+func max_hp(pid: int) -> float:
+	return heroes.max_hp(pid) if heroes != null else 250.0
+
+
+func in_tent(p) -> bool:
+	return _near2(p.global_position, _at(teams.get(p.peer_id, 0), NAP_TENT), 3.0)
+
+
+func napping(pid: int) -> bool:
+	return nap_until.has(pid) and _clock < float(nap_until[pid])
+
+
+## Team t can see kid q (PJ PIP's SNEAK hides him from towers, toys and targeting further than 4 m).
+func can_see(t: int, q) -> bool:
+	if heroes == null or not heroes.sneaking(q.peer_id):
+		return true
 	for p in players():
-		var pid: int = p.peer_id
-		var b: int = game.inputs.get(pid, {}).get("b", 0)
-		var pressed := b & ~int(_prev_b.get(pid, 0))
-		_prev_b[pid] = b
-		if (pressed & 8) and p.knocked <= 0.0 and p.grab_target == null:
-			_use(p)
+		if teams.get(p.peer_id, -1) == t and _near2(p.global_position, q.global_position, 4.0):
+			return true
+	return false
 
 
-func _pay(s: Dictionary, amount: float) -> void:
-	s.wallet -= amount
-	spent[s.pid] = spent.get(s.pid, 0.0) + amount
-	econ_m[_slot_team(s)].w_spent += amount
+## A kid's hit on a kid (basic attacks and abilities): tower and toy aggro, then the damage.
+func hit_kid(p, dmg: float, by_team: int, by_pid: int) -> void:
+	_hurt_kid(p, dmg, by_team, by_pid, true)
 
 
-func _pot_pay(t: int, amount: float) -> void:
-	pot[t] -= amount
-	econ_m[t].p_spent += amount
-
-
-## Economy numbers per team (labs and tuning): what went into wallets / the pot and what was spent.
-var econ_m := [{"w_in": 0.0, "p_in": 0.0, "w_spent": 0.0, "p_spent": 0.0, "w_sum": 0.0, "p_sum": 0.0, "p_max": 0.0, "n": 0},
-	{"w_in": 0.0, "p_in": 0.0, "w_spent": 0.0, "p_spent": 0.0, "w_sum": 0.0, "p_sum": 0.0, "p_max": 0.0, "n": 0}]
-
-
-func _econ_sample() -> void:
-	for t in 2:
-		var m: Dictionary = econ_m[t]
-		var w := 0.0
-		for s in slots[t]:
-			w += s.wallet
-		m.w_sum += w / maxi(1, slots[t].size())
-		m.p_sum += pot[t]
-		m.p_max = maxf(m.p_max, pot[t])
-		m.n += 1
-
-
-func _use(p) -> void:
+func _hurt_kid(p, dmg: float, by_team: int, by_pid: int, kid_hit := false) -> void:
 	var pid: int = p.peer_id
 	var t: int = teams.get(pid, -1)
-	if t < 0:
+	if t == by_team or t < 0 or napping(pid) or heroes == null:
 		return
-	var me = _slot_of(pid)
-	# Toy store: pick a tree, or later RE-TOOL to another one (keeps your tier and upgrade money).
-	for i in 4:
-		if _on(p, t, STORE[i]):
-			if me != null and me.tree < 0:
-				_pick(t, me, i)
-			elif me != null and me.tree != i and _clock >= float(me.get("switch_at", 0.0)):
-				var cost := _switch_cost(me)
-				if me.wallet >= cost:
-					_pay(me, cost)
-					_switch(t, me, i)
-			return
-	# Factory plots.
-	for s in slots[t]:
-		if s.tree < 0:
+	if kid_hit and by_pid != 0:
+		_aggro(game.players_by_peer.get(by_pid), p)
+	dmg = heroes.mitigate(pid, dmg, by_pid)
+	kid_hurt[pid] = _clock
+	kid_hp[pid] = float(kid_hp.get(pid, max_hp(pid))) - dmg
+	if by_pid > 0 and dmg >= 1.0:
+		dmg_fx(by_pid, p.global_position, int(roundf(dmg)), kid_hp[pid] <= 0.0 and not heroes.nonap(pid))
+	if kid_hp[pid] > 0.0:
+		return
+	if heroes.nonap(pid):
+		kid_hp[pid] = 1.0
+		return
+	_ko(p, by_team, by_pid)
+
+
+## A kid hit one of our kids: our towers in range of both, and our toys near the attacker, go for them (2 s).
+func _aggro(attacker, victim) -> void:
+	if attacker == null or not is_instance_valid(attacker):
+		return
+	var vt: int = teams.get(victim.peer_id, 0)
+	for i in TOWERS.size():
+		var tw = towers[vt][i]
+		if tw == null:
 			continue
-		if _on(p, t, _upgrade_pad(t, s.plot)):
-			if s.tier >= 4 or me == null:
-				return
-			var need: float = UP_COST[s.tier] - s.funded
-			var give := minf(need, floorf(me.wallet))
-			if give < 1.0:
-				return
-			_pay(me, give)
-			s.funded += give
-			if me != s:
-				chipped[pid] = chipped.get(pid, 0.0) + give
-			if s.funded >= UP_COST[s.tier] - 0.01:
-				s.funded = 0.0
-				s.tier += 1
-				s.wave_t = minf(s.wave_t, 2.0)
-				var fe = game.entities.get(s.fac)
-				if fe != null:
-					fe.state = s.tier
-				game.fx("poof", _at(t, PLOTS[s.plot], 1.5), 2.0)
-				game.announce("%s's %s is tier %d: %s%s" % [s.name, TREES[s.tree], s.tier, UNITS[s.tree][s.tier - 1].name, " (BOSS!)" if s.tier == 4 else ""], s.tier == 4)
-			return
-		if _on(p, t, _send_pad(t, s.plot)):
-			if me == null:
-				return
-			var cost: int = SEND_COST[s.tier]
-			if me.wallet >= cost:
-				_pay(me, cost)
-				_send(t, s, me)
-			return
-	# Towers.
-	for i in 4:
-		if _on(p, t, TOWER_PLOTS[i][0], 1.2) and towers[t][i] == null:
-			var cost2: float = TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _behind(t) else 1.0)
-			if pot[t] >= cost2:
-				_pot_pay(t, cost2)
-				_build_tower(t, i)
-				game.announce("%s built a %s" % [pname_of(pid), "dart tower" if TOWER_PLOTS[i][1] == "dart" else "sprinkler"])
-			return
-	if _on(p, t, PAD_REINFORCE) and reinforce[t] < 3 and pot[t] >= REINFORCE_COST[reinforce[t]]:
-		_pot_pay(t, REINFORCE_COST[reinforce[t]])
-		reinforce[t] += 1
-		for pc in pieces[t]:
-			pc.max = _piece_hp() * (1.0 + 0.25 * reinforce[t])
+		var b = game.entities.get(tw.eid)
+		if b == null:
+			continue
+		var r: float = _tower_range(tw, attacker)
+		if _near2(b.global_position, victim.global_position, r) and _near2(b.global_position, attacker.global_position, r):
+			tw.force = attacker
+			tw.force_t = _clock + 2.0
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == vt and is_instance_valid(o.b) and _near2(o.b.global_position, attacker.global_position, 8.0):
+			o.force = attacker
+			o.force_t = _clock + 2.0
+			o.re = 0.0
+
+
+## Knocked out: the KO bounty and XP (killer and assisters), K / D / A, then a nap in the tent.
+func _ko(p, by_team: int, by_pid: int) -> void:
+	var pid: int = p.peer_id
+	var t: int = teams.get(pid, 0)
+	var d: Dictionary = heroes.kid(pid)
+	var lv := int(d.lv)
+	var pos: Vector3 = p.global_position
+	var killer := by_pid if by_pid != 0 and teams.get(by_pid, -1) == 1 - t and game.players_by_peer.has(by_pid) else 0
+	var hitters: Array = []
+	var last_t := -1e9
+	for q in d.hitby:
+		if _clock - float(d.hitby[q]) < ASSIST_T and teams.get(q, -1) == 1 - t and game.players_by_peer.has(q):
+			hitters.append(q)
+			if killer == 0 and float(d.hitby[q]) > last_t:
+				last_t = float(d.hitby[q])
+	if killer == 0 and not hitters.is_empty():
+		for q in hitters:
+			if is_equal_approx(float(d.hitby[q]), last_t):
+				killer = q
+	var assists: Array = []
+	for q in hitters:
+		if q != killer and _near2(game.players_by_peer[q].global_position, pos, ASSIST_R):
+			assists.append(q)
+	if killer != 0:
+		var gold := 60.0 + 6.0 * lv + clampf(20.0 * (int(d.streak) - 2), 0.0, 100.0) + (50.0 if not _first_blood else 0.0)
+		_first_blood = true
+		var ks = _slot_of(killer)
+		if ks != null:
+			earn(ks, gold, pos)
+		var kd: Dictionary = heroes.kid(killer)
+		kd.kills = int(kd.kills) + 1
+		kd.streak = int(kd.streak) + 1
+		for a in assists:
+			var s = _slot_of(a)
+			if s != null:
+				earn(s, 40.0 / assists.size(), pos)
+			heroes.kid(a).assists = int(heroes.kid(a).assists) + 1
+		_share_xp(1 - t, pos, 0.0, 60.0 + 14.0 * lv, [killer] + assists)
+	elif by_team >= 0 and by_team <= 1:
+		_share_xp(by_team, pos, ASSIST_R, (60.0 + 14.0 * lv) * 0.5)
+	if by_team >= 0 and by_team <= 1:
+		team_kos[by_team] += 1
+	d.deaths = int(d.deaths) + 1
+	d.streak = 0
+	d.hitby = {}
+	d.chan = {}
+	feed("ko", killer, pid, 1 - t)
+	game.fx("poof", pos, 1.0)
+	p._release()
+	respawn(p, _at(t, NAP_TENT + Vector2(randf_range(-1.4, 1.4), randf_range(-1.0, 1.0)), 1.2))
+	var nap: float = NAP_BASE + NAP_LV * lv + (3.0 if _recess else 0.0)
+	p.knock(nap)
+	nap_until[pid] = _clock + nap
+	kid_hp[pid] = max_hp(pid)
+
+
+func _kids_tick(dt: float) -> void:
+	for p in players():
+		var pid: int = p.peer_id
+		var t: int = teams.get(pid, 0)
+		if not kid_hp.has(pid):
+			kid_hp[pid] = max_hp(pid)
+		kid_hp[pid] = minf(float(kid_hp[pid]), max_hp(pid))
+		var pos: Vector3 = p.global_position
+		# The fountain: your yard heals HP and energy fast.
+		if _in_yard(pos, t):
+			heroes.heal(pid, max_hp(pid) * FOUNTAIN * dt)
+			var d: Dictionary = heroes.kid(pid)
+			d.en = minf(heroes.max_energy(pid), float(d.en) + heroes.max_energy(pid) * FOUNTAIN * dt)
+		# Sandbox drags your feet.
+		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y:
+			var hv := Vector3(p.linear_velocity.x, 0, p.linear_velocity.z)
+			p.apply_central_force(-hv * 9.0 * p.mass)
+
+
+## A thrown kid counts as a hit on them (tower and toy aggro), no damage.
+func on_slap(a, b) -> void:
+	var ta: int = teams.get(a.peer_id, -1)
+	var tb: int = teams.get(b.peer_id, -1)
+	if ta >= 0 and tb >= 0 and ta != tb:
+		_aggro(a, b)
+
+
+# ------------------------------------------------------------------ targeting helpers (heroes use these)
+
+## Enemy kids (awake, seen, not in their tent) and enemy toys within r of pos, inside a cone of half-angle deg.
+func enemies_in(t: int, pos: Vector3, fwd: Vector3, r: float, deg: float) -> Array:
+	var out: Array = []
+	var cosv := cos(deg_to_rad(deg))
+	for id in toys.keys():
+		var o: Dictionary = toys[id]
+		if o.t == t or not is_instance_valid(o.b):
+			continue
+		var to: Vector3 = o.b.global_position - pos
+		if absf(to.y) > 2.5:
+			continue
+		to.y = 0.0
+		if to.length() < r + _radius_of(o.b) and (deg >= 180.0 or to.length() < 0.6 or fwd.dot(to.normalized()) >= cosv):
+			out.append(o.b)
+	for q in players():
+		if teams.get(q.peer_id, -1) != 1 - t or q.knocked > 0.0 and napping(q.peer_id) or in_tent(q) or not can_see(t, q):
+			continue
+		var to2: Vector3 = q.global_position - pos
+		to2.y = 0.0
+		if to2.length() < r + 0.35 and (deg >= 180.0 or to2.length() < 0.6 or fwd.dot(to2.normalized()) >= cosv):
+			out.append(q)
+	return out
+
+
+## The basic attack's target: an enemy kid, toy or open building within reach, nearest the aim (angle first,
+## then distance).
+func target_at_aim(t: int, pos: Vector3, fa: Vector3, rng: float, deg: float):
+	var best = null
+	var bs := 1e9
+	var cands: Array = enemies_in(t, pos, fa, rng, deg)
+	for i in TOWERS.size():
+		var tw = towers[1 - t][i]
+		if tw != null and tower_open(1 - t, i):
+			var b = game.entities.get(tw.eid)
+			if b != null:
+				cands.append(b)
+	if walls_open(1 - t):
+		for pc in pieces[1 - t]:
 			if pc.on:
-				pc.hp = pc.max
 				var pe = game.entities.get(pc.eid)
 				if pe != null:
-					pe.state = 0
-		game.announce("%s reinforced %s's clubhouse (level %d): walls fixed up and tougher" % [pname_of(pid), TEAM_NAMES[t], reinforce[t]])
+					cands.append(pe)
+	for c in cands:
+		var to: Vector3 = c.global_position - pos
+		to.y = 0.0
+		var r := _radius_of(c) if not c.has_meta("is_player") else 0.35
+		if to.length() > rng + r:
+			continue
+		var ang := 0.0 if to.length() < r + 0.6 else rad_to_deg(fa.angle_to(to.normalized()))
+		if ang > deg:
+			continue
+		var score := ang + to.length() * 2.0
+		if score < bs:
+			bs = score
+			best = c
+	return best
+
+
+## The first enemy along a line (kids; toys too if toys_block), within `width` of it.
+func first_in_line(t: int, pos: Vector3, dir: Vector3, length: float, width: float, toys_block: bool):
+	var best = null
+	var bd := length
+	for c in enemies_in(t, pos, dir, length, 90.0):
+		if not toys_block and not c.has_meta("is_player"):
+			continue
+		var to: Vector3 = c.global_position - pos
+		to.y = 0.0
+		var along := to.dot(dir)
+		var side := (to - dir * along).length()
+		var r := 0.35 if c.has_meta("is_player") else _radius_of(c)
+		if along > 0.0 and along < bd and side < width + r:
+			bd = along
+			best = c
+	return best
+
+
+func toys_near(t: int, pos: Vector3, r: float) -> int:
+	return _toys_near(t, pos, r)
+
+
+func _toys_near(t: int, pos: Vector3, r: float) -> int:
+	var n := 0
+	for id in toys:
+		var d: Dictionary = toys[id]
+		if d.t == t and is_instance_valid(d.b) and _near2(d.b.global_position, pos, r):
+			n += 1
+	return n
+
+
+## WALKIE-TALKIE: your team's tower or toy nearest the crosshair (any distance).
+func walkie_target(t: int, p):
+	var fa: Vector3 = heroes.flat_aim(p)
+	var pos: Vector3 = p.global_position
+	var best = null
+	var ba := 30.0
+	var cands: Array = []
+	for i in TOWERS.size():
+		if towers[t][i] != null:
+			var b = game.entities.get(towers[t][i].eid)
+			if b != null:
+				cands.append(b.global_position)
+	for id in toys:
+		if toys[id].t == t and is_instance_valid(toys[id].b):
+			cands.append(toys[id].b.global_position)
+	for c in cands:
+		var to: Vector3 = c - pos
+		to.y = 0.0
+		if to.length() < 3.0:
+			continue
+		var ang := rad_to_deg(fa.angle_to(to.normalized()))
+		if ang < ba:
+			ba = ang
+			best = c
+	return best
+
+
+## A finished channel: WALKIE-TALKIE or recall.
+func channel_done(p, c: Dictionary) -> void:
+	var t: int = teams.get(p.peer_id, 0)
+	match str(c.kind):
+		"walkie":
+			var to: Vector3 = c.to
+			var side := _at(t, Vector2(1.6, 0)) - _at(t, Vector2.ZERO)
+			respawn(p, Vector3(to.x + side.x, 1.2, to.z + randf_range(-0.8, 0.8)))
+			game.fx("poof", to, 1.2)
+		"recall":
+			respawn(p, _at(t, NAP_TENT, 1.2))
+			game.fx("tape", p.global_position + Vector3.UP, 1.2)
+
+
+func on_cast(_pid: int, _slot: int) -> void:
+	pass
+
+
+## Run f after secs (server clock).
+func later(secs: float, f: Callable) -> void:
+	_later.append([_clock + secs, f])
+
+
+func _later_tick() -> void:
+	if _later.is_empty():
 		return
-	for k in [["whistle", PAD_WHISTLE], ["bell", PAD_BELL]]:
-		if _on(p, t, k[1]) and _supers_on and _clock >= super_cd[t][k[0]] and pot[t] >= SUPER_COST[k[0]]:
-			_pot_pay(t, SUPER_COST[k[0]])
-			_super(t, k[0])
-			return
-	if _on(p, t, PAD_SPLIT):
-		_split_pot(t, pid)
-		return
-	if _on(p, t, PAD_ARMOR) and armor[t] < ARMOR_COST.size() and pot[t] >= ARMOR_COST[armor[t]]:
-		_pot_pay(t, ARMOR_COST[armor[t]])
-		armor[t] += 1
-		game.announce("%s bought TOY ARMOR %d: %s toys have +%d%% HP" % [pname_of(pid), armor[t], TEAM_NAMES[t], int(ARMOR_HP * armor[t] * 100)])
-		return
-	if _on(p, t, PAD_VITAMIN) and vitamins[t] < VITAMIN_COST.size() and pot[t] >= VITAMIN_COST[vitamins[t]]:
-		_pot_pay(t, VITAMIN_COST[vitamins[t]])
-		vitamins[t] += 1
-		for q in players():
-			if teams.get(q.peer_id, -1) == t:
-				kid_hp[q.peer_id] = minf(_max_hp(q.peer_id), kid_hp.get(q.peer_id, 0.0) + (15.0 if q.peer_id < 0 else VITAMIN_HP))
-		game.announce("%s bought KID VITAMINS %d: %s kids are tougher (%d HP)" % [pname_of(pid), vitamins[t], TEAM_NAMES[t], int(KID_HP + VITAMIN_HP * vitamins[t])])
-		return
-	if _on(p, t, PAD_MERC) and _clock >= merc_at[t] and pot[t] >= MERC_COST:
-		_pot_pay(t, MERC_COST)
-		_hire_mercs(t, pid)
-		return
-
-
-## Half the pot, shared evenly between every teammate's wallet (bots too: they spend it on upgrades).
-func _split_pot(t: int, by: int) -> void:
-	if _clock < split_at[t] or pot[t] < SPLIT_MIN or slots[t].is_empty():
-		return
-	var share := floorf(pot[t] * SPLIT_SHARE / slots[t].size())
-	if share < 1.0:
-		return
-	for s in slots[t]:
-		s.wallet += share
-		econ_m[t].w_in += share
-		_income(s, share, "split")
-	_pot_pay(t, share * slots[t].size())
-	split_at[t] = _clock + SPLIT_CD
-	game.announce("%s SPLIT THE POT: $%d to every %s wallet" % [pname_of(by), int(share), TEAM_NAMES[t]])
-
-
-## A squad of tier-3 toys from a random tree, out of the yard mouth on the main road.
-func _hire_mercs(t: int, by: int) -> void:
-	merc_at[t] = _clock + MERC_CD
-	var tree := randi() % TREES.size()
-	var u: Dictionary = UNITS[tree][2]
-	var n: int = MERC_N * int(u.get("n", 1))
-	var base := _at(t, Vector2(33.5, 0))
-	for k in n:
-		if supply[t] + int(u.sup) > SUPPLY_CAP + SEND_OVER:
-			break
-		_spawn_toy(t, tree, 3, base + Vector3(randf_range(-1, 1), 0, randf_range(-2.5, 2.5)), by)
-	game.fx("poof", base + Vector3.UP, 1.6)
-	game.announce("%s hired MERCS: %d %ss march for %s!" % [pname_of(by), n, u.name, TEAM_NAMES[t]])
-
-
-## Recent money in, per player, for the HUD feed: [[amount, kind, clock], ...] newest first.
-var income_log := {}
-
-
-func _income(s: Dictionary, amount: float, kind: String) -> void:
-	if amount < 0.5:
-		return
-	var l: Array = income_log.get(s.pid, [])
-	l.push_front([int(roundf(amount)), kind, _clock])
-	if l.size() > 4:
-		l.resize(4)
-	income_log[s.pid] = l
-
-
-func _behind(t: int) -> bool:
-	return _pieces_up(t) < _pieces_up(1 - t) - 1
+	var due: Array = []
+	for i in range(_later.size() - 1, -1, -1):
+		if _clock >= float(_later[i][0]):
+			due.append(_later[i][1])
+			_later.remove_at(i)
+	for f in due:
+		if (f as Callable).is_valid():
+			(f as Callable).call()
 
 
 # ------------------------------------------------------------------ economy
+
+func earn(s: Dictionary, amount: float, at := Vector3.INF) -> void:
+	if amount <= 0.0:
+		return
+	s.wallet = float(s.wallet) + amount
+	if at.is_finite() and s.pid > 0 and amount >= 1.0:
+		coin_fx(s.pid, at, int(roundf(amount)))
+
+
+func pay(s: Dictionary, amount: float) -> void:
+	s.wallet = float(s.wallet) - amount
+	spent[s.pid] = spent.get(s.pid, 0.0) + amount
+
+
+func income(s: Dictionary) -> float:
+	return ALLOWANCE + float(s.inc)
+
 
 func _allowance_tick(dt: float) -> void:
 	_tick_t -= dt
 	if _tick_t > 0.0:
 		return
 	_tick_t = TICK
-	_econ_sample()
 	for t in 2:
-		var n: int = maxi(1, slots[t].size())
 		for s in slots[t]:
-			var a: float = _allowance(t, s)
-			s.wallet += a * PERSONAL
-			_income(s, a * PERSONAL, "allowance")
-			pot[t] += a * (1.0 - PERSONAL)
-			econ_m[t].w_in += a * PERSONAL
-			econ_m[t].p_in += a * (1.0 - PERSONAL)
-		if _behind(t):
-			pot[t] += 3.0 * (_pieces_up(1 - t) - _pieces_up(t))
+			s.wallet = float(s.wallet) + income(s) * _econ
+			if hero_of_pid(s.pid) >= 0 and _gates_open:
+				heroes.give_xp(s.pid, PASSIVE_XP)
 
 
-func _allowance(t: int, s: Dictionary) -> float:
-	var n: int = maxi(1, slots[t].size())
-	var extra: float = combat.allowance_bonus(s.pid) if combat != null else 0.0
-	return TEAM_ALLOWANCE / n * (BOT_ALLOWANCE if s.bot else 1.0) * _econ + s.bonus + extra
+# ------------------------------------------------------------------ player actions (lunch_ui.gd raw keys -> RPC)
+## kind: 0 ultimate (F), 1 learn a slot (arg; Ctrl+F or a "+" click), 2 use item slot arg (1-6), 3 recall /
+## buyback (B), 4 buy shop item arg (LunchItems.ORDER index), 5 sell item slot arg.
+@rpc("any_peer", "call_remote", "reliable")
+func _s_act(kind: int, arg: int) -> void:
+	act(multiplayer.get_remote_sender_id(), kind, arg)
+
+
+## The host's own keys call this directly. "" = done, else why not (labs).
+func act(pid: int, kind: int, arg: int) -> String:
+	var p = game.players_by_peer.get(pid)
+	var s = _slot_of(pid)
+	if p == null or not is_instance_valid(p) or heroes == null or s == null or hero_of_pid(pid) < 0:
+		return "no kid"
+	match kind:
+		0:
+			return heroes.cast(p, 3)
+		1:
+			return "" if heroes.rank_up(pid, clampi(arg, 0, 3)) else "can't"
+		2:
+			return LunchItems.use(heroes, p, arg)
+		3:
+			if napping(pid):
+				return _buyback(p, s)
+			if p.knocked > 0.0 or carrying_lunch(p):
+				return "busy"
+			heroes.channel(pid, "recall", RECALL_T)
+			return ""
+		4:
+			if not _in_yard(p.global_position, teams.get(pid, 0)) or arg < 0 or arg >= LunchItems.ORDER.size():
+				return "not home"
+			return LunchItems.buy(heroes, pid, s, LunchItems.ORDER[arg])
+		5:
+			if not _in_yard(p.global_position, teams.get(pid, 0)):
+				return "not home"
+			return "" if LunchItems.sell(heroes, pid, s, arg) else "empty"
+	return "?"
+
+
+func buyback_cost(pid: int) -> int:
+	return 50 + 10 * int(heroes.kid(pid).lv) if heroes != null else 0
+
+
+## MOM'S PICK-UP: pay to wake up in the tent now (3 minute cooldown).
+func _buyback(p, s: Dictionary) -> String:
+	var pid: int = p.peer_id
+	var d: Dictionary = heroes.kid(pid)
+	if _clock < float(d.bb_t):
+		return "cooldown"
+	var c := buyback_cost(pid)
+	if float(s.wallet) < c:
+		return "money"
+	pay(s, c)
+	d.bb_t = _clock + BUYBACK_CD
+	nap_until.erase(pid)
+	p.knocked = 0.0
+	kid_hp[pid] = max_hp(pid)
+	game.fx("tape", p.global_position + Vector3.UP, 1.5)
+	return ""
+
+
+# ------------------------------------------------------------------ client effects (projectiles, ground rings, coins, the kill feed)
+
+func shot_fx(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.shot(from, to, dur, kind)
+	_bcast_mode("_c_shot_u", [from, to, dur, kind])
+
+
+func zone_fx(pos: Vector3, r: float, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.zone(pos, r, dur, kind)
+	_bcast_mode("_c_zone_u", [pos, r, dur, kind])
+
+
+func coin_fx(pid: int, at: Vector3, amount: int) -> void:
+	if pid == multiplayer.get_unique_id():
+		if ui != null:
+			ui.coin(at, amount)
+	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_coin", at, amount)
+
+
+## The kill feed: kind ko / tower / wall / alarm; a = who did it (0 = toys or a tower), b = who got it.
+func feed(kind: String, a: int, b: int, team: int) -> void:
+	var an := pname_of(a) if a != 0 else ""
+	var bn := pname_of(b) if b != 0 and b != -1 else ""
+	var ah := hero_of_pid(a) if a != 0 else -1
+	var bh := hero_of_pid(b) if b != 0 and b != -1 else -1
+	if ui != null:
+		ui.feed(kind, an, ah, bn, bh, team)
+	_bcast_mode("_c_feed", [kind, an, ah, bn, bh, team])
+
+
+func _bcast_mode(method: String, args: Array) -> void:
+	var peers := multiplayer.get_peers()
+	for pid in Net.audience():
+		if pid != 1 and peers.has(pid):
+			callv("rpc_id", [pid, method] + args)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_shot_u(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.shot(from, to, dur, kind)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_zone_u(pos: Vector3, r: float, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.zone(pos, r, dur, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_feed(kind: String, an: String, ah: int, bn: String, bh: int, team: int) -> void:
+	if ui != null:
+		ui.feed(kind, an, ah, bn, bh, team)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_coin(at: Vector3, amount: int) -> void:
+	if ui != null:
+		ui.coin(at, amount)
 
 
 # ------------------------------------------------------------------ bots
-## Bots are player bodies with fake inputs. Weaker (slower, less health, clumsy slaps), slow builders,
-## wander the lanes, defend and repair, return a dropped lunch, never steal.
+## Bots are player bodies with fake inputs: the same heroes, levels, items and abilities as people, a bit
+## weaker (x0.85 damage) and clumsy (a random delay on every decision). They lane behind their wave, last-hit
+## most of the time, fight when they have the numbers, go home hurt, shop at home, send from the chests,
+## push lanes together (towers, then walls) and steal through a gap.
 
 func _bots_tick(dt: float) -> void:
 	for t in 2:
@@ -1758,24 +2347,39 @@ func _bots_tick(dt: float) -> void:
 				_bot(t, s, dt)
 
 
+func _bot_lane(t: int, s: Dictionary) -> int:
+	return slots[t].find(s) % 2
+
+
 func _bot(t: int, s: Dictionary, dt: float) -> void:
 	var p = game.players_by_peer.get(s.pid)
 	if p == null or not is_instance_valid(p):
 		return
 	var br: Dictionary = s.brain
-	if br.is_empty():
-		br.merge({"think": randf() * 1.0, "goal": p.global_position, "do": "", "tgt": null, "slap_t": 0.0, "pb": 0,
-			"pick_at": randf_range(3.0, 12.0), "lane": 0 if randf() < 0.75 else 1, "front": randf_range(-4, 2), "wander": 0.0})
+	if not br.has("think"):
+		br.merge({"think": randf() * 1.0, "goal": p.global_position, "do": "", "tgt": null, "pb": 0, "front": randf_range(-1.5, 1.5),
+			"ab_t": randf_range(0.5, 1.5), "shop_t": 0.0, "send_t": randf_range(20.0, 40.0)})
 	var pos: Vector3 = p.global_position
 	var b := 0
+	if hero_of_pid(s.pid) < 0 or not _gates_open and not Net.lab.begins_with("lunch_"):
+		game.inputs[s.pid] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": p.facing, "b": 0}
+		return
 	br.think -= dt
 	if br.think <= 0.0:
-		br.think = randf_range(0.4, 0.8)
+		br.think = randf_range(0.35, 0.7)
 		_bot_plan(t, s, p, br)
 	var goal: Vector3 = br.goal
 	var tgt = br.tgt
-	if (br.do == "fight" or (br.do == "push" and br.get("chase", false))) and tgt != null and is_instance_valid(tgt):
-		goal = tgt.global_position
+	var hero: Dictionary = heroes.hero_of(s.pid)
+	var rng: float = heroes.attack_range(s.pid)
+	var in_reach := false
+	if tgt != null and is_instance_valid(tgt) and br.do in ["fight", "lane", "push"]:
+		var keep: float = (rng - 1.0) if hero.ranged else 0.9
+		var tp: Vector3 = tgt.global_position
+		var d2 := Vector2(tp.x - pos.x, tp.z - pos.z).length()
+		in_reach = d2 <= rng + (_radius_of(tgt) if not tgt.has_meta("is_player") else 0.35) - 0.1
+		if br.do != "push" or br.get("chase", false) or in_reach:
+			goal = tp if d2 > keep else pos
 	if br.do in ["steal", "steal_run"]:
 		goal = _steal_goal(t, pos, br)
 	elif br.do == "push" and _in_box(pos, 1 - t):
@@ -1784,9 +2388,11 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 		goal = _bot_route(pos, goal)
 	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
 	var m := Vector2.ZERO
-	var close := 0.5 if br.do in ["pad", "repair_go", "lunch", "steal", "steal_run"] else 1.0
+	var close := 0.5 if br.do in ["press", "repair_go", "lunch", "steal", "steal_run", "home"] else 1.0
 	if to.length() > close:
-		m = Vector2(to.x, to.z).normalized() * (0.8 if s.bot else 1.0)
+		m = Vector2(to.x, to.z).normalized() * (0.85 if s.bot else 1.0)
+	if br.do == "recall":
+		m = Vector2.ZERO
 	var aim: Vector3 = Vector3(to.x, 0, to.z).normalized() if to.length() > 0.1 else p.facing
 	# Stuck on a tower, a fence end or a pile of toys: sidestep and hop.
 	var hvb := Vector2(p.linear_velocity.x, p.linear_velocity.z).length()
@@ -1803,25 +2409,30 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 		m = (br.side as Vector2 + m * 0.3).normalized() * 0.9
 		if (int(br.pb) & 1) == 0 and randf() < 0.1:
 			b |= 1
-	br.slap_t -= dt
-	combat.bot_buttons(p, s, br, dt)
+	# Attack what's in reach (the hero module times the swings).
+	if in_reach:
+		var ta: Vector3 = tgt.global_position - pos
+		ta.y = 0.0
+		if ta.length() > 0.05:
+			aim = ta.normalized()
+		b |= 4
+	# Abilities, now and then.
+	br.ab_t = float(br.ab_t) - dt
+	if br.ab_t <= 0.0:
+		br.ab_t = randf_range(0.4, 1.0) if s.bot else 0.3
+		var foe = br.get("foe")
+		if foe == null or not is_instance_valid(foe):
+			foe = tgt if tgt != null and is_instance_valid(tgt) else null
+		heroes.bot_cast(p, foe, br)
 	match br.do:
-		"pad":
-			if str(br.get("buy", "")) != "" and _near2(pos, br.goal, 0.75):
-				combat.buy(s.pid, br.buy)
-				br.buy = ""
+		"press":
+			var key: String = br.get("key", "")
+			if key != "" and buttons.pos_of(key).distance_to(pos) < 2.6:
+				var pr: String = buttons.press(s.pid, "m", key.get_slice("|", 1))
+				br.key = ""
 				br.do = "done"
-				br.think = 0.5
-			elif (int(br.pb) & 8) == 0 and _near2(pos, br.goal, 0.75):
-				b |= 8
-				br.do = "done"
-				br.think = 0.5
-		"fight":
-			if tgt != null and is_instance_valid(tgt) and _near2(pos, tgt.global_position, 1.4) and br.slap_t <= 0.0:
-				br.slap_t = randf_range(0.9, 1.6) if s.bot else 0.6
-				aim = Vector3(to.x, 0, to.z).normalized() if to.length() > 0.05 else aim
-				if (int(br.pb) & 4) == 0:
-					b |= 4
+				br.think = 0.3
+				br.pressed = pr
 		"repair_go":
 			var pe = game.entities.get(int(br.get("piece", 0)))
 			if pe != null and is_instance_valid(pe) and _near2(pos, pe.global_position, 1.6):
@@ -1829,21 +2440,14 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 		"repair_carry":
 			b |= 2
 		"push":
-			# A wall (br.wall) or something in the way (br.tgt): face it and slap.
-			var hit_at: Vector3 = Vector3.INF
-			if tgt != null and is_instance_valid(tgt) and _near2(pos, tgt.global_position, 1.4):
-				hit_at = tgt.global_position
-			elif br.get("wall", Vector3.INF) != Vector3.INF and _near2(pos, br.wall, 1.5):
-				hit_at = br.wall
-				m = Vector2.ZERO
-			if hit_at != Vector3.INF:
-				var tw := Vector3(hit_at.x - pos.x, 0, hit_at.z - pos.z)
+			# A wall (br.wall): face it and hit.
+			if br.get("wall", Vector3.INF) != Vector3.INF and _near2(pos, br.wall, rng + 1.1):
+				var tw := Vector3(br.wall.x - pos.x, 0, br.wall.z - pos.z)
 				if tw.length() > 0.05:
 					aim = tw.normalized()
-				if br.slap_t <= 0.0:
-					br.slap_t = randf_range(0.9, 1.6) if s.bot else 0.6
-					if (int(br.pb) & 4) == 0:
-						b |= 4
+				if _near2(pos, br.wall, 1.6):
+					m = Vector2.ZERO
+				b |= 4
 		"steal", "steal_run":
 			# Fallen wall slabs lie right in front of the gaps (a 0.3 m ledge): hop over when slowed down.
 			if m.length() > 0.3 and hvb < 1.2 and (int(br.pb) & 1) == 0 and randf() < 0.15:
@@ -1865,6 +2469,8 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 func _zone(p: Vector3) -> String:
 	if absf(p.x) >= 30.6:
 		return "yard0" if p.x < 0.0 else "yard1"
+	if absf(p.x) > 6.3 and absf(p.x) < 29.7 and p.z < -7.3 and p.z > -13.7:
+		return "jg"
 	if p.z < -13.6:
 		return "alley"
 	if absf(p.x) < 6.0 and p.z < -6.6:
@@ -1876,6 +2482,23 @@ func _zone(p: Vector3) -> String:
 func _bot_route(pos: Vector3, goal: Vector3) -> Vector3:
 	var a := _zone(pos)
 	var b := _zone(goal)
+	# The back yards (jungle): in and out through their hedge gaps (road side x 20, alley side x 10).
+	if b == "jg" and a != "jg":
+		var sx := signf(goal.x)
+		var alley := a == "alley"
+		var gap := Vector3(sx * (10.0 if alley else 20.0), 0, -15.0 if alley else -5.8)
+		var inside := Vector3(gap.x, 0, -12.6 if alley else -8.3)
+		if _near2(pos, gap, 1.0):
+			return inside
+		if a == "road" or a == "alley":
+			return gap
+		return _bot_route(pos, gap)
+	if a == "jg" and b != "jg":
+		var sx2 := signf(pos.x)
+		var alley2 := b == "alley"
+		var gap2 := Vector3(sx2 * (10.0 if alley2 else 20.0), 0, -15.0 if alley2 else -5.8)
+		var inside2 := Vector3(gap2.x, 0, -12.6 if alley2 else -8.3)
+		return gap2 if _near2(pos, inside2, 1.0) or (absf(pos.x - gap2.x) < 0.8) else inside2
 	if a == b:
 		return _detour(pos, goal) if a.begins_with("yard") else goal
 	if a.begins_with("yard"):
@@ -1948,19 +2571,18 @@ func _seg_hits_box(a: Vector2, b: Vector2, c: Vector2, h: float) -> bool:
 	return true
 
 
+func _hp_frac(pid: int) -> float:
+	return float(kid_hp.get(pid, 1.0)) / maxf(1.0, max_hp(pid))
+
+
 func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 	var pos: Vector3 = p.global_position
+	var pid: int = s.pid
 	br.tgt = null
-	# Picking a toy box.
-	if s.tree < 0:
-		if _clock > br.pick_at:
-			var tr := _missing_tree(t)
-			br.do = "pad"
-			br.goal = _at(t, STORE[tr])
-			br.pick_tree = tr
-		else:
-			br.do = "idle"
-			br.goal = pos
+	br.foe = null
+	br.chase = false
+	br.sieging = false
+	if br.do == "recall" and not (heroes.kid(pid).chan as Dictionary).is_empty():
 		return
 	# Carrying a wall: take it to the nearest gap.
 	if p.grab_target != null and is_instance_valid(p.grab_target) and p.grab_target.has_meta("piece") and int(p.grab_target.get_meta("piece")) == t:
@@ -1979,22 +2601,44 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 	# Own lunch in trouble: chase the thief / touch it.
 	var lb = lunch[t]
 	if lunch_state[t] == 1:
-		for pid in lunch_carriers[t]:
-			var c = game.players_by_peer.get(pid)
+		for cid in lunch_carriers[t]:
+			var c = game.players_by_peer.get(cid)
 			if c != null and c.global_position.distance_to(pos) < 40.0:
 				br.do = "fight"
 				br.tgt = c
+				br.foe = c
 				return
 	if lunch_state[t] == 2 and is_instance_valid(lb) and lb.global_position.distance_to(pos) < 45.0:
 		br.do = "lunch"
 		br.goal = lb.global_position
 		return
-	# Enemy toys at our clubhouse: defend.
+	var hp := _hp_frac(pid)
 	var home := _at(t, HOME)
+	var in_yard := _in_yard(pos, t)
+	# Hurt: go home (recall when it's quiet), heal at the fountain, shop.
+	if hp < 0.3 or (br.get("healing", false) and hp < 0.92):
+		br.healing = true
+		if in_yard:
+			_bot_shop(t, s, br)
+			br.do = "home"
+			br.goal = _at(t, NAP_TENT + Vector2(-2.5, -3.0))
+			return
+		if _nearest_enemy(t, pos, 12.0) == null and pos.distance_to(home) > 22.0 and randf() < 0.7:
+			if act(pid, 3, 0) == "":
+				br.do = "recall"
+				return
+		br.do = "home"
+		br.goal = _at(t, NAP_TENT)
+		return
+	br.healing = false
+	if in_yard:
+		_bot_shop(t, s, br)
+	# Enemy toys or kids at our clubhouse: defend.
 	var threat = _nearest_enemy(t, home, 14.0)
-	if threat != null and pos.distance_to(home) < 28.0:   # (was 40: the whole team ran home, pushes never got in)
+	if threat != null and pos.distance_to(home) < 28.0:
 		br.do = "fight"
 		br.tgt = threat
+		br.foe = threat
 		return
 	# Fallen walls near home: pick one up.
 	if randf() < 0.6 and _pieces_up(t) < pieces[t].size():
@@ -2016,104 +2660,162 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 			br.piece = best.eid
 			br.goal = best.global_position
 			return
-	# The team is pushing a lane (or our toys are at their clubhouse): go with the group, break walls, steal.
+	# The team is pushing a lane: go with the group, towers, walls, steal.
 	if _bot_push_plan(t, s, p, br):
 		return
+	# A send from a TOY CHEST now and then (when the wallet's still fat after shopping).
+	if br.do == "press" and str(br.get("key", "")) != "" and _clock < float(br.get("press_until", 0.0)):
+		return
+	if in_yard and _clock > float(br.send_t) and _bot_send(t, s, br):
+		return
 	br.wall = Vector3.INF
-	# Something to slap right next to us: do that first.
-	var close_e = _nearest_enemy(t, pos, 4.0)
-	if close_e != null:
+	# The ICE CREAM TRUCK: from 8:00, a team with 2+ more kids up than the other goes for it together.
+	if truck_up() and _kids_up(t) - _kids_up(1 - t) >= 2 and _nearest_kid(1 - t, pos, 9.0, t) == null:
+		var tr = toys.get(int(camps[camps.size() - 1].ids[0]))
+		if tr != null:
+			br.do = "fight"
+			br.tgt = tr.b
+			return
+	# Jungle: WES clears his side's camps between fights; anyone takes a camp right next to them.
+	var jr := 40.0 if is_wes(pid) else 6.0
+	var camp = _camp_for(t, pos, jr)
+	if camp != null and _nearest_kid(1 - t, pos, 10.0, t) == null and hp > 0.5:
 		br.do = "fight"
-		br.tgt = close_e
+		br.tgt = camp
 		return
-	# Shopping (slowly): upgrade when rich, sometimes send, sometimes a tower.
-	if br.do == "pad" and _clock < float(br.get("pad_until", 0.0)) and _pad_still_useful(t, s, br.goal):
-		return
-	br.pad_until = _clock + 18.0
-	var rich: float = 1.25 if s.bot else 1.0
-	if s.tier < 4 and s.wallet >= (UP_COST[s.tier] - s.funded) * rich and randf() < (0.5 if s.bot else 1.0):
-		br.do = "pad"
-		br.goal = _at(t, _upgrade_pad(t, s.plot))
-		return
-	# The SNACK SHACK: a bot buys its next item when that still leaves most of its next tier's money.
-	var want: String = combat.bot_wants(s)
-	if want != "" and randf() < (0.35 if s.bot else 0.6):
-		br.do = "pad"
-		br.buy = want
-		br.goal = _at(t, SHOP)
-		return
-	br.buy = ""
-	var save: float = (UP_COST[s.tier] - s.funded) if s.tier < 4 else 0.0
-	if s.tier >= 2 and s.wallet >= SEND_COST[s.tier] + save * 0.8 and randf() < (0.08 if s.bot else 0.25):
-		br.do = "pad"
-		br.goal = _at(t, _send_pad(t, s.plot))
-		return
-	if pot[t] >= 90.0 and randf() < 0.15:
-		for i in 4:
-			if towers[t][i] == null:
-				br.do = "pad"
-				br.goal = _at(t, TOWER_PLOTS[i][0])
-				return
-	if reinforce[t] < 3 and pot[t] >= REINFORCE_COST[reinforce[t]] + 30.0 and _pieces_up(t) >= pieces[t].size() - 1 and _walls_hurt(t) and randf() < 0.2:
-		br.do = "pad"
-		br.goal = _at(t, PAD_REINFORCE)
-		return
-	# The newer pot buys: tougher toys and kids first, then mercs, and share out what's left over.
-	if randf() < 0.25:
-		if armor[t] < ARMOR_COST.size() and pot[t] >= ARMOR_COST[armor[t]] + 40.0:
-			br.do = "pad"
-			br.goal = _at(t, PAD_ARMOR)
+	# A fight: an enemy kid near and we have the numbers (or they're hurt).
+	var foe = _nearest_kid(1 - t, pos, 7.5, t)
+	if foe != null:
+		var mates := _kids_near(t, foe.global_position, 9.0)
+		var them := _kids_near(1 - t, foe.global_position, 9.0)
+		if mates >= them or _hp_frac(foe.peer_id) < 0.4:
+			br.do = "fight"
+			br.tgt = foe
+			br.foe = foe
 			return
-		if vitamins[t] < VITAMIN_COST.size() and pot[t] >= VITAMIN_COST[vitamins[t]] + 40.0:
-			br.do = "pad"
-			br.goal = _at(t, PAD_VITAMIN)
-			return
-		if _clock >= merc_at[t] and pot[t] >= MERC_COST + 60.0 and supply[t] < SUPPLY_CAP:
-			br.do = "pad"
-			br.goal = _at(t, PAD_MERC)
-			return
-		if _clock >= split_at[t] and pot[t] >= 220.0:
-			br.do = "pad"
-			br.goal = _at(t, PAD_SPLIT)
-			return
-	if _supers_on and randf() < 0.2:
-		if _clock >= super_cd[t].whistle and pot[t] >= SUPER_COST.whistle + 20 and _nearest_enemy_toy_count(t, _at(t, HOME), 16.0) >= 5:
-			br.do = "pad"
-			br.goal = _at(t, PAD_WHISTLE)
-			return
-		if _clock >= super_cd[t].bell and pot[t] >= SUPER_COST.bell + 20 and supply[t] >= 18:
-			br.do = "pad"
-			br.goal = _at(t, PAD_BELL)
-			return
-	# Fight in the lane: near our toys' front, slap the nearest enemy thing.
-	var near = _nearest_enemy(t, pos, 9.0)
-	if near != null:
-		br.do = "fight"
-		br.tgt = near
-		return
-	br.do = "walk"
-	br.wander -= 0.6
-	if br.wander <= 0.0:
-		br.wander = randf_range(6.0, 14.0)
-		br.lane = 0 if randf() < 0.75 else 1
-		br.front = randf_range(-6.0, 6.0)
-	var fx: float = _front_x(t, br.lane) + _f(t) * 1.5 + br.front * 0.5
-	fx = clampf(fx, -27.0, 27.0)
-	br.goal = Vector3(fx, 0, randf_range(-3, 3) if br.lane == 0 else ALLEY_Z)
+	# The lane: behind our wave's front, hitting toys (last hits mostly), out of enemy tower range alone.
+	br.do = "lane"
+	var lane := _bot_lane(t, s)
+	var hero: Dictionary = heroes.hero_of(pid)
+	var back: float = (heroes.attack_range(pid) - 1.0) if hero.ranged else 1.5
+	var fx: float = _front_x(t, lane) - _f(t) * (back + float(br.front))
+	fx = clampf(fx, -27.5, 27.5)
+	var gz: float = clampf(pos.z, -3.5, 3.5) if lane == 0 else ALLEY_Z
+	var goal := Vector3(fx, 0, gz)
+	# Don't stand under an enemy tower without toys to tank it.
+	for i in TOWERS.size():
+		var tw = towers[1 - t][i]
+		if tw == null:
+			continue
+		var tb = game.entities.get(tw.eid)
+		if tb != null and _near2(tb.global_position, goal, 10.0) and _toys_near(t, tb.global_position, 9.0) < 2:
+			goal.x = tb.global_position.x - _f(t) * 10.5
+	br.goal = goal
+	br.tgt = _bot_lane_target(t, s, pos)
 
 
-# ------------------------------------------------------------------ bots: group pushes, walls, steals
-## Every 35-70 s (first push 2.5-3.5 minutes in) a team's bots PUSH one lane together for 100 s (longer while
-## they're breaking walls): they walk with the group (nobody more than a few metres ahead of the middle),
-## slap what's in the way, and once in the enemy yard hit the nearest standing wall piece with slaps,
-## belly flops and shoulder bashes. Also on whenever 3+ of our toys are at their clubhouse. With a gap open
-## and their lunch at home, ONE bot (the team's thief) goes in through the gap, grabs it and carries it to
-## our picnic blanket while the others escort. One bot stays home on guard when a team has 4+ bots.
+## A lane target: an enemy toy in reach; a dying one first most of the time (the last hit).
+func _bot_lane_target(t: int, s: Dictionary, pos: Vector3):
+	var rng: float = heroes.attack_range(s.pid) + 2.5
+	var dmg: float = heroes.attack_dmg(s.pid)
+	var best = null
+	var bs := 1e9
+	var last_hit := randf() < 0.7
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t or o.has("camp") or not is_instance_valid(o.b) or float(o.u.get("fly", 0.0)) >= 2.0 and not heroes.hero_of(s.pid).ranged:
+			continue
+		var dd: float = o.b.global_position.distance_to(pos)
+		if dd > rng:
+			continue
+		var score := dd
+		if last_hit and o.hp <= dmg:
+			score -= 50.0
+		if score < bs:
+			bs = score
+			best = o.b
+	if best == null:
+		best = target_at_aim(t, pos, Vector3(_f(t), 0, 0), heroes.attack_range(s.pid) + 1.5, 180.0)
+		if best != null and best.has_meta("is_player"):
+			best = null
+	return best
+
+
+## Shopping at home: the next thing on the build list, if the wallet covers it.
+func _bot_shop(t: int, s: Dictionary, br: Dictionary) -> void:
+	if _clock < float(br.get("shop_t", 0.0)):
+		return
+	br.shop_t = _clock + randf_range(1.0, 3.0)
+	var d: Dictionary = heroes.kid(s.pid)
+	for k in 3:
+		var key := LunchItems.bot_next(d, str(heroes.hero_of(s.pid).id))
+		if key == "":
+			return
+		var pr: Array = LunchItems.price(d, key)
+		if float(s.wallet) < float(pr[0]):
+			return
+		if act(s.pid, 4, LunchItems.idx(key)) != "":
+			return
+
+
+## A send: the best unlocked one it can afford (after 14:00 only the BOSS) on the lane where its team's front is
+## furthest forward. It walks to that chest and presses the button.
+func _bot_send(t: int, s: Dictionary, br: Dictionary) -> bool:
+	br.send_t = _clock + (3.5 if float(s.wallet) > 450.0 else randf_range(15.0, 35.0))   # (rich: keep sending)
+	var keep := 100.0 if LunchItems.bot_next(heroes.kid(s.pid), str(heroes.hero_of(s.pid).id)) != "" else 0.0   # (build done: spend it all on sends)
+	if randf() < 0.35:
+		keep = 20.0   # (sometimes a send before the next item: an economy that grows)
+	var key := ""
+	var lane := 0 if _front_x(t, 0) * _f(t) >= _front_x(t, 1) * _f(t) else 1
+	var best := -1
+	for i in range(SENDS.size() - 1, -1, -1):
+		if i < SENDS.size() - 1 and _clock > 840.0:
+			continue
+		if _send_why(t, lane, i, s.pid) == "" and float(s.wallet) >= float(SENDS[i].cost) + keep:
+			best = i
+			break
+	if best < 0:
+		return false
+	key = "m|send.%d.%d.%d" % [t, lane, best]
+	br.do = "press"
+	br.key = key
+	br.press_until = _clock + 25.0
+	br.goal = buttons.spot_for(key, 1.0)
+	return true
+
+
+func _nearest_kid(team: int, pos: Vector3, r: float, seen_by: int):
+	var best = null
+	var bd := r
+	for q in players():
+		if teams.get(q.peer_id, -1) != team or q.knocked > 0.0 or in_tent(q) or not can_see(seen_by, q):
+			continue
+		var dd: float = q.global_position.distance_to(pos)
+		if dd < bd:
+			bd = dd
+			best = q
+	return best
+
+
+func _kids_near(team: int, pos: Vector3, r: float) -> int:
+	var n := 0
+	for q in players():
+		if teams.get(q.peer_id, -1) == team and q.knocked <= 0.0 and _near2(q.global_position, pos, r):
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------------ bots: group pushes, towers, walls, steals
+## Every 35-70 s (the first push 2.5-3.5 minutes in) a team's bots PUSH one lane together (the one with the
+## fewest enemy towers left) for 100 s (longer while they're breaking in): they walk with the group, hit the
+## lane's next tower when their toys tank it, and once the lane is broken hit the nearest wall piece. With a
+## gap open and their lunch at home, ONE bot (the team's thief) goes in, grabs it and carries it home while
+## the others escort. One bot stays home on guard when a team has 4+ bots.
 const PUSH_FIRST := Vector2(150.0, 210.0)
 const PUSH_GAP := Vector2(35.0, 70.0)
 const PUSH_LEN := 100.0
 const PUSH_MAX := 150.0
-const STEAL_AT := 420.0     # bots only go for the lunch 7 minutes in (an early gap gets taped back anyway)
+const STEAL_AT := 420.0     # bots only go for the lunch 7 minutes in
 
 
 func _push_tick(t: int) -> void:
@@ -2134,15 +2836,11 @@ func _push_tick(t: int) -> void:
 		var a: float = q.global_position.x * _f(t)
 		if _in_yard(q.global_position, e):
 			busy += 1
-		elif a > -28.0:     # (the group's middle: kids out on the lanes; ones still walking out of our yard catch up)
+		elif a > -28.0:
 			sum += a
 			n += 1
 	pu.gx = sum / n if n > 0 else -999.0
 	pu.n = n
-	if OS.has_environment("LW_DEBUG") and fmod(_clock, 15.0) < 1.0 / 60.0:
-		var th = game.players_by_peer.get(int(pu.thief))
-		var ths := "-" if th == null else "%.0f,%.0f" % [th.global_position.x, th.global_position.z]
-		print("PUSH t=%.0f team=%d on=%s n=%d gx=%.1f in_yard=%d walls=%d/%d toys=%d thief=%s ls=%d" % [_clock, t, pu.on, n, pu.gx, busy, _pieces_up(e), pieces[e].size(), supply[t], ths, lunch_state[e]])
 	if not pu.on:
 		if _clock > PICK_TIME + 30.0 and (_clock >= pu.next or sieging):
 			pu.on = true
@@ -2150,30 +2848,25 @@ func _push_tick(t: int) -> void:
 			pu.until = _clock + PUSH_LEN
 			pu.thief = 0
 			pu.pushes += 1
-			# The lane where our toys are furthest ahead (ties: the main road, mostly).
-			var road: float = _front_x(t, 0) * _f(t)
-			var alley: float = _front_x(t, 1) * _f(t)
-			pu.lane = 1 if alley > road + 4.0 or (absf(alley - road) <= 4.0 and randf() < 0.25) else 0
+			# The lane with the fewest enemy towers left (ties: where our toys are furthest ahead).
+			var left := [0, 0]
+			for i in 4:
+				if towers[e][i] != null:
+					left[int(TOWERS[i][1])] += 1
+			if left[0] != left[1]:
+				pu.lane = 0 if left[0] < left[1] else 1
+			else:
+				pu.lane = 1 if _front_x(t, 1) * _f(t) > _front_x(t, 0) * _f(t) + 4.0 else 0
 		return
 	if busy > 0 or sieging or lunch_state[e] != 0:
 		pu.until = minf(pu.start + PUSH_MAX, maxf(pu.until, _clock + 8.0))
 	if _clock > pu.until:
 		pu.on = false
 		pu.next = _clock + randf_range(PUSH_GAP.x, PUSH_GAP.y)
-	# The thief napped or left: someone else may try.
 	if int(pu.thief) != 0:
 		var th = game.players_by_peer.get(int(pu.thief))
 		if th == null or not is_instance_valid(th) or th.knocked > 0.0 or not _in_yard(th.global_position, e):
 			pu.thief = 0
-
-
-func _toys_near(t: int, pos: Vector3, r: float) -> int:
-	var n := 0
-	for id in toys:
-		var d: Dictionary = toys[id]
-		if d.t == t and is_instance_valid(d.b) and _near2(d.b.global_position, pos, r):
-			n += 1
-	return n
 
 
 ## Inside team t's clubhouse box?
@@ -2210,7 +2903,6 @@ func _steal_goal(t: int, pos: Vector3, br: Dictionary) -> Vector3:
 	var lp: Vector3 = lb.global_position
 	if not _near2(pos, _at(e, HOME), CLUB + 3.5):
 		br.inside = false
-	# Once at the gap, commit to going in (it used to dither between the gap and the lunch forever).
 	if lunch_state[e] != 0 or _in_box(pos, e) or door == Vector3.INF or br.get("inside", false) or _near2(pos, door, 1.4):
 		br.inside = true
 		return Vector3(lp.x, 0, lp.z)
@@ -2224,12 +2916,10 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 		return false
 	var e := 1 - t
 	var pos: Vector3 = p.global_position
-	# One guard stays home on a big team.
 	var bots: Array = slots[t].filter(func(q): return q.bot)
 	if bots.size() >= 4 and bots[0] == s and not _in_yard(pos, e):
 		return false
 	var c := _at(e, HOME)
-	# Their lunch is out (ours is carrying it, or it's on the ground over there): escort / pick it up.
 	var their = lunch[e]
 	if is_instance_valid(their) and lunch_state[e] == 2 and _near2(their.global_position, pos, 14.0):
 		br.do = "steal"
@@ -2241,28 +2931,43 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 			br.do = "push"
 			br.wall = Vector3.INF
 			br.tgt = _nearest_enemy(t, carrier.global_position, 5.0)
+			br.foe = br.tgt
+			br.chase = br.tgt != null
 			br.goal = carrier.global_position + Vector3(_f(t) * -1.5, 0, randf_range(-1.5, 1.5))
 			return true
 	br.do = "push"
 	br.tgt = null
-	br.chase = false     # (on the way: slap what's in reach but keep walking; a toy jam used to stop the push)
-	if _in_yard(pos, e) or _near2(pos, c, 16.0):
-		# A gap and their lunch at home: one thief goes in.
+	br.chase = false
+	br.sieging = true
+	if walls_open(e) and (_in_yard(pos, e) or _near2(pos, c, 16.0)):
+		# The ROOF SPRINKLER first (it shoots thieves anywhere in its yard), round the clubhouse to it.
+		var roof = towers[e][4]
+		var rb = game.entities.get(roof.eid) if roof != null else null
+		if rb != null and lunch_state[e] == 0:
+			var close_r = _nearest_enemy(t, pos, 2.6)
+			if close_r != null and close_r.has_meta("is_player"):
+				br.tgt = close_r
+				br.foe = close_r
+				br.chase = true
+				br.goal = close_r.global_position
+				return true
+			br.tgt = rb
+			br.goal = rb.global_position + Vector3(0, 0, 1.6 if pos.z >= 0.0 else -1.6)
+			return true
 		var door := _gap_door(e, pos)
 		if door != Vector3.INF and lunch_state[e] == 0 and _clock >= STEAL_AT and (int(pu.thief) == 0 or int(pu.thief) == s.pid):
 			pu.thief = s.pid
 			br.do = "steal"
 			br.wall = Vector3.INF
 			return true
-		# Something hitting us right here first.
 		var close_e = _nearest_enemy(t, pos, 2.6)
 		if close_e != null and (close_e.has_meta("is_player") or br.get("wall", Vector3.INF) == Vector3.INF or not _near2(pos, br.wall, 1.6)):
 			br.tgt = close_e
+			br.foe = close_e
 			br.chase = true
 			br.wall = Vector3.INF
 			br.goal = close_e.global_position
 			return true
-		# The nearest standing wall piece: stand just outside it.
 		var best := -1
 		var bd := 1e9
 		for i in pieces[e].size():
@@ -2280,34 +2985,44 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 			br.wall = Vector3(wp.x, 0, wp.z)
 			br.goal = br.wall + out * 0.95 + Vector3(-out.z, 0, out.x) * randf_range(-0.6, 0.6)
 			return true
-	# On the way: with the group, along the push lane, slapping what's right in the way (enemy kids: chase).
 	br.wall = Vector3.INF
-	var near = _nearest_enemy(t, pos, 2.5)
+	# The lane's next enemy tower: hit it while our toys tank it, else wait behind them.
+	var lane: int = pu.lane
+	var tower_b = null
+	for i in TOWERS.size():
+		if int(TOWERS[i][1]) == lane and towers[e][i] != null and tower_open(e, i):
+			tower_b = game.entities.get(towers[e][i].eid)
+			break
+	if tower_b == null and not walls_open(e):
+		pu.until = minf(pu.until, _clock)   # (nothing to do on this lane)
+	var near = _nearest_enemy(t, pos, 3.0)
 	if near != null:
 		br.tgt = near
+		br.foe = near
 		br.chase = near.has_meta("is_player")
 		if br.chase:
 			br.goal = near.global_position
 			return true
+	if tower_b != null:
+		var tp: Vector3 = tower_b.global_position
+		if _toys_near(t, tp, 9.0) >= 2 or _pieces_up(e) < pieces[e].size():
+			br.tgt = tower_b
+			br.goal = tp - Vector3(_f(t), 0, 0) * 1.5
+			return true
+		br.goal = Vector3(tp.x - _f(t) * 10.5, 0, clampf(pos.z, -3.5, 3.5) if lane == 0 else ALLEY_Z)
+		br.tgt = _bot_lane_target(t, s, pos)
+		return true
 	var a: float = pos.x * _f(t)
 	var target_a: float = HOME.x - CLUB - 2.0
 	if float(pu.gx) > -900.0:
-		target_a = minf(target_a, float(pu.gx) + 6.0)    # don't run off ahead of the group
+		target_a = minf(target_a, float(pu.gx) + 6.0)
 	if a > target_a + 2.0 and not _in_yard(pos, e):
-		target_a = a - 1.0     # (ahead of the group: wait a little)
-	var gz: float = clampf(pos.z, -3.5, 3.5) if pu.lane == 0 else ALLEY_Z
+		target_a = a - 1.0
+	var gz: float = clampf(pos.z, -3.5, 3.5) if lane == 0 else ALLEY_Z
 	if absf(target_a) >= 30.0:
 		gz = clampf(pos.z, -5.0, 5.0)
 	br.goal = Vector3(_f(t) * target_a, 0, gz)
-	return true
-
-
-func _pad_still_useful(t: int, s: Dictionary, goal: Vector3) -> bool:
-	for i in 4:
-		if _near2(goal, _at(t, TOWER_PLOTS[i][0]), 0.5):
-			return towers[t][i] == null
-	if _near2(goal, _at(t, _upgrade_pad(t, s.plot)), 0.5):
-		return s.tier < 4 and s.wallet >= 1.0
+	br.tgt = _bot_lane_target(t, s, pos)
 	return true
 
 
@@ -2319,28 +3034,12 @@ func _wall_hp(t: int) -> float:
 	return hp
 
 
-func _walls_hurt(t: int) -> bool:
-	var lost := 0.0
-	for pc in pieces[t]:
-		lost += pc.max - pc.hp
-	return lost > _piece_hp() * 1.5
-
-
-func _nearest_enemy_toy_count(t: int, pos: Vector3, r: float) -> int:
-	var n := 0
-	for id in toys:
-		var d: Dictionary = toys[id]
-		if d.t != t and is_instance_valid(d.b) and _near2(d.b.global_position, pos, r):
-			n += 1
-	return n
-
-
-## How far this team's toys have pushed (x), per lane. Defaults to just past the middle.
+## How far this team's toys have pushed (x), per lane. Defaults to just before its outer tower.
 func _front_x(t: int, lane: int) -> float:
-	var best := -_f(t) * 8.0
+	var best := -_f(t) * 18.0
 	for id in toys:
 		var d: Dictionary = toys[id]
-		if d.t == t and d.lane == lane and is_instance_valid(d.b):
+		if d.t == t and d.lane == lane and is_instance_valid(d.b) and not d.u.get("turret", false) and not d.get("pet", false):
 			var x: float = d.b.global_position.x
 			if (x - best) * _f(t) > 0.0:
 				best = x
@@ -2352,14 +3051,14 @@ func _nearest_enemy(t: int, pos: Vector3, r: float):
 	var bd := r
 	for id in toys:
 		var d: Dictionary = toys[id]
-		if d.t == t or not is_instance_valid(d.b) or float(d.u.get("fly", 0.0)) >= 2.0:
+		if d.t == t or d.has("camp") or not is_instance_valid(d.b) or float(d.u.get("fly", 0.0)) >= 2.0:
 			continue
 		var dd: float = d.b.global_position.distance_to(pos)
 		if dd < bd:
 			bd = dd
 			best = d.b
 	for p in players():
-		if teams.get(p.peer_id, -1) == 1 - t and p.knocked <= 0.0:
+		if teams.get(p.peer_id, -1) == 1 - t and p.knocked <= 0.0 and can_see(t, p) and not in_tent(p):
 			var dd: float = p.global_position.distance_to(pos) + 1.5
 			if dd < bd:
 				bd = dd
@@ -2384,10 +3083,9 @@ func _nearest_gap(t: int, pos: Vector3) -> Vector3:
 
 var _econ := 1.0
 var _autopilot := false
-var _quiet := false        # labs: no bots moving, no toys
-
-
-var _tick_us := 0     # labs: how long the last server_tick took
+var _quiet := false        # labs: no bots moving, no waves
+var _no_bots := false      # labs: waves but no bots
+var _tick_us := 0          # labs: how long the last server_tick took
 
 
 func server_tick(dt: float) -> void:
@@ -2397,38 +3095,50 @@ func server_tick(dt: float) -> void:
 
 
 var _shot_done := false
+var shot_clock := FIRST_WAVE + 15.0
 
 
-## --lunch-at=x,z (screenshots only): the host picks BLOCKS, gets some money and stands at that yard spot.
+## Screenshots only: --lunch-at=x,z (a yard spot, ax / z) puts the host there with a hero (--lunch-hero=id,
+## default bea) at level 7 with ranks, three items, money and a few cooldowns running, 75 s into the match.
 func _shot_setup() -> void:
 	_shot_done = true
+	var at := ""
+	var hid := "bea"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--lunch-at="):
-			var v := a.substr(11).split(",")
-			var host = game.players_by_peer.get(1)
-			var s = _slot_of(1)
-			if host == null or s == null or v.size() < 2:
-				return
-			var t: int = teams.get(1, 0)
-			if s.tree < 0:
-				_pick(t, s, 0)
-			s.wallet = 125.0
-			s.funded = 35.0
-			pot[t] = 340.0
-			kid_hp[1] = 64.0
-			if combat != null:
-				combat.give_xp(1, 340.0)
-				s.wallet = 400.0
-				combat.buy(1, "bat")
-				combat.buy(1, "juice")
-				combat.buy(1, "helmet")
-				var kd: Dictionary = combat.kid(1)
-				kd.cde = 30.0
-				kd.cdq = 20.0
-				kd.en = 30.0
-				s.wallet = 125.0
-			kid_hurt[1] = _clock + 999.0
-			respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
+			at = a.substr(11)
+		elif a.begins_with("--lunch-clock="):
+			shot_clock = float(a.substr(14))
+		elif a.begins_with("--lunch-hero="):
+			hid = a.substr(13)
+	var host = game.players_by_peer.get(1)
+	var s = _slot_of(1)
+	if at == "" or host == null or s == null:
+		return
+	var v := at.split(",")
+	var t: int = teams.get(1, 0)
+	_clock = maxf(_clock, shot_clock)
+	_open_gates()
+	var d: Dictionary = heroes.kid(1)
+	d.hero = -1
+	_pick_hero(t, 1, LunchHeroes.hero_idx(hid))
+	heroes.give_xp(1, float(LunchHeroes.XP_TOTAL[6]) + 60.0)
+	d.ranks = [2, 2, 1, 1] if LunchHeroes.HEROES[d.hero].sig != "q" else [1, 2, 2, 1]
+	s.wallet = 400.0
+	for key in ["pads", "skates", "bandaids"]:
+		LunchItems.buy(heroes, 1, s, key)
+	s.wallet = 233.0
+	s.inc = 3.0
+	d.ready[1] = _clock + 6.0
+	d.ready[2] = _clock + 2.5
+	d.en = 61.0
+	kid_hp[1] = max_hp(1) * 0.72
+	shield(1)
+	respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
+
+
+func shield(pid: int) -> void:
+	heroes.shield(pid, 60.0, 30.0)
 
 
 func _server_tick(dt: float) -> void:
@@ -2436,42 +3146,37 @@ func _server_tick(dt: float) -> void:
 	if not _shot_done and _clock > 1.0:
 		_shot_setup()
 	if Net.lab.begins_with("lunch"):
-		_lab_tick(dt)    # first, so scripted inputs are seen by the pads this tick
+		_lab_tick(dt)    # first, so scripted inputs are seen this tick
 	if _winner < 0:
 		time_left = maxf(0.0, time_left - dt)
 	_slots_tick()
 	if not _recess and time_left <= RECESS_LEFT:
 		_recess = true
-		_banner = "SUDDEN RECESS! Toys spawn twice as fast, walls are weaker"
-		_banner_t = 5.0
-		game.announce(_banner, true)
-	if not _supers_on and time_left <= SUPER_LEFT:
-		_supers_on = true
-		game.announce("Super weapons unlocked: TEACHER'S WHISTLE and RECESS BELL (team pads)", true)
-	# Pick phase: anyone without a toy box by the end gets one.
-	if _clock > PICK_TIME and not _quiet:
-		for t in 2:
-			for s in slots[t]:
-				if s.tree < 0:
-					_pick(t, s, _missing_tree(t))
-					if not s.bot:
-						game.announce("%s got %s (pick faster next time!)" % [s.name, TREES[s.tree]])
-	if not _quiet:
+	_pick_tick()
+	if not _gates_open and _clock >= PICK_TIME:
+		_open_gates()
+	if not _quiet and not _no_bots:
 		_bots_tick(dt)
-	_interact_tick()
-	combat.tick(dt)
+	heroes.tick(dt)
 	_allowance_tick(dt)
-	if not _quiet:
-		_factories_tick(dt)
+	_camps_tick(dt)
+	_waves_tick()
 	_toys_tick(dt)
 	_towers_tick(dt)
+	_zones_tick(dt)
+	_pets_tick()
 	_kids_tick(dt)
-	_batteries_tick()
+	_later_tick()
 	_repair_tick()
 	_lunch_tick(dt)
-	_banner_t -= dt
 	for t in 2:
 		_peak_toys[t] = maxi(_peak_toys[t], supply[t])
+	var mn := int(_clock / 60.0)
+	if not lv_at.has(mn):
+		var hi := 1
+		for pid in heroes.k:
+			hi = maxi(hi, int(heroes.k[pid].lv))
+		lv_at[mn] = hi
 	_cs_t -= dt
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
@@ -2484,10 +3189,8 @@ func _server_tick(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ the toy stream
-## Toys are most of what moves. The generic snapshot sends 36 bytes per moving body 30 times a second
-## (160 toys = ~175 KB/s per player). Toys stream here instead: 11 bytes each, 10 times a second
-## (eid u32, x/z i16 in 5 mm, height u8 in 5 cm, yaw u8, status u8). Clients' puppet props already
-## glide toward their target, so 10 Hz looks smooth.
+## Toys are most of what moves. They stream here instead of the generic snapshot: 11 bytes each, 10 times a
+## second (eid u32, x/z i16 in 5 mm, height u8 in 5 cm, yaw u8, HP % u8).
 const TOY_NET_DT := 0.1
 const TOY_CHUNK := 120          # 120 * 11 bytes < one 1392-byte packet
 var _toy_t := 0.0
@@ -2538,7 +3241,6 @@ func _c_toys(buf: PackedByteArray) -> void:
 			continue
 		var pos := Vector3(buf.decode_s16(at + 4) / 200.0, buf.decode_u8(at + 8) / 20.0, buf.decode_s16(at + 6) / 200.0)
 		var yaw := buf.decode_u8(at + 9) / 256.0 * TAU
-		# Lead the target a little along the toy's own motion, so the puppet's glide doesn't stutter at 10 Hz.
 		var eid: int = e.eid
 		var now := Time.get_ticks_msec() / 1000.0
 		var last = _toy_last.get(eid)
@@ -2588,7 +3290,7 @@ func on_prop_fell(prop) -> void:
 		_lunch_home(int(prop.get_meta("lunch")))
 		return
 	if toys.has(prop.eid):
-		_kill_toy(prop.eid, 1 - toys[prop.eid].t)
+		_kill_toy(prop.eid, 1 - toys[prop.eid].t, 0, false)
 		return
 	super.on_prop_fell(prop)
 
@@ -2601,134 +3303,125 @@ func _exit_tree() -> void:
 			game.inputs.erase(k)
 
 
-# ------------------------------------------------------------------ HUD, client state, prompts
+# ------------------------------------------------------------------ HUD and client state
 
-## The generic HUD only gets the title, the clock, the banner and each team's wall bar. Toys, pots, your
-## HP, wallet, allowance, the team pot's buys and the income feed are our own client UI (lunch_ui.gd).
+## The generic HUD only gets the title, the clock, a short alert and each team's wall bar. Everything else is
+## our own client UI (lunch_ui.gd).
 func hud() -> Dictionary:
 	var center := ""
 	for t in 2:
 		if lunch_state[t] == 1:
-			center = "%s HAS %s'S LUNCH!" % [TEAM_NAMES[1 - t], TEAM_NAMES[t]]
+			center = "%s'S LUNCH IS STOLEN!" % TEAM_NAMES[t]
 		elif lunch_state[t] == 2 and center == "":
-			center = "%s'S LUNCH IS ON THE GROUND!" % TEAM_NAMES[t]
-	if center == "" and _banner_t > 0.0:
-		center = _banner
+			center = "%s'S LUNCH IS DOWN!" % TEAM_NAMES[t]
 	var bars: Array = []
-	var lines: Array = []
-	if ui == null and not Net.dedicated:   # (no client UI: keep the old text lines; a dedicated server has no UI but its clients do)
-		for t in 2:
-			lines.append("%s walls %d/%d  toys %d  pot $%d" % [TEAM_NAMES[t], _pieces_up(t), pieces[t].size(), supply[t], int(pot[t])])
 	for t in 2:
 		var n: int = maxi(1, pieces[t].size())
 		bars.append({"text": "%s clubhouse %d/%d" % [TEAM_NAMES[t], _pieces_up(t), n], "v": float(_pieces_up(t)) / n, "c": TEAM_COLORS[t]})
-	return {"title": title, "timer": time_left, "lines": lines, "center": center, "bars": bars}
+	return {"title": title, "timer": time_left, "lines": [], "center": center, "bars": bars}
 
 
-## What the team pot buys, for the HUD: [[label, cost (-1: the label says it all), can buy now, still on the menu]].
-func client_pot_buys(t: int) -> Array:
-	var out: Array = []
-	if _cs.is_empty():
-		return out
-	var pot_t: int = _cs.pot[t]
-	var tw_c := 1 << 30
-	for i in 4:
-		if not _cs.tw[t][i]:
-			tw_c = mini(tw_c, int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0)))
-	if tw_c < (1 << 30):
-		out.append(["TOWER", tw_c, pot_t >= tw_c, true])
-	var al: int = _cs.ar[t]
-	if al < ARMOR_COST.size():
-		out.append(["TOY ARMOR", ARMOR_COST[al], pot_t >= ARMOR_COST[al], true])
-	var vl: int = _cs.vit[t]
-	if vl < VITAMIN_COST.size():
-		out.append(["VITAMINS", VITAMIN_COST[vl], pot_t >= VITAMIN_COST[vl], true])
-	var rl: int = _cs.rf[t]
-	if rl < REINFORCE_COST.size():
-		out.append(["REINFORCE", REINFORCE_COST[rl], pot_t >= REINFORCE_COST[rl], true])
-	if int(_cs.merc[t]) <= 0:
-		out.append(["MERCS", MERC_COST, pot_t >= MERC_COST, true])
-	for k in 2:
-		var cdv: int = _cs.sup[t][k]
-		if cdv == 0:
-			var c: int = SUPER_COST[["whistle", "bell"][k]]
-			out.append([["WHISTLE", "BELL"][k], c, pot_t >= c, true])
-	if int(_cs.split[t]) <= 0 and pot_t >= SPLIT_MIN:
-		out.append(["SPLIT +$%d each" % int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t]))), -1, true, true])
-	return out
+## Status bits per kid: 1 shield, 2 slowed, 4 sneaking, 8 floating / stunned, 16 ultimate ready, 32 NOT NAP
+## TIME, 64 channeling.
+func _kid_flags(pid: int) -> int:
+	var d: Dictionary = heroes.kid(pid)
+	var f := 0
+	if _clock < float(d.shield_t) and float(d.shield) > 0.0:
+		f |= 1
+	if _clock < float(d.slow_t):
+		f |= 2
+	if _clock < float(d.sneak_t):
+		f |= 4
+	if _clock < float(d.float_t):
+		f |= 8
+	if int(d.ranks[3]) > 0 and _clock >= float(d.ready[3]):
+		f |= 16
+	if _clock < float(d.nonap_t):
+		f |= 32
+	if not (d.chan as Dictionary).is_empty():
+		f |= 64
+	return f
+
+
+func _me_record(pid: int) -> Dictionary:
+	var s = _slot_of(pid)
+	if s == null or heroes == null:
+		return {}
+	var d: Dictionary = heroes.kid(pid)
+	var ird: Array = []
+	for sl in d.items:
+		ird.append(float(sl.get("cd", 0.0)) if not (sl as Dictionary).is_empty() else 0.0)
+	var ch: Dictionary = d.chan
+	var prog := 0
+	if not ch.is_empty():
+		prog = clampi(int(100.0 * (_clock - float(ch.start)) / maxf(0.1, float(ch.secs))), 0, 100)
+	return {"w": int(s.wallet), "inc": int(income(s)), "en": int(d.en), "emx": int(heroes.max_energy(pid)), "rk": (d.ranks as Array).duplicate(),
+		"pts": heroes.points(pid), "rd": (d.ready as Array).duplicate(), "ird": ird, "xp": heroes.xp_pct(pid),
+		"ch": (1 if str(ch.get("kind", "")) == "recall" else 2) if not ch.is_empty() else 0, "chp": prog,
+		"bb": float(d.bb_t), "bbc": buyback_cost(pid), "home": 1 if _in_yard_pid(pid) else 0, "pet": pet_card(pid)}
+
+
+func _in_yard_pid(pid: int) -> bool:
+	var p = game.players_by_peer.get(pid)
+	return p != null and is_instance_valid(p) and _in_yard(p.global_position, teams.get(pid, 0))
 
 
 func _client_state() -> Dictionary:
-	var me := {}
-	var plots := [[], []]
-	for t in 2:
-		for i in PLOTS.size():
-			plots[t].append([])
-		for s in slots[t]:
-			me[s.pid] = [int(s.wallet), int(_allowance(t, s)), s.tree, s.tier, 0, maxi(0, ceili(float(s.get("switch_at", 0.0)) - _clock))]
-			if s.plot < PLOTS.size():
-				plots[t][s.plot] = [s.name, s.tree, s.tier, int(s.funded), s.pid]
-	var tw := [[], []]
-	for t in 2:
-		for i in 4:
-			tw[t].append(towers[t][i] != null)
-	var sup := [[], []]
-	for t in 2:
-		for k in ["whistle", "bell"]:
-			sup[t].append(-1 if not _supers_on else maxi(0, ceili(super_cd[t][k] - _clock)))
-	# HP in whole percent, only for kids who are hurt (a full-HP kid shows no bar): a few bytes each.
+	var kids := {}
 	var hp := {}
+	var naps := {}
+	var fl := {}
+	for t in 2:
+		for s in slots[t]:
+			var d: Dictionary = heroes.kid(s.pid)
+			var it: Array = []
+			var st: Array = []
+			for sl in d.items:
+				it.append(LunchItems.idx(sl.k) + 1 if not (sl as Dictionary).is_empty() else 0)
+				st.append(int(sl.get("n", 0)))
+			kids[s.pid] = {"h": int(d.hero), "t": t, "lv": int(d.lv), "k": int(d.kills), "d": int(d.deaths), "a": int(d.assists), "it": it, "st": st}
 	for p in players():
 		var pid: int = p.peer_id
-		var pc := clampi(int(ceilf(100.0 * float(kid_hp.get(pid, _max_hp(pid))) / _max_hp(pid))), 0, 100)
+		var pc := clampi(int(ceilf(100.0 * float(kid_hp.get(pid, max_hp(pid))) / max_hp(pid))), 0, 100)
 		if pc < 100:
 			hp[pid] = pc
-	# Recent money in for humans' HUD feeds: [amount, kind (0 allowance, 1 battery, 2 split), age s], last 8 s.
-	var inc := {}
-	for pid in income_log:
-		if pid <= 0:
-			continue
-		var l: Array = []
-		for e in income_log[pid]:
-			if _clock - float(e[2]) < 8.0:
-				l.append([e[0], ["allowance", "battery", "split"].find(e[1]), int(_clock - float(e[2]))])
-		if not l.is_empty():
-			inc[pid] = l
-	var kk := {}
-	var naps := {}
-	if combat != null:
-		for p in players():
-			kk[p.peer_id] = combat.pack(p.peer_id)
-			var nl := ceili(float(nap_until.get(p.peer_id, 0.0)) - _clock)
-			if nl > 0:
-				naps[p.peer_id] = nl
-	return {"k": kk, "nap": naps, "kos": team_kos.duplicate(), "hp": hp, "inc": inc, "tick": ceili(_tick_t), "toys": supply.duplicate(), "tl": ceili(time_left), "recess": _recess,
-		"pick_t": maxi(0, ceili(PICK_TIME - _clock)), "me": me, "plots": plots, "tw": tw, "pot": [int(pot[0]), int(pot[1])], "rf": reinforce.duplicate(), "sup": sup,
-		"pick": _clock < PICK_TIME, "behind": [_behind(0), _behind(1)], "ls": lunch_state.duplicate(),
-		"ar": armor.duplicate(), "vit": vitamins.duplicate(),
-		"split": [maxi(0, ceili(split_at[0] - _clock)), maxi(0, ceili(split_at[1] - _clock))],
-		"merc": [maxi(0, ceili(merc_at[0] - _clock)), maxi(0, ceili(merc_at[1] - _clock))], "n": [slots[0].size(), slots[1].size()]}
+		var nl := ceili(float(nap_until.get(pid, 0.0)) - _clock)
+		if nl > 0:
+			naps[pid] = nl
+		var f := _kid_flags(pid)
+		if f != 0:
+			fl[pid] = f
+	var tw := [[], []]
+	var broken := [[false, false], [false, false]]
+	for t in 2:
+		for i in TOWERS.size():
+			tw[t].append(-1 if towers[t][i] == null else clampi(int(ceilf(100.0 * towers[t][i].hp / towers[t][i].max)), 1, 100))
+		for lane in 2:
+			broken[t][lane] = lane_broken(t, lane)
+	var q := [[chest_q[0][0].size(), chest_q[0][1].size()], [chest_q[1][0].size(), chest_q[1][1].size()]]
+	return {"clk": _clock, "tl": ceili(time_left), "kos": team_kos.duplicate(), "wave": _wave_at, "pick": _clock < PICK_TIME, "recess": _recess,
+		"ls": lunch_state.duplicate(), "walls": [_pieces_up(0), _pieces_up(1)], "tw": tw, "broken": broken, "q": q,
+		"boss": [boss_at[0].duplicate(), boss_at[1].duplicate()], "kids": kids, "truck": _truck_back(), "hp": hp, "nap": naps, "fl": fl,
+		"me": _me_record(multiplayer.get_unique_id())}
 
 
 # ------------------------------------------------------------------ the client state on the wire
 ## The host reads _cs (the Dictionary above) directly. Remote peers get it in two packed byte channels and
 ## rebuild the same Dictionary, so the HUD code doesn't care which it is:
-##   FAST, 4 Hz, unreliable, per recipient: clock, KOs, toys, your wallet line, your income feed, and per kid
-##     a record [pid s32, hp %, nap s, n, n bytes] where the bytes are the full combat pack for YOU and just
-##     the level for everyone else. Only records that changed since the last send go out; every 8th send
-##     (2 s) is a keyframe with all of them, so a lost packet heals itself.
-##   SLOW, reliable, only when it changes: the team pots and pot buys, towers, plots (names, tiers, funding),
-##     lunch states. Cooldowns go as the clock they're ready at, so they don't change every second.
-## At 6v6 the old Dictionary was ~2.8 KB per update (~11 KB/s per player); see lunch_net / lunch_6v6.
+##   FAST, 4 Hz, unreliable, per recipient: clocks, KOs, your own record (wallet, energy, ranks, cooldowns,
+##     items' cooldowns, channel, buyback), and per kid [pid s32, hp %, nap s, flags], changed ones only
+##     (every 8th send, 2 s, is a keyframe with all of them).
+##   SLOW, reliable, only when it changes: lunch states, walls, towers' HP, broken lanes, chest queues, boss
+##     cooldowns, and per kid [pid, hero, team, level, K, D, A, 6 items, 6 stacks].
 const NET_KEY_EVERY := 8
 var _fast_prev := {}        # server: recipient -> {kid pid -> record bytes last sent}
 var _fast_n := {}           # server: recipient -> sends since the last keyframe
 var _slow_sent := {}        # server: recipient -> slow bytes last sent
 var _net_stat := {"n": 0, "fast": 0, "slow": 0, "key_max": 0}   # (labs)
 # client
-var _cl := {"k": {}, "hp": {}, "nap": {}}
+var _cl := {"hp": {}, "nap": {}, "fl": {}}
 var _cl_fast := {}
-var _cl_slow: PackedByteArray = PackedByteArray()
+var _cl_slow := {}
 
 
 func _net_send() -> void:
@@ -2770,86 +3463,74 @@ static func _tenths(clk: float) -> int:
 
 func _pack_slow() -> PackedByteArray:
 	var b := PackedByteArray()
-	b.resize(40)
-	var o := 0
 	for t in 2:
-		b.encode_u16(o, clampi(int(pot[t]), 0, 65535))
-		b.encode_u8(o + 2, reinforce[t])
-		b.encode_u8(o + 3, armor[t])
-		b.encode_u8(o + 4, vitamins[t])
-		b.encode_u8(o + 5, (1 if _behind(t) else 0) | (lunch_state[t] << 1))
-		b.encode_u8(o + 6, slots[t].size())
-		var tw := 0
-		for i in 4:
-			if towers[t][i] != null:
-				tw |= 1 << i
-		b.encode_u8(o + 7, tw)
-		b.encode_u16(o + 8, 65535 if not _supers_on else _tenths(super_cd[t].whistle))
-		b.encode_u16(o + 10, 65535 if not _supers_on else _tenths(super_cd[t].bell))
-		b.encode_u16(o + 12, _tenths(split_at[t]))
-		b.encode_u16(o + 14, _tenths(merc_at[t]))
-		o += 16
-	b.resize(o)
-	for t in 2:
-		var by_plot := {}
-		for sl in slots[t]:
-			if sl.plot < PLOTS.size():
-				by_plot[sl.plot] = sl
-		for i in PLOTS.size():
-			var sl = by_plot.get(i)
-			if sl == null:
-				b.append(0)
-				continue
-			var nm: PackedByteArray = str(sl.name).left(24).to_utf8_buffer()
-			var at := b.size()
-			b.resize(at + 9 + nm.size())
-			b.encode_u8(at, 1 + nm.size())
-			b.encode_s8(at + 1, sl.tree)
-			b.encode_u8(at + 2, sl.tier)
-			b.encode_u16(at + 3, clampi(int(sl.funded), 0, 65535))
-			b.encode_s32(at + 5, sl.pid)
-			for k in nm.size():
-				b[at + 9 + k] = nm[k]
+		var at := b.size()
+		b.resize(at + 13)
+		b.encode_u8(at, lunch_state[t])
+		b.encode_u8(at + 1, _pieces_up(t))
+		for i in TOWERS.size():
+			b.encode_u8(at + 2 + i, int(_cs.tw[t][i]) + 1)
+		b.encode_u8(at + 7, mini(255, chest_q[t][0].size()))
+		b.encode_u8(at + 8, mini(255, chest_q[t][1].size()))
+		b.encode_u16(at + 9, _tenths(boss_at[t][0]))
+		b.encode_u16(at + 11, _tenths(boss_at[t][1]))
+	var kids: Dictionary = _cs.kids
+	b.append(kids.size())
+	for pid in kids:
+		var k: Dictionary = kids[pid]
+		var at := b.size()
+		b.resize(at + 22)
+		b.encode_s32(at, pid)
+		b.encode_s8(at + 4, int(k.h))
+		b.encode_u8(at + 5, int(k.t))
+		b.encode_u8(at + 6, int(k.lv))
+		b.encode_u8(at + 7, mini(255, int(k.k)))
+		b.encode_u8(at + 8, mini(255, int(k.d)))
+		b.encode_u8(at + 9, mini(255, int(k.a)))
+		for i in 6:
+			b.encode_u8(at + 10 + i, int(k.it[i]))
+			b.encode_u8(at + 16 + i, mini(255, int(k.st[i])))
+	b.append_array(PackedByteArray([0, 0]))
+	b.encode_u16(b.size() - 2, _tenths(_truck_back()))
 	return b
 
 
 func _pack_fast(to: int, key: bool) -> PackedByteArray:
 	var b := PackedByteArray()
-	b.resize(12)
-	b.encode_u8(0, (1 if key else 0) | (2 if _recess else 0))
+	b.resize(13)
+	b.encode_u8(0, (1 if key else 0) | (2 if _recess else 0) | (4 if _clock < PICK_TIME else 0))
 	b.encode_u16(1, _tenths(_clock))
 	b.encode_u16(3, clampi(ceili(time_left), 0, 65535))
-	b.encode_u8(5, clampi(ceili(_tick_t), 0, 255))
-	b.encode_u16(6, clampi(team_kos[0], 0, 65535))
-	b.encode_u16(8, clampi(team_kos[1], 0, 65535))
-	b.encode_u8(10, clampi(supply[0], 0, 255))
-	b.encode_u8(11, clampi(supply[1], 0, 255))
-	# Your toy box line: wallet, allowance, tree, tier, re-tool cooldown.
-	var mine = _slot_of(to)
-	if mine == null:
+	b.encode_u16(5, clampi(team_kos[0], 0, 65535))
+	b.encode_u16(7, clampi(team_kos[1], 0, 65535))
+	b.encode_u16(9, _tenths(_wave_at))
+	b.encode_u16(11, 0)
+	var me := _me_record(to)
+	if me.is_empty():
 		b.append(0)
 	else:
 		var at := b.size()
-		b.resize(at + 7)
+		b.resize(at + 41)
 		b.encode_u8(at, 1)
-		b.encode_u16(at + 1, clampi(int(mine.wallet), 0, 65535))
-		b.encode_u8(at + 3, clampi(int(_allowance(_slot_team(mine), mine)), 0, 255))
-		b.encode_s8(at + 4, mine.tree)
-		b.encode_u8(at + 5, mine.tier)
-		b.encode_u8(at + 6, clampi(ceili(float(mine.get("switch_at", 0.0)) - _clock), 0, 255))
-	# Your income feed (last 8 s).
-	var feed: Array = []
-	for e in income_log.get(to, []):
-		if _clock - float(e[2]) < 8.0:
-			feed.append(e)
-	feed = feed.slice(maxi(0, feed.size() - 6))
-	b.append(feed.size())
-	for e in feed:
-		var at2 := b.size()
-		b.resize(at2 + 4)
-		b.encode_u16(at2, clampi(int(e[0]), 0, 65535))
-		b.encode_u8(at2 + 2, maxi(0, ["allowance", "battery", "split"].find(e[1])))
-		b.encode_u8(at2 + 3, clampi(int(_clock - float(e[2])), 0, 255))
+		b.encode_u16(at + 1, clampi(int(me.w), 0, 65535))
+		b.encode_u8(at + 3, clampi(int(me.inc), 0, 255))
+		b.encode_u8(at + 4, clampi(int(me.en), 0, 255))
+		b.encode_u8(at + 5, clampi(int(me.emx), 0, 255))
+		b.encode_u16(at + 6, int(me.rk[0]) | (int(me.rk[1]) << 4) | (int(me.rk[2]) << 8) | (int(me.rk[3]) << 12))
+		b.encode_u8(at + 8, clampi(int(me.pts), 0, 255))
+		for i in 4:
+			b.encode_u16(at + 9 + i * 2, _tenths(float(me.rd[i])))
+		for i in 6:
+			b.encode_u16(at + 17 + i * 2, _tenths(float(me.ird[i])))
+		b.encode_u8(at + 29, int(me.xp))
+		b.encode_u8(at + 30, int(me.ch))
+		b.encode_u8(at + 31, int(me.chp))
+		b.encode_u16(at + 32, _tenths(float(me.bb)))
+		b.encode_u16(at + 34, clampi(int(me.bbc), 0, 65535))
+		b.encode_u8(at + 36, int(me.home))
+		for i in 3:
+			b.encode_u8(at + 37 + i, int(me.pet[i]))
+		b.encode_u8(at + 40, 0)
 	# Kids: changed records only (all on a keyframe).
 	var prev: Dictionary = _fast_prev.get(to, {})
 	var now := {}
@@ -2857,16 +3538,12 @@ func _pack_fast(to: int, key: bool) -> PackedByteArray:
 	var n := 0
 	for p in players():
 		var pid: int = p.peer_id
-		var kp: PackedByteArray = _cs.k.get(pid, PackedByteArray()) if _cs.has("k") else PackedByteArray()
-		if pid != to and kp.size() > 1:
-			kp = kp.slice(0, 1)
 		var r := PackedByteArray()
 		r.resize(7)
 		r.encode_s32(0, pid)
 		r.encode_u8(4, int(_cs.hp.get(pid, 100)))
 		r.encode_u8(5, clampi(int(_cs.nap.get(pid, 0)), 0, 255))
-		r.encode_u8(6, kp.size())
-		r.append_array(kp)
+		r.encode_u8(6, int(_cs.fl.get(pid, 0)))
 		now[pid] = r
 		if key or prev.get(pid) != r:
 			recs.append_array(r)
@@ -2879,13 +3556,56 @@ func _pack_fast(to: int, key: bool) -> PackedByteArray:
 
 @rpc("authority", "call_remote", "reliable")
 func _c_slow(b: PackedByteArray) -> void:
-	_cl_slow = b
+	if b.size() < 27:
+		return
+	var d := {}
+	var tw := [[], []]
+	var ls := [0, 0]
+	var walls := [0, 0]
+	var q := [[0, 0], [0, 0]]
+	var boss := [[0.0, 0.0], [0.0, 0.0]]
+	for t in 2:
+		var at := t * 13
+		ls[t] = b.decode_u8(at)
+		walls[t] = b.decode_u8(at + 1)
+		for i in TOWERS.size():
+			tw[t].append(b.decode_u8(at + 2 + i) - 1)
+		q[t] = [b.decode_u8(at + 7), b.decode_u8(at + 8)]
+		boss[t] = [b.decode_u16(at + 9) / 10.0, b.decode_u16(at + 11) / 10.0]
+	var broken := [[false, false], [false, false]]
+	for t in 2:
+		for lane in 2:
+			var up := false
+			for i in 4:
+				if int(TOWERS[i][1]) == lane and int(tw[t][i]) >= 0:
+					up = true
+			broken[t][lane] = not up
+	var kids := {}
+	var o := 26
+	var nk := b.decode_u8(o)
+	o += 1
+	for k in nk:
+		if o + 22 > b.size():
+			break
+		var it: Array = []
+		var st: Array = []
+		for i in 6:
+			it.append(b.decode_u8(o + 10 + i))
+			st.append(b.decode_u8(o + 16 + i))
+		kids[b.decode_s32(o)] = {"h": b.decode_s8(o + 4), "t": b.decode_u8(o + 5), "lv": b.decode_u8(o + 6), "k": b.decode_u8(o + 7),
+			"d": b.decode_u8(o + 8), "a": b.decode_u8(o + 9), "it": it, "st": st}
+		o += 22
+	var truck := 0.0
+	if o + 2 <= b.size():
+		truck = b.decode_u16(o) / 10.0
+	d.merge({"ls": ls, "walls": walls, "tw": tw, "broken": broken, "q": q, "boss": boss, "kids": kids, "truck": truck})
+	_cl_slow = d
 	_cl_rebuild()
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_fast(b: PackedByteArray) -> void:
-	if b.size() < 14:
+	if b.size() < 15:
 		return
 	var flags := b.decode_u8(0)
 	if flags & 1:
@@ -2894,26 +3614,28 @@ func _c_fast(b: PackedByteArray) -> void:
 	var f := {}
 	f.clk = b.decode_u16(1) / 10.0
 	f.tl = b.decode_u16(3)
-	f.tick = b.decode_u8(5)
-	f.kos = [b.decode_u16(6), b.decode_u16(8)]
-	f.toys = [b.decode_u8(10), b.decode_u8(11)]
+	f.kos = [b.decode_u16(5), b.decode_u16(7)]
+	f.wave = b.decode_u16(9) / 10.0
 	f.recess = (flags & 2) != 0
-	var my_id := multiplayer.get_unique_id()
-	var o := 12
+	f.pick = (flags & 4) != 0
+	var o := 13
 	var me := {}
-	if b.decode_u8(o) == 1:
-		me[my_id] = [b.decode_u16(o + 1), b.decode_u8(o + 3), b.decode_s8(o + 4), b.decode_u8(o + 5), 0, b.decode_u8(o + 6)]
-		o += 7
+	if b.decode_u8(o) == 1 and o + 41 <= b.size():
+		var rk := b.decode_u16(o + 6)
+		var rd: Array = []
+		for i in 4:
+			rd.append(b.decode_u16(o + 9 + i * 2) / 10.0)
+		var ird: Array = []
+		for i in 6:
+			ird.append(b.decode_u16(o + 17 + i * 2) / 10.0)
+		me = {"w": b.decode_u16(o + 1), "inc": b.decode_u8(o + 3), "en": b.decode_u8(o + 4), "emx": b.decode_u8(o + 5),
+			"rk": [rk & 15, (rk >> 4) & 15, (rk >> 8) & 15, (rk >> 12) & 15], "pts": b.decode_u8(o + 8), "rd": rd, "ird": ird,
+			"xp": b.decode_u8(o + 29), "ch": b.decode_u8(o + 30), "chp": b.decode_u8(o + 31), "bb": b.decode_u16(o + 32) / 10.0,
+			"bbc": b.decode_u16(o + 34), "home": b.decode_u8(o + 36), "pet": [b.decode_u8(o + 37), b.decode_u8(o + 38), b.decode_u8(o + 39)]}
+		o += 41
 	else:
 		o += 1
 	f.me = me
-	var feed: Array = []
-	var nf := b.decode_u8(o)
-	o += 1
-	for i in nf:
-		feed.append([b.decode_u16(o), b.decode_u8(o + 2), b.decode_u8(o + 3)])
-		o += 4
-	f.inc = {my_id: feed} if not feed.is_empty() else {}
 	var nk := b.decode_u8(o)
 	o += 1
 	for i in nk:
@@ -2922,8 +3644,7 @@ func _c_fast(b: PackedByteArray) -> void:
 		var pid := b.decode_s32(o)
 		var hp := b.decode_u8(o + 4)
 		var nap := b.decode_u8(o + 5)
-		var kl := b.decode_u8(o + 6)
-		_cl.k[pid] = b.slice(o + 7, o + 7 + kl)
+		var fl := b.decode_u8(o + 6)
 		if hp < 100:
 			_cl.hp[pid] = hp
 		else:
@@ -2932,399 +3653,50 @@ func _c_fast(b: PackedByteArray) -> void:
 			_cl.nap[pid] = nap
 		else:
 			_cl.nap.erase(pid)
-		o += 7 + kl
+		if fl != 0:
+			_cl.fl[pid] = fl
+		else:
+			_cl.fl.erase(pid)
+		o += 7
 	_cl_fast = f
 	_cl_rebuild()
 
 
 ## Client: the fast and slow channels back into the Dictionary the HUD reads (as _client_state builds it).
 func _cl_rebuild() -> void:
-	if _cl_fast.is_empty() or _cl_slow.size() < 32:
+	if _cl_fast.is_empty() or _cl_slow.is_empty():
 		return
-	var f: Dictionary = _cl_fast
-	var b := _cl_slow
-	var clk: float = f.clk
-	var d := {"k": _cl.k, "hp": _cl.hp, "nap": _cl.nap, "kos": f.kos, "inc": f.inc, "tick": f.tick, "toys": f.toys, "tl": f.tl,
-		"recess": f.recess, "pick_t": maxi(0, ceili(PICK_TIME - clk)), "pick": clk < PICK_TIME, "me": f.me}
-	var pot_v := [0, 0]
-	var rf := [0, 0]
-	var ar := [0, 0]
-	var vit := [0, 0]
-	var behind := [false, false]
-	var ls := [0, 0]
-	var n := [0, 0]
-	var tw := [[], []]
-	var sup := [[], []]
-	var split := [0, 0]
-	var merc := [0, 0]
-	for t in 2:
-		var o := t * 16
-		pot_v[t] = b.decode_u16(o)
-		rf[t] = b.decode_u8(o + 2)
-		ar[t] = b.decode_u8(o + 3)
-		vit[t] = b.decode_u8(o + 4)
-		behind[t] = (b.decode_u8(o + 5) & 1) != 0
-		ls[t] = b.decode_u8(o + 5) >> 1
-		n[t] = b.decode_u8(o + 6)
-		for i in 4:
-			tw[t].append((b.decode_u8(o + 7) & (1 << i)) != 0)
-		for k in 2:
-			var raw := b.decode_u16(o + 8 + k * 2)
-			sup[t].append(-1 if raw == 65535 else maxi(0, ceili(raw / 10.0 - clk)))
-		split[t] = maxi(0, ceili(b.decode_u16(o + 12) / 10.0 - clk))
-		merc[t] = maxi(0, ceili(b.decode_u16(o + 14) / 10.0 - clk))
-	var plots := [[], []]
-	var o2 := 32
-	for t in 2:
-		for i in PLOTS.size():
-			if o2 >= b.size():
-				plots[t].append([])
-				continue
-			var ln := b.decode_u8(o2)
-			if ln == 0:
-				plots[t].append([])
-				o2 += 1
-				continue
-			var nm := b.slice(o2 + 9, o2 + 9 + ln - 1).get_string_from_utf8()
-			plots[t].append([nm, b.decode_s8(o2 + 1), b.decode_u8(o2 + 2), b.decode_u16(o2 + 3), b.decode_s32(o2 + 5)])
-			o2 += 9 + ln - 1
-	d.merge({"pot": pot_v, "rf": rf, "ar": ar, "vit": vit, "behind": behind, "ls": ls, "n": n, "tw": tw, "sup": sup,
-		"split": split, "merc": merc, "plots": plots})
+	var d := _cl_slow.duplicate()
+	d.merge({"clk": _cl_fast.clk, "tl": _cl_fast.tl, "kos": _cl_fast.kos, "wave": _cl_fast.wave, "pick": _cl_fast.pick, "recess": _cl_fast.recess,
+		"me": _cl_fast.me, "hp": _cl.hp, "nap": _cl.nap, "fl": _cl.fl})
 	_cs = d
 
 
-var _stand_t := 0.0
+## Max HP as the client sees it (the hero and level from the slow channel, items' HP).
+func client_max_hp(pid: int) -> int:
+	var k = _cs.get("kids", {}).get(pid) if not _cs.is_empty() else null
+	if k == null or int(k.h) < 0:
+		return 250
+	var h: Dictionary = LunchHeroes.HEROES[int(k.h)]
+	var mx := float(h.hp) + float(h.hpl) * (int(k.lv) - 1)
+	for i in k.it:
+		if int(i) > 0:
+			mx += float(LunchItems.ITEMS[LunchItems.ORDER[int(i) - 1]].stats.get("hp", 0.0))
+	return int(mx)
 
 
-func _process(dt: float) -> void:
-	if ui == null or _cs.is_empty():
-		return
-	_stand_t -= dt
-	if _stand_t <= 0.0:
-		_stand_t = 0.25
-		ui.refresh_stands(_stand_texts())
-
-
-const COST_C := Color(1, 0.88, 0.35)
-const OK_C := Color(0.6, 1.0, 0.55)
-const DIM_C := Color(0.8, 0.8, 0.8, 0.7)
-
-
-## Each stand's live line: [text, colour]. The TOY STORE's lines are about you (pick / yours / switch price).
-func _stand_texts() -> Dictionary:
-	var out := {}
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
-	var mine: Array = _cs.me.get(me.peer_id, []) if me != null and is_instance_valid(me) else []
-	for t in 2:
-		var pot_t: int = _cs.pot[t]
-		var my_team: bool = me != null and is_instance_valid(me) and me.team == t
-		for i in 4:
-			var k := "%d:store:%d" % [t, i]
-			if not my_team or mine.is_empty():
-				out[k] = ["", DIM_C]
-			elif int(mine[2]) < 0:
-				out[k] = ["PICK (free)", OK_C]
-			elif int(mine[2]) == i:
-				out[k] = ["YOURS (tier %d)" % int(mine[3]), OK_C]
-			elif int(mine[5]) > 0:
-				out[k] = ["switch in %ds" % int(mine[5]), DIM_C]
-			else:
-				var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
-				out[k] = ["switch: %s" % ("free" if sc == 0 else "$%d" % sc), COST_C]
-		var plots: Array = _cs.plots[t]
-		for i in plots.size():
-			var pl: Array = plots[i]
-			var on := not pl.is_empty() and int(pl[1]) >= 0
-			out["n:%d:up:%d" % [t, i]] = ["UPGRADE" if on else "", Color(1, 0.97, 0.9)]
-			out["n:%d:send:%d" % [t, i]] = ["SEND" if on else "", Color(1, 0.97, 0.9)]
-			if not on:
-				out["%d:up:%d" % [t, i]] = ["", DIM_C]
-				out["%d:send:%d" % [t, i]] = ["", DIM_C]
-				continue
-			var tier: int = pl[2]
-			out["%d:up:%d" % [t, i]] = ["MAX" if tier >= 4 else "$%d / $%d" % [int(pl[3]), UP_COST[tier]], OK_C if tier >= 4 else COST_C]
-			out["%d:send:%d" % [t, i]] = ["3x for $%d" % SEND_COST[tier], COST_C]
-		for i in 4:
-			var built: bool = _cs.tw[t][i]
-			var c := int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0))
-			out["%d:tower:%d" % [t, i]] = ["BUILT", OK_C] if built else ["$%d pot" % c, COST_C if pot_t >= c else DIM_C]
-		var rl: int = _cs.rf[t]
-		out["%d:reinforce" % t] = ["MAX", OK_C] if rl >= REINFORCE_COST.size() else ["$%d pot" % REINFORCE_COST[rl], COST_C if pot_t >= REINFORCE_COST[rl] else DIM_C]
-		for j in 2:
-			var key: String = ["whistle", "bell"][j]
-			var cdv: int = _cs.sup[t][j]
-			if cdv < 0:
-				out["%d:%s" % [t, key]] = ["opens at 8:00", DIM_C]
-			elif cdv > 0:
-				out["%d:%s" % [t, key]] = ["ready in %ds" % cdv, DIM_C]
-			else:
-				out["%d:%s" % [t, key]] = ["$%d pot" % SUPER_COST[key], COST_C if pot_t >= SUPER_COST[key] else DIM_C]
-		var spc: int = _cs.split[t]
-		if spc > 0:
-			out["%d:split" % t] = ["ready in %ds" % spc, DIM_C]
-		elif pot_t < SPLIT_MIN:
-			out["%d:split" % t] = ["needs $%d" % SPLIT_MIN, DIM_C]
-		else:
-			out["%d:split" % t] = ["+$%d each" % int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t]))), OK_C]
-		var al: int = _cs.ar[t]
-		out["%d:armor" % t] = ["MAX", OK_C] if al >= ARMOR_COST.size() else ["$%d pot" % ARMOR_COST[al], COST_C if pot_t >= ARMOR_COST[al] else DIM_C]
-		var vl: int = _cs.vit[t]
-		out["%d:vitamin" % t] = ["MAX", OK_C] if vl >= VITAMIN_COST.size() else ["$%d pot" % VITAMIN_COST[vl], COST_C if pot_t >= VITAMIN_COST[vl] else DIM_C]
-		out["%d:shop" % t] = ["items for your kid", COST_C]
-		var mc: int = _cs.merc[t]
-		out["%d:merc" % t] = ["ready in %ds" % mc, DIM_C] if mc > 0 else ["$%d pot" % MERC_COST, COST_C if pot_t >= MERC_COST else DIM_C]
-	return out
-
-
-## Which station a kid stands on (client or server): [kind, index] or [].
-func on_shop(p, t: int) -> bool:
-	return _on(p, t, SHOP)
-
-
-func pad_at(p, t: int) -> Array:
-	if _on(p, t, SHOP):
-		return ["shop", 0]
-	for i in 4:
-		if _on(p, t, STORE[i]):
-			return ["store", i]
-	if not _cs.is_empty():
-		var plots: Array = _cs.plots[t]
-		for i in plots.size():
-			if plots[i].is_empty() or int(plots[i][1]) < 0:
-				continue
-			if _on(p, t, _upgrade_pad(t, i)):
-				return ["up", i]
-			if _on(p, t, _send_pad(t, i)):
-				return ["send", i]
-	for i in 4:
-		if _on(p, t, TOWER_PLOTS[i][0], 1.2):
-			return ["tower", i]
-	for k in TEAM_PADS:
-		if _on(p, t, TEAM_PADS[k][0]):
-			return [k, 0]
-	return []
-
-
-## The HUD panel for the station you stand on: [title, colour, what it does, [[key, value, colour?]...],
-## progress 0..1 (-1 = none), footer].
-func client_pad_panel(me, mine: Array) -> Array:
-	if _cs.is_empty() or me == null or me.team < 0:
-		return []
-	var t: int = me.team
-	var pad := pad_at(me, t)
-	if pad.is_empty():
-		return []
-	var use: String = game.hud.key_of("use") if game.hud != null else "E"
-	var pot_t: int = _cs.pot[t]
-	var wallet: int = int(mine[0]) if not mine.is_empty() else 0
-	if pad[0] == "shop":
-		return []    # (the shop has its own panel)
-	var i: int = pad[1]
-	var potrow := ["Team pot", "$%d" % pot_t, COST_C]
-	match pad[0]:
-		"store":
-			var rows: Array = []
-			for k in 4:
-				var u: Dictionary = UNITS[i][k]
-				var mark: bool = not mine.is_empty() and int(mine[2]) == i and int(mine[3]) == k + 1
-				rows.append(["tier %d%s" % [k + 1, "  (you)" if mark else ""], u.name + (" (boss)" if k == 3 else ""), OK_C if mark else Color.WHITE])
-			var foot := ""
-			if mine.is_empty():
-				foot = "You don't have a toy box (helping out)"
-			elif int(mine[2]) < 0:
-				foot = "%s: pick %s (free)" % [use, TREES[i]]
-			elif int(mine[2]) == i:
-				foot = "Your toy box makes these"
-			else:
-				var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
-				foot = "%s: switch to %s for %s, keep tier %d" % [use, TREES[i], "free" if sc == 0 else "$%d" % sc, int(mine[3])]
-			return [TREES[i], TREE_COLORS[i], "%s%s. Your toy box sends a wave of these every few seconds." % [TREE_BLURB[i].left(1).to_upper(), TREE_BLURB[i].substr(1)], rows, -1.0, foot]
-		"up":
-			var pl: Array = _cs.plots[t][i]
-			var tier: int = pl[2]
-			var whose: String = "YOUR" if int(pl[4]) == me.peer_id else "%s'S" % str(pl[0]).to_upper()
-			if tier >= 4:
-				return ["UPGRADE (MAXED)", C_UP, "%s %s is tier 4: a boss every third wave." % [whose, TREES[pl[1]]], [["Now", UNITS[pl[1]][3].name]], 1.0, ""]
-			return ["UPGRADE %s %s" % [whose, TREES[pl[1]]], C_UP, "Bigger toys from every wave. Anyone can chip in: {use} puts your wallet toward it.".replace("{use}", use),
-				[["Now", "tier %d  %s" % [tier, UNITS[pl[1]][tier - 1].name]], ["Next", "tier %d  %s%s" % [tier + 1, UNITS[pl[1]][tier].name, " (boss)" if tier == 3 else ""], OK_C],
-				["Paid so far", "$%d / $%d" % [int(pl[3]), UP_COST[tier]], COST_C], ["Your wallet", "$%d" % wallet]],
-				float(pl[3]) / UP_COST[tier], "%s: put up to $%d in" % [use, mini(wallet, UP_COST[tier] - int(pl[3]))]]
-		"send":
-			var pl: Array = _cs.plots[t][i]
-			var st: int = mini(int(pl[2]), 3)
-			var cost: int = SEND_COST[int(pl[2])]
-			return ["SEND", C_SEND, "Three extra toys march out right now, and your allowance goes up for the rest of the match.",
-				[["You send", "3x %s" % UNITS[pl[1]][st - 1].name], ["Cost", "$%d (wallet)" % cost, COST_C], ["Allowance", "+$%s every 10 s" % str(snappedf(SEND_BONUS * PERSONAL, 0.1)), OK_C], ["Your wallet", "$%d" % wallet]],
-				-1.0, ("%s: send" % use) if wallet >= cost else "Need $%d" % cost]
-		"tower":
-			var kind: String = TOWER_PLOTS[i][1]
-			var c := int(TOWER_COST[kind] * (0.75 if _cs.behind[t] else 1.0))
-			var role := "Pops toys in range; fliers take double. Shoots kids when no toys are near." if kind == "dart" else "Soaks and shoves back toys and kids around it (soft and electric toys hate it)."
-			if _cs.tw[t][i]:
-				return ["DART TOWER" if kind == "dart" else "SPRINKLER", C_TOWER, role, [["Status", "BUILT", OK_C]], -1.0, ""]
-			return ["DART TOWER" if kind == "dart" else "SPRINKLER", C_TOWER, role, [["Cost", "$%d from the team pot" % c, COST_C], potrow], -1.0, ("%s: build it" % use) if pot_t >= c else "The pot needs $%d" % c]
-	# Team pot pads.
-	var col: Color = TEAM_PADS[pad[0]][1]
-	var nm: String = TEAM_PADS[pad[0]][2]
-	var rows: Array = []
-	var desc := ""
-	var foot := ""
-	var cost := -1
-	match pad[0]:
-		"reinforce":
-			var rl: int = _cs.rf[t]
-			desc = "Fixes every wall on your clubhouse and makes them 25% tougher (3 levels)."
-			rows.append(["Level", "%d / 3" % rl])
-			if rl < 3:
-				cost = REINFORCE_COST[rl]
-		"whistle", "bell":
-			var j := 0 if pad[0] == "whistle" else 1
-			desc = "Freezes the other team's toys for 5 s." if j == 0 else "Your team's toys charge at 1.8x speed for 15 s."
-			var cdv: int = _cs.sup[t][j]
-			if cdv < 0:
-				foot = "Unlocks 8 minutes in"
-			elif cdv > 0:
-				foot = "Ready in %d s" % cdv
-			else:
-				cost = SUPER_COST[pad[0]]
-		"split":
-			var share := int(pot_t * SPLIT_SHARE / maxi(1, int(_cs.n[t])))
-			nm = "SPLIT THE POT"
-			desc = "Half the team pot goes into every teammate's wallet, evenly (bots too)."
-			rows.append(["Everyone gets", "+$%d" % share, OK_C])
-			if int(_cs.split[t]) > 0:
-				foot = "Ready in %d s" % int(_cs.split[t])
-			elif pot_t < SPLIT_MIN:
-				foot = "The pot needs $%d" % SPLIT_MIN
-			else:
-				foot = "%s: split it" % use
-		"armor":
-			var al: int = _cs.ar[t]
-			desc = "Every toy your team makes from now on gets +20% HP per level (3 levels)."
-			rows.append(["Level", "%d / 3  (+%d%%)" % [al, int(ARMOR_HP * al * 100)]])
-			if al < ARMOR_COST.size():
-				cost = ARMOR_COST[al]
-		"vitamin":
-			var vl: int = _cs.vit[t]
-			desc = "Your team's kids get +25 max HP per level (bots +15), 3 levels."
-			rows.append(["Kid HP", "%d" % int(KID_HP + VITAMIN_HP * vl)])
-			if vl < VITAMIN_COST.size():
-				cost = VITAMIN_COST[vl]
-		"merc":
-			desc = "%d tier-3 toys from a random toy box march out of your yard right now." % MERC_N
-			if int(_cs.merc[t]) > 0:
-				foot = "Ready in %d s" % int(_cs.merc[t])
-			else:
-				cost = MERC_COST
-	if cost >= 0:
-		rows.append(["Cost", "$%d from the team pot" % cost, COST_C])
-		if foot == "":
-			foot = ("%s: buy it" % use) if pot_t >= cost else "The pot needs $%d" % cost
-	elif foot == "" and pad[0] != "split":
-		foot = "Maxed out"
-	rows.append(potrow)
-	return [nm, col, desc, rows, -1.0, foot]
-
-
-## Max HP as the client sees it (same rule as _max_hp, from the client state's vitamins level).
-func client_max_hp(pid: int, t: int) -> int:
-	var v: int = int(_cs.get("vit", [0, 0])[t]) if not _cs.is_empty() else 0
-	var base: float = BOT_HP + 15.0 * v if pid < 0 else KID_HP + VITAMIN_HP * v
-	var kp = _cs.get("k", {}).get(pid) if not _cs.is_empty() else null
-	if kp is PackedByteArray and kp.size() >= 9:
-		base += LunchCombat.HP_PER_LV * (int(kp[0]) - 1) * (0.5 if pid < 0 else 1.0)
-		for i in range(9, kp.size()):
-			if int(kp[i]) == LunchCombat.item_idx("helmet"):
-				base += 40.0
-	return int(base)
-
-
-## The prompt pill only says what {use} does here: your wallet and allowance are in the HUD bar now.
+## The prompt pill: only key chips for what you hold.
 func prompt_for(p) -> String:
-	return _prompt_raw(p).strip_edges()
-
-
-func _prompt_raw(p) -> String:
-	if _cs.is_empty():
+	if _cs.is_empty() or p.team < 0:
 		return ""
-	var t: int = p.team
-	if t < 0:
-		return ""
-	var mine: Array = _cs.me.get(p.peer_id, [])
-	var wal := "" if ui != null else ("$%d" % mine[0] if not mine.is_empty() else "")
-	var tree: int = mine[2] if not mine.is_empty() else -1
 	var held = game.entities.get(p.net_flags >> 8) if (p.net_flags & 1) else null
 	if held != null and is_instance_valid(held):
-		if held.has_meta("lunch") or str(held.get("pname")).ends_with("LUNCH BOX"):
-			if str(held.get("pname")).begins_with(TEAM_NAMES[1 - t]):
-				return "=RUN HOME!"
-		if str(held.get("pname")).begins_with(TEAM_NAMES[t]) and (str(held.get("pname")).ends_with("wall") or str(held.get("pname")).ends_with("door")):
+		var nm := str(held.get("pname"))
+		if nm.ends_with("LUNCH BOX") and nm.begins_with(TEAM_NAMES[1 - p.team]):
+			return "=RUN HOME!"
+		if nm.begins_with(TEAM_NAMES[p.team]) and (nm.ends_with("wall") or nm.ends_with("door")):
 			return "carry to a GAP"
-	var pot_t: int = _cs.pot[t]
-	if _on(p, t, SHOP):
-		return "{rotate} next    {use} buy    {sprint}+{use} sell"
-	for i in 4:
-		if _on(p, t, STORE[i]):
-			if tree < 0:
-				return _chips(["{use} pick %s" % TREES[i], wal])
-			if tree == i:
-				return wal
-			if int(mine[5]) > 0:
-				return "re-tool %d s" % int(mine[5])
-			var sc: int = 0 if _cs.pick else SWITCH_COST * int(mine[3])
-			return _chips(["{use} switch %s" % ("free" if sc == 0 else "$%d" % sc), wal])
-	var plots: Array = _cs.plots[t]
-	for i in plots.size():
-		var pl: Array = plots[i]
-		if pl.is_empty() or int(pl[1]) < 0:
-			continue
-		var tier: int = pl[2]
-		if _on(p, t, _upgrade_pad(t, i)):
-			if tier >= 4:
-				return _chips(["MAXED", wal])
-			return _chips(["{use} chip in $%d/$%d" % [pl[3], UP_COST[tier]], wal])
-		if _on(p, t, _send_pad(t, i)):
-			return _chips(["{use} send $%d" % SEND_COST[tier], wal])
-	for i in 4:
-		if _on(p, t, TOWER_PLOTS[i][0], 1.2):
-			if _cs.tw[t][i]:
-				return wal
-			var c: int = int(TOWER_COST[TOWER_PLOTS[i][1]] * (0.75 if _cs.behind[t] else 1.0))
-			return "{use} build %s $%d" % ["DART TOWER" if TOWER_PLOTS[i][1] == "dart" else "SPRINKLER", c]
-	if _on(p, t, PAD_REINFORCE):
-		var lv: int = _cs.rf[t]
-		return "MAXED" if lv >= 3 else "{use} reinforce $%d" % REINFORCE_COST[lv]
-	if _on(p, t, PAD_SPLIT):
-		if int(_cs.split[t]) > 0:
-			return "split %d s" % int(_cs.split[t])
-		if pot_t < SPLIT_MIN:
-			return "pot needs $%d" % SPLIT_MIN
-		return "{use} split the pot"
-	if _on(p, t, PAD_ARMOR):
-		var al: int = _cs.ar[t]
-		return "MAXED" if al >= ARMOR_COST.size() else "{use} toy armor $%d" % ARMOR_COST[al]
-	if _on(p, t, PAD_VITAMIN):
-		var vl: int = _cs.vit[t]
-		return "MAXED" if vl >= VITAMIN_COST.size() else "{use} vitamins $%d" % VITAMIN_COST[vl]
-	if _on(p, t, PAD_MERC):
-		var mc: int = _cs.merc[t]
-		return "mercs %d s" % mc if mc > 0 else "{use} hire mercs $%d" % MERC_COST
-	for k in [[0, PAD_WHISTLE, "whistle", "whistle"], [1, PAD_BELL, "bell", "bell"]]:
-		if _on(p, t, k[1]):
-			var cdv: int = _cs.sup[t][k[0]]
-			if cdv < 0:
-				return "unlocks at 8:00"
-			if cdv > 0:
-				return "%s %d s" % [k[2], cdv]
-			return "{use} %s $%d" % [k[2], SUPER_COST[k[3]]]
-	if _cs.ls[1 - t] == 0:
-		return _chips([wal, "{slap} battery"])
-	return wal
-
-
-## Prompt chips joined for the HUD (empty ones dropped).
-func _chips(parts: Array) -> String:
-	return "    ".join(PackedStringArray(parts.filter(func(x): return str(x) != "")))
+	return ""
 
 
 # ------------------------------------------------------------------ results
@@ -3341,27 +3713,31 @@ func _humans(d: Dictionary) -> Dictionary:
 	return out
 
 
+func _towers_up(t: int) -> int:
+	var n := 0
+	for tw in towers[t]:
+		if tw != null:
+			n += 1
+	return n
+
+
+## The bell's tie-break: more walls standing, then more towers, then more KOs. -1 = a draw.
+func _bell_winner() -> int:
+	for v in [[_pieces_up(0), _pieces_up(1)], [_towers_up(0), _towers_up(1)], [team_kos[0], team_kos[1]]]:
+		if v[0] != v[1]:
+			return 0 if v[0] > v[1] else 1
+	return -1
+
+
 func results_text() -> String:
 	var lines: Array = []
 	var w := _winner
 	if w < 0:
-		var a := _pieces_up(0)
-		var b := _pieces_up(1)
-		_tie_pieces = [a, b]
-		w = 0 if a > b else (1 if b > a else -1)
-		var by_hp := false
-		if w < 0:   # same wall count: the sturdier clubhouse (more wall health left) wins
-			var ha := _wall_hp(0)
-			var hb := _wall_hp(1)
-			if absf(ha - hb) >= 1.0:
-				w = 0 if ha > hb else 1
-				by_hp = true
-		if by_hp:
-			lines.append("THE BELL! %s WINS: same walls (%d each), but their clubhouse is in better shape" % [TEAM_NAMES[w], a])
-		elif w >= 0:
-			lines.append("THE BELL! %s WINS with more clubhouse standing (%d vs %d)" % [TEAM_NAMES[w], maxi(a, b), mini(a, b)])
+		w = _bell_winner()
+		if w >= 0:
+			lines.append("THE BELL! %s WINS (walls %d-%d, towers %d-%d, KOs %d-%d)" % [TEAM_NAMES[w], _pieces_up(0), _pieces_up(1), _towers_up(0), _towers_up(1), team_kos[0], team_kos[1]])
 		else:
-			lines.append("THE BELL! A DRAW (%d walls each). Everyone eats their own sad lunch." % a)
+			lines.append("THE BELL! A DRAW. Everyone eats their own sad lunch.")
 	else:
 		lines.append("%s WINS! %s" % [TEAM_NAMES[w], _win_text])
 		lines.append("%s stole: %s." % [TEAM_NAMES[w], _sad_lunch()])
@@ -3371,24 +3747,42 @@ func results_text() -> String:
 			if pid > 0:
 				ids.append(pid)
 		note_all(ids, "Lunch Wars win")
-	lines.append("Toys made: RED %d, BLUE %d.  Walls torn off: RED %d, BLUE %d" % [toys_made[0], toys_made[1], walls_torn[0], walls_torn[1]])
+	lines.append("Towers taken: RED %d, BLUE %d.  Walls torn off: RED %d, BLUE %d.  KOs: RED %d, BLUE %d" % [towers_down[0], towers_down[1], walls_torn[0], walls_torn[1], team_kos[0], team_kos[1]])
 	lines.append("")
 	if thief_pid > 0:
 		lines.append("Lunch thief: %s" % pname_of(thief_pid))
 		note(thief_pid, "Lunch thief", "fame")
+	var kos := {}
+	var deaths := {}
+	if heroes != null:
+		for pid in heroes.k:
+			if pid > 0:
+				kos[pid] = int(heroes.k[pid].kills)
+				deaths[pid] = int(heroes.k[pid].deaths)
+	award(lines, kos, "Top kid: %s (%d KOs)")
 	award(lines, _humans(returns), "Recess monitor: %s (%d lunch returns)")
-	var inc := {}
-	for t in 2:
-		for s in slots[t]:
-			if not s.bot:
-				inc[s.pid] = _allowance(t, s)
-	award(lines, inc, "Tycoon: %s ($%d allowance)")
-	award(lines, _humans(chipped), "Generous: %s ($%d chipped in)")
+	award(lines, _humans(sent_n), "Toy tycoon: %s (%d sends)")
 	award(lines, _humans(repairs), "Contractor: %s (%d walls taped back on)")
-	award(lines, _humans(bot_kos), "Bot bully: %s (%d bots knocked out)")
 	award(lines, _humans(toy_kills), "Toy breaker: %s (%d toys)")
 	award(lines, _humans(drops), "Dropped the lunch: %s (%d times)", "shame")
+	award(lines, deaths, "Nap champion: %s (%d naps)", "shame")
 	return "\n".join(PackedStringArray(lines))
+
+
+# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+## Your own clubhouse (beside the lunch pedestal), else the nap tent. Not while carrying a lunch box, and
+## not right after getting hurt (home heals: that would be a free escape).
+func unstuck_point(p) -> Vector3:
+	var t: int = teams.get(p.peer_id, 0)
+	return safe_spot(p, [_at(t, HOME + Vector2(-1.8, 1.6), 1.2), _at(t, HOME + Vector2(-1.8, -1.6), 1.2), _at(t, HOME + Vector2(1.8, 0), 1.2), _at(t, NAP_TENT, 1.2)])
+
+
+func unstuck_allowed(p) -> String:
+	if p.peer_id in lunch_carriers[0] or p.peer_id in lunch_carriers[1]:
+		return "Not while you're carrying a lunch box!"
+	if kid_hurt.has(p.peer_id) and _clock - float(kid_hurt[p.peer_id]) < 4.0:
+		return "You just got hit: no free trips home."
+	return ""
 
 
 # ------------------------------------------------------------------ labs (headless tests)
@@ -3397,6 +3791,7 @@ var _lab_done := false
 var _lab_phase := 0
 var _lab_clk := 0.0
 var _lab_x := {}
+var _lab_kids: Array = []
 
 
 func _lab_setup() -> void:
@@ -3406,17 +3801,19 @@ func _lab_setup() -> void:
 	match Net.lab:
 		"lunch", "lunch_bots":
 			_autopilot = true
-			_econ = 4.0
-			time_left = 150.0 if Net.lab == "lunch_bots" else 90.0
+			time_left = 180.0 if Net.lab == "lunch_bots" else 130.0
 			if Net.lab == "lunch_bots" and OS.has_environment("LW_BOTS_T"):
-				time_left = float(OS.get_environment("LW_BOTS_T"))   # 300 = a whole 20-minute match of income at 4x
+				time_left = float(OS.get_environment("LW_BOTS_T"))
 		"lunch_6v6":
 			_autopilot = true
-			_econ = 4.0
-			time_left = 60.0
-			if OS.has_environment("LW_FULL"):   # a whole 20-minute match at the normal economy (run by hand)
-				_econ = 1.0
+			time_left = 110.0
+			if OS.has_environment("LW_FULL"):   # a whole 20-minute match (run by hand)
 				time_left = MATCH_TIME
+		"lunch_lane":
+			_autopilot = true
+			time_left = MATCH_TIME
+		"lunch_siege", "lunch_sends", "lunch_jungle":
+			_no_bots = true    # waves on, no bots
 		_:
 			_quiet = true
 
@@ -3425,93 +3822,10 @@ func _lab_tick(dt: float) -> void:
 	_lab_clk += dt
 	var host = game.players_by_peer.get(1)
 	match Net.lab:
-		"lunch", "lunch_bots":
-			lab_m["toys_now"] = supply[0] + supply[1]
-			if OS.has_environment("LW_DEBUG") and fmod(_clock, 10.0) < dt:
-				var hist := {}
-				var xs: Array = []
-				for t in 2:
-					for s in slots[t]:
-						var br: Dictionary = s.brain
-						hist[br.get("do", "?")] = hist.get(br.get("do", "?"), 0) + 1
-						var bp = game.players_by_peer.get(s.pid)
-						if bp != null:
-							xs.append("%d:%.0f,%.0f/%d" % [t, bp.global_position.x, bp.global_position.z, int(kid_hp.get(s.pid, 0))])
-				print("DBG t=%.0f do=%s kids=%s sup=%s pot=%s" % [_clock, hist, " ".join(PackedStringArray(xs)), supply, pot])
-			if time_left <= 0.0 or _winner >= 0:
-				var tiers: Array = []
-				for t in 2:
-					for s in slots[t]:
-						tiers.append(s.tier)
-				lab_m["tiers"] = tiers
-				lab_m["made"] = toys_made.duplicate()
-				lab_m["broken"] = toys_broken.duplicate()
-				lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
-				lab_m["torn"] = walls_torn.duplicate()
-				lab_m["steal_tries"] = steal_tries.duplicate()
-				lab_m["winner"] = _winner
-				lab_m["peak"] = _peak_toys.duplicate()
-				lab_m["kos"] = kid_kos.size()
-				lab_m["repairs"] = repairs.values().reduce(func(a, b): return a + b, 0)
-				lab_m["towers"] = 8 - towers[0].count(null) - towers[1].count(null)
-				lab_m["reinforce"] = reinforce.duplicate()
-				lab_m["pot"] = [int(pot[0]), int(pot[1])]
-				lab_m["t"] = _clock
-				lab_m["combat_q_e_buys_avglv_maxlv"] = combat.summary()
-				lab_m["team_kos"] = team_kos.duplicate()
-				# Wallet vs pot: average wallet per player and average/peak pot (sampled every allowance tick),
-				# and how much of each went in and got spent.
-				for t in 2:
-					var m: Dictionary = econ_m[t]
-					var k: String = ["red_", "blue_"][t]
-					lab_m[k + "wallet_avg"] = int(m.w_sum / maxi(1, m.n))
-					lab_m[k + "pot_avg"] = int(m.p_sum / maxi(1, m.n))
-					lab_m[k + "pot_max"] = int(m.p_max)
-					lab_m[k + "in_w_p"] = [int(m.w_in), int(m.p_in)]
-					lab_m[k + "spent_w_p"] = [int(m.w_spent), int(m.p_spent)]
-				_lab_done = true
-				lab_report()
-		"lunch_6v6":
-			var us := Time.get_ticks_usec()
-			lab_m["_n"] = lab_m.get("_n", 0) + 1
-			if _lab_clk > 1.0 and _lab_phase == 0 and not OS.has_environment("LW_FULL"):
-				_lab_phase = 1
-				for t in 2:
-					for s in slots[t]:
-						if s.tree < 0:
-							_pick(t, s, _missing_tree(t))
-						s.tier = 3
-			if time_left <= 0.0 or _winner >= 0:
-				lab_m["slots"] = [slots[0].size(), slots[1].size()]
-				lab_m["winner"] = _winner
-				lab_m["tiers"] = slots[0].map(func(q): return q.tier) + slots[1].map(func(q): return q.tier)
-				lab_m["reinforce"] = reinforce.duplicate()
-				lab_m["armor_vit"] = [armor.duplicate(), vitamins.duplicate()]
-				lab_m["team_kos"] = team_kos.duplicate()
-				lab_m["combat_q_e_buys_avglv_maxlv"] = combat.summary()
-				lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
-				lab_m["torn"] = walls_torn.duplicate()
-				lab_m["steal_tries"] = steal_tries.duplicate()
-				lab_m["pushes"] = [_push[0].get("pushes", 0), _push[1].get("pushes", 0)]
-				lab_m["repairs"] = repairs.values().reduce(func(a, b): return a + b, 0)
-				lab_m["win_by"] = _win_text if _winner >= 0 else ("walls" if _pieces_up(0) != _pieces_up(1) else "tie")
-				# Health bars: what the 4 Hz client state costs, and the floating bars the host's UI drew for hurt kids.
-				lab_m["cs_dict_bytes"] = var_to_bytes(_cs).size()     # (the old wire format)
-				lab_m["cs_bytes"] = int((int(_net_stat.fast) + int(_net_stat.slow)) / maxi(1, int(_net_stat.n)))
-				lab_m["cs_key_max"] = _net_stat.key_max
-				lab_m["hurt"] = (_cs.get("hp", {}) as Dictionary).size()
-				var shown := 0
-				if ui != null:
-					for pid in ui._bars:
-						if (ui._bars[pid].root as Node3D).visible:
-							shown += 1
-				lab_m["hp_bars"] = shown
-				lab_m["peak"] = _peak_toys.duplicate()
-				lab_m["ents"] = game.entities.size()
-				lab_m["fps"] = Engine.get_frames_per_second()
-				lab_m["t"] = _clock
-				_lab_done = true
-				lab_report()
+		"lunch", "lunch_bots", "lunch_6v6":
+			_lab_match()
+		"lunch_lane":
+			_lab_lane()
 		"lunch_pick":
 			_lab_pick(host)
 		"lunch_siege":
@@ -3525,111 +3839,242 @@ func _lab_tick(dt: float) -> void:
 		"lunch_net":
 			_lab_net(dt)
 		"lunch_pot":
-			_lab_pot(host)
+			_lab_items(host)
 		"lunch_combat":
-			_lab_combat(host)
+			_lab_kits(host)
+		"lunch_sends":
+			_lab_sends(host)
+		"lunch_jungle":
+			_lab_jungle(host)
 		"lunch_steal":
 			_lab_steal(host, dt)
+		_:
+			lab_m["ok"] = false
+			lab_m["why"] = "unknown lunch lab"
+			_lab_done = true
+			lab_report()
 
 
-## BLUE marches tier-1/2 toys and a boss on RED's yard: RED has a dart tower and a sprinkler.
-## Towers should break toys; the rest should open RED's walls.
+## Lab only: knock down a team's towers on a lane (so walls open).
+func _lab_break_lane(t: int, lane: int) -> void:
+	for i in 4:
+		if int(TOWERS[i][1]) == lane and towers[t][i] != null:
+			game.despawn(towers[t][i].eid)
+			towers[t][i] = null
+
+
+func _lab_give_hero(pid: int, id: String, lv := 1) -> void:
+	var d: Dictionary = heroes.kid(pid)
+	d.hero = -1
+	heroes.set_hero(pid, LunchHeroes.hero_idx(id))
+	d.lv = lv
+	d.xp = float(LunchHeroes.XP_TOTAL[lv - 1])
+	d.ranks = [0, 0, 0, 0]
+	d.ready = [0.0, 0.0, 0.0, 0.0]
+	d.en = heroes.max_energy(pid)
+	kid_hp[pid] = max_hp(pid)
+
+
+## Whole bot matches (bots on both sides, the host on the bot brain): numbers for tuning.
+func _lab_match() -> void:
+	if time_left > 0.0 and _winner < 0:
+		return
+	lab_m["t"] = int(_clock)
+	lab_m["winner"] = _winner
+	lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
+	lab_m["towers"] = [_towers_up(0), _towers_up(1)]
+	lab_m["kos"] = team_kos.duplicate()
+	lab_m["made"] = toys_made.duplicate()
+	lab_m["peak"] = _peak_toys.duplicate()
+	lab_m["first_tower"] = int(first_tower_t)
+	lab_m["first_broken"] = int(first_broken_t)
+	lab_m["first_steal"] = int(first_steal_t)
+	lab_m["lv_by_min"] = lv_at
+	lab_m["heroes"] = heroes.summary()
+	var gold: Array = []
+	var items := 0
+	for t in 2:
+		for s in slots[t]:
+			gold.append(int(s.wallet) + int(spent.get(s.pid, 0.0)))
+			items += LunchItems.count(heroes.kid(s.pid))
+	lab_m["gold_per_kid"] = gold
+	lab_m["items"] = items
+	lab_m["sends"] = sent_n.values().reduce(func(a, b): return a + b, 0)
+	lab_m["pushes"] = [_push[0].get("pushes", 0), _push[1].get("pushes", 0)]
+	lab_m["cs_bytes"] = int((int(_net_stat.fast) + int(_net_stat.slow)) / maxi(1, int(_net_stat.n)))
+	lab_m["cs_key_max"] = _net_stat.key_max
+	var picked := 0
+	for t in 2:
+		for s in slots[t]:
+			if hero_of_pid(s.pid) >= 0:
+				picked += 1
+	lab_m["ok"] = picked == slots[0].size() + slots[1].size() and int(heroes.stats.casts) > 0 and int(heroes.stats.attacks) > 0 and toys_broken[0] + toys_broken[1] > 0
+	_lab_done = true
+	lab_report()
+
+
+## One bot per side would be 1v1; this is the default 3v3 bots, sampled at 4:00 (the pace check: levels and
+## gold by then). The whole match length runs only with LW_FULL.
+func _lab_lane() -> void:
+	if OS.has_environment("LW_DEBUG") and fmod(_clock, 30.0) < 1.0 / 60.0:
+		var hist := {}
+		for t in 2:
+			for s in slots[t]:
+				var k := "%d:%s" % [t, s.brain.get("do", "?")]
+				hist[k] = hist.get(k, 0) + 1
+		var tws: Array = []
+		for t in 2:
+			for i in TOWERS.size():
+				tws.append(-1 if towers[t][i] == null else int(towers[t][i].hp))
+		print("DBG t=%d towers=%s push=%s/%s lanes=%s do=%s toys=%s kos=%s sends=%d wallets=%s" % [int(_clock), tws,
+			_push[0].get("on", false), _push[1].get("on", false), [_push[0].get("lane", -1), _push[1].get("lane", -1)], hist, supply, team_kos,
+			sent_n.values().reduce(func(a, b): return a + b, 0), slots[0].map(func(q): return int(q.wallet)) + slots[1].map(func(q): return int(q.wallet))])
+	if _clock < 240.0:
+		return
+	if not lab_m.has("lv_4min"):
+		var lvs: Array = []
+		var gold: Array = []
+		for t in 2:
+			for s in slots[t]:
+				lvs.append(int(heroes.kid(s.pid).lv))
+				gold.append(int(s.wallet) + int(spent.get(s.pid, 0.0)))
+		lab_m["lv_4min"] = lvs
+		lab_m["gold_4min"] = gold
+		var lo := 99
+		var hi := 0
+		for v in lvs:
+			lo = mini(lo, v)
+			hi = maxi(hi, v)
+		var g := 0
+		for v in gold:
+			g += v
+		lab_m["avg_gold"] = g / maxi(1, gold.size())
+		lab_m["ok"] = hi >= 4 and hi <= 7 and lo >= 2 and int(lab_m.avg_gold) >= 250 and int(lab_m.avg_gold) <= 700
+		if OS.has_environment("LW_FULL"):
+			return
+	if OS.has_environment("LW_FULL") and time_left > 0.0 and _winner < 0:
+		return
+	_lab_match_extra()
+
+
+func _lab_match_extra() -> void:
+	lab_m["first_tower"] = int(first_tower_t)
+	lab_m["first_broken"] = int(first_broken_t)
+	lab_m["first_steal"] = int(first_steal_t)
+	lab_m["towers"] = [_towers_up(0), _towers_up(1)]
+	lab_m["walls"] = [_pieces_up(0), _pieces_up(1)]
+	lab_m["lv_by_min"] = lv_at
+	lab_m["winner"] = _winner
+	_lab_done = true
+	lab_report()
+
+
+## The first waves: composition (3 robots + 2 lobbers a lane at 3v3), both lanes, both teams, and they meet
+## and fight in the middle. Then a tank on the 3rd wave.
 func _lab_siege() -> void:
-	match _lab_phase:
-		0:
-			if _lab_clk > 0.5:
-				_build_tower(0, 0)
-				_build_tower(0, 3)
-				for i in 8:
-					_spawn_toy(1, 0, 1, _at(0, Vector2(24 + (i % 4) * 1.2, -2 + (i / 4) * 1.5)), -1)
-				for i in 4:
-					_spawn_toy(1, 0, 2, _at(0, Vector2(20 + i * 1.2, 2)), -1)
-				_spawn_toy(1, 1, 4, _at(0, Vector2(18, 0)), -1)
-				for id in toys:
-					toys[id].wp = 2
-				_lab_phase = 1
-				_lab_clk = 0.0
-		1:
-			if _lab_clk > 45.0 or _pieces_up(0) <= pieces[0].size() - 3:
-				lab_m["walls_left"] = _pieces_up(0)
-				lab_m["broken"] = toys_broken[1]
-				lab_m["towers_left"] = 2 - towers[0].count(null) + 2
-				lab_m["alive"] = toys.size()
-				lab_m["t"] = _lab_clk
-				_lab_done = true
-				lab_report()
+	if OS.has_environment("LW_DEBUG") and fmod(_clock, 5.0) < 1.0 / 60.0:
+		var xs: Array = []
+		for id in toys:
+			var o: Dictionary = toys[id]
+			xs.append("%d/%d:%.0f,%.0f%s" % [o.t, o.lane, o.b.global_position.x, o.b.global_position.z, "*" if o.tgt != null else ""])
+		print("DBG t=%.0f %s" % [_clock, " ".join(PackedStringArray(xs.slice(0, 12)))])
+	if not lab_m.has("wave1") and _waves >= 1:
+		var n := [[0, 0], [0, 0]]
+		for id in toys:
+			n[toys[id].t][toys[id].lane] += 1
+		lab_m["wave1"] = n
+	if _clock > FIRST_WAVE + 40.0 and not lab_m.has("broken_by_40s"):
+		lab_m["broken_by_40s"] = toys_broken[0] + toys_broken[1]
+	if _waves >= 3 and _clock > FIRST_WAVE + WAVE_EVERY * 2 + 1.0:
+		var tanks := 0
+		for id in toys:
+			if toys[id].u.name == "Brick Tank":
+				tanks += 1
+		lab_m["tanks"] = tanks
+		lab_m["supply"] = supply.duplicate()
+		var w1: Array = lab_m.wave1
+		lab_m["ok"] = int(w1[1][0]) == 5 and int(w1[1][1]) == 5 and int(w1[0][0]) >= 5 and int(w1[0][1]) == 5 and int(lab_m.broken_by_40s) >= 2 and tanks >= 2
+		_lab_done = true
+		lab_report()
 
 
-## Pick a tree on the store pad, fund tier 2 (two presses: half from a bot "teammate"), send a wave.
+## HERO LOCKERS through the real button path: pick KEV; a teammate's hero is refused; the enemy may take the
+## same one; RANDOM gives +$50; anyone without a hero at 0:45 gets one.
 func _lab_pick(host) -> void:
-	var s = _slot_of(1)
 	match _lab_phase:
 		0:
-			if _lab_clk > 0.5:
-				respawn(host, _at(0, STORE[2], 1.0))
+			if _clock > 0.5:
+				var kev := LunchHeroes.hero_idx("kev")
+				var bri := LunchHeroes.hero_idx("bri")
+				for t in 2:
+					for s in slots[t]:
+						if s.pid != 1:
+							heroes.kid(s.pid).hero = -1
+							s.brain["pick_at"] = 1e9
+				# A RED bot already took BRI; a BLUE bot took KEV.
+				var red_bot: int = slots[0][1].pid
+				var blue_bot: int = slots[1][0].pid
+				heroes.set_hero(red_bot, bri)
+				heroes.set_hero(blue_bot, kev)
+				var key := "m|pick.0.%d" % bri
+				respawn(host, buttons.spot_for(key, 1.0))
+				_lab_x["w0"] = float(_slot_of(1).wallet)
 				_lab_phase = 1
 				_lab_clk = 0.0
 		1:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.4 and _lab_clk < 0.5 else 0}
-			if _lab_clk > 0.8:
-				lab_m["tree"] = TREES[s.tree] if s.tree >= 0 else "none"
-				s.wallet = 40.0
-				respawn(host, _at(0, _upgrade_pad(0, s.plot), 1.0))
+			if _lab_clk > 0.4:
+				lab_m["teammate_refused"] = buttons.press(1, "m", "pick.0.%d" % LunchHeroes.hero_idx("bri"))
+				respawn(host, buttons.spot_for("m|pick.0.%d" % LunchHeroes.hero_idx("kev"), 1.0))
 				_lab_phase = 2
 				_lab_clk = 0.0
 		2:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.3 and _lab_clk < 0.4) or (_lab_clk > 0.7 and _lab_clk < 0.8) else 0}
-			if _lab_clk > 0.5 and _lab_clk < 0.6:
-				lab_m["funded_after_40"] = s.funded
-				s.wallet = 100.0
-			if _lab_clk > 1.2:
-				lab_m["tier"] = s.tier
-				lab_m["wallet_left"] = s.wallet
-				respawn(host, _at(0, _send_pad(0, s.plot), 1.0))
-				lab_m["_sup0"] = supply[0]
-				lab_m["_bonus0"] = s.bonus
+			if _lab_clk > 0.4:
+				lab_m["enemy_same_ok"] = buttons.press(1, "m", "pick.0.%d" % LunchHeroes.hero_idx("kev"))
+				lab_m["hero"] = LunchHeroes.HEROES[hero_of_pid(1)].id if hero_of_pid(1) >= 0 else "none"
+				lab_m["again"] = buttons.press(1, "m", "random.0")
+				# A second RED kid: RANDOM (+$50).
+				var bot2: int = slots[0][0].pid
+				var bp = game.players_by_peer.get(bot2)
+				if bp != null:
+					respawn(bp, buttons.spot_for("m|random.0", 1.0))
+				_lab_x["bot2"] = bot2
+				_lab_x["bw0"] = float(_slot_of(bot2).wallet)
 				_lab_phase = 3
 				_lab_clk = 0.0
 		3:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.4 and _lab_clk < 0.5 else 0}
-			if _lab_clk > 1.0:
-				lab_m["sent_supply"] = supply[0] - int(lab_m["_sup0"])
-				lab_m["bonus"] = s.bonus - float(lab_m["_bonus0"])
-				lab_m["allowance"] = _allowance(0, s)
-				# Re-tool after the pick phase: BLOCKS, keeps tier 2, costs $30; a second switch right away is on cooldown.
-				_clock = maxf(_clock, PICK_TIME + 1.0)
-				s.wallet = 100.0
-				respawn(host, _at(0, STORE[0], 1.0))
+			if _lab_clk > 0.4:
+				var bot2: int = _lab_x.bot2
+				lab_m["random_press"] = buttons.press(bot2, "m", "random.0")
+				lab_m["random_bonus"] = int(float(_slot_of(bot2).wallet) - float(_lab_x.bw0))
+				lab_m["random_hero"] = hero_of_pid(bot2)
 				_lab_phase = 4
-				_lab_clk = 0.0
 		4:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.4 and _lab_clk < 0.5) else 0}
-			if _lab_clk > 0.8:
-				lab_m["switched_to"] = TREES[s.tree]
-				lab_m["switch_paid"] = 100.0 - s.wallet
-				lab_m["tier_kept"] = s.tier
-				respawn(host, _at(0, STORE[3], 1.0))
-				_lab_phase = 5
-				_lab_clk = 0.0
-		5:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.4 and _lab_clk < 0.5) else 0}
-			if _lab_clk > 0.8:
-				lab_m["cooldown_held"] = TREES[s.tree] == "BLOCKS"
-				lab_m["ok"] = lab_m.tier == 2 and lab_m.switched_to == "BLOCKS" and int(lab_m.switch_paid) == SWITCH_COST * 2 and lab_m.tier_kept == 2 and lab_m.cooldown_held
+			if _clock > PICK_TIME + 0.5:
+				var all_picked := true
+				for t in 2:
+					for s in slots[t]:
+						if hero_of_pid(s.pid) < 0:
+							all_picked = false
+				lab_m["all_picked"] = all_picked
+				lab_m["gates_open"] = _gates_open and gates.is_empty()
+				lab_m["late_pick"] = buttons.press(1, "m", "random.0")
+				lab_m["ok"] = lab_m.teammate_refused == "disabled" and lab_m.enemy_same_ok == "" and lab_m.hero == "kev" and lab_m.again != "" \
+					and lab_m.random_press == "" and int(lab_m.random_bonus) == int(RANDOM_BONUS) and int(lab_m.random_hero) >= 0 and all_picked and lab_m.gates_open
 				_lab_done = true
 				lab_report()
 
 
-## Rip BLUE's door off, start next to BLUE's lunch, grab it and carry it home through the door and down the road.
+## Rip BLUE's door off (its lane broken first), start next to BLUE's lunch, grab it and carry it home.
 func _lab_heist(host, dt: float) -> void:
 	var ln = lunch[1]
 	match _lab_phase:
 		0:
 			if _lab_clk > 0.5:
+				_open_gates()
+				_lab_break_lane(1, 0)
 				for i in pieces[1].size():
 					if pieces[1][i].door:
 						_damage_piece(1, i, 99999.0, 0)
-				# Freeze every toy factory out of it: just the carry.
 				respawn(host, _at(1, HOME + Vector2(-0.9, 0), 1.0))
 				host.facing = Vector3(1, 0, 0)
 				_lab_phase = 1
@@ -3641,9 +4086,9 @@ func _lab_heist(host, dt: float) -> void:
 				lab_m["grabbed"] = true
 				_lab_phase = 2
 				_lab_clk = 0.0
-				_lab_x["start"] = host.global_position
 			elif _lab_clk > 3.0:
 				lab_m["grabbed"] = false
+				lab_m["ok"] = false
 				_lab_done = true
 				lab_report()
 		2:
@@ -3652,24 +4097,27 @@ func _lab_heist(host, dt: float) -> void:
 				goal = _at(1, Vector2(HOME.x - CLUB - 2.0, 0))
 			var to2: Vector3 = goal - host.global_position
 			game.inputs[1] = {"m": Vector2(to2.x, to2.z).normalized(), "a": Vector3(to2.x, 0, to2.z).normalized(), "b": 2}
-			if OS.has_environment("LW_DEBUG") and fmod(_lab_clk, 2.0) < dt:
-				print("DBG t=%.1f pos=%s goal=%s v=%.2f lunch=%s held=%s" % [_lab_clk, host.global_position, goal, host.linear_velocity.length(), ln.global_position, host.grab_target == ln])
 			if _lab_clk > 8.0 and _lab_clk < 8.0 + dt * 1.5:
 				lab_m["carry_speed"] = Vector2(host.linear_velocity.x, host.linear_velocity.z).length()
+				lab_m["no_cast"] = heroes.cast(host, 0) == "busy" or hero_of_pid(1) < 0
 			if _winner >= 0 or _lab_clk > 70.0:
 				lab_m["winner"] = _winner
 				lab_m["thief"] = thief_pid
 				lab_m["carry_time"] = _lab_clk
-				lab_m["state"] = lunch_state[1]
+				lab_m["alarm"] = steal_tries[0]
+				lab_m["ok"] = _winner == 0 and thief_pid == 1 and steal_tries[0] >= 1
 				_lab_done = true
 				lab_report()
 
 
-## Knock a RED wall off, pick it up and walk it back to the gap: it should snap in.
+## Walls are locked until a lane is broken; then knock a RED wall off, pick it up and walk it back: it snaps in at 50%.
 func _lab_repair(host) -> void:
 	match _lab_phase:
 		0:
 			if _lab_clk > 0.5:
+				_damage_piece(0, 6, 99999.0, 1)
+				lab_m["locked"] = pieces[0][6].on
+				_lab_break_lane(0, 1)
 				_damage_piece(0, 6, 99999.0, 1)   # back-side north piece
 				_lab_phase = 1
 				_lab_clk = 0.0
@@ -3693,6 +4141,7 @@ func _lab_repair(host) -> void:
 				_lab_clk = 0.0
 			elif _lab_clk > 3.0:
 				lab_m["grabbed"] = false
+				lab_m["ok"] = false
 				_lab_done = true
 				lab_report()
 		3:
@@ -3706,74 +4155,337 @@ func _lab_repair(host) -> void:
 				_lab_phase = 4
 			elif _lab_clk > 15.0:
 				lab_m["snapped"] = false
+				lab_m["ok"] = false
 				_lab_done = true
 				lab_report()
 		4:
 			lab_m["snapped"] = _pieces_up(0) == pieces[0].size()
 			lab_m["repairs"] = repairs.get(1, 0)
 			lab_m["hp"] = pieces[0][6].hp / pieces[0][6].max
+			lab_m["ok"] = bool(lab_m.locked) and lab_m.snapped and is_equal_approx(float(lab_m.hp), 0.5)
 			_lab_done = true
 			lab_report()
 
 
-## Stand on the back-alley dart plot (hedge side), build the tower, then walk out north and south past it.
-## RED with the host, then BLUE with a bot body (mirror check).
+## Tower rules on BLUE's road OUTER tower: it shoots toys first; it switches to a kid who hits a kid under it;
+## fortified before 3:00 (half damage); backdoor (no attacking toys near: -75%); the INNER and the walls are
+## locked until the order is met.
 func _lab_tower(host) -> void:
-	var t: int = _lab_x.get("t", 0)
-	var p = host if t == 0 else game.players_by_peer.get(slots[1][0].pid)
-	if p == null:
-		return
-	var pl: Vector2 = TOWER_PLOTS[2][0]
-	var pre := "red_" if t == 0 else "blue_"
+	var tw = towers[1][0]
+	var tb = game.entities.get(tw.eid) if tw != null else null
 	match _lab_phase:
 		0:
 			if _lab_clk > 0.5:
-				pot[t] = 200.0
-				respawn(p, _at(t, pl + Vector2(-0.7, 0.2), 1.0))
+				_lab_give_hero(1, "kev", 5)
+				var victim: int = slots[1][0].pid
+				_lab_give_hero(victim, "bri", 5)
+				_lab_x["victim"] = victim
+				# A RED robot right next to the tower, the host and a BLUE kid 5 m from it.
+				var at: Vector3 = tb.global_position
+				var rid := _spawn_toy(0, 2, WAVE_ROBOT, at + Vector3(-2.0, 0, -1.5), 0, 0)
+				toys[rid].b.set_meta("stun", _clock + 999.0)
+				toys[rid].hp = 9999.0
+				toys[rid].max = 9999.0
+				_lab_x["robot"] = rid
+				respawn(host, at + Vector3(-5.0, 1.0, -2.5))
+				var vp = game.players_by_peer.get(victim)
+				respawn(vp, at + Vector3(-4.2, 1.0, -2.5))
+				kid_hp[1] = 999.0
 				_lab_phase = 1
 				_lab_clk = 0.0
 		1:
-			game.inputs[p.peer_id] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.3 and _lab_clk < 0.4 else 0}
-			if _lab_clk > 1.0:
-				lab_m[pre + "built"] = towers[t][2] != null
-				lab_m[pre + "off_plot"] = snappedf(Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(_at(t, pl).x, _at(t, pl).z)), 0.01)
-				# Out north, then back south squeezing between the tower and the hedge (the old trap), into the alley.
-				var gap_x: float = (30.3 + pl.x - 0.45) * 0.5
-				_lab_x["goals"] = [_at(t, Vector2(33.0, -7.8)), _at(t, Vector2(gap_x, -10.6)), _at(t, Vector2(gap_x, -13.4)), _at(t, Vector2(32.0, -15.8))]
-				_lab_x["gi"] = 0
+			if _lab_clk > 2.6:
+				lab_m["shoots_toy_first"] = tw.tgt != null and tw.tgt.has_meta("toy")
+				# The host hits the BLUE kid under the tower.
+				var vp = game.players_by_peer.get(int(_lab_x.victim))
+				hit_kid(vp, 5.0, 0, 1)
 				_lab_phase = 2
 				_lab_clk = 0.0
 		2:
-			var goals: Array = _lab_x["goals"]
-			var gi: int = _lab_x["gi"]
-			var g: Vector3 = goals[gi]
-			var to := Vector3(g.x - p.global_position.x, 0, g.z - p.global_position.z)
-			game.inputs[p.peer_id] = {"m": Vector2(to.x, to.z).normalized(), "a": to.normalized(), "b": 0}
-			if to.length() < 0.6 or _lab_clk > 8.0:
-				var key: String = pre + ("north" if gi == 0 else "south")
-				var took := snappedf(_lab_clk, 0.1) if to.length() < 0.6 else -1.0
-				lab_m[key] = took if gi < 2 else (-1.0 if took < 0.0 or float(lab_m[key]) < 0.0 else float(lab_m[key]) + took)
+			if _lab_clk > 1.1:
+				lab_m["switched_to_kid"] = tw.tgt == host
+				lab_m["host_hit"] = float(kid_hp.get(1, 0.0)) < 999.0
+				# Damage rules: fortified (clock < 3:00) with toys near: 50%.
+				var hp0: float = tw.hp
+				_damage_tower(tb, 100.0, 0, 1)
+				lab_m["fortified_dmg"] = snappedf(hp0 - tw.hp, 0.1)
+				_clock = FORTIFY_UNTIL + 1.0
+				hp0 = tw.hp
+				_damage_tower(tb, 100.0, 0, 1)
+				lab_m["open_dmg"] = snappedf(hp0 - tw.hp, 0.1)
+				_kill_toy(int(_lab_x.robot), -1, 0, false)
+				hp0 = tw.hp
+				_damage_tower(tb, 100.0, 0, 1)
+				lab_m["backdoor_dmg"] = snappedf(hp0 - tw.hp, 0.1)
+				# The inner tower and the walls are locked while the outer stands.
+				var inner = towers[1][1]
+				var ib = game.entities.get(inner.eid)
+				var ih0: float = inner.hp
+				_damage_tower(ib, 500.0, 0, 1)
+				lab_m["inner_locked"] = is_equal_approx(inner.hp, ih0)
+				var ph0: float = pieces[1][1].hp
+				_damage_piece(1, 1, 300.0, 0, 1)
+				lab_m["walls_locked"] = is_equal_approx(pieces[1][1].hp, ph0)
+				_damage_tower(tb, 99999.0, 0, 1)
+				lab_m["outer_down"] = towers[1][0] == null
+				_damage_tower(ib, 500.0, 0, 1)
+				lab_m["inner_open"] = inner.hp < ih0
+				_damage_tower(ib, 99999.0, 0, 1)
+				lab_m["lane_broken"] = lane_broken(1, 0)
+				_damage_piece(1, 1, 300.0, 0, 1)
+				lab_m["walls_open"] = pieces[1][1].hp < ph0
+				lab_m["ok"] = lab_m.shoots_toy_first and lab_m.switched_to_kid and is_equal_approx(float(lab_m.fortified_dmg), 50.0) \
+					and is_equal_approx(float(lab_m.open_dmg), 100.0) and is_equal_approx(float(lab_m.backdoor_dmg), 25.0) \
+					and lab_m.inner_locked and lab_m.walls_locked and lab_m.outer_down and lab_m.inner_open and lab_m.lane_broken and lab_m.walls_open
+				_lab_done = true
+				lab_report()
+
+
+## SENDS through the chest buttons: locked before its time, too poor refused; a send waits for the next wave
+## out of that chest, on that lane, and raises the sender's income.
+func _lab_sends(host) -> void:
+	var s = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _clock > 0.5:
+				_lab_give_hero(1, "bea", 1)
+				respawn(host, buttons.spot_for("m|send.0.1.0", 1.0))
+				_lab_phase = 1
 				_lab_clk = 0.0
-				if gi < goals.size() - 1:
-					_lab_x["gi"] = gi + 1
-				elif t == 0:
-					_lab_x["t"] = 1
-					_lab_phase = 0
-				else:
-					var ok := true
-					for k in ["red_", "blue_"]:
-						ok = ok and bool(lab_m.get(k + "built", false)) and float(lab_m.get(k + "north", -1)) > 0.0 and float(lab_m.get(k + "south", -1)) > 0.0
-					lab_m["ok"] = ok
-					_lab_done = true
-					lab_report()
+		1:
+			if _lab_clk > 0.4:
+				lab_m["before_unlock"] = buttons.press(1, "m", "send.0.1.0")
+				_clock = maxf(_clock, PICK_TIME + 1.0)
+				s.wallet = 20.0
+				lab_m["too_poor"] = buttons.press(1, "m", "send.0.1.0")
+				s.wallet = 200.0
+				_lab_x["inc0"] = income(s)
+				lab_m["press"] = buttons.press(1, "m", "send.0.1.0")
+				lab_m["rate"] = buttons.press(1, "m", "send.0.1.0")
+				lab_m["queued"] = chest_q[0][1].size()
+				lab_m["planes_locked"] = buttons.press(1, "m", "send.0.1.2")
+				lab_m["income_up"] = income(s) - float(_lab_x.inc0)
+				lab_m["wallet"] = int(s.wallet)
+				_wave_at = _clock + 1.0
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			if _lab_clk > 1.5:
+				var pups := 0
+				var wrong := 0
+				for id in toys:
+					var o: Dictionary = toys[id]
+					if o.sent:
+						if o.t == 0 and o.lane == 1 and o.owner == 1:
+							pups += 1
+						else:
+							wrong += 1
+				lab_m["sent_spawned"] = pups
+				lab_m["wrong"] = wrong
+				lab_m["queue_after"] = chest_q[0][1].size()
+				lab_m["ok"] = lab_m.before_unlock == "disabled" and lab_m.too_poor == "disabled" and lab_m.press == "" and lab_m.rate == "disabled" \
+					and int(lab_m.queued) == 4 and lab_m.planes_locked == "disabled" and is_equal_approx(float(lab_m.income_up), 1.0) and int(lab_m.wallet) == 165 \
+					and pups == 4 and wrong == 0 and int(lab_m.queue_after) == 0
+				_lab_done = true
+				lab_report()
+
+
+## The SNACK SHACK (lunch_pot): parts, a finished item for its fee only, sell for half, an active (and its
+## cooldown), 6 slots, and home only.
+func _lab_items(host) -> void:
+	var s = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _clock > 0.5:
+				_lab_give_hero(1, "kev", 3)
+				respawn(host, _at(0, SHOP + Vector2(0, -1.5), 1.0))
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if _lab_clk > 0.3:
+				s.wallet = 100.0
+				lab_m["candy"] = act(1, 4, LunchItems.idx("candy"))
+				lab_m["candy2"] = act(1, 4, LunchItems.idx("candy"))
+				lab_m["dmg_2candy"] = snappedf(heroes.attack_dmg(1) - (22.0 + 1.5 * 2), 0.1)
+				s.wallet = 70.0
+				lab_m["bat"] = act(1, 4, LunchItems.idx("bat"))
+				lab_m["bat_wallet"] = int(s.wallet)
+				lab_m["bat_slots"] = LunchItems.count(heroes.kid(1))
+				lab_m["dmg_bat"] = snappedf(heroes.attack_dmg(1) - (22.0 + 1.5 * 2), 0.1)
+				s.wallet = 1000.0
+				var hp0 := max_hp(1)
+				lab_m["pads"] = act(1, 4, LunchItems.idx("pads"))
+				lab_m["pads_hp"] = int(max_hp(1) - hp0)
+				for key in ["skates", "glass", "firstaid", "walkie"]:
+					act(1, 4, LunchItems.idx(key))
+				lab_m["seventh"] = act(1, 4, LunchItems.idx("squirt"))
+				lab_m["slots"] = LunchItems.count(heroes.kid(1))
+				var w0 := float(s.wallet)
+				lab_m["sell"] = act(1, 5, LunchItems.has(heroes.kid(1), "skates"))
+				lab_m["sell_back"] = int(float(s.wallet) - w0)
+				# Actives: BRACE halves damage, then its cooldown.
+				var pj := LunchItems.has(heroes.kid(1), "pads")
+				lab_m["brace"] = act(1, 2, pj)
+				lab_m["brace_again"] = act(1, 2, pj)
+				var hp1 := float(kid_hp[1])
+				_hurt_kid(host, 100.0, 1, 0)
+				lab_m["braced_dmg"] = snappedf(hp1 - float(kid_hp[1]), 0.1)
+				# Away from home: no shopping.
+				respawn(host, Vector3(0, 1.0, 0))
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			if _lab_clk > 0.3:
+				lab_m["away"] = act(1, 4, LunchItems.idx("bandaids"))
+				lab_m["ok"] = lab_m.candy == "" and lab_m.candy2 == "" and is_equal_approx(float(lab_m.dmg_2candy), 16.0) and lab_m.bat == "" \
+					and int(lab_m.bat_wallet) == 0 and int(lab_m.bat_slots) == 1 and is_equal_approx(float(lab_m.dmg_bat), 22.0) \
+					and lab_m.pads == "" and int(lab_m.pads_hp) == 180 and lab_m.seventh == "slots full" and int(lab_m.slots) == 6 \
+					and lab_m.sell == "" and int(lab_m.sell_back) == 80 and lab_m.brace == "" and lab_m.brace_again == "cooldown" \
+					and is_equal_approx(float(lab_m.braced_dmg), 100.0 * 0.88 * 0.5) and lab_m.away == "not home"
+				_lab_done = true
+				lab_report()
+
+
+## Hero kits (lunch_combat): rank rules (signature locked before 3, ultimate at 6 / 11 / 15, 15 points = all
+## maxed), then every built hero casts every ability next to a BLUE dummy kid and a few toys: each one costs
+## energy, starts its cooldown and does something (damage, a heal, a shield, a summon).
+func _lab_kits(host) -> void:
+	match _lab_phase:
+		0:
+			if _clock < 0.5:
+				return
+			# Rank rules on KEV.
+			_lab_give_hero(1, "kev", 1)
+			var r := []
+			r.append(heroes.rank_up(1, 0))   # signature at level 1: no
+			r.append(heroes.rank_up(1, 2))   # R: yes
+			r.append(heroes.rank_up(1, 1))   # no points left
+			heroes.give_xp(1, float(LunchHeroes.XP_TOTAL[2]))   # -> level 3
+			r.append(heroes.kid(1).lv)
+			r.append(heroes.rank_up(1, 0))   # signature at 3: yes
+			r.append(heroes.rank_up(1, 3))   # ult at 3: no
+			heroes.give_xp(1, float(LunchHeroes.XP_TOTAL[5] - LunchHeroes.XP_TOTAL[2]))   # -> 6
+			r.append(heroes.rank_up(1, 3))   # ult at 6: yes
+			r.append(heroes.rank_up(1, 3))   # rank 2 at 6: no
+			heroes.give_xp(1, 99999.0)
+			var spent_all := 0
+			for k in 20:
+				for slot in 4:
+					if heroes.rank_up(1, slot):
+						spent_all += 1
+			r.append(heroes.kid(1).ranks)
+			r.append(heroes.points(1))
+			lab_m["ranks"] = r
+			lab_m["rank_ok"] = r[0] == false and r[1] == true and r[2] == false and int(r[3]) == 3 and r[4] == true and r[5] == false \
+				and r[6] == true and r[7] == false and r[8] == [4, 4, 4, 3] and int(r[9]) == 0
+			_lab_x["heroes"] = LunchHeroes.PLAYABLE.duplicate()
+			_lab_x["res"] = {}
+			_lab_phase = 1
+			_lab_clk = 0.0
+		1:
+			var list: Array = _lab_x.heroes
+			if list.is_empty():
+				var bad: Array = []
+				for k in _lab_x.res:
+					if str(_lab_x.res[k]) != "ok":
+						bad.append("%s=%s" % [k, _lab_x.res[k]])
+				lab_m["bad"] = bad
+				lab_m["casts"] = (_lab_x.res as Dictionary).size()
+				lab_m["ok"] = lab_m.rank_ok and bad.is_empty() and int(lab_m.casts) == LunchHeroes.PLAYABLE.size() * 4
+				_lab_done = true
+				lab_report()
+				return
+			if _lab_clk < 0.3:
+				return
+			var id: String = list.pop_front()
+			_lab_kit_one(host, id)
+			_lab_clk = 0.0
+
+
+func _lab_kit_one(host, id: String) -> void:
+	var here := _at(0, Vector2(40.0, -6.0), 1.0)
+	var mate_p = game.players_by_peer.get(slots[0][1].pid)
+	var foe_p = game.players_by_peer.get(slots[1][0].pid)
+	for slot in 4:
+		for tid in toys.keys():
+			_kill_toy(tid, -1, 0, false)
+		_lab_give_hero(1, id, 15)
+		heroes.kid(1).ranks = [4, 4, 4, 3]
+		_lab_give_hero(foe_p.peer_id, "kev", 5)
+		_lab_give_hero(mate_p.peer_id, "kev", 5)
+		respawn(host, here)
+		host.knocked = 0.0
+		host.facing = Vector3(-_f(0), 0, 0) * -1.0
+		var fwd := Vector3(_f(0), 0, 0)
+		respawn(foe_p, here + fwd * 2.5)
+		foe_p.knocked = 0.0
+		respawn(mate_p, here - fwd * 1.5)
+		kid_hp[mate_p.peer_id] = 50.0
+		pets.erase(1)
+		_pets_tick()   # (WES: BISCUIT at his side)
+		for k in 4:
+			var tid := _spawn_toy(1 if k < 3 else 0, 2, WAVE_ROBOT, here + fwd * (2.0 + k * 0.7 if k < 3 else -1.0) + Vector3(0, -0.6, 0.8), 0, 0)
+			if toys.has(tid):
+				toys[tid].b.set_meta("stun", _clock + 999.0)
+		game.inputs[1] = {"m": Vector2.ZERO, "a": (fwd + Vector3.DOWN * 0.3).normalized(), "b": 0}
+		var foe_hp0 := float(kid_hp.get(foe_p.peer_id, 0.0))
+		var toy_hp0 := 0.0
+		for tid in toys:
+			toy_hp0 += toys[tid].hp
+		var mate_hp0 := float(kid_hp.get(mate_p.peer_id, 0.0))
+		var ent0: int = game.entities.size()
+		var en0 := float(heroes.kid(1).en)
+		var res: String = heroes.cast(host, slot, here + fwd * 2.5, foe_p if LunchHeroes.ab_of(LunchHeroes.HEROES[LunchHeroes.hero_idx(id)], slot).aim == "enemy" else null)
+		# Let delayed effects land (projectiles, bombs, ticks).
+		var t_end := _clock + 1.3
+		while not _later.is_empty() and _clock < t_end:
+			var nxt: float = 1e9
+			for l in _later:
+				nxt = minf(nxt, float(l[0]))
+			_clock = maxf(_clock, nxt)
+			_later_tick()
+		for z in zones:
+			z.next = _clock
+		_zones_tick(0.1)
+		var d: Dictionary = heroes.kid(1)
+		var did := float(kid_hp.get(foe_p.peer_id, 0.0)) < foe_hp0 or float(kid_hp.get(mate_p.peer_id, 0.0)) > mate_hp0
+		var toy_now := 0.0
+		for tid in toys:
+			if toys[tid].t == 1:
+				toy_now += toys[tid].hp
+		did = did or toy_now < toy_hp0 or game.entities.size() != ent0 or float(d.shield) > 0.0 or float(d.next) > 0.0 \
+			or float(d.sneak_t) > _clock or not zones.is_empty() or foe_p.knocked > 0.0 or float(heroes.kid(mate_p.peer_id).shield) > 0.0 \
+			or float(heroes.kid(mate_p.peer_id).haste_t) > _clock or not (heroes.kid(mate_p.peer_id).hots as Array).is_empty() \
+			or float(d.haste_t) > _clock or not (d.hots as Array).is_empty()
+		for tid in toys:
+			if toys[tid].t == 0 and (float(toys[tid].get("rally_t", 0.0)) > _clock or float(toys[tid].get("frenzy_t", 0.0)) > _clock):
+				did = true
+		var key := "%s.%s" % [id, LunchHeroes.SLOTS[slot]]
+		if res != "":
+			_lab_x.res[key] = res
+		elif float(d.en) >= en0:
+			_lab_x.res[key] = "no energy cost"
+		elif float(d.ready[slot]) <= _clock:
+			_lab_x.res[key] = "no cooldown"
+		elif not did:
+			_lab_x.res[key] = "no effect"
+		else:
+			_lab_x.res[key] = "ok"
+		zones.clear()
+		_later.clear()
+		d.shield = 0.0
+		d.next = 0.0
+		d.sneak_t = 0.0
+		heroes.kid(mate_p.peer_id).shield = 0.0
+		heroes.kid(mate_p.peer_id).hots = []
+		heroes.kid(mate_p.peer_id).haste_t = 0.0
+		nap_until.erase(foe_p.peer_id)
+		foe_p.knocked = 0.0
 
 
 ## Network cost of a full field: a real headless client joins over ENet, both teams are topped up to
 ## LW_NET_TOYS toys (default 80) marching down both lanes, and we count what the server sends for 10 s.
-var _lab_kids: Array = []
-
-
-func _lab_net(dt: float) -> void:
+func _lab_net(_dt: float) -> void:
 	var want := int(OS.get_environment("LW_NET_TOYS")) if OS.has_environment("LW_NET_TOYS") else 80
 	match _lab_phase:
 		0:
@@ -3789,7 +4501,7 @@ func _lab_net(dt: float) -> void:
 			if Net.players.size() >= 2 and _lab_clk > 4.0:
 				_lab_phase = 2
 				_lab_clk = 0.0
-			elif _lab_clk > 30.0:
+			elif _lab_clk > 120.0:
 				lab_m["ok"] = false
 				lab_m["why"] = "client never joined"
 				_lab_net_end()
@@ -3801,10 +4513,9 @@ func _lab_net(dt: float) -> void:
 						n += 1
 				var k := 0
 				while n < want and k < 12:
-					var tree := (n + k) % 4
-					var tier := 2 if n % 3 == 0 else 1
+					var u: Dictionary = [WAVE_ROBOT, WAVE_LOBBER, WAVE_TANK][(n + k) % 3]
 					var lane_x := randf_range(10.0, 26.0)
-					_spawn_toy(t, tree, tier, _at(t, Vector2(lane_x, randf_range(-3, 3) if k % 3 else ALLEY_Z)), -1)
+					_spawn_toy(t, 0, u, _at(t, Vector2(lane_x, randf_range(-3, 3) if k % 3 else ALLEY_Z)), 0)
 					n += 1
 					k += 1
 			if _lab_phase == 2 and _lab_clk > 4.0:
@@ -3818,7 +4529,6 @@ func _lab_net(dt: float) -> void:
 				lab_m["_mode"] = float(lab_m.get("_mode", 0.0)) + _tick_us / 1000.0
 				if _lab_clk > 10.0:
 					var clients := maxi(1, Net.players.size() - 1)
-					lab_m["cs_dict_bytes"] = var_to_bytes(_cs).size()     # (the old wire format, one update)
 					lab_m["cs_bytes"] = int((int(_net_stat.fast) + int(_net_stat.slow)) / maxi(1, int(_net_stat.n)))
 					lab_m["cs_key_max"] = _net_stat.key_max
 					lab_m["toys"] = int(lab_m["_toys"]) / maxi(1, int(lab_m["_n"]))
@@ -3826,7 +4536,7 @@ func _lab_net(dt: float) -> void:
 					lab_m["ents"] = game.entities.size()
 					lab_m["phys_ms"] = float(lab_m["_phys"]) / maxi(1, int(lab_m["_n"]))
 					lab_m["mode_ms"] = float(lab_m["_mode"]) / maxi(1, int(lab_m["_n"]))
-					lab_m["ok"] = true
+					lab_m["ok"] = int(lab_m.bytes_per_s_per_player) < 40000
 					_lab_net_end()
 
 
@@ -3848,177 +4558,8 @@ func _lab_net_end() -> void:
 	lab_report()
 
 
-## The newer pot buys, pressed by the host on RED's pads: SPLIT THE POT (and its cooldown), TOY ARMOR,
-## KID VITAMINS, HIRE MERCS.
-func _lab_pot(host) -> void:
-	var s = _slot_of(1)
-	var steps := [PAD_SPLIT, PAD_SPLIT, PAD_ARMOR, PAD_VITAMIN, PAD_MERC]
-	var i: int = _lab_phase
-	if i >= steps.size():
-		var share := floori(200.0 * SPLIT_SHARE / slots[0].size())
-		var ok: bool = int(lab_m.split_each) == share and is_equal_approx(float(lab_m.pot_after_split), 200.0 - share * slots[0].size()) and lab_m.split_again_blocked \
-			and armor[0] == 1 and vitamins[0] == 1 and int(lab_m.kid_max) == int(KID_HP + VITAMIN_HP) and int(lab_m.mercs) >= MERC_N \
-			and float(lab_m.merc_toy_hp) > float(lab_m.merc_base_hp)
-		lab_m["ok"] = ok
-		_lab_done = true
-		lab_report()
-		return
-	if _lab_clk < 0.01 or host == null or s == null:
-		return
-	if _lab_x.get("at", -1) != i:
-		_lab_x["at"] = i
-		respawn(host, _at(0, steps[i], 1.0))
-		match i:
-			0:
-				pot[0] = 200.0
-				for q in slots[0]:
-					q.wallet = 0.0
-			2:
-				pot[0] = 1000.0
-			4:
-				_clock = maxf(_clock, MERC_AT + 1.0)
-				_lab_x["sup"] = supply[0]
-	game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if _lab_clk > 0.3 and _lab_clk < 0.4 else 0}
-	if _lab_clk > 0.7:
-		match i:
-			0:
-				lab_m["split_each"] = int(s.wallet)
-				lab_m["pot_after_split"] = pot[0]
-			1:
-				lab_m["split_again_blocked"] = int(s.wallet) == int(lab_m.split_each)
-			3:
-				lab_m["kid_max"] = _max_hp(1)
-			4:
-				var n := 0
-				var hp := 0.0
-				var base := 0.0
-				for id in toys:
-					if toys[id].t == 0:
-						n += 1
-						hp = toys[id].max
-						base = float(toys[id].u.hp)
-				lab_m["mercs"] = n
-				lab_m["merc_toy_hp"] = hp
-				lab_m["merc_base_hp"] = base
-		_lab_phase += 1
-		_lab_clk = 0.0
-
-
-## Combat phase 1, through the real buttons where there is one:
-##   E off-pad = BELLY FLOP (damage, cooldown, energy; a second press on cooldown does nothing),
-##   Q = the SODA GEYSER (SCIENCE KIT) on a toy in front, the SNACK SHACK (Q picks, E buys; too poor = refused,
-##   twice = refused, 7th item = refused), a level up (+HP, a point, Shift+Q ranks Q up) and the nap timer.
-func _lab_combat(host) -> void:
-	var s = _slot_of(1)
-	if host == null or s == null:
-		return
-	var c = combat
-	var d: Dictionary = c.kid(1)
-	var here := _at(0, Vector2(40.0, -5.0), 1.0)
-	match _lab_phase:
-		0:
-			if _lab_clk > 0.5:
-				if s.tree < 0:
-					_pick(0, s, 2)
-				respawn(host, here)
-				for i in 3:
-					var a := TAU * i / 3.0
-					_spawn_toy(1, 0, 1, here + Vector3(cos(a), -1.0, sin(a)) * 1.6, -1)
-				for id in toys:
-					toys[id].b.set_meta("glued", _clock + 999.0)
-				_lab_x["hp0"] = _toy_hps()
-				_lab_phase = 1
-				_lab_clk = 0.0
-		1:   # E twice: one flop, the second is on cooldown
-			game.inputs[1] = {"m": Vector2.ZERO, "b": 8 if (_lab_clk > 0.2 and _lab_clk < 0.25) or (_lab_clk > 0.5 and _lab_clk < 0.55) else 0}
-			if _lab_clk > 0.8:
-				var h0: Array = _lab_x["hp0"]
-				var h1 := _toy_hps()
-				lab_m["flop_dmg"] = h0[0] - h1[0]
-				lab_m["flop_hits"] = h1.size()
-				lab_m["flop_cd"] = snappedf(float(d.cde), 0.1)
-				lab_m["energy_after_flop"] = int(d.en)
-				# Geyser: one fresh toy 2 m straight ahead.
-				for id in toys.keys():
-					_kill_toy(id, 0, 0, false)
-				host.facing = Vector3(1, 0, 0)
-				respawn(host, here)
-				_spawn_toy(1, 0, 1, here + Vector3(2.0, -0.6, 0), -1)
-				for id in toys:
-					toys[id].b.set_meta("glued", _clock + 999.0)
-				_lab_x["hp0"] = _toy_hps()
-				_lab_phase = 2
-				_lab_clk = 0.0
-		2:
-			game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, 0, 0), "b": 64 if _lab_clk > 0.2 and _lab_clk < 0.25 else 0}
-			if _lab_clk > 0.6:
-				var h0: Array = _lab_x["hp0"]
-				var h1 := _toy_hps()
-				lab_m["geyser_dmg"] = (h0[0] - h1[0]) if not h1.is_empty() else h0[0]
-				lab_m["geyser_cd"] = snappedf(float(d.cdq), 0.1)
-				for id in toys.keys():
-					_kill_toy(id, 0, 0, false)
-				s.wallet = 50.0
-				d.sel = 0
-				respawn(host, _at(0, SHOP, 1.0))
-				_lab_phase = 3
-				_lab_clk = 0.0
-		3:   # shop: Q once (FOAM BAT), E with $50 (refused), then $200 and E (bought), E again (refused)
-			var b := 0
-			if _lab_clk > 0.2 and _lab_clk < 0.25:
-				b = 64
-			elif (_lab_clk > 0.5 and _lab_clk < 0.55) or (_lab_clk > 1.1 and _lab_clk < 1.15) or (_lab_clk > 1.5 and _lab_clk < 1.55):
-				b = 8
-			game.inputs[1] = {"m": Vector2.ZERO, "b": b}
-			if _lab_clk > 0.8 and not lab_m.has("poor_refused"):
-				lab_m["poor_refused"] = not c.has_item(1, "bat") and s.wallet < 90.0
-				s.wallet = 200.0
-			if _lab_clk > 1.8:
-				lab_m["bought"] = c.has_item(1, "bat")
-				lab_m["wallet_after"] = int(s.wallet)
-				lab_m["twice_refused"] = (d.items as Array).count("bat") == 1
-				s.wallet = 9999.0
-				for key in ["noodle", "helmet", "juice", "socks", "drink"]:
-					c.buy(1, key)
-				lab_m["seventh"] = c.buy(1, "piggy")
-				lab_m["slots"] = (d.items as Array).size()
-				lab_m["helmet_hp"] = _max_hp(1)
-				# Level up: 120 XP = level 2, a point; Shift+Q puts it in the signature.
-				var hp0 := _max_hp(1)
-				c.give_xp(1, 120.0)
-				lab_m["level"] = d.lv
-				lab_m["lv_hp"] = _max_hp(1) - hp0
-				respawn(host, here)
-				_lab_phase = 4
-				_lab_clk = 0.0
-		4:
-			game.inputs[1] = {"m": Vector2.ZERO, "b": (64 | 16) if _lab_clk > 0.2 and _lab_clk < 0.25 else 0}
-			if _lab_clk > 0.5:
-				lab_m["q_rank"] = d.rq
-				lab_m["points_left"] = d.pts
-				_hurt_kid(host, 99999.0, 1, -1)
-				lab_m["nap"] = snappedf(float(nap_until.get(1, 0.0)) - _clock, 0.01)
-				lab_m["pack_bytes"] = c.pack(1).size()
-				# Abilities vs walls: a flop 1 m outside BLUE's door hits the door and both front walls next to it;
-				# a bash facing the door hits only the door.
-				var at := _at(1, Vector2(HOME.x - CLUB - 1.0, 0.0))
-				var hp_door: float = pieces[1][1].hp
-				lab_m["wall_flop_hits"] = hit_buildings(0, at, Vector3.FORWARD, float(LunchCombat.FLOP.r), 180.0, 12.0, 99)
-				lab_m["wall_bash_hits"] = hit_buildings(0, at, Vector3(1, 0, 0), 4.0, 40.0, 25.0, 1)
-				lab_m["door_dmg"] = snappedf(hp_door - float(pieces[1][1].hp), 0.1)
-				var ok: bool = int(lab_m.wall_flop_hits) == 3 and int(lab_m.wall_bash_hits) == 1 and is_equal_approx(float(lab_m.door_dmg), 37.0) and  int(lab_m.flop_dmg) == 20 and int(lab_m.flop_hits) == 3 and float(lab_m.flop_cd) > 8.0 and int(lab_m.energy_after_flop) < 75 \
-					and int(lab_m.geyser_dmg) == 15 and float(lab_m.geyser_cd) > 11.0 \
-					and lab_m.poor_refused and lab_m.bought and int(lab_m.wallet_after) == 110 and lab_m.twice_refused \
-					and lab_m.seventh == "slots full" and int(lab_m.slots) == 6 \
-					and int(lab_m.level) == 2 and is_equal_approx(float(lab_m.lv_hp), 12.0) and int(lab_m.q_rank) == 2 and int(lab_m.points_left) == 0 \
-					and absf(float(lab_m.nap) - (NAP + 1.5) * 0.65) < 0.05
-				lab_m["ok"] = ok
-				_lab_done = true
-				lab_report()
-
-
-## A bot push that reaches BLUE's yard with BLUE's door broken, 7+ minutes in: the host (on the bot brain)
-## should go in through the gap, grab the lunch and carry it home. (No other bots, no toys.)
+## A bot push that reaches BLUE's yard with BLUE's road broken and its door gone, 7+ minutes in: the host (on
+## the bot brain) should go in through the gap, grab the lunch and carry it home. (No other bots, no toys.)
 func _lab_steal(host, dt: float) -> void:
 	var s = _slot_of(1)
 	if host == null or s == null:
@@ -4026,9 +4567,12 @@ func _lab_steal(host, dt: float) -> void:
 	match _lab_phase:
 		0:
 			if _lab_clk > 0.5:
-				if s.tree < 0:
-					_pick(0, s, 0)
-				# The door and the walls either side of it: their slabs fall out in front, in the thief's way.
+				_lab_give_hero(1, "kev", 6)
+				_open_gates()
+				_lab_break_lane(1, 0)
+				_lab_break_lane(1, 1)
+				game.despawn(towers[1][4].eid)     # (the roof sprinkler: a real push brings toys to soak it)
+				towers[1][4] = null
 				for i in 3:
 					_damage_piece(1, i, 99999.0, 0)
 				_lab_phase = 5
@@ -4046,11 +4590,11 @@ func _lab_steal(host, dt: float) -> void:
 		1:
 			_push_tick(0)
 			_bot(0, s, dt)
-			if OS.has_environment("LW_DEBUG") and fmod(_lab_clk, 1.0) < dt:
-				print("DBG t=%.1f do=%s pos=%s lunch=%s state=%d held=%s" % [_lab_clk, s.brain.get("do", ""), host.global_position, lunch[1].global_position, lunch_state[1], host.grab_target])
+			if OS.has_environment("LW_DEBUG") and fmod(_lab_clk, 2.0) < dt:
+				print("DBG t=%.1f do=%s pos=%s goal=%s lunch=%s state=%d held=%s hp=%d" % [_lab_clk, s.brain.get("do", ""), host.global_position, s.brain.get("goal"), lunch[1].global_position, lunch_state[1], host.grab_target, int(kid_hp.get(1, 0))])
 			if lunch_state[1] == 1 and not lab_m.has("grab_t"):
 				lab_m["grab_t"] = snappedf(_lab_clk, 0.1)
-			if _winner >= 0 or _lab_clk > 90.0:
+			if _winner >= 0 or _lab_clk > 170.0:
 				lab_m["winner"] = _winner
 				lab_m["t"] = snappedf(_lab_clk, 0.1)
 				lab_m["ok"] = _winner == 0 and lab_m.has("grab_t")
@@ -4058,24 +4602,697 @@ func _lab_steal(host, dt: float) -> void:
 				lab_report()
 
 
-func _toy_hps() -> Array:
+# ------------------------------------------------------------------ WOOF WES's pets (toys with a "pet" flag)
+## BISCUIT follows Wes from the start (stats grow with Wes's level, +30% of his item HP and damage). Summons
+## (raised toys, ALLEY CATS, the ult's neighbourhood dogs) come and go. At most 6 units a Wes (BISCUIT + 5).
+## Pets live in `toys` with Wes's team and owner, so towers, toys and kids treat them as toys; they ride the
+## toy stream. AI: a FETCH! target or guard spot, else whoever hit Wes (3 s), else what Wes hit (2 s), else the
+## nearest enemy toy within 6 m of Wes, else follow him. Further than 18 m from Wes: back to him.
+const PET_BISCUIT := {"name": "BISCUIT", "hp": 220, "dmg": 14, "atk": "bonk", "arm": "soft", "spd": 6.2, "rng": 1.3, "cd": 0.8, "mass": 14,
+	"size": Vector3(0.5, 0.45, 0.85), "sup": 0, "gold": 25, "xp": 40, "kind": "biscuit"}
+const PET_BIG := {"name": "BIG BISCUIT", "hp": 440, "dmg": 22, "atk": "bonk", "arm": "soft", "spd": 6.2, "rng": 1.8, "cd": 0.8, "mass": 40,
+	"size": Vector3(1.0, 0.9, 1.7), "sup": 0, "gold": 25, "xp": 40, "kind": "big"}
+const PET_DOG := {"name": "Neighbour Dog", "hp": 220, "dmg": 22, "atk": "bonk", "arm": "soft", "spd": 6.0, "rng": 1.3, "cd": 0.8, "mass": 14,
+	"size": Vector3(0.45, 0.42, 0.8), "sup": 0, "gold": 20, "xp": 20, "kind": "dog"}
+const PET_CAT := {"name": "Alley Cat", "hp": 80, "dmg": 10, "atk": "bonk", "arm": "soft", "spd": 6.0, "rng": 1.1, "cd": 0.8, "mass": 6,
+	"size": Vector3(0.32, 0.3, 0.6), "sup": 0, "gold": 10, "xp": 10, "kind": "cat"}
+const PET_MAX := 6
+
+
+func _pet_parts(t: int, look: int, u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	var tc: Color = TEAM_COLORS[t]
+	var c := Color(0.78, 0.55, 0.28)    # BISCUIT's golden brown
+	if look == 5:
+		c = [Color(0.55, 0.55, 0.58), Color(0.95, 0.6, 0.25), Color(0.15, 0.15, 0.17)][randi() % 3]
+	elif look == 6:
+		c = [Color(0.95, 0.95, 0.95), Color(0.45, 0.3, 0.2), Color(0.5, 0.52, 0.55)][randi() % 3]
+	var hx := s.x * 0.8
+	var parts: Array = [{"size": Vector3(s.x, s.y * 0.7, s.z * 0.75), "offset": Vector3(0, 0, s.z * 0.05), "color": c},
+		{"size": Vector3(hx, s.y * 0.6, s.z * 0.35), "offset": Vector3(0, s.y * 0.35, -s.z * 0.45), "color": c.lightened(0.05), "nocol": true},
+		{"size": Vector3(hx * 0.5, s.y * 0.25, s.z * 0.2), "offset": Vector3(0, s.y * 0.22, -s.z * 0.68), "color": c.lightened(0.15), "nocol": true},
+		{"shape": "sphere", "radius": s.x * 0.09, "offset": Vector3(0, s.y * 0.3, -s.z * 0.79), "color": BLACK, "nocol": true},
+		{"size": Vector3(s.x * 1.02, s.y * 0.12, s.z * 0.12), "offset": Vector3(0, s.y * 0.18, -s.z * 0.28), "color": tc, "nocol": true}]
+	for sx in [-1.0, 1.0]:
+		if look == 5:   # pointy cat ears
+			parts.append({"size": Vector3(hx * 0.22, s.y * 0.3, s.z * 0.06), "offset": Vector3(sx * hx * 0.3, s.y * 0.72, -s.z * 0.45), "color": c.darkened(0.2), "nocol": true})
+		else:   # floppy dog ears
+			parts.append({"size": Vector3(hx * 0.18, s.y * 0.4, s.z * 0.15), "offset": Vector3(sx * hx * 0.55, s.y * 0.3, -s.z * 0.42), "color": c.darkened(0.3), "nocol": true})
+		for sz in [-1.0, 1.0]:
+			parts.append({"shape": "cyl", "radius": s.x * 0.1, "height": s.y * 0.5, "offset": Vector3(sx * s.x * 0.32, -s.y * 0.42, sz * s.z * 0.28), "color": c.darkened(0.15), "nocol": true})
+	parts.append({"shape": "cyl", "radius": s.x * 0.06, "height": s.z * (0.6 if look == 5 else 0.35), "offset": Vector3(0, s.y * 0.3, s.z * 0.5), "rot": Vector3(-55, 0, 0), "color": c.darkened(0.1), "nocol": true})
+	if look == 6 and c.r > 0.9:   # a dalmatian's spots
+		for k in 3:
+			parts.append({"shape": "sphere", "radius": s.x * 0.12, "offset": Vector3((k - 1) * s.x * 0.3, s.y * 0.33, (k - 1) * s.z * 0.15), "color": BLACK, "nocol": true})
+	return parts
+
+
+func is_wes(pid: int) -> bool:
+	return hero_of_pid(pid) == LunchHeroes.hero_idx("wes")
+
+
+func _pets_of(pid: int) -> Dictionary:
+	if not pets.has(pid):
+		pets[pid] = {"bis": 0, "bis_at": 0.0, "order": {}, "big_until": 0.0, "units": []}
+	return pets[pid]
+
+
+## Every Wes gets BISCUIT back at his side when his nap clock runs out; BIG BISCUIT shrinks back.
+func _pets_tick() -> void:
+	for i in range(wrecks.size() - 1, -1, -1):
+		if _clock - float(wrecks[i].t) > 8.0:
+			wrecks.remove_at(i)
+	for pid in pets.keys():
+		if not is_wes(pid) or not game.players_by_peer.has(pid):
+			for id in (pets[pid].units as Array).duplicate() + [int(pets[pid].bis)]:
+				if toys.has(id):
+					_kill_toy(id, -1, 0, false)
+			pets.erase(pid)
+	for p in players():
+		var pid: int = p.peer_id
+		if not is_wes(pid):
+			continue
+		var pt := _pets_of(pid)
+		if int(pt.bis) != 0 and not toys.has(int(pt.bis)):
+			pt.bis = 0
+		if float(pt.big_until) > 0.0 and _clock >= float(pt.big_until):
+			pt.big_until = 0.0
+			if toys.has(int(pt.bis)):
+				_swap_biscuit(pid, false)
+		if int(pt.bis) == 0 and _clock >= float(pt.bis_at) and not napping(pid):
+			_spawn_biscuit(pid, false)
+
+
+func _biscuit_stats(pid: int, big: bool) -> Array:
+	var lv := int(heroes.kid(pid).lv)
+	var hp: float = 220.0 + 18.0 * (lv - 1) + 0.3 * heroes.item_stat(pid, "hp")
+	var bite: float = 14.0 + 1.5 * (lv - 1) + 0.3 * heroes.item_stat(pid, "dmg")
+	if big:
+		hp *= 2.0
+		bite *= 1.6
+	return [hp, bite]
+
+
+func _spawn_biscuit(pid: int, big: bool, hp_frac := 1.0) -> void:
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return
+	var t: int = teams.get(pid, 0)
+	var st := _biscuit_stats(pid, big)
+	var at: Vector3 = p.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	var id := _spawn_toy(t, 4, PET_BIG if big else PET_BISCUIT, at, pid, -1, {"hp": float(st[0]), "dmg": float(st[1]), "force": true})
+	if toys.has(id):
+		toys[id].pet = true
+		toys[id].hp = float(st[0]) * hp_frac
+		_pets_of(pid).bis = id
+		game.fx("poof", at, 0.8)
+
+
+## The ultimate: BISCUIT grows (same HP share), or shrinks back.
+func _swap_biscuit(pid: int, big: bool) -> void:
+	var pt := _pets_of(pid)
+	var frac := 1.0
+	var at = null
+	if toys.has(int(pt.bis)):
+		var d: Dictionary = toys[int(pt.bis)]
+		frac = clampf(d.hp / maxf(1.0, d.max), 0.1, 1.0)
+		at = d.b.global_position
+		toys.erase(int(pt.bis))
+		supply[d.t] = maxi(0, supply[d.t] - 1)
+		game.despawn(d.b.eid)
+	pt.bis = 0
+	_spawn_biscuit(pid, big, frac)
+	if at != null and toys.has(int(pt.bis)):
+		toys[int(pt.bis)].b.global_position = at + Vector3.UP * (0.4 if big else 0.0)
+
+
+## A pet broke: BISCUIT naps (20 s, -1 s every 2 Wes levels), summons just go.
+func _pet_gone(d: Dictionary) -> void:
+	var pid: int = d.owner
+	if not pets.has(pid):
+		return
+	var pt: Dictionary = pets[pid]
+	var eid: int = d.b.eid if is_instance_valid(d.b) else -1
+	(pt.units as Array).erase(eid)
+	if int(pt.bis) == eid and eid != -1:
+		pt.bis = 0
+		pt.big_until = 0.0
+		pt.bis_at = _clock + maxf(8.0, 20.0 - floorf(int(heroes.kid(pid).lv) / 2.0))
+
+
+## A summon (a raised toy, a cat, a dog): past the cap of 6 units the oldest summon goes (never BISCUIT).
+func _summon(pid: int, look: int, u: Dictionary, at: Vector3, secs: float, extra := {}) -> int:
+	var pt := _pets_of(pid)
+	var units: Array = pt.units
+	for i in range(units.size() - 1, -1, -1):
+		if not toys.has(int(units[i])):
+			units.remove_at(i)
+	while units.size() >= PET_MAX - 1:
+		var old: int = units.pop_front()
+		if toys.has(old):
+			_kill_toy(old, -1, 0, false)
+	var x := extra.duplicate()
+	x["until"] = _clock + secs
+	x["force"] = true
+	var id := _spawn_toy(teams.get(pid, 0), look, u, at, pid, -1, x)
+	if toys.has(id):
+		toys[id].pet = true
+		units.append(id)
+	return id
+
+
+func _pet_ids(pid: int) -> Array:
+	var pt := _pets_of(pid)
 	var out: Array = []
-	for id in toys:
-		out.append(snappedf(toys[id].hp, 0.1))
+	if toys.has(int(pt.bis)):
+		out.append(int(pt.bis))
+	for id in pt.units:
+		if toys.has(int(id)):
+			out.append(int(id))
 	return out
 
 
-# ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
-## Your own clubhouse (beside the lunch pedestal), else the nap tent. Not while carrying a lunch box, and
-## not right after getting hurt (home heals: that would be a free escape).
-func unstuck_point(p) -> Vector3:
-	var t: int = teams.get(p.peer_id, 0)
-	return safe_spot(p, [_at(t, HOME + Vector2(-1.8, 1.6), 1.2), _at(t, HOME + Vector2(-1.8, -1.6), 1.2), _at(t, HOME + Vector2(1.8, 0), 1.2), _at(t, NAP_TENT, 1.2)])
+func _pet_tick(id: int, d: Dictionary, dt: float) -> void:
+	var e = d.b
+	var wes = game.players_by_peer.get(int(d.owner))
+	if wes == null or not is_instance_valid(wes):
+		_kill_toy(id, -1, 0, false)
+		return
+	var t: int = d.t
+	var u: Dictionary = d.u
+	var pos: Vector3 = e.global_position
+	var wpos: Vector3 = wes.global_position
+	var pt := _pets_of(int(d.owner))
+	var o: Dictionary = pt.order
+	var tgt = null
+	var goal := pos
+	var spd: float = float(u.spd)
+	var frenzy: bool = _clock < float(d.get("frenzy_t", 0.0))
+	d.cd -= dt
+	var okind := str(o.get("kind", "")) if _clock < float(o.get("until", 0.0)) else ""
+	if not _near2(pos, wpos, 18.0) or okind == "heel":
+		goal = wpos
+		spd *= 1.5
+	elif okind == "fetch" and o.tgt != null and _valid_target(d, o.tgt):
+		tgt = o.tgt
+	elif okind == "guard":
+		tgt = _pet_near(t, o.spot, 5.0)
+		if tgt == null:
+			goal = o.spot
+	else:
+		var wd: Dictionary = heroes.kid(int(d.owner))
+		for by in wd.hitby:
+			if _clock - float(wd.hitby[by]) < 3.0:
+				var q = game.players_by_peer.get(by)
+				if q != null and _valid_target(d, q) and _near2(q.global_position, wpos, 12.0):
+					tgt = q
+		var lt = wd.get("last_tgt")
+		if tgt == null and lt != null and _clock - float(wd.get("last_t", -9.0)) < 2.0 and _valid_target(d, lt):
+			tgt = lt
+		if tgt == null:
+			tgt = _pet_near(t, wpos, 6.0, true)
+		if tgt == null:
+			var behind: Vector3 = wpos - Vector3(wes.facing.x, 0, wes.facing.z).normalized() * 2.5
+			goal = behind if not _near2(pos, behind, 1.5) else pos
+	if tgt != null and _in_box(tgt.global_position, 1 - t):
+		tgt = null   # (never into the enemy clubhouse)
+		goal = wpos
+	var stop := false
+	if tgt != null:
+		goal = tgt.global_position
+		var reach: float = float(u.rng) + (0.5 if tgt.has_meta("is_player") else _radius_of(tgt))
+		if _near2(pos, goal, reach):
+			stop = true
+			if d.cd <= 0.0:
+				d.cd = float(u.cd) / ((1.0 + float(d.get("frenzy", 0.0))) if frenzy else 1.0)
+				if str(u.get("kind", "")) == "big" and tgt.has_meta("is_player"):
+					tgt.knock(0.5)
+				_attack(id, d, tgt)
+				if not toys.has(id):
+					return
+	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+	var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+	var want := Vector3.ZERO if stop or to.length() < 0.4 else to.normalized() * spd
+	e.apply_central_force((want - hv) * 8.0 * e.mass)
+	var fwd: Vector3 = -e.global_basis.z
+	fwd.y = 0.0
+	if to.length() > 0.2 and fwd.length() > 0.1:
+		e.angular_velocity.y = clampf(fwd.normalized().signed_angle_to(to.normalized(), Vector3.UP) * 5.0, -6.0, 6.0)
+	if not stop and want.length() > 1.0 and hv.length() < 0.4:
+		d.stuck += dt
+		if d.stuck > 1.0:
+			d.stuck = 0.0
+			e.apply_central_impulse((Vector3.UP * 3.5 + Vector3(-to.z, 0, to.x).normalized() * 2.0) * e.mass)
+	else:
+		d.stuck = maxf(0.0, d.stuck - dt)
 
 
-func unstuck_allowed(p) -> String:
-	if p.peer_id in lunch_carriers[0] or p.peer_id in lunch_carriers[1]:
-		return "Not while you're carrying a lunch box!"
-	if kid_hurt.has(p.peer_id) and _clock - float(kid_hurt[p.peer_id]) < 4.0:
-		return "You just got hit: no free trips home."
+## The nearest enemy (a toy; kids too unless toys_only) within r of at that a pet may bite.
+func _pet_near(t: int, at: Vector3, r: float, toys_only := false):
+	var best = null
+	var bd := r
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t or not is_instance_valid(o.b) or float(o.u.get("fly", 0.0)) >= 2.0:
+			continue
+		var dd: float = o.b.global_position.distance_to(at)
+		if dd < bd:
+			bd = dd
+			best = o.b
+	if not toys_only:
+		for q in players():
+			if teams.get(q.peer_id, -1) == 1 - t and q.knocked <= 0.0 and can_see(t, q) and not in_tent(q):
+				var dd: float = q.global_position.distance_to(at)
+				if dd < bd:
+					bd = dd
+					best = q
+	return best
+
+
+# ------------------------------------------------------------------ WOOF WES's abilities (lunch_heroes.gd calls these)
+
+## FETCH!: BISCUIT charges the enemy nearest the crosshair (a knockdown and the bite), then keeps at it 5 s;
+## nothing there: he guards the spot 8 s.
+func pet_fetch(pid: int, tgt, spot: Vector3, pw: float) -> String:
+	var pt := _pets_of(pid)
+	if not toys.has(int(pt.bis)):
+		return "no biscuit"
+	var b = toys[int(pt.bis)].b
+	if tgt != null:
+		pt.order = {"kind": "fetch", "tgt": tgt, "until": _clock + 5.0}
+		var to: Vector3 = tgt.global_position - b.global_position
+		to.y = 0.0
+		b.apply_central_impulse((to.normalized() * clampf(to.length() * 1.6, 4.0, 14.0) + Vector3.UP * 2.0) * b.mass)
+		var t: int = teams.get(pid, 0)
+		var bis := int(pt.bis)
+		var fn := func():
+			if is_instance_valid(tgt) and toys.has(bis):
+				_deal(tgt, pw, t, pid, toys[bis].b.global_position, {})
+				if tgt.has_meta("is_player"):
+					tgt.knock(0.6)
+		later(clampf(to.length() / 12.0, 0.15, 0.9), fn)
+	else:
+		pt.order = {"kind": "guard", "spot": spot, "until": _clock + 8.0}
+	game.fx("poof", b.global_position, 0.5)
 	return ""
+
+
+## HEEL (FETCH! again while it's on cooldown): every pet runs back to Wes fast. Free.
+func pet_heel(pid: int) -> void:
+	_pets_of(pid).order = {"kind": "heel", "until": _clock + 2.5}
+
+
+## GOOD BOY!: a treat for BISCUIT and every summon within 8 m (heal, faster bites 4 s); BISCUIT napping: the
+## WHISTLE takes 8 s off his nap.
+func pet_treat(pid: int, pw: float, frenzy: float) -> String:
+	var pt := _pets_of(pid)
+	if not toys.has(int(pt.bis)):
+		pt.bis_at = float(pt.bis_at) - 8.0
+		return ""
+	var p = game.players_by_peer.get(pid)
+	for id in _pet_ids(pid):
+		var d: Dictionary = toys[id]
+		if id == int(pt.bis) or (p != null and d.b.global_position.distance_to(p.global_position) < 8.0):
+			d.hp = minf(d.max, d.hp + pw)
+			d.frenzy = frenzy
+			d.frenzy_t = _clock + 4.0
+			game.fx("tape", d.b.global_position + Vector3.UP * 0.5, 0.6)
+	return ""
+
+
+## GOOD AS NEW: broken toys (either team's) within 8 m in the last 8 s get up on Wes's side for 15 s at half
+## HP and damage. No wreckage: 2 ALLEY CATS.
+func pet_raise(pid: int, n: int, pos: Vector3) -> String:
+	var got := 0
+	for i in range(wrecks.size() - 1, -1, -1):
+		if got >= n:
+			break
+		var w: Dictionary = wrecks[i]
+		if not _near2(w.pos, pos, 8.0):
+			continue
+		var u: Dictionary = w.u
+		_summon(pid, int(w.look), u, w.pos, 15.0, {"hp": float(u.hp) * 0.5, "dmg": float(u.dmg) * 0.5})
+		game.fx("tape", w.pos + Vector3.UP * 0.5, 0.9)
+		wrecks.remove_at(i)
+		got += 1
+	if got == 0:
+		for k in 2:
+			_summon(pid, 5, PET_CAT, pos + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)), 15.0)
+	return ""
+
+
+## THE WHOLE STREET'S DOGS: BIG BISCUIT for secs and n neighbourhood dogs; all on the target (an enemy kid
+## near the crosshair) if there is one.
+func pet_ult(pid: int, secs: float, n: int, tgt) -> String:
+	var pt := _pets_of(pid)
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return "no kid"
+	if toys.has(int(pt.bis)):
+		_swap_biscuit(pid, true)
+		pt.big_until = _clock + secs
+	for k in n:
+		var a := TAU * k / maxf(1.0, n)
+		_summon(pid, 6, PET_DOG, p.global_position + Vector3(cos(a), 0, sin(a)) * 2.0, secs)
+	if tgt != null:
+		pt.order = {"kind": "fetch", "tgt": tgt, "until": _clock + secs}
+	game.fx("boom", p.global_position, 1.2)
+	return ""
+
+
+## Wes's HUD card: [BISCUIT HP %, 255 = none; nap seconds; summons].
+func pet_card(pid: int) -> Array:
+	if heroes == null or not is_wes(pid):
+		return [255, 0, 0]
+	var pt := _pets_of(pid)
+	var hp := 255
+	if toys.has(int(pt.bis)):
+		hp = clampi(int(ceilf(100.0 * toys[int(pt.bis)].hp / maxf(1.0, toys[int(pt.bis)].max))), 0, 100)
+	var nap := maxi(0, ceili(float(pt.bis_at) - _clock)) if hp == 255 else 0
+	return [hp, mini(255, nap), mini(255, _pet_ids(pid).size() - (0 if hp == 255 else 1))]
+
+
+func wrecks_near(pos: Vector3, r: float) -> int:
+	var n := 0
+	for w in wrecks:
+		if _near2(w.pos, pos, r):
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------------ the jungle: camps and the ICE CREAM TRUCK
+## Each team side's back yard (the square between the lanes, hedge gaps from both lanes) has GARDEN GNOMES by the
+## road gap and a WASP NEST by the alley gap. The playground pocket has the ICE CREAM TRUCK. They're neutral
+## toys (team 2): kids, abilities and pets hit them; lane toys and towers ignore them. They stay home, fight
+## whoever hurts them (the whole camp), and reset (full HP) when nobody is near or they're pulled 6 m away.
+##   GARDEN GNOMES: 2 gnomes + a big gnome, $45 / 90 XP in all, back 60 s after they're cleared (from 2:00).
+##   WASP NEST: 400 HP, its wasps sting everyone within 3 m; $40 / 80 XP + LEMONADE (90 s: +3 HP/s, +3 energy/s)
+##     for the kids near it, back 120 s after.
+##   ICE CREAM TRUCK (from 8:00): 3000 HP, a slam every 4 s (3 m, 60); $60 and 150 XP to every kid of the team
+##     that beat it + SUGAR RUSH (120 s, living kids: +15% damage, +10% speed); back 5:00 after.
+const CAMP_FIRST := 120.0
+const TRUCK_FIRST := 480.0
+const TRUCK_BACK := 300.0
+const TRUCK_POS := Vector2(0.0, -8.9)
+const GNOME := {"name": "Garden Gnome", "hp": 120, "dmg": 10, "atk": "bonk", "arm": "hard", "spd": 2.6, "rng": 1.2, "cd": 1.0, "mass": 12,
+	"size": Vector3(0.45, 0.7, 0.45), "sup": 0, "gold": 10, "xp": 20}
+const BIG_GNOME := {"name": "Garden Gnome KING", "hp": 300, "dmg": 18, "atk": "bonk", "arm": "hard", "spd": 2.2, "rng": 1.4, "cd": 1.1, "mass": 25,
+	"size": Vector3(0.7, 1.1, 0.7), "sup": 0, "gold": 25, "xp": 50}
+const NEST := {"name": "Wasp Nest", "hp": 400, "dmg": 6, "atk": "pop", "arm": "soft", "spd": 0.0, "rng": 3.0, "cd": 1.0, "mass": 20,
+	"size": Vector3(0.9, 1.1, 0.9), "sup": 0, "gold": 40, "xp": 80, "still": true}
+const TRUCK := {"name": "ICE CREAM TRUCK", "hp": 3000, "dmg": 60, "atk": "smash", "arm": "hard", "spd": 0.0, "rng": 3.0, "cd": 4.0, "mass": 200,
+	"size": Vector3(3.2, 1.7, 1.6), "sup": 0, "gold": 0, "xp": 0, "still": true}
+var camps: Array = []      # [{kind, side, pos (Vector3), ids [], back (clock), killer (team)}]
+
+
+func _camps_setup() -> void:
+	for side in 2:
+		camps.append({"kind": "gnomes", "side": side, "pos": _at(side, Vector2(22.5, -9.8)), "ids": [], "back": CAMP_FIRST, "killer": -1})
+		camps.append({"kind": "wasps", "side": side, "pos": _at(side, Vector2(10.0, -11.8)), "ids": [], "back": CAMP_FIRST, "killer": -1})
+	camps.append({"kind": "truck", "side": -1, "pos": Vector3(TRUCK_POS.x, 0, TRUCK_POS.y), "ids": [], "back": TRUCK_FIRST, "killer": -1})
+
+
+func _camp_parts(u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	match u.name:
+		"Wasp Nest":
+			return [{"shape": "sphere", "radius": s.x * 0.5, "offset": Vector3(0, s.y * 0.1, 0), "color": Color(0.62, 0.55, 0.42)},
+				{"shape": "sphere", "radius": s.x * 0.38, "offset": Vector3(0, s.y * 0.38, 0), "color": Color(0.7, 0.62, 0.48), "nocol": true},
+				{"shape": "cyl", "radius": 0.12, "height": 0.06, "offset": Vector3(0, -s.y * 0.05, -s.z * 0.45), "rot": Vector3(90, 0, 0), "color": BLACK, "nocol": true},
+				{"size": Vector3(0.12, s.y * 0.9, 0.12), "offset": Vector3(0, -s.y * 0.25, 0), "color": WOOD, "nocol": true}]
+		"ICE CREAM TRUCK":
+			return [{"size": s, "color": Color(0.97, 0.97, 1.0)},
+				{"size": Vector3(s.x * 1.01, s.y * 0.18, s.z * 1.01), "offset": Vector3(0, -s.y * 0.1, 0), "color": Color(1.0, 0.55, 0.75), "nocol": true},
+				{"size": Vector3(s.x * 0.28, s.y * 0.5, s.z * 0.9), "offset": Vector3(-s.x * 0.62, -s.y * 0.25, 0), "color": Color(0.95, 0.95, 1.0), "nocol": true},
+				{"size": Vector3(s.x * 0.2, s.y * 0.25, s.z * 0.85), "offset": Vector3(-s.x * 0.62, 0.05, 0), "color": Color(0.5, 0.75, 0.95), "nocol": true},
+				{"shape": "sphere", "radius": 0.32, "offset": Vector3(0.2, s.y * 0.5 + 0.55, 0), "color": Color(1.0, 0.75, 0.85), "nocol": true},
+				{"shape": "cyl", "radius": 0.16, "height": 0.5, "offset": Vector3(0.2, s.y * 0.5 + 0.22, 0), "color": Color(0.9, 0.7, 0.4), "nocol": true}] \
+				+ [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(func(w): return {"shape": "cyl", "radius": 0.3, "height": 0.25,
+					"offset": Vector3(w[0] * s.x * 0.36, -s.y * 0.5, w[1] * s.z * 0.5), "rot": Vector3(90, 0, 0), "color": Color(0.15, 0.15, 0.17), "nocol": true})
+	var big: bool = u.name.ends_with("KING")
+	return [{"size": Vector3(s.x, s.y * 0.55, s.z), "offset": Vector3(0, -s.y * 0.2, 0), "color": Color(0.3, 0.45, 0.85)},
+		{"shape": "sphere", "radius": s.x * 0.36, "offset": Vector3(0, s.y * 0.18, 0), "color": Color(0.98, 0.82, 0.7), "nocol": true},
+		{"shape": "sphere", "radius": s.x * 0.3, "offset": Vector3(0, s.y * 0.06, -s.z * 0.2), "color": WHITE, "nocol": true},
+		{"size": Vector3(s.x * 0.7, s.y * 0.22, s.z * 0.7), "offset": Vector3(0, s.y * 0.4, 0), "color": Color(0.9, 0.2, 0.2), "nocol": true},
+		{"size": Vector3(s.x * 0.36, s.y * 0.2, s.z * 0.36), "offset": Vector3(0, s.y * 0.58, 0), "color": Color(0.95, 0.85, 0.2) if big else Color(0.9, 0.2, 0.2), "nocol": true}]
+
+
+func _spawn_camp_toy(ci: int, u: Dictionary, at: Vector3) -> int:
+	var d := {"parts": _camp_parts(u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.6, "adamp": 3.0,
+		"name": u.name, "label_h": u.size.y * 0.5 + 0.4}
+	if u.get("still", false):
+		d["frozen"] = true
+		d["nograb"] = true
+	var e = game.spawn("prop", Vector3(at.x, u.size.y * 0.5 + 0.05, at.z), d)
+	e.net_sync = false
+	toys[e.eid] = {"b": e, "t": 2, "look": -1, "u": u, "hp": float(u.hp), "max": float(u.hp), "lane": -1, "dmul": 1.0, "wp": 0, "pts": [],
+		"cd": 0.5, "tgt": null, "re": 0.0, "owner": 0, "stuck": 0.0, "hop": 0.0, "sent": false, "until": 0.0, "force": null, "force_t": 0.0,
+		"camp": ci, "home": Vector3(at.x, 0, at.z), "angry_t": 0.0}
+	e.set_meta("toy", 2)
+	return e.eid
+
+
+func _camps_tick(dt: float) -> void:
+	if camps.is_empty() or _quiet:
+		return
+	for ci in camps.size():
+		var c: Dictionary = camps[ci]
+		var ids: Array = c.ids
+		for i in range(ids.size() - 1, -1, -1):
+			if not toys.has(int(ids[i])):
+				ids.remove_at(i)
+		if ids.is_empty() and float(c.back) <= 0.0:
+			_camp_cleared(ci)
+		if ids.is_empty() and float(c.back) > 0.0 and _clock >= float(c.back):
+			c.back = 0.0
+			c.killer = -1
+			var at: Vector3 = c.pos
+			match str(c.kind):
+				"gnomes":
+					ids.append(_spawn_camp_toy(ci, GNOME, at + Vector3(-0.9, 0, 0.5)))
+					ids.append(_spawn_camp_toy(ci, GNOME, at + Vector3(0.9, 0, 0.5)))
+					ids.append(_spawn_camp_toy(ci, BIG_GNOME, at + Vector3(0, 0, -0.6)))
+				"wasps":
+					ids.append(_spawn_camp_toy(ci, NEST, at))
+				"truck":
+					ids.append(_spawn_camp_toy(ci, TRUCK, at))
+					game.fx("tape", at + Vector3.UP * 2.0, 2.0)
+
+
+## A camp's last monster broke: the rewards and the respawn clock.
+func _camp_cleared(ci: int) -> void:
+	var c: Dictionary = camps[ci]
+	var t: int = c.killer
+	c.back = _clock + {"gnomes": 60.0, "wasps": 120.0, "truck": TRUCK_BACK}[c.kind]
+	if t < 0 or t > 1:
+		return
+	match str(c.kind):
+		"wasps":
+			for p in players():
+				if teams.get(p.peer_id, -1) == t and _near2(p.global_position, c.pos, 15.0):
+					heroes.kid(p.peer_id).buffs["lemon"] = _clock + 90.0
+		"truck":
+			for s in slots[t]:
+				earn(s, 60.0, c.pos)
+				heroes.give_xp(s.pid, 150.0)
+				if not napping(s.pid):
+					heroes.kid(s.pid).buffs["sugar"] = _clock + 120.0
+			feed("truck", 0, -1, t)
+			game.fx("boom", c.pos + Vector3.UP, 2.0)
+
+
+func _camp_aggro(ci: int, by_pid: int) -> void:
+	if ci < 0 or ci >= camps.size():
+		return
+	var c: Dictionary = camps[ci]
+	var tt: int = teams.get(by_pid, -1)
+	if tt >= 0:
+		c.killer = tt
+	for id in c.ids:
+		if toys.has(int(id)):
+			toys[int(id)].angry_t = _clock + 5.0
+
+
+func _camp_tick(id: int, d: Dictionary, dt: float) -> void:
+	var e = d.b
+	var u: Dictionary = d.u
+	var pos: Vector3 = e.global_position
+	var home: Vector3 = d.home
+	d.cd -= dt
+	var still: bool = u.get("still", false)
+	var angry: bool = _clock < float(d.angry_t)
+	if not _near2(pos, home, 6.0) and not still:
+		angry = false
+		d.angry_t = 0.0
+	if not angry:
+		d.hp = minf(d.max, d.hp + d.max * 0.2 * dt)   # reset when left alone
+		e.state = _hp_state(d.hp, d.max)
+		if not still:
+			var to0 := Vector3(home.x - pos.x, 0, home.z - pos.z)
+			var hv0 := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+			var want0 := to0.normalized() * float(u.spd) if to0.length() > 0.4 else Vector3.ZERO
+			e.apply_central_force((want0 - hv0) * 8.0 * e.mass)
+		return
+	# The nearest kid or pet near home.
+	var best = null
+	var bd := 7.0
+	for q in players():
+		if teams.get(q.peer_id, -1) < 0 or q.knocked > 0.0:
+			continue
+		var dd: float = q.global_position.distance_to(pos)
+		if dd < bd and _near2(q.global_position, home, 7.0):
+			bd = dd
+			best = q
+	for oid in toys:
+		var o: Dictionary = toys[oid]
+		if o.get("pet", false) and is_instance_valid(o.b):
+			var dd2: float = o.b.global_position.distance_to(pos)
+			if dd2 < bd and _near2(o.b.global_position, home, 7.0):
+				bd = dd2
+				best = o.b
+	if best == null:
+		return
+	if still:   # wasps sting everyone near; the truck slams round itself
+		if d.cd <= 0.0 and bd <= float(u.rng):
+			d.cd = float(u.cd)
+			var r: float = u.rng
+			if u.name == "ICE CREAM TRUCK":
+				game.fx("boom", pos, 1.4)
+			else:
+				game.fx("splat", pos + Vector3.UP * 0.5, 0.8)
+			for q in players():
+				if teams.get(q.peer_id, -1) >= 0 and _near2(q.global_position, pos, r + 0.6):
+					if u.name == "ICE CREAM TRUCK":
+						var push: Vector3 = q.global_position - pos
+						push.y = 0.0
+						q.apply_central_impulse((push.normalized() * 5.0 + Vector3.UP * 3.0) * q.mass)
+					_hurt_kid(q, float(u.dmg), 2, 0)
+			for oid in toys.keys():
+				if toys.has(oid) and toys[oid].get("pet", false) and _near2(toys[oid].b.global_position, pos, r + 0.6):
+					_hurt_toy(oid, float(u.dmg), 2, 0)
+		return
+	var goal: Vector3 = best.global_position
+	var reach: float = float(u.rng) + (0.5 if best.has_meta("is_player") else 0.4)
+	var stop := _near2(pos, goal, reach)
+	if stop and d.cd <= 0.0:
+		d.cd = float(u.cd)
+		_deal(best, float(u.dmg), 2, 0, pos, {})
+		if not toys.has(id):
+			return
+	var to := Vector3(goal.x - pos.x, 0, goal.z - pos.z)
+	var hv := Vector3(e.linear_velocity.x, 0, e.linear_velocity.z)
+	var want := Vector3.ZERO if stop else to.normalized() * float(u.spd)
+	e.apply_central_force((want - hv) * 8.0 * e.mass)
+
+
+## Bots: a live camp on this team's side (WES jungles; anyone takes one right next to them).
+func _camp_for(t: int, pos: Vector3, r: float):
+	for c in camps:
+		if int(c.side) == t and not (c.ids as Array).is_empty() and _near2(c.pos, pos, r):
+			for id in c.ids:
+				if toys.has(int(id)):
+					return toys[int(id)].b
+	return null
+
+
+func truck_up() -> bool:
+	return not camps.is_empty() and not (camps[camps.size() - 1].ids as Array).is_empty()
+
+
+func _kids_up(t: int) -> int:
+	var n := 0
+	for s in slots[t]:
+		if game.players_by_peer.has(s.pid) and not napping(s.pid):
+			n += 1
+	return n
+
+
+## The jungle: camps appear at 2:00, pay their bounty (last hit +25%) and come back 60 s later; a hurt camp
+## left alone heals back up; the ICE CREAM TRUCK at 8:00 pays every kid of the team $60 and gives SUGAR RUSH.
+func _lab_jungle(host) -> void:
+	var s = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _clock > 0.5:
+				_lab_give_hero(1, "kev", 8)
+				_clock = CAMP_FIRST + 0.1
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			if _lab_clk > 0.3:
+				var c: Dictionary = camps[0]   # RED's gnomes
+				lab_m["gnomes"] = (c.ids as Array).size()
+				respawn(host, c.pos + Vector3(0, 1.0, 2.0))
+				_lab_x["w0"] = float(s.wallet)
+				_lab_x["xp0"] = float(heroes.kid(1).xp)
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			if _lab_clk > 0.3:
+				for id in (camps[0].ids as Array).duplicate():
+					hit_toy(int(id), 9999.0, 0, 1, host.global_position)
+				_lab_phase = 3
+				_lab_clk = 0.0
+		3:
+			if _lab_clk > 0.3:
+				lab_m["gnome_gold"] = snappedf(float(s.wallet) - float(_lab_x.w0), 0.1)
+				lab_m["gnome_xp"] = snappedf(float(heroes.kid(1).xp) - float(_lab_x.xp0), 0.1)
+				lab_m["back_in"] = snappedf(float(camps[0].back) - _clock, 1.0)
+				# Hurt the wasp nest, walk away: it heals back.
+				var nest = toys.get(int(camps[1].ids[0]))
+				hit_toy(nest.b.eid, 150.0, 0, 1, host.global_position)
+				lab_m["nest_hurt"] = int(nest.hp)
+				respawn(host, _at(0, Vector2(40, 8), 1.0))
+				_lab_phase = 4
+				_lab_clk = 0.0
+		4:
+			if _lab_clk > 8.0:
+				var nest = toys.get(int(camps[1].ids[0]))
+				lab_m["nest_healed"] = int(nest.hp)
+				_clock = TRUCK_FIRST + 0.1
+				_lab_phase = 5
+				_lab_clk = 0.0
+		5:
+			if _lab_clk > 0.3:
+				var tc: Dictionary = camps[camps.size() - 1]
+				lab_m["truck"] = (tc.ids as Array).size()
+				respawn(host, tc.pos + Vector3(0, 1.0, 3.0))
+				_lab_x["w1"] = float(_slot_of(slots[0][0].pid).wallet)
+				for id in (tc.ids as Array).duplicate():
+					hit_toy(int(id), 99999.0, 0, 1, host.global_position)
+				_lab_phase = 6
+				_lab_clk = 0.0
+		6:
+			if _lab_clk > 0.3:
+				var mate = _slot_of(slots[0][0].pid)
+				lab_m["truck_pay_mate"] = int(float(mate.wallet) - float(_lab_x.w1))
+				lab_m["sugar"] = heroes.sugar(1)
+				lab_m["truck_back"] = snappedf(float(camps[camps.size() - 1].back) - _clock, 1.0)
+				lab_m["ok"] = int(lab_m.gnomes) == 3 and is_equal_approx(float(lab_m.gnome_gold), 56.3) and float(lab_m.gnome_xp) >= 90.0 \
+					and is_equal_approx(float(lab_m.back_in), 60.0) and int(lab_m.nest_hurt) == 250 and int(lab_m.nest_healed) == 400 \
+					and int(lab_m.truck) == 1 and int(lab_m.truck_pay_mate) >= 60 and is_equal_approx(float(lab_m.sugar), 1.15) \
+					and is_equal_approx(float(lab_m.truck_back), TRUCK_BACK)
+				_lab_done = true
+				lab_report()
+
+
+## Damage numbers: only the kid who dealt it sees them (big and gold for the killing blow).
+func dmg_fx(pid: int, at: Vector3, amount: int, kill: bool) -> void:
+	if pid == multiplayer.get_unique_id():
+		if ui != null:
+			ui.dmg(at, amount, kill)
+	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_dmg", at, amount, kill)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_dmg(at: Vector3, amount: int, kill: bool) -> void:
+	if ui != null:
+		ui.dmg(at, amount, kill)
+
+
+## When the ICE CREAM TRUCK is next up (0 = it is up now).
+func _truck_back() -> float:
+	if camps.is_empty() or truck_up():
+		return 0.0
+	return float(camps[camps.size() - 1].back)
