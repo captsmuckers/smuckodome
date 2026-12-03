@@ -803,7 +803,7 @@ func _process(dt: float) -> void:
 		_chips.get_parent().visible = not _vote.visible and not _picker.visible and not _pregame_on   # (no "LMB grab" chip over the vote menu / the pre-game's keys)
 	for l in [_hint, _players]:
 		if l != null:
-			l.visible = not _vote.visible   # (the key hints / online line stay out from under the vote menu)
+			l.visible = not _vote.visible and not (_pregame_on and l == _hint)   # (the key hints / online line stay out from under the vote menu; the pre-game has its own keys)
 	if _corner != null:
 		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).

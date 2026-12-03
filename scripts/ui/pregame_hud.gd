@@ -152,7 +152,7 @@ func show_hud(h: Dictionary) -> void:
 	keys.append("{scores} How to play")
 	if host:
 		keys.append("{use} Start")
-	var ks := "   ·   ".join(PackedStringArray(keys)) + ("|pad" if Controls.using_pad else "")
+	var ks := " · ".join(PackedStringArray(keys)) + ("|pad" if Controls.using_pad else "")
 	if ks != _key_sig:
 		_key_sig = ks
 		hud.fill_chips(_keys, hud.fill_prompt(ks.get_slice("|", 0)), 20)

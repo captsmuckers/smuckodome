@@ -51,7 +51,11 @@ static func plan(mode) -> Dictionary:
 		return {"kind": "sweep", "c": c, "axis": axis, "side": side, "half": half,
 			"back": short * 0.75 + 10.0, "up": short * 0.7 + 12.0}
 	var r := long * 0.5
-	return {"kind": "orbit", "c": c, "dist": r * 1.05 + 9.0, "up": r * 0.75 + 9.0}
+	# (aim between the middle of the walls and where people start: the walls often take in a lot of lawn)
+	var sc: Vector3 = mode.spawn_center
+	if box.has_point(Vector3(sc.x, box.get_center().y, sc.z)):
+		c = c.lerp(Vector3(sc.x, ground, sc.z), 0.5)
+	return {"kind": "orbit", "c": c, "dist": r * 0.85 + 7.0, "up": r * 0.6 + 8.0}
 
 
 ## The camera at t seconds into the fly-over.
@@ -65,7 +69,7 @@ static func at(p: Dictionary, t: float) -> Transform3D:
 			var dir := ahead - back
 			dir.y = 0.0
 			dir = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
-			var eye := here - dir * 14.0 + Vector3.UP * 16.0
+			var eye := here - dir * 16.0 + Vector3.UP * 20.0
 			return _look(eye, ahead)
 		"sweep":
 			var k := fmod(t / SWEEP_TIME, 2.0)

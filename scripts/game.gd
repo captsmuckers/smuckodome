@@ -345,6 +345,7 @@ func _physics_process(dt: float) -> void:
 		var h: Dictionary = mode.hud()
 		if _state == "intro":
 			h["pregame"] = _pregame.hud()
+			h["title"] = mode.title   # (the game's name: some modes put a status line in their title)
 			h["timer"] = -1.0
 			h["lines"] = []
 			h["center"] = ""
