@@ -4,7 +4,7 @@ extends "res://scripts/modes/mode.gd"
 ## Games you can vote for: [mode id, name, type]. Descriptions come from scripts/intros.gd,
 ## pictures from res://ui/levels/<id>.png.
 const GAMES := [
-	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Co-op"],
+	["moving", "MOVING DAY", "Teams"], ["elevator", "ELEVATOR OF DOOM", "Free-for-all"],
 	["fire", "FIRE WARS", "Teams"], ["bridge", "DUCT TAPE BRIDGE", "Teams"], ["hottub", "HOT TUB RALLY", "Teams"],
 	["tug", "TUG OF WAR", "Teams"], ["siege", "NEIGHBOR SIEGE", "Teams"],
 	["kart", "CUL-DE-SAC CUP", "Free-for-all"], ["paintball", "BACKYARD PAINTBALL", "Teams"],
@@ -22,7 +22,8 @@ const LENGTH := {"lunch": "LONG", "towers": "LONG", "ltw": "LONG", "tltw": "LONG
 	"siege": "MEDIUM", "kart": "MEDIUM", "paintball": "MEDIUM"}
 ## Player ranges for the built-in games ([min, max]); add-on games use META "players". The vote menu greys a
 ## game out of range (the host can still pick it, for testing). 1-vs-All games need 3 (games review).
-const PLAYERS := {"lunch": [1, 12], "towers": [1, 16], "ltw": [1, 16], "tltw": [2, 16], "paintball": [1, 16], "kart": [1, 16]}
+const PLAYERS := {"lunch": [1, 12], "towers": [1, 16], "ltw": [1, 16], "tltw": [2, 16], "paintball": [1, 16], "kart": [1, 16],
+	"moving": [2, 16], "elevator": [2, 16], "fire": [2, 16], "bridge": [2, 16], "tug": [2, 16], "siege": [2, 16]}
 const DEFAULT_PLAYERS := [2, 12]
 ## Short best-of-3 games (see FUTURE_GAMES.md) get a QUICK tag and their own filter in the vote menu.
 const QUICK := []
@@ -335,7 +336,7 @@ func _vote_towers_lab() -> void:
 	m["list_has_long"] = pool("all").has("lunch") and pool("all").has("towers")
 	m["len_tags"] = [length_of("lunch"), length_of("towers:ltw"), length_of("kart")]
 	var ok: bool = m.one_entry and m.cards_out and m.winner == "ltw" and m.tally_entry and m.tie_4p == "tltw" \
-		and m.range_note_17 == "MAX 12" and m.paintball_16 and m.random_no_long and m.list_has_long \
+		and m.range_note_17 == "MAX 16" and m.paintball_16 and m.random_no_long and m.list_has_long \
 		and m.len_tags == ["LONG", "LONG", "MEDIUM"] and (r3 == "" or m.range_note_2p == "NEEDS 3+")
 	m["ok"] = ok
 	print("LAB vote_towers %s" % JSON.stringify(m))
