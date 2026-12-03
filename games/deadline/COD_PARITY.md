@@ -10,7 +10,7 @@ lives here so the game's folder stays self-contained (check_game.sh only allows 
 |---|---|---|
 | Fire Sale: a box at every box location, 10 points | BUDGET SURPLUS made the one box $10 | **A $10 box at every box spot** for the 30 s (green light beam). Each one rolls on its own; a box mid-roll or on offer when the sale ends finishes first, then goes (CoD). Sale boxes never roll OUT OF OFFICE. Bots go to the nearest idle one. |
 | Zombies hit you through the barrier | they only tore boards | **Swipes:** a coworker at a window (tearing) swipes at anyone standing within 2.4 m inside: a normal hit (that includes the FIX button's spot, so boarding up with one at the window is risky, like CoD). |
-| Walkers -> runners -> sprinters | 25% joggers from round 4, sprinters from round 7 up to 50% | **CoD's roll:** each coworker rolls 8 per round + 0..35: under 35 walks, under 70 jogs, else sprints. Round 1 all walk, runners from round 2, first sprinters at round 6, all sprint from round 10. (TEMPs, managers and REPLY-ALL keep their own speeds.) |
+| Walkers -> runners -> sprinters | 25% joggers from round 4, sprinters from round 7 up to 50% | **CoD's roll (BO2):** each coworker rolls 6 per round + 0..35: under 35 walks, under 70 jogs, else sprints. Round 1 all walk, runners from round 2, first sprinters at round 7, all sprint from round 13. (TEMPs, managers and REPLY-ALL keep their own speeds.) |
 | Hit markers + hit sound | none | A white X on a hit, red on a kill, gold on a headshot kill, with a tick (kill: a double tick, headshot: a ding). Sent once a tick to the shooter only. |
 | Last stand screen | a pulsing red tint | The world goes grey with dark red edges that pulse; a **bleed-out ring** round the crosshair runs down (red), the revive fills inside it (white), a first-aid cross in the middle. No words. |
 | Round-change music | the bell + the jingle | **Synthesized stings** (stings.gd, no new files in audio/): an ominous low figure at round start, a falling figure at round end. |
@@ -37,6 +37,9 @@ lives here so the game's folder stays self-contained (check_game.sh only allows 
   crowded in the Farm, hold their best gun, leave joke box rolls (LASER POINTER, TROPHY...) in the box, top up
   wall-gun ammo before it's dry, and **buy on the move** (walk to the next buy while shooting when nothing is
   within 6 m: before this they only shopped in the 8 s breaks, so they died with $10,000 and no perks).
+- **Out of bounds:** anyone standing in a room that isn't open yet (physics threw them through a wall: a squad
+  bot got from the Farm into the locked Restrooms during a CEO round) goes back to the nearest open doorway
+  (or the Farm), checked twice a second. Coworkers can't path into a locked room, so that round could never end.
 - The wedge log: labs print `WEDGES [[x, z, why, y, dir, touching], ...]` (why = what the bot was walking for).
 
 ## Labs
@@ -52,7 +55,17 @@ lives here so the game's folder stays self-contained (check_game.sh only allows 
 
 ## Balance (deadline_squad, 4 bots)
 
-BALANCE_TABLE
+Target (the owner's): a squad of 4 bots usually falls somewhere in rounds 10-20, like an average CoD squad.
+
+| Build | Rounds reached (seeds 1-5) |
+|---|---|
+| Round 1 code + CoD speed 8/round | 6-8 (the 5 PM CEO round or the managers' drags ended every run) |
+| + bots train, CEO trimmed, drag = one hit | 8, 10, 12 |
+| + best gun held, joke rolls left, early refills, buying on the move, speed 6/round | **14, 8, 13, 12, 11** (median 12) |
+
+Round lengths for 4 bots (seed 4): rounds 1-7 25-48 s, the CEO rounds (8, 10) about 2 min, rounds 11-12 1-2 min.
+Downs come from plain INTERN swarms (4-8 within 4 m) from round 9 on, FIRE DRILL temps at 9 and 13, the CEO's
+stomp at 8 and 10. People play better than these bots, so expect real squads to go further (CoD-like).
 
 ## Still different from CoD (left for later)
 
