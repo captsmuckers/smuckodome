@@ -1581,6 +1581,8 @@ func _draw_top() -> void:
 	var mid := "%d  ·  %d" % [int(kos[0]), int(kos[1])]
 	_top.draw_string_outline(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, 6, Color(0, 0, 0, 0.9))
 	_top.draw_string(font, Vector2(w * 0.5 - 60, 22), mid, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color.WHITE)
+	if bool(cs.get("pick", false)):
+		return   # (the hero pick's countdown sits right under: no waves yet anyway)
 	var wl := "WAVE %d  ·  NEXT %d" % [int(cs.get("wn", 0)), nw]
 	if bool(cs.get("recess", false)):
 		wl = "RECESS!  " + wl
