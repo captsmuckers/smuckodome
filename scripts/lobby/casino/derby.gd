@@ -97,8 +97,8 @@ static func at_console(pos: Vector3) -> bool:
 	return absf(d.z) < 0.75 and d.x > -0.5 and d.x < 0.3 and d.y < 2.0
 
 
-const SNAIL_A0 := -0.08
-const SNAIL_PITCH := 0.125
+const SNAIL_A0 := -0.06
+const SNAIL_PITCH := 0.148      # (2026-12-03: was 0.125, the round caps crowded each other in the console camera)
 
 
 func _console() -> void:
