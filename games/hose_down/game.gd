@@ -946,7 +946,7 @@ func _reticle_tick(me, is_me_it: bool) -> void:
 	if not is_me_it or me == null or not is_instance_valid(me) or game.rig == null:
 		_reticle.visible = false
 		return
-	var head: Vector3 = me.global_position + Vector3.UP * 0.9
+	var head: Vector3 = Interp.drawn_pos(me) + Vector3.UP * 0.9
 	var rq := PhysicsRayQueryParameters3D.create(head, head + game.rig.aim() * RANGE)
 	rq.collision_mask = 1
 	rq.exclude = [me.get_rid()]
