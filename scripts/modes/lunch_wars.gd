@@ -2999,6 +2999,7 @@ const STEAL_AT := 600.0     # bots only go for the lunch 10 minutes in (at 7:00 
 const WON_EDGE := 1.5       # a won fight: the kids up of ours are 1.5x what's up of theirs (levels + items)
 const LOST_EDGE := 0.6      # a lost fight: a push backs off under this (3v3: one of us napping is 0.67, two is 0.33)
 const GO_EDGE := 0.9        # a push on the timer or a wave starts only with this much of us up (no 2v3 dives)
+const CARRY_T := 20.0       # a carry takes ~25 s: kids of theirs awake within this count against a steal window
 const CRUSH_EDGE := 2.0     # their team mostly napping: hurt kids keep pushing, a hurt thief still goes in
 const BEHIND := 0.8         # a team under 80% of the other's strength farms and defends (no timer pushes)
 const AHEAD := 1.2          # ... over 120%: its pushes take the whole team (6v6's home guard too)
@@ -3106,30 +3107,37 @@ func _mate_repairs(t: int, me: Dictionary, eid: int) -> bool:
 	return false
 
 
-## What an escort hits: the enemy kid chasing our carrier (within 9 m of it) first, else a toy right on it.
+## What an escort hits: the enemy kid chasing our carrier (within 14 m of it: one slap drops the lunch) first, else a toy right on it.
 func _escort_target(t: int, cr):
-	var k = _nearest_kid(1 - t, cr.global_position, 9.0, t)
+	var k = _nearest_kid(1 - t, cr.global_position, 14.0, t)
 	return k if k != null else _nearest_enemy(t, cr.global_position, 4.0)
 
 
 ## Is now a good time for team t's thief to go in? Like a real team ending the game: more of us at their
-## clubhouse than they can bring to the carry (every kid of theirs up, or awake within 15 s, can chase it).
+## clubhouse than they can bring to the carry (every kid of theirs up, or awake within CARRY_T, can chase it: one
+## slap drops the lunch, so a carry with their whole team up never made it).
 func _steal_window(t: int) -> bool:
 	var e := 1 - t
 	var threats := 0
 	for sl in slots[e]:
-		if not game.players_by_peer.has(sl.pid) or napping(sl.pid) and float(nap_until[sl.pid]) - _clock > 15.0:
+		if not game.players_by_peer.has(sl.pid) or napping(sl.pid) and float(nap_until[sl.pid]) - _clock > CARRY_T:
 			continue
 		threats += 1
 	if threats == 0:
 		return true
+	# Their ROOF SPRINKLER shoots carriers anywhere in its yard, but toys first: go with our wave on it (or once
+	# it's down, or with their team mostly napping). 3v3 thieves died in the yard to it.
+	var roof = towers[e][4]
+	var rb = game.entities.get(roof.eid) if roof != null else null
+	if rb != null and _toys_near(t, rb.global_position, TOWER_RANGE.roof) < 3 and _edge(t, CARRY_T) < CRUSH_EDGE:
+		return false
 	var c := _at(e, HOME)
 	var ours := 0
 	for sl in slots[t]:
 		var q = game.players_by_peer.get(sl.pid)
 		if q != null and is_instance_valid(q) and q.knocked <= 0.0 and not napping(sl.pid) and _near2(q.global_position, c, 30.0):
 			ours += 1
-	return ours >= threats + 1 or ours >= 2 and (ours >= threats and _edge(t, 15.0) >= WON_EDGE or _edge(t, 15.0) >= CRUSH_EDGE)
+	return ours >= threats + 1 or ours >= 2 and (ours >= threats and _edge(t, CARRY_T) >= WON_EDGE or _edge(t, CARRY_T) >= CRUSH_EDGE)
 
 
 ## Team strength (levels, items, gold) in dollars: what a kid brings to a fight. Levels count $120 each.
@@ -4293,6 +4301,7 @@ func _lab_match() -> void:
 func _lab_hero_stats() -> void:
 	var sides := [[], []]
 	var builds := {}
+	var kda := {}
 	for t in 2:
 		for sl in slots[t]:
 			var h: Dictionary = heroes.hero_of(sl.pid)
@@ -4303,8 +4312,12 @@ func _lab_hero_stats() -> void:
 				if not (it as Dictionary).is_empty():
 					its.append(str(it.k))
 			builds["%d:%s" % [t, id]] = its
+			var kd: Dictionary = heroes.kid(sl.pid)
+			kda["%d:%s" % [t, id]] = [int(kd.kills), int(kd.deaths), int(kd.assists)]
 	lab_m["sides"] = sides
 	lab_m["builds"] = builds
+	lab_m["kda"] = kda
+	lab_m["bell_winner"] = _bell_winner()
 	lab_m["steals"] = steal_tries.duplicate()
 	lab_m["thief"] = pname_of(thief_pid) if thief_pid != 0 else ""
 
