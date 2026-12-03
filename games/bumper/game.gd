@@ -16,28 +16,30 @@ extends "res://scripts/modes/round_mode.gd"
 ## vehicle_step(), which vehicle.gd calls on the server.
 ## Labs: bumper_knock (knock physics), bumper_pies, bumper_stages (a whole match: each round on its own
 ## arena, random order, the arena named in the round banner), bumper_pool / bumper_tramp / bumper_deck
-## (8 bots play a whole match on that arena). --bumper-map=pool|tramp|deck plays every round there.
+## (8 bots play a whole match on that arena), bumper_big (16), bumper_overtime (the floor drops at the buzzer).
+## --bumper-map=pool|tramp|deck plays every round there.
 
 const META := {
 	"id": "bumper",
 	"name": "YOGA BALL SUMO",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "SmuckoDome",
 	"card": {
-		"goal": "Ride your yoga ball and knock everyone else off. Last one on wins the round. Best of 3, one round on each arena.",
+		"goal": "Ride your yoga ball and knock everyone else off. Last one on wins the round.",
 		"how": [
 			"Move to roll (it keeps its momentum). {jump} hops, {slap} dashes into people.",
 			"Hold {grab} to brace: heavy and hard to shove, but slow.",
-			"The edge crumbles, the floor tilts, junk rolls in. Knocked off? Throw pies at the survivors.",
-			"Three arenas in a random order: POOL COVER, TRAMPOLINE, PATIO DECK.",
+			"Knocked off? Grab pies from the tables and throw them ({slap}) at the survivors.",
+			"Best of 3, one arena each. The edge crumbles as it goes; at the buzzer the whole floor drops.",
 		],
 		"tip": "Bracing on the edge is a great plan until the edge falls off.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,15,19,0,0,0",
-	"labs": ["bumper_knock", "bumper_pies", "bumper_stages", "bumper_pool", "bumper_tramp", "bumper_deck"],
+	"labs": ["bumper_knock", "bumper_pies", "bumper_stages", "bumper_pool", "bumper_tramp", "bumper_deck", "bumper_overtime",
+		"bumper_big"],
 }
 
 ## The arenas. c = center on the lawn, y = height of the playing surface.
@@ -75,7 +77,10 @@ const RECOIL := 0.3
 const DASH_HIT := 1.5
 const BRACED := 0.35
 
-const BOT_NAMES := ["Bouncy", "Pilates", "Sumo", "Rolly", "Squish", "Wobbles", "Boing", "Doughnut"]
+const BOT_NAMES := ["Bouncy", "Pilates", "Sumo", "Rolly", "Squish", "Wobbles", "Boing", "Doughnut", "Zumba", "Plank",
+	"Lunge", "Crunch", "Stretch", "Bloop", "Wiggle"]
+const OT_FLOOR := 2.0      # overtime: every ring still up starts dropping within this many seconds
+const OT_DISC := 5.0       # ...and the centre disc this long after the buzzer (review 3.14 S1)
 const PIE := {"parts": [
 	{"shape": "cyl", "radius": 0.28, "height": 0.1, "color": Color(0.8, 0.6, 0.3)},
 	{"shape": "cyl", "radius": 0.24, "height": 0.1, "offset": Vector3(0, 0.08, 0), "color": Color(1, 0.97, 0.9), "nocol": true},
@@ -129,6 +134,12 @@ var dashes := {}           # pid -> dashes
 var tiles_fallen := 0
 var junk_rolled := 0
 var _stats_round_winners: Array = []
+var _all_pies: Array = []   # every pie eid we made (despawned each round: review 3.14 S3)
+var _ot_rounds := 0
+var _ended_in_ot := false
+var _ot_len := 0.0
+var _pies_left_over := 0    # labs: pies still around right after setup_round (must stay 0)
+var _respawned_in_countdown := 0
 
 # Bots (labs / --bumper-bots)
 var my_bots: Array = []
@@ -174,6 +185,8 @@ func pname_of(pid: int) -> String:
 
 func end_round(winners: Array) -> void:
 	if phase == "play":
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
 		_stats_round_winners.append(", ".join(PackedStringArray(winners.map(func(w): return pname_of(w)))) if not winners.is_empty() else "-")
 	super.end_round(winners)
 
@@ -407,7 +420,7 @@ func _floor_tick(dt: float) -> void:
 					_ring_on = k
 					_tile_every = (20.0 if k > 1 else 16.0) / _rings_left[k].size()
 					_next_tile = _clock
-					game.announce("THE EDGE IS GOING!" if k == _outer else "MORE OF THE FLOOR IS GOING!", true)
+					game.announce("THE EDGE IS GOING!", true)
 				break
 		if _ring_on > 0 and not _rings_left[_ring_on].is_empty() and _clock >= _next_tile:
 			var ti: int = _rings_left[_ring_on].pop_front()
@@ -422,7 +435,7 @@ func _floor_tick(dt: float) -> void:
 				if nt.state == "up":
 					nt.state = "fall"
 					if nt == nets[0]:
-						game.announce("THE SAFETY NET IS COMING DOWN!", true)
+						game.announce("NET DOWN!", true)
 					break
 			_net_at = _clock + 0.7
 		# Tilt toward the crowd (the pool cover sags, the deck creaks, the trampoline dips)
@@ -497,14 +510,14 @@ func _sprinkler_tick(dt: float) -> void:
 	if phase == "play" and not _spr_on and _clock >= (32.0 if Net.lab != "bumper_spr" else 0.0) and not Net.lab in ["bumper_knock", "bumper_pies"]:
 		_spr_on = true
 		_spr_flip = _clock + 12.0
-		game.announce("THE SPRINKLER'S ON! Hop over it", true)
+		game.announce("SPRINKLER!", true)
 	var want_h := 0.25 if _spr_on else -0.7
 	_spr_h = move_toward(_spr_h, want_h, dt * 0.8)
 	if _spr_on:
 		if _clock >= _spr_flip:
 			_spr_flip = _clock + randf_range(9.0, 14.0)
 			_spr_dir = -_spr_dir
-			game.announce("The sprinkler reversed!")
+			game.announce("REVERSE!")
 		var spd := lerpf(1.1, 2.2, clampf((_clock - 32.0) / 40.0, 0.0, 1.0))
 		_spr_ang += _spr_dir * spd * dt
 		_spr_fx -= dt
@@ -786,11 +799,15 @@ func _spawn_my_bots() -> void:
 		n = 7
 	elif Net.lab == "bumper_stages":
 		n = 3
+	elif Net.lab == "bumper_overtime":
+		n = 2
+	elif Net.lab == "bumper_big":
+		n = 15   # 16 players: the lobby cap
 	elif Net.lab in ["bumper_knock", "bumper_pies"]:
 		n = 1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bumper-bots="):
-			n = clampi(int(a.get_slice("=", 1)), 0, 8)
+			n = clampi(int(a.get_slice("=", 1)), 0, BOT_NAMES.size())
 	for k in n:
 		var pid := 920 + k
 		var d := spawn_data(pid)
@@ -806,6 +823,8 @@ func _begin_match() -> void:
 		round_time = 999.0
 	if Net.lab == "bumper_stages":
 		round_time = 20.0
+	if Net.lab == "bumper_overtime":
+		round_time = 8.0   # three balls sit still: the buzzer goes with all three on, nobody ahead
 	_next_round()
 
 
@@ -832,7 +851,7 @@ func on_player_spawned(p) -> void:
 
 
 func round_spawn(_pid: int, i: int) -> Vector3:
-	var n := maxf(players().size(), 2.0)
+	var n := maxf(everyone().size(), 2.0)
 	var r := clampf(2.5 + n * 0.55, 4.0, RINGS[_outer] - 1.6)
 	var a := TAU * i / n + PI * 0.5
 	return _arena_xf() * Vector3(cos(a) * r, BALL_R + 0.25, sin(a) * r)
@@ -843,7 +862,7 @@ func setup_round(_n: int) -> void:
 	out_order.clear()
 	last_hit.clear()
 	_pair_cd.clear()
-	_outer = 3 if players().size() >= 5 else 2
+	_outer = 3 if everyone().size() >= 5 else 2
 	_build_floor()
 	if sprinkler != null and is_instance_valid(sprinkler):
 		game.despawn(sprinkler.eid)   # a new arena every round: a fresh sprinkler in its middle
@@ -860,16 +879,29 @@ func setup_round(_n: int) -> void:
 			game.despawn(j.eid)
 	junk.clear()
 	_junk_t = 3.0
+	for id in _all_pies:
+		var pe = game.entities.get(id)
+		if pe != null and is_instance_valid(pe):
+			game.despawn(id)
+	_all_pies.clear()
 	_tables.clear()
 	_piles.clear()
 	for i in 4:
 		var a := (i + 0.5) * TAU / 4.0
 		_tables.append(M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 4.0) + Vector3(0, 1.0, 0))
 		_piles.append([])
+	for pid in ball_of.keys():
+		_drop_ball(pid)   # (benched players don't keep last round's ball)
 	var i := 0
-	for p in players():
-		_give_ball(p, round_spawn(p.peer_id, i))
-		i += 1
+	for pid in everyone():
+		var p = game.players_by_peer.get(pid)
+		if p != null and is_instance_valid(p):
+			_give_ball(p, round_spawn(pid, i))
+			i += 1
+	_pies_left_over = 0
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.has_meta("bumper_pie"):
+			_pies_left_over += 1
 	_lab_setup()
 
 
@@ -896,7 +928,7 @@ func _record_v() -> void:
 
 func round_tick(_dt: float) -> void:
 	var alive := _alive()
-	var n := players().size()
+	var n := everyone().size()
 	if n >= 2 and alive.size() <= 1 and not Net.lab in ["bumper_knock", "bumper_pies"]:
 		end_round(alive)
 	elif n == 1 and alive.is_empty():
@@ -919,9 +951,22 @@ func _outs_tick() -> void:
 		outs.append([pid, lp.y + _inside(lp), v.global_position])
 	if outs.is_empty():
 		return
-	# The last ones on all went off in the same moment: whoever hung on best still wins it.
+	if phase == "countdown":
+		# (rolled off before GO, e.g. a seat on a tile that shifted: back on, nobody's out yet; review 3.14 S4)
+		var i := 0
+		for o in outs:
+			var p = game.players_by_peer.get(int(o[0]))
+			if p != null and is_instance_valid(p):
+				var at := round_spawn(int(o[0]), everyone().find(int(o[0])) if everyone().has(int(o[0])) else i)
+				respawn(p, at)
+				_give_ball(p, at)
+				_respawned_in_countdown += 1
+			i += 1
+		return
+	# The last ones on all went off in the same moment: whoever hung on best still wins it (and isn't
+	# counted as rolling off by themself: review 3.14 S2).
 	var survivor := -1
-	if phase == "play" and players().size() >= 2 and outs.size() >= _alive().size() and not Net.lab in ["bumper_knock", "bumper_pies"]:
+	if phase == "play" and everyone().size() >= 2 and outs.size() >= _alive().size() and not Net.lab in ["bumper_knock", "bumper_pies"]:
 		var best := -1e9
 		for o in outs:
 			if float(o[1]) > best:
@@ -930,35 +975,32 @@ func _outs_tick() -> void:
 	for o in outs:
 		var pid: int = o[0]
 		var p = game.players_by_peer.get(pid)
-		_knocked_out(pid, o[2])
+		_knocked_out(pid, o[2], pid != survivor)
 		if p != null and is_instance_valid(p):
 			_to_lawn(p)
 	if survivor >= 0:
-		game.announce("%s hung on a split second longer!" % pname_of(survivor), true)
+		game.announce("%s HUNG ON!" % pname_of(survivor).to_upper(), true)
 		end_round([survivor])
 
 
-func _knocked_out(pid: int, where: Vector3) -> void:
+func _knocked_out(pid: int, where: Vector3, counted := true) -> void:
 	_drop_ball(pid)
 	game.fx("splash" if map_id == "pool" else "poof", where, 1.6)
-	if phase != "play":
+	if phase != "play" or not counted:
 		return
 	out_order.append(pid)
 	var hit: Array = last_hit.get(pid, [0, -100.0, ""])
-	var by := ""
 	if _clock - float(hit[1]) < 4.0 and int(hit[0]) != pid and int(hit[0]) != 0:
 		var who: int = hit[0]
 		if str(hit[2]) == "pie":
-			assists[who] = assists.get(who, 0) + 1
-			by = " (pied off by %s!)" % pname_of(who)
+			bump(assists, who)
 		else:
-			knockoffs[who] = knockoffs.get(who, 0) + 1
+			bump(knockoffs, who)
 			add_points(who, 1.0)
-			by = " (thanks to %s)" % pname_of(who)
 	else:
-		self_falls[pid] = self_falls.get(pid, 0) + 1
+		bump(self_falls, pid)
 	var left := _alive().size()
-	game.announce("%s is OFF%s%s" % [pname_of(pid), by, ("  ·  %d left" % left) if left > 1 else ""], left <= 2)
+	game.announce("%s: OFF%s" % [pname_of(pid).to_upper(), ("  ·  %d LEFT" % left) if left > 1 else ""], left <= 2)
 
 
 func _to_lawn(p) -> void:
@@ -971,6 +1013,35 @@ func on_player_fell(p) -> void:
 	if ball_of.has(p.peer_id):
 		return   # _outs_tick handles riders
 	_to_lawn(p)
+
+
+## The buzzer with 2+ on and tied on knock-offs: the whole floor goes. Every ring still up starts dropping
+## within OT_FLOOR s and the centre disc OT_DISC s after the buzzer, so somebody is left (the same-moment
+## rule picks whoever hung on best). Well inside the machine's 20 s.
+func overtime_begin(_tied: Array) -> bool:
+	_ot_rounds += 1
+	for k in _rings_left.size():
+		_rings_left[k] = []
+	for tl in tiles:
+		if tl.state == "solid":
+			tl.state = "warn"
+			tl.t = OT_DISC if int(tl.ring) == 0 else WARN + randf() * OT_FLOOR
+			_tint(tl.node, true)
+	for nt in nets:
+		if nt.state == "up":
+			nt.state = "fall"
+	game.announce("THE FLOOR IS GOING!", true)
+	return true
+
+
+func overtime_center() -> Vector3:
+	return _center()
+
+
+## Benched players (joined mid-round / not in the sudden-death round) wait on the lawn with the pie throwers.
+func bench_spot(_p):
+	var a := randf() * TAU
+	return M.c + Vector3(cos(a), 0, sin(a)) * (R_MAX + 5.0) + Vector3(0, 1.2, 0)
 
 
 func timeout_winners() -> Array:
@@ -1006,6 +1077,8 @@ func _pies_tick(dt: float) -> void:
 		while _piles[i].size() < 3:
 			var pie = game.spawn("prop", _tables[i] + Vector3(randf_range(-0.5, 0.5), 0.1 + _piles[i].size() * 0.12, randf_range(-0.2, 0.2)), PIE)
 			_piles[i].append(pie.eid)
+			_all_pies.append(pie.eid)
+			pie.set_meta("bumper_pie", true)
 
 
 func on_splat(prop, body) -> void:
@@ -1024,21 +1097,14 @@ func on_splat(prop, body) -> void:
 	var who: int = prop.get_meta("last_toucher", 0)
 	if who != 0 and who != st.pid:
 		last_hit[st.pid] = [who, _clock, "pie"]
-		pie_ball_hits[who] = pie_ball_hits.get(who, 0) + 1
-		game.announce("%s pied %s's ball!" % [pname_of(who), pname_of(st.pid)])
+		bump(pie_ball_hits, who)
 
 
 # ------------------------------------------------------------------ HUD, prompts, results
 
+## No extra HUD lines (the banner names the arena; the OFF calls count who's left).
 func round_lines() -> Array:
-	var lines: Array = ["%s  ·  still on: %d" % [M.name, _alive().size()]]
-	if round_n < stage_order.size() and stage_order[round_n] != map_id:
-		lines.append("Next: %s" % MAPS[stage_order[round_n]].name)
-	if not knockoffs.is_empty():
-		var best := top_of(knockoffs)
-		if best != 0:   # (top_of skips bots)
-			lines.append("Most knock-offs: %s %d" % [pname_of(best), knockoffs[best]])
-	return lines
+	return []
 
 
 func drive_prompt_for(_p) -> String:
@@ -1141,9 +1207,11 @@ func _bots_tick(_dt: float) -> void:
 	for pid in my_bots:
 		if Net.lab in ["bumper_knock", "bumper_pies"]:
 			continue
-		game.inputs[pid] = bot_input(pid, _bt)
-	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_stages"]:
+		game.inputs[pid] = bot_input(pid, _bt) if Net.lab != "bumper_overtime" else {"m": Vector2.ZERO, "b": 0}
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_stages", "bumper_big"]:
 		game.inputs[1] = bot_input(1, _bt)
+	elif Net.lab == "bumper_overtime":
+		game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
 
 
 # ------------------------------------------------------------------ labs
@@ -1197,17 +1265,43 @@ func _lab_tick(dt: float) -> void:
 			print("LAB %s FAIL: the match never ended" % Net.lab)
 			game.get_tree().quit()
 		return
-	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck"]:
-		if phase == "done" or (phase == "post" and _phase_t <= dt and _match_decided()):
+	if Net.lab == "bumper_overtime":
+		if phase == "post":
+			_lab_done = true
+			lab_m = {"winners": _last_winners.size(), "overtimes": _ot_rounds, "ended_in_overtime": _ended_in_ot,
+				"overtime_s": snappedf(_ot_len, 0.1), "self_falls": _sum(self_falls),
+				"tiles_fell": tiles_fallen}
+			var w: int = _last_winners[0] if not _last_winners.is_empty() else 0
+			lab_m["winner_self_falls"] = int(self_falls.get(w, 0))
+			if _ot_rounds < 1 or not _ended_in_ot or _last_winners.size() != 1 or _ot_len >= OVERTIME_MAX - 0.5:
+				lab_m["FAIL"] = "a buzzer with three on didn't end in overtime with one winner (before the 20 s cap)"
+			elif int(lab_m.winner_self_falls) != 0:
+				lab_m["FAIL"] = "the winner was shamed for rolling off"
+			lab_report()
+		elif _bt > 120.0:
+			_lab_done = true
+			print("LAB %s FAIL: the round never ended" % Net.lab)
+			game.get_tree().quit()
+		return
+	if Net.lab in ["bumper_pool", "bumper_tramp", "bumper_deck", "bumper_big"]:
+		if phase == "countdown" and _pies_left_over > 0:
+			_lab["pies_left"] = int(_lab.get("pies_left", 0)) + _pies_left_over
+			_pies_left_over = 0
+		if phase == "done" or (phase == "post" and _phase_t <= dt and _match_decided() and not _wants_tie_round()):
 			_lab_done = true
 			var w := match_winners()
 			lab_m = {"map": map_id, "rounds": round_n, "winners": w.size(), "round_winners": _stats_round_winners,
 				"knockoffs": _sum(knockoffs), "self_falls": _sum(self_falls), "dashes": _sum(dashes), "tiles_fell": tiles_fallen,
 				"junk": junk_rolled, "max_tilt": max_tilt_seen, "sprinkler": _spr_on, "t": _bt, "results_chars": results_text().length()}
-			if w.is_empty():
-				lab_m["FAIL"] = "no match winner"
+			lab_m["players"] = players().size()
+			lab_m["overtimes"] = _ot_rounds
+			lab_m["pies_left_at_round_start"] = int(_lab.get("pies_left", 0))
+			if w.size() != 1:
+				lab_m["FAIL"] = "the match should end with one winner"
 			elif _sum(knockoffs) == 0:
 				lab_m["FAIL"] = "nobody knocked anybody off"
+			elif int(lab_m.pies_left_at_round_start) != 0:
+				lab_m["FAIL"] = "last round's pies were still around"
 			lab_report()
 		elif _bt > 400.0:
 			_lab_done = true

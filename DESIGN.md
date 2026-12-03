@@ -73,11 +73,13 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 Add-on game `games/bumper/` (kit format, `META.card` is the how-to-play card). Cart Derby left the vote list after
 the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in `scripts/modes/cart_derby.gd`.
 - **Goal:** everyone rides a big exercise ball. Knock everyone else off; last one on wins the round, best of 3.
-  If the last few go off in the same moment, whoever hung on best wins it. At the buzzer: most knock-offs among
-  the survivors.
+  If the last few go off in the same moment, whoever hung on best wins it (and isn't shamed for rolling off).
+  At the buzzer: most knock-offs among the survivors; still tied, **overtime**: the whole floor drops (every ring
+  within 2 s, the centre disc 5 s after the buzzer), so the last one on takes it. 2-16 players.
 - **The arenas:** best of 3, so a match plays the three arenas in a random order, one per round (each at most
-  once; no vote since the 2026-11-28 playtest). The round banner names it ("ROUND 2 · TRAMPOLINE") and the HUD
-  shows the next one.
+  once; no vote since the 2026-11-28 playtest). The round banner names it ("ROUND 2 · TRAMPOLINE"). A tie-break
+  round replays the last arena. The HUD has only the round and the timer (phase 2: no "still on" / "next" /
+  "most knock-offs" lines; the calls are short: "ANN: OFF · 3 LEFT", "SPRINKLER!", "NET DOWN!").
   - **POOL COVER:** a round above-ground pool with a striped cover. It sags hardest toward the crowd (up to 9°).
     Off = splash.
   - **TRAMPOLINE:** bouncy mat, much higher hops. A safety net rings it at the start and comes down panel by
@@ -93,7 +95,9 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   (beach balls, tires, a grill, a cooler, a barrel). A pop-up **sprinkler** arm starts sweeping the middle at
   0:32; hop it. It speeds up and sometimes reverses.
 - **Knocked out:** you land on the lawn (a player-only wall keeps you off the arena) with four pie tables.
-  A pie hitting a ball shoves it about 4 m/s, and if that ball goes off within 4 s you get the assist.
+  A pie hitting a ball shoves it about 4 m/s, and if that ball goes off within 4 s you get the assist. Every pie
+  is cleared at the next round's start. Benched players (mid-round joiners, onlookers of a tie-break) wait on the
+  lawn and can throw pies; a ball that rolls off before GO is put back on.
 - **Awards:** Sumo champion (knock-offs, credited by the last hit within 4 s), Heckler of the year (pie
   knock-offs), Pie artillery (balls hit); shame for rolling off by yourself.
 - **Engine bits:** a `ball` preset in `vehicle.gd`, and a `vehicle_step(v, dt)` mode hook (vehicle.gd asks the
@@ -101,8 +105,10 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Lab:** `bumper_knock` (how far a hit ball travels in 0.5 s: plain bump ~2.2 m, dash ~5.4 m, dash into a
   braced ball ~1.7 m), `bumper_pies` (a pie shoves a ball and is credited), `bumper_stages` (4 balls play a
   match: every round on a different arena, the order a shuffle of all three, each banner names its arena),
-  `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with a
-  winner and knock-offs). `--bumper-map=pool|tramp|deck` plays every round there; `--bumper-bots=N` adds bots.
+  `bumper_pool` / `bumper_tramp` / `bumper_deck` (8 bots play a whole match on that arena; must end with
+  one winner, knock-offs and no pies left from the round before), `bumper_big` (16 players, random arenas),
+  `bumper_overtime` (three still balls reach the buzzer: overtime drops the floor, one winner, not shamed).
+  `--bumper-map=pool|tramp|deck` plays every round there; `--bumper-bots=N` adds bots.
 
 ### 5. Hot Tub Rally (crew race, teams)
 - **Goal:** the RED tub vs the BLUE tub, side by side down a suburban hill. First tub over the finish line wins the run; best of 3 (first to 2). If neither makes it down in 70 s, the tub further down wins the run. Teams are the usual RED/BLUE (hats), and each tub wears its team colour (skirt, flag, a floating RED/BLUE tag, headlights at the front).

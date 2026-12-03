@@ -24,20 +24,21 @@ const META := {
 	"name": "SPRINKLER JUMP",
 	"type": "Free-for-all",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Jump the giant sprinkler arm every time it sweeps past. Last one dry wins the round. Best of 3.",
+		"goal": "Jump the giant sprinkler arm every time it sweeps past. Last one dry wins the round.",
 		"how": [
-			"The yellow arm sweeps at shin height: {jump} over it. It hisses and sprays before it speeds up.",
+			"{jump} the yellow arm: it sweeps at shin height and hisses before it speeds up or reverses.",
 			"{slap} shoves people into its path. The puddles are slippery.",
-			"Round 2: two arms and reversals. Round 3: a high blue arm too, so DON'T jump that one.",
+			"Round 2: two arms. Round 3: a high blue arm too: stay DOWN for that one.",
+			"Best of 3. After %d s it speeds up every %.1f s; at the buzzer it's two arms, flat out, until one is dry." % [OVERTIME, OT_STEP],
 		],
 		"tip": "A friendly shove right before the arm arrives is just good lawn care.",
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,11,13,0,0,0",
-	"labs": ["sj_jump", "sj_hit", "sj_duck", "sj_match"],
+	"labs": ["sj_jump", "sj_hit", "sj_duck", "sj_match", "sj_grace", "sj_overtime", "sj_big"],
 }
 
 const ARM_R := 7.0          # arm reach from the hub
@@ -54,7 +55,12 @@ const HALF_H := 0.85        # player capsule: centre to feet
 const STEP := 6.0           # seconds between speed changes
 const OVERTIME := 40.0      # from here on a speed-up every OT_STEP s (round_time is 55)
 const OT_STEP := 2.5
+const OT_ADD := 0.5         # rad/s added at each of those (review 3.13 S2: was step x 0.6)
 const OT_CAP := 1.7
+const GRACE := PI * 0.5     # no hits until the arm has turned this far after GO (review 3.13 S1)
+const BUZZER_STEP := 1.5    # overtime (the clock ran out with 2+ dry): two low arms, +BUZZER_ADD every this many s
+const BUZZER_ADD := 0.5
+const BUZZER_CAP := 7.0     # at this speed two arms come round faster than anyone can stay in the air
 const WARN := 1.6           # hiss + spray this long before each change
 const SPIN_ACCEL := 2.6     # rad/s^2: how fast the arm reaches a new speed (and turns round on a reversal)
 const OUT_DELAY := 1.4      # lie on the lawn this long, then you're sent to the porch
@@ -62,11 +68,12 @@ const PORCH := Vector3(0, 0, 11.0)
 ## Per round: arms ("low", "low2" = two low arms, "lowhigh"), start speed, step, cap (rad/s), reversals.
 const ROUNDS_CFG := [
 	{"arms": "low", "w0": 1.6, "step": 0.42, "cap": 4.4, "rev": false, "name": "ONE ARM"},
-	{"arms": "low2", "w0": 1.2, "step": 0.28, "cap": 2.8, "rev": true, "name": "TWO ARMS, AND IT REVERSES"},
-	{"arms": "lowhigh", "w0": 1.3, "step": 0.3, "cap": 3.0, "rev": true, "name": "LOW ARM + HIGH ARM (don't jump the blue one)"},
+	{"arms": "low2", "w0": 1.2, "step": 0.28, "cap": 2.8, "rev": true, "name": "TWO ARMS"},
+	{"arms": "lowhigh", "w0": 1.3, "step": 0.3, "cap": 2.6, "rev": true, "name": "HIGH ARM TOO"},
 ]
 const PUDDLES := [[3.2, 0.4, 1.0], [5.4, 1.9, 1.2], [2.4, 2.9, 0.8], [4.8, 3.9, 1.1], [5.6, 5.2, 0.9], [3.8, 5.9, 1.0]]
-const BOT_NAMES := ["Gnome", "Hosepipe", "Mulch", "Daisy", "Turf", "Rake", "Clover", "Divot", "Hedge", "Weed", "Pansy"]
+const BOT_NAMES := ["Gnome", "Hosepipe", "Mulch", "Daisy", "Turf", "Rake", "Clover", "Divot", "Hedge", "Weed", "Pansy",
+	"Nozzle", "Sod", "Thatch", "Puddle"]
 
 var arm = null              # the kinematic arm entity (server)
 var cfg: Dictionary = {}
@@ -97,6 +104,14 @@ var _hits_total := 0
 var _lab_phase := 0
 var _sj_t := 0.0
 var _ducked := 0
+var _tick_dt := 1.0 / 60.0
+var _travel := 0.0          # how far the arm has turned since GO (hits start at GRACE)
+var _buzz_t := 0.0          # overtime: seconds to the next speed-up
+var _start_clear: Array = []   # labs: start angle's clearance / half the biggest gap, per round
+var _grace_hits := 0        # labs: hits during the grace (must stay 0)
+var _ot_rounds := 0
+var _ended_in_ot := false
+var _ot_len := 0.0
 
 
 func _init() -> void:
@@ -151,7 +166,7 @@ func build_static() -> void:
 # ------------------------------------------------------------------ rounds (server)
 
 func round_spawn(_pid: int, i: int) -> Vector3:
-	var n := maxi(players().size(), 1)
+	var n := maxi(everyone().size(), 1)
 	var r := 4.2
 	if n > 6:
 		r = 3.0 if i % 2 == 0 else 5.4
@@ -161,11 +176,15 @@ func round_spawn(_pid: int, i: int) -> Vector3:
 
 func setup_round(n: int) -> void:
 	if Net.lab == "sj_match" and n == 1 and my_bots.is_empty():
-		_spawn_my_bots()
+		_spawn_my_bots(7)
+	elif Net.lab == "sj_big" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(15)   # 16 players: the lobby cap
+	elif Net.lab == "sj_overtime" and n == 1 and my_bots.is_empty():
+		_spawn_my_bots(2)
 	cfg = ROUNDS_CFG[clampi(n - 1, 0, ROUNDS_CFG.size() - 1)]
 	if Net.lab == "sj_duck":
 		cfg = {"arms": "high", "w0": 2.0, "step": 0.0, "cap": 2.0, "rev": false, "name": "HIGH ARM ONLY"}
-	elif Net.lab in ["sj_jump", "sj_hit"]:
+	elif Net.lab in ["sj_jump", "sj_hit", "sj_grace"]:
 		cfg = {"arms": "low", "w0": 2.0, "step": 0.0, "cap": 2.0, "rev": false, "name": "LAB"}
 	_clock = 0.0
 	_events = 0
@@ -176,23 +195,59 @@ func setup_round(n: int) -> void:
 	out.clear()
 	_pending.clear()
 	last_shove.clear()
-	for p in players():
-		p.eliminated = false
-	ang = randf() * TAU
-	if Net.lab in ["sj_jump", "sj_hit", "sj_duck"]:
+	_travel = 0.0
+	for pid in everyone():
+		var p = game.players_by_peer.get(pid)
+		if p != null:
+			p.eliminated = false
+	ang = _gap_angle()
+	if Net.lab in ["sj_jump", "sj_hit", "sj_duck", "sj_grace"]:
 		ang = 0.0
 		round_time = 999.0
 		var host = game.players_by_peer.get(1)
 		if host != null:
-			# 4 m out, about 1.6 s ahead of the arm
-			var a := 3.2
+			# 4 m out, about 1.6 s ahead of the arm (sj_grace: right in front of it, 0.3 rad)
+			var a := 0.3 if Net.lab == "sj_grace" else 3.2
 			respawn(host, Vector3(cos(a) * 4.0, 1.0, -sin(a) * 4.0))
+	elif Net.lab == "sj_overtime":
+		round_time = 7.0   # the buzzer goes with all three dry
 	prev_ang = ang
 	omega = 0.0
 	target_w = cfg.w0
 	spin_dir = 1.0 if randf() < 0.5 or Net.lab != "" else -1.0
 	_spawn_arm()
-	game.announce("ROUND %d: %s" % [n, cfg.name], true)
+
+
+## The round banner names the arms ("ROUND 2 · TWO ARMS").
+func round_banner() -> String:
+	return "ROUND %d  ·  %s" % [round_n, str(cfg.get("name", ""))]
+
+
+## Start the arm in the middle of the biggest gap between players (review 3.13 S1), so nobody is under it.
+func _gap_angle() -> float:
+	var phis: Array = []
+	for pid in everyone():
+		var p = game.players_by_peer.get(pid)
+		if p != null and is_instance_valid(p):
+			phis.append(atan2(-p.global_position.z, p.global_position.x))
+	if phis.is_empty():
+		return randf() * TAU
+	phis.sort()
+	var best := TAU
+	var at := float(phis[0]) + PI
+	if phis.size() > 1:
+		best = 0.0
+		for j in phis.size():
+			var a0: float = phis[j]
+			var a1: float = phis[(j + 1) % phis.size()] + (TAU if j == phis.size() - 1 else 0.0)
+			if a1 - a0 > best:
+				best = a1 - a0
+				at = a0 + (a1 - a0) * 0.5
+	var clear := TAU
+	for f in phis:
+		clear = minf(clear, absf(wrapf(float(f) - at, -PI, PI)))
+	_start_clear.append(snappedf(clear / maxf(best * 0.5, 0.001), 0.01))
+	return wrapf(at, -PI, PI)
 
 
 func _arm_parts(high: bool, side: float) -> Array:
@@ -243,8 +298,14 @@ func server_tick(dt: float) -> void:
 	_bt += dt
 	for pid in my_bots:
 		game.inputs[pid] = bot_input(pid, _bt)
-	if Net.lab == "sj_match":
+	if Net.lab in ["sj_match", "sj_big", "sj_overtime"]:
 		game.inputs[1] = bot_input(1, _bt)
+	if Net.lab == "sj_overtime" and phase == "post" and not lab_m.has("_done"):
+		lab_m = {"_done": true, "winners": _last_winners.size(), "overtimes": _ot_rounds, "ended_in_overtime": _ended_in_ot,
+			"overtime_s": snappedf(_ot_len, 0.1), "omega": snappedf(absf(omega), 0.1), "hits": _hits_total}
+		if _ot_rounds < 1 or not _ended_in_ot or _last_winners.size() != 1 or _ot_len >= OVERTIME_MAX - 0.5:
+			lab_m["FAIL"] = "a buzzer with three dry didn't end in overtime with one winner (before the 20 s cap)"
+		lab_report()
 	super.server_tick(dt)
 	_spin_tick(dt)
 	_pending_tick(dt)
@@ -285,41 +346,90 @@ func _to_porch(p) -> void:
 
 func round_tick(dt: float) -> void:
 	_clock += dt
+	_tick_dt = dt
 	_hit_this_tick.clear()
 	_schedule_tick()
 	_hits_tick()
 	_escape_tick()
 	_sj_tick(dt)
-	if Net.lab in ["sj_jump", "sj_hit", "sj_duck"]:
+	if Net.lab in ["sj_jump", "sj_hit", "sj_duck", "sj_grace"]:
 		return
 	var alive := alive_ids()
-	var n := players().size()
+	var n := everyone().size()
 	if n >= 2 and alive.size() <= 1:
-		_round_lens.append(snappedf(_clock, 0.1))
 		end_round(alive if not alive.is_empty() else _hit_this_tick.duplicate())
 	elif n == 1 and alive.is_empty():
-		_round_lens.append(snappedf(_clock, 0.1))
 		end_round([])
+
+
+
+## Names for the calls: test bots aren't in Net.players, so fall back to the body's name.
+func pname_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return Net.players[pid].name
+	var p = game.players_by_peer.get(pid) if game else null
+	if p != null and is_instance_valid(p) and str(p.pname) != "":
+		return p.pname
+	return "someone"
 
 
 func alive_ids() -> Array:
 	var ids: Array = []
-	for p in players():
-		if not out.has(p.peer_id):
-			ids.append(p.peer_id)
+	for pid in everyone():
+		if not out.has(pid) and game.players_by_peer.has(pid):
+			ids.append(pid)
 	return ids
 
 
 func timeout_winners() -> Array:
-	_round_lens.append(snappedf(_clock, 0.1))
 	_timeouts.append(alive_ids().size())
-	return alive_ids()   # everyone still dry when the timer runs out shares the round
+	return alive_ids()   # 2+ still dry: overtime (below), never a shared round
+
+
+## The buzzer with 2+ dry: two low arms, no reversals, faster every BUZZER_STEP s up to BUZZER_CAP, where
+## nobody can clear both. It always ends well inside the machine's 20 s.
+func overtime_begin(_tied: Array) -> bool:
+	_ot_rounds += 1
+	var two: bool = cfg.get("arms", "") == "low2"
+	cfg = cfg.duplicate()
+	cfg["arms"] = "low2"
+	if not two:
+		_spawn_arm()
+	cfg["rev"] = false
+	target_w = maxf(target_w, float(cfg.cap))
+	_buzz_t = BUZZER_STEP
+	game.fx("steam", Vector3(0, HUB_H + 0.4, 0), 2.0)
+	return true
+
+
+func overtime_center() -> Vector3:
+	return Vector3.ZERO   # (the machine's 20 s fallback: closest to the hub)
+
+
+func end_round(winners: Array) -> void:
+	if phase == "play":
+		_round_lens.append(snappedf(_clock, 0.1))
+		_ended_in_ot = overtime
+		_ot_len = overtime_t if overtime else 0.0
+	super.end_round(winners)
+
+
+## Benched players (joined mid-round, or not in the sudden-death round) watch from the porch.
+func bench_spot(_p):
+	return PORCH + Vector3(randf_range(-3.5, 3.5), 1.4, randf_range(-0.6, 1.2))
 
 
 ## Speed-ups (and reversals from round 2) every STEP seconds, each one warned by a hiss and a spray.
 ## From OVERTIME on, the hose is "stuck on full": a speed-up every OT_STEP seconds past the cap, no reversals,
 ## so rounds end instead of timing out.
 func _schedule_tick() -> void:
+	if overtime:
+		_buzz_t -= _tick_dt
+		if _buzz_t <= 0.0:
+			_buzz_t = BUZZER_STEP
+			target_w = minf(target_w + BUZZER_ADD, BUZZER_CAP)
+			game.fx("steam", Vector3(0, HUB_H + 0.4, 0), 1.2)
+		return
 	if float(cfg.step) <= 0.0 and not cfg.rev:
 		return
 	var ot := _next_t >= OVERTIME
@@ -337,7 +447,7 @@ func _schedule_tick() -> void:
 				var aa: float = ang + a[0]
 				game.fx("steam", Vector3(cos(aa) * ARM_R * 0.6, 0.6, -sin(aa) * ARM_R * 0.6), 1.0)
 			if not ot:
-				game.announce("HSSSSS... it's about to %s!" % ("REVERSE" if _next_kind == "reverse" else "SPEED UP"), _next_kind == "reverse")
+				game.announce("HSSSSS...")
 	if _clock >= _next_t:
 		_events += 1
 		_warned = false
@@ -346,9 +456,9 @@ func _schedule_tick() -> void:
 			game.announce("REVERSE!", true)
 		elif _next_kind == "faster":
 			var cap := float(cfg.cap) * (OT_CAP if ot else 1.0)
-			target_w = minf(target_w + float(cfg.step) * (0.6 if ot else 1.0), cap)
+			target_w = minf(target_w + (OT_ADD if ot else float(cfg.step)), cap)
 			if ot and _events == _ot_first:
-				game.announce("THE HOSE IS STUCK ON FULL!", true)
+				game.announce("FULL BLAST!", true)
 			elif not ot:
 				game.announce("FASTER!")
 		_next_t = _next_t + (STEP if _next_t + STEP < OVERTIME else OT_STEP)
@@ -358,7 +468,13 @@ func _schedule_tick() -> void:
 
 func _hits_tick() -> void:
 	var dang := wrapf(ang - prev_ang, -PI, PI)
-	for p in players():
+	_travel += absf(dang)
+	if _travel < GRACE:
+		return   # the arm has to turn GRACE after GO before it can soak anyone
+	for pid0 in everyone():
+		var p = game.players_by_peer.get(pid0)
+		if p == null or not is_instance_valid(p):
+			continue
 		var pid: int = p.peer_id
 		if out.has(pid):
 			continue
@@ -384,7 +500,7 @@ func _hits_tick() -> void:
 				if high:
 					_ducked += 1
 				else:
-					cleared[pid] = cleared.get(pid, 0) + 1
+					bump(cleared, pid)
 
 
 func _knock_out(p, high: bool, dirn: float, r: float) -> void:
@@ -406,27 +522,24 @@ func _knock_out(p, high: bool, dirn: float, r: float) -> void:
 	var left := alive_ids().size()
 	if out.size() == 1 and players().size() >= 3:
 		first_out[pid] = first_out.get(pid, 0) + 1
-	var by := ""
 	var sh: Array = last_shove.get(pid, [0, -100.0])
 	if _clock - float(sh[1]) < 2.0 and int(sh[0]) != pid and int(sh[0]) != 0:
-		shoves_in[int(sh[0])] = shoves_in.get(int(sh[0]), 0) + 1
-		by = " (shoved by %s!)" % pname_of(int(sh[0]))
-	elif high:
-		by = " (jumped into the high arm)"
-	game.announce("%s got SOAKED%s%s" % [pname_of(pid), by, ("  ·  %d left" % left) if left > 1 else ""], left <= 2)
+		bump(shoves_in, int(sh[0]))
+	game.announce("%s: SOAKED%s" % [pname_of(pid).to_upper(), ("  ·  %d LEFT" % left) if left > 1 else ""], left <= 2)
 
 
 ## Somehow out of the yard (over the fence, through the floor) = out.
 func _escape_tick() -> void:
-	for p in players():
-		if out.has(p.peer_id):
+	for pid0 in everyone():
+		var p = game.players_by_peer.get(pid0)
+		if p == null or not is_instance_valid(p) or out.has(pid0):
 			continue
 		var pos: Vector3 = p.global_position
 		if Vector2(pos.x, pos.z).length() > YARD_R + 0.6 or pos.y < -2.0:
 			out[p.peer_id] = true
 			_hit_this_tick.append(p.peer_id)
 			_to_porch(p)
-			game.announce("%s left the yard. That counts as soaked." % pname_of(p.peer_id))
+			game.announce("%s: SOAKED" % pname_of(p.peer_id).to_upper())
 
 
 func on_player_fell(p) -> void:
@@ -448,12 +561,9 @@ func on_slap(a, b) -> void:
 
 # ------------------------------------------------------------------ HUD, prompts, results
 
+## No extra HUD lines: the arm is the speedometer, the SOAKED call says how many are left.
 func round_lines() -> Array:
-	if phase != "play":
-		return []
-	var lines: Array = ["Still dry: %d of %d" % [alive_ids().size(), players().size()]]
-	lines.append("Arm speed: %s" % "|".repeat(clampi(int(round(absf(omega) * 3.0)), 1, 14)))
-	return lines
+	return []
 
 
 func prompt_for(player) -> String:
@@ -529,15 +639,16 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		else:
 			low_eta = minf(low_eta, e)
 	var err := (0.1 + 0.06 * absf(omega)) * sin(t * 1.9 + pid * 2.3) + 0.06 * sin(t * 5.3 + pid)
-	var lead := 0.5 + (err if Net.lab != "sj_jump" else 0.0)   # sj_jump: a perfect jumper
+	var perfect := Net.lab == "sj_jump" or (Net.lab == "sj_overtime" and not overtime)
+	var lead := 0.5 + (err if not perfect else 0.0)   # sj_jump (and sj_overtime until the buzzer): perfect jumpers
 	if absf(low_eta - lead) < 0.035 and not (high_eta < 1.15 and low_eta > 0.3):
 		b |= 1
 	var m := Vector2(mv.x, mv.z).limit_length(1.0)
 	return {"m": m, "a": Vector3(m.x, 0, m.y) if (b & 4) == 0 else mv, "b": b}
 
 
-func _spawn_my_bots() -> void:
-	for k in 7:
+func _spawn_my_bots(count: int) -> void:
+	for k in count:
 		var pid := 930 + k
 		var d := spawn_data(pid)
 		d.merge({"peer": pid, "name": BOT_NAMES[k], "color": Color.from_hsv(fmod(k * 0.14 + 0.05, 1.0), 0.65, 0.95)})
@@ -552,7 +663,7 @@ func _spawn_my_bots() -> void:
 # ------------------------------------------------------------------ labs
 
 func _sj_tick(dt: float) -> void:
-	if not Net.lab in ["sj_jump", "sj_hit", "sj_duck"]:
+	if not Net.lab in ["sj_jump", "sj_hit", "sj_duck", "sj_grace"]:
 		return
 	var host = game.players_by_peer.get(1)
 	if host == null:
@@ -575,6 +686,23 @@ func _sj_tick(dt: float) -> void:
 				lab_report()
 			elif _sj_t > 40.0:
 				lab_m = {"cleared": c, "FAIL": "too few passes"}
+				lab_report()
+		"sj_grace":
+			# Standing right in front of the arm at GO: its first pass (inside the grace) must not soak you;
+			# the next one does.
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			if _lab_phase == 0:
+				_lab_phase = 1   # (the host's body arrives after setup_round: put it just ahead of the arm at GO)
+				var a0 := ang + 0.3 * signf(spin_dir)
+				respawn(host, Vector3(cos(a0) * 4.0, 1.0, -sin(a0) * 4.0))
+				lab_m["travel_at_go"] = snappedf(_travel, 0.01)
+			elif out.has(1):
+				lab_m = {"travel_at_hit": snappedf(_travel, 0.01), "grace": snappedf(GRACE, 0.01), "t": snappedf(_sj_t, 0.01)}
+				if _travel < GRACE:
+					lab_m["FAIL"] = "soaked inside the grace"
+				lab_report()
+			elif _sj_t > 12.0:
+				lab_m = {"FAIL": "never soaked after the grace"}
 				lab_report()
 		"sj_hit":
 			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
@@ -620,15 +748,19 @@ func _sj_tick(dt: float) -> void:
 
 func is_over() -> bool:
 	var over := super.is_over()
-	if over and Net.lab == "sj_match" and not lab_m.has("_done"):
+	if over and Net.lab in ["sj_match", "sj_big"] and not lab_m.has("_done"):
 		lab_m = {"_done": true, "rounds": round_n, "winners": match_winners().size(), "round_lens": _round_lens, "timeout_survivors": _timeouts,
-			"cleared": _sum(cleared), "hits": _hits_total, "shoved_in": _sum(shoves_in), "players": players().size()}
-		if match_winners().is_empty():
-			lab_m["FAIL"] = "no match winner"
+			"cleared": _sum(cleared), "hits": _hits_total, "shoved_in": _sum(shoves_in), "players": players().size(),
+			"overtimes": _ot_rounds, "start_clear": _start_clear}
+		if match_winners().size() != 1:
+			lab_m["FAIL"] = "the match should end with one winner"
 		elif _sum(cleared) < 10:
 			lab_m["FAIL"] = "bots hardly jumped anything"
+		for c in _start_clear:
+			if float(c) < 0.99:
+				lab_m["FAIL"] = "the arm didn't start in the biggest gap"
 		for l in _round_lens:
-			if float(l) < 5.0 or float(l) > 60.0:
+			if float(l) < 3.0 or float(l) > round_time + OVERTIME_MAX:
 				lab_m["FAIL"] = "round length %.1f s out of range" % l
 		lab_report()
 	return over
