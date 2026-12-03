@@ -307,8 +307,9 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
 - **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 8 finished items (2-step recipes:
   owned parts count), BAND-AIDS; 6 actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, BAND-AID). Sell for half.
 - **Home:** the fountain (within 9.5 m of your NAP TENT: the tent and SNACK SHACK corner, not the clubhouse) heals 8% HP and
-  energy a second; nap = 4 s + 1.4 s x level + 2 s a minute from 10:00 (+3 s in recess),
-  so late fights decide games; alarm bell on a steal. The lunch carrier walks at 56% (x0.8 on top of the 70% for holding
+  energy a second; nap = 4 s + 1.4 s x level + 3.5 s a minute from 10:00 (+3 s in recess),
+  x1.1 a kid a side above 3 (6v6 x1.3), so late fights decide games; MOM'S PICK-UP (buyback) $100 + $10 x level + net
+  worth / 15; alarm bell on a steal. The lunch carrier walks at 63% (x0.9 on top of the 70% for holding
   anything), 70% in SUDDEN RECESS.
 - **HUD:** portrait (level, XP, unspent points), 4 ability squares (key chips, rank pips, cooldowns, energy, learn plus, lock
   chip), HP + shield + energy, 6 items, wallet + income, BISCUIT card for Wes; teammates on the left; towers, KOs and the
@@ -318,12 +319,14 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   wear their sender's colour ribbon; every ability has a cast sound. **Tab:** scoreboard per team (KOs, towers, walls) and
   per kid (hero, name, level, K / D / A, 6 items, net worth). The generic key-hint line is hidden under this HUD.
 - **Bots:** pick missing roles, lane behind their wave (last hits 70% of the time), fight with the numbers, go home under 30%
-  (recall when quiet), shop at home on a build list, send from the chests (any send when rich, late too), push lanes
-  together: on a timer, after a won fight (they have kids napping, we have more up) or with a big wave past the middle;
-  towers when their toys tank, then the roof (with their wave soaking it) and walls; back off after a lost fight. A thief
-  goes in through a gap from 7:00 when there's a steal window (half of them napping, nobody home, or 2 more of us than
-  them at their clubhouse); the rest escort. Defenders chase thieves and tape walls back (one bot a slab, through the gap
-  if it fell inside, giving up after 15 s).
+  (recall when quiet), shop at home (role builds: BAND-AIDS, boots first, six finished items, GOALIE PADS sooner against a
+  fed enemy; item actives used), send from the chests (any send when rich, late too). Team strength = levels + items:
+  they push together after a won fight (what's up of ours 1.5x theirs: the whole team), or on a timer / a big wave unless
+  behind (a team under 80% farms its half and defends); towers when their toys tank, walls, the roof with a wave on it or
+  while they nap; back off after a lost fight; with a gap open they take the fight to the defenders. A thief goes in from
+  10:00 when more of us are at their clubhouse than they can bring to the carry; escorts block behind the carrier, who goes
+  home down the lane with fewer of their towers. Defenders chase thieves and tape walls back (one bot a slab); napping bots
+  buy back only to save the lunch or join a won push.
 - **Network:** FAST 4 Hz per recipient (clocks, your record, per kid HP / nap / status bits) + SLOW on change (towers, chests,
   per kid hero / level / K-D-A / items), the 10 Hz toy stream (pets ride it), effect RPCs. `lunch_net`: ~19 KB/s per
   player with 160 toys.

@@ -14,8 +14,7 @@ const LunchItems = preload("res://scripts/modes/lunch_items.gd")
 
 const MAX_LV := 15
 const CARRY_RECESS := 1.0  # SUDDEN RECESS (the last 4 minutes): the carrier keeps the plain holding speed (70%), to end games
-const CARRY_SPEED := 0.8   # the lunch carrier: x0.8 on top of player.gd's x0.7 for holding anything = 56% ("half speed"). It was x0.5
-                            # (35% in all, ~2 m/s): an 84 m carry took 40 s+ and full bot matches never ended in a steal.
+const CARRY_SPEED := 0.9   # the lunch carrier: x0.9 on top of player.gd's x0.7 for holding anything = 63%. x0.8 (56%): bot carriers died 15 m short of the blanket (round 3)
 ## Total XP to reach level i + 1 (index 0 = level 1).
 const XP_TOTAL := [0, 90, 215, 360, 530, 720, 935, 1170, 1430, 1715, 2020, 2350, 2700, 3075, 3470]
 const SLOTS := ["q", "e", "r", "f"]
