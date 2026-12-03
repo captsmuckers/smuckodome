@@ -1044,10 +1044,30 @@ func _toy_scale() -> float:
 
 
 ## Spawn a toy. extra: "sent" (a send: 40% bounty to the enemy), "turret", "until" (expires), "hp" (override).
+## A sent toy wears its sender's colour: a ribbon round the middle and a bow on top (the colour on the
+## player list; the hero's colour for bots without one).
+func _ribbon_parts(u: Dictionary, pid: int) -> Array:
+	var c: Color = Net.players.get(pid, {}).get("color", Color(0, 0, 0, 0))
+	if c.a <= 0.0:
+		var h: Dictionary = heroes.hero_of(pid) if heroes != null else {}
+		c = h.get("c", Color(1, 0.85, 0.3))
+	var sz: Vector3 = u.size
+	var top: float = sz.y * 0.5
+	if u.has("fly"):
+		return [{"size": Vector3(sz.x * 0.5, 0.08, sz.z * 1.05), "offset": Vector3(0, top * 0.3, 0), "color": c, "nocol": true}]
+	return [{"size": Vector3(sz.x * 1.08, sz.y * 0.14, sz.z * 1.08), "offset": Vector3(0, sz.y * 0.18, 0), "color": c, "nocol": true},
+		{"size": Vector3(0.1, 0.1, 0.1), "offset": Vector3(0, top + 0.06, 0), "color": c, "nocol": true},
+		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(-0.13, top + 0.08, 0), "rot": Vector3(0, 0, 20), "color": c.lightened(0.2), "nocol": true},
+		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(0.13, top + 0.08, 0), "rot": Vector3(0, 0, -20), "color": c.lightened(0.2), "nocol": true}]
+
+
 func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane := -1, extra := {}) -> int:
 	if supply[t] >= SUPPLY_MAX and not extra.has("force"):
 		return 0
-	var d := {"parts": _toy_parts(t, look, u), "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
+	var parts := _toy_parts(t, look, u)
+	if bool(extra.get("sent", false)) and owner != 0:
+		parts.append_array(_ribbon_parts(u, owner))
+	var d := {"parts": parts, "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
 		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "label_h": u.size.y * 0.5 + 0.3}
 	var y: float = u.size.y * 0.5 + 0.05
 	if u.has("fly"):
@@ -2175,8 +2195,38 @@ func channel_done(p, c: Dictionary) -> void:
 			game.fx("tape", p.global_position + Vector3.UP, 1.2)
 
 
-func on_cast(_pid: int, _slot: int) -> void:
-	pass
+## Cast sounds: each ability's icon -> [audio/<event>/ folder (Kenney CC0 sounds already in the repo), pitch].
+const CAST_SFX := {
+	"bash": ["impact_heavy", 1.0], "tape": ["tape", 1.0], "flop": ["impact_heavy", 0.75], "fort": ["clunk", 1.0],
+	"hug": ["puff", 1.2], "sticker": ["clink", 1.3], "juice": ["gulp", 1.0], "notnap": ["bell", 1.1],
+	"peas": ["kart_pop", 1.4], "hop": ["jump", 1.1], "marbles": ["clink", 0.85], "slingshot": ["kart_boost", 0.8],
+	"pillow": ["puff", 1.0], "sneak": ["poof", 1.3], "tackle": ["oof", 1.0], "pillowfight": ["puff", 0.85],
+	"geyser": ["steam", 1.0], "fizzbomb": ["steam", 1.35], "socks": ["kart_charge", 1.2], "volcano": ["boom", 0.8],
+	"glue": ["splat", 1.0], "turret": ["clunk", 1.25], "rally": ["whistle", 1.0], "golem": ["impact_heavy", 0.65],
+	"bubble": ["kart_pop", 0.8], "boost": ["kart_boost", 1.2], "suds": ["splash", 1.2], "giantbubble": ["kart_pop", 0.6],
+	"fetch": ["whistle", 1.3], "treat": ["gulp", 1.3], "raise": ["jingle", 1.0], "dogs": ["whistle", 0.85],
+}
+const _Audio = preload("res://scripts/audio.gd")
+
+
+func on_cast(pid: int, slot: int) -> void:
+	var p = game.players_by_peer.get(pid)
+	var hero: Dictionary = heroes.hero_of(pid) if heroes != null else {}
+	if p == null or not is_instance_valid(p) or hero.is_empty():
+		return
+	var sx: Array = CAST_SFX.get(str(LunchHeroes.ab_of(hero, slot).get("icon", "")), [])
+	if sx.is_empty():
+		return
+	var at: Vector3 = p.global_position + Vector3.UP * 0.8
+	var size := 1.3 if slot == 3 else 1.0   # (ultimates a bit louder)
+	if not Net.dedicated:
+		_c_sfx(sx[0], at, size, sx[1])
+	_bcast_mode("_c_sfx", [sx[0], at, size, sx[1]])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx(event: String, at: Vector3, size: float, pitch: float) -> void:
+	_Audio.at(event, at, size, pitch)
 
 
 ## Run f after secs (server clock).
