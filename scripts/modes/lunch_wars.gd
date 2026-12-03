@@ -3295,6 +3295,17 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 			br.tgt = rb
 			br.goal = rb.global_position + Vector3(0, 0, 1.6 if pos.z >= 0.0 else -1.6)
 			return true
+		# A gap is open but no steal window: take the fight to their defenders (the teamfight decides it; standing
+		# round their clubhouse stalled bot matches for minutes).
+		if door != Vector3.INF and lunch_state[e] == 0 and _edge(t, 4.0) >= GO_EDGE:
+			var dk = _nearest_kid(e, pos, 14.0, t)
+			if dk != null:
+				br.tgt = dk
+				br.foe = dk
+				br.chase = true
+				br.wall = Vector3.INF
+				br.goal = dk.global_position
+				return true
 		var close_e = _nearest_enemy(t, pos, 2.6)
 		if close_e != null and (close_e.has_meta("is_player") or br.get("wall", Vector3.INF) == Vector3.INF or not _near2(pos, br.wall, 1.6)):
 			br.tgt = close_e

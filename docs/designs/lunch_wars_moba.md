@@ -192,7 +192,7 @@ So the leaders max out at 16-18 minutes, right before the bell, and most kids ar
 
 | Thing | Formula | Level 1 | Level 15 |
 |---|---|---|---|
-| Nap (respawn) | 4 s + 1.4 s x level (+3 s in SUDDEN RECESS) | 5.4 s | 25 s |
+| Nap (respawn) | 4 s + 1.4 s x level, +3.5 s a minute from 10:00, +3 s in SUDDEN RECESS; x(1 + 0.1 a kid a side above 3) (6v6 x1.3) | 5.4 s | ~50 s at 17:00 (3v3) |
 | MOM'S PICK-UP (buyback) | $100 + $10 x level + net worth / 15, 3:00 cooldown (round 3: Dota-style) | $110 | ~$400 |
 | KO bounty | $60 + $6 x victim level (+ streaks, section 4) | $66 | $150 |
 | KO XP | 60 + 14 x victim level | 74 | 270 |
@@ -607,8 +607,8 @@ Bots fill every empty slot (as today); a joining player takes over a bot's hero,
 | Send | After buying, when the wallet still has $100+ and the clock is under 14:00: the best unlocked send it can afford on the lane where its team's front is furthest forward. After 14:00 only BOSS sends |
 | Jungle | The jungle bot clears its own camps between waves; any bot takes a camp it passes when the lane is empty |
 | Truck | From 8:00 a team with 2+ more kids alive than the enemy goes for the truck together |
-| Push / steal | Today's group push and steal logic, now gated on towers: they push the lane with the fewest enemy towers left; the thief goes when a gap is open |
-| Defend | Two bots go home when enemy toys reach the inner tower and fewer than 2 kids defend; one always returns a dropped lunch |
+| Push / steal | Team strength = levels ($120 each) + items + half the wallet. A push starts after a won fight (the kids up of ours 1.5x theirs), or (not when behind, and with 90% of our strength up) on the timer / a big wave; it backs off under 60%. Won fights and a team 20% ahead take everyone (6v6's guard too), no repairs or sends meanwhile. The thief goes in when more of us are at their clubhouse than they can bring to the carry (kids up or awake within 15 s), or 2+ of us and their team mostly napping. Escorts body-block behind the carrier and hit its chasers first; the carrier goes home down the lane with fewer of their towers. Their ROOF SPRINKLER is hit with our wave on it, to finish it, or while they nap |
+| Defend | Two bots go home when enemy toys reach the inner tower and fewer than 2 kids defend; one always returns a dropped lunch. A team under 80% of the other's strength farms on its half and pushes only after a won fight. Napping bots buy back (MOM'S PICK-UP) only to save the lunch / clubhouse or to join a won push |
 
 ---
 
