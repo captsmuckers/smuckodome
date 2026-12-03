@@ -4,7 +4,8 @@ extends RefCounted
 ## tells every client, which builds the same map (paintball.gd _c_map).
 ##
 ## How a match gets its map: the least recently played map that suits the head count (small maps want
-## at most 10 players, large ones at least 6; with nothing fitting, any map). The lobby's vote card says
+## at most 10 players, large ones at least 6, and no map takes more than 2 x its max_team: 13-16 players play
+## PINECONE PARK or the MALL; with nothing fitting, any map). The lobby's vote card says
 ## "a new map every match"; the map name is on the round-1 announcement and the score bar.
 
 const MAPS := {
@@ -37,9 +38,9 @@ static func pick(players := 0) -> String:
 		if s.begins_with("--pb-map=") and MAPS.has(s.substr(9)):
 			return _played(s.substr(9))
 	var lab := Net.lab
-	for pre in ["paintball_map_", "walls_paintball_", "unstuck_paintball_"]:
+	for pre in ["paintball_map_", "walls_paintball_", "unstuck_paintball_", "paintball_tramp_"]:
 		if lab.begins_with(pre):
-			var id := lab.substr(pre.length()).trim_suffix("_6v6")
+			var id := lab.substr(pre.length()).trim_suffix("_6v6").trim_suffix("_8v8")
 			if MAPS.has(id):
 				return _played(id)
 	if lab.begins_with("paintball") or lab == "walls_paintball" or lab == "unstuck_all":
@@ -49,8 +50,8 @@ static func pick(players := 0) -> String:
 	for pass_n in 2:
 		for id in ORDER:
 			var fits: Array = SIZE_FITS.get(size_of(id), [0, 99])
-			if pass_n == 0 and players > 0 and (players < int(fits[0]) or players > int(fits[1])):
-				continue
+			if pass_n == 0 and players > 0 and (players < int(fits[0]) or players > int(fits[1]) or players > 2 * int(make(id).max_team)):
+				continue   # (and only maps with a spawn slot for everyone: 13-16 players get the 8-a-side maps)
 			var i := played.rfind(id)
 			var age := 1000 if i < 0 else played.size() - i   # never played = oldest
 			if age > best_age:

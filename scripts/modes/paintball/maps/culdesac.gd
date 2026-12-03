@@ -107,6 +107,7 @@ func spawn_point(t: int, k: int) -> Vector3:
 
 func build(m) -> void:
 	m.wall_in(Vector3(-25, -3, -19), Vector3(25, 0, 19))
+	cage(m, 22.4, 13.5)   # the back fences (x) and the side fences / street ends (z): no bounce clears them
 	ground = Build.box(m, Vector3(52, 1, 40), Vector3(0, -0.5, 0), GRASS) as StaticBody3D
 	ground.physics_material_override = PhysicsMaterial.new()
 	var mm := Kit.Batch.new()
@@ -142,6 +143,10 @@ func build(m) -> void:
 	# The two houses
 	for t in 2:
 		_house(m, t)
+		# Nobody lands on the roof: a player-only block over each house from the top of the walls up (a
+		# trampoline bounce reached it; pb_lab.gd paintball_tramp_culdesac)
+		var top := UP + WALL_H
+		Build.barrier(m, Vector3(HX1 - HX0 + 0.9, CAGE_H - top, HZ * 2 + 0.9), Vector3((-1.0 if t == 0 else 1.0) * (HX0 + HX1) * 0.5, top + (CAGE_H - top) * 0.5, 0))
 		Kit.base(m, self, t, Vector2(3.6, 7.0))
 	# Moving van in the turning circle (big middle cover), boxes behind it
 	Build.collider(m, VAN[1], VAN[0] + Vector3(0, VAN[1].y * 0.5, 0))
