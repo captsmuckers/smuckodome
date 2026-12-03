@@ -998,6 +998,13 @@ func _oob_tick(dt: float) -> void:
 
 func _players_tick(dt: float) -> void:
 	_oob_tick(dt)
+	# no flings faster than 12 m/s across the floor: stacked knocks (an IT GUY charge into a REPLY-ALL pop, a
+	# body squeezed out of a prop) reached 20+ m/s, fast enough to pass through a 0.3 m wall in one step
+	for q in players():
+		var hv := Vector2(q.linear_velocity.x, q.linear_velocity.z)
+		if hv.length() > 12.0 and q.global_position.y < 4.0:
+			hv = hv.limit_length(12.0)
+			q.linear_velocity = Vector3(hv.x, q.linear_velocity.y, hv.y)
 	for pid in pl.keys():
 		var p = game.players_by_peer.get(pid)
 		if p == null:
@@ -2379,6 +2386,8 @@ func led_text(lid: String):
 			return ["POWER ON", BTN_OK] if pw else ["POWER", BTN_SHORT]
 		"box":
 			var bx: Array = _cl_box(int(parts[1]))
+			if bx.is_empty():
+				bx = _cl.get("bx", [])   # (no box at this spot: its hidden LED keeps the price)
 			if bx.is_empty():
 				return null
 			match str(bx[1]):
@@ -5865,7 +5874,7 @@ func _lab_scale(dt: float) -> void:
 		var want: int = _lab.ns[_lab.ni]
 		var have := players().size()
 		for k in range(have, want):
-			_lab_bot(900 + k, "Bot%d" % k, spawn_point(0, k) + Vector3(0, 0.3, 0))
+			_lab_bot(900 + k, "Bot%d" % k, spawn_point(0, k) + Vector3(0, 0.3, 0), false)   # (inputs set below: no bot brains to run)
 		for pid in _bots:
 			_pstate(pid)
 		_pstate(1)
@@ -5876,10 +5885,14 @@ func _lab_scale(dt: float) -> void:
 		return
 	for pid in pl:
 		game.inputs[pid] = {"m": Vector2.ZERO, "b": 0}
-	# coworkers drop after a few seconds so rounds move on
+	# coworkers drop after a few seconds so rounds move on; once a round has filled the cap (the packet's
+	# worst case) the rest of its queue is skipped (its count was checked at the start). It used to play
+	# every coworker of rounds 1-10 at 4 squad sizes: ~20 game minutes, over check_game's 400 s under load.
 	for id in crowd.z.keys():
-		if float(crowd.z[id].life) > 9.0:
+		if float(crowd.z[id].life) > 5.0:
 			crowd.kill(id, Vector2(1, 0), 0, "lab")
+	if stage == "wave" and spawned_round >= cap_for(_shift_n()) + 6:
+		queue = 0
 	_lab.max_alive = maxi(int(_lab.max_alive), crowd.alive())
 	_lab.max_packet = maxi(int(_lab.max_packet), crowd.last_packet)
 	if crowd.alive() > CAP:
