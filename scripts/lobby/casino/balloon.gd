@@ -261,7 +261,7 @@ func cash_out(pid: int) -> int:
 	casino.settle(id, pid, int(b.bet), pay, true)
 	st.paid += pay
 	st.cashouts += 1
-	kps[int(b.st)].flash(pid, "WIN +%s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
+	kps[int(b.st)].flash(pid, "WIN %s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 3.0)
 	if m >= 20.0:
 		callout("%s cashed out at x%.2f on BALLOON POP!" % [mode.pname_of(pid), m])
 	bcast("_c_out", [mode.pname_of(pid), m, pay, int(b.st)])

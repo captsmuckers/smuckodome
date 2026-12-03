@@ -7,7 +7,7 @@ extends RefCounted
 ## take that share of your chips or the table max (whichever is smaller, never under MIN), ALL is your chips
 ## capped at MAX (the first digit after a preset, a spin or a deal starts a new number). Below MIN or above your chips the LED says "Invalid" in red, and the machine won't take it.
 ## The table decides what the bet is for: kp.value(pid) and kp.ok(pid, chips) when its PLAY / SPIN is pressed.
-## No words on the player's screen: messages ("NOT ENOUGH CHIPS", "WIN +50") flash on this LED (flash()), or
+## No words on the player's screen: messages ("NOT ENOUGH CHIPS", "WIN 50": what it paid) flash on this LED (flash()), or
 ## the table sets a standing line (status, client) like "YOUR TURN".
 ##
 ##   var kp := Keypad.new(btn, table, "m3.", 10, 100, 25)
@@ -123,7 +123,7 @@ func used(pid: int) -> void:
 	typing.erase(pid)
 
 
-## A message on this player's LED for a moment ("NOT ENOUGH CHIPS", "WIN +250").
+## A message on this player's LED for a moment ("NOT ENOUGH CHIPS", "WIN 250").
 func flash(pid: int, text: String, col := Color(1, 0.35, 0.3), secs := 1.8) -> void:
 	btn.to_peer(pid, "_c_flash", [key(), text, col, secs])
 

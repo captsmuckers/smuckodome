@@ -364,7 +364,7 @@ func ended(why: String, pay: int, mult: float) -> void:
 func _end_show(why: String, pay: int, mult: float) -> void:
 	show_end(why, pay, mult, "BONK!")
 	if pay > 0:
-		led_hold(("MADE IT ACROSS!\n" if why == "made" else "SAFE ON THE CURB\n") + "WIN +%s   %s" % [Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
+		led_hold(("MADE IT ACROSS!\n" if why == "made" else "SAFE ON THE CURB\n") + "WIN %s   %s" % [Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
 	else:
 		led_hold("BONK!\nSEE STARS, LOSE THE BET", Color(1.0, 0.45, 0.35))
 

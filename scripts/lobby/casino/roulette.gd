@@ -506,7 +506,7 @@ func _resolve() -> void:
 		var net := int(won[pid]) - int(staked[pid])
 		var kp = kps[int(_con_of.get(pid, 0))]
 		if int(won[pid]) > 0:
-			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 4.0)
+			kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 4.0)
 			if net >= 20 * 25:
 				callout("%s won %s on the wheel!" % [mode.pname_of(pid), Chips.fmt(net)])
 		else:

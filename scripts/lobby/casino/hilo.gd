@@ -325,14 +325,14 @@ func ended(why: String, pay: int, mult: float) -> void:
 func _end_show(why: String, pay: int, mult: float) -> void:
 	show_end(why, pay, mult, "WRONG!")
 	if pay > 0:
-		led_hold("WIN +%s\n%s" % [Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
+		led_hold("WIN %s\n%s" % [Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
 	else:
 		led_hold("BUSTED\nTHE HOUSE THANKS YOU", Color(1.0, 0.4, 0.35))
 
 
 func cam_from() -> Vector3:
-	return Vector3(2.45, 1.95, 0.0)
+	return Vector3(2.8, 1.98, 0.0)   # (2026-12-03: back a little, so the LED clears the HUD title and the keypad the key chips)
 
 
 func cam_to() -> Vector3:
-	return Vector3(0.4, 1.45, 0.0)
+	return Vector3(0.4, 1.5, 0.0)

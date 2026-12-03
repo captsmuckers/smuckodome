@@ -1030,9 +1030,9 @@ func _result(mc: Dictionary, a: Dictionary) -> void:
 	(mc.win_l as Label3D).text = "WIN %s" % Chips.fmt(amount)
 	var mi := _mc.find(mc)
 	if mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == multiplayer.get_unique_id():
-		kps[mi]._flash_now("WIN +%s" % Chips.fmt(amount), Color(0.5, 1.0, 0.45), 2.5)
+		kps[mi]._flash_now("WIN %s" % Chips.fmt(amount), Color(0.5, 1.0, 0.45), 2.5)
 		kps[mi].redraw(btn._my_chips())
-	var txt := "+%s" % Chips.fmt(amount)
+	var txt := Chips.fmt(amount)   # (what it paid: "WIN 125"; the floating number is what you gained, "+100")
 	match lvl:
 		0:
 			_pop(mc, txt, Color(1, 0.95, 0.5), 0.65, 1.3)
@@ -1066,12 +1066,19 @@ func _pop(mc: Dictionary, text: String, c: Color, size: float, life: float) -> v
 	l.text = text
 	l.modulate = c
 	l.outline_modulate = Color(c.r * 0.25, c.g * 0.12, 0.0, 1.0)
-	l.position = Vector3(0.65, 2.0, 0)
+	# Over the machine for onlookers; on my own machine its camera (focus_xf) cuts off everything above ~1.9 m,
+	# so the pop comes up over the top row of the reels instead (2026-12-03: WIN 125 was off the top of the screen).
+	var mi := _mc.find(mc)
+	var mine: bool = mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == multiplayer.get_unique_id() and btn.engaged(id)
+	var y0 := 1.5 if mine else 2.0
+	l.position = Vector3(0.7 if mine else 0.65, y0, 0)
+	if mine:
+		size *= 0.42   # (a metre from the camera)
 	l.scale = Vector3.ONE * 0.2 * size
 	var tw := l.create_tween()
 	tw.tween_property(l, "scale", Vector3.ONE * size * 1.2, 0.16).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "scale", Vector3.ONE * size, 0.12)
-	tw.parallel().tween_property(l, "position:y", 2.22, life).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position:y", y0 + 0.22, life).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.35)
 	l.set_meta("tw", tw)
 
@@ -1158,6 +1165,20 @@ func _lights(mc: Dictionary, a: Dictionary, fxd: Dictionary, dt: float, i: int) 
 ## eyes, a step back from the console (your own body is hidden from it: casino.gd _hide_me), framing the reels
 ## and the console; you still look round and aim with the crosshair.
 ## Walking away (or the lobby ending) gives the orbit camera back (casino.gd _cam_tick pulls this every frame).
+## Where a result's number pops up (casino.gd _c_result): over that player's machine, where the room sees it. The
+## seated camera looks down at the console, so for the player it's out of view and casino.gd plays the copy in front
+## of their camera (2026-12-03: it used to come up just over the SPIN button: half in view, cut off at the top).
+func fx_pos(pid: int) -> Vector3:
+	var i := _owner.find(pid)
+	if i < 0 and machines.size() == L.SLOT_N:
+		for k in machines.size():
+			if int(machines[k].get("spinner", 0)) == pid:
+				i = k
+	if i < 0:
+		return Vector3.INF
+	return L.slot_pos(i) + Vector3(0.4, 2.35, 0.0)
+
+
 func focus_xf(_p):
 	if not btn.engaged(id):
 		return null

@@ -606,7 +606,7 @@ func _pay(res: Dictionary) -> void:
 		casino.settle(id, int(b.pid), amt, pay, true)
 		var kp = kps[int(_con_of.get(int(b.pid), 0))]
 		if pay > amt:
-			kp.flash(int(b.pid), "WIN +%s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 4.0)
+			kp.flash(int(b.pid), "WIN %s" % Chips.fmt(pay), Color(0.5, 1.0, 0.45), 4.0)
 		elif pay == amt:
 			kp.flash(int(b.pid), "PUSH", Color(1, 0.9, 0.5), 3.0)
 		else:

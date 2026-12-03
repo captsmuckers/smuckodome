@@ -373,7 +373,7 @@ func _resolve() -> void:
 		if win:
 			won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
 	for pid in won:
-		kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 3.5)
+		kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 3.5)
 		if int(s[1]) >= 12:
 			callout("%s hit %s on the Big Spin!" % [mode.pname_of(pid), s[0]])
 	bets.clear()

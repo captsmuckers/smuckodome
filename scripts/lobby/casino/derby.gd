@@ -451,7 +451,7 @@ func _resolve(first: int) -> void:
 		won[int(b.pid)] = int(won.get(int(b.pid), 0)) + pay
 	for pid in won:
 		if int(won[pid]) > 0:
-			kp.flash(pid, "WIN +%s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 5.0)
+			kp.flash(pid, "WIN %s" % Chips.fmt(int(won[pid])), Color(0.5, 1.0, 0.45), 5.0)
 		else:
 			kp.flash(pid, "NO LUCK", Color(1, 0.4, 0.35), 3.0)
 	bets.clear()

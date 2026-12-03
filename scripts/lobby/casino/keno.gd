@@ -481,7 +481,7 @@ func _end_show(why: String, pay: int, mult: float) -> void:
 	var h := hits(_anim.get("picks", _last_picks), _anim.get("drawn", _last_drawn))
 	show_end(why, pay, mult, "%d HIT%s" % [h, "" if h == 1 else "S"])
 	if pay > 0:
-		led_hold("%d HITS  WIN +%s\n%s" % [h, Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
+		led_hold("%d HITS  WIN %s\n%s" % [h, Chips.fmt(pay), mult_s(mult).replace("x", "×")], Color(1.0, 0.9, 0.3))
 	else:
 		led_hold("%d HIT%s\nNO WIN" % [h, "" if h == 1 else "S"], Color(1.0, 0.45, 0.35))
 
