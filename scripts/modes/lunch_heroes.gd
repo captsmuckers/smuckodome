@@ -986,6 +986,68 @@ func bot_cast(p, foe, br: Dictionary) -> void:
 			return
 
 
+## Bots use their item actives (one a check): BAND-AIDS when hurt and out of a fight, BRACE when hurt in one,
+## SOAK at a kid in front, ZOOM to catch a kid or to run home hurt, PATCH UP on a hurt teammate (or itself).
+func bot_items(p, foe, br: Dictionary) -> void:
+	var pid: int = p.peer_id
+	var d := kid(pid)
+	if int(d.hero) < 0 or p.knocked > 0.0 or p.grab_target != null:
+		return
+	var t: int = m.teams.get(pid, 0)
+	var pos: Vector3 = p.global_position
+	var my_hp: float = float(m.kid_hp.get(pid, 1.0)) / maxf(1.0, max_hp(pid))
+	var foe_kid: bool = foe != null and is_instance_valid(foe) and foe.has_meta("is_player")
+	var fdist: float = Vector2(foe.global_position.x - pos.x, foe.global_position.z - pos.z).length() if foe_kid else 99.0
+	var fighting: bool = foe_kid and fdist < 9.0
+	for i in LunchItems.SLOTS:
+		var sl: Dictionary = d.items[i]
+		if sl.is_empty() or not LunchItems.ITEMS[sl.k].has("active") or m._clock < float(sl.cd):
+			continue
+		var want := false
+		var aim := Vector3.INF
+		match str(sl.k):
+			"bandaids":
+				want = my_hp < 0.55 and not fighting and (d.hots as Array).is_empty()
+			"pads":
+				want = fighting and my_hp < 0.5
+			"squirt":
+				want = foe_kid and fdist < 5.5
+				aim = foe.global_position if want else aim
+			"skates":
+				if foe_kid and fdist > 3.0 and fdist < 9.0 and my_hp > 0.5 and str(br.get("do", "")) == "fight":
+					want = true
+					aim = foe.global_position
+				elif bool(br.get("healing", false)) and foe_kid and fdist < 6.0:
+					want = true
+					aim = pos + (pos - foe.global_position)
+			"firstaid":
+				var q = null
+				var worst := 0.5
+				for k2 in m.players():
+					if m.teams.get(k2.peer_id, -1) == t and k2 != p and k2.knocked <= 0.0 and k2.global_position.distance_to(pos) < 7.5:
+						var f: float = float(m.kid_hp.get(k2.peer_id, 1.0)) / maxf(1.0, max_hp(k2.peer_id))
+						if f < worst:
+							worst = f
+							q = k2
+				if q != null:
+					want = true
+					aim = q.global_position
+				elif my_hp < 0.45 and fighting:
+					want = true
+					aim = pos - Vector3(0, 0, 50)   # (nobody at the crosshair: PATCH UP heals itself)
+		if not want:
+			continue
+		if aim != Vector3.INF:
+			var a2 := Vector3(aim.x - pos.x, 0, aim.z - pos.z)
+			if a2.length() > 0.2:
+				p.facing = a2.normalized()
+				var inp: Dictionary = m.game.inputs.get(pid, {})
+				inp["a"] = a2.normalized()
+				m.game.inputs[pid] = inp
+		if LunchItems.use(self, p, i) == "":
+			return
+
+
 func _ready(pid: int, slot: int) -> bool:
 	var d := kid(pid)
 	return int(d.ranks[slot]) > 0 and m._clock >= float(d.ready[slot]) and float(d.en) >= float(ab_of(hero_of(pid), slot).en)
