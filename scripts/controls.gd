@@ -42,6 +42,17 @@ const ORDER := ["move_up", "move_down", "move_left", "move_right", "jump", "grab
 
 ## Which device the player touched last, so prompts show the right buttons.
 static var using_pad := false
+## Tower Wars: Warcraft 3 grid hotkeys (a 4x3 command card on QWER / ASDF / ZXCV) instead of 1-=.
+## Saved as [controls] ltw_grid; Settings > Controls toggles it.
+static var ltw_grid := false
+
+
+static func set_ltw_grid(on: bool) -> void:
+	ltw_grid = on
+	var cfg := ConfigFile.new()
+	cfg.load(CFG)
+	cfg.set_value("controls", "ltw_grid", on)
+	cfg.save(CFG)
 
 
 static func note_event(e: InputEvent) -> void:
@@ -61,6 +72,7 @@ static func setup() -> void:
 			cfg.erase_section("controls")
 		cfg.set_value("controls", "scheme", SCHEME)
 		cfg.save(CFG)
+	ltw_grid = bool(cfg.get_value("controls", "ltw_grid", false)) or OS.get_cmdline_user_args().has("--ltw-grid")
 	for action in ORDER:
 		var kb: Array = cfg.get_value("controls", action + ".kb", DEFAULTS[action][1])
 		var pad: Array = cfg.get_value("controls", action + ".pad", DEFAULTS[action][2])

@@ -395,7 +395,13 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   person who takes the yard over keeps them (review S1).
 - **Pests (sends):** GARDEN GNOMES (3 for $10, +1 income), RACCOONS (2 fast, $20, +2), RIDING MOWER (tank, armour,
   $40 +3, from 2:00), DELIVERY DRONES (2 fliers that ignore the maze, $55 +4, from 4:00), HOA PRESIDENT (boss, $130 +8,
-  from 7:00, takes 5 flamingos). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
+  from 7:00, takes 5 flamingos). **Send tiers (WC3 LTW Reforged, round 2):** the card header's I / II / III tabs
+  (click, ` / LB) switch the five sends: TIER II 7:00-9:00 (GNOME KINGS x2 $70, RACCOON GANG x4 $120, LAWN TRACTOR $200,
+  CARGO DRONES x2 $220, CODE INSPECTOR boss $650), TIER III 10:00-12:00 (GARDEN GIANT $350, BLACK BEAR $500, COMBINE
+  HARVESTER $900, BLIMP $800, THE WHOLE HOA BOARD boss $2600, 12 flamingos); the tier-I models scaled up / recoloured,
+  heavy ones (tractor, giant, bear, combine) can't be bounced and take half the slow. Bots send from the top two open
+  tiers and often save for the newest; a 3v3 bot game now spends its gold and swings on stolen flamingos to the end
+  (the match stays 20 minutes). **Stock (WC3):** each player banks a few sends of each kind (gnomes 15, refilling one a
   second; raccoons 10 / 1.5 s; mower 6 / 3 s; drones 5 / 4 s; president 2 / 30 s): the number in the button's corner and a
   dark refill sweep. A send goes into the enemy yard *straight across from the team yard your kid stands in*
   (your own, normally), so you can walk into a teammate's yard to pile on one enemy yard. **Leaks steal lives (WC3):** a
@@ -464,6 +470,22 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   TRUCK $200 (+12, boss, 9:00). Bigger sends give less income per dollar. A full gate (40 queued) refuses sends.
   Sends go round the ring to the next yard still standing; the HUD shows the ring with everyone's lives. Sends work
   from anywhere (no pads).
+- **Send tiers (WC3 LTW Reforged's tier buttons, round 2, 2026-12-03):** the card's header has I / II / III tabs
+  (click, or ` / LB cycles the open ones; a newly opened tab glows) that switch the bottom row. TIER II opens 7:00-10:00:
+  GNOME KING $70, RACCOON GANG (4) $110, RIDING MOWER $180, CARGO DRONE $170 (flies), FLAMINGO PARADE (6) $220, GARBAGE
+  TRUCK $650 (boss, 8 lives). TIER III 10:00-13:00: GARDEN GIANT $320, BLACK BEAR $480, TRACTOR $800, BLIMP $750 (flies),
+  FLAMINGO STAMPEDE (8) $900, MONSTER TRUCK $2600 (boss, 12 lives). They are the tier-I models scaled up (some
+  recoloured, kings crowned) with far more HP per gold, because the gate lets one pest in at a time: late gold buys
+  HP per pest, not more pests. HEAVY ones (riding mower, garbage truck, giant, bear, tractor, monster truck) can't be
+  bounced and take half the slow. Income per gold drops a little per tier. The server picks the kind from the slot +
+  the tab (`_srv_req` arg). Bots send from the top two open tiers and often save for the newest one. From the 4th
+  RUSH HOUR wave (~14:00) one more of each wave's pests is its tier-II version every wave. Bot matches (4, 6, 8 yards)
+  now end by elimination around 15-18 min with little gold left over (were: the clock at 20:00, 10-48k unspent, 0-1
+  yards out); `ltw_bots` / `ltw_bots8` assert it.
+- **Grid hotkeys (option):** Settings > Controls > "Tower Wars: grid hotkeys" lays the card out as Warcraft 3's 4x3
+  (QWER / ASDF / ZXCV, the same 12 slots read left to right, top to bottom). While the card is up those letters belong
+  to it (WASD stops walking the kid, arrows still do; E / Q / R / C / V lose their usual jobs) and come back after.
+  1-= stays the default (both modes).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
   every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
@@ -485,8 +507,11 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   through the HUD: hotkey, ghost, click to build, click to select, upgrade, sell twice, Shift keeps placing, RMB cancels, a
   send from mid-lawn, a controller send), `ltw_ghost` (green / red for the right reasons; the server refuses the same;
   floods dropped), `ltw_tips` (tooltips over a gadget, a pest, the minimap, a card button), `ltw_bots` (4 bots incl. the
-  host, 6x sim speed: must end with a winner between 8 and 21 min), `ltw_load` (16 yards, 600 s in, rich bots: entity
-  count + packet size).
+  host, 6x sim speed: must end by elimination, last yard standing, between 8 and 21 min, half the yards knocked out and
+  tier II used; `ltw_bots8` the same with 8 yards; LTW_SIM=n / LTW_LANES=n / LTW_DEBUG=1 for tuning runs),
+  `ltw_tiers` (tier tabs: locked until their time and refused by the server, ` cycles the open ones and wraps, a click
+  picks one, the bottom row sends that tier; grid hotkeys: 4x3 card, Q places, D sends, W is lifted off walking and
+  comes back), `ltw_load` (16 yards, 600 s in, rich bots: entity count + packet size).
   `ltw_econ` (stock: the 21st gnome refused, refills; a leak steals 2 lives for the sender; the 40 cap; catch-up gold),
   `ltw_branch` (no branch before research; research through the card request; a BUG ZAPPER zaps 3 incl. a drone, a
   BOUNCE HOUSE bounces 2, a SNOW CONE MACHINE chills).
@@ -500,7 +525,9 @@ teams from 4 players). Every tile is tagged with its type, its length (QUICK / M
 add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS 3+ / MAX 12): out-of-range games are
 greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
 Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
-how-to-play card shows for 10 s (5 s when everyone present saw that card this session). The lobby takes up to 16
+pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
+PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
+vote menu), the how-to-play card on Tab. The lobby takes up to 16
 players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
 
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with

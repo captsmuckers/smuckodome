@@ -87,7 +87,26 @@ const CREEPS := [
 	{"id": "mower", "name": "RIDING MOWER", "n": 1, "cost": 40, "inc": 3, "hp": 520.0, "spd": 1.25, "bounty": 9, "lives": 2, "at": 120.0, "armor": 0.1, "arm": "metal", "stock": 6, "rs": 3.0},
 	{"id": "drone", "name": "DELIVERY DRONES", "n": 2, "cost": 55, "inc": 4, "hp": 170.0, "spd": 2.1, "bounty": 7, "lives": 2, "at": 240.0, "air": true, "arm": "metal", "stock": 5, "rs": 4.0},
 	{"id": "hoa", "name": "HOA PRESIDENT", "n": 1, "cost": 130, "inc": 8, "hp": 3000.0, "spd": 1.0, "bounty": 40, "lives": 5, "at": 420.0, "boss": true, "arm": "plain", "stock": 2, "rs": 30.0},
+	# TIER II / III (WC3 LTW Reforged's send tiers: the card's I / II / III tabs). Bigger versions of the five
+	# (vis = the model, sc = extra scale, col = body colour); HEAVY ones can't be bounced and take half the slow.
+	{"id": "gnome2", "name": "GNOME KINGS", "n": 2, "cost": 70, "inc": 5, "hp": 520.0, "spd": 1.6, "bounty": 5, "lives": 2, "at": 420.0, "arm": "ceramic", "stock": 8, "rs": 3.0, "vis": 0, "sc": 1.4, "crown": true},
+	{"id": "raccoon2", "name": "RACCOON GANG", "n": 4, "cost": 120, "inc": 8, "hp": 300.0, "spd": 3.0, "bounty": 4, "lives": 1, "at": 450.0, "arm": "fur", "stock": 6, "rs": 4.0, "vis": 1, "sc": 1.2},
+	{"id": "mower2", "name": "LAWN TRACTOR", "n": 1, "cost": 200, "inc": 12, "hp": 3400.0, "spd": 1.1, "bounty": 14, "lives": 3, "at": 480.0, "armor": 0.15, "arm": "metal", "stock": 5, "rs": 6.0, "vis": 2, "sc": 1.3, "heavy": true},
+	{"id": "drone2", "name": "CARGO DRONES", "n": 2, "cost": 220, "inc": 13, "hp": 850.0, "spd": 1.9, "bounty": 10, "lives": 2, "at": 510.0, "air": true, "arm": "metal", "stock": 4, "rs": 6.0, "vis": 3, "sc": 1.4},
+	{"id": "hoa2", "name": "CODE INSPECTOR", "n": 1, "cost": 650, "inc": 36, "hp": 15000.0, "spd": 1.0, "bounty": 60, "lives": 8, "at": 540.0, "boss": true, "arm": "plain", "stock": 2, "rs": 30.0, "vis": 4, "sc": 1.25, "col": Color(0.25, 0.25, 0.3)},
+	{"id": "gnome3", "name": "GARDEN GIANT", "n": 1, "cost": 350, "inc": 18, "hp": 5500.0, "spd": 1.5, "bounty": 20, "lives": 3, "at": 600.0, "arm": "ceramic", "stock": 6, "rs": 4.0, "vis": 0, "sc": 2.2, "crown": true, "heavy": true},
+	{"id": "raccoon3", "name": "BLACK BEAR", "n": 1, "cost": 500, "inc": 25, "hp": 7000.0, "spd": 2.4, "bounty": 26, "lives": 4, "at": 630.0, "arm": "fur", "stock": 5, "rs": 5.0, "vis": 1, "sc": 2.0, "col": Color(0.16, 0.13, 0.12), "heavy": true},
+	{"id": "mower3", "name": "COMBINE HARVESTER", "n": 1, "cost": 900, "inc": 42, "hp": 21000.0, "spd": 0.9, "bounty": 45, "lives": 5, "at": 660.0, "armor": 0.2, "arm": "metal", "stock": 4, "rs": 8.0, "vis": 2, "sc": 1.8, "heavy": true},
+	{"id": "drone3", "name": "BLIMP", "n": 1, "cost": 800, "inc": 38, "hp": 9500.0, "spd": 1.3, "bounty": 40, "lives": 4, "at": 690.0, "air": true, "arm": "metal", "stock": 3, "rs": 9.0, "vis": 3, "sc": 2.4},
+	{"id": "hoa3", "name": "THE WHOLE HOA BOARD", "n": 1, "cost": 2600, "inc": 110, "hp": 65000.0, "spd": 0.9, "bounty": 150, "lives": 12, "at": 720.0, "boss": true, "arm": "plain", "stock": 2, "rs": 30.0, "vis": 4, "sc": 1.5, "col": Color(0.55, 0.15, 0.2)},
 ]
+const TIER_N := 5                 # sends per tier (the card's bottom row; slot 6 is the HOA board)
+const TIERS := 3
+const TIER_NAMES := ["I", "II", "III"]
+
+
+static func vis_of(k: int) -> int:
+	return int(CREEPS[k].get("vis", k))
 ## stock / rs: WC3-style send stock per player (banked sends, one more every rs seconds once unlocked).
 ## Damage type vs armour (WC3 attack / armour types; the same table as solo Line Tower Wars).
 const MULT := {
@@ -268,7 +287,7 @@ func _ci_at(L: int, x: float, z: float) -> int:
 
 
 func _pad_pos(L: int, k: int) -> Vector3:
-	return Vector3(_lane_x(L) + PAD_X[k], 0, PATIO_Z)
+	return Vector3(_lane_x(L) + PAD_X[k % PAD_X.size()], 0, PATIO_Z)
 
 
 func _hoa_pos(t: int, k: int) -> Vector3:
@@ -466,9 +485,15 @@ func _demo() -> void:
 			if towers[key].L == L and towers[key].k == 2:
 				_upgrade(s, key)
 		s.gold = 140.0
+	var parade := [0, 0, 1, 0, 2, 0, 1, 3, 0, 0, 4, 1, 0, 0, 1, 2, 0, 0]
+	if OS.get_cmdline_user_args().has("--tltw-tiers"):   # (screenshots: 12:40 in, tier III on the card, big pests)
+		_clock = 760.0 / _pace
+		_tier = 2
+		_tier_seen[2] = true
+		parade = [5, 7, 10, 12, 6, 11, 8, 13, 9, 14]
 	for i in team_size:
-		for k in [0, 0, 1, 0, 2, 0, 1, 3, 0, 0, 4, 1, 0, 0, 1, 2, 0, 0]:
-			_queue(i, k, 1 if k != 3 else 2, 0, 3.0)
+		for k in parade:
+			_queue(i, k, 1 if k != 3 else 2, 0, 3.0 if k < TIER_N else 1.0)
 	for n in 160:   # let the parade walk into the mazes
 		_creeps_tick(0.1)
 	tlives = max_lives.duplicate()
@@ -852,7 +877,7 @@ func _spawn_creep(L: int, k: int, st: int, from: int, hpm: float) -> void:
 	var x := _lane_x(L) + (c - 3) * CELL
 	var hp: float = u.hp * hpm
 	var cr := {"id": id, "k": k, "st": st, "L": L, "x": x, "z": GRID_TOP - 1.0, "y": 0.0, "hp": hp, "mx": hp, "spd": float(u.spd),
-		"air": u.get("air", false), "boss": u.get("boss", false), "armor": float(u.get("armor", 0.0)), "wc": c, "exit": false,
+		"air": u.get("air", false), "boss": u.get("boss", false) or u.get("heavy", false), "armor": float(u.get("armor", 0.0)), "wc": c, "exit": false,
 		"dir": Vector2i(0, 1), "slow_t": 0.0, "slow_f": 0.0, "b": null, "from": from, "prog": 999, "wx": x, "wz": GRID_TOP - 1.0}
 	if cr.air:
 		cr.y = 2.4
@@ -1484,14 +1509,21 @@ func _bot_plan(s: Dictionary, br: Dictionary) -> void:
 	# Send?
 	var rich: bool = s.gold > 250.0 and not leaking
 	if (not opening and spent_s < (spent_s + spent_b) * share + 1.0) or rich:
+		_stock_init(s)
+		# The top two open send tiers (late, tier I just clogs the gate); often save for the newest one.
+		var top := 0
+		for ti in TIERS:
+			if _clock >= _unlock_at(ti * TIER_N):
+				top = ti
+		var lo := top - 1 if randf() < 0.45 else top
 		for n in (3 if rich else 1):
 			var best := -1
 			for k in CREEPS.size():
-				if _clock >= _unlock_at(k) and CREEPS[k].cost <= s.gold * 0.8 and int(s.get("stock", [99, 99, 99, 99, 99])[k]) > 0:
+				if k / TIER_N >= lo and _clock >= _unlock_at(k) and CREEPS[k].cost <= s.gold * 0.8 and int(s.stock[k]) > 0:
 					best = k
 			if best < 0:
 				break
-			if best > 0 and randf() < 0.35:
+			if best % TIER_N > 0 and randf() < 0.35:
 				best -= 1
 			if _send(s, L, best) == "":
 				br.goal = _pad_pos(L, best) + Vector3(0, 0, 0.3)
@@ -1818,7 +1850,8 @@ func _make_creep(k: int, st: int) -> Dictionary:
 	root.add_child(body)
 	var tc: Color = TEAM_COLORS[st] if st < 2 else NEUTRAL
 	var h := 0.8
-	match k:
+	var u: Dictionary = CREEPS[k]
+	match vis_of(k):
 		0:   # garden gnome
 			_p(body, "cyl", Vector3(0.2, 0.38, 0.12), Vector3(0, 0.19, 0), tc)
 			_p(body, "sphere", Vector3(0.11, 0, 0), Vector3(0, 0.47, 0), Color(1, 0.8, 0.65))
@@ -1857,7 +1890,14 @@ func _make_creep(k: int, st: int) -> Dictionary:
 			_p(body, "box", Vector3(0.24, 0.32, 0.03), Vector3(0.32, 1.0, -0.22), Color(0.6, 0.45, 0.3))
 			_p(body, "box", Vector3(0.6, 0.12, 0.33), Vector3(0, 1.2, 0), tc)
 			h = 2.0
-	var sc: float = [1.35, 1.4, 1.1, 1.6, 1.1][k]
+	# Tier II / III: the tier-I model, recoloured (col), crowned, scaled up (sc).
+	if u.has("col") and body.get_child_count() > 0:
+		var b0 = body.get_child(0)
+		if b0 is MeshInstance3D:
+			(b0 as MeshInstance3D).material_override = Build.mat(u.col)
+	if u.get("crown", false):
+		_p(body, "cyl", Vector3(0.15, 0.1, 0.17), Vector3(0, 0.56, 0), Color(1.0, 0.82, 0.2))
+	var sc: float = [1.35, 1.4, 1.1, 1.6, 1.1][vis_of(k)] * float(u.get("sc", 1.0))
 	body.scale = Vector3.ONE * sc
 	h *= sc
 	var bar := MeshInstance3D.new()
@@ -1996,6 +2036,8 @@ const LtwHud = preload("res://scripts/ui/ltw_hud.gd")
 var _ui = null                  # LtwHud
 var _ui_t := 0.0
 var _cur_view := -1             # client: the controller's card cursor (for the portrait)
+var _tier := 0                  # client: the send tier tab the bottom row shows
+var _tier_seen := {0: true}     # client: tiers looked at since they opened (a new one's tab glows)
 var _sel := -1                  # client: the selected tower (L * N + ci), -1 = none
 var _page := 0                  # client: the card's bottom row: 0 = sends, 1 = the HOA board
 var _tpage := 0                 # client: the card's top row: 0 = build, 1 = the RESEARCH page
@@ -2112,8 +2154,11 @@ func _cmd_local(a: int) -> void:
 		_sel = -1
 	elif a >= A_RESEARCH and a < A_RESEARCH + TOWERS.size():
 		_req(a, 0)
-	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
-		_req(a, 0)
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + TIER_N:
+		_req(a, _tier)   # (the slot + the tier tab: the server picks the kind)
+	elif a >= LtwHud.A_TIER and a < LtwHud.A_TIER + TIERS:
+		_tier = a - LtwHud.A_TIER
+		_tier_seen[_tier] = true
 	elif a >= LtwHud.A_HOA and a < LtwHud.A_HOA + 4:
 		_req(a, 0)
 
@@ -2275,12 +2320,12 @@ func pest_tip(k: int, hp: float) -> Dictionary:
 		lines.append("Flies over the maze (hoses and sprinklers hit it)")
 	if u.has("armor"):
 		lines.append("Armored: %d%% less damage" % int(u.armor * 100))
-	if u.get("boss", false):
-		lines.append("Boss: too heavy to bounce")
+	if u.get("boss", false) or u.get("heavy", false):
+		lines.append(("Boss" if u.get("boss", false) else "Heavy") + ": too heavy to bounce, half slow")
 	var nm: String = u.name
 	if u.n > 1:
 		nm = nm.trim_suffix("S") if nm.ends_with("S") else nm
-	return {"title": nm, "c": CREEP_COL[k], "lines": lines, "cost": "Bounty $%d" % u.bounty}
+	return {"title": nm, "c": CREEP_COL[vis_of(k)], "lines": lines, "cost": "Bounty $%d" % u.bounty}
 
 
 ## The minimap: the yard under the cursor.
@@ -2356,9 +2401,9 @@ func _srv_req(pid: int, a: int, arg: int) -> String:
 			why = "only whoever built it can sell it"
 		else:
 			_sell(s, arg)
-	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + CREEPS.size():
+	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + TIER_N:
 		var pos: Vector3 = p.global_position if p != null and is_instance_valid(p) else Vector3(_lane_x(s.L), 0, PATIO_Z)
-		why = _send(s, _send_from(s, pos), a - LtwHud.A_SEND)
+		why = _send(s, _send_from(s, pos), a - LtwHud.A_SEND + TIER_N * clampi(arg, 0, TIERS - 1))   # arg = the tier tab
 	elif a >= LtwHud.A_HOA and a < LtwHud.A_HOA + 4:
 		why = _hoa(s, t, a - LtwHud.A_HOA)
 	else:
@@ -2498,6 +2543,9 @@ func _view(me) -> Dictionary:
 	if port.is_empty():
 		port = bp
 	v.card = {"title": title, "items": items}
+	if _page != 1:
+		v.card.tiers = _tier_tabs()
+		v.card.tier = _tier
 	if port.is_empty():
 		port = {"glyph": "face", "c": (TEAM_COLORS[clampi(t, 0, 1)] as Color).lightened(0.2), "title": pname_of(my_pid),
 			"sub": "%s team  ·  your yard: %s" % [TEAM_NAMES[clampi(t, 0, 1)], ("%d pests in, %d at the gate" % [inside, gate]) if hot else "all quiet"],
@@ -2660,16 +2708,34 @@ func _card_tower(items: Array, gold: int, my_l: int, me) -> Dictionary:
 
 
 ## Bottom row: the five sends (into the enemy yard straight across from yard L) and the HOA board.
+## The send-tier tabs in the card's header (WC3 LTW Reforged's tier buttons): open once the tier's
+## first send unlocks; a newly opened one glows until you look at it.
+func _tier_tabs() -> Array:
+	var out: Array = []
+	var unl_all: Array = Array(_cs.get("unl", []))
+	for t in TIERS:
+		var k0 := t * TIER_N
+		var unl := int(unl_all[k0]) if k0 < unl_all.size() else 0
+		var names: Array = []
+		for s in TIER_N:
+			names.append(str(CREEPS[k0 + s].name).capitalize())
+		out.append({"text": TIER_NAMES[t], "state": 2 if unl > 0 else 0, "new": unl <= 0 and not _tier_seen.has(t), "name": "SEND TIER %s" % TIER_NAMES[t],
+			"tip": [", ".join(PackedStringArray(names)) + ".", "Opens at %s · ` (LB) switches tiers" % _mmss(int(float(CREEPS[k0].at) / float(_cs.get("pace", 1.0))))],
+			"why": ("Opens in %s" % _mmss(unl)) if unl > 0 else ""})
+	return out
+
+
 func _card_sends(items: Array, L: int, gold: int, mine: Array = []) -> Dictionary:
 	var lanes: Dictionary = _cs.lanes
 	var target: int = (1 - L / MAX_LANES) * MAX_LANES + L % MAX_LANES
 	var tname: String = str(lanes[target][0]) if lanes.has(target) else "nobody"
-	var stock: Array = mine[4] if mine.size() > 5 else []
-	var rf: Array = mine[5] if mine.size() > 5 else []
+	var stock: Array = Array(mine[4]) if mine.size() > 5 else []
+	var rf: Array = Array(mine[5]) if mine.size() > 5 else []
 	var pace := float(_cs.get("pace", 1.0))
-	for k in CREEPS.size():
+	for slot in TIER_N:
+		var k := _tier * TIER_N + slot
 		var u: Dictionary = CREEPS[k]
-		var unl := int(_cs.unl[k])
+		var unl := int(_cs.unl[k]) if k < _cs.unl.size() else 0
 		var st := int(stock[k]) if k < stock.size() else int(u.stock)
 		var stt := 2 if unl > 0 else (3 if st <= 0 else (1 if gold < u.cost else 0))
 		var refill := ceili(float(u.rs) / pace * (1.0 - (float(rf[k]) / 100.0 if k < rf.size() else 0.0)))
@@ -2678,23 +2744,25 @@ func _card_sends(items: Array, L: int, gold: int, mine: Array = []) -> Dictionar
 			"Stock %d / %d, one more every %ds" % [st, int(u.stock), int(float(u.rs) / pace)]]
 		if u.has("air"):
 			tip.append("Flies over the maze (only hoses and sprinklers hit it).")
-		items[6 + k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %d %s" % [u.n, u.name], "cost": "$%d" % u.cost, "state": stt,
+		if u.get("heavy", false):
+			tip.append("Heavy: can't be bounced, slows work half as well.")
+		items[6 + slot] = {"a": LtwHud.A_SEND + slot, "icon": "c%d" % k, "c": CREEP_COL[vis_of(k)], "name": "SEND %d %s" % [u.n, u.name], "cost": "$%d" % u.cost, "state": stt,
 			"note": _mmss(unl), "tip": tip, "stock": st if unl <= 0 else -1,
 			"cd": (float(rf[k]) / 100.0 if k < rf.size() else 0.0) if unl <= 0 and st < int(u.stock) else 0.0,
 			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Out of stock: one more in %ds" % refill) if st <= 0 else (("Need $%d more" % (u.cost - gold)) if gold < u.cost else ""))}
 	items[11] = {"a": LtwHud.A_PAGE + 1, "glyph": "water", "c": HOA_COL[0], "name": "HOA BOARD", "cost": "", "state": 0,
 		"tip": ["Team buys everyone chips in for: water pressure, more flamingos, a block party, help a neighbor."]}
 	var k := -1
-	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
-		k = _cur_view - LtwHud.A_SEND
+	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + TIER_N:
+		k = _tier * TIER_N + _cur_view - LtwHud.A_SEND
 	if k < 0:
 		return {}
 	var u: Dictionary = CREEPS[k]
-	var unl := int(_cs.unl[k])
+	var unl := int(_cs.unl[k]) if k < _cs.unl.size() else 0
 	var bar := [0.0, "Opens in %s" % _mmss(unl), Color(0.5, 0.5, 0.55)]
 	if unl <= 0:
 		bar = [minf(1.0, float(gold) / u.cost), "$%d / $%d" % [mini(gold, u.cost), u.cost], Color(0.3, 0.7, 0.35) if gold >= u.cost else Color(0.75, 0.3, 0.3)]
-	return {"icon": "c%d" % k, "c": CREEP_COL[k], "title": "%d %s" % [u.n, u.name], "sub": "Into %s's yard" % tname,
+	return {"icon": "c%d" % k, "c": CREEP_COL[vis_of(k)], "title": "%d %s" % [u.n, u.name], "sub": "Into %s's yard" % tname,
 		"stats": [["HP", "%d" % int(u.hp)], ["Speed", "%.1f" % u.spd], ["Flamingos", "%d" % u.lives], ["Bounty", "$%d" % u.bounty], ["Income", "+%d" % u.inc], ["Flies", "yes" if u.has("air") else "no"]],
 		"bar": bar}
 
@@ -2863,7 +2931,7 @@ func _client_state() -> Dictionary:
 		var rl: Array = []
 		for k in TOWERS.size():
 			rl.append(ceili(float(s.res_t[k]) / _pace) if int(s.res[k]) == 1 else 0)
-		me[s.pid] = [int(s.gold), int(s.inc * (1.5 if _party else 1.0)), s.kit, L, s.stock.duplicate(), rf, s.res.duplicate(), rl]
+		me[s.pid] = [int(s.gold), int(s.inc * (1.5 if _party else 1.0)), s.kit, L, PackedByteArray(s.stock), PackedByteArray(rf), s.res.duplicate(), rl]
 		lanes[L] = [_owner_name(L), s.pid, lane_n[L], lane_q[L].size(), lane_log[L].duplicate()]
 	var tm: Array = []
 	for t in 2:
@@ -2874,7 +2942,7 @@ func _client_state() -> Dictionary:
 				inc += slots[L].inc
 				cn += lane_n[L]
 		tm.append([tlives[t], max_lives[t], pressure[t], flamingos_bought[t], hoa_fund[t].duplicate(), inc, cn])
-	var unl: Array = []
+	var unl := PackedInt32Array()   # (packed: 15 kinds, tltw_net budget)
 	for k in CREEPS.size():
 		unl.append(maxi(0, ceili(_unlock_at(k) - _clock)))
 	return {"me": me, "lanes": lanes, "team": tm, "ts": team_size, "inc_t": ceili(_inc_t), "unl": unl, "pace": _pace, "party_unl": maxi(0, ceili(PARTY_AT_UNLOCK / _pace - _clock)),

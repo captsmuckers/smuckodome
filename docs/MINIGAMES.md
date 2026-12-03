@@ -64,7 +64,7 @@ const META := {
 	                               # left out: by type (Teams -> sporty, else party); "long": true -> tense
 	"players": [2, 12],
 	"author": "Athena",
-	"card": {                      # how-to-play card (before the round, and Tab)
+	"card": {                      # how-to-play card (on Tab, also during the pre-game)
 		"goal": "One sentence: what wins.",
 		"how": ["Three short lines.", "Use placeholders for buttons: {grab} {slap}.", "..."],
 		"tip": "One funny line about ruining it for your friends.",
