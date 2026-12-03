@@ -717,7 +717,7 @@ func _process(dt: float) -> void:
 
 ## Your newest ball still falling, or {}.
 func my_ball() -> Dictionary:
-	var me_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var me_id := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	for i in range(_balls.size() - 1, -1, -1):
 		var b: Dictionary = _balls[i]
 		if int(b.pid) == me_id and float(b.t) < ride_t(b):

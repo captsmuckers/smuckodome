@@ -1417,7 +1417,7 @@ func _send_me() -> void:
 			"roll": r.roll_t > 0.0, "fin": r.fin, "drift": _drift_level(r.charge) if r.drift else -1, "state": state,
 			"jet": r.jet_t > 0.0, "spin": r.spin_t > 0.0, "shield": r.shield_t > 0.0, "fined": r.fined_t > 0.0,
 			"slick": r.slick_t > 0.0}
-		if r.pid == 1 or r.pid == multiplayer.get_unique_id():
+		if r.pid == 1 or r.pid == Net.my_id():
 			_c_me(d)
 		elif Net.players.has(r.pid):
 			rpc_id(r.pid, "_c_me", d)

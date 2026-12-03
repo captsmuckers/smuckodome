@@ -122,7 +122,7 @@ func _draw() -> void:
 		return
 	var vs := _c.size
 	var me = m._me()
-	var st: Dictionary = m._st.get(multiplayer.get_unique_id(), {})
+	var st: Dictionary = m._st.get(Net.my_id(), {})
 	var hd: Dictionary = m.game.hud.last_hud if m.game.hud != null else {}
 	var pb: Array = Array(hd.get("pb", PackedInt32Array()))
 	var probs: Array = []
@@ -429,7 +429,7 @@ func _draw_feed(vs: Vector2) -> void:
 		var iw := 34.0 + (18.0 if e[4] else 0.0)
 		var w := kw + vw + iw + 28.0
 		var r := Rect2(vs.x - 16 - w, y, w, 28)
-		var mine: bool = int(e[1]) == multiplayer.get_unique_id() or int(e[2]) == multiplayer.get_unique_id()
+		var mine: bool = int(e[1]) == Net.my_id() or int(e[2]) == Net.my_id()
 		_panel(r, Color(0.3, 0.26, 0.08, 0.8 * a) if mine else Color(0.08, 0.06, 0.14, 0.72 * a), 8)
 		var kc: Color = TEAM_COLORS[clampi(int(e[5]), 0, 1)].lightened(0.35)
 		var vc: Color = TEAM_COLORS[clampi(int(e[6]), 0, 1)].lightened(0.35)
@@ -496,7 +496,7 @@ func _draw_board(vs: Vector2, pb: Array) -> void:
 		for i in rows[t].size():
 			var row: Array = rows[t][i]
 			var y: float = r.position.y + 48 + i * 30
-			if int(row[0]) == multiplayer.get_unique_id():
+			if int(row[0]) == Net.my_id():
 				_c.draw_rect(Rect2(x0, y - 2, hr.size.x, 28), Color(1, 0.85, 0.3, 0.18))
 			var nc := Color(1, 1, 1, 0.45) if row[3] else Color.WHITE
 			var nm: String = row[1]

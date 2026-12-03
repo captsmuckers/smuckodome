@@ -1689,7 +1689,7 @@ func _c_state(d: Dictionary) -> void:
 ## Client -> server: my betting choice.
 func send_act(kind: String, amount: int) -> void:
 	if multiplayer.is_server():
-		_act_from(multiplayer.get_unique_id(), kind, amount)
+		_act_from(Net.my_id(), kind, amount)
 	else:
 		rpc_id(1, "_s_act", kind, amount)
 
@@ -1739,7 +1739,7 @@ func prompt_for(p) -> String:
 
 
 func drive_prompt_for(p) -> String:
-	if _cs.is_empty() or p.peer_id != multiplayer.get_unique_id():
+	if _cs.is_empty() or p.peer_id != Net.my_id():
 		return ""
 	var me := _my_seat()
 	if me >= 0 and str(_cs.get("st", "")) == "bet" and int(_cs.get("act", -1)) == me:
@@ -1772,7 +1772,7 @@ func _seat_cam() -> void:
 	if rig == null or (game.get("_shot_cam") as Array).size() == 6:
 		return
 	var me := _my_seat()
-	var p = game.players_by_peer.get(multiplayer.get_unique_id())
+	var p = game.players_by_peer.get(Net.my_id())
 	var seated: bool = me >= 0 and p != null and is_instance_valid(p) and (int(p.net_flags) & 16) != 0 \
 		and Vector2(p.global_position.x, p.global_position.z).length() > RING - 0.8
 	if seated:

@@ -120,7 +120,7 @@ func _announce(text: String) -> void:
 
 
 func _tell(pid: int, text: String) -> void:
-	if pid == multiplayer.get_unique_id():
+	if pid == Net.my_id():
 		_c_tell(text)
 	elif multiplayer.get_peers().has(pid):
 		rpc_id(pid, "_c_tell", text)
@@ -302,28 +302,28 @@ func _c_state(s: Dictionary) -> void:
 
 func request_kick(target: int) -> void:
 	if multiplayer.is_server():
-		kick_by(multiplayer.get_unique_id(), target)
+		kick_by(Net.my_id(), target)
 	else:
 		ask_kick.rpc_id(1, target)
 
 
 func request_votekick(target: int) -> void:
 	if multiplayer.is_server():
-		votekick_by(multiplayer.get_unique_id(), target)
+		votekick_by(Net.my_id(), target)
 	else:
 		ask_votekick.rpc_id(1, target)
 
 
 func request_vote(yes: bool) -> void:
 	if multiplayer.is_server():
-		vote_by(multiplayer.get_unique_id(), yes)
+		vote_by(Net.my_id(), yes)
 	else:
 		ask_vote.rpc_id(1, yes)
 
 
 ## Client: my vote in the running vote kick (1 yes, -1 no, 0 none / can't vote).
 func my_vote() -> int:
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	if state.get("yes_ids", []).has(me):
 		return 1
 	if state.get("no_ids", []).has(me):
@@ -332,7 +332,7 @@ func my_vote() -> int:
 
 
 func can_vote() -> bool:
-	return not state.is_empty() and state.get("voters", []).has(multiplayer.get_unique_id())
+	return not state.is_empty() and state.get("voters", []).has(Net.my_id())
 
 
 ## One line for the HUD while a vote kick runs ("" = none).

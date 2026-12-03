@@ -411,7 +411,7 @@ func ask_end_match() -> void:
 ## Called by the local player's pause menu / Vote button.
 func request_end_local() -> void:
 	if is_server:
-		end_request(multiplayer.get_unique_id())
+		end_request(Net.my_id())
 	else:
 		rpc_id(1, "ask_end_match")
 
@@ -525,7 +525,7 @@ func pregame_ask(what: String) -> void:
 ## Called by the local HUD (the {vote} key in a pre-game, the vote menu's PRACTICE switch).
 func pregame_local(what: String) -> void:
 	if is_server:
-		_pregame.ask(multiplayer.get_unique_id(), what)
+		_pregame.ask(Net.my_id(), what)
 	else:
 		rpc_id(1, "pregame_ask", what)
 

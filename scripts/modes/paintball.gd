@@ -322,7 +322,7 @@ func led_text(lid: String):
 	if not lid.begins_with("bucket"):
 		return null
 	var me = _me()
-	var st: Dictionary = _st.get(multiplayer.get_unique_id(), {})
+	var st: Dictionary = _st.get(Net.my_id(), {})
 	if me == null or st.is_empty() or str(me.team) != lid.substr(6) or (int(st.fl) & 1):
 		return ["", Color.WHITE]
 	var wd := Guns.w(Guns.IDS[int(st.w)])
@@ -1072,7 +1072,7 @@ func _send_all(method: String, args: Array) -> void:
 
 
 func _send_to(pid: int, method: String, args: Array) -> void:
-	if pid == multiplayer.get_unique_id() and not Net.dedicated:
+	if pid == Net.my_id() and not Net.dedicated:
 		callv(method, args)
 	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
 		callv("rpc_id", [pid, method] + args)
@@ -1763,7 +1763,7 @@ func prompt_for(p) -> String:
 	if int(st.fl) & 1:
 		return "={grab} balloon    {slap} throw"
 	var wd := Guns.w(Guns.IDS[int(st.w)])
-	var mag: int = pred_mag if pred_mag >= 0 and p.peer_id == multiplayer.get_unique_id() else int(st.mag)
+	var mag: int = pred_mag if pred_mag >= 0 and p.peer_id == Net.my_id() else int(st.mag)
 	if int(st.fl) & 2:
 		return "="
 	if mag <= 0 and int(st.res) <= 0:
@@ -1853,7 +1853,7 @@ func _c_state(b: PackedByteArray) -> void:
 		o += 11
 	_st = st
 	if multiplayer.has_multiplayer_peer():
-		_on_my_state(st.get(multiplayer.get_unique_id()))
+		_on_my_state(st.get(Net.my_id()))
 	if _rain and _cl_rain != rain:
 		_rain.emitting = rain
 		for l in get_tree().get_nodes_in_group("sun"):
@@ -2155,7 +2155,7 @@ func _build_client_fx() -> void:
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
-	var p = game.players_by_peer.get(multiplayer.get_unique_id())
+	var p = game.players_by_peer.get(Net.my_id())
 	return p if p != null and is_instance_valid(p) else null
 
 
@@ -2249,7 +2249,7 @@ func _process(dt: float) -> void:
 			# The two-handed hold (pb_grip.gd): on while the marker is out and you're on your feet.
 			g[2].active = shown and not knocked
 			var want := asin(clampf(float(st.get("ay", 0.0)), -1.0, 1.0))
-			if pid == multiplayer.get_unique_id() and game.rig != null and game.rig.cam != null:
+			if pid == Net.my_id() and game.rig != null and game.rig.cam != null:
 				want = asin(clampf(-game.rig.cam.global_basis.z.y, -1.0, 1.0))   # my own: the camera, no lag
 			g[2].pitch = lerpf(float(g[2].pitch), want, clampf(dt * 14.0, 0.0, 1.0))
 		if crouch:
@@ -2285,7 +2285,7 @@ func _local_shooter(dt: float) -> void:
 	if rig == null:
 		return
 	var me = _me()
-	var st: Dictionary = _st.get(multiplayer.get_unique_id(), {}) if multiplayer.has_multiplayer_peer() else {}
+	var st: Dictionary = _st.get(Net.my_id(), {}) if multiplayer.has_multiplayer_peer() else {}
 	var alive: bool = me != null and not st.is_empty() and not (int(st.fl) & 1) and not Net.spectating
 	if not alive:
 		rig.shoulder = Vector2.ZERO
@@ -2329,7 +2329,7 @@ func _local_shooter(dt: float) -> void:
 ## Spread the crosshair shows for me now (the server's formula, from what this client knows).
 func my_spread() -> float:
 	var me = _me()
-	var st: Dictionary = _st.get(multiplayer.get_unique_id(), {}) if multiplayer.has_multiplayer_peer() else {}
+	var st: Dictionary = _st.get(Net.my_id(), {}) if multiplayer.has_multiplayer_peer() else {}
 	if me == null or st.is_empty():
 		return 2.0
 	var b := local_buttons()

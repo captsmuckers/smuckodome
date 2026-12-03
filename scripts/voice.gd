@@ -352,7 +352,7 @@ func _typing() -> bool:
 # ------------------------------------------------------------------ sending
 
 func _process(dt: float) -> void:
-	if multiplayer.is_server():
+	if Net.am_server():
 		_fx_t -= dt
 		if _fx_t <= 0.0:
 			_fx_t = FX_POLL
@@ -429,8 +429,8 @@ func _frame(frame: PackedFloat32Array) -> void:
 	var data: PackedByteArray = _enc.encode(frame)
 	stats.sent += 1
 	stats.sent_bytes += data.size()
-	if multiplayer.is_server():
-		relay(multiplayer.get_unique_id(), voice_mode(), data)
+	if Net.am_server():
+		relay(Net.my_id(), voice_mode(), data)
 	elif multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		_s_frame.rpc_id(1, voice_mode(), data)
 
@@ -501,7 +501,7 @@ func relay(from: int, mode: int, data: PackedByteArray) -> void:
 	var now := Time.get_ticks_msec()
 	var prev: float = l[0] if now - int(l[1]) < 250 else 0.0
 	_lvl[from] = [lerpf(prev, VoiceCodec.level(data), 0.6), now]
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	var peers := multiplayer.get_peers()
 	for t in relay_targets(from, mode):
 		var to: int = t[0]
@@ -517,7 +517,7 @@ func relay(from: int, mode: int, data: PackedByteArray) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
 func _c_frame(from: int, flag: int, data: PackedByteArray) -> void:
-	if Net.dedicated or from == multiplayer.get_unique_id():
+	if Net.dedicated or from == Net.my_id():
 		return   # never your own voice
 	stats.rx[from] = int(stats.rx.get(from, 0)) + 1
 	stats["rx_pos" if flag == POS else "rx_flat"] += 1
@@ -548,7 +548,7 @@ func _place(pid: int) -> void:
 		return
 	var at: Vector3 = sb.global_position + Vector3.UP * 1.4
 	(o.player as AudioStreamPlayer3D).global_position = at
-	var lb = _body(multiplayer.get_unique_id())
+	var lb = _body(Net.my_id())
 	var from: Vector3 = lb.global_position if lb != null else (game.cam.global_position if game.cam != null else at)
 	var d := from.distance_to(at)
 	var r := RANGE + float(boost.get(pid, 0.0))
@@ -625,7 +625,7 @@ func _fx_poll() -> void:
 
 
 func _send_fx(to: int) -> void:
-	if to == multiplayer.get_unique_id():
+	if to == Net.my_id():
 		if not Net.dedicated:
 			_c_fx(_fx_sent)
 	elif multiplayer.get_peers().has(to):
@@ -675,7 +675,7 @@ func _route(pid: int) -> void:
 ## with what you send). Moves only the model holder's height (player.gd never sets it after building).
 func _bob_tick(dt: float) -> void:
 	var now := Time.get_ticks_msec()
-	var me := multiplayer.get_unique_id()
+	var me := Net.my_id()
 	var lv := {}
 	for pid in heard:
 		lv[pid] = float(heard[pid][0]) if now - int(heard[pid][1]) < 120 else 0.0

@@ -103,7 +103,7 @@ func _process(dt: float) -> void:
 		return   # no HUD from this mode yet, or the how-to-play card / results are up
 	if g.rig != null and g.rig.watch_peer != 0:
 		return   # spectating someone
-	var me = g.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	var me = g.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
 	if me == null or not is_instance_valid(me) or int(me.team) < 0:
 		return
 	_done = true

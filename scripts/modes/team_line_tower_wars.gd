@@ -1986,7 +1986,7 @@ func _client_tick(dt: float) -> void:
 				var tw: Array = e.data["tw"]
 				_occ[int(tw[0]) * N + int(tw[1])] = tw
 		_refresh_world_bits()
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	_shot_tick()
 	_ui_tick(dt, me)
 
@@ -2115,7 +2115,7 @@ func _icon_flamingo() -> Node3D:
 
 
 func _me():
-	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	var me = game.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
 	return me if me != null and is_instance_valid(me) else null
 
 
@@ -2123,13 +2123,13 @@ func _me():
 func _mine() -> Array:
 	if _cs.is_empty() or not multiplayer.has_multiplayer_peer():
 		return []
-	return _cs.me.get(multiplayer.get_unique_id(), [])
+	return _cs.me.get(Net.my_id(), [])
 
 
 ## A request to the server: the host runs it straight away, a client asks (reliable, a few bytes).
 func _req(a: int, arg: int) -> void:
 	if game.is_server:
-		_srv_req(multiplayer.get_unique_id(), a, arg)
+		_srv_req(Net.my_id(), a, arg)
 	else:
 		rpc_id(1, "_s_req", a, arg)
 
@@ -2495,7 +2495,7 @@ func _view(me) -> Dictionary:
 	for f in _cs.get("feed", []):
 		feed_l.append([str(f[1]), (TEAM_COLORS[clampi(int(f[0]), 0, 1)] as Color).lightened(0.55)])
 	v.feed = feed_l
-	var my_pid: int = me.peer_id if me != null and is_instance_valid(me) else multiplayer.get_unique_id()
+	var my_pid: int = me.peer_id if me != null and is_instance_valid(me) else Net.my_id()
 	# Scoreboard: each team (flamingos, pests in its yards, income), then its yards.
 	var rows: Array = []
 	for t in mini(2, tm.size()):
@@ -2668,7 +2668,7 @@ func _card_tower(items: Array, gold: int, my_l: int, me) -> Dictionary:
 	var tk: Dictionary = TOWERS[k]
 	var own: bool = int(tw[4]) == my_l
 	var spent := _spent_at(k, lvl)
-	var mine: Array = _cs.me.get(me.peer_id if me != null and is_instance_valid(me) else multiplayer.get_unique_id(), [])
+	var mine: Array = _cs.me.get(me.peer_id if me != null and is_instance_valid(me) else Net.my_id(), [])
 	var res: int = int(mine[6][k]) if mine.size() > 7 else 0
 	if lvl == 3:
 		# WC3 tech tree: two level-4 branches, once YOU researched it (the RESEARCH page).
@@ -2886,7 +2886,7 @@ func _map_data() -> Dictionary:
 		reach = maxi(reach, int(L) % MAX_LANES + 1)
 	var xm := STREET + PITCH * reach + 0.5
 	var out := {"bounds": Rect2(-xm, GRID_TOP - 1.0, xm * 2.0, WALK_Z + 1.5 - GRID_TOP + 1.0)}
-	var my_pid := multiplayer.get_unique_id()
+	var my_pid := Net.my_id()
 	var rects: Array = [[Rect2(-STREET + 1.0, GRID_TOP - 1.0, STREET * 2.0 - 2.0, WALK_Z + 2.5 - GRID_TOP), Color(0.3, 0.29, 0.33), null]]
 	var w := COLS * CELL
 	for L in lanes:

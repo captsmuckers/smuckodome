@@ -197,6 +197,27 @@ func _process(dt: float) -> void:
 var _port := 0
 
 
+## My peer id, or 0 while there's no live connection (a client in the frames after the server dropped it,
+## before main.gd quits or reloads). Per-frame code uses this, not multiplayer.get_unique_id() / is_server():
+## those print "The multiplayer instance isn't currently active" on every call then (a kicked client sitting
+## in the lobby printed ~230 of them, mostly casino tables). Same value as get_unique_id() otherwise.
+static func my_id() -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return 0
+	var mp := tree.get_multiplayer()
+	if mp == null or not mp.has_multiplayer_peer():
+		return 0
+	if mp.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return 0
+	return mp.get_unique_id()
+
+
+## Am I the server (and still connected)? The quiet is_server() for per-frame code (see my_id).
+static func am_server() -> bool:
+	return my_id() == 1
+
+
 func close() -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
@@ -295,7 +316,7 @@ func is_host(pid: int) -> bool:
 
 ## Client: am I the host? (from the roster the server sends)
 func i_am_host() -> bool:
-	return bool(players.get(multiplayer.get_unique_id(), {}).get("host", false))
+	return bool(players.get(my_id(), {}).get("host", false))
 
 
 func host_name() -> String:

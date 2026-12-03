@@ -589,7 +589,7 @@ func _c_press(tid: String, bid: String, pid: int) -> void:
 	if not last_by.has(pid):
 		last_by[pid] = {}
 	last_by[pid][tid] = bid
-	if multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id():
+	if multiplayer.has_multiplayer_peer() and pid == Net.my_id():
 		last_press = {"tid": tid, "bid": bid, "t": Time.get_ticks_msec()}
 		if Time.get_ticks_msec() - int(_predicted.get(key, -10000)) < 600:
 			return   # (I already animated it)
@@ -684,9 +684,9 @@ func release() -> void:
 	var was := not at.is_empty()
 	last_press = {}
 	at = {}
-	if was and game != null and multiplayer.has_multiplayer_peer():
-		if multiplayer.is_server():
-			drop(multiplayer.get_unique_id(), false)
+	if was and game != null and Net.my_id() != 0:   # (not after a disconnect: nobody to tell)
+		if Net.am_server():
+			drop(Net.my_id(), false)
 		else:
 			rpc_id(1, "s_leave")
 
@@ -696,8 +696,8 @@ func ask_enter(zkey: String) -> void:
 	var pk := zkey.substr(1)
 	var tid := pk.get_slice("|", 0)
 	var place := pk.get_slice("|", 1)
-	if multiplayer.is_server():
-		enter(multiplayer.get_unique_id(), tid, place)
+	if Net.am_server():
+		enter(Net.my_id(), tid, place)
 	else:
 		rpc_id(1, "s_enter", tid, place)
 
@@ -705,7 +705,7 @@ func ask_enter(zkey: String) -> void:
 func _me():
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return null
-	var p = game.players_by_peer.get(multiplayer.get_unique_id())
+	var p = game.players_by_peer.get(Net.my_id())
 	return p if p != null and is_instance_valid(p) else null
 
 
@@ -717,7 +717,7 @@ func _process(dt: float) -> void:
 	if game == null or all.is_empty():
 		return
 	_build_zones()
-	if Net.dedicated:
+	if Net.dedicated or Net.my_id() == 0:   # (0: dropped, this frame until main.gd quits / reloads)
 		return
 	if not at.is_empty():
 		var me = _me()
@@ -736,8 +736,8 @@ func _process(dt: float) -> void:
 		_show_hl(hover, true)
 	if hover != _sent_hover:
 		_sent_hover = hover
-		if multiplayer.is_server():
-			_set_hover(multiplayer.get_unique_id(), hover)
+		if Net.am_server():
+			_set_hover(Net.my_id(), hover)
 		else:
 			rpc_id(1, "s_hover", hover)
 	_ui_tick()
@@ -752,8 +752,8 @@ func _process(dt: float) -> void:
 		if e.lit:
 			_predicted[hover] = Time.get_ticks_msec()
 			anim(hover)
-			if multiplayer.is_server():
-				press(multiplayer.get_unique_id(), e.tid, e.bid)
+			if Net.am_server():
+				press(Net.my_id(), e.tid, e.bid)
 			else:
 				rpc_id(1, "s_press", e.tid, e.bid)
 		else:

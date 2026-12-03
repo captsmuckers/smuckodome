@@ -1717,7 +1717,7 @@ func _c_flash(text: String) -> void:
 func _my_it_index() -> int:
 	if not multiplayer.has_multiplayer_peer():
 		return -1
-	return (_cl.get("its", []) as Array).find(multiplayer.get_unique_id())
+	return (_cl.get("its", []) as Array).find(Net.my_id())
 
 
 func _cl_st(i: int) -> String:
@@ -1864,7 +1864,7 @@ func _update_wedge(i: int) -> void:
 func _update_tag(i: int, pid: int) -> void:
 	var tag: Label3D = _tags[i]
 	var p = game.players_by_peer.get(pid)
-	if p == null or not is_instance_valid(p) or (multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()):
+	if p == null or not is_instance_valid(p) or (multiplayer.has_multiplayer_peer() and pid == Net.my_id()):
 		tag.visible = false   # (not over your own head: it would cover Grandma's screen)
 		return
 	tag.visible = true

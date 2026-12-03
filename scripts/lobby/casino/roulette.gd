@@ -556,7 +556,7 @@ func _c_shake() -> void:
 
 
 func _me_id() -> int:
-	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	return Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 
 
 func _process(dt: float) -> void:

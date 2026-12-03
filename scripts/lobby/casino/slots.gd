@@ -925,7 +925,7 @@ func _c_owner(i: int, pid: int) -> void:
 	if i < _owner.size():
 		_owner[i] = pid
 		var kp = kps[i]
-		kp.status = "IN USE" if pid != 0 and pid != multiplayer.get_unique_id() else ""
+		kp.status = "IN USE" if pid != 0 and pid != Net.my_id() else ""
 		kp.status_col = Color(1, 0.6, 0.3)
 		kp.redraw(btn._my_chips())
 
@@ -953,7 +953,7 @@ func _process(dt: float) -> void:
 		var a: Dictionary = mc.anim
 		var fxd: Dictionary = mc.fx
 		var want := int(kps[i].shown)   # (the paytable follows the bet I'm typing, between spins)
-		if a.is_empty() and want >= MIN_BET and want != int(mc.bet) and int(_owner[i]) in [0, multiplayer.get_unique_id()]:
+		if a.is_empty() and want >= MIN_BET and want != int(mc.bet) and int(_owner[i]) in [0, Net.my_id()]:
 			mc.bet = want
 			_fill_paytable(mc)
 		if not a.is_empty():
@@ -1024,7 +1024,7 @@ func _result(mc: Dictionary, a: Dictionary) -> void:
 	mc.fx = {"t": [1.4, 2.2, 3.5, 6.0][lvl], "lvl": lvl, "win": win}
 	(mc.win_l as Label3D).text = "WIN %s" % Chips.fmt(amount)
 	var mi := _mc.find(mc)
-	if mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == multiplayer.get_unique_id():
+	if mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == Net.my_id():
 		kps[mi]._flash_now("WIN %s" % Chips.fmt(amount), Color(0.5, 1.0, 0.45), 2.5)
 		kps[mi].redraw(btn._my_chips())
 	var txt := Chips.fmt(amount)   # (what it paid: "WIN 125"; the floating number is what you gained, "+100")
@@ -1064,7 +1064,7 @@ func _pop(mc: Dictionary, text: String, c: Color, size: float, life: float) -> v
 	# Over the machine for onlookers; on my own machine its camera (focus_xf) cuts off everything above ~1.9 m,
 	# so the pop comes up over the top row of the reels instead (2026-12-03: WIN 125 was off the top of the screen).
 	var mi := _mc.find(mc)
-	var mine: bool = mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == multiplayer.get_unique_id() and btn.engaged(id)
+	var mine: bool = mi >= 0 and multiplayer.has_multiplayer_peer() and int(_owner[mi]) == Net.my_id() and btn.engaged(id)
 	var y0 := 1.5 if mine else 2.0
 	l.position = Vector3(0.7 if mine else 0.65, y0, 0)
 	if mine:
@@ -1190,7 +1190,7 @@ func button_lit(bid: String) -> bool:
 	if i < 0 or i >= _owner.size():
 		return false
 	var own := int(_owner[i])
-	if own != 0 and own != multiplayer.get_unique_id():
+	if own != 0 and own != Net.my_id():
 		return false
 	if bid.ends_with(".spin") or bid.ends_with(".lever"):
 		return i >= _mc.size() or (_mc[i].anim as Dictionary).is_empty()

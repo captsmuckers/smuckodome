@@ -61,7 +61,7 @@ func _ready() -> void:
 
 ## Am I on a team right now? (-1 = not a team match)
 func my_team() -> int:
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	return int(me.team) if me != null and is_instance_valid(me) else -1
 
 
@@ -71,7 +71,7 @@ func send(text: String, team := false) -> void:
 	if text == "":
 		return
 	if multiplayer.is_server():
-		_say(multiplayer.get_unique_id(), text, team)
+		_say(Net.my_id(), text, team)
 	else:
 		_s_say.rpc_id(1, text, team)
 
@@ -145,7 +145,7 @@ func system(text: String) -> void:
 
 
 func _deliver(to: int, line: Array) -> void:
-	if to == multiplayer.get_unique_id():
+	if to == Net.my_id():
 		if not Net.dedicated:
 			_c_line(line[0], line[1], line[2], line[3], line[4])
 	elif multiplayer.get_peers().has(to):

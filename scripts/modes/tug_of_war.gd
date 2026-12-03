@@ -704,7 +704,7 @@ func _process(dt: float) -> void:
 	_flash = maxf(0.0, _flash - dt * 4.0)
 	_target.color = Color(1, 0.85, 0.3).lerp(Color(1, 1, 1), _flash)
 	_target.scale = Vector2.ONE * (1.0 + _flash * 0.45)
-	var me = game.players_by_peer.get(multiplayer.get_unique_id()) if multiplayer.has_multiplayer_peer() else null
+	var me = game.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
 	if me != null and is_instance_valid(me) and Input.is_action_just_pressed("slap") and _held_kind(me) == "rope":
 		var off := _since if _since < BEAT * 0.5 else _since - BEAT
 		if off >= -EARLY and off <= LATE:

@@ -113,7 +113,7 @@ func show_hud(h: Dictionary) -> void:
 			_prac_l.text = "PRACTICE  %d:%02d" % [s / 60, s % 60]
 		return
 	var pg: Dictionary = h.pregame
-	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var host: bool = Net.i_am_host()
 	var t := int(pg.get("t", 0))
 	_title.text = str(h.get("title", ""))

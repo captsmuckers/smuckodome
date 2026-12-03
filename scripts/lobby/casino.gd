@@ -425,7 +425,7 @@ func _flush_results() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _c_result(tid: String, pid: int, stake: int, pay: int) -> void:
-	var mine := multiplayer.has_multiplayer_peer() and pid == multiplayer.get_unique_id()
+	var mine := multiplayer.has_multiplayer_peer() and pid == Net.my_id()
 	if mine:
 		last_result = {"tid": tid, "stake": stake, "pay": pay, "t": Time.get_ticks_msec()}
 		if game != null and game.hud != null and game.hud.get("wallet") != null:
@@ -505,7 +505,7 @@ func casino_bet(tid: String, kind: String, amount: int) -> void:
 
 func _exit_tree() -> void:
 	_cam_release()   # (never leave anyone in a casino camera)
-	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or game == null:
+	if not Net.am_server() or game == null:
 		return
 	teardown()
 
@@ -990,7 +990,7 @@ func _sync(dt: float) -> void:
 	_sync_t = 0.0
 	for p in mode.players():
 		var pid: int = p.peer_id
-		if not _sent.has(pid) and pid != multiplayer.get_unique_id():
+		if not _sent.has(pid) and pid != Net.my_id():
 			on_join(pid)
 		var w := wallet(pid)
 		var held := {}
@@ -1118,7 +1118,7 @@ var card_now := {}             # (labs) the card on screen, with "tid"
 
 
 func active_card() -> Dictionary:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p) or not L.inside(p.global_position):
 		return {}
@@ -1279,7 +1279,7 @@ func _unhide() -> void:
 
 
 func _rehide() -> void:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p) or _hide_how == 0:
 		return
@@ -1292,7 +1292,7 @@ func _rehide() -> void:
 
 
 func focus_now() -> Array:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid) if game != null else null
 	if p == null or not is_instance_valid(p) or not L.inside(p.global_position) and me.get("seat", []).is_empty():
 		return []
@@ -1347,7 +1347,7 @@ func _c_let_go() -> void:
 
 
 func _leave_tick() -> void:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var p = game.players_by_peer.get(pid)
 	if p != null and is_instance_valid(p):
 		var at: Vector3 = p.global_position
@@ -1485,7 +1485,7 @@ func table_here() -> String:
 
 ## Where the camera's player is (you, or whoever a spectator follows); INF = nobody.
 func _viewer_pos() -> Vector3:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	if game.rig != null and int(game.rig.watch_peer) != 0:
 		pid = int(game.rig.watch_peer)
 	var p = game.players_by_peer.get(pid)
@@ -1496,7 +1496,7 @@ func _viewer_pos() -> Vector3:
 
 ## Is the camera's player (you, or whoever a spectator follows) in the casino?
 func _viewer_inside() -> bool:
-	var pid := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	if game.rig != null and int(game.rig.watch_peer) != 0:
 		pid = int(game.rig.watch_peer)
 	var p = game.players_by_peer.get(pid)

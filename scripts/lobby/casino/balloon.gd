@@ -431,7 +431,7 @@ func _c_out(nm: String, m: float, pay: int, i: int) -> void:
 	tw.parallel().tween_property(l, "position:y", l.position.y + 0.8, 2.2)
 	tw.tween_property(l, "modulate:a", 0.0, 0.4)
 	AudioS.at("cash", centre() + Vector3(0, 2.0, -1.0), 0.8, 1.0 + 0.1 * (i % 3))
-	if multiplayer.has_multiplayer_peer() and int(cs.seats[i]) == multiplayer.get_unique_id():
+	if multiplayer.has_multiplayer_peer() and int(cs.seats[i]) == Net.my_id():
 		AudioS.at("slot_coins", desk_at(i), 0.9, 1.0)
 
 
@@ -452,7 +452,7 @@ func _c_pop(m: float) -> void:
 	_board.modulate = Color(1.0, 0.4, 0.35)
 	var lose := false
 	for w in cs.get("who", []):
-		if multiplayer.has_multiplayer_peer() and int(w[4]) == multiplayer.get_unique_id() and float(w[3]) <= 0.0:
+		if multiplayer.has_multiplayer_peer() and int(w[4]) == Net.my_id() and float(w[3]) <= 0.0:
 			lose = true
 	if lose:
 		AudioS.at("trombone", centre() + Vector3(0, 2, -2), 0.7, 1.0)
@@ -606,11 +606,11 @@ func _draw() -> void:
 		(_st_l[i] as Label3D).text = txt
 		(_st_l[i] as Label3D).modulate = col
 		var kp = kps[i]
-		var mine: bool = multiplayer.has_multiplayer_peer() and int((cs.get("seats", [0, 0, 0, 0]) as Array)[i]) == multiplayer.get_unique_id()
+		var mine: bool = multiplayer.has_multiplayer_peer() and int((cs.get("seats", [0, 0, 0, 0]) as Array)[i]) == Net.my_id()
 		kp.status = ""
 		if mine:
 			for wv in who:
-				if int(wv[4]) == multiplayer.get_unique_id():
+				if int(wv[4]) == Net.my_id():
 					kp.status = ("OUT ×%.2f" % float(wv[3])) if float(wv[3]) > 0.0 else ("IN " + Chips.fmt(int(wv[2])))
 					kp.status_col = Color(0.5, 1.0, 0.5) if float(wv[3]) > 0.0 else Color(1, 0.85, 0.3)
 	if ph == "idle" and _balloon != null and not _balloon.visible and not _confetti.emitting:
@@ -659,7 +659,7 @@ func button_lit(bid: String) -> bool:
 	var i: int = sp[0]
 	if i < 0:
 		return false
-	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
 	var own := int((cs.get("seats", [0, 0, 0, 0]) as Array)[i])
 	if own != 0 and own != me:
 		return false
@@ -682,7 +682,7 @@ func button_label(bid: String) -> String:
 	var sp := _split(bid)
 	if str(sp[1]) == "cash" and str(cs.get("ph", "")) == "up":
 		for wv in cs.get("who", []):
-			if multiplayer.has_multiplayer_peer() and int(wv[4]) == multiplayer.get_unique_id() and float(wv[3]) <= 0.0:
+			if multiplayer.has_multiplayer_peer() and int(wv[4]) == Net.my_id() and float(wv[3]) <= 0.0:
 				return "CASH OUT %s" % Chips.fmt(pay_of(int(wv[2]), mult_at(_t)))
 	return ""
 

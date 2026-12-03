@@ -919,7 +919,7 @@ func prompt_for(p) -> String:
 func _process(dt: float) -> void:
 	if game == null or not multiplayer.has_multiplayer_peer():
 		return
-	var me = game.players_by_peer.get(multiplayer.get_unique_id())
+	var me = game.players_by_peer.get(Net.my_id())
 	if not _cam_set and game.rig != null and me != null and is_instance_valid(me):
 		_cam_set = true
 		game.rig.yaw = PI if me.global_position.z < 0.0 else 0.0
@@ -983,7 +983,7 @@ func _reticle_tick(me) -> void:
 		_reticle.material_override = mt
 		_reticle.visible = false
 		add_child(_reticle)
-	var st: Array = _st.get(multiplayer.get_unique_id(), [])
+	var st: Array = _st.get(Net.my_id(), [])
 	if me == null or not is_instance_valid(me) or st.is_empty() or int(st[0]) <= 0 or int(st[1]) != 0 or game.rig == null or me.knocked > 0.0:
 		_reticle.visible = false
 		return
