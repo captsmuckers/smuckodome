@@ -698,9 +698,10 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var dur := pos.distance_to(to) / 40.0
 			m.shot_fx(pos + Vector3.UP * 0.5, to, dur, "rock")
 			if tgt != null:
-				var tg = tgt
+				var tg_id: int = tgt.get_instance_id()   # (an id, not the node: a lambda holding a freed node errors)
 				var fn := func():
-					if is_instance_valid(tg):
+					var tg = instance_from_id(tg_id)
+					if tg != null and is_instance_valid(tg):
 						tg.apply_central_impulse((fa * 9.0 + Vector3.UP * 4.0) * tg.mass)
 						tg.knock(0.6)
 						m.hit_kid(tg, pw * am, t, pid)
@@ -721,9 +722,10 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var to: Vector3 = target.global_position - pos
 			to.y = 0.0
 			p.apply_central_impulse((to.normalized() * clampf(to.length() * 2.2, 4.0, 13.0) + Vector3.UP * 1.5) * p.mass)
-			var tg = target
+			var tg_id: int = target.get_instance_id()
 			var fn := func():
-				if is_instance_valid(tg):
+				var tg = instance_from_id(tg_id)
+				if tg != null and is_instance_valid(tg):
 					m.hit_kid(tg, pw * am, t, pid)
 					tg.knock(0.5)
 					m.game.fx("poof", tg.global_position, 1.0)
@@ -732,11 +734,14 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var tg = target
 			var land: Vector3 = tg.global_position - (tg.global_position - pos).normalized() * 0.9
 			m.respawn(p, Vector3(land.x, maxf(tg.global_position.y, 1.0), land.z))
+			var tg_id: int = tg.get_instance_id()
+			var p_id: int = p.get_instance_id()
 			var fn := func():
-				if is_instance_valid(tg) and is_instance_valid(p):
-					tg.knock(0.35)
-					m.hit_kid(tg, pw * am / 4.0, t, pid)
-					m.game.fx("poof", tg.global_position + Vector3.UP * 0.5, 0.8)
+				var who = instance_from_id(tg_id)
+				if who != null and is_instance_valid(who) and instance_from_id(p_id) != null:
+					who.knock(0.35)
+					m.hit_kid(who, pw * am / 4.0, t, pid)
+					m.game.fx("poof", who.global_position + Vector3.UP * 0.5, 0.8)
 			for i in 4:
 				m.later(0.3 * i + 0.05, fn)
 		# ---------------- FIZZY FINN

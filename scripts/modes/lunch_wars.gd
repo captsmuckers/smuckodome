@@ -4891,11 +4891,13 @@ func pet_fetch(pid: int, tgt, spot: Vector3, pw: float) -> String:
 		b.apply_central_impulse((to.normalized() * clampf(to.length() * 1.6, 4.0, 14.0) + Vector3.UP * 2.0) * b.mass)
 		var t: int = teams.get(pid, 0)
 		var bis := int(pt.bis)
+		var tgt_id: int = tgt.get_instance_id()   # (an id, not the node: a lambda holding a freed node errors)
 		var fn := func():
-			if is_instance_valid(tgt) and toys.has(bis):
-				_deal(tgt, pw, t, pid, toys[bis].b.global_position, {})
-				if tgt.has_meta("is_player"):
-					tgt.knock(0.6)
+			var tg = instance_from_id(tgt_id)
+			if tg != null and is_instance_valid(tg) and toys.has(bis):
+				_deal(tg, pw, t, pid, toys[bis].b.global_position, {})
+				if tg.has_meta("is_player"):
+					tg.knock(0.6)
 		later(clampf(to.length() / 12.0, 0.15, 0.9), fn)
 	else:
 		pt.order = {"kind": "guard", "spot": spot, "until": _clock + 8.0}
