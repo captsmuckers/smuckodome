@@ -46,6 +46,7 @@ extends "res://scripts/modes/round_mode.gd"
 ##   +-0.09), and the 4 sizes took 5-6 min against check_game's 400 s. Now ddg_roast (2, 4, 8) +
 ##   ddg_roast_big (12, 16), per-size 0 < e < 0.8 plus a pooled band (0.12-0.55; 0.12-0.65 for the two-geese sizes); ROAST_T_TWO 14 -> 12 s.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "duck_duck_goose",
 	"name": "DUCK DUCK GOOSE",
@@ -2680,7 +2681,7 @@ func _update_rings(want: Dictionary) -> void:
 		if w[0] is Vector3:
 			at = w[0]
 		elif w[0] != null and is_instance_valid(w[0]):
-			at = w[0].global_position + Vector3.DOWN * 0.82
+			at = Interp.drawn_pos(w[0]) + Vector3.DOWN * 0.82
 		else:
 			continue
 		if not _rings.has(key) or not is_instance_valid(_rings[key]):
@@ -2719,6 +2720,7 @@ func _update_costumes() -> void:
 			if cur != null and is_instance_valid(cur[1]):
 				cur[1].queue_free()
 			var n := _make_costume(s, goose, pickers.has(pid), bool(pickers.get(pid, false)), rst.has(pid))
+			Interp.off(n)   # its thermometer moves every frame; it rides the drawn body
 			p.add_child(n)
 			cur = [sig, n]
 			_costume[pid] = cur

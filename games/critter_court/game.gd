@@ -41,6 +41,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## critter_reload (the self-refilling launcher, no rack), critter_ui (the widgets' client state, the arrow's
 ## target, the short prompts, the card's numbers vs the constants, the overtime). CC_LOG=1 prints a trace.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
 	"id": "critter_court",
 	"name": "CRITTER COURT",
@@ -2846,6 +2847,8 @@ func _update_people(dt: float) -> void:
 			if want != "":
 				var look: Dictionary = Animals.build(p, int(st[1]), p.hat)
 				cur = {"key": want, "look": look, "ticket": _make_ticket(p, int(st[1])), "fx": _make_status(p)}
+				Interp.off(look["root"])   # animated every frame (Animals.animate): rides the drawn body
+				Interp.off(cur["ticket"])
 				_looks[pid] = cur
 		if cur.is_empty():
 			continue

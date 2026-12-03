@@ -174,6 +174,7 @@ func respawn(p, where = null) -> void:
 		p.vehicle.remove(p, false)
 	var pos: Vector3 = where if where != null else spawn_point(p.peer_id, randi() % 4) + Vector3.UP * 0.5
 	p.global_transform = Transform3D(Basis(), pos)
+	p.reset_physics_interpolation()   # drawn at the new place at once, not sliding there (game.gd _interp_guard)
 	p.linear_velocity = Vector3.ZERO
 	p.angular_velocity = Vector3.ZERO
 	p.last_v = Vector3.ZERO

@@ -22,6 +22,7 @@ extends "res://scripts/lobby/casino/table.gd"
 ## Buzz never leaves the lobby: a match load frees all of it. The one leftover: players who were
 ## WASTED or worse get 20 s of hiccups (a sound and a hop, nothing else) in the next match.
 
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const DRINKS := [
 	{"id": "suds", "name": "SUDS", "price": 10, "buzz": 18, "col": Color(1.0, 0.78, 0.25), "foam": true},
 	{"id": "pacifico", "name": "PACIFICO", "price": 10, "buzz": 26, "col": Color(1.0, 0.86, 0.42), "bottle": true},
@@ -949,6 +950,7 @@ func _process(dt: float) -> void:
 		var tag: Label3D = _tags.get(pid)
 		if tag == null or not is_instance_valid(tag):
 			tag = Build.label(p, "", Vector3(0, 1.55, 0), 40, Color(1, 0.6, 0.7))
+			Interp.off(tag)   # bobs every frame
 			tag.pixel_size = 0.006
 			tag.outline_size = 8
 			_tags[pid] = tag

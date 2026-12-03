@@ -23,6 +23,7 @@ var _flash := 0.0                  # a bonk on red: the ghost pulses for a momen
 
 func _ready() -> void:
 	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame (_process)
 	global_transform = Transform3D()
 	_ghost_mat = _mat(Color(0.35, 1.0, 0.45, 0.35))
 	_red_mat = _mat(Color(1.0, 0.3, 0.25, 0.5))
