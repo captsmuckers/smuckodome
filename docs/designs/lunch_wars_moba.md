@@ -731,6 +731,50 @@ which scout 15 m), the controller layout (section 11 of DESIGN.md; one 2-line co
 counter, the key-hint line hidden under the MOBA HUD, `lunch_endgame` (by hand) and the steal assertion for `LW_FULL`
 runs, which also print the sides and builds.
 
+## 17c. Round 3 (2026-12-03): endings, bot builds, pad selling, balance
+
+**Endings (bots, `_push_tick` / `_bot_push_plan` / `_steal_window`):**
+- Team strength = levels ($120 each) + item value + half the wallet (`_kid_power`). `_rating` (whole teams) and `_edge`
+  (only kids up now or awake within N s) drive the bots: a won fight = what's up of ours 1.5x theirs, and that push takes
+  the whole team (6v6's home guard too), with no repairs or sends meanwhile. Timer / wave pushes need 90% of our strength
+  up; a team under 80% of the other's farms its half and defends; a push backs off under 60%.
+- With a gap open and no steal window the push fights the defenders (over 75%) or backs off (it used to stand round the
+  clubhouse for minutes, 3/3 up on both sides).
+- Steal window: more of us at their clubhouse than they can bring to the carry (their kids up or awake within 20 s:
+  **one slap drops the lunch**, so carries with their team up always died), or 2+ of us with their team mostly napping;
+  and our wave on their ROOF SPRINKLER (it shoots toys first), or the roof down, or them napping. Bots steal from 10:00
+  (at 7:00 6v6 matches ended at 8-10 min). A thief whose window shuts on the way, or under 35% HP, drops the role.
+- Carries: the carrier goes home down the lane with fewer of their towers (it always took the road and died under its
+  outer tower); escorts body-block behind it and hit the kid chasing it (within 14 m) before toys. Carrier speed x0.9
+  (63%; at 56% bot carriers died 15 m short of the blanket).
+- 6v6 / late: naps +3.5 s a minute from 10:00 (was 2) and x1.1 a kid a side above 3 (6v6 x1.3); buyback $100 + $10 x
+  level + net worth / 15 (was $50 + $10 x level); napping bots buy back only to save the lunch / clubhouse or join a won
+  push. Hurt bots keep pushing (down to 15%) while the other team is mostly napping.
+- `LW_DEBUG` prints PUSH (start / end with strength), END (every 5 s from 10:00: window, kids near, jobs), STEAL, CARRY
+  (every 2 s: spot, HP, chasers, escorts) and RETURN lines.
+
+**Results (full `LW_FULL` bot matches, random heroes, final code):** 3v3: 3 of 6 ended in a steal (12:35, 17:49, 18:25);
+6v6: 2 of 4 (10:58, 18:55), and 4 of 4 one change earlier (8:15, 9:53, 14:17, 18:57; steals then allowed from 7:00).
+Round 2's 3v3 baseline in this session: to the bell with 17 steal tries. Not yet the ≥4/5 and ≥3/5 targets: the bells now
+come from a team that's ahead on walls but never gets a 20 s window (a 3v3 needs 2 of 3 napping long).
+
+**Bot builds:** section 7 (six finished items per role, boots first, PADS vs a fed enemy, actives used); proved by
+`lunch_pot` (`bot_builds`: every hero's bot ends with its six finished items, SNEAKERS among its first two buys, PADS
+in the first three vs a fed enemy).
+
+**Controller:** shop open, D-pad down from the last shop row moves onto your item slots, R3 sells (`pad_sell` in
+`lunch_pot`). Pad Y is taken in `_input` by lunch_ui.gd: the pre-game and the first Y of an end-match vote go to the vote,
+otherwise Y is the ultimate and never reaches the HUD (`pad_y`). Outside the shop D-pad right steps the item slot
+(wrapping), D-pad left stays push-to-talk.
+
+**Balance (25 random-hero 3v3 bot matches, winner = steal or the bell tie-break):** PIP 70% (17 of 24), WES 63%, SADIE
+52%, FINN 50%, BEA 42%, BRI 41%, BO 33% (12 games), KEV 29% (5 of 17). Changed: KEV 340 HP (was 320) and +2 damage a
+level (was 1.5); PIP 25 damage (was 26) and PILLOW FIGHT 240 / 330 / 420 (was 260 / 360 / 460). WES and BO left alone
+(WES close to the line, BO too few games).
+
+**Next:** a 3v3 conversion that doesn't need a 2-kill window (the steal window is the limit now); more balance runs
+on the final code; a bot use for WALKIE-TALKIE (COMING!).
+
 ## 18. Open questions for the owner
 
 None open. Answered on 2026-11-29: WES raises either team's broken toys; his pets are capped at 6; signatures unlock
