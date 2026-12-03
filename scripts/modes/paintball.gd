@@ -235,12 +235,16 @@ func _deck_point(side: float) -> Vector3:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server says which map (_c_map)
-	var id := Maps.pick(Net.players.size())
+	var id: String = game.replay_level if Maps.MAPS.has(game.replay_level) else Maps.pick(Net.players.size())   # (after a practice round: the same map)
 	last_map = id
 	_set_map(id)
 	for pid in Net.audience():
 		if pid != 1:
 			rpc_id(pid, "_c_map", id)
+
+
+func level_key() -> String:
+	return map_id
 
 
 func _set_map(id: String) -> void:

@@ -485,7 +485,9 @@ teams from 4 players). Every tile is tagged with its type, its length (QUICK / M
 add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS 3+ / MAX 12): out-of-range games are
 greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
 Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
-how-to-play card shows for 10 s (5 s when everyone present saw that card this session). The lobby takes up to 16
+pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
+PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
+vote menu), the how-to-play card on Tab. The lobby takes up to 16
 players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
 
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with

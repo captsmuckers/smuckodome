@@ -128,7 +128,9 @@ func request_mode(id: String) -> void:
 
 func server_load_mode(id: String) -> void:
 	_state = "play"
-	if mode != null and mode_id != "lobby":
+	# After a practice round the same match reloads for real: same teams (scripts/pregame.gd).
+	var keep_plan = mode.team_plan.duplicate() if mode != null and _pregame.after_practice and id == mode_id else null
+	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
 	_bcast("_c_load_mode", [id])
 	_c_load_mode(id)
@@ -137,31 +139,19 @@ func server_load_mode(id: String) -> void:
 	# Fresh teams that avoid recent teammates (scripts/teams.gd): mode.team_of() uses the plan, and
 	# spawning in plan order (RED, BLUE, RED...) makes modes' own "smaller team" rules agree with it.
 	var order: Array = Net.players.keys()
+	replay_level = ""   # (read by the mode's build_static: the practice round's level again)
 	if id != "lobby":
-		mode.team_plan = Teams.plan_peers(Net.players)
+		mode.team_plan = keep_plan if keep_plan != null else Teams.plan_peers(Net.players)
 		order = Teams.spawn_order(mode.team_plan)
 	mode.server_start()
 	for pid in order:
 		spawn_player(pid)
 	Net.log_line("Mode: %s" % mode.title)
-	# How-to-play card first: the round waits (players can move around) until it runs out
-	# or everyone presses Jump.
-	if id != "lobby" and Intros.has_card(id) and Net.lab == "" and not Net.short_rounds and not OS.get_cmdline_user_args().has("--no-intro"):
-		_state = "intro"
-		_intro_t = INTRO_TIME
-		# (5 s when everyone here has already seen this card this session: games review 2026-11-29)
-		var all_seen := not Net.players.is_empty()
-		for pid in Net.players:
-			if not (_cards_seen.get(pid, {}) as Dictionary).has(id):
-				all_seen = false
-		if all_seen:
-			_intro_t = INTRO_SEEN_TIME
-		for pid in Net.players:
-			if not _cards_seen.has(pid):
-				_cards_seen[pid] = {}
-			_cards_seen[pid][id] = true
-		_ready_set.clear()
-		_intro_prev.clear()
+	# The pre-game first (scripts/pregame.gd): a 30 s clock over a fly-over of the level, ready-up, the practice vote.
+	if _pregame.wanted(id):
+		_pregame.begin()
+	else:
+		_pregame.after_practice = false
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -316,8 +306,9 @@ func _physics_process(dt: float) -> void:
 	if _state != "results" and mode_id != "lobby":
 		_endvote_tick(dt)
 		_lab_end(dt)
+	_pregame.lab_tick(dt)
 	if _state == "intro":
-		_intro_tick(dt)
+		_pregame.tick(dt)
 		_check_falls()
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
@@ -326,7 +317,9 @@ func _physics_process(dt: float) -> void:
 		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)
 		_check_tape(dt)
 		_check_falls()
-		if mode_id != "lobby" and mode.is_over():
+		if _pregame.practice_tick(dt):
+			pass   # a practice round ended: no results, no pay; the same level reloads for real
+		elif mode_id != "lobby" and mode.is_over():
 			_state = "results"
 			_results_t = RESULTS_TIME
 			var txt: String = mode.results_text()
@@ -351,8 +344,15 @@ func _physics_process(dt: float) -> void:
 		_hud_t = 0.0
 		var h: Dictionary = mode.hud()
 		if _state == "intro":
-			h["intro"] = {"id": mode_id, "t": ceili(_intro_t), "ready": _ready_set.size(), "total": players_by_peer.size()}
+			h["pregame"] = _pregame.hud()
+			h["title"] = mode.title   # (the game's name: some modes put a status line in their title)
 			h["timer"] = -1.0
+			h["lines"] = []
+			h["center"] = ""
+			h.erase("bars")
+		elif _pregame.practicing:
+			h["practice"] = maxi(ceili(_pregame.practice_t), 0)
+		h["practice_ok"] = _pregame.allowed
 		if _state == "results":
 			h["timer"] = -1.0
 			h["center"] = ""
@@ -391,6 +391,9 @@ func request_end_local() -> void:
 
 func end_request(pid: int) -> void:
 	if not is_server or mode_id == "lobby" or _state == "results" or not Net.players.has(pid):
+		return
+	if Net.is_host(pid) and _pregame.practicing:
+		_pregame.end_practice()   # the host cuts the practice round short: on to the real match
 		return
 	if Net.is_host(pid):
 		_end_early("%s (the host) ended the match" % Net.players[pid].name)
@@ -435,6 +438,9 @@ func _endvote_tick(dt: float) -> void:
 func _end_early(why: String) -> void:
 	_endvote_t = -1.0
 	_endvote.clear()
+	if _pregame.practicing:
+		_pregame.end_practice()   # (the vote passed during practice: on to the real match)
+		return
 	_state = "results"
 	_results_t = 5.0
 	var txt := "MATCH ENDED EARLY\n%s\n\nNo results or Smuckbucks for this one. Back to the yard!" % why
@@ -466,31 +472,35 @@ func _lab_end(dt: float) -> void:
 					get_tree().quit()
 
 
-const INTRO_TIME := 10.0        # (14 -> 10, games review 2026-11-29)
-const INTRO_SEEN_TIME := 5.0    # when everyone present has seen this card this session
-static var _cards_seen := {}    # server: peer -> {mode id: true} (how-to-play cards shown this session)
+## The pre-game before a match (scripts/pregame.gd): ready-up clock, practice vote, host start.
+const Pregame = preload("res://scripts/pregame.gd")
+var _pregame = Pregame.new(self)
+var replay_level := ""   # server, while a mode loads: the level key to build again (after a practice round)
 var _shot_cam: Array = (func():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--cam="):
 			return Array(a.substr(6).split_floats(","))
 	return []).call()
-var _intro_t := 0.0
-var _ready_set := {}
-var _intro_prev := {}
+var _intro_t:   # (the pre-game clock; wall_audit.gd holds it up)
+	get:
+		return _pregame.t
+	set(v):
+		_pregame.t = v
 
 
-func _intro_tick(dt: float) -> void:
-	_intro_t -= dt
-	for pid in players_by_peer:
-		var b: int = inputs.get(pid, {}).get("b", 0)
-		if (b & 1) and not (int(_intro_prev.get(pid, 0)) & 1):
-			_ready_set[pid] = true
-		_intro_prev[pid] = b
-	var everyone := not players_by_peer.is_empty() and _ready_set.size() >= players_by_peer.size()
-	if _intro_t <= 0.0 or everyone:
-		_state = "play"
-		announce("GO!", true)
-		Net.log_line("Round starts (%s)" % ("everyone ready" if everyone else "time"))
+## Client -> server: a pre-game request ("practice" vote, host "start", host "practice_on" / "practice_off").
+@rpc("any_peer", "call_remote", "reliable")
+func pregame_ask(what: String) -> void:
+	if is_server:
+		_pregame.ask(multiplayer.get_remote_sender_id(), what)
+
+
+## Called by the local HUD (the {vote} key in a pre-game, the vote menu's PRACTICE switch).
+func pregame_local(what: String) -> void:
+	if is_server:
+		_pregame.ask(multiplayer.get_unique_id(), what)
+	else:
+		rpc_id(1, "pregame_ask", what)
 
 
 func _check_falls() -> void:
@@ -554,6 +564,9 @@ func _send_local_input(dt: float) -> void:
 			b |= 128
 		if Input.is_action_pressed("crouch"):
 			b |= 256
+		if hud != null and hud.last_hud.has("pregame"):
+			m = Vector2.ZERO   # the pre-game's fly-over owns the camera: you stand still (Jump still readies up)
+			r = Vector2.ZERO
 	elif rig != null:
 		aim = rig.aim()
 	_press.step(b)

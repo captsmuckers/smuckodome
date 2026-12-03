@@ -504,6 +504,15 @@ func is_over() -> bool:
 	return phase == "done"
 
 
+## Practice (scripts/pregame.gd): one round, ended just before the next one would start.
+func practice_done() -> bool:
+	return round_n > 1 or phase == "done" or (phase == "post" and _phase_t <= 0.25)
+
+
+func practice_time() -> float:
+	return round_time + COUNTDOWN + POST + OVERTIME_MAX + 5.0
+
+
 func match_winners() -> Array:
 	if format() == "Teams":
 		if team_wins[0] == team_wins[1]:

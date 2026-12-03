@@ -99,7 +99,7 @@ func _pick_track() -> String:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server tells them which track (_c_track)
-	var t := _pick_track()
+	var t: String = game.replay_level if TRACKS.has(game.replay_level) else _pick_track()   # (after a practice round: the same track)
 	last_track = t
 	_set_track(t, _grid_cols())
 	for pid in Net.audience():   # (spectators too)
@@ -139,6 +139,21 @@ func _set_track(t: String, cols := 2) -> void:
 	T.setup(self)
 	T.build()
 	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
+
+
+func level_key() -> String:
+	return track_id
+
+
+## The pre-game fly-over: one lap of the track's waypoints (scripts/flyover.gd).
+func flyover_path() -> Array:
+	if T == null or T.wp.is_empty():
+		return []
+	var pts: Array = []
+	for p in T.wp:
+		pts.append(T.g3(p))
+	pts.append(T.g3(T.wp[0]))
+	return pts
 
 
 @rpc("authority", "call_remote", "reliable")

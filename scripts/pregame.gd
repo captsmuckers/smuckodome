@@ -1,0 +1,389 @@
+extends RefCounted
+## The pre-game before every match (owner, 2026-12-03). Server side; game.gd owns one (game._pregame).
+##
+## Flow: a mode loads -> PRE-GAME (game._state "intro"): a 30 s clock while the camera flies over the level
+## (scripts/flyover.gd via camera_rig.gd; the how-to-play card is on Tab). Everyone can READY UP ({jump});
+## once everyone is ready the clock drops to 5 s. Players can vote for a PRACTICE round ({vote}); more than
+## half of the people voting yes = practice. The host decides on top: {use} starts now, {vote} cycles their
+## call on practice (the vote decides -> YES -> NO -> the vote decides). The lobby's host setting
+## (vote menu: PRACTICE ON / OFF, saved in the host's settings.cfg) turns practice off completely.
+##   practice: the match runs for mode.practice_time() s, or until mode.practice_done() / mode.is_over()
+##   (round_mode: one round). It pays nothing and records nothing (no results, no ledger, no titles), then
+##   the SAME level reloads (game.replay_level, mode.level_key()) with the same teams and a 15 s pre-game.
+## Labs and --no-intro skip all of it (the round starts at once), except --lab=pregame_* (below).
+## Bots (--bot clients) are always ready.
+
+const Intros = preload("res://scripts/intros.gd")
+const TIME := 30.0             # the pre-game clock
+const ALL_READY := 5.0         # ...drops to this when everyone is ready
+const AFTER_PRACTICE := 15.0   # the pre-game after a practice round (everyone has seen the level)
+const CFG := "user://settings.cfg"
+
+var game
+var t := 0.0                   # seconds left
+var ready := {}                # peer -> true
+var votes := {}                # peer -> true: wants a practice round
+var host_call := 0             # 1 = the host says practice, -1 = the host says no, 0 = the vote decides
+var offer := false             # this pre-game offers a practice round
+var allowed := true            # host setting: practice rounds at all
+var practicing := false        # a practice round is running
+var practice_t := 0.0          # its seconds left
+var after_practice := false    # the next load is the real match after a practice round
+var how := ""                  # how the last pre-game ended: "time", "ready", "host"
+var post_practice := false     # this pre-game comes right after a practice round
+var _prev := {}                # peer -> buttons last tick (presses, not holds)
+
+
+func _init(g) -> void:
+	game = g
+	var cfg := ConfigFile.new()
+	cfg.load(CFG)
+	allowed = bool(cfg.get_value("host", "practice", true))
+	if OS.get_cmdline_user_args().has("--no-practice"):
+		allowed = false
+	if Net.lab.begins_with("pregame"):
+		allowed = Net.lab != "pregame_off"
+
+
+## Does this mode load get a pre-game? (Not the lobby, not labs, short rounds or --no-intro.)
+func wanted(id: String) -> bool:
+	if id == "lobby" or not Intros.has_card(id) or Net.short_rounds or OS.get_cmdline_user_args().has("--no-intro"):
+		return false
+	return Net.lab == "" or Net.lab.begins_with("pregame")
+
+
+func begin() -> void:
+	game._state = "intro"
+	offer = allowed and not after_practice
+	t = AFTER_PRACTICE if after_practice else TIME
+	post_practice = after_practice
+	after_practice = false
+	practicing = false
+	ready.clear()
+	votes.clear()
+	host_call = 0
+	_prev.clear()
+	how = ""
+
+
+## People in the match (the roster: spectators and a mode's own CPU bodies don't count).
+func roster() -> Array:
+	return Net.players.keys()
+
+
+func humans() -> Array:
+	return roster().filter(func(pid): return not Net.is_bot(pid))
+
+
+func all_ready() -> bool:
+	var r := roster()
+	if r.is_empty():
+		return false
+	for pid in r:
+		if not ready.has(pid):
+			return false
+	return true
+
+
+func practice_votes() -> int:
+	var n := 0
+	for pid in votes:
+		if Net.players.has(pid) and not Net.is_bot(pid):
+			n += 1
+	return n
+
+
+## Will the pre-game end in a practice round?
+func wants_practice() -> bool:
+	if not offer or not allowed:
+		return false
+	if host_call != 0:
+		return host_call > 0
+	var n := humans().size()
+	return n > 0 and practice_votes() * 2 > n
+
+
+func tick(dt: float) -> void:
+	t -= dt
+	for pid in roster():
+		if Net.is_bot(pid):
+			ready[pid] = true
+	for pid in ready.keys():
+		if not Net.players.has(pid):
+			ready.erase(pid)
+	for pid in votes.keys():
+		if not Net.players.has(pid):
+			votes.erase(pid)
+	for pid in game.players_by_peer:
+		var b: int = int(game.inputs.get(pid, {}).get("b", 0))
+		var pressed: int = b & ~int(_prev.get(pid, 0))
+		_prev[pid] = b
+		if pressed & 1:
+			ask(pid, "ready")
+		if pressed & 8 and Net.is_host(pid):
+			ask(pid, "start")
+	_check_ready()
+	if t <= 0.0:
+		_go()
+
+
+## A player's request: "ready", "practice" (vote toggle; the host cycles their call), "start" (host),
+## "practice_on" / "practice_off" (host: the lobby setting).
+func ask(pid: int, what: String) -> void:
+	if not Net.players.has(pid):
+		return
+	var host := Net.is_host(pid)
+	match what:
+		"practice_on", "practice_off":
+			if host:
+				set_allowed(what == "practice_on")
+			return
+	if game._state != "intro" or game.mode_id == "lobby":
+		return
+	match what:
+		"ready":
+			ready[pid] = true
+			_check_ready()
+		"practice":
+			if not offer or not allowed:
+				return
+			if host:
+				host_call = {0: 1, 1: -1, -1: 0}[host_call]
+			elif votes.has(pid):
+				votes.erase(pid)
+			else:
+				votes[pid] = true
+		"start":
+			if host:
+				how = "host"
+				t = 0.0
+				_go()
+
+
+## Everyone's ready: the clock drops to ALL_READY (it never goes back up).
+func _check_ready() -> void:
+	if all_ready() and t > ALL_READY:
+		t = ALL_READY
+		if how == "":
+			how = "ready"
+
+
+func set_allowed(on: bool) -> void:
+	allowed = on
+	if not on:
+		offer = false
+	if not Net.lab.begins_with("pregame"):
+		var cfg := ConfigFile.new()
+		cfg.load(CFG)
+		cfg.set_value("host", "practice", on)
+		cfg.save(CFG)
+	Net.log_line("Practice rounds: %s" % ("on" if on else "off"))
+
+
+func _go() -> void:
+	if game._state != "intro":
+		return
+	if how == "":
+		how = "time"
+	game._state = "play"
+	if wants_practice():
+		practicing = true
+		practice_t = float(game.mode.practice_time())
+		game.announce("PRACTICE!", true)
+		Net.log_line("Practice round starts (%s)" % how)
+	else:
+		game.announce("GO!", true)
+		Net.log_line("Round starts (%s)" % how)
+	_lab_go()
+
+
+## Every play tick, after mode.server_tick. True when a practice round just ended (the caller stops there).
+func practice_tick(dt: float) -> bool:
+	if not practicing:
+		return false
+	practice_t -= dt
+	if game.mode.is_over() or game.mode.practice_done() or practice_t <= 0.0:
+		end_practice()
+		return true
+	return false
+
+
+## Practice is over (or the host / the end-match vote cut it short): same level again, for real.
+func end_practice() -> void:
+	practicing = false
+	after_practice = true
+	game.replay_level = str(game.mode.level_key())
+	game.announce("PRACTICE OVER", true)
+	Net.log_line("Practice round over")
+	_lab_practice_over()
+	game.request_mode(game.mode_id)
+
+
+## The HUD's "pregame" entry (clients draw scripts/ui/pregame_hud.gd from it).
+func hud() -> Dictionary:
+	return {"t": maxi(ceili(t), 0), "ready": ready.keys(), "n": roster().size(), "pv": votes.keys(),
+		"voters": humans().size(), "offer": offer and allowed, "host": host_call, "yes": wants_practice(),
+		"after": post_practice}
+
+
+# ------------------------------------------------------------------ labs: --lab=pregame_* (lab.sh, in bombs)
+## pregame_timer: nobody readies: the match starts when the 30 s run out.
+## pregame_ready: 3 stand-ins + a --bot (auto-ready); readying one by one keeps 30, the last drops it to 5.
+## pregame_force: the host starts at once; the host's NO beats a yes majority (no practice).
+## pregame_practice: a majority votes practice: practice runs, its match end pays nothing and records no round,
+##   the same level reloads with a 15 s pre-game offering no practice, then the real match records 1 round.
+## pregame_replay (kart): the host's End match during practice ends the practice, and the real match is on the
+##   same track (game.replay_level) with the same teams plan.
+## pregame_off: the host setting is off: votes are ignored, no practice key, straight to the match.
+var _lab_clock := 0.0
+var _lab_log := {}
+var _lab_phase := 0
+
+
+func lab_tick(dt: float) -> void:
+	if not Net.lab.begins_with("pregame"):
+		return
+	_lab_clock += dt
+	var lab := Net.lab
+	if _lab_phase == 0:
+		_lab_phase = 1
+		_lab_log["start_t"] = snappedf(t, 0.1)
+		_lab_log["start_state"] = game._state
+		if not lab in ["pregame_timer", "pregame_replay"]:
+			for k in 3:
+				Net.players[901 + k] = {"name": "Stand%d" % k, "color": Color.GRAY, "seq": 100 + k}
+		if lab == "pregame_ready":
+			Net.players[950] = {"name": "Bot", "color": Color.GRAY, "seq": 150, "bot": true}
+	if game._state != "intro" and not practicing and _lab_phase < 9 and not lab in ["pregame_practice", "pregame_replay"]:
+		return
+	match lab:
+		"pregame_ready":
+			_lab_at(2.0, func():
+				ask(901, "ready")
+				ask(902, "ready")
+				ask(1, "ready")
+				_lab_log["after_some"] = snappedf(t, 0.1)
+				_lab_log["bot_ready"] = ready.has(950))
+			_lab_at(4.0, func():
+				ask(903, "ready")
+				_lab_log["after_all"] = snappedf(t, 0.1))
+		"pregame_force":
+			_lab_at(2.0, func():
+				ask(901, "practice")
+				ask(902, "practice")
+				ask(903, "practice")
+				_lab_log["majority_yes"] = wants_practice()
+				ask(901, "start")   # not the host: nothing
+				_lab_log["start_by_guest"] = game._state
+				ask(1, "practice")   # host: YES
+				ask(1, "practice")   # host: NO
+				_lab_log["host_no"] = wants_practice()
+				ask(1, "start"))
+		"pregame_off":
+			_lab_at(2.0, func():
+				for pid in [1, 901, 902, 903]:
+					ask(pid, "practice")
+				_lab_log["votes"] = votes.size()
+				_lab_log["hud_offer"] = hud().offer
+				ask(1, "start"))
+		"pregame_practice":
+			if game._state == "intro" and _lab_phase == 1:
+				_lab_phase = 2
+				ask(901, "practice")
+				_lab_log["one_vote"] = wants_practice()
+				ask(902, "practice")
+				ask(903, "practice")
+				_lab_log["three_votes"] = wants_practice()
+				_lab_log["hud_offer"] = hud().offer
+				ask(1, "start")
+			elif _lab_phase == 3 and game._state == "intro":
+				# the real match's pre-game, after practice
+				_lab_phase = 4
+				_lab_log["after_t"] = snappedf(t, 0.1)
+				_lab_log["after_offer"] = hud().offer
+				_lab_log["after_level"] = str(game.mode.level_key())
+				ask(901, "practice")
+				_lab_log["after_votes"] = votes.size()
+				ask(1, "start")
+			elif _lab_phase == 4 and game._state == "play":
+				_lab_phase = 5
+				game.mode.time_left = 0.5   # end the real match: it records a round
+			elif _lab_phase == 5 and game._state == "results":
+				_lab_phase = 9
+				_lab_log["rounds_after_match"] = Net.rounds_played
+				_lab_finish(_lab_log.get("practice_rounds", -1) == 0 and _lab_log.rounds_after_match == 1
+					and _lab_log.get("practice_results", true) == false and _lab_log.three_votes and not _lab_log.one_vote
+					and _lab_log.after_t <= AFTER_PRACTICE + 0.1 and _lab_log.after_t > ALL_READY and not _lab_log.after_offer
+					and _lab_log.after_votes == 0)
+		"pregame_replay":
+			if game._state == "intro" and _lab_phase == 1:
+				_lab_phase = 2
+				ask(1, "practice")   # the host: YES
+				_lab_log["host_yes"] = wants_practice()
+				ask(1, "start")
+			elif _lab_phase == 3 and practicing and _lab_clock > 1.0:
+				_lab_phase = 4
+				game.end_request(1)   # the host's End match: ends the practice, not the match
+			elif _lab_phase == 4 and game._state == "intro":
+				_lab_phase = 9
+				var lvl := str(game.mode.level_key())
+				_lab_log["real_level"] = lvl
+				_lab_log["same_plan"] = game.mode.team_plan == _lab_log.get("plan", {})
+				_lab_finish(_lab_log.host_yes and lvl != "" and lvl == _lab_log.practice_level and _lab_log.same_plan
+					and Net.rounds_played == 0 and t == AFTER_PRACTICE)
+	if _lab_clock > 120.0:
+		_lab_finish(false)
+
+
+func _lab_at(when: float, f: Callable) -> void:
+	if _lab_clock - get_physics_dt() < when and _lab_clock >= when:
+		f.call()
+
+
+func get_physics_dt() -> float:
+	return 1.0 / float(Engine.physics_ticks_per_second)
+
+
+## The pre-game just ended (_go).
+func _lab_go() -> void:
+	if not Net.lab.begins_with("pregame"):
+		return
+	_lab_log["went_at"] = snappedf(_lab_clock, 0.1)
+	_lab_log["how"] = how
+	_lab_log["practice"] = practicing
+	match Net.lab:
+		"pregame_timer":
+			_lab_finish(not practicing and how == "time" and _lab_clock > TIME - 1.0 and _lab_clock < TIME + 1.0
+				and _lab_log.start_t == TIME)
+		"pregame_ready":
+			_lab_finish(how == "ready" and _lab_log.bot_ready and _lab_log.after_some > ALL_READY + 20.0
+				and _lab_log.after_all <= ALL_READY and _lab_clock < 4.0 + ALL_READY + 0.5)
+		"pregame_force":
+			_lab_finish(how == "host" and not practicing and _lab_log.majority_yes and not _lab_log.host_no
+				and _lab_log.start_by_guest == "intro" and _lab_clock < 2.5)
+		"pregame_off":
+			_lab_finish(not practicing and _lab_log.votes == 0 and not _lab_log.hud_offer and how == "host")
+		"pregame_practice", "pregame_replay":
+			if _lab_phase == 2:
+				if not practicing:
+					_lab_finish(false)
+					return
+				_lab_phase = 3
+				_lab_log["practice_level"] = str(game.mode.level_key())
+				_lab_log["plan"] = game.mode.team_plan.duplicate()
+				if Net.lab == "pregame_practice":
+					game.mode.time_left = 0.5   # the practice "match" ends: is_over() -> practice over, no results
+
+
+func _lab_practice_over() -> void:
+	if Net.lab != "pregame_practice":
+		return
+	_lab_log["practice_rounds"] = Net.rounds_played
+	_lab_log["practice_results"] = game._state == "results"
+
+
+func _lab_finish(ok: bool) -> void:
+	_lab_phase = 99
+	_lab_log["ok"] = ok
+	print("LAB %s %s %s" % [Net.lab, "PASS" if ok else "FAIL", JSON.stringify(_lab_log)])
+	game.get_tree().quit()
