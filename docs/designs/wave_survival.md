@@ -668,3 +668,38 @@ Every round is an hour of the work day. Hold out from 9 to 5 with staple guns, f
 Spend your hit money on doors, break-room snack perks, the Secret Santa mystery box and the Big Copier upgrade.
 Drag your downed friends to safety (or into the elevator shaft) and revive them before they get sent home.
 At 5 PM the elevator comes: clock out and get paid, or stay for overtime and gamble it all on one more round.
+
+---
+
+## CoD Zombies parity (2026-12-03)
+
+The owner's direction: mechanics and design as close to Call of Duty Zombies as possible; names, characters, art,
+map, weapons and perks stay original and office-themed. What the built game (v0.11.0) did against each CoD rule,
+and what changes. **Built** = in this pass; **kept** = ours already matches (or is a deliberate office twist).
+
+| CoD mechanic | Ours before | Change |
+|---|---|---|
+| Endless rounds; you play until everyone is down | 9-5 shift, elevator at 5 PM and every 2nd overtime round, hard stop at midnight (round 16) | **Built:** no midnight stop. The clock keeps going (1 AM, 2 AM... DAY 2). The elevator stays as the optional cash-out every 2nd round after 5 PM; the run ends when everyone is down or every person (not bot) has clocked out. WORKAHOLIC is now passing midnight standing. |
+| Horde size and HP scale per round; max 24 alive | (4+3r) x players, HP linear to r8 then x1.12; cap 24 | Kept (same shape as CoD's curve). **Built:** the spawn delay shrinks 5% a round like CoD's. |
+| Round-change cue: the chalk tally in the corner, a sting | a big "11:00 AM · ROUND 3" banner + a top line with the clock and coworkers left | **Built:** a CoD-style red tally (strokes to 5, numerals after) in the bottom-left corner that flashes and redraws at each round change, the hour under it; the sting plays at round start and end; no "left" counter (CoD has none). |
+| Points: +10 a hit, 50 body kill, 100 headshot, 130 melee | +10 hit, 60 gun kill, 100 thrown, 130 melee; no headshots | **Built:** headshots (the crosshair's camera ray through the head: 2x damage, +100 kill), body kills +50. Thrown-junk kills keep +100 (our physics twist). |
+| Points per barrier plank, capped per round | +$10 a board, $200 cap | Kept. |
+| Barriers: zombies tear planks, then climb in | 5 boards, tear, climb | Kept. |
+| Two weapon slots; magazine + reserve; reload | ONE slot (2 with SECOND MONITOR), one ammo pool, no reload, infinite stapler, empty box guns thrown away | **Built:** 2 slots (STAPLER + one), {rotate} swaps; every gun has a magazine and a reserve; {reload} reloads (auto on empty); the STAPLER has finite ammo (CoD's start pistol); empty guns stay in your hands until refilled. |
+| Wall buys + cheaper ammo from the same wall | yes (ammo about half) | Kept. **Built:** ammo for an upgraded (COPY) wall gun costs more ($1500), like CoD's 4500. |
+| Mystery box: random gun, take it or leave it, teddy bear moves it after some uses | Secret Santa (8 joke weapons), OUT OF OFFICE moves it after 6-10 uses, RE-GIFT after 8 s | Kept the box. **Built:** it never offers a gun you already hold; real "guns" join the pool (the HOLE PUNCH shotgun, the RUBBER BAND GATLING LMG) plus the wall guns. |
+| Perk machines (Juggernog, Speed Cola, Quick Revive, Double Tap, Stamin-Up, PhD, Mule Kick), limit 4, all lost on down | 5 snacks; ESPRESSO was fire rate + sprint; no reload perk; SECOND MONITOR = the 2nd slot | **Built:** 7 snacks: DONUT (5 hits), ESPRESSO (fire rate), ENERGY DRINK (revive / solo self-revive), DRIVE-THRU FRIES (2x reload, new, Restrooms), SUGAR RUSH (sprint, new, Conference Room), OFFICE BURRITO (stink blast when downed and when you reload an empty mag), SECOND MONITOR (a 3rd slot). Limit 4, all lost on down (and the 3rd gun with SECOND MONITOR). HUD perk icons. |
+| Pack-a-Punch: needs power, doubles damage/ammo, take it from the machine | THE BIG COPIER (power, $3000, 2x dmg/ammo, jams), the copy went straight to your hands | **Built:** the COPY waits in the tray: press TAKE within 15 s or it's shredded. |
+| Power switch turns on machines | the breaker in the IT Closet | Kept. |
+| Buyable doors/debris open the map | 7 doors, chip-in $250 | Kept (chip-in is our co-op twist). |
+| Power-ups (Max Ammo, Insta-Kill, Double Points, Nuke, Carpenter, Fire Sale), timers, a cap per round | 5 drops, 2% a kill, one per 30 s | **Built:** CoD's cap of 4 a round instead of the 30 s gap, blinking before they vanish, BUDGET SURPLUS (Fire Sale: the box costs $10 for 30 s), active timers as HUD icons. |
+| Special rounds (dogs) every few rounds, ending in a Max Ammo | FIRE DRILL at 5, 9, 13 | **Built:** every 4 rounds forever (5, 9, 13, 17...); the last temp drops a SUPPLY ORDER on the floor. |
+| Last stand: pistol, crawl, bleed out, revive, spectate until next round | down: crawl + infinite stapler, 30 s, revive 4 s, bench on the balcony (pies) | **Built:** last stand fires YOUR stapler with its ammo (a fresh mag; a loaner if you swapped it out). Kept the balcony (spectating + heckling is our twist). |
+| Traps cost points, need power | 3 traps, $1000 | Kept. |
+| Enemies climb in through windows, then path to you | yes (flow field) | Kept. |
+| Easter egg | keycards -> safe -> upload -> THE PROMOTION | Kept. |
+| Co-op squad of 4 | bots only in labs | **Built:** filler bots top the team up to 4; a person who joins takes a bot's place at the next round. Bots reload, swap, take box rolls, buy the new perks, collect power-ups, take their copy, and ride the elevator only when no person is staying. |
+
+**Not copied on purpose:** points into Smuckbucks (awards only, as before), friendly fire (knockback only), the
+balcony instead of a spectator camera, chip-in doors, junk throwing, REPLY-ALL / IT GUY / MIDDLE MANAGER / CEO
+(our special enemies stay).
