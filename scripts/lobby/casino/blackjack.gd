@@ -17,6 +17,8 @@ const SEATS := 6
 const MIN_BET := 10
 const MAX_BET := 250
 const START_BET := 25
+const SHUFFLE_AT := 0.5         # Grandma reshuffles at half a shoe (the match game's 25% left let a card counter
+                                # with a 10-250 spread beat the ~0.9% edge: 2026-12-03 odds audit)
 const BET_TIME := 20.0
 const TURN := 20.0
 const DEAL_GAP := 0.7
@@ -414,7 +416,7 @@ func _anyone_live() -> bool:
 
 
 func _deal() -> void:
-	if Rules.needs_shuffle(shoe):
+	if shoe.size() < 52 * Rules.DECKS * SHUFFLE_AT:
 		shoe = Rules.new_shoe(_rng)
 	phase = "play"
 	dealer = [_card(), _card()]
