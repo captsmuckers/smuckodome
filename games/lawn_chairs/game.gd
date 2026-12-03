@@ -19,7 +19,8 @@ extends "res://scripts/modes/round_mode.gd"
 ## - No rescue: a seat emptied by a drag-off stays empty and its sitter is out (the dragger can take it).
 ##   Chairs counted when the music stops: a chair LOST during the stop (over the fence) spares the standing
 ##   player who sat longest. Nobody seated at the bell: if everyone sat at some point (all dragged off) or
-##   nobody sat, the stop replays; otherwise the ones who never sat are out.
+##   nobody sat, the stop replays; otherwise the ones who never sat are out. All dragged off twice in a row:
+##   no third replay, the longest sitters keep the chairs (ends 1v1 tug loops on the last chair).
 ## - SIT_WINDOW 3.0 -> 3.15 s (the lag allowance). recompute_target folds/lobs chairs when someone leaves.
 ## - Overtime (the buzzer with 2+ level on seats): LAST CALL, one chair, short music, no fakes, no dog.
 ## - HUD: no lines but the 2-player score; calls are short (OUT: names, CHAIR LOST!, HANDS OFF!).
@@ -59,6 +60,8 @@ const HUSH := 0.7                       # silence before SIT! (sitting now is a 
 const FAKE_LEN := Vector2(0.9, 1.4)
 const SIT_WINDOW := 3.15                # 3 s + the most one-way lag we allow for (review 3.15 N1)
 const REVEAL := 1.5
+const OT_REVEAL := 0.8                   # LAST CALL: quicker stops, so three fit in round_mode's 20 s overtime
+const OT_MUSIC := Vector2(0.8, 1.5)
 const SIT_R := 1.4                      # how close to a seat {use} works
 const K_SEAT := 60.0
 const D_SEAT := 12.0
@@ -124,6 +127,7 @@ var _music_id := 0
 var outs_log: Array = []
 var sit_time := {}             # peer -> seconds seated this stop (tiebreak when nobody's seated at the check)
 var _nobody := 0               # stops in a row where nobody sat at all
+var _drag_replays := 0         # stops in a row replayed because every sitter got dragged off
 var _spared := 0               # labs: players spared by a chair lost during the stop
 var _lobs := 0                 # chairs Mrs. Okafor threw back this stop
 var _lob_cd := 0.0
@@ -307,6 +311,7 @@ func setup_round(n: int) -> void:
 	outs_log = []
 	_first_out_done = false
 	_nobody = 0
+	_drag_replays = 0
 	held_since.clear()
 	holder_of.clear()
 	slap_log.clear()
@@ -431,7 +436,7 @@ func _start_music(after_fake := false) -> void:
 		return
 	sit_time.clear()
 	if overtime:
-		stage_t = randf_range(1.0, 2.0)   # LAST CALL again: short music, no fakes, no dog
+		stage_t = randf_range(OT_MUSIC.x, OT_MUSIC.y)   # LAST CALL again: short music, no fakes, no dog
 		next_fake = false
 		return
 	next_fake = stop_i >= 1 and fakes < FAKE_MAX and randf() < float(FAKE_P[clampi(cfg_round - 1, 0, 2)])
@@ -454,6 +459,16 @@ func _check() -> void:
 			seated.append(pid)
 		else:
 			standing.append(pid)
+	var all_dragged := not small_mode and seated.is_empty() and not sit_time.is_empty() and sit_time.size() >= alive.size()
+	if all_dragged and _drag_replays >= 1:
+		# Everyone sat and got dragged off twice in a row (two players fighting over the last chair): no more
+		# replays, the longest sitters keep the chairs that were there and the rest are out.
+		var by: Array = alive.duplicate()
+		by.sort_custom(func(x, y): return float(sit_time.get(x, 0.0)) > float(sit_time.get(y, 0.0)))
+		seated = by.slice(0, clampi(_chairs_at_stop, 1, maxi(1, by.size() - 1)))
+		standing = alive.filter(func(pid): return not seated.has(pid))
+		all_dragged = false
+	_drag_replays = _drag_replays + 1 if all_dragged else 0
 	if small_mode:
 		if seated.is_empty() and not sit_time.is_empty():
 			seated = [_longest_sitter()]
@@ -507,7 +522,7 @@ func _check() -> void:
 	stop_i += 1
 	_lobs = 0
 	stage = "reveal"
-	stage_t = REVEAL
+	stage_t = OT_REVEAL if overtime else REVEAL
 	_set_radio(0)
 
 
@@ -601,7 +616,7 @@ func overtime_begin(tied: Array) -> bool:
 		_spawn_chair(Vector3(ring_radius(1), 0.1, 0), PI * 0.5)
 	_upright_all()
 	stage = "music"
-	stage_t = randf_range(1.0, 2.0)
+	stage_t = randf_range(OT_MUSIC.x, OT_MUSIC.y)
 	next_fake = false
 	_set_radio(1)
 	return true
@@ -624,6 +639,11 @@ func end_round(winners: Array) -> void:
 	if phase == "play":
 		_ended_in_ot = overtime
 		_ot_len = overtime_t if overtime else 0.0
+		# Overtime knock-outs can let round_mode end the round (one tied player left) before _finish runs:
+		# the labs still need their report.
+		if stage != "done" and Net.lab in ["lc_small", "lc_round12", "lc_three", "lc_overtime", "lc_big"]:
+			stage = "done"
+			_lab_round_over(winners)
 	super.end_round(winners)
 
 
@@ -1783,7 +1803,8 @@ func _lab_round_over(ids: Array) -> void:
 	elif Net.lab == "lc_big":
 		ok = ids.size() == 1 and _now <= round_time and stop_i >= 2 and int(lab_m.get("max_chairs", 99)) <= 10
 	else:
-		ok = ids.size() == 1 and _now <= round_time and stop_i >= 3 and int(lab_m.get("max_chairs", 99)) <= 8
+		# stops >= 2 (was 3): with no seat rescue (phase 2) drag-offs add outs, so 12 can finish in two stops.
+		ok = ids.size() == 1 and _now <= round_time and stop_i >= 2 and int(lab_m.get("max_chairs", 99)) <= 8
 	lab_m["result"] = "ok" if ok else "FAIL"
 	lab_report()
 
