@@ -98,6 +98,10 @@ var _shots: Array = []            # [{node, from, to, t, dur}]
 var _zones: Array = []            # [{node, until}]
 var _coins: Array = []            # [{label, t}]
 var _rects: Array = []
+var _board: PanelContainer        # the Tab scoreboard
+var _force_board := OS.get_cmdline_user_args().has("--lunch-board")   # (screenshots: show it without Tab)
+var _board_head: Array = []       # per team: [bar panel, KOs label, towers label, walls label]
+var _board_rows: Array = []       # per team: 6 x {row, port, plbl, name, lv, k, d, a, items: [TextureRect], nw}
 var _lbl_t := 0.0
 var stand_lbl := {}               # (kept for the mode's old API)
 
@@ -272,6 +276,7 @@ func _build_ui() -> void:
 	_build_map()
 	_build_pick_card()
 	_build_shop()
+	_build_board()
 	_build_tip()
 
 
@@ -535,6 +540,171 @@ func _build_pick_card() -> void:
 	_pick_chip = _lbl(_ui, 22, GOLD, true, 8)
 	_anchor(_pick_chip, 0.5, 0, 0.5, 0, -200, 130, 200, 160)
 	_pick_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## The Tab scoreboard (Dota / League style, icons and numbers only): per team a header (colour, KOs, towers and
+## walls left) and a row per kid: hero portrait, name, level, K / D / A, the 6 item icons, net worth. Your row
+## is outlined. The goals run along the bottom as 3 chips.
+func _build_board() -> void:
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(cc)
+	_board = _panel(cc, Color(0.08, 0.06, 0.14, 0.94), Color(1, 1, 1, 0.3), 2, 16, 16, 12)
+	_board.visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_child(v)
+	var cols := [["", 44], ["", 150], ["LV", 34], ["K", 34], ["D", 34], ["A", 34], ["", 6 * 30 + 10], ["$", 70]]
+	for t in 2:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 6)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(hb)
+		var bar := _box(hb, Vector2(200, 26), m.TEAM_COLORS[t], Color(0, 0, 0, 0.6), 2, 6)
+		var bl := _lbl(bar, 15, Color.WHITE, true, 5)
+		bl.text = ["RED", "BLUE"][t]
+		_center_lbl(bl)
+		var heads: Array = [bar]
+		for ic in [["ko", "KO"], ["tower", "TW"], ["wall", "WL"]]:
+			var chip := _box(hb, Vector2(76, 26), Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.2), 1, 6)
+			var tr := _tex(chip, Vector2(20, 20))
+			tr.position = Vector2(4, 3)
+			tr.size = Vector2(20, 20)
+			tr.texture = icon(ic[0])
+			var l := _lbl(chip, 14, Color.WHITE, true, 4)
+			_anchor(l, 0, 0, 1, 1, 26, 0, -4, 0)
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if tr.texture == null:
+				l.text = ic[1]
+				_anchor(l, 0, 0, 1, 1, 4, 0, -4, 0)
+			heads.append(l)
+		_board_head.append(heads)
+		# Column heads.
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 6)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ch)
+		for c in cols:
+			var l := _lbl(ch, 11, Color(1, 1, 1, 0.55), true, 0)
+			l.custom_minimum_size = Vector2(c[1], 0)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.text = c[0]
+		var rows: Array = []
+		for k in 6:
+			var row := _box(v, Vector2(0, 30), Color(1, 1, 1, 0.05), Color(0, 0, 0, 0), 0, 8)
+			var hr := HBoxContainer.new()
+			hr.add_theme_constant_override("separation", 6)
+			hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			row.add_child(hr)
+			var pw := Control.new()
+			pw.custom_minimum_size = Vector2(cols[0][1], 30)
+			pw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hr.add_child(pw)
+			var port := _box(pw, Vector2(28, 28), Color(0.5, 0.5, 0.5), (m.TEAM_COLORS[t] as Color).lightened(0.2), 2, 14)
+			port.position = Vector2(8, 1)
+			port.size = Vector2(28, 28)
+			var pl := _lbl(port, 9, Color.WHITE, true, 3)
+			_center_lbl(pl)
+			var cells: Array = []
+			for c in range(1, 6):
+				var l := _lbl(hr, 14 if c > 1 else 13, Color.WHITE, true, 4)
+				l.custom_minimum_size = Vector2(cols[c][1], 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if c > 1 else HORIZONTAL_ALIGNMENT_LEFT
+				l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				l.clip_text = true
+				cells.append(l)
+			var ib := HBoxContainer.new()
+			ib.add_theme_constant_override("separation", 2)
+			ib.custom_minimum_size = Vector2(cols[6][1], 0)
+			ib.alignment = BoxContainer.ALIGNMENT_CENTER
+			ib.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hr.add_child(ib)
+			var items: Array = []
+			for i in 6:
+				var sq := _box(ib, Vector2(26, 26), Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.12), 1, 5)
+				sq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var tr := _tex(sq, Vector2(26, 26), 2.0)
+				items.append(tr)
+			var nw := _lbl(hr, 14, GOLD, true, 4)
+			nw.custom_minimum_size = Vector2(cols[7][1], 0)
+			nw.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			nw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rows.append({"row": row, "port": port, "plbl": pl, "name": cells[0], "lv": cells[1], "k": cells[2], "d": cells[3],
+				"a": cells[4], "items": items, "nw": nw})
+		_board_rows.append(rows)
+		if t == 0:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 6)
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(gap)
+	# The goals, as 3 chips.
+	var gr := HBoxContainer.new()
+	gr.alignment = BoxContainer.ALIGNMENT_CENTER
+	gr.add_theme_constant_override("separation", 8)
+	gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gr)
+	var goals := ["2 TOWERS", ">", "1 WALL", ">", "LUNCH", ">", "BLANKET"]
+	for g in goals:
+		if g == ">":
+			var a := _lbl(gr, 16, Color(1, 1, 1, 0.6), true, 0)
+			a.text = "▶"
+		else:
+			_chip(gr, g, Vector2(110, 26), Color(0.2, 0.17, 0.3), GOLD, 13)
+
+
+func _board_tick(cs: Dictionary) -> void:
+	var tab: bool = (_force_board or Input.is_action_pressed("scores") and get_window().has_focus()) and not bool(cs.get("pick", true))
+	m.tab_board = not bool(cs.get("pick", true))
+	_board.visible = tab
+	if not tab:
+		return
+	var kids: Dictionary = cs.get("kids", {})
+	var me_id := multiplayer.get_unique_id()
+	var by_team := [[], []]
+	for pid in kids:
+		var kt := clampi(int(kids[pid].t), 0, 1)
+		by_team[kt].append(pid)
+	var tw: Array = cs.get("tw", [[], []])
+	var walls: Array = cs.get("walls", [0, 0])
+	var kos: Array = cs.get("kos", [0, 0])
+	for t in 2:
+		var up := 0
+		for hp in tw[t]:
+			if int(hp) >= 0:
+				up += 1
+		var heads: Array = _board_head[t]
+		heads[1].text = str(int(kos[t]))
+		heads[2].text = "%d/5" % up
+		heads[3].text = "%d/12" % int(walls[t])
+		var list: Array = by_team[t]
+		list.sort()
+		for k in 6:
+			var r: Dictionary = _board_rows[t][k]
+			r.row.visible = k < list.size()
+			if not r.row.visible:
+				continue
+			var pid: int = list[k]
+			var kd: Dictionary = kids[pid]
+			var hi := int(kd.h)
+			var hero: Dictionary = H.HEROES[hi] if hi >= 0 and hi < H.HEROES.size() else {}
+			(r.port as Panel).add_theme_stylebox_override("panel", _sb((hero.get("c", Color(0.5, 0.5, 0.5)) as Color).darkened(0.15), (m.TEAM_COLORS[t] as Color).lightened(0.2), 2, 14, 0, 0))
+			r.plbl.text = hero_short(hero).left(4) if hi >= 0 else "?"
+			r.name.text = m.pname_of(pid).replace("Bot ", "")
+			r.lv.text = str(int(kd.lv))
+			r.k.text = str(int(kd.k))
+			r.d.text = str(int(kd.d))
+			r.a.text = str(int(kd.a))
+			for i in 6:
+				var ii: int = int(kd.it[i]) - 1 if i < (kd.it as Array).size() else -1
+				(r.items[i] as TextureRect).texture = icon(IT.ORDER[ii]) if ii >= 0 and ii < IT.ORDER.size() else null
+			var nwv := int(kd.get("nw", 0))
+			r.nw.text = ("$%.1fk" % (nwv / 1000.0)) if nwv >= 1000 else "$%d" % nwv
+			(r.row as Panel).add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.12) if pid == me_id else Color(1, 1, 1, 0.04),
+				GOLD if pid == me_id else Color(0, 0, 0, 0), 2 if pid == me_id else 0, 8, 0, 0))
 
 
 func _build_tip() -> void:
@@ -1136,6 +1306,7 @@ func _ui_tick(dt: float, me) -> void:
 	_prompt_box.visible = h._prompt.text != ""
 	_tip_tick(me)
 	_feed_tick()
+	_board_tick(m._cs)
 	_ui_t -= dt
 	if _ui_t > 0.0:
 		return

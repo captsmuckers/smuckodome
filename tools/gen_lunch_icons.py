@@ -465,6 +465,21 @@ ICONS = {
 <rect x="50" y="50" width="28" height="28" rx="4" fill="#ffe0c4" {S3}/>
 <g fill="#c8885a"><circle cx="28" cy="60" r="2"/><circle cx="36" cy="68" r="2"/><circle cx="92" cy="60" r="2"/><circle cx="100" cy="68" r="2"/></g>
 </g>'''),
+    "tower": ("#e8f0ff", "#4a5a8a", f'''
+<rect x="40" y="46" width="48" height="66" rx="5" fill="#d8b070" {S}/>
+<path d="M30 48 V28 H42 V38 H54 V28 H74 V38 H86 V28 H98 V48 Z" fill="#e8c890" {S}/>
+<rect x="56" y="70" width="16" height="22" rx="7" fill="{INK}"/>
+<path d="M64 28 V8 L86 15 L64 22" fill="#ff5a5a" {S3}/>
+<path d="M46 54 V104" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.45"/>'''),
+    "wall": ("#ffe8d8", "#a85a3a", f'''
+<rect x="14" y="30" width="100" height="72" rx="6" fill="#c8643a" {S}/>
+<path d="M14 54 H114 M14 78 H114 M44 30 V54 M84 30 V54 M30 54 V78 M64 54 V78 M98 54 V78 M44 78 V102 M84 78 V102" stroke="#8a3a1a" stroke-width="4"/>
+<rect x="14" y="30" width="100" height="72" rx="6" fill="none" {S}/>
+<path d="M22 38 H60" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.45"/>'''),
+    "ko": ("#fff0c8", "#c84a3a", f'''
+<path d="{star(64, 64, 50, 24, 8)}" fill="#ffd34d" {S}/>
+<path d="M44 50 L58 64 M58 50 L44 64 M70 50 L84 64 M84 50 L70 64" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>
+<path d="M50 84 Q64 76 78 84" fill="none" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>'''),
 }
 
 

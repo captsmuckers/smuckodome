@@ -179,6 +179,7 @@ var _first_blood := false
 var _peak_toys := [0, 0]
 var _push: Array = [{}, {}]            # per team: the bots' group push (see _push_tick)
 var steal_tries := [0, 0]              # per team: times it picked up the other lunch (labs)
+var tab_board := false                 # hud.gd: Tab shows our scoreboard (lunch_ui.gd) once the pick is over
 var cursor_mode := false               # client: the mouse is free (shop open, or Alt held): hud.gd reads it
 
 # results / awards (peer -> count)
@@ -3366,6 +3367,17 @@ func _me_record(pid: int) -> Dictionary:
 		"bb": float(d.bb_t), "bbc": buyback_cost(pid), "home": 1 if _in_yard_pid(pid) else 0, "pet": pet_card(pid)}
 
 
+## Net worth for the Tab scoreboard (Dota-style): wallet + what the kid's items cost, in $50 steps (so the
+## reliable SLOW channel doesn't resend on every coin).
+func net_worth(s: Dictionary) -> int:
+	var v := float(s.wallet)
+	for sl in heroes.kid(s.pid).items:
+		if not (sl as Dictionary).is_empty() and LunchItems.ITEMS.has(str(sl.k)):
+			var it: Dictionary = LunchItems.ITEMS[str(sl.k)]
+			v += LunchItems.total(str(sl.k)) * (float(sl.get("n", 1)) / float(it.stack) if it.has("stack") else 1.0)
+	return clampi(int(v / 50.0), 0, 255) * 50
+
+
 func _in_yard_pid(pid: int) -> bool:
 	var p = game.players_by_peer.get(pid)
 	return p != null and is_instance_valid(p) and _in_yard(p.global_position, teams.get(pid, 0))
@@ -3384,7 +3396,8 @@ func _client_state() -> Dictionary:
 			for sl in d.items:
 				it.append(LunchItems.idx(sl.k) + 1 if not (sl as Dictionary).is_empty() else 0)
 				st.append(int(sl.get("n", 0)))
-			kids[s.pid] = {"h": int(d.hero), "t": t, "lv": int(d.lv), "k": int(d.kills), "d": int(d.deaths), "a": int(d.assists), "it": it, "st": st}
+			kids[s.pid] = {"h": int(d.hero), "t": t, "lv": int(d.lv), "k": int(d.kills), "d": int(d.deaths), "a": int(d.assists), "it": it, "st": st,
+				"nw": net_worth(s)}
 	for p in players():
 		var pid: int = p.peer_id
 		var pc := clampi(int(ceilf(100.0 * float(kid_hp.get(pid, max_hp(pid))) / max_hp(pid))), 0, 100)
@@ -3484,7 +3497,7 @@ func _pack_slow() -> PackedByteArray:
 	for pid in kids:
 		var k: Dictionary = kids[pid]
 		var at := b.size()
-		b.resize(at + 22)
+		b.resize(at + 23)
 		b.encode_s32(at, pid)
 		b.encode_s8(at + 4, int(k.h))
 		b.encode_u8(at + 5, int(k.t))
@@ -3495,6 +3508,7 @@ func _pack_slow() -> PackedByteArray:
 		for i in 6:
 			b.encode_u8(at + 10 + i, int(k.it[i]))
 			b.encode_u8(at + 16 + i, mini(255, int(k.st[i])))
+		b.encode_u8(at + 22, clampi(int(k.nw) / 50, 0, 255))
 	b.append_array(PackedByteArray([0, 0]))
 	b.encode_u16(b.size() - 2, _tenths(_truck_back()))
 	return b
@@ -3590,7 +3604,7 @@ func _c_slow(b: PackedByteArray) -> void:
 	var nk := b.decode_u8(o)
 	o += 1
 	for k in nk:
-		if o + 22 > b.size():
+		if o + 23 > b.size():
 			break
 		var it: Array = []
 		var st: Array = []
@@ -3598,8 +3612,8 @@ func _c_slow(b: PackedByteArray) -> void:
 			it.append(b.decode_u8(o + 10 + i))
 			st.append(b.decode_u8(o + 16 + i))
 		kids[b.decode_s32(o)] = {"h": b.decode_s8(o + 4), "t": b.decode_u8(o + 5), "lv": b.decode_u8(o + 6), "k": b.decode_u8(o + 7),
-			"d": b.decode_u8(o + 8), "a": b.decode_u8(o + 9), "it": it, "st": st}
-		o += 22
+			"d": b.decode_u8(o + 8), "a": b.decode_u8(o + 9), "it": it, "st": st, "nw": b.decode_u8(o + 22) * 50}
+		o += 23
 	var truck := 0.0
 	if o + 2 <= b.size():
 		truck = b.decode_u16(o) / 10.0
