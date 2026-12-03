@@ -6,7 +6,7 @@ extends RefCounted
 ##                 more than it cost (three people sipping free WATER made 10 chips a minute each), blackjack
 ##                 reshuffles at half a shoe
 ##   casino_gone   chips of someone who leaves or drops are never lost or paid twice: a Rec Room round cashes out
-##                 its multiplier on a disconnect (it gave back only the stake), a result that lands after the
+##                 its multiplier on a disconnect (it gave back only the stake), so does BALLOON POP, a result that lands after the
 ##                 leaver refund pays only what's still owed, a refund in the gap before it lands in their file,
 ##                 and an all-in poker player who walks off still gets the pot they win
 ##   casino_quiet  no screen text lines in the casino (the owner: "I don't like reading a random text line on my
@@ -221,6 +221,34 @@ static func _gone() -> Array:
 			lab.m["cross_file"] = _file_chips(str(s.cross_key))   # 1000 - 20 + floor(20 x 1.05)
 			lab.m["cross_escrow"] = lab.casino.held_on("cross", GONE)
 			return true],
+		["balloon: bet", func(lab) -> bool:
+			var B = lab.casino.tables.balloon
+			_real(lab, GONE + 10, 1000, B.stand_pos(3))
+			return true, 0.4],
+		["balloon: up", func(lab) -> bool:
+			var B = lab.casino.tables.balloon
+			if not s.has("bal_presses"):
+				var r: Array = []
+				for b in ["s3.kC", "s3.k4", "s3.k0", "s3.play"]:
+					lab.casino.btn._rate.clear()
+					r.append(lab.casino.btn.use(GONE + 10, "balloon", b))
+				s["bal_presses"] = r
+				B.force_pop = 50.0
+				B.timer = 0.01
+			if B.phase != "up" or B.mult_at(B.t_up) < 1.5:
+				lab.casino._dirty.erase(GONE + 10)   # (no wallet send to a peer that isn't really there)
+				return false
+			lab.m["bal_presses"] = s.bal_presses
+			s["bal_mult"] = B.mult_at(B.t_up)
+			s["bal_key"] = _drop(lab, GONE + 10)   # drops at about x1.5: cashed out then, not just the stake back
+			return true, 1.2],
+		["balloon: in the file", func(lab) -> bool:
+			var got := _file_chips(str(s.bal_key))
+			lab.m["bal_file"] = got
+			var lo := 1000 - 40 + int(floor(40 * float(s.bal_mult)))
+			lab.m["bal_ok"] = got >= lo and got <= lo + 2   # (it cashes out on the next tick: a hair more)
+			lab.casino.tables.balloon.force_pop = 1.01
+			return true],
 		["late result", func(lab) -> bool:
 			_real(lab, LATE, 1000, L.at(Vector3(-2.0, 1.0, 4.4)))
 			var w: Dictionary = lab.casino.wallet(LATE)   # (the casino knows their wallet now)
@@ -295,7 +323,7 @@ static func _gone() -> Array:
 			return true, 0.5],
 		_report_step(func(m) -> bool:
 			return m.cross_presses == ["", "", "", "", ""] and absf(float(m.cross_mult) - 1.0555) < 0.001 and m.cross_held == 20 \
-				and m.cross_file == 1001 and m.cross_escrow == 0 \
+				and m.cross_file == 1001 and m.cross_escrow == 0 and m.bal_presses == ["", "", "", ""] and m.bal_ok \
 				and m.late_refunded == 1000 and m.late_file == 1050 and m.late_file2 == 1050 and m.gap_file == 1000 \
 				and m.pk_buy.count("") == 10 and m.pk_dan_allin == "" and m.pk_dan_place and m.pk_dan_chips == 2500 \
 				and m.pk_away_paid == 1000 and m.pk_conserved),
