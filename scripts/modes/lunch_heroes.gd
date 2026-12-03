@@ -30,7 +30,7 @@ const REGEN_HP := 1.0           # everyone's base HP regen a second
 ## order from 3. Ability fields: name, icon (ui/lunch/<icon>.png), aim (line / spot / self / ally / enemy),
 ## r (range m), cd / pow per rank, en (energy), tip (the tooltip line).
 const HEROES := [
-	{"id": "kev", "name": "BOX KEV", "role": "TANK", "c": Color(0.85, 0.62, 0.36), "hp": 320.0, "hpl": 20.0, "dmg": 22.0, "dmgl": 1.5,
+	{"id": "kev", "name": "BOX KEV", "role": "TANK", "c": Color(0.85, 0.62, 0.36), "hp": 340.0, "hpl": 20.0, "dmg": 22.0, "dmgl": 2.0,
 		"rng": 1.8, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "BOX BASH", "icon": "bash", "aim": "line", "r": 6.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [50.0, 80.0, 110.0, 140.0],
 			"tip": "Dash along your aim. The first enemy kid is knocked down for 1 s; toys in the way take x1.2."},
@@ -60,7 +60,7 @@ const HEROES := [
 			"tip": "Marbles on a 3 m circle for 3 s: enemies slip (slow) and take damage every second."},
 		"f": {"name": "SUPER SLINGSHOT", "icon": "slingshot", "aim": "line", "r": 25.0, "cd": [70.0, 60.0, 50.0], "en": 60, "pow": [250.0, 350.0, 450.0],
 			"tip": "A long line shot: big damage to the first kid it meets (toys don't stop it) and a huge knockback."}},
-	{"id": "pip", "name": "PJ PIP", "role": "MELEE", "c": Color(0.55, 0.6, 1.0), "hp": 250.0, "hpl": 16.0, "dmg": 26.0, "dmgl": 2.0,
+	{"id": "pip", "name": "PJ PIP", "role": "MELEE", "c": Color(0.55, 0.6, 1.0), "hp": 250.0, "hpl": 16.0, "dmg": 25.0, "dmgl": 2.0,
 		"rng": 1.8, "acd": 0.8, "spd": 1.08, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "PILLOW SMACK", "icon": "pillow", "aim": "self", "r": 0.0, "cd": [8.0, 7.0, 6.0, 5.0], "en": 20, "pow": [60.0, 90.0, 120.0, 150.0],
 			"tip": "Your next hit within 4 s does extra damage and knocks back."},
@@ -68,7 +68,7 @@ const HEROES := [
 			"tip": "3 s hidden from enemies further than 4 m (towers and toys ignore you), +20% speed. A hit out of it does +50%."},
 		"r": {"name": "TACKLE", "icon": "tackle", "aim": "enemy", "r": 6.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [50.0, 75.0, 100.0, 125.0],
 			"tip": "Lunge at the enemy kid nearest your crosshair: damage and a 0.5 s stun."},
-		"f": {"name": "PILLOW FIGHT", "icon": "pillowfight", "aim": "enemy", "r": 10.0, "cd": [80.0, 70.0, 60.0], "en": 70, "pow": [260.0, 360.0, 460.0],
+		"f": {"name": "PILLOW FIGHT", "icon": "pillowfight", "aim": "enemy", "r": 10.0, "cd": [80.0, 70.0, 60.0], "en": 70, "pow": [240.0, 330.0, 420.0],
 			"tip": "Jump to an enemy kid and smack them 4 times over 1.2 s; they can't move meanwhile."}},
 	{"id": "finn", "name": "FIZZY FINN", "role": "AREA", "c": Color(0.4, 0.9, 0.62), "hp": 230.0, "hpl": 14.0, "dmg": 18.0, "dmgl": 1.5,
 		"rng": 1.8, "acd": 1.0, "spd": 1.0, "reg": 3.5, "ranged": false, "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],

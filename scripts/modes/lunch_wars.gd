@@ -2998,6 +2998,7 @@ const PUSH_MAX := 150.0
 const STEAL_AT := 600.0     # bots only go for the lunch 10 minutes in (at 7:00 6v6 bot matches ended at 8-10 min)
 const WON_EDGE := 1.5       # a won fight: the kids up of ours are 1.5x what's up of theirs (levels + items)
 const LOST_EDGE := 0.6      # a lost fight: a push backs off under this (3v3: one of us napping is 0.67, two is 0.33)
+const SIEGE_EDGE := 0.75    # at their clubhouse with a gap open: fight the defenders over this, back off under it
 const GO_EDGE := 0.9        # a push on the timer or a wave starts only with this much of us up (no 2v3 dives)
 const CARRY_T := 20.0       # a carry takes ~25 s: kids of theirs awake within this count against a steal window
 const CRUSH_EDGE := 2.0     # their team mostly napping: hurt kids keep pushing, a hurt thief still goes in
@@ -3305,9 +3306,11 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 			return true
 		# A gap is open but no steal window: take the fight to their defenders (the teamfight decides it; standing
 		# round their clubhouse stalled bot matches for minutes).
-		if door != Vector3.INF and lunch_state[e] == 0 and _edge(t, 4.0) >= GO_EDGE:
+		if door != Vector3.INF and lunch_state[e] == 0:
 			var dk = _nearest_kid(e, pos, 14.0, t)
-			if dk != null:
+			if dk != null and _edge(t, 4.0) < SIEGE_EDGE:
+				pu.until = minf(pu.until, _clock)   # (clearly weaker there: back off instead of standing round)
+			elif dk != null:
 				br.tgt = dk
 				br.foe = dk
 				br.chase = true
@@ -4780,12 +4783,12 @@ func _lab_items(host) -> void:
 				s.wallet = 100.0
 				lab_m["candy"] = act(1, 4, LunchItems.idx("candy"))
 				lab_m["candy2"] = act(1, 4, LunchItems.idx("candy"))
-				lab_m["dmg_2candy"] = snappedf(heroes.attack_dmg(1) - (22.0 + 1.5 * 2), 0.1)
+				lab_m["dmg_2candy"] = snappedf(heroes.attack_dmg(1) - (22.0 + 2.0 * 2), 0.1)
 				s.wallet = 70.0
 				lab_m["bat"] = act(1, 4, LunchItems.idx("bat"))
 				lab_m["bat_wallet"] = int(s.wallet)
 				lab_m["bat_slots"] = LunchItems.count(heroes.kid(1))
-				lab_m["dmg_bat"] = snappedf(heroes.attack_dmg(1) - (22.0 + 1.5 * 2), 0.1)
+				lab_m["dmg_bat"] = snappedf(heroes.attack_dmg(1) - (22.0 + 2.0 * 2), 0.1)
 				s.wallet = 1000.0
 				var hp0 := max_hp(1)
 				lab_m["pads"] = act(1, 4, LunchItems.idx("pads"))

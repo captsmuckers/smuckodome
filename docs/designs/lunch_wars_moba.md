@@ -214,10 +214,10 @@ Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R),
 
 | Hero | Role | HP (+/lv) -> at 15 | Attack damage (+/lv) | Attack | Speed | Energy regen/s |
 |---|---|---|---|---|---|---|
-| BOX KEV | Tank | 320 (+20) -> 600 | 22 (+1.5) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
+| BOX KEV | Tank | 340 (+20) -> 620 | 22 (+2) | melee 1.8 m, 0.9 s | 1.0 | 2.5 |
 | BAND-AID BRI | Healer | 240 (+15) -> 450 | 18 (+1.5) | thrown cotton ball, 7 m, 1.1 s | 1.0 | 3.5 |
 | SLINGSHOT SADIE | Damage (ranged) | 220 (+14) -> 416 | 22 (+2) | pebble, 8 m, 0.9 s | 1.0 | 2.5 |
-| PJ PIP | Damage (melee) | 250 (+16) -> 474 | 26 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
+| PJ PIP | Damage (melee) | 250 (+16) -> 474 | 25 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
 | FIZZY FINN | Damage (area) | 230 (+14) -> 426 | 18 (+1.5) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
 | BUILDER BEA | Pusher | 270 (+17) -> 508 | 22 (+1.5), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
 | BUBBLES BO | Support (control) | 240 (+15) -> 450 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
@@ -261,7 +261,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 | Q | PILLOW SMACK (signature) | Your next slap within 4 s does +60 / 90 / 120 / 150 and knocks back | 8 / 7 / 6 / 5 | 20 |
 | E | SNEAK | 3 s invisible to enemies further than 4 m (towers and bots ignore you), +20% speed. A slap out of it does +50% | 22 / 20 / 18 / 16 | 35 |
 | R | TACKLE | Lunge at the enemy kid nearest the crosshair (up to 6 m): 50 / 75 / 100 / 125, stun 0.5 s | 14 / 12.5 / 11 / 9.5 | 30 |
-| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 260 / 360 / 460 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
+| F | PILLOW FIGHT | Jump to an enemy kid (up to 10 m) and smack them 4 times over 1.2 s, 240 / 330 / 420 in all; they can't move meanwhile | 80 / 70 / 60 | 70 |
 
 **FIZZY FINN**, area damage. The science-fair kid: soda, baking soda, static socks.
 
