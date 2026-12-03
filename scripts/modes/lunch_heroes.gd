@@ -13,6 +13,9 @@ extends RefCounted
 const LunchItems = preload("res://scripts/modes/lunch_items.gd")
 
 const MAX_LV := 15
+const CARRY_RECESS := 1.0  # SUDDEN RECESS (the last 4 minutes): the carrier keeps the plain holding speed (70%), to end games
+const CARRY_SPEED := 0.8   # the lunch carrier: x0.8 on top of player.gd's x0.7 for holding anything = 56% ("half speed"). It was x0.5
+                            # (35% in all, ~2 m/s): an 84 m carry took 40 s+ and full bot matches never ended in a steal.
 ## Total XP to reach level i + 1 (index 0 = level 1).
 const XP_TOTAL := [0, 90, 215, 360, 530, 720, 935, 1170, 1430, 1715, 2020, 2350, 2700, 3075, 3470]
 const SLOTS := ["q", "e", "r", "f"]
@@ -409,7 +412,7 @@ func tick(dt: float) -> void:
 				hs.remove_at(i)
 			else:
 				heal(pid, float(hs[i][0]) * dt)
-		p.mods = {"speed": speed(pid) * (0.5 if m.carrying_lunch(p) else 1.0)}
+		p.mods = {"speed": speed(pid) * ((CARRY_SPEED if not m._recess else CARRY_RECESS) if m.carrying_lunch(p) else 1.0)}
 		# Basic attacks are ours: player.gd's own slap is off while your hands are empty (it knocks kids down).
 		p.button_mask = -1 if p.grab_target != null else ~4
 		LunchItems.tick(self, p, d, dt)
@@ -698,9 +701,10 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var dur := pos.distance_to(to) / 40.0
 			m.shot_fx(pos + Vector3.UP * 0.5, to, dur, "rock")
 			if tgt != null:
-				var tg = tgt
+				var tg_id: int = tgt.get_instance_id()   # (an id, not the node: a lambda holding a freed node errors)
 				var fn := func():
-					if is_instance_valid(tg):
+					var tg = instance_from_id(tg_id)
+					if tg != null and is_instance_valid(tg):
 						tg.apply_central_impulse((fa * 9.0 + Vector3.UP * 4.0) * tg.mass)
 						tg.knock(0.6)
 						m.hit_kid(tg, pw * am, t, pid)
@@ -721,9 +725,10 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var to: Vector3 = target.global_position - pos
 			to.y = 0.0
 			p.apply_central_impulse((to.normalized() * clampf(to.length() * 2.2, 4.0, 13.0) + Vector3.UP * 1.5) * p.mass)
-			var tg = target
+			var tg_id: int = target.get_instance_id()
 			var fn := func():
-				if is_instance_valid(tg):
+				var tg = instance_from_id(tg_id)
+				if tg != null and is_instance_valid(tg):
 					m.hit_kid(tg, pw * am, t, pid)
 					tg.knock(0.5)
 					m.game.fx("poof", tg.global_position, 1.0)
@@ -732,11 +737,14 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			var tg = target
 			var land: Vector3 = tg.global_position - (tg.global_position - pos).normalized() * 0.9
 			m.respawn(p, Vector3(land.x, maxf(tg.global_position.y, 1.0), land.z))
+			var tg_id: int = tg.get_instance_id()
+			var p_id: int = p.get_instance_id()
 			var fn := func():
-				if is_instance_valid(tg) and is_instance_valid(p):
-					tg.knock(0.35)
-					m.hit_kid(tg, pw * am / 4.0, t, pid)
-					m.game.fx("poof", tg.global_position + Vector3.UP * 0.5, 0.8)
+				var who = instance_from_id(tg_id)
+				if who != null and is_instance_valid(who) and instance_from_id(p_id) != null:
+					who.knock(0.35)
+					m.hit_kid(who, pw * am / 4.0, t, pid)
+					m.game.fx("poof", who.global_position + Vector3.UP * 0.5, 0.8)
 			for i in 4:
 				m.later(0.3 * i + 0.05, fn)
 		# ---------------- FIZZY FINN
