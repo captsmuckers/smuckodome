@@ -46,6 +46,7 @@ const NET_T := 0.1
 const BOLD_T := 300.0                       # +100% pest HP every 5 minutes
 const MAX_QUEUE := 40                       # a jammed gate refuses more sends
 const BOUNCE_IMMUNE := 3.0                  # a bounced pest can't be bounced again for this long
+const MAX_LIVES := 40                       # leaks STEAL lives for the sender (WC3 LTW), up to this many
 
 ## Gadgets (tower kinds 1..5). cost[i] = price of level i+1.
 const TOWERS := [
@@ -63,13 +64,14 @@ const T_POOL := 4
 const T_TRAMP := 5
 
 ## Pests you send (kinds 0..5). inc = income per payout added for the rest of the match.
+## stock / rs: WC3-style send stock: at most `stock` sends banked, one more every `rs` seconds (from the unlock).
 const CREEPS := [
-	{"name": "GARDEN GNOME", "cost": 6, "inc": 1, "hp": 45.0, "spd": 1.5, "arm": "ceramic", "lives": 1, "bounty": 1, "unlock": 0.0, "n": 1, "tip": "slow, ceramic"},
-	{"name": "RACCOON", "cost": 12, "inc": 2, "hp": 60.0, "spd": 2.6, "arm": "fur", "lives": 1, "bounty": 2, "unlock": 45.0, "n": 1, "tip": "fast, furry"},
-	{"name": "ROBO MOWER", "cost": 25, "inc": 3, "hp": 260.0, "spd": 1.0, "arm": "metal", "lives": 2, "bounty": 4, "unlock": 150.0, "n": 1, "tip": "tank, metal"},
-	{"name": "DELIVERY DRONE", "cost": 30, "inc": 3, "hp": 100.0, "spd": 1.8, "arm": "metal", "lives": 1, "bounty": 5, "unlock": 240.0, "n": 1, "fly": true, "tip": "FLIES over the maze"},
-	{"name": "FLAMINGO FLOCK", "cost": 45, "inc": 4, "hp": 40.0, "spd": 2.1, "arm": "plain", "lives": 1, "bounty": 1, "unlock": 330.0, "n": 5, "tip": "5 plastic flamingos"},
-	{"name": "ICE CREAM TRUCK", "cost": 200, "inc": 12, "hp": 2200.0, "spd": 0.75, "arm": "metal", "lives": 5, "bounty": 20, "unlock": 540.0, "n": 1, "boss": true, "tip": "BOSS: 5 lives, won't bounce"},
+	{"name": "GARDEN GNOME", "cost": 6, "inc": 1, "hp": 45.0, "spd": 1.5, "arm": "ceramic", "lives": 1, "bounty": 1, "unlock": 0.0, "n": 1, "stock": 20, "rs": 1.0, "tip": "slow, ceramic"},
+	{"name": "RACCOON", "cost": 12, "inc": 2, "hp": 60.0, "spd": 2.6, "arm": "fur", "lives": 1, "bounty": 2, "unlock": 45.0, "n": 1, "stock": 12, "rs": 2.0, "tip": "fast, furry"},
+	{"name": "ROBO MOWER", "cost": 25, "inc": 3, "hp": 260.0, "spd": 1.0, "arm": "metal", "lives": 2, "bounty": 4, "unlock": 150.0, "n": 1, "stock": 6, "rs": 5.0, "tip": "tank, metal"},
+	{"name": "DELIVERY DRONE", "cost": 30, "inc": 3, "hp": 100.0, "spd": 1.8, "arm": "metal", "lives": 1, "bounty": 5, "unlock": 240.0, "n": 1, "stock": 6, "rs": 6.0, "fly": true, "tip": "FLIES over the maze"},
+	{"name": "FLAMINGO FLOCK", "cost": 45, "inc": 4, "hp": 40.0, "spd": 2.1, "arm": "plain", "lives": 1, "bounty": 1, "unlock": 330.0, "n": 5, "stock": 4, "rs": 8.0, "tip": "5 plastic flamingos"},
+	{"name": "ICE CREAM TRUCK", "cost": 200, "inc": 12, "hp": 2200.0, "spd": 0.75, "arm": "metal", "lives": 5, "bounty": 20, "unlock": 540.0, "n": 1, "stock": 2, "rs": 40.0, "boss": true, "tip": "BOSS: 5 lives, won't bounce"},
 ]
 const C_GNOME := 0
 const C_RACCOON := 1
@@ -390,7 +392,7 @@ func server_start() -> void:
 			n = MAX_LANES
 		"ltw_net":
 			n = 8
-		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys":
+		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys", "ltw_econ":
 			n = 4
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
 	_setup_lanes(n)
@@ -433,7 +435,14 @@ func _new_lane(i: int) -> Dictionary:
 	return {"i": i, "pid": -(i + 1), "bot": true, "name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "gold": START_GOLD, "inc": 0.0,
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
 		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
-		"brain": {}, "body": false, "count": 0}
+		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "stolen": 0}
+
+
+static func _full_stock() -> Array:
+	var out: Array = []
+	for cd in CREEPS:
+		out.append(int(cd.stock))
+	return out
 
 
 func _lane_of_pid(pid: int) -> int:
@@ -662,6 +671,8 @@ func send(i: int, k: int) -> String:
 	if not unlocked(k):
 		return "unlocks at %d:%02d" % [int(CREEPS[k].unlock) / 60, int(CREEPS[k].unlock) % 60]
 	var cd: Dictionary = CREEPS[k]
+	if int(L.stock[k]) <= 0:
+		return "out of stock (next in %ds)" % ceili(float(cd.rs) - float(L.st_t[k]))
 	if L.gold < cd.cost:
 		return "not enough gold ($%d)" % cd.cost
 	var t := target_of(i)
@@ -670,12 +681,26 @@ func send(i: int, k: int) -> String:
 	if lanes[t].queue.size() >= MAX_QUEUE:
 		return "%s's gate is jammed, wait a moment" % lanes[t].name
 	L.gold -= cd.cost
+	L.stock[k] = int(L.stock[k]) - 1
 	L.inc += cd.inc
 	sent_gold[L.pid] = sent_gold.get(L.pid, 0) + cd.cost
 	lanes[t].threat += cd.cost
 	for n in int(cd.n):
 		lanes[t].queue.append([k, i])
 	return ""
+
+
+## WC3 stock: every send type refills one at a time once it's unlocked.
+func _stock_tick(dt: float) -> void:
+	for L in lanes:
+		for k in CREEPS.size():
+			if int(L.stock[k]) >= int(CREEPS[k].stock) or not unlocked(k):
+				L.st_t[k] = 0.0
+				continue
+			L.st_t[k] = float(L.st_t[k]) + dt
+			if float(L.st_t[k]) >= float(CREEPS[k].rs):
+				L.st_t[k] = 0.0
+				L.stock[k] = int(L.stock[k]) + 1
 
 
 ## Pests get bolder as the match goes on: more HP for the same price (so late sends hurt and matches end).
@@ -769,8 +794,13 @@ func _leak(id: int) -> void:
 	L.lost_at = _clock
 	lives_lost[L.pid] = lives_lost.get(L.pid, 0) + n
 	if d.from >= 0:
-		var sp: int = lanes[d.from].pid
-		leaks_caused[sp] = leaks_caused.get(sp, 0) + n
+		var S: Dictionary = lanes[d.from]
+		leaks_caused[S.pid] = leaks_caused.get(S.pid, 0) + n
+		# WC3 LTW: a leak STEALS the lives: the sender gets them (rush-hour pests steal for nobody).
+		if S.alive and d.from != d.lane:
+			var got := clampi(MAX_LIVES - int(S.lives), 0, n)
+			S.lives += got
+			S.stolen = int(S.stolen) + got
 	game.fx("poof", _w(d.lane, Vector2(0, DOOR_Z), 1.0), 0.8)
 	if cd.get("boss", false):
 		game.announce("The ICE CREAM TRUCK got into %s's house! (-%d lives)" % [L.name, n])
@@ -779,8 +809,10 @@ func _leak(id: int) -> void:
 
 
 func _knock_out(L: Dictionary) -> void:
+	var victim := target_of(L.i)
 	L.alive = false
 	_out_order.append(L.i)
+	_catch_up(victim, L)
 	for id in creeps.keys():
 		if creeps[id].lane == L.i:
 			creeps.erase(id)
@@ -791,6 +823,21 @@ func _knock_out(L: Dictionary) -> void:
 	var left := _alive_lanes()
 	game.announce("%s's yard is OVERRUN! %d yard%s left" % [L.name, left.size(), "" if left.size() == 1 else "s"], true)
 	game.fx("boom", _w(L.i, Vector2(0, DOOR_Z), 1.5), 1.5)
+
+
+## WC3 LTW catch-up: the yard that the knocked-out player sent to gets a new attacker. If the new one
+## has more income than the old one had, the yard gets the difference once, as gold.
+func _catch_up(victim: int, old: Dictionary) -> void:
+	if victim < 0 or not lanes[victim].alive:
+		return
+	for A in lanes:
+		if A.alive and A.i != victim and target_of(A.i) == victim:
+			var bonus := maxf(0.0, float(A.inc) - float(old.inc))
+			if bonus > 0.0:
+				lanes[victim].gold += bonus
+				lanes[victim].catchup = float(lanes[victim].get("catchup", 0.0)) + bonus
+				_tell(lanes[victim].pid, "+$%d catch-up gold" % int(bonus))
+			return
 
 
 func _alive_lanes() -> Array:
@@ -1137,7 +1184,7 @@ func _bot_send(L: Dictionary) -> Dictionary:
 	var opts: Array = []
 	var wsum := 0.0
 	for k in CREEPS.size():
-		if not unlocked(k) or L.gold < CREEPS[k].cost:
+		if not unlocked(k) or L.gold < CREEPS[k].cost or int(L.stock[k]) <= 0:
 			continue
 		var w: float = 1.0 + CREEPS[k].cost / 20.0
 		if k == C_DRONE and air < 3:
@@ -1215,6 +1262,7 @@ func _sim(dt: float) -> void:
 	if not _quiet:
 		_bots_tick(dt)
 	_income_tick(dt)
+	_stock_tick(dt)
 	if not _quiet:
 		_rush_tick(dt)
 	_queue_tick(dt)
@@ -1327,7 +1375,11 @@ func _shared_state() -> Dictionary:
 		for e in L.queue + L.rq:
 			coming[e[0]] += 1
 		inc.append(coming)
-		l.append([L.pid, L.name, L.lives, L.alive, int(L.gold), int(BASE_INCOME + L.inc), target_of(L.i), int(path_len(L.dist) * 10.0)])
+		var rf: Array = []
+		for k in CREEPS.size():
+			rf.append(int(float(L.st_t[k]) / float(CREEPS[k].rs) * 100.0))
+		l.append([L.pid, L.name, L.lives, L.alive, int(L.gold), int(BASE_INCOME + L.inc), target_of(L.i), int(path_len(L.dist) * 10.0),
+			L.stock.duplicate(), rf, L.towers.size()])
 	for id in creeps:
 		var d: Dictionary = creeps[id]
 		inc[d.lane][d.k] += 1
@@ -2203,7 +2255,7 @@ func _view(p, li: int) -> Dictionary:
 			port = _card_tower(items, gold, li, _sel)
 		else:
 			port = _card_build(items, gold)
-		var sp := _card_sends(items, gold, tgt)
+		var sp := _card_sends(items, gold, tgt, me)
 		if port.is_empty():
 			port = sp
 		v.card = {"title": str(TOWERS[_vis_kinds[li][_sel]].name) if _sel >= 0 and _vis_kinds[li][_sel] != 0 else "BUILD  ·  SEND", "items": items}
@@ -2221,7 +2273,8 @@ func _tower_tip(k: int, lv: int) -> Array:
 	var T: Dictionary = TOWERS[k]
 	var i := clampi(lv - 1, 0, 2)
 	var out := [ROLE[k] + "."]
-	out.append("Damage %d · range %.1f · every %.2f s (%s)" % [int(T.dmg[i]), T.rng[i], T.cd[i], T.dt])
+	out.append("Damage %d · range %.1f · every %.2f s" % [int(T.dmg[i]), T.rng[i], T.cd[i]])
+	out.append(_dmg_line(str(T.dt)))
 	if T.has("slow"):
 		out.append("Slows %d%%" % int(T.slow[i] * 100))
 	if T.has("back"):
@@ -2230,6 +2283,43 @@ func _tower_tip(k: int, lv: int) -> Array:
 		out.append("Splash %.1f m" % T.splash)
 	out.append("Hits drones too" if T.air else "Ground only")
 	return out
+
+
+## WC3-style armour line for tooltips: what hits it hard / soft.
+func _armor_line(arm: String) -> String:
+	var strong: Array = []
+	var weak: Array = []
+	for dt in MULT:
+		var m: float = MULT[dt].get(arm, 1.0)
+		if m > 1.05:
+			strong.append(str(dt))
+		elif m < 0.95:
+			weak.append(str(dt))
+	var s := "%s armour" % arm
+	if not strong.is_empty():
+		s += " (weak to %s" % "/".join(PackedStringArray(strong))
+		s += ("; resists %s)" % "/".join(PackedStringArray(weak))) if not weak.is_empty() else ")"
+	elif not weak.is_empty():
+		s += " (resists %s)" % "/".join(PackedStringArray(weak))
+	return s
+
+
+## WC3-style damage line: what this damage type is strong / weak against.
+func _dmg_line(dt: String) -> String:
+	var strong: Array = []
+	var weak: Array = []
+	for arm in MULT[dt]:
+		var m: float = MULT[dt][arm]
+		if m > 1.05:
+			strong.append(str(arm))
+		elif m < 0.95:
+			weak.append(str(arm))
+	var s := "%s damage" % dt
+	if not strong.is_empty():
+		s += ": strong vs %s" % "/".join(PackedStringArray(strong))
+	if not weak.is_empty():
+		s += ("; weak vs %s" if not strong.is_empty() else ": weak vs %s") % "/".join(PackedStringArray(weak))
+	return s
 
 
 ## Top row, nothing selected: the five gadgets (pick one, then click the lawn). The portrait shows the
@@ -2280,18 +2370,24 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 
 ## Bottom row: the six sends (they go to the next yard round the ring). The portrait shows the one the
 ## controller's card cursor is on.
-func _card_sends(items: Array, gold: int, tgt: int) -> Dictionary:
+func _card_sends(items: Array, gold: int, tgt: int, me: Array = []) -> Dictionary:
 	var who: String = str(_cl[tgt][1]) if tgt >= 0 else "nobody"
 	var bold := 1.0 + _cel / BOLD_T
+	var stock: Array = me[8] if me.size() > 9 else []
+	var rf: Array = me[9] if me.size() > 9 else []
 	for k in CREEPS.size():
 		var cd: Dictionary = CREEPS[k]
 		var unl := maxi(0, int(cd.unlock) - _cel)
-		var stt := 2 if unl > 0 else (1 if gold < cd.cost else 0)
-		var tip := ["To %s: %s." % [who, cd.tip], "HP %d · speed %.1f · %s armour" % [int(cd.hp * bold), cd.spd, cd.arm],
-			"Costs them %d li%s · +%d income for you" % [cd.lives, "fe" if cd.lives == 1 else "ves", cd.inc]]
+		var st := int(stock[k]) if k < stock.size() else int(cd.stock)
+		var stt := 2 if unl > 0 else (3 if st <= 0 else (1 if gold < cd.cost else 0))
+		var refill := ceili(float(cd.rs) * (1.0 - (float(rf[k]) / 100.0 if k < rf.size() else 0.0)))
+		var tip := ["To %s: %s." % [who, cd.tip], "HP %d · speed %.1f · %s" % [int(cd.hp * bold), cd.spd, _armor_line(str(cd.arm))],
+			"Steals %d li%s if it gets in · +%d income for you" % [cd.lives, "fe" if cd.lives == 1 else "ves", cd.inc],
+			"Stock %d / %d, one more every %ds" % [st, int(cd.stock), int(cd.rs)]]
 		items[6 + k] = {"a": LtwHud.A_SEND + k, "icon": "c%d" % k, "c": CREEP_COL[k], "name": "SEND %s%s" % ["5 " if cd.n > 1 else "", cd.name], "cost": "$%d" % cd.cost, "state": stt,
-			"note": _mmss(unl), "tip": tip,
-			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Need $%d more" % (cd.cost - gold)) if gold < cd.cost else "")}
+			"note": _mmss(unl), "tip": tip, "stock": st if unl <= 0 else -1,
+			"cd": (float(rf[k]) / 100.0 if k < rf.size() else 0.0) if unl <= 0 and st < int(cd.stock) else 0.0,
+			"why": ("Unlocks in %s" % _mmss(unl)) if unl > 0 else (("Out of stock: one more in %ds" % refill) if st <= 0 else (("Need $%d more" % (cd.cost - gold)) if gold < cd.cost else ""))}
 	var k := -1
 	if LtwHud.Controls.using_pad and _cur_view >= LtwHud.A_SEND and _cur_view < LtwHud.A_SEND + CREEPS.size():
 		k = _cur_view - LtwHud.A_SEND
@@ -2483,6 +2579,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_kill()
 		"ltw_send":
 			_lab_send()
+		"ltw_econ":
+			_lab_econ()
 		"ltw_ghost":
 			_lab_ghost()
 		"ltw_tips":
@@ -2659,6 +2757,52 @@ func _lab_send() -> void:
 		lab_m["lane1_out"] = not lanes[1].alive
 		lab_m["new_target"] = target_of(0)
 		lab_m["ok"] = lab_m.sent_ok and lab_m.locked_refused and lab_m.income == int(BASE_INCOME) + 4 and lab_m.queued_next == 3 and lab_m.payout == lab_m.income and lab_m.lane1_out and lab_m.new_target == 2
+		_lab_done = true
+		lab_report()
+
+
+## WC3 economy: send STOCK (20 gnomes, the 21st refused, one more after its refill), a leak STEALS the lives
+## for the sender, and the catch-up gold when a yard's attacker changes to a richer one.
+func _lab_econ() -> void:
+	if _lab_phase == 0:
+		_lab_phase = 1
+		var L: Dictionary = lanes[0]
+		L.gold = 1000.0
+		var sent := 0
+		for n in 21:
+			if send(0, C_GNOME) == "":
+				sent += 1
+		lab_m["gnomes_sent"] = sent
+		lab_m["stock_left"] = int(L.stock[C_GNOME])
+		lab_m["refused"] = send(0, C_GNOME)
+		lanes[1].queue.clear()
+		# A pest from yard 0 at yard 1's door.
+		_spawn_creep(1, C_MOWER, 0)
+		creeps[_next_cid - 1].z = DOOR_Z - 0.05
+		_lab_x["t0"] = _clock
+	elif _lab_phase == 1 and _clock - float(_lab_x.t0) > 1.3:
+		_lab_phase = 2
+		lab_m["stock_refilled"] = int(lanes[0].stock[C_GNOME])
+		lab_m["victim_lives"] = lanes[1].lives
+		lab_m["sender_lives"] = lanes[0].lives
+		# Catch-up: yard 1 (income 5) goes out; yard 2's new attacker is yard 0 (income 30): +25 gold.
+		lanes[0].inc = 30.0
+		lanes[1].inc = 5.0
+		lanes[2].gold = 0.0
+		lanes[1].lives = 1
+		_spawn_creep(1, C_GNOME, -1)
+		creeps[_next_cid - 1].z = DOOR_Z - 0.05
+		# The steal cap: a yard at MAX_LIVES gets no more.
+		lanes[3].lives = MAX_LIVES
+		_spawn_creep(0, C_GNOME, 3)
+		creeps[_next_cid - 1].z = DOOR_Z - 0.05
+	elif _lab_phase == 2 and _clock - float(_lab_x.t0) > 2.0:
+		lab_m["lane1_out"] = not lanes[1].alive
+		lab_m["catchup_gold"] = int(lanes[2].gold)
+		lab_m["capped"] = lanes[3].lives
+		lab_m["ok"] = lab_m.gnomes_sent == 20 and str(lab_m.refused).begins_with("out of stock") and lab_m.stock_refilled >= 1 \
+			and lab_m.victim_lives == START_LIVES - 2 and lab_m.sender_lives == START_LIVES + 2 \
+			and lab_m.lane1_out and lab_m.catchup_gold == 25 and lab_m.capped == MAX_LIVES
 		_lab_done = true
 		lab_report()
 

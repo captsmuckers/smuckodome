@@ -31,7 +31,8 @@ extends CanvasLayer
 ##   feed:    [[text, Color]]
 ##   port:    {"icon" id | "glyph", "c", "title", "sub", "stats": [[k, v]], "pips": [n, lv], "bar": [v, text, Color]}
 ##   card:    {"title", "items": [12 x null | {"a", "icon" | "glyph", "c", "name", "cost", "state" (0 ok,
-##            1 can't afford, 2 locked, 3 not now), "note", "sel", "tip": [lines], "why", "confirm"}]}
+##            1 can't afford, 2 locked, 3 not now), "note", "sel", "tip": [lines], "why", "confirm",
+##            "stock" (WC3 send stock in the corner, -1 hides), "cd" (0..1 refill progress: a dark sweep)}]}
 ##   prompt:  text (already filled with key names)
 ## Tooltip dictionary (hover_src, map_hover_src): {"title", "cost", "lines": [..], "why", "c"}.
 
@@ -526,6 +527,18 @@ func _make_cell(parent: Node, i: int) -> Dictionary:
 	_at(cost, 1, 1, 1, 1, -40, -17, 2, 2)
 	cost.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# WC3 stock: a cooldown sweep (dark, shrinking from the top) and the stock count in the top-right corner.
+	var sweep := Panel.new()
+	sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sweep.add_theme_stylebox_override("panel", sb(Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0, 8, 0, 0))
+	_at(sweep, 0, 0, 1, 0, 2, 2, -2, 0)
+	sweep.visible = false
+	p.add_child(sweep)
+	p.move_child(sweep, 2)   # (under the key and cost labels)
+	var stock := _lbl(p, 12, CREAM, true, 4)
+	_at(stock, 1, 0, 1, 0, -18, -2, -2, 14)
+	stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stock.visible = false
 	var note := _lbl(p, 11, Color.WHITE, true, 4)
 	note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -537,7 +550,7 @@ func _make_cell(parent: Node, i: int) -> Dictionary:
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.visible = false
 	p.add_child(ring)
-	return {"p": p, "icon": icon, "glyph": g, "key": key, "cost": cost, "note": note, "ring": ring}
+	return {"p": p, "icon": icon, "glyph": g, "key": key, "cost": cost, "note": note, "ring": ring, "stock": stock, "sweep": sweep}
 
 
 # ------------------------------------------------------------------ per frame
@@ -996,6 +1009,8 @@ func _show_card(c: Dictionary) -> void:
 			w.icon.texture = null
 			(w.glyph as Glyph).set_kind("", Color.WHITE)
 			w.note.text = ""
+			w.stock.visible = false
+			w.sweep.visible = false
 			continue
 		var stt := int(it.get("state", 0))
 		var sel := bool(it.get("sel", false)) or i == _armed or (placing >= 0 and int(it.a) == placing)
@@ -1012,6 +1027,13 @@ func _show_card(c: Dictionary) -> void:
 		w.cost.text = str(it.get("cost", ""))
 		w.cost.add_theme_color_override("font_color", RED if stt == 1 else (GOLD if stt == 0 else MUTED))
 		w.note.text = str(it.get("note", "")) if stt == 2 else ("SELL?" if i == _armed else "")
+		var st := int(it.get("stock", -1))
+		w.stock.visible = st >= 0
+		w.stock.text = str(st)
+		w.stock.add_theme_color_override("font_color", RED if st == 0 else CREAM)
+		var cdf := clampf(float(it.get("cd", 0.0)), 0.0, 1.0)
+		w.sweep.visible = cdf > 0.0 and cdf < 1.0
+		w.sweep.anchor_bottom = 1.0 - cdf
 		w.key.add_theme_color_override("font_color", INK if stt != 3 else Color(0.55, 0.5, 0.62))
 
 
