@@ -53,7 +53,12 @@ var _center: Label
 var _ann: Label
 var _players: Label
 var _hint: Label
-var _results: CenterContainer
+var _results: Control          # the results screen: the card (results_card.gd) or, for a plain text, _results_box
+var _results_box: CenterContainer
+var _results_layer: CanvasLayer
+var results_card: Control      # scripts/ui/results_card.gd
+var _toast_earn := 0           # a "+N Smuckbucks" waiting to see if a results card shows it instead
+var _toast_t := 0.0
 var _kick_l: Label
 var _results_l: Label
 var _ann_t := 0.0
@@ -86,12 +91,26 @@ func _ready() -> void:
 	_kick_l.offset_top = 96
 	_kick_l.add_theme_color_override("font_color", Color("ff6b6b"))
 
-	_results = CenterContainer.new()
-	_results.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Its own layer, over the modes' own HUD layers (2, 5): their meters drew over the card. It steps aside
+	# while the pause menu / settings / bug report (on this HUD layer) are open.
+	_results_layer = CanvasLayer.new()
+	_results_layer.name = "ResultsLayer"
+	_results_layer.layer = 8
+	add_child(_results_layer)
+	_results = Control.new()
+	_results.name = "Results"
+	_results.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_results.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_results)
+	_results_layer.add_child(_results)
+	results_card = preload("res://scripts/ui/results_card.gd").new()
+	results_card.hud = self
+	_results.add_child(results_card)
+	_results_box = CenterContainer.new()
+	_results_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_results_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_results.add_child(_results_box)
 	var panel := PanelContainer.new()
-	_results.add_child(panel)
+	_results_box.add_child(panel)
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + side, 30)
@@ -116,7 +135,10 @@ func _ready() -> void:
 	add_child(wallet)
 	Net.wallet_changed.connect(func(earned: int, _msg: String):
 		if earned > 0:
-			announce("+%d Smuckbucks" % earned, false))
+			# The pay arrives just before the results card, which counts it up itself: wait a moment
+			# and only toast it if no card came (playtest 2026-11-28: the toast drew over the results).
+			_toast_earn = earned
+			_toast_t = 0.6)
 	team_banner = preload("res://scripts/ui/team_banner.gd").new()   # YOU ARE RED + camera turn (team games)
 	team_banner.name = "TeamBanner"
 	team_banner.hud = self
@@ -772,8 +794,29 @@ func show_results(text: String) -> void:
 	if text != "" and not _results.visible:
 		Audio.ui("results")
 		Audio.music("results")   # a short sting (the results set, audio/music.txt), instead of the round music
+	results_card.clear()
 	_results.visible = text != ""
+	_results_box.visible = text != ""
 	_results_l.text = text
+
+
+## The end-of-match results card (data: scripts/results.gd). An empty dictionary hides it.
+func show_card(d: Dictionary) -> void:
+	if d.is_empty():
+		show_results("")
+		return
+	if not _results.visible:
+		Audio.ui("results")
+		Audio.music("results")
+	_results.visible = true
+	_results_box.visible = false
+	_toast_earn = 0   # (the card shows the pay)
+	_ann_t = minf(_ann_t, 0.3)
+	results_card.show_data(d, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1)
+
+
+func card_on() -> bool:
+	return _results.visible and results_card.visible
 
 
 func _refresh_players() -> void:
@@ -785,7 +828,7 @@ func _refresh_players() -> void:
 
 func _process(dt: float) -> void:
 	var gm = get_node_or_null("/root/Main/Game")
-	wallet.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible
+	wallet.visible = gm != null and gm.mode_id == "lobby" and not Net.my_wallet.is_empty() and not _picker.visible and not _vote.visible and visible and not card_on()
 	wallet.coins = int(Net.my_wallet.get("coins", 0)) if not Net.my_wallet.is_empty() else -1
 	_esc_t = maxf(_esc_t - dt, 0.0)
 	if Controls.using_pad != _hint_pad:
@@ -798,18 +841,28 @@ func _process(dt: float) -> void:
 	_picker_tick()
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
-		l.visible = not _vote.visible and not _picker.visible
+		l.visible = not _vote.visible and not _picker.visible and not card_on()   # (the card has its own title)
+	_ann.visible = not card_on()
+	_results_layer.visible = visible and not blocking()
+	if _toast_t > 0.0:
+		_toast_t -= dt
+		if _toast_t <= 0.0 and _toast_earn > 0 and not card_on():
+			announce("+%d Smuckbucks" % _toast_earn, false)
+		if _toast_t <= 0.0:
+			_toast_earn = 0
 	if _chips != null:
-		_chips.get_parent().visible = not _vote.visible and not _picker.visible and not _pregame_on   # (no "LMB grab" chip over the vote menu / the pre-game's keys)
+		_chips.get_parent().visible = not _vote.visible and not _picker.visible and not _pregame_on and not card_on()   # (no "LMB grab" chip over the vote menu / the pre-game's keys / the results card)
 	for l in [_hint, _players]:
 		if l != null:
-			l.visible = not _vote.visible and not (_pregame_on and l == _hint)   # (the key hints / online line stay out from under the vote menu; the pre-game has its own keys)
+			l.visible = not _vote.visible and not (_pregame_on and l == _hint) and not card_on()   # (the key hints / online line stay out from under the vote menu and the results card; the pre-game has its own keys)
 	if _corner != null:
 		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
 	if tab and gm != null and gm.mode != null and gm.mode.get("tab_board") == true:
 		tab = false
+	if tab and card_on():
+		tab = false   # (Tab on the results card shows its details instead)
 	if tab and not _intro.visible and not _intro_from_server:
 		var g = get_node_or_null("/root/Main/Game")
 		if g != null and g.mode != null:

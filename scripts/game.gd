@@ -22,6 +22,7 @@ const KINDS := {
 }
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
+const Results = preload("res://scripts/results.gd")   # the end-of-match results card data
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
@@ -96,6 +97,10 @@ func _ready() -> void:
 			var pl: Node = load("res://scripts/payout_lab.gd").new()
 			pl.set("game", self)
 			add_child(pl)
+		if Net.lab.begins_with("results_card") or Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--results-shot=")):
+			var rl: Node = load("res://scripts/results_lab.gd").new()   # the results card lab / screenshots
+			rl.set("game", self)
+			add_child(rl)
 	if Net.lab in ["smooth_motion", "smooth_client"]:   # 120 fps render vs 60 Hz physics (scripts/smooth_lab.gd)
 		var sl: Node = load("res://scripts/smooth_lab.gd").new()
 		sl.name = "SmoothLab"
@@ -337,16 +342,7 @@ func _physics_process(dt: float) -> void:
 		if _pregame.practice_tick(dt):
 			pass   # a practice round ended: no results, no pay; the same level reloads for real
 		elif mode_id != "lobby" and mode.is_over():
-			_state = "results"
-			_results_t = RESULTS_TIME
-			var txt: String = mode.results_text()
-			var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
-			if not pay.is_empty():
-				txt += "\n\n" + "\n".join(PackedStringArray(pay))
-			Net.record_round(mode.awarded)
-			txt += "\n\n" + Net.standings_line()
-			Net.log_line("Round over:\n" + txt)
-			show_results(txt)
+			finish_match()
 	elif _state == "results":
 		_check_falls()
 		_results_t -= dt
@@ -382,6 +378,20 @@ func _physics_process(dt: float) -> void:
 		_bcast("_c_hud", [h])
 
 
+## The match is over: awards, pay, the party ledger, then the results card (scripts/results.gd) on every
+## screen. (Its own function so the results_card lab can end a match on cue.)
+func finish_match() -> void:
+	_state = "results"
+	_results_t = RESULTS_TIME
+	var txt: String = mode.results_text()
+	var pay: Array = mode.match_pay()   # length pay + MVP ("pay:N" rows) and the MVP lines
+	if not pay.is_empty():
+		txt += "\n\n" + "\n".join(PackedStringArray(pay))
+	Net.record_round(mode.awarded)
+	Net.log_line("Round over:\n" + txt + "\n\n" + Net.standings_line())
+	show_card(Results.build(self, mode, txt, Net.last_pay, RESULTS_TIME))
+
+
 # ------------------------------------------------------------------ ending a match early
 ## The host can end the match from the pause menu. Anyone else starts (or joins) a vote: it passes
 ## when more than half of the players agree within 30 s. Ending early goes back to the lobby with
@@ -413,7 +423,7 @@ func end_request(pid: int) -> void:
 		_pregame.end_practice()   # the host cuts the practice round short: on to the real match
 		return
 	if Net.is_host(pid):
-		_end_early("%s (the host) ended the match" % Net.players[pid].name)
+		_end_early("%s (the host) ended the match" % Net.players[pid].name, true)
 		return
 	if _endvote_t < 0.0:
 		_endvote.clear()
@@ -452,7 +462,8 @@ func _endvote_tick(dt: float) -> void:
 		announce("Not enough votes to end the match. Playing on!")
 
 
-func _end_early(why: String) -> void:
+func _end_early(why: String, by_host := false) -> void:
+	var yes := _endvote_yes()
 	_endvote_t = -1.0
 	_endvote.clear()
 	if _pregame.practicing:
@@ -460,12 +471,11 @@ func _end_early(why: String) -> void:
 		return
 	_state = "results"
 	_results_t = 5.0
-	var txt := "MATCH ENDED EARLY\n%s\n\nNo results or Smuckbucks for this one. Back to the yard!" % why
 	Net.log_line("Match ended early: " + why)
 	if Net.lab in ["endmatch", "endvote"]:
 		print("LAB %s %s" % [Net.lab, JSON.stringify({"ended": true, "why": why, "mode": mode_id})])
 		get_tree().quit()
-	show_results(txt)
+	show_card(Results.early(self, mode, by_host, yes, _endvote_voters(), _results_t))
 
 
 ## --lab=endmatch: the host ends the match. --lab=endvote: three non-host players; 1 of 4 and 2 of 4 don't pass, 3 of 4 does.
@@ -1026,6 +1036,23 @@ func show_results(text: String) -> void:
 func _c_results(text: String) -> void:
 	if hud:
 		hud.show_results(text)
+
+
+## The results card (scripts/results.gd data, drawn by scripts/ui/results_card.gd).
+func show_card(d: Dictionary) -> void:
+	last_card = d
+	if hud:
+		hud.show_card(d)
+	_bcast("_c_card", [d])
+
+
+var last_card := {}   # (server) the last results card sent: the results_card lab checks it
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_card(d: Dictionary) -> void:
+	if hud:
+		hud.show_card(d)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)

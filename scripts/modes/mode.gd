@@ -314,6 +314,7 @@ func furniture(pname: String, d: Dictionary, pos: Vector3, yaw := 0.0) -> Node3D
 # ------------------------------------------------------------------ awards (feed the party ledger)
 ## Every award a round hands out: [peer, title, kind]. kind: "win" (3 pts), "fame" (1 pt), "shame" (0 pts, remembered forever).
 var awarded: Array = []
+var award_detail := {}   # "peer|Title" -> "12 outs": award()'s value text, shown on hover on the results card
 
 
 ## Appends "Title: name (value)" for the top entry of d and records it. Returns the winner's peer (0 if none).
@@ -330,7 +331,14 @@ func award(lines: Array, d: Dictionary, fmt: String, kind := "fame") -> int:
 		lines.append(fmt % pname_of(b))
 	else:
 		lines.append(fmt % [pname_of(b), v])
-	note(b, fmt.get_slice(":", 0).strip_edges(), kind)
+	var t := fmt.get_slice(":", 0).strip_edges()
+	note(b, t, kind)
+	# The results card's hover detail: what's after the name, without the brackets ("12 outs").
+	var rest := fmt.get_slice(":", 1) if fmt.contains(":") else ""
+	rest = rest.substr(rest.find("%s") + 2) if rest.contains("%s") else ""
+	if rest.contains("%"):
+		rest = rest % [v]
+	award_detail["%d|%s" % [b, t]] = rest.strip_edges().trim_prefix("(").trim_suffix(")").strip_edges()
 	return b
 
 
@@ -434,6 +442,27 @@ func match_pay() -> Array:
 		if not team_game:
 			break
 	return lines
+
+
+# ------------------------------------------------------------------ results card (scripts/results.gd)
+## Hooks for the end-of-match card; the defaults fit most modes:
+##   results_rank() -> {peer: value}   orders players after the winners (default scores, else credit_by)
+##   results_unit() -> String          a short label for that value on the card ("" = don't show it)
+##   team_score() -> Array             [RED, BLUE] for the team banners ([] = no score shown)
+##   results_format                    "" = the game's type from the vote list / META (labs set it)
+var results_format := ""
+
+
+func results_rank() -> Dictionary:
+	return scores if not scores.is_empty() else credit_by
+
+
+func results_unit() -> String:
+	return "PTS" if not scores.is_empty() else ("$" if not credit_by.is_empty() else "")
+
+
+func team_score() -> Array:
+	return []
 
 
 func everyone() -> Array:

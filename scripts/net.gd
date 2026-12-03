@@ -558,12 +558,15 @@ func _dress(pid: int) -> void:
 
 
 ## After every finished game: everyone who played earns Smuckbucks (more for awards).
+var last_pay := {}   # peer -> Smuckbucks the last finished game paid them (the results card shows it)
 func _pay_round(awarded: Array) -> void:
+	last_pay.clear()
 	for pid in players:
 		if not _wallets.has(pid):
 			continue
 		var e: Dictionary = _wallets[pid]
 		var n := Wallet.earnings(pid, awarded)
+		last_pay[pid] = n
 		e.w.coins = int(e.w.coins) + n
 		e.w.earned = int(e.w.get("earned", 0)) + n
 		Wallet.save_wallet(e.key, e.w)
