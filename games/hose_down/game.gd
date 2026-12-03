@@ -51,6 +51,7 @@ const META := {
 
 const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
+const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ---------------------------------------------------------------- tuning knobs
 const ROUND_TIME := 50.0
@@ -910,7 +911,8 @@ func _process(dt: float) -> void:
 		_cl_tgt[pid] = sm
 		if not on:
 			continue
-		var n: Vector3 = noz.global_position
+		var nxf: Transform3D = Interp.drawn(noz)   # the stream leaves the nozzle where it's drawn
+		var n: Vector3 = nxf.origin
 		var pts := arc_points(n, sm)
 		var end: Vector3 = st[3]
 		var hit_i := pts.size()
@@ -922,7 +924,7 @@ func _process(dt: float) -> void:
 				hit_i = i
 		var v := arc_vel(n, sm)
 		var up := v.y / maxf(Vector2(v.x, v.z).length(), 0.1)
-		w.show_arc(noz.global_transform, pts, hit_i, end, up)
+		w.show_arc(nxf, pts, hit_i, end, up)
 	_reticle_tick(me, its.has(my_id))
 
 
