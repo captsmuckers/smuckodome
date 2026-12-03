@@ -85,7 +85,7 @@ func _draw() -> void:
 	var gap := 10.0
 	var w := mag * pw + (mag - 1) * gap
 	var x0 := sz.x * 0.5 - w * 0.5
-	var y0 := sz.y - 118.0
+	var y0 := sz.y - 160.0   # (above the key chips)
 	var back := Rect2(x0 - 12, y0 - 10, w + 24, ph + 30)
 	var flash := _dry_t > 0.0 and fmod(_t * 10.0, 1.0) < 0.5
 	draw_rect(back, Color(RED, 0.45) if flash else Color(0, 0, 0, 0.45))

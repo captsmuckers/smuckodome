@@ -44,7 +44,7 @@ extends "res://scripts/modes/round_mode.gd"
 ##   doneness the thermometer, your own strikes/pies are prompt chips. Announcements are short banners.
 ## - ddg_roast was flaky: its 0.08-0.60 band sat one standard deviation above the 12-player rate (30 roasts =
 ##   +-0.09), and the 4 sizes took 5-6 min against check_game's 400 s. Now ddg_roast (2, 4, 8) +
-##   ddg_roast_big (12, 16), per-size 0 < e < 0.8 plus a pooled 0.12-0.55 band; ROAST_T_TWO 14 -> 12 s.
+##   ddg_roast_big (12, 16), per-size 0 < e < 0.8 plus a pooled band (0.12-0.55; 0.12-0.65 for the two-geese sizes); ROAST_T_TWO 14 -> 12 s.
 
 const META := {
 	"id": "duck_duck_goose",
@@ -3663,8 +3663,9 @@ func _lab_sim_roast() -> void:
 					pooled += e / float(ROAST_SIZES.size())
 					ok = ok and e > 0.0 and e < 0.8
 				lab_m["escape_pooled"] = pooled
+				# (two geese at 12+: either one escaping counts, so the big lab's pooled rate sits ~0.4-0.5: cap 0.65)
 				if ROAST_SIZES.size() >= 2:
-					ok = ok and pooled >= 0.12 and pooled <= 0.55
+					ok = ok and pooled >= 0.12 and pooled <= (0.65 if ROAST_SIZES.min() >= TWO_BLANKETS_AT else 0.55)
 				lab_m["pool_ends_with_goose_winner"] = bool(_l.get("winner_ok", true))
 				if ROAST_SIZES.max() >= TWO_BLANKETS_AT:
 					lab_m["two_geese"] = bool(_l.get("two_geese", false))
