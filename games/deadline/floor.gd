@@ -290,7 +290,7 @@ static func _door(m: Node3D, d: Array, col := DOOR_COL) -> StaticBody3D:
 	if not Net.dedicated and int(d[1]) > 0:
 		for side in [-1.0, 1.0]:
 			var off := Vector3(0, 0, side * 0.08) if d[4] == "z" else Vector3(side * 0.08, 0, 0)
-			var l := Build.label(sb, "%s\n$%d" % [d[0], d[1]], off + Vector3(0, 0.35, 0), 34, Color(1, 0.95, 0.75), false)
+			var l := Build.label(sb, str(d[0]), off + Vector3(0, 0.72, 0), 34, Color(1, 0.95, 0.75), false)   # (the price: the BUY plate's LED)
 			l.pixel_size = 0.007
 			l.outline_size = 8
 			var yaw := 0.0 if side > 0 else 180.0
@@ -359,10 +359,9 @@ static func _furniture(m: Node3D) -> void:
 		Build.model(m, "furniture/plantSmall1", Vector3(-17.0, 0.85, -12.0), Vector3(0, 0.4, 0), 0.0)
 		Build.model(m, "furniture/computerScreen", Vector3(-18.0, 0.85, -12.3), Vector3(0.6, 0, 0), 180.0)
 		Build.model(m, "furniture/radio", Vector3(1.8, 1.05, 9.5), Vector3(0.35, 0, 0), 0.0)
-		# the boss's safe and a sticky note (the only hint for the Easter egg)
+		# the boss's safe and a blank sticky note (the Easter egg's sign is the safe's 0/3 LED, game.gd)
 		Build.box(m, Vector3(0.7, 0.7, 0.6), Vector3(-18.0, 0.35, -10.6), Color(0.25, 0.27, 0.3), Vector3.ZERO, false)
 		Build.box(m, Vector3(0.18, 0.18, 0.02), Vector3(-17.4, 0.87, -11.5), Color(1.0, 0.95, 0.4), Vector3(-90, 0, 0), false)
-		Build.hint(m, "3 keycards. The safe. The upload.", Vector3(-17.4, 1.1, -11.5), 22, Color(1, 1, 0.7), 4.0)
 		for rp in [Vector2(-22.6, -15.6), Vector2(11.4, -8.0), Vector2(23.0, 15.8)]:
 			Build.model(m, "furniture/radio", Vector3(rp.x, 0.0, rp.y), Vector3(0.3, 0, 0), 0.0)
 		# room names painted on the carpet near each door (no floating text)
@@ -376,11 +375,7 @@ static func _furniture(m: Node3D) -> void:
 		var pos := Vector3(pk[2], 0, pk[3])
 		var col: Color = {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
 			"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6)}[pk[0]]
-		var mb: Node3D = Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))
-		if not Net.dedicated:
-			var l := Build.label(mb, pk[0], Vector3(0, 0.55, -0.36), 30, Color(1, 1, 1), false)
-			l.pixel_size = 0.006
-			l.rotation_degrees.y = 180
+		Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))   # (name + price: its LED, game.gd)
 	if not Net.dedicated:
 		for wb in WALLBUYS:
 			var pos := Vector3(wb[2], 1.4, wb[3])
@@ -388,9 +383,7 @@ static func _furniture(m: Node3D) -> void:
 			var l := Build.label(note, wb[0], Vector3(0, 0.0, 0.04), 30, Color(0.2, 0.15, 0.1), false)
 			l.pixel_size = 0.0055
 			l.outline_size = 0
-		var br := Build.box(m, Vector3(0.12, 1.0, 0.8), Vector3(BREAKER.x + 0.3, 1.3, BREAKER.y), Color(0.3, 0.32, 0.35), Vector3.ZERO, false)
-		var bl := Build.label(br, "POWER", Vector3(-0.07, 0.62, 0), 34, Color(1, 0.85, 0.2), false)
-		bl.rotation_degrees.y = -90
+		Build.box(m, Vector3(0.12, 1.0, 0.8), Vector3(BREAKER.x + 0.3, 1.3, BREAKER.y), Color(0.3, 0.32, 0.35), Vector3.ZERO, false)   # (POWER: its LED)
 		for t in TRAPS:
 			Build.box(m, Vector3(0.4, 0.5, 0.4), Vector3(t[2], 1.3, t[3]), Color(0.85, 0.15, 0.12), Vector3.ZERO, false)
 		Build.cyl(m, 0.04, 0.4, Vector3(PA_MIC.x, 1.25, PA_MIC.y - 0.7), Color(0.15, 0.15, 0.15), Vector3.ZERO, false)

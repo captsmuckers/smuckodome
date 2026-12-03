@@ -2,8 +2,8 @@ extends Control
 ## BIG RICK's boss bar (client only, a mode-owned CanvasLayer; games/big_rick/game.gd feeds it the synced
 ## status). Under the kit's timer: "BIG RICK", a thick orange AWAKE bar with notches at 66% and 33% (a
 ## notch flashes when the bar passes it, a refill shows as a green sliver), the course on the right, and a
-## thin yellow WOBBLE bar from MAIN COURSE (it pulses when nearly full). Top left: who he's mad at.
-## Bottom right: your damage.
+## thin yellow WOBBLE bar from MAIN COURSE (it pulses when nearly full). Under it, only when it's you: a red
+## MAD AT YOU pill (he's coming for you). No text lines (owner, 2026-11-29: HUD = what you need now).
 
 const COURSES := ["APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL"]
 const NOTCHES := [0.66, 0.33]
@@ -15,8 +15,7 @@ var aw := 1.0            # AWAKE shown (eases toward the target)
 var aw_target := 1.0
 var wb := 0.0
 var course := 0
-var mad := ""
-var dmg := 0
+var mad := false         # Rick's aggro is on me
 var show_wobble := false
 var phase := ""
 var _refill := 0.0       # green sliver (fraction of the bar) fading out
@@ -42,10 +41,8 @@ func feed(d: Dictionary, me: int) -> void:
 	wb = float(d.get("wb", 0.0))
 	course = int(d.get("c", 0))
 	show_wobble = course >= 1
-	mad = str(d.get("agg", ""))
+	mad = int(d.get("ag", 0)) == me and me != 0
 	phase = str(d.get("ph", ""))
-	var dm: Dictionary = d.get("dm", {})
-	dmg = int(dm.get(me, 0))
 
 
 func _process(dt: float) -> void:
@@ -84,7 +81,13 @@ func _draw() -> void:
 		draw_rect(Rect2(x0 - 2, wy - 2, w + 4, 12), Color(0, 0, 0, 0.55))
 		draw_rect(Rect2(x0, wy, w * clampf(wb, 0.0, 1.0), 8), Color(YELLOW, 0.6 + 0.4 * pulse))
 		draw_string(f, Vector2(x0 + w + 8, wy + 9), "WOBBLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(YELLOW, 0.9))
-	if mad != "" and phase == "play":
-		draw_string(f, Vector2(18, sz.y * 0.32), "Rick's mad at: " + mad, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.55, 0.45))
-	if dmg > 0:
-		draw_string(f, Vector2(sz.x - 260, sz.y - 46), "Your damage: %d" % dmg, HORIZONTAL_ALIGNMENT_RIGHT, 240, 20, Color(1, 0.9, 0.7))
+	if mad and phase == "play":
+		var txt := "MAD AT YOU"
+		var fs := 20
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var py := y0 + h + (30.0 if show_wobble else 14.0)
+		var pr := Rect2(sz.x * 0.5 - tw * 0.5 - 14, py, tw + 28, 30)
+		var a := 0.75 + 0.25 * sin(_t * 9.0)
+		draw_rect(pr, Color(0.75, 0.08, 0.05, 0.85 * a))
+		draw_rect(pr, Color(1, 0.6, 0.5, a), false, 2.0)
+		draw_string(f, Vector2(pr.position.x + 14, py + 22), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.9))

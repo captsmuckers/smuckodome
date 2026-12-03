@@ -4,7 +4,7 @@ extends "res://scripts/modes/round_mode.gd"
 ##
 ## The court: RED (x < 0) and BLUE (x > 0) halves split by a net at x = 0 (a player-only barrier that
 ## rockets fly over). Everyone carries a foam rocket launcher that belongs to the mode (not a prop):
-## {slap} fires where you look, reload at your team's ROCKET RACK, {use} dives. A direct hit (or the 1 m
+## {slap} fires where you look (MAG rockets; they come back by themselves, one every REFILL_T), {use} dives. A direct hit (or the 1 m
 ## inner blast) of an ENEMY rocket turns you into a random animal; the outer splash (1-3 m) only shoves
 ## and knocks you down. Your own rocket never turns you: its splash is a rocket jump. A catch ({grab}
 ## pressed in the last 0.3 s before a rocket hits you, facing it) turns the SHOOTER instead. Hold a
@@ -20,11 +20,15 @@ extends "res://scripts/modes/round_mode.gd"
 ##   (60 kg x weight) and filters the player's input (speed, no grabbing/slapping); clients hide the
 ##   body and build the animal look under the puppet from the 10 Hz mode state (_c_state). No extra
 ##   entities per animal.
-## - Golden rockets, racks, stink clouds and webs are mode state / events, not entities.
+## - Golden rockets, stink clouds and webs are mode state / events, not entities.
+## - The HUD is widgets (cc_ui.gd): the ammo pips + refill bar, the YOU'RE A <ANIMAL> banner, and in the Pen an
+##   arrow over the nearest enemy animal (or Pete) and a glowing ring edge. No text lines (owner, 2026-11-29).
 ##
 ## The Pen: ring-outs only. The ring (one cylinder whose radius is synced) loses 1 m every 12 s from
 ## 20 s, and crumbles 4x faster after 10 s without any ring-out. Past the edge for 1.3 s (a bee hovering,
-## a spider clinging) also counts as falling off. Pete the Possum is a mode-driven prop.
+## a spider clinging) also counts as falling off. Pete the Possum (a mode-driven prop) has one job: the stand-in
+## enemy when no enemy animal is in the Pen (alone for ALONE_T); the arrow marks him like an enemy animal.
+## A dead-even buzzer (same humans, same animals made) goes to NEXT HIT WINS overtime (OT_T), then a draw.
 ## One half-time event a round from 40 s: SPRINKLERS, ROCKET RAIN (splash only) or STAMPEDE (4 cow props).
 ## Animals' voices use the voice.gd presets through voice_fx() (bee/chicken helium, skunk/snail muffled,
 ## goat panic, spider zapped, pig/beetle radio).
@@ -33,38 +37,42 @@ extends "res://scripts/modes/round_mode.gd"
 ## Labs (META.labs): critter_rocket (the rules of a hit), critter_pen (credit, comeback, cone, DENIED,
 ## teammates, Pete), critter_balance (every animal pair 1-on-1 with the Pen bots; CC_BAL_N=fights per pair,
 ## CC_BAL_ONLY=animal), critter_match (6 v 6 bot match: 40-75 s rounds, a comeback and a catch),
-## critter_match_2 (1 player filled to 2 v 2), critter_match_3 (3 v 3). CC_LOG=1 prints a trace.
+## critter_match_2 (1 player filled to 2 v 2), critter_match_3 (3 v 3), critter_match_16 (8 v 8),
+## critter_reload (the self-refilling launcher, no rack), critter_ui (the widgets' client state, the arrow's
+## target, the short prompts, the card's numbers vs the constants, the overtime). CC_LOG=1 prints a trace.
 
 const META := {
 	"id": "critter_court",
 	"name": "CRITTER COURT",
 	"type": "Teams",
 	"quick": true,
-	"players": [2, 12],
+	"players": [2, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Hit the other team with rockets. Turn all of them into animals before they do it to you.",
+		"goal": "Rocket the other team until every one of them is an animal.",
 		"how": [
-			"{slap} fires a rocket where you look. Reload at your rack. {use} dives out of the way.",
-			"Hit? You're an animal in the Pen. Knock an enemy animal off the ring to come back, once (after that, one more hit is for good).",
-			"{grab} right before a rocket hits you to CATCH it: the shooter becomes an animal.",
+			"{slap} fires a rocket where you look: 4 in the launcher, one comes back every 2 s by itself. {use} dives.",
+			"{grab} just before a rocket hits you CATCHES it: the shooter turns into the animal instead.",
+			"Hit = you're an animal in the Pen: shove an enemy animal (the arrow) off the glowing edge to come back human, once a round.",
+			"Ends when a team has nobody human left. At 75 s: more humans wins, then NEXT HIT WINS.",
 		],
 		"tip": "Hold your teammate up as a shield. They'll understand.",
 		"team": "Teams",
 	},
 	"shot_cam": "-22,15,14,0,0,-6",
-	"labs": ["critter_rocket", "critter_pen", "critter_balance", "critter_match", "critter_match_2", "critter_match_3"],
+	"labs": ["critter_rocket", "critter_pen", "critter_reload", "critter_ui", "critter_balance", "critter_match", "critter_match_2", "critter_match_3", "critter_match_16"],
 }
 
 const Animals = preload("res://games/critter_court/animals.gd")
+const CcUi = preload("res://games/critter_court/cc_ui.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 
 # ---------------------------------------------------------------- the court
 const SIZES := [
-	{"hx": 9.0, "hz": 7.0, "racks": 1, "gold": 2, "pen_r": 4.0},
-	{"hx": 12.0, "hz": 9.0, "racks": 2, "gold": 4, "pen_r": 5.0},
-	{"hx": 15.0, "hz": 11.0, "racks": 2, "gold": 6, "pen_r": 6.0},
+	{"hx": 9.0, "hz": 7.0, "gold": 2, "pen_r": 4.0},
+	{"hx": 12.0, "hz": 9.0, "gold": 4, "pen_r": 5.0},
+	{"hx": 15.0, "hz": 11.0, "gold": 6, "pen_r": 6.0},
 ]
 const EDGE_Z := -11.0         # the court's sideline next to the Pen (the same for every size)
 const COURT_COLORS := [Color(0.78, 0.42, 0.36), Color(0.38, 0.52, 0.78)]
@@ -80,8 +88,10 @@ const ASSIST_DEG := 5.0       # soft aim assist cone...
 const ASSIST_RANGE := 25.0    # ...and range
 const RELOAD := 0.9           # after each shot
 const CARRY_MAX := 3          # rockets carried besides the one in the tube
-const RACK_R := 2.0           # stand this close to your rack...
-const RACK_T := 0.6           # ...for +1 rocket every this many seconds
+const MAG := 1 + CARRY_MAX    # the launcher holds this many (the card says 4)
+const REFILL_T := 2.0         # below MAG, one rocket comes back every this many seconds, by itself (the card says 2 s)
+const START_AMMO := 2         # rockets at GO and after a comeback (the widget shows the rest refilling)
+const BEHIND_K := 1.5         # a team with fewer humans refills this much faster
 const INNER := 1.0            # inner blast: turns you into an animal
 const OUTER := 3.0            # outer splash: shove + knockdown
 const SPLASH_V := 9.0         # max splash shove (m/s)
@@ -101,6 +111,7 @@ const PEN := Vector3(0, 0, -20.0)
 const PEN_Y := 1.4            # platform top
 const MUD_R := 9.5
 const ROUND_TIME := 75.0
+const OT_T := 20.0            # a dead-even buzzer: NEXT HIT WINS for this long, then a draw
 const SHRINK_AT := 20.0       # the ring loses 1 m of radius at 20 s...
 const SHRINK_EVERY := 12.0    # ...and every 12 s after that
 const PEN_MIN := 0.6           # (a pedestal for one: two animals can't both stay on it)
@@ -109,7 +120,7 @@ const CREDIT_T := 4.0         # the last enemy to shove you within this long get
 const DENY_T := 8.0           # DENIED: no comeback for this long
 const TUBE_T := 1.5           # in the launch tube before it fires
 const FLY_T := 1.7            # the flight back to the court
-const ALONE_T := 6.0          # alone in the Pen this long: Pete the Possum waddles in
+const ALONE_T := 3.0          # alone in the Pen this long: Pete the Possum waddles in (the arrow marks him)
 const PETE_ID := -2
 const PETE_SHOVE := 4.5
 const BAL_R := 5.0            # the balance lab's ring radius
@@ -198,6 +209,12 @@ var _cl_size := -1
 var _cl_golds: Array = []
 var _cl_pen_r := 6.0
 var _cl_warn := false
+var _cl_pete := Vector3.INF   # Pete's position (Vector3.INF = no Pete)
+var _cl_ot := false
+var ui = null                 # cc_ui.gd (clients): the widgets
+var _arrow: Node3D = null      # over the nearest enemy animal while you're in the Pen
+var _edge: MeshInstance3D = null   # the Pen ring's glowing edge
+var arrow_target := Vector3.INF    # (labs) where the arrow points
 var _fly := {}                # rocket id -> {node, vel, t, ring, trail}
 var _looks := {}              # pid -> {"key", "look", "extra": [...]}
 var _launchers := {}          # pid -> node
@@ -239,15 +256,6 @@ static func side(t: int) -> float:
 	return -1.0 if t == 0 else 1.0
 
 
-static func rack_points(i: int, t: int) -> Array:
-	var s := size_of(i)
-	var cz := court_cz(i)
-	var x: float = side(t) * (float(s["hx"]) - 1.6)
-	if int(s["racks"]) == 1:
-		return [Vector3(x, 0, cz)]
-	return [Vector3(x, 0, cz - float(s["hz"]) * 0.5), Vector3(x, 0, cz + float(s["hz"]) * 0.5)]
-
-
 func _size_for(n: int) -> int:
 	if n <= 4:
 		return 0
@@ -284,11 +292,6 @@ func build_static() -> void:
 	# hedges around each court size (only the active one shows and blocks)
 	for i in 3:
 		_build_hedges(i)
-	# racks (per size; only the active size's racks show)
-	for i in 3:
-		for t in 2:
-			for rp in rack_points(i, t):
-				_size_nodes[i].append(_build_rack(rp, t))
 	_build_pen()
 	if not Net.dedicated:
 		_build_client_fx()
@@ -316,29 +319,6 @@ func _build_hedges(i: int) -> void:
 		# tall invisible player-only wall: nobody rocket-jumps off the court (rockets pass through)
 		var bar := Build.barrier(self, Vector3(size.x, 7.0, size.z), Vector3(pos.x, 3.5, pos.z))
 		_size_bars[i].append(bar)
-
-
-func _build_rack(at: Vector3, t: int) -> Node3D:
-	var root := Node3D.new()
-	root.position = at
-	add_child(root)
-	if Net.dedicated:
-		return root
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = RACK_R - 0.15
-	tm.outer_radius = RACK_R
-	ring.mesh = tm
-	ring.scale = Vector3(1, 0.15, 1)
-	ring.position = Vector3(0, 0.07, 0)
-	ring.material_override = Build.mat(Color(TEAM_COLORS[t], 0.9))
-	root.add_child(ring)
-	Build.box(root, Vector3(0.3, 0.9, 1.4), Vector3(side(t) * 0.5, 0.45, 0), WOOD, Vector3.ZERO, false)
-	for k in 3:
-		var r := Build.cyl(root, 0.13, 0.9, Vector3(side(t) * 0.25, 0.25 + k * 0.28, -0.4 + k * 0.4), TEAM_COLORS[t].lightened(0.3), Vector3(0, 0, 90), false)
-		r.rotation_degrees = Vector3(0, 0, 90)
-	Build.paint(root, "ROCKET RACK", Vector3(-side(t) * 0.0, 0.09, RACK_R + 0.5), 54, Color(TEAM_COLORS[t].lightened(0.4), 0.9))
-	return root
 
 
 func _build_pen() -> void:
@@ -386,6 +366,21 @@ func _build_pen() -> void:
 		_warn_ring.material_override = wm
 		_warn_ring.visible = false
 		_platform.add_child(_warn_ring)
+		# the glowing edge: where enemy animals have to go (shown while you're an animal in the Pen)
+		_edge = MeshInstance3D.new()
+		var em := TorusMesh.new()
+		em.inner_radius = 5.7
+		em.outer_radius = 6.0
+		_edge.mesh = em
+		_edge.scale = Vector3(1, 0.25, 1)
+		_edge.position = Vector3(0, PEN_Y * 0.5 + 0.03, 0)
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.albedo_color = Color(1.0, 0.95, 0.5, 0.9)
+		_edge.material_override = gm
+		_edge.visible = false
+		_platform.add_child(_edge)
 		_rail = Node3D.new()
 		add_child(_rail)
 	# launch tubes (one per team) and the sign
@@ -423,11 +418,13 @@ func _team_goal() -> int:
 			return 6
 		"critter_match_3":
 			return 3
+		"critter_match_16":
+			return 8
 	return 2
 
 
 func _balance() -> void:
-	if Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
+	if _solo_lab():
 		return
 	var per_team := _team_goal()
 	for _k in 14:
@@ -441,7 +438,7 @@ func _balance() -> void:
 			if bot != 0:
 				_remove_bot(bot)
 				continue
-		if a[0] + a[1] >= 12:
+		if a[0] + a[1] >= 16:
 			return
 		_add_bot(small if a[small] < a[big] else 0)
 
@@ -503,16 +500,26 @@ func round_spawn(pid: int, i: int) -> Vector3:
 	var t := team_of(pid)
 	var s := size_of(size_i)
 	var hz: float = s["hz"]
-	var k := i % 6
-	var z := court_cz(size_i) + (float(k) - 2.5) / 2.5 * (hz - 1.5)
-	return Vector3(side(t) * (float(s["hx"]) * 0.55 + randf_range(-1.0, 1.0)), 1.0, z)
+	var ids := team_ids(t)
+	var n := maxi(ids.size(), 1)
+	var k := ids.find(pid)
+	if k < 0:
+		k = i % n
+	var z := court_cz(size_i) + ((float(k) + 0.5) / float(n) * 2.0 - 1.0) * (hz - 1.5)
+	var row := 0.0 if n <= 6 else (1.5 if k % 2 == 0 else -1.5)   # big teams: two staggered rows
+	return Vector3(side(t) * (float(s["hx"]) * 0.55 + row + randf_range(-0.6, 0.6)), 1.0, z)
+
+
+## Team identity: the camera starts turned toward the net (the other team).
+func home_dir(team: int, _from: Vector3) -> Vector3:
+	return Vector3(-side(team), 0, 0)
 
 
 # ================================================================ rounds (server)
 
 func _fresh_state() -> Dictionary:
-	return {"form": 0, "kind": -1, "cone": false, "tube": 1, "spare": 0, "gold": 0, "reload": 0.0, "prot": 0.0,
-		"beat": 0.0, "grab_t": -9.0, "dive_cd": 0.0, "dive_t": 0.0, "rack_t": 0.0, "last_kind": -1, "in_pen": false,
+	return {"form": 0, "kind": -1, "cone": false, "tube": 1, "spare": START_AMMO - 1, "gold": 0, "reload": 0.0, "prot": 0.0,
+		"beat": 0.0, "grab_t": -9.0, "dive_cd": 0.0, "dive_t": 0.0, "refill": 0.0, "last_kind": -1, "in_pen": false,
 		"last_shove": 0, "last_shove_t": -99.0, "mud_t": 0.0, "out_t": 0.0, "ticket": false, "launch_t": 0.0,
 		"land_t": 0.0, "flying": false, "root_t": 0.0, "dizzy_t": 0.0, "charge_t": 0.0, "charge_dir": Vector3.FORWARD,
 		"charge_v": 0.0, "charge_k": 0.0, "wind": 0.0, "dash_t": 0.0, "dash_dir": Vector3.FORWARD, "shell": false,
@@ -526,8 +533,13 @@ func _ensure(pid: int) -> Dictionary:
 	return ps[pid]
 
 
+## The scripted labs: no filler bots, no win checks, no events, no start protection.
+static func _solo_lab() -> bool:
+	return Net.lab in ["critter_rocket", "critter_pen", "critter_balance", "critter_reload", "critter_ui"]
+
+
 func server_start() -> void:
-	if Net.lab in ["critter_rocket", "critter_pen"]:
+	if Net.lab in ["critter_rocket", "critter_pen", "critter_reload", "critter_ui"]:
 		round_time = 999.0
 	elif Net.lab == "critter_balance":
 		round_time = 1e6
@@ -544,6 +556,7 @@ func _next_round() -> void:
 
 func setup_round(_n: int) -> void:
 	_round_t = 0.0
+	cc_ot = false
 	turned = [0, 0]
 	_last_human_called = [false, false]
 	feed.clear()
@@ -568,10 +581,10 @@ func setup_round(_n: int) -> void:
 		p.collision_mask = 3
 		ps[pid] = _fresh_state()
 		ps[pid]["last_kind"] = keep_last
-		if not Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
+		if not _solo_lab():
 			ps[pid]["prot"] = START_PROT
 		p.eliminated = false
-	if not Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
+	if not _solo_lab():
 		_lay_cover()
 	golds.clear()
 	var s := size_of(size_i)
@@ -634,20 +647,43 @@ func round_tick(dt: float) -> void:
 		_lab_pen_tick(dt)
 	elif Net.lab == "critter_balance":
 		_lab_balance_tick(dt)
+	elif Net.lab == "critter_reload":
+		_lab_reload_tick(dt)
+	elif Net.lab == "critter_ui":
+		_lab_ui_tick(dt)
 	_filter_inputs(false)
 	_tick_players(dt)
 	_tick_rockets(dt)
 	_tick_golds()
 	_tick_pen(dt)
 	_tick_event(dt)
-	if not Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
+	if not _solo_lab():
 		_check_win()
+	# NEXT HIT WINS: the first team to make an animal in overtime takes the round
+	if cc_ot and phase == "play":
+		var d0: int = turned[0] - int(_ot_turned[0])
+		var d1: int = turned[1] - int(_ot_turned[1])
+		if d0 != d1:
+			end_round(team_ids(0 if d0 > d1 else 1))
 
 
 var comeback_kid := {}
+var cc_ot := false            # NEXT HIT WINS overtime is running (a dead-even buzzer)
+var _ot_turned := [0, 0]
+var ot_rounds := 0            # (labs)
 
 
 func end_round(winners: Array) -> void:
+	# a dead-even buzzer (same humans, same animals made, both teams still in it): NEXT HIT WINS for OT_T
+	if phase == "play" and winners.is_empty() and round_left <= 0.0 and not cc_ot and humans_of(0) > 0 and humans_of(1) > 0 \
+			and not Net.lab in ["critter_rocket", "critter_pen", "critter_balance", "critter_reload"]:
+		cc_ot = true
+		ot_rounds += 1
+		_ot_turned = turned.duplicate()
+		round_left = OT_T
+		game.announce("NEXT HIT WINS", true)
+		_dirty = true
+		return
 	if phase == "play":
 		for pid in came_back:
 			if int(_ensure(pid)["form"]) == 0 and game.players_by_peer.has(pid):
@@ -679,7 +715,7 @@ func _check_win() -> void:
 			_last_human_called[t] = true
 			for p in team_players(t):
 				if int(_ensure(p.peer_id)["form"]) == 0:
-					game.announce("LAST ONE ON %s: %s" % [TEAM_NAMES[t], p.pname], true)
+					game.announce("LAST ONE: %s" % p.pname, true)
 		elif h[t] > 1:
 			_last_human_called[t] = false
 	if h[0] == 0 and h[1] == 0:
@@ -768,19 +804,18 @@ func _tick_players(dt: float) -> void:
 				st["spare"] = int(st["spare"]) - 1
 				st["tube"] = 1
 				_dirty = true
-		# the rack
-		var near_rack := false
-		for rp in rack_points(size_i, p.team):
-			if Vector2(p.global_position.x - rp.x, p.global_position.z - rp.z).length() < RACK_R:
-				near_rack = true
-		if near_rack and int(st["tube"]) + int(st["spare"]) < 1 + CARRY_MAX:
-			st["rack_t"] = float(st["rack_t"]) + dt * (1.5 if humans_of(p.team) < humans_of(1 - p.team) else 1.0)
-			if float(st["rack_t"]) >= RACK_T:
-				st["rack_t"] = 0.0
+		# the launcher refills by itself: one rocket every REFILL_T while it isn't full (no rack to walk to)
+		if int(st["tube"]) + int(st["spare"]) < MAG:
+			st["refill"] = float(st["refill"]) + dt * (BEHIND_K if humans_of(p.team) < humans_of(1 - p.team) else 1.0)
+			if float(st["refill"]) >= REFILL_T:
+				st["refill"] = 0.0
 				_give_rocket(st)
 				Audio_at_all("click", p.global_position, 0.6)
+			if _refill_q(st) != int(st.get("refill_q", -1)):
+				st["refill_q"] = _refill_q(st)
+				_dirty = true
 		else:
-			st["rack_t"] = 0.0
+			st["refill"] = 0.0
 		# dive
 		if (pr & 8) and p.grab_target == null and p.knocked <= 0.0 and float(st["dive_cd"]) <= 0.0:
 			var mv: Vector2 = _raw.get(pid, {}).get("m", Vector2.ZERO)
@@ -794,11 +829,14 @@ func _tick_players(dt: float) -> void:
 		if (pr & 4) and p.grab_target == null and p.knocked <= 0.0 and p.vehicle == null:
 			if int(st["tube"]) > 0 and float(st["reload"]) <= 0.0:
 				_fire(p, st)
-			elif int(st["tube"]) + int(st["spare"]) == 0:
-				_tell(pid, "OUT OF ROCKETS: back to your rack")
 		# fell off somehow
 		if p.global_position.y < -2.0:
 			respawn(p, round_spawn(pid, 0) + Vector3.UP)
+
+
+## The refill bar in 16 steps (sent in the 10 Hz state; the widget smooths it).
+static func _refill_q(st: Dictionary) -> int:
+	return clampi(int(float(st["refill"]) / REFILL_T * 15.0), 0, 15)
 
 
 func _give_rocket(st: Dictionary) -> bool:
@@ -1036,9 +1074,9 @@ func _catch(r: Dictionary, p, st: Dictionary) -> void:
 	Audio_at_all("grab", p.global_position, 1.0)
 	if shooter != null and is_instance_valid(shooter) and int(_ensure(shooter.peer_id)["form"]) == 0 and float(_ensure(shooter.peer_id)["beat"]) <= 0.0:
 		var k := _turn(shooter, p.peer_id, "caught")
-		game.announce("CATCH! %s caught %s's rocket. %s is now a %s" % [p.pname, sname, sname, Animals.label(k)], true)
+		game.announce("CATCH! %s" % p.pname, true)
 	else:
-		game.announce("CATCH! %s caught %s's rocket" % [p.pname, sname], true)
+		game.announce("CATCH! %s" % p.pname, true)
 
 
 ## Boom: transform whoever's in the inner blast (enemy rockets only), shove everyone in the splash.
@@ -1066,7 +1104,7 @@ func explode(r: Dictionary, at: Vector3, direct) -> void:
 				v = held   # human shield!
 				shield_holder[p.peer_id] = shield_holder.get(p.peer_id, 0) + 1
 				shield_taken[held.peer_id] = shield_taken.get(held.peer_id, 0) + 1
-				game.announce("HUMAN SHIELD! %s held up %s" % [p.pname, held.pname], false)
+				game.announce("HUMAN SHIELD!", false)
 			if not victims.has(v):
 				victims.append(v)
 			continue
@@ -1657,7 +1695,7 @@ func _comeback(p, st: Dictionary) -> void:
 	_drop_ball(st)
 	comebacks_total += 1
 	came_back[p.peer_id] = true
-	game.announce("COMEBACK! %s is coming back" % p.pname, true)
+	game.announce("COMEBACK! %s" % p.pname, true)
 	_fx_all("_c_sound", ["jingle", p.global_position, 1.0])
 	_dirty = true
 
@@ -1670,7 +1708,8 @@ func _fire_back(p, st: Dictionary) -> void:
 	st["in_pen"] = false
 	st["cone"] = true
 	st["tube"] = 1
-	st["spare"] = 0
+	st["spare"] = START_AMMO - 1
+	st["refill"] = 0.0
 	st["reload"] = 0.0
 	var start := tube_point(p.team) + Vector3.UP * 2.2
 	var s := size_of(size_i)
@@ -1874,7 +1913,8 @@ func _tick_balls(dt: float) -> void:
 
 # ---------------------------------------------------------------- Pete the Possum
 
-## Alone in the Pen for 6 s (no enemy animals)? Pete waddles in. He leaves when a real enemy arrives.
+## Pete's one job: alone in the Pen for ALONE_T (no enemy animals)? He waddles in as the stand-in enemy (the
+## arrow marks him; knock him off to come back). He leaves when a real enemy arrives.
 func _tick_pete(dt: float) -> void:
 	var t_in := [0, 0]
 	for p in players():
@@ -1936,12 +1976,6 @@ func _drive_pete(dt: float) -> void:
 		if sp != null and is_instance_valid(sp):
 			_shove(pete, sp.global_position - pete.global_position, YANK_V, 2.0, sp)
 	if float(pete_st["root_t"]) > 0.0:
-		return
-	# plays dead every so often
-	if float(pete_st["dead_cd"]) <= 0.0 and randf() < dt * 0.25:
-		pete_st["dead_t"] = 1.6
-		pete_st["dead_cd"] = 7.0
-	if float(pete_st["dead_t"]) > 0.0:
 		return
 	var tgt = _nearest_enemy(pete, 30.0)
 	if tgt == null:
@@ -2006,28 +2040,9 @@ func _announce_feed(text: String) -> void:
 	_feed(text)
 
 
+## No text lines (owner, 2026-11-29): the team bars, the ammo widget, the banner and the Pen arrow say it all.
 func round_lines() -> Array:
-	var out: Array = []
-	for t in 2:
-		var parts: Array = []
-		var pen: Array = []
-		for p in team_players(t):
-			var st: Dictionary = _ensure(p.peer_id)
-			if int(st["form"]) == 0:
-				parts.append("C" if bool(st["cone"]) else "O")
-			else:
-				var nm: String = Animals.label(int(st["kind"])).substr(0, 4)
-				pen.append(nm if bool(st.get("ticket", false)) else nm.to_lower())
-		out.append("%s  %s%s" % [TEAM_NAMES[t], " ".join(PackedStringArray(parts)) if not parts.is_empty() else "-",
-			("   |  Pen: " + " ".join(PackedStringArray(pen))) if not pen.is_empty() else ""])
-	if _round_t < 20.0 and phase == "play":
-		out.append("O human   C cone (no comeback left)   GOAT animal (can come back)   goat (can't)")
-	if event != "":
-		out.append({"sprinklers": "SPRINKLERS: jump the water jets", "rain": "ROCKET RAIN: watch for the red rings", "stampede": "STAMPEDE: cows coming through!"}[event])
-	for f in feed:
-		if _clock - float(f[1]) < 7.0:
-			out.append(str(f[0]))
-	return out
+	return []
 
 
 func hud() -> Dictionary:
@@ -2037,8 +2052,10 @@ func hud() -> Dictionary:
 		for t in 2:
 			var n := team_players(t).size()
 			var hu := humans_of(t)
-			bars.append({"text": "%s  %d/%d ON COURT" % [TEAM_NAMES[t], hu, n], "v": float(hu) / maxf(n, 1.0), "c": TEAM_COLORS[t]})
+			bars.append({"text": "%s  %d/%d" % [TEAM_NAMES[t], hu, n], "v": float(hu) / maxf(n, 1.0), "c": TEAM_COLORS[t]})
 		h["bars"] = bars
+	if cc_ot and phase == "play":
+		h["center"] = "NEXT HIT WINS"
 	return h
 
 
@@ -2109,6 +2126,8 @@ func _c_state(d: Dictionary) -> void:
 	_cl_round = int(d.get("n", 0))
 	_cl_event = str(d.get("e", ""))
 	_cl_jet = float(d.get("j", -1.0))
+	_cl_pete = d.get("pt", Vector3.INF)
+	_cl_ot = bool(d.get("ot", false))
 	var s := int(d.get("s", 2))
 	if s != _cl_size:
 		_cl_size = s
@@ -2301,6 +2320,62 @@ func _build_client_fx() -> void:
 	_reticle = _ring_mesh(0.55, Color(1, 0.95, 0.3, 0.8))
 	add_child(_reticle)
 	_reticle.visible = false
+	# the Pen arrow: a fat downward cone floating over the enemy animal you should shove off
+	_arrow = Node3D.new()
+	add_child(_arrow)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.42
+	cm.bottom_radius = 0.0
+	cm.height = 0.8
+	cone.mesh = cm
+	var am := StandardMaterial3D.new()
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.no_depth_test = true
+	am.albedo_color = Color(1.0, 0.3, 0.2)
+	cone.material_override = am
+	cone.position = Vector3(0, 0.4, 0)
+	_arrow.add_child(cone)
+	_arrow.visible = false
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	ui = CcUi.new()
+	layer.add_child(ui)
+
+
+## Client: in the Pen as an animal, the arrow floats over the nearest enemy animal there (Pete when there's no
+## enemy), and the ring's edge glows. Elsewhere both hide. arrow_target is what the labs read.
+func _update_pen_goal() -> void:
+	arrow_target = Vector3.INF
+	var me = _me()
+	var st: Array = _st_of(multiplayer.get_unique_id()) if me != null else []
+	var in_pen := me != null and is_instance_valid(me) and not st.is_empty() and int(st[0]) != 0 and bool(st[10]) \
+		and not bool(st[13]) and not bool(st[9])
+	if in_pen:
+		var best := Vector3.INF
+		var bd := 1e9
+		for pid in game.players_by_peer:
+			var q = game.players_by_peer[pid]
+			var qs := _st_of(pid)
+			if not is_instance_valid(q) or qs.is_empty() or int(qs[0]) == 0 or not bool(qs[10]) or q.team == me.team:
+				continue
+			var d: float = q.global_position.distance_to(me.global_position)
+			if d < bd:
+				bd = d
+				best = q.global_position
+		if best == Vector3.INF and _cl_pete != Vector3.INF:
+			best = _cl_pete
+		arrow_target = best
+	if _arrow != null:
+		_arrow.visible = arrow_target != Vector3.INF
+		if _arrow.visible:
+			_arrow.global_position = arrow_target + Vector3.UP * (1.5 + 0.15 * sin(Time.get_ticks_msec() * 0.008))
+			_arrow.rotation.y = Time.get_ticks_msec() * 0.003
+	if _edge != null:
+		_edge.visible = in_pen
+		if in_pen:
+			(_edge.material_override as StandardMaterial3D).albedo_color.a = 0.55 + 0.4 * sin(Time.get_ticks_msec() * 0.006)
 
 
 func _process(dt: float) -> void:
@@ -2331,6 +2406,7 @@ func _process(dt: float) -> void:
 	_update_golds()
 	_update_people(dt)
 	_update_pen_visual()
+	_update_pen_goal()
 	_update_reticle()
 	_aim_camera()
 
@@ -2435,6 +2511,15 @@ func _update_pen_visual() -> void:
 				tm.inner_radius = maxf(r - 1.0, 0.2)
 				tm.outer_radius = r
 		_warn_ring.visible = _cl_warn and fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.18
+	if _edge != null:
+		var em: TorusMesh = _edge.mesh
+		if not is_equal_approx(em.outer_radius, r):
+			if r > em.outer_radius:
+				em.outer_radius = r
+				em.inner_radius = maxf(r - 0.3, 0.1)
+			else:
+				em.inner_radius = maxf(r - 0.3, 0.1)
+				em.outer_radius = r
 	if absf(r - _rail_r) > 0.01 and _rail != null:
 		_rail_r = r
 		for c in _rail.get_children():
@@ -2519,19 +2604,13 @@ func round_n_client() -> int:
 	return _cl_round
 
 
-## Client: a big OUT OF ROCKETS once when you run dry (not every second).
+## Client: feed the widgets (cc_ui.gd: the launcher's pips and refill bar, the YOU'RE A <ANIMAL> banner).
 func _ammo_alert() -> void:
-	if game == null or game.hud == null:
+	if ui == null or game == null or not multiplayer.has_multiplayer_peer():
 		return
 	var st := _st_of(multiplayer.get_unique_id())
-	if st.is_empty() or int(st[0]) != 0:
-		_my_ammo = -1
-		return
-	var a := int(st[4]) + int(st[5])
-	if a == 0 and _my_ammo > 0 and not bool(st[6]):
-		game.hud.announce("OUT OF ROCKETS: back to your rack", true)
-	_my_ammo = a
-
+	var nm := Animals.label(int(st[1])).to_upper() if not st.is_empty() and int(st[0]) != 0 and int(st[1]) >= 0 else ""
+	ui.feed(st, MAG, nm)
 
 
 # ================================================================ bots
@@ -2568,7 +2647,7 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 	var b := 0
 	var goal := Vector3.ZERO
 	var ammo: int = int(st["tube"]) + int(st["spare"])
-	# 1) ammo: golden rockets in the opening rush, otherwise the rack when empty
+	# 1) ammo: golden rockets in the opening rush (the launcher refills by itself)
 	var best_g = null
 	var gd := 1e9
 	for g in golds:
@@ -2582,11 +2661,8 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 		rushing = true
 		goal = best_g
 	elif ammo == 0:
-		var racks := rack_points(size_i, p.team)
-		goal = racks[0]
-		for rp in racks:
-			if (rp as Vector3).distance_to(pos) < goal.distance_to(pos):
-				goal = rp
+		# empty: back off from the net while it refills
+		goal = Vector3(my_side * (hx - 2.0), 0, cz + float(bs["strafe"]) * (hz - 1.5))
 	else:
 		# strafe along a line 3-5 m back from the net
 		if randf() < 0.01:
@@ -2666,7 +2742,7 @@ func _court_bot(p, st: Dictionary, bs: Dictionary, t: float) -> Dictionary:
 
 ## One int per player in the 10 Hz state (it has to fit one packet with 12 players):
 ## form 1 bit, kind+1 4, cone 1, ticket 1, tube 1, spare 2, reloading 1, prot 1, gold 3, beat 1, in_pen 1,
-## act 6, mud 1, launch 1.
+## act 6, mud 1, launch 1, refill 4 (0-15: the bar toward the next rocket).
 static func _pack(a: Array) -> int:
 	var v := int(a[0]) & 1
 	v |= (clampi(int(a[1]) + 1, 0, 15)) << 1
@@ -2682,13 +2758,14 @@ static func _pack(a: Array) -> int:
 	v |= (int(a[11]) & 63) << 17
 	v |= (1 if a[12] else 0) << 23
 	v |= (1 if a[13] else 0) << 24
+	v |= (clampi(int(a[14]), 0, 15)) << 25
 	return v
 
 
 static func _unpack(v: int) -> Array:
 	return [v & 1, ((v >> 1) & 15) - 1, (v >> 5) & 1 == 1, (v >> 6) & 1 == 1, (v >> 7) & 1, (v >> 8) & 3,
 		(v >> 10) & 1 == 1, (v >> 11) & 1 == 1, (v >> 12) & 7, (v >> 15) & 1 == 1, (v >> 16) & 1 == 1,
-		(v >> 17) & 63, (v >> 23) & 1 == 1, (v >> 24) & 1 == 1]
+		(v >> 17) & 63, (v >> 23) & 1 == 1, (v >> 24) & 1 == 1, (v >> 25) & 15]
 
 
 func _sync() -> void:
@@ -2710,11 +2787,16 @@ func _sync() -> void:
 			act |= 32
 		st[p.peer_id] = _pack([int(s["form"]), int(s["kind"]), bool(s["cone"]), bool(s["ticket"]), int(s["tube"]),
 			int(s["spare"]), float(s["reload"]) > 0.0, float(s["prot"]) > 0.0, int(s["gold"]), float(s["beat"]) > 0.0,
-			bool(s["in_pen"]), act, float(s["mud_t"]) > 0.0, float(s["launch_t"]) > 0.0])
+			bool(s["in_pen"]), act, float(s["mud_t"]) > 0.0, float(s["launch_t"]) > 0.0, _refill_q(s)])
 	var gl: Array = []
 	for g in golds:
 		gl.append(g[0])
-	_fx_all("_c_state", [{"p": st, "s": size_i, "g": gl, "r": _pen_r(), "w": _pen_warn(), "n": round_n, "e": event, "j": _jet_angle() if event == "sprinklers" else -1.0}])
+	var d := {"p": st, "s": size_i, "g": gl, "r": _pen_r(), "w": _pen_warn(), "n": round_n, "e": event, "j": _jet_angle() if event == "sprinklers" else -1.0}
+	if pete != null and is_instance_valid(pete):
+		d["pt"] = pete.global_position
+	if cc_ot:
+		d["ot"] = true
+	_fx_all("_c_state", [d])
 
 
 ## Animals in the Pen: the body is hidden and the animal look is built under the puppet.
@@ -2951,39 +3033,23 @@ func _tick_webs_cl(dt: float) -> void:
 
 # ================================================================ prompts (client)
 
+## Key chips only (owner, 2026-11-29): the ammo, the animal and the goal are widgets (cc_ui.gd, the Pen arrow).
 func prompt_for(p) -> String:
 	var st := _st_of(p.peer_id)
 	if st.is_empty():
 		return ""
 	if int(st[0]) != 0:
-		if bool(st[9]):
-			return "=POOF!"
-		if bool(st[13]):
-			return "=COMEBACK!"
-		if bool(st[12]):
-			return "=climbing back"
-		var nm := Animals.label(int(st[1]))
-		return "=%s%s" % [nm.to_upper(), "    DENIED" if int(st[11]) & 32 else ""]
-	var parts: Array = []
-	var ammo := "%s+%d%s" % ["1" if int(st[4]) > 0 and not bool(st[6]) else ("reloading" if bool(st[6]) else "0"), int(st[5]),
-		("    %d golden" % int(st[8])) if int(st[8]) > 0 else ""]
-	if int(st[4]) + int(st[5]) == 0:
-		parts.append("OUT: to your rack")
-	else:
-		parts.append("{slap} fire    {use} dive    " + ammo)
+		if bool(st[9]) or bool(st[13]) or bool(st[12]) or not bool(st[10]):
+			return "="
+		return "=" + str(Animals.stats(int(st[1])).get("keys", ""))
+	if bool(st[9]):
+		return "="
 	if int(p.net_flags) & 1:
-		parts.append("{slap} throw")
-	var near := false
-	for rp in rack_points(maxi(_cl_size, 0), clampi(p.team, 0, 1)):
-		if Vector2(p.global_position.x - rp.x, p.global_position.z - rp.z).length() < RACK_R + 0.3:
-			near = true
-	if near:
-		parts.append("reloading")
-	if bool(st[2]):
-		parts.append("LAST LIFE")
-	elif not _told.has("catch") and _round_incoming():
+		return "{slap} throw"
+	var parts: Array = ["{slap} fire", "{use} dive"]
+	if _round_incoming():
 		parts.append("{grab} CATCH")
-	return "    ".join(PackedStringArray(parts))
+	return "=" + "    ".join(PackedStringArray(parts))
 
 
 ## Client: is an enemy rocket on its way toward me (for the one-time CATCH hint)?
@@ -3152,7 +3218,7 @@ func _lab_rocket_tick(dt: float) -> void:
 	match step:
 		0:   # direct hit: the enemy rocket hits the host square on
 			if t < dt * 1.5:
-				_lab_reset([host, mate, enemy])
+				_lab_reset([host, mate, _lab["bodies"][1], enemy])   # (Mate2 too: its round spawn can stand in the line of fire)
 				respawn(host, Vector3(-6, 1.0, 0))
 				respawn(enemy, Vector3(6, 1.0, 0))
 			if t > 0.5 and not _lab.has("f0"):
@@ -3343,7 +3409,7 @@ func _lab_match_tick() -> void:
 	for rl in round_lengths:
 		tot += float(rl)
 		var lo := 4.0 if Net.lab in ["critter_match_2", "critter_match_3"] else MATCH_MIN_ROUND
-		if (float(rl) < lo or float(rl) > 75.5) and not Net.short_rounds:
+		if (float(rl) < lo or float(rl) > ROUND_TIME + OT_T + 0.5) and not Net.short_rounds:
 			fails.append("a round took %.1f s (want 40-75)" % float(rl))
 			break
 	# (2-3 rounds is a small sample: two ordinary quick rounds can average ~37 s, so the small-team floor is 30 s)
@@ -3460,29 +3526,221 @@ func _lab_pen_tick(dt: float) -> void:
 			if t > 6.5:
 				lab_m["late_fall_no_credit"] = int(hs["form"]) == 1 and float(hs["launch_t"]) <= 0.0 and bool(hs["ticket"])
 				_lab_next()
-		5:   # alone in the Pen for 6 s: Pete waddles in; he leaves when an enemy animal arrives
+		5:   # alone in the Pen for ALONE_T: Pete waddles in; he leaves when an enemy animal arrives
 			if first:
 				_lab_reset([host, mate, e1, e2])
 				_alone_t = 0.0
 				_lab_animal(host, 4, true, PEN + Vector3(-1.0, PEN_Y + 0.6, 0))
-			if t > 5.0 and t < 5.1:
-				lab_m["no_pete_before_6s"] = pete == null or not is_instance_valid(pete)
-			if t > 6.8 and not _lab.has("s5"):
+			if t > ALONE_T - 1.0 and t < ALONE_T - 0.9:
+				lab_m["no_pete_before_alone_t"] = pete == null or not is_instance_valid(pete)
+			if t > ALONE_T + 0.8 and not _lab.has("s5"):
 				_lab["s5"] = true
-				lab_m["pete_after_6s"] = pete != null and is_instance_valid(pete)
+				lab_m["pete_after_alone_t"] = pete != null and is_instance_valid(pete)
 				_lab_animal(e1, 2, true, PEN + Vector3(1.0, PEN_Y + 0.6, 0))
-			if t > 7.6:
+			if t > ALONE_T + 1.6:
 				lab_m["pete_leaves"] = pete == null or not is_instance_valid(pete)
 				_lab_next()
 		_:
 			var fails: Array = []
 			for k in ["comeback", "comeback_own_half", "prot_on_land", "landed_on_court", "cone_hit_animal", "cone_hit_no_ticket",
 					"denied_stays_animal", "denied_counted", "denied_victim_blocked", "teammate_no_comeback", "teammate_fell",
-					"late_fall_no_credit", "no_pete_before_6s", "pete_after_6s", "pete_leaves"]:
+					"late_fall_no_credit", "no_pete_before_alone_t", "pete_after_alone_t", "pete_leaves"]:
 				if not bool(lab_m.get(k, false)):
 					fails.append(k)
 			lab_m["result"] = "ok" if fails.is_empty() else "FAIL: " + ", ".join(PackedStringArray(fails))
 			lab_report()
+
+
+static func _hdist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## critter_reload: the launcher refills by itself (no rack). From empty: the first rocket after REFILL_T, full
+## (MAG) after MAG x REFILL_T, never more than MAG; a shot takes one; a team with fewer humans refills
+## BEHIND_K faster; the card's numbers are the constants.
+func _lab_reload_tick(dt: float) -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	if _lab.is_empty():
+		_lab = {"step": 0, "t": 0.0}
+		host.team = 0
+		teams[1] = 0
+	_lab["t"] = float(_lab["t"]) + dt
+	var t: float = _lab["t"]
+	var hs: Dictionary = _ensure(1)
+	var ammo: int = int(hs["tube"]) + int(hs["spare"])
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	hs["prot"] = 0.0
+	match int(_lab["step"]):
+		0:
+			if t > 0.5:
+				hs["tube"] = 0
+				hs["spare"] = 0
+				hs["refill"] = 0.0
+				hs["reload"] = 0.0
+				_lab["step"] = 1
+				_lab["t"] = 0.0
+		1:
+			if ammo >= 1 and not _lab.has("first"):
+				_lab["first"] = t
+			if ammo >= MAG and not _lab.has("full"):
+				_lab["full"] = t
+			_lab["max"] = maxi(int(_lab.get("max", 0)), ammo)
+			if _lab.has("full") and t > float(_lab["full"]) + 3.0:
+				_lab["step"] = 2
+				_lab["t"] = 0.0
+			elif t > 20.0:
+				_lab["step"] = 2
+		2:   # one shot
+			if t < dt * 1.5:
+				game.inputs[1] = {"m": Vector2.ZERO, "a": Vector3(1, 0.2, 0), "b": 4}
+			elif t > 0.3:
+				lab_m["after_shot"] = ammo
+				# behind: two BLUE humans against the host alone
+				for k in 2:
+					var pid := 962 + k
+					teams[pid] = 1
+					var d := spawn_data(pid)
+					d.merge({"peer": pid, "name": "Blue%d" % k, "color": Color(0.4, 0.5, 0.9)})
+					game.spawn("player", Vector3(8, 1.0, float(k) * 2.0), d)
+					_ensure(pid)
+				hs["tube"] = 0
+				hs["spare"] = 0
+				hs["refill"] = 0.0
+				hs["reload"] = 0.0
+				_lab["step"] = 3
+				_lab["t"] = 0.0
+		3:
+			if ammo >= 1:
+				var how: Array = META.card.how
+				lab_m["first_s"] = snappedf(float(_lab.get("first", -1.0)), 0.01)
+				lab_m["full_s"] = snappedf(float(_lab.get("full", -1.0)), 0.01)
+				lab_m["max"] = int(_lab.get("max", 0))
+				lab_m["behind_s"] = snappedf(t, 0.01)
+				lab_m["no_rack"] = not has_method("rack_points")
+				lab_m["card"] = str(how[0]).contains("%d in the launcher" % MAG) and str(how[0]).contains("every %d s" % int(REFILL_T))
+				var ok: bool = absf(float(lab_m.first_s) - REFILL_T) < 0.2 and absf(float(lab_m.full_s) - REFILL_T * MAG) < 0.4 \
+					and int(lab_m["max"]) == MAG and int(lab_m["after_shot"]) == MAG - 1 \
+					and absf(t - REFILL_T / BEHIND_K) < 0.2 and lab_m.no_rack and lab_m.card
+				lab_m["result"] = "ok" if ok else "FAIL"
+				lab_report()
+			elif t > 10.0:
+				lab_m["result"] = "FAIL: no rocket while behind"
+				lab_report()
+
+
+## critter_ui: the client side of the widgets on the host. Turned into a snail in the Pen: the banner says
+## YOU'RE A SNAIL, the edge glows, the arrow floats over the nearest ENEMY animal (not a teammate's); alone,
+## Pete waddles in and the arrow marks him. Human again: no arrow, no edge, the pips = your rockets, the prompt
+## is key chips only. Then a dead-even buzzer goes to NEXT HIT WINS and the next animal made decides it.
+func _lab_ui_tick(dt: float) -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	if _lab.is_empty():
+		_lab = {"step": 0, "t": 0.0, "bodies": []}
+		host.team = 0
+		teams[1] = 0
+		for k in 3:
+			var pid := 960 + k
+			teams[pid] = 0 if k == 0 else 1   # 960 RED (a mate), 961, 962 BLUE
+			var d := spawn_data(pid)
+			d.merge({"peer": pid, "name": ["Mate", "Enemy", "Enemy2"][k], "color": Color.from_hsv(k * 0.3, 0.6, 0.9)})
+			_lab["bodies"].append(game.spawn("player", Vector3(6, 1.0, float(k) * 2.0 - 2.0), d))
+			_ensure(pid)
+	_lab["t"] = float(_lab["t"]) + dt
+	var t: float = _lab["t"]
+	var hs: Dictionary = _ensure(1)
+	game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+	var mate = _lab["bodies"][0]
+	var enemy = _lab["bodies"][1]
+	var fails: Array = lab_m.get("problems", [])
+	match int(_lab["step"]):
+		0:   # human for a few state packets, then a snail in the Pen with a RED mate (close) and a BLUE enemy (far)
+			if t > 0.6:
+				_lab_animal(host, 4, true, PEN + Vector3(0, PEN_Y + 0.5, 0))
+				_lab_animal(mate, 0, true, PEN + Vector3(1.0, PEN_Y + 0.5, 0))
+				_lab_animal(enemy, 2, true, PEN + Vector3(-2.5, PEN_Y + 0.5, 1.0))
+				_lab["step"] = 1
+				_lab["t"] = 0.0
+		1:
+			if t > 0.5:
+				lab_m["banner"] = ui.banner if ui != null else ""
+				lab_m["edge"] = _edge != null and _edge.visible
+				var at: Vector3 = arrow_target
+				lab_m["arrow_on_enemy"] = at != Vector3.INF and _hdist(at, enemy.global_position) < 1.0
+				if lab_m["banner"] != "YOU'RE A SNAIL" or ui.banner_t <= 0.0:
+					fails.append("banner '%s'" % lab_m["banner"])
+				if not lab_m["edge"]:
+					fails.append("edge")
+				if not lab_m["arrow_on_enemy"]:
+					fails.append("arrow %s" % str(at))
+				lab_m["animal_prompt"] = prompt_for(host)
+				# the enemy goes back to the court: only teammates left in the Pen -> Pete
+				_make_human(enemy)
+				_ensure(enemy.peer_id).merge({"form": 0, "in_pen": false, "kind": -1}, true)
+				respawn(enemy, Vector3(8, 1.0, 0))
+				_dirty = true
+				_lab["step"] = 2
+				_lab["t"] = 0.0
+		2:
+			if pete != null and is_instance_valid(pete) and t > float(_lab.get("pete_t", 1e9)) + 0.4:
+				lab_m["pete_after"] = snappedf(float(_lab["pete_t"]), 0.1)
+				lab_m["arrow_on_pete"] = arrow_target != Vector3.INF and _hdist(arrow_target, pete.global_position) < 1.5
+				if not lab_m["arrow_on_pete"]:
+					fails.append("arrow not on Pete")
+				# human again
+				for q in [host, mate]:
+					_make_human(q)
+					var st: Dictionary = _ensure(q.peer_id)
+					st.merge({"form": 0, "in_pen": false, "kind": -1, "tube": 1, "spare": 1, "ticket": false, "cone": false}, true)
+					respawn(q, Vector3(-6, 1.0, q.peer_id % 3))
+				_dirty = true
+				_lab["step"] = 3
+				_lab["t"] = 0.0
+			elif pete != null and is_instance_valid(pete) and not _lab.has("pete_t"):
+				_lab["pete_t"] = t
+			elif t > ALONE_T + 4.0:
+				fails.append("no Pete")
+				_lab["step"] = 3
+				_lab["t"] = 0.0
+		3:
+			if t > 0.5:
+				lab_m["human_arrow"] = arrow_target != Vector3.INF
+				lab_m["human_edge"] = _edge != null and _edge.visible
+				lab_m["pips"] = ui.loaded if ui != null else -1
+				var pr := prompt_for(host)
+				lab_m["prompt"] = pr
+				if lab_m["human_arrow"] or lab_m["human_edge"]:
+					fails.append("arrow/edge while human")
+				if int(lab_m["pips"]) != int(hs["tube"]) + int(hs["spare"]):
+					fails.append("pips %d" % int(lab_m["pips"]))
+				if pr.to_lower().contains("rack") or pr.length() > 50 or round_lines().size() > 0:
+					fails.append("prompt '%s'" % pr)
+				# the buzzer, dead even (2 humans each side, nobody turned): NEXT HIT WINS
+				turned = [0, 0]
+				round_left = 0.0
+				end_round([])
+				lab_m["ot"] = cc_ot and phase == "play" and absf(round_left - OT_T) < 0.1
+				if not lab_m["ot"]:
+					fails.append("no overtime (cc_ot %s, phase %s, left %.1f)" % [cc_ot, phase, round_left])
+				turned[0] += 1   # RED makes an animal
+				_lab["step"] = 4
+				_lab["t"] = 0.0
+		4:
+			if t > 0.2:
+				lab_m["ot_winner"] = "RED" if team_wins[0] == 1 else "none"
+				lab_m["tw"] = team_wins.duplicate()
+				lab_m["lw"] = _last_winners.duplicate()
+				lab_m["rn"] = round_n
+				if lab_m["ot_winner"] != "RED":
+					fails.append("overtime didn't end on the next hit")
+				lab_m["result"] = "ok" if fails.is_empty() else "FAIL: " + ", ".join(PackedStringArray(fails))
+				lab_m.erase("problems")
+				lab_report()
+				return
+	lab_m["problems"] = fails
 
 
 ## Lab helper: make p an animal of `kind` standing in the Pen at `at`.
@@ -3669,7 +3927,7 @@ func _event_reset() -> void:
 
 
 func _tick_event(dt: float) -> void:
-	if Net.lab in ["critter_rocket", "critter_pen", "critter_balance"]:
+	if _solo_lab():
 		return
 	if event == "" and not _event_done and _round_t >= EVENT_AT and round_left > 8.0:
 		_event_done = true
