@@ -39,6 +39,7 @@ const TABLES := [
 	["Keno", "res://scripts/lobby/casino/keno.gd"],
 	["Climb", "res://scripts/lobby/casino/climb.gd"],
 	["Cross", "res://scripts/lobby/casino/cross.gd"],
+	["Pinball", "res://scripts/lobby/casino/pinball.gd"],   # COSMIC COOKOUT (Rec Room, north wall)
 	# THE HUMIDOR at Earl's bar: cigars (cosmetic; 2026-12-03)
 	["Cigars", "res://scripts/lobby/casino/cigars.gd"],
 ]
@@ -1327,6 +1328,8 @@ func focus_now() -> Array:
 			else:
 				continue
 		var xf = t.focus_xf(p)
+		if xf is Dictionary and xf.get("fixed", false):
+			return [t.id, xf.xf, false, "", true]   # (a fixed camera at your head: the pinball's playfield view; your body hidden)
 		if xf is Dictionary:
 			return [t.id, xf.xf, true, str(xf.get("key", ""))]
 		if xf != null:
@@ -1343,6 +1346,7 @@ func focus_now() -> Array:
 var _left_at := {}             # tid -> msec I left it
 var _last_pos := Vector3.INF
 var _leave_ui: PanelContainer = null
+var _leave_line := ""
 
 
 func leave_machine() -> void:
@@ -1400,9 +1404,19 @@ func _leave_tick() -> void:
 		row.add_theme_constant_override("separation", 16)
 		_leave_ui.add_child(row)
 		h.fill_chips(row, h.fill_prompt("{grab} press   {jump} leave"), 17)
+		_leave_line = ""
 	if _leave_ui != null:
+		# (a machine with keys of its own shows those instead (table.chips_line()); "-" = none: the pinball's
+		# flipper keys are its seat prompt)
+		var tb = tables.get(str(btn.at.get("tid", "")))
+		var line: String = tb.chips_line() if tb != null and tb.has_method("chips_line") else ""
+		if line == "":
+			line = "{grab} press   {jump} leave"
+		if line != _leave_line and h != null and line != "-":
+			_leave_line = line
+			h.fill_chips(_leave_ui.get_child(0), h.fill_prompt(line), 17)
 		var cc: Control = _leave_ui.get_parent()
-		cc.visible = on
+		cc.visible = on and line != "-"
 		# (above the game card when a table shows one, else above the HUD's bottom hint line)
 		var up := 200.0 if _card != null and _card.visible else 84.0
 		cc.offset_top = -up
@@ -1424,7 +1438,7 @@ func _cam_tick() -> void:
 			rig.yaw = atan2(-fw.x, -fw.z)
 			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 		_cam_key = ck
-		_hide_me(bool(f[2]), true)
+		_hide_me(bool(f[2]) or (f.size() > 4 and bool(f[4])), true)
 		if _hide_how > 0 and Engine.get_process_frames() % 20 == 0:
 			_rehide()   # (a prize put on at the counter re-dresses you: hide the new pieces too)
 		rig.override_look = bool(f[2])

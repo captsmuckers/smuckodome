@@ -17,6 +17,7 @@ const WingLab = preload("res://scripts/lobby/casino/wing_lab.gd")
 const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
 const FairLab = preload("res://scripts/lobby/casino/fair_lab.gd")
 const PassLab = preload("res://scripts/lobby/casino/pass_lab.gd")
+const PinLab = preload("res://scripts/lobby/casino/pinball_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -87,12 +88,16 @@ func tick(dt: float) -> void:
 		FairLab.run(self)   # (fair play, 2026-12-03: casino/fair_lab.gd)
 	elif PassLab.handles(Net.lab):
 		PassLab.run(self)   # (the polish and bug pass, round 2: casino/pass_lab.gd)
+	elif PinLab.handles(Net.lab):
+		PinLab.run(self)    # (COSMIC COOKOUT, the pinball: casino/pinball_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
 
 
 func _limit() -> float:
+	if PinLab.handles(Net.lab):
+		return 1500.0   # (game time: a whole bot game at the machine, or the net lab's real-time game)
 	return 9999.0 if Net.lab in ["casino_show", "casino_bj_show"] else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else (300.0 if Net.lab == "casino_pay" else 90.0))
 
 
