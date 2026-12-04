@@ -23,9 +23,9 @@ const COLS := [Color(1, 0.4, 0.4), Color(0.4, 0.7, 1), Color(1, 0.85, 0.3), Colo
 const MIN_BET := 10
 const MAX_BET := 100
 const START_BET := 25
-const CYCLE_BETS := 50.0      # (2026-12-03: was 80 s; a race every ~80 s, not every ~110)
+const CYCLE_BETS := 32.0      # (2026-12-04, owner: "cut it to about 60": a race every ~60 s; was 50, before that 80)
 const RACE := 20.0            # the winner's time
-const SHOW := 9.0
+const SHOW := 8.0
 const RTP := 0.9
 const RTP_MAX := 0.95       # no race card may return more than this (the posted odds are rounded and clamped)
 
