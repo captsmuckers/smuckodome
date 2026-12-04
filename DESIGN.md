@@ -355,10 +355,14 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   with time; last one with lives wins. **Team versions** add shared lives, sends that go to the opposing team's lanes,
   helping a teammate's lane (defending it, pooled upgrades/king-style team buys), sender/builder roles and saving up for a
   combined big send.
-- **Goal (about 20 min):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
+- **Goal (no clock, round 4):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
   `TeamLineTowerWars.next_team_size`). Pests that reach your patio knock over the team's plastic **FLAMINGOS** (shared lives,
-  20 + 15 per yard). Out of flamingos = lose. At 20:00 more flamingos wins (then income, then pests stopped). (The games
-  review suggested 12 minutes; the owner keeps the long games' length until playtests decide.)
+  20 + 15 per yard). Out of flamingos = lose: the last team standing wins (WC3; the 20:00 "more flamingos wins" end is
+  gone, owner 2026-12-03). Bot matches end by flamingos in 15.8-20.9 min at 3v3 and 17.4-20.4 at 6v6.
+- **Builder races (round 4, both modes; docs/designs/tower_wars_wc3.md "Round 4", `scripts/modes/ltw_races.gd`):** each
+  player picks a race on the race card in the match's first 20 s: BACKYARD (the four towers below), GREEN THUMB, GARAGE,
+  KITCHEN, POOL PARTY (five towers each, Team units). Your card builds / researches your race's towers; you can still
+  upgrade a teammate's tower of another race to level 3, but only its own race researches its branches.
 - **Map:** yards side by side on each team's half (RED -x, BLUE +x), the street between them. Each yard: a 7 x 16 lawn grid
   (1.5 m squares), the back gate on the alley (pests come in) and a patio (pests go out; you spawn here).
   The sidewalk joins every patio and the street. The street has each team's flamingo lawn. No pads anywhere.
@@ -420,7 +424,8 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   (or the slapper: Slap does 12 to pests in your team's yards).
 - **Money:** income every 12 s (start $80, +10 base). **Neighborhood waves** every 45 s from 1:00 hit every yard of both
   teams (gnomes, raccoons, mowers, drones, later a president; each costs 1 flamingo) so even quiet yards get tested.
-  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute: the match ends. A yard that opens
+  14:00 **BLOCK PARTY**: waves every 25 s, income x1.5, pests +8% HP per minute; from 20:00 that compounds (+15% a
+  minute) and every wave adds tier-II pests (tier III from 25:00), so the match ends. A yard that opens
   mid-match (a 7th+ person) starts with $80 + $40 per minute played (review S4).
 - **HOA BOARD (team chip-in, $40 a press; the last button of the card's bottom row opens it, BACK returns):** prices
   are for 3-yard teams and scale with team size (x size / 3, review S2): WATER PRESSURE (+15% damage for all team towers, 3 levels), MORE FLAMINGOS
@@ -454,9 +459,16 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   `tltw_6v6` (8 v 8 perf), `tltw_econ` (stock: the 16th gnome send refused, refills; a leak steals a flamingo back;
   fire vs fur / ceramic), `tltw_branch` (no branch before research; a BUG ZAPPER zaps 3 incl. a drone, a BOUNCE HOUSE
   bounces 2, a SOAKER CANNON chills). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa|research` to point the cursor.
-- **Goal (12-20 min, 1-16 players):** last yard standing. Every pest that reaches your back door costs lives (20 to start; mowers 2,
-  the ice cream truck 5). If every human yard is overrun the match ends (the bots "split the block"); at 20:00 the
-  most lives wins (then income).
+- **Goal (no clock, 1-16 players):** last yard standing (WC3; the 20:00 "most lives" end is gone, owner 2026-12-03). Every
+  pest that reaches your back door costs lives (20 to start; mowers 2, the ice cream truck 5). If every human yard is
+  overrun the match ends (the bots "split the block"). Bot matches end by elimination in 14.5-17.1 min with 4 yards (12 matches on the final numbers, 39 earlier ones 14.8-17.1) and 16.7-17.8 min with 8 (3).
+- **Builder races (round 4):** the match starts with the race card (20 s, or until every human locked in; the clock
+  waits): BACKYARD (the five gadgets below), GREEN THUMB (thorn hedge, bee hive, compost heap, tangle vines, sunflower:
+  toxic poison and gold), GARAGE (nail gun, jumper cables, paint sprayer, oil slick, workbench: chain zaps, paint, a
+  damage aura), KITCHEN (toaster, popcorn popper, hot sauce, freezer, frying pan: burns, splash, the hardest slow, stuns),
+  POOL PARTY (squirt gun, super soaker, cannonball, wave machine, lifeguard chair: range, push-back, a haste aura). Each
+  gadget has 3 levels and 2 researched branches. Full table, specials and balance: docs/designs/tower_wars_wc3.md
+  "Round 4". Kinds `1 + 5 * race + slot`; the card's buttons are slots, mapped to your race by the server.
 - **Map:** one fenced backyard per player side by side (4 by default, more if more humans join, up to 16; `--lanes=N`).
   Each yard: a GATE at the far end (pests come in), an 11 x 18 checkered lawn grid (1.3 m tiles), a patio and the house
   (back door = the exit), a driveway. Fences keep everyone in their own yard. Humans are seated as far apart round the
@@ -517,7 +529,8 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   (`_s_req_many`) upgrades as many as the gold covers, skipping ones still working. Up to 64 gadgets (Team 48).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
-  every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
+  every yard every 20 s, so matches end; with no clock (round 4) tier-III pests join every other wave from 20:00
+  and from 20:00 pest HP also doubles every 5 minutes. Rush-hour pests have their own queue, so they never block a player's send, and
   ramp more gently (2 + n/2 mowers, n/3 trucks, drones from the 4th); if the last yards fall on the same tick, whoever
   held out longest wins (review S1, S2).
 - **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = your lives and the yard you send to | the clock | gold, income, pests at your gate, status (RUSH HOUR countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (click to look), the selected thing and the 6 x 2 command card. Pests have health bars; gadgets shoot visible water / balls / flames.

@@ -1,5 +1,5 @@
 extends "res://scripts/modes/mode.gd"
-## LINE TOWER WARS (free-for-all, 12-20 min). Inspired by the classic "line tower wars" custom maps.
+## LINE TOWER WARS (free-for-all, to the last yard standing). Inspired by the classic "line tower wars" custom maps.
 ##
 ## Every player owns one BACKYARD: a long lawn grid. Yard pests (garden gnomes, raccoons, robo mowers, delivery
 ## drones, flamingo flocks, the ice cream truck) come in through the GATE at the far end and walk to the BACK DOOR
@@ -36,8 +36,12 @@ const START_GOLD := 60.0
 const BASE_INCOME := 10.0
 const INCOME_T := 12.0
 const START_LIVES := 20
-const MATCH_TIME := 1200.0
-const RUSH_LEFT := 420.0                    # "rush hour" for the last 7 minutes (from 13:00)
+## No match clock (WC3 LTW plays to the last yard standing). RUSH HOUR from 13:00 sends free pests at
+## everyone and grows every wave; from 20:00 the pests' HP doubles every OVERTIME_T on top (so a match
+## always ends, bots only or not).
+const RUSH_AT := 780.0
+const OVERTIME_AT := 1200.0
+const OVERTIME_T := 300.0
 const RUSH_T := 20.0
 const SPAWN_GAP := 0.4
 const MAX_IN_LANE := 70
@@ -54,20 +58,24 @@ const BUILD_T := 1.5
 const UP_T := [0.0, 0.0, 2.0, 3.0, 4.0]
 const MANY_MAX := 64                         # gadgets one group order (drag box / select all) can touch
 
-## Gadgets (tower kinds 1..5). cost[i] = price of level i+1.
-const TOWERS := [
+## BUILDER RACES (WC3 LTW): each yard picks a race at the start (scripts/modes/ltw_races.gd). Race 0 =
+## the backyard set below (kinds 1-5); race r's gadgets are kinds 1 + 5 r .. 5 + 5 r (TOWERS below is
+## every race in one table, so the grid byte, stat() and the visuals just read a kind).
+const Races = preload("res://scripts/modes/ltw_races.gd")
+## The backyard race's gadgets (tower kinds 1..5). cost[i] = price of level i+1.
+const TOWERS0 := [
 	{},
 	{"name": "SPRINKLER", "tip": "cheap: build your maze with these", "cost": [15, 20, 40], "dmg": [8.0, 18.0, 40.0], "cd": [0.7, 0.7, 0.7], "rng": [3.2, 3.5, 3.9], "dt": "water", "air": false},
 	{"name": "BALL LAUNCHER", "tip": "long range, the only thing that hits DRONES", "cost": [35, 60, 110], "dmg": [26.0, 58.0, 125.0], "cd": [1.1, 1.1, 1.0], "rng": [6.0, 6.6, 7.2], "dt": "impact", "air": true},
 	{"name": "BBQ GRILL", "tip": "splash fire, roasts raccoons", "cost": [45, 80, 140], "dmg": [15.0, 32.0, 70.0], "cd": [1.4, 1.4, 1.3], "rng": [3.4, 3.7, 4.0], "dt": "fire", "air": false, "splash": 1.6},
-	{"name": "KIDDIE POOL", "tip": "slows every pest nearby", "cost": [30, 50, 90], "dmg": [3.0, 7.0, 14.0], "cd": [0.25, 0.25, 0.25], "rng": [2.6, 3.0, 3.4], "dt": "water", "air": false, "slow": [0.35, 0.5, 0.6]},
+	{"name": "KIDDIE POOL", "tip": "slows every pest nearby", "cost": [30, 50, 90], "dmg": [3.0, 7.0, 14.0], "cd": [0.25, 0.25, 0.25], "rng": [2.6, 3.0, 3.4], "dt": "water", "air": false, "slow": [0.35, 0.5, 0.6], "pulse": true},
 	{"name": "TRAMPOLINE", "tip": "bounces a pest back up the path", "cost": [40, 70, 120], "dmg": [8.0, 18.0, 36.0], "cd": [4.0, 3.2, 2.5], "rng": [2.4, 2.7, 3.0], "dt": "impact", "air": false, "back": [2, 3, 4]},
 ]
 ## WC3-style tech tree: at level 3 a gadget can be upgraded in place into one of two level-4 BRANCHES, once
 ## its RESEARCH is done (the card's RESEARCH page: gold + a short timer, per yard). Grid level byte 4 / 5 =
 ## branch 0 / 1. Keys override the base gadget's stats (chill = slow on hit, chain = zaps jump to n pests,
 ## multi = bounce every pest in range).
-const BRANCH := [
+const BRANCH0 := [
 	[],
 	[{"name": "PRESSURE WASHER", "cost": 120, "dmg": 110.0, "cd": 0.8, "rng": 3.8, "dt": "water", "air": false, "tip": "one hard blast at a time"},
 	 {"name": "SNOW CONE MACHINE", "cost": 120, "dmg": 45.0, "cd": 0.7, "rng": 4.0, "dt": "water", "air": false, "chill": 0.4, "tip": "chills what it hits (slow)"}],
@@ -75,12 +83,18 @@ const BRANCH := [
 	 {"name": "BALLOON CANNON", "cost": 200, "dmg": 160.0, "cd": 1.2, "rng": 7.6, "dt": "water", "air": true, "splash": 1.8, "tip": "water balloons: splash, air + ground"}],
 	[{"name": "SMOKER", "cost": 240, "dmg": 130.0, "cd": 1.3, "rng": 4.2, "dt": "fire", "air": false, "splash": 2.4, "tip": "huge smoky splash"},
 	 {"name": "BUG ZAPPER", "cost": 240, "dmg": 140.0, "cd": 1.0, "rng": 4.6, "dt": "zap", "air": true, "chain": 3, "tip": "zaps jump to 3 pests, drones too"}],
-	[{"name": "WAVE POOL", "cost": 160, "dmg": 20.0, "cd": 0.25, "rng": 4.0, "dt": "water", "air": false, "slow": 0.75, "tip": "slows everything nearby a lot"},
-	 {"name": "HOT TUB", "cost": 160, "dmg": 45.0, "cd": 0.25, "rng": 3.6, "dt": "fire", "air": false, "slow": 0.45, "tip": "slows and cooks everything nearby"}],
+	[{"name": "WAVE POOL", "cost": 160, "dmg": 20.0, "cd": 0.25, "rng": 4.0, "dt": "water", "air": false, "slow": 0.75, "pulse": true, "tip": "slows everything nearby a lot"},
+	 {"name": "HOT TUB", "cost": 160, "dmg": 45.0, "cd": 0.25, "rng": 3.6, "dt": "fire", "air": false, "slow": 0.45, "pulse": true, "tip": "slows and cooks everything nearby"}],
 	[{"name": "BOUNCE HOUSE", "cost": 200, "dmg": 30.0, "cd": 3.0, "rng": 3.0, "dt": "impact", "air": false, "back": 4, "multi": true, "tip": "bounces EVERY pest in range"},
 	 {"name": "SUPER TRAMPOLINE", "cost": 200, "dmg": 90.0, "cd": 2.2, "rng": 3.2, "dt": "impact", "air": false, "back": 7, "tip": "bounces one pest a long way back"}],
 ]
-const RESEARCH_COST := [0, 120, 180, 200, 150, 180]
+const RESEARCH0 := [0, 120, 180, 200, 150, 180]
+## Every race in one table: kind 0 = nothing, then 5 gadgets per race (index = kind).
+static var TOWERS: Array = _race_table(0)
+static var BRANCH: Array = _race_table(1)
+static var RESEARCH_COST: Array = _race_table(2)
+static var TOWER_COL: Array = _race_table(3)
+static var ROLE: Array = _race_table(4)
 const RESEARCH_T := 20.0
 const A_RESEARCH := 64                       # card action: research gadget k (LtwHud.A_HOA + k; solo has no HOA)
 const T_SPRINKLER := 1
@@ -128,13 +142,8 @@ const C_MOWER := 2
 const C_DRONE := 3
 const C_FLAMINGO := 4
 const C_TRUCK := 5
-## Damage type vs armor.
-const MULT := {
-	"water": {"plain": 1.0, "ceramic": 0.8, "fur": 1.0, "metal": 1.4},
-	"impact": {"plain": 1.0, "ceramic": 1.5, "fur": 0.8, "metal": 0.7},
-	"fire": {"plain": 1.2, "ceramic": 0.7, "fur": 1.6, "metal": 0.6},
-	"zap": {"plain": 1.0, "ceramic": 0.6, "fur": 1.3, "metal": 1.6},
-}
+## Damage type vs armor (shared with Team: water, impact, fire, zap, toxic).
+const MULT := Races.MULT
 const LANE_COLORS := [Color(0.95, 0.3, 0.25), Color(0.25, 0.55, 1.0), Color(0.3, 0.85, 0.35), Color(1.0, 0.8, 0.2),
 	Color(0.75, 0.4, 0.95), Color(1.0, 0.55, 0.15), Color(0.2, 0.85, 0.85), Color(1.0, 0.45, 0.7),
 	Color(0.6, 0.6, 0.6), Color(0.55, 0.35, 0.2), Color(0.7, 0.95, 0.4), Color(0.3, 0.3, 0.75),
@@ -168,6 +177,11 @@ var leaks_caused := {}
 var lives_lost := {}
 var sent_gold := {}
 var _tier_sent := [0, 0, 0]   # sends per tier (labs, results)
+var race_kills := {}          # race -> pests killed (labs)
+
+# the race pick (WC3 LTW builder pick: the first seconds of the match, before the clock runs)
+var _picking := false
+var _pick_t := 0.0
 
 # labs
 var _autopilot := false
@@ -189,7 +203,7 @@ var _lab_x := {}
 func _init() -> void:
 	title = "LINE TOWER WARS"
 	blurb = "Every player owns a backyard. Maze it with yard gadgets, send pests next door, last yard standing wins."
-	time_left = MATCH_TIME
+	time_left = -1.0   # (no clock; a forced end, e.g. the pre-game's, sets it and it counts down)
 	kill_y = -8.0
 	cam_dist = 27.0   # pulled back: you need to see your whole maze
 	cam_pitch = -58.0
@@ -450,9 +464,15 @@ func server_start() -> void:
 			n = 4
 		"ltw_bots8":
 			n = 8
+		"ltw_races":
+			n = Races.N
+		"ltw_race_pick":
+			n = 4
 	if Net.lab.begins_with("ltw_bots") and OS.has_environment("LTW_LANES"):   # (tuning runs)
 		n = int(OS.get_environment("LTW_LANES"))
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
+	_picking = _wants_pick()
+	_pick_t = Races.PICK_T
 	_setup_lanes(n)
 	for pid in Net.audience():   # (spectators too)
 		if pid != 1 and multiplayer.get_peers().has(pid):
@@ -461,16 +481,110 @@ func server_start() -> void:
 	_synced[1] = true
 	for i in n:
 		lanes.append(_new_lane(i))
+	if not _picking:
+		for L in lanes:
+			L.race = _forced_race(L.i, _bot_race() if _bots_pick_races() else 0)
 	_lab_setup()
 	if OS.get_cmdline_user_args().has("--ltw-demo"):
 		_demo()
+
+
+# ------------------------------------------------------------------ the race pick (server)
+## WC3 LTW: every player picks a builder race in the first seconds (the pick card, PICK_T s or until every
+## human locked in); the clock, income and sends wait for it. Bots pick a few seconds in. Labs skip it
+## (yards start as BACKYARD, bots too, except the bot-match labs), unless --ltw-pick or an ltw_race lab.
+
+func _wants_pick() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if args.has("--ltw-demo"):
+		return false
+	if args.has("--ltw-pick") or Net.lab.begins_with("ltw_race_pick"):
+		return true
+	return Net.lab == ""
+
+
+## Bot yards get a random race outside the pick too (bot matches): the labs that measure whole matches.
+func _bots_pick_races() -> bool:
+	return Net.lab.begins_with("ltw_bots") or Net.lab == "ltw_net" or Net.lab == "ltw_load" or Net.lab == "ltw_walk"
+
+
+## LTW_RACES=r or r0,r1,... (tuning) / --ltw-races=... (screenshots) force yards' races.
+func _forced_race(i: int, dflt: int) -> int:
+	var spec := OS.get_environment("LTW_RACES")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ltw-races="):
+			spec = a.substr(12)
+	if spec == "":
+		return dflt
+	var parts := spec.split(",")
+	return clampi(int(parts[i % parts.size()]), 0, Races.N - 1)
+
+
+## A bot's pick: random, but it leans toward races nobody has yet (a mixed neighbourhood).
+func _bot_race() -> int:
+	var n := []
+	n.resize(Races.N)
+	n.fill(0)
+	for L in lanes:
+		if int(L.get("race", -1)) >= 0:
+			n[int(L.race)] += 1
+	var lo: int = n.min()
+	var opts: Array = range(Races.N).filter(func(r): return n[r] == lo)
+	return opts[randi() % opts.size()] if randf() < 0.7 else randi() % Races.N
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_pick(r: int) -> void:
+	_srv_pick(multiplayer.get_remote_sender_id(), r)
+
+
+func _srv_pick(pid: int, r: int) -> String:
+	var li := _lane_of_pid(pid)
+	if li < 0 or not _picking:
+		return "no pick"
+	var L: Dictionary = lanes[li]
+	if int(L.race) >= 0:
+		return "already picked"
+	if r < 0 or r > Races.RANDOM:
+		return "?"
+	L.rnd = r == Races.RANDOM
+	L.race = randi() % Races.N if L.rnd else r
+	return ""
+
+
+func _pick_tick(dt: float) -> void:
+	_pick_t -= dt
+	var waiting := false
+	for L in lanes:
+		if int(L.race) >= 0:
+			continue
+		if L.bot or Net.is_bot(L.pid):
+			if not L.has("pick_at"):
+				L.pick_at = randf_range(1.0, 4.0)
+			if Races.PICK_T - _pick_t >= float(L.pick_at):
+				L.race = _forced_race(L.i, _bot_race())
+		else:
+			waiting = true
+	if _pick_t <= 0.0 or not waiting:
+		_end_pick()
+
+
+func _end_pick() -> void:
+	for L in lanes:
+		if int(L.race) < 0:
+			L.race = randi() % Races.N
+			L.rnd = true
+	_picking = false
+	var names: Array = []
+	for L in lanes:
+		names.append("%s %s" % [str(L.name).trim_prefix("Bot "), Races.RACES[int(L.race)].name])
+	print("%s: races %s" % [title, ", ".join(PackedStringArray(names))])
 
 
 ## --ltw-demo (screenshots, the vote card): 4 minutes in, half-built mazes, pests on the way.
 func _demo() -> void:
 	_build_now = true
 	_clock = 250.0
-	time_left = MATCH_TIME - _clock
 	for L in lanes:
 		L.gold = 5000.0
 		var plan := _bot_plan(L.i)
@@ -482,17 +596,19 @@ func _demo() -> void:
 				upgrade(L.i, c)
 			n += 1
 		# A bit of the tech tree: grills and launchers researched, some maxed into branches, pools researching.
-		L.res[T_BBQ] = 2
-		L.res[T_LAUNCHER] = 2
-		L.res[T_POOL] = 1
-		L.res_t[T_POOL] = 12.0
+		var rk := func(t: int) -> int: return kind_for(int(L.race), t - 1)
+		L.res[rk.call(T_BBQ)] = 2
+		L.res[rk.call(T_LAUNCHER)] = 2
+		L.res[rk.call(T_TRAMP)] = 2
+		L.res[rk.call(T_POOL)] = 1
+		L.res_t[rk.call(T_POOL)] = 12.0
 		n = 0
 		for c in L.towers.keys():
 			var tw: Dictionary = L.towers[c]
-			if tw.k != T_SPRINKLER:
+			if tw.k != rk.call(T_SPRINKLER):
 				upgrade(L.i, c)
 				upgrade(L.i, c)
-				if (tw.k == T_BBQ or tw.k == T_LAUNCHER) and n % 2 == 0:
+				if (tw.k == rk.call(T_BBQ) or tw.k == rk.call(T_LAUNCHER) or tw.k == rk.call(T_TRAMP)) and n % 2 == 0:
 					upgrade(L.i, c, (n / 2) % 2)
 				n += 1
 		L.gold = 120.0
@@ -505,7 +621,7 @@ func _demo() -> void:
 		L.gold = 5000.0
 		var n := 0
 		for c in L.towers.keys():
-			if L.towers[c].k == T_SPRINKLER and L.towers[c].l == 2 and n < 3:
+			if slot_of(L.towers[c].k) == 0 and L.towers[c].l == 2 and n < 3:
 				upgrade(L.i, c)
 				L.towers[c].bt = 600.0
 				n += 1
@@ -524,24 +640,72 @@ func _new_lane(i: int) -> Dictionary:
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
 		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
 		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": _zeros(CREEPS.size()), "stolen": 0,
-		"res": [0, 0, 0, 0, 0, 0], "res_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "busy": kinds.duplicate()}
+		"res": _zeros(TOWERS.size()).map(func(_x): return 0), "res_t": _zeros(TOWERS.size()), "busy": kinds.duplicate(),
+		"race": 0 if not _picking else -1, "rnd": false, "aura": {}, "tgold": 0}
 
 
 ## A gadget's stats at grid level byte lv (1-3 = levels, 4 / 5 = branch 0 / 1).
 static func stat(k: int, lv: int) -> Dictionary:
 	var T: Dictionary = TOWERS[k]
 	var i := clampi(lv - 1, 0, 2)
-	var out := {"name": T.name, "dmg": T.dmg[i], "cd": T.cd[i], "rng": T.rng[i], "dt": T.dt, "air": T.air, "tip": T.tip}
+	if lv >= 4 and k <= Races.SLOTS:
+		# The backyard race's branches list every extra they keep (the pool's keep its pulse).
+		var out0 := {"name": T.name, "dmg": T.dmg[i], "cd": T.cd[i], "rng": T.rng[i], "dt": T.dt, "air": T.air, "tip": T.tip}
+		out0.merge(BRANCH[k][lv - 4], true)
+		return out0
+	var out := {}
+	for key in T:
+		if key != "cost":
+			var v = T[key]
+			out[key] = v[i] if v is Array else v
 	if lv >= 4:
-		out.merge(BRANCH[k][lv - 4], true)   # (a branch lists every extra it keeps)
-		return out
-	if T.has("slow"):
-		out.slow = T.slow[i]
-	if T.has("back"):
-		out.back = T.back[i]
-	if T.has("splash"):
-		out.splash = T.splash
+		out.merge(BRANCH[k][lv - 4], true)   # (the other races' branches keep the gadget's extras)
 	return out
+
+
+## TOWERS / BRANCH / RESEARCH_COST / TOWER_COL / ROLE over every race (what: 0..4), index = kind.
+static func _race_table(what: int) -> Array:
+	var out: Array = [TOWERS0, BRANCH0, RESEARCH0, TOWER_COL0, ROLE0][what].duplicate()
+	for r in range(1, Races.N):
+		for s in Races.SLOTS:
+			var T: Dictionary = Races.TOWERS[r - 1][s]
+			match what:
+				0:
+					out.append(T)
+				1:
+					out.append(Races.BRANCH[r - 1][s])
+				2:
+					out.append(Races.RESEARCH[r - 1][s])
+				3:
+					out.append(Races.dt_color(str(T.dt)).lerp(Races.RACES[r].col, 0.45))
+				4:
+					out.append(_cap1(str(T.tip)))
+	return out
+
+
+## Race r's gadget in slot s (0-4).
+static func kind_for(r: int, s: int) -> int:
+	return 1 + r * Races.SLOTS + s
+
+
+static func race_of_kind(k: int) -> int:
+	return (k - 1) / Races.SLOTS
+
+
+static func slot_of(k: int) -> int:
+	return (k - 1) % Races.SLOTS
+
+
+## A yard's race (server: the lane; client: the shared state). 0 before anyone picked.
+func race_of(li: int) -> int:
+	if is_server_side():
+		return int(lanes[li].race) if li >= 0 and li < lanes.size() else 0
+	return int(_cl[li][13]) if li >= 0 and li < _cl.size() and _cl[li].size() > 13 else 0
+
+
+## The card's build slot (1-5, LtwHud.A_BUILD + slot) for yard li: the kind of its race.
+func card_kind(li: int, slot1: int) -> int:
+	return kind_for(clampi(race_of(li), 0, Races.N - 1), slot1 - 1)
 
 
 ## Gold put into a gadget at level byte lv.
@@ -622,6 +786,15 @@ func _take_lane(L: Dictionary, pid: int) -> void:
 	L.brain = {}
 	L.body = false
 	_had_humans = true
+	if _picking:
+		L.race = -1   # (they pick their own)
+		L.rnd = false
+	elif _clock <= 0.0 and L.towers.is_empty():
+		if not _bots_pick_races() and (Net.lab != "" or OS.get_cmdline_user_args().has("--ltw-demo")):
+			L.race = _forced_race(L.i, 0)   # (labs: a human yard is BACKYARD unless told otherwise)
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--ltw-race="):   # (screenshots: the host's race)
+				L.race = clampi(int(a.substr(11)), 0, Races.N - 1)
 	if _clock > 1.0:
 		game.announce("%s took over yard %d" % [L.name, L.i + 1])
 
@@ -711,6 +884,8 @@ func build(i: int, c: int, kind: int, by := 0) -> String:
 	var L: Dictionary = lanes[i]
 	if not L.alive:
 		return "you're out"
+	if _picking or kind < 1 or kind >= TOWERS.size() or race_of_kind(kind) != int(L.race):
+		return "not one of your race's gadgets"
 	var cost: int = TOWERS[kind].cost[0]
 	if L.gold < cost:
 		return "not enough gold ($%d)" % cost
@@ -812,7 +987,7 @@ func upgrade(i: int, c: int, b := 0) -> String:
 ## Research gadget k's level-4 branches (WC3 Research Center): gold now, done after RESEARCH_T.
 func research(i: int, k: int) -> String:
 	var L: Dictionary = lanes[i]
-	if k < 1 or k >= TOWERS.size():
+	if k < 1 or k >= TOWERS.size() or race_of_kind(k) != int(L.race):
 		return "?"
 	if int(L.res[k]) == 2:
 		return "already researched"
@@ -874,6 +1049,7 @@ func _grid_changed(i: int, path := true) -> void:
 	if path:
 		L.dist = compute_dist(L.kinds)
 		L.nxt = compute_next(L.kinds, L.dist)
+	_auras(L)
 	var lb := _lvl_bytes(L)
 	var kb: PackedByteArray = L.kinds if path else PackedByteArray()   # (no tile changed: the levels only)
 	_c_grid(i, kb, lb)
@@ -950,7 +1126,15 @@ func _stock_tick(dt: float) -> void:
 
 ## Pests get bolder as the match goes on: more HP for the same price (so late sends hurt and matches end).
 func boldness() -> float:
-	return 1.0 + _clock / BOLD_T
+	return bold_at(_clock)
+
+
+## +100% pest HP every BOLD_T; past OVERTIME_AT it doubles every OVERTIME_T as well.
+static func bold_at(t: float) -> float:
+	var b := 1.0 + minf(t, OVERTIME_AT) / BOLD_T
+	if t > OVERTIME_AT:
+		b *= pow(2.0, (t - OVERTIME_AT) / OVERTIME_T)
+	return b
 
 
 func _spawn_creep(i: int, k: int, from: int) -> void:
@@ -959,7 +1143,8 @@ func _spawn_creep(i: int, k: int, from: int) -> void:
 	var id := _next_cid
 	_next_cid = (_next_cid % 65000) + 1
 	creeps[id] = {"id": id, "lane": i, "k": k, "x": randf_range(-0.5, 0.5), "z": GATE_Z, "hp": hp, "max": hp,
-		"slow": 0.0, "slow_t": 0.0, "from": from, "hop": 0.0, "imm": 0.0}
+		"slow": 0.0, "slow_t": 0.0, "from": from, "hop": 0.0, "imm": 0.0,
+		"dot": 0.0, "dot_t": 0.0, "dot_by": i, "amp": 0.0, "amp_t": 0.0, "stun_t": 0.0, "stun_imm": 0.0}
 	lanes[i].count += 1
 
 
@@ -992,6 +1177,16 @@ func _creeps_tick(dt: float) -> void:
 		d.slow_t -= dt
 		d.hop = maxf(0.0, d.hop - dt)
 		d.imm = maxf(0.0, d.imm - dt)
+		d.amp_t -= dt
+		d.stun_imm -= dt
+		if d.dot_t > 0.0:   # poison / burn (race specials)
+			d.dot_t -= dt
+			_hurt(id, float(d.dot) * dt, int(d.dot_by))
+			if not creeps.has(id):
+				continue
+		if d.stun_t > 0.0:   # stunned: stands still
+			d.stun_t -= dt
+			continue
 		var spd: float = cd.spd * (1.0 - d.slow if d.slow_t > 0.0 else 1.0)
 		var tgt: Vector2
 		if cd.get("fly", false):
@@ -1095,6 +1290,8 @@ func _alive_lanes() -> Array:
 
 func _hurt(id: int, dmg: float, by_lane: int) -> void:
 	var d: Dictionary = creeps[id]
+	if float(d.get("amp_t", 0.0)) > 0.0:
+		dmg *= 1.0 + float(d.amp)   # painted (race specials: amp)
 	d.hp -= dmg
 	if d.hp <= 0.0:
 		creeps.erase(id)
@@ -1102,6 +1299,7 @@ func _hurt(id: int, dmg: float, by_lane: int) -> void:
 		L.count -= 1
 		L.gold += CREEPS[d.k].bounty
 		kills[L.pid] = kills.get(L.pid, 0) + 1
+		race_kills[int(L.race)] = int(race_kills.get(int(L.race), 0)) + 1
 
 
 func _shot(i: int, c: int, id: int) -> void:
@@ -1115,6 +1313,61 @@ func _shot(i: int, c: int, id: int) -> void:
 	_nshots += 1
 
 
+## The race specials a hit leaves on a pest (ltw_races.gd): chill, poison / burn, paint, stun.
+func _on_hit(d: Dictionary, S: Dictionary, mul: float, li: int) -> void:
+	if not creeps.has(d.id):
+		return
+	var cd: Dictionary = CREEPS[d.k]
+	var heavy: bool = cd.get("heavy", false)
+	if Net.lab == "ltw_races":   # (the lab counts which specials each race used)
+		for key in ["chill", "dot", "amp", "stun", "slow"]:
+			if float(S.get(key, 0.0)) > 0.0:
+				_lab_x["%s%d" % [key, int(lanes[li].race)]] = true
+	if float(S.get("chill", 0.0)) > 0.0:
+		d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, float(S.chill) * (0.5 if heavy else 1.0))
+		d.slow_t = 1.5
+	if float(S.get("dot", 0.0)) > 0.0:
+		var dps: float = float(S.dot) * mul   # (poison / burns ignore armour types)
+		if d.dot_t <= 0.0 or dps >= float(d.dot):
+			d.dot = dps
+			d.dot_by = li
+		d.dot_t = Races.DOT_T
+	if float(S.get("amp", 0.0)) > 0.0:
+		d.amp = maxf(float(S.amp), float(d.amp) if d.amp_t > 0.0 else 0.0)
+		d.amp_t = Races.AMP_T
+	if float(S.get("stun", 0.0)) > 0.0 and not cd.get("boss", false) and d.stun_imm <= 0.0:
+		d.stun_t = maxf(d.stun_t, float(S.stun) * (0.5 if heavy else 1.0))
+		d.stun_imm = d.stun_t + Races.STUN_IMMUNE
+
+
+## Workbench / lifeguard auras and economy gadgets: per yard, recomputed when its grid changes.
+## L.aura = {cell: Vector2(damage x, cooldown x)}, L.tgold = gold per payout.
+func _auras(L: Dictionary) -> void:
+	var src: Array = []
+	var gold := 0
+	for c in L.towers:
+		if busy_of(L, c):
+			continue
+		var S := stat(L.towers[c].k, int(L.lvls[c]))
+		gold += int(S.get("gold", 0))
+		if float(S.get("aura", 0.0)) > 0.0 or float(S.get("haste", 0.0)) > 0.0:
+			src.append([cell_center(c), float(S.rng), float(S.get("aura", 0.0)), float(S.get("haste", 0.0))])
+	L.tgold = gold
+	var out := {}
+	if not src.is_empty():
+		for c in L.towers:
+			var at := cell_center(c)
+			var a := 0.0
+			var h := 0.0
+			for e in src:
+				if at.distance_to(e[0]) <= float(e[1]) + 0.01 and at != e[0]:
+					a = maxf(a, float(e[2]))   # (WC3: the same aura doesn't stack; the best one counts)
+					h = maxf(h, float(e[3]))
+			if a > 0.0 or h > 0.0:
+				out[c] = Vector2(1.0 + a, 1.0 / (1.0 + h))
+	L.aura = out
+
+
 func _towers_tick(dt: float) -> void:
 	var by_lane := {}
 	for id in creeps:
@@ -1126,24 +1379,35 @@ func _towers_tick(dt: float) -> void:
 		if not L.alive:
 			continue
 		var list: Array = by_lane.get(L.i, [])
+		var auras: Dictionary = L.aura
 		for c in L.towers:
 			var tw: Dictionary = L.towers[c]
 			tw.cd -= dt
 			if tw.cd > 0.0 or list.is_empty() or float(tw.get("bt", 0.0)) > 0.0:
 				continue
 			var S: Dictionary = stat(tw.k, int(L.lvls[c]))
+			if not Races.shoots(S):
+				tw.cd = 1.0
+				continue
+			var boost: Vector2 = auras.get(c, Vector2.ONE)
+			var mul := boost.x
 			var at := cell_center(c)
 			var rng: float = S.rng
 			var r2 := rng * rng
 			var dmt: Dictionary = MULT[S.dt]
-			if tw.k == T_POOL:
-				tw.cd = S.cd
+			if S.get("pulse", false):
+				# Kiddie pool / vines / freezer...: everything walking in range, every tick.
+				tw.cd = float(S.cd) * boost.y
 				for d in list:
 					if creeps.has(d.id) and not CREEPS[d.k].get("fly", false) and at.distance_squared_to(Vector2(d.x, d.z)) < r2:
-						d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, S.slow * (0.5 if CREEPS[d.k].get("heavy", false) else 1.0))
-						d.slow_t = 0.4
-						_hurt(d.id, S.dmg * S.cd * dmt[CREEPS[d.k].arm], L.i)
+						if float(S.get("slow", 0.0)) > 0.0:
+							d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, float(S.slow) * (0.5 if CREEPS[d.k].get("heavy", false) else 1.0))
+							d.slow_t = 0.4
+						_on_hit(d, S, mul, L.i)
+						if creeps.has(d.id):
+							_hurt(d.id, float(S.dmg) * float(S.cd) * mul * dmt[CREEPS[d.k].arm], L.i)
 				continue
+			var back := int(S.get("back", 0))
 			# Everything else: the pest in range closest to the door.
 			var best = null
 			var bp := INF
@@ -1154,7 +1418,7 @@ func _towers_tick(dt: float) -> void:
 				var cd: Dictionary = CREEPS[d.k]
 				if cd.get("fly", false) and not S.air:
 					continue
-				if tw.k == T_TRAMP and (cd.get("boss", false) or cd.get("heavy", false) or d.imm > 0.0):
+				if back > 0 and (cd.get("boss", false) or cd.get("heavy", false) or d.imm > 0.0):
 					continue
 				if at.distance_squared_to(Vector2(d.x, d.z)) > r2:
 					continue
@@ -1166,29 +1430,31 @@ func _towers_tick(dt: float) -> void:
 			if best == null:
 				tw.cd = 0.1
 				continue
-			tw.cd = S.cd
+			tw.cd = float(S.cd) * boost.y
 			_shot(L.i, c, best.id)
-			var dmg: float = S.dmg * dmt[CREEPS[best.k].arm]
-			if S.has("splash"):
+			var dmg: float = float(S.dmg) * mul
+			if float(S.get("splash", 0.0)) > 0.0:
 				var bpos := Vector2(best.x, best.z)
 				var fly_ok: bool = CREEPS[best.k].get("fly", false)
 				for d in list:
-					if creeps.has(d.id) and CREEPS[d.k].get("fly", false) == fly_ok and bpos.distance_to(Vector2(d.x, d.z)) < S.splash:
-						_hurt(d.id, S.dmg * dmt[CREEPS[d.k].arm], L.i)
-			elif tw.k == T_TRAMP:
+					if creeps.has(d.id) and CREEPS[d.k].get("fly", false) == fly_ok and bpos.distance_to(Vector2(d.x, d.z)) < float(S.splash):
+						_on_hit(d, S, mul, L.i)
+						if creeps.has(d.id):
+							_hurt(d.id, dmg * dmt[CREEPS[d.k].arm], L.i)
+			elif back > 0:
 				for d in (inr if S.get("multi", false) else [best]):
 					if creeps.has(d.id):
-						_bounce(d, L, int(S.back))
-						_hurt(d.id, S.dmg * dmt[CREEPS[d.k].arm], L.i)
-			elif S.has("chain"):
-				# Bug zapper: the zap jumps to the next nearest pests (within 2.5 m of the last one hit).
+						_bounce(d, L, back)
+						_hurt(d.id, dmg * dmt[CREEPS[d.k].arm], L.i)
+			elif int(S.get("chain", 0)) > 1:
+				# Bug zapper / jumper cables: the zap jumps to the next nearest pests (within 2.5 m of the last one).
 				var hit := [best]
 				var last: Dictionary = best
 				for j in int(S.chain) - 1:
 					var nb = null
 					var nd := 6.25
 					for d in list:
-						if creeps.has(d.id) and not hit.has(d):
+						if creeps.has(d.id) and not hit.has(d) and (S.air or not CREEPS[d.k].get("fly", false)):
 							var dd := Vector2(d.x - last.x, d.z - last.z).length_squared()
 							if dd < nd:
 								nd = dd
@@ -1198,13 +1464,13 @@ func _towers_tick(dt: float) -> void:
 					hit.append(nb)
 					last = nb
 				for d in hit:
+					_on_hit(d, S, mul, L.i)
 					if creeps.has(d.id):
-						_hurt(d.id, S.dmg * dmt[CREEPS[d.k].arm], L.i)
+						_hurt(d.id, dmg * dmt[CREEPS[d.k].arm], L.i)
 			else:
-				if S.has("chill") and creeps.has(best.id):
-					best.slow = maxf(best.slow if best.slow_t > 0.0 else 0.0, float(S.chill) * (0.5 if CREEPS[best.k].get("heavy", false) else 1.0))
-					best.slow_t = 1.5
-				_hurt(best.id, dmg, L.i)
+				_on_hit(best, S, mul, L.i)
+				if creeps.has(best.id):
+					_hurt(best.id, dmg * dmt[CREEPS[best.k].arm], L.i)
 
 
 ## Trampoline: throw a pest a few cells back up the path.
@@ -1246,11 +1512,11 @@ func _income_tick(dt: float) -> void:
 	_income_t = INCOME_T
 	for L in lanes:
 		if L.alive:
-			L.gold += BASE_INCOME + L.inc
+			L.gold += BASE_INCOME + L.inc + int(L.tgold)   # (+ sunflowers, snack bars: race economy gadgets)
 
 
 func _rush_tick(dt: float) -> void:
-	if time_left > RUSH_LEFT:
+	if _clock < RUSH_AT:
 		return
 	if _rush_n == 0:
 		_rush_n = 1
@@ -1276,6 +1542,11 @@ func _rush_tick(dt: float) -> void:
 		if _rush_n >= 4:
 			for k in _rush_n / 2:
 				L.rq.append([C_DRONE + (TIER_N if k < big / 2 else 0), -1])
+		# No clock to end it (owner, 2026-12-03): from the 22nd wave (20:00, OVERTIME_AT) tier-III pests every
+		# other wave, one more each time (with the HP doubling, the escalation that replaces the 20-minute end).
+		if _rush_n >= 22 and _rush_n % 2 == 0:
+			for k in (_rush_n - 20) / 2:
+				L.rq.append([[C_GNOME, C_RACCOON, C_DRONE][k % 3] + 2 * TIER_N, -1])
 	_rush_n += 1
 
 
@@ -1305,15 +1576,18 @@ func _tell(pid: int, text: String) -> void:
 ## pests walk a one-tile corridor the width of the yard eight times (about 100 tiles instead of 18). Walls
 ## go up middle first, one at a time (a half wall does nothing); each wall's middle tile is a special,
 ## which then covers the corridors on both sides of it. Later specials go in the walls' third points.
+## Every race fills the same roles (ltw_races.gd): the plan is written in the backyard's kinds (T_*), which
+## are the role slots + 1, and mapped to the yard's race.
 func _bot_plan(i: int) -> Array:
 	var flip := randf() < 0.5
+	var race := maxi(0, int(lanes[i].race))
 	var rows := [8, 10, 6, 12, 4, 14, 2, 16]
 	var mid := {2: T_LAUNCHER, 4: T_BBQ, 6: T_LAUNCHER, 8: T_POOL, 10: T_BBQ, 12: T_LAUNCHER, 14: T_TRAMP, 16: T_BBQ}
 	var thirds := {6: [T_BBQ, T_LAUNCHER], 8: [T_LAUNCHER, T_BBQ], 10: [T_POOL, T_LAUNCHER], 12: [T_BBQ, T_TRAMP]}
 	var plan: Array = []
 	for r in rows:
 		var gap := 0 if ((r / 2) % 2 == 0) != flip else COLS - 1
-		plan.append([r * COLS + 5, mid[r]])
+		plan.append([r * COLS + 5, kind_for(race, mid[r] - 1)])
 		for d in range(1, COLS):
 			for col in [5 - d, 5 + d]:
 				if col < 0 or col >= COLS or col == gap:
@@ -1321,7 +1595,7 @@ func _bot_plan(i: int) -> Array:
 				var k: int = T_SPRINKLER
 				if thirds.has(r) and (col == 2 or col == 8):
 					k = thirds[r][0 if col == 2 else 1]
-				plan.append([r * COLS + col, k])
+				plan.append([r * COLS + col, kind_for(race, k - 1)])
 	return plan
 
 
@@ -1379,12 +1653,16 @@ func _bot_decide(L: Dictionary) -> Dictionary:
 			drones += 1
 	var launchers := 0
 	for c in L.towers:
-		if L.towers[c].k == T_LAUNCHER or (L.towers[c].k == T_BBQ and int(L.towers[c].get("b", 0)) == 1 and L.towers[c].l == 4):
+		var tk: int = L.towers[c].k
+		if slot_of(tk) == 1 or (slot_of(tk) != 4 and L.towers[c].l == 4 and bool(stat(tk, int(L.lvls[c])).air)):
 			launchers += L.towers[c].l
 	if (drones > 0 or _clock > 300.0) and launchers < 2 + int(_clock / 200.0):
 		var a := _bot_launcher(L)
 		if not a.is_empty():
 			return a
+	var eco := _bot_econ(L)
+	if not eco.is_empty():
+		return eco
 	if L.worth < want_def or danger and L.gold > 80:
 		var d := _bot_defend(L)
 		# Nothing left to buy (maze full and maxed) or saving up: send instead once there's plenty.
@@ -1394,18 +1672,40 @@ func _bot_decide(L: Dictionary) -> Dictionary:
 
 
 func _bot_launcher(L: Dictionary) -> Dictionary:
+	var air := kind_for(int(L.race), 1)
 	var best := -1
 	for c in L.towers:
 		var tw: Dictionary = L.towers[c]
-		if tw.k == T_LAUNCHER and tw.l < 3 and not busy_of(L, c) and (best < 0 or tw.l < L.towers[best].l):
+		if tw.k == air and tw.l < 3 and not busy_of(L, c) and (best < 0 or tw.l < L.towers[best].l):
 			best = c
-	if best >= 0 and L.gold >= TOWERS[T_LAUNCHER].cost[L.towers[best].l]:
+	if best >= 0 and L.gold >= TOWERS[air].cost[L.towers[best].l]:
 		return {"do": "up", "cell": best, "at": cell_center(best)}
 	for e in L.brain.plan:
-		if e[1] == T_LAUNCHER and L.kinds[e[0]] == 0 and build_problem(L.i, e[0]) == "":
-			if L.gold >= TOWERS[T_LAUNCHER].cost[0]:
-				return {"do": "build", "cell": e[0], "kind": T_LAUNCHER, "at": cell_center(e[0])}
+		if e[1] == air and L.kinds[e[0]] == 0 and build_problem(L.i, e[0]) == "":
+			if L.gold >= TOWERS[air].cost[0]:
+				return {"do": "build", "cell": e[0], "kind": air, "at": cell_center(e[0])}
 			return {}
+	return {}
+
+
+## Races with an economy gadget (sunflowers, the snack bar is a branch): a few early, built into the maze
+## walls in place of wall pieces (WC3 LTW economy builders bank their gold towers early).
+func _bot_econ(L: Dictionary) -> Dictionary:
+	var sk := kind_for(int(L.race), 4)
+	if int(stat(sk, 1).get("gold", 0)) <= 0 or _clock < 180.0 or _clock > 720.0 or L.towers.size() < 16 or _clock - float(L.lost_at) < 40.0:
+		return {}
+	var have := 0
+	for c in L.towers:
+		if L.towers[c].k == sk:
+			have += 1
+	if have >= mini(4, 1 + int((_clock - 180.0) / 150.0)) or L.gold < TOWERS[sk].cost[0] + 40:
+		return {}
+	var wall := kind_for(int(L.race), 0)
+	var plan: Array = L.brain.plan
+	for j in range(int(L.brain.pi), plan.size()):
+		var e: Array = plan[j]
+		if e[1] == wall and L.kinds[e[0]] == 0 and build_problem(L.i, e[0]) == "":
+			return {"do": "build", "cell": e[0], "kind": sk, "at": cell_center(e[0])}
 	return {}
 
 
@@ -1436,7 +1736,7 @@ func _bot_defend(L: Dictionary) -> Dictionary:
 		var tw: Dictionary = L.towers[c]
 		if tw.l >= 3 or busy_of(L, c):
 			continue
-		var cost: int = TOWERS[tw.k].cost[tw.l] - (5 if tw.k != T_SPRINKLER else 0)
+		var cost: int = TOWERS[tw.k].cost[tw.l] - (5 if slot_of(tw.k) != 0 else 0)
 		if cost < bc:
 			bc = cost
 			best = c
@@ -1452,7 +1752,9 @@ func _bot_defend(L: Dictionary) -> Dictionary:
 func _bot_tech(L: Dictionary) -> Dictionary:
 	var br: Dictionary = L.brain
 	if not br.has("fav"):
-		br.fav = [0, randi() % 2, randi() % 2, randi() % 2, randi() % 2, randi() % 2]
+		br.fav = []
+		for k in TOWERS.size():
+			br.fav.append(randi() % 2)
 	var n3 := {}
 	for c in L.towers:
 		if L.towers[c].l == 3:
@@ -1468,7 +1770,7 @@ func _bot_tech(L: Dictionary) -> Dictionary:
 	var best := -1
 	for c in L.towers:
 		var tw: Dictionary = L.towers[c]
-		if tw.l == 3 and int(L.res[tw.k]) == 2 and not busy_of(L, c) and (best < 0 or tw.k != T_SPRINKLER):
+		if tw.l == 3 and int(L.res[tw.k]) == 2 and not busy_of(L, c) and (best < 0 or slot_of(tw.k) != 0):
 			best = c
 	if best < 0:
 		return {}
@@ -1586,8 +1888,11 @@ func server_tick(dt: float) -> void:
 	_lanes_tick()
 	_sync_tick()
 	_mask_tick()
-	for s in _sim_mult:
-		_sim(dt)
+	if _picking:
+		_pick_tick(dt)
+	else:
+		for s in _sim_mult:
+			_sim(dt)
 	_net_t -= dt
 	if _net_t <= 0.0:
 		_net_t = NET_T
@@ -1608,7 +1913,8 @@ func _sim(dt: float) -> void:
 	if _winner >= 0:
 		return
 	_clock += dt
-	time_left = maxf(0.0, time_left - dt)
+	if time_left > 0.0:   # (a forced end counting down; there's no match clock)
+		time_left = maxf(0.0, time_left - dt)
 	if not _quiet:
 		_bots_tick(dt)
 	_income_tick(dt)
@@ -1639,7 +1945,7 @@ func _check_end() -> void:
 			_winner = _best_of(alive)
 			_over_why = "every human yard is overrun; the bots split the block"
 			return
-	if time_left <= 0.0:
+	if time_left == 0.0:
 		_winner = _best_of(alive)
 		_over_why = "time's up: most lives left"
 
@@ -1719,11 +2025,20 @@ func _send_creeps() -> void:
 var _last_packet := 0
 
 
+## Research state / seconds left of the yard's own race, by card slot (0-4).
 func _res_left(L: Dictionary) -> Array:
 	var out: Array = []
-	for k in TOWERS.size():
+	for s in Races.SLOTS:
+		var k := kind_for(maxi(0, int(L.race)), s)
 		out.append(ceili(float(L.res_t[k])) if int(L.res[k]) == 1 else 0)
 	return out
+
+
+## The race a yard shows: -1 = not picked yet, Races.RANDOM = picked RANDOM (hidden until the pick ends).
+func _race_shown(L: Dictionary) -> int:
+	if int(L.race) < 0:
+		return -1
+	return Races.RANDOM if _picking and L.rnd else int(L.race)
 
 
 func _shared_state() -> Dictionary:
@@ -1742,12 +2057,13 @@ func _shared_state() -> Dictionary:
 			pk.append(clampi(int(L.stock[k]), 0, 255))
 		for k in CREEPS.size():
 			pk.append(clampi(int(float(L.st_t[k]) / float(CREEPS[k].rs) * 100.0), 0, 100))
-		for k in TOWERS.size():
-			pk.append(int(L.res[k]))
+		for s in Races.SLOTS:
+			pk.append(int(L.res[kind_for(maxi(0, int(L.race)), s)]))
 		for v in _res_left(L):
 			pk.append(clampi(int(v), 0, 255))
 		pk.append(mini(L.towers.size(), 255))
-		l.append([L.pid, L.name, L.lives, L.alive, int(L.gold), int(BASE_INCOME + L.inc), target_of(L.i), int(path_len(L.dist) * 10.0), pk])
+		pk.append(_race_shown(L) + 1)
+		l.append([L.pid, L.name, L.lives, L.alive, int(L.gold), int(BASE_INCOME + L.inc + int(L.tgold)), target_of(L.i), int(path_len(L.dist) * 10.0), pk])
 	for id in creeps:
 		var d: Dictionary = creeps[id]
 		inc[d.lane][d.k] += 1
@@ -1756,12 +2072,17 @@ func _shared_state() -> Dictionary:
 		for x in inc[j]:
 			pb.append(mini(int(x), 255))
 		inc[j] = pb
-	return {"l": l, "c": inc, "it": ceili(_income_t), "el": int(_clock), "rush": time_left <= RUSH_LEFT}
+	var st := {"l": l, "c": inc, "it": ceili(_income_t), "el": int(_clock), "rush": _clock >= RUSH_AT}
+	if _picking:
+		st.pick = ceili(_pick_t)
+	return st
 
 
 # ------------------------------------------------------------------ HUD + prompts
 
 func hud() -> Dictionary:
+	if _picking:
+		return {"title": "", "timer": -1.0, "lines": [], "center": ""}   # (the race card has the screen)
 	var lines: Array = []
 	# Who sends to whom: a ring, 3 yards per line (short names so it stays clear of the title).
 	lines.append("WHO SENDS TO WHOM (lives):")
@@ -1780,7 +2101,7 @@ func hud() -> Dictionary:
 			break
 	if nxt != "":
 		lines.append(nxt)
-	if time_left <= RUSH_LEFT:
+	if _clock >= RUSH_AT:
 		lines.append("RUSH HOUR: free pests for everyone every %d s" % int(RUSH_T))
 	return {"title": title, "timer": time_left, "lines": lines, "center": ""}
 
@@ -1821,7 +2142,7 @@ func results_text() -> String:
 	var place: Array = []
 	for j in order.size():
 		var L: Dictionary = lanes[order[j]]
-		place.append("%d. %s  (%s, income %d)" % [j + 1, L.name, ("%d lives" % L.lives) if L.alive else "overrun", int(BASE_INCOME + L.inc)])
+		place.append("%d. %s  (%s, %s, income %d)" % [j + 1, L.name, Races.RACES[clampi(int(L.race), 0, Races.N - 1)].name, ("%d lives" % L.lives) if L.alive else "overrun", int(BASE_INCOME + L.inc)])
 	lines.append("  ".join(PackedStringArray(place)))
 	lines.append("")
 	var inc := {}
@@ -1853,6 +2174,8 @@ var _cc: Array = []          # what's coming per lane
 var _cit := 0
 var _cel := 0
 var _crush := false
+var _cpick := -1             # the race pick's seconds left (-1 = not picking)
+var _rcard = null            # the race pick card (scripts/ui/ltw_race_card.gd)
 var _vis_kinds: Array = []
 var _vis_lvls: Array = []
 var _vis_busy: Array = []    # per lane: 0 / 1 building / 2 upgrading (WC3 construction)
@@ -1905,16 +2228,18 @@ func _c_grid(i: int, kinds: PackedByteArray, packed: PackedByteArray) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
-	for r in d.l:   # unpack the per-yard bytes: [8] stock, [9] refill %, [10] gadgets, [11] research, [12] research s left
+	for r in d.l:   # unpack the per-yard bytes: [8] stock, [9] refill %, [10] gadgets, [11] research, [12] research s left (by card slot), [13] race
 		if r.size() == 9 and r[8] is PackedByteArray:
 			var pk: PackedByteArray = r[8]
 			var nc := CREEPS.size()
-			var nt := TOWERS.size()
+			var nt := Races.SLOTS
 			r[8] = Array(pk.slice(0, nc))
 			r.append(Array(pk.slice(nc, 2 * nc)))
 			r.append(int(pk[2 * nc + 2 * nt]))
 			r.append(Array(pk.slice(2 * nc, 2 * nc + nt)))
 			r.append(Array(pk.slice(2 * nc + nt, 2 * nc + 2 * nt)))
+			r.append(int(pk[2 * nc + 2 * nt + 1]) - 1)
+	_cpick = int(d.get("pick", -1))
 	_cl = d.l
 	_cc = d.c
 	_cit = d.it
@@ -2112,7 +2437,11 @@ func _tower_visual(k: int, lv: int, owner: Color) -> Node3D:
 			for a in 4:
 				var ang := a * PI * 0.5 + PI * 0.25
 				_part(n, "tr_l", _cyl(0.04, 0.5), Color(0.6, 0.6, 0.65), Vector3(cos(ang) * 0.45, 0.25, sin(ang) * 0.45))
-	if lv >= 4:
+		_:   # the other races (ltw_races.gd)
+			Build.add_parts(n, Races.parts(race_of_kind(k), slot_of(k)))
+			if lv >= 4:
+				Build.add_parts(n, Races.branch_parts(race_of_kind(k), slot_of(k), lv - 4))
+	if lv >= 4 and k <= Races.SLOTS:
 		_branch_bits(n, k, lv - 4)
 	for j in n.get_children():
 		if j != base:
@@ -2283,6 +2612,9 @@ func _projectile(li: int, c: int, k: int, to: Vector3) -> void:
 	var from := Vector3(lane_x(li, n_lanes) + cc.x, 0.9, cc.y)
 	var col := Color(0.4, 0.75, 1.0)
 	var r := 0.09
+	if k > Races.SLOTS:
+		col = Races.dt_color(str(TOWERS[k].dt))
+		r = 0.15 if float(TOWERS[k].get("splash", 0.0)) > 0.0 else 0.1
 	match k:
 		T_LAUNCHER:
 			col = Color(0.8, 1.0, 0.2)
@@ -2395,9 +2727,9 @@ func _outline(li: int, c: int, col: Color, k := 0, lv := 1) -> void:
 
 const LtwHud = preload("res://scripts/ui/ltw_hud.gd")
 ## Command-card / minimap colours per gadget kind (1..5) and pest kind (0..5).
-const TOWER_COL := [Color.WHITE, Color(0.3, 0.72, 1.0), Color(0.95, 0.9, 0.3), Color(1.0, 0.45, 0.2), Color(1.0, 0.55, 0.8), Color(0.55, 0.55, 1.0)]
+const TOWER_COL0 := [Color.WHITE, Color(0.3, 0.72, 1.0), Color(0.95, 0.9, 0.3), Color(1.0, 0.45, 0.2), Color(1.0, 0.55, 0.8), Color(0.55, 0.55, 1.0)]
 const CREEP_COL := [Color(0.95, 0.3, 0.25), Color(0.62, 0.64, 0.7), Color(0.9, 0.3, 0.2), Color(0.35, 0.75, 1.0), Color(1.0, 0.5, 0.7), Color(1.0, 0.85, 0.5)]
-const ROLE := ["", "Cheap maze filler", "Long range; the only anti-air", "Splash fire; roasts raccoons", "Slows every pest nearby", "Bounces a pest back up the path"]
+const ROLE0 := ["", "Cheap maze filler", "Long range; the only anti-air", "Splash fire; roasts raccoons", "Slows every pest nearby", "Bounces a pest back up the path"]
 
 var _hud = null                 # LtwHud
 var _ui_t := 0.0
@@ -2445,6 +2777,24 @@ func _ui_build() -> void:
 	for k in CREEPS.size():
 		makers["c%d" % k] = _icon_creep.bind(k)
 	_hud.render_icons(makers)
+	# The race pick card (the first seconds of the match).
+	_rcard = load("res://scripts/ui/ltw_race_card.gd").new()
+	_rcard.game = game
+	add_child(_rcard)
+	var tl: Array = []
+	for r in Races.N:
+		var row: Array = []
+		for s in Races.SLOTS:
+			var k := kind_for(r, s)
+			row.append(["t%d" % k, TOWERS[k].name, ROLE[k]])
+		tl.append(row)
+	_rcard.setup(Races.RACES, tl)
+	_rcard.icons = _hud.icons
+	_rcard.chosen.connect(func(r: int):
+		if game.is_server:
+			_srv_pick(Net.my_id(), r)
+		else:
+			rpc_id(1, "_s_pick", r))
 
 
 func _icon_tower(k: int) -> Node3D:
@@ -2504,7 +2854,7 @@ func _cmd_local(a: int) -> void:
 	elif a >= LtwHud.A_PAGE and a < LtwHud.A_PAGE + 2:
 		_page = a - LtwHud.A_PAGE
 		_sel = -1
-	elif a > A_RESEARCH and a < A_RESEARCH + TOWERS.size():
+	elif a > A_RESEARCH and a <= A_RESEARCH + Races.SLOTS:
 		_req(a, 0)
 	elif a >= LtwHud.A_SEND and a < LtwHud.A_SEND + TIER_N:
 		_req(a, _tier)   # (the slot + the tier tab: the server picks the kind)
@@ -2522,10 +2872,10 @@ func _ui_ghost(a: int, at: Vector3) -> Dictionary:
 		_hl.visible = false
 		_ring.visible = false
 		return {}
-	var k := a - LtwHud.A_BUILD
 	var li := _my_lane()
-	if li < 0 or k < 1 or k >= TOWERS.size():
+	if li < 0 or a - LtwHud.A_BUILD < 1 or a - LtwHud.A_BUILD > Races.SLOTS:
 		return {"ok": false, "why": ""}
+	var k := card_kind(li, a - LtwHud.A_BUILD)
 	var c := cell_at(at.x - lane_x(li, n_lanes), at.z) if lane_of_pos(at) == li else -1
 	if c < 0:
 		_hl.visible = false
@@ -2650,7 +3000,7 @@ func _ui_pick_box(r: Rect2) -> void:
 	var best: Array = []
 	for key in groups:
 		var g: Array = groups[key]
-		if g.size() > best.size() or (g.size() == best.size() and key / 16 != T_SPRINKLER):
+		if g.size() > best.size() or (g.size() == best.size() and slot_of(key / 16) != 0):
 			best = g
 	if best.is_empty():
 		return
@@ -2709,7 +3059,7 @@ static func _cap1(t: String) -> String:
 
 func pest_tip(k: int, hp: float) -> Dictionary:
 	var cd: Dictionary = CREEPS[k]
-	var mx := int(cd.hp * (1.0 + _cel / BOLD_T))
+	var mx := int(cd.hp * bold_at(_cel))
 	var weak := []
 	for dt in MULT:
 		if float(MULT[dt][cd.arm]) > 1.05:
@@ -2807,14 +3157,14 @@ func _srv_req(pid: int, a: int, arg: int) -> String:
 	rt[0] -= 1.0
 	var L: Dictionary = lanes[li]
 	var why := ""
-	var kind := a - LtwHud.A_BUILD
-	if kind >= 1 and kind < TOWERS.size():
-		why = build(li, arg, kind, pid) if arg >= 0 and arg < COLS * ROWS else "not on the lawn"
+	var slot1 := a - LtwHud.A_BUILD
+	if slot1 >= 1 and slot1 <= Races.SLOTS:
+		why = build(li, arg, card_kind(li, slot1), pid) if arg >= 0 and arg < COLS * ROWS else "not on the lawn"
 	elif a == LtwHud.A_UPGRADE:
 		var c := arg % (COLS * ROWS)
 		why = upgrade(li, c, arg / (COLS * ROWS)) if L.towers.has(c) else "nothing there"
-	elif a > A_RESEARCH and a < A_RESEARCH + TOWERS.size():
-		why = research(li, a - A_RESEARCH)
+	elif a > A_RESEARCH and a <= A_RESEARCH + Races.SLOTS:
+		why = research(li, card_kind(li, a - A_RESEARCH))
 	elif a == LtwHud.A_SELL:
 		if L.towers.has(arg):
 			sell(li, arg)
@@ -2838,6 +3188,16 @@ func _ui_tick(dt: float, p, li: int) -> void:
 	if _ui_t > 0.0:
 		return
 	_ui_t = 0.1
+	if _rcard != null:
+		var picks: Array = []
+		for i in _cl.size():
+			if race_of(i) >= 0:
+				picks.append([str(_cl[i][1]).trim_prefix("Bot "), LANE_COLORS[i % LANE_COLORS.size()], race_of(i)])
+		_rcard.show_pick(_cpick if li >= 0 else -1, race_of(li) if li >= 0 else -1, picks)
+		if _bot_keys and _cpick >= 0 and li >= 0 and race_of(li) < 0 and randf() < 0.2:   # (--bot clients pick too)
+			rpc_id(1, "_s_pick", randi() % (Races.N + 1))
+	if _cpick >= 0:
+		return   # (the card owns the screen until the pick ends)
 	_hud.show_view(_view(p, li))
 	if _bot_keys and li >= 0 and randf() < 0.05:   # --bot clients (tools/net_smoke.sh) use the card now and then
 		var k := randi() % 12
@@ -2859,8 +3219,7 @@ func _clock_left() -> int:
 
 func _view(p, li: int) -> Dictionary:
 	var v := {}
-	var left := _clock_left()
-	v.clock = left
+	v.clock = _cel   # (no match clock: the medallion shows the time played, WC3 style)
 	v.next = _cit
 	var nxt := ""
 	for k in CREEPS.size():
@@ -2868,10 +3227,12 @@ func _view(p, li: int) -> Dictionary:
 			nxt = "%s in %s" % [CREEPS[k].name, _mmss(int(CREEPS[k].unlock) - _cel)]
 			break
 	v.clock_sub = ("Next: " + nxt) if nxt != "" else ""
-	if _crush:
+	if _cel >= int(OVERTIME_AT):
+		v.status = ["RUSH HOUR · pests x%.0f" % bold_at(_cel), Color(0.85, 0.15, 0.25)]
+	elif _crush:
 		v.status = ["RUSH HOUR!", Color(0.95, 0.3, 0.3)]
-	elif left >= 0:
-		v.status = ["RUSH HOUR in %s" % _mmss(maxi(0, left - int(RUSH_LEFT))), Color(0.23, 0.6, 0.4)]
+	else:
+		v.status = ["RUSH HOUR in %s" % _mmss(maxi(0, int(RUSH_AT) - _cel)), Color(0.23, 0.6, 0.4)]
 	var rows: Array = []
 	for i in _cl.size():
 		var r: Array = _cl[i]
@@ -2933,19 +3294,24 @@ func _view(p, li: int) -> Dictionary:
 func _tower_tip(k: int, lv: int) -> Array:
 	var S := stat(k, lv)
 	var out := [(_cap1(str(S.tip)) if lv >= 4 else ROLE[k]) + "."]
-	out.append("Damage %d · range %.1f · every %.2f s" % [int(S.dmg), S.rng, S.cd])
-	out.append(_dmg_line(str(S.dt)))
-	if S.has("slow"):
+	if Races.shoots(S):
+		out.append("Damage %d · range %.1f · every %.2f s" % [int(S.dmg), S.rng, S.cd])
+		out.append(_dmg_line(str(S.dt)))
+	else:
+		out.append("Range %.1f" % S.rng)
+	if float(S.get("slow", 0.0)) > 0.0:
 		out.append("Slows %d%%" % int(S.slow * 100))
-	if S.has("chill"):
+	if float(S.get("chill", 0.0)) > 0.0:
 		out.append("Chills: slows what it hits %d%%" % int(S.chill * 100))
-	if S.has("back"):
+	if int(S.get("back", 0)) > 0:
 		out.append("Bounces %s %d tiles back" % ["every pest in range" if S.get("multi", false) else "pests", S.back])
-	if S.has("chain"):
+	if int(S.get("chain", 0)) > 1:
 		out.append("Zap jumps to %d pests" % S.chain)
-	if S.has("splash"):
+	if float(S.get("splash", 0.0)) > 0.0:
 		out.append("Splash %.1f m" % S.splash)
-	out.append("Hits drones too" if S.air else "Ground only")
+	out.append_array(Races.special_lines(S))
+	if Races.shoots(S):
+		out.append("Hits drones too" if S.air else "Ground only")
 	return out
 
 
@@ -2989,16 +3355,19 @@ func _dmg_line(dt: String) -> String:
 ## Top row, nothing selected: the five gadgets (pick one, then click the lawn). The portrait shows the
 ## one you're placing.
 func _card_build(items: Array, gold: int) -> Dictionary:
-	var placing: int = _hud.placing - LtwHud.A_BUILD if _hud != null and _hud.placing >= 0 else -1
-	for k in range(1, TOWERS.size()):
+	var li := _my_lane()
+	var slot1: int = _hud.placing - LtwHud.A_BUILD if _hud != null and _hud.placing >= 0 else -1
+	for s in range(1, Races.SLOTS + 1):
+		var k := card_kind(li, s)
 		var T: Dictionary = TOWERS[k]
 		var cost: int = T.cost[0]
-		items[k - 1] = {"a": LtwHud.A_BUILD + k, "icon": "t%d" % k, "c": TOWER_COL[k], "name": T.name, "cost": "$%d" % cost, "state": 1 if gold < cost else 0,
+		items[s - 1] = {"a": LtwHud.A_BUILD + s, "icon": "t%d" % k, "c": TOWER_COL[k], "name": T.name, "cost": "$%d" % cost, "state": 1 if gold < cost else 0,
 			"tip": _tower_tip(k, 1), "why": ("Need $%d more" % (cost - gold)) if gold < cost else ""}
 	items[5] = {"a": LtwHud.A_PAGE + 1, "glyph": "research", "c": Color(0.55, 0.9, 1.0), "name": "RESEARCH", "cost": "", "state": 0,
 		"tip": ["Research a gadget's level-4 branches: two ways to upgrade a level-3 gadget in place."]}
-	if placing < 1 or placing >= TOWERS.size():
+	if slot1 < 1 or slot1 > Races.SLOTS:
 		return {}
+	var placing := card_kind(li, slot1)
 	var T: Dictionary = TOWERS[placing]
 	return {"icon": "t%d" % placing, "c": TOWER_COL[placing], "title": T.name, "sub": ROLE[placing], "pips": [3, 1],
 		"stats": [["Damage", "%d" % int(T.dmg[0])], ["Range", "%.1f" % T.rng[0]], ["Rate", "%.2f s" % T.cd[0]], ["Type", str(T.dt)], ["Hits", "air + ground" if T.air else "ground"]],
@@ -3008,27 +3377,31 @@ func _card_build(items: Array, gold: int) -> Dictionary:
 ## Top row on the RESEARCH page: one research per gadget (gold + RESEARCH_T), BACK. The portrait shows
 ## the one the cursor's on (or the one in progress).
 func _card_research(items: Array, gold: int, me: Array) -> Dictionary:
-	var res: Array = me[11] if me.size() > 12 else [0, 0, 0, 0, 0, 0]
-	var left: Array = me[12] if me.size() > 12 else [0, 0, 0, 0, 0, 0]
+	var res: Array = me[11] if me.size() > 12 else [0, 0, 0, 0, 0]   # (by card slot 0-4: your race's gadgets)
+	var left: Array = me[12] if me.size() > 12 else [0, 0, 0, 0, 0]
+	var li := _my_lane()
 	var busy := -1
-	for k in range(1, TOWERS.size()):
+	var busy_s := 0
+	for s in Races.SLOTS:
+		var k := card_kind(li, s + 1)
 		var cost: int = RESEARCH_COST[k]
-		var st: int = int(res[k])
+		var st: int = int(res[s])
 		var B: Array = BRANCH[k]
 		var tip := ["Lets a level-3 %s become:" % TOWERS[k].name, "%s: %s" % [B[0].name, B[0].tip], "%s: %s" % [B[1].name, B[1].tip],
 			"Takes %d s." % int(RESEARCH_T)]
 		if st == 1:
 			busy = k
-		items[k - 1] = {"a": A_RESEARCH + k, "icon": "t%d" % k, "c": TOWER_COL[k], "name": "RESEARCH %s" % TOWERS[k].name,
+			busy_s = s
+		items[s] = {"a": A_RESEARCH + s + 1, "icon": "t%d" % k, "c": TOWER_COL[k], "name": "RESEARCH %s" % TOWERS[k].name,
 			"cost": "DONE" if st == 2 else "$%d" % cost, "state": 3 if st == 2 else (2 if st == 1 else (1 if gold < cost else 0)), "tip": tip,
-			"note": "%ds" % int(left[k]) if st == 1 else "", "sel": st == 1,
-			"why": "" if st == 2 else ("Researching: %ds" % int(left[k]) if st == 1 else (("Need $%d more" % (cost - gold)) if gold < cost else ""))}
+			"note": "%ds" % int(left[s]) if st == 1 else "", "sel": st == 1,
+			"why": "" if st == 2 else ("Researching: %ds" % int(left[s]) if st == 1 else (("Need $%d more" % (cost - gold)) if gold < cost else ""))}
 	items[5] = {"a": LtwHud.A_PAGE + 0, "glyph": "back", "c": LtwHud.MUTED, "name": "BACK", "cost": "", "state": 0, "tip": ["Back to building."]}
 	if busy < 0:
 		return {"glyph": "research", "c": Color(0.55, 0.9, 1.0), "title": "RESEARCH", "sub": "Unlock level-4 branches",
 			"stats": [["Done", "%d / 5" % res.count(2)]]}
 	return {"icon": "t%d" % busy, "c": TOWER_COL[busy], "title": "Researching %s" % TOWERS[busy].name, "sub": "%s or %s" % [BRANCH[busy][0].name, BRANCH[busy][1].name],
-		"bar": [1.0 - float(left[busy]) / RESEARCH_T, "%ds" % int(left[busy]), Color(0.4, 0.75, 1.0)]}
+		"bar": [1.0 - float(left[busy_s]) / RESEARCH_T, "%ds" % int(left[busy_s]), Color(0.4, 0.75, 1.0)]}
 
 
 ## Top row with a gadget selected: upgrade, sell (press twice), deselect. The portrait shows its stats.
@@ -3038,7 +3411,7 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 	var T: Dictionary = TOWERS[tk]
 	var spent := spent_at(tk, lv)
 	var me: Array = _cl[li]
-	var res: int = int(me[11][tk]) if me.size() > 12 else 0
+	var res: int = int(me[11][slot_of(tk)]) if me.size() > 12 else 0
 	var busy: int = _vis_busy[li][c]
 	var like := 0
 	for j in COLS * ROWS:
@@ -3075,7 +3448,7 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 			if res != 2:
 				tip.append("Needs %s research (RESEARCH page)." % T.name)
 			items[0 if b == 0 else 2] = {"a": LtwHud.A_UPGRADE if b == 0 else A_BRANCH_B, "icon": "t%d_%d" % [tk, b], "c": LtwHud.GREEN, "name": "UPGRADE to %s" % B.name,
-				"cost": "$%d" % uc, "state": stt, "note": "RES" if res == 0 else ("%ds" % int(me[12][tk]) if res == 1 else ""), "tip": tip,
+				"cost": "$%d" % uc, "state": stt, "note": "RES" if res == 0 else ("%ds" % int(me[12][slot_of(tk)]) if res == 1 else ""), "tip": tip,
 				"why": ("Research %s first" % T.name) if res != 2 else (("Need $%d more" % (uc - gold)) if gold < uc else "")}
 	else:
 		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "MAX", "state": 3, "tip": ["%s is the top of the tree." % stat(tk, lv).name], "why": "Already maxed"}
@@ -3106,7 +3479,7 @@ func _card_group(items: Array, gold: int, li: int) -> Dictionary:
 	var lv: int = _vis_lvls[li][_sel]
 	var T: Dictionary = TOWERS[tk]
 	var me: Array = _cl[li]
-	var res: int = int(me[11][tk]) if me.size() > 12 else 0
+	var res: int = int(me[11][slot_of(tk)]) if me.size() > 12 else 0
 	var idle := 0
 	var back := 0
 	for c in _many:
@@ -3167,7 +3540,7 @@ func _tier_tabs() -> Array:
 
 func _card_sends(items: Array, gold: int, tgt: int, me: Array = []) -> Dictionary:
 	var who: String = str(_cl[tgt][1]) if tgt >= 0 else "nobody"
-	var bold := 1.0 + _cel / BOLD_T
+	var bold := bold_at(_cel)
 	var stock: Array = me[8] if me.size() > 9 else []
 	var rf: Array = me[9] if me.size() > 9 else []
 	for slot in TIER_N:
@@ -3415,6 +3788,9 @@ func _lab_setup() -> void:
 			_instant = true
 		"ltw_build":
 			_quiet = true
+		"ltw_races":
+			_quiet = true
+			_build_now = true
 		_:
 			_quiet = true
 			_build_now = true   # (labs written before build times set their yards up in one go)
@@ -3444,6 +3820,10 @@ func _lab_tick(dt: float) -> void:
 			_lab_build(host)
 		"ltw_tiers":
 			_lab_tiers(host)
+		"ltw_races":
+			_lab_races()
+		"ltw_race_pick":
+			_lab_race_pick(host)
 		"ltw_bots", "ltw_bots8", "ltw_walk":
 			for L in lanes:
 				if not L.alive and not _lab_x.has("out%d" % L.i):
@@ -3454,7 +3834,7 @@ func _lab_tick(dt: float) -> void:
 				for L in lanes:
 					row.append("%s L%d g%d i%d w%d th%d c%d" % [L.name.substr(4, 3), L.lives, int(L.gold), int(BASE_INCOME + L.inc), int(L.worth), int(L.threat), L.count + L.queue.size()])
 				print("DBG %d:%02d  %s" % [int(_clock) / 60, int(_clock) % 60, " | ".join(PackedStringArray(row))])
-			if _winner >= 0 or (_ltw_t > 220.0 and _sim_mult > 1):
+			if _winner >= 0 or (_ltw_t > 380.0 and _sim_mult > 1):
 				lab_m["winner"] = lanes[_winner].name if _winner >= 0 else "none"
 				lab_m["why"] = _over_why
 				lab_m["sim_min"] = snappedf(_clock / 60.0, 0.1)
@@ -3475,10 +3855,16 @@ func _lab_tick(dt: float) -> void:
 				lab_m["out_min"] = outs_at
 				lab_m["banked"] = banked   # the most gold any surviving yard sat on at the end
 				lab_m["tier_sends"] = _tier_sent
-				# Late game (WC3 LTW): big send tiers soak up the gold and end the match by elimination before
-				# the clock; at least half the yards get knocked out and the last tier gets used.
-				lab_m["ok"] = _winner >= 0 and _clock >= 8.0 * 60.0 and _clock <= 21.0 * 60.0 and _out_order.size() >= n_lanes / 2 \
-					and (Net.lab == "ltw_walk" or (_over_why == "last yard standing" and int(_tier_sent[1]) > 0))
+				var rs: Array = []
+				for L in lanes:
+					rs.append(Races.RACES[int(L.race)].id)
+				lab_m["races"] = rs
+				lab_m["race_kills"] = race_kills
+				lab_m["clock"] = time_left   # (-1: there's no match clock)
+				# No clock (owner, 2026-12-03): the match ends by elimination, last yard standing, in a sensible
+				# time (rush hour + overtime see to it); the big send tiers get used.
+				lab_m["ok"] = _winner >= 0 and _clock >= 8.0 * 60.0 and _clock <= 35.0 * 60.0 and time_left < 0.0 \
+					and (Net.lab == "ltw_walk" or (_over_why == "last yard standing" and _out_order.size() == n_lanes - 1 and int(_tier_sent[1]) > 0))
 				_lab_done = true
 				lab_report()
 		"ltw_net":
@@ -4372,3 +4758,173 @@ func unstuck_point(p) -> Vector3:
 	if li < 0:
 		return safe_spot(p, [Vector3(0, 1.2, -HALF_L - 5.5)])
 	return safe_spot(p, [_w(li, Vector2(0, HALF_L + 1.4), 1.2), _w(li, Vector2(-1.6, HALF_L + 1.4), 1.2), _w(li, Vector2(1.6, HALF_L + 1.4), 1.2)])
+
+
+## Builder races: every race (one yard each) builds its maze (every role), upgrades to level 3, researches,
+## takes both level-4 branches, and kills a mixed wave (gnomes, raccoons, mowers, drones, flamingos). Its
+## specials show up on the way: poison / burn, stuns, paint, auras, gold.
+func _lab_races() -> void:
+	match _lab_phase:
+		0:
+			if _ltw_t < 0.5:
+				return
+			_lab_phase = 1
+			for L in lanes:
+				L.race = L.i % Races.N
+				L.gold = 99999.0
+				var plan := _bot_plan(L.i)
+				var built := 0
+				for j in mini(plan.size(), 44):
+					if build(L.i, plan[j][0], plan[j][1]) == "":
+						built += 1
+				# Every role at least once (the plan has the special late in some yards).
+				for s in Races.SLOTS:
+					var has := false
+					for c in L.towers:
+						has = has or L.towers[c].k == kind_for(int(L.race), s)
+					if not has:
+						for c in [17 * COLS + 2, 17 * COLS + 8, 1 * COLS + 2, 1 * COLS + 8, 17 * COLS + 1]:
+							if L.kinds[c] == 0 and build(L.i, c, kind_for(int(L.race), s)) == "":
+								built += 1
+								break
+				for c in L.towers.keys():
+					upgrade(L.i, c)
+					upgrade(L.i, c)
+				for s in Races.SLOTS:
+					research(L.i, kind_for(int(L.race), s))
+					L.res[kind_for(int(L.race), s)] = 2
+				var n := 0
+				var branched := 0
+				for c in L.towers.keys():
+					if upgrade(L.i, c, n % 2) == "":
+						branched += 1
+					n += 1
+				_lab_x["built%d" % L.i] = built
+				_lab_x["branched%d" % L.i] = branched
+				_lab_x["towers%d" % L.i] = L.towers.size()
+				_lab_x["lives0_%d" % L.i] = L.lives
+				L.gold = 0.0
+				# Every gadget fires once at a raccoon right next to it (its specials get counted).
+				for c in L.towers:
+					for c2 in L.towers:
+						L.towers[c2].cd = 9.0
+					L.towers[c].cd = 0.0
+					var d := _lab_pest(L.i, C_RACCOON, cell_center(c) + Vector2(0.0, 1.2))
+					_towers_tick(0.016)
+					if creeps.has(d.id):
+						creeps.erase(d.id)
+						L.count -= 1
+				for c2 in L.towers:
+					L.towers[c2].cd = 0.5
+			_clock = 420.0
+			_lab_x["t0"] = _ltw_t
+			for L in lanes:
+				for k in [C_GNOME, C_RACCOON, C_DRONE, C_MOWER, C_FLAMINGO, TIER_N + C_GNOME, TIER_N + C_RACCOON, TIER_N + C_MOWER, TIER_N + C_DRONE, TIER_N + C_GNOME, TIER_N + C_FLAMINGO, TIER_N + C_MOWER, 2 * TIER_N + C_GNOME, 2 * TIER_N + C_RACCOON, TIER_N + C_DRONE, TIER_N + C_MOWER]:
+					for m in int(CREEPS[k].n):
+						L.queue.append([k, -1])
+		1:
+			for L in lanes:
+				if not L.aura.is_empty():
+					_lab_x["aura%d" % int(L.race)] = true
+				if int(L.tgold) > 0:
+					_lab_x["gold%d" % int(L.race)] = true
+			var left := 0
+			for L in lanes:
+				left += L.queue.size() + L.count
+			if (left == 0 and _ltw_t - float(_lab_x.t0) > 5.0) or _ltw_t - float(_lab_x.t0) > 150.0:
+				_lab_phase = 2
+				var rows: Array = []
+				var ok := true
+				for L in lanes:
+					var r: int = int(L.race)
+					var lost: int = int(_lab_x["lives0_%d" % L.i]) - int(L.lives)
+					var kl: int = int(race_kills.get(r, 0))
+					rows.append("%s built %d branched %d kills %d lost %d" % [Races.RACES[r].id, _lab_x["built%d" % L.i], _lab_x["branched%d" % L.i], kl, lost])
+					ok = ok and int(_lab_x["built%d" % L.i]) >= 40 and int(_lab_x["branched%d" % L.i]) == int(_lab_x["towers%d" % L.i]) and kl >= 18 and lost <= 12
+				lab_m["races"] = rows
+				var sp := {}
+				for key in ["dot", "stun", "amp", "aura", "gold", "slow", "chill"]:
+					var have: Array = []
+					for r in Races.N:
+						if _lab_x.has("%s%d" % [key, r]):
+							have.append(Races.RACES[r].id)
+					sp[key] = have
+				lab_m["specials"] = sp
+				# garden poisons + pays gold, garage paints + aura, kitchen burns + stuns, pool hastes; all slow.
+				ok = ok and "garden" in sp.dot and "garden" in sp.gold and "garage" in sp.amp and "garage" in sp.aura \
+					and "kitchen" in sp.dot and "kitchen" in sp.stun and "pool" in sp.aura and sp.slow.size() == Races.N
+				lab_m["ok"] = ok
+				_lab_done = true
+				lab_report()
+
+
+## The race pick: the clock waits; the card picks on keys and on a controller; bots pick by themselves;
+## RANDOM stays hidden until the pick ends; the pick ends as soon as every human locked in; then the
+## command card holds the picked race's gadgets and builds them.
+func _lab_race_pick(host) -> void:
+	var li := _lane_of_pid(1)
+	var x: Dictionary = _lab_x
+	match _lab_phase:
+		0:
+			if _ltw_t > 0.6 and li >= 0 and _rcard != null and _cpick >= 0:
+				lab_m["picking"] = _picking
+				lab_m["card_up"] = _rcard.visible
+				_rcard.lab_key(KEY_D)
+				_rcard.lab_key(KEY_D)
+				lab_m["key_focus"] = _rcard.focus()
+				_rcard.lab_pad(JOY_BUTTON_DPAD_RIGHT)
+				_rcard.lab_pad(JOY_BUTTON_DPAD_RIGHT)
+				_rcard.lab_pad(JOY_BUTTON_DPAD_LEFT)
+				lab_m["pad_focus"] = _rcard.focus()
+				# A pretend second human (yard 1) picks RANDOM: it shows as RANDOM while the pick runs.
+				var L1: Dictionary = lanes[(li + 1) % n_lanes]
+				L1.bot = false
+				L1.pid = 999
+				lab_m["random"] = _srv_pick(999, Races.RANDOM)
+				lab_m["random_hidden"] = _race_shown(L1) == Races.RANDOM and int(L1.race) >= 0
+				x["t"] = _ltw_t
+				_lab_phase = 1
+		1:
+			if _ltw_t - float(x.t) > 5.0:   # (bots pick 1-4 s in)
+				lab_m["clock_waits"] = _clock == 0.0
+				var bots_in := true
+				for L in lanes:
+					if L.bot:
+						bots_in = bots_in and int(L.race) >= 0
+				lab_m["bots_picked"] = bots_in
+				lab_m["still_picking"] = _picking
+				_rcard.lab_pad(JOY_BUTTON_A)   # lock in: the pad's A
+				x["t"] = _ltw_t
+				_lab_phase = 2
+		2:
+			if _ltw_t - float(x.t) > 1.0:
+				var L: Dictionary = lanes[li]
+				lab_m["host_race"] = int(L.race)
+				lab_m["again"] = _srv_pick(1, 0)
+				lab_m["pick_over"] = not _picking
+				lab_m["random_revealed"] = _race_shown(lanes[(li + 1) % n_lanes]) < Races.RANDOM
+				x["t"] = _ltw_t
+				_lab_phase = 3
+		3:
+			if _ltw_t - float(x.t) > 1.0:
+				lab_m["card_gone"] = not _rcard.visible
+				lab_m["clock_runs"] = _clock > 0.5
+				var items: Array = []
+				items.resize(12)
+				_card_build(items, 999)
+				lab_m["card0"] = str(items[0].name)
+				lanes[li].gold = 500.0
+				lab_m["build"] = _srv_req(1, LtwHud.A_BUILD + 1, 9 * COLS + 4)
+				lab_m["built_kind"] = int(lanes[li].kinds[9 * COLS + 4])
+				lab_m["other_race"] = build(li, 9 * COLS + 6, T_SPRINKLER)
+				var want := 3   # (two D presses, pad right, right, left: the 4th card)
+				lab_m["ok"] = lab_m.picking and lab_m.key_focus == 2 and lab_m.pad_focus == want and lab_m.random == "" and lab_m.random_hidden \
+					and lab_m.clock_waits and lab_m.bots_picked and lab_m.host_race == want and lab_m.pick_over \
+					and lab_m.random_revealed and lab_m.again != "" and lab_m.card_gone and lab_m.clock_runs and lab_m.card0 == TOWERS[kind_for(want, 0)].name \
+					and lab_m.build == "" and lab_m.built_kind == kind_for(want, 0) and lab_m.other_race != ""
+				_lab_done = true
+				lab_report()
+	if _ltw_t > 60.0 and not _lab_done:
+		lab_m["ok"] = false
+		_lab_done = true
+		lab_report()
