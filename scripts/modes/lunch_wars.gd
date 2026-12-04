@@ -869,6 +869,12 @@ func _damage_piece(t: int, i: int, dmg: float, by_team: int, by_pid := 0) -> voi
 	if e == null or not is_instance_valid(e):
 		return
 	e.state = _hp_state(pc.hp, pc.max)
+	if pc.hp > 0.0:
+		# Thuds while it holds, cracks once it's badly hurt (state 3-4); its team hears the alarm (8 s cooldown).
+		if _snd_ok(["wall", t, i], 0.22):
+			sfx("lw_wall_crack" if int(e.state) >= 3 else "lw_wall_hit", e.global_position, 0.9 + 0.1 * int(e.state), 1.0 - 0.04 * int(e.state))
+		if _snd_ok(["alert", t, "club"], 8.0):
+			team_cue(t, "lw_alert", 0.7)
 	if pc.hp <= 0.0:
 		pc.on = false
 		pc.hp = 0.0
@@ -879,6 +885,7 @@ func _damage_piece(t: int, i: int, dmg: float, by_team: int, by_pid := 0) -> voi
 		out.y = 0.0
 		e.apply_central_impulse((out.normalized() * 3.5 + Vector3.UP * 2.5) * e.mass)
 		game.fx("poof", e.global_position, 1.2)
+		sfx("lw_wall_break", e.global_position, 1.3)
 		walls_torn[by_team] += 1
 		for s in slots[by_team]:
 			earn(s, 30.0)
@@ -957,6 +964,9 @@ func _spawn_lunch(t: int) -> void:
 
 func _lunch_home(t: int) -> void:
 	var e = lunch[t]
+	if lunch_state[t] != 0:   # back from a steal: a bright sting for its team, a deflating one for the thieves
+		team_cue(t, "lw_saved", 0.8)
+		team_cue(1 - t, "lw_denied", 0.7)
 	if lunch_state[t] != 0 and OS.has_environment("LW_DEBUG"):
 		print("RETURN t=%d team%d's lunch at x=%.0f" % [int(_clock), t, e.global_position.x])
 	for p in players():
@@ -1204,6 +1214,8 @@ func _kill_toy(id: int, by_team: int, by_pid := 0, pay := true) -> void:
 	var at: Vector3 = e.global_position if is_instance_valid(e) else Vector3.ZERO
 	if is_instance_valid(e):
 		game.fx("poof", at, 0.6 + 0.2 * float(d.u.size.y))
+		var big: bool = float(d.u.size.y) >= 1.4 or d.u.get("boss", false) or d.u.get("mega", false) or d.u.get("turret", false)
+		sfx("lw_toy_crunch" if big else "lw_toy_pop", at, 1.2 if big else 0.8, randf_range(0.9, 1.15) / (1.0 if big else clampf(float(d.u.size.y), 0.6, 1.4)))
 		game.despawn(e.eid)
 	if by_pid != 0:
 		toy_kills[by_pid] = toy_kills.get(by_pid, 0) + 1
@@ -1805,10 +1817,18 @@ func _damage_tower(b, dmg: float, by_team: int, by_pid := 0) -> void:
 		dmg *= 1.5
 	tw.hp -= dmg
 	b.state = _hp_state(tw.hp, tw.max)
+	if tw.hp > 0.0:
+		if _snd_ok(["tower", b.eid], 0.25):
+			sfx("lw_tower_hit", b.global_position + Vector3.UP, 1.0, 1.0 - 0.05 * int(b.state))
+		if _snd_ok(["alert", t, ti[1]], 8.0):
+			team_cue(t, "lw_alert", 0.8)
 	if tw.hp <= 0.0:
 		towers[t][ti[1]] = null
 		towers_down[by_team] += 1
 		game.fx("boom", b.global_position, 1.6)
+		sfx("lw_wall_break", b.global_position + Vector3.UP, 1.6, 0.8)
+		team_cue(t, "lw_lost", 0.9)
+		team_cue(by_team, "lw_gain", 0.8)
 		game.despawn(b.eid)
 		if first_tower_t < 0.0:
 			first_tower_t = _clock
@@ -1833,6 +1853,10 @@ func _towers_tick(dt: float) -> void:
 				continue
 			tw.cd -= dt
 			if tw.cd > 0.0:
+				# the charge-up whine before a shot at a target still in range (pitch climbs as it ramps on a kid)
+				var tg = tw.tgt
+				if tw.cd <= TOWER_CHARGE and tw.cd + dt > TOWER_CHARGE and tg != null and is_instance_valid(tg) and _near2(tg.global_position, b.global_position, _tower_range(tw, tg) + 0.5):
+					sfx("lw_tower_charge", b.global_position + Vector3.UP * 1.7, 0.8, 1.0 + 0.12 * int(tw.ramp))
 				continue
 			var pos: Vector3 = b.global_position
 			var tgt = _tower_target(t, tw, pos, null)
@@ -1845,6 +1869,9 @@ func _towers_tick(dt: float) -> void:
 				var t2 = _tower_target(t, tw, pos, tgt)
 				if t2 != null:
 					_tower_shoot(t, tw, pos, t2)
+
+
+const TOWER_CHARGE := 0.3
 
 
 func _tower_range(tw: Dictionary, q) -> float:
@@ -2196,6 +2223,9 @@ func _kids_tick(dt: float) -> void:
 			kid_hp[pid] = max_hp(pid)
 		kid_hp[pid] = minf(float(kid_hp[pid]), max_hp(pid))
 		var pos: Vector3 = p.global_position
+		if nap_until.has(pid) and _clock >= float(nap_until[pid]):   # the nap is over: up and at 'em
+			nap_until.erase(pid)
+			sfx("lw_respawn", pos + Vector3.UP, 0.9, 1.0, t, pid)
 		# The fountain: the tent corner of your yard heals HP and energy fast. (The whole yard used to: defenders
 		# healed 8% a second while fighting at their clubhouse, and full bot matches never ended in a steal.)
 		if _near2(pos, _at(t, NAP_TENT), FOUNTAIN_R):
@@ -2358,6 +2388,7 @@ const CAST_SFX := {
 	"glue": ["splat", 1.0], "turret": ["clunk", 1.25], "rally": ["whistle", 1.0], "golem": ["impact_heavy", 0.65],
 	"bubble": ["kart_pop", 0.8], "boost": ["kart_boost", 1.2], "suds": ["splash", 1.2], "giantbubble": ["kart_pop", 0.6],
 	"fetch": ["whistle", 1.3], "treat": ["gulp", 1.3], "raise": ["jingle", 1.0], "dogs": ["whistle", 0.85],
+	"taunt": ["lw_taunt", 1.0],
 }
 const _Audio = preload("res://scripts/audio.gd")
 
@@ -2376,10 +2407,10 @@ func on_cast(pid: int, slot: int) -> void:
 	if sx.is_empty():
 		return
 	var at: Vector3 = p.global_position + Vector3.UP * 0.8
-	var size := 1.3 if slot == 3 else 1.0   # (ultimates a bit louder)
-	if not Net.dedicated:
-		_c_sfx(sx[0], at, size, sx[1])
-	_bcast_mode("_c_sfx", [sx[0], at, size, sx[1]])
+	var t: int = teams.get(pid, 0)
+	if slot == 3:   # ultimates sound BIG: a sub hit with a crash and a long tail under the hero's own cast sound
+		sfx("lw_ult", at, 1.5, sx[1] if sx[0] != "lw_taunt" else 1.0, t, pid)
+	sfx(sx[0], at, 1.5 if slot == 3 else 1.0, sx[1], t, pid)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -2391,6 +2422,73 @@ func _c_cast(pid: int, slot: int, at: Vector3, c: Color) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _c_sfx(event: String, at: Vector3, size: float, pitch: float) -> void:
 	_Audio.at(event, at, size, pitch)
+
+
+## Server: a sound everyone hears at a place (the host's own window too). team >= 0: a kid's or a team's sound,
+## LoL / Dota readability: an enemy's is louder for you, a teammate's softer, your own full.
+var sfx_log := {}           # labs: event -> how many times the server played it (team cues too)
+var _snd_t := {}            # key -> clock: per-wall / per-tower rate limits (thuds) and team alert cooldowns
+
+
+func sfx(event: String, at: Vector3, size := 1.0, pitch := 1.0, team := -1, by_pid := 0) -> void:
+	if Net.lab != "":
+		sfx_log[event] = int(sfx_log.get(event, 0)) + 1
+	if not Net.dedicated:
+		_c_sfx_t(event, at, size, pitch, team, by_pid)
+	_bcast_mode("_c_sfx_t", [event, at, size, pitch, team, by_pid])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx_t(event: String, at: Vector3, size: float, pitch: float, team: int, by_pid: int) -> void:
+	var me := Net.my_id()
+	if team >= 0 and by_pid != me:
+		var mt := _cl_team(me)
+		if mt >= 0:
+			size *= ENEMY_LOUD if mt != team else MATE_SOFT
+	_Audio.at(event, at, size, pitch)
+
+
+const ENEMY_LOUD := 1.3
+const MATE_SOFT := 0.8
+
+
+## Server: true at most once per gap seconds for key (thuds on one wall piece, a team's alert).
+func _snd_ok(key, gap: float) -> bool:
+	if _clock - float(_snd_t.get(key, -1e9)) < gap:
+		return false
+	_snd_t[key] = _clock
+	return true
+
+
+## Server: a flat cue for one team's kids only (your tower under attack, lost, taken; the lunch back home).
+func team_cue(t: int, event: String, vol := 0.8) -> void:
+	if Net.lab != "":
+		sfx_log[event] = int(sfx_log.get(event, 0)) + 1
+	var peers := multiplayer.get_peers()
+	for pid in Net.audience():
+		if teams.get(pid, -1) != t:
+			continue
+		if pid == 1:
+			if not Net.dedicated:
+				_Audio.ui(event, vol)
+		elif peers.has(pid):
+			rpc_id(pid, "_c_cue", event, vol)
+
+
+## Server: a flat cue for one kid (shop buy / sell).
+func cue_to(pid: int, event: String, vol := 0.8) -> void:
+	if Net.lab != "":
+		sfx_log[event] = int(sfx_log.get(event, 0)) + 1
+	if pid == 1:
+		if not Net.dedicated:
+			_Audio.ui(event, vol)
+	elif multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_cue", event, vol)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_cue(event: String, vol: float) -> void:
+	_Audio.ui(event, vol)
 
 
 ## Run f after secs (server clock).
@@ -2472,15 +2570,22 @@ func act(pid: int, kind: int, arg: int) -> String:
 			if p.knocked > 0.0 or carrying_lunch(p):
 				return "busy"
 			heroes.channel(pid, "recall", RECALL_T)
+			sfx("lw_recall", p.global_position + Vector3.UP, 0.9, 1.0, teams.get(pid, 0), pid)
 			return ""
 		4:
 			if not _in_yard(p.global_position, teams.get(pid, 0)) or arg < 0 or arg >= LunchItems.ORDER.size():
 				return "not home"
-			return LunchItems.buy(heroes, pid, s, LunchItems.ORDER[arg])
+			var why := LunchItems.buy(heroes, pid, s, LunchItems.ORDER[arg])
+			if why == "":
+				cue_to(pid, "lw_buy", 0.7)
+			return why
 		5:
 			if not _in_yard(p.global_position, teams.get(pid, 0)):
 				return "not home"
-			return "" if LunchItems.sell(heroes, pid, s, arg) else "empty"
+			if not LunchItems.sell(heroes, pid, s, arg):
+				return "empty"
+			cue_to(pid, "lw_sell", 0.8)
+			return ""
 	return "?"
 
 
@@ -2507,6 +2612,7 @@ func _buyback(p, s: Dictionary) -> String:
 	p.knocked = 0.0
 	kid_hp[pid] = max_hp(pid)
 	game.fx("tape", p.global_position + Vector3.UP, 1.5)
+	sfx("lw_respawn", p.global_position + Vector3.UP, 1.0, 1.0, teams.get(pid, 0), pid)
 	return ""
 
 
@@ -4677,6 +4783,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_walkie(host, dt)
 		"lunch_feel":
 			_lab_feel(host)
+		"lunch_sound":
+			_lab_sound(host)
 		_:
 			lab_m["ok"] = false
 			lab_m["why"] = "unknown lunch lab"
@@ -4888,6 +4996,122 @@ func _lab_feel(host) -> void:
 				and absf(float(lab_m.thorns) - LunchHeroes.THORNS) < 0.03 \
 				and lab_m.boost == "" and bool(lab_m.pop_float) and bool(lab_m.cleave) \
 				and int(lab_m.kill_flag) == 1 and words == ["FIRST BLOOD", "DOUBLE KO"] and toy_kill == 1
+			_lab_done = true
+			lab_report()
+
+
+## The sound pass (docs/designs/sound_audit.md): every combat cue fires once through the server's sfx() /
+## team_cue() / cue_to() (counted in sfx_log): KEV's NYAH NYAH!, each hero's basic attack, an ultimate, a tower's
+## charge-up at a target, tower hits + the team alert (once per 8 s) + lost / taken, wall thuds / cracks / the
+## break, shop buy / sell, recall start + ticks, the nap ending, the lunch box back home, a toy breaking. Every
+## lw_* event it played (and every projectile sound in lunch_ui.shot_sfx) must have 2+ ogg variants in audio/.
+const SOUND_EVENTS := ["lw_taunt", "lw_swing_heavy", "lw_swing_pillow", "lw_swing_fizz", "lw_swing_tool", "lw_sling", "lw_toss",
+	"lw_bubble", "lw_squeak", "lw_ult", "lw_tower_charge", "lw_tower_hit", "lw_alert", "lw_lost", "lw_gain", "lw_wall_hit",
+	"lw_wall_crack", "lw_wall_break", "lw_buy", "lw_sell", "lw_recall", "lw_recall_tick", "lw_respawn", "lw_saved", "lw_denied",
+	"lw_toy_pop"]
+
+
+func _lab_sound(host) -> void:
+	var foe = game.players_by_peer.get(slots[1][0].pid)
+	var here := _at(0, Vector2(30.0, -6.0), 1.0)
+	var fwd := Vector3(_f(0), 0, 0)
+	var me = _slot_of(1)
+	match _lab_phase:
+		0:
+			if _clock < 0.5:
+				return
+			sfx_log.clear()
+			_lab_give_hero(1, "kev", 9)
+			heroes.kid(1).ranks = [4, 4, 4, 1]
+			_lab_give_hero(foe.peer_id, "pip", 9)
+			respawn(host, here)
+			host.knocked = 0.0
+			respawn(foe, here + fwd * 1.5)
+			foe.knocked = 0.0
+			nap_until.erase(foe.peer_id)
+			game.inputs[1] = {"m": Vector2.ZERO, "a": fwd, "b": 0}
+			lab_m["taunt"] = heroes.cast(host, 1)
+			lab_m["ult"] = heroes.cast(host, 3, here + fwd * 4.0)
+			# A RED robot parked by BLUE's lane-1 outer tower: the tower charges up and shoots at it.
+			var tb = game.entities.get(towers[1][2].eid)
+			var rid := _spawn_toy(0, 2, WAVE_ROBOT, tb.global_position + Vector3(-2.0, 0, -1.5), 0, 0)
+			toys[rid].b.set_meta("stun", _clock + 999.0)
+			toys[rid].hp = 9999.0
+			toys[rid].max = 9999.0
+			_lab_x["hi"] = 0
+			_lab_phase = 1
+			_lab_clk = 0.0
+		1:   # every hero's basic attack
+			if _lab_clk < 0.35:
+				return
+			var ids: Array = LunchHeroes.PLAYABLE
+			if int(_lab_x.hi) < ids.size():
+				_lab_give_hero(1, ids[int(_lab_x.hi)], 9)
+				respawn(host, here)
+				host.knocked = 0.0
+				respawn(foe, here + fwd * (1.4 if not LunchHeroes.HEROES[LunchHeroes.hero_idx(ids[int(_lab_x.hi)])].ranged else 5.0))
+				foe.knocked = 0.0
+				kid_hp[foe.peer_id] = max_hp(foe.peer_id)
+				heroes.kid(1).atk = 0.0
+				heroes.attack(host, foe)
+				_lab_x.hi = int(_lab_x.hi) + 1
+				_lab_clk = 0.0
+				return
+			# towers: hit (thud + BLUE's alert, once), then down (BLUE: lost, RED: taken)
+			var tb = game.entities.get(towers[1][3].eid) if towers[1][3] != null else null
+			_damage_tower(game.entities.get(towers[1][2].eid), 10.0, 0, 1)
+			_damage_tower(game.entities.get(towers[1][2].eid), 10.0, 0, 1)
+			lab_m["alerts_after_2_hits"] = int(sfx_log.get("lw_alert", 0))
+			_damage_tower(game.entities.get(towers[1][2].eid), 99999.0, 0, 1)
+			lab_m["inner_opened"] = tb != null and tower_open(1, 3)
+			# walls (BLUE's lane 0 broken open): a thud, a crack on a badly hurt piece, a break
+			_lab_break_lane(1, 0)
+			_damage_piece(1, 0, 10.0, 0, 1)
+			pieces[1][1].hp = float(pieces[1][1].max) * 0.2
+			_damage_piece(1, 1, 5.0, 0, 1)
+			_damage_piece(1, 2, 99999.0, 0, 1)
+			# the shop at home
+			respawn(host, _at(0, NAP_TENT, 1.0))
+			me.wallet = 5000.0
+			lab_m["buy"] = act(1, 4, 0)
+			var sl := -1
+			for k in (heroes.kid(1).items as Array).size():
+				if not (heroes.kid(1).items[k] as Dictionary).is_empty():
+					sl = k
+			lab_m["sell"] = act(1, 5, sl)
+			# the lunch box back home after a steal; a toy breaking; the nap ending
+			lunch_state[0] = 2
+			_lunch_home(0)
+			var tid := _spawn_toy(1, 2, WAVE_ROBOT, here + fwd * 3.0, 0, 0)
+			_kill_toy(tid, 0, 1)
+			nap_until[foe.peer_id] = _clock + 0.05
+			# recall from mid-lane, standing still
+			respawn(host, here)
+			host.knocked = 0.0
+			game.inputs[1] = {"m": Vector2.ZERO, "a": fwd, "b": 0}
+			lab_m["recall"] = act(1, 3, 0)
+			_lab_phase = 2
+			_lab_clk = 0.0
+		2:
+			if _lab_clk < 2.3:
+				return
+			var missing: Array = []
+			for ev in SOUND_EVENTS:
+				if int(sfx_log.get(ev, 0)) <= 0:
+					missing.append(ev)
+			var evs: Array = sfx_log.keys()
+			for k in ["dart", "water", "brick", "glue", "pebble"]:
+				for sx in LunchUI.shot_sfx(k, 0.5):
+					evs.append(sx[0])
+			var thin: Array = []
+			for ev in evs:
+				if str(ev).begins_with("lw_") and _Audio.load_event(str(ev)).size() < 2:
+					thin.append(ev)
+			lab_m["missing"] = missing
+			lab_m["thin"] = thin
+			lab_m["counts"] = sfx_log
+			lab_m["ok"] = missing.is_empty() and thin.is_empty() and lab_m.taunt == "" and lab_m.ult == "" and lab_m.buy == "" \
+				and lab_m.sell == "" and lab_m.recall == "" and int(lab_m.alerts_after_2_hits) == 1
 			_lab_done = true
 			lab_report()
 

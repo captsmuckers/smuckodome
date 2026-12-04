@@ -190,6 +190,18 @@ func _c_snd(ev: String, pos: Vector3, size: float, pitch: float) -> void:
 	Audio.at(ev, pos, size, pitch)
 
 
+## A 2D one-shot for one racer (lap chime, FINAL LAP).
+var snd_log := {}   # (labs) event -> times sent by snd_to / the finish
+func snd_to(pid: int, ev: String, vol := 1.0) -> void:
+	if Net.lab != "":
+		snd_log[ev] = int(snd_log.get(ev, 0)) + 1
+	if pid == Net.my_id():
+		if not Net.dedicated:
+			Audio.ui(ev, vol)
+	elif multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_snd2", ev, vol)
+
+
 ## A 2D one-shot (countdown beeps).
 func snd2(ev: String, vol := 1.0) -> void:
 	if not Net.dedicated:
@@ -824,7 +836,12 @@ func _lap_done(r: Dictionary) -> void:
 		r.best_lap = lt
 	if r.fin:
 		return
+	if not r.cpu and r.laps < laps:   # a chime for the lap; the fanfare when the last one starts
+		snd_to(int(r.pid), "kart_final" if r.laps == laps - 1 else "kart_lap", 0.9)
 	if r.laps >= laps:
+		if Net.lab != "":
+			snd_log["kart_finish"] = int(snd_log.get("kart_finish", 0)) + 1
+		snd("kart_finish", r.kart.global_position if is_instance_valid(r.kart) else Vector3.ZERO, 1.5)
 		r.fin = true
 		r.fin_t = race_t
 		r.item = ""
@@ -2374,9 +2391,15 @@ func _lab_rules(_dt: float) -> void:
 			other = r
 	if me == null or cpu == null or other == null or race_t < 1.0:
 		return
+	# sounds: your lap chime, the FINAL LAP fanfare, the finish line (a CPU crossing below)
+	me.laps = 0
+	_lap_done(me)
+	_lap_done(me)
+	me.laps = 0
 	# S3: a CPU finishes first
 	cpu.laps = laps - 1
 	_lap_done(cpu)
+	lab_m["sounds"] = snd_log.duplicate()
 	lab_m["cpu_first_starts_window"] = _first_fin_t >= 0.0
 	# S6: the finished CPU can't be spun
 	lab_m["finished_spun"] = _spin(cpu, 1.0, me, "test")
@@ -2412,7 +2435,9 @@ func _lab_rules(_dt: float) -> void:
 	lab_m["solo_ahead_wins"] = winner_pid == 1
 	lab_m["ok"] = not bool(lab_m["cpu_first_starts_window"]) and not bool(lab_m["finished_spun"]) and bool(lab_m["slipped"]) \
 		and int(lab_m["hits_from_slip_and_fine"]) == 0 and int(lab_m["spun_from_slip"]) == 0 and not bool(lab_m["solo_behind_wins"]) \
-		and bool(lab_m["solo_ahead_wins"]) and txt != "" and int(lab_m["hoa_fined"]) >= 1 and bool(lab_m["card_numbers"])
+		and bool(lab_m["solo_ahead_wins"]) and txt != "" and int(lab_m["hoa_fined"]) >= 1 and bool(lab_m["card_numbers"]) \
+		and (laps < 3 or int(lab_m.sounds.get("kart_lap", 0)) == 1) and int(lab_m.sounds.get("kart_final", 0)) == 1 \
+		and int(lab_m.sounds.get("kart_finish", 0)) == 1
 	lab_report()
 
 

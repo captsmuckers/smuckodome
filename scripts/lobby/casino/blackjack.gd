@@ -243,6 +243,7 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 	var s := _seat_of(pid)
 	if kind == "bet":
 		hands[s] = {"pid": pid, "cards": [], "bet": amount, "done": false, "dbl": false, "t": TURN}
+		sfx("cs_chips", L.at(L.BJ + Vector3(0, 1, 0)), 0.8, 1.0)
 		if timer < 0.0:
 			timer = BET_TIME
 		_check_all_locked()
@@ -250,6 +251,7 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 		var h: Dictionary = hands[s]
 		h.bet = int(h.bet) + amount
 		h.dbl = true
+		sfx("cs_chips", L.at(L.BJ + Vector3(0, 1, 0)), 0.8, 0.95)
 		h.cards.append(_card())
 		h.done = true
 		if Rules.is_bust(h.cards):
@@ -436,7 +438,6 @@ func _deal() -> void:
 		if Rules.is_blackjack(h.cards):
 			h.done = true
 			st.blackjacks += 1
-	sfx("tick", L.at(L.BJ + Vector3(0, 1, 0)), 0.8, 1.0)
 	if Rules.dealer_peeks(dealer[0]) and Rules.is_blackjack(dealer):
 		st.dealer_bj += 1
 		for i in hands:
@@ -578,8 +579,6 @@ func _sync_cards() -> void:
 		else:
 			c.deal(shoe_xf(), xf, face, wait)
 			wait += DEAL_EVERY
-	if _synced and not fresh.is_empty():
-		AudioS.at("tick", L.at(L.BJ + Vector3(0, 1, 0)), 0.5, 1.3)
 	_synced = true
 	_label_t = wait + (Card.SLIDE if not fresh.is_empty() else 0.0)
 	set_process(true)

@@ -133,6 +133,11 @@ const HEROES := [
 		"f": {"name": "THE WHOLE STREET'S DOGS", "icon": "dogs", "aim": "self", "r": 14.0, "cd": [110.0, 95.0, 80.0], "en": 80, "pow": [12.0, 15.0, 18.0],
 			"tip": "BISCUIT grows huge and neighbourhood dogs run in; they all pile on the enemy kid nearest your crosshair."}},
 ]
+## Basic attack sounds (audio/<event>/, tools/gen_combat_sfx.py), one per hero so you can tell who's swinging:
+## [event, pitch, size]. Melee whooshes by weight, ranged launches by what flies.
+const ATTACK_SFX := {"kev": ["lw_swing_heavy", 1.0, 1.0], "pip": ["lw_swing_pillow", 1.0, 1.1], "finn": ["lw_swing_fizz", 1.0, 0.9],
+	"bea": ["lw_swing_tool", 1.0, 0.9], "sadie": ["lw_sling", 1.0, 0.9], "bri": ["lw_toss", 1.3, 0.7], "bo": ["lw_bubble", 1.0, 0.8],
+	"wes": ["lw_squeak", 1.0, 0.7]}
 ## Heroes you can pick (the rest are listed in the design doc and come later).
 const PLAYABLE := ["kev", "bri", "sadie", "pip", "finn", "bea", "bo", "wes"]
 ## Bots fill their team's missing roles in this order.
@@ -631,6 +636,9 @@ func _release(p) -> void:
 		if tto2.length() > 0.1:
 			fa = tto2.normalized()
 	p.facing = fa
+	var sx: Array = ATTACK_SFX.get(str(h.id), ["lw_toss", 1.0, 0.8])
+	var big := crit or bonus > 0.0   # a crit / an empowered hit (BIG ROCK, PILLOW SMACK) swings lower and louder
+	m.sfx(sx[0], from, float(sx[2]) * (1.35 if big else 1.0), float(sx[1]) * (0.85 if big else 1.0), t, pid)
 	if h.ranged:
 		var to: Vector3 = (tgt.global_position + Vector3.UP * 0.3) if tgt != null else from + fa * rng
 		var dur := from.distance_to(to) / 22.0
@@ -1021,6 +1029,11 @@ func _chan_tick(p, d: Dictionary) -> void:
 	if hv > 1.6 or hit_since or p.knocked > 0.0:
 		d.chan = {}
 		return
+	if str(c.kind) == "recall":   # a soft chime each second of the walk home, climbing (the loop: it stops with the channel)
+		var k := int(m._clock - float(c.start))
+		if k > int(c.get("tk", 0)) and m._clock < float(c.at):
+			c["tk"] = k
+			m.sfx("lw_recall_tick", p.global_position + Vector3.UP, 0.7, 1.0 + 0.12 * k, m.teams.get(p.peer_id, 0), p.peer_id)
 	if m._clock >= float(c.at):
 		d.chan = {}
 		m.channel_done(p, c)

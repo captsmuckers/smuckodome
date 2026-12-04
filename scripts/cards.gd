@@ -37,6 +37,9 @@ var _flip_to := -3
 var _flip_k := 0.0
 var _flip_wait := 0.0
 var _free_after := false
+var _snd := ""            # the sound when the next move starts: a deal slides out, a sweep shoves away
+static var sounds := 0    # card sounds played (labs: counted even on a headless host)
+const AudioS = preload("res://scripts/audio.gd")
 var _dark := false
 
 
@@ -166,6 +169,7 @@ func deal(from: Transform3D, to: Transform3D, c: int, wait := 0.0) -> void:
 	_to = to
 	_k = 0.0
 	_wait = wait
+	_snd = "cs_card_deal"
 	visible = wait <= 0.0
 	set_process(true)
 
@@ -199,6 +203,7 @@ func sweep(to: Transform3D, wait := 0.0) -> void:
 	_k = 0.0
 	_wait = wait
 	_free_after = true
+	_snd = "cs_card_sweep"
 	set_process(true)
 
 
@@ -221,6 +226,9 @@ func _process(dt: float) -> void:
 			_wait -= dt
 		else:
 			visible = true
+			if _snd != "":
+				_sound(_snd)
+				_snd = ""
 			_k = minf(1.0, _k + dt / SLIDE)
 			var e := 1.0 - pow(1.0 - _k, 3.0)
 			transform = _from.interpolate_with(_to, e)
@@ -235,6 +243,8 @@ func _process(dt: float) -> void:
 		if _flip_wait > 0.0:
 			_flip_wait -= dt
 		elif _k >= 1.0:
+			if _flip_k <= 0.0:
+				_sound("cs_card_flip")
 			_flip_k = minf(1.0, _flip_k + dt / FLIP)
 			if _flip_k >= 0.5 and face != _flip_to:
 				_show(_flip_to)
@@ -246,3 +256,9 @@ func _process(dt: float) -> void:
 				_flip_to = -3
 	if not moving:
 		set_process(false)
+
+
+func _sound(ev: String) -> void:
+	sounds += 1
+	if is_inside_tree():
+		AudioS.at(ev, global_position, 0.8)
