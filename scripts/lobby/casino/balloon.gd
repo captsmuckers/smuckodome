@@ -362,6 +362,11 @@ func _pop() -> void:
 	_dirty = true
 
 
+## Gone: tick() hands the bet back before the start and cashes a rising balloon out at the multiplier then.
+func on_gone(_pid: int) -> bool:
+	return false
+
+
 func teardown() -> void:
 	bets.clear()   # (the casino refunds the escrow)
 	phase = "idle"

@@ -625,6 +625,15 @@ func _pay(res: Dictionary) -> void:
 	sfx("cash", L.at(L.PIT + Vector3(0, 1, 0)), 0.9, 1.0)
 
 
+## Gone: come-out bets come back before the dice fly; a bet with a point on (or dice in the air) rides.
+func on_gone(pid: int) -> bool:
+	if not betting_open():
+		return false
+	bets = bets.filter(func(b): return int(b.pid) != pid)
+	_dirty = true
+	return true
+
+
 func teardown() -> void:
 	bets.clear()
 

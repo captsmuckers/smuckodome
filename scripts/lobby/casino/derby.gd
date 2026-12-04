@@ -414,6 +414,15 @@ func _resolve(first: int) -> void:
 	_dirty = true
 
 
+## Gone: tickets come back before the bell; once they're off the race decides them.
+func on_gone(pid: int) -> bool:
+	if phase != "bets":
+		return false
+	bets = bets.filter(func(b): return int(b.pid) != pid)
+	_dirty = true
+	return true
+
+
 func teardown() -> void:
 	bets.clear()
 

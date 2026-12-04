@@ -671,8 +671,11 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
   The Rec Room: `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (RTP over 200k
   simulated rounds, a full round by buttons that pays exactly, a bust, walking off mid-round, the camera;
   `casino/wing_lab.gd`); `casino_pay` and `casino_layout` cover them too. `--wing=TID` sets up a mid-round screenshot.
-  `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --aim=x,y,z` (not in lab.sh) for
-  screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet.
+  `casino_ride` (a disconnect with a bet already riding settles it into the wallet file; only an undecided bet comes
+  back) and `casino_net` (roulette stacks reliable and packed; a late joiner's Big Spin wheel) in `casino/pass_lab.gd`.
+  `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --play=tid:bid --aim=x,y,z` (not in lab.sh) for
+  screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet (they never vote, so the
+  lobby stays up for the whole run).
 
 ## World buttons (every mode: `scripts/world_buttons.gd`, 2026-11-29)
 The owner, 2026-11-29: "Pads are a terrible design across the board. Replace this everywhere." Anything you used to
@@ -775,7 +778,7 @@ Per game:
 - **Backyard Paintball**: left click / RT fires, right click or Q / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
 - **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, LMB drag box-selects your towers, double-click / Ctrl+click selects every one like it, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid, L-stick click folds the YARDS board (B on the keyboard), Back holds Help (Tab).
 - **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, G / middle click ping, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate (in an end-match vote the first Y agrees), LB + the button learns (LB + R-stick click pings), D-pad right picks an item and R-stick click uses it, L-stick click recall / shop (in the shop D-pad down reaches your items: R-stick click sells).
-- **DEADLINE** (add-on, games/deadline): keyboard + mouse: RMB fires (up close it melees), LMB presses a button / grabs, R reloads, Q swaps guns, hold E revives. Controller, CoD's layout (`local_input_bits`, `button_actions` in games/deadline/game.gd): RT fires, RB melee / shove, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), LT grabs (junk, drag a friend, a balcony pie). Lab: `deadline_pad` (pad events only: fire, melee, reload, swap, buy a wall gun, revive, the card's words).
+- **DEADLINE** (add-on, games/deadline): CoD's layout on both devices (`local_input_bits`, `button_actions` in games/deadline/game.gd). Keyboard + mouse: LMB fires (up close it melees; aimed at a world button it presses it and doesn't fire until let go), RMB aims down sights, V or G throws a TONER grenade, C or F grabs (junk, drag a friend, a balcony pie), R reloads, Q swaps guns, E presses / hold E revives, Shift sprints. Controller: RT fires, LT aims down sights, RB melee / shove, LB throws toner, B grabs, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), L-stick click sprints. G, F and the stick click are Deadline-only actions (not in Settings). Lab: `deadline_pad` (real pad, mouse and key events: fire, aim, melee, throw, grab, reload, swap, buy a wall gun with X and with LMB, revive, the card's words).
 
 ## Shared systems these need
 - **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +

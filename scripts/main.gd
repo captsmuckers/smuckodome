@@ -3,7 +3,7 @@ extends Node
 ##   --server [--port=9960]           dedicated server (use with --headless)
 ##   --host [--name=X]                listen server: host and play
 ##   --join=ADDRESS [--port=] [--name=]
-##   --bot                            random inputs (testing); votes in the lobby (--bot-vote=ID, default random)
+##   --bot                            random inputs (testing); votes in the lobby (--bot-vote=ID, default random; none = never)
 ##   --spectate                       join to watch only: no body (scripts/spectator.gd; --free-cam starts in free-fly)
 ##   --watch-bots[=MODE] [--bots=N]   what Main menu > Watch Bots does (local server + bots, join to watch)
 ##   --close-when-unwatched           server: quit once the last spectator leaves (tools/watch.sh, scripts/watch.gd)

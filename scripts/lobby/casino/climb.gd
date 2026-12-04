@@ -385,8 +385,8 @@ func _end_show(why: String, pay: int, mult: float) -> void:
 
 
 func cam_from() -> Vector3:
-	return Vector3(2.9, 1.55, 0.0)
+	return Vector3(3.4, 1.85, 0.0)   # (2026-12-03: back and up: CLIMB / ALL sat under the key chips, the top rows off the screen)
 
 
 func cam_to() -> Vector3:
-	return Vector3(0.3, 1.6, 0.0)
+	return Vector3(0.3, 1.69, 0.0)

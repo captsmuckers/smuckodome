@@ -91,6 +91,15 @@ func on_slap(_a, _b) -> void:
 	pass
 
 
+## Server: this player has left the server with chips on this table. true = nothing of theirs here is decided
+## yet: drop their bets, and the casino gives the escrow back now. false = their chips are already riding on an
+## outcome (a spin under way, cards dealt, a ball in the air, a draw shown): the table settles them as usual and
+## casino.settle pays a win into their wallet file. (Refunding a bet that's already riding was a free roll: watch
+## the wheel, quit before a loss lands and get the stake back, keep every win. Bug pass, 2026-12-03.)
+func on_gone(_pid: int) -> bool:
+	return true
+
+
 ## Server: someone got up from (or was knocked off) seat idx of this table.
 func on_stand(_pid: int, _idx: int) -> void:
 	pass

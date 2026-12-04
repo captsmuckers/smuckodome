@@ -557,10 +557,7 @@ func tick(dt: float) -> void:
 	for f in flying.duplicate():
 		if _now >= float(f.land):
 			flying.erase(f)
-			if game.players_by_peer.has(int(f.pid)):
-				_landed(f)
-			else:
-				casino.refund(id, int(f.pid))   # (left the server mid-drop)
+			_landed(f)   # (left the server mid-drop: it still lands as rolled; settle pays their wallet file)
 
 
 ## Server: player pid buys a ball for `bet` chips (MIN_BET..MAX_BET), dropped in x metres from the board's left
@@ -580,6 +577,11 @@ func drop(pid: int, bet: int, x := -1.0) -> String:
 	elif err == "limit":
 		kp.flash(pid, "LET ONE LAND")
 	return err
+
+
+## Gone: a ball in the air lands where it was rolled and pays as usual.
+func on_gone(_pid: int) -> bool:
+	return false
 
 
 func teardown() -> void:
@@ -733,7 +735,9 @@ func focus_xf(p):
 		if not btn.engaged(id):
 			return null
 		var c := stand_c()
-		return {"xf": Transform3D(Basis(), c + Vector3(0, 1.0, 1.05)).looking_at(c + Vector3(0, 0.35, -0.9), Vector3.UP), "key": "stand"}
+		# (2026-12-03: further back and up: the keypad and the WHERE IT GOES IN buttons sat under the bottom of the
+		# screen, the view was the bottom slots close up; now the stand and the slot row under the board both fit)
+		return {"xf": Transform3D(Basis(), c + Vector3(0, 1.35, 1.6)).looking_at(c + Vector3(0, -0.09, -1.0), Vector3.UP), "key": "stand"}
 	var uv := ball_at(b.path, float(b.t))
 	var y := clampf(uv.y, 2.8, H - 2.6)
 	var c := L.at(Vector3(L.PEG.x, 0, board_z()))
