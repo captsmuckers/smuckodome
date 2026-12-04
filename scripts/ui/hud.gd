@@ -864,6 +864,9 @@ func _process(dt: float) -> void:
 	_kick_l.text = Net.kick.hud_line()
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible and not card_on()   # (the card has its own title)
+	if _pregame_on:
+		_title.visible = false   # the pre-game draws the game's name and clock itself (they were doubled, 2026-12-03)
+		_timer.visible = false
 	_ann.visible = not card_on()
 	_results_layer.visible = visible and not blocking()
 	if _toast_t > 0.0:
