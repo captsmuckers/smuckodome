@@ -105,3 +105,19 @@ Kaiju HP scales with the squad size (`60 + 16 n` small, `120 + 40 n` giant).
 5. **Pose animation:** M1 shows the pose as a freeze + explosion; a real arm pose needs a hook in
    player.gd. *Ask before touching the shared file.*
 6. **Second squad colours** (8+ players): M1 uses a second palette (BLACK, WHITE, ORANGE, PURPLE, SILVER).
+
+## M1 as built (2026-12-04)
+- Files: `games/sentai/game.gd` (rules, sync, bots, labs), `look.gd` (kaiju, robot, suits, explosions, cardboard
+  city materials), `ui.gd` (telops, top bars, sync pips + beat ring), `theme.ogg` + `gen_theme.py` (the theme).
+- Numbers that came out of the bot match lab: episodes run ~65-75 s, the kaiju took 1 of 3 (city 40-57%).
+  Giant attacks only damage the nearest 2-4 buildings each (flattening everything in range ended episodes in
+  30 s); walking flattens anything within 2 m of the feet.
+- Kaiju HP: `60 + 16 n` small, `120 + 40 n` giant. Robot 100 HP.
+- The finisher: the robot charges to 6.5 m of the kneeling kaiju during the slash, so a ranged takedown
+  still lands. After 4 s on its knees, a majority of the pilots in sync is enough (an AFK person can't block
+  the ending).
+- Labs (`./lab.sh sentai_<x>`, also META.labs): city, foot, grow, combine (out-of-sync presses must not
+  combine), robot (legs walk, opposite legs trip, arms land), finish, scale (12 players: 2 kaiju, 2 robots),
+  match (full 3-episode bot match, 1 person + crew), net (a real `--join` client that is not a bot plays a
+  hero; checks it sees the giant, the robot, captions and the city falling, and is a network peer).
+- `check_game.sh sentai` flags `lab.sh` and this doc as files outside `games/sentai/` (expected: asked for).
