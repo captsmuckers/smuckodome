@@ -267,7 +267,7 @@ and up) get a single casino-wide line, at most one every 10 s.
     has the keypad (10-100), its LED, six snail buttons with the odds over them, and under each your chips **and what
     they'd pay** ("25 / PAYS 125"; after the race the winner's label says "PAID 125"). A bet flashes "25 ON TURBO /
     PAYS 125" on the LED; the race LED counts down, then calls the race, then the winner.
-  - **Pacing:** 50 s of betting (was 80), a 20 s race, 9 s of result: a race every ~80 s.
+  - **Pacing:** 32 s of betting (was 50, before that 80), a 20 s race, 8 s of result: a race every ~60 s (owner 2026-12-04: "cut it to about 60").
   - **The show** (the winner is still drawn at post time at the posted odds; the curves are made up round it): the winner
     is a closer about half the time (slow out of the gate, flies down the stretch), another snail goes out in front and
     fades, and about 4 races in 10 are a **photo finish** (the runner-up under 0.45 s behind). The race call (every client
@@ -284,7 +284,7 @@ and up) get a single casino-wide line, at most one every 10 s.
 - **Betting (as built, 2026-11-29, machine buttons; the coasters are gone):** the DERBY CONSOLE stands against the bar front by
   the finish line: the bet keypad (10 to 100) and its LED, six round snail buttons in the shells' colours, each with its odds
   on a little LED over it and your chips under it, and the race LED ("OFF IN 45", "THEY'RE OFF!", "TURBO WINS"). Type a bet,
-  press a snail (again for more, up to 500 a race). Wins flash on the bet LED. Races still run on their own 80 s clock.
+  press a snail (again for more, up to 500 a race). Wins flash on the bet LED. Races still run on their own ~60 s clock.
 - **The race:** server random-walk speeds, plus events: a snail tips over and spins, Biscuit jumps onto the bar and licks one, a snail
   just stops to "rest". It's sent as seed + event list; clients play it out.
 - **No rigging (2026-12-03, fair play):** the snails aren't entities (the race is a server curve the clients play), and
