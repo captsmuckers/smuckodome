@@ -17,7 +17,7 @@ func _init() -> void:
 		var p: Vector2 = Floor.center(c)
 		room[c] = Floor.room_at(p.x, p.y)
 	var blocked := {}
-	for b in Floor.BLOCKS:
+	for b in Floor.blocks():
 		for x in range(b[0], b[1]):
 			for z in range(b[2], b[3]):
 				var c := Floor.cell_at(x + 0.5, z + 0.5)

@@ -377,6 +377,9 @@ func _vote_order_lab() -> void:
 		vm.my_vote = "kart"
 		if not OS.get_cmdline_user_args().has("--closed"):   # --closed: the HUD tally instead
 			vm.open()
+		for a in OS.get_cmdline_user_args():   # --vote-card=<id>: that card in the details panel
+			if str(a).begins_with("--vote-card="):
+				vm._select.call_deferred(str(a).substr(12))
 		return
 	var first := {"kart": [me, "Ann"], "elevator": ["Bob", "Cat", "Dan"], "random:Teams": ["Eve"]}
 	vm.open()

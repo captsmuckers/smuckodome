@@ -39,6 +39,8 @@ const TABLES := [
 	["Keno", "res://scripts/lobby/casino/keno.gd"],
 	["Climb", "res://scripts/lobby/casino/climb.gd"],
 	["Cross", "res://scripts/lobby/casino/cross.gd"],
+	# THE HUMIDOR at Earl's bar: cigars (cosmetic; 2026-12-03)
+	["Cigars", "res://scripts/lobby/casino/cigars.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -697,7 +699,8 @@ const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3
 	Vector3(-11.0, 1, 8.9), Vector3(-11.0, 1, 8.2), Vector3(L.PEG.x, 1, -8.8), Vector3(-10.3, 1, -8.85), Vector3(-12.8, 1, -8.6), Vector3(-8.0, 1, 4.6), Vector3(-5.1, 1, -10.35),
 	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
 	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
-	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82)]   # (the last 8: the Rec Room's machines and Balloon Pop stations)
+	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82),   # (these 8: the Rec Room's machines and Balloon Pop stations)
+	Vector3(-5.4, 1, 23.6), Vector3(-9.8, 1, 23.6), Vector3(10.13, 1, 9.3)]   # (the Back Room's derby consoles 1 and 3; the humidor)
 
 
 func _smoke_tick(dt: float) -> void:
@@ -755,8 +758,10 @@ func tick(dt: float) -> void:
 		var b: int = game.inputs.get(pid, {}).get("b", 0)
 		_pressed[pid] = b & ~int(_prev_b.get(pid, 0))
 		var aim: bool = btn.hovering(pid)
-		if aim:
+		if aim and p.grab_target == null:
 			_pressed[pid] = int(_pressed[pid]) & ~8   # ({use} on a machine button is the button's, not a stool's or a door's)
+			# (with something in your hands {use} is the thing's: a sip of the mug you hold, even with the
+			# crosshair on the drink rail; buttons.gd holding_now(). The owner couldn't drink, 2026-12-03)
 		# ({grab} presses buttons too (2026-11-29): while you aim at one your body doesn't grab, so a click
 		# never picks up the drink or the chair next to it, or drops the mug you're holding)
 		var want := ~2 if aim else -1
@@ -841,7 +846,9 @@ func welcome(pid: int) -> void:
 	if add > 0:
 		stats.topups += 1
 		_touch(pid, true)
-		pop_head(pid, "+%s CHIPS" % Chips.fmt(add), POP_GOLD, 1.3)   # (Earl's daily stack)
+		# (Earl's daily stack: the wallet card counts it up and pops "+1,000" by CHIPS. No word over your head
+		# too: seen from the foot of the stairs it sat right on the SMUCKO'S / KARAOKE neon, two texts layered
+		# for a second or two; the owner, 2026-12-03: "get rid of it")
 		sfx("slot_coins", L.at(L.ARRIVE), 0.7, 1.0)
 		return
 	if int(w.get("earned", 0)) <= 0 and int(w.chips) <= 0 and str(w.get("chips_day", "")) == "":
@@ -860,7 +867,7 @@ func pity_check(pid: int) -> void:
 	if add > 0:
 		stats.pity += 1
 		_touch(pid, true)
-		pop_head(pid, "+%d  GRANDMA" % add, POP_PINK, 1.1)   # ("Don't tell your mother.")
+		pop_head(pid, "GRANDMA", POP_PINK, 1.1)   # ("Don't tell your mother." The +100 pops on the wallet card)
 
 
 func leave(p) -> void:
@@ -1053,6 +1060,8 @@ func prompt(p) -> String:
 	var sp := seat_prompt(p)
 	if sp != "":
 		return sp
+	if tables.has("bar") and int(me.get("mug", 0)) in [1, 2]:
+		return "=" + tables.bar.prompt(p)   # (a mug in your hands: {use} sips it, even aiming at the rail)
 	if btn != null and str(btn.hover) != "":
 		return "="   # aiming at a machine button: its own crosshair label says "[E] Interact"; no "[LMB] grab <mug>"
 	var out: Array = []

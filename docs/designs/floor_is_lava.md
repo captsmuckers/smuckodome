@@ -1,4 +1,51 @@
-# THE FLOOR IS LAVA (design only, nothing built)
+# THE FLOOR IS LAVA
+
+## 0. The tower (rework, built 2026-12-03): what the game is now
+
+Owner's playtest (2026-12-03): "there aren't enough places to jump and the jumping/climbing mechanics need a lot
+of work ... it's supposed to be a tower with like 10 floors with different designs each floor, not 4 levels next
+to each other." So the three side-by-side rooms are gone; sections 1-14 below are the original design (the lava
+physics, lurkers and touch rules in them still hold; rooms, best of 3, the fan/hang system, the cat, the power
+cut and the room gimmicks were cut).
+
+**One climb is the match.** A ten-level house: 9 floors (garage, kitchen, kids' room, laundry, living room,
+bathroom, study, attic, loft) and the roof with a water tower. 2-16 players. Last one dry wins; the results
+rank everyone by the highest floor they stood on.
+
+| | |
+|---|---|
+| Shell | 16 x 9 m, floor to floor 4.0 m (3.7 m clear, 0.3 m slabs), open front (dollhouse), player-only barriers round it |
+| Hatches | three per ceiling (`HOLES`), lids shut (a collider) until the lava reaches that floor; then a red frame turns green, a big ▲ hangs under each, a green light shines down, the lid swings up |
+| Routes | three per floor, each a different kind: ladder, rope, climbing holds (go sideways into the hatch's column under the ceiling), stacked furniture steps. Small green ▲ mark every step of every route. Harder higher up: ladders that start higher, ropes further from their take-off, narrower steps with gaps |
+| Lava | grace 5 s; per floor: creeps (0.15 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses 3 s**, then surges (0.25 m/s on the garage, +0.02 per floor). When nobody dry is left below the next floor it runs at 0.9 m/s until it reaches that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.15 m/s until it drowns the water tower |
+| Timing (lava_pace) | hatches open at 14, 36, 57, 77, 97, 116, 135, 154, 172 s; the roof at ~3:10, the tank top at ~3:45; the clock is 5:00 |
+| Furniture | the old lava props (floaters tip, sinkers sink, wood burns), 4/6/8/10 per floor by head count, spawned when the floor below opens; floaters that rise to 1.8 m over their floor go (nobody fits on them under the ceiling) |
+| Rules kept | hot-foot then toast, lurkers (drag, splash, one swap), shoves. New: reaching a floor for the first time puts your pants out (the sprinkler) |
+| Pay | the usual win/played pay; fame "Made it to the roof", "First up" (most floors first), Lurker of the deep; shame "Pushed a friend in", "First one in" |
+| HUD | chips only: `LAVA F4`, `DRY 6/9`; the pants-on-fire and lurker key chips |
+
+**Climbing (core, scripts/entities/player.gd).** Every mode got: coyote time (0.12 s), a jump buffer (0.13 s),
+four extra ground rays round the feet for "can I jump" (edges, small perches), no friction while airborne or
+just after a jump, and no walk force into static walls (that push's friction killed jumps made against a wall:
+0.22 m instead of 1.29 m, and held you on walls in the air). Opt-in per mode (`p.parkour = true`, only this game):
+**mantle** (jump at a ledge your hands reach, up to 0.95 m over your centre: a 2.6 m ledge from the floor, not
+3.4 m), **step up** (walk into something up to 1.15 m high and you climb onto it), **climb volumes** (StaticBody3D
+on `CLIMB_LAYER`, meta `climb_n` = the outward normal or zero for a rope, `climb_top`): push toward it to go up
+(2.7 m/s), away to go down, sideways along ladders and climbing walls, {jump} leaps off toward where you push, and
+at the top you're put onto whatever is there; air control 7.5 (3 elsewhere). Climbing/mantling bodies show the
+holding animation (net flag 32).
+
+**Bots** follow the routes (waypoints go / jump / climb / up), pick the least used route on their floor, wait on
+its first step until the hatches open, and give up a stuck route after two tries.
+
+**Labs** (META.labs): `lava_moves` (jump height 1.29 m both ways, mantles 2.2 / 2.6 / running 2.6, no 3.4,
+step 1 m in 1.1 s, coyote yes at 0.08 s / no at 0.3 s, buffer, edge jump, 6 m ladder in 2.6 s, rope + top-out,
+rope leap, air control 4.9 vs 3.2 m/s, no wall stick, 0.6 m perch landing), `lava_routes` (a bot climbs every one
+of the 28 routes), `lava_pace`, `lava_climb` (8 bots), `lava_climb_16`, `lava_float`, `lava_touch`,
+`lava_unstuck` (never lifts you a floor). Screenshots: `--lab=lava_shot_f<k>` (floor k, lava just over its
+floor, bots on its perches) and `--lab=lava_shot_tower` with `--cam=0,20,52,0,19,0`.
+
+---
 
 Add-on game `games/floor_is_lava/`, Free-for-all, quick, 2-12 players, best of 3. Written 2026-11-28 by a
 design-only session. Grounded in `player.gd` (jump 5.2 m/s = about 1.4 m of clearance, 60 kg bodies, grab

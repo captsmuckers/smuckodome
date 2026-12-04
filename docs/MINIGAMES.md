@@ -120,7 +120,8 @@ func on_button(pid: int, bid: String) -> void:          # server: it passed reac
 - Options: `team` (only that team; others see it dark), `cooldown`, `hold: true` + `on_hold(pid, bid, dt)`
   (pump it while held), `size` (caps 0.22-0.35 m read well from the orbit camera), `round`, `glyph`, `color`.
 - Optional hooks: `button_enabled(pid, bid)` (server: may they press it now?), `button_refused(pid, bid, why)`,
-  `button_lit(bid)` and `led_text(lid)` (client: drawn from your synced state), `button_label(bid)`.
+  `button_lit(bid)` and `led_text(lid)` (client: drawn from your synced state), `button_label(bid)`,
+  `button_chip(bid, lit)` (the key chip under it: `"{use} buy $500"`).
 - The engine masks the click: a {grab}/{use} that starts on a button never grabs, throws or reaches your own
   `b & 2` / `b & 8` checks. You get `on_button` instead.
 - Bots and labs: `buttons.press(pid, "m", bid)` (returns "" or why not), `buttons.spot_for("m|" + bid)` (where to

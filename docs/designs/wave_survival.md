@@ -80,7 +80,7 @@ Mall (B) is the best **second map** if Deadline lands. It shares every system.
 
 ## 4. Map: SmuckCorp Tower, floor 13
 
-About 48 x 34 m, one floor. The Cubicle Farm is double height, with a glass **atrium balcony** above it for
+About 48 x 34 m, one floor (round 4: 80 x 48 m, see below). The Cubicle Farm is double height, with a glass **atrium balcony** above it for
 benched players. Windows on the outer walls are the zombies' entry points: window-washer platforms bring them up
 the outside of the tower. Other entry points are ceiling vents, the stairwell door and the elevator shaft.
 
@@ -107,6 +107,36 @@ the outside of the tower. Other entry points are ceiling vents, the stairwell do
  +--------------+-------------------------------+-------------+
        ^ reception opens from the Cubicle Farm with the second $750 door.
 ```
+
+**Round 4 (2026-12-03, the owner: "the level itself isn't large enough"): the floor is now 80 x 48 m**, about 2x
+the playable area (7 new rooms). The core above is unchanged; around it:
+
+```
+ +------------------------+-------------------------+-------------+-------------+
+ | ARCHIVES   shelves,box | EXECUTIVE SUITE  boardrm| SERVER ROOM | SALES FLOOR |
+ |   W        W        W  | LABEL MAKER wall, box W | racks     W | 4 cubicle   |
+ +--[$1000]-+--[debris]---+-[$1500]------[$1500]---+--[$1250]----+ islands,    |
+ | ACCOUNT- | CORNER      | CONFERENCE | COPY ROOM  | IT CLOSET [$1250]  HOLE    |
+ | ING  W   |[debris]     |            |            |            | PUNCH wall  |
+ | toner wall| OFFICE     |            |            |            | box   W  W  |
+ +----------+-------------+------------+------------+------------+-------------+
+   light well (outside)   |       CUBICLE FARM (start)           |  light well
+ +----------+-------------+--------------------------------------+-------------+
+ | HUMAN    |[$1000] BREAK|      RECEPTION / ELEVATOR | RESTROOMS [$1000]MAIL- |
+ | RESOURCES| ROOM        |                           |           |  ROOM      |
+ | staple gun, box       |                           |           | extinguisher|
+ +----------+-------------+---------------------------+-----------+------------+
+```
+- **Progression (CoD):** $750 next to the Farm, $1000 a room further, $1250-1500 for the wings and the north
+  band; **debris** heaps (CoD's "clear debris", same rules, a junk pile instead of a door) on 4 of the new gaps.
+- **Loops to train in and several ways round:** Farm > Conference > Exec Suite > Copy Room > Farm; Corner >
+  Archives > Exec; Copy > IT > Sales > Server > Exec. HR and the Mailroom are dead ends with a wall gun.
+- **Why go out there:** the LABEL MAKER (a new $1200 wall rifle, the M16 spot) in the Exec Suite, second copies of
+  the STAPLE GUN / HOLE PUNCH / FIRE EXTINGUISHER / toner walls, and 4 more Secret Santa spots (8 in all).
+- The Copy Room, Conference Room and Corner Office lost their outer windows to the north band: a ceiling vent
+  each. The Farm's 4 windows face two light wells (open drops beside it), so the spawn room still has windows.
+- Tick cost: the walk grid is 80 x 52 cells (4160, was 1824); coworkers only spawn in open rooms, and the
+  flow field is still one BFS at 4 Hz (deadline_scale checks the packet and cap).
 
 **The path to the power:** Cubicle Farm, then Copy Room ($1000), then IT Closet ($1250). That's two doors, about
 $2250. A four-person team can afford it by about round 3-4, the same pacing as COD.

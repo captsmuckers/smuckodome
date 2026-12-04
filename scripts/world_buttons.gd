@@ -19,6 +19,8 @@ extends Node3D
 ##                                    (the press started on the button, still aimed at, in reach)
 ##   button_lit(bid) -> bool          client: draw it lit (legal for me now)? (default yes)
 ##   button_label(bid) -> String      client: the hover name now ("" = the one from add())
+##   button_chip(bid, lit) -> String  client: the key chip under the name now, in prompt form ("{use} buy $500",
+##                                    "hold {use} rebuild +$10", "NO POWER"); "" = the default "[LMB] press"
 ##   led_text(lid)                    client: an LED's text now: a String, [String, Color], or null for the
 ##                                    server's text (set_led)
 ##   (mode) button_actions() -> Array client: the actions that press a button now (default ["grab", "use"];
@@ -831,9 +833,13 @@ func _ui_tick() -> void:
 	_ui_name.text = nm
 	_ui_name.add_theme_color_override("font_color", Color(1, 0.93, 0.45) if e.lit else Color(0.75, 0.75, 0.75))
 	var chip := "[%s] press" % h.cap_of(str(_press_actions()[0]))
+	var t := int(e.team)
 	if not e.lit:
-		var t := int(e.team)
 		chip = ("%s ONLY" % ["RED", "BLUE"][t]) if t >= 0 and t < 2 and _my_team() != t else "not now"
+	if hd != null and hd.has_method("button_chip") and not (t >= 0 and t < 2 and _my_team() != t):
+		var c := str(hd.button_chip(e.bid, e.lit))   # (the handler says what a press does and costs)
+		if c != "":
+			chip = h.fill_prompt(c)
 	if chip != _ui_last:
 		_ui_last = chip
 		h.fill_chips(_ui_row, chip, 17)

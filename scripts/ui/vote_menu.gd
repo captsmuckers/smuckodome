@@ -16,6 +16,7 @@ const Audio = preload("res://scripts/audio.gd")
 const Intros = preload("res://scripts/intros.gd")
 const Lobby = preload("res://scripts/modes/lobby.gd")
 const Controls = preload("res://scripts/controls.gd")
+const MapVote = preload("res://scripts/map_vote.gd")
 
 const TILE_W := 196.0
 const DETAIL_W := 380.0
@@ -54,6 +55,7 @@ var _d_votes: Label
 var _d_types: HBoxContainer = null   # TOWER WARS: FREE-FOR-ALL / TEAMS (picked on its card)
 var tower_pick := ""                 # my TOWER WARS type: "towers:ltw" / "towers:tltw" ("" = by player count)
 var _n_shown := -1                   # the player count the tiles were last greyed for
+var _d_map: Button = null            # host: the DEFAULT MAP of a mode with a map vote (scripts/map_vote.gd), click cycles
 
 
 func _ready() -> void:
@@ -334,6 +336,20 @@ func _details() -> Control:
 				_vote("towers")   # (re-cast with the new type)
 			_show("towers"))
 		_d_types.add_child(tb)
+	_d_map = Button.new()
+	_d_map.name = "DefaultMap"
+	_d_map.visible = false
+	_d_map.tooltip_text = "You're the host: the map this game loads first (the pre-game's map vote can still change it)"
+	_d_map.pressed.connect(func():
+		Audio.ui("click")
+		var nxt := next_default(_shown)
+		var g = get_node_or_null("/root/Main/Game")
+		if g != null:
+			g.pregame_local("map_default:%s:%s" % [_shown, nxt])
+		_def_sent[_shown] = nxt
+		_def_sent_t = Time.get_ticks_msec()
+		_paint_default(_shown, nxt))
+	v.add_child(_d_map)
 	_d_goal = _label("", 16, UI.INK, true)
 	_d_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_d_goal)
@@ -407,6 +423,7 @@ func _show(id: String) -> void:
 		_d_goal.text = "Can't decide? Let fate pick."
 		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random that fits this many players. It never picks the game you just played%s." % ["" if f == "all" else " from the %s filter" % _chip_name(f), ", or a LONG game" if f == "all" else ""]
 		_d_votes.text = _voters_text(rid)
+		_d_map.visible = false
 		return
 	var title := ""
 	var kind := ""
@@ -421,6 +438,9 @@ func _show(id: String) -> void:
 		card_id = tv.get_slice(":", 1)
 		for b in _d_types.get_children():
 			UI.paint(b, UI.YELLOW if "towers:" + str(b.name) == tv else UI.PAPER, UI.INK, 15)
+	_d_map.visible = Net.i_am_host() and MapVote.has_maps(id)
+	if _d_map.visible:
+		_paint_default(id, default_map(id))
 	var card: Dictionary = Intros.card(card_id)
 	_d_img.texture = _picture(id)
 	_d_name.text = title
@@ -548,6 +568,43 @@ func open() -> void:
 		_focus_first()
 
 
+## The host's DEFAULT map for a mode, as the server last sent it (HUD key "map_def"; "" = the rotation).
+func default_map(mode_id: String) -> String:
+	var h = get_parent().get("last_hud")
+	var d = h.get("map_def", {}) if h is Dictionary else {}
+	var srv := str(d.get(mode_id, "")) if d is Dictionary else ""
+	if _def_sent.has(mode_id):
+		if _def_sent[mode_id] != srv and Time.get_ticks_msec() - _def_sent_t < 2000:
+			return _def_sent[mode_id]   # (my click, before the server's HUD has it)
+		_def_sent.erase(mode_id)
+	return srv
+
+
+var _def_sent := {}
+var _def_sent_t := 0
+
+
+## The next DEFAULT map on a click: ROTATION, then each map in turn.
+func next_default(mode_id: String) -> String:
+	var ids: Array = [""] + MapVote.choices_for(mode_id, 0).map(func(c): return str(c.id))
+	return ids[(ids.find(default_map(mode_id)) + 1) % ids.size()]
+
+
+var _d_map_sig := ""
+
+
+func _paint_default(mode_id: String, id: String) -> void:
+	if _d_map_sig == mode_id + ":" + id:
+		return
+	_d_map_sig = mode_id + ":" + id
+	var nm := "ROTATION"
+	for c in MapVote.choices_for(mode_id, 0):
+		if c.id == id:
+			nm = str(c.name)
+	_d_map.text = "MAP: " + nm
+	UI.paint(_d_map, UI.YELLOW if id != "" else UI.PAPER, UI.INK, 15)
+
+
 ## The host setting as the server last sent it (HUD key "practice_ok").
 func _practice_on() -> bool:
 	var h = get_parent().get("last_hud")
@@ -665,6 +722,8 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 		_start.disabled = false   # re-enabled once the countdown is over / reset
 	if _shown != "":
 		_d_votes.text = _voters_text(_random_id() if _shown == "random" else _shown)
+	if _d_map.visible and _shown != "":
+		_paint_default(_shown, default_map(_shown))
 	_paint()
 
 
