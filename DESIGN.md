@@ -286,15 +286,18 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
 - **Controls:** {slap} held = basic attack (melee arc, or ranged throws at what's nearest the crosshair). Q / E / R =
   abilities ({rotate} / {use} / reload): hold to aim (a strip / ring on the ground), release to cast. F = ultimate (same).
   Ctrl + the key = learn (a point a level; the signature basic from level 3, the ultimate at 6 / 11 / 15; 15 = all maxed).
-  1-6 item actives, B = recall (3 s, moving or a hit cancels) / wake up now while napping ($50 + $10 x level, 3 min), P = shop,
+  1-6 item actives, G or middle click = ping (GO on enemies, DEFEND on your buildings, HERE elsewhere; your bots answer), B = recall (3 s, moving or a hit cancels) / wake up now while napping ($50 + $10 x level, 3 min), P = shop,
   Alt = free mouse (tooltips; click an ability to learn). R reads the existing reload bit; F, 1-6, B, P are raw keys sent
   as a reliable mode RPC. **Controller:** Q = LT, E = X, R = B, ultimate = Y, LB + the button learns, D-pad left / right picks an
-  item slot and R-stick click uses it, L-stick click = recall / wake up / (in your yard) the shop, where the D-pad moves and
+  item slot and R-stick click uses it (LB + R-stick click pings), L-stick click = recall / wake up / (in your yard) the shop, where the D-pad moves and
   R-stick click buys. The only shared change: game.gd asks the mode's optional `local_input_bits(b)` (pad R off X).
   Hold {scores} after the pick: the Tab scoreboard (this card is in the pause menu then).
 - **Waves:** every 30 s from 1:00 per lane per team out of the TOY CHESTS: 3 robots + 2 lobbers (more at 4v4+), a tank every
-  3rd wave, +1 tank on a broken lane, +2 robots in SUDDEN RECESS; +4% HP/damage a minute from 5:00. Toys hit toys first,
-  then buildings, then kids (x0.6); a kid who hits a kid near them draws them for 2 s.
+  3rd wave, a MEGA ROBOT (700 HP siege toy, rallies toys within 6 m +25% damage) on a broken lane, MEGA WAVES (+50% HP and
+  damage) once both enemy lanes are broken, SUGARED waves (+40% damage, -35% damage taken, +20% speed) for 120 s after the
+  ICE CREAM TRUCK, +2 robots in SUDDEN RECESS; +4% HP/damage a minute from 5:00. Toys hit toys first,
+  then buildings, then kids (x0.6); a kid who hits a kid near them draws them for 2 s; toys near their own lunch carrier go for enemy kids
+  within 6 m of it.
 - **Towers:** OUTER (dart) and INNER (sprinkler, splash) on each lane, ROOF SPRINKLER behind the clubhouse (2 targets, reaches
   enemy kids anywhere in its yard). Toys first; switch to a kid who hits one of their kids in range; +30% a shot in a row on
   a kid. Fortified (half damage) before 3:00, backdoor protection (-75% with no attacking toys within 10 m). Inner after the
@@ -310,7 +313,8 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   energy a second; nap = 4 s + 1.4 s x level + 3.5 s a minute from 10:00 (+3 s in recess),
   x1.1 a kid a side above 3 (6v6 x1.3), so late fights decide games; MOM'S PICK-UP (buyback) $100 + $10 x level + net
   worth / 15; alarm bell on a steal. The lunch carrier walks at 63% (x0.9 on top of the 70% for holding
-  anything), 70% in SUDDEN RECESS.
+  anything) with their clubhouse whole, lighter with each wall piece torn off: full speed with all 12 gone; at least 70% in
+  SUDDEN RECESS.
 - **HUD:** portrait (level, XP, unspent points), 4 ability squares (key chips, rank pips, cooldowns, energy, learn plus, lock
   chip), HP + shield + energy, 6 items, wallet + income, BISCUIT card for Wes; teammates on the left; towers, KOs and the
   waves sent and the next one's countdown under the clock; kill feed top right; minimap with vision (enemies show only near
@@ -325,7 +329,9 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   behind (a team under 80% farms its half and defends); towers when their toys tank, walls, the roof with a wave on it or
   while they nap; back off after a lost fight; with a gap open they take the fight to the defenders. A thief goes in from
   10:00 when more of us are at their clubhouse than they can bring to the carry; escorts block behind the carrier, who goes
-  home down the lane with fewer of their towers. Defenders chase thieves and tape walls back (one bot a slab); napping bots
+  home down the lane with fewer of their towers. A team 1 up after a won fight takes the ICE CREAM TRUCK. Bots use
+  COMING! like a TP scroll (a job 45 m+ away: back to lane, a push, defending home) and answer people's pings (the two
+  nearest go there for 15 s and answer ON MY WAY). Defenders chase thieves and tape walls back (one bot a slab); napping bots
   buy back only to save the lunch or join a won push.
 - **Network:** FAST 4 Hz per recipient (clocks, your record, per kid HP / nap / status bits) + SLOW on change (towers, chests,
   per kid hero / level / K-D-A / items), the 10 Hz toy stream (pets ride it), effect RPCs. `lunch_net`: ~19 KB/s per
@@ -742,7 +748,7 @@ Per game:
 - **Neighbor Siege**: aim at MAN IT on the GUNNER post and click (LMB/RT, or E), then the stick slides the landing ring and Space fires (E gets off, or MAN IT again); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; click BUY on the SHOP / UPGRADES counters; click the BRACE plunger; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
 - **Backyard Paintball**: left click / RT fires, right click or Q / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
 - **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid, L-stick click folds the YARDS board (B on the keyboard), Back holds Help (Tab).
-- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate (in an end-match vote the first Y agrees), LB + the button learns, D-pad right picks an item and R-stick click uses it, L-stick click recall / shop (in the shop D-pad down reaches your items: R-stick click sells).
+- **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, G / middle click ping, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate (in an end-match vote the first Y agrees), LB + the button learns (LB + R-stick click pings), D-pad right picks an item and R-stick click uses it, L-stick click recall / shop (in the shop D-pad down reaches your items: R-stick click sells).
 - **DEADLINE** (add-on, games/deadline): keyboard + mouse: RMB fires (up close it melees), LMB presses a button / grabs, R reloads, Q swaps guns, hold E revives. Controller, CoD's layout (`local_input_bits`, `button_actions` in games/deadline/game.gd): RT fires, RB melee / shove, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), LT grabs (junk, drag a friend, a balcony pie). Lab: `deadline_pad` (pad events only: fire, melee, reload, swap, buy a wall gun, revive, the card's words).
 
 ## Shared systems these need

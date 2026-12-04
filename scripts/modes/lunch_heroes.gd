@@ -411,7 +411,7 @@ func tick(dt: float) -> void:
 				hs.remove_at(i)
 			else:
 				heal(pid, float(hs[i][0]) * dt)
-		p.mods = {"speed": speed(pid) * ((CARRY_SPEED if not m._recess else CARRY_RECESS) if m.carrying_lunch(p) else 1.0)}
+		p.mods = {"speed": speed(pid) * (m.carry_mul(p) if m.carrying_lunch(p) else 1.0)}
 		# Basic attacks are ours: player.gd's own slap is off while your hands are empty (it knocks kids down).
 		p.button_mask = -1 if p.grab_target != null else ~4
 		LunchItems.tick(self, p, d, dt)

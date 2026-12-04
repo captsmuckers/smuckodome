@@ -822,6 +822,118 @@ func _act(kind: int, arg := 0) -> void:
 		m.rpc_id(1, "_s_act", kind, arg)
 
 
+# ------------------------------------------------------------------ pings (lunch_wars.gd PINGS)
+const PING_LIFE := 4.0
+const PING_COL := [Color(1.0, 0.3, 0.25), Color(0.35, 0.65, 1.0), Color(1.0, 0.85, 0.25), Color(0.4, 0.95, 0.45)]
+var _pings: Array = []            # [{node, at, k, born}]
+var ping_life := PING_LIFE        # (screenshots hold them)
+
+
+## Ping the ground under the crosshair (60 m at most).
+func _ping() -> void:
+	var me = game.players_by_peer.get(Net.my_id())
+	var cam := get_viewport().get_camera_3d()
+	if me == null or not is_instance_valid(me) or cam == null:
+		return
+	var pos: Vector3 = me.global_position
+	var fwd := -cam.global_basis.z
+	var spot := pos + Vector3(fwd.x, 0, fwd.z).normalized() * 20.0
+	if fwd.y < -0.02:
+		var o := cam.global_position
+		spot = o + fwd * ((0.0 - o.y) / fwd.y)
+	var off := Vector3(spot.x - pos.x, 0, spot.z - pos.z).limit_length(60.0)
+	var at := Vector3(pos.x + off.x, 0, pos.z + off.z)
+	if multiplayer.is_server():
+		m.ping(Net.my_id(), at)
+	else:
+		m.rpc_id(1, "_s_ping", at)
+
+
+## A teammate's ping (k: 0 GO, 1 DEFEND, 2 HERE, 3 ON MY WAY): a beam with an icon on top and a ring on the
+## ground, seen through walls, for 4 s; the minimap flashes it; a click.
+func show_ping(k: int, at: Vector3, pid: int) -> void:
+	var c: Color = PING_COL[clampi(k, 0, 3)]
+	var n := Node3D.new()
+	_fx.add_child(n)
+	n.global_position = Vector3(at.x, 0.0, at.z)
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.05
+	beam.bottom_radius = 0.05
+	beam.height = 2.6
+	_part(n, beam, Vector3(0, 1.3, 0), Color(c, 0.6)).material_override = _ind_mat(Color(c, 0.6))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.75
+	ring.outer_radius = 0.95
+	ring.rings = 32
+	ring.ring_segments = 4
+	_part(n, ring, Vector3(0, 0.08, 0), c).material_override = _ind_mat(c)
+	var icon := Node3D.new()
+	icon.name = "icon"
+	n.add_child(icon)
+	icon.position = Vector3(0, 3.0, 0)
+	var ink := _ind_mat(c)
+	var white := _ind_mat(Color(1, 1, 1, 0.95))
+	match k:
+		0:   # GO: crossed swords
+			for sgn in [-1.0, 1.0]:
+				var bl := BoxMesh.new()
+				bl.size = Vector3(0.12, 0.9, 0.06)
+				_part(icon, bl, Vector3.ZERO, c, Vector3(0, 0, 40.0 * sgn)).material_override = ink
+				var gd := BoxMesh.new()
+				gd.size = Vector3(0.34, 0.08, 0.07)
+				_part(icon, gd, Vector3(0.22 * sgn, -0.27, 0), Color.WHITE, Vector3(0, 0, 40.0 * sgn)).material_override = white
+		1:   # DEFEND: a shield
+			var sh := CylinderMesh.new()
+			sh.top_radius = 0.4
+			sh.bottom_radius = 0.4
+			sh.height = 0.08
+			_part(icon, sh, Vector3.ZERO, c, Vector3(90, 0, 0)).material_override = ink
+			var bo := BoxMesh.new()
+			bo.size = Vector3(0.12, 0.5, 0.1)
+			_part(icon, bo, Vector3.ZERO, Color.WHITE).material_override = white
+		2:   # HERE: a diamond
+			var dm := BoxMesh.new()
+			dm.size = Vector3(0.5, 0.5, 0.08)
+			_part(icon, dm, Vector3.ZERO, c, Vector3(0, 0, 45)).material_override = ink
+		_:   # ON MY WAY: a down arrow
+			var sb := BoxMesh.new()
+			sb.size = Vector3(0.16, 0.45, 0.08)
+			_part(icon, sb, Vector3(0, 0.2, 0), c).material_override = ink
+			for sgn in [-1.0, 1.0]:
+				var hd := BoxMesh.new()
+				hd.size = Vector3(0.14, 0.42, 0.08)
+				_part(icon, hd, Vector3(0.12 * sgn, -0.12, 0), c, Vector3(0, 0, 45.0 * sgn)).material_override = ink
+	_pings.append({"node": n, "at": at, "k": k, "born": Time.get_ticks_msec() / 1000.0, "pid": pid})
+	while _pings.size() > 12:
+		var old: Dictionary = _pings.pop_front()
+		if is_instance_valid(old.node):
+			(old.node as Node).queue_free()
+	m._Audio.at("clink" if k != 3 else "tick", at, 0.7, 1.4 if k == 0 else (0.9 if k == 1 else 1.15))
+
+
+func _pings_tick() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var cam := get_viewport().get_camera_3d()
+	for i in range(_pings.size() - 1, -1, -1):
+		var pg: Dictionary = _pings[i]
+		var age := now - float(pg.born)
+		if age >= ping_life or not is_instance_valid(pg.node):
+			if is_instance_valid(pg.node):
+				(pg.node as Node).queue_free()
+			_pings.remove_at(i)
+			continue
+		var n: Node3D = pg.node
+		var pop := 1.6 + 0.8 * maxf(0.0, 1.0 - age * 3.0)   # (pops in)
+		var ic: Node3D = n.get_node("icon")
+		ic.scale = Vector3.ONE * pop
+		ic.position.y = 3.3 + sin(age * 5.0) * 0.08
+		if cam != null:   # the icon faces the camera
+			var to := cam.global_position - ic.global_position
+			to.y = 0.0
+			if to.length() > 0.1:
+				ic.global_basis = Basis.looking_at(-to.normalized(), Vector3.UP)
+
+
 func _playing() -> bool:
 	var me = game.players_by_peer.get(Net.my_id()) if game != null else null
 	return me != null and is_instance_valid(me) and me.team >= 0 and not m._cs.is_empty() and _ui.visible
@@ -842,6 +954,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton:
 		if e.button_index != JOY_BUTTON_Y:   # (Y: _input)
 			_pad_button(e)
+		return
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_MIDDLE and not m.cursor_mode:
+		_ping()
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey:
 		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
@@ -864,6 +980,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif k == KEY_B:
 			_act(3)
+			get_viewport().set_input_as_handled()
+		elif k == KEY_G:
+			_ping()
 			get_viewport().set_input_as_handled()
 		elif k == KEY_P:
 			if _shop_open:
@@ -938,7 +1057,9 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				_pad_shop = n - 1
 			_pad_hover()
 		JOY_BUTTON_RIGHT_STICK:
-			if _shop_open and _pad_shop >= n:
+			if not _shop_open and Input.is_action_pressed("sprint"):
+				_ping()   # (LB + R-stick click: ping, as LB + an ability button learns it)
+			elif _shop_open and _pad_shop >= n:
 				_act(5, _pad_shop - n)
 			elif _shop_open:
 				_act(4, _pad_shop)
@@ -1023,6 +1144,7 @@ func _process(dt: float) -> void:
 	_bars_tick()
 	_toy_bars_tick()
 	_fx_tick(dt)
+	_pings_tick()
 	var me = game.players_by_peer.get(Net.my_id())
 	_ui_tick(dt, me)
 	_labels_tick(dt, me)
@@ -1740,6 +1862,13 @@ func _draw_map() -> void:
 		var at := _mp(q.global_position.x, q.global_position.z)
 		_map.draw_circle(at, 5.0 if pid == my_id else 3.8, Color.WHITE if pid == my_id else Color.BLACK)
 		_map.draw_circle(at, 3.2 if pid == my_id else 2.6, m.TEAM_COLORS[q.team])
+	var now := Time.get_ticks_msec() / 1000.0
+	for pg in _pings:
+		var age := now - float(pg.born)
+		var c: Color = PING_COL[clampi(int(pg.k), 0, 3)]
+		var pa := _mp(float(pg.at.x), float(pg.at.z))
+		_map.draw_arc(pa, 4.0 + 6.0 * fmod(age, 1.0), 0, TAU, 20, Color(c, 1.0 - fmod(age, 1.0)), 2.0)
+		_map.draw_circle(pa, 2.5, c)
 
 
 const VISION_KID := 12.0

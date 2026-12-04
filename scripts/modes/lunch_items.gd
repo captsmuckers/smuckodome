@@ -167,7 +167,7 @@ static func sell(h, pid: int, s: Dictionary, slot: int) -> bool:
 
 
 ## Use a slot's active. "" = used, else why not.
-static func use(h, p, slot: int) -> String:
+static func use(h, p, slot: int, walkie_to = null) -> String:
 	var pid: int = p.peer_id
 	var d: Dictionary = h.kid(pid)
 	if slot < 0 or slot >= SLOTS or (d.items[slot] as Dictionary).is_empty():
@@ -200,7 +200,7 @@ static func use(h, p, slot: int) -> String:
 			p.apply_central_impulse((fa * 11.0 + Vector3.UP * 1.5) * p.mass)
 			m.game.fx("poof", pos, 0.8)
 		"walkie":
-			var to = m.walkie_target(t, p)
+			var to = walkie_to if walkie_to != null else m.walkie_target(t, p)   # (bots pass the spot they picked)
 			if to == null:
 				return "no target"
 			h.channel(pid, "walkie", 3.0, {"to": to})

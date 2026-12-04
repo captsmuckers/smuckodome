@@ -115,6 +115,21 @@ const UNITS := [
 const WAVE_ROBOT := {"name": "Wind-up Robot", "hp": 55, "dmg": 9, "atk": "bonk", "arm": "elec", "spd": 2.2, "rng": 1.2, "cd": 0.9, "mass": 12, "size": Vector3(0.55, 0.75, 0.5), "sup": 1, "gold": 8, "xp": 14}
 const WAVE_LOBBER := {"name": "Brick Lobber", "hp": 70, "dmg": 9, "atk": "smash", "arm": "hard", "spd": 2.0, "rng": 6.0, "cd": 2.0, "mass": 16, "size": Vector3(0.65, 0.8, 0.65), "sup": 1, "ranged": true, "gold": 9, "xp": 12}
 const WAVE_TANK := {"name": "Brick Tank", "hp": 230, "dmg": 16, "atk": "smash", "arm": "hard", "spd": 1.5, "rng": 1.4, "cd": 1.4, "mass": 40, "size": Vector3(1.0, 0.8, 1.2), "sup": 2, "gold": 25, "xp": 30}
+## Closing out a game (League's super minions / Dota's mega creeps, and League's Hand of Baron):
+## - Each wave on a lane whose enemy towers are both down (a BROKEN lane) brings a MEGA ROBOT: a big siege toy
+##   (x2 vs buildings) whose rally makes the lane toys within 6 m of it hit 25% harder.
+## - Both of the enemy's lanes broken: MEGA WAVES, every robot and lobber of ours +50% HP and damage.
+## - SUGAR RUSH (the ICE CREAM TRUCK): for 120 s the team's waves leave the chests SUGARED (a cone hat): +40%
+##   damage, 35% less damage taken, 20% faster.
+const WAVE_MEGA := {"name": "MEGA ROBOT", "hp": 700, "dmg": 30, "atk": "smash", "arm": "hard", "spd": 1.8, "rng": 1.6, "cd": 1.2, "mass": 70, "size": Vector3(1.0, 1.4, 0.9), "sup": 2, "gold": 45, "xp": 45, "mega": true}
+const MEGA_RALLY := 0.25
+const MEGA_RALLY_R := 6.0
+const MEGA_WAVE := 1.5
+const RUSH_T := 120.0
+const RUSH_DMG := 1.4
+const RUSH_TAKEN := 0.65
+const RUSH_SPD := 1.2
+const GUARD_R := 6.0       # our toys near our lunch carrier go for enemy kids within this of it
 ## Summons (hero abilities).
 const TURRET := {"name": "Block Turret", "hp": 300, "dmg": 0, "atk": "smash", "arm": "hard", "spd": 0.0, "rng": 6.0, "cd": 0.5, "mass": 30, "size": Vector3(0.7, 0.9, 0.7), "sup": 0, "turret": true, "gold": 20, "xp": 20}
 ## SENDS (the TOY CHEST buttons): units = [[look, tier, count]]; inc = allowance per tick for good; at = unlock clock.
@@ -196,6 +211,9 @@ var drops := {}
 var spent := {}
 var sent_n := {}
 var walls_torn := [0, 0]
+var truck_n := [0, 0]                 # per team: ICE CREAM TRUCKs beaten (labs)
+var walkies := [0, 0]                 # per team: bot WALKIE-TALKIE jumps (labs)
+var rush_until := [0.0, 0.0]          # per team: SUGAR RUSH waves until this clock (the ICE CREAM TRUCK)
 var towers_down := [0, 0]
 var toys_made := [0, 0, 0]
 var toys_broken := [0, 0, 0]
@@ -950,6 +968,18 @@ func _lunch_home(t: int) -> void:
 	lunch_carriers[t] = []
 
 
+## The lunch carrier's speed (on top of player.gd's x0.7 for holding anything): x0.9 (63%) with the clubhouse whole,
+## lighter with every wall piece torn off, up to x1/0.7 (the kid's full speed) with all 12 gone. Like Dota's
+## barracks and League's inhibitors: each building you take makes the end easier (a wrecked clubhouse can't keep
+## a lone chaser from catching the thief). SUDDEN RECESS: at least x1.0 (70%). Repairs make it heavy again.
+func carry_mul(p) -> float:
+	var g = p.grab_target
+	var t: int = int(g.get_meta("lunch", 0)) if g != null and is_instance_valid(g) else 0
+	var torn := 1.0 - float(_pieces_up(t)) / maxf(1.0, float(pieces[t].size()))
+	var mul: float = LunchHeroes.CARRY_SPEED + (1.0 / 0.7 - LunchHeroes.CARRY_SPEED) * torn
+	return maxf(mul, LunchHeroes.CARRY_RECESS) if _recess else mul
+
+
 func carrying_lunch(p) -> bool:
 	return p.grab_target != null and is_instance_valid(p.grab_target) and p.grab_target.has_meta("lunch")
 
@@ -1084,10 +1114,34 @@ func _ribbon_parts(u: Dictionary, pid: int) -> Array:
 		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(0.13, top + 0.08, 0), "rot": Vector3(0, 0, -20), "color": c.lightened(0.2), "nocol": true}]
 
 
+## MEGA ROBOT extras: shoulder plates and a team-coloured crown with a red beacon.
+func _mega_parts(t: int, u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	var tc: Color = TEAM_COLORS[t]
+	return [{"size": Vector3(s.x * 1.3, s.y * 0.14, s.z * 0.6), "offset": Vector3(0, s.y * 0.36, 0), "color": tc.darkened(0.2), "nocol": true},
+		{"shape": "cyl", "radius": s.x * 0.32, "height": 0.2, "offset": Vector3(0, s.y * 0.5 + 0.1, 0), "color": tc, "nocol": true},
+		{"shape": "sphere", "radius": 0.13, "offset": Vector3(0, s.y * 0.5 + 0.3, 0), "color": Color(1.0, 0.25, 0.2), "nocol": true}]
+
+
+## SUGARED toys (SUGAR RUSH waves): an ice cream cone hat.
+func _sugar_parts(u: Dictionary) -> Array:
+	var s: Vector3 = u.size
+	var top: float = s.y * 0.5
+	return [{"shape": "cyl", "radius": 0.1, "height": 0.22, "offset": Vector3(0, top + 0.12, 0), "color": Color(0.9, 0.7, 0.4), "nocol": true},
+		{"shape": "sphere", "radius": 0.13, "offset": Vector3(0, top + 0.28, 0), "color": Color(1.0, 0.62, 0.8), "nocol": true}]
+
+
 func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane := -1, extra := {}) -> int:
 	if supply[t] >= SUPPLY_MAX and not extra.has("force"):
 		return 0
 	var parts := _toy_parts(t, look, u)
+	if u.get("mega", false):
+		parts.append_array(_mega_parts(t, u))
+	if extra.get("sugar", false):
+		parts.append_array(_sugar_parts(u))
+	if extra.has("mul"):   # MEGA WAVES: a second, lighter team band
+		var s2: Vector3 = u.size
+		parts.append({"size": Vector3(s2.x * 1.06, s2.y * 0.12, s2.z * 1.06), "offset": Vector3(0, s2.y * 0.3, 0), "color": TEAM_COLORS[t].lightened(0.3), "nocol": true})
 	if bool(extra.get("sent", false)) and owner != 0:
 		parts.append_array(_ribbon_parts(u, owner))
 	var d := {"parts": parts, "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
@@ -1105,13 +1159,15 @@ func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane
 	if lane < 0:
 		lane = 0 if absf(pos.z - ALLEY_Z) > 6.0 else 1
 	var off := randf_range(-3.0, 3.0) if lane == 0 else randf_range(-1.0, 1.0)
-	var sc := _toy_scale() if not u.get("turret", false) else 1.0
+	var sc: float = (_toy_scale() if not u.get("turret", false) else 1.0) * float(extra.get("mul", 1.0))
 	var hp: float = float(extra.get("hp", float(u.hp) * sc))
 	toys[e.eid] = {"b": e, "t": t, "look": look, "u": u, "hp": hp, "max": hp, "lane": lane, "dmul": sc,
 		"wp": 0, "pts": _lane_pts(t, lane, off), "cd": randf() * 0.5, "tgt": null, "re": 0.0, "owner": owner, "stuck": 0.0, "hop": randf() * 2.0,
 		"sent": bool(extra.get("sent", false)), "until": float(extra.get("until", 0.0)), "force": null, "force_t": 0.0}
 	if extra.has("dmg"):
 		toys[e.eid].dmg = float(extra.dmg)
+	if extra.get("sugar", false):
+		toys[e.eid].sugar = true
 	e.set_meta("toy", t)
 	supply[t] += 1
 	toys_made[t] += 1
@@ -1235,6 +1291,14 @@ func _pick_target(d: Dictionary, pos: Vector3):
 			var c = game.players_by_peer.get(pid)
 			if c != null and is_instance_valid(c) and c.global_position.distance_to(pos) < 25.0:
 				return c
+	# The mirror rule: our kid has THEIR lunch, so our toys within 12 m of the carrier go for the enemy kid
+	# closing in on it (League's "call for help", before the hit: the wave walks the lunch home).
+	if lunch_state[e] == 1 and not lunch_carriers[e].is_empty():
+		var cr = game.players_by_peer.get(int(lunch_carriers[e][0]))
+		if cr != null and is_instance_valid(cr) and teams.get(cr.peer_id, -1) == t and _near2(cr.global_position, pos, 12.0):
+			var chaser = _nearest_kid(e, cr.global_position, GUARD_R, t)
+			if chaser != null:
+				return chaser
 	var melee: bool = not u.get("ranged", false) and not u.has("fly") and not u.get("turret", false)
 	var best = null
 	var bd := 1e9
@@ -1378,7 +1442,7 @@ func _toys_tick(dt: float) -> void:
 				_deal(tgt, dmg, t, int(d.owner), pos, {})
 			continue
 		var goal: Vector3
-		var spd: float = float(u.spd) * (1.0 + rally)
+		var spd: float = float(u.spd) * (1.0 + rally) * (RUSH_SPD if d.get("sugar", false) else 1.0)
 		if absf(pos.x) < SANDBOX.x and absf(pos.z) < SANDBOX.y and not u.has("fly"):
 			spd *= 0.5
 		if e.has_meta("glued") and float(e.get_meta("glued")) > _clock:
@@ -1426,6 +1490,15 @@ func _toys_tick(dt: float) -> void:
 			d.stuck = maxf(0.0, d.stuck - dt)
 
 
+## A MEGA ROBOT of team t within MEGA_RALLY_R of pos (its rally: lane toys near it hit harder).
+func _mega_near(t: int, pos: Vector3) -> bool:
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t and o.u.get("mega", false) and is_instance_valid(o.b) and _near2(o.b.global_position, pos, MEGA_RALLY_R):
+			return true
+	return false
+
+
 func _radius_of(tgt) -> float:
 	if tgt.has_meta("tower"):
 		return 0.8
@@ -1440,6 +1513,10 @@ func _radius_of(tgt) -> float:
 func _attack(id: int, d: Dictionary, tgt, mul := 1.0) -> void:
 	var u: Dictionary = d.u
 	var dmg: float = float(d.get("dmg", float(u.dmg) * float(d.dmul))) * float(MULT[u.atk][_armor_of(tgt)]) * mul
+	if d.get("sugar", false):
+		dmg *= RUSH_DMG
+	if int(d.lane) >= 0 and not u.get("mega", false) and not d.has("camp") and _mega_near(d.t, d.b.global_position):
+		dmg *= 1.0 + MEGA_RALLY
 	if tgt.has_meta("is_player"):
 		dmg *= TOY_KID_MUL
 	var pos: Vector3 = d.b.global_position
@@ -1562,6 +1639,8 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 		return false
 	if d.has("camp"):
 		_camp_aggro(int(d.camp), by_pid)
+	if d.get("sugar", false):
+		dmg *= RUSH_TAKEN
 	d.hp -= dmg
 	if by_pid > 0 and dmg >= 1.0 and is_instance_valid(d.b):
 		dmg_fx(by_pid, d.b.global_position, int(roundf(dmg)), d.hp <= 0.0)
@@ -1584,13 +1663,21 @@ func _waves_tick() -> void:
 		for lane in 2:
 			var robots := 3 + maxi(0, n - 3) + (2 if _recess else 0)
 			var lobbers := 2 + maxi(0, n - 3) / 2
-			var tanks := (1 if _waves % 3 == 0 else 0) + (1 if lane_broken(1 - t, lane) else 0)
+			var tanks := 1 if _waves % 3 == 0 else 0
+			var megas := 1 if lane_broken(1 - t, lane) else 0
+			var mega_wave: bool = lane_broken(1 - t, 0) and lane_broken(1 - t, 1)
+			var sugar: bool = _clock < float(rush_until[t])
 			var base := _chest_out(t, lane)
 			var k := 0
-			for list in [[WAVE_ROBOT, 2, robots], [WAVE_LOBBER, 0, lobbers], [WAVE_TANK, 0, tanks]]:
+			for list in [[WAVE_ROBOT, 2, robots], [WAVE_LOBBER, 0, lobbers], [WAVE_TANK, 0, tanks], [WAVE_MEGA, 2, megas]]:
 				for i in int(list[2]):
 					var at := base + Vector3(_f(t) * -(k % 3) * 0.9, 0, -(k / 3) * 0.9 + randf_range(-0.2, 0.2))
-					_spawn_toy(t, int(list[1]), list[0], at, 0, lane)
+					var ex := {}
+					if mega_wave and list[0] != WAVE_MEGA and list[0] != WAVE_TANK:
+						ex["mul"] = MEGA_WAVE
+					if sugar:
+						ex["sugar"] = true
+					_spawn_toy(t, int(list[1]), list[0], at, 0, lane, ex)
 					k += 1
 			# Queued sends join this wave (up to the cap of sent toys alive on the lane).
 			var alive := 0
@@ -2428,6 +2515,139 @@ func _c_feed(kind: String, an: String, ah: int, bn: String, bh: int, team: int) 
 		ui.feed(kind, an, ah, bn, bh, team)
 
 
+# ------------------------------------------------------------------ pings
+## PINGS (League's smart ping / Dota's alt-click): G or middle click (pad: LB + R-stick click) marks the ground under
+## the crosshair for your team, and the icon says what it means without words: on an enemy kid, toy or building it's
+## GO (red, crossed swords), on one of your towers or your clubhouse it's DEFEND (blue shield), anywhere else HERE
+## (yellow diamond). 3 pings a kid every 6 s. Your team's bots answer: the two nearest (people's pings only) drop
+## farming and go there for 15 s (COMING! when it's far) and answer with an ON MY WAY ping (green arrow) on the spot.
+## Urgent jobs still come first (hurt, our lunch, our clubhouse).
+const PING_RATE := 3
+const PING_WINDOW := 6.0
+const PING_BOT_T := 15.0
+const PING_KINDS := ["go", "defend", "here", "omw"]
+var _ping_log := {}                    # pid -> [clocks of its last pings]
+var pings_sent := []                   # labs: [team, kind, pid]
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_ping(at: Vector3) -> void:
+	ping(multiplayer.get_remote_sender_id(), at)
+
+
+## A kid pings `at` (the host's own key calls this). Returns the kind, or why not.
+func ping(pid: int, at: Vector3) -> String:
+	var t: int = teams.get(pid, -1)
+	if t < 0 or not game.players_by_peer.has(pid):
+		return "team"
+	var log: Array = _ping_log.get(pid, [])
+	log = log.filter(func(c): return _clock - float(c) < PING_WINDOW)
+	if log.size() >= PING_RATE:
+		_ping_log[pid] = log
+		return "rate"
+	log.append(_clock)
+	_ping_log[pid] = log
+	at = Vector3(clampf(at.x, -55.0, 55.0), 0.0, clampf(at.z, -21.0, 15.0))
+	var kind := _ping_kind(t, at)
+	_send_ping(t, kind, at, pid)
+	if not (_slot_of(pid) != null and bool(_slot_of(pid).bot)) and not Net.is_bot(pid) and not (pid == 1 and _autopilot):
+		_bots_answer(t, kind, at)
+	return kind
+
+
+func _ping_kind(t: int, at: Vector3) -> String:
+	var e := 1 - t
+	for q in players():
+		if teams.get(q.peer_id, -1) == e and q.knocked <= 0.0 and _near2(q.global_position, at, 2.5) and can_see(t, q):
+			return "go"
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t != t and is_instance_valid(o.b) and _near2(o.b.global_position, at, 2.0):
+			return "go"
+	for side in [e, t]:
+		for i in TOWERS.size():
+			if towers[side][i] != null:
+				var b = game.entities.get(towers[side][i].eid)
+				if b != null and _near2(b.global_position, at, 3.0):
+					return "go" if side == e else "defend"
+		if _near2(_at(side, HOME), at, CLUB + 3.0):
+			return "go" if side == e else "defend"
+	return "here"
+
+
+func _send_ping(t: int, kind: String, at: Vector3, pid: int) -> void:
+	pings_sent.append([t, kind, pid])
+	var k := PING_KINDS.find(kind)
+	for q in players():
+		if teams.get(q.peer_id, -1) != t:
+			continue
+		if q.peer_id == Net.my_id():
+			if ui != null:
+				ui.show_ping(k, at, pid)
+		elif q.peer_id > 1 and not Net.is_bot(q.peer_id) and not bool(_slot_of(q.peer_id).get("bot", false) if _slot_of(q.peer_id) != null else false):
+			rpc_id(q.peer_id, "_c_ping", k, at, pid)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_ping(k: int, at: Vector3, pid: int) -> void:
+	if ui != null:
+		ui.show_ping(k, at, pid)
+
+
+## The two nearest awake bots of team t go to a person's ping (the first answers ON MY WAY).
+func _bots_answer(t: int, kind: String, at: Vector3) -> void:
+	var cands: Array = []
+	for sl in slots[t]:
+		if not (sl.bot or Net.is_bot(sl.pid)) or napping(sl.pid):
+			continue
+		var q = game.players_by_peer.get(sl.pid)
+		if q == null or not is_instance_valid(q) or carrying_lunch(q):
+			continue
+		cands.append([q.global_position.distance_to(at), sl])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	for i in mini(2, cands.size()):
+		var sl: Dictionary = cands[i][1]
+		sl.brain["ping"] = {"at": at, "kind": kind, "until": _clock + PING_BOT_T, "arrived": -1.0}
+		if sl.brain.has("think"):
+			sl.brain["think"] = minf(float(sl.brain.think), randf_range(0.3, 0.8))   # (a moment to react)
+		if i == 0:
+			later(randf_range(0.6, 1.2), func(): _send_ping(t, "omw", at, sl.pid))
+
+
+## A bot answering a ping: walk (or COMING!) there and fight what's on it. True when it set the job.
+func _bot_ping_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
+	var pg: Dictionary = br.get("ping", {})
+	if pg.is_empty():
+		return false
+	var pos: Vector3 = p.global_position
+	var at: Vector3 = pg.at
+	if _clock > float(pg.until) or float(pg.arrived) > 0.0 and _clock - float(pg.arrived) > 5.0:
+		br.ping = {}
+		return false
+	if _near2(pos, at, 7.0) and float(pg.arrived) < 0.0:
+		pg.arrived = _clock
+	var foe = _nearest_enemy(t, at, 9.0)
+	if foe != null and _near2(pos, at, 16.0):
+		br.do = "fight"
+		br.tgt = foe
+		br.foe = foe
+		pg.arrived = -1.0 if not _near2(pos, at, 7.0) else _clock   # (still a fight on it: stay)
+		return true
+	if str(pg.kind) == "go":
+		for i in TOWERS.size():
+			var tw = towers[1 - t][i]
+			if tw != null and tower_open(1 - t, i):
+				var b = game.entities.get(tw.eid)
+				if b != null and _near2(b.global_position, at, 4.0) and _near2(pos, at, 16.0):
+					br.do = "fight"
+					br.tgt = b
+					return true
+	br.do = "lane"
+	br.goal = at
+	br.tgt = _bot_lane_target(t, s, pos)
+	return true
+
+
 @rpc("authority", "call_remote", "unreliable")
 func _c_coin(at: Vector3, amount: int) -> void:
 	if ui != null:
@@ -2481,6 +2701,7 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 	if br.think <= 0.0:
 		br.think = randf_range(0.35, 0.7)
 		_bot_plan(t, s, p, br)
+		_bot_walkie(t, s, p, br)
 	var goal: Vector3 = br.goal
 	var tgt = br.tgt
 	var hero: Dictionary = heroes.hero_of(s.pid)
@@ -2511,7 +2732,7 @@ func _bot(t: int, s: Dictionary, dt: float) -> void:
 	var close := 0.5 if br.do in ["press", "repair_go", "lunch", "steal", "steal_run", "home"] else 1.0
 	if to.length() > close:
 		m = Vector2(to.x, to.z).normalized() * (0.85 if s.bot else 1.0)
-	if br.do == "recall":
+	if br.do in ["recall", "walkie"]:
 		m = Vector2.ZERO
 	var aim: Vector3 = Vector3(to.x, 0, to.z).normalized() if to.length() > 0.1 else p.facing
 	# Stuck on a tower, a fence end or a pile of toys: sidestep and hop.
@@ -2707,7 +2928,7 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 	br.foe = null
 	br.chase = false
 	br.sieging = false
-	if br.do == "recall" and not (heroes.kid(pid).chan as Dictionary).is_empty():
+	if br.do in ["recall", "walkie"] and not (heroes.kid(pid).chan as Dictionary).is_empty():
 		return
 	if napping(pid):
 		br.do = "nap"
@@ -2777,10 +2998,13 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 		_bot_shop(t, s, br)
 	# Enemy toys or kids at our clubhouse: defend.
 	var threat = _nearest_enemy(t, home, 14.0)
-	if threat != null and pos.distance_to(home) < 28.0:
+	if threat != null and (pos.distance_to(home) < 28.0 or _walkie_ready(pid) and _kids_near(t, home, 20.0) < 2 and (threat.has_meta("is_player") or _toys_near(1 - t, home, 14.0) >= 3)):   # (far away with COMING! up: jump home to defend)
 		br.do = "fight"
 		br.tgt = threat
 		br.foe = threat
+		return
+	# A person's ping (see PINGS): after the urgent jobs above.
+	if _bot_ping_plan(t, s, p, br):
 		return
 	# Fallen walls near home: pick one up.
 	var all_in: bool = bool(_push[t].get("on", false)) and bool(_push[t].get("all", false))
@@ -2821,8 +3045,10 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 	if (in_yard or float(s.wallet) > 800.0) and _clock > float(br.send_t) and _bot_send(t, s, br):   # (rich: walk to a chest)
 		return
 	br.wall = Vector3.INF
-	# The ICE CREAM TRUCK: from 8:00, a team with 2+ more kids up than the other goes for it together.
-	if truck_up() and _kids_up(t) - _kids_up(1 - t) >= 2 and _nearest_kid(1 - t, pos, 9.0, t) == null:
+	# The ICE CREAM TRUCK: from 8:00, a team with 2+ more kids up than the other goes for it together, or 1+
+	# after a won fight (League teams take Baron off one pick: its SUGAR RUSH waves are how they close).
+	var up_d := _kids_up(t) - _kids_up(1 - t)
+	if truck_up() and (up_d >= 2 or up_d >= 1 and _edge(t, 20.0) >= WON_EDGE) and _nearest_kid(1 - t, pos, 9.0, t) == null:
 		var tr = toys.get(int(camps[camps.size() - 1].ids[0]))
 		if tr != null:
 			br.do = "fight"
@@ -2866,6 +3092,62 @@ func _bot_plan(t: int, s: Dictionary, p, br: Dictionary) -> void:
 			goal.x = tb.global_position.x - _f(t) * 10.5
 	br.goal = goal
 	br.tgt = _bot_lane_target(t, s, pos)
+
+
+## WALKIE-TALKIE (COMING!) like a Dota TP scroll: a bot whose job is far away (45 m+: back to lane after shopping,
+## joining a push, defending the clubhouse, chasing our stolen lunch) and nothing to fight here channels to the
+## tower or toy of ours nearest that job, when it saves 25 m+ of walking. Not while hurt, carrying or fighting.
+const WALKIE_FAR := 45.0
+const WALKIE_SAVE := 25.0
+const WALKIE_LAND := 18.0
+func _walkie_ready(pid: int) -> bool:
+	var d: Dictionary = heroes.kid(pid)
+	var slot := LunchItems.has(d, "walkie")
+	return slot >= 0 and _clock >= float(d.items[slot].cd) and _hp_frac(pid) >= 0.6
+
+
+func _bot_walkie(t: int, s: Dictionary, p, br: Dictionary) -> void:
+	var pid: int = s.pid
+	if p.knocked > 0.0 or p.grab_target != null or napping(pid) or not (heroes.kid(pid).chan as Dictionary).is_empty():
+		return
+	if not str(br.get("do", "")) in ["lane", "push", "fight", "lunch", "home"]:
+		return
+	var slot := LunchItems.has(heroes.kid(pid), "walkie")
+	if slot < 0 or _clock < float(heroes.kid(pid).items[slot].cd):
+		return
+	var pos: Vector3 = p.global_position
+	var want: Vector3 = br.goal
+	var tg = br.get("tgt")
+	if str(br.do) == "fight" and tg != null and is_instance_valid(tg):
+		want = tg.global_position
+	if str(br.do) == "home":
+		# Hurt and walking home: only when the fight is far behind (the recall does the same job; it's on B).
+		return
+	var far := Vector2(want.x - pos.x, want.z - pos.z).length()
+	if far < WALKIE_FAR or _nearest_enemy(t, pos, 12.0) != null or _hp_frac(pid) < 0.6:
+		return
+	var best := Vector3.INF
+	var bd := WALKIE_LAND
+	for i in TOWERS.size():
+		if towers[t][i] != null:
+			var b = game.entities.get(towers[t][i].eid)
+			if b != null and _near2(b.global_position, want, bd):
+				bd = Vector2(b.global_position.x - want.x, b.global_position.z - want.z).length()
+				best = b.global_position
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t and int(o.lane) >= 0 and not o.has("camp") and is_instance_valid(o.b) and _near2(o.b.global_position, want, bd):
+			bd = Vector2(o.b.global_position.x - want.x, o.b.global_position.z - want.z).length()
+			best = o.b.global_position
+	if best == Vector3.INF or far - bd < WALKIE_SAVE or _near2(best, pos, 3.0):
+		return
+	if LunchItems.use(heroes, p, slot, best) == "":
+		br.do = "walkie"
+		br.goal = pos
+		br.tgt = null
+		walkies[t] += 1
+		if OS.has_environment("LW_DEBUG"):
+			print("WALKIE t=%d team%d %s from x=%.0f z=%.0f to x=%.0f z=%.0f (job x=%.0f z=%.0f)" % [int(_clock), t, pname_of(pid), pos.x, pos.z, best.x, best.z, want.x, want.z])
 
 
 ## MOM'S PICK-UP like a Dota team: only to save the game (our lunch is being carried off, or their kids are at
@@ -3138,7 +3420,21 @@ func _steal_window(t: int) -> bool:
 		var q = game.players_by_peer.get(sl.pid)
 		if q != null and is_instance_valid(q) and q.knocked <= 0.0 and not napping(sl.pid) and _near2(q.global_position, c, 30.0):
 			ours += 1
+	# A big wave of ours at their clubhouse (a MEGA ROBOT, SUGARED toys) guards the carrier like one more kid:
+	# our toys go for kids closing in on it.
+	if ours >= 2 and _wave_power(t, c, 14.0) >= 6.0:
+		ours += 1
 	return ours >= threats + 1 or ours >= 2 and (ours >= threats and _edge(t, CARRY_T) >= WON_EDGE or _edge(t, CARRY_T) >= CRUSH_EDGE)
+
+
+## Team t's toys within r of pos, weighted: a MEGA ROBOT counts 3, a SUGARED toy 1.5, others 1.
+func _wave_power(t: int, pos: Vector3, r: float) -> float:
+	var v := 0.0
+	for id in toys:
+		var o: Dictionary = toys[id]
+		if o.t == t and int(o.lane) >= 0 and not o.has("camp") and not o.get("pet", false) and is_instance_valid(o.b) and _near2(o.b.global_position, pos, r):
+			v += 3.0 if o.u.get("mega", false) else (1.5 if o.get("sugar", false) else 1.0)
+	return v
 
 
 ## Team strength (levels, items, gold) in dollars: what a kid brings to a fight. Levels count $120 each.
@@ -3497,6 +3793,20 @@ func _shot_setup() -> void:
 	kid_hp[1] = max_hp(1) * 0.72
 	shield(1)
 	respawn(host, _at(t, Vector2(float(v[0]), float(v[1])), 1.0))
+	if OS.get_cmdline_user_args().has("--lunch-pings") and ui != null:   # (one ping of each kind ahead of the host, held on screen)
+		ui.ping_life = 120.0
+		var fwd := Vector3(_f(t), 0, 0)
+		var base: Vector3 = host.global_position + fwd * 7.0
+		for k in 4:
+			ui.show_ping(k, base + Vector3(fwd.x * k * 1.2, 0, -4.5 + k * 3.0), 1)
+	if OS.get_cmdline_user_args().has("--lunch-mega"):   # (a MEGA ROBOT, a MEGA WAVE robot and SUGARED toys ahead of the host)
+		var ahead: Vector3 = host.global_position + Vector3(_f(t), 0, 0) * 5.0
+		_spawn_toy(t, 2, WAVE_MEGA, ahead + Vector3(0, 0, -1.5), 0, 0)
+		_spawn_toy(t, 2, WAVE_ROBOT, ahead + Vector3(0, 0, 0.5), 0, 0, {"mul": MEGA_WAVE})
+		_spawn_toy(t, 2, WAVE_ROBOT, ahead + Vector3(-_f(t) * 1.2, 0, 1.8), 0, 0, {"sugar": true})
+		_spawn_toy(t, 0, WAVE_LOBBER, ahead + Vector3(-_f(t) * 1.2, 0, -3.0), 0, 0, {"sugar": true})
+		for id in toys:
+			toys[id].b.set_meta("stun", _clock + 999.0)
 	if OS.get_cmdline_user_args().has("--lunch-send"):   # (a few sent toys in the next road wave: ribbons)
 		for k in 3:
 			chest_q[t][0].append([0, 1, 1])
@@ -4231,6 +4541,10 @@ func _lab_tick(dt: float) -> void:
 			_lab_steal(host, dt)
 		"lunch_endgame":
 			_lab_endgame()
+		"lunch_ping":
+			_lab_ping(host, dt)
+		"lunch_walkie":
+			_lab_walkie(host, dt)
 		_:
 			lab_m["ok"] = false
 			lab_m["why"] = "unknown lunch lab"
@@ -4322,6 +4636,8 @@ func _lab_hero_stats() -> void:
 	lab_m["kda"] = kda
 	lab_m["bell_winner"] = _bell_winner()
 	lab_m["steals"] = steal_tries.duplicate()
+	lab_m["walkies"] = walkies.duplicate()
+	lab_m["trucks"] = truck_n.duplicate()
 	lab_m["thief"] = pname_of(thief_pid) if thief_pid != 0 else ""
 
 
@@ -5198,6 +5514,111 @@ func _lab_steal(host, dt: float) -> void:
 				lab_report()
 
 
+## PINGS: the host (RED) pings BLUE's road outer tower = GO and both RED bots answer (one ON MY WAY) and walk
+## there; the enemy's bots don't; its own inner tower = DEFEND; open ground = HERE; a 4th ping inside 6 s is refused.
+func _lab_ping(host, dt: float) -> void:
+	if host == null:
+		return
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				var ids := ["kev", "bri", "sadie"]
+				for t in 2:
+					for i in slots[t].size():
+						_lab_give_hero(slots[t][i].pid, ids[i % 3], 6)
+				_open_gates()
+				_clock = maxf(_clock, PICK_TIME + 1.0)
+				_lab_phase = 1
+		1:
+			if _lab_clk > 1.5:
+				var b0 = game.entities.get(towers[1][0].eid)
+				lab_m["go"] = ping(1, b0.global_position + Vector3(1.0, 0, 0.5))
+				var ans := 0
+				var d0 := 0.0
+				for sl in slots[0]:
+					if sl.pid != 1 and not (sl.brain.get("ping", {}) as Dictionary).is_empty():
+						ans += 1
+						d0 += game.players_by_peer[sl.pid].global_position.distance_to(b0.global_position)
+				lab_m["answered"] = ans
+				lab_m["d0"] = snappedf(d0, 0.1)
+				var enemy_ans := 0
+				for sl in slots[1]:
+					if not (sl.brain.get("ping", {}) as Dictionary).is_empty():
+						enemy_ans += 1
+				lab_m["enemy_answered"] = enemy_ans
+				_lab_phase = 2
+				_lab_clk = 0.0
+		2:
+			for sl in slots[0]:
+				if sl.pid != 1:
+					_bot(0, sl, dt)
+			if _lab_clk > 12.0:
+				var b0 = game.entities.get(towers[1][0].eid)
+				var d1 := 0.0
+				for sl in slots[0]:
+					if sl.pid != 1:
+						d1 += game.players_by_peer[sl.pid].global_position.distance_to(b0.global_position)
+				lab_m["d1"] = snappedf(d1, 0.1)
+				var omw := 0
+				for ps in pings_sent:
+					if ps[1] == "omw" and ps[0] == 0:
+						omw += 1
+				lab_m["omw"] = omw
+				_ping_log.clear()
+				var inner = game.entities.get(towers[0][1].eid)
+				lab_m["defend"] = ping(1, inner.global_position)
+				lab_m["here"] = ping(1, Vector3(0, 0, -9.5))
+				lab_m["third"] = ping(1, Vector3(-5, 0, -9.5))
+				lab_m["rate"] = ping(1, Vector3(-6, 0, -9.5))
+				lab_m["ok"] = lab_m.go == "go" and int(lab_m.answered) == 2 and int(lab_m.enemy_answered) == 0 and float(lab_m.d1) < float(lab_m.d0) - 10.0 \
+					and int(lab_m.omw) == 1 and lab_m.defend == "defend" and lab_m.here == "here" and lab_m.rate == "rate"
+				_lab_done = true
+				lab_report()
+
+
+## WALKIE-TALKIE bots: a RED bot with a WALKIE-TALKIE at home, its lane's front far away, uses COMING! (3 s, standing
+## still) and lands by a toy or tower of ours near the job; one without it walks.
+func _lab_walkie(host, dt: float) -> void:
+	match _lab_phase:
+		0:
+			if _lab_clk > 0.5:
+				for t in 2:
+					for i in slots[t].size():
+						_lab_give_hero(slots[t][i].pid, ["kev", "bri", "bo"][i % 3], 8)
+				_open_gates()
+				_clock = maxf(_clock, PICK_TIME + 1.0)
+				var sl: Dictionary = slots[0][2]
+				var d: Dictionary = heroes.kid(sl.pid)
+				d.items[0] = {"k": "walkie", "cd": 0.0}
+				# Our toys far up the road (the job) and the bot at home.
+				for k in 4:
+					_spawn_toy(0, 2, WAVE_ROBOT, _at(0, Vector2(-8.0 - k * 0.8, 1.0)), 0, 0)
+				respawn(game.players_by_peer[sl.pid], _at(0, Vector2(44.0, 8.0), 1.0))
+				sl.brain.clear()
+				sl.wallet = 0.0   # (no shopping or sends on the way)
+				_lab_phase = 1
+				_lab_clk = 0.0
+		1:
+			var sl: Dictionary = slots[0][2]
+			_bot(0, sl, dt)
+			var q = game.players_by_peer[sl.pid]
+			for id in toys:   # (keep the job's toys standing still)
+				toys[id].b.linear_velocity = Vector3.ZERO
+			if str(sl.brain.get("do", "")) == "walkie" and not lab_m.has("walkie_t"):
+				lab_m["walkie_t"] = snappedf(_lab_clk, 0.1)
+				lab_m["from_x"] = snappedf(q.global_position.x * _f(0), 0.1)
+			if lab_m.has("walkie_t") and not lab_m.has("landed_x") and (heroes.kid(sl.pid).chan as Dictionary).is_empty() and _lab_clk > float(lab_m.walkie_t) + 0.5:
+				lab_m["landed_x"] = snappedf(q.global_position.x * _f(0), 0.1)
+				lab_m["landed_t"] = snappedf(_lab_clk, 0.1)
+				lab_m["cd_set"] = _clock < float(heroes.kid(sl.pid).items[0].cd)
+			if _lab_clk > 12.0:
+				lab_m["walkies"] = walkies[0]
+				lab_m["ok"] = lab_m.has("landed_x") and float(lab_m.from_x) < -30.0 and float(lab_m.landed_x) > 0.0 and float(lab_m.landed_x) < 15.0 \
+					and float(lab_m.landed_t) - float(lab_m.walkie_t) >= 2.9 and bool(lab_m.cd_set) and int(lab_m.walkies) == 1
+				_lab_done = true
+				lab_report()
+
+
 # ------------------------------------------------------------------ WOOF WES's pets (toys with a "pet" flag)
 ## BISCUIT follows Wes from the start (stats grow with Wes's level, +30% of his item HP and damage). Summons
 ## (raised toys, ALLEY CATS, the ult's neighbourhood dogs) come and go. At most 6 units a Wes (BISCUIT + 5).
@@ -5690,6 +6111,10 @@ func _camp_cleared(ci: int) -> void:
 				if teams.get(p.peer_id, -1) == t and _near2(p.global_position, c.pos, 15.0):
 					heroes.kid(p.peer_id).buffs["lemon"] = _clock + 90.0
 		"truck":
+			rush_until[t] = _clock + RUSH_T
+			truck_n[t] += 1
+			if OS.has_environment("LW_DEBUG"):
+				print("TRUCK t=%d team%d" % [int(_clock), t])
 			for s in slots[t]:
 				earn(s, 60.0, c.pos)
 				heroes.give_xp(s.pid, 150.0)
