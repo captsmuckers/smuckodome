@@ -3,10 +3,9 @@
 This is for the next Claude Code session working on SmuckoDome on the dev VM. Read this first, then `CLAUDE.md`. The owner's playtest checklist is `docs/briefs/PLAYTEST_2026-11-28.md`. Private details (the prod host, IPs, domain, the owner's email) are **not** in this public repo. They're in the session memory notes under `~/.claude/projects/-home-main/memory/`, which load automatically.
 
 ## Where things stand (updated 2026-12-03 afternoon)
-- **Live:** **v0.11.0**. **master** (pushed) holds a big unreleased batch, the v0.12.0 candidate: Tower Wars WC3 rounds 1+2, Deadline CoD rounds 1+2, Lunch Wars MOBA rounds 1+2, shadows + menu backdrop, casino bug pass + fair play (no interference, poker free chips stay free), game start redesign (pre-game, fly-over, practice), results screen podium cards, physics interpolation (smooth at 120/144 Hz), bug hunt (ENet throttle, stale-RPC node names, DDG tuning).
-- **Still in flight (agent worktrees):** Lunch Wars round 3 (bots convert to steals, 6v6 endings, item builds, pad selling, balance), the full controller pass (vehicle exit on pad, every input mapped, prompts), interpolation leftovers (markers that trail a body).
-- **Then:** `tools/test_changed.sh --full` with no agents running, screenshot review, publish v0.12.0.
-- **Known test debt:** `ys_big` (16-player Yard Sale) times out under parallel load and passes alone. `kart_items` flips.
+- **Live:** **v0.12.0** (published 2026-12-03 evening): Tower Wars WC3 R1+R2, Deadline CoD R1+R2 + pad layout, Lunch Wars MOBA R1-R3 (bot steals, item builds, pad selling), shadows + menu backdrop, fair casino, game start redesign, results podium cards, physics interpolation, controller pass, quiet disconnects (`Net.my_id()`), Team LTW state under the MTU. `--full` was green (lawn_chairs flaky, passed alone).
+- **Next (overnight mandate):** keep refining Lunch Wars (3v3 steal conversion, balance reruns on final code, bot WALKIE-TALKIE), Tower Wars, Deadline, casino, graphics, physics.
+- **Known test debt:** `ys_big` (16-player Yard Sale) times out under parallel load and passes alone. `kart_items` flips. `game:lawn_chairs` flaked once under parallel load.
 - **Parked by the owner:** the local-LLM "dev mode" (opencode -> halo devgate :8790). The VM can't reach halo yet; see memory notes.
 - Owner direction (2026-12-03): Lunch Wars, Tower Wars and Deadline match Dota/LoL, WC3 Line Tower Wars and CoD Zombies mechanics as closely as possible (names/art/maps original). The casino must be strictly fair: no player can affect another's game; hijinks only at side spots like the bar.
 
