@@ -46,6 +46,7 @@ var tape_flex_deg := 0.0     # >0: tape bends this much
 var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...
 var tape_snap_time := 0.4    # ...held for this long
 var teams := {}              # peer -> 0/1 (team modes)
+var practicing := false      # a practice warm-up (scripts/pregame.gd sets it): never ends on the game's own win
 const TEAM_NAMES := ["RED", "BLUE"]
 const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 
@@ -72,14 +73,11 @@ func results_text() -> String:
 
 
 # ------------------------------------------------------------------ the pre-game (scripts/pregame.gd, scripts/flyover.gd)
-## A practice round lasts at most this long (seconds of play), unless practice_done() or is_over() first.
+## The practice warm-up's cap (seconds of play). Practice ends earlier when everyone is ready or the host
+## starts; the game's own end (is_over) never ends it: round_mode starts over at round 1, other modes reload
+## the level and practice goes on (scripts/pregame.gd).
 func practice_time() -> float:
-	return 90.0
-
-
-## True when the practice round has shown enough (round_mode: after the first round).
-func practice_done() -> bool:
-	return false
+	return 300.0
 
 
 ## Which level this match built (a track or map id), so the real match after a practice round builds the
