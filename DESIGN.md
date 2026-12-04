@@ -358,7 +358,7 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 - **Goal (no clock, round 4):** RED vs BLUE, 1-8 yards per side (3 by default, more if more people, up to 16 players; `--team-size=N` or
   `TeamLineTowerWars.next_team_size`). Pests that reach your patio knock over the team's plastic **FLAMINGOS** (shared lives,
   20 + 15 per yard). Out of flamingos = lose: the last team standing wins (WC3; the 20:00 "more flamingos wins" end is
-  gone, owner 2026-12-03). Bot matches end in XX_TEAMLEN.
+  gone, owner 2026-12-03). Bot matches end by flamingos in 15.8-20.9 min at 3v3 and 17.4-20.4 at 6v6.
 - **Builder races (round 4, both modes; docs/designs/tower_wars_wc3.md "Round 4", `scripts/modes/ltw_races.gd`):** each
   player picks a race on the race card in the match's first 20 s: BACKYARD (the four towers below), GREEN THUMB, GARAGE,
   KITCHEN, POOL PARTY (five towers each, Team units). Your card builds / researches your race's towers; you can still
@@ -461,7 +461,7 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   bounces 2, a SOAKER CANNON chills). Screenshots: `--tltw-demo`, plus `--tltw-shot=ghost|tower|pest|select|hoa|research` to point the cursor.
 - **Goal (no clock, 1-16 players):** last yard standing (WC3; the 20:00 "most lives" end is gone, owner 2026-12-03). Every
   pest that reaches your back door costs lives (20 to start; mowers 2, the ice cream truck 5). If every human yard is
-  overrun the match ends (the bots "split the block"). Bot matches end in XX_SOLOLEN.
+  overrun the match ends (the bots "split the block"). Bot matches end by elimination in 14.5-17.1 min with 4 yards (12 matches on the final numbers, 39 earlier ones 14.8-17.1) and 16.7-17.8 min with 8 (3).
 - **Builder races (round 4):** the match starts with the race card (20 s, or until every human locked in; the clock
   waits): BACKYARD (the five gadgets below), GREEN THUMB (thorn hedge, bee hive, compost heap, tangle vines, sunflower:
   toxic poison and gold), GARAGE (nail gun, jumper cables, paint sprayer, oil slick, workbench: chain zaps, paint, a

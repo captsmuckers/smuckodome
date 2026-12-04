@@ -99,14 +99,26 @@ Owner: "yes races all unique, remove time limit".
    clock, income, waves and sends wait for it. Bots pick 1-4 s in (random, leaning to races nobody / their team doesn't
    have yet). A late joiner takes over the bot's yard and race. Labs skip the pick (yards BACKYARD) except the bot-match
    labs (random races) and the pick labs. Bots maze, upgrade, research and branch with every race through the roles.
-   **Balance** (bot matches, same maze plan per race): XX_BAL.
+   **Balance** (bot matches, same maze plan per race): 4-yard bot matches with the races rotated, 12-15 per
+   batch, average placing (1 = winner, 4 = first out). The first batches had POOL PARTY at 1.5-2.0 and KITCHEN at 3.2, so:
+   the squirt gun is no longer the cheapest wall ($15), super soaker / hydro cannon / balloon mortar reach less, the
+   cannonball splashes 1.7 m, lifeguard haste is 10-20% (head lifeguard 35%); toaster, popcorn and hot sauce hit
+   harder; poison and burns ignore armour types; sunflowers pay 3 / 6 / 10 and bots plant them only from 3:00 when not
+   leaking. Final batch: BACKYARD 2.20, GARAGE 2.45, KITCHEN 2.56, POOL PARTY 2.60, GREEN THUMB 2.75 (8-11 games each,
+   so about +-0.4). Team's conversion went from 1.7x to 1.55x damage after the first 3v3 batch (the
+   new races won more than BACKYARD); at 1.55x (9 matches) team win rates per race appearance were BACKYARD 0.5, GREEN
+   THUMB 0.6, GARAGE 0.5, KITCHEN 0.3, POOL 0.5, too few games to tune further. RED won 11 of the first 12 Team matches
+   (all-BACKYARD 3 of 3 too) but 5 of the last 9.
 2. **No clock.** Solo: last yard standing; RUSH HOUR from 13:00 as before; from 20:00 (wave 22) tier-III pests join every
    other wave and pest HP doubles every 5 min on top of the +100% / 5 min (`bold_at`). Team: last team with
    flamingos; BLOCK PARTY from 14:00 as before; from 20:00 the HP growth compounds (+15% a minute) and every wave brings
    tier-II pests (tier III from 25:00). The HUD medallion counts the time played up; the status chip shows RUSH HOUR /
    BLOCK PARTY and, past 20:00, the pest HP multiplier. `time_left` stays -1 (a forced end, e.g. the pre-game's practice,
    still counts down from what it sets). Vote menu tag stays LONG.
-   **Measured bot match lengths:** XX_LEN.
+   **Measured bot match lengths:** bot-only matches, final numbers, all ended by
+   elimination: solo 4 yards 14.5-17.1 min (12 matches; 39 on earlier numbers 14.8-17.1), 8 yards 16.7-17.8 (3);
+   Team 3v3 15.8-20.9 (6; 15.6-23.2 at the 1.7x conversion, 17.4-18.3 all-BACKYARD), 6v6 17.4-20.4 (3; 17.1-22.2 at
+   1.7x). The 3v3 lab (`tltw_3v3`) now asserts an end by flamingos within 40 min.
    Labs: `ltw_races`, `tltw_races` (every race builds, upgrades to 3, researches, takes both branches, kills a mixed wave;
    every special fires), `ltw_race_pick`, `tltw_race_pick` (keys + pad, bots, RANDOM hidden, early end, the card then
    builds that race), `ltw_bots` / `ltw_bots8` / `tltw_3v3` (random races, end by elimination with no clock).
