@@ -50,6 +50,16 @@ const THROW_TD_SLACK := 0.1      # the client-timed wind-up (input "td") may exc
 const PLACE_REACH := 3.0         # how far away you can set something down
 const KNOCK_IMMUNE := 1.0        # after a slap knock-down ends, another slap can't knock you for this long (it still shoves)
 const ROT_STEP := PI / 4.0       # rotate key turns what you carry by 45 degrees
+## Carry by weight class (grab review change 7, Phase C). By the load each carrier takes (mass / carriers):
+## [below kg, spring wn (rad/s, critically damped), move speed]. The weight is held up apart from the spring
+## (a heavy thing no longer sags because the spring and the weight shared one force cap). Speeds are milder
+## than the review's (1.0 / 0.85 + sprint): medium keeps the old 0.7 so mode balance (Lunch Wars' 20 kg
+## lunch box, Moving Day's 8 kg boxes) is unchanged.
+const CARRY_CLASSES := [[8.0, 24.0, 0.85], [25.0, 16.0, 0.7], [1e9, 10.0, 0.6]]
+const CARRY_SPEED_OTHER := 0.7   # people, ropes and mode tools: as before
+const CARRY_SPEED_OVER := 0.4    # heavier than its carriers can lift: dragged along the ground ...
+const DRAG_SUPPORT := 0.8        # ... each carrier holding up this much of its strength ...
+const DRAG_PULL := 0.55          # ... and pulling sideways with up to this much (|both| < strength)
 # =====================================================================================
 ## Labs: use the real multiplayer grab strength even when playing alone.
 static var party_strength := false
@@ -309,7 +319,7 @@ func _server_step(dt: float) -> void:
 		if fwd.length_squared() > 0.01:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
 			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5 * float(mods.get("turn", 1.0))), av.z)
-		var spd := SPEED * (0.7 if grab_target else 1.0) * float(mods.get("speed", 1.0))
+		var spd := SPEED * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0))
 		if (b & 16) and grab_target == null and ground != null:
 			spd *= SPRINT
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
@@ -820,7 +830,10 @@ func _carry(dt: float) -> void:
 	var hold := _hold_point(t, gp)
 	# A little extra slack just after grabbing: things up to 2 m away get pulled in (magnet).
 	var slack := 3.2 if t.has_meta("haul") else (REACH + 1.0 if grab_time < 0.6 else 2.4)
-	if gp.distance_to(hold) > slack:
+	var gap := hold - gp
+	if _classed(t) and carry_class(t).over:
+		gap.y = 0.0   # dragged along the floor: only how far behind you it trails counts
+	if gap.length() > slack:
 		_release()
 		_feedback("Lost grip", "pop")
 		return
@@ -838,8 +851,27 @@ func _carry(dt: float) -> void:
 	var r: Vector3 = gp - t.global_position
 	var rel: Vector3 = t.linear_velocity + t.angular_velocity.cross(r) - linear_velocity
 	var n := maxi(1, int(t.get_meta("grabbers", 1)))
-	var f := (hold - gp) * (120.0 * m) - rel * (18.0 * m) + Vector3.UP * (m * 9.8 / n)
-	f = f.limit_length(strength())
+	var f: Vector3
+	if _classed(t):
+		# Weight support apart from the spring: each carrier holds up its share of what all of them can
+		# lift; the critically damped spring gets the rest of its strength at right angles to that
+		# (|support + spring| <= strength when it pulls sideways; at least a quarter of it).
+		var c := carry_class(t)
+		var wn: float = c.wn
+		var support := minf(m * 9.8, strength() * n) / n
+		var spring := (hold - gp) * (wn * wn * m) - rel * (2.0 * wn * m)
+		if c.over:
+			# Too heavy to lift: drag it. Take most of its weight off the floor and pull sideways only
+			# (it can't be lifted onto anything); the two together stay under your strength.
+			support = strength() * DRAG_SUPPORT
+			spring.y = 0.0
+			spring = spring.limit_length(strength() * DRAG_PULL)
+		else:
+			spring = spring.limit_length(maxf(sqrt(maxf(strength() * strength() - support * support, 0.0)), strength() * 0.25))
+		f = spring + Vector3.UP * support
+	else:
+		f = (hold - gp) * (120.0 * m) - rel * (18.0 * m) + Vector3.UP * (m * 9.8 / n)
+		f = f.limit_length(strength())
 	t.apply_force(f, r)
 	apply_central_force(-f * 0.5)
 	t.set_meta("last_toucher", peer_id)
@@ -855,6 +887,31 @@ func _carry(dt: float) -> void:
 	var inertia := m * 0.35
 	var tq: Vector3 = (err * 40.0 - t.angular_velocity * 9.0) * inertia
 	t.apply_torque(tq.limit_length(strength() * 0.6 / n))
+
+
+## Plain props carry by weight class; people, ropes (haul) and mode tools keep the old spring and speed.
+func _classed(t) -> bool:
+	return t != null and is_instance_valid(t) and not t.has_meta("is_player") and not t.has_meta("haul") and not t.has_meta("tool")
+
+
+## The weight class of what you carry: {wn, speed, over} (over = heavier than its carriers can lift).
+func carry_class(t) -> Dictionary:
+	var n := maxi(1, int(t.get_meta("grabbers", 1)))
+	var m: float = t.mass
+	if m * 9.8 > strength() * n:
+		return {"wn": 10.0, "speed": CARRY_SPEED_OVER, "over": true}
+	var per := m / n
+	for c in CARRY_CLASSES:
+		if per < c[0]:
+			return {"wn": c[1], "speed": c[2], "over": false}
+	return {"wn": 10.0, "speed": 0.6, "over": false}
+
+
+## Walking speed factor while you hold something.
+func carry_speed() -> float:
+	if not _classed(grab_target):
+		return CARRY_SPEED_OTHER
+	return float(carry_class(grab_target).speed)
 
 
 # ------------------------------------------------------------------ throwing

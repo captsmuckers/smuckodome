@@ -344,15 +344,74 @@ static func surround(parent: Node, center: Vector3, half: Vector2, seed_n := 1, 
 		while t <= len:
 			var base := center + out * (depth + gap + 6.0) + along * t
 			if rng.randf() < 0.85:
-				model(parent, "suburban/" + HOUSES[rng.randi() % HOUSES.size()], base, Vector3(rng.randf_range(11, 14), 0, 0), sp[4])
+				cam_block(model(parent, "suburban/" + HOUSES[rng.randi() % HOUSES.size()], base, Vector3(rng.randf_range(11, 14), 0, 0), sp[4]))
 			var tp := center + out * (depth + gap * 0.45) + along * (t + 8.0 + rng.randf_range(-2, 2))
 			if absf(t + 8.0) <= len:
-				model(parent, TREES[rng.randi() % TREES.size()], tp, Vector3(0, rng.randf_range(5.0, 8.0), 0), rng.randf() * 360.0)
+				cam_block(model(parent, TREES[rng.randi() % TREES.size()], tp, Vector3(0, rng.randf_range(5.0, 8.0), 0), rng.randf() * 360.0), 0.8)
 			for k in 2:
 				var bp := center + out * (depth + rng.randf_range(1.2, 3.0)) + along * (t + rng.randf_range(-6, 6))
 				model(parent, BUSHES[rng.randi() % BUSHES.size()], bp, Vector3(0, rng.randf_range(0.6, 1.3), 0), rng.randf() * 360.0)
 			t += 16.0
 	Models.no_ink = false
+
+
+## Camera-only blockers: scenery with no collider (the houses and trees round a level) that the orbit
+## camera must still not end up inside (2026-12-03: a Big Rick burp shoved you back and the camera sat in a
+## tree, the whole screen one green leaf). No physics body (a collider on a spare layer would be hit by
+## every query that leaves its mask at all layers): camera_rig.gd shortens its arm with cam_clear().
+static var cam_boxes: Array = []   # [placed model holder, AABB in its space]
+
+
+## Register a placed model (Build.model's holder; null is fine) as a camera blocker: its box, shrunk to
+## `k` of its width and depth (a tree's canopy is round, its corners are air).
+static func cam_block(holder: Node3D, k := 0.9) -> void:
+	if holder == null:
+		return
+	var b := Models.bounds(holder)
+	if b.size.length() < 0.5:
+		return
+	var c := b.get_center()
+	var s := Vector3(b.size.x * k, b.size.y, b.size.z * k)
+	cam_boxes.append([holder, AABB(Vector3(c.x - s.x * 0.5, b.position.y, c.z - s.z * 0.5), s)])
+
+
+## How far along `dir` (unit) from `from` the camera can go (at most `length`) before it enters a camera
+## blocker, less `margin`. Boxes that contain `from` are skipped (you're the one inside: nothing to do).
+static func cam_clear(from: Vector3, dir: Vector3, length: float, margin := 0.4) -> float:
+	var best := length
+	var i := cam_boxes.size() - 1
+	while i >= 0:
+		var e: Array = cam_boxes[i]
+		if not is_instance_valid(e[0]) or not (e[0] as Node3D).is_inside_tree():
+			if not is_instance_valid(e[0]):
+				cam_boxes.remove_at(i)
+			i -= 1
+			continue
+		var inv: Transform3D = (e[0] as Node3D).global_transform.affine_inverse()
+		var o: Vector3 = inv * from
+		var d: Vector3 = inv.basis * dir
+		var b: AABB = e[1]
+		if not b.has_point(o):
+			var t0 := 0.0
+			var t1 := best + margin
+			var hit := true
+			for a in 3:
+				if absf(d[a]) < 1e-6:
+					if o[a] < b.position[a] or o[a] > b.end[a]:
+						hit = false
+						break
+					continue
+				var ta: float = (b.position[a] - o[a]) / d[a]
+				var tb: float = (b.end[a] - o[a]) / d[a]
+				t0 = maxf(t0, minf(ta, tb))
+				t1 = minf(t1, maxf(ta, tb))
+				if t0 > t1:
+					hit = false
+					break
+			if hit:
+				best = minf(best, maxf(t0 - margin, 0.0))
+		i -= 1
+	return best
 
 
 ## A wall that looks like a picket fence (collider + fence models), or a plain box without models.
@@ -497,6 +556,17 @@ static func text_size(text: String, size: int, px: float) -> Vector2:
 	var f := ThemeDB.fallback_font
 	var s := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size)
 	return s * px
+
+
+## The biggest font size (lo..hi, steps of 2) at which `text` fits in `box` metres at `px` metres a pixel.
+static func fit_font(text: String, box: Vector2, px: float, lo := 16, hi := 64) -> int:
+	var f := hi
+	while f > lo:
+		var s := text_size(text, f, px)
+		if s.x <= box.x and s.y <= box.y:
+			return f
+		f -= 2
+	return lo
 
 
 ## A board on two posts at ground point `pos`, facing +Z turned by `yaw_deg`, text on both faces.

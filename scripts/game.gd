@@ -13,6 +13,7 @@ const ChatScript = preload("res://scripts/chat.gd")
 const VoiceScript = preload("res://scripts/voice.gd")
 const BugsScript = preload("res://scripts/bugs.gd")
 const Spectator = preload("res://scripts/spectator.gd")
+const Build = preload("res://scripts/build.gd")
 var rig = null
 const KINDS := {
 	"player": preload("res://scripts/entities/player.gd"),
@@ -1023,7 +1024,11 @@ func set_board(text: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _c_board(text: String) -> void:
 	if mode and mode.has_node("Board"):
-		(mode.get_node("Board") as Label3D).text = text
+		var l := mode.get_node("Board") as Label3D
+		l.text = text
+		# As big as fits the 6.5 x 6 m board (the lobby's; it was a fixed 30: tiny when empty, spilling off
+		# the board with a full party).
+		l.font_size = Build.fit_font(text, Vector2(5.9, 5.4), l.pixel_size, 18, 64)
 
 
 func show_results(text: String) -> void:
