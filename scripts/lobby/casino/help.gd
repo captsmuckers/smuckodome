@@ -126,6 +126,13 @@ const TABLES := {
 			"STEP hops one lane; each lane is busier and pays more.",
 			"CASH OUT any time after the first lane. A car means BONK: the stake is gone."],
 		"tip": "Nobody gets hurt. The ice cream truck waits on the far side."},
+	"pinball": {"name": "COSMIC COOKOUT",
+		"goal": "Pinball, 3 balls. Your score pays by the PAYTABLE on the apron: 115,000 x1, 270,000 x2, 625,000 x3.",
+		"how": ["Press PLAY 10, 25 or 50 on the front rail. Flippers: {grab} / A / Left Shift and RMB / D / Right Shift (pad LB/LT and RB/RT).",
+			"Hold S (pad: L-stick down) to pull the plunger, let go to launch: the flashing top lane is the SKILL SHOT. W (L-stick up) nudges: 3 quick nudges = TILT.",
+			"Missions light on the lamps between the flippers; finish them to rank up. B-B-Q lanes raise the bonus x; the SKY RAMP lights LOCK; 2 locks in the GRILL = MULTIBALL, ramp JACKPOTS.",
+			"The drop targets light the KICKBACK, then EXTRA BALL. {jump} leaves (a game ends where it stands and pays its score)."],
+		"tip": "Nobody else can touch your game: the ball is all yours."},
 }
 
 

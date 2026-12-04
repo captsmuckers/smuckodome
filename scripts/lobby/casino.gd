@@ -39,6 +39,7 @@ const TABLES := [
 	["Keno", "res://scripts/lobby/casino/keno.gd"],
 	["Climb", "res://scripts/lobby/casino/climb.gd"],
 	["Cross", "res://scripts/lobby/casino/cross.gd"],
+	["Pinball", "res://scripts/lobby/casino/pinball.gd"],   # COSMIC COOKOUT (Rec Room, north wall)
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -1334,6 +1335,7 @@ func focus_now() -> Array:
 var _left_at := {}             # tid -> msec I left it
 var _last_pos := Vector3.INF
 var _leave_ui: PanelContainer = null
+var _leave_line := ""
 
 
 func leave_machine() -> void:
@@ -1391,9 +1393,19 @@ func _leave_tick() -> void:
 		row.add_theme_constant_override("separation", 16)
 		_leave_ui.add_child(row)
 		h.fill_chips(row, h.fill_prompt("{grab} press   {jump} leave"), 17)
+		_leave_line = ""
 	if _leave_ui != null:
+		# (a machine with keys of its own shows those instead (table.chips_line()); "-" = none: the pinball's
+		# flipper keys are its seat prompt)
+		var tb = tables.get(str(btn.at.get("tid", "")))
+		var line: String = tb.chips_line() if tb != null and tb.has_method("chips_line") else ""
+		if line == "":
+			line = "{grab} press   {jump} leave"
+		if line != _leave_line and h != null and line != "-":
+			_leave_line = line
+			h.fill_chips(_leave_ui.get_child(0), h.fill_prompt(line), 17)
 		var cc: Control = _leave_ui.get_parent()
-		cc.visible = on
+		cc.visible = on and line != "-"
 		# (above the game card when a table shows one, else above the HUD's bottom hint line)
 		var up := 200.0 if _card != null and _card.visible else 84.0
 		cc.offset_top = -up

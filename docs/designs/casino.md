@@ -464,6 +464,70 @@ hover label of the aimed button).
   lies down with stars round his head (nobody's hurt). The far curb cashes out for you.
   RTP measured: **94.6%** (`casino_cross`).
 
+### 3.17 COSMIC COOKOUT (pinball; Rec Room, north wall east of the archway; as built 2026-12-04)
+The owner (2026-12-04): "a pinball game in the casino... like an actual pinball game with lights and sounds".
+Space Cadet and classic tables were the reference for the MECHANICS only; theme, layout, names, art and sounds
+are original. Theme: Dad's backyard barbecue has gone to space (a starry board, a lawn and picket fence at the
+flipper end, a meatball planet, a moon barbecue on the backglass).
+- **Where / how:** a real-size cabinet (`casino/pinball.gd`, one table entry in `casino.gd`; placement is one
+  constant, `SPOT`) against the Rec Room's north wall, facing into the room. Aim at it, [LMB] Play, then press
+  **PLAY 10 / PLAY 25 / PLAY 50** on the front of the cabinet: that many chips for a 3-ball game. You're stood at
+  the lockdown bar (seated and frozen like a stool: your keys are the machine's) and the camera looks down the
+  playfield with the backbox's dot-matrix score at the top. Between games the camera is a vantage over the bar
+  so you can aim at PLAY again.
+- **Keys:** flippers LMB / A / Left / Left Shift / Z and RMB / D / Right / Right Shift / slash; pad LB or LT and
+  RB or RT. Plunger: hold S / Down (pad: L-stick down or B), let go to launch (the pull sets the power). Nudge:
+  W / Up (pad: L-stick up). {jump} / {use} leave. Everything but the mouse buttons, Z, slash and the shifts goes
+  through the rebindable actions (any pad, device -1). The key chips are the HUD prompt while you're at it.
+- **The table** (`casino/pinball_sim.gd`): shooter lane + plunger -> the arch -> 3 rollover lanes **B-B-Q** (the
+  flashing one is the **SKILL SHOT**, 50,000; the flippers move the lit lanes), 3 **pop bumpers**, a centre bank of
+  3 **drop targets** (B-U-N), the **GRILL** saucer, the left **ORBIT** (a one-way gate at its top), the **SKY RAMP**
+  (a chrome wireform over the top that drops the ball into the left inlane), 2 **slingshots**, inlanes and
+  outlanes, a **KICKBACK** in the left outlane.
+- **Rules:** a **mission** starts with each ball (LIGHT THE COALS 12 bumpers, FLIP THE BUNS 5 drop targets, ORBIT
+  THE YARD 2 orbits, SKY RAMP RUN 2 ramps, HIT THE LANES 4 lanes; the slingshots pick the next one; the five mission
+  lamps between the flippers show it); each one done is 25,000 x rank and a **rank** (BACKYARD ROOKIE ... COSMIC
+  GRILLMASTER, six rank lamps). B-B-Q complete = bonus multiplier +1 (to 5x) and lights LOCK. The SKY RAMP lights
+  **LOCK**; two balls locked in the GRILL = 3-ball **MULTIBALL** (12 s ball save) with the ramp lit for **JACKPOTS**
+  (100,000, +50,000 each). The drop bank lights the **KICKBACK**, the second bank **EXTRA BALL** (at the GRILL).
+  **Ball save** 8 s after each launch. **Nudge**: the 2nd quick nudge (within 1.6 s) is DANGER, the 3rd is
+  **TILT** (flippers dead, lamps out, no bonus; the next ball is clean). **End-of-ball bonus** x multiplier,
+  counted on the display. A ball left on the plunger launches itself after 15 s; a ball stuck anywhere gets a
+  ball-search kick after 4 s.
+- **Lights and sounds:** 44 playfield lamps (inserts, bumper caps, arrows) that light, flash and chase from the
+  game state (the same on every screen), 26 chaser bulbs round the backglass, a GI light and a flasher for the big
+  moments, an attract mode (a chase up the table, the display cycling title / paytable / top score / last game).
+  28 sounds made for it from scratch (`tools/gen_pinball_sfx.py`, CC0): flipper clack, bumper pop, sling snap,
+  drop thud, rollover ding, plunger spring, ramp whoosh, saucer clunk, drain wah, ball save, jackpot and multiball
+  fanfares, the replay knocker, tilt buzz, bonus ticks...
+- **Physics:** a deterministic 2D sim on the playfield plane, not Jolt: a real-size table (0.52 x 1.09 m, 27 mm
+  ball), gravity along the board 1.9 m/s^2, segments / posts / bumpers in a 5 cm grid, tapered flippers with
+  their surface velocity (38 rad/s up, 15 down), ball-to-ball contacts. Every tick is split into substeps so
+  nothing moves more than 5.5 mm relative to anything (ball at the 4.6 m/s cap plus a flipper tip at full swing:
+  ~23 substeps) -> no tunnelling (`casino_pinball` tunnel: 0 of 240 cap-speed balls through a rising flipper).
+  Only + - * / and sqrt and our own polynomial sine, so every peer computes the same bits. ~0.04 ms of server
+  CPU per tick.
+- **Network (server-authoritative, responsive):** the player's own client runs the same sim from the server's
+  start state and steps it at once with their input (no round trip before a flipper moves), sending the input bits
+  per tick. The server steps the authoritative game with those bits at those ticks: it waits for them (up to 0.5 s
+  behind its clock, then steps on with the last bits, so a stalled client can't hold the game), never runs ahead of
+  its clock, and sends its state back 10 times a second; where the prediction differs (a late input, a lost packet)
+  the client rewinds to the server's state and replays its own inputs. The client also keeps its game just ahead
+  of the server's clock (it holds a frame when far ahead, steps twice when behind). The client can only send
+  flipper / plunger / nudge bits: the score, the drains and the payout are the server's. Everyone else near the
+  cabinet gets a ~70-byte view packet 20 times a second (balls, flippers, plunger, lamps, sound events, the
+  display), interpolated. `casino_pinball_net`: a real client playing with 100 ms extra lag each way and a
+  watcher agree with the server on the final score (2 rewinds in ~980 syncs).
+- **Paytable** (x the price, on the apron and the Tab card): **115,000 x1** (a replay), **270,000 x2**,
+  **625,000 x3**. A skill game, so the return depends on the player; measured with bot players (`casino_pinball`,
+  `tools/pinball_tune.gd`): an average player (bot skill 0.6, ~68 s games) **~91-93%**; a weak one (0.3) ~52%; a
+  strong one (0.9, ~95 s games) ~150%. The knocker fires (and REPLAY / PRIZE shows) when you pass a level.
+  Leaving mid-game ends the game and pays what the score has reached.
+- **High scores:** the top 5 (GRILLMASTERS) on the backbox's side panel and in attract mode, saved on the server
+  (`user://pinball_scores.json`). A big win (x3) goes on the High Rollers board.
+- **Fair play:** one player at a time (owner_of / button_enabled); nobody else can enter it, press its buttons or
+  feed it inputs (input packets from anyone but the player are dropped); the player is guarded (casino/fair.gd).
+
 ### Parked (not in the plan)
 - **A coin pusher**: great physics, but it's dozens of coin bodies with a big network cost; if wanted, use the pachinko 2D-sim
   approach. Park it until the room proves popular.
@@ -908,6 +972,12 @@ between players, so it's the only place that needs anything: **free chips stay f
    wallet writes per second.
 6. **Fair play** (`casino/fair_lab.gd`): `casino_fair_touch`, `casino_fair_dice`, `casino_fair_places`,
    `casino_fair_shared`, `casino_fair_poker`, `casino_fair_view` (see "Fair play" in section 5).
+7. **The pinball** (`casino/pinball_lab.gd`): `casino_pinball` (the flippers hit all along, no tunnelling at the speed
+   cap, plunger + skill shot, every feature scores in bot games, multiball + jackpot, tilt, drain + ball save, the
+   paytable's return at three bot skills, keyboard and pad bits, a whole game through the server path, fair play,
+   leaving mid-game); `casino_pinball_net` (two real clients over ENet: the player's prediction, a watcher's view and
+   the server agree; on the serial list: ~150 s of wall clock). `tools/pinball_tune.gd` runs bot games and draws the
+   table to a PNG; `tools/gen_pinball_sfx.py` rebuilds the sounds.
 
 ---
 

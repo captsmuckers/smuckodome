@@ -29,11 +29,13 @@ cd "$(dirname "$0")/.." || exit 2
 #   game:cookout_line  its cookout_crowd lab fails if one server tick takes over 30 ms of CPU time.
 #   smooth_motion   a real client drawing 120 frames a second on the wall clock, judged on how evenly
 #       things move frame to frame (scripts/smooth_lab.gd).
+#   casino_pinball_net  two real client processes play / watch a whole pinball game on the wall clock
+#       (~150 s); it counts how often the server had to step on without the player's inputs.
 # Looked at and left parallel: grab_lag_* red_tap throw_lag (fake lag runs on game time, lab_hands.gd),
 # ltw_net tltw_net paintball_net (count bytes in-process per game second), ltw_load siege_load (no time
 # assert), kick votekick chat_* bugreport_* (spawn clients but with 15-90 s wall-clock margins; phase 4
 # reruns them alone if they ever fail under load).
-SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion"
+SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion casino_pinball_net"
 SERIAL="${SERIAL_LABS:-$SERIAL_DEFAULT} $SERIAL_EXTRA"
 
 jobs_n="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
