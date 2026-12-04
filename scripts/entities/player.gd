@@ -52,10 +52,9 @@ const KNOCK_IMMUNE := 1.0        # after a slap knock-down ends, another slap ca
 const ROT_STEP := PI / 4.0       # rotate key turns what you carry by 45 degrees
 ## Carry by weight class (grab review change 7, Phase C). By the load each carrier takes (mass / carriers):
 ## [below kg, spring wn (rad/s, critically damped), move speed]. The weight is held up apart from the spring
-## (a heavy thing no longer sags because the spring and the weight shared one force cap). Speeds are milder
-## than the review's (1.0 / 0.85 + sprint): medium keeps the old 0.7 so mode balance (Lunch Wars' 20 kg
-## lunch box, Moving Day's 8 kg boxes) is unchanged.
-const CARRY_CLASSES := [[8.0, 24.0, 0.85], [25.0, 16.0, 0.7], [1e9, 10.0, 0.6]]
+## (a heavy thing no longer sags because the spring and the weight shared one force cap). The review's speeds
+## (owner-approved 2026-12-03): light x1.0 and you can sprint with it, medium x0.85, heavy x0.6.
+const CARRY_CLASSES := [[8.0, 24.0, 1.0], [25.0, 16.0, 0.85], [1e9, 10.0, 0.6]]
 const CARRY_SPEED_OTHER := 0.7   # people, ropes and mode tools: as before
 const CARRY_SPEED_OVER := 0.4    # heavier than its carriers can lift: dragged along the ground ...
 const DRAG_SUPPORT := 0.8        # ... each carrier holding up this much of its strength ...
@@ -320,7 +319,7 @@ func _server_step(dt: float) -> void:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
 			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5 * float(mods.get("turn", 1.0))), av.z)
 		var spd := SPEED * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0))
-		if (b & 16) and grab_target == null and ground != null:
+		if (b & 16) and (grab_target == null or carry_sprint()) and ground != null:
 			spd *= SPRINT
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
 		# Standing on something that moves (a truck bed): move relative to it, so you ride along.
@@ -859,7 +858,11 @@ func _carry(dt: float) -> void:
 		var c := carry_class(t)
 		var wn: float = c.wn
 		var support := minf(m * 9.8, strength() * n) / n
-		var spring := (hold - gp) * (wn * wn * m) - rel * (2.0 * wn * m)
+		# Each of the n carriers pulls with 1/n of the spring, so together it stays one critically damped
+		# spring at wn. (Every carrier pulling with all of it made n carriers a spring at wn * sqrt(n)
+		# damped n times over: past 60 Hz stability from ~4 carriers on a light thing, which blew up when
+		# 16 Yard Sale bots fought over one item, ys_big.)
+		var spring := ((hold - gp) * (wn * wn * m) - rel * (2.0 * wn * m)) / n
 		if c.over:
 			# Too heavy to lift: drag it. Take most of its weight off the floor and pull sideways only
 			# (it can't be lifted onto anything); the two together stay under your strength.
@@ -912,6 +915,14 @@ func carry_speed() -> float:
 	if not _classed(grab_target):
 		return CARRY_SPEED_OTHER
 	return float(carry_class(grab_target).speed)
+
+
+## Sprint works while you carry something light (under CARRY_CLASSES[0]'s load, a plain prop).
+func carry_sprint() -> bool:
+	if not _classed(grab_target):
+		return false
+	var c := carry_class(grab_target)
+	return not c.over and float(c.speed) >= float(CARRY_CLASSES[0][2])
 
 
 # ------------------------------------------------------------------ throwing
