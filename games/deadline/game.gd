@@ -5204,11 +5204,15 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	return []
 
 
-## A bot's grenade: the target is 4-11 m away with 4+ coworkers bunched within 2.5 m of it.
+## A bot's grenade: the target is 6.5-11 m away (a bot's throw lands about 9-10 m out) with 4+ coworkers
+## bunched within 2.5 m of it, and no friend within 4.5 m of it (the blast knocks friends down for a second).
 func _bot_nade_ok(pos: Vector2, zp: Vector2) -> bool:
 	var dist := zp.distance_to(pos)
-	if dist < 4.0 or dist > 11.0:
+	if dist < 6.5 or dist > 11.0:
 		return false
+	for q in players():
+		if not q.eliminated and Vector2(q.global_position.x, q.global_position.z).distance_to(zp) < 4.5:
+			return false
 	var n := 0
 	for d in crowd.z.values():
 		if Vector2(d.x, d.z).distance_to(zp) < 2.5:

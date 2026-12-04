@@ -117,3 +117,16 @@ and doesn't list them); the card and prompts name the rebindable ones (`{vote|sp
   0.8 m/s and his low head is a headshot, his old head height isn't).
 - `deadline_hud --scene=ads` (the ADS camera); every scene now has 3 toner and two crawlers.
 - `deadline_squad` reports `toner_thrown` and `crawlers`.
+
+## Balance (deadline_squad, 4 bots, same loaded VM, seeds 1-6)
+
+| Build | Rounds reached |
+|---|---|
+| v0.12.0 (base, rerun today) | 9, -, 14, 9, 11, 8 |
+| round 3, first bot toner rule (throw at 4-11 m, friends ignored) | 8, 12, 8, -, -, - |
+| round 3 (throw at 6.5-11 m, never with a friend within 4.5 m of the target) | 9, 12, 10, 8, 8, 8 |
+| round 3, bots never throw | -, -, -, 9, 12, 8 |
+
+Within the runs' noise (the CEO round, 8, ends most of them on a loaded VM either way). Bots don't aim down
+sights and keep the old accuracy, so this is mostly grenades + crawlers. People who ADS get the old precision
+back by aiming; their hip fire is a little worse.

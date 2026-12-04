@@ -560,7 +560,7 @@ func _c_crowd(buf: PackedByteArray) -> void:
 			if st == S_DROP:
 				Fx.spawn(self, "poof", to + Vector3.UP * 2.4, 0.6)
 		else:
-			v.p0 = (v.n as Node3D).position
+			v.p0 = (v.n as Node3D).position - (v.get("off", Vector3.ZERO) as Vector3)   # (minus a crawler's slide back)
 		v.p1 = to
 		v.t0 = now
 		v.yaw = yaw
@@ -612,8 +612,11 @@ func _process(dt: float) -> void:
 		var lean := -LEAN if bool(v.get("legless", false)) and int(v.st) != S_STAGGER else 0.0
 		if absf(n.rotation.x - lean) > 0.01:
 			n.rotation.x = lerpf(n.rotation.x, lean, clampf(dt * 8.0, 0.0, 1.0))
+		var off := Vector3.ZERO
 		if n.rotation.x < -0.01:
-			n.position += Vector3(sin(n.rotation.y), 0.0, cos(n.rotation.y)) * LEAN_BACK * (-n.rotation.x / LEAN)
+			off = Vector3(sin(n.rotation.y), 0.0, cos(n.rotation.y)) * LEAN_BACK * (-n.rotation.x / LEAN)
+			n.position += off
+		v.off = off
 		_anim(v, moved / maxf(dt, 0.001))
 		if float(v.get("flash", 0.0)) > 0.0:
 			v.flash = float(v.flash) - dt
