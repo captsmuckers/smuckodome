@@ -21,14 +21,15 @@ const META := {
 		"goal": "Survive the night: every hour is a round, and it never stops. The elevator out comes at 5 PM, then every 2nd hour.",
 		"how": [
 			"{grab} fires, {slap|rotate} aims, {reload} reloads, {rotate|vote} swaps your 2 guns, {grab|slap} melees up close, {vote|sprint} throws toner. Hits pay $10; headshot and melee kills pay most.",
-			"Aim at a button, press {grab|use}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
-			"Hold a window's FIX to board it up (they swipe through it). Hold {use} on a downed friend to revive, {crouch} drags. The breaker (IT Closet) powers the machines.",
-			"Kills drop power-ups. THE BIG COPIER upgrades your gun. Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
+			"Aim at a button and press {use}: the chip under your crosshair says what it does and what it costs. Doors and debris open rooms (start in the Cubicle Farm, work outward); wall guns sell ammo too.",
+			"Snack machines are perks (4 max, lost when downed). SECRET SANTA rolls a random gun. THE BIG COPIER upgrades yours. They need the BREAKER (IT Closet), like the red trap buttons.",
+			"Coworkers climb in through windows: hold {use} on FIX to board one up (+$10 a board). Hold {use} on a downed friend to revive, {crouch} drags.",
+			"Early hours are slow walkers; runners and sprinters come later. Glowing drops are power-ups (the name floats over each). Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the coworkers",
 	},
-	"shot_cam": "0,30,22,0,0,-1",
+	"shot_cam": "0,62,36,0,0,-8",
 	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad"],
 }
 
@@ -47,8 +48,10 @@ const REGEN_T := 4.0            # no hits for this long = health back
 const BLEED_T := 30.0
 const REVIVE_T := 4.0
 const REVIVE_R := 1.6
-const BREAK_T := 8.0
-const FIRST_BREAK := 6.0
+const BREAK_T := 10.0           # (CoD: ~10 s from the last kill to the next round's first spawn, under the stings)
+const FIRST_BREAK := 8.0
+const SPAWN_DELAY := 2.0        # (CoD: 2 s between spawns in round 1, x0.95 a round, never under SPAWN_MIN)
+const SPAWN_MIN := 0.1
 const CAP := 24
 const BOARD_T := 0.9            # seconds per board you put back
 const BOARD_CAP := 200          # $ per round per player from boards
@@ -79,6 +82,8 @@ const WEAPONS := {
 	"COFFEE CANNON": {"dmg": 450.0, "cd": 0.7, "mag": 20, "res": 60, "rl": 2.6, "kind": "coffee", "push": 6.0},
 	"PARTICIPATION TROPHY": {"dmg": 1.0, "cd": 0.5, "mag": 1, "res": 0, "rl": 0.0, "kind": "trophy", "push": 0.5},
 	"RUBBER BAND GATLING": {"dmg": 55.0, "cd": 0.08, "mag": 100, "res": 300, "rl": 4.0, "kind": "line", "push": 1.4, "pierce": 2},
+	# round 4: the Executive Suite's wall gun (CoD's M16 / AK spot further from spawn: hits harder than the STAPLE GUN)
+	"LABEL MAKER": {"dmg": 75.0, "cd": 0.14, "mag": 32, "res": 192, "rl": 2.2, "kind": "line", "push": 1.6, "pierce": 1, "price": 1200, "refill": 600},
 }
 ## Secret Santa: roll, weight. Like CoD's box, it also offers the wall guns, and never one you're holding.
 const ROLLS := [["T-SHIRT CANNON", 16], ["FAX MACHINE", 12], ["BIRTHDAY CAKE", 12], ["SPEAKERPHONE", 9], ["LASER POINTER", 8],
@@ -96,7 +101,7 @@ const COPY_NAMES := {"STAPLE GUN": "DOUBLE-SIDED STAPLER", "FIRE EXTINGUISHER": 
 	"BIRTHDAY CAKE": "TIERED CAKE", "COFFEE CANNON": "QUAD ESPRESSO", "STAPLER": "STAPLER COPY", "TONER GRENADES": "TONER (HIGH YIELD)",
 	"GOLF CLUB": "GOLF CLUB COPY", "FAX MACHINE": "FAX FAX", "SPEAKERPHONE": "CONFERENCE CALL", "LASER POINTER": "LASER POINTER PRO",
 	"PAPER SHREDDER": "CROSS-CUT SHREDDER", "PARTICIPATION TROPHY": "PARTICIPATION TROPHY (COPY)", "HOLE PUNCH": "THREE-HOLE PUNCH",
-	"RUBBER BAND GATLING": "RUBBER BAND BARRAGE"}
+	"RUBBER BAND GATLING": "RUBBER BAND BARRAGE", "LABEL MAKER": "LABEL PRINTER PRO"}
 ## Power-up drops: name, model, line
 ## (CoD: Max Ammo, Double Points, Insta-Kill, Nuke, Carpenter, Fire Sale)
 const DROPS := [["SUPPLY ORDER", "food/pizza-box", "FULL AMMO"], ["CASUAL FRIDAY", "wear/ballcap", "2x $"],
@@ -200,7 +205,7 @@ func _init() -> void:
 # ================================================================== level (every peer)
 
 func build_static() -> void:
-	wall_in(Vector3(-24, -3, -17), Vector3(24, 0, 30))   # hard walls: nobody leaves the map (playtest 2026-11-28)
+	wall_in(Vector3(Floor.LO.x, -3, Floor.LO.y), Vector3(Floor.HI.x, 0, 30))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	nodes = Floor.build(self)
 	_build_buttons()
 	crowd = Crowd.new()
@@ -486,12 +491,30 @@ func _shift_n() -> int:
 	return maxi(n, 1)
 
 
+## CoD's round size (WaW/BO1): 24, plus 6 a player after the first (solo: +3), the extra times round / 5 (at
+## least 1) and from round 10 times round x 0.15; rounds 1-5 are 25/30/50/70/90% of that. A squad of 4: 10, 12,
+## 21, 29, 37 in rounds 1-5, 78 in round 10. (Squads over 8 count as 8: one floor can't hold more.)
+const ROUND_RAMP := [0.25, 0.3, 0.5, 0.7, 0.9]
 static func count_for(r: int, n: int) -> int:
-	return int(round((4.0 + 3.0 * r) * (0.6 + 0.3 * n)))
+	var mult := maxf(1.0, r / 5.0)
+	if r >= 10:
+		mult *= r * 0.15
+	var nn := clampi(n, 1, 8)
+	var extra := 3.0 if nn == 1 else 6.0 * (nn - 1)
+	var total := int(24.0 + extra * mult)
+	if r >= 1 and r <= ROUND_RAMP.size():
+		total = int(total * float(ROUND_RAMP[r - 1]))
+	return maxi(1, total)
 
 
+## Coworkers on the floor at once (CoD: 24; fewer for 1-2 players so a solo round 1 isn't a wall of them).
 static func cap_for(n: int) -> int:
-	return mini(CAP, 6 + 2 * n)
+	return mini(CAP, 12 + 4 * n)
+
+
+## Seconds between spawns (CoD: 2 s in round 1, 5% less every round).
+static func spawn_delay(r: int) -> float:
+	return maxf(SPAWN_MIN, SPAWN_DELAY * pow(0.95, maxi(r - 1, 0)))
 
 
 static func hp_for(r: int) -> float:
@@ -527,7 +550,7 @@ func _start_round() -> void:
 	spawned_round = 0
 	_drops_round = 0
 	last_t = 0.0
-	spawn_t = 1.0
+	spawn_t = 2.0   # (CoD: the first one a moment after the round sting)
 	stage = "wave"
 	for pid in pl:
 		var s: Dictionary = pl[pid]
@@ -754,8 +777,10 @@ func _wave_tick(dt: float) -> void:
 					queue -= 1
 					spawned_round += 1
 	elif queue > 0 and crowd.alive() < cap_for(n) and spawn_t <= 0.0:
-		# (CoD: the spawn delay shrinks 5% a round)
-		spawn_t = maxf(0.12, randf_range(0.45, 1.0) / (1.0 + n * 0.08) * pow(0.95, mini(round_no - 1, 40)))
+		# (CoD: 2 s in round 1, 5% less a round; a little jitter so they don't arrive like a metronome)
+		spawn_t = spawn_delay(round_no) * randf_range(0.85, 1.15)
+		if Net.lab == "deadline_scale":
+			spawn_t = minf(spawn_t, 0.3)   # (the packet/cap lab only needs the cap filled, not the pace)
 		_spawn_one()
 	# re-queue stuck or lost coworkers at a better entry (COD does this quietly)
 	for id in crowd.z.keys():
@@ -852,9 +877,10 @@ static func is_drill(r: int) -> bool:
 
 
 ## CoD's move speed (BO2: round x multiplier + 0..35; under 35 it walks, under 70 it runs, else it sprints),
-## at 6 a round: round 1 all walkers, runners from round 2, the first sprinters at round 7, all sprinters by 13.
+## at 6 a round, counted from round 2: rounds 1-2 all walkers, the first runners in round 3 (~1 in 6), the first
+## sprinters in round 8, all sprinters by 14. (Round 4 playtest: "the levels happen too fast".)
 static func speed_roll(r: int, x: float) -> float:
-	var v := 6.0 * (r - 1) + x * 35.0
+	var v := 6.0 * (r - 2) + x * 35.0
 	if v < 35.0:
 		return Crowd.WALK * (0.9 + 0.25 * fposmod(x * 7.3, 1.0))
 	if v < 70.0:
@@ -1978,8 +2004,9 @@ func _use_trap(p, s: Dictionary, i: int) -> void:
 
 
 func _set_wet(on: bool) -> void:
-	var f = nodes.get("floor")
-	if f != null and is_instance_valid(f):
+	for f in nodes.get("floors", []):   # (one slab per room since round 4)
+		if f == null or not is_instance_valid(f):
+			continue
 		f.set_meta("slippery", on)
 		if f is StaticBody3D:
 			if (f as StaticBody3D).physics_material_override == null:
@@ -2155,9 +2182,10 @@ func _build_buttons() -> void:
 		var c := Floor.door_center(dd)
 		var ax := Vector3(0, 0, 1) if dd[4] == "z" else Vector3(1, 0, 0)
 		var al := Vector3(1, 0, 0) if dd[4] == "z" else Vector3(0, 0, 1)
+		var deb := dd.size() > 8 and str(dd[8]) == "debris"
 		for side in 2:
 			var n := ax * (1.0 if side == 0 else -1.0)
-			var at := Vector3(c.x, 0, c.y) + n * 0.065
+			var at := Vector3(c.x, 0, c.y) + n * (Floor.DEBRIS_D * 0.5 + 0.01 if deb else 0.065)
 			var bid := "door.%d.%d" % [d, side]
 			buttons.add(self, bid, h, WorldButtons.face(at + Vector3(0, 1.0, 0) + al * 0.55, n, Vector3.UP),
 				{"label": str(dd[0]), "glyph": "BUY", "color": Color(0.3, 0.8, 0.35), "led": bid, "size": Vector3(0.3, 0.08, 0.24)})
@@ -2184,6 +2212,7 @@ func _build_buttons() -> void:
 	buttons.add(self, "breaker", self, WorldButtons.face(ba + Vector3(0, 1.1, 0), bn, Vector3.UP),
 		{"label": "BREAKER", "glyph": "ON", "color": Color(1.0, 0.85, 0.15), "led": "breaker", "size": Vector3(0.3, 0.1, 0.3)})
 	buttons.led(self, "breaker", self, WorldButtons.face(ba + Vector3(0, 1.58, 0), bn, Vector3.UP), {"size": Vector2(0.6, 0.18), "text": "POWER"})
+	_sign(ba + Vector3(0, 2.0, 0), bn, "BREAKER\nSNACKS · COPIER · TRAPS", 0.0045, Color(1.0, 0.92, 0.4))
 	# the Secret Santa box: a lid button on the present's front (one holder per spot)
 	for i in Floor.BOX_SPOTS.size():
 		var bs: Array = Floor.BOX_SPOTS[i]
@@ -2195,11 +2224,13 @@ func _build_buttons() -> void:
 		buttons.add(self, "box.%d" % i, h, WorldButtons.face(Vector3(0, 0.42, 0.465), Vector3.BACK, Vector3.UP),
 			{"label": "SECRET SANTA", "glyph": "GIFT", "round": true, "color": Color(0.9, 0.2, 0.25), "led": "box.%d" % i, "size": Vector3(0.3, 0.08, 0.3)})
 		buttons.led(self, "box.%d" % i, h, WorldButtons.face(Vector3(0, 0.76, 0.465), Vector3.BACK, Vector3.UP), {"size": Vector2(0.84, 0.16), "text": "$%d" % BOX_PRICE})
+		_sign(Vector3(0, 0.16, 0.47), Vector3.BACK, "SECRET SANTA\nRANDOM GUN", 0.0024, Color(1, 0.95, 0.85), h, 6)
 	# THE BIG COPIER: START on its front, the price on an LED
 	var cf := Vector3(Floor.COPIER.x, 0, -15.09)
 	buttons.add(self, "copier", self, WorldButtons.face(cf + Vector3(0.95, 0.85, 0), Vector3.BACK, Vector3.UP),
 		{"label": "THE BIG COPIER", "glyph": "START", "color": Color(0.3, 0.85, 0.4), "led": "copier", "size": Vector3(0.32, 0.08, 0.24)})
 	buttons.led(self, "copier", self, WorldButtons.face(cf + Vector3(-0.65, 0.82, 0), Vector3.BACK, Vector3.UP), {"size": Vector2(0.95, 0.2), "text": "$%d" % COPIER_PRICE})
+	_sign(cf + Vector3(0, 0.45, 0.02), Vector3.BACK, "UPGRADES YOUR GUN", 0.0036, Color(0.15, 0.15, 0.2), self, 0)
 	# the PA: TALK on the reception desk's front, under the mic
 	var pf := Vector3(Floor.PA_MIC.x, 0, 9.96)
 	buttons.add(self, "pa", self, WorldButtons.face(pf + Vector3(0.45, 0.78, 0), Vector3.BACK, Vector3.UP),
@@ -2218,6 +2249,7 @@ func _build_buttons() -> void:
 		buttons.add(self, "trap.%d" % i, self, WorldButtons.face(at + Vector3(0, 1.21, 0), tn[i], Vector3.UP),
 			{"label": str(t[0]), "glyph": "PUSH", "round": true, "color": Color(0.95, 0.2, 0.15), "led": "trap.%d" % i})
 		buttons.led(self, "trap.%d" % i, self, WorldButtons.face(at + Vector3(0, 1.45, 0), tn[i], Vector3.UP), {"size": Vector2(0.38, 0.12), "text": "$%d" % TRAP_PRICE})
+		_sign(at + Vector3(0, 1.85, 0), tn[i], "%s\n%s" % [t[0], Floor.TRAP_SHORT[i]], 0.0045, Color(1.0, 0.9, 0.85))
 	# windows: hold FIX beside each one (inside), the boards left on an LED
 	for w in Floor.WINDOWS.size():
 		var g := Floor.window_geo(w)
@@ -2226,6 +2258,16 @@ func _build_buttons() -> void:
 		buttons.add(self, "win.%d" % w, self, WorldButtons.face(Vector3(p.x, 1.05, p.y), n, Vector3.UP),
 			{"label": "FIX WINDOW", "glyph": "FIX", "color": Color(0.85, 0.6, 0.3), "led": "win.%d" % w, "hold": true})
 		buttons.led(self, "win.%d" % w, self, WorldButtons.face(Vector3(p.x, 1.42, p.y), n, Vector3.UP), {"size": Vector2(0.4, 0.15), "text": "%d/%d" % [Floor.BOARDS, Floor.BOARDS]})
+
+
+## A flat sign facing `n` (clients only): what a thing is and does, on the thing (no screen text).
+func _sign(at: Vector3, n: Vector3, text: String, px: float, col: Color, parent: Node3D = null, outline := 8) -> void:
+	if Net.dedicated:
+		return
+	var l := Build.label(parent if parent != null else self, text, at, 32, col, false)
+	l.pixel_size = px
+	l.outline_size = outline
+	l.rotation_degrees.y = rad_to_deg(atan2(n.x, n.z))
 
 
 ## Out of a wall thing's face (yaw 0 = facing +z).
@@ -2395,26 +2437,125 @@ func button_lit(bid: String) -> bool:
 	return true
 
 
+## What each thing does, in a few words (the hover name line and the signs on the objects; round 4: "the
+## interactions aren't clear as to what they do / how they work").
+## Client: the hover name now (world_buttons.gd): what it is and what it does.
 func button_label(bid: String) -> String:
+	return str(_hover_info(bid)[0])
+
+
+## Client: the key chip under it: what a press does and costs, or why not now.
+func button_chip(bid: String, _lit: bool) -> String:
+	return str(_hover_info(bid)[1])
+
+
+## [name line, chip] for a button, from the synced state (the same rules as the LEDs and the server).
+func _hover_info(bid: String) -> Array:
 	var parts := bid.split(".")
+	var me := _me()
+	var money := int(me[0]) if not me.is_empty() else 0
+	var pw := bool(_cl.get("pw", false))
+	var use := "{use}"
+	var i := int(parts[1]) if parts.size() > 1 else 0
 	match parts[0]:
-		"box":
-			var bx: Array = _cl_box(int(parts[1]))
-			if not bx.is_empty() and str(bx[1]) == "offer":
-				return "TAKE %s" % bx[2] if int(bx[3]) == _my_id() or float(bx[4]) >= 8.0 else str(bx[2])
 		"door":
-			var dd: Array = Floor.DOORS[int(parts[1])]
-			var me := _me()
+			var dd: Array = Floor.DOORS[i]
+			var far := Floor.door_far_room(dd, 1.0 if parts.size() > 2 and parts[2] == "0" else -1.0)
+			var deb := dd.size() > 8 and str(dd[8]) == "debris"
+			var nm := "%s TO %s" % ["DEBRIS" if deb else "DOOR", Floor.ROOMS[far][0]]
 			var dp: Array = _cl.get("d", [])
-			var d := int(parts[1])
-			if not me.is_empty() and d < dp.size() and int(dp[d]) >= 0 and int(me[0]) < int(dd[1]) - int(dp[d]) and int(me[0]) >= 250:
-				return "CHIP IN $250"
-			return "OPEN %s" % dd[0]
+			var paid := int(dp[i]) if i < dp.size() else 0
+			var rest := int(dd[1]) - paid
+			var verb := "clear" if deb else "open"
+			if money >= rest:
+				return [nm, "%s %s $%d" % [use, verb, rest]]
+			if money >= 250:
+				return [nm, "%s chip in $250    $%d / %d" % [use, paid, int(dd[1])]]
+			return [nm, "NEED $%d" % rest]
 		"wall":
-			var wname: String = Floor.WALLBUYS[int(parts[1])][0]
-			if _my_gun(wname) >= 0:
-				return "%s AMMO" % wname
-	return ""
+			var wname: String = Floor.WALLBUYS[i][0]
+			var spec: Dictionary = WEAPONS[wname]
+			var nm2 := "%s  ·  %s" % [wname, Floor.GUN_SHORT.get(wname, "")]
+			if wname == "TONER GRENADES":
+				if me.size() > 14 and int(me[14]) >= NADE_MAX:
+					return [nm2, "FULL (%d)" % NADE_MAX]
+				return [nm2, "%s buy $%d" % [use, int(spec.price)] if money >= int(spec.price) else "NEED $%d" % int(spec.price)]
+			var have := _my_gun(wname)
+			if have >= 0:
+				var rp := COPY_REFILL if have >= 100 else int(spec.refill)
+				return ["%s AMMO" % (COPY_NAMES.get(wname, wname) if have >= 100 else wname), "%s ammo $%d" % [use, rp] if money >= rp else "NEED $%d" % rp]
+			return [nm2, "%s buy $%d" % [use, int(spec.price)] if money >= int(spec.price) else "NEED $%d" % int(spec.price)]
+		"perk":
+			var pk: String = Floor.PERKS[i][0]
+			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
+			var what: String = "PICK YOURSELF UP" if solo and pk == "ENERGY DRINK" else str(Floor.PERK_SHORT.get(pk, ""))
+			var nm3 := "%s  ·  %s" % [pk, what]
+			if not me.is_empty() and _perk_list(me[5]).has(pk):
+				return [nm3, "HAVE IT"]
+			if not pw and not (solo and pk == "ENERGY DRINK"):
+				return [nm3, "NO POWER"]
+			if not me.is_empty() and _perk_list(me[5]).size() >= MAX_PERKS:
+				return [nm3, "MAX %d SNACKS" % MAX_PERKS]
+			var p2 := _perk_price(pk, solo)
+			return [nm3, "%s buy $%d" % [use, p2] if money >= p2 else "NEED $%d" % p2]
+		"breaker":
+			if pw:
+				return ["POWER  ·  ON", "ON"]
+			return ["POWER  ·  SNACKS, COPIER, TRAPS", "%s turn on" % use]
+		"box":
+			var bx: Array = _cl_box(i)
+			var bp := box_price_cl()
+			if not bx.is_empty():
+				match str(bx[1]):
+					"spin":
+						return ["SECRET SANTA", "ROLLING"]
+					"offer":
+						if int(bx[3]) == _my_id() or float(bx[4]) >= 8.0:
+							return ["SECRET SANTA  ·  %s" % bx[2], "%s take" % use]
+						return ["SECRET SANTA  ·  %s" % bx[2], "NOT YOURS %d" % ceili(8.0 - float(bx[4]))]
+			return ["SECRET SANTA  ·  RANDOM GUN", "%s spin $%d" % [use, bp] if money >= bp else "NEED $%d" % bp]
+		"copier":
+			var cp: Array = _cl.get("cp", [])
+			var nm4 := "THE BIG COPIER  ·  UPGRADES YOUR GUN"
+			if not pw:
+				return [nm4, "NO POWER"]
+			if not cp.is_empty():
+				match str(cp[0]):
+					"copy":
+						return [nm4, "COPYING"]
+					"jam":
+						return [nm4, "JAMMED"]
+					"ready":
+						return [nm4, "%s take" % use] if int(cp[1]) == _my_id() else [nm4, "NOT YOURS"]
+			return [nm4, "%s copy $%d" % [use, COPIER_PRICE] if money >= COPIER_PRICE else "NEED $%d" % COPIER_PRICE]
+		"trap":
+			var nm5 := "%s  ·  %s %d s" % [Floor.TRAPS[i][0], Floor.TRAP_SHORT[i] if i < Floor.TRAP_SHORT.size() else "", int(TRAP_ON)]
+			var tr: Array = _cl.get("tr", [])
+			if not pw:
+				return [nm5, "NO POWER"]
+			if tr.size() > i and str(tr[i][0]) == "on":
+				return [nm5, "ON"]
+			if tr.size() > i and str(tr[i][0]) == "cool":
+				return [nm5, "COOLING DOWN"]
+			return [nm5, "%s start $%d" % [use, TRAP_PRICE] if money >= TRAP_PRICE else "NEED $%d" % TRAP_PRICE]
+		"win":
+			var bd: Array = _cl.get("b", [])
+			var n := int(bd[i]) if i < bd.size() else Floor.BOARDS
+			var nm6 := "WINDOW  ·  %d/%d BOARDS" % [n, Floor.BOARDS]
+			if n >= Floor.BOARDS:
+				return [nm6, "BOARDED UP"]
+			return [nm6, "hold %s rebuild +$10" % use]   # (+$10 a board, up to $%d a round)
+		"pa":
+			return ["PA  ·  EVERYONE HEARS YOU 10 s", "%s talk" % use]
+		"safe":
+			return ["SAFE", ""]
+	return ["", ""]
+
+
+## Client: what the Secret Santa costs right now (BUDGET SURPLUS: $10).
+func box_price_cl() -> int:
+	var fx: Array = _cl.get("fx", [])
+	return SURPLUS_PRICE if fx.size() > 2 and float(fx[2]) > 0.0 else BOX_PRICE
 
 
 ## Client: each LED from the synced state (prices go green when you can pay, amber = chip in, red = short).
@@ -3266,7 +3407,7 @@ func _broadcast() -> void:
 ## Perks travel as one small int (the state packet has to fit one network packet with 12 players).
 const _WKEYS := ["STAPLER", "STAPLE GUN", "FIRE EXTINGUISHER", "TONER GRENADES", "GOLF CLUB", "T-SHIRT CANNON", "FAX MACHINE",
 	"BIRTHDAY CAKE", "SPEAKERPHONE", "LASER POINTER", "PAPER SHREDDER", "COFFEE CANNON", "PARTICIPATION TROPHY", "HOLE PUNCH",
-	"RUBBER BAND GATLING"]
+	"RUBBER BAND GATLING", "LABEL MAKER"]
 
 
 ## A weapon as one int: its index, +100 for a COPY.
@@ -3462,6 +3603,13 @@ func _lights(on: bool) -> void:
 		return
 	var spots: Array = [Vector3(-12, 2.4, -1), Vector3(12, 2.4, -1), Vector3(0, 2.4, 11), Vector3(-18, 2.4, 11), Vector3(18, 2.4, 11),
 		Vector3(-18, 2.4, -12), Vector3(-6, 2.4, -12), Vector3(6, 2.4, -12), Vector3(18, 2.4, -12)]
+	for r in range(Floor.ACCOUNTING, Floor.ROOMS.size()):   # (round 4 rooms: one lamp per ~12 m)
+		var R: Array = Floor.ROOMS[r]
+		var nx := maxi(1, int(round((R[2] - R[1]) / 13.0)))
+		var nz := maxi(1, int(round((R[4] - R[3]) / 13.0)))
+		for i in nx:
+			for j in nz:
+				spots.append(Vector3(R[1] + (R[2] - R[1]) * (i + 0.5) / nx, 2.4, R[3] + (R[4] - R[3]) * (j + 0.5) / nz))
 	for sp in spots:
 		var ol := OmniLight3D.new()
 		ol.light_color = Color(1.0, 0.9, 0.75) if on else Color(1.0, 0.15, 0.1)
@@ -3801,6 +3949,13 @@ func _drop_vis(dr: Array) -> void:
 			Build.box(h, Vector3(0.3, 0.02, 0.2), Vector3.ZERO, Color(0.3, 0.9, 1.0), Vector3.ZERO, false)
 		elif str(info[1]) == "" or Models.place(h, str(info[1]), Vector3.ZERO, Vector3(0.5, 0, 0)) == null:
 			Build.box(h, Vector3(0.4, 0.02, 0.55), Vector3.ZERO, Color(1.0, 0.6, 0.75), Vector3.ZERO, false)
+		if int(d[0]) < DROPS.size():
+			# what it is and does, floating over it (CoD's power-ups are learnt by heart; ours say it)
+			var dl := Build.label(self, "%s\n%s" % [info[0], info[2]], h.position + Vector3(0, 0.75, 0), 34, Color(0.75, 1.0, 0.6))
+			dl.pixel_size = 0.006
+			dl.outline_size = 10
+			dl.no_depth_test = false
+			_drop_ns.append(dl)
 		var glow := OmniLight3D.new()
 		glow.light_color = Color(0.6, 1.0, 0.5)
 		glow.omni_range = 3.0
@@ -3814,7 +3969,7 @@ func _drop_vis(dr: Array) -> void:
 func _drops_anim() -> void:
 	var ms := Time.get_ticks_msec()
 	for n in _drop_ns:
-		if not is_instance_valid(n):
+		if not is_instance_valid(n) or n is Label3D:
 			continue
 		var h := n as Node3D
 		h.rotation.y = ms * 0.002
@@ -4216,6 +4371,7 @@ var _pop_t := 0.0
 var _pop_merge := 0.0
 var _tally_r := 0
 var _tally_t := 0.0          # flashes after a round change (the CoD chalk cue)
+var _tally_stage := ""
 var _perk_sig := ""
 var _ups_sig := ""
 
@@ -4423,6 +4579,12 @@ func _process(dt: float) -> void:
 			_tally_t = 3.0
 		_tally_r = r
 		_ov_tally.queue_redraw()
+	# (CoD) the round's last kill: the number blinks white through the round-end sting, then turns into the next
+	var cs := str(_cl.get("s", ""))
+	if cs != _tally_stage:
+		if _tally_stage == "wave" and cs in ["break", "elevator"]:
+			_tally_t = 4.0
+		_tally_stage = cs
 	if _tally_t > 0.0:
 		_tally_t -= dt
 		_ov_tally.queue_redraw()
@@ -4455,7 +4617,7 @@ func _process(dt: float) -> void:
 	_ov_weapon.text = str(me[6]) + ("" if str(me[9]) == "" else "   ·   " + str(me[9])) + ("" if str(me[10]) == "" else "   ·   " + str(me[10]))
 	_ov_ammo.text = "" if mag < 0 else ("%d / %d" % [mag, res] if res > 0 or mag > 0 else "0 / 0")
 	_ov_ammo.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color(1, 1, 1))
-	if st != UP:   # (down: the bleed-out ring is in the middle; no words)
+	if st != UP or str(buttons.hover) != "":   # (down: the bleed-out ring is in the middle; aiming at a button: its name and chip are there)
 		_ov_hint.text = ""
 	elif bool(me[12]):
 		_ov_hint.text = "RELOADING"
@@ -5197,7 +5359,9 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 				return [_bot_spot("perk.%d" % i), "perk.%d" % i]
 	# a second real gun: the HOLE PUNCH in the Break Room
 	if room_open[Floor.BREAK] and _owns(s, "STAPLE GUN") and _owns(s, "STAPLER") and money >= 1600:
-		var hp := Floor.WALLBUYS.size() - 1
+		var hp := 0
+		while hp < Floor.WALLBUYS.size() - 1 and not (Floor.WALLBUYS[hp][0] == "HOLE PUNCH" and int(Floor.WALLBUYS[hp][1]) == Floor.BREAK):
+			hp += 1
 		return [_bot_spot("wall.%d" % hp), "wall.%d" % hp]
 	if box_ok and (money >= 2500 or int(s.get("free_spin", 0)) > 0 or (surplus_t > 0.0 and money >= SURPLUS_PRICE and int(s.spins) < 6)):
 		return [_bot_spot(bk), bk]
@@ -5431,7 +5595,8 @@ func _lab_start() -> void:
 			_lab = {"t": 0.0, "step": 0}
 		"deadline_path":
 			stage = "lab"
-			_lab = {"sets": [[], [0], [0, 2], [1, 3], [4], [5, 6], [0, 1, 2, 3, 4, 5, 6]], "si": -1, "rooms": [], "ri": 0, "t": 0.0,
+			# (round 4: the last set opens every door, and tests the new rooms with sprinters)
+			_lab = {"sets": [[], [0], [0, 2], [1, 3], [4], [5, 6], range(Floor.DOORS.size())], "si": -1, "rooms": [], "ri": 0, "t": 0.0,
 				"fails": [], "tests": 0, "max_stuck": 0.0, "closed_ok": true, "board_ok": true, "times": []}
 		"deadline_scale":
 			stage = "lab"
@@ -5469,7 +5634,52 @@ func _lab_tick(dt: float) -> void:
 
 
 const ROOM_SPOTS := {0: Vector2(0, -0.5), 1: Vector2(-18, 10), 2: Vector2(0, 13), 3: Vector2(17, 11), 4: Vector2(4, -12),
-	5: Vector2(16, -12.5), 6: Vector2(-6, -9.3), 7: Vector2(-15, -9.3)}
+	5: Vector2(16, -12.5), 6: Vector2(-6, -9.3), 7: Vector2(-15, -9.3),
+	9: Vector2(-30, -10), 10: Vector2(-30, 8), 11: Vector2(-28, -19), 12: Vector2(0, -20), 13: Vector2(18, -20), 14: Vector2(32, -20), 15: Vector2(32, 14)}
+
+
+## deadline_path (round 4, the bigger map): with every door open, the walk grid reaches every room's every
+## floor cell from the Farm (no island cut off by furniture), every room has a way in for coworkers, every door
+## joins the two rooms it says, and every window's outside is outside (no window on an inside wall).
+func _lab_map_check() -> void:
+	var probs: Array = []
+	var start := Floor.cell_at(Floor.START.x, Floor.START.z)
+	var dist: PackedInt32Array = grid.bfs([start])
+	var unreached := {}
+	for c in grid.room.size():
+		var r: int = grid.room[c]
+		if r >= 0 and r != Floor.CAB and grid.walkable(c) and dist[c] >= (1 << 20):
+			unreached[Floor.ROOMS[r][0]] = int(unreached.get(Floor.ROOMS[r][0], 0)) + 1
+	if not unreached.is_empty():
+		probs.append("unreached %s" % str(unreached))
+	for r in Floor.ROOMS.size():
+		if r == Floor.CAB:
+			continue
+		var n := 0
+		for e in _entries:
+			if int(e.room) == r:
+				n += 1
+		if n == 0:
+			probs.append("no way in: %s" % Floor.ROOMS[r][0])
+	for d in Floor.DOORS.size():
+		var dd: Array = Floor.DOORS[d]
+		var c := Floor.door_center(dd)
+		var off := Vector2(0, 0.5) if dd[4] == "z" else Vector2(0.5, 0)
+		var rs := [Floor.room_at((c - off).x, (c - off).y), Floor.room_at((c + off).x, (c + off).y)]
+		if not (rs.has(int(dd[2])) and rs.has(int(dd[3]))):
+			probs.append("door %d joins %s" % [d, str(rs)])
+		if (grid.door_edges[d] as Array).is_empty():
+			probs.append("door %d has no walk edges" % d)
+	for w in Floor.WINDOWS.size():
+		var g := Floor.window_geo(w)
+		var outp: Vector2 = g[0] + (g[1] as Vector2) * 1.5
+		var inp: Vector2 = g[0] - (g[1] as Vector2) * 0.5
+		if Floor.room_at(outp.x, outp.y) >= 0 or Floor.room_at(inp.x, inp.y) != int(Floor.WINDOWS[w][0]):
+			probs.append("window %d" % w)
+	lab_m["map_cells"] = grid.room.size()
+	lab_m["map_problems"] = probs
+	if not probs.is_empty():
+		_lab.fails.append("map")
 
 
 ## deadline_path: for each set of open doors and each open room, coworkers from every active entry
@@ -5501,10 +5711,14 @@ func _lab_path(dt: float) -> void:
 		for d in _lab.sets[_lab.si]:
 			_open_door(d, 0)
 		var rooms: Array = []
-		for r in 8:
-			if room_open[r]:
+		var all_open: bool = (_lab.sets[_lab.si] as Array).size() == Floor.DOORS.size()
+		for r in Floor.ROOMS.size():
+			if room_open[r] and r != Floor.CAB and (r >= Floor.ACCOUNTING or not all_open):
 				rooms.append(r)
 		_lab.rooms = rooms
+		_lab.spd = Crowd.SPRINT if all_open else Crowd.JOG
+		if all_open:
+			_lab_map_check()
 		_lab.ri = 0
 		_lab.t = 0.0
 		_lab.phase = "new"
@@ -5521,7 +5735,7 @@ func _lab_path(dt: float) -> void:
 		boards.fill(1)
 		for e in _entries:
 			if room_open[int(e.room)]:
-				crowd.spawn(Crowd.INTERN, e, 9999.0, Crowd.JOG)
+				crowd.spawn(Crowd.INTERN, e, 9999.0, float(_lab.get("spd", Crowd.JOG)))
 		_lab.n = crowd.alive()
 		_lab.t = 0.0
 		_lab.phase = "run"
@@ -5538,9 +5752,9 @@ func _lab_path(dt: float) -> void:
 		if Vector2(d.x, d.z).distance_to(goal) < 1.8:
 			_lab.reached[id] = true
 		var cr := Floor.room_at(d.x, d.z)
-		if cr >= 0 and cr < 8 and not room_open[cr]:
+		if cr >= 0 and cr != Floor.CAB and not room_open[cr]:
 			_lab.closed_ok = false
-	if (_lab.reached as Dictionary).size() >= int(_lab.n) or float(_lab.t) > 25.0:
+	if (_lab.reached as Dictionary).size() >= int(_lab.n) or float(_lab.t) > 30.0:
 		_lab.tests = int(_lab.tests) + 1
 		_lab.times.append(snappedf(float(_lab.t), 0.1))
 		if (_lab.reached as Dictionary).size() < int(_lab.n):
@@ -5925,7 +6139,7 @@ func _lab_buttons(dt: float) -> void:
 				var sp: Vector3 = buttons.spot_for(k, 1.0)
 				if k.begins_with("m|box.") and not _box_spots().has(int(k.get_slice(".", 1))):
 					continue   # (the box's other spots are out of the world until it moves there)
-				if at.y < 0.25 or at.y > 2.0 or absf(at.x) > 24.0 or absf(at.z) > 17.0:
+				if at.y < 0.25 or at.y > 2.0 or at.x < Floor.LO.x or at.x > Floor.HI.x or at.z < Floor.LO.y or at.z > Floor.HI.y:
 					fails.append("place %s %s" % [k, str(at.snapped(Vector3.ONE * 0.01))])
 				if not grid.walkable(Floor.cell_at(sp.x, sp.z)):
 					fails.append("spot %s %s" % [k, str(sp.snapped(Vector3.ONE * 0.01))])
@@ -6283,7 +6497,27 @@ func _lab_hud(dt: float) -> void:
 		for a in OS.get_cmdline_user_args():
 			if str(a).begins_with("--scene="):
 				_lab.scene = str(a).get_slice("=", 1)
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--at="):
+				_lab.at = str(a).get_slice("=", 1)
 		match str(_lab.scene):
+			"prompt":
+				# (round 4 screenshots) stand at a button and aim at it: --at=wall.0 | door.7.0 | perk.0 | box.0 ...
+				var at := str(_lab.get("at", "wall.0"))
+				power = not at.begins_with("breaker")
+				if at.begins_with("win."):
+					boards[int(at.get_slice(".", 1))] = 2
+				if at.begins_with("drop"):
+					drops.append({"k": 0, "pos": Vector2(Floor.START.x + 1.5, Floor.START.z - 1.2), "t": 999.0})
+					drops.append({"k": 2, "pos": Vector2(Floor.START.x - 1.5, Floor.START.z - 1.2), "t": 999.0})
+				else:
+					for d in Floor.DOORS.size():   # (doors in the way open; the one we look at stays shut)
+						if not at.begins_with("door.%d." % d):
+							_open_door(d, 0)
+					var sp: Vector3 = buttons.spot_for(_bkey(at), 1.0)
+					var host = game.players_by_peer.get(1)
+					if host != null and sp.is_finite():
+						respawn(host, sp + Vector3(0, 0.3, 0))
 			"sale", "copier":
 				power = true
 				for d in Floor.DOORS.size():
@@ -6294,6 +6528,21 @@ func _lab_hud(dt: float) -> void:
 	pink_t = 4.0
 	# --scene=... (screenshots of round 2's looks; --cam aims at them)
 	match str(_lab.get("scene", "")):
+		"prompt":
+			var at2 := str(_lab.get("at", "wall.0"))
+			if not Net.dedicated and game.rig != null:
+				if at2.begins_with("drop"):
+					game.rig.override_xf = Transform3D(Basis(), Floor.START + Vector3(0, 3.2, 3.5)).looking_at(Floor.START + Vector3(0, 0.6, -1.2), Vector3.UP)
+				else:
+					var bp: Vector3 = buttons.pos_of(_bkey(at2))
+					var sp2: Vector3 = buttons.spot_for(_bkey(at2), 1.0)
+					var back := Vector3(sp2.x - bp.x, 0, sp2.z - bp.z).normalized()
+					if bp.is_finite() and back.length() > 0.5:
+						var eye := bp + back * 2.5 + Vector3(0, 0.8, 0) + back.cross(Vector3.UP) * 1.5
+						var q := PhysicsRayQueryParameters3D.create(bp + back * 0.3, eye)
+						if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():   # (a wall that side: the other side)
+							eye = bp + back * 2.5 + Vector3(0, 0.8, 0) - back.cross(Vector3.UP) * 1.5
+						game.rig.override_xf = Transform3D(Basis(), eye).looking_at(bp, Vector3.UP)
 		"sale":
 			# BUDGET SURPLUS: a box at every spot; the Conference Room one rolling, the Corner Office one offering
 			surplus_t = 999.0
@@ -6351,16 +6600,24 @@ func _lab_cod(dt: float) -> void:
 			# the clock never stops; a FIRE DRILL every 4th round from 5
 			chk.call(clock_text(1) == "9:00 AM" and clock_text(16) == "MIDNIGHT" and clock_text(17) == "1:00 AM" and clock_text(25) == "DAY 2  9:00 AM", "clock %s %s %s" % [clock_text(16), clock_text(17), clock_text(25)])
 			chk.call(is_drill(5) and is_drill(9) and is_drill(13) and is_drill(17) and is_drill(21) and not is_drill(6) and not is_drill(4), "drill schedule")
-			# CoD speeds: walkers in round 1, runners from 2, sprinters from 7, every one sprints by 13
+			# CoD speeds: walkers in rounds 1-2, runners from 3, sprinters from 8, every one sprints by 14
 			var mix := {}
-			for r in [1, 2, 8, 13]:
+			for r in [1, 2, 3, 8, 14]:
 				var c := [0, 0, 0]
 				for k in 100:
 					var v := speed_roll(r, k / 100.0)
 					c[0 if v < Crowd.JOG * 0.9 else (1 if v < Crowd.SPRINT * 0.9 else 2)] += 1
 				mix[r] = c
 			lab_m["speeds"] = mix
-			chk.call(mix[1] == [100, 0, 0] and int(mix[2][1]) > 0 and int(mix[2][2]) == 0 and int(mix[8][2]) > 0 and mix[13] == [0, 0, 100], "speed mix %s" % str(mix))
+			chk.call(mix[1] == [100, 0, 0] and mix[2] == [100, 0, 0] and int(mix[3][1]) > 0 and int(mix[3][2]) == 0 and int(mix[8][2]) > 0 and mix[14] == [0, 0, 100], "speed mix %s" % str(mix))
+			# CoD round sizes, spawn delay, break: (round 4 pacing) a squad of 4: 10, 12, 21, 29, 37 ... 78 at round 10;
+			# solo 6, 8, 13, 18, 24; 2 s between spawns in round 1, 5% less a round; 10 s between rounds
+			var sizes := [count_for(1, 4), count_for(2, 4), count_for(3, 4), count_for(4, 4), count_for(5, 4), count_for(10, 4),
+				count_for(1, 1), count_for(2, 1), count_for(3, 1), count_for(4, 1), count_for(5, 1)]
+			lab_m["round_sizes"] = sizes
+			chk.call(sizes == [10, 12, 21, 29, 37, 78, 6, 8, 13, 18, 24], "round sizes %s" % str(sizes))
+			chk.call(is_equal_approx(spawn_delay(1), 2.0) and absf(spawn_delay(11) - 2.0 * pow(0.95, 10)) < 0.001 and spawn_delay(200) == SPAWN_MIN, "spawn delay")
+			chk.call(BREAK_T >= 10.0 and cap_for(4) == 24 and cap_for(1) == 16, "break %.0f cap %d" % [BREAK_T, cap_for(4)])
 			# guns: start with a STAPLER (finite ammo), 2 slots, a new gun with full hands replaces the one held
 			chk.call((s.slots as Array).size() == 1 and str(s.slots[0].w) == "STAPLER" and int(s.slots[0].ammo) == 12 and int(s.slots[0].res) == 84, "start stapler %s" % str(s.slots))
 			_give_weapon(s, "STAPLE GUN")

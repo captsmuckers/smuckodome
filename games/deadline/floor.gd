@@ -4,24 +4,32 @@ extends RefCounted
 ## - the walk grid (1 m cells, walls as closed cell edges) is what the coworkers' flow field and the
 ##   bots' paths use (server).
 ##
-## Coordinates: the floor is x -24..24, z -17..17 (north = -z). The elevator cab sticks out of the
-## south wall (x -2..2, z 17..21). Rooms, doors, windows and every buyable thing are listed below.
+## Coordinates: the floor is x -40..40, z -31..17 (north = -z). The core (x -24..24, z -17..17) is the
+## original floor; round 4 (2026-12-03, "the level isn't large enough") added a west wing (ACCOUNTING, HUMAN
+## RESOURCES), an east wing (SALES FLOOR, MAILROOM) and a north band (ARCHIVES, EXECUTIVE SUITE, SERVER
+## ROOM). Beside the Cubicle Farm (x +-24..40, z -7..5) are two open light wells: the Farm's windows face them.
+## The elevator cab sticks out of the south wall (x -2..2, z 17..21). Rooms, doors, windows and every buyable
+## thing are listed below.
 
 const Build = preload("res://scripts/build.gd")
 const Models = preload("res://scripts/models.gd")
+const Gunlook = preload("res://games/deadline/gunlook.gd")
 
-const X0 := -24
-const Z0 := -17
-const W := 48            # grid cells along x
-const H := 38            # grid cells along z (34 for the floor + 4 for the elevator cab)
+const X0 := -40
+const Z0 := -31
+const W := 80            # grid cells along x
+const H := 52            # grid cells along z (48 for the floor + 4 for the elevator cab)
+const LO := Vector2(-40, -31)   # the floor's bounds (wall_in, labs)
+const HI := Vector2(40, 17)
 const WALL_H := 2.6
+const DEBRIS_D := 0.66      # how deep a debris heap is (it sticks out of the wall on both sides)
 const CARPET := Color(0.4, 0.45, 0.52)
 const TILE := Color(0.78, 0.78, 0.74)
 const OFFICE_WALL := Color(0.86, 0.84, 0.78)
 const DOOR_COL := Color(0.45, 0.33, 0.24)
 const STEEL := Color(0.62, 0.64, 0.68)
 
-enum { FARM, BREAK, RECEPTION, RESTROOMS, COPY, IT, CONFERENCE, CORNER, CAB }
+enum { FARM, BREAK, RECEPTION, RESTROOMS, COPY, IT, CONFERENCE, CORNER, CAB, ACCOUNTING, HR, ARCHIVES, EXEC, SERVER, SALES, MAIL }
 const ROOMS := [   # name, x0, x1, z0, z1
 	["CUBICLE FARM", -24, 24, -7, 5],
 	["BREAK ROOM", -24, -12, 5, 17],
@@ -32,9 +40,22 @@ const ROOMS := [   # name, x0, x1, z0, z1
 	["CONFERENCE ROOM", -12, 0, -17, -7],
 	["CORNER OFFICE", -24, -12, -17, -7],
 	["ELEVATOR", -2, 2, 17, 21],
+	# round 4: the wings and the north band
+	["ACCOUNTING", -40, -24, -17, -7],
+	["HUMAN RESOURCES", -40, -24, 5, 17],
+	["ARCHIVES", -40, -12, -31, -17],
+	["EXECUTIVE SUITE", -12, 12, -31, -17],
+	["SERVER ROOM", 12, 24, -31, -17],
+	["SALES FLOOR", 24, 40, -31, -7],
+	["MAILROOM", 24, 40, 5, 17],
 ]
+## Short names for door signs (where a door leads)
+const SHORT := {"CUBICLE FARM": "FARM", "CONFERENCE ROOM": "CONFERENCE", "CORNER OFFICE": "CORNER OFFICE", "HUMAN RESOURCES": "HR",
+	"EXECUTIVE SUITE": "EXEC SUITE"}
 
 ## name, price, room a, room b, wall axis ("z" = the wall runs along x at constant z), wall coord, gap from, gap to
+## [, "debris"] (CoD's debris: a heap of office junk to clear instead of a door; the same rules)
+## The progression from the Farm (CoD): $750 next door, $1000 a room further, $1250-1500 for the wings and the band.
 const DOORS := [
 	["CONFERENCE ROOM", 1000, FARM, CONFERENCE, "z", -7, -7, -5],
 	["COPY ROOM", 1000, FARM, COPY, "z", -7, 5, 7],
@@ -43,6 +64,19 @@ const DOORS := [
 	["BREAK ROOM", 750, FARM, BREAK, "z", 5, -19, -17],
 	["RECEPTION", 750, FARM, RECEPTION, "z", 5, -1, 1],
 	["RESTROOMS", 750, RECEPTION, RESTROOMS, "x", 12, 10, 12],
+	# round 4
+	["ACCOUNTING", 1250, CORNER, ACCOUNTING, "x", -24, -13, -11, "debris"],
+	["HUMAN RESOURCES", 1000, BREAK, HR, "x", -24, 10, 12],
+	["ARCHIVES", 1000, ACCOUNTING, ARCHIVES, "z", -17, -33, -31],
+	["ARCHIVES", 1250, CORNER, ARCHIVES, "z", -17, -19, -17, "debris"],
+	["EXECUTIVE SUITE", 1500, CONFERENCE, EXEC, "z", -17, -4, -2],
+	["EXECUTIVE SUITE", 1500, COPY, EXEC, "z", -17, 2, 4],
+	["EXECUTIVE SUITE", 1250, ARCHIVES, EXEC, "x", -12, -25, -23, "debris"],
+	["SERVER ROOM", 1250, IT, SERVER, "z", -17, 16, 18],
+	["SERVER ROOM", 1250, EXEC, SERVER, "x", 12, -25, -23],
+	["SALES FLOOR", 1250, SERVER, SALES, "x", 24, -25, -23, "debris"],
+	["SALES FLOOR", 1250, IT, SALES, "x", 24, -10, -8],
+	["MAILROOM", 1000, RESTROOMS, MAIL, "x", 24, 14, 16],
 ]
 const ELEVATOR_DOOR := ["ELEVATOR", 0, RECEPTION, CAB, "z", 17, -2, 2]
 
@@ -52,20 +86,35 @@ const WALLS := [
 	["x", -12, -17, -7], ["x", 0, -17, -7], ["x", 12, -17, -7],
 	["x", -12, 5, 17], ["x", 12, 5, 17],
 	["x", -2, 17, 21], ["x", 2, 17, 21], ["z", 21, -2, 2],
+	# round 4: the old outer walls that are inside now, and the new rooms' walls
+	["z", -17, -40, 24],
+	["x", -24, -17, -7], ["x", -24, 5, 17], ["x", 24, -31, -7], ["x", 24, 5, 17],
+	["x", -12, -31, -17], ["x", 12, -31, -17],
 ]
-const OUTER := [["z", -17, -24, 24], ["z", 17, -24, 24], ["x", -24, -17, 17], ["x", 24, -17, 17]]
+const OUTER := [["z", -31, -40, 40], ["z", 17, -40, 40], ["x", -40, -31, -7], ["x", -40, 5, 17], ["x", 40, -31, -7], ["x", 40, 5, 17],
+	# the two light wells beside the Cubicle Farm
+	["z", -7, -40, -24], ["z", 5, -40, -24], ["x", -24, -7, 5],
+	["z", -7, 24, 40], ["z", 5, 24, 40], ["x", 24, -7, 5]]
 
-## Boarded windows: room, wall axis, wall coord, centre along the wall. Coworkers climb in through these.
+## Boarded windows: room, wall axis, wall coord, centre along the wall[, outward sign]. Coworkers climb in
+## through these. Outward is away from the middle (the sign of the wall coord) unless given: the light-well
+## walls face back toward it.
 const WINDOWS := [
 	[FARM, "x", -24, -4], [FARM, "x", -24, 2], [FARM, "x", 24, -4], [FARM, "x", 24, 2],
-	[BREAK, "x", -24, 11],
-	[COPY, "z", -17, 3],
-	[CONFERENCE, "z", -17, -9], [CONFERENCE, "z", -17, -3],
-	[CORNER, "z", -17, -18], [CORNER, "x", -24, -13],
+	[BREAK, "z", 17, -15],
+	[ACCOUNTING, "x", -40, -12], [ACCOUNTING, "z", -7, -32, 1],
+	[HR, "x", -40, 11], [HR, "z", 5, -32, -1],
+	[ARCHIVES, "z", -31, -34], [ARCHIVES, "z", -31, -18], [ARCHIVES, "x", -40, -24],
+	[EXEC, "z", -31, -6], [EXEC, "z", -31, 6],
+	[SERVER, "z", -31, 18],
+	[SALES, "x", 40, -26], [SALES, "x", 40, -14], [SALES, "z", -31, 32], [SALES, "z", -7, 32, 1],
+	[MAIL, "x", 40, 11], [MAIL, "z", 17, 32], [MAIL, "z", 5, 32, -1],
 ]
 const BOARDS := 5
-## Ceiling vents (coworkers drop in) and the stairwell door: room, x, z
-const VENTS := [[BREAK, -15.5, 15.5], [RESTROOMS, 21.5, 15.5], [IT, 15.5, -9.5], [RESTROOMS, 14.5, 6.5]]
+## Ceiling vents (coworkers drop in) and the stairwell door: room, x, z. (Round 4: the Copy Room, the
+## Conference Room and the Corner Office lost their windows to the north band: a vent each instead.)
+const VENTS := [[BREAK, -15.5, 15.5], [RESTROOMS, 21.5, 15.5], [IT, 15.5, -9.5], [RESTROOMS, 14.5, 6.5],
+	[COPY, 2.5, -9.5], [CONFERENCE, -10.5, -8.5], [CORNER, -22.5, -8.5]]
 const STAIRS := [RECEPTION, 8.0, 16.2]
 
 ## Blocked cells (furniture you can't walk through): x0, x1, z0, z1 (whole metres)
@@ -79,6 +128,18 @@ const BLOCKS := [
 	[-24, -22, 13, 16],      # break-room counter
 	[-3, 3, 9, 10],          # reception desk
 	[22, 24, 9, 13],         # restroom stalls
+	# round 4 (the first six of CUBES are cubicle islands too: the Sales Floor's training loops)
+]
+## Cubicle islands (low partitions with desks: you can't walk through, coworkers path round them)
+const CUBES := [[28, 31, -27, -24], [33, 36, -27, -24], [28, 31, -15, -12], [33, 36, -15, -12],
+	[-36, -32, -14, -12], [-30, -26, -14, -12], [-36, -33, 10, 12], [-30, -27, 10, 12]]
+## Tall furniture (shelves, racks, tables): x0, x1, z0, z1, height, colour
+const TALL := [
+	[-36, -30, -27, -26, 2.2, Color(0.5, 0.4, 0.3)], [-36, -30, -22, -21, 2.2, Color(0.5, 0.4, 0.3)],    # archive shelves
+	[-26, -18, -27, -26, 2.2, Color(0.5, 0.4, 0.3)], [-26, -18, -22, -21, 2.2, Color(0.5, 0.4, 0.3)],
+	[-4, 4, -26, -24, 0.8, Color(0.3, 0.2, 0.14)],                                                          # the boardroom table
+	[14, 22, -28, -27, 2.1, Color(0.15, 0.16, 0.2)], [14, 22, -24, -23, 2.1, Color(0.15, 0.16, 0.2)],     # server racks
+	[29, 35, 9, 11, 0.95, Color(0.6, 0.55, 0.45)],                                                           # mail sorting table
 ]
 
 ## Things to buy. Wall weapons: weapon, room, x, z, yaw (facing into the room)
@@ -88,6 +149,12 @@ const WALLBUYS := [
 	["TONER GRENADES", RECEPTION, -11.75, 8.0, 90.0],
 	["GOLF CLUB", CORNER, -23.75, -9.5, 90.0],
 	["HOLE PUNCH", BREAK, -14.5, 5.25, 0.0],
+	# round 4: the wings sell guns too (CoD has the same wall gun in several places)
+	["STAPLE GUN", HR, -30.0, 16.75, 180.0],
+	["LABEL MAKER", EXEC, -10.0, -30.75, 0.0],
+	["HOLE PUNCH", SALES, 39.75, -20.0, -90.0],
+	["FIRE EXTINGUISHER", MAIL, 39.75, 14.0, -90.0],
+	["TONER GRENADES", ACCOUNTING, -39.75, -9.0, 90.0],
 ]
 ## Perk machines (break-room snacks): perk, room, x, z, yaw
 const PERKS := [
@@ -99,13 +166,22 @@ const PERKS := [
 	["DRIVE-THRU FRIES", RESTROOMS, 16.5, 16.3, 180.0],
 	["SUGAR RUSH", CONFERENCE, -0.7, -9.5, -90.0],
 ]
+const PERK_SHORT := {"DONUT": "TAKE 5 HITS", "ESPRESSO": "SHOOT 30% FASTER", "ENERGY DRINK": "REVIVE 2X FASTER",
+	"OFFICE BURRITO": "STINK BLAST WHEN DOWN", "SECOND MONITOR": "CARRY 3 GUNS", "DRIVE-THRU FRIES": "RELOAD 2X FASTER",
+	"SUGAR RUSH": "RUN FASTER"}
+const GUN_SHORT := {"STAPLE GUN": "FULL AUTO", "FIRE EXTINGUISHER": "SPRAY, PUSHES BACK", "TONER GRENADES": "4 GRENADES",
+	"GOLF CLUB": "1-HIT SWING", "HOLE PUNCH": "SPREAD SHOT", "LABEL MAKER": "RIFLE, PIERCES"}
+const TRAP_SHORT := ["SOAKS THE FARM", "STINK CLOUD", "OPENS THE SHAFT"]
+
+
 ## Snack machine colours (the HUD's perk icons use the same ones)
 const PERK_COL := {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
 	"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6), "DRIVE-THRU FRIES": Color(0.95, 0.2, 0.15),
 	"SUGAR RUSH": Color(0.65, 0.4, 0.9)}
 const BREAKER := Vector2(23.6, -12.5)
 const COPIER := Vector2(8.5, -14.3)          # where you stand to use it
-const BOX_SPOTS := [[CONFERENCE, -10.5, -15.8], [CORNER, -14.0, -15.8], [BREAK, -16.5, 7.0], [RESTROOMS, 19.5, 7.2]]
+const BOX_SPOTS := [[CONFERENCE, -10.5, -15.8], [CORNER, -14.0, -15.8], [BREAK, -16.5, 7.0], [RESTROOMS, 19.5, 7.2],
+	[ARCHIVES, -26.0, -29.8], [EXEC, 0.0, -29.8], [SALES, 28.0, -29.8], [HR, -37.0, 6.2]]
 ## Traps: name, room, panel x, z, zone centre x, z, zone radius
 const TRAPS := [
 	["FIRE ALARM", FARM, 23.65, -0.5, 0.0, -1.0, 0.0],
@@ -156,6 +232,13 @@ const JUNK := [
 	["Box of cables", "furniture/cardboardBoxOpen", Vector3(0.5, 0.4, 0.4), 5.0, IT, 22.0, -8.5],
 	["Plunger", "", Vector3(0.15, 0.6, 0.15), 1.5, RESTROOMS, 16.0, 12.0],
 	["Trash can", "furniture/trashcan", Vector3(0.4, 0.5, 0.4), 4.0, RESTROOMS, 18.0, 15.0],
+	# round 4 rooms
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, ACCOUNTING, -31.0, -10.0],
+	["Box of files", "furniture/cardboardBoxClosed", Vector3(0.5, 0.4, 0.4), 6.0, ARCHIVES, -28.0, -24.0],
+	["Monitor", "furniture/computerScreen", Vector3(0.55, 0.4, 0.2), 5.0, SALES, 32.0, -20.0],
+	["Desk chair", "furniture/chairDesk", Vector3(0.6, 0.9, 0.6), 10.0, SALES, 26.5, -10.0],
+	["Potted plant", "furniture/pottedPlant", Vector3(0.45, 0.8, 0.45), 6.0, EXEC, 10.5, -19.0],
+	["Trash can", "furniture/trashcan", Vector3(0.4, 0.5, 0.4), 4.0, HR, -26.0, 7.0],
 ]
 
 
@@ -196,9 +279,32 @@ static func window_geo(w: int) -> Array:
 	var wd: Array = WINDOWS[w]
 	var c: float = float(wd[2])
 	var a: float = float(wd[3])
+	var sg: float = float(wd[4]) if wd.size() > 4 else signf(c)
 	if wd[1] == "x":
-		return [Vector2(c, a), Vector2(signf(c), 0), Vector2(0, 1)]
-	return [Vector2(a, c), Vector2(0, signf(c)), Vector2(1, 0)]
+		return [Vector2(c, a), Vector2(sg, 0), Vector2(0, 1)]
+	return [Vector2(a, c), Vector2(0, sg), Vector2(1, 0)]
+
+
+## Every cell furniture blocks (BLOCKS, CUBES, TALL): [x0, x1, z0, z1]
+static func blocks() -> Array:
+	var out: Array = BLOCKS.duplicate()
+	for b in CUBES + TALL:
+		out.append([b[0], b[1], b[2], b[3]])
+	return out
+
+
+## The room on the far side of door d from the side whose outward normal is `sgn` along its axis (the BUY
+## plate on that side opens into it).
+static func door_far_room(d: Array, sgn: float) -> int:
+	var c := door_center(d)
+	var a := room_center(int(d[2]))
+	var a_side := signf(a.y - c.y) if d[4] == "z" else signf(a.x - c.x)
+	return int(d[3]) if a_side == sgn else int(d[2])
+
+
+static func short_name(r: int) -> String:
+	var nm: String = ROOMS[r][0]
+	return str(SHORT.get(nm, nm))
 
 
 # ------------------------------------------------------------------ building (every peer)
@@ -208,9 +314,17 @@ static func window_geo(w: int) -> Array:
 static func build(m: Node3D) -> Dictionary:
 	var out := {"doors": [], "boards": [], "elevator": null}
 	# floor slab (carpet in the work rooms, tiles in the break room / restrooms / reception)
-	out["floor"] = Build.box(m, Vector3(48, 0.4, 34), Vector3(0, -0.2, 0), CARPET)
+	# one slab per room (the light wells beside the Farm have no floor: it's 13 floors down)
+	for r in ROOMS.size():
+		if r == CAB:
+			continue
+		var R0: Array = ROOMS[r]
+		var sl: Node3D = Build.box(m, Vector3(R0[2] - R0[1], 0.4, R0[4] - R0[3]), Vector3((R0[1] + R0[2]) * 0.5, -0.2, (R0[3] + R0[4]) * 0.5), CARPET)
+		out["floors"] = out.get("floors", []) + [sl]
+		if r == FARM:
+			out["floor"] = sl
 	if not Net.dedicated:
-		for r in [BREAK, RESTROOMS, RECEPTION]:
+		for r in [BREAK, RESTROOMS, RECEPTION, MAIL]:
 			var R: Array = ROOMS[r]
 			Build.box(m, Vector3(R[2] - R[1] - 0.1, 0.02, R[4] - R[3] - 0.1), Vector3((R[1] + R[2]) * 0.5, 0.01, (R[3] + R[4]) * 0.5), TILE, Vector3.ZERO, false)
 	Build.box(m, Vector3(4, 0.4, 4), Vector3(0, -0.2, 19), STEEL)       # elevator cab floor
@@ -317,14 +431,43 @@ static func _wall_line(m: Node3D, wl: Array, gaps: Array, col: Color, h: float) 
 static func _door(m: Node3D, d: Array, col := DOOR_COL) -> StaticBody3D:
 	var c := door_center(d)
 	var along := float(d[7]) - float(d[6])
+	var debris := d.size() > 8 and str(d[8]) == "debris"
 	var size := Vector3(along, 2.2, 0.12) if d[4] == "z" else Vector3(0.12, 2.2, along)
-	var sb: StaticBody3D = Build.box(m, size, Vector3(c.x, 1.1, c.y), col)
+	var sb: StaticBody3D
+	if debris:
+		# CoD's debris: a heap of junk filling the gap (one collider; the boxes, chairs and planks are looks)
+		size = Vector3(along, 2.2, DEBRIS_D) if d[4] == "z" else Vector3(DEBRIS_D, 2.2, along)
+		sb = Build.box(m, size, Vector3(c.x, 1.1, c.y), Color(0.42, 0.36, 0.3))
+		if not Net.dedicated:
+			for ch in sb.get_children():
+				if ch is MeshInstance3D:
+					(ch as MeshInstance3D).visible = false
+			var al := Vector3(1, 0, 0) if d[4] == "z" else Vector3(0, 0, 1)
+			var ax := Vector3(0, 0, 1) if d[4] == "z" else Vector3(1, 0, 0)
+			var junk := [[-0.55, 0.0, 0.3, Color(0.55, 0.42, 0.28), Vector3(0.7, 0.6, 0.6), 8.0], [0.5, 0.0, -0.2, Color(0.6, 0.47, 0.3), Vector3(0.8, 0.7, 0.55), -12.0],
+				[0.0, 0.65, 0.0, Color(0.5, 0.38, 0.25), Vector3(0.9, 0.55, 0.6), 20.0], [-0.45, 1.25, -0.1, Color(0.62, 0.6, 0.55), Vector3(0.6, 0.5, 0.5), -25.0],
+				[0.55, 1.1, 0.2, Color(0.25, 0.27, 0.3), Vector3(0.5, 0.45, 0.5), 35.0], [0.1, 1.7, 0.05, Color(0.55, 0.42, 0.28), Vector3(0.7, 0.4, 0.5), -8.0]]
+			for j in junk:
+				var pos: Vector3 = al * float(j[0]) * (along / 2.0) + Vector3(0, float(j[1]) + (j[4] as Vector3).y * 0.5 - 1.1, 0) + ax * float(j[2]) * 0.6
+				Build.box(sb, j[4], pos, j[3], Vector3(0, float(j[5]), 0), false)
+			# a backing of stacked boards in the middle (the heap's collider box is hidden), planks across, yellow tape
+			Build.box(sb, (al * along * 0.98 + Vector3(0, 1.9, 0) + ax * 0.12).abs(), Vector3(0, -0.15, 0), Color(0.36, 0.28, 0.2), Vector3.ZERO, false)
+			Build.box(sb, (al * along * 1.05 + Vector3(0, 0.12, 0) + ax * 0.08).abs(), Vector3(0, 0.25, 0) + ax * 0.3, Color(0.62, 0.45, 0.28), Vector3(0, 0, 0), false)
+			Build.box(sb, (al * along * 1.05 + Vector3(0, 0.12, 0) + ax * 0.08).abs(), Vector3(0, -0.35, 0) - ax * 0.3, Color(0.62, 0.45, 0.28), Vector3(0, 0, 0), false)
+			for sd in [-1.0, 1.0]:
+				Build.box(sb, (al * along * 1.02 + Vector3(0, 0.08, 0) + ax * 0.02).abs(), Vector3(0, 0.55, 0) + ax * (0.34 * sd), Color(1.0, 0.85, 0.1), Vector3.ZERO, false)
+	else:
+		sb = Build.box(m, size, Vector3(c.x, 1.1, c.y), col)
 	if not Net.dedicated and int(d[1]) > 0:
+		# each face says where it leads (the room on the other side): "ACCOUNTING" seen from the Corner Office
 		for side in [-1.0, 1.0]:
-			var off := Vector3(0, 0, side * 0.08) if d[4] == "z" else Vector3(side * 0.08, 0, 0)
-			var l := Build.label(sb, str(d[0]), off + Vector3(0, 0.72, 0), 34, Color(1, 0.95, 0.75), false)   # (the price: the BUY plate's LED)
+			var far := door_far_room(d, side)
+			var depth := (DEBRIS_D * 0.5 + 0.01 if debris else 0.08)
+			var off := Vector3(0, 0, side * depth) if d[4] == "z" else Vector3(side * depth, 0, 0)
+			var l := Build.label(sb, short_name(far), off + Vector3(0, 0.72 if not debris else 0.98, 0), 34, Color(1, 0.95, 0.75), false)   # (the price: the BUY plate's LED)
 			l.pixel_size = 0.007
 			l.outline_size = 8
+			l.double_sided = false
 			var yaw := 0.0 if side > 0 else 180.0
 			if d[4] == "x":
 				yaw += 90.0
@@ -362,7 +505,7 @@ static func _window(m: Node3D, w: int) -> Array:
 
 static func _furniture(m: Node3D) -> void:
 	# cubicle islands: low partitions with desks and monitors (static; the loose junk is props)
-	for b in BLOCKS.slice(0, 6):
+	for b in BLOCKS.slice(0, 6) + CUBES:
 		var cx: float = (b[0] + b[1]) * 0.5
 		var cz: float = (b[2] + b[3]) * 0.5
 		Build.box(m, Vector3(b[1] - b[0] - 0.2, 1.25, b[3] - b[2] - 0.2), Vector3(cx, 0.625, cz), Color(0.55, 0.6, 0.66))
@@ -371,6 +514,10 @@ static func _furniture(m: Node3D) -> void:
 				var dx := -1.0 + k * 2.0
 				Build.model(m, "furniture/desk", Vector3(cx + dx, 1.25, cz), Vector3(1.4, 0.0, 0.0), 0.0)
 				Build.model(m, "furniture/computerScreen", Vector3(cx + dx, 1.25 + 0.05, cz), Vector3(0.5, 0.0, 0.0), 180.0 * k)
+	for t in TALL:
+		Build.box(m, Vector3(t[1] - t[0] - 0.1, t[4], t[3] - t[2] - 0.1), Vector3((t[0] + t[1]) * 0.5, t[4] * 0.5, (t[2] + t[3]) * 0.5), t[5])
+	if not Net.dedicated:
+		_new_rooms_dressing(m)
 	Build.box(m, Vector3(5.8, 0.8, 1.8), Vector3(-6, 0.4, -12), Color(0.45, 0.3, 0.2))          # conference table
 	Build.box(m, Vector3(2.8, 1.5, 1.8), Vector3(8.5, 0.75, -16.0), Color(0.88, 0.88, 0.86))    # the Big Copier
 	if not Net.dedicated:
@@ -397,7 +544,9 @@ static func _furniture(m: Node3D) -> void:
 		for rp in [Vector2(-22.6, -15.6), Vector2(11.4, -8.0), Vector2(23.0, 15.8)]:
 			Build.model(m, "furniture/radio", Vector3(rp.x, 0.0, rp.y), Vector3(0.3, 0, 0), 0.0)
 		# room names painted on the carpet near each door (no floating text)
-		for r in [FARM, BREAK, RECEPTION, RESTROOMS, COPY, IT, CONFERENCE, CORNER]:
+		for r in ROOMS.size():
+			if r == CAB:
+				continue
 			var c := room_center(r)
 			Build.paint(m, ROOMS[r][0], Vector3(c.x, 0.0, c.y + (2.5 if r == FARM else 0.0)), 80, Color(1, 1, 1, 0.35))
 		Build.paint(m, "CLOCK OUT", Vector3(0, 0.0, 19), 70, Color(1, 0.85, 0.3, 0.8))
@@ -406,18 +555,66 @@ static func _furniture(m: Node3D) -> void:
 	for pk in PERKS:
 		var pos := Vector3(pk[2], 0, pk[3])
 		var col: Color = PERK_COL[pk[0]]
-		Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))   # (name + price: its LED, game.gd)
+		var mach := Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))   # (name + price: its LED, game.gd)
+		if not Net.dedicated:
+			# what it does, on its front under the coin slot (a white panel so it reads on every colour)
+			Build.box(mach, Vector3(0.82, 0.32, 0.02), Vector3(0, -0.2, 0.355), Color(0.95, 0.95, 0.92), Vector3.ZERO, false)
+			var wl := Build.label(mach, str(PERK_SHORT.get(pk[0], "")), Vector3(0, -0.2, 0.37), 26, Color(0.1, 0.1, 0.12), false)
+			wl.pixel_size = 0.0042
+			wl.outline_size = 0
+			wl.autowrap_mode = TextServer.AUTOWRAP_WORD
+			wl.width = 180
 	if not Net.dedicated:
 		for wb in WALLBUYS:
-			var pos := Vector3(wb[2], 1.4, wb[3])
-			var note := Build.box(m, Vector3(1.3, 0.9, 0.04), pos, Color(1.0, 0.92, 0.35), Vector3(0, wb[4], 0), false)
-			var l := Build.label(note, wb[0], Vector3(0, 0.0, 0.04), 30, Color(0.2, 0.15, 0.1), false)
+			# (CoD's chalk outline) the gun itself hangs on the sticky note, its name and what it does under it
+			var pos := Vector3(wb[2], 1.45, wb[3])
+			var note := Build.box(m, Vector3(1.3, 1.0, 0.04), pos, Color(1.0, 0.92, 0.35), Vector3(0, wb[4], 0), false)
+			var gun := Gunlook.make(str(wb[0]))
+			note.add_child(gun)
+			gun.position = Vector3(0, 0.22, 0.12)
+			gun.rotation_degrees = Vector3(0, 90, 0)
+			gun.scale = Vector3.ONE * 1.5
+			var l := Build.label(note, wb[0], Vector3(0, -0.12, 0.04), 30, Color(0.2, 0.15, 0.1), false)
 			l.pixel_size = 0.0055
 			l.outline_size = 0
+			var l2 := Build.label(note, str(GUN_SHORT.get(wb[0], "")), Vector3(0, -0.3, 0.04), 22, Color(0.35, 0.25, 0.15), false)
+			l2.pixel_size = 0.0055
+			l2.outline_size = 0
 		Build.box(m, Vector3(0.12, 1.0, 0.8), Vector3(BREAKER.x + 0.3, 1.3, BREAKER.y), Color(0.3, 0.32, 0.35), Vector3.ZERO, false)   # (POWER: its LED)
 		for t in TRAPS:
 			Build.box(m, Vector3(0.4, 0.5, 0.4), Vector3(t[2], 1.3, t[3]), Color(0.85, 0.15, 0.12), Vector3.ZERO, false)
 		Build.cyl(m, 0.04, 0.4, Vector3(PA_MIC.x, 1.25, PA_MIC.y - 0.7), Color(0.15, 0.15, 0.15), Vector3.ZERO, false)
+
+
+## Looks only for the round 4 rooms (the furniture you bump into is CUBES / TALL).
+static func _new_rooms_dressing(m: Node3D) -> void:
+	# archive shelves: binders and boxes on them
+	for t in TALL.slice(0, 4):
+		for k in int(t[1] - t[0]):
+			for y in [0.55, 1.25, 1.95]:
+				var col := Color(0.2 + fmod(k * 0.37 + y, 0.5), 0.3, 0.55 - fmod(k * 0.21, 0.3))
+				Build.box(m, Vector3(0.8, 0.45, 1.06), Vector3(t[0] + k + 0.5, y, (t[2] + t[3]) * 0.5), col, Vector3.ZERO, false)
+	# the executive suite: chairs round the boardroom table, sofas, a fish tank
+	for k in 4:
+		Build.model(m, "furniture/chairDesk", Vector3(-3.0 + k * 2.0, 0, -26.8), Vector3(0.6, 0, 0), 0.0)
+		Build.model(m, "furniture/chairDesk", Vector3(-3.0 + k * 2.0, 0, -23.2), Vector3(0.6, 0, 0), 180.0)
+	Build.model(m, "furniture/loungeSofa", Vector3(8.0, 0, -18.0), Vector3(2.2, 0, 0), 180.0)
+	Build.model(m, "furniture/loungeSofa", Vector3(-8.0, 0, -18.0), Vector3(2.2, 0, 0), 180.0)
+	Build.box(m, Vector3(2.0, 0.9, 0.6), Vector3(10.5, 0.45, -30.4), Color(0.3, 0.6, 0.85, 0.6), Vector3.ZERO, false)
+	# server room: blinking lights on the racks
+	for t in TALL.slice(5, 7):
+		for k in int(t[1] - t[0]):
+			for sd in [-1.0, 1.0]:
+				Build.box(m, Vector3(0.5, 0.04, 0.02), Vector3(t[0] + k + 0.5, 1.4 + fmod(k * 0.3, 0.5), (t[2] + t[3]) * 0.5 + sd * 0.46), Color(0.2, 1.0, 0.4) if k % 3 else Color(1, 0.3, 0.2), Vector3.ZERO, false)
+	# HR: a filing cabinet row and a motivational poster wall; accounting: adding machines
+	for k in 4:
+		Build.box(m, Vector3(0.6, 1.3, 0.9), Vector3(-39.55, 0.65, 13.0 + k * 0.95), Color(0.55, 0.57, 0.6), Vector3.ZERO, false)   # filing cabinets
+	Build.paint(m, "TEAMWORK", Vector3(-26.0, 0.0, 15.0), 50, Color(1, 0.8, 0.3, 0.4))
+	# mailroom: parcels
+	for k in 8:
+		Build.box(m, Vector3(0.5, 0.4, 0.4), Vector3(30.0 + (k % 4) * 1.4, 1.15, 9.5 + (k / 4) * 0.9), Color(0.7, 0.55, 0.35), Vector3(0, k * 17.0, 0), false)
+	for k in 5:
+		Build.box(m, Vector3(0.6, 0.5, 0.5), Vector3(38.8, 0.25 + (k % 2) * 0.5, 6.5 + k * 0.6), Color(0.65, 0.5, 0.3), Vector3(0, k * 9.0, 0), false)
 
 
 static func _balcony(m: Node3D) -> void:
@@ -454,9 +651,9 @@ static func _security_office(m: Node3D) -> void:
 static func _outside(m: Node3D) -> void:
 	if Net.dedicated:
 		return
-	Build.box(m, Vector3(220, 0.5, 220), Vector3(0, -42, 0), Color(0.3, 0.32, 0.34), Vector3.ZERO, false)
+	Build.box(m, Vector3(320, 0.5, 320), Vector3(0, -42, 0), Color(0.3, 0.32, 0.34), Vector3.ZERO, false)
 	for k in 14:
 		var a := k * 0.4488
-		var r := 46.0 + (k * 13 % 5) * 6.0
+		var r := 66.0 + (k * 13 % 5) * 7.0
 		var hh := 30.0 + (k * 7 % 6) * 9.0
 		Build.box(m, Vector3(14, hh, 14), Vector3(cos(a) * r, -42 + hh * 0.5, sin(a) * r), Color(0.55 + (k % 3) * 0.08, 0.6, 0.68), Vector3.ZERO, false)
