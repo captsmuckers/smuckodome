@@ -466,9 +466,9 @@ func _fill_squad(force := false) -> void:
 		n += 1
 
 
-## Bots: lab bots and filler bots (900+), --bot test clients. People: everyone else.
+## Bots: lab bots and filler bots (not network peers), --bot test clients. People: everyone else.
 func _is_bot(pid: int) -> bool:
-	return pid >= 900 or Net.is_bot(pid) or Net.lab in ["smoke", "deadline_shift", "deadline_squad"]   # (those labs drive the host too)
+	return not Net.is_peer(pid) or Net.is_bot(pid) or Net.lab in ["smoke", "deadline_shift", "deadline_squad"]   # (those labs drive the host too)
 
 
 func _has_people() -> bool:
@@ -514,7 +514,7 @@ func _start_round() -> void:
 	if workaholic_bot == -1:
 		var bots: Array = []
 		for pid in pl:
-			if pid >= 900 or Net.is_bot(pid):
+			if not Net.is_peer(pid) or Net.is_bot(pid):
 				bots.append(pid)
 		workaholic_bot = bots[randi() % bots.size()] if not bots.is_empty() else 0
 	fire_drill = is_drill(round_no)
@@ -919,7 +919,7 @@ func _check_wipe() -> void:
 	if not fillers.is_empty():
 		var clients := false
 		for pid in game.players_by_peer:
-			if int(pid) < 900:
+			if Net.is_peer(int(pid)) and not fillers.has(int(pid)):
 				clients = true
 		if not clients:
 			stage = "wait"   # everyone left: the filler bots don't play on alone
@@ -1512,7 +1512,7 @@ func _headshot(p, d: Dictionary) -> bool:
 	if d.k == Crowd.CEO:
 		return false
 	if not p.has_cam:
-		return randf() < BOT_HEAD if p.peer_id >= 900 or Net.is_bot(p.peer_id) else false
+		return randf() < BOT_HEAD if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
 	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
 	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
@@ -3047,7 +3047,7 @@ func _send_marks() -> void:
 		hit_marks += 1
 		if pid == 1 and not Net.dedicated:
 			_c_mark(k)
-		elif pid != 1 and pid < 900 and multiplayer.get_peers().has(pid):
+		elif pid != 1 and Net.is_peer(pid):
 			rpc_id(pid, "_c_mark", k)
 	_marks_out.clear()
 
@@ -3176,7 +3176,7 @@ func _say(text: String, big := true) -> void:
 
 
 func _private_say(pid: int, text: String) -> void:
-	if pid == 1 or pid >= 900:
+	if pid == 1 or not Net.is_peer(pid):
 		if pid == 1 and game.hud:
 			game.hud.announce(text, false)
 		return

@@ -233,7 +233,11 @@ func build_game() -> void:
 	desk_btn("play", 0.05, -0.04, {"glyph": "PLAY", "label": "PLAY BUTTON", "color": Color(0.35, 0.9, 0.3), "size": Vector3(0.3, 0.05, 0.24), "glyph_h": 0.08})
 	desk_btn("quick", -0.1, -0.44, {"glyph": "QUICK PICK", "label": "QUICK PICK", "color": Color(1.0, 0.75, 0.15), "size": Vector3(0.36, 0.045, 0.12), "glyph_h": 0.045})
 	desk_btn("clear", 0.12, -0.44, {"glyph": "CLEAR", "label": "CLEAR PICKS", "color": Color(0.92, 0.22, 0.2), "size": Vector3(0.36, 0.045, 0.12), "glyph_h": 0.05})
-	Build.collider(self, Vector3(0.8, 2.6, 1.6), w(Vector3(-0.05, 1.3, 0)), yaw)
+	# Colliders the shape of the cabinet you see: the console, then the narrow upper body behind the board.
+	# (One 0.8 m deep box used to stick out in front of the tilted board, and the crosshair's wall check
+	# refused the top two rows of numbers, 2026-12-03.)
+	Build.collider(self, Vector3(0.8, 1.05, 1.6), w(Vector3(0, 0.525, 0)), yaw)
+	Build.collider(self, Vector3(0.45, 1.75, 1.6), w(Vector3(-0.18, 1.9, 0)), yaw)
 	if Net.dedicated:
 		return
 	var body := tint

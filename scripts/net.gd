@@ -201,6 +201,17 @@ var _port := 0
 ## before main.gd quits or reloads). Per-frame code uses this, not multiplayer.get_unique_id() / is_server():
 ## those print "The multiplayer instance isn't currently active" on every call then (a kicked client sitting
 ## in the lobby printed ~230 of them, mostly casino tables). Same value as get_unique_id() otherwise.
+## Is this player id a real network endpoint (a person, or a --bot test client), not a bot the server made
+## itself? Never compare ids to a number to tell: on a dedicated server ENet gives people big random ids
+## (the old "< 900 = person" rule made Deadline end at once on the real server, 2026-12-03).
+func is_peer(pid: int) -> bool:
+	if pid == 1:
+		return not dedicated
+	if multiplayer == null or not multiplayer.has_multiplayer_peer():
+		return false
+	return multiplayer.get_peers().has(pid)
+
+
 static func my_id() -> int:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:

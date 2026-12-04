@@ -621,6 +621,18 @@ static func buttons_check(lab) -> Dictionary:
 		var got := str(BT.pick(space, vant, at - vant, body, ex).get("key", ""))
 		out[tid] = got
 		ok = ok and got == key
+	# keno: every number and console button from its camera (2026-12-03: the cabinet's collider hid the top
+	# two rows, and this check only aimed at n20)
+	var kt = T.keno
+	var kv: Vector3 = kt.w(kt.cam_from())
+	var missed: Array = []
+	for bid in Array(range(1, kt.N + 1)).map(func(x): return "n%d" % x) + ["play", "quick", "clear"]:
+		var key := "keno|" + str(bid)
+		var at: Vector3 = BT.pos_of(key)
+		if str(BT.pick(space, kv, at - kv, kt.stand_pos(), ex).get("key", "")) != key:
+			missed.append(bid)
+	out["keno_missed"] = missed
+	ok = ok and missed.is_empty()
 	out["ok"] = ok
 	return out
 

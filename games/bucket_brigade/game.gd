@@ -286,7 +286,7 @@ func _remove_bot(pid: int) -> void:
 
 
 func spawn_data(pid: int) -> Dictionary:
-	if not teams.has(pid) and not my_bots.has(pid) and pid < 900:
+	if not teams.has(pid) and not my_bots.has(pid) and Net.is_peer(pid):
 		for b in my_bots:
 			if game.players_by_peer.has(b):
 				teams[pid] = teams[b]

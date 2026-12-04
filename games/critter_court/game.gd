@@ -477,7 +477,7 @@ func _remove_bot(pid: int) -> void:
 
 ## A human who joins while filler bots play takes a bot's team (the bot then leaves).
 func spawn_data(pid: int) -> Dictionary:
-	if not teams.has(pid) and not my_bots.has(pid) and pid < 900:
+	if not teams.has(pid) and not my_bots.has(pid) and Net.is_peer(pid):
 		for b in my_bots:
 			if game.players_by_peer.has(b):
 				teams[pid] = teams[b]
@@ -2086,7 +2086,7 @@ func _tell(pid: int, text: String) -> void:
 	if pid == Net.my_id() or (pid == 1 and not Net.dedicated):
 		if game.hud != null:
 			game.hud.announce(text, false)
-	elif Net.players.has(pid) and pid < 900 and multiplayer.get_peers().has(pid):
+	elif Net.players.has(pid) and Net.is_peer(pid):
 		rpc_id(pid, "_c_tell", text)
 
 

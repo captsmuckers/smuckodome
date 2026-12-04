@@ -291,9 +291,9 @@ func _remove_bot(pid: int) -> void:
 
 ## A human who joins while filler bots play takes a bot's team (the bot then leaves).
 func spawn_data(pid: int) -> Dictionary:
-	if not teams.has(pid) and not my_bots.has(pid) and pid < 900 and team_plan.has(pid):
+	if not teams.has(pid) and not my_bots.has(pid) and Net.is_peer(pid) and team_plan.has(pid):
 		teams[pid] = int(team_plan[pid])   # the server's human-only plan (scripts/teams.gd): humans first
-	elif not teams.has(pid) and not my_bots.has(pid) and pid < 900:
+	elif not teams.has(pid) and not my_bots.has(pid) and Net.is_peer(pid):
 		# A joining human goes to the side with fewer HUMANS (tie: the side with more filler bots, so
 		# _balance drops one of those). Taking the first bot's side used to stack every human on one team.
 		var humans := [0, 0]
