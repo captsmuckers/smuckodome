@@ -131,7 +131,7 @@ classify() {
     scripts/modes/paintball.gd|scripts/modes/paintball/*) add_mode paintball "$f"; group "$f" "yard_paint (the yard's paintball toy)" yard_paint ;;
     scripts/modes/line_tower_wars.gd) add_mode ltw "$f" ;;
     scripts/modes/team_line_tower_wars.gd) add_mode tltw "$f" ;;
-    scripts/ui/ltw_hud.gd) add_mode ltw "$f"; add_mode tltw "$f" ;;
+    scripts/ui/ltw_hud.gd|scripts/ui/ltw_race_card.gd|scripts/modes/ltw_races.gd) add_mode ltw "$f"; add_mode tltw "$f" ;;
     scripts/modes/round_mode.gd) core=1; add $(for g in $GAMES; do echo "game:$g"; done); why "$f -> core + every add-on game's check (their base class)" ;;
     scripts/intros.gd) intros ;;
     scripts/chat.gd|scripts/chat_lab.gd|scripts/voice.gd|scripts/voice_codec.gd|scripts/mic.gd|scripts/ui/chat_box.gd|scripts/ui/voice_*.gd)
