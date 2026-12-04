@@ -191,6 +191,8 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   player can race the neighbours).
 - **Tracks:** one of three, picked at random each race (never the same one twice in a row; the server picks and
   tells every client, late joiners too). Code: `scripts/modes/kart/` (`track.gd` base, one file per track).
+  The host's DEFAULT track (vote card) replaces the random pick, and the pre-game's MAP VOTE (2026-12-03, same as
+  Backyard Paintball's "Which map"; cards `ui/levels/kart_<id>.png`) can switch it before the race. Lab: `pregame_map_kart`.
   - **Maple Court** (the classic, wide and fast): Elm St north past Dad's minivan backing out of his driveway
     (beep beep beep), 240 degrees round the cul-de-sac island, east down Hedge Row and over the Hendersons' hedge
     (ramp jump), south on Oak Ave over the creek, west on Birch Ln. Shortcut: the backyard (trampoline, footbridge
@@ -263,7 +265,7 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   - **PINECONE PARK** (large, 120 s, up to 8 a side): a gazebo in the middle, a duck pond (wade in to wash paint off), a playground each side (climbing tower with a slippery slide, SLUGGER on top), picnic shelters, hedges, trees, benches. Long lawns, broken up by trees and hedges.
   - **HALF-BUILT HOUSE** (medium, 95 s): a framed house in the middle (shoot between the studs, not walk), a half second floor (stairs inside), scaffolding on both ends, lumber stacks, concrete pipes, a cement mixer, a dirt pile to run up, port-a-potties.
   - **MALL PARKING LOT** (large, 120 s, up to 8 a side): rows of parked cars, cart corrals, light poles, a bus shelter, the shop fronts along the north (hecklers on the mall walkway), a parking deck in the middle north with ramps up both sides (SLUGGER on top, a car and a SPLATTER underneath).
-  - **Which map:** the server takes the least recently played map that suits the head count (small: 10 players at most, large: 6 at least), announces it on round 1 ("CUL-DE-SAC SHOWDOWN / ROUND 1") and shows it over the scoreboard. `--pb-map=<id>` forces one. The vote card picture is all five maps ("a new map every match", tools/level_shots.sh). No in-mode vote: one less wait before the shooting.
+  - **Which map** (map vote 2026-12-03, owner: "we need an option to pick the map"): the mode loads the host's DEFAULT map if one is set (vote menu, paintball card, host only: MAP: ROTATION / each map; saved in the host's settings.cfg), else the least recently played map that suits the head count (small: 10 players at most, large: 6 at least). The **pre-game shows a MAP VOTE** (scripts/map_vote.gd): a row of map cards (picture `ui/levels/paintball_<id>.png`, name, head-count range, vote bubble; your vote framed yellow, the one winning tagged WINNING / HOST; maps that don't suit the head count are dimmed and can't be voted) plus RANDOM. {move_left}/{move_right} (A/D, arrows, left stick) move your vote; the host's {sprint} (Shift / LB) LOCKS the host's pick (again: unlock). At the end of the pre-game the most votes win (a tie keeps the loaded map; no votes = the loaded map; RANDOM rolls among the maps that suit). Another map: the mode reloads on it with the same teams and the match (or the practice round) starts at once; after a practice round the same map plays for real (no second vote). The map is on round 1 ("CUL-DE-SAC SHOWDOWN / ROUND 1") and over the scoreboard. `--pb-map=<id>` still forces one. Labs: `pregame_map_keys`, `pregame_map_host`, `pregame_map_random`, `pregame_map_default`, `pregame_map_6v6`, `pregame_map_net` (a real client votes with D; a client joining after the switch builds the winner).
   - **Bots** walk straight when the way is clear, else along the map's waypoints (linked where two of them can walk to each other: doors, stairs, ramps).
 - **Network:** a 10 Hz state packet (11 bytes per player: + the aim pitch for the hold), tracers batched per tick (25 bytes each), hit markers / hurt notes to one peer, kill feed and scoreboard only on change. Mode traffic per client at 6v6 bots (this mode's messages + its HUD dictionary): ~10.6 KB/s before the redesign, ~2.7-2.9 KB/s after (`paintball_net` fails above 4 KB/s).
 - **Awards:** eliminator, sharpshooter, headhunter, heckler of the year, action hero (slides and dives), untouchable, dog catcher; shame: human canvas, friendly fire, robbed by a dog.
@@ -586,7 +588,8 @@ greyed and only the host can still pick them (testing). Plain Random never lands
 Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
 pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
 PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
-vote menu), the how-to-play card on Tab. The lobby takes up to 16
+vote menu), the how-to-play card on Tab. Modes with several maps (Backyard Paintball, Cul-de-sac Cup; add others in `scripts/map_vote.gd`) add a MAP VOTE
+row to the pre-game and a host DEFAULT MAP button on their vote card (see Backyard Paintball "Which map"). The lobby takes up to 16
 players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
 
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
@@ -740,7 +743,8 @@ MAN IT on the gunner post, the BRACE plunger).
   "round", "team", "cooldown", "hold", "led", "visual", "sphere"})`, `buttons.led(handler, lid, parent, xf,
   {"size", "text", "text_h"})`; handler hooks `on_button(pid, bid)`, `button_enabled(pid, bid)`,
   `button_refused(pid, bid, why)`, `on_hold(pid, bid, dt)` (server), `button_lit(bid)`, `button_label(bid)`,
-  `led_text(lid)` (client); `set_led(tid, lid, text, col)`, `flash(pid, tid, lid, text, secs, col)` (server).
+  `button_chip(bid, lit)` (the key chip under the name, prompt form: `"{use} buy $500"`; "" = "[LMB] press"; Deadline
+  uses it for what a press does and costs), `led_text(lid)` (client); `set_led(tid, lid, text, col)`, `flash(pid, tid, lid, text, secs, col)` (server).
 
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:

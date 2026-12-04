@@ -75,6 +75,11 @@ static func make(wname: String, up := false) -> Node3D:
 				_c(n, 0.025, 0.5, Vector3(cos(a) * 0.06, sin(a) * 0.06, 0), Color(0.85, 0.75, 0.55), Vector3(90, 0, 0))
 			_c(n, 0.1, 0.06, Vector3(0, 0, 0.2), Color(0.85, 0.2, 0.2), Vector3(90, 0, 0))
 			_b(n, Vector3(0.06, 0.16, 0.06), Vector3(0, -0.12, 0.12), DARK)
+		"LABEL MAKER":
+			_b(n, Vector3(0.13, 0.12, 0.36), Vector3(0, 0, 0.02), Color(0.95, 0.8, 0.15))
+			_b(n, Vector3(0.1, 0.02, 0.12), Vector3(0, 0.07, 0.06), DARK)
+			_b(n, Vector3(0.05, 0.03, 0.16), Vector3(0, 0.0, -0.24), Color(0.95, 0.95, 0.95))
+			_b(n, Vector3(0.08, 0.2, 0.08), Vector3(0, -0.13, 0.12), DARK, Vector3(-15, 0, 0))
 		_:
 			_b(n, Vector3(0.12, 0.12, 0.4), Vector3.ZERO, DARK)
 	if up:

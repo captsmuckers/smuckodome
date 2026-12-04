@@ -236,11 +236,14 @@ func _deck_point(side: float) -> Vector3:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server says which map (_c_map)
-	var id: String = game.replay_level if Maps.MAPS.has(game.replay_level) else Maps.pick(Net.players.size())   # (after a practice round: the same map)
+	# (game.replay_level: after a practice round the same map; the pre-game map vote's winner; the host's default map)
+	var id: String = game.replay_level if Maps.MAPS.has(game.replay_level) else Maps.pick(Net.players.size())
+	if id == game.replay_level and (Maps.played.is_empty() or Maps.played.back() != id):
+		Maps._played(id)
 	last_map = id
 	_set_map(id)
 	for pid in Net.audience():
-		if pid != 1:
+		if pid != 1 and multiplayer.get_peers().has(pid):   # (not labs' stand-ins)
 			rpc_id(pid, "_c_map", id)
 
 
@@ -251,6 +254,7 @@ func level_key() -> String:
 func _set_map(id: String) -> void:
 	map_id = id
 	map = Maps.make(id)
+	Net.log_line("Paintball map: %s" % id)   # (scripts/map_vote_lab.gd reads it from each client's log)
 	kill_y = map.kill_y
 	map.build(self)
 	_build_buckets()
@@ -1708,8 +1712,8 @@ func _tick_supply(dt: float) -> void:
 
 func on_player_spawned(p) -> void:
 	var pid: int = p.peer_id
-	if pid != 1 and Net.players.has(pid):
-		rpc_id(pid, "_c_map", map_id)   # late joiners
+	if pid != 1 and Net.players.has(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_map", map_id)   # late joiners (not labs' stand-ins)
 	_fresh(pid)
 	if not _fill_bots.is_empty() and not teams.has(pid) and not team_plan.has(pid) and is_instance_valid(_fill_bots[0]):
 		teams[pid] = int(_fill_bots[0].team)   # a newcomer takes a bot's team (the bot leaves at the next round)
