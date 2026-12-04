@@ -121,7 +121,9 @@ func _console() -> void:
 	Build.collider(self, Vector3(0.42, 0.72, desk_w), w(Vector3(0.61, 0.36, 0)), yaw)
 	kp = Keypad.new(btn, self, "", MIN_BET, MAX_BET, START_BET)
 	kp.build_keys(root, on_desk(-0.138, hw - 0.06) + n * 0.002, across, d, n, 0.08, 0.092)
-	kp.build_led(root, on_desk(-0.07, hw - 0.32) + n * 0.001, -d, n, 0.17, 0.2)
+	# (2026-12-03: 0.135 wide between the keys and the presets: at 0.17 it ran 5 cm under the keypad's right
+	# column, which hid "BET 10-100" and half the number)
+	kp.build_led(root, on_desk(-0.07, hw - 0.357) + n * 0.001, -d, n, 0.135, 0.2)
 	kp.build_presets(root, on_desk(-0.138, hw - 0.48), across, d, n, 0.08, 0.092)
 	if Net.dedicated:
 		return
@@ -366,6 +368,12 @@ func walk_away() -> void:
 	if int(rnd.get("step", 0)) <= 0:
 		rnd.mult = 1.0
 	cash_out("away")
+
+
+## Gone: tick() cashes the round out like walking off (the stake back before the first step); a decided
+## round (a Keno draw shown) pays what it drew. Nothing is refunded early.
+func on_gone(_pid: int) -> bool:
+	return false
 
 
 ## The lobby is closing (casino.teardown calls this before it refunds the escrow): cash out like walking off.

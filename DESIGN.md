@@ -665,8 +665,11 @@ limit, 8/s) into the table's escrow; a match load refunds every open bet.
   The Rec Room: `casino_hilo`, `casino_balloon`, `casino_keno`, `casino_climb`, `casino_cross` (RTP over 200k
   simulated rounds, a full round by buttons that pays exactly, a bust, walking off mid-round, the camera;
   `casino/wing_lab.gd`); `casino_pay` and `casino_layout` cover them too. `--wing=TID` sets up a mid-round screenshot.
-  `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --aim=x,y,z` (not in lab.sh) for
-  screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet.
+  `casino_ride` (a disconnect with a bet already riding settles it into the wallet file; only an undecided bet comes
+  back) and `casino_net` (roulette stacks reliable and packed; a late joiner's Big Spin wheel) in `casino/pass_lab.gd`.
+  `--lab=casino_show --buzz=N --at=x,z --face=x,z --press=tid:bid,... --play=tid:bid --aim=x,y,z` (not in lab.sh) for
+  screenshots. `tools/casino_smoke.sh` runs bot clients round every table over real ENet (they never vote, so the
+  lobby stays up for the whole run).
 
 ## World buttons (every mode: `scripts/world_buttons.gd`, 2026-11-29)
 The owner, 2026-11-29: "Pads are a terrible design across the board. Replace this everywhere." Anything you used to

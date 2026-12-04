@@ -674,6 +674,11 @@ func nudge(pid: int, i: int) -> void:
 	_sync()
 
 
+## Gone: balls already in the air land and pay as usual (the escrow holds only those).
+func on_gone(_pid: int) -> bool:
+	return false
+
+
 func teardown() -> void:
 	flying.clear()   # (casino.teardown refunds the escrow: balls in the air go back)
 
@@ -841,7 +846,9 @@ func focus_xf(_p):
 	if i < 0 or i >= N:
 		return null
 	var o := cab_pos(i)
-	return {"xf": Transform3D(Basis(), o + Vector3(1.75, 1.72, 0.0)).looking_at(o + Vector3(0.4, 1.2, 0.0), Vector3.UP), "key": i}
+	# (2026-12-03: further back and up, looking a bit lower: the deck's keypad, POWER LED and NUDGE sat under the key
+	# chips at the bottom of the screen; now the whole deck and the whole board fit, the close camera's 50 degree lens)
+	return {"xf": Transform3D(Basis(), o + Vector3(2.6, 2.4, 0.0)).looking_at(o + Vector3(0.4, 1.355, 0.0), Vector3.UP), "key": i}
 
 
 ## Client: lit = I can press it (not someone else's cabinet; FIRE / NUDGE not while tilted).

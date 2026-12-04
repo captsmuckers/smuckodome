@@ -25,7 +25,7 @@ const TABLES := {
 		"how": ["Type a bet on a console's keypad (10 to 100), then press a bet button: each press puts that bet there (up to 1,000 on the table).",
 			"The first bet starts a 20 s clock; once everyone with chips down has pressed SPIN NOW it's cut to 3 s.",
 			"The ball drops, the stacks pay: a win lights up over the wheel."],
-		"tip": "Slap the platform while it spins. It changes nothing. Aunt Dot hates it."},
+		"tip": "Nobody can touch the wheel or your stacks: the ball decides. Aunt Dot just runs the clock."},
 	"slots": {"name": "SLOTS",
 		"goal": "Line up three of a kind on the middle row. Three golden toilets win the progressive jackpot.",
 		"how": ["Type a bet on the keypad (10 to 100), then press SPIN or pull the lever.",

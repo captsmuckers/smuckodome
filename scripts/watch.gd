@@ -98,6 +98,8 @@ class BotVoter extends Node:
 		if g == null or g.mode == null or g.mode_id != "lobby" or g.is_server:
 			_lobby_id = 0
 			return
+		if what == "none":
+			return   # (--bot-vote=none: never votes; tools/casino_smoke.sh keeps its bots in the lobby's casino)
 		if _lobby_id != g.mode.get_instance_id():   # a fresh lobby (after every game): vote again
 			_lobby_id = g.mode.get_instance_id()
 			_t = randf_range(3.0, 8.0)

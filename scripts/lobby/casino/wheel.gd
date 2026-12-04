@@ -312,7 +312,7 @@ func spin(pid: int) -> void:
 	result = seg_at(stop_angle(a0, spin_speed))
 	timer = spin_speed / FRICTION + 0.3
 	st.spins += 1
-	bcast("_c_spin", [a0, spin_speed])
+	bcast("_c_spin", [a0, spin_speed, 0.0])
 	_dirty = true
 	# Drunk spinners may fall into the wheel
 	var p = game.players_by_peer.get(pid)
@@ -416,6 +416,16 @@ func _resolve() -> void:
 	_dirty = true
 
 
+## Gone: bets come back before the spin; once the wheel's turning they ride.
+func on_gone(pid: int) -> bool:
+	if phase != "bets":
+		return false
+	bets = bets.filter(func(b): return int(b.pid) != pid)
+	ready_to_spin.erase(pid)
+	_dirty = true
+	return true
+
+
 func teardown() -> void:
 	bets.clear()
 
@@ -443,11 +453,16 @@ func _state() -> Dictionary:
 	var tot := {}
 	for b in bets:
 		tot[int(b.seg)] = int(tot.get(int(b.seg), 0)) + int(b.amt)
-	return {"ph": phase, "res": result if phase == "show" else -1, "bets": tot, "by": mode.pname_of(spinner) if spinner != 0 else ""}
+	# "a": where the wheel rests (the spin's start while it turns), so a late joiner's wheel shows the last result
+	# under the flapper, not segment 0 (2026-12-03 bug pass)
+	return {"ph": phase, "res": result if phase == "show" else -1, "bets": tot, "by": mode.pname_of(spinner) if spinner != 0 else "",
+		"a": snappedf(angle, 0.0001)}
 
 
 func on_join(pid: int) -> void:
 	to_peer(pid, "_c_state", [_state()])
+	if phase == "spin":   # (joined mid-spin: the same spin, that far along)
+		to_peer(pid, "_c_spin", [angle, spin_speed, maxf(0.0, spin_speed / FRICTION + 0.3 - timer)])
 
 
 ## My own chips on each segment (casino.me "spin_mine"), for the labels by the segment buttons.
@@ -464,11 +479,13 @@ func my_state(p) -> Dictionary:
 @rpc("authority", "call_remote", "reliable")
 func _c_state(s: Dictionary) -> void:
 	cs = s
+	if _c_t < 0.0 and s.has("a"):
+		_c_a = float(s.a)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_spin(a0: float, w0: float) -> void:
-	_c_t = 0.0
+func _c_spin(a0: float, w0: float, t0: float) -> void:
+	_c_t = t0
 	_c_a0 = a0
 	_c_w0 = w0
 
@@ -509,7 +526,9 @@ func focus_xf(p):
 	if not btn.engaged(id):
 		return null
 	var c := stand_pos()
-	return {"xf": Transform3D(Basis(), c + Vector3(OUT * 1.35, 0.85, 0)).looking_at(c + Vector3(-OUT * 0.9, 0.55, 0), Vector3.UP), "key": "stand"}
+	# (looking down a little more since 2026-12-03: the keypad's lower rows and the GRANDMA / SMUCK buttons sat under
+	# the bottom of the screen, behind the key chips; the spin camera still shows the whole wheel)
+	return {"xf": Transform3D(Basis(), c + Vector3(OUT * 1.35, 0.85, 0)).looking_at(c + Vector3(-OUT * 0.9, 0.15, 0), Vector3.UP), "key": "stand"}
 
 
 func button_lit(bid: String) -> bool:

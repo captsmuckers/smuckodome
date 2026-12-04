@@ -47,6 +47,8 @@ var leds: Array = []           # each console's clock LED (a display-only keypad
 
 # client
 var cs := {}                   # client: the table state
+var _bet_rows: Array = []      # client: the stacks (_c_bets), kept across _c_state
+var _bets_sent := PackedInt32Array()   # server: the stacks as last sent
 var _wheel: Node3D = null
 var _ball: MeshInstance3D = null
 var _spin_t := -1.0
@@ -478,6 +480,10 @@ func tick(dt: float) -> void:
 		_dirty = false
 		_send_t = 0.15
 		_refresh_t = 1.0   # (the clock on the LEDs)
+		var pb := packed_bets()
+		if pb != _bets_sent:
+			_bets_sent = pb
+			bcast("_c_bets", [pb])   # (reliable, only when they change: the stacks on the felt)
 		bcast("_c_state", [_state()])
 
 
@@ -521,18 +527,43 @@ func _resolve() -> void:
 	_dirty = true
 
 
+## Gone: bets still on the felt come back (the spin hasn't started); once the ball's away they ride.
+func on_gone(pid: int) -> bool:
+	if phase != "bets":
+		return false
+	bets = bets.filter(func(b): return int(b.pid) != pid)
+	ready_to_spin.erase(pid)
+	_dirty = true
+	return true
+
+
 func teardown() -> void:
 	bets.clear()   # (casino.teardown refunds the escrow)
 
 
+## The clock, the phase and the last numbers: small, unreliable, 1 s refresh. The bets go separately
+## (packed_bets, reliable): a busy felt (20-odd stacks) used to push this over the MTU, and a fragmented
+## unreliable packet is lost whenever any piece is, so the stacks and YOURS on the LEDs went stale.
 func _state() -> Dictionary:
-	var bl: Array = []
+	return {"ph": phase, "t": snappedf(maxf(timer, 0.0), 0.1), "last": last, "n": pocket if phase == "show" else -1}
+
+
+## Every stack on the felt, 3 ints each: square code (0-18 a number, 100+ an outside bet), amount, pid.
+func packed_bets() -> PackedInt32Array:
+	var out := PackedInt32Array()
 	for b in bets:
-		bl.append([str(b.sq), int(b.amt), b.col, int(b.pid)])
-	return {"ph": phase, "t": snappedf(maxf(timer, 0.0), 0.1), "bets": bl, "last": last, "n": pocket if phase == "show" else -1}
+		var sq := str(b.sq)
+		var code := int(sq.substr(1)) if sq.begins_with("n") else 100 + OUTSIDE.map(func(o): return o[0]).find(sq)
+		out.append_array([code, int(b.amt), int(b.pid)])
+	return out
+
+
+static func square_of(code: int) -> String:
+	return "n%d" % code if code < 100 else str(OUTSIDE[clampi(code - 100, 0, OUTSIDE.size() - 1)][0])
 
 
 func on_join(pid: int) -> void:
+	to_peer(pid, "_c_bets", [packed_bets()])
 	to_peer(pid, "_c_state", [_state()])
 
 
@@ -540,7 +571,20 @@ func on_join(pid: int) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(s: Dictionary) -> void:
+	s["bets"] = _bet_rows
 	cs = s
+
+
+## The stacks: [[square, amount, colour (the bettor's), pid]] (cs.bets, as the felt and the LEDs read it).
+@rpc("authority", "call_remote", "reliable")
+func _c_bets(pb: PackedInt32Array) -> void:
+	var rows: Array = []
+	for k in range(0, pb.size() - 2, 3):
+		var pid := pb[k + 2]
+		var p = game.players_by_peer.get(pid) if game != null else null
+		rows.append([square_of(pb[k]), pb[k + 1], p.color if p != null and is_instance_valid(p) else Color.WHITE, pid])
+	_bet_rows = rows
+	cs["bets"] = rows
 
 
 @rpc("authority", "call_remote", "reliable")
