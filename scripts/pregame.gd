@@ -14,6 +14,9 @@ extends RefCounted
 ## Bots (--bot clients) are always ready.
 ## MAP VOTE (modes with several maps, scripts/map_vote.gd): a row of map cards; the winner loads before the
 ## match (switching: the mode reloads on it, same teams, and the match or practice starts at once).
+## FLY-OVER PREVIEW: when another map has led the vote for PREVIEW_HOLD s (a flicker doesn't count; RANDOM
+## doesn't preview), the mode reloads on it mid-pre-game (preview: same teams; the clock, ready-ups, practice
+## votes and map votes carry over), so the fly-over shows the map that's winning. Not in the last few seconds.
 
 const Intros = preload("res://scripts/intros.gd")
 const MapVote = preload("res://scripts/map_vote.gd")
@@ -39,6 +42,12 @@ var maps = MapVote.new()       # the map vote (only modes listed in map_vote.gd)
 var switching := false         # the vote picked another map: the mode is reloading on it
 var carry := -1                # ...and the practice call to start with (1 practice, 0 the match)
 var switched_from := ""        # the map the vote replaced (labs)
+const PREVIEW_HOLD := 2.0      # a map leads the vote this long -> the fly-over shows it (preview reload)
+var preview := false           # reloading on the vote's leader mid-pre-game (begin() restores _kept)
+var previews := 0              # preview reloads this pre-game (labs)
+var _kept := {}
+var _lead_id := ""
+var _lead_t := 0.0
 
 
 func _init(g) -> void:
@@ -61,6 +70,24 @@ func wanted(id: String) -> bool:
 
 func begin() -> void:
 	game._state = "intro"
+	_lead_id = ""
+	_lead_t = 0.0
+	if preview:   # the vote's leader just loaded for the fly-over: the same pre-game goes on
+		preview = false
+		t = _kept.t
+		ready = _kept.ready
+		votes = _kept.votes
+		host_call = _kept.host_call
+		offer = _kept.offer
+		post_practice = _kept.post_practice
+		how = _kept.how
+		_prev.clear()
+		practicing = false
+		maps.begin(game.mode_id, roster().size())
+		maps.votes = _kept.map_votes
+		maps.lock = _kept.lock
+		return
+	previews = 0
 	if switching:   # the map vote's winner just loaded: straight on (no second pre-game)
 		switching = false
 		maps.begin("", 0)
@@ -141,8 +168,32 @@ func tick(dt: float) -> void:
 		if pressed & 16 and Net.is_host(pid):
 			ask(pid, "map_lock")   # (sprint: the host locks the map vote on their pick)
 	_check_ready()
+	if _preview_tick(dt):
+		return
 	if t <= 0.0:
 		_go()
+
+
+## The fly-over follows the vote: another map led for PREVIEW_HOLD s -> reload on it (the pre-game goes on).
+func _preview_tick(dt: float) -> bool:
+	if not maps.active() or switching or preview:
+		return preview
+	var l := maps.leader(humans(), cur_map())
+	if l != _lead_id:
+		_lead_id = l
+		_lead_t = 0.0
+		return false
+	_lead_t += dt
+	if l == MapVote.RANDOM or l == cur_map() or l == "" or _lead_t < PREVIEW_HOLD or t < PREVIEW_HOLD + 2.0:
+		return false
+	preview = true
+	previews += 1
+	_kept = {"t": t, "ready": ready.duplicate(), "votes": votes.duplicate(), "host_call": host_call, "offer": offer,
+		"post_practice": post_practice, "how": how, "map_votes": maps.votes.duplicate(), "lock": maps.lock}
+	game.replay_level = l
+	Net.log_line("Map vote preview: %s" % l)
+	game.request_mode(game.mode_id)
+	return true
 
 
 ## A player's request: "ready", "practice" (vote toggle; the host cycles their call), "start" (host),
@@ -164,7 +215,7 @@ func ask(pid: int, what: String) -> void:
 				MapVote.set_default(parts[1], mid)
 				Net.log_line("Default map (%s): %s" % [parts[1], mid if mid != "" else "rotation"])
 		return
-	if game._state != "intro" or game.mode_id == "lobby" or switching:
+	if game._state != "intro" or game.mode_id == "lobby" or switching or preview:
 		return
 	if what.begins_with("map"):
 		maps.ask(pid, what, host, cur_map())
@@ -210,7 +261,7 @@ func set_allowed(on: bool) -> void:
 
 
 func _go() -> void:
-	if game._state != "intro" or switching:
+	if game._state != "intro" or switching or preview:
 		return
 	if how == "":
 		how = "time"
