@@ -220,7 +220,7 @@ Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R),
 | PJ PIP | Damage (melee) | 250 (+16) -> 474 | 25 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
 | FIZZY FINN | Damage (area) | 230 (+14) -> 426 | 18 (+1.5) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
 | BUILDER BEA | Pusher | 270 (+17) -> 508 | 22 (+1.5), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
-| BUBBLES BO | Support (control) | 240 (+15) -> 450 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
+| BUBBLES BO | Support (control) | 255 (+16) -> 479 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
 | WOOF WES | Summoner (jungle / roamer) | 230 (+14) -> 426 | 16 (+1.5) | tennis ball, 7 m, 1.0 s | 1.0 | 3.0 |
 
 Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
@@ -287,7 +287,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 |---|---|---|---|---|
 | Q | BUBBLE TRAP (signature) | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.5 / 1.8 / 2.1 s | 16 / 14.5 / 13 / 11.5 | 35 |
 | E | BUBBLE BOOST | The teammate nearest your crosshair (within 8 m; else you): +30 / 35 / 40 / 45% speed for 3 s, toys don't block them | 14 / 12.5 / 11 / 9.5 | 25 |
-| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 20 / 35 / 50 / 65 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
+| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 25 / 40 / 55 / 70 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
 | F | GIANT BUBBLE | Every enemy within 4 m of the aimed spot floats in one big bubble for 2.5 / 3 / 3.5 s and drifts with the wind | 110 / 100 / 90 | 80 |
 
 **WOOF WES**, summoner (jungle / roamer). The kid with the family dog, a pocket full of treats and a whistle every
@@ -796,11 +796,20 @@ level (was 1.5); PIP 25 damage (was 26) and PILLOW FIGHT 240 / 330 / 420 (was 26
 - Bots: a big wave of ours at their clubhouse (MEGA ROBOT 3, SUGARED toy 1.5, others 1; 6+) counts as one more of us
   for the steal window.
 
-**Results so far (full `LW_FULL` 3v3 bot matches, random heroes):** round 3 baseline 3 of 6 steals. MEGA ROBOT + MEGA
-WAVES + SUGAR RUSH + toy guard: 3 of 6. Plus the lighter lunch: 3 of 9 (carries got 27 m+ further, but thieves grabbed
-with all 3 defenders up, and teams up 3/1 pushed the other lane's towers instead of the clubhouse). Two bot fixes after
-that (no wave bonus to the steal window while their whole team is up; after a won fight with their walls open the push
-goes straight for the clubhouse) are being measured in a 21-match run (also the balance run): not finished yet.
+**Results (full `LW_FULL` 3v3 bot matches, random heroes):**
+
+| Code | Ended in a steal |
+|---|---|
+| Round 3 (baseline) | 3 of 6 |
+| + MEGA ROBOT, MEGA WAVES, SUGAR RUSH waves, toy guard | 3 of 6 |
+| + the lighter lunch | 3 of 9 (carries got 27 m+ further; thieves grabbed with all 3 defenders up, and teams up 3/1 pushed the other lane's towers) |
+| + two bot fixes (no wave bonus to the window while their whole team is up; a won fight with their walls open goes straight for the clubhouse): **final code** | **12 of 21** (10:41-19:56) |
+
+Still short of the 4-of-5 target. The 9 bells: 3 where the team ahead on walls never tried (10/3, 11/0 and 0/5 walls:
+never 2 of us at their clubhouse with one of theirs napping), 4 where the team ahead tried 4-10 times and every carry
+died, 1 even (3/3) and 1 where only the team behind tried. Next candidates: drop the roof-sprinkler condition from the
+steal window once their clubhouse is fully open (0-1 walls), and make the team that's ahead go to their clubhouse after
+any won fight, not only when the push has already reached it. Bots beat the truck in 20 of 21 matches (1-2 a match) and used COMING! 7-23 times per team.
 
 **Bots use WALKIE-TALKIE (COMING!)** like a Dota TP scroll: when its job (lane front after shopping, a push, the truck,
 defending the clubhouse) is 45 m+ away, nothing hostile within 12 m and HP 60%+, a bot channels to the tower or toy of
