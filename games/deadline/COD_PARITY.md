@@ -173,6 +173,14 @@ Health (100 + 60/round to 8, then x1.12) is unchanged: our guns are tuned to it.
 a new wall gun (LABEL MAKER, $1200, the Exec Suite: the CoD M16 spot), more copies of the wall guns, 4 more
 Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md section 4.
 
+## Fixed on the way
+
+- **A round that never ended:** a MIDDLE MANAGER dragged you toward the nearest window in a straight line. The
+  Copy Room has no window now, so from there he slid along a wall forever (deadline_squad seed 1 sat in round 7
+  for 40 game minutes). He now picks the nearest window he can walk to (open rooms) and follows the walk grid
+  round walls and desks; a drag also ends after 12 s whatever happens. `deadline_cod` checks the pick; the squad
+  lab prints `LONE` (where the last coworker is and what it's doing) when a round's last one lingers 90 s.
+
 ## Labs
 
 - `deadline_cod` checks the CoD round sizes, the spawn delay, the break, the cap and the new speed mix.

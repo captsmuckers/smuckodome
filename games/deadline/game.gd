@@ -3040,16 +3040,23 @@ func crowd_grab_start(d: Dictionary, pid: int) -> bool:
 	s.grabbed_by = int(d.id)
 	d.grab = pid
 	d.dmg_grab = 0.0
+	# the nearest window by walking (round 4: the Copy Room has no window now, and a straight-line pick dragged
+	# you into a wall forever: a round that never ended); open rooms only
 	var best := Vector2(d.x, d.z)
-	var bd := 1e9
+	var bd := 1 << 20
+	var from: PackedInt32Array = grid.bfs([crowd._walk_cell(Vector2(d.x, d.z))])
 	for w in Floor.WINDOWS.size():
+		if not room_open[int(Floor.WINDOWS[w][0])]:
+			continue
 		var g := Floor.window_geo(w)
 		var inside: Vector2 = g[0] - (g[1] as Vector2) * 0.9
-		var dist := inside.distance_to(Vector2(d.x, d.z))
-		if dist < bd:
-			bd = dist
+		var c: int = crowd._walk_cell(inside)
+		if c >= 0 and from[c] < bd:
+			bd = from[c]
 			best = inside
 	d.drag_to = best
+	d.drag_field = grid.bfs([crowd._walk_cell(best)])
+	d.drag_t = 0.0
 	game.announce("%s GRABBED" % s.name, false)
 	return true
 
@@ -3063,7 +3070,8 @@ func crowd_grab_tick(d: Dictionary, dt: float) -> bool:
 		var to: Vector2 = d.drag_to
 		var at := Vector2(d.x, d.z)
 		var dir := (to - at)
-		if dir.length() < 0.7:
+		d.drag_t = float(d.get("drag_t", 0.0)) + dt
+		if dir.length() < 0.7 or float(d.drag_t) > 12.0:   # (12 s: a drag that can't get there ends anyway)
 			# made it to the window: you're done
 			s.grabbed_by = 0
 			d.grab = 0
@@ -3071,6 +3079,10 @@ func crowd_grab_tick(d: Dictionary, dt: float) -> bool:
 			_hurt(pid, 1, at, 1.2, 6.0)   # (one hit and thrown off; it used to leave you on your last hit)
 			return false
 		dir = dir.normalized()
+		if d.has("drag_field") and at.distance_to(to) > 1.5:
+			var fdir: Vector2 = grid.downhill(d.drag_field, d.x, d.z)   # round walls and desks to the window
+			if fdir != Vector2.ZERO:
+				dir = fdir.normalized()
 		var np: Vector2 = grid.slide(d.x, d.z, dir.x * 1.0 * dt, dir.y * 1.0 * dt, 0.3)
 		d.x = np.x
 		d.z = np.y
@@ -5992,6 +6004,10 @@ func _lab_squad(dt: float) -> void:
 			var qq = game.players_by_peer.get(pid)
 			hp.append("%s:%s$%d%s" % [pl[pid].name, ["UP", "DOWN", "BENCH", "OUT", "HIRE"][int(pl[pid].st)], int(pl[pid]["$"]), str(Vector3i(qq.global_position)) if qq else ""] + "[%s|%s]" % [",".join(PackedStringArray(pl[pid].perks)).replace("SECOND ", "2").left(30), _wname(_cur_weapon(pl[pid]))])
 		print("T%d r%d alive=%d queue=%d %s" % [int(_lab.t), round_no, crowd.alive(), queue, " ".join(PackedStringArray(hp))])
+	if last_t > 90.0 and not _lab.has("lone"):
+		_lab.lone = true   # (a round that won't end: where its last coworker is and what it's doing)
+		for d in crowd.z.values():
+			print("LONE r%d %s" % [round_no, str({"k": d.k, "st": d.st, "x": snappedf(d.x, 0.1), "z": snappedf(d.z, 0.1), "y": d.y, "e": d.e, "stuck": d.stuck, "far": d.far, "spd": d.spd, "legs": d.legs, "room": Floor.room_at(d.x, d.z)})])
 	if stage == "over" or (stage == "wait" and stage_t <= dt) or float(_lab.t) > 3600.0:
 		lab_m["seed"] = _lab.seed
 		lab_m["wiped_round"] = round_no
@@ -6884,6 +6900,27 @@ func _lab_cod(dt: float) -> void:
 					crowd.kill(cid, Vector2.ZERO, 0, "", true)
 				_lab.step = 8
 		8:
+			# round 4: a MIDDLE MANAGER in the Copy Room (no window of its own now) drags you to a window he can walk
+			# to (a Farm window, round the wall), not into the wall toward the nearest one in a straight line
+			_open_door(1, 0)   # (Farm - Copy Room)
+			var hs := _pstate(1)
+			var st0 := int(hs.st)
+			hs.st = UP
+			hs.grabbed_by = 0
+			var mid: int = crowd.spawn(Crowd.MANAGER, {"kind": "stairs", "pos": Vector2(6.0, -13.0)}, 9999.0, 0.0)
+			var md: Dictionary = crowd.z[mid]
+			var grabbed := crowd_grab_start(md, 1)
+			var to: Vector2 = md.get("drag_to", Vector2.ZERO)
+			var wr := Floor.room_at(to.x, to.y)
+			var field: PackedInt32Array = md.get("drag_field", PackedInt32Array())
+			var c0: int = crowd._walk_cell(Vector2(md.x, md.z))
+			lab_m["drag_to"] = [snappedf(to.x, 0.1), snappedf(to.y, 0.1)]
+			chk.call(grabbed and wr >= 0 and wr != Floor.COPY and room_open[wr] and field.size() > c0 and c0 >= 0 and field[c0] < (1 << 20), "manager drag target %s room %d" % [str(to), wr])
+			hs.grabbed_by = 0
+			hs.st = st0
+			crowd.kill(mid, Vector2.ZERO, 0, "", true)
+			_lab.step = 9
+		9:
 			if fails.is_empty():
 				lab_m.erase("problems")
 				lab_m["result"] = "ok"
