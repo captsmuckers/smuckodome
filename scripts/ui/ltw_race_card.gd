@@ -19,6 +19,7 @@ const GAP := 10.0
 var races: Array = []           # [{name, tag, lines, col}]
 var towers: Array = []          # per race: [[icon id, name, tip], ...]
 var icons := {}                 # icon id -> Texture2D (the LTW HUD renders them)
+var game = null                 # set by the mode (chat / the pause menu keep their keys)
 var _root: Control
 var _cards: Array = []          # [{"p": Panel, "chips": HFlowContainer, "icons": [TextureRect], "lock": Label}]
 var _focus := 0
@@ -278,8 +279,8 @@ func _card_at(sp: Vector2) -> int:
 
 
 func _input(e: InputEvent) -> void:
-	if not visible:
-		return
+	if not visible or (game != null and game.hud != null and game.hud.blocking()):
+		return   # (chat, the pause menu...)
 	var used := true
 	if e is InputEventMouseMotion:
 		var i := _card_at(e.position)

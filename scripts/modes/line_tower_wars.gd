@@ -2142,7 +2142,7 @@ func results_text() -> String:
 	var place: Array = []
 	for j in order.size():
 		var L: Dictionary = lanes[order[j]]
-		place.append("%d. %s  (%s, income %d)" % [j + 1, L.name, ("%d lives" % L.lives) if L.alive else "overrun", int(BASE_INCOME + L.inc)])
+		place.append("%d. %s  (%s, %s, income %d)" % [j + 1, L.name, Races.RACES[clampi(int(L.race), 0, Races.N - 1)].name, ("%d lives" % L.lives) if L.alive else "overrun", int(BASE_INCOME + L.inc)])
 	lines.append("  ".join(PackedStringArray(place)))
 	lines.append("")
 	var inc := {}
@@ -2779,6 +2779,7 @@ func _ui_build() -> void:
 	_hud.render_icons(makers)
 	# The race pick card (the first seconds of the match).
 	_rcard = load("res://scripts/ui/ltw_race_card.gd").new()
+	_rcard.game = game
 	add_child(_rcard)
 	var tl: Array = []
 	for r in Races.N:

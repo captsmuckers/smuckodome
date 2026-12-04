@@ -2566,6 +2566,7 @@ func _build_ui() -> void:
 	_ui.render_icons(makers)
 	# The race pick card (the first seconds of the match).
 	_rcard = load("res://scripts/ui/ltw_race_card.gd").new()
+	_rcard.game = game
 	add_child(_rcard)
 	var tl: Array = []
 	for r in Races.N:
