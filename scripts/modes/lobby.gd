@@ -656,7 +656,7 @@ func _name_of(id: String) -> String:
 ## Parked games: out of the vote list for now (code, labs and --mode=ID still work). Owner's call 2026-11-28.
 ## Poker and Blackjack moved to the casino (owner, games review): out of the vote list too.
 ## Ready or Not out too (owner, 2026-11-29: "we already have a prop hunt game which is better": Just a Lamp).
-const PARKED := ["hottub", "hose_down", "poker", "blackjack", "ready_or_not"]
+const PARKED := ["hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose"]   # duck_duck_goose: owner 2026-12-03, "made no sense"; parked until a rework
 
 
 static func all_games() -> Array:
