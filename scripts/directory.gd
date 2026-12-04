@@ -422,6 +422,9 @@ func _on_release_info(result: int, code: int, _h: PackedStringArray, body: Packe
 		return
 	Net.log_line("Update check: downloading content %s (running %s)" % [remote, mine])
 	var dl := _new_req()
+	# The pack is ~300 MB: no 30 s limit (that's for the release check), and stream it to disk, not RAM.
+	dl.timeout = 0.0
+	dl.download_file = watch_path + ".download"
 	dl.request_completed.connect(_on_pack.bind(remote, sha, dl))
 	if dl.request(url, PackedStringArray(["User-Agent: SmuckoDome-server"])) != OK:
 		dl.queue_free()
@@ -432,23 +435,28 @@ func _on_release_info(result: int, code: int, _h: PackedStringArray, body: Packe
 
 
 func _on_pack(result: int, code: int, _h: PackedStringArray, body: PackedByteArray, remote: String, sha: String, _dl) -> void:
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or body.size() < 1024:
+	var tmp := watch_path + ".download"
+	var size := body.size()
+	if FileAccess.file_exists(tmp):
+		var rf := FileAccess.open(tmp, FileAccess.READ)
+		if rf != null:
+			size = rf.get_length()
+			rf.close()   # (Windows can't rename an open file)
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or size < 1024:
+		DirAccess.remove_absolute(tmp)
 		_update_done("download failed (%s)" % ("HTTP %d" % code if result == HTTPRequest.RESULT_SUCCESS else "network error %d" % result))
 		return
-	var hc := HashingContext.new()
-	hc.start(HashingContext.HASH_SHA256)
-	hc.update(body)
-	var got := hc.finish().hex_encode()
-	if sha != "" and got != sha:
+	if not FileAccess.file_exists(tmp):   # (no download_file: the body came in memory)
+		var w := FileAccess.open(tmp, FileAccess.WRITE)
+		if w == null:
+			_update_done("can't write %s" % tmp)
+			return
+		w.store_buffer(body)
+		w.close()
+	if sha != "" and FileAccess.get_sha256(tmp) != sha:
+		DirAccess.remove_absolute(tmp)
 		_update_done("downloaded file doesn't match GitHub's checksum; not installing")
 		return
-	var tmp := watch_path + ".download"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		_update_done("can't write %s" % tmp)
-		return
-	f.store_buffer(body)
-	f.close()
 	if DirAccess.rename_absolute(tmp, watch_path) != OK:
 		DirAccess.remove_absolute(watch_path)
 		if DirAccess.rename_absolute(tmp, watch_path) != OK:
