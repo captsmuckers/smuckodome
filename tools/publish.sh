@@ -74,5 +74,6 @@ gh release create "$TAG" --verify-tag --latest --title "SmuckoDome $TAG" --notes
 if [ -n "$DEPLOY_HOST" ]; then
   tools/deploy.sh "$DEPLOY_HOST" ${DEPLOY_DIR:+"$DEPLOY_DIR"}
 fi
+tools/discord_post.sh "$TAG"   # notes to the owner's Discord channel (webhook file outside the repo; none = skipped)
 echo "Published $TAG (content $V)."
-echo "Next: restart start-server.bat on the server; it pulls $TAG from GitHub."
+echo "The server's room manager checks GitHub every 10 min and installs $TAG by itself (no restart needed)."
