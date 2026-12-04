@@ -14,7 +14,7 @@ extends RefCounted
 ##     reload loads the default; no votes keeps it.
 ##   pregame_map_6v6: 12 in the roster: the small map is greyed, the big ones open; the vote picks the MALL;
 ##     12 bodies on the MALL after the switch.
-##   pregame_map_kart (in kart): Cul-de-sac Cup's tracks are cards; the voted track is raced.
+##   pregame_map_kart (in kart): Cul-de-sac Cup's tracks are cards; votes, RANDOM rolls, the host's lock wins.
 ##   pregame_map_shot: not a test: votes for a screenshot of the cards (--screenshot, not in lab.sh).
 ##   pregame_map_net: a real --join client votes with D presses over ENet, the host starts; the client builds the
 ##     winner; a client joining AFTER the switch builds the winner too (each client's own log).
@@ -257,21 +257,36 @@ func _six_lab() -> void:
 			and pg.cur_map() == "mall" and log.bodies == 12 and teams == [6, 6])
 
 
-## Cul-de-sac Cup: its tracks are the cards; two votes for another track: that track is raced.
+## Cul-de-sac Cup: its tracks are the cards (names, pictures). Two stand-ins vote one other track; the third
+## stand-in steps to RANDOM (it rolls only real tracks, more than one); the host votes the remaining track and
+## LOCKS it (host override beats the 2 votes); that track is raced.
 func _kart_lab() -> void:
 	_at(1.5, func():
 		var cs: Array = pg.hud().get("maps", {}).get("c", [])
 		log["cards"] = cs.map(func(c): return c.id)
 		log["names"] = cs.map(func(c): return c.name)
-		var other: String = str(cs.filter(func(c): return c.id != pg.cur_map())[0].id)
-		log["target"] = other
-		pg.ask(901, "map:" + other)
-		pg.ask(902, "map:" + other)
+		log["pics"] = cs.all(func(c): return ResourceLoader.exists(str(c.pic)))
+		var others: Array = cs.filter(func(c): return c.id != pg.cur_map()).map(func(c): return str(c.id))
+		pg.ask(901, "map:" + others[0])
+		pg.ask(902, "map:" + others[0])
+		pg.ask(903, "map:random")
+		log["lead_votes"] = lead()
+		log["vote_lead_ok"] = lead() == others[0]
+		var seen := {}
+		for i in 200:
+			seen[pg.maps.winner([903], pg.cur_map())] = true   # (903 alone: RANDOM wins and rolls)
+		log["rolls"] = seen.keys()
+		pg.ask(1, "map:" + others[1])
+		pg.ask(1, "map_lock")
+		log["target"] = others[1]
+		log["locked"] = pg.maps.lock
 		pg.ask(1, "start"))
 	if phase == 2 and game._state == "play" and clock > 2.0:
 		phase = 3
-		finish(log.cards == ["court", "park", "alley"] and not log.names.has("") and pg.cur_map() == log.target
-			and log.get("switched_to", "") == log.target)
+		var ids := ["court", "park", "alley"]
+		finish(log.cards == ids and not log.names.has("") and log.pics and log.vote_lead_ok
+			and log.rolls.size() >= 2 and log.rolls.all(func(r): return ids.has(r))
+			and log.locked == log.target and pg.cur_map() == log.target and log.get("switched_to", "") == log.target)
 
 
 # ------------------------------------------------------------------ over the network
