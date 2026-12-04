@@ -84,8 +84,11 @@ func build_static() -> void:
 		for s in [-1, 1]:   # no models: the old white walls
 			Build.box(self, Vector3(sz.x, 1.0, 0.2), c + Vector3(0, 0.5, sz.z * 0.5 * s), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
 			Build.box(self, Vector3(0.2, 1.0, sz.z), c + Vector3(sz.x * 0.5 * s, 0.5, 0), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)
-	Build.label(self, "SMUCKODOME", Vector3(0, 10.5, -17), 160, Color(1, 0.95, 0.6))
-	Build.label(self, "Smuck Happens.", Vector3(0, 9.3, -17), 64, Color(1, 0.75, 0.45))
+	# The name is lettered on the house front (it used to float in the sky over the yard, a billboard
+	# that sat right under the HUD's LOBBY title from the spawn camera).
+	for l in [Build.label(self, "SMUCKODOME", Vector3(0, 8.0, -20.55), 150, Color(1, 0.95, 0.6), false),
+			Build.label(self, "Smuck Happens.", Vector3(0, 6.95, -20.55), 64, Color(1, 0.75, 0.45), false)]:
+		l.double_sided = false
 	# (the vote hint lives on the HUD; no floating sign for it)
 	# The house behind the yard (model) or the old facade
 	if Build.model(self, "suburban/building-type-b", Vector3(0, 0, -27), Vector3(20, 0, 0), 0.0) == null:

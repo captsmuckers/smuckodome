@@ -186,7 +186,7 @@ camera aim): grab_tap (tap, carry, tap to place at the ghost), place_stack / pla
 wall), throw_tap / throw_full (distance, landing vs the arc's ring), grab_pick (aim picks the right box of 5), catch,
 grab_player (hold + throw a person), carry_party (25 kg sandbag at real multiplayer strength). Grab overhaul phase A
 (`scripts/modes/lab_hands.gd`, human input through the fake-lag queue, each prints "pass"): grab_lag_0 / _60 / _120 (200
-taps kept at each lag preset), red_tap (100 taps on red, no drops), throw_lag (throw spread at 120 ms), carry_size,
+taps kept at each lag preset), red_tap (100 taps on red, no drops), throw_lag (throw spread at 120 ms), carry_size, carry_class (weight classes),
 aim_origin (ghost under the dot), bug_teleport, bug_cocarry, bug_fence, bug_sprint, bug_lob, bug_windup, bug_grip,
 bug_player; shot_cand / shot_red / shot_drop set up crosshair screenshots. Mode scenarios run inside their mode: hose, hose_up (fires
 put out), molotov (a throw over the fence lights a window, a dummy hoses it out), fire_wall (nobody crosses the fence), fire_1v1 / fire_3v3 (bots play a round), bridge, bridge_cantilever, bridge_idle (tape holds or snaps), bridge_place (snap placement), bridge_1v1 / bridge_3v3 (bot rounds), tub, tub_crew (solo vs paddling crew run),

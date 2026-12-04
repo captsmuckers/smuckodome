@@ -7,6 +7,9 @@ extends RefCounted
 ##   red_tap        100 taps on a red ghost (behind a fence) at 120,25,2: zero releases
 ##   throw_lag      20 throws with a 0.4 s wind-up at 120,25,2: landing spread under 0.15 m
 ##   carry_size     walking speed with a 1 m box vs a 0.2 m box of the same mass: within 5 %
+##   carry_class    carry by weight class (change 7, real multiplayer strength): walking speed light > medium >
+##                  heavy > too heavy; a 2 kg box back within 5 cm of the hands in under 0.4 s after a 90
+##                  degree turn; a 35 kg box carried alone stays 0.3 m+ off the floor; a 60 kg one drags
 ##   aim_origin     100 random camera poses: the ghost sits under the screen centre (within 10 px)
 ##   bug_teleport bug_cocarry bug_fence bug_sprint bug_lob bug_windup bug_grip bug_player: one per bug row
 ##   shot_cand shot_red shot_drop   (never end) set up the crosshair screenshots
@@ -21,7 +24,7 @@ const J := 1
 const SPRINT := 16
 const SCENARIOS := ["grab_lag_0", "grab_lag_60", "grab_lag_120", "red_tap", "throw_lag", "carry_size", "aim_origin",
 	"bug_teleport", "bug_cocarry", "bug_fence", "bug_sprint", "bug_lob", "bug_windup", "bug_grip", "bug_player",
-	"shot_cand", "shot_red", "shot_drop", "aim_reach", "shot_aim"]
+	"shot_cand", "shot_red", "shot_drop", "aim_reach", "shot_aim", "carry_class"]
 const WOOD := Color(0.55, 0.38, 0.22)
 const CamRig = preload("res://scripts/camera_rig.gd")
 const Aim = preload("res://scripts/aim.gd")
@@ -93,7 +96,7 @@ func _init(l, s: String) -> void:
 		lag.rng.seed = 11
 		line = FakeLag.Line.new(lag, 2)   # a whole round trip of jitter on the way in: the harsh case
 	m["preset"] = preset if preset != "" else "0,0,0"
-	if s in ["bug_teleport"]:
+	if s in ["bug_teleport", "carry_class"]:
 		PlayerScript.party_strength = true   # real multiplayer strength: one player can't lift 100 kg
 
 
@@ -227,6 +230,8 @@ func tick(dt: float) -> void:
 			_throw_lag(dt)
 		"carry_size":
 			_carry_size(dt)
+		"carry_class":
+			_carry_class(dt)
 		"aim_origin":
 			_aim_origin(dt)
 		"shot_cand", "shot_red", "shot_drop", "shot_aim":
@@ -413,6 +418,76 @@ func _carry_size(dt: float) -> void:
 					s += v
 				m[r[2]] = s / maxf(1.0, _list.size())
 				m[r[2] + "_held"] = me.grab_target == o
+				_set += 1
+				_phase("start")
+
+
+## Carry by weight class: one 0.5 m box at a time (2, 15, 35, 60 kg), real multiplayer strength (420 N).
+## Each: grab, settle, turn 90 degrees (light box: time back to within 5 cm of the hold point), walk 2.5 s
+## (mean speed of the last 1.5 s, lowest bottom of the box, how far it went).
+const CLASS_RUNS := [["light", 2.0], ["medium", 15.0], ["heavy", 35.0], ["over", 60.0]]
+
+func _carry_class(dt: float) -> void:
+	if _set >= CLASS_RUNS.size():
+		var ok: bool = float(m["light_speed"]) > float(m["medium_speed"]) + 0.2 and float(m["medium_speed"]) > float(m["heavy_speed"]) + 0.2 \
+			and float(m["heavy_speed"]) > float(m["over_speed"]) + 0.2
+		ok = ok and float(m.get("light_settle_s", 9.0)) < 0.4
+		# (the old shared cap: a 35 kg box sagged onto the floor and shoved its carrier up to 10.8 m/s)
+		ok = ok and float(m["heavy_low_m"]) >= 0.3 and bool(m["heavy_held"]) and float(m["heavy_speed"]) < 3.6
+		ok = ok and float(m["over_low_m"]) < 0.15 and float(m["over_moved_m"]) > 1.0 and bool(m["over_held"])
+		ok = ok and bool(m["light_held"]) and bool(m["medium_held"])
+		_report(ok)
+		return
+	var r: Array = CLASS_RUNS[_set]
+	var key: String = r[0]
+	var fwd := Vector3(0, -0.35, -1).normalized()
+	var side := Vector3(1, -0.35, 0).normalized()
+	match _ph:
+		"start":
+			_reset_me()
+			if obj != null and is_instance_valid(obj):
+				game.despawn(obj.eid)
+			obj = _box(Vector3(0, 0.26, -1.05), 0.5, float(r[1]))
+			_phase("grab")
+			_send(Vector2.ZERO, fwd, 0)
+		"grab":
+			_send(Vector2.ZERO, fwd, 0)
+			if _ph_n == 1:
+				me._grab(obj)
+			if _ph_t >= 1.0:
+				_list.clear()
+				_mark = 9.0
+				_phase("turn")
+		"turn":
+			_send(Vector2.ZERO, side, 0)
+			var gp: Vector3 = obj.to_global(me.grab_local)
+			var err: float = gp.distance_to(me._hold_point(obj, gp))
+			if err > 0.05:
+				_mark = 9.0
+			elif _mark > 8.0:
+				_mark = _ph_t
+			if _ph_t >= 1.0:
+				m[key + "_settle_s"] = _mark
+				_v_last = 1e9
+				_phase("walk")
+		"walk":
+			_send(Vector2(1, 0), side, 0)
+			if _ph_n == 0:
+				obj2 = obj.global_position
+			if _ph_t >= 0.3:
+				_v_last = minf(_v_last, obj.global_position.y - 0.25)
+			if _ph_t >= 1.0:
+				var hv: Vector3 = me.linear_velocity
+				_list.append(Vector2(hv.x, hv.z).length())
+			if _ph_t >= 2.5:
+				var s := 0.0
+				for v in _list:
+					s += v
+				m[key + "_speed"] = s / maxf(1.0, _list.size())
+				m[key + "_low_m"] = _v_last
+				m[key + "_moved_m"] = Vector2(obj.global_position.x, obj.global_position.z).distance_to(Vector2(obj2.x, obj2.z))
+				m[key + "_held"] = me.grab_target == obj
+				m[key + "_fb"] = str(me.fb_log.back()) if not me.fb_log.is_empty() else ""
 				_set += 1
 				_phase("start")
 

@@ -746,6 +746,15 @@ Per game:
 - **DEADLINE** (add-on, games/deadline): keyboard + mouse: RMB fires (up close it melees), LMB presses a button / grabs, R reloads, Q swaps guns, hold E revives. Controller, CoD's layout (`local_input_bits`, `button_actions` in games/deadline/game.gd): RT fires, RB melee / shove, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), LT grabs (junk, drag a friend, a balcony pie). Lab: `deadline_pad` (pad events only: fire, melee, reload, swap, buy a wall gun, revive, the card's words).
 
 ## Shared systems these need
+- **Carry by weight class** (`player.gd` `_carry` / `carry_class`, grab review change 7, 2026-12-03): plain props
+  (not people, ropes or mode tools) are held by a critically damped spring whose stiffness and your walking speed
+  depend on the load each carrier takes (mass / carriers): **light** under 8 kg (wn 24 rad/s, x0.85 speed: glued
+  to the hands), **medium** 8-25 kg (16, x0.7, the old speed), **heavy** 25 kg up to what the carriers can lift
+  (10, x0.6: it swings). The weight is held up apart from the spring (it used to share one force cap, so a 35 kg
+  box sagged onto the floor and shoved its carrier). **Too heavy** for its carriers (more than their combined
+  strength, 420 N each in a real game): dragged along the floor at x0.4 (most of its weight taken off, sideways
+  pull only; it can't be lifted onto anything), and lost only when it trails 2.4 m behind you. People, ropes and
+  tools keep the old spring and x0.7. Lab: `carry_class` (2 / 15 / 35 / 60 kg at real strength).
 - **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +
   `scripts/ui/team_banner.gd`): every body with a team (spawn data `team`) is tinted in the team colour (a 38%
   see-through overlay, so the chosen look and clothes still show) with a team-colour outline; at the start a 3 s
