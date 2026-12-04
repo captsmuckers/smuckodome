@@ -136,8 +136,8 @@ sensitivity, controller look speed and invert look. Typing (your name, a server 
 
 **Cursor games on a controller:** Tower Wars: the right stick moves a cursor (against a screen edge it pans), RT
 clicks, RB cancels, D-pad left / right walks the command card and X presses it, LB switches send tier, R-stick click
-comes back to your kid, L-stick click folds the YARDS board (B), Back holds Help. Deadline uses CoD's pad layout: RT fires, RB melee,
-X reloads / presses a button you aim at / revives (hold), Y swaps guns, LT grabs. Lunch Wars: LT / X / B abilities, Y ultimate (LB + the button learns), D-pad picks an item and
+comes back to your kid, L-stick click folds the YARDS board (B), Back holds Help. Deadline uses CoD's pad layout: RT fires, LT aims,
+RB melee, LB throws toner, B grabs, X reloads / presses a button you aim at / revives (hold), Y swaps guns, L-stick click sprints. Lunch Wars: LT / X / B abilities, Y ultimate (LB + the button learns), D-pad picks an item and
 R-stick click uses it, L-stick click recalls (in your yard: the shop, D-pad + R-stick click buys). Casino tables and
 world buttons are aim-and-press: aim with the right stick, RT (or X) presses (in Deadline only X: RT fires).
 
