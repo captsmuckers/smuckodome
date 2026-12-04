@@ -46,7 +46,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "0,19,52,0,19,0",
-	"labs": ["lava_moves", "lava_routes", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -285,7 +285,7 @@ func build_static() -> void:
 	_f_roof(9)
 	# Hard walls: player-only barriers round the footprint (the front is the open side).
 	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), 50.0)
-	if Net.lab == "lava_moves":
+	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client"]:
 		_build_moves_rig()
 	# The lava: one big plane that rises through the tower and over the neighbourhood (looks only).
 	if not Net.dedicated:
@@ -852,7 +852,7 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab == "lava_moves" or Net.lab == "lava_unstuck" or Net.lab == "lava_pace":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace":
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
@@ -876,7 +876,7 @@ func _reset_player(p) -> void:
 
 func on_player_spawned(p) -> void:
 	p.parkour = Net.lab != "lava_moves"
-	if round_n > 0 and phase == "play":
+	if round_n > 0 and phase == "play" and Net.lab != "lava_jump_net":
 		toast[p.peer_id] = true
 		_to_lurker(p, p.global_position)
 
@@ -1021,6 +1021,12 @@ func round_tick(dt: float) -> void:
 		return
 	if Net.lab == "lava_moves":
 		_lab_moves_tick(dt)
+		return
+	if Net.lab == "lava_jump_feel":
+		_lab_feel_tick(dt)
+		return
+	if Net.lab == "lava_jump_net":
+		_lab_jnet_tick(dt)
 		return
 	if Net.lab == "lava_routes":
 		_lab_routes_tick(dt)
@@ -1709,6 +1715,8 @@ func _c_state(d: Dictionary) -> void:
 # ------------------------------------------------------------------ client visuals
 
 func _process(dt: float) -> void:
+	if Net.lab == "lava_jump_client":
+		_jnet_client(dt)
 	if Net.dedicated or game == null or _lava_node == null or _cl.is_empty():
 		return
 	var want := float(_cl.get("y", LAVA0))
@@ -1962,6 +1970,9 @@ func bot_input(pid: int, t: float) -> Dictionary:
 					b |= 1
 			elif pos.y > _B(k) + CLEAR - 0.8:
 				mv = to.normalized()
+	# a jump is held until the top, like a person does (parkour: letting go early cuts the jump short)
+	if not grounded and p.climbing == null and p.linear_velocity.y > 0.0 and int(game.inputs.get(pid, {}).get("b", 0)) & 1:
+		b |= 1
 	# stuck on one waypoint: start the route again (or try another)
 	if float(pl.t) > (8.0 if str(w.a) == "climb" else 6.0):
 		pl.tries = int(pl.tries) + 1
@@ -2341,15 +2352,16 @@ func _build_moves_rig() -> void:
 
 
 ## [name, parkour, start, seconds, input(t) -> [move Vector2, buttons]]
+## Parkour tests hold jump (0.6 s): a parkour jump is as high as you hold it (a 0.06 s tap is a short hop).
 func _moves_tests() -> Array:
 	var up := Vector2(0, -1)
 	return [
 		["jump_h", false, RIG + Vector3(0, 0.95, 2), 1.6, func(t): return [Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["jump_h_pk", true, RIG + Vector3(0, 0.95, 2), 1.6, func(t): return [Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["mantle_22", true, RIG + Vector3(0, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["mantle_26", true, RIG + Vector3(5, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["mantle_26_run", true, RIG + Vector3(5, 0.95, 2.5), 2.5, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.95 and t < 1.01 else 0]],
-		["mantle_34", true, RIG + Vector3(10, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
+		["jump_h_pk", true, RIG + Vector3(0, 0.95, 2), 1.6, func(t): return [Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
+		["mantle_22", true, RIG + Vector3(0, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
+		["mantle_26", true, RIG + Vector3(5, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
+		["mantle_26_run", true, RIG + Vector3(5, 0.95, 2.5), 2.5, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.95 and t < 1.6 else 0]],
+		["mantle_34", true, RIG + Vector3(10, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
 		["no_mantle_off", false, RIG + Vector3(0, 0.95, -1.6), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
 		["step_10", true, RIG + Vector3(15, 0.95, 0.2), 2.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 0]],
 		["coyote", false, RIG + Vector3(20.4, 1.95, 0), 1.6, func(t): return [Vector2(1, 0) if t > 0.2 else Vector2.ZERO, 16 | (1 if _mv.get("left_t", 99.0) + 0.08 < t and t < _mv.get("left_t", 99.0) + 0.14 else 0)]],
@@ -2357,13 +2369,13 @@ func _moves_tests() -> Array:
 		["buffer", false, RIG + Vector3(0, 0.95, 2), 2.0, func(t): return [Vector2.ZERO, 1 if (t > 0.3 and t < 0.36) or (_mv.get("fall_t", 99.0) < t and t < _mv.get("fall_t", 99.0) + 0.06) else 0]],
 		["edge_jump", false, RIG + Vector3(21.12, 1.9, 0), 1.2, func(t): return [Vector2.ZERO, 1 if t > 0.25 and t < 0.31 else 0]],
 		["ladder", true, RIG + Vector3(25, 0.95, -1.4), 5.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 0]],
-		["rope", true, RIG + Vector3(30, 0.95, 0.6), 5.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["rope_leap", true, RIG + Vector3(30, 0.95, 0.6), 3.0, func(t): return [up if t > 0.2 and t < 1.2 else (Vector2(0, 1) if t >= 1.2 else Vector2.ZERO), 1 if (t > 0.3 and t < 0.36) or (t > 1.2 and t < 1.26) else 0]],
+		["rope", true, RIG + Vector3(30, 0.95, 0.6), 5.0, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
+		["rope_leap", true, RIG + Vector3(30, 0.95, 0.6), 3.0, func(t): return [up if t > 0.2 and t < 1.2 else (Vector2(0, 1) if t >= 1.2 else Vector2.ZERO), 1 if (t > 0.3 and t < 0.9) or (t > 1.2 and t < 1.26) else 0]],
 		["air_off", false, RIG + Vector3(45, 0.95, 2), 1.3, func(t): return [Vector2(1, 0) if t > 0.55 and t < 0.85 else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["air_pk", true, RIG + Vector3(45, 0.95, 2), 1.3, func(t): return [Vector2(1, 0) if t > 0.55 and t < 0.85 else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
+		["air_pk", true, RIG + Vector3(45, 0.95, 2), 1.3, func(t): return [Vector2(1, 0) if t > 0.55 and t < 0.85 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
 		["wall_off", false, RIG + Vector3(35, 0.95, -1.7), 2.5, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["wall_pk", true, RIG + Vector3(35, 0.95, -1.7), 2.5, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
-		["perch_land", true, RIG + Vector3(40, 0.95, 0.6), 2.0, func(t): return [up if t > 0.2 and t < 0.75 else Vector2.ZERO, 1 if t > 0.3 and t < 0.36 else 0]],
+		["wall_pk", true, RIG + Vector3(35, 0.95, -1.7), 2.5, func(t): return [up if t > 0.2 and not _mv.has("stop") else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
+		["perch_land", true, RIG + Vector3(40, 0.95, 0.6), 2.0, func(t): return [up if t > 0.2 and t < 0.75 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0]],
 	]
 
 
@@ -2463,8 +2475,9 @@ func _moves_report() -> void:
 	var jh := float(R.jump_h.rise_m)
 	if jh < 1.2 or jh > 1.6:
 		f.append("jump height %.2f m" % jh)
-	if absf(float(R.jump_h_pk.rise_m) - jh) > 0.08:
-		f.append("parkour changes the jump height")
+	var jp := float(R.jump_h_pk.rise_m)
+	if jp < 1.3 or jp > 1.65:
+		f.append("parkour jump height %.2f m (held)" % jp)
 	if not R.mantle_22.on_top:
 		f.append("no mantle onto a 2.2 m ledge")
 	if not R.mantle_26.on_top:
@@ -2496,7 +2509,7 @@ func _moves_report() -> void:
 	for w in ["wall_off", "wall_pk"]:
 		if float(R[w].down_t) > 1.6:
 			f.append("%s: sticks to the wall" % w)
-		if float(R[w].rise) < 0.9 * jh:
+		if float(R[w].rise) < 0.9 * (jp if w == "wall_pk" else jh):
 			f.append("%s: a jump against a wall loses height (%.2f m)" % [w, float(R[w].rise)])
 	if not R.perch_land.on_perch:
 		f.append("couldn't land on a 0.6 m perch")
@@ -2504,6 +2517,265 @@ func _moves_report() -> void:
 		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
 	lab_report()
 
+
+# ------------------------------------------------------------------ lava_jump_feel: platformer jump numbers
+## Parkour on, on the open ground of the moves rig (lane z = +10, running +x). Each test: a run-up, a jump,
+## then what happens up to SETTLE s after landing. [name, start x, seconds, input(t) -> [move, buttons]]
+## Measures take-off speed, rise, air time, distance, speed at landing, slide after landing, turnaround.
+var _jf_i := -1
+var _jf_t := 0.0
+var _jf := {}
+var _jf_res := {}
+
+
+func _feel_tests() -> Array:
+	var fwd := Vector2(1, 0)
+	var J := 1
+	var S := 16
+	return [
+		# standing: hold jump (full height) / tap it (short hop)
+		["stand_hold", -20.0, 2.0, func(t): return [Vector2.ZERO, J if t > 0.3 and t < 1.0 else 0]],
+		["stand_tap", -20.0, 2.0, func(t): return [Vector2.ZERO, J if t > 0.3 and t < 0.35 else 0]],
+		# running jumps: 1.2 s run-up, jump held 0.6 s, stick held forward the whole way
+		["walk_jump", -24.0, 3.0, func(t): return [fwd if t < 2.2 else Vector2.ZERO, J if t > 1.2 and t < 1.8 else 0]],
+		["sprint_jump", -24.0, 3.0, func(t): return [fwd if t < 2.2 else Vector2.ZERO, S | (J if t > 1.2 and t < 1.8 else 0)]],
+		# sprint jump, then let go of everything at take-off (momentum, and the stop after landing)
+		["sprint_let_go", -24.0, 3.5, func(t): return [fwd if t < 1.2 else Vector2.ZERO, (S if t < 1.2 else 0) | (J if t > 1.2 and t < 1.8 else 0)]],
+		# sprint jump, pull the stick back in the air (air braking)
+		["sprint_brake", -24.0, 3.0, func(t): return [fwd if t < 1.25 else -fwd, (S if t < 1.25 else 0) | (J if t > 1.2 and t < 1.8 else 0)]],
+		# sprint, then reverse the stick on the ground (turnaround)
+		["turnaround", -24.0, 2.5, func(t): return [fwd if t < 1.2 else -fwd, S]],
+	]
+
+
+func _lab_feel_tick(dt: float) -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	_lab_safe[1] = true
+	lava_y = -20.0
+	var tests := _feel_tests()
+	if OS.has_environment("LAVA_FEEL_ONLY"):   # (frame strips: one test only)
+		tests = tests.filter(func(T): return str(T[0]) == OS.get_environment("LAVA_FEEL_ONLY"))
+	if _jf_i < 0 or _jf_t > float(tests[_jf_i][2]):
+		if _jf_i >= 0:
+			_feel_finish(tests[_jf_i][0])
+		_jf_i += 1
+		_jf_t = 0.0
+		if _jf_i >= tests.size():
+			if OS.has_environment("LAVA_FEEL_ONLY"):
+				lab_m = _jf_res.duplicate()
+				lab_report()
+				return
+			_feel_report()
+			return
+		host.parkour = true
+		host._parkour_off()
+		var at := RIG + Vector3(float(tests[_jf_i][1]), 0.95, 10.0)
+		respawn(host, at)
+		host.global_basis = Basis()
+		host.linear_velocity = Vector3.ZERO
+		_jf = {"jumps0": int(host.pk_stats.jumps), "y0": at.y, "max_y": -99.0}
+		return
+	_jf_t += dt
+	var T: Array = tests[_jf_i]
+	var io: Array = (T[3] as Callable).call(_jf_t)
+	game.inputs[1] = {"m": io[0], "b": io[1]}
+	var pos: Vector3 = host.global_position
+	var v: Vector3 = host.linear_velocity
+	var hs := Vector2(v.x, v.z).length()
+	var g: bool = host._ground() != null
+	_jf["tilt"] = maxf(float(_jf.get("tilt", 0.0)), rad_to_deg(host.global_basis.y.angle_to(Vector3.UP)))
+	if OS.has_environment("LAVA_DEBUG") and fmod(_jf_t, 0.05) < dt:
+		print("%s t%.2f x%.2f y%.2f v(%.2f,%.2f) g%s in%s" % [T[0], _jf_t, pos.x - RIG.x, pos.y, v.x, v.y, g, str(io)])
+	# LAVA_STRIP=dir (a window run, not headless): a frame every 4 ticks from 0.9 s to 2.4 s (run-up, jump, landing)
+	if OS.has_environment("LAVA_STRIP") and _jf_t > 0.9 and _jf_t < 2.4 and int(_jf_t * 60.0) % 4 == 0:
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/%s_%03d.png" % [OS.get_environment("LAVA_STRIP"), str(T[0]), int(_jf_t * 60.0)])
+	var jumped: bool = int(host.pk_stats.jumps) > int(_jf.jumps0)
+	if not jumped:
+		_jf["y0"] = pos.y
+		_jf["pre_hs"] = hs
+	elif not _jf.has("off_t"):
+		_jf["off_t"] = _jf_t
+		_jf["off_x"] = pos.x
+		_jf["off_hs"] = float(_jf.get("pre_hs", hs))
+	if jumped and not _jf.has("land_t"):
+		_jf["max_y"] = maxf(float(_jf.max_y), pos.y)
+		if _jf_t - float(_jf.off_t) > 0.15:
+			_jf["min_air_hs"] = minf(float(_jf.get("min_air_hs", 99.0)), hs)
+		if g and v.y <= 0.1 and _jf_t - float(_jf.off_t) > 0.15:
+			_jf["land_t"] = _jf_t
+			_jf["land_x"] = pos.x
+			_jf["land_hs"] = hs
+			_jf["land_vx"] = v.x
+	if _jf.has("land_t") and not _jf.has("stop_x") and hs < 0.3:
+		_jf["stop_x"] = pos.x
+		_jf["stop_t"] = _jf_t
+	if str(T[0]) == "turnaround":
+		if _jf_t < 1.2:
+			_jf["top_vx"] = v.x
+		elif not _jf.has("back_t") and v.x < -SPEED_WALK * 0.9:
+			_jf["back_t"] = _jf_t - 1.2
+
+
+const SPEED_WALK := 5.5
+
+
+func _feel_finish(name: String) -> void:
+	var r := {}
+	if name == "turnaround":
+		r = {"top_vx": snappedf(float(_jf.get("top_vx", 0.0)), 0.01), "back_t": snappedf(float(_jf.get("back_t", 9.0)), 0.01)}
+	else:
+		r = {"rise": snappedf(float(_jf.max_y) - float(_jf.y0), 0.01),
+			"air_t": snappedf(float(_jf.get("land_t", 9.0)) - float(_jf.get("off_t", 0.0)), 0.01),
+			"off_hs": snappedf(float(_jf.get("off_hs", 0.0)), 0.01),
+			"min_air_hs": snappedf(float(_jf.get("min_air_hs", 0.0)), 0.01),
+			"land_hs": snappedf(float(_jf.get("land_hs", 0.0)), 0.01),
+			"dist": snappedf(float(_jf.get("land_x", 0.0)) - float(_jf.get("off_x", 0.0)), 0.01),
+			"slide": snappedf(float(_jf.get("stop_x", 99.0)) - float(_jf.get("land_x", 0.0)), 0.01)}
+	r["tilt_deg"] = snappedf(float(_jf.get("tilt", 0.0)), 0.1)
+	_jf_res[name] = r
+
+
+func _feel_report() -> void:
+	lab_m = _jf_res.duplicate()
+	var R := _jf_res
+	var f: Array = []
+	if not OS.has_environment("LAVA_FEEL_NOCHECK"):
+		var h := float(R.stand_hold.rise)
+		if h < 1.35 or h > 1.65:
+			f.append("full jump %.2f m (want 1.35-1.65: the tower's steps are built for ~1.4)" % h)
+		if float(R.stand_tap.rise) > 0.6 * h:
+			f.append("a tap isn't a short hop (%.2f m vs %.2f m)" % [float(R.stand_tap.rise), h])
+		if float(R.stand_tap.rise) < 0.25:
+			f.append("a tap barely leaves the ground (%.2f m)" % float(R.stand_tap.rise))
+		if float(R.stand_hold.air_t) > 1.0:
+			f.append("floaty: %.2f s in the air for a standing jump" % float(R.stand_hold.air_t))
+		var sj: Dictionary = R.sprint_jump
+		if float(sj.land_hs) < 0.9 * float(sj.off_hs):
+			f.append("sprint speed lost in the air (%.2f -> %.2f m/s)" % [float(sj.off_hs), float(sj.land_hs)])
+		if float(sj.dist) < 1.25 * float(R.walk_jump.dist):
+			f.append("a sprint jump doesn't go much further than a walking one (%.2f vs %.2f m)" % [float(sj.dist), float(R.walk_jump.dist)])
+		if float(sj.rise) < float(R.stand_hold.rise) - 0.02:
+			f.append("a sprint jump is lower than a standing one")
+		var lg: Dictionary = R.sprint_let_go
+		if float(lg.land_hs) < 0.75 * float(lg.off_hs):
+			f.append("no stick in the air brakes you hard (%.2f -> %.2f m/s)" % [float(lg.off_hs), float(lg.land_hs)])
+		if float(lg.slide) > 1.0:
+			f.append("slides %.2f m after landing" % float(lg.slide))
+		if float(R.sprint_brake.dist) > 0.7 * float(sj.dist):
+			f.append("pulling back in the air doesn't slow you (%.2f vs %.2f m)" % [float(R.sprint_brake.dist), float(sj.dist)])
+		for k in R:
+			if float(R[k].tilt_deg) > 3.0:
+				f.append("%s: the body tilts %.1f deg (parkour players stand straight)" % [k, float(R[k].tilt_deg)])
+		if float(R.turnaround.back_t) > 0.45:
+			f.append("slow turnaround on the ground (%.2f s)" % float(R.turnaround.back_t))
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
+
+
+# ------------------------------------------------------------------ lava_jump_net: a real --join client
+## The host spawns a headless `--join` client (--lab=lava_jump_client) that presses the real "jump" action
+## (Input.action_press, so it goes through game.gd's input path and ENet): holds and taps, one jump every
+## 1.5 s. The server puts that player on the rig's open ground and measures each jump's rise. Pass: the held
+## jumps are full height, the taps are short hops (the release reached the server).
+var _jn := {"t": 0.0, "pid": 0, "kid": 0, "jumps": [], "cur": {}, "log": ""}
+const JN_SEQ := [0.6, 0.05, 0.6, 0.05, 0.3, 0.6]   # how long the client holds jump, jump by jump
+var _jc_t := -1.0
+
+
+func _lab_jnet_tick(dt: float) -> void:
+	_jn.t = float(_jn.t) + dt
+	lava_y = -20.0
+	if game.players_by_peer.has(1):
+		_lab_safe[1] = true
+	if int(_jn.kid) == 0:
+		var path := ProjectSettings.globalize_path("user://lab_lavajump%s.log" % Net.Wallet.lab_tag())
+		DirAccess.remove_absolute(path)
+		_jn.log = path
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Jumper", "--lab=lava_jump_client"])
+		_jn.kid = OS.create_process(OS.get_executable_path(), args)
+	if int(_jn.pid) == 0:
+		for pid in game.players_by_peer:
+			if int(pid) != 1:
+				_jn.pid = int(pid)
+				var p = game.players_by_peer[pid]
+				p.parkour = true
+				respawn(p, RIG + Vector3(-20, 0.95, 14))
+				_jn["j0"] = int(p.pk_stats.jumps)
+				_jn["t_in"] = _jn.t
+	else:
+		var p = game.players_by_peer.get(int(_jn.pid))
+		if p != null:
+			_lab_safe[int(_jn.pid)] = true
+			var held: bool = int(game.inputs.get(int(_jn.pid), {}).get("b", 0)) & 1
+			var c: Dictionary = _jn.cur
+			if int(p.pk_stats.jumps) > int(_jn.j0):
+				_jn.j0 = int(p.pk_stats.jumps)
+				if not c.is_empty():
+					(_jn.jumps as Array).append(c)
+				c = {"y0": p.global_position.y, "max": p.global_position.y, "held_s": 0.0}
+				_jn["t_j"] = _jn.t
+				_jn.cur = c
+			if not c.is_empty():
+				c["max"] = maxf(float(c["max"]), p.global_position.y)
+				if held:
+					c["held_s"] = float(c["held_s"]) + dt
+	var done: bool = (_jn.jumps as Array).size() >= JN_SEQ.size() - 1 and not (_jn.cur as Dictionary).is_empty() and float(_jn.t) - float(_jn.get("t_j", 0.0)) > 1.4
+	if done or float(_jn.t) > 200.0:   # (a fresh headless client can take a minute to load the tower)
+		if not (_jn.cur as Dictionary).is_empty():
+			(_jn.jumps as Array).append(_jn.cur)
+		if int(_jn.kid) > 0:
+			OS.kill(int(_jn.kid))
+		var rises: Array = []
+		var held_s: Array = []
+		for c in _jn.jumps:
+			rises.append(snappedf(float(c["max"]) - float(c["y0"]), 0.01))
+			held_s.append(snappedf(float(c["held_s"]), 0.02))
+		var f: Array = []
+		if rises.size() < JN_SEQ.size():
+			f.append("only %d of %d jumps arrived" % [rises.size(), JN_SEQ.size()])
+		else:
+			for i in JN_SEQ.size():
+				var r := float(rises[i])
+				if float(JN_SEQ[i]) >= 0.6 and r < 1.3:
+					f.append("jump %d held %.2f s: only %.2f m" % [i + 1, float(JN_SEQ[i]), r])
+				if float(JN_SEQ[i]) <= 0.05 and r > 0.7:
+					f.append("jump %d tapped: %.2f m (the release didn't cut it)" % [i + 1, r])
+			if float(rises[4]) <= float(rises[1]) or float(rises[4]) >= float(rises[0]):
+				f.append("a 0.3 s hold isn't between a tap and a full jump")
+		var cl := ""
+		var fa := FileAccess.open(str(_jn.log), FileAccess.READ)
+		if fa != null:
+			cl = fa.get_as_text()
+		if cl.count("SCRIPT ERROR") > 0:
+			f.append("client script errors")
+		lab_m = {"rises": rises, "held_s": held_s, "client_peer": Net.is_peer(int(_jn.pid))}
+		if not f.is_empty():
+			lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+		lab_report()
+
+
+## Client side: once our body is in, press the real jump action by the JN_SEQ schedule.
+func _jnet_client(dt: float) -> void:
+	if game == null or not game.players_by_peer.has(Net.my_id()):
+		return
+	if _jc_t == -1.0:
+		_jc_t = -2.0   # (2 s to land on the rig after the server moves us)
+	var was := _jc_t
+	_jc_t += dt
+	for i in JN_SEQ.size():
+		var t0 := 1.5 * i
+		if _jc_t >= t0 and was < t0:
+			Input.action_press("jump")
+		var t1 := t0 + float(JN_SEQ[i])
+		if _jc_t >= t1 and was < t1:
+			Input.action_release("jump")
 
 # ------------------------------------------------------------------ the end of a match (labs)
 
