@@ -755,6 +755,12 @@ Per game:
   strength, 420 N each in a real game): dragged along the floor at x0.4 (most of its weight taken off, sideways
   pull only; it can't be lifted onto anything), and lost only when it trails 2.4 m behind you. People, ropes and
   tools keep the old spring and x0.7. Lab: `carry_class` (2 / 15 / 35 / 60 kg at real strength).
+- **Camera vs scenery** (`Build.cam_block` / `Build.cam_clear`, `camera_rig.gd`, 2026-12-03): the orbit camera's
+  spring arm only hits colliders (layer 1), so after a shove it could end up inside a background tree or house
+  (Big Rick: one green leaf over the whole screen). `Build.surround` registers every house and tree it places
+  as a camera blocker (its model box; trees at 80 % width), and the rig shortens the arm to stop 0.4 m before
+  the first one. Not physics bodies (nothing else is affected, the dedicated server has none). Scenery placed
+  some other way can call `Build.cam_block(Build.model(...))`. Lab: `cam_block`.
 - **Teams:** `mode.team_of()` and hats. **Team identity** (every team game, `scripts/teams.gd` +
   `scripts/ui/team_banner.gd`): every body with a team (spawn data `team`) is tinted in the team colour (a 38%
   see-through overlay, so the chosen look and clothes still show) with a team-colour outline; at the start a 3 s
