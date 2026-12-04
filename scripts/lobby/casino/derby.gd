@@ -318,12 +318,8 @@ func _tote_board() -> void:
 		var y := 0.66 - i * 0.33
 		L.glow(tb, Vector3(0.24, 0.24, 0.02), Vector3(-3.25, y, 0.08), COLS[i], 1.6)
 		var row: Array = []
-		for col in [[-3.05, 0.0068, Color(0.95, 1.0, 0.85)], [-0.55, 0.0068, Color(1, 0.85, 0.3)], [0.15, 0.0062, Color(0.75, 0.9, 0.75)]]:
-			var l := _tote_label(tb, Vector3(0, y, 0.08), float(col[1]), col[2])
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			l.width = 1200
-			l.autowrap_mode = TextServer.AUTOWRAP_OFF
-			l.position.x = float(col[0]) + l.width * l.pixel_size * 0.5   # (left edge at the column)
+		for col in [[-2.0, 0.0068, Color(0.95, 1.0, 0.85)], [-0.2, 0.0068, Color(1, 0.85, 0.3)], [1.9, 0.0062, Color(0.75, 0.9, 0.75)]]:
+			var l := _tote_label(tb, Vector3(float(col[0]), y, 0.08), float(col[1]), col[2])   # (three centred columns)
 			row.append(l)
 		_tote_rows.append(row)
 	_tote_call = _tote_label(tb, Vector3(0, -1.3, 0.08), 0.0062, Color(1, 0.6, 0.35))

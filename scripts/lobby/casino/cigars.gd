@@ -283,7 +283,7 @@ func _make_vis(p) -> Dictionary:
 	root.name = "Cigar"
 	if anchor != null:
 		anchor.add_child(root)
-		root.position = Vector3(0.05, 0.02, 0.16)   # (the mouth, a little to the right: a face item sits about here)
+		root.position = Vector3(0.02, 0.09, 0.165)   # (the mouth, a little to the right: a face item sits about here)
 	else:
 		p.add_child(root)   # (no rigged body: in front of the face)
 		root.position = Vector3(0.05, 0.62, 0.22)
