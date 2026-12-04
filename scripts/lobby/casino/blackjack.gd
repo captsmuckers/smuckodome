@@ -456,6 +456,18 @@ func _pay() -> void:
 	_dirty = true
 
 
+## Gone: a bet before the deal comes back; dealt cards play out (the hand stands) and settle as usual.
+func on_gone(pid: int) -> bool:
+	if phase != "bets":
+		return false
+	for i in hands.keys():
+		if int(hands[i].pid) == pid:
+			hands.erase(i)
+	_dirty = true
+	_check_all_locked()   # (everyone left has bet: deal)
+	return true
+
+
 func teardown() -> void:
 	hands.clear()
 

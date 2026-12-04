@@ -557,10 +557,7 @@ func tick(dt: float) -> void:
 	for f in flying.duplicate():
 		if _now >= float(f.land):
 			flying.erase(f)
-			if game.players_by_peer.has(int(f.pid)):
-				_landed(f)
-			else:
-				casino.refund(id, int(f.pid))   # (left the server mid-drop)
+			_landed(f)   # (left the server mid-drop: it still lands as rolled; settle pays their wallet file)
 
 
 ## Server: player pid buys a ball for `bet` chips (MIN_BET..MAX_BET), dropped in x metres from the board's left
@@ -580,6 +577,11 @@ func drop(pid: int, bet: int, x := -1.0) -> String:
 	elif err == "limit":
 		kp.flash(pid, "LET ONE LAND")
 	return err
+
+
+## Gone: a ball in the air lands where it was rolled and pays as usual.
+func on_gone(_pid: int) -> bool:
+	return false
 
 
 func teardown() -> void:

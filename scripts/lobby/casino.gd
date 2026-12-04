@@ -264,6 +264,11 @@ func _refund_leavers() -> void:
 		var back := 0
 		var free := 0
 		for tid in escrow:
+			if not escrow[tid].has(pid):
+				continue
+			var t = tables.get(tid)
+			if t != null and not t.on_gone(int(pid)):
+				continue   # (riding on an outcome already: the table settles it; settle() -> credit() -> their file)
 			back += int(escrow[tid].get(pid, 0))
 			escrow[tid].erase(pid)
 			free += _take_free(tid, pid, int(1e9))

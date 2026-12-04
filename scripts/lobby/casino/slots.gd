@@ -531,6 +531,14 @@ func _tick_spray() -> void:
 		bcast("_c_jp", [jackpot])
 
 
+## Gone: reels already spinning stop where they were rolled and pay as usual.
+func on_gone(pid: int) -> bool:
+	for m in machines:
+		if m.spin and int(m.spinner) == pid:
+			return false
+	return true
+
+
 func teardown() -> void:
 	# Sprayed chips the winner didn't pick up are still theirs (fair play, 2026-12-03).
 	for c in spray:

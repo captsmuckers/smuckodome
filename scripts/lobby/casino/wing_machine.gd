@@ -368,6 +368,12 @@ func walk_away() -> void:
 	cash_out("away")
 
 
+## Gone: tick() cashes the round out like walking off (the stake back before the first step); a decided
+## round (a Keno draw shown) pays what it drew. Nothing is refunded early.
+func on_gone(_pid: int) -> bool:
+	return false
+
+
 ## The lobby is closing (casino.teardown calls this before it refunds the escrow): cash out like walking off.
 func cash_up() -> void:
 	walk_away()

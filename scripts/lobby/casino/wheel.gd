@@ -416,6 +416,16 @@ func _resolve() -> void:
 	_dirty = true
 
 
+## Gone: bets come back before the spin; once the wheel's turning they ride.
+func on_gone(pid: int) -> bool:
+	if phase != "bets":
+		return false
+	bets = bets.filter(func(b): return int(b.pid) != pid)
+	ready_to_spin.erase(pid)
+	_dirty = true
+	return true
+
+
 func teardown() -> void:
 	bets.clear()
 

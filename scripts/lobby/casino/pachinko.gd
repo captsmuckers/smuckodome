@@ -674,6 +674,11 @@ func nudge(pid: int, i: int) -> void:
 	_sync()
 
 
+## Gone: balls already in the air land and pay as usual (the escrow holds only those).
+func on_gone(_pid: int) -> bool:
+	return false
+
+
 func teardown() -> void:
 	flying.clear()   # (casino.teardown refunds the escrow: balls in the air go back)
 
