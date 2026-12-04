@@ -3,10 +3,11 @@ extends RefCounted
 ## the field list there), then list it here. The server picks one per match (--pb-map=<id> forces it) and
 ## tells every client, which builds the same map (paintball.gd _c_map).
 ##
-## How a match gets its map: the least recently played map that suits the head count (small maps want
-## at most 10 players, large ones at least 6, and no map takes more than 2 x its max_team: 13-16 players play
-## PINECONE PARK or the MALL; with nothing fitting, any map). The lobby's vote card says
-## "a new map every match"; the map name is on the round-1 announcement and the score bar.
+## How a match gets its map: the host's DEFAULT map if set, else the least recently played map that suits the
+## head count (small maps want at most 10 players, large ones at least 6, and no map takes more than 2 x its
+## max_team: 13-16 players play PINECONE PARK or the MALL; with nothing fitting, any map). Then the pre-game's
+## MAP VOTE (scripts/map_vote.gd) can switch it (range_of() greys the cards). The map name is on the round-1
+## announcement and the score bar.
 
 const MAPS := {
 	"backyard": preload("res://scripts/modes/paintball/maps/backyard.gd"),
@@ -23,6 +24,12 @@ static var played: Array = []   # map ids, most recent last (this server session
 
 static func make(id: String):
 	return (MAPS[id] if MAPS.has(id) else MAPS[ORDER[0]]).new()
+
+
+## The head count a map suits: [lo, hi] (the rotation's rule below; the pre-game map vote greys out the rest).
+static func range_of(id: String) -> Array:
+	var fits: Array = SIZE_FITS.get(size_of(id), [0, 99])
+	return [maxi(1, int(fits[0])), mini(int(fits[1]), 2 * int(make(id).max_team))]
 
 
 static func size_of(id: String) -> String:

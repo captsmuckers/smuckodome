@@ -200,6 +200,17 @@ func server_tick(dt: float) -> void:
 		cast(1, "tug")
 	if Net.lab == "vote_start" and game.players_by_peer.has(901) and not _forced:
 		start_now_by(1)
+	# --lab=vote_hoststart: the host has BRIDGE selected, the AFK guest voted TUG (a tie that used to roll
+	# at random), and the host's own vote never arrived: Start must load BRIDGE (vote_<x> prints "picked").
+	if Net.lab == "vote_hoststart" and not game.players_by_peer.has(901) and game.players_by_peer.has(1):
+		game.spawn("player", spawn_center + Vector3(2, 0.5, 0), {"peer": 901, "name": "AFK", "color": Color.GRAY})
+	if Net.lab == "vote_hoststart" and game.players_by_peer.has(901) and not _forced and countdown < 0:
+		if not Net.players.has(901):
+			var e: Dictionary = Net.players.get(1, {}).duplicate()
+			e["name"] = "AFK"
+			Net.players[901] = e
+		cast(901, "tug")
+		start_now_by(1, "bridge")
 	# --lab=vote_random: a random Teams vote must load a Teams game other than the last one played.
 	if Net.lab == "vote_random" and not votes.has(1) and game.players_by_peer.has(1):
 		last_played = "tug"
@@ -366,6 +377,9 @@ func _vote_order_lab() -> void:
 		vm.my_vote = "kart"
 		if not OS.get_cmdline_user_args().has("--closed"):   # --closed: the HUD tally instead
 			vm.open()
+		for a in OS.get_cmdline_user_args():   # --vote-card=<id>: that card in the details panel
+			if str(a).begins_with("--vote-card="):
+				vm._select.call_deferred(str(a).substr(12))
 		return
 	var first := {"kart": [me, "Ann"], "elevator": ["Bob", "Cat", "Dan"], "random:Teams": ["Eve"]}
 	vm.open()
@@ -640,6 +654,8 @@ func cast(pid: int, id: String) -> void:
 	if ok and Net.players.has(pid):
 		votes[pid] = id
 		game.announce("%s votes %s" % [pname_of(pid), _name_of(id)])
+	elif Net.players.has(pid):
+		Net.log_line("Vote from %s refused: %s" % [pname_of(pid), id])
 
 
 func _name_of(id: String) -> String:
@@ -771,22 +787,27 @@ static func random_pick(filter: String, n := -1) -> String:
 
 ## Client -> server: the host's "Start now" (votes so far decide; no votes = a random game).
 @rpc("any_peer", "call_remote", "reliable")
-func start_now() -> void:
+func start_now(pick := "") -> void:
 	if multiplayer.is_server():
-		start_now_by(multiplayer.get_remote_sender_id())
+		start_now_by(multiplayer.get_remote_sender_id(), pick)
 
 
-func start_now_by(pid: int) -> void:
+func start_now_by(pid: int, pick := "") -> void:
 	if pid == 0:
 		pid = 1
 	if not Net.is_host(pid) or _forced:
 		return
+	if pick != "":
+		cast(pid, pick)   # the tile the host has selected (their vote may not have reached us, or was refused)
 	_forced = true
+	_forced_by = pid
 	game.announce("%s is starting the next game" % pname_of(pid))
 
 
 var window := -1.0     # seconds until voting closes (-1 = nobody has voted yet)
 var _forced := false   # the host pressed Start now
+var _forced_by := 0    # ...this host: their own pick starts (2026-12-03: a tie with another vote, or a lost vote,
+                       # used to start a random game: Lawn Chairs / Moving Day instead of the one selected)
 
 
 func _tally(dt: float) -> void:
@@ -807,7 +828,7 @@ func _tally(dt: float) -> void:
 	if closing:
 		if countdown < 0:
 			countdown = VOTE_TIME
-			_leader_id = _winner()
+			_leader_id = _host_pick() if _forced and votes.has(_forced_by) else _winner()
 		countdown -= dt
 		if countdown <= 0:
 			countdown = -1.0
@@ -815,6 +836,7 @@ func _tally(dt: float) -> void:
 			var how := {"voted": voted, "total": total, "forced": _forced, "window_left": snappedf(window, 0.1)}
 			votes.clear()
 			_forced = false
+			_forced_by = 0
 			window = -1.0
 			last_played = "towers" if pick in ["ltw", "tltw"] else pick
 			if Net.lab.begins_with("vote"):
@@ -865,6 +887,15 @@ func _winner() -> String:
 
 var _leader_id := ""
 var _leader_random := false
+
+
+## The host pressed Start: their own vote is the game (random picks still roll).
+func _host_pick() -> String:
+	var win: String = entry_of(votes[_forced_by])
+	_leader_random = win.begins_with("random")
+	if _leader_random:
+		win = random_pick(filter_of(win), players().size())
+	return mode_for(win)
 
 
 ## The prompt your own client shows while standing in the mirror booth.

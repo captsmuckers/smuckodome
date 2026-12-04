@@ -146,7 +146,9 @@ func request_mode(id: String) -> void:
 func server_load_mode(id: String) -> void:
 	_state = "play"
 	# After a practice round the same match reloads for real: same teams (scripts/pregame.gd).
-	var keep_plan = mode.team_plan.duplicate() if mode != null and _pregame.after_practice and id == mode_id else null
+	# (Also when the pre-game's map vote reloads the mode on the winning map.)
+	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.switching) and id == mode_id else null
+	_pregame.before_load(id)   # the host's default map for a mode with a map vote (scripts/map_vote.gd)
 	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
 	_bcast("_c_load_mode", [id])
@@ -160,6 +162,9 @@ func server_load_mode(id: String) -> void:
 	if id != "lobby":
 		mode.team_plan = keep_plan if keep_plan != null else Teams.plan_peers(Net.players)
 		order = Teams.spawn_order(mode.team_plan)
+		for pid in Net.players:   # (a kept plan misses people who joined during the pre-game / practice)
+			if not order.has(pid):
+				order.append(pid)
 	mode.server_start()
 	for pid in order:
 		spawn_player(pid)
@@ -367,6 +372,8 @@ func _physics_process(dt: float) -> void:
 		elif _pregame.practicing:
 			h["practice"] = maxi(ceili(_pregame.practice_t), 0)
 		h["practice_ok"] = _pregame.allowed
+		if mode_id == "lobby":
+			h["map_def"] = Pregame.MapVote.defaults()   # (the vote menu's host DEFAULT MAP buttons)
 		if _state == "results":
 			h["timer"] = -1.0
 			h["center"] = ""

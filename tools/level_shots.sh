@@ -32,7 +32,8 @@ extra() {
     *) echo "" ;;
   esac
 }
-# Paintball: one tile per map (from each map's cam_shot), montaged 3x2 with a caption tile.
+# Paintball: one tile per map (from each map's cam_shot), montaged 3x2 with a caption tile; each tile is also
+# the map's card in the pre-game map vote (ui/levels/paintball_<id>.png).
 pb_cam() {
   c=$(sed -n 's/^	cam_shot = "\(.*\)"/\1/p' "scripts/modes/paintball/maps/$1.gd")
   echo "${c:-0,22,30,0,0,0}"
@@ -40,18 +41,34 @@ pb_cam() {
 paintball_card() {
   tmp="$(mktemp -d)"
   for id in backyard culdesac park site mall; do
-    timeout 40 godot --path . --resolution 640x360 -- --host --port=$PORT --name=Shots --mode=paintball --no-intro --no-hud \
+    timeout 150 godot --path . --resolution 640x360 -- --host --port=$PORT --name=Shots --mode=paintball --no-intro --no-hud \
       --pb-map=$id --cam="$(pb_cam $id)" --screenshot="$tmp/$id.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/paintball $id: /"
   done
+  # one card per map for the pre-game's map vote (scripts/map_vote.gd): ui/levels/paintball_<id>.png
+  for id in backyard culdesac park site mall; do
+    [ -f "$tmp/$id.png" ] && magick "$tmp/$id.png" -resize 320x180 "$PWD/ui/levels/paintball_$id.png"
+  done
   magick -size 640x360 xc:'#2a2140' -fill '#ffe9a0' -font DejaVu-Sans-Bold -pointsize 50 -gravity center \
-    -annotate +0+0 "A NEW MAP
-EVERY MATCH" "$tmp/zz.png"
+    -annotate +0+0 "5 MAPS
+PICK ONE" "$tmp/zz.png"
   montage "$tmp/backyard.png" "$tmp/culdesac.png" "$tmp/park.png" "$tmp/site.png" "$tmp/mall.png" "$tmp/zz.png" \
     -tile 3x2 -geometry 320x180+0+0 "$PWD/ui/levels/paintball.png"
   rm -rf "$tmp"
 }
+# Cul-de-sac Cup: one card per track for the pre-game's map vote (ui/levels/kart_<id>.png).
+kart_tracks() {
+  tmp="$(mktemp -d)"
+  for spec in "court:-28,40,22,8,0,-48" "park:10,60,50,0,0,-60" "alley:-14,48,60,50,0,-30"; do
+    t=${spec%%:*}
+    timeout 150 godot --path . --resolution 640x360 -- --host --port=$PORT --name=Shots --mode=kart --no-intro --no-hud \
+      --track=$t --cam="${spec#*:}" --screenshot="$tmp/$t.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/kart $t: /"
+    [ -f "$tmp/$t.png" ] && magick "$tmp/$t.png" -resize 320x180 "$PWD/ui/levels/kart_$t.png"
+  done
+  rm -rf "$tmp"
+}
 for m in ${@:-moving elevator bombs fire bridge hottub tug siege derby kart paintball lunch tltw ltw}; do
   if [ "$m" = paintball ] && command -v montage >/dev/null; then paintball_card; continue; fi
+  [ "$m" = kart ] && command -v magick >/dev/null && kart_tracks
   c=$(cam "$m"); ca=""; [ -n "$c" ] && ca="--cam=$c"
   timeout 30 godot --path . --resolution 960x540 -- --host --port=$PORT --name=Shots --mode="$m" --no-intro --no-hud $ca $(extra "$m") \
     --screenshot="$PWD/ui/levels/$m.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/$m: /"
