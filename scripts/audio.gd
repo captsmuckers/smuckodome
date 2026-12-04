@@ -16,7 +16,15 @@ const POOL_3D := 24
 const POOL_2D := 8
 const CFG := "user://settings.cfg"
 const Music = preload("res://scripts/music.gd")
-const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof": 0.08, "jump": 0.1}
+const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof": 0.08, "jump": 0.1,
+	"dl_groan": 0.3, "dl_shuffle": 0.12, "dl_zdeath": 0.05, "dl_spawn": 0.15, "lw_wall_hit": 0.07, "lw_wall_crack": 0.1,
+	"lw_toy_pop": 0.05, "lw_flight": 0.08, "lw_toy_shot": 0.05, "cs_card_deal": 0.05, "cs_chips": 0.06}
+## Voice caps: at most this many copies of one event sound at once (big fights stay readable, not a wall of
+## noise); events not listed get VOICES. A 3D sound further than the players' max_distance from the camera
+## is skipped, so far-off fights don't steal voices from the one you're in.
+const VOICES := 5
+const CAPS := {"dl_groan": 3, "dl_shuffle": 2, "dl_zdeath": 3, "dl_smg": 4, "lw_toy_shot": 3, "lw_toy_pop": 3, "lw_flight": 3,
+	"lw_wall_hit": 3, "lw_tower_charge": 2, "lw_ult": 2, "cs_roulette": 1}
 
 static var i: Node = null   # the instance (null on headless / before Main is ready)
 static var requested := ""  # the last music set asked for (kept on headless too, for labs)
@@ -214,15 +222,33 @@ func _ok_rate(event: String, gap: float) -> bool:
 
 func _play3(event: String, pos: Vector3, size: float, pitch: float, gap := 0.03) -> void:
 	var s: Array = _streams(event)
-	if s.is_empty() or not _ok_rate(event, maxf(gap, GAPS.get(event, 0.0))):
+	if s.is_empty() or _too_far(pos) or _busy(event) or not _ok_rate(event, maxf(gap, GAPS.get(event, 0.0))):
 		return
 	var p: AudioStreamPlayer3D = _p3[_n3]
 	_n3 = (_n3 + 1) % _p3.size()
+	p.set_meta("ev", event)
 	p.stream = s[randi() % s.size()]
 	p.global_position = pos
 	p.volume_db = linear_to_db(clampf(size, 0.05, 2.0)) - 2.0
 	p.pitch_scale = pitch * randf_range(0.92, 1.08)
 	p.play()
+
+
+## Already CAPS[event] (else VOICES) copies of it playing?
+func _busy(event: String) -> bool:
+	var cap: int = CAPS.get(event, VOICES)
+	var n := 0
+	for p in _p3:
+		if p.playing and p.get_meta("ev", "") == event:
+			n += 1
+			if n >= cap:
+				return true
+	return false
+
+
+func _too_far(pos: Vector3) -> bool:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam != null and cam.global_position.distance_to(pos) > 72.0
 
 
 func _play2(event: String, vol: float) -> void:

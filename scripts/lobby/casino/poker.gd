@@ -727,7 +727,7 @@ func _start_hand() -> void:
 	cur_bet = BB
 	min_raise = BB
 	stage = "bet"
-	sfx("clink", L.at(PK + Vector3(0, 1, 0)), 0.8, 1.1)
+	sfx("cs_chips", L.at(PK + Vector3(0, 1, 0)), 0.8, 1.1)
 	_advance(bb_i)
 
 
@@ -869,7 +869,7 @@ func act(i: int, kind: String, to := 0) -> bool:
 	h.acted = true
 	h.lock = false
 	actor = -1
-	sfx("clink" if kind in ["call", "raise", "allin"] else "click", L.at(PK + rim(i, -0.6)) + Vector3(0, 1, 0), 0.6, 1.0)
+	sfx("cs_chips" if kind in ["call", "raise", "allin"] else "click", L.at(PK + rim(i, -0.6)) + Vector3(0, 1, 0), 0.6, 1.0)
 	_advance(i)
 	return true
 
@@ -918,7 +918,6 @@ func _deal_one_street() -> void:
 	deck.pop_back()   # burn
 	for k in (3 if board.is_empty() else 1):
 		board.append(deck.pop_back())
-	sfx("tick", L.at(PK + Vector3(0, 1, 0)), 0.7, 1.2)
 
 
 func _deal_street() -> void:
@@ -1302,8 +1301,6 @@ func _sync_cards() -> void:
 		else:
 			c.deal(src, w[0], int(w[1]), wait)
 			wait += 0.12
-	if _synced and not fresh.is_empty():
-		AudioS.at("tick", L.at(PK + Vector3(0, 1, 0)), 0.5, 1.3)
 	_synced = true
 
 

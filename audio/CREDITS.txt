@@ -1,6 +1,7 @@
 Sounds and music: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
 kart_engine, kart_skid, kart_horn, kart_beepback, kart_beep, kart_go: synthesized for SmuckoDome (numpy), CC0.
 pb_* (the COSMIC COOKOUT pinball's 28 sounds): synthesized for SmuckoDome (tools/gen_pinball_sfx.py), CC0.
+lw_*, dl_*, kart_lap, kart_final, kart_finish, cs_* (Lunch Wars combat, Deadline guns and coworkers, kart laps, casino cards / chips / roulette): Kenney CC0 packs (Impact Sounds, RPG Audio, Casino Audio, Digital Audio) and sounds synthesized for SmuckoDome (tools/gen_combat_sfx.py), CC0.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)
 Music: every track with its author, source, licence and where it plays is listed in audio/music.txt (and in the game under Settings > Credits).
 "Arroz Con Pollo", "Balloon Game", "Blue Ska", "Call to Adventure", "Circus of Freaks", "Crusade", "Derp Nugget", "Five Armies", "Funin and Sunin", "Galway", "Hillbilly Swing", "Hot Pursuit", "Jaunty Gumption", "Marty Gots a Plan", "Master of the Feast", "Rhinoceros", "Still Pickin", "Surf Shimmy", "The Builder", "The Entertainer", "Trouble with Tribals"

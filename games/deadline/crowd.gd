@@ -559,6 +559,8 @@ func _c_crowd(buf: PackedByteArray) -> void:
 			_v[id] = v
 			if st == S_DROP:
 				Fx.spawn(self, "poof", to + Vector3.UP * 2.4, 0.6)
+			if (st & 15) in [S_OUT, S_TEAR, S_CLIMB, S_DROP]:   # a new one coming in (not the ones already inside on a late join)
+				Audio.at("dl_spawn", to + Vector3.UP, 0.8, randf_range(0.85, 1.1))
 		else:
 			v.p0 = (v.n as Node3D).position - (v.get("off", Vector3.ZERO) as Vector3)   # (minus a crawler's slide back)
 		v.p1 = to
@@ -595,9 +597,52 @@ func _c_crowd(buf: PackedByteArray) -> void:
 			_v.erase(id)
 
 
+## Client ambience (no network: every peer picks its own): coworkers near your camera groan and mutter now and
+## then (one random one each AMB_T, more likely the more there are; Audio caps the overlap), and a moving crowd
+## shuffles its feet (one sound at the middle of the nearest few, louder the more of them).
+const AMB_T := 0.45
+const AMB_R := 22.0
+var _amb_t := 0.0
+
+
+func _ambience(dt: float) -> void:
+	_amb_t -= dt
+	if _amb_t > 0.0:
+		return
+	_amb_t = AMB_T * randf_range(0.8, 1.2)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var near: Array = []
+	for id in _v:
+		var v: Dictionary = _v[id]
+		var d := (v.n as Node3D).position.distance_to(eye)
+		if d < AMB_R:
+			near.append([d, v])
+	if near.is_empty():
+		return
+	if randf() < minf(0.55, 0.12 + 0.05 * near.size()):
+		var v: Dictionary = near[randi() % near.size()][1]
+		var k := int(v.get("k", INTERN))
+		var sc: float = KINDS[k][2]
+		Audio.at("dl_groan", (v.n as Node3D).position + Vector3.UP * 1.5 * sc, 0.55 + 0.35 * sc, clampf(1.3 - 0.3 * sc, 0.6, 1.25) * randf_range(0.9, 1.1))
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var mid := Vector3.ZERO
+	var n := 0
+	for e in near.slice(0, 6):
+		var v: Dictionary = e[1]
+		if float(v.get("spd", 0.0)) > 0.3 and int(v.get("st", 0)) in [S_WALK, S_CRAWL, S_CHARGE]:
+			mid += (v.n as Node3D).position
+			n += 1
+	if n >= 2:
+		Audio.at("dl_shuffle", mid / n, clampf(0.25 + 0.12 * n, 0.3, 1.0), randf_range(0.85, 1.1))
+
+
 func _process(dt: float) -> void:
 	if _v.is_empty():
 		return
+	_ambience(dt)
 	var now := Time.get_ticks_msec() * 0.001
 	for id in _v:
 		var v: Dictionary = _v[id]

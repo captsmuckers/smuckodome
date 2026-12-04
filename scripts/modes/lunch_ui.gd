@@ -2136,6 +2136,25 @@ func shot(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
 	_fx.add_child(mi)
 	mi.global_position = from
 	_shots.append({"node": mi, "from": from, "to": to, "t": 0.0, "dur": maxf(0.05, dur), "arc": kind in ["juice", "bottle", "brick"], "kind": kind})
+	for sx in shot_sfx(kind, dur):
+		m._Audio.at(sx[0], from.lerp(to, float(sx[3])), sx[1], sx[2])
+
+
+## Sounds of a projectile (every peer draws it, so no extra message): [event, size, pitch, where along 0..1].
+## Towers fire (the charge-up comes from the server just before), toys' shots pew, and slow ones whoosh mid-air.
+## (Heroes' own launches come from the server: lunch_heroes.gd ATTACK_SFX, with the team readability.)
+static func shot_sfx(kind: String, dur: float) -> Array:
+	var out: Array = []
+	match kind:
+		"dart":
+			out.append(["lw_tower_dart", 1.1, 1.0, 0.0])
+		"water":
+			out.append(["lw_tower_water", 1.1, 1.0, 0.0])
+		"brick", "glue":
+			out.append(["lw_toy_shot", 0.6, 1.0 if kind == "brick" else 0.8, 0.0])
+	if dur >= 0.35 and kind not in ["dart", "water", "zap"]:
+		out.append(["lw_flight", 0.6, 1.2 if kind in ["pea", "pebble", "cotton"] else 0.9, 0.5])
+	return out
 
 
 func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:
