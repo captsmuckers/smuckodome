@@ -122,7 +122,7 @@ and on-screen prompts show the buttons for whatever you're using.
 | Reload (shooters) | R | X (shared with Interact: tap reloads, Deadline's revive is a hold) |
 | Aim down the sights (Paintball) | Right click or Q | LT (or RB) |
 | Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
-| Vote (lobby) / practice round (pre-game) / agree to end the match | V | Y |
+| Vote (lobby) / practice vote (pre-game) / READY (practice) / agree to end the match | V | Y |
 | How to play (hold) | Tab | Back |
 | Pause (also: mute players' voices, unstuck, report a bug) | Esc | Start |
 | Text chat (Tab switches All / Team, Enter sends, Esc closes) | Enter | - (typing) |
