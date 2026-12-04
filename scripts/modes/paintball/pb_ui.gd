@@ -138,7 +138,7 @@ func _draw() -> void:
 		_draw_numbers(vs)
 		_draw_health(vs, st)
 		_draw_ammo(vs, st)
-	var tab: bool = Input.is_action_pressed("scores") and m.get_window().has_focus()
+	var tab: bool = Input.is_action_pressed("scores") and m.get_window().has_focus() and not (m.game.hud != null and m.game.hud._practice_on)   # (practice: Tab = the how-to-play card)
 	var between: bool = pb.size() > 6 and int(pb[6]) > 0 and int(pb[2]) > 0
 	if tab or force_board or _now() - _out_t < 5.0 or between:
 		_draw_board(vs, pb)
