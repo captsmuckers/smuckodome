@@ -2721,7 +2721,7 @@ func _ui_tick(dt: float, me) -> void:
 		var mm: MultiMesh = _grp_mm.multimesh
 		mm.visible_instance_count = _many.size()
 		for j in _many.size():
-			mm.set_instance_transform(j, Transform3D(Basis(), _cell_pos(_many[j] / N, _many[j] % N, 0.07)))
+			mm.set_instance_transform(j, Transform3D(Basis(), _cell_pos(_many[j] / N, _many[j] % N, 0.62)))   # (over the tower: tints the group gold)
 	_ui_t -= dt
 	if _ui_t > 0.0:
 		return
@@ -3195,6 +3195,17 @@ func _shot_tick() -> void:
 					_ui._mouse = mid + Vector2(260, 140)
 				else:
 					_ui._mouse = cam.unproject_position(_cell_pos(int(_shot_x.k) / N, int(_shot_x.k) % N, 0.5))
+		"group":   # every level-1 hose in the yard selected: the group card, the cursor on UPGRADE ALL
+			if _many.is_empty():
+				var hoses: Array = []
+				for key in _occ:
+					if key / N == L and int(_occ[key][2]) == 0 and int(_occ[key][3]) == 1:
+						hoses.append(key)
+				var k0: int = near.call(hoses)
+				if k0 >= 0:
+					_sel = k0
+					_select_like()
+			_ui._mouse = _ui._rect_of(_ui._cells[0].p).get_center()
 		"hoa":
 			_page = 1
 			_ui._mouse = _ui._rect_of(_ui._cells[7].p).get_center()

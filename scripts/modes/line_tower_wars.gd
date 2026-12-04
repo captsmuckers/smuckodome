@@ -500,6 +500,20 @@ func _demo() -> void:
 			lanes[L.i].queue.append([k, (L.i + n_lanes - 1) % n_lanes])
 		L.inc = 20.0 + L.i * 6.0
 	_build_now = false
+	# A few gadgets mid-upgrade / mid-build (scaffolds in the shots), held there.
+	for L in lanes:
+		L.gold = 5000.0
+		var n := 0
+		for c in L.towers.keys():
+			if L.towers[c].k == T_SPRINKLER and L.towers[c].l == 2 and n < 3:
+				upgrade(L.i, c)
+				L.towers[c].bt = 600.0
+				n += 1
+		var plan := _bot_plan(L.i)
+		for j in range(34, 37):
+			if build(L.i, plan[j][0], plan[j][1]) == "":
+				L.towers[plan[j][0]].bt = 600.0
+		L.gold = 120.0
 
 
 func _new_lane(i: int) -> Dictionary:
@@ -2354,7 +2368,7 @@ func _group_marks(li: int) -> void:
 	mm.visible_instance_count = _many.size()
 	if _many.is_empty():
 		return
-	_grp_mm.position = Vector3(lane_x(li, n_lanes), 0.06, 0)
+	_grp_mm.position = Vector3(lane_x(li, n_lanes), 0.47, 0)   # (on top of the hedges, so it tints the whole group gold)
 	for j in _many.size():
 		var cc := cell_center(_many[j])
 		mm.set_instance_transform(j, Transform3D(Basis(), Vector3(cc.x, 0, cc.y)))
@@ -3248,6 +3262,19 @@ func _shot_tick() -> void:
 			_tier_seen[2] = true
 			var cell: Panel = _hud._cells[11].p
 			_hud._mouse = cell.global_position + cell.size * 0.5
+		"group":   # a drag box over level-1 sprinklers: the group card, the cursor on UPGRADE ALL
+			if _many.is_empty():
+				var c0: int = near.call(range(COLS * ROWS).filter(func(c): return kinds[c] == T_SPRINKLER and _vis_lvls[li][c] == 1 and _vis_busy[li][c] == 0))
+				if c0 >= 0:
+					_sel = c0
+					_select_like()
+			var cell: Panel = _hud._cells[0].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
+		"work":   # a gadget under scaffolding selected, the cursor on CANCEL
+			if _sel < 0 or _vis_busy[li][_sel] == 0:
+				_sel = near.call(range(COLS * ROWS).filter(func(c): return _vis_busy[li][c] != 0))
+			var cell: Panel = _hud._cells[1].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
 		"research":   # the RESEARCH page, the cursor on the grill's research
 			_page = 1
 			var cell: Panel = _hud._cells[2].p
@@ -3362,7 +3389,7 @@ func _hl_setup() -> void:
 	_grp_mm = MultiMeshInstance3D.new()
 	_grp_mm.multimesh = mm
 	var gm: StandardMaterial3D = _hl_mat.duplicate()
-	gm.albedo_color = Color(1.0, 0.85, 0.2, 0.45)
+	gm.albedo_color = Color(1.0, 0.85, 0.2, 0.5)
 	_grp_mm.material_override = gm
 	add_child(_grp_mm)
 
