@@ -250,7 +250,7 @@ func _show_practice(p: Dictionary) -> void:
 			_prow.add_child(_chip(q[0], q[1], q[2], 20))
 	var keys: Array = ["{vote} " + ("Unready" if i_ready else "Ready"), "{scores} How to play"]
 	if Net.i_am_host() and go < 0:
-		keys.append("{menu} Start")
+		keys.append("{menu} Start match")
 	var ks := " · ".join(PackedStringArray(keys)) + ("|pad" if Controls.using_pad else "")
 	if ks != _pkeys_sig and hud != null:
 		_pkeys_sig = ks

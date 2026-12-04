@@ -949,14 +949,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			_vote.open()
 			get_viewport().set_input_as_handled()
 			return
+		if gv != null and _practice_on:   # practice warm-up: READY / un-ready (scripts/pregame.gd; before the end vote)
+			gv.pregame_local("ready")
+			Audio.ui("click")
+			get_viewport().set_input_as_handled()
+			return
 		if gv != null and _endvote_on:   # in a match, during an end-match vote: agree
 			gv.request_end_local()
 			announce("You voted to end the match")
-			get_viewport().set_input_as_handled()
-			return
-		if gv != null and _practice_on:   # practice warm-up: READY / un-ready (scripts/pregame.gd)
-			gv.pregame_local("ready")
-			Audio.ui("click")
 			get_viewport().set_input_as_handled()
 			return
 	if _picker.visible:

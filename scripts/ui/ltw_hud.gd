@@ -1344,7 +1344,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			cycle_tier()
 			get_viewport().set_input_as_handled()
 			return
-		var i := GRID_KEYS.find(k) if _grid_on else -1
+		var i := GRID_KEYS.find(k) if _grid_on and not (k == KEY_V and bool(game.hud.get("_practice_on"))) else -1   # (practice: V is READY)
 		if i < 0:
 			i = KEYS.find(k)
 		if i < 0:

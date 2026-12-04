@@ -4229,13 +4229,15 @@ var _cl_ads_f := -99
 ##   V / G  throw toner ({vote}'s bit; G is an extra key)                    LB  throw toner ({sprint}'s bit)
 ##   C / F  grab junk, drag a downed friend ({crouch}'s bit; F extra)        B   grab ({crouch}'s bit)
 ##   Q      swap guns                                                        Y   swap ({vote}; not while a vote runs)
+##                                                                           D-pad right: swap too (practice: Y is READY)
+## In the practice warm-up {vote} (V / Y) is READY (scripts/pregame.gd): G throws, Q / D-pad right swap.
 ##   E      press / revive, R reload                                         X   press / revive / reload
 ##   Shift  sprint                                                           L-stick click: sprint
 ## The extra keys (G, F, the stick click) are Deadline-only actions made here, not in Settings > Controls.
 func local_input_bits(b: int) -> int:
 	_ensure_actions()
 	var h = game.hud
-	var voting: bool = h != null and (bool(h.get("_endvote_on")) or bool(h.get("_pregame_on")))
+	var voting: bool = h != null and (bool(h.get("_endvote_on")) or bool(h.get("_pregame_on")) or bool(h.get("_practice_on")))
 	var vote := Input.is_action_pressed("vote") and not voting
 	var grab := b & 256
 	if _Controls.using_pad:
@@ -4254,7 +4256,7 @@ func local_input_bits(b: int) -> int:
 			b |= NADE_BIT
 		if Input.is_action_pressed("dl_sprint"):
 			b |= 16
-		if vote:
+		if vote or Input.is_action_pressed("dl_swap"):
 			b |= 64
 		if not (b & 128):
 			_x_eaten = false
@@ -4301,6 +4303,9 @@ static func _ensure_actions() -> void:
 	var l3 := InputEventJoypadButton.new()
 	l3.button_index = JOY_BUTTON_LEFT_STICK
 	mk.call("dl_sprint", l3)
+	var dr := InputEventJoypadButton.new()
+	dr.button_index = JOY_BUTTON_DPAD_RIGHT
+	mk.call("dl_swap", dr)
 
 
 ## world_buttons.gd: on a pad only X presses a button (RT is the trigger).

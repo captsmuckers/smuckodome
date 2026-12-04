@@ -639,7 +639,8 @@ vote menu), the how-to-play card on Tab.
 
 **Practice = a warm-up** (2026-12-04, owner: "it always ended suddenly, we never got a full practice"; like the CS /
 Overwatch / Fall Guys warm-ups). The players end it, not a hidden rule: it runs on the real level until every person is
-READY ({vote} = V / Y, a toggle; the pause menu has READY too, for modes that use V / Y themselves; bots never block),
+READY ({vote} = V / Y, a toggle: the key that voted for practice; never Space or another play button, since practice
+is live play; the pause menu has READY too; bots never block),
 the host starts it (pause menu START THE MATCH, or a passed end-match vote), or the cap runs out (`mode.practice_time()`,
 5 min; big PRACTICE 1:00 and 0:10 warnings). Then a big MATCH IN 5..1 while play goes on (an un-ready stops a READY
 countdown, not the host's or the cap's), then the same level reloads with the same teams and the real match starts at
@@ -649,12 +650,17 @@ once (no second pre-game: everyone has just seen the level). The game's own end 
 same clock, ready-ups and teams). Practice pays nothing and records nothing (no results, ledger, titles; 1 vs All IT
 turns are put back). On screen (under the game's own clock): PRACTICE m:ss (orange, yellow from 1:00, red from 0:10),
 READY n/N (people; green once you're ready), key chips {vote} Ready / Unready · {scores} How to play · (host) {menu}
-Start; Tab shows the how-to-play card in practice even in modes with their own Tab scoreboard. Late joiners get the
+Start match (the glyphs follow the device); Tab shows the how-to-play card in practice even in modes with their own Tab
+scoreboard. In practice {vote} goes to READY before anything else (the end-match vote can't start in practice: the pause
+menu's button readies instead). Modes that use {vote} in play give it up in practice: Deadline (V toner -> G; pad Y swap
+-> D-pad right, an extra binding that always works), Lunch Wars (pad Y ultimate -> D-pad up in practice; the ability bar
+shows UP), Tower Wars with the WC3 grid (V slot -> click it). Late joiners get the
 same HUD and count in READY n/N. Labs: `pregame_practice` (the mode's end restarts it; 3 of 4 ready + a bot: no
 countdown; all: MATCH IN 5; an un-ready stops it; the real match starts at once and records 1 round),
 `pregame_practice_rounds` (Lawn Chairs: outlives a round and a match win in place; host start), `pregame_practice_cap`
 (warnings, then the cap), `pregame_replay` (kart: host start, same track and teams), `pregame_practice_net` (a real
-`--join` client sees the badge, presses V, sees MATCH IN). `--lab=pregame_practice_soak` (any `--mode`, not in lab.sh)
+`--join` client sees the badge, presses V, sees MATCH IN), `pregame_practice_keys` (Deadline: V readies with no toner,
+pad Y un-readies with no swap, D-pad right swaps, the chip says V / Y per device). `--lab=pregame_practice_soak` (any `--mode`, not in lab.sh)
 forces the game's end for 40 s of practice in that mode: the per-mode survey. Modes with several maps (Backyard Paintball, Cul-de-sac Cup; add others in `scripts/map_vote.gd`) add a MAP VOTE
 row to the pre-game and a host DEFAULT MAP button on their vote card (see Backyard Paintball "Which map"). The fly-over
 follows the vote (2026-12-04): once another map has led for 2 s (RANDOM never does; not in the last 4 s), the mode reloads

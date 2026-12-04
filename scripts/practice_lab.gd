@@ -18,6 +18,9 @@ extends RefCounted
 ##     game's end (round_mode: wins rounds until the match starts over; a clock: runs it out once), then lets it
 ##     play by itself for 30 s, counting its own restarts / loops (a solo warm-up shouldn't reload every few s);
 ##     practice must survive, never show results, then the host's start must reach the real match.
+##   pregame_practice_keys (deadline, whose own V / Y are toner / swap): in practice a real V press readies (and
+##     throws no toner), a real pad Y un-readies (and doesn't swap), D-pad right still swaps; the badge's key chip
+##     names V on the keyboard and Y on the pad.
 ##   pregame_practice_shot: not a test (screenshots, not in lab.sh): practice with READY 1/3, then the countdown.
 
 var pg   # scripts/pregame.gd
@@ -66,6 +69,8 @@ func tick(dt: float) -> void:
 			_shot_lab()
 		"pregame_practice_soak":
 			_soak_lab()
+		"pregame_practice_keys":
+			_keys_lab()
 	if clock > 200.0 and phase != 99 and Net.lab != "pregame_practice_net":
 		finish(false)
 
@@ -430,6 +435,83 @@ func _soak_lab() -> void:
 		finish(log.match_state == "play" and not log.get("results_in_practice", false) and not pg.practicing)
 
 
+# ------------------------------------------------------------------ pregame_practice_keys (deadline)
+const _Controls = preload("res://scripts/controls.gd")
+
+
+func _ev_key(down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_V
+	e.keycode = KEY_V
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _ev_pad(btn: int, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = 0
+	e.button_index = btn
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _chip_text() -> String:
+	var ph = game.hud.pregame_hud
+	var out := ""
+	for chip in ph._pkeys.get_children():
+		for c in chip.get_children():
+			if c is Label:
+				out += c.text + " "
+			elif c.get_child_count() > 0 and c.get_child(0) is Label:
+				out += "[" + c.get_child(0).text + "] "
+	return out.strip_edges()
+
+
+func _keys_lab() -> void:
+	var m = game.mode
+	if phase == 0:
+		phase = 1
+		_stand_ins(1)   # (someone else not ready: no countdown while the lab presses keys)
+	if phase == 1 and game._state == "intro":
+		phase = 2
+		pg.ask(1, "practice")
+		pg.ask(1, "start")
+	elif phase == 2 and pg.practicing and game._state == "play" and clock > 3.0:
+		phase = 3
+		log["_t"] = clock
+		log["chips_kb"] = _chip_text()
+		_ev_key(true)
+	elif phase == 3 and clock > log._t + 0.1:
+		phase = 4
+		log["v_bits"] = m.local_input_bits(0)
+		_ev_key(false)
+	elif phase == 4 and clock > log._t + 0.4:
+		phase = 5
+		log["ready_after_v"] = pg.ready.has(1)
+		log["nade_on_v"] = (int(log.v_bits) & 2048) != 0
+		_Controls.using_pad = true
+		_ev_pad(JOY_BUTTON_Y, true)
+	elif phase == 5 and clock > log._t + 0.5:
+		phase = 6
+		log["y_bits"] = m.local_input_bits(0)
+		_ev_pad(JOY_BUTTON_Y, false)
+	elif phase == 6 and clock > log._t + 0.8:
+		phase = 7
+		log["ready_after_y"] = pg.ready.has(1)
+		log["swap_on_y"] = (int(log.y_bits) & 64) != 0
+		_ev_pad(JOY_BUTTON_DPAD_RIGHT, true)
+	elif phase == 7 and clock > log._t + 0.9:
+		phase = 8
+		log["swap_on_dright"] = (m.local_input_bits(0) & 64) != 0
+		_ev_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	elif phase == 8 and clock > log._t + 1.5:
+		log["chips_pad"] = _chip_text()
+		_Controls.using_pad = false
+		finish(log.ready_after_v and not log.nade_on_v and not log.ready_after_y and not log.swap_on_y and log.swap_on_dright
+			and str(log.chips_kb).begins_with("[V] Ready") and str(log.chips_pad).begins_with("[Y]")
+			and pg.practicing)
+
+
 # ------------------------------------------------------------------ pregame_practice_shot (screenshots)
 func _shot_lab() -> void:
 	if phase == 0:
@@ -443,6 +525,8 @@ func _shot_lab() -> void:
 		phase = 3
 		pg.ask(901, "ready")
 		pg.practice_t = 245.0
+		if OS.get_cmdline_user_args().has("--shot-pad"):
+			preload("res://scripts/controls.gd").using_pad = true
 		log["_t3"] = clock
 	elif phase == 3:
 		var args := OS.get_cmdline_user_args()
