@@ -20,6 +20,8 @@ const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (ph
 const UI = preload("res://scripts/ui/theme.gd")
 const H = preload("res://scripts/modes/lunch_heroes.gd")
 const IT = preload("res://scripts/modes/lunch_items.gd")
+const Feel = preload("res://scripts/modes/lunch_feel.gd")
+var feel = null    # combat feel: hit flashes, hit stop, numbers, shake, KO banner, target ring (lunch_feel.gd)
 const PANEL_BG := Color(0.1, 0.08, 0.16, 0.88)
 const GOLD := Color(1, 0.85, 0.25)
 const MONEY_GREEN := Color(0.7, 1.0, 0.65)
@@ -283,6 +285,10 @@ func _build_ui() -> void:
 	_build_shop()
 	_build_board()
 	_build_tip()
+	feel = Feel.new()
+	feel.name = "LunchFeel"
+	add_child(feel)
+	feel.setup(self, _ui)
 
 
 func _build_bottom() -> void:
@@ -757,7 +763,11 @@ func _build_shop() -> void:
 	x.focus_mode = Control.FOCUS_NONE
 	x.pressed.connect(close_shop)
 	hr.add_child(x)
-	var rows := [IT.ORDER.slice(0, 6), IT.ORDER.slice(6, 14), IT.ORDER.slice(14)]
+	var rows := []
+	var at := 0
+	for len in IT.SHOP_ROWS:
+		rows.append(IT.ORDER.slice(at, at + int(len)))
+		at += int(len)
 	for r in rows:
 		var g := HBoxContainer.new()
 		g.add_theme_constant_override("separation", 6)
@@ -783,6 +793,24 @@ func _build_shop() -> void:
 			_shop_cells.append({"panel": cell, "icon": ic, "name": nm, "price": pr, "owned": ok, "key": key})
 	_shop_foot = _lbl(v, 12, Color(1, 1, 1, 0.7), true, 3)
 	_shop_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## SNACK SHACK cell index -> [row, column] (rows: IT.SHOP_ROWS), and back (the column clamped to the row).
+func _shop_rc(i: int) -> Array:
+	var r := 0
+	for len in IT.SHOP_ROWS:
+		if i < int(len):
+			return [r, i]
+		i -= int(len)
+		r += 1
+	return [IT.SHOP_ROWS.size() - 1, 0]
+
+
+func _shop_cell(row: int, col: int) -> int:
+	var at := 0
+	for k in row:
+		at += int(IT.SHOP_ROWS[k])
+	return at + clampi(col, 0, int(IT.SHOP_ROWS[row]) - 1)
 
 
 func _ui_vis(on: bool) -> void:
@@ -1044,17 +1072,18 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			if not _shop_open:
 				return   # (the camera zoom keeps these outside the shop)
 			var up := bi == JOY_BUTTON_DPAD_UP
+			var rows: Array = IT.SHOP_ROWS
 			if _pad_shop >= n:   # (on your slots: up goes back to the shop's last row)
 				if up:
-					_pad_shop = mini((n - 1) / 6 * 6 + (_pad_shop - n), n - 1)
-			elif up:
-				_pad_shop = maxi(0, _pad_shop - 6) if _pad_shop >= 6 else _pad_shop
-			elif _pad_shop + 6 < n:
-				_pad_shop += 6
-			elif _pad_shop / 6 == (n - 1) / 6:
-				_pad_shop = n + mini(_pad_shop % 6, _slots.size() - 1)   # (below the last row: your slots)
+					_pad_shop = _shop_cell(rows.size() - 1, _pad_shop - n)
 			else:
-				_pad_shop = n - 1
+				var rc := _shop_rc(_pad_shop)
+				if up:
+					_pad_shop = _shop_cell(maxi(0, rc[0] - 1), rc[1])
+				elif rc[0] + 1 < rows.size():
+					_pad_shop = _shop_cell(rc[0] + 1, rc[1])
+				else:
+					_pad_shop = n + mini(rc[1], _slots.size() - 1)   # (below the last row: your slots)
 			_pad_hover()
 		JOY_BUTTON_RIGHT_STICK:
 			if not _shop_open and Input.is_action_pressed("sprint"):
@@ -1916,7 +1945,7 @@ func _show_hero_card(hi: int) -> void:
 	_pick_card.visible = true
 	_pick_head.text = h.name
 	_pick_head.add_theme_color_override("font_color", (h.c as Color).lightened(0.3))
-	_pick_sub.text = "%s  ·  %d HP  ·  %d DMG  ·  %s %d m" % [h.role, int(h.hp), int(h.dmg), "RANGED" if h.ranged else "MELEE", int(h.rng)]
+	_pick_sub.text = "%s  ·  %d HP  ·  %d DMG  ·  %s %d m%s" % [h.role, int(h.hp), int(h.dmg), "RANGED" if h.ranged else "MELEE", int(h.rng), ("  ·  " + str(h.passive)) if h.has("passive") else ""]
 	for k in 4:
 		var ab: Dictionary = H.ab_of(h, k)
 		var r: Array = _pick_rows[k]
@@ -2078,7 +2107,7 @@ const SHOT_COL := {"pebble": Color(0.6, 0.55, 0.5), "cotton": Color(1, 1, 1), "b
 	"glue": Color(0.95, 0.95, 0.7), "block": Color(0.98, 0.78, 0.2)}
 const ZONE_COL := {"juice": Color(1.0, 0.7, 0.25, 0.35), "marbles": Color(0.7, 0.75, 0.9, 0.4), "glue": Color(0.95, 0.95, 0.75, 0.45),
 	"suds": Color(0.95, 0.97, 1.0, 0.45), "volcano": Color(0.9, 0.35, 0.15, 0.45), "warn": Color(1.0, 0.4, 0.2, 0.3), "heal": Color(0.5, 1.0, 0.6, 0.25),
-	"bubble": Color(0.7, 0.9, 1.0, 0.35)}
+	"bubble": Color(0.7, 0.9, 1.0, 0.35), "taunt": Color(1.0, 0.35, 0.2, 0.4), "timeout": Color(1.0, 0.85, 0.3, 0.45)}
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -2106,7 +2135,7 @@ func shot(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx.add_child(mi)
 	mi.global_position = from
-	_shots.append({"node": mi, "from": from, "to": to, "t": 0.0, "dur": maxf(0.05, dur), "arc": kind in ["juice", "bottle", "brick"]})
+	_shots.append({"node": mi, "from": from, "to": to, "t": 0.0, "dur": maxf(0.05, dur), "arc": kind in ["juice", "bottle", "brick"], "kind": kind})
 
 
 func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:
@@ -2122,8 +2151,9 @@ func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:
 	mi.material_override = _mat(ZONE_COL.get(kind, Color(1, 1, 1, 0.3)))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx.add_child(mi)
-	mi.global_position = Vector3(pos.x, 0.06 if kind != "bubble" else pos.y + 0.8, pos.z)
-	if kind == "bubble":
+	var ball: bool = kind in ["bubble", "timeout"]
+	mi.global_position = Vector3(pos.x, 0.06 if not ball else pos.y + 0.8, pos.z)
+	if ball:
 		var sm := SphereMesh.new()
 		sm.radius = r
 		sm.height = r * 2.0
@@ -2131,34 +2161,40 @@ func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:
 	_zones.append({"node": mi, "until": Time.get_ticks_msec() / 1000.0 + dur})
 
 
-## A damage number popping off something you hit (gold and bigger for the killing blow).
-func dmg(at: Vector3, amount: int, kill: bool) -> void:
-	if _fx == null or _coins.size() > 40:
-		return
-	var l := Label3D.new()
-	l.text = str(amount)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.fixed_size = true
-	l.pixel_size = 0.0011 if kill else 0.0008
-	l.font_size = 30 if kill else 24
-	l.outline_size = 8
-	l.modulate = Color(1, 0.85, 0.2) if kill else Color(1, 1, 1)
-	l.outline_modulate = Color(0.1, 0.05, 0.05)
-	_fx.add_child(l)
-	l.global_position = at + Vector3(randf_range(-0.3, 0.3), 1.0, randf_range(-0.3, 0.3))
-	_coins.append({"label": l, "t": 0.6})
+## A hit event from the server (lunch_wars.gd hit_fx): the feedback is lunch_feel.gd's.
+func hit(kind: int, id: int, at: Vector3, amount: int, flags: int, by_pid: int, victim: int) -> void:
+	if feel != null:
+		feel.hit(kind, id, at, amount, flags, by_pid, victim)
 
 
-func coin(at: Vector3, amount: int) -> void:
+func cast_fx(pid: int, slot: int, at: Vector3, c: Color) -> void:
+	if feel != null:
+		feel.cast_ring(pid, slot, at, c)
+
+
+func line(from: Vector3, to: Vector3, width: float, dur: float, kind: String) -> void:
+	if feel != null:
+		feel.line(from, to, width, dur, kind)
+
+
+func callout(word: String, an: String, ah: int, bn: String, bh: int, team: int, killer: int, victim: int) -> void:
+	if feel != null:
+		feel.callout(word, an, ah, bn, bh, team, killer, victim)
+
+
+## Gold you got: +$N rising off where it came from. The last hit on a toy (you broke it) is bigger with a coin
+## sound (League / Dota's last-hit pop).
+func coin(at: Vector3, amount: int, last_hit := false) -> void:
 	if _fx == null or _coins.size() > 30:
 		return
+	if last_hit:
+		m._Audio.at("slot_coins", at, 0.6, 1.25)
 	var l := Label3D.new()
 	l.text = "+$%d" % amount
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.0011
+	l.pixel_size = 0.0014 if last_hit else 0.001
 	l.font_size = 28
 	l.outline_size = 8
 	l.modulate = GOLD
@@ -2178,6 +2214,8 @@ func _fx_tick(dt: float) -> void:
 			p.y += sin(f * PI) * 1.2
 		if is_instance_valid(s.node):
 			(s.node as Node3D).global_position = p
+			if feel != null and s.kind != "brick":   # (a short trail: thrown things read as shots, not dots)
+				feel.trail(p, SHOT_COL.get(s.kind, Color.WHITE), 1.6 if s.kind in ["rock", "bottle", "bubble", "juice"] else 1.0)
 		if f >= 1.0:
 			if is_instance_valid(s.node):
 				(s.node as Node).queue_free()

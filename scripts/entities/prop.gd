@@ -50,8 +50,11 @@ var _walker := false        # character model that walks when it moves
 func _use_model(name: String, yaw: float, uniform: bool) -> void:
 	var box := AABB()
 	var first := true
-	for mi in _meshes:
-		var m := mi as MeshInstance3D
+	var parts: Array = data.get("parts", [])
+	for i in _meshes.size():
+		if i < parts.size() and parts[i] is Dictionary and parts[i].get("keep", false):
+			continue   # (a part marked "keep" stays drawn over the model and doesn't size it: a hat, a crown)
+		var m := _meshes[i] as MeshInstance3D
 		var b := m.transform * m.get_aabb()
 		box = b if first else box.merge(b)
 		first = false
@@ -60,14 +63,14 @@ func _use_model(name: String, yaw: float, uniform: bool) -> void:
 	var fit := box.size
 	if absf(fmod(yaw, 180.0)) > 45.0:
 		fit = Vector3(fit.z, fit.y, fit.x)
-	if name.begins_with("characters/"):
+	if name.begins_with("characters/") or data.get("model_fit_h", false):
 		fit = Vector3(0, box.size.y * 1.15, 0)   # people: as tall as the prop, whatever their width
 	var h := Models.place(self, name, Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, not uniform)
 	if h == null:
 		return
 	_model = h
-	for mi in _meshes:
-		mi.visible = false
+	for i in _meshes.size():
+		(_meshes[i] as MeshInstance3D).visible = i < parts.size() and parts[i] is Dictionary and parts[i].get("keep", false)
 	if Models.play(h, "idle") != null and ai != "":
 		_walker = true
 	for e in data.get("extra", []):

@@ -232,7 +232,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 | Key | Ability | Effect | Cooldown | Energy |
 |---|---|---|---|---|
 | Q | BOX BASH (signature) | Dash 6 m along your aim. The first enemy kid is knocked down 1 s and takes 50 / 80 / 110 / 140. Toys in the strip take x1.2 (reuses SHOULDER BASH) | 14 / 12.5 / 11 / 9.5 | 30 |
-| E | PACKING TAPE | Shield 80 / 130 / 180 / 230 for 4 s; enemy kids who slap it are slowed 20% for 1 s | 16 / 14.5 / 13 / 11.5 | 30 |
+| E | NYAH NYAH! (round 5; was PACKING TAPE) | Taunt enemy kids within 3.5 m for 1 / 1.25 / 1.5 / 1.75 s (no abilities, 40% slower, they swing at KEV), enemy toys turn on him; shield 60 / 90 / 120 / 150 for 3 s | 16 / 14.5 / 13 / 11.5 | 35 |
 | R | BELLY FLOP | 3 m slam: 40 / 70 / 100 / 130 to kids (x2 to toys), knockback, slow 30% for 1.5 s (reuses BELLY FLOP) | 10 / 9 / 8 / 7 | 25 |
 | F | FORT TIME | A cardboard fort drops at the aimed spot (up to 8 m): 4 real physics panels in a 4 m ring for 3 / 4 / 5 s. Enemies inside are boxed in. Panels have 300 / 450 / 600 HP each and block throws and skillshots | 90 / 75 / 60 | 70 |
 
@@ -826,6 +826,73 @@ click. 3 pings a kid every 6 s. The two nearest bots of the team answer a person
 when it's far), fight what's on it, and the first answers with an ON MY WAY ping (green arrow). Hurt, our lunch and our
 clubhouse still come first. Bots never ping on their own. Lab `lunch_ping`. Screenshot flags: `--lunch-pings`,
 `--lunch-mega`.
+
+## 17e. Round 5 (2026-12-04): combat feel, kits and items, new toy models
+
+Owner's playtest: "the core design and concept works ... the abilities/items could be better and the combat doesn't
+feel fun/impactful (I want the combat to feel satisfying like league/dota) ... I don't like the models for the enemies".
+
+**Audit (before):** a basic attack landed its damage on the same server tick as the press (no wind-up: nothing to read
+or dodge), with a tiny "poof" and a white number only the attacker saw; the target didn't react beyond a small shove,
+no hit sound but the swing whoosh, no crits, no last-hit cue (the +$ pop looked the same as a shared bounty), a KO was
+a line in the kill feed, abilities had a sound and a flat disc; a client saw its own swing a round trip late.
+
+**Combat feel (lunch_feel.gd, client presentation; the server sends hit events):**
+- **Wind-up and release:** the press starts the swing (the body turns, the arm animation plays), the hit lands 0.12 s
+  later for melee, 0.1 s for throws (shorter with attack speed). A stun or a float in the wind-up cancels it. Melee
+  releases lunge you 2.6 m/s at the target. Lab metric `press_to_hit` = 0.15 s on the 60 Hz server (0.12 + a tick).
+  On a client the swing animation starts on the press (local prediction), not a round trip later.
+- **Hit events** (`hit_fx`): every hit a kid lands or takes goes to clients within 40 m, the dealer and the victim:
+  kind, id, amount, flags (CRIT, ABILITY, KILL, BIG = 12% of max HP or more, TOWER). The client: a white flash on the
+  target (orange on a crit), hit stop (the attacker's and target's animations freeze 70 ms, 110 on crits / kills, when
+  you are one of them), a squash on toys, sparks and a pop, an impact sound (a grunt on kids, a clack on toys, heavy on
+  crits / kills), numbers that punch in (white; orange "N!" crit; violet ability; gold killing blow; red "-N" on you), a
+  red screen edge when you're hurt, and **screen shake only on big moments** (a big hit or tower shot on you, your
+  crits, KOs you're in, your ultimates). Settings > Video > Screen effects Off turns the shake off, Reduced to 40%.
+- **Last hits:** the kid who breaks a toy gets a bigger +$ pop and a coin sound (shared bounties stay small and silent).
+- **KO callouts:** a banner under the score bar with both kids' faces and one or two words: FIRST BLOOD, DOUBLE KO /
+  TRIPLE KO (the same kid within 10 s), SHUT DOWN (a kid on a 3+ streak), ON A ROLL (a 3 streak), else KO; a sting,
+  and a shake for the two kids in it.
+- **Casts:** a ring in the hero's colour bursts from the caster (two and bigger for ultimates, plus a shake for the
+  caster), thrown shots leave a short trail. **Telegraphs:** SUPER SLINGSHOT shows everyone its 25 m line for 0.4 s
+  before it flies (it fires from where SADIE stands then); FIZZ BOMB already had its warning ring.
+- **Target feel:** a red ring under what your basic attack would hit now (same rule as the server: kids first, within
+  reach, 50 degrees for melee, 18 for throws).
+
+**Kits and items (what LoL / Dota kits have that ours lacked: a tank that controls a fight, crit carries, counter
+items, a stasis active):**
+- BOX KEV's E is now **NYAH NYAH!** (Axe's call / Rammus's taunt): enemy kids within 3.5 m are taunted 1 / 1.25 / 1.5 /
+  1.75 s (no abilities, 40% slower, they swing at KEV whenever he's in reach), enemy toys turn on him, and he tapes
+  himself (shield 60 / 90 / 120 / 150 for 3 s). Combo: BOX BASH in, NYAH NYAH!, BELLY FLOP. Counterplay: the 3.5 m ring.
+- SLINGSHOT SADIE: passive **BIG ROCK**, every 5th basic shot crits (x1.75): a rhythm to play around and crit pops.
+- BUBBLES BO (weakest in round 4, 31%): BUBBLE BOOST also clears slows and the boosted kid's next hit within 3 s floats
+  its target 0.6 s (a catch for a teammate); SUDS 45 / 70 / 95 / 120 (was 25 / 40 / 55 / 70).
+- Items (19 now): **LUCKY PENNY** (sneakers + sneakers + $75: 30% crit, +15% attack speed, +5% speed), **SOUR
+  WARHEADS** (candy + juice + $60: +15 damage, kids you hit heal 50% less for 3 s: the counter to BRI, PATCH UP and
+  the fountain), **TIME-OUT CARD** (helmet + stopwatch + $90: +100 HP, -10% cooldowns; TIME OUT: 1.5 s frozen and
+  untouchable, 75 s), **SPIKY BACKPACK** (helmet + juice + $70: +150 HP, 25% of a basic attack's damage, from kids or
+  toys, goes back). FOAM BAT also splashes 35% of a melee hit to toys within 1.8 m of the target (wave clear).
+  Shop rows: parts + BAND-AIDS, then 6 + 6 finished items (`SHOP_ROWS`; the pad moves by row).
+- Bots: KEV taunts with 2 kids within 3.1 m (or 1 when healthy / with toys), BO boosts itself before a hit, TIME OUT
+  under 25% HP in a fight. Builds: KEV takes SPIKY BACKPACK, SADIE LUCKY PENNY, PIP SOUR WARHEADS, FINN TIME-OUT CARD.
+
+**Toy models:** the lane wave and the animal sends are CC0 models (Quaternius, via poly.pizza; `models/lunch`, listed in
+models/CREDITS.txt): Wind-up Robot (a tin robot), Brick Lobber (a walking launcher bot), Brick Tank and Magnet Tank (a
+cartoon toy tank), MEGA ROBOT (a chunky mech), Fluff Pup / BISCUIT / Neighbour Dog (a blocky dog), Bouncy Bunny,
+MECHA-DINO (a T-Rex), ORIGAMI DRAGON (a faceted low-poly dragon), Alley Cat. They're drawn 1.5x in the toy's collider
+box (the box and physics don't change), stand on a team-coloured base (a team tint muddied their colours), and walk / idle by speed.
+Crowns, cone hats and ribbons stay on top. No CC0 teddy, paper plane, gnome or ice cream truck fit, so those keep their
+block looks (bricks are bricks). `--lunch-old-toys` shows the old blocks (screenshots).
+
+**Balance check (15 full `LW_FULL` 3v3 bot matches, random heroes; round 4's 30 in brackets):** BO 55% (31%), KEV 50%
+(55%), BEA 45% (50%), BRI 40% of 5 (44%), PIP 37% (47%), FINN 31% (55%), SADIE 70% (56%), WES 81% of 11 (57%); 8 of 15
+ended in a steal (round 4: 12 of 21). BO's rework worked. Changed after it: BIG ROCK every 5th shot (was 4th: SADIE's K/D
+went to 90/40) and FINN's bot build takes GOALIE PADS back over SQUIRT GUN (with TIME-OUT CARD in place of the PADS his
+K/D was 70/127). WES not changed (nothing of his changed this round; 11 games). 15 matches are few: worth a longer run.
+
+Lab `lunch_feel` checks the wind-up, the lunge, hit events, BIG ROCK, the taunt, TIME OUT, SOUR, the backpack, BO's
+float, FOAM BAT's splash, the callouts and the last-hit flag. Screenshot flags: `--lunch-fight` (an enemy wave and kid
+held ahead, the host swinging and casting), `--lunch-lineup` (every model toy in two rows).
 
 ## 18. Open questions for the owner
 
