@@ -636,7 +636,10 @@ Poker and Blackjack are out of the list (they're casino tables now). Voting clos
 pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
 PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
 vote menu), the how-to-play card on Tab. Modes with several maps (Backyard Paintball, Cul-de-sac Cup; add others in `scripts/map_vote.gd`) add a MAP VOTE
-row to the pre-game and a host DEFAULT MAP button on their vote card (see Backyard Paintball "Which map"). The lobby takes up to 16
+row to the pre-game and a host DEFAULT MAP button on their vote card (see Backyard Paintball "Which map"). The fly-over
+follows the vote (2026-12-04): once another map has led for 2 s (RANDOM never does; not in the last 4 s), the mode reloads
+on it mid-pre-game with the clock, ready-ups, votes and teams kept, so the camera tours the map that's winning (lab
+`pregame_map_preview`). A tie then keeps that previewed map. The lobby takes up to 16
 players (`Net.MAX_PLAYERS`; games keep their own ranges). Lab: `vote_towers`.
 
 The yard players spawn in, vote from (vote menu) and wait in. It is a sandbox with no score: toys to mess with
