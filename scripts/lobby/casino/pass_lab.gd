@@ -4,12 +4,16 @@ extends RefCounted
 ##                 off, a Peg Drop ball in the air) settles as usual when its owner drops, into their wallet file;
 ##                 only a bet nothing has decided yet (before the spin / the deal) comes back. It used to come back
 ##                 every time and a win still paid, so quitting before a loss landed was a free roll.
+##   casino_net    what a client sees is right: a busy roulette felt (60 stacks) still fits its unreliable state
+##                 packet (the stacks go reliably, packed, only when they change; 20-odd stacks went over the MTU
+##                 and the felt / YOURS went stale), and they arrive intact; a late joiner's Big Spin wheel rests
+##                 on the last result (it sat on segment 0) and joins a spin under way at the right point
 ## Same step-list runner as fix_lab.gd: [name, Callable(lab) -> bool (true = done), wait seconds after].
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
 const Rules = preload("res://games/blackjack/rules.gd")
-const LABS := ["casino_ride"]
+const LABS := ["casino_ride", "casino_net"]
 const RA := 941                # roulette: drops with the ball away
 const RB := 942                # roulette: drops before the spin
 const BC := 943                # blackjack: drops with cards dealt
@@ -54,6 +58,8 @@ static func _plan(lab_id: String) -> Array:
 	match lab_id:
 		"casino_ride":
 			return _ride()
+		"casino_net":
+			return _net()
 	return []
 
 
@@ -211,5 +217,54 @@ static func _ride() -> Array:
 				and m.bc_riding == m.bj_bet and m.bc_mid == 1000 - int(m.bj_bet) and m.bc_want > 0 and m.bc_file == m.bc_want and m.bc_left == 0
 				and m.derby_bets == ["", "", "", "", "", ""] and m.de_riding == 60 and m.de_file == m.de_want
 				and m.peg_drop == "" and m.pf_riding == 50 and m.pf_want >= 950 and m.pf_file == m.pf_want)
+			return true],
+	]
+
+
+# ------------------------------------------------------------------ casino_net
+
+static func _net() -> Array:
+	return [
+		["roulette: a busy felt", func(lab) -> bool:
+			var R = lab.casino.tables.roulette
+			var sqs := ["red", "black", "n7", "n18", "high"]
+			R.bets.clear()
+			for k in 12:
+				for q in sqs:
+					R.bets.append({"pid": 2000 + k, "sq": q, "amt": 100, "col": Color.WHITE})
+			lab.m["rou_state_bytes"] = var_to_bytes([R._state()]).size()   # unreliable: small
+			lab.m["rou_bets_bytes"] = var_to_bytes([R.packed_bets()]).size()   # reliable, but small anyway
+			R._c_bets(R.packed_bets())
+			var ok := (R.cs.bets as Array).size() == 60
+			for i in mini(60, (R.cs.bets as Array).size()):
+				var row: Array = R.cs.bets[i]
+				var b: Dictionary = R.bets[i]
+				ok = ok and str(row[0]) == str(b.sq) and int(row[1]) == int(b.amt) and int(row[3]) == int(b.pid)
+			lab.m["rou_rows_ok"] = ok
+			R._c_state(R._state())
+			lab.m["rou_rows_kept"] = (R.cs.get("bets", []) as Array).size()   # 60: a state packet doesn't wipe them
+			R.bets.clear()
+			R._c_bets(R.packed_bets())
+			lab.m["rou_rows_cleared"] = (R.cs.bets as Array).size()
+			return true],
+		["big spin: a late joiner's wheel", func(lab) -> bool:
+			var W = lab.casino.tables.spin
+			if W.phase != "bets":
+				return false
+			W.angle = 2.0
+			W._c_t = -1.0
+			W._c_a = 0.0
+			W._c_state(W._state())
+			lab.m["wheel_rest"] = snappedf(W._c_a, 0.001)   # 2.0
+			W.spin(1)
+			W.timer -= 1.5   # (1.5 s into the spin)
+			W._c_t = -1.0
+			W.on_join(1)
+			lab.m["wheel_join_t"] = snappedf(W._c_t, 0.01)   # ~1.5
+			return true],
+		["report", func(lab) -> bool:
+			var m: Dictionary = lab.m
+			lab._report(m.rou_state_bytes < 400 and m.rou_bets_bytes < 1300 and m.rou_rows_ok and m.rou_rows_kept == 60
+				and m.rou_rows_cleared == 0 and m.wheel_rest == 2.0 and absf(float(m.wheel_join_t) - 1.5) < 0.1)
 			return true],
 	]

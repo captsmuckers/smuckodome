@@ -83,7 +83,8 @@ func _limit() -> float:
 ## --lab=casino_show (not in lab.sh; never quits, for screenshots): the host stands inside the casino.
 ##   --buzz=N keeps your buzz at N, --at=x,z stands you there (casino coordinates), --face=x,z looks there,
 ##   --use-at=SEC presses {use} once at SEC (with --slot-demo=a,b,c: a slot spin that lands on those stops),
-##   --grab-from=SEC holds {grab} from SEC on (a pachinko cabinet fires).
+##   --grab-from=SEC holds {grab} from SEC on (a pachinko cabinet fires), --play=tid:bid stands you at that
+##   button's console and presses it (in that game: its camera, its LEDs).
 func _casino_show() -> void:
 	var args := OS.get_cmdline_user_args()
 	var bz := -1.0
@@ -112,6 +113,17 @@ func _casino_show() -> void:
 			game.hud._show_mode_card(game)   # (the Tab card, as if {scores} were held)
 		elif a.begins_with("--use-at=") and at(float(a.substr(9))):
 			press(8)   # press {use} once (the slots demo)
+		elif a.begins_with("--play=") and at(0.6):   # tid:bid: stand at that button's console (in front of its face) and press it
+			var tb := a.substr(7).split(":")
+			var e: Dictionary = casino.btn.all.get(tb[0] + "|" + tb[1], {})
+			if not e.is_empty():
+				var up: Vector3 = (e.root as Node3D).global_basis.y * Vector3(1, 0, 1)
+				var b: Vector3 = casino.btn.pos_of(tb[0] + "|" + tb[1])
+				mode.respawn(me, Vector3(b.x, L.C.y + 1.0, b.z) + up.normalized() * 0.55)
+				m["play_face"] = -up.normalized()
+		elif a.begins_with("--play=") and at(1.2):
+			var tb := a.substr(7).split(":")
+			m["play"] = casino.btn.use(1, tb[0], tb[1])
 		elif a.begins_with("--press="):   # machine buttons, through the server path: tid:bid,tid:bid... one every 0.2 s from 1 s
 			var lst := a.substr(8).split(",")
 			for k in lst.size():
@@ -133,7 +145,9 @@ func _casino_show() -> void:
 		mode.respawn(me, L.at(where))
 		var w: Dictionary = casino.wallet(1)
 		w.chips = 1000
-	if t > 0.3:
+	if t > 0.3 and m.has("play_face"):
+		me.facing = m.play_face
+	elif t > 0.3:
 		me.facing = (L.at(face) - me.global_position) * Vector3(1, 0, 1)
 		me.facing = me.facing.normalized() if me.facing.length() > 0.1 else Vector3(0, 0, -1)
 		if bz >= 0.0 and casino.bar != null:
