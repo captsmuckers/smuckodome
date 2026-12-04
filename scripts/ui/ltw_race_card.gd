@@ -124,13 +124,13 @@ func setup(r: Array, t: Array) -> void:
 			q.position = Vector2(0, 70)
 			q.size = Vector2(CARD_W, 80)
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var lines: Array = ["A random race", "Picked when the", "pick ends"] if rnd else races[i].lines
+		var lines: Array = ["A random race", "Revealed when", "the pick ends"] if rnd else races[i].lines
 		for j in lines.size():
 			var l := _lbl(p, 13, Hud.CREAM, false, 3)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # (before the size: it would grow to the unwrapped text)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.position = Vector2(10, 128 + j * 36)
-			l.size = Vector2(CARD_W - 20, 34)
+			l.position = Vector2(8, 130 + j * 30)
+			l.size = Vector2(CARD_W - 16, 28)
 			l.text = str(lines[j])
 		var chips := HFlowContainer.new()
 		chips.position = Vector2(8, 238)

@@ -1369,7 +1369,7 @@ func _on_hit(cr: Dictionary, u: Dictionary, mul: float, who: int) -> void:
 		cr.slow_f = maxf(cr.slow_f, u.chill) if cr.slow_t > 0.0 else float(u.chill)
 		cr.slow_t = 1.6
 	if float(u.get("dot", 0.0)) > 0.0:
-		var dps: float = float(u.dot) * mul * float(MULT[u.dt].get(str(CREEPS[cr.k].get("arm", "plain")), 1.0))
+		var dps: float = float(u.dot) * mul   # (poison / burns ignore armour types)
 		if cr.dot_t <= 0.0 or dps >= float(cr.dot):
 			cr.dot = dps
 			cr.dot_by = who

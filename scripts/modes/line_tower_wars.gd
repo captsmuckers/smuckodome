@@ -1327,7 +1327,7 @@ func _on_hit(d: Dictionary, S: Dictionary, mul: float, li: int) -> void:
 		d.slow = maxf(d.slow if d.slow_t > 0.0 else 0.0, float(S.chill) * (0.5 if heavy else 1.0))
 		d.slow_t = 1.5
 	if float(S.get("dot", 0.0)) > 0.0:
-		var dps: float = float(S.dot) * mul * float(MULT[S.dt][cd.arm])
+		var dps: float = float(S.dot) * mul   # (poison / burns ignore armour types)
 		if d.dot_t <= 0.0 or dps >= float(d.dot):
 			d.dot = dps
 			d.dot_by = li
@@ -1542,11 +1542,11 @@ func _rush_tick(dt: float) -> void:
 		if _rush_n >= 4:
 			for k in _rush_n / 2:
 				L.rq.append([C_DRONE + (TIER_N if k < big / 2 else 0), -1])
-		# No clock to end it (owner, 2026-12-03): from the 13th wave (~17:00) a tier-III pest every
-		# third wave, one more each time (the escalation that replaces the 20-minute end).
-		if _rush_n >= 13 and _rush_n % 3 == 0:
-			for k in (_rush_n - 10) / 3:
-				L.rq.append([[C_MOWER, C_GNOME, C_DRONE][k % 3] + 2 * TIER_N, -1])
+		# No clock to end it (owner, 2026-12-03): from the 22nd wave (20:00, OVERTIME_AT) tier-III pests every
+		# other wave, one more each time (with the HP doubling, the escalation that replaces the 20-minute end).
+		if _rush_n >= 22 and _rush_n % 2 == 0:
+			for k in (_rush_n - 20) / 2:
+				L.rq.append([[C_GNOME, C_RACCOON, C_DRONE][k % 3] + 2 * TIER_N, -1])
 	_rush_n += 1
 
 

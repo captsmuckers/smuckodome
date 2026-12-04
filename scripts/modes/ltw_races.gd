@@ -36,15 +36,15 @@ const MULT := {
 
 const RACES := [
 	{"id": "backyard", "name": "BACKYARD", "col": Color(0.35, 0.72, 0.4), "tag": "The all-rounder",
-		"lines": ["Water, impact and fire", "Slows and bounces pests back", "Launchers hit drones from afar"]},
+		"lines": ["Water, impact, fire", "Slows and bounces", "Launchers hit drones"]},
 	{"id": "garden", "name": "GREEN THUMB", "col": Color(0.55, 0.8, 0.25), "tag": "Poison and money",
-		"lines": ["Toxic damage that keeps hurting", "Sunflowers pay gold every payout", "Thorns crack gnomes"]},
+		"lines": ["Toxic poison over time", "Sunflowers pay gold", "Thorns crack gnomes"]},
 	{"id": "garage", "name": "GARAGE", "col": Color(0.95, 0.6, 0.15), "tag": "Zaps and tools",
-		"lines": ["Chain zaps fry metal and fur", "Paint makes pests take more damage", "Workbench: nearby gadgets hit harder"]},
+		"lines": ["Chain zaps fry metal", "Paint: pests take more", "Workbench boosts damage"]},
 	{"id": "kitchen", "name": "KITCHEN", "col": Color(0.95, 0.35, 0.3), "tag": "Burns and bonks",
-		"lines": ["Fire and burns roast fur", "The frying pan stuns", "The freezer slows hardest"]},
+		"lines": ["Fire and burns roast fur", "Frying pan stuns", "Freezer slows hardest"]},
 	{"id": "pool", "name": "POOL PARTY", "col": Color(0.3, 0.7, 1.0), "tag": "Range and push",
-		"lines": ["Long-range water: shorts metal", "Wave machines push pests back", "Lifeguard: nearby gadgets shoot faster"]},
+		"lines": ["Long-range water", "Wave machines push back", "Lifeguard speeds gadgets"]},
 ]
 
 ## Races 1-4 (index r - 1): five gadgets each, solo units. cost[i] = price of level i + 1.
@@ -75,8 +75,8 @@ const TOWERS := [
 	],
 	# POOL PARTY
 	[
-		{"name": "SQUIRT GUN", "tip": "the cheapest maze wall", "cost": [10, 18, 36], "dmg": [5.0, 12.0, 28.0], "cd": [0.6, 0.6, 0.6], "rng": [3.2, 3.5, 3.8], "dt": "water", "air": false},
-		{"name": "SUPER SOAKER", "tip": "very long range, hits DRONES", "cost": [35, 60, 110], "dmg": [30.0, 68.0, 148.0], "cd": [1.5, 1.5, 1.4], "rng": [7.0, 7.8, 8.6], "dt": "water", "air": true},
+		{"name": "SQUIRT GUN", "tip": "cheap rapid maze wall", "cost": [15, 20, 40], "dmg": [7.0, 16.0, 36.0], "cd": [0.6, 0.6, 0.6], "rng": [3.0, 3.3, 3.6], "dt": "water", "air": false},
+		{"name": "SUPER SOAKER", "tip": "very long range, hits DRONES", "cost": [35, 60, 110], "dmg": [30.0, 68.0, 148.0], "cd": [1.5, 1.5, 1.4], "rng": [6.2, 6.8, 7.4], "dt": "water", "air": true},
 		{"name": "CANNONBALL", "tip": "off the diving board: a huge splash", "cost": [45, 80, 140], "dmg": [20.0, 44.0, 96.0], "cd": [1.8, 1.8, 1.7], "rng": [3.4, 3.7, 4.0], "dt": "impact", "air": false, "splash": 1.7},
 		{"name": "WAVE MACHINE", "tip": "pushes every pest in range back", "cost": [40, 70, 120], "dmg": [6.0, 14.0, 28.0], "cd": [5.0, 4.2, 3.5], "rng": [2.4, 2.7, 3.0], "dt": "water", "air": false, "back": [1, 2, 2], "multi": true},
 		{"name": "LIFEGUARD CHAIR", "tip": "no attack: gadgets nearby shoot faster", "cost": [60, 90, 140], "dmg": [0.0, 0.0, 0.0], "cd": [1.0, 1.0, 1.0], "rng": [2.8, 3.2, 3.6], "dt": "water", "air": false, "haste": [0.1, 0.15, 0.2]},
@@ -125,8 +125,8 @@ const BRANCH := [
 	[
 		[{"name": "WATER BLASTER", "cost": 110, "dmg": 92.0, "cd": 0.6, "rng": 4.2, "tip": "a hard steady stream"},
 		 {"name": "SPRAY PARK", "cost": 110, "dmg": 32.0, "cd": 0.5, "rng": 4.0, "splash": 1.2, "tip": "sprays a crowd"}],
-		[{"name": "HYDRO CANNON", "cost": 200, "dmg": 300.0, "cd": 1.6, "rng": 9.4, "tip": "huge range, huge blast, air too"},
-		 {"name": "BALLOON MORTAR", "cost": 200, "dmg": 150.0, "cd": 1.4, "rng": 8.6, "splash": 1.5, "tip": "lobbed balloons: splash, air too"}],
+		[{"name": "HYDRO CANNON", "cost": 200, "dmg": 280.0, "cd": 1.6, "rng": 8.4, "tip": "huge range, huge blast, air too"},
+		 {"name": "BALLOON MORTAR", "cost": 200, "dmg": 140.0, "cd": 1.4, "rng": 7.8, "splash": 1.5, "tip": "lobbed balloons: splash, air too"}],
 		[{"name": "BELLY FLOP", "cost": 240, "dmg": 200.0, "cd": 1.8, "rng": 4.2, "splash": 2.8, "tip": "a gigantic splash"},
 		 {"name": "DEPTH CHARGE", "cost": 240, "dmg": 120.0, "cd": 1.5, "rng": 4.2, "splash": 2.0, "stun": 0.6, "tip": "a splash that stuns"}],
 		[{"name": "TSUNAMI", "cost": 200, "dmg": 40.0, "cd": 3.0, "rng": 3.2, "back": 4, "tip": "pushes every pest in range far back"},
@@ -140,7 +140,7 @@ const RESEARCH := [[120, 180, 200, 150, 220], [120, 180, 200, 150, 200], [120, 1
 
 
 ## A race-1..4 gadget in Team units: the Team's pests carry about twice the HP per gold and its towers about
-## 1.7x the damage per gold, with scalar ranges / rates (Team's TOWERS format: rate, rng, blurb; splash
+## 1.55x the damage per gold, with scalar ranges / rates (Team's TOWERS format: rate, rng, blurb; splash
 ## [radius, share]).
 static func team_tower(t: Dictionary) -> Dictionary:
 	var out := {"name": t.name, "blurb": t.tip, "air": t.air, "dt": t.dt}
@@ -150,7 +150,7 @@ static func team_tower(t: Dictionary) -> Dictionary:
 	out.cost = c
 	var d: Array = []
 	for v in t.dmg:
-		d.append(snappedf(float(v) * 1.7, 0.1))
+		d.append(snappedf(float(v) * 1.55, 0.1))
 	out.dmg = d
 	out.rate = t.cd
 	out.rng = snappedf(float(t.rng[1]) * 1.05, 0.05)
@@ -170,7 +170,7 @@ static func team_branch(b: Dictionary) -> Dictionary:
 			"cost":
 				out.cost = maxi(10, int(round(float(b.cost) * 0.85 / 5.0)) * 5)
 			"dmg":
-				out.dmg = snappedf(float(b.dmg) * 1.7, 0.1)
+				out.dmg = snappedf(float(b.dmg) * 1.55, 0.1)
 			"cd":
 				out.rate = b.cd
 			"rng":
@@ -184,8 +184,8 @@ static func _team_val(key: String, v):
 	match key:
 		"dot":
 			if v is Array:
-				return (v as Array).map(func(x): return float(x) * 1.7)
-			return float(v) * 1.7
+				return (v as Array).map(func(x): return float(x) * 1.55)
+			return float(v) * 1.55
 		"splash":
 			return [float(v) * 1.05, 0.6] if float(v) > 0.0 else [0.0, 0.0]
 	return v
@@ -195,7 +195,7 @@ static func _team_val(key: String, v):
 static func special_lines(S: Dictionary) -> Array:
 	var out: Array = []
 	if float(S.get("dot", 0.0)) > 0.0:
-		out.append("%s: %d damage a second for %d s" % ["Burns" if str(S.dt) == "fire" else "Poisons", int(S.dot), int(DOT_T)])
+		out.append("%s: %d damage a second for %d s, any armour" % ["Burns" if str(S.dt) == "fire" else "Poisons", int(S.dot), int(DOT_T)])
 	if float(S.get("stun", 0.0)) > 0.0:
 		out.append("Stuns %.1f s (heavy pests half, bosses never)" % float(S.stun))
 	if float(S.get("amp", 0.0)) > 0.0:
