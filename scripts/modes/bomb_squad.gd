@@ -9,6 +9,7 @@ extends "res://scripts/modes/mode.gd"
 ##   Guests: Birthday Kid steals a bomb and runs off, Uncle Rick dance-charges whoever has a bomb,
 ##   the Clown throws pies, Aunt Deb hugs you in place (throw the bomb to a friend!).
 
+const Audio = preload("res://scripts/audio.gd")
 const HALF := 9.0
 const POOL_LO := Vector3(-3.0, -2.0, -1.5)
 const POOL_HI := Vector3(3.0, -0.35, 2.5)
@@ -1202,3 +1203,25 @@ func unstuck_allowed(p) -> String:
 	if _sticky_on(p.peer_id) != null:
 		return "There's a bomb stuck to you: pass it on first!"
 	return ""
+
+
+## Client: every bomb's fuse hisses (a quiet loop on the bomb, louder and higher in its last 3 s:
+## the prop's synced state is 1 then).
+var _fuse_snd := {}
+
+
+func _process(_dt: float) -> void:
+	if Audio.i == null or game == null:
+		return
+	for e in game.entities.values():
+		if not is_instance_valid(e) or not ("data" in e) or not e.data.has("bomb"):
+			continue
+		var pl = _fuse_snd.get(e.eid)
+		if pl == null or not is_instance_valid(pl):
+			pl = Audio.loop_player(e, "fuse", -18.0)
+			if pl == null:
+				return
+			_fuse_snd[e.eid] = pl
+		var st: int = (int(e.net_flags) >> 8) if e.puppet else int(e.state)
+		pl.volume_db = lerpf(pl.volume_db, -8.0 if st == 1 else -18.0, 0.1)
+		pl.pitch_scale = 1.35 if st == 1 else 1.0

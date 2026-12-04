@@ -327,6 +327,8 @@ func _spin_tick(dt: float) -> void:
 			var aa: float = ang + a[0]
 			var y: float = HIGH_Y if a[1] else LOW_Y
 			game.fx("splash", Vector3(cos(aa) * ARM_R, y + 0.3, -sin(aa) * ARM_R), 0.3)
+			# the arm swishing round (faster arm = higher swish)
+			game.sfx("whoosh", Vector3(cos(aa) * ARM_R * 0.6, y, -sin(aa) * ARM_R * 0.6), 0.7, clampf(0.8 + absf(omega) * 0.12, 0.8, 1.5))
 
 
 func _pending_tick(dt: float) -> void:

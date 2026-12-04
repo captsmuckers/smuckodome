@@ -3,6 +3,13 @@ kart_engine, kart_skid, kart_horn, kart_beepback, kart_beep, kart_go: synthesize
 pb_* (the COSMIC COOKOUT pinball's 28 sounds): synthesized for SmuckoDome (tools/gen_pinball_sfx.py), CC0.
 st_* (SENTAI vs KAIJU's 47 sound events, 118 files, incl. the shouted HENSHIN/GATTAI/KYODAIKA/FINAL ATTACK voices): synthesized for SmuckoDome (games/sentai/gen_sfx.py), CC0, with re-processed layers from Kenney's Impact, Sci-Fi, Foley and Voiceover Fighter packs (www.kenney.nl, CC0). Event-by-event list: docs/designs/sentai_kaiju.md.
 lw_*, dl_*, kart_lap, kart_final, kart_finish, cs_* (Lunch Wars combat, Deadline guns and coworkers, kart laps, casino cards / chips / roulette): Kenney CC0 packs (Impact Sounds, RPG Audio, Casino Audio, Digital Audio) and sounds synthesized for SmuckoDome (tools/gen_combat_sfx.py), CC0.
+Sound pass 2026-12-04 (tools/gen_game_sfx.py), all CC0:
+  from Kenney packs (Impact Sounds, Sci-Fi Sounds, RPG Audio, Interface Sounds, Foley Sounds), trimmed and level-matched:
+  veh_crash_metal, veh_crash_cart, veh_crash_wood, veh_crash_tub, ltw_fire, ltw_hit, ltw_splash, ltw_stun, ltw_chill,
+  ltw_income, whoosh, load_thunk, spigot, creak, and the glass in molotov;
+  synthesized for SmuckoDome (plain Python): veh_bump_ball, veh_engine_small, veh_engine_big, veh_rattle, ltw_water,
+  ltw_impact, ltw_zap, ltw_toxic, ltw_chain, ltw_boing, ltw_pop, ltw_gold, ltw_leak, ltw_research, ltw_wave, ltw_flamingo,
+  truck_horn, truck_start, steal, hose_spray, glug, ding, fuse, and the fire whoomph in molotov.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)
 Music: every track with its author, source, licence and where it plays is listed in audio/music.txt (and in the game under Settings > Credits).
 "Arroz Con Pollo", "Balloon Game", "Blue Ska", "Call to Adventure", "Circus of Freaks", "Crusade", "Derp Nugget", "Five Armies", "Funin and Sunin", "Galway", "Hillbilly Swing", "Hot Pursuit", "Jaunty Gumption", "Marty Gots a Plan", "Master of the Feast", "Rhinoceros", "Still Pickin", "Surf Shimmy", "The Builder", "The Entertainer", "Trouble with Tribals"

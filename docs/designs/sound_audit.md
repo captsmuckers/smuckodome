@@ -32,16 +32,18 @@ made by `tools/gen_combat_sfx.py`, 2-6 variants each, CREDITS.txt). scripts/audi
 - **Casino**: cards.gd sounds each deal (slide), flip (snap) and sweep (shove) on every client (blackjack, poker,
   Hi-Lo); chips stack at blackjack bets / doubles and poker blinds / calls / raises; roulette chips lay; the
   roulette ball rolls, slows and drops over the spin (`casino_cards`).
-- Still open from below: Tower Wars, Paintball, Cart Derby / vehicles, Floor Is Lava, Fire Wars (+ `molotov`),
-  Moving Day and the small ones. The core `slap` whoosh (player.gd) still plays on every Lunch Wars swing press
+- Still open: Paintball (eliminations, per-gun shots), Floor Is Lava; Sentai has its own pass (st_*). The core `slap` whoosh (player.gd) still plays on every Lunch Wars swing press
   under the hero's own sound.
+
+**Fixed 2026-12-04 (sound pass 2, see "Fixed" below):** vehicles, both Tower Wars, Fire Wars molotov + hose,
+Moving Day, and the small ones for Bucket Brigade, Yard Sale, Patio Panic, Sprinkler Jump, Elevator, Bomb Squad.
 
 ## What every mode gets for free
 - player.gd: `slap`, `grab`, `oof` (knocked down), `jump`; bonk `impact_light`, pop `kart_pop`; physics knocks via `Audio.impact` (light / normal / heavy by mass).
 - prop.gd: physics knocks; a splat prop breaking calls `game.fx(splat_fx or "splat")`.
 - game.gd `fx(kind)` = visual + `Audio.at(kind)` on every peer (poof, boom, splash, steam, fire, tape, splat...).
 - `game.announce` -> `announce` / `announce_big`; HUD `round_start`, `results`, menu `click` / `hover`, shop `jingle`.
-- **vehicle.gd: no audio at all** (no engine, no collisions; only get in/out `poof` and paddling `splash`).
+- ~~vehicle.gd: no audio at all~~ FIXED: crash sounds per kind + engine / rattle loops (see below).
 - fx.gd: visuals only (hose arcs and flames are silent).
 
 ## Summary
@@ -103,7 +105,7 @@ made by `tools/gen_combat_sfx.py`, 2-6 variants each, CREDITS.txt). scripts/audi
 **The rest**: Fire Wars (molotov throw silent, hose spray no loop); Moving Day (loading, stealing, truck all silent); Hot Tub Rally (tub collisions, finish, countdown); Bomb Squad (fuse hiss); Elevator (floor ding); Neighbor Siege (launcher wind-up); Tape Bridge (water rising); Tug of War (on-beat cue); Blackjack game (chips, win/bust); Bucket Brigade (spigot, pool level); Bumper (ball bumps, generic music); Mow Your Stripes (mower engine, stripe claim); Patio Panic (board shake warning); Sprinkler Jump (arm whoosh, jump cue); Yard Sale (banking `cash`).
 
 ## Missing-folder bug
-- `molotov`: scripts/modes/firefighters.gd:329 sets `"splat_fx": "molotov"` -> `Audio.at("molotov")`, and there is no `audio/molotov/`. All other events resolve; all 82 folders are used.
+- ~~`molotov`: scripts/modes/firefighters.gd:329 sets `"splat_fx": "molotov"` -> `Audio.at("molotov")`, and there is no `audio/molotov/`.~~ FIXED: `audio/molotov/` (glass + fire whoomph, 4 variants).
 
 ## Cross-cutting fixes, highest value first
 1. vehicle.gd collision sounds (like prop.gd `_sound_tick`) + optional engine loop: fixes Cart Derby, Mow Your Stripes, Hot Tub Rally, Bumper, Moving Day.
@@ -111,3 +113,29 @@ made by `tools/gen_combat_sfx.py`, 2-6 variants each, CREDITS.txt). scripts/audi
 3. ~~Lunch Wars: `taunt` in `CAST_SFX`, basic-attack and tower-shot launch sounds, shop `cash`.~~ done
 4. ~~Deadline: per-weapon gunshots and zombie groans.~~ done
 5. Fix `molotov`.
+
+## Fixed (2026-12-04 sound pass)
+How: sounds in `audio/<event>/` (Kenney CC0 picks + synthesized, `tools/gen_game_sfx.py`, credited in
+audio/CREDITS.txt), mono, 2-8 variants, pitch jitter, peaks at or under -3 dBFS (busy events -9 to -14).
+New plumbing: `game.sfx(event, pos, size, pitch, to_pid)` (sound only, every peer or one player's 2D),
+`Audio.loop_player()`, `Audio.near()`, per-event voice caps `VOICES` + group caps (`ltw_` 9 voices, `veh_` 6),
+`GAPS` for busy events (also for 2D sounds now), and `Audio.tally` for labs (`LAB_SFX=1 ./lab.sh x` prints it).
+
+| Mode | Now has | Lab |
+|---|---|---|
+| Vehicles (vehicle.gd) | crash by kind, scaled by speed lost and mass, decided on the server: carts/chairs tin, mowers/trucks metal, bathtub porcelain, hot tub wood, yoga ball rubber boing; engine loop for mowers and trucks while driven (pitch/volume by speed), wheel rattle for carts and bathtubs when moving. Karts untouched (kart_race.gd has its own). | derby / derby_duel (`crash_sfx`) |
+| Cart Derby, Mow Your Stripes, Hot Tub Rally, Bumper, Moving Day | the vehicle sounds above (checked: derby_duel 51 cart crashes, mow_ram metal crashes, bumper_knock ball boings) | |
+| Line Tower Wars / Team LTW (all races) | firing by damage type (water squirt, impact thump, fire whoosh, zap buzz, toxic splort), hits: stun bonk, chain crackle, trampoline boing, splash (water or fire), chill tinkle, soft hit; pest pop + gold tick in your yard; leak alarm (your yard); payout coins; research done; boss cue (LTW truck horn, TLTW whistle); TLTW wave horn, flamingo squeak, HELP A NEIGHBOR till for both. Client side from the existing shot/pest packets, shots >32 m from the camera skipped. | ltw_sfx, tltw_sfx, ltw_races (`sfx`: every damage type heard) |
+| Fire Wars | molotov glass + whoomph, throw whoosh, hose spray loop while spraying | molotov (`sfx`) |
+| Moving Day | thunk as furniture lands in a truck, sneaky slide when it's the other team's stuff (or they pull yours out), truck start on leaving, horn on LEAVING... and on arrival (plus the engine loop) | movers_rules (`sfx`) |
+| Bucket Brigade | spigot squeak when a bucket starts filling, glugs while it fills (rising), a rising chime at each quarter of a pool | |
+| Yard Sale | `cash` when something is banked on a blanket, `steal` on a steal | |
+| Patio Panic | a board creak when the other colours start shaking | |
+| Sprinkler Jump | arm swish twice a second per arm (higher as it speeds up) | |
+| Elevator of Doom | floor ding each floor | |
+| Bomb Squad | fuse hiss loop on every bomb, louder and higher in its last 3 s | |
+
+Still open from this audit: Lunch Wars (taunt cast, basic attacks, tower shots, shop), Deadline (gunshots,
+zombies), Paintball, kart laps, Floor Is Lava, Sentai (own pass), casino bits, Hot Tub countdown/finish,
+Neighbor Siege wind-up, Tape Bridge water, Tug of War beat, Blackjack chips, Mow stripe claim, the pulse
+gadgets in Tower Wars (kiddie pool, vines: they never send a shot, so they stay silent).

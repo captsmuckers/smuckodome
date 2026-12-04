@@ -330,6 +330,7 @@ func round_spawn(pid: int, _i: int) -> Vector3:
 func setup_round(_n: int) -> void:
 	pool = [0.0, 0.0]
 	_wob = [0.0, 0.0]
+	_pool_q = [0, 0]
 	var biggest := maxi(team_ids(0).size(), team_ids(1).size())
 	cap = POOL_CAP_BASE + POOL_CAP_PER * maxi(biggest, 1)
 	for b in buckets:
@@ -561,6 +562,15 @@ func _bucket_tick(b, hands: Array, dt: float) -> void:
 			var d := _flat(pos, s)
 			if d < NOZ_FILL_R and _nearest_under(k) == b:
 				lvl[e] = minf(BUCKET_L, lvl[e] + FILL_RATE * dt)
+				# Sounds: the tap squeaks on as a bucket arrives, then it glugs while it fills.
+				var ft: float = float(_fill_snd.get(e, -1.0))
+				if ft < 0.0 or _bt - ft > 0.5:
+					game.sfx("spigot", s, 0.8)
+					_fill_glug[e] = _bt
+				elif _bt - float(_fill_glug.get(e, 0.0)) > 0.8:
+					_fill_glug[e] = _bt
+					game.sfx("glug", s, 0.5, 0.8 + lvl[e] / BUCKET_L * 0.5)
+				_fill_snd[e] = _bt
 				break
 	# Lost or abandoned buckets go back to the spigot.
 	var gone: bool = absf(pos.x) > HX + 1.5 or absf(pos.z) > HZ + 1.5 or pos.y < -2.0
@@ -602,6 +612,11 @@ func _pool_at(pos: Vector3) -> int:
 	return -1
 
 
+var _fill_snd := {}       # bucket eid -> last time it filled (spigot / glug sounds)
+var _fill_glug := {}
+var _pool_q := [0, 0]     # quarters of each pool already chimed
+
+
 func _pour(b, n: float, t: int, who: int) -> void:
 	var e: int = b.eid
 	n = minf(n, lvl[e])
@@ -610,6 +625,11 @@ func _pour(b, n: float, t: int, who: int) -> void:
 	lvl[e] -= n
 	pool[t] += n
 	total[t] += n
+	# The pool level: a chime (rising) at every quarter full.
+	var q := int(pool[t] / maxf(cap, 1.0) * 4.0)
+	if q > int(_pool_q[t]) and q >= 1:
+		game.sfx("ding", b.global_position, 0.9, 0.8 + q * 0.12)
+	_pool_q[t] = maxi(int(_pool_q[t]), q)
 	if who != 0 and teams.get(who, -1) == t:
 		poured[who] = poured.get(who, 0.0) + n
 	_fx_acc[e] = float(_fx_acc.get(e, 0.0)) + n

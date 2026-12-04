@@ -1005,6 +1005,29 @@ func _c_fx(kind: String, pos: Vector3, size: float) -> void:
 		Audio.at(kind, pos, size)
 
 
+## Sound only (no visual), on every peer: Audio.at(event, pos, size, pitch). to_pid > 0: only that player
+## hears it, as a 2D interface sound (their own leak alarm, their payout).
+func sfx(event: String, pos: Vector3, size := 1.0, pitch := 1.0, to_pid := 0) -> void:
+	if to_pid > 0:
+		if to_pid == 1 or to_pid == Net.my_id():
+			if not Net.dedicated:
+				Audio.ui(event, size)
+		elif multiplayer.get_peers().has(to_pid):
+			rpc_id(to_pid, "_c_sfx", event, pos, size, pitch, true)
+		return
+	if not Net.dedicated:
+		Audio.at(event, pos, size, pitch)
+	_bcast("_c_sfx", [event, pos, size, pitch, false])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx(event: String, pos: Vector3, size: float, pitch: float, ui: bool) -> void:
+	if ui:
+		Audio.ui(event, size)
+	else:
+		Audio.at(event, pos, size, pitch)
+
+
 # ------------------------------------------------------------------ messaging
 
 ## Send an RPC to every registered client (never to peers still connecting).

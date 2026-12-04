@@ -11,6 +11,7 @@ extends "res://scripts/modes/mode.gd"
 ## your own team can sit in your cab, an arrived truck can't be emptied, Grandma wakes at most GRANDMA_WAKES
 ## times and doesn't slap while the truck moves, lighter piano / fridge / Grandma, LOAD_TIME 150 -> 120.
 
+const Audio = preload("res://scripts/audio.gd")
 const LOAD_TIME := 120.0
 const DRIVE_TIME := 100.0
 const FLOOR_Y := 0.5
@@ -55,6 +56,7 @@ var left := [false, false]   # team's truck has hit the road (early, or when loa
 var _leave_hold := [0.0, 0.0]
 var _seated := [0, 0]        # peer of the own-team driver sitting in each cab during loading
 var arrived_value := [0, 0]  # cargo counted the moment each truck arrived (then locked)
+var _bed_of := {}            # eid -> truck (team) it sits in, -1 none (load / steal sounds)
 
 
 func _init() -> void:
@@ -287,9 +289,30 @@ func _scan() -> void:
 		var p = game.entities.get(id)
 		if p == null or not is_instance_valid(p):
 			continue
+		var now := -1
 		for t in 2:
 			if _in_bed(t, p.global_position):
 				cargo_value[t] += int(p.value * p.health)
+				now = t
+		_bed_sound(id, p, now)
+
+
+## Sounds as furniture goes in and out of the trucks (on every peer, game.sfx): a thunk when it lands in
+## a truck, plus a sneaky slide when it's the other team's stuff, or when the other team pulls it out.
+func _bed_sound(id: int, p, now: int) -> void:
+	var was: int = _bed_of.get(id, -2)
+	_bed_of[id] = now
+	if was == -2 or was == now or phase == "done":
+		return
+	var pos: Vector3 = p.global_position
+	if now >= 0:
+		game.sfx("load_thunk", pos, clampf(0.6 + float(p.mass) / 60.0, 0.6, 1.3))
+		if int(origin.get(id, now)) != now:
+			game.sfx("steal", pos, 0.9)
+	elif was >= 0:
+		var who: int = int(p.get_meta("last_toucher", 0))
+		if who != 0 and int(teams.get(who, was)) != was:
+			game.sfx("steal", pos, 0.9, 0.85)
 
 
 # ------------------------------------------------------------------ phases
@@ -365,6 +388,7 @@ func _leave_tick(dt: float) -> void:
 		if mine and _gas(d):
 			if _leave_hold[t] == 0.0:
 				game.announce("%s LEAVING..." % TEAM_NAMES[t], true)
+				game.sfx("truck_horn", tr.global_position, 1.2)
 			_leave_hold[t] += dt
 			if _leave_hold[t] >= LEAVE_HOLD:
 				_depart(t, true)
@@ -380,6 +404,7 @@ func _depart(t: int, early: bool) -> void:
 	left[t] = true
 	_leave_hold[t] = 0.0
 	tr.locked = false
+	game.sfx("truck_start", tr.global_position, 1.4)
 	var crew: Array = team_players(t)
 	if tr.driver != null and (not is_instance_valid(tr.driver) or tr.driver.team != t):
 		if is_instance_valid(tr.driver):
@@ -432,6 +457,7 @@ func _drive_tick(dt: float) -> void:
 			var first: bool = arrived[1 - t] < 0.0
 			game.announce("%s MOVERS ARRIVED%s" % [TEAM_NAMES[t], " FIRST! (+$%d)" % FIRST_BONUS if first else ""], true)
 			game.fx("poof", tr.global_position + Vector3.UP * 2, 1.5)
+			game.sfx("truck_horn", tr.global_position, 1.4, 1.1)
 			tr.locked = true
 			_lock_cargo(t)
 	# truck-on-truck ramming
@@ -745,6 +771,18 @@ func _lab_rules(me) -> void:
 			var b = game.spawn("prop", _bed_spot(1, k), {"size": Vector3(0.5, 0.5, 0.5), "mass": 8.0, "fragility": 0.0, "value": 100, "name": ""})
 			props.append(b.eid)
 			origin[b.eid] = 1
+		# Sounds: one of RED's own things and one of BLUE's (RED took it) land in RED's truck.
+		_scan()
+		var picked := {}
+		for id in props:
+			var it = game.entities.get(id)
+			var o := int(origin.get(id, -1))
+			if it != null and not picked.has(o) and not _lab_boxes.has(it) and int(_bed_of.get(id, -1)) < 0:
+				picked[o] = true
+				it.global_position = _bed_spot(0, 6 + o)
+				it.linear_velocity = Vector3.ZERO
+				it.set_meta("last_toucher", 1)
+		_scan()
 		return
 	if not _lab_started:
 		return
@@ -797,6 +835,11 @@ func _lab_rules_done() -> void:
 	lab_m["ok"] = bool(lab_m.get("squatter_out", false)) and absf(float(lab_m.get("strength_red", 0.0)) - 2.0) < 0.01 \
 		and int(lab_m.get("grandma_wakes", 0)) == GRANDMA_WAKES and int(lab_m.get("locked", 0)) >= 4 \
 		and delivered[0] == int(lab_m.get("arrived_value", -1)) + FIRST_BONUS and int(lab_m.get("arrived_value", 0)) >= 400 and delivered[1] == int(cargo_value[1] * UNARRIVED)
+	var sfx := {}
+	for e in ["load_thunk", "steal", "truck_start", "truck_horn"]:
+		sfx[e] = int(Audio.tally.get(e, 0))
+	lab_m["sfx"] = sfx   # loaded, stolen, the truck starting, honking out (early leave) and arriving
+	lab_m["ok"] = lab_m.ok and sfx.load_thunk >= 2 and sfx.steal >= 1 and sfx.truck_start >= 1 and sfx.truck_horn >= 1
 	lab_report()
 
 

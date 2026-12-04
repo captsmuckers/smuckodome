@@ -32,6 +32,7 @@ extends "res://scripts/modes/mode.gd"
 ## (10 bytes per pest) 8 times a second; clients draw and interpolate them. Deaths are a reliable
 ## batched list. Tower shots ride along with the snapshot as pairs of ints (drawn as streams).
 
+const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Models = preload("res://scripts/models.gd")
 
@@ -1307,6 +1308,8 @@ func _leak(cr: Dictionary) -> void:
 	var s = slots[L]
 	if s != null:
 		leaks_in[s.pid] = leaks_in.get(s.pid, 0) + 1
+		if int(s.pid) > 0:
+			game.sfx("ltw_leak", Vector3.ZERO, 0.8, 1.0, int(s.pid))   # your yard's alarm
 		if s.bot:
 			s.brain["leak_t"] = _clock
 	# WC3 LTW: a leak STEALS lives: the sending team's knocked-over flamingos stand back up (up to its
@@ -1725,6 +1728,8 @@ func _hoa(s: Dictionary, t: int, k: int) -> String:
 			s.gold -= g
 			poor.gold += g
 			chipped[s.pid] = chipped.get(s.pid, 0) + int(g)
+			for q in [s.pid, poor.pid]:
+				game.sfx("cash", Vector3.ZERO, 0.8, 1.0, int(q))   # the gift: both hear the till
 			game.announce("%s gave $%d to %s" % [pname_of(s.pid), int(g), _owner_name(poor.L)])
 	return ""
 
@@ -2127,6 +2132,8 @@ func _server_tick(dt: float) -> void:
 		if _cs_t <= 0.0:
 			_cs_t = 0.25
 			_cs = _client_state()
+			if not Net.dedicated:
+				_state_sounds()
 			_send_state()
 		return
 	if not _party and _clock >= PARTY_AT / _pace:
@@ -2165,6 +2172,8 @@ func _server_tick(dt: float) -> void:
 	if _cs_t <= 0.0:
 		_cs_t = 0.25
 		_cs = _client_state()
+		if not Net.dedicated:
+			_state_sounds()
 		_send_state()
 
 
@@ -2242,6 +2251,8 @@ func _c_creeps(data: PackedByteArray, shots: PackedInt32Array) -> void:
 			continue
 		var v = _cv.get(id)
 		if v == null:
+			if _snd_ready and not Net.dedicated and CREEPS[kk & 15].get("boss", false):
+				Sfx.boss(pos, _in_my_yard(pos), "whistle")   # the HOA board walks in
 			v = _make_creep(kk & 15, kk >> 4)
 			v.n.position = pos
 			v.pos = pos
@@ -2268,6 +2279,12 @@ func _c_creeps(data: PackedByteArray, shots: PackedInt32Array) -> void:
 		var L := key / N
 		var from := _cell_pos(L, key % N, 1.0)
 		_stream(from, tgt.n.position + Vector3.UP * 0.35, k)
+		if not Net.dedicated and k > 0 and k < TOWERS.size():
+			var tw = _occ.get(key)
+			var u := _ts(k, int(tw[3]) if tw != null else 1)
+			Sfx.fire(from, u)
+			Sfx.hit(tgt.n.position + Vector3.UP * 0.35, u)   # (a stream: lands at once)
+	_snd_ready = true
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2279,10 +2296,49 @@ func _c_dead(ids: PackedInt32Array) -> void:
 		if v == null:
 			continue
 		_cv.erase(id)
+		if not Net.dedicated:
+			var at: Vector3 = v.n.position + Vector3.UP * 0.3
+			if not x >> 16:   # (a leak's alarm comes from the server, to the yard's owner)
+				Sfx.pest_died(at, _in_my_yard(at))
 		if _fx_budget < 8 and not Net.dedicated:
 			_fx_budget += 1
 			Fx.spawn(self, "boom" if x >> 16 else "poof", v.n.position + Vector3.UP * 0.3, 0.5 if x >> 16 == 0 else 0.7)
 		v.n.queue_free()
+
+
+const Sfx = preload("res://scripts/modes/ltw_sfx.gd")
+var _snd_ready := false   # (the first pest packet after joining doesn't honk for trucks already walking)
+var _snd := {}            # last state seen: payout clock, wave, team flamingos, research
+
+
+## Is this point in our own yard? (client)
+func _in_my_yard(at: Vector3) -> bool:
+	var m := _mine()
+	return not m.is_empty() and absf(at.x - _lane_x(int(m[3]))) < PITCH * 0.5
+
+
+## Client: payouts, research done, a new wave, our team losing flamingos (from the state packets).
+func _state_sounds() -> void:
+	var m := _mine()
+	if m.is_empty() or _cs.is_empty():
+		_snd.clear()
+		return
+	var t := int(m[3]) / MAX_LANES
+	var now := {"inc": int(_cs.get("inc_t", 0)), "wave": int(_cs.get("wave_n", 0)), "fl": int(_cs.team[t][0]) if t < _cs.team.size() else 0,
+		"res": (m[6] as Array).duplicate()}
+	if not _snd.is_empty() and not _picking:
+		if now.inc > int(_snd.inc) + 2:
+			Sfx.income()
+		if now.wave > int(_snd.wave):
+			Audio.ui("ltw_wave", 0.8)
+		if now.fl < int(_snd.fl):
+			Audio.ui("ltw_flamingo", 0.8)
+		var r0: Array = _snd.res
+		if r0.size() == (now.res as Array).size():
+			for j in r0.size():
+				if int(r0[j]) == 1 and int(now.res[j]) == 2:
+					Sfx.research_done()
+	_snd = now
 
 
 func _stream(a: Vector3, b: Vector3, k: int) -> void:
@@ -3828,6 +3884,8 @@ func _c_state(d: Dictionary) -> void:
 	d.team = tm
 	d.feed = _text.get("feed", [])
 	_cs = d
+	if not Net.dedicated:
+		_state_sounds()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3998,6 +4056,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_work(game.players_by_peer.get(1))
 		"tltw_races":
 			_lab_races()
+		"tltw_sfx":
+			_lab_sfx()
 		"tltw_race_pick":
 			_lab_race_pick()
 		"tltw_3v3", "tltw_match", "tltw_match6":
@@ -4072,6 +4132,57 @@ var _netb := 0
 func _nb(args: Array) -> void:
 	if Net.lab == "tltw_net":
 		_netb += var_to_bytes(args).size()
+
+
+## tltw_sfx: the sounds, counted on the host's client side (ltw_sfx.gd): towers fire and land, pests pop
+## (gold tick in your yard), the boss walks in (whistle), it gets in (your leak alarm + the flamingo squeak),
+## a wave starts, a payout, research done, HELP A NEIGHBOR's till for giver and neighbor.
+func _lab_sfx() -> void:
+	var s = _host_slot()
+	if s == null:
+		return
+	var L: int = s.L
+	match _lab_phase:
+		0:
+			if _lab_clk < 0.5:
+				return
+			_lab_phase = 1
+			s.gold = 99999.0
+			for item in _plan():
+				_build(s, L, item[1] * COLS + item[0], item[2])
+			lab_m["research"] = _research(s, 2)
+			s.res_t[2] = 1.0
+			for n in 4:
+				_queue(L, 0, 1, 0, 0.5)
+			var boss := -1
+			for k in CREEPS.size():
+				if CREEPS[k].get("boss", false) and boss < 0:
+					boss = k
+			_queue(L, boss, 1, 0, 40.0)   # (tough enough to get in)
+			_wave_t = 0.0
+			_waves_tick(0.0)
+			_inc_t = 2.0
+			lab_m["gift"] = _hoa(s, L / MAX_LANES, 3)
+			s.gold = 0.0
+			_lab_x["t0"] = _lab_clk
+			_lab_x["fl0"] = tlives[L / MAX_LANES]
+		1:
+			var t: float = _lab_clk - float(_lab_x.t0)
+			if t > 120.0 or (t > 6.0 and lane_n[L] == 0 and lane_q[L].is_empty() and tlives[L / MAX_LANES] < int(_lab_x.fl0)):
+				_lab_phase = 2
+				var sfx := {}
+				for e in ["ltw_water", "ltw_impact", "ltw_fire", "ltw_zap", "ltw_toxic", "ltw_hit", "ltw_splash", "splash", "ltw_pop", "ltw_gold",
+						"ltw_leak", "ltw_flamingo", "whistle", "ltw_wave", "ltw_income", "ltw_research", "cash"]:
+					sfx[e] = int(Audio.tally.get(e, 0))
+				lab_m["sfx"] = sfx
+				lab_m["flamingos_lost"] = int(_lab_x.fl0) - tlives[L / MAX_LANES]
+				lab_m["leaks_in_yard"] = int(leaks_in.get(s.pid, 0))
+				lab_m["t"] = t
+				var fired: int = sfx.ltw_water + sfx.ltw_impact + sfx.ltw_fire + sfx.ltw_zap + sfx.ltw_toxic
+				lab_m["ok"] = lab_m.research == "" and lab_m.gift == "" and fired >= 3 and sfx.ltw_pop >= 1 and sfx.ltw_gold >= 1 \
+					and sfx.ltw_leak >= 1 and sfx.ltw_flamingo >= 1 and sfx.whistle >= 1 and sfx.ltw_wave >= 1 and sfx.ltw_income >= 1 \
+					and sfx.ltw_research >= 1 and sfx.cash >= 1
+				_lab_finish()
 
 
 func _lab_finish() -> void:

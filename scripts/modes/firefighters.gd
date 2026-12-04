@@ -9,6 +9,7 @@ extends "res://scripts/modes/mode.gd"
 ## Most house left after ROUND_TIME wins. A house at 0% burns down and loses on the spot (both in the same
 ## tick: a draw). Hoses per yard scale with the team (1-3).
 
+const Audio = preload("res://scripts/audio.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const ROUND_TIME := 90.0             # (120 -> 90, review 3.3 N2)
 const HP_MAX := 100.0
@@ -624,6 +625,7 @@ func _throw(p) -> void:
 	var aim: Vector3 = p.aim
 	p.facing = Vector3(aim.x, 0, aim.z).normalized() if Vector2(aim.x, aim.z).length() > 0.01 else p.facing
 	_molotov(p.team, hand_pos(p.global_position, aim), throw_vel(aim) + p.linear_velocity * 0.3, pid)
+	game.sfx("whoosh", hand_pos(p.global_position, aim), 0.7, 1.15)
 	thrown[pid] = thrown.get(pid, 0) + 1
 
 
@@ -928,6 +930,7 @@ func _process(dt: float) -> void:
 		return
 	_bottles_tick()
 	_reticle_tick(me)
+	_spray_sounds()
 	# A hose in someone's hands hides its "RED HOSE" sign (it would sit right in front of the camera).
 	var held := {}
 	for k in _st:
@@ -937,6 +940,29 @@ func _process(dt: float) -> void:
 			var sl = h.get("_status")
 			if sl != null:
 				sl.visible = not held.has(h.eid)
+
+
+## Client: a hiss loop on each hose while it sprays (its synced state is above 0 while it does).
+var _spray_snd := {}
+
+
+func _spray_sounds() -> void:
+	if Audio.i == null:
+		return
+	for h in game.entities.values():
+		if not is_instance_valid(h) or not ("data" in h) or h.data.get("tool", "") != "hose":
+			continue
+		var on: bool = ((int(h.net_flags) >> 8) if h.puppet else int(h.state)) >= 1
+		var pl = _spray_snd.get(h.eid)
+		if pl == null or not is_instance_valid(pl):
+			if not on:
+				continue
+			pl = Audio.loop_player(h, "hose_spray", -30.0)
+			if pl == null:
+				return
+			_spray_snd[h.eid] = pl
+		pl.volume_db = lerpf(pl.volume_db, -11.0 if on else -60.0, 0.2)
+		pl.stream_paused = pl.volume_db < -50.0
 
 
 func _bottles_tick() -> void:
@@ -1290,10 +1316,18 @@ func _lab_molotov(_dt: float) -> void:
 				lab_m["out_after_s"] = snappedf(since, 0.01)
 				lab_m["blue_hp"] = hp_pct(1)
 				lab_m["put_out_by_dummy"] = put_out.get(900, 0)
+				_lab_sfx()
 				lab_report()
 			elif _t > 20.0:
 				lab_m["blue_hp"] = hp_pct(1)
+				_lab_sfx()
 				lab_report()
+
+
+## The molotov lab also checks the sounds: the throw whoosh and the bottle breaking (glass + whoomph).
+func _lab_sfx() -> void:
+	lab_m["sfx"] = {"whoosh": int(Audio.tally.get("whoosh", 0)), "molotov": int(Audio.tally.get("molotov", 0))}
+	lab_m["ok"] = lab_m.sfx.whoosh >= 1 and lab_m.sfx.molotov >= 1
 
 
 ## Aim (camera direction) that lobs a molotov from a player at `from` onto `to` (inverse of throw_vel).
