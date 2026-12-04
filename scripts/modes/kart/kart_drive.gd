@@ -23,7 +23,7 @@ const BRAKE := 24.0            # m/s^2
 const COAST := 4.0
 const REVERSE := 6.0           # m/s
 const OVER_DECAY := 7.0        # m/s^2 back down to top after a boost (smooth, not a wall)
-const GRASS_DECAY := 16.0      # rolling onto the grass: slow quickly but not dead
+const GRASS_DECAY := 12.0      # rolling onto the grass: slow quickly but not dead
 const BOOST_ACCEL := 45.0
 const GRIP := 13.0             # 1/s: lateral slide removed (grip on); ~5 degrees of slip in a full-lock turn
 const DRIFT_GRIP := 4.2        # ~25 degrees of slip angle while drifting
@@ -238,7 +238,7 @@ static func step(v: RigidBody3D, c: Dictionary, inp: Dictionary, dt: float, excl
 					a *= 0.35
 				vf = minf(vf + a * dt, tgt)
 			else:
-				vf = move_toward(vf, tgt, (GRASS_DECAY if vf > float(c.base_top) * 0.98 and top < float(c.base_top) * 0.9 else OVER_DECAY) * dt)
+				vf = move_toward(vf, tgt, (GRASS_DECAY if top < float(c.base_top) * 0.9 else OVER_DECAY) * dt)   # (on the grass / after a boost)
 		elif thr < -0.05:
 			if vf > 0.5:
 				vf = move_toward(vf, 0.0, BRAKE * dt)

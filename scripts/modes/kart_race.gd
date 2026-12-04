@@ -2550,6 +2550,12 @@ func _lab_items(dt: float) -> void:
 				if is_instance_valid(t[0]):
 					game.despawn(t[0].eid)
 			lst.clear()
+		# (and loose junk a kart knocked into the lane: a trash can there eats the next pie)
+		for e in game.entities.values():
+			if is_instance_valid(e) and not e.has_meta("is_vehicle") and not e.has_meta("is_player") and not boxes.any(func(bx): return bx[0] == e):
+				var ep: Vector3 = e.global_position
+				if absf(ep.x) < 4.0 and ep.z > -30.0 and ep.z < 12.0:
+					game.despawn(e.eid)
 		var kind: String = ITEM_TESTS[_ilab.i][1]
 		_place(me, Vector2(0, -10))
 		match kind:

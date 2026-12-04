@@ -263,7 +263,7 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   take shortcuts now and then, half of them nail the rocket start, and fire items at karts actually in front of them.
   Bot top speed is 0.90-0.97 of a human's before the rubber band (was 0.87-0.95, when bots got a free fake-drift
   boost on every tight corner; now they have to earn their mini-turbos). 1-lap bot times (kart_court / park / alley,
-  6 karts): 46-54 / 43-48 / 42-51 s, were 49-57 / 56-59 / 48-59.
+  6 karts, over several runs): 42-54 / 43-48 / 40-51 s (fields within 3-8 s of each other), were 49-57 / 56-59 / 48-59.
 - **Sound and effects:** every kart has an engine (a putter whose pitch follows its speed) and a tyre squeal when it
   slides or drifts (client-side from each kart's own motion and its snapshot flags: drift tier, boost, airborne,
   drafting, grass; sparks, smoke, flames and dust come from the same flags, no per-spark messages); drift charge blips, boost whoosh, item pickup, spin-out and hit sounds,
