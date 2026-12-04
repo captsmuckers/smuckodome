@@ -220,7 +220,7 @@ Eight original kids from the neighbourhood. Each has a role, 3 basics (Q, E, R),
 | PJ PIP | Damage (melee) | 250 (+16) -> 474 | 25 (+2) | melee 1.8 m, 0.8 s | 1.08 | 2.5 |
 | FIZZY FINN | Damage (area) | 230 (+14) -> 426 | 18 (+1.5) | melee 1.8 m, 1.0 s | 1.0 | 3.5 |
 | BUILDER BEA | Pusher | 270 (+17) -> 508 | 22 (+1.5), x1.5 vs buildings | melee 1.8 m, 0.9 s | 1.0 | 3.0 |
-| BUBBLES BO | Support (control) | 240 (+15) -> 450 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
+| BUBBLES BO | Support (control) | 255 (+16) -> 479 | 18 (+1.5) | soap bubble, 7 m, 1.1 s | 1.0 | 3.5 |
 | WOOF WES | Summoner (jungle / roamer) | 230 (+14) -> 426 | 16 (+1.5) | tennis ball, 7 m, 1.0 s | 1.0 | 3.0 |
 
 Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
@@ -287,7 +287,7 @@ Bots: x0.85 damage, x0.75 vs buildings (as today), same HP.
 |---|---|---|---|---|
 | Q | BUBBLE TRAP (signature) | A slow bubble along your aim (12 m): the first enemy kid floats up, helpless, for 1.2 / 1.5 / 1.8 / 2.1 s | 16 / 14.5 / 13 / 11.5 | 35 |
 | E | BUBBLE BOOST | The teammate nearest your crosshair (within 8 m; else you): +30 / 35 / 40 / 45% speed for 3 s, toys don't block them | 14 / 12.5 / 11 / 9.5 | 25 |
-| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 20 / 35 / 50 / 65 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
+| R | SUDS | Foam a 4 m circle (up to 10 m away) for 3 s: enemies slide and take 25 / 40 / 55 / 70 in all; teammates in it are +15% faster | 15 / 13.5 / 12 / 10.5 | 30 |
 | F | GIANT BUBBLE | Every enemy within 4 m of the aimed spot floats in one big bubble for 2.5 / 3 / 3.5 s and drifts with the wind | 110 / 100 / 90 | 80 |
 
 **WOOF WES**, summoner (jungle / roamer). The kid with the family dog, a pocket full of treats and a whistle every
@@ -493,7 +493,7 @@ to run home, PATCH UP on a hurt teammate.
   kids within its range, and to any enemy kid when no enemy toys are in range.
 - **Backdoor protection:** with no enemy toys within 10 m, a tower takes 75% less damage. Pushing needs your wave.
 - **Broken lane:** when a lane's OUTER and INNER towers are both down, the lane is **broken**. The clubhouse walls and
-  the roof sprinkler can now be damaged, and the attackers' waves on that lane get +1 BRICK TANK each.
+  the roof sprinkler can now be damaged, and the attackers' waves on that lane bring a MEGA ROBOT each (round 4, section 17d; both lanes broken: MEGA WAVES).
   The chest LED and the minimap show it.
 - **Damage to buildings:** slaps x0.6, abilities x0.5 (the BLDG multipliers in combat.gd), BRICK TANK and BEA x2.
   SUDDEN RECESS +50%.
@@ -772,8 +772,60 @@ otherwise Y is the ultimate and never reaches the HUD (`pad_y`). Outside the sho
 level (was 1.5); PIP 25 damage (was 26) and PILLOW FIGHT 240 / 330 / 420 (was 260 / 360 / 460). WES and BO left alone
 (WES close to the line, BO too few games).
 
-**Next:** a 3v3 conversion that doesn't need a 2-kill window (the steal window is the limit now); more balance runs
-on the final code; a bot use for WALKIE-TALKIE (COMING!).
+**Next:** done in round 4 (section 17d).
+
+## 17d. Round 4 (2026-12-03): closing games, COMING! for bots, pings
+
+**Closing out a game without a two-kill window** (Dota / League: taking buildings raises the pressure):
+- **MEGA ROBOT** (League's super minion): each wave on a lane whose two enemy towers are down brings one (700 HP,
+  30 damage, x2 vs buildings; crown and red beacon). Its rally makes the lane toys within 6 m hit 25% harder. It
+  replaces round 2's "+1 BRICK TANK on a broken lane".
+- **MEGA WAVES** (Dota's mega creeps): both enemy lanes broken, every robot and lobber of ours gets +50% HP and damage
+  (a second, lighter team band).
+- **SUGAR RUSH waves** (League's Hand of Baron): for 120 s after the ICE CREAM TRUCK the team's waves leave the chests
+  SUGARED (an ice cream cone hat): +40% damage, 35% less damage taken, +20% speed. Simplified from Baron's "near a
+  buffed champion" so it's readable: the hat is on the toys that have it. Bots take the truck 1 up after a won fight
+  (was 2 up: a 3v1).
+- **Toys guard their carrier** (the mirror of "enemy toys switch to the carrier", League's call for help ahead of the
+  hit): our toys within 12 m of our lunch carrier go for enemy kids within 6 m of it.
+- **The lunch gets lighter as the clubhouse falls** (barracks / inhibitors: each building taken makes the end easier):
+  carrier speed x0.9 (63%) with 12 walls up, rising with each wall piece torn off to the kid's full speed with all 12
+  gone (SUDDEN RECESS keeps at least 70%). Repairs make it heavy again. Why: round 4's first batch (MEGA ROBOT, MEGA
+  WAVES, SUGAR RUSH, toy guard) still had bells with 0-1 walls left on the losing side and carries that died 15 m from
+  the blanket to one chaser: at 63% a lone defender always caught the thief.
+- Bots: a big wave of ours at their clubhouse (MEGA ROBOT 3, SUGARED toy 1.5, others 1; 6+) counts as one more of us
+  for the steal window.
+
+**Results (full `LW_FULL` 3v3 bot matches, random heroes):**
+
+| Code | Ended in a steal |
+|---|---|
+| Round 3 (baseline) | 3 of 6 |
+| + MEGA ROBOT, MEGA WAVES, SUGAR RUSH waves, toy guard | 3 of 6 |
+| + the lighter lunch | 3 of 9 (carries got 27 m+ further; thieves grabbed with all 3 defenders up, and teams up 3/1 pushed the other lane's towers) |
+| + two bot fixes (no wave bonus to the window while their whole team is up; a won fight with their walls open goes straight for the clubhouse): **final code** | **12 of 21** (10:41-19:56) |
+
+Still short of the 4-of-5 target. The 9 bells: 3 where the team ahead on walls never tried (10/3, 11/0 and 0/5 walls:
+never 2 of us at their clubhouse with one of theirs napping), 4 where the team ahead tried 4-10 times and every carry
+died, 1 even (3/3) and 1 where only the team behind tried. Next candidates: drop the roof-sprinkler condition from the
+steal window once their clubhouse is fully open (0-1 walls), and make the team that's ahead go to their clubhouse after
+any won fight, not only when the push has already reached it. Bots beat the truck in 20 of 21 matches (1-2 a match) and used COMING! 7-23 times per team.
+
+**Bots use WALKIE-TALKIE (COMING!)** like a Dota TP scroll: when its job (lane front after shopping, a push, the truck,
+defending the clubhouse) is 45 m+ away, nothing hostile within 12 m and HP 60%+, a bot channels to the tower or toy of
+ours nearest that job (within 18 m of it) if that saves 25 m+. A bot far from a clubhouse under attack (a kid, or 3+
+toys, with fewer than 2 of us home) now takes the defend job when COMING! is ready, so it jumps home. Lab
+`lunch_walkie`.
+
+**Pings** (the fidelity gap picked this round): League's smart ping / Dota's alt-click. Nothing in the game let people
+talk to their bot teammates, and pings are how MOBA teams coordinate without words (no text lines, as the owner wants).
+[G] or middle click (pad: LB + R-stick click) pings the ground under the crosshair (60 m at most) for your team: on an
+enemy kid, toy or building = GO (red crossed swords), on your tower or clubhouse = DEFEND (blue shield), elsewhere =
+HERE (yellow diamond). A beam, a ground ring and the icon for 4 s, seen through walls; a flashing ring on the minimap; a
+click. 3 pings a kid every 6 s. The two nearest bots of the team answer a person's ping: they go there for 15 s (COMING!
+when it's far), fight what's on it, and the first answers with an ON MY WAY ping (green arrow). Hurt, our lunch and our
+clubhouse still come first. Bots never ping on their own. Lab `lunch_ping`. Screenshot flags: `--lunch-pings`,
+`--lunch-mega`.
 
 ## 18. Open questions for the owner
 

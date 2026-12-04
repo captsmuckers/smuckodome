@@ -90,13 +90,13 @@ const HEROES := [
 			"tip": "Your toys near you get faster and hit harder (+%) for 5 s."},
 		"f": {"name": "BIG BLOCK BUDDY", "icon": "golem", "aim": "self", "r": 0.0, "cd": [100.0, 90.0, 80.0], "en": 70, "pow": [700.0, 950.0, 1200.0],
 			"tip": "A BRICK GOLEM on your side walks down the nearest lane for 40 / 50 / 60 s."}},
-	{"id": "bo", "name": "BUBBLES BO", "role": "SUPPORT", "c": Color(0.62, 0.85, 1.0), "hp": 240.0, "hpl": 15.0, "dmg": 18.0, "dmgl": 1.5,
+	{"id": "bo", "name": "BUBBLES BO", "role": "SUPPORT", "c": Color(0.62, 0.85, 1.0), "hp": 255.0, "hpl": 16.0, "dmg": 18.0, "dmgl": 1.5,
 		"rng": 7.0, "acd": 1.1, "spd": 1.0, "reg": 3.5, "ranged": true, "shot": "bubble", "sig": "q", "learn": ["e", "r"], "order": ["q", "r", "e"],
 		"q": {"name": "BUBBLE TRAP", "icon": "bubble", "aim": "line", "r": 12.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [1.2, 1.5, 1.8, 2.1],
 			"tip": "A slow bubble along your aim: the first enemy kid floats up, helpless, for 1.2-2.1 s."},
 		"e": {"name": "BUBBLE BOOST", "icon": "boost", "aim": "ally", "r": 8.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 25, "pow": [30.0, 35.0, 40.0, 45.0],
 			"tip": "The teammate nearest your crosshair (else you) runs faster (+%) for 3 s."},
-		"r": {"name": "SUDS", "ar": 4.0, "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [20.0, 35.0, 50.0, 65.0],
+		"r": {"name": "SUDS", "ar": 4.0, "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [25.0, 40.0, 55.0, 70.0],
 			"tip": "Foam a 4 m circle for 3 s: enemies slide and take damage; teammates in it are 15% faster."},
 		"f": {"name": "GIANT BUBBLE", "ar": 4.0, "icon": "giantbubble", "aim": "spot", "r": 12.0, "cd": [110.0, 100.0, 90.0], "en": 80, "pow": [2.5, 3.0, 3.5],
 			"tip": "Every enemy within 4 m of the spot floats in one big bubble for 2.5 / 3 / 3.5 s."}},
@@ -411,7 +411,7 @@ func tick(dt: float) -> void:
 				hs.remove_at(i)
 			else:
 				heal(pid, float(hs[i][0]) * dt)
-		p.mods = {"speed": speed(pid) * ((CARRY_SPEED if not m._recess else CARRY_RECESS) if m.carrying_lunch(p) else 1.0)}
+		p.mods = {"speed": speed(pid) * (m.carry_mul(p) if m.carrying_lunch(p) else 1.0)}
 		# Basic attacks are ours: player.gd's own slap is off while your hands are empty (it knocks kids down).
 		p.button_mask = -1 if p.grab_target != null else ~4
 		LunchItems.tick(self, p, d, dt)
