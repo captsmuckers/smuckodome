@@ -63,7 +63,7 @@ so 2 heroes still get a working robot.
 | 8-12 | 2 (the kit's two ITs: a tag-team double episode) | 2 squads (heroes split evenly, up to 5 each), 2 robots |
 
 Filler bots are TV crew ("Suit Actor", "Boom Mic"...). They leave at the next round when a person joins.
-Kaiju HP scales with the squad size (`40 + 15 n` small, `70 + 22 n` giant).
+Kaiju HP scales with the squad size (`60 + 16 n` small, `120 + 40 n` giant).
 
 ## Bots
 - Kaiju: small = walk to the nearest standing building, swipe it, swipe/stomp heroes close by; giant = fight

@@ -49,8 +49,8 @@ const GROW_PER_CITY := 1.6       # ... plus this much per share of the city flat
 const GROW_ANIM := 3.0
 const GIANT_Y := 6.0             # a parked body sits this high inside its giant (the camera follows it)
 const GIANT_SCALE := 5.0
-const SMALL_HP := [40.0, 12.0]   # base + per hero in the squad
-const GIANT_HP := [70.0, 22.0]
+const SMALL_HP := [60.0, 16.0]   # base + per hero in the squad
+const GIANT_HP := [120.0, 40.0]
 const PUNCH := 5.0
 const COMBO_BONUS := 8.0
 const COMBO_T := 1.2
@@ -370,6 +370,9 @@ func server_tick(dt: float) -> void:
 ## Filler bots (TV crew) so a small lobby still gets a full episode. Not network peers.
 func _fill_to(n: int) -> void:
 	var have: int = game.players_by_peer.size()
+	for pid in Net.players:
+		if not game.players_by_peer.has(pid):
+			have += 1   # (a person whose body isn't spawned yet: the host at server_start)
 	while have > n and not _fill.is_empty():
 		var pid: int = _fill.pop_back()
 		var b = game.players_by_peer.get(pid)
@@ -398,6 +401,8 @@ func _next_round() -> void:
 func round_spawn(pid: int, i: int) -> Vector3:
 	if is_it(pid):
 		var k := it_ids().find(pid)
+		if Net.lab.begins_with("sentai_shot"):
+			return Vector3(0, 1, -7.5)   # (screenshots: the fight starts right by HQ)
 		return KAIJU_SPAWN + Vector3((k - (it_ids().size() - 1) * 0.5) * 14.0, 0, 0)
 	var a := TAU * i / 12.0
 	return PLAZA + Vector3(cos(a) * 3.2, 0, 3.0 + sin(a) * 2.0)
@@ -645,7 +650,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				k.yaw = rotate_toward(float(k.yaw), atan2(-m.x, -m.y), 2.5 * dt)
 				pos = _clamp_city(pos, 2.0)
 				for i in city.size():
-					if city[i].up and _bdist(i, pos) < 2.4:
+					if city[i].up and _bdist(i, pos) < 2.0:
 						_flatten(i, pid)
 				for h in _small_heroes():
 					var hp = _pl(h)
@@ -661,17 +666,17 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if pr & 4 and float(cd[0]) <= 0.0:
 				cd[0] = CLAW_CD
 				k.sw = int(k.sw) + 1
-				_area(pid, pos, fwd, 8.5, 75.0, CLAW_DMG, 7.0)
+				_area(pid, pos, fwd, 7.0, 70.0, CLAW_DMG, 7.0, 2, 2)
 			if pr & 8 and float(cd[1]) <= 0.0:
 				cd[1] = SNEEZE_CD
 				k.br = int(k.br) + 1
 				_fx("beam", pos + Vector3.UP * 10.5 + fwd * 2.0, pos + fwd * 18.0 + Vector3.UP * 1.0, Color(0.6, 1.0, 0.5), 1.6)
-				_area(pid, pos, fwd, 18.0, 22.0, SNEEZE_DMG, 0.0)
+				_area(pid, pos, fwd, 18.0, 20.0, SNEEZE_DMG, 0.0, 4, 1)
 			if pr & 1 and float(cd[2]) <= 0.0:
 				cd[2] = SLAM_CD
 				k.sl = int(k.sl) + 1
 				_fx("boom", pos + Vector3.UP * 0.5, pos, Color(1.0, 0.55, 0.15), 4.0)
-				_area(pid, pos, fwd, 8.0, 180.0, SLAM_DMG, 10.0)
+				_area(pid, pos, fwd, 7.0, 180.0, SLAM_DMG, 10.0, 4, 1)
 			p.global_position = pos + Vector3.UP * GIANT_Y
 			if float(k.hp) <= 0.0:
 				k.st = 3
@@ -707,15 +712,19 @@ func _start_grow(pid: int) -> void:
 
 ## A giant's attack: everything in a cone (half-angle deg) out to r. Robots take dmg; buildings fall;
 ## small heroes within knock_r get thrown.
-func _area(pid: int, pos: Vector3, fwd: Vector3, r: float, half: float, dmg: float, knock_r: float) -> void:
+func _area(pid: int, pos: Vector3, fwd: Vector3, r: float, half: float, dmg: float, knock_r: float, most := 3, bdmg := 2) -> void:
 	var c := cos(deg_to_rad(half))
+	var hit: Array = []   # [distance, index]: only the `most` nearest buildings take `bdmg` (lab sentai_match tunes these)
 	for i in city.size():
 		if not city[i].up:
 			continue
 		var to: Vector3 = (city[i].p as Vector3) - pos
 		var d := Vector2(to.x, to.z).length()
 		if _bdist(i, pos) < r and (half >= 180.0 or d < 1.0 or Vector2(to.x, to.z).normalized().dot(Vector2(fwd.x, fwd.z)) > c):
-			_flatten(i, pid)
+			hit.append([d, i])
+	hit.sort_custom(func(a, b): return a[0] < b[0])
+	for e in hit.slice(0, most):
+		_hit_building(int(e[1]), bdmg, pid)
 	for k in SQ.size():
 		var s: Dictionary = SQ[k]
 		if int(s.st) != 2:
@@ -1848,7 +1857,7 @@ func _lab_setup() -> void:
 		"sentai_net":
 			for pid in K:
 				K[pid].grow = 0.85
-		"sentai_combine", "sentai_robot", "sentai_finish":
+		"sentai_combine", "sentai_robot", "sentai_finish", "sentai_shot_giant", "sentai_shot_combine", "sentai_shot_robot", "sentai_shot_finish":
 			for pid in K:
 				K[pid].grow = 1.0
 
@@ -1859,6 +1868,11 @@ func _lab_tick(dt: float) -> void:
 		return
 	var kp: int = K.keys()[0] if not K.is_empty() else 0
 	match Net.lab:
+		"sentai_shot_finish":   # (screenshot: straight to the knees, then the saber)
+			if int(SQ[0].st) == 2 and kp != 0 and int(K[kp].st) == 2:
+				K[kp].hp = 0.0
+		"sentai_shot_giant":
+			SQ[0].ccd = 99.0   # (screenshot: the giant over the city, the squad still on foot)
 		"sentai_city":
 			lab_m["flat"] = _flat_list.size()
 			lab_m["share"] = snappedf(_flat / maxf(city_total, 1.0), 0.01)
@@ -1992,7 +2006,24 @@ var _net_kid := 0
 var _net_t := 0.0
 
 
+var _pace_us := 0
+var _pace_n := 0
+
+
 func _net_host_tick() -> void:
+	if _lab_done:
+		return
+	# --fixed-fps runs frames flat out: hold each to its 60 Hz slot so the client sees a real-time episode.
+	if _pace_us == 0:
+		_pace_us = Time.get_ticks_usec()
+	_pace_n += 1
+	var due := _pace_us + _pace_n * 1000000 / 60
+	var now := Time.get_ticks_usec()
+	if due > now:
+		OS.delay_usec(due - now)
+	elif now - due > 200000:
+		_pace_us = now
+		_pace_n = 0
 	_net_t += get_process_delta_time()
 	if _net_kid == 0 and Net._port != 0 and _net_t > 1.0:
 		var args := PackedStringArray(["--headless"])
