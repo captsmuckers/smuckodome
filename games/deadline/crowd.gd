@@ -37,6 +37,11 @@ const SPRINT := 4.3
 const SEND_HZ := 10.0
 const FLOW_HZ := 4.0
 const TEAR_T := 1.4
+const CRAWL_HP := 0.6          # (CoD crawlers) a blast that leaves an INTERN at or under this share of his health...
+const CRAWL_CHANCE := 0.5      # ...takes his legs this often
+const CRAWL_SPD := 0.8
+const LEAN := 1.25             # client: how far a CRAWLER's model tips forward (radians)...
+const LEAN_BACK := 0.6         # ...and slides back (m), so his head is ~0.75 m ahead of him, ~0.45 m up
 
 var mode                       # the game mode (server rules callbacks)
 var grid                       # Floor.Grid
@@ -52,6 +57,7 @@ var _ndeaths := 0
 var dance_t := 0.0             # SERVER: the radio secret (everyone spins in place)
 var last_packet := 0           # bytes (for the scale lab)
 var packets := 0
+var crawlers := 0              # CRAWLERS made by blasts (labs)
 
 
 # ================================================================== server
@@ -63,7 +69,7 @@ func spawn(k: int, entry: Dictionary, hp: float, spd: float) -> int:
 	var d := {"id": id, "k": k, "x": p.x, "z": p.y, "y": 0.0, "vx": 0.0, "vz": 0.0, "yaw": 0.0, "hp": hp, "max": hp,
 		"st": S_WALK, "t": 0.0, "spd": spd, "e": entry, "cd": 0.0, "stun": 0.0, "tgt": 0, "stuck": 0.0,
 		"sx": p.x, "sz": p.y, "far": 0.0, "chair": k == ITGUY, "dir": Vector2.ZERO, "hit": {}, "life": 0.0,
-		"r": float(KINDS[k][1]), "eat": 0.0, "dmg_grab": 0.0, "boss": {}}
+		"r": float(KINDS[k][1]), "eat": 0.0, "dmg_grab": 0.0, "boss": {}, "legs": true}
 	match str(entry.kind):
 		"window":
 			d.st = S_OUT
@@ -103,7 +109,7 @@ func tick(dt: float) -> void:
 			var d: Dictionary = z[id]
 			if dance_t > 0.0 and d.st in [S_WALK, S_CRAWL, S_ATTACK, S_EAT]:
 				d.yaw = float(d.yaw) + dt * 5.0
-				d.st = S_WALK
+				d.st = _on_feet(d)
 				continue
 			_step(d, dt)
 	_separate(dt)
@@ -195,7 +201,7 @@ func _step(d: Dictionary, dt: float) -> void:
 				mode.crowd_landed(d)
 		S_STAGGER:
 			if d.t >= d.stun:
-				d.st = S_CRAWL if (d.k == ITGUY and not d.chair) else S_WALK
+				d.st = _on_feet(d)
 				d.t = 0.0
 		S_SWIPE:
 			if d.t >= 0.5:
@@ -206,7 +212,7 @@ func _step(d: Dictionary, dt: float) -> void:
 		S_ATTACK:
 			if d.t >= (0.5 if d.k != CEO else 0.9):
 				mode.crowd_attack(d)
-				d.st = S_CRAWL if (d.k == ITGUY and not d.chair) else S_WALK
+				d.st = _on_feet(d)
 				d.cd = 1.4
 				d.t = 0.0
 		S_GRAB:
@@ -238,10 +244,15 @@ func _step(d: Dictionary, dt: float) -> void:
 		S_EAT:
 			d.eat -= dt
 			if d.eat <= 0.0 or _lure_at(Vector2(d.x, d.z)).is_empty():
-				d.st = S_WALK
+				d.st = _on_feet(d)
 				d.t = 0.0
 		_:
 			_pursue(d, dt)
+
+
+## Back up after a stagger or a swing: walk, or crawl (IT GUY off his chair, a CRAWLER).
+func _on_feet(d: Dictionary) -> int:
+	return S_CRAWL if (not d.legs or (d.k == ITGUY and not d.chair)) else S_WALK
 
 
 func _lure_at(p: Vector2) -> Array:
@@ -417,6 +428,16 @@ func damage(id: int, dmg: float, push: Vector2, by: int, how: String, stun := 0.
 	if d.hp <= 0.0:
 		kill(id, push, by, how)
 		return 2
+	# (CoD) a blast that doesn't kill an INTERN can take his legs: he crawls from now on, slow and low
+	if how == "boom" and dmg > 0.0 and by > 0 and d.legs and d.k == INTERN and d.hp <= d.max * CRAWL_HP \
+			and d.st in [S_WALK, S_ATTACK, S_STAGGER, S_EAT] and randf() < CRAWL_CHANCE:
+		d.legs = false
+		d.spd = minf(float(d.spd), CRAWL_SPD)
+		d.st = S_STAGGER
+		d.stun = maxf(float(d.stun), 0.8)
+		d.t = 0.0
+		crawlers += 1
+		mode.crowd_legless(d)
 	return 1
 
 
@@ -475,7 +496,7 @@ func send() -> void:
 		buf.encode_u8(o + 7, clampi(int(d.y * 10.0), 0, 255))
 		buf.encode_u8(o + 8, int(fposmod(float(d.yaw), TAU) / TAU * 255.0))
 		buf.encode_u8(o + 9, clampi(int(d.hp / d.max * 255.0), 1, 255))
-		buf.encode_u8(o + 10, int(d.st) | (16 if d.chair else 0))
+		buf.encode_u8(o + 10, int(d.st) | (16 if d.chair else 0) | (32 if not d.legs else 0))
 		buf.encode_u8(o + 11, clampi(int(float(d.spd) * 10.0), 0, 255))
 		o += 12
 	buf.encode_u16(o, _ndeaths)
@@ -548,6 +569,7 @@ func _c_crowd(buf: PackedByteArray) -> void:
 		v.hp = hp
 		v.st = st & 15
 		v.chair = (st & 16) != 0
+		v.legless = (st & 32) != 0
 		v.spd = spd
 	var nd := buf.decode_u16(o) if o + 2 <= buf.size() else 0
 	o += 2
@@ -585,6 +607,13 @@ func _process(dt: float) -> void:
 		var moved: float = n.position.distance_to(p)
 		n.position = p
 		n.rotation.y = lerp_angle(n.rotation.y, float(v.yaw), clampf(dt * 12.0, 0.0, 1.0))
+		# a CRAWLER (legs gone to a blast) drags himself along face down
+		# (the model faces -Z: a forward lean is -x; slid back so his middle stays where he is on the server)
+		var lean := -LEAN if bool(v.get("legless", false)) and int(v.st) != S_STAGGER else 0.0
+		if absf(n.rotation.x - lean) > 0.01:
+			n.rotation.x = lerpf(n.rotation.x, lean, clampf(dt * 8.0, 0.0, 1.0))
+		if n.rotation.x < -0.01:
+			n.position += Vector3(sin(n.rotation.y), 0.0, cos(n.rotation.y)) * LEAN_BACK * (-n.rotation.x / LEAN)
 		_anim(v, moved / maxf(dt, 0.001))
 		if float(v.get("flash", 0.0)) > 0.0:
 			v.flash = float(v.flash) - dt

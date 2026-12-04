@@ -74,3 +74,46 @@ stomp at 8 and 10. People play better than these bots, so expect real squads to 
 - No zombie "crawlers" made by explosives (CoD's legless crawlers); IT GUY's chair crash is our only crawler.
 - The sting/tick sounds are synthesized placeholders: swap in recorded ones (audio/<event>/) when there are some.
 - Bots don't use traps beyond the FIRE ALARM or do the Easter egg.
+
+# Round 3 (2026-12-03): aim down sights, a grenade key, crawlers
+
+Picked by how much they change a CoD player's hands and habits. Already there before this round (so not redone):
+the power switch gating perks / the copier / traps (the breaker), THE BIG COPIER (Pack-a-Punch), traps, the
+FIRE DRILL (hellhound rounds), the Secret Santa moving (OUT OF OFFICE). Late-round health was compared with CoD's
+curve and left alone (docs/designs/wave_survival.md, "Still different").
+
+| CoD mechanic | Before | Round 3 |
+|---|---|---|
+| Aim down sights | none: RMB fired, LMB was the button / grab key | **Hold RMB / LT:** the shoulder camera zooms in (per gun: the T-SHIRT CANNON most, the HOLE PUNCH little), slower look, walk at 60%, you face where you aim, SUGAR RUSH's sprint push is off. Hip fire now spreads 0.05 rad either side (about 3°); aimed it doesn't. The HOLE PUNCH's cone goes 0.13 -> 0.08 aimed. Works in last stand. Bots (no camera) count as aiming: their accuracy is unchanged. |
+| Fire on the left mouse button | RMB | **LMB fires.** Aimed at a world button, a click presses it and doesn't fire until you let go (the owner's aim-and-left-click buttons stay); a held trigger that sweeps over a button keeps firing. E still presses too. |
+| Grenades on their own key, 2 to start, +2 a round, 4 max | TONER GRENADES took a gun slot (3 a pack) | **V or G / LB throws one**, no slot. Start with 2, +2 each round, carry 4. The Reception wall sells a full pack ($250; FULL when you have 4), a SUPPLY ORDER fills it, coming back from the balcony gives you 2. Throwing cancels a reload; none in last stand. HUD: cartridges under the ammo. Bots throw into bunches (4+ within 2.5 m, 4-11 m away). |
+| Crawlers (explosives take a zombie's legs) | only IT GUY off his chair | **CRAWLERS:** a blast (toner, cake, burrito stink) that leaves an INTERN at 60% health or less takes his legs half the time: he crawls face down at 0.8 m/s from then on, head low and out in front (headshots follow it). |
+
+## The layout (both devices, CoD's)
+
+| | Keyboard + mouse | Controller |
+|---|---|---|
+| Fire | LMB (aimed at a button: press it) | RT |
+| Aim down sights | RMB | LT |
+| Melee | LMB up close (the shove) | RB |
+| Throw toner | V or G | LB |
+| Grab junk / drag a friend / a pie | C or F | B |
+| Swap guns | Q | Y |
+| Press / revive (hold) | E | X (also reload) |
+| Reload | R | X |
+| Sprint | Shift | L-stick click |
+
+G, F and the stick click are Deadline-only input actions made in `_ensure_actions` (Settings > Controls is core
+and doesn't list them); the card and prompts name the rebindable ones (`{vote|sprint}`, `{crouch}`...).
+
+## Labs
+
+- `deadline_pad` now also drives LT (ADS: the server slows you, faces you, no spread; the camera zooms), LB
+  (a throw), B (grab), the stick click (sprint), then the keyboard and mouse: RMB aims, G and V throw (V with
+  none left doesn't), F grabs, LMB fires, LMB on a wall gun's button refills it with no shot; the card's words on
+  both devices.
+- `deadline_cod` step 6-7: the toner count (start 2, a throw, the cooldown, none left, the wall, FULL, SUPPLY
+  ORDER, not while down) and crawlers (7 of 20 half-blown INTERNs, never from a gun or on a TEMP; one crawls at
+  0.8 m/s and his low head is a headshot, his old head height isn't).
+- `deadline_hud --scene=ads` (the ADS camera); every scene now has 3 toner and two crawlers.
+- `deadline_squad` reports `toner_thrown` and `crawlers`.

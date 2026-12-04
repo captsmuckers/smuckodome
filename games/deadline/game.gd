@@ -20,9 +20,9 @@ const META := {
 	"card": {
 		"goal": "Survive the night: every hour is a round, and it never stops. The elevator out comes at 5 PM, then every 2nd hour.",
 		"how": [
-			"{slap|grab} fires, {reload} reloads, {rotate|vote} swaps your 2 guns, {slap} melees up close. Hits pay $10; headshot and melee kills pay most.",
+			"{grab} fires, {slap|rotate} aims, {reload} reloads, {rotate|vote} swaps your 2 guns, {grab|slap} melees up close, {vote|sprint} throws toner. Hits pay $10; headshot and melee kills pay most.",
 			"Aim at a button, press {grab|use}: doors, wall guns (+ cheaper ammo), snacks (4 max, lost when downed), Secret Santa.",
-			"Hold a window's FIX to board it up (they swipe through it). Hold {use} on a downed friend to revive. The breaker (IT Closet) powers the machines.",
+			"Hold a window's FIX to board it up (they swipe through it). Hold {use} on a downed friend to revive, {crouch} drags. The breaker (IT Closet) powers the machines.",
 			"Kills drop power-ups. THE BIG COPIER upgrades your gun. Every 4th hour is a FIRE DRILL. Ends when everyone is down.",
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
@@ -65,6 +65,7 @@ const WEAPONS := {
 	"STAPLER": {"dmg": 25.0, "cd": 0.3, "mag": 12, "res": 84, "rl": 1.2, "kind": "line", "push": 1.5},
 	"STAPLE GUN": {"dmg": 40.0, "cd": 0.12, "mag": 30, "res": 150, "rl": 2.0, "kind": "line", "push": 1.2, "price": 500, "refill": 250},
 	"FIRE EXTINGUISHER": {"dmg": 9.0, "cd": 0.1, "mag": 55, "res": 110, "rl": 2.2, "kind": "cone", "push": 5.5, "price": 750, "refill": 300},
+	# (round 3: not a gun any more, see _nade_press: the wall in Reception sells a full pack at "price")
 	"TONER GRENADES": {"dmg": 380.0, "cd": 0.8, "mag": 3, "res": 0, "rl": 0.0, "kind": "nade", "push": 9.0, "price": 250, "refill": 250},
 	"GOLF CLUB": {"dmg": 520.0, "cd": 0.55, "mag": -1, "res": 0, "rl": 0.0, "kind": "club", "push": 11.0, "price": 1500, "refill": 0},
 	"HOLE PUNCH": {"dmg": 45.0, "cd": 0.75, "mag": 6, "res": 36, "rl": 2.6, "kind": "pellets", "push": 3.0, "pellets": 6, "price": 1000, "refill": 500},
@@ -304,7 +305,8 @@ func _pstate(pid: int) -> Dictionary:
 		pl[pid] = {"$": START_MONEY, "hp": HITS, "max": HITS, "st": UP, "bleed": 0.0, "hit_t": 99.0,
 			"slots": [_weapon("STAPLER")], "cur": 0, "perks": [], "cd": 0.0, "prev": 0, "rev": 0.0, "rev_by": 0,
 			"board_t": 0.0, "board_cash": 0, "kills": 0, "downs": 0, "revives": 0, "spins": 0, "blame": 0,
-			"name": p.pname if p != null else pname_of(pid), "earn": 0, "self_rev": 3, "rounds": 0}
+			"name": p.pname if p != null else pname_of(pid), "earn": 0, "self_rev": 3, "rounds": 0,
+			"nades": NADE_START, "ads": false}
 	return pl[pid]
 
 
@@ -532,10 +534,8 @@ func _start_round() -> void:
 		s.board_cash = 0
 		if int(s.st) in [BENCH, HIRE]:
 			_back_to_work(pid)
-		# (CoD: grenades top up every round) +2 TONER, up to a full pack
-		for w in s.slots:
-			if str(w.w) == "TONER GRENADES":
-				w.ammo = mini(mag_of(w), int(w.ammo) + 2)
+		# (CoD: grenades top up every round) +2 TONER, up to 4
+		s.nades = mini(NADE_MAX, int(s.get("nades", 0)) + 2)
 		if int(s.st) == UP:
 			s.rounds += 1
 	game.announce("%s  ·  ROUND %d" % [clock_text(round_no), round_no], true)
@@ -1022,7 +1022,7 @@ func _players_tick(dt: float) -> void:
 				s.max = 5 if (s.perks as Array).has("DONUT") else HITS
 				if int(s.hp) < int(s.max) and float(s.hit_t) > REGEN_T:
 					s.hp = s.max
-				if (s.perks as Array).has("SUGAR RUSH") and (b & 16) and p.grab_target == null and p.knocked <= 0.0:
+				if (s.perks as Array).has("SUGAR RUSH") and (b & 16) and not bool(s.get("ads", false)) and p.grab_target == null and p.knocked <= 0.0:
 					var mv: Vector2 = inp.get("m", Vector2.ZERO)
 					p.apply_central_force(Vector3(mv.x, 0, mv.y) * p.mass * 9.0)
 				if (pressed & 64) and p.grab_target == null and (s.slots as Array).size() > 1:
@@ -1030,12 +1030,17 @@ func _players_tick(dt: float) -> void:
 					s.rl = 0.0
 				if pressed & MELEE_BIT:
 					_melee_press(p, s)
+				_ads_tick(p, s, b)
+				if pressed & NADE_BIT:
+					_nade_press(p, s)
 				_reload_tick(p, s, pressed, dt)
 				_fire_tick(p, s, b, pressed, dt)
 				_use_tick(p, s, b, pressed, dt)
 			DOWN:
+				_ads_tick(p, s, b)
 				_down_tick(p, s, inp, b, pressed, dt)
 			BENCH, HIRE:
+				_ads_tick(p, s, 0)
 				if p.global_position.y < Floor.BALCONY_Y - 1.0:
 					_to_balcony(p)
 			OUT:
@@ -1043,6 +1048,52 @@ func _players_tick(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ weapons
+
+## Aim down sights (CoD): hold {slap|rotate} (RMB / LT). Walk at ADS_SPEED, face where you aim, and the
+## hip-fire spread goes (HIP_SPREAD). Last stand: you can aim (no speed change: you crawl anyway).
+## Not while carrying, knocked or in a vehicle.
+const ADS_SPEED := 0.6
+func _ads_tick(p, s: Dictionary, b: int) -> void:
+	var ads: bool = (b & ADS_BIT) != 0 and p.grab_target == null and p.knocked <= 0.0 and p.vehicle == null
+	s.ads = ads
+	var slow := ads and int(s.st) == UP
+	if slow and float(p.mods.get("speed", 1.0)) != ADS_SPEED:
+		p.mods = {"speed": ADS_SPEED}
+	elif not slow and p.mods.has("speed"):
+		p.mods = {}
+	p.face_aim = ads
+
+
+## Hip fire spreads (radians either side), aiming down sights doesn't (CoD). Bots have no camera and keep
+## their old aim: they count as aiming. Shotguns stay a cone, tighter aimed.
+const HIP_SPREAD := 0.05
+func _spread(p, s: Dictionary, kind: String) -> float:
+	var aimed: bool = bool(s.get("ads", false)) or not p.has_cam
+	if kind == "pellets":
+		return 0.08 if aimed else 0.13
+	return 0.0 if aimed else HIP_SPREAD
+
+
+## TONER GRENADES (CoD's lethal): their own key ({vote|sprint}: V or G / LB), not a gun slot. You start with
+## 2, get 2 more a round, carry 4; the wall in Reception and a SUPPLY ORDER fill you up. Throwing cancels a
+## reload and holds the trigger a moment. Not in last stand (CoD).
+const NADE_MAX := 4
+const NADE_START := 2
+const NADE_CD := 0.9
+func _nade_press(p, s: Dictionary) -> void:
+	if p.grab_target != null or p.knocked > 0.0 or p.vehicle != null or float(s.get("nade_cd", 0.0)) > _now:
+		return
+	if int(s.get("nades", 0)) <= 0:
+		_fx_all("_c_sound", ["click", p.global_position, 0.5, 1.9])
+		s.nade_cd = _now + 0.4
+		return
+	s.nades = int(s.nades) - 1
+	s.nade_cd = _now + NADE_CD
+	s.rl = 0.0
+	s.cd = maxf(float(s.cd), 0.45)
+	s.thrown = int(s.get("thrown", 0)) + 1
+	_throw_nade(p, "toner", false)
+
 
 func _cur_weapon(s: Dictionary) -> Dictionary:
 	var slots: Array = s.slots
@@ -1186,15 +1237,16 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 		"shred":
 			_shred(p, s, dmg, float(spec.push))
 		"coffee":
-			var end := _shoot_line(p, dmg, float(spec.push), 1, 2)
+			var end := _shoot_line(p, dmg, float(spec.push), 1, 2, 26.0, _spread(p, s, kind))
 			var r := 2.0 * (1.6 if up else 1.0)
 			crowd.blast(Vector2(end.x, end.z), r, dmg * 0.4, 5.0, p.peer_id, "gun", 0.5)
 			_fx_all("_c_boom", [0, end, "coffee"])
 		"fax":
 			_throw_fax(p, dmg, up)
 		"pellets":
+			var sp := _spread(p, s, "pellets")
 			for k in int(spec.get("pellets", 6)) * (2 if up else 1):
-				_shoot_line(p, float(spec.dmg) * (1.5 if up else 1.0), float(spec.push), 1, 0, 11.0, 0.13)
+				_shoot_line(p, float(spec.dmg) * (1.5 if up else 1.0), float(spec.push), 1, 0, 11.0, sp)
 		"trophy":
 			_shoot_line(p, 1.0, 0.5, 1, 0)
 			_say("YOU TRIED.", false)
@@ -1204,11 +1256,12 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 			else:
 				(s.slots as Array)[int(s.cur)] = _weapon("STAPLER")
 		_:
+			var hip := _spread(p, s, kind)
 			if str(w.w) == "STAPLE GUN" and up:
-				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05)
-				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05)
+				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05 + hip)
+				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05 + hip)
 			else:
-				_shoot_line(p, dmg, float(spec.push), 99 if up and int(spec.get("pierce", 1)) > 1 else int(spec.get("pierce", 1)), int(spec.get("vis", 0)))
+				_shoot_line(p, dmg, float(spec.push), 99 if up and int(spec.get("pierce", 1)) > 1 else int(spec.get("pierce", 1)), int(spec.get("vis", 0)), 26.0, hip)
 
 
 ## A cone in front of you (extinguisher foam, speakerphone): pushes coworkers (and friends) away.
@@ -1462,6 +1515,8 @@ func _headshot(p, d: Dictionary) -> bool:
 		return randf() < BOT_HEAD if p.peer_id >= 900 or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
 	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
+	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
+		head = Vector3(d.x - sin(float(d.yaw)) * 0.75, 0.45, d.z - cos(float(d.yaw)) * 0.75)
 	var a: Vector3 = p.aim.normalized()
 	var v: Vector3 = head - p.cam_o
 	var along := v.dot(a)
@@ -1870,6 +1925,7 @@ func _drop_effect(k: int, by: int) -> void:
 						_fill(w)
 				if pl[pid].has("loaner"):
 					_fill(pl[pid].loaner)
+				pl[pid].nades = NADE_MAX   # (CoD's Max Ammo fills your grenades too)
 		1:
 			double_t = 30.0
 		2:
@@ -2383,6 +2439,10 @@ func led_text(lid: String):
 		"wall":
 			var wname: String = Floor.WALLBUYS[int(parts[1])][0]
 			var spec: Dictionary = WEAPONS[wname]
+			if wname == "TONER GRENADES":
+				if me.size() > 14 and int(me[14]) >= NADE_MAX:
+					return ["FULL", BTN_DIM]
+				return ["$%d" % int(spec.price), pay.call(int(spec.price))]
 			var have := _my_gun(wname)
 			if have >= 0:
 				var rp := COPY_REFILL if have >= 100 else int(spec.refill)
@@ -2550,6 +2610,16 @@ func _power_on(by: int) -> void:
 func _buy_wall(p, s: Dictionary, i: int) -> void:
 	var wname: String = Floor.WALLBUYS[i][0]
 	var spec: Dictionary = WEAPONS[wname]
+	if wname == "TONER GRENADES":
+		# (CoD's wall grenades) not a gun any more: a full pack of 4 for the price
+		if int(s.get("nades", 0)) >= NADE_MAX:
+			_nope(p.peer_id, "FULL")
+		elif _spend(p.peer_id, int(spec.price)):
+			s.nades = NADE_MAX
+			_fx_all("_c_sound", ["click", p.global_position, 1.0, 1.0])
+		else:
+			_nope(p.peer_id, "NEED $%d" % int(spec.price))
+		return
 	var owned := -1
 	for k in (s.slots as Array).size():
 		if str(s.slots[k].w) == wname:
@@ -2688,7 +2758,7 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 			s.cd = WEAPONS["STAPLER"].cd
 			stats.shots += 1
 			s.down_shots = int(s.get("down_shots", 0)) + 1
-			_shoot_line(p, WEAPONS["STAPLER"].dmg * (2.0 if bool(w.up) else 1.0), 1.0, 1, 0)
+			_shoot_line(p, WEAPONS["STAPLER"].dmg * (2.0 if bool(w.up) else 1.0), 1.0, 1, 0, 26.0, _spread(p, s, "line"))
 	# a revive that stopped being held fades
 	if int(s.rev_by) != 0 and _now - float(s.get("rev_held", 0.0)) > 0.25:
 		s.rev = 0.0
@@ -2752,6 +2822,7 @@ func _back_to_work(pid: int) -> void:
 	s.slots = [_weapon("STAPLER")]
 	s.cur = 0
 	s.rl = 0.0
+	s.nades = NADE_START   # (CoD: back with the starting loadout)
 	s.erase("loaner")
 	var p = game.players_by_peer.get(pid)
 	if p != null:
@@ -2904,6 +2975,11 @@ func crowd_charge_hits(d: Dictionary) -> void:
 
 func crowd_crash(d: Dictionary) -> void:
 	_fx_all("_c_sound", ["impact_heavy", Vector3(d.x, 0.6, d.z), 1.0, 1.0])
+
+
+## (CoD crawlers) a blast took an INTERN's legs: a puff of paper at his knees.
+func crowd_legless(d: Dictionary) -> void:
+	_fx_all("_c_boom", [0, Vector3(d.x, 0.4, d.z), "paper"])
 
 
 ## THE CEO: stomps (a knockback ring), throws real desks and chairs at people, calls in interns.
@@ -3170,7 +3246,7 @@ func _broadcast() -> void:
 				k += 1
 		var rl := 1 if float(s.get("rl", 0.0)) > 0.0 else 0
 		ps[pid] = [int(s["$"]), int(s.hp), int(s.max), int(s.st), int(ceil(float(s.bleed))), _perk_bits(s.perks), _wcode(w), int(w.ammo),
-			int(float(s.rev) * 100.0), others[0], others[1], int(w.get("res", 0)), rl]
+			int(float(s.rev) * 100.0), others[0], others[1], int(w.get("res", 0)), rl, int(s.get("nades", 0))]
 	var st := {"s": stage, "r": round_no, "t": snappedf(stage_t, 0.1), "q": queue + crowd.alive(), "b": PackedByteArray(boards), "d": PackedInt32Array(door_paid), "p": _pack_players(ps)}
 	_extra_state(st)
 	if Net.lab == "deadline_scale":
@@ -3204,7 +3280,7 @@ func _wdecode(code: int) -> String:
 	return _wname({"w": _WKEYS[code % 100], "up": code >= 100})
 
 
-## Every player in one int array, 5 ints each: pid, money, hp|max|state|bleed|perks, weapon|other|other2,
+## Every player in one int array, 5 ints each: pid, money, hp|max|state|bleed|perks, weapon|other|other2|toner,
 ## mag|reserve|revive|reloading.
 static func _pack_players(ps: Dictionary) -> PackedInt32Array:
 	var out := PackedInt32Array()
@@ -3213,7 +3289,7 @@ static func _pack_players(ps: Dictionary) -> PackedInt32Array:
 		out.append(pid)
 		out.append(int(a[0]))
 		out.append(int(a[1]) | (int(a[2]) << 4) | (int(a[3]) << 8) | (clampi(int(a[4]), 0, 63) << 12) | (int(a[5]) << 18))
-		out.append((int(a[6]) + 1) | ((int(a[9]) + 1) << 8) | ((int(a[10]) + 1) << 16))
+		out.append((int(a[6]) + 1) | ((int(a[9]) + 1) << 8) | ((int(a[10]) + 1) << 16) | (clampi(int(a[13]) if a.size() > 13 else 0, 0, 7) << 24))
 		out.append(clampi(int(a[7]) + 1, 0, 1023) | (clampi(int(a[11]) + 1, 0, 2047) << 10) | (clampi(int(a[8]), 0, 100) << 21) | (int(a[12]) << 28))
 	return out
 
@@ -3228,19 +3304,19 @@ static func _unpack_players(buf) -> Dictionary:
 		var g: int = b[i + 4]
 		out[b[i]] = PackedInt32Array([b[i + 1], f & 15, (f >> 4) & 15, (f >> 8) & 15, (f >> 12) & 63, (f >> 18) & 255,
 			(b[i + 3] & 255) - 1, (g & 1023) - 1, (g >> 21) & 127, ((b[i + 3] >> 8) & 255) - 1, ((b[i + 3] >> 16) & 255) - 1,
-			((g >> 10) & 2047) - 1, (g >> 28) & 1])
+			((g >> 10) & 2047) - 1, (g >> 28) & 1, (b[i + 3] >> 24) & 7])
 	return out
 
 
 ## Client: the packed per-player ints back into [money, hp, max, state, bleed, perks, weapon, mag, revive 0..1,
-## other weapon, third weapon, reserve, reloading, [weapon codes]].
+## other weapon, third weapon, reserve, reloading, [weapon codes], toner grenades].
 func _decode_players(ps: Dictionary) -> Dictionary:
 	var out := {}
 	for pid in ps:
 		var a = ps[pid]
 		if a is PackedInt32Array and a.size() >= 13:
 			out[pid] = [a[0], a[1], a[2], a[3], a[4], a[5], _wdecode(a[6]), a[7], a[8] / 100.0, _wdecode(a[9]), _wdecode(a[10]), a[11], a[12] == 1,
-				[a[6], a[9], a[10]]]
+				[a[6], a[9], a[10]], a[13] if a.size() > 13 else 0]
 		else:
 			out[pid] = a
 	return out
@@ -3940,9 +4016,9 @@ func prompt_for(p) -> String:
 	var st := int(me[3])
 	match st:
 		DOWN:
-			return "=OUT COLD %d    {slap|grab} stapler" % ceili(float(me[4]))
+			return "=OUT COLD %d    {grab} stapler" % ceili(float(me[4]))
 		BENCH, HIRE:
-			return "{grab|rotate} pie    {slap|grab} throw"
+			return "{crouch} pie    {grab} throw"
 		OUT:
 			return ""
 	# a downed friend next to you (the one thing that isn't a button: you revive a person)
@@ -3952,10 +4028,10 @@ func prompt_for(p) -> String:
 			continue
 		var q = game.players_by_peer.get(pid)
 		if q != null and q.global_position.distance_to(p.global_position) < REVIVE_R:
-			return "{use} revive %d%%    {grab|rotate} drag" % int(float(o[8]) * 100.0)
+			return "{use} revive %d%%    {crouch} drag" % int(float(o[8]) * 100.0)
 	var cp: Array = _cl.get("cp", [])
 	if not cp.is_empty() and str(cp[0]) == "jam" and Vector2(p.global_position.x, p.global_position.z).distance_to(Floor.COPIER) < 2.2:
-		return "{slap} unjam %d/3" % int(cp[3])
+		return "{grab} unjam %d/3" % int(cp[3])
 	var chips: Array = []
 	if me.size() >= 14 and int(me[7]) >= 0 and int(me[11]) > 0 and int(me[7]) < _full_mag(int(me[13][0])) and not bool(me[12]):
 		chips.append("{reload} reload")
@@ -3968,38 +4044,96 @@ func prompt_for(p) -> String:
 
 const _Controls = preload("res://scripts/controls.gd")
 const MELEE_BIT := 512
+const ADS_BIT := 1024    # aim down sights (round 3)
+const NADE_BIT := 2048   # throw a TONER grenade (round 3: its own key, not a gun slot)
 var _x_eaten := false   # client: this X press went to a button or a revive, not a reload
+var _lmb_eaten := false # client (keyboard): this left click pressed a world button, so it doesn't fire
+var _lmb_was := false
+var _cl_ads := false    # client: my ADS input, and the physics frame it was last read
+var _cl_ads_f := -99
 
-## Client, a controller only (keyboard + mouse keep LMB = press / grab, RMB = fire, Q = swap): CoD's layout.
-## The global pad layout's bits become:
-##   RT  fire ({slap}'s bit; it throws what you carry, as RMB does)
-##   RB  melee / shove (MELEE_BIT: _melee_press, never a shot)
-##   LT  grab ({grab}'s bit: pick up junk, drag a downed friend, a pie on the balcony)
-##   Y   swap guns ({rotate}'s bit), except while an end-match vote or the pre-game runs: Y agrees / votes then
-##   X   aimed at a button: presses it (button_actions); by a downed friend: hold to revive ({use}); anywhere
-##       else: reload ({reload}'s bit is dropped in the first two, so a press or a revive never reloads)
+## Client: the CoD layout on both devices (round 3). Every output bit means the same on the server:
+## 4 fire, ADS_BIT aim, MELEE_BIT melee, NADE_BIT grenade, 2 grab (junk, a downed friend, a pie), 64 swap,
+## 128 reload, 8 use, 16 sprint.
+##   keyboard + mouse          controller
+##   LMB    fire (aimed at a button: presses it, no shot until let go)      RT  fire
+##   RMB    aim down sights                                                  LT  aim down sights
+##   LMB up close: melee (shove)                                             RB  melee / shove (never a shot)
+##   V / G  throw toner ({vote}'s bit; G is an extra key)                    LB  throw toner ({sprint}'s bit)
+##   C / F  grab junk, drag a downed friend ({crouch}'s bit; F extra)        B   grab ({crouch}'s bit)
+##   Q      swap guns                                                        Y   swap ({vote}; not while a vote runs)
+##   E      press / revive, R reload                                         X   press / revive / reload
+##   Shift  sprint                                                           L-stick click: sprint
+## The extra keys (G, F, the stick click) are Deadline-only actions made here, not in Settings > Controls.
 func local_input_bits(b: int) -> int:
-	if not _Controls.using_pad:
-		return b
-	var rt := b & 2
-	var rb := b & 4
-	var lt := b & (32 | 64)
-	b &= ~(2 | 4 | 32 | 64)
-	if rt:
-		b |= 4
-	if rb:
-		b |= MELEE_BIT
-	if lt:
-		b |= 2
+	_ensure_actions()
 	var h = game.hud
-	if Input.is_action_pressed("vote") and h != null and not bool(h.get("_endvote_on")) and not bool(h.get("_pregame_on")):
-		b |= 64
-	if not (b & 128):
-		_x_eaten = false
-	elif _x_eaten or (_wbtn != null and str(_wbtn.hover) != "") or _cl_downed_near():
-		_x_eaten = true   # (until X is let go: a revive that ends under your thumb doesn't reload either)
-		b &= ~128
+	var voting: bool = h != null and (bool(h.get("_endvote_on")) or bool(h.get("_pregame_on")))
+	var vote := Input.is_action_pressed("vote") and not voting
+	var grab := b & 256
+	if _Controls.using_pad:
+		var rt := b & 2
+		var rb := b & 4
+		var lt := b & (32 | 64)
+		var lb := b & 16
+		b &= ~(2 | 4 | 16 | 32 | 64 | 256)
+		if rt:
+			b |= 4
+		if rb:
+			b |= MELEE_BIT
+		if lt:
+			b |= ADS_BIT
+		if lb:
+			b |= NADE_BIT
+		if Input.is_action_pressed("dl_sprint"):
+			b |= 16
+		if vote:
+			b |= 64
+		if not (b & 128):
+			_x_eaten = false
+		elif _x_eaten or (_wbtn != null and str(_wbtn.hover) != "") or _cl_downed_near():
+			_x_eaten = true   # (until X is let go: a revive that ends under your thumb doesn't reload either)
+			b &= ~128
+	else:
+		var lmb := b & 2
+		var rmb := b & 4
+		b &= ~(2 | 4 | 256)
+		if lmb and not _lmb_was:
+			_lmb_eaten = _wbtn != null and str(_wbtn.hover) != ""   # (a click on a button: world_buttons.gd presses it)
+		_lmb_was = lmb != 0
+		if lmb and not _lmb_eaten:
+			b |= 4   # (a held trigger that sweeps over a button keeps firing)
+		if rmb:
+			b |= ADS_BIT
+		if vote or Input.is_action_pressed("dl_nade"):
+			b |= NADE_BIT
+		if Input.is_action_pressed("dl_grab"):
+			grab = 1
+	if grab:
+		b |= 2
+	_cl_ads = (b & ADS_BIT) != 0
+	_cl_ads_f = Engine.get_physics_frames()
 	return b
+
+
+## The extra Deadline keys as input actions (every device, -1), made once per run: G throws, F grabs,
+## the left stick click sprints. Not listed in Settings (controls.gd's list is core).
+static func _ensure_actions() -> void:
+	if InputMap.has_action("dl_nade"):
+		return
+	var mk := func(action: String, e: InputEvent) -> void:
+		InputMap.add_action(action, 0.3)
+		e.device = -1
+		InputMap.action_add_event(action, e)
+	var g := InputEventKey.new()
+	g.physical_keycode = KEY_G
+	mk.call("dl_nade", g)
+	var f := InputEventKey.new()
+	f.physical_keycode = KEY_F
+	mk.call("dl_grab", f)
+	var l3 := InputEventJoypadButton.new()
+	l3.button_index = JOY_BUTTON_LEFT_STICK
+	mk.call("dl_sprint", l3)
 
 
 ## world_buttons.gd: on a pad only X presses a button (RT is the trigger).
@@ -4118,6 +4252,16 @@ func _build_overlay() -> void:
 	_ov_money = _ov_corner_label(40, Color(0.6, 1.0, 0.55), true, -185, -135)
 	_ov_weapon = _ov_corner_label(22, Color(1, 1, 1), true, -135, -105)
 	_ov_ammo = _ov_corner_label(36, Color(1, 1, 1), true, -105, -60)
+	# under the ammo: your TONER grenades as cartridges (CoD's grenade icons)
+	_ov_nades = Control.new()
+	_ov_nades.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov_nades.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_ov_nades.offset_left = -230
+	_ov_nades.offset_right = -30
+	_ov_nades.offset_top = -58
+	_ov_nades.offset_bottom = -30
+	_ov_nades.draw.connect(_draw_nades)
+	_ov.add_child(_ov_nades)
 	# bottom left: the round tally, the hour, perk icons
 	_ov_tally = Control.new()
 	_ov_tally.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4189,6 +4333,52 @@ func _ov_corner_label(size: int, col: Color, right: bool, top: int, bottom: int)
 	return l
 
 
+var _ov_nades: Control = null
+
+
+## Your TONER grenades: up to 4 small cartridges, right-aligned under the ammo (black with a magenta band).
+func _draw_nades() -> void:
+	var me := _me()
+	if me.size() < 15 or Net.spectating or int(me[3]) != UP:
+		return
+	var n := int(me[14])
+	var w := 14.0
+	var h := 24.0
+	for k in NADE_MAX:
+		var x := _ov_nades.size.x - (k + 1) * (w + 6.0)
+		var r := Rect2(x, 2, w, h)
+		if k < n:
+			_ov_nades.draw_rect(r.grow(2.0), Color(0, 0, 0, 0.7))
+			_ov_nades.draw_rect(r, Color(0.12, 0.12, 0.14))
+			_ov_nades.draw_rect(Rect2(x, 2 + h * 0.35, w, h * 0.3), Color(0.9, 0.2, 0.75))
+			_ov_nades.draw_rect(Rect2(x + w * 0.3, 0, w * 0.4, 3), Color(0.5, 0.5, 0.55))
+		else:
+			_ov_nades.draw_rect(r, Color(1, 1, 1, 0.25), false, 1.5)
+
+
+## Client: aiming down sights (CoD) is the shoulder camera, zoomed in (camera_rig.gd eases it; slower look).
+const ADS_ZOOM := {"HOLE PUNCH": 0.85, "FIRE EXTINGUISHER": 0.88, "SPEAKERPHONE": 0.88, "PAPER SHREDDER": 0.88, "GOLF CLUB": 1.0,
+	"T-SHIRT CANNON": 0.62, "RUBBER BAND GATLING": 0.72, "COFFEE CANNON": 0.62}
+var _ads_was := false
+func _ads_cam(me: Array) -> void:
+	var rig = game.rig
+	if rig == null:
+		return
+	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and me.size() >= 14 and not Net.spectating \
+		and int(me[3]) in [UP, DOWN]
+	if not on:
+		if _ads_was:
+			rig.shoulder = Vector2.ZERO
+			rig.zoom = 0.0
+			_ads_was = false
+		return
+	_ads_was = true
+	var wn := str(me[6]).replace(" COPY", "")
+	rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
+	rig.shoulder = Vector2(0.55, 0.12)
+	rig.zoom = 1.0
+
+
 ## The tally: rounds 1-5 as chalk strokes (the fifth across the four), a numeral from 6 on (that's the label).
 func _draw_tally() -> void:
 	if _tally_r <= 0 or _tally_r > 5:
@@ -4241,6 +4431,8 @@ func _process(dt: float) -> void:
 	_ov_clock.text = clock_text(r) if r > 0 else ""
 	_ups_tick()
 	var me := _me()
+	_ads_cam(me)
+	_ov_nades.queue_redraw()
 	if me.size() < 14 or Net.spectating:
 		_ov_money.text = ""
 		_ov_weapon.text = ""
@@ -4627,6 +4819,9 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var zp := Vector2(d.x, d.z)
 		out.a = Vector3(zp.x - pos.x, 0, zp.y - pos.y).normalized()
 		out.b = int(out.b) | (4 if int(t * 10.0) % 5 != 0 else 0)   # hold fire (let go now and then so a shove can land)
+		# (CoD) a TONER into a crowd that's coming at you (not one in your face: the blast knocks you too)
+		if tick and int(s.get("nades", 0)) > 0 and float(s.get("nade_cd", 0.0)) <= _now and _bot_nade_ok(pos, zp):
+			out.b = int(out.b) | NADE_BIT
 		# (CoD) buy on the move: nothing in your face, so walk to the next buy, shooting the closest one
 		# (a refill when you're down to the STAPLER can't wait for a quiet moment)
 		var urgent := str(_cur_weapon(s).w) == "STAPLER" and zp.distance_to(pos) > 3.5
@@ -5007,6 +5202,18 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 	if box_ok and (money >= 2500 or int(s.get("free_spin", 0)) > 0 or (surplus_t > 0.0 and money >= SURPLUS_PRICE and int(s.spins) < 6)):
 		return [_bot_spot(bk), bk]
 	return []
+
+
+## A bot's grenade: the target is 4-11 m away with 4+ coworkers bunched within 2.5 m of it.
+func _bot_nade_ok(pos: Vector2, zp: Vector2) -> bool:
+	var dist := zp.distance_to(pos)
+	if dist < 4.0 or dist > 11.0:
+		return false
+	var n := 0
+	for d in crowd.z.values():
+		if Vector2(d.x, d.z).distance_to(zp) < 2.5:
+			n += 1
+	return n >= 4
 
 
 ## Where a bot stands to press a button (flat; 1 m out from its face).
@@ -5581,6 +5788,11 @@ func _lab_squad(dt: float) -> void:
 		lab_m["unwedges"] = unwedges
 		lab_m["swipes"] = swipes
 		lab_m["oob"] = oob_moves
+		var thrown := 0
+		for pid in pl:
+			thrown += int(pl[pid].get("thrown", 0))
+		lab_m["toner_thrown"] = thrown
+		lab_m["crawlers"] = crowd.crawlers
 		lab_m["down_log"] = down_log
 		lab_m["result"] = "ok"
 		print("WEDGES %s" % JSON.stringify(wedge_log))
@@ -6057,8 +6269,12 @@ func _lab_hud(dt: float) -> void:
 		s.slots = [_weapon("STAPLER"), _weapon("RUBBER BAND GATLING", true)]
 		s.cur = 1
 		s.slots[1].ammo = 17
+		s.nades = 3
 		for k in 5:
-			crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-4.0 + k * 2.0, -5.5)}, 9999.0, 0.0)
+			var zi: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-4.0 + k * 2.0, -5.5)}, 9999.0, 0.0)
+			if k % 2 == 1:
+				crowd.z[zi].legs = false   # (two CRAWLERS)
+				crowd.z[zi].st = Crowd.S_CRAWL
 		_lab.scene = ""
 		for a in OS.get_cmdline_user_args():
 			if str(a).begins_with("--scene="):
@@ -6097,6 +6313,9 @@ func _lab_hud(dt: float) -> void:
 			s.bleed = 17.0
 			s.rev = 0.45
 			s.rev_by = 900
+		"ads":
+			_cl_ads = true   # (holding RMB / LT: the shoulder camera, zoomed)
+			_cl_ads_f = Engine.get_physics_frames()
 		"hit":
 			if fmod(float(_lab.t), 0.3) < dt:
 				_mark(1, 2 if fmod(float(_lab.t), 0.9) < 0.3 else 1)
@@ -6145,7 +6364,7 @@ func _lab_cod(dt: float) -> void:
 			_give_weapon(s, "HOLE PUNCH")
 			chk.call((s.slots as Array).size() == 2 and str(s.slots[0].w) == "STAPLER" and str(s.slots[1].w) == "HOLE PUNCH", "replace held %s" % str(s.slots))
 			s.perks = ["SECOND MONITOR"]
-			_give_weapon(s, "TONER GRENADES")
+			_give_weapon(s, "FIRE EXTINGUISHER")
 			chk.call((s.slots as Array).size() == 3, "third slot")
 			var copy := _weapon("STAPLE GUN", true)
 			chk.call(mag_of(copy) == 60 and res_of(copy) == 300, "copy ammo %d/%d" % [mag_of(copy), res_of(copy)])
@@ -6313,7 +6532,97 @@ func _lab_cod(dt: float) -> void:
 				chk.call(swipes > 0 and int(s.hp) < int(s.max), "no swipe through the window (hp %d/%d)" % [int(s.hp), int(s.max)])
 				crowd.kill(int(_lab.win_z), Vector2.ZERO, 0, "", true)
 				_lab.step = 6
-		6:
+		6:   # round 3: TONER is its own key and count; CRAWLERS from blasts
+			respawn(host, Floor.START + Vector3.UP)
+			host.knocked = 0.0
+			s.hp = s.max
+			var ns := _pstate(950)   # (a fresh player's pack)
+			chk.call(int(ns.nades) == NADE_START, "start toner %d" % int(ns.nades))
+			pl.erase(950)
+			s.nades = 3
+			var n_slots := (s.slots as Array).size()
+			_nade_press(host, s)
+			chk.call(int(s.nades) == 2 and _nades.size() > 0 and (s.slots as Array).size() == n_slots, "toner throw %d" % int(s.nades))
+			_nade_press(host, s)
+			chk.call(int(s.nades) == 2, "toner cooldown")
+			s.nade_cd = 0.0
+			s.nades = 0
+			var th := int(s.get("thrown", 0))
+			_nade_press(host, s)
+			chk.call(int(s.get("thrown", 0)) == th and int(s.nades) == 0, "threw with none")
+			_nades.clear()   # (they'd go off on the crawler test below)
+			# +2 a round up to 4 (CoD), the wall fills the pack, a SUPPLY ORDER fills it
+			s.nades = 3
+			s.nades = mini(NADE_MAX, int(s.nades) + 2)
+			chk.call(int(s.nades) == 4, "round top-up")
+			var wi := -1
+			for i in Floor.WALLBUYS.size():
+				if Floor.WALLBUYS[i][0] == "TONER GRENADES":
+					wi = i
+			s.nades = 1
+			s["$"] = 1000
+			_buy_wall(host, s, wi)
+			chk.call(int(s.nades) == NADE_MAX and int(s["$"]) == 1000 - int(WEAPONS["TONER GRENADES"].price) and not _has_gun(s, "TONER GRENADES"), "toner wall %d $%d" % [int(s.nades), int(s["$"])])
+			_buy_wall(host, s, wi)
+			chk.call(int(s["$"]) == 1000 - int(WEAPONS["TONER GRENADES"].price), "toner wall charged when full")
+			s.nades = 0
+			_drop_effect(0, 1)
+			chk.call(int(s.nades) == NADE_MAX, "supply order toner %d" % int(s.nades))
+			# down: no throws
+			s.hit_t = 99.0
+			_go_down(1)
+			s.nade_cd = 0.0
+			_nade_press(host, s)
+			chk.call(int(s.nades) == NADE_MAX, "threw while down")
+			_revive(1, 0)
+			# CRAWLERS: blasts that leave an INTERN at <= 60% sometimes take his legs; never a gun, never a TEMP
+			seed(5)
+			var made := 0
+			var gun_crawl := 0
+			for k in 20:
+				var a: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(6.0, -0.5)}, 10000.0, Crowd.JOG)
+				crowd.damage(a, 5000.0, Vector2.ZERO, 1, "boom", 1.0)
+				if crowd.z.has(a) and not bool(crowd.z[a].legs):
+					made += 1
+					if k == 0 or not _lab.has("crawl_id"):
+						_lab.crawl_id = a
+						continue
+				var g2: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(6.0, -0.5)}, 10000.0, Crowd.JOG)
+				crowd.damage(g2, 5000.0, Vector2.ZERO, 1, "gun", 1.0)
+				if crowd.z.has(g2) and not bool(crowd.z[g2].legs):
+					gun_crawl += 1
+				var tp: int = crowd.spawn(Crowd.TEMP, {"kind": "stairs", "pos": Vector2(6.0, -0.5)}, 10000.0, Crowd.JOG)
+				crowd.damage(tp, 5000.0, Vector2.ZERO, 1, "boom", 1.0)
+				if crowd.z.has(tp) and not bool(crowd.z[tp].legs):
+					gun_crawl += 1
+				for id in [a, g2, tp]:
+					if crowd.z.has(id):
+						crowd.kill(id, Vector2.ZERO, 0, "", true)
+			lab_m["crawlers"] = made
+			chk.call(made >= 4 and made <= 16 and gun_crawl == 0, "crawlers %d/20 (wrong kind %d)" % [made, gun_crawl])
+			_lab.step = 7
+			_lab.t = 0.0
+		7:   # the crawler gets up as a crawler, slow, and his head is low and in front
+			var cid := int(_lab.get("crawl_id", 0))
+			game.inputs[1] = {"m": Vector2.ZERO, "b": 0}
+			if int(crowd.z.get(cid, {}).get("st", -1)) == Crowd.S_CRAWL:
+				_lab.saw_crawl = true   # (the squad's filler bots shoot him too: staggers in between)
+			if t > 3.0 or not crowd.z.has(cid):
+				var cd: Dictionary = crowd.z.get(cid, {})
+				chk.call(not cd.is_empty() and _lab.has("saw_crawl") and crowd._on_feet(cd) == Crowd.S_CRAWL and float(cd.spd) <= Crowd.CRAWL_SPD, "crawler state %s" % str([cd.get("st"), cd.get("spd"), _lab.has("saw_crawl")]))
+				if not cd.is_empty():
+					var head := Vector3(cd.x - sin(float(cd.yaw)) * 0.75, 0.45, cd.z - cos(float(cd.yaw)) * 0.75)
+					host.has_cam = true
+					host.cam_o = head + Vector3(-5, 1.5, 0.3)
+					host.aim = (head - host.cam_o).normalized()
+					var low := _headshot(host, cd)
+					host.aim = (Vector3(cd.x, 1.4, cd.z) - host.cam_o).normalized()
+					var high := _headshot(host, cd)
+					host.has_cam = false
+					chk.call(low and not high, "crawler head low %s high %s" % [low, high])
+					crowd.kill(cid, Vector2.ZERO, 0, "", true)
+				_lab.step = 8
+		8:
 			if fails.is_empty():
 				lab_m.erase("problems")
 				lab_m["result"] = "ok"
@@ -6348,9 +6657,11 @@ func unstuck_allowed(p) -> String:
 ## deadline_pad: the CoD controller layout (local_input_bits) with real pad events through Input, as a second
 ## pad (device 1), through the client path (game.gd's input bits, the world-button hover from the camera):
 ## RT fires; RB melees (a hit, no shot); X reloads; Y swaps guns (and not while an end-match vote runs);
+## (round 3, _lab_pad3) LT aims, LB throws, B grabs, L3 sprints; the keyboard: RMB aims, G / V throw, F grabs,
+## LMB fires and presses a button without a shot;
 ## aimed at a wall gun RT doesn't buy it and X does (no reload); hold X by a downed friend revives (no reload);
-## the card and the prompts name the pad's buttons (RT fires, Y swaps, [X] revive, [LT] drag), the keyboard's
-## stay (Right click fires, Q swaps).
+## the card and the prompts name the pad's buttons (RT fires, Y swaps, [X] revive, [B] drag), the keyboard's
+## too (Left click fires, Right click aims, Q swaps).
 func _lab_pad(dt: float) -> void:
 	var t0: float = _lab.t
 	_lab.t = t0 + dt
@@ -6481,13 +6792,146 @@ func _lab_pad(dt: float) -> void:
 		var ok: bool = lab_m.pad_mode and int(lab_m.rt_shots) > 0 and lab_m.rb_hit and int(lab_m.rb_shots) == 0 \
 			and int(lab_m.x_reloads) == 1 and lab_m.y_bit and not lab_m.y_bit_endvote and lab_m.y_swapped \
 			and lab_m.hover and "[X]" in str(lab_m.chip) and lab_m.rt_no_buy and lab_m.x_bought and int(lab_m.x_button_reloads) == 0 \
-			and lab_m.revived and int(lab_m.revive_reloads) == 0 and "[X] revive" in rp and "[LT] drag" in rp \
+			and lab_m.revived and int(lab_m.revive_reloads) == 0 and "[X] revive" in rp and "[B] drag" in rp \
 			and cp.begins_with("RT fires") and "Y swaps" in cp and "RB melees" in cp \
-			and ck.begins_with("Right click fires") and "Q swaps" in ck and str(lab_m.buy_pad).ends_with("press X") \
+			and ck.begins_with("Left click fires") and "Q swaps" in ck and "Right click aims" in ck and "LT aims" in cp \
+			and "LB throws toner" in cp and "V throws toner" in ck and str(lab_m.buy_pad).ends_with("press X") \
 			and str(lab_m.buy_kb).ends_with("press Left click")
-		lab_m["result"] = "ok" if ok else "FAIL"
+		lab_m["base_ok"] = ok
 		_pad_btn(JOY_BUTTON_X, false)
+	_lab_pad3(t0, t, host, s)
+
+
+## deadline_pad, round 3: LT aims down sights (the server slows you and faces you where you aim), LB throws a
+## TONER, B grabs, the left stick click sprints; then the keyboard: RMB aims, G / V throw, F grabs, LMB fires,
+## and LMB aimed at a world button presses it without a shot.
+func _lab_pad3(t0: float, t: float, host, s: Dictionary) -> void:
+	var at := func(x: float) -> bool: return t0 < x and t >= x
+	var T := 8.6 + REVIVE_T + 0.6
+	if t < T + 0.2:
+		return
+	if at.call(T + 0.3):
+		respawn(host, Floor.START + Vector3(0, 0.5, 0))
+		s.nades = 2
+		s.thrown = 0
+		_pad_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	if at.call(T + 0.7):
+		lab_m["lt_ads"] = bool(s.get("ads", false)) and float(host.mods.get("speed", 1.0)) == ADS_SPEED and host.face_aim
+		lab_m["lt_spread"] = _spread(host, s, "line")
+		lab_m["lt_cam"] = float(game.rig.zoom)
+		_pad_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if at.call(T + 1.0):
+		lab_m["lt_off"] = not bool(s.get("ads", false)) and not host.mods.has("speed") and not host.face_aim
+		host.has_cam = true
+		lab_m["hip_spread"] = _spread(host, s, "line")
+		_pad_btn(JOY_BUTTON_LEFT_SHOULDER, true)
+	if at.call(T + 1.1):
+		lab_m["lb_sprint"] = _lab_bits() & 16 != 0
+		_pad_btn(JOY_BUTTON_LEFT_SHOULDER, false)
+	if at.call(T + 1.4):
+		lab_m["lb_nades"] = [int(s.nades), int(s.thrown)]
+		_pad_btn(JOY_BUTTON_B, true)
+		_pad_btn(JOY_BUTTON_LEFT_STICK, true)
+	if at.call(T + 1.5):
+		var bb := _lab_bits()
+		lab_m["b_grab"] = bb & 2 != 0 and bb & 256 == 0
+		lab_m["l3_sprint"] = bb & 16 != 0 and bb & NADE_BIT == 0
+		_pad_btn(JOY_BUTTON_B, false)
+		_pad_btn(JOY_BUTTON_LEFT_STICK, false)
+	# the keyboard and mouse
+	if at.call(T + 1.8):
+		if host.grab_target != null:
+			host._release()   # (B picked up the junk beside you)
+		_Controls.using_pad = false
+		_lab_mouse(MOUSE_BUTTON_RIGHT, true)
+	if at.call(T + 2.2):
+		lab_m["rmb_ads"] = bool(s.get("ads", false))
+		lab_m["rmb_bits"] = _lab_bits() & (ADS_BIT | 4)
+		_lab_mouse(MOUSE_BUTTON_RIGHT, false)
+	if at.call(T + 2.3):
+		_lab_key(KEY_G, true)
+	if at.call(T + 2.4):
+		_lab_key(KEY_G, false)
+	if at.call(T + 3.6):
+		lab_m["g_nades"] = int(s.nades)
+		_lab_key(KEY_V, true)
+	if at.call(T + 3.7):
+		_lab_key(KEY_V, false)
+	if at.call(T + 4.0):
+		lab_m["v_empty"] = [int(s.nades), int(s.thrown)]
+		_lab_key(KEY_F, true)
+		lab_m["_shots3"] = stats.shots
+	if at.call(T + 4.1):
+		lab_m["f_grab"] = _lab_bits() & 2 != 0
+		_lab_key(KEY_F, false)
+	if at.call(T + 4.25):
+		if host.grab_target != null:
+			host._release()
+		s.rl = 0.0
+		s.cd = 0.0
+		_cur_weapon(s).ammo = 5
+		_lab_mouse(MOUSE_BUTTON_LEFT, true)
+	if at.call(T + 4.45):
+		_lab_mouse(MOUSE_BUTTON_LEFT, false)
+		lab_m["lmb_shots"] = stats.shots - int(lab_m._shots3)
+	# LMB on a wall gun's button: a refill, no shot
+	var wk := _bkey("wall.0")
+	if t >= T + 4.5 and t < T + 7.0:
+		var bp: Vector3 = buttons.pos_of(wk)
+		if at.call(T + 4.5):
+			respawn(host, buttons.spot_for(wk, 1.0) + Vector3(0, 0.1, 0))
+		var away: Vector3 = host.global_position - bp
+		away.y = 0.0
+		var o: Vector3 = bp + away.normalized() * 2.4 + Vector3(0.5, 1.1, 0)
+		game.rig.override_xf = Transform3D(Basis.looking_at(bp - o, Vector3.UP), o)
+	if at.call(T + 5.8):
+		for w in s.slots:
+			if str(w.w) == "STAPLE GUN":
+				w.ammo = 0
+				w.res = 0
+		s.cd = 0.0
+		lab_m["kb_hover"] = str(_wbtn.hover) == wk
+		lab_m["_money3"] = int(s["$"])
+		lab_m["_shots4"] = stats.shots
+		_lab_mouse(MOUSE_BUTTON_LEFT, true)
+	if at.call(T + 6.2):
+		_lab_mouse(MOUSE_BUTTON_LEFT, false)
+	if at.call(T + 6.6):
+		lab_m["lmb_bought"] = int(s["$"]) < int(lab_m._money3)
+		lab_m["lmb_button_shots"] = stats.shots - int(lab_m._shots4)
+		game.rig.override_xf = null
+		_Controls.using_pad = true
+		var ok: bool = bool(lab_m.get("base_ok", false)) and lab_m.lt_ads and float(lab_m.lt_spread) == 0.0 and lab_m.lt_off \
+			and float(lab_m.hip_spread) > 0.0 and not lab_m.lb_sprint and lab_m.lb_nades == [1, 1] and lab_m.b_grab and lab_m.l3_sprint \
+			and lab_m.rmb_ads and int(lab_m.rmb_bits) == ADS_BIT and int(lab_m.g_nades) == 0 and lab_m.v_empty == [0, 2] and lab_m.f_grab \
+			and int(lab_m.lmb_shots) > 0 and lab_m.kb_hover and lab_m.lmb_bought and int(lab_m.lmb_button_shots) == 0
+		lab_m["result"] = "ok" if ok else "FAIL"
 		lab_report()
+
+
+## (labs) this frame's input bits as game.gd builds them from the actions, through local_input_bits.
+func _lab_bits() -> int:
+	var b := 0
+	var acts := ["jump", "grab", "slap", "use", "sprint", "brake", "rotate", "reload", "crouch"]
+	for i in acts.size():
+		if Input.is_action_pressed(acts[i]):
+			b |= 1 << i
+	return local_input_bits(b)
+
+
+func _lab_mouse(btn: int, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = btn
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _lab_key(k: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = down
+	Input.parse_input_event(e)
 
 
 func _has_gun(s: Dictionary, wname: String) -> bool:
