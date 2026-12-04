@@ -181,6 +181,13 @@ static func _ride() -> Array:
 			s["de_key"] = FixLab._drop(lab, DE)
 			lab.casino._refund_leavers()
 			lab.m["de_riding"] = lab.casino.held_on("derby", DE)   # 60
+			# back under a new peer id before the race ends: the 60 riding still counts as theirs (no pity stack,
+			# no daily top-up on top of chips that are on the track); then they drop again
+			Net._wallets[DE + 100] = {"key": str(s.de_key), "w": Net.Wallet.load_wallet(str(s.de_key))}
+			lab.casino.wallet(DE + 100)
+			lab.m["de_back_held"] = lab.casino.held_total(DE + 100)   # 60
+			Net._wallets.erase(DE + 100)
+			lab.casino._left.erase(DE + 100)
 			D.race_t = 99.0   # (the finish: next tick)
 			return true],
 		["derby: the race pays", func(lab) -> bool:
@@ -215,7 +222,7 @@ static func _ride() -> Array:
 				and m.ra_mid == 930 and m.ra_file == 1030 and m.rb_file == 1000 and m.ra_left == 0
 				and m.bj_play == ["", "", "", "", ""] and int(m.bj_bet) == 50 and m.bj_phase_bd == "bets" and int(m.bj_bet) > 0 and m.bd_file == 1000 and not m.bd_hand
 				and m.bc_riding == m.bj_bet and m.bc_mid == 1000 - int(m.bj_bet) and m.bc_want > 0 and m.bc_file == m.bc_want and m.bc_left == 0
-				and m.derby_bets == ["", "", "", "", "", ""] and m.de_riding == 60 and m.de_file == m.de_want
+				and m.derby_bets == ["", "", "", "", "", ""] and m.de_riding == 60 and m.de_back_held == 60 and m.de_file == m.de_want
 				and m.peg_drop == "" and m.pf_riding == 50 and m.pf_want >= 950 and m.pf_file == m.pf_want)
 			return true],
 	]

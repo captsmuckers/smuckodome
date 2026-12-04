@@ -363,8 +363,14 @@ func _check_bet(pid: int, tid: String, kind: String, amount: int) -> String:
 ## Chips this player has riding on every table together (poker stacks too).
 func held_total(pid: int) -> int:
 	var n := 0
+	var key := str(_keys.get(pid, ""))
 	for tid in escrow:
 		n += int(escrow[tid].get(pid, 0))
+		if key == "":
+			continue
+		for k in escrow[tid]:   # (and bets still riding from before a reconnect: their old peer id, same wallet)
+			if int(k) != pid and not Net._wallets.has(k) and str(_keys.get(k, "")) == key:
+				n += int(escrow[tid][k])
 	return n
 
 
