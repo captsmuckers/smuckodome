@@ -117,6 +117,7 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 - The lobby is capped at **12 players** (`Net.MAX_PLAYERS`, so 6 a side). The big paintball maps support 8 a side, but raising the cap affects every mode (Team LTW has 6 yards per team). Left at 12.
 
 ## Possible next work (not started; ask the owner)
+- Game ideas the owner liked but hasn't scheduled: `docs/designs/idea_backlog.md` (Toilet of the Future).
 - Lunch Wars combat phase 2: recall, buyback, active items, KO bounties. See the design doc.
 - Fable review follow-ups in `docs/briefs/ROADMAP_feel_and_net.md`:
   - **Net step 1/2:** counters and an F3 overlay, binary snapshots;

@@ -54,7 +54,7 @@ Everyone is a magical girl (any player, any body) fighting a city-wrecking monst
 it's the rules. So everyone abuses it, transforming over and over to dodge, while the monster waits politely and
 taps its foot. Transform too often and the theme song gets slower and sadder, and the outfit shabbier.
 
-### E. TOILET OF THE FUTURE
+### E. TOILET OF THE FUTURE (owner: likes the concept, but not for this prompt; moved to idea_backlog.md)
 A public restroom with a high-tech toilet that has 48 buttons, none labelled in a way anyone understands. Players
 race to "use" it in turn while the others mash the control panel: bidet jets launch you to the ceiling, the seat
 warmer becomes a hotplate, the music button blasts an orchestra, the deodorizer fogs the room. First to finish
