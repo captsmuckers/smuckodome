@@ -359,7 +359,7 @@ func _serve() -> void:
 		return
 	var d: Dictionary = DRINKS[int(q[1])]
 	var tz := clampf(p.global_position.z - L.C.z, L.BAR_Z0 + 0.3, L.BAR_Z1 - 0.3)
-	var wild := _rng.randf() < 0.08   # Earl is having a day
+	var wild := _rng.randf() < 0.08 and q.size() < 3   # Earl is having a day (never twice for one order)
 	var from := L.at(Vector3(L.BAR_X - 0.1, L.BAR_H + 0.16, EARL_Z))
 	var dir := signf(tz - EARL_Z)
 	if dir == 0.0:
@@ -763,6 +763,8 @@ func _tick_mugs(dt: float) -> void:
 				if absf(z) > 30.0 or e.global_position.y < L.BAR_H - 0.3:
 					mg.slide = null
 					st.flew += 1
+					if not cards.has(id) and int(mg.sips) == SIPS:   # (it's paid for: Earl pours another, free, and slides it gently)
+						_queue.push_front([int(mg.by), int(mg.d), "calm"])
 			elif past:
 				e.linear_velocity *= 0.25
 				mg.slide = null
@@ -866,6 +868,9 @@ func my_state(p) -> Dictionary:
 	var d := {"buzz": int(roundf(buzz_of(pid))), "lv": level_of(pid), "tab": int(tab.get(pid, 0))}
 	if cut.has(pid):
 		d["cut"] = ceili(cut[pid])
+	var h = p.grab_target
+	if h != null and is_instance_valid(h) and mugs.has(h.eid):
+		d["mug"] = 2 if cards.has(h.eid) else (1 if int(mugs[h.eid].sips) > 0 else 3)   # (the key chip: sip / scratch)
 	return d
 
 
@@ -1001,10 +1006,15 @@ func focus_xf(_p):
 
 
 ## (No card, no prompt line: the rail, its LEDs and the mugs' own labels say it all. Holding a drink, {use}
-## sips: the mug shows FULL / 2 SIPS LEFT / 1 SIP LEFT.)
+## sips (the one key chip, "{use} sip"): the mug shows FULL / 2 SIPS LEFT / 1 SIP LEFT.)
 func panel(_p) -> Dictionary:
 	return {}
 
 
 func prompt(_p) -> String:
+	match int(casino.me.get("mug", 0)):   # (holding a drink: one key chip, so nobody has to guess how to drink it)
+		1:
+			return "{use} sip"
+		2:
+			return "{use} scratch"
 	return ""

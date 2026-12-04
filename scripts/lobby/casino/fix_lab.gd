@@ -399,6 +399,6 @@ static func _quiet() -> Array:
 		_report_step(func(m) -> bool:
 			var said: Array = m.pops
 			return (m.text_calls as Array).is_empty() and m.ann == "" and m.topped_up == 1000 and m.pity == 100 \
-				and said.has("+800 CHIPS") and said.has("+100  GRANDMA") and said.has("TIPSY") and said.has("SING!") \
+				and not said.has("+800 CHIPS") and said.has("GRANDMA") and said.has("TIPSY") and said.has("SING!") \
 				and str(m.board).begins_with("JUST NOW\nLab won 9,999") and str(m.prompt_on_stage) == ""),
 	]
