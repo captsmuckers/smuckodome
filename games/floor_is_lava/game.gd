@@ -625,6 +625,8 @@ func _f_living(k: int) -> void:
 		Vector3(0, 0, -1.4), Color(0.65, 0.35, 0.28))                                   # fireplace -> plant stand
 	_deco(k, Vector3(0.7, 0.6, 0.05), Vector3(-7.55, 0.4, -0.7 + 0.62), Color(0.15, 0.1, 0.08))
 	_deco(k, Vector3(2.0, 1.1, 0.05), Vector3(4.5, 1.7, -HZ + 0.03), Color(0.1, 0.1, 0.12))     # TV on the wall
+	_blk(k, -4.5, -4.2, 1.6, 0.6, 0.8, DARK_WOOD)                                       # sideboard
+	_blk(k, HX - 0.2, 0.5, 0.4, 1.4, 1.6, WOOD, 1.48)                                   # wall shelf
 	_deco(k, Vector3(4.0, 0.02, 2.6), Vector3(2.2, 0.01, 0.4), Color(0.7, 0.3, 0.3))
 
 
@@ -636,6 +638,7 @@ func _f_bath(k: int) -> void:
 		[4.0, -4.15, 0.7, 0.6, 1.9, "jump", 4.0, -4.05]], Vector3(0, 0, 1.4), tile)     # vanity -> cabinet -> shelf
 	_r_rope(k, 2, 1.9, [-3.4, 2.4, 0.8, 0.8, 1.0, -3.3, 2.4], Color(0.6, 0.75, 0.9))   # hamper + towel rope
 	_deco(k, Vector3(0.9, 0.7, 0.05), Vector3(6.5, 1.6, -HZ + 0.03), Color(0.75, 0.85, 0.95))   # mirror
+	_blk(k, -3.0, -4.2, 0.8, 0.6, 1.6, Color(0.85, 0.9, 0.92))                           # linen cabinet
 
 
 func _f_study(k: int) -> void:
@@ -662,6 +665,8 @@ func _f_loft(k: int) -> void:
 	_r_rope(k, 1, 2.0, [5.4, 2.4, 0.5, 0.5, 1.4], Color(0.45, 0.35, 0.25))              # post + rope (long jump)
 	_r_stack(k, 2, [[-3.8, 1.6, 0.6, 0.6, 0.8, "go"], [-4.9, 1.6, 0.5, 0.5, 1.4, "jump"], [-6.5, 1.6, 0.5, 0.5, 1.9, "jump"]],
 		Vector3(0, 0, -1.2), Color(0.55, 0.45, 0.35))                                    # boxes with gaps
+	_blk(k, 3.6, -4.1, 1.2, 0.7, 1.8, Color(0.4, 0.3, 0.22))                             # old wardrobe
+	_blk(k, -2.0, 3.0, 0.8, 0.8, 1.2, Color(0.62, 0.46, 0.28))                           # crates
 
 
 func _f_roof(k: int) -> void:
@@ -1104,7 +1109,7 @@ func _pieces_tick(dt: float) -> void:
 			if pc.wet:
 				var top := top_of_piece(pc)
 				var f := floor_of(e.global_position.y - 0.5)
-				if top > f * FH + SQUEEZE and f < NF:
+				if top > f * FH + SQUEEZE and lava_y > f * FH + 1.0 and f < NF:
 					game.fx("steam", e.global_position, 1.0)
 					game.despawn(e.eid)
 					pieces.remove_at(i)
@@ -2004,7 +2009,7 @@ func _lab_float_setup() -> void:
 	_lab["sofa"] = _spawn_piece("sofa", Vector3(2.5, 0, -1.5), 0.0)
 	_lab["fridge"] = _spawn_piece("fridge", Vector3(5.5, 0, 1.0), 0.0)
 	_lab["chair"] = _spawn_piece("armchair", Vector3(1.0, 0, 2.5), 0.0)
-	_lab["bookcase"] = _spawn_piece("bookcase", Vector3(3.5, 0, -3.6), 0.0)
+	_lab["bookcase"] = _spawn_piece("bookcase", Vector3(1.0, 0, -1.5), 0.0)
 	_lab["tub"] = _spawn_piece("tub", Vector3(5.0, 0, 3.2), 0.0)
 
 
