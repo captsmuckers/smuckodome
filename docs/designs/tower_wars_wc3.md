@@ -46,6 +46,29 @@ shared HUD `scripts/ui/ltw_hud.gd`.
 3. **HUD overlaps:** world labels under a HUD panel are hidden (the "PEST..." sign behind the YARDS board, name tags
    under the minimap); announcements wrap between the side panels.
 
+## Round 3 (2026-12-03)
+Compared against how classic WC3 LTW plays (builder + mazing, sends for income, income ticks, send tiers, tower trees,
+boss sends, lives / elimination, end conditions, hotkeys). Biggest remaining gaps, built in both modes:
+1. **Build / upgrade time + cancel** (WC3 construction): a new tower is a scaffolded site for 1.5 s, upgrades take
+   2 / 3 / 4 s; it blocks its tile at once but doesn't shoot until done (no instant panic walls in front of a wave, and
+   upgrading everything at once leaves a gap). SELL while it works = CANCEL, the whole price back (Team: to whoever
+   paid). Shown as scaffold poles + a progress bar (solo), BUILDING / UPGRADING with seconds left on the card.
+2. **Group orders** (WC3 drag box / double-click select + one order to all): LMB drag box, double-click / Ctrl+click,
+   or the card's SELECT ALL (the controller's way in) select every tower of one kind + level; UPGRADE ALL / SELL ALL go
+   as one server request (`_s_req_many`), as many as the gold covers. Late game this is how a 60-80-tower maze gets
+   upgraded in WC3.
+3. **Bots maze and send like LTW players:** the classic maze (a wall every other row, open at alternate ends: solo
+   ~100-tile path from 80 gadgets, Team 7 walls), one wall at a time, specials mid-wall covering two corridors; sends
+   weighted by income per gold early, by the target's weakness (its maze's damage types vs the pest's armour), drones vs
+   no anti-air, and piling on a target that's leaking or low. Bot games still end by elimination at ~16 min (`ltw_bots`,
+   `ltw_bots8`).
+Labs `ltw_build`, `tltw_work`.
+
+**Left different on purpose:** no builder unit walking to build (row 14; the cursor builds anywhere in your yard);
+no lumber / food (row 11); 3 send tiers of 6 (WC3 ~4 x 9); one tower "race" (WC3 has builder races); a box selects one
+kind + level (WC3 keeps a mixed selection and Tab cycles subgroups; our Tab is Help); no Tab subgroup cycling; the
+20-minute clock with RUSH HOUR / BLOCK PARTY stays (WC3 plays to the last one standing).
+
 ## Not done / next
 - WC3 has 4 tiers / 36 creeps; ours 3 tiers / 18 (solo). A 4th tier, or more per tier (a page per tier), if late
   games still feel samey once humans play them.

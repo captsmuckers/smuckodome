@@ -705,7 +705,11 @@ balcony instead of a spectator camera, chip-in doors, junk throwing, REPLY-ALL /
 (our special enemies stay).
 
 **Still different from CoD (left for later):**
-- Fire stays on {slap} (right mouse): left click is the world-button and junk-grab key, so there's no aim-down-sights.
-- TONER GRENADES take a gun slot (CoD has a separate grenade key); they do top up by 2 a round like CoD's.
-- BUDGET SURPLUS lowers the price but doesn't put a box at every spot; coworkers can't swipe through boards.
+- ~~No aim-down-sights~~, ~~TONER GRENADES take a gun slot~~, ~~no crawlers~~: done in round 3 (games/deadline/COD_PARITY.md):
+  LMB fires / RMB aims (LT on a pad), toner on its own key (V / G, LB), blasts make CRAWLERS.
+- ~~BUDGET SURPLUS doesn't put a box at every spot; coworkers can't swipe through boards~~: done in round 2.
+- No tactical grenades (CoD's monkey bomb is our BIRTHDAY CAKE, still a box gun in a slot); no prone / dolphin dive.
+- Late-round health: ours is 100 + 60 a round to round 8, then x1.12 a round; CoD's is 150 + 100 a round to round 9,
+  then x1.1. Against round 1 that's about 20x at round 20 either way, and 63x (ours) vs 47x at round 30: close
+  enough that it was left alone (a squad of bots falls in rounds 10-20 anyway, the owner's target).
 - Lab coverage: `deadline_cod` (the rules above), `deadline_hud` (a screenshot scene, `--lab=deadline_hud`, never reports).

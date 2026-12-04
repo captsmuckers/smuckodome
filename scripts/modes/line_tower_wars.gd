@@ -47,6 +47,12 @@ const BOLD_T := 300.0                       # +100% pest HP every 5 minutes
 const MAX_QUEUE := 40                       # a jammed gate refuses more sends
 const BOUNCE_IMMUNE := 3.0                  # a bounced pest can't be bounced again for this long
 const MAX_LIVES := 40                       # leaks STEAL lives for the sender (WC3 LTW), up to this many
+## WC3 build / upgrade time: a new gadget is a construction site for BUILD_T, an upgrade takes UP_T[the
+## level it reaches] (2, 3, a branch = 4). It blocks its tile at once but doesn't shoot until it's done.
+## SELL while it works = CANCEL: the work's full price back (WC3 cancel).
+const BUILD_T := 1.5
+const UP_T := [0.0, 0.0, 2.0, 3.0, 4.0]
+const MANY_MAX := 64                         # gadgets one group order (drag box / select all) can touch
 
 ## Gadgets (tower kinds 1..5). cost[i] = price of level i+1.
 const TOWERS := [
@@ -167,6 +173,7 @@ var _tier_sent := [0, 0, 0]   # sends per tier (labs, results)
 var _autopilot := false
 var _quiet := false
 var _instant := false
+var _build_now := false       # labs / the screenshot demo: gadgets build and upgrade instantly
 var _sim_mult := 1
 var _shot_at: Array = (func():   # --ltw-at=dx,z: screenshots of the UI on a tile / the driveway
 	for a in OS.get_cmdline_user_args():
@@ -350,6 +357,8 @@ func _setup_lanes(n: int) -> void:
 		z.resize(COLS * ROWS)
 		_vis_kinds.append(z)
 		_vis_lvls.append(z.duplicate())
+		_vis_busy.append(z.duplicate())
+		_busy_at.append({})
 		_vis_nxt.append(compute_next(z, compute_dist(z)))
 		_build_yard(i)
 	var w := n * SPACING
@@ -459,6 +468,7 @@ func server_start() -> void:
 
 ## --ltw-demo (screenshots, the vote card): 4 minutes in, half-built mazes, pests on the way.
 func _demo() -> void:
+	_build_now = true
 	_clock = 250.0
 	time_left = MATCH_TIME - _clock
 	for L in lanes:
@@ -489,6 +499,21 @@ func _demo() -> void:
 		for k in [C_GNOME, C_GNOME, C_RACCOON, C_GNOME, C_MOWER, C_RACCOON, C_DRONE, C_GNOME, C_MOWER, C_RACCOON]:
 			lanes[L.i].queue.append([k, (L.i + n_lanes - 1) % n_lanes])
 		L.inc = 20.0 + L.i * 6.0
+	_build_now = false
+	# A few gadgets mid-upgrade / mid-build (scaffolds in the shots), held there.
+	for L in lanes:
+		L.gold = 5000.0
+		var n := 0
+		for c in L.towers.keys():
+			if L.towers[c].k == T_SPRINKLER and L.towers[c].l == 2 and n < 3:
+				upgrade(L.i, c)
+				L.towers[c].bt = 600.0
+				n += 1
+		var plan := _bot_plan(L.i)
+		for j in range(34, 37):
+			if build(L.i, plan[j][0], plan[j][1]) == "":
+				L.towers[plan[j][0]].bt = 600.0
+		L.gold = 120.0
 
 
 func _new_lane(i: int) -> Dictionary:
@@ -499,7 +524,7 @@ func _new_lane(i: int) -> Dictionary:
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
 		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
 		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": _zeros(CREEPS.size()), "stolen": 0,
-		"res": [0, 0, 0, 0, 0, 0], "res_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
+		"res": [0, 0, 0, 0, 0, 0], "res_t": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "busy": kinds.duplicate()}
 
 
 ## A gadget's stats at grid level byte lv (1-3 = levels, 4 / 5 = branch 0 / 1).
@@ -638,7 +663,7 @@ func _sync_tick() -> void:
 		_synced[pid] = true
 		rpc_id(pid, "_c_setup", n_lanes)
 		for L in lanes:
-			rpc_id(pid, "_c_grid", L.i, L.kinds, L.lvls)
+			rpc_id(pid, "_c_grid", L.i, L.kinds, _lvl_bytes(L))
 	for pid in _synced.keys():
 		if not Net.audience().has(pid):
 			_synced.erase(pid)
@@ -695,11 +720,64 @@ func build(i: int, c: int, kind: int, by := 0) -> String:
 	L.gold -= cost
 	L.kinds[c] = kind
 	L.lvls[c] = 1
-	L.towers[c] = {"k": kind, "l": 1, "cd": 0.3, "spent": cost}
+	L.towers[c] = {"k": kind, "l": 1, "cd": 0.3, "spent": cost, "bt": 0.0, "to": 1, "pay": 0}
 	L.worth += cost
+	_start_work(L, c, BUILD_T, 1, cost)
 	_grid_changed(i)
 	game.fx("poof", _w(i, cell_center(c), 0.4), 0.6)
 	return ""
+
+
+## Start a gadget's construction / upgrade (to = the level byte it ends at, pay = what a cancel gives back).
+func _start_work(L: Dictionary, c: int, t: float, to: int, pay: int) -> void:
+	var tw: Dictionary = L.towers[c]
+	tw.to = to
+	tw.pay = pay
+	tw.bt = 0.0 if _build_now else t
+	tw.btt = tw.bt
+	if tw.bt <= 0.0:
+		_finish_work(L, c, false)
+	else:
+		L.busy[c] = 1 if int(tw.l) == 1 and to == 1 else 2
+
+
+## Construction / upgrade done: the gadget takes its new level and starts shooting.
+func _finish_work(L: Dictionary, c: int, sync := true) -> void:
+	var tw: Dictionary = L.towers[c]
+	tw.bt = 0.0
+	L.busy[c] = 0
+	var to: int = tw.to
+	if to >= 4:
+		tw.b = to - 4
+		tw.l = 4
+	else:
+		tw.l = to
+	if to > 1:
+		tw.spent += int(tw.pay)
+	tw.pay = 0
+	L.lvls[c] = to
+	tw.cd = minf(float(tw.cd), 0.2)
+	if sync:
+		_grid_changed(L.i, false)
+		game.fx("poof", _w(L.i, cell_center(c), 0.8), 0.7)
+
+
+## Server: count down construction and upgrades.
+func _work_tick(dt: float) -> void:
+	for L in lanes:
+		if not L.alive:
+			continue
+		for c in L.towers:
+			var tw: Dictionary = L.towers[c]
+			if float(tw.get("bt", 0.0)) > 0.0:
+				tw.bt = float(tw.bt) - dt
+				if float(tw.bt) <= 0.0:
+					_finish_work(L, c)
+
+
+## Is gadget c of yard L under construction / upgrading?
+static func busy_of(L: Dictionary, c: int) -> bool:
+	return L.towers.has(c) and float(L.towers[c].get("bt", 0.0)) > 0.0
 
 
 ## Upgrade in place: levels 1-3, then (researched) branch b (0 / 1) as level 4.
@@ -708,6 +786,8 @@ func upgrade(i: int, c: int, b := 0) -> String:
 	if not L.towers.has(c):
 		return "nothing here"
 	var tw: Dictionary = L.towers[c]
+	if float(tw.get("bt", 0.0)) > 0.0:
+		return "still building" if L.busy[c] == 1 else "already upgrading"
 	if tw.l >= 4:
 		return "already maxed"
 	var cost: int
@@ -720,14 +800,12 @@ func upgrade(i: int, c: int, b := 0) -> String:
 	if L.gold < cost:
 		return "not enough gold ($%d)" % cost
 	L.gold -= cost
-	if tw.l == 3:
-		tw.b = clampi(b, 0, 1)
-	tw.l += 1
-	tw.spent += cost
 	L.worth += cost
-	L.lvls[c] = tw.l if tw.l < 4 else 4 + int(tw.b)
-	_grid_changed(i, false)
-	game.fx("poof", _w(i, cell_center(c), 0.8), 0.9)
+	var to: int = tw.l + 1 if tw.l < 3 else 4 + clampi(b, 0, 1)
+	_start_work(L, c, float(UP_T[mini(to, 4)]), to, cost)
+	_grid_changed(i, false)   # (the scaffold goes up, or the instant upgrade shows)
+	if L.busy[c] == 0:
+		game.fx("poof", _w(i, cell_center(c), 0.8), 0.9)
 	return ""
 
 
@@ -765,6 +843,23 @@ func sell(i: int, c: int) -> void:
 	if not L.towers.has(c):
 		return
 	var tw: Dictionary = L.towers[c]
+	if float(tw.get("bt", 0.0)) > 0.0:
+		# WC3 cancel: construction or an upgrade in progress gives its whole price back.
+		L.gold += int(tw.pay)
+		L.worth -= int(tw.pay)
+		if L.busy[c] == 2:
+			tw.bt = 0.0
+			tw.pay = 0
+			L.busy[c] = 0
+			_grid_changed(i, false)
+			return
+		L.busy[c] = 0
+		L.towers.erase(c)
+		L.kinds[c] = 0
+		L.lvls[c] = 0
+		_grid_changed(i)
+		game.fx("poof", _w(i, cell_center(c), 0.4), 0.6)
+		return
 	L.gold += floorf(tw.spent * SELL_BACK)
 	L.worth -= tw.spent
 	L.towers.erase(c)
@@ -779,11 +874,24 @@ func _grid_changed(i: int, path := true) -> void:
 	if path:
 		L.dist = compute_dist(L.kinds)
 		L.nxt = compute_next(L.kinds, L.dist)
-	_c_grid(i, L.kinds, L.lvls)
-	_nb([i, L.kinds, L.lvls])
+	var lb := _lvl_bytes(L)
+	var kb: PackedByteArray = L.kinds if path else PackedByteArray()   # (no tile changed: the levels only)
+	_c_grid(i, kb, lb)
+	_nb([i, kb, lb])
 	for pid in _synced:
 		if pid != 1 and multiplayer.get_peers().has(pid):
-			rpc_id(pid, "_c_grid", i, L.kinds, L.lvls)
+			rpc_id(pid, "_c_grid", i, kb, lb)
+
+
+## The grid's level bytes as sent: level byte (1-5) | busy (1 building / 2 upgrading) << 4, so the
+## construction state costs no extra bytes.
+static func _lvl_bytes(L: Dictionary) -> PackedByteArray:
+	var out: PackedByteArray = L.lvls.duplicate()
+	var busy: PackedByteArray = L.busy
+	for c in out.size():
+		if busy[c] != 0:
+			out[c] = out[c] | (busy[c] << 4)
+	return out
 
 
 # ------------------------------------------------------------------ sending (server)
@@ -1021,7 +1129,7 @@ func _towers_tick(dt: float) -> void:
 		for c in L.towers:
 			var tw: Dictionary = L.towers[c]
 			tw.cd -= dt
-			if tw.cd > 0.0 or list.is_empty():
+			if tw.cd > 0.0 or list.is_empty() or float(tw.get("bt", 0.0)) > 0.0:
 				continue
 			var S: Dictionary = stat(tw.k, int(L.lvls[c]))
 			var at := cell_center(c)
@@ -1193,31 +1301,27 @@ func _tell(pid: int, text: String) -> void:
 ## Bots walk to the tile (or the send pad) and then act. They follow a serpentine maze plan, keep their
 ## gadget value in line with what has been sent at them, and spend the rest on sends.
 
+## The classic WC3 LTW maze: a wall on every other row (2, 4 ... 16), each open at alternate ends, so the
+## pests walk a one-tile corridor the width of the yard eight times (about 100 tiles instead of 18). Walls
+## go up middle first, one at a time (a half wall does nothing); each wall's middle tile is a special,
+## which then covers the corridors on both sides of it. Later specials go in the walls' third points.
 func _bot_plan(i: int) -> Array:
 	var flip := randf() < 0.5
-	var rows := [8, 5, 11, 2, 14]
-	var specials := {2: T_BBQ, 5: T_LAUNCHER, 8: T_POOL, 11: T_LAUNCHER, 14: T_TRAMP}
+	var rows := [8, 10, 6, 12, 4, 14, 2, 16]
+	var mid := {2: T_LAUNCHER, 4: T_BBQ, 6: T_LAUNCHER, 8: T_POOL, 10: T_BBQ, 12: T_LAUNCHER, 14: T_TRAMP, 16: T_BBQ}
+	var thirds := {6: [T_BBQ, T_LAUNCHER], 8: [T_LAUNCHER, T_BBQ], 10: [T_POOL, T_LAUNCHER], 12: [T_BBQ, T_TRAMP]}
 	var plan: Array = []
-	var later: Array = []
-	for j in rows.size():
-		var r: int = rows[j]
-		var gap := 0 if ((r / 3) % 2 == 0) != flip else COLS - 1
-		for col in COLS:
-			if col == gap:
-				continue
-			var c: int = r * COLS + col
-			if col == 5:
-				later.append([c, specials[r]])
-			else:
-				plan.append([c, T_SPRINKLER])
-		if j >= 1 and not later.is_empty():
-			plan.append(later.pop_front())
-	plan.append_array(later)
-	# Extra launchers and grills in the corridors near the door, last.
-	plan.append([12 * COLS + 2, T_LAUNCHER])
-	plan.append([12 * COLS + 8, T_BBQ])
-	plan.append([6 * COLS + 2, T_LAUNCHER])
-	plan.append([3 * COLS + 8, T_BBQ])
+	for r in rows:
+		var gap := 0 if ((r / 2) % 2 == 0) != flip else COLS - 1
+		plan.append([r * COLS + 5, mid[r]])
+		for d in range(1, COLS):
+			for col in [5 - d, 5 + d]:
+				if col < 0 or col >= COLS or col == gap:
+					continue
+				var k: int = T_SPRINKLER
+				if thirds.has(r) and (col == 2 or col == 8):
+					k = thirds[r][0 if col == 2 else 1]
+				plan.append([r * COLS + col, k])
 	return plan
 
 
@@ -1275,7 +1379,7 @@ func _bot_decide(L: Dictionary) -> Dictionary:
 			drones += 1
 	var launchers := 0
 	for c in L.towers:
-		if L.towers[c].k == T_LAUNCHER:
+		if L.towers[c].k == T_LAUNCHER or (L.towers[c].k == T_BBQ and int(L.towers[c].get("b", 0)) == 1 and L.towers[c].l == 4):
 			launchers += L.towers[c].l
 	if (drones > 0 or _clock > 300.0) and launchers < 2 + int(_clock / 200.0):
 		var a := _bot_launcher(L)
@@ -1293,7 +1397,7 @@ func _bot_launcher(L: Dictionary) -> Dictionary:
 	var best := -1
 	for c in L.towers:
 		var tw: Dictionary = L.towers[c]
-		if tw.k == T_LAUNCHER and tw.l < 3 and (best < 0 or tw.l < L.towers[best].l):
+		if tw.k == T_LAUNCHER and tw.l < 3 and not busy_of(L, c) and (best < 0 or tw.l < L.towers[best].l):
 			best = c
 	if best >= 0 and L.gold >= TOWERS[T_LAUNCHER].cost[L.towers[best].l]:
 		return {"do": "up", "cell": best, "at": cell_center(best)}
@@ -1309,8 +1413,8 @@ func _bot_defend(L: Dictionary) -> Dictionary:
 	var br: Dictionary = L.brain
 	var plan: Array = br.plan
 	var built: int = L.towers.size()
-	# Mostly build the maze first; once it's long, alternate with upgrades.
-	var prefer_up := built >= 26 and randf() < 0.5
+	# Mostly build the maze first (its first four walls); then alternate with upgrades.
+	var prefer_up := built >= 40 and randf() < 0.5
 	if not prefer_up:
 		while br.pi < plan.size():
 			var e: Array = plan[br.pi]
@@ -1330,7 +1434,7 @@ func _bot_defend(L: Dictionary) -> Dictionary:
 	var bc := 99999
 	for c in L.towers:
 		var tw: Dictionary = L.towers[c]
-		if tw.l >= 3:
+		if tw.l >= 3 or busy_of(L, c):
 			continue
 		var cost: int = TOWERS[tw.k].cost[tw.l] - (5 if tw.k != T_SPRINKLER else 0)
 		if cost < bc:
@@ -1364,7 +1468,7 @@ func _bot_tech(L: Dictionary) -> Dictionary:
 	var best := -1
 	for c in L.towers:
 		var tw: Dictionary = L.towers[c]
-		if tw.l == 3 and int(L.res[tw.k]) == 2 and (best < 0 or tw.k != T_SPRINKLER):
+		if tw.l == 3 and int(L.res[tw.k]) == 2 and not busy_of(L, c) and (best < 0 or tw.k != T_SPRINKLER):
 			best = c
 	if best < 0:
 		return {}
@@ -1381,8 +1485,11 @@ func _bot_send(L: Dictionary) -> Dictionary:
 	var tl: Dictionary = lanes[t]
 	var air := 0
 	for c in tl.towers:
-		if tl.towers[c].k == T_LAUNCHER:
-			air += tl.towers[c].l
+		var tw: Dictionary = tl.towers[c]
+		if bool(stat(tw.k, int(tl.lvls[c])).air):
+			air += mini(int(tw.l), 3)
+	var arm_mult := _defence_vs(tl)
+	var early := not unlocked(TIER_N)
 	var opts: Array = []
 	var wsum := 0.0
 	# Only the top two open tiers: late, tier-I pests just clog the gate (one pest in every SPAWN_GAP).
@@ -1397,11 +1504,17 @@ func _bot_send(L: Dictionary) -> Dictionary:
 	for k in CREEPS.size():
 		if k / TIER_N < lo or not unlocked(k) or L.gold < CREEPS[k].cost or int(L.stock[k]) <= 0:
 			continue
-		var w: float = 1.0 + CREEPS[k].cost / 20.0
-		if CREEPS[k].get("fly", false) and air < 3 + 2 * (k / TIER_N):
+		var cd: Dictionary = CREEPS[k]
+		var w: float = 1.0 + cd.cost / 20.0
+		if early:
+			w *= 0.5 + 6.0 * float(cd.inc) / float(cd.cost)   # tier I: send for income (WC3 openings)
+		if cd.get("fly", false) and air < 3 + 2 * (k / TIER_N):
 			w *= 3.0
-		if CREEPS[k].get("boss", false):
+		if cd.get("boss", false):
 			w *= 2.0
+		# Send what their maze is weak against (their damage types vs its armour).
+		var m: float = arm_mult.get(str(cd.arm), 1.0)
+		w /= maxf(0.4, m * m)
 		opts.append([k, w])
 		wsum += w
 	if opts.is_empty():
@@ -1416,6 +1529,27 @@ func _bot_send(L: Dictionary) -> Dictionary:
 	return {"do": "send", "kind": k, "at": Vector2(DRIVE_X, SEND_Z[k % TIER_N])}
 
 
+## What yard tl's gadgets do to each armour on average (damage-weighted MULT), {} with no gadgets.
+func _defence_vs(tl: Dictionary) -> Dictionary:
+	var by_dt := {}
+	var tot := 0.0
+	for c in tl.towers:
+		var tw: Dictionary = tl.towers[c]
+		var S := stat(tw.k, int(tl.lvls[c]))
+		var dps: float = float(S.dmg) / maxf(0.2, float(S.cd))
+		by_dt[S.dt] = float(by_dt.get(S.dt, 0.0)) + dps
+		tot += dps
+	if tot <= 0.0:
+		return {}
+	var out := {}
+	for arm in ["plain", "ceramic", "fur", "metal"]:
+		var m := 0.0
+		for dt in by_dt:
+			m += float(by_dt[dt]) / tot * float(MULT[dt][arm])
+		out[arm] = m
+	return out
+
+
 func _bot_do(L: Dictionary, a: Dictionary) -> void:
 	match a.do:
 		"build":
@@ -1425,9 +1559,12 @@ func _bot_do(L: Dictionary, a: Dictionary) -> void:
 		"res":
 			research(L.i, a.kind)
 		"send":
-			# Standing at the pad: send a few while it's affordable (keeps a little for defence).
+			# Standing at the pad: send a few while it's affordable (keeps a little for defence). If the
+			# target is already leaking or low, push harder (WC3: pile on a yard that's going under).
+			var t := target_of(L.i)
+			var weak: bool = t >= 0 and (int(lanes[t].lives) <= 8 or _clock - float(lanes[t].lost_at) < 15.0)
 			var n := 0
-			while n < 4 and L.gold - CREEPS[a.kind].cost >= 0.0:
+			while n < (9 if weak else 4) and L.gold - CREEPS[a.kind].cost >= 0.0:
 				if send(L.i, a.kind) != "":
 					break
 				n += 1
@@ -1477,6 +1614,7 @@ func _sim(dt: float) -> void:
 	_income_tick(dt)
 	_stock_tick(dt)
 	_research_tick(dt)
+	_work_tick(dt)
 	if not _quiet:
 		_rush_tick(dt)
 	_queue_tick(dt)
@@ -1717,6 +1855,9 @@ var _cel := 0
 var _crush := false
 var _vis_kinds: Array = []
 var _vis_lvls: Array = []
+var _vis_busy: Array = []    # per lane: 0 / 1 building / 2 upgrading (WC3 construction)
+var _busy_at: Array = []     # per lane: {cell: [local msec it started, seconds it takes]}
+var _wbars := {}             # Vector2i(lane, cell) -> the little progress bar over a working gadget
 var _vis_nxt: Array = []
 var _signs: Array = []
 var _troots: Array = []      # per lane: Node3D holding gadget visuals
@@ -1732,12 +1873,27 @@ static var _meshes := {}
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_grid(i: int, kinds: PackedByteArray, lvls: PackedByteArray) -> void:
+func _c_grid(i: int, kinds: PackedByteArray, packed: PackedByteArray) -> void:
 	if i >= _vis_kinds.size():
 		return
+	if kinds.is_empty():
+		kinds = _vis_kinds[i]
 	var path_changed: bool = kinds != _vis_kinds[i]
 	_vis_kinds[i] = kinds.duplicate()
-	_vis_lvls[i] = lvls.duplicate()
+	var lvls := packed.duplicate()
+	var busy := PackedByteArray()
+	busy.resize(lvls.size())
+	for c in lvls.size():
+		busy[c] = lvls[c] >> 4
+		lvls[c] = lvls[c] & 15
+	_vis_lvls[i] = lvls
+	var ba: Dictionary = _busy_at[i]
+	for c in busy.size():
+		if busy[c] == 0:
+			ba.erase(c)
+		elif busy[c] != _vis_busy[i][c] or not ba.has(c):
+			ba[c] = [Time.get_ticks_msec(), work_time(int(busy[c]), int(lvls[c]))]
+	_vis_busy[i] = busy.duplicate()
 	if path_changed:
 		_vis_nxt[i] = compute_next(_vis_kinds[i], compute_dist(_vis_kinds[i]))
 	if Net.dedicated:
@@ -1870,18 +2026,60 @@ func _redraw_towers(i: int) -> void:
 	var nodes: Dictionary = _tnodes[i]
 	var kinds: PackedByteArray = _vis_kinds[i]
 	var lvls: PackedByteArray = _vis_lvls[i]
+	var busy: PackedByteArray = _vis_busy[i]
 	for c in nodes.keys():
 		var e: Array = nodes[c]
-		if kinds[c] != e[1] or lvls[c] != e[2]:
+		if kinds[c] != e[1] or lvls[c] != e[2] or busy[c] != e[3]:
 			(e[0] as Node3D).queue_free()
 			nodes.erase(c)
+			_wbars.erase(Vector2i(i, c))
 	for c in COLS * ROWS:
 		if kinds[c] != 0 and not nodes.has(c):
 			var n := _tower_visual(kinds[c], lvls[c], LANE_COLORS[i % LANE_COLORS.size()])
+			if busy[c] != 0:
+				_wbars[Vector2i(i, c)] = _scaffold(n, busy[c] == 1)
 			var cc := cell_center(c)
 			n.position = Vector3(cc.x, 0, cc.y)
 			_troots[i].add_child(n)
-			nodes[c] = [n, kinds[c], lvls[c]]
+			nodes[c] = [n, kinds[c], lvls[c], busy[c]]
+
+
+## Seconds a construction (busy 1) / an upgrade from level byte lv (busy 2) takes.
+static func work_time(busy: int, lv: int) -> float:
+	return BUILD_T if busy == 1 else float(UP_T[mini(lv + 1, 4)])
+
+
+## Client: seconds of work left on gadget c of yard li (0 = not working).
+func work_left(li: int, c: int) -> float:
+	if li < 0 or li >= _busy_at.size() or not _busy_at[li].has(c):
+		return 0.0
+	var w: Array = _busy_at[li][c]
+	return maxf(0.0, float(w[1]) - (Time.get_ticks_msec() - int(w[0])) / 1000.0)
+
+
+## WC3 construction look: wooden scaffold poles round the gadget (a new one sits squashed inside it) and
+## a progress bar over it. Returns the bar's fill (scaled by _local_tick).
+func _scaffold(n: Node3D, new: bool) -> Node3D:
+	if new:
+		for j in n.get_children():
+			(j as Node3D).scale.y *= 0.45
+			(j as Node3D).position.y *= 0.45
+	var wood := Color(0.72, 0.52, 0.3)
+	for a in 4:
+		var x := 0.5 if a % 2 == 0 else -0.5
+		var z := 0.5 if a < 2 else -0.5
+		_part(n, "scf_p", _box(Vector3(0.07, 1.3, 0.07)), wood, Vector3(x, 0.65, z))
+	_part(n, "scf_x", _box(Vector3(1.05, 0.06, 0.06)), wood, Vector3(0, 1.0, 0.5))
+	_part(n, "scf_x", _box(Vector3(1.05, 0.06, 0.06)), wood, Vector3(0, 1.0, -0.5))
+	_part(n, "scf_z", _box(Vector3(0.06, 0.06, 1.05)), wood, Vector3(0.5, 0.6, 0))
+	_part(n, "scf_z", _box(Vector3(0.06, 0.06, 1.05)), wood, Vector3(-0.5, 0.6, 0))
+	_part(n, "wbar_bg", _box(Vector3(1.0, 0.1, 0.12)), Color(0.1, 0.08, 0.15), Vector3(0, 1.55, 0))
+	var fill := Node3D.new()
+	fill.position = Vector3(-0.48, 1.55, 0)
+	n.add_child(fill)
+	_part(fill, "wbar_f", _box(Vector3(0.96, 0.12, 0.14)), Color(0.45, 1.0, 0.5), Vector3(0.48, 0, 0))
+	fill.scale.x = 0.02
+	return fill
 
 
 func _tower_visual(k: int, lv: int, owner: Color) -> Node3D:
@@ -2146,8 +2344,34 @@ func _local_tick(dt: float) -> void:
 			_outline(li, _sel, Color(1.0, 0.85, 0.2), int(_vis_kinds[li][_sel]), int(_vis_lvls[li][_sel]))
 	if _hud != null:
 		_hud.selected = _sel >= 0
+	for key in _wbars:
+		var bar: Node3D = _wbars[key]
+		if is_instance_valid(bar):
+			var w: Array = _busy_at[key.x].get(key.y, [0, 1.0])
+			bar.scale.x = clampf(1.0 - work_left(key.x, key.y) / maxf(0.01, float(w[1])), 0.02, 1.0)
+	_group_marks(li)
 	_shot_tick()
 	_ui_tick(dt, p, li)
+
+
+## The group selection (drag box / select all): a gold square under every selected gadget.
+func _group_marks(li: int) -> void:
+	if _grp_mm == null:
+		return
+	if li < 0:
+		_many.clear()
+	elif not _many.is_empty():
+		_many = _many.filter(func(c): return _vis_kinds[li][c] != 0)
+		if _many.size() <= 1:
+			_many.clear()
+	var mm: MultiMesh = _grp_mm.multimesh
+	mm.visible_instance_count = _many.size()
+	if _many.is_empty():
+		return
+	_grp_mm.position = Vector3(lane_x(li, n_lanes), 0.47, 0)   # (on top of the hedges, so it tints the whole group gold)
+	for j in _many.size():
+		var cc := cell_center(_many[j])
+		mm.set_instance_transform(j, Transform3D(Basis(), Vector3(cc.x, 0, cc.y)))
 
 
 ## Outline a tile of yard li (and the range ring of gadget kind k at level lv, if k > 0).
@@ -2178,6 +2402,8 @@ const ROLE := ["", "Cheap maze filler", "Long range; the only anti-air", "Splash
 var _hud = null                 # LtwHud
 var _ui_t := 0.0
 var _sel := -1                  # client: the selected gadget (a cell of our own yard), -1 = none
+var _many: Array = []           # client: a group selection (drag box / select all): cells of one kind + level, _sel first; [] = just _sel
+var _grp_mm: MultiMeshInstance3D = null
 var _page := 0                  # client: the card's top row: 0 = build, 1 = the RESEARCH page
 const A_BRANCH_B := 35          # card action: upgrade the selected level-3 gadget into its second branch
 var _cur_view := -1             # client: the controller's card cursor
@@ -2206,7 +2432,11 @@ func _ui_build() -> void:
 	_hud.cursor.connect(func(a: int): _cur_view = a)
 	_hud.place.connect(_ui_place)
 	_hud.pick.connect(_ui_pick)
-	_hud.unpick.connect(func(): _sel = -1)
+	_hud.pick_all.connect(_ui_pick_all)
+	_hud.pick_box.connect(_ui_pick_box)
+	_hud.unpick.connect(func():
+		_sel = -1
+		_many.clear())
 	var makers := {}
 	for k in range(1, TOWERS.size()):
 		makers["t%d" % k] = _icon_tower.bind(k)
@@ -2249,16 +2479,27 @@ func _req(a: int, arg: int) -> void:
 
 ## Card picks that aren't builds (the HUD places those itself): upgrade / sell the selected gadget, send.
 func _cmd_local(a: int) -> void:
-	if a == LtwHud.A_UPGRADE or a == LtwHud.A_SELL:
+	if (a == LtwHud.A_UPGRADE or a == LtwHud.A_SELL or a == A_BRANCH_B) and _many.size() > 1:
+		var cells: Array = _many.duplicate() if a != A_BRANCH_B else _many.map(func(c): return c + COLS * ROWS)
+		_req_many(LtwHud.A_UPGRADE if a == A_BRANCH_B else a, cells)
+		if a == LtwHud.A_SELL:
+			_sel = -1
+			_many.clear()
+	elif a == LtwHud.A_UPGRADE or a == LtwHud.A_SELL:
 		if _sel >= 0:
+			var li := _my_lane()
+			var cancel_up: bool = a == LtwHud.A_SELL and li >= 0 and _vis_busy[li][_sel] == 2
 			_req(a, _sel)
-			if a == LtwHud.A_SELL:
+			if a == LtwHud.A_SELL and not cancel_up:
 				_sel = -1
 	elif a == A_BRANCH_B:
 		if _sel >= 0:
 			_req(LtwHud.A_UPGRADE, _sel + COLS * ROWS)
+	elif a == LtwHud.A_ALL:
+		_select_like()
 	elif a == LtwHud.A_DESELECT:
 		_sel = -1
+		_many.clear()
 		_page = 0
 	elif a >= LtwHud.A_PAGE and a < LtwHud.A_PAGE + 2:
 		_page = a - LtwHud.A_PAGE
@@ -2360,10 +2601,70 @@ func _ui_place(a: int, at: Vector3) -> void:
 func _ui_pick(at: Vector3) -> void:
 	var li := _my_lane()
 	_sel = -1
+	_many.clear()
 	if li >= 0 and lane_of_pos(at) == li:
 		var c := cell_at(at.x - lane_x(li, n_lanes), at.z)
 		if c >= 0 and _vis_kinds[li][c] != 0:
 			_sel = c
+
+
+## Double-click / Ctrl+click (WC3): every gadget of the same kind and level in your yard.
+func _ui_pick_all(at: Vector3) -> void:
+	_ui_pick(at)
+	_select_like()
+
+
+## The card's SELECT ALL (the controller's way to a group) / a double-click: every gadget like _sel.
+func _select_like() -> void:
+	var li := _my_lane()
+	if li < 0 or _sel < 0 or _vis_kinds[li][_sel] == 0:
+		return
+	var out: Array = [_sel]
+	for c in COLS * ROWS:
+		if c != _sel and _vis_kinds[li][c] == _vis_kinds[li][_sel] and _vis_lvls[li][c] == _vis_lvls[li][_sel] and out.size() < MANY_MAX:
+			out.append(c)
+	_many = out if out.size() > 1 else []
+
+
+## WC3 drag box: your gadgets inside the screen rectangle. The card gives one order to one kind, so the
+## group is the most common kind + level inside the box (ties: not sprinklers); double-click picks another.
+func _ui_pick_box(r: Rect2) -> void:
+	var li := _my_lane()
+	var cam := get_viewport().get_camera_3d()
+	_sel = -1
+	_many.clear()
+	if li < 0 or cam == null:
+		return
+	var groups := {}
+	for c in COLS * ROWS:
+		if _vis_kinds[li][c] == 0:
+			continue
+		var wp := _w(li, cell_center(c), 0.3)
+		if cam.is_position_behind(wp) or not r.has_point(cam.unproject_position(wp)):
+			continue
+		var key := int(_vis_kinds[li][c]) * 16 + int(_vis_lvls[li][c])
+		if not groups.has(key):
+			groups[key] = []
+		if groups[key].size() < MANY_MAX:
+			groups[key].append(c)
+	var best: Array = []
+	for key in groups:
+		var g: Array = groups[key]
+		if g.size() > best.size() or (g.size() == best.size() and key / 16 != T_SPRINKLER):
+			best = g
+	if best.is_empty():
+		return
+	_sel = best[0]
+	_many = best if best.size() > 1 else []
+
+
+## A group order to the server (the drag box / select all): one request, every cell in it.
+func _req_many(a: int, cells: Array) -> void:
+	var pk := PackedInt32Array(cells)
+	if game.is_server:
+		_srv_req_many(Net.my_id(), a, pk)
+	else:
+		rpc_id(1, "_s_req_many", a, pk)
 
 
 ## What's under the cursor: a pest (nearest to the ray) or a gadget (any yard). {} = nothing.
@@ -2442,6 +2743,45 @@ var _bot_keys := OS.get_cmdline_user_args().has("--bot")
 @rpc("any_peer", "call_remote", "reliable")
 func _s_req(a: int, arg: int) -> void:
 	_srv_req(multiplayer.get_remote_sender_id(), a, arg)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_req_many(a: int, cells: PackedInt32Array) -> void:
+	_srv_req_many(multiplayer.get_remote_sender_id(), a, cells)
+
+
+## Server: a group order (WC3: upgrade / sell every selected gadget). One request of the rate limit; each
+## cell is checked like a single order, in the order given, until the gold runs out.
+func _srv_req_many(pid: int, a: int, cells: PackedInt32Array) -> String:
+	if a != LtwHud.A_UPGRADE and a != LtwHud.A_SELL:
+		return "?"
+	var li := _lane_of_pid(pid)
+	if li < 0 or not lanes[li].alive or cells.is_empty():
+		return "no yard"
+	var first := _srv_req(pid, a, cells[0])   # (the rate limit, the log line, the first cell)
+	if first == "slow down" or first == "no yard":
+		return first
+	var L: Dictionary = lanes[li]
+	var n := mini(cells.size(), MANY_MAX)
+	var done := 1 if first == "" else 0
+	var why := first
+	for j in range(1, n):
+		var arg: int = cells[j]
+		var c := arg % (COLS * ROWS)
+		if arg < 0 or not L.towers.has(c):
+			continue
+		var w := ""
+		if a == LtwHud.A_UPGRADE:
+			w = upgrade(li, c, arg / (COLS * ROWS))
+		else:
+			sell(li, c)
+		if w == "":
+			done += 1
+		elif why == "":
+			why = w
+	if a == LtwHud.A_UPGRADE and done > 0 and done < n:
+		_tell(pid, "%d of %d upgrading (%s)" % [done, n, why])
+	return "" if done > 0 else why
 
 
 var _rate := {}                 # server: pid -> [tokens, last time]
@@ -2567,7 +2907,7 @@ func _view(p, li: int) -> Dictionary:
 		v.card = {"title": "", "items": []}
 	else:
 		if _sel >= 0 and _vis_kinds[li][_sel] != 0:
-			port = _card_tower(items, gold, li, _sel)
+			port = _card_group(items, gold, li) if _many.size() > 1 else _card_tower(items, gold, li, _sel)
 		elif _page == 1:
 			port = _card_research(items, gold, me)
 		else:
@@ -2575,7 +2915,10 @@ func _view(p, li: int) -> Dictionary:
 		var sp := _card_sends(items, gold, tgt, me)
 		if port.is_empty():
 			port = sp
-		v.card = {"title": str(stat(_vis_kinds[li][_sel], _vis_lvls[li][_sel]).name) if _sel >= 0 and _vis_kinds[li][_sel] != 0 else ("RESEARCH  ·  SEND" if _page == 1 else "BUILD  ·  SEND"), "items": items,
+		var ctitle := "RESEARCH  ·  SEND" if _page == 1 else "BUILD  ·  SEND"
+		if _sel >= 0 and _vis_kinds[li][_sel] != 0:
+			ctitle = ("%d x " % _many.size() if _many.size() > 1 else "") + str(stat(_vis_kinds[li][_sel], _vis_lvls[li][_sel]).name)
+		v.card = {"title": ctitle, "items": items,
 			"tiers": _tier_tabs(), "tier": _tier}
 	if port.is_empty():
 		port = {"glyph": "face", "c": mc.lightened(0.2), "title": str(me[1]),
@@ -2696,6 +3039,28 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 	var spent := spent_at(tk, lv)
 	var me: Array = _cl[li]
 	var res: int = int(me[11][tk]) if me.size() > 12 else 0
+	var busy: int = _vis_busy[li][c]
+	var like := 0
+	for j in COLS * ROWS:
+		if _vis_kinds[li][j] == tk and _vis_lvls[li][j] == lv:
+			like += 1
+	items[3] = {"a": LtwHud.A_ALL, "glyph": "all", "c": TOWER_COL[tk], "name": "SELECT ALL", "cost": "x%d" % like, "state": 0 if like > 1 else 3,
+		"tip": ["Select every %s at this level in your yard (%d), then upgrade or sell them all at once." % [str(stat(tk, lv).name), like],
+			"Mouse: double-click or Ctrl+click one, or drag a box over them."], "why": "It's the only one" if like <= 1 else ""}
+	if busy != 0:
+		# WC3: a construction site / an upgrade in progress can only be cancelled (the whole price back).
+		var left := work_left(li, c)
+		var pay: int = T.cost[0] if busy == 1 else (int(T.cost[lv]) if lv < 3 else int(BRANCH[tk][0].cost))
+		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "BUILDING" if busy == 1 else "UPGRADING", "cost": "%ds" % ceili(left), "state": 3,
+			"tip": ["%s: %d s left. It doesn't shoot until it's done." % ["Under construction" if busy == 1 else "Upgrading", ceili(left)]],
+			"why": "%s: %ds left" % ["Building" if busy == 1 else "Upgrading", ceili(left)]}
+		items[1] = {"a": LtwHud.A_SELL, "glyph": "cancel", "c": LtwHud.RED, "name": "CANCEL", "cost": "+$%d" % pay, "state": 0,
+			"tip": ["Cancel the %s: all $%d back." % ["construction" if busy == 1 else "upgrade", pay]]}
+		items[5] = {"a": LtwHud.A_DESELECT, "glyph": "back", "c": LtwHud.MUTED, "name": "BACK", "cost": "", "state": 0, "tip": ["Back to building (or RMB / Esc)."]}
+		var tt := work_time(busy, lv)
+		return {"icon": "t%d" % tk if lv < 4 else "t%d_%d" % [tk, lv - 4], "c": TOWER_COL[tk], "title": str(stat(tk, lv).name), "pips": [4, mini(lv, 4)],
+			"sub": "Under construction" if busy == 1 else "Upgrading", "stats": [["Level", "%d" % mini(lv, 4)], ["Cancel", "+$%d" % pay]],
+			"bar": [clampf(1.0 - left / tt, 0.0, 1.0), "%s  %ds" % ["Building" if busy == 1 else "Upgrading", ceili(left)], Color(0.45, 0.9, 0.5)]}
 	if lv < 3:
 		var uc: int = T.cost[lv]
 		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE to level %d" % (lv + 1), "cost": "$%d" % uc, "state": 1 if gold < uc else 0,
@@ -2732,6 +3097,50 @@ func _card_tower(items: Array, gold: int, li: int, c: int) -> Dictionary:
 	var bar_t := ("Upgrade to level %d: $%d" % [lv + 1, T.cost[lv]]) if lv < 3 else ("Pick a branch" if lv == 3 else "MAX")
 	return {"icon": "t%d" % tk if lv < 4 else "t%d_%d" % [tk, lv - 4], "c": TOWER_COL[tk], "title": str(S.name), "pips": [4, mini(lv, 4)], "sub": _cap1(str(S.tip)) if lv >= 4 else ROLE[tk], "stats": stats,
 		"bar": [mini(lv, 4) / 4.0, bar_t, Color(0.85, 0.65, 0.15)]}
+
+
+## Top row with a group selected (drag box / select all: one kind and level): UPGRADE ALL (or both
+## branches), SELL ALL (press twice), BACK. Gadgets still building / upgrading are skipped.
+func _card_group(items: Array, gold: int, li: int) -> Dictionary:
+	var tk: int = _vis_kinds[li][_sel]
+	var lv: int = _vis_lvls[li][_sel]
+	var T: Dictionary = TOWERS[tk]
+	var me: Array = _cl[li]
+	var res: int = int(me[11][tk]) if me.size() > 12 else 0
+	var idle := 0
+	var back := 0
+	for c in _many:
+		var b: int = _vis_busy[li][c]
+		var l2: int = _vis_lvls[li][c]
+		if b == 0:
+			idle += 1
+			back += int(floorf(spent_at(tk, l2) * SELL_BACK))
+		else:
+			back += int(T.cost[0]) if b == 1 else (int(T.cost[l2]) if l2 < 3 else int(BRANCH[tk][0].cost))
+	var n := _many.size()
+	if lv < 3:
+		var uc: int = T.cost[lv]
+		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE ALL to level %d" % (lv + 1), "cost": "$%d" % (uc * idle), "note": "x%d" % idle,
+			"state": 3 if idle == 0 else (1 if gold < uc else 0),
+			"tip": ["Upgrade all %d to level %d: $%d each, as many as your gold covers." % [idle, lv + 1, uc], "Level %d: %s" % [lv + 1, _tower_tip(tk, lv + 1)[1]]],
+			"why": "They're all busy" if idle == 0 else (("Need $%d for one" % uc) if gold < uc else "")}
+	elif lv == 3:
+		for b in 2:
+			var B: Dictionary = BRANCH[tk][b]
+			var uc: int = B.cost
+			items[0 if b == 0 else 2] = {"a": LtwHud.A_UPGRADE if b == 0 else A_BRANCH_B, "icon": "t%d_%d" % [tk, b], "c": LtwHud.GREEN, "name": "ALL to %s" % B.name,
+				"cost": "$%d" % (uc * idle), "note": "x%d" % idle, "state": 2 if res != 2 else (3 if idle == 0 else (1 if gold < uc else 0)),
+				"tip": ["Turn all %d into %s: $%d each, as many as your gold covers." % [idle, B.name, uc], _cap1(str(B.tip)) + "."],
+				"why": ("Research %s first" % T.name) if res != 2 else ("They're all busy" if idle == 0 else (("Need $%d for one" % uc) if gold < uc else ""))}
+	else:
+		items[0] = {"a": LtwHud.A_UPGRADE, "glyph": "up", "c": LtwHud.GREEN, "name": "UPGRADE", "cost": "MAX", "state": 3, "tip": ["Top of the tree."], "why": "Already maxed"}
+	items[1] = {"a": LtwHud.A_SELL, "glyph": "sell", "c": LtwHud.GOLD, "name": "SELL ALL", "cost": "+$%d" % back, "note": "x%d" % n, "state": 0, "confirm": true,
+		"tip": ["Sell all %d for %d%% of what they cost (any still building or upgrading: cancelled, all back)." % [n, int(SELL_BACK * 100)]]}
+	items[5] = {"a": LtwHud.A_DESELECT, "glyph": "back", "c": LtwHud.MUTED, "name": "BACK", "cost": "", "state": 0, "tip": ["Back to building (or RMB / Esc)."]}
+	var S := stat(tk, lv)
+	return {"icon": "t%d" % tk if lv < 4 else "t%d_%d" % [tk, lv - 4], "c": TOWER_COL[tk], "title": "%d x %s" % [n, str(S.name)], "pips": [4, mini(lv, 4)],
+		"sub": "Group: every order goes to all of them", "stats": [["Selected", "%d" % n], ["Busy", "%d" % (n - idle)], ["Damage", "%d each" % int(S.dmg)], ["Sell all", "$%d" % back]],
+		"bar": [float(idle) / n, "%d ready for orders" % idle, Color(0.85, 0.65, 0.15)]}
 
 
 ## Bottom row: the six sends (they go to the next yard round the ring). The portrait shows the one the
@@ -2853,6 +3262,19 @@ func _shot_tick() -> void:
 			_tier_seen[2] = true
 			var cell: Panel = _hud._cells[11].p
 			_hud._mouse = cell.global_position + cell.size * 0.5
+		"group":   # a drag box over level-1 sprinklers: the group card, the cursor on UPGRADE ALL
+			if _many.is_empty():
+				var c0: int = near.call(range(COLS * ROWS).filter(func(c): return kinds[c] == T_SPRINKLER and _vis_lvls[li][c] == 1 and _vis_busy[li][c] == 0))
+				if c0 >= 0:
+					_sel = c0
+					_select_like()
+			var cell: Panel = _hud._cells[0].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
+		"work":   # a gadget under scaffolding selected, the cursor on CANCEL
+			if _sel < 0 or _vis_busy[li][_sel] == 0:
+				_sel = near.call(range(COLS * ROWS).filter(func(c): return _vis_busy[li][c] != 0))
+			var cell: Panel = _hud._cells[1].p
+			_hud._mouse = cell.global_position + cell.size * 0.5
 		"research":   # the RESEARCH page, the cursor on the grill's research
 			_page = 1
 			var cell: Panel = _hud._cells[2].p
@@ -2959,6 +3381,17 @@ func _hl_setup() -> void:
 	_ring.material_override = rm
 	_ring.visible = false
 	add_child(_ring)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _mesh("grp", _box(Vector3(CELL * 0.92, 0.02, CELL * 0.92)))
+	mm.instance_count = MANY_MAX
+	mm.visible_instance_count = 0
+	_grp_mm = MultiMeshInstance3D.new()
+	_grp_mm.multimesh = mm
+	var gm: StandardMaterial3D = _hl_mat.duplicate()
+	gm.albedo_color = Color(1.0, 0.85, 0.2, 0.5)
+	_grp_mm.material_override = gm
+	add_child(_grp_mm)
 
 
 # ------------------------------------------------------------------ labs (headless tests)
@@ -2980,8 +3413,11 @@ func _lab_setup() -> void:
 		"ltw_net":
 			_autopilot = true
 			_instant = true
+		"ltw_build":
+			_quiet = true
 		_:
 			_quiet = true
+			_build_now = true   # (labs written before build times set their yards up in one go)
 
 
 func _lab_tick(dt: float) -> void:
@@ -3004,6 +3440,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_tips(host)
 		"ltw_keys":
 			_lab_keys(host)
+		"ltw_build":
+			_lab_build(host)
 		"ltw_tiers":
 			_lab_tiers(host)
 		"ltw_bots", "ltw_bots8", "ltw_walk":
@@ -3241,6 +3679,167 @@ func _lab_econ() -> void:
 		lab_report()
 
 
+## ltw_build: WC3 construction and group orders. A new sprinkler is a construction site for BUILD_T (it
+## blocks its tile, a gnome next to it takes no damage), then shoots; cancelling a construction or an
+## upgrade gives the whole price back; an upgrade only lands after UP_T. Then through the HUD: a drag box
+## over a row of six sprinklers (and a launcher) selects the six, 1 upgrades all six in one request,
+## a group SELL (2 2) sells them; a double-click on a launcher selects every launcher.
+func _lab_build(host) -> void:
+	if host == null or _hud == null:
+		if _ltw_t > 5.0 and not _lab_done:
+			lab_m["ok"] = false
+			lab_m["why"] = "no HUD"
+			_lab_done = true
+			lab_report()
+		return
+	var li := _lane_of_pid(1)
+	if li < 0:
+		return
+	var L: Dictionary = lanes[li]
+	var x: Dictionary = _lab_x
+	var t := _ltw_t - float(x.get("t", 0.0))
+	var step := func(n: int) -> void:
+		_lab_phase = n
+		x["t"] = _ltw_t
+	var c1 := 3 * COLS + 5
+	var row := 10
+	match _lab_phase:
+		0:
+			if _ltw_t > 0.8:
+				L.gold = 2000.0
+				build(li, c1, T_SPRINKLER)
+				lab_m["site_busy"] = L.busy[c1] == 1 and busy_of(L, c1) and L.kinds[c1] == T_SPRINKLER
+				x["g"] = _lab_pest(li, C_GNOME, cell_center(c1 + 1))
+				x["g"].hop = 0.0
+				x["hp0"] = float(x.g.hp)
+				# Cancel a construction: all back.
+				build(li, c1 + 3, T_BBQ)
+				var g0: float = L.gold
+				sell(li, c1 + 3)
+				lab_m["cancel_build_refund"] = int(L.gold - g0)
+				lab_m["cancel_build_gone"] = L.kinds[c1 + 3] == 0 and not L.towers.has(c1 + 3)
+				step.call(1)
+		1:
+			var g: Dictionary = x.g
+			if creeps.has(g.id):
+				g.x = cell_center(c1 + 1).x   # (hold the gnome next to the site)
+				g.z = cell_center(c1 + 1).y
+			if t > BUILD_T - 0.4 and not x.has("mid"):
+				x["mid"] = true
+				lab_m["no_fire_while_building"] = creeps.has(g.id) and float(g.hp) >= float(x.hp0)
+			if t > BUILD_T + 0.8:
+				lab_m["built_then_fires"] = L.busy[c1] == 0 and (not creeps.has(g.id) or float(g.hp) < float(x.hp0))
+				if creeps.has(g.id):
+					creeps.erase(g.id)
+					L.count -= 1
+				# Upgrade, cancel (all back, still level 1), upgrade again.
+				lab_m["up_started"] = upgrade(li, c1) == "" and L.busy[c1] == 2 and L.lvls[c1] == 1
+				lab_m["up_twice"] = upgrade(li, c1)
+				var g0: float = L.gold
+				sell(li, c1)
+				lab_m["cancel_up_refund"] = int(L.gold - g0)
+				lab_m["cancel_up_kept"] = L.kinds[c1] == T_SPRINKLER and L.lvls[c1] == 1 and L.busy[c1] == 0
+				upgrade(li, c1)
+				step.call(2)
+		2:
+			if t > 0.5 and not x.has("up_mid"):
+				x["up_mid"] = true
+				lab_m["up_level_during"] = L.lvls[c1]
+			if t > float(UP_T[2]) + 0.4:
+				lab_m["up_level_after"] = L.lvls[c1]
+				lab_m["up_spent"] = int(L.towers[c1].spent)
+				# A row of six sprinklers and a launcher at its end, built (instantly) for the HUD part.
+				_build_now = true
+				for col in range(2, 8):
+					build(li, row * COLS + col, T_SPRINKLER)
+				build(li, row * COLS + 8, T_LAUNCHER)
+				build(li, 13 * COLS + 3, T_LAUNCHER)
+				_build_now = false
+				_hud.look_at_world(_w(li, cell_center(row * COLS + 5)))
+				step.call(3)
+		3:
+			if t > 1.0:
+				# Drag a box from above-left of the row's first tile to below-right of the launcher.
+				var a := _lab_screen(li, row * COLS + 2) + Vector2(-25, -25)
+				var b := _lab_screen(li, row * COLS + 8) + Vector2(25, 25)
+				_lab_drag(a, b)
+				step.call(4)
+		4:
+			if t > 0.4:
+				lab_m["box_selected"] = _many.size()
+				lab_m["box_kind"] = int(L.kinds[_sel]) if _sel >= 0 else -1
+				x["g1"] = L.gold
+				_lab_key(KEY_1)
+				step.call(5)
+		5:
+			if t > 0.4:
+				var n := 0
+				for col in range(2, 8):
+					if L.busy[row * COLS + col] == 2:
+						n += 1
+				lab_m["group_upgrading"] = n
+				lab_m["group_paid"] = int(float(x.g1) - L.gold)
+				step.call(6)
+		6:
+			if t > float(UP_T[2]) + 0.3:
+				var n := 0
+				for col in range(2, 8):
+					if L.lvls[row * COLS + col] == 2:
+						n += 1
+				lab_m["group_level2"] = n
+				lab_m["still_selected"] = _many.size()
+				_lab_key(KEY_2)
+				step.call(7)
+		7:
+			if t > 0.3:
+				_lab_key(KEY_2)
+				step.call(8)
+		8:
+			if t > 0.4:
+				var n := 0
+				for col in range(2, 8):
+					if L.kinds[row * COLS + col] != 0:
+						n += 1
+				lab_m["group_left_after_sell"] = n
+				lab_m["launcher_kept"] = L.kinds[row * COLS + 8] == T_LAUNCHER
+				var p := _lab_screen(li, row * COLS + 8)
+				_lab_mouse(p)
+				_lab_mouse(p, MOUSE_BUTTON_LEFT, false, true)   # a double-click
+				step.call(9)
+		9:
+			if t > 0.4:
+				lab_m["dbl_selected"] = _many.size()
+				lab_m["ok"] = lab_m.site_busy and lab_m.cancel_build_refund == TOWERS[T_BBQ].cost[0] and lab_m.cancel_build_gone \
+					and lab_m.no_fire_while_building and lab_m.built_then_fires and lab_m.up_started and str(lab_m.up_twice) == "already upgrading" \
+					and lab_m.cancel_up_refund == TOWERS[T_SPRINKLER].cost[1] and lab_m.cancel_up_kept and lab_m.up_level_during == 1 \
+					and lab_m.up_level_after == 2 and lab_m.up_spent == TOWERS[T_SPRINKLER].cost[0] + TOWERS[T_SPRINKLER].cost[1] \
+					and lab_m.box_selected == 6 and lab_m.box_kind == T_SPRINKLER and lab_m.group_upgrading == 6 \
+					and lab_m.group_paid == 6 * TOWERS[T_SPRINKLER].cost[1] and lab_m.group_level2 == 6 and lab_m.still_selected == 6 \
+					and lab_m.group_left_after_sell == 0 and lab_m.launcher_kept and lab_m.dbl_selected == 2
+				_lab_done = true
+				lab_report()
+
+
+## A mouse drag (LMB down at a, moves, up at b), through Input like a real one (labs).
+func _lab_drag(a: Vector2, b: Vector2) -> void:
+	var ft := get_viewport().get_final_transform()
+	var pts := [a, a.lerp(b, 0.3), a.lerp(b, 0.7), b]
+	for j in pts.size():
+		var p: Vector2 = ft * pts[j]
+		var mv := InputEventMouseMotion.new()
+		mv.position = p
+		mv.global_position = p
+		mv.button_mask = MOUSE_BUTTON_MASK_LEFT if j > 0 else 0
+		Input.parse_input_event(mv)
+		if j == 0 or j == pts.size() - 1:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.position = p
+			e.global_position = p
+			e.pressed = j == 0
+			Input.parse_input_event(e)
+
+
 ## Puts a fresh pest of kind k on lane i at local (x, z) (labs).
 func _lab_pest(i: int, k: int, at: Vector2) -> Dictionary:
 	_spawn_creep(i, k, 3)
@@ -3343,7 +3942,7 @@ func _lab_key(code: int, pad := false) -> void:
 
 
 ## A mouse click (or just a move) at a screen point, through Input like a real one.
-func _lab_mouse(at: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+func _lab_mouse(at: Vector2, button := MOUSE_BUTTON_LEFT, shift := false, dbl := false) -> void:
 	at = get_viewport().get_final_transform() * at   # (events arrive in window pixels)
 	var mv := InputEventMouseMotion.new()
 	mv.position = at
@@ -3357,6 +3956,7 @@ func _lab_mouse(at: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> voi
 		e.position = at
 		e.global_position = at
 		e.shift_pressed = shift
+		e.double_click = dbl and down
 		e.pressed = down
 		Input.parse_input_event(e)
 
