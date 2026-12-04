@@ -12,6 +12,20 @@ who run the hazards). Any idea below can be a segment of that show, or a game of
 
 ---
 
+## Owner's shortlist (keep for review)
+
+### SUPER SENTAI SQUAD vs KAIJU (owner: keep, 2026-12-04)
+Five players are a colour-coded hero squad in spandex suits (red, blue, yellow, green, pink: original
+team name and look). One player is a rubber-suit kaiju stomping a cardboard model city. Heroes fight on
+foot with flashy poses and combo attacks; every pose sets off a coloured explosion behind them for no
+reason. When the kaiju grows giant, the squad hits their transform button **in sync** and physically
+combines into one giant robot (same core as idea 2 and the furniture-mechs design): each player drives one
+limb, so it's wobbly and fights itself. A theme song kicks in at every combine. Kaiju wins by flattening
+enough of the city; the squad wins by knocking it down and landing the finishing move together.
+Variety-TV captions allowed ("HENSHIN!!", "FINAL ATTACK!").
+
+---
+
 ## 1. SHOGUN SALARYMAN: OFFICE OF HONOR
 Feudal samurai warfare inside a Tokyo office tower. Two clans of salarymen in suits and samurai helmets
 fight for the corner office with umbrella katanas, flying business cards (shuriken) and photocopiers
