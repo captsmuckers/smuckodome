@@ -627,10 +627,11 @@ func _start_now() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	if g == null or g.mode == null or not g.mode.has_method("start_now_by"):
 		return
+	var pick := tower_vote() if my_vote == "towers" else my_vote   # the selected tile goes along: it starts
 	if multiplayer.is_server():
-		g.mode.start_now_by(Net.my_id())
+		g.mode.start_now_by(Net.my_id(), pick)
 	else:
-		g.mode.rpc_id(1, "start_now")
+		g.mode.rpc_id(1, "start_now", pick)
 	_start.disabled = true
 
 
