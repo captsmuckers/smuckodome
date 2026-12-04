@@ -25,7 +25,7 @@ extends "res://scripts/lobby/casino/table.gd"
 
 const Sim = preload("res://scripts/lobby/casino/pinball_sim.gd")
 const Controls = preload("res://scripts/controls.gd")
-const SPOT := Vector3(11.4, 0, 13.85)     # casino space: the cabinet's front edge, on the floor
+const SPOT := Vector3(11.4, 0, 13.95)     # casino space: the cabinet's front edge, on the floor
 const YAW := 0.0                          # (0: the player stands south of it, facing north; the backbox against the wall)
 const PRICES := [10, 25, 50]
 ## The paytable: score -> payout (x the price). Measured by --lab=casino_pinball (bot players, docs/designs/casino.md).
@@ -131,7 +131,7 @@ static func field_xf() -> Transform3D:
 
 ## Where the player stands (cabinet space): seated (frozen) at the lockdown bar.
 static func stand_local() -> Vector3:
-	return Vector3(0.0, 1.0, 0.95)
+	return Vector3(0.0, 1.0, 0.5)
 
 
 func stand_pos() -> Vector3:
@@ -1451,7 +1451,7 @@ func focus_xf(p):
 	if my_game() or (Net.am_server() and playing and player == Net.my_id()):
 		var ph: int = (psim.phase if psim != null and not Net.am_server() else sim.phase)
 		if ph != Sim.P_OVER:
-			return Transform3D(Basis(), w(Vector3(0, 1.52, 0.42))).looking_at(w(FIELD_O + Vector3(0, 0.07, -0.56)), Vector3.UP)
+			return {"xf": Transform3D(Basis(), w(Vector3(0, 1.52, 0.42))).looking_at(w(FIELD_O + Vector3(0, 0.07, -0.56)), Vector3.UP), "fixed": true}
 	return {"xf": Transform3D(Basis(), w(Vector3(0, 1.62, 0.55))).looking_at(w(Vector3(0, 1.0, -0.35)), Vector3.UP), "key": id}
 
 

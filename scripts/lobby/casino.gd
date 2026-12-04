@@ -1319,6 +1319,8 @@ func focus_now() -> Array:
 			else:
 				continue
 		var xf = t.focus_xf(p)
+		if xf is Dictionary and xf.get("fixed", false):
+			return [t.id, xf.xf, false, "", true]   # (a fixed camera at your head: the pinball's playfield view; your body hidden)
 		if xf is Dictionary:
 			return [t.id, xf.xf, true, str(xf.get("key", ""))]
 		if xf != null:
@@ -1427,7 +1429,7 @@ func _cam_tick() -> void:
 			rig.yaw = atan2(-fw.x, -fw.z)
 			rig.pitch = clampf(rad_to_deg(asin(clampf(fw.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 		_cam_key = ck
-		_hide_me(bool(f[2]), true)
+		_hide_me(bool(f[2]) or (f.size() > 4 and bool(f[4])), true)
 		if _hide_how > 0 and Engine.get_process_frames() % 20 == 0:
 			_rehide()   # (a prize put on at the counter re-dresses you: hide the new pieces too)
 		rig.override_look = bool(f[2])
