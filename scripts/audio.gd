@@ -16,15 +16,27 @@ const POOL_3D := 24
 const POOL_2D := 8
 const CFG := "user://settings.cfg"
 const Music = preload("res://scripts/music.gd")
-const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof": 0.08, "jump": 0.1}
+const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof": 0.08, "jump": 0.1,
+	"ltw_water": 0.07, "ltw_impact": 0.07, "ltw_fire": 0.1, "ltw_zap": 0.08, "ltw_toxic": 0.09, "ltw_hit": 0.06,
+	"ltw_splash": 0.12, "ltw_chain": 0.12, "ltw_stun": 0.15, "ltw_chill": 0.1, "ltw_boing": 0.15, "ltw_pop": 0.05,
+	"ltw_gold": 0.06, "ltw_leak": 0.8, "ltw_flamingo": 0.25, "molotov": 0.08}
+## Voice caps: at most this many copies of an event sound at once (a Tower Wars yard has dozens of gadgets
+## firing; past the cap a new shot is skipped, so it stays punchy, and it never steals the whole 3D pool).
+## GROUP_CAP caps every event starting with the prefix together.
+const VOICES := {"ltw_water": 3, "ltw_impact": 3, "ltw_fire": 2, "ltw_zap": 2, "ltw_toxic": 2, "ltw_hit": 2,
+	"ltw_splash": 2, "ltw_chain": 2, "ltw_stun": 2, "ltw_chill": 2, "ltw_boing": 2, "ltw_pop": 3, "molotov": 3, "whoosh": 3, "veh_crash_cart": 3, "veh_crash_metal": 3}
+const GROUP_CAP := {"ltw_": 9, "veh_": 6}
 
 static var i: Node = null   # the instance (null on headless / before Main is ready)
 static var requested := ""  # the last music set asked for (kept on headless too, for labs)
+static var tally := {}      # labs: event -> how many times it was asked for (counted on headless too)
+static var tallying := false
 
 var _bank := {}        # event -> Array[AudioStream] (lazy)
 var _p3: Array = []
 var _p2: Array = []
 var _n3 := 0
+var _ev3: Array = []   # the event each 3D player last played (voice caps)
 var _n2 := 0
 var _mp: Array = []         # two music players, crossfaded
 var _mcur := 0              # the one playing now
@@ -44,6 +56,7 @@ var volumes := {"Master": 0.7, "SFX": 0.7, "UI": 0.55, "Music": 0.35}
 
 
 func _ready() -> void:
+	tallying = Array(OS.get_cmdline_user_args()).any(func(x): return str(x).begins_with("--lab"))
 	if OS.get_cmdline_user_args().has("--lab=music_pick"):
 		var lab: Node = load("res://scripts/music_lab.gd").new()   # (runs headless too)
 		lab.name = "MusicLab"
@@ -76,6 +89,7 @@ func _ready() -> void:
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		add_child(p)
 		_p3.append(p)
+		_ev3.append("")
 	for n in POOL_2D:
 		var p := AudioStreamPlayer.new()
 		p.bus = "UI"
@@ -97,18 +111,55 @@ func make_music_players() -> void:
 func _exit_tree() -> void:
 	if i == self:
 		i = null
+	if tallying and OS.has_environment("LAB_SFX"):   # (LAB_SFX=1 ./lab.sh x: which sounds a lab asked for)
+		print("LAB_SFX %s" % JSON.stringify(tally))
 
 
 # ------------------------------------------------------------------ static API (safe to call anywhere)
 
 static func at(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
+	if tallying:
+		tally[event] = int(tally.get(event, 0)) + 1
 	if i != null:
 		i._play3(event, pos, size, pitch)
 
 
 static func ui(event: String, vol := 1.0) -> void:
+	if tallying:
+		tally[event] = int(tally.get(event, 0)) + 1
 	if i != null:
 		i._play2(event, vol)
+
+
+## Is pos within d metres of the camera? (busy per-shot sounds skip far yards before using a voice;
+## true on headless so labs still count them)
+static func near(pos: Vector3, d: float) -> bool:
+	if i == null:
+		return true
+	var cam := i.get_viewport().get_camera_3d()
+	return cam == null or cam.global_position.distance_squared_to(pos) < d * d
+
+
+## A looping 3D player on parent for an event's first sound (engines, hoses, fuses); null without audio.
+## The caller sets volume_db / pitch_scale each frame and frees it with the parent.
+static func loop_player(parent: Node, event: String, vol_db := -80.0) -> AudioStreamPlayer3D:
+	if i == null:
+		return null
+	var s: Array = i._streams(event)
+	if s.is_empty():
+		return null
+	var st: AudioStream = s[0]
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	var p := AudioStreamPlayer3D.new()
+	p.stream = st
+	p.bus = "SFX"
+	p.unit_size = 6.0
+	p.max_distance = 55.0
+	p.volume_db = vol_db
+	parent.add_child(p)
+	p.play(randf() * maxf(0.0, st.get_length() - 0.05))
+	return p
 
 
 static func impact(pos: Vector3, dv: float, mass := 10.0) -> void:
@@ -212,12 +263,42 @@ func _ok_rate(event: String, gap: float) -> bool:
 	return true
 
 
+## Under its voice cap (and its group's)? Counts the 3D players still playing that event.
+func _voice_ok(event: String) -> bool:
+	var cap := int(VOICES.get(event, 0))
+	var pre := ""
+	for g in GROUP_CAP:
+		if event.begins_with(g):
+			pre = g
+	if cap <= 0 and pre == "":
+		return true
+	var same := 0
+	var grp := 0
+	for k in _p3.size():
+		if not (_p3[k] as AudioStreamPlayer3D).playing:
+			continue
+		var e: String = _ev3[k]
+		if e == event:
+			same += 1
+		if pre != "" and e.begins_with(pre):
+			grp += 1
+	return (cap <= 0 or same < cap) and (pre == "" or grp < int(GROUP_CAP[pre]))
+
+
 func _play3(event: String, pos: Vector3, size: float, pitch: float, gap := 0.03) -> void:
 	var s: Array = _streams(event)
-	if s.is_empty() or not _ok_rate(event, maxf(gap, GAPS.get(event, 0.0))):
+	if s.is_empty() or not _voice_ok(event) or not _ok_rate(event, maxf(gap, GAPS.get(event, 0.0))):
 		return
-	var p: AudioStreamPlayer3D = _p3[_n3]
-	_n3 = (_n3 + 1) % _p3.size()
+	# Take a free player if there is one (busy events must not cut off a sound still ringing).
+	var k := _n3
+	for j in _p3.size():
+		var c := (_n3 + j) % _p3.size()
+		if not (_p3[c] as AudioStreamPlayer3D).playing:
+			k = c
+			break
+	var p: AudioStreamPlayer3D = _p3[k]
+	_ev3[k] = event
+	_n3 = (k + 1) % _p3.size()
 	p.stream = s[randi() % s.size()]
 	p.global_position = pos
 	p.volume_db = linear_to_db(clampf(size, 0.05, 2.0)) - 2.0
@@ -227,7 +308,7 @@ func _play3(event: String, pos: Vector3, size: float, pitch: float, gap := 0.03)
 
 func _play2(event: String, vol: float) -> void:
 	var s: Array = _streams(event)
-	if s.is_empty() or not _ok_rate(event, 0.04):
+	if s.is_empty() or not _ok_rate(event, maxf(0.04, GAPS.get(event, 0.0))):
 		return
 	var p: AudioStreamPlayer = _p2[_n2]
 	_n2 = (_n2 + 1) % _p2.size()

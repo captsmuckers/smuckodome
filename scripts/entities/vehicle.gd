@@ -4,6 +4,7 @@ extends RigidBody3D
 ## (no tank controls, since the camera is fixed). Jump = boost, Slap = vehicle action, Use = get out.
 ## Hard hits eject the driver.
 
+const Audio = preload("res://scripts/audio.gd")
 const Build = preload("res://scripts/build.gd")
 
 const PRESETS := {
@@ -159,6 +160,24 @@ var prev_buttons := 0
 var data := {}
 var _tgt_pos := Vector3.ZERO
 var _tgt_rot := Quaternion.IDENTITY
+# Sound (every peer with audio): crashes from how the drawn body's speed changes, an engine / rattle loop.
+var _snd_pos := Vector3.INF
+var _snd_v := Vector3.ZERO
+var _snd_cd := 0.0
+var _snd_spd := 0.0
+var _eng: AudioStreamPlayer3D = null
+var _eng_tried := false
+
+## Crash sound per kind (kart: the kart mode plays its own hits) and the loop: [event, idle dB, full dB,
+## pitch at rest, pitch at top speed, needs a driver]. Hot tubs, chairs and yoga balls have no loop.
+const CRASH := {"cart": "veh_crash_cart", "mower": "veh_crash_metal", "movingtruck": "veh_crash_metal",
+	"towtruck": "veh_crash_metal", "tub": "veh_crash_tub", "hottub": "veh_crash_wood", "ball": "veh_bump_ball",
+	"chair": "veh_crash_cart"}
+const LOOP := {"mower": ["veh_engine_small", -17.0, -9.0, 0.8, 1.5, true],
+	"movingtruck": ["veh_engine_big", -15.0, -7.0, 0.75, 1.35, true],
+	"towtruck": ["veh_engine_big", -16.0, -8.0, 0.85, 1.45, true],
+	"cart": ["veh_rattle", -40.0, -10.0, 0.8, 1.3, false],
+	"tub": ["veh_rattle", -40.0, -13.0, 0.6, 0.95, false]}
 
 
 ## Kenney models drawn over each vehicle's physics shapes: [model, yaw]
@@ -386,6 +405,7 @@ func action() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_sound_tick(dt)
 	if puppet:
 		var a := 1.0 - exp(-20.0 * dt)
 		global_position = global_position.lerp(_tgt_pos, a)
@@ -483,6 +503,62 @@ func _physics_process(dt: float) -> void:
 		if passengers[i] != null:
 			passengers[i].global_transform = global_transform * Transform3D(Basis(), seats[i])
 	net_flags = 1 if driver != null else 0
+
+
+## Crashes: the server sees the real velocity (a puppet's smoothed motion would fake hits), so it decides
+## and game.sfx plays it on every peer: a sudden loss of speed, louder with the speed lost and the mass.
+## The engine / rattle loop runs on each peer with audio from the drawn motion.
+func _sound_tick(dt: float) -> void:
+	if not puppet and CRASH.has(kind):
+		var v := linear_velocity
+		var prev := _snd_v
+		_snd_v = v
+		_snd_cd -= dt
+		var dv := (v - prev).length()
+		if v.length() < prev.length() - 2.0 and dv > 4.0 and _snd_cd <= 0.0 and game != null:
+			_snd_cd = 0.25
+			var heft := clampf(0.55 + mass / 300.0, 0.6, 1.6)
+			var size := clampf((dv - 4.0) / 8.0, 0.2, 1.4) * heft
+			game.sfx(str(CRASH[kind]), global_position, size, clampf(1.2 - mass / 900.0, 0.75, 1.2))
+	if Audio.i == null or not LOOP.has(kind):
+		return
+	var p := global_position
+	if _snd_pos == Vector3.INF:
+		_snd_pos = p
+		return
+	var step := p - _snd_pos
+	_snd_pos = p
+	if step.length() > 4.0:   # teleported (respawn)
+		return
+	var sp := Vector2(step.x, step.z).length() / maxf(dt, 0.0001)
+	_snd_spd = lerpf(_snd_spd, sp, 1.0 - exp(-6.0 * dt))
+	_engine_tick()
+
+
+func _engine_tick() -> void:
+	var L: Array = LOOP[kind]
+	var driven: bool = (net_flags & 1) != 0 if puppet else driver != null
+	var on: bool = driven or not bool(L[5])
+	if _eng == null:
+		if _eng_tried or not on:
+			return
+		_eng_tried = true
+		_eng = Audio.loop_player(self, str(L[0]))
+		if _eng == null:
+			return
+	var f := clampf(_snd_spd / maxf(1.0, top_speed), 0.0, 1.3)
+	var want := -80.0
+	if on:
+		if bool(L[5]):
+			want = lerpf(float(L[1]), float(L[2]), minf(f, 1.0))
+		elif _snd_spd > 0.6:
+			want = lerpf(float(L[1]), float(L[2]), clampf(f * 1.6, 0.0, 1.0))
+	_eng.volume_db = lerpf(_eng.volume_db, want, 0.12)
+	_eng.pitch_scale = lerpf(float(L[3]), float(L[4]), minf(f, 1.0))
+	if _eng.volume_db < -60.0:
+		_eng.stream_paused = true
+	elif _eng.stream_paused:
+		_eng.stream_paused = false
 
 
 func _on_ground() -> bool:
