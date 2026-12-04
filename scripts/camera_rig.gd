@@ -150,8 +150,11 @@ func _process(dt: float) -> void:
 		var v = _vehicle_of(me)
 		if v != null:
 			excl.append(v.get_rid())
-			# Chase cam: drift behind the vehicle unless you're looking around.
-			if _t - _last_look > 1.2:
+			# Chase cam: drift behind the vehicle unless you're looking around. A mode can run its own
+			# (the kart race: faster, leads into turns, FOV kick on boosts): chase_cam(rig, vehicle, dt) -> true.
+			if game.mode.has_method("chase_cam") and game.mode.chase_cam(self, v, dt):
+				pass
+			elif _t - _last_look > 1.2:
 				var vf: Vector3 = -Interp.drawn(v).basis.z
 				var want := atan2(-vf.x, -vf.z)
 				yaw = lerp_angle(yaw, want, 1.0 - exp(-2.5 * dt))

@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.." || exit 2
 #   voice_relay voice_level voice_fx voice_ron  spawn real client processes that stream a test tone over ENet
 #       in real time and judge what arrives; known flaky (relay, level) even alone on a loaded machine.
 #   kart_items      known flaky on unchanged code.
+#   kart_net        a real client over --fake-lag, timing (wall clock) how fast its own kart turns on its screen.
 #   casino_dice     can exceed lab.sh's 240 s timeout on a loaded machine (long sim, 1500 s cap).
 #   casino_load     300 s of game time with the same 1500 s cap: the same timeout risk as casino_dice.
 #   tltw_6v6        asserts the server tick averages under 8 ms of CPU time (team_line_tower_wars.gd).
@@ -33,7 +34,7 @@ cd "$(dirname "$0")/.." || exit 2
 # ltw_net tltw_net paintball_net (count bytes in-process per game second), ltw_load siege_load (no time
 # assert), kick votekick chat_* bugreport_* (spawn clients but with 15-90 s wall-clock margins; phase 4
 # reruns them alone if they ever fail under load).
-SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion"
+SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items kart_net casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion"
 SERIAL="${SERIAL_LABS:-$SERIAL_DEFAULT} $SERIAL_EXTRA"
 
 jobs_n="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
