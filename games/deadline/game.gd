@@ -7094,7 +7094,7 @@ func _lab_pad(dt: float) -> void:
 			and cp.begins_with("RT fires") and "Y swaps" in cp and "RB melees" in cp \
 			and ck.begins_with("Left click fires") and "Q swaps" in ck and "Right click aims" in ck and "LT aims" in cp \
 			and "LB throws toner" in cp and "V throws toner" in ck and str(lab_m.buy_pad).ends_with("press X") \
-			and str(lab_m.buy_kb).ends_with("press Left click")
+			and str(lab_m.buy_kb).ends_with("press E") and "buy $500" in str(lab_m.chip)   # (round 4: the card names {use}, like the hover chip's [E] buy $500)
 		lab_m["base_ok"] = ok
 		_pad_btn(JOY_BUTTON_X, false)
 	_lab_pad3(t0, t, host, s)
