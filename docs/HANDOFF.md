@@ -3,7 +3,7 @@
 This is for the next Claude Code session working on SmuckoDome on the dev VM. Read this first, then `CLAUDE.md`. The owner's playtest checklist is `docs/briefs/PLAYTEST_2026-11-28.md`. Private details (the prod host, IPs, domain, the owner's email) are **not** in this public repo. They're in the session memory notes under `~/.claude/projects/-home-main/memory/`, which load automatically.
 
 ## Where things stand (updated 2026-12-03 afternoon)
-- **Live:** **v0.18.0** (2026-12-04): COSMIC COOKOUT pinball (Rec Room). v0.17.0: kart handling + Lunch Wars round 5. v0.16.0: Floor Is Lava tower, Deadline round 4, casino Back Room/derby/drinks/cigars. v0.15.0: map vote.
+- **Live:** **v0.18.1** (2026-12-04): COSMIC COOKOUT pinball (Rec Room). v0.17.0: kart handling + Lunch Wars round 5. v0.16.0: Floor Is Lava tower, Deadline round 4, casino Back Room/derby/drinks/cigars. v0.15.0: map vote.
 - **Releases now reach prod by themselves:** the room manager (scripts/directory.gd) checks GitHub every 10 min and installs + restarts on a new content.pck (lobbies keep running). The owner restarts start-server.bat once more to get that build; after that, no restarts. `tools/publish.sh` also posts the notes to the owner's Discord (`tools/discord_post.sh`, webhook URL in ~/.config/smuckodome/discord_webhook, never in the repo).
 - **Owner asleep, no resume timer set (2026-12-04 ~01:00).** On "keep working": check the agent worktrees and merge, test and publish what is finished (checklist in tools/overnight_resume.sh).
 - **In flight (2026-12-04):** nothing. Every agent from the night of 2026-12-03 is merged and published. Open owner questions: pinball skill payout (~150% for strong players: cap price/daily/flatten?), pinball placement, cigar in hand?, derby pace, mid-air fixes global?, mantle/climb elsewhere?, ease Deadline CEO round?, KO banners OK?, custom teddy/plane/gnome models?, kart boost pads keep?, kart TURN_TOP, Going Japanese pick (docs/designs/going_japanese_ideas.md), Duck Duck Goose rework or leave parked.
@@ -112,7 +112,8 @@ This is for the next Claude Code session working on SmuckoDome on the dev VM. Re
 - **Lobby:** host kick and vote kick (`scripts/kick.gd`), champion crown and dunce cap (`scripts/lobby/titles.gd`), team mixing (`scripts/teams.gd`), a vote menu with a VOTED row, a chip row in the corner.
 - **Tools:** an in-game bug report (F8 / Esc) and UNSTUCK (Esc), with per-mode `unstuck_point` / `unstuck_allowed`. Reports go to `bug_reports.jsonl` next to `server.log`, and the server app has a "Bug reports" tab.
 
-## Open questions for the owner
+## Open questions
+- Lunch Wars: BRI still weakest (25-38% across batches; bots may play a healer badly): fix bots or buff? BEA 75% of 12 in last batch: re-check before touching. Kart cards: crop grey corners? for the owner
 - The lobby is capped at **12 players** (`Net.MAX_PLAYERS`, so 6 a side). The big paintball maps support 8 a side, but raising the cap affects every mode (Team LTW has 6 yards per team). Left at 12.
 
 ## Possible next work (not started; ask the owner)
