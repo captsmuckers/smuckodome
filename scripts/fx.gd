@@ -57,11 +57,6 @@ static func sprite_mat(blend: String, tex := "soft") -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = flame_tex() if tex == "flame" else soft_tex()
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	# Sprites right in front of the lens fade out instead of filling the screen with one huge blob (The
-	# Floor Is Lava's embers drifting past a camera squeezed in by the walls washed the whole view out).
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 0.3
-	m.distance_fade_max_distance = 1.4
 	_mats[key] = m
 	return m
 
