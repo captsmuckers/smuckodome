@@ -6,10 +6,14 @@ extends RefCounted
 ## and solid to the camera's spring arm, so the orbit camera stays inside and pulls in under it.
 ##
 ##   north (z -12)   PRIZE CAGE   CASHIER   KARAOKE STAGE   HIGH ROLLERS        PEG DROP
-##   north-east      CRAPS PIT (between the roulette wheel and the bar's north end)
-##   west wall       PACHINKO x3 / SLOTS x4 / POKER    ROULETTE (wheel + betting table)   EARL'S BAR (east wall, derby on top)
+##   west wall       PACHINKO x3 / SLOTS x4 / POKER    ROULETTE (wheel + betting table)   EARL'S BAR (east wall)
 ##   SW corner       BIG SPIN (west wall, south of the slots)
-##   south (z +12)   BLACKJACK    UNCLE RICK   STAIRS up to the yard    the archway to THE REC ROOM
+##   south (z +12)   BLACKJACK   the doorway to THE BACK ROOM   STAIRS up to the yard   the archway to THE REC ROOM
+## THE BACK ROOM (casino/back_room.gd, 2026-12-03, the owner: "The craps table is still in the way. Make a new room
+## and move that and the snail race in there"): an annex behind the south wall WEST of the stairs (the Rec Room's
+## mirror), through a doorway right by the foot of the stairs, with Uncle Rick at the door. Craps (north half) and
+## the Snail Derby on its own 9 m track (south half, the tote board on the far wall). The north-east floor where
+## the craps pit stood is open again.
 ## (2026-11-29, the owner: "Craps needs to move, it's blocking access to the other room": the pit stood
 ## between the stairs and the Rec Room archway. It's in the open north-east floor now; casino_layout checks
 ## 2 m walkways from the foot of the stairs to the archway, the bar, the cashier and the exit.)
@@ -91,12 +95,13 @@ const COASTER_Z0 := 7.2
 const COASTER_GAP := 0.72
 const PATRON_X := 10.5          # where you stand to use the counter
 # Craps pit (east end = the padded back wall), Dale's tray at the west end, the consoles on the north rail.
-const PIT := Vector3(6.5, 0, -7.0)
+# (In THE BACK ROOM since 2026-12-03: its north half.)
+const PIT := Vector3(-9.4, 0, 16.9)
 const PIT_SIZE := Vector2(6.0, 3.0)
 # Blackjack, dealt by Grandma.
 const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
 const BJ_R := 1.5
-const RICK := Vector3(-3.2, 0, 9.2)
+const RICK := Vector3(-2.9, 0, 13.3)   # (Uncle Rick minds the Back Room's door, inside it by the east wall)
 # THE REC ROOM (casino/wing.gd): an annex behind the south wall, east of the stairs, through a wide open
 # archway; the same closed walls and ceiling. Its five machines (casino/hilo.gd, balloon.gd, keno.gd,
 # climb.gd, cross.gd): origin on the floor at the cabinet, facing into the room.
@@ -110,6 +115,18 @@ const KENO := Vector3(3.0, 0, 21.2)
 const CLIMB := Vector3(14.6, 0, 15.8)     # east wall, facing west
 const CROSS := Vector3(14.6, 0, 21.2)
 const BALLOON := Vector3(8.8, 0, 27.1)    # south wall, facing north (its stations in an arc in front)
+# THE BACK ROOM (casino/back_room.gd): the annex behind the south wall WEST of the stairs, through a doorway.
+const BACK_LO := Vector2(-15.0, 12.4)     # interior x, z
+const BACK_HI := Vector2(-2.6, 30.4)
+const BDOOR_X0 := -6.6                    # the doorway in the main room's south wall (between blackjack and the stairs)
+const BDOOR_X1 := -3.0
+const BDOOR_H := 3.0
+## The Snail Derby's track (derby.gd): a raised table along x in the Back Room's south half; the snails run
+## east to west (left to right as you face the far wall), the betting consoles on its north side.
+const TRACK_Z := 26.0                     # the middle of the lanes
+const TRACK_X0 := -4.4                    # the start (east end)
+const TRACK_X1 := -13.4                   # the finish (west end)
+const TRACK_H := 0.95
 
 const CARPET := Color(0.42, 0.08, 0.16)
 const CARPET_GOLD := Color(0.78, 0.6, 0.25)
@@ -128,7 +145,7 @@ static func inside(pos: Vector3) -> bool:
 	var d := pos - C
 	if d.y <= -3.0 or d.y >= 14.0:
 		return false
-	return (absf(d.x) < HALF.x + 0.5 and absf(d.z) < HALF.y + 0.5) or in_wing(pos)
+	return (absf(d.x) < HALF.x + 0.5 and absf(d.z) < HALF.y + 0.5) or in_wing(pos) or in_back(pos)
 
 
 ## In the Rec Room (the annex through the archway).
@@ -137,10 +154,16 @@ static func in_wing(pos: Vector3) -> bool:
 	return d.x > WING_LO.x - 0.5 and d.x < WING_HI.x + 0.5 and d.z > WING_LO.y - 0.6 and d.z < WING_HI.y + 0.5 and d.y > -3.0 and d.y < 14.0
 
 
-## The hard (player-only) walls round the whole casino, main room and Rec Room (lobby.gd _hard_walls), world space.
+## In the Back Room (the annex through the doorway west of the stairs).
+static func in_back(pos: Vector3) -> bool:
+	var d := pos - C
+	return d.x > BACK_LO.x - 0.5 and d.x < BACK_HI.x + 0.5 and d.z > BACK_LO.y - 0.6 and d.z < BACK_HI.y + 0.5 and d.y > -3.0 and d.y < 14.0
+
+
+## The hard (player-only) walls round the whole casino, main room, Rec Room and Back Room (lobby.gd _hard_walls), world space.
 static func wall_box() -> AABB:
 	var lo := at(Vector3(-HALF.x - 0.4, -2.0, -HALF.y - 0.4))
-	var hi := at(Vector3(HALF.x + 0.4, 0.0, WING_HI.y + 0.4))
+	var hi := at(Vector3(HALF.x + 0.4, 0.0, maxf(WING_HI.y, BACK_HI.y) + 0.4))
 	return AABB(lo, hi - lo)
 
 
@@ -255,6 +278,7 @@ static func build(m: Node3D) -> void:
 	_roulette(m)
 	_corners(m)
 	load("res://scripts/lobby/casino/wing.gd").build(m)   # (THE REC ROOM)
+	load("res://scripts/lobby/casino/back_room.gd").build(m)   # (THE BACK ROOM: craps and the Snail Derby)
 
 
 ## The cellar doors in the yard, with the neon marquee.
@@ -325,7 +349,7 @@ static func _room(m: Node3D) -> void:
 			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
-		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), PIT, Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
+		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6.5, 0, -7.0), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
@@ -340,27 +364,34 @@ static func _room(m: Node3D) -> void:
 		for k in 4:
 			Build.box(fan, Vector3(1.6, 0.03, 0.25), Vector3(cos(k * PI / 2) * 0.8, 0, sin(k * PI / 2) * 0.8), PANEL, Vector3(0, -k * 90, 0), false)
 		# Plants and lamps (Kenney furniture)
-		for pl in [Vector3(-11.2, 0, 11.3), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2), Vector3(-5.2, 0, 11.2)]:
+		for pl in [Vector3(-11.2, 0, 11.3), Vector3(-14.2, 0, -11.2), Vector3(3.0, 0, -11.2)]:
 			Build.model(m, "furniture/pottedPlant", c + pl, Vector3(0, 1.3, 0))
 	# Big painted sign on the south wall inside (seen as you come down the stairs: no, behind you) and the north wall
 	neon(m, "SMUCKO'S", c + Vector3(-1.0, 2.75, -hz + 0.02), 120, Color(1.0, 0.35, 0.7))
 
 
-## A wall piece along x. On the south wall it leaves the Rec Room's archway open (ARCH_X0..ARCH_X1, up to ARCH_H).
+## A wall piece along x. On the south wall it leaves the Rec Room's archway (ARCH_X0..ARCH_X1, up to ARCH_H) and
+## the Back Room's doorway (BDOOR_X0..BDOOR_X1, up to BDOOR_H) open.
 static func _xwall(m: Node3D, size: Vector3, pos: Vector3, col: Color, collide := true) -> void:
 	var d := pos - C
 	var bot := pos.y - size.y * 0.5
 	var top := pos.y + size.y * 0.5
-	if d.z < HALF.y - 0.5 or bot >= ARCH_H:
+	var gaps := [[BDOOR_X0, BDOOR_X1, BDOOR_H], [ARCH_X0, ARCH_X1, ARCH_H]]
+	if d.z < HALF.y - 0.5 or bot >= maxf(ARCH_H, BDOOR_H):
 		Build.box(m, size, pos, col, Vector3.ZERO, collide)
 		return
-	var x0 := d.x - size.x * 0.5
+	var x := d.x - size.x * 0.5
 	var x1 := d.x + size.x * 0.5
-	for seg in [[x0, ARCH_X0], [ARCH_X1, x1]]:
-		if float(seg[1]) - float(seg[0]) > 0.01:
-			Build.box(m, Vector3(float(seg[1]) - float(seg[0]), size.y, size.z), C + Vector3((float(seg[0]) + float(seg[1])) * 0.5, pos.y, d.z), col, Vector3.ZERO, collide)
-	if top > ARCH_H:
-		Build.box(m, Vector3(ARCH_X1 - ARCH_X0, top - ARCH_H, size.z), C + Vector3((ARCH_X0 + ARCH_X1) * 0.5, (ARCH_H + top) * 0.5, d.z), col, Vector3.ZERO, collide)
+	for g in gaps:
+		var g0: float = g[0]
+		var g1: float = g[1]
+		if g0 - x > 0.01:
+			Build.box(m, Vector3(g0 - x, size.y, size.z), C + Vector3((x + g0) * 0.5, pos.y, d.z), col, Vector3.ZERO, collide)
+		if top > float(g[2]):   # (over the opening)
+			Build.box(m, Vector3(g1 - g0, top - float(g[2]), size.z), C + Vector3((g0 + g1) * 0.5, (float(g[2]) + top) * 0.5, d.z), col, Vector3.ZERO, collide)
+		x = g1
+	if x1 - x > 0.01:
+		Build.box(m, Vector3(x1 - x, size.y, size.z), C + Vector3((x + x1) * 0.5, pos.y, d.z), col, Vector3.ZERO, collide)
 
 
 static func _stairs(m: Node3D) -> void:
@@ -493,5 +524,5 @@ static func _corners(m: Node3D) -> void:
 	Build.box(m, Vector3(5.0, 2.4, 0.12), c + HIGH_ROLLERS + Vector3(0, 1.9, 0), Color(0.08, 0.1, 0.08), Vector3.ZERO, false)
 	Build.box(m, Vector3(5.2, 2.6, 0.08), c + HIGH_ROLLERS + Vector3(0, 1.9, -0.04), BRASS, Vector3.ZERO, false)
 	# The cast that stands around (more in each game's file)
-	npc(m, "character-male-e", c + RICK, 160.0)
+	npc(m, "character-male-e", c + RICK, -120.0)   # (at the Back Room door, looking out at the floor)
 	npc(m, "character-female-f", c + BJ + Vector3(0, 0, -BJ_R - 0.5), 0.0)

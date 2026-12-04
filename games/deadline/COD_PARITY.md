@@ -130,3 +130,63 @@ and doesn't list them); the card and prompts name the rebindable ones (`{vote|sp
 Within the runs' noise (the CEO round, 8, ends most of them on a loaded VM either way). Bots don't aim down
 sights and keep the old accuracy, so this is mostly grenades + crawlers. People who ADS get the old precision
 back by aiming; their hip fire is a little worse.
+
+# Round 4 (2026-12-03): pacing, clear interactions, a bigger floor
+
+The owner's playtest: "the levels happen too fast, the interactions aren't clear as to what they do / how they
+work & the level itself isn't large enough".
+
+## Pacing (CoD's numbers)
+
+| | CoD (WaW / BO1) | Before | Round 4 |
+|---|---|---|---|
+| Coworkers a round | 24 + 6 a player after the first (solo +3), x round/5 (min 1), x 0.15 x round from round 10; rounds 1-5 at 25/30/50/70/90% | (4 + 3r) x (0.6 + 0.3n): 4 players 13, 18, 23 ... 61 at round 10 | **CoD's formula** (squads over 8 count as 8): 4 players **10, 12, 21, 29, 37** ... 78 at round 10; solo 6, 8, 13, 18, 24 |
+| Between spawns | 2 s in round 1, x0.95 a round | 0.45-1.0 s / (1 + 0.08n) x 0.95^r (~0.55 s in round 1 for 4) | **2 s x 0.95^(r-1)** (+-15% jitter), never under 0.1 s |
+| On the floor at once | 24 | 6 + 2n (14 for 4) | 12 + 4n, max 24 (24 for 3+) |
+| Break between rounds | ~10 s (round-end sting, then the start sting) | 8 s (first: 6 s) | **10 s** (first: 8 s); the first coworker 2 s after the start sting |
+| Speed | walkers early, runners, then sprinters | BO2 roll at 6/round from round 1: runners in round 2 | the same roll **one round later**: rounds 1-2 all walk, the first runners in round 3 (~1 in 6), the first sprinters in round 8, all sprint by 14 |
+| Round-change cue | the tally blinks through the round-end music, then the new number | the tally flashed only at the new round | it also **blinks white through the round-end sting** (4 s), then flashes the new number |
+
+Health (100 + 60/round to 8, then x1.12) is unchanged: our guns are tuned to it.
+
+## Clear interactions
+
+- **The hover chip says what a press does and costs** (CoD's "Press F to buy ... [Cost: 500]"). Under the
+  crosshair: the name and what it does on one line, then a key chip: `STAPLE GUN · FULL AUTO` / `[E] buy $500`,
+  `DEBRIS TO ACCOUNTING` / `[E] clear $1250`, `DOOR TO COPY ROOM` / `[E] chip in $250  $250 / 1000`,
+  `OFFICE BURRITO · STINK BLAST WHEN DOWN` / `[E] buy $2000` (or `NO POWER`, `HAVE IT`, `MAX 4 SNACKS`, `NEED $750`),
+  `SECRET SANTA · RANDOM GUN` / `[E] spin $950`, `THE BIG COPIER · UPGRADES YOUR GUN` / `[E] copy $3000`,
+  `POWER · SNACKS, COPIER, TRAPS` / `[E] turn on`, `MICROWAVED FISH · STINK CLOUD 25 S` / `[E] start $1000`,
+  `WINDOW · 2/5 BOARDS` / `hold [E] rebuild +$10`, `PA · EVERYONE HEARS YOU 10 S` / `[E] talk`. On a pad the key
+  is [X]. (Core: world_buttons.gd asks the mode for `button_chip(bid, lit)`; default unchanged.)
+- **On the objects:** each wall buy's sticky note carries the gun's model (CoD's chalk outline), its name and what
+  it does; every snack machine has a white panel saying what it does; doors and debris name the room they lead
+  to on each face (the Corner Office side of a door says ACCOUNTING, not the door's own name); the breaker, the
+  traps, the copier and the Secret Santa have signs; power-ups have their name and effect floating over them.
+- "LOW AMMO" / "RELOAD" under the crosshair hide while you aim at a button (they sat on the name line).
+- The Tab card says how the chips work and the progression (start in the Farm, work outward).
+
+## A bigger floor
+
+80 x 48 m (was 48 x 34), 7 new rooms: ACCOUNTING and HUMAN RESOURCES (west), the SALES FLOOR and the MAILROOM
+(east), the ARCHIVES, the EXECUTIVE SUITE and the SERVER ROOM (a north band). 12 new doors, 4 of them debris heaps;
+a new wall gun (LABEL MAKER, $1200, the Exec Suite: the CoD M16 spot), more copies of the wall guns, 4 more
+Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md section 4.
+
+## Fixed on the way
+
+- **A round that never ended:** a MIDDLE MANAGER dragged you toward the nearest window in a straight line. The
+  Copy Room has no window now, so from there he slid along a wall forever (deadline_squad seed 1 sat in round 7
+  for 40 game minutes). He now picks the nearest window he can walk to (open rooms) and follows the walk grid
+  round walls and desks; a drag also ends after 12 s whatever happens. `deadline_cod` checks the pick; the squad
+  lab prints `LONE` (where the last coworker is and what it's doing) when a round's last one lingers 90 s.
+
+## Labs
+
+- `deadline_cod` checks the CoD round sizes, the spawn delay, the break, the cap and the new speed mix.
+- `deadline_path`: the all-doors set tests the 7 new rooms (sprinters) and a static map check: the walk grid reaches
+  every floor cell, every room has a way in, every door joins its two rooms, every window's outside is outside.
+- `deadline_buttons` checks every button (now 12 more doors' plates and 12 more windows) sits on a walkable spot
+  inside the new bounds.
+- `deadline_hud --scene=prompt --at=<button>` (screenshots): stands you at a button and aims at it (`wall.0`,
+  `door.7.0`, `perk.3`, `box.0`, `copier`, `breaker`, `trap.1`, `win.0`) or `--at=drop` (two power-ups).

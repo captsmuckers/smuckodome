@@ -1,5 +1,5 @@
 extends "res://scripts/lobby/casino/table.gd"
-## COSMIC COOKOUT (casino.md 3.16): a real pinball machine in THE REC ROOM, against the north wall east of
+## COSMIC COOKOUT (casino.md 3.18): a real pinball machine in THE REC ROOM, against the north wall east of
 ## the archway. Dad's backyard barbecue has gone to space: flip the patties, light the coals, ride the SKY RAMP.
 ## The table itself (physics + rules) is casino/pinball_sim.gd; this node is the cabinet, the money, the
 ## network and the look.

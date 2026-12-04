@@ -1,5 +1,5 @@
 extends RefCounted
-## COSMIC COOKOUT (casino.md 3.16): the pinball table's simulation and rules, a deterministic 2D sim on the
+## COSMIC COOKOUT (casino.md 3.18): the pinball table's simulation and rules, a deterministic 2D sim on the
 ## playfield plane. No Node, no engine physics: the same code runs on the server (the authority), on the
 ## player's own client (predicted, so the flippers answer at once; casino/pinball.gd reconciles it against the
 ## server) and in the labs (thousands of bot games for the paytable).

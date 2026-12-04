@@ -5,9 +5,14 @@ extends Control
 ##   passes, or the host's call: PRACTICE: HOST YES / NO PRACTICE), PRACTICE DONE before the real match,
 ##   key chips at the bottom: {jump} Ready · {vote} Practice · {scores} How to play · (host) {use} Start.
 ## During a practice round (HUD key "practice" = seconds left): one orange PRACTICE chip under the clock.
+## MAP VOTE (pregame "maps", scripts/map_vote.gd): a row of map cards above the keys: picture, name, the head
+##   count it suits, a vote count bubble; yours has a yellow frame, the one winning right now a green tag (HOST
+##   when the host locked it), maps that don't suit the head count are dimmed. {move_left}/{move_right} (A/D,
+##   arrows, left stick) move your vote; the host's {sprint} locks it.
 
 const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
+const Audio = preload("res://scripts/audio.gd")
 
 var hud
 var _top: VBoxContainer
@@ -20,6 +25,12 @@ var _prac: PanelContainer
 var _prac_l: Label
 var _key_sig := ""
 var _status_sig := ""
+var _maps: HBoxContainer        # the map cards
+var _map_cards := {}            # id -> {"panel", "count", "tag"}
+var _maps_sig := ""
+var _maps_on := false
+var _pics := {}                 # path -> Texture2D
+const CARD := Vector2(176, 99)  # a map card's picture
 
 
 func _ready() -> void:
@@ -51,6 +62,18 @@ func _ready() -> void:
 	cc.offset_top = -64
 	cc.offset_bottom = -22
 	add_child(cc)
+	var mc := CenterContainer.new()
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	mc.offset_left = -640
+	mc.offset_right = 640
+	mc.offset_top = -76 - CARD.y - 62
+	mc.offset_bottom = -76
+	add_child(mc)
+	_maps = HBoxContainer.new()
+	_maps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_maps.add_theme_constant_override("separation", 10)
+	mc.add_child(_maps)
 	_keys_box = PanelContainer.new()
 	_keys_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_keys_box.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.78), 12, 0, 0), 14, 6))
@@ -106,6 +129,8 @@ func show_hud(h: Dictionary) -> void:
 	visible = on or h.has("practice")
 	_top.visible = on
 	_keys_box.get_parent().visible = on
+	_maps_on = on and (h.pregame as Dictionary).has("maps")
+	_maps.get_parent().visible = _maps_on
 	_prac.get_parent().visible = not on and h.has("practice")
 	if not on:
 		if h.has("practice"):
@@ -145,6 +170,12 @@ func show_hud(h: Dictionary) -> void:
 		for p in parts:
 			_status.add_child(_chip(p[0], p[1], p[2]))
 	var keys: Array = []
+	if _maps_on:
+		_show_maps(pg.maps, me, host)
+		var mk := "[L-stick]" if Controls.using_pad else "[%s/%s]" % [hud.cap_of("move_left"), hud.cap_of("move_right")]
+		keys.append(mk + " Map")
+		if host:
+			keys.append(("{sprint} Unlock" if str(pg.maps.get("lock", "")) != "" else "{sprint} Lock"))
 	if not i_ready:
 		keys.append("{jump} Ready")
 	if bool(pg.get("offer", false)):
@@ -156,3 +187,128 @@ func show_hud(h: Dictionary) -> void:
 	if ks != _key_sig:
 		_key_sig = ks
 		hud.fill_chips(_keys, hud.fill_prompt(ks.get_slice("|", 0)), 20)
+
+
+# ------------------------------------------------------------------ map vote
+
+## Client: A/D, arrows or the left stick move my map vote (the server keeps it: pregame.gd ask "map_step").
+var _lab_t := 0.0
+
+
+func _process(dt: float) -> void:
+	if not visible or not _maps_on or hud == null or hud.blocking():
+		return
+	if Net.lab == "pregame_map_client":   # (scripts/map_vote_lab.gd: a real client presses D twice)
+		_lab_t += dt
+		preload("res://scripts/map_vote_lab.gd").client_tick(_lab_t)
+	var d := 0
+	if Input.is_action_just_pressed("move_left"):
+		d = -1
+	elif Input.is_action_just_pressed("move_right"):
+		d = 1
+	if d != 0:
+		var g = get_node_or_null("/root/Main/Game")
+		if g != null:
+			g.pregame_local("map_step:%d" % d)
+			Audio.ui("click")
+
+
+func _pic(path: String) -> Texture2D:
+	if _pics.has(path):
+		return _pics[path]
+	var t: Texture2D = null
+	if ResourceLoader.exists(path):
+		t = load(path) as Texture2D
+	if t == null:
+		var im := Image.create(16, 9, false, Image.FORMAT_RGB8)
+		im.fill(UI.BLUE.darkened(0.3))
+		t = ImageTexture.create_from_image(im)
+	_pics[path] = t
+	return t
+
+
+func _show_maps(mv: Dictionary, me: int, host: bool) -> void:
+	var cs: Array = mv.get("c", [])
+	var sig := str(cs.map(func(c): return [c.id, c.ok]))
+	if sig != _maps_sig:
+		_maps_sig = sig
+		_map_cards.clear()
+		for c in _maps.get_children():
+			_maps.remove_child(c)
+			c.queue_free()
+		for c in cs:
+			_map_cards[c.id] = _card(str(c.id), str(c.name), _pic(str(c.pic)), "%d-%d" % [int(c.lo), int(c.hi)], bool(c.ok))
+		_map_cards["random"] = _card("random", "RANDOM", null, "", true)
+	var votes: Dictionary = mv.get("v", {})
+	var n: Dictionary = mv.get("n", {})
+	var mine := str(votes.get(me, votes.get(str(me), "")))
+	var lead := str(mv.get("lead", ""))
+	var lock := str(mv.get("lock", ""))
+	for id in _map_cards:
+		var k: Dictionary = _map_cards[id]
+		var cnt := int(n.get(id, 0))
+		k.count.get_parent().visible = cnt > 0
+		k.count.text = str(cnt)
+		var lit: bool = id == lead
+		k.tag.visible = lit
+		k.tag.get_child(0).text = "HOST" if lock != "" else ("NOW" if id == str(mv.get("cur", "")) and n.is_empty() else "WINNING")
+		var frame := UI.YELLOW if id == mine else (UI.GREEN if lit else UI.INK)
+		(k.panel as PanelContainer).add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.88), 10, 4 if id == mine or lit else 2, 3, frame), 4, 4))
+
+
+func _card(id: String, title: String, pic: Texture2D, range_txt: String, ok: bool) -> Dictionary:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.modulate = Color(1, 1, 1, 1) if ok else Color(0.55, 0.55, 0.55, 0.7)
+	_maps.add_child(p)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
+	p.add_child(v)
+	var img := Control.new()
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	img.custom_minimum_size = CARD
+	img.clip_contents = true
+	v.add_child(img)
+	if pic != null:
+		var tr := TextureRect.new()
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.texture = pic
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		img.add_child(tr)
+	else:
+		var bg := ColorRect.new()
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.color = UI.YELLOW
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		img.add_child(bg)
+		var q := _big_label(64)
+		q.text = "?"
+		q.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		img.add_child(q)
+	# the vote count (top right) and the WINNING / HOST tag (top left)
+	var cnt := _chip("0", UI.YELLOW, UI.INK, 18)
+	cnt.position = Vector2(CARD.x - 34, 3)
+	img.add_child(cnt)
+	var tag := _chip("WINNING", UI.GREEN, Color.WHITE, 13)
+	tag.position = Vector2(3, 3)
+	img.add_child(tag)
+	if range_txt != "":
+		var rc := _chip(range_txt, Color(0.08, 0.06, 0.14, 0.85), UI.CREAM, 12)
+		rc.position = Vector2(3, CARD.y - 26)
+		img.add_child(rc)
+	var l := Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text = title
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = CARD.x
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	l.add_theme_font_override("font", UI.bold())
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", UI.CREAM)
+	v.add_child(l)
+	return {"panel": p, "count": cnt.get_child(0), "tag": tag}

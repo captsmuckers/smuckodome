@@ -1,5 +1,9 @@
 # THE FLOOR IS LAVA: SKYRISE (redesign, design only)
 
+> **2026-12-03:** a simpler tower is built (docs/designs/floor_is_lava.md section 0): a ten-level house, hatches
+> that open by lava height (no gauges, buttons, dumbwaiter or valve), three climbing routes a floor, one climb per
+> match. What's below (the business floors, gauges, world buttons, the valve, the pay formula) is still open.
+
 Redesign of the add-on `games/floor_is_lava/` (built 2026-11-28, design `docs/designs/floor_is_lava.md`).
 Written 2026-11-29 from the owner's playtest note:
 
