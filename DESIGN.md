@@ -796,13 +796,16 @@ Per game:
 ## Shared systems these need
 - **Carry by weight class** (`player.gd` `_carry` / `carry_class`, grab review change 7, 2026-12-03): plain props
   (not people, ropes or mode tools) are held by a critically damped spring whose stiffness and your walking speed
-  depend on the load each carrier takes (mass / carriers): **light** under 8 kg (wn 24 rad/s, x0.85 speed: glued
-  to the hands), **medium** 8-25 kg (16, x0.7, the old speed), **heavy** 25 kg up to what the carriers can lift
+  depend on the load each carrier takes (mass / carriers): **light** under 8 kg (wn 24 rad/s, x1.0 speed and sprint works: glued
+  to the hands), **medium** 8-25 kg (16, x0.85; the old speed was x0.7 for everything), **heavy** 25 kg up to what the carriers can lift
   (10, x0.6: it swings). The weight is held up apart from the spring (it used to share one force cap, so a 35 kg
   box sagged onto the floor and shoved its carrier). **Too heavy** for its carriers (more than their combined
   strength, 420 N each in a real game): dragged along the floor at x0.4 (most of its weight taken off, sideways
   pull only; it can't be lifted onto anything), and lost only when it trails 2.4 m behind you. People, ropes and
-  tools keep the old spring and x0.7. Lab: `carry_class` (2 / 15 / 35 / 60 kg at real strength).
+  tools keep the old spring and x0.7. With several carriers each pulls with 1/n of the spring (one critically
+  damped spring in total; n full springs went unstable with many grabbers). Speeds owner-approved 2026-12-03
+  (Lunch Wars steals and Cookout Line carries got faster). Lab: `carry_class` (2 / 15 / 35 / 60 kg at real
+  strength, sprint with 2 and 15 kg).
 - **Camera vs scenery** (`Build.cam_block` / `Build.cam_clear`, `camera_rig.gd`, 2026-12-03): the orbit camera's
   spring arm only hits colliders (layer 1), so after a shove it could end up inside a background tree or house
   (Big Rick: one green leaf over the whole screen). `Build.surround` registers every house and tree it places
