@@ -862,7 +862,16 @@ func _carry(dt: float) -> void:
 		# spring at wn. (Every carrier pulling with all of it made n carriers a spring at wn * sqrt(n)
 		# damped n times over: past 60 Hz stability from ~4 carriers on a light thing, which blew up when
 		# 16 Yard Sale bots fought over one item, ys_big.)
-		var spring := ((hold - gp) * (wn * wn * m) - rel * (2.0 * wn * m)) / n
+		# The spring pulls at the grip point, where the thing moves as if it weighed less (it also turns):
+		# 1 / (1/m + r^2/I). Held at the skin of a small light thing (a 1 kg water balloon: half its mass
+		# there) the full light-class spring damped it past what a 60 Hz step can take: it spun at Jolt's
+		# cap (47 rad/s) and shook at 10 m/s in your hands, and a throw, which adds to its speed, went
+		# anywhere (tug_balloon). Soften it just enough that one step's damping stays under 1.
+		var ii: Basis = t.get_inverse_inertia_tensor()
+		var inv_i := maxf(ii.x.length(), maxf(ii.y.length(), ii.z.length()))
+		var m_at := 1.0 / (1.0 / m + r.length_squared() * inv_i)
+		var km := m * minf(1.0, m_at / (2.0 * wn * dt * m))
+		var spring := ((hold - gp) * (wn * wn * km) - rel * (2.0 * wn * km)) / n
 		if c.over:
 			# Too heavy to lift: drag it. Take most of its weight off the floor and pull sideways only
 			# (it can't be lifted onto anything); the two together stay under your strength.
@@ -887,7 +896,13 @@ func _carry(dt: float) -> void:
 	if q_err.w < 0.0:
 		q_err = Quaternion(-q_err.x, -q_err.y, -q_err.z, -q_err.w)
 	var err := Vector3(q_err.x, q_err.y, q_err.z) * 2.0
-	var inertia := m * 0.35
+	# m * 0.35 stands in for its inertia; never more than ~6.7x its real inertia, so the 9/s damping stays
+	# under one step's worth at 60 Hz. (A 1 kg water balloon's real inertia is ~0.01: m * 0.35 damped it
+	# ~6x past stable, it spun at 40 rad/s and shook at 5 m/s in your hands, and a throw, which adds to its
+	# speed, went anywhere: tug_balloon. The stiffer light-class carry made it show.)
+	var lii: Basis = t.get_inverse_inertia_tensor()
+	var linv := maxf(lii.x.length(), maxf(lii.y.length(), lii.z.length()))
+	var inertia := minf(m * 0.35, 1.0 / (9.0 * dt * maxf(linv, 1e-6)))
 	var tq: Vector3 = (err * 40.0 - t.angular_velocity * 9.0) * inertia
 	t.apply_torque(tq.limit_length(strength() * 0.6 / n))
 

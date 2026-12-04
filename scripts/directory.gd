@@ -4,7 +4,7 @@ extends Node
 ##               [--content=content.pck] [--http-port=9980] [--content-url=https://.../content.pck]
 ##               [--watch=content.pck]   quit when this file changes (the start script relaunches us on it)
 ##               [--update-from=OWNER/REPO]
-##                  check that GitHub repo's latest release at launch;
+##                  check that GitHub repo's latest release at launch and every 10 min;
 ##                  a newer content.pck is verified and saved over --watch, which restarts us on it
 ## With --content, rooms run that pack and friends whose game is older download it (HTTP on --http-port,
 ## or from --content-url if you put it behind a reverse proxy like NPM). Run the manager on the same pack:
@@ -48,6 +48,7 @@ var http_conns: Array = []   # [StreamPeerTCP, request so far, opened]
 var watch_path := ""
 var update_repo := ""
 var _update_t := 1.0
+const UPDATE_EVERY := 600.0   # seconds between GitHub release checks (unauthenticated limit is 60 an hour)
 var _upd_req: HTTPRequest = null
 var _watch_mtime := 0
 var _watch_t := 0.0
@@ -155,7 +156,7 @@ func _process(dt: float) -> void:
 	if update_repo != "" and _upd_req == null:
 		_update_t -= dt
 		if _update_t <= 0.0:
-			_update_t = INF   # once per launch
+			_update_t = UPDATE_EVERY   # check again later: a new release installs itself without anyone restarting the server
 			_check_update()
 	if watch_path != "":
 		_watch_t -= dt
