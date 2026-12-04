@@ -730,7 +730,8 @@ MAN IT on the gunner post, the BRACE plunger).
   "round", "team", "cooldown", "hold", "led", "visual", "sphere"})`, `buttons.led(handler, lid, parent, xf,
   {"size", "text", "text_h"})`; handler hooks `on_button(pid, bid)`, `button_enabled(pid, bid)`,
   `button_refused(pid, bid, why)`, `on_hold(pid, bid, dt)` (server), `button_lit(bid)`, `button_label(bid)`,
-  `led_text(lid)` (client); `set_led(tid, lid, text, col)`, `flash(pid, tid, lid, text, secs, col)` (server).
+  `button_chip(bid, lit)` (the key chip under the name, prompt form: `"{use} buy $500"`; "" = "[LMB] press"; Deadline
+  uses it for what a press does and costs), `led_text(lid)` (client); `set_led(tid, lid, text, col)`, `flash(pid, tid, lid, text, secs, col)` (server).
 
 ## Controls (orbit camera behind your character)
 Keyboard + mouse / controller, everywhere on foot:
