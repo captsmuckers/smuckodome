@@ -52,6 +52,8 @@ func _init() -> void:
 	quit()
 
 
+## (.txt data the game reads at runtime: audio/music.txt = which track plays where, CREDITS.txt. Missing it
+## from the pack (before 2026-12-03) left clients installed before v0.11.0 with no music at all.)
 func _walk(dir: String, out: Array) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
@@ -61,7 +63,7 @@ func _walk(dir: String, out: Array) -> void:
 		if not (dir == "res://" and SKIP_DIRS.has(sub)):   # top-level only (scripts/server is game code)
 			_walk(dir.path_join(sub), out)
 	for fn in d.get_files():
-		if (fn.ends_with(".import") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games") or dir.begins_with("res://audio"))) or fn.ends_with(".glb") or (fn.ends_with(".png") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".ogg") or fn.ends_with(".gd") or fn.ends_with(".gdshader") or fn.ends_with(".gdshaderinc") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
+		if (fn.ends_with(".import") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games") or dir.begins_with("res://audio"))) or fn.ends_with(".glb") or (fn.ends_with(".png") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".ogg") or (fn.ends_with(".txt") and (dir.begins_with("res://audio") or dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".gd") or fn.ends_with(".gdshader") or fn.ends_with(".gdshaderinc") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
 			out.append(dir.path_join(fn))
 
 
