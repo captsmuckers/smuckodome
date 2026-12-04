@@ -421,9 +421,16 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   (+6, three times), BLOCK PARTY (from 3:00, $180: 5 gnomes + 2 raccoons (+ a mower late) into EVERY enemy yard; chipping in
   raises your income), HELP A NEIGHBOR (gives $25 to your poorest teammate).
 - **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = both teams' flamingos | the clock | gold, income, pests at your gate, status (BLOCK PARTY countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (yards, towers, pests, players; click to look), the selected thing (you, the tower you selected or the one you're placing) and the 6 x 2 command card with little 3D-rendered icons. Top left: the last sends.
-- **Bots:** every empty yard is a bot (a real body, peer id < 0; they walk to the square before building, server side). They build a serpentine maze (walls every 3 rows, the gap
-  switching sides, grills in the walls, sprinklers by the gaps, two trampolines), then upgrade; send about a third of what
-  they spend (less while leaking, a lot when rich), and chip in at the HOA board. A joining player takes over a bot's yard.
+- **Build time, cancel, group orders (WC3, round 3):** as solo: a tower is a construction site for 1.5 s and an upgrade
+  takes 2 / 3 / 4 s (scaffold poles on the prop, which carries the state as the 6th `tw` byte), blocking but not
+  shooting; SELL while it works is CANCEL and whoever paid gets it all back (so a teammate can cancel the upgrade they
+  paid for). Drag box / double-click / Ctrl+click / SELECT ALL select every tower of a kind and level in one yard;
+  UPGRADE ALL / SELL ALL (your own) go as one request.
+- **Bots:** every empty yard is a bot (a real body, peer id < 0; they walk to the square before building, server side). They build the classic WC3
+  maze (round 3: a wall on every other row, 1-13, open at alternate ends, so pests walk a one-square corridor across the
+  yard seven times; grills in the middle of each wall, sprinklers by the gaps, two trampolines), then upgrade; send about
+  a third of what they spend (less while leaking, a lot when rich), picking pests whose armour the yard across is weak
+  against, and chip in at the HOA board. A joining player takes over a bot's yard.
 - **Network:** towers are frozen props with `net_sync` off (in the spawn log for late joiners, never in snapshots). Pests are
   not entities: the server walks them on the grid (BFS flow field per yard) and sends 10 bytes per pest 8 times a second
   (chunks of 140); clients interpolate. Deaths/leaks are one reliable batched list; tower shots ride with the snapshot as
@@ -432,7 +439,8 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   shame: Left the gate open.
 - **Labs:** `./lab.sh tltw_path` (a full wall is refused, a maze stays open, tough gnomes walk 45+ squares and get in),
   `tltw_build` (requests: own and teammate yards ok, enemy refused, a teammate upgrades but can't sell, towers survive a
-  takeover), `tltw_keys` (the RTS controls through the HUD: hotkey, ghost, click to build / select, upgrade, sell, Shift,
+  takeover), `tltw_work` (round 3: build time, no shots while building, cancel refunds, group box / upgrade / sell /
+  double-click through the HUD), `tltw_keys` (the RTS controls through the HUD: hotkey, ghost, click to build / select, upgrade, sell, Shift,
   RMB, a send, the HOA page; a controller send), `tltw_ghost` (green / red for the right reasons, the server refuses the
   same, floods dropped), `tltw_tips` (tooltips over a tower, a pest, the minimap, a card button), `tltw_towers` (a bot
   maze stops a stack of sends; grills can't hit drones, hoses can), `tltw_send` (card sends land across, from a
@@ -490,6 +498,17 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   (QWER / ASDF / ZXCV, the same 12 slots read left to right, top to bottom). While the card is up those letters belong
   to it (WASD stops walking the kid, arrows still do; E / Q / R / C / V lose their usual jobs) and come back after.
   1-= stays the default (both modes).
+- **Build time + cancel (WC3, round 3, both modes):** a new gadget is a construction site for 1.5 s (wooden scaffold,
+  the model squashed inside it, a green progress bar over it); an upgrade takes 2 s (to level 2), 3 s (level 3) or 4 s
+  (a branch) under scaffolding. The tile is blocked at once (no instant panic walls), but it doesn't shoot until the
+  work is done. While it works the card shows BUILDING / UPGRADING with the seconds left and SELL becomes CANCEL:
+  the whole price of the construction / upgrade back (WC3 cancel; a finished gadget still sells for 75%). The level
+  byte sent to clients carries the state (`| busy << 4`), so it costs no bandwidth; a levels-only change sends no tiles.
+- **Group orders (WC3 box select, round 3, both modes):** drag a box over your gadgets (LMB drag on the lawn), or
+  double-click / Ctrl+click one, or press the card's SELECT ALL (slot 4, the controller's way in): the group is every
+  gadget of that kind and level (a box takes the most common kind + level inside it; gold squares mark the group).
+  The card becomes UPGRADE ALL (branches: ALL to X) / SELL ALL (press twice) / BACK with the total; one request
+  (`_s_req_many`) upgrades as many as the gold covers, skipping ones still working. Up to 64 gadgets (Team 48).
 - **Economy:** start $60, income 10 + sends, paid every 12 s. Bounty for every pest you knock out. Pests get BOLDER
   (+100% HP every 5 minutes) so late sends hurt; RUSH HOUR from 13:00 sends free mowers (then trucks and drones) to
   every yard every 20 s, so matches end. Rush-hour pests have their own queue, so they never block a player's send, and
@@ -497,9 +516,13 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   held out longest wins (review S1, S2).
 - **HUD:** the shared LTW HUD (scripts/ui/ltw_hud.gd, both modes), laid out like the classic console: top bar = your lives and the yard you send to | the clock | gold, income, pests at your gate, status (RUSH HOUR countdown); NEXT INCOME box and a scoreboard on the right (B folds it); bottom: minimap (click to look), the selected thing and the 6 x 2 command card. Pests have health bars; gadgets shoot visible water / balls / flames.
 - **Bots** fill every empty yard (player bodies that walk to the tile or the driveway before acting, server side; a joining human takes over a
-  bot yard, a leaver's yard goes back to a bot). They follow a serpentine maze plan (5 walls with alternating gaps,
-  specials in the middle), keep about half their spending in gadgets (more when sent at / leaking), add launchers when
-  drones show up, and send the rest (drones if the target has no air defence).
+  bot yard, a leaver's yard goes back to a bot). They build the classic WC3 LTW maze (round 3): a wall on every other
+  row (2-16) open at alternate ends, one wall at a time from the middle out, a special in each wall's middle (it
+  covers the corridors on both sides) and more at the walls' third points, so pests walk ~100 tiles instead of 18 (80
+  gadgets). They keep about half their spending in gadgets (more when sent at / leaking), add launchers when drones
+  show up, and send the rest: income sends early (tier I weighted by income per gold), drones if the target has no air
+  defence, and pests whose armour the target's gadgets are weak against (damage-weighted `MULT` of its maze); when the
+  target is leaking or low they pile on (up to 9 a trip instead of 4). They never order a gadget that's still working.
 - **Network:** pests are not entities. The server sends one packed byte array 10x/s (10 bytes per pest + 4 per shot);
   every peer draws them itself (and interpolates). Gadgets are a per-yard byte grid sent reliably on change; late joiners
   get the setup + every grid. 16 yards at peak: ~16 entities (the players), ~8 kB/s per client (ltw_load).
@@ -516,6 +539,9 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
   `ltw_tiers` (tier tabs: locked until their time and refused by the server, ` cycles the open ones and wraps, a click
   picks one, the bottom row sends that tier; grid hotkeys: 4x3 card, Q places, D sends, W is lifted off walking and
   comes back), `ltw_load` (16 yards, 600 s in, rich bots: entity count + packet size).
+  `ltw_build` (round 3: a construction site blocks its tile and doesn't shoot a gnome beside it, then does; cancelling a
+  construction / an upgrade gives it all back; an upgrade lands after its time; through the HUD a drag box selects six
+  sprinklers past a launcher, 1 upgrades all six in one request, 2 2 sells them, a double-click selects both launchers),
   `ltw_econ` (stock: the 21st gnome refused, refills; a leak steals 2 lives for the sender; the 40 cap; catch-up gold),
   `ltw_branch` (no branch before research; research through the card request; a BUG ZAPPER zaps 3 incl. a drone, a
   BOUNCE HOUSE bounces 2, a SNOW CONE MACHINE chills).
@@ -741,7 +767,7 @@ Per game:
 - **Tug of War**: hold the rope with grab, right click / RB to HEAVE on the drum's BOOM (prompt while holding); Space just jumps.
 - **Neighbor Siege**: aim at MAN IT on the GUNNER post and click (LMB/RT, or E), then the stick slides the landing ring and Space fires (E gets off, or MAN IT again); E while holding a fort piece by your tower snaps it on (or drop it there); E while holding anything by your bucket loads it; click BUY on the SHOP / UPGRADES counters; click the BRACE plunger; hold LMB/RT as junk lands to catch it. You can't cross into their yard.
 - **Backyard Paintball**: left click / RT fires, right click or Q / LT aims down sights, R / X reloads, C / Ctrl / B crouches (sprint + crouch slides, jump mid-slide dives), Shift / LB sprints, Tab / Back scoreboard; hold left click on your base's PAINT BUCKET for paint; out players grab + throw water balloons.
-- **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid, L-stick click folds the YARDS board (B on the keyboard), Back holds Help (Tab).
+- **Line Tower Wars / Team Line Tower Wars** (RTS, section 12): the mouse points, LMB places / selects, LMB drag box-selects your towers, double-click / Ctrl+click selects every one like it, Shift+LMB keeps placing, RMB / Esc cancels, 1-= (or the QWER grid) the card, wheel zoom, edges pan, F1 back. Controller: the right stick moves a cursor (at a screen edge it pans), RT clicks, RB cancels / back, D-pad left/right walks the card, X presses it, LB send tier, D-pad up/down zoom, R-stick click back to your kid, L-stick click folds the YARDS board (B on the keyboard), Back holds Help (Tab).
 - **Lunch Wars**: hold RMB/RB attacks; Q / E / R abilities (hold to aim, release to cast), F ultimate, Ctrl + key learns; 1-6 items, B recall / wake up, P shop, Alt frees the mouse; aim + LMB presses the lockers, chests and the shop button; hold LMB to carry the lunch or a fallen wall. Controller: LT / X / B abilities, Y ultimate (in an end-match vote the first Y agrees), LB + the button learns, D-pad right picks an item and R-stick click uses it, L-stick click recall / shop (in the shop D-pad down reaches your items: R-stick click sells).
 - **DEADLINE** (add-on, games/deadline): CoD's layout on both devices (`local_input_bits`, `button_actions` in games/deadline/game.gd). Keyboard + mouse: LMB fires (up close it melees; aimed at a world button it presses it and doesn't fire until let go), RMB aims down sights, V or G throws a TONER grenade, C or F grabs (junk, drag a friend, a balcony pie), R reloads, Q swaps guns, E presses / hold E revives, Shift sprints. Controller: RT fires, LT aims down sights, RB melee / shove, LB throws toner, B grabs, X reloads (aimed at a button: presses it; by a downed friend: hold to revive; such a press never reloads), Y swaps guns (Y agrees to an end-match vote while one runs, then it doesn't swap), L-stick click sprints. G, F and the stick click are Deadline-only actions (not in Settings). Lab: `deadline_pad` (real pad, mouse and key events: fire, aim, melee, throw, grab, reload, swap, buy a wall gun with X and with LMB, revive, the card's words).
 
