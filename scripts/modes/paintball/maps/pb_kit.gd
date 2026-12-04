@@ -5,6 +5,7 @@ extends RefCounted
 
 const Build = preload("res://scripts/build.gd")
 const Models = preload("res://scripts/models.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 
 const DOOR := 2.3          # door holes: 0 .. 2.3 m (the capsule is 1.7 m)
 const SILL := 1.0          # window holes: 1.0 .. 2.1 m (chest high: shoot through, can't walk through)
@@ -81,7 +82,10 @@ static func deck(m: Node, side: float, deck_z: float, x_half: float, y: float, c
 	Build.box(m, Vector3(x_half * 2, y, 3.2), Vector3(0, y * 0.5, dz + side * 0.6), color)
 	Build.box(m, Vector3(x_half * 2 + 0.4, 0.12, 3.4), Vector3(0, y + 0.06, dz + side * 0.6), top, Vector3.ZERO, false)
 	if rail != "":
-		Build.fence_line(m, Vector3(-x_half, y + 0.1, dz - side * 0.9), Vector3(x_half, y + 0.1, dz - side * 0.9), rail, 1.75, 0.9)
+		var rh := Node3D.new()   # (the hecklers' rail: out of play, players only; scripts/hitbox_audit.gd skips it)
+		rh.set_meta("hitbox_skip", "deck")
+		m.add_child(rh)
+		Build.fence_line(rh, Vector3(-x_half, y + 0.1, dz - side * 0.9), Vector3(x_half, y + 0.1, dz - side * 0.9), rail, 1.75, 0.9)
 	Build.barrier(m, Vector3(x_half * 2 + 2, 3.0, 0.3), Vector3(0, y + 1.4, dz - side * 1.0))
 	Build.barrier(m, Vector3(0.3, 3.0, 4), Vector3(-x_half - 0.2, y + 1.4, dz + side * 0.6))
 	Build.barrier(m, Vector3(0.3, 3.0, 4), Vector3(x_half + 0.2, y + 1.4, dz + side * 0.6))
@@ -95,39 +99,113 @@ static func base(m: Node, map, t: int, tarp := Vector2(4.0, 7.0)) -> void:
 	var b: Vector3 = map.bases[t]
 	Build.box(m, Vector3(tarp.x, 0.02, tarp.y), b + Vector3(0, 0.012, 0), Color(cols[t], 0.8), Vector3.ZERO, false)
 	var bucket: Vector3 = map.buckets[t]
+	bucket_body(m, bucket)
 	if Build.model(m, "survival/bucket", bucket, Vector3(0, 0.7, 0)) == null:
 		Build.cyl(m, 0.35, 0.6, bucket + Vector3(0, 0.3, 0), cols[t], Vector3.ZERO, false)
 	Build.cyl(m, 0.3, 0.05, bucket + Vector3(0, 0.62, 0), cols[t], Vector3.ZERO, false)
 	Build.paint(m, names[t] + "\nBASE", b + Vector3(0, 0.014, 0), 110, cols[t].lightened(0.55), 90.0 if t == 0 else -90.0)
 
 
-## A tree: a trunk collider (shots and people stop on it) and the model, batched by `mm` if given.
+## The base's paint bucket: solid (its own tapered shape) up to just under the lid; the lid is a world
+## button, and a press must not hit the bucket first.
+static func bucket_body(m: Node, at: Vector3) -> void:
+	if ModelHull.body(m, "survival/bucket", at, Vector3(0, 0.7, 0), 0.0, false, {"y_max": 0.6, "slice": 10.0, "band": 0.2}) == null:
+		Build.collider(m, Vector3(0.48, 0.6, 0.48), at + Vector3(0, 0.3, 0))
+
+
+## A tree: a trunk collider that follows the model's trunk (shots and people stop on it; the canopy is
+## foliage, paint goes through it) and the model, batched by `mm` if given.
 static func tree(m: Node, pos: Vector3, model := "nature/tree_oak", h := 6.0, trunk := 0.7, mm = null) -> void:
-	Build.collider(m, Vector3(trunk, 4.0, trunk), pos + Vector3(0, 2.0, 0))
+	var fit := Vector3(0, h, 0)
+	var top := ModelHull.trunk_top(model, fit)
+	var sb: StaticBody3D = null
+	if top > 0.3:
+		sb = ModelHull.body(m, model, pos, fit, _tree_yaw(pos), false, {"kind": "exact", "y_min": 0.3, "y_max": top - 0.3, "slice": 10.0, "band": 0.15})
+	if sb == null:
+		Build.collider(m, Vector3(trunk, 4.0, trunk), pos + Vector3(0, 2.0, 0))
 	Build.barrier(m, Vector3(trunk, 6.0, trunk), pos + Vector3(0, 7.0, 0))   # (players only: nobody lands on top of the trunk)
 	if mm != null:
-		mm.add(model, pos, Vector3(0, h, 0), fmod(absf(pos.x * 37.0 + pos.z * 91.0), 360.0))
-	elif Build.model(m, model, pos, Vector3(0, h, 0)) == null:
-		Build.cyl(m, trunk * 0.5, 4.0, pos + Vector3(0, 2, 0), Color(0.32, 0.2, 0.12), Vector3.ZERO, false)
+		mm.add(model, pos, fit, _tree_yaw(pos), true)
+	else:
+		var tv := Build.model(m, model, pos, fit, _tree_yaw(pos))
+		if tv == null:
+			Build.cyl(m, trunk * 0.5, 4.0, pos + Vector3(0, 2, 0), Color(0.32, 0.2, 0.12), Vector3.ZERO, false)
+		else:
+			tv.set_meta("hitbox_skip", "foliage")
 
 
-## A parked car: one box collider (two: body + cabin, so you can shoot over the hood) and the model.
+static func _tree_yaw(pos: Vector3) -> float:
+	return fmod(absf(pos.x * 37.0 + pos.z * 91.0), 360.0)
+
+
+## A picket fence (Build.fence_wall's look): paint stops on the boards (up to 93% of the height, where
+## the model's boards end; only post tops stick up above), a players-only wall the full height.
+static func fence_wall(m: Node, size: Vector3, pos: Vector3, color := Color(0.95, 0.95, 0.9)) -> void:
+	if not Models.exists("suburban/fence"):
+		Build.box(m, size, pos, color)
+		return
+	var h := maxf(size.y, 0.9)
+	var bottom := pos.y - size.y * 0.5
+	var ph := h * 0.93
+	Build.collider(m, Vector3(size.x, ph, size.z), Vector3(pos.x, bottom + ph * 0.5, pos.z))
+	Build.barrier(m, size, pos)
+	if Net.dedicated:
+		return
+	var along_x := size.x >= size.z
+	var half := (size.x if along_x else size.z) * 0.5
+	var a := Vector3(pos.x, bottom, pos.z) + (Vector3(-half, 0, 0) if along_x else Vector3(0, 0, -half))
+	var b := Vector3(pos.x, bottom, pos.z) + (Vector3(half, 0, 0) if along_x else Vector3(0, 0, half))
+	Build.fence_line(m, a, b, "suburban/fence", 1.75, h)
+
+
+## A model that is solid where it looks solid: colliders from its mesh (scripts/model_hull.gd; default
+## "exact": the triangles for paint, smooth convex pieces for players) plus the model (batched by mm if
+## given). fallback: [size, centre] of the box to use when the model file is missing. Returns the body
+## (null when it fell back).
+static func solid(m: Node, model: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false, mm = null, opts := {}, fallback := []) -> StaticBody3D:
+	if not opts.has("kind"):
+		opts = opts.duplicate()
+		opts["kind"] = "exact"
+	var sb := ModelHull.body(m, model, pos, fit, yaw, stretch, opts)
+	if sb == null and fallback.size() == 2:
+		Build.collider(m, fallback[0], fallback[1], yaw)
+	if mm != null and not stretch:
+		mm.add(model, pos, fit, yaw)
+	elif Build.model(m, model, pos, fit, yaw, stretch) == null and fallback.size() == 2 and not Net.dedicated:
+		Build.box(m, fallback[0], fallback[1], Color(0.6, 0.6, 0.62), Vector3(0, yaw, 0), false)
+	return sb
+
+
+## A parked car: the exact triangles (roof line, windows, hood, wheels, the gap under it open) for paint and
+## everything else, smooth convex pieces round them for players (model_hull.gd "exact"), and the model.
+## Without the model file: two boxes (body + cabin).
 ## body: a StaticBody3D to add the shapes to (a whole row of cars as one body), or null for its own.
 static func car(m: Node, pos: Vector3, yaw: float, model := "car/sedan", mm = null, length := 4.2, width := 1.9, body: StaticBody3D = null) -> void:
-	var along_z := absf(sin(deg_to_rad(yaw))) < 0.5
-	var sz := Vector3(width, 1.0, length) if along_z else Vector3(length, 1.0, width)
-	var cab := Vector3(width * 0.9, 0.6, length * 0.5) if along_z else Vector3(length * 0.5, 0.6, width * 0.9)
-	if body != null:
-		_shape(body, sz, pos + Vector3(0, 0.55, 0) - body.position)
-		_shape(body, cab, pos + Vector3(0, 1.35, 0) - body.position)
+	var fit := Vector3(width, 0, length)   # Kenney cars point along their own z
+	var sh := ModelHull.shapes(model, fit, false, {"kind": "trimesh"})
+	if sh.is_empty():
+		var along_z := absf(sin(deg_to_rad(yaw))) < 0.5
+		var sz := Vector3(width, 1.0, length) if along_z else Vector3(length, 1.0, width)
+		var cab := Vector3(width * 0.9, 0.6, length * 0.5) if along_z else Vector3(length * 0.5, 0.6, width * 0.9)
+		if body != null:
+			_shape(body, sz, pos + Vector3(0, 0.55, 0) - body.position)
+			_shape(body, cab, pos + Vector3(0, 1.35, 0) - body.position)
+		else:
+			Build.collider(m, sz, pos + Vector3(0, 0.55, 0))
+			Build.collider(m, cab, pos + Vector3(0, 1.35, 0))
 	else:
-		Build.collider(m, sz, pos + Vector3(0, 0.55, 0))
-		Build.collider(m, cab, pos + Vector3(0, 1.35, 0))
-	# Kenney cars point along their own z
+		var b := body
+		if b == null:
+			b = StaticBody3D.new()
+			b.position = pos
+			m.add_child(b)
+		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), pos - b.position)
+		ModelHull.add_to(b, sh, xf)
+		b.add_child(ModelHull.player_body(ModelHull.shapes(model, fit), xf))
 	if mm != null:
-		mm.add(model, pos, Vector3(width, 0, length), yaw)
+		mm.add(model, pos, fit, yaw)
 	else:
-		Build.model(m, model, pos, Vector3(width, 0, length), yaw)
+		Build.model(m, model, pos, fit, yaw)
 
 
 ## Drop-in batcher: add(model, pos, fit, yaw) many times, then flush(m): one MultiMeshInstance3D per mesh
@@ -135,10 +213,14 @@ static func car(m: Node, pos: Vector3, yaw: float, model := "car/sedan", mm = nu
 class Batch:
 	var items := {}   # model -> [[pos, fit, yaw], ...]
 
-	func add(model: String, pos: Vector3, fit: Vector3, yaw := 0.0) -> void:
+	var foliage := {}   # models drawn as foliage (scripts/hitbox_audit.gd: paint may pass through)
+
+	func add(model: String, pos: Vector3, fit: Vector3, yaw := 0.0, is_foliage := false) -> void:
 		if not items.has(model):
 			items[model] = []
 		items[model].append([pos, fit, yaw])
+		if is_foliage or model.begins_with("nature/plant") or model.begins_with("nature/flower") or model.begins_with("nature/grass"):
+			foliage[model] = true
 
 	func flush(m: Node) -> void:
 		if Net.dedicated:
@@ -183,11 +265,16 @@ class Batch:
 				mmesh.transform_format = MultiMesh.TRANSFORM_3D
 				mmesh.mesh = pt[0]
 				mmesh.instance_count = at.size()
+				var xfs: Array = []   # (kept in meta for scripts/hitbox_audit.gd: headless keeps no MultiMesh data)
 				for i in at.size():
-					var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(float(at[i][1]))), at[i][0])
-					mmesh.set_instance_transform(i, xf * (pt[1] as Transform3D))
+					var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(float(at[i][1]))), at[i][0]) * (pt[1] as Transform3D)
+					mmesh.set_instance_transform(i, xf)
+					xfs.append(xf)
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mmesh
+				mmi.set_meta("xfs", xfs)
+				if foliage.has(model):
+					mmi.set_meta("hitbox_skip", "foliage")
 				if Build.outlines and Build._style() == "toy" and not Models.no_ink:
 					mmi.material_overlay = Build.outline_mat()
 				m.add_child(mmi)
@@ -247,6 +334,7 @@ static func frame_wall(m: Node, along_x: bool, at: float, lo: float, hi: float, 
 			mm.set_instance_transform(i, xfs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		mmi.set_meta("xfs", xfs)
 		mmi.material_override = Build.mat(color)
 		if Build.outlines and Build._style() == "toy":
 			mmi.material_overlay = Build.outline_mat()
@@ -318,6 +406,7 @@ static func many(m: Node, size: Vector3, positions: Array, color: Color, ink := 
 		mm.set_instance_transform(i, Transform3D(Basis(), positions[i]))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
+	mmi.set_meta("xfs", positions.map(func(q): return Transform3D(Basis(), q)))
 	mmi.material_override = Build.mat(color)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if size.y < 0.05 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if ink and Build.outlines and Build._style() == "toy":

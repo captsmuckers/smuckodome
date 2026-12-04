@@ -3,7 +3,7 @@ extends RefCounted
 ## Files live in res://models/<kit>/<name>.glb (+ <kit>/Textures/colormap.png).
 ## Built-in models load from Godot's import; models that arrive later in a content update
 ## load from the raw .glb at runtime, so new art ships without a new .exe.
-## Models are visual only: collisions stay the simple shapes each object already has.
+## Models are visual only; scripts/model_hull.gd builds colliders that follow a model's mesh (faces()).
 
 const ROOT := "res://models"
 
@@ -129,19 +129,7 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 	if n == null:
 		return null
 	var b: AABB = _aabbs.get(name, bounds(n))
-	var s := Vector3.ONE
-	if fit != Vector3.ZERO and b.size.x > 0.0001:
-		var r := Vector3(
-			fit.x / b.size.x if fit.x > 0 else INF,
-			fit.y / b.size.y if fit.y > 0 else INF,
-			fit.z / b.size.z if fit.z > 0 else INF)
-		if stretch:
-			# Axes without a target follow the smallest given scale (keeps thin things in proportion).
-			var m := minf(r.x, minf(r.y, r.z))
-			s = Vector3(r.x if r.x != INF else m, r.y if r.y != INF else m, r.z if r.z != INF else m)
-		else:
-			var u := minf(r.x, minf(r.y, r.z))
-			s = Vector3.ONE * (u if u != INF else 1.0)
+	var s := fit_scale(b, fit, stretch)
 	var holder := Node3D.new()
 	holder.name = name.get_file()
 	parent.add_child(holder)
@@ -156,6 +144,48 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 		for mi in n.find_children("*", "MeshInstance3D", true, false):
 			_build.call("ink", mi, 0.0)
 	return holder
+
+
+## The scale place() gives a model with bounds b for `fit` (uniform unless stretch).
+static func fit_scale(b: AABB, fit: Vector3, stretch: bool) -> Vector3:
+	var s := Vector3.ONE
+	if fit != Vector3.ZERO and b.size.x > 0.0001:
+		var r := Vector3(
+			fit.x / b.size.x if fit.x > 0 else INF,
+			fit.y / b.size.y if fit.y > 0 else INF,
+			fit.z / b.size.z if fit.z > 0 else INF)
+		if stretch:
+			# Axes without a target follow the smallest given scale (keeps thin things in proportion).
+			var m := minf(r.x, minf(r.y, r.z))
+			s = Vector3(r.x if r.x != INF else m, r.y if r.y != INF else m, r.z if r.z != INF else m)
+		else:
+			var u := minf(r.x, minf(r.y, r.z))
+			s = Vector3.ONE * (u if u != INF else 1.0)
+	return s
+
+
+## The model's mesh triangles (PackedVector3Array, 3 per triangle) in the space of the holder place() makes
+## (bottom-centre on the origin, scaled for `fit`, before the yaw), one entry per mesh part: [[part name, faces]].
+## Works without a renderer (dedicated server) as long as the .glb is there; [] if it isn't.
+static func faces(name: String, fit := Vector3.ZERO, stretch := false) -> Array:
+	var n := spawn(name)
+	if n == null:
+		return []
+	var b: AABB = _aabbs.get(name, bounds(n))
+	var s := fit_scale(b, fit, stretch)
+	var root := Transform3D(Basis.from_scale(s), -Vector3((b.position.x + b.size.x * 0.5) * s.x, b.position.y * s.y, (b.position.z + b.size.z * 0.5) * s.z))
+	var out: Array = []
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var xf := root * _rel_xf(n, m)
+		var f := m.mesh.get_faces()
+		for i in f.size():
+			f[i] = xf * f[i]
+		out.append([str(m.name), f])
+	n.free()
+	return out
 
 
 ## Set while placing background scenery (Build.surround) so it skips outlines.

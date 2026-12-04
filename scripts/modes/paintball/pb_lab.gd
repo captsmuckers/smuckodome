@@ -11,7 +11,8 @@ extends RefCounted
 ##   paintball_storm (THUNDERSTORM strikes: nobody twice in a row, once per 15 s at most, a shove, never a
 ##   knock-down), paintball_bucket (hold LMB on the base paint bucket: reserve refills, no shot fired; the
 ##   other team's bucket refuses), paintball_overtime (time runs out with both teams standing: the drip
-##   ends it, one winner).
+##   ends it, one winner), paintball_hitbox_culdesac (paint against the CUL-DE-SAC moving van: lines just
+##   over / beside its silhouette pass, just inside hit, real shots over the hood pass and into the side hit).
 
 const Guns = preload("res://scripts/modes/paintball/guns.gd")
 const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
@@ -247,12 +248,179 @@ static func _mechanic(m, dt: float) -> void:
 			_lab_bucket(m, L, host, dt)
 		"paintball_overtime":
 			_lab_overtime(m, L, host, dt)
+		"paintball_hitbox_culdesac":
+			_lab_hitbox(m, L, host, dt)
 		_:
 			if Net.lab.begins_with("paintball_tramp_"):
 				_lab_tramp(m, L, host, dt)
 				return
 			print("LAB %s FAIL: unknown paintball scenario" % Net.lab)
 			m.game.get_tree().quit()
+
+
+## The moving van in the CUL-DE-SAC turning circle (playtest 2026-12-04: its box was far bigger than the
+## model). A copy of the van's drawn triangles goes on an audit-only layer; then paint rays
+## (paintball.gd paint_ray, what shots use) are fired along lines that skim its silhouette, 10 cm outside
+## (must pass) and 10 cm inside (must hit, within 10 cm of the drawn surface): over the roof line from
+## both sides at every 20 cm along the van, past both ends and both sides, down onto it from above, and
+## between the wheels under it. Then real shots (shoot(), no spread): from the kerb over the hood at head
+## height (they used to splat on the old box) and into the cargo side (they splat on the van).
+const VIS := 1 << 30
+
+
+static func _lab_hitbox(m, L: Dictionary, host, dt: float) -> void:
+	var ds: Array = L["_d"]
+	_hold_dummies(m, L, [Vector3(-19, 1.0, -8), Vector3(19, 1.0, 8), Vector3(-19, 1.0, 8)])
+	var ph: int = L["_ph"]
+	if ph == 0:
+		var van: Node3D = null
+		for n in m.find_children("delivery", "Node3D", true, false):
+			van = n
+		if van == null:
+			L["ok"] = false
+			L["why"] = "no van model"
+			m.lab_report()
+			L["_ph"] = 99
+			return
+		var faces := PackedVector3Array()
+		for mi in van.find_children("*", "MeshInstance3D", true, false):
+			var f: PackedVector3Array = (mi as MeshInstance3D).mesh.get_faces()
+			for i in f.size():
+				f[i] = (mi as MeshInstance3D).global_transform * f[i]
+			faces.append_array(f)
+		var ab := AABB(faces[0], Vector3.ZERO)
+		for v in faces:
+			ab = ab.expand(v)
+		var sb := StaticBody3D.new()
+		sb.collision_layer = VIS
+		sb.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(faces)
+		cs.shape = sh
+		sb.add_child(cs)
+		m.add_child(sb)
+		L["_vis"] = sb
+		L["_ab"] = ab
+		L["van"] = "%s" % ab
+		L["_ph"] = 1
+		return
+	if ph == 1:   # (one physics tick for the copy to land)
+		L["_ph"] = 2
+		return
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var ab: AABB = L["_ab"]
+	var rids: Array = m._player_rids()
+	if ph == 2:
+		var res := {"lines": 0, "pass_lines": 0, "hit_lines": 0, "bad": []}
+		var vis_ray := func(a: Vector3, b: Vector3) -> Dictionary:
+			var q := PhysicsRayQueryParameters3D.create(a, b, VIS)
+			return space.intersect_ray(q)
+		var near_van := func(h: Dictionary) -> bool:
+			return not h.is_empty() and ab.grow(0.3).has_point(h.position)
+		# a line: the paint ray must agree with the drawn van (both miss, or both hit within 10 cm)
+		var check := func(a: Vector3, b: Vector3, want: String) -> void:
+			var hv: Dictionary = vis_ray.call(a, b)
+			var hp: Dictionary = m.paint_ray(space, a, b, rids)
+			var v_hit: bool = near_van.call(hv)
+			var p_hit: bool = near_van.call(hp)
+			if want == "pass" and v_hit:
+				return   # (the line isn't clear of the van after all: skip it)
+			if want == "hit" and not v_hit:
+				return
+			res.lines += 1
+			res[want + "_lines"] += 1
+			var ok: bool = v_hit == p_hit and (not v_hit or (hv.position as Vector3).distance_to(hp.position) <= 0.1)
+			if not ok and (res.bad as Array).size() < 12:
+				(res.bad as Array).append("%s %s->%s paint %s" % [want, a.snapped(Vector3.ONE * 0.01), b.snapped(Vector3.ONE * 0.01), hp.get("position", "miss")])
+		# the roof line seen from the side: its top at every 20 cm along the van (z), over its width
+		var z := ab.position.z - 0.31
+		while z <= ab.end.z + 0.3:
+			var top := -INF
+			var x := ab.position.x + 0.1
+			while x < ab.end.x:
+				var h: Dictionary = vis_ray.call(Vector3(x, ab.end.y + 2.0, z), Vector3(x, 0.05, z))
+				if not h.is_empty():
+					top = maxf(top, (h.position as Vector3).y)
+				x += 0.2
+			for sx in [1.0, -1.0]:
+				var a0 := Vector3(sx * (ab.end.x + 3.0), 0, z)
+				var b0 := Vector3(-sx * (ab.end.x + 3.0), 0, z)
+				if top > -INF:
+					check.call(a0 + Vector3.UP * (top + 0.1), b0 + Vector3.UP * (top + 0.1), "pass")
+					check.call(a0 + Vector3.UP * (top - 0.1), b0 + Vector3.UP * (top - 0.1), "hit")
+				for y in [0.15, 0.7, 1.4, 2.2]:
+					check.call(a0 + Vector3.UP * y, b0 + Vector3.UP * y, "pass" if top == -INF else "hit")
+			z += 0.2
+		# past the ends and the sides: 10 cm outside / inside the footprint, at several heights
+		for y in [0.7, 1.2, 1.8, 2.4]:
+			for sx in [1.0, -1.0]:
+				var xo: float = (ab.end.x if sx > 0 else ab.position.x) + sx * 0.1
+				var xi: float = (ab.end.x if sx > 0 else ab.position.x) - sx * 0.1
+				check.call(Vector3(xo, y, ab.position.z - 3), Vector3(xo, y, ab.end.z + 3), "pass")
+				check.call(Vector3(xi, y, ab.position.z - 3), Vector3(xi, y, ab.end.z + 3), "hit")
+			for sz in [1.0, -1.0]:
+				var zo: float = (ab.end.z if sz > 0 else ab.position.z) + sz * 0.1
+				var zi: float = (ab.end.z if sz > 0 else ab.position.z) - sz * 0.1
+				check.call(Vector3(ab.position.x - 3, y, zo), Vector3(ab.end.x + 3, y, zo), "pass")
+				check.call(Vector3(ab.position.x - 3, y, zi), Vector3(ab.end.x + 3, y, zi), "hit")
+		# from above, on a grid over the footprint and a little round it
+		var gx := ab.position.x - 0.32   # (off the box's own edges: a ray exactly along a face proves nothing)
+		while gx <= ab.end.x + 0.3:
+			var gz := ab.position.z - 0.32
+			while gz <= ab.end.z + 0.3:
+				var a := Vector3(gx, ab.end.y + 2.0, gz)
+				var b := Vector3(gx, 0.05, gz)
+				check.call(a, b, "hit" if not (vis_ray.call(a, b) as Dictionary).is_empty() else "pass")
+				gz += 0.3
+			gx += 0.25
+		L["geo"] = {"lines": res.lines, "pass_lines": res.pass_lines, "hit_lines": res.hit_lines, "bad": (res.bad as Array).size()}
+		if not (res.bad as Array).is_empty():
+			L["bad"] = res.bad
+		L["_geo_ok"] = (res.bad as Array).is_empty() and int(res.pass_lines) >= 60 and int(res.hit_lines) >= 60
+		L["_ph"] = 3
+		L["_t"] = 0.0
+		return
+	# Real shots: the host at the kerb, the SLUGGER, no spread (shoot() is the mode's own resolution)
+	var shots := [
+		# [host position, aim point, expect]
+		[Vector3(ab.end.x + 5.5, 1.0, ab.end.z - 0.7), Vector3(ab.position.x - 6.0, 1.7, ab.end.z - 0.7), "over the hood"],
+		[Vector3(ab.end.x + 5.5, 1.0, ab.get_center().z - 1.5), Vector3(ab.get_center().x, 1.4, ab.get_center().z - 1.5), "into the side"],
+		[Vector3(ab.position.x - 5.5, 1.0, ab.end.z - 0.7), Vector3(ab.end.x + 6.0, 1.7, ab.end.z - 0.7), "over the hood (other side)"],
+	]
+	var k := ph - 3
+	if k >= shots.size():
+		L["ok"] = bool(L["_geo_ok"]) and bool(L.get("_shots_ok", true))
+		m.lab_report()
+		L["_ph"] = 99
+		return
+	var sp: Array = shots[k]
+	_place(host, sp[0])
+	var ca := _cam_at(host, sp[1])
+	m.game.inputs[1] = {"m": Vector2.ZERO, "a": (ca[1] as Vector3).normalized(), "b": 4, "o": ca[0]}
+	if float(L["_t"]) < 0.3:
+		return
+	L["_ends"] = []
+	m.shoot(host, 0.0, Guns.w("slugger"), m._clock)
+	var e: Vector3 = (L["_ends"] as Array)[0] if not (L["_ends"] as Array).is_empty() else Vector3.INF
+	var ok := false
+	if str(sp[2]).begins_with("over the hood"):
+		ok = e == Vector3.INF or not ab.grow(0.05).has_point(e)   # nothing on the van: lands beyond it
+	else:
+		# on the van, on its drawn surface (within 10 cm of a drawn triangle)
+		var sq := PhysicsShapeQueryParameters3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = 0.1
+		sq.shape = sph
+		sq.transform = Transform3D(Basis(), e if e != Vector3.INF else Vector3(0, -100, 0))
+		sq.collision_mask = VIS
+		ok = e != Vector3.INF and ab.grow(0.05).has_point(e) and not space.intersect_shape(sq, 1).is_empty()
+	var sr: Array = L.get("shots", [])
+	sr.append("%s: %s %s" % [sp[2], "ok" if ok else "FAIL", e.snapped(Vector3.ONE * 0.01)])
+	L["shots"] = sr
+	L["_shots_ok"] = bool(L.get("_shots_ok", true)) and ok
+	L["_ph"] = ph + 1
+	L["_t"] = 0.0
 
 
 static func _hold_dummies(m, L: Dictionary, spots: Array) -> void:

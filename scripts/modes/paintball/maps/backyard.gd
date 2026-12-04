@@ -2,6 +2,8 @@ extends "res://scripts/modes/paintball/pb_map.gd"
 ## THE BACKYARD: the original fenced lawn. Bases east and west, a kiddie pool in the middle, a shed to the
 ## north, hedges for cover, two trampolines, heckler decks north and south.
 
+const Kit = preload("res://scripts/modes/paintball/maps/pb_kit.gd")
+
 const GRASS := Color(0.36, 0.62, 0.28)
 const WOOD := Color(0.55, 0.38, 0.22)
 const DARK_WOOD := Color(0.32, 0.2, 0.12)
@@ -60,14 +62,17 @@ func build(m) -> void:
 	for i in 9:
 		Build.box(m, Vector3(HALF_X * 2, 0.01, 1.6), Vector3(0, 0.006, -HALF_Z + 1.5 + i * 3.0), GRASS.lightened(0.08), Vector3.ZERO, false)
 	# Fences (left/right behind the bases), decks north and south for the eliminated
-	Build.fence_wall(m, Vector3(0.2, 1.4, HALF_Z * 2), Vector3(-HALF_X - 1.2, 0.7, 0))
-	Build.fence_wall(m, Vector3(0.2, 1.4, HALF_Z * 2), Vector3(HALF_X + 1.2, 0.7, 0))
+	Kit.fence_wall(m, Vector3(0.2, 1.4, HALF_Z * 2), Vector3(-HALF_X - 1.2, 0.7, 0))
+	Kit.fence_wall(m, Vector3(0.2, 1.4, HALF_Z * 2), Vector3(HALF_X + 1.2, 0.7, 0))
 	for s in [-1.0, 1.0]:
 		var dz: float = s * deck_z
 		Build.box(m, Vector3(28, 2.2, 3.2), Vector3(0, 1.1, dz + s * 0.6), WOOD)
 		Build.box(m, Vector3(28.4, 0.12, 3.4), Vector3(0, 2.26, dz + s * 0.6), DARK_WOOD, Vector3.ZERO, false)
 		Build.box(m, Vector3(HALF_X * 2 + 2.6, 1.2, 0.2), Vector3(0, 0.6, s * (HALF_Z + 1.2)), WHITE)   # low wall under the deck rail
-		Build.fence_line(m, Vector3(-14, 2.3, dz - s * 0.9), Vector3(14, 2.3, dz - s * 0.9), "suburban/fence", 1.75, 0.9)
+		var rail := Node3D.new()   # (the hecklers' rail: out of play; scripts/hitbox_audit.gd skips it)
+		rail.set_meta("hitbox_skip", "deck")
+		m.add_child(rail)
+		Build.fence_line(rail, Vector3(-14, 2.3, dz - s * 0.9), Vector3(14, 2.3, dz - s * 0.9), "suburban/fence", 1.75, 0.9)
 		Build.barrier(m, Vector3(30, 3.0, 0.3), Vector3(0, 3.6, dz - s * 1.0))     # hecklers stay on the deck
 		Build.barrier(m, Vector3(0.3, 3.0, 4), Vector3(-14.2, 3.6, dz + s * 0.6))
 		Build.barrier(m, Vector3(0.3, 3.0, 4), Vector3(14.2, 3.6, dz + s * 0.6))
@@ -77,6 +82,7 @@ func build(m) -> void:
 		var b: Vector3 = bases[t]
 		Build.box(m, Vector3(4.0, 0.02, 7.0), b + Vector3(0, 0.012, 0), Color(TEAM_COLORS[t], 0.8), Vector3.ZERO, false)
 		var bucket: Vector3 = buckets[t]
+		Kit.bucket_body(m, bucket)
 		if Build.model(m, "survival/bucket", bucket, Vector3(0, 0.7, 0)) == null:
 			Build.cyl(m, 0.35, 0.6, bucket + Vector3(0, 0.3, 0), TEAM_COLORS[t], Vector3.ZERO, false)
 		Build.cyl(m, 0.3, 0.05, bucket + Vector3(0, 0.62, 0), TEAM_COLORS[t], Vector3.ZERO, false)
@@ -101,26 +107,39 @@ func build(m) -> void:
 	# Sprinkler heads (flush with the lawn until they come on)
 	for s in sprinklers:
 		Build.cyl(m, 0.12, 0.1, s + Vector3(0, 0.05, 0), Color(0.3, 0.3, 0.3), Vector3.ZERO, false)
-	# Trees in the corners (trunk collider, model on top)
+	# Trees in the corners (a trunk collider that follows the model's trunk, model on top)
 	for c in [Vector3(-14.5, 0, -10.5), Vector3(14.5, 0, 10.5)]:
-		Build.collider(m, Vector3(0.7, 4, 0.7), c + Vector3(0, 2, 0))
-		if Build.model(m, "nature/tree_oak", c, Vector3(0, 6.5, 0)) == null:
-			Build.cyl(m, 0.35, 4, c + Vector3(0, 2, 0), DARK_WOOD, Vector3.ZERO, false)
+		Kit.tree(m, c, "nature/tree_oak", 6.5, 0.7)
 	# Gary and Linda, the neighbours (blower round)
 	for g in [[Vector3(12.5, 2.3, -deck_z - 1.6), 0.0], [Vector3(-12.5, 2.3, deck_z + 1.6), 180.0]]:
 		var n := Build.model(m, "characters/character-male-d" if g[1] == 0.0 else "characters/character-female-c", g[0], Vector3(0, 1.7, 0), g[1])
 		if n != null:
 			Build.Models.play(n, "idle")
+			n.set_meta("hitbox_skip", "deck")   # (behind the hecklers' rail: out of play)
 	Build.surround(m, Vector3(0, 0, 0), Vector2(HALF_X + 2, deck_z + 3), 27, "nswe")
 
 
 func props(m) -> void:
 	for s in [-1.0, 1.0]:
-		m.furniture("", {"size": Vector3(0.7, 0.8, 1.6), "color": Color(0.95, 0.95, 0.95), "model": "furniture/loungeChair", "model_yaw": 90.0, "mass": 18.0, "fragility": 0.0}, Vector3(s * 4.5, 0.5, -0.8))
+		# (boxes that follow the models, hitbox audit 2026-12-04: one 0.7 x 0.8 x 1.6 box stopped paint over the seat)
+		m.furniture("", {"color": Color(0.95, 0.95, 0.95), "model": "furniture/loungeChair", "model_yaw": 90.0, "mass": 18.0, "fragility": 0.0, "parts": [
+			{"size": Vector3(0.7, 0.4, 1.6), "offset": Vector3(0, -0.2, 0), "color": Color(0.95, 0.95, 0.95)},           # seat
+			{"size": Vector3(0.15, 0.8, 1.0), "offset": Vector3(-0.275, 0, 0), "color": Color(0.95, 0.95, 0.95)},        # back
+			{"size": Vector3(0.7, 0.65, 0.3), "offset": Vector3(0, -0.075, 0.65), "color": Color(0.95, 0.95, 0.95)},     # arms
+			{"size": Vector3(0.7, 0.65, 0.3), "offset": Vector3(0, -0.075, -0.65), "color": Color(0.95, 0.95, 0.95)}]}, Vector3(s * 4.5, 0.5, -0.8))
 		m.furniture("", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.35, 0.4, 0.38), "model": "furniture/trashcan", "mass": 12.0, "fragility": 0.0}, Vector3(s * 12.5, 0.5, 9.5))
 		m.furniture("", {"size": Vector3(0.8, 1.0, 0.8), "color": BLACK, "mass": 30.0, "fragility": 0.0, "parts": [
 			{"size": Vector3(0.9, 0.5, 0.6), "offset": Vector3(0, 0.35, 0), "color": Color(0.15, 0.15, 0.15)},
 			{"size": Vector3(0.1, 0.6, 0.1), "offset": Vector3(-0.35, -0.2, 0), "color": Color(0.3, 0.3, 0.3)},
 			{"size": Vector3(0.1, 0.6, 0.1), "offset": Vector3(0.35, -0.2, 0), "color": Color(0.3, 0.3, 0.3)}]}, Vector3(s * 12.0, 0.6, -10.0))
 		m.furniture("", {"size": Vector3(1.0, 1.0, 1.0), "color": Color(0.7, 0.55, 0.35), "model": "survival/box-large", "mass": 15.0, "fragility": 0.0}, Vector3(s * 6.0, 0.6, 10.5))
-	m.furniture("", {"size": TABLE[1], "color": WOOD, "model": "furniture/table", "mass": 45.0, "fragility": 0.0}, TABLE[0] + Vector3(0, 0.5, 0))
+	var tx: float = TABLE[1].x * 0.5
+	m.furniture("", {"color": WOOD, "model": "furniture/table", "mass": 45.0, "fragility": 0.0, "parts": [
+		{"size": Vector3(TABLE[1].x, 0.2, TABLE[1].z), "offset": Vector3(0, 0.3, 0), "color": WOOD},                  # top
+		{"size": Vector3(0.15, 0.6, 0.1), "offset": Vector3(-tx + 0.075, -0.1, -0.45), "color": WOOD},              # legs
+		{"size": Vector3(0.15, 0.6, 0.1), "offset": Vector3(tx - 0.075, -0.1, -0.45), "color": WOOD},
+		{"size": Vector3(0.15, 0.6, 0.1), "offset": Vector3(-tx + 0.075, -0.1, 0.45), "color": WOOD},
+		{"size": Vector3(0.15, 0.6, 0.1), "offset": Vector3(tx - 0.075, -0.1, 0.45), "color": WOOD},
+		{"size": Vector3(TABLE[1].x - 0.2, 0.1, 0.1), "offset": Vector3(0, -0.25, 0), "color": WOOD},               # stretchers
+		{"size": Vector3(0.1, 0.1, 0.8), "offset": Vector3(-tx + 0.075, -0.25, 0), "color": WOOD},
+		{"size": Vector3(0.1, 0.1, 0.8), "offset": Vector3(tx - 0.075, -0.25, 0), "color": WOOD}]}, TABLE[0] + Vector3(0, 0.5, 0))
