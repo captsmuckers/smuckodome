@@ -217,6 +217,8 @@ and up) get a single casino-wide line, at most one every 10 s.
   wheel spins it looks down on the wheel from over the table.
 
 ### 3.3 Craps ("BACKYARD CRAPS")
+- **Where (2026-12-03):** in THE BACK ROOM (3.17), its north half (`Layout.PIT` (-9.4, 16.9)): the owner, "The craps table
+  is still in the way. Make a new room and move that and the snail race in there." Nothing else about it changed.
 - **The look:** a sunken felt pit (6 x 3 m), with a padded back wall covered in rubber pyramids, **oversized fuzzy dice** (0.3 m) and
   Dale's hook stick. A POINT puck on the felt (OFF on the come-out).
 - **Simplified rules:** come-out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the POINT (a big puck on the felt).
@@ -250,7 +252,32 @@ and up) get a single casino-wide line, at most one every 10 s.
   (angle, speed, friction, peg ticks), sent to clients as start state + seed, so every client animates it exactly. A drunk
   spinner may fall into the wheel.
 
-### 3.5 Snail Derby (horse-race betting, on the bar top)
+### 3.5 Snail Derby (horse-race betting; on its own track in THE BACK ROOM since 2026-12-03)
+- **As built, round 3 (2026-12-03, the owner: "the snail race needs work and it needs to be moved somewhere else"):**
+  - **The track** (`casino/derby.gd`, constants `Layout.TRACK_*`): a raised 10 m table along the Back Room's south half,
+    6 lanes of 0.3 m (felt tinted with each snail's colour, its number at the gate), brass rails, 1/4 1/2 3/4 posts, a
+    checkered finish with one post and a FINISH sign on the far rail. The snails run east to west: left to right for
+    someone at the consoles. They're 3x the old bar-top size: a shell in their colour with the number on it, eye stalks.
+    They wobble while they crawl; a resting snail stops (one in three tips over).
+  - **The tote board** (7 m on the far wall, facing the consoles): POST TIME IN n / AND THEY'RE OFF! / "TURBO WINS 4:1
+    10 PAYS 50"; a row per snail (colour, number, name, odds, and its form between races or its place 1ST..6TH during
+    the race); under it the race call.
+  - **Four consoles** (DERBY 1-4, east to west) in front of the track: console 1 keeps the old ids ("s3", "k5": shared,
+    like before), 2-4 are places "c1." "c2." "c3." (one player each), so four people bet at once without crowding. Each
+    has the keypad (10-100), its LED, six snail buttons with the odds over them, and under each your chips **and what
+    they'd pay** ("25 / PAYS 125"; after the race the winner's label says "PAID 125"). A bet flashes "25 ON TURBO /
+    PAYS 125" on the LED; the race LED counts down, then calls the race, then the winner.
+  - **Pacing:** 50 s of betting (was 80), a 20 s race, 9 s of result: a race every ~80 s.
+  - **The show** (the winner is still drawn at post time at the posted odds; the curves are made up round it): the winner
+    is a closer about half the time (slow out of the gate, flies down the stretch), another snail goes out in front and
+    fades, and about 4 races in 10 are a **photo finish** (the runner-up under 0.45 s behind). The race call (every client
+    makes the same one from the curves): "GARY GETS AWAY FIRST", "TURBO TAKES THE LEAD", "NUGGET STOPS FOR A NAP",
+    "THE STRETCH: TURBO, GARY", "NECK AND NECK...", "PHOTO FINISH!" (a camera flash at the line), "TURBO BY A SHELL!".
+  - **Camera:** at a console between races, your eyes over it; during the race it rides along the near rail with the
+    leader, and for the last 18% of the track sits low past the finish looking back up the lanes.
+  - **Late joiners:** someone who comes in mid-race gets the race from where it is (was: replayed from the gate), and the
+    state carries the race clock, so a client that hitches snaps back in step (lab `casino_derby_net`).
+  - **Odds unchanged:** ~88% a card, never over 95% (`casino_fair`, `casino_games`).
 - **The look:** a little 6-lane racetrack inlaid down the length of the 12 m bar top. **Wind-up toy snails** with numbered shells
   race every 2 minutes. A tote board above the bar shows the odds (2:1 to 8:1, each snail with a "form" line:
   "Gary: hates loud noises").
@@ -464,6 +491,24 @@ hover label of the aimed button).
   lies down with stars round his head (nobody's hurt). The far curb cashes out for you.
   RTP measured: **94.6%** (`casino_cross`).
 
+### 3.17 THE BACK ROOM (as built 2026-12-03)
+- **Why:** the owner, after a playtest: "The craps table is still in the way. Make a new room and move that and the snail
+  race in there." The north-east floor where the pit stood is open again (`casino_layout` walks a 2 m lane across it).
+- **The room** (`casino/back_room.gd`, constants in `layout.gd`): the Rec Room's mirror, behind the main room's south
+  wall WEST of the stairs (x -15..-2.6, z 12.4..30.4), through a 3.6 m **doorway** between Grandma's blackjack table and
+  the foot of the stairs (x -6.6..-3.0, 3 m high), so it's the first thing on your left as you come down. A dim,
+  smoky sports-book lounge: darker panelling, oxblood wallpaper, the same plaster and pressed tin up to the ceiling,
+  "THE BACK ROOM" in red neon over the door with "v CRAPS & SNAIL DERBY v" and chaser bulbs, "< BACK TO THE FLOOR"
+  inside. Uncle Rick minds the door (he used to stand by the stairs). A plum runner from the door down the east side
+  and across the room between the games; club chairs with a standing ashtray in two corners, framed snail champions on
+  the west wall, green lamp shades, warm pools of light.
+- **Inside:** craps in the north half (consoles on its north rail facing the door side, Dale behind the padded east wall),
+  a 4 m walkway, then the Snail Derby: its 4 consoles, the track, the tote board on the far wall.
+- `Layout.inside()` covers it (`in_back()`), so the casino's lighting, zone, music, HUD, camera and veil rules all reach
+  it; `Layout.wall_box()` takes in all three rooms; UNSTUCK from it goes to the foot of the stairs, like the Rec Room.
+- **Labs:** `casino_layout` (no overlaps, the "back_room" and "ne_floor" walkways), `walls_lobby`, `unstuck_casino`,
+  `casino_derby_net`, `casino_dice` (the pit works where it is).
+
 ### Parked (not in the plan)
 - **A coin pusher**: great physics, but it's dozens of coin bodies with a big network cost; if wanted, use the pachinko 2D-sim
   approach. Park it until the room proves popular.
@@ -487,6 +532,37 @@ hover label of the aimed button).
   hand-to-mouth animation and a gulp sound). Empty mugs can be thrown like any prop.
 - **Sliding a drink to a friend:** set a full mug on the counter and slap it, and it slides down the bar. Whoever grabs it owns it.
   **Buy a round** (in the picker, 10 chips times the number of people at the bar): Earl slides one to everyone.
+
+- **The drinking bug (fixed 2026-12-03; the owner: "I wasn't able to drink anything I bought at the bar"):** after you
+  press a drink, the rail's camera looks down at the drink buttons; with the mug in your hands the crosshair sat on a
+  button, and {use} on a hovered button is that button's: it **bought another drink** instead of a sip (the labs
+  never saw it: they grabbed and sipped from the server, not by aiming). Now with something in your hands {use} is
+  always the thing's (a sip, a scratch), on the client (`buttons.gd holding_now`) and the server (casino.gd only
+  takes {use} for a button when your hands are empty); {grab} still clicks the buttons. Holding a drink shows one
+  key chip, "{use} sip" ("{use} scratch" for a scratcher). Earl's 8% "having a day" slide that flies off the end
+  now pours you a free one (it's paid for). Lab `casino_drinks`: a real client (a `--join` child of the host, no
+  --bot, only Input actions and the camera) orders every item on the rail by aiming and clicking, picks the mug up,
+  sips 3 times with the crosshair on the rail (where the owner's was), and nothing else gets bought.
+- **THE HUMIDOR (cigars, 2026-12-03; the owner: "add a way to get cigars in the casino for the characters to smoke
+  (including the smoke graphics) so it can match the music in the casino"):** `casino/cigars.gd`, a glass-topped
+  humidor on a stand at the south end of the bar front (where the derby console stood), an open box of cigars on the
+  counter behind it, "CIGARS" in neon. Buttons: **CIGAR 20** (chips, on your bar tab), **CIGAR $2** (Smuckbucks, saved
+  and re-signed), **OUT**; its LED shows your own cigar's time left, else the prices. One at a time.
+  - **On you:** the cigar sits in your mouth on the head bone (it moves with every animation): a tapered brown cigar
+    with a gold band, an ember tip that pulses, grey ash, a thin smoke trail curling off the tip. Every 8-14 s it
+    puffs by itself (the ember flares, then a soft cloud from your mouth, a quiet puff sound); {use} with empty
+    hands, away from any game, the exit and a seat, takes a puff (the "{use} puff" chip shows then). It burns down
+    over 3.5 minutes, getting shorter, then it's out (OUT or leaving puts it out too).
+  - **Networking:** no entity: the server keeps who has one and how long, and sends the set when someone lights, puffs
+    or puts out (plus a 5 s refresh); late joiners get it. Every client draws everyone's.
+  - **Fair:** cosmetic only. The smoke is light (small, mostly see-through, gone in ~2.5 s) and drawn on its own render
+    layer (19) that the casino's close camera leaves out while any machine or table has the camera, so it can never
+    cloud someone's reels, cards, dice or race. Labs `casino_cigar` (buy, refusals, puffs, burn-out, the layer) and
+    `casino_cigar_net` (a real client buys by clicking and puffs with {use}; the host sees it on the client's head).
+- **Coming in** (2026-12-03, the owner: "it looks like 2 things are layered on top of each other when you enter the
+  casino"): Earl's daily stack popped "+1,000 CHIPS" over your head, which from the foot of the stairs sat right on the
+  SMUCKO'S / KARAOKE neon. The pop is gone: the wallet card counts the chips up and pops "+700" by CHIPS. (Grandma's
+  pity stack pops just "GRANDMA" over your head; the number is on the wallet card.)
 
 ### The drinks
 | Drink | Price | Buzz | Extra |
@@ -615,6 +691,8 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
                                    |     ( 4 stations )   BALLOON POP         |
                                    +------------------------------------------+
    THE REC ROOM (as built 2026-11-29): x 2.6..15, z 12.4..28.4, through the archway in the south wall (x 4.5..10).
+   (2026-12-03: craps and the Snail Derby moved to THE BACK ROOM, x -15..-2.6, z 12.4..30.4, through a doorway in the
+   south wall at x -6.6..-3.0, west of the stairs; the humidor stands where the derby console was. Section 3.17.)
 ```
 - **Walking lines:** you come down the stairs at the south and see the wheel straight ahead, the neon bar on the right, and the
   blinking slots on the left. Everything is visible from the door, so there's no confusion about what's in here.
@@ -908,6 +986,10 @@ between players, so it's the only place that needs anything: **free chips stay f
    wallet writes per second.
 6. **Fair play** (`casino/fair_lab.gd`): `casino_fair_touch`, `casino_fair_dice`, `casino_fair_places`,
    `casino_fair_shared`, `casino_fair_poker`, `casino_fair_view` (see "Fair play" in section 5).
+7. **Real clients** (`casino/client_lab.gd`, 2026-12-03): the host starts one headless `--join` child with no --bot,
+   driven only through Input actions and its camera, for what labs with the host as the player can't see:
+   `casino_drinks` (every bar item ordered, picked up and drunk), `casino_cigar_net`, `casino_derby_net`.
+   `casino_cigar` is the humidor's own lab.
 
 ---
 

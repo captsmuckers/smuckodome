@@ -743,11 +743,16 @@ func _process(dt: float) -> void:
 	_ui_tick()
 	# (2026-11-29, the owner: "I'd rather use the left mouse button to click on the buttons than E": {grab}
 	# presses, {use} still does; the server masks your grab while you aim at a button, casino.gd tick)
+	# (2026-12-03, the owner: "I wasn't able to drink anything I bought at the bar". The rail's camera looks at
+	# the drink buttons, so with a mug in your hands the crosshair sat on one and {use} bought another drink
+	# instead of a sip. Holding something, {use} is the thing's (a sip, a scratch); {grab} still clicks.)
+	var use_ok := not holding_now()
+	var clicked := Input.is_action_just_pressed("grab") or (use_ok and Input.is_action_just_pressed("use"))
 	if hover.begins_with("@"):
-		if (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus() and Time.get_ticks_msec() - _asked > 400:
+		if clicked and get_window().has_focus() and Time.get_ticks_msec() - _asked > 400:
 			_asked = Time.get_ticks_msec()
 			ask_enter(hover)   # PLAY: the server puts me in (or says no: a clunk)
-	elif hover != "" and (Input.is_action_just_pressed("grab") or Input.is_action_just_pressed("use")) and get_window().has_focus():
+	elif hover != "" and clicked and get_window().has_focus():
 		var e: Dictionary = all[hover]
 		if e.lit:
 			_predicted[hover] = Time.get_ticks_msec()
@@ -758,6 +763,12 @@ func _process(dt: float) -> void:
 				rpc_id(1, "s_press", e.tid, e.bid)
 		else:
 			AudioX.at("clunk", pos_of(hover), 0.3, 1.5)
+
+
+## Client: I have something in my hands (the server's grab flag on my body).
+func holding_now() -> bool:
+	var me = _me()
+	return me != null and (int(me.net_flags) & 1) != 0
 
 
 func _pick_now() -> String:
