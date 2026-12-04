@@ -12,6 +12,7 @@ const DIST_MIN := 2.5
 const DIST_MAX := 16.0
 const CFG := "user://settings.cfg"
 const Interp = preload("res://scripts/interp.gd")
+const Build = preload("res://scripts/build.gd")
 
 var game
 var cam: Camera3D
@@ -201,7 +202,9 @@ func _process(dt: float) -> void:
 	else:
 		arm.position = Vector3.ZERO
 	cam.fov = (62.0 + extra_fov) * lerpf(1.0, zoom_fov, _zm)
-	arm.spring_length = dist * lerpf(1.0, UP_SHORTEN, _up()) * lerpf(1.0, 0.72, _zm)
+	var want := dist * lerpf(1.0, UP_SHORTEN, _up()) * lerpf(1.0, 0.72, _zm)
+	# Scenery with no collider (the houses and trees round a level, Build.cam_block) stops the arm too.
+	arm.spring_length = Build.cam_clear(arm.global_position, arm.global_basis.z.normalized(), want)
 
 
 ## 0 at level or below, 1 looking up at PITCH_MAX.

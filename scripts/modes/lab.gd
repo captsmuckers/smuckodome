@@ -55,6 +55,11 @@ func server_start() -> void:
 		return   # world-button labs (scripts/world_buttons_lab.gd) and pad_* (scripts/pad_lab.gd), run from mode.gd
 	if scenario == "smooth_motion":
 		return   # scripts/smooth_lab.gd drives it
+	if scenario == "cam_block":   # scripts/cam_lab.gd: the camera stays out of collider-less scenery
+		print("LAB cam_block %s" % JSON.stringify(load("res://scripts/cam_lab.gd").run(self)))
+		_done = true
+		get_tree().quit()
+		return
 	var up := Vector2(0, -1)
 	var right := Vector2(1, 0)
 	var left := Vector2(-1, 0)
