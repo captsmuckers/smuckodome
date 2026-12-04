@@ -26,86 +26,84 @@ Variety-TV captions allowed ("HENSHIN!!", "FINAL ATTACK!").
 
 ---
 
-## 1. SHOGUN SALARYMAN: OFFICE OF HONOR
-Feudal samurai warfare inside a Tokyo office tower. Two clans of salarymen in suits and samurai helmets
-fight for the corner office with umbrella katanas, flying business cards (shuriken) and photocopiers
-turned into catapults. Bowing is a mechanic: bow to an enemy and they *must* bow back (a 1 s stun for
-both), so duels open in a standoff of furious bowing. The CEO's office is the castle keep, guarded by an
-NPC boss who attacks with a karaoke microphone.
+## Round 2 (2026-12-04; the owner passed on all of round 1, listed at the end)
 
-## 2. GIANT ROBOT HAS A BAD DAY
-Everyone together pilots one enormous mech, one player per body part (left arm, right leg, head lasers,
-the coffee machine in the chest). It must save the city from a kaiju, but every part has its own
-controls, so the robot staggers, punches itself and steps on the city it's protecting. The kaiju is
-played by one player in a rubber suit. A transformation sequence plays (with a theme song) every single
-time the robot stands back up.
+**SUPER SENTAI SQUAD vs KAIJU is being built** (docs/designs/sentai_kaiju.md).
 
-## 3. TENTACLE SUSHI ROULETTE
-A conveyor-belt sushi bar where the sushi is alive and fights back. Players are diners grabbing plates
-before they reach the end of the belt. Some plates are a giant octopus that grabs your face, a wasabi
-mountain (you breathe fire and run around), or a pufferfish that inflates you into a floating balloon.
-The chef throws knives in a show of speed; the belt speeds up every round. Most plates stacked wins.
+### A. RUSH HOUR PUSHERS
+A Tokyo commuter train pulls in, already packed. Most players are commuters who *must* get aboard before the doors shut:
+squeeze, climb over people, wedge yourself in sideways. Two players are the white-gloved station pushers, shoving
+bodies in with both hands (and a broom when it gets desperate). Every person crammed in scores for the pushers; every
+commuter left on the platform when the doors close is out. Each train is fuller, with briefcases, a cello, a man
+with a full-size fridge. Ragdoll physics in a tin can.
 
-## 4. ANIME POWER-UP SCREAM-OFF
-Two fighters charge an attack by holding a button **and literally screaming into the mic** (the voice
-level system already exists). Hair turns spiky and glows, the ground cracks, rocks float upward, the
-camera zooms dramatically. A charge takes "three episodes" (a recap screen plays halfway through).
-Whoever releases the biggest beam wins the clash. Teammates can scream to add power to the beam.
+### B. HUMAN BRAIN WALL
+A foam wall with a strange cut-out shape slides toward you down a stage. Bend your ragdoll body into the shape
+(arms, legs and torso on separate keys) to slip through, or get shoved into the pool. The shapes get absurd: a
+crab, a teapot, two people holding hands (team holes), a hole the exact shape of somebody else's previous mistake.
 
-## 5. BULLET TRAIN BENTO RUSH
-A bullet train at 320 km/h; players deliver bento boxes along the **roof**. The wind tries to blow you
-off, tunnels come with an air horn warning (duck or get swept), station platforms pass in a blur, and
-rival delivery crews are on the same roof. Drop a bento and it splats on a passing station's billboard.
-Finale: the train reaches Mt. Fuji and you must throw the last bento into the summit café window.
+### C. SILENT LIBRARY OF PAIN
+Six players sit at a library table in total silence. Each round one is picked by flipping cards and must suffer a
+ridiculous punishment: a giant feather, a pillow cannon, a crab clipped to the nose. **The microphone is the
+referee** (our voice-level system): any noise from anyone costs the whole table points. The others try to make the
+victim laugh by pulling faces. The quietest table wins the grand prize.
 
-## 6. NINJA HOUSE OF A THOUSAND TRAPS
-A huge wooden house full of revolving walls, trapdoors, hidden ladders and fake floors. One team of
-ninjas sneaks through to steal the golden cat statue (a waving lucky cat); the other team are guards
-who know where the switches are. Ninjas can hide as a household object (a paper screen, a vase, a
-bonsai), Prop Hunt style. A smoke bomb vanishing act is on a cooldown.
+### D. MAGICAL GIRL TRANSFORMATION ABUSE
+Everyone is a magical girl (any player, any body) fighting a city-wrecking monster. Transforming takes a full
+40-second sparkle sequence (spinning, ribbons, a theme-song verse), and *nobody may attack you while you transform*:
+it's the rules. So everyone abuses it, transforming over and over to dodge, while the monster waits politely and
+taps its foot. Transform too often and the theme song gets slower and sadder, and the outfit shabbier.
 
-## 7. PACHINKO PILGRIMAGE
-Players **are** the steel balls, dropped into a giant vertical pachinko machine the size of a skyscraper.
-Steer as you fall through pins, spinners and flippers. Land in pockets to unlock FEVER MODE (all the
-lights go berserk, the music doubles speed and the pins start moving). The jackpot pocket at the very
-bottom launches you back to the top in a ball shower. The most jackpots in 3 minutes wins.
+### E. TOILET OF THE FUTURE
+A public restroom with a high-tech toilet that has 48 buttons, none labelled in a way anyone understands. Players
+race to "use" it in turn while the others mash the control panel: bidet jets launch you to the ceiling, the seat
+warmer becomes a hotplate, the music button blasts an orchestra, the deodorizer fogs the room. First to finish
+their business with dignity intact wins. (Diegetic buttons, our favourite kind.)
 
-## 8. MASCOT CIVIL WAR
-Every town has a giant floppy mascot, and today they go to war. Players pick a mascot (a smiling rice
-ball, a melancholy pear, a sumo radish, a peach with sunglasses). The huge heads block your view and the
-suits make you fall over constantly. Events: a mascot sprint, mascot sumo and a final "cuteness pose-off"
-judged by the crowd's cheers. Mascots who fall over must do a cute pose to get back up (hold a button and
-wiggle).
+### F. ONSEN MONKEY KING
+Snow monkeys and one hot spring with room for nobody. Players are monkeys in a snowy mountain bath: shove each other
+out into the cold, steal the warm spot near the hot rock, throw snowballs, and groom an ally to keep them warm.
+Get too cold and you freeze into a monkey popsicle that the others use as a bench. Tourists snap photos for bonus
+points when you look content.
 
-## 9. VENDING MACHINE DATING SIMULATOR
-You are a vending machine, and you're in love with a commuter. Hop around a train station on stubby legs
-and win their heart by dispensing the right drink at the right moment: hot coffee in the cold, a sports
-drink after the run for the train, a mystery-flavour can at the right dramatic moment. Rival vending
-machines try to woo the same commuter by body-checking you into the tracks. Hearts float when they like
-what you served. Finale: a confession scene under the cherry blossoms, in full dating-sim cutscene style.
+### G. MOCHI POUNDING PANIC
+Pairs pound rice cake: one swings the giant wooden mallet, the other flips the mochi by hand between swings. The
+rhythm speeds up like a taiko song; miss the beat and you whack your partner's hand (they go flying, cartoon
+style). The mochi grows huge, eats a player, rolls down the shrine steps and everyone must chase it into the river.
 
-## 10. KARAOKE BOX DEATHMATCH
-A tiny private karaoke room crammed with 8 players, one microphone and a TV. Whoever holds the mic sings
-(the voice volume system scores it) while everyone else tries to steal the mic, mash the song-skip button
-or bring up a duet that splits the points. The room shrinks as the night goes on, the tambourines are
-throwable and the last song before closing is a ballad nobody wants to sing. Points for volume, holding
-the mic and the crowd hitting the tambourine to your rhythm.
+### H. DEKOTORA NEON TRUCK WARS
+Bosozoku biker gangs and dekotora trucks covered in chrome, neon and 400 light bulbs battle on the expressway.
+Every light bulb is armour; every horn plays a different song. Ram rivals to knock their bulbs off, collect them,
+and bolt them onto your own truck until it's a glowing chandelier on wheels that can barely turn. Built on the kart.
+
+### I. CLAW MACHINE PRIZE ESCAPE
+Players are the plush prizes inside a giant arcade claw machine. One player runs the claw from the outside. Prizes
+hide, play dead, push each other into the claw, or try to climb out of the chute themselves. The claw has the
+famous weak grip: it drops almost everything. Get won and you become the next claw operator.
+
+### J. NATTO STICKY SITUATION
+A breakfast table the size of a city block. Fermented natto beans are slippery glue: every bean ball you throw
+sticks players together with stretchy strings. Clumps of four stuck players can only walk together. Pickled plum
+grenades, a soy sauce flood and a rice cooker that erupts every minute. Last unstuck player wins.
 
 ---
 
-## Quick comparison
+## Round 1 (2026-12-03; the owner passed on these)
+Shogun Salaryman, Giant Robot Has a Bad Day, Tentacle Sushi Roulette, Anime Scream-Off, Bullet Train Bento Rush,
+Ninja House of a Thousand Traps, Pachinko Pilgrimage, Mascot Civil War, Vending Machine Dating Sim, Karaoke Box
+Deathmatch. Also from the first pitch: GAUNTLET CASTLE.
+
+## Quick comparison (round 2)
 
 | # | Idea | Players | Built on | Weirdness |
 |---|---|---|---|---|
-| 1 | Shogun Salaryman | 4-16, teams | combat, grabs, siege | high |
-| 2 | Giant Robot Has a Bad Day | 4-6 + 1 kaiju | ragdoll joints, furniture mechs design | max |
-| 3 | Tentacle Sushi Roulette | 2-12, FFA | conveyors, grabs, status effects | high |
-| 4 | Anime Scream-Off | 2-8 | voice level, VFX | max |
-| 5 | Bullet Train Bento Rush | 2-12, teams | carry, wind, moving platform | high |
-| 6 | Ninja House | 4-16, teams | prop hunt (Just A Lamp), traps | medium |
-| 7 | Pachinko Pilgrimage | 2-16, FFA | ball physics, the casino pachinko | high |
-| 8 | Mascot Civil War | 2-16, FFA | ragdolls, sumo, races | high |
-| 9 | Vending Machine Dating Sim | 2-8, FFA | NPC wants, throwing | max |
-| 10 | Karaoke Box Deathmatch | 3-8, FFA | voice level, grab/steal | high |
-
-Recommended home for all of them: segments of **SMUCKO TV JAPAN**, with **GAUNTLET CASTLE** as the finale.
+| A | Rush Hour Pushers | 4-12, 2 pushers | ragdolls, grabs, carry | high |
+| B | Human Brain Wall | 1-12 | ragdoll posing, pool | high |
+| C | Silent Library of Pain | 3-6 | voice level, cards | max |
+| D | Magical Girl Transformation Abuse | 2-8 + monster | combat, VFX | max |
+| E | Toilet of the Future | 2-8 | machine buttons, physics | max |
+| F | Onsen Monkey King | 2-12 | shoving, snowballs | high |
+| G | Mochi Pounding Panic | pairs, 2-12 | rhythm, ragdolls | high |
+| H | Dekotora Neon Truck Wars | 2-12 | the kart code | high |
+| I | Claw Machine Prize Escape | 3-12, 1 claw | grabs, prop hiding | high |
+| J | Natto Sticky Situation | 2-12 | joints between players | max |
