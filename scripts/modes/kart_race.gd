@@ -13,6 +13,7 @@ extends "res://scripts/modes/mode.gd"
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
+const KD = preload("res://scripts/modes/kart/kart_drive.gd")   # the arcade handling (server + own-kart prediction)
 const LAPS := 3
 const BASE_SPEED := 13.5
 const CPU_FILL := 4          # CPU neighbours fill the grid up to this many karts
@@ -32,8 +33,6 @@ const ITEM_HOW := {"pie": "throw ahead", "sprinkler": "drop a trap", "gnome": "d
 	"lemonade": "slippery puddle behind", "floatie": "blocks one hit", "horn": "blast everyone near you",
 	"hoa": "fine everyone ahead", "decoy": "drop a fake item box"}
 ## Drift: charge (seconds) for boost levels 1-3, and how long each boost lasts
-const DRIFT_LVL := [0.7, 1.5, 2.4]
-const DRIFT_BOOST := [0.0, 0.45, 0.8, 1.25]
 const SPARK_COLORS := [Color(0.85, 0.85, 0.8), Color(0.35, 0.65, 1.0), Color(1.0, 0.55, 0.12), Color(1.0, 0.3, 0.85)]
 
 static var last_track := ""
@@ -130,6 +129,10 @@ func _cpu_fill() -> int:
 			return 2
 		"kart_rules":
 			return 4
+		"kart_feel":
+			return 2
+		"kart_net":
+			return 0
 	return CPU_FILL
 
 
@@ -240,9 +243,18 @@ func _spark_burst(pos: Vector3, lvl: int, size: float) -> void:
 	p.finished.connect(p.queue_free)
 
 
-## Client side, every frame: each kart's engine (pitch follows its speed) and tyre squeal (when it slides).
+## Client side, every frame: each kart's engine (pitch follows its speed) and tyre squeal (when it drifts or
+## slides), drift smoke and sparks, boost flames, grass dust (all from the kart's snapshot flags), and for your
+## own kart the speed lines.
 func _process(dt: float) -> void:
-	if Net.dedicated or Audio.i == null or game == null:
+	if Net.lab == "kart_net":
+		_net_lab().pace()
+	elif Net.lab == "kart_net_client" and game != null:
+		_net_lab().client_frame(dt)
+	if Net.dedicated or game == null:
+		return
+	_kart_fx(dt)
+	if Audio.i == null:
 		return
 	if _eng_streams.is_empty():
 		_eng_streams = Audio.load_event("kart_engine")
@@ -254,6 +266,10 @@ func _process(dt: float) -> void:
 			_eng_streams = [null]
 	if _eng_streams[0] == null:
 		return
+	var mine = _my_kart()
+	var revving := false
+	if mine != null and str(_me.get("state", "")) == "grid" and get_window().has_focus():
+		revving = Input.is_action_pressed("move_up") or Input.is_action_pressed("grab")
 	var seen := {}
 	for e in game.entities.values():
 		if not is_instance_valid(e) or not e.has_meta("is_vehicle") or str(e.get("kind")) != "kart":
@@ -263,7 +279,7 @@ func _process(dt: float) -> void:
 		var s = _eng.get(k)
 		if s == null:
 			s = {"e": _loop_player(e, _eng_streams[0], -10.0), "s": _loop_player(e, _skid_streams[0] if not _skid_streams.is_empty() else null, -60.0),
-				"p": e.global_position, "v": 0.0, "slip": 0.0}
+				"p": e.global_position, "v": 0.0, "slip": 0.0, "rev": 0.0}
 			_eng[k] = s
 		var pos: Vector3 = Interp.drawn_pos(e)   # per frame: the tick position would stall every other frame on fast screens
 		var vel: Vector3 = (pos - (s.p as Vector3)) / maxf(dt, 0.001)
@@ -279,18 +295,199 @@ func _process(dt: float) -> void:
 		var prev_v: float = s.v
 		s.v = lerpf(s.v, hv.length(), a)
 		s.slip = lerpf(s.slip, absf(hv.dot(right)) if absf(vel.y) < 3.0 else 0.0, a)
+		var fl := int(e.net_flags)
 		var f := clampf(s.v / BASE_SPEED, 0.0, 1.8)
 		var rev := clampf((s.v - prev_v) / maxf(dt, 0.001) * 0.04, 0.0, 0.25)   # a little extra when accelerating
+		s.rev = lerpf(float(s.rev), 1.0 if (revving and e == mine) else 0.0, 1.0 - exp(-6.0 * dt))
 		if s.e != null:
-			s.e.pitch_scale = 0.72 + f * 1.05 + rev
-			s.e.volume_db = -13.0 + 8.0 * clampf(f, 0.0, 1.0)
+			s.e.pitch_scale = 0.72 + f * 1.0 + rev + float(s.rev) * 0.7 + (0.18 if fl & 32 else 0.0)
+			s.e.volume_db = -13.0 + 8.0 * clampf(f + float(s.rev) * 0.6, 0.0, 1.0)
 		if s.s != null:
+			var drifting := ((fl >> 1) & 7) != 0 and not (fl & 64)
 			var sq := clampf((s.slip - 2.2) / 3.5, 0.0, 1.0) * clampf(s.v / 6.0, 0.0, 1.0)
+			if drifting:
+				sq = maxf(sq, 0.75)
 			s.s.volume_db = linear_to_db(maxf(sq * 0.9, 0.001))
-			s.s.pitch_scale = 0.9 + sq * 0.25
+			s.s.pitch_scale = 0.9 + sq * 0.25 + (0.1 * ((fl >> 1) & 7) if drifting else 0.0)
 	for k in _eng.keys():
 		if not seen.has(k):
 			_eng.erase(k)
+
+
+func _my_kart():
+	if game == null:
+		return null
+	if game.is_server:
+		var r = by_pid.get(Net.my_id())
+		return r.kart if r != null and is_instance_valid(r.kart) else null
+	return _own if _own != null and is_instance_valid(_own) else null
+
+
+const SPARK_TIER := [Color(1.0, 0.85, 0.5), Color(0.3, 0.6, 1.0), Color(1.0, 0.5, 0.1), Color(0.85, 0.3, 1.0)]
+var _fx := {}          # kart instance id -> its emitters
+var _lines: ColorRect = null
+var _lines_amt := 0.0
+
+
+func _kart_fx(dt: float) -> void:
+	var seen := {}
+	for e in game.entities.values():
+		if not is_instance_valid(e) or not e.has_meta("is_vehicle") or str(e.get("kind")) != "kart":
+			continue
+		var k: int = e.get_instance_id()
+		seen[k] = true
+		var x = _fx.get(k)
+		if x == null:
+			x = _make_fx(e)
+			_fx[k] = x
+		var fl := int(e.net_flags)
+		var dl := (fl >> 1) & 7          # 0 none, 1 drifting, 2-4 tiers
+		var air := (fl & 64) != 0
+		var drifting := dl > 0 and not air
+		for p in x.smoke:
+			p.emitting = drifting
+		var tier := dl - 1
+		for p in x.spark:
+			p.emitting = drifting and tier >= 1
+		if drifting and tier >= 1 and int(x.tier) != tier:
+			x.tier = tier
+			var col: Color = SPARK_TIER[tier]
+			for p in x.spark:
+				(p.process_material as ParticleProcessMaterial).color_ramp = Fx.ramp([[0.0, Color(1, 1, 1, 1)], [0.25, col], [1.0, Color(col.r, col.g, col.b, 0)]])
+		x.flame.emitting = (fl & 32) != 0
+		var spd: float = _eng[k].v if _eng.has(k) else 5.0
+		x.dust.emitting = (fl & 256) != 0 and not air and spd > 3.0
+	for k in _fx.keys():
+		if not seen.has(k):
+			_fx.erase(k)
+	_speed_lines(dt)
+
+
+func _make_fx(e: Node3D) -> Dictionary:
+	var x := {"smoke": [], "spark": [], "tier": -1}
+	for side: float in [-1.0, 1.0]:
+		var sm: GPUParticles3D = Fx.emitter({"amount": 6, "life": 0.45, "vel": [0.4, 1.0], "dir": Vector3(0, 0.6, 1), "spread": 35.0,
+			"grav": Vector3(0, 0.6, 0), "scale": [0.15, 0.3], "damp": 1.0, "sphere": 0.06,
+			"colors": [[0.0, Color(0.85, 0.85, 0.85, 0.22)], [1.0, Color(0.8, 0.8, 0.8, 0.0)]]})
+		sm.position = Vector3(side * 0.55, -0.3, 0.75)
+		sm.emitting = false
+		e.add_child(sm)
+		x.smoke.append(sm)
+		var sp: GPUParticles3D = Fx.emitter({"amount": 40, "life": 0.28, "vel": [3.0, 6.0], "dir": Vector3(side * 0.5, 0.6, 1), "spread": 45.0,
+			"grav": Vector3(0, -9.0, 0), "scale": [0.1, 0.2], "sphere": 0.06, "blend": "add",
+			"colors": [[0.0, Color(1, 1, 1, 1)], [1.0, Color(0.3, 0.6, 1.0, 0)]]})
+		sp.position = Vector3(side * 0.55, -0.32, 0.72)
+		sp.emitting = false
+		e.add_child(sp)
+		x.spark.append(sp)
+	var fl: GPUParticles3D = Fx.emitter({"amount": 22, "life": 0.25, "vel": [3.0, 5.0], "dir": Vector3(0, 0.15, 1), "spread": 12.0,
+		"grav": Vector3.ZERO, "scale": [0.3, 0.55], "tex": "flame", "blend": "add", "local": true,
+		"colors": [[0.0, Color(1, 0.95, 0.7, 1)], [0.35, Color(1, 0.55, 0.15, 1)], [1.0, Color(0.7, 0.1, 0.02, 0)]]})
+	fl.position = Vector3(0, -0.05, 0.95)
+	fl.emitting = false
+	e.add_child(fl)
+	x["flame"] = fl
+	var du: GPUParticles3D = Fx.emitter({"amount": 12, "life": 0.7, "vel": [0.3, 1.0], "dir": Vector3(0, 1, 0.5), "spread": 50.0,
+		"grav": Vector3(0, -1.0, 0), "scale": [0.2, 0.4], "box": Vector3(0.6, 0.05, 0.2),
+		"colors": [[0.0, Color(0.45, 0.4, 0.25, 0.35)], [1.0, Color(0.45, 0.4, 0.28, 0.0)]]})
+	du.position = Vector3(0, -0.35, 0.8)
+	du.emitting = false
+	e.add_child(du)
+	x["dust"] = du
+	return x
+
+
+const LINES_SHADER := """
+shader_type canvas_item;
+uniform float amount = 0.0;
+uniform float t = 0.0;
+float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void fragment() {
+	vec2 res = 1.0 / SCREEN_PIXEL_SIZE;
+	vec2 p = (UV - vec2(0.5, 0.45)) * vec2(res.x / res.y, 1.0);
+	float r = length(p);
+	float ang = atan(p.y, p.x) / 6.2831853 + 0.5;
+	float seg = floor(ang * 140.0);
+	float h = hash(seg);
+	float on = step(0.55, h);
+	float w = abs(fract(ang * 140.0) - 0.5);
+	float thin = 1.0 - smoothstep(0.08, 0.32, w);
+	float run = fract(h * 13.0 - t * (1.2 + h * 1.5) + r * 0.8);
+	float dash = smoothstep(0.0, 0.25, run) * (1.0 - smoothstep(0.45, 0.8, run));
+	float edge = smoothstep(0.28, 0.75, r);
+	COLOR = vec4(1.0, 1.0, 1.0, on * thin * dash * edge * amount * 0.38);
+}
+"""
+
+
+## Speed lines round the edge of your screen: boosting (strong), drafting or flat out past top speed (faint).
+func _speed_lines(dt: float) -> void:
+	var mine = _my_kart()
+	var want := 0.0
+	if mine != null:
+		var fl := int(mine.net_flags)
+		if fl & 32:
+			want = 1.0
+		elif fl & 128:
+			want = 0.5
+	_lines_amt = lerpf(_lines_amt, want, 1.0 - exp(-(8.0 if want > _lines_amt else 3.0) * dt))
+	if _lines == null:
+		if _lines_amt < 0.01:
+			return
+		var cl := CanvasLayer.new()
+		cl.layer = -1
+		add_child(cl)
+		_lines = ColorRect.new()
+		_lines.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sh := Shader.new()
+		sh.code = LINES_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		_lines.material = mat
+		cl.add_child(_lines)
+	_lines.visible = _lines_amt > 0.01
+	var m := _lines.material as ShaderMaterial
+	m.set_shader_parameter("amount", _lines_amt)
+	m.set_shader_parameter("t", _clock_f)
+	_clock_f += dt
+
+
+var _clock_f := 0.0
+var _cam := {"p": Vector3.ZERO, "v": Vector3.ZERO, "fov": 0.0, "head": 0.0, "yr": 0.0}
+
+
+## The chase camera for your kart (camera_rig.gd asks): swings in behind fast, leads into turns, shows a bit
+## of the drift angle, widens with speed and kicks out on a boost. Looking round with the mouse/stick wins
+## for a moment, as everywhere.
+func chase_cam(rig, v, dt: float) -> bool:
+	var xf: Transform3D = Interp.drawn(v)
+	var pos := xf.origin
+	var vel := (pos - (_cam.p as Vector3)) / maxf(dt, 0.001)
+	_cam.p = pos
+	if vel.length() > 60.0:
+		vel = Vector3.ZERO
+	_cam.v = (_cam.v as Vector3).lerp(vel, 1.0 - exp(-10.0 * dt))
+	var hv := Vector3(_cam.v.x, 0, _cam.v.z)
+	var fwd := -xf.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var head := atan2(-fwd.x, -fwd.z)
+	var yr := angle_difference(float(_cam.head), head) / maxf(dt, 0.001)
+	_cam.head = head
+	_cam.yr = lerpf(float(_cam.yr), clampf(yr, -4.0, 4.0), 1.0 - exp(-6.0 * dt))
+	var want := head
+	var spd := hv.length()
+	if spd > 3.0 and hv.normalized().dot(fwd) > 0.3:
+		want = head + angle_difference(head, atan2(-hv.x, -hv.z)) * 0.4   # between the nose and where you're going
+	want += clampf(float(_cam.yr) * 0.14, -0.3, 0.3)                     # look into the turn
+	if rig._t - rig._last_look > 0.9:
+		rig.yaw = lerp_angle(rig.yaw, want, 1.0 - exp(-7.0 * dt))
+	var boost := (int(v.net_flags) & 32) != 0
+	var tgt := clampf(spd / BASE_SPEED, 0.0, 1.4) * 5.0 + (12.0 if boost else 0.0)
+	_cam.fov = lerpf(float(_cam.fov), tgt, 1.0 - exp(-(7.0 if tgt > float(_cam.fov) else 2.5) * dt))
+	rig.extra_fov = _cam.fov
+	return true
 
 
 func _loop_player(parent: Node3D, stream, vol: float):
@@ -329,6 +526,10 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 	var v = game.spawn("vehicle", Transform3D(Basis(), g), {"kind": "kart", "color": p.color, "no_exit": true,
 		"model": KART_MODELS[idx % KART_MODELS.size()]})
 	v.locked = state != "race"
+	KD.fit_body(v)
+	for o in racers:
+		if is_instance_valid(o.kart):
+			v.add_collision_exception_with(o.kart)   # kart-on-kart bumps are ours (_bumps): soft, never a pile-up
 	if p.vehicle != null and is_instance_valid(p.vehicle):
 		p.vehicle.remove(p, false)
 	p.global_transform = Transform3D(Basis(), g + Vector3.UP * 1.0)
@@ -338,9 +539,11 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 		"drift": false, "drift_dir": 0.0, "charge": 0.0, "drift_lvl": 0, "drift_fx": 0.0, "spin_t": 0.0, "jet_t": 0.0,
 		"stuck_t": 0.0, "stuck_prog": 0.0, "respawns": 0, "pies_hit": 0, "spun": 0, "drifts": 0, "items": 0,
 		"last_raw": Vector2.ZERO, "last_w": Vector2(99, 99), "surface": "road", "sc": -1, "rank": idx,
-		"lane": randf_range(-2.8, 2.8), "skill": randf_range(0.87, 0.95), "route_i": 0, "route": [], "narrow": [],
+		"lane": randf_range(-2.8, 2.8), "skill": randf_range(0.9, 0.97), "route_i": 0, "route": [], "narrow": [],
 		"sc_take": [], "bot_t": randf_range(1.0, 3.0), "prev_b": 0, "max_v": 0.0, "shield_t": 0.0, "ring": null,
-		"slick_t": 0.0, "fined_t": 0.0, "bdrift": 0.0, "shortcuts": 0, "lap_times": []}
+		"slick_t": 0.0, "fined_t": 0.0, "bdrift": 0.0, "shortcuts": 0, "lap_times": [],
+		"c": KD.new_state(BASE_SPEED), "inp": {}, "kin_q": [], "kin_seq": 0, "kin_last": [Vector2.ZERO, 0], "kin_t": -9.0,
+		"gas_t": -1.0, "draft": 0.0, "pad_cd": 0.0, "bot_gas": randf_range(0.3, 1.0) if cpu and randf() < 0.5 and not Net.lab in ["kart_jump", "kart_items", "kart_drift"] else 0.0}
 	_reroll(r)
 	racers.append(r)
 	by_pid[p.peer_id] = r
@@ -388,20 +591,24 @@ func server_tick(dt: float) -> void:
 		if ceili(_grid_t) != before and _grid_t > 0.0 and before <= 3:
 			game.announce("%d" % ceili(_grid_t), true)
 			snd2("kart_beep", 0.8)
+		for r in racers:
+			_hold_controls(r)
+			_grid_gas(r)
 		if _grid_t <= 0.0:
 			state = "race"
 			race_t = 0.0
 			for r in racers:
 				r.kart.locked = false
 				r.lap_t0 = 0.0
+			_start_boosts()
 			game.announce("GO!", true)
 			snd2("kart_go", 0.9)
-		for r in racers:
-			_hold_controls(r)
 	elif state == "race":
 		race_t += dt
+		_bumps()
 		for r in racers:
 			_racer_tick(r, dt)
+		_shot_tick(dt)
 		_rank()
 		_items_tick(dt)
 		# Once someone finishes, the rest get 30 seconds.
@@ -465,7 +672,7 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	# Surface: road, shortcut or grass
 	var rd: float = T.road_dist(pos)[0]
 	var sd: Array = T.shortcut_dist(pos)
-	if rd < T.W * 0.5 + 0.6:
+	if rd < T.W * 0.5 + 0.6 or r.has("lab_road"):
 		r.surface = "road"
 	elif sd[1] >= 0 and sd[0] < T.shortcuts[sd[1]].w * 0.5 + 0.4:
 		if r.surface != "shortcut" or r.sc != sd[1]:
@@ -489,10 +696,17 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 			r.ring = null
 		else:
 			r.ring.global_transform = Transform3D(Basis(Vector3.UP, _clock * 2.0), v.global_position + Vector3.UP * 0.05)
+	var c: Dictionary = r.c
 	if r.fin:
-		v.top_speed = BASE_SPEED * 0.8
+		c.spin_t = 0.0
+		c.top = BASE_SPEED * 0.8
+		c.base_top = c.top
+		c.grip_k = 1.0
+		c.steer_k = 1.0
 		if r.cpu:
 			_bot_drive(r, dt)
+		else:
+			_human_drive(r, dt, false)
 		return
 	# Speed: rubber band (back of the pack is a bit quicker), surface, HOA fines, spin-outs, the jetpack
 	var n := racers.size()
@@ -500,20 +714,24 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	var spd := BASE_SPEED * (1.0 + 0.06 * f)
 	if r.cpu:
 		spd = BASE_SPEED * r.skill * _cpu_band(r)
-	v.accel = 6.0
-	if r.jet_t <= 0.0:
-		if r.surface == "grass":
-			spd *= T.offroad
-			v.accel = 3.2   # sink into the lawn rather than hit a wall of glue
-		elif r.surface == "shortcut":
-			spd *= float(T.shortcuts[r.sc].speed)
 	r.fined_t = maxf(0.0, r.fined_t - dt)
 	if r.fined_t > 0.0:
 		spd *= 0.7
-	v.top_speed = spd
+	c.base_top = spd   # (boosts go over this, grass doesn't slow a boost)
+	c.accel_k = 1.0
+	if r.jet_t <= 0.0:
+		if r.surface == "grass":
+			spd *= T.offroad
+			c.accel_k = 0.55   # sink into the lawn rather than hit a wall of glue
+		elif r.surface == "shortcut":
+			spd *= float(T.shortcuts[r.sc].speed)
+	c.top = spd
+	c.grip_k = 1.0 if r.slick_t <= 0.0 else 0.08
+	c.steer_k = 1.0 if r.slick_t <= 0.0 else 0.35
 	r.jet_t = maxf(0.0, r.jet_t - dt)
 	if r.jet_t > 0.0:
-		v.boost_t = maxf(v.boost_t, 0.15)
+		c.boost_t = maxf(float(c.boost_t), 0.15)
+		c.boost_pow = COUPON_POW
 		_jet_bowl(r)
 		r.drift_fx -= dt
 		if r.drift_fx <= 0.0:
@@ -522,14 +740,12 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	r.slick_t = maxf(0.0, r.slick_t - dt)
 	if r.spin_t > 0.0:
 		r.spin_t -= dt
-		v.locked = true
-		v.angular_velocity = Vector3(v.angular_velocity.x, 9.0, v.angular_velocity.z)
-		r.drift = false
-		r.charge = 0.0
-		if r.spin_t <= 0.0:
-			v.locked = false
+		c.drift = false
+		c.charge = 0.0
+	c.spin_t = maxf(r.spin_t, 0.0)   # (the mode's spin-out clock is the one that counts)
 	T.on_kart(r, pos)
-	_follow_slope(v)
+	_pads(r, pos, dt)
+	_draft(r, dt)
 	if r.cpu:
 		_bot_drive(r, dt)
 	else:
@@ -547,19 +763,9 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 		_respawn(r, false)
 
 
-## The kart rights itself toward world-up (vehicle.gd). On hills and ramps that digs the nose in, so while
-## it's on the ground we swap that for "level with the ground under you".
-func _follow_slope(v) -> void:
-	var q := PhysicsRayQueryParameters3D.create(v.global_position, v.global_position + Vector3.DOWN * 1.4)
-	q.exclude = [v.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return
-	var n: Vector3 = hit.normal
-	if n.y < 0.75:
-		return   # a wall, not a slope
-	var up: Vector3 = v.global_basis.y
-	v.apply_torque((up.cross(n) - up.cross(Vector3.UP)) * v.mass * 30.0)
+func kart_grounded(v) -> bool:
+	var r = _racer_of(v)
+	return r != null and bool(r.c.gnd)
 
 
 ## CPU rubber band: ahead of every human = ease off; behind every human = push.
@@ -702,6 +908,7 @@ func _respawn(r: Dictionary, fell: bool) -> void:
 	v.locked = false
 	r.drift = false
 	r.charge = 0.0
+	r.c.merge({"drift": false, "charge": 0.0, "lvl": 0, "boost_t": 0.0, "spin_t": 0.0, "steer": 0.0, "wob": 0.0}, true)
 	r.stuck_t = 0.0
 	r.stuck_prog = r.prog
 	r.respawns += 1
@@ -723,106 +930,490 @@ func _respawn(r: Dictionary, fell: bool) -> void:
 
 const DRIFT_BTN := 1 | 16   # Space/A or Shift/LB
 const ITEM_BTN := 4 | 8     # RMB/RB or E/X
+const COUPON_POW := 1.45   # the coupon (the "mushroom"), the jetpack
+const PAD_BOOST := 1.0      # seconds of boost from a boost pad...
+const PAD_POW := 1.38       # ...at this times top speed
+const DRAFT_T := 1.6        # seconds tucked in behind someone for a slipstream boost
+const ROCKET := [0.15, 1.15]  # a rocket start: gas pressed with this much countdown left (as the 1 shows) and held
+const FLOOD := 2.2          # pressed earlier than this: the engine floods (a slow start)
 
 
-func _human_drive(r: Dictionary, dt: float) -> void:
-	var v = r.kart
-	var inp: Dictionary = game.inputs.get(r.pid, {})
-	var b: int = inp.get("b", 0)
+## A human's controls this tick -> r.inp for the kart (kart_drive.gd). Clients that predict their own kart
+## send every tick's input numbered (_s_kin); we play them back one per tick so the server drives exactly
+## what the client drove. Anyone else (the host, old clients) goes through game.inputs.
+func _human_drive(r: Dictionary, _dt: float, items := true) -> void:
+	if r.has("lab_auto"):
+		return
+	var raw := Vector2.ZERO
+	var b := 0
+	if _clock - float(r.kin_t) < 0.5:
+		var q: Array = r.kin_q
+		if not q.is_empty():
+			var e: Array = q.pop_front()
+			while q.size() > 3:   # fell behind (a burst after a stall): skip ahead, keeping any button presses
+				var nx: Array = q.pop_front()
+				nx[2] = int(nx[2]) | int(e[2])
+				e = nx
+			r.kin_last = [e[1], e[2]]
+			r.kin_seq = e[0]
+		raw = r.kin_last[0]
+		b = r.kin_last[1]
+	else:
+		var inp: Dictionary = game.inputs.get(r.pid, {})
+		b = inp.get("b", 0)
+		raw = inp.get("r", Vector2.ZERO)
 	var pressed: int = b & ~int(r.prev_b)
 	r.prev_b = b
-	if pressed & ITEM_BTN:
+	if items and (pressed & ITEM_BTN):
 		_use_item(r)
-	if not inp.has("r"):
-		return
-	# The raw stick (fresh from the client, or our own rewrite from last tick?)
-	var raw: Vector2 = inp["r"]
-	if raw == r.last_w:
-		raw = r.last_raw
-	r.last_raw = raw
-	var fwd: Vector3 = -v.global_basis.z
-	var speed: float = v.linear_velocity.dot(fwd)
+	r.inp = _ctl_from(raw, b, pressed)
+	if r.has("lab_hold_h"):
+		r.inp = {}
+
+
+## Stick + buttons -> kart controls. W/S or stick: gas / brake + reverse; RT (or LMB) gas, LT brake.
+static func _ctl_from(raw: Vector2, b: int, pressed: int) -> Dictionary:
+	# The move vector comes in clamped to a circle: W+D reads as (0.71, -0.71), which would steer at 71 % with
+	# 71 % gas. Stretch the circle back out to the square, so gas + full lock is both, on keys and on a pad.
+	var mx := maxf(absf(raw.x), absf(raw.y))
+	if mx > 0.01:
+		raw = (raw * (raw.length() / mx)).clamp(-Vector2.ONE, Vector2.ONE)
 	var sx := signf(raw.x) * pow(absf(raw.x), 1.2)   # a touch of stick curve: fine corrections are easier on a pad
-	_drift_step(r, raw, b, pressed, dt)
-	var out := Vector2(sx, raw.y)
-	if r.drift:
-		# While drifting the kart always curves into the drift; the stick tightens (into) or widens (out) it.
-		var into := clampf(raw.x * r.drift_dir, -1.0, 1.0)
-		v.turn_rate = lerpf(1.2, 3.0, (into + 1.0) * 0.5)
-		v.grip = 2.8
-		out.x = r.drift_dir
-	else:
-		# Sharp at low speed, steadier at full speed. Grip high: it goes where you point it.
-		v.turn_rate = lerpf(3.1, 2.4, clampf(absf(speed) / BASE_SPEED, 0.0, 1.0))
-		v.grip = 8.5
-	if r.slick_t > 0.0:
-		v.grip = 0.7
-		out.x *= 0.35
-	inp["r"] = out
-	r.last_w = out
-	# A little air control on jumps: line up the landing
-	if not v._on_ground() and r.spin_t <= 0.0:
-		var av: Vector3 = v.angular_velocity
-		v.angular_velocity = Vector3(av.x, lerpf(av.y, -sx * 1.8, 0.08), av.z)
+	var thr := -raw.y
+	if b & 2:
+		thr = maxf(thr, 1.0)
+	if b & 32:
+		thr = minf(thr, -1.0)
+	return {"steer": sx, "thr": thr, "drift": (b & DRIFT_BTN) != 0, "drift_p": (pressed & DRIFT_BTN) != 0}
 
 
-func _drift_step(r: Dictionary, raw: Vector2, b: int, pressed: int, dt: float) -> void:
+func _racer_of(v):
+	for r in racers:
+		if r.kart == v:
+			return r
+	return null
+
+
+## vehicle.gd hands us every kart's physics tick: the server drives all of them, a client only its own
+## (predicted; everyone else's kart stays a puppet that follows the snapshots).
+func vehicle_step(v, dt: float) -> bool:
+	if not game.is_server:
+		if v == _own:
+			_predict_step(v, dt)
+			return true
+		return false
+	var rr = _racer_of(v)
+	if rr == null:
+		return false
+	var r: Dictionary = rr
+	var c: Dictionary = r.c
+	c.locked = v.locked or state != "race"
+	if not r.cpu and r.pid != 1 and Net.players.has(r.pid) and _clock - float(r.kin_t) < 0.5:
+		_send_ack(r, v)   # (where the input we played last tick left the kart)
+	KD.step(v, c, r.inp, dt, [v.get_rid()])
+	r["kin_done"] = r.kin_seq
+	r.inp["drift_p"] = false   # (a press counts once)
+	r.drift = c.drift
+	r.charge = c.charge
+	r.drift_lvl = c.lvl
+	_kart_events(r, v, c)
+	if v.driver != null and is_instance_valid(v.driver):
+		v.driver.global_transform = v.global_transform * Transform3D(Basis(), v.seat)
+	v.net_flags = _flags(c, v.driver != null, float(r.draft) > 0.35)
+	return true
+
+
+## Kart flags in the snapshots (every client draws sparks, smoke and flames from them; vehicle.gd: bit 0 =
+## has a driver): bits 1-3 drift (1 + tier), 16 drifting right, 32 boosting, 64 airborne, 128 drafting, 256 grass.
+static func _flags(c: Dictionary, driven: bool, drafting: bool) -> int:
+	var f := 1 if driven else 0
+	if c.drift:
+		f |= (1 + int(c.lvl)) << 1
+		if float(c.dir) > 0.0:
+			f |= 16
+	if float(c.boost_t) > 0.0:
+		f |= 32
+	if not c.gnd:
+		f |= 64
+	if drafting:
+		f |= 128
+	if float(c.top) < float(c.base_top) * 0.9:
+		f |= 256
+	return f
+
+
+## What the handling reported this tick: sounds (the driving client already played its own), counters.
+func _kart_events(r: Dictionary, v, c: Dictionary) -> void:
+	var own: int = r.pid if (not r.cpu and _clock - float(r.kin_t) < 0.5) else 0
+	for e in c.events:
+		match str(e[0]):
+			"tier":
+				snd_x("kart_charge", v.global_position, 0.6, 0.9 + int(e[1]) * 0.2, own)
+			"boost":
+				r.drifts += 1
+				lab_m["drift_boosts"] = lab_m.get("drift_boosts", 0) + 1
+				lab_m["drift_level"] = maxi(int(lab_m.get("drift_level", 0)), int(e[1]))
+				lab_m["boost_lvl%d" % int(e[1])] = lab_m.get("boost_lvl%d" % int(e[1]), 0) + 1
+				snd_x("kart_boost", v.global_position, 0.8 + int(e[1]) * 0.2, 1.0, own)
+			"drift":
+				lab_m["drift_starts"] = lab_m.get("drift_starts", 0) + 1
+			"drift_end":
+				lab_m["drift_fizzles"] = lab_m.get("drift_fizzles", 0) + 1
+			"hop":
+				lab_m["hops"] = lab_m.get("hops", 0) + 1
+			"wall":
+				lab_m["wall_hits"] = lab_m.get("wall_hits", 0) + 1
+				snd_x("impact_light", v.global_position, 0.5 + float(e[1]) * 0.6, 1.1, own)
+			"land":
+				if float(e[1]) > 0.35:
+					snd_x("impact_light", v.global_position, 0.4 + float(e[1]) * 0.4, 0.8, own)
+	(c.events as Array).clear()
+
+
+## A 3D one-shot for everyone but `skip` (the driver whose own client already played it, predicted).
+func snd_x(ev: String, pos: Vector3, size := 1.0, pitch := 1.0, skip := 0) -> void:
+	if not Net.dedicated:
+		Audio.at(ev, pos, size, pitch)
+	for pid in Net.audience():
+		if pid != 1 and pid != skip:
+			rpc_id(pid, "_c_snd", ev, pos, size, pitch)
+
+
+## A boost from anything (drift, pad, slipstream, coupon, rocket start): longest wins, strongest wins.
+func _give_boost(r: Dictionary, t: float, pw: float) -> void:
+	var c: Dictionary = r.c
+	c.boost_pow = maxf(pw, float(c.boost_pow)) if float(c.boost_t) > 0.0 else pw
+	c.boost_t = maxf(float(c.boost_t), t)
+
+
+func _boost(r: Dictionary, t: float, size := 1.0, pw := KD.BOOST_POW) -> void:
 	var v = r.kart
-	var fwd: Vector3 = -v.global_basis.z
-	var speed: float = v.linear_velocity.dot(fwd)
-	var held := (b & DRIFT_BTN) != 0
-	var grounded: bool = v._on_ground()
-	if not r.drift:
-		if (pressed & DRIFT_BTN) and grounded and r.spin_t <= 0.0:
-			v.apply_central_impulse(Vector3.UP * 1.6 * v.mass)   # the hop: short, so you keep control
-		if held and absf(raw.x) > 0.3 and speed > 6.0 and r.spin_t <= 0.0:
-			r.drift = true
-			r.drift_dir = signf(raw.x)
-			r.charge = 0.0
-			r.drift_lvl = 0
-		return
-	if not held or speed < 4.0 or r.spin_t > 0.0:
-		_drift_release(r)
-		return
-	var into: bool = signf(raw.x) == r.drift_dir and absf(raw.x) > 0.2
-	if grounded:
-		r.charge += dt * (1.0 + absf(raw.x) * 0.6 if into else 0.6)
-	var lvl := _drift_level(r.charge)
-	if lvl > r.drift_lvl:
-		r.drift_lvl = lvl
-		snd("kart_charge", v.global_position, 0.6, 0.9 + lvl * 0.2)
-	r.drift_fx -= dt
-	if r.drift_fx <= 0.0 and grounded:
-		r.drift_fx = 0.1
-		sparks(v.global_position + v.global_basis.z * 0.8 + Vector3.DOWN * 0.3, lvl, 0.8 + lvl * 0.15, v.global_basis.x * 0.55)
-
-
-func _drift_level(c: float) -> int:
-	var lvl := 0
-	for k in DRIFT_LVL.size():
-		if c > DRIFT_LVL[k]:
-			lvl = k + 1
-	return lvl
-
-
-func _drift_release(r: Dictionary) -> void:
-	var v = r.kart
-	r.drift = false
-	var lvl := _drift_level(r.charge)
-	if lvl > 0:
-		_boost(r, DRIFT_BOOST[lvl], 0.8 + lvl * 0.2)
-		r.drifts += 1
-		lab_m["drift_boosts"] = lab_m.get("drift_boosts", 0) + 1
-		lab_m["drift_level"] = maxi(int(lab_m.get("drift_level", 0)), lvl)
-	r.charge = 0.0
-	r.drift_lvl = 0
-
-
-func _boost(r: Dictionary, t: float, size := 1.0) -> void:
-	var v = r.kart
-	v.boost_t = maxf(v.boost_t, t)
+	_give_boost(r, t, pw)
 	snd("kart_boost", v.global_position, size, 1.0)
-	sparks(v.global_position + v.global_basis.z * 1.1 + Vector3.UP * 0.2, -1, size * 1.3)
+
+
+## Boost pads on the road (track.gd pads): drive over one for a shove.
+func _pads(r: Dictionary, pos: Vector2, dt: float) -> void:
+	r.pad_cd = maxf(0.0, float(r.pad_cd) - dt)
+	if float(r.pad_cd) > 0.0 or not T.on_pad(pos, r.kart.global_position.y):
+		return
+	r.pad_cd = 0.6
+	_give_boost(r, PAD_BOOST, PAD_POW)
+	lab_m["pads"] = lab_m.get("pads", 0) + 1
+	var own: int = r.pid if (not r.cpu and _clock - float(r.kin_t) < 0.5) else 0
+	snd_x("kart_boost", r.kart.global_position, 1.1, 1.15, own)
+
+
+## Slipstream: tucked in close behind another kart at speed charges a draft; hold it DRAFT_T for a boost.
+func _draft(r: Dictionary, dt: float) -> void:
+	var v = r.kart
+	var c: Dictionary = r.c
+	var fw: Vector3 = -v.global_basis.z
+	fw.y = 0.0
+	fw = fw.normalized()
+	var rt := Vector3(-fw.z, 0, fw.x)
+	var behind := false
+	if v.linear_velocity.dot(fw) > float(c.base_top) * 0.7 and c.gnd:
+		for o in racers:
+			if o == r or not is_instance_valid(o.kart):
+				continue
+			var d: Vector3 = o.kart.global_position - v.global_position
+			d.y = 0.0
+			var along := d.dot(fw)
+			if along > 3.0 and along < 12.0 and absf(d.dot(rt)) < 1.3 + along * 0.05 and (-o.kart.global_basis.z).dot(fw) > 0.8:
+				behind = true
+				break
+	r.draft = float(r.draft) + dt if behind else maxf(0.0, float(r.draft) - dt * 2.0)
+	if float(r.draft) >= DRAFT_T:
+		r.draft = 0.0
+		_give_boost(r, 0.9, 1.25)
+		lab_m["drafts"] = lab_m.get("drafts", 0) + 1
+		snd("kart_boost", v.global_position, 0.7, 1.3)
+
+
+## Soft kart-to-kart bumps (karts don't collide in the physics engine: no pile-ups, no flips): overlapping
+## karts are pushed apart and share the closing speed, so a side bump nudges you over instead of stopping you.
+## A boosting kart (or the jetpack) is the heavier one.
+var _bump_cd := {}
+func _bumps() -> void:
+	var n := racers.size()
+	for i in n:
+		var a: Dictionary = racers[i]
+		if not is_instance_valid(a.kart):
+			continue
+		for j in range(i + 1, n):
+			var b: Dictionary = racers[j]
+			if not is_instance_valid(b.kart):
+				continue
+			var d: Vector3 = b.kart.global_position - a.kart.global_position
+			if absf(d.y) > 1.2:
+				continue
+			d.y = 0.0
+			var dist := d.length()
+			if dist > 1.75 or dist < 0.01:
+				continue
+			var nrm := d / dist
+			var va: Vector3 = a.kart.linear_velocity
+			var vb: Vector3 = b.kart.linear_velocity
+			var closing := (va - vb).dot(nrm)
+			var imp := maxf(closing, 0.0) * 0.68 + (1.75 - dist) * 5.0
+			if closing > 0.8:
+				imp = maxf(imp, 2.0)
+			var ha := 0.35 if (float(a.c.boost_t) > 0.0 or a.jet_t > 0.0) else 1.0
+			var hb := 0.35 if (float(b.c.boost_t) > 0.0 or b.jet_t > 0.0) else 1.0
+			var wa := hb / (ha + hb) * 2.0 * 0.5
+			var wb := ha / (ha + hb) * 2.0 * 0.5
+			a.kart.linear_velocity = va - nrm * imp * wa
+			b.kart.linear_velocity = vb + nrm * imp * wb
+			var key := "%d-%d" % [a.pid, b.pid]
+			if closing > 2.0 and _clock - float(_bump_cd.get(key, -9.0)) > 0.4:
+				_bump_cd[key] = _clock
+				lab_m["bumps"] = lab_m.get("bumps", 0) + 1
+				snd("impact_light", a.kart.global_position + d * 0.5, 0.6 + minf(closing / 10.0, 0.6), 0.9)
+
+
+## On the grid: when did you floor it? (a rocket start / a flooded engine at GO)
+func _grid_gas(r: Dictionary) -> void:
+	var thr := 0.0
+	if r.cpu:
+		thr = 1.0 if _grid_t < float(r.get("bot_gas", -1.0)) else 0.0
+	elif _clock - float(r.kin_t) < 0.5:
+		var q: Array = r.kin_q
+		if not q.is_empty():
+			var e: Array = q.back()
+			r.kin_last = [e[1], e[2]]
+			r.kin_seq = e[0]
+			q.clear()
+		thr = _ctl_from(r.kin_last[0], r.kin_last[1], 0).thr
+	else:
+		var inp: Dictionary = game.inputs.get(r.pid, {})
+		thr = _ctl_from(inp.get("r", Vector2.ZERO), int(inp.get("b", 0)), 0).thr
+	if Net.lab == "kart_feel" and r.has("lab_gas"):
+		thr = 1.0 if _grid_t <= float(r.lab_gas) else 0.0
+	if thr > 0.5:
+		if float(r.gas_t) < 0.0:
+			r.gas_t = _grid_t
+	else:
+		r.gas_t = -1.0
+
+
+func _start_boosts() -> void:
+	for r in racers:
+		var t0: float = r.gas_t
+		if t0 > ROCKET[0] and t0 <= ROCKET[1]:
+			_boost(r, 1.1, 1.0, 1.35)
+			r["rocket"] = true
+			lab_m["rockets"] = lab_m.get("rockets", 0) + 1
+		elif t0 > FLOOD:
+			r.c.bog_t = 0.8
+			game.fx("poof", r.kart.global_position + r.kart.global_basis.z * 1.0, 0.6)
+			lab_m["floods"] = lab_m.get("floods", 0) + 1
+		r.gas_t = -1.0
+
+
+# ------------------------------------------------------------------ own-kart prediction (clients)
+# The server owns every kart, but waiting a round trip to see your own kart turn feels like driving through
+# syrup. So a driver's client drives its OWN kart locally with the same handling code (kart_drive.gd) and
+# its own input the moment it's pressed, numbers every tick's input and sends it (_s_kin). The server
+# plays those inputs back one per tick and answers with where the kart really is after each one (_c_ack).
+# The client compares that with where it had the kart after the same input (its history) and eases out
+# the difference (a bump, a pie, a boost pad it missed); a big jump (respawn) is a snap.
+
+var _own = null       # my kart (no longer a puppet: a local physics body, world colliders only)
+var _pc := {}         # its handling state
+var _seq := 0
+var _hist := {}       # seq -> [position, rotation, velocity] after that input
+var _ack: PackedFloat32Array = PackedFloat32Array()
+var _ack_new := false
+var _pprev_b := 0
+var _pstat := {"n": 0, "sum": 0.0, "max": 0.0, "snaps": 0}
+var _cam_v := Vector3.ZERO
+const ACK_LEN := 21
+var _drafting := false
+
+
+func _predict_on(v) -> void:
+	_own = v
+	v.puppet = false
+	v.freeze = false
+	v.collision_layer = 0
+	v.collision_mask = 1
+	KD.fit_body(v)
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	_pc = KD.new_state(BASE_SPEED)
+	_pc.locked = true
+	_hist.clear()
+	_seq = 0
+	_ack_new = false
+
+
+## The client's own input this tick (same rules as game.gd's: focus, menus, the fly-over).
+func _local_kin() -> Array:
+	var raw := Vector2.ZERO
+	var b := 0
+	var hud = game.hud
+	if get_window().has_focus() and not (hud != null and hud.blocking()) and not (hud != null and hud.last_hud.has("pregame")):
+		raw = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		if Input.is_action_pressed("jump"):
+			b |= 1
+		if Input.is_action_pressed("grab"):
+			b |= 2
+		if Input.is_action_pressed("slap"):
+			b |= 4
+		if Input.is_action_pressed("use"):
+			b |= 8
+		if Input.is_action_pressed("sprint"):
+			b |= 16
+		if Input.is_action_pressed("brake"):
+			b |= 32
+	return [raw, b]
+
+
+func _predict_step(v, dt: float) -> void:
+	if _seq > 0:
+		_hist[_seq] = [v.global_position, v.global_basis.get_rotation_quaternion(), v.linear_velocity]
+		_hist.erase(_seq - 90)
+	if _ack_new:
+		_ack_new = false
+		_reconcile(v)
+	var k := _local_kin()
+	_seq += 1
+	rpc_id(1, "_s_kin", _seq, k[0], k[1])
+	var b: int = k[1]
+	var pressed := b & ~_pprev_b
+	_pprev_b = b
+	var inp := _ctl_from(k[0], b, pressed)
+	# boost pads: the server gives the boost too; doing it here as well means no wait for it
+	if T != null and float(_pc.get("pad_cd", 0.0)) <= 0.0 and not _pc.locked and T.on_pad(Vector2(v.global_position.x, v.global_position.z), v.global_position.y):
+		_pc.boost_pow = PAD_POW
+		_pc.boost_t = maxf(float(_pc.boost_t), PAD_BOOST)
+		_pc["pad_cd"] = 0.6
+		Audio.at("kart_boost", v.global_position, 1.1, 1.15)
+	_pc["pad_cd"] = maxf(0.0, float(_pc.get("pad_cd", 0.0)) - dt)
+	KD.step(v, _pc, inp, dt, [v.get_rid()])
+	for e in _pc.events:
+		match str(e[0]):
+			"tier":
+				Audio.at("kart_charge", v.global_position, 0.6, 0.9 + int(e[1]) * 0.2)
+			"boost":
+				Audio.at("kart_boost", v.global_position, 0.8 + int(e[1]) * 0.2, 1.0)
+			"wall":
+				Audio.at("impact_light", v.global_position, 0.5 + float(e[1]) * 0.6, 1.1)
+			"land":
+				if float(e[1]) > 0.35:
+					Audio.at("impact_light", v.global_position, 0.4 + float(e[1]) * 0.4, 0.8)
+	(_pc.events as Array).clear()
+	v.net_flags = _flags(_pc, true, _drafting)
+	# my driver sits in my (predicted) kart, not where the snapshots last had them
+	var me = game.players_by_peer.get(Net.my_id())
+	if me != null and is_instance_valid(me):
+		var xf: Transform3D = v.global_transform * Transform3D(Basis(), v.seat)
+		me.global_transform = xf
+		me._tgt_pos = xf.origin
+		me._tgt_rot = xf.basis.get_rotation_quaternion()
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _s_kin(seq: int, raw: Vector2, b: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var r = by_pid.get(multiplayer.get_remote_sender_id())
+	if r == null or r.cpu or seq <= int(r.get("kin_rx", 0)):
+		return
+	r["kin_rx"] = seq
+	(r.kin_q as Array).append([seq, raw.limit_length(1.0), b])
+	if (r.kin_q as Array).size() > 8:
+		(r.kin_q as Array).pop_front()
+	r.kin_t = _clock
+
+
+func _send_ack(r: Dictionary, v) -> void:
+	var c: Dictionary = r.c
+	var q: Quaternion = v.global_basis.get_rotation_quaternion()
+	var p: Vector3 = v.global_position
+	var lv: Vector3 = v.linear_velocity
+	var a := PackedFloat32Array([float(r.get("kin_done", 0)), p.x, p.y, p.z, q.x, q.y, q.z, q.w, lv.x, lv.y, lv.z,
+		c.boost_t, c.boost_pow, r.spin_t, c.top, c.base_top, c.accel_k, c.grip_k, c.steer_k, 1.0 if c.locked else 0.0,
+		1.0 if float(r.draft) > 0.35 else 0.0])
+	rpc_id(r.pid, "_c_ack", a)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _c_ack(a: PackedFloat32Array) -> void:
+	if a.size() < ACK_LEN:
+		return
+	_ack = a
+	_ack_new = true
+
+
+static func _yaw_of(q: Quaternion) -> float:
+	var f := -(Basis(q).z)
+	return atan2(-f.x, -f.z)
+
+
+func _reconcile(v) -> void:
+	var a := _ack
+	_pc.top = a[14]
+	_pc.base_top = a[15]
+	_pc.accel_k = a[16]
+	_pc.grip_k = a[17]
+	_pc.steer_k = a[18]
+	_pc.locked = a[19] > 0.5
+	_drafting = a[20] > 0.5
+	if a[11] > float(_pc.boost_t) + 0.15:   # a boost we didn't see coming (item, slipstream, rocket start)
+		_pc.boost_t = a[11]
+		_pc.boost_pow = a[12]
+	if a[13] > 0.0 and float(_pc.spin_t) <= 0.0:
+		_pc.spin_t = a[13]
+	var s := int(a[0])
+	var h = _hist.get(s)
+	if h == null:
+		return
+	for k in _hist.keys():
+		if k < s:
+			_hist.erase(k)
+	var sp := Vector3(a[1], a[2], a[3])
+	var sq := Quaternion(a[4], a[5], a[6], a[7]).normalized()
+	var sv := Vector3(a[8], a[9], a[10])
+	var ep: Vector3 = sp - (h[0] as Vector3)
+	var evl: Vector3 = sv - (h[2] as Vector3)
+	var ey := angle_difference(_yaw_of(h[1]), _yaw_of(sq))
+	var e := ep.length()
+	_pstat.n += 1
+	_pstat.sum += e
+	_pstat.max = maxf(float(_pstat.max), e)
+	if e > 4.0:   # respawned, or something big: go there
+		v.global_transform = Transform3D(Basis(sq), sp)
+		v.linear_velocity = sv
+		v.reset_physics_interpolation()
+		_hist.clear()
+		if _seq > 60:   # (one on joining, while the kart is still settling in, doesn't count)
+			_pstat.snaps += 1
+		return
+	var k := 0.25 if e < 1.0 else 0.6
+	var cp := ep * k
+	var cv := evl * k
+	var cy := ey * k
+	var rot := Basis(Vector3.UP, cy)
+	v.global_transform = Transform3D(rot * v.global_basis, v.global_position + cp)
+	v.linear_velocity += cv
+	for kk in _hist.keys():
+		if kk > s:
+			var hh: Array = _hist[kk]
+			hh[0] = (hh[0] as Vector3) + cp
+			hh[1] = Quaternion(Vector3.UP, cy) * (hh[1] as Quaternion)
+			hh[2] = (hh[2] as Vector3) + cv
+
+
+## Labs (net_lab.gd): how far the server's view of my kart was from my prediction of it.
+func lab_pred_stats() -> Dictionary:
+	return {"pred_err": snappedf(float(_pstat.sum) / maxf(1.0, float(_pstat.n)), 0.001), "pred_max": snappedf(float(_pstat.max), 0.01),
+		"snaps": int(_pstat.snaps), "acks": int(_pstat.n)}
+
+
+func own_kart():
+	return _own
 
 
 # ------------------------------------------------------------------ CPU neighbours
@@ -919,36 +1510,86 @@ func _bot_drive(r: Dictionary, dt: float) -> void:
 			aim += rt * (-signf(lat) if absf(lat) > 0.2 else 1.0) * (float(ob[1]) + 2.2)
 	var to := aim - pos
 	var b := 0
+	var c: Dictionary = r.c
+	if r.has("lab_ctl") or r.has("lab_hold"):
+		var lc: Array = r.get("lab_ctl", [0.0, 0.0])
+		r.inp = {"steer": lc[0], "thr": lc[1]}
+		return
 	r.bot_t -= dt
 	if (r.item != "" and r.bot_t <= 0.0) or (r.item != "" and _bot_item_now(r)):
 		b = 4
 		r.bot_t = randf_range(1.5, 4.0)
-	var mv := to.normalized()
-	if r.spin_t > 0.0 or T.bot_hold(pos):
-		mv = Vector2.ZERO
 	if r.has("lab_mv"):
-		mv = r.lab_mv
-	game.inputs[r.pid] = {"m": mv, "b": b}
-	v.turn_rate = 3.0 if r.slick_t <= 0.0 else 1.0
-	v.grip = 8.5 if r.slick_t <= 0.0 else 0.7
-	# Tight corner at speed: pretend-drift (skids, sparks), and take a small boost on the way out
-	var err := absf(fw.angle_to(to.normalized())) if to.length() > 0.1 else 0.0
-	if err > 0.45 and spd > 8.0 and r.spin_t <= 0.0 and not r.fin:
-		r.bdrift += dt
-		r.drift = true
-		r.drift_fx -= dt
-		if r.drift_fx <= 0.0:
-			r.drift_fx = 0.12
-			sparks(v.global_position + v.global_basis.z * 0.8 + Vector3.DOWN * 0.3, 1 if r.bdrift > 0.6 else 0, 0.8)
-	elif r.bdrift > 0.0:
-		if r.bdrift > 0.6 and r.spin_t <= 0.0:
-			_boost(r, 0.4 if r.bdrift < 1.2 else 0.7, 0.8)
-		r.bdrift = 0.0
-		r.drift = false
+		to = r.lab_mv
+	# Steer for the aim point (positive angle = it's to our right): a P term on the heading error, damped by
+	# how fast we're already turning, so they track the line without weaving.
+	var err := fw.angle_to(to.normalized()) if to.length() > 0.1 else 0.0
+	var turning := -float(c.yaw_w)   # (+ = turning right)
+	var steer := clampf(err * 2.6 - turning * 0.18, -1.0, 1.0)
+	var thr := 1.0
+	if absf(err) > 1.1 and spd > 7.0:
+		thr = 0.3   # way off line (knocked sideways): lift and turn
+	# Drifts: hop into any corner that turns hard over the next stretch, hold it round, let go on the exit
+	# for the mini-turbo.
+	var ahead := _route_turn(route, i, pos, 0.0, clampf(8.0 + spd, 14.0, 26.0))   # the corner coming up
+	var near := _route_turn(route, i, pos, 0.0, 12.0)                              # still turning here?
+	var narrow: bool = r.narrow[i] or r.narrow[(i + 1) % n]
+	var drift_btn := false
+	var hop := false
+	var can_hop: bool = not narrow and spd > 9.5 and c.gnd and r.spin_t <= 0.0 and not r.has("lab_mv")
+	if c.drift:
+		var dir: float = c.dir
+		var into := err * dir   # (+ = the line is further into the turn than we are)
+		var keep := (near * dir > 0.1 or ahead * dir > 0.4 or into > 0.12 or int(c.lvl) == 0) and into > -0.6 and float(c.charge) < 3.2
+		if int(c.lvl) >= 1 and near * dir < 0.1 and into < 0.1:
+			keep = false   # corner's done: cash it in
+		if int(c.lvl) >= 2 and into < -0.25:
+			keep = false   # (running wide of the line with an orange charge: take it now)
+		if keep:
+			drift_btn = true
+			steer = dir * clampf(into * 4.0 + 0.15, -1.0, 1.0)
+	elif can_hop and absf(ahead) > 0.8 and err * signf(ahead) > 0.08 and float(r.get("bot_hop_cd", 0.0)) <= 0.0:
+		hop = true
+		drift_btn = true
+		steer = signf(ahead)
+		r["bot_hop_cd"] = 1.0
+	r["bot_hop_cd"] = maxf(0.0, float(r.get("bot_hop_cd", 0.0)) - dt)
+	if r.spin_t > 0.0 or T.bot_hold(pos) or (r.has("lab_mv") and (r.lab_mv as Vector2) == Vector2.ZERO):
+		var fwd_v: float = v.linear_velocity.dot(-v.global_basis.z)
+		thr = -1.0 if fwd_v > 1.0 and r.spin_t <= 0.0 else 0.0   # (brake to a stop; never reverse)
+		steer = 0.0
+		drift_btn = false
+		hop = false
+	r.inp = {"steer": steer, "thr": thr, "drift": drift_btn, "drift_p": hop}
 	var pressed: int = b & ~int(r.prev_b)
 	r.prev_b = b
 	if pressed & ITEM_BTN and not r.fin:
 		_use_item(r)
+
+
+## How much the route turns (radians, + = right) between `from` and `to` metres ahead of pos.
+func _route_turn(route: Array, i: int, pos: Vector2, from: float, to: float) -> float:
+	var da: Vector2 = _route_dir(route, i, pos, from)
+	var db: Vector2 = _route_dir(route, i, pos, to)
+	return da.angle_to(db)
+
+
+func _route_dir(route: Array, i: int, pos: Vector2, dist: float) -> Vector2:
+	var n := route.size()
+	var a0: Vector2 = route[i]
+	var b0: Vector2 = route[(i + 1) % n]
+	var cur: Vector2 = a0.lerp(b0, seg(pos, a0, b0)[1])
+	var rem := dist
+	var j := i
+	for guard in n:
+		var nb: Vector2 = route[(j + 1) % n]
+		var d := cur.distance_to(nb)
+		if d >= rem:
+			break
+		rem -= d
+		cur = nb
+		j = (j + 1) % n
+	return ((route[(j + 1) % n] as Vector2) - (route[j] as Vector2)).normalized()
 
 
 func _nearest_seg(route: Array, pos: Vector2) -> int:
@@ -1090,7 +1731,7 @@ func _use_item(r: Dictionary) -> void:
 			g.set_meta("last_toucher", r.pid)
 			gnomes.append([g, r.pid])
 		"coupon":
-			_boost(r, 1.6, 1.4)
+			_boost(r, 1.6, 1.4, COUPON_POW)
 		"blower":
 			game.fx("steam", at + fwd * 3.0 + Vector3.UP * 0.5, 1.2)
 			game.fx("steam", at + fwd * 7.0 + Vector3.UP * 0.5, 1.8)
@@ -1288,10 +1929,10 @@ func _items_tick(dt: float) -> void:
 				if _shield_pop(o):
 					continue
 				o.slick_t = 1.4
-				o.drift = false
-				o.charge = 0.0
-				var av: Vector3 = o.kart.angular_velocity
-				o.kart.angular_velocity = Vector3(av.x, av.y + (4.0 if randf() < 0.5 else -4.0), av.z)
+				o.c.drift = false
+				o.c.charge = 0.0
+				o.c.lvl = 0
+				o.c["wob"] = 4.0 if randf() < 0.5 else -4.0   # a fishtail (kart_drive.gd)
 				s[3] -= 1
 				lab_m["slips"] = lab_m.get("slips", 0) + 1   # (a slip: not a spin-out, not a hit for the awards: review 3.8 S5)
 				snd("splash", o.kart.global_position, 0.7, 1.4)
@@ -1352,7 +1993,7 @@ func _spin(o: Dictionary, t: float, by, how: String) -> bool:
 	o.spin_t = t
 	o.spun += 1
 	o.kart.linear_velocity *= 0.5
-	o.kart.boost_t = 0.0
+	o.c.boost_t = 0.0
 	o.jet_t = 0.0
 	lab_m["spinouts"] = lab_m.get("spinouts", 0) + 1
 	snd("kart_spin", o.kart.global_position, 1.0)
@@ -1415,7 +2056,7 @@ func _send_me() -> void:
 		if r.cpu:
 			continue
 		var d := {"pos": r.rank + 1, "n": racers.size(), "lap": mini(r.laps + 1, laps), "laps": laps, "item": r.item,
-			"roll": r.roll_t > 0.0, "fin": r.fin, "drift": _drift_level(r.charge) if r.drift else -1, "state": state,
+			"roll": r.roll_t > 0.0, "fin": r.fin, "drift": int(r.c.lvl) if r.c.drift else -1, "state": state, "k": r.kart.eid if is_instance_valid(r.kart) else -1,
 			"jet": r.jet_t > 0.0, "spin": r.spin_t > 0.0, "shield": r.shield_t > 0.0, "fined": r.fined_t > 0.0,
 			"slick": r.slick_t > 0.0}
 		if r.pid == 1 or r.pid == Net.my_id():
@@ -1427,6 +2068,14 @@ func _send_me() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_me(d: Dictionary) -> void:
 	_me = d
+	if game != null and not game.is_server:
+		if _own != null and not is_instance_valid(_own):
+			_own = null
+		var k := int(d.get("k", -1))
+		if k >= 0 and (_own == null or _own.eid != k):
+			var v = game.entities.get(k)
+			if v != null and is_instance_valid(v):
+				_predict_on(v)
 
 
 func drive_prompt_for(_p) -> String:
@@ -1449,7 +2098,7 @@ func drive_prompt_for(_p) -> String:
 		parts.append("FLOATIE ON")
 	var dl: int = _me.drift
 	if dl >= 0:
-		parts.append(["DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PINK!"][dl])
+		parts.append(["DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PURPLE!"][dl])
 	elif _me.spin:
 		parts.append("WHOA")
 	elif _me.get("slick", false):
@@ -1542,6 +2191,56 @@ func _award_named(lines: Array, d: Dictionary, fmt: String, kind: String) -> voi
 	note(b, fmt.get_slice(":", 0).strip_edges(), kind)
 
 
+# ------------------------------------------------------------------ screenshots
+# --kart-shot=drift|boost: the host's kart drives itself (CPU autopilot) and, a few seconds into the race,
+# holds a purple-spark drift (drift) or keeps boosting (boost), so a --screenshot catches the sparks, the
+# flames, the speed lines and the chase camera's lead and FOV kick.
+
+var _shot := "?"
+
+
+func _shot_tick(_dt: float) -> void:
+	if _shot == "?":
+		_shot = ""
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--kart-shot="):
+				_shot = str(a).substr(12)
+	if _shot == "":
+		return
+	var me = by_pid.get(1)
+	if me == null:
+		return
+	me["lab_auto"] = true
+	_bot_drive(me, 1.0 / 60.0)
+	if race_t < 2.5:
+		return
+	var c: Dictionary = me.c
+	match _shot:
+		"drift_side":
+			# a known spot (the grid straight) and a camera beside it: --cam=7,3,46,7,0.4,30
+			if not me.has("shot_tp"):
+				me["shot_tp"] = true
+				var at: Vector3 = T.g3(Vector2(0, 30), 0.45)
+				me.kart.global_transform = Transform3D(Basis(), at)
+				me.kart.linear_velocity = Vector3(0, 0, -12)
+			if not c.drift:
+				c.drift = true
+				c.dir = 1.0
+			c.charge = maxf(float(c.charge), 2.7)
+			c.lvl = KD.drift_level(float(c.charge))
+			me.inp = {"steer": 0.3, "thr": 1.0, "drift": true}
+		"drift":
+			if not c.drift:
+				c.drift = true
+				c.dir = 1.0
+			c.charge = maxf(float(c.charge), 2.7)
+			c.lvl = KD.drift_level(float(c.charge))
+			me.inp["drift"] = true
+			me.inp["steer"] = float(c.dir) * 0.3
+		"boost":
+			_give_boost(me, 0.5, PAD_POW)
+
+
 # ------------------------------------------------------------------ headless labs
 # kart (8 karts, full race), kart_solo (1 human + 3 CPUs), kart_drift (drift charge and boost),
 # kart_court / kart_park / kart_alley (6 karts, 1 lap; half of them take every shortcut),
@@ -1549,6 +2248,22 @@ func _award_named(lines: Array, d: Dictionary, fmt: String, kind: String) -> voi
 
 var _klab_t := 0.0
 var _ilab := {}
+var _feel = null   # scripts/modes/kart/feel_lab.gd (kart_feel)
+var _netlab = null  # scripts/modes/kart/net_lab.gd (kart_net, kart_net_client)
+
+
+func _net_lab():
+	if _netlab == null:
+		_netlab = load("res://scripts/modes/kart/net_lab.gd").new(self)
+	return _netlab
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_lab_net(d: Dictionary) -> void:
+	if not multiplayer.is_server() or Net.lab != "kart_net":
+		return
+	d["ok"] = int(d.get("lat_ms", 9999)) < 100 and int(d.get("snaps", 0)) == 0 and float(d.get("speed", 0.0)) > 8.0
+	_net_lab().finish(d)
 
 
 func _lab_tick(dt: float) -> void:
@@ -1558,6 +2273,8 @@ func _lab_tick(dt: float) -> void:
 	var me = by_pid.get(1)
 	if me == null:
 		return
+	if not me.has("lab_auto") and not Net.lab in ["kart_drift", "kart_feel", "kart_net"]:
+		me["lab_auto"] = true   # the host's kart is on CPU autopilot (_bot_drive): _human_drive leaves its controls alone
 	if Net.lab in ["kart_court", "kart_park", "kart_alley"] and not me.has("lab_sc"):
 		for k in racers.size():
 			racers[k]["lab_sc"] = k % 2 == 1
@@ -1577,6 +2294,23 @@ func _lab_tick(dt: float) -> void:
 			return
 		"kart_rules":
 			_lab_rules(dt)
+			return
+		"kart_net":
+			_net_lab().host_tick()
+			return
+		"kart_feel":
+			if _feel == null:
+				_feel = load("res://scripts/modes/kart/feel_lab.gd").new(self)
+			me["lab_gas"] = 0.7   # floor it with 0.7 s of the countdown left: a rocket start
+			var res = _feel.tick(dt)
+			if res != null:
+				lab_m.merge(res, true)
+				lab_m["rocket"] = me.has("rocket")
+				lab_m["ok"] = _feel.passed(lab_m)
+				lab_report()
+			if _klab_t > 200.0:
+				print("LAB kart_feel timeout %s" % JSON.stringify(_feel.out))
+				lab_report()
 			return
 	# The host races on CPU autopilot like everyone else.
 	if state == "race" and not me.fin:
@@ -1698,8 +2432,8 @@ func _lab_drift(me: Dictionary) -> void:
 	if t > 1.5 and t < 2.0:
 		lab_m["speed_before"] = spd
 	if t > 2.4 and t < 3.9:
-		lab_m["drifting"] = me.drift
-		lab_m["charge"] = me.charge
+		lab_m["drifting"] = me.c.drift
+		lab_m["charge"] = me.c.charge
 	if t > 3.9 and t < 4.9:
 		lab_m["speed_after"] = maxf(lab_m.get("speed_after", 0.0), spd)
 	if t > 5.5:
@@ -1747,7 +2481,7 @@ func _lab_jump(dt: float) -> void:
 		r.route_i = clampi(r.route_i, 0, r.route.size() - 2)
 		if k == 0 and pos.distance_to(top) < 14.0 and not r.has("boosted"):
 			r["boosted"] = true
-			r.kart.boost_t = 1.6
+			_give_boost(r, 1.6, COUPON_POW)
 		if r.respawns > 0:
 			lab_m["boosted_fell" if k == 0 else "plain_fell"] = 1
 			r["lab_done"] = true
@@ -1816,6 +2550,12 @@ func _lab_items(dt: float) -> void:
 				if is_instance_valid(t[0]):
 					game.despawn(t[0].eid)
 			lst.clear()
+		# (and loose junk a kart knocked into the lane: a trash can there eats the next pie)
+		for e in game.entities.values():
+			if is_instance_valid(e) and not e.has_meta("is_vehicle") and not e.has_meta("is_player") and not boxes.any(func(bx): return bx[0] == e):
+				var ep: Vector3 = e.global_position
+				if absf(ep.x) < 4.0 and ep.z > -30.0 and ep.z < 12.0:
+					game.despawn(e.eid)
 		var kind: String = ITEM_TESTS[_ilab.i][1]
 		_place(me, Vector2(0, -10))
 		match kind:

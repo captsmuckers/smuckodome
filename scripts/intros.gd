@@ -167,8 +167,9 @@ const CARDS := {
 	"kart": {
 		"goal": "Race 3 laps round the neighbourhood in a go-kart: the best-placed human across the line wins (alone with the CPU neighbours, only 1st place counts).",
 		"how": [
-			"{drive}. Grass is slow; the shortcuts aren't.",
-			"Hold {sprint} or {jump} through a turn to DRIFT: blue, orange, pink sparks. Let go for a boost.",
+			"{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
+			"Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
+			"Floor it just as the 1 shows for a rocket start (too early floods it). Tuck in behind a kart to slipstream.",
 			"Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.",
 		],
 		"tip": "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",

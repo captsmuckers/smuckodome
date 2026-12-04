@@ -33,6 +33,11 @@ var curb_props: Array = []  # trash cans by the curb: [segment, t, side]
 var fall_y := -1.6          # below this (and not just airborne) = in the water
 var offroad := 0.55         # top speed on grass
 var grid_cols := 2          # starting grid columns (4 from 9 karts)
+## Boost pads (orange chevrons on the road): [centre Vector2, direction Vector2]. A track can list its own in
+## define(); otherwise auto_pads() puts one on each of the longest straights.
+var pads: Array = []
+const PAD_LEN := 3.4
+const PAD_W := 3.2
 
 
 func setup(mode) -> void:
@@ -42,6 +47,55 @@ func setup(mode) -> void:
 	for i in wp.size():
 		cum.append(cum[i] + (wp[i] as Vector2).distance_to(wp[(i + 1) % wp.size()]))
 	lap_len = cum[wp.size()]
+	if pads.is_empty():
+		auto_pads()
+
+
+## A pad 40 % of the way along each of the (up to) three longest straights, on the centre line.
+func auto_pads() -> void:
+	var segs: Array = []
+	for i in wp.size():
+		var a: Vector2 = wp[i]
+		var b: Vector2 = wp[(i + 1) % wp.size()]
+		if a.distance_to(b) >= 26.0 and i != wp.size() - 1:   # (not the grid straight)
+			segs.append([a.distance_to(b), i])
+	segs.sort_custom(func(x, y): return x[0] > y[0])
+	for k in mini(3, segs.size()):
+		var i: int = segs[k][1]
+		var a: Vector2 = wp[i]
+		var b: Vector2 = wp[(i + 1) % wp.size()]
+		var c := a.lerp(b, 0.4)
+		if is_water(c):
+			continue
+		pads.append([c, (b - a).normalized()])
+
+
+## Is this spot (XZ, and the kart's height) on a boost pad?
+func on_pad(p: Vector2, y: float) -> bool:
+	for pd in pads:
+		var c: Vector2 = pd[0]
+		var d: Vector2 = pd[1]
+		var rel := p - c
+		if absf(rel.dot(d)) < PAD_LEN * 0.5 + 0.4 and absf(rel.dot(Vector2(-d.y, d.x))) < PAD_W * 0.5 + 0.3 \
+				and absf(y - ground_h(c) - 0.42) < 1.2:
+			return true
+	return false
+
+
+## Orange chevrons pointing the way (no collider: you drive over them).
+func build_pads() -> void:
+	for pd in pads:
+		var c: Vector2 = pd[0]
+		var d: Vector2 = pd[1]
+		var y := ground_h(c)
+		var yaw := rad_to_deg(yaw_of(d))
+		Build.box(m, Vector3(PAD_W, 0.03, PAD_LEN), w3(c, y + 0.075), Color(0.12, 0.1, 0.1), Vector3(0, yaw, 0), false)
+		for k in 3:
+			var at := c + d * (k - 1) * 1.0
+			for side: float in [-1.0, 1.0]:
+				var arm := at - d * 0.28 + Vector2(-d.y, d.x) * side * 0.55
+				Build.box(m, Vector3(0.32, 0.03, 1.35), w3(arm, y + 0.09), Color(1.0, 0.55 + k * 0.12, 0.1),
+					Vector3(0, yaw - side * 50.0, 0), false)
 
 
 # ------------------------------------------------------------------ for subclasses
@@ -176,6 +230,7 @@ func build() -> void:
 	build_scene()
 	build_start()
 	build_signs()
+	build_pads()
 
 
 ## Flat asphalt: a slab per segment plus a disc at each corner, centre dashes and edge lines on the straights.

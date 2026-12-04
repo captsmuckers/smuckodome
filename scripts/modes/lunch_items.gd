@@ -20,7 +20,7 @@ const ITEMS := {
 	"sneakers": {"name": "SNEAKERS", "fee": 50, "parts": [], "stats": {"spd": 0.08}, "c": Color(0.95, 0.95, 0.95)},
 	"drink": {"name": "ENERGY DRINK", "fee": 45, "parts": [], "stats": {"en": 25.0, "enreg": 1.0}, "c": Color(0.5, 1.0, 0.4)},
 	"stopwatch": {"name": "STOPWATCH", "fee": 70, "parts": [], "stats": {"cdr": 0.08}, "c": Color(0.75, 0.8, 0.9)},
-	"bat": {"name": "FOAM BAT", "fee": 70, "parts": ["candy", "candy"], "stats": {"dmg": 22.0, "toys": 0.4}, "c": Color(1.0, 0.55, 0.3)},
+	"bat": {"name": "FOAM BAT", "fee": 70, "parts": ["candy", "candy"], "stats": {"dmg": 22.0, "toys": 0.4, "cleave": 0.35}, "c": Color(1.0, 0.55, 0.3)},
 	"noodle": {"name": "POOL NOODLE", "fee": 60, "parts": ["candy", "sneakers"], "stats": {"dmg": 12.0, "reach": 0.8, "range": 2.0, "spd": 0.08}, "c": Color(0.3, 0.85, 0.95)},
 	"squirt": {"name": "SQUIRT GUN", "fee": 75, "parts": ["candy", "drink"], "stats": {"dmg": 12.0, "enreg": 1.0},
 		"active": {"name": "SOAK", "cd": 20.0, "tip": "6 m cone: 60 damage, 30% slow for 2 s."}, "c": Color(0.35, 0.6, 1.0)},
@@ -33,13 +33,23 @@ const ITEMS := {
 	"firstaid": {"name": "FIRST-AID KIT", "fee": 80, "parts": ["juice", "drink"], "stats": {"hpreg": 2.5, "enreg": 1.5},
 		"active": {"name": "PATCH UP", "cd": 30.0, "tip": "Heal the teammate nearest your crosshair (else you) 150 over 5 s."}, "c": Color(0.95, 0.95, 0.95)},
 	"glass": {"name": "MAGNIFYING GLASS", "fee": 90, "parts": ["stopwatch", "candy"], "stats": {"apow": 0.2, "cdr": 0.18}, "c": Color(0.6, 0.85, 1.0)},
+	# Round 5 (build choices, League / Dota): crits, anti-heal, a stasis active, thorns.
+	"penny": {"name": "LUCKY PENNY", "fee": 75, "parts": ["sneakers", "sneakers"], "stats": {"crit": 0.3, "aspd": 0.15, "spd": 0.05}, "c": Color(0.95, 0.7, 0.3)},
+	"sour": {"name": "SOUR WARHEADS", "fee": 60, "parts": ["candy", "juice"], "stats": {"dmg": 15.0, "sour": 1.0}, "c": Color(0.7, 0.95, 0.3)},
+	"timeout": {"name": "TIME-OUT CARD", "fee": 90, "parts": ["helmet", "stopwatch"], "stats": {"hp": 100.0, "cdr": 0.1},
+		"active": {"name": "TIME OUT", "cd": 75.0, "tip": "1.5 s frozen in place: nothing can hurt you, you can't act."}, "c": Color(0.95, 0.85, 0.35)},
+	"backpack": {"name": "SPIKY BACKPACK", "fee": 70, "parts": ["helmet", "juice"], "stats": {"hp": 150.0, "thorns": 0.25}, "c": Color(0.55, 0.45, 0.85)},
 	"bandaids": {"name": "BAND-AIDS", "fee": 25, "parts": [], "stats": {}, "stack": 3,
 		"active": {"name": "BAND-AID", "cd": 2.0, "tip": "Heal 100 over 6 s; a hit from a kid stops it."}, "c": Color(1.0, 0.8, 0.65)},
 }
 ## The shop panel's order: parts, then finished items, then the consumable.
-const ORDER := ["candy", "helmet", "juice", "sneakers", "drink", "stopwatch", "bat", "noodle", "squirt", "pads", "skates", "walkie", "firstaid", "glass", "bandaids"]
+const ORDER := ["candy", "helmet", "juice", "sneakers", "drink", "stopwatch", "bandaids", "bat", "noodle", "squirt", "pads", "skates", "walkie",
+	"firstaid", "glass", "penny", "sour", "timeout", "backpack"]
+## The shop panel's rows (lunch_ui.gd): parts + the consumable, then the finished items 6 a row.
+const SHOP_ROWS := [7, 6, 6]
 const STAT_NAMES := {"dmg": "+%d DMG", "hp": "+%d HP", "hpreg": "+%s HP/s", "spd": "+%d%% SPEED", "en": "+%d ENERGY", "enreg": "+%s EN/s",
-	"cdr": "-%d%% COOLDOWNS", "toys": "+%d%% VS TOYS", "reach": "+%s m REACH", "range": "+%d m RANGE", "armor": "-%d%% DAMAGE TAKEN", "apow": "+%d%% ABILITIES", "aspd": "+%d%% ATTACK SPEED"}
+	"cdr": "-%d%% COOLDOWNS", "toys": "+%d%% VS TOYS", "reach": "+%s m REACH", "range": "+%d m RANGE", "armor": "-%d%% DAMAGE TAKEN", "apow": "+%d%% ABILITIES", "aspd": "+%d%% ATTACK SPEED",
+	"crit": "%d%% CRIT (x1.75)", "cleave": "%d%% SPLASH (MELEE)", "sour": "HITS: -50%% HEALS 3 s", "thorns": "%d%% HITS BACK"}
 
 
 static func idx(key: String) -> int:
@@ -61,7 +71,9 @@ static func chips(key: String) -> Array:
 	for s in st:
 		var v: float = st[s]
 		var f: String = STAT_NAMES.get(s, s)
-		if s in ["spd", "cdr", "toys", "armor", "apow", "aspd"]:
+		if s == "sour":
+			out.append(f)
+		elif s in ["spd", "cdr", "toys", "armor", "apow", "aspd", "crit", "cleave", "thorns"]:
 			out.append(f % int(roundf(v * 100.0)))
 		elif s in ["hpreg", "enreg", "reach"]:
 			out.append(f % str(snappedf(v, 0.1)))
@@ -178,7 +190,7 @@ static func use(h, p, slot: int, walkie_to = null) -> String:
 		return "no active"
 	if h.m._clock < float(sl.cd):
 		return "cooldown"
-	if p.knocked > 0.0 or h.m.carrying_lunch(p):
+	if p.knocked > 0.0 or h.m.carrying_lunch(p) or h.timed_out(pid):
 		return "busy"
 	var m = h.m
 	var t: int = m.teams.get(pid, 0)
@@ -193,6 +205,13 @@ static func use(h, p, slot: int, walkie_to = null) -> String:
 				else:
 					m.hit_toy(e.eid, 60.0, t, pid, pos, true)
 			m.game.fx("splash", pos + fa * 2.5 + Vector3.UP * 0.6, 1.5)
+		"timeout":
+			d.timeout_t = m._clock + 1.5   # (lunch_heroes.gd TIMEOUT_T)
+			d.wind_t = 0.0
+			d.chan = {}
+			p.linear_velocity = Vector3.ZERO
+			m.zone_fx(pos + Vector3.UP * 0.2, 0.9, 1.5, "timeout")
+			m.game.fx("tape", pos + Vector3.UP, 1.2)
 		"pads":
 			d.brace_t = m._clock + 3.0
 			m.game.fx("tape", pos + Vector3.UP, 1.2)
@@ -228,11 +247,11 @@ static func tick(_h, _p, _d: Dictionary, _dt: float) -> void:
 ## first item, then the role's core, and six finished items at the end (no parts left in a slot). Against a fed
 ## enemy (see bot_step's `fed`) GOALIE PADS move up to the third buy (or replace the last item).
 const BOT_BUILDS := {
-	"kev": ["skates", "pads", "walkie", "bat", "firstaid", "squirt"],     # tank: boots, armour, join fights, then damage
+	"kev": ["skates", "pads", "walkie", "backpack", "bat", "firstaid"],   # tank: boots, armour, join fights, hit back
 	"bri": ["walkie", "firstaid", "pads", "glass", "skates", "squirt"],   # healer: be where the fight is, heal more
-	"sadie": ["skates", "noodle", "bat", "squirt", "glass", "pads"],      # ranged carry: range, then damage
-	"pip": ["skates", "bat", "glass", "noodle", "squirt", "pads"],        # melee assassin: speed and burst
-	"finn": ["walkie", "glass", "squirt", "firstaid", "pads", "skates"],  # area caster: ability damage, cooldowns
+	"sadie": ["skates", "noodle", "penny", "bat", "glass", "pads"],       # ranged carry: range, crits, then damage
+	"pip": ["skates", "bat", "sour", "glass", "noodle", "pads"],          # melee assassin: speed, burst, no heals for the target
+	"finn": ["walkie", "glass", "timeout", "pads", "firstaid", "skates"],  # area caster: ability damage, a way out of a dive
 	"bea": ["skates", "bat", "walkie", "pads", "glass", "firstaid"],      # pusher: damage vs buildings
 	"bo": ["walkie", "firstaid", "glass", "pads", "skates", "squirt"],    # support: utility first
 	"wes": ["skates", "pads", "glass", "walkie", "firstaid", "bat"],      # summoner: survive, cooldowns for the pets

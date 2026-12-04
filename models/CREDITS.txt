@@ -1,2 +1,14 @@
 Models: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
 Surface textures in models/surfaces: our own (CC0), see models/surfaces/CREDITS.txt. Kenney colormaps recoloured to the house palette (tools/grade_colormaps.py).
+
+Lunch Wars toys and critters in models/lunch (Creative Commons Zero, CC0 1.0; downloaded from poly.pizza, licence checked on each model's page):
+- windup-robot.glb: "Animated Robot" by Quaternius (https://poly.pizza/m/QCm7qe9uNJ)
+- lobber-bot.glb: "Robot Enemy Legs Gun" by Quaternius (https://poly.pizza/m/lFZfDh2hzP)
+- mega-mech.glb: "Mech" by Quaternius (https://poly.pizza/m/4UvIHxnoSR)
+- toy-tank.glb: "Tank" by Quaternius (https://poly.pizza/m/Dc4k4CooN3)
+- bunny.glb: "Rabbit" by Quaternius (https://poly.pizza/m/mKev485XTR)
+- pup.glb: "Dog" by Quaternius (https://poly.pizza/m/2kUk0QqpCg)
+- alley-cat.glb: "Cat" by Quaternius (https://poly.pizza/m/qKICY6xla2)
+- dino.glb: "T-Rex" by Quaternius (https://poly.pizza/m/UYtneO5FpF)
+- paper-dragon.glb: "Dragon" by Quaternius (https://poly.pizza/m/VBvzjFIYws)
+- bee.glb: "Armabee" by Quaternius (https://poly.pizza/m/42djT5zJnx)

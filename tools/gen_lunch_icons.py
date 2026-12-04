@@ -68,6 +68,34 @@ def dog(cx, cy, fur, ear):
 
 
 ICONS = {
+    # ---------------- round 5: new items and KEV's taunt
+    "penny": ("#ffe7a8", "#c77d1c", f'''
+<circle cx="64" cy="66" r="38" fill="#e8913a" {S}/>
+<circle cx="64" cy="66" r="27" fill="none" stroke="#ffc46b" stroke-width="4"/>
+<path d="M64 46 V86 M54 54 Q64 46 74 54 Q74 64 64 66 Q54 68 54 78 Q64 86 74 78" fill="none" {S3}/>
+<path d="M100 24 l5 10 l10 3 l-10 4 l-5 10 l-4 -10 l-10 -4 l10 -3 z" fill="#fff4b0" {S3}/>'''),
+    "sour": ("#eaffb0", "#6aa31c", f'''
+<path d="M30 70 Q30 40 64 40 Q98 40 98 70 Q98 100 64 100 Q30 100 30 70 Z" fill="#b6f03c" {S}/>
+<path d="M30 70 L14 58 L18 82 Z M98 70 L114 58 L110 82 Z" fill="#ffd34d" {S}/>
+<path d="M46 62 l8 6 M82 62 l-8 6" {S3} fill="none"/>
+<path d="M50 84 Q57 76 64 84 Q71 92 78 84" fill="none" {S3}/>
+<path d="M60 22 q4 8 0 12 M72 20 q4 8 0 12" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>'''),
+    "timeout": ("#fff3b8", "#c9a227", f'''
+<rect x="24" y="22" width="80" height="90" rx="10" fill="#ffffff" {S}/>
+<path d="M40 40 H88 M64 40 V96" stroke="#e0463a" stroke-width="12" stroke-linecap="round"/>
+<path d="M40 40 H88 M64 40 V96" {S3} fill="none" opacity="0.35"/>'''),
+    "backpack": ("#d8ccff", "#5a3fb8", f'''
+<path d="M32 50 Q32 30 64 30 Q96 30 96 50 V102 Q96 108 90 108 H38 Q32 108 32 102 Z" fill="#8a6cf0" {S}/>
+<rect x="44" y="66" width="40" height="26" rx="6" fill="#b9a6ff" {S}/>
+<path d="M32 52 L18 44 L30 60 M96 52 L110 44 L98 60 M48 30 L44 14 L56 28 M80 30 L84 14 L72 28 M32 80 L16 80 L32 90 M96 80 L112 80 L96 90" fill="#ffd34d" {S3}/>'''),
+    "taunt": ("#ffc9a3", "#c4542a", f'''
+<rect x="30" y="34" width="68" height="66" rx="8" fill="#d9a066" {S}/>
+<path d="M30 52 H98" {S3} fill="none"/>
+<circle cx="52" cy="70" r="6" fill="{INK}"/>
+<circle cx="76" cy="70" r="6" fill="{INK}"/>
+<path d="M50 84 Q64 98 78 84 Z" fill="#ff6b6b" {S3}/>
+<path d="M60 90 Q64 104 68 90" fill="#ff9aa8" {S3}/>
+<path d="M16 22 l10 12 M112 22 l-10 12 M64 10 v14" stroke="{INK}" stroke-width="5" stroke-linecap="round"/>'''),
     # ---------------- items
     "noodle": ("#9bf0ff", "#1f9fc0", f'''
 <g transform="rotate(-40 64 64)">
