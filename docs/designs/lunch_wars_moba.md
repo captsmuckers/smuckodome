@@ -890,6 +890,14 @@ ended in a steal (round 4: 12 of 21). BO's rework worked. Changed after it: BIG 
 went to 90/40) and FINN's bot build takes GOALIE PADS back over SQUIRT GUN (with TIME-OUT CARD in place of the PADS his
 K/D was 70/127). WES not changed (nothing of his changed this round; 11 games). 15 matches are few: worth a longer run.
 
+**Re-measured (2026-12-04, 27 `LW_FULL` 3v3 bot matches on the round-5 code):** SADIE 80% of 15 (K/D 122/74), BEA 65%
+of 20, WES 63% of 19, PIP 52% of 25, FINN 39% of 23, BRI 38% of 18, KEV 36% of 19, BO 34% of 23; 21 of 27 ended in a
+steal. Changed: SADIE 20 base damage (was 22), BO 270 HP (was 255). 15 more matches: SADIE 60%, BO 38%, WES 72% of 11
+(63-81% in every batch so far), BRI 30% of 13. Changed: WES's FETCH! 35/57/79/101 (was 40/65/90/115), BRI 250 HP (was
+240). 15 more: BEA 75% of 12, WES 61% of 13, SADIE 58%, BO 53%, PIP 53%, BRI 25% of 8, KEV 22% of 9, FINN 1 of 6.
+SADIE and BO are fixed; WES is down a little; BRI is still the weakest bot (a healer the bots may just play badly),
+and BEA's last batch is worth watching. Batches of 15 swing 15-20 points, so read single batches loosely.
+
 Lab `lunch_feel` checks the wind-up, the lunge, hit events, BIG ROCK, the taunt, TIME OUT, SOUR, the backpack, BO's
 float, FOAM BAT's splash, the callouts and the last-hit flag. Screenshot flags: `--lunch-fight` (an enemy wave and kid
 held ahead, the host swinging and casting), `--lunch-lineup` (every model toy in two rows).

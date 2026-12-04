@@ -146,8 +146,8 @@ func request_mode(id: String) -> void:
 func server_load_mode(id: String) -> void:
 	_state = "play"
 	# After a practice round the same match reloads for real: same teams (scripts/pregame.gd).
-	# (Also when the pre-game's map vote reloads the mode on the winning map.)
-	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.switching) and id == mode_id else null
+	# (Also when the pre-game's map vote reloads the mode on the winning map, or on the leader for the fly-over.)
+	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.switching or _pregame.preview) and id == mode_id else null
 	_pregame.before_load(id)   # the host's default map for a mode with a map vote (scripts/map_vote.gd)
 	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up

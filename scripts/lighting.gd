@@ -242,6 +242,10 @@ static func for_mode(tree: SceneTree, mode_id: String, mode_node: Node3D = null)
 		env.fog_depth_begin = float(m.get("fog_begin", 50.0))
 		env.fog_depth_end = float(m.get("fog_end", 260.0))
 		env.fog_density = float(m.get("fog_density", 0.75))
+		if OS.get_cmdline_user_args().has("--clear-air"):   # (tools/level_shots.sh overview pictures: haze pushed far back)
+			env.fog_depth_begin = 260.0
+			env.fog_depth_end = 900.0
+			env.fog_density = 0.5
 		env.tonemap_exposure = float(m.get("exposure", 1.0))
 		var sm := env.sky.sky_material as ShaderMaterial if env.sky else null
 		if sm:

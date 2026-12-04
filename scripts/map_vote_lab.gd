@@ -15,6 +15,10 @@ extends RefCounted
 ##   pregame_map_6v6: 12 in the roster: the small map is greyed, the big ones open; the vote picks the MALL;
 ##     12 bodies on the MALL after the switch.
 ##   pregame_map_kart (in kart): Cul-de-sac Cup's tracks are cards; votes, RANDOM rolls, the host's lock wins.
+##   pregame_map_preview: the fly-over follows the vote: SITE leads for 1 s, a tie flips the lead to the CUL-DE-SAC
+##     (no reload on a flicker), SITE leads again and after 2 s the mode reloads on SITE mid-pre-game: still the
+##     pre-game, the clock kept running (not reset), ready-ups, votes and teams carried over; the host's start then
+##     plays SITE with no second reload.
 ##   pregame_map_shot: not a test: votes for a screenshot of the cards (--screenshot, not in lab.sh).
 ##   pregame_map_net: a real --join client votes with D presses over ENet, the host starts; the client builds the
 ##     winner; a client joining AFTER the switch builds the winner too (each client's own log).
@@ -108,6 +112,8 @@ func tick(dt: float) -> void:
 			_net_lab()
 		"pregame_map_kart":
 			_kart_lab()
+		"pregame_map_preview":
+			_preview_lab()
 		"pregame_map_shot":   # (not a test: a screenshot run's votes, --screenshot)
 			pg.t = 24.0
 			if clock < 0.1:
@@ -255,6 +261,40 @@ func _six_lab() -> void:
 		log["teams"] = teams
 		finish(log.unfit == ["culdesac"] and log.fit.size() == 4 and log.host_unfit == "" and log.lead == "mall"
 			and pg.cur_map() == "mall" and log.bodies == 12 and teams == [6, 6])
+
+
+func _preview_lab() -> void:
+	_at(1.5, func():
+		pg.ask(901, "map:site")
+		pg.ask(902, "map:site")
+		pg.ask(902, "ready")
+		log["plan"] = game.mode.team_plan.duplicate()
+		log["lead1"] = lead())
+	_at(2.5, func():
+		pg.ask(903, "map:culdesac")
+		pg.ask(1, "map:culdesac")
+		log["lead2"] = lead())   # (2-2: the earlier card)
+	_at(3.0, func():
+		pg.ask(1, "map:site")
+		log["lead3"] = lead())
+	_at(4.8, func():
+		log["map_at_4_8"] = pg.cur_map()
+		log["previews_at_4_8"] = pg.previews)
+	if phase == 1 and clock > 5.0 and game._state == "intro" and pg.cur_map() == "site" and not pg.preview:
+		phase = 2
+		log["t_after"] = snappedf(pg.t, 0.1)
+		log["ready_kept"] = pg.ready.has(902)
+		log["votes_kept"] = my_vote(901) == "site" and my_vote(1) == "site"
+		log["cards"] = pg.maps.active()
+		log["same_plan"] = game.mode.team_plan == log.get("plan", {})
+		log["previews"] = pg.previews
+		pg.ask(1, "start")
+	elif phase == 3 and game._state == "play":
+		phase = 4
+		finish(log.lead1 == "site" and log.lead2 == "culdesac" and log.lead3 == "site" and log.map_at_4_8 == "backyard"
+			and log.previews_at_4_8 == 0 and log.t_after < 25.5 and log.t_after > 20.0 and log.ready_kept and log.votes_kept
+			and log.cards and log.same_plan and log.previews == 1 and not log.has("switched_to")
+			and log.get("went_map", "") == "site" and pg.cur_map() == "site")
 
 
 ## Cul-de-sac Cup: its tracks are the cards (names, pictures). Two stand-ins vote one other track; the third
@@ -406,6 +446,9 @@ func went() -> void:
 				and not pg.practicing and game._state == "play")
 		"pregame_map_net":
 			phase = 4
+		"pregame_map_preview":
+			if phase == 2:
+				phase = 3
 		_:
 			if phase == 1:
 				phase = 2
