@@ -2009,7 +2009,7 @@ func _lab_float_setup() -> void:
 	_lab["sofa"] = _spawn_piece("sofa", Vector3(2.5, 0, -1.5), 0.0)
 	_lab["fridge"] = _spawn_piece("fridge", Vector3(5.5, 0, 1.0), 0.0)
 	_lab["chair"] = _spawn_piece("armchair", Vector3(1.0, 0, 2.5), 0.0)
-	_lab["bookcase"] = _spawn_piece("bookcase", Vector3(1.0, 0, -1.5), 0.0)
+	_lab["bookcase"] = _spawn_piece("bookcase", Vector3(-6.0, 0, 3.0), 0.0)
 	_lab["tub"] = _spawn_piece("tub", Vector3(5.0, 0, 3.2), 0.0)
 
 
