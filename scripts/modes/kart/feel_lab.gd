@@ -13,6 +13,8 @@ extends RefCounted
 ##   land_bounce / land_kept   bounces after a ramp jump, speed kept 0.3 s after landing
 ##   bump_tilt               worst tilt when a second kart rams the host side-on
 ##   flips                   ticks spent tilted past 70 degrees anywhere (should be 0)
+##   rocket                  gas floored with 0.7 s of the countdown left gave a rocket start
+## Pass (passed()): the arcade targets in DESIGN.md (Cul-de-sac Cup, Handling).
 
 const Build = preload("res://scripts/build.gd")
 const F := Vector3(1500, 0, 0)    # the field's centre (floor top at y = 0)
@@ -61,8 +63,8 @@ func _place(r: Dictionary, pos: Vector3, yaw: float, speed := 0.0) -> void:
 	r.charge = 0.0
 	r.drift_lvl = 0
 	v.boost_t = 0.0
-	if r.has("ctl"):
-		m.kart_reset(r, speed)
+	if r.has("c"):
+		r.c.merge({"boost_t": 0.0, "drift": false, "charge": 0.0, "lvl": 0, "steer": 0.0, "wall_t": 0.0, "spin_t": 0.0, "wob": 0.0}, true)
 
 
 func _ctl(steer: float, gas: float, drift := false) -> void:
@@ -307,3 +309,25 @@ func tick(dt: float):
 			out["flips"] = flips
 			return out
 	return null
+
+
+func passed(o: Dictionary) -> bool:
+	var tiers: Array = o.get("tier_hit", [])
+	var gains: Array = o.get("boost_gain", [0, 0, 0])
+	var lens: Array = o.get("boost_len", [0, 0, 0])
+	var checks := {
+		"accel": float(o.get("accel_t90", 0)) > 0.9 and float(o.get("accel_t90", 9)) < 2.0,
+		"turn": float(o.get("turn_r_top", 0)) > 7.0 and float(o.get("turn_r_top", 99)) < 13.0 and float(o.get("turn_resp", 9)) <= 0.15,
+		"tiers": tiers == [1, 2, 3] and float(gains[0]) > 2.5 and float(lens[2]) > float(lens[0]),
+		"walls": float(o.get("wall30_min", 0)) > 0.8 and float(o.get("wall60_min", 0)) > 0.4 and not o.get("wall60_stopped", true),
+		"curbs": float(o.get("curb_kept", 0)) > 0.9 and float(o.get("curb_vy", 9)) < 1.5,
+		"landing": int(o.get("land_bounce", 9)) == 0 and float(o.get("land_kept", 0)) > 0.9,
+		"upright": int(o.get("flips", 9)) == 0 and float(o.get("bump_tilt", 99)) < 20.0,
+		"rocket": bool(o.get("rocket", false)),
+	}
+	var bad: Array = []
+	for k in checks:
+		if not checks[k]:
+			bad.append(k)
+	o["failed"] = bad
+	return bad.is_empty()

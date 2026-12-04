@@ -539,11 +539,11 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 		"drift": false, "drift_dir": 0.0, "charge": 0.0, "drift_lvl": 0, "drift_fx": 0.0, "spin_t": 0.0, "jet_t": 0.0,
 		"stuck_t": 0.0, "stuck_prog": 0.0, "respawns": 0, "pies_hit": 0, "spun": 0, "drifts": 0, "items": 0,
 		"last_raw": Vector2.ZERO, "last_w": Vector2(99, 99), "surface": "road", "sc": -1, "rank": idx,
-		"lane": randf_range(-2.8, 2.8), "skill": randf_range(0.87, 0.95), "route_i": 0, "route": [], "narrow": [],
+		"lane": randf_range(-2.8, 2.8), "skill": randf_range(0.9, 0.97), "route_i": 0, "route": [], "narrow": [],
 		"sc_take": [], "bot_t": randf_range(1.0, 3.0), "prev_b": 0, "max_v": 0.0, "shield_t": 0.0, "ring": null,
 		"slick_t": 0.0, "fined_t": 0.0, "bdrift": 0.0, "shortcuts": 0, "lap_times": [],
 		"c": KD.new_state(BASE_SPEED), "inp": {}, "kin_q": [], "kin_seq": 0, "kin_last": [Vector2.ZERO, 0], "kin_t": -9.0,
-		"gas_t": -1.0, "draft": 0.0, "pad_cd": 0.0, "bot_gas": randf_range(0.3, 1.0) if cpu and randf() < 0.5 else 0.0}
+		"gas_t": -1.0, "draft": 0.0, "pad_cd": 0.0, "bot_gas": randf_range(0.3, 1.0) if cpu and randf() < 0.5 and not Net.lab in ["kart_jump", "kart_items", "kart_drift"] else 0.0}
 	_reroll(r)
 	racers.append(r)
 	by_pid[p.peer_id] = r
@@ -698,6 +698,7 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 			r.ring.global_transform = Transform3D(Basis(Vector3.UP, _clock * 2.0), v.global_position + Vector3.UP * 0.05)
 	var c: Dictionary = r.c
 	if r.fin:
+		c.spin_t = 0.0
 		c.top = BASE_SPEED * 0.8
 		c.base_top = c.top
 		c.grip_k = 1.0
@@ -739,9 +740,9 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	r.slick_t = maxf(0.0, r.slick_t - dt)
 	if r.spin_t > 0.0:
 		r.spin_t -= dt
-		c.spin_t = maxf(float(c.spin_t), r.spin_t)
 		c.drift = false
 		c.charge = 0.0
+	c.spin_t = maxf(r.spin_t, 0.0)   # (the mode's spin-out clock is the one that counts)
 	T.on_kart(r, pos)
 	_pads(r, pos, dt)
 	_draft(r, dt)
@@ -1227,7 +1228,8 @@ var _ack_new := false
 var _pprev_b := 0
 var _pstat := {"n": 0, "sum": 0.0, "max": 0.0, "snaps": 0}
 var _cam_v := Vector3.ZERO
-const ACK_LEN := 20
+const ACK_LEN := 21
+var _drafting := false
 
 
 func _predict_on(v) -> void:
@@ -1302,7 +1304,7 @@ func _predict_step(v, dt: float) -> void:
 				if float(e[1]) > 0.35:
 					Audio.at("impact_light", v.global_position, 0.4 + float(e[1]) * 0.4, 0.8)
 	(_pc.events as Array).clear()
-	v.net_flags = _flags(_pc, true, (int(v.net_flags) & 128) != 0)
+	v.net_flags = _flags(_pc, true, _drafting)
 	# my driver sits in my (predicted) kart, not where the snapshots last had them
 	var me = game.players_by_peer.get(Net.my_id())
 	if me != null and is_instance_valid(me):
@@ -1332,7 +1334,8 @@ func _send_ack(r: Dictionary, v) -> void:
 	var p: Vector3 = v.global_position
 	var lv: Vector3 = v.linear_velocity
 	var a := PackedFloat32Array([float(r.get("kin_done", 0)), p.x, p.y, p.z, q.x, q.y, q.z, q.w, lv.x, lv.y, lv.z,
-		c.boost_t, c.boost_pow, r.spin_t, c.top, c.base_top, c.accel_k, c.grip_k, c.steer_k, 1.0 if c.locked else 0.0])
+		c.boost_t, c.boost_pow, r.spin_t, c.top, c.base_top, c.accel_k, c.grip_k, c.steer_k, 1.0 if c.locked else 0.0,
+		1.0 if float(r.draft) > 0.35 else 0.0])
 	rpc_id(r.pid, "_c_ack", a)
 
 
@@ -1357,6 +1360,7 @@ func _reconcile(v) -> void:
 	_pc.grip_k = a[17]
 	_pc.steer_k = a[18]
 	_pc.locked = a[19] > 0.5
+	_drafting = a[20] > 0.5
 	if a[11] > float(_pc.boost_t) + 0.15:   # a boost we didn't see coming (item, slipstream, rocket start)
 		_pc.boost_t = a[11]
 		_pc.boost_pow = a[12]
@@ -1550,8 +1554,10 @@ func _bot_drive(r: Dictionary, dt: float) -> void:
 		steer = signf(ahead)
 		r["bot_hop_cd"] = 1.0
 	r["bot_hop_cd"] = maxf(0.0, float(r.get("bot_hop_cd", 0.0)) - dt)
-	if r.spin_t > 0.0 or T.bot_hold(pos):
-		thr = 0.0 if r.spin_t > 0.0 else -1.0
+	if r.spin_t > 0.0 or T.bot_hold(pos) or (r.has("lab_mv") and (r.lab_mv as Vector2) == Vector2.ZERO):
+		var fwd_v: float = v.linear_velocity.dot(-v.global_basis.z)
+		thr = -1.0 if fwd_v > 1.0 and r.spin_t <= 0.0 else 0.0   # (brake to a stop; never reverse)
+		steer = 0.0
 		drift_btn = false
 		hop = false
 	r.inp = {"steer": steer, "thr": thr, "drift": drift_btn, "drift_p": hop}
@@ -2295,10 +2301,12 @@ func _lab_tick(dt: float) -> void:
 		"kart_feel":
 			if _feel == null:
 				_feel = load("res://scripts/modes/kart/feel_lab.gd").new(self)
+			me["lab_gas"] = 0.7   # floor it with 0.7 s of the countdown left: a rocket start
 			var res = _feel.tick(dt)
 			if res != null:
 				lab_m.merge(res, true)
-				lab_m["ok"] = true
+				lab_m["rocket"] = me.has("rocket")
+				lab_m["ok"] = _feel.passed(lab_m)
 				lab_report()
 			if _klab_t > 200.0:
 				print("LAB kart_feel timeout %s" % JSON.stringify(_feel.out))

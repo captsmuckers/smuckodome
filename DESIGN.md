@@ -204,13 +204,49 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
     and a side alley, garbage day (truck parked half across the long alley, bins everywhere). Shortcuts: through the
     Kowalskis' garage (doors open 4 s, shut 2.5 s: time it or bonk), and along the Nguyens' pool deck (cuts the
     chicane; fall in the pool = back to the deck's start).
-- **Controls:** W/S or RT/LT gas/brake, A/D or stick steer. **Drift:** hold Shift/LB or Space/A while turning (a short
-  hop); while drifting the kart always curves into the drift and the stick tightens or widens it. Keep it going for
-  blue (0.7 s), orange (1.5 s), pink (2.4 s) sparks; let go for a 0.45 / 0.8 / 1.25 s boost. **Items:** RMB/RB (or E/X).
-  You can't get out of a kart.
-- **Handling:** high grip outside drifts (it goes where you point it), sharper steering at low speed, steadier at full
-  speed, slight stick curve for pads, a little air control on jumps, and the kart levels with the ground on hills and
-  ramps (mode-side torque; vehicle.gd untouched). Grass slows you gently instead of like glue.
+- **Controls** (keyboard / pad): gas W or LMB / RT (or stick up), brake + reverse S / LT (or stick down), steer A-D /
+  left stick, **hop + drift** Shift or Space / LB or A, **item** RMB or E / RB or X, look round with the mouse / right
+  stick. W + A/D is full gas *and* full lock (the move vector is stretched back from the circle to the square). You
+  can't get out of a kart.
+- **Handling** (2026-12-04 rework, `scripts/modes/kart/kart_drive.gd`, the same code on the server and in the
+  driver's own client; mechanics modelled on the big kart racers, everything else ours):
+  - **Body:** still a RigidBody3D (props, pies and items push it), but the code sets its velocity and spin every tick.
+    Four raycast probes hold it 0.42 m over the ground on a critically damped spring; the only collider is one smooth
+    box 35 cm off the ground, so curbs, kerbs and rims slide under it and the probes climb them (curb row: 100% of
+    the speed kept, 0.5 m/s of bounce; it was 27% and 3.6 m/s). It always lines up with the ground under it, or in
+    the air with the ground it will land on: no flips (0 in every lab). Arcade gravity (1.7 g): short hops, clean
+    landings (no bounce, all the speed kept).
+  - **Speed:** 90% of top speed in 1.4 s, 95% in 1.65 s (it used to be 0.38 s: no sense of speed building), brakes
+    hard, coasts, reverses at 6 m/s. Boosts push past top and fade out over ~0.5 s.
+  - **Steering:** sets the yaw rate directly, so it's instant (0.1 s to 63% on the server). Speed-sensitive: 2.5 rad/s
+    at 5 m/s down to 1.45 at top speed (turn radius 9.4 m at full speed, 3.5 m at half; it was 5.6 / 2.4: twitchy).
+    High grip (about 5 degrees of slide in a full-lock turn) and grip turns the velocity toward the nose rather than
+    scrubbing it, so turning costs almost no speed. A little air control.
+  - **Hop + drift:** press the drift button for a hop; steer while hopping (or within 0.25 s of landing) to start a
+    drift that way. The kart slides ~25 degrees and always curves into the drift; the stick tightens it (into) or
+    widens it (out). Mini-turbo charge builds faster steering into it: **blue** at 0.75, **orange** 1.6, **purple**
+    2.6 (0.6 s / 1.3 s / 2.1 s holding it in); let go for a 0.55 / 1.0 / 1.6 s boost at 1.3x top speed. Sparks at the
+    rear wheels in the tier colour, tyre smoke, a squeal, a charge blip per tier.
+  - **Walls:** a glancing hit (under ~67 degrees) slides you along the wall and swings your nose round to it (30
+    degrees: 88% of the speed kept at worst, back to full in 0.5 s); only a near head-on hit bounces you off (60
+    degrees: 59% at worst). It used to stop you dead at 60 degrees.
+  - **Kart vs kart:** no physics contact between karts (no pile-ups, no climbing on each other); overlapping karts
+    are pushed apart and share the closing speed, so a side bump nudges you over. A boosting kart is the heavier one.
+  - **Boost pads:** orange arrows on the road (one on each of the three longest straights; a track can list its own:
+    `pads` in `track.gd`): 1 s at 1.38x. **Rocket start:** gas pressed with 0.15-1.15 s of the countdown left (as the
+    1 shows) and held = 1.1 s boost at GO; pressed earlier than 2.2 s = a flooded engine (slow start, a puff).
+    **Slipstream:** 1.6 s tucked in 3-12 m behind another kart at speed = 0.9 s boost (speed lines while you draft).
+    Coupon / jetpack boosts are 1.45x. Grass: top speed x0.55 and slower pickup, but a boost ignores it.
+- **Own-kart prediction (netcode):** the server owns every kart, but your own client drives your kart locally with
+  the same code the moment you press a key, numbering every tick's input (`_s_kin`). The server plays those inputs back
+  one per tick and answers with where the kart really is after each (`_c_ack`); the client compares that with its own
+  history for the same input and eases the difference out (a bump, a pie, a boost it didn't know about; > 4 m = snap,
+  e.g. a respawn). Everyone else's kart is a normal puppet. At 120 ms round trip (`kart_net`): the kart visibly turns
+  in ~40-60 ms on your screen (it was 260 ms), 5 degrees in ~100-140 ms (352 ms), prediction error ~4 cm average.
+- **Camera:** a chase cam (`chase_cam`, asked by camera_rig.gd): swings in behind fast (rate 7/s, it was 2.5),
+  looks a little into the turn, shows some of the drift angle, widens with speed (+5 degrees FOV) and kicks out on
+  a boost (+12). Mouse / right stick look round as everywhere. Speed lines round the screen edge while you boost
+  (fainter while you draft). Engine pitch follows speed, revs on the grid while you hold the gas, lifts on a boost.
 - **Items** (12, from spinning YARD SALE boxes; a 0.9 s "rummaging" roll first): flying pie (thrown ahead, homes a
   little), runaway cart (rolls straight, bounces off walls, bowls through up to 3 karts), leaf blower (cone blast
   ahead), air horn (blasts everyone within 8 m and clears traps round you), HOA letter (everyone ahead is fined: 70%
@@ -219,10 +255,16 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   (boost), blower jetpack (3 s rocket, ignores grass, bowls karts over). Hits spin you out for about a second.
 - **Rubber band:** items by position (leaders get traps and floaties, the back gets jetpacks, carts and HOA letters);
   the back of the pack is up to 6% quicker. CPU neighbours (filling the grid to 4) ease off when ahead of every human,
-  push when behind; they follow the road with a look-ahead point, steer round the van/mower/truck, take shortcuts now
-  and then, fake-drift tight corners for a small boost, and fire items at karts actually in front of them.
-- **Sound:** every kart has an engine (a putter whose pitch follows its speed) and a tyre squeal when it slides
-  (client-side from each kart's own motion); drift charge blips, boost whoosh, item pickup, spin-out and hit sounds,
+  push when behind. They drive the same kart code as people (stick, gas, drift button): they follow the road with a
+  look-ahead point (steering damped by how fast they're already turning), hop-drift corners that turn hard over the
+  next 15-25 m and cash the mini-turbo in on the exit, use pads and slipstreams, steer round the van/mower/truck,
+  take shortcuts now and then, half of them nail the rocket start, and fire items at karts actually in front of them.
+  Bot top speed is 0.90-0.97 of a human's before the rubber band (was 0.87-0.95, when bots got a free fake-drift
+  boost on every tight corner; now they have to earn their mini-turbos). 1-lap bot times (kart_court / park / alley,
+  6 karts): 46-54 / 43-48 / 42-51 s, were 49-57 / 56-59 / 48-59.
+- **Sound and effects:** every kart has an engine (a putter whose pitch follows its speed) and a tyre squeal when it
+  slides or drifts (client-side from each kart's own motion and its snapshot flags: drift tier, boost, airborne,
+  drafting, grass; sparks, smoke, flames and dust come from the same flags, no per-spark messages); drift charge blips, boost whoosh, item pickup, spin-out and hit sounds,
   air horn, countdown beeps, the minivan's reverse beeper, the garage doors. `audio/kart_*`.
 - **Pop-ups:** only the countdown, GO, "<CPU> CROSSES FIRST" and "<you> WINS!" (or "<you>: 3RD" when the neighbours
   beat a lone human). The HUD is the clock; no standings list (2026-11-29: "it just needs a timer"). Everything else is
@@ -237,12 +279,17 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   items: an HOA fine or a lemonade slip doesn't count, S5), Knows a shortcut; shame: Gnome magnet (spun out most; a
   slip isn't a spin), Took the scenic route (most trips back to a checkpoint).
 - **Labs:** `kart` (8 CPU-driven karts, host included, full race on Maple Court), `kart_solo` (1 human + 3 CPUs),
-  `kart_drift` (drift reaches pink, boost speed), `kart_court` / `kart_park` / `kart_alley` (6 karts, 1 lap, half of
+  `kart_drift` (drift reaches orange, boost speed), `kart_feel` (handling numbers on a flat test field off the track:
+  0-top, turn radius, steering response, mini-turbo tiers and boosts, wall glance at 30/60 degrees, a curb row, a ramp
+  landing, a side bump, flips; `scripts/modes/kart/feel_lab.gd`), `kart_net` (a real client at 120 ms / 1% loss:
+  input-to-turn latency on its screen and the prediction error; `net_lab.gd`; on the serial list), `kart_court` / `kart_park` / `kart_alley` (6 karts, 1 lap, half of
   them take every shortcut; all must finish), `kart_jump` (the pond jump: boosted kart lands, unboosted one swims),
   `kart_items` (every item against a parked target), `kart_grid16` (16 karts: 4 columns, all on the road, none
   overlapping, everyone gets away), `kart_rules` (a CPU first doesn't start the 30 s; a finished kart can't be spun;
   a slip and a fine aren't hits; the clock running out: a lone human behind a CPU doesn't win, ahead does; the card's
-  numbers match the constants). Screenshots: `--track=court|park|alley` forces a track.
+  numbers match the constants). Screenshots: `--track=court|park|alley` forces a track; `--kart-shot=drift|boost`
+  (chase cam) or `--kart-shot=drift_side` with `--cam=12,2.2,38,6,0.4,28` puts the host's kart in a purple drift or
+  a boost.
 
 ### 10. Backyard Paintball (shoot, teams)
 - **Goal:** Red vs Blue in a fenced backyard, best of 3 rounds (first to 2; a round ends when a team is wiped out). 2-16 players (8 a side on the large maps); alone, a bot fills the other team (as many as the other side has people, up to 3; gone once both teams have people; review 3.9 S2).
