@@ -55,12 +55,13 @@ PICK ONE" "$tmp/zz.png"
     -tile 3x2 -geometry 320x180+0+0 "$PWD/ui/levels/paintball.png"
   rm -rf "$tmp"
 }
-# Cul-de-sac Cup: one card per track for the pre-game's map vote (ui/levels/kart_<id>.png).
+# Cul-de-sac Cup: one card per track for the pre-game's map vote (ui/levels/kart_<id>.png): a high side view of
+# the whole loop, haze pushed back for the shot (--clear-air, scripts/lighting.gd).
 kart_tracks() {
   tmp="$(mktemp -d)"
-  for spec in "court:-28,40,22,8,0,-48" "park:10,60,50,0,0,-60" "alley:-14,48,60,50,0,-30"; do
+  for spec in "court:170,135,-36,66,0,-36" "park:154,128,-40,18,0,-40" "alley:158,120,-26,52,0,-26"; do
     t=${spec%%:*}
-    timeout 150 godot --path . --resolution 640x360 -- --host --port=$PORT --name=Shots --mode=kart --no-intro --no-hud \
+    timeout 150 godot --path . --resolution 640x360 -- --host --port=$PORT --name=Shots --mode=kart --no-intro --no-hud --clear-air \
       --track=$t --cam="${spec#*:}" --screenshot="$tmp/$t.png" --shot-delay=4 2>&1 | grep -E "Saved|SCRIPT ERROR" | sed "s/^/kart $t: /"
     [ -f "$tmp/$t.png" ] && magick "$tmp/$t.png" -resize 320x180 "$PWD/ui/levels/kart_$t.png"
   done
