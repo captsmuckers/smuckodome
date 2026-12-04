@@ -1,5 +1,7 @@
 # "GOING JAPANESE": 10 wild game ideas (for the owner's review)
 
+**DECIDED (owner, 2026-12-04): SUPER SENTAI SQUAD vs KAIJU is our answer to the friend's "Going Japanese" prompt.** It is built (games/sentai, live since v0.19.0). The other ideas below are closed; no more Going Japanese brainstorming.
+
 A friend's whole brief was "Going Japanese". The owner wants it weird, over the top and as stereotypically
 Japanese as possible. The target is Japanese **pop culture and TV**: game shows, anime, mascots, kaiju,
 vending machines, idols, punishment games. It's loving parody, never a caricature of people (no accents,
