@@ -8,6 +8,7 @@ extends RefCounted
 ##   throw_lag      20 throws with a 0.4 s wind-up at 120,25,2: landing spread under 0.15 m
 ##   carry_size     walking speed with a 1 m box vs a 0.2 m box of the same mass: within 5 %
 ##   carry_class    carry by weight class (change 7, real multiplayer strength): walking speed light > medium >
+##                  (sprint only speeds up a light one)
 ##                  heavy > too heavy; a 2 kg box back within 5 cm of the hands in under 0.4 s after a 90
 ##                  degree turn; a 35 kg box carried alone stays 0.3 m+ off the floor; a 60 kg one drags
 ##   aim_origin     100 random camera poses: the ghost sits under the screen centre (within 10 px)
@@ -425,7 +426,7 @@ func _carry_size(dt: float) -> void:
 ## Carry by weight class: one 0.5 m box at a time (2, 15, 35, 60 kg), real multiplayer strength (420 N).
 ## Each: grab, settle, turn 90 degrees (light box: time back to within 5 cm of the hold point), walk 2.5 s
 ## (mean speed of the last 1.5 s, lowest bottom of the box, how far it went).
-const CLASS_RUNS := [["light", 2.0], ["medium", 15.0], ["heavy", 35.0], ["over", 60.0]]
+const CLASS_RUNS := [["light", 2.0, 0], ["medium", 15.0, 0], ["heavy", 35.0, 0], ["over", 60.0, 0], ["light_sprint", 2.0, SPRINT], ["medium_sprint", 15.0, SPRINT]]
 
 func _carry_class(dt: float) -> void:
 	if _set >= CLASS_RUNS.size():
@@ -436,6 +437,8 @@ func _carry_class(dt: float) -> void:
 		ok = ok and float(m["heavy_low_m"]) >= 0.3 and bool(m["heavy_held"]) and float(m["heavy_speed"]) < 3.6
 		ok = ok and float(m["over_low_m"]) < 0.15 and float(m["over_moved_m"]) > 1.0 and bool(m["over_held"])
 		ok = ok and bool(m["light_held"]) and bool(m["medium_held"])
+		# sprint works with light things only (owner, 2026-12-03)
+		ok = ok and float(m["light_sprint_speed"]) > float(m["light_speed"]) * 1.25 and absf(float(m["medium_sprint_speed"]) - float(m["medium_speed"])) < 0.2
 		_report(ok)
 		return
 	var r: Array = CLASS_RUNS[_set]
@@ -471,7 +474,7 @@ func _carry_class(dt: float) -> void:
 				_v_last = 1e9
 				_phase("walk")
 		"walk":
-			_send(Vector2(1, 0), side, 0)
+			_send(Vector2(1, 0), side, int(r[2]))
 			if _ph_n == 0:
 				obj2 = obj.global_position
 			if _ph_t >= 0.3:

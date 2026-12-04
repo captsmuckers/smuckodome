@@ -519,6 +519,10 @@ func _guarded(pid: int) -> bool:
 
 func server_tick(dt: float) -> void:
 	_bt += dt
+	# Items that broke (prop.gd _shatter despawns them on its own) are freed at the end of the frame: drop
+	# them before the bots look, not only in round_tick after them (ys_big: a bot read a freed item and the
+	# engine crashed in _bot_pick).
+	_cleanup_items()
 	for pid in my_bots:
 		if not _is_unit_lab():
 			game.inputs[pid] = bot_input(pid, _bt)
@@ -1030,6 +1034,8 @@ func _bot_pick(p, steal: float):
 	var best = null
 	var bs := 0.0
 	for it in items:
+		if not is_instance_valid(it) or it.dead:
+			continue   # (shattered or swapped since the last clean-up)
 		if it.get_meta("nograb", false):
 			continue
 		var bank: int = it.get_meta("bank", 0)
