@@ -15,7 +15,8 @@ extends CanvasLayer
 ##   mouse        points. Hover a tower, pest, card button or the minimap: a tooltip (hover_src / map_hover_src)
 ##   card / 1-=   a build button picks a tower: its ghost follows the cursor (ghost_src draws it, green/red);
 ##                LMB places it (Shift+LMB keeps placing), RMB / Esc cancels. Other buttons do their thing.
-##   LMB          on the world: select what's there (pick), on the minimap: look there
+##   LMB          on the world: select what's there (pick), on the minimap: look there. Drag: a WC3
+##                selection box (pick_box); double-click / Ctrl+click: every tower like it (pick_all)
 ##   RMB / Esc    cancel placing / deselect (unpick)
 ##   camera       wheel zoom, middle-drag turns and tilts, the screen edges pan, F1 back to your kid
 ##   controller   right stick moves a cursor (against a screen edge: pans), {grab} (RT) clicks, {slap} (RB)
@@ -42,6 +43,8 @@ signal cursor(action: int)       # the controller's card cursor moved (-1 = none
 signal place(action: int, at: Vector3)   # LMB with a tower ghost up: build it there (the mode checks the cell)
 signal pick(at: Vector3)         # LMB on the world (not placing): select what's there, or nothing
 signal unpick()                  # RMB / Esc with nothing to cancel: deselect
+signal pick_box(rect: Rect2)     # LMB dragged over the world (WC3 drag box): select your towers inside this screen rect
+signal pick_all(at: Vector3)     # double-click / Ctrl+LMB on a tower (WC3): every one like it in your yard
 
 const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
@@ -75,6 +78,7 @@ const A_SELL := 33
 const A_SEND := 48
 const A_HOA := 64
 const A_DESELECT := 34
+const A_ALL := 36                # select every tower like the selected one (WC3 double-click; the pad's way in)
 const A_PAGE := 80
 const A_TIER := 112              # a send-tier tab (A_TIER + tier): the mode switches the bottom row
 const EDGE_PX := 10.0            # edge pan: the cursor this close to the window edge
@@ -161,6 +165,9 @@ var _grid_on := false            # the card is laid out 4x3 for grid hotkeys
 var _stolen: Array = []          # grid hotkeys: [action, event] key bindings lifted off while the card owns QWER...
 var _tiers: Array = []           # send-tier tabs in the card's header: [{"p": Panel, "l": Label}]
 var _hover_tier := -1            # tier tab under the cursor
+var _box_from := Vector2(-1, -1) # LMB went down on the world here (a drag box may follow)
+var _box: Panel                  # the drag box
+const BOX_MIN := 8.0             # px the mouse must move before a click becomes a drag box
 
 
 # ------------------------------------------------------------------ small builders
@@ -243,6 +250,11 @@ func _ready() -> void:
 	_root.move_child(_vcur, -1)
 	_fit()
 	_vc = get_viewport().get_visible_rect().size * 0.5
+	_box = Panel.new()
+	_box.add_theme_stylebox_override("panel", sb(Color(0.4, 1.0, 0.45, 0.12), Color(0.45, 1.0, 0.5), 2, 0, 0, 0))
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.visible = false
+	add_child(_box)
 
 
 func _build_top() -> void:
@@ -892,8 +904,9 @@ func _cancel() -> bool:
 	return false
 
 
-## A click (LMB, or the controller's {grab}) at a screen point.
-func _click(sp: Vector2, shift: bool) -> void:
+## A click (LMB, or the controller's {grab}) at a screen point. all: double-click / Ctrl (select every
+## tower like the one clicked).
+func _click(sp: Vector2, shift: bool, all := false) -> void:
 	if over_ui(sp):
 		var i := _cell_at(sp)
 		if i >= 0:
@@ -927,7 +940,10 @@ func _click(sp: Vector2, shift: bool) -> void:
 			cancel_place()
 		place.emit(a, gr[0])
 		return
-	pick.emit(gr[0])
+	if all:
+		pick_all.emit(gr[0])
+	else:
+		pick.emit(gr[0])
 
 
 ## Point the camera at a world spot (the minimap, labs).
@@ -953,14 +969,26 @@ func _input(e: InputEvent) -> void:
 			if rig != null:
 				rig.yaw -= e.relative.x * 0.006
 				rig.pitch = clampf(rig.pitch - e.relative.y * 0.25, -80.0, -25.0)
+		if _box_from.x >= 0.0 and (_box.visible or e.position.distance_to(_box_from) > BOX_MIN):
+			var r := Rect2(_box_from, Vector2.ZERO).expand(e.position)
+			_box.position = r.position
+			_box.size = r.size
+			_box.visible = true
 	elif e is InputEventMouseButton:
 		_mouse = e.position
 		if e.button_index == MOUSE_BUTTON_MIDDLE:
 			_drag = e.pressed
 			get_viewport().set_input_as_handled()
 		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_click(e.position, e.shift_pressed)
+			_click(e.position, e.shift_pressed, e.double_click or e.ctrl_pressed or e.meta_pressed)
+			_box_from = e.position if placing < 0 and not over_ui(e.position) else Vector2(-1, -1)
 			get_viewport().set_input_as_handled()
+		elif not e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if _box.visible:
+				pick_box.emit(Rect2(_box_from, Vector2.ZERO).expand(e.position))
+				get_viewport().set_input_as_handled()
+			_box.visible = false
+			_box_from = Vector2(-1, -1)
 		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			_cancel()
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -1540,6 +1568,20 @@ class Glyph extends Control:
 				var tip := PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.45), c + Vector2(r * 0.1, -r * 0.95), c + Vector2(r * 0.1, r * 0.05)])
 				draw_colored_polygon(tip, Color("a99fc0"))
 				draw_polyline(tip + PackedVector2Array([tip[0]]), ink, 2.0, true)
+			"all":   # WC3 drag box: a dashed green rectangle round three little towers
+				for k in 3:
+					var p := c + Vector2((k - 1) * r * 0.5, r * 0.15)
+					draw_rect(Rect2(p.x - r * 0.18, p.y - r * 0.3, r * 0.36, r * 0.6), ink)
+					draw_rect(Rect2(p.x - r * 0.12, p.y - r * 0.24, r * 0.24, r * 0.48), col)
+				draw_dashed_line(c + Vector2(-r * 0.9, -r * 0.7), c + Vector2(r * 0.9, -r * 0.7), Color("7ee081"), 3.0, r * 0.25)
+				draw_dashed_line(c + Vector2(-r * 0.9, r * 0.8), c + Vector2(r * 0.9, r * 0.8), Color("7ee081"), 3.0, r * 0.25)
+				draw_dashed_line(c + Vector2(-r * 0.9, -r * 0.7), c + Vector2(-r * 0.9, r * 0.8), Color("7ee081"), 3.0, r * 0.25)
+				draw_dashed_line(c + Vector2(r * 0.9, -r * 0.7), c + Vector2(r * 0.9, r * 0.8), Color("7ee081"), 3.0, r * 0.25)
+			"cancel":   # WC3 cancel: a red X
+				draw_circle(c, r * 0.9, ink)
+				draw_circle(c, r * 0.78, Color("ff6b6b"))
+				draw_line(c + Vector2(-r * 0.4, -r * 0.4), c + Vector2(r * 0.4, r * 0.4), Color("fff6e0"), r * 0.22)
+				draw_line(c + Vector2(r * 0.4, -r * 0.4), c + Vector2(-r * 0.4, r * 0.4), Color("fff6e0"), r * 0.22)
 			"water":
 				var pts := PackedVector2Array([c + Vector2(0, -r * 0.95)])
 				for k in 13:
