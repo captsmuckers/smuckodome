@@ -782,6 +782,28 @@ NOW"). LEDs: "WIN 125" is what a machine paid, the floating "+100" what you gain
 
 ---
 
+### Bug pass 2 (as built, 2026-12-03, evening)
+- **Quitting can't beat the house.** A player who dropped got their escrow back within half a second, and the table
+  still paid any win on top (settle pays what's owed past the refund), so quitting once the ball was away, the cards
+  were dealt, the snails were off or the Peg Drop ball was in the air turned every loss into a refund. Now each table
+  says (`table.gd on_gone(pid)`) whether anything of theirs is decided: roulette, the Big Spin, the derby, craps and
+  blackjack give bets back only before the spin / the bell / the come-out roll / the deal (and take them off the felt);
+  slots, pachinko, the Peg Drop, the Rec Room and BALLOON POP always settle. A riding bet settles as usual and
+  `casino.credit` puts a win in their wallet file (or their new session). Chips still riding from before a reconnect
+  count as theirs (`held_total`), so no pity stack or top-up lands on top of them. Lab `casino_ride`.
+- **Roulette stacks reach everyone.** They rode in the unreliable state packet; 20-odd stacks went over the MTU (a
+  6-bot smoke showed it) and a fragmented unreliable packet is lost when any piece is, so the felt and YOURS went stale.
+  They now go packed (3 ints a stack), reliably, when they change. Lab `casino_net`.
+- **Big Spin late joiners** saw the wheel on segment 0 whatever the last result; the state carries the resting angle and
+  someone joining mid-spin gets the spin that far along. Lab `casino_net`.
+- **The casino smoke** only ever ran ~15 s of casino: its bots voted a match in. They don't vote now (`--bot-vote=none`).
+- **Framing (screenshots of every game, `--lab=casino_show --play=tid:bid`):** the Big Spin, pachinko, Peg Drop and
+  Treehouse Climb console cameras put the lower keypad rows and some game buttons (GRANDMA / SMUCK, NUDGE, DROP,
+  CLIMB) under the key chips at the bottom of the screen (the close camera is a 50 degree lens). Each camera now sits back / up a little or
+  looks a little lower, so the whole console clears the chips. The Rec Room machines' bet LED ran 5 cm under the keypad
+  (it hid "BET 10-100" and half the number): narrower, between the keys and the presets. The roulette tip still told
+  you to slap the platform (gone with fair play).
+
 ### Fair play (as built, 2026-12-03)
 The owner: "Nothing in the casino should be open to be messed with by others. I want them to actually be able to gamble
 fairly here. We'll find a way to add hijinks on the side like the bar or something." So **no player can affect another

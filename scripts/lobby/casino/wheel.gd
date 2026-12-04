@@ -526,7 +526,9 @@ func focus_xf(p):
 	if not btn.engaged(id):
 		return null
 	var c := stand_pos()
-	return {"xf": Transform3D(Basis(), c + Vector3(OUT * 1.35, 0.85, 0)).looking_at(c + Vector3(-OUT * 0.9, 0.55, 0), Vector3.UP), "key": "stand"}
+	# (looking down a little more since 2026-12-03: the keypad's lower rows and the GRANDMA / SMUCK buttons sat under
+	# the bottom of the screen, behind the key chips; the spin camera still shows the whole wheel)
+	return {"xf": Transform3D(Basis(), c + Vector3(OUT * 1.35, 0.85, 0)).looking_at(c + Vector3(-OUT * 0.9, 0.15, 0), Vector3.UP), "key": "stand"}
 
 
 func button_lit(bid: String) -> bool:
