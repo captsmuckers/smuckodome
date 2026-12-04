@@ -307,8 +307,18 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   a kid. XP: toys within 14 m, KOs, towers, 30 a minute passive, +20% catch-up.
 - **SENDS:** 7 buttons on each TOY CHEST (PUPS, BRICKS, PLANES, GUNNERS, TEDDY, MAGNET, BOSS): queued into that lane's next
   wave, +$1-8 allowance for good, unlocks over time, BOSS on a 90 s chest cooldown, 24 sent toys alive a lane.
-- **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 8 finished items (2-step recipes:
-  owned parts count), BAND-AIDS; 6 actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, BAND-AID). Sell for half.
+- **SNACK SHACK:** the SHOP button (or P) opens the shop panel; buy in your yard only. 6 parts, 12 finished items (2-step recipes:
+  owned parts count), BAND-AIDS; actives on 1-6 (SOAK, BRACE, ZOOM, COMING!, PATCH UP, TIME OUT, BAND-AID). Sell for half.
+  Round 5 build choices: LUCKY PENNY (crits), SOUR WARHEADS (anti-heal), TIME-OUT CARD (1.5 s stasis), SPIKY BACKPACK
+  (thorns); FOAM BAT splashes melee hits onto nearby toys.
+- **Combat feel (round 5, `lunch_feel.gd`):** basic attacks wind up (0.12 s melee / 0.1 s throws: the hit lands at the
+  release, a melee release lunges), crits (x1.75: LUCKY PENNY, SADIE's every 4th shot), hit flashes, hit stop, toy
+  squash, sparks, impact sounds, punchy numbers (white / orange crit / violet ability / gold killing blow / red on you), a
+  red screen edge when hurt, screen shake on big moments only (Screen effects setting), a bigger +$ and coin sound on
+  last hits, KO banners (FIRST BLOOD, DOUBLE / TRIPLE KO, SHUT DOWN, ON A ROLL), cast rings, shot trails, a target ring
+  under what your attack would hit, and SUPER SLINGSHOT's 0.4 s line telegraph. KEV's E is the taunt NYAH NYAH!.
+- **Toy models:** the lane wave and the animal sends are CC0 Quaternius models (`models/lunch`, models/CREDITS.txt) on
+  team-coloured stands; bricks, teddies, paper toys, gnomes and the truck keep their block looks.
 - **Home:** the fountain (within 9.5 m of your NAP TENT: the tent and SNACK SHACK corner, not the clubhouse) heals 8% HP and
   energy a second; nap = 4 s + 1.4 s x level + 3.5 s a minute from 10:00 (+3 s in recess),
   x1.1 a kid a side above 3 (6v6 x1.3), so late fights decide games; MOM'S PICK-UP (buyback) $100 + $10 x level + net

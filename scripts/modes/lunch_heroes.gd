@@ -25,6 +25,28 @@ const SLAP_BLDG := 0.6          # basic attacks vs buildings
 const ENERGY := 100.0
 const ENERGY_LV := 5.0
 const REGEN_HP := 1.0           # everyone's base HP regen a second
+## Combat feel (round 5, League / Dota): a basic attack has a short wind-up (the swing starts on the press, the hit
+## lands at the release), melee hits lunge you a step at the target, crits do x1.75 (items, SADIE's 4th shot).
+const WIND_MELEE := 0.12
+const WIND_RANGED := 0.1
+const LUNGE := 2.6
+const CRIT_MUL := 1.75
+const BIG_ROCK_EVERY := 4       # SADIE's passive: every 4th basic shot is a crit
+const CLEAVE := 0.35            # FOAM BAT: melee hits splash 35% to enemies within 1.8 m of the target
+const CLEAVE_R := 1.8
+const SOUR_T := 3.0             # SOUR WARHEADS: heals on the kid you hit -50% for 3 s
+const SOUR_HEAL := 0.5
+const THORNS := 0.25            # SPIKY BACKPACK: 25% of a basic attack's damage goes back to who hit you
+const TIMEOUT_T := 1.5          # TIME-OUT CARD: 1.5 s safe, frozen
+const POP_FLOAT := 0.6          # BUBBLE BOOST: the boosted kid's next hit floats its target 0.6 s
+const TAUNT_R := 3.5            # NYAH NYAH!
+const TAUNT_T := [1.0, 1.25, 1.5, 1.75]
+## Hit flags for the hit feedback (lunch_wars.gd hit_fx): crit, ability, killing blow, a big hit (shake).
+const HF_CRIT := 1
+const HF_ABIL := 2
+const HF_KILL := 4
+const HF_BIG := 8
+const HF_TOWER := 16
 
 ## The roster. sig = the signature basic (learnable from level 3). learn = bots' levels 1-2, order = their max
 ## order from 3. Ability fields: name, icon (ui/lunch/<icon>.png), aim (line / spot / self / ally / enemy),
@@ -34,8 +56,8 @@ const HEROES := [
 		"rng": 1.8, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "BOX BASH", "icon": "bash", "aim": "line", "r": 6.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 30, "pow": [50.0, 80.0, 110.0, 140.0],
 			"tip": "Dash along your aim. The first enemy kid is knocked down for 1 s; toys in the way take x1.2."},
-		"e": {"name": "PACKING TAPE", "icon": "tape", "aim": "self", "r": 0.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 30, "pow": [80.0, 130.0, 180.0, 230.0],
-			"tip": "A shield for 4 s. Enemy kids who hit it are slowed 20% for 1 s."},
+		"e": {"name": "NYAH NYAH!", "ar": 3.5, "icon": "taunt", "aim": "self", "r": 3.5, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [60.0, 90.0, 120.0, 150.0],
+			"tip": "Taunt everyone within 3.5 m for 1-1.75 s: enemy kids must hit you (no abilities) and are slowed, toys turn on you. Packing tape shields you for 3 s."},
 		"r": {"name": "BELLY FLOP", "ar": 3.0, "icon": "flop", "aim": "self", "r": 3.0, "cd": [10.0, 9.0, 8.0, 7.0], "en": 25, "pow": [40.0, 70.0, 100.0, 130.0],
 			"tip": "Slam the ground: damage around you (x2 to toys), knockback, 30% slow for 1.5 s."},
 		"f": {"name": "FORT TIME", "ar": 2.2, "icon": "fort", "aim": "spot", "r": 8.0, "cd": [90.0, 75.0, 60.0], "en": 70, "pow": [3.0, 4.0, 5.0],
@@ -50,7 +72,7 @@ const HEROES := [
 			"tip": "A juice box bursts on the spot (3 m): teammates heal, enemies are slowed 25% for 2 s."},
 		"f": {"name": "NOT NAP TIME", "ar": 12.0, "icon": "notnap", "aim": "self", "r": 12.0, "cd": [120.0, 105.0, 90.0], "en": 80, "pow": [200.0, 280.0, 360.0],
 			"tip": "Teammates near you heal over 4-5 s, and nobody in it can be knocked out (they stay at 1 HP)."}},
-	{"id": "sadie", "name": "SLINGSHOT SADIE", "role": "RANGED", "c": Color(0.55, 0.85, 0.45), "hp": 220.0, "hpl": 14.0, "dmg": 22.0, "dmgl": 2.0,
+	{"id": "sadie", "name": "SLINGSHOT SADIE", "role": "RANGED", "passive": "BIG ROCK: every 4th shot crits", "c": Color(0.55, 0.85, 0.45), "hp": 220.0, "hpl": 14.0, "dmg": 22.0, "dmgl": 2.0,
 		"rng": 8.0, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": true, "shot": "pebble", "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
 		"q": {"name": "PEA VOLLEY", "icon": "peas", "aim": "line", "r": 6.0, "cd": [9.0, 8.0, 7.0, 6.0], "en": 25, "pow": [30.0, 45.0, 60.0, 75.0],
 			"tip": "3 peas in a cone; each one that hits deals the damage."},
@@ -59,7 +81,7 @@ const HEROES := [
 		"r": {"name": "MARBLE SPILL", "ar": 3.0, "icon": "marbles", "aim": "spot", "r": 8.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [15.0, 25.0, 35.0, 45.0],
 			"tip": "Marbles on a 3 m circle for 3 s: enemies slip (slow) and take damage every second."},
 		"f": {"name": "SUPER SLINGSHOT", "icon": "slingshot", "aim": "line", "r": 25.0, "cd": [70.0, 60.0, 50.0], "en": 60, "pow": [250.0, 350.0, 450.0],
-			"tip": "A long line shot: big damage to the first kid it meets (toys don't stop it) and a huge knockback."}},
+			"tip": "A long line shot: big damage to the first kid it meets (toys don't stop it) and a huge knockback. Everyone sees the aim line for 0.4 s before it flies."}},
 	{"id": "pip", "name": "PJ PIP", "role": "MELEE", "c": Color(0.55, 0.6, 1.0), "hp": 250.0, "hpl": 16.0, "dmg": 25.0, "dmgl": 2.0,
 		"rng": 1.8, "acd": 0.8, "spd": 1.08, "reg": 2.5, "ranged": false, "sig": "q", "learn": ["r", "e"], "order": ["q", "r", "e"],
 		"q": {"name": "PILLOW SMACK", "icon": "pillow", "aim": "self", "r": 0.0, "cd": [8.0, 7.0, 6.0, 5.0], "en": 20, "pow": [60.0, 90.0, 120.0, 150.0],
@@ -95,8 +117,8 @@ const HEROES := [
 		"q": {"name": "BUBBLE TRAP", "icon": "bubble", "aim": "line", "r": 12.0, "cd": [16.0, 14.5, 13.0, 11.5], "en": 35, "pow": [1.2, 1.5, 1.8, 2.1],
 			"tip": "A slow bubble along your aim: the first enemy kid floats up, helpless, for 1.2-2.1 s."},
 		"e": {"name": "BUBBLE BOOST", "icon": "boost", "aim": "ally", "r": 8.0, "cd": [14.0, 12.5, 11.0, 9.5], "en": 25, "pow": [30.0, 35.0, 40.0, 45.0],
-			"tip": "The teammate nearest your crosshair (else you) runs faster (+%) for 3 s."},
-		"r": {"name": "SUDS", "ar": 4.0, "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [25.0, 40.0, 55.0, 70.0],
+			"tip": "The teammate nearest your crosshair (else you) runs faster (+%) for 3 s and loses slows; its next hit within 3 s floats the target for 0.6 s."},
+		"r": {"name": "SUDS", "ar": 4.0, "icon": "suds", "aim": "spot", "r": 10.0, "cd": [15.0, 13.5, 12.0, 10.5], "en": 30, "pow": [45.0, 70.0, 95.0, 120.0],
 			"tip": "Foam a 4 m circle for 3 s: enemies slide and take damage; teammates in it are 15% faster."},
 		"f": {"name": "GIANT BUBBLE", "ar": 4.0, "icon": "giantbubble", "aim": "spot", "r": 12.0, "cd": [110.0, 100.0, 90.0], "en": 80, "pow": [2.5, 3.0, 3.5],
 			"tip": "Every enemy within 4 m of the spot floats in one big bubble for 2.5 / 3 / 3.5 s."}},
@@ -144,7 +166,8 @@ func kid(pid: int) -> Dictionary:
 		k[pid] = {"hero": -1, "lv": 1, "xp": 0.0, "en": ENERGY, "ranks": [0, 0, 0, 0], "ready": [0.0, 0.0, 0.0, 0.0], "items": [{}, {}, {}, {}, {}, {}],
 			"pb": 0, "atk": 0.0, "shield": 0.0, "shield_t": 0.0, "tape_t": 0.0, "slow": 1.0, "slow_t": 0.0, "haste": 0.0, "haste_t": 0.0,
 			"hots": [], "nonap_t": 0.0, "next": 0.0, "next_t": 0.0, "next_kb": false, "sneak_t": 0.0, "float_t": 0.0, "brace_t": 0.0,
-			"kills": 0, "deaths": 0, "assists": 0, "streak": 0, "hitby": {}, "rec_t": -1.0, "bb_t": 0.0, "chan": {}, "buffs": {}}
+			"kills": 0, "deaths": 0, "assists": 0, "streak": 0, "hitby": {}, "rec_t": -1.0, "bb_t": 0.0, "chan": {}, "buffs": {},
+			"wind_t": 0.0, "shots": 0, "sour_t": 0.0, "taunt_t": 0.0, "taunt_by": 0, "timeout_t": 0.0, "pop_t": 0.0}
 	return k[pid]
 
 
@@ -254,7 +277,26 @@ func speed(pid: int) -> float:
 	s *= 1.0 + bonus
 	if now < float(d.slow_t):
 		s *= float(d.slow)
+	if now < float(d.taunt_t):
+		s *= 0.6
+	if now < float(d.timeout_t):
+		s = 0.0
 	return s
+
+
+## TIME-OUT CARD: frozen and safe.
+func timed_out(pid: int) -> bool:
+	return k.has(pid) and m._clock < float(k[pid].timeout_t)
+
+
+## NYAH NYAH!: who taunts this kid now (null = nobody).
+func taunter(pid: int):
+	if not k.has(pid) or m._clock >= float(k[pid].taunt_t):
+		return null
+	var q = m.game.players_by_peer.get(int(k[pid].taunt_by))
+	if q == null or not is_instance_valid(q) or m.napping(q.peer_id):
+		return null
+	return q
 
 
 func slow(pid: int, mul: float, secs: float) -> void:
@@ -286,6 +328,8 @@ func heal_over(pid: int, total: float, secs: float, stop_on_hit := false) -> voi
 func heal(pid: int, amt: float) -> void:
 	if not m.kid_hp.has(pid):
 		return
+	if m._clock < float(kid(pid).sour_t):
+		amt *= SOUR_HEAL
 	m.kid_hp[pid] = minf(max_hp(pid), float(m.kid_hp[pid]) + amt)
 
 
@@ -297,6 +341,8 @@ func sneaking(pid: int) -> bool:
 func mitigate(pid: int, dmg: float, by_pid: int) -> float:
 	var d := kid(pid)
 	var now: float = m._clock
+	if now < float(d.timeout_t):
+		return 0.0
 	dmg *= 1.0 - item_stat(pid, "armor")
 	if now < float(d.brace_t):
 		dmg *= 0.5
@@ -420,10 +466,21 @@ func tick(dt: float) -> void:
 		var pressed: int = b & ~int(d.pb)
 		var released: int = int(d.pb) & ~b
 		d.pb = b
-		if p.knocked > 0.0 or p.grab_target != null or now < float(d.float_t):
+		if p.knocked > 0.0 or p.grab_target != null or now < float(d.float_t) or now < float(d.timeout_t):
+			d.wind_t = 0.0   # (a stun cancels a swing in its wind-up)
 			d.skip = int(d.get("skip", 0)) | (b & (64 | 8 | 128))   # (a key held through a stun doesn't fire on release)
 			continue
-		if (b & 4) and now >= float(d.atk):
+		if float(d.wind_t) > 0.0 and now >= float(d.wind_t):
+			_release(p)
+		var tq = taunter(pid)
+		if tq != null:   # NYAH NYAH!: no abilities, and you swing at the taunter whenever it's in reach
+			d.skip = int(d.get("skip", 0)) | (b & (64 | 8 | 128))
+			var tto: Vector3 = tq.global_position - p.global_position
+			tto.y = 0.0
+			if float(d.wind_t) <= 0.0 and now >= float(d.atk) and tto.length() <= attack_range(pid) + 0.6:
+				attack(p, tq)
+			continue
+		if (b & 4) and now >= float(d.atk) and float(d.wind_t) <= 0.0:
 			attack(p)
 		if pressed == 0 and released == 0:
 			continue
@@ -499,21 +556,54 @@ func kid_at_aim(p, team: int, r: float, deg: float, include_self := false):
 
 # ------------------------------------------------------------------ basic attack
 
-func attack(p) -> void:
+## The press: the swing starts now (the body turns, the arm winds up: player.gd's slap animation), the hit lands
+## at the release WIND_* later (_release). forced: the target a taunt makes you hit.
+func attack(p, forced = null) -> void:
 	var pid: int = p.peer_id
 	var d := kid(pid)
 	var h := hero_of(pid)
-	var t: int = m.teams.get(pid, 0)
-	var acd := float(h.acd) / (1.0 + item_stat(pid, "aspd"))
+	var aspd := 1.0 + item_stat(pid, "aspd")
+	var acd := float(h.acd) / aspd
 	d.atk = m._clock + acd
+	d.wind_t = m._clock + (WIND_RANGED if h.ranged else WIND_MELEE) / aspd
+	d.wind_tgt = forced.get_instance_id() if forced != null else 0
+	d.press_t = m._clock
 	var fa := flat_aim(p)
+	if forced != null:
+		var to: Vector3 = forced.global_position - p.global_position
+		to.y = 0.0
+		if to.length() > 0.1:
+			fa = to.normalized()
 	p.facing = fa
-	p.slap_anim = 0.25
+	p.slap_anim = 0.25 + float(d.wind_t) - m._clock
 	stats.attacks += 1
+
+
+## The release: pick what's at the aim now, lunge (melee), roll the crit, land the hit (thrown: when it arrives).
+func _release(p) -> void:
+	var pid: int = p.peer_id
+	var d := kid(pid)
+	d.wind_t = 0.0
+	var h := hero_of(pid)
+	var t: int = m.teams.get(pid, 0)
+	var fa := flat_aim(p)
 	var rng := attack_range(pid)
 	var dmg := attack_dmg(pid)
 	var bonus := 0.0
 	var kb := false
+	var tgt = null
+	if int(d.get("wind_tgt", 0)) != 0:
+		tgt = instance_from_id(int(d.wind_tgt))
+		if tgt == null or not is_instance_valid(tgt) or Vector2(tgt.global_position.x - p.global_position.x, tgt.global_position.z - p.global_position.z).length() > rng + 0.8:
+			tgt = null
+		else:
+			var tto: Vector3 = tgt.global_position - p.global_position
+			tto.y = 0.0
+			fa = tto.normalized() if tto.length() > 0.1 else fa
+	if tgt == null:
+		tgt = m.target_at_aim(t, p.global_position, fa, rng, 50.0 if not h.ranged else 18.0)
+	stats["releases"] = int(stats.get("releases", 0)) + 1
+	stats["wind_sum"] = float(stats.get("wind_sum", 0.0)) + (m._clock - float(d.get("press_t", m._clock)))
 	if m._clock < float(d.next_t):
 		bonus = float(d.next)
 		kb = bool(d.next_kb)
@@ -521,35 +611,73 @@ func attack(p) -> void:
 	if m._clock < float(d.sneak_t):
 		dmg *= 1.5
 		d.sneak_t = 0.0
-	var tgt = m.target_at_aim(t, p.global_position, fa, rng, 50.0 if not h.ranged else 18.0)
+	# Crits: items' chance, and SADIE's BIG ROCK every 4th shot.
+	var crit := randf() < item_stat(pid, "crit")
+	if h.id == "sadie":
+		d.shots = int(d.shots) + 1
+		if int(d.shots) % BIG_ROCK_EVERY == 0:
+			crit = true
+	if crit:
+		dmg *= CRIT_MUL
+	var pop: bool = m._clock < float(d.pop_t)
+	if pop and tgt != null and tgt.has_meta("is_player"):
+		d.pop_t = 0.0
+	else:
+		pop = false
 	var from: Vector3 = p.global_position + Vector3.UP * 0.5
+	if tgt != null:
+		var tto2: Vector3 = tgt.global_position - p.global_position
+		tto2.y = 0.0
+		if tto2.length() > 0.1:
+			fa = tto2.normalized()
+	p.facing = fa
 	if h.ranged:
 		var to: Vector3 = (tgt.global_position + Vector3.UP * 0.3) if tgt != null else from + fa * rng
 		var dur := from.distance_to(to) / 22.0
-		m.shot_fx(from, to, dur, str(h.get("shot", "pebble")))
+		m.shot_fx(from, to, dur, ("rock" if crit else str(h.get("shot", "pebble"))))
 		if tgt != null:
-			m.later(dur, _hit.bind(pid, t, tgt, dmg + bonus, kb, from))
-	elif tgt != null:
-		_hit(pid, t, tgt, dmg + bonus, kb, from)
-		m.game.fx("poof", tgt.global_position + Vector3.UP * 0.4, 0.35 if bonus <= 0.0 else 0.9)
+			m.later(dur, _hit.bind(pid, t, tgt, dmg + bonus, kb, from, crit, pop))
+	else:
+		# The lunge: a step at what you hit (or along the aim), so a swing has weight.
+		p.apply_central_impulse(fa * LUNGE * p.mass)
+		if tgt != null:
+			_hit(pid, t, tgt, dmg + bonus, kb, from, crit, pop)
+			m.game.fx("poof", tgt.global_position + Vector3.UP * 0.4, 0.35 if bonus <= 0.0 and not crit else 0.9)
+			if item_stat(pid, "cleave") > 0.0:   # FOAM BAT
+				for e in m.enemies_in(t, tgt.global_position, fa, CLEAVE_R, 180.0):
+					if e != tgt and e.has_meta("toy"):
+						m.hit_toy(e.eid, (dmg + bonus) * CLEAVE * (1.0 + item_stat(pid, "toys")), t, pid, from, false)
 
 
-func _hit(pid: int, t: int, tgt, dmg: float, kb: bool, from: Vector3) -> void:
+func _hit(pid: int, t: int, tgt, dmg: float, kb: bool, from: Vector3, crit := false, pop := false) -> void:
 	if tgt == null or not is_instance_valid(tgt):
 		return
 	var d := kid(pid)
 	d.last_tgt = tgt     # (WOOF WES's pets go for what he hits)
 	d.last_t = m._clock
+	m.hit_flags = HF_CRIT if crit else 0
 	if tgt.has_meta("is_player"):
 		var push: Vector3 = tgt.global_position - from
 		push.y = 0.0
-		tgt.apply_central_impulse((push.normalized() * (5.0 if kb else 1.2) + Vector3.UP * (2.5 if kb else 0.4)) * tgt.mass)
+		tgt.apply_central_impulse((push.normalized() * (5.0 if kb else (2.4 if crit else 1.6)) + Vector3.UP * (2.5 if kb else 0.6)) * tgt.mass)
+		var tpid: int = tgt.peer_id
+		var hp0: float = float(m.kid_hp.get(tpid, 0.0))
 		m.hit_kid(tgt, dmg, t, pid)
+		if item_stat(pid, "sour") > 0.0:
+			kid(tpid).sour_t = m._clock + SOUR_T
+		if pop:
+			m.float_kid(tgt, POP_FLOAT, t, pid)
+		# SPIKY BACKPACK: some of it goes back to the kid who hit.
+		var took := hp0 - float(m.kid_hp.get(tpid, hp0))
+		if item_stat(tpid, "thorns") > 0.0 and took > 0.0 and m.game.players_by_peer.has(pid):
+			m.hit_flags = 0
+			m.hit_kid(m.game.players_by_peer[pid], took * THORNS, m.teams.get(tpid, 0), tpid)
 	elif m.toys.has(tgt.eid):
-		m.hit_toy(tgt.eid, dmg * (1.0 + item_stat(pid, "toys")), t, pid, from, kb)
+		m.hit_toy(tgt.eid, dmg * (1.0 + item_stat(pid, "toys")), t, pid, from, kb or crit)
 	else:
 		var bm := SLAP_BLDG * (1.0 + item_stat(pid, "toys")) * float(hero_of(pid).get("bldg", 1.0)) * (BOT_BLDG / BOT_DMG if pid < 0 else 1.0)
 		m.hit_building(tgt, dmg * bm, t, pid)
+	m.hit_flags = 0
 
 
 # ------------------------------------------------------------------ abilities
@@ -572,8 +700,10 @@ func cast(p, slot: int, spot := Vector3.INF, target = null) -> String:
 	var ab := ab_of(h, slot)
 	if float(d.en) < float(ab.en):
 		return "energy"
-	if p.knocked > 0.0 or p.grab_target != null or m.carrying_lunch(p):
+	if p.knocked > 0.0 or p.grab_target != null or m.carrying_lunch(p) or timed_out(pid):
 		return "busy"
+	if taunter(pid) != null:
+		return "taunted"
 	var r := rank - 1
 	var pw: float = float(ab.pow[r])
 	var t: int = m.teams.get(pid, 0)
@@ -595,7 +725,9 @@ func cast(p, slot: int, spot := Vector3.INF, target = null) -> String:
 		if target == null:
 			target = p
 	var am := ability_mul(pid)
+	m.hit_flags = HF_ABIL | (HF_BIG if slot == 3 else 0)   # (delayed hits keep it: m.later stores the flags)
 	var ok := _cast(p, pid, t, h.id, SLOTS[slot], r, pw, am, pos, fa, spot, target)
+	m.hit_flags = 0
 	if ok != "":
 		return ok
 	d.en = float(d.en) - float(ab.en)
@@ -623,9 +755,23 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 					m.hit_toy(e.eid, pw * am * 1.2, t, pid, pos, true)
 			m.hit_buildings(t, pos, fa, 4.0, 35.0, pw * am * ABIL_BLDG, 1, pid)
 			m.game.fx("poof", pos + fa * 2.0, 1.2)
-		"kev.e":   # PACKING TAPE
-			shield(pid, pw, 4.0)
-			kid(pid).tape_t = m._clock + 4.0
+		"kev.e":   # NYAH NYAH!: taunt kids and toys around you, tape yourself up
+			shield(pid, pw * am, 3.0)
+			var secs: float = TAUNT_T[r]
+			for q in m.players():
+				if m.teams.get(q.peer_id, -1) == 1 - t and not m.napping(q.peer_id) and m._near2(q.global_position, pos, TAUNT_R) \
+						and not timed_out(q.peer_id):
+					var qd := kid(q.peer_id)
+					qd.taunt_t = m._clock + secs
+					qd.taunt_by = pid
+					stats["taunts"] = int(stats.get("taunts", 0)) + 1
+			for tid in m.toys:
+				var o: Dictionary = m.toys[tid]
+				if o.t == 1 - t and is_instance_valid(o.b) and m._near2(o.b.global_position, pos, TAUNT_R):
+					o.force = p
+					o.force_t = m._clock + secs
+					o.re = 0.0
+			m.zone_fx(pos, TAUNT_R, 0.5, "taunt")
 			m.game.fx("tape", pos + Vector3.UP, 1.6)
 		"kev.r":   # BELLY FLOP
 			for e in m.enemies_in(t, pos, fa, 3.0, 180.0):
@@ -695,20 +841,29 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 		"sadie.r":   # MARBLE SPILL
 			m.add_zone({"pos": spot, "r": 3.0, "t": t, "until": m._clock + 3.0, "dps": pw * am, "by": pid, "slow": 0.6, "kind": "marbles"})
 		"sadie.f":   # SUPER SLINGSHOT: the first kid on a long line, toys don't stop it
-			var tgt = m.first_in_line(t, pos, fa, 25.0, 0.8, false)
-			var to: Vector3 = (tgt.global_position + Vector3.UP * 0.3) if tgt != null else pos + Vector3.UP * 0.5 + fa * 25.0
-			var dur := pos.distance_to(to) / 40.0
-			m.shot_fx(pos + Vector3.UP * 0.5, to, dur, "rock")
-			if tgt != null:
-				var tg_id: int = tgt.get_instance_id()   # (an id, not the node: a lambda holding a freed node errors)
-				var fn := func():
-					var tg = instance_from_id(tg_id)
-					if tg != null and is_instance_valid(tg):
-						tg.apply_central_impulse((fa * 9.0 + Vector3.UP * 4.0) * tg.mass)
-						tg.knock(0.6)
-						m.hit_kid(tg, pw * am, t, pid)
-						m.game.fx("boom", tg.global_position, 1.0)
-				m.later(dur, fn)
+			# The telegraph first (counterplay: everyone sees the line for 0.4 s), then the shot from where she stands.
+			m.line_fx(pos + Vector3.UP * 0.05, pos + fa * 25.0 + Vector3.UP * 0.05, 0.8, 0.4, "warn")
+			var p_id0: int = p.get_instance_id()
+			var fire := func():
+				var me = instance_from_id(p_id0)
+				if me == null or not is_instance_valid(me) or me.knocked > 0.0:
+					return
+				var at: Vector3 = me.global_position
+				var tgt = m.first_in_line(t, at, fa, 25.0, 0.8, false)
+				var to: Vector3 = (tgt.global_position + Vector3.UP * 0.3) if tgt != null else at + Vector3.UP * 0.5 + fa * 25.0
+				var dur := at.distance_to(to) / 40.0
+				m.shot_fx(at + Vector3.UP * 0.5, to, dur, "rock")
+				if tgt != null:
+					var tg_id: int = tgt.get_instance_id()   # (an id, not the node: a lambda holding a freed node errors)
+					var fn := func():
+						var tg = instance_from_id(tg_id)
+						if tg != null and is_instance_valid(tg):
+							tg.apply_central_impulse((fa * 9.0 + Vector3.UP * 4.0) * tg.mass)
+							tg.knock(0.6)
+							m.hit_kid(tg, pw * am, t, pid)
+							m.game.fx("boom", tg.global_position, 1.0)
+					m.later(dur, fn)
+			m.later(0.4, fire)
 		# ---------------- PJ PIP
 		"pip.q":   # PILLOW SMACK
 			var d := kid(pid)
@@ -809,8 +964,10 @@ func _cast(p, pid: int, t: int, id: String, s: String, r: int, pw: float, am: fl
 			if tgt != null:
 				var tg = tgt
 				m.later(dur, m.float_kid.bind(tg, pw, t, pid))
-		"bo.e":   # BUBBLE BOOST
+		"bo.e":   # BUBBLE BOOST: faster, slows off, and the next hit within 3 s floats its target (a combo starter)
 			haste(target.peer_id, pw / 100.0, 3.0)
+			kid(target.peer_id).slow_t = 0.0
+			kid(target.peer_id).pop_t = m._clock + 3.0
 			m.game.fx("splash", target.global_position + Vector3.UP, 0.8)
 		"bo.r":   # SUDS
 			m.add_zone({"pos": spot, "r": 4.0, "t": t, "until": m._clock + 3.0, "dps": pw * am / 3.0, "by": pid, "slow": 0.65, "kind": "suds", "ally_haste": 0.15})
@@ -918,7 +1075,10 @@ func bot_cast(p, foe, br: Dictionary) -> void:
 			"kev.q", "finn.q", "sadie.q":
 				want = foe != null and fdist < float(ab.r) - 0.5 and (foe_kid or foes.size() >= 3)
 			"kev.e":
-				want = kids >= 1 and my_hp < 0.8
+				var close := 0
+				for e in m.enemies_in(t, pos, face, TAUNT_R - 0.4, 180.0):
+					close += 1 if e.has_meta("is_player") else 0
+				want = close >= 2 or (close >= 1 and (my_hp > 0.4 or foes.size() >= 3))
 			"kev.r":
 				want = m.enemies_in(t, pos, face, 2.8, 180.0).size() >= (1 if kids >= 1 else 3)
 			"kev.f", "finn.f", "bo.f":
@@ -928,6 +1088,8 @@ func bot_cast(p, foe, br: Dictionary) -> void:
 				want = hurt_mate != null and hurt_mate.global_position.distance_to(pos) < 4.5 or my_hp < 0.55
 			"bri.e", "bo.e":
 				tg = hurt_mate if hurt_mate != null else (p if my_hp < 0.5 and kids >= 1 else null)
+				if tg == null and h.id == "bo" and foe_kid and fdist < 4.0:
+					tg = p   # (BUBBLE BOOST on itself: the next hit floats the kid it's fighting)
 				want = tg != null
 			"bri.r":
 				want = hurt_mate != null or (foe_kid and fdist < 8.0)
@@ -1007,6 +1169,8 @@ func bot_items(p, foe, br: Dictionary) -> void:
 		match str(sl.k):
 			"bandaids":
 				want = my_hp < 0.55 and not fighting and (d.hots as Array).is_empty()
+			"timeout":
+				want = foe_kid and fdist < 7.0 and my_hp < 0.25
 			"pads":
 				want = fighting and my_hp < 0.5
 			"squirt":

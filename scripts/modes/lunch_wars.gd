@@ -1109,9 +1109,9 @@ func _ribbon_parts(u: Dictionary, pid: int) -> Array:
 	if u.has("fly"):
 		return [{"size": Vector3(sz.x * 0.5, 0.08, sz.z * 1.05), "offset": Vector3(0, top * 0.3, 0), "color": c, "nocol": true}]
 	return [{"size": Vector3(sz.x * 1.08, sz.y * 0.14, sz.z * 1.08), "offset": Vector3(0, sz.y * 0.18, 0), "color": c, "nocol": true},
-		{"size": Vector3(0.1, 0.1, 0.1), "offset": Vector3(0, top + 0.06, 0), "color": c, "nocol": true},
-		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(-0.13, top + 0.08, 0), "rot": Vector3(0, 0, 20), "color": c.lightened(0.2), "nocol": true},
-		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(0.13, top + 0.08, 0), "rot": Vector3(0, 0, -20), "color": c.lightened(0.2), "nocol": true}]
+		{"size": Vector3(0.1, 0.1, 0.1), "offset": Vector3(0, top + 0.06, 0), "color": c, "nocol": true, "keep": true},
+		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(-0.13, top + 0.08, 0), "rot": Vector3(0, 0, 20), "color": c.lightened(0.2), "nocol": true, "keep": true},
+		{"size": Vector3(0.22, 0.12, 0.05), "offset": Vector3(0.13, top + 0.08, 0), "rot": Vector3(0, 0, -20), "color": c.lightened(0.2), "nocol": true, "keep": true}]
 
 
 ## MEGA ROBOT extras: shoulder plates and a team-coloured crown with a red beacon.
@@ -1127,8 +1127,20 @@ func _mega_parts(t: int, u: Dictionary) -> Array:
 func _sugar_parts(u: Dictionary) -> Array:
 	var s: Vector3 = u.size
 	var top: float = s.y * 0.5
-	return [{"shape": "cyl", "radius": 0.1, "height": 0.22, "offset": Vector3(0, top + 0.12, 0), "color": Color(0.9, 0.7, 0.4), "nocol": true},
-		{"shape": "sphere", "radius": 0.13, "offset": Vector3(0, top + 0.28, 0), "color": Color(1.0, 0.62, 0.8), "nocol": true}]
+	return [{"shape": "cyl", "radius": 0.1, "height": 0.22, "offset": Vector3(0, top + 0.12, 0), "color": Color(0.9, 0.7, 0.4), "nocol": true, "keep": true},
+		{"shape": "sphere", "radius": 0.13, "offset": Vector3(0, top + 0.28, 0), "color": Color(1.0, 0.62, 0.8), "nocol": true, "keep": true}]
+
+
+## Round 5 (the owner didn't like the block toys): CC0 models (models/lunch, Quaternius via poly.pizza, see
+## models/CREDITS.txt) drawn in place of the primitives, fitted to the same box; the collider stays the box.
+## The team shows as a tint and outline on the model (Teams.dress, lunch_feel.gd); hats, crowns and bows
+## ("keep" parts) stay drawn on top. Units not listed keep their primitive look (bricks, teddies, paper).
+const TOY_MODELS := {
+	"Wind-up Robot": "lunch/windup-robot", "Brick Lobber": "lunch/lobber-bot", "Brick Tank": "lunch/toy-tank",
+	"MEGA ROBOT": "lunch/mega-mech", "Magnet Tank": "lunch/toy-tank", "Fluff Pup": "lunch/pup", "Bouncy Bunny": "lunch/bunny",
+	"MECHA-DINO": "lunch/dino", "ORIGAMI DRAGON": "lunch/paper-dragon", "BISCUIT": "lunch/pup", "BIG BISCUIT": "lunch/pup",
+	"Neighbour Dog": "lunch/pup", "Alley Cat": "lunch/alley-cat",
+}
 
 
 func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane := -1, extra := {}) -> int:
@@ -1146,6 +1158,15 @@ func _spawn_toy(t: int, look: int, u: Dictionary, pos: Vector3, owner: int, lane
 		parts.append_array(_ribbon_parts(u, owner))
 	var d := {"parts": parts, "mass": float(u.mass), "fragility": 0.0, "lock_tilt": true, "friction": 0.4,
 		"adamp": 3.0, "name": "%s %s" % [TEAM_NAMES[t], u.name], "label_h": u.size.y * 0.5 + 0.3}
+	if TOY_MODELS.has(u.name) and not OS.get_cmdline_user_args().has("--lunch-old-toys"):
+		d["model"] = TOY_MODELS[u.name]
+		d["model_yaw"] = 180.0     # (the models face +z; a toy walks along its -z)
+		d["model_uniform"] = true
+		d["model_fit_h"] = true    # (as tall as the box: their T-pose arms and tails would shrink them in a box fit)
+		if not u.has("fly"):   # a toy on its team-coloured stand (reads at a glance which side it's on)
+			var sz: Vector3 = u.size
+			parts.append({"shape": "cyl", "radius": maxf(sz.x, sz.z) * 0.5, "height": 0.05, "offset": Vector3(0, -sz.y * 0.5 + 0.03, 0),
+				"color": TEAM_COLORS[t], "nocol": true, "keep": true})
 	var y: float = u.size.y * 0.5 + 0.05
 	if u.has("fly"):
 		d["gravity"] = 0.0
@@ -1212,7 +1233,7 @@ func _share_bounty(t: int, at: Vector3, gold: float, by_pid: int) -> void:
 	for pid in near:
 		var s = _slot_of(pid)
 		if s != null:
-			earn(s, each + (gold * LAST_HIT if pid == by_pid else 0.0), at)
+			earn(s, each + (gold * LAST_HIT if pid == by_pid else 0.0), at, pid == by_pid)
 
 
 ## XP for the team's kids within r: each gets xp x (1 + 0.25 x (n - 1)) / n.
@@ -1529,6 +1550,8 @@ func _attack(id: int, d: Dictionary, tgt, mul := 1.0) -> void:
 			if o.t != d.t and is_instance_valid(o.b) and o.b.global_position.distance_to(pos) < 3.0 and o.b != tgt:
 				_hurt_toy(oid, dmg * 0.5, d.t, d.owner)
 	_deal(tgt, dmg, d.t, d.owner, pos, u)
+	if tgt.has_meta("is_player") and toys.has(id) and heroes.item_stat(tgt.peer_id, "thorns") > 0.0:   # SPIKY BACKPACK
+		_hurt_toy(id, dmg * LunchHeroes.THORNS, 1 - d.t, tgt.peer_id)
 	if u.get("once", false) and toys.has(id):
 		_kill_toy(id, 1 - d.t, 0, false)
 
@@ -1642,8 +1665,8 @@ func _hurt_toy(id: int, dmg: float, by_team: int, by_pid := 0) -> bool:
 	if d.get("sugar", false):
 		dmg *= RUSH_TAKEN
 	d.hp -= dmg
-	if by_pid > 0 and dmg >= 1.0 and is_instance_valid(d.b):
-		dmg_fx(by_pid, d.b.global_position, int(roundf(dmg)), d.hp <= 0.0)
+	if by_pid != 0 and dmg >= 1.0 and is_instance_valid(d.b):
+		hit_fx(1, id, d.b.global_position, int(roundf(dmg)), hit_flags | (LunchHeroes.HF_KILL if d.hp <= 0.0 else 0), by_pid, 0)
 	if d.hp <= 0.0:
 		_kill_toy(id, by_team, by_pid)
 		return true
@@ -1882,7 +1905,9 @@ func _tower_shoot(t: int, tw: Dictionary, pos: Vector3, tgt) -> void:
 	var dmg: float = (45.0 if tw.kind == "roof" else (40.0 if kid else 50.0))
 	if kid:
 		dmg *= 1.0 + 0.3 * int(tw.ramp)
+		hit_flags = LunchHeroes.HF_TOWER
 		_hurt_kid(tgt, dmg, t, 0)
+		hit_flags = 0
 	elif toys.has(tgt.eid):
 		var u: Dictionary = toys[tgt.eid].u
 		dmg *= 2.0 if u.has("fly") else (0.7 if u.get("boss", false) else 1.0)
@@ -1991,7 +2016,9 @@ func _zones_tick(dt: float) -> void:
 			if z.has("slow"):
 				o.b.set_meta("glued", _clock + 0.3)
 			if tick:
+				hit_flags = LunchHeroes.HF_ABIL
 				_hurt_toy(id, float(z.dps) * 0.5, t, int(z.by))
+				hit_flags = 0
 				if z.get("toss", false) and toys.has(id):
 					o.b.apply_central_impulse(Vector3.UP * 3.0 * minf(o.b.mass, 20.0))
 		for q in players():
@@ -2005,7 +2032,9 @@ func _zones_tick(dt: float) -> void:
 			if z.has("slow"):
 				heroes.slow(q.peer_id, float(z.slow), 0.3)
 			if tick:
+				hit_flags = LunchHeroes.HF_ABIL
 				_hurt_kid(q, float(z.dps) * 0.5, t, int(z.by))
+				hit_flags = 0
 				if z.get("toss", false):
 					q.apply_central_impulse(Vector3.UP * 4.0 * q.mass)
 	if not zones.is_empty():
@@ -2056,10 +2085,17 @@ func _hurt_kid(p, dmg: float, by_team: int, by_pid: int, kid_hit := false) -> vo
 	if kid_hit and by_pid != 0:
 		_aggro(game.players_by_peer.get(by_pid), p)
 	dmg = heroes.mitigate(pid, dmg, by_pid)
+	if heroes.timed_out(pid):
+		return
 	kid_hurt[pid] = _clock
 	kid_hp[pid] = float(kid_hp.get(pid, max_hp(pid))) - dmg
-	if by_pid > 0 and dmg >= 1.0:
-		dmg_fx(by_pid, p.global_position, int(roundf(dmg)), kid_hp[pid] <= 0.0 and not heroes.nonap(pid))
+	if dmg >= 1.0:
+		var hf: int = hit_flags
+		if dmg >= 0.12 * max_hp(pid):
+			hf |= LunchHeroes.HF_BIG
+		if kid_hp[pid] <= 0.0 and not heroes.nonap(pid):
+			hf |= LunchHeroes.HF_KILL
+		hit_fx(0, pid, p.global_position, int(roundf(dmg)), hf, by_pid, pid)
 	if kid_hp[pid] > 0.0:
 		return
 	if heroes.nonap(pid):
@@ -2115,6 +2151,8 @@ func _ko(p, by_team: int, by_pid: int) -> void:
 	for q in hitters:
 		if q != killer and _near2(game.players_by_peer[q].global_position, pos, ASSIST_R):
 			assists.append(q)
+	var first := killer != 0 and not _first_blood
+	var vstreak := int(d.streak)
 	if killer != 0:
 		var gold := 60.0 + 6.0 * lv + clampf(20.0 * (int(d.streak) - 2), 0.0, 100.0) + (50.0 if not _first_blood else 0.0)
 		_first_blood = true
@@ -2139,6 +2177,7 @@ func _ko(p, by_team: int, by_pid: int) -> void:
 	d.hitby = {}
 	d.chan = {}
 	feed("ko", killer, pid, 1 - t)
+	callout(killer, pid, first, vstreak)
 	game.fx("poof", pos, 1.0)
 	p._release()
 	respawn(p, _at(t, NAP_TENT + Vector2(randf_range(-1.4, 1.4), randf_range(-1.0, 1.0)), 1.2))
@@ -2328,6 +2367,11 @@ func on_cast(pid: int, slot: int) -> void:
 	var hero: Dictionary = heroes.hero_of(pid) if heroes != null else {}
 	if p == null or not is_instance_valid(p) or hero.is_empty():
 		return
+	# The cast flash: a ring in the hero's colour bursts out of the caster (an ultimate: bigger, a shake for them).
+	var foot: Vector3 = p.global_position
+	if ui != null:
+		ui.cast_fx(pid, slot, foot, hero.c)
+	_bcast_mode("_c_cast", [pid, slot, foot, hero.c])
 	var sx: Array = CAST_SFX.get(str(LunchHeroes.ab_of(hero, slot).get("icon", "")), [])
 	if sx.is_empty():
 		return
@@ -2339,13 +2383,19 @@ func on_cast(pid: int, slot: int) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable")
+func _c_cast(pid: int, slot: int, at: Vector3, c: Color) -> void:
+	if ui != null:
+		ui.cast_fx(pid, slot, at, c)
+
+
+@rpc("authority", "call_remote", "unreliable")
 func _c_sfx(event: String, at: Vector3, size: float, pitch: float) -> void:
 	_Audio.at(event, at, size, pitch)
 
 
 ## Run f after secs (server clock).
 func later(secs: float, f: Callable) -> void:
-	_later.append([_clock + secs, f])
+	_later.append([_clock + secs, f, hit_flags])   # (the hit flags of the cast that made it: ability, ultimate)
 
 
 func _later_tick() -> void:
@@ -2354,21 +2404,24 @@ func _later_tick() -> void:
 	var due: Array = []
 	for i in range(_later.size() - 1, -1, -1):
 		if _clock >= float(_later[i][0]):
-			due.append(_later[i][1])
+			due.append(_later[i])
 			_later.remove_at(i)
-	for f in due:
-		if (f as Callable).is_valid():
-			(f as Callable).call()
+	for l in due:
+		var f: Callable = l[1]
+		if f.is_valid():
+			hit_flags = int(l[2]) if (l as Array).size() > 2 else 0
+			f.call()
+			hit_flags = 0
 
 
 # ------------------------------------------------------------------ economy
 
-func earn(s: Dictionary, amount: float, at := Vector3.INF) -> void:
+func earn(s: Dictionary, amount: float, at := Vector3.INF, last_hit := false) -> void:
 	if amount <= 0.0:
 		return
 	s.wallet = float(s.wallet) + amount
 	if at.is_finite() and s.pid > 0 and amount >= 1.0:
-		coin_fx(s.pid, at, int(roundf(amount)))
+		coin_fx(s.pid, at, int(roundf(amount)), last_hit)
 
 
 func pay(s: Dictionary, amount: float) -> void:
@@ -2471,12 +2524,12 @@ func zone_fx(pos: Vector3, r: float, dur: float, kind: String) -> void:
 	_bcast_mode("_c_zone_u", [pos, r, dur, kind])
 
 
-func coin_fx(pid: int, at: Vector3, amount: int) -> void:
+func coin_fx(pid: int, at: Vector3, amount: int, last_hit := false) -> void:
 	if pid == Net.my_id():
 		if ui != null:
-			ui.coin(at, amount)
+			ui.coin(at, amount, last_hit)
 	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
-		rpc_id(pid, "_c_coin", at, amount)
+		rpc_id(pid, "_c_coin", at, amount, last_hit)
 
 
 ## The kill feed: kind ko / tower / wall / alarm; a = who did it (0 = toys or a tower), b = who got it.
@@ -2649,9 +2702,9 @@ func _bot_ping_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _c_coin(at: Vector3, amount: int) -> void:
+func _c_coin(at: Vector3, amount: int, last_hit := false) -> void:
 	if ui != null:
-		ui.coin(at, amount)
+		ui.coin(at, amount, last_hit)
 
 
 # ------------------------------------------------------------------ bots
@@ -3810,11 +3863,85 @@ func _shot_setup() -> void:
 		_spawn_toy(t, 0, WAVE_LOBBER, ahead + Vector3(-_f(t) * 1.2, 0, -3.0), 0, 0, {"sugar": true})
 		for id in toys:
 			toys[id].b.set_meta("stun", _clock + 999.0)
+	if OS.get_cmdline_user_args().has("--lunch-lineup"):   # (every toy look in two rows ahead: model checks; --lunch-old-toys = the old blocks)
+		var fwd2 := Vector3(_f(t), 0, 0)
+		var row := [[2, WAVE_ROBOT], [0, WAVE_LOBBER], [0, WAVE_TANK], [2, WAVE_MEGA], [2, UNITS[2][2]],
+			[1, UNITS[1][0]], [1, UNITS[1][1]], [2, UNITS[2][3]], [3, UNITS[3][3]], [5, PET_CAT]]
+		for k in row.size():
+			var at2: Vector3 = host.global_position + fwd2 * (3.4 if k < 5 else 6.2) + Vector3(0, 0, -3.2 + 1.6 * (k % 5))
+			var id2 := _spawn_toy(1 - t if k % 2 == 0 else t, int(row[k][0]), row[k][1], at2, 0, 0)
+			if toys.has(id2):
+				toys[id2].b.set_meta("stun", _clock + 999.0)
+				toys[id2].b.rotation.y = atan2(fwd2.x, fwd2.z)   # (facing the camera)
+		if game.rig != null:
+			game.rig.yaw = atan2(-fwd2.x, -fwd2.z)
+			game.rig.pitch = -16.0
+			game.rig.dist = 6.0
+	if OS.get_cmdline_user_args().has("--lunch-fight"):   # (combat moments: an enemy wave and kid ahead, the host swinging and casting)
+		_shot_fight(host, t)
 	if OS.get_cmdline_user_args().has("--lunch-send"):   # (a few sent toys in the next road wave: ribbons)
 		for k in 3:
 			chest_q[t][0].append([0, 1, 1])
 		for k in 2:
 			chest_q[t][0].append([1, 1, 1])
+
+
+## Screenshots (--lunch-fight): enemy toys (robot, lobber, tank, MEGA) held 3-5 m ahead, an enemy kid held 2 m
+## ahead, the camera looking down the lane at them; the host swings every attack cooldown and casts Q (and an
+## ultimate now and then), so any frame is mid-fight: wind-ups, hits, numbers, flashes, a KO banner.
+func _shot_fight(host, t: int) -> void:
+	var fwd := Vector3(_f(t), 0, 0)
+	var base: Vector3 = host.global_position
+	var u_list := [[2, WAVE_ROBOT], [2, WAVE_ROBOT], [0, WAVE_LOBBER], [0, WAVE_TANK], [2, WAVE_MEGA]]
+	for k in u_list.size():
+		var at: Vector3 = base + fwd * (3.0 + 1.1 * (k % 3)) + Vector3(0, 0, -3.6 + 1.1 * k)
+		var id := _spawn_toy(1 - t, int(u_list[k][0]), u_list[k][1], at, 0, 0)
+		if toys.has(id):
+			toys[id].b.set_meta("stun", _clock + 999.0)
+			toys[id].hp = toys[id].max * 20.0   # (they don't break mid-shot)
+			toys[id].max = toys[id].hp
+	_shot_x["foe"] = slots[1 - t][0].pid if not slots[1 - t].is_empty() else 0
+	if game.rig != null:
+		game.rig.yaw = atan2(-fwd.x, -fwd.z) + 0.15
+		game.rig.pitch = -14.0
+		game.rig.dist = 4.6
+	_shot_fight_tick(t, 0)
+
+
+var _shot_x := {}
+
+
+func _shot_fight_tick(t: int, n: int) -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	var fwd := Vector3(_f(t), 0, 0)
+	var foe = game.players_by_peer.get(int(_shot_x.get("foe", 0)))
+	if foe != null:
+		respawn(foe, host.global_position + fwd * 2.0 + Vector3(0, 0.2, -0.5))
+		nap_until.erase(foe.peer_id)
+		foe.knocked = 0.0
+		kid_hp[foe.peer_id] = maxf(float(kid_hp.get(foe.peer_id, 0.0)), 60.0) if n % 9 != 8 else 5.0   # (every ~4 s a KO)
+	var d: Dictionary = heroes.kid(1)
+	d.en = 999.0
+	host.knocked = 0.0
+	kid_hp[1] = maxf(float(kid_hp.get(1, 0.0)), max_hp(1) * 0.6)
+	var inp: Dictionary = game.inputs.get(1, {})
+	inp["a"] = (fwd + Vector3(0, -0.25, 0.15)).normalized()
+	game.inputs[1] = inp
+	if n % 4 == 3:
+		d.ready[0] = 0.0
+		heroes.cast(host, 0, host.global_position + fwd * 3.0, foe)
+	elif n % 13 == 12 and int(d.ranks[3]) > 0:
+		d.ready[3] = 0.0
+		heroes.cast(host, 3, host.global_position + fwd * 3.0, foe)
+	else:
+		d.atk = 0.0
+		if heroes.has_method("_release"):
+			heroes.attack(host, foe if n % 2 == 0 else null)
+		else:
+			heroes.attack(host)
+	later(0.45, _shot_fight_tick.bind(t, n + 1))
 
 
 func shield(pid: int) -> void:
@@ -4548,6 +4675,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_ping(host, dt)
 		"lunch_walkie":
 			_lab_walkie(host, dt)
+		"lunch_feel":
+			_lab_feel(host)
 		_:
 			lab_m["ok"] = false
 			lab_m["why"] = "unknown lunch lab"
@@ -4573,6 +4702,194 @@ func _lab_give_hero(pid: int, id: String, lv := 1) -> void:
 	d.ready = [0.0, 0.0, 0.0, 0.0]
 	d.en = heroes.max_energy(pid)
 	kid_hp[pid] = max_hp(pid)
+
+
+## Round 5 combat feel + kit / item rework (lunch_feel): the press-to-hit wind-up (metric: press_to_hit),
+## hit events and their flags, SADIE's BIG ROCK crit, KEV's taunt, TIME-OUT CARD, SOUR WARHEADS, SPIKY
+## BACKPACK, BUBBLE BOOST's float, FOAM BAT's cleave, KO callouts, the last-hit flag.
+func _lab_feel(host) -> void:
+	var foe = game.players_by_peer.get(slots[1][0].pid)
+	var here := _at(0, Vector2(30.0, -6.0), 1.0)
+	var fwd := Vector3(_f(0), 0, 0)
+	var place := func(dist: float, me_id: String, foe_id: String):
+		_lab_give_hero(1, me_id, 9)
+		heroes.kid(1).ranks = [4, 4, 4, 1]
+		_lab_give_hero(foe.peer_id, foe_id, 9)
+		heroes.kid(foe.peer_id).ranks = [4, 4, 4, 1]
+		heroes.kid(foe.peer_id).items = [{}, {}, {}, {}, {}, {}]
+		heroes.kid(1).items = [{}, {}, {}, {}, {}, {}]
+		for q in [1, foe.peer_id]:
+			for key in ["timeout_t", "taunt_t", "float_t", "sour_t", "pop_t", "wind_t", "shield"]:
+				heroes.kid(q)[key] = 0.0
+		respawn(host, here)
+		host.knocked = 0.0
+		respawn(foe, here + fwd * dist)
+		foe.knocked = 0.0
+		nap_until.erase(foe.peer_id)
+		nap_until.erase(1)
+		game.inputs[1] = {"m": Vector2.ZERO, "a": (fwd + Vector3.DOWN * 0.2).normalized(), "b": 0}
+		game.inputs[foe.peer_id] = {"m": Vector2.ZERO, "a": -fwd, "b": 0}
+		hit_log.clear()
+	var foe_hits := func(flag: int) -> int:
+		var n := 0
+		for h in hit_log:
+			if int(h[0]) == 0 and int(h[1]) == foe.peer_id and int(h[4]) == 1 and (flag == 0 or (int(h[3]) & flag)):
+				n += 1
+		return n
+	match _lab_phase:
+		0:
+			if _clock < 0.5:
+				return
+			place.call(1.4, "pip", "kev")
+			_lab_x["hp0"] = float(kid_hp[foe.peer_id])
+			_lab_x["press"] = _clock
+			_lab_x["x0"] = host.global_position.x
+			heroes.attack(host, foe)
+			_lab_x["hit_at"] = -1.0
+			_lab_phase = 1
+			_lab_clk = 0.0
+		1:
+			if float(_lab_x.hit_at) < 0.0 and float(kid_hp[foe.peer_id]) < float(_lab_x.hp0):
+				_lab_x.hit_at = _clock
+			if _lab_clk < 0.6:
+				return
+			lab_m["press_to_hit"] = snappedf(float(_lab_x.hit_at) - float(_lab_x.press), 0.001)
+			lab_m["wind_ok"] = float(lab_m.press_to_hit) >= LunchHeroes.WIND_MELEE - 0.02 and float(lab_m.press_to_hit) <= LunchHeroes.WIND_MELEE + 0.06
+			lab_m["lunge"] = snappedf((host.global_position.x - float(_lab_x.x0)) * _f(0), 0.01)
+			lab_m["hit_event"] = foe_hits.call(0)
+			# SADIE: 4 shots, the 4th a crit.
+			place.call(5.0, "sadie", "kev")
+			heroes.kid(1).shots = 0
+			_lab_x["n"] = 0
+			_lab_phase = 2
+			_lab_clk = 0.0
+		2:
+			if _lab_clk < 0.7:
+				return
+			if int(_lab_x.n) < 4:
+				heroes.kid(1).atk = 0.0
+				kid_hp[foe.peer_id] = max_hp(foe.peer_id)
+				heroes.attack(host, foe)
+				_lab_x.n = int(_lab_x.n) + 1
+				_lab_clk = 0.0
+				return
+			lab_m["sadie_hits"] = foe_hits.call(0)
+			lab_m["sadie_crits"] = foe_hits.call(LunchHeroes.HF_CRIT)
+			# KEV taunts PIP: PIP can't cast and swings at KEV.
+			place.call(1.6, "kev", "pip")
+			_lab_x["hp_kev"] = float(kid_hp[1])
+			lab_m["taunt_cast"] = heroes.cast(host, 1)
+			lab_m["taunted_cast"] = heroes.cast(foe, 2, Vector3.INF, host)
+			_lab_phase = 3
+			_lab_clk = 0.0
+		3:
+			if _lab_clk < 0.8:
+				return
+			lab_m["taunt_hit_kev"] = float(kid_hp[1]) < float(_lab_x.hp_kev) or float(heroes.kid(1).shield) < 149.0
+			# TIME-OUT CARD: nothing hurts for 1.5 s.
+			place.call(1.6, "finn", "pip")
+			heroes.kid(1).items[0] = {"k": "timeout", "n": 1, "cd": 0.0}
+			lab_m["timeout_use"] = LunchItems.use(heroes, host, 0)
+			var hp1 := float(kid_hp[1])
+			hit_kid(host, 120.0, 1, foe.peer_id)
+			lab_m["timeout_safe"] = is_equal_approx(float(kid_hp[1]), hp1)
+			lab_m["timeout_cast"] = heroes.cast(host, 0)
+			# SOUR WARHEADS: the kid you hit heals half.
+			place.call(1.4, "pip", "kev")
+			heroes.kid(1).items[0] = {"k": "sour", "n": 1, "cd": 0.0}
+			heroes.kid(1).atk = 0.0
+			heroes.attack(host, foe)
+			_lab_phase = 4
+			_lab_clk = 0.0
+		4:
+			if _lab_clk < 0.4:
+				return
+			kid_hp[foe.peer_id] = 100.0
+			heroes.heal(foe.peer_id, 100.0)
+			lab_m["sour_heal"] = snappedf(float(kid_hp[foe.peer_id]) - 100.0, 0.1)
+			# SPIKY BACKPACK: a quarter of the hit comes back.
+			place.call(1.4, "pip", "kev")
+			heroes.kid(foe.peer_id).items[0] = {"k": "backpack", "n": 1, "cd": 0.0}
+			kid_hp[foe.peer_id] = max_hp(foe.peer_id)
+			_lab_x["hp_me"] = float(kid_hp[1])
+			_lab_x["hp_foe"] = float(kid_hp[foe.peer_id])
+			heroes.kid(1).atk = 0.0
+			heroes.attack(host, foe)
+			_lab_phase = 5
+			_lab_clk = 0.0
+		5:
+			if _lab_clk < 0.4:
+				return
+			var took := float(_lab_x.hp_foe) - float(kid_hp[foe.peer_id])
+			var back := float(_lab_x.hp_me) - float(kid_hp[1])
+			lab_m["thorns"] = snappedf(back / maxf(1.0, took), 0.01)
+			# BUBBLE BOOST on itself, then a hit floats the foe.
+			place.call(5.0, "bo", "kev")
+			lab_m["boost"] = heroes.cast(host, 1, Vector3.INF, host)
+			heroes.kid(1).atk = 0.0
+			heroes.attack(host, foe)
+			_lab_phase = 6
+			_lab_clk = 0.0
+		6:
+			if _lab_clk < 0.5:
+				return
+			lab_m["pop_float"] = float(heroes.kid(foe.peer_id).float_t) > _clock - 0.3
+			# FOAM BAT: a melee hit on a toy splashes the toy next to it.
+			place.call(9.0, "pip", "kev")
+			heroes.kid(1).items[0] = {"k": "bat", "n": 1, "cd": 0.0}
+			for tid in toys.keys():
+				_kill_toy(tid, -1, 0, false)
+			var a := _spawn_toy(1, 2, WAVE_ROBOT, here + fwd * 1.3 + Vector3(0, -0.6, 0), 0, 0)
+			var b := _spawn_toy(1, 2, WAVE_ROBOT, here + fwd * 1.9 + Vector3(0, -0.6, 0.8), 0, 0)
+			for tid in [a, b]:
+				if toys.has(tid):
+					toys[tid].b.set_meta("stun", _clock + 999.0)
+					toys[tid].hp = 500.0
+			_lab_x["toys"] = [a, b]
+			heroes.kid(1).atk = 0.0
+			heroes.attack(host, toys[a].b if toys.has(a) else null)
+			_lab_phase = 7
+			_lab_clk = 0.0
+		7:
+			if _lab_clk < 0.4:
+				return
+			var tb: int = _lab_x.toys[1]
+			lab_m["cleave"] = toys.has(tb) and float(toys[tb].hp) < 500.0
+			# KO callouts: FIRST BLOOD, then a DOUBLE KO; the killing blow flagged; a toy's last hit flagged.
+			place.call(1.4, "pip", "kev")
+			callouts.clear()
+			_first_blood = false
+			kid_hp[foe.peer_id] = 1.0
+			hit_kid(foe, 50.0, 0, 1)
+			lab_m["kill_flag"] = foe_hits.call(LunchHeroes.HF_KILL)
+			respawn(foe, here + fwd * 1.4)
+			nap_until.erase(foe.peer_id)
+			foe.knocked = 0.0
+			kid_hp[foe.peer_id] = 1.0
+			hit_kid(foe, 50.0, 0, 1)
+			var words: Array = []
+			for c in callouts:
+				words.append(c[0])
+			lab_m["callouts"] = words
+			var ta: int = _lab_x.toys[0]
+			if toys.has(ta):
+				toys[ta].hp = 1.0
+				hit_toy(ta, 10.0, 0, 1, host.global_position)
+			var toy_kill := 0
+			for h in hit_log:
+				if int(h[0]) == 1 and int(h[1]) == ta and (int(h[3]) & LunchHeroes.HF_KILL):
+					toy_kill += 1
+			lab_m["toy_kill_flag"] = toy_kill
+			lab_m["ok"] = bool(lab_m.wind_ok) and float(lab_m.lunge) > 0.05 and int(lab_m.hit_event) >= 1 \
+				and int(lab_m.sadie_hits) == 4 and int(lab_m.sadie_crits) == 1 \
+				and lab_m.taunt_cast == "" and lab_m.taunted_cast == "taunted" and bool(lab_m.taunt_hit_kev) \
+				and lab_m.timeout_use == "" and bool(lab_m.timeout_safe) and lab_m.timeout_cast == "busy" \
+				and is_equal_approx(float(lab_m.sour_heal), 100.0 * LunchHeroes.SOUR_HEAL) \
+				and absf(float(lab_m.thorns) - LunchHeroes.THORNS) < 0.03 \
+				and lab_m.boost == "" and bool(lab_m.pop_float) and bool(lab_m.cleave) \
+				and int(lab_m.kill_flag) == 1 and words == ["FIRST BLOOD", "DOUBLE KO"] and toy_kill == 1
+			_lab_done = true
+			lab_report()
 
 
 ## Whole bot matches (bots on both sides, the host on the bot brain): numbers for tuning.
@@ -6302,19 +6619,87 @@ func _lab_jungle(host) -> void:
 				lab_report()
 
 
-## Damage numbers: only the kid who dealt it sees them (big and gold for the killing blow).
-func dmg_fx(pid: int, at: Vector3, amount: int, kill: bool) -> void:
-	if pid == Net.my_id():
-		if ui != null:
-			ui.dmg(at, amount, kill)
-	elif Net.players.has(pid) and multiplayer.get_peers().has(pid):
-		rpc_id(pid, "_c_dmg", at, amount, kill)
+## Hit feedback (round 5): every hit a kid lands or takes goes to the clients near it (HIT_FX_R) and always to
+## the kid who dealt it and the kid who took it. The client flashes the target, freezes both for a few frames
+## (hit stop), pops the number (white; orange CRIT; violet abilities; red on yourself), plays the impact and
+## shakes the screen on big ones. kind 0 = a kid (id = peer), 1 = a toy (id = eid). flags: LunchHeroes.HF_*.
+const HIT_FX_R := 40.0
+var hit_flags := 0          # server: set around a hit by its source (crit, ability, tower), read by _hurt_*
+var hit_log: Array = []     # labs: the last 64 hit events [kind, id, amount, flags, by, victim]
+
+
+func hit_fx(kind: int, id: int, at: Vector3, amount: int, flags: int, by_pid: int, victim: int) -> void:
+	if Net.lab != "":
+		hit_log.append([kind, id, amount, flags, by_pid, victim])
+		if hit_log.size() > 64:
+			hit_log.pop_front()
+	if ui != null:
+		ui.hit(kind, id, at, amount, flags, by_pid, victim)
+	var peers := multiplayer.get_peers()
+	for pid in Net.audience():
+		if pid == 1 or not peers.has(pid):
+			continue
+		var q = game.players_by_peer.get(pid)
+		if pid == by_pid or pid == victim or (q != null and is_instance_valid(q) and _near2(q.global_position, at, HIT_FX_R)):
+			rpc_id(pid, "_c_hit", kind, id, at, amount, flags, by_pid, victim)
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _c_dmg(at: Vector3, amount: int, kill: bool) -> void:
+func _c_hit(kind: int, id: int, at: Vector3, amount: int, flags: int, by_pid: int, victim: int) -> void:
 	if ui != null:
-		ui.dmg(at, amount, kill)
+		ui.hit(kind, id, at, amount, flags, by_pid, victim)
+
+
+## A ground line everyone sees (telegraphs: SUPER SLINGSHOT's aim).
+func line_fx(from: Vector3, to: Vector3, width: float, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.line(from, to, width, dur, kind)
+	_bcast_mode("_c_line", [from, to, width, dur, kind])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_line(from: Vector3, to: Vector3, width: float, dur: float, kind: String) -> void:
+	if ui != null:
+		ui.line(from, to, width, dur, kind)
+
+
+## KO callouts (League's announcer, as a HUD banner: two portraits and one or two words, no sentences):
+## FIRST BLOOD, DOUBLE / TRIPLE KO (the same kid within 10 s), ON A ROLL (a 3 streak), SHUT DOWN (a kid on a
+## 3+ streak taken out), KO otherwise. Everyone gets it; the killer and the victim also get a shake.
+const MULTI_T := 10.0
+var _multi := {}            # server: killer -> [count, clock of the last KO]
+var callouts: Array = []    # labs: [word, killer, victim]
+
+
+func callout(killer: int, victim: int, first: bool, victim_streak: int) -> void:
+	var word := "KO"
+	if killer != 0:
+		var mk: Array = _multi.get(killer, [0, -100.0])
+		var n: int = (int(mk[0]) + 1) if _clock - float(mk[1]) < MULTI_T else 1
+		_multi[killer] = [n, _clock]
+		var streak: int = int(heroes.kid(killer).streak)
+		if first:
+			word = "FIRST BLOOD"
+		elif n >= 3:
+			word = "TRIPLE KO"
+		elif n == 2:
+			word = "DOUBLE KO"
+		elif victim_streak >= 3:
+			word = "SHUT DOWN"
+		elif streak >= 3:
+			word = "ON A ROLL"
+	callouts.append([word, killer, victim])
+	var kt: int = teams.get(victim, 0)
+	var args := [word, pname_of(killer) if killer != 0 else "", hero_of_pid(killer) if killer != 0 else -1, pname_of(victim), hero_of_pid(victim), 1 - kt, killer, victim]
+	if ui != null:
+		ui.callout.callv(args)
+	_bcast_mode("_c_callout", args)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_callout(word: String, an: String, ah: int, bn: String, bh: int, team: int, killer: int, victim: int) -> void:
+	if ui != null:
+		ui.callout(word, an, ah, bn, bh, team, killer, victim)
 
 
 ## When the ICE CREAM TRUCK is next up (0 = it is up now).
