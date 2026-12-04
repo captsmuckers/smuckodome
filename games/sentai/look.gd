@@ -179,7 +179,9 @@ static func robot(cols: Dictionary) -> Node3D:
 	part(can, boxm(Vector3(0.8, 0.8, 1.2)), Vector3.ZERO, cols.get("cannon", steel))
 	part(can, cylm(0.25, 0.3, 2.2), Vector3(0, 0.15, -1.2), cols.get("cannon", steel).darkened(0.2), Vector3.ONE, Vector3(90, 0, 0))
 	var saber := pivot(body.get_node("ArmR/Fore"), Vector3(0, -2.2, 0), "Saber")
-	part(saber, boxm(Vector3(0.25, 0.4, 9.0)), Vector3(0, 0, -4.6), Color(0.75, 1.0, 0.85), Vector3.ONE, Vector3.ZERO, 2.5)
+	part(saber, boxm(Vector3(0.5, 0.9, 10.0)), Vector3(0, 0, -5.1), Color(0.55, 1.0, 0.7), Vector3.ONE, Vector3.ZERO, 3.0)
+	for k in 6:   # the hedge-clipper teeth
+		part(saber, boxm(Vector3(0.3, 0.5, 0.4)), Vector3(0, 0.6, -1.5 - k * 1.5), Color(0.85, 0.9, 0.95), Vector3.ONE, Vector3(45, 0, 0))
 	part(saber, boxm(Vector3(0.6, 0.6, 0.6)), Vector3(0, 0, 0), Color(1.0, 0.85, 0.2))
 	saber.visible = false
 	return root
@@ -235,8 +237,8 @@ static func helmet(c: Color) -> Node3D:
 static func belt() -> Node3D:
 	var b := Node3D.new()
 	b.name = "SentaiBelt"
-	part(b, cylm(0.3, 0.3, 0.09), Vector3.ZERO, Color(0.97, 0.97, 0.97))
-	part(b, boxm(Vector3(0.16, 0.12, 0.05)), Vector3(0, 0, -0.3), Color(1.0, 0.82, 0.2), Vector3.ONE, Vector3.ZERO, 0.8)
+	part(b, cylm(0.205, 0.205, 0.07), Vector3.ZERO, Color(0.97, 0.97, 0.97))
+	part(b, boxm(Vector3(0.12, 0.09, 0.04)), Vector3(0, 0, -0.21), Color(1.0, 0.82, 0.2), Vector3.ONE, Vector3.ZERO, 0.8)
 	return b
 
 
@@ -343,6 +345,6 @@ static func building_mat(c: Color) -> StandardMaterial3D:
 		m.roughness = 0.95
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(0.28, 0.28, 0.28)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_mats[k] = m
 	return _mats[k]

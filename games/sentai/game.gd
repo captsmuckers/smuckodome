@@ -356,6 +356,8 @@ func server_tick(dt: float) -> void:
 				super.server_start()
 		return
 	super.server_tick(dt)
+	if phase == "countdown":
+		_assign_late()
 	if Net.lab == "sentai_match" and phase == "done" and not _lab_done:
 		var eps: Array = lab_m.get("episodes", [])
 		var full := eps.filter(func(e): return e.grew and e.robot).size()
@@ -447,6 +449,29 @@ func setup_round(_n: int) -> void:
 		_lab_setup()
 
 
+## Someone in the round with no role (their body spawned after setup_round: the host at the very start, a
+## joiner during the countdown) joins the smallest squad with the next free colour.
+func _assign_late() -> void:
+	if SQ.is_empty():
+		return
+	for pid in everyone():
+		if K.has(pid) or HR.has(pid) or is_it(pid):
+			continue
+		var k := 0
+		for j in SQ.size():
+			if SQ[j].ids.size() < SQ[k].ids.size():
+				k = j
+		var used := {}
+		for q in SQ[k].ids:
+			if HR.has(q):
+				used[int(HR[q].ci)] = true
+		var ci := 0
+		while used.has(ci) and ci < 5:
+			ci += 1
+		SQ[k].ids.append(pid)
+		HR[pid] = {"sq": k, "ci": ci, "pose_cd": 0.0, "buff": 0.0, "pose_t": 0.0, "hits": [], "cd": 0.0}
+
+
 func _new_squad() -> Dictionary:
 	return {"ids": [], "st": 0, "t": 0.0, "hp": ROBOT_HP, "pos": Vector3.ZERO, "yaw": 0.0, "yoff": 0.0, "lean": 0.0,
 		"slots": {}, "pc": {}, "block": {}, "cd": {}, "press": {}, "open": 0, "open_t": 0.0, "ccd": 0.0,
@@ -471,6 +496,7 @@ func end_round(winners: Array) -> void:
 		lab_m.erase("combined_at")
 		lab_m.erase("finisher_at")
 	super.end_round(winners)
+	_send_state()   # (clients see the episode is over: ph "post")
 
 
 func _exit_tree() -> void:
@@ -546,6 +572,7 @@ func _pilot_sq(pid: int) -> int:
 
 func round_tick(dt: float) -> void:
 	_now += dt
+	_assign_late()
 	for pid in _fill:
 		if game.players_by_peer.has(pid):
 			game.inputs[pid] = bot_input(pid, _now)
@@ -959,6 +986,15 @@ func _squad_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			_park_pilots(k)
 		3:
 			s.t = float(s.t) - dt
+			var ft: int = s.get("fin_target", 0)
+			if K.has(ft):   # the charge: DAI-YARDOH runs at it, saber up
+				var to: Vector3 = (K[ft].pos as Vector3) - (s.pos as Vector3)
+				to.y = 0.0
+				s.yaw = atan2(-to.x, -to.z)
+				s.yoff = 0.0
+				if to.length() > 6.5:
+					s.pos = (s.pos as Vector3) + to.normalized() * minf(to.length() - 6.5, 14.0 * dt)
+					s.walk = 1.0
 			_park_pilots(k)
 			if float(s.t) <= 0.0:
 				var tp: int = s.get("fin_target", 0)
@@ -1348,6 +1384,8 @@ func _ensure_ui() -> void:
 	_ui_layer.layer = 5
 	add_child(_ui_layer)
 	_ui = SentaiUI.new()
+	if Net.lab.begins_with("sentai_shot"):
+		_ui.cap_t = 7.0
 	_ui_layer.add_child(_ui)
 
 
@@ -1522,8 +1560,8 @@ func _suit(p, c: Color) -> void:
 	var pid: int = p.peer_id
 	var cur: Array = _suited.get(pid, [])
 	var key := c.to_html()
-	if not cur.is_empty() and str(cur[0]) == key and is_instance_valid(cur[1]):
-		return
+	if not cur.is_empty() and str(cur[0]) == key and is_instance_valid(cur[1]) and is_same(cur[4], p.get("_char")):
+		return   # (a rebuilt body, e.g. a new outfit from the server, gets suited again)
 	_unsuit(p)
 	var vis = p.get("_visual")
 	var ch = p.get("_char")
@@ -1541,7 +1579,7 @@ func _suit(p, c: Color) -> void:
 	var belt := Look.belt()
 	(vis as Node3D).add_child(belt)
 	belt.position = Vector3(0, -0.08, 0)
-	_suited[pid] = [key, hel, belt, saved]
+	_suited[pid] = [key, hel, belt, saved, ch]
 
 
 func _unsuit(p) -> void:
@@ -1749,7 +1787,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 					b |= 4 if _pulse(t, 2.4 if slot == "head" else 1.6, off) else 0
 			return {"m": m, "r": m, "a": aim, "b": b}
 		if int(s.open) == 1:
-			if Net.lab == "sentai_combine" and float(s.open_t) < 6.0:
+			if Net.lab in ["sentai_combine", "sentai_shot_sync"] and float(s.open_t) < 6.0:
 				# (lab) out of sync: everyone presses on their own 3 s cycle, spread out
 				var ph := fmod(t + float(int(h.ci)) * 0.7, 3.0)
 				return {"m": Vector2.ZERO, "a": aim, "b": 8 if ph < 0.1 else 0}
@@ -1854,10 +1892,15 @@ var _lab_done := false
 
 func _lab_setup() -> void:
 	match Net.lab:
+		"sentai_shot_results":   # (screenshot: one quick episode is the whole match, then the results card)
+			round_n = ROUNDS
+			for i in city.size():
+				if _flat / city_total < CITY_TARGET - 0.02:
+					_flatten(i, 0)
 		"sentai_net":
 			for pid in K:
 				K[pid].grow = 0.85
-		"sentai_combine", "sentai_robot", "sentai_finish", "sentai_shot_giant", "sentai_shot_combine", "sentai_shot_robot", "sentai_shot_finish":
+		"sentai_combine", "sentai_robot", "sentai_finish", "sentai_shot_sync", "sentai_shot_giant", "sentai_shot_combine", "sentai_shot_robot", "sentai_shot_finish":
 			for pid in K:
 				K[pid].grow = 1.0
 
@@ -1968,7 +2011,8 @@ func _lab_robot(dt: float) -> void:
 	K[kp].hp = maxf(float(K[kp].hp), 20.0)   # (keep it standing for the whole test)
 	var ll := _pilot_of(s, "leg_l")
 	var lr := _pilot_of(s, "leg_r")
-	var away := Vector2(1, 0)
+	var c: Vector3 = -(_lab_rs.p0 as Vector3)
+	var away := Vector2(c.x, c.z).normalized() if Vector2(c.x, c.z).length() > 3.0 else Vector2(1, 0)
 	if t < 3.0:
 		for q in [ll, lr]:
 			if q != 0:

@@ -8,6 +8,7 @@ var me := 0
 var _caps: Array = [] # [text, sub, colour, age]
 var _t := 0.0
 var font: Font
+var cap_t := 2.2      # seconds a caption stays (screenshot labs keep them longer)
 
 
 func _ready() -> void:
@@ -24,16 +25,14 @@ func feed(d: Dictionary, my_id: int) -> void:
 
 
 func caption(text: String, sub: String, c: Color) -> void:
-	_caps.append([text, sub, c, 0.0])
-	if _caps.size() > 3:
-		_caps.pop_front()
+	_caps = [[text, sub, c, 0.0]]   # one telop at a time: the newest replaces the last
 
 
 func _process(dt: float) -> void:
 	_t += dt
 	for c in _caps:
 		c[3] = float(c[3]) + dt
-	_caps = _caps.filter(func(c): return float(c[3]) < 2.2)
+	_caps = _caps.filter(func(c): return float(c[3]) < cap_t)
 	queue_redraw()
 
 
@@ -49,7 +48,7 @@ func _bar(at: Vector2, w: float, frac: float, col: Color, label: String, mark :=
 
 func _draw() -> void:
 	var vs := get_viewport_rect().size
-	if not st.is_empty():
+	if not st.is_empty() and str(st.get("ph", "play")) == "play":
 		_draw_bars(vs)
 		_draw_sync(vs)
 	_draw_caps(vs)
@@ -60,8 +59,8 @@ func _draw_bars(vs: Vector2) -> void:
 	var x0 := vs.x * 0.5 - w * 0.5
 	var ct: float = st.get("ct", 0.0)
 	var tg: float = st.get("tg", 0.55)
-	_bar(Vector2(x0, 70), w, ct / maxf(tg, 0.01), Color(0.95, 0.55, 0.15), "CITY  %d%%" % roundi(ct / maxf(tg, 0.01) * 100.0))
-	var y := 100.0
+	_bar(Vector2(x0, 118), w, ct / maxf(tg, 0.01), Color(0.95, 0.55, 0.15), "CITY DOWN  %d%% / %d%%" % [roundi(ct * 100.0), roundi(tg * 100.0)])
+	var y := 148.0
 	for k in st.get("k", []):
 		var nm: String = str(k[7]) if k.size() > 7 else "KAIJU"
 		var giant: bool = int(k[1]) >= 2
@@ -122,12 +121,12 @@ func _draw_caps(vs: Vector2) -> void:
 	for c in _caps:
 		var age: float = c[3]
 		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - age * 6.0)
-		var a := clampf((2.2 - age) * 3.0, 0.0, 1.0)
+		var a := clampf((cap_t - age) * 3.0, 0.0, 1.0)
 		var size := int(84 * pop)
 		var text: String = c[0]
 		var col: Color = c[2]
 		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		var at := Vector2(vs.x * 0.5, vs.y * 0.3 + i * 120.0)
+		var at := Vector2(vs.x * 0.5, vs.y * 0.36 + i * 120.0)
 		draw_set_transform(at, -0.08, Vector2.ONE)
 		var o := Vector2(-tw * 0.5, 0)
 		draw_string_outline(font, o + Vector2(6, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 22, Color(0, 0, 0, 0.6 * a))
