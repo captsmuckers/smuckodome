@@ -121,3 +121,64 @@ Kaiju HP scales with the squad size (`60 + 16 n` small, `120 + 40 n` giant).
   match (full 3-episode bot match, 1 person + crew), net (a real `--join` client that is not a bot plays a
   hero; checks it sees the giant, the robot, captions and the city falling, and is a network peer).
 - `check_game.sh sentai` flags `lab.sh` and this doc as files outside `games/sentai/` (expected: asked for).
+
+## Sound pass (2026-12-04)
+Owner: "the more ridiculous and anime styled the better." 47 events, 118 files (2-4 variants for anything that
+repeats, plus the engine's pitch wobble), ~2.3 MB, all in `audio/st_<event>/`. Made by
+`games/sentai/gen_sfx.py` (numpy + scipy; `--kenney <All-in-1>/Audio`), deterministic. **Licence: everything is
+CC0**: synthesized here, with some layers taken from Kenney's CC0 packs and re-processed (pitched, layered,
+distorted, reverbed). No anime/tokusatsu audio, no other samples. The shouted words come from a small formant
+synthesizer (a buzzy pulse through vowel resonances, an octave-down double, drive, a crushed slapback, a hall):
+a stylized robot announcer, not an impression of anyone.
+
+**Network:** one-off actions are reliable `_c_snd` messages from the server (`_snd` positional, `_snd_ui`
+interface), so every client hears them. Anything a client already draws from the 15 Hz state is timed on the
+client: footsteps (from the drawn stride), buildings falling (`_show_building`), the robot's limbs and fanfare,
+the saber, the beat ring and the sync pips. Captions carry their own sting (`_cap(..., vo)`); the old
+`announce_big` / `boom` / `steam` calls are gone. Levels: the heaviest hits peak with the shared `boom` set;
+stingers and voices sit 2-4 dB under the announcer (`announce_big`).
+
+| Phase | Event (`st_...`) | When | What it is | Sources |
+|---|---|---|---|---|
+| Captions | `telop` (3) | every caption (UI) | whoosh + taiko + brass stab + cymbal | synth |
+| | `vo_henshin` | "HENSHIN!!" (new caption: start of each episode) | shouted "hen-SHIIN!!" | synth voice |
+| | `vo_kyodaika`, `vo_gattai`, `vo_gattai_q`, `vo_final` | KYODAIKA!! / GATTAI!! / GATTAI!? (rising, a question) / FINAL ATTACK!! ("FAI-NARU A-TA-KKU!!") | shouted words | synth voice |
+| | `vo_team` | team pose caption | the squad yelling "YAADO-RENJAA!!" together (6 detuned voices) | synth voice |
+| | `alarm` | "NOW! FINAL ATTACK!" | urgent brass triplet + taiko | synth |
+| Heroes | `punch` (4) | punch lands; pitch 1.0 / 1.14 up the combo | punch + snap + whoosh | Kenney impactPunch_medium + synth |
+| | `whiff` (3) | punch hits nothing | small whoosh | Kenney woosh + synth |
+| | `combo` (3) | 3rd hit = COMBO | heavy punch, boom, bell, sparkle, "COMBO!" | Kenney impactPunch_heavy, Voiceover Fighter `combo` + synth |
+| | `pose_vo` (4) | pose; pitch per colour | whoosh + kiai "HA!" / "TOH!" / "YAH!" / "SHAA!" | Kenney woosh + synth voice |
+| | `pose_boom` (4) | the coloured explosion behind the pose | explosion + sparkle arpeggio + chime | Kenney explosionCrunch + synth |
+| | `team_pose` (2) | team pose | 6 stacked explosions, gong, cymbal, crowd cheer, sparkle | Kenney explosionCrunch + synth crowd/gong |
+| | `hero_hit` (3) | a hero gets knocked (0.8 s gap per hero) | punch + grunt + slide whistle | Kenney impactPunch_heavy + synth voice |
+| Kaiju | `kaiju_step` (4) | each drawn footfall (small: quiet, high; giant: loud, low) | sub thump + cardboard crunch | Kenney impactSoft_heavy + synth |
+| | `roar` (4) | small swipe 1 in 3 (high), giant claw 1 in 3, giant arrives, back up; a high whimper when it kneels | rubber-suit roar: rough throat vowels + screech + growl | synth |
+| | `swipe` (3) | small claw swipe | whoosh + rubber flap + scrape | Kenney woosh + synth |
+| | `tail_stomp` (2) | tail stomp | thud, crunch, rubber boing | Kenney impactSoft_heavy + synth |
+| | `bhit` (3) | building damaged | cardboard thump | Kenney impactPlank + synth |
+| | `collapse` (4) | building flattened (bigger = louder, lower) | cardboard crumple + toy-city plastic rubble | Kenney impactPlank + synth |
+| | `ko` (2) | the heroes beat the small kaiju | bonk, slide-whistle fall, boing, dizzy birdies | Kenney impactPunch_heavy + synth |
+| | `grow` (2) | KYODAIKA (3 s) | rising power-up swell over a rumble, sparkle, sub drop | Kenney lowFrequency_explosion + synth |
+| | `claw` (3) | giant claw | big whoosh + crash + rubble | Kenney woosh, explosionCrunch + synth |
+| | `sneeze` (2) | ATOMIC SNEEZE | "aah... AAH... CHOO!" + beam + blast | Kenney laserLarge + synth voice |
+| | `slam` (2) | body slam | whoosh down, huge sub thud, rumble, rubble | Kenney lowFrequency_explosion + synth |
+| GATTAI | `beat` (2) | each beat while my squad's sync window is open (UI) | woodblock tick | synth |
+| | `sync` (4) | a sync pip lights (UI) | chime | synth |
+| | `limb_fly` (3) | each limb sets off (limbs now fly in one after another: `Look.limb_fly_at`) | jet whoosh | synth |
+| | `limb_lock` (4) | each limb locks on; pitch rises legs -> cannon | metal clunk + servo + hydraulic hiss | Kenney impactMetal_heavy, Sci-Fi impactMetal + synth |
+| | `gattai_hit` (2) | the robot is whole | brass chord, gong, cymbal, taiko, sparkle | Kenney impactMetal_heavy + synth |
+| Robot | `robot_step` (4) | each drawn stride | servo whine + heavy metal footfall + hiss | Kenney impactMetal_heavy + synth |
+| | `robot_punch` (3), `robot_swing` (3) | arm punch lands / misses | servo + metal punch + blast / servo swing | Kenney impactMetal_heavy, impactPunch_heavy, woosh + synth |
+| | `double_punch` (2) | DOUBLE PUNCH | double metal hit, blast, bell, chorus "DABURU!" | Kenney impactMetal_heavy + synth |
+| | `visor_beam` (3), `cannon` (3), `hit_boom` (3) | head beam / shoulder cannon / either one hits | laser charge + zap / cannon boom / small explosion | Kenney laserLarge, lowFrequency_explosion, explosionCrunch + synth |
+| | `robot_stomp` (2) | leg stomp | metal thud + rubble | Kenney impactMetal_heavy + synth |
+| | `trip` (2) | the legs disagree: TRIP | slide whistle down, metal clatter, crash, boing | Kenney impactMetal_heavy + synth |
+| | `robot_down` (2) | robot at 0 HP | power-down + explosion + falling metal | Kenney impactMetal_heavy + synth |
+| Finale | `final_charge` (2) | FINAL ATTACK starts | the squad screaming "HAAAA" over a rising swell | synth voices |
+| | `saber_shing` (2), `slash` (2) | the saber comes out / comes down (timed from the drawn animation) | scrape + ringing blade + sparkle / huge whoosh + slice + taiko | Kenney swordMetal, woosh + synth |
+| | `final_boom` (2) | the kaiju explodes | 5 stacked explosions, sub, gong, crackle | Kenney explosionCrunch, lowFrequency_explosion + synth |
+| | `victory` (2), `defeat` (2) | kaiju defeated (UI) / THE CITY HAS FALLEN | brass fanfare + gong + cheering / sad descending brass (+ a gloating roar) | synth |
+
+Labs: `sentai_match` (the host's own screen must play the core set `SND_MATCH`) and `sentai_net` (the real
+`--join` client must hear `SND_NET`, every phase from HENSHIN to the robot's footsteps); both print the counts.

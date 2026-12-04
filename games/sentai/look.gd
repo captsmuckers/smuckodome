@@ -211,14 +211,32 @@ static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, bloc
 	(body.get_node("ArmR/Fore/Saber") as Node3D).visible = finish > 0.0
 	(body.get_node("Cannon") as Node3D).rotation.x = -0.3 * float(punch.get("cannon", 0.0))
 	(body.get_node("Head") as Node3D).rotation.y = sin(t * 0.9) * 0.08
-	# Assembly: the limbs fly in from far away and click on.
-	var a := 1.0 - clampf(assemble, 0.0, 1.0)
-	body.get_node("LegL").position = Vector3(-1.1, 5.2, 0) + Vector3(-14, -2, 6) * a
-	body.get_node("LegR").position = Vector3(1.1, 5.2, 0) + Vector3(14, -2, 6) * a
-	body.get_node("ArmL").position = Vector3(-2.75, 8.6, 0) + Vector3(-16, 8, 0) * a
-	body.get_node("ArmR").position = Vector3(2.75, 8.6, 0) + Vector3(16, 8, 0) * a
-	body.get_node("Head").position = Vector3(0, 9.3, 0) + Vector3(0, 18, 0) * a
-	body.get_node("Cannon").position = Vector3(1.6, 9.4, 0.6) + Vector3(6, 14, 8) * a
+	# Assembly: the limbs fly in from far away and click on, one after another (ASSEMBLY order; the game
+	# plays a fly-in whoosh as each one sets off and a CLUNK as it locks: limb_lock_at()).
+	body.get_node("LegL").position = Vector3(-1.1, 5.2, 0) + Vector3(-14, -2, 6) * _limb_away(assemble, 0)
+	body.get_node("LegR").position = Vector3(1.1, 5.2, 0) + Vector3(14, -2, 6) * _limb_away(assemble, 1)
+	body.get_node("ArmL").position = Vector3(-2.75, 8.6, 0) + Vector3(-16, 8, 0) * _limb_away(assemble, 2)
+	body.get_node("ArmR").position = Vector3(2.75, 8.6, 0) + Vector3(16, 8, 0) * _limb_away(assemble, 3)
+	body.get_node("Head").position = Vector3(0, 9.3, 0) + Vector3(0, 18, 0) * _limb_away(assemble, 4)
+	body.get_node("Cannon").position = Vector3(1.6, 9.4, 0.6) + Vector3(6, 14, 8) * _limb_away(assemble, 5)
+
+
+const LIMB_STAGGER := 0.1   # each limb sets off this much (of the assembly) after the one before ...
+const LIMB_FLIGHT := 0.5    # ... and takes this much of it to arrive
+
+
+## Limb i's distance still to go (1 = far away, 0 = locked on) at assembly progress 0..1.
+static func _limb_away(assemble: float, i: int) -> float:
+	return 1.0 - clampf((assemble - i * LIMB_STAGGER) / LIMB_FLIGHT, 0.0, 1.0)
+
+
+## When limb i sets off / locks on (assembly progress 0..1).
+static func limb_fly_at(i: int) -> float:
+	return i * LIMB_STAGGER
+
+
+static func limb_lock_at(i: int) -> float:
+	return i * LIMB_STAGGER + LIMB_FLIGHT
 
 
 # ================================================================== hero suit

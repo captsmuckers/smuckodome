@@ -9,8 +9,12 @@ extends "res://scripts/modes/round_mode.gd"
 ##
 ## Wire format: giants and the robot are not entities. The players' own bodies are parked (frozen kinematic)
 ## inside them, so their snapshots carry the position and each pilot's camera follows its own body. The rest
-## is one small state dict at 15 Hz (_c_st), reliable one-offs for captions/effects (_c_cap, _c_fx), and the
-## full list of flattened buildings whenever it changes (_c_flat_all). The city is built in build_static.
+## is one small state dict at 15 Hz (_c_st), reliable one-offs for captions/effects/sounds (_c_cap, _c_fx, _c_snd),
+## and the full list of flattened buildings whenever it changes (_c_flat_all). The city is built in build_static.
+##
+## Sound (audio/st_*, made by games/sentai/gen_sfx.py): one-off actions go out as reliable _c_snd messages from
+## the server (_snd / _snd_ui) so every client hears them; anything a client already draws from the state
+## (footsteps, limbs locking on, the saber, the beat, buildings falling) is timed on the client (_play).
 
 const META := {
 	"id": "sentai",
@@ -159,6 +163,11 @@ var _theme_on := false
 var _theme_player: AudioStreamPlayer = null
 var _cl_flat := {}     # building index -> true (shown flattened)
 var lab_c := {}        # (net lab, client side) what the client saw
+var snd_n := {}        # event -> times this peer played it (labs count these: Audio is silent there)
+var _beat_i := -1      # the sync ring's last beat (a tick each beat while my squad's window is open)
+var _beat_rt := 0.0
+var _beat_last_rt := -1.0
+var _lit_n := 0        # lit pips in my squad's window (a chime per new one)
 
 
 func _init() -> void:
@@ -322,6 +331,8 @@ func _show_building(i: int, up: bool, anim := true) -> void:
 		var tw := node.create_tween()
 		tw.tween_property(node, "scale", Vector3(1.15, 0.05, 1.15), 0.35).set_ease(Tween.EASE_IN)
 		tw.tween_callback(func(): node.visible = false)
+		var hgt := float((b.s as Vector3).y)
+		_play("st_collapse", (b.p as Vector3) + Vector3.UP * 0.5, clampf(0.8 + hgt * 0.12, 0.8, 1.7), clampf(1.2 - hgt * 0.05, 0.85, 1.2))
 		var fx := preload("res://scripts/fx.gd")
 		fx.spawn(self, "poof", (b.p as Vector3) + Vector3.UP * 0.8, 1.6 + float((b.s as Vector3).y) * 0.2)
 	else:
@@ -371,7 +382,13 @@ func server_tick(dt: float) -> void:
 		for k in lab_m.keys():
 			if str(k).begins_with("fx_") or k == "captions" or k == "collateral" or k == "arm_hits" or k == "doubles":
 				lab_m.erase(k)
-		_lab_finish(eps.size() == 3 and full >= 2 and int(lab_m.players) == FILL_TO, "expected 3 episodes, 2+ with a giant and a robot, 6 players")
+		# the host's own screen (a bot hero) heard every phase of the episode
+		var missing := _snd_missing(SND_MATCH, snd_n)
+		lab_m["snd"] = _snd_short()
+		if not missing.is_empty():
+			lab_m["snd_missing"] = missing
+		_lab_finish(eps.size() == 3 and full >= 2 and int(lab_m.players) == FILL_TO and missing.is_empty(),
+			"expected 3 episodes, 2+ with a giant and a robot, 6 players, and every key sound")
 
 
 ## Filler bots (TV crew) so a small lobby still gets a full episode. Not network peers.
@@ -576,6 +593,8 @@ func _pilot_sq(pid: int) -> int:
 # ================================================================== the episode (server)
 
 func round_tick(dt: float) -> void:
+	if _now == 0.0:
+		_cap("HENSHIN!!", "SQUAD, SUIT UP!", Color(1.0, 0.85, 0.2), "st_vo_henshin")
 	_now += dt
 	_assign_late()
 	for pid in _fill:
@@ -610,7 +629,7 @@ func _check_end(dt: float) -> void:
 			end_round(_end_ids)
 		return
 	if city_total > 0.0 and _flat / city_total >= CITY_TARGET:
-		_cap("THE CITY HAS FALLEN!", "KAIJU WINS THIS EPISODE", Color(0.9, 0.3, 0.9))
+		_cap("THE CITY HAS FALLEN!", "KAIJU WINS THIS EPISODE", Color(0.9, 0.3, 0.9), "st_defeat")
 		_end_in(1.5, it_ids())
 		return
 	var alive := 0
@@ -644,6 +663,9 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				cd[0] = SWIPE_CD
 				k.sw = int(k.sw) + 1
 				var f: Vector3 = p.aim_flat
+				_snd("st_swipe", p.global_position + f * 0.8 + Vector3.UP, 1.0)
+				if int(k.sw) % 3 == 1:
+					_snd("st_roar", p.global_position + Vector3.UP * 1.5, 0.8, randf_range(1.3, 1.5))   # (a small rubber-suit roar)
 				for i in city.size():
 					if city[i].up and _bdist(i, p.global_position) < 2.4 and _front(p.global_position, f, city[i].p, 0.1):
 						_hit_building(i, 1, pid)
@@ -655,6 +677,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				cd[1] = STOMP_CD
 				k.sl = int(k.sl) + 1
 				_fx("boom", p.global_position + Vector3(0, -0.6, 0), p.global_position, Color(1.0, 0.6, 0.2), 1.2)
+				_snd("st_tail_stomp", p.global_position, 1.3)
 				for i in city.size():
 					if city[i].up and _bdist(i, p.global_position) < 3.2:
 						_hit_building(i, 1, pid)
@@ -665,6 +688,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if float(k.hp) <= 0.0:
 				k.grow = 1.0
 				k.by_hp = true
+				_snd("st_ko", p.global_position + Vector3.UP * 1.5, 1.3)
 			if float(k.grow) >= 1.0:
 				_start_grow(pid)
 		1:
@@ -673,6 +697,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if float(k.t) <= 0.0:
 				k.st = 2
 				k.hp = k.ghp
+				_snd("st_roar", (k.pos as Vector3) + Vector3.UP * 10.0, 2.0, 0.9)   # it has arrived
 		2:
 			var m: Vector2 = inp.get("m", Vector2.ZERO)
 			m = m.limit_length(1.0)
@@ -698,22 +723,28 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if pr & 4 and float(cd[0]) <= 0.0:
 				cd[0] = CLAW_CD
 				k.sw = int(k.sw) + 1
+				_snd("st_claw", pos + fwd * 5.0 + Vector3.UP * 6.0, 2.0)
+				if int(k.sw) % 3 == 1:
+					_snd("st_roar", pos + Vector3.UP * 10.0, 1.8, randf_range(0.85, 1.1))
 				_area(pid, pos, fwd, 7.0, 70.0, CLAW_DMG, 7.0, 2, 2)
 			if pr & 8 and float(cd[1]) <= 0.0:
 				cd[1] = SNEEZE_CD
 				k.br = int(k.br) + 1
 				_fx("beam", pos + Vector3.UP * 10.5 + fwd * 2.0, pos + fwd * 18.0 + Vector3.UP * 1.0, Color(0.6, 1.0, 0.5), 1.6)
+				_snd("st_sneeze", pos + Vector3.UP * 10.0 + fwd * 3.0, 2.0)
 				_area(pid, pos, fwd, 18.0, 20.0, SNEEZE_DMG, 0.0, 4, 1)
 			if pr & 1 and float(cd[2]) <= 0.0:
 				cd[2] = SLAM_CD
 				k.sl = int(k.sl) + 1
 				_fx("boom", pos + Vector3.UP * 0.5, pos, Color(1.0, 0.55, 0.15), 4.0)
+				_snd("st_slam", pos + Vector3.UP * 1.0, 2.0)
 				_area(pid, pos, fwd, 7.0, 180.0, SLAM_DMG, 10.0, 4, 1)
 			p.global_position = pos + Vector3.UP * GIANT_Y
 			if float(k.hp) <= 0.0:
 				k.st = 3
 				k.t = DOWN_T
-				_cap("NOW! FINAL ATTACK!", "IT'S ON ITS KNEES: EVERYONE PRESS TOGETHER", Color(1.0, 0.85, 0.2))
+				_cap("NOW! FINAL ATTACK!", "IT'S ON ITS KNEES: EVERYONE PRESS TOGETHER", Color(1.0, 0.85, 0.2), "st_alarm")
+				_snd("st_roar", pos + Vector3.UP * 8.0, 1.6, 1.6)   # (a dizzy whimper)
 		3:
 			k.t = float(k.t) - dt
 			p.global_position = (k.pos as Vector3) + Vector3.UP * GIANT_Y
@@ -721,6 +752,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				k.st = 2
 				k.hp = float(k.ghp) * 0.3
 				_cap("IT'S BACK UP!", "", Color(0.9, 0.3, 0.9))
+				_snd("st_roar", (k.pos as Vector3) + Vector3.UP * 10.0, 2.0, 0.8)
 		4:
 			p.global_position = (k.pos as Vector3) + Vector3.UP * GIANT_Y
 
@@ -733,8 +765,9 @@ func _start_grow(pid: int) -> void:
 	k.pos = _clamp_city(Vector3(p.global_position.x, 0, p.global_position.z), 3.0)
 	k.yaw = atan2(-p.aim_flat.x, -p.aim_flat.z)
 	_park(p, true)
-	_cap("KYODAIKA!!", "%s IS GROWING!" % KAIJU[int(k.nm)][0], Color(0.9, 0.3, 0.9))
+	_cap("KYODAIKA!!", "%s IS GROWING!" % KAIJU[int(k.nm)][0], Color(0.9, 0.3, 0.9), "st_vo_kyodaika")
 	_fx("boom", (k.pos as Vector3) + Vector3.UP, k.pos, Color(0.8, 0.3, 1.0), 3.0)
+	_snd("st_grow", (k.pos as Vector3) + Vector3.UP * 3.0, 2.0)
 	for h in _small_heroes():
 		var hp = _pl(h)
 		var d: Vector3 = hp.global_position - (k.pos as Vector3)
@@ -790,6 +823,9 @@ func _knock(p, dir: Vector3, speed: float, t: float) -> void:
 		return
 	var d := Vector3(dir.x, 0, dir.z)
 	d = d.normalized() if d.length() > 0.05 else Vector3(1, 0, 0)
+	if HR.has(p.peer_id) and _now - float(HR[p.peer_id].get("hit_t", -9.0)) > 0.8:   # (a giant wading through knocks every tick)
+		HR[p.peer_id]["hit_t"] = _now
+		_snd("st_hero_hit", p.global_position + Vector3.UP, 1.0, randf_range(0.9, 1.15))
 	p.knock(t)
 	p.linear_velocity = d * speed + Vector3.UP * speed * 0.45
 
@@ -808,6 +844,7 @@ func _hit_building(i: int, dmg: int, by: int) -> void:
 		_flatten(i, by)
 	else:
 		_fx("poof", (city[i].p as Vector3) + Vector3.UP * 1.0, Vector3.ZERO, Color.WHITE, 0.8)
+		_snd("st_bhit", (city[i].p as Vector3) + Vector3.UP * 1.0, 1.0)
 
 
 func _flatten(i: int, by: int) -> void:
@@ -859,6 +896,7 @@ func _hero_tick(pid: int, dt: float, pr: int) -> void:
 	if pr & 4 and float(h.cd) <= 0.0:
 		h.cd = 0.35
 		var f: Vector3 = p.aim_flat
+		var landed := false
 		for kp in K:
 			var k: Dictionary = K[kp]
 			var kb = _pl(kp)
@@ -871,18 +909,26 @@ func _hero_tick(pid: int, dt: float, pr: int) -> void:
 					hits.append(_now)
 					while not hits.is_empty() and _now - float(hits[0]) > COMBO_T:
 						hits.pop_front()
+					landed = true
 					if hits.size() >= 3:
 						hits.clear()
 						dmg += COMBO_BONUS
 						bump(combos, pid)
 						kb.knock(0.5)
 						_fx("pop", kb.global_position + Vector3.UP * 2.0, Vector3.ZERO, _hero_color(pid), 1.0, "COMBO!")
+						_snd("st_combo", kb.global_position + Vector3.UP, 1.4)
+					else:   # the 3-hit combo escalates: each hit a little higher
+						_snd("st_punch", kb.global_position + Vector3.UP, 1.0, 1.0 + 0.14 * (hits.size() - 1))
 					_damage_kaiju(kp, dmg, pid)
 					_fx("boom", kb.global_position + Vector3.UP * 0.6, Vector3.ZERO, Color(1, 0.95, 0.6), 0.35)
 			elif int(k.st) == 2:
 				var d: Vector3 = (k.pos as Vector3) - p.global_position
 				if Vector2(d.x, d.z).length() < 4.5:   # punching a giant's toe
 					_damage_kaiju(kp, 1.0, pid)
+					landed = true
+					_snd("st_punch", p.global_position + f * 0.6 + Vector3.UP * 0.5, 0.6, 1.35)
+		if not landed:
+			_snd("st_whiff", p.global_position + Vector3.UP, 0.8, randf_range(0.95, 1.1))
 
 
 ## A pose: the hero freezes in a heroic stance and a coloured explosion goes off behind them, for no reason.
@@ -898,6 +944,8 @@ func _pose(pid: int) -> void:
 	var col := _hero_color(pid)
 	_fx("boom", p.global_position - f * 1.8 + Vector3.UP * 0.9, Vector3.ZERO, col, 1.4)
 	_fx("pop", p.global_position + Vector3.UP * 1.6, Vector3.ZERO, col, 0.6, COLOR_NAMES[int(h.sq) % 2][int(h.ci)] + "!")
+	_snd("st_pose_vo", p.global_position + Vector3.UP * 1.4, 1.0, 0.9 + 0.06 * int(h.ci))   # whoosh + a kiai, each colour its own pitch
+	_snd("st_pose_boom", p.global_position - f * 1.8 + Vector3.UP * 0.9, 1.4, randf_range(0.92, 1.08))
 	# Team pose: three or more of the squad posing within a second = a rainbow wall of explosions.
 	var s: Dictionary = SQ[int(h.sq)]
 	var n := 0
@@ -906,7 +954,8 @@ func _pose(pid: int) -> void:
 			n += 1
 	if n >= 3 and _now - float(s.get("team_pose", -9.0)) > 3.0:
 		s["team_pose"] = _now
-		_cap("YARDRANGER!!", "TEAM POSE", Color(1.0, 0.85, 0.2))
+		_cap("YARDRANGER!!", "TEAM POSE", Color(1.0, 0.85, 0.2), "st_vo_team")
+		_snd("st_team_pose", p.global_position + Vector3.UP * 1.5, 2.0)
 		for q in s.ids:
 			var qp = _pl(q)
 			if qp != null:
@@ -973,7 +1022,7 @@ func _squad_tick(k: int, dt: float, pressed: Dictionary) -> void:
 					s.open = 1
 					s.open_t = 0.0
 					s.press = {}
-					_cap("GATTAI!?", "SQUAD: PRESS TOGETHER ON THE BEAT", Color(0.3, 0.8, 1.0))
+					_cap("GATTAI!?", "SQUAD: PRESS TOGETHER ON THE BEAT", Color(0.3, 0.8, 1.0), "st_vo_gattai_q")
 				s.open_t = float(s.open_t) + dt
 				var win := SYNC_WIN if float(s.open_t) < SYNC_LOOSEN else SYNC_WIN_LATE
 				if _sync_ok(s, ids, win) or float(s.open_t) >= SYNC_FORCE:
@@ -1006,6 +1055,8 @@ func _squad_tick(k: int, dt: float, pressed: Dictionary) -> void:
 				if K.has(tp):
 					K[tp].st = 4
 					_fx("boom", (K[tp].pos as Vector3) + Vector3.UP * 6.0, Vector3.ZERO, Color(1.0, 0.4, 0.1), 9.0)
+					_snd("st_final_boom", (K[tp].pos as Vector3) + Vector3.UP * 6.0, 2.0)
+					_snd_ui("st_victory", 0.9)
 					for c in 5:
 						_fx("boom", (K[tp].pos as Vector3) + Vector3(sin(c * 1.3) * 5.0, 3.0 + c * 1.5, cos(c * 1.3) * 5.0), Vector3.ZERO, PAL[0][c], 4.0)
 				s.st = 2
@@ -1046,9 +1097,9 @@ func _combine(k: int, ids: Array) -> void:
 		s.slots[SLOTS[ci]] = q
 		_park(_pl(q), true)
 	if bool(s.forced):
-		_cap("GATTAI!!", "(CLOSE ENOUGH) DAI-YARDOH ASSEMBLES!", Color(0.3, 0.8, 1.0))
+		_cap("GATTAI!!", "(CLOSE ENOUGH) DAI-YARDOH ASSEMBLES!", Color(0.3, 0.8, 1.0), "st_vo_gattai")
 	else:
-		_cap("GATTAI!!", "DAI-YARDOH, GO!", Color(0.3, 0.8, 1.0))
+		_cap("GATTAI!!", "DAI-YARDOH, GO!", Color(0.3, 0.8, 1.0), "st_vo_gattai")
 	if Net.lab != "":
 		lab_m["combined_at"] = snappedf(_now, 0.1)
 		lab_m["combined_forced"] = bool(s.forced)
@@ -1107,6 +1158,7 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			if _pilot_of(s, leg) != 0:
 				bump(trips, _pilot_of(s, leg))
 		_fx("pop", pos + Vector3.UP * 12.0, Vector3.ZERO, Color(1, 0.5, 0.2), 3.0, "TRIP!")
+		_snd("st_trip", pos + Vector3.UP * 6.0, 2.0)
 		for i in city.size():
 			if city[i].up and _bdist(i, pos) < 4.0:
 				_flatten(i, _pilot_of(s, "leg_l") if _pilot_of(s, "leg_l") != 0 else _pilot_of(s, "leg_r"))
@@ -1156,11 +1208,16 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			s.pc[slot] = int(s.pc[slot]) + 1
 			s.yoff = float(s.yoff) + (0.16 if slot == "arm_r" else -0.16)
 			var other := "arm_l" if slot == "arm_r" else "arm_r"
+			if not in_front:
+				_snd("st_robot_swing", pos + fwd * 3.0 + Vector3.UP * 8.0, 1.5)
 			if in_front:
 				var dmg := ARM_DMG * (1.0 if q != 0 else 0.6)
 				if _now - float(s.last_arm[other]) < DOUBLE_T:
 					dmg += DOUBLE_DMG
 					_fx("pop", (K[tp].pos as Vector3) + Vector3.UP * 11.0, Vector3.ZERO, Color(0.3, 0.8, 1.0), 3.0, "DOUBLE PUNCH!")
+					_snd("st_double_punch", pos + fwd * 6.0 + Vector3.UP * 8.0, 2.0)
+				else:
+					_snd("st_robot_punch", pos + fwd * 6.0 + Vector3.UP * 8.0, 1.8, randf_range(0.92, 1.08))
 					if Net.lab != "":
 						lab_m["doubles"] = int(lab_m.get("doubles", 0)) + 1
 				_damage_kaiju(tp, dmg, q)
@@ -1194,13 +1251,16 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 					end = chest
 					_damage_kaiju(tp, dmg, q)
 					_fx("boom", chest, Vector3.ZERO, Color(0.4, 0.9, 1.0) if slot == "head" else Color(1, 0.75, 0.3), 1.2)
+					_snd("st_hit_boom", chest, 1.6)
 			_fx("beam", from, end, Color(0.4, 0.9, 1.0) if slot == "head" else Color(1, 0.75, 0.3), 0.5 if slot == "head" else 0.35)
+			_snd("st_visor_beam" if slot == "head" else "st_cannon", from, 1.7)
 	for slot in ["leg_l", "leg_r"]:
 		var q := _pilot_of(s, slot)
 		if q != 0 and int(pressed.get(q, 0)) & 4 and float(s.cd[slot]) <= 0.0 and int(s.st) == 2:
 			s.cd[slot] = 2.0
 			s.pc[slot] = int(s.pc[slot]) + 1
 			_fx("boom", pos + Vector3.UP * 0.4, Vector3.ZERO, Color(0.9, 0.8, 0.6), 2.0)
+			_snd("st_robot_stomp", pos + Vector3.UP * 0.5, 1.8)
 			if tp != 0 and dist < 6.5:
 				_damage_kaiju(tp, 4.0, q)
 	# ---- the finisher: the kaiju is down, everyone presses together
@@ -1230,7 +1290,8 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			K[tp].t = FINISH_ANIM + 1.0
 			for q in pilots:
 				bump(finishers, q)
-			_cap("FINAL ATTACK!!", "HEDGE-CLIPPER SABER!", Color(1.0, 0.85, 0.2))
+			_cap("FINAL ATTACK!!", "HEDGE-CLIPPER SABER!", Color(1.0, 0.85, 0.2), "st_vo_final")
+			_snd("st_final_charge", pos + Vector3.UP * 10.0, 2.0)
 			if Net.lab != "":
 				lab_m["finisher_at"] = snappedf(_now, 0.1)
 	elif int(s.open) == 2:
@@ -1256,6 +1317,7 @@ func _robot_hit(k: int, dmg: float, from_dir: Vector3, by: int) -> void:
 		s.open = 0
 		_cap("DAI-YARDOH IS DOWN!", "THE SQUAD FALLS OUT", Color(0.95, 0.35, 0.25))
 		_fx("boom", (s.pos as Vector3) + Vector3.UP * 6.0, Vector3.ZERO, Color(1.0, 0.5, 0.1), 5.0)
+		_snd("st_robot_down", (s.pos as Vector3) + Vector3.UP * 6.0, 2.0)
 		var i := 0
 		for slot in s.slots:
 			var p = _pl(int(s.slots[slot]))
@@ -1314,12 +1376,23 @@ func _fx_all(method: String, args: Array) -> void:
 			callv("rpc_id", [pid, method] + args)
 
 
-func _cap(text: String, sub: String, c: Color) -> void:
+## A telop (caption) on every screen, with a sting; vo = a shouted word over it ("" = the sting alone).
+func _cap(text: String, sub: String, c: Color, vo := "") -> void:
 	if Net.lab != "":
 		var caps: Array = lab_m.get("captions", [])
 		caps.append(text)
 		lab_m["captions"] = caps
-	_fx_all("_c_cap", [text, sub, c])
+	_fx_all("_c_cap", [text, sub, c, vo])
+
+
+## A one-off sound at a spot, on every client (reliable: a punch you landed must make its noise).
+func _snd(ev: String, at: Vector3, size := 1.0, pitch := 1.0) -> void:
+	_fx_all("_c_snd", [ev, at, size, pitch, false])
+
+
+## A one-off interface sound (stingers) on every client.
+func _snd_ui(ev: String, vol := 1.0) -> void:
+	_fx_all("_c_snd", [ev, Vector3.ZERO, vol, 1.0, true])
 
 
 func _fx(kind: String, a: Vector3, b: Vector3, c: Color, size := 1.0, word := "") -> void:
@@ -1336,29 +1409,49 @@ func _c_st(d: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_cap(text: String, sub: String, c: Color) -> void:
+func _c_cap(text: String, sub: String, c: Color, vo: String) -> void:
 	if Net.lab == "sentai_net_client":
 		lab_c["caps"] = int(lab_c.get("caps", 0)) + 1
 	if Net.dedicated or game == null:
 		return
 	_ensure_ui()
 	_ui.caption(text, sub, c)
-	Audio.ui("announce_big")
+	if vo in ["st_defeat", "st_alarm"]:
+		_play(vo, null)   # (a sting of its own)
+		return
+	_play("st_telop", null, 0.7 if vo != "" else 0.9)
+	if vo != "":
+		_play(vo, null, 0.9)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_snd(ev: String, at: Vector3, size: float, pitch: float, ui: bool) -> void:
+	if Net.dedicated or game == null or not is_inside_tree():
+		return
+	_play(ev, null if ui else at, size, pitch)
+
+
+## Plays one sound on this peer (at = null: interface) and counts it (labs check the counts; Audio is muted
+## or absent there).
+func _play(ev: String, at, size := 1.0, pitch := 1.0) -> void:
+	snd_n[ev] = int(snd_n.get(ev, 0)) + 1
+	if at == null:
+		Audio.ui(ev, size)
+	else:
+		Audio.at(ev, at, size, pitch)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _c_fx(kind: String, a: Vector3, b: Vector3, c: Color, size: float, word: String) -> void:
 	if Net.dedicated or game == null or not is_inside_tree():
 		return
-	match kind:
+	match kind:   # (their sounds come separately: _snd)
 		"boom":
 			Look.boom(self, a, c, size)
-			Audio.at("boom", a, clampf(size * 0.6, 0.4, 2.5), 1.3 - clampf(size * 0.08, 0.0, 0.5))
 		"poof":
 			preload("res://scripts/fx.gd").spawn(self, "poof", a, size)
 		"beam":
 			Look.beam(self, a, b, c, size)
-			Audio.at("steam", a, 1.0, 1.6)
 		"pop":
 			Look.pop_word(self, a, word, c, size)
 
@@ -1407,6 +1500,7 @@ func _process(dt: float) -> void:
 	_ensure_ui()
 	var me := Net.my_id()
 	_ui.feed(_cl, me)
+	_sync_sounds(dt, me)
 	var hide := {}
 	var play: bool = str(_cl.get("ph", "")) in ["play", "countdown"]
 	# ---- kaiju
@@ -1465,6 +1559,11 @@ func _process(dt: float) -> void:
 		node.global_position = at
 		node.rotation = Vector3(0, lerp_angle(node.rotation.y, yaw, 1.0 - exp(-12.0 * dt)), 0)
 		node.scale = Vector3.ONE * scl
+		if st in [0, 2] and float(km.walk) > 0.3:
+			var stp := int(floor(_cl_t * 7.0 / PI))   # (Look.pose_kaiju's stride: sin(t * 7))
+			if stp != int(km.get("stp", -1)):
+				_play("st_kaiju_step", at, 0.55 if st == 0 else 2.0, 1.3 if st == 0 else 0.85)
+			km["stp"] = stp
 		var swipe := clampf(1.0 - absf(float(km.sw_t) - 0.2) / 0.25, 0.0, 1.0)
 		var breath := clampf(1.0 - absf(float(km.br_t) - 0.6) / 0.6, 0.0, 1.0)
 		Look.pose_kaiju(node, float(km.walk), _cl_t, swipe, breath, 1.0 if st == 3 else 0.0)
@@ -1487,7 +1586,8 @@ func _process(dt: float) -> void:
 					cols[SLOTS[j]] = PAL[i % 2][j]
 				var node := Look.robot(cols)
 				add_child(node)
-				r = {"node": node, "pos": s[2], "yaw": float(s[3]), "pc": (s[6] as Array).duplicate(), "pt": {}, "fin": 0.0, "as": 0.0 if st == 1 else ASSEMBLE_T}
+				r = {"node": node, "pos": s[2], "yaw": float(s[3]), "pc": (s[6] as Array).duplicate(), "pt": {}, "fin": 0.0, "as": 0.0 if st == 1 else ASSEMBLE_T,
+					"fl": 0 if st == 1 else 6, "lk": 0 if st == 1 else 6, "fan": st != 1, "stp": -1, "fs": 0}
 				_robots[i] = r
 				Look.boom(self, (s[2] as Vector3) + Vector3.UP * 6.0, Color(0.3, 0.8, 1.0), 4.0)
 			var node: Node3D = r.node
@@ -1509,6 +1609,7 @@ func _process(dt: float) -> void:
 			r.as = float(r.as) + dt
 			var assemble := clampf(float(r.as) / ASSEMBLE_T, 0.0, 1.0)
 			r.fin = float(r.fin) + dt if st == 3 else 0.0
+			_robot_sounds(r, st, float(r.as) / ASSEMBLE_T, float(s[11]))
 			Look.pose_robot(node, float(s[11]), _cl_t, punch, block, float(s[4]), clampf(float(r.fin) / FINISH_ANIM, 0.0, 1.0) if st == 3 else 0.0, assemble)
 			for q in s[5]:
 				if int(q) != 0:
@@ -1554,6 +1655,66 @@ func _process(dt: float) -> void:
 		_theme(robot_out)
 	elif not play and _theme_on:
 		_theme(false)
+
+
+## DAI-YARDOH's sounds that follow its drawing: each limb whooshes in and CLUNKs on (Look.limb_*_at), the combine
+## fanfare once it's whole, a servo footstep per stride, the saber's shing and slash during the FINAL ATTACK.
+func _robot_sounds(r: Dictionary, st: int, asm: float, walk: float) -> void:
+	var at: Vector3 = (r.pos as Vector3) + Vector3.UP * 7.0
+	while int(r.fl) < 6 and asm >= Look.limb_fly_at(int(r.fl)):
+		_play("st_limb_fly", at + Vector3.UP * 4.0, 1.4, 0.9 + 0.08 * int(r.fl))
+		r.fl = int(r.fl) + 1
+	while int(r.lk) < 6 and asm >= Look.limb_lock_at(int(r.lk)):
+		_play("st_limb_lock", at, 1.8, [0.8, 0.85, 0.95, 1.0, 1.15, 1.25][int(r.lk)])
+		r.lk = int(r.lk) + 1
+	if not bool(r.fan) and asm >= 1.05:
+		r.fan = true
+		_play("st_gattai_hit", at, 2.0)
+	if st in [2, 3] and walk > 0.25:
+		var stp := int(floor(_cl_t * 3.2 / PI))   # (Look.pose_robot's stride: sin(t * 3.2))
+		if stp != int(r.stp):
+			_play("st_robot_step", r.pos as Vector3, 2.0, randf_range(0.9, 1.05))
+		r.stp = stp
+	if st == 3:
+		var f := float(r.fin)
+		if int(r.fs) == 0 and f > 0.05:
+			r.fs = 1
+			_play("st_saber_shing", at + Vector3.UP * 3.0, 2.0)
+		elif int(r.fs) == 1 and f >= FINISH_ANIM * 0.5:   # (the slash comes down at 0.55-0.8 of the finish)
+			r.fs = 2
+			_play("st_slash", at, 2.0)
+	else:
+		r.fs = 0
+
+
+## The sync window's beat (a tick per beat) and a chime for each pip that lights, for my squad only.
+func _sync_sounds(dt: float, me: int) -> void:
+	var hs: Dictionary = _cl.get("h", {})
+	var hd = hs.get(me, hs.get(str(me), null))
+	var ss: Array = _cl.get("s", [])
+	if hd == null or int(hd[0]) >= ss.size() or int(ss[int(hd[0])][8]) == 0:
+		_beat_i = -1
+		_lit_n = 0
+		return
+	var s: Array = ss[int(hd[0])]
+	var rt := float(_cl.get("rt", 0.0))
+	if rt != _beat_last_rt:
+		_beat_last_rt = rt
+		_beat_rt = rt
+	else:
+		_beat_rt += dt
+	var bt := maxf(0.2, float(_cl.get("bt", BEAT)))
+	var bi := int(floor(_beat_rt / bt))
+	if _beat_i >= 0 and bi != _beat_i:
+		_play("st_beat", null, 0.8)
+	_beat_i = bi
+	var lit := 0
+	for pip in s[9]:
+		if bool(pip[2]):
+			lit += 1
+	if lit > _lit_n:
+		_play("st_sync", null, 0.8)
+	_lit_n = lit
 
 
 func _small_kaiju(pid: int) -> bool:
@@ -2056,6 +2217,25 @@ func _lab_finish(ok: bool, why: String) -> void:
 var _net_kid := 0
 var _net_t := 0.0
 
+## Sounds that must have played on a screen during a full bot match (sentai_match, the host's own view) and on
+## a real --join client's (sentai_net): every phase of an episode.
+const SND_MATCH := ["st_vo_henshin", "st_telop", "st_punch", "st_pose_vo", "st_pose_boom", "st_kaiju_step", "st_swipe", "st_roar",
+	"st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_fly", "st_limb_lock", "st_gattai_hit", "st_robot_step", "st_robot_punch"]
+const SND_NET := ["st_vo_henshin", "st_telop", "st_pose_boom", "st_kaiju_step", "st_roar", "st_collapse", "st_grow", "st_vo_kyodaika",
+	"st_vo_gattai", "st_limb_lock", "st_gattai_hit", "st_robot_step"]
+
+
+func _snd_missing(want: Array, got: Dictionary) -> Array:
+	return want.filter(func(e): return int(got.get(e, 0)) == 0)
+
+
+## snd_n without the "st_" prefixes (shorter lab lines).
+func _snd_short() -> Dictionary:
+	var out := {}
+	for e in snd_n:
+		out[str(e).trim_prefix("st_")] = snd_n[e]
+	return out
+
 
 var _pace_us := 0
 var _pace_n := 0
@@ -2103,10 +2283,18 @@ func _s_net_report(d: Dictionary) -> void:
 	var client: int = multiplayer.get_remote_sender_id()
 	d["client_is_peer"] = Net.is_peer(client)
 	d["client_role"] = "kaiju" if K.has(client) else ("hero" if HR.has(client) else "none")
+	var heard: Dictionary = d.get("snd", {})
+	var missing := _snd_missing(SND_NET, heard)
+	if not missing.is_empty():
+		d["snd_missing"] = missing
+	var short := {}
+	for e in heard:
+		short[str(e).trim_prefix("st_")] = heard[e]
+	d["snd"] = short
 	var ok: bool = int(d.get("states", 0)) > 100 and int(d.get("caps", 0)) >= 3 and bool(d.get("saw_robot", false)) and bool(d.get("saw_giant", false)) \
-		and int(d.get("flat_max", 0)) > 0 and bool(d.get("client_is_peer", false))
+		and int(d.get("flat_max", 0)) > 0 and bool(d.get("client_is_peer", false)) and missing.is_empty()
 	if not ok:
-		d["FAIL"] = "the client didn't see the whole episode"
+		d["FAIL"] = "the client didn't see (or hear) the whole episode"
 	_net_finish(d)
 
 
@@ -2130,4 +2318,5 @@ func _net_client_tick(dt: float) -> void:
 	if done and not _nc_sent and multiplayer.has_multiplayer_peer():
 		_nc_sent = true
 		lab_c["ended_in"] = snappedf(_nc_t, 0.1)
+		lab_c["snd"] = snd_n
 		rpc_id(1, "_s_net_report", lab_c)
