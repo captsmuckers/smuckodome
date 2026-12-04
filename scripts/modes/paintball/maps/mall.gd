@@ -126,15 +126,17 @@ func build(m) -> void:
 		# cart corrals: a low rail pen with trolleys nested inside
 		for cr in CORRALS:
 			var c := Vector3(s * cr.x, 0, cr.z)
-			Build.collider(m, Vector3(1.2, 1.1, 3.4), c + Vector3(0, 0.55, 0))
+			# rails, posts and trolleys stop paint; a players-only box keeps people out of the pen (it used to
+			# be one solid invisible 1.2 x 1.1 x 3.4 box: paint stopped under the trolleys and between rails)
+			Build.barrier(m, Vector3(1.2, 1.1, 3.4), c + Vector3(0, 0.55, 0))
 			for k in [-0.6, 0.6]:
-				Build.box(m, Vector3(0.06, 0.06, 3.4), c + Vector3(k, 1.05, 0), STEEL, Vector3.ZERO, false)
-				Build.box(m, Vector3(0.06, 0.06, 3.4), c + Vector3(k, 0.55, 0), STEEL, Vector3.ZERO, false)
+				Build.box(m, Vector3(0.06, 0.06, 3.4), c + Vector3(k, 1.05, 0), STEEL)
+				Build.box(m, Vector3(0.06, 0.06, 3.4), c + Vector3(k, 0.55, 0), STEEL)
 				for z in [-1.7, 0.0, 1.7]:
-					Build.box(m, Vector3(0.06, 1.1, 0.06), c + Vector3(k, 0.55, z), STEEL, Vector3.ZERO, false)
+					Build.box(m, Vector3(0.06, 1.1, 0.06), c + Vector3(k, 0.55, z), STEEL)
 			for i in 4:
 				var tz := -1.2 + i * 0.7
-				Build.box(m, Vector3(0.7, 0.5, 0.75), c + Vector3(0, 0.6, tz), Color(0.75, 0.15, 0.15), Vector3.ZERO, false)
+				Build.box(m, Vector3(0.7, 0.5, 0.75), c + Vector3(0, 0.6, tz), Color(0.75, 0.15, 0.15))
 				Build.box(m, Vector3(0.72, 0.04, 0.04), c + Vector3(0, 0.95, tz - 0.38), Color(0.75, 0.15, 0.15), Vector3.ZERO, false)
 			var lb := Build.label(m, "CARTS", c + Vector3(0, 1.4, 1.75), 30, Color(1, 1, 1), false)
 			lb.outline_size = 8
@@ -142,10 +144,9 @@ func build(m) -> void:
 		# light poles (thin colliders, a lamp head)
 		for lp in POLES:
 			var c := Vector3(s * lp.x, 0, lp.z)
-			Build.collider(m, Vector3(0.3, 7.0, 0.3), c + Vector3(0, 3.5, 0))
-			Build.cyl(m, 0.12, 7.0, c + Vector3(0, 3.5, 0), DARK, Vector3.ZERO, false)
-			Build.cyl(m, 0.4, 0.25, c + Vector3(0, 0.12, 0), CONCRETE, Vector3.ZERO, false)
-			Build.box(m, Vector3(1.6, 0.18, 0.5), c + Vector3(0, 7.0, 0), DARK, Vector3.ZERO, false)
+			Build.cyl(m, 0.12, 7.0, c + Vector3(0, 3.5, 0), DARK)
+			Build.cyl(m, 0.4, 0.25, c + Vector3(0, 0.12, 0), CONCRETE)
+			Build.box(m, Vector3(1.6, 0.18, 0.5), c + Vector3(0, 7.0, 0), DARK)
 			Build.box(m, Vector3(1.4, 0.04, 0.4), c + Vector3(0, 6.89, 0), Color(1.0, 0.97, 0.8), Vector3.ZERO, false)
 		# the ramp up to the deck and its parapet
 		_ramp(m, s)
@@ -234,15 +235,15 @@ func _storefront(m) -> void:
 		var w := 8.6 if i not in [2, 3] else 11.0
 		Build.box(m, Vector3(w - 1.2, 3.0, 0.1), Vector3(x, 4.1, z + 0.02), GLASS, Vector3.ZERO, false)
 		Build.box(m, Vector3(1.8, 2.4, 0.12), Vector3(x, 3.4, z + 0.05), Color(0.2, 0.3, 0.38), Vector3.ZERO, false)
-		Build.box(m, Vector3(w - 0.6, 1.4, 0.3), Vector3(x, 7.0, z + 0.15), shops[i][1], Vector3.ZERO, false)
+		Build.box(m, Vector3(w - 0.6, 1.4, 0.3), Vector3(x, 7.0, z + 0.15), shops[i][1])
 		var lb := Build.label(m, shops[i][0], Vector3(x, 7.0, z + 0.32), 110 if "\n" not in shops[i][0] else 72, Color(1, 1, 0.95), false)
 		lb.outline_size = 16
 		lb.double_sided = false
-		Build.box(m, Vector3(0.4, 6.0, 0.4), Vector3(x + w * 0.5, 3.0, z + 0.1), STUCCO.darkened(0.1), Vector3.ZERO, false)
+		Build.box(m, Vector3(0.4, 6.0, 0.4), Vector3(x + w * 0.5, 3.0, z + 0.1), STUCCO.darkened(0.1))
 	# awning over the walkway
-	Build.box(m, Vector3(76, 0.2, 3.2), Vector3(0, 5.6, z + 1.4), Color(0.75, 0.35, 0.3), Vector3(-8, 0, 0), false)
+	Build.box(m, Vector3(76, 0.2, 3.2), Vector3(0, 5.6, z + 1.4), Color(0.75, 0.35, 0.3), Vector3(-8, 0, 0))
 	for x in range(-34, 35, 8):
-		Build.box(m, Vector3(0.2, 3.4, 0.2), Vector3(x, 3.9, z + 2.8), DARK, Vector3.ZERO, false)
+		Build.box(m, Vector3(0.2, 3.4, 0.2), Vector3(x, 3.9, z + 2.8), DARK)
 
 
 ## The bus shelter on the south edge: a back panel, a roof, a bench, a timetable.
@@ -251,7 +252,7 @@ func _bus_shelter(m) -> void:
 	Build.box(m, Vector3(5.0, 2.4, 0.12), c + Vector3(0, 1.3, 0.8), Color(0.6, 0.8, 0.95, 0.4))
 	for x in [-2.5, 2.5]:
 		Build.box(m, Vector3(0.12, 2.6, 1.8), c + Vector3(x, 1.3, 0), Color(0.6, 0.8, 0.95, 0.4))
-		Build.box(m, Vector3(0.14, 2.6, 0.14), c + Vector3(x, 1.3, 0.8), DARK, Vector3.ZERO, false)
+		Build.box(m, Vector3(0.14, 2.6, 0.14), c + Vector3(x, 1.3, 0.8), DARK)
 	Build.box(m, Vector3(5.4, 0.15, 2.2), c + Vector3(0, 2.65, 0.1), DARK)
 	Build.box(m, Vector3(3.6, 0.45, 0.5), c + Vector3(0, 0.225, 0.45), Color(0.3, 0.5, 0.75))
 	Build.box(m, Vector3(1.4, 0.8, 0.06), c + Vector3(1.6, 1.6, 0.73), Color(0.95, 0.95, 0.9), Vector3.ZERO, false)

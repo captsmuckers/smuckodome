@@ -45,7 +45,7 @@ static func pick(players := 0) -> String:
 		if s.begins_with("--pb-map=") and MAPS.has(s.substr(9)):
 			return _played(s.substr(9))
 	var lab := Net.lab
-	for pre in ["paintball_map_", "walls_paintball_", "unstuck_paintball_", "paintball_tramp_"]:
+	for pre in ["paintball_map_", "walls_paintball_", "unstuck_paintball_", "paintball_tramp_", "hitbox_paintball_", "paintball_hitbox_"]:
 		if lab.begins_with(pre):
 			var id := lab.substr(pre.length()).trim_suffix("_6v6").trim_suffix("_8v8")
 			if MAPS.has(id):

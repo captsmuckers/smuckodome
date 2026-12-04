@@ -146,6 +146,8 @@ classify() {
     scripts/wallet.gd) casino "$f"; group "$f" "shop + kick (lab file paths)" shop kick votekick ;;
     scripts/fake_lag.gd) group "$f" "fake lag: grab_lag_* red_tap throw_lag paintball_lag + lobby net smoke" $(labs_where "grab_lag_*") red_tap throw_lag paintball_lag net:lobby ;;
     scripts/wall_audit.gd) group "$f" "the wall audit in every mode" $(for m in $WALL_MODES; do walls_of "$m"; done) ;;
+    scripts/hitbox_audit.gd) group "$f" "the collider vs mesh audit: hitbox_paintball_* paintball_hitbox_*" $(labs_where "hitbox_paintball_*") $(labs_where "paintball_hitbox_*") ;;
+    scripts/model_hull.gd) add_mode paintball "$f" ;;   # (colliders from model meshes: the paintball maps use it)
     scripts/registry.gd) core=1; add $(for g in $GAMES; do echo "game:$g"; done); why "$f -> core + every add-on game's check (it registers them)" ;;
     scripts/*.gd|scripts/*.gdshader|scripts/entities/*|scripts/ui/*|scripts/modes/mode.gd|main.tscn)
       core=1; why "$f -> core" ;;
@@ -153,6 +155,7 @@ classify() {
     tools/net_smoke.sh) group "$f" "net smoke in every mode" $(for m in $NET_MODES; do echo "net:$m"; done) ;;
     tools/check_game.sh) group "$f" "every add-on game's check" $(for g in $GAMES; do echo "game:$g"; done) ;;
     tools/wall_audit.sh) group "$f" "the wall audit in every mode" $(for m in $WALL_MODES; do walls_of "$m"; done) ;;
+    tools/hitbox_audit.sh) why "$f -> nothing (report tool; its lab is hitbox_paintball_*)" ;;
     tools/casino_smoke.sh) group "$f" "casino smoke" casino_smoke ;;
     tools/*) why "$f -> nothing (a tool the tests don't run; test runners: try them with --dry-run)" ;;
     audio/*|models/*) core=1; why "$f -> core (an asset: every mode loads assets)" ;;

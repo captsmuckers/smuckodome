@@ -94,6 +94,11 @@ func _ready() -> void:
 			var wa: Node = load("res://scripts/wall_audit.gd").new()
 			wa.set("game", self)
 			add_child(wa)
+		if Net.lab.begins_with("hitbox_") or "--show-hitboxes" in OS.get_cmdline_user_args():   # collider vs mesh audit (scripts/hitbox_audit.gd), or its overlay for screenshots
+			var ha: Node = load("res://scripts/hitbox_audit.gd").new()
+			ha.set("show", not Net.lab.begins_with("hitbox_"))
+			ha.set("game", self)
+			add_child(ha)
 		if Net.lab.begins_with("payout") or Net.lab.begins_with("team_id_"):   # scripts/payout_lab.gd
 			var pl: Node = load("res://scripts/payout_lab.gd").new()
 			pl.set("game", self)

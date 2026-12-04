@@ -130,31 +130,29 @@ func build(m) -> void:
 		for k in [-0.65, 0.65]:
 			var pc := Vector3(s * (12.5 + k * 2.0), 0, 12.8)
 			Build.box(m, Vector3(1.25, 2.3, 1.25), pc + Vector3(0, 1.15, 0), Color(0.25, 0.55, 0.85) if k < 0 else Color(0.3, 0.7, 0.35))
-			Build.box(m, Vector3(1.35, 0.12, 1.35), pc + Vector3(0, 2.36, 0), Color(0.9, 0.9, 0.9), Vector3.ZERO, false)
+			Build.box(m, Vector3(1.35, 0.12, 1.35), pc + Vector3(0, 2.36, 0), Color(0.9, 0.9, 0.9))
 			Build.box(m, Vector3(0.8, 1.9, 0.04), pc + Vector3(0, 1.05, -0.64), Color(0.9, 0.9, 0.9), Vector3.ZERO, false)
 			Build.box(m, Vector3(0.3, 0.12, 0.05), pc + Vector3(0.2, 1.4, -0.67), Color(0.2, 0.75, 0.3), Vector3.ZERO, false)
 		# pallets, cones, barrels, a wheelbarrow-ish cart, tyres
 		var pal := Vector3(s * 3.5, 0, -8.2)
 		Build.box(m, Vector3(1.2, 1.0, 1.2), pal + Vector3(0, 0.5, 0), Color(0.75, 0.62, 0.42))
-		Build.box(m, Vector3(1.0, 0.5, 1.0), pal + Vector3(0, 1.25, 0), Color(0.85, 0.85, 0.8), Vector3.ZERO, false)   # cement bags
+		Build.box(m, Vector3(1.0, 0.5, 1.0), pal + Vector3(0, 1.25, 0), Color(0.85, 0.85, 0.8))   # cement bags
 		for cp in [Vector3(9.5, 0, 6.5), Vector3(10.2, 0, 7.4), Vector3(18.0, 0, -9.0), Vector3(6.5, 0, -14.5)]:
-			mm.add("car/cone", Vector3(s * cp.x, 0, cp.z), Vector3(0, 0.7, 0))
+			Kit.solid(m, "car/cone", Vector3(s * cp.x, 0, cp.z), Vector3(0, 0.7, 0), 0.0, false, mm)
 		for bp in [Vector3(17.5, 0, 6.5), Vector3(18.3, 0, 7.2)]:
-			Build.collider(m, Vector3(0.7, 1.0, 0.7), Vector3(s * bp.x, 0.5, bp.z))
-			mm.add("survival/barrel", Vector3(s * bp.x, 0, bp.z), Vector3(0, 1.0, 0))
+			Kit.solid(m, "survival/barrel", Vector3(s * bp.x, 0, bp.z), Vector3(0, 1.0, 0), 0.0, false, mm, {}, [Vector3(0.7, 1.0, 0.7), Vector3(s * bp.x, 0.5, bp.z)])
 		for tp in [Vector3(20.5, 0, 10.5), Vector3(20.5, 0.55, 10.5)]:
-			mm.add("car/debris-tire", Vector3(s * tp.x, tp.y, tp.z), Vector3(0, 0, 1.0))
-		Build.collider(m, Vector3(1.0, 1.1, 1.0), Vector3(s * 20.5, 0.55, 10.5))
+			Kit.solid(m, "car/debris-tire", Vector3(s * tp.x, tp.y, tp.z), Vector3(0, 0, 1.0), 0.0, false, mm, {}, [Vector3(1.0, 0.55, 1.0), Vector3(s * tp.x, tp.y + 0.275, tp.z)])
 		# a dumpster behind each base corner
 		var dp := Vector3(s * 19.5, 0, -12.5)
 		Build.box(m, Vector3(3.2, 1.6, 1.8), dp + Vector3(0, 0.8, 0), Color(0.25, 0.45, 0.3))
-		Build.box(m, Vector3(3.3, 0.1, 1.9), dp + Vector3(0, 1.65, 0), Color(0.15, 0.3, 0.2), Vector3(-6, 0, 0), false)
+		Build.box(m, Vector3(3.3, 0.1, 1.9), dp + Vector3(0, 1.65, 0), Color(0.15, 0.3, 0.2), Vector3(-6, 0, 0))
 	for t in 2:
 		Kit.base(m, self, t, Vector2(3.6, 7.0))
 	# Dirt pile (south): run up it for a look over the site
 	Kit.mound(m, PILE, [[5.2, 0.0], [3.6, 0.75], [2.2, 1.4], [1.0, 1.85], [0.0, 1.95]], DIRT.darkened(0.08))
-	mm.add("nature/rock_largeA", PILE + Vector3(3.6, 0.4, 1.5), Vector3(0.9, 0, 0), 30.0)
-	mm.add("nature/rock_largeA", PILE + Vector3(-3.6, 0.4, 1.5), Vector3(0.9, 0, 0), -30.0)
+	Kit.solid(m, "nature/rock_largeA", PILE + Vector3(3.6, 0.4, 1.5), Vector3(0.9, 0, 0), 30.0, false, mm)
+	Kit.solid(m, "nature/rock_largeA", PILE + Vector3(-3.6, 0.4, 1.5), Vector3(0.9, 0, 0), -30.0, false, mm)
 	# Cement mixer (north)
 	_mixer(m)
 	# The site sign over the street side
@@ -178,8 +176,8 @@ func _house(m) -> void:
 	Build.box(m, Vector3(HX * 2 + 0.3, 0.16, HZ + DECK_Z + 0.15), Vector3(0, UP - 0.08, (-HZ + DECK_Z) * 0.5), PLY)
 	for i in 12:
 		var x := -HX + 0.6 + i * (HX * 2 - 1.2) / 11.0
-		Build.box(m, Vector3(0.1, 0.22, HZ - DECK_Z), Vector3(x, UP - 0.11, (HZ + DECK_Z) * 0.5), STUD.darkened(0.08), Vector3.ZERO, false)
-	Build.collider(m, Vector3(HX * 2, 0.22, 0.2), Vector3(0, UP - 0.11, HZ))   # rim joist (a ledge, nothing to stand on)
+		Build.box(m, Vector3(0.1, 0.22, HZ - DECK_Z), Vector3(x, UP - 0.11, (HZ + DECK_Z) * 0.5), STUD.darkened(0.08))
+	Build.box(m, Vector3(HX * 2, 0.22, 0.2), Vector3(0, UP - 0.11, HZ), STUD.darkened(0.08))   # rim joist (a ledge, nothing to stand on; it was invisible)
 	# second floor walls: the back and the ends (with a gap to the scaffold), a low rail along the deck edge
 	Kit.frame_wall(m, true, -HZ, -HX, HX, UP, 2.4, STUD, [[-1.0, 1.0]])
 	for s in [-1.0, 1.0]:
@@ -204,14 +202,17 @@ func _scaffold(m, s: float) -> void:
 	var xc := s * (SC_X.x + SC_X.y) * 0.5
 	var w := SC_X.y - SC_X.x
 	Build.box(m, Vector3(w, 0.14, HZ * 2 + 0.6), Vector3(xc, UP - 0.07, 0), PLY.darkened(0.15))
+	# guard rails: the rails and poles stop paint, a players-only wall keeps people on the planks (it used
+	# to be a solid invisible 1.1 m wall: paint stopped between the rails)
 	Build.box(m, Vector3(0.08, 0.08, HZ * 2 + 0.6), Vector3(s * SC_X.y, UP + 1.05, 0), YELLOW)
-	Build.collider(m, Vector3(0.12, 1.1, HZ * 2 + 0.6), Vector3(s * SC_X.y, UP + 0.55, 0))
-	Build.box(m, Vector3(0.08, 0.08, HZ * 2 + 0.6), Vector3(s * SC_X.y, UP + 0.5, 0), YELLOW, Vector3.ZERO, false)
-	Build.collider(m, Vector3(w, 1.1, 0.12), Vector3(xc, UP + 0.55, -HZ - 0.3))
-	Build.box(m, Vector3(w, 0.08, 0.08), Vector3(xc, UP + 1.05, -HZ - 0.3), YELLOW, Vector3.ZERO, false)
+	Build.barrier(m, Vector3(0.12, 1.1, HZ * 2 + 0.6), Vector3(s * SC_X.y, UP + 0.55, 0))
+	Build.box(m, Vector3(0.08, 0.08, HZ * 2 + 0.6), Vector3(s * SC_X.y, UP + 0.5, 0), YELLOW)
+	Build.barrier(m, Vector3(w, 1.1, 0.12), Vector3(xc, UP + 0.55, -HZ - 0.3))
+	Build.box(m, Vector3(w, 0.08, 0.08), Vector3(xc, UP + 1.05, -HZ - 0.3), YELLOW)
+	Build.box(m, Vector3(w, 0.08, 0.08), Vector3(xc, UP + 0.5, -HZ - 0.3), YELLOW)
 	for z in [-HZ - 0.3, -2.0, 2.0, HZ + 0.3]:
 		for x in [SC_X.x + 0.05, SC_X.y]:
-			Build.cyl(m, 0.05, UP + 1.1, Vector3(s * x, (UP + 1.1) * 0.5, z), STEEL, Vector3.ZERO, false)
+			Build.cyl(m, 0.05, UP + 1.1, Vector3(s * x, (UP + 1.1) * 0.5, z), STEEL)
 	for k in 3:
 		var z0 := -HZ - 0.3 + k * (HZ * 2 + 0.6) / 3.0
 		var ln := (HZ * 2 + 0.6) / 3.0
@@ -225,14 +226,14 @@ func _scaffold(m, s: float) -> void:
 
 func _mixer(m) -> void:
 	var c := MIXER
-	Build.collider(m, Vector3(2.2, 1.8, 1.6), c + Vector3(0, 0.9, 0))
-	Build.box(m, Vector3(2.2, 0.25, 1.2), c + Vector3(0, 0.55, 0), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
+	# (its parts are what stops paint: it used to be one invisible 2.2 x 1.8 x 1.6 box)
+	Build.box(m, Vector3(2.2, 0.25, 1.2), c + Vector3(0, 0.55, 0), Color(0.3, 0.3, 0.32))
 	for x in [-0.8, 0.8]:
-		Build.cyl(m, 0.35, 0.2, c + Vector3(x, 0.35, 0.7), Color(0.12, 0.12, 0.12), Vector3(90, 0, 0), false)
-		Build.cyl(m, 0.35, 0.2, c + Vector3(x, 0.35, -0.7), Color(0.12, 0.12, 0.12), Vector3(90, 0, 0), false)
-	Build.cyl(m, 0.7, 1.4, c + Vector3(0.2, 1.3, 0), ORANGE, Vector3(0, 0, 60), false)
-	Build.cyl(m, 0.45, 0.4, c + Vector3(-0.55, 1.75, 0), ORANGE.darkened(0.2), Vector3(0, 0, 60), false)
-	Build.box(m, Vector3(1.4, 0.08, 0.08), c + Vector3(1.6, 0.6, 0), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
+		Build.cyl(m, 0.35, 0.2, c + Vector3(x, 0.35, 0.7), Color(0.12, 0.12, 0.12), Vector3(90, 0, 0))
+		Build.cyl(m, 0.35, 0.2, c + Vector3(x, 0.35, -0.7), Color(0.12, 0.12, 0.12), Vector3(90, 0, 0))
+	Build.cyl(m, 0.7, 1.4, c + Vector3(0.2, 1.3, 0), ORANGE, Vector3(0, 0, 60))
+	Build.cyl(m, 0.45, 0.4, c + Vector3(-0.55, 1.75, 0), ORANGE.darkened(0.2), Vector3(0, 0, 60))
+	Build.box(m, Vector3(1.4, 0.08, 0.08), c + Vector3(1.6, 0.6, 0), Color(0.3, 0.3, 0.32))
 	# a splash of wet cement
 	Build.cyl(m, 1.1, 0.02, c + Vector3(-1.4, 0.012, 1.0), Color(0.6, 0.6, 0.58), Vector3.ZERO, false)
 

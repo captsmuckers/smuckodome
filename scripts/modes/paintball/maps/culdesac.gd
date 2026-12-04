@@ -122,20 +122,22 @@ func build(m) -> void:
 	Build.paint(m, "DEAD END", Vector3(0, 0.05, -9.5), 90, Color(1, 1, 1, 0.75), 0.0)
 	# Edges: back fences, the end of the street, a barricade where the road leaves
 	for s in [-1.0, 1.0]:
-		Build.fence_wall(m, Vector3(0.2, 1.4, 26), Vector3(s * 22.3, 0.7, 0))
-		Build.fence_wall(m, Vector3(17.4, 1.4, 0.2), Vector3(s * 13.7, 0.7, -13.2))
-		Build.fence_wall(m, Vector3(17.4, 1.4, 0.2), Vector3(s * 13.7, 0.7, 13.2))
+		Kit.fence_wall(m, Vector3(0.2, 1.4, 26), Vector3(s * 22.3, 0.7, 0))
+		Kit.fence_wall(m, Vector3(17.4, 1.4, 0.2), Vector3(s * 13.7, 0.7, -13.2))
+		Kit.fence_wall(m, Vector3(17.4, 1.4, 0.2), Vector3(s * 13.7, 0.7, 13.2))
 		# backyard side fences with a gate gap at |z| 7 .. 8.8
 		for zs in [-1.0, 1.0]:
-			Build.fence_wall(m, Vector3(0.2, 1.4, 1.0), Vector3(s * HX1, 0.7, zs * 6.5))
-			Build.fence_wall(m, Vector3(0.2, 1.4, 4.2), Vector3(s * HX1, 0.7, zs * 10.9))
+			Kit.fence_wall(m, Vector3(0.2, 1.4, 1.0), Vector3(s * HX1, 0.7, zs * 6.5))
+			Kit.fence_wall(m, Vector3(0.2, 1.4, 4.2), Vector3(s * HX1, 0.7, zs * 10.9))
 			Build.box(m, Vector3(0.14, 1.6, 0.14), Vector3(s * HX1, 0.8, zs * 7.0), WHITE)
 			Build.box(m, Vector3(0.14, 1.6, 0.14), Vector3(s * HX1, 0.8, zs * 8.8), WHITE)
 	Build.box(m, Vector3(10.0, 1.4, 0.3), Vector3(0, 0.7, -13.2), Color(0.85, 0.82, 0.75))
+	# the road-closed barricade: its boards stop paint, a player-only wall keeps people in (it used to be one
+	# invisible 10 x 1.4 m box: paint stopped in the gaps)
 	for x in [-3.0, 0.0, 3.0]:
-		Build.box(m, Vector3(2.2, 0.25, 0.12), Vector3(x, 1.0, 13.3), Color(0.95, 0.5, 0.1), Vector3.ZERO, false)
-		Build.box(m, Vector3(2.2, 0.25, 0.12), Vector3(x, 0.6, 13.3), WHITE, Vector3.ZERO, false)
-	Build.collider(m, Vector3(10.0, 1.4, 0.3), Vector3(0, 0.7, 13.3))
+		Build.box(m, Vector3(2.2, 0.25, 0.12), Vector3(x, 1.0, 13.3), Color(0.95, 0.5, 0.1))
+		Build.box(m, Vector3(2.2, 0.25, 0.12), Vector3(x, 0.6, 13.3), WHITE)
+	Build.barrier(m, Vector3(10.0, 1.4, 0.3), Vector3(0, 0.7, 13.3))
 	Build.board(m, "ROAD CLOSED\nFAMILY FEUD", Vector3(0, 1.9, 13.25), 180.0, 30)
 	# Heckler decks: the neighbours' porches at both ends of the street
 	for s in [-1.0, 1.0]:
@@ -148,10 +150,10 @@ func build(m) -> void:
 		var top := UP + WALL_H
 		Build.barrier(m, Vector3(HX1 - HX0 + 0.9, CAGE_H - top, HZ * 2 + 0.9), Vector3((-1.0 if t == 0 else 1.0) * (HX0 + HX1) * 0.5, top + (CAGE_H - top) * 0.5, 0))
 		Kit.base(m, self, t, Vector2(3.6, 7.0))
-	# Moving van in the turning circle (big middle cover), boxes behind it
-	Build.collider(m, VAN[1], VAN[0] + Vector3(0, VAN[1].y * 0.5, 0))
-	if Build.model(m, "car/delivery", VAN[0], Vector3(VAN[1].x, 0, VAN[1].z), 0.0, true) == null:
-		Build.box(m, VAN[1], VAN[0] + Vector3(0, VAN[1].y * 0.5, 0), WHITE, Vector3.ZERO, false)
+	# Moving van in the turning circle (big middle cover). Its colliders follow the model (cab, hood, roof,
+	# wheels: model_hull.gd); it used to be one 2.6 x 3 x 7.2 m box round a van that is lower at the cab
+	# and has a gap under it (playtest 2026-12-04: "the vehicle in the middle was blocking my shots").
+	Kit.solid(m, "car/delivery", VAN[0], Vector3(VAN[1].x, 0, VAN[1].z), 0.0, true, null, {}, [VAN[1], VAN[0] + Vector3(0, VAN[1].y * 0.5, 0)])
 	for k in [-1.0, 1.0]:
 		var lb := Build.label(m, "SMUCKO MOVERS", VAN[0] + Vector3(k * 1.33, 2.0, 1.2), 44, Color(1, 0.95, 0.6), false)
 		lb.rotation_degrees.y = 90.0 * k
@@ -162,9 +164,7 @@ func build(m) -> void:
 		Kit.car(m, Vector3(s * 11.5, 0, -10.0), 90.0, "car/hatchback-sports", mm)
 		Build.box(m, Vector3(5.2, 0.03, 3.0), Vector3(s * 11.5, 0.015, -10.0), CONCRETE, Vector3.ZERO, false)   # driveway
 		for z in [-8.2, -7.1]:
-			Build.collider(m, Vector3(0.7, 1.05, 0.7), Vector3(s * 5.2, 0.52, z))
-			if Build.model(m, "furniture/trashcan", Vector3(s * 5.2, 0, z), Vector3(0, 1.05, 0)) == null:
-				Build.cyl(m, 0.35, 1.05, Vector3(s * 5.2, 0.52, z), Color(0.3, 0.4, 0.35), Vector3.ZERO, false)
+			Kit.solid(m, "furniture/trashcan", Vector3(s * 5.2, 0, z), Vector3(0, 1.05, 0), 0.0, false, null, {}, [Vector3(0.7, 1.05, 0.7), Vector3(s * 5.2, 0.52, z)])
 		# Treehouse in the +z side yard: a tree through a platform, a ramp up from the gate side
 		_treehouse(m, s, mm)
 		# Trampoline in the backyard
@@ -213,9 +213,9 @@ func _house(m, t: int) -> void:
 	Kit.wall_x(m, HZ, x0, x1, UP, WALL_H, c, [[s * 10.0, s * 12.5, W, H]])
 	Kit.wall_x(m, -HZ, x0, x1, UP, WALL_H, c, [[s * 11.0, s * 13.0, W, H]])
 	# Team trim: a stripe between the floors, door frames
-	Build.box(m, Vector3(0.3, 0.25, HZ * 2 + 0.3), Vector3(x0 - s * 0.05, UP - 0.1, 0), TRIM[t], Vector3.ZERO, false)
-	Build.box(m, Vector3(0.3, 0.25, HZ * 2 + 0.3), Vector3(x1 + s * 0.05, UP - 0.1, 0), TRIM[t], Vector3.ZERO, false)
-	Build.box(m, Vector3(0.32, 0.18, 1.8), Vector3(x0, D + 0.15, 0), WHITE, Vector3.ZERO, false)
+	Build.box(m, Vector3(0.3, 0.25, HZ * 2 + 0.3), Vector3(x0 - s * 0.05, UP - 0.1, 0), TRIM[t])
+	Build.box(m, Vector3(0.3, 0.25, HZ * 2 + 0.3), Vector3(x1 + s * 0.05, UP - 0.1, 0), TRIM[t])
+	Build.box(m, Vector3(0.32, 0.18, 1.8), Vector3(x0, D + 0.15, 0), WHITE)
 	# Stairs and the rail along the stairwell
 	Kit.stairs(m, Vector3(s * ST_X0, 0.1, ST_Z), Vector3(s * ST_X1, UP, ST_Z), 1.3, WOOD)
 	Build.box(m, Vector3(ST_X1 - 1.0 - ST_X0, 1.0, 0.12), Vector3(s * (ST_X0 + ST_X1 - 1.0) * 0.5, UP + 0.5, -HZ + 1.6), DARK_WOOD)
@@ -237,20 +237,17 @@ func _house(m, t: int) -> void:
 	for zz in [-HZ, HZ]:   # gable ends
 		for i in 4:
 			var f := (i + 0.5) / 4.0
-			Build.box(m, Vector3(dep * (1.0 - f) + 0.1, rise / 4.0, 0.2), Vector3(xm, top + rise * f - rise / 8.0, zz), c, Vector3.ZERO, false)
+			Build.box(m, Vector3(dep * (1.0 - f) + 0.1, rise / 4.0, 0.2), Vector3(xm, top + rise * f - rise / 8.0, zz), c)
 	Build.box(m, Vector3(0.6, 1.4, 0.6), Vector3(xm + s * 1.5, top + 1.8, 2.5), Color(0.55, 0.3, 0.25))   # chimney
 	# Inside: a kitchen island, a sofa, a bed and a bookcase upstairs (static: cover you can count on)
 	Build.box(m, Vector3(0.9, 0.95, 2.4), Vector3(s * 11.5, 0.575, 2.6), Color(0.85, 0.82, 0.75))
 	Build.box(m, Vector3(1.0, 0.06, 2.5), Vector3(s * 11.5, 1.07, 2.6), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
-	Build.collider(m, Vector3(0.95, 0.8, 2.1), Vector3(s * 14.6, 0.5, -1.5))
-	Build.model(m, "furniture/loungeSofa", Vector3(s * 14.6, 0.1, -1.5), Vector3(2.1, 0, 0.95), -90.0 * s, true)
-	Build.model(m, "furniture/televisionModern", Vector3(s * 12.4, 0.1, -1.5), Vector3(0, 1.0, 0), 90.0 * s)
-	Build.model(m, "furniture/kitchenFridge", Vector3(s * 15.4, 0.1, 5.2), Vector3(0, 1.9, 0), -90.0 * s)
-	Build.collider(m, Vector3(0.8, 1.9, 0.8), Vector3(s * 15.4, 1.05, 5.2))
-	Build.collider(m, Vector3(2.0, 0.6, 1.7), Vector3(s * 14.6, UP + 0.3, 3.8))
-	Build.model(m, "furniture/bedDouble", Vector3(s * 14.6, UP, 3.8), Vector3(1.7, 0, 2.0), 90.0 * s, true)
-	Build.collider(m, Vector3(0.5, 1.8, 1.6), Vector3(s * 11.0, UP + 0.9, 2.0))
-	Build.model(m, "furniture/bookcaseOpen", Vector3(s * 11.0, UP, 2.0), Vector3(1.6, 1.8, 0.5), 90.0 * s, true)
+	# (colliders from the models, model_hull.gd: exact for paint, between the bookcase shelves too)
+	Kit.solid(m, "furniture/loungeSofa", Vector3(s * 14.6, 0.1, -1.5), Vector3(2.1, 0, 0.95), -90.0 * s, true, null, {}, [Vector3(0.95, 0.8, 2.1), Vector3(s * 14.6, 0.5, -1.5)])
+	Kit.solid(m, "furniture/televisionModern", Vector3(s * 12.4, 0.1, -1.5), Vector3(0, 1.0, 0), 90.0 * s)
+	Kit.solid(m, "furniture/kitchenFridge", Vector3(s * 15.4, 0.1, 5.2), Vector3(0, 1.9, 0), -90.0 * s, false, null, {}, [Vector3(0.8, 1.9, 0.8), Vector3(s * 15.4, 1.05, 5.2)])
+	Kit.solid(m, "furniture/bedDouble", Vector3(s * 14.6, UP, 3.8), Vector3(1.7, 0, 2.0), 90.0 * s, true, null, {}, [Vector3(2.0, 0.6, 1.7), Vector3(s * 14.6, UP + 0.3, 3.8)])
+	Kit.solid(m, "furniture/bookcaseOpen", Vector3(s * 11.0, UP, 2.0), Vector3(1.6, 1.8, 0.5), 90.0 * s, true, null, {}, [Vector3(0.5, 1.8, 1.6), Vector3(s * 11.0, UP + 0.9, 2.0)])
 	Build.model(m, "furniture/rugRectangle", Vector3(s * 12.0, 0.11, -1.5), Vector3(2.6, 0, 2.0), 0.0, true)
 	Build.paint(m, ["THE REDS", "THE BLUES"][t], Vector3(s * (HX0 - 0.15), 2.55, 0), 40, TRIM[t].lightened(0.3), -90.0 * s)
 	Build.box(m, Vector3(0.05, 0.4, 1.8), Vector3(s * (HX0 - 0.14), 2.55, 0), WHITE, Vector3.ZERO, false)
@@ -264,7 +261,7 @@ func _treehouse(m, s: float, mm) -> void:
 	Build.box(m, Vector3(3.2, 0.2, 3.2), c + Vector3(0, y - 0.1, 0), WOOD)
 	for dx in [-1.4, 1.4]:
 		for dz in [-1.4, 1.4]:
-			Build.box(m, Vector3(0.2, y, 0.2), c + Vector3(dx, y * 0.5, dz), DARK_WOOD, Vector3.ZERO, false)
+			Build.box(m, Vector3(0.2, y, 0.2), c + Vector3(dx, y * 0.5, dz), DARK_WOOD)
 	# walls: low (1.1 m) on the street side and the far side, open at the ramp (the +z / gate side)
 	Build.box(m, Vector3(0.15, 1.1, 3.2), c + Vector3(-s * 1.55, y + 0.55, 0), WOOD)                  # street side
 	Build.box(m, Vector3(3.2, 1.1, 0.15), c + Vector3(0, y + 0.55, -1.55), WOOD)                       # -z side
@@ -272,8 +269,8 @@ func _treehouse(m, s: float, mm) -> void:
 	Build.box(m, Vector3(0.15, 1.1, 1.4), c + Vector3(s * 1.55, y + 0.55, -0.85), WOOD)
 	# a little roof on posts
 	for dx in [-1.5, 1.5]:
-		Build.box(m, Vector3(0.12, 1.9, 0.12), c + Vector3(dx, y + 0.95, -1.5), DARK_WOOD, Vector3.ZERO, false)
-	Build.box(m, Vector3(3.6, 0.15, 2.2), c + Vector3(0, y + 2.0, -0.6), Color(0.75, 0.3, 0.25), Vector3(-12, 0, 0), false)
+		Build.box(m, Vector3(0.12, 1.9, 0.12), c + Vector3(dx, y + 0.95, -1.5), DARK_WOOD)
+	Build.box(m, Vector3(3.6, 0.15, 2.2), c + Vector3(0, y + 2.0, -0.6), Color(0.75, 0.3, 0.25), Vector3(-12, 0, 0))
 	var lb := Build.label(m, "NO GROWNUPS", c + Vector3(-s * 1.64, y + 0.6, 0), 30, Color(1, 0.95, 0.85), false)
 	lb.rotation_degrees.y = -90.0 * s
 	lb.outline_size = 8
@@ -281,6 +278,4 @@ func _treehouse(m, s: float, mm) -> void:
 	# ramp from the side yard up to the open side
 	Kit.stairs(m, Vector3(s * 15.0, 0, 11.6), Vector3(s * (TH.x + 1.6), y, 11.6), 1.2, WOOD)
 	# the tree (trunk next to the platform, canopy over it)
-	var tr := c + Vector3(-s * 2.3, 0, -1.6)
-	Build.collider(m, Vector3(0.6, 4.5, 0.6), tr + Vector3(0, 2.25, 0))
-	mm.add("nature/tree_fat", tr, Vector3(0, 7.5, 0), 40.0 * s)
+	Kit.tree(m, c + Vector3(-s * 2.3, 0, -1.6), "nature/tree_fat", 7.5, 0.6, mm)
