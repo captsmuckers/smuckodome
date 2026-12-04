@@ -12,8 +12,11 @@ extends RefCounted
 ##   the SAME level reloads (game.replay_level, mode.level_key()) with the same teams and a 15 s pre-game.
 ## Labs and --no-intro skip all of it (the round starts at once), except --lab=pregame_* (below).
 ## Bots (--bot clients) are always ready.
+## MAP VOTE (modes with several maps, scripts/map_vote.gd): a row of map cards; the winner loads before the
+## match (switching: the mode reloads on it, same teams, and the match or practice starts at once).
 
 const Intros = preload("res://scripts/intros.gd")
+const MapVote = preload("res://scripts/map_vote.gd")
 const TIME := 30.0             # the pre-game clock
 const ALL_READY := 5.0         # ...drops to this when everyone is ready
 const AFTER_PRACTICE := 15.0   # the pre-game after a practice round (everyone has seen the level)
@@ -32,6 +35,10 @@ var after_practice := false    # the next load is the real match after a practic
 var how := ""                  # how the last pre-game ended: "time", "ready", "host"
 var post_practice := false     # this pre-game comes right after a practice round
 var _prev := {}                # peer -> buttons last tick (presses, not holds)
+var maps = MapVote.new()       # the map vote (only modes listed in map_vote.gd)
+var switching := false         # the vote picked another map: the mode is reloading on it
+var carry := -1                # ...and the practice call to start with (1 practice, 0 the match)
+var switched_from := ""        # the map the vote replaced (labs)
 
 
 func _init(g) -> void:
@@ -54,6 +61,13 @@ func wanted(id: String) -> bool:
 
 func begin() -> void:
 	game._state = "intro"
+	if switching:   # the map vote's winner just loaded: straight on (no second pre-game)
+		switching = false
+		maps.begin("", 0)
+		_prev.clear()
+		practicing = false
+		_go_now(carry == 1)
+		return
 	offer = allowed and not after_practice
 	t = AFTER_PRACTICE if after_practice else TIME
 	post_practice = after_practice
@@ -64,6 +78,7 @@ func begin() -> void:
 	host_call = 0
 	_prev.clear()
 	how = ""
+	maps.begin(game.mode_id if not post_practice else "", roster().size())   # (after practice: same map)
 
 
 ## People in the match (the roster: spectators and a mode's own CPU bodies don't count).
@@ -114,6 +129,7 @@ func tick(dt: float) -> void:
 	for pid in votes.keys():
 		if not Net.players.has(pid):
 			votes.erase(pid)
+	maps.refit(roster().size())
 	for pid in game.players_by_peer:
 		var b: int = int(game.inputs.get(pid, {}).get("b", 0))
 		var pressed: int = b & ~int(_prev.get(pid, 0))
@@ -122,6 +138,8 @@ func tick(dt: float) -> void:
 			ask(pid, "ready")
 		if pressed & 8 and Net.is_host(pid):
 			ask(pid, "start")
+		if pressed & 16 and Net.is_host(pid):
+			ask(pid, "map_lock")   # (sprint: the host locks the map vote on their pick)
 	_check_ready()
 	if t <= 0.0:
 		_go()
@@ -138,7 +156,18 @@ func ask(pid: int, what: String) -> void:
 			if host:
 				set_allowed(what == "practice_on")
 			return
-	if game._state != "intro" or game.mode_id == "lobby":
+	if what.begins_with("map_default:"):   # host: "map_default:<mode>:<map id or empty>"
+		var parts := what.split(":")
+		if host and parts.size() == 3 and MapVote.has_maps(parts[1]):
+			var mid := parts[2]
+			if mid == "" or MapVote.choices_for(parts[1], 0).any(func(c): return c.id == mid):
+				MapVote.set_default(parts[1], mid)
+				Net.log_line("Default map (%s): %s" % [parts[1], mid if mid != "" else "rotation"])
+		return
+	if game._state != "intro" or game.mode_id == "lobby" or switching:
+		return
+	if what.begins_with("map"):
+		maps.ask(pid, what, host, cur_map())
 		return
 	match what:
 		"ready":
@@ -181,12 +210,42 @@ func set_allowed(on: bool) -> void:
 
 
 func _go() -> void:
-	if game._state != "intro":
+	if game._state != "intro" or switching:
 		return
 	if how == "":
 		how = "time"
+	if maps.active():
+		var w := maps.winner(humans(), cur_map())
+		if w != cur_map() and w != "":
+			# Another map won: reload the mode on it (same teams) and start there at once (begin()).
+			switching = true
+			carry = 1 if wants_practice() else 0
+			switched_from = cur_map()
+			game.replay_level = w
+			Net.log_line("Map vote: %s" % w)
+			game.request_mode(game.mode_id)
+			_lab_go()
+			return
+	_go_now(wants_practice())
+
+
+## The mode's loaded map ("" for a mode without one).
+func cur_map() -> String:
+	return str(game.mode.level_key()) if game.mode != null and game.mode.has_method("level_key") else ""
+
+
+## Server, before a mode loads: the host's DEFAULT map, unless a level is already asked for.
+func before_load(id: String) -> void:
+	if game.replay_level == "" and id != "lobby" and MapVote.has_maps(id):
+		var d := MapVote.default_for(id)
+		var n := Net.players.size()
+		if d != "" and MapVote.choices_for(id, n).any(func(c): return c.id == d and c.ok):
+			game.replay_level = d
+
+
+func _go_now(practice: bool) -> void:
 	game._state = "play"
-	if wants_practice():
+	if practice and allowed:
 		practicing = true
 		practice_t = float(game.mode.practice_time())
 		game.announce("PRACTICE!", true)
@@ -221,9 +280,12 @@ func end_practice() -> void:
 
 ## The HUD's "pregame" entry (clients draw scripts/ui/pregame_hud.gd from it).
 func hud() -> Dictionary:
-	return {"t": maxi(ceili(t), 0), "ready": ready.keys(), "n": roster().size(), "pv": votes.keys(),
+	var h := {"t": maxi(ceili(t), 0), "ready": ready.keys(), "n": roster().size(), "pv": votes.keys(),
 		"voters": humans().size(), "offer": offer and allowed, "host": host_call, "yes": wants_practice(),
 		"after": post_practice}
+	if maps.active():
+		h["maps"] = maps.hud(humans(), cur_map())
+	return h
 
 
 # ------------------------------------------------------------------ labs: --lab=pregame_* (lab.sh, in bombs)
@@ -235,6 +297,8 @@ func hud() -> Dictionary:
 ## pregame_replay (kart): the host's End match during practice ends the practice, and the real match is on the
 ##   same track (game.replay_level) with the same teams plan.
 ## pregame_off: the host setting is off: votes are ignored, no practice key, straight to the match.
+const MapVoteLab = preload("res://scripts/map_vote_lab.gd")
+var map_lab = null
 var _lab_clock := 0.0
 var _lab_log := {}
 var _lab_phase := 0
@@ -242,6 +306,11 @@ var _lab_phase := 0
 
 func lab_tick(dt: float) -> void:
 	if not Net.lab.begins_with("pregame"):
+		return
+	if Net.lab.begins_with("pregame_map"):
+		if map_lab == null:
+			map_lab = MapVoteLab.new(self)
+		map_lab.tick(dt)   # the map vote's labs: scripts/map_vote_lab.gd
 		return
 	_lab_clock += dt
 	var lab := Net.lab
@@ -347,6 +416,9 @@ func get_physics_dt() -> float:
 ## The pre-game just ended (_go).
 func _lab_go() -> void:
 	if not Net.lab.begins_with("pregame"):
+		return
+	if map_lab != null:
+		map_lab.went()
 		return
 	_lab_log["went_at"] = snappedf(_lab_clock, 0.1)
 	_lab_log["how"] = how

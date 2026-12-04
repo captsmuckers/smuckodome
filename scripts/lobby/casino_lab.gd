@@ -47,7 +47,23 @@ class LabTable extends "res://scripts/lobby/casino/table.gd":
 		got.append([pid, kind, amount])
 
 
+## Labs with a real client (casino/client_lab.gd): the node exists on the host and on its child client.
+const CLIENT_LABS := ["casino_drinks", "casino_cigar_net", "casino_derby_net"]
+var client_lab = null
+
+
+func build() -> void:
+	if CLIENT_LABS.has(Net.lab.trim_suffix("_client")):
+		client_lab = load("res://scripts/lobby/casino/client_lab.gd").new()
+		client_lab.name = "ClientLab"
+		client_lab.lab = self
+		client_lab.game = game
+		add_child(client_lab)
+
+
 func tick(dt: float) -> void:
+	if client_lab != null:
+		return   # (the client lab runs itself)
 	if not (Net.lab.begins_with("casino") or Net.lab == "drunk"):
 		return
 	casino = mode.casino
@@ -130,6 +146,22 @@ func _casino_show() -> void:
 				if at(1.0 + k * 0.2):
 					var tb := lst[k].split(":")
 					m["press_" + str(k)] = casino.btn.use(1, tb[0], tb[1])
+		elif a.begins_with("--door-at=") and at(float(a.substr(10)) - 0.5):   # stand on the cellar doors (a new day: the daily stack)...
+			mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.5))
+			casino.wallet(1).chips_day = ""
+		elif a.begins_with("--door-at=") and at(0.4):
+			casino.wallet(1).chips = 300   # (a new day, 300 left from yesterday: Earl tops it up to 1,000 as you come in)
+		elif a == "--cigar" and at(0.6):   # a lit cigar in your mouth (casino/cigars.gd)
+			m["cigar"] = casino.tables.cigar.buy(1)
+		elif a.begins_with("--race-at=") and at(float(a.substr(10))):   # the Snail Derby's bell now (the race starts)
+			casino.tables.derby.timer = 0.01
+		elif a.begins_with("--snaps="):   # --snaps=/abs/prefix:t1,t2,...: save the screen at each time (one run, several frames)
+			var pre := a.substr(8).get_slice(":", 0)
+			for ts in a.substr(8).get_slice(":", 1).split(","):
+				if at(float(ts)) and not Net.dedicated:
+					get_viewport().get_texture().get_image().save_png("%s_%s.png" % [pre, ts])
+		elif a.begins_with("--door-at=") and t > float(a.substr(10)) and t < float(a.substr(10)) + 0.1:
+			press(8)   # ...and go down ({use}): what shows on the screen as you arrive
 		elif a.begins_with("--poker-demo="):   # a staged hand at the poker table (casino/poker_lab.gd demo())
 			if _pkr == null:
 				_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
@@ -145,6 +177,8 @@ func _casino_show() -> void:
 		mode.respawn(me, L.at(where))
 		var w: Dictionary = casino.wallet(1)
 		w.chips = 1000
+	if Array(args).any(func(x): return str(x).begins_with("--door-at=")) and t > 0.3:
+		return   # (walking in by the doors: no standing spot, no facing)
 	if t > 0.3 and m.has("play_face"):
 		me.facing = m.play_face
 	elif t > 0.3:
@@ -1520,7 +1554,7 @@ func _casino_layout() -> void:
 	q.collide_with_areas = false
 	q.collision_mask = 1   # (solid things: not the buttons' or the PLAY zones' picking layers)
 	for ix in 300:
-		for iz in 404:   # (z -12..28.4: the main room and the Rec Room behind it)
+		for iz in 424:   # (z -12..30.4: the main room, the Rec Room and the Back Room behind it)
 			var pos := L.at(Vector3(-15.0 + ix * 0.1 + 0.05, 1.0, -12.0 + iz * 0.1 + 0.05))
 			var z := _zones_at(pos)
 			for k in z:
@@ -1553,6 +1587,11 @@ func _casino_layout() -> void:
 	# archway, along the bar, to the cashier window and up to the foot of the stairs (the exit).
 	var routes := {
 		"rec_room": [Vector3(0, 0, 4.2), Vector3(3.4, 0, 4.2), Vector3((L.ARCH_X0 + L.ARCH_X1) * 0.5, 0, L.HALF.y - 1.0)],
+		# (2026-12-03: the Back Room. From the foot of the stairs through its doorway, down the east side, and
+		# along the walkway between the craps pit and the derby consoles; and the north-east floor where the
+		# craps pit used to stand is open from the roulette table to the Peg Drop and the bar's north end)
+		"back_room": [Vector3(0, 0, 4.2), Vector3(-3.4, 0, 4.4), Vector3(-4.8, 0, 11.0), Vector3(-4.6, 0, 20.9), Vector3(-13.0, 0, 20.9)],
+		"ne_floor": [Vector3(3.6, 0, -1.6), Vector3(8.0, 0, -6.6), Vector3(9.0, 0, -8.2)],
 		"bar": [Vector3(0, 0, 4.2), Vector3(L.PATRON_X - 0.4, 0, 4.2)],
 		"cashier": [Vector3(0, 0, 4.2), Vector3(-4.6, 0, 3.0), Vector3(L.CASHIER.x, 0, L.CASHIER.z + 1.9)],
 		"exit": [Vector3(0, 0, 4.2), Vector3(0, 0, L.RAMP_Z0 - 0.1)]}
@@ -3216,3 +3255,77 @@ func _casino_enter() -> void:
 				and str(m.cousin_in) == "" and str(m.strict_taken) == "taken" and str(m.full_at.get("tid", "")) == "blackjack" \
 				and not (str(m.full_at.get("place", "")) in ["", "s0"]) and str(m.full_cam) == "blackjack"
 			_report(ok)
+
+
+# ------------------------------------------------------------------ casino_cigar (the humidor: casino/cigars.gd)
+# Buy one with chips (the chips go, it's lit, on your bar tab), a second is refused while it burns, OUT puts it
+# out, buy one with Smuckbucks (2 of them go, saved), a broke buyer is refused; {use} with empty hands puffs,
+# {use} at a machine doesn't (it's the machine's), idle puffs come by themselves; it burns out after BURN; it
+# costs no entity and never touches a bet; the client draws it on the head with a trail on the smoke layer,
+# and the smoke layer is off the close camera while a machine has the camera.
+func _casino_cigar() -> void:
+	var CG = casino.tables.cigar
+	if at(0.3):
+		casino.wallet(1).chips = 500
+		casino.wallet(1).coins = 10
+		mode.respawn(me, CG.spot() + Vector3(0, 1.0, 0))
+		me.facing = Vector3(1, 0, 0)
+		m["ents0"] = game.entities.size()
+	elif at(0.6):
+		m["buy"] = bp("cigar", "buy")
+		m["chips_after"] = casino.chips_of(1)
+		m["lit"] = CG.lit.has(1)
+		m["tab"] = int(casino.tables.bar.tab.get(1, 0))
+		m["second"] = CG.buy(1)
+		m["ents"] = game.entities.size() - int(m.ents0)
+	elif at(1.2):
+		var v: Dictionary = CG._vis.get(1, {})
+		m["drawn"] = not v.is_empty() and is_instance_valid(v.root) and (v.root as Node3D).is_inside_tree()
+		m["on_head"] = m.drawn and v.anchor != null
+		m["smoke_layer"] = m.drawn and (v.trail as CPUParticles3D).layers == CG.SMOKE_LAYER and (v.puff as CPUParticles3D).layers == CG.SMOKE_LAYER
+		if m.drawn:
+			m["mouth_h"] = snappedf((v.root as Node3D).global_position.y - me.global_position.y, 0.01)
+		m["seq0"] = int(CG.lit[1].seq)
+		mode.respawn(me, L.at(Vector3(-9.0, 1.0, 21.2)))   # out on the Back Room floor, empty hands, no game in front
+	elif t > 1.5 and t < 1.6:
+		press(8)
+	elif at(1.8):
+		m["puffed"] = int(CG.lit[1].seq) > int(m.seq0)
+		m["seq1"] = int(CG.lit[1].seq)
+		CG.lit[1].cd = 0.0
+		CG.lit[1].auto = 99.0
+		# at a machine: {use} is the machine's, never a puff
+		mode.respawn(me, L.stool_pos(0) + Vector3(0, 1.0, 0))
+	elif at(2.0):
+		m["enter_slot"] = casino.btn.enter(1, "slots", "?")
+	elif t > 2.2 and t < 2.3:
+		press(8)
+	elif at(2.5):
+		m["no_puff_at_machine"] = int(CG.lit[1].seq) == int(m.seq1)
+		# the smoke stays out of a machine's camera (the slot machine has the camera now)
+		m["slot_cam"] = bool(casino._cam_owned)
+		m["smoke_off_close_cam"] = casino._cam_owned and not bool((game.rig.close_cam as Camera3D).cull_mask & CG.SMOKE_LAYER) if game.rig != null else true
+		casino.btn.drop(1)
+		CG.lit[1].auto = 0.0
+	elif at(2.7):
+		m["idle_puff"] = int(CG.lit[1].seq) > int(m.seq1)
+		m["smoke_back_on"] = bool((game.rig.close_cam as Camera3D).cull_mask & CG.SMOKE_LAYER) if game.rig != null else true
+		mode.respawn(me, CG.spot() + Vector3(0, 1.0, 0))
+	elif at(3.2):
+		m["out"] = bp("cigar", "out")
+		m["out_gone"] = not CG.lit.has(1)
+		m["bucks"] = bp("cigar", "bucks")
+		m["coins_after"] = int(casino.wallet(1).coins)
+		CG.lit[1].left = 0.3
+	elif at(3.8):
+		m["burnt_out"] = not CG.lit.has(1)
+		casino.wallet(1).chips = 5
+		casino.wallet(1).coins = 1
+		m["broke_chips"] = CG.buy(1, false)
+		m["broke_bucks"] = CG.buy(1, true)
+	elif at(4.3):
+		m["vis_gone"] = not CG._vis.has(1)
+		_report(m.buy == "" and m.chips_after == 480 and m.lit and m.tab == 20 and m.second == "one" and m.ents == 0 and m.drawn
+			and m.on_head and m.smoke_layer and float(m.get("mouth_h", 0.0)) > 0.2 and m.puffed and m.enter_slot == "" and m.no_puff_at_machine
+			and m.idle_puff and m.smoke_off_close_cam and m.smoke_back_on and m.out == "" and m.out_gone and m.bucks == "" and m.coins_after == 8 and m.burnt_out
+			and m.broke_chips == "chips" and m.broke_bucks == "bucks" and m.vis_gone)
