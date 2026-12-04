@@ -3420,9 +3420,9 @@ func _steal_window(t: int) -> bool:
 		var q = game.players_by_peer.get(sl.pid)
 		if q != null and is_instance_valid(q) and q.knocked <= 0.0 and not napping(sl.pid) and _near2(q.global_position, c, 30.0):
 			ours += 1
-	# A big wave of ours at their clubhouse (a MEGA ROBOT, SUGARED toys) guards the carrier like one more kid:
-	# our toys go for kids closing in on it.
-	if ours >= 2 and _wave_power(t, c, 14.0) >= 6.0:
+	# A big wave of ours at their clubhouse (a MEGA ROBOT, SUGARED toys) guards the carrier like one more kid
+	# (our toys go for kids closing in on it), once one of theirs is napping.
+	if ours >= 2 and threats < slots[e].size() and _wave_power(t, c, 14.0) >= 6.0:   # (not with their whole team up: 3-chaser carries all died)
 		ours += 1
 	return ours >= threats + 1 or ours >= 2 and (ours >= threats and _edge(t, CARRY_T) >= WON_EDGE or _edge(t, CARRY_T) >= CRUSH_EDGE)
 
@@ -3639,11 +3639,14 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 			br.goal = br.wall + out * 0.95 + Vector3(-out.z, 0, out.x) * randf_range(-0.6, 0.6)
 			return true
 	br.wall = Vector3.INF
-	# The lane's next enemy tower: hit it while our toys tank it, else wait behind them.
+	# The lane's next enemy tower: hit it while our toys tank it, else wait behind them. With their walls open and a
+	# won fight (their kids napping long), skip towers and go straight for the clubhouse (Dota: after a wipe you go
+	# up the high ground, not round the map; bot teams stood at the other lane's towers while the window closed).
 	var lane: int = pu.lane
 	var tower_b = null
+	var rush: bool = walls_open(e) and _edge(t, CARRY_T) >= WON_EDGE
 	for i in TOWERS.size():
-		if int(TOWERS[i][1]) == lane and towers[e][i] != null and tower_open(e, i):
+		if not rush and int(TOWERS[i][1]) == lane and towers[e][i] != null and tower_open(e, i):
 			tower_b = game.entities.get(towers[e][i].eid)
 			break
 	if tower_b == null and not walls_open(e):
@@ -3667,7 +3670,7 @@ func _bot_push_plan(t: int, s: Dictionary, p, br: Dictionary) -> bool:
 		return true
 	var a: float = pos.x * _f(t)
 	var target_a: float = HOME.x - CLUB - 2.0
-	if float(pu.gx) > -900.0:
+	if float(pu.gx) > -900.0 and not rush:
 		target_a = minf(target_a, float(pu.gx) + 6.0)
 	if a > target_a + 2.0 and not _in_yard(pos, e):
 		target_a = a - 1.0
