@@ -281,6 +281,11 @@ func _backdrop() -> void:
 	for k in 7:
 		var w := 22.0 + (k % 3) * 6.0
 		Look.part(self, Look.boxm(Vector3(w, w, 0.3)), Vector3(-54 + k * 18, 2.0, z + 0.5), Color(0.35, 0.45, 0.55).lightened(0.05 * (k % 3)), Vector3.ONE, Vector3(0, 0, 45))
+	for side in [-1, 1]:   # the side flats: more painted sky and hills, so no camera sees past the set
+		Look.part(self, Look.boxm(Vector3(0.4, 40, 110)), Vector3(side * (FLOOR_HALF + 7), 18, 4), Color(0.6, 0.8, 0.95))
+		for k in 5:
+			var w := 18.0 + (k % 2) * 7.0
+			Look.part(self, Look.boxm(Vector3(0.3, w, w)), Vector3(side * (FLOOR_HALF + 6.5), 1.0, -40 + k * 20), Color(0.38, 0.5, 0.42).lightened(0.06 * (k % 2)), Vector3.ONE, Vector3(45, 0, 0))
 	Look.part(self, Look.cylm(5, 5, 0.3), Vector3(26, 24, z + 0.6), Color(1.0, 0.6, 0.25), Vector3.ONE, Vector3(90, 0, 0), 0.6)
 	for side in [-1, 1]:   # studio light rigs
 		Look.part(self, Look.boxm(Vector3(0.4, 14, 0.4)), Vector3(side * (FLOOR_HALF + 2), 7, -FLOOR_HALF + 4), Color(0.15, 0.15, 0.15))
@@ -1384,6 +1389,8 @@ func _ensure_ui() -> void:
 	_ui_layer.layer = 5
 	add_child(_ui_layer)
 	_ui = SentaiUI.new()
+	if OS.get_cmdline_user_args().has("--no-hud"):
+		_ui.visible = false   # (the vote-card picture)
 	if Net.lab.begins_with("sentai_shot"):
 		_ui.cap_t = 7.0
 	_ui_layer.add_child(_ui)
