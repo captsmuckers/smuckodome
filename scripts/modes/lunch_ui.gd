@@ -668,7 +668,7 @@ func _build_board() -> void:
 
 
 func _board_tick(cs: Dictionary) -> void:
-	var tab: bool = (_force_board or Input.is_action_pressed("scores") and get_window().has_focus()) and not bool(cs.get("pick", true))
+	var tab: bool = (_force_board or Input.is_action_pressed("scores") and get_window().has_focus()) and not bool(cs.get("pick", true)) and not (game.hud != null and game.hud._practice_on)   # (practice: Tab = the how-to-play card)
 	m.tab_board = not bool(cs.get("pick", true))
 	_board.visible = tab
 	if not tab:

@@ -20,6 +20,8 @@ extends "res://scripts/modes/mode.gd"
 ##   recompute_target()      optional: a player left; resize targets/quotas sized for the old head count
 ##   bench_spot(p)           where a player sitting out goes (mid-round joiner, not in a sudden-death round);
 ##                           default null = stays where they are (they're flagged eliminated + benched)
+##   practice_reset()        practice warm-up (mode.practicing): the match was decided and starts over at round 1;
+##                           reset any match-long state of your own here (scores and rounds are already cleared)
 ##   freeze_in_countdown(pid) whether this player is frozen during the round countdown (default
 ##                           countdown_freeze; hide-and-seek games return is_it(pid) so hiders can hide)
 ##
@@ -417,7 +419,9 @@ func server_tick(dt: float) -> void:
 		"post":
 			if _phase_t <= 0.0:
 				if _match_decided():
-					if _wants_tie_round():
+					if practicing:
+						_practice_again()   # (practice: the match "win" starts it over, scripts/pregame.gd)
+					elif _wants_tie_round():
 						_start_sudden_death()
 					else:
 						phase = "done"
@@ -504,13 +508,22 @@ func is_over() -> bool:
 	return phase == "done"
 
 
-## Practice (scripts/pregame.gd): one round, ended just before the next one would start.
-func practice_done() -> bool:
-	return round_n > 1 or phase == "done" or (phase == "post" and _phase_t <= 0.25)
+## Practice (scripts/pregame.gd): a decided match starts over at round 1 (no sudden death, scores cleared).
+## A game with its own match-long state resets it in practice_reset().
+func _practice_again() -> void:
+	round_n = 0
+	round_wins.clear()
+	team_wins = [0, 0]
+	match_points.clear()
+	sudden_death = false
+	_sd_played = false
+	_sd_tied = []
+	practice_reset()
+	_next_round()
 
 
-func practice_time() -> float:
-	return round_time + COUNTDOWN + POST + OVERTIME_MAX + 5.0
+func practice_reset() -> void:
+	pass
 
 
 func match_winners() -> Array:

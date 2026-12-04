@@ -4,7 +4,10 @@ extends Control
 ##   status chips under it: READY n/N (green once you're ready), PRACTICE n/N (the vote; yellow when it
 ##   passes, or the host's call: PRACTICE: HOST YES / NO PRACTICE), PRACTICE DONE before the real match,
 ##   key chips at the bottom: {jump} Ready · {vote} Practice · {scores} How to play · (host) {use} Start.
-## During a practice round (HUD key "practice" = seconds left): one orange PRACTICE chip under the clock.
+## During the practice warm-up (HUD key "practice", pregame.gd practice_hud()): a row under the game's own clock:
+##   PRACTICE m:ss (the cap; yellow from 1:00, red from 0:10), READY n/N (people; green once you're ready),
+##   key chips {vote} Ready / Unready · {scores} How to play · (host) {menu} Start. When the match is about to
+##   start: a big MATCH IN + 5..1 in the middle of the screen.
 ## MAP VOTE (pregame "maps", scripts/map_vote.gd): a row of map cards above the keys: picture, name, the head
 ##   count it suits, a vote count bubble; yours has a yellow frame, the one winning right now a green tag (HOST
 ##   when the host locked it), maps that don't suit the head count are dimmed. {move_left}/{move_right} (A/D,
@@ -21,8 +24,12 @@ var _clock: Label
 var _status: HBoxContainer
 var _keys_box: PanelContainer
 var _keys: HBoxContainer
-var _prac: PanelContainer
-var _prac_l: Label
+var _prow: HBoxContainer        # practice: the badge row
+var _prow_sig := ""
+var _pkeys: HBoxContainer
+var _pkeys_sig := ""
+var _go_box: VBoxContainer      # practice: MATCH IN 5
+var _go_n: Label
 var _key_sig := ""
 var _status_sig := ""
 var _maps: HBoxContainer        # the map cards
@@ -82,18 +89,49 @@ func _ready() -> void:
 	_keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_keys.add_theme_constant_override("separation", 22)
 	_keys_box.add_child(_keys)
-	# practice round: a chip under the game's own clock
-	var pc := CenterContainer.new()
+	# practice warm-up: a badge row under the game's own clock, and the MATCH IN countdown
+	var pc := VBoxContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pc.offset_left = -200
-	pc.offset_right = 200
-	pc.offset_top = 96
-	pc.offset_bottom = 136
+	pc.offset_left = -500
+	pc.offset_right = 500
+	pc.offset_top = 128   # (under the game's own clock and Paintball's twist chips)
+	pc.offset_bottom = 208
+	pc.alignment = BoxContainer.ALIGNMENT_BEGIN
+	pc.add_theme_constant_override("separation", 6)
 	add_child(pc)
-	_prac = _chip("PRACTICE", UI.ORANGE, Color.WHITE, 20)
-	_prac_l = _prac.get_child(0)
-	pc.add_child(_prac)
+	_prow = HBoxContainer.new()
+	_prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prow.add_theme_constant_override("separation", 10)
+	pc.add_child(_prow)
+	var kc := CenterContainer.new()
+	kc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(kc)
+	var kb := PanelContainer.new()
+	kb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kb.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.78), 10, 0, 0), 10, 3))
+	kc.add_child(kb)
+	_pkeys = HBoxContainer.new()
+	_pkeys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pkeys.add_theme_constant_override("separation", 16)
+	kb.add_child(_pkeys)
+	_go_box = VBoxContainer.new()
+	_go_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_go_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_go_box.offset_left = -300
+	_go_box.offset_right = 300
+	_go_box.offset_top = -152
+	_go_box.offset_bottom = 0
+	_go_box.add_theme_constant_override("separation", -10)
+	add_child(_go_box)
+	var gl := _big_label(30)
+	gl.text = "MATCH IN"
+	_go_box.add_child(gl)
+	_go_n = _big_label(100)
+	_go_n.add_theme_color_override("font_color", UI.YELLOW)
+	_go_box.add_child(_go_n)
+	_go_box.visible = false
 	visible = false
 
 
@@ -131,11 +169,13 @@ func show_hud(h: Dictionary) -> void:
 	_keys_box.get_parent().visible = on
 	_maps_on = on and (h.pregame as Dictionary).has("maps")
 	_maps.get_parent().visible = _maps_on
-	_prac.get_parent().visible = not on and h.has("practice")
+	var prac: bool = not on and h.get("practice") is Dictionary
+	_prow.get_parent().visible = prac
+	if not prac:
+		_go_box.visible = false
 	if not on:
-		if h.has("practice"):
-			var s := int(h.practice)
-			_prac_l.text = "PRACTICE  %d:%02d" % [s / 60, s % 60]
+		if prac:
+			_show_practice(h.practice)
 		return
 	var pg: Dictionary = h.pregame
 	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
@@ -189,6 +229,41 @@ func show_hud(h: Dictionary) -> void:
 		hud.fill_chips(_keys, hud.fill_prompt(ks.get_slice("|", 0)), 20)
 
 
+# ------------------------------------------------------------------ practice warm-up
+
+func _show_practice(p: Dictionary) -> void:
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
+	var s := int(p.get("t", 0))
+	var r: Array = p.get("r", [])
+	var i_ready := r.has(me)
+	var go := int(p.get("go", -1))
+	var bg := UI.RED if s <= 10 else (UI.YELLOW if s <= 60 else UI.ORANGE)
+	var parts: Array = [["PRACTICE  %d:%02d" % [s / 60, s % 60], bg, UI.INK if bg == UI.YELLOW else Color.WHITE],
+		["READY %d/%d" % [r.size(), int(p.get("n", 0))], UI.GREEN if i_ready else Color(0.08, 0.06, 0.14, 0.85), UI.CREAM]]
+	var sig := str(parts)
+	if sig != _prow_sig:
+		_prow_sig = sig
+		for c in _prow.get_children():
+			_prow.remove_child(c)
+			c.queue_free()
+		for q in parts:
+			_prow.add_child(_chip(q[0], q[1], q[2], 20))
+	var keys: Array = ["{vote} " + ("Unready" if i_ready else "Ready"), "{scores} How to play"]
+	if Net.i_am_host() and go < 0:
+		keys.append("{menu} Start")
+	var ks := " · ".join(PackedStringArray(keys)) + ("|pad" if Controls.using_pad else "")
+	if ks != _pkeys_sig and hud != null:
+		_pkeys_sig = ks
+		hud.fill_chips(_pkeys, hud.fill_prompt(ks.get_slice("|", 0)), 17)
+	var was := _go_box.visible
+	_go_box.visible = go >= 0
+	if go >= 0:
+		var txt := str(maxi(go, 1))
+		if txt != _go_n.text or not was:
+			_go_n.text = txt
+			Audio.ui("click")
+
+
 # ------------------------------------------------------------------ map vote
 
 ## Client: A/D, arrows or the left stick move my map vote (the server keeps it: pregame.gd ask "map_step").
@@ -196,6 +271,8 @@ var _lab_t := 0.0
 
 
 func _process(dt: float) -> void:
+	if Net.lab == "pregame_practice_client" and visible:   # (scripts/practice_lab.gd: a real client readies up)
+		preload("res://scripts/practice_lab.gd").client_tick(self, dt)
 	if not visible or not _maps_on or hud == null or hud.blocking():
 		return
 	if Net.lab == "pregame_map_client":   # (scripts/map_vote_lab.gd: a real client presses D twice)

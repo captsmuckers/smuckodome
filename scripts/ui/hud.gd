@@ -17,6 +17,8 @@ const Intros = preload("res://scripts/intros.gd")
 const PregameHud = preload("res://scripts/ui/pregame_hud.gd")
 var pregame_hud: Control   # the pre-game clock, READY / PRACTICE chips and keys (scripts/ui/pregame_hud.gd)
 var _pregame_on := false
+var _practice_on := false     # a practice warm-up runs (HUD key "practice", scripts/pregame.gd): {vote} = READY
+var _practice_h := {}
 var _intro: Control
 var _intro_title: Label
 var _intro_team: Label
@@ -358,7 +360,9 @@ func _build_pause() -> void:
 		["End match", UI.ORANGE, func():
 			_set_paused(false)
 			var g = get_node_or_null("/root/Main/Game")
-			if g != null:
+			if g != null and _practice_on and not Net.i_am_host():
+				g.pregame_local("ready")   # practice: READY (the {vote} key's job; for modes that use V / Y)
+			elif g != null:
 				g.request_end_local()],
 		["Leave lobby", UI.RED, func(): get_node("/root/Main").leave()]]
 	for sp in specs:
@@ -382,8 +386,16 @@ func _set_paused(on: bool) -> void:
 	if eb != null:
 		eb.visible = g != null and g.mode_id != "lobby"
 		eb.text = "End match now (host)" if Net.i_am_host() else ("Agree to end the match" if _endvote_on else "Vote to end the match")
+		if _practice_on:   # practice: the host starts the match (MATCH IN 5), everyone else readies up
+			eb.text = "Start the match (host)" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
 	if on:
 		_pause.find_child("Resume", true, false).grab_focus.call_deferred()
+
+
+## Practice: am I ready (the server's last HUD)?
+func practice_ready() -> bool:
+	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
+	return (_practice_h.get("r", []) as Array).has(me)
 
 
 ## True while a menu is open: the game sends no movement then.
@@ -704,6 +716,8 @@ func set_hud(h: Dictionary) -> void:
 	if _pregame_on and not h.has("pregame"):
 		Audio.ui("round_start")
 	_pregame_on = h.has("pregame")
+	_practice_on = h.has("practice") and h.practice is Dictionary
+	_practice_h = h.practice if _practice_on else {}
 	_title.text = title_override if title_override != "" else h.get("title", "")
 	var t: float = h.get("timer", -1.0)
 	_timer.text = "" if t < 0 else "%d:%02d" % [int(t) / 60, int(t) % 60]
@@ -884,7 +898,7 @@ func _process(dt: float) -> void:
 		_corner.visible = _lines.visible and _corner_key.get_slice("|", 0).strip_edges() != ""
 	# Hold Tab / Back: the how-to-play card for this game (a mode with its own scoreboard sets tab_board).
 	var tab := Input.is_action_pressed("scores") and not blocking() and get_window().has_focus()
-	if tab and gm != null and gm.mode != null and gm.mode.get("tab_board") == true:
+	if tab and gm != null and gm.mode != null and gm.mode.get("tab_board") == true and not _practice_on:   # (practice: the how-to-play card)
 		tab = false
 	if tab and card_on():
 		tab = false   # (Tab on the results card shows its details instead)
@@ -938,6 +952,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		if gv != null and _endvote_on:   # in a match, during an end-match vote: agree
 			gv.request_end_local()
 			announce("You voted to end the match")
+			get_viewport().set_input_as_handled()
+			return
+		if gv != null and _practice_on:   # practice warm-up: READY / un-ready (scripts/pregame.gd)
+			gv.pregame_local("ready")
+			Audio.ui("click")
 			get_viewport().set_input_as_handled()
 			return
 	if _picker.visible:
