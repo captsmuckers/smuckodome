@@ -60,6 +60,31 @@ const CARRY_SPEED_OVER := 0.4    # heavier than its carriers can lift: dragged a
 const DRAG_SUPPORT := 0.8        # ... each carrier holding up this much of its strength ...
 const DRAG_PULL := 0.55          # ... and pulling sideways with up to this much (|both| < strength)
 # =====================================================================================
+# ======================== JUMP / CLIMB TUNING (2026-12-03, Floor is Lava rework) ========================
+# Every mode: coyote time, a jump buffer, and ground rays round the feet (only for "can I jump"), so a jump
+# off an edge, off a small perch or just before you land isn't eaten. Also every mode: no friction while
+# airborne and no walk force into static walls (_set_slick, _unwall): you no longer stick to walls in the air
+# or lose a jump made against one.
+const COYOTE_T := 0.12           # you can still jump this long after your feet left the ground
+const JUMP_BUFFER_T := 0.13      # a jump pressed this long before you land happens when you land
+const JUMP_CD := 0.22            # after a jump: no second jump (the ground ray still touches for a tick or two)
+const FEET_R := 0.26             # the four extra ground rays sit this far out from the centre (capsule r 0.38)
+# Parkour: opt-in per mode (set `parkour = true` on the server: Floor is Lava). Mantle onto ledges your hands
+# reach, climb ladders / ropes / climbing holds (climb volumes on CLIMB_LAYER) and more air control.
+const PK_AIR_ACCEL := 7.5        # (AIR_ACCEL is 3)
+const MANTLE_UP := 0.95          # highest ledge top your hands catch, above your centre
+const MANTLE_LOW := -0.55        # lowest ledge top that counts (below that it's a step: walk or hop)
+const MANTLE_REACH := [0.5, 0.75]  # how far in front of your centre the ledge is looked for
+const MANTLE_SPEED := 5.5        # m/s up the ledge face, then MANTLE_FWD onto the top
+const MANTLE_FWD := 3.2
+const MANTLE_MAX_T := 0.75       # a mantle never takes longer than this (then you're let go)
+const STEP_PUSH_T := 0.12        # on the ground: push into something waist-high this long and you climb onto it
+const STEP_MAX := 1.15           # ... if its top is at most this far above your feet
+const CLIMB_LAYER := 1 << 23     # climb volumes: StaticBody3D on this layer only (never solid), meta "climb_n"
+const CLIMB_SPEED := 2.7         # up / down a ladder or rope
+const CLIMB_SIDE := 1.6          # sideways along a ladder or climbing wall
+const CLIMB_LEAP := Vector2(3.6, 5.0)   # jump off: out (m/s), up (m/s)
+const CLIMB_REGRAB := 0.35       # after jumping off, no grabbing a climb volume for this long
 ## Labs: use the real multiplayer grab strength even when playing alone.
 static var party_strength := false
 
@@ -116,6 +141,17 @@ var mods := {}
 ## them itself (paintball: grab fires, slap aims, so no grabbing or slapping while your marker is out),
 ## and face_aim = turn to face where the camera aims even with empty hands (a shooter stance).
 var button_mask := -1
+## Parkour (mantle, climbing, air control): a mode turns it on per player on the server. See the tuning block.
+var parkour := false
+var climbing = null              # the climb volume you're on (server), or null
+var _mantle := {}                # mantling (server): {"top": Vector3, "dir": Vector3, "t": seconds}
+var _air_t := 0.0                # seconds since the feet rays last touched ground
+var _jump_buf := 0.0             # a jump press waiting for the ground
+var _jump_cd := 0.0
+var _push_t := 0.0               # seconds pushing into something on the ground (step-mantle)
+var _regrab := 0.0               # climb volumes ignored for this long (just leapt off)
+var _air_slick := false          # parkour: the zero-friction material is on (airborne)
+var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0}   # labs
 var face_aim := false
 var _mod_buf: Array = []
 var _mod_t := 0.0
@@ -225,7 +261,7 @@ func _physics_process(dt: float) -> void:
 		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
 	else:
 		_server_step(dt)
-		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0)
+		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0) | (32 if climbing != null or not _mantle.is_empty() else 0)
 		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
 		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
 		if shown == grab_cand and game.mode and game.mode.get("_wbtn") != null and game.mode._wbtn.hovering(peer_id):
@@ -275,6 +311,9 @@ func _server_step(dt: float) -> void:
 	grab_cand = null
 
 	if vehicle != null:
+		_set_slick(false)
+		if parkour:
+			_parkour_off()
 		if not is_instance_valid(vehicle):
 			unseat(false)
 		elif pressed & 8 and not vehicle.data.get("no_exit", false):
@@ -329,12 +368,29 @@ func _server_step(dt: float) -> void:
 			hv -= Vector3(base.x, 0, base.z)
 		var accel := ACCEL * float(mods.get("grip", 1.0))
 		if ground == null:
-			accel = AIR_ACCEL
+			accel = PK_AIR_ACCEL if parkour else AIR_ACCEL
 		elif ground.get_meta("slippery", false):
 			accel = 0.8
-		apply_central_force((mv * spd - hv) * accel * mass)
-		if (pressed & 1) and ground != null:
-			apply_central_impulse(Vector3.UP * JUMP * mass)
+		# Jumping: the feet rays (edges, small perches), coyote time and the jump buffer.
+		_jump_cd = maxf(_jump_cd - dt, 0.0)
+		_jump_buf = maxf(_jump_buf - dt, 0.0)
+		if pressed & 1:
+			_jump_buf = JUMP_BUFFER_T
+		_air_t = 0.0 if (ground != null or _feet_ground() != null) else _air_t + dt
+		_set_slick((ground == null and _air_t > 0.05) or _jump_cd > 0.0)   # airborne or just jumped: no friction (see _set_slick)
+		if parkour and _parkour_step(mv, hv, ground, dt):
+			pass   # climbing or mantling moved you this tick
+		else:
+			var push := (mv * spd - hv) * accel * mass
+			if mv.length_squared() > 0.01:
+				push = _unwall(push)
+			apply_central_force(push)
+			if _jump_buf > 0.0 and _jump_cd <= 0.0 and _air_t <= COYOTE_T:
+				_jump(ground == null)
+	else:
+		_set_slick(false)   # knocked down: friction as always
+		if parkour:
+			_parkour_off()
 
 	# Someone has hold of you: mash jump to wriggle free sooner.
 	if (pressed & 1) and int(get_meta("grabbers", 0)) > 0:
@@ -654,12 +710,313 @@ func _notify_release(t, thrown: bool) -> void:
 
 
 func _ground() -> Object:
-	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 1.1)
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 1.1, ~CLIMB_LAYER & 0xFFFFFFFF)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return null
 	return hit["collider"]
+
+
+## Jump-only ground check (the centre ray is _ground()): four rays round the feet, so standing on an edge or a
+## small perch under one side of you still lets you jump.
+func _feet_ground() -> Object:
+	var space := get_world_3d().direct_space_state
+	for o in [Vector3(FEET_R, 0, 0), Vector3(-FEET_R, 0, 0), Vector3(0, 0, FEET_R), Vector3(0, 0, -FEET_R)]:
+		var a: Vector3 = global_position + o
+		var q := PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 1.1, ~CLIMB_LAYER & 0xFFFFFFFF)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.6:
+			return hit["collider"]
+	return null
+
+
+## Walking into a wall: drop the part of the walk force that pushes into it. That push did nothing but press
+## you against the wall, and its friction (0.8 x up to 4600 N) killed any jump you made there and held you
+## up on walls in the air (lava_moves: wall_off, mantle tests). Only static things (walls, fixtures, frozen
+## bodies): pushing props and people works as before.
+func _unwall(f: Vector3) -> Vector3:
+	var fl := Vector3(f.x, 0, f.z)
+	if fl.length_squared() < 1.0:
+		return f
+	var dir := fl.normalized()
+	var space := get_world_3d().direct_space_state
+	for h in [-0.5, 0.0, 0.5]:
+		var a: Vector3 = global_position + Vector3.UP * float(h)
+		var q := PhysicsRayQueryParameters3D.create(a, a + dir * 0.55, 3)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var n: Vector3 = hit["normal"]
+		var c = hit["collider"]
+		if absf(n.y) > 0.4 or not (c is StaticBody3D or (c is RigidBody3D and c.freeze)):
+			continue
+		n.y = 0.0
+		n = n.normalized()
+		var d := f.dot(n)
+		if d < 0.0:
+			f -= n * d
+		return f
+	return f
+
+
+func _jump(coyote: bool) -> void:
+	if coyote and linear_velocity.y < 0.0:
+		linear_velocity.y = 0.0   # a coyote jump off an edge you're already falling from is a full jump
+	apply_central_impulse(Vector3.UP * JUMP * mass)
+	_jump_buf = 0.0
+	_jump_cd = JUMP_CD
+	_air_t = COYOTE_T + 1.0
+	_set_slick(true)   # from the moment you leave the ground: a wall you bump can't eat the jump
+	pk_stats.jumps += 1
+
+
+# ------------------------------------------------------------------ parkour (opt-in: parkour = true)
+
+static var _fit_shape: CapsuleShape3D = null
+static var _climb_shape: SphereShape3D = null
+
+
+## Climbing and mantling (server, parkour on). True = it moved you this tick (no walk force, no jump).
+func _parkour_step(mv: Vector3, hv: Vector3, ground, dt: float) -> bool:
+	_regrab = maxf(_regrab - dt, 0.0)
+	if grab_target != null or eliminated:
+		_parkour_off()
+		return false
+	if not _mantle.is_empty():
+		if _mantle_tick(dt):
+			return true
+	if climbing != null:
+		return _climb_tick(mv)
+	var flat := Vector3(mv.x, 0, mv.z)
+	if flat.length() < 0.3:
+		_push_t = 0.0
+		return false
+	var dir := flat.normalized()
+	if _regrab <= 0.0:
+		var c = _climb_find()
+		# on the ground you push into it; in the air anything but pushing away grabs it
+		if c != null and flat.dot(-_climb_n(c)) > (0.35 if ground != null else -0.1):
+			climbing = c
+			pk_stats.climbs += 1
+			return _climb_tick(mv)
+	if ground == null and _air_t > 0.0:
+		_push_t = 0.0
+		if linear_velocity.y > -7.0:
+			var top = _ledge(dir, MANTLE_LOW, MANTLE_UP, MANTLE_REACH)
+			if top != null:
+				_start_mantle(top, dir)
+				return _mantle_tick(0.0)
+	elif ground != null:
+		# Walking into something waist-high: climb onto it (no jump needed).
+		_push_t = _push_t + dt if hv.length() < 1.2 else 0.0
+		if _push_t >= STEP_PUSH_T and _jump_buf <= 0.0:
+			_push_t = 0.0
+			var top = _ledge(dir, -0.55, STEP_MAX - 0.85, MANTLE_REACH)
+			if top != null:
+				_start_mantle(top, dir)
+				return _mantle_tick(0.0)
+	return false
+
+
+func _parkour_off() -> void:
+	climbing = null
+	_mantle.clear()
+	_push_t = 0.0
+	_set_slick(false)
+
+
+## Airborne (every mode): no friction, so you slide down walls instead of sticking to them, snagging on lips,
+## or losing a jump to the wall you bump at take-off (lava_moves: mantle_26, wall_off). Back on landing.
+var _fric_keep := 0.8
+func _set_slick(on: bool) -> void:
+	if on == _air_slick or physics_material_override == null:
+		return
+	_air_slick = on
+	if on:
+		_fric_keep = physics_material_override.friction
+		physics_material_override.friction = 0.0
+	else:
+		physics_material_override.friction = _fric_keep
+
+
+## A ledge top in direction `dir` your hands reach: between lo and hi above your centre, flat, nothing in the
+## way at its height and room for your body on it. Returns the spot to stand (Vector3) or null.
+func _ledge(dir: Vector3, lo: float, hi: float, reach: Array):
+	var space := get_world_3d().direct_space_state
+	var pos := global_position
+	for r in reach:
+		var a: Vector3 = pos + dir * float(r)
+		var q := PhysicsRayQueryParameters3D.create(a + Vector3.UP * (hi + 0.05), a + Vector3.UP * lo, 1)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.7 or hit["collider"].has_meta("is_player"):
+			continue
+		var top: Vector3 = hit["position"] + dir * 0.15
+		var eye := Vector3(pos.x, top.y + 0.25, pos.z)
+		var los := PhysicsRayQueryParameters3D.create(eye, top + Vector3.UP * 0.25, 3)
+		los.exclude = [get_rid()]
+		if not space.intersect_ray(los).is_empty():
+			continue   # a wall between you and it at that height
+		if not _fits(top + Vector3.UP * 0.93):
+			continue
+		return top
+	return null
+
+
+func _fits(c: Vector3) -> bool:
+	if _fit_shape == null:
+		_fit_shape = CapsuleShape3D.new()
+		_fit_shape.radius = 0.34
+		_fit_shape.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _fit_shape
+	q.transform = Transform3D(Basis(), c)
+	q.collision_mask = 3
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _start_mantle(top: Vector3, dir: Vector3) -> void:
+	_mantle = {"top": top, "dir": dir, "t": 0.0}
+	climbing = null
+	_jump_buf = 0.0
+	pk_stats.mantles += 1
+	_set_slick(true)
+
+
+## Up the face, then onto the top. False = done (or gave up after MANTLE_MAX_T): normal movement this tick.
+func _mantle_tick(dt: float) -> bool:
+	_mantle.t = float(_mantle.t) + dt
+	var top: Vector3 = _mantle.top
+	var pos := global_position
+	var want_y := top.y + 0.9
+	var flat := Vector3(top.x - pos.x, 0, top.z - pos.z)
+	var v: Vector3
+	if float(_mantle.t) > MANTLE_MAX_T or (pos.y >= want_y - 0.05 and flat.length() < 0.1):
+		_mantle.clear()
+		_jump_cd = maxf(_jump_cd, 0.1)
+		return false
+	if pos.y < want_y - 0.05:
+		v = Vector3.UP * minf(MANTLE_SPEED, (want_y - pos.y) * 14.0 + 1.0)
+	else:
+		v = flat.normalized() * minf(MANTLE_FWD, flat.length() * 14.0 + 0.4) + Vector3.UP * 0.2
+	linear_velocity = v
+	last_v = v
+	apply_central_force(-get_gravity() * mass)
+	return true
+
+
+## The climb volume round your chest (CLIMB_LAYER), or null.
+func _climb_find():
+	if _climb_shape == null:
+		_climb_shape = SphereShape3D.new()
+		_climb_shape.radius = 0.45
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _climb_shape
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * 0.25)
+	q.collision_mask = CLIMB_LAYER
+	var hits := get_world_3d().direct_space_state.intersect_shape(q, 4)
+	if hits.is_empty():
+		return null
+	for h in hits:
+		if h["collider"] == climbing:
+			return climbing
+	return hits[0]["collider"]
+
+
+## Outward normal of a climb volume: its meta "climb_n" (ladders, climbing walls), or away from its axis (ropes).
+func _climb_n(c) -> Vector3:
+	var n: Vector3 = c.get_meta("climb_n", Vector3.ZERO)
+	if n == Vector3.ZERO:
+		n = global_position - c.global_position
+		n.y = 0.0
+		n = n.normalized() if n.length() > 0.05 else -facing
+	return n
+
+
+## On a ladder / rope: push toward it = up, away = down (or step off at the bottom), sideways along a
+## ladder; jump = leap off (toward where you push); at the top you get off onto whatever's there.
+func _climb_tick(mv: Vector3) -> bool:
+	var cur = _climb_find()
+	var flat := Vector3(mv.x, 0, mv.z)
+	if cur == null:
+		var was = climbing
+		climbing = null
+		if linear_velocity.y > 0.5 and was != null:
+			var t: Array = _top_out(flat, Vector3.ZERO)
+			if not t.is_empty():
+				_start_mantle(t[0], t[1])
+				return _mantle_tick(0.0)
+		return false
+	climbing = cur
+	var n := _climb_n(cur)
+	if _jump_buf > 0.0:
+		var out := n
+		if flat.length() > 0.3 and flat.dot(-n) < 0.5:
+			out = flat.normalized()
+		linear_velocity = out * CLIMB_LEAP.x + Vector3.UP * CLIMB_LEAP.y
+		last_v = linear_velocity
+		climbing = null
+		_regrab = CLIMB_REGRAB
+		_jump_buf = 0.0
+		_jump_cd = JUMP_CD
+		_air_t = COYOTE_T + 1.0
+		pk_stats.jumps += 1
+		return true
+	var toward := flat.dot(-n)
+	var vy := 0.0
+	if toward > 0.3:
+		vy = CLIMB_SPEED * clampf(toward * 1.3, 0.0, 1.0)
+	elif toward < -0.3:
+		if _air_t <= 0.0:
+			climbing = null
+			_regrab = 0.3
+			return false   # at the bottom: step off
+		vy = -CLIMB_SPEED
+	var top_y: float = float(cur.get_meta("climb_top", INF))
+	if vy > 0.0 and global_position.y + 0.25 >= top_y:
+		var t: Array = _top_out(flat, n)
+		if not t.is_empty():
+			_start_mantle(t[0], t[1])
+			return _mantle_tick(0.0)
+		vy = 0.0   # nothing to get onto: you stay at the top
+	var v := Vector3.UP * vy
+	var rope: bool = cur.get_meta("climb_n", Vector3.ZERO) == Vector3.ZERO
+	if not rope:
+		var side_dir := n.cross(Vector3.UP)
+		v += side_dir * flat.dot(side_dir) * CLIMB_SIDE
+		v += -n * 0.3   # hug the ladder
+	else:
+		var d := Vector2(global_position.x - cur.global_position.x, global_position.z - cur.global_position.z).length()
+		v += -n * clampf((d - 0.35) * 4.0, -1.0, 1.5)
+	linear_velocity = v
+	last_v = v
+	apply_central_force(-get_gravity() * mass)
+	facing = -n
+	return true
+
+
+## Getting off the top of a climb: the best place to stand within reach, trying where you push first, then
+## straight ahead (into the ladder), then the sides and behind. [spot, direction] or [].
+func _top_out(flat: Vector3, n: Vector3) -> Array:
+	var dirs: Array = []
+	if flat.length() > 0.3:
+		dirs.append(flat.normalized())
+	if n != Vector3.ZERO:
+		dirs.append(-n)
+		dirs.append(n.cross(Vector3.UP))
+		dirs.append(-n.cross(Vector3.UP))
+		dirs.append(n)
+	for k in 8:
+		dirs.append(Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)))
+	for d in dirs:
+		var top = _ledge(d, -1.0, MANTLE_UP + 0.2, [0.55, 0.85, 1.1])
+		if top != null:
+			return [top, d]
+	return []
 
 
 func _query(center: Vector3, r: float) -> Array:
@@ -1623,6 +1980,9 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 		_play("drive" if _anim != null and _anim.has_animation("drive") else "sit")
 	elif slapping:
 		_play("attack-melee-right", 1.6)
+	elif net_flags & 32:
+		# climbing or mantling (parkour): arms up front, legs going while you move
+		_play("holding-walk" if absf(vy) > 0.5 and _anim != null and _anim.has_animation("holding-walk") else "holding-both", 1.4)
 	elif vy > 1.8:
 		_play("jump")
 	elif vy < -3.0:
