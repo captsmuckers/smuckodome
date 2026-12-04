@@ -251,7 +251,7 @@ const BOT_BUILDS := {
 	"bri": ["walkie", "firstaid", "pads", "glass", "skates", "squirt"],   # healer: be where the fight is, heal more
 	"sadie": ["skates", "noodle", "penny", "bat", "glass", "pads"],       # ranged carry: range, crits, then damage
 	"pip": ["skates", "bat", "sour", "glass", "noodle", "pads"],          # melee assassin: speed, burst, no heals for the target
-	"finn": ["walkie", "glass", "timeout", "squirt", "firstaid", "skates"],  # area caster: ability damage, a way out of a dive
+	"finn": ["walkie", "glass", "timeout", "pads", "firstaid", "skates"],  # area caster: ability damage, a way out of a dive
 	"bea": ["skates", "bat", "walkie", "pads", "glass", "firstaid"],      # pusher: damage vs buildings
 	"bo": ["walkie", "firstaid", "glass", "pads", "skates", "squirt"],    # support: utility first
 	"wes": ["skates", "pads", "glass", "walkie", "firstaid", "bat"],      # summoner: survive, cooldowns for the pets

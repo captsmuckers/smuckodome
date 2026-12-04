@@ -864,7 +864,7 @@ items, a stasis active):**
 - BOX KEV's E is now **NYAH NYAH!** (Axe's call / Rammus's taunt): enemy kids within 3.5 m are taunted 1 / 1.25 / 1.5 /
   1.75 s (no abilities, 40% slower, they swing at KEV whenever he's in reach), enemy toys turn on him, and he tapes
   himself (shield 60 / 90 / 120 / 150 for 3 s). Combo: BOX BASH in, NYAH NYAH!, BELLY FLOP. Counterplay: the 3.5 m ring.
-- SLINGSHOT SADIE: passive **BIG ROCK**, every 4th basic shot crits (x1.75): a rhythm to play around and crit pops.
+- SLINGSHOT SADIE: passive **BIG ROCK**, every 5th basic shot crits (x1.75): a rhythm to play around and crit pops.
 - BUBBLES BO (weakest in round 4, 31%): BUBBLE BOOST also clears slows and the boosted kid's next hit within 3 s floats
   its target 0.6 s (a catch for a teammate); SUDS 45 / 70 / 95 / 120 (was 25 / 40 / 55 / 70).
 - Items (19 now): **LUCKY PENNY** (sneakers + sneakers + $75: 30% crit, +15% attack speed, +5% speed), **SOUR
@@ -883,6 +883,12 @@ MECHA-DINO (a T-Rex), ORIGAMI DRAGON (a faceted low-poly dragon), Alley Cat. The
 box (the box and physics don't change), stand on a team-coloured base (a team tint muddied their colours), and walk / idle by speed.
 Crowns, cone hats and ribbons stay on top. No CC0 teddy, paper plane, gnome or ice cream truck fit, so those keep their
 block looks (bricks are bricks). `--lunch-old-toys` shows the old blocks (screenshots).
+
+**Balance check (15 full `LW_FULL` 3v3 bot matches, random heroes; round 4's 30 in brackets):** BO 55% (31%), KEV 50%
+(55%), BEA 45% (50%), BRI 40% of 5 (44%), PIP 37% (47%), FINN 31% (55%), SADIE 70% (56%), WES 81% of 11 (57%); 8 of 15
+ended in a steal (round 4: 12 of 21). BO's rework worked. Changed after it: BIG ROCK every 5th shot (was 4th: SADIE's K/D
+went to 90/40) and FINN's bot build takes GOALIE PADS back over SQUIRT GUN (with TIME-OUT CARD in place of the PADS his
+K/D was 70/127). WES not changed (nothing of his changed this round; 11 games). 15 matches are few: worth a longer run.
 
 Lab `lunch_feel` checks the wind-up, the lunge, hit events, BIG ROCK, the taunt, TIME OUT, SOUR, the backpack, BO's
 float, FOAM BAT's splash, the callouts and the last-hit flag. Screenshot flags: `--lunch-fight` (an enemy wave and kid

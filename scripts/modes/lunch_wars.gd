@@ -4757,7 +4757,7 @@ func _lab_feel(host) -> void:
 			lab_m["wind_ok"] = float(lab_m.press_to_hit) >= LunchHeroes.WIND_MELEE - 0.02 and float(lab_m.press_to_hit) <= LunchHeroes.WIND_MELEE + 0.06
 			lab_m["lunge"] = snappedf((host.global_position.x - float(_lab_x.x0)) * _f(0), 0.01)
 			lab_m["hit_event"] = foe_hits.call(0)
-			# SADIE: 4 shots, the 4th a crit.
+			# SADIE: BIG_ROCK_EVERY shots, the last a crit.
 			place.call(5.0, "sadie", "kev")
 			heroes.kid(1).shots = 0
 			_lab_x["n"] = 0
@@ -4766,7 +4766,7 @@ func _lab_feel(host) -> void:
 		2:
 			if _lab_clk < 0.7:
 				return
-			if int(_lab_x.n) < 4:
+			if int(_lab_x.n) < LunchHeroes.BIG_ROCK_EVERY:
 				heroes.kid(1).atk = 0.0
 				kid_hp[foe.peer_id] = max_hp(foe.peer_id)
 				heroes.attack(host, foe)
@@ -4881,7 +4881,7 @@ func _lab_feel(host) -> void:
 					toy_kill += 1
 			lab_m["toy_kill_flag"] = toy_kill
 			lab_m["ok"] = bool(lab_m.wind_ok) and float(lab_m.lunge) > 0.05 and int(lab_m.hit_event) >= 1 \
-				and int(lab_m.sadie_hits) == 4 and int(lab_m.sadie_crits) == 1 \
+				and int(lab_m.sadie_hits) == LunchHeroes.BIG_ROCK_EVERY and int(lab_m.sadie_crits) == 1 \
 				and lab_m.taunt_cast == "" and lab_m.taunted_cast == "taunted" and bool(lab_m.taunt_hit_kev) \
 				and lab_m.timeout_use == "" and bool(lab_m.timeout_safe) and lab_m.timeout_cast == "busy" \
 				and is_equal_approx(float(lab_m.sour_heal), 100.0 * LunchHeroes.SOUR_HEAL) \

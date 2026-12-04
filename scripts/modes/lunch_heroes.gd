@@ -31,7 +31,7 @@ const WIND_MELEE := 0.12
 const WIND_RANGED := 0.1
 const LUNGE := 2.6
 const CRIT_MUL := 1.75
-const BIG_ROCK_EVERY := 4       # SADIE's passive: every 4th basic shot is a crit
+const BIG_ROCK_EVERY := 5       # SADIE: every 5th basic shot is a crit (4th: she won 70% of 10 bot matches, round 5)
 const CLEAVE := 0.35            # FOAM BAT: melee hits splash 35% to enemies within 1.8 m of the target
 const CLEAVE_R := 1.8
 const SOUR_T := 3.0             # SOUR WARHEADS: heals on the kid you hit -50% for 3 s
@@ -72,7 +72,7 @@ const HEROES := [
 			"tip": "A juice box bursts on the spot (3 m): teammates heal, enemies are slowed 25% for 2 s."},
 		"f": {"name": "NOT NAP TIME", "ar": 12.0, "icon": "notnap", "aim": "self", "r": 12.0, "cd": [120.0, 105.0, 90.0], "en": 80, "pow": [200.0, 280.0, 360.0],
 			"tip": "Teammates near you heal over 4-5 s, and nobody in it can be knocked out (they stay at 1 HP)."}},
-	{"id": "sadie", "name": "SLINGSHOT SADIE", "role": "RANGED", "passive": "BIG ROCK: every 4th shot crits", "c": Color(0.55, 0.85, 0.45), "hp": 220.0, "hpl": 14.0, "dmg": 22.0, "dmgl": 2.0,
+	{"id": "sadie", "name": "SLINGSHOT SADIE", "role": "RANGED", "passive": "BIG ROCK: every 5th shot crits", "c": Color(0.55, 0.85, 0.45), "hp": 220.0, "hpl": 14.0, "dmg": 22.0, "dmgl": 2.0,
 		"rng": 8.0, "acd": 0.9, "spd": 1.0, "reg": 2.5, "ranged": true, "shot": "pebble", "sig": "q", "learn": ["e", "r"], "order": ["q", "e", "r"],
 		"q": {"name": "PEA VOLLEY", "icon": "peas", "aim": "line", "r": 6.0, "cd": [9.0, 8.0, 7.0, 6.0], "en": 25, "pow": [30.0, 45.0, 60.0, 75.0],
 			"tip": "3 peas in a cone; each one that hits deals the damage."},

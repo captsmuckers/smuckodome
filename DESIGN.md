@@ -312,7 +312,7 @@ Code: `scripts/modes/lunch_wars.gd` (map, waves, towers, economy, sends, pets, b
   Round 5 build choices: LUCKY PENNY (crits), SOUR WARHEADS (anti-heal), TIME-OUT CARD (1.5 s stasis), SPIKY BACKPACK
   (thorns); FOAM BAT splashes melee hits onto nearby toys.
 - **Combat feel (round 5, `lunch_feel.gd`):** basic attacks wind up (0.12 s melee / 0.1 s throws: the hit lands at the
-  release, a melee release lunges), crits (x1.75: LUCKY PENNY, SADIE's every 4th shot), hit flashes, hit stop, toy
+  release, a melee release lunges), crits (x1.75: LUCKY PENNY, SADIE's every 5th shot), hit flashes, hit stop, toy
   squash, sparks, impact sounds, punchy numbers (white / orange crit / violet ability / gold killing blow / red on you), a
   red screen edge when hurt, screen shake on big moments only (Screen effects setting), a bigger +$ and coin sound on
   last hits, KO banners (FIRST BLOOD, DOUBLE / TRIPLE KO, SHUT DOWN, ON A ROLL), cast rings, shot trails, a target ring
