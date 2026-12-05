@@ -1960,6 +1960,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				var ph := fmod(t + float(int(h.ci)) * 0.7, 3.0)
 				return {"m": Vector2.ZERO, "a": aim, "b": 8 if ph < 0.1 else 0}
 			return {"m": Vector2.ZERO, "a": aim, "b": sync_press.call()}
+		if Net.lab == "sentai_net" and not h.has("posed_at") and float(h.pose_cd) <= 0.0 and t > 4.0:
+			return {"m": Vector2.ZERO, "a": aim, "b": 8}   # (lab) pose once so the client hears st_pose_boom
 		var kp := 0
 		var kd := INF
 		for q in K:
