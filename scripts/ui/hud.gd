@@ -357,14 +357,14 @@ func _build_pause() -> void:
 				_settings = null
 				refresh_hint()
 				_pause.find_child("Resume", true, false).grab_focus.call_deferred())],
-		["End match", UI.ORANGE, func():
+		["Back to the yard", UI.ORANGE, func():
 			_set_paused(false)
 			var g = get_node_or_null("/root/Main/Game")
 			if g != null and _practice_on and not Net.i_am_host():
 				g.pregame_local("ready")   # practice: READY (the {vote} key's job; for modes that use V / Y)
 			elif g != null:
 				g.request_end_local()],
-		["Leave lobby", UI.RED, func(): get_node("/root/Main").leave()]]
+		["Leave server", UI.RED, func(): get_node("/root/Main").leave()]]   # last of the main five, red: back to the server list
 	for sp in specs:
 		var b := Button.new()
 		b.text = sp[0]
@@ -374,20 +374,26 @@ func _build_pause() -> void:
 		b.pressed.connect(sp[2])
 		b.pressed.connect(func(): Audio.ui("click"))
 		v.add_child(b)
+	var gap := Control.new()   # the extras sit apart from Leave server
+	gap.custom_minimum_size = Vector2(0, 6)
+	v.add_child(gap)
 	_add_bug_buttons(v)   # Unstuck + Report a bug (scripts/bugs.gd)
 	v.add_child(VoicePlayers.new())   # per-player voice mute
 
 
 func _set_paused(on: bool) -> void:
 	_pause.visible = on
-	# End match: hosts end it, everyone else starts a vote. Not in the lobby.
-	var eb = _pause.find_child("Endmatch", true, false)
+	# Back to the yard: the host ends the match for everyone, everyone else starts (or joins) a vote.
+	# Hidden in the yard itself (mode "lobby"): you're already there.
+	var eb = _pause.find_child("Backtotheyard", true, false)
 	var g = get_node_or_null("/root/Main/Game")
 	if eb != null:
 		eb.visible = g != null and g.mode_id != "lobby"
-		eb.text = "End match now (host)" if Net.i_am_host() else ("Agree to end the match" if _endvote_on else "Vote to end the match")
-		if _practice_on:   # practice: the host starts the match (MATCH IN 5), everyone else readies up
-			eb.text = "Start the match (host)" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
+		eb.text = "Back to the yard" if Net.i_am_host() else ("Agree: back to the yard" if _endvote_on else "Vote: back to the yard")
+		eb.tooltip_text = "Ends the match for everyone (you're the host)" if Net.i_am_host() else "Starts a vote: more than half must agree"
+		if _practice_on:   # practice: the host's button STARTS the match (MATCH IN 5), everyone else readies up
+			eb.text = "Start match" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
+			eb.tooltip_text = "Ends practice and starts the real match" if Net.i_am_host() else "Ready up for the real match"
 	if on:
 		_pause.find_child("Resume", true, false).grab_focus.call_deferred()
 
@@ -956,7 +962,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		if gv != null and _endvote_on:   # in a match, during an end-match vote: agree
 			gv.request_end_local()
-			announce("You voted to end the match")
+			announce("You voted to go back to the yard")
 			get_viewport().set_input_as_handled()
 			return
 	if _picker.visible:
@@ -994,9 +1000,8 @@ func _unhandled_input(e: InputEvent) -> void:
 
 # ------------------------------------------------------------------ bug report + unstuck (scripts/bugs.gd)
 
-## Pause menu: "Unstuck" and "Report a bug", just above Leave lobby.
+## Pause menu: "Unstuck" and "Report a bug", below Leave server.
 func _add_bug_buttons(v: Control) -> void:
-	var leave = v.find_child("Leavelobby", false, false)
 	for sp in [["Unstuck", UI.ORANGE, "Unstuck", func():
 			_set_paused(false)
 			var b = _bugs()
@@ -1013,8 +1018,6 @@ func _add_bug_buttons(v: Control) -> void:
 		b.pressed.connect(sp[3])
 		b.pressed.connect(func(): Audio.ui("click"))
 		v.add_child(b)
-		if leave != null:
-			v.move_child(b, leave.get_index())
 	var rb = v.find_child("Reportabug", false, false)
 	if rb != null:
 		rb.tooltip_text = "Tell us what went wrong (%s)" % key_of("bug_report")

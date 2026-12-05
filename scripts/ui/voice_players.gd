@@ -94,7 +94,7 @@ func refresh() -> void:
 		if Net.players[pid].get("host", false):
 			var tag := Label.new()
 			tag.text = "HOST"
-			tag.tooltip_text = "The lobby host: can start the next game and kick players"
+			tag.tooltip_text = "The server host: can start the next game and kick players"
 			tag.mouse_filter = MOUSE_FILTER_PASS
 			tag.add_theme_font_override("font", UI.bold())
 			tag.add_theme_font_size_override("font_size", 12)

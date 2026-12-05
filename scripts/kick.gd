@@ -60,7 +60,7 @@ func ban_reason(pname: String, pid: int) -> String:
 		return ""
 	refused.append(pname)
 	var mins := ceili((until - now) / 60.0)
-	return "You were removed from this lobby. You can rejoin in %d minute%s." % [mins, "" if mins == 1 else "s"]
+	return "You were removed from this server. You can rejoin in %d minute%s." % [mins, "" if mins == 1 else "s"]
 
 
 func _ban(pid: int) -> void:
@@ -185,7 +185,7 @@ func votekick_by(pid: int, target: int) -> String:
 		return "not the server"
 	var why := ""
 	if not Net.players.has(pid) or Net.is_bot(pid):
-		why = "Only players in the lobby can start a vote kick."
+		why = "Only players on the server can start a vote kick."
 	elif not Net.players.has(target) or target == pid:
 		why = "Pick someone else to kick."
 	elif target == 1 and not Net.dedicated:
@@ -253,7 +253,7 @@ func _check() -> void:
 		var target := int(_vote.target)
 		var line := "vote kicked (%d of %d)" % [c[0], c[2]]
 		_end_vote()
-		remove(target, "You were vote kicked from the lobby.", line)
+		remove(target, "You were vote kicked from the server.", line)
 	elif c[2] - c[1] < need_of(c[2]) or float(_vote.t) <= 0.0:
 		_announce("Vote kick on %s failed (%d of %d, needed %d)" % [_vote.name, c[0], c[2], need_of(c[2])])
 		Net.log_line("Vote kick on %s failed." % _vote.name)

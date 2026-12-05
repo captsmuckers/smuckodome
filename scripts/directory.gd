@@ -272,10 +272,10 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 		rname = "Room %d" % (rooms.size() + 1)
 	for rp in rooms:
 		if rooms[rp].name.to_lower() == rname.to_lower():
-			_send(p, {"op": "error", "msg": "There's already a lobby called '%s'." % rname})
+			_send(p, {"op": "error", "msg": "There's already a server called '%s'." % rname})
 			return
 	if _live_count() >= max_rooms:
-		_send(p, {"op": "error", "msg": "The server is full (%d lobbies). Join one instead." % max_rooms})
+		_send(p, {"op": "error", "msg": "No room for another server right now (%d running). Join one instead." % max_rooms})
 		return
 	var rp := -1
 	for i in range(port_lo, port_hi + 1):
@@ -283,7 +283,7 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 			rp = i
 			break
 	if rp < 0:
-		_send(p, {"op": "error", "msg": "No free ports."})
+		_send(p, {"op": "error", "msg": "No room for another server right now (no free ports). Join one instead."})
 		return
 	var pw := str(msg.get("pass", "")).substr(0, 32)
 	# Official release builds refuse --main-pack, so rooms load the content the same way clients load updates.
@@ -295,7 +295,7 @@ func _create(p: PacketPeerUDP, msg: Dictionary) -> void:
 		args.append("--pass=%s" % pw)
 	var pid := OS.create_process(OS.get_executable_path(), args)
 	if pid <= 0:
-		_send(p, {"op": "error", "msg": "Could not start the lobby process."})
+		_send(p, {"op": "error", "msg": "Could not start the server."})
 		return
 	rooms[rp] = {"name": rname, "pid": pid, "locked": pw != "", "players": 0, "max": 12, "mode": "starting",
 		"last_beat": _clock, "started": _clock, "ready": false, "nonce": nonce, "names": []}

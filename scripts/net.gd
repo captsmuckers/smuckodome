@@ -177,7 +177,7 @@ func _process(dt: float) -> void:
 			if not _beat.is_socket_connected():
 				_beat.connect_to_host("127.0.0.1", dir_port)
 			var g = get_tree().root.get_node_or_null("Main/Game")
-			var mode_title := "LOBBY"
+			var mode_title := "THE YARD"
 			if g != null and g.mode != null:
 				mode_title = g.mode.title
 			var names: Array = []
@@ -251,7 +251,7 @@ func register(pname: String, pw: String, ver: String) -> void:
 	var mine := Boot.content_version()
 	if ver != mine and ver != "dev" and mine != "dev":
 		log_line("Version mismatch from %s: %s (server %s)" % [pname, ver, mine])
-		rpc_id(id, "_c_rejected", "Your game is version %s but this lobby runs %s. Restart the game to update." % [ver, mine])
+		rpc_id(id, "_c_rejected", "Your game is version %s but this server runs %s. Restart the game to update." % [ver, mine])
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if multiplayer.multiplayer_peer:
 				multiplayer.multiplayer_peer.disconnect_peer(id))
@@ -316,7 +316,7 @@ func _pick_host() -> void:
 				best = int(players[pid].get("seq", 0))
 				host_id = pid
 		if host_id != 0 and players.size() > 1:
-			log_line("%s is the lobby host now." % players[host_id].name)
+			log_line("%s is the server host now." % players[host_id].name)
 	for pid in players:
 		players[pid]["host"] = pid == host_id
 
@@ -383,13 +383,13 @@ func register_spectator(pname: String, pw: String, ver: String) -> void:
 	var mine := Boot.content_version()
 	var why := ""
 	if ver != mine and ver != "dev" and mine != "dev":
-		why = "Your game is version %s but this lobby runs %s. Restart the game to update." % [ver, mine]
+		why = "Your game is version %s but this server runs %s. Restart the game to update." % [ver, mine]
 	elif room_pass != "" and pw != room_pass:
 		why = "Wrong password for '%s'." % room_name
 	elif kick.ban_reason(pname.strip_edges().substr(0, 16), id) != "":
 		why = kick.ban_reason(pname.strip_edges().substr(0, 16), id)
 	elif spectators.size() >= MAX_SPECTATORS:
-		why = "This lobby already has %d spectators." % MAX_SPECTATORS
+		why = "This server already has %d spectators." % MAX_SPECTATORS
 	if why != "":
 		rpc_id(id, "_c_rejected", why)
 		get_tree().create_timer(0.5).timeout.connect(func():

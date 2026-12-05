@@ -32,7 +32,7 @@ func open(addr: String, p: int) -> bool:
 	port = p
 	ip = Net.resolve(address)
 	if ip == "":
-		error.emit("Can't find a server called '%s'." % address)
+		error.emit("Can't find the address '%s'." % address)
 		return false
 	udp.close()
 	if udp.connect_to_host(ip, port) != OK:
@@ -137,4 +137,4 @@ func _process(dt: float) -> void:
 		var was: String = _req.op
 		_req = {}
 		var where := address if address == ip else "%s (%s)" % [address, ip]
-		error.emit("No answer from %s, port %d. Is the server running and is UDP %d open?" % [where, port, port] if was == "list" else "The lobby didn't start in time.")
+		error.emit("No answer from %s, port %d. Is the address right, the server app running and UDP %d open?" % [where, port, port] if was == "list" else "The server didn't start in time.")

@@ -388,7 +388,7 @@ func _physics_process(dt: float) -> void:
 			h["center"] = ""
 		if _endvote_t > 0.0 and _state != "results":
 			var n := _endvote_voters()
-			h["lines"] = (h.get("lines", []) as Array) + ["END THE MATCH?  %d/%d agree (need %d)  ·  %d s  ·  press Vote (V / Y) to agree" % [_endvote_yes(), n, n / 2 + 1, ceili(_endvote_t)]]
+			h["lines"] = (h.get("lines", []) as Array) + ["BACK TO THE YARD?  %d/%d agree (need %d)  ·  %d s  ·  press Vote (V / Y) to agree" % [_endvote_yes(), n, n / 2 + 1, ceili(_endvote_t)]]
 			h["endvote"] = true
 		if hud:
 			hud.set_hud(h)
@@ -410,9 +410,9 @@ func finish_match() -> void:
 
 
 # ------------------------------------------------------------------ ending a match early
-## The host can end the match from the pause menu. Anyone else starts (or joins) a vote: it passes
-## when more than half of the players agree within 30 s. Ending early goes back to the lobby with
-## no results paid out.
+## "Back to the yard" (pause menu): the host ends the match for everyone. Anyone else starts (or joins)
+## a vote: it passes when more than half of the players agree within 30 s. Ending early goes back to the
+## yard (the lobby mode) with no results paid out.
 const ENDVOTE_TIME := 30.0
 var _endvote := {}       # peer -> true (agreed)
 var _endvote_t := -1.0   # seconds left in the vote (-1 = no vote)
@@ -440,12 +440,12 @@ func end_request(pid: int) -> void:
 		_pregame.start_now("host")   # the host starts the match: MATCH IN 5, then the real match
 		return
 	if Net.is_host(pid):
-		_end_early("%s (the host) ended the match" % Net.players[pid].name, true)
+		_end_early("%s (the host) called everyone back to the yard" % Net.players[pid].name, true)
 		return
 	if _endvote_t < 0.0:
 		_endvote.clear()
 		_endvote_t = ENDVOTE_TIME
-		announce("%s wants to END THE MATCH: press Vote (V / Y) to agree. %d s" % [Net.players[pid].name, int(ENDVOTE_TIME)], true)
+		announce("%s wants to go BACK TO THE YARD: press Vote (V / Y) to agree. %d s" % [Net.players[pid].name, int(ENDVOTE_TIME)], true)
 	_endvote[pid] = true
 	_endvote_check()
 
@@ -476,7 +476,7 @@ func _endvote_tick(dt: float) -> void:
 	if _endvote_t <= 0.0 and _state != "results":
 		_endvote_t = -1.0
 		_endvote.clear()
-		announce("Not enough votes to end the match. Playing on!")
+		announce("Not enough votes to go back to the yard. Playing on!")
 
 
 func _end_early(why: String, by_host := false) -> void:

@@ -182,7 +182,7 @@ func _report_tick() -> void:
 			for k in ["version", "mode", "where", "os", "window", "ping_ms", "pos", "holding", "knocked", "in_vehicle", "camera", "log", "errors"]:
 				_check(c.has(k), "client field " + k)
 			_check(c.get("camera", {}).has("pitch") and c.get("camera", {}).has("override"), "camera pitch + override")
-			_check(str(c.get("where", "")) == "Lobby", "where = Lobby")
+			_check(str(c.get("where", "")) == "The yard", "where = The yard")
 			var s: Dictionary = r.get("server", {})
 			for k in ["pos", "vel", "on_floor", "knocked", "holding", "held_by", "vehicle", "state", "mode", "summary"]:
 				_check(s.has(k), "server field " + k)
@@ -273,7 +273,7 @@ func _forward_tick() -> void:
 		_dir.bug_added.connect(func(r): _m["signal_n"] = int(r.get("n", 0)))
 		bugs.forward_port = port
 		bugs.report_result.connect(func(ok: bool, n: int, _msg: String): _m["answer"] = [ok, n])
-		bugs.send_report("Lobby", "forwarded through the manager", bugs.client_context())
+		bugs.send_report("The yard", "forwarded through the manager", bugs.client_context())
 		_step = 1
 	elif _step == 1:
 		if not _m.has("answer"):

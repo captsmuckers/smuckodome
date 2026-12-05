@@ -27,7 +27,7 @@ const UNSTUCK_GAP := 20.0         # seconds between a player's unstucks
 const MAX_PER_PEER := 30          # reports a connection can file, ever
 const LOG_LINES := 30
 const AUTO_CAT := "Stuck (auto)"
-const FIXED := ["Lobby", "Casino (general)", "Controls / Camera", "Physics / Grabbing / Throwing", "Voice / Chat",
+const FIXED := ["The yard", "Casino (general)", "Controls / Camera", "Physics / Grabbing / Throwing", "Voice / Chat",
 	"UI / Menus", "Performance / Lag", "Other"]
 
 static var my_path := "user://my_bug_reports.jsonl"   # the client's own copies
@@ -105,7 +105,7 @@ static func game_names() -> Dictionary:
 
 ## Every category, in dropdown order (without the "where I am" line on top).
 static func categories() -> Array:
-	var out: Array = ["Lobby", "Casino (general)"]
+	var out: Array = ["The yard", "Casino (general)"]
 	for t in casino_tables():
 		out.append("Casino: " + t)
 	var names := game_names()
@@ -127,7 +127,7 @@ static func game_label(id: String) -> String:
 
 
 static func valid_category(c: String) -> bool:
-	return c == AUTO_CAT or categories().has(c)
+	return c == AUTO_CAT or c == "Lobby" or categories().has(c)   # ("Lobby": clients before 2026-12-05)
 
 
 # ------------------------------------------------------------------ client: what's my situation?
@@ -149,7 +149,7 @@ func where_category() -> String:
 			if not seat.is_empty() and c.tables.has(str(seat[0])):
 				return "Casino: " + _pretty(str(c.tables[str(seat[0])].name))
 			return "Casino (general)"
-		return "Lobby"
+		return "The yard"
 	return game_label(game.mode_id)
 
 
@@ -503,7 +503,7 @@ func _unstuck(pid: int, ctx) -> String:
 	var c: Dictionary = clean_value(ctx, 0) if ctx is Dictionary else {}
 	var where := str(c.get("where", ""))
 	if not valid_category(where) or where == AUTO_CAT:
-		where = game_label(game.mode_id) if game.mode_id != "lobby" else "Lobby"
+		where = game_label(game.mode_id) if game.mode_id != "lobby" else "The yard"
 	var rep := _report(pid, "auto", AUTO_CAT, "", c)
 	rep["server"] = before
 	rep["where"] = where

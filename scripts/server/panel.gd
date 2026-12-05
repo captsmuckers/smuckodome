@@ -309,7 +309,7 @@ func _dashboard() -> Control:
 	v.add_child(row)
 	var c1 := _stat_card(row, "PLAYERS ONLINE")
 	stat_players = c1[0]
-	var c2 := _stat_card(row, "LOBBIES")
+	var c2 := _stat_card(row, "SERVERS")
 	stat_lobbies = c2[0]
 	var c3 := _stat_card(row, "VERSION")
 	stat_version = c3[0]
@@ -342,7 +342,7 @@ func _dashboard() -> Control:
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 8)
 	lc.add_child(lv)
-	lv.add_child(_caption("LOBBIES"))
+	lv.add_child(_caption("SERVERS"))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -433,9 +433,9 @@ func _settings() -> Control:
 	g.add_theme_constant_override("h_separation", 14)
 	g.add_theme_constant_override("v_separation", 10)
 	v.add_child(g)
-	for spec in [["Lobby list (UDP)", "port", 1024, 65535], ["Downloads (TCP)", "http_port", 1024, 65535],
-			["First lobby port (UDP)", "lobby_lo", 1024, 65535], ["Last lobby port (UDP)", "lobby_hi", 1024, 65535],
-			["Max lobbies", "max_rooms", 1, 100], ["Close empty lobbies after (min)", "idle_min", 1, 240]]:
+	for spec in [["Server list (UDP)", "port", 1024, 65535], ["Downloads (TCP)", "http_port", 1024, 65535],
+			["First server port (UDP)", "lobby_lo", 1024, 65535], ["Last server port (UDP)", "lobby_hi", 1024, 65535],
+			["Max servers", "max_rooms", 1, 100], ["Close empty servers after (min)", "idle_min", 1, 240]]:
 		var l := Label.new()
 		l.text = spec[0]
 		l.add_theme_font_size_override("font_size", 15)
@@ -483,7 +483,7 @@ func _save_settings() -> void:
 		elif c is LineEdit:
 			cfg.set_value("server", k, c.text.strip_edges())
 	if int(_opt("lobby_hi")) < int(_opt("lobby_lo")):
-		show_toast("The last lobby port must be after the first one.")
+		show_toast("The last server port must be after the first one.")
 		return
 	cfg.save(cfg_path)
 	restart_app()
@@ -529,7 +529,7 @@ func _refresh() -> void:
 		var up := int(Time.get_unix_time_from_system() - dir.started_at)
 		stat_uptime.text = "up %s  ·  %d update download%s served" % [_dur(up), dir.downloads, "" if dir.downloads == 1 else "s"]
 	if tray:
-		tray.tooltip = "SmuckoDome Server: %d player%s, %d lobb%s" % [n, "" if n == 1 else "s", rooms.size(), "y" if rooms.size() == 1 else "ies"]
+		tray.tooltip = "SmuckoDome Server: %d player%s, %d server%s" % [n, "" if n == 1 else "s", rooms.size(), "" if rooms.size() == 1 else "s"]
 	# lobby rows (rebuilt only when something visible changed)
 	var sig := ""
 	for rp in rooms:
@@ -602,7 +602,7 @@ func _rebuild_rooms(rooms: Dictionary) -> void:
 		c.queue_free()
 	if rooms.is_empty():
 		var l := Label.new()
-		l.text = "No lobbies right now.\nThey appear here when friends create them from the game."
+		l.text = "No servers right now.\nThey appear here when friends start them from the game."
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_color_override("font_color", UI.MUTED)
 		l.custom_minimum_size = Vector2(0, 140)
@@ -638,7 +638,7 @@ func _rebuild_rooms(rooms: Dictionary) -> void:
 		if not r.ready:
 			top.add_child(_tag("STARTING", UI.BLUE))
 		var mode := str(r.mode).capitalize()
-		var doing := "hanging out in the yard" if mode in ["", "Lobby"] else "playing " + mode
+		var doing := "hanging out in the yard" if mode in ["", "Lobby", "The Yard"] else "playing " + mode
 		var mins := int((dir._clock - r.started) / 60.0)
 		_small(v, "%d/%d players  ·  %s  ·  port %d  ·  %s  ·  up %s" % [r.players, r.max, doing, rp,
 			_vtext(str(r.get("version", ""))), _dur(mins * 60)], 13)
@@ -652,7 +652,7 @@ func _rebuild_rooms(rooms: Dictionary) -> void:
 		UI.paint(close, UI.RED, Color.WHITE, 14)
 		close.pressed.connect(func():
 			if int(r.players) > 0:
-				_ask("Close lobby '%s'? %d player%s will be kicked." % [r.name, r.players, "" if r.players == 1 else "s"], "Close lobby",
+				_ask("Close server '%s'? %d player%s will be kicked." % [r.name, r.players, "" if r.players == 1 else "s"], "Close server",
 					func(): dir.close_room(rp))
 			else:
 				dir.close_room(rp))

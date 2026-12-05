@@ -43,7 +43,7 @@ errors() { grep -E "SCRIPT ERROR|Parse Error|Compile Error|skipped:" "$log" | gr
 # 2 + 3. Registers, and the smoke match ends
 run smoke
 if grep -q "skipped:" "$log"; then bad "META problem: $(grep -o 'skipped: .*' "$log" | head -1)"; fi
-if grep -q "Mode: LOBBY" "$log" && ! grep -q "^LAB smoke" "$log"; then bad "the game didn't load (the server fell back to the lobby)"; fi
+if grep -qE "Mode: (LOBBY|THE YARD)" "$log" && ! grep -q "^LAB smoke" "$log"; then bad "the game didn't load (the server fell back to the lobby)"; fi
 line=$(grep "^LAB smoke" "$log" | head -1)
 case "$line" in
   "") bad "smoke test printed nothing" ;;
