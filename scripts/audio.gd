@@ -21,7 +21,8 @@ const GAPS := {"fire": 0.35, "steam": 0.35, "splash": 0.15, "tape": 0.1, "poof":
 	"lw_toy_pop": 0.05, "lw_flight": 0.08, "lw_toy_shot": 0.05, "cs_card_deal": 0.05, "cs_chips": 0.06,
 	"ltw_water": 0.07, "ltw_impact": 0.07, "ltw_fire": 0.1, "ltw_zap": 0.08, "ltw_toxic": 0.09, "ltw_hit": 0.06,
 	"ltw_splash": 0.12, "ltw_chain": 0.12, "ltw_stun": 0.15, "ltw_chill": 0.1, "ltw_boing": 0.15, "ltw_pop": 0.05,
-	"ltw_gold": 0.06, "ltw_leak": 0.8, "ltw_flamingo": 0.25, "molotov": 0.08}
+	"ltw_gold": 0.06, "ltw_leak": 0.8, "ltw_flamingo": 0.25, "molotov": 0.08,
+	"pnt_reload": 0.1, "pnt_hit": 0.04, "fil_land": 0.06, "fil_climb": 0.07, "fil_mantle": 0.08, "fil_sizzle": 0.1}
 ## Voice caps: at most this many copies of one event sound at once (big fights and busy Tower Wars yards stay
 ## readable, not a wall of noise); events not listed get VOICES. GROUP_CAP caps every event starting with the
 ## prefix together. A 3D sound further than the players' max_distance from the camera is skipped, so far-off
@@ -31,8 +32,10 @@ const CAPS := {"dl_groan": 3, "dl_shuffle": 2, "dl_zdeath": 3, "dl_smg": 4, "lw_
 	"lw_wall_hit": 3, "lw_tower_charge": 2, "lw_ult": 2, "cs_roulette": 1,
 	"ltw_water": 3, "ltw_impact": 3, "ltw_fire": 2, "ltw_zap": 2, "ltw_toxic": 2, "ltw_hit": 2,
 	"ltw_splash": 2, "ltw_chain": 2, "ltw_stun": 2, "ltw_chill": 2, "ltw_boing": 2, "ltw_pop": 3, "molotov": 3, "whoosh": 3,
-	"veh_crash_cart": 3, "veh_crash_metal": 3}
-const GROUP_CAP := {"ltw_": 9, "veh_": 6, "st_vo_": 3}   # (st_vo_: SENTAI's heroes shouting from where they stand)
+	"veh_crash_cart": 3, "veh_crash_metal": 3,
+	"pnt_marker": 4, "pnt_slugger": 3, "pnt_splatter": 3, "pnt_reload": 2, "pnt_reload_done": 2,
+	"fil_land": 3, "fil_climb": 3, "fil_mantle": 2, "fil_sizzle": 2, "fil_hatch": 3, "fil_surge": 1, "fil_roof": 2}
+const GROUP_CAP := {"ltw_": 9, "veh_": 6, "st_vo_": 3, "pnt_": 8, "fil_": 7}   # (st_vo_: SENTAI's heroes shouting from where they stand)
 ## Voices (prefixes) keep their pitch: a little wobble, not the 8% that makes a person sound like someone else.
 const STEADY := ["st_vo_"]
 

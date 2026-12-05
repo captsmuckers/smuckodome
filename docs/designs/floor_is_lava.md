@@ -23,7 +23,7 @@ rank everyone by the highest floor they stood on.
 | Exits | 3 hatches in every ceiling (`HOLES`), each a different kind of climb in a different part of the room: a ladder up the wall into it, a rope or pipe hanging down through it, a perch right under it to jump up and pull yourself over its rim (2.1 m), or climbing holds you climb and then traverse sideways into it. Shut (a collider and a plain wooden lid: a square in the ceiling) until the lava reaches that floor |
 | Real routes | 3 per floor (21 + the water tower), 3-6 moves each up 6.9-9 m: furniture steps of up to 1.8 m (jump and pull up), gaps of up to 1.4 m, ladders, ropes, pipes, climbing walls, hung platforms. Harder higher up: narrow book stacks with gaps, jumps onto hanging lamps, ropes you only reach from a beam, ladders that start 2 m over the last perch |
 | Decoys | 3-4 per floor (22): ladders to shelves that go nowhere, ropes and pipes that end under the ceiling, climbing walls up to a ledge, pendant lamps, a loft over the reading nook, the swing. Each is a real dead end (lab `lava_decoys`): from its top no hatch and no higher perch or climb of a real route is in reach |
-| Guidance | **none.** No ▲ markers on the routes, no ▲ under the hatches, no green lights, no red/green frames, no "OPEN!", no "GO!" (round_mode `quiet_go`), no "THE FLOOR IS LAVA!", no "OW!". A hatch opening shows in the world only: the lid swings up (slowly) with a clunk, a puff of dust falls, and daylight from the room above spills down the gap (a soft spotlight, warm white). Elimination lines (TOASTED, SWAP) stay. HUD: the chips `LAVA F4`, `DRY 6/9` and the pants-on-fire / lurker key chips |
+| Guidance | **none.** No ▲ markers on the routes, no ▲ under the hatches, no green lights, no red/green frames, no "OPEN!", no "GO!" (round_mode `quiet_go`), no "THE FLOOR IS LAVA!", no "OW!". A hatch opening shows in the world only: the lid swings up (slowly) with a creak and a wooden thunk (`fil_hatch`, heard across the room), a puff of dust falls, and daylight from the room above spills down the gap (a soft spotlight, warm white). Elimination lines (TOASTED, SWAP) stay. HUD: the chips `LAVA F4`, `DRY 6/9` and the pants-on-fire / lurker key chips |
 | Lava | grace 5 s; per floor: creeps (0.2 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses** (`PAUSES`: 9 s on the garage, 8, 8, 7, 7, 6, 6 on the attic) with the floor still dry, then surges up through the room (0.30 m/s on the garage, +0.025 per floor: 0.45 in the attic). When nobody dry is left below the next floor it runs at 1.2 m/s to that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.12 m/s until it drowns the water tower |
 | Furniture | the old lava props (floaters tip, sinkers sink, wood burns), 4/6/8/10 per floor by head count, spawned when the floor below opens (none inside a fixture or over a hatch below); floaters that rise to 6.8 m over their floor go |
 | Performance | colliders are boxes; climb volumes are boxes on their own layer; every floor's furnishing hangs under its own node and clients draw only the camera's floor and the ones next to it (`_vis_tick`), all of them during the fly-over. Lamps: 3 down-pointing spots per room, no shadows. Furniture only for the floors in play, as before. build_static is deterministic (no random placement; the holds' colours use a fixed seed) |
@@ -124,10 +124,22 @@ while the hatches are shut and wait there, and give up a stuck route after two t
 climbs every one of the 22 routes, 45 s each at most), `lava_decoys` (3+ decoys and 2+ routes per floor; every
 decoy a dead end), `lava_cam` (the camera never leaves the room), `lava_pace` (the table above; pauses 5-10 s,
 windows >= 25 s, roof at 200-300 s, the tank drowned before the clock), `lava_climb` (8 bots), `lava_climb_16`,
-`lava_float`, `lava_touch`, `lava_unstuck` (never lifts you a floor). Labs park spare players on a bench outside
+`lava_float`, `lava_touch`, `lava_unstuck` (never lifts you a floor), `lava_sfx` / `lava_sfx_net` (the sounds, on the host and
+on a real `--join` client; see "Sound" below). Labs park spare players on a bench outside
 the house (`BENCH`). Screenshots: `--lab=lava_shot_f<k>` (floor k: lava on its floor, its hatches opening, bots
 climbing its routes; aim with `--cam`, floor k's floor is at y = 9k) and `--lab=lava_shot_tower` (no front walls,
 every floor drawn) with `--cam=0,34,95,0,32,0`.
+
+**Sound (2026-12-05).** With no banners, sound is the cue. Everyone hears, positionally: the lava **surge**
+(`fil_surge`, a deep swell) when it starts rising, at the end of the grace and of every pause; the **hatches** as
+each lid swings up (`fil_hatch`, from the client's lid state: a creak and a thunk, size 1.2 so the far side of a
+25 m room hears it at about -10 dB, never louder than the room's other sounds); **landings** (`fil_land`, a fall
+faster than 4 m/s, louder the faster), **mantles** (`fil_mantle`, hands on the ledge and a scuff) and **climbing**
+(`fil_climb`, a tap on the grab and every 0.38 s while moving on it), all decided on the server from the parkour
+bodies (`_parkour_sfx`, only this game has parkour); a **sizzle** (`fil_sizzle`) on hot feet and a bigger, lower
+one when someone is toasted; a short brass **fanfare** (`fil_roof`) when someone first stands on the roof. Under
+you: the bubbling lava loop (`fil_lava_loop`), its level only from how far the lava is below your feet (`lava_amb_db`:
+-4 dB at the surface, -15 dB 3 m up, -28 dB a floor up, silent two floors up; the camera's height once you're out).
 
 ---
 

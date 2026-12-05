@@ -30,6 +30,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Labs: lava_moves (parkour metrics), lava_routes (every route by a bot), lava_decoys (every floor has dead
 ##   ends that really are dead ends), lava_cam (the camera never leaves the room), lava_pace (the schedule),
 ##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel, lava_jump_net.
+##   lava_sfx / lava_sfx_net (the sounds: on the host, and on a real --join client).
 ##   Not gated: lava_shot_f<k> (lava pinned on floor k, bots climbing its routes) and lava_shot_tower (cutaway).
 
 const Interp = preload("res://scripts/interp.gd")
@@ -52,7 +53,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -220,6 +221,19 @@ var _toasts_total := 0
 var _wall_bad := 0
 var _open_t := {}             # floor -> clock when its hatches opened (labs)
 var _peak_pieces := 0
+
+# ------------------------------------------------------------------ sounds (docs/designs/sound_audit.md, pass 3)
+## No banners in this game (quiet_go): sound is the cue. Server -> everyone, positional (game.sfx): fil_surge when
+## the lava starts rising (the end of the grace, the end of each pause), fil_land / fil_mantle / fil_climb from the
+## parkour moves (_parkour_sfx), fil_sizzle when someone touches the lava (bigger when they're toasted), fil_roof
+## when someone first stands on the roof. Clients, from the synced state: fil_hatch as each lid swings up (heard
+## across the room, not over it), the fil_lava_loop ambience under you (_amb_tick: louder the closer the lava is).
+var _rising := false          # the lava is moving (not in the grace, not paused): its start plays the surge
+var _pk_snd := {}             # pid -> {"air", "vy", "m", "clb", "ct"} (_parkour_sfx)
+var _amb: AudioStreamPlayer3D = null
+var amb_db := -80.0           # the ambience level now (labs read it on headless, where there's no player)
+var lab_heard := {}           # lava_sfx_net (server): the --join client's sound tally
+var _lab_rep_t := 0.0
 
 # ------------------------------------------------------------------ client state
 var _cl := {}
@@ -1106,6 +1120,8 @@ func setup_round(n: int) -> void:
 		match Net.lab:
 			"lava_float", "lava_touch":
 				_spawn_my_bots(3)
+			"lava_sfx", "lava_sfx_net":
+				_spawn_my_bots(2)
 			"lava_climb":
 				_spawn_my_bots(7)
 			"lava_climb_16":
@@ -1129,6 +1145,8 @@ func setup_round(n: int) -> void:
 	_first_on.clear()
 	_clock = 0.0
 	_pause = 0.0
+	_rising = false
+	_pk_snd.clear()
 	lava_y = LAVA0
 	for k in NF:
 		lk[k] = 0
@@ -1144,7 +1162,7 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam":
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
@@ -1251,12 +1269,13 @@ func _spawn_piece(kind: String, lp: Vector3, yaw: float, k := 0):
 
 func server_tick(dt: float) -> void:
 	_bt += dt
-	var drive := Net.lab.begins_with("lava_climb") or Net.lab == "lava_routes"
+	var drive := Net.lab.begins_with("lava_climb") or Net.lab == "lava_routes" or Net.lab.begins_with("lava_sfx")
 	for pid in my_bots:
 		game.inputs[pid] = bot_input(pid, _bt) if drive or Net.lab.begins_with("lava_shot") else {"m": Vector2.ZERO, "b": 0}
 	if Net.lab.begins_with("lava_climb"):
 		game.inputs[1] = bot_input(1, _bt)
 	super.server_tick(dt)
+	_parkour_sfx(dt)
 	if phase == "post":
 		_lurk_tick(dt)
 	_pieces_tick(dt)
@@ -1288,6 +1307,7 @@ static func next_open(y: float) -> int:
 func _lava_tick(dt: float) -> void:
 	if _clock < GRACE:
 		lava_y = LAVA0
+		_rising = false
 		return
 	var n := next_open(lava_y)
 	var below := false
@@ -1298,13 +1318,23 @@ func _lava_tick(dt: float) -> void:
 	if _pause > 0.0:
 		_pause -= dt
 		if below:
+			_rising = false
 			return
 		_pause = 0.0
+	if not _rising and lava_y < LAVA_TOP:
+		_surge()
+	_rising = true
 	lava_y = minf(LAVA_TOP, lava_y + lava_rate(lava_y, below) * dt)
 	# hatches open when the lava gets OPEN_H deep on their floor
 	for f in NF:
 		if lk[f] == 0 and lava_y >= f * FH + OPEN_H:
 			_open(f)
+
+
+## The lava starts rising (after the grace, after each pause): a deep swell from the surface under the room.
+func _surge() -> void:
+	var k := clampi(floor_of(lava_y + 0.5), 0, NF)
+	game.sfx("fil_surge", Vector3(0, maxf(lava_y, _B(k)) + 0.3, 0), 2.0)
 
 
 ## Floor f's hatches open (no banner: the lids swing up with a clunk, dust puffs down, daylight spills in).
@@ -1349,6 +1379,9 @@ func round_tick(dt: float) -> void:
 		return
 	if Net.lab == "lava_cam":
 		_lab_cam_tick()
+		return
+	if Net.lab == "lava_sfx" or Net.lab == "lava_sfx_net":
+		_lab_sfx_tick(dt)
 		return
 	if Net.lab == "lava_touch":
 		_lab_touch_tick(dt)
@@ -1406,6 +1439,8 @@ func _floor_tick() -> void:
 		if f > int(best.get(pid, 0)):
 			best[pid] = f
 			best_t[pid] = _clock
+			if f == NF:
+				game.sfx("fil_roof", p.global_position, 1.4)   # made it to the roof
 			if not _first_on.has(f):
 				_first_on[f] = pid
 				firsts[pid] = firsts.get(pid, 0) + 1
@@ -1416,6 +1451,46 @@ func _floor_tick() -> void:
 				_send_state()
 		elif not best.has(pid):
 			best[pid] = f
+
+
+## Landings, mantles and climbing (parkour is this game's only): from the server's bodies, to everyone near.
+## A landing needs a real fall (faster than 4 m/s down); climbing taps once on the grab and then every
+## 0.38 s while you move on it.
+func _parkour_sfx(dt: float) -> void:
+	for p in players():
+		var pid: int = p.peer_id
+		if not p.parkour or toast.has(pid) or p.collision_layer == LURK_LAYER:
+			_pk_snd.erase(pid)
+			continue
+		var st: Dictionary = _pk_snd.get(pid, {})
+		if st.is_empty():
+			st = {"air": false, "vy": 0.0, "m": int(p.pk_stats.mantles), "clb": false, "ct": 0.0}
+			_pk_snd[pid] = st
+		var pos: Vector3 = p.global_position
+		if int(p.pk_stats.mantles) > int(st.m):
+			game.sfx("fil_mantle", pos + Vector3.UP * 0.4, 1.0)
+		st.m = int(p.pk_stats.mantles)
+		var clb: bool = p.climbing != null
+		if clb and not bool(st.clb):
+			game.sfx("fil_climb", pos + Vector3.UP * 0.6, 1.0)
+			st.ct = 0.38
+		elif clb:
+			st.ct = float(st.ct) - dt
+			if float(st.ct) <= 0.0 and p.linear_velocity.length() > 0.8:
+				game.sfx("fil_climb", pos + Vector3.UP * 0.6, 0.65)
+				st.ct = 0.38
+		st.clb = clb
+		if clb or not p._mantle.is_empty() or p.knocked > 0.0:
+			st.air = false
+			st.vy = 0.0
+		elif float(p._air_t) > 0.12:
+			st.air = true
+			st.vy = minf(float(st.vy), p.linear_velocity.y)
+		elif float(p._air_t) <= 0.0 and bool(st.air):
+			if float(st.vy) < -4.0:
+				game.sfx("fil_land", pos + Vector3.DOWN * 0.8, clampf(0.45 + (-float(st.vy) - 4.0) / 8.0, 0.45, 1.4))
+			st.air = false
+			st.vy = 0.0
 
 
 # ------------------------------------------------------------------ furniture in the lava (server)
@@ -1620,6 +1695,7 @@ func _hotfoot(p) -> void:
 	p.linear_velocity = Vector3(side.x, 6.5, side.z)
 	p.last_v = p.linear_velocity
 	game.fx("fire", pos + Vector3.DOWN * 0.6, 0.8)
+	game.sfx("fil_sizzle", pos + Vector3.DOWN * 0.6, 1.0)
 	_send_state()
 
 
@@ -1645,6 +1721,7 @@ func _toast(p, how := "toasted") -> void:
 		pushed_in[int(sh[0])] = pushed_in.get(int(sh[0]), 0) + 1
 	game.fx("poof", p.global_position, 1.2)
 	game.fx("steam", p.global_position, 1.0)
+	game.sfx("fil_sizzle", p.global_position, 1.6, 0.75)
 	var left := alive_ids().size()
 	if swapped == 0:
 		game.announce("%s %s" % [pname_of(pid).to_upper(), "CRISPY" if how != "toasted" else "TOASTED"], left <= 2)
@@ -2020,8 +2097,11 @@ func _fx_all(method: String, args: Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
-	_cl = d
 	var l: Array = d.get("lk", [])
+	if _cl.is_empty():   # (joined mid-match: the hatches already open are no news, no fil_hatch for them)
+		for f in mini(l.size(), _cl_lk.size()):
+			_cl_lk[f] = int(l[f])
+	_cl = d
 	if not multiplayer.is_server():
 		var ch := false
 		for f in mini(l.size(), NF):
@@ -2036,6 +2116,11 @@ func _c_state(d: Dictionary) -> void:
 func _process(dt: float) -> void:
 	if Net.lab == "lava_jump_client":
 		_jnet_client(dt)
+	if Net.lab == "lava_sfx_client" and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		_lab_rep_t -= dt
+		if _lab_rep_t <= 0.0:
+			_lab_rep_t = 0.5
+			rpc_id(1, "_lab_heard", Audio.tally.duplicate())
 	if Net.dedicated or game == null or _lava_node == null or _cl.is_empty():
 		return
 	var want := float(_cl.get("y", LAVA0))
@@ -2047,6 +2132,47 @@ func _process(dt: float) -> void:
 	_pants_tick()
 	_eyes_tick()
 	_bubbles_tick(dt)
+	_amb_tick()
+
+
+## The lava ambience: one bubbling loop under you, its level from how far the lava is below your feet (the
+## camera's when you're out). No distance falloff of its own: lava_amb_db is the whole curve.
+func _amb_tick() -> void:
+	var at := Vector3.ZERO
+	var me = game.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
+	if me != null and is_instance_valid(me) and not (_cl.get("o", []) as Array).has(Net.my_id()):
+		at = me.global_position + Vector3.DOWN * 0.85
+	elif game.rig != null and game.rig.cam != null:
+		at = game.rig.cam.global_position
+	else:
+		return
+	amb_db = lava_amb_db(at.y - _cl_y)
+	if _amb == null:
+		_amb = Audio.loop_player(self, "fil_lava_loop", -80.0)
+		if _amb == null:
+			return
+		_amb.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		_amb.max_distance = 0.0
+	_amb.global_position = Vector3(at.x, _cl_y, at.z)
+	_amb.volume_db = lerpf(_amb.volume_db, amb_db, 0.1)
+	_amb.pitch_scale = 0.9 + 0.15 * clampf(1.0 - (at.y - _cl_y) / 9.0, 0.0, 1.0)
+
+
+## Ambience level (dB) with the lava d metres under you: -4 at the surface (or in it), about -18 at 3 m, -34 a
+## floor up (9 m: through the slab it's a far-off rumble), silent two floors up.
+static func lava_amb_db(d: float) -> float:
+	if d <= 0.0:
+		return -4.0
+	if d <= 12.0:
+		return -4.0 - 30.0 * pow(d / 12.0, 0.7)
+	return maxf(-80.0, -34.0 - (d - 12.0) * 3.0)
+
+
+## lava_sfx_net: the --join client's sound tally (labs only; ignored otherwise).
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_heard(d: Dictionary) -> void:
+	if Net.lab == "lava_sfx_net" and multiplayer.is_server():
+		lab_heard = d
 
 
 func _lids_tick(dt: float) -> void:
@@ -2062,8 +2188,8 @@ func _lids_tick(dt: float) -> void:
 			if sp != null:
 				sp.visible = open
 				sp.light_energy = lerpf(sp.light_energy, 3.0 if open else 0.0, 1.0 - exp(-1.5 * dt))
-			if open and not was and Audio.i != null:
-				Audio.at("clunk", L.c, 1.0)
+			if open and not was:
+				Audio.at("fil_hatch", L.c, 1.2)   # (the cue that the way up is open: no banner)
 		_cl_lk[f] = 1 if open else 0
 
 
@@ -3297,6 +3423,147 @@ func _jnet_client(dt: float) -> void:
 		var t1 := t0 + float(JN_SEQ[i])
 		if _jc_t >= t1 and was < t1:
 			Input.action_release("jump")
+
+# ------------------------------------------------------------------ sounds (lava_sfx, lava_sfx_net)
+
+## The real schedule from the end of the grace, sped up: the lava starts (surge), the garage hatches open
+## (hatch x3), a 1 s pause, it surges again, rises onto the garage floor: bot B, dropped from 2.5 m (a landing)
+## and standing in it, gets hot feet (sizzle), then is put back in and toasted (a bigger sizzle). Bot A climbs
+## route 0 meanwhile (climb taps, a mantle). Then the host is put on the roof (the fanfare). The host (on the
+## garage floor, never burnt) reads the ambience level before the lava comes and with it at its feet.
+## lava_sfx_net: the same while a real --join client listens; its tally must have all of it.
+var _ls := {"t": 0.0, "ph": 0}
+
+
+func _lab_sfx_tick(dt: float) -> void:
+	_ls.t = float(_ls.t) + dt
+	var t: float = _ls.t
+	var ph: int = _ls.ph
+	var host = game.players_by_peer.get(1)
+	var a = game.players_by_peer.get(my_bots[0]) if my_bots.size() > 0 else null
+	var b = game.players_by_peer.get(my_bots[1]) if my_bots.size() > 1 else null
+	if host == null or a == null or b == null:
+		return
+	var net := Net.lab == "lava_sfx_net"
+	_lab_safe[1] = true
+	_lab_safe[a.peer_id] = true
+	game.inputs[b.peer_id] = {"m": Vector2.ZERO, "b": 0}
+	if net and int(_ls.get("kid", 0)) == 0 and t > 0.5:
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60"])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Ears", "--lab=lava_sfx_client"])
+		_ls["kid"] = OS.create_process(OS.get_executable_path(), args)
+	if t > (200.0 if net else 90.0):
+		_lab_sfx_done(["timeout in phase %d%s" % [ph, " (the client never reported)" if net and lab_heard.is_empty() else ""]])
+		return
+	match ph:
+		0:   # (net: wait for the client's reports first)
+			if t < 0.5:
+				return
+			if net:
+				if lab_heard.is_empty():
+					return
+				if not _ls.has("heard_t"):
+					_ls["heard_t"] = t
+				if t - float(_ls.heard_t) < 3.0:
+					return
+			respawn(host, Vector3(-6, 0.95, 4))
+			var w0: Dictionary = routes[0][0][0]
+			respawn(a, (w0.p as Vector3) + Vector3.UP * 0.95)
+			_bot_plan[a.peer_id] = {"k": 0, "r": 0, "i": 0, "t": 0.0, "wait": 0.6, "tries": 0}
+			respawn(b, Vector3(4, 3.4, 3))
+			lava_y = LAVA0
+			for f in NF:
+				lk[f] = 0
+			_apply_lids()
+			_clock = GRACE - 0.4
+			_rising = false
+			_ls["base"] = lab_heard.duplicate()
+			Audio.tally.clear()
+			_ls.ph = 1
+			_ls.t = 0.0
+		1:
+			if t > 0.3 and not _ls.has("amb_far"):
+				_ls["amb_far"] = amb_db
+			_lava_tick(dt)
+			if lk[0] == 1 and not _ls.has("open_t"):
+				_ls["open_t"] = t
+				_pause = 1.0
+			if _ls.has("open_t"):
+				lava_y = minf(lava_y, 0.8)
+			if lava_y > 0.6 and not _ls.has("amb_near"):
+				_ls["amb_near"] = amb_db
+			_touch_tick(dt)
+			if fire.has(b.peer_id) and not _ls.has("hot_t"):
+				_ls["hot_t"] = t
+			if _ls.has("hot_t") and not toast.has(b.peer_id) and t - float(_ls.hot_t) > IMMUNE + 0.3:
+				respawn(b, Vector3(4, lava_y + 0.6, 3))   # back in: toasted this time
+			var moved: bool = int(Audio.tally.get("fil_climb", 0)) >= 1 and int(Audio.tally.get("fil_mantle", 0)) >= 1
+			if (toast.has(b.peer_id) and moved and _ls.has("amb_near")) or t > 40.0:
+				_ls["toast"] = toast.has(b.peer_id)
+				respawn(host, Vector3(8, _B(NF) + 1.0, -4))
+				_ls.ph = 2
+				_ls.t = 0.0
+		2:   # on the roof
+			_floor_tick()
+			if t > 1.5:
+				_ls.ph = 3
+				_ls.t = 0.0
+		3:   # (net: the client's last reports)
+			if t < (2.5 if net else 0.0):
+				return
+			var want := {"fil_surge": 2, "fil_hatch": 3, "fil_sizzle": 2, "fil_land": 1, "fil_mantle": 1, "fil_climb": 1, "fil_roof": 1}
+			var f: Array = []
+			var got := {}
+			for ev in want:
+				got[ev] = int(Audio.tally.get(ev, 0))
+				if int(got[ev]) < int(want[ev]):
+					f.append("%s: %d (want %d+)" % [ev, int(got[ev]), int(want[ev])])
+			lab_m["host_heard"] = got
+			if int(got.fil_hatch) != 3:
+				f.append("fil_hatch should play once per lid (3), got %d" % int(got.fil_hatch))
+			if not bool(_ls.get("toast", false)):
+				f.append("bot B never got toasted")
+			lab_m["amb_far"] = snappedf(float(_ls.get("amb_far", 0.0)), 0.1)
+			lab_m["amb_near"] = snappedf(float(_ls.get("amb_near", -99.0)), 0.1)
+			if not (float(lab_m.amb_near) > float(lab_m.amb_far) + 3.0):
+				f.append("the ambience isn't louder with the lava at your feet")
+			var curve: Array = []
+			for d in [0.0, 1.0, 3.0, 9.0, 18.0, 30.0]:
+				curve.append(snappedf(lava_amb_db(d), 0.1))
+			lab_m["amb_curve"] = curve
+			for i in range(1, curve.size()):
+				if float(curve[i]) > float(curve[i - 1]):
+					f.append("the ambience gets louder further away")
+			if float(curve[-1]) > -79.0:
+				f.append("the ambience is still on two floors up")
+			if net:
+				var base: Dictionary = _ls.get("base", {})
+				var cl := {}
+				for ev in want:
+					cl[ev] = int(lab_heard.get(ev, 0)) - int(base.get(ev, 0))
+					if int(cl[ev]) < int(want[ev]):
+						f.append("client %s: %d (want %d+)" % [ev, int(cl[ev]), int(want[ev])])
+				lab_m["client_heard"] = cl
+				var cp = null
+				for pid in game.players_by_peer:
+					if int(pid) != 1 and Net.is_peer(int(pid)):
+						cp = pid
+				lab_m["client_is_peer"] = cp != null
+				if cp == null:
+					f.append("no real --join client")
+			_lab_sfx_done(f)
+
+
+func _lab_sfx_done(f: Array) -> void:
+	if int(_ls.get("kid", 0)) > 0:
+		OS.kill(int(_ls.kid))
+		_ls.kid = -1
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
+
 
 # ------------------------------------------------------------------ the end of a match (labs)
 
