@@ -132,6 +132,93 @@ static func pose_kaiju(k: Node3D, walk: float, t: float, swipe: float, breath: f
 	body.position.y -= down * 0.5
 
 
+## The FINAL FORM: the same rubber suit, darker and shifted to magenta, with the city's wreckage stuck all over it
+## (cardboard blocks with windows), a crown of horns, glowing spikes, eyes and a core in its chest, and its own
+## light that turns the set red. A different silhouette from the giant: spikier, plated, lumpy with rubble.
+static func kaiju_final(skin: Color, belly: Color, spikes: Color) -> Node3D:
+	var sk := skin.lerp(Color(0.4, 0.05, 0.22), 0.5).darkened(0.25)
+	var root := kaiju(sk, belly.lerp(Color(1.0, 0.35, 0.2), 0.5), spikes.lerp(Color(1.0, 0.15, 0.4), 0.7))
+	var body: Node3D = root.get_node("Body")
+	var head: Node3D = body.get_node("Head")
+	var hot := Color(1.0, 0.25, 0.55)
+	for side in [-1, 1]:   # the crown and the shoulder horns
+		part(head, boxm(Vector3(0.1, 0.55, 0.1)), Vector3(0.22 * side, 0.45, 0.05), hot, Vector3.ONE, Vector3(-20, 0, -25 * side), 1.6)
+		part(head, boxm(Vector3(0.08, 0.35, 0.08)), Vector3(0.12 * side, 0.4, -0.2), hot, Vector3.ONE, Vector3(-35, 0, -10 * side), 1.6)
+		part(head, sph(0.11), Vector3(0.24 * side, 0.18, -0.3), Color(1.0, 0.1, 0.2), Vector3.ONE, Vector3.ZERO, 4.0)
+		part(body, boxm(Vector3(0.14, 0.6, 0.14)), Vector3(0.75 * side, 1.95, 0.05), hot, Vector3.ONE, Vector3(0, 0, -50 * side), 1.4)
+		part(body, boxm(Vector3(0.5, 0.35, 0.45)), Vector3(0.62 * side, 1.7, 0.0), sk.darkened(0.2))   # shoulder plates
+	var core := part(body, sph(0.24), Vector3(0, 1.45, -0.6), Color(1.0, 0.35, 0.6), Vector3(1, 1, 0.5), Vector3.ZERO, 4.0)
+	core.name = "Core"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var tints := [Color(0.78, 0.62, 0.42), Color(0.82, 0.78, 0.7), Color(0.72, 0.74, 0.78), Color(0.85, 0.7, 0.55)]
+	for i in 11:   # the city's wreckage, stuck on
+		var s := Vector3(rng.randf_range(0.18, 0.38), rng.randf_range(0.3, 0.6), rng.randf_range(0.18, 0.32))
+		var at := Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.9, 2.0), rng.randf_range(0.25, 0.7))
+		var mi := part(body, boxm(s), at, Color.WHITE, Vector3.ONE, Vector3(rng.randf_range(-40, 40), rng.randf_range(-40, 40), rng.randf_range(-40, 40)))
+		mi.material_override = building_mat(tints[i % tints.size()])
+	var tail: Node3D = body.get_node("Tail")
+	for i in 3:
+		part(tail, boxm(Vector3(0.3, 0.4, 0.3)), Vector3(0, 0.3 - i * 0.12, 0.2 + i * 0.6), Color.WHITE, Vector3.ONE, Vector3(30, i * 40, 10)).material_override = building_mat(tints[i])
+	var light := OmniLight3D.new()
+	light.name = "Glow"
+	light.light_color = Color(1.0, 0.3, 0.5)
+	light.light_energy = 2.0
+	light.omni_range = 9.0
+	light.position = Vector3(0, 1.6, -1.2)
+	body.add_child(light)
+	return root
+
+
+## The final form's glow: the core and the light swell as it charges the breath beam.
+static func glow_kaiju(k: Node3D, charge: float, t: float) -> void:
+	var core = k.get_node_or_null("Body/Core")
+	if core == null:
+		return
+	(core as Node3D).scale = Vector3(1, 1, 0.5) * (1.0 + 1.6 * charge + 0.12 * sin(t * 5.0))
+	var l = k.get_node_or_null("Body/Glow")
+	if l is OmniLight3D:
+		(l as OmniLight3D).light_energy = 1.6 + 5.0 * charge + 0.4 * sin(t * 3.0)
+
+
+## The sweeping breath beam (length r): a hot core inside a wide glow, pointing down -Z.
+static func breath_beam(r: float) -> Node3D:
+	var n := Node3D.new()
+	n.name = "BreathBeam"
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = boxm(Vector3(1.0 if k == 0 else 2.6, 1.0 if k == 0 else 2.6, r))
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1.0, 0.95, 1.0, 0.95) if k == 0 else Color(1.0, 0.25, 0.65, 0.45)
+		mi.material_override = mt
+		mi.position = Vector3(0, 0, -r * 0.5)
+		n.add_child(mi)
+	return n
+
+
+## Pieces of the flattened city fly into the kaiju as it rises (pure decoration).
+static func wreckage_in(parent: Node, city: Array, flat: Array, to: Vector3, t: float) -> void:
+	var list := flat.duplicate()
+	list.shuffle()
+	for j in mini(16, list.size()):
+		var b: Dictionary = city[int(list[j])]
+		var s: Vector3 = b.s
+		var mi := MeshInstance3D.new()
+		mi.mesh = boxm(Vector3(s.x * 0.5, minf(s.y * 0.4, 2.0), s.z * 0.5))
+		mi.material_override = building_mat(Color(0.8, 0.7, 0.55))
+		parent.add_child(mi)
+		mi.global_position = (b.p as Vector3) + Vector3.UP * 0.5
+		var tw := mi.create_tween()
+		var d := t * (0.5 + 0.5 * float(j) / 16.0)
+		tw.set_parallel(true)
+		tw.tween_property(mi, "global_position", to + Vector3(randf_range(-2, 2), randf_range(0, 4), randf_range(-2, 2)), d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(mi, "rotation", Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6)), d)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.3, d).set_delay(d * 0.6)
+		tw.chain().tween_callback(mi.queue_free)
+
+
 # ================================================================== DAI-YARDOH (12 m tall, feet at y 0)
 
 const SLOTS := ["head", "arm_r", "arm_l", "leg_r", "leg_l", "cannon"]
@@ -184,11 +271,23 @@ static func robot(cols: Dictionary) -> Node3D:
 		part(saber, boxm(Vector3(0.3, 0.5, 0.4)), Vector3(0, 0.6, -1.5 - k * 1.5), Color(0.85, 0.9, 0.95), Vector3.ONE, Vector3(45, 0, 0))
 	part(saber, boxm(Vector3(0.6, 0.6, 0.6)), Vector3(0, 0, 0), Color(1.0, 0.85, 0.2))
 	saber.visible = false
+	# SUPER GATTAI: GOLD's twin cannon pack (docks on the back for the final form) with a pair of fins
+	var sup := pivot(body, Vector3(0, 8.6, 1.4), "Super")
+	var gold := Color(1.0, 0.78, 0.22)
+	part(sup, boxm(Vector3(3.2, 1.6, 1.4)), Vector3.ZERO, gold)
+	for side in [-1, 1]:
+		part(sup, cylm(0.42, 0.5, 4.6), Vector3(1.2 * side, 1.3, -1.4), gold.darkened(0.25), Vector3.ONE, Vector3(70, 0, 0))
+		part(sup, sph(0.32), Vector3(1.2 * side, 2.1, -3.5), Color(1.0, 0.95, 0.6), Vector3.ONE, Vector3.ZERO, 2.5)
+		part(sup, boxm(Vector3(2.8, 0.18, 1.4)), Vector3(2.4 * side, 0.4, 0.4), gold, Vector3.ONE, Vector3(0, 20 * side, 25 * side))
+	part(sup, sph(0.5), Vector3(0, 0.3, 0.75), Color(1.0, 0.3, 0.2), Vector3(1, 1, 0.5), Vector3.ZERO, 2.0)
+	sup.visible = false
 	return root
 
 
-## Poses DAI-YARDOH. walk 0..1, punch = {slot: 0..1}, lean (radians), finish 0..1 (the saber slash).
-static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, block: Dictionary, lean: float, finish: float, assemble: float) -> void:
+## Poses DAI-YARDOH. walk 0..1; punch = {slot: value}: arms -0.45 (wound back) .. 1 (fully out), the rest 0..1;
+## lean (radians); fin_t = seconds into the FINAL ATTACK (0 = none): the saber comes up, a slow slash, then the held
+## frame (FIN_SLASH, FIN_FREEZE); sup = SUPER GATTAI docking 0..1 (-1 = none).
+static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, block: Dictionary, lean: float, fin_t: float, assemble: float, sup := -1.0) -> void:
 	var body: Node3D = r.get_node("Body")
 	var stride := sin(t * 3.2) * 0.35 * walk
 	body.get_node("LegL").rotation.x = stride
@@ -199,16 +298,26 @@ static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, bloc
 		var arm: Node3D = body.get_node("Arm" + side)
 		var p: float = punch.get("arm_" + side.to_lower(), 0.0)
 		var b: float = block.get("arm_" + side.to_lower(), 0.0)
-		var k := sin(clampf(p, 0.0, 1.0) * PI)
+		var k := clampf(p, -0.6, 1.0)
 		arm.rotation.x = -k * 1.5 - b * 1.2 - 0.15
-		(arm.get_node("Fore") as Node3D).rotation.x = -(1.0 - k) * 0.6 * (1.0 - b) - b * 1.4
-	if finish > 0.0:   # raise the saber, then bring it down
+		(arm.get_node("Fore") as Node3D).rotation.x = -(1.0 - maxf(k, 0.0)) * 0.6 * (1.0 - b) - b * 1.4 + minf(k, 0.0) * 1.2
+	if fin_t > 0.0:   # raise the saber (it grows out of the fist), a slow slash, then the freeze frame
 		var arm_r: Node3D = body.get_node("ArmR")
-		var up := smoothstep(0.0, 0.45, finish)
-		var down := smoothstep(0.55, 0.8, finish)
-		arm_r.rotation.x = -2.8 * up + 2.4 * down
+		var up := smoothstep(0.15, 1.5, fin_t)
+		var down := smoothstep(FIN_SLASH - 0.4, FIN_FREEZE, fin_t)
+		arm_r.rotation.x = -2.8 * up + 2.6 * down
 		(arm_r.get_node("Fore") as Node3D).rotation.x = -0.3
-	(body.get_node("ArmR/Fore/Saber") as Node3D).visible = finish > 0.0
+		(body.get_node("ArmR/Fore/Saber") as Node3D).scale = Vector3(1, 1, clampf(fin_t / 0.5, 0.05, 1.0))
+		body.rotation.y = -0.5 * down
+	else:
+		body.rotation.y = 0.0
+	(body.get_node("ArmR/Fore/Saber") as Node3D).visible = fin_t > 0.0
+	var sp: Node3D = body.get_node("Super")
+	sp.visible = sup >= 0.0
+	if sup >= 0.0:   # GOLD's cannon drops in from the sky and docks on the back
+		var away := 1.0 - smoothstep(0.0, SUPER_LOCK, sup)
+		sp.position = Vector3(0, 8.6, 1.4) + Vector3(0, 34, 14) * away * away
+		sp.rotation = Vector3(0, away * 3.0, 0)
 	(body.get_node("Cannon") as Node3D).rotation.x = -0.3 * float(punch.get("cannon", 0.0))
 	(body.get_node("Head") as Node3D).rotation.y = sin(t * 0.9) * 0.08
 	# Assembly: the limbs fly in from far away and click on, one after another (ASSEMBLY order; the game
@@ -220,6 +329,10 @@ static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, bloc
 	body.get_node("Head").position = Vector3(0, 9.3, 0) + Vector3(0, 18, 0) * _limb_away(assemble, 4)
 	body.get_node("Cannon").position = Vector3(1.6, 9.4, 0.6) + Vector3(6, 14, 8) * _limb_away(assemble, 5)
 
+
+const FIN_SLASH := 2.0      # (seconds into the FINAL ATTACK) the slash is coming down: its sound
+const FIN_FREEZE := 2.6     # the freeze frame, until the boom at game.gd FINISH_ANIM
+const SUPER_LOCK := 0.7     # (docking progress) GOLD's cannon locks on
 
 const LIMB_STAGGER := 0.1   # each limb sets off this much (of the assembly) after the one before ...
 const LIMB_FLIGHT := 0.5    # ... and takes this much of it to arrive
@@ -305,6 +418,105 @@ static func beam(parent: Node, a: Vector3, b: Vector3, c: Color, width := 0.5, l
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color:a", 0.0, life)
 	tw.tween_callback(mi.queue_free)
+
+
+## A spark burst: a hero gets hit and goes flying (dir = the way they fly).
+static func sparks(parent: Node, pos: Vector3, dir: Vector3, c: Color, size := 1.0) -> void:
+	for k in 10:
+		var mi := MeshInstance3D.new()
+		mi.mesh = boxm(Vector3(0.06, 0.06, 0.5) * size)
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1, 1, 0.85) if k % 3 == 0 else c
+		mi.material_override = mt
+		parent.add_child(mi)
+		mi.global_position = pos
+		var v := (dir * 0.8 + Vector3(randf_range(-1, 1), randf_range(-0.2, 1.2), randf_range(-1, 1))).normalized()
+		mi.look_at(pos + v, Vector3.UP if absf(v.y) < 0.95 else Vector3.RIGHT)
+		var tw := mi.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(mi, "global_position", pos + v * randf_range(1.2, 2.4) * size, 0.3).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mt, "albedo_color:a", 0.0, 0.3).set_delay(0.08)
+		tw.chain().tween_callback(mi.queue_free)
+	var fl := MeshInstance3D.new()   # the white star at the hit
+	fl.mesh = sph(0.4 * size)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(1, 1, 1, 0.95)
+	fl.material_override = fm
+	parent.add_child(fl)
+	fl.global_position = pos
+	var tf := fl.create_tween()
+	tf.set_parallel(true)
+	tf.tween_property(fl, "scale", Vector3.ONE * 2.2, 0.15)
+	tf.tween_property(fm, "albedo_color:a", 0.0, 0.15)
+	tf.chain().tween_callback(fl.queue_free)
+
+
+## A ring of dust rolling out along the ground (giant impacts).
+static func dust_ring(parent: Node, pos: Vector3, c: Color, size := 1.0) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.7
+	tm.outer_radius = 1.0
+	mi.mesh = tm
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.albedo_color = Color(c, 0.8)
+	mi.material_override = mt
+	parent.add_child(mi)
+	mi.global_position = Vector3(pos.x, 0.4, pos.z)
+	mi.scale = Vector3(2, 1.5, 2) * size
+	var tw := mi.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(12, 3, 12) * size, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mt, "albedo_color:a", 0.0, 0.9).set_delay(0.2)
+	tw.chain().tween_callback(mi.queue_free)
+	var fx := preload("res://scripts/fx.gd")
+	for k in 6:
+		var a := TAU * k / 6.0
+		fx.spawn(parent, "poof", Vector3(pos.x, 0.5, pos.z) + Vector3(cos(a), 0, sin(a)) * 3.0 * size, 1.4 * size)
+
+
+## The LAUNCHER: streaks of the hero's colour shooting up from the kaiju.
+static func launch_streak(parent: Node, pos: Vector3, c: Color) -> void:
+	for k in 3:
+		var mi := MeshInstance3D.new()
+		mi.mesh = boxm(Vector3(0.18, 5.0, 0.18))
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1, 1, 1, 0.9) if k == 0 else Color(c, 0.8)
+		mi.material_override = mt
+		parent.add_child(mi)
+		mi.global_position = pos + Vector3(sin(k * 2.1) * 0.6, 2.5, cos(k * 2.1) * 0.6)
+		var tw := mi.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(mi, "global_position", mi.global_position + Vector3.UP * 4.0, 0.4)
+		tw.tween_property(mt, "albedo_color:a", 0.0, 0.4)
+		tw.chain().tween_callback(mi.queue_free)
+	var fx := preload("res://scripts/fx.gd")
+	fx.spawn(parent, "poof", pos, 1.4)
+
+
+## A spinning ring at a hero's feet: their SPECIAL is armed.
+static func aura(c: Color) -> Node3D:
+	var n := Node3D.new()
+	n.name = "SentaiAura"
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.5
+	tm.outer_radius = 0.62
+	mi.mesh = tm
+	mi.material_override = mat(c, 2.5)
+	n.add_child(mi)
+	for k in 3:
+		part(n, boxm(Vector3(0.08, 0.5, 0.08)), Vector3(cos(k * TAU / 3.0) * 0.56, 0.25, sin(k * TAU / 3.0) * 0.56), c.lightened(0.3), Vector3.ONE, Vector3.ZERO, 2.0)
+	n.visible = false
+	return n
 
 
 ## A floating word that pops up where something happened ("COMBO!", "TRIP!").

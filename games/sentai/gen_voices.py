@@ -10,7 +10,8 @@ Every shipped st_vo_* clip comes out of this script: it replaces the event folde
 rounds (smuckodome-shots/voices, voices2): round-1 settings ("OLD") for 青山龍星 / 白上虎太郎 / 玄野武宏 /
 麒ヶ島宗麟, and round-2 gentle settings ("SOFT": no pitch-up, stretch at most x1.6, intonation 1.3-1.4, dry) for
 the high voices 九州そら / 四国めたん / 冥鳴ひまり, which hissed on long held vowels under the round-1 settings.
-Lines marked (new) weren't in the samples: the GATTAI!? prompt, the kiai and the second squad's roll calls.
+Lines marked (new) weren't in the samples: the GATTAI!? prompt, the kiai and the second squad's roll calls; the v2
+lines (specials, RAINBOW BURST, FULL BURST, SUPER GATTAI, the final form's lines) use the same voices and presets.
 
 Casting (games/sentai/game.gd VOICE): hero colour slot -> voice, the same slot in both squads
     0 RED / BLACK     青山龍星 熱血 (81)          also every big team call (henshin, yardranger, gattai, kansei, final)
@@ -84,6 +85,12 @@ CALLS = {   # colour -> (kana, slot)
     "black": ("クロレ'ンジャア", 0), "white": ("シロレ'ンジャア", 1), "orange": ("オレンジレ'ンジャア", 2),
     "purple": ("ムラサキレ'ンジャア", 3), "silver": ("ギンレ'ンジャア", 4),
 }
+SPECIALS = {   # colour -> (kana, slot): each hero's signature special, shouted as it lands (v2 combat; new)
+    "red": ("レッドキ'ック", 0), "blue": ("ブルウスプラ'ッシュ", 1), "yellow": ("イエロオサ'ンダア", 2),
+    "green": ("グリインサイク'ロン", 3), "pink": ("ピンクハアトア'ロオ", 4), "gold": ("ゴオルドバ'スタア", 5),
+    "black": ("ブラックキ'ック", 0), "white": ("ホワイトスプラ'ッシュ", 1), "orange": ("オレンジサ'ンダア", 2),
+    "purple": ("パアプルサイク'ロン", 3), "silver": ("シルバアハアトア'ロオ", 4),
+}
 KAIJU = [   # game.gd KAIJU order: event suffix, kana of the name
     ("mowgaron", "モオガ'ロン"), ("binboragon", "ビンボラ'ゴン"), ("sprinkloid", "スプリンクロ'イド"),
     ("gnomegul", "ノオムグ'ル"), ("hosedra", "ホオスド'ラ"), ("grillgantua", "グリルガ'ンチュア"),
@@ -100,6 +107,11 @@ def clips():
         ("st_vo_gattai", "gattai", "ryusei", "gattai", "ガッタ'イ", "big"),
         ("st_vo_kansei", "daiyardoh_kansei", "ryusei", "daiyardoh_kansei", "ダイヤ'アドオ、カンセ'エ", "shout"),
         ("st_vo_final", "final_attack", "ryusei", "final_attack", "ファイナルア'タック、ヘッジクリ'ッパア/セ'イバア", "big"),
+        # v2 (three phases, over-the-top combat): the team special, the pilots' synced move, SUPER GATTAI
+        ("st_vo_rainbow", "rainbow_burst", "ryusei", "rainbow", "レ'インボオ、バ'アスト", "big"),
+        ("st_vo_full_burst", "full_burst", "ryusei", "full_burst", "ダイヤ'アドオ、フルバ'アスト", "big"),
+        ("st_vo_super_gattai", "super_gattai", "gold", "super_gattai", "ス'ウパア、ガッタ'イ", "big"),
+        ("st_vo_super_kansei", "super_kansei", "ryusei", "super_kansei", "スウパアダイヤ'アドオ、カンセ'エ", "shout"),
         # the narrator
         ("st_vo_title", "title", "sorin", "title", "テエエンセ'ンタイ、、ヤアドレ'ンジャア", "big"),
         ("st_vo_jikai", "jikai", "sorin", "jikai", "ジ'カイ、、テエエンセ'ンタイ、ヤアドレ'ンジャア、、オタノシ'ミニ", "narr"),
@@ -107,11 +119,16 @@ def clips():
         ("st_vo_kyodaika", "kyodaika", "takehiro", "kyodaika", "キョダ'イカ", "vilbig"),
         ("st_vo_laugh", "laugh", "takehiro", "laugh", "フハハハハ'ハ、ワ'アッハッハッハッハ", "laugh"),
         ("st_vo_kaiju_nani", "nani", "takehiro", "nani", NANI, "vil"),
+        # v2: the kaiju rises as its FINAL FORM ("not yet... it's not over!") and fires its sweeping beam
+        ("st_vo_final_form", "mada_owaran", "takehiro", "final_form", "マダダ'、、マダオワラ'ン", "vilbig"),
+        ("st_vo_kaiju_beam", "hakai_kousen", "takehiro", "beam", "ハカイコ'オセン", "vilbig"),
     ]
     for key, kana in KAIJU:
         out.append(("st_vo_summon_" + key, "ideyo_" + key, "takehiro", "ideyo", "イデ'ヨ、" + kana, "vil"))
     for col, (kana, slot) in CALLS.items():
         out.append(("st_vo_call_" + col, col + "ranger", SLOT_VOICE[slot], "call", kana, "call"))
+    for col, (kana, slot) in SPECIALS.items():
+        out.append(("st_vo_sp_" + col, "special_" + col, SLOT_VOICE[slot], "special", kana, "shout"))
     for slot, v in enumerate(SLOT_VOICE):
         ev = "st_vo_" + SLOT_NAME[slot]
         for k, kana in KIAI:

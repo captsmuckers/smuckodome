@@ -1,0 +1,688 @@
+extends RefCounted
+## SENTAI vs KAIJU's labs (./lab.sh sentai_<x>, META.labs) and screenshot setups (--lab=sentai_shot_<x>).
+## One object per peer while Net.lab is a sentai_ scenario; game.gd calls in at its hooks. m = the mode's lab_m
+## (printed by lab_report as the LAB line).
+##
+##   sentai_city     the small kaiju flattens buildings; the city target ends the match for the kaiju
+##   sentai_foot     the heroes beat the human-size kaiju on foot (punch chains, launchers, specials, poses)
+##   sentai_hits     hit-stop, impact frames, launchers, juggles, specials, title cards, flings all fire (host screen)
+##   sentai_grow     the grow meter fills on its own: KYODAIKA, the body parked inside the giant
+##   sentai_combine  out-of-sync presses must not combine; in sync they do (not forced)
+##   sentai_robot    legs walk, opposite legs trip, wound-up arm punches land
+##   sentai_final    phase 2 -> 3: the giant falls (it doesn't kneel), rises as the FINAL FORM, its breath beam fires
+##   sentai_super    SUPER GATTAI: GOLD's cannon docks when the final form is out (and not before)
+##   sentai_finish   the FINAL ATTACK only after SUPER GATTAI; the squad wins; the boom waits for the voice line
+##   sentai_scale    12 players: 2 kaiju, 2 squads, 2 robots
+##   sentai_match    one whole bot match: phases 1 -> 2 -> 3 in order, ends on a win condition
+##   sentai_net      a real --join client sees and hears all three phases
+##   sentai_voices   every colour's voice lines (calls, specials, kiai, yatta, nani) and every shared line
+
+const Audio = preload("res://scripts/audio.gd")
+
+var g          # the mode (game.gd)
+var m: Dictionary
+var t := 0.0
+var done := false
+var net_wait := false
+var phases: Array = []   # (match) [kaiju pid, phase, at]
+var _rs := {}
+
+
+func _init(mode) -> void:
+	g = mode
+	m = mode.lab_m
+
+
+# ================================================================== hooks from game.gd
+
+func note(key: String, at: float) -> void:
+	if not m.has(key):
+		m[key] = snappedf(at, 0.1)
+
+
+func count(key: String) -> void:
+	m[key] = int(m.get(key, 0)) + 1
+
+
+func caption(text: String) -> void:
+	var caps: Array = m.get("_caps", [])
+	caps.append(text)
+	m["_caps"] = caps
+
+
+func vo(colour: String, line: String, ev: String) -> void:
+	if Net.lab == "sentai_voices":
+		var d: Dictionary = m.get("_vo", {})
+		d["%s/%s" % [colour, line]] = ev
+		m["_vo"] = d
+
+
+func _kp() -> int:
+	return g.K.keys()[0] if not g.K.is_empty() else 0
+
+
+func setup() -> void:
+	match Net.lab:
+		"sentai_net":
+			for pid in g.K:
+				g.K[pid].grow = 0.85
+		"sentai_combine", "sentai_robot", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", \
+				"sentai_shot_giant", "sentai_shot_final", "sentai_shot_super", "sentai_shot_finish", "sentai_shot_sync":
+			for pid in g.K:
+				g.K[pid].grow = 1.0
+		"sentai_shot_results":   # (screenshot: the city falls right away, then the results card)
+			for i in g.city.size():
+				if g._flat / g.city_total < g.CITY_TARGET - 0.02:
+					g._flatten(i, 0)
+
+
+## Bot inputs a lab replaces (null = the normal bot).
+func bot_override(pid: int):
+	var kaiju: bool = g.K.has(pid)
+	match Net.lab:
+		"sentai_foot":
+			if kaiju:
+				return {}   # (a kaiju that stands there and takes it)
+		"sentai_hits", "sentai_shot_hit", "sentai_shot_card":
+			if kaiju:   # it stands in the plaza and lashes out at whoever is close
+				var p = g._pl(pid)
+				var h = g._nearest_small_hero(p.global_position)
+				var aim: Vector3 = p.aim_flat
+				if h != null:
+					var d: Vector3 = h.global_position - p.global_position
+					aim = Vector3(d.x, 0, d.z).normalized() if Vector2(d.x, d.z).length() > 0.1 else aim
+				var b := (4 if g._pulse(g._now, 1.3, 0.0) else 0) | (8 if g._pulse(g._now, 3.6, 0.5) else 0)
+				return {"m": Vector2.ZERO, "a": aim, "b": b}
+		"sentai_grow":
+			if not kaiju and g.HR.has(pid):
+				var s: Dictionary = g.SQ[int(g.HR[pid].sq)]
+				if int(s.st) == 0 and int(s.open) == 0:
+					return {}   # (the grow meter alone)
+		"sentai_final", "sentai_super", "sentai_shot_final":
+			if kaiju and int(g.K[pid].form) >= 2 and int(g.K[pid].st) == 2:
+				return {"m": Vector2.ZERO, "a": g._pl(pid).aim_flat, "b": 8 if g._pulse(g._now, 1.0, 0.0) else 0}
+	return null
+
+
+func out_of_sync(s: Dictionary) -> bool:
+	return Net.lab in ["sentai_combine", "sentai_shot_sync"] and float(s.open_t) < 6.0
+
+
+func on_end(winners: Array) -> void:
+	m["winner"] = "kaiju" if not winners.is_empty() and g.is_it(winners[0]) else "squad"
+	m["ended_at"] = snappedf(g._now, 1.0)
+	m["city"] = snappedf(g._flat / maxf(g.city_total, 1.0), 0.01)
+	if not g.K.is_empty():
+		m["mood"] = snappedf(float(g.K[_kp()].mood), 0.01)
+
+
+# ================================================================== server, every tick in play
+
+func tick(dt: float) -> void:
+	t += dt
+	var kp := _kp()
+	for pid in g.K:   # (every lab) the phases each kaiju went through, in order
+		var ph: int = g.kphase(g.K[pid])
+		var last := -1
+		for e in phases:
+			if int(e[0]) == pid:
+				last = int(e[1])
+		if ph != last:
+			phases.append([pid, ph, snappedf(g._now, 1.0), roundi(100.0 * g._flat / maxf(g.city_total, 1.0))])
+	if done:
+		return
+	match Net.lab:
+		"sentai_shot_finish", "sentai_shot_super", "sentai_shot_final":   # (screenshots: fast-forward to the phase)
+			if int(g.SQ[0].st) == 2 and kp != 0 and int(g.K[kp].st) == 2:
+				if int(g.K[kp].form) == 1:
+					g.K[kp].hp = 0.0
+				elif Net.lab == "sentai_shot_finish" and bool(g.SQ[0].sup):
+					g.K[kp].hp = 0.0
+		"sentai_shot_giant":
+			pass
+		"sentai_shot_card":
+			if g.HR.has(1) and fmod(g._now, 1.4) < dt and g._now > 1.0:
+				g._pose(1)
+				g._special(1)
+		"sentai_city":
+			_city()
+		"sentai_foot":
+			_foot()
+		"sentai_hits":
+			_hits()
+		"sentai_grow":
+			_grow()
+		"sentai_combine":
+			_combine()
+		"sentai_robot":
+			if int(g.SQ[0].st) == 2:
+				_robot(dt)
+			if t > 60.0:
+				finish(false, "robot never ready")
+		"sentai_final":
+			_final()
+		"sentai_super":
+			_super()
+		"sentai_finish":
+			_finish()
+		"sentai_voices":
+			_voices()
+		"sentai_scale":
+			m["kaiju"] = g.K.size()
+			m["squads"] = g.SQ.size()
+			var robots := 0
+			for s in g.SQ:
+				if int(s.st) == 2:
+					robots += 1
+			m["robots_max"] = maxi(int(m.get("robots_max", 0)), robots)
+			if int(m.robots_max) >= 2 or t > 90.0:
+				finish(g.K.size() == 2 and g.SQ.size() == 2 and int(m.robots_max) >= 2, "expected 2 kaiju, 2 squads, 2 robots")
+		"sentai_net":
+			# (net) shortcuts so the real-time client sees all three phases in ~2 minutes: smaller giants, no city win
+			for pid in g.K:
+				var k: Dictionary = g.K[pid]
+				if int(k.st) == 2 and not k.has("_lab_cut"):
+					k["_lab_cut"] = true
+					k.hp = minf(float(k.hp), 110.0)
+					k.hpmax = k.hp
+				if int(k.st) == 5:
+					k.erase("_lab_cut")
+
+
+## (match, every lab) after the round machine's tick.
+func server_after(_dt: float) -> void:
+	if Net.lab == "sentai_match" and g.phase == "done" and not done:
+		_match_done()
+
+
+# ================================================================== the labs
+
+func _city() -> void:
+	var kp := _kp()
+	m["flat"] = g._flat_list.size()
+	m["share"] = snappedf(g._flat / maxf(g.city_total, 1.0), 0.01)
+	if t > 25.0 and not m.has("forced"):
+		m["forced"] = true
+		m["flat_by_kaiju_25s"] = g._flat_list.size()
+		for i in g.city.size():   # the rest of the city "falls" at once: the kaiju must win
+			if g.city[i].up and g._flat / g.city_total < g.CITY_TARGET - 0.01:
+				g._flatten(i, kp)
+	if g.phase == "play" and g._ending > 0.0:
+		m["kaiju_won"] = g._end_ids == g.it_ids()
+		var body_ok := true
+		for i in g._flat_list:
+			if (g.city[i].body as StaticBody3D).collision_layer != 0:
+				body_ok = false
+		m["colliders_off"] = body_ok
+		finish(int(m.flat_by_kaiju_25s) >= 3 and bool(m.kaiju_won) and body_ok, "kaiju flattened <3 buildings in 25 s, or no kaiju win")
+	elif t > 60.0:
+		finish(false, "no end")
+
+
+func _foot() -> void:
+	var kp := _kp()
+	if kp != 0:
+		m["kaiju_hp"] = snappedf(float(g.K[kp].hp), 0.1)
+		if int(g.K[kp].st) == 1:
+			m["grew_by_hp"] = bool(g.K[kp].by_hp)
+			m["poses"] = g.poses.values().reduce(func(a, b): return a + b, 0)
+			finish(bool(g.K[kp].by_hp) and int(m.poses) >= 2 and int(m.get("launches", 0)) >= 1 and int(m.get("specials", 0)) >= 1,
+				"kaiju didn't fall to the heroes, or no poses / launchers / specials")
+	if t > 90.0:
+		finish(false, "heroes never beat the kaiju in 90 s")
+
+
+func _hits() -> void:
+	var kp := _kp()
+	if kp != 0:
+		g.K[kp].hp = maxf(float(g.K[kp].hp), 30.0)   # (it stays small for the whole test)
+		g.K[kp].grow = 0.0
+	if t < 30.0:
+		return
+	var v = g.view
+	m["hitstops"] = v.n_hitstop if v != null else -1
+	m["impact_frames"] = v.n_impact if v != null else -1
+	m["cards"] = v.n_cards if v != null else -1
+	var need := {"fx_hit": 25, "fx_launch": 1, "juggles": 1, "specials": 2, "fx_card": 2, "fx_spark": 1}
+	var bad: Array = []
+	for key in need:
+		if int(m.get(key, 0)) < int(need[key]):
+			bad.append("%s %d < %d" % [key, int(m.get(key, 0)), int(need[key])])
+	if v != null and (v.n_hitstop < 10 or v.n_impact < 1 or v.n_cards < 1):
+		bad.append("host screen: hit-stops %d, impact frames %d, cards %d" % [v.n_hitstop, v.n_impact, v.n_cards])
+	if not bad.is_empty():
+		m["bad"] = bad
+	finish(bad.is_empty(), "hit-stop / launcher / special events missing (see bad)")
+
+
+func _grow() -> void:
+	var kp := _kp()
+	if kp == 0:
+		return
+	m["grow"] = snappedf(float(g.K[kp].grow), 0.01)
+	if int(g.K[kp].st) == 2 and not m.has("giant_at"):
+		m["giant_at"] = snappedf(g._now, 0.1)
+		var body = g._pl(kp)
+		m["parked"] = body != null and body.freeze and body.global_position.y > g.GIANT_Y - 0.5
+		finish(g._now < g.GROW_TIME + g.GROW_ANIM + 1.0 and bool(m.parked) and int(g.K[kp].form) == 1, "too slow, not form 1, or the body isn't parked in the giant")
+	if t > 130.0:
+		finish(false, "never grew")
+
+
+func _combine() -> void:
+	var s: Dictionary = g.SQ[0]
+	if not m.has("combined_at") and int(s.st) == 0 and int(s.open) == 1:
+		m["open_at"] = m.get("open_at", snappedf(g._now, 0.1))
+	if m.has("combined_at") and int(s.st) == 2:
+		var parked := true
+		for slot in s.slots:
+			var p = g._pl(int(s.slots[slot]))
+			if p != null and not p.freeze:
+				parked = false
+		m["pilots_parked"] = parked
+		var early: bool = float(m.combined_at) - float(m.get("open_at", 0.0)) < 3.0
+		var caps: Array = m.get("_caps", [])
+		finish(parked and not early and not bool(m.combined_forced) and caps.has("GATTAI!!"), "combined during the out-of-sync phase, forced, or pilots not parked")
+	if t > 60.0:
+		finish(false, "never combined")
+
+
+## Leg control: both legs push the same way (it walks), then opposite ways (it trips); arms wind up and punch.
+func _robot(dt: float) -> void:
+	var s: Dictionary = g.SQ[0]
+	if _rs.is_empty():
+		_rs = {"t": 0.0, "p0": s.pos}
+	_rs.t = float(_rs.t) + dt
+	var rt: float = _rs.t
+	var kp := _kp()
+	g.K[kp].hp = maxf(float(g.K[kp].hp), 20.0)   # (keep it standing for the whole test)
+	var ll: int = g._pilot_of(s, "leg_l")
+	var lr: int = g._pilot_of(s, "leg_r")
+	var c: Vector3 = -(_rs.p0 as Vector3)
+	var away := Vector2(c.x, c.z).normalized() if Vector2(c.x, c.z).length() > 3.0 else Vector2(1, 0)
+	if rt < 3.0:
+		for q in [ll, lr]:
+			if q != 0:
+				g.game.inputs[q] = {"m": away, "b": 0}
+	elif rt < 3.1:
+		m["walked_m"] = snappedf(((s.pos as Vector3) - (_rs.p0 as Vector3)).length(), 0.1)
+	elif rt < 6.0:
+		if ll != 0:
+			g.game.inputs[ll] = {"m": away, "b": 0}
+		if lr != 0:
+			g.game.inputs[lr] = {"m": -away, "b": 0}
+		m["tripped"] = int(g.trips.size() > 0 or float(s.stag) > 0.0) | int(m.get("tripped", 0))
+	elif rt < 16.0:
+		g.K[kp].pos = (s.pos as Vector3) + Vector3(-sin(float(s.yaw)), 0, -cos(float(s.yaw))) * 6.0
+	else:
+		finish(float(m.get("walked_m", 0.0)) > 6.0 and int(m.get("tripped", 0)) == 1 and int(m.get("arm_hits", 0)) >= 3,
+			"legs didn't walk, didn't trip, or arms didn't land")
+
+
+## Phase 2 -> 3: knocked out in phase 2 it FALLS (no kneeling, no finisher), rises as the final form with its own
+## HP, parked higher, and its breath beam fires and lands.
+func _final() -> void:
+	var kp := _kp()
+	if kp == 0:
+		return
+	var k: Dictionary = g.K[kp]
+	if int(g.SQ[0].st) == 2 and int(k.st) == 2 and int(k.form) == 1 and not m.has("_knocked"):
+		m["_knocked"] = true
+		k.hp = 0.0
+	if int(k.st) == 3 and int(k.form) == 1:
+		m["knelt_in_phase2"] = true
+	if int(k.st) == 5:
+		m["rising"] = true
+	if int(k.form) == 2 and int(k.st) == 2:
+		m["final_hp"] = snappedf(float(k.hp), 1.0)
+		var body = g._pl(kp)
+		m["parked_high"] = body != null and body.global_position.y > g.FINAL_Y - 0.5
+		var v = g.view
+		if v != null and v.kmodels.has(kp):
+			m["model_final"] = int(v.kmodels[kp].lf) == 2
+		if int(m.get("sweeps", 0)) >= 1 or t > 70.0:
+			var caps: Array = m.get("_caps", [])
+			finish(bool(m.get("rising", false)) and not m.has("knelt_in_phase2") and caps.has("FINAL FORM!!") and bool(m.parked_high)
+				and int(m.get("sweeps", 0)) >= 1 and bool(m.get("model_final", true)), "no fall-and-rise, knelt in phase 2, no final model, or no breath beam")
+	if t > 80.0:
+		finish(false, "never reached the final form")
+
+
+func _super() -> void:
+	var kp := _kp()
+	if kp == 0:
+		return
+	var k: Dictionary = g.K[kp]
+	var s: Dictionary = g.SQ[0]
+	if int(s.st) == 2 and int(k.st) == 2 and int(k.form) == 1:
+		if bool(s.sup) or float(s.sup_t) > 0.0:
+			m["super_too_early"] = true
+		if g._now - float(m.get("combined_at", 0.0)) > 4.0 and not m.has("_knocked"):
+			m["_knocked"] = true
+			k.hp = 0.0
+	if int(k.form) == 2 and not m.has("final_at"):
+		m["final_at"] = snappedf(g._now, 0.1)
+	if m.has("super_at"):
+		var v = g.view
+		var shown := true
+		if v != null and v.robots.has(0):
+			shown = ((v.robots[0].node as Node3D).get_node("Body/Super") as Node3D).visible
+		m["super_drawn"] = shown
+		var caps: Array = m.get("_caps", [])
+		m["robot_hp"] = snappedf(float(s.hp), 1.0)
+		finish(not m.has("super_too_early") and caps.has("SUPER GATTAI!!") and float(s.hp) >= g.ROBOT_HP - 0.1 and shown
+			and int(g.snd_n.get("st_vo_super_gattai", 0)) > 0 and int(g.snd_n.get("st_vo_super_kansei", 0)) > 0,
+			"docked too early, no caption / voice, or the cannon isn't drawn")
+	if t > 80.0:
+		finish(false, "no SUPER GATTAI")
+
+
+func _finish() -> void:
+	var kp := _kp()
+	if kp == 0:
+		return
+	var k: Dictionary = g.K[kp]
+	var s: Dictionary = g.SQ[0]
+	if int(s.st) == 2 and int(k.st) == 2 and not bool(s.sup) and int(k.form) == 1 and not m.has("_k1"):
+		m["_k1"] = true
+		k.hp = 0.0
+	if int(s.st) == 2 and int(k.st) == 2 and bool(s.sup) and int(k.form) == 2 and not m.has("_k2"):
+		m["_k2"] = true
+		k.hp = 3.0
+	if m.has("finisher_at") and not m.has("super_at"):
+		m["finisher_before_super"] = true
+	if g._ending > 0.0 and not m.has("squad_won"):
+		m["squad_won"] = g._end_ids == g.crowd_ids()
+		m["boom_after"] = snappedf(g._now - float(m.get("finisher_at", 0.0)), 0.1)
+	if m.has("squad_won"):
+		var v = g.view
+		var caps: Array = m.get("_caps", [])
+		finish(bool(m.squad_won) and m.has("finisher_at") and not m.has("finisher_before_super") and caps.has("FINAL ATTACK!!")
+			and float(m.boom_after) >= g.FINISH_ANIM - 0.1 and int(g.snd_n.get("st_vo_final", 0)) > 0 and (v == null or v.n_impact > 0),
+			"no finisher, finisher before SUPER GATTAI, no squad win, or the boom came before the voice line")
+	if t > 120.0:
+		finish(false, "no finish")
+
+
+# ------------------------------------------------------------------ voices
+
+## The casting, written out (not derived from VOICE): each colour's voice, the same slot in both squads.
+const LAB_CAST := {"RED": "red", "BLUE": "blue", "YELLOW": "yellow", "GREEN": "green", "PINK": "pink", "GOLD": "gold",
+	"BLACK": "red", "WHITE": "blue", "ORANGE": "yellow", "PURPLE": "green", "SILVER": "pink"}
+## Voice lines that aren't a hero's own, and the placeholders that must be gone.
+const LAB_VO_SHARED := ["st_vo_title", "st_vo_henshin", "st_vo_team", "st_vo_gattai_q", "st_vo_gattai", "st_vo_kansei",
+	"st_vo_final", "st_vo_jikai", "st_vo_kyodaika", "st_vo_laugh", "st_vo_kaiju_nani", "st_vo_rainbow", "st_vo_full_burst",
+	"st_vo_super_gattai", "st_vo_super_kansei", "st_vo_final_form", "st_vo_kaiju_beam"]
+const LAB_VO_GONE := ["st_pose_vo"]
+const LINES := ["call", "sp", "kiai", "yatta", "nani"]
+
+
+func _voices() -> void:
+	if not m.has("_posed") and g._now > 0.5:
+		m["_posed"] = true
+		for pid in g.HR.keys():
+			if g._pl(pid) != null:
+				g._pose(pid)
+				for line in ["sp", "kiai", "yatta", "nani"]:
+					g._hero_vo(pid, line)
+	elif m.has("_posed") and g._now > 4.0:
+		_voices_check()
+
+
+## Every hero's call / special / kiai / yatta / nani went out as their own colour's voice event, was played on this
+## screen, and the event has clips; every shared line and kaiju summon has clips; the placeholders are gone.
+func _voices_check() -> void:
+	var bad: Array = []
+	var vod: Dictionary = m.get("_vo", {})
+	var colours := {}
+	for pid in g.HR:
+		var c: String = g.COLOR_NAMES[int(g.HR[pid].sq) % 2][int(g.HR[pid].ci)]
+		colours[c] = true
+		var want := {"call": "st_vo_call_" + c.to_lower(), "sp": "st_vo_sp_" + c.to_lower()}
+		for line in ["kiai", "yatta", "nani"]:
+			want[line] = "st_vo_%s_%s" % [LAB_CAST[c], line]
+		for line in want:
+			var got := str(vod.get("%s/%s" % [c, line], ""))
+			if got != want[line]:
+				bad.append("%s %s: sent %s, want %s" % [c, line, got, want[line]])
+			elif int(g.snd_n.get(got, 0)) == 0:
+				bad.append("%s not played" % got)
+	if colours.size() != LAB_CAST.size():
+		bad.append("colours covered: %s" % ",".join(colours.keys()))
+	var need: Array = LAB_VO_SHARED.duplicate()
+	for kd in g.KAIJU:
+		need.append("st_vo_summon_" + str(kd[0]).to_lower())
+	for c in LAB_CAST:
+		need.append("st_vo_call_" + str(c).to_lower())
+		need.append("st_vo_sp_" + str(c).to_lower())
+		for line in ["kiai", "yatta", "nani"]:
+			need.append("st_vo_%s_%s" % [LAB_CAST[c], line])
+	var clips := 0
+	for ev in need:
+		var n: int = Audio.load_event(ev).size()
+		clips += n
+		if n == 0:
+			bad.append("no clips: " + ev)
+	for ev in LAB_VO_GONE:
+		if not Audio.load_event(ev).is_empty():
+			bad.append("placeholder still there: " + ev)
+	for ev in ["st_vo_title", "st_vo_henshin"]:
+		if int(g.snd_n.get(ev, 0)) == 0:
+			bad.append(ev + " not played")
+	var summons := 0
+	for kp in g.K:
+		summons += int(g.snd_n.get("st_vo_summon_" + str(g.KAIJU[int(g.K[kp].nm)][0]).to_lower(), 0))
+	if summons < g.K.size():
+		bad.append("kaiju summons heard %d of %d" % [summons, g.K.size()])
+	m["heroes"] = g.HR.size()
+	m["kaiju"] = g.K.size()
+	m["colours"] = colours.size()
+	m["events"] = need.size()
+	m["clips"] = clips
+	if not bad.is_empty():
+		m["bad"] = bad.slice(0, 8)
+	finish(bad.is_empty(), "a colour's voice line is wrong, unheard or missing (see bad)")
+
+
+# ------------------------------------------------------------------ the whole match
+
+## Sounds that must have played on a screen during a full bot match (sentai_match, the host's own view) and on
+## a real --join client's (sentai_net): every phase. "x*" = any event starting with x.
+const SND_MATCH := ["st_vo_title", "st_vo_henshin", "st_vo_summon_*", "st_telop", "st_punch", "st_vo_call_*", "st_pose_boom",
+	"st_kaiju_step", "st_swipe", "st_roar", "st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_fly", "st_limb_lock",
+	"st_gattai_hit", "st_vo_kansei", "st_robot_step", "st_robot_punch", "st_vo_sp_*"]
+const SND_PHASE3 := ["st_vo_final_form", "st_vo_super_gattai", "st_vo_super_kansei"]
+const SND_NET := ["st_vo_title", "st_vo_henshin", "st_vo_summon_*", "st_telop", "st_vo_call_*", "st_pose_boom", "st_kaiju_step", "st_roar",
+	"st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_lock", "st_gattai_hit", "st_vo_kansei", "st_robot_step",
+	"st_vo_final_form", "st_vo_super_gattai", "st_vo_super_kansei"]
+const CAPS_NET := ["FIGHT!!", "KYODAIKA!!", "GATTAI!!", "FINAL FORM!!", "SUPER GATTAI!!"]
+
+
+static func snd_missing(want: Array, got: Dictionary) -> Array:
+	return want.filter(func(e): return not got.keys().any(func(q): return (str(q) == e or (e.ends_with("*") and str(q).begins_with(e.trim_suffix("*")))) and int(got[q]) > 0))
+
+
+func _snd_short(d: Dictionary) -> Dictionary:
+	var out := {}
+	for e in d:
+		out[str(e).trim_prefix("st_")] = d[e]
+	return out
+
+
+func _phase_list() -> Array:
+	var out: Array = []
+	for e in phases:
+		out.append("%d@%ds/%d%%" % [int(e[1]), int(e[2]), int(e[3])])
+	return out
+
+
+func _match_done() -> void:
+	m["players"] = g.game.players_by_peer.size()
+	m["phases"] = _phase_list()
+	var order_ok := true
+	var top := 0
+	var last := {}
+	for e in phases:
+		if int(e[1]) < int(last.get(int(e[0]), 0)):
+			order_ok = false
+		last[int(e[0])] = int(e[1])
+		top = maxi(top, int(e[1]))
+	m["phase_order_ok"] = order_ok
+	m["top_phase"] = top
+	for k in m.keys():
+		if str(k).begins_with("fx_") or k in ["arm_hits", "doubles", "collateral"]:
+			m.erase(k)
+	var want := SND_MATCH.duplicate()
+	if top >= 3:
+		want.append_array(SND_PHASE3)
+	var missing := snd_missing(want, g.snd_n)
+	m["snd_n"] = g.snd_n.size()
+	if not missing.is_empty():
+		m["snd_missing"] = missing
+	finish(order_ok and top >= 2 and m.has("winner") and int(m.players) == g.FILL_TO and missing.is_empty(),
+		"expected phases in order reaching at least the giant battle, a winner, 6 players, and every key sound")
+
+
+func finish(ok: bool, why: String) -> void:
+	if done:
+		return
+	done = true
+	if not ok:
+		m["FAIL"] = why
+	if Net.lab != "sentai_match":
+		m["phases"] = _phase_list()
+	g.lab_report()
+
+
+# ================================================================== net lab (a real --join client)
+
+var _kid := 0
+var _net_t := 0.0
+var _pace_us := 0
+var _pace_n := 0
+var _nc_sent := false
+var _nc_t := 0.0
+
+
+## Every frame on every peer (host: paces the net lab; client: watches).
+func process(dt: float) -> void:
+	if Net.lab == "sentai_net" and g.game != null and g.game.is_server:
+		_net_host(dt)
+	elif Net.lab == "sentai_net_client":
+		_net_client(dt)
+	elif Net.lab.begins_with("sentai_shot") and g.view != null:
+		_shot_fx()
+
+
+func _net_host(_dt: float) -> void:
+	if done:
+		return
+	# --fixed-fps runs frames flat out: hold each to its 60 Hz slot so the client sees a real-time match.
+	if _pace_us == 0:
+		_pace_us = Time.get_ticks_usec()
+	_pace_n += 1
+	var due := _pace_us + _pace_n * 1000000 / 60
+	var now := Time.get_ticks_usec()
+	if due > now:
+		OS.delay_usec(due - now)
+	elif now - due > 200000:
+		_pace_us = now
+		_pace_n = 0
+	_net_t += g.get_process_delta_time()
+	if _kid == 0 and Net._port != 0 and _net_t > 1.0:
+		var args := PackedStringArray(["--headless"])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Viewer", "--lab=sentai_net_client"])
+		_kid = OS.create_process(OS.get_executable_path(), args)
+	if _net_t > 215.0 and not done:
+		net_finish({"FAIL": "timeout"})
+
+
+func net_finish(d: Dictionary) -> void:
+	if _kid > 0:
+		OS.kill(_kid)
+		_kid = 0
+	m.merge(d, true)
+	m["phases"] = _phase_list()
+	done = true
+	g.lab_report()
+
+
+## (server) the client's report: what it saw and heard.
+func net_report(client: int, d: Dictionary) -> void:
+	d["client_is_peer"] = Net.is_peer(client)
+	d["client_role"] = "kaiju" if g.K.has(client) else ("hero" if g.HR.has(client) else "none")
+	var heard: Dictionary = d.get("snd", {})
+	var missing := snd_missing(SND_NET, heard)
+	if not missing.is_empty():
+		d["snd_missing"] = missing
+	d["snd"] = heard.size()
+	var caps: Array = d.get("cap_list", [])
+	var no_caps := CAPS_NET.filter(func(c): return not caps.has(c))
+	if not no_caps.is_empty():
+		d["caps_missing"] = no_caps
+	d.erase("cap_list")
+	var seen: Array = d.get("phases_seen", [])
+	var ok: bool = int(d.get("states", 0)) > 100 and bool(d.get("saw_robot", false)) and bool(d.get("saw_super", false)) \
+		and seen == [1, 2, 3] and int(d.get("fx_hit", 0)) > 0 and int(d.get("flat_max", 0)) > 0 and bool(d.get("client_is_peer", false)) \
+		and missing.is_empty() and no_caps.is_empty()
+	if not ok:
+		d["FAIL"] = "the client didn't see (or hear) all three phases"
+	net_finish(d)
+
+
+func _net_client(dt: float) -> void:
+	_nc_t += dt
+	var lc: Dictionary = g.lab_c
+	var seen: Array = lc.get("phases_seen", [])
+	for k in g._cl.get("k", []):
+		var ph := int(k[16])
+		if seen.is_empty() or int(seen[-1]) != ph:
+			if not seen.has(ph):
+				seen.append(ph)
+	lc["phases_seen"] = seen
+	for s in g._cl.get("s", []):
+		if int(s[0]) in [2, 3]:
+			lc["saw_robot"] = true
+		if int(s[12]) == 2:
+			lc["saw_super"] = true
+	if g.view != null:
+		lc["hitstops"] = g.view.n_hitstop
+	var end: bool = str(g._cl.get("ph", "")) == "post" or _nc_t > 200.0
+	if end and not _nc_sent and g.multiplayer.has_multiplayer_peer():
+		_nc_sent = true
+		lc["ended_in"] = snappedf(_nc_t, 0.1)
+		lc["snd"] = _snd_short(g.snd_n)
+		var full := {}
+		for e in g.snd_n:
+			full[e] = g.snd_n[e]
+		lc["snd"] = full
+		g.rpc_id(1, "_s_net_report", lc)
+
+
+# ------------------------------------------------------------------ screenshots
+
+var _sfx_t := 0.0
+
+
+## (screenshots) keep the spectacle on screen at the moment the picture is taken.
+func _shot_fx() -> void:
+	var v = g.view
+	_sfx_t += g.get_process_delta_time()
+	if Net.lab == "sentai_shot_finish" and not v.ui.frozen:   # hold the FINAL ATTACK at the moment asked for
+		var at := 0.6 if OS.get_cmdline_user_args().has("--shot-at=cut") else 3.0
+		if not v.ui._final.is_empty() and float(v.ui._final.age) >= at:
+			v.ui.frozen = true
+			v.frozen = true
+	if v.frozen and int(g.SQ[0].st) == 3:
+		g.SQ[0].t = 99.0   # (and the server holds the boom: the match mustn't end under the picture)
+	if Net.lab == "sentai_shot_hit" and _sfx_t > 0.2:
+		_sfx_t = 0.0
+		var kp := _kp()
+		var kb = g._pl(kp) if kp != 0 else null
+		if kb != null:
+			var cam: Camera3D = g.get_viewport().get_camera_3d()
+			if cam != null:
+				v.ui.impact(cam.unproject_position(kb.global_position + Vector3.UP), Color(1.0, 0.3, 0.2), 1.8)
+			v.hitstop = 0.15

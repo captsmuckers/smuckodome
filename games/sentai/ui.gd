@@ -1,14 +1,29 @@
 extends Control
-## SENTAI vs KAIJU screen layer: variety-TV captions (this game's exception to the no-screen-text rule),
-## a thin city meter + HP bars along the top, and sync pips + a beat ring while a GATTAI / FINAL ATTACK
-## window is open. Fed from the synced state by game.gd (feed()).
+## SENTAI vs KAIJU screen layer: big one-word anime title cards (this game's exception to the no-screen-text
+## rule: never instructions), a thin city meter + HP bars and a three-step phase strip along the top, sync pips +
+## a beat ring while a GATTAI / FINAL ATTACK window is open, and the combat spectacle: impact flashes, impact
+## frames with speed lines, a special move's cut-in, the FINAL ATTACK's cut-in and freeze frame, and a tint per
+## phase. Fed from the synced state by view.gd (feed()).
 
 var st := {}          # the last synced state
 var me := 0
+var phase := 1        # my fight's phase (1 street, 2 giant, 3 final form)
+var hold := false     # hit-stop: the speed lines hold still
+var frozen := false   # (screenshots) everything on this layer holds
 var _caps: Array = [] # [text, sub, colour, age]
 var _t := 0.0
 var font: Font
 var cap_t := 2.2      # seconds a caption stays (screenshot labs keep them longer)
+var _flash := [Color.WHITE, 0.0]
+var _impacts: Array = []   # [screen pos, colour, strength, age]
+var _card := {}            # {text, colour, age, mine}
+var _final := {}           # {cols, dur, age}
+var _freeze := {}          # {dur, age}
+var _tint := Color(0, 0, 0, 0)
+
+const PHASES := ["STREET", "GIANT", "FINAL"]
+const IMPACT_FRAME := 0.07   # the inverted frame at a big hit, then the speed lines
+const LINES_T := 0.32
 
 
 func _ready() -> void:
@@ -17,22 +32,75 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 
 
-func feed(d: Dictionary, my_id: int) -> void:
+func feed(d: Dictionary, my_id: int, ph := 1) -> void:
 	st = d
 	me = my_id
+	phase = ph
 	_fed_at = _t
-	queue_redraw()
 
 
 func caption(text: String, sub: String, c: Color) -> void:
 	_caps = [[text, sub, c, 0.0]]   # one telop at a time: the newest replaces the last
 
 
+func flash(c: Color, a: float) -> void:
+	if a > float(_flash[1]) and not frozen:
+		_flash = [c, a]
+
+
+## A big hit at a point on screen: an impact frame, then speed lines rushing at it.
+func impact(at: Vector2, c: Color, s: float) -> void:
+	_impacts.append([at, c, s, 0.0])
+	if _impacts.size() > 3:
+		_impacts.pop_front()
+
+
+## A special move's name: a slanted band across the lower screen in the hero's colour.
+func card(text: String, c: Color, mine: bool) -> void:
+	_card = {"text": text, "c": c, "age": 0.0, "mine": mine}
+
+
+## The FINAL ATTACK's cut-in: the squad's colours slash across the screen with the saber's name.
+func final_cut(cols: Array, dur: float) -> void:
+	_final = {"cols": cols, "dur": dur, "age": 0.0}
+
+
+## The freeze frame before the boom: the screen holds, inverted, with a white slash across it.
+func freeze_frame(dur: float) -> void:
+	_freeze = {"dur": dur, "age": 0.0}
+
+
 func _process(dt: float) -> void:
+	if frozen:
+		queue_redraw()
+		return
 	_t += dt
 	for c in _caps:
 		c[3] = float(c[3]) + dt
 	_caps = _caps.filter(func(c): return float(c[3]) < cap_t)
+	_flash[1] = maxf(0.0, float(_flash[1]) - dt * 2.5)
+	for i in _impacts:
+		if not hold:
+			i[3] = float(i[3]) + dt
+	_impacts = _impacts.filter(func(i): return float(i[3]) < IMPACT_FRAME + LINES_T)
+	if not _card.is_empty():
+		_card.age = float(_card.age) + dt
+		if float(_card.age) > 1.3:
+			_card = {}
+	if not _final.is_empty():
+		_final.age = float(_final.age) + dt
+		if float(_final.age) > float(_final.dur) + 0.3:
+			_final = {}
+	if not _freeze.is_empty():
+		_freeze.age = float(_freeze.age) + dt
+		if float(_freeze.age) > float(_freeze.dur):
+			_freeze = {}
+	var want := Color(0, 0, 0, 0)
+	if phase == 2:
+		want = Color(1.0, 0.5, 0.15, 0.10)
+	elif phase >= 3:
+		want = Color(0.75, 0.05, 0.25, 0.22)
+	_tint = _tint.lerp(want, 1.0 - exp(-2.0 * dt))
 	queue_redraw()
 
 
@@ -48,31 +116,96 @@ func _bar(at: Vector2, w: float, frac: float, col: Color, label: String, mark :=
 
 func _draw() -> void:
 	var vs := get_viewport_rect().size
-	if not st.is_empty() and str(st.get("ph", "play")) == "play":
+	var playing: bool = not st.is_empty() and str(st.get("ph", "play")) == "play"
+	if playing:
+		_draw_tint(vs)
+	_draw_impacts(vs)
+	if playing:
 		_draw_bars(vs)
 		_draw_sync(vs)
+	_draw_card(vs)
+	_draw_final(vs)
 	_draw_caps(vs)
+	if float(_flash[1]) > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(Color(_flash[0]).lightened(0.6), float(_flash[1])))
+
+
+## The phase's colour at the edges of the screen: warm for the giant battle, a red glow for the final form.
+func _draw_tint(vs: Vector2) -> void:
+	if _tint.a < 0.01:
+		return
+	var steps := 6
+	for i in steps:
+		var a := _tint.a * (1.0 - float(i) / steps)
+		var w := vs.x * 0.035 * (i + 1)
+		var c := Color(_tint, a * 0.45)
+		draw_rect(Rect2(0, 0, w, vs.y), c)
+		draw_rect(Rect2(vs.x - w, 0, w, vs.y), c)
+		draw_rect(Rect2(0, 0, vs.x, w * 0.6), c)
+		draw_rect(Rect2(0, vs.y - w * 0.6, vs.x, w * 0.6), c)
+
+
+## Impact frames (an inverted, high-contrast frame for a few hundredths of a second) and speed lines.
+func _draw_impacts(vs: Vector2) -> void:
+	for i in _impacts:
+		var at: Vector2 = i[0]
+		var c: Color = i[1]
+		var s: float = i[2]
+		var age: float = i[3]
+		if age < IMPACT_FRAME:
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.02, 0.05, 0.55))
+			_lines(vs, at, Color(1, 1, 1, 0.95), 26, 1.0, s)
+			draw_circle(at, 40.0 * s, Color(1, 1, 1, 0.95))
+		else:
+			var u := (age - IMPACT_FRAME) / LINES_T
+			_lines(vs, at, Color(c.lightened(0.5), 0.75 * (1.0 - u)), 22, 1.0 - u * 0.5, s)
+
+
+## Radial anime speed lines converging on `at`, from outside the screen to `inner` of the way in.
+func _lines(vs: Vector2, at: Vector2, c: Color, n: int, reach: float, s: float) -> void:
+	var r := vs.length()
+	var seed_v := int(_t * 30.0) if not hold else 7
+	for k in n:
+		var h := absi(hash(Vector2i(k, seed_v))) % 1000 / 1000.0
+		var a := TAU * (float(k) + h * 0.8) / n
+		var d := Vector2(cos(a), sin(a))
+		var inner := lerpf(0.18, 0.42, h) * vs.y * (1.6 - reach * 0.6) / maxf(s, 0.8)
+		var w := lerpf(2.0, 7.0, h) * minf(s, 2.0)
+		draw_line(at + d * inner, at + d * r, c, w)
 
 
 func _draw_bars(vs: Vector2) -> void:
 	var w := minf(360.0, vs.x * 0.3)
 	var x0 := vs.x * 0.5 - w * 0.5
+	# the three phases of the fight, the current one lit
+	var pw := w / 3.0
+	for i in 3:
+		var at := Vector2(x0 + i * pw, 86)
+		var cur := i + 1 == phase
+		var done := i + 1 < phase
+		var col: Color = [Color(1.0, 0.85, 0.2), Color(1.0, 0.5, 0.15), Color(0.95, 0.2, 0.5)][i]
+		draw_rect(Rect2(at + Vector2(2, 0), Vector2(pw - 4, 18)), Color(0, 0, 0, 0.55))
+		if cur or done:
+			draw_rect(Rect2(at + Vector2(4, 2), Vector2(pw - 8, 14)), col if cur else col.darkened(0.6))
+		var tx: String = PHASES[i]
+		var tw := font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(font, at + Vector2(pw * 0.5 - tw * 0.5, 14), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.05, 0.05, 0.1) if cur else Color(1, 1, 1, 0.6))
 	var ct: float = st.get("ct", 0.0)
-	var tg: float = st.get("tg", 0.55)
-	_bar(Vector2(x0, 118), w, ct / maxf(tg, 0.01), Color(0.95, 0.55, 0.15), "CITY DOWN  %d%% / %d%%" % [roundi(ct * 100.0), roundi(tg * 100.0)])
-	var y := 148.0
+	var tg: float = st.get("tg", 0.6)
+	_bar(Vector2(x0, 128), w, ct / maxf(tg, 0.01), Color(1.0, 0.3, 0.1) if bool(st.get("bn", false)) else Color(0.95, 0.55, 0.15), "CITY DOWN  %d%% / %d%%" % [roundi(ct * 100.0), roundi(tg * 100.0)])
+	var y := 158.0
 	for k in st.get("k", []):
 		var nm: String = str(k[7]) if k.size() > 7 else "KAIJU"
-		var giant: bool = int(k[1]) >= 2
-		var grow: float = float(k[3])
-		var col := Color(0.55, 0.9, 0.3) if not giant else Color(0.85, 0.25, 0.85)
+		var giant: bool = int(k[1]) >= 1
+		var col := Color(0.55, 0.9, 0.3) if not giant else (Color(0.95, 0.2, 0.55) if int(k[11]) >= 2 else Color(0.85, 0.25, 0.85))
 		_bar(Vector2(x0, y), w * 0.48, float(k[2]), col, nm)
-		if int(k[1]) == 0:   # small: the grow meter beside it
-			_bar(Vector2(x0 + w * 0.52, y), w * 0.48, grow, Color(1.0, 0.35, 0.3), "GROW")
+		if int(k[1]) == 0:   # human size: the grow meter beside it
+			_bar(Vector2(x0 + w * 0.52, y), w * 0.48, float(k[3]), Color(1.0, 0.35, 0.3), "GROW")
 		y += 28.0
 	for s in st.get("s", []):
 		if int(s[0]) >= 2 and int(s[0]) <= 4:
-			_bar(Vector2(x0, y), w * 0.48, float(s[1]), Color(0.3, 0.75, 1.0), "DAI-YARDOH" if st.get("s", []).size() < 2 else "DAI-YARDOH %d" % (st.get("s", []).find(s) + 1))
+			var nm := "SUPER DAI-YARDOH" if int(s[12]) == 2 else "DAI-YARDOH"
+			_bar(Vector2(x0, y), w * 0.48, float(s[1]), Color(1.0, 0.8, 0.3) if int(s[12]) == 2 else Color(0.3, 0.75, 1.0), nm if st.get("s", []).size() < 2 else "%s %d" % [nm, st.get("s", []).find(s) + 1])
 			y += 28.0
 
 
@@ -116,13 +249,69 @@ func _since_feed() -> float:
 	return _t - _fed_at
 
 
+## A special's cut-in: a slanted band in the hero's colour slides in, the name punches out, it slides away.
+func _draw_card(vs: Vector2) -> void:
+	if _card.is_empty():
+		return
+	var age: float = _card.age
+	var c: Color = _card.c
+	var slide := 1.0 - pow(1.0 - clampf(age / 0.14, 0.0, 1.0), 3.0)
+	var out := clampf((age - 1.0) / 0.3, 0.0, 1.0)
+	var y := vs.y * (0.6 if bool(_card.mine) else 0.66)
+	var h := 70.0 if bool(_card.mine) else 48.0
+	var x := lerpf(-vs.x, 0.0, slide) + out * vs.x
+	draw_set_transform(Vector2(x, y), -0.06, Vector2.ONE)
+	draw_rect(Rect2(-20, -h * 0.5 - 6, vs.x + 40, h + 12), Color(0.03, 0.03, 0.06, 0.85))
+	draw_rect(Rect2(-20, -h * 0.5, vs.x + 40, h), Color(c, 0.92))
+	for k in 6:   # speed stripes in the band
+		var sx := fmod(k * 197.0 + age * 2400.0, vs.x + 200.0) - 100.0
+		draw_line(Vector2(sx, -h * 0.4), Vector2(sx + 140, -h * 0.4), Color(1, 1, 1, 0.35), 3.0)
+	var size := int(h * 0.8)
+	var text: String = _card.text
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var o := Vector2(vs.x * 0.5 - tw * 0.5, size * 0.36)
+	draw_string_outline(font, o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 14, Color(0.05, 0.05, 0.1))
+	draw_string(font, o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The FINAL ATTACK, TV style: the squad's colour stripes cut across with the saber's name (0-1 s), then the
+## freeze frame (inverted, a white slash across the screen) just before the boom.
+func _draw_final(vs: Vector2) -> void:
+	if not _final.is_empty():
+		var age: float = _final.age
+		var cols: Array = _final.cols
+		var a := clampf(1.0 - (age - 1.3) / 0.3, 0.0, 1.0)
+		if a > 0.0:
+			var slide := 1.0 - pow(1.0 - clampf(age / 0.25, 0.0, 1.0), 3.0)
+			draw_set_transform(Vector2(vs.x * 0.5, vs.y * 0.45), -0.35, Vector2.ONE)
+			var bw := vs.x * 1.6
+			for i in cols.size():
+				var off := (i - (cols.size() - 1) * 0.5) * 26.0
+				var x := lerpf(bw * (1.0 if i % 2 == 0 else -1.0), 0.0, slide)
+				draw_rect(Rect2(x - bw * 0.5, off - 11, bw, 22), Color(cols[i], a))
+			var text := "HEDGE-CLIPPER SABER!!"
+			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
+			draw_string_outline(font, Vector2(-tw * 0.5, 120), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, 18, Color(0.05, 0.05, 0.1, a))
+			draw_string(font, Vector2(-tw * 0.5, 120), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(1.0, 0.9, 0.3, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if not _freeze.is_empty():
+		var age: float = _freeze.age
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.97, 0.95, 0.9, 0.35 if int(age * 20.0) % 2 == 0 else 0.2))
+		var cut := clampf(age / 0.12, 0.0, 1.0)
+		var a0 := Vector2(-40, vs.y * 0.85)
+		var a1 := Vector2(vs.x + 40, vs.y * 0.15)
+		draw_line(a0, a0.lerp(a1, cut), Color(0.05, 0.05, 0.08), 30.0)
+		draw_line(a0, a0.lerp(a1, cut), Color(1, 1, 1), 14.0)
+
+
 func _draw_caps(vs: Vector2) -> void:
 	var i := 0
 	for c in _caps:
 		var age: float = c[3]
 		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - age * 6.0)
 		var a := clampf((cap_t - age) * 3.0, 0.0, 1.0)
-		var size := int(84 * pop)
+		var size := int(96 * pop)
 		var text: String = c[0]
 		var col: Color = c[2]
 		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
