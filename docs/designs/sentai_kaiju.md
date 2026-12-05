@@ -141,14 +141,11 @@ stingers and voices sit 2-4 dB under the announcer (`announce_big`).
 | Phase | Event (`st_...`) | When | What it is | Sources |
 |---|---|---|---|---|
 | Captions | `telop` (3) | every caption (UI) | whoosh + taiko + brass stab + cymbal | synth |
-| | `vo_henshin` | "HENSHIN!!" (new caption: start of each episode) | shouted "hen-SHIIN!!" | synth voice |
-| | `vo_kyodaika`, `vo_gattai`, `vo_gattai_q`, `vo_final` | KYODAIKA!! / GATTAI!! / GATTAI!? (rising, a question) / FINAL ATTACK!! ("FAI-NARU A-TA-KKU!!") | shouted words | synth voice |
-| | `vo_team` | team pose caption | the squad yelling "YAADO-RENJAA!!" together (6 detuned voices) | synth voice |
+| | `vo_*` | every caption's shout, the heroes' own lines, the kaiju, the narrator | VOICEVOX voices: see **Voices** below | VOICEVOX |
 | | `alarm` | "NOW! FINAL ATTACK!" | urgent brass triplet + taiko | synth |
 | Heroes | `punch` (4) | punch lands; pitch 1.0 / 1.14 up the combo | punch + snap + whoosh | Kenney impactPunch_medium + synth |
 | | `whiff` (3) | punch hits nothing | small whoosh | Kenney woosh + synth |
 | | `combo` (3) | 3rd hit = COMBO | heavy punch, boom, bell, sparkle, "COMBO!" | Kenney impactPunch_heavy, Voiceover Fighter `combo` + synth |
-| | `pose_vo` (4) | pose; pitch per colour | whoosh + kiai "HA!" / "TOH!" / "YAH!" / "SHAA!" | Kenney woosh + synth voice |
 | | `pose_boom` (4) | the coloured explosion behind the pose | explosion + sparkle arpeggio + chime | Kenney explosionCrunch + synth |
 | | `team_pose` (2) | team pose | 6 stacked explosions, gong, cymbal, crowd cheer, sparkle | Kenney explosionCrunch + synth crowd/gong |
 | | `hero_hit` (3) | a hero gets knocked (0.8 s gap per hero) | punch + grunt + slide whistle | Kenney impactPunch_heavy + synth voice |
@@ -179,6 +176,24 @@ stingers and voices sit 2-4 dB under the announcer (`announce_big`).
 | | `saber_shing` (2), `slash` (2) | the saber comes out / comes down (timed from the drawn animation) | scrape + ringing blade + sparkle / huge whoosh + slice + taiko | Kenney swordMetal, woosh + synth |
 | | `final_boom` (2) | the kaiju explodes | 5 stacked explosions, sub, gong, crackle | Kenney explosionCrunch, lowFrequency_explosion + synth |
 | | `victory` (2), `defeat` (2) | kaiju defeated (UI) / THE CITY HAS FALLEN | brass fanfare + gong + cheering / sad descending brass (+ a gloating roar) | synth |
+
+## Voices (VOICEVOX, 2026-12-04)
+The robot-announcer placeholders (`vo_*`, `pose_vo`) are replaced by real voice lines from the VOICEVOX ENGINE,
+cast by the owner from two rounds of samples. `games/sentai/gen_voices.py` makes every clip (start the engine,
+run it, then `godot --headless --path . --import`): hand-accented kana, the approved delivery settings, lead
+silence cut so a line lands on its cue, -14 LUFS mono Ogg. 58 clips in 46 events, about 0.75 MB. Credits:
+`audio/CREDITS.txt` (shown under Settings > Credits) with each voice's `VOICEVOX:<name>`.
+
+| Who | Voice | Lines (`st_...`) | When |
+|---|---|---|---|
+| The squad (RED's voice) | 青山龍星 熱血 | `vo_henshin` "HENSHIN!", `vo_gattai_q` "MINNA, GATTAI DA!", `vo_gattai` "GATTAI!", `vo_kansei` "DAI-YARDOH, KANSEI!", `vo_final` "FINAL ATTACK, HEDGE-CLIPPER SABER!", `vo_team` "TEIEN SENTAI... YARDRANGER!" | the captions; `vo_kansei` when the robot is whole |
+| Each hero (own voice per colour slot, both squads) | RED/BLACK 青山龍星 熱血, BLUE/WHITE 白上虎太郎, YELLOW/ORANGE 九州そら, GREEN/PURPLE 冥鳴ひまり, PINK/SILVER 四国めたん, GOLD 青山龍星 不機嫌 | `vo_call_<colour>` roll call ("AKARANGER!"), `vo_<slot>_kiai` (3: TOH!/HAA!/SEIYA!), `vo_<slot>_yatta`, `vo_<slot>_nani` | pose: the roll call on a hero's first pose and 35% after, else a kiai; YATTA from up to 3 pilots when the kaiju blows up; NANI from one hero as the kaiju grows. Positional, from the hero; the second squad a touch lower |
+| The kaiju | 玄野武宏 ツンギレ (pitched down, driven) | `vo_summon_<kaiju>` "IDEYO, MOWGARON!", `vo_kyodaika`, `vo_laugh`, `vo_kaiju_nani` | summon after HENSHIN; KYODAIKA caption; laugh when the robot falls or the city does; NANI when it's knocked to its knees |
+| The narrator | 麒ヶ島宗麟 | `vo_title` "TEIEN SENTAI... YARDRANGER!!", `vo_jikai` "JIKAI... OTANOSHIMI NI!" | title over the first countdown; jikai in the break after each episode but the last |
+
+Hero lines are capped in `scripts/audio.gd` (`GROUP_CAP` `st_vo_`: 3 at once, so pose spam can't stack) and
+keep their pitch (`STEADY`: 1.5% wobble instead of 8%). Lab `sentai_voices` (14 players: two full squads)
+checks each colour's call / kiai / yatta / nani goes out as that colour's voice, is played, and has clips.
 
 Labs: `sentai_match` (the host's own screen must play the core set `SND_MATCH`) and `sentai_net` (the real
 `--join` client must hear `SND_NET`, every phase from HENSHIN to the robot's footsteps); both print the counts.

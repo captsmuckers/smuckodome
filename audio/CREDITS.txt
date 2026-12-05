@@ -1,7 +1,15 @@
 Sounds and music: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
 kart_engine, kart_skid, kart_horn, kart_beepback, kart_beep, kart_go: synthesized for SmuckoDome (numpy), CC0.
 pb_* (the COSMIC COOKOUT pinball's 28 sounds): synthesized for SmuckoDome (tools/gen_pinball_sfx.py), CC0.
-st_* (SENTAI vs KAIJU's 47 sound events, 118 files, incl. the shouted HENSHIN/GATTAI/KYODAIKA/FINAL ATTACK voices): synthesized for SmuckoDome (games/sentai/gen_sfx.py), CC0, with re-processed layers from Kenney's Impact, Sci-Fi, Foley and Voiceover Fighter packs (www.kenney.nl, CC0). Event-by-event list: docs/designs/sentai_kaiju.md.
+st_* except st_vo_* (SENTAI vs KAIJU's sound effects): synthesized for SmuckoDome (games/sentai/gen_sfx.py), CC0, with re-processed layers from Kenney's Impact, Sci-Fi, Foley and Voiceover Fighter packs (www.kenney.nl, CC0). Event-by-event list: docs/designs/sentai_kaiju.md.
+st_vo_* (SENTAI vs KAIJU's voices): made with VOICEVOX (voicevox.hiroshiba.jp) by games/sentai/gen_voices.py, used under each voice's terms. Not CC0: anyone reusing these clips must follow the VOICEVOX terms and each voice's own terms (for 青山龍星 / 白上虎太郎 / 玄野武宏 / 麒ヶ島宗麟: virvoxproject.com "VOICEVOXの利用規約") and keep the credits below.
+VOICEVOX:青山龍星
+VOICEVOX:白上虎太郎
+VOICEVOX:九州そら
+VOICEVOX:四国めたん
+VOICEVOX:冥鳴ひまり
+VOICEVOX:玄野武宏
+VOICEVOX:麒ヶ島宗麟
 lw_*, dl_*, kart_lap, kart_final, kart_finish, cs_* (Lunch Wars combat, Deadline guns and coworkers, kart laps, casino cards / chips / roulette): Kenney CC0 packs (Impact Sounds, RPG Audio, Casino Audio, Digital Audio) and sounds synthesized for SmuckoDome (tools/gen_combat_sfx.py), CC0.
 Sound pass 2026-12-04 (tools/gen_game_sfx.py), all CC0:
   from Kenney packs (Impact Sounds, Sci-Fi Sounds, RPG Audio, Interface Sounds, Foley Sounds), trimmed and level-matched:
