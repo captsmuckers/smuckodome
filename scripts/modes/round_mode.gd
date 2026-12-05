@@ -53,6 +53,7 @@ const TWO_ITS_FROM := 8          # 1 vs All: this many players or more = two ITs
 static var it_turns := {}
 
 var round_time := 60.0       # seconds per round (set in _init)
+var quiet_go := false        # opt-in: no "GO!" banner when a round starts (The Floor Is Lava: no on-screen text)
 var round_n := 0             # 1..ROUNDS
 var round_left := 0.0
 var round_wins := {}         # peer -> rounds won
@@ -404,7 +405,8 @@ func server_tick(dt: float) -> void:
 					_roster_built = true
 					for pid in super.everyone():
 						_round_ids[pid] = true   # whoever joined during the countdown plays
-				game.announce("GO!", true)
+				if not quiet_go:
+					game.announce("GO!", true)
 		"play":
 			if not overtime:
 				round_left -= dt

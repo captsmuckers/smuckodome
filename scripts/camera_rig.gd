@@ -159,10 +159,17 @@ func _process(dt: float) -> void:
 				var want := atan2(-vf.x, -vf.z)
 				yaw = lerp_angle(yaw, want, 1.0 - exp(-2.5 * dt))
 	focus += focus_offset
+	# Indoor modes (opt-in): mode.cam_bounds(focus) -> AABB of the room the view belongs in (size zero = none).
+	# The pivot stays in it and the arm never leaves it (The Floor Is Lava's closed rooms stacked in a tower).
+	var cam_room := AABB()
+	if game.mode.has_method("cam_bounds"):
+		cam_room = game.mode.cam_bounds(focus)
 	arm.clear_excluded_objects()
 	for r in excl:
 		arm.add_excluded_object(r)
 	global_position = global_position.lerp(focus, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(focus) < 12.0 else focus
+	if cam_room.size != Vector3.ZERO:
+		global_position = room_clamp(global_position, cam_room, ROOM_MARGIN)
 	if override_xf == null and game.hud != null and game.hud.last_hud.has("pregame") and watch_peer == 0:
 		if _fly == null or not is_same(_fly_mode, game.mode):
 			_fly = Flyover.plan(game.mode)
@@ -208,6 +215,29 @@ func _process(dt: float) -> void:
 	var want := dist * lerpf(1.0, UP_SHORTEN, _up()) * lerpf(1.0, 0.72, _zm)
 	# Scenery with no collider (the houses and trees round a level, Build.cam_block) stops the arm too.
 	arm.spring_length = Build.cam_clear(arm.global_position, arm.global_basis.z.normalized(), want)
+	if cam_room.size != Vector3.ZERO:
+		arm.spring_length = minf(arm.spring_length, room_exit(arm.global_position, arm.global_basis.z.normalized(), cam_room, ROOM_MARGIN))
+
+
+const ROOM_MARGIN := 0.35   # the camera keeps this far inside a mode's cam_bounds room (its sphere is 0.25)
+
+
+## p moved inside `box` shrunk by `m` on every side.
+static func room_clamp(p: Vector3, box: AABB, m: float) -> Vector3:
+	var lo := box.position + Vector3.ONE * m
+	var hi := box.end - Vector3.ONE * m
+	return Vector3(clampf(p.x, lo.x, maxf(lo.x, hi.x)), clampf(p.y, lo.y, maxf(lo.y, hi.y)), clampf(p.z, lo.z, maxf(lo.z, hi.z)))
+
+
+## How far from `o` (inside `box`) along unit `d` until `m` short of the box's side.
+static func room_exit(o: Vector3, d: Vector3, box: AABB, m: float) -> float:
+	var t := INF
+	for a in 3:
+		if d[a] > 1e-6:
+			t = minf(t, (box.end[a] - m - o[a]) / d[a])
+		elif d[a] < -1e-6:
+			t = minf(t, (box.position[a] + m - o[a]) / d[a])
+	return maxf(t, 0.0)
 
 
 ## 0 at level or below, 1 looking up at PITCH_MAX.
