@@ -228,8 +228,8 @@ func _foot() -> void:
 			m["poses"] = g.poses.values().reduce(func(a, b): return a + b, 0)
 			finish(bool(g.K[kp].by_hp) and int(m.poses) >= 2 and int(m.get("launches", 0)) >= 1 and int(m.get("specials", 0)) >= 1,
 				"kaiju didn't fall to the heroes, or no poses / launchers / specials")
-	if t > 90.0:
-		finish(false, "heroes never beat the kaiju in 90 s")
+	if t > 120.0:   # (passes ~60 s alone; slower under parallel load)
+		finish(false, "heroes never beat the kaiju in 120 s")
 
 
 func _hits() -> void:
