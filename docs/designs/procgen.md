@@ -225,3 +225,100 @@ find about a quarter fewer props in a generated house (their "that wasn't there 
 this round's house, and the clusters they learned are gone), and bot kids deliver fewer cookies through a
 generated living room (route 0 is walk.gd's shortest path, which hugs cover less than the hand-made route).
 Worth watching with people.
+
+## Batch D: server-side variety (2026-12-05)
+
+Four games whose layouts are server entities (props, kinematic tiles), so the seed never has to reach a client
+(the kart signs are the one exception: the box seed rides on the existing `_c_track` RPC). They still use
+`Seeded` + `LevelSeed` so a lab or a bug report can repeat a layout, and **seed 0 is today's layout**: every lab
+written before stays on it. Each game has a `<game>_procgen` lab (200 seeds through the generator + validator,
+each generated twice for determinism; nothing is built) and shows its seed only in the results details.
+
+### Yoga Ball Sumo (`games/bumper/game.gd`, prefix `bumper`)
+- **What varies, per round** (stream `["bumper", arena, round, seats, rings, attempt]`): outer tiles / deck boards
+  missing from the start (0-3 orbits of holes, outer ring 60 % of the time), 0-2 orbits of bumps on the ring
+  seams (a bollard, or a pool noodle lying along the seam; part of the outer ring's tile, so they drop with it),
+  and each ring's crumble pattern: `bite` (the classic one bite growing both ways, from a seeded start), `bites`
+  (d bites at once) or `scatter` (orbits in a random order).
+- **Fair by construction:** a ring only gets holes / bumps if its tiles have a rotational symmetry d that divides
+  the seat count (largest d <= 8, found with `Seeded.rotate_n` on the tile centres), and each hole / bump comes
+  with its d copies. Round rings have 10 / 14 / 18 tiles, the deck's board layout is only 2-fold symmetric, so:
+  6 seats on the pool get 6-fold holes on the outer ring, 8 seats get 2-fold everywhere, and 5, 7, 11 or 13 seats
+  (no common divisor) leave those rings classic. That is why ~40 % of floors in the lab have no holes or bumps.
+- **Validator** (`_check`): every seat on a solid tile and >= 2 m from any hole or bump; the centre disc whole;
+  >= 80 % of the classic floor area; holes and bumps really d-symmetric with d dividing the seat count; each ring's
+  crumble order exactly its solid tiles. Reroll up to 6 times, then the classic floor.
+- **Lab `bumper_procgen`:** 200 seeds x the three arenas (seat counts 2-16, rounds 1-3). `--show-seats=N` prints
+  round 1 of seeds 1-40 (to pick one to look at).
+
+### Moving Day (`scripts/modes/moving_day.gd`, prefix `movers`)
+- **What varies, per match:** which room every movable item stands in (living / kitchen downstairs, bedroom /
+  bath upstairs), where in it, and a quarter turn. The item list and values are unchanged (`_defs()`, the same
+  table the classic house is built from). One plan for both houses: BLUE's house is the plan, RED's is its mirror
+  across the street (the `s` sign in `_furnish`, `Seeded.yaw_mirror_z` for the turn), so both teams have the same
+  stuff at the same distances.
+- **Fit rules:** an item's smallest horizontal side must fit the door minus 0.2 m: the front door (1.4 m, so
+  <= 1.2) for any room, the kitchen door (1.2 m, so <= 1.0) for the kitchen; upstairs only if it fits the stairs
+  (2.2 m wide) and weighs <= 70 kg (so the piano stays downstairs). The bed frame and mattress fit no door (they
+  go over the balcony rail) and Grandma stays in her living-room recliner: those three are pinned.
+- **Validator** (`_check_plan`): same items, each in a room it fits and inside it; nothing overlapping (0.15 m gap
+  when placing) or on the kept-clear zones (front door, both ends of the stairs, the kitchen door); then a
+  `walk.gd` grid per floor (0.35 m body): the front door, both stair ends, the kitchen door and the bedroom gap
+  connected, and every item with a side you can walk up to. Reroll up to 8 times, then the classic house.
+- **Lab `movers_procgen`:** also checks the two houses are exact mirror images with equal value.
+
+### Cul-de-sac Cup (`scripts/modes/kart/track.gd` + one line of candidates per track, prefix `kart`)
+- **The tracks don't change** (owner rule). Only the item-box rows: each track lists 6-8 candidate rows
+  (`row_cands`, the four classic ones among them); a box seed picks 4, jitters each ±0.15 of its segment, gives
+  it a pattern (`full`, `stagger`, `split` = two groups at the curbs with the middle open, `mouth` = all the
+  boxes on the side of a shortcut mouth just ahead) and puts each trash can on one curb or the other.
+- **The seed** is picked with the track (practice -> the real race on the same track keeps it) and sent with
+  `_c_track(track, cols, box_seed)`, because the YARD SALE signs are built on every peer.
+- **Validator** (`check_rows`): every box on the road (`road_dist < W/2 - 0.8`) and >= 6 m from a boost pad, a
+  track's `keep_away()` segments (Maple Court: the hedge ramp and Dad's van; Pinecone Park: the pond-jump ramp
+  and the mower's run; Back Alley: the garbage truck, the bins and the garage doors), a checkpoint line and any
+  grid slot; the sign off every road and shortcut and out of the water; rows >= 20 m of lap apart; every trash
+  can >= 2.5 m from a box and off the shortcut mouths, and a can moved to the other curb >= 16 m from a
+  `keep_away()` hazard (the sweep found one moved next to Back Alley's garbage truck). Note: every track has a
+  classic row that fails this validator (Maple Court and Back Alley: by a boost pad; Pinecone Park: by a
+  checkpoint line); seed 0 keeps them as they are, and a seeded race only picks a classic row at a jitter that passes.
+- **Lab `kart_procgen`:** per track; `--show` prints seeds 1-10.
+
+### Mow Your Stripes (`games/mow_your_stripes/game.gd`, prefix `mow`): a fairness fix
+- The gnomes used to be random per round and not mirrored. Now `_gnome_spots(seed, round, count)` draws the ones
+  on RED's half and copies each across the team axis (`Seeded.mirror_x`, the yaw with `yaw_mirror_x`); an odd one
+  stands on the axis facing along it. Same area and 5 m spacing as before. Labs (seed 0) get a fixed mirrored set.
+- **Lab `mow_procgen`:** 200 seeds x 3-6 gnomes: deterministic, mirrored (position and facing), spaced, on the lawn,
+  never short of gnomes.
+
+### Batch D numbers (2026-12-05)
+Validator labs (200 seeds, nothing built):
+
+| Lab | Result |
+|---|---|
+| `bumper_procgen` | 600 floors (3 arenas x 200 seeds, 2-16 seats): 0 rerolls, 0 fallbacks, 0 non-deterministic, 599 distinct; 1.75 hole tiles and 1.69 bumps per floor; 255 plain (no symmetry for that seat count, or none drawn); min solid share 0.81, min seat clearance 2.0 m; ~9 ms a seed |
+| `movers_procgen` | 200 plans: 106 rerolls (walk / clash), 0 fallbacks, 0 non-deterministic, 200 distinct, 0 house mismatches; ~11.7 of 18 items off their classic room; items per room: living 4.3, kitchen 4.4, bedroom 5.5, bath 3.8; 41 % of the value upstairs; ~21 ms a seed |
+| `kart_procgen` | per track 200 layouts, 0 rerolls, 0 fallbacks, 0 non-deterministic, 200 distinct; patterns about 30 % full / 30 % split / 30 % stagger / 10-18 % mouth; every candidate row used; ~50 % of cans flipped (fewer on Back Alley after the hazard rule); ~47 ms a seed |
+| `mow_procgen` | 800 layouts: all deterministic, mirrored, >= 5.0 m apart, on the lawn, none short; 800 distinct |
+
+Bot sweeps (`tools/seed_sweep.py -n 10`, seed 0 vs the mean / min-max of 10 seeds):
+
+| Lab | Field | Seed 0 | Seeded mean (min-max) |
+|---|---|---|---|
+| bumper_pool (8 bots) | knock-offs / rounds | 22 / 4 | 18.3 (12-22) / 3.4 (2-4) |
+| | tiles fallen, self-falls | 84, 1 | 54.5 (36-70), 1.9 (0-4) |
+| bumper_tramp | knock-offs / rounds | 21 / 4 | 19.6 (14-23) / 3.8 |
+| | match length (s) | 145 | 143 (91-166) |
+| bumper_deck | knock-offs / rounds | 17 / 3 | 18.2 (11-21) / 3.5 |
+| | match length (s) | 96 | 101 (58-128) |
+| mow_bots (4 v 4) | gnome hits, rams, rounds | 9, 33, 2 | 7.1 (3-16), 53.9 (34-71), 2.6 |
+| kart_court (6 karts, 1 lap) | race s, items got | 46.8, 6 | 46.4 (43.4-49.2), 6.5 (3-10) |
+| kart_park | race s, items got | 50.7, 9 | 49.1 (45.1-54.8), 9.6 (8-12) |
+| kart_alley | race s, items got | 51.6, 14 | 50.2 (45.8-53.5), 13.6 (9-20) |
+| movers_rules / movers_leave / team_id_moving | every field | | identical to seed 0 on all 10 seeds (they don't touch the furniture) |
+
+All 33 bumper, 30 movers and 10 mow runs passed. Knock-offs per round hold (pool 5.5 vs 5.4); fewer tiles fall on
+the pool because some start missing. One kart_alley run failed its `unstuck <= 4` check (5): every STUCK in those
+runs is CPU karts wedged at the garbage truck (93, -90), which seed 0 does too (2-4 a run, at the limit); seed
+109733 gets 2-6. Not a box-row problem (boxes have no collider and bots don't steer for them), but the lab is
+marginal there.

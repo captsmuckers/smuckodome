@@ -36,9 +36,13 @@ const ITEM_HOW := {"pie": "throw ahead", "sprinkler": "drop a trap", "gnome": "d
 const SPARK_COLORS := [Color(0.85, 0.85, 0.8), Color(0.35, 0.65, 1.0), Color(1.0, 0.55, 0.12), Color(1.0, 0.3, 0.85)]
 
 static var last_track := ""
+static var last_box_seed := 0   # (a practice round's real race on the same track keeps its box rows)
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
 
 var T = null                # the track (scripts/modes/kart/track.gd)
 var track_id := ""
+var box_seed := 0            # the item-box rows (scripts/modes/kart/track.gd apply_rows; 0 = classic). Rides on _c_track.
 var laps := LAPS
 var racers: Array = []      # Dictionaries, see _new_racer
 var by_pid := {}
@@ -102,11 +106,16 @@ func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server tells them which track (_c_track)
 	var t: String = game.replay_level if TRACKS.has(game.replay_level) else _pick_track()   # (after a practice round: the same track)
+	# Box rows: --kart-seed=N / --level-seed=N, 0 in labs, else random; the same again when the same track reloads
+	var bs := LevelSeed.pick(game, "kart")
+	if game.replay_level == t and t == last_track and LevelSeed.forced("kart") < 0 and Net.lab == "":
+		bs = last_box_seed
 	last_track = t
-	_set_track(t, _grid_cols())
+	last_box_seed = bs
+	_set_track(t, _grid_cols(), bs)
 	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
-			rpc_id(pid, "_c_track", t, T.grid_cols)
+			rpc_id(pid, "_c_track", t, T.grid_cols, box_seed)
 
 
 ## Four grid columns from 9 karts (review 3.8 S2: slots 8+ started 21 m back): humans + the CPU fill.
@@ -138,11 +147,13 @@ func _cpu_fill() -> int:
 	return CPU_FILL
 
 
-func _set_track(t: String, cols := 2) -> void:
+func _set_track(t: String, cols := 2, bs := 0) -> void:
 	track_id = t
+	box_seed = bs
 	T = TRACKS[t].new()
 	T.grid_cols = cols
 	T.setup(self)
+	T.apply_rows(bs)   # (before build: the YARD SALE signs stand by the rows)
 	T.build()
 	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
 
@@ -163,9 +174,9 @@ func flyover_path() -> Array:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _c_track(t: String, cols := 2) -> void:
+func _c_track(t: String, cols := 2, bs := 0) -> void:
 	if T == null and TRACKS.has(t):
-		_set_track(t, cols)
+		_set_track(t, cols, bs)
 
 
 func seg(p: Vector2, a: Vector2, b: Vector2) -> Array:
@@ -525,6 +536,8 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 
 
 func server_start() -> void:
+	if Net.lab == "kart_procgen":
+		_lab_procgen()   # (reports and quits)
 	if Net.lab in ["kart_court", "kart_park", "kart_alley"]:
 		laps = 1
 	for p in T.box_spots():
@@ -566,13 +579,13 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 
 func on_player_spawned(p) -> void:
 	if p.peer_id != 1 and Net.players.has(p.peer_id):
-		rpc_id(p.peer_id, "_c_track", track_id, T.grid_cols)   # late joiners
+		rpc_id(p.peer_id, "_c_track", track_id, T.grid_cols, box_seed)   # late joiners
 	_new_racer(p, false)
 
 
 ## A spectator joined mid-race (scripts/spectator.gd): it needs the track too.
 func on_spectator_joined(pid: int) -> void:
-	rpc_id(pid, "_c_track", track_id, T.grid_cols)
+	rpc_id(pid, "_c_track", track_id, T.grid_cols, box_seed)
 
 
 func _add_cpus(total: int) -> void:
@@ -2131,7 +2144,7 @@ func drive_prompt_for(_p) -> String:
 
 func results_text() -> String:
 	_rank()
-	var lines: Array = ["CUL-DE-SAC CUP: %s" % (T.title if T != null else ""), ""]
+	var lines: Array = ["CUL-DE-SAC CUP: %s" % (T.title if T != null else ""), LevelSeed.label(box_seed, "Yard sales", "Classic yard sales"), ""]
 	var order := racers.duplicate()
 	order.sort_custom(func(x, y): return x.rank < y.rank)
 	for r in order:
@@ -2714,3 +2727,70 @@ func debug_summary(p) -> String:
 	if r == null:
 		return "state %s, not racing" % state
 	return "state %s, lap %d, next cp %d, last cp %d, progress %.1f, surface %s, respawns %d" % [state, int(r.laps), int(r.next_cp), int(r.last_cp), float(r.prog), str(r.surface), int(r.respawns)]
+
+
+# ------------------------------------------------------------------ lab kart_procgen: the seeded box rows
+## 200 box seeds x the three tracks through track.gd gen_rows() + check_rows(), each twice (determinism). Nothing
+## is built. Fails on non-determinism, an accepted layout failing the validator, seed 0 not being the classic
+## rows, or fallbacks over 10 %.
+func _lab_procgen() -> void:
+	var n_seeds := 200
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--seeds="):
+			n_seeds = int(str(a).substr(8))
+	var t0 := Time.get_ticks_usec()
+	var out := {}
+	var fails: Array = []
+	for id in TRACK_IDS:
+		var tr = TRACKS[id].new()
+		tr.setup(self)
+		var classic: Array = tr.box_rows.duplicate(true)
+		tr.apply_rows(0)
+		if tr.box_rows != classic or not tr.curb_flip.is_empty():
+			fails.append("%s: seed 0 isn't the classic rows" % id)
+		var falls := 0
+		var rerolls := 0
+		var nondet := 0
+		var bad := 0
+		var seen := {}
+		var used := {}
+		var pats := {}
+		var flips := 0
+		var why := {}
+		var classic_why: String = tr.check_rows(classic.map(func(r): return r + ["full", 0]), [])
+		if OS.get_cmdline_user_args().has("--show"):   # (finding a seed to look at)
+			for s in range(1, 11):
+				print("SHOW %s seed %d: %s" % [id, s, str(tr.gen_rows(s).rows)])
+		for s in range(1, n_seeds + 1):
+			var g1: Dictionary = tr.gen_rows(s)
+			var g2: Dictionary = tr.gen_rows(s)
+			rerolls += int(g1.tries) - 1
+			if bool(g1.fallback):
+				falls += 1
+				why[str(g1.why)] = int(why.get(str(g1.why), 0)) + 1
+				continue
+			var h := Seeded.layout_hash([g1.rows, g1.flip])
+			if h != Seeded.layout_hash([g2.rows, g2.flip]):
+				nondet += 1
+			seen[h] = true
+			if tr.check_rows(g1.rows, g1.flip) != "":
+				bad += 1
+			for row in g1.rows:
+				var key := "%d-%d" % [row[0], row[1]]
+				used[key] = int(used.get(key, 0)) + 1
+				pats[row[3]] = int(pats.get(row[3], 0)) + 1
+			for f in g1.flip:
+				flips += 1 if f else 0
+		out[id] = {"fallbacks": falls, "fallback_why": why, "rerolls": rerolls, "nondeterministic": nondet, "failed_validator": bad,
+			"distinct": seen.size(), "rows_used": used, "patterns": pats, "cans_flipped_share": float(flips) / maxf((n_seeds - falls) * tr.curb_props.size(), 1.0),
+			"candidates": tr.row_cands.size(), "classic_rows_vs_validator": classic_why if classic_why != "" else "pass"}
+		if nondet > 0:
+			fails.append("%s: %d layouts differ between two runs" % [id, nondet])
+		if bad > 0:
+			fails.append("%s: %d accepted layouts fail the validator" % [id, bad])
+		if falls > n_seeds / 10:
+			fails.append("%s: %d of %d seeds fell back to classic" % [id, falls, n_seeds])
+	lab_m = {"seeds": n_seeds, "tracks": out, "ms_per_seed": (Time.get_ticks_usec() - t0) / 1000.0 / n_seeds}
+	if not fails.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
+	lab_report()

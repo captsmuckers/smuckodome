@@ -47,6 +47,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Messing with friends:** sleeping Grandma (60 kg) wakes up if you jostle her and slaps everyone near her, **at most 3 times a match**, and not while she rides in a moving truck (S5). She's worth $300 less every time. Throwing the TV.
 - **Players:** 2-16 (8 a side: two rows of spawns on each lawn, 8 bed spots).
 - **Awards:** Employee of the Month, Grand Theft Furniture, Road Rage, FIRED.
+- **Seeded furnishing (2026-12-05):** each match puts the furniture in different rooms and spots (same items and values; both houses mirror one plan; door / stair fit and walkability checked). Seed 0 = the classic house. docs/designs/procgen.md "Batch D", lab `movers_procgen`.
 - **Labs:** `movers`, `movers_ride` (autopilot drive with boxes / a rider), `movers_leave`, `movers_rules` (a RED player in BLUE's cab is thrown out, a crew of one grips x2, Grandma wakes 3 times out of 5 tries, RED's truck arrives: counted and its 6 boxes locked; BLUE's never leaves: half pay).
 
 ### 2. Elevator of Doom (balance, free-for-all)
@@ -74,6 +75,7 @@ The results screen always blames someone by name (FIRED, MVP, "most guests launc
 - **Lab:** `bombs` (sticky grab/pass/cannonball, aimed SWISH lob, splitter, balloon pop, house+guest drain), `bombs_guests` (each saboteur lands on the host), `bombs_solo` / `bombs_crowd` (full round with 1 or 4 random players: idle teams lose around 1:10-1:40). `bombs_show` sets up a busy moment for `--screenshot`.
 
 ### 4. Yoga Ball Sumo (bump, free-for-all), built: replaced Cart Derby
+- **Seeded floors (2026-12-05):** every round's floor can start with tiles / deck boards missing, bollards or pool noodles on the ring seams and its own crumble pattern, symmetric for the seat count, every seat 2 m clear. Seed 0 = the classic floors. docs/designs/procgen.md "Batch D", lab `bumper_procgen`.
 Add-on game `games/bumper/` (kit format, `META.card` is the how-to-play card). Cart Derby left the vote list after
 the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in `scripts/modes/cart_derby.gd`.
 - **Goal:** everyone rides a big exercise ball. Knock everyone else off; last one on wins the round, best of 3.
@@ -186,6 +188,7 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
 - **Labs:** `siege` / `siege_solo` (a new player walks to the post, takes it, steers the ring onto their tower and fires a cinder block / a tire: `time_to_fire` ~1.3 s, `tower_dmg` ~11 / ~7), `siege_aim` (the far back corner: `land_err` < 1 m), `siege_ride` (a player in the bucket is not fired: stays home, tower untouched), `siege_home` (dropped in their yard, flung at the fence, dropped mid-air over their yard: back in ~0.02 s, tower at 100), `siege_load` (Use with a melon by the bucket loads it), `siege_fort` (3 pieces snapped with Use + 1 dropped; the first block shots only bleed through), `siege_hut` (a full 8-piece hut vs 8 recliners), `siege_toilet` (bought with the SHOP counter's button, flattens a full hut, ~30 HP), `siege_robot` (~19 HP), `siege_tower` (damage table per ammo kind at 14 m/s; the synced HP matches; the last HP falls, RED wins, collider off), `siege_upgrade` (QUICK RELOAD, SPIKED JUNK, a patch, a refused rebuy, BRACE and a refused second BRACE, all button presses through the server path), `siege_buttons` (every Siege button picked from an orbit-camera pose; team / money / owned / taken / cooldown refusals change nothing; MAN IT from 2.5 m pulls you onto the post, again lets you off; a click on the SHOP button doesn't grab the box in front of it), `siege_catch` (a snapped wall piece comes off in your hands; catch facing vs away; a melon bursts and knocks the catcher), `siege_1v1` / `siege_3v3` (scripted teams build, shoot, rebuild, BRACE, upgrade and shop until a tower falls or the bell; the bots press the buttons). `--lab=siege_view` / `siege_gunview` / `siege_buttons_view` set up screenshots.
 
 ### 10. Cul-de-sac Cup (kart race, free-for-all), built
+- **Seeded box rows (2026-12-05):** the tracks never change; each race picks 4 of 6-8 candidate item-box rows per track, jitters them, gives them a pattern (full / staggered / split / bunched by a shortcut mouth) and flips trash cans between curbs. Seed 0 = the classic rows. docs/designs/procgen.md "Batch D", lab `kart_procgen`.
 - **Goal:** 3 laps in a go-kart (~550-625 m a lap, ~45-55 s). The best-placed human across the line wins; alone with
   the CPU neighbours, only 1st place overall wins (review 3.8 S1). 2-16 players (CPU karts fill the grid to 4; a solo
   player can race the neighbours).

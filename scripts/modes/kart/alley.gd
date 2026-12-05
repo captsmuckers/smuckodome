@@ -37,6 +37,7 @@ func define() -> void:
 		{"name": "pool", "pts": [Vector2(95.5, -47), Vector2(92.6, -38), Vector2(92.6, -14), Vector2(95.5, -6)], "w": 4.0,
 			"from": 6, "to": 9, "speed": 1.0, "bot": 0.3, "respawn": 0},
 	]
+	row_cands = [[0, 1, 0.6, 0], [4, 5, 0.45, 0], [9, 10, 0.5, 0], [12, 13, 0.5, 0], [2, 3, 0.3, -1], [1, 2, 0.5, 0], [10, 11, 0.5, 0]]
 	curb_props = [[1, 0.25, 1.0], [1, 0.7, -1.0], [3, 0.5, 1.0], [5, 0.2, -1.0], [5, 0.6, 1.0], [8, 0.5, -1.0],
 		[10, 0.3, 1.0], [10, 0.8, -1.0], [11, 0.6, 1.0], [13, 0.4, -1.0], [15, 0.5, 1.0]]
 	fall_y = -1.1
@@ -295,6 +296,12 @@ func bot_hold(p: Vector2) -> bool:
 	if lat > 4.0:
 		return false
 	return (along < -4.6 and along > -11.0) or (along > -4.0 and along < 3.6 and _door_up < 0.95)
+
+
+## Box rows keep ROW_CLEAR from the garbage truck, the bins down Garbage Day Alley and the garage doors.
+func keep_away() -> Array:
+	return [[TRUCK, TRUCK], [(wp[5] as Vector2).lerp(wp[6], 0.5), (wp[5] as Vector2).lerp(wp[6], 0.8)],
+		[GARAGE_C - GARAGE_DIR * 4.3, GARAGE_C + GARAGE_DIR * 4.3]]
 
 
 func obstacles() -> Array:
