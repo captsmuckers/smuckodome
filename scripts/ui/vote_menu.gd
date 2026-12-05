@@ -40,6 +40,7 @@ var _start: Button
 var _practice: Button   # host: PRACTICE ON / OFF, the pre-game's practice vote at all (scripts/pregame.gd)
 var _by_game := {}
 var _shown := ""       # id in the details panel (= the selected card)
+var _start_shown := "" # the tile shown when the host last pressed Start now
 ## 2026-11-29, the owner: "a single click shouldn't be a vote; you naturally want to click on a card to look
 ## at it", and a yellow outline on the card you're looking at. A click (or A) SELECTS a card: a thick yellow
 ## outline, its details on the right. The VOTE button there votes; so does a double click, or A again on the
@@ -627,12 +628,20 @@ func _start_now() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	if g == null or g.mode == null or not g.mode.has_method("start_now_by"):
 		return
-	var pick := tower_vote() if my_vote == "towers" else my_vote   # the selected tile goes along: it starts
+	# The tile the host is LOOKING AT starts (owner 2026-12-04: Yard Sale selected, Start now, and their earlier
+	# Sentai vote started instead). No tile shown = their vote.
+	var sel := _shown
+	if sel == "random":
+		sel = _random_id()
+	var pick := sel if sel != "" else my_vote
+	if pick == "towers":
+		pick = tower_vote()
 	if multiplayer.is_server():
 		g.mode.start_now_by(Net.my_id(), pick)
 	else:
 		g.mode.rpc_id(1, "start_now", pick)
 	_start.disabled = true
+	_start_shown = _shown
 
 
 func _vote(id: String) -> void:
@@ -718,8 +727,8 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 	_practice.visible = Net.i_am_host()
 	if _practice.visible:
 		_paint_practice(_practice_on())
-	if not line.contains(" in "):
-		_start.disabled = false   # re-enabled once the countdown is over / reset
+	if not line.contains(" in ") or _start_shown != _shown:
+		_start.disabled = false   # re-enabled once the countdown is over / reset, or the host picks another tile
 	if _shown != "":
 		_d_votes.text = _voters_text(_random_id() if _shown == "random" else _shown)
 	if _d_map.visible and _shown != "":

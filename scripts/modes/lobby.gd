@@ -211,6 +211,12 @@ func server_tick(dt: float) -> void:
 			Net.players[901] = e
 		cast(901, "tug")
 		start_now_by(1, "bridge")
+	# --lab=vote_override (owner 2026-12-04): the host alone votes TUG (1/1 voted: the countdown starts at once),
+	# then selects BRIDGE and presses Start now during the countdown: BRIDGE must load, not TUG.
+	if Net.lab == "vote_override" and not votes.has(1) and not _forced and game.players_by_peer.has(1):
+		cast(1, "tug")
+	if Net.lab == "vote_override" and votes.has(1) and not _forced and countdown >= 0.0 and countdown < VOTE_TIME - 0.5:
+		start_now_by(1, "bridge")
 	# --lab=vote_random: a random Teams vote must load a Teams game other than the last one played.
 	if Net.lab == "vote_random" and not votes.has(1) and game.players_by_peer.has(1):
 		last_played = "tug"
@@ -795,12 +801,18 @@ func start_now(pick := "") -> void:
 func start_now_by(pid: int, pick := "") -> void:
 	if pid == 0:
 		pid = 1
-	if not Net.is_host(pid) or _forced:
+	if not Net.is_host(pid):
+		return
+	if _forced and (pick == "" or (votes.has(pid) and entry_of(votes[pid]) == pick)):
 		return
 	if pick != "":
 		cast(pid, pick)   # the tile the host has selected (their vote may not have reached us, or was refused)
 	_forced = true
 	_forced_by = pid
+	if countdown >= 0.0 and votes.has(pid):
+		# the countdown was already running (everyone had voted): the host's pick replaces the locked-in winner
+		_leader_id = _host_pick()
+		countdown = minf(countdown, VOTE_TIME)
 	game.announce("%s is starting the next game" % pname_of(pid))
 
 
@@ -840,7 +852,10 @@ func _tally(dt: float) -> void:
 			window = -1.0
 			last_played = "towers" if pick in ["ltw", "tltw"] else pick
 			if Net.lab.begins_with("vote"):
-				print("LAB %s %s" % [Net.lab, JSON.stringify({"picked": pick, "random": _leader_random, "type": type_of(pick)}.merged(how))])
+				var res := {"picked": pick, "random": _leader_random, "type": type_of(pick)}.merged(how)
+				if Net.lab in ["vote_override", "vote_hoststart"] and pick != "bridge":
+					res["FAIL"] = "Start now loaded %s, not the host's selected BRIDGE" % pick
+				print("LAB %s %s" % [Net.lab, JSON.stringify(res)])
 				var tree := get_tree()
 				tree.create_timer(4.0).timeout.connect(tree.quit)   # give the picked mode time to load
 			game.request_mode(pick)
