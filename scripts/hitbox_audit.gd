@@ -74,6 +74,11 @@ func _physics_process(dt: float) -> void:
 			_draw_shapes()
 			_phase = 1
 		return
+	if Net.lab == "hitbox_trees_lobby":
+		if _phase == 0:
+			_trees()
+			_phase = 1
+		return
 	game._state = "intro"   # hold the mode (like the wall audit): we test the level, not the rules
 	game._intro_t = 1e9
 	if _phase == 0:
@@ -91,6 +96,44 @@ func _physics_process(dt: float) -> void:
 		return
 	_audit()
 	_finish()
+
+
+## --lab=hitbox_trees_lobby: the yard's 5 trees are solid (2026-12-05: their 0.7 m box was only made where the
+## model was drawn, so the dedicated server had none) and as thick as the drawn trunk. Rays from 8 sides at
+## knee and chest height must hit the tree's own body (layer 1: players, props, balls) no further out than
+## the mesh's widest reach at that height (+5 cm), and not in its axis.
+## Also passes as a real dedicated server: godot --headless -- --server --port=P --mode=lobby --lab=hitbox_trees_lobby
+func _trees() -> void:
+	const MH = preload("res://scripts/model_hull.gd")
+	var space: PhysicsDirectSpaceState3D = (game.mode as Node3D).get_world_3d().direct_space_state
+	var prof := MH.radius_profile("suburban/tree-large", Vector3(0, 7.5, 0), false, 0.1)
+	var trees: Array = _all(game).filter(func(n): return n is StaticBody3D and n.has_meta("tree"))
+	var bad: Array = []
+	var radii: Array = []
+	for b in trees:
+		var c: Vector3 = (b as Node3D).global_position
+		for y in [0.8, 1.5]:
+			var mesh_r: float = prof[int(y / 0.1)] if int(y / 0.1) < prof.size() else 0.0
+			for k in 8:
+				var d := Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0))
+				var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, y, 0) + d * 3.0, c + Vector3(0, y, 0), 1)
+				q.exclude = game.players_by_peer.values().filter(func(p): return is_instance_valid(p)).map(func(p): return p.get_rid())
+				var h := space.intersect_ray(q)
+				for _i in 6:   # (a planter or the fence in the way: look past it, we want the tree)
+					if h.is_empty() or h.collider == b:
+						break
+					q.exclude = q.exclude + [h.rid]
+					h = space.intersect_ray(q)
+				var r := Vector2(h.position.x - c.x, h.position.z - c.z).length() if not h.is_empty() else -1.0
+				radii.append(snappedf(r, 0.01))
+				if h.is_empty() or h.collider != b or r > mesh_r + 0.05 or r < 0.02:
+					bad.append("%s y%.1f dir%d r=%.2f mesh=%.2f" % [c, y, k, r, mesh_r])
+	var ok := trees.size() == 5 and bad.is_empty() and not prof.is_empty()
+	print("LAB hitbox_trees_lobby %s%s" % ["" if ok else "FAIL ", JSON.stringify({"trees": trees.size(),
+		"trunk_r": [radii.min() if not radii.is_empty() else 0, radii.max() if not radii.is_empty() else 0],
+		"mesh_r": [snappedf(prof[8], 0.01) if prof.size() > 15 else 0, snappedf(prof[15], 0.01) if prof.size() > 15 else 0],
+		"dedicated": Net.dedicated, "bad": bad.slice(0, 6)})])
+	game.get_tree().quit()
 
 
 ## --show-hitboxes: every layer-1 shape (what paint, balls and props hit; players excluded) drawn see-through
