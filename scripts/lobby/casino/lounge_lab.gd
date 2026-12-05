@@ -220,7 +220,8 @@ static func _move_over(lab) -> bool:
 
 
 ## Seated on a stool, the crosshair over that stool shows nothing (no "[LMB] Sit" for the seat you're in); over the
-## next stool it still says Sit (move over); over the rail it says what a click does there ("[LMB] Order  EARL'S").
+## next stool it still says Sit (move over); over the rail nothing is shown (the owner dropped the "[LMB] Order" hint,
+## 2026-12-05) but the rail is still the hovered place, so a click orders.
 static func _own_seat(lab) -> bool:
 	var Lo = _lo(lab)
 	var BT = lab.casino.btn
@@ -240,6 +241,8 @@ static func _own_seat(lab) -> bool:
 			lab._aim(to)
 			if _since(lab) > 0.6:
 				lab.m[["own_hover", "next_hover", "rail_label"][int(s.ph) - 2]] = BT.play_shown if int(s.ph) == 4 else BT.hover
+				if int(s.ph) == 4:
+					lab.m["rail_hover"] = BT.hover
 				_next_ph(lab)
 		5:
 			lab.casino.stand(lab.me)
@@ -374,7 +377,7 @@ static func _lounge_report(lab) -> bool:
 		and str(m.dummy_sits) == "" and str(m.taken) == "taken" and (m.taken_seat as Array).is_empty() \
 		and str(m.sit1) == "" and m.moved_to == ["lounge", 2] \
 		and str(m.own_sit) == "" and not str(m.own_hover).begins_with("@lounge|c1") and str(m.next_hover) == "@lounge|c0" \
-		and str(m.rail_label).contains("Order") \
+		and str(m.rail_label) == "" and str(m.get("rail_hover", "")).begins_with("@bar") \
 		and str(m.stool_order) == "" and float(m.stool_mug_d) >= 0.0 and float(m.stool_mug_d) < 1.6 \
 		and float(m.stool_buzz) > 10.0 and m.stool_still_seated and int(m.stool_sips_left) == 0 \
 		and not m.guarded_on_stool and m.slapped_off \

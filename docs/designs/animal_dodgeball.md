@@ -93,6 +93,9 @@ Paintball's marker: it belongs to the mode and isn't a prop you can drop, so the
   Divers lie low for 0.55 s, so a rocket aimed at your chest goes over you.
 - {jump} + {sprint} juking, plus **cover**: two low hedges and a stack of lawn chairs on each half (props, so
   splash knocks them over and the cover changes during the round).
+  Since 2026-12-05 that is the classic set (seed 0): a real match gets a seed and every round lays a new cover
+  set, exactly mirrored between the halves (`games/critter_court/procgen.gd`, docs/designs/procgen.md "Critter
+  Court").
 
 **Catching (the dodgeball rule)**
 - **Hold {grab} facing an incoming rocket and press it in the last 0.3 s before it reaches you** (it must come
