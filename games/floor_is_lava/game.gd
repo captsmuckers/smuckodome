@@ -4015,9 +4015,10 @@ func _sweep() -> void:
 	var orders := {}
 	var bad_order := 0
 	var nondet: Array = []
+	var f32_bad: Array = []   # floors that pass in doubles but fail as built (float32 colliders at their height)
 	var slow_ms := 0
 	for i in n:
-		var s := 1000 + i * 7919
+		var s := (int(OS.get_environment("FIL_SWEEP_FROM")) + i) if OS.get_environment("FIL_SWEEP_FROM").is_valid_int() else 1000 + i * 7919   # (FIL_SWEEP_FROM=N: N, N+1 ...)
 		var t1 := Time.get_ticks_msec()
 		var L := gen.generate(s)
 		slow_ms = maxi(slow_ms, Time.get_ticks_msec() - t1)
@@ -4039,6 +4040,13 @@ func _sweep() -> void:
 			if bool(f.fallback):
 				fb[k] += 1
 				continue
+			var rt := _as_built(Procgen.reach_input(f.recs, f.holes), _B(k))
+			var dec32: Array = []
+			for d in f.decoys:
+				var dp: Vector3 = d.p
+				dec32.append({"p": Vector3(dp.x, float(Vector3(0, dp.y + _B(k), 0).y) - _B(k), dp.z)})
+			if Procgen.check(k, rt, f.holes, [], dec32).has("why"):
+				f32_bad.append("%d F%d" % [s, k + 1])
 			mv_min[k] += int((f.moves as Array).min())
 			var tot := 0
 			for m in f.moves:
@@ -4109,6 +4117,9 @@ func _sweep() -> void:
 		f.append("%d of %d floors fell back to the classic room" % [fb_tot, n * NF])
 	if not nondet.is_empty():
 		f.append("not deterministic: seeds %s" % str(nondet))
+	m["built_mismatch"] = f32_bad
+	if not f32_bad.is_empty():
+		f.append("valid when generated, not as built: %s" % ", ".join(PackedStringArray(f32_bad)))
 	if bad_order > 0:
 		f.append("%d towers not garage first / attic last" % bad_order)
 	if not built_fail.is_empty() and tower_seed != 0:
@@ -4142,6 +4153,25 @@ func _climb_stats() -> void:
 	lab_m["climb_s"] = cs
 	lab_m["up"] = up
 	lab_m["toasted_on"] = tn
+
+
+## A Reach input as the build sees it: heights through float32 at the floor's world height (Vector3 / AABB),
+## rects through float32 (lab lava_procgen: what passes when generated must pass when built).
+static func _as_built(inp: Dictionary, B: float) -> Dictionary:
+	var y32 := func(y: float) -> float:
+		return float(Vector3(0, y + B, 0).y) - B
+	var r32 := func(r: Rect2) -> Rect2:
+		var a := Vector3(r.position.x, 0, r.position.y)
+		var e := Vector3(r.end.x, 0, r.end.y)
+		return Rect2(a.x, a.z, e.x - a.x, e.z - a.z)
+	var out := {"s": [], "c": [], "g": []}
+	for x in inp.s:
+		out.s.append({"r": r32.call(x.r), "y": y32.call(float(x.y)), "y0": y32.call(float(x.y0))})
+	for x in inp.c:
+		out.c.append({"r": r32.call(x.r), "y0": y32.call(float(x.y0)), "y1": y32.call(float(x.y1))})
+	for x in inp.g:
+		out.g.append({"r": r32.call(x.r), "y": y32.call(float(x.y))})
+	return out
 
 
 ## What a generated tower is (for the determinism hash): no Callables, no counters.
