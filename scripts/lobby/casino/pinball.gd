@@ -1117,6 +1117,8 @@ var held_frames := 0                      # (labs) frames my game waited for the
 
 func _pstep() -> void:
 	var b: int = read_bits() if lab_client_bot == null else lab_client_bot.bits(psim)
+	if lab_client_bot != null and psim.tick > LAB_DRAIN_TICK:
+		b &= 4   # (net lab: after 90 s the bot stops flipping, so the game ends inside the lab's 150 s window)
 	if b != 0:
 		_lab_bits += 1
 	psim.step(b)
@@ -1136,6 +1138,11 @@ func _pstep() -> void:
 
 
 var lab_client_bot = null   # (labs: a bot plays my predicted game)
+## (casino_pinball_net, 2026-12-05) The client bot's game used to run as long as it kept the ball: a good one
+## (1.5M points, 9,000+ ticks) outlasted the lab's 150 s, and the lab compared the client's final score with the
+## server's score mid-game (failed so on 2026-12-04 too; on v0.22.0, 2 of 16 games ran 126-131 s). After
+## this tick the bot only plunges: the balls drain and the game ends on its own, every check stays exact.
+const LAB_DRAIN_TICK := 5400
 var _lab_sent := false
 var _lab_bits := 0
 
