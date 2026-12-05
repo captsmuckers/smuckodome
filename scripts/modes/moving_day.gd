@@ -13,6 +13,9 @@ extends "res://scripts/modes/mode.gd"
 
 const Audio = preload("res://scripts/audio.gd")
 const ModelHull = preload("res://scripts/model_hull.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const Walk = preload("res://scripts/procgen/walk.gd")
 const LOAD_TIME := 120.0
 const DRIVE_TIME := 100.0
 const FLOOR_Y := 0.5
@@ -92,6 +95,8 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 # ------------------------------------------------------------------ the street, the houses, the road
 
 func build_static() -> void:
+	if game == null or game.is_server:
+		level_seed = LevelSeed.pick(game, "movers")   # (here: a practice round's replay_level is still set)
 	# Starting street and both yards
 	Build.box(self, Vector3(60, 1, 44), Vector3(0, -0.5, 0), GRASS)
 	Build.box(self, Vector3(60, 0.02, 2 * LANE + 4.0), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
@@ -182,7 +187,14 @@ func _build_road() -> void:
 
 # ------------------------------------------------------------------ setup
 
+func level_key() -> String:
+	return LevelSeed.level_key("movers", level_seed)
+
+
 func server_start() -> void:
+	if Net.lab == "movers_procgen":
+		_lab_procgen()   # (reports and quits)
+	furnish_plan = _plan(level_seed).plan if level_seed > 0 else {}
 	for t in 2:
 		trucks[t] = game.spawn("vehicle", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(TRUCK_X, 1.2, _s(t) * LANE)),
 			{"kind": "movingtruck", "color": TEAM_COLORS[t]})
@@ -190,59 +202,78 @@ func server_start() -> void:
 		_furnish(t)
 
 
+## The furniture (the same for both houses). Each entry: name, prop data, where it stands in the classic
+## house (x, height of its centre over its floor "y", depth into the house from the front wall "z", "up" =
+## upstairs), and its footprint "fp" (x, z). "pin": stays where it is on every seed (it fits no door: it goes
+## over the balcony rail). "on": sits on that entry (the TV on its stand).
+static func _defs() -> Array:
+	var red := Color(0.62, 0.16, 0.16)
+	var out: Array = [
+		{"name": "Couch", "d": {"parts": [
+			{"size": Vector3(2.0, 0.45, 0.9), "color": red},
+			{"size": Vector3(2.0, 0.5, 0.2), "offset": Vector3(0, 0.45, 0.35), "color": red.darkened(0.1)},
+		], "mass": 45.0, "value": 300, "fragility": 0.8}, "x": 3.5, "y": 0.25, "z": 2.2, "up": false, "fp": Vector2(2.0, 0.9)},
+		{"name": "TV Stand", "d": {"size": Vector3(1.6, 0.5, 0.45), "color": WOOD, "mass": 20.0, "value": 100, "fragility": 0.6}, "x": 3.5, "y": 0.25, "z": 3.9, "up": false, "fp": Vector2(1.6, 0.45)},
+		{"name": "TV", "d": {"size": Vector3(1.3, 0.75, 0.1), "color": BLACK, "mass": 15.0, "value": 900, "fragility": 3.0}, "x": 3.5, "y": 0.9, "z": 3.9, "up": false, "fp": Vector2(1.3, 0.1), "on": 1},
+		{"name": "Lamp", "d": {"parts": [
+			{"shape": "cyl", "radius": 0.05, "height": 1.4, "color": Color(0.3, 0.3, 0.3)},
+			{"shape": "cyl", "radius": 0.28, "height": 0.3, "offset": Vector3(0, 0.6, 0), "color": Color(1, 0.95, 0.75)},
+		], "mass": 5.0, "value": 120, "fragility": 3.0, "label_h": 1.3}, "x": 5.8, "y": 0.71, "z": 1.0, "up": false, "fp": Vector2(0.56, 0.56)},
+	]
+	for i in 3:
+		out.append({"name": "Box", "d": {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8},
+			"x": -2.0 + i * 0.6, "y": 0.26, "z": 1.5, "up": false, "fp": Vector2(0.5, 0.5)})
+	out += [
+		{"name": "Bookshelf", "d": {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, "x": -2.5, "y": 0.91, "z": 4.1, "up": false, "fp": Vector2(1.0, 0.35)},
+		# kitchen (back half)
+		{"name": "Fridge", "d": {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 60.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, "x": 5.6, "y": 0.91, "z": 8.2, "up": false, "fp": Vector2(0.8, 0.75)},
+		{"name": "Microwave", "d": {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, "x": 4.4, "y": 0.16, "z": 8.4, "up": false, "fp": Vector2(0.5, 0.35)},
+		{"name": "Piano", "d": {"parts": [
+			{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
+			{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
+		], "mass": 100.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, "x": 0.5, "y": 0.61, "z": 8.4, "up": false, "fp": Vector2(1.5, 0.9)},
+		{"name": "Wedding Cake (don't ask)", "d": {"parts": [
+			{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
+			{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
+			{"shape": "cyl", "radius": 0.3, "height": 0.26, "offset": Vector3(0, 0.47, 0), "color": Color(1, 0.85, 0.92)},
+		], "mass": 18.0, "value": 1500, "fragility": 2.5, "label_h": 1.2, "model": "food/cake-birthday", "model_uniform": true}, "x": 2.4, "y": 0.05, "z": 7.6, "up": false, "fp": Vector2(1.0, 1.0)},
+		# upstairs: bedroom and bathroom
+		{"name": "Bed Frame", "d": {"size": Vector3(1.5, 0.4, 2.1), "color": WOOD, "mass": 35.0, "value": 150, "fragility": 0.6}, "x": 3.8, "y": 0.21, "z": 6.5, "up": true, "fp": Vector2(1.5, 2.1), "pin": true},
+		{"name": "Mattress", "d": {"size": Vector3(1.4, 0.3, 2.0), "color": Color(0.7, 0.8, 0.95), "mass": 25.0, "value": 200, "fragility": 0.2}, "x": 3.8, "y": 0.6, "z": 6.5, "up": true, "fp": Vector2(1.4, 2.0), "pin": true},
+		{"name": "Gaming PC", "d": {"parts": [
+			{"size": Vector3(0.25, 0.5, 0.5), "color": Color(0.12, 0.12, 0.14)},
+			{"size": Vector3(0.02, 0.4, 0.4), "offset": Vector3(0.13, 0, 0), "color": Color(1, 0.2, 0.9), "nocol": true},
+		], "mass": 12.0, "value": 2500, "fragility": 3.0, "label_h": 0.9}, "x": 0.8, "y": 0.26, "z": 1.6, "up": true, "fp": Vector2(0.3, 0.5)},
+		{"name": "Priceless Painting", "d": {"parts": [
+			{"size": Vector3(1.0, 0.7, 0.06), "color": Color(0.85, 0.65, 0.2)},
+			{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
+		], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, "x": -1.6, "y": 0.36, "z": 8.6, "up": true, "fp": Vector2(1.0, 0.1)},
+		{"name": "Toilet", "d": {"parts": [
+			{"size": Vector3(0.45, 0.4, 0.55), "color": WHITE},
+			{"size": Vector3(0.45, 0.4, 0.2), "offset": Vector3(0, 0.4, 0.25), "color": WHITE},
+		], "mass": 30.0, "value": 250, "fragility": 2.5}, "x": -2.6, "y": 0.21, "z": 1.0, "up": true, "fp": Vector2(0.45, 0.65)},
+		{"name": "Fish Tank", "d": {"parts": [
+			{"size": Vector3(1.0, 0.6, 0.5), "color": Color(0.5, 0.8, 1.0, 0.5)},
+			{"shape": "sphere", "radius": 0.07, "offset": Vector3(0.2, 0.05, 0), "color": Color(1, 0.5, 0.1), "nocol": true},
+		], "mass": 30.0, "value": 600, "fragility": 5.0}, "x": 5.5, "y": 0.31, "z": 1.2, "up": true, "fp": Vector2(1.0, 0.5)},
+	]
+	return out
+
+
 func _furnish(t: int) -> void:
 	var s := _s(t)
 	var f := s * HOUSE_FRONT
-	var b := s * (HOUSE_FRONT + HOUSE_DEPTH)
-	var cz := (f + b) * 0.5
 	var fy := FLOOR_Y
-	var up := FLOOR2_Y
-	var red := Color(0.62, 0.16, 0.16)
-	# ground floor, living room (front half)
-	_add(t, "Couch", {"parts": [
-		{"size": Vector3(2.0, 0.45, 0.9), "color": red},
-		{"size": Vector3(2.0, 0.5, 0.2), "offset": Vector3(0, 0.45, 0.35), "color": red.darkened(0.1)},
-	], "mass": 45.0, "value": 300, "fragility": 0.8}, Vector3(3.5, fy + 0.25, f + s * 2.2))
-	_add(t, "TV Stand", {"size": Vector3(1.6, 0.5, 0.45), "color": WOOD, "mass": 20.0, "value": 100, "fragility": 0.6}, Vector3(3.5, fy + 0.25, cz - s * 0.6))
-	_add(t, "TV", {"size": Vector3(1.3, 0.75, 0.1), "color": BLACK, "mass": 15.0, "value": 900, "fragility": 3.0}, Vector3(3.5, fy + 0.9, cz - s * 0.6))
-	_add(t, "Lamp", {"parts": [
-		{"shape": "cyl", "radius": 0.05, "height": 1.4, "color": Color(0.3, 0.3, 0.3)},
-		{"shape": "cyl", "radius": 0.28, "height": 0.3, "offset": Vector3(0, 0.6, 0), "color": Color(1, 0.95, 0.75)},
-	], "mass": 5.0, "value": 120, "fragility": 3.0, "label_h": 1.3}, Vector3(5.8, fy + 0.71, f + s * 1.0))
-	for i in 3:
-		_add(t, "Box", {"size": Vector3(0.5, 0.5, 0.5), "color": Color(0.72, 0.56, 0.36), "mass": 8.0, "value": 40, "fragility": 1.0, "label_h": 0.8}, Vector3(-2.0 + i * 0.6, fy + 0.26, f + s * 1.5))
-	_add(t, "Bookshelf", {"size": Vector3(1.0, 1.8, 0.35), "color": WOOD, "mass": 30.0, "value": 150, "fragility": 0.8, "label_h": 1.4}, Vector3(-2.5, fy + 0.91, cz - s * 0.4))
-	# kitchen (back half)
-	_add(t, "Fridge", {"size": Vector3(0.8, 1.8, 0.75), "color": WHITE, "mass": 60.0, "value": 600, "fragility": 0.8, "label_h": 1.4}, Vector3(5.6, fy + 0.91, b - s * 0.8))
-	_add(t, "Microwave", {"size": Vector3(0.5, 0.3, 0.35), "color": Color(0.75, 0.75, 0.78), "mass": 12.0, "value": 150, "fragility": 2.5, "label_h": 0.7}, Vector3(4.4, fy + 0.16, b - s * 0.6))
-	_add(t, "Piano", {"parts": [
-		{"size": Vector3(1.5, 1.2, 0.6), "color": BLACK},
-		{"size": Vector3(1.5, 0.06, 0.25), "offset": Vector3(0, 0.1, -0.42), "color": WHITE},
-	], "mass": 100.0, "value": 2000, "fragility": 1.2, "label_h": 1.3}, Vector3(0.5, fy + 0.61, b - s * 0.6))
-	_add(t, "Wedding Cake (don't ask)", {"parts": [
-		{"size": Vector3(1.0, 0.08, 1.0), "color": Color(0.8, 0.8, 0.85)},
-		{"shape": "cyl", "radius": 0.42, "height": 0.3, "offset": Vector3(0, 0.19, 0), "color": WHITE},
-		{"shape": "cyl", "radius": 0.3, "height": 0.26, "offset": Vector3(0, 0.47, 0), "color": Color(1, 0.85, 0.92)},
-	], "mass": 18.0, "value": 1500, "fragility": 2.5, "label_h": 1.2, "model": "food/cake-birthday", "model_uniform": true}, Vector3(2.4, fy + 0.05, b - s * 1.4))
-	# upstairs: bedroom and bathroom
-	_add(t, "Bed Frame", {"size": Vector3(1.5, 0.4, 2.1), "color": WOOD, "mass": 35.0, "value": 150, "fragility": 0.6}, Vector3(3.8, up + 0.21, cz + s * 2.0))
-	_add(t, "Mattress", {"size": Vector3(1.4, 0.3, 2.0), "color": Color(0.7, 0.8, 0.95), "mass": 25.0, "value": 200, "fragility": 0.2}, Vector3(3.8, up + 0.6, cz + s * 2.0))
-	_add(t, "Gaming PC", {"parts": [
-		{"size": Vector3(0.25, 0.5, 0.5), "color": Color(0.12, 0.12, 0.14)},
-		{"size": Vector3(0.02, 0.4, 0.4), "offset": Vector3(0.13, 0, 0), "color": Color(1, 0.2, 0.9), "nocol": true},
-	], "mass": 12.0, "value": 2500, "fragility": 3.0, "label_h": 0.9}, Vector3(0.8, up + 0.26, f + s * 1.6))
-	_add(t, "Priceless Painting", {"parts": [
-		{"size": Vector3(1.0, 0.7, 0.06), "color": Color(0.85, 0.65, 0.2)},
-		{"size": Vector3(0.85, 0.55, 0.01), "offset": Vector3(0, 0, -0.035), "color": Color(0.3, 0.5, 0.8), "nocol": true},
-	], "mass": 4.0, "value": 1200, "fragility": 4.0, "label_h": 0.9}, Vector3(-1.6, up + 0.36, b - s * 0.4))
-	_add(t, "Toilet", {"parts": [
-		{"size": Vector3(0.45, 0.4, 0.55), "color": WHITE},
-		{"size": Vector3(0.45, 0.4, 0.2), "offset": Vector3(0, 0.4, 0.25), "color": WHITE},
-	], "mass": 30.0, "value": 250, "fragility": 2.5}, Vector3(-2.6, up + 0.21, f + s * 1.0))
-	_add(t, "Fish Tank", {"parts": [
-		{"size": Vector3(1.0, 0.6, 0.5), "color": Color(0.5, 0.8, 1.0, 0.5)},
-		{"shape": "sphere", "radius": 0.07, "offset": Vector3(0.2, 0.05, 0), "color": Color(1, 0.5, 0.1), "nocol": true},
-	], "mass": 30.0, "value": 600, "fragility": 5.0}, Vector3(5.5, up + 0.31, f + s * 1.2))
+	var plan: Array = furnish_plan.get("items", [])   # [] = the classic house
+	var defs := _defs()
+	for k in defs.size():
+		var e: Dictionary = defs[k]
+		var at: Dictionary = plan[k] if not plan.is_empty() else e
+		var yaw := float(at.get("yaw", 0.0))
+		if t == 0 and not plan.is_empty():
+			yaw = rad_to_deg(Seeded.yaw_mirror_z(deg_to_rad(yaw)))   # RED's house is BLUE's mirrored across the street
+		var y: float = (FLOOR2_Y if bool(at.up) else FLOOR_Y) + float(e.y)
+		_add(t, e.name, e.d, Vector3(float(at.x), y, f + s * float(at.z)), yaw)
 	# Grandma, asleep in her recliner in the living room. She's coming too.
 	var chair := Color(0.45, 0.3, 0.25)
 	var g = game.spawn("prop", Vector3(-0.5, fy + 0.26, f + s * 3.4), {"parts": [
@@ -259,13 +290,309 @@ func _furnish(t: int) -> void:
 	grandmas[g.eid] = {"team": t, "annoy": 0.0, "awake": 0.0, "slap": 0.0, "wakeups": 0}
 
 
-func _add(t: int, pname: String, d: Dictionary, pos: Vector3) -> void:
+func _add(t: int, pname: String, d: Dictionary, pos: Vector3, yaw := 0.0) -> void:
 	if LOOKS.has(pname) and not d.has("model"):
 		d["model"] = LOOKS[pname]
-	var p := furniture(pname, d, pos)
+	var p := furniture(pname, d, pos, yaw)
 	props.append(p.eid)
 	origin[p.eid] = t
 	total[t] += int(d["value"])
+
+
+# ------------------------------------------------------------------ seeded furnishing (server; pure data first)
+# One plan per match from the seed: every movable item gets a room (living / kitchen downstairs, bedroom / bath
+# upstairs) and a spot + quarter turn in it. Both houses get the same plan, mirrored across the street by the
+# `s` sign in _furnish (so both teams' stuff is worth the same and is as far from the truck). House-space:
+# x as in the world, z = metres into the house from its front wall. Validator: _check_plan(). Lab movers_procgen.
+
+## Rooms (house space): the floor rect each room's furniture may use, upstairs or not, the door it's reached by.
+const ROOMS := {
+	"living": {"up": false, "rect": Rect2(-3.9, 0.2, 10.2, 4.1)},
+	"kitchen": {"up": false, "rect": Rect2(-3.9, 4.7, 10.2, 4.1)},
+	"bedroom": {"up": true, "rect": Rect2(-3.5, 4.7, 9.8, 4.1)},
+	"bath": {"up": true, "rect": Rect2(-3.5, 0.2, 9.8, 4.1)},
+}
+const ROOM_IDS := ["living", "kitchen", "bedroom", "bath"]
+const FRONT_DOOR := 1.4      # m (the front wall's gap)
+const KITCHEN_DOOR := 1.2
+const STAIR_W := 2.2
+const DOOR_MARGIN := 0.2     # an item's smallest side must be this much under the door
+const STAIR_MASS := 70.0     # kg: heavier things don't go upstairs (the piano)
+const ITEM_GAP := 0.15
+const PLAN_TRIES := 8
+## Kept clear (house space, [upstairs, rect]): the front door, both ends of the stairs (down and up), the kitchen
+## door (both sides).
+const KEEP_CLEAR := [[false, Rect2(-1.1, 0.0, 2.2, 1.8)], [false, Rect2(-4.1, 0.2, 1.6, 2.0)], [false, Rect2(-4.1, 6.2, 1.6, 2.6)],
+	[false, Rect2(2.4, 3.4, 1.6, 2.2)], [true, Rect2(-3.7, 0.2, 1.4, 1.6)], [true, Rect2(-3.7, 6.8, 1.7, 2.0)]]
+
+var level_seed := 0          # 0 = the classic house (LevelSeed prefix "movers"; server only: props are entities)
+var furnish_plan := {}       # {"items": [per _defs() entry: {"x", "z", "up", "yaw", "room"}]} or {} = classic
+
+
+## Can this item go in that room? Its smallest side through the front door (and the kitchen door), and up
+## the stairs (width, and not too heavy to carry up).
+static func _fits(e: Dictionary, room: String) -> bool:
+	var fp: Vector2 = e.fp
+	var mn := minf(fp.x, fp.y)
+	if mn > FRONT_DOOR - DOOR_MARGIN:
+		return false
+	if room == "kitchen" and mn > KITCHEN_DOOR - DOOR_MARGIN:
+		return false
+	if bool(ROOMS[room].up) and (mn > STAIR_W - DOOR_MARGIN or float(e.d.mass) > STAIR_MASS):
+		return false
+	return true
+
+
+## The floor rect an item covers (house space) at (x, z) with a quarter turn yaw (degrees).
+static func _foot(fp: Vector2, x: float, z: float, yaw: float) -> Rect2:
+	var sz := fp if int(round(absf(yaw) / 90.0)) % 2 == 0 else Vector2(fp.y, fp.x)
+	return Rect2(Vector2(x, z) - sz * 0.5, sz)
+
+
+static func _room_of(e: Dictionary) -> String:
+	var z: float = e.z
+	if bool(e.up):
+		return "bedroom" if z > HOUSE_DEPTH * 0.5 else "bath"
+	return "kitchen" if z > HOUSE_DEPTH * 0.5 else "living"
+
+
+## {"plan": {"items": [...]} or {} (classic), "tries", "fallback", "why"}.
+static func _plan(s: int) -> Dictionary:
+	var defs := _defs()
+	var why := ""
+	for attempt in PLAN_TRIES:
+		var r := Seeded.new(s, ["movers", attempt])
+		var items := _gen_plan(r, defs)
+		if items.is_empty():
+			why = "an item found no room"
+			continue
+		var p := {"items": items}
+		why = _check_plan(p, defs)
+		if why == "":
+			return {"plan": p, "tries": attempt + 1, "fallback": false, "why": ""}
+	return {"plan": {}, "tries": PLAN_TRIES, "fallback": true, "why": why}
+
+
+static func _gen_plan(r, defs: Array) -> Array:
+	var items: Array = []
+	items.resize(defs.size())
+	var placed: Array = []   # [upstairs, rect]
+	for k in defs.size():
+		var e: Dictionary = defs[k]
+		if bool(e.get("pin", false)):
+			items[k] = {"x": e.x, "z": e.z, "up": e.up, "yaw": 0.0, "room": _room_of(e)}
+			placed.append([bool(e.up), _foot(e.fp, e.x, e.z, 0.0)])
+	var order: Array = r.shuffled(range(defs.size()))
+	for k in order:
+		var e: Dictionary = defs[k]
+		if bool(e.get("pin", false)) or e.has("on"):
+			continue
+		var rooms: Array = r.shuffled(ROOM_IDS.filter(func(rm): return _fits(e, rm)))
+		var spot := {}
+		for rm in rooms:
+			var up: bool = ROOMS[rm].up
+			var rr: Rect2 = ROOMS[rm].rect
+			for _t in 40:
+				var yaw: float = r.pick([0.0, 90.0])
+				var sz: Vector2 = _foot(e.fp, 0, 0, yaw).size
+				if sz.x > rr.size.x or sz.y > rr.size.y:
+					continue
+				var x: float = r.on_grid(rr.position.x + sz.x * 0.5, rr.end.x - sz.x * 0.5, 0.1)
+				var z: float = r.on_grid(rr.position.y + sz.y * 0.5, rr.end.y - sz.y * 0.5, 0.1)
+				var fr := _foot(e.fp, x, z, yaw)
+				if _clashes(fr, up, placed):
+					continue
+				spot = {"x": x, "z": z, "up": up, "yaw": yaw, "room": rm}
+				placed.append([up, fr])
+				break
+			if not spot.is_empty():
+				break
+		if spot.is_empty():
+			return []
+		items[k] = spot
+	for k in defs.size():
+		if defs[k].has("on"):
+			items[k] = (items[int(defs[k].on)] as Dictionary).duplicate()
+	return items
+
+
+static func _clashes(fr: Rect2, up: bool, placed: Array) -> bool:
+	for kc in KEEP_CLEAR:
+		if bool(kc[0]) == up and fr.intersects(kc[1]):
+			return true
+	for pl in placed:
+		if bool(pl[0]) == up and fr.grow(ITEM_GAP).intersects(pl[1]):
+			return true
+	return false
+
+
+## The validator: "" = fine, else why not. The same items and values as the classic house; each in a room it
+## fits (doors, stairs); inside its room, clear of the doors / stairs and of every other item; and walkable:
+## the front door, both ends of the stairs, the kitchen door and the bedroom gap all connected, every item
+## with a side you can walk up to (scripts/procgen/walk.gd, a 0.35 m body).
+static func _check_plan(p: Dictionary, defs: Array) -> String:
+	var items: Array = p.items
+	if items.size() != defs.size():
+		return "the item list changed"
+	var fr: Array = []
+	for k in defs.size():
+		var e: Dictionary = defs[k]
+		var it: Dictionary = items[k]
+		var rm: String = it.room
+		if not ROOMS.has(rm) or bool(ROOMS[rm].up) != bool(it.up):
+			return "%s: bad room" % e.name
+		if bool(e.get("pin", false)):
+			if absf(float(it.x) - float(e.x)) > 0.001 or absf(float(it.z) - float(e.z)) > 0.001:
+				return "%s moved" % e.name
+		elif not _fits(e, rm):
+			return "%s doesn't fit through to the %s" % [e.name, rm]
+		var f := _foot(e.fp, it.x, it.z, it.yaw)
+		if e.has("on"):
+			var b: Dictionary = items[int(e.on)]
+			if float(b.x) != float(it.x) or float(b.z) != float(it.z) or bool(b.up) != bool(it.up):
+				return "%s isn't on its %s" % [e.name, defs[int(e.on)].name]
+			fr.append(null)
+			continue
+		if not bool(e.get("pin", false)):
+			if not (ROOMS[rm].rect as Rect2).grow(0.01).encloses(f):
+				return "%s sticks out of the %s" % [e.name, rm]
+			for kc in KEEP_CLEAR:
+				if bool(kc[0]) == bool(it.up) and f.intersects(kc[1]):
+					return "%s blocks a door or the stairs" % e.name
+		fr.append(f)
+	for a in defs.size():
+		for b in range(a + 1, defs.size()):
+			if fr[a] == null or fr[b] == null or bool(items[a].up) != bool(items[b].up):
+				continue
+			if (defs[a].name == "Mattress" or defs[b].name == "Mattress") and (defs[a].name == "Bed Frame" or defs[b].name == "Bed Frame"):
+				continue
+			if (fr[a] as Rect2).intersects(fr[b]):
+				return "%s overlaps %s" % [defs[a].name, defs[b].name]
+	for up in [false, true]:
+		var w: Walk = _floor_walk(up)
+		for k in defs.size():
+			if fr[k] != null and bool(items[k].up) == up:
+				w.block_rect(fr[k])
+		var ents: Array = [Vector2(-3.3, 1.0), Vector2(-4.8, 8.2), Vector2(3.2, 4.5)] if up \
+			else [Vector2(0, 0.7), Vector2(-3.5, 1.0), Vector2(-3.5, 7.2), Vector2(3.2, 4.0), Vector2(3.2, 5.1)]
+		var cut: Array = w.unreachable(ents)
+		if not cut.is_empty():
+			return "%s: a door / the stairs are cut off" % ("upstairs" if up else "downstairs")
+		for k in defs.size():
+			if fr[k] == null or bool(items[k].up) != up:
+				continue
+			var rc: Rect2 = fr[k]
+			var c := rc.get_center()
+			var hx := rc.size.x * 0.5 + 0.45
+			var hz := rc.size.y * 0.5 + 0.45
+			if not [c + Vector2(hx, 0), c - Vector2(hx, 0), c + Vector2(0, hz), c - Vector2(0, hz)].any(func(q): return w.is_free(q) and w.connected(ents[0], q)):
+				return "%s can't be reached" % defs[k].name
+	return ""
+
+
+## One floor of the house as a walk grid (house space): outer walls, the stairs / stair hole, inner walls.
+static func _floor_walk(up: bool) -> Walk:
+	var w := Walk.new(Rect2(-6.5, 0.0, 13.0, HOUSE_DEPTH), 0.25, 0.35)
+	w.snap = 0.4
+	w.block_border()
+	if up:
+		w.block_rect(Rect2(-6.5, 0.0, 2.8, 7.4))      # the stair hole
+		w.block_rect(Rect2(-4.0, 4.35, 4.0, 0.3))     # bedroom wall (wide gap east of it)
+	else:
+		w.block_rect(Rect2(-6.3, 0.4, 2.2, 7.0))      # the stairs
+		w.block_rect(Rect2(-4.0, 4.35, 6.6, 0.3))     # kitchen wall, 1.2 m door, wall
+		w.block_rect(Rect2(3.8, 4.35, 2.7, 0.3))
+	return w
+
+
+## Where plan item k stands in team t's house (world), and its yaw (degrees): BLUE's house is the plan, RED's
+## its mirror across the street (Seeded.mirror_z / yaw_mirror_z).
+func _plan_world(k: int, t: int, defs: Array) -> Array:
+	var at: Dictionary = furnish_plan.items[k]
+	var s := _s(t)
+	var y: float = (FLOOR2_Y if bool(at.up) else FLOOR_Y) + float(defs[k].y)
+	var yaw := float(at.yaw)
+	if t == 0:
+		yaw = rad_to_deg(Seeded.yaw_mirror_z(deg_to_rad(yaw)))
+	return [Vector3(float(at.x), y, s * HOUSE_FRONT + s * float(at.z)), yaw]
+
+
+## lab movers_procgen: 200 seeds through the planner + validator, twice each (determinism), and the two houses
+## checked against each other (mirror images, equal value). Nothing is built.
+func _lab_procgen() -> void:
+	var n_seeds := 200
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--seeds="):
+			n_seeds = int(str(a).substr(8))
+	var defs := _defs()
+	var t0 := Time.get_ticks_usec()
+	var rerolls := 0
+	var falls := 0
+	var nondet := 0
+	var bad := 0
+	var unfair := 0
+	var seen := {}
+	var per_room := {}
+	var up_value := 0.0
+	var moved := 0
+	var slow := 0.0
+	var why := {}
+	for s in range(1, n_seeds + 1):
+		var ts := Time.get_ticks_usec()
+		var g1 := _plan(s)
+		var g2 := _plan(s)
+		rerolls += int(g1.tries) - 1
+		slow = maxf(slow, (Time.get_ticks_usec() - ts) / 2000.0)
+		if bool(g1.fallback):
+			falls += 1
+			why[str(g1.why)] = int(why.get(str(g1.why), 0)) + 1
+			continue
+		var h := Seeded.layout_hash(g1.plan)
+		if h != Seeded.layout_hash(g2.plan):
+			nondet += 1
+		seen[h] = true
+		if _check_plan(g1.plan, defs) != "":
+			bad += 1
+		furnish_plan = g1.plan
+		var val := [0, 0]
+		for k in defs.size():
+			var a := _plan_world(k, 0, defs)
+			var b := _plan_world(k, 1, defs)
+			if (Seeded.mirror_z(a[0] as Vector3) as Vector3).distance_to(b[0]) > 0.001 or absf(angle_difference(Seeded.yaw_mirror_z(deg_to_rad(b[1])), deg_to_rad(a[1]))) > 0.001:
+				unfair += 1
+			val[0] += int(defs[k].d.value)
+			val[1] += int(defs[k].d.value)
+			var rm: String = furnish_plan.items[k].room
+			per_room[rm] = int(per_room.get(rm, 0)) + 1
+			if bool(furnish_plan.items[k].up):
+				up_value += float(defs[k].d.value)
+			if rm != _room_of(defs[k]):
+				moved += 1
+		if val[0] != val[1]:
+			unfair += 1
+	furnish_plan = {}
+	var ok := maxi(n_seeds - falls, 1)
+	var total := 0.0
+	for e in defs:
+		total += float(e.d.value)
+	lab_m = {"seeds": n_seeds, "rerolls": rerolls, "fallbacks": falls, "fallback_why": why, "nondeterministic": nondet,
+		"failed_validator": bad, "unfair": unfair, "distinct": seen.size(), "items_per_room": per_room.keys().map(func(k): return "%s %.1f" % [k, float(per_room[k]) / ok]),
+		"upstairs_value_share": up_value / ok / total, "items_off_their_classic_room": float(moved) / ok,
+		"ms_per_seed": (Time.get_ticks_usec() - t0) / 1000.0 / n_seeds, "slowest_seed_ms": slow, "seed0_classic": level_seed == 0 and furnish_plan.is_empty()}
+	var f: Array = []
+	if nondet > 0:
+		f.append("%d plans differ between two runs of the same seed" % nondet)
+	if bad > 0:
+		f.append("%d accepted plans fail the validator" % bad)
+	if unfair > 0:
+		f.append("%d mismatches between the two houses" % unfair)
+	if falls > n_seeds / 10:
+		f.append("%d of %d seeds fell back to classic" % [falls, n_seeds])
+	if seen.size() < (n_seeds - falls) * 9 / 10:
+		f.append("only %d distinct plans" % seen.size())
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
 
 
 # ------------------------------------------------------------------ the trucks
@@ -657,6 +984,7 @@ func results_text() -> String:
 	award(lines, stolen_by, "Grand Theft Furniture: %s ($%d of the other team's stuff)")
 	award(lines, rams, "Road Rage: %s (%d truck rams)")
 	award(lines, damage_by, "FIRED: %s ($%d in damages)", "shame")
+	lines.append(LevelSeed.label(level_seed, "Houses", "Classic houses"))
 	return "\n".join(PackedStringArray(lines))
 
 

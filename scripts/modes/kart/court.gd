@@ -32,8 +32,15 @@ func define() -> void:
 	box_rows = [[0, 1, 0.75], [12, 13, 0.6], [16, 17, 0.5], [22, 23, 0.55]]
 	shortcuts = [{"name": "backyard", "pts": [Vector2(132, -6), Vector2(122, 2), Vector2(104, 14), Vector2(96, 22),
 		Vector2(96, 46), Vector2(88, 56), Vector2(80, 62)], "w": 6.0, "from": 17, "to": 23, "speed": 1.0, "bot": 0.35, "respawn": 3}]
+	# Seeded box rows pick 4 of these ([a, b, t, side of a shortcut mouth just ahead]; the first four are the classic rows)
+	row_cands = [[0, 1, 0.75, 0], [12, 13, 0.6, 0], [16, 17, 0.5, 0], [22, 23, 0.55, 0], [17, 18, 0.55, 1], [19, 20, 0.5, 0]]
 	curb_props = [[1, 0.3, 1.0], [1, 0.55, -1.0], [13, 0.2, 1.0], [17, 0.4, -1.0], [18, 0.6, 1.0], [22, 0.3, -1.0], [23, 0.7, 1.0]]
 	fall_y = -1.6
+
+
+## Box rows keep ROW_CLEAR from the hedge jump (ramp, lip, hedge) and Dad's van's path across Elm St.
+func keep_away() -> Array:
+	return [[Vector2(RAMP_X.x, -100), Vector2(HEDGE_X + 1.0, -100)], [Vector2(2, -44), Vector2(15, -44)]]
 
 
 func in_creek(p: Vector2) -> bool:

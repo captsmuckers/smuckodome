@@ -46,6 +46,9 @@ func define() -> void:
 		{"name": "jump", "pts": [Vector2(83, -16), RAMP_TOP, POND + JUMP_DIR * 13.0, Vector2(72, 32)], "w": 6.0,
 			"from": 18, "to": 21, "speed": 1.0, "bot": 0.0, "respawn": -1, "flat": false},
 	]
+	row_cands = [[0, 1, 0.7, 0], [9, 10, 0.3, 0], [16, 17, 0.5, 0], [22, 23, 0.2, 0], [2, 3, 0.5, 1], [17, 18, 0.3, 1], [12, 13, 0.5, 0], [22, 23, 0.5, 0]]
+	# Trash cans and benches by the road (here, not in server_props: a box seed flips them before they spawn)
+	curb_props = [[1, 0.4, 1.0], [9, 0.5, -1.0], [17, 0.4, 1.0], [21, 0.5, -1.0], [22, 0.6, 1.0]]
 	fall_y = WATER_Y - 0.4
 	offroad = 0.6
 	_make_ground()
@@ -488,9 +491,12 @@ func server_props() -> void:
 		var p := Vector2(40 + k * 4.0, 28 + (k % 2) * 3.0)
 		balls.append(m.game.spawn("prop", g3(p, 0.6), {"shape": "sphere", "radius": 0.35, "mass": 1.5, "fragility": 0.0,
 			"bounce": 0.6, "color": Color(0.95, 0.95, 0.95), "name": ""}))
-	# Trash cans and benches by the road
-	curb_props = [[1, 0.4, 1.0], [9, 0.5, -1.0], [17, 0.4, 1.0], [21, 0.5, -1.0], [22, 0.6, 1.0]]
-	spawn_curb_props()
+	spawn_curb_props()   # (trash cans by the road: curb_props in define())
+
+
+## Box rows keep ROW_CLEAR from the duck pond jump ramp and the mower's run.
+func keep_away() -> Array:
+	return [[RAMP_TOP - JUMP_DIR * 6.0, RAMP_TOP], [MOWER_A, MOWER_B]]
 
 
 func obstacles() -> Array:

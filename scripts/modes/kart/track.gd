@@ -307,25 +307,18 @@ func build_signs() -> void:
 			bl.rotation_degrees.y = sy + (180.0 if back else 0.0)
 
 
-## Where the item boxes of every row sit.
+## Where the item boxes of every row sit (a classic row is [a, b, t]: "full"; seeded rows add a pattern).
 func box_spots() -> Array:
 	var out: Array = []
 	for row in box_rows:
-		var c := row_center(row)
-		var rt := row_right(row)
-		var gap := minf(2.6, (W - 1.6) / float(box_n))
-		for k in box_n:
-			out.append(g3(c + rt * (k - (box_n - 1) * 0.5) * gap, 1.1))
+		out += _row_spots(row)
 	return out
 
 
 ## Knock-over trash cans by the curbs.
 func spawn_curb_props() -> void:
-	for s in curb_props:
-		var a: Vector2 = wp[s[0]]
-		var b: Vector2 = wp[(s[0] + 1) % wp.size()]
-		var f := (b - a).normalized()
-		var p: Vector2 = a.lerp(b, s[1]) + Vector2(-f.y, f.x) * s[2] * (W * 0.5 - 0.8)
+	for k in curb_props.size():
+		var p := _can_pos(k, k < curb_flip.size() and bool(curb_flip[k]))   # (a box seed may flip it to the other curb)
 		m.game.spawn("prop", g3(p, 0.5), {"shape": "cyl", "radius": 0.35, "height": 0.95, "mass": 8.0, "fragility": 0.0,
 			"color": Color(0.3, 0.42, 0.32), "model": "furniture/trashcan", "name": ""})
 
@@ -360,3 +353,205 @@ func house(pos: Vector2, face: Vector2, edge: Vector2, along: Vector2, rng: Rand
 		if road_dist(tp)[0] > W * 0.5 + 3.0 and shortcut_dist(tp)[0] > 5.0:
 			Build.model(m, tree_n, g3(tp), Vector3(0, tree_h, 0), tree_y)
 			ModelHull.trunk(m, tree_n, g3(tp), Vector3(0, tree_h, 0), tree_y, 0.6, 3.0)
+
+
+# ------------------------------------------------------------------ seeded item-box rows (the track never changes)
+# A race's box seed (0 = the classic rows) picks ROWS_PICKED of the track's row_cands, jitters each along its
+# segment (ROW_JITTER of the segment), gives it a pattern and flips trash cans to the other curb. Every peer
+# builds the YARD SALE signs from it (the seed rides on _c_track with the track id); the boxes and cans are
+# server props. Validator: check_rows(). Lab kart_procgen (kart_race.gd).
+
+const ROWS_PICKED := 4
+const ROW_JITTER := 0.15
+const ROW_CLEAR := 6.0        # m from a box to a pad, a ramp lip / hazard, a checkpoint line or the grid
+const ROW_SPACING := 20.0     # m of lap between two rows
+const ROW_TRIES := 8
+const CAN_HAZARD_CLEAR := 16.0   # m: a trash can moved to the other curb stays this far from keep_away()
+const PATTERNS := ["full", "stagger", "split"]
+
+## Candidate rows: [waypoint a, waypoint b, t, "mouth" side (+1 right / -1 left of the road toward a shortcut
+## mouth just ahead, 0 none)]. The classic rows are among them.
+var row_cands: Array = []
+var curb_flip: Array = []     # per curb_props entry: true = on the other curb (seeded; [] = as listed)
+var box_seed := 0
+
+
+## Keep-away segments for the box rows: ramp lips, hedges, moving hazards' paths ([Vector2 a, Vector2 b]).
+func keep_away() -> Array:
+	return []
+
+
+## Use box seed s for this track's rows and cans (0 = classic). Call before build() (the signs follow the rows).
+func apply_rows(s: int) -> void:
+	box_seed = s
+	if s <= 0:
+		return
+	var g := gen_rows(s)
+	if not bool(g.fallback):
+		box_rows = g.rows
+		curb_flip = g.flip
+
+
+## {"rows", "flip", "tries", "fallback", "why"}: seeded rows that pass check_rows(), or the classic ones.
+func gen_rows(s: int) -> Dictionary:
+	var Seeded = load("res://scripts/procgen/seeded.gd")
+	var why := ""
+	for attempt in ROW_TRIES:
+		var r = Seeded.new(s, ["kart_rows", id, attempt])
+		var rows: Array = []
+		for c in r.shuffled(row_cands):
+			if rows.size() >= ROWS_PICKED:
+				break
+			for _j in 4:   # a few jitters before giving up on this candidate
+				var t := clampf(float(c[2]) + r.f(-ROW_JITTER, ROW_JITTER), 0.08, 0.92)
+				var side := int(c[3]) if c.size() > 3 else 0
+				var pat: String = "mouth" if side != 0 and r.chance(0.5) else r.pick(PATTERNS)
+				var row := [c[0], c[1], t, pat, side]
+				if _row_ok(row) == "" and _spaced(row, rows) and _cans_fit(rows + [row]):
+					rows.append(row)
+					break
+		var flip: Array = []
+		for k in curb_props.size():
+			flip.append(r.chance(0.5))
+		if rows.size() < ROWS_PICKED:
+			why = "only %d rows fit" % rows.size()
+			continue
+		rows.sort_custom(func(x, y): return _row_s(x) < _row_s(y))   # lap order (the signs, the logs)
+		for k in flip.size():
+			if _can_ok(k, flip[k], rows) != "":
+				flip[k] = not flip[k]   # (the other curb; check_rows() rejects it if neither works)
+		why = check_rows(rows, flip)
+		if why == "":
+			return {"rows": rows, "flip": flip, "tries": attempt + 1, "fallback": false, "why": ""}
+	return {"rows": box_rows, "flip": [], "tries": ROW_TRIES, "fallback": true, "why": why}
+
+
+## Lap distance (m) of a row.
+func _row_s(row: Array) -> float:
+	return float(cum[row[0]]) + (wp[row[0]] as Vector2).distance_to(wp[row[1]]) * float(row[2])
+
+
+func _spaced(row: Array, rows: Array) -> bool:
+	for o in rows:
+		var d := absf(_row_s(row) - _row_s(o))
+		if minf(d, lap_len - d) < ROW_SPACING:
+			return false
+	return true
+
+
+## The validator for a whole layout: "" = fine. Every row passes _row_ok, rows ROW_SPACING apart, ROWS_PICKED of
+## them, and every trash can is clear of the boxes and of the shortcut mouths.
+func check_rows(rows: Array, flip: Array) -> String:
+	if rows.size() != ROWS_PICKED:
+		return "%d rows" % rows.size()
+	for k in rows.size():
+		var w := _row_ok(rows[k])
+		if w != "":
+			return "row %d: %s" % [k, w]
+		if not _spaced(rows[k], rows.slice(k + 1)):
+			return "rows %d and the next are too close" % k
+	for k in curb_props.size():
+		var w := _can_ok(k, k < flip.size() and bool(flip[k]), rows)
+		if w != "":
+			return w
+	return ""
+
+
+## One row: every box on the road (road_dist < W/2 - 0.8) and ROW_CLEAR from pads, keep-away segments,
+## checkpoint lines and the grid; its sign off the road, off the shortcuts, out of the water.
+func _row_ok(row: Array) -> String:
+	for p3 in _row_spots(row):
+		var p := Vector2(p3.x, p3.z)
+		if float(road_dist(p)[0]) >= W * 0.5 - 0.8:
+			return "a box off the road"
+		for pd in pads:
+			var c: Vector2 = pd[0]
+			var d: Vector2 = pd[1]
+			var rel := p - c
+			if Vector2(maxf(absf(rel.dot(d)) - PAD_LEN * 0.5, 0.0), maxf(absf(rel.dot(Vector2(-d.y, d.x))) - PAD_W * 0.5, 0.0)).length() < ROW_CLEAR:
+				return "a box by a boost pad"
+		for ka in keep_away():
+			if float(seg(p, ka[0], ka[1])[0]) < ROW_CLEAR:
+				return "a box by a ramp / hazard"
+		for ci in cps:
+			var c: Vector2 = wp[ci]
+			var dd := dir_at(ci)
+			var acr := Vector2(-dd.y, dd.x) * (W * 0.5 + 1.0)
+			if float(seg(p, c - acr, c + acr)[0]) < ROW_CLEAR:
+				return "a box by a checkpoint line"
+		for gi in 16:
+			for cols in [2, 4]:
+				var g := _grid_at(gi, cols)
+				if p.distance_to(g) < ROW_CLEAR:
+					return "a box by the grid"
+	var sp := row_center(row) + row_right(row) * (W * 0.5 + 1.2)
+	if float(road_dist(sp)[0]) < W * 0.5 + 0.3 or float(shortcut_dist(sp)[0]) < 3.5 or is_water(sp):
+		return "the sign is on a road or in the water"
+	return ""
+
+
+func _grid_at(i: int, cols: int) -> Vector2:
+	var keep := grid_cols
+	grid_cols = cols
+	var g := grid_pos(i)
+	grid_cols = keep
+	return Vector2(g.x, g.z)
+
+
+## Trash can k (flipped or not): clear of every box and of the shortcuts.
+func _can_ok(k: int, flipped: bool, rows: Array) -> String:
+	var p := _can_pos(k, flipped)
+	for row in rows:
+		for b in _row_spots(row):
+			if p.distance_to(Vector2(b.x, b.z)) < 2.5:
+				return "a trash can in a box row"
+	if float(shortcut_dist(p)[0]) < 4.0:
+		return "a trash can in a shortcut mouth"
+	if flipped:   # (a can moved to the hazard's side narrows the way round it: Back Alley's truck, sweep 2026-12-05)
+		for ka in keep_away():
+			if float(seg(p, ka[0], ka[1])[0]) < CAN_HAZARD_CLEAR:
+				return "a moved trash can by a hazard"
+	return ""
+
+
+## Can every trash can stand on one curb or the other, clear of these rows?
+func _cans_fit(rows: Array) -> bool:
+	for k in curb_props.size():
+		if _can_ok(k, false, rows) != "" and _can_ok(k, true, rows) != "":
+			return false
+	return true
+
+
+func _can_pos(k: int, flipped: bool) -> Vector2:
+	var s: Array = curb_props[k]
+	var a: Vector2 = wp[s[0]]
+	var b: Vector2 = wp[(s[0] + 1) % wp.size()]
+	var f := (b - a).normalized()
+	return a.lerp(b, s[1]) + Vector2(-f.y, f.x) * float(s[2]) * (-1.0 if flipped else 1.0) * (W * 0.5 - 0.8)
+
+
+## The boxes of one row (world): "full" = evenly across, "stagger" = every other one 1.5 m further along,
+## "split" = two groups at the curbs with the middle open, "mouth" = all bunched on the side of the shortcut
+## mouth just ahead (grab one and you're lined up for it).
+func _row_spots(row: Array) -> Array:
+	var out: Array = []
+	var c := row_center(row)
+	var rt := row_right(row)
+	var fw := Vector2(rt.y, -rt.x)   # along the road
+	var pat: String = row[3] if row.size() > 3 else "full"
+	var gap := minf(2.6, (W - 1.6) / float(box_n))
+	var edge := W * 0.5 - 1.3
+	for k in box_n:
+		var lat := (k - (box_n - 1) * 0.5) * gap
+		var along := 0.0
+		match pat:
+			"stagger":
+				along = 1.5 if k % 2 == 1 else -1.5
+			"split":
+				var left := k < (box_n + 1) / 2
+				var j := k if left else k - (box_n + 1) / 2
+				lat = (edge - j * 1.4) * (-1.0 if left else 1.0)
+			"mouth":
+				lat = (edge - k * 1.4) * float(row[4])
+		out.append(g3(c + rt * lat + fw * along, 1.1))
+	return out

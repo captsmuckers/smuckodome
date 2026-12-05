@@ -18,6 +18,13 @@ extends "res://scripts/modes/round_mode.gd"
 ## arena, random order, the arena named in the round banner), bumper_pool / bumper_tramp / bumper_deck
 ## (8 bots play a whole match on that arena), bumper_big (16), bumper_overtime (the floor drops at the buzzer).
 ## --bumper-map=pool|tramp|deck plays every round there.
+##
+## Seeded arena variants (docs/designs/procgen.md, "Yoga Ball Sumo"): one match seed (LevelSeed prefix "bumper":
+## --bumper-seed=N / --level-seed=N; 0 = the classic floors, and labs default to 0) gives every round its own
+## floor: outer tiles / deck boards missing from the start, bollards or pool noodles on the ring seams, and the
+## crumble pattern. Fair by construction: the floor has d-fold symmetry with d the seat count or a divisor of it
+## (Seeded.rotate_n), and every seat sits on solid floor 2 m from any hole or bump. The tiles are server
+## entities, so no seed handshake. Lab bumper_procgen: 200 seeds through the generator + validator.
 
 const META := {
 	"id": "bumper",
@@ -39,7 +46,7 @@ const META := {
 	},
 	"shot_cam": "0,15,19,0,0,0",
 	"labs": ["bumper_knock", "bumper_pies", "bumper_stages", "bumper_pool", "bumper_tramp", "bumper_deck", "bumper_overtime",
-		"bumper_big"],
+		"bumper_big", "bumper_procgen"],
 }
 
 ## The arenas. c = center on the lawn, y = height of the playing surface.
@@ -86,6 +93,16 @@ const PIE := {"parts": [
 	{"shape": "cyl", "radius": 0.24, "height": 0.1, "offset": Vector3(0, 0.08, 0), "color": Color(1, 0.97, 0.9), "nocol": true},
 ], "mass": 1.5, "fragility": 0.0, "splat": true, "name": "", "bounce": 0.0}
 
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const PREFIX := "bumper"
+const SEAT_CLEAR := 2.0      # m from a seat to any hole or bump (validator)
+const MIN_SOLID := 0.8       # share of the classic floor area there at the start (validator)
+const MAX_ORBIT := 8         # copies of one hole / bump at most (an orbit of 16 bollards is a fence)
+const VARIANT_TRIES := 6
+
+var level_seed := 0           # 0 = the classic floors (server only: the tiles are entities)
+var variant := {}             # this round's floor variant ({} = classic), see _variant()
 var map_id := "pool"
 var M: Dictionary = MAPS["pool"]
 var stage_order: Array = []   # map ids, one per round (a shuffle of MAP_IDS; --bumper-map: that one x3)
@@ -199,6 +216,8 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 # ------------------------------------------------------------------ the world (every peer)
 
 func build_static() -> void:
+	if game == null or game.is_server:
+		level_seed = LevelSeed.pick(game, PREFIX)   # (here, not in server_start: a practice round's replay_level is still set)
 	for id in MAP_IDS:
 		var m: Dictionary = MAPS[id]
 		var c: Vector3 = m.c
@@ -280,11 +299,15 @@ func _build_deck(m: Dictionary) -> void:
 
 ## Tiles for one round: [ring, local transform, parts]. ring 0 = the center (never falls).
 func _layout() -> Array:
+	return _layout_of(M, _outer)
+
+
+func _layout_of(mp: Dictionary, outer: int) -> Array:
 	var out: Array = []
-	var cols: Array = M.cols
-	if M.shape == "round":
-		out.append([0, Transform3D(Basis(), Vector3(0, -0.25, 0)), [{"shape": "cyl", "radius": RINGS[0], "height": 0.5, "color": M.center}]])
-		for k in range(1, _outer + 1):
+	var cols: Array = mp.cols
+	if mp.shape == "round":
+		out.append([0, Transform3D(Basis(), Vector3(0, -0.25, 0)), [{"shape": "cyl", "radius": RINGS[0], "height": 0.5, "color": mp.center}]])
+		for k in range(1, outer + 1):
 			var r0: float = RINGS[k - 1]
 			var r1: float = RINGS[k]
 			var n: int = SEGS[k - 1]
@@ -297,11 +320,11 @@ func _layout() -> Array:
 				out.append([k, Transform3D(Basis(Vector3.UP, PI * 0.5 - ang), pos), [{"size": Vector3(w, 0.5, r1 - r0), "color": col}]])
 	else:
 		var h0: float = RINGS[0]
-		var parts := [{"size": Vector3(h0 * 2, 0.5, h0 * 2), "color": M.center}]
+		var parts := [{"size": Vector3(h0 * 2, 0.5, h0 * 2), "color": mp.center}]
 		for i in 6:
 			parts.append({"size": Vector3(0.05, 0.02, h0 * 2), "offset": Vector3(-h0 + (i + 0.5) * h0 / 3.0, 0.26, 0), "color": DARK_WOOD, "nocol": true})
 		out.append([0, Transform3D(Basis(), Vector3(0, -0.25, 0)), parts])
-		for k in range(1, _outer + 1):
+		for k in range(1, outer + 1):
 			var r0: float = RINGS[k - 1]
 			var r1: float = RINGS[k]
 			var mid := (r0 + r1) * 0.5
@@ -347,14 +370,29 @@ func _build_floor() -> void:
 	for k in 4:
 		by_ring.append([])
 	var xf := _arena_xf()
-	for t in _layout():
-		var node = game.spawn("kinematic", xf * t[1], {"parts": t[2], "friction": 0.9})
+	var lay := _layout()
+	variant = _round_variant(lay)
+	var holes: Array = variant.get("holes", [])
+	var extra: Dictionary = variant.get("parts", {})
+	var tile_of := {}   # layout index -> tiles index
+	for li in lay.size():
+		var t: Array = lay[li]
+		if holes.has(li):
+			continue
+		var parts: Array = t[2]
+		if extra.has(li):
+			parts = parts + extra[li]
+		var node = game.spawn("kinematic", xf * t[1], {"parts": parts, "friction": 0.9})
 		node.physics_material_override.bounce = M.bounce
 		tiles.append({"node": node, "ring": t[0], "state": "solid", "t": 0.0, "xf": t[1]})
 		by_ring[t[0]].append(tiles.size() - 1)
-	# Crumble order: a bite that grows both ways from a random spot
+		tile_of[li] = tiles.size() - 1
+	# Crumble order: a bite that grows both ways from a random spot (a seeded floor: its own pattern)
 	_rings_left = [[], [], [], []]
 	for k in range(1, _outer + 1):
+		if not variant.is_empty():
+			_rings_left[k] = (variant.order[k] as Array).map(func(li): return tile_of[li])
+			continue
 		var ids: Array = by_ring[k]
 		var n := ids.size()
 		var s := randi() % n
@@ -775,7 +813,13 @@ func _punch(a, sa: Dictionary, b, sb: Dictionary, n: Vector3, rel: float, ca: fl
 
 # ------------------------------------------------------------------ the round (server)
 
+func level_key() -> String:
+	return LevelSeed.level_key(PREFIX, level_seed)
+
+
 func server_start() -> void:
+	if Net.lab == "bumper_procgen":
+		_lab_procgen()   # (reports and quits; the match below never gets going)
 	var fixed := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bumper-map=") and MAPS.has(a.get_slice("=", 1)):
@@ -1120,6 +1164,7 @@ func prompt_for(p) -> String:
 func extra_results() -> Array:
 	var names: Array = stages_played.map(func(id): return MAPS[id].name)
 	var lines: Array = [("Arenas: %s" if names.size() > 1 else "Arena: %s") % ", ".join(PackedStringArray(names))]
+	lines.append(LevelSeed.label(level_seed, "Floors", "Classic floors"))
 	award(lines, knockoffs, "Sumo champion: %s (%d knock-offs)")
 	award(lines, assists, "Heckler of the year: %s (%d pie knock-offs)")
 	award(lines, pie_ball_hits, "Pie artillery: %s (%d balls hit)")
@@ -1419,6 +1464,413 @@ func _sum(d: Dictionary) -> int:
 	for k in d:
 		s += int(d[k])
 	return s
+
+
+# ------------------------------------------------------------------ seeded floors (server; pure data first)
+# A round's variant is data from (seed, arena, round, seats, rings): which layout tiles are missing, the bumps on
+# the ring seams and the crumble order of each ring. _variant() generates, _check() validates (reroll up to
+# VARIANT_TRIES, then the classic floor). The lab bumper_procgen runs both on 200 seeds without building anything.
+
+## This round's floor variant ({} = the classic floor).
+func _round_variant(lay: Array) -> Dictionary:
+	if level_seed <= 0:
+		return {}
+	return _variant(level_seed, map_id, round_n, maxi(everyone().size(), 2), _outer, lay).v
+
+
+## {"v": variant ({} = fell back to classic), "tries", "fallback", "why" (the last rejection)}.
+func _variant(s: int, map: String, rnd: int, n: int, outer: int, lay: Array) -> Dictionary:
+	var mp: Dictionary = MAPS[map]
+	var feet := _feet(mp, lay)
+	var seats := _seats(n, outer)
+	var why := ""
+	for attempt in VARIANT_TRIES:
+		var r := Seeded.new(s, ["bumper", map, rnd, n, outer, attempt])
+		var v := _gen(r, mp, feet, seats, n, outer)
+		why = _check(v, feet, seats, n, outer)
+		if why == "":
+			v["parts"] = _bump_parts(v, map, lay)
+			return {"v": v, "tries": attempt + 1, "fallback": false, "why": ""}
+	return {"v": {}, "tries": VARIANT_TRIES, "fallback": true, "why": why}
+
+
+## Where the seats are (round_spawn() in the arena's frame, x / z).
+static func _seats(n: int, outer: int) -> Array:
+	var r := clampf(2.5 + n * 0.55, 4.0, RINGS[outer] - 1.6)
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n + PI * 0.5
+		out.append(Vector2(cos(a) * r, sin(a) * r))
+	return out
+
+
+## Each layout tile as floor-plan data: {"ring", "o" (x, z), "kind": disc / sector / rect, ..., "area"}.
+func _feet(mp: Dictionary, lay: Array) -> Array:
+	var out: Array = []
+	for t in lay:
+		var k: int = t[0]
+		var o3: Vector3 = (t[1] as Transform3D).origin
+		var o := Vector2(o3.x, o3.z)
+		var f := {"ring": k, "o": o}
+		if mp.shape == "round" and k == 0:
+			f.merge({"kind": "disc", "r1": RINGS[0], "area": PI * RINGS[0] * RINGS[0]})
+		elif mp.shape == "round":
+			var segs: int = SEGS[k - 1]
+			var ang := atan2(o.y, o.x)
+			var r0: float = RINGS[k - 1]
+			var r1: float = RINGS[k]
+			f.merge({"kind": "sector", "r0": r0, "r1": r1, "a0": ang - PI / segs, "a1": ang + PI / segs,
+				"area": PI * (r1 * r1 - r0 * r0) / segs})
+		else:
+			var sz: Vector3 = t[2][0].size
+			f.merge({"kind": "rect", "rect": Rect2(o - Vector2(sz.x, sz.z) * 0.5, Vector2(sz.x, sz.z)), "area": sz.x * sz.z})
+		out.append(f)
+	return out
+
+
+## Distance from a floor-plan point to a tile (0 inside it).
+static func _foot_dist(f: Dictionary, p: Vector2) -> float:
+	match str(f.kind):
+		"disc":
+			return maxf(p.length() - float(f.r1), 0.0)
+		"rect":
+			var rc: Rect2 = f.rect
+			return Vector2(maxf(maxf(rc.position.x - p.x, p.x - rc.end.x), 0.0), maxf(maxf(rc.position.y - p.y, p.y - rc.end.y), 0.0)).length()
+	var rr := p.length()
+	var a0: float = f.a0
+	var a1: float = f.a1
+	if wrapf(atan2(p.y, p.x) - a0, 0.0, TAU) <= a1 - a0:
+		return maxf(maxf(float(f.r0) - rr, rr - float(f.r1)), 0.0)
+	var best := 1e9
+	for e in [a0, a1]:
+		var d := Vector2(cos(e), sin(e))
+		best = minf(best, p.distance_to(d * clampf(p.dot(d), float(f.r0), float(f.r1))))
+	return best
+
+
+static func _bump_dist(b: Dictionary, p: Vector2) -> float:
+	if str(b.kind) == "noodle":
+		var tn: Vector2 = b.tan
+		var a: Vector2 = b.p - tn * 0.9
+		var ab: Vector2 = tn * 1.8
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		return p.distance_to(a + ab * t) - 0.18
+	return p.distance_to(b.p) - 0.3
+
+
+static func _area(feet: Array, holes: Array) -> float:
+	var a := 0.0
+	for li in feet.size():
+		if not holes.has(li):
+			a += float(feet[li].area)
+	return a
+
+
+## The largest d (a divisor of the seat count, 2..MAX_ORBIT) for which ring k's tiles map onto each other under
+## a 1/d turn: {"d", "next": layout index -> the tile one 1/d turn on}. d = 1 (nothing seeded there) if none.
+static func _ring_sym(feet: Array, k: int, n: int) -> Dictionary:
+	var ids := _ring_ids(feet, k)
+	for d in range(mini(n, MAX_ORBIT), 1, -1):
+		if n % d != 0:
+			continue
+		var nxt := {}
+		for li in ids:
+			var q: Vector2 = Seeded.rotate_n(feet[li].o as Vector2, 1, d)
+			for lj in ids:
+				if (feet[lj].o as Vector2).distance_to(q) < 0.05:
+					nxt[li] = lj
+					break
+			if not nxt.has(li):
+				break
+		if nxt.size() == ids.size():
+			return {"d": d, "next": nxt}
+	return {"d": 1, "next": {}}
+
+
+static func _ring_ids(feet: Array, k: int) -> Array:
+	var ids: Array = []
+	for li in feet.size():
+		if int(feet[li].ring) == k:
+			ids.append(li)
+	return ids
+
+
+static func _orbit(li: int, sym: Dictionary) -> Array:
+	var out: Array = [li]
+	for _j in int(sym.d) - 1:
+		out.append(sym.next[out[-1]])
+	return out
+
+
+func _gen(r, mp: Dictionary, feet: Array, seats: Array, n: int, outer: int) -> Dictionary:
+	var syms := {}
+	for k in range(1, outer + 1):
+		syms[k] = _ring_sym(feet, k, n)
+	var full := _area(feet, [])
+	# Holes: whole orbits of tiles, outer rings more often; none near a seat, 80 % of the floor stays
+	var holes: Array = []
+	var want: int = r.i(0, 3)
+	for _t in 24:
+		if want <= 0:
+			break
+		var k: int = outer if r.chance(0.6) else r.i(1, outer)
+		var sym: Dictionary = syms[k]
+		if int(sym.d) < 2:
+			continue
+		var orbit := _orbit(r.pick(_ring_ids(feet, k)), sym)
+		if orbit.any(func(li): return holes.has(li)) or _near_seat(orbit.map(func(li): return feet[li]), seats) \
+				or _area(feet, holes + orbit) < MIN_SOLID * full:
+			continue
+		holes += orbit
+		want -= 1
+	# Bumps on the seams between rings (on the outer ring's tile, so they go when it goes): bollards or noodles
+	var bumps: Array = []
+	var nb: int = r.i(0, 2) if outer >= 2 else 0
+	for _t in 16:
+		if nb <= 0:
+			break
+		var k: int = r.i(2, outer)        # the ring outside the seam RINGS[k - 1]
+		var sym: Dictionary = syms[k]
+		if int(sym.d) < 2:
+			continue
+		var r0: float = RINGS[k - 1]
+		var cands: Array = _ring_ids(feet, k).filter(func(li): return mp.shape == "round" or absf((feet[li].o as Vector2).x) < r0 or absf((feet[li].o as Vector2).y) < r0)
+		var li: int = r.pick(cands)
+		var kind: String = r.pick(["bollard", "noodle"])
+		var o: Vector2 = feet[li].o
+		var p: Vector2
+		var tn: Vector2
+		if mp.shape == "round":
+			var a := atan2(o.y, o.x)
+			if kind == "bollard":
+				a += r.f(-0.4, 0.4) * PI / float(SEGS[k - 1])
+			p = Vector2(cos(a), sin(a)) * (r0 + 0.45)
+			tn = Vector2(-sin(a), cos(a))
+		elif absf(o.y) > absf(o.x):
+			p = Vector2(o.x + (r.f(-0.6, 0.6) if kind == "bollard" else 0.0), signf(o.y) * (r0 + 0.45))
+			tn = Vector2(1, 0)
+		else:
+			p = Vector2(signf(o.x) * (r0 + 0.45), o.y + (r.f(-0.6, 0.6) if kind == "bollard" else 0.0))
+			tn = Vector2(0, 1)
+		var orbit := _orbit(li, sym)
+		var copies: Array = []
+		for j in orbit.size():
+			copies.append({"kind": kind, "tile": orbit[j], "p": Seeded.rotate_n(p, j, orbit.size()), "tan": Seeded.rotate_n(tn, j, orbit.size()), "d": orbit.size()})
+		var bad := false
+		for c in copies:
+			if holes.has(c.tile) or _foot_dist(feet[c.tile], c.p) > 0.01:
+				bad = true
+			for st in seats:
+				if _bump_dist(c, st) < SEAT_CLEAR:
+					bad = true
+			for b in bumps:
+				if (b.p as Vector2).distance_to(c.p) < 2.5:
+					bad = true
+		if bad:
+			continue
+		bumps += copies
+		nb -= 1
+	# Crumble order per ring: one bite growing both ways (the classic), d bites at once, or orbits at random
+	var order := {}
+	var pats := {}
+	for k in range(1, outer + 1):
+		var ids := _ring_ids(feet, k)
+		var sym: Dictionary = syms[k]
+		var pat: String = "bite" if int(sym.d) < 2 else r.pick(["bite", "bites", "scatter"])
+		var s0: int = r.i(0, ids.size() - 1)
+		var seq: Array = [ids[s0]]
+		for j in range(1, ids.size()):
+			seq.append(ids[posmod(s0 + (j + 1) / 2 * (1 if j % 2 == 1 else -1), ids.size())])
+		if pat == "scatter":
+			seq = r.shuffled(ids)
+		var o: Array = []
+		for li in seq:
+			for m in ([li] if pat == "bite" else _orbit(li, sym)):
+				if not o.has(m):
+					o.append(m)
+		order[k] = o.filter(func(li): return not holes.has(li))
+		pats[k] = pat
+	var dd := {}
+	for k in syms:
+		dd[k] = int(syms[k].d)
+	return {"holes": holes, "bumps": bumps, "order": order, "pattern": pats, "d": dd}
+
+
+## Is any of these tiles within SEAT_CLEAR of a seat?
+static func _near_seat(fs: Array, seats: Array) -> bool:
+	for f in fs:
+		for st in seats:
+			if _foot_dist(f, st) < SEAT_CLEAR:
+				return true
+	return false
+
+
+## The validator: "" = fine, else why not. Every seat on solid floor and SEAT_CLEAR from any hole / bump; the
+## centre disc whole; MIN_SOLID of the classic floor area; holes and bumps symmetric under a 1/d turn with d
+## dividing the seat count; each ring's crumble order = exactly its solid tiles.
+func _check(v: Dictionary, feet: Array, seats: Array, n: int, outer: int) -> String:
+	var holes: Array = v.holes
+	for li in holes:
+		if int(feet[li].ring) == 0:
+			return "the centre disc has a hole"
+	for b in v.bumps:
+		if int(feet[b.tile].ring) == 0 or holes.has(b.tile) or _foot_dist(feet[b.tile], b.p) > 0.01:
+			return "a bump isn't on a solid ring tile"
+	for st in seats:
+		var on := false
+		for li in feet.size():
+			if not holes.has(li) and _foot_dist(feet[li], st) < 0.001:
+				on = true
+				break
+		if not on:
+			return "a seat isn't on solid floor"
+		for li in holes:
+			if _foot_dist(feet[li], st) < SEAT_CLEAR:
+				return "a seat is %.1f m from a hole" % _foot_dist(feet[li], st)
+		for b in v.bumps:
+			if _bump_dist(b, st) < SEAT_CLEAR:
+				return "a seat is %.1f m from a %s" % [_bump_dist(b, st), b.kind]
+	if _area(feet, holes) < MIN_SOLID * _area(feet, []) - 0.01:
+		return "under %d %% of the floor" % int(MIN_SOLID * 100.0)
+	for li in holes:
+		var d: int = v.d[int(feet[li].ring)]
+		if d < 2 or n % d != 0:
+			return "a hole in a ring with no seat symmetry"
+		var q: Vector2 = Seeded.rotate_n(feet[li].o as Vector2, 1, d)
+		if not holes.any(func(lj): return (feet[lj].o as Vector2).distance_to(q) < 0.05):
+			return "the holes aren't %d-fold symmetric" % d
+	for b in v.bumps:
+		var d: int = b.d
+		if d < 2 or n % d != 0:
+			return "a bump orbit doesn't divide the seats"
+		var q: Vector2 = Seeded.rotate_n(b.p as Vector2, 1, d)
+		if not v.bumps.any(func(c): return c.kind == b.kind and (c.p as Vector2).distance_to(q) < 0.05):
+			return "the bumps aren't %d-fold symmetric" % d
+	for k in range(1, outer + 1):
+		var want: Array = _ring_ids(feet, k).filter(func(li): return not holes.has(li))
+		var got: Array = (v.order[k] as Array).duplicate()
+		want.sort()
+		got.sort()
+		if got != want:
+			return "ring %d's crumble order isn't its tiles" % k
+	return ""
+
+
+## The bumps as extra parts of the tile they sit on (layout index -> parts), in that tile's frame.
+func _bump_parts(v: Dictionary, map: String, lay: Array) -> Dictionary:
+	var out := {}
+	var cols := {"pool": [Color(1.0, 0.35, 0.65), Color(0.3, 0.9, 0.4)], "tramp": [Color(0.15, 0.45, 0.9), Color(0.95, 0.95, 0.95)],
+		"deck": [Color(0.85, 0.45, 0.2), Color(0.45, 0.3, 0.18)]}
+	var cl: Array = cols[map]
+	for b in v.bumps:
+		var xf: Transform3D = lay[b.tile][1]
+		var inv := xf.basis.inverse()
+		var p: Vector2 = b.p
+		var local := inv * (Vector3(p.x, 0, p.y) - xf.origin)
+		var parts: Array = out.get(b.tile, [])
+		if str(b.kind) == "noodle":
+			var tn: Vector2 = b.tan
+			var dl := inv * Vector3(tn.x, 0, tn.y)
+			var yaw := rad_to_deg(atan2(-dl.z, dl.x))
+			parts.append({"shape": "cyl", "radius": 0.18, "height": 1.8, "offset": Vector3(local.x, 0.25 + 0.18, local.z),
+				"rot": Vector3(0, yaw, 90), "color": cl[0]})
+		else:
+			parts.append({"shape": "cyl", "radius": 0.3, "height": 0.9, "offset": Vector3(local.x, 0.25 + 0.45, local.z), "color": cl[0]})
+			parts.append({"shape": "cyl", "radius": 0.32, "height": 0.12, "offset": Vector3(local.x, 0.25 + 0.75, local.z), "color": cl[1], "nocol": true})
+		out[b.tile] = parts
+	return out
+
+
+## lab bumper_procgen: 200 seeds x the three arenas (seat counts 2..16, rounds 1..3) through the generator and
+## validator, each twice (determinism). Nothing is built. Fails on non-determinism, a seeded floor that fails the
+## validator, seed 0 not being the classic floor, or fallbacks over 10 %.
+func _lab_procgen() -> void:
+	var n_seeds := 200
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--seeds="):
+			n_seeds = int(str(a).substr(8))
+		if str(a).begins_with("--show-seats="):   # (finding a seed to look at: round 1 of seeds 1..40 with that many seats)
+			var ns := int(str(a).substr(13))
+			for s in range(1, 41):
+				for map in MAP_IDS:
+					var g := _variant(s, map, 1, ns, 3 if ns >= 5 else 2, _layout_of(MAPS[map], 3 if ns >= 5 else 2))
+					if not bool(g.fallback):
+						print("SHOW seed %d %s: %d holes, %d bumps %s, crumble %s" % [s, map, g.v.holes.size(), g.v.bumps.size(),
+							str(g.v.bumps.map(func(b): return b.kind).slice(0, 1)), str(g.v.pattern.values())])
+	var t0 := Time.get_ticks_usec()
+	var runs := 0
+	var rerolls := 0
+	var falls := 0
+	var nondet := 0
+	var bad := 0
+	var seen := {}
+	var holes := 0
+	var bumps := 0
+	var plain := 0
+	var min_solid := 1.0
+	var min_clear := 99.0
+	var pats := {}
+	var slow := 0.0
+	var why := {}
+	for s in range(1, n_seeds + 1):
+		var ts := Time.get_ticks_usec()
+		for mi in MAP_IDS.size():
+			var map: String = MAP_IDS[mi]
+			var n := 2 + (s * 7 + mi * 5) % 15
+			var outer := 3 if n >= 5 else 2
+			var rnd := 1 + (s + mi) % 3
+			var lay := _layout_of(MAPS[map], outer)
+			var g1 := _variant(s, map, rnd, n, outer, lay)
+			var g2 := _variant(s, map, rnd, n, outer, lay)
+			runs += 1
+			rerolls += int(g1.tries) - 1
+			var v: Dictionary = g1.v
+			if bool(g1.fallback):
+				falls += 1
+				why[str(g1.why)] = int(why.get(str(g1.why), 0)) + 1
+				continue
+			var h1 := Seeded.layout_hash([v.holes, v.bumps, v.order])
+			var h2 := Seeded.layout_hash([g2.v.holes, g2.v.bumps, g2.v.order])
+			if h1 != h2:
+				nondet += 1
+			seen[map + h1] = true
+			var feet := _feet(MAPS[map], lay)
+			var seats := _seats(n, outer)
+			if _check(v, feet, seats, n, outer) != "":
+				bad += 1
+			holes += (v.holes as Array).size()
+			bumps += (v.bumps as Array).size()
+			if (v.holes as Array).is_empty() and (v.bumps as Array).is_empty():
+				plain += 1
+			min_solid = minf(min_solid, _area(feet, v.holes) / _area(feet, []))
+			for st in seats:
+				for li in v.holes:
+					min_clear = minf(min_clear, _foot_dist(feet[li], st))
+				for b in v.bumps:
+					min_clear = minf(min_clear, _bump_dist(b, st))
+			for k in v.pattern:
+				pats[v.pattern[k]] = int(pats.get(v.pattern[k], 0)) + 1
+		slow = maxf(slow, (Time.get_ticks_usec() - ts) / 1000.0)
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	level_seed = 0
+	lab_m = {"seeds": n_seeds, "variants": runs, "rerolls": rerolls, "fallbacks": falls, "fallback_why": why, "nondeterministic": nondet,
+		"failed_validator": bad, "distinct": seen.size(), "plain_floors": plain, "holes_per_floor": float(holes) / maxf(runs - falls, 1),
+		"bumps_per_floor": float(bumps) / maxf(runs - falls, 1), "min_solid_share": min_solid, "min_seat_clearance_m": min_clear,
+		"crumble_patterns": pats, "ms_per_seed": ms / n_seeds, "slowest_seed_ms": slow, "seed0_classic": _round_variant([]).is_empty()}
+	var f: Array = []
+	if nondet > 0:
+		f.append("%d variants differ between two runs of the same seed" % nondet)
+	if bad > 0:
+		f.append("%d accepted floors fail the validator" % bad)
+	if falls > runs / 10:
+		f.append("%d of %d floors fell back to classic" % [falls, runs])
+	if not bool(lab_m.seed0_classic):
+		f.append("seed 0 isn't the classic floor")
+	if min_clear < SEAT_CLEAR - 0.001 or min_solid < MIN_SOLID - 0.001:
+		f.append("a seat clearance or the solid share is under its limit")
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

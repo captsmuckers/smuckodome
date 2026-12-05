@@ -43,7 +43,7 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "0,21,19,0,0,1.5",
-	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules", "mow_spawn"],
+	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules", "mow_spawn", "mow_procgen"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -84,6 +84,10 @@ const BOT_NAMES := ["Chet", "Deb", "Lou", "Kit", "Moe", "Ida", "Sal", "Viv", "Ra
 const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
 const LAB_SOLO := ["mow_paint", "mow_ram", "mow_rules"]   # scripted labs: no filler bots, no hazards
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const GNOME_GAP := 5.0         # m between gnomes
+var level_seed := 0            # gnome layouts (LevelSeed prefix "mow"; labs: 0, still mirrored), server only
 
 # ------------------------------------------------------------------ server state
 var grid := PackedByteArray()
@@ -168,6 +172,8 @@ static func cell_at(pos: Vector3) -> int:
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
+	if game == null or game.is_server:
+		level_seed = LevelSeed.pick(game, "mow")   # (here: a practice round's replay_level is still set)
 	wall_in(Vector3(-45, -3, -45), Vector3(45, 0, 45))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(90, 1, 90), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HX + 4.0, HZ + 4.0), 37)
@@ -249,7 +255,13 @@ func _set_cell(i: int, v: int) -> void:
 
 # ------------------------------------------------------------------ the match (server)
 
+func level_key() -> String:
+	return LevelSeed.level_key("mow", level_seed)
+
+
 func server_start() -> void:
+	if Net.lab == "mow_procgen":
+		_lab_procgen()   # (reports and quits)
 	if Net.short_rounds:
 		round_time = minf(round_time, 12.0)
 	if Net.lab in LAB_SOLO:
@@ -483,22 +495,41 @@ func _setup_gnomes() -> void:
 	if Net.lab in LAB_SOLO:
 		return
 	var want := clampi(3 + players().size() / 4, 3, 6)
-	var spots: Array = []
-	for _k in 60:
-		if spots.size() >= want:
+	for g in _gnome_spots(level_seed, round_n, want):
+		gnomes.append(_spawn_gnome(g[0], g[1]))
+
+
+## A round's gnomes: [[position, yaw], ...]. Fair: the ones on RED's half (x < 0) are mirrored across the team
+## axis (x = 0, Seeded.mirror_x / yaw_mirror_x) onto BLUE's half; an odd one out stands on the axis facing
+## along it. GNOME_GAP apart, as far in from the edges as before (they were random and unmirrored until
+## 2026-12-05). A draw that can't fit them all keeps the most it placed (still mirrored).
+static func _gnome_spots(s: int, rnd: int, want: int) -> Array:
+	var best: Array = []
+	for attempt in 6:
+		var r := Seeded.new(s, ["gnomes", rnd, want, attempt])
+		var out: Array = []
+		for _k in 60:
+			if out.size() >= want / 2 * 2:
+				break
+			var c := Vector3(r.on_grid(-HX + 5.0, -GNOME_GAP * 0.5, 0.1), 0, r.on_grid(-HZ + 2.0, HZ - 2.0, 0.1))
+			var yaw: float = r.f(-PI, PI)
+			if out.all(func(g): return (g[0] as Vector3).distance_to(c) >= GNOME_GAP and (g[0] as Vector3).distance_to(Seeded.mirror_x(c)) >= GNOME_GAP):
+				out.append([c, yaw])
+				out.append([Seeded.mirror_x(c), Seeded.yaw_mirror_x(yaw)])
+		if want % 2 == 1:
+			for _k in 30:
+				var c := Vector3(0, 0, r.on_grid(-HZ + 2.0, HZ - 2.0, 0.1))
+				if out.all(func(g): return (g[0] as Vector3).distance_to(c) >= GNOME_GAP):
+					out.append([c, 0.0 if r.chance(0.5) else PI])
+					break
+		if out.size() > best.size():
+			best = out
+		if best.size() >= want:
 			break
-		var c := Vector3(randf_range(-HX + 5.0, HX - 5.0), 0, randf_range(-HZ + 2.0, HZ - 2.0))
-		var ok := true
-		for s in spots:
-			if (s as Vector3).distance_to(c) < 5.0:
-				ok = false
-		if ok:
-			spots.append(c)
-	for s in spots:
-		gnomes.append(_spawn_gnome(s))
+	return best
 
 
-func _spawn_gnome(at: Vector3):
+func _spawn_gnome(at: Vector3, yaw := 0.0):
 	var g = game.spawn("prop", at + Vector3(0, 0.35, 0), {"name": "", "parts": [
 		{"shape": "cyl", "radius": 0.3, "height": 0.7, "color": Color(0.2, 0.35, 0.75)},
 		{"size": Vector3(0.62, 0.1, 0.62), "offset": Vector3(0, -0.05, 0), "color": Color(0.35, 0.22, 0.12), "nocol": true},
@@ -509,7 +540,7 @@ func _spawn_gnome(at: Vector3):
 		{"shape": "cyl", "radius": 0.08, "height": 0.14, "offset": Vector3(0, 0.92, 0), "color": Color(0.88, 0.12, 0.1), "nocol": true},
 		{"shape": "sphere", "radius": 0.04, "offset": Vector3(0, 0.5, 0.2), "color": Color(0.95, 0.5, 0.5), "nocol": true},
 	], "frozen": true, "nograb": true, "fragility": 0.0})
-	g.global_basis = Basis(Vector3.UP, randf() * TAU)
+	g.global_basis = Basis(Vector3.UP, yaw)
 	return g
 
 
@@ -1560,3 +1591,48 @@ func _lab_spawn(dt: float) -> void:
 		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
 		_lab_done = true
 		lab_report()
+
+
+## lab mow_procgen: 200 seeds x 3..6 gnomes x rounds 1..3 through _gnome_spots(), twice each (determinism), each
+## layout checked for its mirror (every gnome's mirror_x is a gnome facing the mirrored way), spacing, the
+## lawn bounds and the start lines. Fails on any of those or on a layout short of gnomes.
+func _lab_procgen() -> void:
+	var t0 := Time.get_ticks_usec()
+	var runs := 0
+	var nondet := 0
+	var unmirrored := 0
+	var close := 0
+	var outside := 0
+	var short := 0
+	var seen := {}
+	var min_gap := 99.0
+	for s in range(1, 201):
+		for want in range(3, 7):
+			var rnd := 1 + (s + want) % 3
+			var a := _gnome_spots(s, rnd, want)
+			var b := _gnome_spots(s, rnd, want)
+			runs += 1
+			var h := Seeded.layout_hash(a)
+			if h != Seeded.layout_hash(b):
+				nondet += 1
+			seen[h] = true
+			if a.size() < want:
+				short += 1
+			for i in a.size():
+				var p: Vector3 = a[i][0]
+				var m: Vector3 = Seeded.mirror_x(p)
+				var my := Seeded.yaw_mirror_x(float(a[i][1]))
+				if not a.any(func(g): return (g[0] as Vector3).distance_to(m) < 0.001 and absf(angle_difference(float(g[1]), my)) < 0.001):
+					unmirrored += 1
+				if absf(p.x) > HX - 5.0 + 0.001 or absf(p.z) > HZ - 2.0 + 0.001:
+					outside += 1
+				for j in range(i + 1, a.size()):
+					var d := p.distance_to(a[j][0])
+					min_gap = minf(min_gap, d)
+					if d < GNOME_GAP - 0.001:
+						close += 1
+	lab_m = {"layouts": runs, "distinct": seen.size(), "nondeterministic": nondet, "unmirrored": unmirrored, "too_close": close,
+		"off_the_lawn": outside, "short_of_gnomes": short, "min_gap_m": min_gap, "ms": (Time.get_ticks_usec() - t0) / 1000.0}
+	if nondet + unmirrored + close + outside + short > 0:
+		lab_m["FAIL"] = "a gnome layout isn't deterministic, mirrored, spaced and on the lawn with every gnome"
+	lab_report()
