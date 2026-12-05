@@ -1190,31 +1190,45 @@ func _casino_spectacle() -> void:
 				_sp.st = "bj"
 				_sp.t = 0.0
 		"bj":
+			# (2026-12-05: this used to wait for phase "play" to call the hand dealt. A dealer blackjack (the peek
+			# turns the hole card at once: straight to "dealer") or a player's natural (done at the deal: "play" lasts
+			# one tick) never showed "play", so the lab bet a second hand and checked that hand's pay against two hands'
+			# chips: bj_paid_right failed whenever the first hand was a blackjack. Any dealt hand counts now, and the
+			# pay is checked against the chips the moment it was dealt.)
 			if _sp.t > 0.3 and _sp.t < 0.35 and not m.has("bj_seated"):
 				bp("blackjack", "s2.play")   # PLAY at place 2: the keypad's 25 on the felt
 				m["bj_seated"] = int(B.claims.get(2, 0)) == 1
 			elif _sp.t > 0.6 and not _sp.has("dealt"):
+				var mine: bool = B.hands.has(2) and not (B.hands[2].cards as Array).is_empty()
 				if B.phase == "bets" and not B.hands.has(2) and int(_sp.t * 60.0) % 12 == 0:
 					bp("blackjack", "s2.play")   # (again if the first press didn't take: a hand was still being paid)
 				if _sp.t > 20.0:
 					m["bj_stuck"] = B.phase
 					_report(false)
-				if B.phase == "play":
+				if mine and B.phase != "bets":
 					_sp["dealt"] = true
-					m["bj_hole_hidden"] = int(B._state().dealer[1]) == -1
+					_sp["chips0"] = casino.chips_of(1)   # (the bet is already off the stack)
+					m["bj_dealt_into"] = B.phase   # "play"; "dealer" after a peeked blackjack or a natural
+					m["bj_hole_hidden"] = B.phase != "play" or int(B._state().dealer[1]) == -1
 					m["bj_bet"] = casino.held_on("blackjack", 1)
 			elif _sp.has("dealt") and not _sp.has("stood") and _sp.t > 1.5:
-				bp("blackjack", "s2.stand")
+				if B.phase == "play" and B.hands.has(2) and not bool(B.hands[2].done):
+					bp("blackjack", "s2.stand")
 				_sp["stood"] = true
 				_sp["cards"] = B.hands[2].cards.duplicate() if B.hands.has(2) else []
 			elif _sp.has("stood") and B.phase == "show" and not _sp.has("paid"):
 				_sp["paid"] = true
-				var pay: int = B.Rules.payout(_sp.cards, false, 25, B.dealer)
-				m["bj_paid_right"] = casino.chips_of(1) == 1000 - 25 + pay
+				var h: Dictionary = B.hands.get(2, {})
+				var cards: Array = h.get("cards", [])
+				var pay: int = B.Rules.payout(cards, false, int(h.get("bet", 0)), B.dealer)
+				m["bj_cards_kept"] = cards == _sp.cards   # (nothing dealt to a hand that stood)
+				m["bj_paid_right"] = int(_sp.chips0) == 1000 - 25 and casino.chips_of(1) == int(_sp.chips0) + pay
+				if not m.bj_paid_right:
+					m["bj_why"] = {"chips": casino.chips_of(1), "chips0": _sp.chips0, "pay": pay, "cards": cards, "dealer": B.dealer, "st": B.st}
 				m["bj_leaks"] = B.leaks
 				m["bj_states"] = B.sent_states
 				var ok: bool = m.peg_riding and float(m.peg_ride_s) > 1.5 and m.peg_paid_right and m.peg_out and m.pach_seated and m.pach_balls >= 7 \
-					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_leaks == 0 and m.bj_states > 3
+					and m.pach_chips_ok and m.bj_seated and m.bj_hole_hidden and m.bj_bet == 25 and m.bj_paid_right and m.bj_cards_kept and m.bj_leaks == 0 and m.bj_states > 3
 				_report(ok)
 			elif _sp.t > 40.0:
 				m["bj_stuck"] = [B.phase, B.claims, casino.stats.rejected, me.global_position - L.C]

@@ -34,7 +34,9 @@ if git rev-parse --verify -q master >/dev/null; then
 fi
 
 run() {  # run <lab> : headless host on our port, output to $log
-  timeout 400 godot --headless --path . --fixed-fps 60 -- --host --port="$PORT" --name=Check --mode="$id" --lab="$1" >"$log" 2>&1
+  # (800 s wall, was 400: critter_balance (112 fights) took 411 s with the machine loaded ~2x by a parallel run, and
+  # printed no LAB line. That's CPU load, not a hang: every lab ends itself on game time.)
+  timeout 800 godot --headless --path . --fixed-fps 60 -- --host --port="$PORT" --name=Check --mode="$id" --lab="$1" >"$log" 2>&1
 }
 errors() { grep -E "SCRIPT ERROR|Parse Error|Compile Error|skipped:" "$log" | grep -v Jolt | sort | uniq -c | head -8; }
 

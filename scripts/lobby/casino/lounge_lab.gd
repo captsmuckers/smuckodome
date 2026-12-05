@@ -64,7 +64,7 @@ static func _plan(lab_id: String) -> Array:
 	match lab_id:
 		"casino_lounge":
 			return [["setup", _setup, 0.2], ["every_seat", _every_seat], ["stand_clear", _stand_clear], ["taken", _taken],
-				["move_over", _move_over], ["stool_drink", _stool_drink], ["slapped_off", _slapped_off], ["cigar", _cigar],
+				["move_over", _move_over], ["own_seat", _own_seat], ["stool_drink", _stool_drink], ["slapped_off", _slapped_off], ["cigar", _cigar],
 				["jukebox", _jukebox], ["report", _lounge_report]]
 		"casino_bar":
 			return [["setup", _setup, 0.2], ["shape", _bar_shape], ["every_drink", _every_drink], ["bell", _bell],
@@ -219,6 +219,34 @@ static func _move_over(lab) -> bool:
 	return false
 
 
+## Seated on a stool, the crosshair over that stool shows nothing (no "[LMB] Sit" for the seat you're in); over the
+## next stool it still says Sit (move over); over the rail it says what a click does there ("[LMB] Order  EARL'S").
+static func _own_seat(lab) -> bool:
+	var Lo = _lo(lab)
+	var BT = lab.casino.btn
+	var top := func(i: int) -> Vector3: return L.at(Lo.seats()[i].at) + Vector3.UP * float(Lo.seats()[i].h)
+	match int(s.ph):
+		0:
+			if not lab.casino.seat_of(lab.me).is_empty():
+				lab.casino.stand(lab.me)
+			lab.mode.respawn(lab.me, Lo.stand_spot(1))
+			_next_ph(lab)
+		1:
+			if _since(lab) > 0.3:
+				lab.m["own_sit"] = Lo.sit_down(lab.me, 1)
+				_next_ph(lab)
+		2, 3, 4:
+			var to: Vector3 = [top.call(1), top.call(0), lab.casino.bar.rail_c(lab.casino.bar.rail_of(0))][int(s.ph) - 2]
+			lab._aim(to)
+			if _since(lab) > 0.6:
+				lab.m[["own_hover", "next_hover", "rail_label"][int(s.ph) - 2]] = BT.play_shown if int(s.ph) == 4 else BT.hover
+				_next_ph(lab)
+		5:
+			lab.casino.stand(lab.me)
+			return true
+	return false
+
+
 ## From a bar stool: order on the rail, Earl's mug stops by you, pick it up, three sips, still seated.
 static func _stool_drink(lab) -> bool:
 	var bar = lab.casino.bar
@@ -345,6 +373,8 @@ static func _lounge_report(lab) -> bool:
 		and (m.stand_blocked as Array).is_empty() \
 		and str(m.dummy_sits) == "" and str(m.taken) == "taken" and (m.taken_seat as Array).is_empty() \
 		and str(m.sit1) == "" and m.moved_to == ["lounge", 2] \
+		and str(m.own_sit) == "" and not str(m.own_hover).begins_with("@lounge|c1") and str(m.next_hover) == "@lounge|c0" \
+		and str(m.rail_label).contains("Order") \
 		and str(m.stool_order) == "" and float(m.stool_mug_d) >= 0.0 and float(m.stool_mug_d) < 1.6 \
 		and float(m.stool_buzz) > 10.0 and m.stool_still_seated and int(m.stool_sips_left) == 0 \
 		and not m.guarded_on_stool and m.slapped_off \

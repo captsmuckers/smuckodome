@@ -410,6 +410,11 @@ func shared_place(place: String) -> bool:
 	return place == "k0"
 
 
+## Client: what a click on the rail does ("[LMB] Order  EARL'S": it isn't a game to play; from a stool too).
+func play_label(_place: String) -> String:
+	return "{grab} Order  " + play_name()
+
+
 func night_row_of(pid: int) -> Dictionary:
 	return casino.night_row(pid)
 

@@ -228,7 +228,8 @@ func _foot() -> void:
 			m["poses"] = g.poses.values().reduce(func(a, b): return a + b, 0)
 			finish(bool(g.K[kp].by_hp) and int(m.poses) >= 2 and int(m.get("launches", 0)) >= 1 and int(m.get("specials", 0)) >= 1,
 				"kaiju didn't fall to the heroes, or no poses / launchers / specials")
-	if t > 120.0:   # (passes ~60 s alone; slower under parallel load)
+	if t > 120.0:   # (game time: the heroes win in 55-65 s; the grow meter fills by itself at 100 s. 2026-12-05: the ~1 in 4 failures
+		# were never CPU load: bots stuck on a building, then a kaiju knocked into a block they could not walk into)
 		finish(false, "heroes never beat the kaiju in 120 s")
 
 
