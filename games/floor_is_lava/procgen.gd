@@ -281,7 +281,16 @@ func validate(k: int, recs: Array, holes: Array, routes: Array, decoys: Array) -
 
 
 ## The same on any Reach input (game.gd also runs it on the colliders it built: lab lava_procgen).
-static func check(k: int, inp: Dictionary, holes: Array, routes: Array, decoys: Array) -> Dictionary:
+static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, decoys_raw: Array) -> Dictionary:
+	# Everything to the millimetre first: the generator works in doubles, the built colliders come back as
+	# float32 (Vector3 / AABB), and a decoy 1.0 m over a perch sat exactly on the "no going back down" line
+	# (seed 103613: accepted when generated, a leak when built). Snapped, both see the same numbers.
+	var inp := _snap_input(inp_raw)
+	var decoys: Array = []
+	for d in decoys_raw:
+		var dd: Dictionary = (d as Dictionary).duplicate()
+		dd["p"] = (d.p as Vector3).snapped(Vector3.ONE * 0.001)
+		decoys.append(dd)
 	var S: Array = inp.s
 	var nS := S.size()
 	var nC: int = (inp.c as Array).size()
@@ -325,7 +334,7 @@ static func check(k: int, inp: Dictionary, holes: Array, routes: Array, decoys: 
 			return {"why": "a hatch two moves from the floor"}
 	for j in decoys.size():
 		var P2: Vector3 = decoys[j].p
-		var rd := Reach.search(gb, [nS + j], P2.y - 1.0)
+		var rd := Reach.search(gb, [nS + j], P2.y - DROP_BACK)
 		for i in holes.size():
 			if int(rd.dist[nS2 + nC + i]) >= 0:
 				if OS.get_environment("FIL_DEBUG") == "1":
@@ -346,6 +355,23 @@ static func check(k: int, inp: Dictionary, holes: Array, routes: Array, decoys: 
 				if not on:
 					return {"why": "a bot waypoint in the air"}
 	return {"moves": moves, "best": best, "kinds": kinds}
+
+
+## A dead-end check may go this far back down (a little over 1 m, so a perch exactly 1 m lower counts).
+const DROP_BACK := 1.02
+
+
+static func _snap_input(inp: Dictionary) -> Dictionary:
+	var sn := func(r: Rect2) -> Rect2:
+		return Rect2(snappedf(r.position.x, 0.001), snappedf(r.position.y, 0.001), snappedf(r.size.x, 0.001), snappedf(r.size.y, 0.001))
+	var out := {"s": [], "c": [], "g": []}
+	for x in inp.s:
+		out.s.append({"r": sn.call(x.r), "y": snappedf(float(x.y), 0.001), "y0": snappedf(float(x.y0), 0.001)})
+	for x in inp.c:
+		out.c.append({"r": sn.call(x.r), "y0": snappedf(float(x.y0), 0.001), "y1": snappedf(float(x.y1), 0.001)})
+	for x in inp.g:
+		out.g.append({"r": sn.call(x.r), "y": snappedf(float(x.y), 0.001)})
+	return out
 
 
 ## FIL_DEBUG=1: every node, and the way found to each hatch.

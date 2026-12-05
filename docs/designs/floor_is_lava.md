@@ -203,6 +203,13 @@ attic's collar beam stands on two posts and is 0.9 m deep (bots fell off the 0.6
 4. every decoy is a dead end for that great jumper: from its top no hatch is reachable without going more than
    1 m back down;
 5. every bot waypoint stands on something.
+
+All numbers go in snapped to 1 mm, and "back down" means more than 1.02 m. Fix of 2026-12-05: seed 103613's
+library had a decoy exactly 1.0 m over a book stack. The generator (doubles) said dead end; the built tower
+(float32 colliders at 36 m) said leak, so `lava_procgen` failed on it. `lava_procgen` now also checks every
+generated floor as the build sees it (`_as_built`: heights and rects through float32 at the floor's height) and
+fails on any difference (`built_mismatch`). With the old rules that check finds 103613 F5; with the fix,
+seeds 1-1200, 103000-103999 and the 200-seed default show none (`FIL_SWEEP_N=1200 FIL_SWEEP_FROM=1`).
 After `MAX_ATT` (40) failures a floor falls back to its classic room. Pieces never overlap (0.5 m margin),
 stay inside the room, keep 1 m round the hatches below and the garage spawn rows clear.
 

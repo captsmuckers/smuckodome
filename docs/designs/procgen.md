@@ -134,3 +134,94 @@ The full version with code is the header of `level_seed.gd`:
   generation.
 - **Testing:** `tools/test_changed.sh` maps `scripts/procgen/*` to `procgen_helpers` and every procgen mode's
   seed labs. When your mode starts using the helpers, add your seed labs to that line.
+
+## Users
+
+- **Floor Is Lava** (prefix `fil`): the whole tower from the seed. The pilot; see above.
+- **Deadline** (prefix `deadline`, 2026-12-05; `games/deadline/COD_PARITY.md` round 5). The map is fixed; the
+  seed only places things, CoD style:
+  - **The mystery box's first spot** (server only: the box's spot is in the state packet, so clients and late
+    joiners follow it with no handshake). `Floor.box_start(seed)` picks with `Seeded.new(seed, ["deadline_box"])`
+    among `Floor.box_start_spots()`: BOX_SPOTS in a room other than the Farm that `Floor.door_costs()` (Dijkstra
+    over DOORS' prices from the Farm) says $1250 of doors or less opens. Seed 0 = CONFERENCE, as before.
+  - **The perk machine shuffle, off by default** (`Floor.PERK_SHUFFLE`, or `--deadline-perks=shuffle` /
+    `DEADLINE_PERKS=shuffle` on the server). `Floor.perk_order(seed, on)`: generate (`["deadline_perks", attempt]`),
+    validate (`perk_order_ok`), reroll up to 20 times, else classic. The machines and their buttons are built on
+    every peer, so this one uses the handshake. **The RPC's name carries the flag**: the server sends the seed with
+    `LevelSeed.send(..., "_c_seed_shuffle")` when the shuffle is on, `_c_seed` when it's off, so a client never has
+    to know the server's flag. A client builds the classic machines in `build_static()` (exactly as before, so
+    the flag off changes nothing) and restyles them (colour, panel, button name: `Floor.style_perks`) when a
+    shuffled seed arrives. The per-frame LEDs and chips read the mode's `perks` array.
+  - Labs: `deadline_box_start`, `deadline_perk_shuffle` (200 seeds of data, then a `--join` client and a late joiner
+    report what they see). Every other Deadline lab stays on seed 0. The seed shows only in the results details
+    ("Shift N" / "Classic shift").
+
+
+### Just a Lamp (prop_hunt, 2026-12-05): a new house every round
+`games/prop_hunt/procgen.gd`. Scenery is entities, so the server alone generates; no seed goes over the network.
+The match seed comes from `LevelSeed.pick(game, "ph")` (`--level-seed` / `--ph-seed` / `PH_SEED`; every lab but
+`ph_procgen` gets 0 = `LAYOUT` every round). Round 1 uses it as is; later rounds use
+`1 + derive(seed, ["ph_round", n]) % 999999`, so each round is a different house. The seeds are listed in the
+results details ("Houses: ..."). No `level_key()`: the practice round must not show round 1's house.
+- **Fixed:** walls, fixtures, `DOORS`, `WANDER`, the driveway (count spots, balls), each room's theme.
+- **Clusters** (from `LAYOUT` once: same kind, same room, chained within 1.4 m): `top` (on a counter / cabinet)
+  and `table` (chairs round a table) never move; `wall` (all within 1 m of one wall line) slide along it up to
+  3 m; `free` jitter up to 0.6 m. 57 clusters: 23 wall, 28 free, 3 table, 3 top.
+- **Swaps** per cluster (a cluster stays one kind, so a prop has look-alikes to hide by): lamp / plant /
+  speaker, box / bucket / bin, only to a kind that suits the room (`SUITS`). Every kind keeps 2+ copies and one
+  in a suiting room.
+- **Counts:** each region (living, bath, kitchen, garage, patio, yard) +-15% (members off the end of big
+  clusters, new ones one step further along a cluster). The total must stay within 12% of `LAYOUT`'s 105.
+- **Yaw jitter:** 15 degrees (6 against a wall, 5 on a counter).
+- **Validator:** 2D boxes (exact for any turn) against walls, fixtures, keep-outs (doorways, the driveway corner,
+  the props' start rows) and each other; walk.gd (0.25 m, body 0.3 m) proves the doors, WANDER, the bath door,
+  the count spots and the ball pile connect. `LAYOUT`'s own quirks (the stoves 5 cm into the back wall, the
+  bath plant inside the speaker) are allowed between pieces still on a `LAYOUT` spot, nowhere else.
+- `_off_spot` and `_bot_pick` read the round's `layout`, so the bot hunter "remembers" this round's house.
+
+### Grandma's Nap (grandmas_nap, 2026-12-05): a procedural house per match
+`games/grandmas_nap/procgen.gd`, built in `build_static` with the LevelSeed handshake (prefix `gn`, `_c_seed`,
+late joiners, `level_key()`, seed shown on the Tab chip and in the results). Seed 0 = the classic house.
+- **Fixed:** walls, doors, `SEATS`, `JAR`, the fort, the sight constants, every room but the living room's cover.
+- **Hallway silent path** (`PATH_ROWS`): a random walk over the 3 rows, at most one row per column (the old
+  shape rule), at least 4 row changes, no row held more than 3 columns, all 3 rows used.
+- **Kitchen:** which of the 3 creak columns in front of the jar is silent (bots queue at that column).
+- **Living-room cover:** 4-6 pieces, 2-4 of them tall (clock, bookcase, plant: max 2 each; sofa max 1, side
+  table max 2), on a 0.25 m grid, quarter turns; 75% of tall pieces stand by the door-to-door walk, 70% of
+  bookcases back onto a wall. 0.9 m between pieces. Bot route 0 follows walk.gd's path through the room.
+- **Validator** (walk.gd, 0.25 m, living room + kitchen side): no cover in a doorway, the arch, on Grandma's
+  chair, the lamp, the cat's spot or the TV; doors and arch connect; no sealed nook; sight from both seats all
+  round (she swivels) to 12 m; the safest route (seen cells cost 5x) from the bedroom door to the kitchen door
+  must show 3.0-8.0 m of seen floor (classic 5.25 m of 10.5 m), pass 2+ cover pockets (a tall piece whose
+  shadow has 4+ standing cells within 1 m of the route; classic 2) and Grandma must see 78-95% of the room's
+  floor (classic 89%). Failing rooms reroll (40 tries, then the classic room).
+
+#### Numbers (2026-12-05)
+`ph_procgen` (200 seeds): 0 fallbacks, 0 invalid, deterministic, 200 distinct layouts, 50% first try (1.9 tries
+on average; rerolls are mostly piece overlaps), 96-116 pieces (mean 104.2, `LAYOUT` 105), 9.2 swapped clusters
+and 44 moved clusters a layout, pieces on average 1.4 m from the nearest `LAYOUT` spot of their kind; ~170-430
+ms a seed. `gn_procgen` (200 seeds): 0 fallbacks, 0 invalid, deterministic, 200 distinct houses and 200
+distinct hallway paths, kitchen silent column 63 / 69 / 68, 31% first try (3.2 tries; rerolls: pockets 345,
+seen_low 65, sealed 23, too_safe 14), 5.1 pieces; seen route 5.33 m (3.25-7.75, classic 5.25), pockets 2.3
+(2-4, classic 2), room seen 84% (78-95%, classic 89%); ~90 ms a seed. `gn_seed_net`: host, client and late
+joiner agree on seed, layout and built hashes.
+
+Bot sweeps (`tools/seed_sweep.py`, 20 generated seeds against seed 0; the classic run was repeated 5 times
+because one run is noisy):
+
+| | classic (5 runs) | generated (20 seeds) |
+|---|---|---|
+| Just a Lamp `ph_match` (8 players, 2 bot hunters, 3 rounds): rounds won by hunters | 0 / 15 | 0 / 60 |
+| props found per round (of 6-7) | 3.1 | 2.35 |
+| wrong grabs per round | 57 | 47 |
+| pieces per round | 105 | 104.6 (96-113) |
+| Grandma's Nap `gn_scale` (12 players, Grandma + Grandpa bots, 1 round): Grandma wins | 6 / 6 | 20 / 20 |
+| cookies delivered (target 8) | 1.8 | 1.1 (0-4) |
+| busts | 3.2 | 3.75 (0-9) |
+
+Both games are one-sided with bots on either layout (bot hunters never clear a house; bot kids never reach 8
+cookies against two bot grannies), so the win rates don't move. The finer numbers do a little: bot hunters
+find about a quarter fewer props in a generated house (their "that wasn't there before" hint now only knows
+this round's house, and the clusters they learned are gone), and bot kids deliver fewer cookies through a
+generated living room (route 0 is walk.gd's shortest path, which hugs cover less than the hand-made route).
+Worth watching with people.

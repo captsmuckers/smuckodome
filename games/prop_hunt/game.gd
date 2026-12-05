@@ -26,6 +26,10 @@ extends "res://scripts/modes/round_mode.gd"
 ## or Not (Label3D.layers = 0; player.gd never touches it).
 ##
 ## What to tune: ROUND_TIME, HEADSTART, TAUNT_*, STUN_*, KINDS (sizes / speed), LAYOUT (where things are).
+## Procedural scenery (2026-12-05, procgen.gd): every round the server reshuffles LAYOUT (kinds swap inside a
+## footprint family, wall clusters slide, counts +-15% per room, yaw jitter), validated with walk.gd. The match
+## seed comes from LevelSeed ("ph": --level-seed=N / --ph-seed=N / PH_SEED; labs: 0 = LAYOUT every round);
+## round 1 uses it as is, later rounds derive one. Scenery is entities, so no seed goes over the network.
 ## Labs: ph_disguise (become a chair, change into a plant, lock; collider + speed + client visual),
 ## ph_wrong (grabbing real scenery stuns the hunter, nobody tagged), ph_tag (grabbing a disguised prop
 ## tags it, the hunter wins), ph_taunt (taunts fire on their own, faster for the last prop), ph_hide (a
@@ -60,13 +64,16 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "2,24,20,-2,0,-4",
-	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules"],
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Models = preload("res://scripts/models.gd")
 const ModelHull = preload("res://scripts/model_hull.gd")
+const Procgen = preload("res://games/prop_hunt/procgen.gd")   # a fresh scenery layout every round (seed 0 = LAYOUT)
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
 const DIR := "res://games/prop_hunt/"
 
 # ---------------------------------------------------------------- tuning knobs
@@ -229,6 +236,10 @@ var _headstart := HEADSTART
 var _raw_m := {}              # pid -> the last fresh move input (unscaled)
 var _orig_mass := {}          # pid -> body mass before the disguise
 var _lab_talk := {}           # (labs) pid -> true: counts as talking
+var layout: Array = LAYOUT    # this round's real scenery, [kind, x, z, yaw, base_y] (procgen.gd; seed 0 = LAYOUT)
+var ph_seed := -1             # the match's seed (LevelSeed: --level-seed / --ph-seed / PH_SEED; labs: 0)
+var round_seeds: Array = []   # the layout seed of each round so far (results details)
+var _gen = null               # procgen.gd (server, made once)
 # results
 var tags_by := {}
 var survived := {}
@@ -602,21 +613,67 @@ func setup_round(_n: int) -> void:
 	_slots.clear()
 	_play_t = 0.0
 	_released = false
+	_new_layout(_n)
 	_reset_scenery()
 	_broadcast_state()
 
 
-## Real scenery back where it belongs (spawned once; missing pieces respawn).
+## The doors, WANDER points, the bathroom door, the count spots and the ball pile: procgen.gd's validator
+## proves a generated layout leaves them all connected.
+static func walk_points() -> Array:
+	var pts: Array = [Vector3(-12.0, 0, ZF + 1.0)]
+	for r in DOORS:
+		pts.append(Vector3(DOORS[r][0], 0, ZF - 1.0))
+		pts.append(Vector3(DOORS[r][0], 0, ZF + 1.0))
+	pts.append_array(WANDER)
+	pts.append_array([BATH_DOOR + Vector3(0, 0, -1.0), BATH_DOOR + Vector3(0, 0, 1.0), Vector3(-7.0, 0, -7.0), Vector3(3.0, 0, -7.0),
+		Vector3(8.0, 0, COUNT_Z), Vector3(10.0, 0, COUNT_Z), BALLS_AT])
+	return pts
+
+
+func procgen():
+	if _gen == null:
+		_gen = Procgen.new(LAYOUT, KINDS, walk_points())
+	return _gen
+
+
+## Round n's layout seed: the match seed for round 1 (so --level-seed=N repeats layout N), then one derived
+## from it per round (a new house every round). 0 stays 0 (every round classic).
+static func round_seed(match_seed: int, n: int) -> int:
+	if match_seed <= 0 or n <= 1:
+		return maxi(match_seed, 0)
+	return 1 + Seeded.derive(match_seed, ["ph_round", n]) % 999999
+
+
+func _new_layout(n: int) -> void:
+	if ph_seed < 0:
+		ph_seed = LevelSeed.pick(game, "ph", {"seeded_labs": PROCGEN_LABS})
+	var s := round_seed(ph_seed, n)
+	var g: Dictionary = procgen().generate(s)
+	layout = g["rows"]
+	round_seeds.append(s)
+	Net.log_line("Just a Lamp round %d layout %d (%s): %d pieces, %d swaps, %d slides, try %d%s" % [n, s,
+		"classic" if s == 0 else "generated", layout.size(), int(g["swaps"]), int(g["slides"]), int(g["attempt"]), ", FALLBACK" if g["fallback"] else ""])
+
+
+const PROCGEN_LABS := ["ph_procgen"]
+
+
+## Real scenery where this round's layout puts it (spawned once; a piece of another kind, or a missing one,
+## is respawned; pieces the layout no longer has are removed).
 func _reset_scenery() -> void:
 	var live: Array = []
-	for i in LAYOUT.size():
-		var row: Array = LAYOUT[i]
+	for i in layout.size():
+		var row: Array = layout[i]
 		var k: int = row[0]
 		var kd: Dictionary = KINDS[k]
 		var size: Vector3 = kd["size"]
 		var base: float = float(row[4]) if row.size() > 4 else 0.0
 		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(float(row[3]))), Vector3(row[1], base + size.y * 0.5 + 0.02, row[2]))
 		var e = game.entities.get(_decoys[i]) if i < _decoys.size() else null
+		if e != null and is_instance_valid(e) and kind_of(e) != k:
+			game.despawn(e.eid)
+			e = null
 		if e == null or not is_instance_valid(e):
 			var d := {"name": kd["label"], "kind": k, "mass": kd["mass"], "fragility": 0.0, "friction": 0.9,
 				"damp": 0.4, "adamp": 1.5, "bounce": 0.0}
@@ -634,6 +691,10 @@ func _reset_scenery() -> void:
 			e.angular_velocity = Vector3.ZERO
 			e.last_v = Vector3.ZERO
 		live.append(e.eid)
+	for i in range(layout.size(), _decoys.size()):
+		var gone = game.entities.get(_decoys[i])
+		if gone != null and is_instance_valid(gone):
+			game.despawn(gone.eid)
 	_decoys = live
 	var bl: Array = []
 	for i in N_BALLS:
@@ -667,6 +728,9 @@ func _ensure_its() -> void:
 
 func server_tick(dt: float) -> void:
 	_now += dt
+	if Net.lab == "ph_procgen":
+		_lab_procgen()
+		return
 	_ensure_its()
 	if _arg("ph-auto") != "" and (phase == "countdown" or phase == "play") and not _released and not _its.is_empty():
 		var want := -1
@@ -1062,6 +1126,8 @@ func extra_results() -> Array:
 	award(lines, taunts_by, "Show-off: %s (%d taunts on purpose)")
 	award(lines, hit_by, "Good arm: %s (%d ball hits)")
 	award(lines, wrong_by, "Hands off the lamp: %s (%d wrong grabs)", "shame")
+	if not round_seeds.is_empty():   # (the card's details, hold Tab: --ph-seed=N rebuilds round 1's house)
+		lines.append("Houses: " + ", ".join(PackedStringArray(round_seeds.map(func(x): return LevelSeed.label(int(x), "House")))))
 	return lines
 
 
@@ -1660,7 +1726,7 @@ func _off_spot(e) -> bool:
 	var k := kind_of(e) if not e.has_meta("is_player") else int(_disg.get(e.peer_id, -1))
 	if k < 0:
 		return true
-	for row in LAYOUT:
+	for row in layout:
 		if int(row[0]) == k and _flat(e.global_position, Vector3(row[1], 0, row[2])) < 0.6:
 			return false
 	return true
@@ -1890,6 +1956,10 @@ func _lab_round_end(winners: Array, it_won: bool) -> void:
 			lab_m["r%d" % round_n] = ("hunters" if it_won else "props") + " (%d found, %d left, %d wrong grabs, %d taunts)" % [found.size(), _props().size(), int(lab_m.get("wrong", 0)), tl.size()]
 			lab_m["wrong"] = 0
 			lab_m["_taunts"] = []
+			lab_m["hunter_rounds"] = int(lab_m.get("hunter_rounds", 0)) + (1 if it_won else 0)
+			lab_m["prop_rounds"] = int(lab_m.get("prop_rounds", 0)) + (0 if it_won else 1)
+			lab_m["layout_" + str(round_n)] = int(round_seeds[-1]) if not round_seeds.is_empty() else -1
+			lab_m["pieces_r%d" % round_n] = layout.size()
 			if round_n >= ROUNDS:
 				var w := match_winners()
 				lab_m["match_winners"] = w.size()
@@ -1996,3 +2066,102 @@ func _lab_rules(host, ht: float) -> void:
 		lab_m.erase("_taunts")
 		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
 		lab_report()
+
+
+## ph_procgen: the generator + validator on N seeds (PH_SWEEP_N, default 200), nothing spawned. Checks every
+## generated layout again with validate(), determinism (a seed twice, and on a second generator), the
+## fallback rate, the variety, and that seed 0 is LAYOUT and itself valid.
+func _lab_procgen() -> void:
+	var env := OS.get_environment("PH_SWEEP_N")
+	var n := int(env) if env.is_valid_int() else 200
+	var g = procgen()
+	var g2 = Procgen.new(LAYOUT, KINDS, walk_points())
+	var t0 := Time.get_ticks_msec()
+	var first := 0
+	var atts := 0
+	var fb := 0
+	var bad: Array = []
+	var nondet: Array = []
+	var hashes := {}
+	var why := {}
+	var slow := 0
+	var tot_min := 999
+	var tot_max := 0
+	var tot_sum := 0
+	var swaps := 0
+	var slides := 0
+	var kinds_moved := 0
+	var off_classic := 0.0
+	for i in n:
+		var s := 1000 + i * 7919
+		var t1 := Time.get_ticks_msec()
+		var L: Dictionary = g.generate(s)
+		slow = maxi(slow, Time.get_ticks_msec() - t1)
+		var rows: Array = L["rows"]
+		var h := Seeded.layout_hash(rows)
+		if i < 20 and (h != Seeded.layout_hash(g.generate(s)["rows"]) or h != Seeded.layout_hash(g2.generate(s)["rows"])):
+			nondet.append(s)
+		hashes[h] = true
+		atts += int(L["attempt"]) + 1
+		if int(L["attempt"]) == 0:
+			first += 1
+		for w in L["fails"]:
+			why[w] = int(why.get(w, 0)) + int(L["fails"][w])
+		if bool(L["fallback"]):
+			fb += 1
+			continue
+		var v: String = g.validate(rows)
+		if v != "":
+			bad.append("%d %s" % [s, v])
+		tot_min = mini(tot_min, rows.size())
+		tot_max = maxi(tot_max, rows.size())
+		tot_sum += rows.size()
+		swaps += int(L["swaps"])
+		slides += int(L["slides"])
+		# how far the house moved: the mean distance from each piece to the nearest LAYOUT piece of its kind
+		var dsum := 0.0
+		for r in rows:
+			var best := 99.0
+			for c in LAYOUT:
+				if int(c[0]) == int(r[0]):
+					best = minf(best, Vector2(float(c[1]) - float(r[1]), float(c[2]) - float(r[2])).length())
+			dsum += best
+			if best > 50.0:
+				kinds_moved += 1
+		off_classic += dsum / rows.size()
+	var ok_n := maxi(n - fb, 1)
+	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	var c0: Dictionary = g.generate(0)
+	var classic_same := Seeded.layout_hash(c0["rows"]) == Seeded.layout_hash(Procgen.new(LAYOUT, KINDS, walk_points()).classic)
+	var classic_valid: String = g.validate(c0["rows"])
+	lab_m = {"seeds": n, "first_try_pct": int(round(100.0 * first / n)), "mean_attempts": snappedf(float(atts) / n, 0.01),
+		"fallbacks": fb, "invalid": bad.size(), "nondeterministic": nondet.size(), "variety": hashes.size(),
+		"pieces_classic": LAYOUT.size(), "pieces_mean": snappedf(float(tot_sum) / ok_n, 0.1), "pieces_min": tot_min, "pieces_max": tot_max,
+		"swaps_mean": snappedf(float(swaps) / ok_n, 0.1), "slides_mean": snappedf(float(slides) / ok_n, 0.1),
+		"mean_m_from_classic_spot": snappedf(off_classic / ok_n, 0.01), "clusters": (g.clusters as Array).size(),
+		"classic_is_layout": classic_same, "classic_valid": classic_valid if classic_valid != "" else "ok",
+		"sweep_s": snappedf(secs, 0.1), "per_seed_ms": int(secs * 1000.0 / maxf(n, 1)), "slowest_ms": slow}
+	var modes := {}
+	for c in g.clusters:
+		modes[c.mode] = int(modes.get(c.mode, 0)) + 1
+	lab_m["cluster_modes"] = modes
+	var top: Array = why.keys()
+	top.sort_custom(func(a, b): return int(why[a]) > int(why[b]))
+	var whys := {}
+	for w in top.slice(0, 6):
+		whys[w] = why[w]
+	lab_m["rerolls"] = whys
+	var f: Array = []
+	if not nondet.is_empty():
+		f.append("nondeterministic seeds %s" % str(nondet.slice(0, 5)))
+	if not bad.is_empty():
+		f.append("invalid layouts %s" % str(bad.slice(0, 5)))
+	if fb > n * 0.02:
+		f.append("%d fallbacks to LAYOUT (max 2%%)" % fb)
+	if not classic_same:
+		f.append("seed 0 is not LAYOUT")
+	if hashes.size() < n - fb:
+		f.append("only %d distinct layouts" % hashes.size())
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()

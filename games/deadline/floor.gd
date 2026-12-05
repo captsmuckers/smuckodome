@@ -14,6 +14,7 @@ extends RefCounted
 const Build = preload("res://scripts/build.gd")
 const Models = preload("res://scripts/models.gd")
 const Gunlook = preload("res://games/deadline/gunlook.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
 
 const X0 := -40
 const Z0 := -31
@@ -307,6 +308,122 @@ static func short_name(r: int) -> String:
 	return str(SHORT.get(nm, nm))
 
 
+# ------------------------------------------------------------------ door costs + the seeded layout picks
+
+## What it costs in doors to reach each room from `from` (Dijkstra over DOORS' prices; a chip-in door counts
+## its whole price; two doors into one room: the cheaper path). Doors priced over `max_door` are left out
+## (max_door 1250 = "without a $1500 door"). -1 = can't be reached. Indexed like ROOMS.
+static func door_costs(from := FARM, max_door := 1 << 30) -> Array:
+	var cost: Array = []
+	cost.resize(ROOMS.size())
+	cost.fill(-1)
+	cost[from] = 0
+	var done: Array = []
+	done.resize(ROOMS.size())
+	done.fill(false)
+	while true:
+		var u := -1
+		for r in ROOMS.size():
+			if not done[r] and int(cost[r]) >= 0 and (u < 0 or int(cost[r]) < int(cost[u])):
+				u = r
+		if u < 0:
+			break
+		done[u] = true
+		for d in DOORS:
+			if int(d[1]) > max_door:
+				continue
+			var v := int(d[3]) if int(d[2]) == u else (int(d[2]) if int(d[3]) == u else -1)
+			if v < 0 or done[v]:
+				continue
+			var c := int(cost[u]) + int(d[1])
+			if int(cost[v]) < 0 or c < int(cost[v]):
+				cost[v] = c
+	return cost
+
+
+## CoD: the box starts at one of a few spots near the start. Ours: BOX_SPOTS in a room other than the Farm
+## that $1250 of doors or less opens (today CONFERENCE $1000 and the BREAK ROOM $750).
+const BOX_START_MAX := 1250
+static func box_start_spots() -> Array:
+	var cost := door_costs()
+	var out: Array = []
+	for i in BOX_SPOTS.size():
+		var r := int(BOX_SPOTS[i][0])
+		if r != FARM and int(cost[r]) >= 0 and int(cost[r]) <= BOX_START_MAX:
+			out.append(i)
+	return out
+
+
+## The box's first spot for a level seed: 0 (CONFERENCE) on seed 0, as before; else one of box_start_spots().
+static func box_start(s: int) -> int:
+	if s <= 0:
+		return 0
+	var el := box_start_spots()
+	return int(Seeded.new(s, ["deadline_box"]).pick(el)) if not el.is_empty() else 0
+
+
+## Perk machine shuffle (Der Eisendrache, BO3: the machines swap places every game). OFF by default: the owner
+## hasn't approved it. PERK_SHUFFLE, or --deadline-perks=shuffle / DEADLINE_PERKS=shuffle on the server.
+const PERK_SHUFFLE := false
+const PERK_CORE := ["DONUT", "ESPRESSO"]   # Juggernog / Double Tap: one of them within $1000 of doors
+const PERK_CORE_MAX := 1000
+const PERK_TRIES := 20
+
+
+## The classic perk names in PERKS order.
+static func classic_perks() -> Array:
+	var out: Array = []
+	for pk in PERKS:
+		out.append(str(pk[0]))
+	return out
+
+
+## The perk name at each PERKS position for a seed: seed 0 or shuffle off = classic. Generate, validate,
+## reroll (PERK_TRIES), then the classic order. Returns [names, attempts used (0 = classic)].
+static func perk_order(s: int, shuffle: bool) -> Array:
+	var classic := classic_perks()
+	if s <= 0 or not shuffle:
+		return [classic, 0]
+	for a in PERK_TRIES:
+		var names: Array = Seeded.new(s, ["deadline_perks", a]).shuffled(classic)
+		if perk_order_ok(names) == "":
+			return [names, a + 1]
+	return [classic, 0]
+
+
+## The shuffle's validator: "" if fine, else why not. DONUT or ESPRESSO stands in a room within $1000 of
+## doors from the Farm, every perk can be reached, and no perk needs a $1500 door (without one: same cost).
+static func perk_order_ok(names: Array) -> String:
+	if names.size() != PERKS.size():
+		return "size"
+	var cost := door_costs()
+	var cheap := door_costs(FARM, 1499)
+	var core := false
+	for i in names.size():
+		var r := int(PERKS[i][1])
+		if int(cost[r]) < 0:
+			return "%s unreachable" % names[i]
+		if int(cheap[r]) != int(cost[r]):
+			return "%s behind a $1500 door" % names[i]
+		if PERK_CORE.has(names[i]) and int(cost[r]) <= PERK_CORE_MAX:
+			core = true
+	return "" if core else "no DONUT / ESPRESSO within $%d" % PERK_CORE_MAX
+
+
+## Every peer: restyle the snack machines (out.perks from build()) for these names: colour + the panel.
+static func style_perks(machines: Array, names: Array) -> void:
+	for i in mini(machines.size(), names.size()):
+		var mach: Node3D = machines[i]
+		if not is_instance_valid(mach):
+			continue
+		for c in mach.get_children():
+			if c is MeshInstance3D and c.get_meta("perk_body", false):
+				(c as MeshInstance3D).material_override = Build.mat(PERK_COL[names[i]])
+		var wl = mach.get_meta("panel") if mach.has_meta("panel") else null
+		if wl is Label3D:
+			(wl as Label3D).text = str(PERK_SHORT.get(names[i], ""))
+
+
 # ------------------------------------------------------------------ building (every peer)
 
 ## Returns the nodes the mode toggles later: {"doors": [StaticBody3D...], "elevator": StaticBody3D,
@@ -366,7 +483,7 @@ static func build(m: Node3D) -> Dictionary:
 	if not Net.dedicated:
 		Build.box(m, Vector3(2.6, 0.02, 2.0), Vector3(-7.0, 0.012, 16.0), Color(0.9, 0.75, 0.1), Vector3.ZERO, false)
 		Build.label(m, "OUT OF ORDER", Vector3(-7.0, 2.35, 16.8), 34, Color(1, 0.85, 0.3), false).rotation_degrees.y = 180
-	_furniture(m)
+	out["perks"] = _furniture(m)
 	_balcony(m)
 	_outside(m)
 	return out
@@ -503,7 +620,8 @@ static func _window(m: Node3D, w: int) -> Array:
 	return planks
 
 
-static func _furniture(m: Node3D) -> void:
+static func _furniture(m: Node3D) -> Array:
+	var machines: Array = []   # the snack machines, PERKS order (out.perks)
 	# cubicle islands: low partitions with desks and monitors (static; the loose junk is props)
 	for b in BLOCKS.slice(0, 6) + CUBES:
 		var cx: float = (b[0] + b[1]) * 0.5
@@ -556,6 +674,10 @@ static func _furniture(m: Node3D) -> void:
 		var pos := Vector3(pk[2], 0, pk[3])
 		var col: Color = PERK_COL[pk[0]]
 		var mach := Build.box(m, Vector3(0.9, 1.9, 0.7), pos + Vector3(0, 0.95, 0), col, Vector3(0, pk[4], 0))   # (name + price: its LED, game.gd)
+		machines.append(mach)
+		for c in mach.get_children():
+			if c is MeshInstance3D:
+				c.set_meta("perk_body", true)   # (style_perks recolours it for a shuffled machine)
 		if not Net.dedicated:
 			# what it does, on its front under the coin slot (a white panel so it reads on every colour)
 			Build.box(mach, Vector3(0.82, 0.32, 0.02), Vector3(0, -0.2, 0.355), Color(0.95, 0.95, 0.92), Vector3.ZERO, false)
@@ -564,6 +686,7 @@ static func _furniture(m: Node3D) -> void:
 			wl.outline_size = 0
 			wl.autowrap_mode = TextServer.AUTOWRAP_WORD
 			wl.width = 180
+			mach.set_meta("panel", wl)
 	if not Net.dedicated:
 		for wb in WALLBUYS:
 			# (CoD's chalk outline) the gun itself hangs on the sticky note, its name and what it does under it
@@ -584,6 +707,7 @@ static func _furniture(m: Node3D) -> void:
 		for t in TRAPS:
 			Build.box(m, Vector3(0.4, 0.5, 0.4), Vector3(t[2], 1.3, t[3]), Color(0.85, 0.15, 0.12), Vector3.ZERO, false)
 		Build.cyl(m, 0.04, 0.4, Vector3(PA_MIC.x, 1.25, PA_MIC.y - 0.7), Color(0.15, 0.15, 0.15), Vector3.ZERO, false)
+	return machines
 
 
 ## Looks only for the round 4 rooms (the furniture you bump into is CUBES / TALL).
