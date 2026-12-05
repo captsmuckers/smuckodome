@@ -362,9 +362,10 @@ static func box_start(s: int) -> int:
 	return int(Seeded.new(s, ["deadline_box"]).pick(el)) if not el.is_empty() else 0
 
 
-## Perk machine shuffle (Der Eisendrache, BO3: the machines swap places every game). OFF by default: the owner
-## hasn't approved it. PERK_SHUFFLE, or --deadline-perks=shuffle / DEADLINE_PERKS=shuffle on the server.
-const PERK_SHUFFLE := false
+## Perk machine shuffle (Der Eisendrache, BO3: the machines swap places every game). ON by default (the owner,
+## 2026-12-05). --deadline-perks=fixed / DEADLINE_PERKS=fixed on the server keeps the classic spots (=shuffle forces
+## it on). Only the names move: the 7 machine spots stay, so no snack ends up behind a door a spot didn't have.
+const PERK_SHUFFLE := true
 const PERK_CORE := ["DONUT", "ESPRESSO"]   # Juggernog / Double Tap: one of them within $1000 of doors
 const PERK_CORE_MAX := 1000
 const PERK_TRIES := 20

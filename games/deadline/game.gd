@@ -31,7 +31,7 @@ const META := {
 		"team": "Co-op: everyone vs the coworkers",
 	},
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_box_start", "deadline_perk_shuffle"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -169,9 +169,9 @@ var _nades: Array = []
 ## and, with the perk shuffle on, which snack stands where (Floor.perk_order). 0 = classic (CONFERENCE box,
 ## PERKS order); -1 on a client until _c_seed / _c_seed_shuffle arrives.
 const SEED_PREFIX := "deadline"
-const SEED_LABS := ["deadline_box_start", "deadline_perk_shuffle"]
+const SEED_LABS := ["deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed"]
 var level_seed := -1
-var perk_shuffle := false        # Floor.PERK_SHUFFLE / --deadline-perks=shuffle (the server's; clients learn it from the RPC)
+var perk_shuffle := false        # Floor.PERK_SHUFFLE (on) / --deadline-perks=fixed|shuffle (the server's; clients learn it from the RPC)
 var perks: Array = []            # the perk name at each Floor.PERKS position (classic until a shuffled seed says otherwise)
 var perk_tries := 0              # how many shuffles the validator looked at (0 = classic)
 var box := {"spot": 0, "state": "idle", "t": 0.0, "owner": 0, "item": "", "uses": 0, "limit": 8}
@@ -248,14 +248,23 @@ func build_static() -> void:
 	# (a client keeps the classic machines until the server says which seed: _c_seed / _c_seed_shuffle)
 
 
-## The perk shuffle: Floor.PERK_SHUFFLE, or --deadline-perks=shuffle / DEADLINE_PERKS=shuffle (server).
+## The perk shuffle (server): on by default (Floor.PERK_SHUFFLE). --deadline-perks=fixed, else DEADLINE_PERKS=fixed,
+## keeps the classic spots; =shuffle forces it on. The deadline_perk_fixed lab plays fixed; deadline_perk_shuffle
+## plays the default (and fails if the default isn't the shuffle).
 static func perk_shuffle_on() -> bool:
-	if Floor.PERK_SHUFFLE or Net.lab == "deadline_perk_shuffle":
-		return true
+	if Net.lab == "deadline_perk_fixed":
+		return false
+	var v := ""
 	for a in OS.get_cmdline_user_args():
 		if str(a).begins_with("--deadline-perks="):
-			return str(a).substr(17) == "shuffle"
-	return OS.get_environment("DEADLINE_PERKS") == "shuffle"
+			v = str(a).substr(17)
+	if v == "":
+		v = OS.get_environment("DEADLINE_PERKS")
+	if v == "fixed":
+		return false
+	if v == "shuffle":
+		return true
+	return Floor.PERK_SHUFFLE
 
 
 ## Every peer, once: the seed's perk order on the machines, buttons and LEDs (the box start is server only).
@@ -5749,7 +5758,7 @@ func _lab_start() -> void:
 			stage = "lab"
 			power = true
 			_lab = {"t": 0.0, "step": 0}
-		"deadline_box_start", "deadline_perk_shuffle":
+		"deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed":
 			stage = "lab"
 			_lab = {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
 			_lab_seed_data()
@@ -5791,7 +5800,7 @@ func _lab_tick(dt: float) -> void:
 			_lab_cod(dt)
 		"deadline_pad":
 			_lab_pad(dt)
-		"deadline_box_start", "deadline_perk_shuffle":
+		"deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed":
 			_lab_seed_net(dt)
 
 
@@ -7496,7 +7505,17 @@ func _lab_seed_data() -> void:
 				f.append("spot %d never comes up" % i)
 		if el.size() < 2:
 			f.append("only %d eligible spots" % el.size())
+	elif Net.lab == "deadline_perk_fixed":
+		# fixed mode: every seed keeps the classic machines (the box start still follows the seed)
+		var classic := Floor.classic_perks()
+		for k in n:
+			if Floor.perk_order(k + 1, false) != [classic, 0]:
+				f.append("seed %d moved a perk in fixed mode" % (k + 1))
+		if perk_shuffle_on():
+			f.append("fixed lab: the shuffle is on")
 	else:
+		if not Floor.PERK_SHUFFLE:
+			f.append("the shuffle isn't the default")
 		var classic := Floor.classic_perks()
 		if Floor.perk_order_ok(classic) != "":
 			f.append("classic order fails: %s" % Floor.perk_order_ok(classic))
@@ -7573,8 +7592,10 @@ func _lab_seed_net(dt: float) -> void:
 		f.append("only %d of 2 clients reported" % rep.size())
 	if box.spot != Floor.box_start(level_seed):
 		f.append("box at %d, the seed says %d" % [int(box.spot), Floor.box_start(level_seed)])
-	if Net.lab == "deadline_perk_shuffle" and perk_tries == 0:
-		f.append("the host didn't shuffle")
+	if Net.lab == "deadline_perk_shuffle" and (perk_tries == 0 or not perk_shuffle):
+		f.append("the host didn't shuffle (the default)")
+	if Net.lab == "deadline_perk_fixed" and (perk_shuffle or perks != Floor.classic_perks() or level_seed <= 0):
+		f.append("fixed mode: shuffle %s, seed %d, perks %s" % [str(perk_shuffle), level_seed, str(perks)])
 	var want := _seed_view()
 	for i in perks.size():   # (the host's own machines and buttons match its perks)
 		if str(want.labels[i]) != str(perks[i]) or str(want.get("cols", [])[i]) != Build.mat(Floor.PERK_COL[perks[i]]).albedo_color.to_html(false) \

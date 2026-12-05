@@ -889,7 +889,7 @@ func _ui_tick() -> void:
 		if txt != play_shown:
 			play_shown = txt
 			h.fill_chips(_ui_row, txt, 20)
-		(_ui_row.get_parent() as Control).visible = true
+		(_ui_row.get_parent() as Control).visible = txt != ""   # ("" = no prompt: the bar rail, a click still works)
 		return
 	play_shown = ""
 	(_ui_row.get_parent() as Control).visible = false

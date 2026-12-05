@@ -191,12 +191,12 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
 - `deadline_hud --scene=prompt --at=<button>` (screenshots): stands you at a button and aims at it (`wall.0`,
   `door.7.0`, `perk.3`, `box.0`, `copier`, `breaker`, `trap.1`, `win.0`) or `--at=drop` (two power-ups).
 
-# Round 5 (2026-12-05): where the box starts, a perk shuffle (off)
+# Round 5 (2026-12-05): where the box starts, a perk shuffle (on by default since 2026-12-05)
 
 | CoD mechanic | Before | Round 5 |
 |---|---|---|
 | The mystery box starts at a random one of a few spots near the start | always the CONFERENCE ROOM | **A seeded start** among the box spots in a room other than the Farm that $1250 of doors or less opens: the CONFERENCE ROOM ($1000) or the BREAK ROOM ($750), about half each. Seed 0 (every lab written for the classic floor) is still CONFERENCE. Bots open the door to whichever room it's in for their first spin. |
-| Der Eisendrache (BO3): the perk machines swap places every game | fixed | **Built, OFF by default** (the owner hasn't approved it): `Floor.PERK_SHUFFLE`, or `--deadline-perks=shuffle` / `DEADLINE_PERKS=shuffle` on the server, permutes the 7 snacks over the 7 machine spots. |
+| Der Eisendrache (BO3): the perk machines swap places every game | fixed | **ON by default** (the owner approved it, 2026-12-05): `Floor.PERK_SHUFFLE = true` permutes the 7 snacks over the 7 machine spots every shift. `--deadline-perks=fixed` / `DEADLINE_PERKS=fixed` on the server keeps the classic spots (`=shuffle` forces it on). |
 
 ## How it works
 
@@ -219,7 +219,15 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
   flag). A client builds the classic machines (as before) and restyles them when a shuffled seed arrives
   (colour, the white panel, the button's name); late joiners and spectators get the seed when they come in.
   Everything that read `Floor.PERKS[i][0]` (the LED, the hover chip, the lit state, buying, the bots) reads the
-  mode's `perks` array. Flag off: `perks` is the classic order and nothing changes.
+  mode's `perks` array. Fixed mode (`--deadline-perks=fixed`): `perks` is the classic order and nothing changes.
+- **Fairness (checked 2026-12-05 when it went on by default):** the shuffle only moves the *names*; the 7 machine
+  spots stay where they were, so no snack can end up behind a door that a machine spot wasn't already behind.
+  Nobody can buy a perk at the start in either mode (every machine room needs a door: Break Room $750 is the
+  cheapest). The validator adds: every perk reachable, none needing the $1500 door, and Juggernog or Double Tap
+  (DONUT / ESPRESSO) in the Break Room or Conference Room ($1000 of doors or less). DONUT lands in the Break Room
+  135 / 200, Conference 20, IT Closet 21, Restrooms 24 (with ESPRESSO then in a cheap room).
+- **Seed 0** (every Deadline lab written for the classic floor, and a `--deadline-seed=0` / `--level-seed=0` game)
+  is the classic order whatever the flag: `Floor.perk_order(0, true)` returns PERKS' order.
 
 ## Labs
 
@@ -227,8 +235,11 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
   (105 / 95), each seed twice gives the same spot, seed 0 = CONFERENCE; then on a seed whose box isn't at
   CONFERENCE a `--join` client and a late joiner report the box's spot, where they draw the present and which
   spot's buttons are in the world (and the classic perks).
-- `deadline_perk_shuffle` (the flag on): 200 seeds: every order passes the validator (194 on the first try, 6 on
+- `deadline_perk_shuffle` (the default; it fails if `Floor.PERK_SHUFFLE` isn't on): 200 seeds: every order passes the validator (194 on the first try, 6 on
   the second, no fallback), 195 distinct, deterministic, flag off and seed 0 = classic, a DONUT + ESPRESSO only in
   the IT Closet and Restrooms order is rejected; then a client and a late joiner report the perk at each machine,
   its colour, its panel and its button name: all the host's.
+- `deadline_perk_fixed` (`--deadline-perks=fixed`): 200 seeds all keep the classic order; then on a generated seed
+  the host, a `--join` client and a late joiner all show the classic machines (the seed goes out as `_c_seed`, the
+  box still starts where the seed says).
 - `deadline_shift` now reports `perks_bought` (and `perk_order` when shuffled).
