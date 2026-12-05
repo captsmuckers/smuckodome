@@ -103,8 +103,12 @@ func build_static() -> void:
 		Build.model(self, h[0], h[1], Vector3(14, 0, 0), h[2])
 	# Trees with solid trunks, planters, a stepping-stone path to the pads
 	for t in [Vector3(-13, 0, -18.5), Vector3(13, 0, -18.5), Vector3(15, 0, 25.5), Vector3(19.5, 0, 12.5), Vector3(-1.5, 0, 25.5)]:
-		if Build.model(self, "suburban/tree-large", t, Vector3(0, 7.5, 0), randf() * 360.0) != null:
-			Build.collider(self, Vector3(0.7, 3, 0.7), t + Vector3(0, 1.5, 0))
+		# (2026-12-05: the trunk follows the model's, built on every peer, the dedicated server too: it used to
+		# be a 0.7 m box made only where the model was drawn, so prod had no trees. Yaw from the spot, not
+		# randf(), so every peer's trunk is the same. Lab: hitbox_trees_lobby)
+		var ty := fmod(absf(t.x * 37.0 + t.z * 91.0), 360.0)
+		Build.model(self, "suburban/tree-large", t, Vector3(0, 7.5, 0), ty)
+		preload("res://scripts/model_hull.gd").trunk(self, "suburban/tree-large", t, Vector3(0, 7.5, 0), ty, 0.7, 3.0).set_meta("tree", true)
 	for p in [Vector3(-6, 0, -19), Vector3(6, 0, -19)]:
 		Build.model(self, "suburban/planter", p, Vector3(2.6, 0, 0))
 	for i in 4:
