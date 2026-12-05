@@ -32,8 +32,12 @@ made by `tools/gen_combat_sfx.py`, 2-6 variants each, CREDITS.txt). scripts/audi
 - **Casino**: cards.gd sounds each deal (slide), flip (snap) and sweep (shove) on every client (blackjack, poker,
   Hi-Lo); chips stack at blackjack bets / doubles and poker blinds / calls / raises; roulette chips lay; the
   roulette ball rolls, slows and drops over the spin (`casino_cards`).
-- Still open: Paintball (eliminations, per-gun shots), Floor Is Lava; Sentai has its own pass (st_*). The core `slap` whoosh (player.gd) still plays on every Lunch Wars swing press
+- Still open: ~~Paintball (eliminations, per-gun shots), Floor Is Lava~~ (sound pass 3, 2026-12-05, below); Sentai has its own pass (st_*). The core `slap` whoosh (player.gd) still plays on every Lunch Wars swing press
   under the hero's own sound.
+
+**Fixed 2026-12-05 (sound pass 3, see "Fixed (2026-12-05 sound pass 3)" at the end):** Paintball (a shot per gun,
+reload / empty, private hit / headshot / kill-confirm / you're-out cues) and The Floor Is Lava (lava ambience, surge,
+hatches, landings / mantles / climbing, sizzles, roof fanfare).
 
 **Fixed 2026-12-04 (sound pass 2, see "Fixed" below):** vehicles, both Tower Wars, Fire Wars molotov + hose,
 Moving Day, and the small ones for Bucket Brigade, Yard Sale, Patio Panic, Sprinkler Jump, Elevator, Bomb Squad.
@@ -54,10 +58,10 @@ Moving Day, and the small ones for Bucket Brigade, Yard Sale, Patio Panic, Sprin
 | Line Tower Wars | 7 | thin |
 | Team Line Tower Wars | 7 | thin |
 | Deadline | 0 (fixed 2026-12-04) | good |
-| Paintball | 4 | good |
+| Paintball | 1 (fixed 2026-12-05; trampoline / balloons / sprinkler / leaf blower still mostly silent) | good |
 | Cul-de-sac Cup (kart) | 0 (fixed 2026-12-04) | good |
 | Cart Derby | 4 | thin |
-| Floor Is Lava | 4 | thin |
+| Floor Is Lava | 0 (fixed 2026-12-05) | good |
 | Sentai | 5 | thin (sound pass in progress) |
 | Casino | 0-1 (fixed 2026-12-04; chips at the back room still generic) | good |
 | Lobby yard | 2 | good |
@@ -90,13 +94,13 @@ Moving Day, and the small ones for Bucket Brigade, Yard Sale, Patio Panic, Sprin
 - Going down / bleeding out: no cue; revive only `poof`; power-up pickup silent.
 - No music of its own (falls back to the generic party set).
 
-**Paintball**: eliminations and "you're out" silent; all guns the same tick at different pitches; trampoline, balloons, sprinkler/leaf blower mostly silent; round win/lose announce only.
+**Paintball** (FIXED 2026-12-05 except the props): eliminations and "you're out" silent; all guns the same tick at different pitches; trampoline, balloons, sprinkler/leaf blower mostly silent; round win/lose announce only.
 
 **Cul-de-sac Cup** (FIXED 2026-12-04): lap completed / final lap silent; finish line only the announce.
 
 **Cart Derby**: no engine; cart rams/crashes silent (vehicle gap); boost silent.
 
-**Floor Is Lava**: no rising-lava rumble/bubbling; climbing silent; no floor-going-under warning; no roof/escape fanfare.
+**Floor Is Lava** (FIXED 2026-12-05): no rising-lava rumble/bubbling; climbing silent; no floor-going-under warning; no roof/escape fanfare.
 
 **Sentai**: building hits/flattening silent (`_c_fx("poof")` is visual only); word pop-ups silent; no kaiju footsteps/roar; combine only the theme; end only captions. (Covered by the Sentai sound pass.)
 
@@ -139,3 +143,38 @@ Still open from this audit: Lunch Wars (taunt cast, basic attacks, tower shots, 
 zombies), Paintball, kart laps, Floor Is Lava, Sentai (own pass), casino bits, Hot Tub countdown/finish,
 Neighbor Siege wind-up, Tape Bridge water, Tug of War beat, Blackjack chips, Mow stripe claim, the pulse
 gadgets in Tower Wars (kiddie pool, vines: they never send a shot, so they stay silent).
+
+## Fixed (2026-12-05 sound pass 3: Paintball, The Floor Is Lava)
+How: as pass 2. `tools/gen_pb_lava_sfx.py KENNEY_AUDIO_DIR` makes all of them (it reuses gen_game_sfx.py's helpers):
+synthesized in plain Python, or Kenney CC0 picks (Impact Sounds, RPG Audio, Sci-Fi Sounds) trimmed and mixed with
+ffmpeg; mono, 2-4 variants, peaks -4 dBFS (stings, fanfare, big guns) down to -13 (climbing taps). All CC0, listed
+in audio/CREDITS.txt. Prefixes: `pnt_` (the pinball owns `pb_`) and `fil_`. New caps in scripts/audio.gd: per event
+(marker 4, slugger / splatter 3, landings / climbing 3, mantles / sizzles 2, the surge 1...), groups `pnt_` 8 and
+`fil_` 7, gaps for the busy ones. The private cues are 2D (`Audio.ui`) so caps and range don't touch them.
+
+| Event | What | Who hears it, how | Source |
+|---|---|---|---|
+| `pnt_marker` / `pnt_slugger` / `pnt_splatter` | a shot per gun (`FIRE_SFX` in paintball.gd, by the weapon index on the wire): light pneumatic thwip / heavy thump + air + bolt clack / a wide burst of pops | the shooter from the predicted shot; everyone else at the muzzle from the tracer packet, once per shot (a SPLATTER's 8 pellets = 1 sound), never the shooter's own shot echoed back | synth |
+| `pnt_reload` / `pnt_reload_done` | hopper rattle / latch click (replace clunk / clink) | yours from your own state; other players' at their body, quieter (the 10 Hz state's reload flag) | synth / Kenney RPG metalLatch, metalClick |
+| `pnt_empty` | dry trigger click (was `click`) | you only (predicted shot with no paint left) | synth |
+| `pnt_hit` / `pnt_head` | hit marker tick / tick + bright tink | the shooter only, 2D (`_c_hm` goes to that peer alone) | synth |
+| `pnt_confirm` | elimination confirmed: wet splat + two bright notes up | the shooter only, 2D | Kenney Sci-Fi slime + synth |
+| `pnt_out` | "you're out": a splat and a falling muted-brass wah-wah | the one eliminated only, 2D (`_c_feed` when victim == me); everyone also hears `splat` at their body | Kenney slime + impactSoft + synth |
+| `fil_lava_loop` | bubbling, churning lava | each client: one loop under you, level only from your height over the lava (`lava_amb_db`: -4 dB at the surface, -15 at 3 m, -28 one floor up, off two floors up; the camera once you're out) | synth |
+| `fil_surge` | deep rising swell + gloops | everyone, from the lava surface under the room, when the lava starts moving (end of the grace, end of each pause) | synth |
+| `fil_hatch` | wooden creak + thunk + dust | everyone, at each lid as it swings up (the client's lid state; one per lid, size 1.2: about -10 dB from the far side of a room). Replaces the `clunk` and stands in for the GO / OPEN banner the owner doesn't want | Kenney RPG doorOpen + impactWood_heavy + synth |
+| `fil_land` / `fil_mantle` / `fil_climb` | soft heavy thud (falls over 4 m/s, louder the faster) / hands slap + cloth scuff / hand tap + cloth (on the grab, then every 0.38 s while moving) | everyone, positional, decided on the server from the parkour bodies (`_parkour_sfx`); parkour is FIL-only so no other mode gets them | Kenney Impact impactSoft / impactWood_light + RPG cloth |
+| `fil_sizzle` | hiss + crackle | everyone at the feet on hot feet; bigger and lower when toasted (under the existing fire / steam fx) | synth |
+| `fil_roof` | short brass fanfare (ta-ta-ta-taaa) | everyone near, at the player, the first time each player stands on the roof | synth |
+
+Labs (lab.sh): `paintball_sfx` (host + dummies: each gun's shot sounds exactly once, your own not echoed, hit /
+head / confirm / out counts, someone else's kill plays nothing private, reloads mine + theirs, dry clicks with no
+shot), `paintball_sfx_net` (a real `--join` client: it hears the host's MARKER, its own out sting and kill confirm,
+none of the host's hit markers, no echo of its own SLUGGER, another player's reload; the host hears the client's
+SLUGGER and its own cues), `lava_sfx` / `lava_sfx_net` (the sped-up schedule: surge x2, hatch x3, landings, a
+mantle, climbing, two sizzles, the roof fanfare, the ambience louder with the lava at your feet, and on a real
+`--join` client the same counts). Also in FIL's META.labs.
+
+Not done (judgement): no voice grunts for mantles / climbs: there's no CC0 grunt set in the Kenney packs and a
+synthesized voice sounds wrong, so they're impacts and cloth. Paintball props (trampoline, balloons, sprinkler,
+leaf blower) stay as they were.

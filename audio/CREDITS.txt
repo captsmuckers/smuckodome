@@ -18,6 +18,11 @@ Sound pass 2026-12-04 (tools/gen_game_sfx.py), all CC0:
   synthesized for SmuckoDome (plain Python): veh_bump_ball, veh_engine_small, veh_engine_big, veh_rattle, ltw_water,
   ltw_impact, ltw_zap, ltw_toxic, ltw_chain, ltw_boing, ltw_pop, ltw_gold, ltw_leak, ltw_research, ltw_wave, ltw_flamingo,
   truck_horn, truck_start, steal, hose_spray, glug, ding, fuse, and the fire whoomph in molotov.
+Sound pass 2026-12-05 (tools/gen_pb_lava_sfx.py), all CC0:
+  from Kenney packs (Impact Sounds, RPG Audio, Sci-Fi Sounds), trimmed, mixed and level-matched:
+  pnt_reload_done, fil_land, fil_mantle, fil_climb, the creak and thunk in fil_hatch, the splats in pnt_confirm and pnt_out;
+  synthesized for SmuckoDome (plain Python): pnt_marker, pnt_slugger, pnt_splatter, pnt_reload, pnt_empty, pnt_hit,
+  pnt_head, the ding in pnt_confirm, the sting in pnt_out, fil_lava_loop, fil_surge, fil_sizzle, fil_roof, the dust in fil_hatch.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)
 Music: every track with its author, source, licence and where it plays is listed in audio/music.txt (and in the game under Settings > Credits).
 "Arroz Con Pollo", "Balloon Game", "Blue Ska", "Call to Adventure", "Circus of Freaks", "Crusade", "Derp Nugget", "Five Armies", "Funin and Sunin", "Galway", "Hillbilly Swing", "Hot Pursuit", "Jaunty Gumption", "Marty Gots a Plan", "Master of the Feast", "Rhinoceros", "Still Pickin", "Surf Shimmy", "The Builder", "The Entertainer", "Trouble with Tribals"

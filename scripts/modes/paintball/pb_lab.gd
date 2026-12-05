@@ -12,13 +12,18 @@ extends RefCounted
 ##   knock-down), paintball_bucket (hold LMB on the base paint bucket: reserve refills, no shot fired; the
 ##   other team's bucket refuses), paintball_overtime (time runs out with both teams standing: the drip
 ##   ends it, one winner), paintball_hitbox_culdesac (paint against the CUL-DE-SAC moving van: lines just
-##   over / beside its silhouette pass, just inside hit, real shots over the hood pass and into the side hit).
+##   over / beside its silhouette pass, just inside hit, real shots over the hood pass and into the side hit),
+##   paintball_sfx (the sounds on the host: one fire sound per gun and per shot, never your own echoed back; hit /
+##   headshot / kill confirm only for the shooter, the out sting only for the one out; reloads; the dry click),
+##   paintball_sfx_net (the same over a real --join client: it hears the host's gun and its own private cues
+##   and none of the host's).
 
 const Guns = preload("res://scripts/modes/paintball/guns.gd")
 const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
 const Rig = preload("res://scripts/camera_rig.gd")
 const Aim = preload("res://scripts/aim.gd")
 const Intros = preload("res://scripts/intros.gd")
+const AudioS = preload("res://scripts/audio.gd")
 const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 const MATCH := ["paintball", "paintball_1v1", "paintball_3v3", "paintball_bots", "paintball_bighead", "paintball_dog", "paintball_net"]
 
@@ -250,6 +255,10 @@ static func _mechanic(m, dt: float) -> void:
 			_lab_overtime(m, L, host, dt)
 		"paintball_hitbox_culdesac":
 			_lab_hitbox(m, L, host, dt)
+		"paintball_sfx":
+			_lab_sfx(m, L, host, dt)
+		"paintball_sfx_net":
+			_lab_sfx_net(m, L, host, dt)
 		_:
 			if Net.lab.begins_with("paintball_tramp_"):
 				_lab_tramp(m, L, host, dt)
@@ -1074,3 +1083,243 @@ static func _lab_fill(m, dt: float) -> void:
 		L["bot_shots"] = m.shots_fired
 		L["ok"] = int(L["bots"]) == 1 and int(L["bot_team"]) == 1 - int(L["host_team"]) and bool(L["contested"]) and m.shots_fired > 0
 		m.lab_report()
+
+
+# ------------------------------------------------------------------ sounds (paintball_sfx, paintball_sfx_net)
+
+static func _tal(ev: String) -> int:
+	return int(AudioS.tally.get(ev, 0))
+
+
+## A server shot from p at a point (the input's aim and camera set just before, as a real shot reads them).
+static func _shot_at(m, p, w: String, pt: Vector3) -> void:
+	var s: Dictionary = m._ps(p.peer_id)
+	s.w = w
+	s.mag = maxi(int(s.mag), 3)
+	s.rl = 0.0
+	s.cd = 0.0
+	s.bloom = 0.0
+	s.ads = true
+	var ca := _cam_at(p, pt)
+	m.game.inputs[p.peer_id] = {"m": Vector2.ZERO, "a": (ca[1] as Vector3).normalized(), "b": 0, "o": ca[0]}
+	m._fire(p, s, Guns.w(w))
+	m._flush_tracers()
+
+
+static func _sfx_verdict(m, L: Dictionary, f: Array) -> void:
+	if int(L.get("_kid", 0)) > 0:
+		OS.kill(int(L["_kid"]))
+		L["_kid"] = -1
+	L["ok"] = f.is_empty()
+	if not f.is_empty():
+		L["FAIL"] = "; ".join(PackedStringArray(f))
+	m.lab_report()
+
+
+## Host + 3 dummies, everything through the real paths (server _fire / _damage, the host's client side).
+static func _lab_sfx(m, L: Dictionary, host, _dt: float) -> void:
+	var ds: Array = L["_d"]
+	var e1 = ds[0]
+	var e2 = ds[1]
+	var mate = ds[2]
+	var t: float = L["_t"]
+	var ph: int = L["_ph"]
+	_place(host, Vector3(-4, 1.0, 6))
+	_hold_dummies(m, L, [null if m.out.get(e1.peer_id, false) else Vector3(4, 1.0, 6), Vector3(4, 1.0, 2), null if m.out.get(mate.peer_id, false) else Vector3(-12, 1.0, -11)])
+	_sfx_step(m, L, host, e1, e2, mate, t, ph)
+
+
+static func _sfx_step(m, L: Dictionary, host, e1, e2, mate, t: float, ph: int) -> void:
+	match ph:
+		0:
+			if t < 0.6:
+				return
+			AudioS.tally.clear()
+			var sky: Vector3 = e2.global_position + Vector3(-3, 30, -3)
+			for w in Guns.IDS:   # an enemy fires each gun once at the sky: one sound per shot (not per pellet)
+				_shot_at(m, e2, w, sky)
+			L["others_shots"] = [_tal("pnt_marker"), _tal("pnt_slugger"), _tal("pnt_splatter")]
+			_shot_at(m, host, "splatter", host.global_position + Vector3(3, 30, -3))   # my own: not echoed back
+			L["own_echo"] = _tal("pnt_splatter") - 1
+		1:   # a body shot on e1, then the one that takes it out
+			if t < 0.3:
+				return
+			_shot_at(m, host, "marker", e1.global_position)
+			L["hit_after_body"] = [_tal("pnt_hit"), _tal("pnt_confirm")]
+			m._ps(e1.peer_id).hp = 5.0
+			_shot_at(m, host, "marker", e1.global_position)
+			L["after_kill"] = [_tal("pnt_hit"), _tal("pnt_confirm"), _tal("pnt_out")]
+			L["splats"] = _tal("splat")
+		2:   # a headshot on e2; then someone else's kill (e2 takes out my teammate): nothing private for me
+			if t < 0.3:
+				return
+			_shot_at(m, host, "marker", e2.global_position + Vector3.UP * 0.68)
+			L["head"] = _tal("pnt_head")
+			m._damage(mate, e2, 500.0, Vector3.FORWARD, false, Guns.w("marker"))
+			m._hit_mark(e2.peer_id, 500, false, true, mate.global_position)
+			L["others_kill"] = [_tal("pnt_confirm"), _tal("pnt_out")]
+			# reloads: mine (from my state) and e2's (at its body)
+			m._ps(1).rl = 1.0
+			m._ps(1).mag = 3
+			m._ps(e2.peer_id).rl = 1.0
+		3:
+			if t < 1.6:
+				return
+			L["reload"] = [_tal("pnt_reload"), _tal("pnt_reload_done")]
+			# dry: no paint at all, the trigger held (the client's predicted shot path)
+			m._ps(1).mag = 0
+			m._ps(1).res = 0
+		4:   # (once my client has the dry state)
+			if t < 0.4:
+				return
+			L["_m0"] = _tal("pnt_marker")
+			m.pred_mag = -1
+			m.pose_b = 2
+		5:
+			if t < 0.6:
+				return
+			m.pose_b = 0
+			L["empty"] = _tal("pnt_empty")
+			L["fires_while_dry"] = _tal("pnt_marker") - int(L["_m0"])
+			m._damage(host, e2, 500.0, Vector3.FORWARD, false, Guns.w("marker"))   # I go out
+			L["out"] = _tal("pnt_out")
+			var f: Array = []
+			if L["others_shots"] != [1, 1, 1]:
+				f.append("each gun's shot should sound once: %s" % str(L["others_shots"]))
+			if int(L["own_echo"]) != 0:
+				f.append("my own shot came back from the tracer")
+			if L["hit_after_body"] != [1, 0]:
+				f.append("body hit: %s" % str(L["hit_after_body"]))
+			if L["after_kill"] != [1, 1, 0]:
+				f.append("kill: %s" % str(L["after_kill"]))
+			if int(L["head"]) != 1:
+				f.append("no headshot marker")
+			if L["others_kill"] != [1, 0]:
+				f.append("someone else's kill played a private cue: %s" % str(L["others_kill"]))
+			if int((L["reload"] as Array)[0]) < 2 or int((L["reload"] as Array)[1]) < 2:
+				f.append("reloads (mine + theirs): %s" % str(L["reload"]))
+			if int(L["empty"]) < 1 or int(L["fires_while_dry"]) != 0:
+				f.append("dry trigger: %d clicks, %d shots" % [int(L["empty"]), int(L["fires_while_dry"])])
+			if int(L["out"]) != 1:
+				f.append("no out sting when I went out")
+			if int(L["splats"]) < 1:
+				f.append("no splat at the one going out")
+			_sfx_verdict(m, L, f)
+			return
+	L["_ph"] = ph + 1
+	L["_t"] = 0.0
+
+
+## The same over the network: a real --join client (no --bot) on BLUE. The host takes it out with the MARKER;
+## it takes the host out with the SLUGGER. Its tally comes back (paintball.gd _lab_heard) twice a second.
+static func _lab_sfx_net(m, L: Dictionary, host, dt: float) -> void:
+	var t: float = L["_t"]
+	var ph: int = L["_ph"]
+	_place(host, Vector3(-4, 1.0, 6))
+	_hold_dummies(m, L, [Vector3(12, 1.0, 10), Vector3(4, 1.0, -6), Vector3(-12, 1.0, -11)])
+	if not (m.game.inputs.get(1, {}) as Dictionary).has("o"):
+		_host_input(m, Vector3(0, -0.1, -1), 0, host.global_position + Vector3(0.6, 1.1, 3.0))
+	var cp = null
+	for pid in m.game.players_by_peer:
+		if int(pid) != 1 and Net.is_peer(int(pid)):
+			cp = m.game.players_by_peer[pid]
+	var heard: Dictionary = m.lab_heard
+	var base: Dictionary = L.get("_base", {})
+	if int(L.get("_kid", 0)) == 0 and t > 1.0:
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60"])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Ears", "--lab=paintball_sfx_client"])
+		L["_kid"] = OS.create_process(OS.get_executable_path(), args)
+	L["_all_t"] = float(L.get("_all_t", 0.0)) + dt
+	if float(L["_all_t"]) > 150.0:
+		_sfx_verdict(m, L, ["timeout (phase %d, client %s)" % [ph, "in" if cp != null else "never joined"]])
+		return
+	if cp != null and ph > 0:
+		if not m.out.get(cp.peer_id, false):
+			_place(cp, Vector3(4, 1.0, 6), PI * 0.5)
+		m._lab_rtt[cp.peer_id] = 0.0
+	match ph:
+		0:   # wait for the client's body, then for its reports to start
+			if cp == null or heard.is_empty() or t < 3.0:
+				return
+			_revive(m, cp, 1)
+			L["client_is_peer"] = Net.is_peer(cp.peer_id)
+		1:   # let its state settle, then snapshot both tallies
+			if t < 1.0:
+				return
+			L["_base"] = heard.duplicate()
+			AudioS.tally.clear()
+		2:   # the host paints the client out with the MARKER (hit, hit, out)
+			if t < 0.3:
+				return
+			var n := int(L.get("_n", 0))
+			if n >= 2:
+				m._ps(cp.peer_id).hp = 5.0
+			_shot_at(m, host, "marker", cp.global_position)
+			L["_n"] = n + 1
+			L["_t"] = 0.0
+			if n < 2:
+				return
+		3:   # another player reloading near it (e2)
+			if t < 0.5:
+				return
+			m._ps((L["_d"] as Array)[1].peer_id).rl = 1.0
+		4:   # the client back in; it takes the host out with the SLUGGER
+			if t < 2.5:
+				return
+			_revive(m, cp, 1)
+			_place(cp, Vector3(4, 1.0, 6), PI * 0.5)
+			m._ps(1).hp = 30.0
+			_shot_at(m, cp, "slugger", host.global_position)
+			L["host_out"] = m.out.get(1, false)
+		5:   # the last reports
+			if t < 2.5:
+				return
+			var cl := {}
+			for ev in ["pnt_marker", "pnt_slugger", "pnt_hit", "pnt_head", "pnt_confirm", "pnt_out", "pnt_reload", "splat"]:
+				cl[ev] = int(heard.get(ev, 0)) - int(base.get(ev, 0))
+			L["client_heard"] = cl
+			var hs := {}
+			for ev in ["pnt_marker", "pnt_slugger", "pnt_hit", "pnt_confirm", "pnt_out"]:
+				hs[ev] = _tal(ev)
+			L["host_heard"] = hs
+			var f: Array = []
+			if not bool(L.get("client_is_peer", false)):
+				f.append("the client isn't a real network peer")
+			if int(cl.pnt_marker) < 1:
+				f.append("the client didn't hear the host's MARKER")
+			if int(cl.pnt_out) != 1:
+				f.append("the client's out sting: %d" % int(cl.pnt_out))
+			if int(cl.pnt_confirm) != 1:
+				f.append("the client's kill confirm: %d" % int(cl.pnt_confirm))
+			if int(cl.pnt_hit) != 0 or int(cl.pnt_head) != 0:
+				f.append("the client heard the host's hit markers")
+			if int(cl.pnt_slugger) != 0:
+				f.append("the client heard its own SLUGGER echoed back")
+			if int(cl.pnt_reload) < 1:
+				f.append("the client didn't hear the other player reload")
+			if int(cl.splat) < 1:
+				f.append("no splat at the client going out")
+			if not bool(L.get("host_out", false)):
+				f.append("the client's SLUGGER shot didn't take the host out")
+			if int(hs.pnt_slugger) < 1:
+				f.append("the host didn't hear the client's SLUGGER")
+			if int(hs.pnt_hit) < 1 or int(hs.pnt_confirm) != 1:
+				f.append("the host's own hit / confirm: %d / %d" % [int(hs.pnt_hit), int(hs.pnt_confirm)])
+			if int(hs.pnt_out) != 1:
+				f.append("the host's out sting: %d" % int(hs.pnt_out))
+			_sfx_verdict(m, L, f)
+			return
+	L["_ph"] = ph + 1
+	L["_t"] = 0.0
+
+
+static func _revive(m, p, team: int) -> void:
+	m.out.erase(p.peer_id)
+	m._out_t.erase(p.peer_id)
+	p.eliminated = false
+	p.knocked = 0.0
+	p.team = team
+	m.teams[p.peer_id] = team
+	m._fresh(p.peer_id)

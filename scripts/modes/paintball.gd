@@ -22,6 +22,12 @@ const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
 const PbLab = preload("res://scripts/modes/paintball/pb_lab.gd")
 const Fx = preload("res://scripts/fx.gd")
 const AudioS = preload("res://scripts/audio.gd")
+## Sounds (docs/designs/sound_audit.md, pass 3): one fire sound per gun (index = the weapon number on the wire),
+## heard by everyone else positionally from the tracer packet (once per shot, not per pellet) and by the shooter
+## from the predicted shot. Private 2D cues: pnt_hit / pnt_head / pnt_confirm to the shooter (_c_hm, sent to
+## them only), pnt_out to the one eliminated (_c_feed). Reloads: your own from your state (pnt_reload /
+## pnt_reload_done), other players' at their body (from the 10 Hz state). Lab: paintball_sfx / paintball_sfx_net.
+const FIRE_SFX := ["pnt_marker", "pnt_slugger", "pnt_splatter"]
 const PlayerScript = preload("res://scripts/entities/player.gd")
 const PbGrip = preload("res://scripts/modes/paintball/pb_grip.gd")
 const Controls = preload("res://scripts/controls.gd")
@@ -194,6 +200,9 @@ var _last_local_shot := -10.0
 var _rec := 0.0
 var _was_reloading := false
 var _was_out := false
+var _cl_rl := {}              # pid -> reloading in the last state (other players' reload sounds)
+var lab_heard := {}           # paintball_sfx_net (server): the --join client's sound tally
+var _lab_rep_t := 0.0
 var _cl_t := 0.0
 var pose := ""                # --pb-pose=... screenshots (pb_lab.gd)
 var pose_b := 0               # buttons a pose holds down
@@ -1869,6 +1878,7 @@ func _c_state(b: PackedByteArray) -> void:
 	_st = st
 	if multiplayer.has_multiplayer_peer():
 		_on_my_state(st.get(Net.my_id()))
+		_others_reload(st)
 	if _rain and _cl_rain != rain:
 		_rain.emitting = rain
 		for l in get_tree().get_nodes_in_group("sun"):
@@ -1892,14 +1902,38 @@ func _on_my_state(mine) -> void:
 	var rl: bool = (int(mine.fl) & 2) != 0
 	var me = _me()
 	if rl and not _was_reloading and me != null:
-		AudioS.at("clunk", me.global_position, 0.5, 1.4)
-	elif not rl and _was_reloading and me != null:
-		AudioS.at("clink", me.global_position, 0.5, 1.2)
+		AudioS.at("pnt_reload", me.global_position, 0.8)
+	elif not rl and _was_reloading and me != null and not (int(mine.fl) & 1):
+		AudioS.at("pnt_reload_done", me.global_position, 0.8)
 	_was_reloading = rl
 	var is_out: bool = (int(mine.fl) & 1) != 0
 	if is_out and not _was_out and ui != null:
 		ui.on_out()
 	_was_out = is_out
+
+
+## Other players reloading: the hopper rattle at their body, quieter than your own.
+func _others_reload(st: Dictionary) -> void:
+	var mine := Net.my_id()
+	for pid in st:
+		if pid == mine:
+			continue
+		var rl: bool = (int(st[pid].fl) & 2) != 0
+		var was: bool = _cl_rl.get(pid, false)
+		_cl_rl[pid] = rl
+		if rl == was or game == null:
+			continue
+		var p = game.players_by_peer.get(pid)
+		if p == null or not is_instance_valid(p) or (int(st[pid].fl) & 1):
+			continue
+		AudioS.at("pnt_reload" if rl else "pnt_reload_done", p.global_position, 0.55)
+
+
+## paintball_sfx_net: the --join client's sound tally (labs only; ignored otherwise).
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_heard(d: Dictionary) -> void:
+	if Net.lab == "paintball_sfx_net" and multiplayer.is_server():
+		lab_heard = d
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1917,19 +1951,25 @@ func _c_feed(killer: int, victim: int, widx: int, head: bool, kt: int, vt: int) 
 	feed.append([_cl_t, killer, victim, widx, head, kt, vt])
 	if feed.size() > 6:
 		feed.pop_front()
+	# Everyone: a wet splat at the one going out. Only them: the "you're out" sting (2D).
+	var vp = game.players_by_peer.get(victim) if game != null else null
+	if vp != null and is_instance_valid(vp):
+		AudioS.at("splat", vp.global_position, 1.2, 0.8)
+	if multiplayer.has_multiplayer_peer() and victim == Net.my_id():
+		AudioS.ui("pnt_out", 1.0)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _c_hm(dmg: int, flags: int, at: Vector3) -> void:
 	if ui != null:
 		ui.hit_marker(dmg, (flags & 1) != 0, (flags & 2) != 0, at)
-	var me = _me()
-	var pos: Vector3 = me.global_position if me != null else at
+	# (sent to the shooter only: 2D, the others never hear it)
 	if flags & 2:
-		AudioS.at("kart_pop", pos, 1.0, 0.75)
-		AudioS.at("bell", pos, 0.6, 1.6)
+		AudioS.ui("pnt_confirm", 1.0)
+	elif flags & 1:
+		AudioS.ui("pnt_head", 0.9)
 	else:
-		AudioS.at("kart_pop", pos, 0.7, 1.9 if flags & 1 else 1.45)
+		AudioS.ui("pnt_hit", 0.8)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1956,6 +1996,7 @@ func _c_tr(b: PackedByteArray) -> void:
 	var me = _me()
 	if me != null:
 		my_eid = me.eid
+	var heard := {}   # shooter eid -> played (a SPLATTER shot is 8 tracers: one sound)
 	while o + 25 <= b.size():
 		var from := Vector3(b.decode_half(o), b.decode_half(o + 2), b.decode_half(o + 4))
 		var to := Vector3(b.decode_half(o + 6), b.decode_half(o + 8), b.decode_half(o + 10))
@@ -1973,8 +2014,9 @@ func _c_tr(b: PackedByteArray) -> void:
 		var team := 1 if fl & 1 else 0
 		var widx := mini((fl >> 4) & 3, Guns.IDS.size() - 1)
 		_start_tracer(from, to, n, team, widx, hit, local, (fl & 4) != 0)
-		if shooter != my_eid:
-			AudioS.at("impact_light", from, 0.35, 2.4 if widx == 0 else (1.5 if widx == 1 else 1.9))
+		if shooter != my_eid and not heard.has(shooter):
+			heard[shooter] = true
+			AudioS.at(FIRE_SFX[widx], from, 0.85)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2189,6 +2231,11 @@ func _process(dt: float) -> void:
 	if Net.dedicated or game == null or map == null:
 		return
 	_cl_t += dt
+	if Net.lab == "paintball_sfx_client" and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		_lab_rep_t -= dt
+		if _lab_rep_t <= 0.0:
+			_lab_rep_t = 0.5
+			rpc_id(1, "_lab_heard", AudioS.tally.duplicate())
 	# Tracers in flight
 	var keep: Array = []
 	for f in _flying:
@@ -2329,12 +2376,12 @@ func _local_shooter(dt: float) -> void:
 			rig.pitch = clampf(rig.pitch + kick, Rig.PITCH_MIN, Rig.PITCH_MAX)
 			rig.yaw += deg_to_rad(randf_range(-0.35, 0.35) * kick)
 			_rec += kick * 0.6
-			AudioS.at("impact_light", me.global_position, 0.6, 2.6 if int(st.w) == 0 else (1.6 if int(st.w) == 1 else 2.0))
+			AudioS.at(FIRE_SFX[int(st.w)], me.global_position, 0.95)
 			if ui != null:
 				ui.on_shot()
 		elif int(st.res) <= 0:
 			_pred_cd = 0.4
-			AudioS.at("click", me.global_position, 0.5, 1.5)
+			AudioS.at("pnt_empty", me.global_position, 0.7)
 	if _rec > 0.001:
 		var step := _rec * minf(1.0, dt * 9.0)
 		rig.pitch = clampf(rig.pitch - step, Rig.PITCH_MIN, Rig.PITCH_MAX)
