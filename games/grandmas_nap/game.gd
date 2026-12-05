@@ -24,8 +24,15 @@ extends "res://scripts/modes/round_mode.gd"
 ## Not done / ideas: real creak/snore/meow sounds need add-on audio (audio.gd only reads res://audio/);
 ## until then sounds reuse existing events with pitch. Round 1 of the base class picks the IT before
 ## anyone has spawned, so this game picks Grandma on its first tick when needed (_ensure_its).
+## Procedural house (2026-12-05, procgen.gd): the host picks a seed (LevelSeed "gn": --level-seed / --gn-seed /
+## GN_SEED; labs 0 = classic, except gn_procgen / gn_seed_net), sends it (_c_seed) and every peer builds the
+## same hallway silent path, kitchen silent column and living-room cover from it (_build_level). The seed shows
+## only on the Tab card chip and in the results details.
 
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
+const Procgen = preload("res://games/grandmas_nap/procgen.gd")   # the house from a seed (seed 0 = classic)
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
 const META := {
 	"id": "grandmas_nap",
 	"name": "GRANDMA'S NAP",
@@ -46,7 +53,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "0,24,12,0,0,-2",
-	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules"],
+	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -186,6 +193,15 @@ var _cam_saved = null    # [pitch, dist] while the eye-level camera is on
 var _wedges: Array = []
 var _tags: Array = []
 var _cl_t := 0.0
+# ------------------------------------------------------------------ the house's seed (every peer)
+var level_seed := -1          # -1 until known (a client waits for _c_seed); 0 = the classic house
+var path_rows: Array = PATH_ROWS   # this house's hallway silent path
+var kitchen_safe := 1         # the silent creak column in front of the jar (0..2)
+var cover: Array = []         # the living room's cover pieces (procgen.gd)
+var routes: Array = ROUTES    # bot routes (route 0 follows this house's living room)
+var layout_hash := ""         # md5 of what was generated (gn_seed_net compares peers)
+var built_hash := ""          # md5 of what was built
+var gen_info := {}            # (server) procgen numbers: attempt, fallback, validator metrics
 
 
 func _init() -> void:
@@ -226,7 +242,6 @@ func build_static() -> void:
 	Build.box(self, Vector3(2.0, 0.5, 0.3), Vector3(0, H - 0.25, 1.0), WOOD)   # the arch
 	for x in [-1.09, 1.09]:
 		Build.box(self, Vector3(0.18, 2.1, 0.3), Vector3(x, 1.05, 1.0), WOOD, Vector3.ZERO, false)
-	_build_creaks()
 	_build_bedroom()
 	_build_living()
 	_build_kitchen()
@@ -236,26 +251,101 @@ func build_static() -> void:
 	Build.hint(self, "LIVING ROOM", Vector3(0, 2.8, -5.8), 34, sign_c, 14.0)
 	Build.hint(self, "KITCHEN", Vector3(7.5, 2.8, -1.5), 34, sign_c, 14.0)
 	Build.hint(self, "HALLWAY", Vector3(-6.0, 2.6, 2.5), 30, sign_c, 12.0)
+	if game == null or game.is_server:
+		_build_level(LevelSeed.pick(game, "gn", {"seeded_labs": PROCGEN_LABS}))
+		LevelSeed.send_all(self, level_seed)
+	# (a client builds the seed's parts when the server says which seed: _c_seed)
+
+
+const PROCGEN_LABS := ["gn_procgen", "gn_seed_net", "gn_seed_client"]
+
+
+## The practice round and a restart build the same house again (game.replay_level).
+func level_key() -> String:
+	return LevelSeed.level_key("gn", level_seed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed(s: int) -> void:
+	_build_level(s)
+
+
+## The seed's parts: the creaky boards (hallway path, kitchen column) and the living room's cover. Once.
+func _build_level(s: int) -> void:
+	if level_seed >= 0:
+		return
+	level_seed = s
+	var g: Dictionary = Procgen.new().generate(s)
+	path_rows = g["rows"]
+	kitchen_safe = int(g["safe"])
+	cover = g["cover"]
+	_creaks = creak_rects(path_rows, kitchen_safe)
+	routes = ROUTES.duplicate(true)
+	if s != 0:
+		var r0: Array = [ROUTES[0][0], Vector3(-4.6, 0, -4.25)]
+		for p in Procgen.new().bot_route(cover):
+			r0.append(Vector3(p.x, 0, p.y))
+		r0.append_array([Vector3(5.0, 0, -4.25), Vector3(6.2, 0, -5.0), ROUTES[0][-1]])
+		routes[0] = r0
+	_build_creaks()
+	var built: Array = _build_cover()
+	gen_info = {"attempt": g["attempt"], "fallback": g["fallback"], "m": g["m"]}
+	layout_hash = Seeded.layout_hash([s, path_rows, kitchen_safe, cover])
+	built_hash = Seeded.layout_hash([built, _creaks])
+	var m: Dictionary = g["m"]
+	Net.log_line("Grandma's Nap house %d (%s): layout %s built %s, try %d%s, exposed %.2f m, %d pockets, seen %d%%" % [s,
+		"classic" if s == 0 else "generated", layout_hash.substr(0, 8), built_hash.substr(0, 8), int(g["attempt"]),
+		", FALLBACK" if g["fallback"] else "", float(m["expo_m"]), int(m["pockets"]), int(round(float(m["seen_frac"]) * 100.0))])
+
+
+## The living room's cover from `cover` (procgen.gd pieces): model + collider each. Returns [pos, size] built.
+func _build_cover() -> Array:
+	var built: Array = []
+	for c in cover:
+		var k: String = c["k"]
+		var p := Vector3(c["p"].x, 0, c["p"].y)
+		var yaw: float = c["yaw"]
+		var f: Rect2 = Procgen.foot(c)
+		var sz: Vector3 = Procgen.KINDS[k]["s"]
+		var solid := Vector3(f.size.x, sz.y, f.size.y)
+		match k:
+			"clock":   # grandfather clock: box + face + pendulum (the face on its front, +Z turned by yaw)
+				var b := Basis(Vector3.UP, deg_to_rad(yaw))
+				Build.box(self, Vector3(0.7, 2.2, 0.5), p + Vector3(0, 1.1, 0), DARK_WOOD, Vector3(0, yaw, 0))
+				Build.cyl(self, 0.24, 0.04, p + b * Vector3(0, 1.8, 0.27), Color(0.96, 0.93, 0.85), Vector3(90, yaw, 0), false)
+				Build.box(self, Vector3(0.06, 0.6, 0.02), p + b * Vector3(0, 0.9, 0.26), Color(0.85, 0.7, 0.25), Vector3(0, yaw, 0), false)
+				built.append([p, solid])
+				continue
+			"bookcase":
+				_deco("furniture/bookcaseClosedWide", p, sz, yaw, solid)
+			"plant":
+				_deco("furniture/pottedPlant", p, sz, yaw, solid)
+			"sofa":
+				_deco("furniture/loungeSofaLong", p, sz, yaw, solid)
+			"table":
+				_deco("furniture/sideTable", p, sz, yaw, solid)
+		built.append([p, solid])
+	return built
 
 
 func _build_creaks() -> void:
-	for r in creak_rects():
+	for r in creak_rects(path_rows, kitchen_safe):
 		var rc: Rect2 = r
 		Build.box(self, Vector3(rc.size.x - 0.05, 0.02, rc.size.y - 0.05), Vector3(rc.get_center().x, 0.012, rc.get_center().y), CREAKY, Vector3.ZERO, false)
 
 
 ## Every creaky board as a Rect2 on the floor (x, z). The same list is used to draw them and to hear them.
-static func creak_rects() -> Array:
+static func creak_rects(rows: Array = PATH_ROWS, kitchen_col := 1) -> Array:
 	var out: Array = []
-	for c in PATH_ROWS.size():
-		var safe := [PATH_ROWS[c]]
+	for c in rows.size():
+		var safe := [rows[c]]
 		if c > 0:
-			safe.append(PATH_ROWS[c - 1])
+			safe.append(rows[c - 1])
 		for r in 3:
 			if not safe.has(r):
 				out.append(Rect2(HALL_X0 + c, HALL_Z0 + r * HALL_ROW, 1.0, HALL_ROW))
-	for c in 3:   # kitchen, in front of the jar: the middle column is safe
-		if c == 1:
+	for c in 3:   # kitchen, in front of the jar: one column is safe (the middle one in the classic house)
+		if c == kitchen_col:
 			continue
 		for r in 2:
 			out.append(Rect2(8.5 + c * (2.5 / 3.0), -6.8 + r * 0.5, 2.5 / 3.0, 0.5))
@@ -263,13 +353,18 @@ static func creak_rects() -> Array:
 
 
 ## The silent path through the hallway boards, west to east (cell centres). Used by the gn_noise lab.
-static func silent_path() -> Array:
+static func silent_path(rows: Array = PATH_ROWS) -> Array:
 	var out: Array = []
-	for c in PATH_ROWS.size():
-		if c > 0 and PATH_ROWS[c] != PATH_ROWS[c - 1]:
-			out.append(Vector3(HALL_X0 + c + 0.5, 0, HALL_Z0 + (PATH_ROWS[c - 1] + 0.5) * HALL_ROW))
-		out.append(Vector3(HALL_X0 + c + 0.5, 0, HALL_Z0 + (PATH_ROWS[c] + 0.5) * HALL_ROW))
+	for c in rows.size():
+		if c > 0 and rows[c] != rows[c - 1]:
+			out.append(Vector3(HALL_X0 + c + 0.5, 0, HALL_Z0 + (rows[c - 1] + 0.5) * HALL_ROW))
+		out.append(Vector3(HALL_X0 + c + 0.5, 0, HALL_Z0 + (rows[c] + 0.5) * HALL_ROW))
 	return out
+
+
+## The kitchen's silent creak column's middle x (bots line up at the jar there).
+func kitchen_safe_x() -> float:
+	return 8.5 + (kitchen_safe + 0.5) * (2.5 / 3.0)
 
 
 func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, solid := Vector3.ZERO) -> void:
@@ -297,14 +392,7 @@ func _build_living() -> void:
 	_deco("furniture/rugRectangle", Vector3(0, 0.005, -1.8), Vector3(3.2, 0.02, 2.4))
 	_deco("furniture/cabinetTelevision", Vector3(0, 0, -7.6), Vector3(1.6, 0.6, 0.5), 0.0, Vector3(1.6, 0.6, 0.5))
 	_deco("furniture/televisionVintage", Vector3(0, 0.6, -7.6), Vector3(0.9, 0.7, 0.5))
-	# Grandfather clock: cover. Box + face + pendulum.
-	Build.box(self, Vector3(0.7, 2.2, 0.5), Vector3(-2.6, 1.1, -4.2), DARK_WOOD)
-	Build.cyl(self, 0.24, 0.04, Vector3(-2.6, 1.8, -3.93), Color(0.96, 0.93, 0.85), Vector3(90, 0, 0), false)
-	Build.box(self, Vector3(0.06, 0.6, 0.02), Vector3(-2.6, 0.9, -3.94), Color(0.85, 0.7, 0.25), Vector3.ZERO, false)
-	_deco("furniture/bookcaseClosedWide", Vector3(2.6, 0, -6.6), Vector3(1.4, 2.0, 0.5), 0.0, Vector3(1.4, 2.0, 0.5))
-	_deco("furniture/pottedPlant", Vector3(2.3, 0, -3.0), Vector3(0.6, 1.9, 0.6), 0.0, Vector3(0.6, 1.9, 0.6))
-	_deco("furniture/sideTable", Vector3(-2.4, 0, -1.4), Vector3(0.5, 0.55, 0.5), 0.0, Vector3(0.5, 0.55, 0.5))
-	_deco("furniture/loungeSofaLong", Vector3(2.6, 0, -0.3), Vector3(2.0, 0.8, 0.8), 180.0, Vector3(2.0, 0.8, 0.8))
+	# The cover (grandfather clock, bookcase, plant, side table, sofa) comes from the seed: _build_cover().
 
 
 func _build_kitchen() -> void:
@@ -363,7 +451,7 @@ func _on_creak(pos: Vector3) -> bool:
 	return false
 
 
-var _creaks: Array = creak_rects()
+var _creaks: Array = creak_rects()   # (this house's: _build_level)
 
 
 func _player(pid: int):
@@ -500,6 +588,8 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 
 func on_player_spawned(p) -> void:
+	if Net.players.has(p.peer_id):
+		LevelSeed.send(self, p.peer_id, level_seed)   # late joiners build the same house (a second copy is ignored)
 	if is_it(p.peer_id):
 		_seat(p.peer_id)
 	elif in_round(p.peer_id):
@@ -659,6 +749,12 @@ func _ensure_its() -> void:
 
 func server_tick(dt: float) -> void:
 	_now += dt
+	if Net.lab == "gn_procgen":
+		_lab_procgen()
+		return
+	if Net.lab == "gn_seed_net":
+		_lab_seed_tick(dt)
+		return
 	_ensure_its()
 	if phase == "countdown" and not _it.is_empty():
 		_calc_target()   # people still joining
@@ -1280,7 +1376,28 @@ func extra_results() -> Array:
 	award(lines, snitch, "Snitch: %s (%d)", "shame")
 	award(lines, eaten, "Ate the Evidence: %s (%d)", "shame")
 	award(lines, clumsy, "Clumsy: %s (%d crashes)", "shame")
+	lines.append(house_name())   # (the card's details, hold Tab: --gn-seed=N builds this house again)
 	return lines
+
+
+func on_spectator_joined(pid: int) -> void:
+	LevelSeed.send(self, pid, level_seed)
+
+
+## "House 482913" (--gn-seed=482913 builds it again) or "Classic house".
+func house_name() -> String:
+	return LevelSeed.label(level_seed, "House")
+
+
+## The how-to-play card (Tab), with the house's number small in its corner chip (no line on the screen).
+func tab_card() -> Dictionary:
+	if level_seed < 0:
+		return {}
+	var c: Dictionary = (META.card as Dictionary).duplicate(true)
+	c["id"] = "grandmas_nap:%d" % level_seed
+	c["title"] = title if title != "" else str(META.name)
+	c["team"] = "%s  ·  %s" % [str(META.card.team), house_name()]
+	return c
 
 
 func _broadcast_state() -> void:
@@ -1320,7 +1437,7 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 	if not _bs.has(pid) or not _bs[pid].has("route"):
 		_bs[pid] = {"route": pid % 2, "i": 0, "dir": 1, "last": p.global_position, "stk_t": 0.0}
 	var bs: Dictionary = _bs[pid]
-	var route: Array = ROUTES[bs["route"]]
+	var route: Array = routes[bs["route"]]
 	var holding = _held_cookie(p)
 	var b := 0
 	var pos: Vector3 = p.global_position
@@ -1331,7 +1448,7 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 	var i: int = clampi(bs["i"], 0, route.size() - 1)
 	var tgt: Vector3 = route[i]
 	if i == route.size() - 1:
-		tgt = Vector3(9.0 + (pid % 3) * 0.45, 0, -6.35)   # each bot its own spot at the counter
+		tgt = Vector3(9.0 + (pid % 3) * 0.45 + (kitchen_safe - 1) * (2.5 / 3.0), 0, -6.35)   # each bot its own spot at the counter (by the silent column)
 	var m := Vector2.ZERO
 	var to := _flat(tgt - pos)
 	bs["detour_t"] = float(bs.get("detour_t", 0.0)) - 1.0 / 60.0
@@ -1523,10 +1640,10 @@ func _lab_drive(_dt: float) -> void:
 			if ts >= 6.8 and not lab_m.has("_f_start"):
 				lab_m["_f_start"] = true
 				lab_m["_f_i"] = 0
-				var sp: Array = silent_path()
+				var sp: Array = silent_path(path_rows)
 				_place(1, Vector3(HALL_X0 - 0.6, 1.0, (sp[0] as Vector3).z))
 			if lab_m.has("_f_start"):
-				var sp: Array = silent_path()
+				var sp: Array = silent_path(path_rows)
 				var fi: int = lab_m["_f_i"]
 				var f = _bot(1)
 				if fi < sp.size() and f != null:
@@ -1675,6 +1792,9 @@ func _lab_round_end(winners: Array) -> void:
 			lab_m["cookies"] = cookies
 			lab_m["busts"] = _tot_busts
 			lab_m["winner"] = who
+			lab_m["grandma_won"] = 1 if who == "it" else 0
+			lab_m["kids_won"] = 1 if who == "crowd" else 0
+			lab_m["house"] = level_seed
 			lab_m["t"] = snappedf(_ts(), 0.1)
 			var both: bool = pings.size() == 2 and pings.min() > 0
 			var ok: bool = lab_m["its"] == 2 and n_rec == 2 and target == target_for(10, 2) and both and _ts() <= 63.0
@@ -1726,6 +1846,8 @@ func _cl_st(i: int) -> String:
 
 
 func _process(dt: float) -> void:
+	if Net.lab == "gn_seed_client":
+		_seed_client_tick()
 	if Net.dedicated or game == null or _cl.is_empty():
 		return
 	_cl_t += dt
@@ -2074,3 +2196,170 @@ func _lab_rules(ts: float) -> void:
 			lab_m.erase(k)
 		lab_m["result"] = "ok" if bad.is_empty() else "FAIL: " + ", ".join(PackedStringArray(bad))
 		lab_report()
+
+
+# ------------------------------------------------------------------ procgen labs
+
+## gn_procgen: the generator + validator on N seeds (GN_SWEEP_N, default 200), nothing built: pass rates,
+## rerolls, fallbacks, variety, the validator's numbers (classic vs generated), determinism, time per seed.
+func _lab_procgen() -> void:
+	var env := OS.get_environment("GN_SWEEP_N")
+	var n := int(env) if env.is_valid_int() else 200
+	var g := Procgen.new()
+	var g2 := Procgen.new()
+	var t0 := Time.get_ticks_msec()
+	var c0: Dictionary = g.generate(0)
+	var m0: Dictionary = c0["m"]
+	var first := 0
+	var atts := 0
+	var fb := 0
+	var nondet: Array = []
+	var bad: Array = []
+	var why := {}
+	var hashes := {}
+	var paths := {}
+	var safes := [0, 0, 0]
+	var kinds := {}
+	var slow := 0
+	var sums := {"expo_m": 0.0, "pockets": 0.0, "seen_frac": 0.0, "route_m": 0.0, "pieces": 0.0}
+	var mins := {"expo_m": 99.0, "pockets": 99.0, "seen_frac": 99.0}
+	var maxs := {"expo_m": 0.0, "pockets": 0.0, "seen_frac": 0.0}
+	for i in n:
+		var s := 1000 + i * 7919
+		var t1 := Time.get_ticks_msec()
+		var L: Dictionary = g.generate(s)
+		slow = maxi(slow, Time.get_ticks_msec() - t1)
+		var key := [L["rows"], L["safe"], L["cover"]]
+		var h := Seeded.layout_hash(key)
+		if i < 12:
+			var L2: Dictionary = g2.generate(s)
+			var L3: Dictionary = g.generate(s)
+			if h != Seeded.layout_hash([L2["rows"], L2["safe"], L2["cover"]]) or h != Seeded.layout_hash([L3["rows"], L3["safe"], L3["cover"]]):
+				nondet.append(s)
+		hashes[h] = true
+		paths[str(L["rows"])] = true
+		safes[int(L["safe"])] += 1
+		atts += int(L["attempt"]) + 1
+		if int(L["attempt"]) == 0:
+			first += 1
+		for w in L["fails"]:
+			why[w] = int(why.get(w, 0)) + int(L["fails"][w])
+		if not Procgen.rows_ok(L["rows"]):
+			bad.append("%d path" % s)
+		if bool(L["fallback"]):
+			fb += 1
+			continue
+		var m: Dictionary = L["m"]
+		var j := Procgen.judge(m)
+		if j != "":
+			bad.append("%d %s" % [s, j])
+		for k in ["expo_m", "pockets", "seen_frac", "route_m"]:
+			sums[k] = float(sums[k]) + float(m[k])
+		for k in mins:
+			mins[k] = minf(float(mins[k]), float(m[k]))
+			maxs[k] = maxf(float(maxs[k]), float(m[k]))
+		sums["pieces"] = float(sums["pieces"]) + (L["cover"] as Array).size()
+		for c in L["cover"]:
+			kinds[c["k"]] = int(kinds.get(c["k"], 0)) + 1
+	var ok_n := maxf(n - fb, 1)
+	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	lab_m = {"seeds": n, "first_try_pct": int(round(100.0 * first / n)), "mean_attempts": snappedf(float(atts) / n, 0.01),
+		"fallbacks": fb, "invalid": bad.size(), "nondeterministic": nondet.size(), "variety": hashes.size(), "paths": paths.size(),
+		"kitchen_safe_cols": safes, "cover_kinds": kinds, "pieces_mean": snappedf(float(sums["pieces"]) / ok_n, 0.1),
+		"classic": {"expo_m": snappedf(float(m0["expo_m"]), 0.01), "pockets": m0["pockets"], "seen_frac": snappedf(float(m0["seen_frac"]), 0.01),
+			"route_m": snappedf(float(m0["route_m"]), 0.01), "judge": Procgen.judge(m0) if Procgen.judge(m0) != "" else "ok"},
+		"gen_mean": {"expo_m": snappedf(float(sums["expo_m"]) / ok_n, 0.01), "pockets": snappedf(float(sums["pockets"]) / ok_n, 0.01),
+			"seen_frac": snappedf(float(sums["seen_frac"]) / ok_n, 0.01), "route_m": snappedf(float(sums["route_m"]) / ok_n, 0.01)},
+		"gen_min": mins, "gen_max": maxs,
+		"sweep_s": snappedf(secs, 0.1), "per_seed_ms": int(secs * 1000.0 / maxf(n, 1)), "slowest_ms": slow}
+	var top: Array = why.keys()
+	top.sort_custom(func(a, b): return int(why[a]) > int(why[b]))
+	var whys := {}
+	for w in top.slice(0, 8):
+		whys[w] = why[w]
+	lab_m["rerolls"] = whys
+	var f: Array = []
+	if not nondet.is_empty():
+		f.append("nondeterministic seeds %s" % str(nondet.slice(0, 5)))
+	if not bad.is_empty():
+		f.append("invalid %s" % str(bad.slice(0, 5)))
+	if fb > n * 0.02:
+		f.append("%d fallbacks to the classic room (max 2%%)" % fb)
+	if Procgen.judge(m0) != "":
+		f.append("the classic house fails its own validator (%s): recalibrate" % Procgen.judge(m0))
+	if hashes.size() < n - fb:
+		f.append("only %d distinct houses" % hashes.size())
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
+
+
+## gn_seed_net: the host builds a generated house and starts a --join client, then a late joiner 10 s after
+## the first is in (--lab=gn_seed_client). Each reports the seed it got, the hash of what it generated and of
+## what it built; all three must agree.
+var _sn := {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
+var _sn_sent := false
+
+
+func _lab_seed_tick(dt: float) -> void:
+	_sn["t"] = float(_sn["t"]) + dt
+	var kids: Array = _sn["kids"]
+	var rep: Dictionary = _sn["rep"]
+	var joined: bool = game.players_by_peer.size() > 1 or rep.size() >= 1
+	if kids.size() == 0 or kids.size() == 1 and joined and float(_sn["t"]) > float(_sn.get("t_join", 0.0)) + 10.0:
+		if kids.size() == 1 and not _sn.has("t_join"):
+			_sn["t_join"] = _sn["t"]
+			return
+		var i := kids.size()
+		var path := ProjectSettings.globalize_path("user://lab_gnseed%d%s.log" % [i, Net.Wallet.lab_tag()])
+		DirAccess.remove_absolute(path)
+		(_sn["logs"] as Array).append(path)
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Seed%d" % i, "--lab=gn_seed_client"])
+		kids.append(OS.create_process(OS.get_executable_path(), args))
+		if i == 1:
+			_sn["late_t"] = _sn["t"]
+	if rep.size() >= 2 or float(_sn["t"]) > 300.0:
+		for kid in kids:
+			if int(kid) > 0:
+				OS.kill(int(kid))
+		var f: Array = []
+		if level_seed <= 0:
+			f.append("the host built the classic house (want a generated one)")
+		if rep.size() < 2:
+			f.append("only %d of 2 clients reported" % rep.size())
+		for pid in rep:
+			var r: Array = rep[pid]
+			if int(r[0]) != level_seed:
+				f.append("client %d got seed %d, not %d" % [pid, int(r[0]), level_seed])
+			if str(r[1]) != layout_hash:
+				f.append("client %d generated another house" % pid)
+			if str(r[2]) != built_hash:
+				f.append("client %d built other colliders" % pid)
+		for lp in _sn["logs"]:
+			var fa := FileAccess.open(str(lp), FileAccess.READ)
+			if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
+				f.append("client script errors (%s)" % str(lp).get_file())
+		lab_m = {"house": level_seed, "layout": layout_hash.substr(0, 8), "built": built_hash.substr(0, 8), "clients": rep.size(),
+			"late_join_at_s": snappedf(float(_sn["late_t"]), 0.1), "cover": cover.size(), "path": str(path_rows), "kitchen_safe": kitchen_safe}
+		for pid in rep:
+			lab_m["client_%d" % (rep.keys().find(pid) + 1)] = "%d %s %s" % [int(rep[pid][0]), str(rep[pid][1]).substr(0, 8), str(rep[pid][2]).substr(0, 8)]
+		if not f.is_empty():
+			lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+		lab_report()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_seed_rep(s: int, lh: String, bh: String) -> void:
+	if Net.lab == "gn_seed_net" and multiplayer.is_server():
+		(_sn["rep"] as Dictionary)[multiplayer.get_remote_sender_id()] = [s, lh, bh]
+
+
+## Client side (--lab=gn_seed_client): once the house is built, tell the server what it is.
+func _seed_client_tick() -> void:
+	if _sn_sent or level_seed < 0 or not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	_sn_sent = true
+	rpc_id(1, "_lab_seed_rep", level_seed, layout_hash, built_hash)
