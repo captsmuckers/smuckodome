@@ -1,31 +1,36 @@
 extends "res://scripts/modes/round_mode.gd"
-## THE FLOOR IS LAVA: a ten-storey house (garage at the bottom, the roof on top) floods with cartoon lava from
-## below. Every floor's hatches in the ceiling stay shut until the lava reaches that floor; then they open
-## (green frame, a green ▲) and you climb ladders, ropes, climbing holds and stacked furniture up through them
-## before the lava catches you. One climb is the match; the last one dry wins. Design: docs/designs/floor_is_lava.md
-## (the tower rework, 2026-12-03) and docs/designs/floor_is_lava_skyrise.md (the earlier tower concept).
+## THE FLOOR IS LAVA: a seven-storey house (garage at the bottom, the roof on top) floods with cartoon lava from
+## below. Every floor is a big closed room (25 x 15 m, 8.7 m to the ceiling) full of things to climb, most of
+## them going nowhere; two or three hatches in its ceiling stay shut until the lava reaches that floor, then
+## creak open and you find your own way up to one before the lava catches you. One climb is the match; the
+## last one dry wins. Design: docs/designs/floor_is_lava.md section 0.
 ##
-## Builder's notes (2026-12-03 rework; the 2026-11-28 three-room version is gone)
-## - The tower: floor k (0..8) stands on y = 4k, ceilings are 3.7 m clear, slabs 0.3 m; floor 9 is the roof
-##   (y 36) with the water tower (tank top 41.4). Built in build_static (every peer) from HOLES (three hatches in
-##   every ceiling) and one builder per floor (_f_garage ... _f_roof), which also registers the static perches
-##   (fixtures) and the bot ROUTES. Hatch lids are static colliders switched off when they open (state "lk").
-## - The lava is one number, `lava_y` (server, 10 Hz to clients). _lava_rate: grace, then per floor a creep to
-##   OPEN_H (the hatches open), a PAUSE, then a surge to the next floor. When nobody dry is left below the next
-##   floor it runs FAST (nobody waits for nothing). Speeds scale a little with the head count.
+## Builder's notes (2026-12-04 rooms rework; the 2026-12-03 dollhouse tower and the 2026-11-28 three rooms are gone)
+## - The tower: floor k (0..6) stands on y = 9k, ceilings are 8.7 m clear, slabs 0.3 m; floor 7 is the roof
+##   (y 63) with the water tower. Built in build_static (every peer) from HOLES (the hatches in every ceiling)
+##   and one builder per floor (_f_garage ... _f_roof), which also registers the static perches (fixtures),
+##   the bot ROUTES (the real ways up) and the DECOYS (climbables that lead nowhere; lab lava_decoys).
+##   Each floor's furnishing hangs under its own node (_fl[k]); clients only draw the floors next to the camera.
+## - No guidance on screen or in the world: no arrows, no green lights, no "OPEN". A hatch opening is a lid
+##   swinging up with a clunk, a puff of dust and daylight spilling down through the gap.
+## - Camera (camera_rig.gd hook cam_bounds): the room you're in is the camera's box; the pivot and the arm
+##   stay inside it, so the view never leaves the room (walls and ceilings are real colliders as well).
+## - The lava is one number, `lava_y` (server, 10 Hz to clients). lava_rate: grace, then per floor a creep to
+##   OPEN_H (the hatches open), a PAUSE (PAUSES, 9-6 s), then a surge to the next floor. When nobody dry is left
+##   below the next floor it runs FAST. Speeds scale a little with the head count.
 ## - Climbing uses the core parkour moves (player.gd, opt-in with p.parkour = true): mantle, climb volumes
-##   (ladders, ropes, climbing holds are StaticBody3D on CLIMB_LAYER with meta climb_n / climb_top), more air
-##   control, no wall friction in the air. Coyote time + the jump buffer are in every mode.
+##   (ladders, ropes, pipes, climbing holds are StaticBody3D on CLIMB_LAYER with meta climb_n / climb_top),
+##   more air control, no wall friction in the air. Coyote time + the jump buffer are in every mode.
 ## - Furniture keeps the old lava physics: floaters (9-point buoyancy, tip, drift), sinkers, burners. Each
 ##   floor's pieces spawn when the floor below opens; floaters that rise into the next ceiling's squeeze go.
 ## - Touch once: HOT FOOT (pop, pants on fire). Twice: TOAST, you become a LAVA LURKER (drag rafts, splash,
 ##   one swap). Reaching a new floor for the first time puts your pants out (the sprinkler).
-## - Bots: per floor a few hand-built routes (waypoints: go / jump / climb / up), they wait on the route's
-##   start until the hatches open, then climb. Lurker bots drag rafts.
-## - Labs: lava_moves (parkour metrics), lava_routes (every route by a bot), lava_pace (the schedule),
-##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel (platformer
-##   jump numbers), lava_jump_net (a real --join client's held/tapped jumps). Not gated:
-##   lava_shot_f<k> (lava pinned on floor k, bots on its perches) and lava_shot_tower, for screenshots.
+## - Bots: per floor the hand-built routes (waypoints: go / jump / climb / up); they climb a route up to its
+##   last perch while the hatches are shut, then go. Lurker bots drag rafts.
+## - Labs: lava_moves (parkour metrics), lava_routes (every route by a bot), lava_decoys (every floor has dead
+##   ends that really are dead ends), lava_cam (the camera never leaves the room), lava_pace (the schedule),
+##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel, lava_jump_net.
+##   Not gated: lava_shot_f<k> (lava pinned on floor k, bots climbing its routes) and lava_shot_tower (cutaway).
 
 const Interp = preload("res://scripts/interp.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
@@ -39,59 +44,62 @@ const META := {
 	"card": {
 		"goal": "The lava is filling the house from the garage up. Climb floor by floor to the roof. Last one dry wins.",
 		"how": [
-			"A floor's hatches open (green ▲) when the lava reaches it: climb up through them before it catches you.",
-			"Push into a ladder, rope or climbing wall to climb it, {jump} to leap off. Jump at a ledge to pull yourself up.",
+			"When the lava reaches your floor, the hatches in its ceiling creak open. Find a way up to one before it catches you: not everything you can climb goes anywhere.",
+			"Push into a ladder, rope, pipe or climbing wall to climb it, {jump} to leap off. Jump at a ledge to pull yourself up.",
 			"Touch the lava once and your pants catch fire. Twice, you're toast and lurk in the lava: {grab} drags furniture under, {slap} splashes, and once you can pull someone in to swap places.",
 		],
-		"tip": "Your pants go out when you reach a new floor.",
+		"tip": "Look around while you wait: the lava stops for a few seconds when it reaches your floor. Your pants go out when you reach a new floor.",
 		"team": "Free-for-all",
 	},
-	"shot_cam": "0,19,52,0,19,0",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16"],
+	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16"],
 }
 
 # ------------------------------------------------------------------ the tower
-const FH := 4.0               # floor to floor
+const FH := 9.0               # floor to floor
 const SLAB := 0.3
-const CLEAR := 3.7            # ceiling height
-const NF := 9                 # floors 0..8 are inside; floor 9 is the roof
-const HX := 8.0               # half size inside the walls
-const HZ := 4.5
+const CLEAR := 8.7            # ceiling height
+const TOPP := CLEAR - 1.8     # the highest perch you still fit on under the ceiling (a hatch rim is 2.1 over it)
+const NF := 7                 # floors 0..6 are inside; floor 7 is the roof
+const HX := 12.5              # half size inside the walls (25 x 15 m)
+const HZ := 7.5
 const WALL_T := 0.3
-const ROOF_Y := 36.0
-const TANK_TOP := 41.4
-const FLOOR_NAMES := ["GARAGE", "KITCHEN", "KIDS' ROOM", "LAUNDRY", "LIVING ROOM", "BATHROOM", "STUDY", "ATTIC", "LOFT", "ROOF"]
-const FLOOR_COLS := [Color(0.55, 0.55, 0.56), Color(0.86, 0.84, 0.78), Color(0.55, 0.72, 0.9), Color(0.8, 0.86, 0.88),
-	Color(0.62, 0.45, 0.3), Color(0.88, 0.92, 0.95), Color(0.45, 0.32, 0.22), Color(0.6, 0.48, 0.34), Color(0.5, 0.42, 0.36), Color(0.38, 0.38, 0.4)]
-const WALL_COLS := [Color(0.72, 0.7, 0.66), Color(0.95, 0.92, 0.82), Color(0.98, 0.86, 0.6), Color(0.78, 0.9, 0.93),
-	Color(0.9, 0.82, 0.7), Color(0.75, 0.88, 0.9), Color(0.55, 0.62, 0.5), Color(0.7, 0.6, 0.48), Color(0.66, 0.58, 0.5), Color(0.7, 0.7, 0.7)]
+const ROOF_Y := 63.0
+const TANK_TOP := 68.4
+const FLOOR_NAMES := ["GARAGE", "KITCHEN", "KIDS' ROOM", "LAUNDRY", "LIVING ROOM", "LIBRARY", "ATTIC", "ROOF"]
+const FLOOR_COLS := [Color(0.58, 0.58, 0.6), Color(0.9, 0.87, 0.8), Color(0.45, 0.6, 0.9), Color(0.55, 0.8, 0.95),
+	Color(0.6, 0.42, 0.26), Color(0.38, 0.25, 0.15), Color(0.55, 0.4, 0.25), Color(0.3, 0.3, 0.32)]
+const WALL_COLS := [Color(0.36, 0.37, 0.4), Color(0.96, 0.9, 0.7), Color(0.98, 0.78, 0.82), Color(0.7, 0.9, 0.88),
+	Color(0.55, 0.3, 0.38), Color(0.25, 0.42, 0.4), Color(0.66, 0.52, 0.36), Color(0.7, 0.7, 0.7)]
+const LIGHT_COLS := [Color(0.85, 0.92, 1.0), Color(1.0, 0.95, 0.82), Color(1.0, 0.9, 0.95), Color(0.9, 1.0, 1.0),
+	Color(1.0, 0.85, 0.65), Color(1.0, 0.82, 0.6), Color(1.0, 0.88, 0.7)]
+const SIDING := Color(0.86, 0.83, 0.75)
 ## The hatches in the ceiling of each floor: [x, z, width (x), depth (z)]. Floor k+1 is entered through them.
+## A hatch on a wall touches it (x = +-(HX - w/2) or z = +-(HZ - d/2)).
 const HOLES := [
-	[[-6.6, -3.95, 1.4, 1.1], [-2.6, 0.6, 1.6, 1.4], [6.9, 1.5, 1.4, 1.6]],     # garage
-	[[-0.5, -3.95, 1.4, 1.1], [4.6, 0.9, 1.6, 1.4], [-7.4, 2.4, 1.2, 1.4]],     # kitchen
-	[[6.6, -3.95, 1.6, 1.1], [1.5, 2.0, 1.4, 1.4], [-4.5, -1.0, 1.4, 1.4]],     # kids' room
-	[[-6.6, -3.95, 1.4, 1.1], [-1.0, 2.2, 1.4, 1.4], [7.4, -1.0, 1.2, 1.4]],    # laundry
-	[[1.5, -3.95, 1.4, 1.1], [6.6, 2.4, 1.2, 1.4], [-7.4, 1.0, 1.2, 1.4]],      # living room
-	[[-6.6, -3.95, 1.4, 1.1], [4.0, -3.95, 1.4, 1.1], [-1.5, 2.4, 1.4, 1.4]],   # bathroom
-	[[7.4, -0.5, 1.2, 1.4], [0.5, -3.95, 1.2, 1.1], [-6.0, 2.4, 1.2, 1.2]],     # study
-	[[-7.4, -0.5, 1.2, 1.4], [2.0, 2.4, 1.2, 1.2], [5.5, -3.95, 1.2, 1.1]],     # attic
-	[[0.0, -3.95, 1.2, 1.1], [7.4, 2.4, 1.2, 1.2], [-6.5, 1.6, 1.1, 1.1]],      # loft (onto the roof)
+	[[-10.6, -6.8, 1.6, 1.4], [3.4, -2.0, 1.6, 1.6], [10.9, 4.0, 1.4, 1.6]],      # garage: rack ladder, loft rope, shelving rim
+	[[-0.2, -6.8, 1.6, 1.4], [-11.9, 1.5, 1.2, 1.6], [6.0, 3.5, 1.6, 1.6]],       # kitchen: cabinet rim, tile holds, pot-rack rope
+	[[11.9, -3.6, 1.2, 1.6], [-6.0, 4.0, 1.6, 1.6], [2.5, -4.0, 1.4, 1.4]],       # kids: bunk ladder, toy-block rim, climbing-frame rope
+	[[-9.0, -6.8, 1.6, 1.4], [4.0, 6.8, 1.6, 1.4], [9.0, 1.0, 1.4, 1.4]],         # laundry: shelf rim, drying-loft ladder, drain pipe
+	[[3.0, -6.8, 1.4, 1.4], [-4.0, 0.5, 1.6, 1.6], [11.8, 4.5, 1.4, 1.6]],        # living: bookcase holds, chandelier rim, chimney ladder
+	[[-11.8, -3.0, 1.4, 1.6], [6.4, -1.5, 1.4, 1.4], [-2.0, 6.8, 1.4, 1.4]],      # library: gallery ladder, stacks rim, balcony holds
+	[[-6.0, -3.6, 1.4, 1.4], [8.0, 3.5, 1.4, 1.4], [11.8, -5.0, 1.4, 1.6]],       # attic: beam rope, crate rim, chimney ladder
 ]
 
 # ------------------------------------------------------------------ the lava
 const LAVA0 := -1.6           # where it starts (under the garage floor)
 const GRACE := 5.0            # seconds before it moves
-const START_RISE := 0.2       # m/s up to the garage's creep zone
+const START_RISE := 0.3       # m/s up to the garage's creep zone
 const OPEN_H := -0.15         # a floor's ceiling hatches open when the lava is this far under that floor ...
-const CREEP_ZONE := 1.0       # ... the last metre before that it creeps (get to a way up) ...
-const CREEP := 0.15
-const PAUSE := 3.0            # ... it stops this long when they open, then surges up through the floor
-const SURGE0 := 0.25          # m/s from a hatch opening to the next creep zone, on the garage ...
-const SURGE_STEP := 0.02      # ... + this per floor up
-const FAST := 0.9             # m/s when nobody dry is still below the next floor
-const ROOF_RISE := 0.15       # on the roof: no hatches, it just keeps coming
-const LAVA_TOP := 46.0
-const ROUND_SECS := 300.0
+const CREEP_ZONE := 1.0       # ... the last metre before that it creeps (get onto something) ...
+const CREEP := 0.2
+const PAUSES := [9.0, 8.0, 8.0, 7.0, 7.0, 6.0, 6.0]   # ... it stops this long when floor k's hatches open, then surges up through the floor
+const SURGE0 := 0.3           # m/s from a hatch opening to the next creep zone, on the garage ...
+const SURGE_STEP := 0.025     # ... + this per floor up
+const FAST := 1.2             # m/s when nobody dry is still below the next floor
+const ROOF_RISE := 0.12       # on the roof: no hatches, it just keeps coming
+const LAVA_TOP := ROOF_Y + 10.0
+const ROUND_SECS := 360.0
 const TOUCH_T := 0.15
 const IMMUNE := 1.5
 const RAMP := 0.4
@@ -106,7 +114,8 @@ const DRAG_T := 4.0
 const DRAG_CD := 4.0
 const SPLASH_CD := 3.0
 const SWAP_WINDOW := 3.0
-const SQUEEZE := 1.8          # floaters whose top gets this high on their floor go (nobody fits on them any more)
+const SQUEEZE := TOPP - 0.1   # floaters whose top gets this high on their floor go (nobody fits on them any more)
+const BENCH := Vector3(40.0, 0.0, 0.0)   # labs park people here (a platform outside the house, built only in labs)
 
 const KINDS := {
 	"sofa": {"name": "Sofa", "size": Vector3(2.2, 0.5, 0.95), "mass": 35.0, "lift": 450.0, "model": "furniture/loungeSofaLong", "color": Color(0.35, 0.5, 0.78)},
@@ -134,49 +143,48 @@ const KINDS := {
 }
 
 ## Furniture per floor, most important first: [kind, x, z, yaw (deg), lift]. The first 4/6/8/10 by head count.
+## Pieces that would land in a fixture or over a hatch below are skipped (_spawn_floor).
 const FURN := [
-	[["sofa", 2.5, 0.0, 0.0, 0.0], ["tyre", 5.0, 1.8, 0.0, 0.0], ["box", 1.2, -2.0, 20.0, 0.0], ["armchair", -6.0, 1.0, 90.0, 0.0],
-		["trash", 0.5, 2.2, 0.0, 0.0], ["crate", 4.2, -1.8, 0.0, 0.0], ["cushion", -0.2, -1.6, 0.0, 0.0], ["box", 5.9, -2.6, 0.0, 0.0],
-		["side", -6.4, -1.8, 0.0, 0.0], ["tyre", 3.2, 2.4, 0.0, 0.0]],
-	[["rtable", -5.0, 0.4, 0.0, 0.0], ["chair", -5.0, 1.6, 180.0, 0.0], ["trash", 0.4, 2.6, 0.0, 0.0], ["chair", 0.6, -1.6, 0.0, 0.0],
-		["box", 5.8, -1.6, 0.0, 0.0], ["chair", -6.2, 0.4, 90.0, 0.0], ["cushion", -1.0, 2.6, 0.0, 0.0], ["chair", 5.6, 2.8, 0.0, 0.0],
-		["box", -3.8, -2.2, 0.0, 0.0], ["micro", 2.2, 1.0, 0.0, 0.95]],
-	[["bed", 3.0, -1.2, 90.0, 0.0], ["cushion", -2.5, 0.5, 0.0, 0.0], ["box", 6.6, -1.0, 0.0, 0.0], ["armchair", -6.0, 0.9, 0.0, 0.0],
-		["cushion", -3.0, 2.9, 0.0, 0.0], ["chair", 6.0, 2.6, 0.0, 0.0], ["basket", -2.0, -2.6, 0.0, 0.0], ["box", 2.0, -3.0, 0.0, 0.0],
-		["box", 0.4, 0.2, 0.0, 0.0], ["cushion", 6.8, 0.6, 0.0, 0.0]],
-	[["tub", 3.0, 2.8, 0.0, 0.0], ["basket", 3.0, -1.5, 0.0, 0.0], ["towels", 4.2, 0.5, 0.0, 0.0], ["chair", -3.0, 0.4, 0.0, 0.0],
-		["basket", 5.0, 2.0, 0.0, 0.0], ["box", 0.0, -2.5, 0.0, 0.0], ["towels", -6.0, 1.0, 0.0, 0.0], ["chair", -5.5, 2.8, 0.0, 0.0],
-		["box", 1.0, -0.5, 0.0, 0.0], ["basket", -2.2, -2.6, 0.0, 0.0]],
-	[["sofa", 2.6, 0.6, 0.0, 0.0], ["armchair", -3.0, 0.0, 20.0, 0.0], ["ctable", 0.2, -0.8, 0.0, 0.0], ["loveseat", -4.0, 3.0, 0.0, 0.0],
-		["bookcase", 4.0, -4.1, 0.0, 0.0], ["side", 5.0, -1.6, 0.0, 0.0], ["lamp", -4.6, -3.0, 0.0, 0.0], ["armchair", 0.6, 3.2, 180.0, 0.0],
-		["cushion", -1.8, -1.6, 0.0, 0.0], ["tvcab", 5.6, -4.2, 0.0, 0.0]],
-	[["tub", 3.4, 1.0, 0.0, 0.0], ["towels", 0.0, 0.0, 0.0, 0.0], ["basket", 2.0, -1.8, 0.0, 0.0], ["chair", -4.5, 0.0, 0.0, 0.0],
-		["towels", -3.6, -2.2, 0.0, 0.0], ["cushion", 5.5, 1.2, 0.0, 0.0], ["box", -5.2, 3.0, 0.0, 0.0], ["basket", 1.0, 3.2, 0.0, 0.0],
-		["chair", -0.2, -2.2, 0.0, 0.0], ["towels", 4.8, 3.2, 0.0, 0.0]],
-	[["rtable", -1.0, -0.4, 0.0, 0.0], ["chair", -1.0, 0.8, 180.0, 0.0], ["box", 3.5, 0.6, 0.0, 0.0], ["armchair", 4.6, 3.0, 180.0, 0.0],
-		["chair", 1.8, 2.6, 0.0, 0.0], ["box", -4.0, -1.6, 0.0, 0.0], ["cushion", 2.6, -2.0, 0.0, 0.0], ["lamp", 5.2, -2.6, 0.0, 0.0],
-		["box", -3.0, 0.4, 0.0, 0.0], ["side", 3.6, -1.6, 0.0, 0.0]],
-	[["crate", -2.8, 0.0, 0.0, 0.0], ["box", 0.0, -1.2, 0.0, 0.0], ["armchair", 4.0, 1.2, 0.0, 0.0], ["crate", -4.2, -2.8, 0.0, 0.0],
-		["box", 3.4, -1.6, 0.0, 0.0], ["cushion", -2.0, 2.4, 0.0, 0.0], ["lamp", 0.6, 0.8, 0.0, 0.0], ["box", 6.0, 3.2, 0.0, 0.0],
-		["crate", -0.6, 3.2, 0.0, 0.0], ["box", -6.0, -3.0, 0.0, 0.0]],
-	[["crate", -1.6, 0.4, 0.0, 0.0], ["box", 2.6, -1.4, 0.0, 0.0], ["crate", 3.6, 0.8, 0.0, 0.0], ["cushion", -3.2, -1.4, 0.0, 0.0],
-		["box", 0.8, 1.2, 0.0, 0.0], ["box", -4.4, 3.2, 0.0, 0.0], ["crate", 5.6, -1.4, 0.0, 0.0], ["box", 1.6, -2.6, 0.0, 0.0],
-		["cushion", 4.6, 3.4, 0.0, 0.0], ["box", -5.6, -2.4, 0.0, 0.0]],
+	[["sofa", 1.5, 3.5, 0.0, 0.0], ["tyre", 4.0, 2.0, 0.0, 0.0], ["box", -2.0, 0.8, 20.0, 0.0], ["armchair", -8.5, 1.5, 90.0, 0.0],
+		["trash", 0.0, -5.0, 0.0, 0.0], ["crate", 7.5, 0.5, 0.0, 0.0], ["cushion", -4.5, 4.5, 0.0, 0.0], ["box", 8.5, -3.0, 0.0, 0.0],
+		["side", -9.0, -2.5, 0.0, 0.0], ["tyre", 5.5, -5.0, 0.0, 0.0]],
+	[["rtable", -5.0, 1.0, 0.0, 0.0], ["chair", -5.0, 2.4, 180.0, 0.0], ["trash", 8.5, 0.5, 0.0, 0.0], ["chair", 1.0, -1.5, 0.0, 0.0],
+		["box", 9.0, -3.5, 0.0, 0.0], ["chair", -6.4, 1.0, 90.0, 0.0], ["cushion", -2.0, 6.0, 0.0, 0.0], ["chair", 3.0, 1.5, 0.0, 0.0],
+		["box", -8.0, -3.5, 0.0, 0.0], ["micro", 2.5, 5.0, 0.0, 1.05]],
+	[["bed", -1.0, 0.5, 90.0, 0.0], ["cushion", 5.5, 1.5, 0.0, 0.0], ["box", 8.0, 4.0, 0.0, 0.0], ["armchair", -9.0, 0.0, 0.0, 0.0],
+		["cushion", -3.0, -2.5, 0.0, 0.0], ["chair", 5.0, -1.0, 0.0, 0.0], ["basket", 0.5, 3.0, 0.0, 0.0], ["box", -9.5, -5.5, 0.0, 0.0],
+		["box", 6.5, 3.0, 0.0, 0.0], ["cushion", -2.5, 3.5, 0.0, 0.0]],
+	[["tub", -1.5, 1.5, 0.0, 0.0], ["basket", 1.5, -1.0, 0.0, 0.0], ["towels", 4.5, 0.0, 0.0, 0.0], ["chair", -4.0, -2.0, 0.0, 0.0],
+		["basket", 6.0, -3.5, 0.0, 0.0], ["box", -8.0, -3.0, 0.0, 0.0], ["towels", -3.0, 4.5, 0.0, 0.0], ["chair", 0.0, 4.5, 0.0, 0.0],
+		["box", 3.0, 2.0, 0.0, 0.0], ["basket", -6.0, 0.0, 0.0, 0.0]],
+	[["sofa", 0.0, 2.0, 0.0, 0.0], ["armchair", 4.0, 0.0, 20.0, 0.0], ["ctable", 0.0, -0.5, 0.0, 0.0], ["loveseat", 6.5, -2.5, 0.0, 0.0],
+		["bookcase", -1.0, -6.8, 0.0, 0.0], ["side", 7.5, 1.5, 0.0, 0.0], ["lamp", -10.5, -4.0, 0.0, 0.0], ["armchair", -2.5, 4.0, 180.0, 0.0],
+		["cushion", 2.5, -3.0, 0.0, 0.0], ["tvcab", 8.0, -6.8, 0.0, 0.0]],
+	[["rtable", -6.0, 2.5, 0.0, 0.0], ["chair", -6.0, 3.9, 180.0, 0.0], ["box", 3.0, 3.0, 0.0, 0.0], ["armchair", 9.0, 2.0, 180.0, 0.0],
+		["chair", -4.0, -4.5, 0.0, 0.0], ["box", 9.0, 5.5, 0.0, 0.0], ["cushion", 0.0, 3.5, 0.0, 0.0], ["lamp", 5.0, 5.5, 0.0, 0.0],
+		["box", -9.0, 5.5, 0.0, 0.0], ["side", 2.5, -4.5, 0.0, 0.0]],
+	[["crate", -2.0, 0.5, 0.0, 0.0], ["box", 2.0, -3.0, 0.0, 0.0], ["armchair", 3.5, 1.0, 0.0, 0.0], ["crate", -9.0, 0.5, 0.0, 0.0],
+		["box", 6.0, 6.5, 0.0, 0.0], ["cushion", -5.0, 3.5, 0.0, 0.0], ["lamp", 2.0, 5.5, 0.0, 0.0], ["box", 9.5, 1.0, 0.0, 0.0],
+		["crate", -3.0, -5.0, 0.0, 0.0], ["box", -8.0, -2.0, 0.0, 0.0]],
 ]
 
 const BOT_NAMES := ["Toasty", "Ember", "Magma", "Couch Potato", "Hot Foot", "Crispy", "Sizzle", "Cinder", "Pumice", "Obsidian", "Lurky", "Scorch", "Blaze", "Fondue", "Smokey", "Kettle"]
 
 # ------------------------------------------------------------------ built on every computer (build_static)
 var fixtures: Array = []      # static perches: {"p": top centre (world), "s": size, "k": floor}
-var routes: Array = []        # per floor (0..9): routes, each an Array of waypoints {"p", "a", "n", "c"}
-var lids: Array = []          # per floor (0..8): [{"cs", "piv", "mat", "arrow", "c"}]
-var _route_arrows: Array = []
+var routes: Array = []        # per floor (0..NF): routes, each an Array of waypoints {"p", "a", "n", "c", "t", "b"}
+var decoys: Array = []        # per floor (0..NF-1): [{"what", "p": the highest point it gets you to (world)}]
+var climbs: Array = []        # every climb volume: {"box": AABB (world), "k": floor} (lab lava_decoys)
+var lids: Array = []          # per floor (0..NF-1): [{"cs", "piv", "c", "spill"}]
+var _fl: Array = []           # per floor (0..NF): the node its furnishing hangs under (clients hide the far ones)
+var _fronts: Array = []       # the front (+z) shell walls (the tower cutaway shot hides them)
+var _par: Node3D = null       # where the builders put things (the current floor's node)
 
 # ------------------------------------------------------------------ server state
 var lava_y := LAVA0
 var speed := 1.0
 var _clock := 0.0
-var lk: Array = []            # per floor 0..8: 0 shut, 1 open
+var lk: Array = []            # per floor 0..NF-1: 0 shut, 1 open
 var _pause := 0.0
 var _furn_done := {}          # floor -> furniture spawned
 var pieces: Array = []        # {"e", "k", "s", "lift", "sink", "b", "burn", "wet", "tipped", "wet_t", "f"}
@@ -198,7 +206,7 @@ var swaps := {}
 var lurker_toasts := {}
 var splashes := {}
 var splash_hits := {}
-var best := {}                # pid -> highest floor stood on dry (0..9)
+var best := {}                # pid -> highest floor stood on dry (0..NF)
 var best_t := {}              # pid -> when they got there
 var firsts := {}              # pid -> floors they were first up to
 var _first_on := {}           # floor -> pid
@@ -217,22 +225,23 @@ var _peak_pieces := 0
 var _cl := {}
 var _lava_node: MeshInstance3D = null
 var _lava_light: OmniLight3D = null
-var _hole_lights: Array = []
 var _cl_y := LAVA0
 var _pants := {}
 var _bub_t := 0.0
 var _cl_lk: Array = []
+var _vis_k := -99
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 
 
 func _init() -> void:
 	round_time = ROUND_SECS
-	cam_dist = 8.5
-	cam_pitch = -16.0
-	spawn_center = Vector3(0, 1.0, 3.2)
+	cam_dist = 7.5
+	cam_pitch = -10.0
+	spawn_center = Vector3(0, 1.0, 4.5)
 	kill_y = -6.0
 	tie_round = false
+	quiet_go = true   # no GO! banner (the owner wants no on-screen notices in this game)
 	for k in NF:
 		lk.append(0)
 		_cl_lk.append(0)
@@ -242,50 +251,84 @@ func _B(k: int) -> float:
 	return k * FH
 
 
-## The floor a height (feet) is on: 0..9.
+## The floor a height (feet) is on: 0..NF.
 static func floor_of(y: float) -> int:
 	return clampi(int(floor((y + 0.35) / FH)), 0, NF)
+
+
+## Camera hook (camera_rig.gd): the room the orbit camera belongs in, from its pivot (about 1.75 m over your
+## feet; less 1 m that's well inside the floor you stand on, or the one the lava's on for a lurker).
+func cam_bounds(focus: Vector3) -> AABB:
+	var k := floor_of(focus.y - 1.0)
+	if k >= NF:
+		return AABB()
+	return AABB(Vector3(-HX, _B(k), -HZ), Vector3(HX * 2.0, CLEAR, HZ * 2.0))
 
 
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
 	routes.clear()
+	decoys.clear()
+	climbs.clear()
+	_fl.clear()
 	for k in NF + 1:
 		routes.append([])
+		decoys.append([])
+		var n := Node3D.new()
+		n.name = "Floor%d" % k
+		add_child(n)
+		_fl.append(n)
+	_par = self
 	# The ground floor slab, the yard and the neighbourhood (it all goes under).
-	Build.box(self, Vector3(HX * 2, SLAB, HZ * 2), Vector3(0, -SLAB * 0.5, 0), FLOOR_COLS[0])
+	Build.box(self, Vector3(HX * 2 + WALL_T * 2, SLAB, HZ * 2 + WALL_T * 2), Vector3(0, -SLAB * 0.5, 0), FLOOR_COLS[0])
 	Build.surround(self, Vector3(0, -0.6, 0), Vector2(HX + 6, HZ + 6), 7, "nwe", 10.0)
 	Build.box(self, Vector3(HX * 2 + 8, 0.2, 7), Vector3(0, -0.45, HZ + 3.5), ASPHALT, Vector3.ZERO, false)
-	# Walls round every floor (the front is open: a dollhouse), the slabs with their hatches.
+	# The shell (closed on all four sides; outside it's one house) and the slabs with their hatches. Inside,
+	# every floor gets its own wall paint, baseboard, ceiling lamps and the furnishing its builder puts up.
 	for k in NF:
 		var B := _B(k)
-		var wc: Color = WALL_COLS[k]
-		Build.box(self, Vector3(HX * 2 + WALL_T * 2, FH, WALL_T), Vector3(0, B + FH * 0.5 - SLAB, -HZ - WALL_T * 0.5), wc)
+		var h := FH
+		var yc := B + FH * 0.5 - SLAB
+		Build.box(self, Vector3(HX * 2 + WALL_T * 2, h, WALL_T), Vector3(0, yc, -HZ - WALL_T * 0.5), SIDING)
+		_fronts.append(Build.box(self, Vector3(HX * 2 + WALL_T * 2, h, WALL_T), Vector3(0, yc, HZ + WALL_T * 0.5), SIDING))
 		for s in [-1.0, 1.0]:
-			Build.box(self, Vector3(WALL_T, FH, HZ * 2), Vector3(s * (HX + WALL_T * 0.5), B + FH * 0.5 - SLAB, 0), wc)
-		# a trim along the open front of each ceiling, and the floor's number painted big on the back wall
-		Build.box(self, Vector3(HX * 2 + WALL_T * 2 + 0.04, 0.1, 0.1), Vector3(0, B + FH - 0.05, HZ + 0.02), Color(0.95, 0.95, 0.92), Vector3.ZERO, false)
+			Build.box(self, Vector3(WALL_T, h, HZ * 2), Vector3(s * (HX + WALL_T * 0.5), yc, 0), SIDING)
+		Build.box(self, Vector3(HX * 2 + WALL_T * 2 + 0.2, 0.25, HZ * 2 + WALL_T * 2 + 0.2), Vector3(0, B + FH - 0.12, 0), Color(0.95, 0.95, 0.92), Vector3.ZERO, false)
 		_slab(k, B + FH, HOLES[k], FLOOR_COLS[k + 1])
+		_par = _fl[k]
+		_room(k)
 		_lids(k)
-		if not Net.dedicated:
-			var num := Build.label(self, str(k + 1), Vector3(-HX + 0.9, B + 2.7, -HZ + 0.03), 160, Color(1, 1, 1, 0.75), false)
-			num.outline_size = 0
-			num.modulate = WALL_COLS[k].darkened(0.35)
-			var nm := Build.label(self, FLOOR_NAMES[k], Vector3(-HX + 0.9, B + 2.05, -HZ + 0.03), 40, WALL_COLS[k].darkened(0.45), false)
-			nm.outline_size = 0
+	_par = _fl[0]
 	_f_garage(0)
+	_par = _fl[1]
 	_f_kitchen(1)
+	_par = _fl[2]
 	_f_kids(2)
+	_par = _fl[3]
 	_f_laundry(3)
+	_par = _fl[4]
 	_f_living(4)
-	_f_bath(5)
-	_f_study(6)
-	_f_attic(7)
-	_f_loft(8)
-	_f_roof(9)
-	# Hard walls: player-only barriers round the footprint (the front is the open side).
-	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), 50.0)
+	_par = _fl[5]
+	_f_library(5)
+	_par = _fl[6]
+	_f_attic(6)
+	_par = _fl[NF]
+	_f_roof(NF)
+	_par = self
+	if Net.lab == "lava_shot_tower" and not Net.dedicated:   # the cutaway: no front walls
+		for w in _fronts:
+			for c in (w as Node).get_children():
+				if c is MeshInstance3D:
+					c.visible = false
+		for k in NF:
+			for c in (_fl[k] as Node).get_children():
+				if c is Node3D and absf((c as Node3D).position.z - (HZ - 0.02)) < 0.03:
+					(c as Node3D).visible = false
+	# Hard walls: player-only barriers round the footprint.
+	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), ROOF_Y + 14.0)
+	if Net.lab.begins_with("lava_"):
+		Build.box(self, Vector3(8, 1, 8), BENCH + Vector3(0, -0.5, 0), Color(0.5, 0.6, 0.45))   # the labs' bench
 	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client"]:
 		_build_moves_rig()
 	# The lava: one big plane that rises through the tower and over the neighbourhood (looks only).
@@ -301,6 +344,37 @@ func build_static() -> void:
 		add_child(mi)
 		mi.position = Vector3(0, LAVA0, 0)
 		_lava_node = mi
+
+
+## A floor's room: wall paint (just inside the shell), a baseboard, the painted number, ceiling lamps.
+func _room(k: int) -> void:
+	if Net.dedicated:
+		return
+	var B := _B(k)
+	var wc: Color = WALL_COLS[k]
+	var p: Node3D = _fl[k]
+	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, -HZ + 0.02), wc, Vector3.ZERO, false)
+	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, HZ - 0.02), wc, Vector3.ZERO, false)
+	for s in [-1.0, 1.0]:
+		Build.box(p, Vector3(0.04, CLEAR, HZ * 2), Vector3(s * (HX - 0.02), B + CLEAR * 0.5, 0), wc, Vector3.ZERO, false)
+		Build.box(p, Vector3(0.06, 0.18, HZ * 2), Vector3(s * (HX - 0.05), B + 0.09, 0), wc.darkened(0.4), Vector3.ZERO, false)
+		Build.box(p, Vector3(HX * 2, 0.18, 0.06), Vector3(0, B + 0.09, s * (HZ - 0.05)), wc.darkened(0.4), Vector3.ZERO, false)
+	var num := Build.label(p, str(k + 1), Vector3(HX - 2.0, B + 3.2, -HZ + 0.05), 260, Color(1, 1, 1, 0.75), false)
+	num.outline_size = 0
+	num.modulate = wc.darkened(0.3)
+	# Ceiling lamps: pointed down (they never light the floor above through the slab), no shadows.
+	for x in [-7.0, 0.0, 7.0]:
+		var sl := SpotLight3D.new()
+		sl.light_color = LIGHT_COLS[k]
+		sl.light_energy = 2.2
+		sl.spot_range = 13.0
+		sl.spot_angle = 62.0
+		sl.spot_attenuation = 0.6
+		sl.shadow_enabled = false
+		p.add_child(sl)
+		sl.position = Vector3(x, B + CLEAR - 0.25, 0.0)
+		sl.rotation_degrees = Vector3(-90, 0, 0)
+		Build.cyl(p, 0.35, 0.12, Vector3(x, B + CLEAR - 0.08, 0.0), Color(1.0, 0.97, 0.88), Vector3.ZERO, false)
 
 
 ## A slab with rectangular holes: the footprint is cut into strips around them.
@@ -330,8 +404,9 @@ func _slab(k: int, y_top: float, holes: Array, col: Color) -> void:
 			Build.box(self, Vector3(x1 - x0, SLAB, HZ - z), Vector3(xm, y_top - SLAB * 0.5, (z + HZ) * 0.5), col)
 
 
-## The hatch lids in floor k's ceiling: shut = a collider and a lid; open = no collider, the lid stands up on
-## its hinge. A glowing frame round the hole (red shut, green open) and a ▲ under it.
+## The hatch lids in floor k's ceiling: shut = a collider and a plain wooden lid flush with the ceiling;
+## open = no collider, the lid stands up on its hinge, and daylight from the floor above spills down the gap.
+## Nothing marks them: from below a shut hatch is a square in the ceiling.
 func _lids(k: int) -> void:
 	var out: Array = []
 	var y := _B(k) + FH
@@ -350,26 +425,21 @@ func _lids(k: int) -> void:
 		var piv := Node3D.new()
 		add_child(piv)
 		piv.position = c + Vector3(0, -0.02, -d * 0.5)
-		var mat: StandardMaterial3D = null
-		var arrow: Label3D = null
+		var spill: SpotLight3D = null
 		if not Net.dedicated:
 			Build.box(piv, Vector3(w - 0.04, 0.1, d - 0.04), Vector3(0, -0.05, d * 0.5), Color(0.55, 0.4, 0.25), Vector3.ZERO, false)
-			Build.box(piv, Vector3(0.5, 0.04, 0.1), Vector3(0, 0.02, d * 0.75), Color(0.85, 0.75, 0.2), Vector3.ZERO, false)   # handle
-			mat = StandardMaterial3D.new()
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.albedo_color = Color(0.9, 0.15, 0.1)
-			var yb := y - SLAB - 0.02
-			for e in [[Vector3(w + 0.16, 0.04, 0.08), Vector3(0, 0, -d * 0.5 - 0.04)], [Vector3(w + 0.16, 0.04, 0.08), Vector3(0, 0, d * 0.5 + 0.04)],
-					[Vector3(0.08, 0.04, d), Vector3(-w * 0.5 - 0.04, 0, 0)], [Vector3(0.08, 0.04, d), Vector3(w * 0.5 + 0.04, 0, 0)]]:
-				var mi := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = e[0]
-				mi.mesh = bm
-				mi.material_override = mat
-				mi.position = Vector3(c.x, yb, c.z) + e[1]
-				add_child(mi)
-			arrow = Build.label(self, "▲", Vector3(c.x, y - SLAB - 0.45, c.z), 96, Color(0.9, 0.2, 0.15, 0.6))
-		out.append({"cs": cs, "piv": piv, "mat": mat, "arrow": arrow, "c": c})
+			Build.box(piv, Vector3(0.12, 0.06, 0.3), Vector3(0, -0.12, d * 0.75), Color(0.35, 0.33, 0.3), Vector3.ZERO, false)   # latch
+			spill = SpotLight3D.new()
+			spill.light_color = Color(1.0, 0.96, 0.86)
+			spill.light_energy = 0.0
+			spill.spot_range = 11.0
+			spill.spot_angle = 24.0
+			spill.shadow_enabled = false
+			spill.visible = false
+			_fl[k].add_child(spill)
+			spill.position = c + Vector3(0, 1.4, 0)
+			spill.rotation_degrees = Vector3(-90, 0, 0)
+		out.append({"cs": cs, "piv": piv, "c": c, "spill": spill})
 	lids.append(out)
 
 
@@ -377,24 +447,66 @@ func _lids(k: int) -> void:
 func _blk(k: int, x: float, z: float, w: float, d: float, top: float, col: Color, y0 := 0.0) -> void:
 	var h := top - y0
 	var B := _B(k)
-	Build.box(self, Vector3(w, h, d), Vector3(x, B + y0 + h * 0.5, z), col)
+	Build.box(_par, Vector3(w, h, d), Vector3(x, B + y0 + h * 0.5, z), col)
 	fixtures.append({"p": Vector3(x, B + top, z), "s": Vector3(w, h, d), "k": k})
 
 
-## A thin shelf (top at `top`) with visual legs down to the floor.
-func _shelf(k: int, x: float, z: float, w: float, d: float, top: float, col: Color) -> void:
-	_blk(k, x, z, w, d, top, col, top - 0.12)
+## A platform (0.25 thick, top at `top`) on four posts down to the floor (the posts are looks only).
+func _plat(k: int, x: float, z: float, w: float, d: float, top: float, col: Color) -> void:
+	_blk(k, x, z, w, d, top, col, top - 0.25)
 	if Net.dedicated:
 		return
 	var B := _B(k)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			Build.box(self, Vector3(0.06, top - 0.12, 0.06), Vector3(x + sx * (w * 0.5 - 0.05), B + (top - 0.12) * 0.5, z + sz * (d * 0.5 - 0.05)), col.darkened(0.3), Vector3.ZERO, false)
+			Build.box(_par, Vector3(0.1, top - 0.25, 0.1), Vector3(x + sx * (w * 0.5 - 0.07), B + (top - 0.25) * 0.5, z + sz * (d * 0.5 - 0.07)), col.darkened(0.3), Vector3.ZERO, false)
+
+
+## A platform hung from the ceiling on four chains (looks only).
+func _hang(k: int, x: float, z: float, w: float, d: float, top: float, col: Color) -> void:
+	_blk(k, x, z, w, d, top, col, top - 0.25)
+	if Net.dedicated:
+		return
+	var B := _B(k)
+	var ch := CLEAR - top
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.box(_par, Vector3(0.04, ch, 0.04), Vector3(x + sx * (w * 0.5 - 0.1), B + top + ch * 0.5, z + sz * (d * 0.5 - 0.1)), Color(0.3, 0.3, 0.32), Vector3.ZERO, false)
+
+
+## A shelf fixed to a wall ("n" back, "s" front, "w" left, "e" right): u = along the wall, w = length, d = depth.
+func _wshelf(k: int, wall: String, u: float, w: float, d: float, top: float, col: Color) -> void:
+	var r := _on_wall(wall, u, d * 0.5)
+	var along_x := wall == "n" or wall == "s"
+	_blk(k, r[0].x, r[0].z, w if along_x else d, d if along_x else w, top, col, top - 0.2)
+	if Net.dedicated:
+		return
+	var t: Vector3 = (r[1] as Vector3).cross(Vector3.UP)
+	for s in [-1.0, 1.0]:
+		var bp: Vector3 = r[0] + t * s * (w * 0.5 - 0.2) - r[1] * (d * 0.5 - 0.1)
+		Build.box(_par, Vector3(0.08, 0.5, 0.08) + Vector3(absf(r[1].x), 0, absf(r[1].z)) * maxf(d - 0.2, 0.1), Vector3(bp.x, _B(k) + top - 0.45, bp.z) + r[1] * (d * 0.5 - 0.15), col.darkened(0.35), Vector3.ZERO, false)
+
+
+## A point `off` metres out from a wall at `u` along it -> [point (y 0), outward normal].
+func _on_wall(wall: String, u: float, off: float) -> Array:
+	match wall:
+		"n":
+			return [Vector3(u, 0, -HZ + off), Vector3(0, 0, 1)]
+		"s":
+			return [Vector3(u, 0, HZ - off), Vector3(0, 0, -1)]
+		"w":
+			return [Vector3(-HX + off, 0, u), Vector3(1, 0, 0)]
+	return [Vector3(HX - off, 0, u), Vector3(-1, 0, 0)]
 
 
 func _deco(k: int, size: Vector3, local_c: Vector3, col: Color) -> void:
 	if not Net.dedicated:
-		Build.box(self, size, local_c + Vector3(0, _B(k), 0), col, Vector3.ZERO, false)
+		Build.box(_par, size, local_c + Vector3(0, _B(k), 0), col, Vector3.ZERO, false)
+
+
+## A solid prop that isn't a perch (looks + a collider): obstacles, room clutter.
+func _solid(k: int, size: Vector3, local_c: Vector3, col: Color) -> void:
+	Build.box(_par, size, local_c + Vector3(0, _B(k), 0), col)
 
 
 func _climb_vol(c: Vector3, size: Vector3, n: Vector3, top: float) -> void:
@@ -410,19 +522,22 @@ func _climb_vol(c: Vector3, size: Vector3, n: Vector3, top: float) -> void:
 	sb.set_meta("climb_n", n)
 	sb.set_meta("climb_top", top)
 	add_child(sb)
+	climbs.append({"box": AABB(c - size * 0.5, size), "k": floor_of(c.y - size.y * 0.5)})
 
 
 ## Wall the hole touches -> [point on the wall at the hole, outward normal].
 func _wall_at(h: Array, wall: String) -> Array:
 	match wall:
-		"left":
+		"w":
 			return [Vector3(-HX + 0.05, 0, float(h[1])), Vector3(1, 0, 0)]
-		"right":
+		"e":
 			return [Vector3(HX - 0.05, 0, float(h[1])), Vector3(-1, 0, 0)]
+		"s":
+			return [Vector3(float(h[0]), 0, HZ - 0.05), Vector3(0, 0, -1)]
 	return [Vector3(float(h[0]), 0, -HZ + 0.05), Vector3(0, 0, 1)]
 
 
-## A ladder against a wall from y0 up through the hatch (to 0.3 m over the next floor).
+## A ladder on a wall or a face (`at` on it, n its outward normal) from y0 up to y1 (local).
 func _ladder(k: int, at: Vector3, n: Vector3, y0: float, col := Color(0.78, 0.6, 0.35), y1 := FH + 0.3) -> void:
 	var B := _B(k)
 	var t := n.cross(Vector3.UP)
@@ -430,244 +545,423 @@ func _ladder(k: int, at: Vector3, n: Vector3, y0: float, col := Color(0.78, 0.6,
 	var c := Vector3(at.x, B + y0 + h * 0.5, at.z) + n * 0.05
 	if not Net.dedicated:
 		for s in [-1.0, 1.0]:
-			Build.box(self, Vector3(0.07, h, 0.07), c + t * 0.27 * s, col, Vector3.ZERO, false)
+			Build.box(_par, Vector3(0.07, h, 0.07), c + t * 0.27 * s, col, Vector3.ZERO, false)
 		var y := y0 + 0.25
 		while y < y1 - 0.05:
-			Build.box(self, Vector3(absf(t.x) * 0.54 + 0.05, 0.05, absf(t.z) * 0.54 + 0.05), Vector3(c.x, B + y, c.z), col.lightened(0.15), Vector3.ZERO, false)
+			Build.box(_par, Vector3(absf(t.x) * 0.54 + 0.05, 0.05, absf(t.z) * 0.54 + 0.05), Vector3(c.x, B + y, c.z), col.lightened(0.15), Vector3.ZERO, false)
 			y += 0.3
 	_climb_vol(c + n * 0.12, Vector3(absf(t.x) * 0.8 + absf(n.x) * 0.45, h, absf(t.z) * 0.8 + absf(n.z) * 0.45), n, B + y1)
 
 
-## A rope hanging down the middle of a hatch from y0 (local) to just over the next floor.
-func _rope(k: int, x: float, z: float, y0: float) -> void:
+## A rope (or a pipe) hanging from the ceiling (or from over the next floor, through a hatch) down to y0;
+## you can climb it from y0 to y1 (local). At y1 you get off onto whatever is within reach, if anything.
+func _rope(k: int, x: float, z: float, y0: float, y1 := FH + 0.3, pipe := false) -> void:
 	var B := _B(k)
-	var y1 := FH + 0.3
-	var h := y1 - y0
+	var vt := maxf(y1, CLEAR)
+	var h := vt - y0
 	if not Net.dedicated:
-		Build.cyl(self, 0.045, h, Vector3(x, B + y0 + h * 0.5, z), Color(0.85, 0.72, 0.45), Vector3.ZERO, false)
-		Build.cyl(self, 0.11, 0.16, Vector3(x, B + y0 + 0.08, z), Color(0.75, 0.6, 0.35), Vector3.ZERO, false)
-		var y := y0 + 0.5
-		while y < CLEAR - 0.2:
-			Build.cyl(self, 0.075, 0.08, Vector3(x, B + y, z), Color(0.75, 0.6, 0.35), Vector3.ZERO, false)
-			y += 0.6
-	_climb_vol(Vector3(x, B + y0 + h * 0.5, z), Vector3(0.3, h, 0.3), Vector3.ZERO, B + y1)
+		if pipe:
+			Build.cyl(_par, 0.09, vt + 0.0, Vector3(x, B + vt * 0.5, z), Color(0.55, 0.58, 0.6), Vector3.ZERO, false)
+			var y := 1.0
+			while y < vt - 0.3:
+				Build.cyl(_par, 0.13, 0.1, Vector3(x, B + y, z), Color(0.45, 0.47, 0.5), Vector3.ZERO, false)
+				y += 1.5
+		else:
+			Build.cyl(_par, 0.045, h, Vector3(x, B + y0 + h * 0.5, z), Color(0.85, 0.72, 0.45), Vector3.ZERO, false)
+			Build.cyl(_par, 0.11, 0.16, Vector3(x, B + y0 + 0.08, z), Color(0.75, 0.6, 0.35), Vector3.ZERO, false)
+			var y := y0 + 0.5
+			while y < vt - 0.4:
+				Build.cyl(_par, 0.075, 0.08, Vector3(x, B + y, z), Color(0.75, 0.6, 0.35), Vector3.ZERO, false)
+				y += 0.6
+	_climb_vol(Vector3(x, B + y0 + (y1 - y0) * 0.5, z), Vector3(0.3, y1 - y0, 0.3), Vector3.ZERO, B + y1)
 
 
-## A climbing wall: a painted panel with holds on a wall, centre `at` (on the wall), width w, from y0 up
-## through the hatch. Where it's under the ceiling you can only go sideways.
-func _holds(k: int, at: Vector3, n: Vector3, w: float, y0: float, col: Color) -> void:
+## A climbing wall: a painted panel with holds on a wall, centre `at` (on the wall), width w, from y0 up to y1.
+## Where it's under the ceiling you can only go sideways.
+func _holds(k: int, at: Vector3, n: Vector3, w: float, y0: float, col: Color, y1 := FH + 0.3) -> void:
 	var B := _B(k)
 	var t := n.cross(Vector3.UP)
-	var y1 := FH + 0.3
 	var h := y1 - y0
 	var c := Vector3(at.x, B + y0 + h * 0.5, at.z)
+	var vt := minf(y1, CLEAR)
 	if not Net.dedicated:
-		Build.box(self, Vector3(absf(t.x) * w + absf(n.x) * 0.04, CLEAR - y0, absf(t.z) * w + absf(n.z) * 0.04), Vector3(c.x, B + y0 + (CLEAR - y0) * 0.5, c.z) + n * 0.02, col, Vector3.ZERO, false)
+		Build.box(_par, Vector3(absf(t.x) * w + absf(n.x) * 0.04, vt - y0, absf(t.z) * w + absf(n.z) * 0.04), Vector3(c.x, B + y0 + (vt - y0) * 0.5, c.z) + n * 0.04, col, Vector3.ZERO, false)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = k * 31 + int(at.x * 10.0)
+		rng.seed = k * 31 + int(at.x * 10.0) + int(at.z * 7.0)
 		var hc := [Color(0.95, 0.3, 0.3), Color(0.3, 0.8, 0.35), Color(0.3, 0.5, 0.95), Color(0.98, 0.85, 0.2), Color(0.85, 0.4, 0.9)]
 		var y := y0 + 0.2
-		while y < y1 - 0.1:
+		while y < vt - 0.1:
 			var u := -w * 0.5 + 0.2
 			while u < w * 0.5 - 0.1:
-				var p := Vector3(c.x, B + y + rng.randf_range(-0.08, 0.08), c.z) + t * (u + rng.randf_range(-0.1, 0.1)) + n * 0.07
-				Build.box(self, Vector3(0.13, 0.1, 0.13), p, hc[rng.randi() % hc.size()], Vector3.ZERO, false)
+				var p := Vector3(c.x, B + y + rng.randf_range(-0.08, 0.08), c.z) + t * (u + rng.randf_range(-0.1, 0.1)) + n * 0.09
+				Build.box(_par, Vector3(0.13, 0.1, 0.13), p, hc[rng.randi() % hc.size()], Vector3.ZERO, false)
 				u += 0.45
 			y += 0.42
 	_climb_vol(c + n * 0.2, Vector3(absf(t.x) * w + absf(n.x) * 0.45, h, absf(t.z) * w + absf(n.z) * 0.45), n, B + y1)
 
 
+# ------------------------------------------------------------------ routes (bots) and decoys (lab)
+
 func _wp(k: int, x: float, y: float, z: float, a: String, n := Vector3.ZERO, c := Vector3.ZERO) -> Dictionary:
-	return {"p": Vector3(x, _B(k) + y, z), "a": a, "n": n, "c": c}
+	return {"p": Vector3(x, _B(k) + y, z), "a": a, "n": n, "c": c, "t": INF, "b": _B(k) + y}
 
 
-## A route on floor k: its waypoints, plus a trail of small green ▲ on them (where to go).
+## Stand on (x, y, z): walk there (a step, or a jump-and-pull-up when it's higher).
+func _go(k: int, x: float, y: float, z: float) -> Dictionary:
+	return _wp(k, x, y, z, "go")
+
+
+## Jump across a gap onto (x, y, z).
+func _jp(k: int, x: float, y: float, z: float) -> Dictionary:
+	return _wp(k, x, y, z, "jump")
+
+
+## Climb the ladder / rope / pipe / holds at (x, z) (n = its outward normal, zero for a rope) from standing at
+## height y; it's climbable from y0 to top (local). c = where to head on it (default: straight up).
+func _clmb(k: int, x: float, y: float, z: float, n: Vector3, y0: float, top: float, c = null) -> Dictionary:
+	var w := _wp(k, x, y, z, "climb", n, c if c != null else Vector3(x, _B(k) + top, z))
+	w.t = _B(k) + top
+	w.b = _B(k) + y0
+	return w
+
+
+## Jump up through the hatch over you and pull yourself over its rim toward (x, z) on the floor above.
+func _up(k: int, x: float, z: float) -> Dictionary:
+	var p := Vector3(x, _B(k) + FH, z)
+	return {"p": p, "a": "up", "n": Vector3.ZERO, "c": p, "t": INF, "b": p.y}
+
+
 func _route(k: int, wps: Array) -> void:
 	routes[k].append(wps)
-	if Net.dedicated:
-		return
-	for w in wps:
-		if w.a == "up":
-			continue
-		var p: Vector3 = w.p + Vector3.UP * (1.15 if w.a == "climb" else 0.35)
-		var l := Build.label(self, "▲", p, 56, Color(0.35, 1.0, 0.45, 0.85))
-		l.outline_size = 8
-		_route_arrows.append(l)
 
 
-## Route kinds. Ladder: a block to stand on, then the ladder in the hatch on its wall.
-func _r_ladder(k: int, hi: int, wall: String, y0: float, tk: Array, col: Color) -> void:
+## A climbable that goes nowhere: `top` (local) is the highest point it gets you to.
+func _decoy(k: int, what: String, top: Vector3) -> void:
+	decoys[k].append({"what": what, "p": top + Vector3(0, _B(k), 0)})
+
+
+## Exits. Ladder up the wall the hatch touches, from y0 (stand at y).
+func _x_ladder(k: int, hi: int, wall: String, y0: float, y: float, col := Color(0.78, 0.6, 0.35)) -> Dictionary:
 	var h: Array = HOLES[k][hi]
 	var wa := _wall_at(h, wall)
-	var at: Vector3 = wa[0]
-	var n: Vector3 = wa[1]
-	_ladder(k, at, n, y0)
-	_blk(k, tk[0], tk[1], tk[2], tk[3], tk[4], col)
-	var stand := Vector2(tk[5], tk[6]) if tk.size() > 5 else Vector2(tk[0], tk[1])
-	_route(k, [_wp(k, stand.x, tk[4], stand.y, "go"),
-		_wp(k, at.x, maxf(y0, tk[4]), at.z, "climb", n, Vector3(float(h[0]), _B(k) + FH, float(h[1])) + n * 0.9)])
+	_ladder(k, wa[0], wa[1], y0, col)
+	return _clmb(k, wa[0].x, y, wa[0].z, wa[1], y0, FH + 0.3, Vector3(float(h[0]), _B(k) + FH, float(h[1])) + (wa[1] as Vector3) * 0.9)
 
 
-## Rope: a block to stand on, then jump for the rope in the middle of the hatch.
-func _r_rope(k: int, hi: int, y0: float, tk: Array, col: Color) -> void:
+## Rope (or pipe) down the middle of a hatch to y0 (stand at y).
+func _x_rope(k: int, hi: int, y0: float, y: float, pipe := false) -> Dictionary:
 	var h: Array = HOLES[k][hi]
-	_rope(k, h[0], h[1], y0)
-	_blk(k, tk[0], tk[1], tk[2], tk[3], tk[4], col)
-	var stand := Vector2(tk[5], tk[6]) if tk.size() > 5 else Vector2(tk[0], tk[1])
-	_route(k, [_wp(k, stand.x, tk[4], stand.y, "go"),
-		_wp(k, float(h[0]), y0 + 0.4, float(h[1]), "climb", Vector3.ZERO, Vector3(float(h[0]), _B(k) + FH, float(h[1])))])
+	_rope(k, h[0], h[1], y0, FH + 0.3, pipe)
+	return _clmb(k, h[0], y, h[1], Vector3.ZERO, y0, FH + 0.3, Vector3(float(h[0]), _B(k) + FH, float(h[1])))
 
 
-## Stack: steps up to one inside the hatch's column (top <= 1.95 so you fit under the ceiling), then jump up
-## and pull yourself over the rim. steps: [x, z, w, d, top, act ("go"/"jump"), stand x, stand z].
-func _r_stack(k: int, hi: int, steps: Array, rim: Vector3, col: Color) -> void:
-	var wps: Array = []
-	for s in steps:
-		_blk(k, s[0], s[1], s[2], s[3], s[4], col)
-		var sx: float = s[6] if s.size() > 6 else s[0]
-		var sz: float = s[7] if s.size() > 7 else s[1]
-		wps.append(_wp(k, sx, s[4], sz, s[5]))
-	var last: Dictionary = wps[wps.size() - 1]
-	var tgt: Vector3 = Vector3(last.p.x, _B(k) + FH, last.p.z) + rim
-	wps.append({"p": tgt, "a": "up", "n": Vector3.ZERO, "c": tgt})
-	routes[k].append(wps)
-	if not Net.dedicated:
-		for w in wps:
-			if w.a != "up":
-				var l := Build.label(self, "▲", w.p + Vector3.UP * 0.35, 56, Color(0.35, 1.0, 0.45, 0.85))
-				l.outline_size = 8
-				_route_arrows.append(l)
-
-
-## Climbing holds: a block to stand on in front of the panel, climb, go sideways into the hatch's column.
-func _r_holds(k: int, hi: int, wall: String, w: float, off: float, y0: float, tk: Array, col: Color, panel: Color) -> void:
+## Climbing holds on the wall the hatch touches: a panel w wide, its middle `off` along the wall from the hatch,
+## from y0; the climber starts at `from` (local x, z: the bot climbs where it stands) and goes sideways into the hatch.
+func _x_holds(k: int, hi: int, wall: String, w: float, off: float, y0: float, y: float, from: Vector2, panel: Color) -> Dictionary:
 	var h: Array = HOLES[k][hi]
 	var wa := _wall_at(h, wall)
 	var n: Vector3 = wa[1]
 	var t := n.cross(Vector3.UP)
-	var at: Vector3 = wa[0] + t * off
-	_holds(k, at, n, w, y0, panel)
-	_blk(k, tk[0], tk[1], tk[2], tk[3], tk[4], col)
-	var stand := Vector2(tk[5], tk[6]) if tk.size() > 5 else Vector2(tk[0], tk[1])
-	var wallp: Vector3 = wa[0] + t * ((Vector3(stand.x, 0, stand.y) - wa[0]).dot(t))
-	_route(k, [_wp(k, stand.x, tk[4], stand.y, "go"),
-		_wp(k, wallp.x, maxf(y0, tk[4]), wallp.z, "climb", n, Vector3(float(h[0]), _B(k) + FH, float(h[1])) + n * 0.5)])
+	_holds(k, wa[0] + t * off, n, w, y0, panel)
+	var wallp: Vector3 = wa[0] + t * ((Vector3(from.x, 0, from.y) - wa[0]).dot(t))
+	return _clmb(k, wallp.x, y, wallp.z, n, y0, FH + 0.3, Vector3(float(h[0]), _B(k) + FH, float(h[1])) + n * 0.5)
 
 
 # ------------------------------------------------------------------ the floors
+# Room: x -12.5..12.5, z -7.5 (back, "n") .. 7.5 (front, "s"), floor 0 .. ceiling 8.7. TOPP (6.9) is the
+# highest perch you fit on. Bots climb steps of up to ~1.8 m (jump + pull-up), gaps up to ~1.4 m.
+# Keep the floor clear for a metre round the hatches of the floor below (people come up there).
+# A decoy's top must be out of reach of every exit and of every higher perch of a real route (lab lava_decoys).
 
 func _f_garage(k: int) -> void:
 	var metal := Color(0.45, 0.48, 0.52)
-	_r_ladder(k, 0, "back", 0.0, [-5.1, -3.95, 0.9, 0.9, 1.0], Color(0.75, 0.2, 0.18))    # tool chest + ladder
-	# the car: hood/trunk 1.1, cabin roof 1.6 right under the middle hatch
-	_blk(k, -2.6, 0.6, 4.2, 1.9, 1.1, Color(0.8, 0.18, 0.15), 0.25)
-	_blk(k, -2.6, 0.6, 2.0, 1.7, 1.6, Color(0.75, 0.85, 0.95), 1.1)
-	for wx in [-4.0, -1.2]:
-		for wz in [-0.35, 1.55]:
-			Build.cyl(self, 0.32, 0.26, Vector3(wx, _B(k) + 0.32, wz), Color(0.1, 0.1, 0.1), Vector3(90, 0, 0), false)
-	_route(k, [_wp(k, -0.9, 1.1, 0.6, "go"), _wp(k, -2.6, 1.6, 0.75, "go"), _wp(k, -2.6, FH, -0.6, "up")])
-	_r_stack(k, 2, [[7.3, -1.6, 1.2, 0.8, 0.9, "go"], [7.3, -0.4, 1.2, 0.8, 1.4, "go"], [7.0, 0.9, 1.0, 1.0, 1.9, "go", 7.0, 1.15]],
-		Vector3(0, 0, -0.85), metal)
-	_blk(k, 4.6, -4.05, 3.0, 0.8, 0.9, WOOD)            # workbench
-	_blk(k, 1.2, -3.95, 1.4, 0.9, 0.9, WHITE)           # chest freezer
-	_deco(k, Vector3(2.6, 1.2, 0.05), Vector3(4.6, 2.2, -HZ + 0.03), Color(0.75, 0.62, 0.42))   # pegboard
-	_deco(k, Vector3(0.2, 3.3, 0.2), Vector3(-HX + 0.1, 1.65, HZ - 0.1), Color(0.9, 0.9, 0.85))
-	_deco(k, Vector3(2.4, 0.02, 1.4), Vector3(-2.4, 0.01, 0.6), Color(0.25, 0.25, 0.27))         # oil stain
+	var red := Color(0.78, 0.16, 0.14)
+	var yel := Color(0.95, 0.78, 0.15)
+	# Painted floor: parking bays, oil stains.
+	_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-0.5, 0.01, -2.0), yel)
+	_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-9.0, 0.01, -2.0), yel)
+	_deco(k, Vector3(2.6, 0.02, 1.6), Vector3(-5.6, 0.01, 0.6), Color(0.25, 0.25, 0.27))
+	_deco(k, Vector3(24.8, 2.2, 0.05), Vector3(0, 6.0, HZ - 0.05), Color(0.8, 0.8, 0.82))   # roll-up door panels
+	for i in 6:
+		_deco(k, Vector3(24.8, 0.04, 0.08), Vector3(0, 5.0 + i * 0.42, HZ - 0.08), Color(0.65, 0.65, 0.68))
+	# A: workbench -> tool cabinet -> pallet rack -> ladder up the back wall into the corner hatch.
+	_blk(k, -6.0, -6.9, 3.0, 1.2, 1.0, WOOD)                                        # workbench
+	_deco(k, Vector3(3.0, 1.6, 0.05), Vector3(-6.0, 2.2, -HZ + 0.06), Color(0.75, 0.62, 0.42))   # pegboard
+	_blk(k, -8.2, -6.95, 1.2, 1.1, 2.6, red)                                         # tool cabinet
+	_plat(k, -10.8, -6.0, 3.0, 3.0, 4.4, metal)                                      # pallet rack
+	_solid(k, Vector3(1.0, 0.9, 1.0), Vector3(-11.4, 4.85, -5.2), Color(0.75, 0.6, 0.4))   # boxes on the rack
+	var xa := _x_ladder(k, 0, "n", 4.4, 4.4, metal)
+	_route(k, [_go(k, -6.0, 1.0, -6.6), _go(k, -8.2, 2.6, -6.8), _go(k, -10.0, 4.4, -6.3), xa])
+	# B: the car -> the overhead storage lofts -> the rope in the middle hatch.
+	_blk(k, -5.8, -2.0, 4.4, 2.0, 1.1, red, 0.3)                                     # the car
+	_blk(k, -5.8, -2.0, 2.2, 1.8, 1.7, Color(0.7, 0.82, 0.92), 1.1)
+	for wx in [-7.2, -4.4]:
+		for wz in [-2.9, -1.1]:
+			Build.cyl(_par, 0.34, 0.26, Vector3(wx, _B(k) + 0.34, wz), Color(0.1, 0.1, 0.1), Vector3(90, 0, 0), false)
+	_hang(k, -2.6, -2.0, 3.0, 2.0, 3.4, WOOD)                                       # storage loft A
+	_hang(k, 0.95, -2.0, 2.9, 2.0, 5.0, WOOD)                                       # storage loft B
+	var xb := _x_rope(k, 1, 5.4, 5.0)
+	_route(k, [_go(k, -4.4, 1.1, -2.0), _go(k, -5.6, 1.7, -2.0), _go(k, -3.3, 3.4, -2.0), _jp(k, 1.2, 5.0, -2.0), xb])
+	# C: tyre stack -> steel shelving -> the drain pipe -> the high shelf under the hatch by the side wall.
+	_blk(k, 6.0, 6.2, 1.0, 1.0, 1.0, Color(0.12, 0.12, 0.13))                        # tyres
+	_blk(k, 7.8, 6.6, 1.6, 1.0, 2.6, metal)
+	_blk(k, 9.9, 6.6, 1.6, 1.0, 4.4, metal)
+	_rope(k, 11.3, 5.5, 4.2, TOPP + 0.3, true)                                     # drain pipe
+	_blk(k, 11.3, 4.1, 2.4, 1.8, TOPP, metal, TOPP - 0.25)                          # high shelf
+	_route(k, [_go(k, 6.0, 1.0, 6.2), _go(k, 7.8, 2.6, 6.6), _go(k, 9.9, 4.4, 6.6),
+		_clmb(k, 11.3, 4.4, 5.5, Vector3.ZERO, 4.2, TOPP + 0.3), _go(k, 10.9, TOPP, 4.0), _up(k, 10.9, 2.4)])
+	# Decoys: a wall ladder to a shelf of paint tins, a rope from a ceiling hook, pegboard holds up to a ledge,
+	# the water heater's flue pipe.
+	_ladder(k, Vector3(-HX + 0.05, 0, 1.6), Vector3(1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.3)
+	_wshelf(k, "w", 3.0, 1.6, 0.9, 4.0, WOOD)
+	_deco(k, Vector3(0.5, 0.4, 1.0), Vector3(-12.1, 4.2, 3.0), Color(0.3, 0.5, 0.8))
+	_decoy(k, "paint shelf", Vector3(-12.0, 4.0, 3.0))
+	_rope(k, -1.0, 5.0, 1.6, 5.0)
+	_decoy(k, "hook rope", Vector3(-1.0, 5.0, 5.0))
+	_holds(k, Vector3(8.0, 0, -HZ + 0.05), Vector3(0, 0, 1), 3.0, 0.4, Color(0.7, 0.58, 0.4), 4.3)
+	_wshelf(k, "n", 8.0, 3.0, 0.8, 4.0, WOOD)
+	_decoy(k, "pegboard ledge", Vector3(8.0, 4.0, -7.1))
+	_blk(k, -11.6, 6.6, 1.1, 1.1, 2.2, WHITE)                                        # water heater
+	_rope(k, -11.6, 6.6, 2.2, 6.4, true)
+	_decoy(k, "flue pipe", Vector3(-11.6, 6.4, 6.6))
 
 
 func _f_kitchen(k: int) -> void:
-	var counter := Color(0.92, 0.9, 0.85)
-	_blk(k, -3.2, -4.15, 3.6, 0.7, 0.9, counter)                                         # counter
-	_blk(k, -0.5, -4.1, 0.9, 0.8, 1.9, WHITE)                                            # fridge (in the hatch's column)
-	_route(k, [_wp(k, -2.0, 0.9, -4.0, "go"), _wp(k, -0.5, 1.9, -4.05, "jump"), _wp(k, -0.5, FH, -2.6, "up")])
-	_r_rope(k, 1, 1.4, [2.6, 1.0, 2.2, 1.2, 0.95, 3.3, 1.0], Color(0.85, 0.85, 0.82))   # island + pot-rack chain
-	_r_ladder(k, 2, "left", 0.0, [-6.2, 2.4, 0.8, 0.8, 1.0], WOOD)                     # step stool + pantry ladder
-	_blk(k, 1.6, -4.15, 0.8, 0.7, 0.9, WHITE)                                            # stove
-	_blk(k, 3.8, -4.15, 2.6, 0.7, 0.9, counter)                                          # sink counter
-	_deco(k, Vector3(1.6, 1.0, 0.05), Vector3(3.8, 1.9, -HZ + 0.03), Color(0.6, 0.8, 0.95))     # window
-	_deco(k, Vector3(0.9, 0.06, 0.6), Vector3(1.6, 0.93, -4.15), Color(0.2, 0.2, 0.22))
+	var cab := Color(0.95, 0.95, 0.92)
+	var tile := Color(0.5, 0.75, 0.92)
+	var top := Color(0.35, 0.35, 0.38)
+	# Checkerboard floor and a tiled back wall.
+	for i in 10:
+		for j in 6:
+			if (i + j) % 2 == 0:
+				_deco(k, Vector3(2.5, 0.02, 2.5), Vector3(-11.25 + i * 2.5, 0.01, -6.25 + j * 2.5), Color(0.25, 0.25, 0.3))
+	_deco(k, Vector3(14.0, 1.4, 0.05), Vector3(-3.0, 1.6, -HZ + 0.06), tile)
+	# A: counter -> pantry -> upper cabinets (a gap) -> the top shelf under the hatch.
+	_blk(k, -7.9, -7.0, 1.8, 1.0, 1.0, cab)
+	_deco(k, Vector3(1.8, 0.05, 1.0), Vector3(-7.9, 1.02, -7.0), top)
+	_blk(k, -6.4, -7.0, 1.2, 1.0, 2.6, cab)                                          # pantry
+	_blk(k, -5.1, -7.15, 1.4, 0.7, 4.2, cab, 3.6)                                    # upper cabinet
+	_blk(k, -2.6, -7.15, 1.6, 0.7, 5.6, cab, 5.0)                                    # upper cabinet (a gap)
+	_blk(k, -0.2, -6.9, 2.0, 1.2, TOPP, cab, TOPP - 0.3)                             # top shelf
+	_route(k, [_go(k, -7.9, 1.0, -7.0), _go(k, -6.4, 2.6, -7.0), _go(k, -5.1, 4.2, -7.15), _jp(k, -2.6, 5.6, -7.15),
+		_go(k, -0.2, TOPP, -6.9), _up(k, -0.2, -5.2)])
+	# B: bench -> china hutch -> tile climbing wall (holds) sideways into the hatch by the left wall.
+	_blk(k, -10.2, 4.4, 1.4, 0.8, 1.0, WOOD)                                         # bench
+	_blk(k, -11.8, 4.4, 1.4, 1.6, 2.4, DARK_WOOD)                                    # hutch
+	var xb := _x_holds(k, 1, "w", 4.0, 1.2, 3.4, 2.4, Vector2(-11.8, 4.4), tile)
+	_route(k, [_go(k, -10.2, 1.0, 4.4), _go(k, -11.6, 2.4, 4.4), xb])
+	# C: the island -> baker's rack -> the pot rack (hung) -> the chain in the hatch.
+	_blk(k, 2.5, 5.0, 4.0, 2.0, 1.0, cab)                                            # island
+	_deco(k, Vector3(4.1, 0.06, 2.1), Vector3(2.5, 1.03, 5.0), top)
+	_blk(k, 5.4, 6.2, 1.2, 1.2, 2.6, Color(0.2, 0.2, 0.22))                          # baker's rack
+	_hang(k, 7.4, 5.8, 2.0, 1.6, 4.2, Color(0.55, 0.35, 0.2))                       # pot rack
+	for i in 3:
+		Build.cyl(_par, 0.18, 0.2, Vector3(6.8 + i * 0.6, _B(k) + 3.8, 5.8), Color(0.75, 0.45, 0.25), Vector3.ZERO, false)
+	var xc := _x_rope(k, 2, 5.0, 4.2)
+	_route(k, [_go(k, 3.8, 1.0, 5.0), _go(k, 5.4, 2.6, 6.2), _go(k, 7.2, 4.2, 5.8), xc])
+	# Decoys: step ladder to the top of the tall cabinets, the range hood's duct, pendant lamps over nothing.
+	_blk(k, 12.0, -3.5, 1.0, 3.0, 3.5, cab)                                          # tall cabinets
+	_ladder(k, Vector3(11.5, 0, -3.5), Vector3(-1, 0, 0), 0.0, Color(0.8, 0.8, 0.82), 3.8)
+	_decoy(k, "cabinet top", Vector3(12.0, 3.5, -3.5))
+	_blk(k, 9.0, -6.9, 1.4, 1.2, 1.0, Color(0.2, 0.2, 0.22))                         # stove
+	_blk(k, 9.0, -7.1, 1.6, 0.8, 2.8, Color(0.75, 0.75, 0.78), 2.2)                  # range hood
+	_rope(k, 9.0, -7.2, 2.8, 7.5, true)                                            # duct
+	_decoy(k, "hood duct", Vector3(9.0, 7.5, -7.2))
+	_hang(k, -1.2, 2.5, 0.9, 0.9, 2.9, Color(0.95, 0.85, 0.5))                       # pendant lamps
+	_hang(k, -3.5, 2.0, 0.9, 0.9, 4.4, Color(0.95, 0.85, 0.5))
+	_decoy(k, "pendant lamp", Vector3(-3.5, 4.4, 2.0))
+	_solid(k, Vector3(1.6, 3.4, 1.4), Vector3(-8.5, 1.7, -1.5), WHITE)               # the big fridge (nothing on it)
 
 
 func _f_kids(k: int) -> void:
-	var toy := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0.25), Color(0.4, 0.85, 0.4)]
-	# bunk bed: toy chest -> top bunk -> ladder
-	_blk(k, 4.4, -3.9, 2.0, 1.2, 0.5, Color(0.4, 0.55, 0.85))
-	_blk(k, 4.4, -3.9, 2.0, 1.2, 1.7, Color(0.95, 0.6, 0.5), 1.45)
-	_deco(k, Vector3(0.1, 1.7, 0.1), Vector3(5.35, 0.85, -3.35), WOOD)
-	_deco(k, Vector3(0.1, 1.7, 0.1), Vector3(3.45, 0.85, -3.35), WOOD)
-	_blk(k, 4.4, -2.65, 0.9, 0.6, 0.7, toy[1])                                           # toy chest
-	_ladder(k, Vector3(6.6, 0, -HZ + 0.05), Vector3(0, 0, 1), 0.4)
-	_route(k, [_wp(k, 4.4, 0.7, -2.65, "go"), _wp(k, 4.9, 1.7, -3.9, "go"), _wp(k, 6.6, 1.7, -HZ + 0.05, "climb", Vector3(0, 0, 1), Vector3(6.6, _B(k) + FH, -2.9))])
-	# toy blocks up to the middle hatch (the last jump has a gap)
-	_r_stack(k, 1, [[-1.4, 2.0, 0.8, 0.8, 0.8, "go"], [-0.2, 2.0, 0.8, 0.8, 1.4, "go"], [1.5, 2.0, 0.8, 0.8, 1.9, "jump"]],
-		Vector3(0, 0, -1.4), toy[2])
-	# dresser and the swing rope
-	_r_rope(k, 2, 1.6, [-6.4, -1.0, 0.9, 0.6, 1.2, -6.2, -1.0], Color(0.95, 0.95, 0.9))
-	_deco(k, Vector3(3.0, 0.02, 2.0), Vector3(1.0, 0.01, -0.6), Color(0.95, 0.75, 0.3))         # rug
+	var toy := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0.25), Color(0.4, 0.85, 0.4), Color(0.75, 0.45, 0.9)]
+	_deco(k, Vector3(8.0, 0.02, 5.0), Vector3(-1.0, 0.01, 0.0), Color(0.95, 0.75, 0.3))   # rug
+	_deco(k, Vector3(24.8, 0.4, 0.05), Vector3(0, 4.5, -HZ + 0.06), Color(0.95, 0.95, 0.6))  # wallpaper border
+	# A: toy chest -> bunk -> top bunk -> the ladder up the side wall.
+	_blk(k, 9.1, -0.3, 1.0, 1.0, 0.8, toy[1])                                        # toy chest
+	_plat(k, 11.15, -0.6, 2.7, 2.0, 2.2, Color(0.95, 0.6, 0.5))                       # bunk
+	_plat(k, 11.4, -3.7, 2.2, 2.6, 4.0, Color(0.5, 0.75, 0.95))                       # top bunk
+	_deco(k, Vector3(2.0, 0.25, 2.4), Vector3(11.4, 4.12, -3.7), Color(0.95, 0.95, 0.85))
+	var xa := _x_ladder(k, 0, "e", 4.0, 4.0, WOOD)
+	_route(k, [_go(k, 9.1, 0.8, -0.3), _go(k, 11.0, 2.2, -0.6), _go(k, 11.2, 4.0, -2.8), xa])
+	# B: giant toy blocks climbing round to the one under the hatch (the last two are jumps).
+	var blocks := [[-1.5, 5.8, 1.0], [-3.0, 6.4, 2.4], [-4.6, 6.6, 3.8], [-6.6, 6.2, 5.2], [-6.0, 4.0, TOPP]]
+	for i in blocks.size():
+		var b: Array = blocks[i]
+		var y := 0.0
+		var j := 0
+		while y < float(b[2]) - 0.01:
+			var hgt := minf(1.2, float(b[2]) - y)
+			Build.box(_par, Vector3(1.2, hgt, 1.2), Vector3(b[0], _B(k) + y + hgt * 0.5, b[1]), toy[(i + j) % toy.size()])
+			y += hgt
+			j += 1
+		fixtures.append({"p": Vector3(b[0], _B(k) + float(b[2]), b[1]), "s": Vector3(1.2, b[2], 1.2), "k": k})
+	_route(k, [_go(k, -1.5, 1.0, 5.8), _go(k, -3.0, 2.4, 6.4), _go(k, -4.6, 3.8, 6.6), _jp(k, -6.6, 5.2, 6.4),
+		_jp(k, -6.0, TOPP, 4.2), _up(k, -6.0, 2.3)])
+	# C: dresser -> wardrobe -> the climbing frame -> the rope in the hatch.
+	_blk(k, 5.5, -7.1, 1.8, 0.8, 1.2, Color(0.95, 0.95, 0.9))                         # dresser
+	_blk(k, 3.5, -7.0, 1.8, 1.0, 2.8, Color(0.6, 0.8, 0.6))                           # wardrobe
+	_plat(k, 2.5, -5.6, 1.8, 1.2, 4.4, toy[0])                                       # climbing frame
+	var xc := _x_rope(k, 2, 5.2, 4.4)
+	_route(k, [_go(k, 5.5, 1.2, -7.1), _go(k, 3.5, 2.8, -7.0), _go(k, 2.5, 4.4, -5.6), xc])
+	# Decoys: the swing rope, a bookshelf ladder to the top shelf, a climbing wall to the kite shelf.
+	_rope(k, -8.0, -2.0, 1.0, 6.0)
+	_deco(k, Vector3(0.9, 0.08, 0.35), Vector3(-8.0, 1.0, -2.0), Color(0.95, 0.35, 0.3))   # swing seat
+	_decoy(k, "swing rope", Vector3(-8.0, 6.0, -2.0))
+	_blk(k, -12.0, -4.5, 1.0, 3.0, 4.6, Color(0.95, 0.85, 0.5))                       # bookshelf
+	_ladder(k, Vector3(-11.5, 0, -4.5), Vector3(1, 0, 0), 0.0, WOOD, 4.9)
+	_decoy(k, "bookshelf top", Vector3(-12.0, 4.6, -4.5))
+	_holds(k, Vector3(7.5, 0, HZ - 0.05), Vector3(0, 0, -1), 3.0, 0.4, Color(0.6, 0.85, 0.95), 4.8)
+	_wshelf(k, "s", 7.5, 3.0, 0.8, 4.5, WOOD)
+	_decoy(k, "kite shelf", Vector3(7.5, 4.5, 7.1))
 
 
 func _f_laundry(k: int) -> void:
 	var appl := Color(0.95, 0.96, 0.97)
-	_r_stack(k, 0, [[-5.4, -4.15, 0.8, 0.7, 0.9, "go", -5.4, -4.0], [-6.6, -4.15, 0.8, 0.7, 1.9, "jump", -6.6, -4.05]],
-		Vector3(0, 0, 1.4), appl)                                                            # washer -> dryer stack
-	_blk(k, -3.4, -4.15, 0.8, 0.7, 0.9, appl)
-	_blk(k, -2.5, -4.15, 0.8, 0.7, 0.9, appl)
-	_r_rope(k, 1, 1.8, [-2.9, 2.2, 1.2, 0.8, 1.0, -2.65, 2.2], WOOD)                     # folding table + rope
-	_r_ladder(k, 2, "right", 0.9, [6.2, 0.4, 0.8, 0.8, 1.1, 6.35, 0.25], Color(0.6, 0.65, 0.7))   # shelf unit + ladder
-	_deco(k, Vector3(1.8, 0.04, 0.04), Vector3(1.5, 2.9, -2.0), Color(0.9, 0.9, 0.9))            # clothesline
-	_deco(k, Vector3(0.5, 0.6, 0.02), Vector3(1.1, 2.55, -2.0), Color(0.95, 0.5, 0.5))
-	_deco(k, Vector3(0.45, 0.5, 0.02), Vector3(1.9, 2.6, -2.0), Color(0.5, 0.7, 0.95))
+	var pipe := Color(0.55, 0.58, 0.6)
+	for i in 4:
+		_deco(k, Vector3(24.8, 0.14, 0.14), Vector3(0, 7.6 + i * 0.25, -HZ + 0.2), pipe)   # pipes along the back wall
+	# A: washer -> washer+dryer -> wall shelves (a gap) -> the top shelf under the hatch.
+	_blk(k, -2.3, -7.05, 1.0, 0.9, 1.0, appl)
+	_blk(k, -3.5, -7.05, 1.0, 0.9, 2.6, appl)
+	_deco(k, Vector3(0.6, 0.6, 0.05), Vector3(-3.5, 1.9, -6.58), Color(0.3, 0.35, 0.4))
+	_wshelf(k, "n", -5.3, 1.8, 0.8, 4.2, WOOD)
+	_wshelf(k, "n", -7.3, 0.8, 0.8, 5.6, WOOD)
+	_blk(k, -9.0, -6.9, 1.8, 1.2, TOPP, WOOD, TOPP - 0.25)
+	_route(k, [_go(k, -2.3, 1.0, -7.0), _go(k, -3.5, 2.6, -7.0), _go(k, -5.3, 4.2, -7.1), _jp(k, -7.3, 5.6, -7.1),
+		_go(k, -9.0, TOPP, -6.8), _up(k, -9.0, -5.2)])
+	# B: sink -> tall cabinet -> the drying loft against the front wall -> its ladder up into the hatch.
+	_blk(k, 8.2, 7.05, 1.6, 0.9, 1.0, appl)                                         # sink
+	_blk(k, 6.6, 7.0, 1.2, 1.0, 2.6, Color(0.7, 0.85, 0.85))                         # tall cabinet
+	_plat(k, 4.0, 6.65, 2.4, 1.7, 4.2, WOOD)                                       # drying loft
+	for i in 4:   # washing on a line under the loft
+		_deco(k, Vector3(0.5, 0.7, 0.04), Vector3(3.0 + i * 0.6, 3.2, 5.9), [Color(0.95, 0.5, 0.5), Color(0.5, 0.7, 0.95), WHITE, Color(0.95, 0.85, 0.4)][i])
+	var xb := _x_ladder(k, 1, "s", 4.2, 4.2, Color(0.7, 0.7, 0.72))
+	_route(k, [_go(k, 8.2, 1.0, 7.0), _go(k, 6.6, 2.6, 7.0), _go(k, 4.9, 4.2, 6.4), xb])
+	# C: laundry baskets -> the boiler -> the drain pipe through the hatch.
+	_blk(k, 6.0, 4.4, 1.0, 1.0, 1.0, Color(0.85, 0.85, 0.9))                          # baskets
+	_blk(k, 7.5, 2.7, 1.4, 1.4, 2.4, Color(0.75, 0.3, 0.2))                           # boiler
+	var xc := _x_rope(k, 2, 4.2, 2.4, true)
+	_route(k, [_go(k, 6.0, 1.0, 4.4), _go(k, 7.5, 2.4, 2.7), xc])
+	# Decoys: a bed-sheet rope, a ladder up the shelving in the corner, a climbing wall to the detergent shelf.
+	_rope(k, -10.0, 0.0, 1.6, 6.5)
+	_deco(k, Vector3(1.2, 2.0, 0.05), Vector3(-10.0, 4.0, 0.15), Color(0.95, 0.95, 1.0))
+	_decoy(k, "bed-sheet rope", Vector3(-10.0, 6.5, 0.0))
+	_blk(k, 12.1, -6.75, 0.8, 1.5, 4.6, Color(0.7, 0.85, 0.85))                        # corner shelving
+	_ladder(k, Vector3(11.7, 0, -6.75), Vector3(-1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.9)
+	_decoy(k, "corner shelving", Vector3(12.1, 4.6, -6.75))
+	_holds(k, Vector3(-HX + 0.05, 0, 1.0), Vector3(1, 0, 0), 2.0, 0.3, Color(0.6, 0.85, 0.9), 5.3)
+	_wshelf(k, "w", 1.0, 2.0, 0.8, 5.0, WOOD)
+	_decoy(k, "detergent shelf", Vector3(-12.1, 5.0, 1.0))
 
 
 func _f_living(k: int) -> void:
-	_r_holds(k, 0, "back", 2.8, 0.65, 0.6, [-0.2, -3.85, 1.2, 0.8, 0.9, -0.2, -3.75], DARK_WOOD, Color(0.55, 0.38, 0.25))   # bookcase wall
-	_r_rope(k, 1, 1.8, [4.7, 2.4, 0.8, 1.0, 1.1, 4.8, 2.4], WOOD)                        # low bookshelf + curtain rope
-	_r_stack(k, 2, [[-7.55, -0.7, 0.9, 1.2, 1.0, "go", -7.5, -0.6], [-7.6, 1.0, 0.8, 0.8, 1.9, "jump"]],
-		Vector3(0, 0, -1.4), Color(0.65, 0.35, 0.28))                                   # fireplace -> plant stand
-	_deco(k, Vector3(0.7, 0.6, 0.05), Vector3(-7.55, 0.4, -0.7 + 0.62), Color(0.15, 0.1, 0.08))
-	_deco(k, Vector3(2.0, 1.1, 0.05), Vector3(4.5, 1.7, -HZ + 0.03), Color(0.1, 0.1, 0.12))     # TV on the wall
-	_blk(k, -4.5, -4.2, 1.6, 0.6, 0.8, DARK_WOOD)                                       # sideboard
-	_blk(k, HX - 0.2, 0.5, 0.4, 1.4, 1.6, WOOD, 1.48)                                   # wall shelf
-	_deco(k, Vector3(4.0, 0.02, 2.6), Vector3(2.2, 0.01, 0.4), Color(0.7, 0.3, 0.3))
+	_deco(k, Vector3(10.0, 0.02, 6.0), Vector3(0.5, 0.01, 0.5), Color(0.7, 0.3, 0.3))   # rug
+	for i in 9:
+		_deco(k, Vector3(0.08, CLEAR, 0.05), Vector3(-10.0 + i * 2.5, CLEAR * 0.5, -HZ + 0.07), Color(0.45, 0.22, 0.3))   # wallpaper stripes
+	# A: sofa -> the low bookcase -> the bookcase wall (holds) sideways into the hatch.
+	_blk(k, 6.3, -6.0, 2.6, 1.0, 1.0, Color(0.35, 0.5, 0.78))                          # sofa
+	_blk(k, 5.6, -7.1, 2.4, 0.8, 2.6, DARK_WOOD)                                       # low bookcase
+	var xa := _x_holds(k, 0, "n", 4.2, -1.5, 3.6, 2.6, Vector2(5.6, -7.1), Color(0.4, 0.25, 0.16))
+	_route(k, [_go(k, 6.3, 1.0, -6.0), _go(k, 5.6, 2.6, -7.0), xa])
+	# B: piano -> cabinet -> curtain rope -> the chandelier under the hatch.
+	_blk(k, -9.0, 2.4, 2.0, 1.2, 1.4, Color(0.1, 0.1, 0.12))                           # piano
+	_blk(k, -7.2, 2.3, 1.2, 1.4, 3.0, DARK_WOOD)                                       # cabinet
+	_rope(k, -5.4, 1.2, 3.4, TOPP + 0.3)
+	_hang(k, -4.0, 0.5, 2.2, 2.2, TOPP, Color(0.95, 0.8, 0.35))                        # chandelier
+	_route(k, [_go(k, -9.0, 1.4, 2.4), _go(k, -7.2, 3.0, 2.3), _clmb(k, -5.4, 3.0, 1.2, Vector3.ZERO, 3.4, TOPP + 0.3),
+		_go(k, -4.0, TOPP, 0.5), _up(k, -4.0, -1.2)])
+	# C: armchair -> the mantelpiece -> the niche -> the iron ladder up the chimney into the hatch.
+	_blk(k, 10.4, 4.5, 1.0, 1.0, 1.0, Color(0.6, 0.55, 0.4))                           # armchair
+	_blk(k, 11.85, 4.5, 1.3, 2.2, 2.4, Color(0.62, 0.32, 0.25))                         # fireplace + mantel
+	_deco(k, Vector3(0.05, 0.9, 1.2), Vector3(11.18, 0.6, 4.5), Color(0.12, 0.08, 0.06))
+	_blk(k, 12.0, 2.4, 1.0, 1.4, 4.0, Color(0.62, 0.32, 0.25))                          # chimney niche
+	var xc := _x_ladder(k, 2, "e", 5.6, 4.0, Color(0.25, 0.25, 0.27))
+	_route(k, [_go(k, 10.4, 1.0, 4.5), _go(k, 11.8, 2.4, 4.6), _go(k, 12.0, 4.0, 2.6), xc])
+	# Decoys: the curtains, the tall bookcase with its own ladder, the picture-frame wall to a picture ledge.
+	for x in [-10.0, -8.6]:
+		_rope(k, x, 7.1, 0.8, 6.0)
+		_deco(k, Vector3(1.1, 6.0, 0.08), Vector3(x, 4.0, 7.3), Color(0.75, 0.2, 0.25))
+	_decoy(k, "curtain", Vector3(-10.0, 6.0, 7.1))
+	_blk(k, -12.0, -1.5, 1.0, 3.0, 4.4, DARK_WOOD)                                     # tall bookcase
+	_ladder(k, Vector3(-11.5, 0, -1.5), Vector3(1, 0, 0), 0.0, WOOD, 4.7)
+	_decoy(k, "tall bookcase", Vector3(-12.0, 4.4, -1.5))
+	_holds(k, Vector3(1.5, 0, HZ - 0.05), Vector3(0, 0, -1), 3.0, 0.4, Color(0.85, 0.75, 0.55), 4.7)
+	_wshelf(k, "s", 1.5, 3.0, 0.8, 4.4, WOOD)
+	_decoy(k, "picture ledge", Vector3(1.5, 4.4, 7.1))
 
 
-func _f_bath(k: int) -> void:
-	var tile := Color(0.95, 0.97, 0.98)
-	_r_ladder(k, 0, "back", 1.2, [-4.6, -3.95, 1.8, 0.9, 0.6, -5.1, -3.95], tile)       # the tub's rim + shower pipes
-	_deco(k, Vector3(1.6, 0.05, 0.7), Vector3(-4.6, 0.62, -3.95), Color(0.6, 0.85, 0.95))
-	_r_stack(k, 1, [[6.5, -2.6, 1.0, 0.7, 0.9, "go"], [5.6, -4.2, 0.7, 0.6, 1.5, "jump", 5.6, -4.1],
-		[4.0, -4.15, 0.7, 0.6, 1.9, "jump", 4.0, -4.05]], Vector3(0, 0, 1.4), tile)     # vanity -> cabinet -> shelf
-	_r_rope(k, 2, 1.9, [-3.4, 2.4, 0.8, 0.8, 1.0, -3.3, 2.4], Color(0.6, 0.75, 0.9))   # hamper + towel rope
-	_deco(k, Vector3(0.9, 0.7, 0.05), Vector3(6.5, 1.6, -HZ + 0.03), Color(0.75, 0.85, 0.95))   # mirror
-	_blk(k, -3.0, -4.2, 0.8, 0.6, 1.6, Color(0.85, 0.9, 0.92))                           # linen cabinet
-
-
-func _f_study(k: int) -> void:
-	_r_holds(k, 0, "right", 3.2, -0.9, 0.8, [7.5, 1.6, 1.0, 1.0, 0.9, 7.35, 1.6], WOOD, Color(0.4, 0.45, 0.38))   # desk + climbing wall
-	_r_stack(k, 1, [[-2.2, -4.2, 0.5, 0.6, 0.8, "go", -2.2, -4.1], [-0.95, -4.2, 0.5, 0.6, 1.3, "jump", -0.95, -4.1],
-		[0.5, -4.2, 0.5, 0.6, 1.9, "jump", 0.5, -4.1]], Vector3(0, 0, 1.4), Color(0.55, 0.58, 0.6))   # filing cabinets
-	_r_rope(k, 2, 2.0, [-3.8, 2.4, 0.8, 0.8, 1.3, -3.85, 2.4], DARK_WOOD)               # bookshelf + rope (a long jump)
-	_blk(k, -3.5, -4.1, 2.2, 0.8, 0.75, WOOD)                                            # desk
-	_deco(k, Vector3(0.7, 0.45, 0.4), Vector3(-3.5, 0.98, -4.1), Color(0.15, 0.15, 0.17))
+func _f_library(k: int) -> void:
+	var books := [Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.3), Color(0.7, 0.55, 0.2)]
+	_deco(k, Vector3(6.0, 0.02, 4.0), Vector3(-6.0, 0.01, -1.0), Color(0.45, 0.12, 0.12))   # rug
+	# A: desk -> filing cabinet -> the gallery along the left wall -> the library ladder into the hatch.
+	_blk(k, -8.7, -0.5, 1.8, 1.0, 0.8, WOOD)                                           # desk
+	_blk(k, -10.4, -0.8, 0.8, 0.8, 2.6, Color(0.5, 0.52, 0.55))                         # filing cabinet
+	_blk(k, -12.05, -2.5, 0.9, 7.0, 4.4, DARK_WOOD, 4.1)                                # gallery
+	var xa := _x_ladder(k, 0, "w", 4.4, 4.4, WOOD)
+	_route(k, [_go(k, -8.7, 0.8, -0.5), _go(k, -10.4, 2.6, -0.8), _go(k, -12.0, 4.4, -1.0), xa])
+	# B: reading chair -> book stacks, each higher, with gaps -> the last stack under the hatch.
+	_blk(k, -1.1, -1.5, 1.0, 1.0, 1.0, Color(0.5, 0.25, 0.2))                           # reading chair
+	var stacks := [[0.4, 0.8, 1.8, 2.4], [2.3, 0.6, 1.4, 3.8], [4.1, 0.6, 1.4, 5.4], [6.4, 1.2, 1.4, TOPP]]
+	for i in stacks.size():
+		var s: Array = stacks[i]
+		_blk(k, s[0], -1.5, s[1], s[2], s[3], books[i % books.size()])
+	_route(k, [_go(k, -1.1, 1.0, -1.5), _go(k, 0.4, 2.4, -1.5), _jp(k, 2.3, 3.8, -1.5), _jp(k, 4.1, 5.4, -1.5),
+		_jp(k, 6.4, TOPP, -1.5), _up(k, 6.4, -3.1)])
+	# C: footstool -> a rope up to the reading balcony -> the balcony's holds sideways into the hatch.
+	_blk(k, 3.4, 5.6, 0.8, 0.8, 0.6, Color(0.5, 0.25, 0.2))                            # footstool
+	_rope(k, 2.4, 6.0, 1.8, 4.5)
+	_wshelf(k, "s", 0.9, 1.8, 0.9, 4.2, DARK_WOOD)                                      # reading balcony
+	var xc := _x_holds(k, 2, "s", 4.4, 1.6, 5.2, 4.2, Vector2(1.0, 7.0), Color(0.3, 0.2, 0.12))
+	_route(k, [_go(k, 3.4, 0.6, 5.6), _clmb(k, 2.4, 0.6, 6.0, Vector3.ZERO, 1.8, 4.5), _go(k, 1.0, 4.2, 7.0), xc])
+	# Decoys: the other gallery with its rolling ladder, a loft over the reading nook, a bell rope.
+	_blk(k, 12.05, -4.0, 0.9, 4.0, 4.4, DARK_WOOD, 4.1)
+	_ladder(k, Vector3(11.55, 0, -4.0), Vector3(-1, 0, 0), 0.0, WOOD, 4.7)
+	_decoy(k, "right gallery", Vector3(12.0, 4.4, -4.0))
+	_plat(k, 9.5, -6.7, 3.0, 1.6, 4.0, WOOD)                                           # reading loft
+	_ladder(k, Vector3(9.5, 0, -5.9), Vector3(0, 0, 1), 0.0, WOOD, 4.3)
+	_decoy(k, "reading loft", Vector3(9.5, 4.0, -6.7))
+	_rope(k, -8.5, 3.0, 1.8, 6.0)
+	_decoy(k, "bell rope", Vector3(-8.5, 6.0, 3.0))
+	_solid(k, Vector3(1.0, 1.6, 1.0), Vector3(-5.0, 0.8, 4.5), Color(0.4, 0.3, 0.2))     # the globe stand
 
 
 func _f_attic(k: int) -> void:
 	var beam := Color(0.5, 0.36, 0.22)
-	_r_ladder(k, 0, "left", 1.6, [-5.6, -0.5, 0.8, 0.9, 0.9, -5.8, -0.5], Color(0.45, 0.3, 0.2))   # old trunk + pull-down ladder
-	_r_stack(k, 1, [[-1.5, 2.4, 0.8, 0.8, 0.9, "go"], [-0.3, 2.4, 0.5, 0.5, 1.4, "jump"], [0.85, 2.4, 0.5, 0.5, 1.6, "jump"],
-		[2.0, 2.4, 0.5, 0.5, 1.9, "jump"]], Vector3(0, 0, -1.3), beam)                    # crate + posts
-	_r_rope(k, 2, 1.6, [5.5, -1.9, 0.9, 0.8, 1.2], Color(0.6, 0.45, 0.3))               # crate stack + rope
-	for x in [-6.0, -2.0, 2.0, 6.0]:
-		_deco(k, Vector3(0.25, 0.25, HZ * 2), Vector3(x, CLEAR - 0.13, 0), beam)          # rafters
-
-
-func _f_loft(k: int) -> void:
-	_r_holds(k, 0, "back", 3.6, 1.2, 1.0, [-2.8, -3.9, 0.8, 0.8, 1.0, -2.8, -3.8], Color(0.5, 0.4, 0.32), Color(0.62, 0.32, 0.25))   # chimney breast
-	_r_rope(k, 1, 2.0, [5.4, 2.4, 0.5, 0.5, 1.4], Color(0.45, 0.35, 0.25))              # post + rope (long jump)
-	_r_stack(k, 2, [[-3.8, 1.6, 0.6, 0.6, 0.8, "go"], [-4.9, 1.6, 0.5, 0.5, 1.4, "jump"], [-6.5, 1.6, 0.5, 0.5, 1.9, "jump"]],
-		Vector3(0, 0, -1.2), Color(0.55, 0.45, 0.35))                                    # boxes with gaps
-	_blk(k, 3.6, -4.1, 1.2, 0.7, 1.8, Color(0.4, 0.3, 0.22))                             # old wardrobe
-	_blk(k, -2.0, 3.0, 0.8, 0.8, 1.2, Color(0.62, 0.46, 0.28))                           # crates
+	for x in [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]:
+		_deco(k, Vector3(0.3, 0.3, HZ * 2), Vector3(x, CLEAR - 0.15, 0), beam)          # rafters
+	_deco(k, Vector3(HX * 2, 0.3, 0.3), Vector3(0, CLEAR - 0.45, 0), beam)              # ridge
+	# A: trunk -> box pile -> wardrobe -> the collar beam -> the rope through the roof hatch.
+	_blk(k, -3.4, -7.0, 1.2, 0.8, 0.8, Color(0.45, 0.3, 0.2))                          # trunk
+	_blk(k, -5.0, -7.0, 1.2, 1.0, 2.2, Color(0.75, 0.6, 0.4))                          # boxes
+	_blk(k, -6.8, -7.05, 1.2, 0.9, 3.6, Color(0.4, 0.3, 0.22))                         # wardrobe
+	_blk(k, -7.0, -5.6, 6.0, 0.6, 5.2, beam, 4.9)                                      # collar beam
+	var xa := _x_rope(k, 0, 6.0, 5.2)
+	_route(k, [_go(k, -3.4, 0.8, -7.0), _go(k, -5.0, 2.2, -7.0), _go(k, -6.8, 3.6, -7.05), _go(k, -6.8, 5.2, -5.6), xa])
+	# B: crate -> dresser -> old wardrobe -> the second beam -> a crate on a hanging shelf under the hatch.
+	_blk(k, 1.5, 3.5, 1.0, 1.0, 1.0, Color(0.62, 0.46, 0.28))                          # crate
+	_blk(k, 3.4, 3.5, 1.2, 1.2, 2.4, Color(0.55, 0.42, 0.3))                           # dresser
+	_blk(k, 5.2, 5.4, 1.0, 1.2, 4.0, Color(0.4, 0.3, 0.22))                            # old wardrobe
+	_blk(k, 6.4, 6.05, 0.6, 2.9, 5.6, beam, 5.3)                                       # beam
+	_hang(k, 8.0, 3.5, 2.0, 2.0, TOPP, Color(0.62, 0.46, 0.28))                        # hanging shelf
+	_route(k, [_go(k, 1.5, 1.0, 3.5), _go(k, 3.4, 2.4, 3.5), _jp(k, 5.2, 4.0, 5.4), _go(k, 6.4, 5.6, 5.4),
+		_jp(k, 8.0, TOPP, 3.5), _up(k, 8.0, 1.9)])
+	# C: steamer trunks -> a hanging lamp -> the iron rungs up the chimney into the hatch.
+	_blk(k, 9.5, -7.05, 1.0, 0.9, 1.2, Color(0.45, 0.3, 0.2))
+	_blk(k, 10.8, -7.1, 0.8, 0.8, 2.8, Color(0.5, 0.35, 0.25))
+	_hang(k, 10.4, -5.0, 0.8, 0.8, 4.2, Color(0.95, 0.85, 0.5))                       # lamp
+	_deco(k, Vector3(0.04, CLEAR, 2.4), Vector3(HX - 0.06, CLEAR * 0.5, -5.0), Color(0.62, 0.32, 0.25))   # chimney breast
+	var xc := _x_ladder(k, 2, "e", 6.2, 4.2, Color(0.25, 0.25, 0.27))
+	_route(k, [_go(k, 9.5, 1.2, -7.0), _go(k, 10.8, 2.8, -7.1), _jp(k, 10.4, 4.2, -5.0), xc])
+	# Decoys: a rope from the ridge, a ladder to a storage platform, a climbing wall to a ledge.
+	_rope(k, 0.0, -1.0, 2.0, 6.5)
+	_decoy(k, "ridge rope", Vector3(0.0, 6.5, -1.0))
+	_plat(k, -11.0, 6.0, 3.0, 3.0, 4.8, WOOD)                                          # storage platform
+	_ladder(k, Vector3(-11.0, 0, 4.5), Vector3(0, 0, -1), 0.0, WOOD, 5.1)
+	_decoy(k, "storage platform", Vector3(-11.0, 4.8, 6.0))
+	_holds(k, Vector3(-HX + 0.05, 0, 1.5), Vector3(1, 0, 0), 2.6, 0.4, Color(0.55, 0.45, 0.35), 4.3)
+	_wshelf(k, "w", 1.5, 2.6, 0.8, 4.0, beam)
+	_decoy(k, "rafter ledge", Vector3(-12.1, 4.0, 1.5))
 
 
 func _f_roof(k: int) -> void:
@@ -675,25 +969,21 @@ func _f_roof(k: int) -> void:
 	# parapets
 	for s in [-1.0, 1.0]:
 		_deco(k, Vector3(0.3, 1.0, HZ * 2 + 0.6), Vector3(s * (HX + 0.15), 0.2, 0), Color(0.6, 0.6, 0.62))
-	_deco(k, Vector3(HX * 2 + 0.6, 1.0, 0.3), Vector3(0, 0.2, -HZ - 0.15), Color(0.6, 0.6, 0.62))
-	_deco(k, Vector3(HX * 2 + 0.6, 0.5, 0.15), Vector3(0, 0.25, HZ + 0.08), Color(0.6, 0.6, 0.62))
+		_deco(k, Vector3(HX * 2 + 0.6, 1.0, 0.3), Vector3(0, 0.2, s * (HZ + 0.15)), Color(0.6, 0.6, 0.62))
 	# the water tower: four legs, the tank (top TANK_TOP), a ladder up its front
-	var tc := Vector3(-2.5, 0, -1.0)
+	var tc := Vector3(-1.0, 0, 1.0)
 	for lx in [-1.15, 1.15]:
 		for lz in [-1.15, 1.15]:
-			Build.box(self, Vector3(0.2, 2.8, 0.2), Vector3(tc.x + lx, B + 1.4, tc.z + lz), Color(0.35, 0.25, 0.2))
+			Build.box(_par, Vector3(0.2, 2.8, 0.2), Vector3(tc.x + lx, B + 1.4, tc.z + lz), Color(0.35, 0.25, 0.2))
 	_blk(k, tc.x, tc.z, 2.6, 2.6, TANK_TOP - B, Color(0.62, 0.42, 0.28), 2.8)
 	_deco(k, Vector3(2.8, 0.15, 2.8), Vector3(tc.x, 2.85, tc.z), Color(0.3, 0.3, 0.32))
 	_ladder(k, Vector3(tc.x, 0, tc.z + 1.32), Vector3(0, 0, 1), 0.0, Color(0.7, 0.7, 0.72), TANK_TOP - B + 0.3)
-	if not Net.dedicated:
-		var l := Build.label(self, "▲", Vector3(tc.x, B + 3.5, tc.z + 1.6), 72, Color(0.35, 1.0, 0.45, 0.85))
-		l.outline_size = 8
-	_route(k, [_wp(k, tc.x + 1.4, 0.0, tc.z + 2.2, "go"), _wp(k, tc.x, 0.0, tc.z + 1.32, "climb", Vector3(0, 0, 1), Vector3(tc.x, TANK_TOP, tc.z))])
+	_route(k, [_go(k, tc.x + 1.4, 0.0, tc.z + 2.2), _clmb(k, tc.x, 0.0, tc.z + 1.32, Vector3(0, 0, 1), 0.0, TANK_TOP - B + 0.3, Vector3(tc.x, TANK_TOP, tc.z))])
 	# AC units and the chimney
-	_blk(k, 3.0, 1.0, 1.4, 1.0, 1.2, Color(0.75, 0.78, 0.8))
-	_blk(k, 4.8, -2.5, 1.2, 1.2, 1.2, Color(0.75, 0.78, 0.8))
-	_blk(k, 5.0, -3.8, 1.2, 1.2, 3.0, Color(0.62, 0.32, 0.25))
-	_blk(k, -6.0, -3.2, 1.0, 1.0, 1.1, Color(0.75, 0.78, 0.8))
+	_blk(k, 4.0, 3.0, 1.4, 1.0, 1.2, Color(0.75, 0.78, 0.8))
+	_blk(k, 5.8, -2.5, 1.2, 1.2, 1.2, Color(0.75, 0.78, 0.8))
+	_blk(k, 11.6, 4.8, 1.2, 2.4, 3.0, Color(0.62, 0.32, 0.25))
+	_blk(k, -9.0, 4.2, 1.0, 1.0, 1.1, Color(0.75, 0.78, 0.8))
 
 
 # ------------------------------------------------------------------ lava look (client)
@@ -790,14 +1080,15 @@ func _tier(n: int) -> int:
 func round_spawn(_pid: int, i: int) -> Vector3:
 	if Net.lab.begins_with("lava_shot_f"):
 		var k := clampi(int(Net.lab.substr(11)), 0, NF)
-		var fx: Array = fixtures.filter(func(f): return int(f.k) == k)
+		var rs: Array = routes[k]
 		if i == 0:
-			return Vector3(0.5, k * FH + 1.0, 3.6)
-		if not fx.is_empty():
-			return (fx[i % fx.size()].p as Vector3) + Vector3.UP * 1.0
+			return Vector3(0.0, k * FH + 1.0, 0.0)
+		if not rs.is_empty():
+			var w0: Dictionary = rs[(i - 1) % rs.size()][0]
+			return (w0.p as Vector3) + Vector3.UP * 0.95
 	var row := i / 8
 	var col := i % 8
-	return Vector3(-5.6 + col * 1.6 + row * 0.8, 1.0, 3.2 + row * 0.8)
+	return Vector3(-7.0 + col * 1.6 + row * 0.8, 1.0, 4.2 + row * 0.9)
 
 
 func _match_decided() -> bool:
@@ -853,12 +1144,14 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam":
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
 		elif Net.lab == "lava_pace":
 			_lab_pace()
+		elif Net.lab == "lava_decoys":
+			_lab_decoys()
 	elif Net.lab == "lava_routes":
 		round_time = 999.0
 		_lab_routes_setup()
@@ -891,7 +1184,30 @@ func _spawn_floor(k: int) -> void:
 	var lay: Array = FURN[k]
 	for i in mini(want, lay.size()):
 		var L: Array = lay[i]
+		if _furn_blocked(k, L):
+			continue
 		_spawn_piece(L[0], Vector3(L[1], _B(k) + float(L[4]), L[2]), L[3], k)
+
+
+## A furniture slot that would sit inside a fixture, or over a hatch of the floor below (it'd fall through).
+func _furn_blocked(k: int, L: Array) -> bool:
+	var s: Vector3 = KINDS[L[0]].size
+	var r := maxf(s.x, s.z) * 0.5 + 0.1
+	var at := Rect2(float(L[1]) - r, float(L[2]) - r, r * 2.0, r * 2.0)
+	for f in fixtures:
+		if int(f.k) != k:
+			continue
+		var fs: Vector3 = f.s
+		var fp: Vector3 = f.p
+		if fp.y - fs.y > _B(k) + float(L[4]) + s.y + 0.3:
+			continue   # high up: it goes under it
+		if at.intersects(Rect2(fp.x - fs.x * 0.5, fp.z - fs.z * 0.5, fs.x, fs.z)):
+			return true
+	if k > 0:
+		for h in HOLES[k - 1]:
+			if at.intersects(Rect2(float(h[0]) - float(h[2]) * 0.5 - 0.3, float(h[1]) - float(h[3]) * 0.5 - 0.3, float(h[2]) + 0.6, float(h[3]) + 0.6)):
+				return true
+	return false
 
 
 func _clear_pieces() -> void:
@@ -937,7 +1253,7 @@ func server_tick(dt: float) -> void:
 	_bt += dt
 	var drive := Net.lab.begins_with("lava_climb") or Net.lab == "lava_routes"
 	for pid in my_bots:
-		game.inputs[pid] = bot_input(pid, _bt) if drive or Net.lab.begins_with("lava_shot") and phase != "play" else {"m": Vector2.ZERO, "b": 0}
+		game.inputs[pid] = bot_input(pid, _bt) if drive or Net.lab.begins_with("lava_shot") else {"m": Vector2.ZERO, "b": 0}
 	if Net.lab.begins_with("lava_climb"):
 		game.inputs[1] = bot_input(1, _bt)
 	super.server_tick(dt)
@@ -984,26 +1300,22 @@ func _lava_tick(dt: float) -> void:
 		if below:
 			return
 		_pause = 0.0
-	var y0 := lava_y
 	lava_y = minf(LAVA_TOP, lava_y + lava_rate(lava_y, below) * dt)
 	# hatches open when the lava gets OPEN_H deep on their floor
 	for f in NF:
 		if lk[f] == 0 and lava_y >= f * FH + OPEN_H:
 			_open(f)
-	if y0 < 0.0 and lava_y >= 0.0 and not _said.has("lava"):
-		_said["lava"] = true
-		game.announce("THE FLOOR IS LAVA!", true)
 
 
+## Floor f's hatches open (no banner: the lids swing up with a clunk, dust puffs down, daylight spills in).
 func _open(f: int) -> void:
 	lk[f] = 1
 	_open_t[f] = _clock
-	_pause = PAUSE
+	_pause = PAUSES[f]
 	_apply_lids()
 	_spawn_floor(f + 1)
-	game.announce("OPEN!", true)
 	for h in HOLES[f]:
-		game.fx("poof", Vector3(float(h[0]), f * FH + CLEAR - 0.1, float(h[1])), 0.8)
+		game.fx("poof", Vector3(float(h[0]), f * FH + CLEAR - 0.3, float(h[1])), 0.8)
 	_send_state()
 
 
@@ -1035,15 +1347,22 @@ func round_tick(dt: float) -> void:
 	if Net.lab == "lava_unstuck":
 		_lab_unstuck()
 		return
+	if Net.lab == "lava_cam":
+		_lab_cam_tick()
+		return
 	if Net.lab == "lava_touch":
 		_lab_touch_tick(dt)
 	elif Net.lab.begins_with("lava_shot"):
-		var k := clampi(int(Net.lab.substr(11)), 0, NF - 1) if Net.lab.begins_with("lava_shot_f") else 0
-		lava_y = _B(k) + minf(_clock * 0.3, 0.15)
+		# screenshots: the lava on floor k's floor, its hatches opening after a second, bots climbing its routes
+		var k := clampi(int(Net.lab.substr(11)), 0, NF) if Net.lab.begins_with("lava_shot_f") else 0
+		lava_y = _B(k) + 0.05 if k > 0 or _clock > 1.0 else LAVA0
+		for p in players():
+			_lab_safe[p.peer_id] = true
 		for f in NF:
-			if f <= k and lk[f] == 0:
+			if (f < k or f == k and _clock > 1.0) and lk[f] == 0:
 				lk[f] = 1
 				_apply_lids()
+				_send_state()
 		if Net.lab == "lava_shot_tower":
 			lava_y = 6.5
 		return
@@ -1301,7 +1620,6 @@ func _hotfoot(p) -> void:
 	p.linear_velocity = Vector3(side.x, 6.5, side.z)
 	p.last_v = p.linear_velocity
 	game.fx("fire", pos + Vector3.DOWN * 0.6, 0.8)
-	game.announce("OW! %s" % pname_of(pid))
 	_send_state()
 
 
@@ -1335,7 +1653,7 @@ func _toast(p, how := "toasted") -> void:
 
 
 func _to_bench(p) -> void:
-	respawn(p, Vector3(randf_range(0.5, 4.0), _B(6) + 1.2, 3.8))
+	respawn(p, BENCH + Vector3(randf_range(-3.0, 3.0), 1.2, randf_range(-3.0, 3.0)))
 
 
 func _to_lurker(p, at = null) -> void:
@@ -1724,6 +2042,7 @@ func _process(dt: float) -> void:
 	_cl_y = lerpf(_cl_y, want, 1.0 - exp(-6.0 * dt)) if absf(_cl_y - want) < 1.0 else want
 	_lava_node.position.y = _cl_y
 	_lids_tick(dt)
+	_vis_tick()
 	_light_tick()
 	_pants_tick()
 	_eyes_tick()
@@ -1732,45 +2051,41 @@ func _process(dt: float) -> void:
 
 func _lids_tick(dt: float) -> void:
 	var l: Array = _cl.get("lk", [])
-	var top_open := -1
 	for f in mini(l.size(), lids.size()):
 		var open := int(l[f]) == 1
-		if open:
-			top_open = f
+		var was := int(_cl_lk[f]) == 1
 		for L in lids[f]:
 			var piv: Node3D = L.piv
-			piv.rotation.x = lerpf(piv.rotation.x, deg_to_rad(-100.0) if open else 0.0, 1.0 - exp(-5.0 * dt))
-			if open != (int(_cl_lk[f]) == 1):
-				if L.mat != null:
-					L.mat.albedo_color = Color(0.2, 1.0, 0.35) if open else Color(0.9, 0.15, 0.1)
-				if L.arrow != null:
-					L.arrow.modulate = Color(0.3, 1.0, 0.4, 1.0) if open else Color(0.9, 0.2, 0.15, 0.6)
-				if open and Audio.i != null:
-					Audio.at("clunk", L.c, 1.0)
+			piv.rotation.x = lerpf(piv.rotation.x, deg_to_rad(-100.0) if open else 0.0, 1.0 - exp(-2.5 * dt))
+			# daylight from the floor above spills down the gap as the lid swings up
+			var sp: SpotLight3D = L.spill
+			if sp != null:
+				sp.visible = open
+				sp.light_energy = lerpf(sp.light_energy, 3.0 if open else 0.0, 1.0 - exp(-1.5 * dt))
+			if open and not was and Audio.i != null:
+				Audio.at("clunk", L.c, 1.0)
 		_cl_lk[f] = 1 if open else 0
-	# light the newest open hatches from above
-	if _hole_lights.is_empty():
-		for i in 3:
-			var ol := OmniLight3D.new()
-			ol.light_color = Color(0.6, 1.0, 0.6)
-			ol.omni_range = 4.0
-			ol.light_energy = 1.4
-			ol.shadow_enabled = false
-			add_child(ol)
-			_hole_lights.append(ol)
-	for i in 3:
-		var ol: OmniLight3D = _hole_lights[i]
-		ol.visible = top_open >= 0 and top_open < NF and i < HOLES[top_open].size()
-		if ol.visible:
-			var h: Array = HOLES[top_open][i]
-			ol.global_position = Vector3(float(h[0]), top_open * FH + CLEAR - 0.6, float(h[1]))
+
+
+## Only the floors next to the camera are drawn (closed rooms: you can't see the others anyway). Everything
+## during the fly-over and the tower cutaway shot.
+func _vis_tick() -> void:
+	var k := 99
+	if game.rig != null and game.rig.cam != null and game.hud != null and not game.hud.last_hud.has("pregame") and Net.lab != "lava_shot_tower":
+		var cam: Camera3D = game.rig.close_cam if game.rig.close_cam.current else game.rig.cam
+		k = floor_of(cam.global_position.y - 1.0)
+	if k == _vis_k:
+		return
+	_vis_k = k
+	for i in _fl.size():
+		(_fl[i] as Node3D).visible = k == 99 or absi(i - k) <= 1 or (k >= NF - 1 and i == NF)
 
 
 func _light_tick() -> void:
 	if _lava_light == null:
 		_lava_light = OmniLight3D.new()
 		_lava_light.light_color = Color(1.0, 0.45, 0.15)
-		_lava_light.omni_range = 11.0
+		_lava_light.omni_range = 16.0
 		_lava_light.shadow_enabled = false
 		add_child(_lava_light)
 	_lava_light.visible = _cl_y > -0.5
@@ -1875,16 +2190,17 @@ func _hash01(a: float) -> float:
 var _bot_plan := {}   # pid -> {"k": floor, "r": route, "i": waypoint, "t": seconds on it, "go": clock to start}
 
 
-func _plan_for(pid: int, k: int) -> Dictionary:
+func _plan_for(pid: int, k: int, pos := Vector3.ZERO) -> Dictionary:
 	var pl: Dictionary = _bot_plan.get(pid, {})
 	if pl.is_empty() or int(pl.k) != k:
 		var rs: Array = routes[k]
-		# the least used route on this floor (ties: by a hash, so not everyone picks the same)
+		# the least used route on this floor, the nearer the better (ties: by a hash, so not everyone picks the same)
 		var r := 0
 		if not rs.is_empty():
 			var use: Array = []
 			for i in rs.size():
-				use.append(_hash01(pid * 7.3 + k * 1.9 + i) * 0.5)
+				var w0: Vector3 = rs[i][0].p
+				use.append(_hash01(pid * 7.3 + k * 1.9 + i) * 0.5 + Vector2(w0.x - pos.x, w0.z - pos.z).length() / 12.0)
 			for q in _bot_plan:
 				var o: Dictionary = _bot_plan[q]
 				if q != pid and int(o.get("k", -1)) == k and not toast.has(q) and int(o.r) < rs.size():
@@ -1895,6 +2211,15 @@ func _plan_for(pid: int, k: int) -> Dictionary:
 		pl = {"k": k, "r": r, "i": 0, "t": 0.0, "wait": 0.2 + _hash01(pid * 1.7 + k) * 1.6, "tries": 0}
 		_bot_plan[pid] = pl
 	return pl
+
+
+## The last perch of a route before its exit (bots wait there while the hatches are shut).
+func _wait_i(route: Array) -> int:
+	var wi := 0
+	for j in route.size() - 1:
+		if str(route[j].a) in ["go", "jump"]:
+			wi = j
+	return wi
 
 
 func bot_input(pid: int, t: float) -> Dictionary:
@@ -1908,7 +2233,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var pos: Vector3 = p.global_position
 	var feet := pos.y - 0.85
 	var k := floor_of(feet)
-	var pl := _plan_for(pid, k)
+	var pl := _plan_for(pid, k, pos)
 	var rs: Array = routes[k]
 	if rs.is_empty():
 		return {"m": Vector2.ZERO, "b": 0}
@@ -1920,12 +2245,14 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	pl.t = float(pl.t) + dt
 	var i := int(pl.i)
 	if not open:
-		i = 0
-		pl.i = 0
-		pl.t = 0.0
+		# hatches shut: climb as far as the route's last perch and wait there
+		var wi := _wait_i(route)
+		if i >= wi:
+			i = wi
+			pl.i = wi
+			pl.t = 0.0
 	elif float(pl.wait) > 0.0:
 		pl.wait = float(pl.wait) - dt
-		i = 0
 	if i >= route.size():
 		i = route.size() - 1
 	var w: Dictionary = route[i]
@@ -1949,7 +2276,10 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		"climb":
 			var n: Vector3 = w.n
 			var c: Vector3 = w.c
-			if p.climbing != null:
+			if p.climbing == null and p._mantle.is_empty() and grounded and feet > float(w.t) - 0.6 and i + 1 < route.size():
+				pl.i = i + 1   # topped out onto the perch it leads to
+				pl.t = 0.0
+			elif p.climbing != null:
 				if n == Vector3.ZERO:
 					var ax := Vector3(target.x - pos.x, 0, target.z - pos.z)
 					mv = ax.normalized() if ax.length() > 0.05 else Vector3.FORWARD
@@ -2199,8 +2529,8 @@ func _lab_pace() -> void:
 		t += dt
 		if f_next < NF and y >= f_next * FH + OPEN_H:
 			opens.append(snappedf(t, 0.1))
+			pause = PAUSES[f_next]
 			f_next += 1
-			pause = PAUSE
 		if roof_t < 0.0 and y >= NF * FH + OPEN_H:
 			roof_t = t
 		if tank_t < 0.0 and y >= TANK_TOP:
@@ -2209,15 +2539,18 @@ func _lab_pace() -> void:
 	for i in opens.size():
 		var next_t: float = opens[i + 1] if i + 1 < opens.size() else roof_t
 		windows.append(snappedf(next_t - float(opens[i]), 0.1))
-	lab_m = {"opens": opens, "windows": windows, "roof_s": snappedf(roof_t, 0.1), "tank_s": snappedf(tank_t, 0.1),
+	lab_m = {"opens": opens, "windows": windows, "pauses": PAUSES, "roof_s": snappedf(roof_t, 0.1), "tank_s": snappedf(tank_t, 0.1),
 		"round_time": round_time if round_time < 900 else ROUND_SECS}
 	var fails: Array = []
-	if roof_t < 150.0 or roof_t > 230.0:
-		fails.append("the lava reaches the roof at %.0f s (want 150-230)" % roof_t)
+	if roof_t < 200.0 or roof_t > 300.0:
+		fails.append("the lava reaches the roof at %.0f s (want 200-300)" % roof_t)
 	if tank_t > ROUND_SECS - 10.0:
 		fails.append("the clock runs out before the lava tops the water tower")
+	for i in PAUSES.size():
+		if float(PAUSES[i]) < 5.0 or float(PAUSES[i]) > 10.0:
+			fails.append("floor %d's pause is %.1f s (want 5-10)" % [i + 1, float(PAUSES[i])])
 	for i in windows.size():
-		if float(windows[i]) < 12.0:
+		if float(windows[i]) < 25.0:
 			fails.append("floor %d's window is only %.1f s" % [i + 1, float(windows[i])])
 	for i in range(1, windows.size()):
 		if float(windows[i]) > float(windows[i - 1]) + 0.05:
@@ -2288,7 +2621,7 @@ func _lab_routes_tick(_dt: float) -> void:
 				pl.r = int(e.r)
 				pl.tries = 0
 			left += 1
-	if left == 0 or _clock > 22.0:
+	if left == 0 or _clock > 45.0:
 		var fails: Array = []
 		var times := {}
 		for pid in _lr:
@@ -2303,6 +2636,184 @@ func _lab_routes_tick(_dt: float) -> void:
 		if not fails.is_empty():
 			lab_m["FAIL"] = "a bot couldn't climb: " + ", ".join(PackedStringArray(fails))
 		lab_report()
+
+
+## lava_decoys: every floor has at least three climbables that lead nowhere, and each really is a dead end:
+## from the top of it no exit and no higher perch or climb of a real route is in reach (pure geometry, with
+## generous reach: a running jump clears 5.5 m on the flat, 1.8 m less per metre up, nothing over 2.8 m up;
+## a hatch rim within 3.3 m over you and 1.2 m to the side counts as reachable).
+func _lab_decoys() -> void:
+	var fails: Array = []
+	var per: Array = []
+	var ways: Array = []
+	for k in NF:
+		var ds: Array = decoys[k]
+		per.append(ds.size())
+		ways.append(routes[k].size())
+		if ds.size() < 3:
+			fails.append("floor %d has only %d decoys" % [k + 1, ds.size()])
+		if routes[k].size() < 2:
+			fails.append("floor %d has only %d ways up" % [k + 1, routes[k].size()])
+		for d in ds:
+			var why := _decoy_leak(k, d.p)
+			if why != "":
+				fails.append("F%d %s: %s" % [k + 1, d.what, why])
+	lab_m = {"decoys": per, "routes": ways}
+	if not fails.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
+	lab_report()
+
+
+static func _reach(gap: float, dy: float) -> bool:
+	if dy > 2.8:
+		return false
+	return gap <= 5.5 - 1.8 * maxf(dy, 0.0)
+
+
+static func _rect_dist(p: Vector3, r: Rect2) -> float:
+	var dx := maxf(maxf(r.position.x - p.x, 0.0), p.x - r.end.x)
+	var dz := maxf(maxf(r.position.y - p.z, 0.0), p.z - r.end.y)
+	return Vector2(dx, dz).length()
+
+
+## Why the top of a decoy at P (world) isn't a dead end, or "".
+func _decoy_leak(k: int, P: Vector3) -> String:
+	var B := _B(k)
+	for i in HOLES[k].size():
+		var h: Array = HOLES[k][i]
+		var hr := Rect2(float(h[0]) - float(h[2]) * 0.5, float(h[1]) - float(h[3]) * 0.5, h[2], h[3])
+		if B + FH - P.y <= 3.3 and _rect_dist(P, hr) <= 1.2:
+			return "hatch %d in reach" % i
+	for r in routes[k].size():
+		for w in routes[k][r]:
+			var a := str(w.a)
+			if a == "go" or a == "jump":
+				var wp: Vector3 = w.p
+				var dy := wp.y - P.y
+				if dy < -0.5:
+					continue
+				var rr := Rect2(wp.x - 0.3, wp.z - 0.3, 0.6, 0.6)
+				for f in fixtures:
+					var fp: Vector3 = f.p
+					var fs: Vector3 = f.s
+					if int(f.k) == k and absf(fp.y - wp.y) < 0.05 and absf(fp.x - wp.x) <= fs.x * 0.5 + 0.01 and absf(fp.z - wp.z) <= fs.z * 0.5 + 0.01:
+						rr = Rect2(fp.x - fs.x * 0.5, fp.z - fs.z * 0.5, fs.x, fs.z)
+						break
+				if _reach(_rect_dist(P, rr) - 0.35, dy):
+					return "route %d's perch at %.1f m in reach" % [r, wp.y - B]
+			elif a == "climb":
+				var box = null
+				var bd := 1.0
+				var mid := Vector3(w.p.x, (float(w.b) + minf(float(w.t), B + CLEAR)) * 0.5, w.p.z)
+				for c in climbs:
+					var cb: AABB = c.box
+					var d := _rect_dist(mid, Rect2(cb.position.x, cb.position.z, cb.size.x, cb.size.z))
+					if d < bd and mid.y >= cb.position.y - 0.5 and mid.y <= cb.end.y + 0.5:
+						bd = d
+						box = cb
+				if box == null:
+					return "route %d's climb has no climb volume" % r
+				var cb2: AABB = box
+				if P.y >= cb2.end.y - 0.3 or cb2.position.y - P.y > 3.0:
+					continue
+				var gap := _rect_dist(P, Rect2(cb2.position.x, cb2.position.z, cb2.size.x, cb2.size.z)) - 0.35
+				if _reach(gap, cb2.position.y - P.y - 1.2):
+					return "route %d's climb in reach" % r
+	return ""
+
+
+## lava_cam: the orbit camera (camera_rig.gd + this mode's cam_bounds) never ends up outside the room the
+## player is in: in the corners, on every perch of every route, half-way up every climb (against the wall),
+## under every hatch, looking down, level and up, all round.
+var _cm := {}
+const CAM_YAWS := [0.0, 90.0, 180.0, 270.0, 45.0]
+const CAM_PITCHES := [-70.0, -25.0, 10.0, 40.0]
+
+
+func _lab_cam_points() -> Array:
+	var out: Array = []
+	for k in NF:
+		var B := _B(k)
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				out.append([k, Vector3(sx * (HX - 0.5), B, sz * (HZ - 0.5)), "corner"])
+		for i in HOLES[k].size():
+			var h: Array = HOLES[k][i]
+			out.append([k, Vector3(h[0], B, h[1]), "under hatch %d" % i])
+		for r in routes[k].size():
+			for w in routes[k][r]:
+				var wp: Vector3 = w.p
+				if str(w.a) in ["go", "jump"]:
+					out.append([k, wp, "perch r%d" % r])
+				elif str(w.a) == "climb":
+					var y := clampf((float(w.b) + float(w.t)) * 0.5, B + 1.0, B + CLEAR - 1.9)
+					out.append([k, Vector3(wp.x, y, wp.z) + (w.n as Vector3) * 0.35, "climbing r%d" % r])
+	return out
+
+
+func _lab_cam_tick() -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null or _cm.get("done", false):
+		return
+	if game.rig == null:
+		lab_m = {"FAIL": "no camera (dedicated?)"}
+		_cm["done"] = true
+		lab_report()
+		return
+	if _cm.is_empty():
+		_cm = {"pts": _lab_cam_points(), "i": 0, "a": -1, "f": 0, "n": 0, "bad": [], "worst": 0.0, "short": 0}
+	_lab_safe[1] = true
+	lava_y = -20.0
+	var pts: Array = _cm.pts
+	var i := int(_cm.i)
+	if i >= pts.size():
+		lab_m = {"positions": pts.size(), "views": int(_cm.n), "outside": (_cm.bad as Array).size(), "worst_m": snappedf(float(_cm.worst), 0.01),
+			"arm_cut": int(_cm.short)}
+		if not (_cm.bad as Array).is_empty():
+			lab_m["FAIL"] = "camera outside the room: " + ", ".join(PackedStringArray((_cm.bad as Array).slice(0, 6)))
+		_cm["done"] = true
+		lab_report()
+		return
+	var pt: Array = pts[i]
+	var k: int = pt[0]
+	var feet: Vector3 = pt[1]
+	host.global_position = feet + Vector3.UP * 0.85
+	host.linear_velocity = Vector3.ZERO
+	host.gravity_scale = 0.0
+	var f := int(_cm.f)
+	var a := int(_cm.a)
+	var na := CAM_YAWS.size() * CAM_PITCHES.size()
+	if a < 0:
+		game.rig.global_position = host.global_position + Vector3.UP * 0.9
+		if f >= 6:
+			_cm.a = 0
+			_cm.f = 0
+		else:
+			_cm.f = f + 1
+		return
+	if f == 0:
+		game.rig.yaw = deg_to_rad(CAM_YAWS[a % CAM_YAWS.size()])
+		game.rig.pitch = CAM_PITCHES[a / CAM_YAWS.size()]
+	if f >= 4:
+		var cp: Vector3 = game.rig.cam.global_position
+		var B := _B(k)
+		var out := maxf(maxf(absf(cp.x) - HX, absf(cp.z) - HZ), maxf(B - cp.y, cp.y - (B + CLEAR)))
+		_cm.n = int(_cm.n) + 1
+		if game.rig.arm.spring_length < game.rig.dist * 0.95:
+			_cm.short = int(_cm.short) + 1
+		if out > 0.0:
+			_cm.worst = maxf(float(_cm.worst), out)
+			(_cm.bad as Array).append("F%d %s yaw %d pitch %d (%.2f m out)" % [k + 1, pt[2], int(CAM_YAWS[a % CAM_YAWS.size()]), int(CAM_PITCHES[a / CAM_YAWS.size()]), out])
+		a += 1
+		_cm.f = 0
+		if a >= na:
+			_cm.a = -1
+			_cm.i = i + 1
+			host.gravity_scale = 1.0
+		else:
+			_cm.a = a
+		return
+	_cm.f = f + 1
 
 
 ## lava_unstuck: unstuck never lifts you to a higher floor, and puts you on a dry perch.

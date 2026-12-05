@@ -1,30 +1,76 @@
 # THE FLOOR IS LAVA
 
-## 0. The tower (rework, built 2026-12-03): what the game is now
+## 0. The tower (rooms rework, built 2026-12-04): what the game is now
 
-Owner's playtest (2026-12-03): "there aren't enough places to jump and the jumping/climbing mechanics need a lot
-of work ... it's supposed to be a tower with like 10 floors with different designs each floor, not 4 levels next
-to each other." So the three side-by-side rooms are gone; sections 1-14 below are the original design (the lava
-physics, lurkers and touch rules in them still hold; rooms, best of 3, the fan/hang system, the cat, the power
-cut and the room gimmicks were cut).
+Owner's playtest (2026-12-03 night), on the dollhouse tower built the day before: "The climbing is much better,
+great job" but "the floors are too small and too easy"; "a large enclosed room where you had to find a path to
+the next floor, not a diorama/doll house style maybe 2-3x the current height and at least 1.5 wider (like you had
+no idea there was another floor while playing in it) i don't know how the camera angles work for this"; "more
+things to climb on per level, but not everything is a real path up"; "give like 5-10 seconds before the lava
+starts to rise again per floor. it felt pretty immediate"; "i don't want the arrows and Go or whatever notices
+that the next floor is open". The movement (jump feel, mantle, step up, climb volumes) is unchanged; the level,
+the camera and the pacing changed. Sections 1-14 below are the original three-room design (the lava physics,
+lurkers and touch rules in them still hold).
 
-**One climb is the match.** A ten-level house: 9 floors (garage, kitchen, kids' room, laundry, living room,
-bathroom, study, attic, loft) and the roof with a water tower. 2-16 players. Last one dry wins; the results
+**One climb is the match.** A house of 7 closed rooms stacked up, then the roof with a water tower: garage,
+kitchen, kids' room, laundry, living room, library, attic, roof. 2-16 players. Last one dry wins; the results
 rank everyone by the highest floor they stood on.
 
 | | |
 |---|---|
-| Shell | 16 x 9 m, floor to floor 4.0 m (3.7 m clear, 0.3 m slabs), open front (dollhouse), player-only barriers round it |
-| Hatches | three per ceiling (`HOLES`), lids shut (a collider) until the lava reaches that floor; then a red frame turns green, a big ▲ hangs under each, a green light shines down, the lid swings up |
-| Routes | three per floor, each a different kind: ladder, rope, climbing holds (go sideways into the hatch's column under the ceiling), stacked furniture steps. Small green ▲ mark every step of every route. Harder higher up: ladders that start higher, ropes further from their take-off, narrower steps with gaps |
-| Lava | grace 5 s; per floor: creeps (0.15 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses 3 s**, then surges (0.25 m/s on the garage, +0.02 per floor). When nobody dry is left below the next floor it runs at 0.9 m/s until it reaches that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.15 m/s until it drowns the water tower |
-| Timing (lava_pace) | hatches open at 14, 36, 57, 77, 97, 116, 135, 154, 172 s; the roof at ~3:10, the tank top at ~3:45; the clock is 5:00 |
-| Furniture | the old lava props (floaters tip, sinkers sink, wood burns), 4/6/8/10 per floor by head count, spawned when the floor below opens; floaters that rise to 1.8 m over their floor go (nobody fits on them under the ceiling) |
-| Rules kept | hot-foot then toast, lurkers (drag, splash, one swap), shoves. New: reaching a floor for the first time puts your pants out (the sprinkler) |
-| Pay | the usual win/played pay; fame "Made it to the roof", "First up" (most floors first), Lurker of the deep; shame "Pushed a friend in", "First one in" |
-| HUD | chips only: `LAVA F4`, `DRY 6/9`; the pants-on-fire and lurker key chips |
+| Rooms | 25 x 15 m inside (was 16 x 9: 1.56 x wider, 1.67 x deeper), 8.7 m to the ceiling (was 3.7: 2.35 x), floor to floor 9.0 m (0.3 m slabs). Walls on all four sides and a solid ceiling: inside a room you can't see any other floor. The outside is one house (cream siding); inside each floor has its own wall paint, floor, lamp colour and furniture |
+| Floors | **7 + the roof** (was 9 + roof), see "why 7" below. Garage (cinder block, car, hanging storage lofts, pallet rack), kitchen (checkerboard, tiled wall, cabinet staircase, island, pot rack), kids' room (pink, giant toy blocks, bunk beds, swing), laundry (aqua, washers, boiler, drain pipe, drying loft), living room (wallpaper, fireplace, chandelier, bookcase wall, curtains), library (green, galleries with rolling ladders, book stacks, reading balcony), attic (bare wood, rafters, collar beams, trunks) |
+| Exits | 3 hatches in every ceiling (`HOLES`), each a different kind of climb in a different part of the room: a ladder up the wall into it, a rope or pipe hanging down through it, a perch right under it to jump up and pull yourself over its rim (2.1 m), or climbing holds you climb and then traverse sideways into it. Shut (a collider and a plain wooden lid: a square in the ceiling) until the lava reaches that floor |
+| Real routes | 3 per floor (21 + the water tower), 3-6 moves each up 6.9-9 m: furniture steps of up to 1.8 m (jump and pull up), gaps of up to 1.4 m, ladders, ropes, pipes, climbing walls, hung platforms. Harder higher up: narrow book stacks with gaps, jumps onto hanging lamps, ropes you only reach from a beam, ladders that start 2 m over the last perch |
+| Decoys | 3-4 per floor (22): ladders to shelves that go nowhere, ropes and pipes that end under the ceiling, climbing walls up to a ledge, pendant lamps, a loft over the reading nook, the swing. Each is a real dead end (lab `lava_decoys`): from its top no hatch and no higher perch or climb of a real route is in reach |
+| Guidance | **none.** No ▲ markers on the routes, no ▲ under the hatches, no green lights, no red/green frames, no "OPEN!", no "GO!" (round_mode `quiet_go`), no "THE FLOOR IS LAVA!", no "OW!". A hatch opening shows in the world only: the lid swings up (slowly) with a clunk, a puff of dust falls, and daylight from the room above spills down the gap (a soft spotlight, warm white). Elimination lines (TOASTED, SWAP) stay. HUD: the chips `LAVA F4`, `DRY 6/9` and the pants-on-fire / lurker key chips |
+| Lava | grace 5 s; per floor: creeps (0.2 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses** (`PAUSES`: 9 s on the garage, 8, 8, 7, 7, 6, 6 on the attic) with the floor still dry, then surges up through the room (0.30 m/s on the garage, +0.025 per floor: 0.45 in the attic). When nobody dry is left below the next floor it runs at 1.2 m/s to that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.12 m/s until it drowns the water tower |
+| Furniture | the old lava props (floaters tip, sinkers sink, wood burns), 4/6/8/10 per floor by head count, spawned when the floor below opens (none inside a fixture or over a hatch below); floaters that rise to 6.8 m over their floor go |
+| Performance | colliders are boxes; climb volumes are boxes on their own layer; every floor's furnishing hangs under its own node and clients draw only the camera's floor and the ones next to it (`_vis_tick`), all of them during the fly-over. Lamps: 3 down-pointing spots per room, no shadows. Furniture only for the floors in play, as before. build_static is deterministic (no random placement; the holds' colours use a fixed seed) |
+| Rules kept | hot-foot then toast, lurkers (drag, splash, one swap), shoves; reaching a floor for the first time puts your pants out (the sprinkler) |
 
-**Climbing (core, scripts/entities/player.gd).** Every mode got: coyote time (0.12 s), a jump buffer (0.13 s),
+**Pacing (lab `lava_pace`, someone always below, 1-4 players).**
+
+| Floor | hatches open at | pause | window to the next floor |
+|---|---|---|---|
+| 1 garage | 0:11.5 | 9 s | 40.7 s |
+| 2 kitchen | 0:52 | 8 s | 37.6 s |
+| 3 kids' room | 1:30 | 8 s | 35.9 s |
+| 4 laundry | 2:06 | 7 s | 33.5 s |
+| 5 living room | 2:39 | 7 s | 32.0 s |
+| 6 library | 3:11 | 6 s | 29.9 s |
+| 7 attic | 3:41 | 6 s | 28.8 s |
+| roof | 4:10 | | the tank top drowns at 4:56 |
+
+The clock is 6:00. A window is: the pause (the floor is still dry: get onto something), ~27-18 s of surge (8 m
+of room), 5 s of creep (the last metre). A bot that knows its route climbs a floor in 3-19 s (`lava_routes`), so
+a player who has found the way has time; one who wanders onto a dead end with the lava coming doesn't.
+With everyone up, the FAST rule brings the lava after them, so good groups don't wait: the 8-bot match
+(`lava_climb`) ends at 2:43, 16 bots at 3:05; humans who have to find the routes take longer (5-6 min).
+
+**Why 7 floors, not 10.** Each room is now 9 m of climbing instead of 4 m, and finding the way takes time.
+Nine rooms at ~33 s each plus the roof would put the roof at ~5:30 and the end near 7 min even when everyone
+climbs well, and the later floors would blur together. Seven distinct rooms give the 5-6 minute match the
+owner asked for (4:10 to the roof, ~5:00 to drown the tank), with each floor's window still 29-41 s and the
+pause 6-9 s. The bathroom and the loft were cut and the study became the library.
+
+**Camera.** The orbit camera (scripts/camera_rig.gd) is a SpringArm3D on the player: its sphere stops at
+colliders, so in a closed room the walls, the ceiling and the furniture already keep it inside, except where the
+arm starts: the pivot rides 1.75-2.45 m over your feet, which pokes into the ceiling on a high perch, and an open
+hatch is a hole the arm went straight through when you looked down from under it (the lab without the hook: 171
+of 2760 views outside the room, up to 7 m out, in the room above or behind a wall). The fix is a small opt-in core
+hook: a mode can define `cam_bounds(focus) -> AABB`; the rig keeps the pivot inside that box and shortens the arm
+where its ray leaves the box (0.35 m margin); modes without the method are untouched. This mode returns the room
+of the floor the pivot is on (feet + 0.75 m, so a lurker gets the room the lava is in; the roof is open air: no
+box). Looking up at an exit: the camera swings under you and the arm shortens (rig as before, up to +40°); under
+a low ceiling it pulls in; in corners and on ladders against a wall it stays between you and the wall. No wall
+fading is needed: nothing outside the room is ever between the camera and you, and furniture in between stops
+the spring arm as before. Default view: 7.5 m, pitch -10° (was 8.5 m, -16°) to see more of the room.
+Lab `lava_cam`: 138 places (every corner, every perch of every route, half-way up every climb against its wall,
+under every hatch) x 5 yaws x 4 pitches (-70, -25, +10, +40): the camera is never outside the room (0 of 2760).
+
+**Climbing (core, scripts/entities/player.gd).** Unchanged since 2026-12-03. Every mode got: coyote time
+(0.12 s), a jump buffer (0.13 s),
 four extra ground rays round the feet for "can I jump" (edges, small perches), no friction while airborne or
 just after a jump, and no walk force into static walls (that push's friction killed jumps made against a wall:
 0.22 m instead of 1.29 m, and held you on walls in the air). Opt-in per mode (`p.parkour = true`, only this game):
@@ -69,21 +115,19 @@ game); every other mode keeps its jump, wobble and ring. Tuning block in player.
 | turnaround on the ground (to -5 m/s) | 0.12 s | 0.12 s |
 | body tilt during runs and jumps | wobbles | 0.0° |
 
-The tower: every route still climbable by a bot (`lava_routes` 28/28, times as before); the full held jump is
-0.13 m higher than before (the mantle reach still can't take a 3.4 m wall, even sprinting), so no step becomes
-skippable that wasn't.
 
-**Bots** follow the routes (waypoints go / jump / climb / up), pick the least used route on their floor, wait on
-its first step until the hatches open, and give up a stuck route after two tries.
+**Bots** follow the routes (waypoints go / jump / climb / up; a climb in the middle of a route ends when they
+stand on what it led to), pick the least used and nearest route on their floor, climb it up to its last perch
+while the hatches are shut and wait there, and give up a stuck route after two tries.
 
-**Labs** (META.labs): `lava_moves` (jump height 1.29 m without parkour, mantles 2.2 / 2.6 / running 2.6, no 3.4,
-step 1 m in 1.1 s, coyote yes at 0.08 s / no at 0.3 s, buffer, edge jump, 6 m ladder in 2.6 s, rope + top-out,
-rope leap, air control 4.9 vs 3.2 m/s, no wall stick, 0.6 m perch landing), `lava_routes` (a bot climbs every one
-of the 28 routes), `lava_pace`, `lava_climb` (8 bots), `lava_climb_16`, `lava_float`, `lava_touch`,
-`lava_unstuck` (never lifts you a floor), `lava_jump_feel` (the jump-feel numbers above, tilt),
-`lava_jump_net` (a real `--join` client presses jump: held jumps full, taps short; ~1-2 min, the client loads the
-tower). Parkour tests in `lava_moves` hold jump 0.6 s (a tap is a short hop now); its parkour jump is 1.42 m. Screenshots: `--lab=lava_shot_f<k>` (floor k, lava just over its
-floor, bots on its perches) and `--lab=lava_shot_tower` with `--cam=0,20,52,0,19,0`.
+**Labs** (META.labs): `lava_moves`, `lava_jump_feel`, `lava_jump_net` (movement, unchanged), `lava_routes` (a bot
+climbs every one of the 22 routes, 45 s each at most), `lava_decoys` (3+ decoys and 2+ routes per floor; every
+decoy a dead end), `lava_cam` (the camera never leaves the room), `lava_pace` (the table above; pauses 5-10 s,
+windows >= 25 s, roof at 200-300 s, the tank drowned before the clock), `lava_climb` (8 bots), `lava_climb_16`,
+`lava_float`, `lava_touch`, `lava_unstuck` (never lifts you a floor). Labs park spare players on a bench outside
+the house (`BENCH`). Screenshots: `--lab=lava_shot_f<k>` (floor k: lava on its floor, its hatches opening, bots
+climbing its routes; aim with `--cam`, floor k's floor is at y = 9k) and `--lab=lava_shot_tower` (no front walls,
+every floor drawn) with `--cam=0,34,95,0,32,0`.
 
 ---
 

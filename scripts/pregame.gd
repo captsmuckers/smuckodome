@@ -352,7 +352,8 @@ func _go_now(practice: bool) -> void:
 		game.announce("PRACTICE!", true)
 		Net.log_line("Practice starts (%s)" % how)
 	else:
-		game.announce("GO!", true)
+		if game.mode.get("quiet_go") != true:
+			game.announce("GO!", true)
 		Net.log_line("Round starts (%s)" % how)
 	_lab_go()
 
