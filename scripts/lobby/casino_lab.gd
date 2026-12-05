@@ -1979,8 +1979,10 @@ func _casino_cards() -> void:
 				m["unzoomed"] = game.rig.override_xf == null
 				m["left_place"] = not B.claims.has(2)
 				m["leaks"] = B.leaks
+				m["card_sounds"] = B.Card.sounds   # (cards.gd: a slide per deal, a snap per flip, a shove per sweep)
 				_report(m.seated and m.deal_animates >= 3 and m.landed and m.hole_down and m.zoomed and m.total_label != "" and m.hit_card
-					and m.hole_up and m.dealer_label.begins_with("Grandma: ") and m.swept and m.unzoomed and m.left_place and m.leaks == 0)
+					and m.hole_up and m.dealer_label.begins_with("Grandma: ") and m.swept and m.unzoomed and m.left_place and m.leaks == 0
+					and int(m.card_sounds) >= 8)   # (4+ deals, the hole card flip, 4+ sweeps)
 			elif _cc.t > 60.0:
 				m["stuck"] = B.phase
 				_report(false)

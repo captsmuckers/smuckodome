@@ -810,6 +810,21 @@ func _fire(p, s: Dictionary, wd: Dictionary) -> void:
 		_hit_mark(pid, int(round(total)), head, kill, at)
 
 
+## What paint hits along a -> b: layer 1 only (the world: walls, props, and models' exact colliders from
+## model_hull.gd, which match what you see: scripts/hitbox_audit.gd checks every map). Players are tested
+## separately (capsules, Guns.capsule_hit; `exclude` = their bodies). Player-only walls (layer 2: the arena
+## cage, deck barriers, the smooth hulls round cars), world-button picks (layer 23) and Area3D triggers
+## don't stop paint. The hitbox lab (pb_lab.gd paintball_hitbox_culdesac) fires through this.
+const PAINT_MASK := 1
+
+
+static func paint_ray(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, exclude: Array) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b)
+	q.exclude = exclude
+	q.collision_mask = PAINT_MASK
+	return space.intersect_ray(q)
+
+
 ## Resolve the pellets of one shot, with the other bodies where they were at server time `t_at`.
 ## Every pellet goes down the camera ray (with spread) to what the crosshair points at, then from the
 ## marker to that point; the nearest body on the way takes the paint. Returns {victim: {dmg, head, p,
@@ -848,10 +863,7 @@ func shoot(p, spread_deg: float, wd: Dictionary, t_at: float) -> Dictionary:
 		var skip := maxf(0.0, (p.global_position - cam).dot(d) - 0.6)
 		var c0 := cam + d * skip
 		var c1 := cam + d * rng_range
-		var q1 := PhysicsRayQueryParameters3D.create(c0, c1)
-		q1.exclude = rids
-		q1.collision_mask = 1
-		var wh := space.intersect_ray(q1)
+		var wh := paint_ray(space, c0, c1, rids)
 		var target: Vector3 = wh["position"] if not wh.is_empty() else c1
 		var best_t := 1.0 if wh.is_empty() else c0.distance_to(target) / c0.distance_to(c1)
 		var on_body := false
@@ -864,10 +876,7 @@ func shoot(p, spread_deg: float, wd: Dictionary, t_at: float) -> Dictionary:
 		# 2) from the marker to that point: cover right in front of you still blocks it
 		var dir := (target - muzzle).normalized()
 		var end := target + dir * 0.3
-		var q2 := PhysicsRayQueryParameters3D.create(muzzle, end)
-		q2.exclude = rids
-		q2.collision_mask = 1
-		var wh2 := space.intersect_ray(q2)
+		var wh2 := paint_ray(space, muzzle, end, rids)
 		var hit_pos: Vector3 = wh2["position"] if not wh2.is_empty() else target
 		var normal: Vector3 = wh2["normal"] if not wh2.is_empty() else (wh.get("normal", Vector3.ZERO) if not wh.is_empty() else Vector3.ZERO)
 		var seg_end: Vector3 = hit_pos if not wh2.is_empty() else end

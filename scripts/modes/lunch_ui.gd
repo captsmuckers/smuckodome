@@ -668,7 +668,7 @@ func _build_board() -> void:
 
 
 func _board_tick(cs: Dictionary) -> void:
-	var tab: bool = (_force_board or Input.is_action_pressed("scores") and get_window().has_focus()) and not bool(cs.get("pick", true))
+	var tab: bool = (_force_board or Input.is_action_pressed("scores") and get_window().has_focus()) and not bool(cs.get("pick", true)) and not (game.hud != null and game.hud._practice_on)   # (practice: Tab = the how-to-play card)
 	m.tab_board = not bool(cs.get("pick", true))
 	_board.visible = tab
 	if not tab:
@@ -970,7 +970,7 @@ func _playing() -> bool:
 ## Pad Y first (before the HUD's unhandled "vote"): it's the ultimate, and only the vote's while one wants it
 ## (_y_is_vote), so one press never does both.
 func _input(e: InputEvent) -> void:
-	if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_Y:
+	if e is InputEventJoypadButton and (e.button_index == JOY_BUTTON_Y or e.button_index == JOY_BUTTON_DPAD_UP and _practice() and not _shop_open):
 		if game == null or game.hud == null or game.hud.blocking() or not _playing():
 			return
 		_pad_button(e)
@@ -980,7 +980,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if game == null or game.hud == null or game.hud.blocking() or not _playing():
 		return
 	if e is InputEventJoypadButton:
-		if e.button_index != JOY_BUTTON_Y:   # (Y: _input)
+		if e.button_index != JOY_BUTTON_Y and not (e.button_index == JOY_BUTTON_DPAD_UP and _practice() and not _shop_open):   # (Y: _input)
 			_pad_button(e)
 		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_MIDDLE and not m.cursor_mode:
@@ -1039,7 +1039,9 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 	var bi: int = e.button_index
 	# Y is also the global "vote" button: during the pre-game (practice vote) and the first press of an
 	# end-match vote it's the vote's (the HUD agrees to end); after that it's the ultimate again.
-	if bi == JOY_BUTTON_Y and _y_is_vote(e.pressed):
+	if bi == JOY_BUTTON_DPAD_UP and _practice() and not _shop_open:
+		bi = JOY_BUTTON_Y   # practice warm-up: Y is READY (scripts/pregame.gd), the ultimate moves to D-pad up
+	elif bi == JOY_BUTTON_Y and _y_is_vote(e.pressed):
 		return
 	if bi == JOY_BUTTON_Y and not e.pressed:
 		if _f_held:
@@ -1111,6 +1113,11 @@ var _end_voted := false   # (this end-match vote already got our Y)
 var _y_vote_down := false  # (the Y press went to the vote: its release too)
 
 
+## The practice warm-up runs (the HUD's {vote} is READY).
+func _practice() -> bool:
+	return game != null and game.hud != null and bool(game.hud.get("_practice_on"))
+
+
 func _y_is_vote(pressed: bool) -> bool:
 	var h = game.hud if game != null else null
 	if h == null:
@@ -1121,6 +1128,9 @@ func _y_is_vote(pressed: bool) -> bool:
 		var was := _y_vote_down
 		_y_vote_down = false
 		return was
+	if bool(h.get("_practice_on")):
+		_y_vote_down = true   # (practice: Y is READY; the ultimate is on D-pad up)
+		return true
 	if bool(h.get("_pregame_on")) or bool(h.get("_endvote_on")) and not _end_voted:
 		_end_voted = bool(h.get("_endvote_on"))
 		_y_vote_down = true
@@ -1677,7 +1687,7 @@ func _bottom(me, t: int, mine: Dictionary) -> void:
 		var tex := icon(str(ab.icon))
 		(a.icon as TextureRect).texture = tex
 		a.name.text = "" if tex != null else str(ab.name)
-		a.key.text = (_cap(hud.key_of(AB_KEYS[k])) if k < 3 else "F") if not _Controls.using_pad else ["LT", "X", "B", "Y"][k]
+		a.key.text = (_cap(hud.key_of(AB_KEYS[k])) if k < 3 else "F") if not _Controls.using_pad else ["LT", "X", "B", "UP" if _practice() else "Y"][k]
 		var cd := maxf(0.0, float(rd[k]) - clk)
 		var full: float = float(ab.cd[maxi(0, r - 1)])
 		var ov: Panel = a.ov
@@ -1979,7 +1989,7 @@ func _tip_tick(me) -> void:
 			var pw: Array = ab.pow
 			var cds: Array = ab.cd
 			_tip_chips.text = "POWER %s   ·   CD %s s   ·   %d ENERGY%s" % [_ranks(pw, r), _ranks(cds, r), int(ab.en), ("   ·   %d m" % int(ab.r)) if float(ab.r) > 0.0 else ""]
-			_tip_body.text = str(ab.tip) + (("\n[LB+%s] LEARN" % ["LT", "X", "B", "Y"][k] if _Controls.using_pad else "\n[Ctrl+%s] or click: LEARN" % ["Q", "E", "R", "F"][k]) if int(mine.get("pts", 0)) > 0 else "")
+			_tip_body.text = str(ab.tip) + (("\n[LB+%s] LEARN" % ["LT", "X", "B", "UP" if _practice() else "Y"][k] if _Controls.using_pad else "\n[Ctrl+%s] or click: LEARN" % ["Q", "E", "R", "F"][k]) if int(mine.get("pts", 0)) > 0 else "")
 		"it":
 			var items: Array = kd.get("it", [])
 			var k2 := int(parts[1])
@@ -2136,6 +2146,25 @@ func shot(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
 	_fx.add_child(mi)
 	mi.global_position = from
 	_shots.append({"node": mi, "from": from, "to": to, "t": 0.0, "dur": maxf(0.05, dur), "arc": kind in ["juice", "bottle", "brick"], "kind": kind})
+	for sx in shot_sfx(kind, dur):
+		m._Audio.at(sx[0], from.lerp(to, float(sx[3])), sx[1], sx[2])
+
+
+## Sounds of a projectile (every peer draws it, so no extra message): [event, size, pitch, where along 0..1].
+## Towers fire (the charge-up comes from the server just before), toys' shots pew, and slow ones whoosh mid-air.
+## (Heroes' own launches come from the server: lunch_heroes.gd ATTACK_SFX, with the team readability.)
+static func shot_sfx(kind: String, dur: float) -> Array:
+	var out: Array = []
+	match kind:
+		"dart":
+			out.append(["lw_tower_dart", 1.1, 1.0, 0.0])
+		"water":
+			out.append(["lw_tower_water", 1.1, 1.0, 0.0])
+		"brick", "glue":
+			out.append(["lw_toy_shot", 0.6, 1.0 if kind == "brick" else 0.8, 0.0])
+	if dur >= 0.35 and kind not in ["dart", "water", "zap"]:
+		out.append(["lw_flight", 0.6, 1.2 if kind in ["pea", "pebble", "cotton"] else 0.9, 0.5])
+	return out
 
 
 func zone(pos: Vector3, r: float, dur: float, kind: String) -> void:

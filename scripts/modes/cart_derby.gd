@@ -19,6 +19,7 @@ extends "res://scripts/modes/mode.gd"
 ## Lab: --lab=derby (8 bots brawl a full round), derby_duel (2), derby_abilities, derby_crumble.
 ## Screenshot/demo runs: --derby-bots=N adds N AI drivers.
 
+const Audio = preload("res://scripts/audio.gd")
 const LIVES := 1             # playtest: no extra lives, pure last cart standing
 const ROUND_TIME := 120.0    # if several carts are still rolling at the buzzer, most knock-offs wins it
 const WINS_NEEDED := 2       # best of 3 (labs play one round)
@@ -1135,6 +1136,9 @@ func _lab_brawl(final := false) -> void:
 		lab_m["lift_cycles"] = lift_cycles
 		lab_m["cop_hits"] = cop_hits
 		lab_m["cannon_hits"] = cannon_hits.values().reduce(func(a, c): return a + c, 0)
+		# Rams and crashes are heard (vehicle.gd: crash sounds by kind, sent by the server to every peer).
+		lab_m["crash_sfx"] = int(Audio.tally.get("veh_crash_cart", 0)) + int(Audio.tally.get("veh_crash_metal", 0))
+		lab_m["ok"] = lab_m.crash_sfx > 0
 		lab_report()
 
 

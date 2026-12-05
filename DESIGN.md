@@ -314,6 +314,8 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   - **MALL PARKING LOT** (large, 120 s, up to 8 a side): rows of parked cars, cart corrals, light poles, a bus shelter, the shop fronts along the north (hecklers on the mall walkway), a parking deck in the middle north with ramps up both sides (SLUGGER on top, a car and a SPLATTER underneath).
   - **Which map** (map vote 2026-12-03, owner: "we need an option to pick the map"): the mode loads the host's DEFAULT map if one is set (vote menu, paintball card, host only: MAP: ROTATION / each map; saved in the host's settings.cfg), else the least recently played map that suits the head count (small: 10 players at most, large: 6 at least). The **pre-game shows a MAP VOTE** (scripts/map_vote.gd): a row of map cards (picture `ui/levels/paintball_<id>.png`, name, head-count range, vote bubble; your vote framed yellow, the one winning tagged WINNING / HOST; maps that don't suit the head count are dimmed and can't be voted) plus RANDOM. {move_left}/{move_right} (A/D, arrows, left stick) move your vote; the host's {sprint} (Shift / LB) LOCKS the host's pick (again: unlock). At the end of the pre-game the most votes win (a tie keeps the loaded map; no votes = the loaded map; RANDOM rolls among the maps that suit). Another map: the mode reloads on it with the same teams and the match (or the practice round) starts at once; after a practice round the same map plays for real (no second vote). The map is on round 1 ("CUL-DE-SAC SHOWDOWN / ROUND 1") and over the scoreboard. `--pb-map=<id>` still forces one. Labs: `pregame_map_keys`, `pregame_map_host`, `pregame_map_random`, `pregame_map_default`, `pregame_map_6v6`, `pregame_map_net` (a real client votes with D; a client joining after the switch builds the winner).
   - **Bots** walk straight when the way is clear, else along the map's waypoints (linked where two of them can walk to each other: doors, stairs, ramps).
+  - **Hitboxes match what you see** (playtest 2026-12-04: the CUL-DE-SAC moving van was one 2.6 x 3 x 7.2 m box, 1.7 m above its hood, and ate shots). Paint hits layer 1 only (`paintball.gd paint_ray`); player-only walls (layer 2: the cage, deck barriers, the barricade, cart corrals) let it through. Models get colliders from their own mesh (`scripts/model_hull.gd`, on every peer incl. the dedicated server): `Kit.solid` / `Kit.car` = the exact triangles for paint, balls and props, plus smooth convex pieces round them on a players-only body (no snagging, no tunnelling); trees = the trunk only (canopies, bushes and lily pads are foliage: paint goes through); furniture props (lounge chair, table) are boxes that follow the model; code-built details that look solid collide (roof gables, trims, posts, shelter roofs, swings, the mixer's parts, corral rails), invisible boxes became player-only walls where they only kept people out (barricade, scaffold rails, cart corrals). Picket fences stop paint up to the top of the boards (`Kit.fence_wall`). The bus shelter glass and the site's chain link stay solid on purpose (see-through).
+  - **Audit:** `scripts/hitbox_audit.gd` (`./lab.sh hitbox_paintball_<map>`, any mode: `--lab=hitbox_<mode>`, all modes report-only: `tools/hitbox_audit.sh`) copies every visible mesh to an audit layer and fires ray grids at every collider and mesh: FAIL when a collider sticks out > 10 cm with no mesh near (phantom) or a solid-looking mesh has no collider within 10 cm (thru), over >= 0.04 m2. `paintball_hitbox_culdesac`: paint rays 10 cm over / beside the van's silhouette pass, 10 cm inside hit within 10 cm of the drawn surface (746 lines), and real shots over the hood pass, into the side splat on it. Screenshots: `--show-hitboxes` draws what paint hits in magenta (players-only shapes faint cyan).
 - **Network:** a 10 Hz state packet (11 bytes per player: + the aim pitch for the hold), tracers batched per tick (25 bytes each), hit markers / hurt notes to one peer, kill feed and scoreboard only on change. Mode traffic per client at 6v6 bots (this mode's messages + its HUD dictionary): ~10.6 KB/s before the redesign, ~2.7-2.9 KB/s after (`paintball_net` fails above 4 KB/s).
 - **Awards:** eliminator, sharpshooter, headhunter, heckler of the year, action hero (slides and dives), untouchable, dog catcher; shame: human canvas, friendly fire, robbed by a dog.
 - **Test:** per map: `paintball_map_<id>` (4v4 bots play a whole match on it: a normal end, bots reach cover, nobody stuck 8 s; `_6v6` on park and mall), `walls_paintball_<id>`, `unstuck_paintball_<id>`. `BOTS=4 SERVER_ARGS=--pb-map=<id> tools/net_smoke.sh 40 paintball`. Mechanics: `./lab.sh paintball_1v1 paintball_3v3 paintball paintball_bighead paintball_dog paintball_bots paintball_net paintball_spread paintball_aim paintball_lag paintball_reload paintball_elim` (bot matches; hip vs ADS spread; shots land on the crosshair; lag compensation hit vs miss; magazine / reserve / reload / refills; damage, headshot, elimination, feed, regen). `paintball_tramp_backyard` / `_culdesac` (every trampoline, 12 directions at sprint and at 12 m/s, and bouncing in place: never knocked, never tipped in the air, never outside the cage, never resting on a roof), `paintball_storm` (150 s of storm on 4 players), `paintball_bucket` (hold on the bucket refills, no shot, FULL and team refusals, no zone), `paintball_overtime` (a 1v1 nobody fights: overtime ends it inside 20 s, RED takes it on damage; the card's numbers match), `paintball_fill` (alone: a bot fills BLUE and plays), `paintball_map_park_8v8` (16 players), `team_id_paintball`. `--pb-problems=mower,storm` forces the problem rotation. Screenshots: `--pb-pose=hip|ads|hit|reload|board` (pb_lab.gd).
@@ -634,8 +636,34 @@ add-on's META "length" / "quick") and, when the lobby doesn't fit it, why (NEEDS
 greyed and only the host can still pick them (testing). Plain Random never lands on a LONG game or one out of range.
 Poker and Blackjack are out of the list (they're casino tables now). Voting closes 20 s after the first vote; the
 pre-game follows (scripts/pregame.gd): 30 s over a fly-over of the level (5 s once everyone is ready, {jump}), a
-PRACTICE round vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
-vote menu), the how-to-play card on Tab. Modes with several maps (Backyard Paintball, Cul-de-sac Cup; add others in `scripts/map_vote.gd`) add a MAP VOTE
+PRACTICE vote ({vote}; the host decides with {vote} and starts with {use}; host switch PRACTICE ON / OFF in the
+vote menu), the how-to-play card on Tab.
+
+**Practice = a warm-up** (2026-12-04, owner: "it always ended suddenly, we never got a full practice"; like the CS /
+Overwatch / Fall Guys warm-ups). The players end it, not a hidden rule: it runs on the real level until every person is
+READY ({vote} = V / Y, a toggle: the key that voted for practice; never Space or another play button, since practice
+is live play; the pause menu has READY too; bots never block),
+the host starts it (pause menu START THE MATCH, or a passed end-match vote), or the cap runs out (`mode.practice_time()`,
+5 min; big PRACTICE 1:00 and 0:10 warnings). Then a big MATCH IN 5..1 while play goes on (an un-ready stops a READY
+countdown, not the host's or the cap's), then the same level reloads with the same teams and the real match starts at
+once (no second pre-game: everyone has just seen the level). The game's own end never ends practice: a best-of-3
+(round_mode) starts over at round 1 with clean scores (`mode.practicing`; a game with match-long state resets it in
+`practice_reset()`); any other mode whose `is_over()` fires reloads the level and practice goes on ("PRACTICE AGAIN",
+same clock, ready-ups and teams). Practice pays nothing and records nothing (no results, ledger, titles; 1 vs All IT
+turns are put back). On screen (under the game's own clock): PRACTICE m:ss (orange, yellow from 1:00, red from 0:10),
+READY n/N (people; green once you're ready), key chips {vote} Ready / Unready · {scores} How to play · (host) {menu}
+Start match (the glyphs follow the device); Tab shows the how-to-play card in practice even in modes with their own Tab
+scoreboard. In practice {vote} goes to READY before anything else (the end-match vote can't start in practice: the pause
+menu's button readies instead). Modes that use {vote} in play give it up in practice: Deadline (V toner -> G; pad Y swap
+-> D-pad right, an extra binding that always works), Lunch Wars (pad Y ultimate -> D-pad up in practice; the ability bar
+shows UP), Tower Wars with the WC3 grid (V slot -> click it). Late joiners get the
+same HUD and count in READY n/N. Labs: `pregame_practice` (the mode's end restarts it; 3 of 4 ready + a bot: no
+countdown; all: MATCH IN 5; an un-ready stops it; the real match starts at once and records 1 round),
+`pregame_practice_rounds` (Lawn Chairs: outlives a round and a match win in place; host start), `pregame_practice_cap`
+(warnings, then the cap), `pregame_replay` (kart: host start, same track and teams), `pregame_practice_net` (a real
+`--join` client sees the badge, presses V, sees MATCH IN), `pregame_practice_keys` (Deadline: V readies with no toner,
+pad Y un-readies with no swap, D-pad right swaps, the chip says V / Y per device). `--lab=pregame_practice_soak` (any `--mode`, not in lab.sh)
+forces the game's end for 40 s of practice in that mode: the per-mode survey. Modes with several maps (Backyard Paintball, Cul-de-sac Cup; add others in `scripts/map_vote.gd`) add a MAP VOTE
 row to the pre-game and a host DEFAULT MAP button on their vote card (see Backyard Paintball "Which map"). The fly-over
 follows the vote (2026-12-04): once another map has led for 2 s (RANDOM never does; not in the last 4 s), the mode reloads
 on it mid-pre-game with the clock, ready-ups, votes and teams kept, so the camera tours the map that's winning (lab
@@ -812,7 +840,7 @@ Keyboard + mouse / controller, everywhere on foot:
 | Reload (shooters) | R | X (tap; Deadline: CoD's layout, see Per game) |
 | Crouch / slide (shooters) | C / Ctrl | B |
 | Sprint / drift / derby power-up | Shift | LB |
-| Vote / practice round / agree to end | V | Y |
+| Vote / practice vote / READY (practice) / agree to end | V | Y |
 | How to play (hold) | Tab | Back |
 | Pause (+ per-player voice mute) | Esc | Start |
 | Text chat / team chat | Enter / Y | - (typing) |

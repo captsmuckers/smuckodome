@@ -6,8 +6,8 @@ extends RefCounted
 ##     left (pad, device -1 binding); stand-ins vote by request, an unfit map (PARK) is refused; the most votes
 ##     win; the host's start reloads on that map (same teams, no second pre-game) and the match starts.
 ##   pregame_map_host: three stand-ins vote one map, the host another and LOCKS it with Shift, unlocks with LB
-##     (pad), locks again; a practice majority: the practice round runs on the host's map, then the real match
-##     reloads on the same map.
+##     (pad), locks again; a practice majority: the practice warm-up runs on the host's map, then (host start)
+##     the real match reloads on the same map.
 ##   pregame_map_random: everyone votes RANDOM: it only ever rolls maps that suit, more than one of them, and the
 ##     roll is what loads.
 ##   pregame_map_default: the host's DEFAULT map (a guest's request is ignored; an unfit default is ignored); a
@@ -182,8 +182,8 @@ func _host_lab() -> void:
 	if phase == 2 and pg.practicing and clock > log.get("switch_t", 0.0) + 1.0:
 		phase = 3
 		log["practice_map"] = pg.cur_map()
-		pg.practice_t = 0.05   # end the practice
-	elif phase == 3 and game._state == "intro" and not pg.practicing:
+		pg.start_now("host")   # end the practice (MATCH IN 5, then the real match at once)
+	elif phase == 3 and game._state == "play" and not pg.practicing and pg.post_practice:
 		phase = 4
 		log["real_map"] = pg.cur_map()
 		log["real_cards"] = pg.maps.active()   # (after practice: no map vote, the same map)
@@ -432,7 +432,7 @@ func went() -> void:
 	log["went_map"] = pg.cur_map()
 	if pg.maps.rolled != "":
 		log["rolled"] = pg.maps.rolled
-	log["practice"] = pg.practicing
+	log["practice"] = log.get("practice", false) or pg.practicing
 	if pg.switched_from != "":
 		log["switched_to"] = pg.cur_map()
 	match Net.lab:

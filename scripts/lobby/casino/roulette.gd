@@ -392,7 +392,7 @@ func on_bet(pid: int, kind: String, amount: int) -> void:
 	if timer < 0.0:
 		timer = BET_TIME
 	_dirty = true
-	sfx("clink", square_pos(kind), 0.7, 1.15)
+	sfx("cs_chip_lay", square_pos(kind), 0.8, 1.0)
 
 
 func button_enabled(pid: int, bid: String) -> bool:
@@ -589,6 +589,7 @@ func _c_bets(pb: PackedInt32Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _c_spin(n: int) -> void:
+	AudioS.at("cs_roulette", L.at(L.WHEEL + Vector3(0, 1, 0)), 1.0)   # the ball rolling round, slowing, dropping in
 	_spin_t = 0.0
 	_spin_pocket = n
 	_w0 = _wheel_a

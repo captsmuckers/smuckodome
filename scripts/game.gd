@@ -94,6 +94,11 @@ func _ready() -> void:
 			var wa: Node = load("res://scripts/wall_audit.gd").new()
 			wa.set("game", self)
 			add_child(wa)
+		if Net.lab.begins_with("hitbox_") or "--show-hitboxes" in OS.get_cmdline_user_args():   # collider vs mesh audit (scripts/hitbox_audit.gd), or its overlay for screenshots
+			var ha: Node = load("res://scripts/hitbox_audit.gd").new()
+			ha.set("show", not Net.lab.begins_with("hitbox_"))
+			ha.set("game", self)
+			add_child(ha)
 		if Net.lab.begins_with("payout") or Net.lab.begins_with("team_id_"):   # scripts/payout_lab.gd
 			var pl: Node = load("res://scripts/payout_lab.gd").new()
 			pl.set("game", self)
@@ -147,7 +152,7 @@ func server_load_mode(id: String) -> void:
 	_state = "play"
 	# After a practice round the same match reloads for real: same teams (scripts/pregame.gd).
 	# (Also when the pre-game's map vote reloads the mode on the winning map, or on the leader for the fly-over.)
-	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.switching or _pregame.preview) and id == mode_id else null
+	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.restarting or _pregame.switching or _pregame.preview) and id == mode_id else null
 	_pregame.before_load(id)   # the host's default map for a mode with a map vote (scripts/map_vote.gd)
 	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
@@ -346,7 +351,7 @@ func _physics_process(dt: float) -> void:
 		_check_tape(dt)
 		_check_falls()
 		if _pregame.practice_tick(dt):
-			pass   # a practice round ended: no results, no pay; the same level reloads for real
+			pass   # practice: it never ends on the mode's win (no results, no pay); pregame.gd ends it
 		elif mode_id != "lobby" and mode.is_over():
 			finish_match()
 	elif _state == "results":
@@ -370,7 +375,7 @@ func _physics_process(dt: float) -> void:
 			h["center"] = ""
 			h.erase("bars")
 		elif _pregame.practicing:
-			h["practice"] = maxi(ceili(_pregame.practice_t), 0)
+			h["practice"] = _pregame.practice_hud()   # (the badge, READY n/N, the MATCH IN countdown)
 		h["practice_ok"] = _pregame.allowed
 		if mode_id == "lobby":
 			h["map_def"] = Pregame.MapVote.defaults()   # (the vote menu's host DEFAULT MAP buttons)
@@ -428,7 +433,7 @@ func end_request(pid: int) -> void:
 	if not is_server or mode_id == "lobby" or _state == "results" or not Net.players.has(pid):
 		return
 	if Net.is_host(pid) and _pregame.practicing:
-		_pregame.end_practice()   # the host cuts the practice round short: on to the real match
+		_pregame.start_now("host")   # the host starts the match: MATCH IN 5, then the real match
 		return
 	if Net.is_host(pid):
 		_end_early("%s (the host) ended the match" % Net.players[pid].name, true)
@@ -475,7 +480,7 @@ func _end_early(why: String, by_host := false) -> void:
 	_endvote_t = -1.0
 	_endvote.clear()
 	if _pregame.practicing:
-		_pregame.end_practice()   # (the vote passed during practice: on to the real match)
+		_pregame.start_now("vote")   # (the vote passed during practice: MATCH IN 5, then the real match)
 		return
 	_state = "results"
 	_results_t = 5.0
@@ -998,6 +1003,29 @@ func _c_fx(kind: String, pos: Vector3, size: float) -> void:
 	if mode:
 		Fx.spawn(mode, kind, pos, size)
 		Audio.at(kind, pos, size)
+
+
+## Sound only (no visual), on every peer: Audio.at(event, pos, size, pitch). to_pid > 0: only that player
+## hears it, as a 2D interface sound (their own leak alarm, their payout).
+func sfx(event: String, pos: Vector3, size := 1.0, pitch := 1.0, to_pid := 0) -> void:
+	if to_pid > 0:
+		if to_pid == 1 or to_pid == Net.my_id():
+			if not Net.dedicated:
+				Audio.ui(event, size)
+		elif multiplayer.get_peers().has(to_pid):
+			rpc_id(to_pid, "_c_sfx", event, pos, size, pitch, true)
+		return
+	if not Net.dedicated:
+		Audio.at(event, pos, size, pitch)
+	_bcast("_c_sfx", [event, pos, size, pitch, false])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _c_sfx(event: String, pos: Vector3, size: float, pitch: float, ui: bool) -> void:
+	if ui:
+		Audio.ui(event, size)
+	else:
+		Audio.at(event, pos, size, pitch)
 
 
 # ------------------------------------------------------------------ messaging

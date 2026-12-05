@@ -492,6 +492,7 @@ func _cycle_tick(dt: float) -> void:
 			cyc = "warn"
 			cyc_t = OT_WARN if overtime else warn_time(calls)
 			_calls_total += 1
+			game.sfx("creak", Vector3(0, 0.3, 0), 1.6, randf_range(0.85, 1.15))   # the other boards start shaking
 		"warn":
 			var k := 0
 			for i in tiles.size():

@@ -17,6 +17,7 @@ extends "res://scripts/modes/mode.gd"
 ## (10 bytes per pest + 4 per shot) ten times a second; every peer draws them itself. Gadgets are a per-yard byte
 ## grid sent reliably only when it changes. So a dozen yards with 40+ pests each stays cheap.
 
+const Audio = preload("res://scripts/audio.gd")
 const COLS := 11
 const ROWS := 18
 const CELL := 1.3
@@ -460,7 +461,7 @@ func server_start() -> void:
 			n = MAX_LANES
 		"ltw_net":
 			n = 8
-		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys", "ltw_econ", "ltw_branch", "ltw_tiers":
+		"ltw_path", "ltw_kill", "ltw_send", "ltw_ghost", "ltw_tips", "ltw_bots", "ltw_walk", "ltw_keys", "ltw_econ", "ltw_branch", "ltw_tiers", "ltw_sfx":
 			n = 4
 		"ltw_bots8":
 			n = 8
@@ -2247,6 +2248,7 @@ func _c_state(d: Dictionary) -> void:
 	_crush = d.rush
 	if Net.dedicated:
 		return
+	_state_sounds()
 	if OS.has_environment("LTW_DEBUG") and not game.is_server and _cel % 5 == 0:
 		var nt := 0
 		for g in _vis_kinds:
@@ -2263,6 +2265,23 @@ func _c_state(d: Dictionary) -> void:
 		(s.owner as Label3D).text = "%s'S YARD\n%s" % [str(me[1]).to_upper(), ("%d lives   income %d" % [me[2], me[5]]) if me[3] else "OVERRUN"]
 		(s.owner as Label3D).visible = i != _lane_of_pid(Net.my_id())   # your own: the HUD has it
 		(s.gate as Label3D).text = ("PESTS FROM %s" % str(_cl[from][1]).to_upper()) if from >= 0 and me[3] else ""
+
+
+## Your own yard: the payout (the income clock wrapping round) and research finishing.
+func _state_sounds() -> void:
+	var li := _my_lane()
+	if li < 0 or li >= _cl.size() or not _cl[li][3]:
+		_snd_cit = -1
+		return
+	if _snd_cit >= 0 and _cit > _snd_cit + 2 and not _picking:
+		Sfx.income()
+	_snd_cit = _cit
+	var res: Array = _cl[li][11] if _cl[li].size() > 11 else []
+	if res.size() == _snd_res.size():
+		for s in res.size():
+			if int(_snd_res[s]) == 1 and int(res[s]) == 2:
+				Sfx.research_done()
+	_snd_res = res.duplicate()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2571,10 +2590,13 @@ func _c_creeps(buf: PackedByteArray) -> void:
 		if v.is_empty() or v.k != k:
 			if not v.is_empty():
 				(v.n as Node3D).queue_free()
+			elif CREEPS[k].get("boss", false) and _snd_ready:
+				Sfx.boss(to, li == _my_lane())   # a truck pulled up at the gate
 			v = _creep_visual(k)
 			v.k = k
 			(v.n as Node3D).position = to
 			_cv[id] = v
+		v.li = li
 		v.to = to
 		v.hp = hp
 		v.fl = fl
@@ -2585,6 +2607,12 @@ func _c_creeps(buf: PackedByteArray) -> void:
 		if not seen.has(id):
 			var v: Dictionary = _cv[id]
 			var pos: Vector3 = (v.n as Node3D).position
+			var mine: bool = int(v.get("li", -1)) == _my_lane() and _my_lane() >= 0
+			if (v.to as Vector3).z >= DOOR_Z - 1.0:   # (the last position it was sent at, not the drawn one)
+				if mine:
+					Sfx.leak()   # one of yours got in
+			elif float(v.hp) < 0.6:
+				Sfx.pest_died(pos + Vector3.UP * 0.4, mine)
 			if float(v.hp) < 0.6 and pos.z < DOOR_Z - 0.5:
 				Fx.spawn(self, "poof", pos + Vector3.UP * 0.4, 0.4)
 			(v.n as Node3D).queue_free()
@@ -2600,16 +2628,26 @@ func _c_creeps(buf: PackedByteArray) -> void:
 		o += 4
 		if li < _vis_kinds.size() and _cv.has(id):
 			_projectile(li, c, _vis_kinds[li][c], _cv[id].n.position)
+	_snd_ready = true
 
 
 const Fx = preload("res://scripts/fx.gd")
+const Sfx = preload("res://scripts/modes/ltw_sfx.gd")
+var _snd_ready := false   # (the first pest packet after joining doesn't honk for trucks already walking)
+var _snd_cit := -1
+var _snd_res: Array = []
 
 
 func _projectile(li: int, c: int, k: int, to: Vector3) -> void:
-	if _proj.size() > 80:
-		return
 	var cc := cell_center(c)
 	var from := Vector3(lane_x(li, n_lanes) + cc.x, 0.9, cc.y)
+	var S: Dictionary = stat(k, int(_vis_lvls[li][c])) if k > 0 and k < TOWERS.size() else {}
+	if not S.is_empty():
+		Sfx.fire(from, S)
+	if _proj.size() > 80:
+		if not S.is_empty():
+			Sfx.hit(to + Vector3.UP * 0.4, S)   # (no ball to fly: it lands now)
+		return
 	var col := Color(0.4, 0.75, 1.0)
 	var r := 0.09
 	if k > Races.SLOTS:
@@ -2630,7 +2668,7 @@ func _projectile(li: int, c: int, k: int, to: Vector3) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = from
 	add_child(mi)
-	_proj.append([mi, from, to + Vector3.UP * 0.4, 0.0, clampf(from.distance_to(to) / 14.0, 0.08, 0.4)])
+	_proj.append([mi, from, to + Vector3.UP * 0.4, 0.0, clampf(from.distance_to(to) / 14.0, 0.08, 0.4), S])
 
 
 func _process(dt: float) -> void:
@@ -2653,6 +2691,8 @@ func _process(dt: float) -> void:
 		var t: float = pr[3] / pr[4]
 		var mi: MeshInstance3D = pr[0]
 		if t >= 1.0:
+			if not (pr[5] as Dictionary).is_empty():
+				Sfx.hit(pr[2], pr[5])   # lands: splash, chain, stun, chill, boing or a soft hit
 			mi.queue_free()
 			_proj.remove_at(j)
 			continue
@@ -3822,6 +3862,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_tiers(host)
 		"ltw_races":
 			_lab_races()
+		"ltw_sfx":
+			_lab_sfx()
 		"ltw_race_pick":
 			_lab_race_pick(host)
 		"ltw_bots", "ltw_bots8", "ltw_walk":
@@ -4853,7 +4895,74 @@ func _lab_races() -> void:
 				# garden poisons + pays gold, garage paints + aura, kitchen burns + stuns, pool hastes; all slow.
 				ok = ok and "garden" in sp.dot and "garden" in sp.gold and "garage" in sp.amp and "garage" in sp.aura \
 					and "kitchen" in sp.dot and "kitchen" in sp.stun and "pool" in sp.aura and sp.slow.size() == Races.N
+				# Every damage type made its firing sound, and the hit specials theirs (ltw_sfx.gd).
+				var sfx := {}
+				for e in ["ltw_water", "ltw_impact", "ltw_fire", "ltw_zap", "ltw_toxic", "ltw_chain", "ltw_stun", "ltw_splash", "ltw_chill", "ltw_boing", "ltw_pop"]:
+					sfx[e] = int(Audio.tally.get(e, 0))
+				lab_m["sfx"] = sfx
+				for e in ["ltw_water", "ltw_impact", "ltw_fire", "ltw_zap", "ltw_toxic", "ltw_pop"]:
+					ok = ok and int(sfx[e]) > 0
 				lab_m["ok"] = ok
+				_lab_done = true
+				lab_report()
+
+
+## ltw_sfx: the sounds, counted on the host's client side (scripts/modes/ltw_sfx.gd): gadgets fire with a
+## sound per damage type and land with their special, pests pop (a gold tick in your own yard), a leak
+## sounds the alarm in your yard, a boss truck honks at the gate, payouts and research finish.
+func _lab_sfx() -> void:
+	var li := _lane_of_pid(1)
+	if li < 0:
+		return
+	var L: Dictionary = lanes[li]
+	match _lab_phase:
+		0:
+			if _ltw_t < 0.5:
+				return
+			_lab_phase = 1
+			_clock = 560.0   # (the ice cream truck is unlocked)
+			L.race = 2       # GARAGE: zaps chain, paint, a wrench that stuns...
+			L.gold = 99999.0
+			# Two rows of nail guns and jumper cables with a gap in the middle, two paint sprayers.
+			for row in [8, 11]:
+				for col in [1, 2, 3, 4, 6, 7, 8, 9]:
+					build(li, row * COLS + col, kind_for(2, col % 2))
+			build(li, 14 * COLS + 3, kind_for(2, 2))
+			build(li, 14 * COLS + 7, kind_for(2, 2))
+			for c in L.towers.keys():
+				upgrade(li, c)
+				upgrade(li, c)
+			var k := kind_for(2, 2)
+			lab_m["research"] = research(li, k)
+			L.res_t[k] = 2.0
+			L.gold = 0.0
+			for m in 6:
+				L.queue.append([C_GNOME, -1])
+			L.queue.append([C_TRUCK, -1])
+			_lab_x["t0"] = _ltw_t
+		1:
+			if _ltw_t - float(_lab_x.t0) > 4.0 and not _lab_x.has("paid"):
+				_lab_x["paid"] = true
+				_income_t = 0.01
+			for id in creeps:   # the truck (slow) is put near the door once it has honked at the gate
+				var d: Dictionary = creeps[id]
+				if int(d.k) == C_TRUCK and not _lab_x.has("moved") and _ltw_t - float(_lab_x.get("seen", _ltw_t)) > 1.0:
+					_lab_x["moved"] = true
+					d.x = 0.0
+					d.z = DOOR_Z - 2.0
+				elif int(d.k) == C_TRUCK and not _lab_x.has("seen"):
+					_lab_x["seen"] = _ltw_t
+			if _ltw_t - float(_lab_x.t0) > 40.0 or (_ltw_t - float(_lab_x.t0) > 8.0 and creeps.is_empty() and L.queue.is_empty()):
+				_lab_phase = 2
+				var sfx := {}
+				for e in ["ltw_water", "ltw_impact", "ltw_fire", "ltw_zap", "ltw_toxic", "ltw_hit", "ltw_chain", "ltw_stun", "ltw_splash", "ltw_chill", "ltw_boing", "splash",
+						"ltw_pop", "ltw_gold", "ltw_leak", "truck_horn", "ltw_income", "ltw_research"]:
+					sfx[e] = int(Audio.tally.get(e, 0))
+				lab_m["sfx"] = sfx
+				lab_m["lives"] = int(L.lives)
+				var fired: int = sfx.ltw_water + sfx.ltw_impact + sfx.ltw_fire + sfx.ltw_zap + sfx.ltw_toxic
+				lab_m["ok"] = lab_m.research == "" and fired >= 3 and sfx.ltw_zap >= 1 and sfx.ltw_pop >= 1 and sfx.ltw_gold >= 1 \
+					and sfx.ltw_leak >= 1 and sfx.truck_horn >= 1 and sfx.ltw_income >= 1 and sfx.ltw_research >= 1
 				_lab_done = true
 				lab_report()
 

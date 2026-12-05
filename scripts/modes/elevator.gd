@@ -522,6 +522,7 @@ func _tick(dt: float) -> void:
 			return
 		floor_t = floor_time(k)
 		game.announce("FLOOR %d" % floor_n)
+		game.sfx("ding", DIAL_POS, 1.2, 1.0 + k * 0.03)   # the floor bell
 		if _dummy != null and is_instance_valid(_dummy):
 			_send_dummy_to_balcony()
 		if not _lab_noevents:

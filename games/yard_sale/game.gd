@@ -620,7 +620,9 @@ func _bank_tick() -> void:
 				if from != 0 and from != on:
 					bump(stolen, on, worth(it))
 					game.announce("%s STOLE $%d" % [_nm(on).to_upper(), worth(it)])
+					game.sfx("steal", it.global_position, 0.8)
 				it.set_meta("bank", on)
+				game.sfx("cash", it.global_position, clampf(0.5 + worth(it) / 200.0, 0.5, 1.0))   # banked: the till
 				it.remove_meta("raided_from")
 			tot[on] = tot.get(on, 0) + worth(it)
 		elif bank != 0 and it.linear_velocity.length() >= 3.0:

@@ -15,6 +15,7 @@ const META := {
 	"type": "Co-op",
 	"quick": false,
 	"length": "LONG",   # endless rounds (CoD-style): a long game in the vote menu; plain Random skips it
+	"music": "tense",   # (the shared tense set: Volatile Reaction / Cut and Run, Kevin MacLeod CC BY; not the party set)
 	"players": [1, 16],
 	"author": "Claude",
 	"card": {
@@ -85,6 +86,11 @@ const WEAPONS := {
 	# round 4: the Executive Suite's wall gun (CoD's M16 / AK spot further from spawn: hits harder than the STAPLE GUN)
 	"LABEL MAKER": {"dmg": 75.0, "cd": 0.14, "mag": 32, "res": 192, "rl": 2.2, "kind": "line", "push": 1.6, "pierce": 1, "price": 1200, "refill": 600},
 }
+## Gunshots by weapon class (audio/dl_*, tools/gen_combat_sfx.py): [event, pitch, size]. A COPY fires lower
+## and louder. Cones, the club, throwables, the laser and the shredder keep their own sounds.
+const GUN_SFX := {"STAPLER": ["dl_pistol", 1.0, 0.9], "STAPLE GUN": ["dl_smg", 1.0, 0.8], "RUBBER BAND GATLING": ["dl_smg", 0.85, 0.85],
+	"LABEL MAKER": ["dl_rifle", 1.0, 1.0], "HOLE PUNCH": ["dl_shotgun", 1.0, 1.15], "T-SHIRT CANNON": ["dl_launcher", 1.0, 1.1],
+	"COFFEE CANNON": ["dl_launcher", 0.8, 1.2], "PARTICIPATION TROPHY": ["dl_pistol", 1.7, 0.5]}
 ## Secret Santa: roll, weight. Like CoD's box, it also offers the wall guns, and never one you're holding.
 const ROLLS := [["T-SHIRT CANNON", 16], ["FAX MACHINE", 12], ["BIRTHDAY CAKE", 12], ["SPEAKERPHONE", 9], ["LASER POINTER", 8],
 	["PAPER SHREDDER", 7], ["COFFEE CANNON", 5], ["PARTICIPATION TROPHY", 8], ["HOLE PUNCH", 10], ["RUBBER BAND GATLING", 9],
@@ -1147,6 +1153,7 @@ func _reload_tick(p, s: Dictionary, pressed: int, dt: float) -> void:
 			var take := mini(mag_of(w) - int(w.ammo), int(w.res))
 			w.ammo = int(w.ammo) + take
 			w.res = int(w.res) - take
+			_fx_all("_c_sound", ["dl_reload_done", p.global_position + Vector3.UP * 0.5, 0.6, 1.0])
 		return
 	if (pressed & 128) and _can_reload(w):
 		_start_reload(p, s, w)
@@ -1248,6 +1255,7 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	stats.shots += 1
 	var up := bool(w.up)
 	var dmg: float = float(spec.dmg) * (2.0 if up else 1.0)
+	_gun_sound(p, str(w.w), up)
 	match kind:
 		"cone":
 			_cone(p, 5.5, 35.0, dmg, float(spec.push), 0.3 if not up else 2.0, "gun", 1)
@@ -1288,6 +1296,12 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 				_shoot_line(p, dmg * 0.5, float(spec.push), 1, 0, 26.0, 0.05 + hip)
 			else:
 				_shoot_line(p, dmg, float(spec.push), 99 if up and int(spec.get("pierce", 1)) > 1 else int(spec.get("pierce", 1)), int(spec.get("vis", 0)), 26.0, hip)
+
+
+func _gun_sound(p, wname: String, up: bool) -> void:
+	var g: Array = GUN_SFX.get(wname, [])
+	if not g.is_empty():
+		_fx_all("_c_sound", [g[0], _muzzle(p), float(g[2]) * (1.25 if up else 1.0), float(g[1]) * (0.85 if up else 1.0)])
 
 
 ## A cone in front of you (extinguisher foam, speakerphone): pushes coworkers (and friends) away.
@@ -1840,6 +1854,7 @@ func _gamble_tick(dt: float) -> void:
 				taken = pid
 				break
 		if taken > 0:
+			_fx_all("_c_sound", ["dl_powerup", Vector3(dr.pos.x, 1.0, dr.pos.y), 1.2, 1.0])
 			if int(dr.k) >= DROPS.size():
 				egg.cards = int(egg.cards) + 1
 				game.announce("KEYCARD %d/3" % int(egg.cards), false)
@@ -2840,6 +2855,9 @@ func _go_down(pid: int) -> void:
 		down_log.append([round_no, str(s.name), str(Floor.ROOMS[rm][0]) if rm >= 0 else "?", _hurt_kind, near])
 	s.st = DOWN
 	s.bleed = BLEED_T
+	s.hb = 0.6
+	if p != null:
+		_fx_all("_c_sound", ["dl_down", p.global_position + Vector3.UP * 0.5, 1.2, 1.0])
 	s.rev = 0.0
 	s.rev_by = 0
 	s.downs = int(s.downs) + 1
@@ -2899,6 +2917,7 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 			s.cd = WEAPONS["STAPLER"].cd
 			stats.shots += 1
 			s.down_shots = int(s.get("down_shots", 0)) + 1
+			_gun_sound(p, "STAPLER", bool(w.up))
 			_shoot_line(p, WEAPONS["STAPLER"].dmg * (2.0 if bool(w.up) else 1.0), 1.0, 1, 0, 26.0, _spread(p, s, "line"))
 	# a revive that stopped being held fades
 	if int(s.rev_by) != 0 and _now - float(s.get("rev_held", 0.0)) > 0.25:
@@ -2912,6 +2931,10 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 			s.perks.erase("ENERGY DRINK")
 		return
 	s.bleed = float(s.bleed) - dt
+	s.hb = float(s.get("hb", 0.0)) - dt
+	if float(s.hb) <= 0.0:
+		s.hb = lerpf(0.45, 1.1, clampf(float(s.bleed) / BLEED_T, 0.0, 1.0))
+		_snd_to(p.peer_id, "dl_heartbeat", 0.9)
 	if float(s.bleed) <= 0.0:
 		_bench(p.peer_id)
 
@@ -2931,6 +2954,7 @@ func _revive(pid: int, by: int) -> void:
 		p.knocked = 0.0
 		p.apply_central_impulse(Vector3.UP * 2.0 * p.mass)
 		game.fx("poof", p.global_position, 0.6)
+		_fx_all("_c_sound", ["dl_revive", p.global_position + Vector3.UP * 0.5, 1.0, 1.0])
 	if by > 0 and pl.has(by):
 		pl[by].revives = int(pl[by].revives) + 1
 		_earn(by, 50)
@@ -2983,6 +3007,7 @@ func crowd_landed(d: Dictionary) -> void:
 
 
 func crowd_attack(d: Dictionary) -> void:
+	_fx_all("_c_sound", ["dl_swipe", Vector3(d.x, 1.2, d.z), 0.9, 1.25 - 0.1 * float(Crowd.KINDS[int(d.k)][2])])
 	var p = game.players_by_peer.get(int(d.tgt))
 	if p == null:
 		return
@@ -2995,6 +3020,7 @@ func crowd_attack(d: Dictionary) -> void:
 
 ## (CoD) A coworker at a window swipes through the boards at whoever stands close inside.
 func crowd_swipe(d: Dictionary) -> void:
+	_fx_all("_c_sound", ["dl_swipe", Vector3(d.x, 1.2, d.z), 0.9, 1.0])
 	var p = game.players_by_peer.get(int(d.tgt))
 	if p == null:
 		return
@@ -3219,6 +3245,8 @@ func _c_mark(k: int) -> void:
 
 func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
 	stats.kills += 1
+	var sc: float = Crowd.KINDS[int(d.k)][2]   # (bigger coworkers: lower and louder)
+	_fx_all("_c_sound", ["dl_zdeath", Vector3(d.x, 1.0, d.z), 0.6 + 0.4 * sc, clampf(1.25 - 0.3 * sc, 0.6, 1.2) * randf_range(0.92, 1.08)])
 	_last_kill = Vector2(d.x, d.z)
 	if d.k == Crowd.CEO:
 		_ceo_down(by)
@@ -3316,7 +3344,23 @@ func _crowd_rules(dt: float) -> void:
 static var _headless: bool = DisplayServer.get_name() == "headless"
 
 
+var snd_log := {}   # (labs) event -> how many times the server sent it
+
+
+## One player's flat cue (the heartbeat while you bleed out).
+func _snd_to(pid: int, event: String, vol: float) -> void:
+	if Net.lab != "":
+		snd_log[event] = int(snd_log.get(event, 0)) + 1
+	if pid == _my_id():
+		if not Net.dedicated and not _headless:
+			Audio.ui(event, vol)
+	elif multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_ui", event, vol)
+
+
 func _fx_all(method: String, args: Array) -> void:
+	if method == "_c_sound" and Net.lab != "":
+		snd_log[args[0]] = int(snd_log.get(args[0], 0)) + 1
 	if not Net.dedicated and (not _headless or method == "_c_state"):
 		callv(method, args)   # (a headless host, e.g. a lab, skips the eye candy)
 	for pid in Net.players.keys():
@@ -3744,7 +3788,6 @@ func _c_shot(from: Vector3, to: Vector3, vis: int) -> void:
 	tw.tween_callback(func():
 		Fx.spawn(self, "poof", to, 0.12)
 		mi.queue_free())
-	Audio.at("impact_light", from, 0.3, 2.2)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -4229,13 +4272,15 @@ var _cl_ads_f := -99
 ##   V / G  throw toner ({vote}'s bit; G is an extra key)                    LB  throw toner ({sprint}'s bit)
 ##   C / F  grab junk, drag a downed friend ({crouch}'s bit; F extra)        B   grab ({crouch}'s bit)
 ##   Q      swap guns                                                        Y   swap ({vote}; not while a vote runs)
+##                                                                           D-pad right: swap too (practice: Y is READY)
+## In the practice warm-up {vote} (V / Y) is READY (scripts/pregame.gd): G throws, Q / D-pad right swap.
 ##   E      press / revive, R reload                                         X   press / revive / reload
 ##   Shift  sprint                                                           L-stick click: sprint
 ## The extra keys (G, F, the stick click) are Deadline-only actions made here, not in Settings > Controls.
 func local_input_bits(b: int) -> int:
 	_ensure_actions()
 	var h = game.hud
-	var voting: bool = h != null and (bool(h.get("_endvote_on")) or bool(h.get("_pregame_on")))
+	var voting: bool = h != null and (bool(h.get("_endvote_on")) or bool(h.get("_pregame_on")) or bool(h.get("_practice_on")))
 	var vote := Input.is_action_pressed("vote") and not voting
 	var grab := b & 256
 	if _Controls.using_pad:
@@ -4254,7 +4299,7 @@ func local_input_bits(b: int) -> int:
 			b |= NADE_BIT
 		if Input.is_action_pressed("dl_sprint"):
 			b |= 16
-		if vote:
+		if vote or Input.is_action_pressed("dl_swap"):
 			b |= 64
 		if not (b & 128):
 			_x_eaten = false
@@ -4301,6 +4346,9 @@ static func _ensure_actions() -> void:
 	var l3 := InputEventJoypadButton.new()
 	l3.button_index = JOY_BUTTON_LEFT_STICK
 	mk.call("dl_sprint", l3)
+	var dr := InputEventJoypadButton.new()
+	dr.button_index = JOY_BUTTON_DPAD_RIGHT
+	mk.call("dl_swap", dr)
 
 
 ## world_buttons.gd: on a pad only X presses a button (RT is the trigger).
@@ -6921,6 +6969,50 @@ func _lab_cod(dt: float) -> void:
 			crowd.kill(mid, Vector2.ZERO, 0, "", true)
 			_lab.step = 9
 		9:
+			# the sound pass (docs/designs/sound_audit.md): a gunshot per weapon class, the reload finishing, a
+			# coworker's swing and death (sent to everyone), going down + the heartbeat (to you) + the revive, a power-up
+			snd_log.clear()
+			var hs := _pstate(1)
+			hs.st = UP
+			hs.hp = hs.max
+			for wn in GUN_SFX:
+				hs.cd = 0.0
+				_fire(host, hs, _weapon(wn), 4)
+			var w2 := _weapon("STAPLER")
+			w2.ammo = 0
+			hs.slots = [w2]
+			hs.cur = 0
+			_start_reload(host, hs, w2)
+			_reload_tick(host, hs, 0, 5.0)
+			var zid: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(host.global_position.x + 1.0, host.global_position.z)}, 10.0, 0.0)
+			var zd: Dictionary = crowd.z[zid]
+			zd.tgt = 1
+			crowd_attack(zd)
+			crowd.damage(zid, 999.0, Vector2.ZERO, 1, "gun")
+			_go_down(1)
+			_down_tick(host, hs, {}, 0, 0, 1.0)
+			_revive(1, 0)
+			hs.hp = hs.max
+			drops.append({"k": 0, "pos": Vector2(host.global_position.x, host.global_position.z), "t": 60.0})
+			_lab.t = 0.0
+			_lab.step = 10
+		10:
+			if t < 0.5:
+				return
+			var want := ["dl_pistol", "dl_smg", "dl_rifle", "dl_shotgun", "dl_launcher", "dl_reload_done", "dl_swipe", "dl_zdeath",
+				"dl_down", "dl_heartbeat", "dl_revive", "dl_powerup"]
+			var got: Array = []
+			for ev in want:
+				if int(snd_log.get(ev, 0)) > 0:
+					got.append(ev)
+				else:
+					fails.append("no sound " + ev)
+			for ev in want + ["dl_groan", "dl_shuffle", "dl_spawn"]:   # (the last three are client ambience in crowd.gd)
+				if Audio.load_event(ev).size() < 2:
+					fails.append("under 2 variants: " + ev)
+			lab_m["sounds"] = got.size()
+			_lab.step = 11
+		11:
 			if fails.is_empty():
 				lab_m.erase("problems")
 				lab_m["result"] = "ok"
