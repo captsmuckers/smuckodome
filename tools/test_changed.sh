@@ -148,7 +148,7 @@ classify() {
     scripts/wall_audit.gd) group "$f" "the wall audit in every mode" $(for m in $WALL_MODES; do walls_of "$m"; done) ;;
     scripts/hitbox_audit.gd) group "$f" "the collider vs mesh audit: hitbox_paintball_* paintball_hitbox_* hitbox_fit_*" $(labs_where "hitbox_paintball_*") $(labs_where "paintball_hitbox_*") $(labs_where "hitbox_fit_*") ;;
     scripts/model_hull.gd) add_mode paintball "$f"; group "$f" "fitted colliders in the other modes: hitbox_fit_*" $(labs_where "hitbox_fit_*") ;;   # (colliders from model meshes: paintball maps, houses / cars / trees elsewhere)
-    scripts/procgen/*) group "$f" "procgen helpers: procgen_helpers + every procgen mode's seed labs (add yours here)" procgen_helpers lava_procgen lava_seed_net game:floor_is_lava ;;   # (docs/designs/procgen.md)
+    scripts/procgen/*) group "$f" "procgen helpers: procgen_helpers + every procgen mode's seed labs (add yours here)" procgen_helpers lava_procgen lava_seed_net game:floor_is_lava deadline_box_start deadline_perk_shuffle game:deadline ;;   # (docs/designs/procgen.md)
     scripts/registry.gd) core=1; add $(for g in $GAMES; do echo "game:$g"; done); why "$f -> core + every add-on game's check (it registers them)" ;;
     scripts/*.gd|scripts/*.gdshader|scripts/entities/*|scripts/ui/*|scripts/modes/mode.gd|main.tscn)
       core=1; why "$f -> core" ;;

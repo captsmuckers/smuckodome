@@ -31,7 +31,7 @@ const META := {
 		"team": "Co-op: everyone vs the coworkers",
 	},
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_box_start", "deadline_perk_shuffle"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -41,6 +41,7 @@ const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 
 # ------------------------------------------------------------------ tuning
 const START_MONEY := 500
@@ -164,6 +165,15 @@ var power := false
 var _junk: Array = []            # supply-cabinet slots: [junk index, entity id]
 var _junk_t := 0.0
 var _nades: Array = []
+## The shift's seed (scripts/procgen/level_seed.gd, prefix "deadline"): where the box starts (Floor.box_start)
+## and, with the perk shuffle on, which snack stands where (Floor.perk_order). 0 = classic (CONFERENCE box,
+## PERKS order); -1 on a client until _c_seed / _c_seed_shuffle arrives.
+const SEED_PREFIX := "deadline"
+const SEED_LABS := ["deadline_box_start", "deadline_perk_shuffle"]
+var level_seed := -1
+var perk_shuffle := false        # Floor.PERK_SHUFFLE / --deadline-perks=shuffle (the server's; clients learn it from the RPC)
+var perks: Array = []            # the perk name at each Floor.PERKS position (classic until a shuffled seed says otherwise)
+var perk_tries := 0              # how many shuffles the validator looked at (0 = classic)
 var box := {"spot": 0, "state": "idle", "t": 0.0, "owner": 0, "item": "", "uses": 0, "limit": 8}
 var sale := {}                   # BUDGET SURPLUS (CoD's Fire Sale): spot -> an extra box at every other box spot
 var copier := {"state": "idle", "t": 0.0, "owner": 0, "w": {}, "slaps": 0}
@@ -227,6 +237,70 @@ func build_static() -> void:
 	room_open[Floor.FARM] = true
 	if not Net.dedicated:
 		_build_overlay()
+	if game == null or game.is_server:
+		perk_shuffle = perk_shuffle_on()
+		var sd := LevelSeed.pick(game, SEED_PREFIX, {"seeded_labs": SEED_LABS})
+		if Net.lab == "deadline_box_start" and LevelSeed.forced(SEED_PREFIX) < 0:
+			while Floor.box_start(sd) == 0:
+				sd = sd % 999999 + 1   # (the lab's client check means more when the box isn't where it always was)
+		_set_seed(sd, perk_shuffle)
+		_send_seed(-1)
+	# (a client keeps the classic machines until the server says which seed: _c_seed / _c_seed_shuffle)
+
+
+## The perk shuffle: Floor.PERK_SHUFFLE, or --deadline-perks=shuffle / DEADLINE_PERKS=shuffle (server).
+static func perk_shuffle_on() -> bool:
+	if Floor.PERK_SHUFFLE or Net.lab == "deadline_perk_shuffle":
+		return true
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--deadline-perks="):
+			return str(a).substr(17) == "shuffle"
+	return OS.get_environment("DEADLINE_PERKS") == "shuffle"
+
+
+## Every peer, once: the seed's perk order on the machines, buttons and LEDs (the box start is server only).
+func _set_seed(s: int, shuffle: bool) -> void:
+	if level_seed >= 0:
+		return
+	level_seed = s
+	perk_shuffle = shuffle
+	var po: Array = Floor.perk_order(s, shuffle)
+	perk_tries = int(po[1])
+	if po[0] != perks:
+		perks = po[0]
+		Floor.style_perks(nodes.get("perks", []), perks)
+		for i in perks.size():
+			var e: Dictionary = buttons.all.get(_bkey("perk.%d" % i), {})
+			if not e.is_empty():
+				e.label = str(perks[i]).to_upper()
+
+
+## Server: the seed to one peer (pid) or everyone (-1). The method says whether the perks are shuffled.
+func _send_seed(pid: int) -> void:
+	var how := "_c_seed_shuffle" if perk_shuffle else LevelSeed.RPC
+	if pid < 0:
+		LevelSeed.send_all(self, level_seed, how)
+	else:
+		LevelSeed.send(self, pid, level_seed, how)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed(s: int) -> void:
+	_set_seed(s, false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed_shuffle(s: int) -> void:
+	_set_seed(s, true)
+
+
+## A practice round / a restart plays the same seed again (game.replay_level).
+func level_key() -> String:
+	return LevelSeed.level_key(SEED_PREFIX, level_seed)
+
+
+func on_spectator_joined(pid: int) -> void:
+	_send_seed(pid)
 
 
 ## The aisle between the cubicle islands (z -2..1): 8 a row, two rows = 16 (a third row would be in a cubicle).
@@ -244,6 +318,7 @@ func server_start() -> void:
 	if Net.lab == "smoke":
 		_spawn_bots()
 	_build_entries()
+	box.spot = Floor.box_start(level_seed)   # (CoD: the box starts at a random spot near the start; seed 0: CONFERENCE)
 	_spawn_junk()
 	_fill_squad()
 	box.limit = randi_range(6, 10)
@@ -356,6 +431,8 @@ static func _nslots(s: Dictionary) -> int:
 func on_player_spawned(p) -> void:
 	if not game.is_server:
 		return
+	if Net.players.has(p.peer_id):
+		_send_seed(p.peer_id)   # late joiners: the same perks (a second copy is ignored)
 	var fresh := not pl.has(p.peer_id)
 	var s := _pstate(p.peer_id)
 	if fresh and round_no >= 1 and stage in ["wave", "elevator"]:
@@ -2214,13 +2291,15 @@ func _build_buttons() -> void:
 			{"label": str(wb[0]), "glyph": "BUY", "color": Color(1.0, 0.78, 0.2), "led": "wall.%d" % i})
 		buttons.led(self, "wall.%d" % i, self, WorldButtons.face(at + Vector3(0, 0.86, 0), n, Vector3.UP), {"size": Vector2(0.7, 0.15), "text": ""})
 	# snack machines: the name and price on an LED, a coin slot under it
+	if perks.is_empty():
+		perks = Floor.classic_perks()
 	for i in Floor.PERKS.size():
 		var pk: Array = Floor.PERKS[i]
 		var n := _yaw_n(float(pk[4]))
 		var at := Vector3(pk[2], 0, pk[3]) + n * 0.355
 		buttons.add(self, "perk.%d" % i, self, WorldButtons.face(at + Vector3(0, 1.2, 0), n, Vector3.UP),
-			{"label": str(pk[0]), "glyph": "$", "round": true, "color": Color(1.0, 0.8, 0.25), "led": "perk.%d" % i})
-		buttons.led(self, "perk.%d" % i, self, WorldButtons.face(at + Vector3(0, 1.58, 0), n, Vector3.UP), {"size": Vector2(0.78, 0.3), "text_h": 0.1, "text": str(pk[0])})
+			{"label": str(perks[i]), "glyph": "$", "round": true, "color": Color(1.0, 0.8, 0.25), "led": "perk.%d" % i})
+		buttons.led(self, "perk.%d" % i, self, WorldButtons.face(at + Vector3(0, 1.58, 0), n, Vector3.UP), {"size": Vector2(0.78, 0.3), "text_h": 0.1, "text": str(perks[i])})
 	# the breaker (on the panel's face in the IT Closet)
 	var bn := Vector3(-1, 0, 0)
 	var ba := Vector3(Floor.BREAKER.x + 0.235, 0, Floor.BREAKER.y)
@@ -2433,7 +2512,7 @@ func button_lit(bid: String) -> bool:
 		"breaker":
 			return not pw
 		"perk":
-			var pk: String = Floor.PERKS[int(parts[1])][0]
+			var pk: String = perks[int(parts[1])]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
 			return (pw or (solo and pk == "ENERGY DRINK")) and not _perk_list(me[5]).has(pk)
 		"copier":
@@ -2501,7 +2580,7 @@ func _hover_info(bid: String) -> Array:
 				return ["%s AMMO" % (COPY_NAMES.get(wname, wname) if have >= 100 else wname), "%s ammo $%d" % [use, rp] if money >= rp else "NEED $%d" % rp]
 			return [nm2, "%s buy $%d" % [use, int(spec.price)] if money >= int(spec.price) else "NEED $%d" % int(spec.price)]
 		"perk":
-			var pk: String = Floor.PERKS[i][0]
+			var pk: String = perks[i]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
 			var what: String = "PICK YOURSELF UP" if solo and pk == "ENERGY DRINK" else str(Floor.PERK_SHORT.get(pk, ""))
 			var nm3 := "%s  ·  %s" % [pk, what]
@@ -2605,7 +2684,7 @@ func led_text(lid: String):
 				return ["AMMO $%d" % rp, pay.call(rp)]
 			return ["$%d" % int(spec.price), pay.call(int(spec.price))]
 		"perk":
-			var pk: String = Floor.PERKS[int(parts[1])][0]
+			var pk: String = perks[int(parts[1])]
 			var solo := (_cl.get("p", {}) as Dictionary).size() == 1
 			var nm := pk.replace("OFFICE ", "").replace("SECOND ", "2ND ").replace("DRIVE-THRU ", "")
 			if not me.is_empty() and _perk_list(me[5]).has(pk):
@@ -2726,23 +2805,24 @@ func _door_node(d: int, closed: bool) -> void:
 
 
 func _buy_perk(p, s: Dictionary, i: int) -> void:
-	var pk: String = Floor.PERKS[i][0]
-	var perks: Array = s.perks
-	if perks.has(pk):
+	var pk: String = perks[i]
+	var have: Array = s.perks
+	if have.has(pk):
 		_nope(p.peer_id, "HAVE IT")
 		return
 	var solo := _shift_n() == 1
 	if not power and not (solo and pk == "ENERGY DRINK"):
 		_nope(p.peer_id, "NO POWER")
 		return
-	if perks.size() >= MAX_PERKS:
+	if have.size() >= MAX_PERKS:
 		_nope(p.peer_id, "MAX %d" % MAX_PERKS)
 		return
 	var price := _perk_price(pk, solo)
 	if not _spend(p.peer_id, price):
 		_nope(p.peer_id, "NEED $%d" % price)
 		return
-	perks.append(pk)
+	have.append(pk)
+	stats["perks"] = int(stats.get("perks", 0)) + 1   # (labs: bots' perk shopping)
 	if pk == "DONUT":
 		s.max = 5
 		s.hp = 5
@@ -3531,10 +3611,10 @@ func _my_gun(wname: String) -> int:
 	return -1
 
 
-static func _perk_bits(perks: Array) -> int:
+static func _perk_bits(pks: Array) -> int:
 	var b := 0
 	var keys: Array = PERK_INFO.keys()
-	for k in perks:
+	for k in pks:
 		b |= 1 << keys.find(k)
 	return b
 
@@ -3725,15 +3805,15 @@ func _perk_wear(ps: Dictionary) -> void:
 		var p = game.players_by_peer.get(pid)
 		if p == null:
 			continue
-		var perks: Array = _perk_list(ps[pid][5])
+		var pks: Array = _perk_list(ps[pid][5])
 		var have: Dictionary = _worn.get(pid, {})
 		for k in have.keys():
-			if not perks.has(k) or not is_instance_valid(have[k]):
+			if not pks.has(k) or not is_instance_valid(have[k]):
 				if is_instance_valid(have[k]):
 					(have[k] as Node3D).queue_free()
 				have.erase(k)
 		var slot := 0
-		for k in perks:
+		for k in pks:
 			if not have.has(k):
 				var holder := Node3D.new()
 				p.add_child(holder)
@@ -4618,6 +4698,8 @@ func _tally_col() -> Color:
 
 
 func _process(dt: float) -> void:
+	if Net.lab == "deadline_seed_client":
+		_seed_client_tick(dt)
 	if _ov == null:
 		return
 	if not _marks.is_empty():
@@ -4750,14 +4832,14 @@ func _draw_fx() -> void:
 
 
 ## A perk icon: the snack machine's colour with its letter (rebuilt only when your perks change).
-func _set_perk_icons(perks: Array) -> void:
-	var sig := str(perks)
+func _set_perk_icons(pks: Array) -> void:
+	var sig := str(pks)
 	if sig == _perk_sig:
 		return
 	_perk_sig = sig
 	for c in _ov_perks.get_children():
 		c.queue_free()
-	for k in perks:
+	for k in pks:
 		_ov_perks.add_child(_icon(str(PERK_LETTER.get(k, "?")), Floor.PERK_COL.get(k, Color(0.5, 0.5, 0.5)), 40))
 
 
@@ -4851,6 +4933,7 @@ func results_text() -> String:
 			lines.append("%s: %s" % [pname_of(pid), "left behind" if ot_crew.has(pid) else "laid off"])
 	lines.append("")
 	lines.append_array(extra_results())
+	lines.append(LevelSeed.label(level_seed, "Shift"))
 	return "\n".join(PackedStringArray(lines))
 
 
@@ -5391,9 +5474,10 @@ func _bot_spend_goal(_pid: int, s: Dictionary) -> Array:
 			return _bot_door(3)
 	if not power and door_paid[3] < 0:
 		return [_bot_spot("breaker"), "breaker"]
-	# the Conference Room (the box starts there), then a first spin
-	if door_paid[0] >= 0 and money > 700 and door_paid[3] < 0:
-		return _bot_door(0)
+	# the door to the box's room (it starts in the Conference Room or the Break Room), then a first spin
+	var bdoor := _bot_box_door()
+	if bdoor >= 0 and money > 700 and door_paid[3] < 0:
+		return _bot_door(bdoor)
 	# the box to go to: the real one, or in a BUDGET SURPLUS the nearest idle one in an open room
 	var bspot := int(box.spot)
 	var bd := 1e9
@@ -5460,9 +5544,21 @@ func _bot_door(d: int) -> Array:
 	return [_door_side(d, 0), bid]
 
 
+## The closed door from an open room into the real box's room (-1: it's open, or more than one door away).
+func _bot_box_door() -> int:
+	var r := int(Floor.BOX_SPOTS[int(box.spot)][0])
+	if room_open[r]:
+		return -1
+	for d in Floor.DOORS.size():
+		var dd: Array = Floor.DOORS[d]
+		if door_paid[d] >= 0 and int(dd[3]) == r and room_open[int(dd[2])]:
+			return d
+	return -1
+
+
 func _perk_index(pk: String) -> int:
 	for i in Floor.PERKS.size():
-		if Floor.PERKS[i][0] == pk:
+		if perks[i] == pk:
 			return i
 	return -1
 
@@ -5653,6 +5749,10 @@ func _lab_start() -> void:
 			stage = "lab"
 			power = true
 			_lab = {"t": 0.0, "step": 0}
+		"deadline_box_start", "deadline_perk_shuffle":
+			stage = "lab"
+			_lab = {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
+			_lab_seed_data()
 		"deadline_path":
 			stage = "lab"
 			# (round 4: the last set opens every door, and tests the new rooms with sprinters)
@@ -5691,6 +5791,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_cod(dt)
 		"deadline_pad":
 			_lab_pad(dt)
+		"deadline_box_start", "deadline_perk_shuffle":
+			_lab_seed_net(dt)
 
 
 const ROOM_SPOTS := {0: Vector2(0, -0.5), 1: Vector2(-18, 10), 2: Vector2(0, 13), 3: Vector2(17, 11), 4: Vector2(4, -12),
@@ -6156,6 +6258,9 @@ func _lab_shift(dt: float) -> void:
 		lab_m["rounds"] = round_no
 		lab_m["game_min"] = snappedf(float(_lab.t) / 60.0, 0.1)
 		lab_m["downs"] = stats.downs
+		lab_m["perks_bought"] = int(stats.get("perks", 0))
+		if perks != Floor.classic_perks():
+			lab_m["perk_order"] = perks
 		# Spin and Copier rounds have a round of slack: the whole shift is one chaotic run, and any change
 		# to the level's bodies (e.g. the hard walls) reroutes it; over seeds the bots spin in round 4-5
 		# and copy in 6-9.
@@ -7346,3 +7451,205 @@ func _pad_axis(ax: int, v: float) -> void:
 	e.axis = ax
 	e.axis_value = v
 	Input.parse_input_event(e)
+
+
+# ------------------------------------------------------------------ seeded layout labs (box start, perk shuffle)
+
+## deadline_box_start / deadline_perk_shuffle, part 1 (data only, nothing built): the door costs (Dijkstra over
+## Floor.DOORS from the Farm), then 200 seeds: every box start is an eligible spot and every eligible spot comes
+## up / every perk order passes the validator, determinism (each seed twice), seed 0 = classic, the flag off =
+## classic. Part 2 (_lab_seed_net): a --join client and a late joiner see the same box spot and the same perks.
+func _lab_seed_data() -> void:
+	var f: Array = []
+	var cost := Floor.door_costs()
+	var want := {Floor.FARM: 0, Floor.BREAK: 750, Floor.RECEPTION: 750, Floor.CONFERENCE: 1000, Floor.COPY: 1000,
+		Floor.RESTROOMS: 1500, Floor.HR: 1750, Floor.CORNER: 2250, Floor.IT: 2250, Floor.MAIL: 2500}
+	for r in want:
+		if int(cost[r]) != int(want[r]):
+			f.append("door cost %s %d, not %d" % [Floor.short_name(r), int(cost[r]), int(want[r])])
+	var el := Floor.box_start_spots()
+	var spots: Array = []
+	for i in Floor.BOX_SPOTS.size():
+		var r := int(Floor.BOX_SPOTS[i][0])
+		spots.append("%d %s $%d%s" % [i, Floor.short_name(r), int(cost[r]), " START" if el.has(i) else ""])
+		if el.has(i) and (r == Floor.FARM or int(cost[r]) > Floor.BOX_START_MAX):
+			f.append("spot %d isn't eligible" % i)
+	lab_m["box_spots"] = spots
+	lab_m["eligible"] = el
+	var n := 200
+	var t0 := Time.get_ticks_usec()
+	if Net.lab == "deadline_box_start":
+		if Floor.box_start(0) != 0:
+			f.append("seed 0 starts at %d" % Floor.box_start(0))
+		var seen := {}
+		for k in n:
+			var sd := k + 1
+			var a := Floor.box_start(sd)
+			if a != Floor.box_start(sd):
+				f.append("seed %d not deterministic" % sd)
+			if not el.has(a):
+				f.append("seed %d starts at %d" % [sd, a])
+			seen[a] = int(seen.get(a, 0)) + 1
+		lab_m["starts"] = seen
+		for i in el:
+			if not seen.has(i):
+				f.append("spot %d never comes up" % i)
+		if el.size() < 2:
+			f.append("only %d eligible spots" % el.size())
+	else:
+		var classic := Floor.classic_perks()
+		if Floor.perk_order_ok(classic) != "":
+			f.append("classic order fails: %s" % Floor.perk_order_ok(classic))
+		var bad := classic.duplicate()   # DONUT and ESPRESSO only in the IT Closet and the Restrooms
+		bad[0] = "SECOND MONITOR"
+		bad[1] = "DRIVE-THRU FRIES"
+		bad[4] = "DONUT"
+		bad[5] = "ESPRESSO"
+		if Floor.perk_order_ok(bad) == "":
+			f.append("the validator passed DONUT / ESPRESSO only behind $1500+")
+		if Floor.perk_order(0, true)[0] != classic:
+			f.append("seed 0 shuffled")
+		var tries := {}
+		var orders := {}
+		var falls := 0
+		var where := {}
+		for k in n:
+			var sd := k + 1
+			var po: Array = Floor.perk_order(sd, true)
+			if Floor.Seeded.layout_hash(po) != Floor.Seeded.layout_hash(Floor.perk_order(sd, true)):
+				f.append("seed %d not deterministic" % sd)
+			if Floor.perk_order(sd, false)[0] != classic:
+				f.append("seed %d shuffled with the flag off" % sd)
+			var why := Floor.perk_order_ok(po[0])
+			if why != "":
+				f.append("seed %d: %s" % [sd, why])
+			if int(po[1]) == 0:
+				falls += 1
+			tries[int(po[1])] = int(tries.get(int(po[1]), 0)) + 1
+			orders[str(po[0])] = true
+			var dn: Array = po[0]
+			var dk := Floor.short_name(int(Floor.PERKS[dn.find("DONUT")][1]))
+			where[dk] = int(where.get(dk, 0)) + 1
+		lab_m["attempts"] = tries
+		lab_m["fallbacks"] = falls
+		lab_m["distinct"] = orders.size()
+		lab_m["donut_rooms"] = where
+		if falls > n / 100:
+			f.append("%d fallbacks to classic" % falls)
+		if orders.size() < n / 2:
+			f.append("only %d distinct orders" % orders.size())
+	lab_m["seeds"] = n
+	lab_m["ms_per_seed"] = snappedf(float(Time.get_ticks_usec() - t0) / 1000.0 / n, 0.001)
+	_lab["fails"] = f
+
+
+## Part 2: this run's seed (random; the box lab picks one whose box isn't at CONFERENCE) on the host, a headless
+## --join client (--lab=deadline_seed_client) and a late joiner; each reports what it sees (_seed_client_tick).
+func _lab_seed_net(dt: float) -> void:
+	_lab.t = float(_lab.t) + dt
+	var kids: Array = _lab.kids
+	var rep: Dictionary = _lab.rep
+	if kids.size() == 0 and float(_lab.t) > 1.0 or kids.size() == 1 and rep.size() >= 1 and float(_lab.t) > float(_lab.get("t1", 0.0)) + 5.0:
+		var i := kids.size()
+		var path := ProjectSettings.globalize_path("user://lab_dlseed%d%s.log" % [i, Net.Wallet.lab_tag()])
+		DirAccess.remove_absolute(path)
+		(_lab.logs as Array).append(path)
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Seed%d" % i, "--lab=deadline_seed_client"])
+		kids.append(OS.create_process(OS.get_executable_path(), args))
+		if i == 1:
+			_lab["late_t"] = _lab.t
+	if rep.size() == 1 and not _lab.has("t1"):
+		_lab["t1"] = _lab.t
+	if rep.size() < 2 and float(_lab.t) < 380.0:
+		return
+	for kid in kids:
+		if int(kid) > 0:
+			OS.kill(int(kid))
+	var f: Array = _lab.get("fails", [])
+	if rep.size() < 2:
+		f.append("only %d of 2 clients reported" % rep.size())
+	if box.spot != Floor.box_start(level_seed):
+		f.append("box at %d, the seed says %d" % [int(box.spot), Floor.box_start(level_seed)])
+	if Net.lab == "deadline_perk_shuffle" and perk_tries == 0:
+		f.append("the host didn't shuffle")
+	var want := _seed_view()
+	for i in perks.size():   # (the host's own machines and buttons match its perks)
+		if str(want.labels[i]) != str(perks[i]) or str(want.get("cols", [])[i]) != Build.mat(Floor.PERK_COL[perks[i]]).albedo_color.to_html(false) \
+				or str(want.get("panels", [])[i]) != str(Floor.PERK_SHORT[perks[i]]):
+			f.append("host machine %d %s / %s / %s for %s" % [i, want.labels[i], want.cols[i], want.panels[i], perks[i]])
+	for pid in rep:
+		var r: Dictionary = rep[pid]
+		for k in want:
+			if str(r.get(k)) != str(want[k]):
+				f.append("client %d %s %s, not %s" % [pid, k, str(r.get(k)), str(want[k])])
+		if int(r.get("box", -1)) != int(box.spot) or str(r.get("box_nodes")) != str([int(box.spot)]) or str(r.get("holders")) != str([int(box.spot)]):
+			f.append("client %d box %s drawn %s buttons %s, the box is at %d" % [pid, str(r.get("box")), str(r.get("box_nodes")), str(r.get("holders")), int(box.spot)])
+	for lp in _lab.logs:
+		var fa := FileAccess.open(str(lp), FileAccess.READ)
+		if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
+			f.append("client script errors (%s)" % str(lp).get_file())
+	lab_m["seed"] = level_seed
+	lab_m["box"] = int(box.spot)
+	lab_m["perks"] = perks
+	lab_m["shuffle"] = perk_shuffle
+	lab_m["clients"] = rep.size()
+	lab_m["late_join_at_s"] = snappedf(float(_lab.late_t), 0.1)
+	lab_m["result"] = "ok" if f.is_empty() else "FAIL"
+	if not f.is_empty():
+		lab_m["problems"] = f.slice(0, 12)
+	lab_report()
+
+
+## What a peer shows: its seed, the flag, the perk names, the machines' colours / panels / button names (and on
+## a client: where the box is drawn and which spot's buttons are in the world).
+func _seed_view() -> Dictionary:
+	var cols: Array = []
+	var panels: Array = []
+	for mach in nodes.get("perks", []):
+		var c := ""
+		for ch in (mach as Node).get_children():
+			if ch is MeshInstance3D and ch.get_meta("perk_body", false) and (ch as MeshInstance3D).material_override is StandardMaterial3D:
+				c = ((ch as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.to_html(false)
+		cols.append(c)
+		var wl = mach.get_meta("panel") if (mach as Node).has_meta("panel") else null
+		panels.append(str(wl.text) if wl is Label3D else "")
+	var labels: Array = []
+	for i in perks.size():
+		labels.append(str((buttons.all.get(_bkey("perk.%d" % i), {}) as Dictionary).get("label", "")))
+	var v := {"seed": level_seed, "shuffle": perk_shuffle, "perks": perks, "labels": labels}
+	if not Net.dedicated:
+		v["cols"] = cols
+		v["panels"] = panels
+	return v
+
+
+## Client side (--lab=deadline_seed_client): once the seed and the box's state are in, tell the server what it sees.
+var _sc := {"t": 0.0, "sent": false}
+func _seed_client_tick(dt: float) -> void:
+	if bool(_sc.sent) or level_seed < 0 or not _cl.has("bx") or not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	_sc.t = float(_sc.t) + dt
+	if float(_sc.t) < 1.5:
+		return   # (a few state packets: the present gets drawn, the buttons placed)
+	_sc.sent = true
+	var v := _seed_view()
+	v["box"] = int((_cl.bx as Array)[0])
+	var bn: Array = _box_ns.keys()
+	bn.sort()
+	v["box_nodes"] = bn
+	var hs: Array = []
+	for i in _box_holders.size():
+		var bs: Array = Floor.BOX_SPOTS[i]
+		if (_box_holders[i] as Node3D).position.distance_to(Vector3(bs[1], 0, bs[2])) < 0.01:
+			hs.append(i)
+	v["holders"] = hs
+	rpc_id(1, "_lab_seed_rep", v)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_seed_rep(v: Dictionary) -> void:
+	if Net.lab in SEED_LABS and multiplayer.is_server():
+		(_lab.rep as Dictionary)[multiplayer.get_remote_sender_id()] = v

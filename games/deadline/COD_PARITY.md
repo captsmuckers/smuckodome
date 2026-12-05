@@ -190,3 +190,45 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
   inside the new bounds.
 - `deadline_hud --scene=prompt --at=<button>` (screenshots): stands you at a button and aims at it (`wall.0`,
   `door.7.0`, `perk.3`, `box.0`, `copier`, `breaker`, `trap.1`, `win.0`) or `--at=drop` (two power-ups).
+
+# Round 5 (2026-12-05): where the box starts, a perk shuffle (off)
+
+| CoD mechanic | Before | Round 5 |
+|---|---|---|
+| The mystery box starts at a random one of a few spots near the start | always the CONFERENCE ROOM | **A seeded start** among the box spots in a room other than the Farm that $1250 of doors or less opens: the CONFERENCE ROOM ($1000) or the BREAK ROOM ($750), about half each. Seed 0 (every lab written for the classic floor) is still CONFERENCE. Bots open the door to whichever room it's in for their first spin. |
+| Der Eisendrache (BO3): the perk machines swap places every game | fixed | **Built, OFF by default** (the owner hasn't approved it): `Floor.PERK_SHUFFLE`, or `--deadline-perks=shuffle` / `DEADLINE_PERKS=shuffle` on the server, permutes the 7 snacks over the 7 machine spots. |
+
+## How it works
+
+- **The seed:** `scripts/procgen/level_seed.gd`, prefix `deadline` (`--level-seed=N`, `--deadline-seed=N`,
+  `DEADLINE_SEED=N`; labs: 0 except the two below; a practice round and its real match share it, `level_key()`).
+  It shows only in the results details ("Shift N" / "Classic shift"). Design: docs/designs/procgen.md, "Users".
+- **Door cost to reach** (`Floor.door_costs(from, max_door)`): Dijkstra over DOORS' prices from the Farm (a chip-in
+  door counts its whole price; `max_door` leaves out pricier doors). From the Farm: BREAK and RECEPTION $750,
+  CONFERENCE and COPY $1000, RESTROOMS $1500, HR $1750, CORNER and IT $2250, EXEC and MAIL $2500, ACCOUNTING,
+  ARCHIVES, SERVER and SALES $3500. Box spots: CONFERENCE $1000 and BREAK $750 are start spots; CORNER $2250, RESTROOMS $1500,
+  ARCHIVES $3500, EXEC $2500, SALES $3500, HR $1750 aren't.
+- **The box start** is server only (`Floor.box_start(seed)`): the box's spot is already in every state packet,
+  so clients, late joiners, the present, its beam, its buttons and its LED follow it.
+- **The perk shuffle** (`Floor.perk_order(seed, on)`): a seeded permutation, checked by `Floor.perk_order_ok`:
+  DONUT or ESPRESSO (Juggernog / Double Tap) stands in a room within $1000 of doors (the Break Room or the
+  Conference Room), and no perk needs a $1500 door (the Exec Suite's: none of the machine rooms does today, so this
+  guards a future map change). Rejected: reroll (20 tries, then the classic order). About 1 in 21 orders fails
+  the first check. The machines, their buttons and LEDs are built on every peer, so the seed goes out with the
+  handshake: `_c_seed_shuffle(seed)` when the shuffle is on, `_c_seed(seed)` when off (the RPC's name is the
+  flag). A client builds the classic machines (as before) and restyles them when a shuffled seed arrives
+  (colour, the white panel, the button's name); late joiners and spectators get the seed when they come in.
+  Everything that read `Floor.PERKS[i][0]` (the LED, the hover chip, the lit state, buying, the bots) reads the
+  mode's `perks` array. Flag off: `perks` is the classic order and nothing changes.
+
+## Labs
+
+- `deadline_box_start`: the door costs; 200 seeds: every start is an eligible spot, both spots come up
+  (105 / 95), each seed twice gives the same spot, seed 0 = CONFERENCE; then on a seed whose box isn't at
+  CONFERENCE a `--join` client and a late joiner report the box's spot, where they draw the present and which
+  spot's buttons are in the world (and the classic perks).
+- `deadline_perk_shuffle` (the flag on): 200 seeds: every order passes the validator (194 on the first try, 6 on
+  the second, no fallback), 195 distinct, deterministic, flag off and seed 0 = classic, a DONUT + ESPRESSO only in
+  the IT Closet and Restrooms order is rejected; then a client and a late joiner report the perk at each machine,
+  its colour, its panel and its button name: all the host's.
+- `deadline_shift` now reports `perks_bought` (and `perk_order` when shuffled).
