@@ -76,6 +76,14 @@ func play_name() -> String:
 	return str(t.get("name", id.to_upper()))
 
 
+## Client: does a click on this place's PLAY zone do anything for me now (buttons.gd: no prompt if not)?
+## Seated in one of this table's seats (the pinball's lockdown bar), its zones would only say "Play" for the
+## machine you're already at.
+func zone_useful(_place: String) -> bool:
+	var s: Array = casino.me.get("seat", []) if casino != null else []
+	return s.is_empty() or str(s[0]) != id
+
+
 ## Client: chips of mine riding on this table (from the casino's state for me).
 func riding() -> int:
 	return int(casino.me.get("held", {}).get(id, 0))

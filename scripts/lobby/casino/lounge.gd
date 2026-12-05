@@ -210,6 +210,12 @@ func play_name() -> String:
 	return "THE LOUNGE"
 
 
+## Client: no "[LMB] Sit" over the seat I'm sitting in (another seat still moves me over; the jukebox always works).
+func zone_useful(place: String) -> bool:
+	var s: Array = casino.me.get("seat", []) if casino != null else []
+	return not (place.begins_with("c") and s.size() == 2 and str(s[0]) == id and int(s[1]) == int(place.substr(1)))
+
+
 # ------------------------------------------------------------------ server
 
 ## A seat is its sitter's: nobody else steps into it (buttons.gd _free).

@@ -2602,6 +2602,13 @@ func _lab_items(dt: float) -> void:
 			k.fined_t = 0.0
 			k.jet_t = 0.0
 			k.kart.locked = false
+		# (2026-12-05: two karts grab an item box off the start line, and a CPU kart's autopilot uses what it
+		# rolled: the target's own pie / horn / HOA letter / floatie went off mid-test now and then, and the
+		# floatie or gnome test failed ~1 run in 5. Nobody holds anything the test didn't hand out.)
+		for k in [me, tgt, spare]:
+			k.item = ""
+			k.roll_t = 0.0
+			k.shield_t = 0.0
 		tgt.rank = 0
 		me.rank = 1
 		_ilab["spun0"] = tgt.spun

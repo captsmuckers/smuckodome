@@ -185,6 +185,7 @@ const FLOOR_HALF := 40.0
 const CITY_HALF := 30.0
 const BLOCK := 12.0
 const KAIJU_SPAWN := Vector3(0, 1, -26)
+const ALLEY := 1.2             # the narrowest gap between a block's buildings (a body is 0.76 m wide)
 const PLAZA := Vector3(0, 1, 0)
 
 var city: Array = []   # [{p, s, v, hp, up, node, body, rubble}] (every peer, from build_static)
@@ -299,7 +300,11 @@ func build_static() -> void:
 				for lz in [-1, 1]:
 					var fp := Vector3(rng.randf_range(2.6, 3.8), 0, rng.randf_range(2.6, 3.8))
 					var h := rng.randf_range(2.0, 7.0) * (1.25 if absi(bx) + absi(bz) <= 2 else 1.0)
-					var at := c + Vector3(lx * 2.2, 0, lz * 2.2)
+					# (2026-12-05: centred 2.2 m out, the wide ones left alleys as narrow as 0.6 m between a block's
+					# four buildings, narrower than a body (0.76 m): a launcher could knock the small kaiju into the
+					# middle of a block where nobody could walk in or out. A wide building now sits further out, so
+					# every alley is at least ALLEY wide; its outer wall still ends on the block's sidewalk.)
+					var at := c + Vector3(lx * maxf(2.2, (ALLEY + fp.x) * 0.5), 0, lz * maxf(2.2, (ALLEY + fp.z) * 0.5))
 					_building(at, Vector3(fp.x, h, fp.z), tints[rng.randi() % tints.size()])
 	_backdrop()
 	wall_in(Vector3(-FLOOR_HALF, -1, -FLOOR_HALF), Vector3(FLOOR_HALF, 30, FLOOR_HALF))
@@ -2306,7 +2311,9 @@ func _bot_hero(pid: int, p, t: float, off: float) -> Dictionary:
 		var kb = _pl(kp)
 		var d: Vector3 = kb.global_position - p.global_position
 		var flat := Vector2(d.x, d.z).length()
-		m = _steer(p.global_position, Vector2(d.x, d.z).limit_length(1.0)) if flat > 1.6 else Vector2.ZERO
+		var wp := _route(pid, p.global_position, kb.global_position)   # (round the block when one's in the way)
+		var dw := Vector2(wp.x - p.global_position.x, wp.z - p.global_position.z)
+		m = _steer(p.global_position, dw.limit_length(1.0) if wp == kb.global_position else dw.normalized()) if flat > 1.6 else Vector2.ZERO
 		aim = Vector3(d.x, 0, d.z).normalized()
 		var airborne := float(K[kp].air) > 0.0
 		if flat < (2.7 if airborne else 2.2):
@@ -2329,6 +2336,97 @@ func _bot_hero(pid: int, p, t: float, off: float) -> Dictionary:
 				if d.length() < 11.0 and int(K[q].st) == 2:
 					b |= 4 if _pulse(t, 0.6, off) else 0
 	return {"m": m, "r": m, "a": aim, "b": b}
+
+
+## Where a bot on foot heads to reach `goal`: straight there when no standing building is in the way, else the
+## street corner that starts the shortest walk round the blocks. (2026-12-05: heroes walked straight at a kaiju
+## behind a block; _steer's probe then turned them back and forth against the wall for good, sentai_foot timed
+## out about one run in four.) The streets between the blocks are always clear, so a walk between two corners is
+## the Manhattan distance along them; only the legs from you to a corner and from a corner to the goal are checked.
+const STREETS := [-30.0, -18.0, -6.0, 6.0, 18.0, 30.0]   # the street lines (x and z), between the blocks
+const ROUTE_R := 0.45          # a body's half-width and a little: narrower gaps between buildings don't count
+const ROUTE_EVERY := 0.4       # seconds between route picks (per bot)
+var _routes := {}              # pid -> [time picked, waypoint]
+
+
+func _route(pid: int, from: Vector3, goal: Vector3) -> Vector3:
+	var r: Array = _routes.get(pid, [])
+	if not r.is_empty() and _now >= float(r[0]) and _now - float(r[0]) < ROUTE_EVERY and ((r[1] as Vector3) - from).length() > 1.0:
+		return r[1]
+	_routes.erase(pid)
+	if _clear_line(from, goal):
+		return goal
+	var to := goal
+	var best := INF
+	var gs: Array = _corners(goal).filter(func(g): return _clear_line(g, goal))
+	for g in gs:   # (a street point the goal can be reached from, and I can walk straight to it)
+		var d0: float = Vector2(g.x - from.x, g.z - from.z).length() + Vector2(goal.x - g.x, goal.z - g.z).length()
+		if d0 < best and _clear_line(from, g):
+			best = d0
+			to = g
+	for c in _corners(from):
+		if Vector2(c.x - from.x, c.z - from.z).length() < 1.5 or not _clear_line(from, c):
+			continue
+		for g in gs:
+			var d: float = Vector2(c.x - from.x, c.z - from.z).length() + absf(g.x - c.x) + absf(g.z - c.z) + Vector2(goal.x - g.x, goal.z - g.z).length()
+			if d < best:
+				best = d
+				to = c
+	if to != goal:
+		_routes[pid] = [_now, to]
+	return to
+
+
+## The street points round a point: every crossing within a block of it (up to 3 x 3), and the nearest point on
+## each street line beside it (straight out of an alley onto the street).
+func _corners(at: Vector3) -> Array:
+	var out: Array = []
+	for x in STREETS:
+		if absf(x - at.x) <= BLOCK + 0.5:
+			out.append(Vector3(x, at.y, clampf(at.z, STREETS[0], STREETS[-1])))
+			for z in STREETS:
+				if absf(z - at.z) <= BLOCK + 0.5:
+					out.append(Vector3(x, at.y, z))
+	for z in STREETS:
+		if absf(z - at.z) <= BLOCK + 0.5:
+			out.append(Vector3(clampf(at.x, STREETS[0], STREETS[-1]), at.y, z))
+	return out
+
+
+## No standing building within ROUTE_R of the walk from a to b (a building you're already closer to than that,
+## pressed against its wall, counts only as close as you are: sliding along it is fine, going nearer isn't).
+func _clear_line(a: Vector3, b: Vector3) -> bool:
+	for i in city.size():
+		var c: Dictionary = city[i]
+		if not c.up:
+			continue
+		var rr := minf(ROUTE_R, minf(_bdist(i, a), _bdist(i, b)) - 0.02)
+		if rr < 0.0:
+			continue   # (one end inside its footprint: rubble, or the goal itself stands against it)
+		var p: Vector3 = c.p
+		var h: Vector3 = (c.s as Vector3) * 0.5 + Vector3(rr, 0, rr)
+		if _seg_box(Vector2(a.x - p.x, a.z - p.z), Vector2(b.x - p.x, b.z - p.z), Vector2(h.x, h.z)):
+			return false
+	return true
+
+
+## Does the segment a-b cross the box |x| < h.x, |y| < h.y? (slab test)
+static func _seg_box(a: Vector2, b: Vector2, h: Vector2) -> bool:
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	for k in 2:
+		if absf(d[k]) < 0.000001:
+			if absf(a[k]) >= h[k]:
+				return false
+			continue
+		var u := (-h[k] - a[k]) / d[k]
+		var v := (h[k] - a[k]) / d[k]
+		t0 = maxf(t0, minf(u, v))
+		t1 = minf(t1, maxf(u, v))
+		if t0 > t1:
+			return false
+	return true
 
 
 ## Bots walk the streets: a building right ahead turns the move toward whichever side is clear.
