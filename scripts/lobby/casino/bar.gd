@@ -410,9 +410,10 @@ func shared_place(place: String) -> bool:
 	return place == "k0"
 
 
-## Client: what a click on the rail does ("[LMB] Order  EARL'S": it isn't a game to play; from a stool too).
+## Client: no prompt over the rail (2026-12-05, the owner: the bar works without the "[LMB] Order  EARL'S" hint).
+## Aiming at the rail and left-clicking still orders (from a stool too); only the label is gone.
 func play_label(_place: String) -> String:
-	return "{grab} Order  " + play_name()
+	return ""
 
 
 func night_row_of(pid: int) -> Dictionary:

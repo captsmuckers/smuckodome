@@ -40,6 +40,13 @@ extends "res://scripts/modes/round_mode.gd"
 ## critter_match_2 (1 player filled to 2 v 2), critter_match_3 (3 v 3), critter_match_16 (8 v 8),
 ## critter_reload (the self-refilling launcher, no rack), critter_ui (the widgets' client state, the arrow's
 ## target, the short prompts, the card's numbers vs the constants, the overtime). CC_LOG=1 prints a trace.
+## cc_procgen (the mirrored cover generator + validator over 200 seeds x 3 courts x 3 rounds) and cc_seed_net (a
+## --join client and a late joiner get the seed and see the same cover).
+##
+## Procedural cover (2026-12-05, procgen.gd; docs/designs/procgen.md): the host picks a match seed (LevelSeed
+## "critter": --level-seed / --critter-seed / CRITTER_SEED; labs 0 = the classic cover), sends it (_c_seed, late
+## joiners too) and every round lays a new mirrored cover set from it. Seed 0 = the classic set. The seed shows only
+## on the Tab card chip and in the results details.
 
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const META := {
@@ -61,11 +68,16 @@ const META := {
 		"team": "Teams",
 	},
 	"shot_cam": "-22,15,14,0,0,-6",
-	"labs": ["critter_rocket", "critter_pen", "critter_reload", "critter_ui", "critter_balance", "critter_match", "critter_match_2", "critter_match_3", "critter_match_16"],
+	"labs": ["critter_rocket", "critter_pen", "critter_reload", "critter_ui", "critter_balance", "critter_match", "critter_match_2", "critter_match_3", "critter_match_16", "cc_procgen", "cc_seed_net"],
 }
 
 const Animals = preload("res://games/critter_court/animals.gd")
 const CcUi = preload("res://games/critter_court/cc_ui.gd")
+const CcGen = preload("res://games/critter_court/procgen.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const SEED_PREFIX := "critter"
+const SEED_LABS := ["cc_procgen", "cc_seed_net", "cc_seed_client"]
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 
@@ -177,6 +189,9 @@ var rockets: Array = []       # {id, pos, vel, team, by, t, gold, rid}
 var _rid := 1
 var golds: Array = []         # [Vector3 pos, team] golden rockets lying on the court
 var covers: Array = []        # cover prop entities
+var level_seed := -1          # the match's cover seed (procgen.gd); 0 = classic; -1 on a client until _c_seed
+var cover_items: Array = []   # this round's cover set ({"k", "x", "z", "yaw"}, RED's half then BLUE's mirror)
+var cover_tries: Array = []   # per round: the generator's attempts (0 = the classic set)
 var _clock := 0.0
 var _round_t := 0.0
 var _raw := {}                # pid -> the player's real input (before this mode filters it)
@@ -298,6 +313,47 @@ func build_static() -> void:
 	if not Net.dedicated:
 		_build_client_fx()
 	_apply_size(2)
+	if game == null or game.is_server:
+		_set_seed(LevelSeed.pick(game, SEED_PREFIX, {"seeded_labs": SEED_LABS}))
+		LevelSeed.send_all(self, level_seed)
+	# (a client learns the seed from _c_seed: the cover itself is entities, but the Tab chip shows the seed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed(s: int) -> void:
+	_set_seed(s)
+
+
+## Once per match (a second copy of the RPC does nothing).
+func _set_seed(s: int) -> void:
+	if level_seed >= 0:
+		return
+	level_seed = s
+
+
+## The practice round and a restart play the same seed again (game.replay_level).
+func level_key() -> String:
+	return LevelSeed.level_key(SEED_PREFIX, level_seed)
+
+
+func on_spectator_joined(pid: int) -> void:
+	LevelSeed.send(self, pid, level_seed)
+
+
+## "Court 482913" (--critter-seed=482913 plays the same cover again) or "Classic court".
+func court_name() -> String:
+	return LevelSeed.label(level_seed, "Court")
+
+
+## The how-to-play card (Tab), with the court's number small in its corner chip (no line on the screen).
+func tab_card() -> Dictionary:
+	if level_seed < 0:
+		return {}
+	var c: Dictionary = (META.card as Dictionary).duplicate(true)
+	c["id"] = "critter_court:%d" % level_seed
+	c["title"] = title if title != "" else str(META.name)
+	c["team"] = "%s  ·  %s" % [str(META.card.team), court_name()]
+	return c
 
 
 func _build_hedges(i: int) -> void:
@@ -487,6 +543,7 @@ func spawn_data(pid: int) -> Dictionary:
 
 
 func on_player_spawned(p) -> void:
+	LevelSeed.send(self, p.peer_id, level_seed)   # late joiners: the seed (a second copy is ignored)
 	_ensure(p.peer_id)
 	if my_bots.has(p.peer_id) or round_n == 0:
 		return
@@ -537,7 +594,7 @@ func _ensure(pid: int) -> Dictionary:
 
 ## The scripted labs: no filler bots, no win checks, no events, no start protection.
 static func _solo_lab() -> bool:
-	return Net.lab in ["critter_rocket", "critter_pen", "critter_balance", "critter_reload", "critter_ui"]
+	return Net.lab in ["critter_rocket", "critter_pen", "critter_balance", "critter_reload", "critter_ui", "cc_procgen"]
 
 
 func server_start() -> void:
@@ -545,7 +602,11 @@ func server_start() -> void:
 		round_time = 999.0
 	elif Net.lab == "critter_balance":
 		round_time = 1e6
+	elif Net.lab == "cc_procgen":
+		round_time = 999.0
 	super()
+	if Net.lab == "cc_procgen":
+		_lab_procgen()
 
 
 func _next_round() -> void:
@@ -603,6 +664,11 @@ func _lay_cover() -> void:
 		if is_instance_valid(e):
 			game.despawn(e.eid)
 	covers.clear()
+	if level_seed > 0:
+		_lay_generated()
+		return
+	cover_items = CcGen.classic(CcGen.geom(size_i))
+	cover_tries.append(0)
 	var s := size_of(size_i)
 	var hx: float = s["hx"]
 	var hz: float = s["hz"]
@@ -617,6 +683,19 @@ func _lay_cover() -> void:
 		covers.append(game.spawn("prop", Transform3D(Basis(Vector3.UP, side(t) * PI * 0.5), cp), {"name": "", "parts": [
 			{"size": Vector3(0.75, 0.85, 1.4), "color": Color(0.9, 0.85, 0.6)}],
 			"mass": 14.0, "fragility": 0.0, "model": "furniture/loungeChair"}))
+
+
+## A generated round: procgen.gd's mirrored set for (seed, round, court size) as props.
+func _lay_generated() -> void:
+	var gen: Dictionary = CcGen.generate(level_seed, round_n, size_i)
+	cover_items = gen["items"]
+	cover_tries.append(int(gen["tries"]))
+	for k in cover_items.size():
+		var it: Dictionary = cover_items[k]
+		var kd: Dictionary = CcGen.KINDS[it.k]
+		var at := Vector3(float(it.x), float(kd.y), float(it.z))
+		covers.append(game.spawn("prop", Transform3D(Basis(Vector3.UP, float(it.yaw)), at), {"name": "", "parts": [
+			{"size": kd.size, "color": kd.color}], "mass": kd.mass, "fragility": 0.0, "model": kd.model, "cc": k}))
 
 
 func server_tick(dt: float) -> void:
@@ -639,6 +718,8 @@ func server_tick(dt: float) -> void:
 		_sync()
 	if Net.lab.begins_with("critter_match"):
 		_lab_match_tick()
+	if Net.lab == "cc_seed_net":
+		_lab_seed_tick(dt)
 
 
 func round_tick(dt: float) -> void:
@@ -2080,6 +2161,8 @@ func extra_results() -> Array:
 	award(lines, self_falls, "Fell off all on their own: %s (%d times)", "shame")
 	award(lines, trampled, "Trampled: %s (bowled over by cows %d times)", "shame")
 	award(lines, soaked, "Soaked: %s (%d sprinkler hits)", "shame")
+	if level_seed >= 0:
+		lines.append(court_name())   # (the card's details, hold Tab: --critter-seed=N lays the same cover again)
 	return lines
 
 
@@ -2383,6 +2466,8 @@ func _update_pen_goal() -> void:
 
 
 func _process(dt: float) -> void:
+	if Net.lab == "cc_seed_client":
+		_seed_client_tick()
 	if Net.dedicated or game == null:
 		return
 	for id in _fly.keys():
@@ -4099,3 +4184,230 @@ func unstuck_allowed(p) -> String:
 	if bool(st["in_pen"]) and float(st.get("out_t", 0.0)) > 0.0:
 		return "You're being rung out of the pen!"
 	return ""
+
+
+# ================================================================ procedural cover labs (procgen.gd)
+
+## cc_procgen (nothing built): procgen.gd's constants vs this file's, then seeds 1..N (CC_SEEDS, 200) x the 3 court
+## sizes x rounds 1-3 through the generator + validator, each checked for an exact mirror (round 1 of each is
+## generated twice: determinism). Reports rerolls, fallbacks, variety, kinds, how much of the enemy spawn line the
+## cover hides, and the classic set's own verdict per court (it predates the validator).
+func _lab_procgen() -> void:
+	var f: Array = []
+	for i in 3:
+		var a := size_of(i)
+		var b: Dictionary = CcGen.SIZES[i]
+		if str(a) != str(b):
+			f.append("procgen.gd SIZES[%d] differs from game.gd" % i)
+	if CcGen.EDGE_Z != EDGE_Z or CcGen.GOLD_X != GOLD_X or CcGen.PEN != PEN or CcGen.MUD_R != MUD_R:
+		f.append("procgen.gd court constants differ from game.gd")
+	var n := int(OS.get_environment("CC_SEEDS")) if OS.get_environment("CC_SEEDS").is_valid_int() else 200
+	var t0 := Time.get_ticks_usec()
+	var slow := 0.0
+	var slow_seed := 0
+	var tries := {}
+	var why := {}
+	var falls := 0
+	var nondet: Array = []
+	var bad: Array = []
+	var hashes := {}
+	var kinds := {}
+	var pieces := 0
+	var sets := 0
+	var sight := [0.0, 0.0, 0.0]
+	var sight_n := [0, 0, 0]
+	var classic_v: Array = []
+	for i in 3:
+		var cl := CcGen.classic(CcGen.geom(i))
+		var v := CcGen.check(cl, i)
+		classic_v.append("%s (sight %.2f)" % [v if v != "" else "ok", CcGen.sight_of(cl, i)])
+	lab_m["classic_check"] = classic_v
+	# the validator must reject: a crate on a spawn, a hedge of bushes across a lane, a lopsided set
+	var g2 := CcGen.geom(2)
+	var on_spawn: Array = CcGen.classic(g2)
+	on_spawn = CcGen.mirrored(on_spawn.slice(0, 3) + [{"k": "crate", "x": -8.25, "z": float(g2.cz), "yaw": 0.0}])
+	var wall: Array = []
+	for z in [-10.0, -8.0, -6.0, -4.0]:
+		wall.append({"k": "bush", "x": -12.0, "z": z, "yaw": PI * 0.5})
+	wall = CcGen.mirrored(wall)
+	var lop: Array = CcGen.classic(g2)
+	lop[5] = {"k": "chair", "x": 9.0, "z": float(g2.cz), "yaw": PI * 0.5}
+	var neg := [[on_spawn, "spawn"], [wall, "lane"], [lop, "symmetry"]]
+	var neg_v: Array = []
+	for ng in neg:
+		var v := CcGen.check(ng[0], 2)
+		neg_v.append(v)
+		if not v.begins_with(str(ng[1])):
+			f.append("the validator let a bad set through (%s): '%s'" % [str(ng[1]), v])
+	lab_m["rejects"] = neg_v
+	for k in n:
+		var sd := k + 1
+		for i in 3:
+			for r in [1, 2, 3]:
+				var s0 := Time.get_ticks_usec()
+				var g: Dictionary = CcGen.generate(sd, r, i)
+				var ms := float(Time.get_ticks_usec() - s0) / 1000.0
+				if ms > slow:
+					slow = ms
+					slow_seed = sd
+				if r == 1 and Seeded.layout_hash(g.items) != Seeded.layout_hash(CcGen.generate(sd, r, i).items):
+					nondet.append(sd)   # (determinism: round 1 of every seed and court, generated twice)
+				sets += 1
+				if g.get("fallback", false):
+					falls += 1
+					continue
+				var o := {}
+				var v := CcGen.check(g.items, i, o)
+				if v != "":
+					bad.append("%d/%d/%d %s" % [sd, i, r, v])
+				var items: Array = g.items
+				var half := items.slice(0, items.size() / 2)
+				for h in half.size():
+					var m: Dictionary = items[half.size() + h]
+					if float(m.x) != -float(half[h].x) or float(m.z) != float(half[h].z) or str(m.k) != str(half[h].k) \
+							or float(m.yaw) != -float(half[h].yaw):
+						bad.append("%d/%d/%d not mirrored" % [sd, i, r])
+						break
+				tries[int(g.tries)] = int(tries.get(int(g.tries), 0)) + 1
+				for w in g.why:
+					why[w] = int(why.get(w, 0)) + int(g.why[w])
+				hashes[Seeded.layout_hash(items)] = true
+				pieces += half.size()
+				for it in half:
+					kinds[it.k] = int(kinds.get(it.k, 0)) + 1
+				sight[i] += float(o.get("sight", 0.0))
+				sight_n[i] += 1
+	var att := 0
+	var att_n := 0
+	for t in tries:
+		att += int(t) * int(tries[t])
+		att_n += int(tries[t])
+	lab_m["seeds"] = n
+	lab_m["sets"] = sets
+	lab_m["fallbacks"] = falls
+	lab_m["first_try"] = "%d%%" % int(round(100.0 * float(tries.get(1, 0)) / maxf(att_n, 1.0)))
+	lab_m["mean_tries"] = snappedf(float(att) / maxf(att_n, 1.0), 0.01)
+	lab_m["rerolls"] = why
+	lab_m["distinct"] = hashes.size()
+	lab_m["pieces_per_half"] = snappedf(float(pieces) / maxf(att_n, 1.0), 0.01)
+	lab_m["kinds"] = kinds
+	lab_m["enemy_line_seen"] = [snappedf(sight[0] / maxf(sight_n[0], 1), 0.01), snappedf(sight[1] / maxf(sight_n[1], 1), 0.01), snappedf(sight[2] / maxf(sight_n[2], 1), 0.01)]
+	lab_m["ms_per_set"] = snappedf(float(Time.get_ticks_usec() - t0) / 1000.0 / maxf(sets + sets / 3, 1), 0.01)
+	lab_m["slowest_ms"] = "%.1f (seed %d)" % [slow, slow_seed]
+	if CcGen.generate(0, 1, 2).items != CcGen.classic(CcGen.geom(2)):
+		f.append("seed 0 isn't the classic set")
+	if not nondet.is_empty():
+		f.append("nondeterministic seeds %s" % str(nondet.slice(0, 5)))
+	if not bad.is_empty():
+		f.append("invalid %s" % str(bad.slice(0, 4)))
+	if falls > sets / 50:
+		f.append("%d fallbacks to the classic set (max 2%%)" % falls)
+	if hashes.size() < (sets - falls) * 9 / 10:
+		f.append("only %d distinct sets" % hashes.size())
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+	lab_report()
+
+
+## cc_seed_net: the host plays a generated seed and starts a --join client, then a late joiner 10 s after the first
+## reports (--lab=cc_seed_client). Each reports the seed it got, the round and court it sees, the hash of the cover
+## set it generates from them, and where it sees the cover props; all must agree with the host.
+var _sn := {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
+var _sn_sent := false
+
+
+func _lab_seed_tick(dt: float) -> void:
+	_sn["t"] = float(_sn["t"]) + dt
+	var kids: Array = _sn["kids"]
+	var rep: Dictionary = _sn["rep"]
+	if kids.size() == 0 and float(_sn["t"]) > 1.0 or kids.size() == 1 and rep.size() >= 1 and float(_sn["t"]) > float(_sn.get("t1", 0.0)) + 10.0:
+		var i := kids.size()
+		var path := ProjectSettings.globalize_path("user://lab_ccseed%d%s.log" % [i, Net.Wallet.lab_tag()])
+		DirAccess.remove_absolute(path)
+		(_sn["logs"] as Array).append(path)
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Seed%d" % i, "--lab=cc_seed_client"])
+		kids.append(OS.create_process(OS.get_executable_path(), args))
+		if i == 1:
+			_sn["late_t"] = _sn["t"]
+	if rep.size() == 1 and not _sn.has("t1"):
+		_sn["t1"] = _sn["t"]
+	if rep.size() < 2 and float(_sn["t"]) < 200.0:
+		return
+	if bool(_sn.get("done", false)):
+		return
+	_sn["done"] = true
+	for kid in kids:
+		if int(kid) > 0:
+			OS.kill(int(kid))
+	var f: Array = []
+	if level_seed <= 0:
+		f.append("the host played the classic set (want a generated one)")
+	if rep.size() < 2:
+		f.append("only %d of 2 clients reported" % rep.size())
+	var mine := Seeded.layout_hash(cover_items)
+	var by_k := {}
+	for pid in rep:
+		var r: Dictionary = rep[pid]
+		if int(r.seed) != level_seed:
+			f.append("client %d got seed %d, not %d" % [pid, int(r.seed), level_seed])
+		var hg := Seeded.layout_hash(CcGen.generate(level_seed, int(r.round), int(r.size)).items)
+		if str(r.hash) != hg:
+			f.append("client %d generated another set" % pid)
+		if int(r.round) == round_n and int(r.size) == size_i and str(r.hash) != mine:
+			f.append("client %d: same round, another set than the host's" % pid)
+		# where it saw the cover: each piece within 0.35 m of the set (the late joiner: 1.5 m, bots may have shoved it)
+		var tol := 0.35 if rep.keys().find(pid) == 0 else 1.5
+		var items: Array = CcGen.generate(level_seed, int(r.round), int(r.size)).items
+		var seen: Dictionary = r.props
+		if seen.size() != items.size():
+			f.append("client %d sees %d cover props, the set has %d" % [pid, seen.size(), items.size()])
+		for k in seen:
+			if int(k) >= items.size():
+				continue
+			var it: Dictionary = items[int(k)]
+			var d: float = (seen[k] as Vector2).distance_to(Vector2(float(it.x), float(it.z)))
+			by_k[pid] = maxf(float(by_k.get(pid, 0.0)), d)
+			if d > tol:
+				f.append("client %d sees piece %d %.2f m off" % [pid, int(k), d])
+		if str(r.chip).find(court_name()) < 0:
+			f.append("client %d Tab chip '%s'" % [pid, str(r.chip)])
+	for lp in _sn["logs"]:
+		var fa := FileAccess.open(str(lp), FileAccess.READ)
+		if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
+			f.append("client script errors (%s)" % str(lp).get_file())
+	lab_m = {"seed": level_seed, "round": round_n, "size": size_i, "set": mine.substr(0, 8), "pieces": cover_items.size(),
+		"clients": rep.size(), "late_join_at_s": snappedf(float(_sn["late_t"]), 0.1), "max_off_m": by_k.values()}
+	if not f.is_empty():
+		lab_m["FAIL"] = "; ".join(PackedStringArray(f.slice(0, 8)))
+	lab_report()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_seed_rep(v: Dictionary) -> void:
+	if Net.lab == "cc_seed_net" and multiplayer.is_server():
+		(_sn["rep"] as Dictionary)[multiplayer.get_remote_sender_id()] = v
+
+
+## Client side (--lab=cc_seed_client): once the seed and a round's cover are in, say what it sees.
+func _seed_client_tick() -> void:
+	if _sn_sent or level_seed < 0 or _cl_round < 1 or _cl_size < 0 or not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	var props := {}
+	for e in game.entities.values():
+		if is_instance_valid(e) and e.get("data") is Dictionary and (e.data as Dictionary).has("cc"):
+			if not _sn.has("first"):
+				_sn["first"] = {}
+			var first: Dictionary = _sn["first"]
+			if not first.has(e.eid):
+				first[e.eid] = Vector2(e.global_position.x, e.global_position.z)   # (where it was made)
+			props[int(e.data["cc"])] = first[e.eid]
+	var want: Array = CcGen.generate(level_seed, _cl_round, _cl_size).items
+	if props.size() < want.size():
+		return
+	_sn_sent = true
+	var c := tab_card()
+	rpc_id(1, "_lab_seed_rep", {"seed": level_seed, "round": _cl_round, "size": _cl_size, "hash": Seeded.layout_hash(want),
+		"props": props, "chip": str(c.get("team", ""))})

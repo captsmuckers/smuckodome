@@ -144,15 +144,16 @@ The full version with code is the header of `level_seed.gd`:
     joiners follow it with no handshake). `Floor.box_start(seed)` picks with `Seeded.new(seed, ["deadline_box"])`
     among `Floor.box_start_spots()`: BOX_SPOTS in a room other than the Farm that `Floor.door_costs()` (Dijkstra
     over DOORS' prices from the Farm) says $1250 of doors or less opens. Seed 0 = CONFERENCE, as before.
-  - **The perk machine shuffle, off by default** (`Floor.PERK_SHUFFLE`, or `--deadline-perks=shuffle` /
-    `DEADLINE_PERKS=shuffle` on the server). `Floor.perk_order(seed, on)`: generate (`["deadline_perks", attempt]`),
+  - **The perk machine shuffle, ON by default** (owner, 2026-12-05: `Floor.PERK_SHUFFLE = true`).
+    `--deadline-perks=fixed` / `DEADLINE_PERKS=fixed` on the server keeps the classic spots (`=shuffle` forces it
+    on). Only the names move over the fixed machine spots, so no perk is ever behind a door its spot wasn't. `Floor.perk_order(seed, on)`: generate (`["deadline_perks", attempt]`),
     validate (`perk_order_ok`), reroll up to 20 times, else classic. The machines and their buttons are built on
     every peer, so this one uses the handshake. **The RPC's name carries the flag**: the server sends the seed with
     `LevelSeed.send(..., "_c_seed_shuffle")` when the shuffle is on, `_c_seed` when it's off, so a client never has
     to know the server's flag. A client builds the classic machines in `build_static()` (exactly as before, so
     the flag off changes nothing) and restyles them (colour, panel, button name: `Floor.style_perks`) when a
     shuffled seed arrives. The per-frame LEDs and chips read the mode's `perks` array.
-  - Labs: `deadline_box_start`, `deadline_perk_shuffle` (200 seeds of data, then a `--join` client and a late joiner
+  - Labs: `deadline_box_start`, `deadline_perk_shuffle` (the default), `deadline_perk_fixed` (fixed mode) (200 seeds of data, then a `--join` client and a late joiner
     report what they see). Every other Deadline lab stays on seed 0. The seed shows only in the results details
     ("Shift N" / "Classic shift").
 
@@ -225,6 +226,68 @@ find about a quarter fewer props in a generated house (their "that wasn't there 
 this round's house, and the clusters they learned are gone), and bot kids deliver fewer cookies through a
 generated living room (route 0 is walk.gd's shortest path, which hugs cover less than the hand-made route).
 Worth watching with people.
+
+### Critter Court (critter_court, 2026-12-05): mirrored cover, a new set every round
+`games/critter_court/procgen.gd`. The cover is props (server entities), so the cover itself never needs the seed
+on a client; the seed still goes out with the handshake (prefix `critter`: `--level-seed` / `--critter-seed` /
+`CRITTER_SEED`, `_c_seed` on the mode node, late joiners and spectators, `level_key()`) because the Tab chip is
+drawn on the client. Shown only on the Tab card chip ("Teams · Court 482913" / "Classic court") and in the results
+details. Every lab but `cc_procgen` / `cc_seed_net` gets 0.
+- **Seed 0 = the classic set**, byte for byte: `_lay_cover()` keeps the old code for it (two bushes and a lounge
+  chair a half, same spawn calls, same data). `CcGen.classic()` describes it as data for the lab.
+- **Per round:** `Seeded.new(seed, ["cc_cover", round, court size, attempt])`, so each round of a match has its own
+  set, and a different court size (the head count changed) gets its own too. One seed replays the whole match.
+- **Generate RED's half, mirror it:** 2-3 / 3-4 / 3-5 pieces (small / mid / big court) from bush, lounge chair,
+  shrub, log stack and crate (all props with the old cover's masses, 0.8-1.0 m tall, so rockets still lob over and
+  splash still knocks them about), a quarter turn plus up to 14 degrees, on a 0.25 m grid. BLUE's half is
+  `Seeded.mirror_x` (x -> -x) with `yaw_mirror_x`. Grid steps and margins are multiples of 0.25, so every position
+  is exact in float32 and the two halves are bit-exact mirrors (the lab compares with `!=`, not approx).
+- **Placement rules:** 1.25 m off the net and inside the hedges; never in the spawn band (`round_spawn`'s line,
+  its 0.6 m random x, big teams' second row, plus a body); 1.0 m clear of the golden rockets; clear of the Pen
+  fence where it pokes into the court corner; 1.4 m between pieces; at least one piece between the band and the
+  net, one behind the band.
+- **Validator** (`check()`, walk.gd, 0.25 m cells, body 0.45 m = the animals' 0.42 m capsule and some): exact
+  mirror (as footprints, so a box at yaw or -yaw counts); every spawn point for every team size (1-4 / 1-6 / 1-8)
+  and both ends of its random x free; every golden rocket, the comeback landing spots (`_fire_back` aims at x =
+  hx / 2, z = centre +- 2) and the sprinkler free; all of them connected to the spawns; no sealed pocket (the two
+  teams' reach adds up to every free cell); each half split into 3 lanes along z, each passable from the net to
+  the baseline *inside the lane* (cover may narrow a lane, never close it); walking distances from the spawn to
+  the net, the spawn line, the golds and the landing equal on both halves; nothing near the Pen. Animals live in
+  the Pen ring, which court cover never touches, so their flaps, hovers and clings can't be trapped by it; they
+  come back over the hedge to a landing spot the validator keeps clear. Reroll 30 times, then the classic set.
+- **Labs:** `cc_procgen` (200 seeds x 3 courts x rounds 1-3; round 1 generated twice for determinism; the
+  validator must also reject three hand-made bad sets: a crate on a spawn, a row of bushes across a lane, a
+  lopsided set), `cc_seed_net` (the host plays a generated seed, a `--join` client and a late joiner report the
+  seed, the round and court they see, the hash of the set they generate from it, where they see each cover prop
+  and their Tab chip: all must match the host).
+
+#### Numbers (2026-12-05)
+`cc_procgen`: 1800 sets, 0 fallbacks, 0 invalid, deterministic, 1800 distinct, 99% first try (1.01 tries; rerolls:
+place 15, sealed 4, spawn 2, cut off 1), 3.3 pieces a half (shrub 1624, bush 1240, crate 1188, chair 1150, logs
+782 over the run), ~26 ms a set (~65 s for the lab). Spawn-to-spawn sight lines left open (4 v 4): generated 0.57
+/ 0.60 / 0.61 (small / mid / big court), classic 0.25 / 0.38 / 0.62: generated cover keeps the spawn band clear,
+so on the small courts it hides the spawns less than the classic bushes, which stand on the band (the classic set
+fails the validator's spawn check on every court: a spawn at the edge of its random x lands in a bush; it predates
+the validator and stays as it is). `cc_seed_net`: host, client and late joiner agree (seed, round, court, set,
+props within 0.0 m, Tab chip).
+
+Bot sweep (`tools/seed_sweep.py --mode=critter_court --labs=critter_match,critter_match_3 -n 8`; the classic run
+repeated 4 times since one run is noisy):
+
+| | classic (4 runs) | generated (8 seeds) |
+|---|---|---|
+| `critter_match` (6 v 6) wins RED / BLUE | 2 / 2 | 4 / 4 |
+| rounds a match | 2.25 | 2.6 (2-3) |
+| round length s | 71 (one run failed its 40 s floor: a 32.8 s round) | 73.7 (68.7-75) |
+| shots | 315 (240-434) | 397 (297-468) |
+| comebacks / catches | 15.8 / 5.3 | 21.5 / 6.8 |
+| `critter_match_3` (3 v 3) wins RED / BLUE | 0 / 4 | 5 / 3 |
+| round length s | 60 | 57.9 (43.7-72.9) |
+| shots | 125 (60-203) | 107 (60-165) |
+
+All 16 generated runs passed. The sides stay even (8 / 8 over the generated runs). Generated 6 v 6 matches run a
+little longer (more often to round 3, more shots and comebacks): the bots strafe in the spawn band, which is now
+always clear, and the pieces in front of it eat shots. Within the classic runs' spread; worth watching with people.
 
 ## Batch D: server-side variety (2026-12-05)
 
