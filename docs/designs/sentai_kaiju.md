@@ -193,12 +193,12 @@ Bot sweep (`tools/seed_sweep.py --mode=sentai`), classic vs generated seeds:
 | `sentai_city`: buildings flattened by the kaiju in 25 s (heroes idle) | 12 | 8.4 (6-12), 20 seeds |
 | `sentai_city`: city share flattened in 25 s | 0.12 | 0.12 (0.09-0.19), 10 seeds |
 | `sentai_foot`: phase 1 (the heroes beat the idle kaiju), s | 57.1 | 61.5 (48.5-80.8), 20 seeds |
-| `sentai_match`: kaiju wins | 1 of 7 | 5 of 10 |
-| `sentai_match`: match length, s | 312 (289-328) | 293 (224-322) |
-| `sentai_match`: phase 1 (STREET) ends, s | 90 (89-93) | 89 (80-96) |
-| `sentai_match`: city at phase 3 | 44% (39-54) | 48% (33-68) |
+| `sentai_match`: kaiju wins | 2 of 8 | 5 of 10 |
+| `sentai_match`: match length, s | 311 (289-328) | 293 (224-322) |
+| `sentai_match`: phase 1 (STREET) ends, s | 90 (88-93) | 89 (80-96) |
+| `sentai_match`: city at phase 3 | 45% (39-54) | 48% (33-68) |
 
-Since the routing fix (hero bots walk round the blocks) the classic city is squad-leaning in bot matches (1 of 7;
+Since the routing fix (hero bots walk round the blocks) the classic city is squad-leaning in bot matches (2 of 8;
 it was 3 of 6 before). The kaiju bot's random mood still decides most matches (every kaiju win had mood <= 0.7).
 Watch it in playtests; if generated cities stay kaiju-leaning, tighten `NEAR_CAP` or `HITS_TOL`.
 
