@@ -134,3 +134,24 @@ The full version with code is the header of `level_seed.gd`:
   generation.
 - **Testing:** `tools/test_changed.sh` maps `scripts/procgen/*` to `procgen_helpers` and every procgen mode's
   seed labs. When your mode starts using the helpers, add your seed labs to that line.
+
+## Users
+
+- **Floor Is Lava** (prefix `fil`): the whole tower from the seed. The pilot; see above.
+- **Deadline** (prefix `deadline`, 2026-12-05; `games/deadline/COD_PARITY.md` round 5). The map is fixed; the
+  seed only places things, CoD style:
+  - **The mystery box's first spot** (server only: the box's spot is in the state packet, so clients and late
+    joiners follow it with no handshake). `Floor.box_start(seed)` picks with `Seeded.new(seed, ["deadline_box"])`
+    among `Floor.box_start_spots()`: BOX_SPOTS in a room other than the Farm that `Floor.door_costs()` (Dijkstra
+    over DOORS' prices from the Farm) says $1250 of doors or less opens. Seed 0 = CONFERENCE, as before.
+  - **The perk machine shuffle, off by default** (`Floor.PERK_SHUFFLE`, or `--deadline-perks=shuffle` /
+    `DEADLINE_PERKS=shuffle` on the server). `Floor.perk_order(seed, on)`: generate (`["deadline_perks", attempt]`),
+    validate (`perk_order_ok`), reroll up to 20 times, else classic. The machines and their buttons are built on
+    every peer, so this one uses the handshake. **The RPC's name carries the flag**: the server sends the seed with
+    `LevelSeed.send(..., "_c_seed_shuffle")` when the shuffle is on, `_c_seed` when it's off, so a client never has
+    to know the server's flag. A client builds the classic machines in `build_static()` (exactly as before, so
+    the flag off changes nothing) and restyles them (colour, panel, button name: `Floor.style_perks`) when a
+    shuffled seed arrives. The per-frame LEDs and chips read the mode's `perks` array.
+  - Labs: `deadline_box_start`, `deadline_perk_shuffle` (200 seeds of data, then a `--join` client and a late joiner
+    report what they see). Every other Deadline lab stays on seed 0. The seed shows only in the results details
+    ("Shift N" / "Classic shift").
