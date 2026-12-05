@@ -4206,7 +4206,8 @@ func _lab_seed_tick(dt: float) -> void:
 	for p in players():
 		_lab_safe[p.peer_id] = true
 	var kids: Array = _sn.kids
-	if kids.size() == 0 or kids.size() == 1 and (_sn.rep as Dictionary).size() >= 1 and float(_sn.t) > float(_sn.get("t1", 0.0)) + 3.0:
+	var joined: bool = game.players_by_peer.size() > 1 or (_sn.rep as Dictionary).size() >= 1   # (client 1 is in: start the late one now, so a loaded machine has time for both)
+	if kids.size() == 0 or kids.size() == 1 and joined and float(_sn.t) > 10.0:
 		var i := kids.size()
 		var path := ProjectSettings.globalize_path("user://lab_lavaseed%d%s.log" % [i, Net.Wallet.lab_tag()])
 		DirAccess.remove_absolute(path)
@@ -4220,7 +4221,7 @@ func _lab_seed_tick(dt: float) -> void:
 			_sn["late_t"] = _clock
 	if (_sn.rep as Dictionary).size() == 1 and not _sn.has("t1"):
 		_sn["t1"] = _sn.t
-	if (_sn.rep as Dictionary).size() >= 2 or float(_sn.t) > 240.0:
+	if (_sn.rep as Dictionary).size() >= 2 or float(_sn.t) > 380.0:
 		for kid in kids:
 			if int(kid) > 0:
 				OS.kill(int(kid))
