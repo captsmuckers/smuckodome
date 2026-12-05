@@ -18,6 +18,7 @@ extends "res://scripts/modes/mode.gd"
 ## grid sent reliably only when it changes. So a dozen yards with 40+ pests each stays cheap.
 
 const Audio = preload("res://scripts/audio.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const COLS := 11
 const ROWS := 18
 const CELL := 1.3
@@ -417,9 +418,10 @@ func _build_yard(i: int) -> void:
 	Build.box(self, Vector3(4.2, 0.03, 2 * HALF_L + 4), Vector3(cx + DRIVE_X, 0.015, 0.8), ASPHALT.lightened(0.15), Vector3.ZERO, false)
 	# House (the back door is what the pests want) with a solid body so nobody walks into it.
 	var hz := HALF_L + 6.0
-	if Build.model(self, Build.HOUSES[i % Build.HOUSES.size()], Vector3(cx, 0, hz), Vector3(9.5, 0, 5.5), 180.0) == null and not Net.dedicated:
+	if Build.model(self, "suburban/" + Build.HOUSES[i % Build.HOUSES.size()], Vector3(cx, 0, hz), Vector3(9.5, 0, 5.5), 180.0) == null and not Net.dedicated:
 		Build.box(self, Vector3(9.5, 3.5, 5.0), Vector3(cx, 1.75, hz), WALL, Vector3.ZERO, false)
-	Build.collider(self, Vector3(9.5, 4.0, 5.0), Vector3(cx, 2.0, hz))
+	# (fitted to the model: the old 9.5 x 4 x 5 box stood up to 0.5 m clear of the walls and the roof slopes)
+	ModelHull.solid(self, "suburban/" + Build.HOUSES[i % Build.HOUSES.size()], Vector3(cx, 0, hz), Vector3(9.5, 0, 5.5), 180.0, false, ModelHull.HOUSE, [Vector3(9.5, 4.0, 5.0), Vector3(cx, 2.0, hz)])
 	Build.box(self, Vector3(1.4, 2.2, 0.3), Vector3(cx, 1.1, DOOR_Z + 0.4), col.darkened(0.3), Vector3.ZERO, false)
 	# The gate the pests come in by.
 	Build.model(self, "toycar/gate-finish", Vector3(cx, 0, GATE_Z - 0.4), Vector3(3.0, 0, 0))

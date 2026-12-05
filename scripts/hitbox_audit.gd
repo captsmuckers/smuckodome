@@ -26,6 +26,22 @@ const LOW := 0.2          # visible things lower than this (kerbs, lids, decals)
 ## Model names drawn as foliage (paint may pass through; colliders still may not stick out of them).
 const FOLIAGE := ["tree_", "tree-", "plant_", "flower_", "grass", "lily", "bush", "hedge_"]
 
+## --lab=hitbox_fit_<mode>[_<track>]: at most this many m2 of collider standing [> 0.25 m, > 0.5 m, > 1 m]
+## clear of anything visible (the probe's gap steps), keyed by the lab name after hitbox_fit_. Set from the
+## fitted levels + slack (2026-12-05 pass; what's left is mostly karts' own floating boxes, window bays,
+## props). Before the pass: kart_court 10186 / 9993 / 9887, kart_alley 8675 / 8524 / 8467 (houses in
+## 8.5 x 6 x 8.5 boxes), kart_park 720 / 67 / 0 (tree trunks), hottub_hill 2205 / 2036 / 1948, _creek
+## 1422 / 1421 / 1391, _golf 1258 / 1258 / 1258 (houses in 5 x 4 x 6 boxes, the cars), ltw 438 / 0 / 0 (a 4 m
+## box round a 3.5 m house), derby 170 / 166 / 0 (parked cars, the cop), driveway_avalanche 2994 / 2994 /
+## 2821 (the car, bushes; its side walls and far curb are boundaries: now hitbox_skip), prop_hunt 93 / 35 / 0
+## (sofa, tub, car, bushes), fire 21 / 0 / 0 (the truck), moving 40 / 18 / 0 (parked cars).
+const FIT_BUDGET := {
+	"kart_court": [110.0, 110.0, 10.0], "kart_park": [110.0, 110.0, 10.0], "kart_alley": [150.0, 80.0, 10.0],
+	"hottub_hill": [60.0, 20.0, 5.0], "hottub_creek": [30.0, 10.0, 5.0], "hottub_golf": [30.0, 10.0, 5.0],
+	"ltw": [340.0, 10.0, 0.0], "derby": [30.0, 10.0, 5.0], "driveway_avalanche": [100.0, 90.0, 10.0],
+	"prop_hunt": [80.0, 15.0, 5.0], "fire": [15.0, 5.0, 0.0], "moving": [35.0, 8.0, 0.0],
+}
+
 var game
 var report_only := false   # list, don't FAIL (tools/hitbox_audit.sh for the other modes)
 var show := false          # --show-hitboxes (screenshots): draw what paint hits (layer 1) in magenta, no audit
@@ -485,5 +501,20 @@ func _finish() -> void:
 	var res := {"mode": game.mode_id, "map": mp.id if mp != null and mp.get("id") != null else "", "colliders": _cols.size(),
 		"meshes": _vis.size(), "mm_unknown": _mm_unknown, "rays": _rays, "phantom": ph, "thru": th}
 	var ok := report_only or Net.lab.begins_with("hitbox_report") or (ph.is_empty() and th.is_empty())
+	if Net.lab.begins_with("hitbox_fit_"):
+		# The other modes' check (2026-12-05 pass): no exact match asked for (windows sit in, a convex piece
+		# spans a dormer), just no invisible blockers: the collider area standing > 0.25 / 0.5 / 1 m clear of
+		# anything visible must stay under the mode's budget (FIT_BUDGET). Intentional invisible volumes are
+		# marked meta "hitbox_skip" (skipped). Thru (paint passing solid-looking things) is listed, not failed.
+		var air := [0.0, 0.0, 0.0]
+		for r in ph:
+			for k in 3:
+				if float(r.max) >= [0.5, 1.0, 2.0][k]:   # (r.max is the gap step: 0.5 = more than 0.25 m)
+					air[k] += float(r.area)
+		var bud: Array = FIT_BUDGET.get(Net.lab.trim_prefix("hitbox_fit_"), [0.0, 0.0, 0.0])
+		res["fit"] = {"air": air.map(func(x): return snappedf(x, 0.1)), "budget": bud}
+		ok = true
+		for k in 3:
+			ok = ok and air[k] <= float(bud[k])
 	print("LAB %s %s%s" % [Net.lab, "" if ok else "FAIL ", JSON.stringify(res)])
 	game.get_tree().quit()
