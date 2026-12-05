@@ -16,8 +16,12 @@ extends RefCounted
 ##   sentai_match    one whole bot match: phases 1 -> 2 -> 3 in order, ends on a win condition
 ##   sentai_net      a real --join client sees and hears all three phases
 ##   sentai_voices   every colour's voice lines (calls, specials, kiai, yatta, nani) and every shared line
+##   sentai_procgen  the procedural city's generator + validator on 200 seeds, nothing built (procgen.gd)
+##   sentai_seed_net a --join client and a late joiner build the same generated city as the host
 
 const Audio = preload("res://scripts/audio.gd")
+const Procgen = preload("res://games/sentai/procgen.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
 
 var g          # the mode (game.gd)
 var m: Dictionary
@@ -89,6 +93,8 @@ func bot_override(pid: int):
 		"sentai_foot":
 			if kaiju:
 				return {}   # (a kaiju that stands there and takes it)
+		"sentai_seed_net":
+			return {}   # (nothing happens: the city stands while the clients join)
 		"sentai_hits", "sentai_shot_hit", "sentai_shot_card":
 			if kaiju:   # it stands in the plaza and lashes out at whoever is close
 				var p = g._pl(pid)
@@ -210,6 +216,7 @@ func _city() -> void:
 	if t > 25.0 and not m.has("forced"):
 		m["forced"] = true
 		m["flat_by_kaiju_25s"] = g._flat_list.size()
+		m["share_by_kaiju_25s"] = snappedf(g._flat / maxf(g.city_total, 1.0), 0.001)   # (procgen sweeps: the city share, not the count)
 		for i in g.city.size():   # the rest of the city "falls" at once: the kaiju must win
 			if g.city[i].up and g._flat / g.city_total < g.CITY_TARGET - 0.01:
 				g._flatten(i, kp)
@@ -575,6 +582,10 @@ var _nc_t := 0.0
 func process(dt: float) -> void:
 	if Net.lab == "sentai_net" and g.game != null and g.game.is_server:
 		_net_host(dt)
+	elif Net.lab == "sentai_seed_net" and g.game != null and g.game.is_server:
+		_seed_host(dt)
+	elif Net.lab == "sentai_seed_client":
+		_seed_client()
 	elif Net.lab == "sentai_net_client":
 		_net_client(dt)
 	elif Net.lab.begins_with("sentai_shot") and g.view != null:
@@ -584,7 +595,20 @@ func process(dt: float) -> void:
 func _net_host(_dt: float) -> void:
 	if done:
 		return
-	# --fixed-fps runs frames flat out: hold each to its 60 Hz slot so the client sees a real-time match.
+	_pace()
+	_net_t += g.get_process_delta_time()
+	if _kid == 0 and Net._port != 0 and _net_t > 1.0:
+		var args := PackedStringArray(["--headless"])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Viewer", "--lab=sentai_net_client"])
+		_kid = OS.create_process(OS.get_executable_path(), args)
+	if _net_t > 215.0 and not done:
+		net_finish({"FAIL": "timeout"})
+
+
+## --fixed-fps runs frames flat out: hold each to its 60 Hz slot so a --join client sees a real-time match.
+func _pace() -> void:
 	if _pace_us == 0:
 		_pace_us = Time.get_ticks_usec()
 	_pace_n += 1
@@ -595,15 +619,6 @@ func _net_host(_dt: float) -> void:
 	elif now - due > 200000:
 		_pace_us = now
 		_pace_n = 0
-	_net_t += g.get_process_delta_time()
-	if _kid == 0 and Net._port != 0 and _net_t > 1.0:
-		var args := PackedStringArray(["--headless"])
-		if OS.has_feature("editor"):
-			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Viewer", "--lab=sentai_net_client"])
-		_kid = OS.create_process(OS.get_executable_path(), args)
-	if _net_t > 215.0 and not done:
-		net_finish({"FAIL": "timeout"})
 
 
 func net_finish(d: Dictionary) -> void:
@@ -693,3 +708,189 @@ func _shot_fx() -> void:
 			if cam != null:
 				v.ui.impact(cam.unproject_position(kb.global_position + Vector3.UP), Color(1.0, 0.3, 0.2), 1.8)
 			v.hitstop = 0.15
+
+
+# ================================================================== procedural city (procgen.gd)
+
+const CLASSIC_REF := "c1f8541bdb67ba22c34951c34aa17133"   # md5 of var_to_str([[p, s], ...]) of the pre-procgen city (85 buildings)
+
+
+## sentai_procgen: the generator + validator on SENTAI_SWEEP_N seeds (default 200), nothing built. Reports the
+## first-try pass rate, mean attempts, rerolls by reason, classic fallbacks, variety (distinct layouts, edges,
+## block types), the value spread against the classic city, determinism (each seed generated twice: the same
+## hash), and that seed 0 is the old city exactly. Fails on non-determinism, a classic mismatch, a layout that
+## fails its own validator, or more than 2% fallbacks.
+func procgen_sweep() -> void:
+	var env := OS.get_environment("SENTAI_SWEEP_N")
+	var n := int(env) if env.is_valid_int() else 200
+	var f: Array = []
+	var C := Procgen.classic()
+	var dump: Array = []
+	for e in C.bld:
+		dump.append([e.at, e.s])
+	if var_to_str(dump).md5_text() != CLASSIC_REF or C.bld.size() != 85:
+		f.append("seed 0 is not the classic city")
+	m["classic_value"] = snappedf(float(C.total), 0.1)
+	m["classic_near"] = snappedf(float(C.near), 0.1)
+	m["classic_rules"] = ",".join(PackedStringArray(Procgen.check(C)))   # (info: the classic city breaks some of the generated rules)
+	var t0 := Time.get_ticks_msec()
+	var first := 0
+	var atts := 0
+	var fb := 0
+	var why := {}
+	var hashes := {}
+	var rots := [0, 0, 0, 0]
+	var types := {}
+	var tmin := INF
+	var tmax := 0.0
+	var nmax := 0.0
+	var trim_min := INF
+	var trim_max := 0.0
+	var nb_min := 999
+	var nb_max := 0
+	var hp_min := INF
+	var hp_max := 0.0
+	var nondet: Array = []
+	var bad: Array = []
+	var slow := 0
+	for i in n:
+		var s := 1000 + i * 7919
+		var t1 := Time.get_ticks_msec()
+		var L := Procgen.generate(s)
+		slow = maxi(slow, Time.get_ticks_msec() - t1)
+		if Procgen.generate(s).hash != L.hash:
+			nondet.append(s)
+		for w in L.fails:
+			why[w] = int(why.get(w, 0)) + int(L.fails[w])
+		atts += int(L.attempt) + 1
+		if bool(L.fallback):
+			fb += 1
+			continue
+		if int(L.attempt) == 0:
+			first += 1
+		if i < 20 and not Procgen.check(L).is_empty():
+			bad.append(s)
+		hashes[L.hash] = true
+		rots[int(L.rot)] += 1
+		for b in L.blocks:
+			types[b.t] = int(types.get(b.t, 0)) + 1
+		var r := float(L.total) / float(C.total)
+		tmin = minf(tmin, r)
+		tmax = maxf(tmax, r)
+		nmax = maxf(nmax, float(L.near) / float(C.near))
+		trim_min = minf(trim_min, float(L.trim))
+		trim_max = maxf(trim_max, float(L.trim))
+		nb_min = mini(nb_min, L.bld.size())
+		nb_max = maxi(nb_max, L.bld.size())
+		var hr := float(L.hits) / float(C.hits)
+		hp_min = minf(hp_min, hr)
+		hp_max = maxf(hp_max, hr)
+	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	var ok_n := n - fb
+	m["seeds"] = n
+	m["sweep_s"] = snappedf(secs, 0.1)
+	m["per_seed_ms"] = int(secs * 1000.0 / maxf(n, 1) / 2.0)   # (each seed was generated twice)
+	m["slowest_ms"] = slow
+	m["first_try_pct"] = snappedf(100.0 * first / maxf(n, 1), 0.1)
+	m["mean_attempts"] = snappedf(float(atts) / maxf(n, 1), 0.01)
+	m["rerolls"] = why
+	m["fallbacks"] = fb
+	m["distinct"] = hashes.size()
+	m["edges"] = rots
+	m["block_types"] = types
+	m["buildings"] = [nb_min, nb_max]
+	m["value_vs_classic"] = [snappedf(tmin, 0.001), snappedf(tmax, 0.001)]
+	m["near_vs_classic_max"] = snappedf(nmax, 0.001)
+	m["trim"] = [snappedf(trim_min, 0.001), snappedf(trim_max, 0.001)]
+	m["hits_vs_classic"] = [snappedf(hp_min, 0.01), snappedf(hp_max, 0.01)]   # (the city's hit points: blows to flatten it)
+	m["classic_hits"] = int(C.hits)
+	if not nondet.is_empty():
+		f.append("not deterministic: seeds %s" % str(nondet))
+	if not bad.is_empty():
+		f.append("layouts that fail their own check: %s" % str(bad))
+	if fb > n * 0.02:
+		f.append("%d of %d seeds fell back to the classic city" % [fb, n])
+	if hashes.size() < ok_n:
+		f.append("only %d distinct layouts of %d" % [hashes.size(), ok_n])
+	if not f.is_empty():
+		m["FAIL"] = "; ".join(PackedStringArray(f))
+	done = true
+	g.lab_report()
+
+
+## sentai_seed_net: the host builds a generated city (a random seed), a headless --join client joins
+## (--lab=sentai_seed_client), then a second one joins late (the match running). Each reports the seed, the
+## layout hash and the hash of the colliders it built. Pass: both clients agree with the host.
+var _sn := {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_at": -1.0}
+
+
+func _seed_host(dt: float) -> void:
+	if done:
+		return
+	_pace()
+	_sn.t = float(_sn.t) + dt
+	var kids: Array = _sn.kids
+	var rep: Dictionary = _sn.rep
+	if Net._port != 0 and (kids.size() == 0 and float(_sn.t) > 1.0 or kids.size() == 1 and rep.size() >= 1 and float(_sn.t) > 8.0):
+		var i := kids.size()
+		var path := ProjectSettings.globalize_path("user://lab_sentaiseed%d%s.log" % [i, Net.Wallet.lab_tag()])
+		DirAccess.remove_absolute(path)
+		(_sn.logs as Array).append(path)
+		var args := PackedStringArray(["--headless", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Seed%d" % i, "--lab=sentai_seed_client"])
+		kids.append(OS.create_process(OS.get_executable_path(), args))
+		if i == 1:
+			_sn.late_at = g._now
+			_sn["late_phase"] = str(g.phase)
+	if rep.size() >= 2 or float(_sn.t) > 180.0:
+		for kid in kids:
+			if int(kid) > 0:
+				OS.kill(int(kid))
+		var f: Array = []
+		if rep.size() < 2:
+			f.append("only %d of 2 clients reported" % rep.size())
+		for pid in rep:
+			var r: Array = rep[pid]
+			if int(r[0]) != g.level_seed:
+				f.append("client %d got seed %d, not %d" % [pid, int(r[0]), g.level_seed])
+			if str(r[1]) != g.layout_hash:
+				f.append("client %d generated another layout" % pid)
+			if str(r[2]) != g.built_hash:
+				f.append("client %d built other colliders" % pid)
+		for lp in _sn.logs:
+			var fa := FileAccess.open(str(lp), FileAccess.READ)
+			if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
+				f.append("client script errors (%s)" % str(lp).get_file())
+		if g.level_seed <= 0:
+			f.append("the host built the classic city, not a generated one")
+		m["city"] = g.level_seed
+		m["layout"] = g.layout_hash.substr(0, 8)
+		m["built"] = g.built_hash.substr(0, 8)
+		m["clients"] = rep.size()
+		m["late_join_at_s"] = snappedf(float(_sn.late_at), 0.1)
+		m["phase_at_late_join"] = str(_sn.get("late_phase", ""))
+		var k := 0
+		for pid in rep:
+			k += 1
+			m["client_%d" % k] = "%d %s %s" % [int(rep[pid][0]), str(rep[pid][1]).substr(0, 8), str(rep[pid][2]).substr(0, 8)]
+		if not f.is_empty():
+			m["FAIL"] = "; ".join(PackedStringArray(f))
+		done = true
+		g.lab_report()
+
+
+func seed_rep(pid: int, r: Array) -> void:
+	(_sn.rep as Dictionary)[pid] = r
+
+
+var _seed_sent := false
+
+
+## (client, --lab=sentai_seed_client) once the city is built, tell the server what it is.
+func _seed_client() -> void:
+	if _seed_sent or g.level_seed < 0 or not g.multiplayer.has_multiplayer_peer() or g.multiplayer.is_server():
+		return
+	_seed_sent = true
+	g.rpc_id(1, "_lab_seed_rep", g.level_seed, g.layout_hash, g.built_hash)
