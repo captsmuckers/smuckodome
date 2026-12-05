@@ -42,6 +42,10 @@ var allow_tape := false
 ##   on_use_held(p, t) -> bool  Use while holding; called whenever the mode has it (allow_tape or not).
 ##                    true = handled; false = free "place + tape" (only with allow_tape)
 var allow_place := true
+## The platformer feel (player.gd, every mode since 2026-12-05): list the parts this mode turns OFF:
+## "jump" (air momentum, variable jump height, the snappier arc, air poses), "upright" (the pitch/roll lock),
+## "shadow" (the drop shadow; the colour ring comes back). One player only: their meta "feel_off".
+var feel_off: Array = []
 var tape_flex_deg := 0.0     # >0: tape bends this much
 var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...
 var tape_snap_time := 0.4    # ...held for this long

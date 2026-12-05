@@ -83,8 +83,12 @@ holding animation (net flag 32).
 
 **Jump feel (2026-12-04, "smooth as a platformer").** Owner: "can you sprint jump like other platformers? ...
 This needs to feel as smooth as a platformer for this game to work." Also: the character "falls over or tilts
-weirdly like a game piece" and has "a weird red circle before the feet". All behind the `parkour` flag (only this
-game); every other mode keeps its jump, wobble and ring. Tuning block in player.gd (`PK_*`), lab `lava_jump_feel`.
+weirdly like a game piece" and has "a weird red circle before the feet". First behind the `parkour` flag (only this
+game). **2026-12-05: every mode** (owner: "make the floor is lava character movement/controls changes work across
+the board"); only mantle and climbing stay behind `parkour`. A mode opts out per part with `feel_off` (mode.gd:
+"jump", "upright", "shadow"); a launch (trampoline, explosion, balloon, shove) flies on plain physics; bots' one-tick
+jumps stay full jumps; a long drop (> ~4 m) still knocks you over outside this game. Tuning block in player.gd
+(`PK_*`), labs `lava_jump_feel`, `feel_lobby`, `feel_deadline`, `feel_tltw` (scripts/feel_lab.gd).
 - **Momentum:** in the air you keep your take-off speed. The stick steers toward its direction at 18 m/s² up to
   that speed (at least walk 5.5, at most sprint 8.0); pulling back slows you; no stick = you carry on (0.8 m/s²
   drag). No ground braking from the take-off tick on. Before, the air target was walk speed (and zero with no
@@ -98,7 +102,7 @@ game); every other mode keeps its jump, wobble and ring. Tuning block in player.
 - **Upright:** pitch and roll are axis-locked while you're up, so runs, jumps, landings and wall bumps never tip
   you (yaw as always). A knock-down unlocks them; getting up, the spring brings you near upright, the lock snaps
   the rest.
-- **Looks:** net flag 64 = parkour. Such players have no colour ring (it rode along with the feet and tilted
+- **Looks:** net flag 64 = drop shadow, 128 = platformer air poses (every mode now). Players have no colour ring (it rode along with the feet and tilted
   with the body, so it showed in front of them) but a platformer drop shadow: a soft blob straight below on
   whatever is there, smaller and fainter the higher you are. In the air: one "jump" pose for the whole hop;
   "fall" only when dropping faster than 10 m/s.

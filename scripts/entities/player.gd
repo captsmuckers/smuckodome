@@ -72,11 +72,16 @@ const JUMP_CD := 0.22            # after a jump: no second jump (the ground ray 
 const FEET_R := 0.26             # the four extra ground rays sit this far out from the centre (capsule r 0.38)
 # Parkour: opt-in per mode (set `parkour = true` on the server: Floor is Lava). Mantle onto ledges your hands
 # reach, climb ladders / ropes / climbing holds (climb volumes on CLIMB_LAYER) and more air control.
-const PK_AIR_ACCEL := 7.5        # (AIR_ACCEL is 3; parkour air movement is _pk_air now, this is unused there)
-# Parkour jump feel (2026-12-04, "smooth as a platformer"): momentum in the air, variable height, a snappier
-# arc. Only parkour players (gravity is an extra force, never gravity_scale, so modes keep that). Numbers and
-# before/after: docs/designs/floor_is_lava.md "Jump feel"; lab lava_jump_feel.
-const PK_JUMP := 7.0             # take-off speed (JUMP 5.2 elsewhere): ~1.45 m held, the same as before
+# (Owner 2026-12-04: mantle and climb stay Floor is Lava only.)
+const PK_AIR_ACCEL := 7.5        # (AIR_ACCEL is 3; used only while launched: own jumps and falls use _pk_air)
+# Platformer feel (2026-12-04 in Floor is Lava, "smooth as a platformer"; 2026-12-05 EVERY mode, owner: "make
+# the floor is lava character movement/controls changes work across the board"): momentum in the air,
+# variable height, a snappier arc, the upright body and the drop shadow. Gravity is an extra force, never
+# gravity_scale, so modes keep that. A mode opts out per part with `feel_off` (mode.gd): "jump" (momentum,
+# variable height, arc, air poses), "upright", "shadow". Only your OWN jumps and walking off an edge get the
+# arc: a launch (trampoline, explosion, balloon, a shove upward) flies on plain physics as before (_air_kind).
+# Numbers and before/after: docs/designs/floor_is_lava.md "Jump feel"; labs lava_jump_feel, feel_* (scripts/feel_lab.gd).
+const PK_JUMP := 7.0             # take-off speed (JUMP 5.2 before): ~1.45 m held, the same as before
 const PK_JUMP_RUN := 0.3         # + up to this at full sprint speed (a running jump goes a bit higher)
 const PK_JUMP_CUT := 2.0         # let go of jump while rising: upward speed is cut to this (tap = short hop)
 const PK_G_UP := 1.7             # gravity x rising
@@ -86,6 +91,12 @@ const PK_G_FALL := 2.4           # gravity x falling
 const PK_FALL_MAX := 15.0        # fall speed cap (m/s)
 const PK_AIR_STEER := 18.0       # m/s^2 toward where the stick points, up to the take-off speed (min walk speed)
 const PK_AIR_DRAG := 0.8         # m/s^2: no stick in the air = you keep going, slowing only this much
+const PK_LAND_KNOCK := 13.5      # outside parkour: landing faster than this still knocks you over (a ~4 m drop,
+                                 # as before the faster fall: 9 m/s at plain gravity was ~4.1 m)
+const AIR_NONE := 0              # _air_kind: on the ground
+const AIR_JUMP := 1              # your own jump (or a climb leap): the platformer arc
+const AIR_FALL := 2              # walked off an edge: the platformer fall
+const AIR_LAUNCH := 3            # something else threw you up (or a knock-down): plain physics, old air control
 const MANTLE_UP := 0.95          # highest ledge top your hands catch, above your centre
 const MANTLE_LOW := -0.55        # lowest ledge top that counts (below that it's a step: walk or hop)
 const MANTLE_REACH := [0.5, 0.75]  # how far in front of your centre the ledge is looked for
@@ -164,9 +175,13 @@ var _jump_buf := 0.0             # a jump press waiting for the ground
 var _jump_cd := 0.0
 var _push_t := 0.0               # seconds pushing into something on the ground (step-mantle)
 var _regrab := 0.0               # climb volumes ignored for this long (just leapt off)
-var _air_slick := false          # parkour: the zero-friction material is on (airborne)
-var _air_cap := 0.0              # parkour: horizontal speed when you left the ground (the air speed cap)
-var _pk_rise := false            # parkour: rising from a jump (letting go of jump cuts it short)
+var _air_slick := false          # the zero-friction material is on (airborne)
+var _air_cap := 0.0              # horizontal speed when you left the ground (the air speed cap)
+var _pk_rise := false            # rising from your own jump (letting go of jump cuts it short)
+var _air_kind := AIR_NONE        # how you got into the air (see AIR_*)
+var _jump_frame := -10           # physics frame of your last own jump (its impulse isn't a launch)
+var _own_air_t := 0.0            # > 0: in the air from your own jump / drop, or just landed from one (landing isn't a hit)
+var _up_own := false             # the upright lock is ours (on); a mode's own axis lock is left alone
 var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0}   # labs
 var face_aim := false
 var _mod_buf: Array = []
@@ -277,7 +292,7 @@ func _physics_process(dt: float) -> void:
 		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
 	else:
 		_server_step(dt)
-		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0) | (32 if climbing != null or not _mantle.is_empty() else 0) | (64 if parkour else 0)
+		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0) | (32 if climbing != null or not _mantle.is_empty() else 0) | (64 if feel("shadow") else 0) | (128 if feel("jump") else 0)
 		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
 		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
 		if shown == grab_cand and game.mode and game.mode.get("_wbtn") != null and game.mode._wbtn.hovering(peer_id):
@@ -328,6 +343,11 @@ func _server_step(dt: float) -> void:
 
 	if vehicle != null:
 		_set_slick(false)
+		if _up_own:   # (seated: the vehicle poses you)
+			_up_own = false
+			axis_lock_angular_x = false
+			axis_lock_angular_z = false
+		_air_kind = AIR_LAUNCH
 		if parkour:
 			_parkour_off()
 		if not is_instance_valid(vehicle):
@@ -347,15 +367,18 @@ func _server_step(dt: float) -> void:
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
 	var dvv := linear_velocity - last_v
-	if parkour and last_v.y < 0.0 and dvv.y > 0.0:
-		dvv.y = 0.0   # parkour: landing from a (faster-falling) jump isn't a hit
+	var rise_dv := dvv.y   # (launch check below)
+	_own_air_t = maxf(_own_air_t - dt, 0.0)
+	if last_v.y < 0.0 and dvv.y > 0.0 and _own_air_t > 0.0:
+		if parkour or dvv.y < PK_LAND_KNOCK:
+			dvv.y = 0.0   # landing from your own (faster-falling) jump or drop isn't a hit; a long drop still is
 	var dv := dvv.length()
 	last_v = linear_velocity
 	if dv > 9.0 and knocked <= 0.0:
 		knock(1.0)
 
 	var ground = _ground()
-	_pk_upright()
+	_upright()
 	if knocked <= 0.0:
 		var av := angular_velocity
 		# Self-righting spring on pitch/roll only. Loose on purpose: the wobble is the game.
@@ -388,7 +411,7 @@ func _server_step(dt: float) -> void:
 			hv -= Vector3(base.x, 0, base.z)
 		var accel := ACCEL * float(mods.get("grip", 1.0))
 		if ground == null:
-			accel = PK_AIR_ACCEL if parkour else AIR_ACCEL
+			accel = PK_AIR_ACCEL if parkour else AIR_ACCEL   # (launched; own jumps and falls: _pk_air)
 		elif ground.get_meta("slippery", false):
 			accel = 0.8
 		# Jumping: the feet rays (edges, small perches), coyote time and the jump buffer.
@@ -401,20 +424,25 @@ func _server_step(dt: float) -> void:
 		if parkour and _parkour_step(mv, hv, ground, dt):
 			_air_cap = 0.0   # climbing or mantling moved you this tick
 			_pk_rise = false
+			_air_kind = AIR_JUMP   # (a leap off a rope flies the platformer arc, as before)
+			_jump_frame = Engine.get_physics_frames()
 		else:
 			var push := (mv * spd - hv) * accel * mass
-			if parkour:
+			# on the ground = the centre ray, or a foot ray (perched on an edge: walk off it with full grip,
+			# no extra gravity pressing you onto the edge; the axis lock means you don't roll off it)
+			var pk_ground: bool = (ground != null or _air_t <= 0.0) and not _pk_rise
+			_air_kind_step(pk_ground, rise_dv)
+			if feel("jump") and _air_kind != AIR_LAUNCH:
 				var takeoff := _jump_buf > 0.0 and _jump_cd <= 0.0 and _air_t <= COYOTE_T
-				# on the ground = the centre ray, or a foot ray (perched on an edge: walk off it with full grip,
-				# no extra gravity pressing you onto the edge; the axis lock means you don't roll off it)
-				var pk_ground: bool = (ground != null or _air_t <= 0.0) and not _pk_rise
 				if pk_ground:
 					_air_cap = hv.length()
 				if not pk_ground or takeoff:
 					push = _pk_air(mv, hv, spd, dt)   # (from the take-off tick on: no ground braking)
 				elif ground == null:
 					push = (mv * spd - hv) * ACCEL * float(mods.get("grip", 1.0)) * mass
-				_pk_vertical(b, pk_ground, dt)
+				# Variable height: human input always; bots and lab scripts (no "r") only in parkour (Floor is
+				# Lava's bots hold jump to the top; every other mode's bots tap it and keep their full jump).
+				_pk_vertical(b if (parkour or inp.has("r")) else (b | 1), pk_ground, dt)
 			if mv.length_squared() > 0.01:
 				push = _unwall(push)
 			apply_central_force(push)
@@ -422,6 +450,8 @@ func _server_step(dt: float) -> void:
 				_jump(ground == null)
 	else:
 		_set_slick(false)   # knocked down: friction as always
+		_air_kind = AIR_LAUNCH   # (up again in the air: plain physics until you land)
+		_pk_rise = false
 		if parkour:
 			_parkour_off()
 
@@ -799,10 +829,12 @@ func _jump(coyote: bool) -> void:
 	if coyote and linear_velocity.y < 0.0:
 		linear_velocity.y = 0.0   # a coyote jump off an edge you're already falling from is a full jump
 	var up := JUMP
-	if parkour:
+	if feel("jump"):
 		var run := clampf((Vector2(linear_velocity.x, linear_velocity.z).length() - SPEED) / (SPEED * (SPRINT - 1.0)), 0.0, 1.0)
 		up = PK_JUMP + PK_JUMP_RUN * run
 		_pk_rise = true
+	_air_kind = AIR_JUMP
+	_jump_frame = Engine.get_physics_frames()
 	apply_central_impulse(Vector3.UP * up * mass)
 	_jump_buf = 0.0
 	_jump_cd = JUMP_CD
@@ -811,31 +843,75 @@ func _jump(coyote: bool) -> void:
 	pk_stats.jumps += 1
 
 
-# ------------------------------------------------------------------ parkour (opt-in: parkour = true)
+# ------------------------------------------------------------------ platformer feel (every mode) + parkour (opt-in)
 
-## Parkour players stand straight like a platformer hero (server): pitch and roll are locked while you're up,
-## so runs, jumps, landings and wall bumps never tip you (yaw turns as always). A knock-down unlocks them (you
-## tumble); getting up, the self-righting spring brings you back near upright and the lock snaps the rest.
-func _pk_upright() -> void:
-	var lock := parkour and knocked <= 0.0 and vehicle == null and not eliminated
-	if lock and not axis_lock_angular_x:
+## The platformer feel is on unless the mode lists the part in its `feel_off` ("jump", "upright", "shadow"),
+## or a mode puts it in this player's meta "feel_off" (one player: Critter Court's animals fly as before).
+func feel(part: String) -> bool:
+	if has_meta("feel_off") and part in get_meta("feel_off"):
+		return false
+	if game == null or game.mode == null:
+		return true
+	var off = game.mode.get("feel_off")
+	return off == null or not (part in off)
+
+
+## How you got into the air (server): your own jump (AIR_JUMP, set by _jump), walking off an edge (AIR_FALL),
+## or anything else putting you up (AIR_LAUNCH: a trampoline, an explosion, a balloon, a shove, a knock-down).
+## A launch keeps plain gravity and the old air control until you land, so every mode's launchers fly as
+## tuned. In the air under gravity your upward speed only ever drops, so a rise between two ticks (other than
+## your own jump's impulse) is a launch.
+func _air_kind_step(on_ground: bool, rise_dv: float) -> void:
+	if on_ground:
+		_air_kind = AIR_NONE
+	elif _air_kind == AIR_NONE:
+		_air_kind = AIR_LAUNCH if linear_velocity.y > 1.0 else AIR_FALL
+	elif _air_kind != AIR_LAUNCH and rise_dv > 0.05 and Engine.get_physics_frames() - _jump_frame > 2:
+		_air_kind = AIR_LAUNCH
+	if _air_kind == AIR_LAUNCH:
+		_pk_rise = false
+		_own_air_t = 0.0
+	elif _air_kind != AIR_NONE:
+		_own_air_t = 0.25   # (kept a moment after landing: the ground ray sees the floor a tick before the feet do)
+
+
+## You stand straight like a platformer hero (server): pitch and roll are locked while you're up, so runs,
+## jumps, landings and wall bumps never tip you (yaw turns as always). Unlocked (you tumble as before) while
+## knocked down, held by someone, holding someone (you lean into a tug: Lawn Chairs lc_tug), drunk enough to
+## wobble (mods "upright" < 1), seated, eliminated or frozen.
+## Getting up, the self-righting spring brings you back near upright and the lock snaps the rest. A mode's own
+## lock (prop hunt's disguise locks yaw too; a lock that was on before ours) is left alone.
+func _upright() -> void:
+	if freeze or axis_lock_angular_y:
+		_up_own = false
+		return
+	var lock: bool = feel("upright") and knocked <= 0.0 and vehicle == null and not eliminated \
+		and float(mods.get("upright", 1.0)) >= 1.0 and int(get_meta("grabbers", 0)) == 0 \
+		and not (grab_target != null and is_instance_valid(grab_target) and grab_target.has_meta("is_player"))
+	if not _up_own:
+		if not lock or axis_lock_angular_x:
+			return   # (axis_lock_angular_x already on and not ours: the mode's)
 		if global_basis.y.angle_to(Vector3.UP) > 0.5:
-			lock = false   # still getting up: the spring does the first part
-	if lock:
-		var tilt := global_basis.y.angle_to(Vector3.UP)
-		if tilt > 0.001:
-			var f := -global_basis.z
-			f.y = 0.0
-			if f.length_squared() < 0.0001:
-				f = facing
-			global_basis = Basis.looking_at(f.normalized(), Vector3.UP)
-			angular_velocity = Vector3(0, angular_velocity.y, 0)
-	if lock != axis_lock_angular_x:
-		axis_lock_angular_x = lock
-		axis_lock_angular_z = lock
+			return   # still getting up: the spring does the first part
+		_up_own = true
+	if not lock:
+		_up_own = false
+		axis_lock_angular_x = false
+		axis_lock_angular_z = false
+		return
+	var tilt := global_basis.y.angle_to(Vector3.UP)
+	if tilt > 0.001:
+		var f := -global_basis.z
+		f.y = 0.0
+		if f.length_squared() < 0.0001:
+			f = facing
+		global_basis = Basis.looking_at(f.normalized(), Vector3.UP)
+		angular_velocity = Vector3(0, angular_velocity.y, 0)
+	axis_lock_angular_x = true
+	axis_lock_angular_z = true
 
 
-## Parkour air movement (server): you keep your take-off speed. The stick steers toward its direction at up to
+## Air movement (platformer feel, server): you keep your take-off speed. The stick steers toward its direction at up to
 ## PK_AIR_STEER, never past the take-off speed (at least walk speed, at most sprint speed); pulling back slows
 ## you; no stick = you carry on (light drag). Returns the force to apply.
 func _pk_air(mv: Vector3, hv: Vector3, walk: float, dt: float) -> Vector3:   # walk: your walk speed (no sprint in the air)
@@ -848,7 +924,7 @@ func _pk_air(mv: Vector3, hv: Vector3, walk: float, dt: float) -> Vector3:   # w
 	return (want - hv) * mass / dt
 
 
-## Parkour gravity and jump height (server): heavier going up, a short hang at the top while you hold jump,
+## Platformer gravity and jump height (server): heavier going up, a short hang at the top while you hold jump,
 ## heavier still coming down, a fall speed cap; letting go of jump while rising cuts the jump short.
 ## Extra gravity is a force on top of the engine's (scaled by gravity_scale, so a mode's 0 stays 0).
 func _pk_vertical(b: int, on_ground: bool, dt: float) -> void:
@@ -1876,7 +1952,7 @@ func unseat(fling: bool) -> void:
 # ------------------------------------------------------------------ visuals
 
 var _char: Node3D = null
-var _ring: MeshInstance3D = null   # the colour ring under the feet (parkour players get _shadow instead)
+var _ring: MeshInstance3D = null   # the colour ring under the feet (shown only where a mode turns the shadow off)
 var _shadow: MeshInstance3D = null
 static var _shadow_mat: StandardMaterial3D = null
 var _anim: AnimationPlayer = null
@@ -2043,6 +2119,7 @@ func _animate(dt: float) -> void:
 	var seated := (net_flags & 16) != 0
 	if seated:
 		_speed = 0.0
+	_vstill = _vstill + dt if absf(_snd_v.y) < 0.3 else 0.0
 	_shadow_tick()
 	if _char != null:
 		_animate_model(grabbing, ko, slapping, seated, out)
@@ -2077,18 +2154,26 @@ func _animate(dt: float) -> void:
 	_update_marker()
 
 
-## Parkour players (net_flags 64): no colour ring riding along with the feet, but a platformer drop shadow: a
-## soft dark blob straight below you on whatever is there, smaller and fainter the higher you are, so you see
-## where you'll land. Top-level node placed by the drawn (interpolated) body position.
-## Parkour: "jump" while off the ground (rising or a normal fall), "fall" only when dropping fast (a long
+## Every player (net_flags 64, unless the mode's feel_off has "shadow"): no colour ring riding along with the
+## feet (owner: "a weird red circle before the feet"), but a platformer drop shadow: a soft dark blob straight
+## below you on whatever is there, smaller and fainter the higher you are, so you see where you'll land.
+## Top-level node placed by the drawn (interpolated) body position. Hidden with the body (prop hunt's
+## disguise, a critter or a robot suit hide _visual) and while seated. Depth-tested like any mesh: a floor
+## between it and the camera hides it, and the ray stops at the first floor under you.
+## Platformer poses (net_flags 128): "jump" while off the ground (rising or a normal fall), "fall" only when dropping fast (a long
 ## drop), "" on the ground. Ground = a short ray under the drawn body (works on clients: the level is static).
+## Clients' rays only see the static level (props and other bodies are collision-less puppets there), so
+## standing on a crate or a truck bed reads as "no ground": not moving up or down for STILL_T counts as standing
+## (a jump's top, even with the hang, passes |vy| < 0.3 in ~0.06 s).
+const STILL_T := 0.15
+var _vstill := 0.0
 func _air_pose(vy: float) -> String:
 	var at: Vector3 = Interp.drawn_pos(self)
 	var q := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 1.05, 1 | 2)
 	q.exclude = [get_rid()]
 	var air := get_world_3d().direct_space_state.intersect_ray(q).is_empty()
-	if not air and vy < 2.0:
-		return ""
+	if (not air or _vstill > STILL_T) and vy < 2.0:
+		return ""   # (not moving up or down for a bit: standing on something the ray can't see, see STILL_T)
 	if vy < -10.0:
 		return "fall"
 	return "jump"
@@ -2098,6 +2183,10 @@ func _shadow_tick() -> void:
 	var pk := (net_flags & 64) != 0 and not Net.dedicated
 	if _ring != null:
 		_ring.visible = not pk
+	if pk and ((net_flags & 16) != 0 or not _visual.is_visible_in_tree()):
+		pk = false   # seated, or the body is hidden: no shadow (and no ring)
+		if _ring != null:
+			_ring.visible = false
 	if not pk:
 		if _shadow != null:
 			_shadow.visible = false
@@ -2109,17 +2198,15 @@ func _shadow_tick() -> void:
 		qm.orientation = PlaneMesh.FACE_Y
 		_shadow.mesh = qm
 		if _shadow_mat == null:
-			var g := Gradient.new()
-			g.set_color(0, Color(0, 0, 0, 0.75))
-			g.set_color(1, Color(0, 0, 0, 0))
-			g.add_point(0.6, Color(0, 0, 0, 0.55))
-			var gt := GradientTexture2D.new()
-			gt.gradient = g
-			gt.fill = GradientTexture2D.FILL_RADIAL
-			gt.fill_from = Vector2(0.5, 0.5)
-			gt.fill_to = Vector2(0.5, 0.0)
-			gt.width = 64
-			gt.height = 64
+			# a soft round blob drawn once: nearly opaque black to ~45 % of the radius, fading out to the edge
+			# (alpha blending in the lit, tone-mapped scene shows a 0.6 alpha black as only a faint tint)
+			var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+			for yy in 64:
+				for xx in 64:
+					var r := Vector2(xx - 31.5, yy - 31.5).length() / 32.0
+					var al := 0.95 * (1.0 - smoothstep(0.45, 1.0, r))
+					img.set_pixel(xx, yy, Color(0, 0, 0, al))
+			var gt := ImageTexture.create_from_image(img)
 			_shadow_mat = StandardMaterial3D.new()
 			_shadow_mat.albedo_texture = gt
 			_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2138,6 +2225,9 @@ func _shadow_tick() -> void:
 		_shadow.visible = false
 		return
 	var h: float = maxf(at.y - 0.85 - (hit["position"] as Vector3).y, 0.0)
+	if h > 0.25 and _vstill > STILL_T:
+		_shadow.visible = false   # standing on something the ray can't see (a prop, on a client): no shadow under it
+		return
 	var k := clampf(1.0 - h / 9.0, 0.25, 1.0)
 	var n: Vector3 = hit["normal"]
 	var x := n.cross(Vector3.FORWARD)
@@ -2155,7 +2245,7 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 		_play(str(get_meta("anim_override")))
 		return
 	var vy := _snd_v.y
-	var air := _air_pose(vy) if net_flags & 64 else ""
+	var air := _air_pose(vy) if net_flags & 128 else ""
 	if ko:
 		_play("die")
 	elif seated:
@@ -2165,11 +2255,11 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 	elif net_flags & 32:
 		# climbing or mantling (parkour): arms up front, legs going while you move
 		_play("holding-walk" if absf(vy) > 0.5 and _anim != null and _anim.has_animation("holding-walk") else "holding-both", 1.4)
-	elif net_flags & 64 and air != "":
-		_play(air)   # parkour: one jump pose for the whole hop; "fall" only on a long drop
-	elif vy > 1.8 and not (net_flags & 64):
+	elif net_flags & 128 and air != "":
+		_play(air)   # platformer feel: one jump pose for the whole hop; "fall" only on a long drop
+	elif vy > 1.8 and not (net_flags & 128):
 		_play("jump")
-	elif vy < -3.0 and not (net_flags & 64):
+	elif vy < -3.0 and not (net_flags & 128):
 		_play("fall")
 	elif grabbing:
 		# arms out front; legs walk only when moving (old rig: one "holding-both" for both)
