@@ -55,6 +55,7 @@ const META := {
 }
 
 const Audio = preload("res://scripts/audio.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 
 # ---------------------------------------------------------------- tuning knobs
@@ -222,7 +223,9 @@ func build_static() -> void:
 func _build_cover(frame: Node3D) -> void:
 	# Parked car (junk bounces off it; hide on the downhill side).
 	var cz := lz(CAR.z)
-	Build.collider(frame, Vector3(1.9, 1.35, 4.2), Vector3(CAR.x, 0.68, cz))
+	# (its own shape: the old 1.9 x 1.35 x 4.2 box was up to 1 m of air over the hood and boot)
+	if ModelHull.body(frame, "car/sedan", Vector3(CAR.x, 0.0, cz), Vector3(1.9, 0, 4.2), 180.0, true, {"slice": 0.6, "band": 0.35}) == null:
+		Build.collider(frame, Vector3(1.9, 1.35, 4.2), Vector3(CAR.x, 0.68, cz))
 	if Build.model(frame, "car/sedan", Vector3(CAR.x, 0.0, cz), Vector3(1.9, 0, 4.2), 180.0, true) == null and not Net.dedicated:
 		Build.box(frame, Vector3(1.9, 1.3, 4.2), Vector3(CAR.x, 0.65, cz), Color(0.75, 0.2, 0.2), Vector3.ZERO, false)
 	# Fence along the right edge of the driveway, with gaps.
@@ -240,7 +243,8 @@ func _build_cover(frame: Node3D) -> void:
 	# Bushes on the lawn behind the fence (upright, so they're world-space).
 	for b in BUSHES:
 		var bp := slope_pos(b.x, b.y)
-		Build.collider(self, Vector3(0.9, 1.6, 0.9), bp + Vector3(0, 0.5, 0))
+		# (the bush's own round shape: the old 0.9 x 1.6 x 0.9 post stood a metre clear of its sides and top)
+		ModelHull.solid(self, "nature/plant_bushLarge", bp + Vector3(0, -0.15, 0), Vector3(0, 1.3, 0), b.x * 40.0, false, {"slice": 0.35, "band": 0.25}, [Vector3(0.9, 1.6, 0.9), bp + Vector3(0, 0.5, 0), 0.0])
 		if Build.model(self, "nature/plant_bushLarge", bp + Vector3(0, -0.15, 0), Vector3(0, 1.3, 0), b.x * 40.0) == null and not Net.dedicated:
 			Build.cyl(self, 0.5, 1.1, bp + Vector3(0, 0.4, 0), HEDGE_GREEN, Vector3.ZERO, false)
 	# A tree and a basketball hoop on the left lawn.
@@ -296,9 +300,9 @@ func _build_sides() -> void:
 	for sx in [-1.0, 1.0]:
 		Build.fence_line(self, Vector3(sx * (HALF_X + 0.2), 0, Z_BOT), Vector3(sx * (HALF_X + 0.2), RISE, Z_TOP), "suburban/fence", 1.75, 1.0)
 		Build.fence_line(self, Vector3(sx * (HALF_X + 0.2), RISE, Z_TOP), Vector3(sx * (HALF_X + 0.2), RISE, LAND_BACK), "suburban/fence", 1.75, 1.0)
-		Build.collider(self, Vector3(0.4, RISE + 8.0, STREET_Z - LAND_BACK + 8.0), Vector3(sx * (HALF_X + 0.2), (RISE + 8.0) * 0.5 - 1.0, (STREET_Z + LAND_BACK) * 0.5))
+		Build.collider(self, Vector3(0.4, RISE + 8.0, STREET_Z - LAND_BACK + 8.0), Vector3(sx * (HALF_X + 0.2), (RISE + 8.0) * 0.5 - 1.0, (STREET_Z + LAND_BACK) * 0.5)).set_meta("hitbox_skip", "boundary")   # (invisible on purpose: junk and people stay on the hill)
 	# The street's far curb stops runaway junk.
-	Build.collider(self, Vector3(HALF_X * 2 + 1.0, 1.2, 0.4), Vector3(0, 0.6, STREET_Z + 0.2))
+	Build.collider(self, Vector3(HALF_X * 2 + 1.0, 1.2, 0.4), Vector3(0, 0.6, STREET_Z + 0.2)).set_meta("hitbox_skip", "boundary")   # (on purpose: the far curb catches runaway junk)
 	Build.fence_wall(self, Vector3(HALF_X * 2, 1.2, 0.2), Vector3(0, 0.6, STREET_Z + 0.5))
 	Build.barrier(self, Vector3(HALF_X * 2, 4.0, 0.3), Vector3(0, 2.0, STREET_Z + 0.5))
 

@@ -445,8 +445,9 @@ func _build_scenery() -> void:
 		if not _ok_spot(p, 3.0):
 			continue
 		placed += 1
-		Build.model(m, "nature/tree_pineRoundA" if pine else Build.TREES[rng.randi() % Build.TREES.size()], g3(p), Vector3(0, tall, 0), yaw)
-		Build.collider(m, Vector3(0.7, 4, 0.7), g3(p, 2.0))
+		var tn: String = "nature/tree_pineRoundA" if pine else Build.TREES[rng.randi() % Build.TREES.size()]
+		Build.model(m, tn, g3(p), Vector3(0, tall, 0), yaw)
+		ModelHull.trunk(m, tn, g3(p), Vector3(0, tall, 0), yaw, 0.7, 4.0)
 	# Lookout point: benches and a telescope on the ridge
 	var lk := Vector2(22, -150)
 	for k in 3:

@@ -66,6 +66,7 @@ const META := {
 const Audio = preload("res://scripts/audio.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Models = preload("res://scripts/models.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const DIR := "res://games/prop_hunt/"
 
 # ---------------------------------------------------------------- tuning knobs
@@ -278,6 +279,12 @@ func build_static() -> void:
 	_build_yard()
 
 
+## The collider of a _deco() model, fitted to its mesh (scripts/model_hull.gd; 2026-12-05 hitbox pass: the
+## sofa's box was a metre of air over the seat, the car's over the hood). Without the model: the old box.
+func _fitted(name: String, pos: Vector3, fit: Vector3, yaw: float, box: Vector3, box_c: Vector3, opts := {"slice": 0.5, "band": 0.3}) -> void:
+	ModelHull.solid(self, name, pos, fit, yaw, false, opts, [box, box_c])
+
+
 func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, fallback := Color(0, 0, 0, 0), stretch := false) -> void:
 	if Build.model(self, name, pos, fit, yaw, stretch) == null and not Net.dedicated and fallback.a > 0.0:
 		Build.box(self, fit, pos + Vector3(0, fit.y * 0.5, 0), fallback, Vector3.ZERO, false)
@@ -312,13 +319,13 @@ func _build_fixtures() -> void:
 	_deco("furniture/cabinetTelevision", Vector3(-12.0, 0, -12.6), Vector3(2.0, 0, 0), 0.0, WOOD)
 	Build.collider(self, Vector3(2.0, CAB_TOP, 0.62), Vector3(-12.0, CAB_TOP * 0.5, -12.6))
 	_deco("furniture/loungeSofaLong", Vector3(-12.0, 0, -6.6), Vector3(3.0, 0, 0), 180.0, Color(0.4, 0.55, 0.7))
-	Build.collider(self, Vector3(3.0, 0.9, 1.1), Vector3(-12.0, 0.45, -6.6))
+	_fitted("furniture/loungeSofaLong", Vector3(-12.0, 0, -6.6), Vector3(3.0, 0, 0), 180.0, Vector3(3.0, 0.9, 1.1), Vector3(-12.0, 0.45, -6.6))
 	_deco("furniture/rugRectangle", Vector3(-12.0, 0.01, -9.4), Vector3(3.4, 0, 0))
 	_deco("furniture/bookcaseOpen", Vector3(-16.6, 0, -11.6), Vector3(0, 2.0, 0), -90.0, WOOD)
 	Build.collider(self, Vector3(0.6, 2.0, 1.0), Vector3(-16.6, 1.0, -11.6))
 	# Bathroom: tub.
 	_deco("furniture/bathtub", Vector3(-15.0, 0, -12.4), Vector3(2.2, 0, 0), 0.0, WHITE)
-	Build.collider(self, Vector3(2.2, 0.8, 1.05), Vector3(-15.0, 0.4, -12.4))
+	_fitted("furniture/bathtub", Vector3(-15.0, 0, -12.4), Vector3(2.2, 0, 0), 0.0, Vector3(2.2, 0.8, 1.05), Vector3(-15.0, 0.4, -12.4))
 	# Kitchen: counters on the back wall, the table.
 	for c in [[-6.6, -4.45], [-2.55, -0.45]]:
 		var w: float = c[1] - c[0]
@@ -330,7 +337,7 @@ func _build_fixtures() -> void:
 	for y in [0.6, 1.3]:
 		Build.box(self, Vector3(5.0, 0.06, 0.55), Vector3(6.0, y, -12.4), WOOD, Vector3.ZERO, false)
 	_deco("car/sedan", Vector3(11.5, 0, -7.2), Vector3(0, 0, 4.2), 0.0, Color(0.7, 0.2, 0.2))
-	Build.collider(self, Vector3(1.9, 1.4, 4.2), Vector3(11.5, 0.7, -7.2))
+	_fitted("car/sedan", Vector3(11.5, 0, -7.2), Vector3(0, 0, 4.2), 0.0, Vector3(1.9, 1.4, 4.2), Vector3(11.5, 0.7, -7.2), {"slice": 0.6, "band": 0.35})
 	Build.box(self, Vector3(2.4, 0.9, 0.8), Vector3(12.2, 0.45, -12.5), WOOD)
 	# Patio: umbrella table.
 	_deco("furniture/tableRound", PATIO_TABLE, Vector3(1.4, 0, 0), 0.0, WOOD)
@@ -348,7 +355,7 @@ func _build_yard() -> void:
 	Build.cyl(self, 0.35, 3.0, Vector3(-14.5, 1.5, 10.0), DARK_WOOD, Vector3.ZERO, true).visible = false
 	for b in [[-3.5, 11.9], [-1.5, 12.0], [0.5, 11.9]]:
 		_deco("nature/plant_bushLarge", Vector3(b[0], 0, b[1]), Vector3(1.6, 1.2, 1.4), 0.0, Color(0.25, 0.5, 0.22))
-		Build.collider(self, Vector3(1.5, 1.1, 1.2), Vector3(b[0], 0.55, b[1]))
+		_fitted("nature/plant_bushLarge", Vector3(b[0], 0, b[1]), Vector3(1.6, 1.2, 1.4), 0.0, Vector3(1.5, 1.1, 1.2), Vector3(b[0], 0.55, b[1]), {"slice": 0.35, "band": 0.25})
 	_deco("survival/bucket", BALLS_AT + Vector3(1.0, 0, 0.4), Vector3(0, 0.5, 0))
 	Build.paint(self, "BALLS", BALLS_AT + Vector3(0, 0.03, 0.9), 44, WHITE)
 

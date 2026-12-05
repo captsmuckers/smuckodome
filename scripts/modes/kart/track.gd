@@ -5,6 +5,7 @@ extends RefCounted
 ## Subclasses fill the data in define() and build their scenery in build_scene(); hazards in server_props()/tick().
 
 const Build = preload("res://scripts/build.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const GRASS := Color(0.36, 0.62, 0.28)
 const ASPHALT := Color(0.24, 0.24, 0.26)
 const CONCRETE := Color(0.78, 0.77, 0.74)
@@ -344,7 +345,9 @@ func house(pos: Vector2, face: Vector2, edge: Vector2, along: Vector2, rng: Rand
 	var y := ground_h(pos)
 	if Build.model(m, hn, w3(pos, y), Vector3(width, 0, 0), yaw) == null:
 		Build.box(m, Vector3(8, 4.5, 8), w3(pos, y + 2.25), wall_c, Vector3(0, yaw, 0), false)
-	Build.collider(m, Vector3(8.5, 6, 8.5), w3(pos, y + 3.0), yaw)
+	# (the model's own triangles: the old 8.5 x 6 x 8.5 box stuck out up to 2 m round the roof and porch; houses
+	# here are 10-14 m tall, so even convex pieces bridged half-metre window bays. Karts only, nobody walks on them)
+	ModelHull.solid(m, hn, w3(pos, y), Vector3(width, 0, 0), yaw, false, {"kind": "trimesh"}, [Vector3(8.5, 6, 8.5), w3(pos, y + 3.0)])
 	if drive:
 		var dw_a := pos + face * 4.2
 		var dd := edge - dw_a
@@ -356,4 +359,4 @@ func house(pos: Vector2, face: Vector2, edge: Vector2, along: Vector2, rng: Rand
 		var tp := pos + face * 2.0 + along * 6.5
 		if road_dist(tp)[0] > W * 0.5 + 3.0 and shortcut_dist(tp)[0] > 5.0:
 			Build.model(m, tree_n, g3(tp), Vector3(0, tree_h, 0), tree_y)
-			Build.collider(m, Vector3(0.6, 3, 0.6), g3(tp, 1.5))
+			ModelHull.trunk(m, tree_n, g3(tp), Vector3(0, tree_h, 0), tree_y, 0.6, 3.0)

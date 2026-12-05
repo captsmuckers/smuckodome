@@ -12,6 +12,7 @@ extends "res://scripts/modes/mode.gd"
 ## times and doesn't slap while the truck moves, lighter piano / fridge / Grandma, LOAD_TIME 150 -> 120.
 
 const Audio = preload("res://scripts/audio.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const LOAD_TIME := 120.0
 const DRIVE_TIME := 100.0
 const FLOOR_Y := 0.5
@@ -162,8 +163,11 @@ func _build_road() -> void:
 	# parked cars blocking a lane at a time
 	for c in [[108.0, 1.0, "car/sedan"], [118.0, -1.0, "car/suv"], [146.0, 1.0, "car/van"], [154.0, -1.0, "car/taxi"]]:
 		var p := Vector3(c[0], 0, c[1] * LANE)
-		Build.collider(self, Vector3(4.4, 1.6, 2.0), p + Vector3(0, 0.8, 0))
-		if Build.model(self, c[2], p, Vector3(4.6, 0, 0), 90.0) == null:
+		# Each car's own shape (2026-12-05 hitbox pass: the old 4.4 x 1.6 x 2 box was up to 1 m of air over the
+		# hood). Kenney cars point along their own z: the model is now fitted 2 m wide x 4.4 m long like that box
+		# (it was fitted 4.6 m WIDE, a 4 m tall, 8 m long car round a 1.6 m box).
+		ModelHull.solid(self, c[2], p, Vector3(2.0, 0, 4.4), 90.0, true, {"slice": 0.6, "band": 0.35}, [Vector3(4.4, 1.6, 2.0), p + Vector3(0, 0.8, 0), 0.0])
+		if Build.model(self, c[2], p, Vector3(2.0, 0, 4.4), 90.0, true) == null:
 			Build.box(self, Vector3(4.4, 1.4, 2.0), p + Vector3(0, 0.7, 0), Color(0.3, 0.5, 0.8), Vector3.ZERO, false)
 	# road edges: low curbs so trucks can still bounce off them
 	for side in [-1.0, 1.0]:

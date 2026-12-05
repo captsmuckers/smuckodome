@@ -196,7 +196,8 @@ func server_props() -> void:
 		m.game.spawn("prop", w3(p, 0.4), {"shape": "cyl", "radius": 0.2, "height": 0.7, "mass": 2.0, "fragility": 0.0,
 			"color": Color(1, 0.45, 0.1), "model": "car/cone", "name": ""})
 	van = m.game.spawn("prop", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(14, 0.8, -44)), {"size": Vector3(1.9, 1.5, 4.3),
-		"frozen": true, "nograb": true, "fragility": 0.0, "mass": 900.0, "model": "car/van", "model_yaw": 180.0, "name": ""})
+		"frozen": true, "nograb": true, "fragility": 0.0, "mass": 900.0, "model": "car/van", "model_yaw": 180.0, "name": "",
+		"hull": true, "hull_opts": {"slice": 1.0, "band": 0.5, "floor": 0.35}})   # (its own shape: the old box ran up to the roof over the hood)
 
 
 ## Dad backs out across Elm St (beep beep beep), waits, pulls back in. Repeat forever.

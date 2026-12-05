@@ -40,6 +40,7 @@ var _hose_line: MeshInstance3D = null
 var _armed := false
 const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 var _model: Node3D = null
 var _extra: Array = []      # extra models (e.g. Grandma sitting in her recliner)
 var _walker := false        # character model that walks when it moves
@@ -81,6 +82,30 @@ func _use_model(name: String, yaw: float, uniform: bool) -> void:
 				Models.play(x, str(e.anim))
 
 
+## data "hull": true (with "model"): the box is swapped for the model's own convex pieces (scripts/
+## model_hull.gd), fitted the way _use_model() stretches the model over the box, so a car's hood is a hood
+## and not a box up to its roof (2026-12-05 hitbox pass). Same on every peer (the server has the .glb).
+## "hull_opts": ModelHull.shapes options (default one slice per metre, 0.5 m bands).
+func _hull_shapes(d: Dictionary, parts: Array) -> void:
+	var p: Dictionary = parts[0]
+	if parts.size() != 1 or str(p.get("shape", "box")) != "box":
+		return
+	var size: Vector3 = p["size"]
+	var off: Vector3 = p.get("offset", Vector3.ZERO)
+	var yaw := float(d.get("model_yaw", 0.0))
+	var fit := size
+	if absf(fmod(yaw, 180.0)) > 45.0:
+		fit = Vector3(fit.z, fit.y, fit.x)
+	var sh := ModelHull.shapes(str(d["model"]), fit, not bool(d.get("model_uniform", false)), d.get("hull_opts", {"slice": 1.0, "band": 0.5}))
+	if sh.is_empty():
+		return
+	for c in get_children():
+		if c is CollisionShape3D:
+			remove_child(c)
+			c.free()
+	ModelHull.add_to(self, sh, Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), off - Vector3(0, size.y * 0.5, 0)))
+
+
 func setup(d: Dictionary) -> void:
 	data = d
 	pname = d.get("name", "")
@@ -116,6 +141,8 @@ func setup(d: Dictionary) -> void:
 		parts = [d]
 	_meshes = Build.add_parts(self, parts, not Net.dedicated)
 	radius = Build.parts_radius(parts)
+	if d.get("hull", false) and d.has("model"):
+		_hull_shapes(d, parts)
 	if d.has("model") and not Net.dedicated:
 		_use_model(str(d["model"]), float(d.get("model_yaw", 0.0)), bool(d.get("model_uniform", false)))
 	if d.has("vel"):

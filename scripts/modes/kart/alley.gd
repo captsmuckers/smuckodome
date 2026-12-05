@@ -253,7 +253,8 @@ func server_props() -> void:
 		doors.append([dr, xf])
 	# Garbage day: the truck parked half across the long alley
 	truck = m.game.spawn("prop", Transform3D(Basis(), w3(TRUCK, 1.4)), {"size": Vector3(2.4, 2.8, 6.4), "frozen": true,
-		"nograb": true, "fragility": 0.0, "mass": 2000.0, "model": "car/garbage-truck", "model_yaw": 0.0, "name": ""})
+		"nograb": true, "fragility": 0.0, "mass": 2000.0, "model": "car/garbage-truck", "model_yaw": 0.0, "name": "",
+		"hull": true, "hull_opts": {"slice": 1.0, "band": 0.5, "floor": 0.35}})   # (its own shape: the box ran a metre over the cab)
 	# Bins out for collection all along the alleys
 	for k in 6:
 		var a: Vector2 = wp[5]

@@ -30,8 +30,25 @@ static func shapes(name: String, fit := Vector3.ZERO, stretch := false, opts := 
 	var key := "%s|%s|%s|%s" % [name, fit, stretch, opts]
 	if _cache.has(key):
 		return _cache[key]
-	var parts := Models.faces(name, fit, stretch)
 	var out: Array = []
+	# Uniformly scaled convex pieces: cut once at the model's own size (cells and heights scaled to match)
+	# and scale the copy, so 30 houses of 14 models in random sizes cost 14 cuts (the kart streets).
+	if not stretch and fit != Vector3.ZERO and str(opts.get("kind", "hull")) == "hull":
+		var sz := Models.size_of(name)
+		var s := Models.fit_scale(AABB(Vector3.ZERO, sz), fit, false).x if sz.x > 0.0001 else 1.0
+		if absf(s - 1.0) > 0.0001:
+			var o := opts.duplicate()
+			o["slice"] = float(opts.get("slice", 0.3)) / s
+			o["band"] = float(opts.get("band", 0.35)) / s
+			o["_unit"] = 1.0 / s   # (_hulls' 1 cm point merge and sliver test stay 1 cm in the world)
+			for k in ["y_min", "y_max", "floor"]:
+				if o.has(k):
+					o[k] = float(o[k]) / s
+			for it in shapes(name, Vector3.ZERO, false, o):
+				out.append(_scaled(it[0], it[1], s))
+			_cache[key] = out
+			return out
+	var parts := Models.faces(name, fit, stretch)
 	if parts.is_empty():
 		_cache[key] = out
 		return out
@@ -40,6 +57,7 @@ static func shapes(name: String, fit := Vector3.ZERO, stretch := false, opts := 
 	var y_max: float = opts.get("y_max", INF)
 	var split: Array = opts.get("split", ["wheel"])
 	var hull_kind := str(opts.get("kind", "hull")) == "hull"
+	var unit: float = opts.get("_unit", 1.0)
 	var all := PackedVector3Array()
 	for pt in parts:
 		var nm: String = pt[0]
@@ -47,7 +65,7 @@ static func shapes(name: String, fit := Vector3.ZERO, stretch := false, opts := 
 			continue
 		if hull_kind and split.any(func(sp): return nm.contains(sp)):
 			var pf: PackedVector3Array = pt[1]
-			out.append_array(_hulls(pf, 1e6, 1e6, y_min, y_max))   # a wheel: one hull of its own
+			out.append_array(_hulls(pf, 1e6, 1e6, y_min, y_max, unit))   # a wheel: one hull of its own
 			continue
 		all.append_array(pt[1])
 	if all.is_empty():
@@ -66,7 +84,7 @@ static func shapes(name: String, fit := Vector3.ZERO, stretch := false, opts := 
 		out.append([cp, Transform3D()])
 		_cache[key] = out
 		return out
-	out.append_array(_hulls(all, float(opts.get("slice", 0.3)), float(opts.get("band", 0.35)), y_min, y_max))
+	out.append_array(_hulls(all, float(opts.get("slice", 0.3)), float(opts.get("band", 0.35)), y_min, y_max, unit))
 	var fl: float = opts.get("floor", 0.0)
 	if fl > 0.0 and not out.is_empty():
 		var ab := AABB(all[0], Vector3.ZERO)
@@ -77,6 +95,22 @@ static func shapes(name: String, fit := Vector3.ZERO, stretch := false, opts := 
 		out.append([bx, Transform3D(Basis(), Vector3(ab.get_center().x, fl * 0.5, ab.get_center().z))])
 	_cache[key] = out
 	return out
+
+
+static func _scaled(sh: Shape3D, xf: Transform3D, s: float) -> Array:
+	var out: Shape3D = sh
+	if sh is ConvexPolygonShape3D:
+		var pts := (sh as ConvexPolygonShape3D).points
+		for i in pts.size():
+			pts[i] *= s
+		var cp := ConvexPolygonShape3D.new()
+		cp.points = pts
+		out = cp
+	elif sh is BoxShape3D:
+		var bx := BoxShape3D.new()
+		bx.size = (sh as BoxShape3D).size * s
+		out = bx
+	return [out, Transform3D(xf.basis, xf.origin * s)]
 
 
 ## A StaticBody3D at pos turned by yaw_deg with the model's shapes (null if the model isn't there).
@@ -101,6 +135,45 @@ static func body(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO, 
 		var o2 := opts.duplicate()
 		o2["kind"] = "hull"
 		sb.add_child(player_body(shapes(name, fit, stretch, o2), Transform3D()))
+	return sb
+
+
+## The other modes' version of a fitted collider (2026-12-05 hitbox pass): the model's convex pieces on
+## layer 1 (what players, karts, props and balls all hit), or the old box when the model file is missing:
+## fallback = [size, centre(, its own yaw)] (Build.collider, turned by yaw unless given).
+## HOUSE: cells for a house people walk round (LTW): window bays and porches stay within ~0.5 m.
+const HOUSE := {"slice": 1.0, "band": 0.6}
+
+
+static func solid(parent: Node, name: String, pos: Vector3, fit: Vector3, yaw_deg := 0.0, stretch := false, opts := {}, fallback := []) -> StaticBody3D:
+	var sb := body(parent, name, pos, fit, yaw_deg, stretch, opts)
+	if sb == null and fallback.size() >= 2:
+		sb = _box(parent, fallback[0], fallback[1], float(fallback[2]) if fallback.size() > 2 else yaw_deg)
+	return sb
+
+
+## A tree's trunk (what you see below the canopy, from 0.3 m up) for a tree placed like Build.model(name,
+## pos, fit, yaw); the canopy is foliage (nothing). Fallback: a `w` wide box `h` tall.
+static func trunk(parent: Node, name: String, pos: Vector3, fit: Vector3, yaw_deg := 0.0, w := 0.6, h := 3.0) -> StaticBody3D:
+	var top := trunk_top(name, fit)
+	var sb: StaticBody3D = null
+	if top > 0.6:
+		sb = body(parent, name, pos, fit, yaw_deg, false, {"y_min": 0.3, "y_max": top - 0.2, "slice": 10.0, "band": 0.5})
+	if sb == null:
+		sb = _box(parent, Vector3(w, h, w), pos + Vector3(0, h * 0.5, 0), 0.0)
+	return sb
+
+
+static func _box(parent: Node, size: Vector3, pos: Vector3, yaw_deg: float) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	sb.add_child(cs)
+	sb.position = pos
+	sb.rotation_degrees.y = yaw_deg
+	parent.add_child(sb)
 	return sb
 
 
@@ -170,7 +243,7 @@ static func radius_profile(name: String, fit := Vector3.ZERO, stretch := false, 
 	return out
 
 
-static func _hulls(f: PackedVector3Array, slice: float, band: float, y_min: float, y_max: float) -> Array:
+static func _hulls(f: PackedVector3Array, slice: float, band: float, y_min: float, y_max: float, unit := 1.0) -> Array:
 	var ab := AABB(f[0], Vector3.ZERO)
 	for v in f:
 		ab = ab.expand(v)
@@ -213,7 +286,7 @@ static func _hulls(f: PackedVector3Array, slice: float, band: float, y_min: floa
 					cells[k] = {}
 				var d: Dictionary = cells[k]
 				for v in poly:
-					d[Vector3i((v as Vector3) * 100.0)] = v
+					d[Vector3i((v as Vector3) * (100.0 / unit))] = v
 	var out: Array = []
 	for k in cells:
 		var pts: Array = cells[k].values()
@@ -222,7 +295,7 @@ static func _hulls(f: PackedVector3Array, slice: float, band: float, y_min: floa
 		var cab := AABB(pts[0], Vector3.ZERO)
 		for v in pts:
 			cab = cab.expand(v)
-		if cab.size.x < 0.01 or cab.size.y < 0.01 or cab.size.z < 0.01:
+		if minf(cab.size.x, minf(cab.size.y, cab.size.z)) < 0.01 * unit:
 			continue   # a flat sliver (a face lying on the cell wall): the neighbour has it
 		var cp := ConvexPolygonShape3D.new()
 		cp.points = PackedVector3Array(pts)

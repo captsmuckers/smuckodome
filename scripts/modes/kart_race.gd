@@ -92,6 +92,8 @@ func _pick_track() -> String:
 			return "park"
 		"kart_alley":
 			return "alley"
+	if Net.lab.begins_with("hitbox_fit_"):   # the collider fit labs, one per track (scripts/hitbox_audit.gd)
+		return Net.lab.get_slice("_", Net.lab.get_slice_count("_") - 1)
 	var pool: Array = TRACK_IDS.filter(func(t): return t != last_track)
 	return pool[randi() % pool.size()]
 

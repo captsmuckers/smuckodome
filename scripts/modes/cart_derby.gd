@@ -20,6 +20,7 @@ extends "res://scripts/modes/mode.gd"
 ## Screenshot/demo runs: --derby-bots=N adds N AI drivers.
 
 const Audio = preload("res://scripts/audio.gd")
+const CAR_HULL := {"slice": 1.0, "band": 0.5, "floor": 0.35}   # prop "hull": parked cars / the cop have their own shape, flat-bottomed (2026-12-05)
 const LIVES := 1             # playtest: no extra lives, pure last cart standing
 const ROUND_TIME := 120.0    # if several carts are still rolling at the buzzer, most knock-offs wins it
 const WINS_NEEDED := 2       # best of 3 (labs play one round)
@@ -283,7 +284,7 @@ func _server_start_rest() -> void:
 	for pc in parked:
 		game.spawn("prop", Transform3D(Basis(Vector3.UP, deg_to_rad(pc[2])), pc[1]), {
 			"size": Vector3(1.8, 1.3, 3.8), "mass": 260.0, "fragility": 0.0, "friction": 0.5, "color": Color(0.5, 0.5, 0.6),
-			"model": pc[0], "model_yaw": 180.0, "nograb": true})
+			"model": pc[0], "model_yaw": 180.0, "nograb": true, "hull": true, "hull_opts": CAR_HULL})
 	game.spawn("vehicle", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-3.0, MEZZ_H + 0.8, 7.2)), {"kind": "mower"})
 	# AI drivers (lab / demo)
 	var n_bots := 0
@@ -322,7 +323,7 @@ func _spawn_cop(wp: int) -> void:
 	var d := nxt - pos
 	cop = game.spawn("prop", Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z)), pos + Vector3.UP * 0.75), {
 		"size": Vector3(1.8, 1.3, 3.6), "mass": 380.0, "fragility": 0.0, "friction": 0.2, "color": Color(0.2, 0.25, 0.6),
-		"model": "car/police", "model_yaw": 180.0, "nograb": true, "lock_tilt": true, "damp": 0.2, "adamp": 3.0,
+		"model": "car/police", "model_yaw": 180.0, "hull": true, "hull_opts": CAR_HULL, "nograb": true, "lock_tilt": true, "damp": 0.2, "adamp": 3.0,
 		"status": ["SECURITY"], "label_h": 1.3})
 	_cop_wp = (wp + 1) % PATROL.size()
 
