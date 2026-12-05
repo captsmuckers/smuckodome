@@ -2,53 +2,100 @@
 
 Owner's shortlist pick from `going_japanese_ideas.md` (2026-12-04). A loving parody of Saturday-morning
 tokusatsu TV: original squad, original monsters, original robot, original theme song. Add-on game in
-`games/sentai/`, format **1 vs All** (the kaiju is IT; it rotates every round, fewest turns first).
+`games/sentai/`, format **1 vs All** (the kaiju is IT; the same player is the kaiju for the whole match, and it
+rotates between matches, fewest turns first).
 
 **The squad:** TEIEN SENTAI YARDRANGER ("Garden Squad"). Spandex suits in RED, BLUE, YELLOW, GREEN, PINK,
 plus a GOLD sixth ranger. Helmets with a black visor. **The robot:** DAI-YARDOH, five limbs in the pilots'
-colours plus a gold shoulder cannon. **The monsters** are suburban junk kaiju in rubber suits (visible back
-zipper): MOWGARON, BINBORAGON, SPRINKLOID, GNOMEGUL, HOSEDRA, GRILLGANTUA. **The set:** a cardboard model
-city on a TV studio stage (painted streets, cardboard towers with drawn windows, a backdrop of painted
-mountains). The city is a miniature: buildings are 2-7 m, a human-size hero is 1.7 m, the giants 12-13 m.
+colours plus a gold shoulder cannon; SUPER DAI-YARDOH adds GOLD's twin cannon pack. **The monsters** are suburban
+junk kaiju in rubber suits (visible back zipper): MOWGARON, BINBORAGON, SPRINKLOID, GNOMEGUL, HOSEDRA,
+GRILLGANTUA. **The set:** a cardboard model city on a TV studio stage (painted streets, cardboard towers with drawn
+windows, a backdrop of painted mountains). The city is a miniature: buildings are 2-7 m, a human-size hero is 1.7 m,
+the giant 13 m, the final form 17 m.
 
-## One episode = one round (120 s, best of 3, all three always played)
-1. **CITY ATTACK + ON-FOOT FIGHT** (human size). The kaiju (2.6 m rubber suit) smashes buildings; the
-   heroes punch it, chain combos and strike poses. A **GROW meter** fills with time (full at ~45 s), with
-   every building flattened, and instantly when the heroes knock its HP to 0 (the TV beat: "defeated",
-   then it grows back).
-2. **KYODAIKA!** (giant growth, 3 s). Caption, smoke, the kaiju scales up to 13 m. Its body is parked
-   inside the giant; its camera pulls out.
-3. **GATTAI!** (combine). Every hero in the squad presses {use} within 1 s of each other. A beat ring pulses
-   every 1.5 s so people (and bots, who press on it) have something to sync to. Lit pips show who pressed.
-   After 12 s the window widens to 2 s; at 20 s the producer gives up and the robot combines anyway (with a
-   wobble). The theme song starts and plays through the robot fight.
-4. **ROBOT FIGHT.** DAI-YARDOH vs the giant kaiju, among the cardboard towers. Each hero drives one limb.
-   Anything a giant walks through falls over, the robot included ("COLLATERAL!" counts for the kaiju).
-5. **FINAL ATTACK!** The kaiju's giant HP hits 0: it kneels, dizzy, for 8 s. All pilots press {use} within
-   1 s: the robot draws the HEDGE-CLIPPER SABER, slashes, the kaiju explodes (big coloured explosion),
-   squad wins. Miss the window and it gets up with 30% HP.
-6. **Results** (the kit's results card) with awards.
+## v2 (2026-12-04, from the owner's playtest): one match = one fight in three phases
+Owner: "Suit up! makes no sense", "the 3 round model ... feels like a confusing repeat", "the combat feels bad ...
+everything about it should be over the top and stylized, even the combat". The best-of-3 episodes are gone: one
+match is one continuous fight, about 6-7 minutes, and nothing resets. The city meter carries through all of it.
 
-The robot can lose: at 0 HP it falls apart, the heroes drop out at human size and can GATTAI again after
-10 s.
+| Phase | What happens | Ends when | Looks like |
+|---|---|---|---|
+| **1 STREET FIGHT** (~1.5-2 min) | "FIGHT!!" (the squad shouts HENSHIN; the villain summons the monster). The human-size kaiju (2.6 m) comes in from the north edge of town and wrecks the streets; the heroes brawl it on foot | the GROW meter fills: on its own in 100 s, faster with every building it flattens, at once when the heroes knock its HP to 0 | daylight sky, normal close camera, phase strip "STREET" lit |
+| **2 GIANT BATTLE** (~1.5-2.5 min) | KYODAIKA (3 s, a low camera shot looking up as it grows), then GATTAI: everyone presses {use} on the beat together and DAI-YARDOH assembles (low shot looking up at it, "DAI-YARDOH, KANSEI!"). Robot fight with slow, telegraphed, heavy blows | the giant's HP hits 0: it **falls** (no kneeling, no finisher) | the painted sky turns sunset orange, warm screen edges, cameras pulled out to the whole city, the theme song |
+| **3 FINAL FORM** (~1-2 min) | "FINAL FORM!!" ("MADA DA... MADA OWARAN!"): it topples, the city's wreckage flies into it, it rises bigger (17 m), darker, magenta, studded with rubble, glowing core and crown of horns, its own red light, and a new SWEEPING BREATH BEAM. SUPER GATTAI: GOLD's cannon pack flies in and docks (his voice: "SUPER GATTAI!"; then RED: "SUPER DAI-YARDOH, KANSEI!"), the robot heals, the cannon hits harder. At 0 HP it kneels: the FINAL ATTACK window | the FINAL ATTACK lands (squad), or the city falls (kaiju) | a red night sky, a red glow at the screen's edges, the cameras pulled out further |
 
-## Win conditions
-- **Kaiju:** the city's flattened share reaches the target (55%, any phase, any culprit).
-- **Squad:** the FINAL ATTACK lands on every kaiju this round.
-- **Clock runs out:** the squad (the kit default for 1 vs All: the monster has to *do* it). The city meter
-  and the grow meter make sure the kaiju has a real shot inside 120 s.
+**Win conditions.** The kaiju wins when the flattened share of the city reaches **60%** at any point, anyone's
+collateral included. The squad wins only by landing the FINAL ATTACK in phase 3 (every kaiju, with two). If the robot
+is destroyed (phase 2 or 3) the heroes drop out on foot and can GATTAI again after 10 s; in phase 3 a new robot
+docks the cannon straight after it assembles.
+
+**The clock (decision): 7:00, then THE CITY BURNS.** At 7:00 a "THE CITY BURNS!!" card goes up and from then on one
+standing building burns down every 0.8 s (about 1.2% of the city a second). The match still ends only on one of the
+two real win conditions: the squad has to land the FINAL ATTACK before the fire hands the city to the kaiju. Why:
+a plain timeout winner felt arbitrary in a game built on two active goals (the kit's 1 vs All default gives the
+crowd the timeout, which would let a squad stall a winning kaiju). Burning keeps the last minute dramatic, rewards
+whoever is ahead (a kaiju near its target wins in seconds; a squad that's at the final form has time to finish), and
+can't run forever: from an untouched city it takes ~70 s. The round machine's own clock (9:00) is a backstop that
+gives the kaiju the match; it is never reached in practice.
+
+## Over-the-top combat (v2)
+Everything is client-side spectacle triggered by server events (`_hit` -> a "hit" effect with a strength and a
+kind), so it never touches physics or desyncs: **hit-stop** (the models this screen draws, kaiju and robot, hold
+their pose and shudder, and the animation clock stops for 0.04-0.4 s by strength), **camera shake** and an FOV punch,
+a coloured **impact flash**, and for big hits (strength 1.2+) an anime **impact frame** (one dark, high-contrast
+frame) followed by **speed lines** converging on the hit. Only hits you're part of or close to do this, so 12
+players don't strobe each other from across the city.
+
+**Street fight (human size)**
+- **Punch chains:** {slap} punches; hits 1-3 of a chain (each within 1.3 s) hit harder and higher-pitched, the 4th
+  is the **LAUNCHER**: the kaiju goes up in the air (a streak of the hero's colour, "LAUNCHER!"). While it's up any
+  hero can **juggle** it (punch it in the air: it pops back up, "JUGGLE x3!"), up to 5 pops; a launch only once per 4 s.
+- **Signature specials:** {use} POSE (the coloured explosion behind you, a spinning ring in your colour at your feet
+  = your special is armed for 4 s), then {slap} is your colour's special, shouted in your colour's voice with a
+  cut-in title card. **Pose right after a launcher and the special is MAX** (x1.6, bigger explosion, "RED!! MAX").
+  RED KICK (flying kick, launches), BLUE SPLASH (a wave that shoves it down the street), YELLOW THUNDER (lightning
+  from the sky, 9 m), GREEN CYCLONE (a spin all round, launches), PINK HEART ARROW (a shot where you aim, 15 m),
+  GOLD BUSTER (a heavier shot). The second squad does the same moves under its own colours (BLACK KICK...).
+- **Team attack:** three different heroes connecting within 0.8 s, or two specials within 1.5 s = **RAINBOW BURST!!**
+  (RED's voice): a ring of explosions in all the squad's colours, big damage, a launch. Once per 10 s. The team pose
+  (3 posing within 1 s, "YARDRANGER!!") stays.
+- **The kaiju hits back theatrically:** its claw and its tail sweep (a 0.35 s spin wind-up, then 360 degrees) **fling
+  heroes across the street**, tumbling (knocked down) in a spark burst with the slide-whistle "ow". A launched or
+  knocked-down kaiju can't attack.
+
+**Giant battle and final form**
+- **Weight:** every giant attack has a visible wind-up: claw 0.55 s (the arm cocks back), sneeze 1.1 s (head back,
+  "aah... AAH..."), body slam 0.9 s (it rises off the ground), breath beam 1.3 s (the core swells); the robot's arm
+  punches wind back 0.3 s before they land. Landings bring dust rings, toppling buildings, and long hit-stop.
+- **Camera:** low shots looking up at the robot when it assembles and when it goes SUPER, at the kaiju when it grows
+  and when it rises; a slow-motion side-on close-up on clashes (FULL BURST) and the finisher. The shot points your
+  view once and you can still look round (it's not a cutscene).
+- **Pilots in sync:** limbs that connect within 1 s of each other (3-4 different limbs, depending on how many are
+  piloted) = **FULL BURST!!** ("DAI-YARDOH, FULL BURST!"), a named bigger move with its title card, big damage and
+  the slow-motion close-up. Once per 8 s. Both arms within 0.45 s is still DOUBLE PUNCH.
+- **FINAL ATTACK (phase 3 only, after SUPER GATTAI):** the kaiju kneels; all pilots press {use} together (a majority
+  after 4 s). The TV sequence, 3.6 s, all live (the game keeps running, you can look round): the cut-in (the squad's
+  colour stripes slash across the screen with "HEDGE-CLIPPER SABER!!") and the saber's shing (0-1 s), the robot
+  charges as the saber grows out of its fist and comes up (to 1.6 s), a slow slash (1.6-2.6 s), a freeze frame
+  (2.6-3.6 s: the screen holds, inverted, a white slash across it), then the huge coloured explosion. RED's
+  "FINAL ATTACK, HEDGE-CLIPPER SABER!" (3.44 s) ends just before the boom (it used to be cut off at 2.6 s).
+
+**Title cards** are big one-word flashes only (FIGHT!!, KYODAIKA!!, GATTAI!!, FINAL FORM!!, SUPER GATTAI!!,
+RAINBOW BURST!!, FULL BURST!!, NOW!!, FINAL ATTACK!!, THE CITY BURNS!!); the old English subtitles under them are
+gone. Specials are a cut-in band for the people in that fight and a floating word for everyone else.
 
 ## Controls (no new buttons; placeholders on the card)
 | Role | {move} | {slap} | {use} | {grab} | {jump} |
 |---|---|---|---|---|---|
-| Kaiju, human size | walk | claw swipe (buildings, heroes) | TAIL STOMP (area, 3 s cooldown) | grab | jump |
-| Kaiju, giant | stomp around (flattens) | claw swipe | ATOMIC SNEEZE breath cone (8 s) | - | BODY SLAM (area, 4 s) |
-| Hero, on foot | run | punch (3 in 1.2 s = COMBO) | POSE (explosion, power-up 4 s, 4 s cooldown) | grab | jump |
+| Kaiju, human size | walk | claw swipe (buildings, flings heroes) | TAIL SWEEP (wind-up, 360 degrees, flings far; 3 s) | grab | jump |
+| Kaiju, giant | stomp around (flattens) | claw (wind-up) | ATOMIC SNEEZE (wind-up, cone; 8 s) | - | BODY SLAM (wind-up, area; 5 s) |
+| Kaiju, final form | as giant, x1.3 reach | claw, x1.35 | SWEEPING BREATH BEAM (charge, then sweeps 120 degrees across the city; 10 s) | - | BODY SLAM, bigger |
+| Hero, on foot | run | punch (4th of a chain = LAUNCHER; in the air = juggle); after a pose = SPECIAL | POSE (arms the special; after a launcher = MAX) | grab | jump |
 | Hero, combine | - | - | GATTAI (in sync) | - | - |
 | Pilot: LEG (green / pink) | push the robot; the two legs average, opposite pushes TRIP it | stomp | finisher sync | - | - |
-| Pilot: ARM (blue / yellow) | - | punch on that side (both arms within 0.4 s = DOUBLE PUNCH) | finisher sync | block | - |
+| Pilot: ARM (blue / yellow) | - | punch (wind-up) on that side (both arms within 0.45 s = DOUBLE PUNCH) | finisher sync | block | - |
 | Pilot: HEAD (red) | - | VISOR BEAM where you aim | finisher sync | - | - |
-| Pilot: CANNON (gold) | - | shoulder cannon where you aim | finisher sync | - | - |
+| Pilot: CANNON (gold) | - | shoulder cannon where you aim (x1.8 after SUPER GATTAI) | finisher sync | - | - |
 
 Arm punches kick the robot's yaw (recoil), and legs that disagree make it lean and stumble, so the robot
 fights itself. Limbs with no pilot run on a weak autopilot (legs walk to the kaiju, arms jab when close),
@@ -60,53 +107,60 @@ so 2 heroes still get a working robot.
 | 1 human | bots fill to 6 (1 kaiju + 5 heroes) | 1 |
 | 2-6 | 1 (bots fill to 6) | 1 squad, up to 5 |
 | 7 | 1 | 1 squad of 6 (GOLD sixth ranger on the cannon) |
-| 8-12 | 2 (the kit's two ITs: a tag-team double episode) | 2 squads (heroes split evenly, up to 5 each), 2 robots |
+| 8-12 | 2 (the kit's two ITs), each with its own squad and robot; each pair goes through the phases on its own | 2 squads (heroes split evenly, up to 5 each), 2 robots |
 
-Filler bots are TV crew ("Suit Actor", "Boom Mic"...). They leave at the next round when a person joins.
-Kaiju HP scales with the squad size (`60 + 16 n` small, `120 + 40 n` giant).
+Filler bots are TV crew ("Suit Actor", "Boom Mic"...). Kaiju HP scales with the squad size: `80 + 24 n` human
+size, `150 + 45 n` giant, `170 + 50 n` final form. Robot 100 HP.
 
 ## Bots
-- Kaiju: small = walk to the nearest standing building, swipe it, swipe/stomp heroes close by; giant = fight
-  the robot when it's within 16 m, else wade through the densest block and sneeze at towers.
-- Hero on foot: chase and punch the kaiju, pose every ~5 s. Combine: press {use} on the beat (with a little
-  human-like jitter, so a combine takes 1-3 tries). Pilot: legs walk to the kaiju and stop at 5 m, arms
-  jab when in reach (alternating, sometimes together), head and cannon fire at it; finisher on the beat.
+- Kaiju: human size = walk to the nearest standing building and swipe it, swipe heroes close by, tail-sweep when
+  2+ heroes crowd it; giant / final form = fight the robot about two thirds of the time when it's within 16 m, else
+  wade into the city ahead and sneeze / beam at it (that's how a bot kaiju wins).
+- Hero on foot: chase and punch the kaiju (chains, launchers, juggles), pose after a launcher (MAX special) or every
+  ~4 s, then fire the special. Combine: press {use} on the beat with human-like jitter (1-3 tries). Pilot: legs walk
+  to the kaiju, arms jab, head and cannon fire; every ~7 s they try to hit together (a FULL BURST about one try in
+  two); finisher on the beat.
 - Humans vs bots: `Net.is_peer(pid)` and not `Net.is_bot(pid)`; never peer id thresholds.
 
 ## Art and audio direction
 - Suits: the player body recoloured flat (spandex), white belt band, helmet + black visor. Poses set off a
-  burst in the hero's colour behind them (always behind, for no reason). Team pose (3+ within 1 s): a
-  rainbow wall of explosions.
-- Captions: variety/tokusatsu telop, big slanted outlined text with a small English subtitle ("GATTAI!!" /
-  COMBINE!). Only this game uses screen captions (owner exception). Other UI stays small: a city meter and
-  HP bars along the top, sync pips while a sync window is open, key chips.
+  burst in the hero's colour behind them (always behind, for no reason).
+- Title cards: variety/tokusatsu telop, big slanted outlined text, one word (owner exception to the no-screen-text
+  rule; no instructions). Other UI stays small: a three-step phase strip, a city meter and HP bars along the top,
+  sync pips while a sync window is open, key chips.
 - Music: the shared set until the combine, then our own synthesized theme ("DAI-YARDOH, GO!", CC0, made by
   `games/sentai/gen_theme.py`) for the robot fight.
 
+## Files (v2)
+`game.gd` (rules, phases, combat, robot, sync, bots), `view.gd` (everything a screen draws: models, hit-stop,
+impact frames, camera shots and shake, phase sky, suits, theme), `labs.gd` (every lab and screenshot setup),
+`look.gd` (kaiju, final form, robot + SUPER cannon, suits, effects), `ui.gd` (title cards, phase strip, bars, sync
+pips, flashes, impact frames, speed lines, cut-ins, the finisher's freeze frame).
+
 ## Milestones
-- **M1 (this build):** the full loop, rough: city, both kaiju sizes, on-foot combat with poses, grow, sync
-  combine, limb-driven robot, finisher, win/lose, results, bots for every role, 2-kaiju scaling, labs + net
-  smoke, screenshots.
-- **M2:** feel. Real physics joints on the robot's arms (wobble you can see), building chunks as props that
-  fly, kaiju grabbing the robot, robot hitboxes small heroes collide with, camera shake, better poses
-  (arm pose animation hooks in player.gd: needs a shared-file change).
-- **M3:** content. Squad weapons that combine into a bazooka at human size, 3 city layouts, kaiju with
-  different specials, sung theme (if the owner wants vocals), the "next episode" preview on results.
+- **M1 (done):** the full loop, rough (best of 3 episodes; see "M1 as built").
+- **v2 (this build, from the playtest):** one match in three phases, the over-the-top combat, the final form, SUPER
+  GATTAI, the TV-style FINAL ATTACK, new voice lines, labs for the new structure.
+- **Next:** real physics joints on the robot's arms, building chunks as props that fly, kaiju grabbing the robot,
+  robot hitboxes small heroes collide with, arm pose animations for the heroes (a hook in player.gd: shared file),
+  squad weapons that combine into a bazooka, more city layouts (phases could each move to a new district), kaiju
+  with different specials, a sung theme, a "next episode" preview on results.
 
 ## Risks / open questions (my recommendation)
-1. **Length.** 3 x 120 s episodes is ~7 min with countdowns: long for a party game. *Keep 3 for M1 (every
-   player gets a go as the kaiju); try 2 episodes if it drags.*
-2. **The robot fighting itself vs. being playable.** Too wobbly and nobody lands a hit. *Auto-face toward
-   the kaiju and keep recoil small; tune in playtest.*
-3. **Collateral counting for the kaiju.** Funny and true to the shows, but it can feel unfair. *Keep it;
-   it's the reason the legs matter.*
-4. **Giants have no collision with small heroes** in M1 (they're drawn, not bodies). *M2 adds kinematic
-   foot/leg colliders.*
-5. **Pose animation:** M1 shows the pose as a freeze + explosion; a real arm pose needs a hook in
-   player.gd. *Ask before touching the shared file.*
-6. **Second squad colours** (8+ players): M1 uses a second palette (BLACK, WHITE, ORANGE, PURPLE, SILVER).
+1. **Length with people.** Bot matches run 4.3-5.3 min (bot heroes punch very efficiently); people will be slower,
+   which should land near the 6-7 min target. The 7:00 city fire keeps a slow match from dragging. *Playtest, then
+   scale the three HP tables together.*
+2. **Hit-stop with 12 players.** Only hits you're part of or close to stop your screen; a crowd of heroes on one
+   kaiju still means a lot of small stops. *If it feels stuttery, raise the strength floor (0.3 punches) for
+   bystanders.*
+3. **The robot fighting itself vs. being playable.** *Unchanged: auto-face toward the kaiju, small recoil.*
+4. **Collateral counting for the kaiju.** *Keep it.*
+5. **Giants have no collision with small heroes** (they're drawn, not bodies); they fling heroes they walk through.
+6. **Pose animation:** still a freeze + explosion; a real arm pose needs a hook in player.gd.
+7. **Second squad colours** (8+ players): BLACK, WHITE, ORANGE, PURPLE, SILVER, with their own roll calls and
+   specials.
 
-## M1 as built (2026-12-04)
+## M1 as built (2026-12-04; history: the best-of-3 episodes, replaced by v2)
 - Files: `games/sentai/game.gd` (rules, sync, bots, labs), `look.gd` (kaiju, robot, suits, explosions, cardboard
   city materials), `ui.gd` (telops, top bars, sync pips + beat ring), `theme.ogg` + `gen_theme.py` (the theme).
 - Numbers that came out of the bot match lab: episodes run ~65-75 s, the kaiju took 1 of 3 (city 40-57%).
@@ -177,6 +231,11 @@ stingers and voices sit 2-4 dB under the announcer (`announce_big`).
 | | `final_boom` (2) | the kaiju explodes | 5 stacked explosions, sub, gong, crackle | Kenney explosionCrunch, lowFrequency_explosion + synth |
 | | `victory` (2), `defeat` (2) | kaiju defeated (UI) / THE CITY HAS FALLEN | brass fanfare + gong + cheering / sad descending brass (+ a gloating roar) | synth |
 
+v2 adds no new sound files: the new moments reuse the set (the launcher plays `combo`, juggles `punch` pitched
+up, specials `pose_boom` + `combo`, the tail sweep `swipe` low + `tail_stomp`, the breath beam `grow` + `visor_beam`
+low, SUPER GATTAI `limb_fly` / `limb_lock` / `gattai_hit` low, the FULL BURST `final_boom` high). Wind-ups play their
+sound at the start, so the sneeze's "aah... AAH..." builds through it.
+
 ## Voices (VOICEVOX, 2026-12-04)
 The robot-announcer placeholders (`vo_*`, `pose_vo`) are replaced by real voice lines from the VOICEVOX ENGINE,
 cast by the owner from two rounds of samples. `games/sentai/gen_voices.py` makes every clip (start the engine,
@@ -197,3 +256,62 @@ checks each colour's call / kiai / yatta / nani goes out as that colour's voice,
 
 Labs: `sentai_match` (the host's own screen must play the core set `SND_MATCH`) and `sentai_net` (the real
 `--join` client must hear `SND_NET`, every phase from HENSHIN to the robot's footsteps); both print the counts.
+
+### v2 voice lines (same voices and delivery presets, `gen_voices.py`)
+| Who | Voice | Lines (`st_...`) | When |
+|---|---|---|---|
+| Each hero, per colour | the colour slot's voice (as above) | `vo_sp_<colour>` "RED KICK!", "BLUE SPLASH!", "YELLOW THUNDER!", "GREEN CYCLONE!", "PINK HEART ARROW!", "GOLD BUSTER!", and the second squad's "BLACK KICK!" ... "SILVER HEART ARROW!" (11) | the hero fires their special (positional) |
+| The squad (RED) | 青山龍星 熱血 | `vo_rainbow` "RAINBOW BURST!", `vo_full_burst` "DAI-YARDOH, FULL BURST!", `vo_super_kansei` "SUPER DAI-YARDOH, KANSEI!" | the team attack; the pilots' synced move; the cannon has docked |
+| GOLD | 青山龍星 不機嫌 | `vo_super_gattai` "SUPER GATTAI!" | the SUPER GATTAI card (the cannon pack flies in), with or without a GOLD player: the sixth ranger's TV cameo |
+| The kaiju | 玄野武宏 ツンギレ | `vo_final_form` "MADA DA... MADA OWARAN!" ("not yet... it's not over!"), `vo_kaiju_beam` "HAKAI KOUSEN!" ("destruction beam!") | it falls at the end of phase 2; it charges the breath beam |
+
+Kept and re-timed: `vo_henshin` now goes with the "FIGHT!!" card; `vo_jikai` plays once at the end of the match
+(there's no break between episodes any more); `vo_final` lands before the boom (FINISH_ANIM 3.6 s). 17 new clips,
+75 in all. The `sentai_voices` lab checks every colour's special line too, and every new shared line.
+
+## v2 as built (2026-12-04)
+- Bot matches (`sentai_match`, 1 person + 5 crew, 6 runs): phase 1 ends at 86-91 s (city 12-18%), phase 3 starts
+  at 208-239 s (city 43-58%), matches end at 261-315 s; 3 squad wins (FINAL ATTACK) and 3 kaiju wins (the city at 70%
+  in phase 3). The kaiju bot's random mood (how much of its time it spends on the robot vs. the city) decides most of
+  it: a city-minded kaiju wins.
+- Numbers: kaiju HP `560 + 190 n` (street), `650 + 290 n` (giant), `520 + 235 n` (final form); robot 220 HP, x1.4
+  arms / beam and x1.8 cannon after SUPER GATTAI. Buildings take 2-4 hits; a walking giant knocks what's at its feet
+  once per 1.7 s; claw / sneeze / slam damage only the 1 / 2 / 2 nearest buildings; the breath beam takes at most 3.
+  City target 70%.
+- Labs: `sentai_city`, `sentai_foot`, `sentai_hits` (new: hit-stop, impact frames, launchers, juggles, specials,
+  title cards, flings, on the host's own screen), `sentai_grow`, `sentai_combine`, `sentai_robot`, `sentai_final`
+  (new: the fall and rise, no kneeling in phase 2, the final model, the breath beam), `sentai_super` (new: docks only
+  once the final form is out, caption + both voices, the cannon drawn, robot healed), `sentai_finish` (the FINAL
+  ATTACK only after SUPER GATTAI, the boom 3.6 s later after the voice line), `sentai_scale`, `sentai_match` (one whole
+  match, phases in order), `sentai_net` (a real `--join` client sees phases 1 -> 2 -> 3, the SUPER robot, every
+  title card, hit effects, and hears every phase's lines), `sentai_voices`.
+- `check_game.sh sentai` flags `lab.sh` and this doc as files outside `games/sentai/` (expected).
+
+## Decisions made (v2)
+1. **One continuous match, three phases, per kaiju-squad pair.** With two kaiju (8-12 players) each pair goes through
+   its phases on its own; the squad must finish both. Each screen's sky, tint and phase strip follow its own fight.
+2. **Phases read by look, not text:** day / sunset / red-night painted sky, warm / red screen edges, the camera pulled
+   out further each phase, a three-step strip (STREET / GIANT / FINAL), and the final form's own silhouette and red
+   light. Phase 1 starts at the north edge of town (its district); later phases use the whole city.
+3. **The clock:** 7:00, then the city burns (above). The 9:00 machine clock is a backstop for the kaiju.
+4. **Specials use existing buttons:** POSE ({use}) arms the special, the next {slap} fires it; posing after a
+   launcher makes it MAX. That ties "poses after a combo power up your next move" to the specials.
+5. **The launcher is the 4th hit of a chain** (each within 1.3 s), once per 4 s per kaiju; juggles up to 5 pops; a
+   juggled or knocked kaiju can't attack (but can't be stun-locked: the launch cooldown).
+6. **Team attack:** 3 heroes connecting within 0.8 s or 2 specials within 1.5 s, once per 10 s.
+7. **Hit-stop is a picture effect**, not `Engine.time_scale`: on a listen host that would slow the server's physics
+   for everyone. The kaiju and robot models (drawn by each screen) hold and shudder; hero bodies keep moving. Only
+   hits you're in or near.
+8. **Phase 2 ends by a fall, not a kneel**, and the FINAL ATTACK needs SUPER GATTAI (so it's phase 3 only). A robot
+   that is rebuilt in phase 3 docks the cannon straight after it assembles.
+9. **SUPER GATTAI always uses GOLD's voice**, with or without a GOLD player: the cannon pack is its own mecha.
+10. **FULL BURST** needs 3-4 different limbs connecting within 1 s (all of them if fewer than 3 are piloted, so the
+    autopilot helps a small squad), once per 8 s.
+11. **Captions lost their English subtitles** (one-word cards only); special names are a cut-in band for that fight
+    and a floating word for everyone else.
+12. **Balance:** city target 70% (was 55%), sturdier buildings and wading giants so the city lasts a 5-7 minute fight.
+13. **The camera shots** use the rig's `override_xf` with `override_look`: the view is pointed once and stays yours.
+    `--cam` screenshots skip them.
+14. **This week's monster is random per match** (was by episode number).
+15. **Code split:** `view.gd` (client drawing) and `labs.gd` (labs) moved out of `game.gd`, which had grown to 2500
+    lines.
