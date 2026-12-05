@@ -15,6 +15,9 @@ extends "res://scripts/modes/round_mode.gd"
 ## Sound (audio/st_*, made by games/sentai/gen_sfx.py): one-off actions go out as reliable _c_snd messages from
 ## the server (_snd / _snd_ui) so every client hears them; anything a client already draws from the state
 ## (footsteps, limbs locking on, the saber, the beat, buildings falling) is timed on the client (_play).
+## Voices (audio/st_vo_*, made by games/sentai/gen_voices.py with VOICEVOX; credits in audio/CREDITS.txt): each
+## hero colour slot has its own voice in both squads (VOICE), the squad's big calls are RED's, then the kaiju's and
+## the narrator's lines. Timed ones go through _snd_later.
 
 const META := {
 	"id": "sentai",
@@ -36,7 +39,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "26,22,34,0,2,0",
-	"labs": ["sentai_city", "sentai_foot", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_finish", "sentai_scale", "sentai_net"],
+	"labs": ["sentai_city", "sentai_foot", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices"],
 }
 
 const Look = preload("res://games/sentai/look.gd")
@@ -105,6 +108,11 @@ const PAL := [
 	[Color(0.12, 0.12, 0.14), Color(0.95, 0.95, 0.97), Color(1.0, 0.5, 0.1), Color(0.55, 0.2, 0.85), Color(0.7, 0.72, 0.78), Color(0.95, 0.75, 0.25)],
 ]
 const COLOR_NAMES := [["RED", "BLUE", "YELLOW", "GREEN", "PINK", "GOLD"], ["BLACK", "WHITE", "ORANGE", "PURPLE", "SILVER", "GOLD"]]
+## Each colour slot's voice, the same in both squads (BLACK speaks like RED): st_vo_<voice>_kiai / _yatta / _nani.
+## red 青山龍星 熱血 (also every big squad call), blue 白上虎太郎, yellow 九州そら, green 冥鳴ひまり, pink 四国めたん,
+## gold 青山龍星 不機嫌. Roll calls are per colour: st_vo_call_<colour name>. Kaiju 玄野武宏, narrator 麒ヶ島宗麟.
+const VOICE := ["red", "blue", "yellow", "green", "pink", "gold"]
+const ROLL_CALL_P := 0.35        # a pose shouts the hero's roll call (else a kiai); always on their first pose
 const KAIJU := [   # name, skin, belly, spikes
 	["MOWGARON", Color(0.3, 0.55, 0.22), Color(0.75, 0.8, 0.45), Color(0.9, 0.85, 0.3)],
 	["BINBORAGON", Color(0.35, 0.38, 0.45), Color(0.6, 0.62, 0.6), Color(0.2, 0.6, 0.3)],
@@ -345,6 +353,9 @@ func server_start() -> void:
 	if Net.lab in ["sentai_scale"]:
 		_lab_host_bot = true
 		_fill_to(12)
+	elif Net.lab == "sentai_voices":
+		_lab_host_bot = true
+		_fill_to(14)   # 2 kaiju + two full squads of 6: every colour slot in both squads
 	elif Net.lab in ["sentai_match", "sentai_net"]:
 		_lab_host_bot = true
 		_fill_to(FILL_TO)
@@ -371,6 +382,7 @@ func server_tick(dt: float) -> void:
 					it_turns[_it_key(q)] = 9   # (the bots take the kaiju: the client plays a hero)
 				super.server_start()
 		return
+	_later_tick(dt)
 	super.server_tick(dt)
 	if phase == "countdown":
 		_assign_late()
@@ -448,6 +460,8 @@ func setup_round(_n: int) -> void:
 		city[i].hp = 1 + int(float((city[i].s as Vector3).y) / 3.0)
 		_show_building(i, true, false)
 	_fx_all("_c_flat_all", [[]])
+	if round_n == 1 and not sudden_death:
+		_snd_ui("st_vo_title", 0.9)   # the narrator over the countdown: "TEIEN SENTAI... YARDRANGER!!"
 	var its := it_ids()
 	var heroes: Array = crowd_ids()
 	heroes.sort()
@@ -519,6 +533,10 @@ func end_round(winners: Array) -> void:
 		lab_m.erase("finisher_at")
 	super.end_round(winners)
 	_send_state()   # (clients see the episode is over: ph "post")
+	if phase == "post" and not _match_decided():
+		# "NEXT TIME, ON YARDRANGER... STAY TUNED!" over the break, after the result's sting (4.4 s: done
+		# before the next episode's HENSHIN at +6 s)
+		_snd_later(1.2, "st_vo_jikai", null, 0.9)
 
 
 func _exit_tree() -> void:
@@ -595,6 +613,10 @@ func _pilot_sq(pid: int) -> int:
 func round_tick(dt: float) -> void:
 	if _now == 0.0:
 		_cap("HENSHIN!!", "SQUAD, SUIT UP!", Color(1.0, 0.85, 0.2), "st_vo_henshin")
+		var j := 0
+		for kp in K:   # the villain sends this week's monster: "IDEYO, MOWGARON!"
+			_snd_later(1.2 + 2.2 * j, "st_vo_summon_" + str(KAIJU[int(K[kp].nm)][0]).to_lower(), null, 0.9)
+			j += 1
 	_now += dt
 	_assign_late()
 	for pid in _fill:
@@ -630,6 +652,7 @@ func _check_end(dt: float) -> void:
 		return
 	if city_total > 0.0 and _flat / city_total >= CITY_TARGET:
 		_cap("THE CITY HAS FALLEN!", "KAIJU WINS THIS EPISODE", Color(0.9, 0.3, 0.9), "st_defeat")
+		_snd_later(0.5, "st_vo_laugh", null, 0.9)
 		_end_in(1.5, it_ids())
 		return
 	var alive := 0
@@ -745,6 +768,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				k.t = DOWN_T
 				_cap("NOW! FINAL ATTACK!", "IT'S ON ITS KNEES: EVERYONE PRESS TOGETHER", Color(1.0, 0.85, 0.2), "st_alarm")
 				_snd("st_roar", pos + Vector3.UP * 8.0, 1.6, 1.6)   # (a dizzy whimper)
+				_snd_later(1.0, "st_vo_kaiju_nani", null, 0.85)   # "NANI?!"
 		3:
 			k.t = float(k.t) - dt
 			p.global_position = (k.pos as Vector3) + Vector3.UP * GIANT_Y
@@ -768,6 +792,9 @@ func _start_grow(pid: int) -> void:
 	_cap("KYODAIKA!!", "%s IS GROWING!" % KAIJU[int(k.nm)][0], Color(0.9, 0.3, 0.9), "st_vo_kyodaika")
 	_fx("boom", (k.pos as Vector3) + Vector3.UP, k.pos, Color(0.8, 0.3, 1.0), 3.0)
 	_snd("st_grow", (k.pos as Vector3) + Vector3.UP * 3.0, 2.0)
+	var seen := _present(SQ[int(k.sq)].ids) if int(k.sq) < SQ.size() else []
+	if not seen.is_empty():
+		_hero_vo(seen[randi() % seen.size()], "nani", 1.4)   # a hero looks up: "NANI?!"
 	for h in _small_heroes():
 		var hp = _pl(h)
 		var d: Vector3 = hp.global_position - (k.pos as Vector3)
@@ -944,7 +971,9 @@ func _pose(pid: int) -> void:
 	var col := _hero_color(pid)
 	_fx("boom", p.global_position - f * 1.8 + Vector3.UP * 0.9, Vector3.ZERO, col, 1.4)
 	_fx("pop", p.global_position + Vector3.UP * 1.6, Vector3.ZERO, col, 0.6, COLOR_NAMES[int(h.sq) % 2][int(h.ci)] + "!")
-	_snd("st_pose_vo", p.global_position + Vector3.UP * 1.4, 1.0, 0.9 + 0.06 * int(h.ci))   # whoosh + a kiai, each colour its own pitch
+	# the hero's roll call ("AKARANGER!") on their first pose and now and then, else a kiai, in their colour's voice
+	_hero_vo(pid, "call" if not h.has("called") or randf() < ROLL_CALL_P else "kiai")
+	h["called"] = true
 	_snd("st_pose_boom", p.global_position - f * 1.8 + Vector3.UP * 0.9, 1.4, randf_range(0.92, 1.08))
 	# Team pose: three or more of the squad posing within a second = a rainbow wall of explosions.
 	var s: Dictionary = SQ[int(h.sq)]
@@ -1035,6 +1064,7 @@ func _squad_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			_park_pilots(k)
 			if float(s.t) <= 0.0:
 				s.st = 2
+				_snd_ui("st_vo_kansei", 0.9)   # "DAI-YARDOH, KANSEI!" with the fanfare
 		2:
 			_robot_tick(k, dt, pressed)
 			_park_pilots(k)
@@ -1057,6 +1087,10 @@ func _squad_tick(k: int, dt: float, pressed: Dictionary) -> void:
 					_fx("boom", (K[tp].pos as Vector3) + Vector3.UP * 6.0, Vector3.ZERO, Color(1.0, 0.4, 0.1), 9.0)
 					_snd("st_final_boom", (K[tp].pos as Vector3) + Vector3.UP * 6.0, 2.0)
 					_snd_ui("st_victory", 0.9)
+					var cheer := _present(s.ids)
+					cheer.shuffle()
+					for i in mini(3, cheer.size()):   # "YATTA!" from the cockpit, a few voices at once
+						_hero_vo(cheer[i], "yatta", 0.5 + 0.15 * i)
 					for c in 5:
 						_fx("boom", (K[tp].pos as Vector3) + Vector3(sin(c * 1.3) * 5.0, 3.0 + c * 1.5, cos(c * 1.3) * 5.0), Vector3.ZERO, PAL[0][c], 4.0)
 				s.st = 2
@@ -1318,6 +1352,7 @@ func _robot_hit(k: int, dmg: float, from_dir: Vector3, by: int) -> void:
 		_cap("DAI-YARDOH IS DOWN!", "THE SQUAD FALLS OUT", Color(0.95, 0.35, 0.25))
 		_fx("boom", (s.pos as Vector3) + Vector3.UP * 6.0, Vector3.ZERO, Color(1.0, 0.5, 0.1), 5.0)
 		_snd("st_robot_down", (s.pos as Vector3) + Vector3.UP * 6.0, 2.0)
+		_snd_later(0.8, "st_vo_laugh", null, 0.9)   # the kaiju gloats
 		var i := 0
 		for slot in s.slots:
 			var p = _pl(int(s.slots[slot]))
@@ -1393,6 +1428,47 @@ func _snd(ev: String, at: Vector3, size := 1.0, pitch := 1.0) -> void:
 ## A one-off interface sound (stingers) on every client.
 func _snd_ui(ev: String, vol := 1.0) -> void:
 	_fx_all("_c_snd", [ev, Vector3.ZERO, vol, 1.0, true])
+
+
+var _later: Array = []   # [seconds left, event, where (null = interface), size, pitch] (server)
+
+## A one-off sound t seconds from now (a voice line after the sting it answers). at = null: an interface sound.
+func _snd_later(t: float, ev: String, at, size := 1.0, pitch := 1.0) -> void:
+	if t <= 0.0:
+		if at == null:
+			_snd_ui(ev, size)
+		else:
+			_snd(ev, at, size, pitch)
+		return
+	_later.append([t, ev, at, size, pitch])
+
+
+func _later_tick(dt: float) -> void:
+	var due: Array = []
+	for e in _later:
+		e[0] = float(e[0]) - dt
+		if float(e[0]) <= 0.0:
+			due.append(e)
+	for e in due:
+		_later.erase(e)
+		_snd_later(0.0, e[1], e[2], e[3], e[4])
+
+
+## A hero's own line in their colour's voice (VOICE), from where they stand: "call" (their roll call), "kiai",
+## "yatta", "nani". The second squad's voices sit a touch lower, so RED and BLACK don't sound like twins.
+func _hero_vo(pid: int, line: String, delay := 0.0) -> void:
+	var p = _pl(pid)
+	if p == null or not HR.has(pid):
+		return
+	var sq := int(HR[pid].sq) % 2
+	var ci := int(HR[pid].ci)
+	var ev := "st_vo_call_" + str(COLOR_NAMES[sq][ci]).to_lower() if line == "call" else "st_vo_%s_%s" % [VOICE[ci], line]
+	if Net.lab == "sentai_voices":
+		var vo: Dictionary = lab_m.get("vo", {})
+		var k := "%s/%s" % [COLOR_NAMES[sq][ci], line]
+		vo[k] = ev
+		lab_m["vo"] = vo
+	_snd_later(delay, ev, p.global_position + Vector3.UP * 1.4, 1.0, 0.96 if sq == 1 and ci != 5 else 1.0)
 
 
 func _fx(kind: String, a: Vector3, b: Vector3, c: Color, size := 1.0, word := "") -> void:
@@ -2155,6 +2231,16 @@ func _lab_tick(dt: float) -> void:
 				_lab_finish(bool(lab_m.squad_won) and lab_m.has("finisher_at"), "no finisher or no squad win")
 			if _slab_t > 80.0:
 				_lab_finish(false, "no finish")
+		"sentai_voices":
+			if not lab_m.has("_posed") and _now > 0.5:
+				lab_m["_posed"] = true
+				for pid in HR.keys():
+					if _pl(pid) != null:
+						_pose(pid)
+						for line in ["kiai", "yatta", "nani"]:
+							_hero_vo(pid, line)
+			elif lab_m.has("_posed") and _now > 4.0:
+				_lab_voices_check()
 		"sentai_scale":
 			lab_m["kaiju"] = K.size()
 			lab_m["squads"] = SQ.size()
@@ -2203,6 +2289,70 @@ func _lab_robot(dt: float) -> void:
 			"legs didn't walk, didn't trip, or arms didn't land")
 
 
+## The casting, written out (not derived from VOICE): each colour's voice, the same slot in both squads.
+const LAB_CAST := {"RED": "red", "BLUE": "blue", "YELLOW": "yellow", "GREEN": "green", "PINK": "pink", "GOLD": "gold",
+	"BLACK": "red", "WHITE": "blue", "ORANGE": "yellow", "PURPLE": "green", "SILVER": "pink"}
+## Voice lines that aren't a hero's own, and the placeholders that must be gone.
+const LAB_VO_SHARED := ["st_vo_title", "st_vo_henshin", "st_vo_team", "st_vo_gattai_q", "st_vo_gattai", "st_vo_kansei",
+	"st_vo_final", "st_vo_jikai", "st_vo_kyodaika", "st_vo_laugh", "st_vo_kaiju_nani"]
+const LAB_VO_GONE := ["st_pose_vo"]
+
+
+## sentai_voices: every hero's pose / kiai / yatta / nani went out as their own colour's voice event, was played
+## on this screen, and the event has clips; every shared line and kaiju summon has clips; the placeholders are gone.
+func _lab_voices_check() -> void:
+	var bad: Array = []
+	var vo: Dictionary = lab_m.get("vo", {})
+	var colours := {}
+	for pid in HR:
+		var c: String = COLOR_NAMES[int(HR[pid].sq) % 2][int(HR[pid].ci)]
+		colours[c] = true
+		var want := {"call": "st_vo_call_" + c.to_lower()}
+		for line in ["kiai", "yatta", "nani"]:
+			want[line] = "st_vo_%s_%s" % [LAB_CAST[c], line]
+		for line in want:
+			var got := str(vo.get("%s/%s" % [c, line], ""))
+			if got != want[line]:
+				bad.append("%s %s: sent %s, want %s" % [c, line, got, want[line]])
+			elif int(snd_n.get(got, 0)) == 0:
+				bad.append("%s not played" % got)
+	if colours.size() != LAB_CAST.size():
+		bad.append("colours covered: %s" % ",".join(colours.keys()))
+	var need: Array = LAB_VO_SHARED.duplicate()
+	for kd in KAIJU:
+		need.append("st_vo_summon_" + str(kd[0]).to_lower())
+	for c in LAB_CAST:
+		need.append("st_vo_call_" + str(c).to_lower())
+		for line in ["kiai", "yatta", "nani"]:
+			need.append("st_vo_%s_%s" % [LAB_CAST[c], line])
+	var clips := 0
+	for ev in need:
+		var n := Audio.load_event(ev).size()
+		clips += n
+		if n == 0:
+			bad.append("no clips: " + ev)
+	for ev in LAB_VO_GONE:
+		if not Audio.load_event(ev).is_empty():
+			bad.append("placeholder still there: " + ev)
+	for ev in ["st_vo_title", "st_vo_henshin"]:
+		if int(snd_n.get(ev, 0)) == 0:
+			bad.append(ev + " not played")
+	var summons := 0
+	for kp in K:
+		summons += int(snd_n.get("st_vo_summon_" + str(KAIJU[int(K[kp].nm)][0]).to_lower(), 0))
+	if summons < K.size():
+		bad.append("kaiju summons heard %d of %d" % [summons, K.size()])
+	lab_m.erase("vo")
+	lab_m["heroes"] = HR.size()
+	lab_m["kaiju"] = K.size()
+	lab_m["colours"] = colours.size()
+	lab_m["events"] = need.size()
+	lab_m["clips"] = clips
+	if not bad.is_empty():
+		lab_m["bad"] = bad.slice(0, 8)
+	_lab_finish(bad.is_empty(), "a colour's voice line is wrong, unheard or missing (see bad)")
+
+
 func _lab_finish(ok: bool, why: String) -> void:
 	if _lab_done:
 		return
@@ -2220,15 +2370,16 @@ var _net_kid := 0
 var _net_t := 0.0
 
 ## Sounds that must have played on a screen during a full bot match (sentai_match, the host's own view) and on
-## a real --join client's (sentai_net): every phase of an episode.
-const SND_MATCH := ["st_vo_henshin", "st_telop", "st_punch", "st_pose_vo", "st_pose_boom", "st_kaiju_step", "st_swipe", "st_roar",
-	"st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_fly", "st_limb_lock", "st_gattai_hit", "st_robot_step", "st_robot_punch"]
-const SND_NET := ["st_vo_henshin", "st_telop", "st_pose_boom", "st_kaiju_step", "st_roar", "st_collapse", "st_grow", "st_vo_kyodaika",
-	"st_vo_gattai", "st_limb_lock", "st_gattai_hit", "st_robot_step"]
+## a real --join client's (sentai_net): every phase of an episode. "x*" = any event starting with x.
+const SND_MATCH := ["st_vo_title", "st_vo_henshin", "st_vo_summon_*", "st_telop", "st_punch", "st_vo_call_*", "st_pose_boom",
+	"st_kaiju_step", "st_swipe", "st_roar", "st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_fly", "st_limb_lock",
+	"st_gattai_hit", "st_vo_kansei", "st_robot_step", "st_robot_punch", "st_vo_jikai"]
+const SND_NET := ["st_vo_title", "st_vo_henshin", "st_vo_summon_*", "st_telop", "st_vo_call_*", "st_pose_boom", "st_kaiju_step", "st_roar",
+	"st_collapse", "st_grow", "st_vo_kyodaika", "st_vo_gattai", "st_limb_lock", "st_gattai_hit", "st_vo_kansei", "st_robot_step"]
 
 
 func _snd_missing(want: Array, got: Dictionary) -> Array:
-	return want.filter(func(e): return int(got.get(e, 0)) == 0)
+	return want.filter(func(e): return not got.keys().any(func(g): return (str(g) == e or (e.ends_with("*") and str(g).begins_with(e.trim_suffix("*")))) and int(got[g]) > 0))
 
 
 ## snd_n without the "st_" prefixes (shorter lab lines).

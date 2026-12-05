@@ -8,9 +8,10 @@
 Everything is synthesized here (numpy/scipy: oscillators, filtered noise, formant "voices", convolution
 reverb), with a few CC0 layers from Kenney's audio packs (www.kenney.nl, Creative Commons Zero) mixed in and
 re-processed (punch / metal / explosion / sword / whoosh impacts, and the Fighter voice pack's "combo!").
-The shouted words (HENSHIN!!, GATTAI!!, KYODAIKA!!, FINAL ATTACK!!...) are a little formant synthesizer:
-a buzzy pulse through vowel resonances, doubled an octave down and pushed through a bit-crushed reverb, so
-they read as a stylized robot-announcer, not anyone's voice. The result is CC0 (Kenney's layers are CC0).
+The shouted words (HENSHIN!!, GATTAI!!, KYODAIKA!!, FINAL ATTACK!!...) and the pose kiai were placeholders from a
+little formant synthesizer here; the game's voices are now VOICEVOX lines from games/sentai/gen_voices.py, so this
+script still synthesizes those placeholders (the random stream, and so every other sound, stays the same) but
+no longer writes them (VOICED). The result is CC0 (Kenney's layers are CC0).
 
 Deterministic (fixed seed). Mono, 44.1 kHz, Ogg Vorbis q3. Levels: peaks normalized per family so the
 heaviest hits sit with the shared "boom" set and the stingers under the announcer (see LEVEL)."""
@@ -814,6 +815,10 @@ LEVEL = {
 }
 
 
+# The old placeholder voices: made (same random stream) but not written. gen_voices.py owns audio/st_vo_*.
+VOICED = {"st_pose_vo", "st_vo_henshin", "st_vo_gattai", "st_vo_gattai_q", "st_vo_kyodaika", "st_vo_final", "st_vo_team"}
+
+
 def write(name, i, data, peak):
     data = fade(trim(norm(data, peak), 0.003), 0.002, 0.06)
     d = os.path.join(ROOT, name)
@@ -839,7 +844,7 @@ if __name__ == "__main__":
     KEN = a.kenney
     only = set(x for x in a.only.split(",") if x)
     for name, lst in S().items():
-        if only and name not in only:
+        if (only and name not in only) or name in VOICED:
             continue
         d = os.path.join(ROOT, name)
         if os.path.isdir(d):

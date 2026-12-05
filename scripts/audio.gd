@@ -32,7 +32,9 @@ const CAPS := {"dl_groan": 3, "dl_shuffle": 2, "dl_zdeath": 3, "dl_smg": 4, "lw_
 	"ltw_water": 3, "ltw_impact": 3, "ltw_fire": 2, "ltw_zap": 2, "ltw_toxic": 2, "ltw_hit": 2,
 	"ltw_splash": 2, "ltw_chain": 2, "ltw_stun": 2, "ltw_chill": 2, "ltw_boing": 2, "ltw_pop": 3, "molotov": 3, "whoosh": 3,
 	"veh_crash_cart": 3, "veh_crash_metal": 3}
-const GROUP_CAP := {"ltw_": 9, "veh_": 6}
+const GROUP_CAP := {"ltw_": 9, "veh_": 6, "st_vo_": 3}   # (st_vo_: SENTAI's heroes shouting from where they stand)
+## Voices (prefixes) keep their pitch: a little wobble, not the 8% that makes a person sound like someone else.
+const STEADY := ["st_vo_"]
 
 static var i: Node = null   # the instance (null on headless / before Main is ready)
 static var requested := ""  # the last music set asked for (kept on headless too, for labs)
@@ -309,7 +311,11 @@ func _play3(event: String, pos: Vector3, size: float, pitch: float, gap := 0.03)
 	p.stream = s[randi() % s.size()]
 	p.global_position = pos
 	p.volume_db = linear_to_db(clampf(size, 0.05, 2.0)) - 2.0
-	p.pitch_scale = pitch * randf_range(0.92, 1.08)
+	var wob := 0.08
+	for pre in STEADY:
+		if event.begins_with(pre):
+			wob = 0.015
+	p.pitch_scale = pitch * randf_range(1.0 - wob, 1.0 + wob)
 	p.play()
 
 
