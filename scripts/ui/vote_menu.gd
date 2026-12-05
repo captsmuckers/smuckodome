@@ -515,6 +515,16 @@ func _reflow() -> void:
 	_voted_grid.columns = c
 
 
+## Keyboard Space/Enter never press a tile or button here (owner 2026-12-04: "i didnt vote" but a Sentai vote
+## went in). A mouse click leaves the tile focused; Space (the jump key) then "pressed" it again = a vote. The
+## mouse clicks and the pad's A still work; typing in the search box still works (it's a LineEdit).
+func _input(e: InputEvent) -> void:
+	if not visible or not (e is InputEventKey) or not e.is_action("ui_accept"):
+		return
+	if get_viewport().gui_get_focus_owner() is BaseButton:
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible:
 		return

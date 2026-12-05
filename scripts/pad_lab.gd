@@ -373,6 +373,16 @@ func _vote() -> void:
 	tap(JOY_BUTTON_DPAD_RIGHT, 2.6)
 	if _at(3.0):
 		m["moved_to"] = _card_of(game.get_viewport().gui_get_focus_owner())
+	# Space (the jump key) on a focused card must never look or vote (owner 2026-12-04: "i didnt vote").
+	for k in [2.7, 2.85]:
+		if _at(k) or _at(k + 0.05):
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_SPACE
+			ev.physical_keycode = KEY_SPACE
+			ev.pressed = _at(k)
+			Input.parse_input_event(ev)
+	if _at(3.05):
+		m["space_no_vote"] = str(vm.my_vote) == ""
 	tap(JOY_BUTTON_A, 3.1)
 	tap(JOY_BUTTON_A, 3.6)
 	if _at(4.4):
@@ -381,7 +391,7 @@ func _vote() -> void:
 	tap(JOY_BUTTON_B, 4.5)
 	if _at(5.0):
 		m["b_closes"] = not vm.visible
-		_report(m.y_opens and m.focused_card != "" and m.moved_to != "" and m.moved_to != m.focused_card and m.voted and m.b_closes)
+		_report(m.y_opens and m.space_no_vote and m.focused_card != "" and m.moved_to != "" and m.moved_to != m.focused_card and m.voted and m.b_closes)
 
 
 func _card_of(f) -> String:
