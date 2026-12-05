@@ -133,7 +133,6 @@ func build() -> void:
 				continue   # the gap you pass the money through
 			Build.box(self, Vector3(0.025, 1.05, 0.025), c + Vector3(-0.6 + i * 0.2, 1.62, 0.46), L.BRASS, Vector3.ZERO, false)
 		Build.box(self, Vector3(1.5, 0.04, 0.04), c + Vector3(0, 2.15, 0.46), L.BRASS, Vector3.ZERO, false)
-		L.npc(self, "character-female-a", c + Vector3(0, 0.5, -0.15), 0.0, "idle", 1.5)
 		var n := L.neon(self, "CASHIER", c + Vector3(0, 2.45, 0.52), 64, Color(0.4, 1.0, 0.55))
 		n.pixel_size = 0.006
 		var r := Build.label(self, "BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)" % [RATE, DAILY_CAP, CASHOUT_RATE, Chips.fmt(CASHOUT_FLOOR), CASHOUT_DAILY_CAP], c + Vector3(0, 2.92, 0.05), 20, Color(1, 0.95, 0.7), false)

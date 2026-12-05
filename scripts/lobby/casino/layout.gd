@@ -80,19 +80,23 @@ const ROU_SIZE := Vector2(6.2, 1.5)
 # Big Spin: upright wheel on the west wall south of the slots, facing east; 5 bet pads in front of it.
 const SPIN := Vector3(-14.55, 2.0, 8.9)
 const SPIN_R := 1.75
-# Earl's bar: the counter along the east wall, open side to the west.
+# Earl's bar (2026-12-04 redesign; the owner: "now that the snail race has moved from the bar, EARL'S is way too
+# long. we should redesign this bar and make better use of the space"): an L. The counter runs along the east
+# side (its drink rail and stools face west), then turns at its north end and runs east to the back bar (stools
+# on that return too). Earl works the aisle behind it; the back bar against the east wall has the mirror, the lit
+# shelves and the EARL'S neon over it. The 16 m counter is now 8.2 m + a 2.4 m return; the floor it freed holds
+# THE SNUG (a leather booth, north of the bar) and the jukebox corner (club chairs, south of it): casino/lounge.gd.
 const BAR_X := 11.6
-const BAR_Z0 := -4.6            # (longer since the Big Spin left the NE corner: room for PACIFICO)
-const BAR_Z1 := 11.4
+const BAR_Z0 := -1.4            # the counter's north end: the return runs east from here (z BAR_Z0..BAR_Z0 + BAR_D)
+const BAR_Z1 := 6.8
 const BAR_H := 1.1
 const BAR_D := 0.8
-const EARL_X := 13.2
-const SHELF_X := 14.6
-const ORDER_Z0 := -4.0          # 11 order spots along the counter, then the bell, then the derby coasters
-const ORDER_GAP := 0.95
-const BELL_Z := 6.45
-const COASTER_Z0 := 7.2
-const COASTER_GAP := 0.72
+const RET_X1 := 14.4            # the return's east end (the back bar's front)
+const EARL_X := 12.9            # Earl, in the aisle behind the counter, by the taps
+const SHELF_X := 14.65          # the back bar (lower cabinet 14.3..15, the mirror on the wall)
+const BACK_Z0 := -0.5           # the back bar's run along the east wall
+const BACK_Z1 := 6.6
+const BELL_Z := 5.03            # the bell: the last item on the drink rail (bar.gd RAIL)
 const PATRON_X := 10.5          # where you stand to use the counter
 # Craps pit (east end = the padded back wall), Dale's tray at the west end, the consoles on the north rail.
 # (In THE BACK ROOM since 2026-12-03: its north half.)
@@ -101,7 +105,6 @@ const PIT_SIZE := Vector2(6.0, 3.0)
 # Blackjack, dealt by Grandma.
 const BJ := Vector3(-7.4, 0, 7.0)   # (east of where it was, so its six places stay clear of the Big Spin stand)
 const BJ_R := 1.5
-const RICK := Vector3(-2.9, 0, 13.3)   # (Uncle Rick minds the Back Room's door, inside it by the east wall)
 # THE REC ROOM (casino/wing.gd): an annex behind the south wall, east of the stairs, through a wide open
 # archway; the same closed walls and ceiling. Its five machines (casino/hilo.gd, balloon.gd, keno.gd,
 # climb.gd, cross.gd): origin on the floor at the cabinet, facing into the room.
@@ -183,14 +186,6 @@ static func slot_pos(i: int) -> Vector3:
 
 static func stool_pos(i: int) -> Vector3:
 	return slot_pos(i) + Vector3(STOOL_DX, 0, 0)
-
-
-static func order_z(i: int) -> float:
-	return ORDER_Z0 + i * ORDER_GAP
-
-
-static func coaster_z(i: int) -> float:
-	return COASTER_Z0 + i * COASTER_GAP
 
 
 ## One swappable look per machine / table. Empty = the placeholder built from simple shapes (each game's
@@ -349,7 +344,7 @@ static func _room(m: Node3D) -> void:
 			Build.box(m, Vector3(hx * 2, 0.1, 0.12), c + Vector3(0, CEIL_H - 0.05, -hz + i * hz * 0.25), Color(0.3, 0.22, 0.14), Vector3.ZERO, false)
 	# Hanging lamps on cables from an invisible rig (visual only), a ceiling fan over the wheel.
 	if not Net.dedicated:
-		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6.5, 0, -7.0), Vector3(10.5, 0, 0), Vector3(10.5, 0, 7),
+		for lp in [Vector3(-12.5, 0, 0), Vector3(-7.4, 0, 7), Vector3(0, 0, 1), Vector3(6.5, 0, -7.0), Vector3(9.4, 0, 2.6),   # (the bar has its own pendants: decor.gd)
 				Vector3(-8.5, 0, -10), Vector3(-1, 0, -10), Vector3(-12.5, 0, -8.6)]:
 			Build.box(m, Vector3(0.02, CEIL_H - 4.4, 0.02), c + lp + Vector3(0, (CEIL_H + 4.4) * 0.5, 0), Color(0.1, 0.1, 0.1), Vector3.ZERO, false)   # (cables to the ceiling)
 			var shade := Build.cyl(m, 0.28, 0.22, c + lp + Vector3(0, 4.3, 0), Color(0.1, 0.3, 0.2), Vector3.ZERO, false)
@@ -420,47 +415,9 @@ static func _stairs(m: Node3D) -> void:
 	ex.outline_size = 0
 
 
+## EARL'S: built by casino/decor.gd (the 2026-12-04 redesign: an L counter, a mirrored back bar, Earl).
 static func _bar(m: Node3D) -> void:
-	var c := C
-	var ln := BAR_Z1 - BAR_Z0
-	var zc := (BAR_Z0 + BAR_Z1) * 0.5
-	# Counter: a solid front, a slick top (mugs and snails slide), a brass foot rail
-	Build.box(m, Vector3(BAR_D, BAR_H - 0.06, ln), c + Vector3(BAR_X, (BAR_H - 0.06) * 0.5, zc), PANEL)
-	var top := Build.box(m, Vector3(BAR_D + 0.2, 0.06, ln + 0.1), c + Vector3(BAR_X, BAR_H - 0.03, zc), COUNTER)
-	top.name = "BarTop"
-	if top is StaticBody3D:
-		var pm := PhysicsMaterial.new()
-		pm.friction = 0.05
-		(top as StaticBody3D).physics_material_override = pm
-		top.set_meta("slippery", true)
-	Build.box(m, Vector3(0.06, 0.06, ln), c + Vector3(BAR_X - BAR_D * 0.5 - 0.25, 0.25, zc), BRASS, Vector3.ZERO, false)
-	# Back shelf of glowing toy bottles (no labels, no brands)
-	Build.box(m, Vector3(0.5, 2.2, ln - 2.0), c + Vector3(SHELF_X, 1.1, zc), PANEL)
-	if not Net.dedicated:
-		var cols := [Color(0.3, 1.0, 0.4), Color(1.0, 0.5, 0.2), Color(0.5, 0.6, 1.0), Color(1.0, 0.3, 0.6), Color(1.0, 0.9, 0.3)]
-		for row in 2:
-			for i in 16:
-				var z := BAR_Z0 + 1.4 + i * ((ln - 2.8) / 15.0)
-				var col: Color = cols[(i * 3 + row * 2) % cols.size()]
-				var b := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.035
-				cm.bottom_radius = 0.07
-				cm.height = 0.3 + 0.08 * ((i + row) % 3)
-				b.mesh = cm
-				b.material_override = glow_mat(col, 1.2)
-				b.position = c + Vector3(SHELF_X - 0.3, 1.25 + row * 0.6 + cm.height * 0.5, z)
-				m.add_child(b)
-			Build.box(m, Vector3(0.3, 0.04, ln - 2.0), c + Vector3(SHELF_X - 0.3, 1.23 + row * 0.6, zc), BRASS, Vector3.ZERO, false)
-	neon(m, "EARL'S", c + Vector3(HALF.x - 0.05, 2.75, zc - 1.0), 110, Color(1.0, 0.75, 0.25), -90.0)
-	# Order spots along the counter: stand at one and press use (drinks painted on the floor + a
-	# little sign on the counter). The names come from bar.gd (DRINKS).
-	# (built by bar.gd, which knows the menu)
-	# Earl
-	npc(m, "character-male-c", c + Vector3(EARL_X, 0, 2.0), -90.0)
-	# A tip jar
-	if not Net.dedicated:
-		Build.cyl(m, 0.08, 0.18, c + Vector3(BAR_X + 0.2, BAR_H + 0.09, BELL_Z + 0.5), Color(0.75, 0.9, 1.0, 0.5), Vector3.ZERO, false)
+	load("res://scripts/lobby/casino/decor.gd").bar(m)
 
 
 static func _slots(m: Node3D) -> void:
@@ -523,6 +480,6 @@ static func _corners(m: Node3D) -> void:
 	# High Rollers board on the north wall (text filled by casino.gd)
 	Build.box(m, Vector3(5.0, 2.4, 0.12), c + HIGH_ROLLERS + Vector3(0, 1.9, 0), Color(0.08, 0.1, 0.08), Vector3.ZERO, false)
 	Build.box(m, Vector3(5.2, 2.6, 0.08), c + HIGH_ROLLERS + Vector3(0, 1.9, -0.04), BRASS, Vector3.ZERO, false)
-	# The cast that stands around (more in each game's file)
-	npc(m, "character-male-e", c + RICK, -120.0)   # (at the Back Room door, looking out at the floor)
-	npc(m, "character-female-f", c + BJ + Vector3(0, 0, -BJ_R - 0.5), 0.0)
+	# (The standing cast, Uncle Rick at the Back Room door and Grandma behind blackjack, the croupier, Dale, the
+	# cashier and the Regulars, are gone: 2026-12-04, the owner: "the npcs in here are just standing around and
+	# it's weird, just remove them". Only Earl stays, behind his bar ("he's the bartender so it's fine").)

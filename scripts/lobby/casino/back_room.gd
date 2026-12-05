@@ -7,15 +7,37 @@ extends RefCounted
 ## Layout.build(). The games are their own tables: craps (casino/craps.gd, the north half) and the Snail Derby
 ## (casino/derby.gd, its track along the south half, the tote board on the far wall).
 ##
-##   north:  the main room's south wall, the DOORWAY (x -6.6..-3.0), "THE BACK ROOM" in neon over it; Uncle Rick
+##   north:  the main room's south wall, the DOORWAY (x -6.6..-3.0), "THE BACK ROOM" in neon over it
 ##   north half:  BACKYARD CRAPS (consoles on its north rail, Dale behind the padded east wall)
 ##   south half:  the SNAIL DERBY: 4 betting consoles, the 9 m track, the tote board on the south wall
-##   corners:     club chairs and a standing ashtray (it's a cigar lounge too: casino/cigars.gd)
+##   corners:     club chairs you can sit in and standing ashtrays (casino/lounge.gd; a cigar lounge too: cigars.gd)
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Build = preload("res://scripts/build.gd")
 
 const NAME := "THE BACK ROOM"
+const SUB := "v  CRAPS  &  SNAIL DERBY  v"
+const SIGN_W := 4.6           # the sign board over the doorway (centred on it, on the main room's face of the wall)
+const SIGN_H := 1.3
+const SIGN_Y := 3.95          # its middle (the doorway is 3 m high; the panelling's crown rail is at 3.2)
+
+
+## The chaser bulbs: round the board's frame, outside the text (casino coordinates; labs check them).
+static func sign_bulbs() -> Array:
+	var ax := (L.BDOOR_X0 + L.BDOOR_X1) * 0.5
+	var z := L.HALF.y - 0.13
+	var out: Array = []
+	var hw := SIGN_W * 0.5 - 0.1
+	var hh := SIGN_H * 0.5 - 0.08
+	for i in 12:   # top and bottom rows
+		var x := ax - hw + hw * 2.0 * float(i) / 11.0
+		out.append(Vector3(x, SIGN_Y + hh, z))
+		out.append(Vector3(x, SIGN_Y - hh, z))
+	for k in 3:    # and up the sides
+		var y := SIGN_Y - hh + hh * 2.0 * float(k + 1) / 4.0
+		out.append(Vector3(ax - hw, y, z))
+		out.append(Vector3(ax + hw, y, z))
+	return out
 const RUG := Color(0.18, 0.12, 0.2)          # a plum runner down the walkway
 const PANEL := Color(0.26, 0.16, 0.1)        # darker wood than the main room (it's the back room)
 const PAPER := Color(0.3, 0.12, 0.14)        # oxblood wallpaper
@@ -49,8 +71,11 @@ static func build(m: Node3D) -> void:
 	for side in [[x0 - t * 0.5, "x"], [x1 + t * 0.5, "x"], [z1 + t * 0.5, "z"]]:
 		var p: float = side[0]
 		var along_z: bool = side[1] == "x"
-		var ln := (d + t * 2.0 + 0.4) if along_z else (w + t * 2.0)
-		var mid := Vector3(p, 0, cz - 0.2) if along_z else Vector3(cx, 0, p)
+		# (the side walls start inside the main room's south wall, z 12..12.4: they used to start at z 11.6 and
+		# stuck 0.4 m out into the main room as a tall dark post by the stairs, right across the door's neon sign)
+		var zs := L.HALF.y + 0.2
+		var ln := (z1 + t - zs) if along_z else (w + t * 2.0)
+		var mid := Vector3(p, 0, (zs + z1 + t) * 0.5) if along_z else Vector3(cx, 0, p)
 		var sz := func(h: float) -> Vector3: return Vector3(t, h, ln) if along_z else Vector3(ln, h, t)
 		Build.box(m, sz.call(1.1), c + mid + Vector3(0, 0.55, 0), PANEL)
 		Build.box(m, sz.call(L.WALL_H - 1.1), c + mid + Vector3(0, 1.1 + (L.WALL_H - 1.1) * 0.5, 0), PAPER)
@@ -86,33 +111,33 @@ static func _door(m: Node3D) -> void:
 		Build.box(m, Vector3(aw + 0.16, 0.16, 0.08), c + Vector3(ax, L.BDOOR_H, z + s), L.BRASS, Vector3.ZERO, false)
 	if Net.dedicated:
 		return
-	Build.box(m, Vector3(4.2, 1.0, 0.1), c + Vector3(ax, 3.85, z - 0.06), Color(0.1, 0.06, 0.08), Vector3.ZERO, false)
-	var sign := L.neon(m, NAME, c + Vector3(ax, 3.92, z - 0.13), 84, Color(1.0, 0.45, 0.3), 180.0)
+	# The sign (2026-12-04, the owner's playtest: the 84 px neon ran off its 4.2 m board, the chaser bulbs ran
+	# through the subtitle and the annex wall's end stood across the "H"): a board SIGN_W x SIGN_H with a brass
+	# frame, both lines sized to fit inside it (Build.fit_font), and the bulbs round the frame, never on the text.
+	var sc := c + Vector3(ax, SIGN_Y, z)
+	Build.box(m, Vector3(SIGN_W + 0.12, SIGN_H + 0.12, 0.06), sc + Vector3(0, 0, -0.04), L.BRASS, Vector3.ZERO, false)
+	Build.box(m, Vector3(SIGN_W, SIGN_H, 0.1), sc + Vector3(0, 0, -0.08), Color(0.1, 0.06, 0.08), Vector3.ZERO, false)
+	var inner := Vector2(SIGN_W - 0.5, SIGN_H - 0.3)
+	var fs := Build.fit_font(NAME, Vector2(inner.x, inner.y * 0.62), 0.01, 32, 84)
+	var sign := L.neon(m, NAME, sc + Vector3(0, inner.y * 0.18, -0.15), fs, Color(1.0, 0.45, 0.3), 180.0)
 	sign.name = "BackRoomSign"
-	var sub := L.neon(m, "v  CRAPS  &  SNAIL DERBY  v", c + Vector3(ax, 3.48, z - 0.13), 34, Color(0.6, 1.0, 0.5), 180.0)
+	var fs2 := Build.fit_font(SUB, Vector2(inner.x, inner.y * 0.3), 0.01, 16, 40)
+	var sub := L.neon(m, SUB, sc + Vector3(0, -inner.y * 0.33, -0.15), fs2, Color(0.6, 1.0, 0.5), 180.0)
 	sub.name = "BackRoomArrow"
-	for i in 14:
-		var u := float(i) / 13.0
-		var p := Vector3(ax - 2.0 + u * 4.0, 4.32 if i % 2 == 0 else 3.38, z - 0.13)
-		var b := L.glow(m, Vector3(0.09, 0.09, 0.05), c + p, Color(1, 0.85, 0.4), 3.0)
+	var bulbs := sign_bulbs()
+	for i in bulbs.size():
+		var b := L.glow(m, Vector3(0.08, 0.08, 0.05), c + (bulbs[i] as Vector3), Color(1, 0.85, 0.4), 3.0)
 		b.name = "BackChaser%d" % i
 	var back := L.neon(m, "<  BACK TO THE FLOOR", c + Vector3(ax, 3.55, z + 0.47), 36, Color(1.0, 0.55, 0.75))
 	back.name = "BackRoomBack"
 
 
-## Lounge bits: club chairs and a standing ashtray in the corners, framed snail portraits, lamps on cables.
+## Lounge bits: framed snail portraits, plants, lamps on cables (the club chairs: casino/lounge.gd).
 static func _decor(m: Node3D) -> void:
 	if Net.dedicated:
 		return
 	var c := L.C
-	# club chairs (visual: the floor stays the floor) round a little table in the south-east and north-west corners
-	for grp in [[Vector3(-3.6, 0, 28.9), 200.0], [Vector3(-14.0, 0, 13.6), 30.0]]:
-		var o: Vector3 = grp[0]
-		var yaw: float = grp[1]
-		Build.model(m, "furniture/loungeChair", c + o, Vector3(0, 0.9, 0), yaw)
-		Build.model(m, "furniture/loungeChair", c + o + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(1.2, 0, 0), Vector3(0, 0.9, 0), yaw)
-		Build.cyl(m, 0.12, 0.9, c + o + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(0.6, 0.45, 0.6), L.BRASS, Vector3.ZERO, false)   # a standing ashtray
-		Build.cyl(m, 0.2, 0.05, c + o + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(0.6, 0.92, 0.6), Color(0.15, 0.15, 0.16), Vector3.ZERO, false)
+	# (the club chairs and their standing ashtrays are casino/lounge.gd seats now: you can sit in them, 2026-12-04)
 	# framed "past champions": a snail in each racing colour, along the west wall
 	var cols := [Color(1, 0.4, 0.4), Color(0.4, 0.7, 1), Color(1, 0.85, 0.3), Color(0.6, 1, 0.5)]
 	for i in 4:

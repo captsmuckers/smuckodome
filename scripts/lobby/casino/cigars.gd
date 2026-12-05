@@ -20,7 +20,7 @@ const PUFF_GAP := 2.0         # a puff at most this often ({use})
 const AUTO := Vector2(8.0, 14.0)   # an idle puff every this many seconds
 const SMOKE_LAYER := 1 << 18  # render layer 19: cigar smoke (casino.gd's close camera leaves it out)
 const STAND_X := 10.88        # casino coordinates: the humidor's middle, at the bar front
-const STAND_Z := 9.3
+const STAND_Z := 6.0          # (just past the drink rail's bell, at the counter's south end; 9.3 on the old 16 m counter)
 const TILT := 30.0
 
 var lit := {}                 # server: pid -> {"left": seconds, "seq": puffs, "auto": seconds to the next idle puff, "cd"}
@@ -101,6 +101,13 @@ func build() -> void:
 
 # ------------------------------------------------------------------ server
 
+## Away from any game and any game's seat (a chair, a stool, a booth in the lounge is fine: it's a cigar lounge).
+func _free_hands_here(pid: int) -> bool:
+	var tid := str(casino.seats.get(pid, {}).get("tid", ""))
+	var inside := str(btn.in_of(pid).get("tid", ""))
+	return (tid == "" or tid == "lounge") and (inside == "" or inside == "lounge" or inside == "cigar")
+
+
 func server_start() -> void:
 	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
 
@@ -178,7 +185,7 @@ func tick(dt: float) -> void:
 			continue
 		# {use} with empty hands, away from any game, the exit and a seat: a puff
 		if (pressed(pid) & 8) and float(c.cd) <= 0.0 and p.grab_target == null and p.knocked <= 0.0 and p.vehicle == null \
-				and btn.in_of(pid).is_empty() and not casino.seats.has(pid) and not L.at_exit(p.global_position) and not L.on_door(p.global_position):
+				and _free_hands_here(pid) and not L.at_exit(p.global_position) and not L.on_door(p.global_position):
 			puff(pid)
 		elif float(c.auto) <= 0.0:
 			puff(pid)

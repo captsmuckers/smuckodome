@@ -219,8 +219,8 @@ func build() -> void:
 		_puck.rotation_degrees.x = -90
 		_puck.pixel_size = 0.004
 		_puck.outline_size = 0
-	# Cousin Dale with his hook stick
-	L.npc(self, "character-male-d", L.at(Vector3(hi.x + 0.8, 0, c.z)), -90.0)   # (behind the back wall, facing the pit)
+	# (2026-12-04, the owner: "the npcs in here are just standing around and it's weird, just remove them": Cousin
+	# Dale's figure is gone; "Dale rolls" is still the house rolling for a shooter who sits on the dice)
 	# (2026-11-29: no floating board over the pit: the point is on the puck, the roll / shooter / your bets
 	# on each console's table LED, the rules on the {scores} card)
 

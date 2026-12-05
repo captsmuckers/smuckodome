@@ -18,6 +18,7 @@ const FixLab = preload("res://scripts/lobby/casino/fix_lab.gd")
 const FairLab = preload("res://scripts/lobby/casino/fair_lab.gd")
 const PassLab = preload("res://scripts/lobby/casino/pass_lab.gd")
 const PinLab = preload("res://scripts/lobby/casino/pinball_lab.gd")
+const LoungeLab = preload("res://scripts/lobby/casino/lounge_lab.gd")
 
 var t := 0.0
 var _prev := -1.0
@@ -90,12 +91,16 @@ func tick(dt: float) -> void:
 		PassLab.run(self)   # (the polish and bug pass, round 2: casino/pass_lab.gd)
 	elif PinLab.handles(Net.lab):
 		PinLab.run(self)    # (COSMIC COOKOUT, the pinball: casino/pinball_lab.gd)
+	elif LoungeLab.handles(Net.lab):
+		LoungeLab.run(self) # (2026-12-04: the lounge seats, the new bar, the Back Room sign, my own labels: casino/lounge_lab.gd)
 	elif t > 1.0:
 		m["unknown"] = Net.lab
 		_report(false)
 
 
 func _limit() -> float:
+	if LoungeLab.handles(Net.lab):
+		return 150.0
 	if PinLab.handles(Net.lab):
 		return 1500.0   # (game time: a whole bot game at the machine, or the net lab's real-time game)
 	return 9999.0 if Net.lab in ["casino_show", "casino_bj_show"] else (1500.0 if Net.lab in ["casino_dice", "casino_load"] else (300.0 if Net.lab == "casino_pay" else 90.0))
@@ -3210,7 +3215,8 @@ func _casino_enter() -> void:
 			_en_hover_at(red)
 			if float(_en.t) > 0.5:
 				m["jump_out"] = [BT.at.is_empty(), BT.in_of(1).is_empty(), casino.cam_by, BT.hover.begins_with("@roulette|")]
-				m["my_labels_back"] = me.find_children("*", "Label3D", true, false).filter(func(l): return (l as Label3D).layers == casino.SELF_LAYER).size()
+				# (my body is back on the screen; my own labels stay off it anywhere in the casino since 2026-12-04)
+				m["my_labels_back"] = me.find_children("*", "VisualInstance3D", true, false).filter(func(l): return not l is Label3D and (l as VisualInstance3D).layers == casino.SELF_LAYER).size()
 				BT._rate.clear()
 				m["jump_press"] = BT.press(1, "roulette", "c1.k5")
 				BT.ask_enter("@roulette|c1")

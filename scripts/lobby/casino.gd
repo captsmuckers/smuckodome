@@ -42,6 +42,8 @@ const TABLES := [
 	["Pinball", "res://scripts/lobby/casino/pinball.gd"],   # COSMIC COOKOUT (Rec Room, north wall)
 	# THE HUMIDOR at Earl's bar: cigars (cosmetic; 2026-12-03)
 	["Cigars", "res://scripts/lobby/casino/cigars.gd"],
+	# THE LOUNGE: every seat you can sit in (bar stools, the snug, club chairs) and the jukebox (2026-12-04)
+	["Lounge", "res://scripts/lobby/casino/lounge.gd"],
 ]
 const SAVE_EVERY := 5.0
 const BET_RATE := 8           # bet RPCs a second, most
@@ -701,7 +703,7 @@ const SMOKE_SPOTS := [Vector3(-12.6, 1, -3.0), Vector3(-12.6, 1, -0.75), Vector3
 	Vector3(-10.46, 1, 4.2), Vector3(-12.0, 1, 0.9),   # (poker places 0 and 4)
 	Vector3(4.55, 1, 15.8), Vector3(4.55, 1, 21.2), Vector3(13.05, 1, 15.8), Vector3(13.05, 1, 21.2), Vector3(6.27, 1, 24.82), Vector3(7.86, 1, 23.83),
 	Vector3(9.74, 1, 23.83), Vector3(11.33, 1, 24.82),   # (these 8: the Rec Room's machines and Balloon Pop stations)
-	Vector3(-5.4, 1, 23.6), Vector3(-9.8, 1, 23.6), Vector3(10.13, 1, 9.3)]   # (the Back Room's derby consoles 1 and 3; the humidor)
+	Vector3(-5.4, 1, 23.6), Vector3(-9.8, 1, 23.6), Vector3(10.13, 1, 6.0)]   # (the Back Room's derby consoles 1 and 3; the humidor)
 
 
 func _smoke_tick(dt: float) -> void:
@@ -930,16 +932,22 @@ func stand(p, knocked := false) -> void:
 		return
 	var xf: Transform3D = s.xf
 	if not knocked:
-		mode.respawn(p, xf.origin + xf.basis.z * 0.7 + Vector3.UP * 0.1)
+		var t = tables.get(s.tid)
+		if t != null and t.has_method("stand_spot"):
+			mode.respawn(p, t.stand_spot(int(s.idx)))   # (a chair: up in front of it, not back through it)
+		else:
+			mode.respawn(p, xf.origin + xf.basis.z * 0.7 + Vector3.UP * 0.1)
 	if tables.has(s.tid) and tables[s.tid].has_method("on_stand"):
 		tables[s.tid].on_stand(p.peer_id, int(s.idx))
 
 
-func _hold(p, xf: Transform3D) -> void:
+func _hold(p, xf: Transform3D, lock := true) -> void:
 	p.global_transform = xf
 	p.linear_velocity = Vector3.ZERO
 	p.angular_velocity = Vector3.ZERO
 	p.facing = -xf.basis.z
+	if not lock:
+		return   # (a lounge seat: your hands are your own, a drink, a slap)
 	p.grab_lock = true                    # no grabbing while seated (the grab button is the table's)
 	p.slap_cd = maxf(p.slap_cd, 0.1)      # nor slapping (the slap button is the table's)
 
@@ -965,11 +973,12 @@ func _tick_seats() -> void:
 		if p == null or not is_instance_valid(p):
 			seats.erase(pid)
 			continue
-		if pressed_of(pid) & 8:
+		var lounge := str(seats[pid].tid) == "lounge"   # (a chair, a stool: {jump} stands you up, {use} still sips)
+		if not lounge and pressed_of(pid) & 8:
 			_pressed[pid] = pressed_of(pid) & ~8   # (the table doesn't see this use)
 			stand(p)
 			continue
-		_hold(p, seats[pid].xf)
+		_hold(p, seats[pid].xf, not lounge)
 
 
 # ------------------------------------------------------------------ client state
@@ -1084,6 +1093,8 @@ func seat_prompt(p) -> String:
 	if s.is_empty() or not tables.has(s[0]):
 		return ""
 	var txt: String = tables[s[0]].seat_prompt(p)
+	if txt == "-":
+		return "="   # (nothing: a machine entered from the seat shows its own key chips)
 	return "=" + (txt if txt != "" else "{use} stand up")
 
 
@@ -1286,6 +1297,8 @@ func _hide_me(on: bool, labels := true) -> void:
 	if how > 0:
 		_rehide()
 		(game.rig.close_cam as Camera3D).cull_mask &= ~SELF_LAYER
+		if game.rig.cam != null:
+			(game.rig.cam as Camera3D).cull_mask &= ~SELF_LAYER   # (the orbit camera too: my labels anywhere in here)
 
 
 func _unhide() -> void:
@@ -1297,6 +1310,8 @@ func _unhide() -> void:
 	_body_hidden = false
 	if game != null and is_instance_valid(game) and game.rig != null:
 		(game.rig.close_cam as Camera3D).cull_mask |= SELF_LAYER
+		if game.rig.cam != null:
+			(game.rig.cam as Camera3D).cull_mask |= SELF_LAYER
 
 
 func _rehide() -> void:
@@ -1445,8 +1460,23 @@ func _cam_tick() -> void:
 		rig.override_xf = xf
 		_cam_owned = true
 		cam_by = str(f[0])
-	elif _cam_owned:
-		_cam_release()
+	else:
+		if _cam_owned:
+			_cam_release()
+		# (2026-12-04, the owner: your own CHAMPION / LOSER title "covers signs" in the normal view too: anywhere in
+		# the casino your own floating labels are off your own screen; everyone else still sees them)
+		_hide_me(false, me_in_casino())
+		if _hide_how > 0 and Engine.get_process_frames() % 20 == 0:
+			_rehide()   # (a new title, a buzz mark: hide it too)
+
+
+## Client: my own player is down here (in the casino, or seated at one of its seats).
+func me_in_casino() -> bool:
+	var pid := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
+	var p = game.players_by_peer.get(pid) if game != null else null
+	if p == null or not is_instance_valid(p):
+		return false
+	return L.inside(p.global_position) or not me.get("seat", []).is_empty()
 
 
 func _cam_release() -> void:

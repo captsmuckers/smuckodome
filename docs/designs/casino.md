@@ -149,6 +149,14 @@ says what to press, the table state is shown **on a world board above the table*
 and up) get a single casino-wide line, at most one every 10 s.
 
 ### Cast (NPCs; simple Kenney character dummies with a few animations)
+**As built, 2026-12-04: only Earl is in the room.** The owner: "the npcs in here are just standing around and it's
+weird, just remove them", then "leave Earl, he's the bartender so it's fine". The standing figures of Grandma (behind
+blackjack), Aunt Dot (by the wheel), Cousin Dale (behind the craps pit), the cashier, Uncle Rick (at the Back Room
+door) and the Regulars (the slot watcher, the bar fly, the sleeper slumped over the bar with his "Z z z") are gone.
+Nothing hung off them: the games, buttons and labels are on the tables, so no function moved. Their names live on
+where they're words, not people (Grandma's pity stack, "Dale rolls" for a shooter who sits on the dice, Uncle Rick
+throwing a troublemaker out). Earl stands in the aisle behind his counter by the taps (casino/decor.gd `_earl`).
+(The plan below is the original cast.)
 - **Grandma**: the house. She deals blackjack (and poker later), hands out the pity stack, and glares.
 - **Grandpa Earl**: the bartender. He's half deaf: press {use} at the bar to order, **or just shout** (the server's voice
   `level(pid)` above a threshold while you're at the bar) to jump the queue. "WHAT? OH, A SUDS."
@@ -499,7 +507,7 @@ hover label of the aimed button).
   the foot of the stairs (x -6.6..-3.0, 3 m high), so it's the first thing on your left as you come down. A dim,
   smoky sports-book lounge: darker panelling, oxblood wallpaper, the same plaster and pressed tin up to the ceiling,
   "THE BACK ROOM" in red neon over the door with "v CRAPS & SNAIL DERBY v" and chaser bulbs, "< BACK TO THE FLOOR"
-  inside. Uncle Rick minds the door (he used to stand by the stairs). A plum runner from the door down the east side
+  inside. (Uncle Rick minded the door until the standing NPCs went, 2026-12-04.) A plum runner from the door down the east side
   and across the room between the games; club chairs with a standing ashtray in two corners, framed snail champions on
   the west wall, green lamp shades, warm pools of light.
 - **Inside:** craps in the north half (consoles on its north rail facing the door side, Dale behind the padded east wall),
@@ -508,6 +516,41 @@ hover label of the aimed button).
   it; `Layout.wall_box()` takes in all three rooms; UNSTUCK from it goes to the foot of the stairs, like the Rec Room.
 - **Labs:** `casino_layout` (no overlaps, the "back_room" and "ne_floor" walkways), `walls_lobby`, `unstuck_casino`,
   `casino_derby_net`, `casino_dice` (the pit works where it is).
+
+- **The sign, fixed 2026-12-04** (the owner's playtest screenshot: the neon ran off its board, a dark post cut through
+  the "H" and the chaser bulbs ran through the subtitle). The post was the Back Room's own east wall: it started at
+  z 11.6 and stuck 0.4 m out of the main room's south wall, full height, right by the stairs (the Rec Room's west wall
+  did the same by the stairs' other side). Both annexes' side walls now start inside the main wall (z 12.2). The sign
+  is a 4.6 x 1.3 m board in a brass frame (`back_room.gd` SIGN_W / SIGN_H / SIGN_Y), both lines sized to fit inside it
+  with `Build.fit_font`, and 30 chaser bulbs round the frame (`sign_bulbs()`), none on the text. Lab `casino_sign`.
+- **The club chairs** are lounge seats now (section 3.19): you can sit in them.
+
+### 3.19 THE LOUNGE: seats you can sit in, and the jukebox (as built 2026-12-04)
+- **Why:** the owner, "i see these chairs in the casino back room but i cant sit". Every chair, stool and bench in the
+  casino is a seat now (`casino/lounge.gd`, table id `lounge`; the furniture is `casino/decor.gd`); nothing that looks
+  sittable is left that isn't. (The slot machines' stools are part of the machines' placeholder cabinets: you play
+  standing at the console, as before.)
+- **19 seats:** EARL'S 8 bar stools (5 along the drink rail, 3 at the counter's north return), THE SNUG's booth (4
+  places on two high-backed benches), 3 club chairs in the jukebox corner, and 4 club chairs in THE BACK ROOM (two
+  watching the derby, two by the craps pit, each pair with a standing ashtray).
+- **Sitting** is the casino's own seat (`casino.sit` / `stand`, like the pinball's lockdown bar), so there's no floor
+  pad: each seat is a machine-button PLAY zone. Aim at it and LEFT-CLICK ("[LMB] Sit" under the crosshair: tables
+  can say what the click does, `play_label(place)` in buttons.gd); you're put in the seat in the sit pose (everyone
+  sees it: the server sends who sits where and each peer plays player.gd's sit animation on that player). **{jump}
+  stands you up** (beside the stool away from the counter, out of the booth's open end, beside a chair at a table,
+  else in front of the chair); clicking another free seat moves you over. A taken seat refuses (`owner_of`).
+- **Seated, your hands are your own:** you can click the drink rail from a stool (its camera, its buttons; the first
+  {jump} leaves the rail, the next stands you up), pick up the mug Earl slides to you and sip it with {use} (a lounge
+  seat doesn't take {use}), and smoke: {use} with empty hands puffs your cigar in any lounge seat.
+- **Fair play:** nobody's gambling in a lounge seat, so it isn't guarded (`fair.gd` OPEN_TABLES has "lounge"): a slap
+  knocks you off your stool. Hijinks at the side spots, as the owner asked.
+- **The jukebox** (south of the bar, against the east wall): a rounded wood cabinet with neon tubes, records behind
+  the glass and one big NEXT button; LEFT-CLICK it and the casino's music moves on to another track for everyone
+  inside (`Audio.skip_track()` on each client), at most once every 6 s whoever clicks. Light hijinks, and the room's
+  music is everyone's anyway.
+- **Labs:** `casino_lounge` (every seat: sit, pose, facing, not guarded, stand up clear of anything solid; taken; moving
+  over; order from a stool, the mug stops by you, three sips seated; slapped off; a cigar puffed in a chair; the
+  jukebox and its cooldown).
 
 ### 3.18 COSMIC COOKOUT (pinball; Rec Room, north wall east of the archway; as built 2026-12-04)
 The owner (2026-12-04): "a pinball game in the casino... like an actual pinball game with lights and sounds".
@@ -582,8 +625,42 @@ flipper end, a meatball planet, a moon barbecue on the backglass).
 
 ## 4. The bar ("EARL'S")
 
+### The 2026-12-04 redesign (as built)
+- **Why:** the owner, "now that the snail race has moved from the bar, EARL'S is way too long. we should redesign this
+  bar and make better use of the space." The counter was 16 m along the east wall, built for the derby track; with the
+  derby in the Back Room it was mostly empty length. And the art direction: off the kids' / toys' look toward "stylized
+  and chunky with real detail and shading" (docs/designs/art_direction.md), so a real dive / cocktail bar.
+- **The shape:** an L (`Layout` BAR_Z0 -1.4 .. BAR_Z1 6.8, RET_X1 14.4; built by `casino/decor.gd bar()`). The counter
+  runs 8.2 m along the east side, its drink rail and 5 stools facing west; at its north end it turns east to the back
+  bar as a 2.4 m return with 3 more stools and THE CORNER, a short second rail (an LED, SUDS, PACIFICO, WATER, COFFEE;
+  buttons `k0.r<drink>`, a place of its own with its own PLAY zone that anyone may share, buttons.gd `shared_place`)
+  because the main rail is round the corner out of their sight. Earl slides a corner order across
+  the return to you. Mahogany with raised panels between pilasters, a dark kick plate, brass foot rails on brackets, a
+  padded leather bumper along the return, a slick varnished top (mugs still slide).
+- **The back bar** (against the east wall, x 14.3..15): a lower cabinet with doors and brass pulls, three bays of smoky
+  mirror in gilt frames between wood columns, three lit glass shelves of bottles in each (mixed shapes and colours,
+  labels, caps; amber strip lights under the shelves), a cornice with a glow under it, and EARL'S in big amber neon on
+  the dark wall above with a pink tube under it. On the counter: a four-handle beer tap tower with a drip tray, the tip
+  jar; a brass till on the back bar; four brass pendant lamps over the counter. Earl stands in the aisle by the taps.
+- **The drink rail** is the same machine buttons, packed tighter (14 items 0.46 m apart, two LEDs) so it fits the
+  shorter counter; the humidor moved up to the counter's new south end (z 6.0).
+- **The freed floor:** north of the bar, **THE SNUG**: a leather booth against the east wall (two high-backed channel-
+  tufted benches facing over a long table, a low pendant lamp, a framed print, a candle in red glass, "THE SNUG" in
+  neon). South of it, **the jukebox corner**: three club chairs round a low brass-rimmed table and the JUKEBOX. Why:
+  the casino had nowhere to just hang out. Every other spot is a game; the owner plays this with friends on a weekend
+  while drinking, so a place to sit with a drink and a cigar between games, next to the bar, is what the room lacked.
+  It's also where the side-spot hijinks belong (a slap off a stool, a song changed on everyone), away from the
+  gambling. A dartboard or another mini-game was the alternative; it would be one more game to stand at, not a place
+  to sit, and the Rec Room already has those.
+- **Labs:** `casino_bar` (the counter's length, the rail on it, the humidor, every drink orders from its spot and is
+  served, the bell, the mug reaches a west stool and a return stool, every stool is "at the counter", Earl in the
+  aisle in nothing solid), `casino_lounge`, `casino_drinks`, `drunk`, `casino_layout`.
+- **A grab bug it found:** with the rail packed tighter and stools beside it, a real client couldn't pick up the mug
+  Earl slid to them (`casino_drinks`): player.gd's grab query takes the first 32 bodies round you, and the buttons' and
+  PLAY zones' picking-only bodies (physics layers 22-23) filled them before the mug. The query now skips those layers.
+
 ### Ordering and drinking
-- A 12 m counter along the east wall (with the Snail Derby track inlaid), 8 stools that are seats like the blackjack chairs, a
+- *(The original bar, before the 2026-12-04 redesign above:)* A 12 m counter along the east wall (with the Snail Derby track inlaid), 8 stools that are seats like the blackjack chairs, a
   back shelf of glowing bottles (generic toy bottles: **no real brands, no real drink names**), a neon "EARL'S" sign and
   a tip jar.
 - **The drink rail (as built, 2026-11-29, machine buttons; the order spots painted on the floor are gone):** a slanted ledge
@@ -774,6 +851,13 @@ THANKS YOU". Water and coffee are on the menu and free or cheap.
   on the dedicated server.
 - **Sound:** a quiet lounge loop (own track, low volume, only inside), slot jingles, the roulette ball rattle, the dice clatter,
   Earl's grumbles. Every sound is 3D at its table so the room has a soundscape, not a wall of noise.
+
+### Your own labels (as built, 2026-12-04)
+The owner: your own CHAMPION / LOSER title "covers signs" in the normal view, not only on the machine cameras. Anywhere
+in the casino (or seated at one of its seats) your own floating labels (the title, the name tag, your buzz marks) are
+on render layer 20 (`SELF_LAYER`), which neither the orbit camera nor the close camera draws while you're down here;
+everyone else still sees them, your body is drawn as usual, and up in the yard it all comes back. Lab `casino_selftag`;
+`casino_enter` checks your body comes back after a machine.
 
 ### The game camera (as built, 2026-11-28 playtest: "camera should focus on the game when active")
 Every table frames its game while you play it and gives the orbit camera back the moment you stop:
@@ -1054,7 +1138,10 @@ between players, so it's the only place that needs anything: **free chips stay f
    driven only through Input actions and its camera, for what labs with the host as the player can't see:
    `casino_drinks` (every bar item ordered, picked up and drunk), `casino_cigar_net`, `casino_derby_net`.
    `casino_cigar` is the humidor's own lab.
-8. **The pinball** (`casino/pinball_lab.gd`): `casino_pinball` (the flippers hit all along, no tunnelling at the speed
+8. **2026-12-04 pass** (`casino/lounge_lab.gd`): `casino_lounge` (section 3.19), `casino_bar` (section 4),
+   `casino_sign` (the Back Room sign fits its board, no bulb on the text, nothing drawn between it and the main floor,
+   the foot of the stairs, the stairs or the landing, and the doorway is a clear 2 m lane), `casino_selftag` (below).
+9. **The pinball** (`casino/pinball_lab.gd`): `casino_pinball` (the flippers hit all along, no tunnelling at the speed
    cap, plunger + skill shot, every feature scores in bot games, multiball + jackpot, tilt, drain + ball save, the
    paytable's return at three bot skills, keyboard and pad bits, a whole game through the server path, fair play,
    leaving mid-game); `casino_pinball_net` (two real clients over ENet: the player's prediction, a watcher's view and

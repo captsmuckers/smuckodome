@@ -467,7 +467,7 @@ func _free(pid: int, tid: String, place: String) -> bool:
 		var o := int(h.owner_of(place))
 		if o != 0 and o != pid and game.players_by_peer.has(o):
 			return false
-	if place == "":
+	if place == "" or (h != null and h.has_method("shared_place") and h.shared_place(place)):
 		return true   # (a one-place table: the Big Spin's stand, the bar, the Peg Drop's stand: the table decides)
 	for o in inside:
 		if o != pid and str(inside[o].tid) == tid and str(inside[o].place) == place:
@@ -872,6 +872,8 @@ func _ui_tick() -> void:
 		_ui_name.visible = false
 		_ui_hint.visible = false
 		var txt: String = h.fill_prompt("{grab} Play" + ("  " + nm if nm != "" else ""))   # (one key chip: "[LMB] Play  ROULETTE")
+		if hd0 != null and hd0.has_method("play_label"):   # (a table that isn't a game says what the click does: "[LMB] Sit")
+			txt = h.fill_prompt(str(hd0.play_label(hover.substr(1).get_slice("|", 1))))
 		if txt != play_shown:
 			play_shown = txt
 			h.fill_chips(_ui_row, txt, 20)

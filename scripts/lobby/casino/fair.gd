@@ -17,7 +17,8 @@ extends Node
 ##           your console is hidden from it, on your screen only: nobody can stand in your face.
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
-const OPEN_TABLES := ["bar"]     # entering these doesn't guard you (Earl's rail: the hijinks corner)
+const OPEN_TABLES := ["bar", "lounge"]   # entering (sitting in) these doesn't guard you (Earl's rail, the bar stools and
+                                         # the lounge chairs: the hijinks corner; nobody's gambling there)
 const NEAR := 4.5                # exceptions with bodies this close to a protected one (checked 10 times a second)
 const VEIL_CONE := 0.62          # tan of the veil cone's half angle (about 32 degrees)...
 const VEIL_R0 := 0.45            # ...plus this much round the camera itself
@@ -46,7 +47,8 @@ func tick(dt: float) -> void:
 		if not OPEN_TABLES.has(str(casino.btn.inside[pid].tid)):
 			now[pid] = true
 	for pid in casino.seats:
-		now[pid] = true
+		if not OPEN_TABLES.has(str(casino.seats[pid].tid)):
+			now[pid] = true
 	for pid in guarded.keys():
 		if not now.has(pid):
 			_unguard(pid)

@@ -296,7 +296,7 @@ func build() -> void:
 		_rim_mm = _chips_mm(Color(1, 1, 1))
 		# (2026-11-29: no floating board over the wheel: the clock and your result are on the console LEDs;
 		# the rules are on the {scores} card)
-	L.npc(self, "character-female-b", L.at(L.WHEEL + Vector3(L.PLATFORM_R + 0.5, 0, 0.6)), -60.0)
+	# (the croupier figure is gone, 2026-12-04: the owner, "the npcs in here are just standing around... remove them")
 
 
 ## The chip stacks on the felt: one multimesh of stacks (a cylinder, scaled to the stack's height, in its
