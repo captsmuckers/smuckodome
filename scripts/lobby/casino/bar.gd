@@ -1,5 +1,6 @@
 extends "res://scripts/lobby/casino/table.gd"
-## EARL'S: the bar along the east wall, and the Buzz meter (docs/designs/casino.md section 4).
+## EARL'S: the bar on the east side (an L counter since the 2026-12-04 redesign: casino/decor.gd builds it, its
+## stools are casino/lounge.gd seats), and the Buzz meter (docs/designs/casino.md section 4).
 ##
 ## Ordering is the DRINK RAIL (machine buttons, casino/buttons.gd; 2026-11-29, the owner: no floor spots, no
 ## screen text): a slanted ledge along the counter front with a button per drink (its name over it, its price
@@ -110,15 +111,34 @@ func _init() -> void:
 
 # ------------------------------------------------------------------ the drink rail (a ledge along the counter front, facing west)
 ## What sits along the rail, north to south: LEDs, the drinks (DRINKS indices), the bell.
-const RAIL := ["led", 0, 1, 2, 3, "led", 4, 5, 6, 7, "led", 8, 9, 10, "bell"]
-const RAIL_Z0 := -4.2          # casino coordinates: the first item
-const RAIL_GAP := 0.78
+## (2026-12-04, the shorter counter: 14 items 0.46 m apart instead of 15 at 0.78, two LEDs instead of three)
+const RAIL := ["led", 0, 1, 2, 3, 4, 5, "led", 6, 7, 8, 9, 10, "bell"]
+const RAIL_Z0 := -0.95         # casino coordinates: the first item
+const RAIL_GAP := 0.46
 const RAIL_TILT := 35.0
 const RAIL_D := 0.3
 
 
 static func rail_z(k: int) -> float:
 	return RAIL_Z0 + k * RAIL_GAP
+
+
+## THE CORNER: a short second rail on the counter's north return, for its stools (the main rail is round the
+## corner, out of their sight): an LED and the four everyday drinks. Buttons "r<drink>", along x, facing north.
+const RAIL2 := ["led", 0, 1, 7, 8]
+const RAIL2_X0 := 11.75
+
+
+static func rail2_c(k: int) -> Vector3:
+	return L.at(Vector3(RAIL2_X0 + k * 0.5, L.BAR_H - 0.16, L.BAR_Z0 - 0.24))
+
+
+static func rail2_n() -> Vector3:
+	return Vector3(0, cos(deg_to_rad(RAIL_TILT)), -sin(deg_to_rad(RAIL_TILT)))
+
+
+static func rail2_d() -> Vector3:   # across the ledge, toward the player (north)
+	return Vector3(0, -sin(deg_to_rad(RAIL_TILT)), -cos(deg_to_rad(RAIL_TILT)))
 
 
 ## The rail item k's centre (world space).
@@ -171,7 +191,7 @@ func build() -> void:
 		var c := rail_c(k)
 		if str(it) == "led":
 			var lk := Keypad.new(btn, self, "led%d." % k, 0, 0, 0)
-			lk.build_led(self, c + n * 0.004, -d, n, 0.5, 0.2)
+			lk.build_led(self, c + n * 0.004, -d, n, 0.42, 0.2)
 			if lk.lim != null:
 				lk.lim_text("YOUR BUZZ AND TAB")
 			leds.append(lk)
@@ -189,6 +209,7 @@ func build() -> void:
 				"size": Vector3(0.28, 0.05, 0.12), "glyph_h": 0.06})
 			if not Net.dedicated:
 				_rail_label(str(dr.name), c - d * 0.095 + n * 0.003, 0.04, col.lightened(0.35), lb)
+	_corner_rail()
 	# the ledge itself (and a collider under it: nobody walks into the rail)
 	Build.collider(self, Vector3(0.36, 0.86, ln), L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.18, 0.43, zc)))
 	if not Net.dedicated:
@@ -207,6 +228,50 @@ func build() -> void:
 		trim.material_override = Build.mat(L.BRASS)
 		trim.transform = Buttons.face(L.at(Vector3(L.BAR_X - L.BAR_D * 0.5 - 0.24, L.BAR_H - 0.16, zc)) + d * (RAIL_D * 0.5) - n * 0.01, n, -d)
 		add_child(trim)
+
+
+## The corner rail on the north return (the same parts as the main rail, turned to face north).
+func _corner_rail() -> void:
+	var n := rail2_n()
+	var d := rail2_d()
+	var lb := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	for k in RAIL2.size():
+		var it = RAIL2[k]
+		var c := rail2_c(k)
+		if str(it) == "led":
+			var lk := Keypad.new(btn, self, "led2.", 0, 0, 0)
+			lk.build_led(self, c + n * 0.004, -d, n, 0.42, 0.2)
+			if lk.lim != null:
+				lk.lim_text("YOUR BUZZ AND TAB")
+			leds.append(lk)
+			continue
+		var dr: Dictionary = DRINKS[int(it)]
+		var col: Color = dr.get("col", Color(0.95, 0.85, 0.3))
+		btn.add(self, "k0.r%d" % int(it), self, Buttons.face(c + d * 0.045, n, -d), {"glyph": "FREE" if int(dr.price) == 0 else str(dr.price),
+			"label": "%s (%s)" % [dr.name, "FREE" if int(dr.price) == 0 else "%d CHIPS" % int(dr.price)], "color": col,
+			"size": Vector3(0.28, 0.05, 0.12), "glyph_h": 0.06})
+		if not Net.dedicated:
+			var l := _rail_label(str(dr.name), c - d * 0.095 + n * 0.003, 0.04, col.lightened(0.35), lb)
+			l.transform = Buttons.face(c - d * 0.095 + n * 0.003, n, -d) * Transform3D(lb, Vector3.ZERO)
+	var ln := RAIL2.size() * 0.5
+	var xc := RAIL2_X0 + (RAIL2.size() - 1) * 0.25
+	Build.collider(self, Vector3(ln, 0.86, 0.36), L.at(Vector3(xc, 0.43, L.BAR_Z0 - 0.18)))
+	if Net.dedicated:
+		return
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(ln, 0.04, RAIL_D)
+	top.mesh = bm
+	top.material_override = Build.mat(L.PANEL.darkened(0.2))
+	top.transform = Buttons.face(L.at(Vector3(xc, L.BAR_H - 0.16, L.BAR_Z0 - 0.24)) - n * 0.02, n, -d)
+	add_child(top)
+	var trim := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(ln, 0.03, 0.03)
+	trim.mesh = tm
+	trim.material_override = Build.mat(L.BRASS)
+	trim.transform = Buttons.face(L.at(Vector3(xc, L.BAR_H - 0.16, L.BAR_Z0 - 0.24)) + d * (RAIL_D * 0.5) - n * 0.01, n, -d)
+	add_child(trim)
 
 
 func _rail_label(text: String, at: Vector3, h: float, col: Color, lb: Basis) -> Label3D:
@@ -263,9 +328,14 @@ func voice_fx(pid: int) -> String:
 	return ["", "tipsy", "drunk", "wasted", "wasted"][level_of(pid)]
 
 
+## At the counter: along its front (the drink rail, the west stools) or at its north return (those stools).
 static func at_counter(pos: Vector3) -> bool:
 	var d := pos - L.C
-	return d.x > L.BAR_X - 2.3 and d.x < L.BAR_X and d.z > L.BAR_Z0 - 0.5 and d.z < L.BAR_Z1 + 0.5 and d.y < 2.5
+	if d.y >= 2.5:
+		return false
+	var front := d.x > L.BAR_X - 2.3 and d.x < L.BAR_X and d.z > L.BAR_Z0 - 0.5 and d.z < L.BAR_Z1 + 0.5
+	var ret := d.x > L.BAR_X - 1.0 and d.x < L.RET_X1 and d.z > L.BAR_Z0 - 1.6 and d.z < L.BAR_Z0
+	return front or ret
 
 
 # ------------------------------------------------------------------ ordering
@@ -312,17 +382,32 @@ func flash(pid: int, text: String, col := Color(1, 0.4, 0.35), secs := 2.5) -> v
 func on_button(pid: int, bid: String) -> void:
 	if bid == "bell":
 		buy_round(pid)
-	elif bid.begins_with("d"):
-		var i := int(bid.substr(1))
+	elif drink_of(bid) >= 0:
+		var i := drink_of(bid)
 		if order(pid, i) == "":
 			flash(pid, "POURING\n%s" % DRINKS[i].name, Color(0.5, 1, 0.45), 2.0)
 
 
 ## Client: a boozy drink isn't lit while Earl has cut me off.
 func button_lit(bid: String) -> bool:
-	if bid.begins_with("d") and int(casino.me.get("cut", 0)) > 0:
-		return float(DRINKS[int(bid.substr(1))].get("buzz", 0)) == 0.0
+	if drink_of(bid) >= 0 and int(casino.me.get("cut", 0)) > 0:
+		return float(DRINKS[drink_of(bid)].get("buzz", 0)) == 0.0
 	return true
+
+
+## The drink a rail button orders: "d<i>" on the main rail, "k0.r<i>" on the corner rail; -1 = not a drink.
+static func drink_of(bid: String) -> int:
+	if bid.begins_with("k0.r"):
+		return int(bid.substr(4))
+	if bid.begins_with("d"):
+		return int(bid.substr(1))
+	return -1
+
+
+## The corner rail is a place of its own ("k0": its own PLAY zone, so the main rail's zone doesn't grow round the
+## L and cover the counter top where the mugs stop), but anyone may be in it at once, like the main rail.
+func shared_place(place: String) -> bool:
+	return place == "k0"
 
 
 func night_row_of(pid: int) -> Dictionary:
@@ -366,6 +451,12 @@ func _serve() -> void:
 		dir = 1.0
 	if absf(tz - EARL_Z) < 0.6:
 		from.z = L.C.z + tz - dir * 0.6
+	var pd: Vector3 = p.global_position - L.C
+	if pd.z < L.BAR_Z0 and pd.x > L.BAR_X - 0.2:
+		# (at the counter's north return: Earl sets it on the return's far edge and slides it across to you)
+		tz = L.BAR_Z0 + 0.2
+		dir = -1.0
+		from = L.at(Vector3(clampf(pd.x, L.BAR_X + L.BAR_D * 0.5 + 0.25, L.RET_X1 - 0.25), L.BAR_H + 0.16, L.BAR_Z0 + 0.62))
 	st.served += 1
 	if d.get("card", false):
 		_spawn_card(pid, from + Vector3(0, 0.02, 0), dir, tz)
@@ -1000,6 +1091,9 @@ func focus_xf(_p):
 	var at: Vector3 = btn.pos_of(id + "|" + str(btn.last_press.bid))
 	if not at.is_finite():
 		return null
+	if str(btn.last_press.bid).begins_with("k0."):   # (the corner rail: from the north, over its buttons)
+		var c2 := Vector3(at.x, L.C.y + L.BAR_H - 0.16, at.z)
+		return {"xf": Transform3D(Basis(), c2 + Vector3(0.0, 0.95, -1.3)).looking_at(c2 + Vector3(0.0, 0.25, 0.8), Vector3.UP), "key": "r"}
 	var k := clampi(int(roundf((at.z - L.C.z - RAIL_Z0) / RAIL_GAP)), 0, RAIL.size() - 1)
 	var c := rail_c(k)
 	return {"xf": Transform3D(Basis(), c + Vector3(-1.3, 0.95, 0.0)).looking_at(c + Vector3(0.8, 0.25, 0.0), Vector3.UP), "key": k}

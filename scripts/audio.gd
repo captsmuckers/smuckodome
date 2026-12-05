@@ -373,6 +373,12 @@ func _next_track(fade: float) -> void:
 	_fade(_mcur, 0.0, fade)
 
 
+## Move the music set that's playing on to its next track now (the casino's jukebox).
+static func skip_track() -> void:
+	if i != null and i._music_name != "" and not i._mtracks.is_empty() and not i._mp.is_empty():
+		i._next_track(1.2)
+
+
 ## Fade one music player to db over t s (stops it when it reaches silence).
 func _fade(k: int, db: float, t: float) -> void:
 	if _mtw[k] != null:

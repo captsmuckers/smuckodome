@@ -102,6 +102,8 @@ func _process(dt: float) -> void:
 	if _ms() > 200000:
 		_out["timeout"] = true
 		_ok = false
+		if not _notes.is_empty():
+			_out["notes"] = _notes   # (what the client saw, for a timed-out run too)
 		_finish()
 		return
 	if base_lab() == "casino_drinks":

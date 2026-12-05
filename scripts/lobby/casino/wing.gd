@@ -44,8 +44,11 @@ static func build(m: Node3D) -> void:
 	for side in [[x0 - t * 0.5, "x"], [x1 + t * 0.5, "x"], [z1 + t * 0.5, "z"]]:
 		var p: float = side[0]
 		var along_z: bool = side[1] == "x"
-		var ln := (d + t * 2.0 + 0.4) if along_z else (w + t * 2.0)
-		var mid := Vector3(p, 0, cz - 0.2) if along_z else Vector3(cx, 0, p)
+		# (the side walls start inside the main room's south wall, z 12..12.4: they used to start at z 11.6 and
+		# stuck 0.4 m out into the main room as a tall dark post by the stairs, right across the door's neon sign)
+		var zs := L.HALF.y + 0.2
+		var ln := (z1 + t - zs) if along_z else (w + t * 2.0)
+		var mid := Vector3(p, 0, (zs + z1 + t) * 0.5) if along_z else Vector3(cx, 0, p)
 		var sz := func(h: float) -> Vector3: return Vector3(t, h, ln) if along_z else Vector3(ln, h, t)
 		Build.box(m, sz.call(1.1), c + mid + Vector3(0, 0.55, 0), KNOTTY)
 		Build.box(m, sz.call(L.WALL_H - 1.1), c + mid + Vector3(0, 1.1 + (L.WALL_H - 1.1) * 0.5, 0), L.WALLPAPER)

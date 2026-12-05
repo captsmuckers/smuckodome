@@ -1126,6 +1126,9 @@ func _query(center: Vector3, r: float) -> Array:
 	q.shape = s
 	q.transform = Transform3D(Basis(), center)
 	q.exclude = [get_rid()]
+	# (not the picking-only layers 22-23: machine buttons and their PLAY zones (casino buttons.gd, world_buttons). A
+	# bar rail and its stools are dozens of those, and they filled the 32 results before the mug on the counter)
+	q.collision_mask = 0xFFFFFFFF & ~((1 << 21) | (1 << 22))
 	var seen := {}
 	var out: Array = []
 	for h in get_world_3d().direct_space_state.intersect_shape(q, 32):
