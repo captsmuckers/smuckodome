@@ -40,6 +40,7 @@ const Interp = preload("res://scripts/interp.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
 const Procgen = preload("res://games/floor_is_lava/procgen.gd")
 const Seeded = preload("res://scripts/procgen/seeded.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
 const META := {
 	"id": "floor_is_lava",
@@ -350,42 +351,23 @@ func build_static() -> void:
 		_lava_node = mi
 	if game == null or game.is_server:
 		_build_layout(_pick_seed())
-		for pid in Net.audience():
-			if pid != 1 and multiplayer.get_peers().has(pid):   # (not labs' stand-ins)
-				rpc_id(pid, "_c_seed", tower_seed)
+		LevelSeed.send_all(self, tower_seed)   # (not labs' stand-ins)
 	# (a client builds the layout when the server says which seed: _c_seed)
 
 
 const PROCGEN_LABS := ["lava_procgen", "lava_seed_net", "lava_seed_client"]
 
 
-## The tower's seed: the practice round's again (game.replay_level "fil:N"), --fil-seed=N / FIL_SEED=N (0 = the
-## classic tower), the classic tower in the labs written for it, else a fresh one (1..999999).
+## The tower's seed (scripts/procgen/level_seed.gd): the practice round's again (game.replay_level "fil:N"),
+## --level-seed=N / LEVEL_SEED, --fil-seed=N / FIL_SEED=N (0 = the classic tower), the classic tower in the
+## lava_* labs written for it, else a fresh one (1..999999).
 func _pick_seed() -> int:
-	var rl := str(game.replay_level) if game != null else ""
-	if rl.begins_with("fil:"):
-		return maxi(int(rl.substr(4)), 0)
-	var forced := forced_seed()
-	if forced >= 0:
-		return forced
-	if Net.lab.begins_with("lava_") and not Net.lab in PROCGEN_LABS:
-		return 0
-	return Seeded.random_seed()
-
-
-## --fil-seed=N on the command line, or FIL_SEED=N in the environment; -1 if neither.
-static func forced_seed() -> int:
-	for a in OS.get_cmdline_user_args():
-		if str(a).begins_with("--fil-seed="):
-			return maxi(int(str(a).substr(11)), 0)
-	if OS.has_environment("FIL_SEED") and OS.get_environment("FIL_SEED").is_valid_int():
-		return maxi(int(OS.get_environment("FIL_SEED")), 0)
-	return -1
+	return LevelSeed.pick(game, "fil", {"classic_labs": "lava_", "seeded_labs": PROCGEN_LABS})
 
 
 ## The pre-game's practice round and a restart build the same tower again (game.replay_level).
 func level_key() -> String:
-	return "fil:%d" % tower_seed if tower_seed >= 0 else ""
+	return LevelSeed.level_key("fil", tower_seed)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1451,8 +1433,8 @@ func _reset_player(p) -> void:
 
 func on_player_spawned(p) -> void:
 	var pid: int = p.peer_id
-	if pid != 1 and Net.players.has(pid) and multiplayer.get_peers().has(pid):
-		rpc_id(pid, "_c_seed", tower_seed)   # late joiners build the same tower (a second copy is ignored)
+	if Net.players.has(pid):
+		LevelSeed.send(self, pid, tower_seed)   # late joiners build the same tower (a second copy is ignored)
 	p.parkour = Net.lab != "lava_moves"
 	if round_n > 0 and phase == "play" and Net.lab != "lava_jump_net":
 		toast[p.peer_id] = true
@@ -2364,12 +2346,12 @@ func extra_results() -> Array:
 
 
 func on_spectator_joined(pid: int) -> void:
-	rpc_id(pid, "_c_seed", tower_seed)
+	LevelSeed.send(self, pid, tower_seed)
 
 
 ## "Tower 482913" (the seed: --fil-seed=482913 builds it again) or "Classic tower".
 func tower_name() -> String:
-	return "Classic tower" if tower_seed == 0 else ("Tower %d" % tower_seed if tower_seed > 0 else "")
+	return LevelSeed.label(tower_seed, "Tower")
 
 
 ## The how-to-play card (Tab), with the tower's number small in its corner chip (no line on the screen).

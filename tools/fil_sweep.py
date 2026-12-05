@@ -10,34 +10,18 @@ For the classic tower (seed 0) and N generated seeds, each run headless on its o
 Prints a table per seed, the averages (generated vs classic) and every floor where bots got stuck: a route
 no bot could climb, or a floor that lost 3+ bots in the match. The validator side (200 seeds, no building) is
 the lava_procgen lab. Ports stay in LAB_PORT .. LAB_PORT+2*(j-1); never point this at 9960-9980.
+Runs through tools/seed_sweep.py (the generic any-mode sweep); this adds the FIL-specific table.
 """
 import argparse
 import json
 import os
 import statistics
-import subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
-from queue import Queue
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seed_sweep  # noqa: E402  (the generic runner: tools/seed_sweep.py)
+
 NF = 7
-
-
-def run(lab, seed, port):
-    cmd = ["timeout", "400", "godot", "--headless", "--path", ROOT, "--fixed-fps", "60", "--", "--host",
-           "--port=%d" % port, "--name=Sweep", "--mode=floor_is_lava", "--lab=" + lab, "--fil-seed=%d" % seed]
-    t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    out = p.stdout + p.stderr
-    line = next((l for l in out.splitlines() if l.startswith("LAB " + lab + " ")), None)
-    errs = sorted({l.strip() for l in out.splitlines() if "SCRIPT ERROR" in l})
-    d = json.loads(line[len("LAB " + lab + " "):]) if line else {"FAIL": "no LAB line"}
-    d["_secs"] = round(time.time() - t0, 1)
-    if errs:
-        d["_errors"] = errs[:3]
-    return d
 
 
 def main():
@@ -47,29 +31,9 @@ def main():
     ap.add_argument("--seeds", default="", help="comma-separated seeds instead of -n")
     ap.add_argument("--json", default="", help="write every result here")
     a = ap.parse_args()
-    base = int(os.environ.get("LAB_PORT", "7810"))
-    if base < 7800 or base + 2 * (a.j - 1) > 7899:
-        sys.exit("LAB_PORT %d..%d is outside the lab range 7800-7899" % (base, base + 2 * (a.j - 1)))
-    seeds = [int(s) for s in a.seeds.split(",") if s] or [(5003 + i * 104729) % 999983 + 1 for i in range(a.n)]
-    jobs = [(lab, s) for s in [0] + seeds for lab in ("lava_routes", "lava_climb")]
-    ports = Queue()
-    for w in range(a.j):
-        ports.put(base + 2 * w)
-
-    def work(job):
-        port = ports.get()
-        try:
-            r = run(job[0], job[1], port)
-        finally:
-            ports.put(port)
-        print("  %-12s seed %-7d %5.1fs %s" % (job[0], job[1], r["_secs"], "FAIL " + str(r["FAIL"]) if "FAIL" in r else "ok"), flush=True)
-        return job, r
-
-    print("fil_sweep: classic + %d seeds, %d runs, %d at a time (ports %d..%d)" % (len(seeds), len(jobs), a.j, base, base + 2 * (a.j - 1)))
-    t0 = time.time()
-    with ThreadPoolExecutor(a.j) as ex:
-        res = dict(ex.map(work, jobs))
-    print("done in %.0f s\n" % (time.time() - t0))
+    ports = seed_sweep.check_ports(int(os.environ.get("LAB_PORT", "7810")), a.j)
+    seeds = [int(s) for s in a.seeds.split(",") if s] or seed_sweep.default_seeds(a.n)
+    res = seed_sweep.sweep("floor_is_lava", ["lava_routes", "lava_climb"], seeds, ports, seed_flag="fil")
 
     def stats(seedset):
         out = {"routes_ok": 0, "routes": 0, "roof": [], "median_floor": [], "len": [], "climb": [[] for _ in range(NF)],

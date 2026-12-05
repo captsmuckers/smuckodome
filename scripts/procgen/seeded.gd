@@ -7,7 +7,9 @@ extends RefCounted
 ##   - iterate Arrays, not Dictionaries, when the order decides anything (Dictionary order is insertion order,
 ##     which is stable, but it is easy to fill one from a network message in a different order);
 ##   - compare peers with layout_hash() (md5 of a canonical string; floats rounded to 1 mm).
-## First user: Floor Is Lava (games/floor_is_lava/procgen.gd). Reach checks: scripts/procgen/reach.gd.
+## First user: Floor Is Lava (games/floor_is_lava/procgen.gd). Reach checks: scripts/procgen/reach.gd. Walk / sight
+## grids: scripts/procgen/walk.gd. Seed choice + network handshake: scripts/procgen/level_seed.gd. Symmetry
+## helpers (mirror_x / mirror_z / rotate_n / ring) at the bottom. Guide: docs/designs/procgen.md.
 
 var rng := RandomNumberGenerator.new()
 var seed_used := 0
@@ -129,3 +131,101 @@ static func _canon(v) -> String:
 				parts.append(str(k) + ":" + _canon(v[k]))
 			return "{" + ",".join(PackedStringArray(parts)) + "}"
 	return str(v)
+
+
+# ------------------------------------------------------------------ symmetry (team-fair / seat-fair layouts)
+# Generate one half (or one 1/n slice) from the stream, then copy it with these: no draws, so they never shift a
+# stream. They take Vector3 (world), Vector2 (x, z: the floor plan, .y is z), Rect2 (x, z floor rects), AABB, or
+# an Array of those (copied element-wise). Yaws are Node3D.rotation.y (radians; facing -Z at 0).
+
+## Mirror across the plane x = `at` (x -> 2*at - x): team A's half -> team B's half on a left / right map.
+static func mirror_x(v, at := 0.0):
+	match typeof(v):
+		TYPE_VECTOR3:
+			return Vector3(2.0 * at - v.x, v.y, v.z)
+		TYPE_VECTOR2:
+			return Vector2(2.0 * at - v.x, v.y)
+		TYPE_RECT2:
+			return Rect2(2.0 * at - v.position.x - v.size.x, v.position.y, v.size.x, v.size.y)
+		TYPE_AABB:
+			return AABB(Vector3(2.0 * at - v.position.x - v.size.x, v.position.y, v.position.z), v.size)
+		TYPE_ARRAY:
+			return (v as Array).map(func(e): return mirror_x(e, at))
+	push_error("Seeded.mirror_x: unsupported %s" % type_string(typeof(v)))
+	return v
+
+
+## Mirror across the plane z = `at` (z -> 2*at - z): a front / back map. For a Vector2 / Rect2 that is .y.
+static func mirror_z(v, at := 0.0):
+	match typeof(v):
+		TYPE_VECTOR3:
+			return Vector3(v.x, v.y, 2.0 * at - v.z)
+		TYPE_VECTOR2:
+			return Vector2(v.x, 2.0 * at - v.y)
+		TYPE_RECT2:
+			return Rect2(v.position.x, 2.0 * at - v.position.y - v.size.y, v.size.x, v.size.y)
+		TYPE_AABB:
+			return AABB(Vector3(v.position.x, v.position.y, 2.0 * at - v.position.z - v.size.z), v.size)
+		TYPE_ARRAY:
+			return (v as Array).map(func(e): return mirror_z(e, at))
+	push_error("Seeded.mirror_z: unsupported %s" % type_string(typeof(v)))
+	return v
+
+
+## The yaw of a thing after mirror_x (it faces the mirrored way): -yaw.
+static func yaw_mirror_x(yaw: float) -> float:
+	return -yaw
+
+
+## The yaw of a thing after mirror_z: PI - yaw (wrapped to -PI..PI).
+static func yaw_mirror_z(yaw: float) -> float:
+	return wrapf(PI - yaw, -PI, PI)
+
+
+## Slice k of n around the Y axis through `center` (k * TAU / n, the same turn as adding it to rotation.y):
+## seat k of n round a table, team k of n in a pinwheel arena. A Rect2 / AABB comes back as the box round
+## its turned corners (exact for quarter turns, n = 2 or 4).
+static func rotate_n(v, k: int, n: int, center := Vector3.ZERO):
+	var a := TAU * float(posmod(k, maxi(n, 1))) / float(maxi(n, 1))
+	match typeof(v):
+		TYPE_VECTOR3:
+			return _snap_v3((v - center).rotated(Vector3.UP, a) + center)
+		TYPE_VECTOR2:
+			var c2 := Vector2(center.x, center.z)
+			return _snap_v2((v - c2).rotated(-a) + c2)   # (x, z): +a about +Y is -a in the x-y plane
+		TYPE_RECT2:
+			var r := Rect2(rotate_n(v.position, k, n, center), Vector2.ZERO)
+			for c in [Vector2(v.end.x, v.position.y), v.end, Vector2(v.position.x, v.end.y)]:
+				r = r.expand(rotate_n(c, k, n, center))
+			return r
+		TYPE_AABB:
+			var b := AABB(rotate_n(v.position, k, n, center), Vector3.ZERO)
+			for e in range(1, 8):
+				b = b.expand(rotate_n(v.get_endpoint(e), k, n, center))
+			return b
+		TYPE_ARRAY:
+			return (v as Array).map(func(e): return rotate_n(e, k, n, center))
+	push_error("Seeded.rotate_n: unsupported %s" % type_string(typeof(v)))
+	return v
+
+
+## The yaw of a thing after rotate_n(.., k, n): yaw + k * TAU / n (wrapped to -PI..PI).
+static func yaw_rotate_n(yaw: float, k: int, n: int) -> float:
+	return wrapf(yaw + TAU * float(posmod(k, maxi(n, 1))) / float(maxi(n, 1)), -PI, PI)
+
+
+## All n copies of v (k = 0 .. n-1; copy 0 is v itself): one per seat / team.
+static func ring(v, n: int, center := Vector3.ZERO) -> Array:
+	var out: Array = []
+	for k in maxi(n, 1):
+		out.append(rotate_n(v, k, n, center))
+	return out
+
+
+# (sin / cos of quarter turns leave 1e-16 crumbs: snap to 1e-6 m so copies compare and hash equal)
+static func _snap_v3(v: Vector3) -> Vector3:
+	return Vector3(snappedf(v.x, 1e-6), snappedf(v.y, 1e-6), snappedf(v.z, 1e-6))
+
+
+static func _snap_v2(v: Vector2) -> Vector2:
+	return Vector2(snappedf(v.x, 1e-6), snappedf(v.y, 1e-6))

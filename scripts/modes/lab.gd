@@ -60,6 +60,11 @@ func server_start() -> void:
 		_done = true
 		get_tree().quit()
 		return
+	if scenario == "procgen_helpers":   # scripts/procgen/helpers_lab.gd: walk.gd, level_seed.gd, Seeded symmetry
+		print("LAB procgen_helpers %s" % JSON.stringify(load("res://scripts/procgen/helpers_lab.gd").run(self)))
+		_done = true
+		get_tree().quit()
+		return
 	var up := Vector2(0, -1)
 	var right := Vector2(1, 0)
 	var left := Vector2(-1, 0)
