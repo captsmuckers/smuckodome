@@ -135,7 +135,72 @@ size, `150 + 45 n` giant, `170 + 50 n` final form. Robot 100 HP.
 `game.gd` (rules, phases, combat, robot, sync, bots), `view.gd` (everything a screen draws: models, hit-stop,
 impact frames, camera shots and shake, phase sky, suits, theme), `labs.gd` (every lab and screenshot setup),
 `look.gd` (kaiju, final form, robot + SUPER cannon, suits, effects), `ui.gd` (title cards, phase strip, bars, sync
-pips, flashes, impact frames, speed lines, cut-ins, the finisher's freeze frame).
+pips, flashes, impact frames, speed lines, cut-ins, the finisher's freeze frame), `procgen.gd` (the procedural
+city: generator + validator, data only).
+
+## Procedural city (2026-12-05)
+The shared pattern is `docs/designs/procgen.md`; this is the second mode on it after Floor Is Lava. The host picks a
+seed (`LevelSeed.pick`, prefix `sentai`), builds the city and sends the seed (`_c_seed` on the mode node); clients
+and spectators build nothing city-shaped until it arrives (late joiners get it in `on_player_spawned` /
+`on_spectator_joined`). `level_key()` = `sentai:N`, so practice -> real match and a restart rebuild the same city.
+`--level-seed=N` / `--sentai-seed=N` / `SENTAI_SEED=N` force one. **Seed 0 is the classic city exactly** (the old
+loop, `RandomNumberGenerator` seed 7041, draw for draw; `sentai_procgen` checks the md5 of every position and size),
+and the classic-city labs (`sentai_*`) stay on it.
+
+**Fixed:** the 5 x 5 grid of 12 m blocks and the streets between them (the bots' `_route` / `_corners` walk them),
+the plaza (YARDRANGER HQ, the heroes' spawn) in the middle, every building on its block's 8.8 m sidewalk square,
+ALLEY 1.2 m between any two buildings, CITY_TARGET 70%, the city's value (within 8%) and its hit points (within 12%).
+
+**Varies:** the kaiju's entry edge (KAIJU_SPAWN turned 0-3 quarter turns about the centre; two kaiju stand +-6 m
+along it, on the streets either side of the spawn block), where SMUCKO TOWER and the two parks go, and every other
+block's type: a cluster of 4 (as classic), two long buildings (6.4-8.8 m, either axis), one big office (5.2-7 m
+square, 5-8.5 m tall), a car park (painted bays and an attendant's booth; at most 2). Sizes, heights and tints
+vary per building; heights are trimmed (x0.85-1.15) toward the classic city's total value.
+
+**Streams:** one plan stream `Seeded(seed, ["plan", attempt])` (rotation, tower, parks, types), then one per block
+`Seeded(seed, ["block", bx, bz, attempt])`. Buildings come out block by block in the classic order (bx, then bz),
+so `city` indices (what `_c_flat_all` sends) are the same on every peer.
+
+**Validator** (`procgen.gd check`, data only; a failure rerolls the whole city with attempt + 1, after 10 attempts
+the seed builds the classic city):
+- `alley`: two buildings closer than 1.2 m, or one off its sidewalk square;
+- `spacing`: SMUCKO TOWER and the parks at least 2 blocks apart (Chebyshev);
+- `total`: the city's value within +-8% of classic; `hits`: its hit points within +-12%;
+- `near`: the value within 15 m (footprint distance) of the kaiju's spawn at most 1.1 x classic's (116.9);
+- `spawn`: no building within 0.5 m of a kaiju spawn spot;
+- `reach`: `walk.gd` grid (0.25 m cells aligned so block-line alleys have free cells, 0.38 m body): every street
+  point (1 m apart), every building face and the spawn spots reachable from the plaza.
+The classic city itself breaks `spacing` (tower next to a park) and `spawn` (the two-kaiju spots at +-8 m stand in
+buildings); it is never validated, only reported.
+
+**Balance changes for generated cities only** (classic numbers unchanged):
+- a long building or an office gets hit points x footprint / 10.24 m2 (a classic building's footprint), so fewer,
+  bigger buildings take as many blows as the small ones they replace;
+- instant flattens (a robot's step, a trip, the breath beam, the final form rising) became CRUSH damage (5, at most
+  once a second per building, `_crush`). Every classic building has at most 5 hit points, so the classic city is
+  flattened exactly as before; a big office takes 2-3 crushes. Before this, generated cities gave the kaiju 7 of 10
+  bot matches (robot steps and the beam took whole offices).
+
+**Numbers** (`sentai_procgen`, 200 seeds, ~31 s alone): 90.5% pass at the first try, 1.11 attempts on average,
+rerolls only for `near` (22), 0 fallbacks, 200 distinct layouts, edges 48/53/45/54, 45-80 buildings (classic 85),
+value 0.94-1.00 x classic, hit points 0.94-1.07 x, deterministic (each seed generated twice). `sentai_seed_net`: a
+joined client and a late joiner (mid-match) report the host's seed, layout hash and collider hash.
+
+Bot sweep (`tools/seed_sweep.py --mode=sentai`), classic vs generated seeds:
+
+| | classic (seed 0) | generated (mean, min-max) |
+|---|---|---|
+| `sentai_city`: buildings flattened by the kaiju in 25 s (heroes idle) | 12 | 8.4 (6-12), 20 seeds |
+| `sentai_city`: city share flattened in 25 s | 0.12 | 0.12 (0.09-0.19), 10 seeds |
+| `sentai_foot`: phase 1 (the heroes beat the idle kaiju), s | 57.1 | 61.5 (48.5-80.8), 20 seeds |
+| `sentai_match`: kaiju wins | 2 of 8 | 5 of 10 |
+| `sentai_match`: match length, s | 311 (289-328) | 293 (224-322) |
+| `sentai_match`: phase 1 (STREET) ends, s | 90 (88-93) | 89 (80-96) |
+| `sentai_match`: city at phase 3 | 45% (39-54) | 48% (33-68) |
+
+Since the routing fix (hero bots walk round the blocks) the classic city is squad-leaning in bot matches (2 of 8;
+it was 3 of 6 before). The kaiju bot's random mood still decides most matches (every kaiju win had mood <= 0.7).
+Watch it in playtests; if generated cities stay kaiju-leaning, tighten `NEAR_CAP` or `HITS_TOL`.
 
 ## Milestones
 - **M1 (done):** the full loop, rough (best of 3 episodes; see "M1 as built").
@@ -292,7 +357,7 @@ Kept and re-timed: `vo_henshin` now goes with the "FIGHT!!" card; `vo_jikai` pla
    its phases on its own; the squad must finish both. Each screen's sky, tint and phase strip follow its own fight.
 2. **Phases read by look, not text:** day / sunset / red-night painted sky, warm / red screen edges, the camera pulled
    out further each phase, a three-step strip (STREET / GIANT / FINAL), and the final form's own silhouette and red
-   light. Phase 1 starts at the north edge of town (its district); later phases use the whole city.
+   light. Phase 1 starts at the north edge of town (its district; a generated city turns that edge); later phases use the whole city.
 3. **The clock:** 7:00, then the city burns (above). The 9:00 machine clock is a backstop for the kaiju.
 4. **Specials use existing buttons:** POSE ({use}) arms the special, the next {slap} fires it; posing after a
    launcher makes it MAX. That ties "poses after a combo power up your next move" to the specials.

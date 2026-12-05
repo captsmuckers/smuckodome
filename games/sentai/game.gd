@@ -46,7 +46,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "26,22,34,0,2,0",
-	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices"],
+	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net"],
 }
 
 const Look = preload("res://games/sentai/look.gd")
@@ -56,6 +56,9 @@ const Labs = preload("res://games/sentai/labs.gd")
 const Interp = preload("res://scripts/interp.gd")
 const Audio = preload("res://scripts/audio.gd")
 const MusicLib = preload("res://scripts/music.gd")
+const Procgen = preload("res://games/sentai/procgen.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 
 # ------------------------------------------------------------------ the match
 const MATCH_T := 420.0           # after this the city burns (BURN_EVERY): the match always ends on a win condition
@@ -184,12 +187,21 @@ const KAIJU := [   # name, skin, belly, spikes
 const FLOOR_HALF := 40.0
 const CITY_HALF := 30.0
 const BLOCK := 12.0
-const KAIJU_SPAWN := Vector3(0, 1, -26)
+const KAIJU_SPAWN := Vector3(0, 1, -26)   # (the classic city's; a generated city turns it: procgen.gd spawn_at)
 const ALLEY := 1.2             # the narrowest gap between a block's buildings (a body is 0.76 m wide)
 const PLAZA := Vector3(0, 1, 0)
 
-var city: Array = []   # [{p, s, v, hp, up, node, body, rubble}] (every peer, from build_static)
+var city: Array = []   # [{p, s, v, hp, up, node, body, rubble}] (every peer, from build_static / _c_seed)
 var city_total := 0.0
+
+# The procedural city (procgen.gd; design doc "Procedural city"). The host picks `level_seed` and sends it (_c_seed);
+# every peer builds the same city from it. Seed 0 = the classic city.
+const SEED_PREFIX := "sentai"
+const PROCGEN_LABS := ["sentai_procgen", "sentai_seed_net"]
+var level_seed := -1          # -1 until known (a client waits for _c_seed)
+var layout := {}              # procgen.gd generate(level_seed)
+var layout_hash := ""         # what was generated (sentai_seed_net compares peers)
+var built_hash := ""          # what was built (the colliders)
 var sky_mats: Array = []   # the painted backdrop's materials (the view repaints them per phase)
 
 # ------------------------------------------------------------------ server state
@@ -279,38 +291,90 @@ func build_static() -> void:
 	# The TV studio stage and the city's base board.
 	Build.box(self, Vector3(FLOOR_HALF * 2 + 20, 1, FLOOR_HALF * 2 + 20), Vector3(0, -0.5, 0), Color(0.18, 0.18, 0.2))
 	Build.box(self, Vector3(CITY_HALF * 2 + 6, 0.06, CITY_HALF * 2 + 6), Vector3(0, 0.03, 0), Color(0.42, 0.42, 0.45), Vector3.ZERO, false)
-	# Sidewalk squares under each block (painted card).
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7041
-	var tints := [Color(0.78, 0.62, 0.42), Color(0.7, 0.55, 0.38), Color(0.82, 0.78, 0.7), Color(0.72, 0.74, 0.78), Color(0.85, 0.7, 0.55), Color(0.6, 0.66, 0.72)]
-	for bx in range(-2, 3):
-		for bz in range(-2, 3):
-			var c := Vector3(bx * BLOCK, 0, bz * BLOCK)
-			Build.box(self, Vector3(BLOCK - 3.2, 0.12, BLOCK - 3.2), c + Vector3(0, 0.06, 0), Color(0.62, 0.62, 0.6), Vector3.ZERO, false)
-			if bx == 0 and bz == 0:
-				_plaza(c)
-				continue
-			if (bx == -1 and bz == 1) or (bx == 2 and bz == -1):
-				_park_block(c)
-				continue
-			if (bx == 1 and bz == -1):
-				_tower(c, 10.5, Color(0.75, 0.75, 0.8), rng)   # SMUCKO TOWER
-				continue
-			for lx in [-1, 1]:
-				for lz in [-1, 1]:
-					var fp := Vector3(rng.randf_range(2.6, 3.8), 0, rng.randf_range(2.6, 3.8))
-					var h := rng.randf_range(2.0, 7.0) * (1.25 if absi(bx) + absi(bz) <= 2 else 1.0)
-					# (2026-12-05: centred 2.2 m out, the wide ones left alleys as narrow as 0.6 m between a block's
-					# four buildings, narrower than a body (0.76 m): a launcher could knock the small kaiju into the
-					# middle of a block where nobody could walk in or out. A wide building now sits further out, so
-					# every alley is at least ALLEY wide; its outer wall still ends on the block's sidewalk.)
-					var at := c + Vector3(lx * maxf(2.2, (ALLEY + fp.x) * 0.5), 0, lz * maxf(2.2, (ALLEY + fp.z) * 0.5))
-					_building(at, Vector3(fp.x, h, fp.z), tints[rng.randi() % tints.size()])
+	# The city: on the server now, on a client when the server says which seed (_c_seed).
+	if game == null or game.is_server:
+		_build_city(LevelSeed.pick(game, SEED_PREFIX, {"classic_labs": "sentai_", "seeded_labs": PROCGEN_LABS}))
+		LevelSeed.send_all(self, level_seed)   # (not labs' stand-ins)
 	_backdrop()
 	wall_in(Vector3(-FLOOR_HALF, -1, -FLOOR_HALF), Vector3(FLOOR_HALF, 30, FLOOR_HALF))
 
 
-func _building(at: Vector3, s: Vector3, tint: Color) -> void:
+## The sidewalk squares, parks, car parks, SMUCKO TOWER and every building, from the seed (procgen.gd; 0 = the
+## classic city). Every peer, once. Buildings come out in the layout's order: `city` indices match on every peer.
+func _build_city(s: int) -> void:
+	if level_seed >= 0:
+		return
+	level_seed = s
+	layout = Procgen.generate(s)
+	var bld: Array = layout.bld
+	var n := 0
+	for bi in layout.blocks.size():
+		var blk: Dictionary = layout.blocks[bi]
+		var c := Procgen.block_center(blk.b)
+		# Sidewalk squares under each block (painted card).
+		Build.box(self, Vector3(BLOCK - 3.2, 0.12, BLOCK - 3.2), c + Vector3(0, 0.06, 0), Color(0.62, 0.62, 0.6), Vector3.ZERO, false)
+		match str(blk.t):
+			"plaza":
+				_plaza(c)
+			"park":
+				_park_block(c)
+			"parking":
+				_lot_block(c, bool(blk.get("lot", false)))
+		while n < bld.size() and int(bld[n].blk) == bi:
+			var e: Dictionary = bld[n]
+			_building(e.at, e.s, e.tint, int(e.hp))
+			if str(e.kind) == "tower" and not Net.dedicated:
+				Build.paint(self, "SMUCKO TOWER", c + Vector3(0, 0.15, 3.9), 64, Color(1, 1, 1))
+			n += 1
+	layout_hash = str(layout.hash)
+	var built: Array = []
+	for b in city:
+		built.append([(b.body as StaticBody3D).position, ((b.body as StaticBody3D).get_child(0).shape as BoxShape3D).size])
+	built_hash = Seeded.layout_hash(built)
+	Net.log_line("SENTAI city %d (%s%s): layout %s built %s" % [s, "classic" if s == 0 else "generated", ", fell back to classic" if bool(layout.fallback) else "",
+		layout_hash.substr(0, 8), built_hash.substr(0, 8)])
+	for i in _cl_flat:   # (a client: flattened buildings the server listed before the seed came)
+		if int(i) < city.size():
+			_show_building(int(i), false, false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed(s: int) -> void:
+	_build_city(s)
+
+
+## The practice round and a restart build the same city again (game.replay_level "sentai:N").
+func level_key() -> String:
+	return LevelSeed.level_key(SEED_PREFIX, level_seed)
+
+
+## "City 482913" (--level-seed=482913 or --sentai-seed=482913 builds it again) or "Classic city".
+func city_name() -> String:
+	return LevelSeed.label(level_seed, "City")
+
+
+func on_player_spawned(p) -> void:
+	super(p)
+	if Net.players.has(p.peer_id):
+		LevelSeed.send(self, p.peer_id, level_seed)   # late joiners build the same city (a second copy is ignored)
+
+
+func on_spectator_joined(pid: int) -> void:
+	LevelSeed.send(self, pid, level_seed)
+
+
+## The how-to-play card (Tab), with the city's number small in its corner chip (no line on the screen).
+func tab_card() -> Dictionary:
+	if level_seed < 0:
+		return {}
+	var c: Dictionary = (META.card as Dictionary).duplicate(true)
+	c["id"] = "sentai:%d" % level_seed
+	c["title"] = title if title != "" else str(META.name)
+	c["team"] = "%s  ·  %s" % [str(META.card.team), city_name()]
+	return c
+
+
+func _building(at: Vector3, s: Vector3, tint: Color, hp: int) -> void:
 	var i := city.size()
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -345,14 +409,8 @@ func _building(at: Vector3, s: Vector3, tint: Color) -> void:
 		Look.part(rubble, Look.boxm(Vector3(s.x * 0.7, 0.2, s.z * 0.5)), Vector3(0.3, 0.38, -0.2), tint, Vector3.ONE, Vector3(8, -20, -6))
 		Look.part(rubble, Look.boxm(Vector3(0.6, 0.5, 0.4)), Vector3(-s.x * 0.3, 0.3, s.z * 0.3), tint.darkened(0.3), Vector3.ONE, Vector3(20, 30, 10))
 	var v := s.y * (s.x * s.z) / 10.0
-	city.append({"p": at, "s": s, "v": v, "hp": _bhp(s.y), "up": true, "node": node, "body": body, "rubble": rubble})
+	city.append({"p": at, "s": s, "v": v, "hp": hp, "hp0": hp, "up": true, "node": node, "body": body, "rubble": rubble})
 	city_total += v
-
-
-func _tower(c: Vector3, h: float, tint: Color, _rng: RandomNumberGenerator) -> void:
-	_building(c, Vector3(6.0, h, 6.0), tint)
-	if not Net.dedicated:
-		Build.paint(self, "SMUCKO TOWER", c + Vector3(0, 0.15, 3.9), 64, Color(1, 1, 1))
 
 
 func _plaza(c: Vector3) -> void:
@@ -371,6 +429,19 @@ func _park_block(c: Vector3) -> void:
 		var at := c + Vector3(sin(k * 2.4) * 3.0, 0, cos(k * 1.7) * 3.0)
 		Look.part(self, Look.cylm(0.12, 0.15, 1.0), at + Vector3(0, 0.6, 0), Color(0.45, 0.3, 0.2))
 		Look.part(self, Look.sph(0.8), at + Vector3(0, 1.5, 0), Color(0.25, 0.55, 0.25))
+
+
+## A car park: tarmac and painted bays (the attendant's booth is a building in the layout).
+func _lot_block(c: Vector3, along_x: bool) -> void:
+	if Net.dedicated:
+		return
+	Look.part(self, Look.boxm(Vector3(BLOCK - 3.6, 0.14, BLOCK - 3.6)), c + Vector3(0, 0.13, 0), Color(0.3, 0.3, 0.33))
+	for row in [-1, 1]:
+		for k in 6:
+			var u := -3.4 + k * 1.36
+			var line := Vector3(0.08, 0.02, 2.4) if along_x else Vector3(2.4, 0.02, 0.08)
+			var at := Vector3(u, 0.21, row * 2.2) if along_x else Vector3(row * 2.2, 0.21, u)
+			Look.part(self, Look.boxm(line), c + at, Color(0.92, 0.92, 0.88))
 
 
 ## The painted backdrop behind the set: sky, mountains, a sun. Cardboard, of course.
@@ -394,9 +465,9 @@ func _backdrop() -> void:
 		Look.part(self, Look.boxm(Vector3(1.6, 1.0, 1.0)), Vector3(side * (FLOOR_HALF + 2), 14.2, -FLOOR_HALF + 4), Color(0.2, 0.2, 0.2))
 
 
-## A building's hit points: 2 (a shed) to 4 (a tower); the city has to last a 6-7 minute fight.
+## A building's hit points from its height (procgen.gd bhp; a generated city adds a footprint bonus: city[i].hp0).
 func _bhp(h: float) -> int:
-	return 2 + int(h / 3.5)
+	return Procgen.bhp(h)
 
 
 ## Footprint distance from a point to building i (0 inside).
@@ -454,6 +525,11 @@ func server_start() -> void:
 		labs = Labs.new(self)
 		_lab_host_bot = true
 		match Net.lab:
+			"sentai_procgen":
+				labs.procgen_sweep()   # (nothing built, no match: prints the LAB line and quits)
+				return
+			"sentai_seed_net":
+				_fill_to(FILL_TO)   # (a match runs, the bots idle; a client joins, then a late one: labs.seed_net_host)
 			"sentai_scale":
 				_fill_to(12)
 			"sentai_voices":
@@ -516,7 +592,7 @@ func round_spawn(pid: int, i: int) -> Vector3:
 		var k := it_ids().find(pid)
 		if Net.lab.begins_with("sentai_shot"):
 			return Vector3(0, 1, -7.5)   # (screenshots: the fight starts right by HQ)
-		return KAIJU_SPAWN + Vector3((k - (it_ids().size() - 1) * 0.5) * 16.0, 0, 0)
+		return Procgen.spawn_at(layout, k, it_ids().size()) if not layout.is_empty() else KAIJU_SPAWN
 	var a := TAU * i / 12.0
 	return PLAZA + Vector3(cos(a) * 3.2, 0, -4.0 + sin(a) * 2.0)
 
@@ -536,7 +612,8 @@ func setup_round(_n: int) -> void:
 	_burn_t = 0.0
 	_burning = false
 	for i in city.size():
-		city[i].hp = _bhp(float((city[i].s as Vector3).y))
+		city[i].hp = int(city[i].hp0)
+		city[i].erase("crush_t")
 		_show_building(i, true, false)
 	_fx_all("_c_flat_all", [[]])
 	_snd_ui("st_vo_title", 0.9)   # the narrator over the countdown: "TEIEN SENTAI... YARDRANGER!!"
@@ -873,7 +950,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				_fx("shot", k.pos, Vector3(pid, int(k.sq), 0), Color(0.9, 0.2, 0.6), 2.6, "rise")
 				for i in city.size():   # the shockwave of its rising takes the block around it
 					if city[i].up and _bdist(i, k.pos) < 3.0:
-						_flatten(i, pid)
+						_crush(i, pid)
 
 
 func _giant_tick(pid: int, k: Dictionary, p, dt: float, pr: int, inp: Dictionary) -> void:
@@ -1019,8 +1096,7 @@ func _beam_tick(pid: int, k: Dictionary, dt: float) -> void:
 		for step in range(3, int(BEAM_SWEEP_R), 2):
 			var at := pos + dir * float(step)
 			for i in city.size():
-				if city[i].up and _bdist(i, at) < 0.8:
-					_flatten(i, pid)
+				if city[i].up and _bdist(i, at) < 0.8 and _crush(i, pid):
 					k.beam_n = int(k.beam_n) + 1
 					_fx("boom", at + Vector3.UP, Vector3.ZERO, Color(0.95, 0.3, 0.8), 1.4)
 					break
@@ -1148,6 +1224,19 @@ func _hit_building(i: int, dmg: int, by: int) -> void:
 	else:
 		_fx("poof", (city[i].p as Vector3) + Vector3.UP * 1.0, Vector3.ZERO, Color.WHITE, 0.8)
 		_snd("st_bhit", (city[i].p as Vector3) + Vector3.UP * 1.0, 1.0)
+
+
+## A giant's step, a trip, the breath beam, the final form rising: CRUSH damage, at most once a second per building.
+## Every classic building has at most CRUSH hit points, so in the classic city it flattens at once (as it always
+## did); a generated city's big office or long building (procgen.gd: hit points by footprint) takes a few.
+## True when it landed.
+const CRUSH := 5
+func _crush(i: int, by: int) -> bool:
+	if not city[i].up or _now - float(city[i].get("crush_t", -9.0)) < 1.0:
+		return false
+	city[i]["crush_t"] = _now
+	_hit_building(i, CRUSH, by)
+	return true
 
 
 func _flatten(i: int, by: int) -> void:
@@ -1685,7 +1774,7 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 		_snd("st_trip", pos + Vector3.UP * 6.0, 2.0)
 		for i in city.size():
 			if city[i].up and _bdist(i, pos) < 4.0:
-				_flatten(i, _pilot_of(s, "leg_l") if _pilot_of(s, "leg_l") != 0 else _pilot_of(s, "leg_r"))
+				_crush(i, _pilot_of(s, "leg_l") if _pilot_of(s, "leg_l") != 0 else _pilot_of(s, "leg_r"))
 	var vel := (vl + vr) * 0.5 * ROBOT_SPEED
 	if float(s.stag) > 0.0 or int(s.st) != 2:
 		vel = Vector2.ZERO
@@ -1697,10 +1786,9 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 	if vel.length() > 0.4:
 		var who := _pilot_of(s, "leg_l") if _pilot_of(s, "leg_l") != 0 else _pilot_of(s, "leg_r")
 		for i in city.size():
-			if city[i].up and _bdist(i, pos) < 2.2:
+			if city[i].up and _bdist(i, pos) < 2.2 and _crush(i, who if who != 0 else -1):
 				if labs != null:
 					labs.count("collateral")
-				_flatten(i, who if who != 0 else -1)
 		for h in _small_heroes():
 			var hp = _pl(h)
 			var d: Vector3 = hp.global_position - pos
@@ -2117,7 +2205,7 @@ func _ensure_view() -> void:
 func _process(dt: float) -> void:
 	if labs != null:
 		labs.process(dt)
-	elif Net.lab == "sentai_net_client":
+	elif Net.lab == "sentai_net_client" or Net.lab == "sentai_seed_client":
 		labs = Labs.new(self)
 	if Net.dedicated or game == null or _cl.is_empty():
 		return
@@ -2482,6 +2570,7 @@ func extra_results() -> Array:
 	award(lines, flung, "Hero Flinger: %s (%d heroes flung)", "fame")
 	award(lines, collateral, "Collateral Damage: %s (%d buildings stepped on)", "shame")
 	award(lines, trips, "Two Left Feet: %s (%d trips)", "shame")
+	lines.append(city_name())   # (the card's details, hold Tab: a good city can be played again with --sentai-seed)
 	return lines
 
 
@@ -2493,6 +2582,13 @@ func unstuck_allowed(p) -> String:
 	if p.freeze:
 		return "you're inside something big"
 	return ""
+
+
+## (sentai_seed_net) a --join client's report: [seed, layout hash, built hash].
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_seed_rep(s: int, lh: String, bh: String) -> void:
+	if multiplayer.is_server() and Net.lab == "sentai_seed_net" and labs != null:
+		labs.seed_rep(multiplayer.get_remote_sender_id(), [s, lh, bh])
 
 
 @rpc("any_peer", "call_remote", "reliable")
