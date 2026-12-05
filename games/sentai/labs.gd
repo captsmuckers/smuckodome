@@ -80,6 +80,12 @@ func setup() -> void:
 func bot_override(pid: int):
 	var kaiju: bool = g.K.has(pid)
 	match Net.lab:
+		"sentai_city":
+			if not kaiju:
+				# (the city's own test: the kaiju alone with it, wrecking and winning. Since the hero bots walk
+				# round the blocks (game.gd _route, 2026-12-05) they reach it: it flattened 2-7 buildings in 25 s,
+				# not 12, and now and then they beat it before the last building fell.)
+				return {}
 		"sentai_foot":
 			if kaiju:
 				return {}   # (a kaiju that stands there and takes it)

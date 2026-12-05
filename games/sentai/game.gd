@@ -185,7 +185,7 @@ const FLOOR_HALF := 40.0
 const CITY_HALF := 30.0
 const BLOCK := 12.0
 const KAIJU_SPAWN := Vector3(0, 1, -26)
-const MAX_FOOT := 3.2          # a building's widest footprint side: a block's alleys stay at least 1.2 m wide
+const ALLEY := 1.2             # the narrowest gap between a block's buildings (a body is 0.76 m wide)
 const PLAZA := Vector3(0, 1, 0)
 
 var city: Array = []   # [{p, s, v, hp, up, node, body, rubble}] (every peer, from build_static)
@@ -298,13 +298,13 @@ func build_static() -> void:
 				continue
 			for lx in [-1, 1]:
 				for lz in [-1, 1]:
-					# (2026-12-05: footprints up to 3.8 m left alleys as narrow as 0.6 m between a block's four
-					# buildings, narrower than a body (0.76 m): a launcher could knock the small kaiju into the
-					# middle of a block where nobody could walk in or out. At most 3.2 m keeps every alley 1.2 m
-					# wide; the same draws, so the city looks the same apart from the biggest footprints.)
-					var fp := Vector3(minf(rng.randf_range(2.6, 3.8), MAX_FOOT), 0, minf(rng.randf_range(2.6, 3.8), MAX_FOOT))
+					var fp := Vector3(rng.randf_range(2.6, 3.8), 0, rng.randf_range(2.6, 3.8))
 					var h := rng.randf_range(2.0, 7.0) * (1.25 if absi(bx) + absi(bz) <= 2 else 1.0)
-					var at := c + Vector3(lx * 2.2, 0, lz * 2.2)
+					# (2026-12-05: centred 2.2 m out, the wide ones left alleys as narrow as 0.6 m between a block's
+					# four buildings, narrower than a body (0.76 m): a launcher could knock the small kaiju into the
+					# middle of a block where nobody could walk in or out. A wide building now sits further out, so
+					# every alley is at least ALLEY wide; its outer wall still ends on the block's sidewalk.)
+					var at := c + Vector3(lx * maxf(2.2, (ALLEY + fp.x) * 0.5), 0, lz * maxf(2.2, (ALLEY + fp.z) * 0.5))
 					_building(at, Vector3(fp.x, h, fp.z), tints[rng.randi() % tints.size()])
 	_backdrop()
 	wall_in(Vector3(-FLOOR_HALF, -1, -FLOOR_HALF), Vector3(FLOOR_HALF, 30, FLOOR_HALF))
