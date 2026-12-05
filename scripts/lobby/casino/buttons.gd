@@ -260,10 +260,12 @@ func near(pos: Vector3, reach := REACH) -> Array:
 ## reach of the body at `body`, or one hidden behind something solid). `ex`: bodies the wall check ignores
 ## (players). Clients call it every frame; labs call it with a camera pose.
 ## mask LAYER | ZONE_LAYER: outside a game, a PLAY zone (key "@tid|place") or a button (its key).
-static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, body: Vector3, ex: Array = [], reach := REACH, mask := LAYER) -> Dictionary:
+## skip: zone / button colliders the ray passes through (a zone that does nothing for you now); the hit's "rid".
+static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, body: Vector3, ex: Array = [], reach := REACH, mask := LAYER, skip: Array[RID] = []) -> Dictionary:
 	dir = dir.normalized()
 	var q := PhysicsRayQueryParameters3D.create(o, o + dir * (o.distance_to(body) + reach + 0.5))
 	q.collision_mask = mask
+	q.exclude = skip
 	var hit := space.intersect_ray(q)
 	if hit.is_empty() or hit.collider == null or not ((hit.collider as Object).has_meta("btn") or (hit.collider as Object).has_meta("zone")):
 		return {}
@@ -274,7 +276,7 @@ static func pick(space: PhysicsDirectSpaceState3D, o: Vector3, dir: Vector3, bod
 	if not wall.is_empty() and (wall.position as Vector3).distance_to(at) > 0.12:
 		return {}
 	var c := hit.collider as Object
-	return {"key": str(c.get_meta("btn")) if c.has_meta("btn") else "@" + str(c.get_meta("zone")), "pos": at}
+	return {"key": str(c.get_meta("btn")) if c.has_meta("btn") else "@" + str(c.get_meta("zone")), "pos": at, "rid": hit.rid}
 
 
 ## The first solid thing on the line from `o` to `at` ({} = clear). Only the room counts: players, mugs,
@@ -787,13 +789,23 @@ func _pick_now() -> String:
 		# outside a game: only the PLAY zones (a button hit counts as its place's zone)
 		# (a zone can be bigger than the console, the Big Spin's wheel: what counts is how near you are to the
 		# place's buttons, as the server checks)
-		var r0 := pick(get_world_3d().direct_space_state, cam.global_position, -cam.global_basis.z, me.global_position, ex, ZONE_REACH, LAYER | ZONE_LAYER)
-		var k0 := str(r0.get("key", ""))
-		if k0 != "" and not k0.begins_with("@"):
-			k0 = "@" + str(all[k0].tid) + "|" + place_of(str(all[k0].bid))
-		if k0 != "" and place_dist(k0.substr(1), me.global_position) > ENTER_REACH - 0.2:
-			return ""
-		return k0
+		# (2026-12-05, the owner: seated, the crosshair still said "[LMB] Sit" over the seat you're in. A table
+		# can say a zone does nothing for me now, zone_useful(place): no prompt, no outline, no click, and the
+		# ray goes on through it to what's behind: the bar's rail past your own stool.)
+		var skip: Array[RID] = []
+		for _i in 3:
+			var r0 := pick(get_world_3d().direct_space_state, cam.global_position, -cam.global_basis.z, me.global_position, ex, ZONE_REACH, LAYER | ZONE_LAYER, skip)
+			var k0 := str(r0.get("key", ""))
+			if k0 != "" and not k0.begins_with("@"):
+				k0 = "@" + str(all[k0].tid) + "|" + place_of(str(all[k0].bid))
+			if k0 == "" or place_dist(k0.substr(1), me.global_position) > ENTER_REACH - 0.2:
+				return ""
+			var hz = handlers.get(k0.substr(1).get_slice("|", 0))
+			if hz != null and hz.has_method("zone_useful") and not hz.zone_useful(k0.substr(1).get_slice("|", 1)):
+				skip.append(r0.rid)
+				continue
+			return k0
+		return ""
 	# in a game: only my place's buttons
 	var r := pick(get_world_3d().direct_space_state, cam.global_position, -cam.global_basis.z, me.global_position, ex)
 	var k := str(r.get("key", ""))

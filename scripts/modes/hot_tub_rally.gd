@@ -15,6 +15,7 @@ extends "res://scripts/modes/mode.gd"
 ## storm pipes gushing, golf carts, driving-range balls).
 
 const Tracks = preload("res://scripts/modes/hot_tub_tracks.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const RUNS := 3
 const WINS_NEEDED := 2
 const RUN_MAX := 70.0      # nobody at the bottom by then: the tub further down wins the run
@@ -287,8 +288,13 @@ func _build_course() -> void:
 				continue   # (the hairpins fold the course back on itself: no houses on the road)
 			if edge == "rough" and (i + int(side + 1)) % 2 == 0:
 				continue   # the fairway is mostly trees
-			if Build.model(self, "suburban/" + Build.HOUSES[(i * 3 + int(side + 1)) % Build.HOUSES.size()], Vector3(hp.x, hp.y - 6.0, hp.z), Vector3(7, 0, 0), yaw + (90.0 if side > 0 else -90.0)) != null:
-				Build.collider(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), yaw)
+			# (the model's own triangles, on every peer: the old 5 x 4 x 6 box stuck out up to 2 m past the walls and
+			# roof, and convex pieces still bridged dormers and porches by up to a metre; these are only landed on)
+			var hn: String = "suburban/" + Build.HOUSES[(i * 3 + int(side + 1)) % Build.HOUSES.size()]
+			var hpos := Vector3(hp.x, hp.y - 6.0, hp.z)
+			var hyaw: float = yaw + (90.0 if side > 0 else -90.0)
+			if ModelHull.solid(self, hn, hpos, Vector3(7, 0, 0), hyaw, false, {"kind": "trimesh"}) != null:
+				Build.model(self, hn, hpos, Vector3(7, 0, 0), hyaw)
 			else:
 				Build.box(self, Vector3(5, 4, 6), Vector3(hp.x, hp.y - 4.0, hp.z), [WALL, Color(0.8, 0.85, 0.95), Color(0.95, 0.85, 0.75)][i % 3], Vector3(0, yaw, 0))
 	for i in range(1, WP.size() - 1):
@@ -321,9 +327,12 @@ func _build_course() -> void:
 		var yaw := _seg_yaw(o[0])
 		match o[3]:
 			"car":
-				Build.collider(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, yaw)
-				Build.collider(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, yaw)
-				Build.model(self, "car/" + ["taxi", "suv", "van"][int(o[0]) % 3], pos, Vector3(1.8, 1.8, 4.0), yaw, true)
+				# (the car's own shape: the two boxes stood up to 0.5-1 m clear of the hood, boot and roof)
+				var cn: String = "car/" + ["taxi", "suv", "van"][int(o[0]) % 3]
+				if ModelHull.solid(self, cn, pos, Vector3(1.8, 1.8, 4.0), yaw, true, {"slice": 0.6, "band": 0.35}) == null:
+					Build.collider(self, Vector3(1.8, 1.2, 4.0), pos + Vector3.UP * 0.6, yaw)
+					Build.collider(self, Vector3(1.6, 0.6, 2.0), pos + Vector3.UP * 1.5, yaw)
+				Build.model(self, cn, pos, Vector3(1.8, 1.8, 4.0), yaw, true)
 			"ramp":
 				Build.box(self, Vector3(4.0, 0.2, 3.0), pos + Vector3.UP * 0.35, Color(0.7, 0.45, 0.2), Vector3(14, yaw, 0))
 			"pool":

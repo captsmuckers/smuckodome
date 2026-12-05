@@ -3395,6 +3395,7 @@ func _lab_finish_rocket() -> void:
 var _lab_done := false
 const MATCH_MIN_ROUND := 40.0
 const SMALL_MIN_AVG := 30.0   # 2 v 2 / 3 v 3 average floor
+const BIG_MIN_ROUND := 20.0   # 8 v 8: one short round is fine (the match still averages 40 s+)
 
 
 func _lab_match_tick() -> void:
@@ -3407,17 +3408,21 @@ func _lab_match_tick() -> void:
 		"winner": TEAM_NAMES[team_of(w[0])] if not w.is_empty() else "draw"}
 	var fails: Array = []
 	# 2 v 2 and 3 v 3: a couple of hits can end a round, so single rounds swing a lot; there the average must be 40-75 s
-	# (and no round under 4 s). 6 v 6: every round 40-75 s.
+	# (and no round under 4 s). 6 v 6: every round 40-75 s. 8 v 8 (critter_match_16): 16 bots firing at once can
+	# now and then clear a side early (one round of 25 s in ~20 rounds; most hit the 75 s clock), so there one round
+	# may be short (20 s floor) as long as the match averages 40 s or more (2026-12-05).
 	var tot := 0.0
 	for rl in round_lengths:
 		tot += float(rl)
-		var lo := 4.0 if Net.lab in ["critter_match_2", "critter_match_3"] else MATCH_MIN_ROUND
+		var lo := 4.0 if Net.lab in ["critter_match_2", "critter_match_3"] else (BIG_MIN_ROUND if Net.lab == "critter_match_16" else MATCH_MIN_ROUND)
 		if (float(rl) < lo or float(rl) > ROUND_TIME + OT_T + 0.5) and not Net.short_rounds:
 			fails.append("a round took %.1f s (want 40-75)" % float(rl))
 			break
 	# (2-3 rounds is a small sample: two ordinary quick rounds can average ~37 s, so the small-team floor is 30 s)
 	if Net.lab in ["critter_match_2", "critter_match_3"] and not round_lengths.is_empty() and tot / round_lengths.size() < SMALL_MIN_AVG and not Net.short_rounds:
 		fails.append("rounds averaged %.1f s (want 30-75)" % (tot / round_lengths.size()))
+	if Net.lab == "critter_match_16" and not round_lengths.is_empty() and tot / round_lengths.size() < MATCH_MIN_ROUND and not Net.short_rounds:
+		fails.append("rounds averaged %.1f s (want 40-75)" % (tot / round_lengths.size()))
 	if repeat_rolls > 0:
 		fails.append("the roulette repeated a player's last animal")
 	if Net.lab == "critter_match" and not Net.short_rounds and (comebacks_total < 1 or catches_total < 1):

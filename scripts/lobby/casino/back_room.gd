@@ -16,7 +16,7 @@ const L = preload("res://scripts/lobby/casino/layout.gd")
 const Build = preload("res://scripts/build.gd")
 
 const NAME := "THE BACK ROOM"
-const SUB := "v  CRAPS  &  SNAIL DERBY  v"
+const SUB := "CRAPS  &  SNAIL DERBY"
 const SIGN_W := 4.6           # the sign board over the doorway (centred on it, on the main room's face of the wall)
 const SIGN_H := 1.3
 const SIGN_Y := 3.95          # its middle (the doorway is 3 m high; the panelling's crown rail is at 3.2)

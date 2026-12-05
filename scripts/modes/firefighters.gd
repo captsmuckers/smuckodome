@@ -10,6 +10,7 @@ extends "res://scripts/modes/mode.gd"
 ## tick: a draw). Hoses per yard scale with the team (1-3).
 
 const Audio = preload("res://scripts/audio.gd")
+const ModelHull = preload("res://scripts/model_hull.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const ROUND_TIME := 90.0             # (120 -> 90, review 3.3 N2)
 const HP_MAX := 100.0
@@ -181,8 +182,10 @@ func build_static() -> void:
 		Build.Models.play(lady, "idle")
 	Build.collider(self, Vector3(0.6, 1.7, 0.6), Vector3(CAT_LADY_X - 1.0, 0.85, 0))
 	# The fire department showed up and decided to watch (parked on the fence line).
-	Build.model(self, "car/firetruck", Vector3(18.5, 0, 0), Vector3(7.5, 0, 0), 90.0)
-	Build.collider(self, Vector3(7, 3, 2.6), Vector3(18.5, 1.5, 0))
+	# (2026-12-05 hitbox pass: its own shape, not the old 7 x 3 x 2.6 box; and fitted 2.6 m wide x 7 m long like
+	# that box: Kenney cars point along their own z, so the old fit of 7.5 m in x drew a 16 m, 8 m tall truck)
+	Build.model(self, "car/firetruck", Vector3(18.5, 0, 0), Vector3(2.6, 0, 7.0), 90.0, true)
+	ModelHull.solid(self, "car/firetruck", Vector3(18.5, 0, 0), Vector3(2.6, 0, 7.0), 90.0, true, {"slice": 0.6, "band": 0.4}, [Vector3(7, 3, 2.6), Vector3(18.5, 1.5, 0), 0.0])
 	if not Net.dedicated:
 		# Spray hides where it hits the ground or a house (GPU particle collision; visual only).
 		var g := GPUParticlesCollisionBox3D.new()
