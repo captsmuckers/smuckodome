@@ -107,6 +107,10 @@ func _ready() -> void:
 			var rl: Node = load("res://scripts/results_lab.gd").new()   # the results card lab / screenshots
 			rl.set("game", self)
 			add_child(rl)
+	if Net.lab.begins_with("feel_"):   # the platformer feel in every mode (scripts/feel_lab.gd)
+		var fl: Node = load("res://scripts/feel_lab.gd").new()
+		fl.set("game", self)
+		add_child(fl)
 	if Net.lab in ["smooth_motion", "smooth_client"]:   # 120 fps render vs 60 Hz physics (scripts/smooth_lab.gd)
 		var sl: Node = load("res://scripts/smooth_lab.gd").new()
 		sl.name = "SmoothLab"

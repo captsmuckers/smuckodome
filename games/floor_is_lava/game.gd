@@ -3473,8 +3473,12 @@ func _lab_moves_tick(dt: float) -> void:
 	if str(T[0]).begins_with("rope") and not _mv.has("top_t") and pos.y - 0.85 > 4.4 and g:
 		_mv["top_t"] = _mv_t
 		_mv["stop"] = true
-	if str(T[0]).begins_with("coyote") and _mv.has("left_t") and host.linear_velocity.y > 3.0 and pos.y > 1.3:
-		_mv["air_jump"] = true
+	# (a jump that STARTED above the lower ground: with the faster fall (2026-12-05: every mode) a late press can
+	# land and be buffered into a jump off the ground below, which isn't a coyote jump)
+	if str(T[0]).begins_with("coyote") and _mv.has("left_t") and int(host.pk_stats.jumps) > int(_mv.jumps0) and not _mv.has("jump_y"):
+		_mv["jump_y"] = pos.y
+		if pos.y > 1.4:
+			_mv["air_jump"] = true
 	if _mv_t < 0.29:
 		_mv["y0"] = pos.y
 	if str(T[0]).begins_with("air") and _mv_t > 0.84 and not _mv.has("vx"):
@@ -3555,8 +3559,9 @@ func _moves_report() -> void:
 		f.append("rope: top at %.2f s" % float(R.rope.top_t))
 	if float(R.rope_leap.leap_vz) < 2.5:
 		f.append("no leap off the rope")
-	if float(R.air_pk.vx) < 1.4 * float(R.air_off.vx):
-		f.append("parkour air control isn't better")
+	# (2026-12-05: the platformer air control is every mode's now, parkour or not; it was 3.5 m/s here before)
+	if float(R.air_off.vx) < 4.5 or float(R.air_pk.vx) < 4.5:
+		f.append("weak air control (%.2f / %.2f m/s)" % [float(R.air_off.vx), float(R.air_pk.vx)])
 	for w in ["wall_off", "wall_pk"]:
 		if float(R[w].down_t) > 1.6:
 			f.append("%s: sticks to the wall" % w)

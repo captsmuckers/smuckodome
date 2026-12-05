@@ -238,6 +238,7 @@ func _init() -> void:
 	super()
 	round_time = ROUND_TIME
 	cam_dist = 8.5
+	feel_off = ["upright"]   # the mode owns the axis lock (animals stay on their feet even knocked down)
 	cam_pitch = -24.0
 	kill_y = -8.0
 	spawn_center = Vector3(-6, 1, 0)
@@ -1246,6 +1247,7 @@ func _make_animal(p, kind: int) -> void:
 	p.global_basis = Basis(Vector3.UP, p.global_rotation.y)
 	p.axis_lock_angular_x = true
 	p.axis_lock_angular_z = true
+	p.set_meta("feel_off", ["jump"])   # flaps, hovers and clings are tuned for plain gravity
 
 
 func _make_human(p) -> void:
@@ -1259,6 +1261,7 @@ func _make_human(p) -> void:
 	p.eliminated = false
 	p.axis_lock_angular_x = false
 	p.axis_lock_angular_z = false
+	p.remove_meta("feel_off")
 	_drop_ball(st)
 
 
