@@ -11,6 +11,9 @@ extends "res://scripts/modes/round_mode.gd"
 ##   and one builder per floor (_f_garage ... _f_roof), which also registers the static perches (fixtures),
 ##   the bot ROUTES (the real ways up) and the DECOYS (climbables that lead nowhere; lab lava_decoys).
 ##   Each floor's furnishing hangs under its own node (_fl[k]); clients only draw the floors next to the camera.
+## - Procedural towers (2026-12-05, design doc 0b): the host picks a seed (--fil-seed=N / FIL_SEED, else random;
+##   0 = the classic tower above), sends it (_c_seed) and every peer builds the same layout from procgen.gd:
+##   hand-made pieces per room, placed and validated (scripts/procgen/reach.gd), rerolled until valid.
 ## - No guidance on screen or in the world: no arrows, no green lights, no "OPEN". A hatch opening is a lid
 ##   swinging up with a clunk, a puff of dust and daylight spilling down through the gap.
 ## - Camera (camera_rig.gd hook cam_bounds): the room you're in is the camera's box; the pivot and the arm
@@ -35,6 +38,9 @@ extends "res://scripts/modes/round_mode.gd"
 
 const Interp = preload("res://scripts/interp.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
+const Procgen = preload("res://games/floor_is_lava/procgen.gd")
+const Seeded = preload("res://scripts/procgen/seeded.gd")
+const Reach = preload("res://scripts/procgen/reach.gd")
 const META := {
 	"id": "floor_is_lava",
 	"name": "THE FLOOR IS LAVA",
@@ -53,7 +59,7 @@ const META := {
 		"team": "Free-for-all",
 	},
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -169,6 +175,7 @@ const FURN := [
 		["crate", -3.0, -5.0, 0.0, 0.0], ["box", -8.0, -2.0, 0.0, 0.0]],
 ]
 
+const TOY := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0.25), Color(0.4, 0.85, 0.4), Color(0.75, 0.45, 0.9)]
 const BOT_NAMES := ["Toasty", "Ember", "Magma", "Couch Potato", "Hot Foot", "Crispy", "Sizzle", "Cinder", "Pumice", "Obsidian", "Lurky", "Scorch", "Blaze", "Fondue", "Smokey", "Kettle"]
 
 # ------------------------------------------------------------------ built on every computer (build_static)
@@ -180,6 +187,14 @@ var lids: Array = []          # per floor (0..NF-1): [{"cs", "piv", "c", "spill"
 var _fl: Array = []           # per floor (0..NF): the node its furnishing hangs under (clients hide the far ones)
 var _fronts: Array = []       # the front (+z) shell walls (the tower cutaway shot hides them)
 var _par: Node3D = null       # where the builders put things (the current floor's node)
+# Procedural floors (procgen.gd; design doc section 0b). The host picks `tower_seed` and sends it; every peer builds
+# the same tower from it. seed 0 = the classic hand-built tower (HOLES + _f_*).
+var tower_seed := -1          # -1 until known (a client waits for _c_seed)
+var order: Array = [0, 1, 2, 3, 4, 5, 6, 7]   # the theme (room) on each floor; the roof is 7
+var holes: Array = []         # per floor (0..NF-1): its hatches [x, z, w, d] (HOLES[theme] on a classic floor)
+var layout := {}              # procgen.gd generate(seed) (empty for the classic tower)
+var layout_hash := ""         # md5 of what was generated (lab lava_seed_net compares peers)
+var built_hash := ""          # md5 of the colliders it made (fixtures, climb volumes, hatches)
 
 # ------------------------------------------------------------------ server state
 var lava_y := LAVA0
@@ -221,6 +236,8 @@ var _toasts_total := 0
 var _wall_bad := 0
 var _open_t := {}             # floor -> clock when its hatches opened (labs)
 var _peak_pieces := 0
+var _arr := {}                # floor -> clocks when someone first stood on it (lava_climb: climb time per floor)
+var _toast_on := {}           # floor -> toasts there (lava_climb: where bots got stuck)
 
 # ------------------------------------------------------------------ sounds (docs/designs/sound_audit.md, pass 3)
 ## No banners in this game (quiet_go): sound is the cue. Server -> everyone, positional (game.sfx): fil_surge when
@@ -285,6 +302,9 @@ func build_static() -> void:
 	routes.clear()
 	decoys.clear()
 	climbs.clear()
+	fixtures.clear()
+	lids.clear()
+	_fronts.clear()
 	_fl.clear()
 	for k in NF + 1:
 		routes.append([])
@@ -298,8 +318,8 @@ func build_static() -> void:
 	Build.box(self, Vector3(HX * 2 + WALL_T * 2, SLAB, HZ * 2 + WALL_T * 2), Vector3(0, -SLAB * 0.5, 0), FLOOR_COLS[0])
 	Build.surround(self, Vector3(0, -0.6, 0), Vector2(HX + 6, HZ + 6), 7, "nwe", 10.0)
 	Build.box(self, Vector3(HX * 2 + 8, 0.2, 7), Vector3(0, -0.45, HZ + 3.5), ASPHALT, Vector3.ZERO, false)
-	# The shell (closed on all four sides; outside it's one house) and the slabs with their hatches. Inside,
-	# every floor gets its own wall paint, baseboard, ceiling lamps and the furnishing its builder puts up.
+	# The shell (closed on all four sides; outside it's one house). The slabs with their hatches and every
+	# floor's furnishing come with the layout (_build_layout: the seed decides where the hatches are).
 	for k in NF:
 		var B := _B(k)
 		var h := FH
@@ -309,36 +329,6 @@ func build_static() -> void:
 		for s in [-1.0, 1.0]:
 			Build.box(self, Vector3(WALL_T, h, HZ * 2), Vector3(s * (HX + WALL_T * 0.5), yc, 0), SIDING)
 		Build.box(self, Vector3(HX * 2 + WALL_T * 2 + 0.2, 0.25, HZ * 2 + WALL_T * 2 + 0.2), Vector3(0, B + FH - 0.12, 0), Color(0.95, 0.95, 0.92), Vector3.ZERO, false)
-		_slab(k, B + FH, HOLES[k], FLOOR_COLS[k + 1])
-		_par = _fl[k]
-		_room(k)
-		_lids(k)
-	_par = _fl[0]
-	_f_garage(0)
-	_par = _fl[1]
-	_f_kitchen(1)
-	_par = _fl[2]
-	_f_kids(2)
-	_par = _fl[3]
-	_f_laundry(3)
-	_par = _fl[4]
-	_f_living(4)
-	_par = _fl[5]
-	_f_library(5)
-	_par = _fl[6]
-	_f_attic(6)
-	_par = _fl[NF]
-	_f_roof(NF)
-	_par = self
-	if Net.lab == "lava_shot_tower" and not Net.dedicated:   # the cutaway: no front walls
-		for w in _fronts:
-			for c in (w as Node).get_children():
-				if c is MeshInstance3D:
-					c.visible = false
-		for k in NF:
-			for c in (_fl[k] as Node).get_children():
-				if c is Node3D and absf((c as Node3D).position.z - (HZ - 0.02)) < 0.03:
-					(c as Node3D).visible = false
 	# Hard walls: player-only barriers round the footprint.
 	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), ROOF_Y + 14.0)
 	if Net.lab.begins_with("lava_"):
@@ -358,6 +348,284 @@ func build_static() -> void:
 		add_child(mi)
 		mi.position = Vector3(0, LAVA0, 0)
 		_lava_node = mi
+	if game == null or game.is_server:
+		_build_layout(_pick_seed())
+		for pid in Net.audience():
+			if pid != 1 and multiplayer.get_peers().has(pid):   # (not labs' stand-ins)
+				rpc_id(pid, "_c_seed", tower_seed)
+	# (a client builds the layout when the server says which seed: _c_seed)
+
+
+const PROCGEN_LABS := ["lava_procgen", "lava_seed_net", "lava_seed_client"]
+
+
+## The tower's seed: the practice round's again (game.replay_level "fil:N"), --fil-seed=N / FIL_SEED=N (0 = the
+## classic tower), the classic tower in the labs written for it, else a fresh one (1..999999).
+func _pick_seed() -> int:
+	var rl := str(game.replay_level) if game != null else ""
+	if rl.begins_with("fil:"):
+		return maxi(int(rl.substr(4)), 0)
+	var forced := forced_seed()
+	if forced >= 0:
+		return forced
+	if Net.lab.begins_with("lava_") and not Net.lab in PROCGEN_LABS:
+		return 0
+	return Seeded.random_seed()
+
+
+## --fil-seed=N on the command line, or FIL_SEED=N in the environment; -1 if neither.
+static func forced_seed() -> int:
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--fil-seed="):
+			return maxi(int(str(a).substr(11)), 0)
+	if OS.has_environment("FIL_SEED") and OS.get_environment("FIL_SEED").is_valid_int():
+		return maxi(int(OS.get_environment("FIL_SEED")), 0)
+	return -1
+
+
+## The pre-game's practice round and a restart build the same tower again (game.replay_level).
+func level_key() -> String:
+	return "fil:%d" % tower_seed if tower_seed >= 0 else ""
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_seed(s: int) -> void:
+	_build_layout(s)
+
+
+## The slabs with their hatches, every room's paint, lamps, lids and furnishing, the roof: from the seed
+## (procgen.gd), or the classic tower (seed 0). Every peer, once.
+func _build_layout(s: int) -> void:
+	if tower_seed >= 0:
+		return
+	tower_seed = s
+	var floors: Array = []
+	if s == 0:
+		layout = {}
+		order = [0, 1, 2, 3, 4, 5, 6, 7]
+		holes = HOLES.duplicate(true)
+	else:
+		layout = Procgen.new(HOLES).generate(s)
+		floors = layout.floors
+		order = (layout.order as Array) + [NF]
+		holes = []
+		for f in floors:
+			holes.append(f.holes)
+	for k in NF:
+		_par = self
+		_slab(k, _B(k) + FH, holes[k], FLOOR_COLS[int(order[k + 1])])
+		_par = _fl[k]
+		_room(k)
+		_lids(k)
+	for k in NF:
+		_par = _fl[k]
+		var th := int(order[k])
+		var f: Dictionary = floors[k] if not floors.is_empty() else {}
+		if f.is_empty() or bool(f.fallback):
+			_dress(th, k, [])
+			_classic(th, k)
+		else:
+			_dress(th, k, f.recs)
+			_commit(k, f)
+	_par = _fl[NF]
+	_f_roof(NF)
+	_par = self
+	var gen: Array = []
+	for f in floors:
+		gen.append([f.theme, f.holes, f.recs, f.routes, f.decoys])
+	layout_hash = Seeded.layout_hash([s, order, holes, gen])
+	var built: Array = []
+	for fx in fixtures:
+		built.append([fx.p, fx.s])
+	for c in climbs:
+		built.append(c.box)
+	built_hash = Seeded.layout_hash([built, holes])
+	Net.log_line("Floor Is Lava tower %d (%s): layout %s built %s" % [s, "classic" if s == 0 else "generated", layout_hash.substr(0, 8), built_hash.substr(0, 8)])
+	if OS.get_environment("FIL_DEBUG") != "":
+		for k in floors.size():
+			print("F%d %s try %d: %s holes %s" % [k + 1, Procgen.THEMES[int(floors[k].theme)], int(floors[k].attempt), str(floors[k].get("pieces", "classic")), str(floors[k].holes)])
+	if Net.lab == "lava_shot_tower" and not Net.dedicated:   # the cutaway: no front walls
+		for w in _fronts:
+			for c in (w as Node).get_children():
+				if c is MeshInstance3D:
+					c.visible = false
+		for k in NF:
+			for c in (_fl[k] as Node).get_children():
+				if c is Node3D and absf((c as Node3D).position.z - (HZ - 0.02)) < 0.03:
+					(c as Node3D).visible = false
+	if game != null and not game.is_server:
+		_apply_lids()
+	_vis_k = -99
+
+
+## The classic hand-built room for a theme, on floor k (the classic tower, or a floor that never validated).
+func _classic(th: int, k: int) -> void:
+	match th:
+		0:
+			_f_garage(k)
+		1:
+			_f_kitchen(k)
+		2:
+			_f_kids(k)
+		3:
+			_f_laundry(k)
+		4:
+			_f_living(k)
+		5:
+			_f_library(k)
+		6:
+			_f_attic(k)
+
+
+## A generated floor's pieces (procgen.gd records), its bot routes and decoys.
+func _commit(k: int, f: Dictionary) -> void:
+	var B := _B(k)
+	for r in f.recs:
+		match str(r.f):
+			"blk":
+				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, r.y0)
+			"plat":
+				_plat(k, r.x, r.z, r.w, r.d, r.top, r.col)
+			"hang":
+				_hang(k, r.x, r.z, r.w, r.d, r.top, r.col)
+			"tower":
+				_tower(k, r.x, r.z, r.s, r.top, r.i)
+			"wshelf":
+				_wshelf_at(k, r.c, r.n, r.w, r.d, r.top, r.col)
+			"deco":
+				_deco(k, r.size, r.c, r.col)
+			"solid":
+				_solid(k, r.size, r.c, r.col)
+			"cyl":
+				if not Net.dedicated:
+					Build.cyl(_par, r.r, r.h, (r.c as Vector3) + Vector3(0, B, 0), r.col, r.rot, false)
+			"ladder":
+				_ladder(k, r.at, r.n, r.y0, r.col, r.y1)
+			"rope":
+				_rope(k, r.x, r.z, r.y0, r.y1, r.pipe)
+			"holds":
+				_holds(k, r.at, r.n, r.w, r.y0, r.col, r.y1)
+	for rt in f.routes:
+		var wps: Array = []
+		for w in rt:
+			var p: Vector3 = w.p
+			match str(w.a):
+				"go", "jump":
+					wps.append(_wp(k, p.x, p.y, p.z, w.a))
+				"climb":
+					var c: Vector3 = w.c
+					wps.append(_clmb(k, p.x, p.y, p.z, w.n, w.b, w.t, Vector3(c.x, B + c.y, c.z)))
+				"up":
+					wps.append(_up(k, p.x, p.z))
+		_route(k, wps)
+	for d in f.decoys:
+		_decoy(k, d.what, d.p)
+
+
+## A floor's room paint and clutter that isn't climbable (the classic rooms' look). On a generated floor
+## (recs given) the things that would cut through a hatch or a ladder (the laundry's wall pipes, the attic's
+## rafters and ridge) leave gaps for them, and the garage door stays over the spawn area.
+func _dress(th: int, k: int, recs: Array) -> void:
+	var gen := not recs.is_empty()
+	match th:
+		0:
+			var yel := Color(0.95, 0.78, 0.15)
+			_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-0.5, 0.01, -2.0), yel)
+			_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-9.0, 0.01, -2.0), yel)
+			_deco(k, Vector3(2.6, 0.02, 1.6), Vector3(-5.6, 0.01, 0.6), Color(0.25, 0.25, 0.27))
+			var dw := 13.0 if gen else 24.8
+			var dx := -1.0 if gen else 0.0
+			_deco(k, Vector3(dw, 2.2, 0.05), Vector3(dx, 6.0, HZ - 0.05), Color(0.8, 0.8, 0.82))   # roll-up door panels
+			for i in 6:
+				_deco(k, Vector3(dw, 0.04, 0.08), Vector3(dx, 5.0 + i * 0.42, HZ - 0.08), Color(0.65, 0.65, 0.68))
+		1:
+			for i in 10:
+				for j in 6:
+					if (i + j) % 2 == 0:
+						_deco(k, Vector3(2.5, 0.02, 2.5), Vector3(-11.25 + i * 2.5, 0.01, -6.25 + j * 2.5), Color(0.25, 0.25, 0.3))
+			_deco(k, Vector3(14.0, 1.4, 0.05), Vector3(-3.0, 1.6, -HZ + 0.06), Color(0.5, 0.75, 0.92))
+		2:
+			_deco(k, Vector3(8.0, 0.02, 5.0), Vector3(-1.0, 0.01, 0.0), Color(0.95, 0.75, 0.3))   # rug
+			_deco(k, Vector3(24.8, 0.4, 0.05), Vector3(0, 4.5, -HZ + 0.06), Color(0.95, 0.95, 0.6))  # wallpaper border
+		3:
+			# pipes along the back wall (on a generated floor: gaps where a hatch or a tall climb is)
+			var spans: Array = [[-12.4, 12.4]]
+			if gen:
+				spans = _free_spans(-12.4, 12.4, _busy_on_back_wall(k, recs, 7.4))
+			for sp in spans:
+				var w: float = float(sp[1]) - float(sp[0])
+				if w < 0.3:
+					continue
+				for i in 4:
+					_deco(k, Vector3(w, 0.14, 0.14), Vector3((float(sp[0]) + float(sp[1])) * 0.5, 7.6 + i * 0.25, -HZ + 0.2), Color(0.55, 0.58, 0.6))
+		4:
+			_deco(k, Vector3(10.0, 0.02, 6.0), Vector3(0.5, 0.01, 0.5), Color(0.7, 0.3, 0.3))   # rug
+			for i in 9:
+				_deco(k, Vector3(0.08, CLEAR, 0.05), Vector3(-10.0 + i * 2.5, CLEAR * 0.5, -HZ + 0.07), Color(0.45, 0.22, 0.3))   # wallpaper stripes
+		5:
+			_deco(k, Vector3(6.0, 0.02, 4.0), Vector3(-6.0, 0.01, -1.0), Color(0.45, 0.12, 0.12))   # rug
+		6:
+			var beam := Color(0.5, 0.36, 0.22)
+			for x in [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]:
+				if gen and _hits_hatch(k, Rect2(x - 0.15, -HZ, 0.3, HZ * 2.0)):
+					continue
+				_deco(k, Vector3(0.3, 0.3, HZ * 2), Vector3(x, CLEAR - 0.15, 0), beam)          # rafters
+			var ridge: Array = [[-HX, HX]]
+			if gen:
+				var busy: Array = []
+				for h in holes[k]:
+					var hr := Procgen.hole_rect(h)
+					if hr.position.y < 0.15 and hr.end.y > -0.15:
+						busy.append([hr.position.x - 0.2, hr.end.x + 0.2])
+				ridge = _free_spans(-HX, HX, busy)
+			for sp in ridge:
+				var w: float = float(sp[1]) - float(sp[0])
+				if w > 0.3:
+					_deco(k, Vector3(w, 0.3, 0.3), Vector3((float(sp[0]) + float(sp[1])) * 0.5, CLEAR - 0.45, 0), beam)   # ridge
+
+
+## x spans along the back wall where something tall stands (hatches on it, climbs on it reaching over y).
+func _busy_on_back_wall(k: int, recs: Array, y: float) -> Array:
+	var out: Array = []
+	for h in holes[k]:
+		var hr := Procgen.hole_rect(h)
+		if hr.position.y < -HZ + 0.5:
+			out.append([hr.position.x - 0.2, hr.end.x + 0.2])
+	for r in recs:
+		var f := str(r.f)
+		var c := Rect2()
+		if f == "ladder" and float(r.y1) > y:
+			c = Procgen.Ctx.ladder_box(r.at, r.n)
+		elif f == "holds" and float(r.y1) > y:
+			c = Procgen.Ctx.holds_box(r.at, r.n, float(r.w))
+		elif f == "rope" and float(r.y1) > y:
+			c = Rect2(float(r.x) - 0.2, float(r.z) - 0.2, 0.4, 0.4)
+		elif f in ["blk", "hang", "plat"] and float(r.top) > y - 0.3:
+			c = Rect2(float(r.x) - float(r.w) * 0.5, float(r.z) - float(r.d) * 0.5, r.w, r.d)
+		if c.size != Vector2.ZERO and c.position.y < -HZ + 0.6:
+			out.append([c.position.x - 0.15, c.end.x + 0.15])
+	return out
+
+
+## [lo, hi] less the busy spans.
+static func _free_spans(lo: float, hi: float, busy: Array) -> Array:
+	busy.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	var out: Array = []
+	var x := lo
+	for b in busy:
+		if float(b[0]) > x:
+			out.append([x, minf(float(b[0]), hi)])
+		x = maxf(x, float(b[1]))
+	if x < hi:
+		out.append([x, hi])
+	return out
+
+
+func _hits_hatch(k: int, r: Rect2) -> bool:
+	for h in holes[k]:
+		if Procgen.hole_rect(h).grow(0.1).intersects(r):
+			return true
+	return false
 
 
 ## A floor's room: wall paint (just inside the shell), a baseboard, the painted number, ceiling lamps.
@@ -365,7 +633,7 @@ func _room(k: int) -> void:
 	if Net.dedicated:
 		return
 	var B := _B(k)
-	var wc: Color = WALL_COLS[k]
+	var wc: Color = WALL_COLS[int(order[k])]
 	var p: Node3D = _fl[k]
 	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, -HZ + 0.02), wc, Vector3.ZERO, false)
 	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, HZ - 0.02), wc, Vector3.ZERO, false)
@@ -379,7 +647,7 @@ func _room(k: int) -> void:
 	# Ceiling lamps: pointed down (they never light the floor above through the slab), no shadows.
 	for x in [-7.0, 0.0, 7.0]:
 		var sl := SpotLight3D.new()
-		sl.light_color = LIGHT_COLS[k]
+		sl.light_color = LIGHT_COLS[int(order[k])]
 		sl.light_energy = 2.2
 		sl.spot_range = 13.0
 		sl.spot_angle = 62.0
@@ -424,7 +692,7 @@ func _slab(k: int, y_top: float, holes: Array, col: Color) -> void:
 func _lids(k: int) -> void:
 	var out: Array = []
 	var y := _B(k) + FH
-	for h in HOLES[k]:
+	for h in holes[k]:
 		var c := Vector3(float(h[0]), y, float(h[1]))
 		var w: float = h[2]
 		var d: float = h[3]
@@ -491,14 +759,31 @@ func _hang(k: int, x: float, z: float, w: float, d: float, top: float, col: Colo
 ## A shelf fixed to a wall ("n" back, "s" front, "w" left, "e" right): u = along the wall, w = length, d = depth.
 func _wshelf(k: int, wall: String, u: float, w: float, d: float, top: float, col: Color) -> void:
 	var r := _on_wall(wall, u, d * 0.5)
-	var along_x := wall == "n" or wall == "s"
-	_blk(k, r[0].x, r[0].z, w if along_x else d, d if along_x else w, top, col, top - 0.2)
+	_wshelf_at(k, r[0], r[1], w, d, top, col)
+
+
+## The same from its centre c (y 0) and the wall's outward normal n (procgen.gd records these).
+func _wshelf_at(k: int, c: Vector3, n: Vector3, w: float, d: float, top: float, col: Color) -> void:
+	var along_x := absf(n.z) > 0.5
+	_blk(k, c.x, c.z, w if along_x else d, d if along_x else w, top, col, top - 0.2)
 	if Net.dedicated:
 		return
-	var t: Vector3 = (r[1] as Vector3).cross(Vector3.UP)
+	var t: Vector3 = n.cross(Vector3.UP)
 	for s in [-1.0, 1.0]:
-		var bp: Vector3 = r[0] + t * s * (w * 0.5 - 0.2) - r[1] * (d * 0.5 - 0.1)
-		Build.box(_par, Vector3(0.08, 0.5, 0.08) + Vector3(absf(r[1].x), 0, absf(r[1].z)) * maxf(d - 0.2, 0.1), Vector3(bp.x, _B(k) + top - 0.45, bp.z) + r[1] * (d * 0.5 - 0.15), col.darkened(0.35), Vector3.ZERO, false)
+		var bp: Vector3 = c + t * s * (w * 0.5 - 0.2) - n * (d * 0.5 - 0.1)
+		Build.box(_par, Vector3(0.08, 0.5, 0.08) + Vector3(absf(n.x), 0, absf(n.z)) * maxf(d - 0.2, 0.1), Vector3(bp.x, _B(k) + top - 0.45, bp.z) + n * (d * 0.5 - 0.15), col.darkened(0.35), Vector3.ZERO, false)
+
+
+## A stack of toy blocks (s x s) from the floor up to top (a perch); colours start at i.
+func _tower(k: int, x: float, z: float, s: float, top: float, i: int) -> void:
+	var y := 0.0
+	var j := 0
+	while y < top - 0.01:
+		var hgt := minf(1.2, top - y)
+		Build.box(_par, Vector3(s, hgt, s), Vector3(x, _B(k) + y + hgt * 0.5, z), TOY[(i + j) % TOY.size()])
+		y += hgt
+		j += 1
+	fixtures.append({"p": Vector3(x, _B(k) + top, z), "s": Vector3(s, top, s), "k": k})
 
 
 ## A point `off` metres out from a wall at `u` along it -> [point (y 0), outward normal].
@@ -656,7 +941,7 @@ func _decoy(k: int, what: String, top: Vector3) -> void:
 
 ## Exits. Ladder up the wall the hatch touches, from y0 (stand at y).
 func _x_ladder(k: int, hi: int, wall: String, y0: float, y: float, col := Color(0.78, 0.6, 0.35)) -> Dictionary:
-	var h: Array = HOLES[k][hi]
+	var h: Array = holes[k][hi]
 	var wa := _wall_at(h, wall)
 	_ladder(k, wa[0], wa[1], y0, col)
 	return _clmb(k, wa[0].x, y, wa[0].z, wa[1], y0, FH + 0.3, Vector3(float(h[0]), _B(k) + FH, float(h[1])) + (wa[1] as Vector3) * 0.9)
@@ -664,7 +949,7 @@ func _x_ladder(k: int, hi: int, wall: String, y0: float, y: float, col := Color(
 
 ## Rope (or pipe) down the middle of a hatch to y0 (stand at y).
 func _x_rope(k: int, hi: int, y0: float, y: float, pipe := false) -> Dictionary:
-	var h: Array = HOLES[k][hi]
+	var h: Array = holes[k][hi]
 	_rope(k, h[0], h[1], y0, FH + 0.3, pipe)
 	return _clmb(k, h[0], y, h[1], Vector3.ZERO, y0, FH + 0.3, Vector3(float(h[0]), _B(k) + FH, float(h[1])))
 
@@ -672,7 +957,7 @@ func _x_rope(k: int, hi: int, y0: float, y: float, pipe := false) -> Dictionary:
 ## Climbing holds on the wall the hatch touches: a panel w wide, its middle `off` along the wall from the hatch,
 ## from y0; the climber starts at `from` (local x, z: the bot climbs where it stands) and goes sideways into the hatch.
 func _x_holds(k: int, hi: int, wall: String, w: float, off: float, y0: float, y: float, from: Vector2, panel: Color) -> Dictionary:
-	var h: Array = HOLES[k][hi]
+	var h: Array = holes[k][hi]
 	var wa := _wall_at(h, wall)
 	var n: Vector3 = wa[1]
 	var t := n.cross(Vector3.UP)
@@ -690,14 +975,7 @@ func _x_holds(k: int, hi: int, wall: String, w: float, off: float, y0: float, y:
 func _f_garage(k: int) -> void:
 	var metal := Color(0.45, 0.48, 0.52)
 	var red := Color(0.78, 0.16, 0.14)
-	var yel := Color(0.95, 0.78, 0.15)
-	# Painted floor: parking bays, oil stains.
-	_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-0.5, 0.01, -2.0), yel)
-	_deco(k, Vector3(0.15, 0.02, 6.0), Vector3(-9.0, 0.01, -2.0), yel)
-	_deco(k, Vector3(2.6, 0.02, 1.6), Vector3(-5.6, 0.01, 0.6), Color(0.25, 0.25, 0.27))
-	_deco(k, Vector3(24.8, 2.2, 0.05), Vector3(0, 6.0, HZ - 0.05), Color(0.8, 0.8, 0.82))   # roll-up door panels
-	for i in 6:
-		_deco(k, Vector3(24.8, 0.04, 0.08), Vector3(0, 5.0 + i * 0.42, HZ - 0.08), Color(0.65, 0.65, 0.68))
+	# (painted floor, parking bays, oil stains, the roll-up door: _dress)
 	# A: workbench -> tool cabinet -> pallet rack -> ladder up the back wall into the corner hatch.
 	_blk(k, -6.0, -6.9, 3.0, 1.2, 1.0, WOOD)                                        # workbench
 	_deco(k, Vector3(3.0, 1.6, 0.05), Vector3(-6.0, 2.2, -HZ + 0.06), Color(0.75, 0.62, 0.42))   # pegboard
@@ -744,12 +1022,6 @@ func _f_kitchen(k: int) -> void:
 	var cab := Color(0.95, 0.95, 0.92)
 	var tile := Color(0.5, 0.75, 0.92)
 	var top := Color(0.35, 0.35, 0.38)
-	# Checkerboard floor and a tiled back wall.
-	for i in 10:
-		for j in 6:
-			if (i + j) % 2 == 0:
-				_deco(k, Vector3(2.5, 0.02, 2.5), Vector3(-11.25 + i * 2.5, 0.01, -6.25 + j * 2.5), Color(0.25, 0.25, 0.3))
-	_deco(k, Vector3(14.0, 1.4, 0.05), Vector3(-3.0, 1.6, -HZ + 0.06), tile)
 	# A: counter -> pantry -> upper cabinets (a gap) -> the top shelf under the hatch.
 	_blk(k, -7.9, -7.0, 1.8, 1.0, 1.0, cab)
 	_deco(k, Vector3(1.8, 0.05, 1.0), Vector3(-7.9, 1.02, -7.0), top)
@@ -788,9 +1060,7 @@ func _f_kitchen(k: int) -> void:
 
 
 func _f_kids(k: int) -> void:
-	var toy := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0.25), Color(0.4, 0.85, 0.4), Color(0.75, 0.45, 0.9)]
-	_deco(k, Vector3(8.0, 0.02, 5.0), Vector3(-1.0, 0.01, 0.0), Color(0.95, 0.75, 0.3))   # rug
-	_deco(k, Vector3(24.8, 0.4, 0.05), Vector3(0, 4.5, -HZ + 0.06), Color(0.95, 0.95, 0.6))  # wallpaper border
+	var toy := TOY
 	# A: toy chest -> bunk -> top bunk -> the ladder up the side wall.
 	_blk(k, 9.1, -0.3, 1.0, 1.0, 0.8, toy[1])                                        # toy chest
 	_plat(k, 11.15, -0.6, 2.7, 2.0, 2.2, Color(0.95, 0.6, 0.5))                       # bunk
@@ -801,15 +1071,7 @@ func _f_kids(k: int) -> void:
 	# B: giant toy blocks climbing round to the one under the hatch (the last two are jumps).
 	var blocks := [[-1.5, 5.8, 1.0], [-3.0, 6.4, 2.4], [-4.6, 6.6, 3.8], [-6.6, 6.2, 5.2], [-6.0, 4.0, TOPP]]
 	for i in blocks.size():
-		var b: Array = blocks[i]
-		var y := 0.0
-		var j := 0
-		while y < float(b[2]) - 0.01:
-			var hgt := minf(1.2, float(b[2]) - y)
-			Build.box(_par, Vector3(1.2, hgt, 1.2), Vector3(b[0], _B(k) + y + hgt * 0.5, b[1]), toy[(i + j) % toy.size()])
-			y += hgt
-			j += 1
-		fixtures.append({"p": Vector3(b[0], _B(k) + float(b[2]), b[1]), "s": Vector3(1.2, b[2], 1.2), "k": k})
+		_tower(k, blocks[i][0], blocks[i][1], 1.2, blocks[i][2], i)
 	_route(k, [_go(k, -1.5, 1.0, 5.8), _go(k, -3.0, 2.4, 6.4), _go(k, -4.6, 3.8, 6.6), _jp(k, -6.6, 5.2, 6.4),
 		_jp(k, -6.0, TOPP, 4.2), _up(k, -6.0, 2.3)])
 	# C: dresser -> wardrobe -> the climbing frame -> the rope in the hatch.
@@ -832,9 +1094,6 @@ func _f_kids(k: int) -> void:
 
 func _f_laundry(k: int) -> void:
 	var appl := Color(0.95, 0.96, 0.97)
-	var pipe := Color(0.55, 0.58, 0.6)
-	for i in 4:
-		_deco(k, Vector3(24.8, 0.14, 0.14), Vector3(0, 7.6 + i * 0.25, -HZ + 0.2), pipe)   # pipes along the back wall
 	# A: washer -> washer+dryer -> wall shelves (a gap) -> the top shelf under the hatch.
 	_blk(k, -2.3, -7.05, 1.0, 0.9, 1.0, appl)
 	_blk(k, -3.5, -7.05, 1.0, 0.9, 2.6, appl)
@@ -870,9 +1129,6 @@ func _f_laundry(k: int) -> void:
 
 
 func _f_living(k: int) -> void:
-	_deco(k, Vector3(10.0, 0.02, 6.0), Vector3(0.5, 0.01, 0.5), Color(0.7, 0.3, 0.3))   # rug
-	for i in 9:
-		_deco(k, Vector3(0.08, CLEAR, 0.05), Vector3(-10.0 + i * 2.5, CLEAR * 0.5, -HZ + 0.07), Color(0.45, 0.22, 0.3))   # wallpaper stripes
 	# A: sofa -> the low bookcase -> the bookcase wall (holds) sideways into the hatch.
 	_blk(k, 6.3, -6.0, 2.6, 1.0, 1.0, Color(0.35, 0.5, 0.78))                          # sofa
 	_blk(k, 5.6, -7.1, 2.4, 0.8, 2.6, DARK_WOOD)                                       # low bookcase
@@ -907,7 +1163,6 @@ func _f_living(k: int) -> void:
 
 func _f_library(k: int) -> void:
 	var books := [Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.3), Color(0.7, 0.55, 0.2)]
-	_deco(k, Vector3(6.0, 0.02, 4.0), Vector3(-6.0, 0.01, -1.0), Color(0.45, 0.12, 0.12))   # rug
 	# A: desk -> filing cabinet -> the gallery along the left wall -> the library ladder into the hatch.
 	_blk(k, -8.7, -0.5, 1.8, 1.0, 0.8, WOOD)                                           # desk
 	_blk(k, -10.4, -0.8, 0.8, 0.8, 2.6, Color(0.5, 0.52, 0.55))                         # filing cabinet
@@ -942,9 +1197,7 @@ func _f_library(k: int) -> void:
 
 func _f_attic(k: int) -> void:
 	var beam := Color(0.5, 0.36, 0.22)
-	for x in [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]:
-		_deco(k, Vector3(0.3, 0.3, HZ * 2), Vector3(x, CLEAR - 0.15, 0), beam)          # rafters
-	_deco(k, Vector3(HX * 2, 0.3, 0.3), Vector3(0, CLEAR - 0.45, 0), beam)              # ridge
+	# (rafters and the ridge: _dress)
 	# A: trunk -> box pile -> wardrobe -> the collar beam -> the rope through the roof hatch.
 	_blk(k, -3.4, -7.0, 1.2, 0.8, 0.8, Color(0.45, 0.3, 0.2))                          # trunk
 	_blk(k, -5.0, -7.0, 1.2, 1.0, 2.2, Color(0.75, 0.6, 0.4))                          # boxes
@@ -1092,8 +1345,8 @@ func _tier(n: int) -> int:
 
 
 func round_spawn(_pid: int, i: int) -> Vector3:
-	if Net.lab.begins_with("lava_shot_f"):
-		var k := clampi(int(Net.lab.substr(11)), 0, NF)
+	if Net.lab.begins_with("lava_shot_f") or Net.lab.begins_with("lava_shot_r"):
+		var k := _shot_floor()
 		var rs: Array = routes[k]
 		if i == 0:
 			return Vector3(0.0, k * FH + 1.0, 0.0)
@@ -1103,6 +1356,16 @@ func round_spawn(_pid: int, i: int) -> Vector3:
 	var row := i / 8
 	var col := i % 8
 	return Vector3(-7.0 + col * 1.6 + row * 0.8, 1.0, 4.2 + row * 0.9)
+
+
+## Screenshots: lava_shot_f<k> = floor k; lava_shot_r<theme> = wherever that room is in this tower
+## (procgen.gd THEMES: 0 garage .. 6 attic), with --cam given as if it were the garage.
+func _shot_floor() -> int:
+	if Net.lab.begins_with("lava_shot_r"):
+		return maxi(order.find(clampi(int(Net.lab.substr(11)), 0, NF - 1)), 0)
+	if Net.lab.begins_with("lava_shot_f"):
+		return clampi(int(Net.lab.substr(11)), 0, NF)
+	return 0
 
 
 func _match_decided() -> bool:
@@ -1126,7 +1389,7 @@ func setup_round(n: int) -> void:
 				_spawn_my_bots(7)
 			"lava_climb_16":
 				_spawn_my_bots(15)
-			"lava_routes":
+			"lava_routes", "lava_procgen":
 				var nr := 0
 				for rs in routes:
 					nr += rs.size()
@@ -1162,7 +1425,7 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net":
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
@@ -1170,7 +1433,7 @@ func setup_round(n: int) -> void:
 			_lab_pace()
 		elif Net.lab == "lava_decoys":
 			_lab_decoys()
-	elif Net.lab == "lava_routes":
+	elif Net.lab == "lava_routes" or Net.lab == "lava_procgen":
 		round_time = 999.0
 		_lab_routes_setup()
 	else:
@@ -1187,6 +1450,9 @@ func _reset_player(p) -> void:
 
 
 func on_player_spawned(p) -> void:
+	var pid: int = p.peer_id
+	if pid != 1 and Net.players.has(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_seed", tower_seed)   # late joiners build the same tower (a second copy is ignored)
 	p.parkour = Net.lab != "lava_moves"
 	if round_n > 0 and phase == "play" and Net.lab != "lava_jump_net":
 		toast[p.peer_id] = true
@@ -1199,7 +1465,7 @@ func _spawn_floor(k: int) -> void:
 		return
 	_furn_done[k] = true
 	var want: int = [4, 6, 8, 10][_tier(_headcount())]
-	var lay: Array = FURN[k]
+	var lay: Array = FURN[int(order[k])]
 	for i in mini(want, lay.size()):
 		var L: Array = lay[i]
 		if _furn_blocked(k, L):
@@ -1222,8 +1488,13 @@ func _furn_blocked(k: int, L: Array) -> bool:
 		if at.intersects(Rect2(fp.x - fs.x * 0.5, fp.z - fs.z * 0.5, fs.x, fs.z)):
 			return true
 	if k > 0:
-		for h in HOLES[k - 1]:
+		for h in holes[k - 1]:
 			if at.intersects(Rect2(float(h[0]) - float(h[2]) * 0.5 - 0.3, float(h[1]) - float(h[3]) * 0.5 - 0.3, float(h[2]) + 0.6, float(h[3]) + 0.6)):
+				return true
+	if tower_seed != 0:   # a generated floor: not in front of a ladder, rope or climbing wall either
+		for c in climbs:
+			var cb: AABB = c.box
+			if int(c.k) == k and cb.position.y < _B(k) + float(L[4]) + s.y + 1.0 and at.intersects(Rect2(cb.position.x - 0.3, cb.position.z - 0.3, cb.size.x + 0.6, cb.size.z + 0.6)):
 				return true
 	return false
 
@@ -1269,7 +1540,7 @@ func _spawn_piece(kind: String, lp: Vector3, yaw: float, k := 0):
 
 func server_tick(dt: float) -> void:
 	_bt += dt
-	var drive := Net.lab.begins_with("lava_climb") or Net.lab == "lava_routes" or Net.lab.begins_with("lava_sfx")
+	var drive := Net.lab.begins_with("lava_climb") or Net.lab == "lava_routes" or Net.lab == "lava_procgen" or Net.lab.begins_with("lava_sfx")
 	for pid in my_bots:
 		game.inputs[pid] = bot_input(pid, _bt) if drive or Net.lab.begins_with("lava_shot") else {"m": Vector2.ZERO, "b": 0}
 	if Net.lab.begins_with("lava_climb"):
@@ -1344,7 +1615,7 @@ func _open(f: int) -> void:
 	_pause = PAUSES[f]
 	_apply_lids()
 	_spawn_floor(f + 1)
-	for h in HOLES[f]:
+	for h in holes[f]:
 		game.fx("poof", Vector3(float(h[0]), f * FH + CLEAR - 0.3, float(h[1])), 0.8)
 	_send_state()
 
@@ -1371,11 +1642,14 @@ func round_tick(dt: float) -> void:
 	if Net.lab == "lava_jump_net":
 		_lab_jnet_tick(dt)
 		return
-	if Net.lab == "lava_routes":
+	if Net.lab == "lava_routes" or Net.lab == "lava_procgen":
 		_lab_routes_tick(dt)
 		return
 	if Net.lab == "lava_unstuck":
 		_lab_unstuck()
+		return
+	if Net.lab == "lava_seed_net":
+		_lab_seed_tick(dt)
 		return
 	if Net.lab == "lava_cam":
 		_lab_cam_tick()
@@ -1387,8 +1661,14 @@ func round_tick(dt: float) -> void:
 		_lab_touch_tick(dt)
 	elif Net.lab.begins_with("lava_shot"):
 		# screenshots: the lava on floor k's floor, its hatches opening after a second, bots climbing its routes
-		var k := clampi(int(Net.lab.substr(11)), 0, NF) if Net.lab.begins_with("lava_shot_f") else 0
+		var k := _shot_floor()
 		lava_y = _B(k) + 0.05 if k > 0 or _clock > 1.0 else LAVA0
+		if Net.lab.begins_with("lava_shot_r"):
+			lava_y = _B(k) - 0.6   # (the room's own floor stays visible)
+			if not _lab.has("cam") and game._shot_cam.size() == 6:
+				_lab["cam"] = true   # --cam is given on the garage floor: move it up to this room
+				game._shot_cam[1] = float(game._shot_cam[1]) + _B(k)
+				game._shot_cam[4] = float(game._shot_cam[4]) + _B(k)
 		for p in players():
 			_lab_safe[p.peer_id] = true
 		for f in NF:
@@ -1437,6 +1717,10 @@ func _floor_tick() -> void:
 			continue
 		var f := floor_of(feet)
 		if f > int(best.get(pid, 0)):
+			for ff in range(int(best.get(pid, 0)) + 1, f + 1):
+				if not _arr.has(ff):
+					_arr[ff] = []
+				(_arr[ff] as Array).append(_clock)
 			best[pid] = f
 			best_t[pid] = _clock
 			if f == NF:
@@ -1708,6 +1992,7 @@ func _toast(p, how := "toasted") -> void:
 	var lurker_did := int(lh[0]) if _clock - float(lh[1]) < SWAP_WINDOW and toast.has(int(lh[0])) else 0
 	var swapped := _try_swap(p)
 	toast[pid] = true
+	_toast_on[floor_of(p.global_position.y - 0.85)] = int(_toast_on.get(floor_of(p.global_position.y - 0.85), 0)) + 1
 	fire.erase(pid)
 	if lurker_did != 0:
 		lurker_toasts[lurker_did] = lurker_toasts.get(lurker_did, 0) + 1
@@ -2074,7 +2359,28 @@ func extra_results() -> Array:
 	award(lines, deep, "Lurker of the deep: %s (%d points of dragging people in)")
 	award(lines, pushed_in, "Pushed a friend in: %s (%d toasts)", "shame")
 	award(lines, first_in, "First one in: %s (%d times)", "shame")
+	lines.append(tower_name())   # (the card's details, hold Tab: a good tower can be played again with --fil-seed)
 	return lines
+
+
+func on_spectator_joined(pid: int) -> void:
+	rpc_id(pid, "_c_seed", tower_seed)
+
+
+## "Tower 482913" (the seed: --fil-seed=482913 builds it again) or "Classic tower".
+func tower_name() -> String:
+	return "Classic tower" if tower_seed == 0 else ("Tower %d" % tower_seed if tower_seed > 0 else "")
+
+
+## The how-to-play card (Tab), with the tower's number small in its corner chip (no line on the screen).
+func tab_card() -> Dictionary:
+	var c: Dictionary = (META.card as Dictionary).duplicate(true)
+	if tower_seed < 0:
+		return {}
+	c["id"] = "floor_is_lava:%d" % tower_seed
+	c["title"] = title if title != "" else str(META.name)
+	c["team"] = "%s  ·  %s" % [str(META.card.team), tower_name()]
+	return c
 
 
 # ------------------------------------------------------------------ net: mode state (10 Hz)
@@ -2114,6 +2420,8 @@ func _c_state(d: Dictionary) -> void:
 # ------------------------------------------------------------------ client visuals
 
 func _process(dt: float) -> void:
+	if Net.lab == "lava_seed_client":
+		_seed_client_tick()
 	if Net.lab == "lava_jump_client":
 		_jnet_client(dt)
 	if Net.lab == "lava_sfx_client" and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
@@ -2392,11 +2700,14 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		"go", "jump":
 			var on_it := dist < 0.35 and absf(target.y - feet) < 0.3
 			if on_it and grounded:
-				if open and float(pl.wait) <= 0.0 and i + 1 < route.size():
+				# (shut: on up to the last perch before the exit and wait there; open: on after a short beat)
+				if (open and float(pl.wait) <= 0.0 or not open and i < _wait_i(route)) and i + 1 < route.size():
 					pl.i = i + 1
 					pl.t = 0.0
 			else:
 				mv = to.normalized() * clampf(dist * 1.6, 0.3, 1.0)
+				if feet - _B(k) < 0.4 and dist > 1.6:
+					mv = _nav_dir(pid, k, pos, target, mv)   # on the floor, far off: round the furniture
 				if grounded and (str(w.a) == "jump" and dist < 2.6 and dist > 0.4 or target.y > feet + 0.3 and dist < 1.6):
 					b |= 1
 		"climb":
@@ -2419,6 +2730,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 					mv = (mv + cc.normalized()).normalized()
 			else:
 				mv = to.normalized() if dist > 0.05 else -n
+				if feet - _B(k) < 0.4 and dist > 1.6:
+					mv = _nav_dir(pid, k, pos, target, mv)
 				if grounded and dist < 2.4:
 					b |= 1
 		"up":
@@ -2430,6 +2743,10 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	# a jump is held until the top, like a person does (parkour: letting go early cuts the jump short)
 	if not grounded and p.climbing == null and p.linear_velocity.y > 0.0 and int(game.inputs.get(pid, {}).get("b", 0)) & 1:
 		b |= 1
+	# standing with jump still held (after a mantle or a landing) never jumps again: let go for a tick so the
+	# next one is a fresh press (not while rising: that would cut the jump short)
+	if grounded and (b & 1) and (int(game.inputs.get(pid, {}).get("b", 0)) & 1) and p.climbing == null and p.linear_velocity.y < 0.5:
+		b &= ~1
 	# stuck on one waypoint: start the route again (or try another)
 	if float(pl.t) > (8.0 if str(w.a) == "climb" else 6.0):
 		pl.tries = int(pl.tries) + 1
@@ -2440,7 +2757,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			pl.tries = 0
 	var aim := mv if mv.length() > 0.01 else Vector3.FORWARD
 	# shove a neighbour now and then (not while climbing)
-	if p.slap_cd <= 0.0 and grounded and phase == "play" and _hash01(floor(t * 1.5) + pid * 1.7) < 0.08 and Net.lab != "lava_routes":
+	if p.slap_cd <= 0.0 and grounded and phase == "play" and _hash01(floor(t * 1.5) + pid * 1.7) < 0.08 and not Net.lab in ["lava_routes", "lava_procgen"]:
 		for o in players():
 			if o == p or toast.has(o.peer_id):
 				continue
@@ -2450,6 +2767,89 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				b |= 4
 				break
 	return {"m": Vector2(mv.x, mv.z).limit_length(1.0), "a": aim, "b": b}
+
+
+## Bots walking across a room's floor go round the furniture: a 0.5 m grid per floor of what blocks a body
+## (anything standing on the floor that is too tall to step onto, grown by the body's radius), searched
+## breadth-first from the bot to the cell nearest its target. Built the first time a floor is asked for.
+const NAV_CELL := 0.5
+const NAV_W := 50   # (HX * 2 / NAV_CELL)
+const NAV_H := 30
+var _nav := {}       # floor -> PackedByteArray (1 = blocked)
+var _nav_c := {}     # pid -> {"t": clock, "d": Vector3, "k", "goal"}
+
+
+func _nav_grid(k: int) -> PackedByteArray:
+	if _nav.has(k):
+		return _nav[k]
+	var g := PackedByteArray()
+	g.resize(NAV_W * NAV_H)
+	var B := _B(k)
+	for f in fixtures:
+		if int(f.k) != k:
+			continue
+		var fp: Vector3 = f.p
+		var fs: Vector3 = f.s
+		var y0 := fp.y - fs.y - B
+		if y0 > 1.6 or fp.y - B <= PlayerScript.STEP_MAX:
+			continue   # you walk under it, or step onto it
+		var r := Rect2(fp.x - fs.x * 0.5, fp.z - fs.z * 0.5, fs.x, fs.z).grow(0.35)
+		for cx in NAV_W:
+			for cz in NAV_H:
+				if r.has_point(Vector2(-HX + (cx + 0.5) * NAV_CELL, -HZ + (cz + 0.5) * NAV_CELL)):
+					g[cz * NAV_W + cx] = 1
+	_nav[k] = g
+	return g
+
+
+## Which way to walk on floor k from pos toward target (fallback: the straight line `straight`).
+func _nav_dir(pid: int, k: int, pos: Vector3, target: Vector3, straight: Vector3) -> Vector3:
+	var c: Dictionary = _nav_c.get(pid, {})
+	if not c.is_empty() and int(c.k) == k and (c.goal as Vector3).distance_to(target) < 0.1 and _clock - float(c.t) < 0.3:
+		return c.d
+	var g := _nav_grid(k)
+	var sx := clampi(int((pos.x + HX) / NAV_CELL), 0, NAV_W - 1)
+	var sz := clampi(int((pos.z + HZ) / NAV_CELL), 0, NAV_H - 1)
+	var prev := PackedInt32Array()
+	prev.resize(NAV_W * NAV_H)
+	prev.fill(-2)
+	var s0 := sz * NAV_W + sx
+	prev[s0] = -1
+	var q := PackedInt32Array([s0])
+	var head := 0
+	var goal := -1
+	var tg := Vector2(target.x, target.z)
+	while head < q.size():
+		var u: int = q[head]
+		head += 1
+		var ux := u % NAV_W
+		var uz := u / NAV_W
+		if Vector2(-HX + (ux + 0.5) * NAV_CELL, -HZ + (uz + 0.5) * NAV_CELL).distance_to(tg) < 1.3:
+			goal = u
+			break
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var vx: int = ux + int(d[0])
+			var vz: int = uz + int(d[1])
+			if vx < 0 or vz < 0 or vx >= NAV_W or vz >= NAV_H:
+				continue
+			var v := vz * NAV_W + vx
+			if prev[v] != -2 or g[v] == 1:
+				continue
+			prev[v] = u
+			q.append(v)
+	var dir := straight
+	if goal >= 0 and goal != s0:
+		var path: Array = []
+		var v := goal
+		while v != -1:
+			path.push_front(v)
+			v = prev[v]
+		var nxt: int = path[mini(3, path.size() - 1)]
+		var d3 := Vector3(-HX + (nxt % NAV_W + 0.5) * NAV_CELL - pos.x, 0, -HZ + (nxt / NAV_W + 0.5) * NAV_CELL - pos.z)
+		if d3.length() > 0.05:
+			dir = d3.normalized()
+	_nav_c[pid] = {"t": _clock, "d": dir, "k": k, "goal": target}
+	return dir
 
 
 func _spawn_my_bots(k_n: int) -> void:
@@ -2692,6 +3092,8 @@ var _lr := {}
 
 
 func _lab_routes_setup() -> void:
+	if Net.lab == "lava_procgen":
+		_sweep()
 	for f in NF:
 		lk[f] = 1
 	_apply_lids()
@@ -2758,9 +3160,29 @@ func _lab_routes_tick(_dt: float) -> void:
 				times[key] = -1
 			else:
 				times[key] = snappedf(float(e.done), 0.1)
-		lab_m = {"routes": _lr.size(), "made_it": _lr.size() - fails.size(), "times": times}
+		lab_m = {"routes": _lr.size(), "made_it": _lr.size() - fails.size(), "times": times, "tower": tower_seed}
+		# the slowest route on each floor (lab tools/fil_sweep.sh compares towers)
+		var worst: Array = []
+		for k in NF + 1:
+			var w := 0.0
+			for pid in _lr:
+				var e: Dictionary = _lr[pid]
+				if int(e.k) == k:
+					w = maxf(w, float(e.done) if float(e.done) >= 0.0 else 99.0)
+			worst.append(snappedf(w, 0.1))
+		lab_m["worst_s"] = worst
 		if not fails.is_empty():
 			lab_m["FAIL"] = "a bot couldn't climb: " + ", ".join(PackedStringArray(fails))
+		if Net.lab == "lava_procgen":
+			lab_m.merge(_sweep_m, true)
+			var sf: Array = []
+			if lab_m.has("FAIL"):
+				sf.append(str(lab_m.FAIL))
+			if _sweep_m.has("SWEEP_FAIL"):
+				sf.append(str(_sweep_m.SWEEP_FAIL))
+			lab_m.erase("SWEEP_FAIL")
+			if not sf.is_empty():
+				lab_m["FAIL"] = "; ".join(PackedStringArray(sf))
 		lab_report()
 
 
@@ -2780,11 +3202,20 @@ func _lab_decoys() -> void:
 			fails.append("floor %d has only %d decoys" % [k + 1, ds.size()])
 		if routes[k].size() < 2:
 			fails.append("floor %d has only %d ways up" % [k + 1, routes[k].size()])
+		if tower_seed != 0:
+			# a generated tower: the generator's own rules (procgen.gd check, Reach.best()) on what was built
+			var dec: Array = []
+			for d in ds:
+				dec.append({"p": (d.p as Vector3) - Vector3(0, _B(k), 0), "what": d.what})
+			var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
+			if rep.has("why"):
+				fails.append("F%d %s" % [k + 1, rep.why])
+			continue
 		for d in ds:
 			var why := _decoy_leak(k, d.p)
 			if why != "":
 				fails.append("F%d %s: %s" % [k + 1, d.what, why])
-	lab_m = {"decoys": per, "routes": ways}
+	lab_m = {"decoys": per, "routes": ways, "tower": tower_seed}
 	if not fails.is_empty():
 		lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
 	lab_report()
@@ -2805,8 +3236,8 @@ static func _rect_dist(p: Vector3, r: Rect2) -> float:
 ## Why the top of a decoy at P (world) isn't a dead end, or "".
 func _decoy_leak(k: int, P: Vector3) -> String:
 	var B := _B(k)
-	for i in HOLES[k].size():
-		var h: Array = HOLES[k][i]
+	for i in holes[k].size():
+		var h: Array = holes[k][i]
 		var hr := Rect2(float(h[0]) - float(h[2]) * 0.5, float(h[1]) - float(h[3]) * 0.5, h[2], h[3])
 		if B + FH - P.y <= 3.3 and _rect_dist(P, hr) <= 1.2:
 			return "hatch %d in reach" % i
@@ -2863,8 +3294,8 @@ func _lab_cam_points() -> Array:
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				out.append([k, Vector3(sx * (HX - 0.5), B, sz * (HZ - 0.5)), "corner"])
-		for i in HOLES[k].size():
-			var h: Array = HOLES[k][i]
+		for i in holes[k].size():
+			var h: Array = holes[k][i]
 			out.append([k, Vector3(h[0], B, h[1]), "under hatch %d" % i])
 		for r in routes[k].size():
 			for w in routes[k][r]:
@@ -3567,6 +3998,271 @@ func _lab_sfx_done(f: Array) -> void:
 
 # ------------------------------------------------------------------ the end of a match (labs)
 
+# ------------------------------------------------------------------ procedural towers (lava_procgen, lava_seed_net)
+
+## lava_procgen, part 1 (then part 2 is lava_routes on the tower this run built: a bot climbs every route):
+## the generator and the validator on FIL_SWEEP_N seeds (default 200), nothing built: how often a floor passes
+## at the first try, the mean attempts, rerolls by reason, classic fallbacks, the fewest moves to a hatch per
+## floor, how many different hatch layouts and route pieces came out, determinism (each seed generated twice,
+## by two generators, gives the same hash), and the validator run on the colliders this run really built
+## (--fil-seed=0: the classic tower through the same rules).
+var _sweep_m := {}
+
+
+func _sweep() -> void:
+	var env := OS.get_environment("FIL_SWEEP_N")
+	var n := int(env) if env.is_valid_int() else 200
+	var gen := Procgen.new(HOLES)
+	var gen2 := Procgen.new(HOLES)
+	var t0 := Time.get_ticks_msec()
+	var first: Array = []
+	var atts: Array = []
+	var fb: Array = []
+	var mv_min: Array = []
+	var mv_sum: Array = []
+	var shapes: Array = []
+	for k in NF:
+		first.append(0)
+		atts.append(0)
+		fb.append(0)
+		mv_min.append(0)
+		mv_sum.append(0)
+		shapes.append({})
+	var why := {}
+	var pieces := {}
+	var orders := {}
+	var bad_order := 0
+	var nondet: Array = []
+	var slow_ms := 0
+	for i in n:
+		var s := 1000 + i * 7919
+		var t1 := Time.get_ticks_msec()
+		var L := gen.generate(s)
+		slow_ms = maxi(slow_ms, Time.get_ticks_msec() - t1)
+		var o: Array = L.order
+		orders[str(o)] = true
+		if int(o[0]) != 0 or int(o[NF - 1]) != 6:
+			bad_order += 1
+		if i < 12:
+			var h1 := Seeded.layout_hash(_gen_key(L))
+			if h1 != Seeded.layout_hash(_gen_key(gen.generate(s))) or h1 != Seeded.layout_hash(_gen_key(gen2.generate(s))):
+				nondet.append(s)
+		for k in NF:
+			var f: Dictionary = L.floors[k]
+			if int(f.attempt) == 0:
+				first[k] += 1
+			atts[k] += int(f.attempt) + 1
+			for w in f.fails:
+				why[w] = int(why.get(w, 0)) + int(f.fails[w])
+			if bool(f.fallback):
+				fb[k] += 1
+				continue
+			mv_min[k] += int((f.moves as Array).min())
+			var tot := 0
+			for m in f.moves:
+				tot += int(m)
+			mv_sum[k] += tot
+			var hs: Array = []
+			for h in f.holes:
+				hs.append("%d,%d" % [int(round(float(h[0]))), int(round(float(h[1])))])
+			hs.sort()
+			shapes[k][str(f.theme) + ":" + ",".join(PackedStringArray(hs))] = true
+			for id in f.get("pieces", []):
+				pieces[id] = int(pieces.get(id, 0)) + 1
+	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	var m := {"seeds": n, "sweep_s": snappedf(secs, 0.1), "per_seed_ms": int(secs * 1000.0 / maxf(n, 1)), "slowest_ms": slow_ms}
+	var pct: Array = []
+	var mean_att: Array = []
+	var mmin: Array = []
+	var msum: Array = []
+	var variety: Array = []
+	var fb_tot := 0
+	for k in NF:
+		pct.append(int(round(100.0 * float(first[k]) / n)))
+		mean_att.append(snappedf(float(atts[k]) / n, 0.01))
+		var ok := maxi(n - int(fb[k]), 1)
+		mmin.append(snappedf(float(mv_min[k]) / ok, 0.1))
+		msum.append(snappedf(float(mv_sum[k]) / ok, 0.1))
+		variety.append((shapes[k] as Dictionary).size())
+		fb_tot += int(fb[k])
+	m["first_try_pct"] = pct
+	m["mean_attempts"] = mean_att
+	m["fallbacks"] = fb
+	m["moves_min"] = mmin
+	m["moves_sum"] = msum
+	m["hatch_layouts"] = variety
+	m["orders"] = orders.size()
+	var top: Array = why.keys()
+	top.sort_custom(func(a, b): return int(why[a]) > int(why[b]))
+	var whys := {}
+	for w in top.slice(0, 8):
+		whys[w] = why[w]
+	m["rerolls"] = whys
+	var unused: Array = []
+	for th in gen.lib:
+		for pc in (th.routes as Array) + (th.decoys as Array):
+			if not pieces.has(pc.id):
+				unused.append(pc.id)
+	m["pieces_used"] = pieces.size()
+	m["pieces_never"] = unused
+	# the colliders this run built, through the same rules
+	var built: Array = []
+	var built_fail: Array = []
+	for k in NF:
+		var B := _B(k)
+		var dec: Array = []
+		for d in decoys[k]:
+			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what})
+		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
+		if rep.has("why"):
+			built_fail.append("F%d %s" % [k + 1, rep.why])
+			built.append(-1)
+		else:
+			built.append(rep.moves)
+	m["theory"] = Reach.theory()
+	m["this_tower"] = tower_seed
+	m["this_tower_moves"] = built
+	var f: Array = []
+	if fb_tot > int(ceil(n * NF * 0.01)):
+		f.append("%d of %d floors fell back to the classic room" % [fb_tot, n * NF])
+	if not nondet.is_empty():
+		f.append("not deterministic: seeds %s" % str(nondet))
+	if bad_order > 0:
+		f.append("%d towers not garage first / attic last" % bad_order)
+	if not built_fail.is_empty() and tower_seed != 0:
+		f.append("the built tower fails the validator: " + ", ".join(PackedStringArray(built_fail)))
+	if not unused.is_empty() and n >= 100:
+		f.append("pieces never used: %s" % ", ".join(PackedStringArray(unused)))
+	if tower_seed == 0:
+		m["classic_fails"] = built_fail   # (the classic tower wasn't built to these rules: report only)
+	if not f.is_empty():
+		m["SWEEP_FAIL"] = "; ".join(PackedStringArray(f))
+	_sweep_m = m
+	print("FIL sweep: ", JSON.stringify(m))
+
+
+## lava_climb's per-floor numbers (tools/fil_sweep.sh compares towers): climb_s = from floor k's hatches
+## opening to the median bot standing on floor k+1; up = how many bots got onto each floor; toasted_on =
+## where bots were toasted (a floor where many die is one they got stuck on).
+func _climb_stats() -> void:
+	var cs: Array = []
+	var up: Array = []
+	var tn: Array = []
+	for k in NF:
+		var a: Array = (_arr.get(k + 1, []) as Array).duplicate()
+		a.sort()
+		up.append(a.size())
+		tn.append(int(_toast_on.get(k, 0)))
+		if a.is_empty() or not _open_t.has(k):
+			cs.append(-1)
+		else:
+			cs.append(snappedf(float(a[a.size() / 2]) - float(_open_t[k]), 0.1))
+	lab_m["climb_s"] = cs
+	lab_m["up"] = up
+	lab_m["toasted_on"] = tn
+
+
+## What a generated tower is (for the determinism hash): no Callables, no counters.
+static func _gen_key(L: Dictionary) -> Array:
+	var out: Array = [L.seed, L.order]
+	for f in L.floors:
+		out.append([f.theme, f.holes, f.recs, f.routes, f.decoys, f.attempt])
+	return out
+
+
+## Reach input from what was built on floor k (fixtures, climb volumes, hatches), y local.
+func _reach_input_built(k: int) -> Dictionary:
+	var B := _B(k)
+	var S: Array = [{"r": Rect2(-HX, -HZ, HX * 2.0, HZ * 2.0), "y": 0.0, "y0": -0.3}]
+	for f in fixtures:
+		if int(f.k) != k:
+			continue
+		var p: Vector3 = f.p
+		var sz: Vector3 = f.s
+		S.append({"r": Rect2(p.x - sz.x * 0.5, p.z - sz.z * 0.5, sz.x, sz.z), "y": p.y - B, "y0": p.y - B - sz.y})
+	var C: Array = []
+	for c in climbs:
+		if int(c.k) != k:
+			continue
+		var bx: AABB = c.box
+		C.append({"r": Rect2(bx.position.x, bx.position.z, bx.size.x, bx.size.z), "y0": bx.position.y - B, "y1": bx.end.y - B})
+	var G: Array = []
+	for h in holes[k]:
+		G.append({"r": Procgen.hole_rect(h), "y": FH})
+	return {"s": S, "c": C, "g": G}
+
+
+## lava_seed_net: the host builds a random tower and spawns a headless --join client (--lab=lava_seed_client);
+## when that one has built its tower it reports its seed and both hashes (what it generated, the colliders it
+## made). Then a second client joins late (the match has been running for a while): the same. Pass: all
+## three peers agree.
+var _sn := {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
+var _sn_sent := false
+
+
+func _lab_seed_tick(dt: float) -> void:
+	_sn.t = float(_sn.t) + dt
+	lava_y = -20.0
+	for p in players():
+		_lab_safe[p.peer_id] = true
+	var kids: Array = _sn.kids
+	if kids.size() == 0 or kids.size() == 1 and (_sn.rep as Dictionary).size() >= 1 and float(_sn.t) > float(_sn.get("t1", 0.0)) + 3.0:
+		var i := kids.size()
+		var path := ProjectSettings.globalize_path("user://lab_lavaseed%d%s.log" % [i, Net.Wallet.lab_tag()])
+		DirAccess.remove_absolute(path)
+		(_sn.logs as Array).append(path)
+		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		if OS.has_feature("editor"):
+			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Seed%d" % i, "--lab=lava_seed_client"])
+		kids.append(OS.create_process(OS.get_executable_path(), args))
+		if i == 1:
+			_sn["late_t"] = _clock
+	if (_sn.rep as Dictionary).size() == 1 and not _sn.has("t1"):
+		_sn["t1"] = _sn.t
+	if (_sn.rep as Dictionary).size() >= 2 or float(_sn.t) > 240.0:
+		for kid in kids:
+			if int(kid) > 0:
+				OS.kill(int(kid))
+		var f: Array = []
+		var rep: Dictionary = _sn.rep
+		if rep.size() < 2:
+			f.append("only %d of 2 clients reported" % rep.size())
+		for pid in rep:
+			var r: Array = rep[pid]
+			if int(r[0]) != tower_seed:
+				f.append("client %d got seed %d, not %d" % [pid, int(r[0]), tower_seed])
+			if str(r[1]) != layout_hash:
+				f.append("client %d generated another layout" % pid)
+			if str(r[2]) != built_hash:
+				f.append("client %d built other colliders" % pid)
+		for lp in _sn.logs:
+			var fa := FileAccess.open(str(lp), FileAccess.READ)
+			if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
+				f.append("client script errors (%s)" % str(lp).get_file())
+		lab_m = {"tower": tower_seed, "layout": layout_hash.substr(0, 8), "built": built_hash.substr(0, 8), "clients": rep.size(),
+			"late_join_at_s": snappedf(float(_sn.late_t), 0.1)}
+		for pid in rep:
+			lab_m["client_%d" % (rep.keys().find(pid) + 1)] = "%d %s %s" % [int(rep[pid][0]), str(rep[pid][1]).substr(0, 8), str(rep[pid][2]).substr(0, 8)]
+		if not f.is_empty():
+			lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+		lab_report()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _lab_seed_rep(s: int, lh: String, bh: String) -> void:
+	if Net.lab == "lava_seed_net" and multiplayer.is_server():
+		(_sn.rep as Dictionary)[multiplayer.get_remote_sender_id()] = [s, lh, bh]
+
+
+## Client side (--lab=lava_seed_client): once the tower is built, tell the server what it is.
+func _seed_client_tick() -> void:
+	if _sn_sent or tower_seed < 0 or not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	_sn_sent = true
+	rpc_id(1, "_lab_seed_rep", tower_seed, layout_hash, built_hash)
+
+
 func is_over() -> bool:
 	var over := super.is_over()
 	if over and Net.lab.begins_with("lava_climb") and not lab_m.has("_done"):
@@ -3577,7 +4273,8 @@ func is_over() -> bool:
 		var med: int = bf[bf.size() / 2] if not bf.is_empty() else 0
 		lab_m = {"_done": true, "len_s": snappedf(_round_len, 0.1), "best_floors": bf, "median_floor": med, "winners": match_winners().size(),
 			"toasts": _toasts_total, "players": players().size(), "opens": _open_t.keys().size(), "peak_props": _peak_pieces, "above": _wall_bad,
-			"lava_at_end": snappedf(lava_y, 0.1)}
+			"lava_at_end": snappedf(lava_y, 0.1), "tower": tower_seed}
+		_climb_stats()
 		var fails: Array = []
 		if match_winners().is_empty():
 			fails.append("no winner")

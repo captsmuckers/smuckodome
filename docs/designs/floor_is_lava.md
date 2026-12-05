@@ -118,12 +118,16 @@ game); every other mode keeps its jump, wobble and ring. Tuning block in player.
 
 **Bots** follow the routes (waypoints go / jump / climb / up; a climb in the middle of a route ends when they
 stand on what it led to), pick the least used and nearest route on their floor, climb it up to its last perch
-while the hatches are shut and wait there, and give up a stuck route after two tries.
+while the hatches are shut and wait there, and give up a stuck route after two tries. (Since 2026-12-05,
+section 0b, they really do climb on while the hatches are shut, walk round furniture on the floor and re-press
+a jump they were still holding.)
 
 **Labs** (META.labs): `lava_moves`, `lava_jump_feel`, `lava_jump_net` (movement, unchanged), `lava_routes` (a bot
 climbs every one of the 22 routes, 45 s each at most), `lava_decoys` (3+ decoys and 2+ routes per floor; every
 decoy a dead end), `lava_cam` (the camera never leaves the room), `lava_pace` (the table above; pauses 5-10 s,
 windows >= 25 s, roof at 200-300 s, the tank drowned before the clock), `lava_climb` (8 bots), `lava_climb_16`,
+`lava_procgen`, `lava_seed_net` (procedural towers, section 0b; all the others build the classic tower unless
+given `--fil-seed`),
 `lava_float`, `lava_touch`, `lava_unstuck` (never lifts you a floor), `lava_sfx` / `lava_sfx_net` (the sounds, on the host and
 on a real `--join` client; see "Sound" below). Labs park spare players on a bench outside
 the house (`BENCH`). Screenshots: `--lab=lava_shot_f<k>` (floor k: lava on its floor, its hatches opening, bots
@@ -140,6 +144,124 @@ bodies (`_parkour_sfx`, only this game has parkour); a **sizzle** (`fil_sizzle`)
 one when someone is toasted; a short brass **fanfare** (`fil_roof`) when someone first stands on the roof. Under
 you: the bubbling lava loop (`fil_lava_loop`), its level only from how far the lava is below your feet (`lava_amb_db`:
 -4 dB at the surface, -15 dB 3 m up, -28 dB a floor up, silent two floors up; the camera's height once you're out).
+
+
+## 0b. Procedural towers (pilot, 2026-12-05)
+
+Goal: keep the climb fresh over many matches without losing what the owner liked (big closed rooms, each floor
+its own room, three ways up, lots to climb that goes nowhere). **Hand-made pieces, random arrangement**: every
+match the host picks a seed and every peer builds the same tower from it. Seed 0 is the classic hand-built
+tower (`HOLES` + `_f_*`), kept as it was.
+
+**What changes per match.** Garage first, attic last, the five rooms between in a shuffled order. On every floor:
+which three route pieces of that room make the real ways up (out of four per room, weighted toward easy pieces low
+down and hard ones high up, different exit kinds where the room has them), which wall each stands against, where
+along it (0.5 m grid), mirrored or not, so where the three hatches are (>= 7 m apart, clear of the ceiling lamps,
+of the landing spots below and, in the attic, of the roof's water tower); three or four decoy pieces in the free
+wall space (>= 2.5 m from the routes) and the odd prop. Gaps of "stretch" pieces grow a little higher up.
+
+**Code.**
+- `scripts/procgen/seeded.gd` (any mode): one seeded stream per part (`Seeded.new(seed, ["fil", k, theme,
+  attempt])`), grid picks, weighted picks, a Fisher-Yates shuffle on the stream, `random_seed()` (the only
+  unseeded draw, host only), `layout_hash()` (md5 of a canonical dump, floats to 1 mm).
+- `scripts/procgen/reach.gd` (any parkour level): a level as plain data (surfaces, climbs, goals), linked by the
+  moves a body can make and searched breadth-first: fewest moves to every goal, the kinds of moves on the way.
+  Two sets of limits from the movement constants in player.gd (read, never changed): `safe()` (what a bot does
+  every time: 1.82 m pull-ups = `0.85 + MANTLE_UP`, gaps 2.2 m flat / 1.9 m rising 0.8 / 1.45 m rising 1.8,
+  climbs whose bottom is within 2.1 m over you, 1.6 m out with a jump; calibrated on the classic routes that
+  `lava_routes` climbs) and `best()` (a great jumper: 5.5 m flat, 1.8 m less per metre up, nothing over 2.8 m;
+  the hands' sphere (centre + 0.25, r 0.45) reaches a climb's bottom 3.0 m over the feet at most; less run-up
+  off anything shorter than 2.5 m). `theory()` reports what PK_* allow on paper (rise 1.48 m, mantle 3.28 m,
+  sprint gap 6.45 m), all limits stay under it.
+- `games/floor_is_lava/procgen.gd`: the piece library (in the classic room's coordinates; a `Ctx` turns the
+  home wall onto the target wall, mirrors, slides and records boxes / ladders / ropes / holds as data), the
+  placement, the validator rules and the reroll loop. Nothing is built until a floor is valid; game.gd
+  `_build_layout` / `_commit` then builds the records with the classic builders.
+
+**Piece library** (28 routes, 28 decoys; `new` = made for the pilot, the rest are the classic routes and decoys):
+
+| Room | Routes (exit) | Decoys |
+|---|---|---|
+| garage | rack (ladder), car + lofts (rope), tyres + drain pipe + hung shelf (rim), new: workbench + wall loft (pegboard holds) | paint shelf, hook rope, pegboard ledge, heater flue |
+| kitchen | cabinets (rim), hutch (tile holds), island + pot rack (rope), new: counter-fridge-pantry-cabinet (ladder) | tall cabinets, hood duct, pendant lamps, new: spice shelves; prop: the big fridge |
+| kids | bunk (ladder), toy blocks (rim), climbing frame (rope), new: beanbag-desk-toy shelf (climbing wall) | swing, bookshelf, kite shelf, new: block tower |
+| laundry | washer + shelves (rim), drying loft (ladder), boiler (pipe), new: folding table-dryers-shelf (tile holds) | bed-sheet rope, corner shelving, detergent shelf, new: airing cupboard |
+| living | sofa + bookcase (holds), piano + chandelier (rim), fireplace + chimney (ladder), new: armchair-sideboard-shelf (bell-pull rope) | curtains, tall bookcase, picture ledge, new: display cabinet |
+| library | gallery (ladder), book stacks (rim), balcony (holds), new: chair-catalogue-bookcase-reading lamp (rope) | right gallery, reading loft, bell rope, new: book tower; prop: globe |
+| attic | collar beam (rope), wardrobe + beam (rim), chimney corner (ladder), new: suitcase-crates-dresser (gable holds) | ridge rope, storage platform, rafter ledge, new: dormer ledge |
+
+Changes to classic pieces when they move: the garage's high shelf hangs on chains (it touched a side wall); the
+attic's collar beam stands on two posts and is 0.9 m deep (bots fell off the 0.6 m one), its rope 0.2 m nearer.
+
+**Validator** (`procgen.gd check`; every rule rerolls the floor with the next attempt number):
+1. every hatch can be reached from the floor with `safe()` moves (the floor is one surface, and the landing
+   spots under the floor below's hatches are kept clear, so that also covers people coming up from below);
+2. not too easy: the nearest hatch at least `RAMP_MIN` moves away (4 on floors 1-6, 5 in the attic) and the
+   three together `RAMP_SUM` (13, 13, 14, 14, 14, 15, 16: the classic tower meets this ramp), and no hatch's
+   way is a plain staircase (steps only, no gap, no climb);
+3. even a great jumper (`best()`) needs more than two moves from the floor to any hatch;
+4. every decoy is a dead end for that great jumper: from its top no hatch is reachable without going more than
+   1 m back down;
+5. every bot waypoint stands on something.
+After `MAX_ATT` (40) failures a floor falls back to its classic room. Pieces never overlap (0.5 m margin),
+stay inside the room, keep 1 m round the hatches below and the garage spawn rows clear.
+
+**Seed.** `--fil-seed=N` (or `FIL_SEED=N`) on the host / server forces a tower (0 = classic); the practice
+round and a restart rebuild the same one (`level_key()` "fil:N" -> `game.replay_level`). Otherwise a fresh
+1..999999. Clients build when `_c_seed` arrives (right after the mode loads; late joiners and spectators get it
+when they spawn). The number is shown small: the Tab card's corner chip ("FREE-FOR-ALL · TOWER 482913",
+`tab_card()`) and the last line of the results card's details (hold Tab). Labs written for the classic tower use
+seed 0 unless given `--fil-seed`.
+
+**Bots** (also helps the classic tower): on a room's floor, far from their target, they walk round the furniture
+(a 0.5 m grid, breadth-first); with the hatches shut they climb on to the route's last perch and wait there (the
+note above said so, the code waited on the first one); a jump held after a mantle is let go for a tick so the
+next jump is a fresh press (bots stood under ledges for 6 s).
+
+**Labs and tools.** `lava_procgen`: the generator + validator on 200 seeds (`FIL_SWEEP_N`), nothing built
+(pass and reroll rates, reasons, fallbacks, moves per floor, hatch layouts, determinism: each seed twice by two
+generators), the validator on the colliders this run built, then a bot on every route of that tower.
+`lava_seed_net`: a `--join` client and a late second one build the same tower (seed, layout hash, collider
+hash). `lava_decoys` on a generated tower uses the validator's dead-end rule. `tools/fil_sweep.py -n 24 -j 3`:
+`lava_routes` + `lava_climb` on 24 seeds and the classic tower, side by side, and every floor where bots got
+stuck. Screenshots: `--lab=lava_shot_r<theme> --fil-seed=N --cam=...` (the room, wherever it is in that tower;
+`--cam` as if on the garage floor).
+
+**Numbers (2026-12-05).** Validator, 200 seeds (`lava_procgen`, 22 s, 111 ms a tower, slowest 239 ms):
+
+| floor | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| valid at the first try | 39% | 44% | 49% | 52% | 39% | 27% | 35% |
+| mean attempts | 2.4 | 2.0 | 2.2 | 2.5 | 2.9 | 4.7 | 2.7 |
+| fell back to the classic room | 0 | 0 | 0 | 0 | 0 | 2 | 0 |
+| fewest moves to a hatch (mean) | 4.1 | 4.1 | 4.1 | 4.2 | 4.3 | 4.4 | 5.0 |
+| moves to all three (mean) | 14.8 | 14.7 | 14.8 | 15.0 | 15.2 | 15.4 | 16.6 |
+
+Rerolls by reason (all floors, 200 towers): a decoy a great jumper escapes 1476, too easy 639, no room for a
+route 304, no room for decoys 24, a hatch out of reach 20. 200 different hatch layouts per floor (198 on floor 6),
+95 room orders, all 58 pieces used, deterministic (12 seeds generated twice by two generators). The classic
+tower through the same rules: moves [4,5,5] [6,4,5] [5,6,5] [6,4,4] [4,5,5] [5,6,4] [6,6,5]; it fails only rule 4
+once (a great jumper can sprint off the garage's 3 m pegboard ledge to the loft rope, 5.4 m).
+
+Bots (`tools/fil_sweep.py -n 24 -j 3`, 10 min; after the bot fixes above, which the classic numbers include):
+
+| | classic | generated (24 seeds) |
+|---|---|---|
+| routes a bot climbs (no lava) | 22/22 | 528/528 |
+| slowest route per floor (s) | 4.6 3.7 3.7 3.4 3.6 12.2 4.3 | 4.4 4.8 5.2 6.8 5.5 4.1 5.0 |
+| 8-bot match: on the roof | 60% | 67% |
+| median floor reached | 8 (roof) | 8.0 |
+| match length (s) | 195 | 206 |
+| hatches open -> median bot on the next floor (s) | 11.7 4.4 10.7 3.5 4.4 3.1 2.9 | 8.6 9.0 8.1 7.7 8.7 9.0 7.2 |
+| bots lost per floor | 1 0 0 2 0 0 0 | 0.4 0.2 0.3 0.6 0.2 0.7 0.2 |
+
+Stuck: no route failed; two matches lost 3 of 8 bots on floor 4 (seeds 261769, 575956: lava caught bots that
+came up late). The pacing (hatch schedule, 9-6 s pauses, 6:00 clock) is untouched: a generated floor takes bots
+~8 s from the hatches opening, well inside every window (29-41 s).
+
+**Open.** A host option in the lobby for the seed (needs the lobby owner); a pre-game "reroll tower" button;
+more pieces per room (four routes each now: the variety is mostly where things stand, not what); the same
+approach for Deadline / paintball maps later (seeded.gd and reach.gd are mode-free).
 
 ---
 
