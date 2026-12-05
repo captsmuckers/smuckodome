@@ -23,7 +23,8 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Bots: per floor a few hand-built routes (waypoints: go / jump / climb / up), they wait on the route's
 ##   start until the hatches open, then climb. Lurker bots drag rafts.
 ## - Labs: lava_moves (parkour metrics), lava_routes (every route by a bot), lava_pace (the schedule),
-##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck. Not gated:
+##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel (platformer
+##   jump numbers), lava_jump_net (a real --join client's held/tapped jumps). Not gated:
 ##   lava_shot_f<k> (lava pinned on floor k, bots on its perches) and lava_shot_tower, for screenshots.
 
 const Interp = preload("res://scripts/interp.gd")
@@ -2272,7 +2273,7 @@ func _lab_routes_tick(_dt: float) -> void:
 		if OS.get_environment("LAVA_TRACE") == "F%dr%d" % [k + 1, int(e.r)] and fmod(_clock, 0.2) < _dt:
 			var pl0: Dictionary = _bot_plan.get(pid, {})
 			print("t%.1f pos(%.2f,%.2f,%.2f) v(%.1f,%.1f,%.1f) clb%s mant%s plan i%s t%.1f in%s" % [_clock, p.global_position.x, feet - k * FH, p.global_position.z,
-				p.linear_velocity.x, p.linear_velocity.y, p.linear_velocity.z, p.climbing != null, not p._mantle.is_empty(), str(pl0.get("i")), float(pl0.get("t", 0.0)), str(game.inputs.get(pid, {}))])
+				p.linear_velocity.x, p.linear_velocity.y, p.linear_velocity.z, p.climbing != null, not p._mantle.is_empty(), str(pl0.get("i")), float(pl0.get("t", 0.0)), str(game.inputs.get(pid, {}))] + " kn%.1f lock%s g%s rise%s tilt%.2f" % [p.knocked, p.axis_lock_angular_x, p._ground() != null, p._pk_rise, p.global_basis.y.angle_to(Vector3.UP)])
 		var goal :=TANK_TOP - 0.1 if k >= NF else (k + 1) * FH - 0.1
 		if feet >= goal and (p._ground() != null or p._feet_ground() != null):
 			e.done = _clock
@@ -2741,14 +2742,23 @@ func _lab_jnet_tick(dt: float) -> void:
 		if rises.size() < JN_SEQ.size():
 			f.append("only %d of %d jumps arrived" % [rises.size(), JN_SEQ.size()])
 		else:
-			for i in JN_SEQ.size():
+			# Judged by how long the SERVER saw jump held (two loaded headless processes don't keep the same
+			# pace, so the client's schedule isn't what arrives): >= 0.4 s held = full, <= 0.08 s = short hop.
+			var n_hold := 0
+			var n_tap := 0
+			for i in rises.size():
 				var r := float(rises[i])
-				if float(JN_SEQ[i]) >= 0.6 and r < 1.3:
-					f.append("jump %d held %.2f s: only %.2f m" % [i + 1, float(JN_SEQ[i]), r])
-				if float(JN_SEQ[i]) <= 0.05 and r > 0.7:
-					f.append("jump %d tapped: %.2f m (the release didn't cut it)" % [i + 1, r])
-			if float(rises[4]) <= float(rises[1]) or float(rises[4]) >= float(rises[0]):
-				f.append("a 0.3 s hold isn't between a tap and a full jump")
+				var hs := float(held_s[i])
+				if hs >= 0.4:
+					n_hold += 1
+					if r < 1.3:
+						f.append("jump %d held %.2f s: only %.2f m" % [i + 1, hs, r])
+				elif hs <= 0.08:
+					n_tap += 1
+					if r > 0.6:
+						f.append("jump %d tapped (%.2f s): %.2f m (the release didn't cut it)" % [i + 1, hs, r])
+			if n_hold == 0 or n_tap == 0:
+				f.append("no clean hold / tap arrived (%d / %d)" % [n_hold, n_tap])
 		var cl := ""
 		var fa := FileAccess.open(str(_jn.log), FileAccess.READ)
 		if fa != null:

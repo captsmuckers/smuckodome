@@ -405,11 +405,16 @@ func _server_step(dt: float) -> void:
 			var push := (mv * spd - hv) * accel * mass
 			if parkour:
 				var takeoff := _jump_buf > 0.0 and _jump_cd <= 0.0 and _air_t <= COYOTE_T
-				if ground != null and not _pk_rise:
+				# on the ground = the centre ray, or a foot ray (perched on an edge: walk off it with full grip,
+				# no extra gravity pressing you onto the edge; the axis lock means you don't roll off it)
+				var pk_ground: bool = (ground != null or _air_t <= 0.0) and not _pk_rise
+				if pk_ground:
 					_air_cap = hv.length()
-				if ground == null or _pk_rise or takeoff:
+				if not pk_ground or takeoff:
 					push = _pk_air(mv, hv, spd, dt)   # (from the take-off tick on: no ground braking)
-				_pk_vertical(b, ground, dt)
+				elif ground == null:
+					push = (mv * spd - hv) * ACCEL * float(mods.get("grip", 1.0)) * mass
+				_pk_vertical(b, pk_ground, dt)
 			if mv.length_squared() > 0.01:
 				push = _unwall(push)
 			apply_central_force(push)
@@ -846,7 +851,7 @@ func _pk_air(mv: Vector3, hv: Vector3, walk: float, dt: float) -> Vector3:   # w
 ## Parkour gravity and jump height (server): heavier going up, a short hang at the top while you hold jump,
 ## heavier still coming down, a fall speed cap; letting go of jump while rising cuts the jump short.
 ## Extra gravity is a force on top of the engine's (scaled by gravity_scale, so a mode's 0 stays 0).
-func _pk_vertical(b: int, ground, dt: float) -> void:
+func _pk_vertical(b: int, on_ground: bool, dt: float) -> void:
 	var vy := linear_velocity.y
 	if _pk_rise:
 		if vy <= 0.0:
@@ -856,7 +861,7 @@ func _pk_vertical(b: int, ground, dt: float) -> void:
 			if vy > PK_JUMP_CUT:
 				linear_velocity.y = PK_JUMP_CUT
 				vy = PK_JUMP_CUT
-	if ground != null and not _pk_rise:
+	if on_ground and not _pk_rise:
 		return
 	var g := get_gravity().length() * gravity_scale
 	if g <= 0.0:

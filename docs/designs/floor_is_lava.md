@@ -35,14 +35,54 @@ on `CLIMB_LAYER`, meta `climb_n` = the outward normal or zero for a rope, `climb
 at the top you're put onto whatever is there; air control 7.5 (3 elsewhere). Climbing/mantling bodies show the
 holding animation (net flag 32).
 
+**Jump feel (2026-12-04, "smooth as a platformer").** Owner: "can you sprint jump like other platformers? ...
+This needs to feel as smooth as a platformer for this game to work." Also: the character "falls over or tilts
+weirdly like a game piece" and has "a weird red circle before the feet". All behind the `parkour` flag (only this
+game); every other mode keeps its jump, wobble and ring. Tuning block in player.gd (`PK_*`), lab `lava_jump_feel`.
+- **Momentum:** in the air you keep your take-off speed. The stick steers toward its direction at 18 m/s² up to
+  that speed (at least walk 5.5, at most sprint 8.0); pulling back slows you; no stick = you carry on (0.8 m/s²
+  drag). No ground braking from the take-off tick on. Before, the air target was walk speed (and zero with no
+  stick), so a sprint jump lost its speed within ~0.3 s.
+- **Variable height:** let go of jump while rising and the upward speed is cut to 2 m/s: tap = short hop
+  (0.34 m), hold = full (1.42 m). Bots hold jump to the top. The held state is the `b` bit 1 every input packet
+  carries, so the release reaches the server (lab `lava_jump_net`: a real `--join` client's holds and taps).
+- **Arc:** take-off 7.0 m/s (+0.3 at full sprint), gravity x1.7 rising, x1.0 while held near the top
+  (|vy| < 0.8: a short hang), x2.4 falling, fall cap 15 m/s. Done as an extra force scaled by gravity_scale (the
+  lurker's 0 stays 0). A parkour landing isn't a "hit hard" knock-down.
+- **Upright:** pitch and roll are axis-locked while you're up, so runs, jumps, landings and wall bumps never tip
+  you (yaw as always). A knock-down unlocks them; getting up, the spring brings you near upright, the lock snaps
+  the rest.
+- **Looks:** net flag 64 = parkour. Such players have no colour ring (it rode along with the feet and tilted
+  with the body, so it showed in front of them) but a platformer drop shadow: a soft blob straight below on
+  whatever is there, smaller and fainter the higher you are. In the air: one "jump" pose for the whole hop;
+  "fall" only when dropping faster than 10 m/s.
+
+| lava_jump_feel (parkour, flat ground) | before | after |
+|---|---|---|
+| standing jump, held: rise / air time | 1.29 m / 0.97 s | 1.42 m / 0.80 s |
+| standing jump, tapped (0.05 s) | 1.29 m (no difference) | 0.34 m / 0.23 s |
+| walking jump: distance / rise | 5.13 m / 1.28 m | 4.39 m / 1.42 m |
+| sprint jump: distance / rise / air time | 5.53 m / 1.28 m / 0.95 s | 6.15 m / 1.52 m / 0.83 s |
+| sprint jump: speed at take-off -> landing | 7.36 -> 5.43 m/s | 7.36 -> 7.35 m/s |
+| sprint jump, stick let go at take-off: distance / landing speed | 0.46 m / 0 m/s | 5.59 m / 6.1 m/s |
+| ... slide after that landing | 0 m | 0.08 m |
+| turnaround on the ground (to -5 m/s) | 0.12 s | 0.12 s |
+| body tilt during runs and jumps | wobbles | 0.0° |
+
+The tower: every route still climbable by a bot (`lava_routes` 28/28, times as before); the full held jump is
+0.13 m higher than before (the mantle reach still can't take a 3.4 m wall, even sprinting), so no step becomes
+skippable that wasn't.
+
 **Bots** follow the routes (waypoints go / jump / climb / up), pick the least used route on their floor, wait on
 its first step until the hatches open, and give up a stuck route after two tries.
 
-**Labs** (META.labs): `lava_moves` (jump height 1.29 m both ways, mantles 2.2 / 2.6 / running 2.6, no 3.4,
+**Labs** (META.labs): `lava_moves` (jump height 1.29 m without parkour, mantles 2.2 / 2.6 / running 2.6, no 3.4,
 step 1 m in 1.1 s, coyote yes at 0.08 s / no at 0.3 s, buffer, edge jump, 6 m ladder in 2.6 s, rope + top-out,
 rope leap, air control 4.9 vs 3.2 m/s, no wall stick, 0.6 m perch landing), `lava_routes` (a bot climbs every one
 of the 28 routes), `lava_pace`, `lava_climb` (8 bots), `lava_climb_16`, `lava_float`, `lava_touch`,
-`lava_unstuck` (never lifts you a floor). Screenshots: `--lab=lava_shot_f<k>` (floor k, lava just over its
+`lava_unstuck` (never lifts you a floor), `lava_jump_feel` (the jump-feel numbers above, tilt),
+`lava_jump_net` (a real `--join` client presses jump: held jumps full, taps short; ~1-2 min, the client loads the
+tower). Parkour tests in `lava_moves` hold jump 0.6 s (a tap is a short hop now); its parkour jump is 1.42 m. Screenshots: `--lab=lava_shot_f<k>` (floor k, lava just over its
 floor, bots on its perches) and `--lab=lava_shot_tower` with `--cam=0,20,52,0,19,0`.
 
 ---
