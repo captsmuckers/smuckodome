@@ -2,7 +2,7 @@ extends "res://scripts/lobby/part.gd"
 ## Headless tests for SMUCKO'S (./lab.sh casino_* drunk; they run in the lobby mode):
 ##   casino_wallet  daily top-up / pity / escrow / rejected bets / teardown refund / signed backup / nightly payout
 ##   casino_cashier the cashier window: buy / cash out, floor, caps, refusals, signed wallet round trip
-##   casino_door    the cellar doors take you down and the exit brings you back up; 86'd = the doors stay shut
+##   casino_door    the cellar doors' handle takes you down and the push bar brings you back up; 86'd = refused
 ##   casino_slots   the slot machines: RTP / hit rate over 400k spins, then 12 real spins (see _casino_slots)
 ##   casino_buttons the machine buttons: hover picking, server refusals (range / sight / disabled / rate), the
 ##                  keypad, and a Big Spin and a blackjack hand played only with buttons
@@ -66,8 +66,8 @@ func build() -> void:
 func tick(dt: float) -> void:
 	if client_lab != null:
 		return   # (the client lab runs itself)
-	if not (Net.lab.begins_with("casino") or Net.lab == "drunk"):
-		return
+	if not (Net.lab.begins_with("casino") or Net.lab == "drunk") or Net.lab.begins_with("casino_area"):
+		return   # (casino_area*: scripts/lobby/casino_area_lab.gd)
 	casino = mode.casino
 	me = game.players_by_peer.get(1)
 	if me == null:
@@ -156,8 +156,9 @@ func _casino_show() -> void:
 				if at(1.0 + k * 0.2):
 					var tb := lst[k].split(":")
 					m["press_" + str(k)] = casino.btn.use(1, tb[0], tb[1])
-		elif a.begins_with("--door-at=") and at(float(a.substr(10)) - 0.5):   # stand on the cellar doors (a new day: the daily stack)...
-			mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.5))
+		elif a.begins_with("--door-at=") and at(float(a.substr(10)) - 0.5):   # stand at the cellar doors (a new day: the daily stack)...
+			mode.respawn(me, mode.casino_area.door_spot())
+			me.facing = Vector3(0, 0, -1)   # (facing the doors' handle)
 			casino.wallet(1).chips_day = ""
 		elif a.begins_with("--door-at=") and at(0.4):
 			casino.wallet(1).chips = 300   # (a new day, 300 left from yesterday: Earl tops it up to 1,000 as you come in)
@@ -170,8 +171,8 @@ func _casino_show() -> void:
 			for ts in a.substr(8).get_slice(":", 1).split(","):
 				if at(float(ts)) and not Net.dedicated:
 					get_viewport().get_texture().get_image().save_png("%s_%s.png" % [pre, ts])
-		elif a.begins_with("--door-at=") and t > float(a.substr(10)) and t < float(a.substr(10)) + 0.1:
-			press(8)   # ...and go down ({use}): what shows on the screen as you arrive
+		elif a.begins_with("--door-at=") and at(float(a.substr(10))):
+			m["door"] = mode.buttons.press(1, "casino_door", "enter")   # ...and go down (the handle): what shows on the screen as you arrive
 		elif a.begins_with("--poker-demo="):   # a staged hand at the poker table (casino/poker_lab.gd demo())
 			if _pkr == null:
 				_pkr = load("res://scripts/lobby/casino/poker_lab.gd").new(self)
@@ -528,22 +529,25 @@ func _casino_cashier() -> void:
 # ------------------------------------------------------------------ casino_door
 
 func _casino_door() -> void:
+	# (2026-12-05: the casino is its own area: the doors are a handle you aim at and click, casino_area.gd.
+	# These presses go through the world buttons' server path: reach, line of sight, enabled.)
+	var B = mode.buttons
 	if at(0.3):
-		mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.4))
-	elif t > 0.8 and t < 0.9:
-		press(8)
+		mode.respawn(me, mode.casino_area.door_spot())
+	elif at(0.8):
+		m["press_in"] = B.press(1, "casino_door", "enter")
 	elif at(1.5):
 		m["went_in"] = L.inside(me.global_position)
 		m["at"] = me.global_position.distance_to(L.at(L.ARRIVE)) < 1.5
-		mode.respawn(me, L.at(L.EXIT) + Vector3(0, 1.0, 0))
-	elif t > 2.0 and t < 2.1:
-		press(8)
+		mode.respawn(me, mode.casino_area.exit_spot())
+	elif at(2.0):
+		m["press_out"] = B.press(1, "casino_door", "exit")
 	elif at(2.7):
 		m["came_out"] = not L.inside(me.global_position) and me.global_position.distance_to(L.OUTSIDE) < 2.5
 		casino.banned[1] = 60.0
-		mode.respawn(me, L.DOOR + Vector3(0, 1.0, 0.4))
-	elif t > 3.0 and t < 3.1:
-		press(8)
+		mode.respawn(me, mode.casino_area.door_spot())
+	elif at(3.0):
+		m["press_banned"] = B.press(1, "casino_door", "enter")
 	elif at(3.8):
 		m["banned_stays_out"] = not L.inside(me.global_position)
 		casino.banned.erase(1)
@@ -554,7 +558,8 @@ func _casino_door() -> void:
 		game.inputs[1] = {"m": Vector2(0, 1), "b": 0}
 	elif at(7.1):
 		m["ramp_y"] = me.global_position.y - L.C.y
-		_report(m.went_in and m.at and m.came_out and m.banned_stays_out and m.ramp_y > L.LANDING_Y)
+		_report(m.press_in == "" and m.went_in and m.at and m.press_out == "" and m.came_out and m.press_banned == "disabled" \
+			and m.banned_stays_out and m.ramp_y > L.LANDING_Y)
 
 
 # ------------------------------------------------------------------ drunk

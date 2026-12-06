@@ -45,13 +45,14 @@ static var last_played := ""
 const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
 	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
-	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")],
+	["CasinoArea", preload("res://scripts/lobby/casino_area.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")],
 	["Titles", preload("res://scripts/lobby/titles.gd")], ["BotsBoard", BotsBoard]]
 var toys
 var courts
 var throws
 var yard_lab
-var casino       # SMUCKO'S, the basement casino (scripts/lobby/casino.gd)
+var casino = null   # SMUCKO'S, the basement casino (scripts/lobby/casino.gd): null while nobody is down there
+var casino_area     # the cellar doors, and when the casino exists (scripts/lobby/casino_area.gd)
 var casino_lab
 var titles   # champion crown + dunce cap (scripts/lobby/titles.gd)
 var bots_board   # the BOTS box: bots on / off for every game (scripts/lobby/bots_board.gd, scripts/bots.gd)
@@ -68,6 +69,7 @@ func _init() -> void:
 	title = "THE YARD"
 	spawn_center = Vector3(0, 1.3, 4)
 	cam_offset = Vector3(0, 11, 11)
+	net_zones = true   # (snapshots by area: the yard's bodies to the yard, the casino's to the casino: net_zone)
 
 
 func build_static() -> void:
@@ -144,11 +146,12 @@ func build_static() -> void:
 	courts = get_node("Courts")
 	throws = get_node("Throws")
 	yard_lab = get_node("YardLab")
-	casino = get_node("Casino")
+	casino_area = get_node("CasinoArea")
 	casino_lab = get_node("CasinoLab")
 	titles = get_node("Titles")
 	bots_board = get_node("BotsBoard")
 	_hard_walls()
+	preload("res://scripts/lobby/perf_area_lab.gd").attach(game)   # (--lab=areaprobe_yard: what a yard client costs)
 
 
 ## Hard walls (playtest 2026-11-28): a 45 m player-only wall along the whole fence line, so balloons
@@ -163,7 +166,7 @@ func _hard_walls() -> void:
 
 func server_start() -> void:
 	# Garage vehicles, rack toys, balls, pins, beanbags and cans live in scripts/lobby/.
-	for n in [toys, courts, throws, yard_lab, casino, casino_lab, bots_board]:
+	for n in [toys, courts, throws, yard_lab, casino_area, casino_lab, bots_board]:
 		n.server_start()
 	for i in 3:
 		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-4 + i * 0.9, 0.5, 12))
@@ -233,8 +236,10 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, casino_lab, toys, courts, throws, casino, titles, bots_board]:   # (labs first: they set the host's input for this tick)
-		n.tick(dt)
+	for n in [yard_lab, casino_lab, toys, courts, throws, casino_area, "casino", titles, bots_board]:   # (labs first: they set the host's input for this tick)
+		var x = casino if n is String else n   # (the casino: only while somebody is down there; CasinoArea builds / frees it first)
+		if x != null:
+			x.tick(dt)
 	if Net.lab == "crown":
 		_crown_lab(dt)
 	if Net.lab == "team_mix":
@@ -946,6 +951,8 @@ func prompt_for(p) -> String:
 	if in_wardrobe(p):
 		out.append("{use} change look")
 	for n in [toys, courts, throws, casino]:
+		if n == null:
+			continue
 		var s: String = n.prompt(p)
 		if s.begins_with("="):
 			eq = true
@@ -964,12 +971,13 @@ func on_tool(p, t, dt: float) -> void:
 
 func on_slap(a, b) -> void:
 	toys.on_slap(a, b)
-	casino.on_slap(a, b)
+	if casino != null:
+		casino.on_slap(a, b)
 
 
 ## Drunk voices from the casino bar (tipsy / drunk / wasted), else the default.
 func voice_fx(pid: int) -> String:
-	var f: String = casino.voice_fx(pid)
+	var f: String = casino.voice_fx(pid) if casino != null else ""
 	return f if f != "" else super(pid)
 
 
@@ -1013,15 +1021,28 @@ func tab_card() -> Dictionary:
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
+const CasinoL = preload("res://scripts/lobby/casino/layout.gd")
+
+
+## The casino's area for snapshots (game.gd): "casino" / "yard" for a body, by CasinoArea's zones.
+func net_zone(n) -> String:
+	return casino_area.zone_of_entity(n) if casino_area != null else ""
+
+
+## A peer's area ("" = a spectator: everything).
+func peer_zone(pid: int) -> String:
+	return casino_area.zone_of_peer(pid) if casino_area != null else ""
+
+
 ## Inside SMUCKO'S: back to the foot of the cellar stairs (no free exit for the 86'd). In the yard: the
 ## nearest yard spot that has floor and room.
 func unstuck_point(p) -> Vector3:
-	if casino != null and casino.is_inside(p):
-		return safe_spot(p, [casino.L.at(casino.L.ARRIVE), casino.L.at(casino.L.ARRIVE + Vector3(1.5, 0, 0)), casino.L.at(casino.L.ARRIVE + Vector3(-1.5, 0, 0))])
+	if CasinoL.inside(p.global_position):
+		return safe_spot(p, [CasinoL.at(CasinoL.ARRIVE), CasinoL.at(CasinoL.ARRIVE + Vector3(1.5, 0, 0)), CasinoL.at(CasinoL.ARRIVE + Vector3(-1.5, 0, 0))])
 	var cands: Array = []
 	for i in 8:
 		cands.append(spawn_point(p.peer_id, i))
-	cands += [casino.L.OUTSIDE if casino != null else spawn_center, Vector3(20, 1.0, 3), Vector3(-8, 1.0, 12), Vector3(0, 1.0, 16)]
+	cands += [CasinoL.OUTSIDE, Vector3(20, 1.0, 3), Vector3(-8, 1.0, 12), Vector3(0, 1.0, 16)]
 	var here: Vector3 = p.global_position
 	cands.sort_custom(func(a, b): return a.distance_to(here) < b.distance_to(here))
 	return safe_spot(p, cands)
@@ -1038,5 +1059,5 @@ func unstuck(p, at: Vector3) -> void:
 
 func debug_summary(p) -> String:
 	if casino == null:
-		return ""
+		return "casino closed votes=%d countdown=%.1f" % [votes.size(), countdown]
 	return "casino in=%s seat=%s votes=%d countdown=%.1f" % [str(casino.is_inside(p)), str(casino.seat_of(p)), votes.size(), countdown]

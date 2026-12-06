@@ -31,8 +31,10 @@ kart track (W), garage (SW), toy rack, trampoline, basketball (NE) and bowling (
 **The entrance:** a pair of slanted cellar doors (bulkhead doors) against the house, between the Hall of Fame board and the
 basketball court, at about **(6, 0, -18.5)**. Above them goes a neon marquee, **SMUCKO'S**, with a flashing arrow and a
 little chaser-light frame. (The orchestrator owns `lobby.gd`; the lobby-toys session should check that spot is free.)
-Walk onto the doors and press {use}: the screen fades for 0.4 s and you appear at the foot of the basement stairs.
-The exit is the door at the top of the inside stairs, and it works the same way.
+~~Walk onto the doors and press {use}~~ (2026-12-05: no walk-on spots) Aim at the brass **SMUCKO'S handle** on the doors
+and LEFT-CLICK (a world button, `scripts/world_buttons.gd`): the screen fades to black and you appear at the foot of the
+basement stairs. The exit is the green **EXIT push bar** on the door at the top of the inside stairs, the same way. An
+LED on the doors' frame says OPEN, or 86'D and the seconds left.
 
 **The interior is built far away from the yard, at `CASINO = Vector3(0, 0, -160)`:**
 - **Voice:** proximity voice reaches 28 m, so the casino becomes its own voice room for free. Karaoke doesn't blast
@@ -43,6 +45,35 @@ The exit is the door at the top of the inside stairs, and it works the same way.
   ceiling-fan prop hang from an invisible rig, as visual-only meshes with no collision.
 - **Teardown:** like the lobby toys, the casino is a child part of the lobby (the `scripts/lobby/part.gd` pattern), so it is
   freed with the lobby when a match loads, and nothing leaks into a game.
+
+### Its own area (as built 2026-12-05)
+A PC run (RTX 5080, 12 players) had the yard at 55 FPS: of its 18,450 nodes, 16,530 were the casino's, built and drawn
+(~9.7k draw calls) on every client while nobody was in it, and every return from a match rebuilt them all (a ~1.2 s
+freeze). The owner: "make the casino its own separate area ... It can be offline until someone goes in there". It is
+now an **on-demand sub-level in the same server room** (no second process: wallets, chat, voice and the vote stay one).
+- **`scripts/lobby/casino_area.gd`** (the yard part `CasinoArea`, always there, small): the cellar doors and their
+  buttons, who is where (zones), and when the `Casino` node exists.
+- **Server:** builds the casino when the first player goes down, frees it 45 s after the last one left once no table
+  holds chips (180 s at the latest; teardown pays back what is still held, the same rule as a match start). Its scripts
+  load in the background while the yard is up and stay loaded, so a build is ~70 ms on the server.
+- **Client:** builds its own casino only while the player it watches (you, or whoever you spectate) is down there,
+  behind the black fade, then tells the server (`s_ready`) and gets every table's state (`on_join`). Up the stairs: the
+  casino is hidden and stops at once, and is freed 1.5 s later. A yard client has ~1.9k nodes, not ~18.4k.
+- **Lasting state** (`casino/store.gd`, per process): 86'd timers, the High Rollers callout and night rows, the derby
+  tally, leavers' wallet keys. Chips are in the server wallets; a bet's chips are in a table's escrow only while held.
+- **Chips when you leave mid-hand:** as before. Walking away from a table stands a blackjack hand and folds/cashes out a
+  poker seat; a bet already riding (a spin, a race) settles into your wallet; the casino stays up while any table holds
+  chips. A match start, or the empty casino closing, pays every held bet back first (`casino.gd teardown()`).
+- **Interest management:** a player is in zone `casino` while inside the walls (or seated), else `yard`. Snapshots go by
+  zone (`mode.gd net_zones` / `net_zone` / `peer_zone`, `game.gd _send_snapshot`); spectators get everything. Each
+  client hides bodies in the other zone (they don't get updates there). The casino's RPCs go only to clients that have
+  it built (`part.gd _peer_ok`). Chat is global; proximity voice already can't cross (160 m apart, 28 m range).
+- **Votes and matches:** the vote menu is on the HUD and works down here; a match pulls everyone in as before; after it
+  everyone is in the new yard with the casino closed. Late joiners and spectators start in the yard.
+- **Labs:** `casino_area`, `casino_area_net` (`scripts/lobby/casino_area_lab.gd`), the yard's `perf_yard` / `perf_return`, and manual
+  probes in `scripts/lobby/perf_area_lab.gd` (`--lab=areaprobe_yard`: a real yard client's nodes, CPU, draw calls and
+  rebuild time; `--lab=areaprobe_casino`: per-frame draw calls in the casino). The older
+  casino labs build the casino with the yard (`CasinoArea.prebuilt_lab()`) and stand the host in it as before.
 
 **Votes:** the vote menu (V / Y) works from anywhere, so casino players vote as usual. When a vote locks, a **last-call
 bell** rings in the casino and the bartender shouts "LAST CALL!" (one HUD line, no popup). When the match loads,

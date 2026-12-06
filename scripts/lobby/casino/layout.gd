@@ -265,7 +265,6 @@ static func npc(parent: Node, look: String, pos: Vector3, yaw: float, anim := "i
 # ------------------------------------------------------------------ the static room (every peer)
 
 static func build(m: Node3D) -> void:
-	_door(m)
 	_room(m)
 	_stairs(m)
 	_bar(m)
@@ -276,8 +275,9 @@ static func build(m: Node3D) -> void:
 	load("res://scripts/lobby/casino/back_room.gd").build(m)   # (THE BACK ROOM: craps and the Snail Derby)
 
 
-## The cellar doors in the yard, with the neon marquee.
-static func _door(m: Node3D) -> void:
+## The cellar doors in the yard, with the neon marquee. Built by the yard's CasinoArea (scripts/lobby/casino_area.gd),
+## not with the casino: the yard always has its doors, the casino exists only while someone is down there.
+static func build_door(m: Node3D) -> void:
 	var d := DOOR
 	# Slanted bulkhead doors (two leaves), a low concrete frame. Visual: you can walk onto them.
 	Build.box(m, Vector3(DOOR_SIZE.x + 0.4, 0.35, DOOR_SIZE.y + 0.3), d + Vector3(0, 0.17, 0), Color(0.62, 0.62, 0.6), Vector3.ZERO, false)
