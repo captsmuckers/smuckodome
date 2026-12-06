@@ -11,7 +11,7 @@ Built with Godot 4.7 (Jolt physics), everything defined in GDScript text files.
    - Windows: `SmuckoDome-windows.zip` (run `SmuckoDome.exe`; if Windows warns about an unknown app, click *More info* then *Run anyway*)
    - Linux: `SmuckoDome-linux.zip` (run `SmuckoDome.x86_64`)
 2. Type the server address your friend gave you into **Server**, press **Refresh**.
-3. Join a lobby or create your own. Stand on a pad to vote for the next game.
+3. Join a server or start your own. You land in **the yard**; press V (Y on a controller) to vote for the next game.
 
 You only download once. When the server gets new mini-games, the game updates itself.
 
@@ -27,7 +27,7 @@ See **DESIGN.md** for the full re-assessment of every idea (what was merged, cut
 
 | Mode | Verb | Goal |
 |---|---|---|
-| Lobby | hang out | A toy yard: go-karts in the garage, helium balloons, paint markers, a foam rocket launcher, a leaf blower, a trampoline, a basketball hoop, bowling, cornhole and tin cans to knock down. Vote from the vote menu. |
+| The yard | hang out | A toy yard: go-karts in the garage, helium balloons, paint markers, a foam rocket launcher, a leaf blower, a trampoline, a basketball hoop, bowling, cornhole and tin cans to knock down. Vote from the vote menu. |
 | Moving Day | carry (co-op) | Get everything into the truck: furniture, a cake, and sleeping Grandma (don't wake her). |
 | Elevator of Doom | balance (co-op) | 20 floors. The platform tilts toward the weight, so spread out. Fallen players throw pies. |
 | Bomb Squad | throw/dunk (co-op) | Bombs fall on a birthday party. Dunk them in the pool. Hot hands: pass it on. |
@@ -122,7 +122,7 @@ and on-screen prompts show the buttons for whatever you're using.
 | Reload (shooters) | R | X (shared with Interact: tap reloads, Deadline's revive is a hold) |
 | Aim down the sights (Paintball) | Right click or Q | LT (or RB) |
 | Driving: gas / brake, steer | W/S, A/D | RT/LT, left stick |
-| Vote (lobby) / practice vote (pre-game) / READY (practice) / agree to end the match | V | Y |
+| Vote (the yard) / practice vote (pre-game) / READY (practice) / agree to go back to the yard | V | Y |
 | How to play (hold) | Tab | Back |
 | Pause (also: mute players' voices, unstuck, report a bug) | Esc | Start |
 | Text chat (Tab switches All / Team, Enter sends, Esc closes) | Enter | - (typing) |
@@ -156,10 +156,10 @@ Solo players get double carrying strength so every mode can be tried alone.
 ## Watch bots (spectator mode)
 Watch a match without playing, as a playtest or just for fun.
 
-- **In the game:** main menu > **Watch Bots**: pick a game (or *Lobby*, where the bots vote, play, come back and
+- **In the game:** main menu > **Watch Bots**: pick a game (or *The yard*, where the bots vote, play, come back and
   vote again; or *Random*) and 2-12 bots, then **Start watching**. The game starts a local headless server and the
-  bots as background copies of itself and joins as a spectator; leaving (Esc > Leave) or quitting stops them.
-- **Watch friends:** tick **Watch only** (above the lobby list) before JOIN or Direct Connect: you join without a
+  bots as background copies of itself and joins as a spectator; leaving (Esc > Leave server) or quitting stops them.
+- **Watch friends:** tick **Watch only** (above the server list) before JOIN or Direct Connect: you join without a
   character and aren't counted for teams, rounds, votes or Smuckbucks.
 - **From a terminal:** `tools/watch.sh [mode] [bots=6]` (no mode = the lobby; `random` = a random game;
   `--port=N`, `--short` for 15 s rounds, `--free-cam`). It opens one window; close it and the server and bots stop.
@@ -227,7 +227,7 @@ The server simulates all physics; clients only send inputs and draw what the ser
 ### Bug reports and UNSTUCK
 `scripts/bugs.gd` lives under the Game node on every peer, like chat and voice.
 - **Report a bug**: Esc > Report a bug, or F8 (`scripts/ui/bug_report.gd`). It has a category dropdown (where you
-  are first, then Lobby, Casino and each table, every game, then Controls, Physics, Voice, UI, Lag and Other) and a
+  are first, then The yard, Casino and each table, every game, then Controls, Physics, Voice, UI, Lag and Other) and a
   details box (2000 characters). The "Attached info" section is collapsed and shows exactly what gets sent: version,
   mode, position, held / knocked / vehicle flags, casino seat, camera pitch and override, ping, window size, OS, and
   your last 30 log lines and errors (`scripts/bug_log.gd`, a Godot `Logger`).

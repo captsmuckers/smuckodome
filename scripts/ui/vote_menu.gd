@@ -422,7 +422,7 @@ func _show(id: String) -> void:
 		_d_tag.text = "%d GAMES IN THE HAT" % Lobby.pool(f, _humans(), true).size()
 		_d_tag.add_theme_color_override("font_color", UI.ORANGE)
 		_d_goal.text = "Can't decide? Let fate pick."
-		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random that fits this many players. It never picks the game you just played%s." % ["" if f == "all" else " from the %s filter" % _chip_name(f), ", or a LONG game" if f == "all" else ""]
+		_d_how.text = "If Random gets the most votes, the yard picks a game%s at random that fits this many players. It never picks the game you just played%s." % ["" if f == "all" else " from the %s filter" % _chip_name(f), ", or a LONG game" if f == "all" else ""]
 		_d_votes.text = _voters_text(rid)
 		_d_map.visible = false
 		return

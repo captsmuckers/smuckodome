@@ -62,7 +62,7 @@ var _leader := -1
 func _init() -> void:
 	cam_dist = 8.0
 	cam_pitch = -20.0
-	title = "LOBBY"
+	title = "THE YARD"
 	spawn_center = Vector3(0, 1.3, 4)
 	cam_offset = Vector3(0, 11, 11)
 
@@ -978,7 +978,7 @@ func hud() -> Dictionary:
 			by_game[id] = []
 		by_game[id].append(pname_of(pid))
 	return {
-		"title": "LOBBY",
+		"title": "THE YARD",
 		"timer": -1.0,
 		# (2026-11-29: one chip row in the corner instead of three lines of text; the HUD adds a HOST tag
 		# for the host, who can press Start in the vote menu)

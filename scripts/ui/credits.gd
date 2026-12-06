@@ -7,7 +7,7 @@ const Music = preload("res://scripts/music.gd")
 const FILES := ["res://audio/CREDITS.txt", "res://models/CREDITS.txt", "res://models/surfaces/CREDITS.txt",
 	"res://models/characters/CREDITS.txt", "res://models/wear/CREDITS.txt"]
 ## Where a set plays (a set is a place, a shared set or a game id: scripts/music.gd).
-const SET_NAMES := {"menu": "Main menu", "lobby": "The backyard", "casino": "SMUCKO'S (the casino)",
+const SET_NAMES := {"menu": "Main menu", "lobby": "The yard", "casino": "SMUCKO'S (the casino)",
 	"party": "Party games", "racing": "Racing games", "tense": "Big battles", "sporty": "Sports",
 	"sneaky": "Sneaky games", "results": "Results",
 	# built-in games (add-on games use their META name)

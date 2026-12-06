@@ -54,7 +54,7 @@ func _ready() -> void:
 
 	v.add_child(_caption("GAME"))
 	game_o = OptionButton.new()
-	ids = [["lobby", "Lobby: the bots vote, then play on"], ["random", "Random game"]]
+	ids = [["lobby", "The yard: the bots vote, then play on"], ["random", "Random game"]]
 	for g in Lobby.all_games():
 		ids.append([str(g[0]), "%s  (%s)" % [str(g[1]).capitalize(), g[2]]])
 	for row in ids:

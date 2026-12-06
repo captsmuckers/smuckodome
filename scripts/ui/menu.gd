@@ -1,5 +1,5 @@
 extends Control
-## Main menu: your name, the server, its lobbies. Join one or make your own.
+## Main menu: your name, the address, its servers. Join one or make your own.
 ## If the server runs newer mini-games, the game downloads them and restarts by itself.
 ## Looks: a live backyard behind (backdrop.gd), cartoon cards on top (theme.gd).
 
@@ -95,11 +95,11 @@ func _ready() -> void:
 	r1.add_theme_constant_override("separation", 10)
 	v.add_child(r1)
 	name_e = _field(r1, "YOUR NAME", 150)
-	addr_e = _field(r1, "SERVER", 0)
+	addr_e = _field(r1, "ADDRESS", 0)
 	addr_e.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	var refresh := Button.new()
 	refresh.text = "Refresh"
-	refresh.tooltip_text = "Ask the server for its lobbies (also happens every few seconds)"
+	refresh.tooltip_text = "Refresh the server list (also happens every few seconds)"
 	refresh.size_flags_vertical = SIZE_SHRINK_END
 	UI.paint(refresh, UI.BLUE, Color.WHITE, 16)
 	refresh.pressed.connect(_refresh)
@@ -108,7 +108,7 @@ func _ready() -> void:
 
 	var lh := HBoxContainer.new()
 	v.add_child(lh)
-	lobby_head = _caption("LOBBIES", 15)
+	lobby_head = _caption("SERVERS", 15)
 	lobby_head.size_flags_horizontal = SIZE_EXPAND_FILL
 	lh.add_child(lobby_head)
 	var auto := _caption("updates by itself", 12)
@@ -140,13 +140,13 @@ func _ready() -> void:
 	list_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	list_box.add_theme_constant_override("separation", 10)
 	sc.add_child(list_box)
-	_empty_state("Lobbies show up here.")
+	_empty_state("Servers show up here.")
 
-	v.add_child(_caption("START YOUR OWN", 15))
+	v.add_child(_caption("START A SERVER", 15))
 	var mk := HBoxContainer.new()
 	mk.add_theme_constant_override("separation", 10)
 	v.add_child(mk)
-	room_e = _field(mk, "", 0, "Lobby name")
+	room_e = _field(mk, "", 0, "Server name")
 	room_e.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	pass_e = _field(mk, "", 130, "Password")
 	pass_e.tooltip_text = "Optional. Friends need it to join."
@@ -181,7 +181,7 @@ func _ready() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
-	for spec in [["Direct Connect", "Join a game server at Server:Port directly (no lobby list)", _direct],
+	for spec in [["Direct Connect", "Join a server at Address:Port directly (no server list)", _direct],
 			["Host Here", "Run a game on this computer; friends Direct Connect to you", _host],
 			["Watch Bots", "Bots play a match on this computer while you watch (pick the game and how many)", func(): WatchMenu.open(self)]]:
 		var b := Button.new()
@@ -257,15 +257,15 @@ func _ready() -> void:
 		addr_e.text = "smuckodome.example.com"
 		_on_rooms([
 			{"name": "Taco Night", "port": 9961, "players": 5, "max": 12, "mode": "MOVING DAY", "locked": false, "version": ""},
-			{"name": "Smucko's lobby", "port": 9962, "players": 2, "max": 12, "mode": "LOBBY", "locked": true, "version": ""},
+			{"name": "Smucko's server", "port": 9962, "players": 2, "max": 12, "mode": "THE YARD", "locked": true, "version": ""},
 			{"name": "Full house", "port": 9963, "players": 12, "max": 12, "mode": "TUG OF WAR", "locked": false, "version": ""},
 		])
-		set_status("Lobby 'Taco Night' is ready. Joining...")
+		set_status("Server 'Taco Night' is ready. Joining...")
 		_updating = true
 	elif addr_e.text != "":
 		_refresh()
 	else:
-		set_status("Type the server address your friend gave you, then Refresh.")
+		set_status("Type the address your friend gave you, then Refresh.")
 		addr_e.grab_focus()
 
 
@@ -643,14 +643,14 @@ func _refresh(quiet := false) -> void:
 	if _updating or browser.busy():
 		return
 	if addr_e.text.strip_edges() == "":
-		set_status("Type the server address first.")
+		set_status("Type the address first.")
 		return
 	_save()
 	if browser.address != _host_text() or browser.port != _port_num():
 		if not browser.open(_host_text(), _port_num()):
 			return
 	if not quiet:
-		set_status("Asking %s for lobbies..." % _host_text())
+		set_status("Asking %s for servers..." % _host_text())
 	browser.list()
 
 
@@ -665,13 +665,13 @@ func _on_rooms(r: Array) -> void:
 			return
 		set_status("The server runs content %s, this copy runs %s and can't update itself (running from source?)." % [browser.info.version, Boot.content_version()])
 	elif status_l.text.begins_with("Asking") or status_l.text.begins_with("No answer"):
-		set_status("" if not r.is_empty() else "No lobbies yet. Make one!")
+		set_status("" if not r.is_empty() else "No servers yet. Start one!")
 	var pad_at := _focused_join()   # (a controller on a JOIN button stays on that row through the refresh)
 	for c in list_box.get_children():
 		c.queue_free()
-	lobby_head.text = "LOBBIES" if r.is_empty() else "LOBBIES (%d)" % r.size()
+	lobby_head.text = "SERVERS" if r.is_empty() else "SERVERS (%d)" % r.size()
 	if r.is_empty():
-		_empty_state("No lobbies yet. Start one below!")
+		_empty_state("No servers yet. Start one below!")
 	for room in r:
 		list_box.add_child(_lobby_card(room))
 	_wire_sounds(list_box)
@@ -742,7 +742,7 @@ func _lobby_card(room: Dictionary) -> Control:
 		v.add_child(n)
 	var sub := Label.new()
 	var what := str(room.mode).capitalize()
-	if what == "Lobby":
+	if what in ["Lobby", "The Yard"]:   # (servers before 2026-12-05 send "LOBBY")
 		what = "hanging out in the yard"
 	elif what != "":
 		what = "playing " + what
@@ -776,7 +776,7 @@ func _create() -> void:
 	if browser.busy() or _updating:
 		return
 	if addr_e.text.strip_edges() == "":
-		set_status("Type the server address first.")
+		set_status("Type the address first.")
 		return
 	_save()
 	if browser.address != _host_text() or browser.port != _port_num():
@@ -784,16 +784,16 @@ func _create() -> void:
 			return
 	var rn := room_e.text.strip_edges()
 	if rn == "":
-		rn = "%s's lobby" % name_e.text.strip_edges()
+		rn = "%s's server" % name_e.text.strip_edges()
 	create_b.disabled = true
-	set_status("Starting lobby '%s'..." % rn)
+	set_status("Starting server '%s'..." % rn)
 	browser.create(rn, pass_e.text)
 
 
 func _on_created(rp: int, rn: String) -> void:
 	create_b.disabled = false
 	Net.local_pass = pass_e.text
-	set_status("Lobby '%s' is ready. Joining..." % rn)
+	set_status("Server '%s' is ready. Joining..." % rn)
 	_main().join_game(name_e.text, browser.ip, rp)
 
 

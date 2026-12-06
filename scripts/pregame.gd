@@ -428,6 +428,19 @@ func start_now(why: String) -> void:
 	go_why = why
 
 
+## Back to the yard from practice (game.gd _end_early): practice stops here, no countdown, no real match.
+func abort_practice() -> void:
+	practicing = false
+	go_t = -1.0
+	go_why = ""
+	after_practice = false
+	restarting = false
+	if game.mode != null:
+		game.mode.practicing = false
+	Net.log_line("Practice: back to the yard")
+	_lab_event("yard")
+
+
 ## The mode's own end fired during practice (and it doesn't start over by itself): reload the same level,
 ## practice goes on (the clock, the ready-ups and the teams carry over).
 func restart_practice() -> void:

@@ -160,7 +160,7 @@ func _profile() -> Control:
 		cfg.save("user://settings.cfg")
 		code.text = _pretty(t)
 		edit.text = ""
-		msg.text = "Done. Leave and rejoin the lobby to load that profile. (Your old code is kept in settings.cfg as old_token, just in case.)")
+		msg.text = "Done. Leave and rejoin the server to load that profile. (Your old code is kept in settings.cfg as old_token, just in case.)")
 	return v
 
 

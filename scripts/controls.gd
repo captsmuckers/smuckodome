@@ -20,7 +20,7 @@ const DEFAULTS := {
 	"reload": ["Reload (shooters; pad: shares X with Interact)", ["k:%d" % KEY_R], ["b:%d" % JOY_BUTTON_X]],
 	"crouch": ["Crouch / slide (paintball)", ["k:%d" % KEY_C, "k:%d" % KEY_CTRL], ["b:%d" % JOY_BUTTON_B]],
 	"brake": ["Brake / reverse (driving)", [], ["a:%d:1" % JOY_AXIS_TRIGGER_LEFT]],
-	"vote": ["Vote for the next game (lobby)", ["k:%d" % KEY_V], ["b:%d" % JOY_BUTTON_Y]],
+	"vote": ["Vote for the next game (the yard)", ["k:%d" % KEY_V], ["b:%d" % JOY_BUTTON_Y]],
 	"scores": ["How to play / scores (hold)", ["k:%d" % KEY_TAB], ["b:%d" % JOY_BUTTON_BACK]],
 	"zoom_in": ["Camera zoom in", ["m:%d" % MOUSE_BUTTON_WHEEL_UP], ["b:%d" % JOY_BUTTON_DPAD_UP]],
 	"zoom_out": ["Camera zoom out", ["m:%d" % MOUSE_BUTTON_WHEEL_DOWN], ["b:%d" % JOY_BUTTON_DPAD_DOWN]],

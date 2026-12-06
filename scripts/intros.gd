@@ -19,7 +19,7 @@ static func has_card(id: String) -> bool:
 
 const CARDS := {
 	"lobby": {
-		"goal": "The backyard. Mess around, then press {vote} to vote for the next game.",
+		"goal": "The yard. Mess around, then press {vote} to vote for the next game.",
 		"how": [
 			"Move with {move}; the camera follows. {camera} looks around, {zoom} zooms, {sprint} sprints.",
 			"Walk into the MIRROR next to where you spawned and press {use} to change your look.",
@@ -27,7 +27,7 @@ const CARDS := {
 			"The cellar doors by the house ({use}) lead down to SMUCKO'S casino: free chips daily, more at the CASHIER. Too wobbly? Settings > Video > Screen effects.",
 		],
 		"tip": "{grab} grabs, {slap} slaps. The trash cans are load-bearing comedy.",
-		"team": "Lobby",
+		"team": "The yard",
 	},
 	"moving": {
 		"goal": "RED vs BLUE movers: get the most stuff to the new houses in YOUR truck. Steal from theirs.",
