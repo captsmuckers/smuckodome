@@ -841,7 +841,7 @@ func on_tape_snap(_a, _b) -> void:
 
 
 func is_over() -> bool:
-	if Net.lab in ["bridge_1v1", "bridge_3v3"]:
+	if Net.lab in ["bridge_1v1", "bridge_3v3", "bridge_bots"]:
 		_lab_sim_end()
 	return time_left == 0.0 or winner >= 0
 
@@ -952,7 +952,7 @@ func on_player_spawned(p) -> void:
 			teams[pid] = bt
 			var at := Vector3(0.3, 1.3, CANAL + 6.0) if bt == 1 else Vector3(-3.0, 1.3, CANAL + 6.0)
 			game.spawn("player", at, {"peer": pid, "name": "Bot%d" % i, "color": Color.GRAY, "team": bt, "hat": TEAM_COLORS[bt]})
-	elif lab == "bridge_1v1" or lab == "bridge_3v3":
+	elif lab == "bridge_1v1" or lab == "bridge_3v3" or lab == "bridge_bots":
 		time_left = ROUND
 		var n := 1 if lab == "bridge_1v1" else 3
 		_bots[1] = {"i": 0}
@@ -981,7 +981,7 @@ func _lab_tick(dt: float) -> void:
 	match Net.lab:
 		"bridge_place":
 			_lab_place(dt)
-		"bridge_1v1", "bridge_3v3":
+		"bridge_1v1", "bridge_3v3", "bridge_bots":
 			_lab_sim(dt)
 		"bridge_wall", "bridge_wall_open", "bridge_wall_home":
 			_lab_wall(dt)
@@ -1208,7 +1208,11 @@ func _lab_sim(dt: float) -> void:
 	for pid in _bots:
 		var p = game.players_by_peer.get(pid)
 		if p != null and is_instance_valid(p):
-			game.inputs[pid] = _bot_think(p, _bots[pid], dt)
+			game.inputs[pid] = bot_input(pid, _t) if Net.lab == "bridge_bots" else _bot_think(p, _bots[pid], dt)
+			if OS.has_environment("BRIDGE_DEBUG") and Engine.get_physics_frames() % 120 == 0:
+				var h = p.grab_target
+				print("t=%.0f pid=%d team=%d pos=%s held=%s in=%s" % [_t, pid, p.team, str(p.global_position.snapped(Vector3.ONE * 0.1)),
+					str(h.data.get("name", "?")) if h != null and h.get("data") != null else "-", str(game.inputs[pid])])
 	_lab_sim_end()
 
 
@@ -1231,6 +1235,15 @@ func _lab_sim_end() -> void:
 		for k in dunks:
 			falls += dunks[k]
 		lab_m["falls"] = falls
+		if OS.has_environment("BRIDGE_DEBUG"):
+			for id in junk:
+				var e = game.entities.get(id)
+				if e != null and is_instance_valid(e) and _st(e) > 0:
+					print("placed team=%d %s at %s rot %s" % [_st(e) - 1, str(e.data.get("name", "?")), str(e.global_position.snapped(Vector3.ONE * 0.1)), str(e.global_rotation_degrees.snapped(Vector3.ONE))])
+		if Net.lab == "bridge_bots":
+			# networked-bot brain (bot_input): both teams build, someone gets across, and a team wins outright
+			lab_m["rips"] = _lab_rips
+			lab_m["ok"] = winner >= 0 and lab_m.has("t0_built_at") and lab_m.has("t1_built_at") and across[0] + across[1] >= 3
 		lab_report()
 
 
@@ -1242,11 +1255,21 @@ func _steer(p, to: Vector3) -> Vector2:
 	return Vector2(d.x, d.z).normalized() * clampf(d.length() * 1.5, 0.35, 1.0)
 
 
+## Where one body walks across: the middle of a strip of slots taped on both halves (slot x = c, then
+## c +- 1.2). (Lone walkers used c + 0.6, between the two strips: a gap, the planks are 0.5 m wide.)
+func _deck_x(t: int, c: float, _need: int) -> float:
+	for dx in [0.0, 1.2, -1.2]:
+		if _slot_filled(t, [dx, 1]) and _slot_filled(t, [dx, -1]):
+			return c + dx
+	return c
+
+
 func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 	var t := int(p.team)
 	var c: float = LANES[t]
 	var need := 2 if team_players(t).size() == 1 else 4
-	var deck_x := c + (0.6 if need == 4 else 0.0)
+	var deck_x := c + (0.6 if need == 4 else 0.0)   # two grill carriers: one on each strip
+	var strip_x := _deck_x(t, c, need)               # one walker: the middle of a whole strip
 	var held = p.grab_target
 	var inp := {"m": Vector2.ZERO, "a": Vector3(0, -0.3, -1).normalized(), "b": 0}
 	br["cd"] = maxf(0.0, br.get("cd", 0.0) - dt)
@@ -1339,8 +1362,8 @@ func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 				br["sp"] = pos
 		var goal := _zone(t)
 		var ip: Vector3 = item.global_position
-		var lane := Vector3(deck_x + side, 0, 0)
-		if ip.z > CANAL + 0.3 and absf(ip.x - deck_x) > 0.4:
+		var lane := Vector3(deck_x + side if side != 0.0 else strip_x, 0, 0)
+		if ip.z > CANAL + 0.3 and absf(ip.x - (deck_x if side != 0.0 else strip_x)) > 0.4:
 			inp.m = _steer(p, Vector3(lane.x, 0, CANAL + 1.8))
 		elif p.global_position.z > -CANAL - 0.8:
 			# On the bridge: hold the deck line, slowly.
@@ -1356,9 +1379,9 @@ func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 	# Walk back over if we're on the far side
 	if pos.z < CANAL + 0.6 and item.global_position.z > 0:
 		if pos.z > -CANAL - 0.9:
-			inp.m = Vector2((deck_x - pos.x) * 2.5, 1.0).limit_length(1.0) * 0.7
-		elif absf(pos.x - deck_x) > 0.25:
-			inp.m = _steer(p, Vector3(deck_x, 0, -CANAL - 1.4))
+			inp.m = Vector2((strip_x - pos.x) * 2.5, 1.0).limit_length(1.0) * 0.7
+		elif absf(pos.x - strip_x) > 0.25:
+			inp.m = _steer(p, Vector3(strip_x, 0, -CANAL - 1.4))
 		else:
 			inp.m = Vector2(0, 0.7)
 		return inp
@@ -1375,6 +1398,97 @@ func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 		inp.a = (dd2.normalized() + Vector3(0, -0.3, 0)).normalized()
 		inp.b = 2
 	return inp
+
+
+# ------------------------------------------------------------------ bots (docs/designs/bots.md)
+## Networked / filler bots play the lab brain above (fetch junk from your pile, tape a 2- or 4-piece bridge,
+## then haul the grill and cooler over), with skill (hesitation), a stuck check (sidestep, hop, UNSTUCK in
+## the end), and a raider: while the wall is down, one sharp bot of a crew of 2+ runs to the other team's
+## bridge, rips a taped piece off and gets home before the wall slams back up.
+const BotBrain = preload("res://scripts/bot_brain.gd")
+var _lab_rips := 0
+
+
+func bot_input(pid: int, _t: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p) or p.team < 0 or winner >= 0:
+		return {}
+	var br := BotBrain.mem(self, pid)
+	var sk: float = br._sk
+	br["i"] = maxi(0, team_players(p.team).find(p))
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	# Sloppy bots stand around now and then (a person looking at the wall, the water...).
+	br["idle"] = maxf(0.0, float(br.get("idle", 0.0)) - dt)
+	if float(br.idle) > 0.0:
+		return {"m": Vector2.ZERO, "b": 2 if p.grab_target != null else 0}
+	if randf() < (1.1 - sk) * 0.006 and p.grab_target == null:
+		br["idle"] = randf_range(0.4, 1.5)
+	var raid := _bot_raid(p, br, sk)
+	if not raid.is_empty():
+		return raid
+	var inp := _bot_think(p, br, dt)
+	# People are slower than the lab brain (a whole bridge and the BBQ over in ~25 s was too quick to beat):
+	# bots walk at 75-95% of the stick by skill.
+	inp["m"] = (inp.get("m", Vector2.ZERO) as Vector2) * lerpf(0.75, 0.95, sk)
+	# Stuck walking somewhere: the shared check sidesteps, hops, and in the end UNSTUCKs.
+	var mv: Vector2 = inp.get("m", Vector2.ZERO)
+	if mv.length() > 0.3:
+		var st := BotBrain.steer(self, p, p.global_position + Vector3(mv.x, 0, mv.y) * 3.0, 0.1)
+		if int(st.b) & 1:
+			inp["b"] = int(inp.get("b", 0)) | 1
+			inp["m"] = st.m
+	return inp
+
+
+func _bot_raid(p, br: Dictionary, sk: float) -> Dictionary:
+	var t := int(p.team)
+	var mates := team_players(t)
+	var bots := BotBrain.driven(self, mates)
+	var raider: bool = mates.size() >= 2 and sk > 0.55 and not bots.is_empty() and bots.back() == p and not _is_across(p) and p.grab_target == null or br.has("raid")
+	var pos: Vector3 = p.global_position
+	var home_side := side_of(pos) == t
+	if not raider or (not wall_open and home_side):
+		br.erase("raid")
+		br.erase("raid_done")
+		return {}
+	var held = p.grab_target
+	# Wall closing soon (or the rip is done): let go and run home.
+	if not wall_open or wall_left() < 5.0 or bool(br.get("raid_done", false)):
+		if home_side and absf(pos.x - LANES[t]) < 4.0:
+			br.erase("raid")
+			return {"m": Vector2.ZERO, "b": 0}
+		var st := BotBrain.steer(self, p, Vector3(LANES[t], 0, CANAL + 4.0), 1.0)
+		return {"m": st.m, "b": int(st.b)}
+	if held != null and held.get("data") != null and held.data.has("span"):
+		if _st(held) == 2 - t:
+			br["raid_done"] = true
+			_lab_rips += 1
+			return {"m": Vector2.ZERO, "b": 2 | 8}
+		return {"m": Vector2.ZERO, "b": 0}
+	# The nearest enemy piece taped down at their bank.
+	var best = null
+	var bd := 1e9
+	for id in junk:
+		var e = game.entities.get(id)
+		if e == null or not is_instance_valid(e) or _st(e) != 2 - t or e.global_position.z < 0.0:
+			continue
+		var d: float = e.global_position.distance_to(pos)
+		if d < bd:
+			bd = d
+			best = e
+	if best == null or (wall_left() < 8.0 and not br.has("raid")):
+		br.erase("raid")
+		return {}
+	br["raid"] = true
+	var stand := Vector3(best.global_position.x, 0, CANAL + 1.1)
+	var to := stand - pos
+	to.y = 0.0
+	if to.length() > 0.5:
+		var st2 := BotBrain.steer(self, p, stand, 0.3)
+		return {"m": st2.m, "b": int(st2.b)}
+	var look: Vector3 = best.global_position - pos
+	look.y = 0.0
+	return {"m": Vector2.ZERO, "a": (look.normalized() + Vector3(0, -0.3, 0)).normalized(), "b": 2}
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

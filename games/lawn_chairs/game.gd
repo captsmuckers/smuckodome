@@ -1322,6 +1322,9 @@ func _bot_chair(pid: int):
 	return c if c != null and is_instance_valid(c) else null
 
 
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
+
+
 func bot_input(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null:
@@ -1344,8 +1347,16 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	elif stage == "pre" or stage == "reveal" or stage == "done" or stage == "lab":
 		target = _ring_walk(pid, pos)
 	elif alive.has(pid):
-		var impulsive := pid == 900 or pid == 910
-		if stage == "music" or (stage != "sit" and not impulsive):
+		# per stop: a sloppy bot may bite on a fake / jump the hush; and SIT is heard after a reaction time
+		if int(mem.get("stop_id", -1)) != _music_id:
+			mem["stop_id"] = _music_id
+			mem["bites"] = Net.lab == "" and randf() < (1.0 - BotBrain.skill(pid)) * 0.35
+			mem.erase("sit_t")
+		if stage == "sit" and not mem.has("sit_t"):
+			mem["sit_t"] = t + (BotBrain.reaction(pid) if Net.lab == "" else 0.0)
+		var impulsive: bool = pid == 900 or pid == 910 or bool(mem.get("bites", false))
+		var heard: bool = stage == "sit" and t >= float(mem.get("sit_t", 0.0))
+		if stage == "music" or (not heard and not impulsive):
 			target = _ring_walk(pid, pos)
 		else:
 			var c = _bot_chair(pid)

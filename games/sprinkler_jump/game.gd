@@ -593,6 +593,9 @@ func _eta(phi: float, a: Array) -> float:
 	return d / absf(omega)
 
 
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
+
+
 func bot_input(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
@@ -640,7 +643,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			high_eta = minf(high_eta, e)
 		else:
 			low_eta = minf(low_eta, e)
-	var err := (0.1 + 0.06 * absf(omega)) * sin(t * 1.9 + pid * 2.3) + 0.06 * sin(t * 5.3 + pid)
+	var err := ((0.1 + 0.06 * absf(omega)) * sin(t * 1.9 + pid * 2.3) + 0.06 * sin(t * 5.3 + pid)) * lerpf(1.6, 0.5, BotBrain.skill(pid))
 	var perfect := Net.lab == "sj_jump" or (Net.lab == "sj_overtime" and not overtime)
 	var lead := 0.5 + (err if not perfect else 0.0)   # sj_jump (and sj_overtime until the buzzer): perfect jumpers
 	if absf(low_eta - lead) < 0.035 and not (high_eta < 1.15 and low_eta > 0.3):
