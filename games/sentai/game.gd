@@ -16,7 +16,8 @@ extends "res://scripts/modes/round_mode.gd"
 ## inside them, so their snapshots carry the position and each pilot's camera follows its own body. The rest
 ## is one small state dict at 15 Hz (_c_st), reliable one-offs for captions/effects/sounds (_c_cap, _c_fx, _c_snd),
 ## and the full list of flattened buildings whenever it changes (_c_flat_all). The city is built in build_static.
-## Hit-stop, impact frames, speed lines, camera shake and the dramatic camera shots are client-side only: they are
+## Hit-stop, impact frames, speed lines, camera shake and the FOV punch are client-side only (v3: the camera is never taken
+## for a shot any more): they are
 ## triggered by "hit" / "card" / "shot" effects from the server and never touch physics (view.gd).
 ##
 ## Sound (audio/st_*, made by games/sentai/gen_sfx.py): one-off actions go out as reliable _c_snd messages from
@@ -37,8 +38,8 @@ const META := {
 	"card": {
 		"goal": "Kaiju: flatten the cardboard city. Squad: beat it in the street, as a giant, then in its FINAL FORM, and land the FINAL ATTACK.",
 		"how": [
-			"Street: {slap} punch (keep hitting = LAUNCHER, then juggle it), {use} POSE, then {slap} = your colour's SPECIAL.",
-			"It grows giant: everyone {use} on the beat TOGETHER to GATTAI. Legs {move}, arms {slap} punch / {grab} block, head and cannon {slap} fire.",
+			"Street: {slap} punch (4th hit = LAUNCHER; hold = HEAVY; in the air = DIVE KICK), {grab} blaster, {crouch} dodge roll, {jump} while flying = land on your feet. {use} POSE, then {slap} = your colour's SPECIAL.",
+			"It grows giant: everyone {use} on the beat TOGETHER to GATTAI. Legs {move}, arms {slap} punch / {grab} guard (just in time = PARRY), head and cannon {slap} fire. Gauge full: {use} EMBLEM BUSTER.",
 			"Hit at the same moment for a FULL BURST. Beat the giant and it rises as its FINAL FORM: SUPER GATTAI, then everyone {use} for the FINAL ATTACK.",
 			"Kaiju: {slap} claw, {use} tail sweep / sneeze / breath beam, {jump} body slam.",
 		],
@@ -46,7 +47,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "26,22,34,0,2,0",
-	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net"],
+	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_mech", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net"],
 }
 
 const Look = preload("res://games/sentai/look.gd")
@@ -73,9 +74,10 @@ const GIANT_Y := 6.0             # a parked body sits this high inside its giant
 const GIANT_SCALE := 5.0
 const FINAL_SCALE := 6.5
 const FINAL_Y := 8.0
-const SMALL_HP := [560.0, 190.0] # base + per hero in the squad
-const GIANT_HP := [650.0, 290.0]
-const FINAL_HP := [520.0, 235.0]
+const SMALL_HP := [1050.0, 360.0] # base + per hero in the squad (v3: x1.9, the heroes hit much harder now)
+const GIANT_HP := [1300.0, 100.0]   # (v3: nearly flat: DAI-YARDOH hits as hard with 2 pilots as with 5 (the autopilot),
+                                   #  so a squad of 2-3 used to win every bot match; sweeps in the design doc)
+const FINAL_HP := [1100.0, 90.0]
 
 # ------------------------------------------------------------------ street fight
 const PUNCH := [4.0, 5.0, 6.0]   # the chain's first three hits; the fourth is the LAUNCHER
@@ -101,6 +103,28 @@ const SWEEP_CD := 3.0
 const SWEEP_WIND := 0.35
 ## Each colour slot's special (the second squad's colours do the same move under their own name).
 const SPECIALS := ["KICK", "SPLASH", "THUNDER", "CYCLONE", "HEART ARROW", "BUSTER"]
+# v3 moveset (owner 2026-12-05: "needs more attacks; way too hard with just punches since the kaiju can launch us")
+const HEAVY_T := 0.3             # hold {slap} this long and it charges a HEAVY (let go to swing; the jab still came out)
+const HEAVY_FULL := 1.0          # held this long: full charge
+const HEAVY_DMG := [11.0, 24.0]  # damage at the least / the full charge
+const HEAVY_CD := 0.6
+const BLAST_CD := 0.38           # {grab} HERO BLASTER: hold to keep firing where you aim
+const BLAST_DMG := 2.6
+const BLAST_R := 16.0
+const ROLL_T := 0.3              # {crouch} DODGE ROLL: a dash with invulnerability
+const ROLL_SPEED := 10.5
+const ROLL_CD := 0.75
+const ROLL_INV := 0.42
+const DIVE_T := 0.55             # {slap} in the air: DIVE KICK down where you aim
+const DIVE_DMG := 9.0
+const TECH_AFTER := 0.12         # flung: {jump} after this long = UKEMI (you flip upright, air control back)
+const TECH_INV := 0.6
+const WAKE_INV := 0.7            # up again after a fling: this long the kaiju can't fling you again
+const FOOT_MASK := ~(2 | 4 | 8 | 256)   # the body's own grab / slap / use / crouch are off: the mode reads those buttons
+## What a hero on foot is doing (synced "mv" kind) -> [Kenney animation each screen plays, seconds shown].
+const MV_ANIM := {1: ["attack-melee-right", 0.3], 2: ["attack-melee-right", 0.3], 3: ["attack-kick-right", 0.36], 4: ["attack-swing", 0.45],
+	5: ["crouch", 9.0], 6: ["attack-swing", 0.45], 7: ["interact-right", 0.3], 8: ["crouch", 0.34], 9: ["attack-kick-right", 0.6],
+	10: ["jump", 0.35], 11: ["attack-kick-right", 0.5], 12: ["emote-yes", 0.6]}
 
 # ------------------------------------------------------------------ combine and robot
 const BEAT := 1.5                # the sync ring's period
@@ -113,13 +137,24 @@ const SUPER_T := 3.0             # SUPER GATTAI: GOLD's cannon flies in and dock
 const COMBINE_CD := 10.0         # after the robot falls apart
 const ROBOT_HP := 220.0
 const ROBOT_SPEED := 3.4
-const ROBOT_TURN := 1.4
+const ROBOT_ACCEL := 6.0         # m/s per second: it gets going (and stops) like something that weighs 2000 t
+const ROBOT_TURN := 1.6          # rad/s at full turn ...
+const ROBOT_TURN_ACC := 4.5      # ... reached this fast (rad/s per second)
 const TRIP_T := 0.6
 const TRIP_STAGGER := 1.5
-const ARM_CD := 0.8
-const ARM_WIND := 0.3            # an arm punch winds back this long, then lands
+const ARM_CD := 0.95
+const ARM_WIND := 0.42           # an arm punch winds back this long (look.gd PUNCH_WIND draws the same) ...
+const ARM_LAND := 0.54           # ... and lands once the fist is all the way out (the hit-stop then holds it there)
+const ARM_LUNGE := 1.1           # a landing punch steps the robot this far in
 const ARM_REACH := 8.5
-const ARM_DMG := 6.0
+const ARM_DMG := 7.0
+const PARRY_T := 0.35            # {grab} block pressed this soon before a blow lands: a PARRY (no damage, the kaiju reels)
+const BLOCK_CUT := 0.4           # each blocking arm takes this share off a blow from the front
+const GAUGE_PER_DMG := 1.0 / 70.0   # the robot's damage fills the EMBLEM gauge; full: any pilot's {use} fires the EMBLEM BUSTER
+const BUST_WIND := 0.9           # the emblem charges (arms flung wide) ...
+const BUST_T := 1.1              # ... then the beam pours out of the chest this long
+const BUST_DMG := 30.0
+const BUST_R := 34.0
 const DOUBLE_T := 0.45
 const DOUBLE_DMG := 10.0
 const BEAM_CD := 2.2
@@ -246,6 +281,7 @@ func _init() -> void:
 	cam_pitch = -25.0
 	spawn_center = PLAZA
 	countdown_freeze = true
+	quiet_go = true   # (the round machine's "GO!" banner stacked on our own FIGHT!! title card)
 
 
 func pname_of(pid: int) -> String:
@@ -539,10 +575,20 @@ func server_start() -> void:
 				labs.net_wait = true
 				return   # the match starts when the --join client is in (server_tick)
 			_:
-				_fill_to(FILL_TO)
+				_fill_to(lab_fill())   # (--sentai-fill=N: a smaller squad, for the balance sweeps)
+		if Net.lab.begins_with("sentai_shot"):
+			it_turns[_it_key(1)] = 9   # (screenshots: the host plays a hero)
 	elif preload("res://scripts/bots.gd").fill_ok():   # (a real game with BOTS ON, or a bots_ lab: scripts/bots.gd)
 		_fill_to(FILL_TO)
 	super.server_start()
+
+
+## (labs) how many players the bots fill up to: --sentai-fill=N (3 = 2 heroes ... 6 = the normal 5), else FILL_TO.
+static func lab_fill() -> int:
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--sentai-fill="):
+			return clampi(int(str(a).split("=")[1]), 2, 12)
+	return FILL_TO
 
 
 func server_tick(dt: float) -> void:
@@ -643,7 +689,8 @@ func setup_round(_n: int) -> void:
 
 func _new_hero(k: int, ci: int) -> Dictionary:
 	return {"sq": k, "ci": ci, "pose_cd": 0.0, "pose_t": 0.0, "cd": 0.0, "sp": 0.0, "sp_max": false, "chain": 0, "chain_t": -9.0,
-		"combo_t": -9.0, "hit_t": -9.0, "sp_t": -9.0}
+		"combo_t": -9.0, "hit_t": -9.0, "sp_t": -9.0, "hold": -1.0, "mv": 0, "mv_n": 0, "inv": 0.0, "roll_t": 0.0, "roll_cd": 0.0,
+		"roll_d": Vector3.ZERO, "dive_t": 0.0, "blast_cd": 0.0, "ko_t": 0.0, "flung": false, "face_t": 0.0, "heavy_cd": 0.0}
 
 
 ## Someone in the match with no role (their body spawned after setup_round: the host at the very start, a
@@ -673,7 +720,8 @@ func _new_squad() -> Dictionary:
 	return {"ids": [], "st": 0, "t": 0.0, "hp": ROBOT_HP, "pos": Vector3.ZERO, "yaw": 0.0, "yoff": 0.0, "lean": 0.0,
 		"slots": {}, "pc": {}, "block": {}, "cd": {}, "press": {}, "open": 0, "open_t": 0.0, "ccd": 0.0,
 		"trip": 0.0, "stag": 0.0, "last_arm": {"arm_l": -9.0, "arm_r": -9.0}, "aw": {}, "act": {}, "walk": 0.0, "down_t": 0.0,
-		"forced": false, "sup": false, "sup_t": 0.0, "burst_t": -99.0, "team_t": -99.0, "team_pose": -9.0}
+		"forced": false, "sup": false, "sup_t": 0.0, "burst_t": -99.0, "team_t": -99.0, "team_pose": -9.0,
+		"vel": Vector2.ZERO, "yv": 0.0, "blk_t": {}, "gauge": 0.0, "bust_t": -1.0, "bust_hit": false, "parry_t": -9.0}
 
 
 func end_round(winners: Array) -> void:
@@ -712,6 +760,8 @@ func _release_all() -> void:
 	if game == null:
 		return
 	for p in players():
+		p.button_mask = -1   # (the fight's masks: the body's own slap / grab / use come back)
+		p.face_aim = false
 		if p.freeze:
 			_park(p, false)
 			if p.is_inside_tree() and p.global_position.y > 3.0:
@@ -888,6 +938,8 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 	match int(k.st):
 		0:
 			k.grow = minf(1.0, float(k.grow) + dt / GROW_TIME)
+			p.button_mask = ~(2 | 4 | 8)   # (its body's own slap knocked heroes down on top of the claw; no grabbing heroes either)
+			p.grab_immune = maxf(float(p.grab_immune), 0.3)
 			var stunned: bool = float(p.knocked) > 0.0 or float(k.air) > 0.0
 			if pr & 4 and float(cd[0]) <= 0.0 and not stunned:
 				cd[0] = SWIPE_CD
@@ -902,7 +954,7 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 				for h in _small_heroes():
 					var hp = _pl(h)
 					if hp.global_position.distance_to(p.global_position) < 2.8 and _front(p.global_position, f, hp.global_position, 0.2):
-						_fling(hp, hp.global_position - p.global_position, 10.0, pid, 0.7)
+						_fling(hp, hp.global_position - p.global_position, 8.5, pid, 0.5)
 			if pr & 8 and float(cd[1]) <= 0.0 and not stunned:
 				cd[1] = SWEEP_CD
 				k.sl = int(k.sl) + 1
@@ -1050,7 +1102,7 @@ func _land(id: int, what: String) -> void:
 		for h in _small_heroes():
 			var hp = _pl(h)
 			if hp.global_position.distance_to(at) < 3.9:
-				_fling(hp, hp.global_position - at, 15.0, id, 1.1)
+				_fling(hp, hp.global_position - at, 13.0, id, 1.1)
 		return
 	if int(k.st) != 2:
 		return
@@ -1184,7 +1236,7 @@ func _front(from: Vector3, f: Vector3, at: Vector3, min_dot: float) -> bool:
 
 
 func _knock(p, dir: Vector3, speed: float, t: float) -> void:
-	if p == null or p.freeze:
+	if p == null or p.freeze or _invuln(p.peer_id):
 		return
 	var d := Vector3(dir.x, 0, dir.z)
 	d = d.normalized() if d.length() > 0.05 else Vector3(1, 0, 0)
@@ -1193,15 +1245,33 @@ func _knock(p, dir: Vector3, speed: float, t: float) -> void:
 		_snd("st_hero_hit", p.global_position + Vector3.UP, 1.0, randf_range(0.9, 1.15))
 	p.knock(t)
 	p.linear_velocity = d * speed + Vector3.UP * speed * 0.45
+	p.last_v = p.linear_velocity   # (the body's own "hit hard" check mustn't knock it again on top)
+	if HR.has(p.peer_id):
+		var h: Dictionary = HR[p.peer_id]
+		h.flung = true
+		h.hold = -1.0
+		h.roll_t = 0.0
+		h.dive_t = 0.0
+
+
+## A hero rolling, teching or just back up from a fling can't be flung (no stun-lock by a kaiju swiping on repeat).
+func _invuln(pid: int) -> bool:
+	return HR.has(pid) and (float(HR[pid].inv) > 0.0 or float(HR[pid].roll_t) > 0.0)
 
 
 ## The kaiju hits a hero theatrically: flung across the street, tumbling (knocked = ragdoll), in a spark burst.
+## v3: shorter tumbles (0.55-0.9 s), and the hero can UKEMI out of it ({jump}).
 func _fling(p, dir: Vector3, speed: float, by: int, strength: float) -> void:
 	if p == null or p.freeze:
 		return
+	if _invuln(p.peer_id):
+		if labs != null:
+			labs.count("dodged")
+		return
 	var fresh: bool = float(p.knocked) <= 0.2
-	_knock(p, dir, speed, 1.0 + 0.5 * strength)
+	_knock(p, dir, speed, 0.55 + 0.3 * strength)
 	p.linear_velocity += Vector3.UP * speed * 0.2
+	p.last_v = p.linear_velocity
 	if fresh:
 		_hit(p.global_position + Vector3.UP * 0.9, strength, "fling", by, p.peer_id, Color(1.0, 0.85, 0.3))
 		_fx("spark", p.global_position + Vector3.UP * 0.9, Vector3(dir.x, 0, dir.z).normalized(), Color(1.0, 0.85, 0.3), 1.0 + strength)
@@ -1266,6 +1336,9 @@ func _damage_kaiju(pid: int, dmg: float, by: int) -> void:
 	k.hp = maxf(0.0, float(k.hp) - dmg)
 	if by != 0:
 		bump(dealt, by, dmg)
+	var sq := int(k.sq)
+	if int(k.st) == 2 and sq < SQ.size() and int(SQ[sq].st) == 2 and float(SQ[sq].bust_t) < 0.0:
+		SQ[sq].gauge = minf(1.0, float(SQ[sq].gauge) + dmg * GAUGE_PER_DMG)   # (the robot's EMBLEM gauge)
 
 
 ## A hit, for the screens: hit-stop, impact flash, shake, speed lines (strength >= 1.2), scaled by strength.
@@ -1276,29 +1349,296 @@ func _hit(at: Vector3, strength: float, kind: String, by: int, victim: int, c: C
 
 # ------------------------------------------------------------------ heroes on foot
 
+## A hero on foot (v3 moveset):
+##   {slap}   punch chain (jab, cross, kick, the 4th = LAUNCHER); hold it = charge a HEAVY, let go to swing it;
+##            in the air = DIVE KICK; after a pose = your colour's SPECIAL
+##   {grab}   HERO BLASTER (hold: keeps firing where you aim)
+##   {crouch} DODGE ROLL (a dash, invulnerable while it lasts)
+##   {jump}   jump; while flung = UKEMI (flip upright in the air, brief invulnerability)
+##   {use}    POSE (arms the special)
 func _hero_tick(pid: int, dt: float, pr: int) -> void:
+	var h: Dictionary = HR[pid]
+	var n0 := int(h.mv_n)
+	_hero_acts(pid, dt, pr)
+	var p = _pl(pid)
+	if p != null and int(h.mv_n) != n0 and int(h.mv) in [1, 2, 3, 4, 6, 7, 9, 11] and not p.freeze and float(p.knocked) <= 0.0:
+		var f: Vector3 = p.aim_flat   # every attack snaps the hero round to where they aim (no slow turn before a punch)
+		p.global_basis = Basis(Vector3.UP, atan2(-f.x, -f.z))
+		p.facing = f
+
+
+func _hero_acts(pid: int, dt: float, pr: int) -> void:
 	var h: Dictionary = HR[pid]
 	h.pose_cd = maxf(0.0, float(h.pose_cd) - dt)
 	h.pose_t = maxf(0.0, float(h.pose_t) - dt)
 	h.cd = maxf(0.0, float(h.cd) - dt)
 	h.sp = maxf(0.0, float(h.sp) - dt)
+	h.inv = maxf(0.0, float(h.inv) - dt)
+	h.roll_cd = maxf(0.0, float(h.roll_cd) - dt)
+	h.blast_cd = maxf(0.0, float(h.blast_cd) - dt)
+	h.heavy_cd = maxf(0.0, float(h.heavy_cd) - dt)
+	h.face_t = maxf(0.0, float(h.face_t) - dt)
 	if _pilot_sq(pid) >= 0:
+		h.hold = -1.0
 		return
 	var p = _pl(pid)
 	if p == null:
 		return
+	p.button_mask = FOOT_MASK
+	p.grab_immune = maxf(float(p.grab_immune), 0.3)   # (nobody grabs a hero mid-fight; the HUD offered "grab" on everyone)
+	p.face_aim = float(h.face_t) > 0.0 or float(h.hold) >= HEAVY_T
+	var b: int = int(game.inputs.get(pid, {}).get("b", 0))
 	var s: Dictionary = SQ[int(h.sq)]
-	if pr & 8:
-		if int(s.open) == 1:
-			s.press[pid] = _now
-		elif float(h.pose_cd) <= 0.0 and float(p.knocked) <= 0.0:
-			_pose(pid)
-	if pr & 4 and float(h.cd) <= 0.0 and float(p.knocked) <= 0.0:
+	if pr & 8 and int(s.open) == 1:
+		s.press[pid] = _now
+	# ---- flung: UKEMI with {jump}; up again = a moment of invulnerability
+	if float(p.knocked) > 0.0:
+		h.ko_t = float(h.ko_t) + dt
+		h.hold = -1.0
+		if pr & 1 and float(h.ko_t) >= TECH_AFTER and bool(h.flung):
+			_tech(pid, h, p)
+		return
+	if float(h.ko_t) > 0.0:
+		if bool(h.flung):
+			h.inv = maxf(float(h.inv), WAKE_INV)
+		h.ko_t = 0.0
+		h.flung = false
+	# ---- rolling / diving: nothing else until it's over
+	if float(h.roll_t) > 0.0:
+		h.roll_t = float(h.roll_t) - dt
+		var rd: Vector3 = h.roll_d
+		p.linear_velocity = Vector3(rd.x * ROLL_SPEED, minf(p.linear_velocity.y, 1.5), rd.z * ROLL_SPEED)
+		p.last_v = p.linear_velocity
+		if float(h.roll_t) <= 0.0:
+			p.linear_velocity = Vector3(rd.x * 3.0, p.linear_velocity.y, rd.z * 3.0)
+			p.last_v = p.linear_velocity
+		return
+	if float(h.dive_t) > 0.0:
+		_dive_tick(pid, h, p, dt)
+		return
+	if pr & 256 and float(h.roll_cd) <= 0.0:
+		_roll(pid, h, p)
+		return
+	if pr & 8 and int(s.open) != 1 and float(h.pose_cd) <= 0.0:
+		h.hold = -1.0
+		_pose(pid)
+		return
+	# ---- {grab}: the blaster (hold to keep firing)
+	if b & 2 and float(h.blast_cd) <= 0.0 and float(h.hold) < HEAVY_T:
+		_blast(pid, h, p)
+	# ---- {slap}: tap = the chain; hold = a heavy; in the air = a dive kick; armed = the special
+	if pr & 4 and float(h.cd) <= 0.0:
 		h.cd = PUNCH_CD
 		if float(h.sp) > 0.0:
+			h.hold = -1.0
 			_special(pid)
 			return
+		if float(p._air_t) > 0.12 and float(p.global_position.y) > 0.9:
+			h.hold = -1.0
+			_dive(pid, h, p)
+			return
+		h.hold = 0.0
 		_punch(pid, h, p)
+	elif b & 4 and float(h.hold) >= 0.0:
+		var was := float(h.hold)
+		h.hold = was + dt
+		if was < HEAVY_T and float(h.hold) >= HEAVY_T:
+			_mv(h, 5)   # charging: crouched, a glow builds in the hero's colour (view.gd)
+			_snd("st_grow", p.global_position + Vector3.UP, 0.6, 2.2)
+		if float(h.hold) >= HEAVY_FULL + 0.6:
+			_heavy(pid, h, p)   # (held far past full: it swings by itself)
+	elif not (b & 4) and float(h.hold) >= 0.0:
+		if float(h.hold) >= HEAVY_T and float(h.heavy_cd) <= 0.0:
+			_heavy(pid, h, p)
+		elif int(h.mv) == 5:
+			_mv(h, 0)
+		h.hold = -1.0
+
+
+## The hero's current move, for every screen's animation (MV_ANIM); a new number every time it starts.
+func _mv(h: Dictionary, kind: int) -> void:
+	h.mv = kind
+	h.mv_n = int(h.mv_n) + 1
+	if kind != 0:
+		h.face_t = 0.45
+
+
+## UKEMI: flung, the hero flips upright in the air and gets control back.
+func _tech(pid: int, h: Dictionary, p) -> void:
+	p.knocked = 0.0
+	var v: Vector3 = p.linear_velocity
+	p.linear_velocity = Vector3(v.x * 0.3, maxf(v.y * 0.4, 4.0), v.z * 0.3)
+	p.last_v = p.linear_velocity
+	p.angular_velocity = Vector3.ZERO
+	h.inv = TECH_INV
+	h.ko_t = 0.0
+	h.flung = false
+	_mv(h, 10)
+	_fx("spark", p.global_position + Vector3.UP * 0.8, Vector3.UP, _hero_color(pid), 0.7)
+	_snd("st_whiff", p.global_position + Vector3.UP, 1.0, 1.5)
+	if labs != null:
+		labs.count("techs")
+
+
+## DODGE ROLL: a quick dash along the stick (no stick: a back-step away from where you aim), invulnerable.
+func _roll(pid: int, h: Dictionary, p) -> void:
+	var m: Vector2 = game.inputs.get(pid, {}).get("m", Vector2.ZERO)
+	var d := Vector3(m.x, 0, m.y)
+	d = d.normalized() if d.length() > 0.2 else -(p.aim_flat as Vector3)
+	h.roll_d = d
+	h.roll_t = ROLL_T
+	h.roll_cd = ROLL_CD
+	h.inv = maxf(float(h.inv), ROLL_INV)
+	h.hold = -1.0
+	_mv(h, 8)
+	h.face_t = 0.0
+	_fx("dust", p.global_position - Vector3.UP * 0.8, Vector3.ZERO, Color(0.85, 0.8, 0.7), 0.35)
+	_snd("st_whiff", p.global_position + Vector3.UP * 0.5, 0.9, 0.8)
+	if labs != null:
+		labs.count("rolls")
+
+
+## HERO BLASTER: a quick shot in the hero's colour where they aim (3D: you can shoot up at a launched kaiju).
+func _blast(pid: int, h: Dictionary, p) -> void:
+	h.blast_cd = BLAST_CD
+	_mv(h, 7)
+	var col := _hero_color(pid)
+	var f0: Vector3 = p.aim_flat
+	var from: Vector3 = p.global_position + Vector3.UP * 0.3 + f0 * 0.55 + Vector3(-f0.z, 0, f0.x) * 0.18   # (the pointing right hand)
+	var aim: Vector3 = game.inputs.get(pid, {}).get("a", p.aim_flat)
+	aim = aim.normalized() if aim.length() > 0.1 else p.aim_flat
+	var end := from + aim * BLAST_R
+	var best := 0
+	var bt := INF
+	for kp in K:
+		var k: Dictionary = K[kp]
+		var kb = _pl(kp)
+		if kb == null or not int(k.st) in [0, 2]:
+			continue
+		var c: Vector3 = kb.global_position + Vector3.UP * 0.3 if int(k.st) == 0 else (k.pos as Vector3) + Vector3.UP * 4.0
+		var rad := 1.0 if int(k.st) == 0 else 3.5 * (FINAL_SCALE / GIANT_SCALE if int(k.form) >= 2 else 1.0)
+		var along := (c - from).dot(aim)
+		if along < 0.0 or along > BLAST_R + rad:
+			continue
+		if (from + aim * along).distance_to(c) < rad and along < bt:
+			bt = along
+			best = kp
+	if best != 0:
+		end = from + aim * bt
+		_damage_kaiju(best, BLAST_DMG * (1.0 if int(K[best].st) == 0 else 0.5), pid)
+		_fx("boom", end, Vector3.ZERO, col, 0.3)
+		_hit(end, 0.25, "blast", pid, best, col)
+		h.hit_t = _now
+		if labs != null:
+			labs.count("blasts_hit")
+	_fx("beam", from, end, col, 0.14)
+	_snd("st_visor_beam", from, 0.6, 1.7)
+	if labs != null:
+		labs.count("blasts")
+
+
+## HEAVY: the charged swing. Big damage, shoves the kaiju back and breaks its tail-sweep wind-up.
+func _heavy(pid: int, h: Dictionary, p) -> void:
+	var u := clampf((float(h.hold) - HEAVY_T) / (HEAVY_FULL - HEAVY_T), 0.0, 1.0)
+	h.hold = -1.0
+	h.heavy_cd = HEAVY_CD
+	h.cd = maxf(float(h.cd), 0.35)
+	_mv(h, 6)
+	var f: Vector3 = p.aim_flat
+	var me: Vector3 = p.global_position
+	p.linear_velocity += f * 4.0
+	p.last_v = p.linear_velocity
+	var col := _hero_color(pid)
+	_snd("st_robot_swing", me + Vector3.UP, 0.8, 1.6)
+	if labs != null:
+		labs.count("heavies")
+	for kp in K:
+		var k: Dictionary = K[kp]
+		var kb = _pl(kp)
+		if kb == null:
+			continue
+		if int(k.st) == 0:
+			var to: Vector3 = kb.global_position - me
+			if Vector2(to.x, to.z).length() < 2.9 and absf(to.y) < 2.2 and _front(me, f, kb.global_position, 0.1):
+				var dmg := lerpf(HEAVY_DMG[0], HEAVY_DMG[1], u)
+				_damage_kaiju(kp, dmg, pid)
+				var at: Vector3 = kb.global_position + Vector3.UP * 0.6
+				_pend = _pend.filter(func(e): return int(e[1]) != kp)   # (its tail sweep never lands)
+				k.wind = 0
+				k.wind_t = 0.0
+				kb.knock(0.45 + 0.45 * u)
+				var away := Vector3(to.x, 0, to.z).normalized() if Vector2(to.x, to.z).length() > 0.1 else f
+				kb.linear_velocity = away * (6.0 + 7.0 * u) + Vector3.UP * (2.0 + 2.0 * u)
+				_snd("st_combo", at, 1.2 + 0.4 * u, 0.85)
+				_fx("boom", at, Vector3.ZERO, col, 0.8 + 0.8 * u)
+				_hit(at, 0.9 + 0.9 * u, "heavy", pid, kp, col)
+				if u >= 0.99:
+					_fx("pop", at + Vector3.UP * 1.6, Vector3.ZERO, col, 1.0, "SMASH!")
+				_connect(pid, kp, false)
+				if labs != null:
+					labs.count("heavies_hit")
+				return
+		elif int(k.st) == 2:
+			var d: Vector3 = (k.pos as Vector3) - me
+			if Vector2(d.x, d.z).length() < 4.8 * (FINAL_SCALE / GIANT_SCALE if int(k.form) >= 2 else 1.0):
+				_damage_kaiju(kp, 3.0, pid)
+				_hit(me + f * 0.6 + Vector3.UP * 0.5, 0.5, "toe", pid, kp, col)
+				_snd("st_punch", me + f * 0.6 + Vector3.UP * 0.5, 0.9, 0.9)
+				return
+
+
+## DIVE KICK: from the air, down and forward where you aim; it bounces you back up off the kaiju (juggle it on the
+## way down, or knock it flat).
+func _dive(pid: int, h: Dictionary, p) -> void:
+	h.dive_t = DIVE_T
+	h.roll_d = p.aim_flat
+	_mv(h, 9)
+	_snd("st_swipe", p.global_position + Vector3.UP, 1.0, 1.4)
+	if labs != null:
+		labs.count("dives")
+
+
+func _dive_tick(pid: int, h: Dictionary, p, dt: float) -> void:
+	h.dive_t = float(h.dive_t) - dt
+	var f: Vector3 = h.roll_d
+	p.linear_velocity = f * 11.0 + Vector3.DOWN * 7.5
+	p.last_v = p.linear_velocity
+	var me: Vector3 = p.global_position
+	var landed: bool = float(h.dive_t) < DIVE_T - 0.08 and float(p._air_t) <= 0.0
+	var col := _hero_color(pid)
+	for kp in K:
+		var k: Dictionary = K[kp]
+		var kb = _pl(kp)
+		if kb == null or int(k.st) != 0:
+			continue
+		var to: Vector3 = kb.global_position - me
+		if to.length() < 1.8 or (landed and Vector2(to.x, to.z).length() < 2.4 and absf(to.y) < 1.5):
+			h.dive_t = 0.0
+			var at: Vector3 = kb.global_position + Vector3.UP * 0.4
+			_damage_kaiju(kp, DIVE_DMG, pid)
+			if float(k.air) > 0.0 and int(k.jn) < 5:   # it's up there: the kick pops it again
+				k.jn = int(k.jn) + 1
+				k.air = AIR_T * 0.8
+				kb.knock(AIR_T)
+				kb.linear_velocity = Vector3(kb.linear_velocity.x * 0.3, maxf(kb.linear_velocity.y, 5.0), kb.linear_velocity.z * 0.3)
+				_fx("pop", at + Vector3.UP * 1.8, Vector3.ZERO, col, 0.8, "JUGGLE x%d!" % (int(k.jn) + 1))
+			else:
+				kb.knock(0.6)
+				kb.linear_velocity = Vector3(f.x, 0, f.z) * 5.0 + Vector3.UP * 2.0
+			p.linear_velocity = -f * 3.0 + Vector3.UP * 6.5   # bounce off it
+			p.last_v = p.linear_velocity
+			_snd("st_punch", at, 1.3, 0.8)
+			_fx("boom", at, Vector3.ZERO, col, 0.9)
+			_hit(at, 1.1, "dive", pid, kp, col)
+			_connect(pid, kp, false)
+			if labs != null:
+				labs.count("dives_hit")
+			return
+	if landed or float(h.dive_t) <= 0.0:
+		h.dive_t = 0.0
+		p.linear_velocity = f * 2.0
+		p.last_v = p.linear_velocity
+		_fx("dust", me - Vector3.UP * 0.8, Vector3.ZERO, Color(0.85, 0.8, 0.7), 0.5)
 
 
 func _punch(pid: int, h: Dictionary, p) -> void:
@@ -1319,6 +1659,7 @@ func _punch(pid: int, h: Dictionary, p) -> void:
 				k.air = AIR_T * 0.8
 				kb.knock(AIR_T)
 				kb.linear_velocity = Vector3(kb.linear_velocity.x * 0.3, maxf(kb.linear_velocity.y, 5.5), kb.linear_velocity.z * 0.3)
+				_mv(h, 4)
 				_damage_kaiju(kp, JUGGLE_DMG, pid)
 				_snd("st_punch", kb.global_position, 1.1, 1.3 + 0.06 * int(k.jn))
 				_hit(kb.global_position + Vector3.UP * 0.6, 0.8, "juggle", pid, kp, _hero_color(pid))
@@ -1332,6 +1673,7 @@ func _punch(pid: int, h: Dictionary, p) -> void:
 					h.chain = 0
 				h.chain = int(h.chain) + 1
 				h.chain_t = _now
+				_mv(h, mini(int(h.chain), 4))   # jab, cross, kick, launcher
 				var at: Vector3 = kb.global_position + Vector3.UP * 0.6
 				if int(h.chain) >= 4:
 					h.chain = 0
@@ -1355,10 +1697,12 @@ func _punch(pid: int, h: Dictionary, p) -> void:
 		elif int(k.st) == 2:
 			var d: Vector3 = (k.pos as Vector3) - me
 			if Vector2(d.x, d.z).length() < 4.5 * (FINAL_SCALE / GIANT_SCALE if int(k.form) >= 2 else 1.0):   # punching a giant's toe
+				_mv(h, 1)
 				_damage_kaiju(kp, 1.0, pid)
 				_snd("st_punch", me + f * 0.6 + Vector3.UP * 0.5, 0.6, 1.35)
 				_hit(me + f * 0.6 + Vector3.UP * 0.5, 0.2, "toe", pid, kp, Color(1, 0.95, 0.6))
 				return
+	_mv(h, 1 + int(h.mv_n) % 2)
 	_snd("st_whiff", me + Vector3.UP, 0.8, randf_range(0.95, 1.1))
 
 
@@ -1431,6 +1775,7 @@ func _pose(pid: int) -> void:
 	h.sp = SPECIAL_ARM
 	h.sp_max = _now - float(h.combo_t) < MAX_AFTER
 	h["posed_at"] = _now
+	_mv(h, 12)
 	bump(poses, pid)
 	var f: Vector3 = p.aim_flat
 	var col := _hero_color(pid)
@@ -1472,6 +1817,7 @@ func _special(pid: int) -> void:
 	var mult := SP_MAX if bool(h.sp_max) else 1.0
 	h.sp_max = false
 	var name: String = "%s %s!!" % [COLOR_NAMES[int(h.sq) % 2][ci], SPECIALS[ci]]
+	_mv(h, 11)
 	bump(specials, pid)
 	_hero_vo(pid, "sp")
 	_fx("card", p.global_position + Vector3.UP * 1.8, Vector3(pid, int(h.sq), mult), col, mult, name)
@@ -1499,6 +1845,7 @@ func _special(pid: int) -> void:
 		match ci:
 			0:   # KICK: a flying kick forward that launches
 				p.linear_velocity = f * 15.0 + Vector3.UP * 3.0
+				p.last_v = p.linear_velocity   # (not a hit: the body's own check would knock RED flat)
 				hit = flat < 5.0 + reach and dirok > 0.3
 			1:   # SPLASH: a wave in front that shoves it down the street
 				hit = flat < 5.5 + reach and dirok > 0.4
@@ -1700,6 +2047,11 @@ func _combine(k: int, ids: Array) -> void:
 	s.yoff = 0.0
 	s.sup = false
 	s.sup_t = 0.0
+	s.vel = Vector2.ZERO
+	s.yv = 0.0
+	s.blk_t = {}
+	s.gauge = 0.0
+	s.bust_t = -1.0
 	for slot in SLOTS:
 		s.slots[slot] = 0
 		s.pc[slot] = 0
@@ -1775,9 +2127,13 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 		for i in city.size():
 			if city[i].up and _bdist(i, pos) < 4.0:
 				_crush(i, _pilot_of(s, "leg_l") if _pilot_of(s, "leg_l") != 0 else _pilot_of(s, "leg_r"))
-	var vel := (vl + vr) * 0.5 * ROBOT_SPEED
-	if float(s.stag) > 0.0 or int(s.st) != 2:
-		vel = Vector2.ZERO
+	var want_v := (vl + vr) * 0.5 * ROBOT_SPEED
+	var busting := float(s.bust_t) >= 0.0
+	if float(s.stag) > 0.0 or int(s.st) != 2 or busting:
+		want_v = Vector2.ZERO
+	# weight: it builds up speed and slows down over about half a second (stopping a little quicker)
+	var vel: Vector2 = (s.vel as Vector2).move_toward(want_v, (ROBOT_ACCEL if want_v.length() > (s.vel as Vector2).length() else ROBOT_ACCEL * 1.5) * dt)
+	s.vel = vel
 	s.walk = clampf(vel.length() / ROBOT_SPEED, 0.0, 1.0)
 	pos += Vector3(vel.x, 0, vel.y) * dt
 	pos = _clamp_city(pos, 4.0)
@@ -1800,31 +2156,85 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 		want = atan2(-to.x, -to.z)
 	elif vel.length() > 0.3:
 		want = atan2(-vel.x, -vel.y)
-	s.yaw = rotate_toward(float(s.yaw), want, ROBOT_TURN * dt)
+	# heavy but responsive: the turn speeds up and eases off (angular velocity with its own acceleration)
+	var err := angle_difference(float(s.yaw), want)
+	var want_yv := clampf(err * 2.5, -ROBOT_TURN, ROBOT_TURN) * (0.35 if busting else 1.0)
+	s.yv = move_toward(float(s.yv), want_yv, ROBOT_TURN_ACC * dt)
+	s.yaw = float(s.yaw) + float(s.yv) * dt
 	s.yoff = float(s.yoff) * exp(-3.0 * dt)
 	var face := float(s.yaw) + float(s.yoff)
 	var fwd := Vector3(-sin(face), 0, -cos(face))
 	var in_front := tp != 0 and int(K[tp].st) in [2, 3] and dist < reach and (dist < 1.0 or Vector2(to.x, to.z).normalized().dot(Vector2(fwd.x, fwd.z)) > cos(deg_to_rad(65.0)))
 	var chest: Vector3 = (K[tp].pos as Vector3) + Vector3.UP * 6.0 * tsc if tp != 0 else Vector3.ZERO
-	# ---- arms: press = wind back (ARM_WIND), then the punch lands
+	var threat := tp != 0 and int(K[tp].st) == 2 and int(K[tp].wind) in [1, 3] and dist < reach + 4.0
+	# ---- arms: press = wind back (ARM_WIND), then the punch lands; {grab} held = guard (pressed just before a
+	# blow lands = PARRY). With no pilot the arm jabs when the kaiju is in front and guards when it winds up.
 	for slot in ["arm_l", "arm_r"]:
 		var q := _pilot_of(s, slot)
 		var go := false
 		if q != 0:
 			go = int(pressed.get(q, 0)) & 4 != 0
 			s.block[slot] = int(game.inputs.get(q, {}).get("b", 0)) & 2 != 0
+			if int(pressed.get(q, 0)) & 2:
+				s.blk_t[slot] = _now
 		else:
+			var was := bool(s.block.get(slot, false))
+			s.block[slot] = threat and not s.aw.has(slot)
+			if bool(s.block[slot]) and not was:
+				s.blk_t[slot] = _now
+			go = in_front and not threat and fmod(_now + (0.0 if slot == "arm_l" else 0.7), 1.6) < dt * 1.01
+		if busting:
 			s.block[slot] = false
-			go = in_front and fmod(_now + (0.0 if slot == "arm_l" else 0.7), 1.6) < dt * 1.01
+			go = false
 		if go and float(s.cd[slot]) <= 0.0 and float(s.stag) <= 0.0 and not s.aw.has(slot):
 			s.cd[slot] = ARM_CD
 			s.pc[slot] = int(s.pc[slot]) + 1
-			s.aw[slot] = ARM_WIND
+			s.aw[slot] = ARM_LAND
 		if s.aw.has(slot):
 			s.aw[slot] = float(s.aw[slot]) - dt
 			if float(s.aw[slot]) <= 0.0:
 				s.aw.erase(slot)
 				_arm_lands(k, slot, q, tp, in_front, pos, fwd, chest)
+	# ---- EMBLEM BUSTER: the gauge is full and any pilot presses {use} (not in the FINAL ATTACK window): the robot
+	# plants its feet, flings its arms wide, the chest emblem charges, then a huge beam pours out of it.
+	if not busting and float(s.gauge) >= 1.0 and int(s.open) != 2 and float(s.stag) <= 0.0:
+		var who := 0
+		for slot in SLOTS:
+			var q := _pilot_of(s, slot)
+			if q != 0 and int(pressed.get(q, 0)) & 8:
+				who = q
+		if who != 0:
+			s.gauge = 0.0
+			s.bust_t = 0.0
+			s.bust_hit = false
+			s.aw = {}
+			s["bust_by"] = who
+			_snd("st_final_charge", pos + Vector3.UP * 8.0, 2.0, 1.2)
+			_fx("card", pos + Vector3.UP * 12.0, Vector3(who, k, 1.0), Color(1.0, 0.85, 0.25), 1.0, "EMBLEM BUSTER!!")
+			_hero_vo(who, "sp")
+			if labs != null:
+				labs.count("busts")
+	if float(s.bust_t) >= 0.0:
+		s.bust_t = float(s.bust_t) + dt
+		if float(s.bust_t) >= BUST_WIND:
+			var bt := float(s.bust_t) - BUST_WIND
+			var from := pos + Vector3.UP * 7.9 + fwd * 1.6
+			var on := tp != 0 and int(K[tp].st) in [2, 3] and dist < BUST_R and (dist < 1.0 or Vector2(to.x, to.z).normalized().dot(Vector2(fwd.x, fwd.z)) > cos(deg_to_rad(28.0)))
+			if not bool(s.bust_hit):
+				s.bust_hit = true
+				_snd("st_visor_beam", from, 2.6, 0.55)
+				if on:
+					_snd("st_final_boom", chest, 2.0, 1.1)
+			if on:   # it pours its damage in over the beam's life, with a big hit at the start
+				var dmg := BUST_DMG * (SUPER_POW if bool(s.sup) else 1.0)
+				_damage_kaiju(tp, dmg * dt / BUST_T, int(s.get("bust_by", 0)))
+				if fmod(bt, 0.25) < dt:
+					_hit(chest, 2.0 if bt < dt * 1.5 else 0.9, "buster", int(s.get("bust_by", 0)), tp, Color(1.0, 0.85, 0.3))
+					_fx("boom", chest + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)), Vector3.ZERO, Color(1.0, 0.85, 0.3), 2.2)
+			if bt >= BUST_T:
+				s.bust_t = -1.0
+				if on:
+					_act(k, "head", tp)
 	# ---- head beam, shoulder cannon, leg stomps
 	for slot in ["head", "cannon"]:
 		var q := _pilot_of(s, slot)
@@ -1841,7 +2251,7 @@ func _robot_tick(k: int, dt: float, pressed: Dictionary) -> void:
 			fire = fmod(_now + (0.0 if slot == "head" else 1.1), cdv * 1.8) < dt * 1.01
 			aim = (chest - from).normalized()
 			dmg *= 0.6
-		if fire and float(s.cd[slot]) <= 0.0:
+		if fire and float(s.cd[slot]) <= 0.0 and float(s.bust_t) < 0.0:
 			s.cd[slot] = cdv
 			s.pc[slot] = int(s.pc[slot]) + 1
 			var end := from + aim * 40.0
@@ -1908,7 +2318,12 @@ func _arm_lands(k: int, slot: String, q: int, tp: int, in_front: bool, pos: Vect
 	var s: Dictionary = SQ[k]
 	s.yoff = float(s.yoff) + (0.16 if slot == "arm_r" else -0.16)
 	var other := "arm_l" if slot == "arm_r" else "arm_r"
-	var fist := pos + fwd * 6.0 + Vector3.UP * 8.0
+	# the punch carries the robot's weight: it steps in (view.gd: the torso twists into it, the arm snaps out)
+	s.pos = _clamp_city(pos + fwd * ARM_LUNGE, 4.0)
+	var side := Vector3(-fwd.z, 0, fwd.x) * (1.4 if slot == "arm_r" else -1.4)
+	var fist := pos + fwd * (5.2 + ARM_LUNGE) + side + Vector3.UP * 8.3
+	if tp != 0 and in_front:
+		fist = fist.lerp(chest, 0.35)   # (the impact where fist meets kaiju)
 	if not in_front:
 		_snd("st_robot_swing", fist, 1.5)
 		s.last_arm[slot] = _now
@@ -1969,9 +2384,38 @@ func _robot_hit(k: int, dmg: float, from_dir: Vector3, by: int, fx := true) -> v
 	var face := float(s.yaw) + float(s.yoff)
 	var fwd := Vector3(-sin(face), 0, -cos(face))
 	if from_dir.length() > 0.1 and fwd.dot(-from_dir) > 0.3:
-		var blocks := int(bool(s.block.get("arm_l", false))) + int(bool(s.block.get("arm_r", false)))
-		dmg *= 1.0 - 0.35 * blocks
+		var blocks := 0
+		var parry := false
+		for arm in ["arm_l", "arm_r"]:
+			if bool(s.block.get(arm, false)):
+				blocks += 1
+				if fx and _now - float(s.blk_t.get(arm, -9.0)) <= PARRY_T:
+					parry = true
+		if parry:   # just in time: the blow glances off and the kaiju reels (its attacks wait)
+			s.parry_t = _now
+			var guard := _pilot_of(s, "arm_l") if bool(s.block.get("arm_l", false)) else _pilot_of(s, "arm_r")
+			var at: Vector3 = (s.pos as Vector3) + fwd * 3.0 + Vector3.UP * 9.0
+			_fx("spark", at, -from_dir, Color(0.6, 0.95, 1.0), 3.0)
+			_fx("boom", at, Vector3.ZERO, Color(0.6, 0.95, 1.0), 1.6)
+			_snd("st_limb_lock", at, 2.2, 1.3)
+			_hit(at, 1.5, "parry", guard, by, Color(0.6, 0.95, 1.0))
+			if K.has(by):
+				var cd: Array = K[by].cd
+				for i in 3:
+					cd[i] = maxf(float(cd[i]), 1.4)
+			if labs != null:
+				labs.count("parries")
+			return
+		if blocks > 0:
+			dmg *= 1.0 - BLOCK_CUT * blocks
+			if fx:
+				_snd("st_limb_lock", (s.pos as Vector3) + fwd * 3.0 + Vector3.UP * 9.0, 1.8, 0.9)
+				if labs != null:
+					labs.count("blocks")
 	s.hp = float(s.hp) - dmg
+	if fx and dmg >= 3.0:   # the blow rocks it back a little
+		s.yoff = float(s.yoff) + randf_range(-0.12, 0.12)
+		s.pos = _clamp_city((s.pos as Vector3) + from_dir.normalized() * minf(dmg * 0.08, 0.8) if from_dir.length() > 0.1 else (s.pos as Vector3), 4.0)
 	if by != 0:
 		bump(dealt, by, dmg)
 	if fx and dmg >= 3.0:
@@ -1983,6 +2427,7 @@ func _robot_hit(k: int, dmg: float, from_dir: Vector3, by: int, fx := true) -> v
 		s.open = 0
 		s.sup = false
 		s.aw = {}
+		s.bust_t = -1.0
 		_cap("DAI-YARDOH IS DOWN!", "", Color(0.95, 0.35, 0.25))
 		_fx("boom", (s.pos as Vector3) + Vector3.UP * 6.0, Vector3.ZERO, Color(1.0, 0.5, 0.1), 5.0)
 		_snd("st_robot_down", (s.pos as Vector3) + Vector3.UP * 6.0, 2.0)
@@ -2033,11 +2478,16 @@ func _send_state() -> void:
 		var sup := 2 if bool(s.sup) else (1 if float(s.sup_t) > 0.0 else 0)
 		ss.append([int(s.st), snappedf(float(s.hp) / ROBOT_HP, 0.01), (s.pos as Vector3).snappedf(0.01), snappedf(face, 0.01), snappedf(float(s.lean), 0.01),
 			slots, pcs, blk, int(s.open), pips, snappedf(float(s.t), 0.05), snappedf(float(s.walk), 0.05),
-			sup, snappedf(1.0 - float(s.sup_t) / SUPER_T, 0.02) if sup == 1 else 0.0])
+			sup, snappedf(1.0 - float(s.sup_t) / SUPER_T, 0.02) if sup == 1 else 0.0,
+			snappedf(float(s.gauge), 0.02), snappedf(float(s.bust_t), 0.02), snappedf(minf(_now - float(s.parry_t), 9.0), 0.02),
+			snappedf((s.vel as Vector2).dot(Vector2(-sin(face), -cos(face))) / ROBOT_SPEED, 0.02)])   # [14] gauge [15] buster time [16] since parry [17] forward speed
 	var hs := {}
 	for pid in HR:
 		var h: Dictionary = HR[pid]
-		hs[pid] = [int(h.sq), int(h.ci), float(h.sp) > 0.0, bool(h.sp_max) and float(h.sp) > 0.0]
+		var chg := clampf((float(h.hold) - HEAVY_T) / (HEAVY_FULL - HEAVY_T), 0.0, 1.0) if float(h.hold) >= HEAVY_T else -1.0
+		# [squad, colour, special armed, MAX, move kind (MV_ANIM), move number, heavy charge (-1 none), invulnerable]
+		hs[pid] = [int(h.sq), int(h.ci), float(h.sp) > 0.0, bool(h.sp_max) and float(h.sp) > 0.0, int(h.mv), int(h.mv_n),
+			snappedf(chg, 0.05), _invuln(pid)]
 	var d := {"k": ks, "s": ss, "h": hs, "ct": snappedf(_flat / maxf(city_total, 1.0), 0.005), "tg": CITY_TARGET,
 		"rt": snappedf(_now, 0.01), "bt": BEAT, "ph": phase, "bn": _burning}
 	_fx_all("_c_st", [d])
@@ -2241,19 +2691,20 @@ func prompt_for(player) -> String:
 	if int(s[0]) in [1, 2, 3]:
 		var slots: Array = s[5]
 		var j := slots.find(me)
+		var bust := "{use} EMBLEM BUSTER · " if s.size() > 14 and float(s[14]) >= 1.0 and int(s[0]) == 2 else ""
 		match SLOTS[j] if j >= 0 else "":
 			"leg_l", "leg_r":
-				return "%s: {move} walk (agree!) · {slap} stomp" % SLOT_NAMES[SLOTS[j]]
+				return bust + "%s: {move} walk (agree!) · {slap} stomp" % SLOT_NAMES[SLOTS[j]]
 			"arm_l", "arm_r":
-				return "%s: {slap} punch · {grab} block" % SLOT_NAMES[SLOTS[j]]
+				return bust + "%s: {slap} punch · {grab} guard" % SLOT_NAMES[SLOTS[j]]
 			"head":
-				return "HEAD: {slap} visor beam"
+				return bust + "HEAD: {slap} visor beam"
 			"cannon":
-				return "CANNON: {slap} fire"
+				return bust + "CANNON: {slap} fire"
 		return ""
 	if bool(hd[2]):
 		return "{slap} %s %s!" % [COLOR_NAMES[int(hd[0]) % 2][int(hd[1])], SPECIALS[int(hd[1])]]
-	return "{slap} punch · {use} pose"
+	return "{slap} punch (hold: heavy) · {grab} blaster · {crouch} roll · {use} pose"
 
 
 # ================================================================== bots (server)
@@ -2373,12 +2824,27 @@ func _bot_hero(pid: int, p, t: float, off: float) -> Dictionary:
 				m = Vector2(to.x, to.z).normalized() * 0.9 if dist > reach - 2.5 else Vector2.ZERO
 				b |= 4 if cue and dist < 7.0 else 0
 			"arm_l", "arm_r":
-				var o := 0.0 if slot == "arm_r" else (0.65 if int(t / 5.2) % 3 != 0 else 0.05)
-				b |= 4 if (_pulse(t, 1.4, o) or cue) and dist < reach else 0
-				b |= 2 if fmod(t + off, 6.0) > 5.0 else 0
+				var kk: Dictionary = K[tp]
+				var wind := int(kk.wind) in [1, 3] and float(kk.beam_t) < 0.0
+				var wp := 1.0 - float(kk.wind_t) / maxf(float(kk.wind_len), 0.01)
+				if wind and dist < reach + 4.0:
+					# guard as the blow comes: a quick reader gets the PARRY (pressed < PARRY_T before it lands)
+					var react := 0.25 + _jit(pid, int(kk.sw) + int(kk.sl) * 7, 0.6)
+					b |= 2 if wp >= react else 0
+				else:
+					var o := 0.0 if slot == "arm_r" else (0.65 if int(t / 5.2) % 3 != 0 else 0.05)
+					b |= 4 if (_pulse(t, 1.4, o) or cue) and dist < reach else 0
 			"head", "cannon":
 				aim = ((K[tp].pos as Vector3) + Vector3.UP * 6.0 - ((s.pos as Vector3) + Vector3.UP * 10.0)).normalized()
 				b |= 4 if _pulse(t, 2.4 if slot == "head" else 1.6, off) or cue else 0
+		# the EMBLEM gauge is full: the head (or whoever's first) calls it when the kaiju is in front and close
+		if float(s.gauge) >= 1.0 and float(s.bust_t) < 0.0 and dist < BUST_R * 0.8:
+			var first := ""
+			for sl in SLOTS:
+				if first == "" and _pilot_of(s, sl) != 0:
+					first = sl
+			if slot == first and _pulse(t, 0.5, off):
+				b |= 8
 		return {"m": m, "r": m, "a": aim, "b": b}
 	if int(s.open) == 1:
 		if labs != null and labs.out_of_sync(s):
@@ -2399,15 +2865,33 @@ func _bot_hero(pid: int, p, t: float, off: float) -> Dictionary:
 		var kb = _pl(kp)
 		var d: Vector3 = kb.global_position - p.global_position
 		var flat := Vector2(d.x, d.z).length()
+		if float(p.knocked) > 0.0:   # flung: UKEMI as soon as a person would (a quick one or a slow one)
+			if float(h.ko_t) > 0.15 + _jit(pid, int(t / 3.0), 0.35):
+				b |= 1 if fmod(t, 0.2) < 0.1 else 0
+			return {"m": Vector2.ZERO, "r": Vector2.ZERO, "a": aim, "b": b}
 		var wp := _route(pid, p.global_position, kb.global_position)   # (round the block when one's in the way)
 		var dw := Vector2(wp.x - p.global_position.x, wp.z - p.global_position.z)
 		m = _steer(p.global_position, dw.limit_length(1.0) if wp == kb.global_position else dw.normalized()) if flat > 1.6 else Vector2.ZERO
 		aim = Vector3(d.x, 0, d.z).normalized()
 		var airborne := float(K[kp].air) > 0.0
-		if flat < (2.7 if airborne else 2.2):
+		# the tail sweep winds up: roll out of it (most of the time)
+		if int(K[kp].wind) == 5 and flat < 4.6 and float(h.roll_cd) <= 0.0 and _jit(pid, int(K[kp].sl), 1.0) < 0.75:
+			var away := Vector2(-d.x, -d.z).normalized()
+			return {"m": away, "r": away, "a": aim, "b": 256}
+		var cyc := fmod(t + off * 2.3, 7.0)
+		if cyc < 0.8 and flat < 2.8 and not airborne:
+			b |= 4 if cyc < 0.7 else 0   # hold: the HEAVY, let go at 0.7 s
+		elif cyc >= 3.5 and cyc < 4.0 and flat < 3.4 and not airborne:
+			b |= 1 if cyc < 3.6 else 0   # jump ...
+			b |= 4 if cyc >= 3.78 and cyc < 3.86 else 0   # ... and DIVE KICK
+		elif flat < (2.7 if airborne else 2.2):
 			b |= 4 if _pulse(t, 0.36, off) else 0
+		elif flat > 3.8 and flat < BLAST_R - 1.0:
+			b |= 2   # the blaster on the way in
+			var chest3: Vector3 = kb.global_position + Vector3.UP * 0.3 - (p.global_position + Vector3.UP * 0.5)
+			aim = chest3.normalized()
 		if bool(h.sp > 0.0) and flat < (8.0 if int(h.ci) in [2, 4, 5] else 3.5):
-			b |= 4 if _pulse(t, 0.3, off) else 0
+			b = (b & ~2) | (4 if _pulse(t, 0.3, off) else 0)
 		# pose: after a chain (MAX special) or now and then
 		var after_chain: bool = t - float(h.combo_t) < 1.2
 		if kd < 6.0 and float(h.pose_cd) <= 0.0 and float(h.sp) <= 0.0 and (after_chain or fmod(t + off * 3.0, 4.0) < 0.1):

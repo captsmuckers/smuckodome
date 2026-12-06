@@ -9,9 +9,10 @@ extends RefCounted
 ##     their own rule and sizes; they only ask Bots.on().
 ##   - Every other game gets GENERIC filler: bodies spawned right after the people at the match start,
 ##     up to FILL_TO (or the game's minimum, if that's more; never over its maximum), driven every tick by
-##     the game's own bot_input(pid, t) (every round-based add-on game has one; Elevator, Fire Wars and
-##     Duct Tape Bridge got one from their lab AI). Games with no bot AI at all (NO_AI) get wandering bots
-##     that walk, jump, grab and slap at random: the match runs and ends, but they don't really play.
+##     the game's own bot_input(pid, t) (every round-based add-on game has one; Tug, Elevator, Bridge, Fire
+##     Wars and Siege since the bot AI pass, scripts/bot_brain.gd). Games with no bot AI at all (NO_AI) get
+##     wandering bots that walk, jump, grab and slap at random: the match runs and ends, but they don't
+##     really play.
 ##   - The vote counts them: a game's minimum players is met (lobby.gd fits / range_note), so a solo
 ##     player can vote for 2+ player games.
 ## OFF: no filler at all. Games whose structure needs an opponent (lanes, MOBA slots) leave the empty
@@ -29,7 +30,7 @@ const FIRST_ID := 800
 const NATIVE := ["kart", "paintball", "hottub", "lunch", "ltw", "tltw", "bucket_brigade", "critter_court",
 	"driveway_hockey", "mow_your_stripes", "deadline", "sentai"]
 ## Games without any bot AI: generic filler wanders (listed so labs and the report know).
-const NO_AI := ["tug", "siege", "moving", "bombs"]
+const NO_AI := ["moving", "bombs"]   # (both out of the vote list: parked / --mode only)
 const NAMES := ["Bot Barb", "Bot Chet", "Bot Dot", "Bot Earl", "Bot Fran", "Bot Gus", "Bot Hank", "Bot Ida",
 	"Bot Jo", "Bot Kip", "Bot Lou", "Bot Mo", "Bot Ned", "Bot Opal", "Bot Pip"]
 

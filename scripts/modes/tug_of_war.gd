@@ -551,7 +551,21 @@ func on_untape(_a, by: int) -> void:
 
 
 func is_over() -> bool:
+	if _winner >= 0 and Net.lab == "tug_bots":
+		_tug_bots_end()
 	return _winner >= 0
+
+
+## tug_bots: decided by pulling (not just the clock coin), mostly on the beat, crews on the rope, balloons thrown.
+func _tug_bots_end() -> void:
+	lab_m["winner"] = _winner
+	lab_m["rounds"] = round_n - 1
+	lab_m["points"] = points
+	lab_m["rope_share"] = float(lab_m.get("held_frames_total", 0)) / maxf(1.0, float(lab_m.get("frames", 0)))
+	lab_m.erase("held_frames_total")
+	lab_m.erase("frames")
+	lab_m.erase("flag_each_s")
+	_lab_done(_winner >= 0 and int(lab_m.get("on_beat", 0)) > 40 and float(lab_m.rope_share) > 0.6 and _lab_throws >= 1)
 
 
 func _flag_x() -> float:
@@ -766,6 +780,7 @@ func _track_beat(dt: float) -> void:
 
 var _dummies: Array = []
 var _lab_x := 0.0
+var _lab_throws := 0
 
 
 func _lab_team(n_red: int, n_blue: int, wide := false) -> void:
@@ -837,6 +852,23 @@ func _lab(_dt: float) -> void:
 	var me = game.players_by_peer.get(1)
 	var all: Array = []
 	match Net.lab:
+		"tug_bots":
+			# 3v3, every player (the host too) is a bot (bot_input): a whole best of 3 must be decided by pulling
+			if _dummies.is_empty():
+				_lab_team(3, 3)
+			for p in _dummies + [me]:
+				game.inputs[p.peer_id] = bot_input(p.peer_id, _clock)
+			_lab_common()
+			var hv := 0
+			for q in _dummies + [me]:
+				if _held_rope(q) != null:
+					hv += 1
+			lab_m["held_frames_total"] = int(lab_m.get("held_frames_total", 0)) + hv
+			lab_m["frames"] = int(lab_m.get("frames", 0)) + _dummies.size() + 1
+			lab_m["soaks"] = soaks.values().reduce(func(a, c): return a + c, 0)
+			lab_m["throws"] = _lab_throws
+			if _clock > 240.0:
+				_tug_bots_end()
 		"tug", "tug_even":
 			if _dummies.is_empty():
 				_lab_team(3, 3)
@@ -983,6 +1015,110 @@ func _lab(_dt: float) -> void:
 			_lab_common()
 			if lab_m.has("torn_at") or _clock > 15.0:
 				_lab_done(lab_m.has("taped_at") and lab_m.has("torn_at") and lab_m.get("flag_move_while_taped", 9.0) < 1.0)
+
+
+# ------------------------------------------------------------------ bots (docs/designs/bots.md)
+## Grab the rope on your side and lean back; heave on the drum beat (timing and missed beats by skill);
+## tape the rope to your stump when it's dragged within reach and you're winning; one bot a side (crews of 2+)
+## now and then lets go, takes a balloon from its pile and soaks an enemy off the rope.
+const BotBrain = preload("res://scripts/bot_brain.gd")
+
+
+func bot_input(pid: int, _t: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p) or p.team < 0:
+		return {}
+	var bm := BotBrain.mem(self, pid)
+	var sk: float = bm._sk
+	var side := _side(p.team)
+	if _countdown > 0.0 or _pause > 0.0 or _winner >= 0:
+		bm.erase("job")
+		return {"m": Vector2.ZERO, "b": 0}
+	var seg = _held_rope(p)
+	var held = p.grab_target
+	# The skirmisher: the last bot of a crew of 2+ goes for a balloon every so often.
+	var mates := team_players(p.team)
+	var mine := BotBrain.driven(self, mates)
+	var skirm: bool = mates.size() >= 2 and not mine.is_empty() and mine.back() == p
+	if not bm.has("next_balloon"):
+		bm["next_balloon"] = _clock + randf_range(8.0, 16.0) + (1.0 - sk) * 10.0
+	if skirm and str(bm.get("job", "")) == "" and _clock > float(bm.next_balloon) and _enemy_on_rope(p.team) != null:
+		bm["job"] = "balloon"
+		bm["job_until"] = _clock + 9.0
+	if str(bm.get("job", "")) == "balloon":
+		if _clock > float(bm.job_until):
+			bm.erase("job")
+			bm["next_balloon"] = _clock + randf_range(10.0, 18.0) + (1.0 - sk) * 10.0
+		else:
+			return _bot_balloon(p, bm, held)
+	# Not on the rope: walk to my spot beside it and reach for it.
+	if seg == null:
+		if held != null:
+			return {"m": Vector2.ZERO, "b": 0}   # holding something else: drop it
+		var spot := spawn_point(pid, _slot_of(p))
+		var z := signf(p.global_position.z) if absf(p.global_position.z) > 0.2 else 1.0
+		if absf(p.global_position.x - spot.x) > 1.2:
+			var st := BotBrain.steer(self, p, Vector3(spot.x, 0, z * 1.0), 0.5)
+			return {"m": st.m, "b": st.b}
+		return {"m": Vector2(0, -z) * 0.8, "b": 2}   # step in, facing the rope, grab held
+	# On the rope: lean back, heave on the beat.
+	var b := 2
+	var k := int(floor((_clock + 1.0 / 60.0) / BEAT + 0.5))
+	if int(bm.get("beat_k", -1)) != k:
+		bm["beat_k"] = k
+		var sigma := lerpf(0.12, 0.04, sk)
+		bm["beat_at"] = k * BEAT + 0.03 + randfn(0.0, sigma)
+		bm["beat_skip"] = randf() < (1.0 - sk) * 0.2
+		bm["beat_done"] = false
+	var now := _clock + 1.0 / 60.0
+	if not bool(bm.beat_skip) and not bool(bm.beat_done) and now >= float(bm.beat_at):
+		bm["beat_done"] = true
+		b |= 4
+	# Tape it home when it's within reach of my stump and we're ahead.
+	if _tape[p.team].is_empty() and _anchor_near(p.team, seg.global_position) != null and _flag_x() * side > 0.5:
+		b |= BotBrain.press(bm, 8, true)
+	return {"m": Vector2(side, 0) * 0.9, "b": b}
+
+
+func _enemy_on_rope(t: int):
+	for q in team_players(1 - t):
+		if _held_rope(q) != null:
+			return q
+	return null
+
+
+func _bot_balloon(p, bm: Dictionary, held) -> Dictionary:
+	if held != null and held.get("data") != null and held.data.get("balloon", false):
+		var tgt = _enemy_on_rope(p.team)
+		if tgt == null:
+			bm.erase("job")
+			return {"m": Vector2.ZERO, "b": 2}
+		var d: float = p.global_position.distance_to(tgt.global_position)
+		if d > 7.0:
+			var st := BotBrain.steer(self, p, tgt.global_position, 6.0)
+			return {"m": st.m, "b": 2 | int(st.b)}
+		p.throw_at(tgt.global_position + BotBrain.aim_error(p.peer_id, 2.5))
+		_lab_throws += 1
+		bm.erase("job")
+		bm["next_balloon"] = _clock + randf_range(10.0, 18.0) + (1.0 - float(bm._sk)) * 10.0
+		return {"m": Vector2.ZERO, "b": 0}
+	if held != null:
+		return {"m": Vector2.ZERO, "b": 0}   # let go of the rope first
+	var best = null
+	for id in _balloons[p.team]:
+		var e = game.entities.get(id)
+		if e != null and is_instance_valid(e) and int(e.get_meta("grabbers", 0)) == 0:
+			if best == null or e.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+				best = e
+	if best == null:
+		bm.erase("job")
+		return {"m": Vector2.ZERO, "b": 0}
+	var to: Vector3 = best.global_position - p.global_position
+	to.y = 0.0
+	if to.length() < 1.1:
+		return {"m": Vector2(to.x, to.z).normalized() * 0.3, "b": 2, "a": to.normalized()}
+	var st2 := BotBrain.steer(self, p, best.global_position, 0.8)
+	return {"m": st2.m, "b": st2.b}
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

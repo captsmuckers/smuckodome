@@ -25,6 +25,7 @@ extends RefCounted
 
 const Seeded = preload("res://scripts/procgen/seeded.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
+const Walk = preload("res://scripts/procgen/walk.gd")
 
 const NF := 7
 const THEMES := ["garage", "kitchen", "kids", "laundry", "living", "library", "attic"]
@@ -39,10 +40,24 @@ const SPAWN := Rect2(-8.0, 3.4, 14.0, 4.1)                                    # 
 const ROOF_KEEP := [Rect2(-2.4, -0.4, 2.8, 2.8), Rect2(3.3, 2.5, 1.4, 1.0), Rect2(5.2, -3.1, 1.2, 1.2), Rect2(11.0, 3.6, 1.2, 2.4), Rect2(-9.5, 3.7, 1.0, 1.0)]
 ## Difficulty ramp per floor (garage .. attic): the fewest moves (Reach.safe()) to the nearest hatch, and to
 ## all three together; decoys per floor; how much stretch pieces may be pulled apart (wider gaps).
-const RAMP_MIN := [4, 4, 4, 4, 4, 4, 5]
-const RAMP_SUM := [13, 13, 14, 14, 14, 15, 16]
-const RAMP_DECOYS := [3, 3, 3, 4, 4, 4, 4]
+## (2026-12-05 owner: "too easy to find the path ... 0 challenge": was min 4 4 4 4 4 4 5, sum 13 13 14 14 14 15 16,
+## decoys 3 3 3 4 4 4 4; now generated chains, false chains and clutter, below.)
+const RAMP_MIN := [5, 5, 5, 6, 6, 6, 6]
+const RAMP_SUM := [16, 17, 17, 18, 19, 19, 20]
+const RAMP_DECOYS := [4, 4, 4, 4, 4, 4, 4]
 const RAMP_STRETCH := [0.0, 0.03, 0.05, 0.07, 0.09, 0.11, 0.12]
+## Generated pieces (2026-12-05, design doc 0c): per floor, garage .. attic.
+const CHAIN_P := [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75]   # a way up is a generated chain of perches (else a hand piece)
+const FALSE_N := [3, 3, 3, 4, 4, 4, 5]        # false chains: they look like the real ones and end in the air
+const MID_N := [5, 5, 6, 6, 7, 7, 8]          # furniture 1.4-2.6 m (cabinets, bookcases, stacked boxes)
+const TEASE_N := [2, 2, 2, 3, 3, 3, 4]        # shelves hung from the ceiling 3.4-5.4 m up, out of reach
+const JUNK_N := [18, 20, 22, 24, 26, 28, 30]  # floor clutter up to 1.1 m (you walk over it)
+const MANTLE_P := [0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3]   # a chain link is a pull-up (else a jump across a gap)
+const ROPE_P := [0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.3]      # ... or a rope to climb (from 2 m up)
+const DROP_P := [0.0, 0.0, 0.06, 0.08, 0.1, 0.12, 0.14]    # ... or a jump down to a lower perch (a longer way)
+const REACH_CD := [2.15, 2.2, 2.25, 2.3, 2.35, 2.35, 2.4]  # longest centre-to-centre jump between chain perches
+const FALSE_AWAY := 2.8       # a false chain's perches over 2.5 m stay this far from the real ways up
+const ROOM_IN := Rect2(-12.2, -7.2, 24.4, 14.4)   # where free-standing things go (0.3 m off the walls)
 
 const WOOD := Color(0.55, 0.38, 0.22)
 const DARK_WOOD := Color(0.32, 0.2, 0.12)
@@ -110,7 +125,13 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	var routes: Array = []
 	var decoys: Array = []
 	var ids: Array = []
-	for pc in _pick_routes(rng, L.routes, k):
+	var nc := 0
+	for s in 3:
+		if rng.chance(float(CHAIN_P[k])):
+			nc += 1
+	var hand := _pick_routes(rng, L.routes, k, 3 - nc)
+	nc = 3 - hand.size()   # (too few hand pieces long enough for this floor: chains instead)
+	for pc in hand:
 		var c := _place(rng, pc, k, used, reserved, holes, route_rects)
 		if c == null:
 			return {"why": "no room for a route"}
@@ -120,6 +141,16 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		recs.append_array(c.recs)
 		routes.append_array(c.routes)
 		ids.append(pc.id)
+	for j in nc:
+		var it := _chain(rng, k, theme, "real", used, reserved, holes, route_rects)
+		if it.is_empty():
+			return {"why": "no room for a chain"}
+		used.append_array(it.rects)
+		route_rects.append_array(it.rects)
+		holes.append(it.hole)
+		recs.append_array(it.recs)
+		routes.append_array(it.routes)
+		ids.append("chain")
 	var want: int = RAMP_DECOYS[k]
 	var got := 0
 	for pc in rng.shuffled(L.decoys):
@@ -142,20 +173,133 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 				used.append(c.rect)
 				recs.append_array(c.recs)
 				ids.append(pc.id)
-	var rep := validate(k, recs, holes, routes, decoys)
-	if rep.has("why"):
-		return {"why": rep.why}
-	return {"theme": theme, "fallback": false, "holes": holes, "recs": recs, "routes": routes, "decoys": decoys,
-		"moves": rep.moves, "best": rep.best, "pieces": ids}
+	# The extras (2026-12-05): false chains, furniture, hung shelves, floor clutter. Each is one item that the
+	# validator may throw out again (below) without rerolling the floor.
+	var extra: Array = []
+	for j in int(FALSE_N[k]):
+		var it := _chain(rng, k, theme, "false", used, reserved, holes, route_rects)
+		if not it.is_empty():
+			used.append_array(it.rects)
+			extra.append(it)
+	for j in int(MID_N[k]):
+		var it := _furn(rng, k, theme, "mid", used, reserved, holes, route_rects)
+		if not it.is_empty():
+			used.append_array(it.rects)
+			extra.append(it)
+	for j in int(TEASE_N[k]):
+		var it := _furn(rng, k, theme, "tease", used, reserved, holes, route_rects)
+		if not it.is_empty():
+			used.append_array(it.rects)
+			extra.append(it)
+	for j in int(JUNK_N[k]):
+		var it := _furn(rng, k, theme, "junk", used, reserved, holes, route_rects)
+		if not it.is_empty():
+			used.append_array(it.rects)
+			extra.append(it)
+	# Validate everything; an extra that spoils the floor goes: a false chain whose top leads to a hatch (its
+	# own decoy leaks), else (a shortcut, a walled-in corner) the risky kinds go a kind at a time.
+	var core_ok := false
+	var dropped := 0
+	for pass_i in 12:
+		var all_recs := recs.duplicate()
+		var all_dec := decoys.duplicate()
+		var own: Array = []
+		for d in decoys:
+			own.append(-1)
+		for x in extra.size():
+			all_recs.append_array(extra[x].recs)
+			for d in extra[x].decoys:
+				all_dec.append(d)
+				own.append(x)
+		var rep := validate(k, all_recs, holes, routes, all_dec)
+		if not rep.has("why"):
+			var wk := _walk_check(k, all_recs, routes, below)
+			if wk.has("why"):
+				rep = wk
+		if not rep.has("why"):
+			return {"theme": theme, "fallback": false, "holes": holes, "recs": all_recs, "routes": routes, "decoys": all_dec,
+				"moves": rep.moves, "best": rep.best, "pieces": ids, "extras": extra.size(), "dropped": dropped}
+		if extra.is_empty():
+			return {"why": rep.why}
+		if rep.has("decoy") and int(own[int(rep.decoy)]) >= 0:
+			extra.remove_at(int(own[int(rep.decoy)]))
+			dropped += 1
+			continue
+		if not core_ok:
+			var rc := validate(k, recs, holes, routes, decoys)
+			if not rc.has("why"):
+				rc = _walk_check(k, recs, routes, below)
+			if rc.has("why"):
+				return {"why": rc.why}
+			core_ok = true
+		# the core is fine: throw out the riskiest kind still there
+		var gone := false
+		for kind in ["tease", "mid", "false", "junk"]:
+			var keep: Array = []
+			for it in extra:
+				if str(it.kind) != kind:
+					keep.append(it)
+			if keep.size() < extra.size():
+				dropped += extra.size() - keep.size()
+				extra = keep
+				gone = true
+				break
+		if not gone:
+			return {"why": rep.why}
+	return {"why": "extras never settled"}
 
 
-## Three route pieces: weighted toward the floor's tier, different exits where the theme has them.
-func _pick_routes(rng: Seeded, all: Array, k: int) -> Array:
+## Bots walk the floor round anything they can't step onto (game.gd _nav_grid): from where people arrive (the
+## garage's spawn rows, the hatches of the floor below) they must get to the foot of every way up.
+static func _walk_check(k: int, recs: Array, routes: Array, below: Array) -> Dictionary:
+	var rects: Array = []
+	for r in recs:
+		var f := str(r.f)
+		var rr := Rect2()
+		var y0 := 0.0
+		var top := 0.0
+		if f in ["blk", "plat", "hang", "mdl"]:
+			rr = Rect2(float(r.x) - float(r.w) * 0.5, float(r.z) - float(r.d) * 0.5, r.w, r.d)
+			top = float(r.top)
+			y0 = float(r.get("y0", 0.0)) if f in ["blk", "mdl"] else top - 0.25
+		elif f == "tower":
+			rr = Rect2(float(r.x) - float(r.s) * 0.5, float(r.z) - float(r.s) * 0.5, r.s, r.s)
+			top = float(r.top)
+		elif f == "solid":
+			var sz: Vector3 = r.size
+			var c: Vector3 = r.c
+			rr = Rect2(c.x - sz.x * 0.5, c.z - sz.z * 0.5, sz.x, sz.z)
+			top = c.y + sz.y * 0.5
+			y0 = c.y - sz.y * 0.5
+		else:
+			continue
+		if y0 <= 1.6 and top > 1.15:
+			rects.append(rr)
+	var w = Walk.from_rects(Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0), rects, 0.35, 0.5)
+	w.snap = 2.0
+	var pts: Array = []
+	if k == 0:
+		pts.append(SPAWN.get_center())
+	for h in below:
+		pts.append(Vector2(float(h[0]), float(h[1])))
+	for rt in routes:
+		var p: Vector3 = rt[0].p
+		pts.append(Vector2(p.x, p.z))
+	if not w.unreachable(pts).is_empty():
+		return {"why": "a way up walled in"}
+	return {}
+
+
+## n route pieces: weighted toward the floor's tier, different exits where the theme has them.
+func _pick_routes(rng: Seeded, all: Array, k: int, n := 3) -> Array:
 	var want_t := float(k) / 3.0   # 0 on the garage .. 2 in the attic
-	var pool := all.duplicate()
+	var pool: Array = []
+	for pc in all:
+		if int(pc.moves) >= int(RAMP_MIN[k]):   # (a piece shorter than the floor's minimum would only be rerolled)
+			pool.append(pc)
 	var out: Array = []
 	var exits: Array = []
-	while out.size() < 3 and not pool.is_empty():
+	while out.size() < n and not pool.is_empty():
 		var w: Array = []
 		for pc in pool:
 			var x := 1.0 / (1.0 + absf(float(pc.tier) - want_t) * 1.5)
@@ -238,6 +382,410 @@ static func hole_rect(h: Array) -> Rect2:
 	return Rect2(float(h[0]) - float(h[2]) * 0.5, float(h[1]) - float(h[3]) * 0.5, float(h[2]), float(h[3]))
 
 
+# ------------------------------------------------------------------ generated pieces (2026-12-05, design doc 0c)
+# Owner: "need a lot more objects per room; it's too easy to find the path ... I can find a path in a second
+# or 2". So besides the hand-made pieces against the walls, every floor gets free-standing things made here:
+#  - chains: perches climbing from the floor (pull-ups, jumps across gaps, ropes, the odd drop), anywhere in
+#    the room. A "real" chain ends in a new hatch (a perch right under it, or a rope down through it); a
+#    "false" chain is built the same way and ends in the air, nowhere near a hatch (a soft decoy).
+#  - mid: furniture 1.4-2.6 m; tease: shelves hung 3.4-5.4 m up; junk: floor clutter up to 1.1 m (you walk
+#    over it, so it never walls anything in).
+# Each returns {"kind", "recs", "rects" (each footprint, kept apart on its own), "routes", "decoys", "hole"}
+# or {} when it found no room. Everything lies on a 0.1 m grid, axis-aligned.
+
+## A Ctx that places things where they are written (no turning, no mirroring).
+static func _ident() -> Ctx:
+	var c := Ctx.new()
+	c.setup("n", "n", 1.0, 0.0, 0.0, 1.0)
+	return c
+
+
+## r is free: inside the room, off the reserved areas, `margin` clear of everything in used (and of `more`).
+static func _free(r: Rect2, used: Array, reserved: Array, margin: float, more: Array = []) -> bool:
+	if not ROOM_IN.encloses(r):
+		return false
+	for u in reserved:
+		if r.intersects(u):
+			return false
+	for u in used:
+		if r.grow(margin).intersects(u):
+			return false
+	for u in more:
+		if r.grow(margin).intersects(u):
+			return false
+	return true
+
+
+static func _away(r: Rect2, rects: Array, d: float) -> bool:
+	for u in rects:
+		if Reach.rect_gap(r, u) < d:
+			return false
+	return true
+
+
+## A hatch at c (1.4 x 1.4) is fine: in the room, SPREAD from the others, off the lamps and the roof's fixtures.
+static func _hatch_ok(c: Vector2, k: int, holes: Array) -> bool:
+	var hr := Rect2(c - Vector2(0.7, 0.7), Vector2(1.4, 1.4))
+	if not Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0).grow(-0.3).encloses(hr):
+		return false
+	for h in holes:
+		if c.distance_to(hole_rect(h).get_center()) < SPREAD:
+			return false
+	for lp in LAMPS:
+		if Reach.rect_gap(hr, Rect2(lp - Vector2(0.35, 0.35), Vector2(0.7, 0.7))) < 0.3:
+			return false
+	if k == NF - 1:
+		for rk in ROOF_KEEP:
+			if hr.intersects((rk as Rect2).grow(1.0)):
+				return false
+	return true
+
+
+const DIRS := [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1)]
+
+
+## A chain of perches. kind "real": ends in a new hatch; "false": ends in the air (a soft decoy).
+func _chain(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+	var real := kind == "real"
+	for t in 30:
+		var r := _chain_try(rng, k, theme, real, used, reserved, holes, route_rects)
+		if not r.is_empty():
+			return r
+	return {}
+
+
+func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+	var exit := "none"
+	var goal := 0.0
+	if real:
+		exit = "rim" if rng.chance(0.6) else "rope"
+		goal = Ctx.TOPP if exit == "rim" else snappedf(rng.f(4.6, 5.4), 0.1)
+	else:
+		goal = snappedf(rng.f(4.0, 6.3), 0.1)
+	# the climb, as links: [kind, top]
+	var h0 := float(rng.pick([0.8, 1.0, 1.2]))
+	var h := h0
+	var links: Array = []
+	var last_max := 1.5
+	while goal - h > last_max and links.size() < 10:
+		var x := rng.f(0.0, 1.0)
+		var lk := "jump"
+		var rise := snappedf(rng.f(0.2, 0.9), 0.1)
+		if x < float(ROPE_P[k]) and h >= 2.0 and goal - h >= 2.6:
+			lk = "rope"
+			rise = snappedf(rng.f(2.0, 2.4), 0.1)
+		elif x < float(ROPE_P[k]) + float(DROP_P[k]) and h >= 3.0 and links.size() >= 2 and str(links[-1][0]) != "drop":
+			lk = "drop"
+			rise = -snappedf(rng.f(0.4, 0.7), 0.1)
+		elif rng.chance(float(MANTLE_P[k])):
+			lk = "mantle"
+			rise = snappedf(rng.f(1.1, 1.5), 0.1)
+		h = snappedf(h + rise, 0.1)
+		links.append([lk, h])
+	if goal - h > last_max:
+		return {}
+	var plain := true   # (pull-ups only would be a staircase: the validator throws that out)
+	for l in links:
+		if str(l[0]) != "mantle":
+			plain = false
+	if plain and real:
+		return {}
+	var fin := goal - h
+	if real and exit == "rim" or fin > 0.05:
+		links.append(["mantle" if fin >= 1.0 else "jump", goal])
+	if real and links.size() < int(RAMP_MIN[k]) - 1:
+		return {}   # (too short for this floor: a real chain is at least as long as the floor's minimum + 1)
+	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others
+	var col: Array = PAL[theme]
+	var pr: Array = []      # perches: {"r": Rect2, "top"}
+	var ropes: Array = []   # mid-chain ropes: {"p": Vector2, "y0", "y1", "at": link index}
+	var sz0 := rng.f(1.0, 1.5) - 0.04 * k
+	var s0 := Vector2(snappedf(sz0, 0.1), snappedf(sz0 + rng.f(-0.2, 0.3), 0.1))
+	var c0 := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
+	var r0 := Rect2(c0 - s0 * 0.5, s0)
+	if not _free(r0, used, reserved, 0.5) or not _chain_away(real, r0, h0, route_rects):
+		return {}
+	pr.append({"r": r0, "top": h0})
+	var dir: Vector2 = DIRS[rng.i(0, 3)]
+	for li in links.size():
+		var lk := str(links[li][0])
+		var top := float(links[li][1])
+		var a: Rect2 = pr[-1].r
+		var last := li == links.size() - 1
+		var ok := false
+		var cand: Array = [dir]
+		var turn: Array = [Vector2(dir.y, -dir.x), Vector2(-dir.y, dir.x)]
+		if rng.chance(0.35):
+			cand = rng.shuffled(turn) + [dir]
+		else:
+			cand += rng.shuffled(turn)
+		for d: Vector2 in cand:
+			var bs := Vector2(snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1), snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1))
+			if last and real and exit == "rim":
+				bs = Vector2(2.0, 2.0)
+			var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
+			var hb := absf(d.x) * bs.x * 0.5 + absf(d.y) * bs.y * 0.5
+			var gap := 0.0
+			var rope_c := Vector2.INF
+			match lk:
+				"mantle":
+					gap = 0.0
+				"jump", "drop":
+					var cd_max := float(REACH_CD[k]) - (0.25 if top - float(pr[-1].top) > 0.6 else 0.0)
+					var g_hi := cd_max - ha - hb
+					if g_hi < 0.5:
+						continue
+					gap = snappedf(rng.f(0.5, g_hi), 0.1)
+				"rope":
+					gap = snappedf(rng.f(0.7, 0.9), 0.1) + 0.3 + 0.35
+			var lat := a.get_center()
+			var la := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
+			var lb := absf(d.y) * bs.x * 0.5 + absf(d.x) * bs.y * 0.5
+			var off_max := minf(la, lb) - 0.35
+			var off := snappedf(rng.f(-off_max, off_max), 0.1) if off_max > 0.0 else 0.0
+			var side := Vector2(absf(d.y), absf(d.x))
+			var bc := a.get_center() + d * (ha + gap + hb) + side * off
+			bc = Vector2(snappedf(bc.x, 0.05), snappedf(bc.y, 0.05))
+			var b := Rect2(bc - bs * 0.5, bs)
+			# clear of everything else, and of this chain's perches but the one it comes from
+			var mine: Array = []
+			for q in pr.size() - 1:
+				mine.append(pr[q].r)
+			if not _free(b, used, reserved, 0.5, mine) or not _chain_away(real, b, top, route_rects):
+				continue
+			if lk == "rope":
+				rope_c = a.get_center() + d * (ha + gap - 0.35 - 0.15) + side * off * 0.5
+				var rr := Rect2(rope_c - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+				if not _free(rr, used, reserved, 0.4, mine):
+					continue
+				ropes.append({"p": rope_c, "y0": snappedf(float(pr[-1].top) + rng.f(0.0, 0.4), 0.1), "y1": top + 0.3, "at": li})
+			if last and real:
+				var hc := b.get_center() if exit == "rim" else b.get_center() + d * (hb + 1.15)
+				if not _hatch_ok(hc, k, holes):
+					continue
+				if exit == "rope":
+					var rr2 := Rect2(hc - Vector2(0.6, 0.6), Vector2(1.2, 1.2))
+					if not _free(rr2, used, reserved, 0.3, mine) or rr2.intersects(b):
+						continue
+			pr.append({"r": b, "top": top, "how": lk, "d": d})
+			dir = d
+			ok = true
+			break
+		if not ok:
+			return {}
+	if not real:
+		# a false chain's top stays well away from the hatches (it's a dead end, not a near miss you can make)
+		var tp: Rect2 = pr[-1].r
+		for hh2 in holes:
+			if Reach.rect_gap(tp, hole_rect(hh2)) < 2.5:
+				return {}
+	# build it
+	var c := _ident()
+	var wps: Array = []
+	var rects: Array = []
+	for i in pr.size():
+		var p: Dictionary = pr[i]
+		var r: Rect2 = p.r
+		var top := float(p.top)
+		var cc := r.get_center()
+		_perch(c, rng, cc, r.size, top, col, real and i == pr.size() - 1 and exit == "rim")
+		rects.append(r)
+		var how := str(p.get("how", "mantle"))
+		if how == "rope":
+			var rp: Dictionary = {}
+			for q in ropes:
+				if int(q.at) == i - 1:
+					rp = q
+			c.rope(rp.p.x, rp.p.y, float(rp.y0), float(rp.y1))
+			rects.append(Rect2(rp.p - Vector2(0.15, 0.15), Vector2(0.3, 0.3)))
+			wps.append(c.clmb(rp.p.x, float(pr[i - 1].top), rp.p.y, Vector3.ZERO, float(rp.y0), float(rp.y1)))
+			wps.append(c.go(cc.x, top, cc.y))
+		elif i == 0 or how == "mantle":
+			wps.append(c.go(cc.x, top, cc.y))
+		else:
+			wps.append(c.jp(cc.x, top, cc.y))
+	var hole: Array = []
+	if real:
+		var lp: Dictionary = pr[-1]
+		var lr: Rect2 = lp.r
+		var d: Vector2 = lp.get("d", Vector2.RIGHT)
+		var hc := lr.get_center()
+		if exit == "rope":
+			var hb := absf(d.x) * lr.size.x * 0.5 + absf(d.y) * lr.size.y * 0.5
+			hc = lr.get_center() + d * (hb + 1.15)
+		c.hatch(hc.x, hc.y, 1.4, 1.4)
+		hole = c.holes[0]
+		# where you come out on the floor above: 1.7 m off the hatch, toward the middle of the room
+		var upc := hc + (Vector2(-signf(hc.x), 0.0) if absf(hc.x) / Ctx.HX > absf(hc.y) / Ctx.HZ else Vector2(0.0, -signf(hc.y))) * 1.7
+		if exit == "rim":
+			wps.append(c.up(upc.x, upc.y))
+		else:
+			var y0 := snappedf(float(lp.top) + 0.4, 0.1)
+			c.rope(hc.x, hc.y, y0, Ctx.FH + 0.3)
+			rects.append(Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3)))
+			wps.append(c.clmb(hc.x, float(lp.top), hc.y, Vector3.ZERO, y0, Ctx.FH + 0.3, Vector3(hc.x, Ctx.FH, hc.y)))
+		c.route(wps)
+	else:
+		var tp2: Rect2 = pr[-1].r
+		c.decoys.append({"what": "false chain", "p": Vector3(tp2.get_center().x, float(pr[-1].top), tp2.get_center().y), "soft": true})
+	return {"kind": "real" if real else "false", "recs": c.recs, "rects": rects, "routes": c.routes, "decoys": c.decoys, "hole": hole}
+
+
+## A false chain's perches over 2.5 m keep FALSE_AWAY from the real ways up (so its top is a dead end).
+static func _chain_away(real: bool, r: Rect2, top: float, route_rects: Array) -> bool:
+	if real or top < 2.5:
+		return true
+	return _away(r, route_rects, FALSE_AWAY)
+
+
+## One perch of a chain: up to 3 m a piece of furniture standing on the floor (a crate, a cabinet, a stack),
+## higher a shelf hung from the ceiling on chains or a platform on posts. `rim` = the perch under a hatch.
+func _perch(c: Ctx, rng: Seeded, cc: Vector2, sz: Vector2, top: float, col: Array, rim: bool) -> void:
+	var cl: Color = col[rng.i(0, col.size() - 1)]
+	if rim or top > 3.0 and rng.chance(0.6):
+		c.hang(cc.x, cc.y, sz.x, sz.y, top, cl)
+	elif top > 3.0:
+		c.plat(cc.x, cc.y, sz.x, sz.y, top, cl)
+	else:
+		c.blk(cc.x, cc.y, sz.x, sz.y, top, cl)
+		# a band round it, so it reads as a crate or a cabinet, not a pillar
+		c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top - 0.12, cc.y), cl.darkened(0.3))
+		if top > 1.6:
+			c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top * 0.5, cc.y), cl.darkened(0.3))
+
+
+## Furniture: kind "junk" (floor clutter up to 1.1 m: you walk over it), "mid" (1.4-2.6 m: cabinets,
+## bookcases, a box on a box), "tease" (a shelf hung 3.4-5.4 m up that nothing reaches).
+func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+	var col: Array = PAL[theme]
+	for t in 10:
+		var c := _ident()
+		var r := Rect2()
+		match kind:
+			"junk":
+				var m: Array = JUNK_MODELS[theme]
+				var pick: Array = m[rng.i(0, m.size() - 1)]
+				var sc := rng.f(0.9, 1.15)
+				var w := snappedf(float(pick[1]) * sc, 0.05)
+				var d := snappedf(float(pick[3]) * sc, 0.05)
+				var top := minf(snappedf(float(pick[2]) * sc, 0.05), 1.1)
+				var turn := rng.chance(0.5)
+				if turn:
+					var tmp := w
+					w = d
+					d = tmp
+				var cc := Vector2(rng.on_grid(-Ctx.HX + 0.8, Ctx.HX - 0.8, 0.1), rng.on_grid(-Ctx.HZ + 0.8, Ctx.HZ - 0.8, 0.1))
+				r = Rect2(cc - Vector2(w, d) * 0.5, Vector2(w, d))
+				if not _free(r, used, reserved, 0.3) or not _away(r, route_rects, 0.6):
+					continue
+				var yaw := (90.0 if turn else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
+				_thing(c, rng, str(pick[0]), cc, Vector2(w, d), top, yaw, col)
+			"mid":
+				var m2: Array = MID_MODELS[theme]
+				var pick2: Array = m2[rng.i(0, m2.size() - 1)]
+				var sc2 := rng.f(0.9, 1.15)
+				var w2 := snappedf(float(pick2[1]) * sc2, 0.05)
+				var d2 := snappedf(float(pick2[3]) * sc2, 0.05)
+				var top2 := clampf(snappedf(float(pick2[2]) * sc2, 0.05), 1.4, 2.6)
+				var turn2 := rng.chance(0.5)
+				if turn2:
+					var tmp2 := w2
+					w2 = d2
+					d2 = tmp2
+				var cc2 := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
+				# half of them back onto a wall
+				if rng.chance(0.5):
+					match rng.i(0, 3):
+						0:
+							cc2.x = ROOM_IN.position.x + w2 * 0.5
+						1:
+							cc2.x = ROOM_IN.end.x - w2 * 0.5
+						2:
+							cc2.y = ROOM_IN.position.y + d2 * 0.5
+						_:
+							cc2.y = ROOM_IN.end.y - d2 * 0.5
+				r = Rect2(cc2 - Vector2(w2, d2) * 0.5, Vector2(w2, d2))
+				if not _free(r, used, reserved, 0.5) or not _away(r, route_rects, 1.8):
+					continue
+				var yaw2 := (90.0 if turn2 else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
+				_thing(c, rng, str(pick2[0]), cc2, Vector2(w2, d2), top2, yaw2, col)
+			"tease":
+				var ts := Vector2(snappedf(rng.f(1.2, 2.0), 0.1), snappedf(rng.f(1.0, 1.6), 0.1))
+				var cc3 := Vector2(rng.on_grid(-Ctx.HX + 1.5, Ctx.HX - 1.5, 0.1), rng.on_grid(-Ctx.HZ + 1.5, Ctx.HZ - 1.5, 0.1))
+				r = Rect2(cc3 - ts * 0.5, ts)
+				if not _free(r, used, reserved, 0.8) or not _away(r, route_rects, 2.5):
+					continue
+				var near := false
+				for h in holes:
+					if Reach.rect_gap(r, hole_rect(h)) < 2.0:
+						near = true
+				if near:
+					continue
+				c.hang(cc3.x, cc3.y, ts.x, ts.y, snappedf(rng.f(3.4, 5.4), 0.1), col[rng.i(0, col.size() - 1)])
+		return {"kind": kind, "recs": c.recs, "rects": [r], "routes": [], "decoys": []}
+	return {}
+
+
+## A thing on the floor at cc (size sz, top): a Kenney furniture model ("furniture/x") with a box collider
+## (rec "mdl"), or "box" / "crate" / "barrel" / "stack" / "blocks" built from boxes.
+func _thing(c: Ctx, rng: Seeded, what: String, cc: Vector2, sz: Vector2, top: float, yaw: float, col: Array) -> void:
+	var cl: Color = col[rng.i(0, col.size() - 1)]
+	match what:
+		"box", "crate":
+			c.blk(cc.x, cc.y, sz.x, sz.y, top, cl)
+			if what == "crate":
+				c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top * 0.5, cc.y), cl.darkened(0.35))
+				c.deco(Vector3(sz.x + 0.04, 0.06, sz.y + 0.04), Vector3(cc.x, top - 0.05, cc.y), cl.darkened(0.35))
+		"barrel":
+			c.recs.append({"f": "blk", "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "col": cl, "hide": true})
+			c.cyl(minf(sz.x, sz.y) * 0.5, top, Vector3(cc.x, top * 0.5, cc.y), cl)
+			c.cyl(minf(sz.x, sz.y) * 0.5 + 0.02, 0.06, Vector3(cc.x, top * 0.75, cc.y), cl.darkened(0.4))
+		"stack":
+			# a box on a box (a step up to the top one)
+			var lo := snappedf(top * rng.f(0.45, 0.6), 0.05)
+			c.blk(cc.x, cc.y, sz.x, sz.y, lo, cl)
+			var off := Vector2(sz.x * 0.2 * (1.0 if rng.chance(0.5) else -1.0), 0.0) if sz.x > sz.y else Vector2(0.0, sz.y * 0.2 * (1.0 if rng.chance(0.5) else -1.0))
+			var s2 := Vector2(snappedf(sz.x * (0.6 if sz.x > sz.y else 0.9), 0.05), snappedf(sz.y * (0.9 if sz.x > sz.y else 0.6), 0.05))
+			var c2 := cc + off
+			c.blk(c2.x, c2.y, s2.x, s2.y, top, col[rng.i(0, col.size() - 1)], lo)
+		"blocks":
+			c.tower(cc.x, cc.y, minf(sz.x, sz.y), top)
+		_:
+			c.recs.append({"f": "mdl", "m": what, "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "yaw": yaw, "col": cl})
+
+
+## Colours per theme (perches and clutter).
+const PAL := [
+	[Color(0.45, 0.48, 0.52), Color(0.78, 0.16, 0.14), Color(0.55, 0.38, 0.22), Color(0.3, 0.45, 0.3), Color(0.85, 0.65, 0.2)],   # garage
+	[Color(0.95, 0.95, 0.92), Color(0.5, 0.75, 0.92), Color(0.55, 0.38, 0.22), Color(0.85, 0.35, 0.3)],                          # kitchen
+	[Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0.25), Color(0.4, 0.85, 0.4), Color(0.75, 0.45, 0.9)],     # kids
+	[Color(0.95, 0.96, 0.97), Color(0.6, 0.85, 0.9), Color(0.7, 0.7, 0.72), Color(0.55, 0.38, 0.22)],                            # laundry
+	[Color(0.32, 0.2, 0.12), Color(0.35, 0.5, 0.78), Color(0.6, 0.55, 0.4), Color(0.75, 0.2, 0.25)],                             # living
+	[Color(0.32, 0.2, 0.12), Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.3), Color(0.55, 0.38, 0.22)],       # library
+	[Color(0.45, 0.3, 0.2), Color(0.62, 0.46, 0.28), Color(0.5, 0.36, 0.22), Color(0.4, 0.3, 0.22)],                              # attic
+]
+## Floor clutter per theme: [what, w, top, d] (top clipped to 1.1 m).
+const JUNK_MODELS := [
+	[["furniture/cardboardBoxClosed", 0.8, 0.7, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["furniture/trashcan", 0.6, 0.9, 0.6], ["barrel", 0.8, 1.0, 0.8], ["crate", 1.0, 0.8, 1.0], ["furniture/table", 1.6, 1.0, 0.8]],
+	[["furniture/tableRound", 1.2, 0.85, 1.2], ["furniture/table", 1.6, 0.9, 0.9], ["furniture/trashcan", 0.6, 0.9, 0.6], ["furniture/kitchenStove", 0.9, 1.0, 0.8], ["furniture/cardboardBoxClosed", 0.7, 0.6, 0.7], ["furniture/sideTable", 0.7, 0.7, 0.6]],
+	[["blocks", 0.9, 0.9, 0.9], ["furniture/bedSingle", 1.2, 0.7, 2.0], ["furniture/desk", 1.4, 0.9, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["box", 0.9, 0.5, 0.9], ["furniture/speaker", 0.5, 1.0, 0.5]],
+	[["furniture/washer", 0.9, 1.0, 0.9], ["furniture/dryer", 0.9, 1.0, 0.9], ["barrel", 0.7, 0.7, 0.7], ["furniture/cardboardBoxClosed", 0.8, 0.6, 0.8], ["furniture/sideTable", 0.8, 0.8, 0.6], ["furniture/trashcan", 0.6, 0.8, 0.6]],
+	[["furniture/loungeSofa", 1.8, 0.9, 0.9], ["furniture/loungeChair", 0.9, 0.9, 0.9], ["furniture/sideTable", 0.7, 0.7, 0.6], ["furniture/tableRound", 1.1, 0.75, 1.1], ["furniture/cabinetTelevision", 1.6, 0.6, 0.6], ["furniture/speaker", 0.5, 1.0, 0.5]],
+	[["furniture/desk", 1.5, 0.9, 0.8], ["furniture/table", 1.8, 0.9, 1.0], ["furniture/sideTable", 0.7, 0.7, 0.6], ["box", 0.8, 0.5, 0.6], ["box", 0.6, 0.9, 0.6], ["furniture/cardboardBoxClosed", 0.7, 0.6, 0.7]],
+	[["crate", 1.0, 0.9, 1.0], ["furniture/cardboardBoxClosed", 0.8, 0.7, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["box", 1.4, 0.7, 0.8], ["furniture/bedSingle", 1.2, 0.7, 2.0], ["barrel", 0.8, 0.9, 0.8]],
+]
+## Furniture 1.4-2.6 m per theme: [what, w, top, d].
+const MID_MODELS := [
+	[["stack", 1.2, 2.2, 1.0], ["crate", 1.2, 1.6, 1.2], ["furniture/bookcaseClosedWide", 1.8, 2.2, 0.6], ["box", 1.4, 2.4, 0.7]],
+	[["furniture/kitchenFridge", 0.9, 2.0, 0.8], ["furniture/bookcaseClosedWide", 1.6, 2.0, 0.6], ["stack", 1.2, 2.0, 1.0], ["box", 1.2, 2.4, 0.7]],
+	[["blocks", 1.0, 2.0, 1.0], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["stack", 1.2, 2.2, 1.0], ["box", 1.4, 1.6, 0.8]],
+	[["stack", 1.0, 2.0, 0.9], ["box", 1.2, 2.2, 0.7], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["crate", 1.0, 1.6, 1.0]],
+	[["furniture/bookcaseClosedWide", 1.8, 2.2, 0.6], ["furniture/bookcaseOpen", 1.2, 2.2, 0.6], ["box", 1.4, 1.6, 0.6], ["stack", 1.2, 2.0, 1.0]],
+	[["furniture/bookcaseClosedWide", 1.8, 2.4, 0.6], ["furniture/bookcaseOpen", 1.2, 2.4, 0.6], ["stack", 1.0, 2.2, 0.8], ["box", 1.0, 2.6, 0.6]],
+	[["stack", 1.2, 2.2, 1.0], ["crate", 1.2, 1.6, 1.2], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["box", 1.4, 1.8, 0.9]],
+]
+
+
 # ------------------------------------------------------------------ validation (scripts/procgen/reach.gd)
 
 ## Reach input from recs: surfaces (the floor first), climbs, goals (this floor's hatches; rim at FH).
@@ -246,9 +794,9 @@ static func reach_input(recs: Array, holes: Array) -> Dictionary:
 	var C: Array = []
 	for r in recs:
 		match str(r.f):
-			"blk", "plat", "hang":
+			"blk", "plat", "hang", "mdl":
 				S.append({"r": Rect2(float(r.x) - float(r.w) * 0.5, float(r.z) - float(r.d) * 0.5, r.w, r.d), "y": float(r.top),
-					"y0": float(r.y0) if str(r.f) == "blk" else float(r.top) - 0.25})
+					"y0": float(r.y0) if str(r.f) in ["blk", "mdl"] else float(r.top) - 0.25})
 			"tower":
 				S.append({"r": Rect2(float(r.x) - float(r.s) * 0.5, float(r.z) - float(r.s) * 0.5, r.s, r.s), "y": float(r.top), "y0": 0.0})
 			"wshelf":
@@ -287,9 +835,12 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 	# (seed 103613: accepted when generated, a leak when built). Snapped, both see the same numbers.
 	var inp := _snap_input(inp_raw)
 	var decoys: Array = []
+	var soft: Array = []   # indices of the soft decoys (generated false chains: a dead end for the moves anyone makes)
+	var hard: Array = []   # the hand-made ones: a dead end even for a great jumper
 	for d in decoys_raw:
 		var dd: Dictionary = (d as Dictionary).duplicate()
 		dd["p"] = (d.p as Vector3).snapped(Vector3.ONE * 0.001)
+		(soft if bool(dd.get("soft", false)) else hard).append(decoys.size())
 		decoys.append(dd)
 	var S: Array = inp.s
 	var nS := S.size()
@@ -318,10 +869,39 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 		return {"why": "too easy (a hatch in %d moves)" % moves.min()}
 	if tot < int(RAMP_SUM[k]):
 		return {"why": "too easy (%d moves in all)" % tot}
-	# 2. a great jumper: no hatch within two moves of the floor; every decoy a dead end
+	# 1b. a soft decoy is a dead end for Reach.safe(): from the surface it is the top of (or, the top of a rope
+	# or a ladder, a 0.6 m perch there) no hatch without going more than DROP_BACK back down
+	var air: Array = []
+	for j in soft:
+		var P: Vector3 = decoys[j].p
+		var on := -1
+		for i in nS:
+			if absf(float(S[i].y) - P.y) < 0.01 and (S[i].r as Rect2).grow(0.01).has_point(Vector2(P.x, P.z)):
+				on = i
+				break
+		if on < 0:
+			air.append(j)
+			continue
+		var rs := Reach.search(g, [on], P.y - DROP_BACK)
+		for i in holes.size():
+			if int(rs.dist[nS + nC + i]) >= 0:
+				return {"why": "a decoy that isn't a dead end", "decoy": j}
+	if not air.is_empty():
+		var S3 := S.duplicate()
+		for j in air:
+			var P: Vector3 = decoys[j].p
+			S3.append({"r": Rect2(P.x - 0.3, P.z - 0.3, 0.6, 0.6), "y": P.y, "y0": P.y})
+		var g3 := Reach.build(S3, inp.c, inp.g, Reach.safe())
+		for jj in air.size():
+			var j: int = air[jj]
+			var rs3 := Reach.search(g3, [nS + jj], float(decoys[j].p.y) - DROP_BACK)
+			for i in holes.size():
+				if int(rs3.dist[S3.size() + nC + i]) >= 0:
+					return {"why": "a decoy that isn't a dead end", "decoy": j}
+	# 2. a great jumper: no hatch within two moves of the floor; every hand-made decoy a dead end
 	var S2 := S.duplicate()
-	for d in decoys:
-		var P: Vector3 = d.p
+	for j in hard:
+		var P: Vector3 = decoys[j].p
 		S2.append({"r": Rect2(P.x - 0.3, P.z - 0.3, 0.6, 0.6), "y": P.y, "y0": P.y})
 	var gb := Reach.build(S2, inp.c, inp.g, Reach.best())
 	var nS2 := S2.size()
@@ -332,16 +912,17 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 		best.append(d)
 		if d >= 0 and d <= 2:
 			return {"why": "a hatch two moves from the floor"}
-	for j in decoys.size():
+	for jj in hard.size():
+		var j: int = hard[jj]
 		var P2: Vector3 = decoys[j].p
-		var rd := Reach.search(gb, [nS + j], P2.y - DROP_BACK)
+		var rd := Reach.search(gb, [nS + jj], P2.y - DROP_BACK)
 		for i in holes.size():
 			if int(rd.dist[nS2 + nC + i]) >= 0:
 				if OS.get_environment("FIL_DEBUG") == "1":
 					var inp2 := {"s": S2, "c": inp.c, "g": inp.g}
 					print("F%d decoy %s at %s leaks:" % [k + 1, str(decoys[j].get("what", j)), str(P2)])
 					_debug(k, inp2, gb, rd, "decoy")
-				return {"why": "a decoy that isn't a dead end"}
+				return {"why": "a decoy that isn't a dead end", "decoy": j}
 	# 3. the bots' waypoints stand on something
 	for rt in routes:
 		for w in rt:
@@ -643,8 +1224,10 @@ class Ctx:
 	func route(wps: Array) -> void:
 		routes.append(wps)
 
+	## (soft: a dead end for Reach.safe(). Since 2026-12-05 every decoy on a generated floor is: with three
+	## dozen things in a room, a great jumper's 5.5 m leap links nearly anything to something.)
 	func decoy(what: String, top: Vector3) -> void:
-		decoys.append({"what": what, "p": P3(top)})
+		decoys.append({"what": what, "p": P3(top), "soft": true})
 
 
 # ------------------------------------------------------------------ the piece library
@@ -655,8 +1238,17 @@ class Ctx:
 ## touch the side wall), stretch (gaps may grow on higher floors).
 func _pc(id: String, fn: Callable, home: String, kind: String, extra := {}) -> Dictionary:
 	var d := {"id": id, "fn": fn, "home": home, "kind": kind, "walls": ["n", "s", "e", "w"], "exit": "", "tier": 1,
-		"slide": 0.0, "corner": 0, "stretch": false}
+		"slide": 0.0, "corner": 0, "stretch": false, "moves": 0}
 	d.merge(extra, true)
+	if kind == "route":
+		# its own length: the fewest Reach.safe() moves from the floor to its hatch, standing alone where it was made
+		var c := Ctx.new()
+		c.setup(home, home, 1.0, 0.0, 0.0, 1.0)
+		fn.call(c)
+		var inp := reach_input(c.recs, c.holes)
+		var g := Reach.build(inp.s, inp.c, inp.g, Reach.safe())
+		var res := Reach.search(g, [0])
+		d.moves = int(res.dist[(inp.s as Array).size() + (inp.c as Array).size()])
 	return d
 
 

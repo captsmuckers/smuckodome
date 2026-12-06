@@ -1930,6 +1930,8 @@ func _lab_siege(dt: float) -> void:
 	match Net.lab:
 		"siege_1v1", "siege_3v3":
 			_lab_match(dt, me)
+		"siege_bots":
+			_lab_bots_match(me)
 		"siege_view", "siege_gunview":
 			_lab_view()
 		"siege_buttons":
@@ -2717,6 +2719,38 @@ func _lab_match(dt: float, me) -> void:
 				c.erase("_bot_aimed")
 
 
+## --lab=siege_bots: 3v3, every player (the host too) is a bot (bot_input, docs/designs/bots.md): both teams
+## build their hut by hand in BUILD, both gunners hit the other tower, somebody shops.
+func _lab_bots_match(me) -> void:
+	if _lab_bots.is_empty():
+		teams[1] = 0
+		me.team = 0
+		_lab_bots.append(me)
+		for i in 5:
+			var pid := 900 + i
+			var t := 1 if i < 3 else 0
+			teams[pid] = t
+			_lab_bots.append(game.spawn("player", spawn_point(pid, i), {"peer": pid, "name": "Bot%d" % i, "color": Color.GRAY, "team": t, "hat": TEAM_COLORS[t]}))
+		return
+	for p in _lab_bots:
+		if is_instance_valid(p):
+			game.inputs[p.peer_id] = bot_input(p.peer_id, _clock)
+	if _build_t > 0.0:
+		lab_m["built_in_build"] = [SLOTS.size() - _free_slot_count(0), SLOTS.size() - _free_slot_count(1)]
+	if _winner >= 0 or _clock > BUILD_TIME + ROUND_TIME:
+		var spent := 0
+		for k in spenders:
+			spent += int(spenders[k])
+		lab_m["spent"] = spent
+		lab_m["upgrades"] = [owned[0].keys(), owned[1].keys()]
+		lab_m["catches"] = catches.values().reduce(func(a, c): return a + c, 0)
+		lab_m["dmg"] = [snappedf(TOWER_HP - hp[0], 0.1), snappedf(TOWER_HP - hp[1], 0.1)]
+		var b: Array = lab_m.get("built_in_build", [0, 0])
+		lab_m["ok"] = int(b[0]) >= 3 and int(b[1]) >= 3 and float(lab_m.dmg[0]) > 5.0 and float(lab_m.dmg[1]) > 5.0 \
+				and (not owned[0].is_empty() or not owned[1].is_empty())
+		_lab_end()
+
+
 func _lab_end() -> void:
 	lab_m["hp"] = [snappedf(hp[0], 0.1), snappedf(hp[1], 0.1)]
 	lab_m["winner"] = TEAM_NAMES[_winner] if _winner >= 0 else ("bell: " + (TEAM_NAMES[0] if hp[0] > hp[1] else (TEAM_NAMES[1] if hp[1] > hp[0] else "draw")))
@@ -2944,6 +2978,204 @@ func _ui_tick() -> void:
 	else:
 		_phase_lbl.text = "SIEGE  ·  knock their tower down"
 		_phase_box.add_theme_stylebox_override("panel", _sb(PANEL_BG, Color(1, 1, 1, 0.25), 2, 12, 12, 2))
+
+
+# ------------------------------------------------------------------ bots (docs/designs/bots.md)
+## Roles by team order: the first bot (or the only one) mans the catapult once the siege starts; everyone
+## builds during BUILD (carry the nearest loose fort piece to the tower, Use snaps it on); after it the
+## others rebuild knocked-off pieces, BRACE when the hut is half gone, and one of them shops: upgrades
+## first (reload, spiked, a patch when hurt), then special shots. All presses walk up to the world button.
+## The gunner steers the landing ring onto their tower with the stick (aim error by skill) and fires when
+## the bucket is loaded and the turntable has turned. A lone bot also does the gunning.
+const BotBrain = preload("res://scripts/bot_brain.gd")
+
+
+func bot_input(pid: int, _t: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	var t := team_of(pid)
+	if p == null or not is_instance_valid(p) or t < 0 or _winner >= 0 or p.knocked > 0.0:
+		return {}
+	var bm := BotBrain.mem(self, pid)
+	var crew := team_players(t)
+	var c: Dictionary = cats[t]
+	# The gunner: the first player on the team who is a bot, unless a person already mans it.
+	var mine := BotBrain.driven(self, crew)
+	var gunner_bot = mine[0] if not mine.is_empty() else p
+	var gunner_free: bool = c.gunner == 0 or c.gunner == pid or not game.players_by_peer.has(c.gunner)
+	if _build_t <= 0.0 and gunner_bot == p and gunner_free:
+		return _bot_gun(p, bm, t)
+	if c.gunner == pid:
+		return {"m": Vector2.ZERO, "b": BotBrain.press(bm, 8, true)}   # (not my job any more: get off)
+	# Shopper: the second bot (or the gunner's mate) spends the allowance now and then.
+	if _build_t <= 0.0 and str(bm.get("job", "")) == "" and _clock > float(bm.get("shop_t", 0.0)):
+		bm["shop_t"] = _clock + randf_range(4.0, 8.0)
+		var bid := _bot_shop_pick(t)
+		if bid != "" and (mine.find(p) == 1 or mine.size() <= 2) and mine.find(p) != 0:
+			bm["job"] = bid
+	if str(bm.get("job", "")) != "":
+		var r := _bot_press(p, bm, str(bm.job))
+		if not r.is_empty():
+			return r
+	return _bot_build(p, bm, t)
+
+
+## Walk up to a world button and press it (the server path checks reach and sight). {} when done.
+func _bot_press(p, bm: Dictionary, bid: String) -> Dictionary:
+	var key := _bkey(bid)
+	var spot: Vector3 = buttons.spot_for(key)
+	if p.grab_target != null:
+		return {"m": Vector2.ZERO, "b": 0}
+	if float(bm.get("job_since", -1.0)) < 0.0:
+		bm["job_since"] = _clock
+	if _clock - float(bm.job_since) > 12.0 or not spot.is_finite():
+		bm.erase("job")
+		bm["job_since"] = -1.0
+		return {}
+	# Stand in front of it (where a person would: the press needs sight of its face), aim, press once.
+	if Vector2(spot.x - p.global_position.x, spot.z - p.global_position.z).length() < 0.6:
+		if _clock >= float(bm.get("press_t", 0.0)):
+			bm["press_t"] = _clock + 0.5
+			buttons.aim_at(p.peer_id, key)
+			var why: String = buttons.press(p.peer_id, "m", bid)
+			buttons.aim_at(p.peer_id, "")
+			if why not in ["sight", "range", "rate"]:
+				bm.erase("job")
+				bm["job_since"] = -1.0
+				return {}
+		return {"m": Vector2.ZERO, "b": 0}
+	var st := BotBrain.steer(self, p, spot, 0.3)
+	return {"m": st.m, "b": int(st.b)}
+
+
+## What the team buys next ("" = save up): quick reload, spiked junk, a patch when hurt, then a shot.
+func _bot_shop_pick(t: int) -> String:
+	var want := -1
+	if not owned[t].has("reload"):
+		want = 1
+	elif not owned[t].has("spiked"):
+		want = 2
+	elif hp[t] < TOWER_HP - PATCH_HP and int(owned[t].get("patch", 0)) < PATCH_MAX:
+		want = 0
+	if want >= 0:
+		return "upg.%d.%d" % [t, want] if money[t] >= _upg_cost(t, want) + 5 else ""
+	for i in range(SHOP.size() - 1, -1, -1):
+		if money[t] >= SHOP[i]["cost"] + 5:
+			return "shop.%d.%d" % [t, i]
+	return ""
+
+
+func _bot_gun(p, bm: Dictionary, t: int) -> Dictionary:
+	var c: Dictionary = cats[t]
+	if c.gunner != p.peer_id:
+		if p.grab_target != null:
+			return {"m": Vector2.ZERO, "b": 0}
+		bm["job"] = "gun.%d" % t
+		var r := _bot_press(p, bm, "gun.%d" % t)
+		return r if not r.is_empty() else {"m": Vector2.ZERO, "b": 0}
+	# On the post: pick an aim point on their tower (a new error after each shot), steer the ring there.
+	if not bm.has("aim_pt") or int(bm.get("aim_shot", -1)) != int(shots.get(p.peer_id, 0)):
+		bm["aim_shot"] = int(shots.get(p.peer_id, 0))
+		bm["aim_pt"] = _tower_pos(1 - t) + BotBrain.aim_error(p.peer_id, 4.0)
+		bm["aim_wait"] = _clock + BotBrain.reaction(p.peer_id)
+	var tgt := _clamp_tgt(t, bm.aim_pt)
+	var d: Vector3 = tgt - c.tgt
+	d.y = 0.0
+	var m := Vector2.ZERO
+	if d.length() > 0.15:
+		m = Vector2(d.x, d.z).normalized() * clampf(d.length() / 1.5, 0.15, 1.0)
+	var ready: bool = d.length() <= 0.4 and _aim_settled(t) and c.cd <= 0.0 and c.swing <= 0.0 and _clock > float(bm.aim_wait) \
+			and not _bucket(t, _yaw(t)).is_empty()
+	return {"m": m, "b": BotBrain.press(bm, 4, ready)}
+
+
+## Catching: an enemy shot that will come down within reach in the next ~0.8 s (its arc is in plain view).
+## Sharp bots try for it (step under it, face where it comes from, hold {grab}); specials burst in your
+## hands, so everyone steps away from those instead.
+func _bot_catch(p, bm: Dictionary, t: int) -> Dictionary:
+	if p.grab_target != null or _build_t > 0.0:
+		return {}
+	var chest: Vector3 = p.global_position + Vector3.UP * 0.3
+	var g := Vector3(0, -_g(), 0)
+	for f in _flying:
+		var b = f[0]
+		if not is_instance_valid(b) or int(f[2]) == t:
+			continue
+		var v: Vector3 = b.linear_velocity
+		var best_d := 1e9
+		var best_at := Vector3.ZERO
+		var tau := 0.0
+		while tau < 0.8:
+			var at: Vector3 = b.global_position + v * tau + g * (0.5 * tau * tau)
+			var dd := at.distance_to(chest)
+			if dd < best_d:
+				best_d = dd
+				best_at = at
+			tau += 0.05
+		if best_d > 2.5:
+			continue
+		var away: Vector3 = chest - best_at
+		away.y = 0.0
+		if b.has_meta("boom"):
+			return {"m": Vector2(away.x, away.z).normalized(), "b": 0}
+		var key := "catch%d" % int(b.eid)
+		if not bm.has(key):
+			bm[key] = float(bm._sk) > 0.5 and randf() < float(bm._sk) * 0.8
+		if not bool(bm[key]):
+			continue
+		var from := -Vector3(v.x, 0, v.z)
+		var aim: Vector3 = from.normalized() if from.length() > 0.5 else p.aim_flat
+		var mv := Vector2(-away.x, -away.z)
+		mv = mv.limit_length(1.0) if mv.length() > 0.2 else Vector2.ZERO
+		return {"m": mv, "a": aim, "b": 2 if best_d < 1.8 else 0}
+	return {}
+
+
+func _bot_build(p, bm: Dictionary, t: int) -> Dictionary:
+	var held = p.grab_target
+	var catch := _bot_catch(p, bm, t)
+	if not catch.is_empty():
+		return catch
+	var tower := _tower_pos(t)
+	if held != null and is_instance_valid(held) and held.has_meta("fort") and int(held.get_meta("fort")) == t and not held.has_meta("slot"):
+		if _free_slot(t) < 0:
+			return {"m": Vector2.ZERO, "b": 0}   # hut is full: put it down
+		if _at_tower(t, p.global_position, SNAP_R - 0.6):
+			return {"m": Vector2.ZERO, "b": 2 | BotBrain.press(bm, 8, true)}
+		var st := BotBrain.steer(self, p, tower + Vector3(_f(t) * 0.7, 0, 0), SNAP_R - 0.8)
+		return {"m": st.m, "b": 2 | int(st.b)}
+	if held != null:
+		return {"m": Vector2.ZERO, "b": 0}
+	# BRACE when half the hut is gone (after the build).
+	if _build_t <= 0.0 and brace_cd[t] <= 0.0 and _free_slot_count(t) >= SLOTS.size() / 2:
+		bm["job"] = "brace.%d" % t
+		return {"m": Vector2.ZERO, "b": 0}
+	if _free_slot(t) < 0:
+		# Hut done: hang about near the tower (between it and the fence: the shots come from there).
+		var st2 := BotBrain.steer(self, p, tower + Vector3(_f(t) * 3.0, 0, (float(bm._sk) - 0.5) * 6.0), 1.0)
+		return {"m": st2.m, "b": int(st2.b)}
+	# The nearest loose fort piece of ours that a teammate isn't already carrying.
+	var best = null
+	var bd := 1e9
+	for e in game.entities.values():
+		if not is_instance_valid(e) or not e.has_meta("fort") or not (e.get_meta("fort") is int) or int(e.get_meta("fort")) != t:
+			continue
+		if e.has_meta("shield") or e.has_meta("slot") or e.freeze or int(e.get_meta("grabbers", 0)) > 0:
+			continue
+		if absf(e.global_position.x) < 1.0 or e.global_position.x * _f(t) > 0.0 or e.global_position.y < -2.0:
+			continue
+		var dd: float = e.global_position.distance_to(p.global_position)
+		if dd < bd:
+			bd = dd
+			best = e
+	if best == null:
+		var st3 := BotBrain.steer(self, p, tower + Vector3(_f(t) * 3.0, 0, 2.0), 1.0)
+		return {"m": st3.m, "b": int(st3.b)}
+	var to: Vector3 = best.global_position - p.global_position
+	to.y = 0.0
+	if to.length() < 1.3:
+		return {"m": Vector2(to.x, to.z).normalized() * 0.25, "a": (to.normalized() + Vector3(0, -0.4, 0)).normalized(), "b": 2}
+	var st4 := BotBrain.steer(self, p, best.global_position, 1.0)
+	return {"m": st4.m, "b": int(st4.b)}
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

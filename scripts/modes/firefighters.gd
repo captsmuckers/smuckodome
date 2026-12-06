@@ -310,7 +310,7 @@ func server_start() -> void:
 ## How big a team is when the round starts (the server's team plan, else half the players; labs say).
 func _team_size_at_start(t: int) -> int:
 	match Net.lab:
-		"fire_3v3", "fire_demo":
+		"fire_3v3", "fire_demo", "fire_bots":
 			return 3
 		"fire_8v8":
 			return 8
@@ -1148,7 +1148,7 @@ func _lab_tick(dt: float) -> void:
 		_lab_wall(dt)
 	elif Net.lab == "fire_cat":
 		_lab_cat()
-	elif Net.lab in ["fire_1v1", "fire_3v3", "fire_8v8", "fire_demo"]:
+	elif Net.lab in ["fire_1v1", "fire_3v3", "fire_8v8", "fire_demo", "fire_bots"]:
 		_lab_war(dt)
 
 
@@ -1371,6 +1371,9 @@ func _lab_war(dt: float) -> void:
 	for pid in _bots:
 		var bot: Dictionary = _bots[pid]
 		if is_instance_valid(bot.p) and not (Net.lab == "fire_demo" and pid == 1):
+			if Net.lab == "fire_bots":   # the networked-bot brain (bot_input, docs/designs/bots.md)
+				game.inputs[pid] = bot_input(pid, _t)
+				continue
 			var inp := _bot_input(bot, dt)
 			bot.lb = int(inp.get("b", 0))
 			game.inputs[pid] = inp
@@ -1428,27 +1431,16 @@ func _lab_war_end() -> void:
 		lab_m["crossed"] = crossed
 		var per := 1 if Net.lab == "fire_1v1" else (8 if Net.lab == "fire_8v8" else 3)
 		lab_m["ok"] = not crossed and int(lab_m["stocked"]) > 0 and lab_m["hoses"] == [hose_count(per), hose_count(per)]
+		if Net.lab == "fire_bots":
+			# both teams throw, both put fires out, both hose; the cat run is tried when cats land
+			lab_m["cat_throws"] = _lab_cat_tries
+			lab_m["ok"] = not crossed and int(lab_m.thrown_red) >= 4 and int(lab_m.thrown_blue) >= 4 and int(lab_m.out_red) + int(lab_m.out_blue) >= 2 and float(lab_m.hose_s_red) > 3.0 and float(lab_m.hose_s_blue) > 3.0
 		lab_report()
 
 
 ## Press a button once (an edge) from a bot: on if it wasn't held last frame.
 func _tap(bot: Dictionary, bit: int) -> int:
 	return 0 if int(bot.lb) & bit else bit
-
-
-## Filler bots (BOTS ON, scripts/bots.gd) and --bot clients: the round labs' firefighter brain.
-var _fill_brains := {}
-func bot_input(pid: int, _time: float) -> Dictionary:
-	var p = game.players_by_peer.get(pid)
-	if p == null or not is_instance_valid(p):
-		return {}
-	if not _fill_brains.has(pid):
-		_fill_brains[pid] = {"p": p, "k": maxi(0, team_players(int(p.team)).find(p)), "state": "", "t": 0.0, "target": [-1, -1],
-			"aim_err": randf_range(-0.04, 0.04), "lb": 0}
-	var bot: Dictionary = _fill_brains[pid]
-	var inp := _bot_input(bot, 1.0 / 60.0)
-	bot.lb = int(inp.get("b", 0))
-	return inp
 
 
 func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
@@ -1470,8 +1462,9 @@ func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
 			worst = i
 	var h = held_hose.get(pid)
 	var n: int = ammo.get(pid, 0)
-	# Bot k hoses once more than k rooms burn.
-	var want_hose: bool = worst >= 0 and burning(t) > bot.k
+	# Bot k hoses once more than k rooms burn (if a hose is free: otherwise it keeps throwing rather than
+	# standing about waiting for one).
+	var want_hose: bool = worst >= 0 and burning(t) > bot.k and (h != null or _nearest_hose(p, t) != null)
 	# Holding a hose and an enemy is across the fence in range: hose them.
 	if h != null and wf < 0.3:
 		for q in players():
@@ -1521,8 +1514,8 @@ func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
 			if fire[1 - t][i] <= 0.0:
 				cands.append(i)
 		bot.target = [1 - t, cands[randi() % cands.size()] if not cands.is_empty() else randi() % 6]
-		bot.aim_err = randf_range(-0.06, 0.06)
-		bot["yaw_err"] = randf_range(-0.08, 0.08)
+		bot.aim_err = randf_range(-0.06, 0.06) * float(bot.get("err_k", 1.0))
+		bot["yaw_err"] = randf_range(-0.08, 0.08) * float(bot.get("err_k", 1.0))
 	var tgt := slot(bot.target[0], bot.target[1])
 	var stand := Vector3(clampf(tgt.x, -3.0, 3.0), float(p.global_position.y), -f * (1.2 if bot.target[1] < 3 else 2.5))
 	var go: Vector3 = stand - p.global_position
@@ -1612,6 +1605,75 @@ func _say(text: String, big := false) -> void:
 	if OS.has_environment("FW_DEBUG"):
 		print("t=%d SAY %s" % [_t, text])
 	game.announce(text, big)
+
+
+# ------------------------------------------------------------------ bots (docs/designs/bots.md)
+## Networked / filler bots play the lab brain above (_bot_input: hose your own fires, one more hose for every
+## room that burns, stock up at the crate, lob at rooms that aren't burning yet, hose enemies at the fence),
+## with skill (aim spread from 0.5x to 2.5x the lab's, slower throws) and cat duty: when a cat lands on our
+## side, the nearest free bot picks it up and lobs it into the basket.
+const BotBrain = preload("res://scripts/bot_brain.gd")
+var _lab_cat_tries := 0
+
+
+func bot_input(pid: int, _t2: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p) or p.team < 0 or is_over():
+		return {}
+	var bot := BotBrain.mem(self, pid)
+	var sk: float = bot._sk
+	if not bot.has("p"):
+		bot.merge({"state": "", "t": 0.0, "target": [-1, -1], "aim_err": 0.0, "lb": 0, "err_k": lerpf(1.7, 0.6, sk)})
+	bot["p"] = p
+	bot["k"] = maxi(0, team_players(p.team).find(p))
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var inp := _bot_cat(p, bot)
+	if inp.is_empty():
+		inp = _bot_input(bot, dt)
+	bot.lb = int(inp.get("b", 0))
+	return inp
+
+
+func _bot_cat(p, bot: Dictionary) -> Dictionary:
+	var t: int = p.team
+	var f := _f(t)
+	var held = p.grab_target
+	if held != null and cats.has(held.eid):
+		var stand := Vector3(BASKET.x + 1.2, 0, -f * 1.2)
+		if _flat_dist(p.global_position, stand) > 0.8:
+			var st := BotBrain.steer(self, p, stand, 0.6)
+			return {"m": st.m, "b": 2 | int(st.b)}
+		p.throw_at(BASKET + Vector3(0, 0.2, 0))
+		_lab_cat_tries += 1
+		bot["cat_cd"] = _t + 20.0
+		return {"m": Vector2.ZERO, "b": 0}
+	if held_hose.get(p.peer_id) != null or held != null:
+		return {}
+	# One cat runner a team (its last bot, a sharp-ish one), and a breather between runs.
+	var mine := BotBrain.driven(self, team_players(t))
+	if mine.is_empty() or mine.back() != p or float(bot._sk) < 0.45 or _t < float(bot.get("cat_cd", 0.0)):
+		return {}
+	# A landed cat on our side that nobody holds; only the nearest bot of the team goes for it.
+	var best = null
+	var bd := 1e9
+	for id in cats:
+		var c = game.entities.get(id)
+		if c == null or not is_instance_valid(c) or not bool(cats[id].get("landed", false)) or int(c.get_meta("grabbers", 0)) > 0:
+			continue
+		if c.global_position.z * f > -0.5:
+			continue
+		var d: float = _flat_dist(c.global_position, p.global_position)
+		if d < bd:
+			bd = d
+			best = c
+	if best == null:
+		return {}
+	var to: Vector3 = best.global_position - p.global_position
+	to.y = 0.0
+	if to.length() < 1.2:
+		return {"m": Vector2(to.x, to.z).normalized() * 0.3, "a": (to.normalized() + Vector3(0, -0.4, 0)).normalized(), "b": 2}
+	var st2 := BotBrain.steer(self, p, best.global_position, 0.9)
+	return {"m": st2.m, "b": int(st2.b)}
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)

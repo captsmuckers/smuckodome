@@ -10,6 +10,7 @@ extends RefCounted
 ##   along the map's waypoints (map.nav, linked where they see each other: through doors, up stairs).
 
 const Guns = preload("res://scripts/modes/paintball/guns.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const RANGE_PREF := {"marker": 13.0, "slugger": 19.0, "splatter": 5.0}
 
 
@@ -46,8 +47,9 @@ static func think(m, p, dt: float) -> Dictionary:
 				best = q
 				vis = sees
 		if best != mem.tgt or (vis and float(mem.seen) <= 0.0):
-			mem.react = randf_range(0.5, 0.9)   # a beat before they shoot at someone new
-			mem.err = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(4.0, 7.0)
+			var sk := BotBrain.skill(pid) if Net.lab == "" else 0.7   # (labs keep their tuned average)
+			mem.react = randf_range(0.5, 0.9) * lerpf(1.4, 0.65, sk)   # a beat before they shoot at someone new
+			mem.err = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(4.0, 7.0) * lerpf(1.35, 0.7, sk)
 			mem.head = randf() < 0.12
 		mem.tgt = best
 		mem.seen = 1.0 if vis else 0.0
@@ -71,7 +73,8 @@ static func think(m, p, dt: float) -> Dictionary:
 		var e: Vector2 = mem.err
 		if visible:
 			mem.react = maxf(0.0, float(mem.react) - dt)
-			e = e.move_toward(e.normalized() * 1.8, dt * 1.6)   # settles to ~1.8 deg, never zero
+			var floor_deg := 1.8 if Net.lab != "" else lerpf(2.6, 1.3, BotBrain.skill(pid))
+			e = e.move_toward(e.normalized() * floor_deg, dt * 1.6)   # settles to ~1.3-2.6 deg by skill, never zero
 			mem.err = e
 		var dir := to.normalized()
 		var side := dir.cross(Vector3.UP).normalized()

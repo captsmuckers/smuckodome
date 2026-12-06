@@ -6,6 +6,8 @@ extends RefCounted
 ##   sweep: a long level (one side well over the other: Lunch Wars, Tower Wars): glide from one end to the
 ##          other and back, beside and above the long axis.
 ##   orbit: everything else: a slow circle round the middle, high enough to see it all.
+##   mode:  the mode has flyover_at(t) -> Transform3D: it flies its own camera (The Floor Is Lava: inside the
+##          closed garage, where an orbit only shows the outside of the house).
 ## The level's extent is the union of its hard-wall areas (mode.play_areas, built on every peer), else
 ## mode.level_box().
 
@@ -15,6 +17,8 @@ const SWEEP_TIME := 26.0     # seconds from one end of a long level to the other
 
 
 static func plan(mode) -> Dictionary:
+	if mode.has_method("flyover_at"):
+		return {"kind": "mode", "mode": mode}
 	var ground: float = float(mode.spawn_center.y) - 1.5
 	var path: Array = mode.flyover_path() if mode.has_method("flyover_path") else []
 	if path.size() >= 2:
@@ -61,6 +65,8 @@ static func plan(mode) -> Dictionary:
 ## The camera at t seconds into the fly-over.
 static func at(p: Dictionary, t: float) -> Transform3D:
 	match str(p.get("kind", "")):
+		"mode":
+			return p.mode.flyover_at(t)
 		"path":
 			var s: float = fmod(t * float(p.speed), float(p.len))
 			var here := _along(p, s)

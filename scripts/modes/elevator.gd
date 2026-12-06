@@ -170,7 +170,7 @@ static func _lab_crew() -> int:
 	match Net.lab:
 		"elev_crowd":
 			return 16
-		"elev_events", "elev_mid":
+		"elev_events", "elev_mid", "elev_bots":
 			return 6
 		"elev_heckle", "elev_ot":
 			return 3
@@ -1235,7 +1235,7 @@ func is_over() -> bool:
 	if Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_heckle", "elev_events"] and not lab_tl.is_empty():
 		return false   # the scripted tests report themselves
 	var over := winner != 0 or (_begun and alive.is_empty() and (started_with == 1 or _fell_t.is_empty()))
-	if over and Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa"] and not lab_tl.is_empty():
+	if over and Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa", "elev_bots"] and not lab_tl.is_empty():
 		lab_m["survivors"] = alive.size()
 		lab_m["landed"] = landed
 		lab_m["round_s"] = _t
@@ -1249,6 +1249,11 @@ func is_over() -> bool:
 			lab_m["overtime_ran"] = lab_m.get("_ot_seen", false)
 		if Net.lab == "elev_ffa":
 			ok = ok and not knocked_off.is_empty()
+		if Net.lab == "elev_bots":
+			# a real fight: riders last into the lower floors, knock each other off, hecklers pie and press DOOM
+			lab_m["pies"] = _lab_pies
+			lab_m["dooms"] = _lab_dooms
+			ok = ok and int(lab_m.get("riders_at_5", 0)) >= 2 and _lab_pies >= 2 and _t > 40.0
 		lab_m["ok"] = ok
 		lab_report()
 	return over
@@ -1359,7 +1364,7 @@ func _floor_of(pid: int) -> String:
 
 func _lab_setup() -> void:
 	_lab_noevents = Net.lab in ["elev_tilt", "elev_tiles", "elev_demo", "elev_events", "elev_heckle", "elev_ot"]
-	demo = Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_demo"]
+	demo = Net.lab in ["elev_run", "elev_crowd", "elev_mid", "elev_demo", "elev_bots"]
 	var spots := _spawn_spots()
 	respawn(game.players_by_peer[1], Vector3(spots[0].x, 1.3, spots[0].z))
 	var n := _lab_crew() - 1
@@ -1384,7 +1389,7 @@ func _lab_setup() -> void:
 			respawn(game.players_by_peer[1], Vector3(-0.65, 1.3, -0.65))
 			_lab_dummies[0].global_position = Vector3(0.65, 1.3, 0.65)
 			lab_run([[1.0, z, 0, "settle"], [0.1, z, 0, "crack"], [CRACK_TIME + 1.5, z, 0, "falling"]])
-		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ffa":
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ffa", "elev_bots":
 			lab_run([[150.0, z, 0, "ride"]])
 		"elev_ot":
 			# straight to the last floor: three balancing riders land together, sudden death has to pick one
@@ -1444,8 +1449,15 @@ func _lab_tick_elev(dt: float) -> void:
 					lab_m["host_still_on_cracked"] = _tile_at(me.global_position) == t
 				lab_m["host_out"] = me.eliminated
 				lab_m["tiles_left"] = intact_tiles()
-		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa":
-			_lab_bots(null, Net.lab == "elev_ffa")
+		"elev_run", "elev_calm", "elev_crowd", "elev_mid", "elev_ot", "elev_ffa", "elev_bots":
+			if Net.lab == "elev_bots":   # the networked-bot brain (bot_input, docs/designs/bots.md)
+				for q in [me] + _lab_dummies:
+					if is_instance_valid(q):
+						game.inputs[q.peer_id] = bot_input(q.peer_id, _t)
+				if floor_n <= 5 and not lab_m.has("riders_at_5"):
+					lab_m["riders_at_5"] = alive.size()
+			else:
+				_lab_bots(null, Net.lab == "elev_ffa")
 			if overtime:
 				lab_m["_ot_seen"] = true
 				lab_m["ot_tiles_min"] = mini(int(lab_m.get("ot_tiles_min", 99)), intact_tiles())
@@ -1521,69 +1533,55 @@ func _lab_tick_elev(dt: float) -> void:
 ## Simple balancing bots: walk uphill (toward the light side), step off cracked or hot tiles toward the
 ## middle, jump the low beam.
 func _lab_bots(skip = null, shove := false) -> void:
+	var up := platform_xf.basis.y
+	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
 	var rs := _riders()
 	for p in rs:
 		if p == skip:
 			continue
-		game.inputs[p.peer_id] = _bot_for(p, rs, shove)
-
-
-## Filler bots (BOTS ON, scripts/bots.gd): the free-for-all lab bots' brain. Off the platform: nothing.
-func bot_input(pid: int, _time: float) -> Dictionary:
-	var p = game.players_by_peer.get(pid)
-	var rs := _riders()
-	if p == null or not rs.has(p):
-		return {}
-	return _bot_for(p, rs, true)
-
-
-## One bot: stay on a safe tile uphill, jump the beam; shove = go for the nearest rival and slap them.
-func _bot_for(p, rs: Array, shove: bool) -> Dictionary:
-	var up := platform_xf.basis.y
-	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
-	var pos: Vector3 = p.global_position
-	var want := -downhill * 3.0
-	var aim := Vector3.ZERO
-	var slap := false
-	if shove and p.peer_id != 1:
-		# free-for-all bots: go for the nearest rival and slap them toward the edge
-		var tgt = null
-		for o in rs:
-			if o != p and (tgt == null or o.global_position.distance_to(pos) < tgt.global_position.distance_to(pos)):
-				tgt = o
-		if tgt != null:
-			var to: Vector3 = tgt.global_position - pos
-			to.y = 0.0
-			want = to.normalized() * 2.0
-			aim = to.normalized()
-			slap = to.length() < 1.2 and int(_t * 3.0 + p.peer_id) % 2 == 0
-	var t := _tile_at(pos)
-	if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
-		var best := Vector3.ZERO
-		var bd := 1e9
-		for i in tiles.size():
-			if tile_state[i] == 0:
-				var c := platform_xf * _tile_local(i)
-				var dd := Vector2(c.x - pos.x, c.z - pos.z).length()
-				if dd < bd:
-					bd = dd
-					best = Vector3(c.x - pos.x, 0, c.z - pos.z)
-		want = best.normalized() * 2.0
-	want += -Vector3(pos.x, 0, pos.z) * 0.3
-	var mv := Vector2(want.x, want.z)
-	var b := 0
-	if beam != null:
-		var lp := platform_xf.affine_inverse() * pos
-		var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
-		var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
-		if dd < 0.9:
-			b = 1
-	if slap:
-		b |= 4
-	var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
-	if aim != Vector3.ZERO:
-		inp["a"] = aim
-	return inp
+		var pos: Vector3 = p.global_position
+		var want := -downhill * 3.0
+		var aim := Vector3.ZERO
+		var slap := false
+		if shove and p.peer_id != 1:
+			# free-for-all bots: go for the nearest rival and slap them toward the edge
+			var tgt = null
+			for o in rs:
+				if o != p and (tgt == null or o.global_position.distance_to(pos) < tgt.global_position.distance_to(pos)):
+					tgt = o
+			if tgt != null:
+				var to: Vector3 = tgt.global_position - pos
+				to.y = 0.0
+				want = to.normalized() * 2.0
+				aim = to.normalized()
+				slap = to.length() < 1.2 and int(_t * 3.0 + p.peer_id) % 2 == 0
+		var t := _tile_at(pos)
+		if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
+			var best := Vector3.ZERO
+			var bd := 1e9
+			for i in tiles.size():
+				if tile_state[i] == 0:
+					var c := platform_xf * _tile_local(i)
+					var dd := Vector2(c.x - pos.x, c.z - pos.z).length()
+					if dd < bd:
+						bd = dd
+						best = Vector3(c.x - pos.x, 0, c.z - pos.z)
+			want = best.normalized() * 2.0
+		want += -Vector3(pos.x, 0, pos.z) * 0.3
+		var mv := Vector2(want.x, want.z)
+		var b := 0
+		if beam != null:
+			var lp := platform_xf.affine_inverse() * pos
+			var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
+			var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
+			if dd < 0.9:
+				b = 1
+		if slap:
+			b |= 4
+		var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
+		if aim != Vector3.ZERO:
+			inp["a"] = aim
+		game.inputs[p.peer_id] = inp
 
 
 ## Seconds from the first floor to the end of the round, by the floor schedule.
@@ -1596,6 +1594,163 @@ func schedule_s() -> float:
 
 func floor_time(k: int) -> float:
 	return 9.0 - 0.4 * k
+
+
+# ------------------------------------------------------------------ bots (docs/designs/bots.md)
+## Riders: lean against the tilt (walk uphill), step off cracked / trap / hot tiles toward the middle, hop
+## the low beam, and go after a rival who is nearer the edge than they are (slap them downhill). Sharp bots
+## see cracks sooner and pick fights better; sloppy ones wander and hesitate.
+## Hecklers (out): take a pie from the balcony and lob it at a rider (2 hits = back on, once), and press a
+## DOOM button when one is lit.
+const BotBrain = preload("res://scripts/bot_brain.gd")
+var _lab_pies := 0
+var _lab_dooms := 0
+
+
+func bot_input(pid: int, _tt: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p) or winner != 0:
+		return {}
+	var bm := BotBrain.mem(self, pid)
+	if p.eliminated:
+		return _bot_heckle(p, bm)
+	if not alive.has(pid):
+		return {}
+	return _bot_ride(p, bm)
+
+
+func _bot_ride(p, bm: Dictionary) -> Dictionary:
+	var sk: float = bm._sk
+	var up := platform_xf.basis.y
+	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
+	var pos: Vector3 = p.global_position
+	var rs := _riders()
+	var want := -downhill * (1.5 + 2.0 * sk)
+	var aim := Vector3.ZERO
+	var b := 0
+	# A fight: the nearest rival, if they're nearer the edge than me (and I'm not on the edge myself).
+	var tgt = null
+	var td := 1e9
+	for o in rs:
+		if o == p:
+			continue
+		var d: float = o.global_position.distance_to(pos)
+		if d < td:
+			td = d
+			tgt = o
+	var my_edge := maxf(absf(pos.x), absf(pos.z))
+	var fighting := false
+	if tgt != null and td < 3.0 + 2.0 * sk and _begun:
+		var their_edge := maxf(absf(tgt.global_position.x), absf(tgt.global_position.z))
+		# pick fights you can win: a rival near the edge (lower floors), the last two, sudden death
+		var brave: bool = (their_edge > half - 1.4 and their_edge > my_edge - 0.2 and floor_n <= 8) or overtime or rs.size() == 2
+		if brave and my_edge < half - 0.5 and (bool(bm.get("fight", false)) or randf() < 0.01 + 0.03 * sk):
+			fighting = true
+			var to: Vector3 = tgt.global_position - pos
+			to.y = 0.0
+			# come at them from the middle side, so the slap sends them outward
+			var from_mid := Vector3(tgt.global_position.x, 0, tgt.global_position.z).normalized() * -0.9
+			var stand: Vector3 = tgt.global_position + from_mid - pos
+			stand.y = 0.0
+			want = stand.normalized() * 2.0 if to.length() > 1.3 else to.normalized()
+			aim = to.normalized()
+			if to.length() < 1.3:
+				b |= BotBrain.press(bm, 4, _t > float(bm.get("slap_t", 0.0)))
+				if b & 4:
+					bm["slap_t"] = _t + lerpf(1.2, 0.45, sk)
+	bm["fight"] = fighting
+	# Bad tile under me (seen after my reaction time): the nearest good one.
+	var ti := _tile_at(pos)
+	var bad: bool = ti < 0 or (tile_state[ti] != 0 and tile_state[ti] != 4) or (tile_state[ti] == 4 and lava_t >= 0.0) or tile_state[ti] == 3
+	if bad:
+		bm["bad_t"] = float(bm.get("bad_t", 0.0)) + 1.0 / 60.0
+	else:
+		bm["bad_t"] = 0.0
+	if bad and float(bm.bad_t) > BotBrain.reaction(p.peer_id) * 0.6:
+		var best := Vector3.ZERO
+		var bd := 1e9
+		for i in tiles.size():
+			if tile_state[i] == 0:
+				var c := platform_xf * _tile_local(i)
+				var dd := Vector2(c.x - pos.x, c.z - pos.z).length()
+				if dd < bd:
+					bd = dd
+					best = Vector3(c.x - pos.x, 0, c.z - pos.z)
+		want = best.normalized() * 2.0
+	want += -Vector3(pos.x, 0, pos.z) * (0.15 + 0.25 * sk)
+	if beam != null:
+		var lp := platform_xf.affine_inverse() * pos
+		var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
+		var dd2 := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
+		if dd2 < 0.6 + 0.5 * sk:
+			b |= 1
+	var mv := Vector2(want.x, want.z)
+	var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
+	if aim != Vector3.ZERO:
+		inp["a"] = aim
+	return inp
+
+
+func _bot_heckle(p, bm: Dictionary) -> Dictionary:
+	var held = p.grab_target
+	var rs := _riders()
+	if held != null and is_instance_valid(held):
+		if held.get("data") == null or not held.data.get("splat", false) or rs.is_empty():
+			return {"m": Vector2.ZERO, "b": 0}
+		if _t < float(bm.get("throw_at", 0.0)):
+			return {"m": Vector2.ZERO, "b": 2}
+		var tgt = rs[randi() % rs.size()]
+		p.throw_at(tgt.global_position + tgt.linear_velocity * 0.4 + BotBrain.aim_error(p.peer_id, 2.0))
+		_lab_pies += 1
+		return {"m": Vector2.ZERO, "b": 0}
+	# A lit DOOM button: go press it (now and then, not every time it lights).
+	if str(bm.get("job", "")) == "" and _t > float(bm.get("doom_t", 0.0)):
+		bm["doom_t"] = _t + randf_range(3.0, 8.0)
+		for i in 3:
+			if doom_free(i) and randf() < 0.5:
+				bm["job"] = "doom%d" % i
+				break
+	if str(bm.get("job", "")) != "":
+		var i := int(str(bm.job).substr(4))
+		if not doom_free(i):
+			bm.erase("job")
+		else:
+			var key := "m|doom%d" % i
+			var at: Vector3 = buttons.pos_of(key)
+			var spot := Vector3(at.x, p.global_position.y, at.z + 1.0)
+			if Vector2(spot.x - p.global_position.x, spot.z - p.global_position.z).length() < 0.6:
+				if _t >= float(bm.get("press_t", 0.0)):
+					bm["press_t"] = _t + 0.5
+					buttons.aim_at(p.peer_id, key)
+					var why: String = buttons.press(p.peer_id, "m", "doom%d" % i)
+					buttons.aim_at(p.peer_id, "")
+					if why == "":
+						_lab_dooms += 1
+					if why not in ["sight", "range", "rate"]:
+						bm.erase("job")
+				return {"m": Vector2.ZERO, "b": 0}
+			var st := BotBrain.steer(self, p, spot, 0.3)
+			return {"m": st.m, "b": int(st.b)}
+	# Fetch a pie.
+	var best = null
+	var bd := 1e9
+	for id in _pie_pile:
+		var e = game.entities.get(id)
+		if e == null or not is_instance_valid(e) or int(e.get_meta("grabbers", 0)) > 0:
+			continue
+		var d: float = e.global_position.distance_to(p.global_position)
+		if d < bd:
+			bd = d
+			best = e
+	if best == null or rs.is_empty():
+		return {"m": Vector2.ZERO, "b": 0}
+	var to: Vector3 = best.global_position - p.global_position
+	to.y = 0.0
+	if to.length() < 1.1:
+		bm["throw_at"] = _t + BotBrain.reaction(p.peer_id) * 1.5
+		return {"m": Vector2(to.x, to.z).normalized() * 0.3, "a": (to.normalized() + Vector3(0, -0.4, 0)).normalized(), "b": 2}
+	var st2 := BotBrain.steer(self, p, best.global_position, 0.8)
+	return {"m": st2.m, "b": int(st2.b)}
 
 
 # ------------------------------------------------------------------ unstuck (mode.gd hooks, scripts/bugs.gd)
