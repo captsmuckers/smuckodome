@@ -47,6 +47,7 @@ const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
 var _vote: Control
 var _pick_i := 0
+var _pick_gone := 0.0   # seconds the mirror has had no body of yours (a look / outfit change respawns it)
 ## In-game HUD. The server sends HUD dictionaries; this just draws them.
 
 var _title: Label
@@ -453,6 +454,7 @@ func _open_picker() -> void:
 	if me == null:
 		return
 	_pick_i = maxi(0, Looks.index_of(Looks.resolve(str(me.look), me.pname)))
+	_pick_gone = 0.0
 	_picker.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_shop.open()
@@ -498,8 +500,13 @@ func _picker_tick() -> void:
 	var g = get_node_or_null("/root/Main/Game")
 	var me = g.players_by_peer.get(Net.my_id()) if g else null
 	if me == null or not is_instance_valid(me):
-		_close_picker()
+		# A pick respawns your body on the server: on a client the old one can be gone a frame or more
+		# before the new one arrives. Keep the mirror open through that; close only if you're really gone.
+		_pick_gone += get_process_delta_time()
+		if g == null or g.mode_id != "lobby" or _pick_gone > 2.0:
+			_close_picker()
 		return
+	_pick_gone = 0.0
 	# Close-up from the booth's open side (never behind the mirror), and your character turns to
 	# face it (only on your screen; the server's body doesn't move).
 	var chest: Vector3 = Interp.drawn_pos(me)

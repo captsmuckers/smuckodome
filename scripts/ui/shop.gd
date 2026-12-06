@@ -15,9 +15,12 @@ const TABS := [["body", "Body"], ["head", "Hats"], ["face", "Face"], ["back", "B
 var tab := "body"
 var preview := ""          # item being tried on (not owned)
 var on_look: Callable      # hud: choose character look i
+var picked := ""           # the look last clicked here (a client's body only changes when the server's respawn arrives)
 var _coins: Label
 var _msg: Label
 var _grid: GridContainer
+var _scroll: ScrollContainer
+var _filled_tab := ""
 var _tabs := {}
 var _buy: Button
 var _panel: PanelContainer
@@ -71,6 +74,7 @@ func _ready() -> void:
 	v.add_child(_msg)
 
 	var sc := ScrollContainer.new()
+	_scroll = sc
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
@@ -125,6 +129,7 @@ func _process(_dt: float) -> void:
 func open() -> void:
 	_pad_shown = Controls.using_pad
 	preview = ""
+	picked = ""
 	_msg.text = _welcome()
 	set_tab(tab)
 	for a in OS.get_cmdline_user_args():   # screenshots: --shop-tab=head --shop-try=strawhat
@@ -162,21 +167,30 @@ func _wallet() -> Dictionary:
 
 
 func _fill() -> void:
+	var keep: int = _scroll.scroll_vertical
 	for c in _grid.get_children():
+		# Out of the grid now, not at the end of the frame: a grid holding the old buttons and the new
+		# ones is twice as tall, so focusing the new pick scrolled the list away from under the cursor
+		# (the Hats list jumped to the bottom after every click; v0.25.1).
+		_grid.remove_child(c)
 		c.queue_free()
 	var w := _wallet()
 	_coins.text = "$%d" % int(w.coins)
 	var first: Button = null
 	if tab == "body":
+		# Highlight what you just clicked, not the body you have this frame: on a client that's still
+		# the old look until the server's respawn arrives (the panel lit the previous pick: v0.25.1 bug).
 		var me = _me()
-		var cur: String = Looks.resolve(str(me.look), me.pname) if me != null else ""
+		var cur: String = picked if Looks.valid(picked) else (Looks.resolve(str(me.look), me.pname) if me != null else "")
 		for i in Looks.LIST.size():
 			var b := _button(Looks.LIST[i][1], "FREE", UI.YELLOW if Looks.LIST[i][0] == cur else UI.PAPER)
 			b.pressed.connect(func():
+				picked = Looks.LIST[i][0]
 				if on_look.is_valid():
 					on_look.call(i)
 				_fill.call_deferred())
-			first = first if first != null else b
+			if first == null or Looks.LIST[i][0] == cur:
+				first = b   # (focus stays on your pick: a pad's A doesn't jump back to the first look)
 	else:
 		var worn := str(w.outfit.get(tab, ""))
 		var none := _button("Nothing", "take it off", UI.YELLOW if worn == "" and preview == "" else UI.PAPER)
@@ -196,6 +210,9 @@ func _fill() -> void:
 			if id == worn or id == preview:
 				first = b
 	_update_buy()
+	# Same tab: the list stays where you scrolled it (a new tab starts at the top).
+	_scroll.set_deferred("scroll_vertical", keep if tab == _filled_tab else 0)
+	_filled_tab = tab
 	if first != null:
 		first.grab_focus.call_deferred()
 
