@@ -69,10 +69,11 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "2,24,20,-2,0,-4",
-	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen", "ph_step"],
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen", "ph_step", "ph_bots"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Fx = preload("res://scripts/fx.gd")
 const Models = preload("res://scripts/models.gd")
 const ModelHull = preload("res://scripts/model_hull.gd")
@@ -567,6 +568,7 @@ func server_start() -> void:
 		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_step": _lab_bots(1)
 		"ph_taunt": _lab_bots(2)
 		"ph_match": _lab_bots(7)
+		"ph_bots": _lab_bots(int(_arg("ph-lab-n")) - 1 if _arg("ph-lab-n") != "" else 7)
 		"ph_rules": _lab_bots(2)
 	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt", "ph_rules", "ph_step"]:
 		_headstart = 3.0
@@ -711,7 +713,7 @@ func _new_layout(n: int) -> void:
 		int(g["attempt"]), ", FALLBACK" if g["fallback"] else ""])
 
 
-const PROCGEN_LABS := ["ph_procgen"]
+const PROCGEN_LABS := ["ph_procgen", "ph_bots"]   # (ph_bots: generated houses, where bot hunters can't go by memory)
 
 
 ## Real scenery where this round's layout puts it (spawned once; a piece of another kind, or a missing one,
@@ -1698,7 +1700,7 @@ func _decoy_nodes() -> Array:
 
 
 ## A free spot next to a cluster of the same thing: {"src": decoy, "kind": k, "pos": Vector3}.
-func find_slot(pid: int, want_kind := -1, near := Vector3.INF) -> Dictionary:
+func find_slot(pid: int, want_kind := -1, near := Vector3.INF, away := false) -> Dictionary:
 	var ds := _decoy_nodes()
 	var cands: Array = []
 	for e in ds:
@@ -1712,7 +1714,9 @@ func find_slot(pid: int, want_kind := -1, near := Vector3.INF) -> Dictionary:
 		if n >= 2:
 			cands.append(e)
 	cands.shuffle()
-	if near != Vector3.INF:
+	if near != Vector3.INF and away:
+		cands = cands.filter(func(c): return _flat(c.global_position, near) > 6.0)   # (bots moving on after a taunt)
+	elif near != Vector3.INF:
 		cands.sort_custom(func(a, b): return _flat(a.global_position, near) < _flat(b.global_position, near))
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	for e in cands:
@@ -1761,13 +1765,20 @@ func auto_hide(p, want_kind := -1, near := Vector3.INF) -> bool:
 	return true
 
 
+## Bot props (docs/designs/bots.md): walk to a cluster of one kind of thing, become one more of it, step into
+## the gap, lock. Then:
+## - after your own taunt gives you away, if no hunter is near (moving near one scrapes), sharp props slip off
+##   to another cluster at least 6 m away and lock there;
+## - a hunter right next to you: sharp props hold still, sloppy ones sometimes lose their nerve and bolt.
 func _bot_prop(pid: int, p, _t: float) -> Dictionary:
 	var br := _brain(pid)
+	var sk := BotBrain.skill(pid) if not Net.lab.begins_with("ph_") or Net.lab == "ph_bots" else 0.7
 	br["tick"] = int(br["tick"]) + 1
 	var s: Dictionary = br["slot"]
 	if s.is_empty() or not is_instance_valid(s.get("src")):
-		s = find_slot(pid)
+		s = find_slot(pid, -1, br.get("away_from", Vector3.INF), br.has("away_from"))
 		br["slot"] = s
+		br["since"] = 0.0
 		if s.is_empty():
 			return {"m": Vector2.ZERO, "b": 0}
 	var src = s["src"]
@@ -1779,7 +1790,35 @@ func _bot_prop(pid: int, p, _t: float) -> Dictionary:
 		return {"m": Vector2.ZERO, "a": to.normalized(), "b": 8 if int(br["tick"]) % 2 == 0 else 0}
 	var slot: Vector3 = s["pos"]
 	br["since"] = float(br["since"]) + 0.0167
+	var near_h := 99.0
+	for h in _hunters():
+		near_h = minf(near_h, _flat(h.global_position, p.global_position))
+	if _locked.has(pid) and _released and (Net.lab == "" or Net.lab == "ph_bots"):
+		# Relocate after my taunt (it just told everyone where I am), when it's safe to move.
+		var heard_me := _now - float(_last_taunt.get(pid, -99.0)) < 1.0
+		if heard_me and near_h > 15.0 and not bool(br.get("moved_on", false)) and randf() < sk * 0.7:
+			br["moved_on"] = true
+			br["away_from"] = p.global_position
+			_slots.erase(pid)
+			br["slot"] = {}
+			return {"m": Vector2.ZERO, "b": 2}   # unlock
+		if not heard_me:
+			br["moved_on"] = false
+		# Nerves: a hunter at arm's length.
+		if near_h < 3.0 and randf() < (1.0 - sk) * 0.02:
+			br["away_from"] = p.global_position
+			_slots.erase(pid)
+			br["slot"] = {}
+			br["bolt_until"] = _now + 2.0
+			return {"m": Vector2.ZERO, "b": 2}
+	if _now < float(br.get("bolt_until", -1.0)) and not _locked.has(pid):
+		var away := Vector3.ZERO
+		for h in _hunters():
+			away += (p.global_position - h.global_position).normalized()
+		return {"m": Vector2(away.x, away.z).normalized(), "b": 16}
 	if _flat(p.global_position, slot) > 0.35 and not _locked.has(pid) and float(br["since"]) < 12.0:
+		if near_h < 14.0 and _released and (Net.lab == "" or Net.lab == "ph_bots") and sk > 0.5:
+			return {"m": Vector2.ZERO, "b": 2 if int(br["tick"]) % 2 == 0 else 0}   # a hunter in earshot: lock where I am
 		var out := _steer(br, p, slot, false)
 		if _flat(p.global_position, slot) < 1.0:
 			out["m"] = (out["m"] as Vector2) * 0.5
@@ -1789,46 +1828,255 @@ func _bot_prop(pid: int, p, _t: float) -> Dictionary:
 	return {"m": Vector2.ZERO, "b": 0}
 
 
-func _bot_hunter(pid: int, p, _t: float) -> Dictionary:
+## Bot hunters (docs/designs/bots.md) search like a person: no peeking at who is a player.
+## - They HEAR: every taunt, scrape and ball squeak lands in their memory at a spot off by up to a couple of
+##   metres (skill and distance); several sounds from one place make it a hot spot.
+## - They SEE: something moving that should stand still (a disguised prop walking in plain view, line of
+##   sight) is suspect number one; a person in the open is chased.
+## - They REMEMBER the classic house (seed 0): a thing where the classic house has none of its kind is odd.
+##   Generated houses they don't know, so there they go by sound and sight.
+## - Tools: a tennis ball from the pile probes a lukewarm suspect from range (a squeak = got one; scenery
+##   stuns the thrower briefly); {grab} only on a hot suspect (a wrong grab stuns, longer each time).
+## - No lead: sweep the rooms in turn (the nearest unvisited one), listening.
+const SWEEP := [Vector3(-12, 0, -6), Vector3(-15, 0, -11), Vector3(-3, 0, -9), Vector3(-2, 0, -3), Vector3(8, 0, -8),
+	Vector3(13, 0, -4), Vector3(-12, 0, 2), Vector3(-1, 0, 2), Vector3(-9, 0, 9), Vector3(3, 0, 8), Vector3(14, 0, 9)]
+const HOT := -3.5          # suspicion score at or below this: walk up and grab
+const WARM := -0.8         # ...this: worth a ball
+
+
+func _bot_hunter(pid: int, p, t: float) -> Dictionary:
+	var out := _bot_hunt(pid, p, t)
+	var held = p.grab_target
+	if held != null and is_instance_valid(held) and _balls.has(held.eid) and not out.has("_drop"):
+		out["b"] = int(out.get("b", 0)) | 2   # keep the ball in hand
+	out.erase("_drop")
+	return out
+
+
+func _bot_hunt(pid: int, p, _t: float) -> Dictionary:
 	var br := _brain(pid)
+	var sk := BotBrain.skill(pid) if not Net.lab.begins_with("ph_") or Net.lab == "ph_bots" else 0.7
 	if hiding() or p.knocked > 0.0:
 		br["tgt"] = 0
 		return {"m": Vector2.ZERO, "b": 0}
 	var pos: Vector3 = p.global_position
+	_bot_listen(br, p, sk)
+	_bot_look(br, p)
+	var held = p.grab_target
+	var holding_ball: bool = held != null and is_instance_valid(held) and _balls.has(held.eid)
+	# A ball in the air: see what it hit (a squeak near the target = got one; nothing = scenery or a miss).
+	if br.has("probe"):
+		var pr: Dictionary = br["probe"]
+		if _now - float(pr["t"]) > 1.4:
+			var e = game.entities.get(int(pr["eid"]))
+			if e != null and is_instance_valid(e):
+				var hit := false
+				for n in br["heard"]:
+					if float(n["t"]) >= float(pr["t"]) and _flat(n["pos"], e.global_position) < 1.8:
+						hit = true
+				if hit:
+					(br["hot"] as Dictionary)[e.eid] = _now
+				else:
+					(br["checked"] as Dictionary)[e.eid] = true
+			br.erase("probe")
 	br["re"] = float(br["re"]) - 0.0167
 	var tgt = game.entities.get(int(br["tgt"])) if int(br["tgt"]) != 0 else null
-	if tgt != null and (not is_instance_valid(tgt) or tgt.has_meta("is_player") and is_hunter(tgt.peer_id)):
+	if tgt != null and (not is_instance_valid(tgt) or tgt.has_meta("is_player") and (is_hunter(tgt.peer_id) or found.has(tgt.peer_id))):
 		tgt = null
 		br["tgt"] = 0
-	if tgt == null and float(br["re"]) <= 0.0:
-		br["re"] = 0.4
-		tgt = _bot_pick(br, pos)
-		br["tgt"] = tgt.eid if tgt != null else 0
-		br["since"] = 0.0
-		if tgt == null:
-			for n in _noises:
-				if float(n["t"]) > float(br["noise_t"]) and _flat(n["pos"], pos) < 25.0:
-					br["noise_t"] = n["t"]
-					br["goal"] = n["pos"]
+	if float(br["re"]) <= 0.0:
+		br["re"] = lerpf(0.7, 0.25, sk)
+		var pick := _bot_suspect(br, pos, sk)
+		if not pick.is_empty() and (tgt == null or float(pick["score"]) < float(br.get("tgt_score", 0.0)) - 1.0):
+			tgt = pick["e"]
+			br["tgt"] = tgt.eid
+			br["tgt_score"] = pick["score"]
+			br["since"] = 0.0
+	# No ball yet and the pile is close (the hunters count next to it): take one first.
+	if not holding_ball and held == null and tgt == null and not bool(br.get("no_ball", false)):
+		var ball = _bot_ball_near(pos, 7.0)
+		if ball != null:
+			var to: Vector3 = ball.global_position - pos
+			to.y = 0.0
+			if to.length() < 1.0:
+				return {"m": Vector2(to.x, to.z).normalized() * 0.3, "a": (to.normalized() + Vector3(0, -0.5, 0)).normalized(), "b": 2}
+			return _steer(br, p, ball.global_position, true)
+		br["no_ball"] = true
 	if tgt != null:
 		br["since"] = float(br["since"]) + 0.0167
 		var tp: Vector3 = tgt.global_position
-		if p.grab_target == tgt or float(br["since"]) > 9.0:
+		var score := float(br.get("tgt_score", 0.0))
+		if (br["hot"] as Dictionary).has(tgt.eid):
+			score = HOT - 5.0
+		var undisguised: bool = tgt.has_meta("is_player") and not _disg.has(tgt.peer_id)
+		if float(br["since"]) > 10.0:
 			(br["checked"] as Dictionary)[tgt.eid] = true
 			br["tgt"] = 0
 			return {"m": Vector2.ZERO, "b": 0}
-		if _flat(pos, tp) < 1.35 and room_of(pos) == room_of(tp):
-			var to: Vector3 = tp - pos
-			return {"m": Vector2(to.x, to.z).normalized() * 0.3, "a": Vector3(to.x, 0, to.z).normalized(), "b": 2}
+		# Lukewarm and holding a ball: throw it from a few metres.
+		if holding_ball and score > HOT and not undisguised:
+			var d := _flat(pos, tp)
+			if d < 7.0 and room_of(pos) == room_of(tp) and not br.has("probe"):
+				p.throw_at(tp + Vector3(0, 0.3, 0) + BotBrain.aim_error(pid, 0.8))
+				br["probe"] = {"eid": tgt.eid, "t": _now}
+				br["tgt"] = 0
+				br["no_ball"] = false
+				lab_m["bot_balls"] = int(lab_m.get("bot_balls", 0)) + 1
+				return {"m": Vector2.ZERO, "b": 0, "_drop": true}
+			return _steer(br, p, tp, true)
+		if score > HOT and not undisguised:
+			br["tgt"] = 0   # not sure enough to put a hand on it: keep listening
+			return _bot_sweep(br, p, pos)
+		if holding_ball:
+			return {"m": Vector2.ZERO, "b": 0, "_drop": true}   # drop the ball: hands free to grab
+		if p.grab_target == tgt:
+			(br["checked"] as Dictionary)[tgt.eid] = true
+			br["tgt"] = 0
+			return {"m": Vector2.ZERO, "b": 0}
+		if _flat(pos, tp) < 1.2 and room_of(pos) == room_of(tp):
+			var to2: Vector3 = tp - pos
+			return {"m": Vector2(to2.x, to2.z).normalized() * 0.25, "a": Vector3(to2.x, 0, to2.z).normalized(), "b": 2}
 		return _steer(br, p, tp, true)
+	# Nothing hot: go where the last sound came from, else sweep.
+	for n in br["heard"]:
+		if float(n["t"]) > float(br["noise_t"]) and _flat(n["pos"], pos) < 30.0:
+			br["noise_t"] = n["t"]
+			br["goal"] = n["pos"]
 	var goal: Vector3 = br["goal"]
-	if goal == Vector3.INF or _flat(goal, pos) < 1.0:
-		goal = WANDER[randi() % WANDER.size()]
-		br["goal"] = goal
-	return _steer(br, p, goal, false)
+	if goal != Vector3.INF and _flat(goal, pos) > 2.0:
+		return _steer(br, p, goal, true)
+	br["goal"] = Vector3.INF
+	return _bot_sweep(br, p, pos)
 
 
-## Is this thing somewhere real scenery of its kind doesn't start? (Bot hunters remember the house.)
+## Sounds the hunter hears, where it thinks they came from (off by up to ~2.5 m, less for sharp bots).
+func _bot_listen(br: Dictionary, p, sk: float) -> void:
+	if not br.has("heard"):
+		br["heard"] = []
+		br["hot"] = {}
+		br["moving"] = {}
+		br["seen_t"] = -1.0
+	var heard: Array = br["heard"]
+	for n in _noises:
+		if float(n["t"]) <= float(br["seen_t"]):
+			continue
+		var d := _flat(n["pos"], p.global_position)
+		if d > 22.0 or randf() < (1.0 - sk) * 0.4:
+			continue   # too far, or not listening (a person misses some)
+		var err := (0.9 + (1.0 - sk) * 2.0) * clampf(d / 10.0, 0.4, 1.5)
+		if room_of(n["pos"]) != room_of(p.global_position):
+			err *= 1.6   # through a wall
+		heard.append({"pos": (n["pos"] as Vector3) + Vector3(randf_range(-err, err), 0, randf_range(-err, err)), "t": n["t"]})
+	if not _noises.is_empty():
+		br["seen_t"] = maxf(float(br["seen_t"]), float(_noises[-1]["t"]))
+	br["heard"] = heard.filter(func(n): return _now - float(n["t"]) < 12.0)
+
+
+## Things the hunter sees moving that shouldn't (a disguised prop walking, in plain view), and people out in the open.
+func _bot_look(br: Dictionary, p) -> void:
+	if int(br.get("tick", 0)) % 6 != 0:
+		br["tick"] = int(br.get("tick", 0)) + 1
+		return
+	br["tick"] = int(br.get("tick", 0)) + 1
+	var eye: Vector3 = p.global_position + Vector3.UP * 0.6
+	var space := get_world_3d().direct_space_state
+	for q in _props():
+		var d := _flat(q.global_position, p.global_position)
+		var mv := Vector2(q.linear_velocity.x, q.linear_velocity.z).length()
+		var open := not _disg.has(q.peer_id)
+		if d > 13.0 or (mv < 0.5 and not open):
+			continue
+		var rq := PhysicsRayQueryParameters3D.create(eye, q.global_position + Vector3.UP * 0.2)
+		rq.exclude = [p.get_rid(), q.get_rid()]
+		rq.collision_mask = 1
+		if space.intersect_ray(rq).is_empty():
+			if not open and not (br["moving"] as Dictionary).has(q.eid):
+				lab_m["seen_moving"] = int(lab_m.get("seen_moving", 0)) + 1
+			(br["moving"] as Dictionary)[q.eid] = _now
+			if open:
+				(br["hot"] as Dictionary)[q.eid] = _now
+
+
+## The most suspicious thing near the hunter: {"e", "score"} (lower = likelier), or {}.
+func _bot_suspect(br: Dictionary, pos: Vector3, sk: float) -> Dictionary:
+	var checked: Dictionary = br["checked"]
+	var hot: Dictionary = br["hot"]
+	var moving: Dictionary = br["moving"]
+	var classic := not round_seeds.is_empty() and int(round_seeds[-1]) == 0
+	var cands: Array = _decoy_nodes()
+	for q in _props():
+		cands.append(q)   # (to the bot a disguised prop is just another thing in the room)
+	var best = null
+	var bs := 1e9
+	for e in cands:
+		if checked.has(e.eid):
+			continue
+		var ep: Vector3 = e.global_position
+		var d := _flat(ep, pos)
+		var is_p: bool = e.has_meta("is_player")
+		var sc := 0.0
+		if hot.has(e.eid) and _now - float(hot[e.eid]) < 20.0:
+			sc -= 10.0
+		if moving.has(e.eid) and _now - float(moving[e.eid]) < 15.0:
+			sc -= 7.0
+		if d > 12.0 and sc > -5.0:
+			continue
+		for n in br["heard"]:
+			var nd := _flat(n["pos"], ep)
+			if nd < 2.5:
+				sc -= (2.5 - nd) * 1.1 * clampf(1.2 - (_now - float(n["t"])) / 12.0, 0.2, 1.0)
+		if classic and _off_spot(e):
+			sc -= 2.5   # "there weren't five chairs here before" (fooled by knocked-over furniture too)
+		if sc > -0.5:
+			continue   # nothing points at it: not worth a look
+		sc += d * 0.12 + randf() * (1.0 - sk) * 2.0
+		if sc < bs:
+			bs = sc
+			best = e
+	if best == null or bs > WARM:
+		return {}
+	return {"e": best, "score": bs}
+
+
+func _bot_ball_near(pos: Vector3, r: float):
+	var best = null
+	var bd := r
+	for id in _balls:
+		var b = game.entities.get(id)
+		if b == null or not is_instance_valid(b) or int(b.get_meta("grabbers", 0)) > 0 or b.linear_velocity.length() > 1.0:
+			continue
+		var d := _flat(b.global_position, pos)
+		if d < bd:
+			bd = d
+			best = b
+	return best
+
+
+func _bot_sweep(br: Dictionary, p, pos: Vector3) -> Dictionary:
+	var visited: Dictionary = br.get("visited", {})
+	br["visited"] = visited
+	var i := int(br.get("sweep_i", -1))
+	if i < 0 or _flat(SWEEP[i], pos) < 1.5:
+		if i >= 0:
+			visited[i] = _now
+		var bi := -1
+		var bd := 1e9
+		for k in SWEEP.size():
+			if _now - float(visited.get(k, -99.0)) < 25.0:
+				continue
+			var d := _flat(SWEEP[k], pos) + randf() * 4.0
+			if d < bd:
+				bd = d
+				bi = k
+		if bi < 0:
+			visited.clear()
+			bi = randi() % SWEEP.size()
+		br["sweep_i"] = bi
+		i = bi
+	return _steer(br, p, SWEEP[i], false)
+
+
+## Is this thing somewhere real scenery of its kind doesn't start? (Bot hunters remember the classic house.)
 func _off_spot(e) -> bool:
 	var k := kind_of(e) if not e.has_meta("is_player") else int(_disg.get(e.peer_id, -1))
 	if k < 0:
@@ -1837,39 +2085,6 @@ func _off_spot(e) -> bool:
 		if int(row[0]) == k and _flat(e.global_position, Vector3(row[1], 0, row[2])) < 0.6:
 			return false
 	return true
-
-
-## Bot hunters pick a suspect: nearby things in the same room, the closer and the noisier the likelier.
-## A small nudge toward real prop-players (they're "a bit off"), so they're right sometimes, not always.
-func _bot_pick(br: Dictionary, pos: Vector3):
-	var checked: Dictionary = br["checked"]
-	var best = null
-	var bs := 4.5
-	var cands: Array = _decoy_nodes()
-	for p in _props():
-		cands.append(p)
-	for e in cands:
-		if checked.has(e.eid):
-			continue
-		var ep: Vector3 = e.global_position
-		var d := _flat(ep, pos)
-		var is_p: bool = e.has_meta("is_player")
-		if is_p and not _disg.has(e.peer_id) and d < 14.0:
-			return e   # a person standing in the open
-		if d > 9.0 or room_of(ep) != room_of(pos):
-			continue
-		var sc := d * 0.45 + randf() * 4.0
-		if is_p:
-			sc -= 0.5
-		if _off_spot(e):
-			sc -= 2.5   # "there weren't five chairs here before" (also fooled by knocked-over furniture)
-		for n in _noises:
-			if _now - float(n["t"]) < 6.0 and _flat(n["pos"], ep) < 2.5:
-				sc -= 4.0
-		if sc < bs:
-			bs = sc
-			best = e
-	return best
 
 
 # ================================================================== labs
@@ -2092,6 +2307,26 @@ func _lab_round_end(winners: Array, it_won: bool) -> void:
 			if not ok:
 				lab_m["FAIL"] = "taunts should fire every %d s, every %d s for the last prop" % [TAUNT_T, TAUNT_FAST]
 			lab_report()
+		"ph_bots":
+			# Bots only (docs/designs/bots.md): 8 players, generated houses, every round played out. The hunters must
+			# really search (tags, balls, few wrong grabs) and every round must be decided by play.
+			lab_m["players"] = everyone().size()
+			lab_m["r%d" % round_n] = "%s %d/%d found, %d wrong, %d balls, %d s" % ["HUNTERS" if it_won else "props", found.size(),
+				found.size() + _props().size(), int(lab_m.get("wrong", 0)), int(lab_m.get("bot_balls", 0)), int(_play_t)]
+			lab_m["found_total"] = int(lab_m.get("found_total", 0)) + found.size()
+			lab_m["wrong_total"] = int(lab_m.get("wrong_total", 0)) + int(lab_m.get("wrong", 0))
+			lab_m["balls_total"] = int(lab_m.get("balls_total", 0)) + int(lab_m.get("bot_balls", 0))
+			lab_m["hunter_rounds"] = int(lab_m.get("hunter_rounds", 0)) + (1 if it_won else 0)
+			lab_m["wrong"] = 0
+			lab_m["bot_balls"] = 0
+			lab_m["_taunts"] = []
+			if round_n >= ROUNDS:
+				var w := match_winners()
+				lab_m["match_winners"] = w.size()
+				lab_m["houses"] = round_seeds
+				if w.is_empty() or int(lab_m["found_total"]) < 3 or int(lab_m["wrong_total"]) > 15 * ROUNDS or int(lab_m["balls_total"]) < 1:
+					lab_m["FAIL"] = "bot hunters should find props (3+ a match) with few wrong grabs and use balls"
+				lab_report()
 		"ph_match":
 			lab_m["players"] = everyone().size()
 			lab_m["hunters"] = _its.size()
