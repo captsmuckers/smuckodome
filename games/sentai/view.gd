@@ -330,8 +330,10 @@ func _draw_kaiju(pid: int, p, k: Array, dt: float, adt: float) -> void:
 		at = dp - Vector3(0, 0.85, 0)
 		var vis = p.get("_visual")
 		if vis is Node3D:
+			# the body walks along its -Z and the kaiju model faces -Z too (its snout): no half turn. (It had + PI,
+			# so the human-size kaiju walked backwards, people's and bots' alike; lab sentai_face.)
 			var f: Vector3 = -(vis as Node3D).global_basis.z
-			yaw = atan2(-f.x, -f.z) + PI
+			yaw = atan2(-f.x, -f.z)
 		if bool(k[15]):   # launched: it tumbles
 			tilt = sin(anim_t * 9.0) * 0.6 - 0.4
 	elif st == 1:
