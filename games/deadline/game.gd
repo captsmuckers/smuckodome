@@ -1343,12 +1343,13 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	var spec: Dictionary = WEAPONS.get(str(w.w), WEAPONS["P9 PISTOL"])
 	if int(w.ammo) == 0:
 		# empty: reload if there's a reserve, else click (the gun stays yours until a wall or a SUPPLY ORDER fills it)
+		# (owner 2026-12-05: no LOW AMMO text; an empty gun dry-fires with a click, then reloads if it can)
+		if pressed & 4:
+			_fx_all("_c_sound", ["dl_dryfire", _muzzle(p), 0.55, 1.0])
 		if _can_reload(w):
 			_start_reload(p, s, w)
 		else:
 			s.cd = 0.4
-			if pressed & 4:
-				_fx_all("_c_sound", ["click", p.global_position, 0.5, 1.6])
 		return
 	var kind: String = spec.kind
 	if kind in ["nade", "fax", "trophy"] and not (pressed & 4):
@@ -4665,6 +4666,8 @@ var _ov: CanvasLayer = null
 var _ov_money: Label = null
 var _ov_weapon: Label = null
 var _ov_ammo: Label = null
+var _tick_w := -1          # (the last-rounds tick: the weapon and magazine last frame)
+var _tick_mag := -1
 var _ov_pop: Label = null
 var _ov_team: Label = null
 var _ov_hint: Label = null
@@ -4979,7 +4982,20 @@ func _process(dt: float) -> void:
 	var st := int(me[3])
 	_ov_weapon.text = str(me[6]) + ("" if str(me[9]) == "" else "   ·   " + str(me[9])) + ("" if str(me[10]) == "" else "   ·   " + str(me[10]))
 	_ov_ammo.text = "" if mag < 0 else ("%d / %d" % [mag, res] if res > 0 or mag > 0 else "0 / 0")
-	_ov_ammo.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color(1, 1, 1))
+	# low magazine: the counter pulses red (faster and redder when empty) instead of a LOW AMMO notice, and the last
+	# rounds tick as they go (owner, 2026-12-05). The label keeps its place (the scoreboard sits above it).
+	var low := mag > 0 and mag <= maxi(2, _full_mag(int(me[13][0])) / 5) and not bool(me[12])
+	var ac := Color(1, 1, 1)
+	if mag == 0:
+		ac = Color(1, 1, 1).lerp(Color(1, 0.15, 0.1), 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018))
+	elif low:
+		ac = Color(1, 1, 1).lerp(Color(1, 0.2, 0.12), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
+	_ov_ammo.add_theme_color_override("font_color", ac)
+	var wc := int(me[13][0])
+	if wc == _tick_w and mag < _tick_mag and mag >= 1 and mag <= 3 and _full_mag(wc) > 3:
+		Audio.ui("dl_lowammo", 0.35)
+	_tick_w = wc
+	_tick_mag = mag
 	if st != UP or str(buttons.hover) != "":   # (down: the bleed-out ring is in the middle; aiming at a button: its name and chip are there)
 		_ov_hint.text = ""
 	elif bool(me[12]):
@@ -4988,8 +5004,6 @@ func _process(dt: float) -> void:
 		_ov_hint.text = "RELOAD"
 	elif mag == 0 and res == 0:
 		_ov_hint.text = "NO AMMO"
-	elif mag > 0 and res > 0 and mag <= maxi(2, _full_mag(int(me[13][0])) / 5):
-		_ov_hint.text = "LOW AMMO"
 	else:
 		_ov_hint.text = ""
 	_set_perk_icons(_perk_list(me[5]))

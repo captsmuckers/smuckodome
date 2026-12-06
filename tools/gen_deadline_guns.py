@@ -2,7 +2,7 @@
 """DEADLINE's real-weapon sounds (adult re-theme, 2026-12-05): gunshots, explosions, a flamethrower, a
 minigun and reloads. CC0: synthesized here in plain Python (no samples), on the helpers of gen_combat_sfx.py.
 
-    python3 tools/gen_deadline_guns.py
+    python3 tools/gen_deadline_guns.py [clicks]
 
 Writes audio/<event>/<event>_<n>.ogg (mono Ogg Vorbis; needs ffmpeg), then run
 `godot --headless --path . --import`. It rewrites the older, toy-like dl_pistol / dl_smg / dl_rifle /
@@ -98,6 +98,22 @@ def gen():
         g.write("dl_reload_start", i + 1, g.mix((m1, 0, 1.0), (m2, 0.06, 0.6)), -8.0)
 
 
+def gen_clicks():
+    """2026-12-05: no LOW AMMO text: an empty gun dry-fires (the hammer falls on nothing), the last rounds tick."""
+    for i in range(3):   # dl_dryfire: a hard metallic snap, a little spring ring, no bang
+        snap = g.env_exp(g.bp(g.noise(0.03), 3800 + 300 * i, 6), 0.0035, 0.0002)
+        body = g.env_exp(g.bp(g.noise(0.06), 1500 + 100 * i, 4), 0.012, 0.0005)
+        ring = g.env_exp(g.osc(0.12, 2900 + 150 * i), 0.03, 0.001)
+        g.write("dl_dryfire", i + 1, g.mix((snap, 0, 1.0), (body, 0.002, 0.6), (ring, 0.003, 0.08)), -7.0)
+    for i in range(2):   # dl_lowammo: a soft, dry tick in the ear on the last few rounds
+        t = g.env_exp(g.bp(g.noise(0.02), 5200 - 400 * i, 8), 0.0025, 0.0002)
+        g.write("dl_lowammo", i + 1, t, -14.0)
+
+
 if __name__ == "__main__":
-    gen()
+    if sys.argv[1:] == ["clicks"]:
+        gen_clicks()
+    else:
+        gen()
+        gen_clicks()
     print("done")
