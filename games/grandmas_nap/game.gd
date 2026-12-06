@@ -6,7 +6,12 @@ extends "res://scripts/modes/round_mode.gd"
 ## dark while she naps; she hears creaks, sprints, crashes and the cat as pings with a direction. {use}
 ## opens her eyes (0.6 s stir first, so raiders get a warning); anyone she sees MOVING is sent back to
 ## bed. {jump} fakes a stir, {slap} pokes with the cane. Everyone else is a grandkid: take cookies from the
-## jar in the kitchen and sneak them to the blanket fort in the bedroom.
+## jar in the kitchen and sneak them back to the kids' blanket FORT in the bedroom (one word for it everywhere:
+## the FORT; playtest 2026-12-05: "it's not clear Home = Fort").
+## The house (2026-12-05, "too small to be a challenge"): 37 x 12 m, five rooms in a row on a long hallway:
+## bedroom (the fort) | playroom (toys that clatter) | living room (Grandma) | dining room | kitchen (the jar).
+## A trip is about 33 m each way: through Grandma's room (her side doors are wide, she sees into the next
+## rooms) or down the hallway's creaky boards (Grandpa watches its far end with 7+ players). ROUND_TIME 90 s.
 ##
 ## NOTE FOR THE MAINTAINER: timeout_winners() is overridden on purpose. The kit's 1-vs-All default gives
 ## the timeout to the crowd; here the raiders win by reaching the cookie target and Grandma wins when the
@@ -15,10 +20,10 @@ extends "res://scripts/modes/round_mode.gd"
 ## What to tune: the constants just below (the design's "Tuning knobs"), and the target formula in
 ## _calc_target(). Labs: gn_seat, gn_catch, gn_noise, gn_run (cookie pace, use it to tune the target),
 ## gn_win, gn_scale.
-## Pace (gn_run, one uncaught bot kid): living-room route about 6 cookies a minute (9 s a trip), hallway
-## about 4 (15 s). Target = round(kids x 0.8) + 2 (1 IT) or + 1 (2 ITs), 3..8 (target_for). Against bot Grandmas the 4-player
+## Pace (gn_run, one uncaught bot kid, 90 s round; 2026-12-05 big house): through the rooms about 7 cookies a round (13 s a
+## trip; the old house: 6 a minute, 9 s), down the hallway about 5 (17 s). Target = round(kids x 0.8) + 2 (1 IT) or + 1 (2 ITs), 3..8 (target_for). Against bot Grandmas the 4-player
 ## smoke match splits rounds; 12 players jam the kitchen (the jar is the chokepoint), so from JAR2_FROM (7) players
-## a second jar opens on the kitchen table. Labs also: gn_rules (target, cane, bed, jar 2, wedge, card).
+## a second jar opens on the dining table. Labs also: gn_rules (target, cane, bed, jar 2, wedge, card).
 ## Debug (screenshots): --gn-host-it (host is Grandma), --gn-it=950 (the first bot kid is Grandma), --gn-bots=N (N bot kids), --gn-look=T (open
 ## the host's eyes at T s, skipping the deep sleep).
 ## Not done / ideas: real creak/snore/meow sounds need add-on audio (audio.gd only reads res://audio/);
@@ -42,24 +47,24 @@ const META := {
 	"players": [3, 16],
 	"author": "Claude",
 	"card": {
-		"goal": "Kids: sneak cookies from the jar to the blanket fort. Grandma: send them to bed.",
+		"goal": "Kids: steal cookies from the kitchen jar and bring them back to your FORT. Grandma: send them to bed.",
 		"how": [
-			"Grandma: you nap blind but hear creaks and crashes. {use} opens your eyes, {jump} fakes a snort, {slap} pokes the cane (a knock, not a bust).",
-			"Kids: hold {grab} at the jar, carry cookies home. When she stirs, FREEZE: moving in her sight (12 m) sends you to bed.",
-			"Creaky boards, the cat and anything you knock over wake her. A kid slapped into motion isn't caught.",
-			"Kids win when the fort has enough cookies; Grandma wins when the clock runs out. 3 rounds, IT points.",
+			"Kids: you start at your FORT (the blanket tent in the bedroom). Sneak to the COOKIE JAR in the kitchen, at the far end of the house.",
+			"Hold {grab} at the jar for a cookie, carry it back and drop it in the FORT. Enough cookies in the FORT: the kids win.",
+			"Grandma naps in the living room in between. When she stirs, FREEZE: moving in her sight (12 m) sends you back to bed.",
+			"Grandma: you're blind but hear creaks, toys and crashes. {use} opens your eyes, {jump} fakes a snort, {slap} pokes the cane. The clock runs out: you win.",
 		],
-		"tip": "Standing perfectly still in front of Grandma is legal. Being slapped into motion by your cousin is not your fault.",
+		"tip": "Standing perfectly still in front of Grandma is legal. Being slapped into motion by your cousin is not your fault. The hallway is long, but she can't see it.",
 		"team": "1 vs All",
 	},
-	"shot_cam": "0,24,12,0,0,-2",
+	"shot_cam": "0,34,14,0,0,-2",
 	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
 
 # ------------------------------------------------------------------ tuning knobs
-const ROUND_TIME := 60.0
+const ROUND_TIME := 90.0      # (2026-12-05: was 60 in the 22 m house; a trip is now ~1.7x longer)
 const DEEP_SLEEP := 4.0
 const STIR := 0.6
 const LOOK_MAX := 2.5
@@ -72,7 +77,7 @@ const RESTLESS_MULT := 0.6
 const CONE_HALF := 35.0
 const SIGHT_RANGE := 12.0      # (review 3.21 S1: was 16 with an 8 m floor wedge; now both 12)
 const SHOVE_GRACE := 1.5       # a kid slapped or caned this recently isn't "moving" (review 3.21 S2)
-const JAR2_FROM := 7           # players: a second cookie jar opens on the kitchen table (review 3.21 S3)
+const JAR2_FROM := 7           # players: a second cookie jar opens on the dining table (review 3.21 S3)
 const TARGET_MAX := 8
 const MOVE_SPEED := 0.9
 const MOVE_VY := 2.0
@@ -107,29 +112,31 @@ const TALK_DRAIN := 0.5      # meter drained per second of quiet
 
 # ------------------------------------------------------------------ the house (metres; -Z = north)
 const H := 2.6                                   # wall height
-const SEATS := [Vector3(0, 0.45, -1.5), Vector3(10, 0.45, 2.5)]
+const SEATS := [Vector3(0, 0.45, -1.5), Vector3(17.0, 0.45, 2.5)]
 const SEAT_YAW := [0.0, PI * 0.5]                # Grandma faces north, Grandpa faces west down the hallway
 const EYE_UP := 1.25                             # eyes above the recliner origin (y ~1.7)
-const JAR := Vector3(9.8, 0.95, -7.2)
-const JAR2 := Vector3(7.0, 0.78, -2.5)            # on the kitchen table (only with JAR2_FROM+ players)
-const FORT_LO := Vector2(-10.5, -7.5)
-const FORT_HI := Vector2(-7.5, -4.5)
-const FORT_C := Vector3(-9.0, 0.0, -6.0)
-const BEDS := [Vector3(-5.5, 1.5, -6.8), Vector3(-10.0, 1.5, -1.0)]
-const ROOMS := [["Bedroom", -11.0, -4.0, -8.0, 1.0], ["Living room", -4.0, 4.0, -8.0, 1.0],
-	["Kitchen", 4.0, 11.0, -8.0, 1.0], ["Hallway", -11.0, 11.0, 1.0, 4.0]]
+const JAR := Vector3(16.8, 0.95, -7.2)
+const JAR2 := Vector3(7.0, 0.78, -2.5)            # on the dining table (only with JAR2_FROM+ players)
+const FORT_LO := Vector2(-17.0, -7.0)
+const FORT_HI := Vector2(-14.0, -4.0)
+const FORT_C := Vector3(-15.5, 0.0, -5.5)
+const BEDS := [Vector3(-12.0, 1.5, -6.8), Vector3(-18.4, 1.5, -1.0)]
+const ROOMS := [["Bedroom", -19.0, -11.0, -8.0, 1.0], ["Playroom", -11.0, -4.0, -8.0, 1.0], ["Living room", -4.0, 4.0, -8.0, 1.0],
+	["Dining room", 4.0, 11.0, -8.0, 1.0], ["Kitchen", 11.0, 18.0, -8.0, 1.0], ["Hallway", -19.0, 18.0, 1.0, 4.0]]
+const KITCHEN_X := 14.0                           # the kitchen counter's west end (the jar's creak columns start 1.5 m on)
 # Hallway creaky boards: 12 columns (x -6..6) x 3 rows. The silent path's row per column; a cell is also
 # silent where the path steps from one row to the next, so the path is walkable without diagonals.
 const PATH_ROWS := [0, 0, 1, 2, 2, 1, 0, 0, 1, 2, 2, 1]
 const HALL_X0 := -6.0
 const HALL_Z0 := 1.15
 const HALL_ROW := 0.9
-# Raider routes (bots): fort -> jar. 0 = through the living room, 1 = the hallway.
+# Raider routes (bots): fort -> jar. 0 = through the rooms (playroom, living room, dining room: the middle
+# comes from the house's cover, _build_level), 1 = the hallway.
 const ROUTES := [
-	[Vector3(-9.0, 0, -6.0), Vector3(-4.6, 0, -4.25), Vector3(-3.3, 0, -5.0), Vector3(-1.9, 0, -5.0),
-		Vector3(0.0, 0, -4.4), Vector3(3.0, 0, -4.25), Vector3(5.0, 0, -4.25), Vector3(6.2, 0, -5.0), Vector3(9.75, 0, -6.2)],
-	[Vector3(-9.0, 0, -6.0), Vector3(-8.25, 0, -3.0), Vector3(-8.25, 0, 0.4), Vector3(-8.25, 0, 2.5),
-		Vector3(5.75, 0, 2.5), Vector3(5.75, 0, 0.4), Vector3(5.1, 0, -1.2), Vector3(5.1, 0, -3.6), Vector3(9.75, 0, -6.2)],
+	[Vector3(-15.5, 0, -5.5), Vector3(-12.6, 0, -4.25), Vector3(-11.6, 0, -4.25), Vector3(-10.4, 0, -4.25),
+		Vector3(10.4, 0, -4.25), Vector3(11.6, 0, -4.25), Vector3(13.2, 0, -5.0), Vector3(16.75, 0, -6.2)],
+	[Vector3(-15.5, 0, -5.5), Vector3(-15.25, 0, -3.0), Vector3(-15.25, 0, 0.4), Vector3(-15.25, 0, 2.5),
+		Vector3(13.75, 0, 2.5), Vector3(13.75, 0, 0.4), Vector3(13.6, 0, -1.2), Vector3(13.6, 0, -3.6), Vector3(16.75, 0, -6.2)],
 ]
 const NOISE := {   # kind: [hear range, loud (can startle), ping text, sound event, size, pitch]
 	"creak": [HEAR_CREAK, false, "*creak*", "impact", 0.5, 0.55],
@@ -147,8 +154,20 @@ const CARPET := Color(0.55, 0.6, 0.75)
 const FLOOR_WOOD := Color(0.66, 0.48, 0.3)
 const TILE := Color(0.86, 0.84, 0.78)
 const HALL_WOOD := Color(0.6, 0.43, 0.27)
+const PLAYMAT := Color(0.55, 0.78, 0.62)
+const DINING_WOOD := Color(0.56, 0.4, 0.28)
 const CREAKY := Color(0.27, 0.16, 0.09)
 const COOKIE := Color(0.78, 0.55, 0.3)
+## The playroom's noisy toys: [where, name, parts] (procgen.gd keeps the cover off these spots).
+const TOYS := [
+	[Vector3(-8.0, 0.3, -5.6), "Block tower", [{"shape": "box", "size": Vector3(0.3, 0.3, 0.3), "color": Color(0.9, 0.3, 0.3)},
+		{"shape": "box", "size": Vector3(0.25, 0.25, 0.25), "offset": Vector3(0.02, 0.28, 0), "color": Color(0.3, 0.6, 0.95)},
+		{"shape": "box", "size": Vector3(0.2, 0.2, 0.2), "offset": Vector3(-0.02, 0.5, 0.01), "color": Color(0.95, 0.85, 0.25)}]],
+	[Vector3(-6.0, 0.2, -4.6), "Toy drum", [{"shape": "cyl", "radius": 0.2, "height": 0.25, "color": Color(0.85, 0.25, 0.25)},
+		{"shape": "cyl", "radius": 0.21, "height": 0.03, "offset": Vector3(0, 0.13, 0), "color": Color(0.96, 0.94, 0.88), "nocol": true}]],
+	[Vector3(-9.6, 0.2, -3.0), "Toy truck", [{"shape": "box", "size": Vector3(0.45, 0.2, 0.25), "color": Color(0.95, 0.75, 0.2)},
+		{"shape": "box", "size": Vector3(0.15, 0.15, 0.22), "offset": Vector3(0.12, 0.17, 0), "color": Color(0.3, 0.55, 0.9)}]],
+]
 
 # ------------------------------------------------------------------ server state
 var _it := {}            # it pid -> state dict (see _new_it)
@@ -209,47 +228,58 @@ func _init() -> void:
 	round_time = ROUND_TIME
 	cam_dist = 11.0
 	cam_pitch = -55.0
-	spawn_center = Vector3(-7.5, 0.5, -2.5)
+	spawn_center = Vector3(-15.5, 0.5, -2.5)
 	kill_y = -6.0
 
 
 # ================================================================== the level (every peer)
 
 func build_static() -> void:
-	Build.box(self, Vector3(40, 1, 34), Vector3(0, -0.55, -2), GRASS)
-	Build.surround(self, Vector3(0, 0, -2), Vector2(15, 12), 7)
+	Build.box(self, Vector3(50, 1, 34), Vector3(-0.5, -0.55, -2), GRASS)
+	Build.surround(self, Vector3(-0.5, 0, -2), Vector2(21.5, 12), 7)
 	# Floors (top at y = 0)
-	Build.box(self, Vector3(7, 0.2, 9), Vector3(-7.5, -0.1, -3.5), CARPET)
+	Build.box(self, Vector3(8, 0.2, 9), Vector3(-15.0, -0.1, -3.5), CARPET)
+	Build.box(self, Vector3(7, 0.2, 9), Vector3(-7.5, -0.1, -3.5), PLAYMAT)
 	Build.box(self, Vector3(8, 0.2, 9), Vector3(0, -0.1, -3.5), FLOOR_WOOD)
-	Build.box(self, Vector3(7, 0.2, 9), Vector3(7.5, -0.1, -3.5), TILE)
-	Build.box(self, Vector3(22, 0.2, 3), Vector3(0, -0.1, 2.5), HALL_WOOD)
-	# Outer walls: tinted see-through, but solid (they block sight too). Player-only barrier above them.
-	for w in [[-11, -8, 11, -8], [-11, 4, 11, 4], [-11, -8, -11, 4], [11, -8, 11, 4]]:
-		Build.wall(self, w[0], w[1], w[2], w[3], 0.0, H, WALL_SEE, 0.2)
-	Build.barrier(self, Vector3(22.4, 6, 0.2), Vector3(0, H + 3, -8))
-	Build.barrier(self, Vector3(22.4, 6, 0.2), Vector3(0, H + 3, 4))
-	Build.barrier(self, Vector3(0.2, 6, 12.4), Vector3(-11, H + 3, -2))
-	Build.barrier(self, Vector3(0.2, 6, 12.4), Vector3(11, H + 3, -2))
-	# Interior walls with door gaps
-	for x in [-4.0, 4.0]:
-		Build.wall(self, x, -8, x, -5.0, 0.0, H, WALL, 0.2)
-		Build.wall(self, x, -3.5, x, 1.0, 0.0, H, WALL, 0.2)
-		Build.box(self, Vector3(0.2, 0.4, 1.5), Vector3(x, H - 0.2, -4.25), WALL)
-	for seg in [[-11.0, -9.0], [-7.5, -1.0], [1.0, 5.0], [6.5, 11.0]]:
-		Build.wall(self, seg[0], 1.0, seg[1], 1.0, 0.0, H, WALL, 0.2)
-	for gap in [[-9.0, -7.5], [5.0, 6.5]]:
-		Build.box(self, Vector3(gap[1] - gap[0], 0.4, 0.2), Vector3((gap[0] + gap[1]) * 0.5, H - 0.2, 1.0), WALL)
+	Build.box(self, Vector3(7, 0.2, 9), Vector3(7.5, -0.1, -3.5), DINING_WOOD)
+	Build.box(self, Vector3(7, 0.2, 9), Vector3(14.5, -0.1, -3.5), TILE)
+	Build.box(self, Vector3(37, 0.2, 3), Vector3(-0.5, -0.1, 2.5), HALL_WOOD)
+	# Walls (procgen.gd wall_rects: the validator walks the same ones). The outer ones are tinted see-through,
+	# but solid (they block sight too). Player-only barrier above them.
+	var rects: Array = Procgen.wall_rects()
+	for i in rects.size():
+		var r: Rect2 = rects[i]
+		if i >= rects.size() - Procgen.ARCH_POSTS.size():
+			Build.box(self, Vector3(r.size.x, 2.1, r.size.y), Vector3(r.get_center().x, 1.05, r.get_center().y), WOOD)   # the arch's posts
+			continue
+		Build.box(self, Vector3(r.size.x, H, r.size.y), Vector3(r.get_center().x, H * 0.5, r.get_center().y), WALL_SEE if i < 4 else WALL)
+	var hs: Rect2 = Procgen.HOUSE
+	Build.barrier(self, Vector3(hs.size.x + 0.4, 6, 0.2), Vector3(hs.get_center().x, H + 3, hs.position.y))
+	Build.barrier(self, Vector3(hs.size.x + 0.4, 6, 0.2), Vector3(hs.get_center().x, H + 3, hs.end.y))
+	Build.barrier(self, Vector3(0.2, 6, hs.size.y + 0.4), Vector3(hs.position.x, H + 3, hs.get_center().y))
+	Build.barrier(self, Vector3(0.2, 6, hs.size.y + 0.4), Vector3(hs.end.x, H + 3, hs.get_center().y))
+	# Lintels over the doors (the arch gets a wooden one)
+	for i in range(1, Procgen.ROOM_X.size() - 1):
+		var x: float = Procgen.ROOM_X[i]
+		var d: Vector2 = Procgen.WIDE_DOOR if absf(x) < 5.0 else Procgen.SIDE_DOOR
+		Build.box(self, Vector3(0.2, 0.4, d.y - d.x), Vector3(x, H - 0.2, (d.x + d.y) * 0.5), WALL)
+	for gap in Procgen.HALL_GAPS:
+		if float(gap[0]) < 0.0 and float(gap[1]) > 0.0:
+			continue
+		Build.box(self, Vector3(float(gap[1]) - float(gap[0]), 0.4, 0.2), Vector3((float(gap[0]) + float(gap[1])) * 0.5, H - 0.2, 1.0), WALL)
 	Build.box(self, Vector3(2.0, 0.5, 0.3), Vector3(0, H - 0.25, 1.0), WOOD)   # the arch
-	for x in [-1.09, 1.09]:
-		Build.box(self, Vector3(0.18, 2.1, 0.3), Vector3(x, 1.05, 1.0), WOOD, Vector3.ZERO, false)
 	_build_bedroom()
+	_build_playroom()
 	_build_living()
+	_build_dining()
 	_build_kitchen()
 	_build_hallway()
 	var sign_c := Color(1, 0.95, 0.8)
-	Build.hint(self, "BEDROOM", Vector3(-7.5, 2.8, -1.5), 34, sign_c, 14.0)
+	Build.hint(self, "BEDROOM", Vector3(-15.0, 2.8, -1.5), 34, sign_c, 14.0)
+	Build.hint(self, "PLAYROOM", Vector3(-7.5, 2.8, -1.5), 34, sign_c, 14.0)
 	Build.hint(self, "LIVING ROOM", Vector3(0, 2.8, -5.8), 34, sign_c, 14.0)
-	Build.hint(self, "KITCHEN", Vector3(7.5, 2.8, -1.5), 34, sign_c, 14.0)
+	Build.hint(self, "DINING ROOM", Vector3(7.5, 2.8, -5.8), 34, sign_c, 14.0)
+	Build.hint(self, "KITCHEN", Vector3(14.5, 2.8, -1.5), 34, sign_c, 14.0)
 	Build.hint(self, "HALLWAY", Vector3(-6.0, 2.6, 2.5), 30, sign_c, 12.0)
 	if game == null or game.is_server:
 		_build_level(LevelSeed.pick(game, "gn", {"seeded_labs": PROCGEN_LABS}))
@@ -281,12 +311,11 @@ func _build_level(s: int) -> void:
 	cover = g["cover"]
 	_creaks = creak_rects(path_rows, kitchen_safe)
 	routes = ROUTES.duplicate(true)
-	if s != 0:
-		var r0: Array = [ROUTES[0][0], Vector3(-4.6, 0, -4.25)]
-		for p in Procgen.new().bot_route(cover):
-			r0.append(Vector3(p.x, 0, p.y))
-		r0.append_array([Vector3(5.0, 0, -4.25), Vector3(6.2, 0, -5.0), ROUTES[0][-1]])
-		routes[0] = r0
+	var r0: Array = ROUTES[0].slice(0, 3)
+	for p in Procgen.new().bot_route(cover):
+		r0.append(Vector3(p.x, 0, p.y))
+	r0.append_array(ROUTES[0].slice(5))
+	routes[0] = r0
 	_build_creaks()
 	var built: Array = _build_cover()
 	gen_info = {"attempt": g["attempt"], "fallback": g["fallback"], "m": g["m"]}
@@ -324,6 +353,13 @@ func _build_cover() -> Array:
 				_deco("furniture/loungeSofaLong", p, sz, yaw, solid)
 			"table":
 				_deco("furniture/sideTable", p, sz, yaw, solid)
+			"toybox":   # a toy chest: painted box, lid, a ball poking out
+				var b2 := Basis(Vector3.UP, deg_to_rad(yaw))
+				Build.box(self, Vector3(1.0, 0.5, 0.6), p + Vector3(0, 0.25, 0), Color(0.85, 0.35, 0.3), Vector3(0, yaw, 0))
+				Build.box(self, Vector3(1.04, 0.08, 0.64), p + Vector3(0, 0.54, 0), Color(0.95, 0.8, 0.3), Vector3(0, yaw, 0), false)
+				Build.cyl(self, 0.12, 0.24, p + b2 * Vector3(0.3, 0.6, 0.05), Color(0.3, 0.55, 0.9), Vector3.ZERO, false)
+				built.append([p, solid])
+				continue
 		built.append([p, solid])
 	return built
 
@@ -348,7 +384,7 @@ static func creak_rects(rows: Array = PATH_ROWS, kitchen_col := 1) -> Array:
 		if c == kitchen_col:
 			continue
 		for r in 2:
-			out.append(Rect2(8.5 + c * (2.5 / 3.0), -6.8 + r * 0.5, 2.5 / 3.0, 0.5))
+			out.append(Rect2(KITCHEN_X - 0.5 + c * (2.5 / 3.0), -6.8 + r * 0.5, 2.5 / 3.0, 0.5))
 	return out
 
 
@@ -364,7 +400,7 @@ static func silent_path(rows: Array = PATH_ROWS) -> Array:
 
 ## The kitchen's silent creak column's middle x (bots line up at the jar there).
 func kitchen_safe_x() -> float:
-	return 8.5 + (kitchen_safe + 0.5) * (2.5 / 3.0)
+	return KITCHEN_X - 0.5 + (kitchen_safe + 0.5) * (2.5 / 3.0)
 
 
 func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, solid := Vector3.ZERO) -> void:
@@ -374,18 +410,54 @@ func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, solid := Vector
 
 
 func _build_bedroom() -> void:
-	_deco("furniture/bedSingle", Vector3(-5.5, 0, -7.0), Vector3(1.0, 0.55, 2.0), 0.0, Vector3(1.0, 0.55, 2.0))
-	_deco("furniture/bedSingle", Vector3(-10.0, 0, -1.0), Vector3(1.0, 0.55, 2.0), 180.0, Vector3(1.0, 0.55, 2.0))
-	_deco("furniture/bookcaseClosedWide", Vector3(-4.4, 0, -0.5), Vector3(1.4, 2.0, 0.5), -90.0, Vector3(0.5, 2.0, 1.4))
-	_deco("furniture/sideTable", Vector3(-4.6, 0, -5.6), Vector3(0.5, 0.55, 0.5), 0.0, Vector3(0.5, 0.55, 0.5))
-	# The blanket fort: a soft floor, two tilted blankets (no collision, so cookies drop right in), pillows.
+	_deco("furniture/bedSingle", Vector3(-12.0, 0, -7.0), Vector3(1.0, 0.55, 2.0), 0.0, Vector3(1.0, 0.55, 2.0))
+	_deco("furniture/bedSingle", Vector3(-18.4, 0, -1.0), Vector3(1.0, 0.55, 2.0), 180.0, Vector3(1.0, 0.55, 2.0))
+	_deco("furniture/bookcaseClosedWide", Vector3(-11.4, 0, -0.5), Vector3(1.4, 2.0, 0.5), -90.0, Vector3(0.5, 2.0, 1.4))
+	_build_fort()
+
+
+## The kids' FORT (the drop-off): a blanket tent over four chairs, pillow walls, fairy lights, a flag and a
+## FORT sign. Nothing but the chairs collides, so cookies drop right in; in_fort() is the floor inside.
+func _build_fort() -> void:
 	var c := (FORT_LO + FORT_HI) * 0.5
-	Build.box(self, Vector3(3.0, 0.04, 3.0), Vector3(c.x, 0.02, c.y), Color(0.95, 0.85, 0.55), Vector3.ZERO, false)
-	Build.box(self, Vector3(3.2, 0.04, 1.75), Vector3(c.x, 0.65, c.y - 0.55), Color(0.85, 0.3, 0.4, 0.85), Vector3(-50, 0, 0), false)
-	Build.box(self, Vector3(3.2, 0.04, 1.75), Vector3(c.x, 0.65, c.y + 0.55), Color(0.3, 0.5, 0.85, 0.85), Vector3(50, 0, 0), false)
+	var lo := FORT_LO
+	var hi := FORT_HI
+	Build.box(self, Vector3(3.0, 0.04, 3.0), Vector3(c.x, 0.02, c.y), Color(0.98, 0.88, 0.6), Vector3.ZERO, false)   # the soft floor
+	# four chairs at the corners, backs out, holding the blanket up (thin colliders: you walk in between)
+	for k in 4:
+		var x: float = lo.x + 0.25 if k % 2 == 0 else hi.x - 0.25
+		var z: float = lo.y + 0.25 if k < 2 else hi.y - 0.25
+		var yaw := rad_to_deg(atan2(x - c.x, z - c.y)) + 180.0
+		Build.model(self, "furniture/chair", Vector3(x, 0, z), Vector3(0.5, 0.9, 0.5), yaw, true)
+		Build.collider(self, Vector3(0.3, 0.9, 0.3), Vector3(x, 0.45, z))
+	# the blanket roof (two slopes, a ridge) and the side and back blankets
+	var quilt := Color(0.85, 0.3, 0.4)
+	var quilt2 := Color(0.3, 0.5, 0.85)
+	Build.box(self, Vector3(3.3, 0.04, 1.75), Vector3(c.x, 1.25, c.y - 0.75), quilt, Vector3(-22, 0, 0), false)
+	Build.box(self, Vector3(3.3, 0.04, 1.75), Vector3(c.x, 1.25, c.y + 0.75), quilt2, Vector3(22, 0, 0), false)
+	Build.box(self, Vector3(0.04, 1.0, 3.1), Vector3(lo.x - 0.02, 0.6, c.y), quilt2, Vector3.ZERO, false)
+	Build.box(self, Vector3(3.1, 1.0, 0.04), Vector3(c.x, 0.6, lo.y - 0.02), Color(0.95, 0.75, 0.3), Vector3.ZERO, false)
+	# pillow walls along the open sides' corners, and a heap inside
+	for pw in [[hi.x + 0.1, c.y - 1.1, 90.0], [hi.x + 0.1, c.y + 1.1, 90.0], [c.x - 1.0, hi.y + 0.1, 0.0], [c.x + 1.0, hi.y + 0.1, 0.0]]:
+		Build.box(self, Vector3(0.7, 0.3, 0.3), Vector3(pw[0], 0.15, pw[1]), Color(1, 1, 1), Vector3(0, pw[2], 0), false)
 	for k in 3:
-		Build.box(self, Vector3(0.5, 0.2, 0.35), Vector3(c.x - 1.0 + k, 0.12, c.y - 1.2), Color(1, 1, 1), Vector3(0, k * 20.0, 0), false)
-	Build.hint(self, "BLANKET FORT", Vector3(c.x, 2.0, c.y), 36, Color(1, 0.85, 0.4))
+		Build.box(self, Vector3(0.5, 0.2, 0.35), Vector3(c.x - 0.8 + k * 0.8, 0.12, c.y - 1.0), Color(0.95, 0.95, 1.0), Vector3(0, k * 25.0, 0), false)
+	# fairy lights along the ridge
+	for k in 9:
+		var bulb: Color = [Color(1, 0.35, 0.3), Color(0.35, 0.9, 0.4), Color(1, 0.85, 0.3), Color(0.4, 0.6, 1)][k % 4]
+		Build.cyl(self, 0.06, 0.12, Vector3(lo.x + 0.1 + k * 0.35, 1.64 - 0.05 * (k % 2), c.y), bulb, Vector3.ZERO, false)
+	# a flag on a broom handle over the ridge
+	Build.cyl(self, 0.025, 1.3, Vector3(lo.x + 0.3, 1.6, c.y), WOOD, Vector3.ZERO, false)
+	Build.box(self, Vector3(0.02, 0.35, 0.55), Vector3(lo.x + 0.3, 2.05, c.y + 0.29), Color(1.0, 0.85, 0.2), Vector3.ZERO, false)
+	Build.board(self, "FORT", Vector3(hi.x + 0.6, 0, hi.y + 0.4), 0.0, 40)
+	Build.hint(self, "BRING COOKIES HERE", Vector3(c.x, 2.3, c.y), 30, Color(1, 0.85, 0.4), 10.0)
+
+
+## The playroom: a rug, the vase's side table by the living-room door (the cover comes from the seed:
+## _build_cover; the toys are noisy props: _spawn_props).
+func _build_playroom() -> void:
+	_deco("furniture/rugRectangle", Vector3(-7.5, 0.005, -3.5), Vector3(3.0, 0.02, 2.2))
+	_deco("furniture/sideTable", Vector3(-4.6, 0, -6.6), Vector3(0.5, 0.55, 0.5), 0.0, Vector3(0.5, 0.55, 0.5))
 
 
 func _build_living() -> void:
@@ -395,25 +467,30 @@ func _build_living() -> void:
 	# The cover (grandfather clock, bookcase, plant, side table, sofa) comes from the seed: _build_cover().
 
 
+## The dining room: the table (the second jar's spot) and chairs, a hutch on the back wall.
+func _build_dining() -> void:
+	_deco("furniture/table", Vector3(7.0, 0, -2.5), Vector3(1.6, 0.75, 1.0), 0.0, Vector3(1.6, 0.75, 1.0))
+	_deco("furniture/chair", Vector3(5.9, 0, -2.5), Vector3(0.5, 0.9, 0.5), -90.0, Vector3(0.5, 0.5, 0.5))
+	_deco("furniture/chair", Vector3(8.1, 0, -2.5), Vector3(0.5, 0.9, 0.5), 90.0, Vector3(0.5, 0.5, 0.5))
+	_deco("furniture/bookcaseClosedWide", Vector3(7.5, 0, -7.6), Vector3(1.4, 2.0, 0.5), 0.0, Vector3(1.4, 2.0, 0.5))
+
+
 func _build_kitchen() -> void:
-	Build.box(self, Vector3(4.0, 0.95, 1.2), Vector3(9.0, 0.475, -7.4), Color(0.92, 0.9, 0.86))
-	Build.box(self, Vector3(4.0, 0.05, 1.25), Vector3(9.0, 0.97, -7.4), Color(0.45, 0.42, 0.4), Vector3.ZERO, false)
+	Build.box(self, Vector3(4.0, 0.95, 1.2), Vector3(KITCHEN_X + 2.0, 0.475, -7.4), Color(0.92, 0.9, 0.86))
+	Build.box(self, Vector3(4.0, 0.05, 1.25), Vector3(KITCHEN_X + 2.0, 0.97, -7.4), Color(0.45, 0.42, 0.4), Vector3.ZERO, false)
 	# The cookie jar (static, so it's never grabbed): glass, lid, cookies inside.
 	Build.cyl(self, 0.25, 0.4, JAR + Vector3(0, 0.2, 0), Color(0.75, 0.9, 1.0, 0.35))
 	Build.cyl(self, 0.27, 0.06, JAR + Vector3(0, 0.43, 0), Color(0.85, 0.25, 0.2), Vector3.ZERO, false)
 	for k in 3:
 		Build.cyl(self, 0.17, 0.06, JAR + Vector3(0.02 * k, 0.06 + k * 0.08, 0), COOKIE, Vector3(0, 0, 8 * k), false)
-	Build.hint(self, "COOKIES", JAR + Vector3(0, 1.0, 0), 40, Color(1, 0.8, 0.45), 30.0)
-	_deco("furniture/kitchenStove", Vector3(6.4, 0, -7.45), Vector3(0.9, 0.95, 0.8), 0.0, Vector3(0.9, 0.95, 0.8))
-	_deco("furniture/kitchenFridge", Vector3(10.45, 0, -5.4), Vector3(0.8, 2.0, 0.8), -90.0, Vector3(0.8, 2.0, 0.8))
-	_deco("furniture/table", Vector3(7.0, 0, -2.5), Vector3(1.6, 0.75, 1.0), 0.0, Vector3(1.6, 0.75, 1.0))
-	_deco("furniture/chair", Vector3(5.9, 0, -2.5), Vector3(0.5, 0.9, 0.5), -90.0, Vector3(0.5, 0.5, 0.5))
-	_deco("furniture/chair", Vector3(8.1, 0, -2.5), Vector3(0.5, 0.9, 0.5), 90.0, Vector3(0.5, 0.5, 0.5))
+	Build.hint(self, "COOKIE JAR", JAR + Vector3(0, 1.0, 0), 40, Color(1, 0.8, 0.45), 30.0)
+	_deco("furniture/kitchenStove", Vector3(KITCHEN_X - 0.6, 0, -7.45), Vector3(0.9, 0.95, 0.8), 0.0, Vector3(0.9, 0.95, 0.8))
+	_deco("furniture/kitchenFridge", Vector3(17.45, 0, -5.4), Vector3(0.8, 2.0, 0.8), -90.0, Vector3(0.8, 2.0, 0.8))
 
 
 func _build_hallway() -> void:
-	_deco("furniture/plantSmall1", Vector3(10.6, 0, 3.6), Vector3(0.4, 0.5, 0.4))
-	_deco("furniture/plantSmall1", Vector3(-10.6, 0, 3.6), Vector3(0.4, 0.5, 0.4))
+	_deco("furniture/plantSmall1", Vector3(17.6, 0, 3.6), Vector3(0.4, 0.5, 0.4))
+	_deco("furniture/plantSmall1", Vector3(-18.6, 0, 3.6), Vector3(0.4, 0.5, 0.4))
 
 
 # ================================================================== helpers (server)
@@ -580,7 +657,7 @@ func round_spawn(pid: int, i: int) -> Vector3:
 	var k := _its.find(pid)
 	if k >= 0 and k < SEATS.size():
 		return SEATS[k] + Vector3.UP
-	return Vector3(-8.8 + (i % 4) * 1.05, 1.0, -3.3 + (i / 4 % 4) * 1.05)   # 16 spots in the bedroom
+	return Vector3(-17.3 + (i % 4) * 1.05, 1.0, -3.0 + (i / 4 % 4) * 1.05)   # 16 spots in the bedroom, by the fort
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:
@@ -617,7 +694,7 @@ func setup_round(_n: int) -> void:
 	_open_jar2()
 
 
-## A second jar (a frozen prop on the kitchen table) when the house is busy.
+## A second jar (a frozen prop on the dining table) when the house is busy.
 func _open_jar2() -> void:
 	if _jar2 >= 0:
 		game.despawn(_jar2)
@@ -701,7 +778,7 @@ func _spawn_props() -> void:
 	var rack = game.spawn("prop", Vector3(-3.0, 0.91, 3.5), {"name": "Coat rack", "parts": [
 		{"shape": "cyl", "radius": 0.2, "height": 1.8, "color": WOOD}],
 		"mass": 8.0, "fragility": 1.0, "value": 30, "model": "furniture/coatRackStanding", "label_h": 2.1})
-	var vase = game.spawn("prop", Vector3(-4.6, 0.72, -5.6), {"name": "Vase", "parts": [
+	var vase = game.spawn("prop", Vector3(-4.6, 0.72, -6.6), {"name": "Vase", "parts": [
 		{"shape": "cyl", "radius": 0.12, "height": 0.32, "color": Color(0.4, 0.6, 0.9)}],
 		"mass": 2.0, "fragility": 5.0, "value": 25, "model": "furniture/plantSmall1"})
 	var umb = game.spawn("prop", Vector3(8.0, 0.26, 3.4), {"name": "Umbrellas", "parts": [
@@ -709,6 +786,10 @@ func _spawn_props() -> void:
 		"mass": 3.0, "fragility": 0.0, "model": "survival/bucket"})
 	for pr in [lamp, plates, rack, vase, umb]:
 		_noisy[pr.eid] = {"tipped": false, "crash_t": -10.0}
+	# The playroom's toys: kick one and it clatters (on_prop_jolt), tip the tower and it crashes.
+	for t in TOYS:
+		var toy = game.spawn("prop", t[0], {"name": t[1], "parts": t[2], "mass": 1.0, "fragility": 0.0, "bounce": 0.4})
+		_noisy[toy.eid] = {"tipped": false, "crash_t": -10.0}
 	if Net.lab in ["gn_catch", "gn_noise", "gn_seat", "gn_win", "gn_run"]:
 		return   # no cats: they would wander into the measurements
 	_spawn_cat("Biscuit", Vector3(0, 0, -3.5), Color(0.95, 0.55, 0.2))
@@ -1448,7 +1529,7 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 	var i: int = clampi(bs["i"], 0, route.size() - 1)
 	var tgt: Vector3 = route[i]
 	if i == route.size() - 1:
-		tgt = Vector3(9.0 + (pid % 3) * 0.45 + (kitchen_safe - 1) * (2.5 / 3.0), 0, -6.35)   # each bot its own spot at the counter (by the silent column)
+		tgt = Vector3(KITCHEN_X + 2.0 + (pid % 3) * 0.45 + (kitchen_safe - 1) * (2.5 / 3.0), 0, -6.35)   # each bot its own spot at the counter (by the silent column)
 	var m := Vector2.ZERO
 	var to := _flat(tgt - pos)
 	bs["detour_t"] = float(bs.get("detour_t", 0.0)) - 1.0 / 60.0
@@ -1478,7 +1559,7 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 		m = _flat(bs["detour"] - pos).limit_length(1.0)   # sidestepping something we got stuck on
 	else:
 		m = to.normalized()
-		if bs["dir"] == 1 and tgt.x > 4.2 and pos.x < 4.2:
+		if bs["dir"] == 1 and tgt.x > 11.2 and pos.x < 11.2:
 			var inside := 0
 			for r in _raiders():
 				if r != p and room_of(r.global_position) == "Kitchen":
@@ -1760,12 +1841,12 @@ func _lab_round_end(winners: Array) -> void:
 		"gn_run":
 			var dl: Array = lab_m.get("_deliv", [])
 			var key := "living" if round_n == 1 else "hallway"
-			lab_m["cookies_60s_" + key] = dl.size()
+			lab_m["cookies_round_" + key] = dl.size()
 			lab_m["trip_s_" + key] = snappedf(dl[0], 0.1) if not dl.is_empty() else -1.0
 			lab_m["avg_s_" + key] = snappedf(dl[-1] / dl.size(), 0.1) if not dl.is_empty() else -1.0
 			lab_m["_deliv"] = []
 			if round_n >= 2:
-				var ok: bool = int(lab_m["cookies_60s_living"]) >= 1 and int(lab_m["cookies_60s_hallway"]) >= 1
+				var ok: bool = int(lab_m["cookies_round_living"]) >= 1 and int(lab_m["cookies_round_hallway"]) >= 1
 				lab_m["result"] = "ok" if ok else "FAIL"
 				lab_report()
 		"gn_win":
@@ -1773,7 +1854,7 @@ func _lab_round_end(winners: Array) -> void:
 			lab_m["r%d_t" % round_n] = snappedf(_ts(), 0.1)
 			lab_m["r%d_cookies" % round_n] = cookies
 			if round_n >= 2:
-				var ok: bool = lab_m["r1_winner"] == "crowd" and float(lab_m["r1_t"]) < 60.0 and lab_m["r2_winner"] == "it"
+				var ok: bool = lab_m["r1_winner"] == "crowd" and float(lab_m["r1_t"]) < round_time and lab_m["r2_winner"] == "it"
 				lab_m["result"] = "ok" if ok else "FAIL"
 				lab_report()
 		"gn_scale":
@@ -1797,7 +1878,7 @@ func _lab_round_end(winners: Array) -> void:
 			lab_m["house"] = level_seed
 			lab_m["t"] = snappedf(_ts(), 0.1)
 			var both: bool = pings.size() == 2 and pings.min() > 0
-			var ok: bool = lab_m["its"] == 2 and n_rec == 2 and target == target_for(10, 2) and both and _ts() <= 63.0
+			var ok: bool = lab_m["its"] == 2 and n_rec == 2 and target == target_for(10, 2) and both and _ts() <= round_time + 3.0
 			lab_m["result"] = "ok" if ok else "FAIL"
 			lab_report()
 
@@ -2028,7 +2109,7 @@ func prompt_for(p) -> String:
 	if int(p.net_flags) & 1:
 		var c = game.entities.get(int(p.net_flags) >> 8)
 		if c != null and is_instance_valid(c) and str(c.get("pname")) == "Cookie":
-			return "={slap} throw    {use} eat"
+			return "=to the FORT    {slap} throw    {use} eat"
 		return ""
 	if _near(p, JAR, JAR_R) or (bool(_cl.get("j2", false)) and _near(p, JAR2, JAR_R)):
 		return "=hold {grab} COOKIE"
@@ -2170,7 +2251,7 @@ func _lab_rules(ts: float) -> void:
 		lab_m["up_moving_seen"] = seen.has(kid1.peer_id)
 		lab_m["jar2_open"] = _jar2 >= 0 and _near_jar(JAR2 + Vector3(0.5, 0, 0)) == JAR2
 		var how: Array = META.card.how
-		lab_m["card_sight"] = str(how[1]).contains("(%d m)" % int(SIGHT_RANGE))
+		lab_m["card_sight"] = " ".join(PackedStringArray(how)).contains("(%d m)" % int(SIGHT_RANGE))
 		return
 	if lab_m.has("_b") and ts - float(lab_m._t0) > 1.5:
 		var wl := 0.0
@@ -2200,11 +2281,11 @@ func _lab_rules(ts: float) -> void:
 
 # ------------------------------------------------------------------ procgen labs
 
-## gn_procgen: the generator + validator on N seeds (GN_SWEEP_N, default 200), nothing built: pass rates,
+## gn_procgen: the generator + validator on N seeds (GN_SWEEP_N, default 100: the house is 3x the old one, so a seed takes longer), nothing built: pass rates,
 ## rerolls, fallbacks, variety, the validator's numbers (classic vs generated), determinism, time per seed.
 func _lab_procgen() -> void:
 	var env := OS.get_environment("GN_SWEEP_N")
-	var n := int(env) if env.is_valid_int() else 200
+	var n := int(env) if env.is_valid_int() else 100
 	var g := Procgen.new()
 	var g2 := Procgen.new()
 	var t0 := Time.get_ticks_msec()
@@ -2263,11 +2344,21 @@ func _lab_procgen() -> void:
 			kinds[c["k"]] = int(kinds.get(c["k"], 0)) + 1
 	var ok_n := maxf(n - fb, 1)
 	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	# the whole trip, fort -> jar, safest way (classic and the first 10 houses; not judged, reported)
+	var mf: Dictionary = g.measure(Procgen.CLASSIC.duplicate(true), true)
+	var trips: Array = []
+	for i in 10:
+		var Lt: Dictionary = g.generate(1000 + i * 7919)
+		var mt: Dictionary = g.measure(Lt["cover"], true)
+		trips.append([snappedf(float(mt.get("trip_m", -1.0)), 0.1), snappedf(float(mt.get("trip_expo_m", -1.0)), 0.1)])
 	lab_m = {"seeds": n, "first_try_pct": int(round(100.0 * first / n)), "mean_attempts": snappedf(float(atts) / n, 0.01),
 		"fallbacks": fb, "invalid": bad.size(), "nondeterministic": nondet.size(), "variety": hashes.size(), "paths": paths.size(),
 		"kitchen_safe_cols": safes, "cover_kinds": kinds, "pieces_mean": snappedf(float(sums["pieces"]) / ok_n, 0.1),
 		"classic": {"expo_m": snappedf(float(m0["expo_m"]), 0.01), "pockets": m0["pockets"], "seen_frac": snappedf(float(m0["seen_frac"]), 0.01),
-			"route_m": snappedf(float(m0["route_m"]), 0.01), "judge": Procgen.judge(m0) if Procgen.judge(m0) != "" else "ok"},
+			"route_m": snappedf(float(m0["route_m"]), 0.01), "judge": Procgen.judge(m0) if Procgen.judge(m0) != "" else "ok",
+			"sealed": m0.get("sealed", -1), "doors": m0.get("doors", false),
+			"trip_m": snappedf(float(mf.get("trip_m", -1.0)), 0.1), "trip_expo_m": snappedf(float(mf.get("trip_expo_m", -1.0)), 0.1)},
+		"gen_trips_m_expo": trips,
 		"gen_mean": {"expo_m": snappedf(float(sums["expo_m"]) / ok_n, 0.01), "pockets": snappedf(float(sums["pockets"]) / ok_n, 0.01),
 			"seen_frac": snappedf(float(sums["seen_frac"]) / ok_n, 0.01), "route_m": snappedf(float(sums["route_m"]) / ok_n, 0.01)},
 		"gen_min": mins, "gen_max": maxs,
