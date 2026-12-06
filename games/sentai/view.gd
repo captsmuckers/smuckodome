@@ -1,7 +1,7 @@
 extends RefCounted
 ## SENTAI vs KAIJU, what each screen draws (client side only; the host draws too unless it's dedicated):
 ## the kaiju and DAI-YARDOH models from the synced state, suits, the theme song, the beat ring's sounds, and the
-## over-the-top combat feel: hit-stop, impact frames, speed lines, camera shake, the dramatic camera shots and the
+## over-the-top combat feel: hit-stop, impact frames, speed lines, camera shake (the camera itself always stays the player's) and the
 ## phase look (painted sky and screen tint per phase).
 ##
 ## Hit-stop is a picture effect: the models this view draws (kaiju, robot) hold their pose and the animation clock
@@ -15,10 +15,13 @@ const Interp = preload("res://scripts/interp.gd")
 const Audio = preload("res://scripts/audio.gd")
 const MusicLib = preload("res://scripts/music.gd")
 const FX = preload("res://scripts/fx.gd")
+const Cosmetics = preload("res://scripts/cosmetics.gd")
+const HELMET_AT := Vector3(0, 0.14, 0.06)   # (on the head bone's upright frame, metres: round the face; this frame faces +Z, so the helmet is turned round)
+const HELMET_SCALE := 1.5
 
 ## Painted sky per phase: day, sunset, a red night.
 const SKY := [Color(0.55, 0.78, 0.95), Color(0.55, 0.78, 0.95), Color(0.98, 0.6, 0.35), Color(0.42, 0.1, 0.22)]
-const BIG_KINDS := ["slam", "claw", "sneeze", "robot_punch", "double", "burst", "robot_hit", "rise", "fall", "final", "stomp", "beam"]
+const BIG_KINDS := ["buster", "parry", "slam", "claw", "sneeze", "robot_punch", "double", "burst", "robot_hit", "rise", "fall", "final", "stomp", "beam"]
 
 var m   # the mode (game.gd)
 var ui = null
@@ -39,10 +42,11 @@ var shake := 0.0
 var fov_kick := 0.0
 var slow := 1.0        # animation speed (slow motion on clashes and the finisher)
 var slow_t := 0.0
-var shot := {}         # the camera shot playing: {kind, t, dur, at, pair}
 var sky_phase := 1
 var sky_col := Color(0.55, 0.78, 0.95)
 var beam_nodes := {}   # pid -> the final form's breath beam mesh
+var mv_seen := {}      # hero pid -> [move number, seconds since it started] (the move animations)
+var bust_nodes := {}   # squad -> the EMBLEM BUSTER beam mesh
 var my_pair := -1      # which kaiju/squad pair this screen belongs to (its squad index)
 var my_phase := 1
 var n_hitstop := 0     # (labs) hit-stops / impact frames / title cards this screen showed
@@ -72,8 +76,8 @@ func caption(text: String, sub: String, c: Color) -> void:
 # ================================================================== effects from the server
 
 func fx(kind: String, a: Vector3, b: Vector3, c: Color, size: float, word: String) -> void:
-	if frozen:
-		return
+	if frozen or (kind == "boom" and Net.lab == "sentai_shot_moves"):
+		return   # (the move pictures: no explosions in front of the swing)
 	match kind:   # (their sounds come separately: _snd)
 		"boom":
 			Look.boom(m, a, c, size)
@@ -97,9 +101,9 @@ func fx(kind: String, a: Vector3, b: Vector3, c: Color, size: float, word: Strin
 				n_cards += 1
 			else:
 				Look.pop_word(m, a, word, c, 0.8 * size)
-		"shot":
+		"shot":   # a big moment (v3: the camera stays yours; only the clash's slow motion and the finisher's cut-in)
 			if int(b.y) == my_pair or (int(b.x) > 0 and int(b.x) == Net.my_id()):
-				_start_shot(word, a, size, int(b.x), int(b.y))
+				_start_shot(word, size, int(b.y))
 
 
 func _hit(at: Vector3, by: int, victim: int, c: Color, s: float, kind: String) -> void:
@@ -123,144 +127,29 @@ func _hit(at: Vector3, by: int, victim: int, c: Color, s: float, kind: String) -
 		n_impact += 1
 
 
-func _start_shot(kind: String, at: Vector3, dur: float, kid: int, pair: int) -> void:
-	shot = {"kind": kind, "t": 0.0, "dur": dur, "at": at, "kid": kid, "pair": pair}
+## Owner 2026-12-05: "the constant camera movements for the announcements is jarring". The camera is never taken
+## for a shot any more (it used to swing to a low angle for KYODAIKA, GATTAI, the fall and rise, FULL BURST and the
+## FINAL ATTACK). What's left of a "shot" is screen-side: the clash's slow motion and the finisher's cut-in.
+func _start_shot(kind: String, dur: float, pair: int) -> void:
 	n_shots += 1
 	if kind == "clash":
 		slow = 0.3
 		slow_t = dur * 0.8
 	if kind == "final":
 		ui.final_cut(m.PAL[pair % 2], m.FINISH_ANIM)
+	if Net.lab == "sentai_net_client":
+		m.lab_c["shots"] = n_shots
 
 
-## Where the shot's camera sits and what it looks at, this frame. null = no shot.
-func _shot_xf():
-	if shot.is_empty():
-		return null
-	var kind: String = shot.kind
-	var at: Vector3 = shot.at
-	var t: float = shot.t
-	var rob = robots.get(int(shot.pair), {})
-	var rpos: Vector3 = rob.pos if not rob.is_empty() else at
-	var ryaw: float = float(rob.yaw) if not rob.is_empty() else 0.0
-	var kpos := at
-	var km: Dictionary = kmodels.get(int(shot.kid), {})
-	if not km.is_empty():
-		kpos = (km.node as Node3D).global_position
-	var look := Vector3.ZERO
-	var center := kpos
-	var dir := Vector3.ZERO
-	var dist := 0.0
-	var y := 0.0
-	match kind:
-		"grow":   # low, looking up at it as it grows
-			dir = _dir_from(kpos)
-			dist = 14.0
-			y = 1.5
-			look = kpos + Vector3.UP * (3.0 + 6.0 * clampf(t / 3.0, 0.0, 1.0))
-		"robot":   # the low shot looking up at DAI-YARDOH
-			center = rpos
-			var f := Vector3(-sin(ryaw), 0, -cos(ryaw))
-			dir = (f + Vector3(f.z, 0, -f.x) * 0.4).normalized()
-			dist = 11.0
-			y = 1.0
-			look = rpos + Vector3.UP * 9.5
-		"fall", "rise":
-			dir = _dir_from(kpos)
-			dist = 28.0
-			y = 3.0
-			look = kpos + Vector3.UP * (4.0 if kind == "fall" and t < 2.5 else 11.0)
-		"clash", "final":   # side-on between the two of them, slowly pushing in
-			center = (rpos + kpos) * 0.5
-			center.y = 0.0
-			var ax := (kpos - rpos)
-			ax.y = 0.0
-			ax = ax.normalized() if ax.length() > 0.1 else Vector3.FORWARD
-			dir = Vector3(ax.z, 0, -ax.x)
-			if dir.dot(_dir_from(center)) < 0.0:
-				dir = -dir
-			dist = 26.0
-			y = 13.0   # (above the roofs, or a tower stands in the way)
-			look = center + Vector3.UP * 7.0
-		_:
-			return null
-	if not shot.has("o"):
-		shot["o"] = _clear_spot(center, dir, dist, y)
-	var o: Vector3 = shot.o
-	if kind in ["clash", "final"]:   # push in slowly
-		var push := clampf(t / maxf(float(shot.dur), 0.1), 0.0, 1.0)
-		o = o.lerp(Vector3(center.x, o.y, center.z), 0.25 * push)
-	return [o, look]
-
-
-## A camera spot dist away from center along dir at height y, turned round it until it's clear of the standing
-## buildings and of the giants and robots (low shots in a dense cardboard city otherwise end up inside a tower).
-func _clear_spot(center: Vector3, dir: Vector3, dist: float, y: float) -> Vector3:
-	for k in 13:
-		var ang := (0.0 if k == 0 else 0.35 * ceilf(k / 2.0) * (1.0 if k % 2 == 1 else -1.0))
-		var d := dir.rotated(Vector3.UP, ang)
-		var o := center + d * dist
-		o.y = y
-		if _spot_free(o):
-			return o
-	var hi := center + dir * dist
-	hi.y = y + 8.0
-	return hi
-
-
-func _spot_free(o: Vector3) -> bool:
-	for i in m.city.size():
-		var b: Dictionary = m.city[i]
-		if b.up and m._bdist(i, o) < 1.5 and o.y < float((b.s as Vector3).y) + 1.0:
-			return false
-	for km in kmodels.values():
-		var p: Vector3 = (km.node as Node3D).global_position
-		if Vector2(o.x - p.x, o.z - p.z).length() < 1.4 * (km.node as Node3D).scale.x:
-			return false
-	for r in robots.values():
-		var p: Vector3 = r.pos
-		if Vector2(o.x - p.x, o.z - p.z).length() < 6.0:
-			return false
-	return true
-
-
-func _dir_from(at: Vector3) -> Vector3:
-	var me = m.game.players_by_peer.get(Net.my_id())
-	var from: Vector3 = Interp.drawn_pos(me) if me != null and is_instance_valid(me) else at + Vector3(0, 0, 20)
-	var d := from - at
-	d.y = 0.0
-	if d.length() < 2.0:
-		d = Vector3(0.6, 0, 0.8)
-	return d.normalized()
-
-
+## Shake and the FOV punch only (hits you're in or near); the camera itself is the player's.
 func _camera(dt: float) -> void:
 	var rig = m.game.get("rig")
 	if rig == null or (m.game.get("_shot_cam") as Array).size() == 6:
 		return   # (a --cam screenshot holds the camera)
 	shake = maxf(0.0, shake - dt * 1.6)
 	fov_kick = maxf(0.0, fov_kick - dt * 14.0)
-	var jit := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * (6.0 if cam_mode > 0 else 2.0)
+	var jit := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * minf(shake, 0.12) * (4.0 if cam_mode > 0 else 2.0)
 	rig.extra_fov = -fov_kick
-	var xf = _shot_xf()
-	if xf != null:
-		shot.t = float(shot.t) + dt
-		var o: Vector3 = xf[0] + jit
-		var look: Vector3 = xf[1]
-		var d := look - o
-		if float(shot.t) <= dt * 1.5:   # point the view once; after that you can still look round (not a cutscene)
-			rig.yaw = atan2(-d.x, -d.z)
-			rig.pitch = rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length()))
-		rig.override_xf = Transform3D(Basis.looking_at(d.normalized() if d.length() > 0.1 else Vector3.FORWARD), o)
-		rig.override_look = true
-		rig.focus_offset = Vector3.ZERO
-		if float(shot.t) >= float(shot.dur):
-			shot = {}
-			rig.override_xf = null
-			rig.override_look = false
-		if Net.lab == "sentai_net_client":
-			m.lab_c["shots"] = n_shots
-		return
 	rig.focus_offset = jit
 
 
@@ -318,6 +207,9 @@ func process(dt: float) -> void:
 		if i >= ss.size():
 			(robots[i].node as Node3D).queue_free()
 			robots.erase(i)
+	for i in bust_nodes.keys():
+		if not robots.has(i):
+			_buster(i, null, -1.0)
 	# ---- bodies: hide the ones inside a costume / giant / robot, suit up the heroes
 	for p in m.players():
 		var pid: int = p.peer_id
@@ -330,7 +222,9 @@ func process(dt: float) -> void:
 			(lab as Label3D).transparency = 1.0 if h else 0.0
 		var hd = hs.get(pid, hs.get(str(pid), null))
 		if hd != null and play:
-			_suit(p, m.PAL[int(hd[0]) % 2][int(hd[1])], bool(hd[2]), bool(hd[3]))
+			var chg: float = float(hd[6]) if (hd as Array).size() > 7 else -1.0
+			_suit(p, m.PAL[int(hd[0]) % 2][int(hd[1])], bool(hd[2]), bool(hd[3]), chg)
+			_hero_anim(p, hd, h, dt)
 		else:
 			_unsuit(p)
 	# ---- camera: pull out while you're a giant or inside the robot (further for the final form)
@@ -418,6 +312,9 @@ func _draw_kaiju(pid: int, p, k: Array, dt: float, adt: float) -> void:
 		if int(km.wind) == 2:
 			km.br_t = 0.0   # CHOO
 		km.wind = wind
+	if st == 0 and int(k[5]) != int(km.sw):
+		km.sw_t = -0.06   # (human size: no wind-up, the claw snaps up and comes straight down)
+	km.sw = int(k[5])
 	km.sw_t = float(km.sw_t) + adt
 	km.br_t = float(km.br_t) + adt
 	km.g_t = float(km.g_t) + adt
@@ -481,9 +378,17 @@ func _draw_kaiju(pid: int, p, k: Array, dt: float, adt: float) -> void:
 		if stp != int(km.get("stp", -1)):
 			m._play("st_kaiju_step", at, 0.55 if st == 0 else (2.0 if form < 2 else 2.4), 1.3 if st == 0 else (0.85 if form < 2 else 0.72))
 		km["stp"] = stp
-	var swipe := clampf(1.0 - absf(float(km.sw_t) - 0.2) / 0.25, 0.0, 1.0) - cock * 0.6
+	# the claw: cocked up over its head through the wind-up, then down and through
+	var swt := float(km.sw_t)
+	var raise := cock
+	var follow := 0.0
+	if swt < 0.0:
+		raise = maxf(raise, 1.0 + swt / 0.06)
+	elif swt < 0.6:
+		raise = maxf(raise, 1.0 - smoothstep(0.0, 0.12, swt))
+		follow = sin(clampf(swt / 0.5, 0.0, 1.0) * PI)
 	var breath := clampf(1.0 - absf(float(km.br_t) - 0.3) / 0.4, 0.0, 1.0) + charge
-	Look.pose_kaiju(node, float(km.walk), anim_t, swipe, breath, 1.0 if st == 3 else 0.0)
+	Look.pose_kaiju(node, float(km.walk), anim_t, raise, follow, breath, 1.0 if st == 3 else 0.0)
 	Look.glow_kaiju(node, charge, anim_t)
 	# the final form's breath beam, sweeping
 	var ba := float(k[14])
@@ -534,28 +439,53 @@ func _draw_robot(i: int, s: Array, r: Dictionary, dt: float, adt: float) -> Dict
 	node.global_position = r.pos
 	node.rotation = Vector3(0, float(r.yaw), 0)
 	var pc: Array = s[6]
-	var punch := {}
-	for j in m.SLOTS.size():
+	for j in m.SLOTS.size():   # seconds since each limb's last action (Look.pose_robot times the punch from it)
 		var slot: String = m.SLOTS[j]
 		if int(pc[j]) != int((r.pc as Array)[j]):
 			(r.pc as Array)[j] = int(pc[j])
 			r.pt[slot] = 0.0
 		r.pt[slot] = float(r.pt.get(slot, 9.0)) + adt
-		var t: float = r.pt[slot]
-		if slot.begins_with("arm"):   # wind back (ARM_WIND), then the punch shoots out
-			punch[slot] = -0.45 * smoothstep(0.0, m.ARM_WIND, t) if t < m.ARM_WIND else sin(clampf((t - m.ARM_WIND) / 0.32, 0.0, 1.0) * PI)
-		else:
-			punch[slot] = clampf(t / 0.35, 0.0, 1.0) if t < 0.35 else 0.0
 	var blk: Array = s[7]
-	var block := {"arm_r": 1.0 if bool(blk[1]) else 0.0, "arm_l": 1.0 if bool(blk[2]) else 0.0}
+	var bl: Dictionary = r.get("bl", {"arm_r": 0.0, "arm_l": 0.0})
+	for e in [["arm_r", 1], ["arm_l", 2]]:   # (the guard comes up fast and drops slower)
+		var want := 1.0 if bool(blk[e[1]]) else 0.0
+		bl[e[0]] = move_toward(float(bl[e[0]]), want, adt * (9.0 if want > 0.5 else 4.0))
+	r["bl"] = bl
 	r.as = float(r.as) + adt
 	var assemble := clampf(float(r.as) / m.ASSEMBLE_T, 0.0, 1.0)
 	r.fin = float(r.fin) + adt if st == 3 else 0.0
 	var sup: int = int(s[12])
 	var sp := 1.0 if sup == 2 else (float(s[13]) if sup == 1 else 0.0)
+	var bust: float = float(s[15]) if s.size() > 17 else -1.0
+	r["mine"] = i == my_pair and cam_mode > 0
 	_robot_sounds(r, st, float(r.as) / m.ASSEMBLE_T, float(s[11]), sup, sp)
-	Look.pose_robot(node, float(s[11]), anim_t, punch, block, float(s[4]), float(r.fin) if st == 3 else 0.0, assemble, sp if sup > 0 else -1.0)
+	Look.pose_robot(node, {"walk": float(s[11]), "t": anim_t, "pt": r.pt, "block": bl, "lean": float(s[4]),
+		"fwd": float(s[17]) if s.size() > 17 else 0.0, "fin_t": float(r.fin) if st == 3 else 0.0, "assemble": assemble,
+		"sup": sp if sup > 0 else -1.0, "bust": bust, "gauge": float(s[14]) if s.size() > 17 else 0.0})
+	_buster(i, node, bust)
 	return r
+
+
+## The EMBLEM BUSTER's beam, drawn while the server says it's pouring (bust past game.gd BUST_WIND).
+func _buster(i: int, robot: Node3D, bust: float) -> void:
+	var b = bust_nodes.get(i)
+	if bust < m.BUST_WIND:
+		if b != null and is_instance_valid(b):
+			(b as Node3D).queue_free()
+		bust_nodes.erase(i)
+		return
+	if b == null or not is_instance_valid(b):
+		b = Look.buster_beam(m.BUST_R)
+		m.add_child(b)
+		bust_nodes[i] = b
+		shake = maxf(shake, 0.1)
+	var n: Node3D = b
+	var em: Node3D = robot.get_node("Body/Torso/Emblem")
+	n.global_position = em.global_position
+	n.global_rotation = Vector3(0, robot.global_rotation.y, 0)
+	var u := clampf((bust - m.BUST_WIND) / m.BUST_T, 0.0, 1.0)
+	var w := (0.6 + 0.5 * sin(minf(u * 4.0, 1.0) * PI * 0.5) - 0.5 * smoothstep(0.8, 1.0, u)) * (1.0 + 0.08 * sin(anim_t * 50.0))
+	n.scale = Vector3(w, w, 1.0)
 
 
 ## DAI-YARDOH's sounds that follow its drawing: each limb whooshes in and CLUNKs on (Look.limb_*_at), the combine
@@ -587,6 +517,8 @@ func _robot_sounds(r: Dictionary, st: int, asm: float, walk: float, sup: int, sp
 		var stp := int(floor(anim_t * 3.2 / PI))   # (Look.pose_robot's stride: sin(t * 3.2))
 		if stp != int(r.stp):
 			m._play("st_robot_step", r.pos as Vector3, 2.0, randf_range(0.9, 1.05))
+			if bool(r.get("mine", false)):
+				shake = maxf(shake, 0.04)   # (inside it: every footfall thuds)
 		r.stp = stp
 	if st == 3:
 		var f := float(r.fin)
@@ -653,7 +585,7 @@ func _sky(dt: float, play: bool) -> void:
 		(mat as StandardMaterial3D).albedo_color = sky_col
 
 
-func _suit(p, c: Color, armed: bool, mx: bool) -> void:
+func _suit(p, c: Color, armed: bool, mx: bool, chg := -1.0) -> void:
 	var pid: int = p.peer_id
 	var cur: Array = suited.get(pid, [])
 	var key := c.to_html()
@@ -670,31 +602,74 @@ func _suit(p, c: Color, armed: bool, mx: bool) -> void:
 				saved.append([mi, (mi as MeshInstance3D).material_override])
 				(mi as MeshInstance3D).material_override = mt
 		var hel := Look.helmet(c)
-		(vis as Node3D).add_child(hel)
-		hel.position = Vector3(0, 0.63, 0)
+		# (v3) the helmet rides the head bone, so it stays on the head through the attack animations
+		var anchor = Cosmetics.mount(ch, "head", "sentai_helmet_att") if ch is Node3D else null
+		if anchor != null:
+			(anchor as Node3D).add_child(hel)
+			hel.position = HELMET_AT
+			hel.scale = Vector3.ONE * HELMET_SCALE
+			hel.rotation.y = PI
+		else:
+			(vis as Node3D).add_child(hel)
+			hel.position = Vector3(0, 0.63, 0)
 		var belt := Look.belt()
 		(vis as Node3D).add_child(belt)
 		belt.position = Vector3(0, -0.08, 0)
 		var aura := Look.aura(c)
 		(vis as Node3D).add_child(aura)
 		aura.position = Vector3(0, -0.85, 0)
-		cur = [key, hel, belt, saved, ch, aura]
+		cur = [key, hel, belt, saved, ch, aura, (anchor as Node).get_parent() if anchor != null else null]
 		suited[pid] = cur
-	# the special is armed: a ring of the hero's colour spins at their feet (MAX: bigger, brighter)
+	# the special is armed: a ring of the hero's colour spins at their feet (MAX: bigger, brighter); a HEAVY charging:
+	# the ring grows with the charge and spins faster, pulsing once it's full
 	var au: Node3D = cur[5]
-	au.visible = armed
-	if armed:
+	au.visible = armed or chg >= 0.0
+	if chg >= 0.0:
+		au.rotation.y = anim_t * (10.0 + 14.0 * chg)
+		au.scale = Vector3.ONE * (0.55 + 0.9 * chg + (0.15 * sin(anim_t * 30.0) if chg >= 1.0 else 0.0))
+	elif armed:
 		au.rotation.y = anim_t * 6.0
 		au.scale = Vector3.ONE * ((1.5 if mx else 1.0) + 0.08 * sin(anim_t * 12.0))
 
 
+## The hero's moves on every screen: the synced move kind plays its Kenney animation (game.gd MV_ANIM) through the
+## body's anim_override for as long as the move shows; a rolling or teching hero (invulnerable) flickers.
+func _hero_anim(p, hd: Array, hidden: bool, dt: float) -> void:
+	if hd.size() < 8:
+		return
+	var pid: int = p.peer_id
+	var st: Array = mv_seen.get(pid, [-1, 0.0])
+	var kind := int(hd[4])
+	if int(hd[5]) != int(st[0]):
+		st = [int(hd[5]), 0.0]
+		var ap = p.get("_anim")
+		var a0 = m.MV_ANIM.get(kind)
+		if ap is AnimationPlayer and a0 != null and str(p.get("_cur_anim")) == str(a0[0]):
+			(ap as AnimationPlayer).seek(0.0, true)   # (the same swing again: start it over)
+	st[1] = float(st[1]) + dt
+	mv_seen[pid] = st
+	var ko := (int(p.net_flags) & 2) != 0
+	var a = m.MV_ANIM.get(kind)
+	var on: bool = a != null and not ko and not hidden and (kind == 5 and float(hd[6]) >= 0.0 or kind != 5 and float(st[1]) < float(a[1]))
+	if on:
+		p.set_meta("anim_override", a[0])
+	elif p.has_meta("anim_override"):
+		p.remove_meta("anim_override")
+	var vis = p.get("_visual")
+	if vis is Node3D and not hidden:
+		(vis as Node3D).visible = not (bool(hd[7]) and int(anim_t * 30.0) % 3 == 0)
+
+
 func _unsuit(p) -> void:
 	var pid: int = p.peer_id if p != null else 0
+	if p != null and p.has_meta("anim_override"):
+		p.remove_meta("anim_override")
+	mv_seen.erase(pid)
 	if not suited.has(pid):
 		return
 	var cur: Array = suited[pid]
 	suited.erase(pid)
-	for n in [cur[1], cur[2], cur[5]]:
+	for n in [cur[1], cur[2], cur[5], cur[6]]:
 		if is_instance_valid(n):
 			(n as Node).queue_free()
 	for e in cur[3]:

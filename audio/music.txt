@@ -49,3 +49,4 @@ jingles_SAX07.ogg | results | Sax jingle 07 (Music Jingles) | Kenney (www.kenney
 jingles_SAX03.ogg | results | Sax jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 jingles_PIZZI07.ogg | results | Pizzicato jingle 07 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 jingles_PIZZI03.ogg | results | Pizzicato jingle 03 (Music Jingles) | Kenney (www.kenney.nl) | https://kenney.nl/assets/music-jingles | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+sentai_street.ogg | sentai | Cardboard City Brawl | SmuckoDome (games/sentai/gen_music.py) | https://github.com/captsmuckers/smuckodome/blob/master/games/sentai/gen_music.py | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/

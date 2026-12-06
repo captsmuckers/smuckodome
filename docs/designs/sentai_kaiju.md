@@ -67,7 +67,7 @@ players don't strobe each other from across the city.
 - **Weight:** every giant attack has a visible wind-up: claw 0.55 s (the arm cocks back), sneeze 1.1 s (head back,
   "aah... AAH..."), body slam 0.9 s (it rises off the ground), breath beam 1.3 s (the core swells); the robot's arm
   punches wind back 0.3 s before they land. Landings bring dust rings, toppling buildings, and long hit-stop.
-- **Camera:** low shots looking up at the robot when it assembles and when it goes SUPER, at the kaiju when it grows
+- **Camera (v3: none of this any more, the camera is always yours; see "v3" below).** Was: low shots looking up at the robot when it assembles and when it goes SUPER, at the kaiju when it grows
   and when it rises; a slow-motion side-on close-up on clashes (FULL BURST) and the finisher. The shot points your
   view once and you can still look round (it's not a cutscene).
 - **Pilots in sync:** limbs that connect within 1 s of each other (3-4 different limbs, depending on how many are
@@ -128,8 +128,8 @@ size, `150 + 45 n` giant, `170 + 50 n` final form. Robot 100 HP.
 - Title cards: variety/tokusatsu telop, big slanted outlined text, one word (owner exception to the no-screen-text
   rule; no instructions). Other UI stays small: a three-step phase strip, a city meter and HP bars along the top,
   sync pips while a sync window is open, key chips.
-- Music: the shared set until the combine, then our own synthesized theme ("DAI-YARDOH, GO!", CC0, made by
-  `games/sentai/gen_theme.py`) for the robot fight.
+- Music (v3): our own "Cardboard City Brawl" (audio/music/sentai_street.ogg) on the street, then "DAI-YARDOH, Combine!" (theme.ogg), both CC0, made by
+  `games/sentai/gen_music.py` (MIDI rendered with the FluidR3_GM soundfont, MIT), for the robot fight.
 
 ## Files (v2)
 `game.gd` (rules, phases, combat, robot, sync, bots), `view.gd` (everything a screen draws: models, hit-stop,
@@ -380,3 +380,76 @@ Kept and re-timed: `vo_henshin` now goes with the "FIGHT!!" card; `vo_jikai` pla
 14. **This week's monster is random per match** (was by episode number).
 15. **Code split:** `view.gd` (client drawing) and `labs.gd` (labs) moved out of `game.gd`, which had grown to 2500
     lines.
+
+## v3 (2026-12-05, owner playtest: music, foot combat, the mech, the camera)
+Owner: "We need different music for this." / "combat stage needs more attacks; the fight feels way too hard with just
+punches since the kaiju can launch us around." / "the mech controls and animations are terrible ... the mech's arms
+move backwards." / "the constant camera movements for the announcements is jarring."
+
+**Hero moveset (on foot).** Same buttons as every game; the body's own slap / grab / use / crouch are masked during the
+fight (`FOOT_MASK`: the body's native slap used to knock teammates and the kaiju's own slap knocked heroes on top of
+its claw), so the mode owns them.
+| Button | Move |
+|---|---|
+| {slap} tap | chain: JAB, CROSS, KICK, then the LAUNCHER (4th hit; juggles as before) |
+| {slap} hold 0.3 s+ | charge a HEAVY (crouch, a ring in your colour grows); let go: 11-24 damage, shoves the kaiju back and **breaks its tail-sweep wind-up**; full charge "SMASH!" |
+| {slap} in the air | DIVE KICK down where you aim: 9 damage, bounces you back up; on a launched kaiju it's another juggle pop |
+| {grab} (hold) | HERO BLASTER: a quick shot in your colour where you aim (3D: shoot a launched kaiju), 2.6 a shot, 16 m |
+| {crouch} | DODGE ROLL: a 0.3 s dash along the stick (no stick: a back-step), invulnerable 0.42 s |
+| {jump} while flung | UKEMI: flip upright in the air, control back, 0.6 s invulnerable |
+| {use} | POSE (arms the colour SPECIAL, MAX after a launcher), as before |
+Getting launched is gentler: tumbles last 0.55-0.9 s (were 1.35-1.55 s), the claw flings 8.5 m/s (was 10), the tail
+sweep 13 (was 15), and anyone just back up from a fling can't be flung again for 0.7 s. Every attack snaps the hero
+round to where they aim. Each move plays a Kenney animation on every screen (synced move kind -> `MV_ANIM` ->
+the body's `anim_override`); an invulnerable hero flickers. The helmet now rides the head bone (`Cosmetics.mount`).
+Bots use all of it: blaster on the way in, a heavy and a jump + dive kick in their 7 s rhythm, a roll out of 3 in 4
+tail sweeps, UKEMI 0.15-0.5 s into a fling.
+
+**DAI-YARDOH (the mech).**
+- **The arm bug:** the robot faces -Z and its limb pivots hang down -Y, so a POSITIVE X rotation swings a limb
+  forward. `pose_robot` used `rotation.x = -k * 1.5` for the punch (and a negative elbow bend, and a negative saber
+  raise), so every punch swung the fist up behind the robot's back. Same sign error in the kaiju's claw
+  (`pose_kaiju`), which swiped backwards over its shoulder. Both fixed; lab `sentai_mech` measures the drawn fist
+  (in front of the shoulder: 2.96 m at guard, 1.23 m wound back, 4.24 m at the punch).
+- **Rig:** a waist (Torso) pivot that twists and leans, knees (Shin pivots), elbows; a fighting guard (fists up).
+- **Punch:** wind-up 0.42 s (shoulder back, elbow bent, torso turned away), snap 0.09 s, follow-through 0.16 s
+  (leaning in), back to guard 0.4 s; it lands at 0.54 s with the fist all the way out (the hit-stop then holds it
+  there), steps the robot 1.1 m in, and the impact is where fist meets kaiju. Damage 7 (was 6), cooldown 0.95 s.
+- **Guard:** {grab} raises the forearm across the face: 40% off a blow from the front per arm. **PARRY:** guard
+  pressed within 0.35 s before a blow lands = no damage, a clang and sparks, and the kaiju's attacks wait 1.4 s.
+  Unpiloted arms guard when the kaiju winds up; bot pilots guard on a reaction delay (some parry).
+- **EMBLEM BUSTER:** the robot's damage fills the emblem gauge (70 damage; the emblem grows and glows, the key chip
+  shows "{use} EMBLEM BUSTER"); any pilot's {use}: it plants its feet, flings its arms wide and rears back (0.9 s),
+  then a gold beam pours from the chest for 1.1 s: 30 damage (x1.4 SUPER), heavy hit-stop and shake.
+- **Weight:** it accelerates at 6 m/s^2 (stops at 9), turns with its own angular acceleration (1.6 rad/s top), leans
+  into the walk, knees bend, the body dips at each footfall, pilots feel each step (a small shake); big blows rock
+  it back a little.
+
+**Camera.** The player's camera is never taken any more: no low shots for KYODAIKA, GATTAI / KANSEI, SUPER GATTAI,
+the fall and rise, FULL BURST or the FINAL ATTACK (those "shot" effects now only start the clash's slow motion and the
+finisher's cut-in). Shake is capped (0.12) and the FOV punch stays. Only pulling out when you become a pilot or a
+giant remains (you are 13 m tall).
+
+**Title cards don't stack.** One card at a time: a new one waits until the one up has been readable 0.8 s (the newest
+waiting wins, a repeat is ignored); a special's cut-in is dropped while a card is up and cleared by a new one; nothing
+over the FINAL ATTACK cut-in; captions clear when the match ends (the result is the game's own announcement); the
+round machine's "GO!" is off (`quiet_go`) since FIGHT!! is our GO.
+
+**Music.** Two original instrumentals composed in code (`games/sentai/gen_music.py`: a stdlib MIDI writer, rendered
+by fluidsynth with the FluidR3_GM soundfont, MIT, then EQ / compression / -16 LUFS with ffmpeg), CC0, no vocals:
+"Cardboard City Brawl" (E minor / G major, 169 bpm, 91 s: distorted guitars, brass stabs, synth-brass lead, rock
+drums) for the street (`audio/music/sentai_street.ogg`, manifest set `sentai`), and "DAI-YARDOH, Combine!" (C minor
+-> Eb -> F, 145 bpm, 80 s: brass fanfare, timpani, orchestra hits, choir pad, heavy guitars) for the robot fight
+(`theme.ogg`). Both loop sample-exact. `gen_theme.py` (the old 16-bar sine/saw theme) is gone.
+
+**Labs.** `sentai_mech` (new, above). `sentai_shot_moves --shot-move=jab|kick|launcher|charge|heavy|blast|dive|roll|special`
+and `sentai_shot_mech --shot-move=wind|punch|double|block|bust|walk` freeze the picture mid-move for screenshots.
+`--sentai-fill=N` (labs) fills to N players instead of 6, for the squad-size balance sweeps.
+
+**Balance (v3, bot matches, `sentai_match` with `--sentai-fill`, 8 seeds each incl. the classic city).** With the new
+moves the heroes beat a v2-HP street kaiju in ~35 s, so street HP went up x1.9 (`SMALL_HP` 1050 + 360 n): phase 1 now
+ends at 56-70 s with 5 heroes (by HP), ~85 s with 2-3 (the grow meter). DAI-YARDOH hits as hard with 2 pilots as
+with 5 (the autopilot fills in), so a squad of 2-3 won 12 of 12 against the old per-hero giant HP; giant / final HP
+are now nearly flat (`GIANT_HP` 1300 + 100 n, `FINAL_HP` 1100 + 90 n). Results: 5 heroes 4 squad / 4 kaiju,
+3 heroes 3 / 5, 2 heroes 3 / 5 (all 24 matches end on a win condition, 4-5.3 min). The kaiju bot's mood still decides
+most of it (mood <= 0.6, city-minded: the kaiju wins nearly always).
