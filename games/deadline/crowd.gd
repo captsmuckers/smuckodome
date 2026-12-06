@@ -19,10 +19,10 @@ const Audio = preload("res://scripts/audio.gd")
 const Cosmetics = preload("res://scripts/cosmetics.gd")
 
 enum { INTERN, REPLY, ITGUY, MANAGER, TEMP, CEO }
-const KIND_NAMES := ["INTERN", "REPLY-ALL", "IT GUY", "MIDDLE MANAGER", "TEMP", "THE CEO"]
+const KIND_NAMES := ["INFECTED", "BLOATER", "CHARGER", "DRAGGER", "TEST SUBJECT", "PATIENT ZERO"]
 ## hp multiplier, body radius, visual scale, look, wear
 const KINDS := [
-	[1.0, 0.42, 0.95, ["character-male-a", "character-female-a", "character-male-d", "character-female-c"], {"head": "ballcap"}],
+	[1.0, 0.42, 0.95, ["character-male-a", "character-female-a", "character-male-d", "character-female-c"], {}],
 	[1.5, 0.55, 1.12, ["character-male-c"], {}],
 	[1.2, 0.45, 1.0, ["character-male-e", "character-female-e"], {"face": "glasses"}],
 	[4.0, 0.5, 1.25, ["character-male-b", "character-female-b"], {"face": "roundglasses"}],
@@ -522,7 +522,7 @@ func clear_all() -> void:
 static var _headless: bool = DisplayServer.get_name() == "headless"
 var _v := {}            # id -> visual {"n": Node3D, "ap": AnimationPlayer, "p0", "p1", "t0", "k", "st", "hp", ...}
 var _ragdolls := 0
-static var _tint: StandardMaterial3D = null
+static var _tints := {}   # kind -> its skin overlay
 static var _eye_mat: StandardMaterial3D = null
 
 
@@ -667,7 +667,7 @@ func _process(dt: float) -> void:
 			v.flash = float(v.flash) - dt
 			_set_flash(v, float(v.flash) > 0.0)
 		if v.has("env"):
-			(v.env as Node3D).rotation.y += dt * 2.5
+			(v.env as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * sin(Time.get_ticks_msec() * 0.008))   # (the pustules throb)
 
 
 func _anim(v: Dictionary, speed: float) -> void:
@@ -740,8 +740,6 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		if k == REPLY:
 			holder.scale = Vector3(1.35, 1.0, 1.3)
 		var wear: Dictionary = kd[4]
-		if k == INTERN and id % 2 == 0:
-			wear = {}
 		Cosmetics.dress(holder, wear)
 		var aps := holder.find_children("*", "AnimationPlayer", true, false)
 		if not aps.is_empty():
@@ -773,15 +771,20 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		var env := Node3D.new()
 		n.add_child(env)
 		env.position.y = 1.3
-		for q in 3:
+		for q in 5:   # (adult re-theme: swollen, glowing pustules on the BLOATER's body, not orbiting envelopes)
 			var b := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.28, 0.02, 0.18)
+			var bm := SphereMesh.new()
+			bm.radius = 0.07 + 0.025 * (q % 3)
+			bm.height = bm.radius * 2.0
 			b.mesh = bm
-			b.material_override = Build.mat(Color(0.98, 0.98, 0.92))
-			var a := q * TAU / 3.0
-			b.position = Vector3(cos(a), 0.15 * q, sin(a)) * 0.75
-			b.rotation.y = -a
+			var pm := StandardMaterial3D.new()
+			pm.albedo_color = Color(0.42, 0.5, 0.12)
+			pm.emission_enabled = true
+			pm.emission = Color(0.5, 0.8, 0.1)
+			pm.emission_energy_multiplier = 0.3
+			b.material_override = pm
+			var a := q * TAU / 5.0
+			b.position = Vector3(cos(a) * 0.36, -0.35 + 0.18 * (q % 3), sin(a) * 0.3)
 			env.add_child(b)
 		v.env = env
 	if k == CEO:
@@ -796,24 +799,22 @@ func _make_visual(id: int, k: int) -> Dictionary:
 
 
 static func _tint_mat(k: int) -> StandardMaterial3D:
-	if _tint == null:
-		_tint = StandardMaterial3D.new()
-		_tint.albedo_color = Color(0.35, 0.62, 0.3, 0.42)
-		_tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if k == REPLY:
-		var m := _tint.duplicate() as StandardMaterial3D
-		m.albedo_color = Color(0.55, 0.95, 0.35, 0.5)
-		return m
-	return _tint
+	# (adult re-theme) grey-green rotten skin over the whole character; the BLOATER a sicker yellow-green
+	if not _tints.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.3, 0.36, 0.12, 0.8) if k == REPLY else Color(0.2, 0.24, 0.18, 0.8)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tints[k] = m
+	return _tints[k]
 
 
 static func _eyes() -> StandardMaterial3D:
 	if _eye_mat == null:
 		_eye_mat = StandardMaterial3D.new()
-		_eye_mat.albedo_color = Color(1.0, 0.95, 0.4)
+		_eye_mat.albedo_color = Color(1.0, 0.25, 0.12)
 		_eye_mat.emission_enabled = true
-		_eye_mat.emission = Color(1.0, 0.9, 0.3)
+		_eye_mat.emission = Color(1.0, 0.2, 0.08)
 		_eye_mat.emission_energy_multiplier = 3.0
 		_eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return _eye_mat
@@ -825,7 +826,7 @@ func _set_flash(v: Dictionary, on: bool) -> void:
 	n.scale = Vector3.ONE * (1.06 if on else 1.0)
 
 
-## Cosmetic death: thrown along the hit, falls over, then bursts into paperwork. Local only.
+## Cosmetic death: thrown along the hit, falls over, then a burst of blood. Local only.
 func _tumble(v: Dictionary, dir: Vector2, force: float) -> void:
 	var n: Node3D = v.n
 	if _ragdolls >= 12 or not is_inside_tree():
@@ -859,11 +860,12 @@ func _tumble(v: Dictionary, dir: Vector2, force: float) -> void:
 func _paper(pos: Vector3) -> void:
 	if not is_inside_tree():
 		return
-	var cols := [[0.0, Color(1, 1, 0.96, 1.0)], [0.7, Color(0.95, 0.95, 0.9, 0.9)], [1.0, Color(0.6, 0.45, 0.3, 0.0)]]
-	var p := Fx.emitter({"one_shot": true, "burst": 0.95, "life": 1.1, "sphere": 0.4, "spread": 90.0, "grav": Vector3(0, -3.0, 0),
-		"damp": 1.5, "amount": 18, "vel": [2.0, 4.5], "scale": [0.12, 0.25], "colors": cols})
+	# (adult re-theme: a dark blood burst, not paperwork)
+	var cols := [[0.0, Color(0.55, 0.03, 0.02, 1.0)], [0.6, Color(0.35, 0.02, 0.02, 0.9)], [1.0, Color(0.2, 0.02, 0.02, 0.0)]]
+	var p := Fx.emitter({"one_shot": true, "burst": 0.95, "life": 0.9, "sphere": 0.3, "spread": 80.0, "grav": Vector3(0, -9.0, 0),
+		"damp": 1.0, "amount": 22, "vel": [1.5, 4.0], "scale": [0.08, 0.2], "colors": cols})
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
 	p.finished.connect(p.queue_free)
-	Audio.at("poof", pos, 0.6, 1.3)
+	Audio.at("splat", pos, 0.5, 0.8)

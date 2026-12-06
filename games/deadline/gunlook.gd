@@ -1,98 +1,130 @@
 extends RefCounted
-## DEADLINE: small look-only models of every weapon (client). The Secret Santa box cycles them while it
-## rolls (CoD's mystery box), and THE BIG COPIER's tray shows your COPY glowing. Built from primitives
-## (there are no Kenney office weapons), about 0.5 m long, centred on the origin, barrel along -z.
+## DEADLINE: the look of every weapon (client). Real gun models (CC0, models/weapons/, see models/CREDITS.txt:
+## Quaternius, CreativeTrio and Pichuliru on poly.pizza) at about real size, centred on the origin, barrel
+## along -z; a few with no CC0 model (minigun, flamethrower, chainsaw, beeper decoy) are built from parts.
+## Used for the gun in your hands (game.gd _held_guns), the Black Budget crate's cycling roll, THE
+## AUGMENTOR's tray and the wall buys. An upgrade glows gold.
 
 const Build = preload("res://scripts/build.gd")
 const Models = preload("res://scripts/models.gd")
 
-const ORANGE := Color(0.95, 0.5, 0.12)
-const DARK := Color(0.18, 0.19, 0.22)
-const STEEL := Color(0.7, 0.72, 0.76)
-const BEIGE := Color(0.86, 0.82, 0.7)
+const GUNMETAL := Color(0.16, 0.17, 0.19)
+const STEEL := Color(0.55, 0.57, 0.6)
+const OLIVE := Color(0.28, 0.31, 0.2)
+const RED := Color(0.7, 0.08, 0.06)
 const GOLD := Color(1.0, 0.8, 0.2)
 
+## weapon -> [model (models/<it>.glb), length in metres (its longest side), rotation (degrees) that turns the
+## model's barrel to -z]. The Quaternius guns lie along x (barrel +x unless the yaw says otherwise).
+const LOOK := {
+	"P9 PISTOL": ["weapons/pistol", 0.24, Vector3(0, 90, 0)],
+	"KR-45 SMG": ["weapons/smg", 0.6, Vector3(0, 90, 0)],
+	"BR-3 BURST": ["weapons/burst", 0.85, Vector3(0, 90, 0)],
+	"12G PUMP": ["weapons/shotgun", 0.95, Vector3(0, -90, 0)],
+	"AR-7 RIFLE": ["weapons/rifle", 0.9, Vector3(0, 90, 0)],
+	"DMR-14 MARKSMAN": ["weapons/sniper", 1.15, Vector3(0, 90, 0)],
+	"MK-40 LMG": ["weapons/rifle-b", 1.0, Vector3(0, 90, 0)],
+	".50 HAND CANNON": ["weapons/revolver", 0.34, Vector3(0, 90, 0)],
+	"ROCKET LAUNCHER": ["weapons/bazooka", 1.1, Vector3(0, 0, 0)],
+	"FLARE GUN": ["weapons/flare-gun", 0.26, Vector3(0, 90, 0)],
+	"SONIC CANNON": ["weapons/scifi-launcher", 0.75, Vector3(0, 90, 0)],
+	"THE MELTDOWN": ["weapons/ray-gun", 0.42, Vector3(0, 0, 0)],
+	"RIPSAW DISC": ["weapons/saw-blade", 0.42, Vector3(90, 0, 0)],
+	"MACHETE": ["weapons/machete", 0.62, Vector3(0, 0, 90)],
+	"FRAG GRENADES": ["weapons/frag", 0.13, Vector3.ZERO],
+	"DUD GRENADE": ["weapons/hand-grenade", 0.14, Vector3.ZERO],
+}
 
-## A new Node3D holding the model of `wname` (a COPY gets a gold trim).
+
+## A new Node3D holding the model of `wname` (an upgrade glows gold).
 static func make(wname: String, up := false) -> Node3D:
 	var n := Node3D.new()
 	n.name = "Gun"
+	var lk: Array = LOOK.get(wname, [])
+	if lk.is_empty() or _model(n, str(lk[0]), float(lk[1]), lk[2]) == null:
+		_parts(n, wname)
+	if wname == "MK-40 LMG":   # the rifle body with a box magazine and a bipod
+		_b(n, Vector3(0.1, 0.12, 0.14), Vector3(0.03, -0.07, -0.02), OLIVE)
+		for s in [-1.0, 1.0]:
+			_c(n, 0.008, 0.2, Vector3(s * 0.04, -0.1, -0.38), GUNMETAL, Vector3(0, 0, s * 18.0))
+	if wname == "THE MELTDOWN":   # a glowing green cell on the prototype
+		var cell := _c(n, 0.03, 0.08, Vector3(0, 0.05, 0.05), Color(0.4, 1.0, 0.3))
+		_glow(cell, Color(0.4, 1.0, 0.3), 2.0)
+	if up:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(GOLD, 0.35)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.emission_enabled = true
+		m.emission = GOLD
+		m.emission_energy_multiplier = 0.9
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_overlay = m
+	return n
+
+
+## A glb model, turned so its barrel runs along -z, scaled so its longest side is `length`, centred.
+static func _model(n: Node3D, path: String, length: float, rot: Vector3) -> Node3D:
+	var m := Models.spawn(path)
+	if m == null:
+		return null
+	var piv := Node3D.new()
+	n.add_child(piv)
+	piv.add_child(m)
+	m.rotation_degrees = rot
+	var b := Models.bounds(piv)
+	var s := length / maxf(0.001, maxf(b.size.x, maxf(b.size.y, b.size.z)))
+	piv.scale = Vector3.ONE * s
+	piv.position = -b.get_center() * s
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return piv
+
+
+## The weapons with no CC0 model, from parts (about real size, barrel -z).
+static func _parts(n: Node3D, wname: String) -> void:
 	match wname:
-		"STAPLER":
-			_b(n, Vector3(0.12, 0.06, 0.4), Vector3(0, 0, 0), DARK)
-			_b(n, Vector3(0.1, 0.06, 0.36), Vector3(0, 0.07, 0.02), Color(0.75, 0.1, 0.1), Vector3(-6, 0, 0))
-		"STAPLE GUN":
-			_b(n, Vector3(0.12, 0.14, 0.42), Vector3(0, 0.05, 0), ORANGE)
-			_b(n, Vector3(0.1, 0.22, 0.1), Vector3(0, -0.12, 0.12), DARK, Vector3(-15, 0, 0))
-			_b(n, Vector3(0.08, 0.04, 0.12), Vector3(0, -0.01, -0.24), STEEL)
-		"FIRE EXTINGUISHER":
-			_c(n, 0.09, 0.42, Vector3(0, 0, 0), Color(0.85, 0.1, 0.1))
-			_b(n, Vector3(0.05, 0.05, 0.22), Vector3(0, 0.22, -0.08), DARK)
-			_c(n, 0.03, 0.1, Vector3(0, 0.26, 0.05), DARK)
-		"TONER GRENADES":
-			_b(n, Vector3(0.12, 0.12, 0.38), Vector3.ZERO, DARK)
-			_b(n, Vector3(0.13, 0.02, 0.1), Vector3(0, 0.07, -0.1), ORANGE)
-		"GOLF CLUB":
-			_c(n, 0.015, 0.9, Vector3(0, 0.1, 0), STEEL)
-			_b(n, Vector3(0.06, 0.08, 0.14), Vector3(0, -0.36, -0.05), DARK)
-			_c(n, 0.025, 0.22, Vector3(0, 0.46, 0), DARK)
-		"HOLE PUNCH":
-			_b(n, Vector3(0.3, 0.07, 0.16), Vector3.ZERO, STEEL)
-			_b(n, Vector3(0.28, 0.04, 0.12), Vector3(0, 0.08, 0.01), DARK, Vector3(-8, 0, 0))
-			for x in [-0.07, 0.07]:
-				_c(n, 0.025, 0.06, Vector3(x, 0.05, -0.04), DARK)
-		"T-SHIRT CANNON":
-			_c(n, 0.08, 0.55, Vector3.ZERO, Color(0.2, 0.4, 0.85), Vector3(90, 0, 0))
-			_c(n, 0.07, 0.1, Vector3(0, 0, -0.27), Color(0.95, 0.95, 0.95), Vector3(90, 0, 0))
-			_b(n, Vector3(0.08, 0.2, 0.08), Vector3(0, -0.14, 0.1), DARK)
-		"FAX MACHINE":
-			_b(n, Vector3(0.36, 0.14, 0.3), Vector3.ZERO, BEIGE)
-			_b(n, Vector3(0.26, 0.004, 0.2), Vector3(0, 0.08, 0.12), Color(1, 1, 1), Vector3(25, 0, 0))
-			_b(n, Vector3(0.08, 0.03, 0.08), Vector3(0.11, 0.085, -0.06), DARK)
-		"BIRTHDAY CAKE":
-			if Models.place(n, "food/cake-birthday", Vector3(0, -0.1, 0), Vector3(0.32, 0, 0)) == null:
-				_c(n, 0.15, 0.14, Vector3.ZERO, Color(1.0, 0.75, 0.85))
-		"SPEAKERPHONE":
-			_c(n, 0.17, 0.05, Vector3.ZERO, DARK)
-			_c(n, 0.05, 0.02, Vector3(0, 0.03, 0), Color(0.3, 0.9, 0.4))
-		"LASER POINTER":
-			_c(n, 0.018, 0.3, Vector3.ZERO, STEEL, Vector3(90, 0, 0))
-			_c(n, 0.012, 0.02, Vector3(0, 0, -0.16), Color(1, 0.1, 0.1), Vector3(90, 0, 0))
-		"PAPER SHREDDER":
-			_b(n, Vector3(0.32, 0.26, 0.2), Vector3.ZERO, DARK)
-			_b(n, Vector3(0.24, 0.01, 0.03), Vector3(0, 0.13, 0), Color(0.05, 0.05, 0.05))
-			_b(n, Vector3(0.2, 0.002, 0.14), Vector3(0, 0.2, 0.02), Color(1, 1, 1), Vector3(70, 0, 0))
-		"COFFEE CANNON":
-			_c(n, 0.09, 0.45, Vector3.ZERO, Color(0.4, 0.25, 0.15), Vector3(90, 0, 0))
-			_c(n, 0.08, 0.12, Vector3(0, 0.12, 0.08), Color(0.95, 0.95, 0.92))
-		"PARTICIPATION TROPHY":
-			_c(n, 0.07, 0.04, Vector3(0, -0.12, 0), DARK)
-			_c(n, 0.015, 0.12, Vector3(0, -0.04, 0), GOLD)
-			_c(n, 0.07, 0.1, Vector3(0, 0.06, 0), GOLD)
-		"RUBBER BAND GATLING":
+		"MINIGUN":
 			for k in 6:
 				var a := k * TAU / 6.0
-				_c(n, 0.025, 0.5, Vector3(cos(a) * 0.06, sin(a) * 0.06, 0), Color(0.85, 0.75, 0.55), Vector3(90, 0, 0))
-			_c(n, 0.1, 0.06, Vector3(0, 0, 0.2), Color(0.85, 0.2, 0.2), Vector3(90, 0, 0))
-			_b(n, Vector3(0.06, 0.16, 0.06), Vector3(0, -0.12, 0.12), DARK)
-		"LABEL MAKER":
-			_b(n, Vector3(0.13, 0.12, 0.36), Vector3(0, 0, 0.02), Color(0.95, 0.8, 0.15))
-			_b(n, Vector3(0.1, 0.02, 0.12), Vector3(0, 0.07, 0.06), DARK)
-			_b(n, Vector3(0.05, 0.03, 0.16), Vector3(0, 0.0, -0.24), Color(0.95, 0.95, 0.95))
-			_b(n, Vector3(0.08, 0.2, 0.08), Vector3(0, -0.13, 0.12), DARK, Vector3(-15, 0, 0))
+				_c(n, 0.014, 0.75, Vector3(cos(a) * 0.04, sin(a) * 0.04, -0.12), GUNMETAL, Vector3(90, 0, 0))
+			_c(n, 0.07, 0.06, Vector3(0, 0, -0.46), STEEL, Vector3(90, 0, 0))
+			_c(n, 0.075, 0.3, Vector3(0, 0, 0.3), GUNMETAL, Vector3(90, 0, 0))
+			_b(n, Vector3(0.16, 0.16, 0.2), Vector3(0.12, -0.06, 0.28), OLIVE)   # the ammo box
+			_b(n, Vector3(0.04, 0.14, 0.04), Vector3(0, 0.12, 0.25), GUNMETAL)   # the carry handle
+		"FLAMETHROWER":
+			_c(n, 0.03, 0.6, Vector3(0, 0, -0.15), STEEL, Vector3(90, 0, 0))
+			_c(n, 0.045, 0.12, Vector3(0, 0, -0.45), GUNMETAL, Vector3(90, 0, 0))
+			_c(n, 0.09, 0.32, Vector3(0, -0.08, 0.12), RED, Vector3(90, 0, 0))   # the fuel tank
+			_b(n, Vector3(0.04, 0.12, 0.05), Vector3(0, -0.08, -0.1), GUNMETAL, Vector3(-15, 0, 0))
+			var pilot := _c(n, 0.012, 0.03, Vector3(0, -0.03, -0.53), Color(0.4, 0.7, 1.0), Vector3(90, 0, 0))
+			_glow(pilot, Color(0.4, 0.7, 1.0), 3.0)
+		"CHAINSAW":
+			_b(n, Vector3(0.16, 0.2, 0.34), Vector3(0, 0, 0.18), Color(0.85, 0.45, 0.08))   # the motor
+			_b(n, Vector3(0.03, 0.09, 0.55), Vector3(0, -0.02, -0.25), STEEL)               # the bar
+			_b(n, Vector3(0.035, 0.11, 0.57), Vector3(0, -0.02, -0.25), GUNMETAL)           # the chain
+			_c(n, 0.015, 0.16, Vector3(0, 0.13, 0.1), GUNMETAL, Vector3(0, 0, 90))          # the handle
+		"BEEPER DECOY":
+			_c(n, 0.035, 0.22, Vector3.ZERO, Color(0.35, 0.36, 0.38), Vector3(90, 0, 0))   # a pipe bomb
+			for z in [-0.11, 0.11]:
+				_c(n, 0.042, 0.03, Vector3(0, 0, z), GUNMETAL, Vector3(90, 0, 0))
+			_b(n, Vector3(0.05, 0.03, 0.08), Vector3(0, 0.045, 0), Color(0.1, 0.3, 0.12))
+			var led := _c(n, 0.008, 0.01, Vector3(0, 0.065, 0.02), Color(1, 0.1, 0.05))
+			_glow(led, Color(1, 0.1, 0.05), 4.0)
+			_c(n, 0.003, 0.12, Vector3(0.02, 0.05, -0.04), RED, Vector3(0, 0, 60))   # the wires
 		_:
-			_b(n, Vector3(0.12, 0.12, 0.4), Vector3.ZERO, DARK)
-	if up:
-		for c in n.get_children():
-			for mi in c.find_children("*", "MeshInstance3D", true, false):
-				var m := StandardMaterial3D.new()
-				var base: Color = (mi.material_override as StandardMaterial3D).albedo_color if mi.material_override is StandardMaterial3D else Color.WHITE
-				m.albedo_color = base.lerp(GOLD, 0.35)
-				m.emission_enabled = true
-				m.emission = GOLD
-				m.emission_energy_multiplier = 0.6
-				mi.material_override = m
-	return n
+			_b(n, Vector3(0.05, 0.1, 0.4), Vector3.ZERO, GUNMETAL)
+			_b(n, Vector3(0.04, 0.12, 0.06), Vector3(0, -0.1, 0.12), GUNMETAL, Vector3(-15, 0, 0))
+
+
+static func _glow(node: Node3D, col: Color, e: float) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, true) + ([node] if node is MeshInstance3D else []):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = e
+		(mi as MeshInstance3D).material_override = m
 
 
 static func _b(n: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vector3.ZERO) -> Node3D:

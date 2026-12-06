@@ -24,9 +24,9 @@ const LO := Vector2(-40, -31)   # the floor's bounds (wall_in, labs)
 const HI := Vector2(40, 17)
 const WALL_H := 2.6
 const DEBRIS_D := 0.66      # how deep a debris heap is (it sticks out of the wall on both sides)
-const CARPET := Color(0.4, 0.45, 0.52)
-const TILE := Color(0.78, 0.78, 0.74)
-const OFFICE_WALL := Color(0.86, 0.84, 0.78)
+const CARPET := Color(0.26, 0.28, 0.31)        # (adult re-theme: a darker, clinical R&D floor)
+const TILE := Color(0.62, 0.65, 0.63)
+const OFFICE_WALL := Color(0.66, 0.69, 0.67)
 const DOOR_COL := Color(0.45, 0.33, 0.24)
 const STEEL := Color(0.62, 0.64, 0.68)
 
@@ -36,22 +36,22 @@ const ROOMS := [   # name, x0, x1, z0, z1
 	["BREAK ROOM", -24, -12, 5, 17],
 	["RECEPTION", -12, 12, 5, 17],
 	["RESTROOMS", 12, 24, 5, 17],
-	["COPY ROOM", 0, 12, -17, -7],
+	["PROTOTYPE LAB", 0, 12, -17, -7],
 	["IT CLOSET", 12, 24, -17, -7],
 	["CONFERENCE ROOM", -12, 0, -17, -7],
 	["CORNER OFFICE", -24, -12, -17, -7],
 	["ELEVATOR", -2, 2, 17, 21],
 	# round 4: the wings and the north band
-	["ACCOUNTING", -40, -24, -17, -7],
-	["HUMAN RESOURCES", -40, -24, 5, 17],
-	["ARCHIVES", -40, -12, -31, -17],
+	["PHARMACY", -40, -24, -17, -7],
+	["QUARANTINE", -40, -24, 5, 17],
+	["SPECIMEN VAULT", -40, -12, -31, -17],
 	["EXECUTIVE SUITE", -12, 12, -31, -17],
 	["SERVER ROOM", 12, 24, -31, -17],
 	["SALES FLOOR", 24, 40, -31, -7],
 	["MAILROOM", 24, 40, 5, 17],
 ]
 ## Short names for door signs (where a door leads)
-const SHORT := {"CUBICLE FARM": "FARM", "CONFERENCE ROOM": "CONFERENCE", "CORNER OFFICE": "CORNER OFFICE", "HUMAN RESOURCES": "HR",
+const SHORT := {"CUBICLE FARM": "FARM", "CONFERENCE ROOM": "CONFERENCE", "CORNER OFFICE": "CORNER OFFICE", "QUARANTINE": "HR",
 	"EXECUTIVE SUITE": "EXEC SUITE"}
 
 ## name, price, room a, room b, wall axis ("z" = the wall runs along x at constant z), wall coord, gap from, gap to
@@ -59,17 +59,17 @@ const SHORT := {"CUBICLE FARM": "FARM", "CONFERENCE ROOM": "CONFERENCE", "CORNER
 ## The progression from the Farm (CoD): $750 next door, $1000 a room further, $1250-1500 for the wings and the band.
 const DOORS := [
 	["CONFERENCE ROOM", 1000, FARM, CONFERENCE, "z", -7, -7, -5],
-	["COPY ROOM", 1000, FARM, COPY, "z", -7, 5, 7],
+	["PROTOTYPE LAB", 1000, FARM, COPY, "z", -7, 5, 7],
 	["CORNER OFFICE", 1250, CONFERENCE, CORNER, "x", -12, -13, -11],
 	["IT CLOSET", 1250, COPY, IT, "x", 12, -13, -11],
 	["BREAK ROOM", 750, FARM, BREAK, "z", 5, -19, -17],
 	["RECEPTION", 750, FARM, RECEPTION, "z", 5, -1, 1],
 	["RESTROOMS", 750, RECEPTION, RESTROOMS, "x", 12, 10, 12],
 	# round 4
-	["ACCOUNTING", 1250, CORNER, ACCOUNTING, "x", -24, -13, -11, "debris"],
-	["HUMAN RESOURCES", 1000, BREAK, HR, "x", -24, 10, 12],
-	["ARCHIVES", 1000, ACCOUNTING, ARCHIVES, "z", -17, -33, -31],
-	["ARCHIVES", 1250, CORNER, ARCHIVES, "z", -17, -19, -17, "debris"],
+	["PHARMACY", 1250, CORNER, ACCOUNTING, "x", -24, -13, -11, "debris"],
+	["QUARANTINE", 1000, BREAK, HR, "x", -24, 10, 12],
+	["SPECIMEN VAULT", 1000, ACCOUNTING, ARCHIVES, "z", -17, -33, -31],
+	["SPECIMEN VAULT", 1250, CORNER, ARCHIVES, "z", -17, -19, -17, "debris"],
 	["EXECUTIVE SUITE", 1500, CONFERENCE, EXEC, "z", -17, -4, -2],
 	["EXECUTIVE SUITE", 1500, COPY, EXEC, "z", -17, 2, 4],
 	["EXECUTIVE SUITE", 1250, ARCHIVES, EXEC, "x", -12, -25, -23, "debris"],
@@ -145,48 +145,49 @@ const TALL := [
 
 ## Things to buy. Wall weapons: weapon, room, x, z, yaw (facing into the room)
 const WALLBUYS := [
-	["STAPLE GUN", FARM, -15.0, -6.75, 0.0],
-	["FIRE EXTINGUISHER", FARM, 15.0, -6.75, 0.0],
-	["TONER GRENADES", RECEPTION, -11.75, 8.0, 90.0],
-	["GOLF CLUB", CORNER, -23.75, -9.5, 90.0],
-	["HOLE PUNCH", BREAK, -14.5, 5.25, 0.0],
+	["KR-45 SMG", FARM, -15.0, -6.75, 0.0],
+	["BR-3 BURST", FARM, 15.0, -6.75, 0.0],
+	["FRAG GRENADES", RECEPTION, -11.75, 8.0, 90.0],
+	["MACHETE", CORNER, -23.75, -9.5, 90.0],
+	["12G PUMP", BREAK, -14.5, 5.25, 0.0],
 	# round 4: the wings sell guns too (CoD has the same wall gun in several places)
-	["STAPLE GUN", HR, -30.0, 16.75, 180.0],
-	["LABEL MAKER", EXEC, -10.0, -30.75, 0.0],
-	["HOLE PUNCH", SALES, 39.75, -20.0, -90.0],
-	["FIRE EXTINGUISHER", MAIL, 39.75, 14.0, -90.0],
-	["TONER GRENADES", ACCOUNTING, -39.75, -9.0, 90.0],
+	["DMR-14 MARKSMAN", HR, -30.0, 16.75, 180.0],
+	["AR-7 RIFLE", EXEC, -10.0, -30.75, 0.0],
+	["MK-40 LMG", SALES, 39.75, -20.0, -90.0],
+	["KR-45 SMG", MAIL, 39.75, 14.0, -90.0],
+	["FRAG GRENADES", ACCOUNTING, -39.75, -9.0, 90.0],
 ]
 ## Perk machines (break-room snacks): perk, room, x, z, yaw
 const PERKS := [
-	["DONUT", BREAK, -23.3, 7.5, 90.0],
-	["ESPRESSO", BREAK, -23.0, 14.5, 90.0],
-	["ENERGY DRINK", BREAK, -12.7, 9.0, -90.0],
-	["OFFICE BURRITO", BREAK, -18.5, 16.6, 180.0],
-	["SECOND MONITOR", IT, 14.5, -16.5, 0.0],
-	["DRIVE-THRU FRIES", RESTROOMS, 16.5, 16.3, 180.0],
-	["SUGAR RUSH", CONFERENCE, -0.7, -9.5, -90.0],
+	["BULWARK BITTERS", BREAK, -23.3, 7.5, 90.0],
+	["TRIGGER TONIC", BREAK, -23.0, 14.5, 90.0],
+	["LAZARUS PILLS", BREAK, -12.7, 9.0, -90.0],
+	["SHOCKWAVE SCHNAPPS", BREAK, -18.5, 16.6, 180.0],
+	["PACKHORSE PORTER", IT, 14.5, -16.5, 0.0],
+	["QUICKDRAW RYE", RESTROOMS, 16.5, 16.3, 180.0],
+	["ADRENAL SHOT", CONFERENCE, -0.7, -9.5, -90.0],
 ]
-const PERK_SHORT := {"DONUT": "TAKE 5 HITS", "ESPRESSO": "SHOOT 30% FASTER", "ENERGY DRINK": "REVIVE 2X FASTER",
-	"OFFICE BURRITO": "STINK BLAST WHEN DOWN", "SECOND MONITOR": "CARRY 3 GUNS", "DRIVE-THRU FRIES": "RELOAD 2X FASTER",
-	"SUGAR RUSH": "RUN FASTER"}
-const GUN_SHORT := {"STAPLE GUN": "FULL AUTO", "FIRE EXTINGUISHER": "SPRAY, PUSHES BACK", "TONER GRENADES": "4 GRENADES",
-	"GOLF CLUB": "1-HIT SWING", "HOLE PUNCH": "SPREAD SHOT", "LABEL MAKER": "RIFLE, PIERCES"}
-const TRAP_SHORT := ["SOAKS THE FARM", "STINK CLOUD", "OPENS THE SHAFT"]
+const PERK_SHORT := {"BULWARK BITTERS": "TAKE 5 HITS", "TRIGGER TONIC": "SHOOT 30% FASTER", "LAZARUS PILLS": "REVIVE 2X FASTER",
+	"SHOCKWAVE SCHNAPPS": "SHOCKWAVE WHEN DOWN", "PACKHORSE PORTER": "CARRY 3 GUNS", "QUICKDRAW RYE": "RELOAD 2X FASTER",
+	"ADRENAL SHOT": "RUN FASTER"}
+const GUN_SHORT := {"KR-45 SMG": "SMG, FULL AUTO", "BR-3 BURST": "3-ROUND BURST", "FRAG GRENADES": "4 GRENADES",
+	"MACHETE": "1-HIT SWING", "12G PUMP": "PUMP SHOTGUN", "AR-7 RIFLE": "ASSAULT RIFLE", "DMR-14 MARKSMAN": "MARKSMAN, PIERCES",
+	"MK-40 LMG": "100-ROUND LMG"}
+const TRAP_SHORT := ["SOAKS THE FLOOR", "GAS CLOUD", "OPENS THE SHAFT"]
 
 
-## Snack machine colours (the HUD's perk icons use the same ones)
-const PERK_COL := {"DONUT": Color(0.95, 0.55, 0.7), "ESPRESSO": Color(0.35, 0.22, 0.15), "ENERGY DRINK": Color(0.2, 0.75, 0.35),
-	"OFFICE BURRITO": Color(0.9, 0.65, 0.25), "SECOND MONITOR": Color(0.25, 0.35, 0.6), "DRIVE-THRU FRIES": Color(0.95, 0.2, 0.15),
-	"SUGAR RUSH": Color(0.65, 0.4, 0.9)}
+## Perk machine colours (the HUD's perk icons use the same ones)
+const PERK_COL := {"BULWARK BITTERS": Color(0.62, 0.1, 0.08), "TRIGGER TONIC": Color(0.88, 0.58, 0.12), "LAZARUS PILLS": Color(0.25, 0.7, 0.4),
+	"SHOCKWAVE SCHNAPPS": Color(0.2, 0.45, 0.88), "PACKHORSE PORTER": Color(0.38, 0.24, 0.13), "QUICKDRAW RYE": Color(0.1, 0.62, 0.62),
+	"ADRENAL SHOT": Color(0.58, 0.25, 0.8)}
 const BREAKER := Vector2(23.6, -12.5)
 const COPIER := Vector2(8.5, -14.3)          # where you stand to use it
 const BOX_SPOTS := [[CONFERENCE, -10.5, -15.8], [CORNER, -14.0, -15.8], [BREAK, -16.5, 7.0], [RESTROOMS, 19.5, 7.2],
 	[ARCHIVES, -26.0, -29.8], [EXEC, 0.0, -29.8], [SALES, 28.0, -29.8], [HR, -37.0, 6.2]]
 ## Traps: name, room, panel x, z, zone centre x, z, zone radius
 const TRAPS := [
-	["FIRE ALARM", FARM, 23.65, -0.5, 0.0, -1.0, 0.0],
-	["MICROWAVED FISH", BREAK, -21.0, 12.4, -18.0, 5.0, 2.6],
+	["DECON SHOWERS", FARM, 23.65, -0.5, 0.0, -1.0, 0.0],
+	["NERVE GAS", BREAK, -21.0, 12.4, -18.0, 5.0, 2.6],
 	["SHAFT DOORS", RECEPTION, -9.5, 16.6, -7.0, 15.9, 0.0],
 ]
 const SHAFT_LO := Vector2(-8.4, 14.9)
@@ -366,7 +367,7 @@ static func box_start(s: int) -> int:
 ## 2026-12-05). --deadline-perks=fixed / DEADLINE_PERKS=fixed on the server keeps the classic spots (=shuffle forces
 ## it on). Only the names move: the 7 machine spots stay, so no snack ends up behind a door a spot didn't have.
 const PERK_SHUFFLE := true
-const PERK_CORE := ["DONUT", "ESPRESSO"]   # Juggernog / Double Tap: one of them within $1000 of doors
+const PERK_CORE := ["BULWARK BITTERS", "TRIGGER TONIC"]   # Juggernog / Double Tap: one of them within $1000 of doors
 const PERK_CORE_MAX := 1000
 const PERK_TRIES := 20
 
@@ -408,7 +409,7 @@ static func perk_order_ok(names: Array) -> String:
 			return "%s behind a $1500 door" % names[i]
 		if PERK_CORE.has(names[i]) and int(cost[r]) <= PERK_CORE_MAX:
 			core = true
-	return "" if core else "no DONUT / ESPRESSO within $%d" % PERK_CORE_MAX
+	return "" if core else "no BULWARK BITTERS / TRIGGER TONIC within $%d" % PERK_CORE_MAX
 
 
 ## Every peer: restyle the snack machines (out.perks from build()) for these names: colour + the panel.
@@ -638,10 +639,12 @@ static func _furniture(m: Node3D) -> Array:
 	if not Net.dedicated:
 		_new_rooms_dressing(m)
 	Build.box(m, Vector3(5.8, 0.8, 1.8), Vector3(-6, 0.4, -12), Color(0.45, 0.3, 0.2))          # conference table
-	Build.box(m, Vector3(2.8, 1.5, 1.8), Vector3(8.5, 0.75, -16.0), Color(0.88, 0.88, 0.86))    # the Big Copier
+	Build.box(m, Vector3(2.8, 1.5, 1.8), Vector3(8.5, 0.75, -16.0), Color(0.24, 0.26, 0.28))    # THE AUGMENTOR (CoD's Pack-a-Punch)
 	if not Net.dedicated:
-		Build.box(m, Vector3(1.6, 0.2, 1.2), Vector3(8.5, 1.6, -16.0), Color(0.25, 0.28, 0.3), Vector3.ZERO, false)
-		Build.label(m, "THE BIG COPIER", Vector3(8.5, 1.25, -15.08), 34, Color(0.15, 0.15, 0.2), false).outline_size = 0
+		Build.box(m, Vector3(1.6, 0.2, 1.2), Vector3(8.5, 1.6, -16.0), Color(0.1, 0.11, 0.12), Vector3.ZERO, false)
+		Build.box(m, Vector3(2.82, 0.06, 1.82), Vector3(8.5, 1.1, -16.0), Color(0.85, 0.6, 0.1), Vector3.ZERO, false)   # a hazard stripe
+		Build.label(m, "THE AUGMENTOR", Vector3(8.5, 1.3, -15.08), 34, Color(0.95, 0.75, 0.2), false).outline_size = 0
+		Build.label(m, "SMUCKCORP DEFENSE R&D", Vector3(8.5, 0.85, -15.08), 20, Color(0.8, 0.8, 0.8), false).outline_size = 0
 	for zc in [-10.5, -14.5]:
 		Build.box(m, Vector3(3.8, 2.1, 0.9), Vector3(21, 1.05, zc), Color(0.15, 0.16, 0.2))        # server racks
 	Build.box(m, Vector3(3.8, 0.85, 1.8), Vector3(-18, 0.425, -12), Color(0.35, 0.22, 0.14))   # boss's desk
@@ -692,16 +695,19 @@ static func _furniture(m: Node3D) -> Array:
 		for wb in WALLBUYS:
 			# (CoD's chalk outline) the gun itself hangs on the sticky note, its name and what it does under it
 			var pos := Vector3(wb[2], 1.45, wb[3])
-			var note := Build.box(m, Vector3(1.3, 1.0, 0.04), pos, Color(1.0, 0.92, 0.35), Vector3(0, wb[4], 0), false)
+			# (adult re-theme: a dark weapon-rack board with the real gun on two pegs, not a sticky note)
+			var note := Build.box(m, Vector3(1.4, 1.0, 0.04), pos, Color(0.12, 0.12, 0.13), Vector3(0, wb[4], 0), false)
 			var gun := Gunlook.make(str(wb[0]))
 			note.add_child(gun)
-			gun.position = Vector3(0, 0.22, 0.12)
+			gun.position = Vector3(0, 0.2, 0.1)
 			gun.rotation_degrees = Vector3(0, 90, 0)
-			gun.scale = Vector3.ONE * 1.5
-			var l := Build.label(note, wb[0], Vector3(0, -0.12, 0.04), 30, Color(0.2, 0.15, 0.1), false)
+			gun.scale = Vector3.ONE * (1.0 if str(wb[0]) != "FRAG GRENADES" else 2.2)
+			for px in [-0.25, 0.25]:
+				Build.box(note, Vector3(0.03, 0.03, 0.1), Vector3(px, 0.12, 0.06), Color(0.5, 0.5, 0.52), Vector3.ZERO, false)
+			var l := Build.label(note, wb[0], Vector3(0, -0.14, 0.04), 30, Color(0.92, 0.9, 0.85), false)
 			l.pixel_size = 0.0055
 			l.outline_size = 0
-			var l2 := Build.label(note, str(GUN_SHORT.get(wb[0], "")), Vector3(0, -0.3, 0.04), 22, Color(0.35, 0.25, 0.15), false)
+			var l2 := Build.label(note, str(GUN_SHORT.get(wb[0], "")), Vector3(0, -0.32, 0.04), 22, Color(0.95, 0.7, 0.25), false)
 			l2.pixel_size = 0.0055
 			l2.outline_size = 0
 		Build.box(m, Vector3(0.12, 1.0, 0.8), Vector3(BREAKER.x + 0.3, 1.3, BREAKER.y), Color(0.3, 0.32, 0.35), Vector3.ZERO, false)   # (POWER: its LED)

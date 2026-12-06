@@ -11,6 +11,7 @@ VOICEVOX:冥鳴ひまり
 VOICEVOX:玄野武宏
 VOICEVOX:麒ヶ島宗麟
 lw_*, dl_*, kart_lap, kart_final, kart_finish, cs_* (Lunch Wars combat, Deadline guns and coworkers, kart laps, casino cards / chips / roulette): Kenney CC0 packs (Impact Sounds, RPG Audio, Casino Audio, Digital Audio) and sounds synthesized for SmuckoDome (tools/gen_combat_sfx.py), CC0.
+dl_pistol, dl_smg, dl_rifle, dl_shotgun (remade 2026-12-05), dl_sniper, dl_magnum, dl_minigun, dl_rocket, dl_flame, dl_explosion, dl_reload_start (Deadline's real weapons): synthesized for SmuckoDome (tools/gen_deadline_guns.py: muzzle blast, thump, supersonic crack, action click, room reverb), CC0.
 Sound pass 2026-12-04 (tools/gen_game_sfx.py), all CC0:
   from Kenney packs (Impact Sounds, Sci-Fi Sounds, RPG Audio, Interface Sounds, Foley Sounds), trimmed and level-matched:
   veh_crash_metal, veh_crash_cart, veh_crash_wood, veh_crash_tub, ltw_fire, ltw_hit, ltw_splash, ltw_stun, ltw_chill,

@@ -243,3 +243,54 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
   the host, a `--join` client and a late joiner all show the classic machines (the seed goes out as `_c_seed`, the
   box still starts where the seed says).
 - `deadline_shift` now reports `perks_bought` (and `perk_order` when shuffled).
+
+# Adult re-theme (2026-12-05)
+
+The owner: "more adult and with actual weapons, not office supplies". The layout, rooms, doors, procgen box start, perk shuffle, economy, rounds, overtime, downs,
+bots and net play are unchanged; the names, looks, sounds, weapon roster changed.
+
+**Setting.** Floor 13 of SmuckCorp Tower is now SmuckCorp Biodefense's R&D floor: a trial compound got out
+and the staff turned. Darker, clinical walls and carpet, blood stains, the R&D floor's colours. Rooms renamed where the old name was a joke: Copy Room
+-> PROTOTYPE LAB, Accounting -> PHARMACY, Human Resources -> QUARANTINE, Archives -> SPECIMEN VAULT.
+
+**Weapons** (WEAPONS in game.gd; models in models/weapons, CC0, models/CREDITS.txt; sounds synthesized by
+tools/gen_deadline_guns.py, CC0, audio/CREDITS.txt). Old -> new:
+
+| Old | New | Where | Role |
+|---|---|---|---|
+| STAPLER | P9 PISTOL | start | 9 mm sidearm (last stand too) |
+| STAPLE GUN | KR-45 SMG | Farm W wall $500, Mailroom | fast, short reach |
+| (new) | BR-3 BURST | Farm E wall $750 | 3-round burst rifle |
+| HOLE PUNCH | 12G PUMP | Break Room wall $1000 | pump shotgun, 8 pellets |
+| LABEL MAKER | AR-7 RIFLE | Exec Suite wall $1200 | assault rifle, pierces 2 |
+| (new) | DMR-14 MARKSMAN | Quarantine wall $1500 | marksman, 260 dmg, pierces 4, 45 m |
+| (new) | MK-40 LMG | Sales Floor wall $1750 | 100-round LMG |
+| TONER GRENADES | FRAG GRENADES | Reception, Pharmacy | lethal (own key) |
+| GOLF CLUB | MACHETE | Corner Office wall $1500 | 1-hit melee |
+| FIRE EXTINGUISHER | FLAMETHROWER | box | cone of fire (was a wall buy) |
+| T-SHIRT CANNON | .50 HAND CANNON | box | revolver, pierces 3 |
+| RUBBER BAND GATLING | MINIGUN | box | 20 rounds a second |
+| (new) | ROCKET LAUNCHER | box | 900 + a 3.6 m blast |
+| PAPER SHREDDER | CHAINSAW | box | held melee, overheats |
+| BIRTHDAY CAKE | BEEPER DECOY | box | the monkey bomb: draws them in, then blows |
+| SPEAKERPHONE | SONIC CANNON | box | knockback cone, your voice to the floor |
+| LASER POINTER | FLARE GUN | box | they chase the flare |
+| PARTICIPATION TROPHY | DUD GRENADE | box | the joke roll |
+| COFFEE CANNON | THE MELTDOWN | box | wonder weapon: plasma splash |
+| FAX MACHINE | RIPSAW DISC | box | wonder weapon: a thrown saw blade that comes back |
+
+**Upgrades.** THE BIG COPIER -> THE AUGMENTOR ($3000). Upgraded names: MERCY KILLER, BULLET HOSE, TRIPLE TAP,
+MEAT GRINDER, AR-7 REAPER, HEADHUNTER, DEATH METAL, CLUSTER FRAGS, BUTCHER'S BILL, JUDGE AND JURY,
+DRAGON'S BREATH, LEAD STORM, WARHEAD, THE DISMEMBERER, DINNER BELL, BANSHEE, SIGNAL FIRE, STILL A DUD,
+CRITICAL MASS, WIDOWMAKER.
+
+**Perks** (drinks, pills, stims): DONUT -> BULWARK BITTERS, ESPRESSO -> TRIGGER TONIC, ENERGY DRINK ->
+LAZARUS PILLS, OFFICE BURRITO -> SHOCKWAVE SCHNAPPS, SECOND MONITOR -> PACKHORSE PORTER, DRIVE-THRU FRIES ->
+QUICKDRAW RYE, SUGAR RUSH -> ADRENAL SHOT. Worn as a small bottle / pill jar / injector.
+
+**Box, power-ups, specials, traps, enemies.** SECRET SANTA -> the BLACK BUDGET crate (OUT OF OFFICE ->
+REDACTED, RE-GIFTED -> FINDERS KEEPERS). SUPPLY ORDER -> AMMO CACHE, CASUAL FRIDAY -> HAZARD PAY, PINK SLIP ->
+KILL ORDER, ALL-HANDS MEETING -> AIRSTRIKE, FACILITIES -> LOCKDOWN, BUDGET SURPLUS -> LIQUIDATION. FIRE DRILL
+-> CONTAINMENT BREACH. Traps: FIRE ALARM -> DECON SHOWERS, MICROWAVED FISH -> NERVE GAS, SHAFT DOORS stays.
+INTERN -> INFECTED, REPLY-ALL -> BLOATER, IT GUY -> CHARGER, MIDDLE MANAGER -> DRAGGER, TEMP -> TEST SUBJECT,
+THE CEO -> PATIENT ZERO. Grey-green rotten skin, red eyes, a blood burst on death.
