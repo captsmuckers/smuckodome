@@ -37,19 +37,54 @@ static func places(sets: Array) -> String:
 	return ", ".join(out)
 
 
-## Every other line worth showing (sounds, models...), per file.
+## Every other line worth showing (sounds, models...), per file. (CC BY model blocks: MODELS (CC BY) shows them.)
 static func other_lines() -> Array:
 	var out: Array = []
 	for path in FILES:
 		var skip := false   # (audio/CREDITS.txt's music block: the MUSIC part of the page shows it)
+		var cc_by := false
 		for line: String in _lines(path):
+			if not line.begins_with("- "):
+				cc_by = _is_cc_by(line)
 			if line.begins_with("# music begin"):
 				skip = true
 			elif line.begins_with("# music end"):
 				skip = false
-			elif not line.begins_with("#") and not skip:
+			elif not line.begins_with("#") and not skip and not cc_by:
 				out.append(line)
 	return out
+
+
+## Models under an attribution licence (CC BY), from the model CREDITS.txt files: a block is a header line
+## naming the licence ("... CC BY 3.0, https://creativecommons.org/...") and "- file: "Title" by Author (url)"
+## lines. -> [{title, author, url, where, licence, licence_url}]. Shown where players see them (CC BY asks it).
+static func cc_by_models() -> Array:
+	var out: Array = []
+	var re_item := RegEx.create_from_string("^- [^:]+: \"([^\"]+)\" by (.+?) \\((https?://[^)]+)\\)")
+	var re_lic := RegEx.create_from_string("CC BY (\\d\\.\\d)")
+	var re_url := RegEx.create_from_string("https://creativecommons\\.org/licenses/by/[0-9.]+/?")
+	for path in FILES:
+		if not str(path).begins_with("res://models"):
+			continue
+		var head := {}
+		for line: String in _lines(path):
+			if not line.begins_with("- "):
+				head = {}
+				if _is_cc_by(line):
+					var lm := re_lic.search(line)
+					var um := re_url.search(line)
+					head = {"where": line.get_slice(" (", 0).trim_suffix(":"), "licence": "CC BY " + (lm.get_string(1) if lm else "3.0"),
+						"licence_url": um.get_string() if um else ""}
+			elif not head.is_empty():
+				var m := re_item.search(line)
+				if m:
+					out.append({"title": m.get_string(1), "author": m.get_string(2), "url": m.get_string(3),
+						"where": head.where, "licence": head.licence, "licence_url": head.licence_url})
+	return out
+
+
+static func _is_cc_by(line: String) -> bool:
+	return line.contains("CC BY") or line.contains("CC-BY")
 
 
 static func _lines(path: String) -> Array:
@@ -91,6 +126,16 @@ static func page() -> Control:
 		_text(v, str(LICENCE_TEXT.get(lic, lic)), 14, UI.INK)
 		_text(v, str(rows[0].licence_url), 14, UI.INK)
 	_text(v, "Some tracks are trimmed, faded and volume-matched.", 13, UI.MUTED)
+	# Attribution models (CC BY): the same layout as the music, title + author, where, licence, link
+	var models := cc_by_models()
+	if not models.is_empty():
+		_head(v, "MODELS (CC BY)")
+		for r in models:
+			var l2 := _text(v, "\"%s\" %s" % [r.title, r.author], 15, UI.INK)
+			l2.tooltip_text = str(r.url)
+			_text(v, "    %s  ·  %s" % [r.where, r.url], 13, UI.MUTED)
+			_text(v, str(LICENCE_TEXT.get(r.licence, r.licence)), 14, UI.INK)
+			_text(v, str(r.licence_url), 14, UI.INK)
 	_head(v, "SOUNDS AND MODELS")
 	for line in other_lines():
 		_text(v, line, 14, UI.INK)
