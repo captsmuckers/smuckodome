@@ -10,6 +10,13 @@ So this screen **replaces** today's pre-game (`scripts/pregame.gd`, the 30 s fly
 chips). It is the one place where the group decides practice or the real match, bots, the map / track / cup and every
 other per-mode option. The yard vote picks **the game only**.
 
+**Owner answers (2026-12-05, second round), now in this doc:**
+- **No fly-over backdrop** ("the gameplay example will be in a clip on screen"): a plain themed background (1.1, 2).
+- **Practice is all or nothing** ("everyone practices or nobody; let the host pick it or a vote"): 1.4.
+- **Decided as designed:** the start rules (1.3), host-only settings plus the everyone-votes MAP row with READY reset
+  on game-changing settings (1.2, 1.3), settings remembered per server per mode plus RESET (4.4).
+- **Still open:** what goes in the MORE slot, and the ~30-35 MB clip download (section 6).
+
 **Status: design only, nothing built.** This is an approved exception to the diegetic-UI rule
 (`smuckodome-diegetic-ui`: no screen text lines, info lives on machines). The owner asked for this one menu-style
 screen. Everything else stays diegetic, and the screen keeps text short: a goal line, a scoring line and labels.
@@ -26,56 +33,63 @@ Sections: 1 flow, 2 layout, 3 the clip, 4 settings schema and every mode's setti
 ## 1. Flow
 
 ```
-YARD ──vote picks the game──▶ level loads (server) ──▶ PRE-MATCH SCREEN ◀──────────┐
-                                                        │      │                     │
-                                                        │      └─ PRACTICE (opt-in) ─┘  each practicer comes back
-                                                        │         on the real level     when they press READY
-                                                        ▼
-                                           everyone READY (or host START, or the clock)
-                                                        │
-                                                MATCH IN 5..1
-                                                        ▼
-                                    level (re)loads with the final settings ──▶ MATCH ──▶ RESULTS ──▶ YARD
+YARD ──vote picks the game──▶ PRE-MATCH SCREEN ◀─────────────────────────────────┐
+                                     │      │                                          │
+                                     │      └─ PRACTICE (host, or a vote passes) ──────┘  everyone goes in together,
+                                     │         on the real level with the settings       everyone comes back together
+                                     ▼                                                    (host, a vote, or the cap)
+                        everyone READY (or host START, or the clock)
+                                     │
+                             MATCH IN 5..1
+                                     ▼
+                 level builds with the final settings ──▶ MATCH ──▶ RESULTS ──▶ YARD
 ```
 
 ### 1.1 What replaces what
-- `game._state "intro"` (pregame.gd) becomes the **pre-match** state. The fly-over (`scripts/flyover.gd`) stays, as the
-  dimmed backdrop behind the screen's panels, so the loaded map is visible around the clip.
+- `game._state "intro"` (pregame.gd) becomes the **pre-match** state. **No fly-over** (owner: the clip shows the game):
+  the screen sits on a plain themed background (theme.gd's dark panel colour with the mode's vote picture, blurred and
+  darkened, as a faint texture). `scripts/flyover.gd` is no longer used before a match.
 - pregame.gd's machinery is kept and renamed (`scripts/prematch.gd`): the ready set, the practice warm-up (cap,
   warnings, restart on the mode's own end, `practice_reset()`, IT turns put back, no pay or records), `replay_level`
   (same level, same teams), the map-switch reload, `--no-intro`, and the lab hooks.
-- What changes: practice becomes **opt-in per player** (1.4); the 30 s hard clock becomes a soft clock (1.5); the
-  PRACTICE vote and the host's PRACTICE ON / OFF switch go away (nobody is ever forced into practice, so no switch is
-  needed); the MAP VOTE row becomes the MAP setting (votable, 4.1).
-- **Bodies:** nobody is spawned while the screen is up, except practicers (1.4). The level is built behind it so the
-  fly-over and a switch of map are cheap. Voice: everyone hears everyone (as on the results screen).
+- What changes: practice is still a group choice, but the host's call works at once and anyone can call a vote
+  (1.4); the 30 s hard clock becomes a soft clock (1.5); the host's PRACTICE ON / OFF switch in the vote menu goes
+  away (practice only happens when the host or a majority asks, so no switch is needed); the MAP VOTE row becomes
+  the MAP setting (votable, 4.1).
+- **The level is built once, when it's needed.** With no fly-over, nothing has to be on screen behind the panels, so
+  map / level settings don't trigger reloads while people change them: the level builds with the settled values
+  when practice or the match starts (the mode still loads as today, so game.gd's state machine doesn't change; a
+  different MAP / LEVEL / TYPE is applied by the existing map-switch reload, once). The `PREVIEW_HOLD` preview reload
+  goes away.
+- **Bodies:** nobody is spawned while the screen is up. Voice: everyone hears everyone (as on the results screen).
 
 ### 1.2 Who changes settings
+**Decided (owner, 2026-12-05).**
 - **The host edits; everyone sees.** The host (`Net.host_id`) gets live controls on the settings panel; everyone else
   sees the same panel read-only, with the current value of each row. A row the host just changed flashes for 1 s for
   everyone, so a quiet change can't slip past.
 - **The map is the exception: everyone votes on it**, as today (map_vote.gd: cards greyed by head count, RANDOM, the
-  host's LOCK). In the schema that is a `votable` flag (4.1); the host can mark any other row votable later if the
-  group wants (open question 1).
+  host's LOCK). In the schema that is a `votable` flag (4.1), so another row could be made votable later.
 - **Suggest:** a non-host can click a read-only row to send a one-line "Ann wants ROUNDS: BEST OF 5" chip to the host's
   panel (a ping, not a vote; 10 s cooldown). Cheap, and keeps the host in charge without "shouting over voice".
 - The server validates every change (4.3): only the acting host, values in range, legal for the head count.
 
 ### 1.3 Ready-up rules
-Each person's portrait shows one of four states:
+**Decided (owner, 2026-12-05):** all ready → 5 s, more than half ready → 20 s, host START, bots count as ready, and
+READY resets when a game-changing setting changes.
+
+Each person's portrait shows one of three states:
 
 | State | How | Portrait |
 |---|---|---|
 | **Not ready** | the default | grey |
 | **READY** | {vote} (V / Y), or click READY | green, lit |
-| **Practicing** | click PRACTICE (or {use} on it with a pad) | orange, a "running" badge, the live practice clock |
 | **Bot** | bots always count as ready | dim, BOT tag |
 
 - **Everyone READY** (people only; bots and spectators don't count) starts **MATCH IN 5..1**. An un-ready cancels it.
 - **Most ready:** once more than half the people are READY, the soft clock drops to **20 s** for the rest
   (shown as "STARTING IN 20" over the ready bar). One slow person can't hold six people on a menu.
-- **Host START** (a button only the host sees): MATCH IN 5..1 at once, ready or not. Practicers see the countdown in
-  their practice HUD, as today's host start does.
+- **Host START** (a button only the host sees): MATCH IN 5..1 at once, ready or not.
 - **Keys:** never Space or Enter for READY (the vote menu learned that: accidental presses). {vote} is the ready key, as
   it is in today's practice. Mouse: click. Pad: the menu convention (D-pad / stick moves focus, A presses, B backs out,
   LB / RB switch the right-hand tabs).
@@ -83,40 +97,52 @@ Each person's portrait shows one of four states:
   bots), every READY person drops back to not-ready and the row flashes. Cosmetic rows (none yet) wouldn't. This stops
   "we all readied for best of 3 and the host made it best of 7".
 
-### 1.4 Practice: opt-in, on the real level, then back to the screen
-- **Who practices:** only those who click PRACTICE. Everyone else stays on the screen (reading, changing settings,
-  watching the clip). The screen's backdrop can switch from the fly-over to a **live spectator view of the practice**
-  (a small "WATCH PRACTICE" toggle on the clip panel), so waiting people can see their friends flail.
-- **What practice is:** today's warm-up, unchanged: the real level and rules, the mode's own end restarts it, it pays and
-  records nothing, the 5 min cap with 1:00 and 0:10 warnings. The mode spawns only practicers (the non-practicers are
-  benched the way round_mode benches joiners: `mode.players()` leaves them out). Modes whose bots fill empty slots
-  (kart CPUs, Deadline / Sentai fillers, the shared bots hook) fill them in practice too, so a solo practice of a team
-  game is still playable. A mode that truly can't run with one person declares `practice_min` (default 1); below it the
-  PRACTICE button says NEEDS 2 and waits for a second volunteer.
-- **Back to the screen:** a practicer presses {vote} (READY), or picks **Back to the pre-match** in the pause menu (the
-  rename agent's practice pause menu "Start match" + "Back to the yard" gains this third item; "Start match" stays
-  host-only and starts the countdown). They fade out of the level (their body is despawned) and land on the screen
-  with their portrait READY. The cap running out sends every practicer back the same way.
-- **Settings while people practice:** practice always runs the settings that were current when it started. Changes
-  queue up and apply at the real match (which always reloads the level anyway). A **map** change while people practice
-  shows "MAP CHANGED: practice is on the old map" on the practicers' HUD; the practice keeps going.
-- **The real match after practice** reloads the level with the final settings and the same teams, and starts at once
-  (no second screen: everyone just saw it), as today's after-practice path does.
+### 1.4 Practice: everyone or nobody
+Owner: "Everyone practices or nobody. Let the host pick it or a vote." Practice is today's warm-up (the real level and
+rules, the mode's own end restarts it, it pays and records nothing, the 5 min cap with 1:00 and 0:10 warnings,
+`practice_reset()`, IT turns put back), for the whole group at once.
+
+- **Going in:**
+  - **The host** presses PRACTICE: everyone goes in at once (a 3 s "PRACTICE IN 3..1" so nobody is surprised).
+  - **Anyone else** pressing PRACTICE starts a **practice vote**: a 15 s banner over the ready bar, "Ann wants
+    PRACTICE", with YES / NO buttons (mouse, or pad focus + A). The caller counts as YES. **More than half of the
+    people** voting yes passes it (bots and spectators don't vote), and everyone goes in. Fewer, or the 15 s run out:
+    it fails, with a 30 s cooldown before that person can call it again. The host pressing PRACTICE during the vote
+    passes it at once. Same rule as today's practice vote (`pregame.wants_practice`: more than half).
+  - Going in clears every READY: the start decision is made fresh after practice.
+- **In practice:** everyone is in the level, so the mode runs exactly as today's practice does (no benching, no
+  partial rosters). The practice HUD keeps PRACTICE m:ss; the READY n/N chips go away (readying happens back on the
+  screen), and the {vote} key in practice now means "vote to end practice" (below), so the per-mode {vote}
+  give-ups that exist today (Deadline, Lunch Wars, Tower Wars) still apply.
+- **Coming back, together:**
+  - **The host** picks **Back to the pre-match** in the pause menu (it replaces today's practice "Start match"; the
+    rename agent's "Back to the yard" stays).
+  - **Anyone** can call an **end-practice vote** with {vote} (V / Y) or the same pause-menu item: more than half
+    yes ends it. This reuses the end-match vote machinery (`game.end_request`, `_endvote_*`), which already runs in
+    practice.
+  - **The cap** (5 min) ends it.
+  - Every one of these sends the whole group back with a 3 s "BACK TO THE SCREEN" countdown. Bodies are despawned,
+    the screen opens again with the same settings, everyone not ready, and the soft clock reset.
+- **Settings during practice:** the host can't change settings while practice runs (the panel isn't on screen).
+  Practice runs the settings that were current when it started; the host can change them back on the screen.
+- **After practice the match goes through the screen again** (unlike today's straight-on start), because that's where
+  READY and START live. Everyone has just seen the level, so in the usual case it's V, V, V and MATCH IN 5.
 
 ### 1.5 The clock and timeouts
 - **Soft clock:** 90 s from when the screen opens (today's 30 s is too short once there are settings to read). Shown
   small in the corner, not as a big countdown.
 - **The host touching settings** keeps at least 30 s on the clock (so the host isn't racing it).
 - **Most ready:** 20 s (1.3). **Everyone ready:** MATCH IN 5. **Hard cap:** 4 minutes, then the match starts with
-  the current settings, whoever is ready. Practice has its own 5 min cap; while anyone practices, the screen's clock
-  waits for practice (it can't run out under them).
+  the current settings, whoever is ready. The clock pauses during practice (which has its own 5 min cap) and
+  restarts at 90 s when the group comes back.
 - When the clock runs out the match starts; nobody is kicked or benched for not readying.
 
 ### 1.6 Late joiners and spectators
 - **Joins while the screen is up:** a new grey portrait; the head count re-checks the settings (4.3: a map that no
   longer suits is greyed, AUTO rows re-resolve). A join does **not** cancel MATCH IN 5..1 (that would let a reconnect
   loop stall the start); the joiner enters the match through the mode's normal late-join rules.
-- **Joins during practice:** they land on the screen like everyone else and can click PRACTICE.
+- **Joins during practice:** they join the practice like today's late joiners, and come back to the screen with
+  everyone else.
 - **Joins during the match:** the mode's own late-join rules, unchanged (no screen).
 - **Spectators** (the watch menu, `Net` audience that isn't a player) see the whole screen read-only, with no portrait
   and no READY; they are never counted.
@@ -160,8 +186,8 @@ Safe-area margins as the HUD uses them.
 │              ▶  CLIP (16:9, looping, muted)            │  [LMB]   Fire                        │
 │                 1056 x 594                             │  [RMB]   Aim down sights             │
 │                                                       │  [ R ]   Reload                      │
-│        HOW IT PLAYS  ·  THE MAP  ·  WATCH PRACTICE     │  [ C ]   Crouch / slide              │
-│        (the clip / live fly-over / live practice)     │  [Shift] Sprint                      │
+│        HOW IT PLAYS  ·  THE MAP (kart, map modes)       │  [ C ]   Crouch / slide              │
+│        (the clip / the track preview or map card)     │  [Shift] Sprint                      │
 │                                                       │  [ Tab ] Scoreboard                  │
 │                                                       │                                      │
 ├───────────────────────────────────────────────────────┤  (SETTINGS tab, host view)          │
@@ -171,17 +197,20 @@ Safe-area margins as the HUD uses them.
 │                                                       │  TEAMS      ◀ AUTO BALANCE ▶        │
 │  [ MORE: tips & rules ]                                │  [ RESET ]        Ann wants: 5 rnds │
 ├───────────────────────────────────────────────────────┴──────────────────────────────────────┤
-│  ALL READY?   (☺)(☺)(☺)(☻)(☻)(▷)(☺)(B)        5 / 7 ready          [ PRACTICE ]  [ READY V ] │
-│               green=ready grey=not  ▷=practicing  B=bot                     (host) [ START ] │
+│  ALL READY?   (☺)(☺)(☺)(☻)(☻)(☺)(B)           5 / 7 ready          [ PRACTICE ]  [ READY V ] │
+│               green=ready  grey=not ready  B=bot      (vote: "Ann wants PRACTICE"  YES / NO) │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Title bar:** the mode name (META "name" / lobby GAMES), its tags (type, length, player range: the same tags as the
   vote tile), and the small soft clock.
-- **Clip (left, about 55% width):** 3 tabs under it. **HOW IT PLAYS** = the mode's video clip (section 3). **THE MAP** =
-  the live fly-over of the loaded level (flyover.gd, rendered into the panel: a camera into a SubViewport sharing
-  the main World3D, so it costs one extra camera, not a second world). For kart this tab uses the kart agent's
-  track-preview component instead. **WATCH PRACTICE** shows only while someone practices (a spectator camera on them).
+- **Background:** plain and themed (1.1), no fly-over.
+- **Clip (left, about 55% width):** **HOW IT PLAYS** = the mode's video clip (section 3), always. **THE MAP** is a
+  second tab **only where it adds something** (my call): for **kart** it's the kart agent's animated track preview
+  of the selected track or cup (it follows the TRACK / CUP row); for the **map-vote modes** (paintball, later
+  artillery) it's the selected map's card picture (`ui/levels/paintball_<id>.png`, the map vote's pictures), larger.
+  If the kart preview component turns out to work on any level, paintball can switch to it later. Procgen modes get
+  no MAP tab (the level is generated at start; a picture would be wrong). Modes with one map show only the clip.
 - **Goal line (★)** = intros.gd `goal`. **Scoring line (●)** = a new card key `score` (one line: how you win and the
   one penalty worth knowing). It reads the current settings: "Best of 3" becomes "Best of 5" if the host changes it
   (token `{rounds}` etc., filled from the settings dictionary).
@@ -200,7 +229,8 @@ Safe-area margins as the HUD uses them.
     person to the other team, or press SHUFFLE; AUTO BALANCE is the default. 1 vs All modes show "IT: ..." here (4.2).
     The artillery mode shows squad names here.
 - **Ready bar (bottom):** portraits (`scripts/ui/portrait.gd`, already used on results) with the state ring (1.3),
-  "n / N ready", PRACTICE, READY ({vote} chip), and the host's START.
+  "n / N ready", PRACTICE (the host: go now; anyone else: call a vote, then the YES / NO banner), READY ({vote}
+  chip), and the host's START.
 - **Phone-width / small windows:** not a concern (PC game), but at 1280x720 the right panel drops to 40% and the goal
   lines wrap to 2 lines each, no more.
 
@@ -220,10 +250,10 @@ Safe-area margins as the HUD uses them.
 | Goes stale | When the mode's look changes (re-record) | Never | Never |
 
 ### 3.2 Recommendation
-**Pre-rendered Theora clips for HOW IT PLAYS, plus the live fly-over / kart flythrough for THE MAP.** The video shows
-how the game plays, which is the point of the Mario Party clip. The live map view shows the *actual* level or track
-the settings picked (a clip can't, since procgen and maps vary). The kart flythrough component is reused in the kart
-TRACK / CUP rows and THE MAP tab, not built twice.
+**Pre-rendered Theora clips for HOW IT PLAYS; THE MAP tab only for kart (the kart agent's track preview) and the
+map-vote modes (the map's picture).** The video shows how the game plays, which is the point of the Mario Party clip.
+The kart flythrough component is reused in the kart TRACK / CUP row and THE MAP tab, not built twice. No fly-over
+(owner).
 
 **Fallback** when a mode has no clip yet: the vote tile's still picture (`ui/levels/<id>.png`) with a slow pan and a
 small "CLIP SOON" tag. Add-on games built later get a clip from the same pipeline without extra work.
@@ -361,16 +391,16 @@ Not, Duck Duck Goose, and Poker / Blackjack, which are casino tables) get rows o
   checks: the sender is the host or acting host (or the row is votable: then it's a vote); the id is in the schema;
   the value is in `choices` / range; `fits(value, players)` passes; `show_if` holds. Rejected changes are dropped and
   the client's panel snaps back on the next sync.
-- **Sync:** the HUD dictionary carries `prematch: {mode, values, votes, ready, acting_host, clock, practicing}` (the
+- **Sync:** the HUD dictionary carries `prematch: {mode, values, votes, ready, acting_host, clock, practice_vote}` (the
   pregame HUD key already works this way). The schema itself isn't sent: every client has the scripts.
-- **Head count changes** (join, leave, a practicer back): rows with `fits` re-check; a value that no longer fits
+- **Head count changes** (join, leave): rows with `fits` re-check; a value that no longer fits
   falls back to AUTO / the default and the row flashes "CHANGED: NEEDS 6+".
 - **Level settings** (MAP, LEVEL, TYPE, anything `applies: level`) are applied by the existing reload path: when the
-  match starts, if the settled level differs from the one behind the screen, the mode reloads on it (today's
-  map-switch path, same teams). The preview reload while a map leads the vote (`PREVIEW_HOLD`) stays, so THE MAP tab
-  shows the leader.
+  match (or practice) starts, if the settled level differs from the one the mode loaded with, the mode reloads on it
+  once (today's map-switch path, same teams). No preview reloads while the vote runs (`PREVIEW_HOLD` goes away).
 
 ### 4.4 What is remembered
+**Decided (owner, 2026-12-05):** per server, per mode, plus RESET.
 - **Remembered per server, per mode** in the server's own `user://prematch.cfg` (`[paintball] rounds=5`). Moving it
   off the host's `settings.cfg` (`[host] map_<mode>`, `practice`) means the dedicated server keeps the group's
   choices whoever hosts that night. Migration: the first time a host connects and the server has nothing for a mode,
@@ -398,11 +428,13 @@ Batch sizes are agents working at once. Each batch ends with `tools/test_changed
    `prematch_settings_remember`, `prematch_settings_fit`.
 2. **Batch 2 (2 agents in parallel):**
    - **2a, the screen and flow:** pregame.gd → prematch.gd (keep its machinery), the screen UI (`scripts/ui/prematch_hud.gd`,
-     replacing pregame_hud.gd), ready rules, opt-in practice and the return path, soft clock, acting host, joiners,
-     spectators, pad navigation. Coordinate with the rename agent's practice pause menu ("Back to the pre-match").
-     Labs: `prematch_ready`, `prematch_most_ready`, `prematch_practice_optin`, `prematch_practice_return`,
-     `prematch_join`, `prematch_afk`, `prematch_net` (a real `--join` client: sees a host change, readies, practices,
-     comes back), `prematch_pad` (the whole screen with pad events only). The old `pregame_*` labs are renamed or
+     replacing pregame_hud.gd), ready rules, the group practice (host call, practice vote, end-practice vote, the
+     cap, everyone back to the screen), soft clock, acting host, joiners, spectators, pad navigation. Coordinate with
+     the rename agent's practice pause menu ("Back to the pre-match" replaces "Start match").
+     Labs: `prematch_ready`, `prematch_most_ready`, `prematch_practice_host`, `prematch_practice_vote` (passes with
+     more than half, fails on time, cooldown), `prematch_practice_return` (host, end vote, cap: everyone back, nobody
+     ready), `prematch_join`, `prematch_afk`, `prematch_net` (a real `--join` client: sees a host change, votes
+     practice, comes back, readies), `prematch_pad` (the whole screen with pad events only). The old `pregame_*` labs are renamed or
      rewritten, not dropped.
    - **2b, the clip pipeline:** `scripts/clip_lab.gd`, `tools/clips.sh` (`--stale`, `--all`, `--sheet`), the ffmpeg
      step, `clips/manifest.json`, `clips.pck` in `tools/pack.gd` + the client loading it + the updater fetching it, the
@@ -423,7 +455,7 @@ Batch sizes are agents working at once. Each batch ends with `tools/test_changed
 The artillery mode, when it's built, uses the schema from the start (no contract board).
 
 ### 5.2 What leaves the yard vote menu (`scripts/ui/vote_menu.gd`)
-- The host's **PRACTICE ON / OFF** button (`_practice`; practice is opt-in now).
+- The host's **PRACTICE ON / OFF** button (`_practice`; practice now only happens when the host or a vote asks).
 - The host's **DEFAULT MAP** button (`_d_map`, `map_default:` asks; it becomes the remembered MAP value).
 - The **TOWER WARS FREE-FOR-ALL / TEAMS** picker on its card (`_d_types`, `towers:ltw` / `towers:tltw`). The tile
   votes for TOWER WARS; TYPE is a setting. `--mode=ltw` / `tltw` still work.
@@ -432,19 +464,17 @@ The artillery mode, when it's built, uses the schema from the start (no contract
 
 ### 5.3 Labs to add (summary)
 Settings: `prematch_settings_sync`, `_reject`, `_remember`, `_fit`. Flow: `prematch_ready`, `_most_ready`,
-`_practice_optin`, `_practice_return`, `_join`, `_afk`, `_net`, `_pad`. Clips: `clip_present`. Per mode:
+`_practice_host`, `_practice_vote`, `_practice_return`, `_join`, `_afk`, `_net`, `_pad`. Clips: `clip_present`. Per mode:
 `<mode>_settings`. Vote board: update `vote_towers`, `pad_vote`, `vote_override` for the removed controls.
 
 ---
 
 ## 6. Open questions for the owner
 
-1. **Settings: host only, or votes?** Recommended: the host edits, everyone votes on the MAP only, and others can send
-   the host a "wants" ping. Should anything else be put to a vote (rounds, bots)?
-2. **Practice for those who want it, or everyone together?** Recommended: opt-in. Whoever clicks PRACTICE drops into the
-   real level, everyone else waits on the screen (and can watch them), and each practicer comes back by pressing READY.
-   Or should one PRACTICE choice send the whole group in, as today?
-3. **The "Rank Requirements" slot:** is a MORE button with the full how-to-play card enough there? Or do you want extra
+Answered 2026-12-05: host-only settings plus the MAP vote; practice all or nothing (host or vote); the start rules;
+remembered settings. Still open:
+
+1. **The "Rank Requirements" slot:** is a MORE button with the full how-to-play card enough there? Or do you want extra
    per-mode info: your best score, the Hall of Fame record, or last match's MVP?
-4. **Clips:** the files are kept out of the public repo and shipped as a separate download (`clips.pck`, about 30-35 MB,
+2. **Clips:** the files are kept out of the public repo and shipped as a separate download (`clips.pck`, about 30-35 MB,
    fetched only when the clips change). Is that download size OK for friends?
