@@ -2784,6 +2784,13 @@ func _lab_procgen() -> void:
 		out[id] = {"fallbacks": falls, "fallback_why": why, "rerolls": rerolls, "nondeterministic": nondet, "failed_validator": bad,
 			"distinct": seen.size(), "rows_used": used, "patterns": pats, "cans_flipped_share": float(flips) / maxf((n_seeds - falls) * tr.curb_props.size(), 1.0),
 			"candidates": tr.row_cands.size(), "classic_rows_vs_validator": classic_why if classic_why != "" else "pass"}
+		var arrows: String = tr.check_pad_arrows()   # (owner 2026-12-05: the boost chevrons pointed backwards)
+		out[id]["pads"] = tr.pads.size()
+		out[id]["pad_arrows"] = arrows if arrows != "" else "pass"
+		if arrows != "":
+			fails.append("%s: %s" % [id, arrows])
+		if tr.pads.is_empty():
+			fails.append("%s: no boost pads" % id)
 		if nondet > 0:
 			fails.append("%s: %d layouts differ between two runs" % [id, nondet])
 		if bad > 0:

@@ -83,7 +83,9 @@ func on_pad(p: Vector2, y: float) -> bool:
 	return false
 
 
-## Orange chevrons pointing the way (no collider: you drive over them).
+## Orange chevrons pointing the way the boost pushes, the racing direction d (no collider: you drive over them).
+## Each chevron is two arms whose FRONT ends meet just ahead of `at` (owner playtest 2026-12-05: the arms used to be
+## turned the other way, so the chevrons pointed back down the track).
 func build_pads() -> void:
 	for pd in pads:
 		var c: Vector2 = pd[0]
@@ -91,12 +93,56 @@ func build_pads() -> void:
 		var y := ground_h(c)
 		var yaw := rad_to_deg(yaw_of(d))
 		Build.box(m, Vector3(PAD_W, 0.03, PAD_LEN), w3(c, y + 0.075), Color(0.12, 0.1, 0.1), Vector3(0, yaw, 0), false)
-		for k in 3:
-			var at := c + d * (k - 1) * 1.0
-			for side: float in [-1.0, 1.0]:
-				var arm := at - d * 0.28 + Vector2(-d.y, d.x) * side * 0.55
-				Build.box(m, Vector3(0.32, 0.03, 1.35), w3(arm, y + 0.09), Color(1.0, 0.55 + k * 0.12, 0.1),
-					Vector3(0, yaw - side * 50.0, 0), false)
+		for arm in chevron_arms(pd):
+			Build.box(m, Vector3(0.32, 0.03, CHEVRON_ARM), w3(arm[0], y + 0.09), Color(1.0, 0.55 + int(arm[2]) * 0.12, 0.1),
+				Vector3(0, arm[1], 0), false)
+
+
+const CHEVRON_ARM := 1.35
+
+
+## The chevron arms of one pad: [[centre Vector2, yaw degrees, chevron 0-2], ...]. Arm centres sit behind and
+## beside the tip; each arm is turned so its front end leans in toward the centre line (a ">" along d).
+func chevron_arms(pd: Array) -> Array:
+	var c: Vector2 = pd[0]
+	var d: Vector2 = pd[1]
+	var yaw := rad_to_deg(yaw_of(d))
+	var out: Array = []
+	for k in 3:
+		var at := c + d * (k - 1) * 1.0
+		for side: float in [-1.0, 1.0]:
+			out.append([at - d * 0.28 + Vector2(-d.y, d.x) * side * 0.55, yaw + side * 50.0, k])
+	return out
+
+
+## Lab check (kart_procgen): every chevron points the way its pad pushes (the arms' front ends meet ahead of
+## their back ends along d). "" = fine.
+func check_pad_arrows() -> String:
+	for i in pads.size():
+		var d: Vector2 = pads[i][1]
+		var front := Vector2.ZERO
+		var back := Vector2.ZERO
+		for arm in chevron_arms(pads[i]):
+			var ax := Vector2(-sin(deg_to_rad(arm[1])), -cos(deg_to_rad(arm[1])))   # (the arm's local -Z, as yaw_of)
+			front += (arm[0] as Vector2) + ax * CHEVRON_ARM * 0.5
+			back += (arm[0] as Vector2) - ax * CHEVRON_ARM * 0.5
+		var spread_f := 0.0
+		var spread_b := 0.0
+		var arms := chevron_arms(pads[i])
+		var perp := Vector2(-d.y, d.x)
+		for arm in arms:
+			var ax := Vector2(-sin(deg_to_rad(arm[1])), -cos(deg_to_rad(arm[1])))
+			spread_f += absf(((arm[0] as Vector2) + ax * CHEVRON_ARM * 0.5 - pads[i][0]).dot(perp))
+			spread_b += absf(((arm[0] as Vector2) - ax * CHEVRON_ARM * 0.5 - pads[i][0]).dot(perp))
+		if (front - back).dot(d) <= 0.0 or spread_f >= spread_b:
+			return "pad %d at %s points backwards" % [i, str(pads[i][0])]
+		# the push is the racing direction: along the lap at the pad's spot
+		var rd: Array = road_dist(pads[i][0])
+		var a: Vector2 = wp[rd[1]]
+		var b: Vector2 = wp[(int(rd[1]) + 1) % wp.size()]
+		if d.dot((b - a).normalized()) < 0.7:
+			return "pad %d at %s pushes against the racing line" % [i, str(pads[i][0])]
+	return ""
 
 
 # ------------------------------------------------------------------ for subclasses
