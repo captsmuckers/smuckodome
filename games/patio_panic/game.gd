@@ -820,6 +820,9 @@ func _hash01(a: float) -> float:
 	return fmod(absf(sin(a) * 43758.5453), 1.0)
 
 
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
+
+
 func bot_input(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not is_instance_valid(p):
@@ -830,7 +833,8 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var pos: Vector3 = p.global_position
 	var half := grid * T * 0.5 - 0.8
 	var target := Vector3(sin(t * 0.3 + pid) * half * 0.5, 0, cos(t * 0.27 + pid * 1.3) * half * 0.5)
-	var react := 0.3 + 0.6 * _hash01(pid * 1.7 + calls * 3.1)
+	var sk := BotBrain.skill(pid)
+	var react := (0.3 + 0.6 * _hash01(pid * 1.7 + calls * 3.1)) * lerpf(1.3, 0.6, sk)
 	var on_tile := _tile_at(pos)
 	if call_col >= 0 and (cyc != "warn" or warn_time(calls) - cyc_t > react):
 		if on_tile >= 0 and tcol[on_tile] == call_col and tstate[on_tile] == 0:
@@ -854,7 +858,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 					second = i
 					sd = d
 			var pick := best
-			if second >= 0 and _hash01(pid * 0.37 + calls * 0.618) < 0.15:
+			if second >= 0 and _hash01(pid * 0.37 + calls * 0.618) < 0.3 * (1.0 - sk) + 0.05:
 				pick = second
 			if pick >= 0:
 				target = _tile_pos(pick)
