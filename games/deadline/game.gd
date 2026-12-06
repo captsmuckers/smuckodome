@@ -5373,7 +5373,7 @@ func _bot_input_raw(pid: int, t: float) -> Dictionary:
 		if nfarm >= 8 and tp.distance_to(pos) < 10.0:
 			if tp.distance_to(pos) < 1.2:
 				if tick:
-					buttons.press(pid, "m", "trap.0")
+					_bot_press(pid, s, "trap.0")
 			else:
 				_bwhy = "trap"
 				out.m = _bot_go(pos, tp)
@@ -5409,8 +5409,7 @@ func _bot_input_raw(pid: int, t: float) -> Dictionary:
 		var sp := _bot_spot(mine)
 		if sp.distance_to(pos) < 1.1:
 			if tick:
-				_bot_free_hand(s, mine)
-				buttons.press(pid, "m", mine)
+				_bot_press(pid, s, mine)
 		else:
 			_bwhy = "take"
 			out.m = _bot_go(pos, sp)
@@ -5457,8 +5456,7 @@ func _bot_input_raw(pid: int, t: float) -> Dictionary:
 				var gp2: Vector2 = g2[0]
 				if gp2.distance_to(pos) < 1.1:
 					if tick:
-						_bot_free_hand(s, str(g2[1]))
-						buttons.press(pid, "m", str(g2[1]))
+						_bot_press(pid, s, str(g2[1]))
 				else:
 					_bwhy = "goal " + str(g2[1])
 					out.m = _bot_go(pos, gp2)
@@ -5508,8 +5506,7 @@ func _bot_input_raw(pid: int, t: float) -> Dictionary:
 			if str(goal[1]) == "slap":
 				out.b = 4 if tick else 0
 			elif tick:
-				_bot_free_hand(s, str(goal[1]))
-				buttons.press(pid, "m", str(goal[1]))   # (the server path: a bot "aims and clicks")
+				_bot_press(pid, s, str(goal[1]))   # (the server path: a bot "aims and clicks")
 		else:
 			_bwhy = "goal " + str(goal[1])
 			out.m = _bot_go(pos, gp)
@@ -5852,6 +5849,46 @@ func _bot_nade_ok(pos: Vector2, zp: Vector2) -> bool:
 
 
 ## Where a bot stands to press a button (flat; 1 m out from its face).
+## A bot presses a world button the way a person would: only when it could work (in reach and sight, enabled,
+## affordable, the box not busy with someone else's spin), and never twice in a row after a refusal (it used to
+## press every other tick, and the server log filled with "refused ... (rate)" / "(sight)" lines).
+func _bot_press(pid: int, s: Dictionary, bid: String) -> void:
+	var bm := BotBrain.mem(self, pid)
+	var key := "press_" + bid
+	if _now < float(bm.get(key, -9.0)):
+		return
+	if not _bot_press_ok(pid, s, bid):
+		bm[key] = _now + 2.0
+		return
+	_bot_free_hand(s, bid)
+	var why: String = buttons.press(pid, "m", bid)
+	bm[key] = _now + (0.6 if why == "" else 3.0)
+
+
+func _bot_press_ok(pid: int, s: Dictionary, bid: String) -> bool:
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return false
+	var key := _bkey(bid)
+	var at: Vector3 = buttons.pos_of(key)
+	if not at.is_finite() or p.global_position.distance_to(at) > WorldButtons.REACH - 0.1 or not buttons.sight(p, at, key):
+		return false
+	if not button_enabled(pid, bid):
+		return false
+	if bid.begins_with("box."):
+		var bo := _box_at(int(bid.get_slice(".", 1)))
+		if bo.is_empty():
+			return false
+		match str(bo.state):
+			"offer":
+				return int(bo.owner) == pid   # (my present: take it)
+			"idle":
+				return int(s["$"]) >= box_price() or int(s.get("free_spin", 0)) > 0
+			_:
+				return false   # spinning or moving: busy
+	return true
+
+
 func _bot_spot(bid: String) -> Vector2:
 	var at: Vector3 = buttons.spot_for(_bkey(bid), 1.0)
 	return Vector2(at.x, at.z) if at.is_finite() else Vector2.ZERO
