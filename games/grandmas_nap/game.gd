@@ -235,6 +235,7 @@ func _init() -> void:
 # ================================================================== the level (every peer)
 
 func build_static() -> void:
+	wall_in(Vector3(-24.5, -3, -18), Vector3(23.5, 0, 14))   # hard walls round the lawn (the big house left a thinner lawn: walls_grandmas_nap)
 	Build.box(self, Vector3(50, 1, 34), Vector3(-0.5, -0.55, -2), GRASS)
 	Build.surround(self, Vector3(-0.5, 0, -2), Vector2(21.5, 12), 7)
 	# Floors (top at y = 0)
