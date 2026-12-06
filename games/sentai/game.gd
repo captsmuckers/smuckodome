@@ -47,7 +47,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "26,22,34,0,2,0",
-	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_mech", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net"],
+	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_mech", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net", "sentai_face"],
 }
 
 const Look = preload("res://games/sentai/look.gd")
@@ -79,6 +79,14 @@ const SMALL_HP := [1050.0, 360.0] # base + per hero in the squad (v3: x1.9, the 
 const GIANT_HP := [1300.0, 100.0]   # (v3: nearly flat: DAI-YARDOH hits as hard with 2 pilots as with 5 (the autopilot),
                                    #  so a squad of 2-3 used to win every bot match; sweeps in the design doc)
 const FINAL_HP := [1100.0, 90.0]
+# (2026-12-06 owner playtest, people on the dedicated server: "the fight took way too long, the kaiju is super
+#  tanky". The HP above was tuned on bot-only matches; people land far fewer hits than the bots. Two fixes, both
+#  only for the people in a squad, so a squad of bots plays exactly as v3 did:)
+const PERSON_W := 0.55           # the HP above is for a squad of bots; each PERSON in the squad counts this much of
+                                 # a bot (the kaiju's HP x the squad's mean weight: 5 people = 0.55, 3 people + 2 bots = 0.73)
+const TIRE := [[45.0, 12.0], [60.0, 15.0], [55.0, 15.0]]   # per phase (street, giant, final): after this many seconds
+                                 # of it the kaiju TIRES: it takes +1x damage per the second number of seconds more,
+                                 # times the squad's share of people (no text: a phase just can't grind on)
 
 # ------------------------------------------------------------------ street fight
 const PUNCH := [4.0, 5.0, 6.0]   # the chain's first three hits; the fourth is the LAUNCHER
@@ -394,6 +402,41 @@ func on_player_spawned(p) -> void:
 	super(p)
 	if Net.players.has(p.peer_id):
 		LevelSeed.send(self, p.peer_id, level_seed)   # late joiners build the same city (a second copy is ignored)
+		if _repick and Net.players.keys().all(func(q): return game.players_by_peer.has(q)):
+			_repick_kaiju()
+
+
+## The kaiju is picked again with everyone's body in the match (see server_start). Before the first play tick
+## only: the pre-game, and a person who joins during it, can still change who it is; the fight itself can't.
+var _repick := false
+var repicks := 0   # (labs)
+var _picked_from: Array = []
+func _repick_kaiju() -> void:
+	if phase != "countdown" or round_n != 1 or format() != "1 vs All" or players().is_empty():
+		return
+	var here := everyone()
+	here.sort()
+	if here == _picked_from:
+		return   # (nobody new since the last pick)
+	_picked_from = here
+	var was := _names(_its)
+	for pid in _its:   # the first pick's turn didn't happen
+		var key := _it_key(pid)
+		it_turns[key] = maxi(0, int(it_turns.get(key, 0)) - 1)
+		_was_it.erase(pid)
+	_pick_its()
+	repicks += 1
+	var i := 0
+	for p in players():
+		respawn(p, round_spawn(p.peer_id, i) + Vector3.UP * 0.5)
+		i += 1
+	_quiet_setup = true
+	setup_round(round_n)
+	_quiet_setup = false
+	_bench_tick()
+	Net.log_line("SENTAI kaiju: %s (%d heroes)" % [_names(_its), crowd_ids().size()])
+	if _names(_its) != was and not _its.is_empty():
+		game.announce(round_banner() + "   IT: " + _names(_its), true)   # (the same banner, now with the right kaiju)
 
 
 func on_spectator_joined(pid: int) -> void:
@@ -571,6 +614,8 @@ func server_start() -> void:
 				_fill_to(FILL_TO)   # (a match runs, the bots idle; a client joins, then a late one: labs.seed_net_host)
 			"sentai_scale":
 				_fill_to(12)
+			"sentai_face":
+				_fill_to(9)   # 2 kaiju (8 bodies at the pick, the host spawns after): one driven like a person, one by its bot (labs.gd _face)
 			"sentai_voices":
 				_fill_to(14)   # 2 kaiju + two full squads of 6: every colour slot in both squads
 			"sentai_net":
@@ -579,11 +624,21 @@ func server_start() -> void:
 				return   # the match starts when the --join client is in (server_tick)
 			_:
 				_fill_to(lab_fill())   # (--sentai-fill=N: a smaller squad, for the balance sweeps)
-		if Net.lab.begins_with("sentai_shot"):
+		if Net.lab.begins_with("sentai_shot") and Net.lab != "sentai_shot_kaiju":
 			it_turns[_it_key(1)] = 9   # (screenshots: the host plays a hero)
-	elif preload("res://scripts/bots.gd").fill_ok():   # (a real game with BOTS ON, or a bots_ lab: scripts/bots.gd)
-		_fill_to(FILL_TO)
+	elif preload("res://scripts/bots.gd").fill_ok() or (Net.lab.begins_with("pregame_sentai") and preload("res://scripts/bots.gd").on()):
+		_fill_to(FILL_TO)   # (a real game with BOTS ON, a bots_ lab, or a pregame_sentai_* lab with bots on: scripts/bots.gd)
 	super.server_start()
+	# The round machine picked the kaiju just now, before game.gd spawned the people's bodies (server_load_mode
+	# spawns them after server_start): it could only pick a filler bot, or nobody with BOTS OFF, and with no
+	# kaiju the match ended at once (owner playtest 2026-12-06: "the game ended immediately"; practice only
+	# worked because its restart picked again with everyone there). Pick again once the people are in.
+	_repick = not Net.lab.begins_with("sentai_")   # (the sentai_ labs set their roles up around the old order)
+	if Net.lab == "sentai_shot_kaiju":   # (screenshot: the host is the kaiju, walking like a person drives it)
+		it_turns[_it_key(1)] = 0
+		for pid in _fill:
+			it_turns[_it_key(pid)] = 9
+		_repick = true
 
 
 ## (labs) how many players the bots fill up to: --sentai-fill=N (3 = 2 heroes ... 6 = the normal 5), else FILL_TO.
@@ -595,6 +650,9 @@ static func lab_fill() -> int:
 
 
 func server_tick(dt: float) -> void:
+	if _repick:   # (the first play tick: someone never spawned, a spectator in Net.players say: pick with who's here)
+		_repick_kaiju()
+		_repick = false   # (the round machine ticks from here on: this pick is the match's)
 	if labs != null and labs.net_wait:
 		for pid in Net.players:
 			if pid != 1 and game.players_by_peer.has(pid):
@@ -646,6 +704,7 @@ func round_spawn(pid: int, i: int) -> Vector3:
 	return PLAZA + Vector3(cos(a) * 3.2, 0, -4.0 + sin(a) * 2.0)
 
 
+var _quiet_setup := false
 func setup_round(_n: int) -> void:
 	_release_all()
 	K.clear()
@@ -665,7 +724,8 @@ func setup_round(_n: int) -> void:
 		city[i].erase("crush_t")
 		_show_building(i, true, false)
 	_fx_all("_c_flat_all", [[]])
-	_snd_ui("st_vo_title", 0.9)   # the narrator over the countdown: "TEIEN SENTAI... YARDRANGER!!"
+	if not _quiet_setup:
+		_snd_ui("st_vo_title", 0.9)   # the narrator over the countdown: "TEIEN SENTAI... YARDRANGER!!"
 	var its := it_ids()
 	var heroes: Array = crowd_ids()
 	heroes.sort()
@@ -678,14 +738,24 @@ func setup_round(_n: int) -> void:
 		var ids: Array = SQ[k].ids
 		for j in ids.size():
 			HR[ids[j]] = _new_hero(k, mini(j, 5))
+	_lab_people.clear()
+	if Net.lab.begins_with("sentai_"):   # (balance sweeps: --sentai-people=N heroes count as people, --sentai-dmg=X)
+		for a in OS.get_cmdline_user_args():
+			if str(a).begins_with("--sentai-dmg="):
+				_lab_dmg = float(str(a).split("=")[1])
+			elif str(a).begins_with("--sentai-people="):
+				var want := int(str(a).split("=")[1])
+				for pid in heroes:
+					if _lab_people.size() < want and _fill.has(pid):
+						_lab_people[pid] = true
 	var base := randi() % KAIJU.size()
 	for j in its.size():
 		var n: int = SQ[mini(j, nsq - 1)].ids.size()
-		var hp: float = SMALL_HP[0] + SMALL_HP[1] * n
+		var hp: float = (SMALL_HP[0] + SMALL_HP[1] * n) * _squad_w(mini(j, nsq - 1))
 		K[its[j]] = {"st": 0, "t": 0.0, "hp": hp, "hpmax": hp, "form": 0, "grow": 0.0, "pos": Vector3.ZERO, "yaw": 0.0,
 			"cd": [0.0, 0.0, 0.0], "sq": mini(j, nsq - 1), "nm": (base + j * 3) % KAIJU.size(), "n": n, "sw": 0, "br": 0, "sl": 0,
 			"by_hp": false, "fin": 0, "wind": 0, "wind_t": 0.0, "wind_len": 1.0, "beam_t": -1.0, "beam_a": 0.0, "beam_n": 0,
-			"air": 0.0, "jn": 0, "launch_cd": 0.0, "mood": randf_range(0.45, 0.85)}
+			"air": 0.0, "jn": 0, "launch_cd": 0.0, "mood": randf_range(0.45, 0.85), "pt": 0.0}
 	if labs != null:
 		labs.setup()
 
@@ -937,6 +1007,8 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 		k.wind = 0
 	k.air = maxf(0.0, float(k.air) - dt)
 	k.launch_cd = maxf(0.0, float(k.launch_cd) - dt)
+	if int(k.st) in [0, 2]:
+		k.pt = float(k.pt) + dt   # (seconds into this phase's fight: TIRE)
 	var inp: Dictionary = game.inputs.get(pid, {})
 	match int(k.st):
 		0:
@@ -975,8 +1047,9 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if float(k.t) <= 0.0:
 				k.st = 2
 				k.form = 1
-				k.hp = GIANT_HP[0] + GIANT_HP[1] * int(k.n)
+				k.hp = (GIANT_HP[0] + GIANT_HP[1] * int(k.n)) * _squad_w(int(k.sq))
 				k.hpmax = k.hp
+				k.pt = 0.0
 				_snd("st_roar", (k.pos as Vector3) + Vector3.UP * 10.0, 2.0, 0.9)   # it has arrived
 		2:
 			_giant_tick(pid, k, p, dt, pr, inp)
@@ -996,8 +1069,9 @@ func _kaiju_tick(pid: int, dt: float, pr: int) -> void:
 			if float(k.t) <= 0.0:
 				k.st = 2
 				k.form = 2
-				k.hp = FINAL_HP[0] + FINAL_HP[1] * int(k.n)
+				k.hp = (FINAL_HP[0] + FINAL_HP[1] * int(k.n)) * _squad_w(int(k.sq))
 				k.hpmax = k.hp
+				k.pt = 0.0
 				k.cd = [0.0, 2.0, 2.0]
 				_snd("st_roar", (k.pos as Vector3) + Vector3.UP * 14.0, 2.4, 0.7)
 				_fx("boom", (k.pos as Vector3) + Vector3.UP * 4.0, Vector3.ZERO, Color(0.85, 0.15, 0.6), 7.0)
@@ -1336,6 +1410,7 @@ func _damage_kaiju(pid: int, dmg: float, by: int) -> void:
 	var k: Dictionary = K[pid]
 	if not int(k.st) in [0, 2]:
 		return
+	dmg *= tire(k) * _lab_dmg
 	k.hp = maxf(0.0, float(k.hp) - dmg)
 	if by != 0:
 		bump(dealt, by, dmg)
@@ -1911,6 +1986,49 @@ func _target_of(k: int) -> int:
 			bd = d
 			best = pid
 	return best
+
+
+## How much the kaiju's damage taken is multiplied by: 1 until TIRE's time into the phase, then up 1 per ramp,
+## times the share of people in its squad (a squad of bots hits steadily: the v3 bot balance stays as it was).
+func tire(k: Dictionary) -> float:
+	var tr: Array = TIRE[kphase(k) - 1]
+	return 1.0 + maxf(0.0, float(k.get("pt", 0.0)) - float(tr[0])) / float(tr[1]) * _people_share(int(k.sq))
+
+
+func _people_share(sq: int) -> float:
+	if sq < 0 or sq >= SQ.size():
+		return 0.0
+	var ids := _present(SQ[sq].ids)
+	if ids.is_empty():
+		return 0.0
+	return float(ids.filter(func(q): return _person(q)).size()) / ids.size()
+
+
+## The squad's weight for the kaiju's HP: bots 1, people PERSON_W, the mean over who's there.
+func _squad_w(sq: int) -> float:
+	if sq < 0 or sq >= SQ.size():
+		return 1.0
+	var ids := _present(SQ[sq].ids)
+	if ids.is_empty():
+		return 1.0
+	var w := 0.0
+	for pid in ids:
+		w += PERSON_W if _person(pid) else 1.0
+	return w / ids.size()
+
+
+## A person plays this hero (not a filler, a --bot client or the lab host the bots drive; --sentai-people=N:
+## a lab's first N filler heroes count as people, for the balance sweeps).
+func _person(pid: int) -> bool:
+	if _lab_people.has(pid):
+		return true
+	if _fill.has(pid) or Net.is_bot(pid) or (_lab_host_bot and pid == 1):
+		return false
+	return Net.players.has(pid)
+
+
+var _lab_people := {}
+var _lab_dmg := 1.0   # (labs: --sentai-dmg=X scales the squad's damage, to stand in for a squad of people)
 
 
 func _present(ids: Array) -> Array:

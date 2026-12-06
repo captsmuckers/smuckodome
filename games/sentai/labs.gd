@@ -20,6 +20,9 @@ extends RefCounted
 ##   sentai_voices   every colour's voice lines (calls, specials, kiai, yatta, nani) and every shared line
 ##   sentai_procgen  the procedural city's generator + validator on 200 seeds, nothing built (procgen.gd)
 ##   sentai_seed_net a --join client and a late joiner build the same generated city as the host
+##   sentai_face     the drawn kaiju faces where it walks (2026-12-06: the human-size one walked backwards), for a
+##                   kaiju driven like a person (a stick, the camera looking elsewhere) and for the bot kaiju, on
+##                   the street and as a giant
 
 const Audio = preload("res://scripts/audio.gd")
 const Procgen = preload("res://games/sentai/procgen.gd")
@@ -107,6 +110,19 @@ func bot_override(pid: int):
 				return {}   # (a kaiju that stands there and takes it)
 		"sentai_seed_net":
 			return {}   # (nothing happens: the city stands while the clients join)
+		"sentai_shot_kaiju":   # (screenshot) the host's kaiju walks a slow circle, the camera looking on from the side
+			if not kaiju:
+				return {}
+			# --shot-move=side: across the picture (+X); else toward the camera (+Z). The aim (camera) stays put.
+			var side := OS.get_cmdline_user_args().has("--shot-move=side")
+			return {"m": Vector2(0.35, 0.0) if side else Vector2(0.0, 0.35), "a": Vector3(0, 0, -1), "b": 0}
+		"sentai_face":
+			if not kaiju:
+				return {}   # (the heroes stand by: nothing flings or launches the kaiju)
+			if pid == _face_human():
+				# like a person: a stick that sweeps round, the camera (aim) looking off to one side the whole time
+				var a: float = g._now * 0.45
+				return {"m": Vector2(cos(a), sin(a)), "r": Vector2(cos(a), sin(a)), "a": Vector3(1, 0, 0.3).normalized(), "b": 0}
 		"sentai_hits", "sentai_shot_hit", "sentai_shot_card":
 			if kaiju:   # it stands in the plaza and lashes out at whoever is close
 				var p = g._pl(pid)
@@ -153,6 +169,8 @@ func tick(dt: float) -> void:
 				last = int(e[1])
 		if ph != last:
 			phases.append([pid, ph, snappedf(g._now, 1.0), roundi(100.0 * g._flat / maxf(g.city_total, 1.0))])
+		if int(g.K[pid].st) in [0, 2] and not m.has("hp%d" % ph):
+			m["hp%d" % ph] = roundi(float(g.K[pid].hpmax))   # (the kaiju's HP in each phase: the balance sweeps)
 	if done:
 		return
 	match Net.lab:
@@ -195,6 +213,8 @@ func tick(dt: float) -> void:
 			_finish()
 		"sentai_voices":
 			_voices()
+		"sentai_face":
+			_face_server()
 		"sentai_scale":
 			m["kaiju"] = g.K.size()
 			m["squads"] = g.SQ.size()
@@ -615,6 +635,8 @@ func process(dt: float) -> void:
 		_net_client(dt)
 	elif Net.lab.begins_with("sentai_shot") and g.view != null:
 		_shot_fx()
+	elif Net.lab == "sentai_face" and g.view != null:
+		_face_view(dt)
 
 
 func _net_host(_dt: float) -> void:
@@ -1159,3 +1181,74 @@ func _seed_client() -> void:
 		return
 	_seed_sent = true
 	g.rpc_id(1, "_lab_seed_rep", g.level_seed, g.layout_hash, g.built_hash)
+
+
+# ================================================================== sentai_face: the drawn kaiju faces where it walks
+
+var _face := {}   # "human_1" / "bot_1" / "human_2" / "bot_2" (who, phase) -> [samples, facing ahead, sum of dots]
+var _face_last := {}
+
+
+## The kaiju driven like a person (the lowest pid; the other one plays its bot).
+func _face_human() -> int:
+	var ks: Array = g.K.keys()
+	ks.sort()
+	return ks[0] if not ks.is_empty() else 0
+
+
+## (server) 25 s on the street, then both grow; 25 s as giants, then the verdict.
+func _face_server() -> void:
+	if g.K.size() < 2:
+		if t > 10.0:
+			finish(false, "expected 2 kaiju")
+		return
+	if t > 25.0 and not m.has("grown"):
+		m["grown"] = true
+		for pid in g.K:
+			g.K[pid].grow = 1.0
+	if t > 55.0:
+		var ok := true
+		for key in ["human_1", "bot_1", "human_2", "bot_2"]:
+			var e: Array = _face.get(key, [0, 0, 0.0])
+			var share := float(e[1]) / maxf(float(e[0]), 1.0)
+			m[key] = "%d/%d ahead, mean dot %.2f" % [int(e[1]), int(e[0]), float(e[2]) / maxf(float(e[0]), 1.0)]
+			if int(e[0]) < 30 or share < 0.85:
+				ok = false
+		finish(ok, "a kaiju's drawn model didn't face where it walks (or too few samples)")
+
+
+## (host's screen) the drawn model's forward (-Z: the snout) against where the kaiju is going.
+func _face_view(dt: float) -> void:
+	if done or dt <= 0.0:
+		return
+	for pid in g.K:
+		var km: Dictionary = g.view.kmodels.get(pid, {})
+		var p = g._pl(pid)
+		if km.is_empty() or p == null:
+			continue
+		var k: Dictionary = g.K[pid]
+		var st := int(k.st)
+		if st != 0 and st != 2:
+			_face_last.erase(pid)
+			continue
+		var at: Vector3 = p.global_position if st == 0 else (k.pos as Vector3)
+		var last = _face_last.get(pid)
+		_face_last[pid] = at
+		if last == null:
+			continue
+		var v: Vector3 = (at - (last as Vector3)) / dt
+		v.y = 0.0
+		if v.length() < (2.0 if st == 0 else 1.5) or int(k.wind) != 0:
+			continue   # (standing, bumping a wall, or mid-attack: the facing is free then)
+		var f: Vector3 = -(km.node as Node3D).global_basis.z
+		f.y = 0.0
+		if f.length() < 0.1:
+			continue
+		var d := f.normalized().dot(v.normalized())
+		var key := "%s_%d" % ["human" if pid == _face_human() else "bot", 1 if st == 0 else 2]
+		var e: Array = _face.get(key, [0, 0, 0.0])
+		e[0] = int(e[0]) + 1
+		if d > 0.5:
+			e[1] = int(e[1]) + 1
+		e[2] = float(e[2]) + d
+		_face[key] = e

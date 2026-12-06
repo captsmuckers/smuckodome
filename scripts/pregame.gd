@@ -504,6 +504,11 @@ func lab_tick(dt: float) -> void:
 			map_lab = MapVoteLab.new(self)
 		map_lab.tick(dt)   # the map vote's labs: scripts/map_vote_lab.gd
 		return
+	if Net.lab.begins_with("pregame_sentai"):   # SENTAI: practice -> the real match with real clients
+		if prac_lab == null:
+			prac_lab = load("res://games/sentai/practice_lab.gd").new(self)
+		prac_lab.tick(dt)
+		return
 	if PracticeLab.handles(Net.lab):
 		if prac_lab == null:
 			prac_lab = PracticeLab.new(self)

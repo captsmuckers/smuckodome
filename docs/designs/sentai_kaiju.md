@@ -453,3 +453,37 @@ with 5 (the autopilot fills in), so a squad of 2-3 won 12 of 12 against the old 
 are now nearly flat (`GIANT_HP` 1300 + 100 n, `FINAL_HP` 1100 + 90 n). Results: 5 heroes 4 squad / 4 kaiju,
 3 heroes 3 / 5, 2 heroes 3 / 5 (all 24 matches end on a win condition, 4-5.3 min). The kaiju bot's mood still decides
 most of it (mood <= 0.6, city-minded: the kaiju wins nearly always).
+
+## v3.1 (2026-12-06, owner playtest of v0.25.1 with several people on the dedicated server)
+"We tried to play and the game ended immediately. Practice works. I ended up as the kaiju and it walks backwards.
+The fight took way too long, the kaiju is super tanky."
+
+**The match ended at once.** The round machine picks the IT in `server_start` (`_next_round` -> `_pick_its`), and
+game.gd `server_load_mode` spawns the people's bodies only *after* `server_start`. So the kaiju was picked from
+whoever had a body then: the filler bots (BOTS ON: the kaiju was always a bot) or nobody (BOTS OFF: no kaiju, so
+`_check_end` saw 0 kaiju alive and gave the squad the win 0.1 s into the fight). Practice "worked" because that
+instant end, in practice, starts the rounds over in place (`_practice_again`), and that second pick had everyone.
+The real match after practice (and any match without practice) reloaded the mode and hit it again. Fix: Sentai picks
+the kaiju again once every person's body is in (`on_player_spawned`, or the first play tick), undoing the first
+pick's IT turn; a person who joins during the pre-game is in that pick too. (Grandma's Nap has the same guard,
+`_ensure_its`.) Labs `pregame_sentai_2`, `_4`, `_2_off`, `_4_off`: real `--join` clients (not `--bot`), the yard
+loads SENTAI, the host calls practice, practice runs 12 s (a kaiju, heroes, no restart), the host's Start match or
+everyone READY, then the real match must have a kaiju (a person with BOTS OFF), every person in a role, last 30 s
+and end on the city falling. Without the fix `pregame_sentai_2_off` fails ("the real match ended after 0.0 s").
+
+**It walked backwards.** On the street the drawn kaiju took the body's facing plus a half turn (`+ PI` in
+view.gd `_draw_kaiju`), but the kaiju model faces -Z like the body: every human-size kaiju (people's and bots')
+walked tail first. The giant was right. Lab `sentai_face` (2 kaiju: one driven like a person, a stick sweeping
+round with the camera looking elsewhere, one by its bot) measures the drawn snout against the way it walks on the
+street and as a giant: before 0.4% (person) / 0.8% (bot) of street samples ahead (mean dot -0.91 / -0.90), after 97% / 91% (giants 100% / 98%). Screenshot
+setup `sentai_shot_kaiju [--shot-move=side]` (the host is the kaiju).
+
+**Too tanky for people.** The v3 HP was tuned on bot squads; people land far fewer hits. Both changes only count
+the PEOPLE in a squad, so a squad of bots plays exactly as v3 (same HP, no tiring):
+- `PERSON_W` 0.55: the kaiju's HP in every phase is the v3 number x the squad's mean weight (a bot 1, a person
+  0.55). 5 people: street 2850 -> 1568, giant 1800 -> 990, final 1550 -> 853. 3 people: 2130 -> 1172,
+  1600 -> 880, 1370 -> 754. 3 people + 2 bots: x0.73.
+- `TIRE`: after 45 s of the street (60 s of the giant, 55 s of the final form) the kaiju takes +1x damage per 12 s
+  (15, 15) more, times the squad's share of people. No text; a slow squad still gets there.
+Sweeps (`sentai_match --sentai-people=N --sentai-dmg=X`: N filler heroes count as people, the squad's damage x X to
+stand in for people's aim) and the bot-only numbers are in the commit message.
