@@ -3183,6 +3183,11 @@ func led_text(lid: String):
 					"ready":
 						return ["TAKE %d" % ceili(TRAY_T - float(cp[2])), BTN_OK] if int(cp[1]) == _my_id() else ["MOD %d" % ceili(TRAY_T - float(cp[2])), BTN_CHIP]
 			return ["$%d" % COPIER_PRICE, pay.call(COPIER_PRICE)]
+		"clockout":
+			var el := float(_cl.get("el", -1.0))
+			if str(_cl.get("s", "")) != "elevator" or el < 0.0:
+				return ["NOT HERE", BTN_DIM]
+			return ["DOWN IN %d" % ceili(el), BTN_SHORT] if el <= EL_WARN else ["CLOCK OUT", BTN_OK]
 		"trap":
 			var tr: Array = _cl.get("tr", [])
 			var i := int(parts[1])
@@ -7381,7 +7386,8 @@ func _lab_buttons(dt: float) -> void:
 				var sp: Vector3 = buttons.spot_for(k, 1.0)
 				if k.begins_with("m|box.") and not _box_spots().has(int(k.get_slice(".", 1))):
 					continue   # (the box's other spots are out of the world until it moves there)
-				if at.y < 0.25 or at.y > 2.0 or at.x < Floor.LO.x or at.x > Floor.HI.x or at.z < Floor.LO.y or at.z > Floor.HI.y:
+				var in_car: bool = k == "m|clockout" and in_cab(Vector3(at.x, 1.0, at.z - 0.2))   # (CLOCK OUT is in the car, past the floor's edge)
+				if at.y < 0.25 or at.y > 2.0 or ((at.x < Floor.LO.x or at.x > Floor.HI.x or at.z < Floor.LO.y or at.z > Floor.HI.y) and not in_car):
 					fails.append("place %s %s" % [k, str(at.snapped(Vector3.ONE * 0.01))])
 				if not grid.walkable(Floor.cell_at(sp.x, sp.z)):
 					fails.append("spot %s %s" % [k, str(sp.snapped(Vector3.ONE * 0.01))])
