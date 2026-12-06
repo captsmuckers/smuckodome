@@ -110,8 +110,8 @@ classify() {
     games/_template/*) why "$f -> nothing (the template only runs once tools/new_game.sh copies it)" ;;
     games/*/*) m=${f#games/}; m=${m%%/*}; add_mode "$m" "$f" ;;
     scripts/lobby/casino/*|scripts/lobby/casino.gd|scripts/lobby/casino_lab.gd|scripts/cards.gd) casino "$f" ;;
-    scripts/lobby/casino_area.gd|scripts/lobby/casino_area_lab.gd) casino "$f"; group "$f" "the casino's area (yard doors, zones)" perf_area_yard unstuck_lobby music_pick ;;
-    scripts/lobby/perf_area_lab.gd) group "$f" "yard perf check" perf_area_yard ;;
+    scripts/lobby/casino_area.gd|scripts/lobby/casino_area_lab.gd) casino "$f"; group "$f" "the casino's area (yard doors, zones)" perf_yard perf_return unstuck_lobby music_pick ;;
+    scripts/lobby/perf_area_lab.gd) group "$f" "yard perf checks" perf_yard perf_return ;;
     scripts/lobby/yard.gd|scripts/lobby/yard_lab.gd|scripts/lobby/toys.gd|scripts/lobby/courts.gd|scripts/lobby/throws.gd)
       group "$f" "yard: yard_* + walls_lobby + unstuck_lobby + lobby net smoke" $(labs_where "yard_*") walls_lobby unstuck_lobby net:lobby ;;
     scripts/lobby/part.gd) group "$f" "yard + casino + crown (the lobby parts)" $(labs_where "yard_*") crown walls_lobby unstuck_lobby; casino "$f" ;;

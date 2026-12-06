@@ -1,7 +1,9 @@
 extends Node
-## --lab=perf_area_yard: what a yard client pays with the casino not loaded (the casino-as-its-own-area change,
+## Manual probes, not in lab.sh (the yard's perf labs are perf_yard / perf_return, scripts/perf_probe.gd). Run as
+##   [xvfb-run -a] godot --headless --path . --fixed-fps 60 -- --host --port=P --mode=lobby --lab=areaprobe_yard [--perf-window]
+## --lab=areaprobe_yard: what a yard client pays with the casino not loaded (the casino-as-its-own-area change,
 ## 2026-12-05; the PC run had 18,450 yard nodes, 16,530 of them casino, ~26 ms/frame of _process).
-## The host (peer 1) starts one headless child `--join --lab=perf_area_yard_client` (no --bot: a real client with
+## The host (peer 1) starts one headless child `--join --lab=areaprobe_yard_client` (no --bot: a real client with
 ## its camera rig). The child waits in the yard, then measures over SAMPLE seconds:
 ##   nodes        get_tree().get_node_count()
 ##   mode_nodes   nodes under the lobby mode
@@ -13,7 +15,7 @@ extends Node
 ## Budgets (ok): casino_nodes == 0, nodes < 6000, rebuild_ms < 900. The numbers are for comparing; the
 ## budgets only catch the casino coming back into the yard.
 ##
-## --lab=perf_area_casino (not in lab.sh; for looking, run under xvfb-run with --perf-window --casino-smoke): the
+## --lab=areaprobe_casino (not in lab.sh; for looking, run under xvfb-run with --perf-window --casino-smoke): the
 ## child is a --bot client the casino smoke takes down the stairs and round the tables, pressing buttons. Once
 ## it's inside, it records every frame's draw calls for FRAMES frames and reports the average, the worst and
 ## what was going on in the five worst frames (which table had the camera, where the body was).
@@ -34,7 +36,7 @@ var _dc_max := 0.0
 
 
 static func attach(g) -> void:
-	if not (Net.lab.begins_with("perf_area_yard") or Net.lab.begins_with("perf_area_casino")) or g.get_tree().root.has_node("PerfAreaProbe"):
+	if not (Net.lab.begins_with("areaprobe_yard") or Net.lab.begins_with("areaprobe_casino")) or g.get_tree().root.has_node("PerfAreaProbe"):
 		return
 	var n = load("res://scripts/lobby/perf_area_lab.gd").new()
 	n.name = "PerfAreaProbe"
@@ -61,7 +63,7 @@ func _start() -> void:
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
 	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Viewer", "--lab=" + Net.lab + "_client"])
-	if Net.lab == "perf_area_casino":
+	if Net.lab == "areaprobe_casino":
 		args.append_array(["--bot", "--bot-vote=none"])
 	_kid = OS.create_process(OS.get_executable_path(), args)
 
@@ -73,14 +75,14 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	if not Net.lab.ends_with("_client"):
-		if Time.get_ticks_msec() - _t0 > ((1800000 if Net.lab == "perf_area_casino" else 420000) if OS.get_cmdline_user_args().has("--perf-window") else 120000) and not _sent:
+		if Time.get_ticks_msec() - _t0 > ((1800000 if Net.lab == "areaprobe_casino" else 420000) if OS.get_cmdline_user_args().has("--perf-window") else 120000) and not _sent:
 			_sent = true
 			print("LAB %s {\"ok\":false,\"timeout\":true}" % Net.lab)
 			get_tree().quit()
 		return
 	if _sent or game == null or game.mode == null or game.mode_id != "lobby" or not game.players_by_peer.has(Net.my_id()):
 		return
-	if Net.lab.begins_with("perf_area_casino"):
+	if Net.lab.begins_with("areaprobe_casino"):
 		_casino_frame(dt)
 		return
 	_t += dt
@@ -165,7 +167,7 @@ func s_report(d: Dictionary) -> void:
 		return
 	_sent = true
 	d["ok"] = int(d.casino_nodes) == 0 and int(d.nodes) < 6000 and float(d.rebuild_ms) < 900.0
-	if Net.lab.begins_with("perf_area_casino"):
+	if Net.lab.begins_with("areaprobe_casino"):
 		d["ok"] = true
 	print("LAB %s %s" % [Net.lab, JSON.stringify(d)])
 	get_tree().quit()

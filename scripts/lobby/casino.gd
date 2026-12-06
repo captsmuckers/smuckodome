@@ -1592,7 +1592,7 @@ func _set_env(on: bool) -> void:
 		sun.light_energy = base_e * 0.3 if on else base_e
 		# (2026-12-05: and off altogether down here. The room is a closed box under a ceiling, so the sun never
 		# reached the floor anyway, but its four shadow cascades drew the whole casino again every frame: most of
-		# the room's ~7k draw calls. Lab: perf_area_casino)
+		# the room's ~7k draw calls. Lab: areaprobe_casino)
 		sun.visible = not on
 
 

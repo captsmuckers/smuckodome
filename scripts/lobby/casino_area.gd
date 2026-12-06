@@ -25,7 +25,7 @@ extends "res://scripts/lobby/part.gd"
 ## - Votes and matches: the vote menu is on the HUD, so it works down here. A match load frees the whole lobby;
 ##   casino.gd _exit_tree pays every bet back as before. After the match everyone is in the new yard, casino closed.
 ##
-## Labs: casino_area, casino_area_net (casino_area_lab.gd); perf_area_yard (perf_area_lab.gd). The older casino labs
+## Labs: casino_area, casino_area_net (casino_area_lab.gd); areaprobe_yard (perf_area_lab.gd). The older casino labs
 ## build the casino at the start (LAB_PREBUILD) and stand the host in it, as before.
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
