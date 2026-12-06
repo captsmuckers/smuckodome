@@ -164,6 +164,7 @@ classify() {
     tools/hitbox_audit.sh) why "$f -> nothing (report tool; its labs are hitbox_paintball_* / hitbox_fit_*)" ;;
     tools/casino_smoke.sh) group "$f" "casino smoke" casino_smoke ;;
     tools/*) why "$f -> nothing (a tool the tests don't run; test runners: try them with --dry-run)" ;;
+    audio/dl_*) add_mode deadline "$f" ;;   # (Deadline's own sounds: only Deadline plays them)
     audio/*|models/*) core=1; why "$f -> core (an asset: every mode loads assets)" ;;
     ui/levels/*) group "$f" "vote cards: vote vote_random + lobby net smoke" vote vote_random net:lobby ;;
     ui/clips/*) group "$f" "level preview clips (scripts/ui/level_clip.gd): the map vote labs" pregame_map_kart pregame_map_keys vote ;;
