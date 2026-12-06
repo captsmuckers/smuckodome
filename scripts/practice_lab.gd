@@ -6,11 +6,15 @@ extends RefCounted
 ##     it stops; ready again: the countdown runs out and the real match starts AT ONCE (no pre-game) on the same
 ##     level with the same teams; its end records 1 round.
 ##   pregame_practice_rounds (lawn_chairs, a best-of-3): practice outlives a round end AND the match win: the
-##     rounds start over at 1 in place (no reload); the host's start (pause menu End match = START) runs the
+##     rounds start over at 1 in place (no reload); the host's start (pause menu Start match) runs the
 ##     countdown, an un-ready doesn't stop it; the real match starts at round 1 with clean scores.
 ##   pregame_practice_cap (bombs): the cap is 5 min; near the end: the 1:00 and 0:10 warnings, then MATCH IN 5
 ##     (why "time"), then the real match.
-##   pregame_replay (kart): the host's End match during practice starts the countdown; the real match is on the
+##   pregame_practice_yard (bombs): practice, then the host's pause menu Back to the yard: practice stops (no
+##     countdown, no real match), the PRACTICE ENDED card, then the yard; no round recorded, no pay.
+##   pregame_practice_yardvote (bombs): the same by the >half vote: host + 2 stand-ins, one stand-in's Back to the
+##     yard starts the vote (1 of 3 doesn't pass), the second passes it: practice stops, then the yard.
+##   pregame_replay (kart): the host's Start match during practice starts the countdown; the real match is on the
 ##     same track (game.replay_level) with the same teams plan.
 ##   pregame_practice_net (bombs): a real --join client (no --bot) sees the PRACTICE badge and READY n/N, presses
 ##     V (a real key event), the server counts it ready, the client sees MATCH IN, then the real match starts.
@@ -71,6 +75,8 @@ func tick(dt: float) -> void:
 			_soak_lab()
 		"pregame_practice_keys":
 			_keys_lab()
+		"pregame_practice_yard", "pregame_practice_yardvote":
+			_yard_lab()
 	if clock > 200.0 and phase != 99 and Net.lab != "pregame_practice_net":
 		finish(false)
 
@@ -182,7 +188,7 @@ func _rounds_lab() -> void:
 			log["_t4"] = clock
 	elif phase == 4 and clock > log._t4 + 0.5:
 		phase = 5
-		game.end_request(1)   # the host's pause menu: START THE MATCH
+		pg.ask(1, "start")   # the host's pause menu: Start match
 		log["host_go"] = pg.go_t > 0.0 and pg.go_why == "host"
 		pg.ask(1, "ready")
 		pg.ask(1, "ready")   # ready then un-ready: a host countdown keeps going
@@ -228,6 +234,39 @@ func _cap_lab() -> void:
 			and events.find("warn60") < events.find("warn10") and events.find("warn10") < events.find("countdown"))
 
 
+# ------------------------------------------------------------------ pregame_practice_yard / _yardvote (bombs)
+func _yard_lab() -> void:
+	var by_vote := Net.lab == "pregame_practice_yardvote"
+	if phase == 0:
+		phase = 1
+		_stand_ins(2)
+	if phase == 1 and game._state == "intro":
+		phase = 2
+		pg.ask(1, "practice")   # the host: YES
+		pg.ask(1, "start")
+	elif phase == 2 and pg.practicing and game._state == "play":
+		phase = 3
+		log["_t3"] = clock
+	elif phase == 3 and clock > log._t3 + 1.0:
+		phase = 4
+		if by_vote:
+			game.end_request(901)   # Stand0: Back to the yard (starts the vote: 1 of 3)
+			log["one_of_three_stays"] = pg.practicing and game._state == "play" and game._endvote_t > 0.0
+			log["vote_how"] = game._endvote_how()
+			game.end_request(902)   # Stand1 agrees: 2 of 3 passes
+		else:
+			game.end_request(1)   # the host's Back to the yard
+		log["practice_off"] = not pg.practicing and pg.go_t < 0.0 and not game.mode.practicing
+		log["state_after"] = game._state
+	elif phase == 4 and game.mode_id == "lobby" and game._state != "results":
+		phase = 5
+		log["yard"] = true
+		log["rounds"] = Net.rounds_played
+		finish(log.practice_off and log.state_after == "results" and log.rounds == 0 and not events.has("go_match")
+			and not events.has("countdown") and events.has("yard") and not pg.practicing
+			and (not by_vote or (log.one_of_three_stays and str(log.vote_how).contains("Back to the yard"))))
+
+
 # ------------------------------------------------------------------ pregame_replay (kart)
 func _replay_lab() -> void:
 	if phase == 0:
@@ -242,7 +281,7 @@ func _replay_lab() -> void:
 		log["_t3"] = clock
 	elif phase == 3 and clock > log._t3 + 1.0:
 		phase = 4
-		game.end_request(1)   # the host's End match: starts the match (MATCH IN 5), doesn't end it
+		pg.ask(1, "start")   # the host's Start match: MATCH IN 5, then the real match
 		log["host_go"] = pg.go_why == "host" and pg.practicing
 	elif phase == 4 and events.has("go_match"):
 		phase = 5
@@ -528,6 +567,9 @@ func _shot_lab() -> void:
 		if OS.get_cmdline_user_args().has("--shot-pad"):
 			preload("res://scripts/controls.gd").using_pad = true
 		log["_t3"] = clock
+	elif phase == 3 and not log.has("_paused") and clock > log._t3 + 1.0 and OS.get_cmdline_user_args().has("--shot-pause"):
+		log["_paused"] = true
+		game.hud._set_paused(true)   # the practice pause menu: Start match + Back to the yard
 	elif phase == 3:
 		var args := OS.get_cmdline_user_args()
 		if args.has("--shot-countdown") and clock > log._t3 + 1.0:

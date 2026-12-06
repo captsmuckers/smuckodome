@@ -636,8 +636,9 @@ defense). Code: `scripts/modes/team_line_tower_wars.gd` (mode id `tltw`). Origin
 first screen ("Taco Night" server, "Start a server", the server host, Leave server). **The yard** is the hangout every
 match returns to (HUD title THE YARD, vote from there). Code, mode id, file paths, lab names and RPCs still say lobby.
 **Pause menu:** Resume, How to play, Settings, **Back to the yard** (the host ends the match for everyone; anyone else
-starts the >half vote, "X wants to go BACK TO THE YARD"; in practice the host's button reads **Start match**, others
-Ready / Unready; hidden in the yard), **Leave server** (red, to the server list), then Unstuck, Report a bug, voice mutes.
+starts the >half vote, "X wants to go BACK TO THE YARD"; hidden in the yard). In practice a **Start match** button
+sits above it (host: MATCH IN 5; others: Ready / Unready), and Back to the yard ends practice with no real match
+(labs `pregame_practice_yard`, `pregame_practice_yardvote`), **Leave server** (red, to the server list), then Unstuck, Report a bug, voice mutes.
 **The vote menu** (2026-11-29, games review): one **TOWER WARS** tile for both Tower Wars games, whose voters pick
 FREE-FOR-ALL or TEAMS on its card (`towers:ltw` / `towers:tltw`; the type most of its voters picked plays, a tie =
 teams from 4 players). Every tile is tagged with its type, its length (QUICK / MEDIUM / LONG, `lobby.LENGTH` or the
@@ -652,7 +653,7 @@ vote menu), the how-to-play card on Tab.
 Overwatch / Fall Guys warm-ups). The players end it, not a hidden rule: it runs on the real level until every person is
 READY ({vote} = V / Y, a toggle: the key that voted for practice; never Space or another play button, since practice
 is live play; the pause menu has READY too; bots never block),
-the host starts it (pause menu Start match, or a passed back-to-the-yard vote), or the cap runs out (`mode.practice_time()`,
+the host starts it (pause menu Start match; Back to the yard ends practice instead, no real match), or the cap runs out (`mode.practice_time()`,
 5 min; big PRACTICE 1:00 and 0:10 warnings). Then a big MATCH IN 5..1 while play goes on (an un-ready stops a READY
 countdown, not the host's or the cap's), then the same level reloads with the same teams and the real match starts at
 once (no second pre-game: everyone has just seen the level). The game's own end never ends practice: a best-of-3

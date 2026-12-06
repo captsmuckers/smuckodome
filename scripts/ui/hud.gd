@@ -357,12 +357,15 @@ func _build_pause() -> void:
 				_settings = null
 				refresh_hint()
 				_pause.find_child("Resume", true, false).grab_focus.call_deferred())],
-		["Back to the yard", UI.ORANGE, func():
+		["Start match", UI.GREEN, func():   # practice only: the host starts the real match, everyone else readies
 			_set_paused(false)
 			var g = get_node_or_null("/root/Main/Game")
-			if g != null and _practice_on and not Net.i_am_host():
-				g.pregame_local("ready")   # practice: READY (the {vote} key's job; for modes that use V / Y)
-			elif g != null:
+			if g != null:
+				g.pregame_local("start" if Net.i_am_host() else "ready")],   # (READY is also the {vote} key's job)
+		["Back to the yard", UI.ORANGE, func():   # practice too: ends practice, no real match
+			_set_paused(false)
+			var g = get_node_or_null("/root/Main/Game")
+			if g != null:
 				g.request_end_local()],
 		["Leave server", UI.RED, func(): get_node("/root/Main").leave()]]   # last of the main five, red: back to the server list
 	for sp in specs:
@@ -390,10 +393,14 @@ func _set_paused(on: bool) -> void:
 	if eb != null:
 		eb.visible = g != null and g.mode_id != "lobby"
 		eb.text = "Back to the yard" if Net.i_am_host() else ("Agree: back to the yard" if _endvote_on else "Vote: back to the yard")
-		eb.tooltip_text = "Ends the match for everyone (you're the host)" if Net.i_am_host() else "Starts a vote: more than half must agree"
-		if _practice_on:   # practice: the host's button STARTS the match (MATCH IN 5), everyone else readies up
-			eb.text = "Start match" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
-			eb.tooltip_text = "Ends practice and starts the real match" if Net.i_am_host() else "Ready up for the real match"
+		eb.tooltip_text = ("Ends %s for everyone (you're the host)" if Net.i_am_host() else "Ends %s if more than half agree") \
+			% ("practice" if _practice_on else "the match")
+	# Practice only: Start match (host: MATCH IN 5, then the real match) / Ready (everyone else), above Back to the yard.
+	var sb = _pause.find_child("Startmatch", true, false)
+	if sb != null:
+		sb.visible = _practice_on and g != null and g.mode_id != "lobby"
+		sb.text = "Start match" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
+		sb.tooltip_text = "Ends practice and starts the real match" if Net.i_am_host() else "Ready up for the real match"
 	if on:
 		_pause.find_child("Resume", true, false).grab_focus.call_deferred()
 

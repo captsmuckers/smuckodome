@@ -388,7 +388,7 @@ func _physics_process(dt: float) -> void:
 			h["center"] = ""
 		if _endvote_t > 0.0 and _state != "results":
 			var n := _endvote_voters()
-			h["lines"] = (h.get("lines", []) as Array) + ["BACK TO THE YARD?  %d/%d agree (need %d)  ·  %d s  ·  press Vote (V / Y) to agree" % [_endvote_yes(), n, n / 2 + 1, ceili(_endvote_t)]]
+			h["lines"] = (h.get("lines", []) as Array) + ["BACK TO THE YARD?  %d/%d agree (need %d)  ·  %d s  ·  %s to agree" % [_endvote_yes(), n, n / 2 + 1, ceili(_endvote_t), _endvote_how()]]
 			h["endvote"] = true
 		if hud:
 			hud.set_hud(h)
@@ -436,18 +436,21 @@ func request_end_local() -> void:
 func end_request(pid: int) -> void:
 	if not is_server or mode_id == "lobby" or _state == "results" or not Net.players.has(pid):
 		return
-	if Net.is_host(pid) and _pregame.practicing:
-		_pregame.start_now("host")   # the host starts the match: MATCH IN 5, then the real match
-		return
+	# (In practice too: the host's Start match is pregame "start"; this is only ever "back to the yard".)
 	if Net.is_host(pid):
 		_end_early("%s (the host) called everyone back to the yard" % Net.players[pid].name, true)
 		return
 	if _endvote_t < 0.0:
 		_endvote.clear()
 		_endvote_t = ENDVOTE_TIME
-		announce("%s wants to go BACK TO THE YARD: press Vote (V / Y) to agree. %d s" % [Net.players[pid].name, int(ENDVOTE_TIME)], true)
+		announce("%s wants to go BACK TO THE YARD: %s to agree. %d s" % [Net.players[pid].name, _endvote_how(), int(ENDVOTE_TIME)], true)
 	_endvote[pid] = true
 	_endvote_check()
+
+
+## How to agree: Vote (V / Y) in a match; in practice V / Y is READY, so the pause menu's button.
+func _endvote_how() -> String:
+	return "Esc > Back to the yard" if _pregame.practicing else "press Vote (V / Y)"
 
 
 func _endvote_voters() -> int:
@@ -483,16 +486,19 @@ func _end_early(why: String, by_host := false) -> void:
 	var yes := _endvote_yes()
 	_endvote_t = -1.0
 	_endvote.clear()
-	if _pregame.practicing:
-		_pregame.start_now("vote")   # (the vote passed during practice: MATCH IN 5, then the real match)
-		return
+	var was_practice: bool = _pregame.practicing
+	if was_practice:   # back to the yard from practice: practice is over, no real match
+		_pregame.abort_practice()
 	_state = "results"
 	_results_t = 5.0
-	Net.log_line("Match ended early: " + why)
+	Net.log_line(("Practice ended early: " if was_practice else "Match ended early: ") + why)
 	if Net.lab in ["endmatch", "endvote"]:
 		print("LAB %s %s" % [Net.lab, JSON.stringify({"ended": true, "why": why, "mode": mode_id})])
 		get_tree().quit()
-	show_card(Results.early(self, mode, by_host, yes, _endvote_voters(), _results_t))
+	var card := Results.early(self, mode, by_host, yes, _endvote_voters(), _results_t)
+	if was_practice:
+		card["head"] = "PRACTICE ENDED"
+	show_card(card)
 
 
 ## --lab=endmatch: the host ends the match. --lab=endvote: three non-host players; 1 of 4 and 2 of 4 don't pass, 3 of 4 does.
