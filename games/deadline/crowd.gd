@@ -16,11 +16,10 @@ const Models = preload("res://scripts/models.gd")
 const Build = preload("res://scripts/build.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
-const Cosmetics = preload("res://scripts/cosmetics.gd")
 
 enum { INTERN, REPLY, ITGUY, MANAGER, TEMP, CEO }
 const KIND_NAMES := ["INFECTED", "BLOATER", "CHARGER", "DRAGGER", "TEST SUBJECT", "PATIENT ZERO"]
-## hp multiplier, body radius, visual scale, look, wear
+## hp multiplier, body radius, visual scale, (old Kenney look, wear: unused since the zombie models, _make_visual)
 const KINDS := [
 	[1.0, 0.42, 0.95, ["character-male-a", "character-female-a", "character-male-d", "character-female-c"], {}],
 	[1.5, 0.55, 1.12, ["character-male-c"], {}],
@@ -523,7 +522,6 @@ static var _headless: bool = DisplayServer.get_name() == "headless"
 var _v := {}            # id -> visual {"n": Node3D, "ap": AnimationPlayer, "p0", "p1", "t0", "k", "st", "hp", ...}
 var _ragdolls := 0
 static var _tints := {}   # kind -> its skin overlay
-static var _eye_mat: StandardMaterial3D = null
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -675,57 +673,96 @@ func _anim(v: Dictionary, speed: float) -> void:
 	if ap == null:
 		return
 	var st := int(v.st)
-	var anim := "holding-walk"
+	var anim := "walk"
 	var rate := 1.0
 	match st:
 		S_ATTACK, S_SWIPE:
-			anim = "attack-melee-right"
-			rate = 1.4
+			anim = "attack"
+			rate = 1.3
 		S_TEAR:
-			anim = "attack-melee-right"
+			anim = "attack"
 			rate = 0.8
 		S_STAGGER:
-			anim = "fall" if not ap.has_animation("hit") else "hit"
-			rate = 1.0
+			anim = "hit"
 		S_GRAB:
-			anim = "holding-both"
+			anim = "grab"
 		S_CHARGE:
 			anim = "sit"
 		S_EAT:
-			anim = "pick-up" if ap.has_animation("pick-up") else "idle"
+			anim = "eat"
 		S_CRAWL:
-			anim = "crouch-walk" if ap.has_animation("crouch-walk") else "holding-walk"
-			rate = 0.7
+			anim = "crawl"
+			rate = 0.8
 		S_DROP, S_CLIMB:
-			anim = "jump" if ap.has_animation("jump") else "fall"
+			anim = "idle"
 		_:
 			if bool(v.get("chair", false)):
 				anim = "sit"
-			elif speed > 3.2:
-				anim = "sprint"
-				rate = clampf(speed / 5.0, 0.7, 1.5)
+			elif speed > 3.0:
+				anim = "run"
+				rate = clampf(speed / 4.3, 0.8, 1.5)
 			elif speed > 0.3:
-				rate = clampf(speed / 1.6, 0.5, 1.8)
+				rate = clampf(speed / 1.3, 0.6, 2.2)
 			else:
 				anim = "idle"
-	if not ap.has_animation(anim):
-		anim = "idle"
+	rate *= float(v.get("rate", 1.0))
+	var clip := _clip(v, anim)
 	ap.speed_scale = rate
-	if ap.current_animation != anim:
-		ap.play(anim, 0.15)
+	if clip != "" and ap.current_animation != clip:
+		ap.play(clip, 0.2)
 	if v.has("chair_n"):
 		(v.chair_n as Node3D).visible = bool(v.get("chair", false))
+
+
+## The infected's models (adult re-theme, owner 2026-12-05: "they still look like kids, use zombie models"):
+## rigged, animated zombies, CC-BY 3.0 on poly.pizza (models/CREDITS.txt). Logical clip -> the clip names
+## to look for (the first the model has; matched on the end of the name: Godot keeps "Armature|Walk").
+const ZMODELS := {
+	"office": {"path": "zombies/zombie-office", "h": 1.78,
+		"walk": ["Walk", "Walk2"], "run": ["Walk2", "Walk"], "attack": ["Attack"], "hit": ["Hit_reaction"],
+		"idle": ["Idle"], "crawl": ["Crawl"], "die": ["Die", "Die2"], "grab": ["Headbutt", "Attack"],
+		"eat": ["Bite_ground"], "sit": ["Idle"]},
+	"walker": {"path": "zombies/zombie-walker", "h": 1.75,
+		"walk": ["ZombieWalk"], "run": ["ZombieRun"], "attack": ["ZombieBite"], "hit": ["ZombieIdle"],
+		"idle": ["ZombieIdle"], "crawl": ["ZombieCrawl"], "die": [], "grab": ["ZombieBite"],
+		"eat": ["ZombieBite"], "sit": ["ZombieIdle"]},
+}
+static var _clips := {}   # model key -> {logical clip: the AnimationPlayer's name ("" = none)}
+
+
+func _clip(v: Dictionary, anim: String) -> String:
+	var mk := str(v.get("model", ""))
+	if mk == "" or not ZMODELS.has(mk) or not v.has("ap"):
+		return ""
+	var table: Dictionary = _clips.get(mk, {})
+	if not table.has(anim):
+		var ap: AnimationPlayer = v.ap
+		var found := ""
+		for want in ZMODELS[mk].get(anim, []):
+			for nm in ap.get_animation_list():
+				if str(nm) == want or str(nm).ends_with("|" + want):
+					found = str(nm)
+					break
+			if found != "":
+				break
+		table[anim] = found
+		_clips[mk] = table
+	return str(table[anim])
 
 
 func _make_visual(id: int, k: int) -> Dictionary:
 	var n := Node3D.new()
 	add_child(n)
 	var kd: Array = KINDS[k]
-	var looks: Array = kd[3]
-	var look: String = looks[id % looks.size()]
 	var sc: float = kd[2]
 	var v := {"n": n, "k": k, "st": S_WALK, "hp": 1.0, "meshes": []}
-	var holder := Models.place(n, "characters/" + look, Vector3.ZERO, Vector3(0, 1.7 * sc, 0), 180.0)
+	# which zombie: the office worker (shirt and tie) for the shamblers, the draggers and Patient Zero; the
+	# T-shirt one (it can run) for the fast ones; plain infected are a mix of both
+	var mk := "office"
+	if k in [ITGUY, TEMP, REPLY] or (k == INTERN and id % 2 == 1):
+		mk = "walker"
+	var zm: Dictionary = ZMODELS[mk]
+	var holder := Models.place(n, str(zm.path), Vector3.ZERO, Vector3(0, float(zm.h) * sc, 0), 180.0)
 	if holder == null:
 		var cap := MeshInstance3D.new()
 		var cm := CapsuleMesh.new()
@@ -737,32 +774,34 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		n.add_child(cap)
 		v.meshes = [cap]
 	else:
-		if k == REPLY:
-			holder.scale = Vector3(1.35, 1.0, 1.3)
-		var wear: Dictionary = kd[4]
-		Cosmetics.dress(holder, wear)
+		v.model = mk
+		# body shape per type: a bloated BLOATER, a hulking PATIENT ZERO, a lean TEST SUBJECT
+		match k:
+			REPLY:
+				holder.scale *= Vector3(1.45, 1.0, 1.4)
+			CEO:
+				holder.scale *= Vector3(1.25, 1.0, 1.2)
+			TEMP:
+				holder.scale *= Vector3(0.9, 1.0, 0.9)
+		# each one a little different in pace (a crowd that doesn't march in step)
+		v.rate = [1.0, 0.85, 1.25, 0.75, 1.3, 0.6][k] * (0.9 + 0.2 * float(id % 5) / 4.0)
 		var aps := holder.find_children("*", "AnimationPlayer", true, false)
 		if not aps.is_empty():
 			v.ap = aps[0]
-			for a in ["idle", "holding-walk", "sprint", "holding-both", "sit", "crouch-walk"]:
-				if (v.ap as AnimationPlayer).has_animation(a):
-					(v.ap as AnimationPlayer).get_animation(a).loop_mode = Animation.LOOP_LINEAR
-			(v.ap as AnimationPlayer).play("holding-walk")
-			(v.ap as AnimationPlayer).seek(float(id % 7) * 0.13, true)
+			var ap: AnimationPlayer = v.ap
+			for logical in ["walk", "run", "idle", "crawl"]:
+				var c := _clip(v, logical)
+				if c != "" and ap.get_animation(c).loop_mode == Animation.LOOP_NONE:
+					ap.get_animation(c).loop_mode = Animation.LOOP_LINEAR
+			var w := _clip(v, "walk")
+			if w != "":
+				ap.play(w)
+				ap.seek(float(id % 7) * 0.13, true)
+		var tint := _tint_mat(k)
 		for mi in holder.find_children("*", "MeshInstance3D", true, false):
-			if not String(mi.get_path()).contains("wear_"):
-				(mi as MeshInstance3D).material_overlay = _tint_mat(k)
-				v.meshes.append(mi)
-	# glowing dot eyes
-	for s in [-1.0, 1.0]:
-		var e := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.035 * sc
-		sm.height = 0.07 * sc
-		e.mesh = sm
-		e.material_override = _eyes()
-		e.position = Vector3(s * 0.085 * sc, 1.47 * sc, -0.2 * sc)
-		n.add_child(e)
+			(mi as MeshInstance3D).material_overlay = tint
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k == CEO else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			v.meshes.append(mi)
 	if k == ITGUY:
 		var ch := Models.place(n, "furniture/chairDesk", Vector3(0, 0, 0.1), Vector3(0, 0.95, 0), 180.0)
 		if ch != null:
@@ -787,37 +826,23 @@ func _make_visual(id: int, k: int) -> Dictionary:
 			b.position = Vector3(cos(a) * 0.36, -0.35 + 0.18 * (q % 3), sin(a) * 0.3)
 			env.add_child(b)
 		v.env = env
-	if k == CEO:
-		var tie := MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(0.1, 0.35, 0.03)
-		tie.mesh = tm
-		tie.material_override = Build.mat(Color(0.95, 0.75, 0.15))
-		tie.position = Vector3(0, 1.15 * sc, -0.17 * sc)
-		n.add_child(tie)
 	return v
 
 
 static func _tint_mat(k: int) -> StandardMaterial3D:
-	# (adult re-theme) grey-green rotten skin over the whole character; the BLOATER a sicker yellow-green
+	# a light wash per type over the zombie's own colours: the BLOATER sickly yellow-green, the TEST SUBJECT
+	# hospital-pale, the DRAGGER bruised dark, PATIENT ZERO blood red; plain infected none
+	var col: Color = [Color(0, 0, 0, 0.0), Color(0.55, 0.65, 0.1, 0.35), Color(0.15, 0.1, 0.1, 0.18),
+		Color(0.12, 0.08, 0.16, 0.35), Color(0.85, 0.9, 0.95, 0.3), Color(0.5, 0.03, 0.02, 0.35)][k]
+	if col.a <= 0.0:
+		return null
 	if not _tints.has(k):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.3, 0.36, 0.12, 0.8) if k == REPLY else Color(0.2, 0.24, 0.18, 0.8)
+		m.albedo_color = col
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_tints[k] = m
 	return _tints[k]
-
-
-static func _eyes() -> StandardMaterial3D:
-	if _eye_mat == null:
-		_eye_mat = StandardMaterial3D.new()
-		_eye_mat.albedo_color = Color(1.0, 0.25, 0.12)
-		_eye_mat.emission_enabled = true
-		_eye_mat.emission = Color(1.0, 0.2, 0.08)
-		_eye_mat.emission_energy_multiplier = 3.0
-		_eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return _eye_mat
 
 
 ## A hit makes the coworker puff up for a moment (cheap, readable feedback).
@@ -835,9 +860,10 @@ func _tumble(v: Dictionary, dir: Vector2, force: float) -> void:
 		return
 	_ragdolls += 1
 	var ap: AnimationPlayer = v.get("ap")
-	if ap != null and ap.has_animation("die"):
-		ap.speed_scale = 1.4
-		ap.play("die", 0.05)
+	var die := _clip(v, "die") if ap != null else ""
+	if die != "":
+		ap.speed_scale = 1.3
+		ap.play(die, 0.05)
 	var fly := clampf(1.0 + force * 0.35, 1.0, 7.0)
 	var end: Vector3 = n.position + Vector3(dir.x, 0, dir.y) * fly
 	end.y = 0.0

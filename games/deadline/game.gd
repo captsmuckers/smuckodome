@@ -1718,7 +1718,7 @@ func _headshot(p, d: Dictionary) -> bool:
 	if not p.has_cam:
 		return randf() < BOT_HEAD if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
-	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
+	var head := Vector3(d.x, float(d.y) + 1.58 * sc, d.z)   # (the zombie models: the head's middle is ~89% of their 1.78 m)
 	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
 		head = Vector3(d.x - sin(float(d.yaw)) * 0.75, 0.45, d.z - cos(float(d.yaw)) * 0.75)
 	var a: Vector3 = p.aim.normalized()
@@ -6995,9 +6995,12 @@ func _lab_hud(dt: float) -> void:
 			"enemies":   # one of each infected in a row in front of you (screenshots)
 				for zid in crowd.z.keys():
 					crowd.kill(zid, Vector2.ZERO, 0, "", true)
-				var kinds := [Crowd.INTERN, Crowd.REPLY, Crowd.ITGUY, Crowd.MANAGER, Crowd.TEMP, Crowd.INTERN]
+				var kinds := [Crowd.INTERN, Crowd.INTERN, Crowd.REPLY, Crowd.ITGUY, Crowd.MANAGER, Crowd.TEMP, Crowd.CEO]
 				for k in kinds.size():
-					var zi2: int = crowd.spawn(kinds[k], {"kind": "stairs", "pos": Vector2(3.5 + k * 1.6, -0.5 + (0.6 if k % 2 == 0 else -0.6))}, 9999.0, 0.0)
+					var zpos := Vector2(3.5 + k * 1.7, -0.5 + (0.6 if k % 2 == 0 else -0.6)) if kinds[k] != Crowd.CEO else Vector2(16.5, -0.5)
+					var zi2: int = crowd.spawn(kinds[k], {"kind": "stairs", "pos": zpos}, 9999.0, 0.0)
+					if kinds[k] == Crowd.CEO:
+						crowd.z[zi2].boss = {"stomp": 999.0, "throw": 999.0, "call": 999.0}
 					crowd.z[zi2].yaw = PI * 0.0
 			"sale", "copier":
 				power = true
@@ -7164,7 +7167,7 @@ func _lab_cod(dt: float) -> void:
 			# headshots: the camera ray through the head; the body isn't one
 			var zid: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(3.0, -0.5)}, 9999.0, 0.0)
 			var d: Dictionary = crowd.z[zid]
-			var head := Vector3(d.x, 1.42 * float(Crowd.KINDS[Crowd.INTERN][2]), d.z)
+			var head := Vector3(d.x, 1.58 * float(Crowd.KINDS[Crowd.INTERN][2]), d.z)
 			host.has_cam = true
 			host.cam_o = head + Vector3(-6, 2.5, 0)
 			host.aim = (head - host.cam_o).normalized()

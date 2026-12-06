@@ -33,3 +33,8 @@ Deadline weapons in models/weapons (Creative Commons Zero, CC0 1.0; downloaded f
 - hand-grenade.glb: "Hand Grenade" by CreativeTrio (https://poly.pizza/m/YWhHlmKOtx)
 - machete.glb: "Machete" by CreativeTrio (https://poly.pizza/m/SMBU5kBYtZ)
 - frag.glb: "Frag Grenade West" by Pichuliru (https://poly.pizza/m/1aIZys4mhg)
+
+Deadline's infected in models/zombies (Creative Commons Attribution 3.0, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/;
+downloaded from poly.pizza 2026-12-05, licence checked on each model's page; unchanged, only recoloured in game):
+- zombie-walker.glb: "Animated Zombie" by Quaternius (https://poly.pizza/m/jkrEvQZb8J)
+- zombie-office.glb: "Zombie" by bachosoftdesign (https://poly.pizza/m/xqEzosAVYX)
