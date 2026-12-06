@@ -51,6 +51,7 @@ const META := {
 }
 
 const Look = preload("res://games/sentai/look.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const SentaiUI = preload("res://games/sentai/ui.gd")
 const View = preload("res://games/sentai/view.gd")
 const Labs = preload("res://games/sentai/labs.gd")
@@ -2772,8 +2773,11 @@ func _bot_kaiju(pid: int, p, t: float, off: float) -> Dictionary:
 				if dd < rd:
 					rd = dd
 					robot = i
-		# Half the time it fights the robot when it's close, else it wrecks the city (that's how the kaiju wins).
-		var fight := robot >= 0 and rd < 18.0 and fmod(t + off * 5.0, 30.0) < 30.0 * float(k.mood) * (1.15 if fin else 1.0)
+		# Fight or wreck, decided from the state of the fight (docs/designs/bots.md; it used to be a coin of a "mood"
+		# per match, which decided most matches): the city nearly down -> go for the win; the robot on top of it ->
+		# hit back while it can take it; losing the brawl -> break off and wreck; the robot far -> wreck. A change of
+		# plan sticks for a few seconds (quicker for a sharp kaiju).
+		var fight := _bot_kaiju_fights(pid, k, robot, rd, t)
 		if fight:
 			var to: Vector3 = (SQ[robot].pos as Vector3) - pos
 			m = Vector2(to.x, to.z).normalized() if rd > 7.0 else Vector2.ZERO
@@ -2790,6 +2794,28 @@ func _bot_kaiju(pid: int, p, t: float, off: float) -> Dictionary:
 				b |= 8 if _pulse(t, 3.0, off) and to.length() < (20.0 if fin else 14.0) else 0
 				b |= 4 if _pulse(t, 1.4, off) and to.length() < 7.0 else 0
 	return {"m": m, "r": m, "a": aim, "b": b}
+
+
+func _bot_kaiju_fights(pid: int, k: Dictionary, robot: int, rd: float, t: float) -> bool:
+	var sk := BotBrain.skill(pid)
+	var share := _flat / maxf(city_total, 1.0)
+	var mine := float(k.hp) / maxf(float(k.hpmax), 1.0)
+	var theirs := float(SQ[robot].hp) / ROBOT_HP if robot >= 0 else 1.0
+	var mode := str(k.get("bmode", "wreck"))
+	var want := mode
+	if robot < 0 or rd > 18.0 or CITY_TARGET - share < 0.1:
+		want = "wreck"   # nothing to fight, or the city's nearly down: finish it
+	elif mine < 0.4 and theirs > mine:
+		want = "wreck"   # losing the brawl: break off, every building still counts
+	elif rd < 10.0:
+		want = "fight"   # it's on me: hit back (ignoring it is free damage)
+	elif rd > 12.0:
+		want = "wreck"
+	if want != mode and t - float(k.get("bmode_t", -99.0)) > lerpf(4.5, 1.5, sk):
+		k["bmode"] = want
+		k["bmode_t"] = t
+		mode = want
+	return mode == "fight"
 
 
 func _bot_hero(pid: int, p, t: float, off: float) -> Dictionary:

@@ -55,7 +55,10 @@ end) on the code before this pass, plus the code and the existing labs.
 | Just a Lamp | yes | props hide by a cluster and lock; hunters guessed (a random score with a hidden nudge toward real props), ~30 wrong grabs a round, never threw a ball | dumb | hunters hear taunts / scrapes / squeaks at a spot off by 1-3 m (skill, distance, walls; some missed), see disguised props moving in plain view, remember the classic house only, probe lukewarm suspects with tennis balls, grab only hot ones, sweep the rooms; props move on to another cluster after their own taunt when no hunter is within 15 m, lock where they are when one comes in sight, sloppy ones sometimes bolt | decent | many wrong grabs when found props pile in as helpers |
 | Grandma's Nap | yes | kids froze for any stir anywhere (12 players: 2 cookies a round); Grandma looked at random | dumb | kids freeze when an awake Grandma's wedge covers them (careful kids: anywhere in her range) after their reaction time, sometimes miss a stir (sloppy ones more), sprint only out of earshot; Grandma reacts to pings after a reaction time and otherwise watches the doors kids must use (Grandpa the hallway) | decent | balance moves with the IT count (see below) |
 
-Later (other agents own them now): Floor Is Lava, Sentai, Kart, Deadline.
+| Floor Is Lava | yes (its agent: generated routes) | climb a real route per floor perfectly, wait at the last perch while the hatches are shut, shove now and then | good (too perfect) | + skill in live play: sloppy climbers sometimes try a dead end first, dither on perches, take off early or late for jumps (labs and fil_sweep keep the expert climbers; `--lava-bot-skill` turns it on in a lab) | good | |
+| Sentai vs Kaiju | yes (its agent: v3 moveset) | heroes use blaster, heavy, dive kick, roll, ukemi, pilot the robot; the giant kaiju fought or wrecked by a per-match random "mood" that decided most matches | decent | the giant kaiju decides from the fight: city nearly down -> finish it; the robot on top of it -> hit back while it can take it; losing -> break off and wreck; a change of plan sticks 1.5-4.5 s by skill | decent | heroes' variety is their per-pid jitter, not bot_brain skill |
+
+Later (other agents own them now): Kart, Deadline.
 Parked modes and casino tables: out of scope.
 
 ## Labs (bots-only, `bot_input` for every player, host included)
@@ -76,6 +79,12 @@ Parked modes and casino tables: out of scope.
 - Grandma's Nap `gn_bots` (`--gn-lab-n=N`), kid rounds : Grandma rounds: 3 players 2:1, 6 players 2:1,
   9 players 2:1, 12 players 0:3 (10 kids jam the kitchen; they got 4-7 of 8). Before: kids won every round
   at 3 and 6 players, Grandma every round at 9 and 12.
+- Sentai `sentai_match` (6 bots): before, kaiju 2 / squad 1 with the winner following the mood coin (mood 0.5 / 0.57 kaiju,
+  0.6 squad). With the fight-or-wreck rule: squad 3 / kaiju 1 (it fought too often: the city stalled at 7-14% by
+  phase 3), then kaiju 3 / squad 1 after it broke off sooner; the final thresholds sit between the two. Most
+  matches end close (city 0.64-0.75 at the end).
+- Floor Is Lava `lava_climb` with `--lava-bot-skill`: 5 of 8 bots topped out (as without), toasts moved to the
+  first floors (7 on floors 0-1 against 2).
 - Over ENet (a dedicated server + 4 `--bot` clients, `tools/bot_match.sh`): tug, elevator, siege, bridge
   and fire all played to a result with no script errors.
 - Watch any mode: `tools/watch.sh MODE 6` (a window) or `LAB_PORT=78xx tools/bot_match.sh MODE 4` (headless,
