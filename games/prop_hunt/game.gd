@@ -26,10 +26,14 @@ extends "res://scripts/modes/round_mode.gd"
 ## or Not (Label3D.layers = 0; player.gd never touches it).
 ##
 ## What to tune: ROUND_TIME, HEADSTART, TAUNT_*, STUN_*, KINDS (sizes / speed), LAYOUT (where things are).
-## Procedural scenery (2026-12-05, procgen.gd): every round the server reshuffles LAYOUT (kinds swap inside a
-## footprint family, wall clusters slide, counts +-15% per room, yaw jitter), validated with walk.gd. The match
-## seed comes from LevelSeed ("ph": --level-seed=N / --ph-seed=N / PH_SEED; labs: 0 = LAYOUT every round);
-## round 1 uses it as is, later rounds derive one. Scenery is entities, so no seed goes over the network.
+## A new house every round (2026-12-05, procgen.gd): the server generates the round's PLAN (where the living-room
+## set, the kitchen table, the patio table and the car stand, where the two inner doorways are, the carpet /
+## kitchen floor / wall colours) and its scenery (LAYOUT's clusters slide, move to other walls and rooms, swap
+## kinds inside a footprint family, counts +-15% per room), validated with walk.gd (doors connect, every piece
+## in a hunter's reach, enough hiding spots). The match seed comes from LevelSeed ("ph": --level-seed=N /
+## --ph-seed=N / PH_SEED; labs: 0 = the classic house every round); round 1 uses it as is, later rounds derive
+## one. Scenery is entities; the plan (9 small ints) rides in the state packet ("hp") and every peer rebuilds
+## the round's floors, walls and big furniture from it (_build_dressing).
 ## Labs: ph_disguise (become a chair, change into a plant, lock; collider + speed + client visual),
 ## ph_wrong (grabbing real scenery stuns the hunter, nobody tagged), ph_tag (grabbing a disguised prop
 ## tags it, the hunter wins), ph_taunt (taunts fire on their own, faster for the last prop), ph_hide (a
@@ -38,7 +42,8 @@ extends "res://scripts/modes/round_mode.gd"
 ## talking scrapes, a ball on real scenery stuns, helper credit, card).
 ## Debug (screenshots, server side): --ph-bots=N (N bot players), --ph-it=host|client|bots (who hunts),
 ## --ph-auto (every prop instantly disguises next to a cluster and locks), --ph-kind=gnome (that cluster),
-## --ph-headstart=S, --ph-host-bot (bots drive the host).
+## --ph-headstart=S, --ph-host-bot (bots drive the host), --ph-me=gnome@-12,4.4 (the host becomes that, there, locked).
+## ph_step (2026-12-05): small disguises (gnome, bucket, microwave, box, cone) walk from the grass onto the patio.
 ## Review 3.25: a prop talking near a hunter (voice_level) scrapes like moving does; a disguised prop weighs
 ## what it copies; a hunter's ball that hits real scenery stuns the thrower; the move input is scaled once.
 ## Not done: grab reach on a fake vs the real thing (player._size_of, a shared file). Bot hunters never throw balls.
@@ -64,7 +69,7 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "2,24,20,-2,0,-4",
-	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen"],
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen", "ph_step"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -209,6 +214,11 @@ const DRIVE := Color(0.42, 0.42, 0.44)
 const COUNTER := Color(0.82, 0.8, 0.76)
 const SOIL := Color(0.38, 0.27, 0.18)
 const BALL := Color(0.8, 0.95, 0.25)
+## The round's colours (procgen.gd plan; index 0 = classic).
+const CARPETS := [CARPET, Color(0.45, 0.56, 0.42), Color(0.33, 0.39, 0.6), Color(0.76, 0.62, 0.32), Color(0.56, 0.36, 0.47)]
+const TILES := [TILE, Color(0.72, 0.8, 0.88), Color(0.94, 0.82, 0.62), Color(0.62, 0.76, 0.62)]
+const WALLS_C := [WALL, Color(0.96, 0.8, 0.6), Color(0.72, 0.87, 0.78), Color(0.94, 0.75, 0.76), Color(0.72, 0.8, 0.95)]
+const UMBRELLAS := [Color(0.95, 0.4, 0.3), Color(0.3, 0.6, 0.9), Color(0.95, 0.8, 0.25), Color(0.4, 0.75, 0.4), Color(0.85, 0.45, 0.8)]
 
 # ---------------------------------------------------------------- server state
 var found: Array = []          # tagged props this round (they help hunt)
@@ -240,6 +250,9 @@ var layout: Array = LAYOUT    # this round's real scenery, [kind, x, z, yaw, bas
 var ph_seed := -1             # the match's seed (LevelSeed: --level-seed / --ph-seed / PH_SEED; labs: 0)
 var round_seeds: Array = []   # the layout seed of each round so far (results details)
 var _gen = null               # procgen.gd (server, made once)
+var plan: Array = Procgen.CLASSIC_PLAN   # this round's house plan (procgen.gd; every peer: _build_dressing)
+var _dress: Node3D = null      # what _build_dressing built
+var _dress_key := ""
 # results
 var tags_by := {}
 var survived := {}
@@ -265,6 +278,7 @@ var _sfx_i := 0
 
 func _init() -> void:
 	super._init()
+	process_physics_priority = 50   # (_physics_process: after the players' own step)
 	round_time = ROUND_TIME
 	cam_dist = 8.0
 	cam_pitch = -42.0
@@ -276,45 +290,33 @@ func _init() -> void:
 
 func build_static() -> void:
 	wall_in(Vector3(-20, -3, -16), Vector3(20, 0, 16))   # hard walls: nobody leaves the map (playtest 2026-11-28)
-	Build.box(self, Vector3(X1 - X0 + 6.0, 1, ZY - ZB + 6.0), Vector3(0, -0.55, 0), GRASS)
+	# (the grass top sits 1 cm under the floors: at 5 cm a disguised gnome snagged on the patio's edge, playtest 2026-12-05)
+	Build.box(self, Vector3(X1 - X0 + 6.0, 1, ZY - ZB + 6.0), Vector3(0, -0.51, 0), GRASS)
 	Build.surround(self, Vector3(0, 0, 0), Vector2(X1 + 0.5, ZY + 0.5), 41, "swe")
-	# Floors (top at y = 0)
-	Build.box(self, Vector3(10.0, 0.1, 12.0), Vector3(-12.0, -0.05, -7.0), CARPET)
-	Build.box(self, Vector3(4.0, 0.12, 4.0), Vector3(-15.0, -0.04, -11.0), BATH_TILE)
-	Build.box(self, Vector3(10.0, 0.1, 12.0), Vector3(-2.0, -0.05, -7.0), TILE)
-	Build.box(self, Vector3(14.0, 0.1, 12.0), Vector3(10.0, -0.05, -7.0), CONCRETE)
+	# Floors outside (top at y = 0); the rooms' floors are the round's (_build_dressing).
 	Build.box(self, Vector3(20.0, 0.1, 5.0), Vector3(-7.0, -0.05, 1.5), STONE)
 	Build.box(self, Vector3(8.0, 0.1, 14.0), Vector3(10.0, -0.05, 6.0), DRIVE)
 	_build_walls()
 	_build_fixtures()
 	_build_yard()
+	_build_dressing(Procgen.CLASSIC_PLAN)
 
 
 ## The collider of a _deco() model, fitted to its mesh (scripts/model_hull.gd; 2026-12-05 hitbox pass: the
 ## sofa's box was a metre of air over the seat, the car's over the hood). Without the model: the old box.
-func _fitted(name: String, pos: Vector3, fit: Vector3, yaw: float, box: Vector3, box_c: Vector3, opts := {"slice": 0.5, "band": 0.3}) -> void:
-	ModelHull.solid(self, name, pos, fit, yaw, false, opts, [box, box_c])
+func _fitted(name: String, pos: Vector3, fit: Vector3, yaw: float, box: Vector3, box_c: Vector3, opts := {"slice": 0.5, "band": 0.3}, parent: Node = self) -> void:
+	ModelHull.solid(parent, name, pos, fit, yaw, false, opts, [box, box_c])
 
 
-func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, fallback := Color(0, 0, 0, 0), stretch := false) -> void:
-	if Build.model(self, name, pos, fit, yaw, stretch) == null and not Net.dedicated and fallback.a > 0.0:
-		Build.box(self, fit, pos + Vector3(0, fit.y * 0.5, 0), fallback, Vector3.ZERO, false)
+func _deco(name: String, pos: Vector3, fit: Vector3, yaw := 0.0, fallback := Color(0, 0, 0, 0), stretch := false, parent: Node = self) -> void:
+	if Build.model(parent, name, pos, fit, yaw, stretch) == null and not Net.dedicated and fallback.a > 0.0:
+		Build.box(parent, fit, pos + Vector3(0, fit.y * 0.5, 0), fallback, Vector3(0, yaw, 0), false)
 
 
+## The shell: the see-through front wall, barriers and fences (the solid walls are the round's: _build_dressing).
 func _build_walls() -> void:
-	# Back and side walls solid; the front wall (toward the yard and the usual camera) see-through.
-	Build.wall(self, X0, ZB, X1, ZB, 0.0, H, WALL, 0.2)
-	Build.wall(self, X0, ZB, X0, ZF, 0.0, H, WALL, 0.2)
-	Build.wall(self, X1, ZB, X1, ZF, 0.0, H, WALL, 0.2)
 	for seg in [[X0, -13.5], [-10.5, -3.5], [-0.5, 6.5], [13.5, X1]]:
 		Build.wall(self, seg[0], ZF, seg[1], ZF, 0.0, H, WALL_SEE, 0.2)
-	# Interior walls with doorways (z -8..-6).
-	for x in [-7.0, 3.0]:
-		Build.wall(self, x, ZB, x, -8.0, 0.0, H, WALL, 0.2)
-		Build.wall(self, x, -6.0, x, ZF, 0.0, H, WALL, 0.2)
-	# Bathroom in the living room's back corner (door at the corner).
-	Build.wall(self, X0, -9.0, -14.6, -9.0, 0.0, H, WALL, 0.2)
-	Build.wall(self, -13.0, ZB, -13.0, -9.0, 0.0, H, WALL, 0.2)
 	# Nobody climbs out: player-only barriers over the walls and fences.
 	Build.barrier(self, Vector3(X1 - X0, 6.0, 0.3), Vector3(0, 3.0, ZB))
 	Build.barrier(self, Vector3(X1 - X0, 6.0, 0.3), Vector3(0, 3.0, ZY))
@@ -325,36 +327,87 @@ func _build_walls() -> void:
 	Build.board(self, "GARAGE", Vector3(15.0, 0, -0.4), 0.0, 30)
 
 
+## The furniture that never moves: the bookcase, the tub, the counters, the garage shelves and workbench.
 func _build_fixtures() -> void:
-	# Living room: TV cabinet, sofa facing it, rug, bookcase.
-	_deco("furniture/cabinetTelevision", Vector3(-12.0, 0, -12.6), Vector3(2.0, 0, 0), 0.0, WOOD)
-	Build.collider(self, Vector3(2.0, CAB_TOP, 0.62), Vector3(-12.0, CAB_TOP * 0.5, -12.6))
-	_deco("furniture/loungeSofaLong", Vector3(-12.0, 0, -6.6), Vector3(3.0, 0, 0), 180.0, Color(0.4, 0.55, 0.7))
-	_fitted("furniture/loungeSofaLong", Vector3(-12.0, 0, -6.6), Vector3(3.0, 0, 0), 180.0, Vector3(3.0, 0.9, 1.1), Vector3(-12.0, 0.45, -6.6))
-	_deco("furniture/rugRectangle", Vector3(-12.0, 0.01, -9.4), Vector3(3.4, 0, 0))
 	_deco("furniture/bookcaseOpen", Vector3(-16.6, 0, -11.6), Vector3(0, 2.0, 0), -90.0, WOOD)
 	Build.collider(self, Vector3(0.6, 2.0, 1.0), Vector3(-16.6, 1.0, -11.6))
-	# Bathroom: tub.
 	_deco("furniture/bathtub", Vector3(-15.0, 0, -12.4), Vector3(2.2, 0, 0), 0.0, WHITE)
 	_fitted("furniture/bathtub", Vector3(-15.0, 0, -12.4), Vector3(2.2, 0, 0), 0.0, Vector3(2.2, 0.8, 1.05), Vector3(-15.0, 0.4, -12.4))
-	# Kitchen: counters on the back wall, the table.
 	for c in [[-6.6, -4.45], [-2.55, -0.45]]:
 		var w: float = c[1] - c[0]
 		Build.box(self, Vector3(w, COUNTER_TOP, 0.9), Vector3((c[0] + c[1]) * 0.5, COUNTER_TOP * 0.5, -12.5), COUNTER)
-	_deco("furniture/table", KITCHEN_TABLE, Vector3(2.0, 0, 0), 0.0, WOOD)
-	Build.collider(self, Vector3(2.0, 0.78, 1.05), KITCHEN_TABLE + Vector3(0, 0.39, 0))
-	# Garage: shelves, the car, a workbench.
 	Build.box(self, Vector3(5.0, 2.0, 0.5), Vector3(6.0, 1.0, -12.7), DARK_WOOD)
 	for y in [0.6, 1.3]:
 		Build.box(self, Vector3(5.0, 0.06, 0.55), Vector3(6.0, y, -12.4), WOOD, Vector3.ZERO, false)
-	_deco("car/sedan", Vector3(11.5, 0, -7.2), Vector3(0, 0, 4.2), 0.0, Color(0.7, 0.2, 0.2))
-	_fitted("car/sedan", Vector3(11.5, 0, -7.2), Vector3(0, 0, 4.2), 0.0, Vector3(1.9, 1.4, 4.2), Vector3(11.5, 0.7, -7.2), {"slice": 0.6, "band": 0.35})
 	Build.box(self, Vector3(2.4, 0.9, 0.8), Vector3(12.2, 0.45, -12.5), WOOD)
-	# Patio: umbrella table.
-	_deco("furniture/tableRound", PATIO_TABLE, Vector3(1.4, 0, 0), 0.0, WOOD)
-	Build.collider(self, Vector3(1.2, 0.75, 1.2), PATIO_TABLE + Vector3(0, 0.38, 0))
-	Build.cyl(self, 0.05, 2.4, PATIO_TABLE + Vector3(0, 1.2, 0), WHITE, Vector3.ZERO, false)
-	Build.cyl(self, 1.5, 0.1, PATIO_TABLE + Vector3(0, 2.4, 0), Color(0.95, 0.4, 0.3), Vector3.ZERO, false)
+
+
+## The round's house (procgen.gd plan, on every peer): room floors in its colours, the solid walls with its
+## inner doorways, and the furniture groups where it puts them. Rebuilt only when the plan changes (the
+## server in setup_round, a client when the state packet brings a new "hp"). Old and new overlap for one
+## frame (queue_free), so nothing ever stands on no floor.
+func _build_dressing(pl: Array) -> void:
+	if not Procgen.plan_ok(pl):
+		return
+	var key := str(pl)
+	if key == _dress_key:
+		return
+	_dress_key = key
+	plan = pl.duplicate()
+	if game != null and not game.is_server:
+		Net.log_line("Just a Lamp house plan %s built" % key)   # (a client: the host logs it with the round's numbers)
+	if _dress != null and is_instance_valid(_dress):
+		_dress.queue_free()
+	var d := Node3D.new()
+	d.name = "Dressing"
+	add_child(d)
+	_dress = d
+	var wc: Color = WALLS_C[int(pl[Procgen.P_COLOR + 2])]
+	Build.box(d, Vector3(10.0, 0.1, 12.0), Vector3(-12.0, -0.05, -7.0), CARPETS[int(pl[Procgen.P_COLOR])])
+	Build.box(d, Vector3(4.0, 0.12, 4.0), Vector3(-15.0, -0.04, -11.0), BATH_TILE)
+	Build.box(d, Vector3(10.0, 0.1, 12.0), Vector3(-2.0, -0.05, -7.0), TILES[int(pl[Procgen.P_COLOR + 1])])
+	Build.box(d, Vector3(14.0, 0.1, 12.0), Vector3(10.0, -0.05, -7.0), CONCRETE)
+	# Back and side walls; the inner walls with this plan's doorways; the bathroom in the living room's corner.
+	Build.wall(d, X0, ZB, X1, ZB, 0.0, H, wc, 0.2)
+	Build.wall(d, X0, ZB, X0, ZF, 0.0, H, wc, 0.2)
+	Build.wall(d, X1, ZB, X1, ZF, 0.0, H, wc, 0.2)
+	for w in Procgen.inner_walls(pl):
+		Build.wall(d, w[0], w[1], w[0], w[2], 0.0, H, wc, 0.2)
+	Build.wall(d, X0, -9.0, -14.6, -9.0, 0.0, H, wc, 0.2)
+	Build.wall(d, -13.0, ZB, -13.0, -9.0, 0.0, H, wc, 0.2)
+	# Living room: TV cabinet, the sofa facing it, the rug (group 0).
+	var xf := Procgen.group_xf(pl, 0)
+	var t: float = xf[2]
+	var p := _gp(xf, -12.0, -12.6)
+	_deco("furniture/cabinetTelevision", p, Vector3(2.0, 0, 0), t, WOOD, false, d)
+	Build.collider(d, Vector3(2.0, CAB_TOP, 0.62), p + Vector3(0, CAB_TOP * 0.5, 0), t)
+	p = _gp(xf, -12.0, -6.6)
+	_deco("furniture/loungeSofaLong", p, Vector3(3.0, 0, 0), 180.0 + t, Color(0.4, 0.55, 0.7), false, d)
+	_fitted("furniture/loungeSofaLong", p, Vector3(3.0, 0, 0), 180.0 + t, Vector3(3.0, 0.9, 1.1), p + Vector3(0, 0.45, 0), {"slice": 0.5, "band": 0.3}, d)
+	_deco("furniture/rugRectangle", _gp(xf, -12.0, -9.4, 0.01), Vector3(3.4, 0, 0), t, Color(0, 0, 0, 0), false, d)
+	# Kitchen table (group 1).
+	xf = Procgen.group_xf(pl, 1)
+	p = _gp(xf, KITCHEN_TABLE.x, KITCHEN_TABLE.z)
+	_deco("furniture/table", p, Vector3(2.0, 0, 0), xf[2], WOOD, false, d)
+	Build.collider(d, Vector3(2.0, 0.78, 1.05), p + Vector3(0, 0.39, 0), xf[2])
+	# Patio umbrella table (group 2).
+	xf = Procgen.group_xf(pl, 2)
+	p = _gp(xf, PATIO_TABLE.x, PATIO_TABLE.z)
+	_deco("furniture/tableRound", p, Vector3(1.4, 0, 0), xf[2], WOOD, false, d)
+	Build.collider(d, Vector3(1.2, 0.75, 1.2), p + Vector3(0, 0.38, 0), xf[2])
+	Build.cyl(d, 0.05, 2.4, p + Vector3(0, 1.2, 0), WHITE, Vector3.ZERO, false)
+	Build.cyl(d, 1.5, 0.1, p + Vector3(0, 2.4, 0), UMBRELLAS[int(pl[Procgen.P_COLOR]) % UMBRELLAS.size()], Vector3.ZERO, false)
+	# The car (group 3).
+	xf = Procgen.group_xf(pl, 3)
+	p = _gp(xf, 11.5, -7.2)
+	_deco("car/sedan", p, Vector3(0, 0, 4.2), xf[2], Color(0.7, 0.2, 0.2), false, d)
+	_fitted("car/sedan", p, Vector3(0, 0, 4.2), xf[2], Vector3(1.9, 1.4, 4.2), p + Vector3(0, 0.7, 0), {"slice": 0.6, "band": 0.35}, d)
+
+
+## Classic point (x, z) of a group, where this plan puts it.
+static func _gp(xf: Array, x: float, z: float, y := 0.0) -> Vector3:
+	var q: Vector2 = Procgen.move_pt(xf, Vector2(x, z))
+	return Vector3(q.x, y, q.y)
 
 
 func _build_yard() -> void:
@@ -511,11 +564,11 @@ func use_target(pos: Vector3, aim: Vector3):
 
 func server_start() -> void:
 	match Net.lab:
-		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide": _lab_bots(1)
+		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_step": _lab_bots(1)
 		"ph_taunt": _lab_bots(2)
 		"ph_match": _lab_bots(7)
 		"ph_rules": _lab_bots(2)
-	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt", "ph_rules"]:
+	if Net.lab in ["ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_taunt", "ph_rules", "ph_step"]:
 		_headstart = 3.0
 	if _arg("ph-headstart") != "":
 		_headstart = float(_arg("ph-headstart"))
@@ -543,7 +596,7 @@ func _lab_bots(n: int) -> void:
 func _forced_its() -> Array:
 	match Net.lab:
 		"ph_wrong", "ph_tag", "ph_rules": return [1]
-		"ph_disguise", "ph_hide": return [900]
+		"ph_disguise", "ph_hide", "ph_step": return [900]
 		"ph_taunt": return [901]
 	match _arg("ph-it"):
 		"host": return [1]
@@ -618,7 +671,7 @@ func setup_round(_n: int) -> void:
 	_broadcast_state()
 
 
-## The doors, WANDER points, the bathroom door, the count spots and the ball pile: procgen.gd's validator
+## The front doors, WANDER points, the bathroom door, the count spots and the ball pile: procgen.gd's validator
 ## proves a generated layout leaves them all connected.
 static func walk_points() -> Array:
 	var pts: Array = [Vector3(-12.0, 0, ZF + 1.0)]
@@ -626,8 +679,8 @@ static func walk_points() -> Array:
 		pts.append(Vector3(DOORS[r][0], 0, ZF - 1.0))
 		pts.append(Vector3(DOORS[r][0], 0, ZF + 1.0))
 	pts.append_array(WANDER)
-	pts.append_array([BATH_DOOR + Vector3(0, 0, -1.0), BATH_DOOR + Vector3(0, 0, 1.0), Vector3(-7.0, 0, -7.0), Vector3(3.0, 0, -7.0),
-		Vector3(8.0, 0, COUNT_Z), Vector3(10.0, 0, COUNT_Z), BALLS_AT])
+	pts.append_array([BATH_DOOR + Vector3(0, 0, -1.0), BATH_DOOR + Vector3(0, 0, 1.0),
+		Vector3(8.0, 0, COUNT_Z), Vector3(10.0, 0, COUNT_Z), BALLS_AT])   # (+ this plan's inner doorways: procgen.gd)
 	return pts
 
 
@@ -652,8 +705,10 @@ func _new_layout(n: int) -> void:
 	var g: Dictionary = procgen().generate(s)
 	layout = g["rows"]
 	round_seeds.append(s)
-	Net.log_line("Just a Lamp round %d layout %d (%s): %d pieces, %d swaps, %d slides, try %d%s" % [n, s,
-		"classic" if s == 0 else "generated", layout.size(), int(g["swaps"]), int(g["slides"]), int(g["attempt"]), ", FALLBACK" if g["fallback"] else ""])
+	_build_dressing(g["plan"])
+	Net.log_line("Just a Lamp round %d house %d (%s): plan %s, %d pieces, %d swaps, %d slides, %d moved, %d dropped, try %d%s" % [n, s,
+		"classic" if s == 0 else "generated", str(g["plan"]), layout.size(), int(g["swaps"]), int(g["slides"]), int(g["moves"]), int(g["drops"]),
+		int(g["attempt"]), ", FALLBACK" if g["fallback"] else ""])
 
 
 const PROCGEN_LABS := ["ph_procgen"]
@@ -740,11 +795,32 @@ func server_tick(dt: float) -> void:
 		for p in _props():
 			if not _disg.has(p.peer_id):
 				auto_hide(p, want)
+	# (screenshots) --ph-me=gnome@-12,4.4: the host becomes that, standing there, locked
+	var me_arg := _arg("ph-me")
+	var host = _player(1)
+	if me_arg.contains("@") and host != null and not is_hunter(1) and (phase == "countdown" or phase == "play") and not _disg.has(1):
+		var xz := me_arg.get_slice("@", 1).split(",")
+		for k in KINDS.size():
+			if KINDS[k]["id"] == me_arg.get_slice("@", 0):
+				respawn(host, Vector3(float(xz[0]), 1.0, float(xz[1])))
+				_disguise(host, k)
+				_set_lock(host, true)
 	super.server_tick(dt)
 	_st_t -= dt
 	if _st_t <= 0.0:
 		_st_t = 0.1
 		_broadcast_state()
+
+
+## After every player's physics step (process_physics_priority, _ready): a prop's grab candidate is cleared
+## from net_flags, so neither the crosshair's grab ring nor player.gd's yellow arrow suggests {grab} on the
+## lamp you'd rather BECOME ({grab} locks you; _update_marker points the arrow at the {use} target instead).
+func _physics_process(_dt: float) -> void:
+	if game == null or not game.is_server:
+		return
+	for p in players():
+		if not is_hunter(p.peer_id) and (int(p.net_flags) & 1) == 0:
+			p.net_flags = int(p.net_flags) & 0xFF
 
 
 func _drive_bots(dt: float) -> void:
@@ -841,6 +917,16 @@ func _try_disguise(p) -> void:
 	_disguise(p, kind_of(t), t)
 
 
+## (labs) The size of a disguise collider: its points' bounding box.
+static func _shape_size(cs: CollisionShape3D) -> Vector3:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for q in (cs.shape as ConvexPolygonShape3D).points:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	return (hi - lo).snappedf(0.001)
+
+
 func _shape_of(p) -> CollisionShape3D:
 	for c in p.get_children():
 		if c is CollisionShape3D:
@@ -856,9 +942,7 @@ func _disguise(p, k: int, src = null) -> void:
 	if not _orig_shape.has(pid):
 		_orig_shape[pid] = [cs.shape, cs.position]
 	var size: Vector3 = KINDS[k]["size"]
-	var bs := BoxShape3D.new()
-	bs.size = size * Vector3(0.95, 1.0, 0.95)
-	cs.shape = bs
+	cs.shape = disguise_shape(size)
 	cs.position = Vector3(0, -0.85 + size.y * 0.5, 0)
 	var was: bool = _disg.has(pid)
 	_disg[pid] = k
@@ -883,6 +967,24 @@ func _disguise(p, k: int, src = null) -> void:
 		_taunt_t[pid] = randf_range(8.0, TAUNT_T)
 	lab_m["disguises"] = int(lab_m.get("disguises", 0)) + 1
 	_broadcast_state()
+
+
+## A disguised player's collider: the thing's box (a bit narrower) with its bottom edges cut off (CHAMFER),
+## so it rides over a lip like the capsule does. A plain box's flat bottom edge caught on the 5 cm step from
+## the grass onto the patio and stopped a gnome dead (playtest 2026-12-05). Centred like the box.
+const CHAMFER := 0.12
+static func disguise_shape(size: Vector3) -> ConvexPolygonShape3D:
+	var h := size * Vector3(0.95, 1.0, 0.95) * 0.5
+	var c := minf(CHAMFER, minf(h.x, h.z) * 0.45)
+	var pts := PackedVector3Array()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			pts.append(Vector3(sx * h.x, h.y, sz * h.z))                       # top corners
+			pts.append(Vector3(sx * h.x, -h.y + c, sz * h.z))                  # where the chamfer starts
+			pts.append(Vector3(sx * (h.x - c), -h.y, sz * (h.z - c)))          # the (smaller) bottom face
+	var sh := ConvexPolygonShape3D.new()
+	sh.points = pts
+	return sh
 
 
 func _undisguise(p) -> void:
@@ -1143,7 +1245,7 @@ func _broadcast_state() -> void:
 	for pid in _taunt_t:
 		tt[pid] = ceili(float(_taunt_t[pid]))
 	_fx_all("_c_state", [{"its": _its, "f": found, "d": _disg, "lk": _locked.keys(), "tt": tt, "hl": snappedf(hl, 0.1),
-		"hide": hiding(), "ph": phase, "n": round_n}])
+		"hide": hiding(), "ph": phase, "n": round_n, "hp": plan}])
 
 
 func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
@@ -1171,6 +1273,8 @@ func _c_tell(text: String) -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_state(d: Dictionary) -> void:
 	_cl = d
+	if d.has("hp") and not (game != null and game.is_server):
+		_build_dressing(d["hp"])   # this round's house (late joiners too: it's in every packet)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -1246,13 +1350,16 @@ func _cl_kind(pid: int) -> int:
 	return int(d.get(pid, -1))
 
 
+## Every answer starts with "=", so player.gd's own "[LMB] grab Lamp" never shows here: a prop never grabs
+## ({grab} locks), and before the hunter is picked or between rounds nobody does anything but walk
+## (playtest 2026-12-05: "UI keeps telling me to click LMB to grab a prop... I need E to swap").
 func prompt_for(p) -> String:
 	if _cl.is_empty():
-		return ""
+		return "="
 	var pid: int = p.peer_id
 	var its: Array = _cl.get("its", [])
 	if its.is_empty() or _cl.get("ph", "") in ["post", "done"]:
-		return ""
+		return "="
 	var hl := ceili(float(_cl.get("hl", 0.0)))
 	var hiding_now: bool = _cl.get("hide", false)
 	if _cl_hunter(pid):
@@ -1276,7 +1383,7 @@ func prompt_for(p) -> String:
 	var k := _cl_kind(pid)
 	var tt: int = int((_cl.get("tt", {}) as Dictionary).get(pid, -1))
 	var taunt := ("    taunt %d s" % tt) if tt >= 0 and not hiding_now else ""
-	var cand = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing)
+	var cand = use_target(p.global_position, game.rig.aim() if game.rig != null else p.facing) if _cl.get("ph", "") in ["countdown", "play"] else null
 	var change := ""
 	if cand != null and kind_of(cand) != k:
 		change = "{use} become %s    " % str(KINDS[kind_of(cand)]["label"]).to_upper()
@@ -1775,6 +1882,8 @@ func _lab_drive(_dt: float) -> void:
 	match Net.lab:
 		"ph_rules":
 			_lab_rules(host, ht)
+		"ph_step":
+			_lab_step(host)
 		"ph_disguise":
 			var inp := {"m": Vector2.ZERO, "b": 0}
 			if phase == "play" and host != null:
@@ -1847,6 +1956,39 @@ func _lab_drive(_dt: float) -> void:
 				game.inputs[900] = {"m": Vector2.ZERO, "b": 0}
 
 
+## ph_step (playtest 2026-12-05: "as a gnome I get stuck moving from the grass onto the tiles"): the host
+## becomes each small thing in turn on the grass south of the patio and walks north for STEP_T s; each must
+## get up onto the patio (z < 3.5; the patio's edge is at z 4.5, it starts at z 6.2).
+const STEP_KINDS := [GNOME, BUCKET, MICROWAVE, BOX, CONE]
+const STEP_T := 3.5
+func _lab_step(host) -> void:
+	if phase != "play" or host == null or lab_m.has("result"):
+		return
+	var t := _play_t - 0.5
+	if t < 0.0:
+		return
+	var k := int(t / STEP_T)
+	if k >= STEP_KINDS.size():
+		var ok := true
+		for kk in STEP_KINDS:
+			ok = ok and float(lab_m.get(str(KINDS[kk]["id"]) + "_z", 99.0)) < 3.5
+		lab_m["result"] = "ok" if ok else "FAIL"
+		if not ok:
+			lab_m["FAIL"] = "a small disguise didn't get from the grass onto the patio"
+		lab_report()
+		return
+	var tk := fmod(t, STEP_T)
+	if int(lab_m.get("_k", -1)) != k:
+		lab_m["_k"] = k
+		_undisguise(host)
+		respawn(host, Vector3(-12.0, 1.0, 6.2))
+		_disguise(host, STEP_KINDS[k])
+	var go := tk > 0.4 and tk < STEP_T - 0.15
+	game.inputs[1] = {"m": Vector2(0, -1) if go else Vector2.ZERO, "a": Vector3(0, 0, -1), "b": 0}
+	if tk >= STEP_T - 0.15:
+		lab_m[str(KINDS[STEP_KINDS[k]]["id"]) + "_z"] = snappedf(host.global_position.z, 0.01)
+
+
 func _lab_measure(_dt: float) -> void:
 	if not Net.lab.begins_with("ph_"):
 		return
@@ -1859,7 +2001,7 @@ func _lab_measure(_dt: float) -> void:
 			if _play_t > 2.6 and not lab_m.has("first"):
 				lab_m["first"] = KINDS[_disg.get(1, 0)]["id"] if _disg.has(1) else "none"
 				var cs := _shape_of(host)
-				lab_m["collider"] = str((cs.shape as BoxShape3D).size) if cs != null and cs.shape is BoxShape3D else "capsule"
+				lab_m["collider"] = str(_shape_size(cs)) if cs != null and cs.shape is ConvexPolygonShape3D else "capsule"
 				lab_m["body_hidden"] = host.get("_visual") != null and not host._visual.visible
 				lab_m["look_built"] = host.has_node("Disguise")
 				lab_m["synced_kind"] = _cl_kind(1)
@@ -1867,7 +2009,7 @@ func _lab_measure(_dt: float) -> void:
 				lab_m["second"] = KINDS[_disg.get(1, 0)]["id"] if _disg.has(1) else "none"
 				lab_m["synced_kind2"] = _cl_kind(1)
 				var cs := _shape_of(host)
-				lab_m["collider2"] = str((cs.shape as BoxShape3D).size) if cs != null and cs.shape is BoxShape3D else "capsule"
+				lab_m["collider2"] = str(_shape_size(cs)) if cs != null and cs.shape is ConvexPolygonShape3D else "capsule"
 				lab_m["_p0"] = host.global_position
 			if _play_t > 5.45 and not lab_m.has("plant_walk_mps"):
 				lab_m["plant_walk_mps"] = Vector2(host.linear_velocity.x, host.linear_velocity.z).length()
@@ -2092,6 +2234,12 @@ func _lab_procgen() -> void:
 	var slides := 0
 	var kinds_moved := 0
 	var off_classic := 0.0
+	var plans := {}
+	var groups_moved := 0
+	var doors_moved := 0
+	var moves := 0
+	var drops := 0
+	var spots_sum := 0
 	for i in n:
 		var s := 1000 + i * 7919
 		var t1 := Time.get_ticks_msec()
@@ -2102,6 +2250,14 @@ func _lab_procgen() -> void:
 		if i < 20 and (h != Seeded.layout_hash(g.generate(s)["rows"]) or h != Seeded.layout_hash(g2.generate(s)["rows"])):
 			nondet.append(s)
 		hashes[h] = true
+		plans[str(L["plan"])] = true
+		for gi in Procgen.GROUPS.size():
+			groups_moved += 1 if int(L["plan"][gi]) != 0 else 0
+		for k in Procgen.INNER_X.size():
+			doors_moved += 1 if int(L["plan"][Procgen.P_DOOR + k]) != 1 else 0
+		moves += int(L.get("moves", 0))
+		drops += int(L.get("drops", 0))
+		spots_sum += Procgen.count_spots(rows)
 		atts += int(L["attempt"]) + 1
 		if int(L["attempt"]) == 0:
 			first += 1
@@ -2110,7 +2266,7 @@ func _lab_procgen() -> void:
 		if bool(L["fallback"]):
 			fb += 1
 			continue
-		var v: String = g.validate(rows)
+		var v: String = g.validate(rows, L["plan"])
 		if v != "":
 			bad.append("%d %s" % [s, v])
 		tot_min = mini(tot_min, rows.size())
@@ -2133,13 +2289,23 @@ func _lab_procgen() -> void:
 	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
 	var c0: Dictionary = g.generate(0)
 	var classic_same := Seeded.layout_hash(c0["rows"]) == Seeded.layout_hash(Procgen.new(LAYOUT, KINDS, walk_points()).classic)
-	var classic_valid: String = g.validate(c0["rows"])
+	var classic_valid: String = g.validate(c0["rows"], c0["plan"])
+	var unreach: Array = []
+	if classic_valid == "unreachable_piece":   # (say which)
+		var gw = g.grid(c0["rows"])
+		var dd: PackedInt32Array = gw.distances(g.points[0])
+		for r in c0["rows"]:
+			if not Procgen.reachable(gw, dd, Vector2(r[1], r[2])):
+				unreach.append(str(r))
 	lab_m = {"seeds": n, "first_try_pct": int(round(100.0 * first / n)), "mean_attempts": snappedf(float(atts) / n, 0.01),
 		"fallbacks": fb, "invalid": bad.size(), "nondeterministic": nondet.size(), "variety": hashes.size(),
 		"pieces_classic": LAYOUT.size(), "pieces_mean": snappedf(float(tot_sum) / ok_n, 0.1), "pieces_min": tot_min, "pieces_max": tot_max,
 		"swaps_mean": snappedf(float(swaps) / ok_n, 0.1), "slides_mean": snappedf(float(slides) / ok_n, 0.1),
 		"mean_m_from_classic_spot": snappedf(off_classic / ok_n, 0.01), "clusters": (g.clusters as Array).size(),
-		"classic_is_layout": classic_same, "classic_valid": classic_valid if classic_valid != "" else "ok",
+		"distinct_plans": plans.size(), "groups_moved_mean": snappedf(float(groups_moved) / ok_n, 0.01), "doors_moved_mean": snappedf(float(doors_moved) / ok_n, 0.01),
+		"clusters_moved_mean": snappedf(float(moves) / ok_n, 0.1), "clusters_dropped_mean": snappedf(float(drops) / ok_n, 0.1),
+		"spots_classic": g.spots_classic, "spots_mean": snappedf(float(spots_sum) / ok_n, 0.1),
+		"classic_is_layout": classic_same, "classic_valid": classic_valid if classic_valid != "" else "ok", "classic_unreachable": unreach,
 		"sweep_s": snappedf(secs, 0.1), "per_seed_ms": int(secs * 1000.0 / maxf(n, 1)), "slowest_ms": slow}
 	var modes := {}
 	for c in g.clusters:
@@ -2162,6 +2328,10 @@ func _lab_procgen() -> void:
 		f.append("seed 0 is not LAYOUT")
 	if hashes.size() < n - fb:
 		f.append("only %d distinct layouts" % hashes.size())
+	if float(groups_moved) / ok_n < 2.0:
+		f.append("the furniture barely moves (%.2f groups a house)" % (float(groups_moved) / ok_n))
+	if float(off_classic) / ok_n < 1.0:
+		f.append("the scenery barely moves (%.2f m from a classic spot)" % (float(off_classic) / ok_n))
 	if not f.is_empty():
 		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
 	lab_report()
