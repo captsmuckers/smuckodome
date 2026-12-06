@@ -743,3 +743,22 @@ balcony instead of a spectator camera, chip-in doors, junk throwing, REPLY-ALL /
   then x1.1. Against round 1 that's about 20x at round 20 either way, and 63x (ours) vs 47x at round 30: close
   enough that it was left alone (a squad of bots falls in rounds 10-20 anyway, the owner's target).
 - Lab coverage: `deadline_cod` (the rules above), `deadline_hud` (a screenshot scene, `--lab=deadline_hud`, never reports).
+
+## Playtest fixes, 2026-12-06 (owner, live v0.25.1 with real players)
+
+- **Taking the box gun / the Augmentor's upgrade:** the only pressable target was the small button low on the
+  machine; people aimed at the floating gun and their click fired instead. While a gun waits for you, a
+  pick-only volume round the crate and the floating gun (the copier's front and tray) is that machine's
+  button: aim anywhere at it, LMB or E. A jam clears with three presses on START (people can't slap in Deadline).
+- **Rebuilding:** hold E at a window (no aiming), or hold LMB / E on FIX (a held LMB never reached the server
+  before). Per board: hammer sound, the plank swings home, dust, +$10 in the world, a small camera kick; the
+  missing boards glow while you're in reach.
+- **Shooting (people):** the camera ray through the crosshair is the shot; no aim assist; lag-compensated; head
+  zone measured on the zombie models; headshot hits get their own marker and sound.
+- **Last stand:** a loaner P9 only (half damage, one magazine + 12). **Bled out:** spectate a teammate over the
+  shoulder (LMB / RMB), body hidden, back next hour. (This replaces the balcony hecklers above.)
+- **Elevator:** a panel over its doors (arrival time, OPEN + countdown + who's in, CLOSING), lamps, a glowing car
+  floor, chimes and doors; CLOCK OUT inside sends it down in 5 s.
+- **Break:** 22 s between hours (12 s before the first) with a NEXT 0:xx countdown by the HUD clock, ticks in the
+  last 5 s and a bell; an all-bot squad starts 6 s in.
+- Labs: `deadline_human` (a real `--join` client aiming its camera), `deadline_spectate`, `deadline_elevator`.
