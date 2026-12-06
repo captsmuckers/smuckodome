@@ -1856,7 +1856,7 @@ func _bot_hunter(pid: int, p, t: float) -> Dictionary:
 func _bot_hunt(pid: int, p, _t: float) -> Dictionary:
 	var br := _brain(pid)
 	var sk := BotBrain.skill(pid) if not Net.lab.begins_with("ph_") or Net.lab == "ph_bots" else 0.7
-	if hiding() or p.knocked > 0.0:
+	if hiding() or p.knocked > 0.0 or Net.lab in ["ph_step", "ph_disguise"]:   # (those labs walk the host about in the open)
 		br["tgt"] = 0
 		return {"m": Vector2.ZERO, "b": 0}
 	var pos: Vector3 = p.global_position
