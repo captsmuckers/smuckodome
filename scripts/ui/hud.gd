@@ -130,6 +130,7 @@ func _ready() -> void:
 	pregame_hud = PregameHud.new()
 	pregame_hud.hud = self
 	add_child(pregame_hud)
+	move_child(pregame_hud, _pause.get_index())   # under the pause menu (its chips hid Resume / How to play)
 	_build_intro()
 	_build_picker()
 	# Smuckbucks: shown in the lobby; a toast when a game pays out.
@@ -386,6 +387,8 @@ func _build_pause() -> void:
 
 func _set_paused(on: bool) -> void:
 	_pause.visible = on
+	if pregame_hud != null:   # the PRACTICE badge, READY chip and key hints step aside while paused
+		pregame_hud.modulate.a = 0.0 if on else 1.0
 	# Back to the yard: the host ends the match for everyone, everyone else starts (or joins) a vote.
 	# Hidden in the yard itself (mode "lobby"): you're already there.
 	var eb = _pause.find_child("Backtotheyard", true, false)
