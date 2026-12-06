@@ -24,26 +24,29 @@ rank everyone by the highest floor they stood on.
 | Real routes | 3 per floor (21 + the water tower), 3-6 moves each up 6.9-9 m: furniture steps of up to 1.8 m (jump and pull up), gaps of up to 1.4 m, ladders, ropes, pipes, climbing walls, hung platforms. Harder higher up: narrow book stacks with gaps, jumps onto hanging lamps, ropes you only reach from a beam, ladders that start 2 m over the last perch |
 | Decoys | 3-4 per floor (22): ladders to shelves that go nowhere, ropes and pipes that end under the ceiling, climbing walls up to a ledge, pendant lamps, a loft over the reading nook, the swing. Each is a real dead end (lab `lava_decoys`): from its top no hatch and no higher perch or climb of a real route is in reach |
 | Guidance | **none.** No ▲ markers on the routes, no ▲ under the hatches, no green lights, no red/green frames, no "OPEN!", no "GO!" (round_mode `quiet_go`), no "THE FLOOR IS LAVA!", no "OW!". A hatch opening shows in the world only: the lid swings up (slowly) with a creak and a wooden thunk (`fil_hatch`, heard across the room), a puff of dust falls, and daylight from the room above spills down the gap (a soft spotlight, warm white). Elimination lines (TOASTED, SWAP) stay. HUD: the chips `LAVA F4`, `DRY 6/9` and the pants-on-fire / lurker key chips |
-| Lava | grace 5 s; per floor: creeps (0.2 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses** (`PAUSES`: 9 s on the garage, 8, 8, 7, 7, 6, 6 on the attic) with the floor still dry, then surges up through the room (0.30 m/s on the garage, +0.025 per floor: 0.45 in the attic). When nobody dry is left below the next floor it runs at 1.2 m/s to that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.12 m/s until it drowns the water tower |
+| Lava | grace 5 s; per floor: creeps (0.2 m/s) through the last metre under the next floor, the hatches open when it's 0.15 m under it, it **pauses** (`PAUSES`: 5 s on every floor since 2026-12-05; was 9, 8, 8, 7, 7, 6, 6) with the floor still dry, then surges up through the room (0.40 m/s on the garage, +0.03 per floor: 0.58 in the attic; was 0.30 + 0.025). When nobody dry is left below the next floor it runs at 1.2 m/s to that floor's creep zone. Head count scales it x1.0-1.12. On the roof 0.12 m/s until it drowns the water tower |
 | Furniture | the old lava props (floaters tip, sinkers sink, wood burns), 4/6/8/10 per floor by head count, spawned when the floor below opens (none inside a fixture or over a hatch below); floaters that rise to 6.8 m over their floor go |
 | Performance | colliders are boxes; climb volumes are boxes on their own layer; every floor's furnishing hangs under its own node and clients draw only the camera's floor and the ones next to it (`_vis_tick`), all of them during the fly-over. Lamps: 3 down-pointing spots per room, no shadows. Furniture only for the floors in play, as before. build_static is deterministic (no random placement; the holds' colours use a fixed seed) |
 | Rules kept | hot-foot then toast, lurkers (drag, splash, one swap), shoves; reaching a floor for the first time puts your pants out (the sprinkler) |
 
-**Pacing (lab `lava_pace`, someone always below, 1-4 players).**
+**Pacing (lab `lava_pace`, someone always below, 1-4 players).** Owner, 2026-12-05: "speed up lava time, 5
+second" (and "I ... always beat the lava, there's 0 challenge"): the pause is 5 s everywhere and the surge is a
+third faster. Before -> after:
 
 | Floor | hatches open at | pause | window to the next floor |
 |---|---|---|---|
-| 1 garage | 0:11.5 | 9 s | 40.7 s |
-| 2 kitchen | 0:52 | 8 s | 37.6 s |
-| 3 kids' room | 1:30 | 8 s | 35.9 s |
-| 4 laundry | 2:06 | 7 s | 33.5 s |
-| 5 living room | 2:39 | 7 s | 32.0 s |
-| 6 library | 3:11 | 6 s | 29.9 s |
-| 7 attic | 3:41 | 6 s | 28.8 s |
-| roof | 4:10 | | the tank top drowns at 4:56 |
+| 1 garage | 0:11.5 -> 0:11.5 | 9 -> 5 s | 40.7 -> 30.0 s |
+| 2 kitchen | 0:52 -> 0:41.5 | 8 -> 5 s | 37.6 -> 28.7 s |
+| 3 kids' room | 1:30 -> 1:10 | 8 -> 5 s | 35.9 -> 27.4 s |
+| 4 laundry | 2:06 -> 1:37.6 | 7 -> 5 s | 33.5 -> 26.4 s |
+| 5 living room | 2:39 -> 2:04 | 7 -> 5 s | 32.0 -> 25.4 s |
+| 6 library | 3:11 -> 2:29.4 | 6 -> 5 s | 29.9 -> 24.6 s |
+| 7 attic | 3:41 -> 2:54 | 6 -> 5 s | 28.8 -> 23.8 s |
+| roof | 4:10 -> 3:18 | | the tank top drowns at 4:56 -> 4:04 |
 
-The clock is 6:00. A window is: the pause (the floor is still dry: get onto something), ~27-18 s of surge (8 m
-of room), 5 s of creep (the last metre). A bot that knows its route climbs a floor in 3-19 s (`lava_routes`), so
+The clock is 6:00. A window is: the pause (the floor is still dry: get onto something), ~20-14 s of surge (8 m
+of room), 5 s of creep (the last metre). `lava_pace` wants pauses of 4-6 s, windows of 20-32 s, each floor no
+slower than the one below and the roof at 150-260 s. A bot that knows its route climbs a floor in 3-19 s (`lava_routes`), so
 a player who has found the way has time; one who wanders onto a dead end with the lava coming doesn't.
 With everyone up, the FAST rule brings the lava after them, so good groups don't wait: the 8-bot match
 (`lava_climb`) ends at 2:43, 16 bots at 3:05; humans who have to find the routes take longer (5-6 min).
@@ -229,7 +232,7 @@ seed 0 unless given `--fil-seed`.
 note above said so, the code waited on the first one); a jump held after a mantle is let go for a tick so the
 next jump is a fresh press (bots stood under ledges for 6 s).
 
-**Labs and tools.** `lava_procgen`: the generator + validator on 200 seeds (`FIL_SWEEP_N`), nothing built
+**Labs and tools.** `lava_procgen`: the generator + validator on 100 seeds (`FIL_SWEEP_N`; 200 until section 0c), nothing built
 (pass and reroll rates, reasons, fallbacks, moves per floor, hatch layouts, determinism: each seed twice by two
 generators), the validator on the colliders this run built, then a bot on every route of that tower.
 `lava_seed_net`: a `--join` client and a late second one build the same tower (seed, layout hash, collider
@@ -273,6 +276,99 @@ came up late). The pacing (hatch schedule, 9-6 s pauses, 6:00 clock) is untouche
 **Open.** A host option in the lobby for the seed (needs the lobby owner); a pre-game "reroll tower" button;
 more pieces per room (four routes each now: the variety is mostly where things stand, not what); the same
 approach for Deadline / paintball maps later (seeded.gd and reach.gd are mode-free).
+
+## 0c. Harder generated floors, a faster lava, the start camera (2026-12-05)
+
+Owner's playtest of the procedural towers: "need a lot more objects per room; it's too easy to find the path
+right now. I can find a path in a second or 2 and always beat the lava, there's 0 challenge"; "speed up lava
+time, 5 second"; the aerial view at the start "circles the outside of the building". Seed 0 (the classic tower)
+is unchanged except for the lava's pace, which is the same for every tower.
+
+**More in every room** (`procgen.gd`, "generated pieces"). Besides the hand-made pieces against the walls, every
+generated floor now gets free-standing things built from parameters, all on a 0.1 m grid:
+- **Chains**: perches climbing from the floor anywhere in the room, a walk on the grid's axes that turns now and
+  then. Each link is a pull-up onto a touching perch (rise 1.1-1.5 m), a jump across a gap (0.5 m up to a
+  centre-to-centre reach of 2.15-2.4 m, rising up to 0.9 m), a rope to climb from about 2 m up (rising 2.0-2.4 m,
+  the next perch 0.35 m off its top, the classic garage pipe's layout) or, higher up, a jump down 0.4-0.7 m to a
+  lower perch (a longer way round). Up to 3 m a perch is a piece of furniture standing on the floor (a band round
+  it), higher a shelf hung from the ceiling on chains or a platform on posts. Higher floors have fewer pull-ups
+  (`MANTLE_P` 60% -> 30%), more ropes and drops and longer jumps (`ROPE_P`, `DROP_P`, `REACH_CD`), and smaller
+  perches.
+  - A **real** chain (`CHAIN_P`: each of the 3 ways up is a chain with 45% on the garage .. 75% in the attic;
+    also whenever the room has too few hand pieces long enough for the floor) ends in a new hatch: a 2 x 2 m
+    shelf at 6.9 m right under it (60%) or a rope down through it, 1 m off a perch at 4.6-5.4 m. It has at least
+    `RAMP_MIN - 1` links and never only pull-ups.
+  - A **false** chain (`FALSE_N`: 3 on the garage .. 5 in the attic) is built the same way and ends 4.0-6.3 m up
+    in the air, 2.5 m or more from every hatch; its perches over 2.5 m keep 2.8 m from the real ways up. From
+    below it looks just like a real one.
+- **Furniture** (`MID_N` 5-8, 1.4-2.6 m: bookcases, a fridge, stacked boxes, crates; half back onto a wall),
+  **teasers** (`TEASE_N` 2-4: shelves hung 3.4-5.4 m up, 2.5 m from the ways up and 2 m from the hatches) and
+  **floor clutter** (`JUNK_N` 18 on the garage .. 30 in the attic, up to 1.1 m so you step over it: Kenney
+  furniture models (boxes, tables, washers, desks, sofas, beds, bins...) on box colliders, barrels, crates,
+  toy blocks), in each room's colours.
+- All four hand decoys of the room (was 3-4).
+
+**Harder ways up.** `RAMP_MIN` (fewest moves to the nearest hatch) 5 5 5 6 6 6 6 (was 4 4 4 4 4 4 5),
+`RAMP_SUM` 16 17 17 18 19 19 20 (was 13 13 14 14 14 15 16). Each hand route piece knows its own length (the
+fewest moves from the floor to its hatch, where it was made); a piece shorter than the floor's minimum is never
+picked there, so 8 short classic pieces (garage rack, kitchen hutch, kids' climbing wall, laundry loft, boiler
+and tiles, living-room bookcase, library balcony) now appear only in the classic tower, and the attic's
+chimney and gable (5 moves) only in the classic attic. `lava_procgen` lists them as `pieces_retired`.
+
+**Validation.** The same rules on everything, plus:
+- the extras are items the validator may throw out again without rerolling the floor: a false chain whose
+  top leads to a hatch goes; any other failure with the core (routes and hand decoys) valid on its own throws
+  out teasers, then furniture, then false chains, then clutter, until it passes;
+- every decoy on a generated floor is a **soft** dead end: from its top no hatch without going more than
+  1.02 m back down, for the moves anyone makes (`Reach.safe()`). The old rule (a great jumper's 5.5 m leap,
+  `Reach.best()`) still holds on the classic tower; in a room with 50 things in it that leap links nearly
+  anything to something, so it now only proves that no hatch is two moves from the floor;
+- `_walk_check`: bots walk round anything they can't step onto (`walk.gd`, as game.gd `_nav_grid` sees it):
+  from where people arrive (the spawn rows, the hatches below) they reach the foot of every way up.
+- `scripts/procgen/reach.gd` rejects surface pairs that are too far apart or too high before the full test
+  (the same answers; floors went from ~20 surfaces to ~100).
+
+**Bots.** On a generated chain a jump sometimes carries on into a pull-up onto the next perch; a bot standing on
+a later perch of its route now carries on from there (it went back down for the one it skipped and looped).
+
+**Start camera** (`flyover_at`, an opt-in hook in `scripts/flyover.gd`: a mode with `flyover_at(t)` flies its
+own pre-game camera). The pre-game view is inside the garage, the room everyone starts in: it glides round the
+room just under the ceiling (an ellipse 9.4 x 4.4 m round the middle, 7.0-7.5 m up, 36 s a lap, clear of the
+lamps) and looks across the room at climbing height, so you see the clutter, the climbs and the shut hatches.
+It points at nothing in particular: no guidance. Only the floors next to the camera are drawn now during the
+fly-over too.
+
+**Numbers (2026-12-05).** Things you can stand on per generated room (boxes, shelves, platforms, furniture;
+not counting ladders, ropes and climbing walls), 40 seeds: before 13.6 13.4 13.3 14.2 14.8 14.4 17.4 (garage ..
+attic), now 45 52 56 59 61 62 55. Validator, 600 seeds (`FIL_SWEEP_N=600 FIL_SWEEP_FROM=1`, `lava_procgen`,
+430 s, 0.7 s a tower, slowest 1.5 s; the lab's default is now 100 seeds, ~55 s):
+
+| floor | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| valid at the first try | 79% | 72% | 80% | 79% | 76% | 77% | 55% |
+| mean attempts | 1.28 | 1.48 | 1.27 | 1.28 | 1.34 | 1.32 | 1.83 |
+| fell back to the classic room | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| fewest moves to a hatch (mean; was) | 5.2 (4.1) | 5.4 (4.1) | 5.5 (4.1) | 6.1 (4.2) | 6.1 (4.3) | 6.1 (4.4) | 6.1 (5.0) |
+| moves to all three (mean; was) | 17.5 (14.8) | 18.4 (14.7) | 18.8 (14.8) | 20.1 (15.0) | 20.5 (15.2) | 20.6 (15.4) | 21.1 (16.6) |
+
+No floating-point mismatches between generated and built, deterministic, 599-600 different hatch layouts per
+floor, 8545 generated chains (of 12600 ways up).
+
+Bots (`tools/fil_sweep.py -n 24 -j 3`, 30 min; the faster lava applies to the classic tower too):
+
+| | classic (seed 0) | generated (24 seeds) |
+|---|---|---|
+| routes a bot climbs (no lava) | 22/22 | 528/528 (one run lost to a port clash, passes alone) |
+| slowest route per floor (s) | 4.6 3.7 3.7 3.3 3.6 12.1 4.3 | 4.7 4.6 4.9 5.6 6.0 5.9 6.2 |
+| 8-bot match: on the roof | 40% (was 60%) | 56% (was 67%) |
+| median floor reached | 6 | 7.2 |
+| match length (s) | 171 (was 195) | 167 (was 206) |
+| hatches open -> median bot on the next floor (s) | 6.2 4.4 3.8 3.8 13.8 3.0 3.3 | 8.1 8.7 15.4 22.6 22.8 18.1 17.0 (was 7-9) |
+| bots lost per floor | 1 1 1 0 1 1 0 | 1.0 0.9 0.4 0.5 0.3 0.2 0.3 |
+
+Bots know their route and still take 15-23 s a floor from floor 3 up (was ~8 s), against windows of 24-27 s:
+people who have to find the way first get caught when they dither. 6 of 24 matches lost 3-4 of 8 bots on one
+floor (mostly floors 1-2, where everyone starts together).
 
 ---
 

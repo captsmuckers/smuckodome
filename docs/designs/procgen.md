@@ -137,7 +137,11 @@ The full version with code is the header of `level_seed.gd`:
 
 ## Users
 
-- **Floor Is Lava** (prefix `fil`): the whole tower from the seed. The pilot; see above.
+- **Floor Is Lava** (prefix `fil`): the whole tower from the seed. The pilot; see above. Since 2026-12-05
+  (floor_is_lava.md section 0c) every floor also gets parametric pieces besides the hand-made ones: chains of
+  perches (real ones end in a hatch, false ones in the air), furniture, hung shelves and floor clutter. Extras
+  the validator rejects are dropped one kind at a time instead of rerolling the floor; generated floors'
+  decoys are dead ends for `Reach.safe()` ("soft"); `walk.gd` proves bots can walk to every way up.
 - **Deadline** (prefix `deadline`, 2026-12-05; `games/deadline/COD_PARITY.md` round 5). The map is fixed; the
   seed only places things, CoD style:
   - **The mystery box's first spot** (server only: the box's spot is in the state packet, so clients and late
