@@ -123,6 +123,11 @@ func _ready() -> void:
 		sl.name = "SmoothLab"
 		sl.set("game", self)
 		add_child(sl)
+	if Net.lab.begins_with("mirror_looks"):   # the mirror's Body / Hats buttons, host + a --join client (scripts/mirror_lab.gd)
+		var ml: Node = load("res://scripts/mirror_lab.gd").new()
+		ml.name = "MirrorLab"
+		ml.set("game", self)
+		add_child(ml)
 	# Text + voice chat (scripts/chat.gd, scripts/voice.gd): on every peer, the server relays.
 	for s in [["Chat", ChatScript], ["Voice", VoiceScript], ["Bugs", BugsScript]]:   # Bugs: bug reports + unstuck (scripts/bugs.gd)
 		var n: Node = s[1].new()
