@@ -457,7 +457,7 @@ func _host_watching() -> bool:
 
 
 func _process(dt: float) -> void:
-	if not _loading.is_empty() and not game.is_server:
+	if not _loading.is_empty() and game != null and not game.is_server:
 		_preload_poll()
 	if Net.dedicated or game == null or game.mode != mode:
 		return
