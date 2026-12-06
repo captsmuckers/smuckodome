@@ -113,8 +113,11 @@ static func kaiju(skin: Color, belly: Color, spikes: Color) -> Node3D:
 	return root
 
 
-## Poses the kaiju model for this frame. a: anim state {walk, swipe, breath, down, t}.
-static func pose_kaiju(k: Node3D, walk: float, t: float, swipe: float, breath: float, down: float) -> void:
+## Poses the kaiju model for this frame. raise 0..1: the claw cocked up over its head (the model faces -Z: a
+## positive X rotation swings an arm forward and up); follow 0..1: the claw has come down and swings on through.
+## (Before 2026-12-05 the signs were the other way round: the claw "swiped" backwards over its shoulder.)
+static func pose_kaiju(k: Node3D, walk: float, t: float, raise: float, follow: float, breath: float, down: float) -> void:
+	var swipe := maxf(raise, follow)
 	var body: Node3D = k.get_node("Body")
 	var stride := sin(t * 7.0) * 0.45 * walk
 	body.get_node("LegL").rotation.x = stride
@@ -122,9 +125,10 @@ static func pose_kaiju(k: Node3D, walk: float, t: float, swipe: float, breath: f
 	body.rotation.z = sin(t * 7.0) * 0.06 * walk        # the rubber-suit waddle
 	body.position.y = absf(sin(t * 7.0)) * 0.06 * walk
 	body.get_node("Tail").rotation.y = sin(t * 2.3) * 0.35
-	body.get_node("ArmL").rotation.x = -swipe * 1.8 + sin(t * 3.0) * 0.1
-	body.get_node("ArmR").rotation.x = -swipe * 2.2 + sin(t * 3.0 + 1.0) * 0.1
-	body.get_node("ArmR").rotation.y = swipe * 0.9
+	body.get_node("ArmL").rotation.x = raise * 1.5 - follow * 0.5 + sin(t * 3.0) * 0.1
+	body.get_node("ArmR").rotation.x = raise * 2.3 - follow * 0.7 + sin(t * 3.0 + 1.0) * 0.1
+	body.get_node("ArmR").rotation.y = -raise * 0.5 + follow * 0.6
+	body.rotation.y = -raise * 0.25 + follow * 0.3   # the whole suit twists into the swing
 	var head: Node3D = body.get_node("Head")
 	head.rotation.x = -breath * 0.5 + down * 0.5
 	head.get_node("Jaw").rotation.x = breath * 0.6 + swipe * 0.2
@@ -224,7 +228,10 @@ static func wreckage_in(parent: Node, city: Array, flat: Array, to: Vector3, t: 
 const SLOTS := ["head", "arm_r", "arm_l", "leg_r", "leg_l", "cannon"]
 
 
-## cols: slot -> colour.
+## cols: slot -> colour. The robot faces -Z. Hierarchy (v3, 2026-12-05): Body (bobs) holds the legs (hip pivots, each
+## with a Shin pivot at the knee) and the hips; Torso (a pivot at the waist, twists into punches and leans) holds the
+## chest, the emblem, the arms (shoulder pivots, each with a Fore pivot at the elbow), the head, the cannon and the
+## SUPER pack. Every limb pivot hangs down its own -Y: a POSITIVE X rotation swings it FORWARD (toward -Z).
 static func robot(cols: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Robot"
@@ -236,43 +243,53 @@ static func robot(cols: Dictionary) -> Node3D:
 		var leg := pivot(body, Vector3(1.1 * side, 5.2, 0), "Leg%s" % ("L" if side < 0 else "R"))
 		var c: Color = cols.get(key, white)
 		part(leg, boxm(Vector3(1.5, 2.6, 1.6)), Vector3(0, -1.3, 0), c)
-		part(leg, boxm(Vector3(1.3, 0.5, 1.3)), Vector3(0, -2.65, 0), steel)
-		part(leg, boxm(Vector3(1.6, 2.2, 1.7)), Vector3(0, -3.9, 0), c)
-		part(leg, boxm(Vector3(1.9, 0.7, 2.6)), Vector3(0, -4.85, -0.35), white)
-		part(leg, boxm(Vector3(1.0, 0.8, 0.12)), Vector3(0, -1.3, -0.82), white)   # knee stripe
+		part(leg, boxm(Vector3(1.0, 0.8, 0.12)), Vector3(0, -1.3, -0.82), white)   # thigh stripe
+		var shin := pivot(leg, Vector3(0, -2.65, 0), "Shin")
+		part(shin, boxm(Vector3(1.3, 0.6, 1.3)), Vector3.ZERO, steel)                 # knee
+		part(shin, boxm(Vector3(1.0, 0.5, 0.2)), Vector3(0, 0.05, -0.7), white)      # knee cap
+		part(shin, boxm(Vector3(1.6, 2.2, 1.7)), Vector3(0, -1.25, 0), c)
+		part(shin, boxm(Vector3(1.9, 0.7, 2.6)), Vector3(0, -2.2, -0.35), white)     # foot
 	part(body, boxm(Vector3(3.6, 1.2, 2.0)), Vector3(0, 5.6, 0), steel)            # hips
-	part(body, boxm(Vector3(4.2, 3.0, 2.4)), Vector3(0, 7.7, 0), white)            # chest
-	part(body, boxm(Vector3(3.0, 1.6, 0.3)), Vector3(0, 7.9, -1.25), Color(0.85, 0.15, 0.12))   # chest plate
-	part(body, sph(0.55), Vector3(0, 7.9, -1.45), Color(1.0, 0.85, 0.2), Vector3(1, 1, 0.4), Vector3.ZERO, 1.2)   # the emblem
+	var torso := pivot(body, Vector3(0, 5.6, 0), "Torso")
+	part(torso, boxm(Vector3(4.2, 3.0, 2.4)), Vector3(0, 2.1, 0), white)            # chest
+	part(torso, boxm(Vector3(3.0, 1.6, 0.3)), Vector3(0, 2.3, -1.25), Color(0.85, 0.15, 0.12))   # chest plate
+	var emb := part(torso, sph(0.55), Vector3(0, 2.3, -1.45), Color(1.0, 0.85, 0.2), Vector3(1, 1, 0.4), Vector3.ZERO, 1.2)   # the emblem
+	emb.name = "Emblem"
+	var core := part(torso, sph(0.5), Vector3(0, 2.3, -1.5), Color(1.0, 0.95, 0.6), Vector3(1, 1, 0.4), Vector3.ZERO, 5.0)   # (the EMBLEM BUSTER's glow)
+	core.name = "EmblemGlow"
+	core.visible = false
 	for i in 5:   # five colour stripes across the belt: the squad
-		part(body, boxm(Vector3(0.62, 0.45, 0.12)), Vector3(-1.3 + 0.65 * i, 6.25, -1.26), [Color(0.9, 0.1, 0.1), Color(0.1, 0.35, 0.95), Color(1.0, 0.85, 0.1), Color(0.1, 0.75, 0.25), Color(1.0, 0.45, 0.75)][i])
+		part(torso, boxm(Vector3(0.62, 0.45, 0.12)), Vector3(-1.3 + 0.65 * i, 0.65, -1.26), [Color(0.9, 0.1, 0.1), Color(0.1, 0.35, 0.95), Color(1.0, 0.85, 0.1), Color(0.1, 0.75, 0.25), Color(1.0, 0.45, 0.75)][i])
 	for side in [-1, 1]:
 		var key := "arm_l" if side < 0 else "arm_r"
 		var c: Color = cols.get(key, white)
-		var arm := pivot(body, Vector3(2.75 * side, 8.6, 0), "Arm%s" % ("L" if side < 0 else "R"))
+		var arm := pivot(torso, Vector3(2.75 * side, 3.0, 0), "Arm%s" % ("L" if side < 0 else "R"))
 		part(arm, boxm(Vector3(1.6, 1.4, 1.8)), Vector3(0.1 * side, 0.2, 0), c)   # shoulder
 		part(arm, boxm(Vector3(1.1, 2.0, 1.1)), Vector3(0, -1.4, 0), c)
 		var fore := pivot(arm, Vector3(0, -2.5, 0), "Fore")
+		part(fore, boxm(Vector3(0.9, 0.9, 0.9)), Vector3.ZERO, steel)              # elbow
 		part(fore, boxm(Vector3(1.2, 1.8, 1.2)), Vector3(0, -0.8, 0), white)
 		part(fore, boxm(Vector3(1.3, 1.0, 1.3)), Vector3(0, -2.1, 0), c.darkened(0.2))   # fist
-	var head := pivot(body, Vector3(0, 9.3, 0), "Head")
+		part(fore, boxm(Vector3(1.32, 0.25, 0.5)), Vector3(0, -2.1, -0.45), Color(1.0, 0.85, 0.2))   # knuckle guard
+	var head := pivot(torso, Vector3(0, 3.7, 0), "Head")
 	var hc: Color = cols.get("head", Color(0.9, 0.1, 0.1))
 	part(head, boxm(Vector3(1.5, 1.4, 1.5)), Vector3(0, 0.75, 0), hc)
 	part(head, boxm(Vector3(1.2, 0.4, 0.1)), Vector3(0, 0.85, -0.78), Color(0.1, 0.1, 0.12))   # visor
 	part(head, boxm(Vector3(1.0, 0.12, 0.08)), Vector3(0, 0.85, -0.84), Color(0.3, 0.9, 1.0), Vector3.ONE, Vector3.ZERO, 2.0)
 	for side in [-1, 1]:   # the V crest
 		part(head, boxm(Vector3(0.15, 1.0, 0.15)), Vector3(0.3 * side, 1.65, -0.6), Color(1.0, 0.85, 0.2), Vector3.ONE, Vector3(0, 0, -35 * side))
-	var can := pivot(body, Vector3(1.6, 9.4, 0.6), "Cannon")
+	var can := pivot(torso, Vector3(1.6, 3.8, 0.6), "Cannon")
 	part(can, boxm(Vector3(0.8, 0.8, 1.2)), Vector3.ZERO, cols.get("cannon", steel))
 	part(can, cylm(0.25, 0.3, 2.2), Vector3(0, 0.15, -1.2), cols.get("cannon", steel).darkened(0.2), Vector3.ONE, Vector3(90, 0, 0))
-	var saber := pivot(body.get_node("ArmR/Fore"), Vector3(0, -2.2, 0), "Saber")
-	part(saber, boxm(Vector3(0.5, 0.9, 10.0)), Vector3(0, 0, -5.1), Color(0.55, 1.0, 0.7), Vector3.ONE, Vector3.ZERO, 3.0)
+	# the HEDGE-CLIPPER SABER grows out of the right fist along the arm's line (-Y of the forearm)
+	var saber := pivot(body.get_node("Torso/ArmR/Fore"), Vector3(0, -2.2, 0), "Saber")
+	part(saber, boxm(Vector3(0.45, 10.0, 0.9)), Vector3(0, -5.3, 0), Color(0.55, 1.0, 0.7), Vector3.ONE, Vector3.ZERO, 3.0)
 	for k in 6:   # the hedge-clipper teeth
-		part(saber, boxm(Vector3(0.3, 0.5, 0.4)), Vector3(0, 0.6, -1.5 - k * 1.5), Color(0.85, 0.9, 0.95), Vector3.ONE, Vector3(45, 0, 0))
+		part(saber, boxm(Vector3(0.3, 0.4, 0.5)), Vector3(0, -1.7 - k * 1.5, -0.6), Color(0.85, 0.9, 0.95), Vector3.ONE, Vector3(45, 0, 0))
 	part(saber, boxm(Vector3(0.6, 0.6, 0.6)), Vector3(0, 0, 0), Color(1.0, 0.85, 0.2))
 	saber.visible = false
 	# SUPER GATTAI: GOLD's twin cannon pack (docks on the back for the final form) with a pair of fins
-	var sup := pivot(body, Vector3(0, 8.6, 1.4), "Super")
+	var sup := pivot(torso, Vector3(0, 3.0, 1.4), "Super")
 	var gold := Color(1.0, 0.78, 0.22)
 	part(sup, boxm(Vector3(3.2, 1.6, 1.4)), Vector3.ZERO, gold)
 	for side in [-1, 1]:
@@ -284,50 +301,156 @@ static func robot(cols: Dictionary) -> Node3D:
 	return root
 
 
-## Poses DAI-YARDOH. walk 0..1; punch = {slot: value}: arms -0.45 (wound back) .. 1 (fully out), the rest 0..1;
-## lean (radians); fin_t = seconds into the FINAL ATTACK (0 = none): the saber comes up, a slow slash, then the held
-## frame (FIN_SLASH, FIN_FREEZE); sup = SUPER GATTAI docking 0..1 (-1 = none).
-static func pose_robot(r: Node3D, walk: float, t: float, punch: Dictionary, block: Dictionary, lean: float, fin_t: float, assemble: float, sup := -1.0) -> void:
+## Arm punch timing (seconds since the press; game.gd ARM_WIND is the wind-up and when the blow lands).
+const PUNCH_WIND := 0.42
+const PUNCH_SNAP := 0.09    # the fist shoots out this fast ...
+const PUNCH_HOLD := 0.16    # ... stays out (the follow-through) ...
+const PUNCH_BACK := 0.4     # ... and comes back to the guard over this long
+## The fighting stance: upper arms a little forward, forearms up, fists in front of the chest.
+const GUARD_UP := 0.35
+const GUARD_FORE := 1.25
+
+
+## One arm's punch at time t since its press: [upper arm X, forearm X, torso twist share, forward lean], or null when idle.
+static func _punch_curve(t: float):
+	if t < 0.0 or t > PUNCH_WIND + PUNCH_SNAP + PUNCH_HOLD + PUNCH_BACK:
+		return null
+	if t < PUNCH_WIND:   # wind-up: the shoulder pulls back, the elbow bends hard, the torso turns away
+		var u := smoothstep(0.0, PUNCH_WIND, t)
+		return [lerpf(GUARD_UP, -0.6, u), lerpf(GUARD_FORE, 1.8, u), -0.32 * u, 0.06 * u]
+	t -= PUNCH_WIND
+	if t < PUNCH_SNAP:   # the snap: the fist shoots straight out, the torso whips round into it
+		var u := 1.0 - pow(1.0 - t / PUNCH_SNAP, 3.0)
+		return [lerpf(-0.6, 1.6, u), lerpf(1.8, 0.0, u), lerpf(-0.32, 0.38, u), lerpf(0.06, -0.16, u)]
+	t -= PUNCH_SNAP
+	if t < PUNCH_HOLD:   # follow-through: it holds out there, leaning in
+		return [1.6, 0.0, 0.38, -0.16]
+	t -= PUNCH_HOLD
+	var u := smoothstep(0.0, PUNCH_BACK, t)
+	return [lerpf(1.6, GUARD_UP, u), lerpf(0.0, GUARD_FORE, u), lerpf(0.38, 0.0, u), lerpf(-0.16, 0.0, u)]
+
+
+## Poses DAI-YARDOH. d: walk 0..1, t (the animation clock), pt {slot: seconds since its last action; 9 = long ago},
+## block {arm_l / arm_r: 0..1}, lean (radians, sideways), fwd (forward speed -1..1), fin_t (seconds into the FINAL
+## ATTACK, 0 = none: the saber comes up, a slow slash, then the held frame, FIN_SLASH / FIN_FREEZE), assemble 0..1,
+## sup (SUPER GATTAI docking 0..1, -1 = none), bust (seconds into the EMBLEM BUSTER, -1 = none), gauge 0..1,
+## parry (seconds since a parry).
+static func pose_robot(r: Node3D, d: Dictionary) -> void:
+	var t: float = d.get("t", 0.0)
+	var walk: float = d.get("walk", 0.0)
+	var pt: Dictionary = d.get("pt", {})
+	var block: Dictionary = d.get("block", {})
+	var fin_t: float = d.get("fin_t", 0.0)
+	var bust: float = d.get("bust", -1.0)
 	var body: Node3D = r.get_node("Body")
-	var stride := sin(t * 3.2) * 0.35 * walk
-	body.get_node("LegL").rotation.x = stride
-	body.get_node("LegR").rotation.x = -stride
-	body.position.y = absf(sin(t * 3.2)) * 0.25 * walk
-	body.rotation.z = lean + sin(t * 1.7) * 0.03    # it never quite stands still
+	var torso: Node3D = body.get_node("Torso")
+	# ---- legs: thigh swing, the knee bends as each foot comes through, the body dips at each footfall
+	var ph := t * 3.2
 	for side in ["L", "R"]:
-		var arm: Node3D = body.get_node("Arm" + side)
-		var p: float = punch.get("arm_" + side.to_lower(), 0.0)
+		var p := ph + (0.0 if side == "L" else PI)
+		var leg: Node3D = body.get_node("Leg" + side)
+		var thigh := sin(p) * 0.42 * walk
+		var knee := -maxf(0.0, cos(p)) * 0.75 * walk
+		var st: float = pt.get("leg_" + side.to_lower(), 9.0)
+		if st < 0.6:   # a stomp: the knee comes up high, then the foot slams down
+			var u := sin(clampf(st / 0.5, 0.0, 1.0) * PI)
+			thigh += 0.85 * u
+			knee -= 1.1 * u
+		leg.rotation.x = thigh
+		(leg.get_node("Shin") as Node3D).rotation.x = knee
+	body.position.y = (0.18 - absf(sin(ph)) * 0.36) * walk
+	body.rotation.z = float(d.get("lean", 0.0)) + sin(ph) * 0.04 * walk + sin(t * 1.7) * 0.02   # it never quite stands still
+	# ---- arms: the guard, punches (wind, snap, follow-through, back), blocking, the walk's swing
+	var twist := 0.0
+	var lean_f := -0.1 * float(d.get("fwd", 0.0))   # leaning into the walk (a negative X tips the top forward)
+	for side in ["L", "R"]:
+		var sg := -1.0 if side == "L" else 1.0
+		var arm: Node3D = torso.get_node("Arm" + side)
+		var fore: Node3D = arm.get_node("Fore")
+		var up := GUARD_UP - sg * sin(ph) * 0.25 * walk
+		var fx := GUARD_FORE
+		var spread := 0.0
+		var c = _punch_curve(pt.get("arm_" + side.to_lower(), 9.0))
+		if c != null:
+			up = c[0]
+			fx = c[1]
+			twist += float(c[2]) * sg
+			lean_f += float(c[3])
 		var b: float = block.get("arm_" + side.to_lower(), 0.0)
-		var k := clampf(p, -0.6, 1.0)
-		arm.rotation.x = -k * 1.5 - b * 1.2 - 0.15
-		(arm.get_node("Fore") as Node3D).rotation.x = -(1.0 - maxf(k, 0.0)) * 0.6 * (1.0 - b) - b * 1.4 + minf(k, 0.0) * 1.2
-	if fin_t > 0.0:   # raise the saber (it grows out of the fist), a slow slash, then the freeze frame
-		var arm_r: Node3D = body.get_node("ArmR")
+		if b > 0.0 and c == null:   # the guard: forearm up across the face
+			up = lerpf(up, 1.05, b)
+			fx = lerpf(fx, 1.95, b)
+			spread = -0.45 * b
+		if bust >= 0.0:   # the EMBLEM BUSTER: arms flung wide, then braced
+			var u := smoothstep(0.0, 0.35, bust)
+			up = lerpf(up, 0.25, u)
+			fx = lerpf(fx, 0.35, u)
+			spread = 1.25 * u
+		arm.rotation = Vector3(up, 0, spread * sg)
+		fore.rotation.x = fx
+	if bust >= 0.0:
+		var bu := smoothstep(0.0, 0.5, bust)
+		lean_f += 0.16 * bu if bust < 0.9 else -0.12   # rears back while it charges, then braces into the beam
+	# ---- the FINAL ATTACK: the saber comes up overhead (and a little behind), then a slow slash down and forward
+	var arm_r: Node3D = torso.get_node("ArmR")
+	var saber: Node3D = arm_r.get_node("Fore/Saber")
+	saber.visible = fin_t > 0.0
+	if fin_t > 0.0:
 		var up := smoothstep(0.15, 1.5, fin_t)
 		var down := smoothstep(FIN_SLASH - 0.4, FIN_FREEZE, fin_t)
-		arm_r.rotation.x = -2.8 * up + 2.6 * down
-		(arm_r.get_node("Fore") as Node3D).rotation.x = -0.3
-		(body.get_node("ArmR/Fore/Saber") as Node3D).scale = Vector3(1, 1, clampf(fin_t / 0.5, 0.05, 1.0))
-		body.rotation.y = -0.5 * down
-	else:
-		body.rotation.y = 0.0
-	(body.get_node("ArmR/Fore/Saber") as Node3D).visible = fin_t > 0.0
-	var sp: Node3D = body.get_node("Super")
+		arm_r.rotation = Vector3(3.3 * up - 2.3 * down, 0, 0)
+		(arm_r.get_node("Fore") as Node3D).rotation.x = 0.0
+		saber.scale = Vector3(1, clampf(fin_t / 0.5, 0.05, 1.0), 1)
+		twist = -0.35 * up + 0.8 * down
+		lean_f = 0.1 * up - 0.3 * down
+	torso.rotation = Vector3(clampf(lean_f, -0.4, 0.3), clampf(twist, -0.6, 0.8), 0)
+	# ---- the emblem: brighter as the gauge fills; it blazes for the BUSTER
+	var g: float = d.get("gauge", 0.0)
+	var glow: MeshInstance3D = torso.get_node("EmblemGlow")
+	glow.visible = g >= 1.0 or bust >= 0.0
+	if glow.visible:
+		var pulse := 1.0 + 0.15 * sin(t * 9.0)
+		glow.scale = Vector3(1, 1, 0.4) * (pulse * (1.0 + 1.6 * smoothstep(0.0, 0.9, bust)) if bust >= 0.0 else pulse)
+	(torso.get_node("Emblem") as Node3D).scale = Vector3(1, 1, 0.4) * (1.0 + 0.4 * g)
+	var sp: Node3D = torso.get_node("Super")
+	var sup: float = d.get("sup", -1.0)
 	sp.visible = sup >= 0.0
 	if sup >= 0.0:   # GOLD's cannon drops in from the sky and docks on the back
 		var away := 1.0 - smoothstep(0.0, SUPER_LOCK, sup)
-		sp.position = Vector3(0, 8.6, 1.4) + Vector3(0, 34, 14) * away * away
+		sp.position = Vector3(0, 3.0, 1.4) + Vector3(0, 34, 14) * away * away
 		sp.rotation = Vector3(0, away * 3.0, 0)
-	(body.get_node("Cannon") as Node3D).rotation.x = -0.3 * float(punch.get("cannon", 0.0))
-	(body.get_node("Head") as Node3D).rotation.y = sin(t * 0.9) * 0.08
+	var ct: float = pt.get("cannon", 9.0)   # the cannon kicks up when it fires
+	(torso.get_node("Cannon") as Node3D).rotation.x = 0.35 * (1.0 - smoothstep(0.0, 0.35, ct)) if ct < 0.35 else 0.0
+	var ht: float = pt.get("head", 9.0)
+	var head: Node3D = torso.get_node("Head")
+	head.rotation = Vector3(0.12 * (1.0 - smoothstep(0.0, 0.3, ht)) if ht < 0.3 else 0.0, sin(t * 0.9) * 0.08 - twist * 0.6, 0)
 	# Assembly: the limbs fly in from far away and click on, one after another (ASSEMBLY order; the game
 	# plays a fly-in whoosh as each one sets off and a CLUNK as it locks: limb_lock_at()).
+	var assemble: float = d.get("assemble", 1.0)
 	body.get_node("LegL").position = Vector3(-1.1, 5.2, 0) + Vector3(-14, -2, 6) * _limb_away(assemble, 0)
 	body.get_node("LegR").position = Vector3(1.1, 5.2, 0) + Vector3(14, -2, 6) * _limb_away(assemble, 1)
-	body.get_node("ArmL").position = Vector3(-2.75, 8.6, 0) + Vector3(-16, 8, 0) * _limb_away(assemble, 2)
-	body.get_node("ArmR").position = Vector3(2.75, 8.6, 0) + Vector3(16, 8, 0) * _limb_away(assemble, 3)
-	body.get_node("Head").position = Vector3(0, 9.3, 0) + Vector3(0, 18, 0) * _limb_away(assemble, 4)
-	body.get_node("Cannon").position = Vector3(1.6, 9.4, 0.6) + Vector3(6, 14, 8) * _limb_away(assemble, 5)
+	torso.get_node("ArmL").position = Vector3(-2.75, 3.0, 0) + Vector3(-16, 8, 0) * _limb_away(assemble, 2)
+	torso.get_node("ArmR").position = Vector3(2.75, 3.0, 0) + Vector3(16, 8, 0) * _limb_away(assemble, 3)
+	head.position = Vector3(0, 3.7, 0) + Vector3(0, 18, 0) * _limb_away(assemble, 4)
+	torso.get_node("Cannon").position = Vector3(1.6, 3.8, 0.6) + Vector3(6, 14, 8) * _limb_away(assemble, 5)
+
+
+## The EMBLEM BUSTER's beam: a gold core inside a wide glow, out of the chest along -Z, length r.
+static func buster_beam(r: float) -> Node3D:
+	var n := Node3D.new()
+	n.name = "BusterBeam"
+	for k in 3:
+		var mi := MeshInstance3D.new()
+		var w: float = [1.4, 3.0, 4.6][k]
+		mi.mesh = boxm(Vector3(w, w, r))
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = [Color(1.0, 1.0, 0.92, 0.95), Color(1.0, 0.85, 0.3, 0.55), Color(1.0, 0.55, 0.15, 0.25)][k]
+		mi.material_override = mt
+		mi.position = Vector3(0, 0, -r * 0.5)
+		n.add_child(mi)
+	return n
 
 
 const FIN_SLASH := 2.0      # (seconds into the FINAL ATTACK) the slash is coming down: its sound
