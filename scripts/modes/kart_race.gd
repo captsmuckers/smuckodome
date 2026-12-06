@@ -144,7 +144,7 @@ func _cpu_fill() -> int:
 			return 2
 		"kart_net":
 			return 0
-	return CPU_FILL
+	return CPU_FILL if preload("res://scripts/bots.gd").on() else 0   # BOTS OFF (the yard's BOTS box): no CPU karts
 
 
 func _set_track(t: String, cols := 2, bs := 0) -> void:

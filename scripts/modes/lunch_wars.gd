@@ -457,10 +457,18 @@ func _build_shop(t: int) -> void:
 
 # ------------------------------------------------------------------ setup
 
+## BOTS ON / OFF (the yard's BOTS box, scripts/bots.gd), read at the start. OFF: spare slots stay empty
+## (no body, no AI).
+var _bots_on := true
+
+
 func server_start() -> void:
 	heroes = LunchHeroes.new(self)
 	var humans := Net.players.size()
 	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, 6)
+	_bots_on = preload("res://scripts/bots.gd").on()
+	if not _bots_on:
+		team_size = clampi(ceili(humans / 2.0), 1, 6)   # BOTS OFF (the yard's BOTS box): a spare slot stays empty
 	for t in 2:
 		while slots[t].size() < team_size:   # (a host who spawned first already has a slot)
 			slots[t].append(_new_slot(t, slots[t].size()))
@@ -582,7 +590,7 @@ func _slots_tick() -> void:
 					heroes.k[s.pid] = heroes.k[old]
 					heroes.k.erase(old)
 				heroes.bot_learn(s.pid)
-			if s.bot and not game.players_by_peer.has(s.pid):
+			if s.bot and _bots_on and not game.players_by_peer.has(s.pid):
 				_spawn_bot_body(t, s)
 
 
@@ -2835,7 +2843,7 @@ func _bots_tick(dt: float) -> void:
 	for t in 2:
 		_push_tick(t)
 		for s in slots[t]:
-			if s.bot or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid):   # (--bot clients too)
+			if (s.bot and _bots_on) or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid):   # (--bot clients too)
 				_bot(t, s, dt)
 
 

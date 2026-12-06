@@ -524,9 +524,15 @@ func _build_client_bits() -> void:
 
 # ------------------------------------------------------------------ slots, teams, bots
 
+## BOTS ON / OFF (the yard's BOTS box, scripts/bots.gd), read at the start. OFF: bot yards stay empty.
+var _bots_on := true
+
 func server_start() -> void:
 	var humans := Net.players.size()
 	team_size = clampi(maxi(team_size, ceili(humans / 2.0)), 1, MAX_LANES)
+	_bots_on = preload("res://scripts/bots.gd").on()
+	if not _bots_on:
+		team_size = clampi(ceili(humans / 2.0), 1, MAX_LANES)   # BOTS OFF (the yard's BOTS box): a spare yard stays empty
 	var lv := LIVES_BASE + LIVES_PER_YARD * team_size
 	tlives = [lv, lv]
 	max_lives = [lv, lv]
@@ -814,7 +820,7 @@ func _slots_tick() -> void:
 			s.brain = {}
 			teams[s.pid] = s.L / MAX_LANES
 			game.announce("%s left: Bot %s takes over the yard" % [was, s.name])
-		if s.bot and not game.players_by_peer.has(s.pid):
+		if s.bot and _bots_on and not game.players_by_peer.has(s.pid):
 			var t: int = s.L / MAX_LANES
 			var pos := Vector3(_lane_x(s.L) + randf_range(-3, 3), 1.2, PATIO_Z + 1.4)
 			game.spawn("player", pos, {"peer": s.pid, "name": "Bot " + str(s.name), "color": Color.from_hsv(randf(), 0.5, 0.9),
@@ -1845,7 +1851,7 @@ func _plan() -> Array:
 
 func _bots_tick(dt: float) -> void:
 	for s in slots:
-		if s != null and (s.bot or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid)):   # (--bot clients too)
+		if s != null and ((s.bot and _bots_on) or (s.pid == 1 and _autopilot) or Net.is_bot(s.pid)):   # (--bot clients too)
 			_bot(s, dt)
 
 

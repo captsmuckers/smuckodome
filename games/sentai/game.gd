@@ -540,7 +540,7 @@ func server_start() -> void:
 				return   # the match starts when the --join client is in (server_tick)
 			_:
 				_fill_to(FILL_TO)
-	elif Net.lab == "":
+	elif preload("res://scripts/bots.gd").fill_ok():   # (a real game with BOTS ON, or a bots_ lab: scripts/bots.gd)
 		_fill_to(FILL_TO)
 	super.server_start()
 

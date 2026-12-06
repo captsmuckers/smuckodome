@@ -1242,6 +1242,17 @@ func _steer(p, to: Vector3) -> Vector2:
 	return Vector2(d.x, d.z).normalized() * clampf(d.length() * 1.5, 0.35, 1.0)
 
 
+## Filler bots (BOTS ON, scripts/bots.gd) and --bot clients: the round labs' bridge-builder brain.
+var _fill_brains := {}
+func bot_input(pid: int, _time: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return {}
+	if not _fill_brains.has(pid):
+		_fill_brains[pid] = {"i": maxi(0, team_ids(int(p.team)).find(pid))}
+	return _bot_think(p, _fill_brains[pid], 1.0 / 60.0)
+
+
 func _bot_think(p, br: Dictionary, dt: float) -> Dictionary:
 	var t := int(p.team)
 	var c: float = LANES[t]

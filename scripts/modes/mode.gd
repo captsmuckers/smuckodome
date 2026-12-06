@@ -248,7 +248,10 @@ func reset_prop(prop, pos: Vector3) -> void:
 
 
 func pname_of(pid: int) -> String:
-	return Net.players[pid].name if Net.players.has(pid) else "someone"
+	if Net.players.has(pid):
+		return Net.players[pid].name
+	var b = game.players_by_peer.get(pid) if game != null else null   # (a filler bot: its body's name)
+	return str(b.pname) if b != null and is_instance_valid(b) and str(b.pname) != "" else "someone"
 
 
 func players() -> Array:

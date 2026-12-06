@@ -1521,55 +1521,69 @@ func _lab_tick_elev(dt: float) -> void:
 ## Simple balancing bots: walk uphill (toward the light side), step off cracked or hot tiles toward the
 ## middle, jump the low beam.
 func _lab_bots(skip = null, shove := false) -> void:
-	var up := platform_xf.basis.y
-	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
 	var rs := _riders()
 	for p in rs:
 		if p == skip:
 			continue
-		var pos: Vector3 = p.global_position
-		var want := -downhill * 3.0
-		var aim := Vector3.ZERO
-		var slap := false
-		if shove and p.peer_id != 1:
-			# free-for-all bots: go for the nearest rival and slap them toward the edge
-			var tgt = null
-			for o in rs:
-				if o != p and (tgt == null or o.global_position.distance_to(pos) < tgt.global_position.distance_to(pos)):
-					tgt = o
-			if tgt != null:
-				var to: Vector3 = tgt.global_position - pos
-				to.y = 0.0
-				want = to.normalized() * 2.0
-				aim = to.normalized()
-				slap = to.length() < 1.2 and int(_t * 3.0 + p.peer_id) % 2 == 0
-		var t := _tile_at(pos)
-		if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
-			var best := Vector3.ZERO
-			var bd := 1e9
-			for i in tiles.size():
-				if tile_state[i] == 0:
-					var c := platform_xf * _tile_local(i)
-					var dd := Vector2(c.x - pos.x, c.z - pos.z).length()
-					if dd < bd:
-						bd = dd
-						best = Vector3(c.x - pos.x, 0, c.z - pos.z)
-			want = best.normalized() * 2.0
-		want += -Vector3(pos.x, 0, pos.z) * 0.3
-		var mv := Vector2(want.x, want.z)
-		var b := 0
-		if beam != null:
-			var lp := platform_xf.affine_inverse() * pos
-			var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
-			var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
-			if dd < 0.9:
-				b = 1
-		if slap:
-			b |= 4
-		var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
-		if aim != Vector3.ZERO:
-			inp["a"] = aim
-		game.inputs[p.peer_id] = inp
+		game.inputs[p.peer_id] = _bot_for(p, rs, shove)
+
+
+## Filler bots (BOTS ON, scripts/bots.gd): the free-for-all lab bots' brain. Off the platform: nothing.
+func bot_input(pid: int, _time: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	var rs := _riders()
+	if p == null or not rs.has(p):
+		return {}
+	return _bot_for(p, rs, true)
+
+
+## One bot: stay on a safe tile uphill, jump the beam; shove = go for the nearest rival and slap them.
+func _bot_for(p, rs: Array, shove: bool) -> Dictionary:
+	var up := platform_xf.basis.y
+	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
+	var pos: Vector3 = p.global_position
+	var want := -downhill * 3.0
+	var aim := Vector3.ZERO
+	var slap := false
+	if shove and p.peer_id != 1:
+		# free-for-all bots: go for the nearest rival and slap them toward the edge
+		var tgt = null
+		for o in rs:
+			if o != p and (tgt == null or o.global_position.distance_to(pos) < tgt.global_position.distance_to(pos)):
+				tgt = o
+		if tgt != null:
+			var to: Vector3 = tgt.global_position - pos
+			to.y = 0.0
+			want = to.normalized() * 2.0
+			aim = to.normalized()
+			slap = to.length() < 1.2 and int(_t * 3.0 + p.peer_id) % 2 == 0
+	var t := _tile_at(pos)
+	if t < 0 or (tile_state[t] != 0 and tile_state[t] != 4) or (tile_state[t] == 4 and lava_t >= 0.0) or (tile_state[t] == 3):
+		var best := Vector3.ZERO
+		var bd := 1e9
+		for i in tiles.size():
+			if tile_state[i] == 0:
+				var c := platform_xf * _tile_local(i)
+				var dd := Vector2(c.x - pos.x, c.z - pos.z).length()
+				if dd < bd:
+					bd = dd
+					best = Vector3(c.x - pos.x, 0, c.z - pos.z)
+		want = best.normalized() * 2.0
+	want += -Vector3(pos.x, 0, pos.z) * 0.3
+	var mv := Vector2(want.x, want.z)
+	var b := 0
+	if beam != null:
+		var lp := platform_xf.affine_inverse() * pos
+		var bl: Vector3 = platform_xf.affine_inverse() * beam.global_position
+		var dd := absf(lp.x - bl.x) if beam_axis == 0 else absf(lp.z - bl.z)
+		if dd < 0.9:
+			b = 1
+	if slap:
+		b |= 4
+	var inp := {"m": mv.limit_length(1.0) if mv.length() > 0.15 else Vector2.ZERO, "b": b}
+	if aim != Vector3.ZERO:
+		inp["a"] = aim
+	return inp
 
 
 ## Seconds from the first floor to the end of the round, by the floor schedule.

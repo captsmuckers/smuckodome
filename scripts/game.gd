@@ -13,6 +13,7 @@ const ChatScript = preload("res://scripts/chat.gd")
 const VoiceScript = preload("res://scripts/voice.gd")
 const BugsScript = preload("res://scripts/bugs.gd")
 const Spectator = preload("res://scripts/spectator.gd")
+const Bots = preload("res://scripts/bots.gd")
 const Build = preload("res://scripts/build.gd")
 var rig = null
 const KINDS := {
@@ -89,6 +90,8 @@ func _ready() -> void:
 		Net.player_left.connect(_on_player_left)
 		Net.spectator_joined.connect(_on_spectator_joined)
 		var first := Net.start_mode if has_mode(Net.start_mode) else "lobby"
+		if Net.lab.begins_with("bots_"):
+			Net.short_rounds = true   # (scripts/bots_lab.gd: start, bots move, the match ends: short clocks, no pre-game)
 		server_load_mode(first)
 		if Net.lab == "walls" or Net.lab.begins_with("walls_"):   # wall audit (scripts/wall_audit.gd): works in every mode
 			var wa: Node = load("res://scripts/wall_audit.gd").new()
@@ -107,6 +110,10 @@ func _ready() -> void:
 			var rl: Node = load("res://scripts/results_lab.gd").new()   # the results card lab / screenshots
 			rl.set("game", self)
 			add_child(rl)
+	if Net.lab.begins_with("bots_"):   # BOTS ON / OFF in every mode (scripts/bots_lab.gd)
+		var bl: Node = load("res://scripts/bots_lab.gd").new()
+		bl.set("game", self)
+		add_child(bl)
 	if Net.lab.begins_with("feel_"):   # the platformer feel in every mode (scripts/feel_lab.gd)
 		var fl: Node = load("res://scripts/feel_lab.gd").new()
 		fl.set("game", self)
@@ -177,6 +184,7 @@ func server_load_mode(id: String) -> void:
 	mode.server_start()
 	for pid in order:
 		spawn_player(pid)
+	Bots.fill(self)   # BOTS ON (the yard's BOTS box): filler for games without their own (scripts/bots.gd)
 	Net.log_line("Mode: %s" % mode.title)
 	# The pre-game first (scripts/pregame.gd): a 30 s clock over a fly-over of the level, ready-up, the practice vote.
 	if _pregame.wanted(id):
@@ -349,6 +357,7 @@ func _physics_process(dt: float) -> void:
 		_check_falls()
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
+		Bots.drive(self, dt)   # filler bots (scripts/bots.gd)
 		mode.server_tick(dt)
 		mode.wb_post()
 		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)

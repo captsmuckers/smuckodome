@@ -9,7 +9,10 @@ extends Node
 ##     tilts on runs and jumps
 ##   bot_tap: a bot's / lab script's one-tick jump (no "r") is still a full jump (bots weren't written to hold it)
 ##   launch: a trampoline-style launch (vy = 9.5) flies on plain gravity (~4.6 m), not the faster platformer arc
-##   long_drop / short_drop: a 6 m drop still knocks you over, a 1.5 m hop down doesn't
+##   tramp: three bounces on a lab trampoline (lands, gets thrown back up at 9.5 m/s, like toys.gd's) and the
+##     landing after: never knocked down (owner 2026-12-05: no falling over after the trampoline); in the lobby
+##     also on the yard's real trampoline (tramp_yard)
+##   long_drop / short_drop: a 6 m drop and a 1.5 m hop down don't knock you over (landing is never a hit)
 ##   slap: knocks the victim down and the body really falls over (tilt > 45 deg, like before: the upright lock
 ##     lets go), then the victim gets up and stands straight again (locked, tilt < 3 deg)
 ##   hit: a hard sideways hit (13 m/s at once, a car) knocks you down
@@ -24,6 +27,7 @@ var _done := false
 var _plat: StaticBody3D = null
 var _spot := Vector3.ZERO
 signal ticked
+const Yard = preload("res://scripts/lobby/yard.gd")
 
 const A := 950   # the jumper
 const B := 951   # the victim
@@ -204,20 +208,69 @@ func _launch(a) -> void:
 	var y0: float = a.global_position.y
 	a.linear_velocity = Vector3(0, 9.5, 0)
 	var top := y0
+	var ko := 0.0
 	await _wait(0.1)
 	while a.linear_velocity.y > 0.0:
 		top = maxf(top, a.global_position.y)
+		ko = maxf(ko, a.knocked)
 		await ticked
 	_check("launch_rise", top - y0 > 4.0, snappedf(top - y0, 0.01))
 	await _until(func(): return a._ground() != null, 4.0)
-	_check("launch_no_knock", a.knocked <= 0.0, snappedf(a.knocked, 0.01))
+	_check("launch_no_knock", maxf(ko, a.knocked) <= 0.0, snappedf(maxf(ko, a.knocked), 0.01))
+	await _wait(0.5)
+	# a trampoline: every landing throws you straight back up (set like toys.gd / big_rick do it: the velocity
+	# only, so the launch itself must not count as a hit either)
+	_place(a, _spot + Vector3(0, 0.9, 6))
+	await _wait(0.4)
+	var worst := 0.0
+	var bounces := 0
+	var t := 0.0
+	while t < 8.0 and bounces < 4:
+		worst = maxf(worst, a.knocked)
+		if bounces < 3 and a._ground() != null and a.linear_velocity.y < 1.0:
+			a.linear_velocity.y = 9.5
+			bounces += 1
+			await _wait(0.3)
+		elif bounces == 3 and a._ground() != null and a.linear_velocity.y > -0.5:
+			bounces = 4   # (the last landing, no bounce)
+		await ticked
+		t += 1.0 / 60.0
+	await _wait(0.5)
+	worst = maxf(worst, a.knocked)
+	_check("tramp_bounces", bounces == 4, bounces)
+	_check("tramp_no_knock", worst <= 0.0, snappedf(worst, 0.01))
+	if game.mode.get("toys") != null:   # (the lobby)
+		await _tramp_yard(a)
+
+
+## The yard's real trampoline (lobby): dropped onto it from 3 m, it bounces you a few times; never knocked.
+func _tramp_yard(a) -> void:
+	var tp := Vector3(Yard.TRAMP.x, Yard.TRAMP_TOP + 3.9, Yard.TRAMP.z)
+	_place(a, tp)
+	var worst := 0.0
+	var ups := 0          # take-offs off the mat (upward speed > 5 m/s after falling)
+	var was_down := true
+	var t := 0.0
+	while t < 5.0:
+		worst = maxf(worst, a.knocked)
+		var vy: float = a.linear_velocity.y
+		if vy > 5.0 and was_down:
+			ups += 1
+			was_down = false
+		elif vy < -1.0:
+			was_down = true
+		await ticked
+		t += 1.0 / 60.0
+	_check("tramp_yard_no_knock", worst <= 0.0, snappedf(worst, 0.01))
+	_check("tramp_yard_bounces", ups >= 2, ups)
+	_place(a, _spot + Vector3(0, 0.9, 6))
 	await _wait(0.5)
 
 
 func _drops(a) -> void:
 	_place(a, _spot + Vector3(6, 6.9, 0))
 	var knocked := await _until(func(): return a.knocked > 0.0, 2.5)
-	_check("long_drop_knocks", knocked, snappedf(a.knocked, 0.01))
+	_check("long_drop_no_knock", not knocked, snappedf(a.knocked, 0.01))
 	await _until(func(): return a.knocked <= 0.0, 3.0)
 	_place(a, _spot + Vector3(6, 2.4, 0))
 	knocked = await _until(func(): return a.knocked > 0.0, 1.5)

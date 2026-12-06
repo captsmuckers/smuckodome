@@ -19,6 +19,7 @@ const Guns = preload("res://scripts/modes/paintball/guns.gd")
 const Maps = preload("res://scripts/modes/paintball/maps.gd")
 const PbUI = preload("res://scripts/modes/paintball/pb_ui.gd")
 const PbBots = preload("res://scripts/modes/paintball/pb_bots.gd")
+const Bots = preload("res://scripts/bots.gd")
 const PbLab = preload("res://scripts/modes/paintball/pb_lab.gd")
 const Fx = preload("res://scripts/fx.gd")
 const AudioS = preload("res://scripts/audio.gd")
@@ -445,8 +446,10 @@ func _start_round() -> void:
 ## team has people (up to 3), so the match is a match and not a draw (review 3.9 S2). Gone again as soon
 ## as both teams have people. Labs bring their own teams.
 func _fill_teams() -> void:
-	if (Net.lab != "" and Net.lab != "paintball_fill") or pose != "":
+	if (Net.lab != "" and Net.lab != "paintball_fill" and not Bots.lab_fill()) or pose != "":
 		return   # (labs bring their own teams; paintball_fill tests this)
+	if not Bots.on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd)
 	var humans := [0, 0]
 	for p in players():
 		if not _fill_bots.has(p):

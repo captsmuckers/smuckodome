@@ -482,6 +482,8 @@ func _team_goal() -> int:
 
 
 func _balance() -> void:
+	if not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd): no filler
 	if _solo_lab():
 		return
 	var per_team := _team_goal()

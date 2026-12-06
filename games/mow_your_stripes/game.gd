@@ -275,6 +275,8 @@ func server_start() -> void:
 ## Filler bots: at least 2 v 2 and even teams (4 v 4 in mow_bots). Runs at the start and twice a second:
 ## a human who joins takes a filler bot's place, and a human who leaves is replaced by a bot.
 func _balance() -> void:
+	if not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd): no filler
 	if Net.lab in LAB_SOLO:
 		return
 	var per_team := 4 if Net.lab == "mow_bots" else 2

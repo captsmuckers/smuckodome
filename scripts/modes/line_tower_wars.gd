@@ -452,7 +452,13 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 
 # ------------------------------------------------------------------ setup (server)
 
+## BOTS ON / OFF (the yard's BOTS box, scripts/bots.gd), read at the start. OFF: bot yards stay empty
+## (no body, no AI): their pests come through and they run out of lives.
+var _bots_on := true
+
+
 func server_start() -> void:
+	_bots_on = preload("res://scripts/bots.gd").on()
 	var humans := Net.players.size()
 	var n := MIN_LANES
 	for a in OS.get_cmdline_user_args():
@@ -474,6 +480,8 @@ func server_start() -> void:
 	if Net.lab.begins_with("ltw_bots") and OS.has_environment("LTW_LANES"):   # (tuning runs)
 		n = int(OS.get_environment("LTW_LANES"))
 	n = clampi(maxi(n, humans), 2, MAX_LANES)
+	if not preload("res://scripts/bots.gd").on():
+		n = clampi(humans, 2, MAX_LANES)   # BOTS OFF (the yard's BOTS box): a yard per person; a spare one stays empty
 	_picking = _wants_pick()
 	_pick_t = Races.PICK_T
 	_setup_lanes(n)
@@ -822,7 +830,7 @@ func _lanes_tick() -> void:
 			L.brain = {}
 			if L.alive:
 				game.announce("%s left: %s takes over the yard" % [was, L.name])
-		if L.bot and L.alive and not game.players_by_peer.has(L.pid):
+		if L.bot and L.alive and _bots_on and not game.players_by_peer.has(L.pid):
 			var pos := _w(L.i, Vector2(randf_range(-2, 2), HALF_L + 1.4), 1.2)
 			var c: Color = LANE_COLORS[L.i % LANE_COLORS.size()]
 			game.spawn("player", pos, {"peer": L.pid, "name": L.name, "color": c.lerp(Color.WHITE, 0.3), "look": "", "outfit": {}, "hat": c})
@@ -1604,7 +1612,7 @@ func _bot_plan(i: int) -> Array:
 
 func _bots_tick(dt: float) -> void:
 	for L in lanes:
-		if L.alive and (L.bot or (_autopilot and L.pid == 1) or Net.is_bot(L.pid)):   # (--bot clients too)
+		if L.alive and ((L.bot and _bots_on) or (_autopilot and L.pid == 1) or Net.is_bot(L.pid)):   # (--bot clients too)
 			_bot(L, dt)
 
 

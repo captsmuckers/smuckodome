@@ -638,6 +638,8 @@ func is_cpu(pid: int) -> bool:
 
 ## The Hendersons fill a crew so both tubs have the same headcount (at least a driver each).
 func _fill_cpus() -> void:
+	if not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd)
 	var want := maxi(1, maxi(_crew_players(0).size(), _crew_players(1).size()))
 	for t in 2:
 		while _crew_players(t).size() < want:

@@ -1436,6 +1436,21 @@ func _tap(bot: Dictionary, bit: int) -> int:
 	return 0 if int(bot.lb) & bit else bit
 
 
+## Filler bots (BOTS ON, scripts/bots.gd) and --bot clients: the round labs' firefighter brain.
+var _fill_brains := {}
+func bot_input(pid: int, _time: float) -> Dictionary:
+	var p = game.players_by_peer.get(pid)
+	if p == null or not is_instance_valid(p):
+		return {}
+	if not _fill_brains.has(pid):
+		_fill_brains[pid] = {"p": p, "k": maxi(0, team_players(int(p.team)).find(p)), "state": "", "t": 0.0, "target": [-1, -1],
+			"aim_err": randf_range(-0.04, 0.04), "lb": 0}
+	var bot: Dictionary = _fill_brains[pid]
+	var inp := _bot_input(bot, 1.0 / 60.0)
+	bot.lb = int(inp.get("b", 0))
+	return inp
+
+
 func _bot_input(bot: Dictionary, dt: float) -> Dictionary:
 	var p = bot.p
 	var t: int = p.team

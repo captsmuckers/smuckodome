@@ -35,6 +35,8 @@ const VOTE_TIME := 5.0
 const VOTE_WINDOW := 20.0   # (30 -> 20, games review 2026-11-29)
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
+const Bots = preload("res://scripts/bots.gd")
+const BotsBoard = preload("res://scripts/lobby/bots_board.gd")
 const VoteMenu = preload("res://scripts/ui/vote_menu.gd")
 ## The game that was just played: a random pick skips it (survives the lobby being rebuilt).
 static var last_played := ""
@@ -44,7 +46,7 @@ const Yard = preload("res://scripts/lobby/yard.gd")
 const PARTS := [["Toys", preload("res://scripts/lobby/toys.gd")], ["Courts", preload("res://scripts/lobby/courts.gd")],
 	["Throws", preload("res://scripts/lobby/throws.gd")], ["YardLab", preload("res://scripts/lobby/yard_lab.gd")],
 	["Casino", preload("res://scripts/lobby/casino.gd")], ["CasinoLab", preload("res://scripts/lobby/casino_lab.gd")],
-	["Titles", preload("res://scripts/lobby/titles.gd")]]
+	["Titles", preload("res://scripts/lobby/titles.gd")], ["BotsBoard", BotsBoard]]
 var toys
 var courts
 var throws
@@ -52,6 +54,7 @@ var yard_lab
 var casino       # SMUCKO'S, the basement casino (scripts/lobby/casino.gd)
 var casino_lab
 var titles   # champion crown + dunce cap (scripts/lobby/titles.gd)
+var bots_board   # the BOTS box: bots on / off for every game (scripts/lobby/bots_board.gd, scripts/bots.gd)
 
 var countdown := -1.0
 var voted := 0
@@ -144,6 +147,7 @@ func build_static() -> void:
 	casino = get_node("Casino")
 	casino_lab = get_node("CasinoLab")
 	titles = get_node("Titles")
+	bots_board = get_node("BotsBoard")
 	_hard_walls()
 
 
@@ -159,7 +163,7 @@ func _hard_walls() -> void:
 
 func server_start() -> void:
 	# Garage vehicles, rack toys, balls, pins, beanbags and cans live in scripts/lobby/.
-	for n in [toys, courts, throws, yard_lab, casino, casino_lab]:
+	for n in [toys, courts, throws, yard_lab, casino, casino_lab, bots_board]:
 		n.server_start()
 	for i in 3:
 		furniture("Trash Can", {"shape": "cyl", "radius": 0.35, "height": 0.9, "color": Color(0.4, 0.45, 0.4), "mass": 6.0, "fragility": 0.0, "model": "furniture/trashcan"}, Vector3(-4 + i * 0.9, 0.5, 12))
@@ -229,7 +233,7 @@ func server_tick(dt: float) -> void:
 			print("LAB vote_random FAIL: a plain random vote was refused")
 		cast(1, "random:Teams")
 	_tally(dt)
-	for n in [yard_lab, casino_lab, toys, courts, throws, casino, titles]:   # (labs first: they set the host's input for this tick)
+	for n in [yard_lab, casino_lab, toys, courts, throws, casino, titles, bots_board]:   # (labs first: they set the host's input for this tick)
 		n.tick(dt)
 	if Net.lab == "crown":
 		_crown_lab(dt)
@@ -352,7 +356,15 @@ func _vote_towers_lab() -> void:
 			r3 = str(g[0])
 			break
 	m["needs3_game"] = r3
+	var was := Bots.setting
+	Bots.set_on(false)
 	m["range_note_2p"] = range_note(r3, 2) if r3 != "" else ""
+	m["solo_fits_tug_off"] = fits("tug", 1)
+	Bots.set_on(true)   # BOTS ON: bots fill the minimum, the maximum still counts people
+	m["range_note_1p_bots"] = range_note(r3, 1) if r3 != "" else ""
+	m["solo_fits_tug_on"] = fits("tug", 1)
+	m["range_note_17_bots"] = range_note("kart", 17)
+	Bots.setting = was
 	m["range_note_17"] = range_note("kart", 17)
 	m["paintball_16"] = fits("paintball", 16)
 	var hat := pool("all", 4, true)
@@ -361,7 +373,8 @@ func _vote_towers_lab() -> void:
 	m["len_tags"] = [length_of("lunch"), length_of("towers:ltw"), length_of("kart")]
 	var ok: bool = m.one_entry and m.cards_out and m.winner == "ltw" and m.tally_entry and m.tie_4p == "tltw" \
 		and m.range_note_17 == "MAX 16" and m.paintball_16 and m.random_no_long and m.list_has_long \
-		and m.len_tags == ["LONG", "LONG", "MEDIUM"] and (r3 == "" or m.range_note_2p == "NEEDS 3+")
+		and m.len_tags == ["LONG", "LONG", "MEDIUM"] and (r3 == "" or m.range_note_2p == "NEEDS 3+") \
+		and not m.solo_fits_tug_off and m.solo_fits_tug_on and m.range_note_1p_bots == "" and m.range_note_17_bots == "MAX 16"
 	m["ok"] = ok
 	print("LAB vote_towers %s" % JSON.stringify(m))
 	get_tree().quit()
@@ -727,15 +740,17 @@ static func players_of(id: String) -> Array:
 	return r if r is Array and r.size() == 2 else DEFAULT_PLAYERS
 
 
+## n people. BOTS ON (the yard's BOTS box, scripts/bots.gd): bots fill a game's minimum, so only the
+## maximum counts (a solo player can vote for 2+ / 3+ games).
 static func fits(id: String, n: int) -> bool:
 	var r := players_of(id)
-	return n >= int(r[0]) and n <= int(r[1])
+	return Bots.vote_ok(n, int(r[0]), int(r[1]), Bots.on())
 
 
 ## Why a game can't be picked with n players ("" = it can): "NEEDS 3+" / "MAX 12".
 static func range_note(id: String, n: int) -> String:
 	var r := players_of(id)
-	if n < int(r[0]):
+	if n < int(r[0]) and not Bots.on():
 		return "NEEDS %d+" % int(r[0])
 	if n > int(r[1]):
 		return "MAX %d" % int(r[1])
