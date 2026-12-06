@@ -198,7 +198,19 @@ static func add_to(body: CollisionObject3D, sh: Array, xf: Transform3D) -> void:
 
 ## Where a tree's trunk meets its canopy (holder space y): the first height band, going up, where the mesh
 ## spreads to more than twice the trunk's width.
+static var _top_cache := {}
+
+
 static func trunk_top(name: String, fit := Vector3.ZERO, stretch := false) -> float:
+	# (cached: the profile clips every triangle into 10 cm bands, ~4 ms a tree; the yard rebuilt its five trees'
+	# profiles on every return from a match. 2026-12-05 perf pass)
+	var key := "%s|%s|%s" % [name, fit, stretch]
+	if not _top_cache.has(key):
+		_top_cache[key] = _trunk_top(name, fit, stretch)
+	return _top_cache[key]
+
+
+static func _trunk_top(name: String, fit: Vector3, stretch: bool) -> float:
 	var prof := radius_profile(name, fit, stretch, 0.1)
 	if prof.is_empty():
 		return 0.0

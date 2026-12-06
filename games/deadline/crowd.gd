@@ -756,10 +756,7 @@ func _make_visual(id: int, k: int) -> Dictionary:
 	# glowing dot eyes
 	for s in [-1.0, 1.0]:
 		var e := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.035 * sc
-		sm.height = 0.07 * sc
-		e.mesh = sm
+		e.mesh = _sphere(0.035 * sc)
 		e.material_override = _eyes()
 		e.position = Vector3(s * 0.085 * sc, 1.47 * sc, -0.2 * sc)
 		n.add_child(e)
@@ -773,16 +770,14 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		env.position.y = 1.3
 		for q in 5:   # (adult re-theme: swollen, glowing pustules on the BLOATER's body, not orbiting envelopes)
 			var b := MeshInstance3D.new()
-			var bm := SphereMesh.new()
-			bm.radius = 0.07 + 0.025 * (q % 3)
-			bm.height = bm.radius * 2.0
-			b.mesh = bm
-			var pm := StandardMaterial3D.new()
-			pm.albedo_color = Color(0.42, 0.5, 0.12)
-			pm.emission_enabled = true
-			pm.emission = Color(0.5, 0.8, 0.1)
-			pm.emission_energy_multiplier = 0.3
-			b.material_override = pm
+			b.mesh = _sphere(0.07 + 0.025 * (q % 3))
+			if _pus_mat == null:
+				_pus_mat = StandardMaterial3D.new()
+				_pus_mat.albedo_color = Color(0.42, 0.5, 0.12)
+				_pus_mat.emission_enabled = true
+				_pus_mat.emission = Color(0.5, 0.8, 0.1)
+				_pus_mat.emission_energy_multiplier = 0.3
+			b.material_override = _pus_mat
 			var a := q * TAU / 5.0
 			b.position = Vector3(cos(a) * 0.36, -0.35 + 0.18 * (q % 3), sin(a) * 0.3)
 			env.add_child(b)
@@ -796,6 +791,24 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		tie.position = Vector3(0, 1.15 * sc, -0.17 * sc)
 		n.add_child(tie)
 	return v
+
+
+## Shared meshes / materials for the per-coworker bits (eyes, pustules): new ones per coworker were new GPU
+## resources in the frame a wave arrived (2026-12-05 perf pass: Deadline's 41 ms p99 spikes on the PC).
+static var _spheres := {}
+static var _pus_mat: StandardMaterial3D = null
+
+
+static func _sphere(r: float) -> SphereMesh:
+	var key := snappedf(r, 0.001)
+	if not _spheres.has(key):
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 2.0
+		sm.radial_segments = 12
+		sm.rings = 6
+		_spheres[key] = sm
+	return _spheres[key]
 
 
 static func _tint_mat(k: int) -> StandardMaterial3D:
