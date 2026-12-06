@@ -70,8 +70,8 @@ now an **on-demand sub-level in the same server room** (no second process: walle
   it built (`part.gd _peer_ok`). Chat is global; proximity voice already can't cross (160 m apart, 28 m range).
 - **Votes and matches:** the vote menu is on the HUD and works down here; a match pulls everyone in as before; after it
   everyone is in the new yard with the casino closed. Late joiners and spectators start in the yard.
-- **Labs:** `casino_area`, `casino_area_net` (`scripts/lobby/casino_area_lab.gd`), `perf_yard` (a yard client's nodes,
-  CPU and rebuild time; `scripts/lobby/perf_yard_lab.gd`, also `--lab=perf_casino` for per-frame draw calls). The older
+- **Labs:** `casino_area`, `casino_area_net` (`scripts/lobby/casino_area_lab.gd`), `perf_area_yard` (a yard client's nodes,
+  CPU and rebuild time; `scripts/lobby/perf_area_lab.gd`, also `--lab=perf_area_casino` for per-frame draw calls). The older
   casino labs build the casino with the yard (`CasinoArea.prebuilt_lab()`) and stand the host in it as before.
 
 **Votes:** the vote menu (V / Y) works from anywhere, so casino players vote as usual. When a vote locks, a **last-call

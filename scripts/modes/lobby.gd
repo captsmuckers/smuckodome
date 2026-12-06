@@ -151,7 +151,7 @@ func build_static() -> void:
 	titles = get_node("Titles")
 	bots_board = get_node("BotsBoard")
 	_hard_walls()
-	preload("res://scripts/lobby/perf_yard_lab.gd").attach(game)   # (--lab=perf_yard: what a yard client costs)
+	preload("res://scripts/lobby/perf_area_lab.gd").attach(game)   # (--lab=perf_area_yard: what a yard client costs)
 
 
 ## Hard walls (playtest 2026-11-28): a 45 m player-only wall along the whole fence line, so balloons
