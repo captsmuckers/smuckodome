@@ -101,9 +101,11 @@ const START_RISE := 0.3       # m/s up to the garage's creep zone
 const OPEN_H := -0.15         # a floor's ceiling hatches open when the lava is this far under that floor ...
 const CREEP_ZONE := 1.0       # ... the last metre before that it creeps (get onto something) ...
 const CREEP := 0.2
-const PAUSES := [9.0, 8.0, 8.0, 7.0, 7.0, 6.0, 6.0]   # ... it stops this long when floor k's hatches open, then surges up through the floor
-const SURGE0 := 0.3           # m/s from a hatch opening to the next creep zone, on the garage ...
-const SURGE_STEP := 0.025     # ... + this per floor up
+# (2026-12-05 owner: "speed up lava time, 5 second": the pauses were 9 8 8 7 7 6 6 s, the surge 0.30 m/s
+# + 0.025 a floor; the windows went from 41-29 s to 30-24 s)
+const PAUSES := [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0]   # ... it stops this long when floor k's hatches open, then surges up through the floor
+const SURGE0 := 0.4           # m/s from a hatch opening to the next creep zone, on the garage ...
+const SURGE_STEP := 0.03      # ... + this per floor up
 const FAST := 1.2             # m/s when nobody dry is still below the next floor
 const ROOF_RISE := 0.12       # on the roof: no hatches, it just keeps coming
 const LAVA_TOP := ROOF_Y + 10.0
@@ -297,6 +299,25 @@ func cam_bounds(focus: Vector3) -> AABB:
 	return AABB(Vector3(-HX, _B(k), -HZ), Vector3(HX * 2.0, CLEAR, HZ * 2.0))
 
 
+## The pre-game camera (scripts/flyover.gd "mode" plan): inside the garage, the room everyone starts in, not
+## round the outside of the house. It glides round the room just under the ceiling (an ellipse 3 m in from
+## the walls, clear of the lamps), looking down across the floor: the clutter, the climbs, the shut hatches
+## over your head. Nothing points the way (the owner wants no guidance), it just shows the room.
+const FLY_T := 36.0           # seconds per lap
+const FLY_RX := 9.4
+const FLY_RZ := 4.4
+
+
+func flyover_at(t: float) -> Transform3D:
+	var a := TAU * t / FLY_T + 2.4
+	var eye := Vector3(cos(a) * FLY_RX, 7.25 + 0.25 * sin(a * 2.0), sin(a) * FLY_RZ)
+	# look across the room at the far side, a little ahead of where it's going, at climbing height (so the
+	# view takes in the clutter on the floor, the climbs and the ceiling over them)
+	var b := a + PI * 0.9
+	var at := Vector3(cos(b) * FLY_RX * 0.8, 2.8, sin(b) * FLY_RZ * 0.8)
+	return Transform3D(Basis(), eye).looking_at(at, Vector3.UP)
+
+
 # ------------------------------------------------------------------ level (every computer)
 
 func build_static() -> void:
@@ -465,7 +486,15 @@ func _commit(k: int, f: Dictionary) -> void:
 	for r in f.recs:
 		match str(r.f):
 			"blk":
-				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, r.y0)
+				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, r.y0, not bool(r.get("hide", false)))
+			"mdl":
+				# a furniture model on a box collider (procgen.gd _thing; the box is the perch)
+				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, 0.0, false)
+				if not Net.dedicated:
+					var yw := float(r.yaw)
+					var side := absf(fmod(yw, 180.0)) > 45.0
+					var fit := Vector3(float(r.d) if side else float(r.w), float(r.top), float(r.w) if side else float(r.d))
+					Build.model(_par, str(r.m), Vector3(float(r.x), B, float(r.z)), fit, yw, true)
 			"plat":
 				_plat(k, r.x, r.z, r.w, r.d, r.top, r.col)
 			"hang":
@@ -501,7 +530,7 @@ func _commit(k: int, f: Dictionary) -> void:
 					wps.append(_up(k, p.x, p.z))
 		_route(k, wps)
 	for d in f.decoys:
-		_decoy(k, d.what, d.p)
+		_decoy(k, d.what, d.p, bool(d.get("soft", false)))
 
 
 ## A floor's room paint and clutter that isn't climbable (the classic rooms' look). On a generated floor
@@ -708,10 +737,14 @@ func _lids(k: int) -> void:
 
 
 ## Static furniture: a block from y0 to top (local to floor k). It's a perch for the bots and the hot-foot.
-func _blk(k: int, x: float, z: float, w: float, d: float, top: float, col: Color, y0 := 0.0) -> void:
+## show = false: the collider only (a model or a cylinder is the look).
+func _blk(k: int, x: float, z: float, w: float, d: float, top: float, col: Color, y0 := 0.0, show := true) -> void:
 	var h := top - y0
 	var B := _B(k)
-	Build.box(_par, Vector3(w, h, d), Vector3(x, B + y0 + h * 0.5, z), col)
+	if show:
+		Build.box(_par, Vector3(w, h, d), Vector3(x, B + y0 + h * 0.5, z), col)
+	else:
+		Build.collider(_par, Vector3(w, h, d), Vector3(x, B + y0 + h * 0.5, z))
 	fixtures.append({"p": Vector3(x, B + top, z), "s": Vector3(w, h, d), "k": k})
 
 
@@ -916,9 +949,10 @@ func _route(k: int, wps: Array) -> void:
 	routes[k].append(wps)
 
 
-## A climbable that goes nowhere: `top` (local) is the highest point it gets you to.
-func _decoy(k: int, what: String, top: Vector3) -> void:
-	decoys[k].append({"what": what, "p": top + Vector3(0, _B(k), 0)})
+## A climbable that goes nowhere: `top` (local) is the highest point it gets you to. soft = a generated false
+## chain (a dead end for Reach.safe(), not for a great jumper: procgen.gd check).
+func _decoy(k: int, what: String, top: Vector3, soft := false) -> void:
+	decoys[k].append({"what": what, "p": top + Vector3(0, _B(k), 0), "soft": soft})
 
 
 ## Exits. Ladder up the wall the hatch touches, from y0 (stand at y).
@@ -2483,11 +2517,11 @@ func _lids_tick(dt: float) -> void:
 		_cl_lk[f] = 1 if open else 0
 
 
-## Only the floors next to the camera are drawn (closed rooms: you can't see the others anyway). Everything
-## during the fly-over and the tower cutaway shot.
+## Only the floors next to the camera are drawn (closed rooms: you can't see the others anyway; the fly-over
+## is inside the garage too). Everything in the tower cutaway shot.
 func _vis_tick() -> void:
 	var k := 99
-	if game.rig != null and game.rig.cam != null and game.hud != null and not game.hud.last_hud.has("pregame") and Net.lab != "lava_shot_tower":
+	if game.rig != null and game.rig.cam != null and game.hud != null and Net.lab != "lava_shot_tower":
 		var cam: Camera3D = game.rig.close_cam if game.rig.close_cam.current else game.rig.cam
 		k = floor_of(cam.global_position.y - 1.0)
 	if k == _vis_k:
@@ -2678,6 +2712,21 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var grounded: bool = p._ground() != null or p._feet_ground() != null
 	var mv := Vector3.ZERO
 	var b := 0
+	# already up on a later perch of the route (a jump that carried on into a pull-up, on the generated chains
+	# where perches stand close): carry on from there
+	if str(w.a) in ["go", "jump"] and grounded:
+		var j := i + 1
+		while j < route.size() and str(route[j].a) in ["go", "jump"] and (open or j <= _wait_i(route)):
+			var pj: Vector3 = route[j].p
+			if absf(pj.y - feet) < 0.3 and Vector2(pj.x - pos.x, pj.z - pos.z).length() < 1.0:
+				i = j
+				pl.i = j
+				pl.t = 0.0
+				w = route[j]
+				target = w.p
+				to = Vector3(target.x - pos.x, 0, target.z - pos.z)
+				dist = to.length()
+			j += 1
 	match str(w.a):
 		"go", "jump":
 			var on_it := dist < 0.35 and absf(target.y - feet) < 0.3
@@ -3050,16 +3099,16 @@ func _lab_pace() -> void:
 	lab_m = {"opens": opens, "windows": windows, "pauses": PAUSES, "roof_s": snappedf(roof_t, 0.1), "tank_s": snappedf(tank_t, 0.1),
 		"round_time": round_time if round_time < 900 else ROUND_SECS}
 	var fails: Array = []
-	if roof_t < 200.0 or roof_t > 300.0:
-		fails.append("the lava reaches the roof at %.0f s (want 200-300)" % roof_t)
+	if roof_t < 150.0 or roof_t > 260.0:
+		fails.append("the lava reaches the roof at %.0f s (want 150-260)" % roof_t)
 	if tank_t > ROUND_SECS - 10.0:
 		fails.append("the clock runs out before the lava tops the water tower")
 	for i in PAUSES.size():
-		if float(PAUSES[i]) < 5.0 or float(PAUSES[i]) > 10.0:
-			fails.append("floor %d's pause is %.1f s (want 5-10)" % [i + 1, float(PAUSES[i])])
+		if float(PAUSES[i]) < 4.0 or float(PAUSES[i]) > 6.0:
+			fails.append("floor %d's pause is %.1f s (want 4-6)" % [i + 1, float(PAUSES[i])])
 	for i in windows.size():
-		if float(windows[i]) < 25.0:
-			fails.append("floor %d's window is only %.1f s" % [i + 1, float(windows[i])])
+		if float(windows[i]) < 20.0 or float(windows[i]) > 32.0:
+			fails.append("floor %d's window is %.1f s (want 20-32)" % [i + 1, float(windows[i])])
 	for i in range(1, windows.size()):
 		if float(windows[i]) > float(windows[i - 1]) + 0.05:
 			fails.append("floor %d is slower than the one below" % (i + 1))
@@ -3188,7 +3237,7 @@ func _lab_decoys() -> void:
 			# a generated tower: the generator's own rules (procgen.gd check, Reach.best()) on what was built
 			var dec: Array = []
 			for d in ds:
-				dec.append({"p": (d.p as Vector3) - Vector3(0, _B(k), 0), "what": d.what})
+				dec.append({"p": (d.p as Vector3) - Vector3(0, _B(k), 0), "what": d.what, "soft": d.get("soft", false)})
 			var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
 			if rep.has("why"):
 				fails.append("F%d %s" % [k + 1, rep.why])
@@ -3998,7 +4047,7 @@ var _sweep_m := {}
 
 func _sweep() -> void:
 	var env := OS.get_environment("FIL_SWEEP_N")
-	var n := int(env) if env.is_valid_int() else 200
+	var n := int(env) if env.is_valid_int() else 100   # (200 until 2026-12-05: a floor is ~4x the work now)
 	var gen := Procgen.new(HOLES)
 	var gen2 := Procgen.new(HOLES)
 	var t0 := Time.get_ticks_msec()
@@ -4049,7 +4098,7 @@ func _sweep() -> void:
 			var dec32: Array = []
 			for d in f.decoys:
 				var dp: Vector3 = d.p
-				dec32.append({"p": Vector3(dp.x, float(Vector3(0, dp.y + _B(k), 0).y) - _B(k), dp.z)})
+				dec32.append({"p": Vector3(dp.x, float(Vector3(0, dp.y + _B(k), 0).y) - _B(k), dp.z), "soft": d.get("soft", false)})
 			if Procgen.check(k, rt, f.holes, [], dec32).has("why"):
 				f32_bad.append("%d F%d" % [s, k + 1])
 			mv_min[k] += int((f.moves as Array).min())
@@ -4094,11 +4143,19 @@ func _sweep() -> void:
 		whys[w] = why[w]
 	m["rerolls"] = whys
 	var unused: Array = []
-	for th in gen.lib:
+	var retired: Array = []   # route pieces shorter than every floor's minimum (procgen.gd RAMP_MIN): classic only
+	for ti in gen.lib.size():
+		var th: Dictionary = gen.lib[ti]
+		# the floors this room can be on: the garage the first, the attic the last, the others between
+		var fl: Array = (Procgen.RAMP_MIN as Array).slice(0, 1) if ti == 0 else ((Procgen.RAMP_MIN as Array).slice(Procgen.NF - 1) if ti == Procgen.NF - 1 else (Procgen.RAMP_MIN as Array).slice(1, Procgen.NF - 1))
 		for pc in (th.routes as Array) + (th.decoys as Array):
-			if not pieces.has(pc.id):
+			if str(pc.kind) == "route" and int(pc.moves) < fl.min():
+				retired.append(pc.id)
+			elif not pieces.has(pc.id):
 				unused.append(pc.id)
 	m["pieces_used"] = pieces.size()
+	m["pieces_retired"] = retired
+	m["chains"] = int(pieces.get("chain", 0))
 	m["pieces_never"] = unused
 	# the colliders this run built, through the same rules
 	var built: Array = []
@@ -4107,7 +4164,7 @@ func _sweep() -> void:
 		var B := _B(k)
 		var dec: Array = []
 		for d in decoys[k]:
-			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what})
+			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what, "soft": d.get("soft", false)})
 		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
 		if rep.has("why"):
 			built_fail.append("F%d %s" % [k + 1, rep.why])
