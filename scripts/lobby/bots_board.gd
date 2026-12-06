@@ -2,8 +2,9 @@ extends "res://scripts/lobby/part.gd"
 ## The BOTS box in the yard (owner 2026-12-05: play every game with or without bots): a little control box on
 ## a post beside the spawn, left of the path, facing the spawn. Its LED says BOTS ON / BOTS OFF; the host
 ## aims at ON or OFF and LEFT CLICKS (world buttons, scripts/world_buttons.gd). Anyone else gets HOST ONLY on
-## the LED. The choice is a server-session setting (scripts/bots.gd, a static: it outlives the lobby).
-## Clients learn it from a small broadcast (the vote menu's player ranges count bots when it's ON).
+## the LED. TEMPORARY and thin on purpose: per-mode settings move to the pre-match screen
+## (docs/designs/prematch_screen.md). The state and its API live in Net (bots_mode, request_bots_mode,
+## set_bots_mode_by) and scripts/bots.gd; removing this box = deleting this file and its PARTS entry in lobby.gd.
 
 const Bots = preload("res://scripts/bots.gd")
 const WorldButtons = preload("res://scripts/world_buttons.gd")
@@ -45,19 +46,13 @@ func server_start() -> void:
 func tick(dt: float) -> void:
 	_sync_t -= dt
 	if _sync_t <= 0.0:
-		_sync_t = 2.0   # (late joiners: the vote menu reads it)
+		_sync_t = 0.5   # (the LED follows Net.bots_mode, whoever changed it)
 		_show()
 
 
 func _show() -> void:
 	var on := Bots.on()
 	mode.buttons.set_led(id, "state", "BOTS ON" if on else "BOTS OFF", ON_COL if on else OFF_COL)
-	bcast("_c_bots", [on])
-
-
-@rpc("authority", "call_remote", "reliable")
-func _c_bots(on: bool) -> void:
-	Bots.setting = "on" if on else "off"
 
 
 # ------------------------------------------------------------------ world-button handler (server)
@@ -72,11 +67,8 @@ func button_refused(pid: int, _bid: String, why: String) -> void:
 
 
 func on_button(pid: int, bid: String) -> void:
-	var was := Bots.on()
-	Bots.set_on(bid == "on")
+	Net.set_bots_mode_by(pid, bid)   # (no on-screen line: the LED says it)
 	_show()
-	if was != Bots.on():   # (no on-screen line: the LED says it)
-		Net.log_line("Bots %s (%s)" % ["on" if Bots.on() else "off", mode.pname_of(pid)])
 
 
 # ------------------------------------------------------------------ client

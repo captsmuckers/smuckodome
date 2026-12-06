@@ -43,7 +43,18 @@ static var _ids: Array = []        # generic filler peers in this match
 static var _mode_inst := 0
 
 
+## The per-match override ("" = none, "on" / "off"): the pre-match screen (docs/designs/prematch_screen.md)
+## can set it for the match it's about to start; it's cleared when the lobby loads (Bots.fill).
+static var match_override := ""
+
+
+static func set_match_override(m: String) -> void:
+	match_override = m if m in ["on", "off"] else ""
+
+
 static func on() -> bool:
+	if match_override != "":
+		return match_override == "on"
 	if not _cmd_done:
 		_cmd_done = true
 		for a in OS.get_cmdline_user_args():
@@ -87,6 +98,8 @@ static func fill(g) -> void:
 	_ids.clear()
 	_t = 0.0
 	_mode_inst = g.mode.get_instance_id() if g.mode != null else 0
+	if g.mode_id == "lobby":
+		match_override = ""   # (a match's own BOTS choice ends with it)
 	if g.mode_id == "lobby" or g.mode_id == "lab" or NATIVE.has(g.mode_id) or not fill_ok():
 		return
 	var r: Array = load("res://scripts/modes/lobby.gd").players_of(g.mode_id)   # (load: lobby.gd preloads this file)

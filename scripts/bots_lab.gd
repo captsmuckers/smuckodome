@@ -138,9 +138,17 @@ func _box() -> void:
 			m["after_on"] = Bots.setting
 			m["led_on"] = str(B._srv_led.get("bots|state", ["?"])[0])
 			m["solo_tug_fits_on"] = lob.fits("tug", 1)
+			# the API the pre-match screen will use (Net.bots_mode / set_bots_mode_by, Bots.set_match_override)
+			m["api_guest"] = Net.set_bots_mode_by(GUEST, "off")
+			m["api_mode"] = Net.bots_mode
+			Bots.set_match_override("off")
+			m["override_off"] = Bots.on()
+			Bots.set_match_override("")
+			m["override_cleared"] = Bots.on()
 			var ok: bool = m.start_on and m.host_off == "" and m.after_off == "off" and m.led_off == "BOTS OFF" \
 				and not m.solo_tug_fits_off and m.guest_on != "" and m.after_guest == "off" and m.host_on == "" \
-				and m.after_on == "on" and m.led_on == "BOTS ON" and m.solo_tug_fits_on
+				and m.after_on == "on" and m.led_on == "BOTS ON" and m.solo_tug_fits_on and m.api_guest == "host" \
+				and m.api_mode == "on" and not m.override_off and m.override_cleared
 			if not ok:
 				m["FAIL"] = "the BOTS box"
 			Net.players.erase(GUEST)
