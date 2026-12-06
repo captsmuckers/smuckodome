@@ -201,9 +201,21 @@ func _use_model(meshes: Array) -> void:
 	var fit := box.size
 	if absf(fmod(yaw, 180.0)) > 45.0:
 		fit = Vector3(fit.z, fit.y, fit.x)
-	if Models.place(self, str(data.get("model", LOOKS[kind][0])), Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, true) != null:
+	# data "model_len": the model keeps its own proportions, scaled to this length (the kart mode's go-kart:
+	# stretching it over the physics box squashed it flat). data "tint": [material names] take the colour.
+	# data "model_yaw" turns it (default LOOKS).
+	var mname := str(data.get("model", LOOKS[kind][0]))
+	var uniform := float(data.get("model_len", 0.0)) > 0.0
+	if uniform:
+		yaw = float(data.get("model_yaw", yaw))
+		var sz := Models.size_of(mname)
+		fit = Vector3(float(data.model_len), 0, 0) if sz.x >= sz.z else Vector3(0, 0, float(data.model_len))
+	var holder := Models.place(self, mname, Vector3(box.get_center().x, box.position.y, box.get_center().z), fit, yaw, not uniform)
+	if holder != null:
 		for mi in meshes:
 			mi.visible = false
+		if data.has("tint") and data.has("color"):
+			Models.tint(holder, data.tint, data.color)
 
 
 ## Dark sphere wheels on code-built vehicles -> Kenney tyres (visual only; the sphere stays the physics).
