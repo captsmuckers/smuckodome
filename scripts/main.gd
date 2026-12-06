@@ -11,6 +11,7 @@ extends Node
 ##   --lab=SCENARIO                   control-lab scenario (with --mode=lab)
 ##   --short                          15-second rounds (testing)
 ##   --debug                          print status every 4 s
+##   --perf=OUT.json                  frame-time probe (scripts/perf_probe.gd; tools/perf_mode.sh)
 ##   --fake-lag=MS,JITTER,LOSS%       play as if far from the server, e.g. 120,25,2 (scripts/fake_lag.gd)
 ## Server app with a window (dashboard, logs, settings, tray): --server-gui (built in to "SmuckoDome Server.exe")
 ## Room manager (the always-on server; see directory.gd):
@@ -155,6 +156,8 @@ func _ready() -> void:
 		_show_menu()
 	if opts.has("screenshot"):
 		_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
+	if opts.has("perf") or Net.lab.begins_with("perf_"):   # --perf=OUT.json [--perf-warm=S ...]: frame-time probe; labs perf_* (scripts/perf_probe.gd)
+		add_child(preload("res://scripts/perf_probe.gd").new(str(opts.get("perf", "")), opts))
 	if opts.has("clip"):   # --clip=OUT.jpg: a level's preview clip sheet (scripts/clip_render.gd, tools/level_clips.sh)
 		add_child(preload("res://scripts/clip_render.gd").new(str(opts["clip"]), float(opts.get("clip-delay", 5.0))))
 
