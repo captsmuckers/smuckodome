@@ -667,7 +667,7 @@ doc was written). It's a 64 x 48 m sandbox: a garage of go-karts, office chair, 
 balloons, paint markers, a foam rocket launcher, a leaf blower, frisbees); a trampoline; basketball, bowling, cornhole,
 tin cans. **SMUCKO'S**, the basement casino, is down the cellar doors, with Earl's bar, the snug and a jukebox.
 
-**This is a question for the owner, not a change.** He just chose "The Yard". The options below keep or change what the
+**This is a question for the owner, not a change.** They just chose "The Yard". The options below keep or change what the
 yard *is*; several of them keep the name.
 
 | Option | What it is | Keeps "The Yard" name? | Fits the casino? | Effort |
