@@ -2,7 +2,7 @@ extends "res://scripts/modes/round_mode.gd"
 ## DEADLINE: co-op wave survival on Floor 13 of SmuckCorp Tower (design: docs/designs/wave_survival.md).
 ## Adult re-theme (owner, 2026-12-05): Floor 13 is SmuckCorp Biodefense's R&D floor; a trial compound got out
 ## and the staff turned. Real firearms, perks from the lab's drinks / pills / stims machines, a black-budget
-## weapons crate, THE AUGMENTOR (Pack-a-Punch).
+## weapons crate, THE AUGMENTOR (Pack-a-Punch). Third-person, over-the-shoulder camera.
 ## Each round is an hour of the working day. Survive 9 to 5, then get in the elevator to clock out
 ## (or stay for overtime). One match is one work shift.
 ##
@@ -26,7 +26,7 @@ const META := {
 	"card": {
 		"goal": "Floor 13, SmuckCorp Biodefense: the trial went wrong and the staff turned. Hold out hour by hour; the elevator out comes at 5 PM, then every 2nd hour.",
 		"how": [
-			"{grab} fires, {slap|rotate} aims down sights, {reload} reloads, {rotate|vote} swaps guns, {grab|slap} melees up close, {vote|sprint} throws a frag. Hits pay $10; headshot and melee kills pay most.",
+			"{grab} fires, {slap|rotate} aims down sights, {reload} reloads, {rotate|vote} swaps guns, {grab|slap} melees up close, {vote|sprint} throws a frag, middle click swaps shoulders. Hits pay $10; headshot and melee kills pay most.",
 			"Aim at a button and press {use}: the chip under your crosshair says what it does and what it costs. Doors and debris open rooms (start in the Cubicle Farm, work outward); wall guns sell ammo too.",
 			"Perk machines sell drinks, pills and stims (4 max, lost when downed). The BLACK BUDGET crate rolls a random weapon. THE AUGMENTOR upgrades yours. They need the BREAKER (IT Closet), like the red trap buttons.",
 			"The infected climb in through windows: hold {use} on FIX to board one up (+$10 a board). Hold {use} on a downed friend to revive, {crouch} drags.",
@@ -227,8 +227,10 @@ var egg := {"cards": 0, "dropped": 0, "safe": false, "upload": 0.0, "done": fals
 
 func _init() -> void:
 	title = "DEADLINE"
-	cam_dist = 10.5
-	cam_pitch = -48.0
+	# third person, over the shoulder (owner, 2026-12-05: "not the top down view"): a short arm, nearly level;
+	# _ads_cam sets the shoulder offset every frame and cam_bounds keeps the camera under the ceilings
+	cam_dist = 2.6
+	cam_pitch = -6.0
 	spawn_center = Floor.START
 	kill_y = -8.0
 	allow_place = true
@@ -1576,9 +1578,53 @@ func _muzzle(p) -> Vector3:
 	return p.global_position + Vector3.UP * 0.35 + p.aim_flat * 0.45
 
 
-## Aim assist (like paintball's): snap to a coworker within ~10 degrees in front, in sight.
-func _aim(p, o: Vector3, deg := 10.0, rng := 24.0) -> Vector2:
+## Third person (owner, 2026-12-05): where the crosshair points. The camera ray (input "o" + "a") goes to the
+## first wall, junk or zombie body it meets; the gun then fires from its muzzle toward that point, so the
+## crosshair is what you hit, and a wall between the gun and the target (the camera sees past a corner the
+## gun can't) stops the shot (_shoot_line's ray). Bots have no camera: their flat aim.
+func _cam_dir(p, o: Vector3) -> Vector2:
 	var f := Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
+	if not p.has_cam:
+		return f
+	var a: Vector3 = (p.aim as Vector3).normalized()
+	var co: Vector3 = p.cam_o
+	var far := 60.0
+	var rq := PhysicsRayQueryParameters3D.create(co, co + a * far)
+	rq.exclude = _player_rids()
+	rq.collision_mask = 1
+	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(rq)
+	if not hit.is_empty():
+		far = co.distance_to(hit.position)
+	var c2 := Vector2(co.x, co.z)
+	var a2 := Vector2(a.x, a.z)
+	var al := a2.length()
+	if al > 0.05:
+		var ad := a2 / al
+		for id in crowd.z:
+			var d: Dictionary = crowd.z[id]
+			var rel := Vector2(d.x, d.z) - c2
+			var along := rel.dot(ad)   # (flat metres)
+			if along <= 0.0 or absf(rel.cross(ad)) > float(d.r) + 0.1:
+				continue
+			var t := along / al         # (metres along the 3D ray)
+			if t >= far:
+				continue
+			var y := co.y + a.y * t - float(d.y)
+			if y > -0.2 and y < 1.9 * float(Crowd.KINDS[d.k][2]):
+				far = t
+	var tgt := co + a * far
+	var v := Vector2(tgt.x - o.x, tgt.z - o.z)
+	if v.length() < 0.8 or v.normalized().dot(f) < 0.2:
+		return f   # (right up against something, or the point is behind the gun: straight ahead)
+	return v.normalized()
+
+
+## Aim assist (like paintball's): snap to a coworker within ~10 degrees in front, in sight. Third person:
+## around where the crosshair points, and a small cone (3 degrees) for someone aiming with a camera.
+func _aim(p, o: Vector3, deg := 10.0, rng := 24.0) -> Vector2:
+	var f := _cam_dir(p, o)
+	if p.has_cam:
+		deg = minf(deg, 3.0)
 	var best := f
 	var ba := deg_to_rad(deg)
 	var o2 := Vector2(o.x, o.z)
@@ -3772,8 +3818,12 @@ func _lights(on: bool) -> void:
 		if is_instance_valid(l):
 			l.queue_free()
 	_lamps.clear()
-	for l in get_tree().get_nodes_in_group("main_sun"):
-		(l as DirectionalLight3D).light_energy = float(l.get_meta("base_energy", 1.0)) * (1.0 if on else 0.35)
+	for l in get_tree().get_nodes_in_group("main_sun"):   # (dusk outside: the floor is lit from inside)
+		(l as DirectionalLight3D).light_energy = float(l.get_meta("base_energy", 1.0)) * (0.55 if on else 0.25)
+	for we in get_tree().get_nodes_in_group("look_env"):   # (lighting.gd for_mode puts it back for the next mode)
+		var env: Environment = (we as WorldEnvironment).environment
+		if env != null:
+			env.ambient_light_energy = 0.5 if on else 0.32
 	if DisplayServer.get_name() == "headless":
 		return
 	var spots: Array = [Vector3(-12, 2.4, -1), Vector3(12, 2.4, -1), Vector3(0, 2.4, 11), Vector3(-18, 2.4, 11), Vector3(18, 2.4, 11),
@@ -3786,12 +3836,27 @@ func _lights(on: bool) -> void:
 			for j in nz:
 				spots.append(Vector3(R[1] + (R[2] - R[1]) * (i + 0.5) / nx, 2.4, R[3] + (R[4] - R[3]) * (j + 0.5) / nz))
 	for sp in spots:
+		# (third person: the lamps hang under the ceilings, each with a lit panel; the Farm's from its atrium roof)
+		var rr := Floor.room_at(sp.x, sp.z)
+		var cy := Floor.ceiling_y(rr) if rr >= 0 else Floor.WALL_H
 		var ol := OmniLight3D.new()
-		ol.light_color = Color(1.0, 0.9, 0.75) if on else Color(1.0, 0.15, 0.1)
-		ol.light_energy = 1.2 if on else 1.6
-		ol.omni_range = 11.0
+		ol.light_color = Color(0.85, 0.92, 1.0) if on else Color(1.0, 0.12, 0.08)
+		ol.light_energy = (1.3 if on else 1.5) * (1.5 if cy > 3.0 else 1.0)
+		ol.omni_range = 11.0 if cy < 3.0 else 15.0
 		add_child(ol)
-		ol.position = sp
+		ol.position = Vector3(sp.x, cy - 0.35, sp.z)
+		var pn := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(1.2, 0.6)
+		pn.mesh = q
+		var pm := StandardMaterial3D.new()
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm.albedo_color = Color(0.9, 0.95, 1.0) if on else Color(0.9, 0.1, 0.06)
+		pn.material_override = pm
+		pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ol.add_child(pn)
+		pn.position = Vector3(0, 0.33, 0)
+		pn.rotation_degrees = Vector3(90, 0, 0)
 		_lamps.append(ol)
 
 
@@ -4544,6 +4609,12 @@ static func _ensure_actions() -> void:
 	var dr := InputEventJoypadButton.new()
 	dr.button_index = JOY_BUTTON_DPAD_RIGHT
 	mk.call("dl_swap", dr)
+	var mm := InputEventMouseButton.new()
+	mm.button_index = MOUSE_BUTTON_MIDDLE
+	mk.call("dl_shoulder", mm)
+	var r3 := InputEventJoypadButton.new()
+	r3.button_index = JOY_BUTTON_RIGHT_STICK
+	InputMap.action_add_event("dl_shoulder", r3)
 
 
 ## world_buttons.gd: on a pad only X presses a button (RT is the trigger).
@@ -4767,28 +4838,55 @@ func _draw_nades() -> void:
 			_ov_nades.draw_rect(r, Color(1, 1, 1, 0.25), false, 1.5)
 
 
-## Client: aiming down sights (CoD) is the shoulder camera, zoomed in (camera_rig.gd eases it; slower look).
+## The camera (camera_rig.gd) stays inside the room it's looking from, under its ceiling: a room's walls are
+## colliders the spring arm already stops at, but the ceilings are looks only (floor.gd). Outside every room
+## (the light wells, the security office): no limit.
+var cam_dist_max := 4.0
+func cam_bounds(focus: Vector3) -> AABB:
+	var r := Floor.room_at(focus.x, focus.z)
+	if r < 0:
+		return AABB()
+	var R: Array = Floor.ROOMS[r]
+	var top := Floor.ceiling_y(r) + 0.25   # (the rig keeps 0.35 inside: the camera stops just under the ceiling)
+	return AABB(Vector3(R[1], -2.0, R[3]), Vector3(float(R[2]) - float(R[1]), top + 2.0, float(R[4]) - float(R[3])))
+
+
+## Client: the third-person camera. Over the right shoulder (middle mouse / R3 swaps sides), lower while
+## you're down; aiming down sights (RMB / LT) pulls in closer with a tighter view and a slower look (CoD).
 const ADS_ZOOM := {"12G PUMP": 0.85, "FLAMETHROWER": 0.88, "SONIC CANNON": 0.88, "CHAINSAW": 0.88, "MACHETE": 1.0,
 	".50 HAND CANNON": 0.62, "MINIGUN": 0.72, "THE MELTDOWN": 0.62, "DMR-14 MARKSMAN": 0.4, "MK-40 LMG": 0.7, "ROCKET LAUNCHER": 0.7,
 	"KR-45 SMG": 0.75, "P9 PISTOL": 0.75}
 var _ads_was := false
+var _side := 1.0          # +1 right shoulder, -1 left
+var _swap_was := false
+const SHOULDER := Vector2(0.62, 0.15)     # (low: the office ceilings are 2.6 m, cam_bounds keeps the camera under them)
+const SHOULDER_ADS := Vector2(0.48, 0.1)
 func _ads_cam(me: Array) -> void:
 	var rig = game.rig
 	if rig == null:
 		return
-	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and me.size() >= 14 and not Net.spectating \
-		and int(me[3]) in [UP, DOWN]
-	if not on:
-		if _ads_was:
+	_ensure_actions()
+	var sw := Input.is_action_pressed("dl_shoulder") and get_window().has_focus()
+	if sw and not _swap_was:
+		_side = -_side
+	_swap_was = sw
+	var st := int(me[3]) if me.size() >= 14 else -1
+	if me.size() < 14 or Net.spectating or not (st in [UP, DOWN, HIRE]):
+		if _ads_was or rig.shoulder != Vector2.ZERO:
 			rig.shoulder = Vector2.ZERO
 			rig.zoom = 0.0
 			_ads_was = false
 		return
-	_ads_was = true
-	var wn: String = _WKEYS[int((me[13] as Array)[0]) % 100] if int((me[13] as Array)[0]) >= 0 else ""
-	rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
-	rig.shoulder = Vector2(0.55, 0.12)
-	rig.zoom = 1.0
+	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and st in [UP, DOWN]
+	_ads_was = on
+	if on:
+		var wn: String = _WKEYS[int((me[13] as Array)[0]) % 100] if int((me[13] as Array)[0]) >= 0 else ""
+		rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
+		rig.shoulder = Vector2(SHOULDER_ADS.x * _side, SHOULDER_ADS.y)
+		rig.zoom = 1.0
+	else:
+		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else 0.05)
+		rig.zoom = 0.0
 
 
 ## The tally: rounds 1-5 as chalk strokes (the fifth across the four), a numeral from 6 on (that's the label).
@@ -4825,6 +4923,10 @@ func _process(dt: float) -> void:
 	if not _box_ns.is_empty():
 		_box_anim(dt)
 	_copier_anim(dt)
+	var cn = nodes.get("ceil")
+	if cn != null and is_instance_valid(cn):
+		var vc := get_viewport().get_camera_3d()
+		(cn as Node3D).visible = vc == null or vc.global_position.y < Floor.FARM_CEIL - 0.2
 	if _hm_t > 0.0:
 		_hm_t -= dt
 		_ov_fx.queue_redraw()

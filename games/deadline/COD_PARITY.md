@@ -244,13 +244,15 @@ Secret Santa spots, 21 windows. Map and plan: docs/designs/wave_survival.md sect
   box still starts where the seed says).
 - `deadline_shift` now reports `perks_bought` (and `perk_order` when shuffled).
 
-# Adult re-theme (2026-12-05)
+# Adult re-theme + third person (2026-12-05)
 
-The owner: "more adult and with actual weapons, not office supplies". The layout, rooms, doors, procgen box start, perk shuffle, economy, rounds, overtime, downs,
-bots and net play are unchanged; the names, looks, sounds, weapon roster changed.
+The owner: "more adult and with actual weapons, not office supplies", and "more as a 3rd person view, not the
+top down view". The layout, rooms, doors, procgen box start, perk shuffle, economy, rounds, overtime, downs,
+bots and net play are unchanged; the names, looks, sounds, weapon roster and camera changed.
 
 **Setting.** Floor 13 of SmuckCorp Tower is now SmuckCorp Biodefense's R&D floor: a trial compound got out
-and the staff turned. Darker, clinical walls and carpet, blood stains, the R&D floor's colours. Rooms renamed where the old name was a joke: Copy Room
+and the staff turned. Darker, clinical walls and carpet, blood stains, ceilings with lamps (white with the
+power on, red emergency light before), dusk outside. Rooms renamed where the old name was a joke: Copy Room
 -> PROTOTYPE LAB, Accounting -> PHARMACY, Human Resources -> QUARANTINE, Archives -> SPECIMEN VAULT.
 
 **Weapons** (WEAPONS in game.gd; models in models/weapons, CC0, models/CREDITS.txt; sounds synthesized by
@@ -294,3 +296,11 @@ KILL ORDER, ALL-HANDS MEETING -> AIRSTRIKE, FACILITIES -> LOCKDOWN, BUDGET SURPL
 -> CONTAINMENT BREACH. Traps: FIRE ALARM -> DECON SHOWERS, MICROWAVED FISH -> NERVE GAS, SHAFT DOORS stays.
 INTERN -> INFECTED, REPLY-ALL -> BLOATER, IT GUY -> CHARGER, MIDDLE MANAGER -> DRAGGER, TEMP -> TEST SUBJECT,
 THE CEO -> PATIENT ZERO. Grey-green rotten skin, red eyes, a blood burst on death.
+
+**Third person.** cam_dist 2.6, nearly level, over the right shoulder (middle click / R3 swaps sides),
+lower while down; ADS pulls in (per-weapon zoom, the DMR's is 0.4). cam_bounds keeps the camera inside the
+room under its ceiling (the ceilings are looks only). Shots: the camera ray through the crosshair finds the
+first wall / junk / zombie body, and the gun fires from its muzzle at that point, so a wall the gun can't see
+past still stops it (_cam_dir); aim assist shrinks to 3 degrees for someone with a camera (bots keep 10).
+Everyone holds their gun two-handed (paintball's arm IK, pb_grip.gd). There's still no grenade arc preview:
+grenades throw on the key press (the CoD-style controls stay), so there's no hold to draw one in.

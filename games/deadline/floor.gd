@@ -488,7 +488,77 @@ static func build(m: Node3D) -> Dictionary:
 	out["perks"] = _furniture(m)
 	_balcony(m)
 	_outside(m)
+	if not Net.dedicated:
+		out["ceil"] = _ceilings(m)
 	return out
+
+
+const FARM_CEIL := 7.0          # the Cubicle Farm is the atrium (the balcony at BALCONY_Y hangs in it)
+const CEIL_COL := Color(0.42, 0.43, 0.42)
+
+
+## How high a room's ceiling is (the camera stays under it: game.gd cam_bounds).
+static func ceiling_y(r: int) -> float:
+	return FARM_CEIL if r == FARM else WALL_H
+
+
+## Third person (2026-12-05): ceilings over every room and the Farm's tall upper walls, so the floor reads as
+## an inside from shoulder height. Looks only (no colliders); one-sided, facing in, so a view from above
+## (the pre-game fly-over, --cam overviews) looks through them; game.gd hides the lot when the camera is
+## high. They block the sun (shadows both sides): the rooms are lit by their ceiling lamps (game.gd _lights).
+static func _ceilings(m: Node3D) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Ceilings"
+	m.add_child(root)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CEIL_COL
+	mat.roughness = 1.0
+	for r in ROOMS.size():
+		var R: Array = ROOMS[r]
+		var w := float(R[2]) - float(R[1])
+		var d := float(R[4]) - float(R[3])
+		_quad(root, Vector2(w, d), Vector3((R[1] + R[2]) * 0.5, ceiling_y(r), (R[3] + R[4]) * 0.5), Vector3(90, 0, 0), mat)
+	# the security office the riders watch from
+	_quad(root, Vector2(14, 8), Vector3(0, WALL_H + 0.6, 26), Vector3(90, 0, 0), mat)
+	# the Farm's upper walls (above the 2.6 m office walls round it), facing into the atrium
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.5, 0.52, 0.55)
+	var R2: Array = ROOMS[FARM]
+	var h := FARM_CEIL - WALL_H
+	var yc := WALL_H + h * 0.5
+	var fw := float(R2[2]) - float(R2[1])
+	var fd := float(R2[4]) - float(R2[3])
+	_quad(root, Vector2(fw, h), Vector3(0, yc, R2[3]), Vector3(0, 0, 0), wm)        # north, facing +z
+	_quad(root, Vector2(fw, h), Vector3(0, yc, R2[4]), Vector3(0, 180, 0), wm)      # south, facing -z
+	_quad(root, Vector2(fd, h), Vector3(R2[1], yc, (R2[3] + R2[4]) * 0.5), Vector3(0, 90, 0), wm)    # west, facing +x
+	_quad(root, Vector2(fd, h), Vector3(R2[2], yc, (R2[3] + R2[4]) * 0.5), Vector3(0, -90, 0), wm)   # east, facing -x
+	# dark stains and a few hanging ceiling tiles: the floor has been fought over
+	for k in 22:
+		var rr := k % ROOMS.size()
+		if rr == CAB:
+			continue
+		var R3: Array = ROOMS[rr]
+		var x := lerpf(float(R3[1]) + 1.0, float(R3[2]) - 1.0, fmod(k * 0.618, 1.0))
+		var z := lerpf(float(R3[3]) + 1.0, float(R3[4]) - 1.0, fmod(k * 0.382 + 0.2, 1.0))
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color(0.22, 0.05, 0.04, 0.75) if k % 3 != 0 else Color(0.12, 0.12, 0.1, 0.7)
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_quad(m, Vector2(0.9 + fmod(k * 0.37, 1.2), 0.7 + fmod(k * 0.53, 1.0)), Vector3(x, 0.015, z), Vector3(-90, k * 37.0, 0), sm)
+	return root
+
+
+## A one-sided quad of `size`, its front facing local +z turned by `rot` (degrees).
+static func _quad(parent: Node3D, size: Vector2, pos: Vector3, rot: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	parent.add_child(mi)
+	mi.position = pos
+	mi.rotation_degrees = rot
+	return mi
 
 
 static func _gaps_for(wl: Array) -> Array:
