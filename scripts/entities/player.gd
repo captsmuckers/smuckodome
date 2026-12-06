@@ -2405,8 +2405,71 @@ func _update_tag(out: bool) -> void:
 		a = clampf((TAG_NEAR - d) / TAG_FADE, 0.0, 1.0)
 	_label.visible = a > 0.01
 	_label.no_depth_test = mate
-	_label.modulate.a = a * (0.6 if out else 1.0)
-	_label.outline_modulate.a = a * 0.55
+	_tag_a = a * (0.6 if out else 1.0)
+	_label.modulate.a = _tag_a * _tag_fade
+	_label.outline_modulate.a = a * 0.55 * _tag_fade
+	if game != null and Engine.get_process_frames() != _declutter_frame:
+		_declutter_frame = Engine.get_process_frames()
+		_declutter(game, get_viewport())
+
+
+# Name tag declutter (2026-12-05 PC run: with 12 players standing together tags overprinted, "Bot10" + "Bot11"
+# read "BBott1i0"). Once a frame, nearest tag first: a tag that overlaps one already placed on screen steps up a
+# line (up to TAG_STACK lines), and past that it fades out. Smoothed so a tag doesn't jump.
+const TAG_STACK := 2
+static var _declutter_frame := -1
+var _tag_a := 1.0
+var _tag_fade := 1.0
+var _tag_lift := 0.0
+
+
+static func _declutter(g, vp: Viewport) -> void:
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	if cam == null:
+		return
+	var vh := vp.get_visible_rect().size.y
+	var k := vh / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))   # screen px per metre at 1 m (fixed_size tags)
+	var tags: Array = []
+	for p in g.players_by_peer.values():
+		if not is_instance_valid(p) or p._label == null or not p._label.visible:
+			continue
+		var lp: Vector3 = p._label.global_position
+		if cam.is_position_behind(lp):
+			continue
+		tags.append([cam.global_position.distance_squared_to(lp), p])
+	tags.sort_custom(func(a, b): return a[0] < b[0])
+	var placed: Array = []   # Rect2s on screen
+	var dt: float = g.get_process_delta_time()
+	for e in tags:
+		var p = e[1]
+		var l: Label3D = p._label
+		var px := l.pixel_size * k
+		var w := l.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * px if l.font != null else \
+			ThemeDB.fallback_font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * px
+		var h := l.font_size * 1.1 * px
+		var c := cam.unproject_position(l.global_position)
+		var lift := 0
+		var fade := 1.0
+		while true:
+			var r := Rect2(c.x - w * 0.5, c.y - h * 0.5 - lift * h, w, h)
+			var hit := false
+			for q in placed:
+				if r.intersects(q):
+					hit = true
+					break
+			if not hit:
+				placed.append(r)
+				break
+			if lift >= TAG_STACK:
+				fade = 0.0
+				break
+			lift += 1
+		var s := clampf(dt * 10.0, 0.0, 1.0)
+		p._tag_lift = lerpf(p._tag_lift, float(lift), s)
+		p._tag_fade = lerpf(p._tag_fade, fade, s)
+		l.offset.y = p._tag_lift * l.font_size * 1.1
+		l.modulate.a = p._tag_a * p._tag_fade
+		l.outline_modulate.a = minf(l.outline_modulate.a, 0.55 * p._tag_fade)
 
 
 ## Only your own player shows what you're about to grab: a small bobbing arrow over it (the bottom

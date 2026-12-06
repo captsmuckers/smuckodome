@@ -84,7 +84,17 @@ func _ready() -> void:
 	_players = _label(20, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM)
 	_players.offset_left = 16
 	_players.offset_bottom = -12
+	# (2026-12-05 PC run: with 12 players the one-line list ran under the key hints at the bottom right. Each
+	# keeps its own half now: the names wrap to a second line, then end in "...".)
+	_players.anchor_right = 0.4   # (clear of the centred key-chip pill)
+	_players.offset_right = -12
+	_players.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_players.max_lines_visible = 2
+	_players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint = _label(16, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_BOTTOM)
+	_hint.anchor_left = 0.5
+	_hint.offset_left = 12
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.offset_right = -16
 	_hint.offset_bottom = -12
 	_hint.modulate = Color(1, 1, 1, 0.65)
@@ -875,6 +885,10 @@ func _refresh_players() -> void:
 	var names: Array = []
 	for pid in Net.players:
 		names.append(str(Net.players[pid].name) + (" [HOST]" if Net.players[pid].get("host", false) and Net.players.size() > 1 else ""))
+	for a in OS.get_cmdline_user_args():   # --shot-online=N (screenshots of the layout only): N more names in the list
+		if a.begins_with("--shot-online="):
+			for i in int(a.get_slice("=", 1)):
+				names.append("Bot%d" % (i + 1))
 	_players.text = "Online (%d): %s" % [names.size(), ", ".join(PackedStringArray(names))]
 
 

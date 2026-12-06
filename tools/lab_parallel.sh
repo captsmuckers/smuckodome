@@ -36,7 +36,7 @@ cd "$(dirname "$0")/.." || exit 2
 # ltw_net tltw_net paintball_net (count bytes in-process per game second), ltw_load siege_load (no time
 # assert), kick votekick chat_* bugreport_* (spawn clients but with 15-90 s wall-clock margins; phase 4
 # reruns them alone if they ever fail under load).
-SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items kart_net casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion casino_pinball_net"
+SERIAL_DEFAULT="voice_relay voice_level voice_fx voice_ron kart_items kart_net casino_dice casino_load tltw_6v6 tltw_3v3 lunch_net game:cookout_line smooth_motion casino_pinball_net perf_yard perf_return"
 SERIAL="${SERIAL_LABS:-$SERIAL_DEFAULT} $SERIAL_EXTRA"
 
 jobs_n="${JOBS:-$(nproc 2>/dev/null || echo 4)}"

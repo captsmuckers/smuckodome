@@ -1635,11 +1635,13 @@ func _client_fx(dt: float) -> void:
 			var w = e.get("_water")
 			if w != null and w.get("tube") != null and w.tube.material_override is ShaderMaterial:
 				var sm: ShaderMaterial = w.tube.material_override
-				var sh := Shader.new()
-				sh.code = BEER_SHADER
-				sm.shader = sh
+				if _beer_shader == null:   # (one shader for every hose: a new Shader each was a new GPU compile, a hitch)
+					_beer_shader = Shader.new()
+					_beer_shader.code = BEER_SHADER
+				sm.shader = _beer_shader
 
 
+static var _beer_shader: Shader = null
 const BEER_SHADER := """shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
 void fragment() {

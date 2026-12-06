@@ -40,6 +40,7 @@ const META := {
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Crowd = preload("res://games/deadline/crowd.gd")
 const Grid = preload("res://games/deadline/grid.gd")
 const Fx = preload("res://scripts/fx.gd")
@@ -229,8 +230,8 @@ func _init() -> void:
 	title = "DEADLINE"
 	# third person, over the shoulder (owner, 2026-12-05: "not the top down view"): a short arm, nearly level;
 	# _ads_cam sets the shoulder offset every frame and cam_bounds keeps the camera under the ceilings
-	cam_dist = 2.6
-	cam_pitch = -6.0
+	cam_dist = 2.1     # (2026-12-05 v2: The Division 2 framing: close, the body in the lower-left third)
+	cam_pitch = -5.0
 	spawn_center = Floor.START
 	kill_y = -8.0
 	allow_place = true
@@ -1343,12 +1344,13 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	var spec: Dictionary = WEAPONS.get(str(w.w), WEAPONS["P9 PISTOL"])
 	if int(w.ammo) == 0:
 		# empty: reload if there's a reserve, else click (the gun stays yours until a wall or a SUPPLY ORDER fills it)
+		# (owner 2026-12-05: no LOW AMMO text; an empty gun dry-fires with a click, then reloads if it can)
+		if pressed & 4:
+			_fx_all("_c_sound", ["dl_dryfire", _muzzle(p), 0.55, 1.0])
 		if _can_reload(w):
 			_start_reload(p, s, w)
 		else:
 			s.cd = 0.4
-			if pressed & 4:
-				_fx_all("_c_sound", ["click", p.global_position, 0.5, 1.6])
 		return
 	var kind: String = spec.kind
 	if kind in ["nade", "fax", "trophy"] and not (pressed & 4):
@@ -1716,9 +1718,10 @@ func _headshot(p, d: Dictionary) -> bool:
 	if d.k == Crowd.CEO:
 		return false
 	if not p.has_cam:
-		return randf() < BOT_HEAD if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
+		var share := lerpf(0.1, 0.3, BotBrain.skill(p.peer_id)) if _bot_vary() else BOT_HEAD
+		return randf() < share if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
-	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
+	var head := Vector3(d.x, float(d.y) + 1.58 * sc, d.z)   # (the zombie models: the head's middle is ~89% of their 1.78 m)
 	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
 		head = Vector3(d.x - sin(float(d.yaw)) * 0.75, 0.45, d.z - cos(float(d.yaw)) * 0.75)
 	var a: Vector3 = p.aim.normalized()
@@ -4665,6 +4668,8 @@ var _ov: CanvasLayer = null
 var _ov_money: Label = null
 var _ov_weapon: Label = null
 var _ov_ammo: Label = null
+var _tick_w := -1          # (the last-rounds tick: the weapon and magazine last frame)
+var _tick_mag := -1
 var _ov_pop: Label = null
 var _ov_team: Label = null
 var _ov_hint: Label = null
@@ -4731,8 +4736,12 @@ func _build_overlay() -> void:
 	_ov_fx.draw.connect(_draw_fx)
 	_ov.add_child(_ov_fx)
 	# bottom right: points, the squad, the gun
-	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -340, -224)
+	# (a tall box that grows UP from above the +points line: with 12 players the squad list spilled down over the
+	# +points pop, the money and the ammo; 2026-12-05 PC run)
+	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -760, -228)
 	_ov_team.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_ov_team.clip_text = true
+	_ov_team.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_ov_money = _ov_corner_label(40, Color(0.6, 1.0, 0.55), true, -185, -135)
 	_ov_weapon = _ov_corner_label(22, Color(1, 1, 1), true, -135, -105)
 	_ov_ammo = _ov_corner_label(36, Color(1, 1, 1), true, -105, -60)
@@ -4843,7 +4852,7 @@ func _draw_nades() -> void:
 ## The camera (camera_rig.gd) stays inside the room it's looking from, under its ceiling: a room's walls are
 ## colliders the spring arm already stops at, but the ceilings are looks only (floor.gd). Outside every room
 ## (the light wells, the security office): no limit.
-var cam_dist_max := 4.0
+var cam_dist_max := 3.0
 func cam_bounds(focus: Vector3) -> AABB:
 	var r := Floor.room_at(focus.x, focus.z)
 	if r < 0:
@@ -4861,8 +4870,12 @@ const ADS_ZOOM := {"12G PUMP": 0.85, "FLAMETHROWER": 0.88, "SONIC CANNON": 0.88,
 var _ads_was := false
 var _side := 1.0          # +1 right shoulder, -1 left
 var _swap_was := false
-const SHOULDER := Vector2(0.62, 0.15)     # (low: the office ceilings are 2.6 m, cam_bounds keeps the camera under them)
-const SHOULDER_ADS := Vector2(0.48, 0.1)
+## (The Division 2 reference, owner 2026-12-05: well off the right shoulder at about head height, so the
+## body sits lower-left and the crosshair is clear of it; a slightly narrower view. Low enough for the
+## 2.6 m office ceilings: cam_bounds keeps the camera under them, the arm pushes in near walls.)
+const SHOULDER := Vector2(0.78, -0.22)
+const SHOULDER_ADS := Vector2(0.95, -0.1)
+const FOV_TRIM := -8.0          # degrees off the rig's 62
 func _ads_cam(me: Array) -> void:
 	var rig = game.rig
 	if rig == null:
@@ -4877,8 +4890,10 @@ func _ads_cam(me: Array) -> void:
 		if _ads_was or rig.shoulder != Vector2.ZERO:
 			rig.shoulder = Vector2.ZERO
 			rig.zoom = 0.0
+			rig.extra_fov = 0.0
 			_ads_was = false
 		return
+	rig.extra_fov = FOV_TRIM
 	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and st in [UP, DOWN]
 	_ads_was = on
 	if on:
@@ -4887,7 +4902,7 @@ func _ads_cam(me: Array) -> void:
 		rig.shoulder = Vector2(SHOULDER_ADS.x * _side, SHOULDER_ADS.y)
 		rig.zoom = 1.0
 	else:
-		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else 0.05)
+		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else -0.5)
 		rig.zoom = 0.0
 
 
@@ -4979,7 +4994,20 @@ func _process(dt: float) -> void:
 	var st := int(me[3])
 	_ov_weapon.text = str(me[6]) + ("" if str(me[9]) == "" else "   ·   " + str(me[9])) + ("" if str(me[10]) == "" else "   ·   " + str(me[10]))
 	_ov_ammo.text = "" if mag < 0 else ("%d / %d" % [mag, res] if res > 0 or mag > 0 else "0 / 0")
-	_ov_ammo.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color(1, 1, 1))
+	# low magazine: the counter pulses red (faster and redder when empty) instead of a LOW AMMO notice, and the last
+	# rounds tick as they go (owner, 2026-12-05). The label keeps its place (the scoreboard sits above it).
+	var low := mag > 0 and mag <= maxi(2, _full_mag(int(me[13][0])) / 5) and not bool(me[12])
+	var ac := Color(1, 1, 1)
+	if mag == 0:
+		ac = Color(1, 1, 1).lerp(Color(1, 0.15, 0.1), 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018))
+	elif low:
+		ac = Color(1, 1, 1).lerp(Color(1, 0.2, 0.12), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
+	_ov_ammo.add_theme_color_override("font_color", ac)
+	var wc := int(me[13][0])
+	if wc == _tick_w and mag < _tick_mag and mag >= 1 and mag <= 3 and _full_mag(wc) > 3:
+		Audio.ui("dl_lowammo", 0.35)
+	_tick_w = wc
+	_tick_mag = mag
 	if st != UP or str(buttons.hover) != "":   # (down: the bleed-out ring is in the middle; aiming at a button: its name and chip are there)
 		_ov_hint.text = ""
 	elif bool(me[12]):
@@ -4988,8 +5016,6 @@ func _process(dt: float) -> void:
 		_ov_hint.text = "RELOAD"
 	elif mag == 0 and res == 0:
 		_ov_hint.text = "NO AMMO"
-	elif mag > 0 and res > 0 and mag <= maxi(2, _full_mag(int(me[13][0])) / 5):
-		_ov_hint.text = "LOW AMMO"
 	else:
 		_ov_hint.text = ""
 	_set_perk_icons(_perk_list(me[5]))
@@ -5272,7 +5298,35 @@ func pname_of(pid: int) -> String:
 # ================================================================== bots
 
 ## Test bots (smoke, labs, --bot clients): revive, fight, fix windows, buy, hang out.
+## Bots have no camera (flat aim, aim assist, a share of headshots: _cam_dir / _headshot). In live play each one
+## also gets a skill (scripts/bot_brain.gd, docs/designs/bots.md): an aim that wanders off the target by up to
+## ~16 degrees for a sloppy one (the assist only catches 10), a beat before it opens fire on a new fight, and a
+## headshot share of 10-30 %. Labs keep the tuned squad (deadline_shift / deadline_squad: the CoD curve)
+## unless --deadline-bot-skill.
 func bot_input(pid: int, t: float) -> Dictionary:
+	var out := _bot_input_raw(pid, t)
+	if out.is_empty() or not _bot_vary():
+		return out
+	var sk := BotBrain.skill(pid)
+	var bm := BotBrain.mem(self, pid)
+	var firing := (int(out.get("b", 0)) & 4) != 0
+	if firing:
+		if _now - float(bm.get("fire_last", -9.0)) > 1.5:
+			bm["fire_from"] = _now + BotBrain.reaction(pid)   # a new fight: a beat to react
+		bm["fire_last"] = _now
+		if _now < float(bm.get("fire_from", 0.0)):
+			out["b"] = int(out.b) & ~4
+		var a: Vector3 = out.get("a", Vector3.ZERO)
+		if a.length() > 0.1:
+			out["a"] = a.rotated(Vector3.UP, sin(_now * 0.9 + float(pid % 97)) * (1.0 - sk) * 0.45)
+	return out
+
+
+func _bot_vary() -> bool:
+	return Net.lab == "" or "--deadline-bot-skill" in OS.get_cmdline_user_args()
+
+
+func _bot_input_raw(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not pl.has(pid):
 		return {}
@@ -5343,7 +5397,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if nfarm >= 8 and tp.distance_to(pos) < 10.0:
 			if tp.distance_to(pos) < 1.2:
 				if tick:
-					buttons.press(pid, "m", "trap.0")
+					_bot_press(pid, s, "trap.0")
 			else:
 				_bwhy = "trap"
 				out.m = _bot_go(pos, tp)
@@ -5379,8 +5433,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var sp := _bot_spot(mine)
 		if sp.distance_to(pos) < 1.1:
 			if tick:
-				_bot_free_hand(s, mine)
-				buttons.press(pid, "m", mine)
+				_bot_press(pid, s, mine)
 		else:
 			_bwhy = "take"
 			out.m = _bot_go(pos, sp)
@@ -5427,8 +5480,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				var gp2: Vector2 = g2[0]
 				if gp2.distance_to(pos) < 1.1:
 					if tick:
-						_bot_free_hand(s, str(g2[1]))
-						buttons.press(pid, "m", str(g2[1]))
+						_bot_press(pid, s, str(g2[1]))
 				else:
 					_bwhy = "goal " + str(g2[1])
 					out.m = _bot_go(pos, gp2)
@@ -5478,8 +5530,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if str(goal[1]) == "slap":
 				out.b = 4 if tick else 0
 			elif tick:
-				_bot_free_hand(s, str(goal[1]))
-				buttons.press(pid, "m", str(goal[1]))   # (the server path: a bot "aims and clicks")
+				_bot_press(pid, s, str(goal[1]))   # (the server path: a bot "aims and clicks")
 		else:
 			_bwhy = "goal " + str(goal[1])
 			out.m = _bot_go(pos, gp)
@@ -5822,6 +5873,46 @@ func _bot_nade_ok(pos: Vector2, zp: Vector2) -> bool:
 
 
 ## Where a bot stands to press a button (flat; 1 m out from its face).
+## A bot presses a world button the way a person would: only when it could work (in reach and sight, enabled,
+## affordable, the box not busy with someone else's spin), and never twice in a row after a refusal (it used to
+## press every other tick, and the server log filled with "refused ... (rate)" / "(sight)" lines).
+func _bot_press(pid: int, s: Dictionary, bid: String) -> void:
+	var bm := BotBrain.mem(self, pid)
+	var key := "press_" + bid
+	if _now < float(bm.get(key, -9.0)):
+		return
+	if not _bot_press_ok(pid, s, bid):
+		bm[key] = _now + 2.0
+		return
+	_bot_free_hand(s, bid)
+	var why: String = buttons.press(pid, "m", bid)
+	bm[key] = _now + (0.6 if why == "" else 3.0)
+
+
+func _bot_press_ok(pid: int, s: Dictionary, bid: String) -> bool:
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return false
+	var key := _bkey(bid)
+	var at: Vector3 = buttons.pos_of(key)
+	if not at.is_finite() or p.global_position.distance_to(at) > WorldButtons.REACH - 0.1 or not buttons.sight(p, at, key):
+		return false
+	if not button_enabled(pid, bid):
+		return false
+	if bid.begins_with("box."):
+		var bo := _box_at(int(bid.get_slice(".", 1)))
+		if bo.is_empty():
+			return false
+		match str(bo.state):
+			"offer":
+				return int(bo.owner) == pid   # (my present: take it)
+			"idle":
+				return int(s["$"]) >= box_price() or int(s.get("free_spin", 0)) > 0
+			_:
+				return false   # spinning or moving: busy
+	return true
+
+
 func _bot_spot(bid: String) -> Vector2:
 	var at: Vector3 = buttons.spot_for(_bkey(bid), 1.0)
 	return Vector2(at.x, at.z) if at.is_finite() else Vector2.ZERO
@@ -6995,9 +7086,12 @@ func _lab_hud(dt: float) -> void:
 			"enemies":   # one of each infected in a row in front of you (screenshots)
 				for zid in crowd.z.keys():
 					crowd.kill(zid, Vector2.ZERO, 0, "", true)
-				var kinds := [Crowd.INTERN, Crowd.REPLY, Crowd.ITGUY, Crowd.MANAGER, Crowd.TEMP, Crowd.INTERN]
+				var kinds := [Crowd.INTERN, Crowd.INTERN, Crowd.REPLY, Crowd.ITGUY, Crowd.MANAGER, Crowd.TEMP, Crowd.CEO]
 				for k in kinds.size():
-					var zi2: int = crowd.spawn(kinds[k], {"kind": "stairs", "pos": Vector2(3.5 + k * 1.6, -0.5 + (0.6 if k % 2 == 0 else -0.6))}, 9999.0, 0.0)
+					var zpos := Vector2(3.5 + k * 1.7, -0.5 + (0.6 if k % 2 == 0 else -0.6)) if kinds[k] != Crowd.CEO else Vector2(16.5, -0.5)
+					var zi2: int = crowd.spawn(kinds[k], {"kind": "stairs", "pos": zpos}, 9999.0, 0.0)
+					if kinds[k] == Crowd.CEO:
+						crowd.z[zi2].boss = {"stomp": 999.0, "throw": 999.0, "call": 999.0}
 					crowd.z[zi2].yaw = PI * 0.0
 			"sale", "copier":
 				power = true
@@ -7009,7 +7103,7 @@ func _lab_hud(dt: float) -> void:
 	pink_t = 4.0
 	if _lab.has("stand") and not Net.dedicated and game.rig != null and float(_lab.t) < 1.5:
 		game.rig.yaw = deg_to_rad(float(_lab.stand.z))
-		game.rig.pitch = -4.0
+		game.rig.pitch = -5.0
 	# --scene=... (screenshots of round 2's looks; --cam aims at them)
 	match str(_lab.get("scene", "")):
 		"prompt":
@@ -7164,7 +7258,7 @@ func _lab_cod(dt: float) -> void:
 			# headshots: the camera ray through the head; the body isn't one
 			var zid: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(3.0, -0.5)}, 9999.0, 0.0)
 			var d: Dictionary = crowd.z[zid]
-			var head := Vector3(d.x, 1.42 * float(Crowd.KINDS[Crowd.INTERN][2]), d.z)
+			var head := Vector3(d.x, 1.58 * float(Crowd.KINDS[Crowd.INTERN][2]), d.z)
 			host.has_cam = true
 			host.cam_o = head + Vector3(-6, 2.5, 0)
 			host.aim = (head - host.cam_o).normalized()

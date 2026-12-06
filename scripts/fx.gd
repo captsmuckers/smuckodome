@@ -128,6 +128,9 @@ static func emitter(o: Dictionary) -> GPUParticles3D:
 	return p
 
 
+static var _puff_mesh: SphereMesh = null
+
+
 ## One-shot effects (boom, poof, splash, fire, steam...).
 static func spawn(parent: Node, kind: String, pos: Vector3, size := 1.0) -> void:
 	match kind:
@@ -136,10 +139,11 @@ static func spawn(parent: Node, kind: String, pos: Vector3, size := 1.0) -> void
 			if kind != "molotov":
 				return
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	mi.mesh = sm
+	if _puff_mesh == null:   # (one shared sphere: a new SphereMesh per puff was a mesh build + upload each time)
+		_puff_mesh = SphereMesh.new()
+		_puff_mesh.radius = 0.5
+		_puff_mesh.height = 1.0
+	mi.mesh = _puff_mesh
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -156,7 +160,8 @@ static func spawn(parent: Node, kind: String, pos: Vector3, size := 1.0) -> void
 			grow = 3.2
 			life = 0.35
 		"poof":
-			color = Color(0.95, 0.95, 0.95, 0.7)
+			# (softer grey and thinner, 2026-12-05 PC run: the 2 m pure-white sphere over-bloomed on a real GPU)
+			color = Color(0.8, 0.8, 0.82, 0.42)
 			grow = 2.5
 		"tape":
 			color = Color(0.75, 0.75, 0.8, 0.9)
@@ -310,6 +315,7 @@ class Fire extends Node3D:
 ## A hose's stream: a shimmering tube along the arc, droplets, and a splash where it lands.
 class Water extends Node3D:
 	const SEG := 18
+	static var _shader: Shader = null
 	var tube: MeshInstance3D
 	var im: ImmediateMesh
 	var drops: GPUParticles3D
@@ -324,8 +330,11 @@ class Water extends Node3D:
 		tube = MeshInstance3D.new()
 		tube.mesh = im
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var sh := Shader.new()
-		sh.code = """shader_type spatial;
+		# (one Shader shared by every hose: a new Shader per stream was a fresh GPU compile, a hitch each time
+		# someone picked up a hose; 2026-12-05 perf pass)
+		if _shader == null:
+			_shader = Shader.new()
+			_shader.code = """shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
 void fragment() {
 	float rim = 1.0 - abs(dot(NORMAL, VIEW));
@@ -334,7 +343,7 @@ void fragment() {
 	ALPHA = clamp((0.25 + 0.2 * s + rim * 0.4) * (1.0 - UV.x * 0.5), 0.0, 0.8);
 }"""
 		var sm := ShaderMaterial.new()
-		sm.shader = sh
+		sm.shader = _shader
 		tube.material_override = sm
 		add_child(tube)
 		drops = F.emitter({"amount": 90, "life": 1.1, "vel": [13.0, 16.0], "spread": 4.5, "scale": [0.08, 0.18],

@@ -1327,8 +1327,8 @@ func _c_puff(pos: Vector3, kind: String) -> void:
 			cols = [[0.0, Color(0.75, 0.68, 0.55, 0.7)], [1.0, Color(0.7, 0.65, 0.55, 0.0)]]
 			o.merge({"amount": 10, "vel": [0.8, 1.6], "scale": [0.3, 0.6], "colors": cols, "grav": Vector3(0, 0.5, 0)})
 		"poof":
-			cols = [[0.0, Color(1, 1, 1, 0.85)], [1.0, Color(0.9, 0.9, 1.0, 0.0)]]
-			o.merge({"amount": 18, "vel": [1.5, 3.0], "scale": [0.3, 0.6], "colors": cols, "grav": Vector3(0, 0.5, 0), "sphere": 0.6})
+			cols = [[0.0, Color(0.85, 0.85, 0.88, 0.5)], [1.0, Color(0.8, 0.8, 0.88, 0.0)]]   # (toned down: over-bloomed on the PC's GPU)
+			o.merge({"amount": 14, "vel": [1.5, 3.0], "scale": [0.3, 0.6], "colors": cols, "grav": Vector3(0, 0.5, 0), "sphere": 0.6})
 		_:
 			cols = [[0.0, Color(1.0, 0.6, 0.15, 0.95)], [1.0, Color(1.0, 0.9, 0.4, 0.0)]]
 			o.merge({"amount": 20, "vel": [2.5, 4.5], "scale": [0.15, 0.3], "colors": cols})

@@ -58,7 +58,10 @@ end) on the code before this pass, plus the code and the existing labs.
 | Floor Is Lava | yes (its agent: generated routes) | climb a real route per floor perfectly, wait at the last perch while the hatches are shut, shove now and then | good (too perfect) | + skill in live play: sloppy climbers sometimes try a dead end first, dither on perches, take off early or late for jumps (labs and fil_sweep keep the expert climbers; `--lava-bot-skill` turns it on in a lab) | good | |
 | Sentai vs Kaiju | yes (its agent: v3 moveset) | heroes use blaster, heavy, dive kick, roll, ukemi, pilot the robot; the giant kaiju fought or wrecked by a per-match random "mood" that decided most matches | decent | the giant kaiju decides from the fight: city nearly down -> finish it; the robot on top of it -> hit back while it can take it; losing -> break off and wreck; a change of plan sticks 1.5-4.5 s by skill | decent | heroes' variety is their per-pid jitter, not bot_brain skill |
 
-Later (other agents own them now): Kart, Deadline.
+| Cul-de-Sac Cup (kart, 12 tracks) | yes (CPU neighbours) | follow the line with look-ahead, steer round obstacles and hazards (bot_hold), hop-drift for mini-turbos, take shortcuts by each shortcut's odds, fire items when a target lines up; pace 0.9-0.97; --bot clients in a seat drove at random | good | live races: pace, shortcut use (0.4-1.4x the odds), drifting, a steadier or wobblier line and item patience by bot skill; --bot clients / server bots in a person's seat drive with the CPU brain (labs keep the tuned CPUs unless --kart-bot-skill) | good | |
+| Deadline (re-themed) | yes | full squad brain (revive, fight, buy, box, perks, traps, elevator); no camera: flat aim, aim assist, 20 % headshots, aim counts as aimed down sights | good | live play: aim wanders up to ~16 degrees for a sloppy bot (past the 10 degree assist), a reaction beat before opening fire, headshots 10-30 % by skill (labs keep the CoD-tuned squad unless --deadline-bot-skill) | good | |
+
+All voteable modes are covered.
 Parked modes and casino tables: out of scope.
 
 ## Labs (bots-only, `bot_input` for every player, host included)

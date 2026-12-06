@@ -304,3 +304,8 @@ first wall / junk / zombie body, and the gun fires from its muzzle at that point
 past still stops it (_cam_dir); aim assist shrinks to 3 degrees for someone with a camera (bots keep 10).
 Everyone holds their gun two-handed (paintball's arm IK, pb_grip.gd). There's still no grenade arc preview:
 grenades throw on the key press (the CoD-style controls stay), so there's no hold to draw one in.
+
+**v2 (2026-12-05, after the owner played).** Real zombie models (CC BY 3.0, models/CREDITS.txt; crowd.gd
+ZMODELS), no LOW AMMO text (the ammo counter pulses red, an empty trigger dry-fires with a click, the last
+rounds tick), and The Division 2 framing: cam_dist 2.1, the camera 0.78 m right of and a little below the
+pivot (about head height), a view 8 degrees narrower; ADS moves further right and closer.

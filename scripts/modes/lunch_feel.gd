@@ -108,6 +108,32 @@ void fragment() {
 	_root.add_child(_ring)
 
 
+## Shared spark / puff meshes by size (2026-12-05 perf pass: a new mesh per spark was a GPU upload each,
+## dozens a second in a big fight). Nothing resizes them after they're made (sparks scale the node).
+var _meshes := {}
+
+
+func _box(e: float) -> BoxMesh:
+	var k := "b%.3f" % e
+	if not _meshes.has(k):
+		var bm := BoxMesh.new()
+		bm.size = Vector3(e, e, e)
+		_meshes[k] = bm
+	return _meshes[k]
+
+
+func _sphere(r: float, seg: int, rings: int) -> SphereMesh:
+	var k := "s%.3f|%d|%d" % [r, seg, rings]
+	if not _meshes.has(k):
+		var sp := SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 2.0
+		sp.radial_segments = seg
+		sp.rings = rings
+		_meshes[k] = sp
+	return _meshes[k]
+
+
 func _mat(c: Color, add := false) -> StandardMaterial3D:
 	var k := "%s%s" % [c.to_html(), add]
 	if _mats.has(k):
@@ -243,9 +269,7 @@ func sparks(at: Vector3, c: Color, count: int, size: float) -> void:
 	var mat := _mat(c, true)
 	for i in count:
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.07, 0.07, 0.07) * size
-		mi.mesh = bm
+		mi.mesh = _box(0.07 * size)
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(mi)
@@ -254,12 +278,7 @@ func sparks(at: Vector3, c: Color, count: int, size: float) -> void:
 		_sparks.append({"node": mi, "v": v, "t": 0.0, "life": randf_range(0.16, 0.26)})
 	# A quick pop (a sphere that grows and fades) on top.
 	var pop := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.16 * size
-	sp.height = 0.32 * size
-	sp.radial_segments = 12
-	sp.rings = 6
-	pop.mesh = sp
+	pop.mesh = _sphere(0.16 * size, 12, 6)
 	pop.material_override = _mat(Color(c.r, c.g, c.b, 0.4), true)
 	pop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(pop)
@@ -272,12 +291,7 @@ func trail(at: Vector3, c: Color, size: float) -> void:
 	if _sparks.size() > 200:
 		return
 	var mi := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.07 * size
-	sp.height = 0.14 * size
-	sp.radial_segments = 6
-	sp.rings = 3
-	mi.mesh = sp
+	mi.mesh = _sphere(0.07 * size, 6, 3)
 	mi.material_override = _mat(Color(c.r, c.g, c.b, 0.5), true)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(mi)
