@@ -125,6 +125,14 @@ func _static_checks(game) -> void:
 	if page.get_child_count() == 0 or page.get_child(0).get_child_count() < Credits.music_rows().size():
 		fails.append("credits page is short")
 	page.free()
+	# CC BY models are credited on the page too (title, author, licence, link): Deadline's two zombies at least
+	var ccm: Array = Credits.cc_by_models()
+	m["cc_by_models"] = ccm.map(func(r): return "%s / %s / %s" % [r.title, r.author, r.licence])
+	if ccm.size() < 2:
+		fails.append("credits: CC BY models missing (%d)" % ccm.size())
+	for r in ccm:
+		if str(r.licence_url) == "" or str(r.url) == "" or str(r.author) == "":
+			fails.append("credits: CC BY model %s incomplete" % str(r.title))
 	m["tracks"] = names.size()
 	m["per_set_tracks"] = counts
 	# 3. shuffle: never the same twice in a row, all played
