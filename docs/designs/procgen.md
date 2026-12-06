@@ -159,45 +159,87 @@ The full version with code is the header of `level_seed.gd`:
 
 
 ### Just a Lamp (prop_hunt, 2026-12-05): a new house every round
-`games/prop_hunt/procgen.gd`. Scenery is entities, so the server alone generates; no seed goes over the network.
-The match seed comes from `LevelSeed.pick(game, "ph")` (`--level-seed` / `--ph-seed` / `PH_SEED`; every lab but
-`ph_procgen` gets 0 = `LAYOUT` every round). Round 1 uses it as is; later rounds use
-`1 + derive(seed, ["ph_round", n]) % 999999`, so each round is a different house. The seeds are listed in the
-results details ("Houses: ..."). No `level_key()`: the practice round must not show round 1's house.
-- **Fixed:** walls, fixtures, `DOORS`, `WANDER`, the driveway (count spots, balls), each room's theme.
-- **Clusters** (from `LAYOUT` once: same kind, same room, chained within 1.4 m): `top` (on a counter / cabinet)
-  and `table` (chairs round a table) never move; `wall` (all within 1 m of one wall line) slide along it up to
-  3 m; `free` jitter up to 0.6 m. 57 clusters: 23 wall, 28 free, 3 table, 3 top.
+`games/prop_hunt/procgen.gd`. The server generates; the match seed comes from `LevelSeed.pick(game, "ph")`
+(`--level-seed` / `--ph-seed` / `PH_SEED`; every lab but `ph_procgen` gets 0 = the classic house every round).
+Round 1 uses it as is; later rounds use `1 + derive(seed, ["ph_round", n]) % 999999`, so each round is a
+different house. The seeds are listed in the results details ("Houses: ..."). No `level_key()`: the practice
+round must not show round 1's house.
+- **Playtest 2026-12-05:** "I didn't notice a different house per round." Until then only the ~105 small props
+  moved (slides of up to 3 m, swaps inside a family, +-15% counts) in the same rooms round the same furniture,
+  which is hard to see. Now each round also has a **plan**, built on every peer:
+  - **Furniture groups** (`GROUPS`), each with 3-5 spots (option 0 = classic), moved with 80%: the living room's
+    TV cabinet + sofa + rug (4 layouts: back wall, either side wall, front wall), the kitchen table with its
+    chairs (5), the patio table, its chairs and umbrella (3), the car (4). Things on the cabinet and chairs
+    round a table ride along. `gen_plan` puts the doorways first, then each group on a spot clear of walls,
+    doorways, keep-outs, the fixed furniture and the groups before it (else its classic spot; else reroll).
+  - **Inner doorways** (`DOOR_Z`): each of the two inner walls has its 2 m doorway at the back, middle
+    (classic) or front (60% moved). Bots go room to room through the front doors, so they don't care.
+  - **Colours:** carpet (5), kitchen floor (4), walls (5), umbrella.
+  - The plan is 9 small ints (`CLASSIC_PLAN`'s shape). It rides in the mode's 10 Hz state packet (`"hp"`), so
+    clients and late joiners rebuild the round's floors, walls and furniture (`_build_dressing`) with no
+    handshake; the old and new dressing overlap for one frame, so nobody falls through.
+- **Fixed:** the outer walls, the front doors, the bathroom, the counters, shelves, workbench, bookcase, tub,
+  `DOORS`, `WANDER`, the driveway (count spots, balls), the yard.
+- **Clusters** (from `LAYOUT` once: same kind, same room, chained within 1.4 m): `top` (on a counter /
+  cabinet) and `table` (chairs round a table) ride with their group; `wall` (all within 1 m of one wall line)
+  slide along it up to 3 m; `free` jitter up to 0.6 m. With 35% (always when they no longer fit, e.g. the sofa
+  stands there now) a cluster **moves**: to another wall of its room or (30%) of another room that suits its
+  kind, turned to face the room; a free one anywhere in the room, turned as a whole. A cluster that fits
+  nowhere is dropped if the kinds allow. 57 clusters: 23 wall, 28 free, 3 table, 3 top.
 - **Swaps** per cluster (a cluster stays one kind, so a prop has look-alikes to hide by): lamp / plant /
   speaker, box / bucket / bin, only to a kind that suits the room (`SUITS`). Every kind keeps 2+ copies and one
   in a suiting room.
 - **Counts:** each region (living, bath, kitchen, garage, patio, yard) +-15% (members off the end of big
   clusters, new ones one step further along a cluster). The total must stay within 12% of `LAYOUT`'s 105.
 - **Yaw jitter:** 15 degrees (6 against a wall, 5 on a counter).
-- **Validator:** 2D boxes (exact for any turn) against walls, fixtures, keep-outs (doorways, the driveway corner,
-  the props' start rows) and each other; walk.gd (0.25 m, body 0.3 m) proves the doors, WANDER, the bath door,
-  the count spots and the ball pile connect. `LAYOUT`'s own quirks (the stoves 5 cm into the back wall, the
-  bath plant inside the speaker) are allowed between pieces still on a `LAYOUT` spot, nowhere else.
+- **Validator:** 2D boxes (exact for any turn) against walls, the plan's fixtures, keep-outs (front doorways,
+  this plan's inner doorways, the driveway corner, the props' start rows) and each other; walk.gd (0.25 m,
+  body 0.3 m) proves the doors (the plan's inner ones too), WANDER, the bath door, the count spots and the
+  ball pile connect, and that a hunter can walk to within 1.6 m of every piece (fair: nothing is out of
+  reach); at least 70% of the classic house's hiding spots (a piece with 2+ look-alikes within 3.5 m, what bot
+  props look for; classic 67). `LAYOUT`'s own quirks (the stoves 5 cm into the back wall, the bath plant inside
+  the speaker) are allowed between pieces still on a `LAYOUT` spot, nowhere else.
 - `_off_spot` and `_bot_pick` read the round's `layout`, so the bot hunter "remembers" this round's house.
 
 ### Grandma's Nap (grandmas_nap, 2026-12-05): a procedural house per match
 `games/grandmas_nap/procgen.gd`, built in `build_static` with the LevelSeed handshake (prefix `gn`, `_c_seed`,
 late joiners, `level_key()`, seed shown on the Tab chip and in the results). Seed 0 = the classic house.
-- **Fixed:** walls, doors, `SEATS`, `JAR`, the fort, the sight constants, every room but the living room's cover.
+- **The bigger house (playtest 2026-12-05: "the map is too small for this to be a challenge"):** 37 x 12 m
+  (was 22 x 12), five rooms in a row on a hallway: bedroom with the kids' FORT | playroom (toys that clatter
+  when kicked) | living room (Grandma) | dining room (the second jar, 7+ players) | kitchen (the jar). A trip
+  is ~33 m each way through the rooms or ~47 m down the hallway. The living room's side doors are 2.5 m wide,
+  so Grandma sees into the playroom and the dining room. Grandpa (7+ players) sits at the hallway's far end.
+  `procgen.gd wall_rects()` is the one list of walls: game.gd builds it and the validator walks it.
+- **Fixed:** walls, doors, `SEATS`, `JAR`, the fort, the sight constants.
 - **Hallway silent path** (`PATH_ROWS`): a random walk over the 3 rows, at most one row per column (the old
   shape rule), at least 4 row changes, no row held more than 3 columns, all 3 rows used.
 - **Kitchen:** which of the 3 creak columns in front of the jar is silent (bots queue at that column).
-- **Living-room cover:** 4-6 pieces, 2-4 of them tall (clock, bookcase, plant: max 2 each; sofa max 1, side
-  table max 2), on a 0.25 m grid, quarter turns; 75% of tall pieces stand by the door-to-door walk, 70% of
-  bookcases back onto a wall. 0.9 m between pieces. Bot route 0 follows walk.gd's path through the room.
-- **Validator** (walk.gd, 0.25 m, living room + kitchen side): no cover in a doorway, the arch, on Grandma's
-  chair, the lamp, the cat's spot or the TV; doors and arch connect; no sealed nook; sight from both seats all
-  round (she swivels) to 12 m; the safest route (seen cells cost 5x) from the bedroom door to the kitchen door
-  must show 3.0-8.0 m of seen floor (classic 5.25 m of 10.5 m), pass 2+ cover pockets (a tall piece whose
-  shadow has 4+ standing cells within 1 m of the route; classic 2) and Grandma must see 78-95% of the room's
-  floor (classic 89%). Failing rooms reroll (40 tries, then the classic room).
+- **Cover** in three rooms: the living room 4-6 pieces, 2-4 tall (clock, bookcase, plant: max 2 each; sofa
+  max 1, side table max 2); the playroom 2-4 (bookcase, plant, clock, toy chest, side table); the dining room
+  2-3 (clock, plant, bookcase, side table). 0.25 m grid, quarter turns; 75% of the living room's tall pieces
+  stand by the door-to-door walk, 70% of bookcases back onto a wall. 0.9 m between pieces. The living room
+  draws on its old stream. Bot route 0 follows walk.gd's path from the playroom's west door to the dining
+  room's east door.
+- **Validator** (walk.gd, 0.25 m, the whole house): no cover in a doorway, the arch, on Grandma's chair, the
+  lamp, the cat's spot, the TV, the dining table, the toys; the fort, the jar, every door and the arch
+  connect; no sealed nook anywhere; sight from both seats all round (she swivels) to 12 m; the safest route
+  (seen cells cost 5x) through the living room, door to door, must show 3.0-8.0 m of seen floor, pass 2+
+  cover pockets (a tall piece whose shadow has 4+ standing cells within 1 m of the route) and Grandma must see
+  78-95% of the room's floor. Failing covers reroll (40 tries, then the classic cover).
 
-#### Numbers (2026-12-05)
+#### Numbers (2026-12-05, second pass: plans + the big Nap house; a VM at load ~60, so times are high)
+`ph_procgen` (200 seeds): 0 fallbacks, 0 invalid, deterministic, 200 distinct plans and layouts, 39% first
+try (2.6 tries), 2.8 of 4 furniture groups and 1.2 of 2 doorways moved a house, 17 clusters moved to another
+wall / room, 0 dropped, 99-117 pieces (mean 108.5), pieces 3.3 m from the nearest classic spot of their kind
+(was 1.4), hiding spots kept (classic 67); ~180 ms a seed. `ph_step`: gnome, bucket, microwave, box and cone
+all get from the grass onto the patio (with the old flat-bottomed box they all stopped at its 5 cm edge).
+`gn_procgen` (100 seeds): 0 fallbacks, 0 invalid, deterministic, 100 distinct houses, 22% first try (4.9 tries;
+rerolls: pockets, seen_low, sealed), 10.4 cover pieces a house; living room seen route 6.33 m (4-8, classic
+6.0 with the wide doors), pockets 2.36, seen 83% (classic 88%); the safest whole trip is the hallway (47 m,
+2.3 m in her sight). `gn_run` (one bot kid, 90 s): 7 cookies through the rooms (13.6 s a trip), 5 down the
+hallway (17 s). `gn_scale` (12 players, two bot grannies): Grandma wins with 4 of 8 cookies delivered.
+
+#### Numbers (2026-12-05, first pass)
 `ph_procgen` (200 seeds): 0 fallbacks, 0 invalid, deterministic, 200 distinct layouts, 50% first try (1.9 tries
 on average; rerolls are mostly piece overlaps), 96-116 pieces (mean 104.2, `LAYOUT` 105), 9.2 swapped clusters
 and 44 moved clusters a layout, pieces on average 1.4 m from the nearest `LAYOUT` spot of their kind; ~170-430
