@@ -36,7 +36,7 @@ const META := {
 		"team": "Co-op: everyone vs the infected",
 	},
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -4797,6 +4797,7 @@ func _build_overlay() -> void:
 	_ov_hint.offset_top = 40
 	_ov_hint.offset_bottom = 70
 	_ov_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://games/deadline/minimap.gd").attach(self, _ov)   # top-left radar; M: big map / hidden (minimap.gd)
 
 
 func _ov_label(size: int, col: Color) -> Label:
