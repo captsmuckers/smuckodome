@@ -1643,7 +1643,7 @@ func _bot_ride(p, bm: Dictionary) -> Dictionary:
 	if tgt != null and td < 3.0 + 2.0 * sk and _begun:
 		var their_edge := maxf(absf(tgt.global_position.x), absf(tgt.global_position.z))
 		# pick fights you can win: a rival near the edge (lower floors), the last two, sudden death
-		var brave: bool = (their_edge > half - 1.0 and their_edge > my_edge - 0.2 and floor_n <= 7) or overtime or rs.size() == 2
+		var brave: bool = (their_edge > half - 1.4 and their_edge > my_edge - 0.2 and floor_n <= 8) or overtime or rs.size() == 2
 		if brave and my_edge < half - 0.5 and (bool(bm.get("fight", false)) or randf() < 0.01 + 0.03 * sk):
 			fighting = true
 			var to: Vector3 = tgt.global_position - pos

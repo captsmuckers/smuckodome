@@ -15,13 +15,19 @@ const STUCK_MOVE := 0.35   # metres a walking bot must make per check
 const STUCK_TP := 9.0      # stuck this long (not getting closer at all): UNSTUCK
 
 
-## How good this bot is, 0.35 (sloppy) .. 1.0 (sharp). Stable for a peer id; `Net.players[pid].skill`
-## (if anything sets it) wins.
+## How good this bot is, 0.35 (sloppy) .. 1.0 (sharp). Stable for a peer id within one run of the game
+## (a new server run deals new skills, so lab bots with fixed ids don't always put the sloppy ones on the
+## same team); `Net.players[pid].skill` (if anything sets it) wins.
+static var _salt := -1
+
+
 static func skill(pid: int) -> float:
 	var pl: Dictionary = Net.players.get(pid, {})
 	if pl.has("skill"):
 		return clampf(float(pl.skill), 0.0, 1.0)
-	var h := absi(hash(str(pid) + str(pl.get("name", ""))))
+	if _salt < 0:
+		_salt = randi() % 100000
+	var h := absi(hash(str(pid) + str(pl.get("name", "")) + str(_salt)))
 	return 0.35 + 0.65 * float(h % 1000) / 999.0
 
 

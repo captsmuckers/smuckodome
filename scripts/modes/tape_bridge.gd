@@ -1421,12 +1421,15 @@ func bot_input(pid: int, _t: float) -> Dictionary:
 	br["idle"] = maxf(0.0, float(br.get("idle", 0.0)) - dt)
 	if float(br.idle) > 0.0:
 		return {"m": Vector2.ZERO, "b": 2 if p.grab_target != null else 0}
-	if randf() < (1.0 - sk) * 0.004:
-		br["idle"] = randf_range(0.5, 2.0)
+	if randf() < (1.1 - sk) * 0.006 and p.grab_target == null:
+		br["idle"] = randf_range(0.4, 1.5)
 	var raid := _bot_raid(p, br, sk)
 	if not raid.is_empty():
 		return raid
 	var inp := _bot_think(p, br, dt)
+	# People are slower than the lab brain (a whole bridge and the BBQ over in ~25 s was too quick to beat):
+	# bots walk at 75-95% of the stick by skill.
+	inp["m"] = (inp.get("m", Vector2.ZERO) as Vector2) * lerpf(0.75, 0.95, sk)
 	# Stuck walking somewhere: the shared check sidesteps, hops, and in the end UNSTUCKs.
 	var mv: Vector2 = inp.get("m", Vector2.ZERO)
 	if mv.length() > 0.3:

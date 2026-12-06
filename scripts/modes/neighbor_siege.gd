@@ -2743,6 +2743,7 @@ func _lab_bots_match(me) -> void:
 			spent += int(spenders[k])
 		lab_m["spent"] = spent
 		lab_m["upgrades"] = [owned[0].keys(), owned[1].keys()]
+		lab_m["catches"] = catches.values().reduce(func(a, c): return a + c, 0)
 		lab_m["dmg"] = [snappedf(TOWER_HP - hp[0], 0.1), snappedf(TOWER_HP - hp[1], 0.1)]
 		var b: Array = lab_m.get("built_in_build", [0, 0])
 		lab_m["ok"] = int(b[0]) >= 3 and int(b[1]) >= 3 and float(lab_m.dmg[0]) > 5.0 and float(lab_m.dmg[1]) > 5.0 \
@@ -3087,8 +3088,53 @@ func _bot_gun(p, bm: Dictionary, t: int) -> Dictionary:
 	return {"m": m, "b": BotBrain.press(bm, 4, ready)}
 
 
+## Catching: an enemy shot that will come down within reach in the next ~0.8 s (its arc is in plain view).
+## Sharp bots try for it (step under it, face where it comes from, hold {grab}); specials burst in your
+## hands, so everyone steps away from those instead.
+func _bot_catch(p, bm: Dictionary, t: int) -> Dictionary:
+	if p.grab_target != null or _build_t > 0.0:
+		return {}
+	var chest: Vector3 = p.global_position + Vector3.UP * 0.3
+	var g := Vector3(0, -_g(), 0)
+	for f in _flying:
+		var b = f[0]
+		if not is_instance_valid(b) or int(f[2]) == t:
+			continue
+		var v: Vector3 = b.linear_velocity
+		var best_d := 1e9
+		var best_at := Vector3.ZERO
+		var tau := 0.0
+		while tau < 0.8:
+			var at: Vector3 = b.global_position + v * tau + g * (0.5 * tau * tau)
+			var dd := at.distance_to(chest)
+			if dd < best_d:
+				best_d = dd
+				best_at = at
+			tau += 0.05
+		if best_d > 2.5:
+			continue
+		var away: Vector3 = chest - best_at
+		away.y = 0.0
+		if b.has_meta("boom"):
+			return {"m": Vector2(away.x, away.z).normalized(), "b": 0}
+		var key := "catch%d" % int(b.eid)
+		if not bm.has(key):
+			bm[key] = float(bm._sk) > 0.5 and randf() < float(bm._sk) * 0.8
+		if not bool(bm[key]):
+			continue
+		var from := -Vector3(v.x, 0, v.z)
+		var aim: Vector3 = from.normalized() if from.length() > 0.5 else p.aim_flat
+		var mv := Vector2(-away.x, -away.z)
+		mv = mv.limit_length(1.0) if mv.length() > 0.2 else Vector2.ZERO
+		return {"m": mv, "a": aim, "b": 2 if best_d < 1.8 else 0}
+	return {}
+
+
 func _bot_build(p, bm: Dictionary, t: int) -> Dictionary:
 	var held = p.grab_target
+	var catch := _bot_catch(p, bm, t)
+	if not catch.is_empty():
+		return catch
 	var tower := _tower_pos(t)
 	if held != null and is_instance_valid(held) and held.has_meta("fort") and int(held.get_meta("fort")) == t and not held.has_meta("slot"):
 		if _free_slot(t) < 0:
