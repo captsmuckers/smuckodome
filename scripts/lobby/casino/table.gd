@@ -134,6 +134,11 @@ func to_peer(pid: int, method: String, args: Array) -> void:
 	super(pid, method, args)
 
 
+## Only clients that have the casino built (casino_area.gd).
+func _peer_ok(pid: int) -> bool:
+	return casino == null or casino._peer_ok(pid)
+
+
 func pressed(pid: int) -> int:
 	return casino.pressed_of(pid)
 

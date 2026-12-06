@@ -340,6 +340,12 @@ func _tote_label(parent: Node3D, at: Vector3, px: float, col: Color) -> Label3D:
 
 func server_start() -> void:
 	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
+	# (the tally outlives the casino closing when it's empty: casino/store.gd; the next race gets a fresh card)
+	const Store = preload("res://scripts/lobby/casino/store.gd")
+	if Store.derby.is_empty():
+		Store.derby = st
+	else:
+		st = Store.derby
 	_new_card()
 
 

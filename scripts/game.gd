@@ -684,9 +684,10 @@ var _snap_n := 0
 func _send_snapshot() -> void:
 	_snap_n += 1
 	var full := _snap_n % SNAP_FULL_EVERY == 0
-	var ids := PackedInt32Array()
-	var f := PackedFloat32Array()
-	var fl := PackedInt32Array()
+	# Interest areas (mode.gd net_zones; the yard and SMUCKO'S): one packet stream per area, each sent only to the
+	# peers in it (and to peers with no area: spectators). Off: one stream to everyone, as always.
+	var zoned: bool = mode != null and mode.net_zones
+	var buckets := {}   # zone -> [ids, f, fl]
 	for id in entities:
 		var n = entities[id]
 		if not n.net_sync:
@@ -699,20 +700,45 @@ func _send_snapshot() -> void:
 					and absf((last[1] as Quaternion).dot(q)) > 0.99999:
 				continue
 		_snap_last[id] = [t.origin, q, n.net_flags]
-		ids.append(id)
-		fl.append(n.net_flags)
-		f.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
-		if ids.size() >= SNAP_CHUNK:
-			_bcast("_c_snap", [ids, f, fl])
-			ids = PackedInt32Array()
-			f = PackedFloat32Array()
-			fl = PackedInt32Array()
-	if ids.size() > 0:
-		_bcast("_c_snap", [ids, f, fl])
+		var z: String = str(mode.net_zone(n)) if zoned else ""
+		var b: Array = buckets.get(z, [PackedInt32Array(), PackedFloat32Array(), PackedInt32Array()])
+		var bi: PackedInt32Array = b[0]   # (packed arrays are values: append to a local, then put it back)
+		var bf: PackedFloat32Array = b[1]
+		var bl: PackedInt32Array = b[2]
+		bi.append(id)
+		bl.append(n.net_flags)
+		bf.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
+		if bi.size() >= SNAP_CHUNK:
+			_snap_out(z, [bi, bf, bl])
+			buckets[z] = [PackedInt32Array(), PackedFloat32Array(), PackedInt32Array()]
+		else:
+			buckets[z] = [bi, bf, bl]
+	for z in buckets:
+		if (buckets[z][0] as PackedInt32Array).size() > 0:
+			_snap_out(z, buckets[z])
 	if full:
 		for id in _snap_last.keys():
 			if not entities.has(id):
 				_snap_last.erase(id)
+
+
+## One snapshot packet to the peers in zone z ("" = everyone).
+func _snap_out(z: String, b: Array) -> void:
+	if z == "":
+		_bcast("_c_snap", b)
+		return
+	var peers := multiplayer.get_peers()
+	for pid in Net.audience():
+		if pid != 1 and peers.has(pid):
+			var pz: String = str(mode.peer_zone(pid))
+			if pz == "" or pz == z:
+				rpc_id(pid, "_c_snap", b[0], b[1], b[2])
+
+
+## Someone changed area (mode.gd net_zones): resend every body in the next snapshot, so the people in the
+## new area get the ones that stood still while they weren't receiving them.
+func snap_refresh() -> void:
+	_snap_last.clear()
 
 
 const SNAP_JUMP := 8.0   # metres between a puppet and its snapshot that count as a teleport (a kart lags ~3)

@@ -363,7 +363,7 @@ func _unstuck_tick() -> void:
 			if _t < 2.0:
 				return
 			if Net.lab == "unstuck_casino":
-				m.casino.enter(p)
+				m.casino_area.go_in(p)   # (the casino is its own area: the way in builds it)
 				_wait = 0.5
 			_step = 1
 		1:
@@ -424,7 +424,7 @@ func _expect_spot(p, to: Vector3) -> void:
 		return
 	match Net.lab:
 		"unstuck_lobby":
-			_check(not m.casino.is_inside(p) and near.call(to, 2.0), "in the yard at the unstuck spot")
+			_check(not m.CasinoL.inside(p.global_position) and near.call(to, 2.0), "in the yard at the unstuck spot")
 		"unstuck_casino":
 			_check(m.casino.is_inside(p) and near.call(m.casino.L.at(m.casino.L.ARRIVE), 2.5), "at the foot of the casino stairs")
 			_check(not m.casino.seats.has(p.peer_id) and not p.freeze, "stood up from the stool")

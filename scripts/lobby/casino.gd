@@ -1,7 +1,9 @@
 extends "res://scripts/lobby/part.gd"
-## SMUCKO'S: the basement casino under Grandma's house (docs/designs/casino.md). A lobby part: the cellar
-## doors in the yard lead to a room built far away at Layout.C (its own voice room and lighting). Freed with
-## the lobby when a match loads: open bets are refunded first, and everyone's buzz is gone.
+## SMUCKO'S: the basement casino under Grandma's house (docs/designs/casino.md). Its own area since 2026-12-05:
+## the yard's CasinoArea (scripts/lobby/casino_area.gd) owns the cellar doors and builds this node (the room far
+## away at Layout.C, its own voice room and lighting) only while somebody is down there, on the server and on
+## those players' clients; it frees it again a while after the last one left. Freed with the lobby when a match
+## loads too: open bets are refunded first (teardown()), and everyone's buzz is gone.
 ##
 ## Money: casino chips, a second balance in the server wallet (casino/chips.gd). Every bet goes through
 ## try_bet(): checked, then taken from your balance into the table's escrow at the moment you bet; the table
@@ -19,6 +21,7 @@ const Keypad = preload("res://scripts/lobby/casino/keypad.gd")
 const WinFx = preload("res://scripts/lobby/casino/win_fx.gd")
 const Help = preload("res://scripts/lobby/casino/help.gd")
 const FairScript = preload("res://scripts/lobby/casino/fair.gd")
+const Store = preload("res://scripts/lobby/casino/store.gd")
 const TABLES := [
 	["Bar", "res://scripts/lobby/casino/bar.gd"],
 	["Slots", "res://scripts/lobby/casino/slots.gd"],
@@ -59,7 +62,10 @@ var escrow := {}               # table id -> {pid: chips held}
 var free_held := {}            # table id -> {pid: how many of those chips are free gifts} (poker stacks; casino/chips.gd)
 var night := {}                # the night's High Rollers rows (casino/chips.gd)
 var stats := {"bets": 0, "rejected": {}, "refunded": 0, "saves": 0, "topups": 0, "pity": 0, "entered": 0, "left": 0}
-var banned := {}               # pid -> seconds left 86'd
+var area                       # the yard's CasinoArea (scripts/lobby/casino_area.gd): who has this node, the doors
+## pid -> seconds left 86'd (casino/store.gd: it outlives this node; CasinoArea counts it down)
+var banned: Dictionary:
+	get: return Store.banned
 var _lab_w := {}               # lab-only chip accounts (dummy players have no wallet)
 var _dirty := {}               # pid -> true: wallet needs saving
 var _save_t := 0.0
@@ -69,7 +75,7 @@ var _prev_b := {}
 var _pressed := {}
 var _held := {}
 var _callout_t := 0.0
-var hot := ""                  # the latest callout (on the High Rollers board for HOT_TIME)
+var hot := ""                  # the latest callout (on the High Rollers board for HOT_TIME; kept in casino/store.gd)
 var _hot_t := 0.0
 var _results := {}             # server: "tid|pid" -> [tid, pid, stake, pay, first msec] (settle() batches; _flush_results)
 var last_result := {}          # client: my latest result {"tid", "stake", "pay", "t"} (labs; the wallet widget)
@@ -90,7 +96,6 @@ var me := {}                   # my own casino state from the server: chips, in,
 var _board: Label3D = null
 var _env_on := false
 var _env: Environment = null
-var _fade: ColorRect = null
 var _chase_t := 0.0
 var vision = null
 
@@ -103,8 +108,7 @@ func build() -> void:
 		_board.pixel_size = 0.0075
 		_board.double_sided = false
 		_lights()   # warm pools of light over the tables (no shadows)
-	key_hint("{use} go down to SMUCKO'S", L.DOOR + Vector3(0, 1.6, 1.0), 9.0)
-	# (the exit: the EXIT sign on the landing, and the prompt when you stand there)
+	# (the way in and out: CasinoArea's buttons on the cellar doors and on the door at the top of the stairs)
 	btn = ButtonsScript.new()
 	btn.name = "Buttons"
 	btn.mode = mode
@@ -153,8 +157,12 @@ func _lights() -> void:
 
 
 func server_start() -> void:
-	night = _load_night()
+	night = Store.night if not Store.night.is_empty() else _load_night()
+	Store.night = night
 	_check_night()
+	if Store.hot != "" and Store.hot_until > Time.get_unix_time_from_system():
+		hot = Store.hot   # (a callout from before the casino closed: still on the board for the rest of its time)
+		_hot_t = Store.hot_until - Time.get_unix_time_from_system()
 	for t in tables.values():
 		t.server_start()
 
@@ -256,7 +264,9 @@ func _touch(pid: int, save_now: bool) -> void:
 
 
 var _left := {}                # pid -> their wallet entry {key, w}, while they're here
-var _keys := {}                # pid -> wallet key, kept after they've gone (credit(): chips owed to a leaver)
+## pid -> wallet key, kept after they've gone (credit(): chips owed to a leaver; casino/store.gd outlives this node)
+var _keys: Dictionary:
+	get: return Store.keys
 
 
 ## Someone left with chips on a table: give it all back into their wallet file right away.
@@ -643,6 +653,8 @@ func callout(text: String) -> void:
 	_callout_t = CALLOUT_GAP
 	hot = text
 	_hot_t = HOT_TIME
+	Store.hot = text
+	Store.hot_until = Time.get_unix_time_from_system() + HOT_TIME
 	_board_t = 0.0
 
 
@@ -772,15 +784,10 @@ func tick(dt: float) -> void:
 			p.button_mask = want
 		_held[pid] = b
 		_prev_b[pid] = b
-	for pid in banned.keys():
-		banned[pid] -= dt
-		if banned[pid] <= 0.0:
-			banned.erase(pid)
 	_tick_seats()
 	fair.tick(dt)
 	if Engine.get_physics_frames() % 30 == 0:
 		_refund_leavers()
-	_tick_doors()
 	_tick_zones()
 	for t in tables.values():
 		t.tick(dt)
@@ -815,25 +822,11 @@ func spawn_prop(at, data: Dictionary):
 	return e
 
 
-func _tick_doors() -> void:
-	for p in mode.players():
-		var pid: int = p.peer_id
-		if not (pressed_of(pid) & 8) or p.vehicle != null or p.knocked > 0.0 or seats.has(pid):
-			continue
-		if L.on_door(p.global_position):
-			if banned.has(pid):
-				pop_head(pid, "86'd  %ds" % ceili(banned[pid]), POP_RED)
-				continue
-			enter(p)
-		elif L.at_exit(p.global_position):
-			leave(p)
-
-
-## Down the cellar stairs: fade, appear at the foot of the stairs, daily top-up / pity stack.
+## Down the cellar stairs (CasinoArea.go_in, which fades the screen): appear at the foot of the stairs, daily
+## top-up / pity stack.
 func enter(p) -> void:
 	var pid: int = p.peer_id
 	stats.entered += 1
-	to_peer(pid, "_c_fade", [])
 	if p.grab_target != null:
 		p._release()
 	mode.respawn(p, L.at(L.ARRIVE))
@@ -873,9 +866,9 @@ func pity_check(pid: int) -> void:
 		pop_head(pid, "GRANDMA", POP_PINK, 1.1)   # ("Don't tell your mother." The +100 pops on the wallet card)
 
 
+## Up the stairs into the yard (CasinoArea.go_out fades the screen and moves the player's zone).
 func leave(p) -> void:
 	stats.left += 1
-	to_peer(p.peer_id, "_c_fade", [])
 	if p.grab_target != null:
 		p._release()
 	mode.respawn(p, L.OUTSIDE)
@@ -886,7 +879,8 @@ func leave(p) -> void:
 func throw_out(p, why: String) -> void:
 	var pid: int = p.peer_id
 	banned[pid] = BOUNCE_TIME
-	leave(p)
+	area.go_out(p)
+	area.send_ban(pid)
 	p.apply_central_impulse(Vector3(0, 4.0, 5.0) * p.mass)
 	p.knock(1.5)
 	pop_head(pid, "86'd!", POP_RED, 1.4, true)   # (everyone sees it; the why goes to the server log)
@@ -1016,8 +1010,11 @@ func _sync(dt: float) -> void:
 	if _sync_t < 0.12:
 		return
 	_sync_t = 0.0
+	var peers := multiplayer.get_peers()
 	for p in mode.players():
 		var pid: int = p.peer_id
+		if pid != Net.my_id() and peers.has(pid) and not _peer_ok(pid):
+			continue   # (a client without the casino built: up in the yard, or still building it)
 		if not _sent.has(pid) and pid != Net.my_id():
 			on_join(pid)
 		var w := wallet(pid)
@@ -1042,31 +1039,32 @@ func _c_me(d: Dictionary) -> void:
 	me = d
 
 
-@rpc("authority", "call_remote", "reliable")
-func _c_fade() -> void:
-	if game == null or game.hud == null:
-		return
-	if _fade == null:
-		_fade = ColorRect.new()
-		_fade.color = Color(0, 0, 0, 1)
-		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		game.hud.add_child(_fade)
-	_fade.modulate.a = 1.0
+## Only the clients that have the casino built get its RPCs (casino_area.gd; part.gd bcast / to_peer).
+func _peer_ok(pid: int) -> bool:
+	return area == null or area.peer_ok(pid)
+
+
+## Server: this client dropped the casino (went up) or is about to build it again: its next _sync sends it
+## everything afresh (on_join: every table; _c_me: its own state).
+func forget_peer(pid: int) -> void:
+	_sent.erase(pid)
+
+
+## Server: chips held on every table right now (CasinoArea frees an empty casino only when this is 0, or late).
+func held_all() -> int:
+	var n := 0
+	for tid in escrow:
+		for pid in escrow[tid]:
+			n += int(escrow[tid][pid])
+	return n
 
 
 # ------------------------------------------------------------------ prompts (client)
 
 func prompt(p) -> String:
 	var pos: Vector3 = p.global_position
-	if L.on_door(pos):
-		if int(me.get("ban", 0)) > 0:
-			return "86'd  %d s" % int(me.ban)
-		return "{use} go down to SMUCKO'S"
 	if not L.inside(pos):
 		return ""
-	if L.at_exit(pos):
-		return "{use} back up to the yard"
 	var sp := seat_prompt(p)
 	if sp != "":
 		return sp
@@ -1103,17 +1101,7 @@ func seat_prompt(p) -> String:
 func _process(dt: float) -> void:
 	if Net.dedicated or game == null:
 		return
-	if _fade != null and _fade.modulate.a > 0.0:
-		_fade.modulate.a = maxf(0.0, _fade.modulate.a - dt * 2.5)
 	_chase_t += dt
-	var k := int(_chase_t * 8.0)
-	for i in 14:
-		var b := get_node_or_null("Chaser%d" % i) as Node3D
-		if b != null:
-			b.visible = (i + k) % 3 != 0
-	var ar := get_node_or_null("MarqueeArrow") as Node3D
-	if ar != null:
-		ar.visible = int(_chase_t * 2.0) % 2 == 0
 	var fan := get_node_or_null("Fan") as Node3D
 	if fan != null:
 		fan.rotation.y += dt * 1.6
@@ -1602,6 +1590,10 @@ func _set_env(on: bool) -> void:
 		var sun := l as DirectionalLight3D
 		var base_e := float(sun.get_meta("base_energy", 1.6))
 		sun.light_energy = base_e * 0.3 if on else base_e
+		# (2026-12-05: and off altogether down here. The room is a closed box under a ceiling, so the sun never
+		# reached the floor anyway, but its four shadow cascades drew the whole casino again every frame: most of
+		# the room's ~7k draw calls. Lab: perf_casino)
+		sun.visible = not on
 
 
 func _hud_tick(inside: bool) -> void:
@@ -1624,20 +1616,34 @@ func _hud_tick(inside: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not Net.dedicated:
-		# Our HUD bits live on the HUD (which outlives the lobby); put the sun and the camera back.
-		for n in [_fade, _card, _leave_ui.get_parent() if _leave_ui != null else null]:
-			if n != null and is_instance_valid(n):
-				n.queue_free()
-		_prompt_alpha(1.0)
-		_cam_release()
-		_unhide()
-		if game != null and is_instance_valid(game) and game.hud != null and is_instance_valid(game.hud):
-			game.hud.title_override = ""
-			if game.hud.get("wallet") != null:
-				game.hud.wallet.casino = false
-		if _env_on and game != null and is_instance_valid(game) and game.cam != null:
-			game.cam.environment = null
-			if game.rig != null:
-				game.rig.close_cam.environment = null
-			for l in game.get_tree().get_nodes_in_group("main_sun"):
-				(l as DirectionalLight3D).light_energy = float(l.get_meta("base_energy", 1.6))
+		client_leave()
+
+
+## Client: put back everything the casino changed outside itself (its HUD bits live on the HUD, which outlives
+## it; the sun, the camera, the title, the wallet card, the drunk screen). When it's freed, and at once when you go
+## up the stairs (casino_area.gd keeps the node a moment longer for RPCs on the way, hidden and stopped).
+func client_leave() -> void:
+	for n in [_card, _leave_ui.get_parent() if _leave_ui != null else null]:
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+	_card = null
+	_leave_ui = null
+	_prompt_alpha(1.0)
+	_cam_release()
+	_unhide()
+	if vision != null and is_instance_valid(vision) and vision.is_inside_tree():
+		vision.get_parent().remove_child(vision)   # (its _exit_tree takes the drunk screen off)
+		vision.queue_free()
+	vision = null
+	if game != null and is_instance_valid(game) and game.hud != null and is_instance_valid(game.hud):
+		game.hud.title_override = ""
+		if game.hud.get("wallet") != null:
+			game.hud.wallet.casino = false
+	if _env_on and game != null and is_instance_valid(game) and game.cam != null:
+		_env_on = false
+		game.cam.environment = null
+		if game.rig != null:
+			game.rig.close_cam.environment = null
+		for l in game.get_tree().get_nodes_in_group("main_sun"):
+			(l as DirectionalLight3D).light_energy = float(l.get_meta("base_energy", 1.6))
+			(l as DirectionalLight3D).visible = true

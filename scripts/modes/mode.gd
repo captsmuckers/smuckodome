@@ -51,6 +51,20 @@ var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this mu
 var tape_snap_time := 0.4    # ...held for this long
 var teams := {}              # peer -> 0/1 (team modes)
 var practicing := false      # a practice warm-up (scripts/pregame.gd sets it): never ends on the game's own win
+## Interest areas for snapshots (game.gd _send_snapshot): with net_zones on, a body goes only to the peers in
+## its area: net_zone(body) vs peer_zone(pid), "" = everywhere / everything. The yard uses it for SMUCKO'S
+## (scripts/lobby/casino_area.gd); every other mode sends everything to everyone.
+var net_zones := false
+
+
+func net_zone(_n) -> String:
+	return ""
+
+
+func peer_zone(_pid: int) -> String:
+	return ""
+
+
 const TEAM_NAMES := ["RED", "BLUE"]
 const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 

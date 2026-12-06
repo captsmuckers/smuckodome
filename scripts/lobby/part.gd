@@ -61,13 +61,13 @@ func prompt(_p) -> String:
 	return ""
 
 
-## Run a client method here (if this peer draws) and on every connected client.
+## Run a client method here (if this peer draws) and on every connected client that has this node.
 func bcast(method: String, args: Array) -> void:
 	if not Net.dedicated:
 		callv(method, args)
 	var peers := multiplayer.get_peers()
 	for pid in Net.players.keys():
-		if pid != 1 and peers.has(pid):
+		if pid != 1 and peers.has(pid) and _peer_ok(pid):
 			callv("rpc_id", [pid, method] + args)
 
 
@@ -76,8 +76,14 @@ func to_peer(pid: int, method: String, args: Array) -> void:
 	if pid == Net.my_id():
 		if not Net.dedicated:
 			callv(method, args)
-	elif multiplayer.get_peers().has(pid):
+	elif multiplayer.get_peers().has(pid) and _peer_ok(pid):
 		callv("rpc_id", [pid, method] + args)
+
+
+## Does this client have this node (so its RPCs can land)? Every yard part is on every client; the casino's
+## nodes only on the clients down there (casino.gd, casino/table.gd and casino/buttons.gd: casino_area.gd).
+func _peer_ok(_pid: int) -> bool:
+	return true
 
 
 ## A sound for everyone (no visual).
