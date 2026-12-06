@@ -58,10 +58,11 @@ const META := {
 		"team": "1 vs All",
 	},
 	"shot_cam": "0,34,14,0,0,-2",
-	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net"],
+	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net", "gn_bots"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 
 # ------------------------------------------------------------------ tuning knobs
 const ROUND_TIME := 90.0      # (2026-12-05: was 60 in the 22 m house; a trip is now ~1.7x longer)
@@ -620,6 +621,7 @@ func server_start() -> void:
 		"gn_run": _lab_bots(1)
 		"gn_win": _lab_bots(3)
 		"gn_scale": _lab_bots(11)
+		"gn_bots": _lab_bots((int(_arg("gn-lab-n")) if _arg("gn-lab-n") != "" else 6) - 1)
 		"gn_rules": _lab_bots(2)
 	super.server_start()
 	var n := int(_arg("gn-bots"))
@@ -637,7 +639,7 @@ func _lab_bots(n: int) -> void:
 
 
 func _forced_it() -> int:
-	if (Net.lab.begins_with("gn_") and Net.lab != "gn_scale") or _arg("gn-host-it") != "":
+	if (Net.lab.begins_with("gn_") and not Net.lab in ["gn_scale", "gn_bots"]) or _arg("gn-host-it") != "":
 		return 1
 	return int(_arg("gn-it"))   # debug: --gn-it=950 makes the first --gn-bots kid Grandma
 
@@ -1574,11 +1576,30 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 					break
 	if holding != null:
 		b |= 2   # keep holding it
-	var reckless := pid % 4 == 2   # one bot in four doesn't freeze reliably, so tests see busts
-	if _any_awake() and not (reckless and fmod(t, 4.0) < 2.0):
-		m = Vector2.ZERO
-	elif holding == null and not _any_awake() and m != Vector2.ZERO:
-		b |= 16
+	if _old_bot_lab():
+		var reckless := pid % 4 == 2   # one bot in four doesn't freeze reliably, so tests see busts
+		if _any_awake() and not (reckless and fmod(t, 4.0) < 2.0):
+			m = Vector2.ZERO
+		elif holding == null and not _any_awake() and m != Vector2.ZERO:
+			b |= 16
+	else:
+		# Freeze when an awake (or stirring) Grandma's wedge covers me, after my reaction time; otherwise keep
+		# going (freezing for every stir anywhere in the house stalled 12-player rounds at 2 cookies).
+		# Sprint only out of her earshot (sharp kids) or anywhere (sloppy ones).
+		var sk := BotBrain.skill(pid)
+		var watched := _bot_watched(pos, sk >= 0.6)
+		if not watched:
+			bs["seen_t"] = -1.0
+		elif float(bs.get("seen_t", -1.0)) < 0.0:
+			bs["seen_t"] = _now
+			# Not watching her this time (looking at the cookie, a cousin, the cat): a sloppy kid notices late.
+			# (a busier house, more cousins in the way: more lapses; two of them in it: kids keep a closer eye out)
+			var busy: float = 0.15 + 0.04 * maxi(0, _raiders().size() - 2) if _it.size() < 2 else 0.0
+			bs["lapse"] = 1.2 if randf() < busy + (1.0 - sk) * (0.5 if _it.size() < 2 else 0.2) else 0.0
+		if watched and _now - float(bs["seen_t"]) >= BotBrain.reaction(pid) + float(bs.get("lapse", 0.0)):
+			m = Vector2.ZERO
+		elif holding == null and m != Vector2.ZERO and not watched and (sk < 0.5 or _bot_far_from_its(pos, HEAR_CREAK + 1.0)):
+			b |= 16
 	var tj := _flat(JAR - pos)
 	var a := Vector3(m.x, 0, m.y) if m != Vector2.ZERO else Vector3(tj.x, 0, tj.y).normalized()
 	if randf() < 0.05 / 60.0 and _flat(JAR - pos).length() > 2.5:
@@ -1604,6 +1625,40 @@ func _bot_raider(pid: int, p, t: float) -> Dictionary:
 	return {"m": m, "r": m, "a": a, "b": b}
 
 
+## Where a bot Grandma (k = 0) and Grandpa (k = 1) look when nothing pings: the kids' ways past them.
+const WATCH := [[Vector3(-4.5, 0, -4.25), Vector3(4.5, 0, -4.25), Vector3(0, 0, -6.5), Vector3(-3.0, 0, 2.5)],
+	[Vector3(6.0, 0, 2.5), Vector3(11.0, 0, 2.5), Vector3(13.6, 0, -1.5)]]
+
+
+## The old lab bots (pid-based recklessness, freeze for any stir): the gn_* labs were tuned on them.
+func _old_bot_lab() -> bool:
+	return Net.lab.begins_with("gn_") and Net.lab != "gn_bots"
+
+
+## Could an awake (or stirring: it looks the same as a snort) Grandma see this spot? Her wedge on the floor
+## shows where she looks, so a kid knows (a little margin, no line-of-sight test: kids play it safe).
+## careful: anywhere in her range counts (she swivels fast toward a noise); else only her wedge.
+func _bot_watched(pos: Vector3, careful := false) -> bool:
+	for ip in _it:
+		var s: Dictionary = _it[ip]
+		if not (s["st"] in ["stir", "look", "snort"]):
+			continue
+		var fl := _flat(pos - s["seat"])
+		if fl.length() > SIGHT_RANGE + 1.0:
+			continue
+		var fwd := _fwd(s["yaw"])
+		if careful or fl.length() < 1.5 or absf(rad_to_deg(Vector2(fwd.x, fwd.z).angle_to(fl))) < CONE_HALF + 5.0:
+			return true
+	return false
+
+
+func _bot_far_from_its(pos: Vector3, r: float) -> bool:
+	for ip in _it:
+		if _flat(pos - _it[ip]["seat"]).length() < r:
+			return false
+	return true
+
+
 func _bot_it(pid: int, t: float) -> Dictionary:
 	var s: Dictionary = _it[pid]
 	if not _bs.has(pid) or not _bs[pid].has("next"):
@@ -1611,6 +1666,16 @@ func _bot_it(pid: int, t: float) -> Dictionary:
 	var bs: Dictionary = _bs[pid]
 	var heard: Array = s["heard"]
 	var aim := _fwd(t * 0.5 + pid)
+	if not _old_bot_lab():
+		# No sound to go on: face where kids must pass (her room's doors / the hallway), a new one every few s.
+		var pts: Array = WATCH[mini(_its.find(pid), WATCH.size() - 1)] if _its.find(pid) >= 0 else WATCH[0]
+		if t >= float(bs.get("watch_t", -1.0)):
+			bs["watch_t"] = t + randf_range(2.5, 4.5)
+			bs["watch_i"] = randi() % pts.size()
+		var tw: Vector3 = (pts[int(bs.get("watch_i", 0))] as Vector3) - s["seat"]
+		tw.y = 0.0
+		if tw.length() > 0.1:
+			aim = tw.normalized()
 	var ping = null
 	if not heard.is_empty() and _now - float(heard[-1]["t"]) < 3.0:
 		ping = heard[-1]
@@ -1623,10 +1688,10 @@ func _bot_it(pid: int, t: float) -> Dictionary:
 		match s["st"]:
 			"nap":
 				var aligned: bool = ping != null and _now - float(ping["t"]) < 2.0 and absf(rad_to_deg(Vector2(_fwd(s["yaw"]).x, _fwd(s["yaw"]).z).angle_to(Vector2(aim.x, aim.z)))) < 30.0
-				if aligned:
+				if aligned and (_old_bot_lab() or _now - float(ping["t"]) >= BotBrain.reaction(pid) * 0.7):
 					b |= 8
 				elif t >= float(bs["next"]):
-					bs["next"] = t + randf_range(4.0, 6.0)
+					bs["next"] = t + (randf_range(4.0, 6.0) if _old_bot_lab() else randf_range(2.5, 4.5))
 					b |= 1 if randf() < 0.15 else 8
 			"look":
 				if float(s["look_t"]) >= 1.5:
@@ -1839,6 +1904,23 @@ func _lab_round_end(winners: Array) -> void:
 	if not winners.is_empty():
 		who = "it" if is_it(winners[0]) else "crowd"
 	match Net.lab:
+		"gn_bots":
+			# Bots only (docs/designs/bots.md; --gn-lab-n=N players, default 6): Grandma rotates; every round the kids
+			# really raid (cookies home) and Grandma really catches someone over the match.
+			lab_m["players"] = everyone().size()
+			lab_m["target"] = target
+			lab_m["r%d" % round_n] = "%s %d/%d cookies, %d s" % [who, cookies, target, int(_ts())]
+			lab_m["kid_rounds"] = int(lab_m.get("kid_rounds", 0)) + (1 if who == "crowd" else 0)
+			lab_m["grandma_rounds"] = int(lab_m.get("grandma_rounds", 0)) + (1 if who == "it" else 0)
+			if round_n >= ROUNDS:
+				lab_m["cookies"] = _tot_cookies
+				lab_m["busts"] = _tot_busts
+				lab_m["match_winners"] = match_winners().size()
+				var ok: bool = _tot_cookies >= 3 and _tot_busts >= 1
+				lab_m["result"] = "ok" if ok else "FAIL"
+				if not ok:
+					lab_m["FAIL"] = "bot kids should bring cookies home and bot Grandmas should catch somebody"
+				lab_report()
 		"gn_run":
 			var dl: Array = lab_m.get("_deliv", [])
 			var key := "living" if round_n == 1 else "hallway"

@@ -266,6 +266,7 @@ var _cl_lk: Array = []
 var _vis_k := -99
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 
 
 func _init() -> void:
@@ -2664,6 +2665,11 @@ func _plan_for(pid: int, k: int, pos := Vector3.ZERO) -> Dictionary:
 
 
 ## The last perch of a route before its exit (bots wait there while the hatches are shut).
+## Bots that misjudge (skill): live play, or a lab started with --lava-bot-skill.
+func _bot_sloppy() -> bool:
+	return Net.lab == "" or "--lava-bot-skill" in OS.get_cmdline_user_args()
+
+
 func _wait_i(route: Array) -> int:
 	var wi := 0
 	for j in route.size() - 1:
@@ -2689,6 +2695,26 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		return {"m": Vector2.ZERO, "b": 0}
 	var route: Array = rs[int(pl.r)]
 	var open: bool = k >= NF or lk[k] == 1
+	# Skill (docs/designs/bots.md): live bots (and --lava-bot-skill) misjudge; the labs' bots climb like experts
+	# (lava_routes / lava_climb / fil_sweep measure the routes, not the bots).
+	var sk: float = BotBrain.skill(pid) if _bot_sloppy() else 1.0
+	if not pl.has("sk_set"):
+		pl["sk_set"] = true
+		# a sloppy climber sometimes tries a dead end first (a shelf that leads nowhere) before the real way up
+		if sk < 1.0 and k < NF and k < decoys.size() and not (decoys[k] as Array).is_empty() and randf() < (1.0 - sk) * 0.45:
+			var dd: Dictionary = decoys[k][randi() % (decoys[k] as Array).size()]
+			pl["decoy"] = dd.p
+			pl["decoy_t"] = randf_range(3.0, 6.0)
+	if open and float(pl.get("decoy_t", 0.0)) > 0.0 and k < NF:
+		pl["decoy_t"] = float(pl.decoy_t) - 1.0 / 60.0
+		var dp: Vector3 = pl.decoy
+		var dto := Vector3(dp.x - pos.x, 0, dp.z - pos.z)
+		var dmv := dto.normalized() if dto.length() > 0.3 else Vector3.ZERO
+		if feet - _B(k) < 0.4 and dto.length() > 1.6:
+			dmv = _nav_dir(pid, k, pos, dp, dmv)
+		var dgr: bool = p._ground() != null or p._feet_ground() != null
+		var db := 1 if dgr and dto.length() < 1.8 and dp.y > feet + 0.3 and p.linear_velocity.y < 0.5 else 0
+		return {"m": Vector2(dmv.x, dmv.z).limit_length(1.0), "a": dmv if dmv.length() > 0.01 else Vector3.FORWARD, "b": db}
 	if k >= NF and feet > TANK_TOP - 0.3:
 		return {"m": Vector2.ZERO, "b": 0}   # on the water tower: stay put
 	var dt := 1.0 / 60.0
@@ -2735,11 +2761,13 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				if (open and float(pl.wait) <= 0.0 or not open and i < _wait_i(route)) and i + 1 < route.size():
 					pl.i = i + 1
 					pl.t = 0.0
+					pl.wait = randf() * (1.0 - sk) * 1.4   # (a sloppy climber dithers on the edge)
+					pl["jd"] = 2.6 + randf_range(-1.0, 0.6) * (1.0 - sk) * 1.6   # where they take off for the next jump
 			else:
 				mv = to.normalized() * clampf(dist * 1.6, 0.3, 1.0)
 				if feet - _B(k) < 0.4 and dist > 1.6:
 					mv = _nav_dir(pid, k, pos, target, mv)   # on the floor, far off: round the furniture
-				if grounded and (str(w.a) == "jump" and dist < 2.6 and dist > 0.4 or target.y > feet + 0.3 and dist < 1.6):
+				if grounded and (str(w.a) == "jump" and dist < float(pl.get("jd", 2.6)) and dist > 0.4 or target.y > feet + 0.3 and dist < 1.6):
 					b |= 1
 		"climb":
 			var n: Vector3 = w.n
