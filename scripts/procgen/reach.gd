@@ -134,11 +134,29 @@ static func build(surfaces: Array, climbs: Array, goals: Array, L: Dictionary) -
 	for g in goals:
 		adj.append([])
 		lvl.append(float(g.y))
+	# (quick reject first: no surface move rises more than L.step or crosses more than the longest jump
+	# (a drop's) gap; 2026-12-05, FIL floors went from ~20 surfaces to ~100)
+	var x0 := PackedFloat64Array()
+	var z0 := PackedFloat64Array()
+	var x1 := PackedFloat64Array()
+	var z1 := PackedFloat64Array()
+	var ys := PackedFloat64Array()
+	for s in surfaces:
+		var r: Rect2 = s.r
+		x0.append(r.position.x)
+		z0.append(r.position.y)
+		x1.append(r.end.x)
+		z1.append(r.end.y)
+		ys.append(float(s.y))
+	var stp := float(L.step)
+	var gmax := maxf(jump_gap(L, -3.0), float(L.mantle_gap)) + 0.01
 	for i in S:
 		var A: Dictionary = surfaces[i]
 		var ra: Rect2 = A.r
 		for j in S:
-			if i == j:
+			if i == j or ys[j] - ys[i] > stp:
+				continue
+			if x0[j] - x1[i] > gmax or x0[i] - x1[j] > gmax or z0[j] - z1[i] > gmax or z0[i] - z1[j] > gmax:
 				continue
 			var B: Dictionary = surfaces[j]
 			var kind := _ss(A, B, L)
