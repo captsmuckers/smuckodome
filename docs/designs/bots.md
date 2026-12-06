@@ -62,5 +62,11 @@ Parked modes and casino tables: out of scope.
 - `bridge_bots`: 3v3: both teams build, 3+ across, a team wins outright.
 - `fire_bots`: 3v3: both teams throw, hose and put fires out; nobody crosses the fence.
 - `siege_bots`: 3v3: both huts built by hand in BUILD, both towers hit, upgrades bought.
+- Who won, repeated runs on 2026-12-05 (skills are dealt fresh each run): tug RED 2 / BLUE 3, fire RED 2 /
+  BLUE 4, siege RED 2 / BLUE 2 (one over ENet), bridge RED 1 / BLUE 4 since the strip fix (watch it),
+  elevator 3 different winners in 3 runs. Bot-only rounds: tug ~20-30 s, fire 40-55 s (a house burns
+  down), siege 85-100 s (a tower falls), bridge 25-60 s, elevator 55-70 s.
+- Over ENet (a dedicated server + 4 `--bot` clients, `tools/bot_match.sh`): tug, elevator, siege, bridge
+  and fire all played to a result with no script errors.
 - Watch any mode: `tools/watch.sh MODE 6` (a window) or `LAB_PORT=78xx tools/bot_match.sh MODE 4` (headless,
   prints the results).

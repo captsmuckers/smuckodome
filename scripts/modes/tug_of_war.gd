@@ -1088,7 +1088,7 @@ func _enemy_on_rope(t: int):
 
 
 func _bot_balloon(p, bm: Dictionary, held) -> Dictionary:
-	if held != null and held.data.get("balloon", false):
+	if held != null and held.get("data") != null and held.data.get("balloon", false):
 		var tgt = _enemy_on_rope(p.team)
 		if tgt == null:
 			bm.erase("job")
