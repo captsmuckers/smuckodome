@@ -40,6 +40,7 @@ const META := {
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Crowd = preload("res://games/deadline/crowd.gd")
 const Grid = preload("res://games/deadline/grid.gd")
 const Fx = preload("res://scripts/fx.gd")
@@ -1716,7 +1717,8 @@ func _headshot(p, d: Dictionary) -> bool:
 	if d.k == Crowd.CEO:
 		return false
 	if not p.has_cam:
-		return randf() < BOT_HEAD if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
+		var share := lerpf(0.1, 0.3, BotBrain.skill(p.peer_id)) if _bot_vary() else BOT_HEAD
+		return randf() < share if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
 	var head := Vector3(d.x, float(d.y) + 1.42 * sc, d.z)
 	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
@@ -5272,7 +5274,35 @@ func pname_of(pid: int) -> String:
 # ================================================================== bots
 
 ## Test bots (smoke, labs, --bot clients): revive, fight, fix windows, buy, hang out.
+## Bots have no camera (flat aim, aim assist, a share of headshots: _cam_dir / _headshot). In live play each one
+## also gets a skill (scripts/bot_brain.gd, docs/designs/bots.md): an aim that wanders off the target by up to
+## ~16 degrees for a sloppy one (the assist only catches 10), a beat before it opens fire on a new fight, and a
+## headshot share of 10-30 %. Labs keep the tuned squad (deadline_shift / deadline_squad: the CoD curve)
+## unless --deadline-bot-skill.
 func bot_input(pid: int, t: float) -> Dictionary:
+	var out := _bot_input_raw(pid, t)
+	if out.is_empty() or not _bot_vary():
+		return out
+	var sk := BotBrain.skill(pid)
+	var bm := BotBrain.mem(self, pid)
+	var firing := (int(out.get("b", 0)) & 4) != 0
+	if firing:
+		if _now - float(bm.get("fire_last", -9.0)) > 1.5:
+			bm["fire_from"] = _now + BotBrain.reaction(pid)   # a new fight: a beat to react
+		bm["fire_last"] = _now
+		if _now < float(bm.get("fire_from", 0.0)):
+			out["b"] = int(out.b) & ~4
+		var a: Vector3 = out.get("a", Vector3.ZERO)
+		if a.length() > 0.1:
+			out["a"] = a.rotated(Vector3.UP, sin(_now * 0.9 + float(pid % 97)) * (1.0 - sk) * 0.45)
+	return out
+
+
+func _bot_vary() -> bool:
+	return Net.lab == "" or "--deadline-bot-skill" in OS.get_cmdline_user_args()
+
+
+func _bot_input_raw(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not pl.has(pid):
 		return {}
