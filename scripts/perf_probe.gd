@@ -56,6 +56,7 @@ const YARD_NODES := 6000
 const RETURN_MS := 1500.0
 const LAB_BODIES := 11
 var lab := ""
+var still_bodies := 0
 var _bodies_done := false
 
 
@@ -80,6 +81,9 @@ func _init(path: String, opts: Dictionary) -> void:
 	no_casino = opts.has("perf-no-casino")
 	_exps = str(opts.get("perf-exp", ""))
 	reloads = int(opts.get("perf-reload", 0))
+	still_bodies = int(opts.get("perf-bodies", 0))
+	if still_bodies > 0:
+		lab = "bodies"   # (drives _lab_bodies only; no LAB report: _finish checks for a perf_ lab)
 	if Net.lab.begins_with("perf_"):   # the perf labs (./lab.sh perf_yard / perf_return): short, own numbers
 		lab = Net.lab
 		warm = 8.0
@@ -179,7 +183,7 @@ func _finish() -> void:
 		d["subtrees"] = await _ablate_subtrees()
 	if _exps != "":
 		d["exps"] = await _experiments()
-	if lab != "":
+	if lab.begins_with("perf_"):
 		_lab_report(d)
 		return
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
@@ -419,10 +423,18 @@ func _casino_nodes() -> int:
 
 ## perf_yard: LAB_BODIES lab players (peers 900+, like the other labs' dummies) wandering the yard with the host.
 func _lab_bodies() -> void:
-	if lab != "perf_yard" or _t < 1.0:
+	if (lab != "perf_yard" and still_bodies == 0) or _t < 1.0:
 		return
 	var g := get_tree().root.find_child("Game", true, false)
 	if g == null or g.mode == null or not Net.am_server():
+		return
+	if still_bodies > 0:   # --perf-bodies=N (screenshots): N named lab bodies standing in a bunch in front of the host
+		if not _bodies_done:
+			_bodies_done = true
+			var me = g.players_by_peer.get(1)
+			var c: Vector3 = me.global_position if me != null else g.mode.spawn_center
+			for i in still_bodies:
+				g.spawn("player", c + Vector3(-1.6 + (i % 4) * 1.0, 0.3, -2.5 - (i / 4) * 0.9), {"peer": 900 + i, "name": "Bot%d" % (i + 1), "color": Color.from_hsv(i / 12.0, 0.6, 0.9)})
 		return
 	if not _bodies_done:
 		_bodies_done = true
