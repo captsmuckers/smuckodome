@@ -229,8 +229,8 @@ func _init() -> void:
 	title = "DEADLINE"
 	# third person, over the shoulder (owner, 2026-12-05: "not the top down view"): a short arm, nearly level;
 	# _ads_cam sets the shoulder offset every frame and cam_bounds keeps the camera under the ceilings
-	cam_dist = 2.6
-	cam_pitch = -6.0
+	cam_dist = 2.1     # (2026-12-05 v2: The Division 2 framing: close, the body in the lower-left third)
+	cam_pitch = -5.0
 	spawn_center = Floor.START
 	kill_y = -8.0
 	allow_place = true
@@ -4846,7 +4846,7 @@ func _draw_nades() -> void:
 ## The camera (camera_rig.gd) stays inside the room it's looking from, under its ceiling: a room's walls are
 ## colliders the spring arm already stops at, but the ceilings are looks only (floor.gd). Outside every room
 ## (the light wells, the security office): no limit.
-var cam_dist_max := 4.0
+var cam_dist_max := 3.0
 func cam_bounds(focus: Vector3) -> AABB:
 	var r := Floor.room_at(focus.x, focus.z)
 	if r < 0:
@@ -4864,8 +4864,12 @@ const ADS_ZOOM := {"12G PUMP": 0.85, "FLAMETHROWER": 0.88, "SONIC CANNON": 0.88,
 var _ads_was := false
 var _side := 1.0          # +1 right shoulder, -1 left
 var _swap_was := false
-const SHOULDER := Vector2(0.62, 0.15)     # (low: the office ceilings are 2.6 m, cam_bounds keeps the camera under them)
-const SHOULDER_ADS := Vector2(0.48, 0.1)
+## (The Division 2 reference, owner 2026-12-05: well off the right shoulder at about head height, so the
+## body sits lower-left and the crosshair is clear of it; a slightly narrower view. Low enough for the
+## 2.6 m office ceilings: cam_bounds keeps the camera under them, the arm pushes in near walls.)
+const SHOULDER := Vector2(0.78, -0.22)
+const SHOULDER_ADS := Vector2(0.95, -0.1)
+const FOV_TRIM := -8.0          # degrees off the rig's 62
 func _ads_cam(me: Array) -> void:
 	var rig = game.rig
 	if rig == null:
@@ -4880,8 +4884,10 @@ func _ads_cam(me: Array) -> void:
 		if _ads_was or rig.shoulder != Vector2.ZERO:
 			rig.shoulder = Vector2.ZERO
 			rig.zoom = 0.0
+			rig.extra_fov = 0.0
 			_ads_was = false
 		return
+	rig.extra_fov = FOV_TRIM
 	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and st in [UP, DOWN]
 	_ads_was = on
 	if on:
@@ -4890,7 +4896,7 @@ func _ads_cam(me: Array) -> void:
 		rig.shoulder = Vector2(SHOULDER_ADS.x * _side, SHOULDER_ADS.y)
 		rig.zoom = 1.0
 	else:
-		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else 0.05)
+		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else -0.5)
 		rig.zoom = 0.0
 
 
@@ -7026,7 +7032,7 @@ func _lab_hud(dt: float) -> void:
 	pink_t = 4.0
 	if _lab.has("stand") and not Net.dedicated and game.rig != null and float(_lab.t) < 1.5:
 		game.rig.yaw = deg_to_rad(float(_lab.stand.z))
-		game.rig.pitch = -4.0
+		game.rig.pitch = -5.0
 	# --scene=... (screenshots of round 2's looks; --cam aims at them)
 	match str(_lab.get("scene", "")):
 		"prompt":
