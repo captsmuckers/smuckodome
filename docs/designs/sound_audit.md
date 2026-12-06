@@ -28,6 +28,11 @@ made by `tools/gen_combat_sfx.py`, 2-6 variants each, CREDITS.txt). scripts/audi
   groans / mutters from coworkers near your camera, a feet shuffle for a moving crowd, a creak when one climbs in.
   Music: the shared `tense` set (Volatile Reaction / Cut and Run) instead of `party` (META "music"). Checked by
   `deadline_cod`.
+  - 2026-12-05 (adult re-theme, real weapons): the gunshots were remade to sound like real guns
+    (`tools/gen_deadline_guns.py`: muzzle blast, low thump, supersonic crack for rifles, action click, room
+    reverb), and new events: `dl_sniper` (DMR-14), `dl_magnum` (.50 HAND CANNON), `dl_minigun`, `dl_rocket`,
+    `dl_flame` (FLAMETHROWER), `dl_explosion` (frags, rockets, the beeper decoy) and `dl_reload_start` (the
+    magazine out). Still synthesized, CC0; swap in recorded CC0 gunshots if these read thin.
 - **Cul-de-sac Cup**: your lap chime, the FINAL LAP fanfare, the finish line for everyone (`kart_rules`).
 - **Casino**: cards.gd sounds each deal (slide), flip (snap) and sweep (shove) on every client (blackjack, poker,
   Hi-Lo); chips stack at blackjack bets / doubles and poker blinds / calls / raises; roulette chips lay; the
