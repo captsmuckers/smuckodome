@@ -91,8 +91,6 @@ const PK_G_FALL := 2.4           # gravity x falling
 const PK_FALL_MAX := 15.0        # fall speed cap (m/s)
 const PK_AIR_STEER := 18.0       # m/s^2 toward where the stick points, up to the take-off speed (min walk speed)
 const PK_AIR_DRAG := 0.8         # m/s^2: no stick in the air = you keep going, slowing only this much
-const PK_LAND_KNOCK := 13.5      # outside parkour: landing faster than this still knocks you over (a ~4 m drop,
-                                 # as before the faster fall: 9 m/s at plain gravity was ~4.1 m)
 const AIR_NONE := 0              # _air_kind: on the ground
 const AIR_JUMP := 1              # your own jump (or a climb leap): the platformer arc
 const AIR_FALL := 2              # walked off an edge: the platformer fall
@@ -369,9 +367,13 @@ func _server_step(dt: float) -> void:
 	var dvv := linear_velocity - last_v
 	var rise_dv := dvv.y   # (launch check below)
 	_own_air_t = maxf(_own_air_t - dt, 0.0)
-	if last_v.y < 0.0 and dvv.y > 0.0 and _own_air_t > 0.0:
-		if parkour or dvv.y < PK_LAND_KNOCK:
-			dvv.y = 0.0   # landing from your own (faster-falling) jump or drop isn't a hit; a long drop still is
+	if dvv.y > 0.0 and not (game.mode != null and game.mode.get("fall_knock") == true):
+		# Being stopped or thrown UPWARD isn't a hit (owner 2026-12-05: no falling over after a trampoline): a
+		# landing from any height (your jump, a drop, a launch) and a launch itself (trampoline, bounce pad,
+		# geyser) never knock you down. Sideways hits (a car, a thrown fridge) and things landing on you still
+		# do; blasts and slaps knock you down themselves (knock()). A mode that wants fall damage sets
+		# `var fall_knock := true` (none does).
+		dvv.y = 0.0
 	var dv := dvv.length()
 	last_v = linear_velocity
 	if dv > 9.0 and knocked <= 0.0:

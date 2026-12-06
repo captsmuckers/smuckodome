@@ -232,7 +232,7 @@ func _cpu_fill() -> int:
 			return 6
 	if track_lab():
 		return 6
-	return CPU_FILL
+	return CPU_FILL if preload("res://scripts/bots.gd").on() else 0   # BOTS OFF (the yard's BOTS box): no CPU karts
 
 
 ## A one-lap race on one track with 6 karts, everyone on autopilot (half take the shortcuts): kart_court,

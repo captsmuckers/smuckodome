@@ -579,7 +579,7 @@ func server_start() -> void:
 				_fill_to(lab_fill())   # (--sentai-fill=N: a smaller squad, for the balance sweeps)
 		if Net.lab.begins_with("sentai_shot"):
 			it_turns[_it_key(1)] = 9   # (screenshots: the host plays a hero)
-	elif Net.lab == "":
+	elif preload("res://scripts/bots.gd").fill_ok():   # (a real game with BOTS ON, or a bots_ lab: scripts/bots.gd)
 		_fill_to(FILL_TO)
 	super.server_start()
 

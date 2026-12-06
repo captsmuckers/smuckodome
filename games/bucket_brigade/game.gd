@@ -233,6 +233,8 @@ func server_start() -> void:
 
 ## Filler bots (like Driveway Hockey): at least 2 v 2 and even teams. A human who joins takes a bot's place.
 func _balance() -> void:
+	if not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd): no filler
 	if Net.lab in ["bucket_deliver", "bucket_spill", "bucket_rules"]:
 		return
 	var per_team := 4 if Net.lab == "bucket_bots" else 2

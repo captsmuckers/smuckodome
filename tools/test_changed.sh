@@ -114,6 +114,7 @@ classify() {
       group "$f" "yard: yard_* + walls_lobby + unstuck_lobby + lobby net smoke" $(labs_where "yard_*") walls_lobby unstuck_lobby net:lobby ;;
     scripts/lobby/part.gd) group "$f" "yard + casino + crown (the lobby parts)" $(labs_where "yard_*") crown walls_lobby unstuck_lobby; casino "$f" ;;
     scripts/lobby/titles.gd) group "$f" "crown, dunce cap: crown + lobby net smoke" $(labs_where "crown*") net:lobby ;;
+    scripts/lobby/bots_board.gd) group "$f" "the yard's BOTS box: vote_towers + bots_off_* + yard walls + lobby net smoke" vote_towers walls_lobby unstuck_lobby net:lobby $(labs_where "bots_off_*") ;;
     scripts/lobby/*) fall="$fall $f" ;;
     scripts/modes/lobby.gd) add_mode lobby "$f" ;;
     scripts/modes/lab.gd|scripts/modes/lab_hands.gd) add_mode lab "$f" ;;
@@ -137,6 +138,7 @@ classify() {
     scripts/chat.gd|scripts/chat_lab.gd|scripts/voice.gd|scripts/voice_codec.gd|scripts/mic.gd|scripts/ui/chat_box.gd|scripts/ui/voice_*.gd)
       group "$f" "chat + voice: chat_* voice_* + lobby net smoke" $(labs_where "chat_*") $(labs_where "voice_*") net:lobby ;;
     scripts/smooth_lab.gd) group "$f" "smooth motion (120 fps client)" smooth_motion ;;
+    scripts/bots.gd|scripts/bots_lab.gd) core=1; group "$f" "bots on / off in every mode: bots_*" $(labs_where "bots_*") ;;
     scripts/feel_lab.gd) group "$f" "the platformer feel in several modes" $(labs_where "feel_*") ;;
     scripts/cam_lab.gd) group "$f" "camera vs collider-less scenery" cam_block ;;
     scripts/kick.gd|scripts/kick_lab.gd) group "$f" "kick, votekick" kick votekick ;;

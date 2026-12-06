@@ -341,6 +341,7 @@ func _sync() -> void:
 	for pid in audience():
 		if pid != 1:
 			rpc_id(pid, "_c_players", players)
+			rpc_id(pid, "_c_bots_mode", BotsS.setting)   # (BOTS ON / OFF: joiners get it too)
 	players_updated.emit()
 
 
@@ -417,6 +418,60 @@ func i_am_bot() -> void:
 
 func is_bot(pid: int) -> bool:
 	return bool(players.get(pid, {}).get("bot", false))
+
+
+# ------------------------------------------------------------------ BOTS ON / OFF (scripts/bots.gd)
+## The server-session setting every game's filler reads: "on" / "off". Clients get a copy (vote ranges, UI).
+## Hosts change it with request_bots_mode() (any UI: today the yard's BOTS box, later the pre-match screen);
+## a single match can override it with Bots.set_match_override() (docs/designs/prematch_screen.md).
+const BotsS = preload("res://scripts/bots.gd")
+signal bots_mode_changed(mode: String)
+
+var bots_mode: String:
+	get:
+		return BotsS.setting
+
+
+## Client or server UI -> server: the host sets BOTS ON / OFF. Returns nothing; everyone gets _c_bots_mode.
+func request_bots_mode(m: String) -> void:
+	if multiplayer.is_server():
+		set_bots_mode_by(my_id(), m)
+	else:
+		rpc_id(1, "s_bots_mode", m)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func s_bots_mode(m: String) -> void:
+	if multiplayer.is_server():
+		set_bots_mode_by(multiplayer.get_remote_sender_id(), m)
+
+
+## Server: pid asks for BOTS m ("on" / "off"). Only the host (or the listen-server's own player). "" = done,
+## else why not ("host" / "value").
+func set_bots_mode_by(pid: int, m: String) -> String:
+	if not (m in ["on", "off"]):
+		return "value"
+	if not (is_host(pid) or (pid == 1 and not dedicated)):
+		return "host"
+	var was := BotsS.setting
+	BotsS.set_on(m == "on")
+	if was != BotsS.setting:
+		log_line("Bots %s (%s)" % [BotsS.setting, players.get(pid, {}).get("name", "?")])
+	_bcast_bots_mode()
+	return ""
+
+
+func _bcast_bots_mode() -> void:
+	for pid in audience():
+		if pid != 1 and multiplayer.get_peers().has(pid):
+			rpc_id(pid, "_c_bots_mode", BotsS.setting)
+	bots_mode_changed.emit(BotsS.setting)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_bots_mode(m: String) -> void:
+	BotsS.setting = m
+	bots_mode_changed.emit(m)
 
 
 @rpc("authority", "call_remote", "reliable")

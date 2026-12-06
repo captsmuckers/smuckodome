@@ -90,7 +90,8 @@ weirdly like a game piece" and has "a weird red circle before the feet". First b
 game). **2026-12-05: every mode** (owner: "make the floor is lava character movement/controls changes work across
 the board"); only mantle and climbing stay behind `parkour`. A mode opts out per part with `feel_off` (mode.gd:
 "jump", "upright", "shadow"); a launch (trampoline, explosion, balloon, shove) flies on plain physics; bots' one-tick
-jumps stay full jumps; a long drop (> ~4 m) still knocks you over outside this game. Tuning block in player.gd
+jumps stay full jumps; landing never knocks you over, from any height, in any mode, and neither does being
+thrown up (a trampoline: owner 2026-12-05; a mode can opt back in with `fall_knock`). Tuning block in player.gd
 (`PK_*`), labs `lava_jump_feel`, `feel_lobby`, `feel_deadline`, `feel_tltw` (scripts/feel_lab.gd).
 - **Momentum:** in the air you keep your take-off speed. The stick steers toward its direction at 18 m/s² up to
   that speed (at least walk 5.5, at most sprint 8.0); pulling back slows you; no stick = you carry on (0.8 m/s²

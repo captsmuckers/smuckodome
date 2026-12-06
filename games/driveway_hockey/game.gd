@@ -239,6 +239,8 @@ func server_start() -> void:
 ## takes a filler bot's place (spawn_data puts them on that bot's team, then the bot leaves), and a human
 ## who leaves is replaced by a bot.
 func _balance() -> void:
+	if not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd): no filler
 	if Net.lab in ["hockey_shot", "hockey_goal", "hockey_rules"]:
 		return
 	var per_team := 4 if Net.lab == "hockey_bots" else 2

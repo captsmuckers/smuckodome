@@ -552,8 +552,10 @@ var fillers: Array = []
 
 
 func _fill_squad(force := false) -> void:
-	if (Net.lab != "" and not force) or not game.is_server:
+	if (Net.lab != "" and not force and not preload("res://scripts/bots.gd").lab_fill()) or not game.is_server:
 		return
+	if not force and not preload("res://scripts/bots.gd").on():
+		return   # BOTS OFF (the yard's BOTS box, scripts/bots.gd): no filler squad
 	var n: int = game.players_by_peer.size()
 	# too many: the newest filler goes home
 	while n > SQUAD and not fillers.is_empty():

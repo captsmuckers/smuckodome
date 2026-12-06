@@ -149,7 +149,7 @@ Your game `extends "res://scripts/modes/round_mode.gd"`. Override what you need:
 | `round_lines()` | server | extra HUD lines |
 | `extra_results()` | server | extra results lines and awards |
 | `prompt_for(player)` | client | a context prompt like `"{use} Sit"` near something (or `""`) |
-| `bot_input(pid, t)` | server | what test bots press (make them try to play) |
+| `bot_input(pid, t)` | server | what bots press (make them try to play): `--bot` test clients, and the filler bots that BOTS ON (the yard's BOTS box, `scripts/bots.gd`) adds to every game so one person can play it. A game with its own filler adds it only when `preload("res://scripts/bots.gd").fill_ok()` and lists its id in `Bots.NATIVE` |
 | `on_slap(a, b)`, `on_shove(a, b)`, `on_player_fell(p)`, `on_prop_fell(prop)`, `on_splat(prop, body)` | server | react to events |
 
 Helpers: `end_round(ids)`, `add_points(pid, n)`, `round_points`, `round_n`, `round_left`, `players()`,
