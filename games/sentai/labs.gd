@@ -9,6 +9,8 @@ extends RefCounted
 ##   sentai_grow     the grow meter fills on its own: KYODAIKA, the body parked inside the giant
 ##   sentai_combine  out-of-sync presses must not combine; in sync they do (not forced)
 ##   sentai_robot    legs walk, opposite legs trip, wound-up arm punches land
+##   sentai_mech     the drawn fist goes FORWARD on a punch (it went backwards before v3), a parry, the EMBLEM
+##                   BUSTER, the robot's weight (it speeds up over ~half a second)
 ##   sentai_final    phase 2 -> 3: the giant falls (it doesn't kneel), rises as the FINAL FORM, its breath beam fires
 ##   sentai_super    SUPER GATTAI: GOLD's cannon docks when the final form is out (and not before)
 ##   sentai_finish   the FINAL ATTACK only after SUPER GATTAI; the squad wins; the boom waits for the voice line
@@ -71,7 +73,8 @@ func setup() -> void:
 			for pid in g.K:
 				g.K[pid].grow = 0.85
 		"sentai_combine", "sentai_robot", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", \
-				"sentai_shot_giant", "sentai_shot_final", "sentai_shot_super", "sentai_shot_finish", "sentai_shot_sync":
+				"sentai_shot_giant", "sentai_shot_final", "sentai_shot_super", "sentai_shot_finish", "sentai_shot_sync", "sentai_shot_mech", \
+				"sentai_mech":
 			for pid in g.K:
 				g.K[pid].grow = 1.0
 		"sentai_shot_results":   # (screenshot: the city falls right away, then the results card)
@@ -84,6 +87,15 @@ func setup() -> void:
 func bot_override(pid: int):
 	var kaiju: bool = g.K.has(pid)
 	match Net.lab:
+		"sentai_shot_moves":   # (screenshots) everyone stands still; the host does the move asked for
+			if pid == 1 and g.HR.has(1):
+				return _move_input()
+			return {}
+		"sentai_shot_mech", "sentai_mech":   # (the robot's own lab / screenshots) once it's built, the lab drives it
+			if int(g.SQ[0].st) == 2 and kaiju:
+				return {"m": Vector2.ZERO, "a": g._pl(pid).aim_flat, "b": 0}
+			if int(g.SQ[0].st) == 2 and g._pilot_sq(pid) >= 0:
+				return _mech_input(pid)
 		"sentai_city":
 			if not kaiju:
 				# (the city's own test: the kaiju alone with it, wrecking and winning. Since the hero bots walk
@@ -152,6 +164,10 @@ func tick(dt: float) -> void:
 					g.K[kp].hp = 0.0
 		"sentai_shot_giant":
 			pass
+		"sentai_shot_mech":
+			_mech_tick()
+		"sentai_mech":
+			_mech_lab()
 		"sentai_shot_card":
 			if g.HR.has(1) and fmod(g._now, 1.4) < dt and g._now > 1.0:
 				g._pose(1)
@@ -251,6 +267,15 @@ func _hits() -> void:
 	if kp != 0:
 		g.K[kp].hp = maxf(float(g.K[kp].hp), 30.0)   # (it stays small for the whole test)
 		g.K[kp].grow = 0.0
+	if t > 20.0 and int(m.get("fx_spark", 0)) == 0 and not m.has("forced_fling") and kp != 0:
+		# (v3: the squad now keeps it stunned and rolls out of its sweeps, so some runs had no fling at all in 30 s;
+		# the fling's effects are still checked: the kaiju flings the nearest hero once)
+		var h = g._nearest_small_hero(g._pl(kp).global_position)
+		if h != null:
+			m["forced_fling"] = true
+			g.HR[h.peer_id].inv = 0.0
+			g.HR[h.peer_id].roll_t = 0.0
+			g._fling(h, h.global_position - g._pl(kp).global_position, 10.0, kp, 0.8)
 	if t < 30.0:
 		return
 	var v = g.view
@@ -380,7 +405,7 @@ func _super() -> void:
 		var v = g.view
 		var shown := true
 		if v != null and v.robots.has(0):
-			shown = ((v.robots[0].node as Node3D).get_node("Body/Super") as Node3D).visible
+			shown = ((v.robots[0].node as Node3D).get_node("Body/Torso/Super") as Node3D).visible
 		m["super_drawn"] = shown
 		var caps: Array = m.get("_caps", [])
 		m["robot_hp"] = snappedf(float(s.hp), 1.0)
@@ -553,7 +578,7 @@ func _match_done() -> void:
 	m["snd_n"] = g.snd_n.size()
 	if not missing.is_empty():
 		m["snd_missing"] = missing
-	finish(order_ok and top >= 2 and m.has("winner") and int(m.players) == g.FILL_TO and missing.is_empty(),
+	finish(order_ok and top >= 2 and m.has("winner") and int(m.players) == g.lab_fill() and missing.is_empty(),
 		"expected phases in order reaching at least the giant battle, a winner, 6 players, and every key sound")
 
 
@@ -708,6 +733,246 @@ func _shot_fx() -> void:
 			if cam != null:
 				v.ui.impact(cam.unproject_position(kb.global_position + Vector3.UP), Color(1.0, 0.3, 0.2), 1.8)
 			v.hitstop = 0.15
+	if Net.lab in ["sentai_shot_moves", "sentai_shot_mech"]:
+		_shot_hold(v)
+
+
+# ------------------------------------------------------------------ the v3 moves: screenshots and the mech lab
+# sentai_shot_moves --shot-move=jab|kick|launcher|charge|heavy|blast|dive|roll|special: the host (a hero) does the
+#   move next to a kaiju that stands still; the picture freezes mid-swing (the models, the animation, the bodies).
+# sentai_shot_mech --shot-move=wind|punch|double|block|bust|walk: DAI-YARDOH does it against the giant.
+# sentai_mech: the robot's lab: the fist goes FORWARD when it punches, guard, a parry, the EMBLEM BUSTER, the weight.
+
+const MOVE_T0 := 2.5   # (seconds of play) the host's move starts
+## move -> [[from, to, buttons, stick], ...] (seconds after MOVE_T0), and when the picture freezes
+const MOVES := {
+	"jab": [[[0.0, 0.05, 4]], 0.2],
+	"kick": [[[0.0, 0.05, 4], [0.35, 0.4, 4], [0.7, 0.75, 4]], 0.92],
+	"launcher": [[[0.0, 0.05, 4], [0.35, 0.4, 4], [0.7, 0.75, 4], [1.05, 1.1, 4]], 1.27],
+	"charge": [[[0.0, 3.0, 4]], 0.9],
+	"heavy": [[[0.0, 0.95, 4]], 1.2],
+	"blast": [[[0.0, 0.3, 2]], 0.15],
+	"dive": [[[0.0, 0.1, 1], [0.34, 0.38, 4]], 0.5],
+	"roll": [[[0.0, 0.05, 256, Vector2(1, 0)]], 0.15],
+	"special": [[[0.0, 0.05, 8], [0.8, 0.85, 4]], 1.0],
+}
+const SHOT_APEX := {"jab": 0.4, "kick": 0.45, "launcher": 0.5, "charge": 0.5, "heavy": 0.5, "blast": 0.5, "dive": 0.45,
+	"roll": 0.5, "special": 0.45}   # (how far into its animation the host's move is held for the picture)
+const MECH := {   # slot -> [[from, to, buttons, stick]] after the robot has been whole for a moment; freeze time
+	"wind": [{"arm_r": [[0.0, 0.05, 4]]}, 0.3],
+	"punch": [{"arm_r": [[0.0, 0.05, 4]]}, 0.62],
+	"double": [{"arm_r": [[0.0, 0.05, 4]], "arm_l": [[0.12, 0.17, 4]]}, 0.72],
+	"block": [{"arm_r": [[0.0, 3.0, 2]], "arm_l": [[0.0, 3.0, 2]]}, 0.5],
+	"bust": [{"head": [[0.0, 0.05, 8]]}, 1.55],
+	"walk": [{"leg_l": [[0.0, 3.0, 0, Vector2(0, -1)]], "leg_r": [[0.0, 3.0, 0, Vector2(0, -1)]]}, 1.5],
+}
+var _mech_t0 := -1.0
+var _held := false
+var _pause_in := -1
+var _mech := {}
+
+
+static func _arg(key: String, dflt: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--%s=" % key):
+			return str(a).split("=", true, 1)[1]
+	return dflt
+
+
+static func _script_at(steps: Array, t: float) -> Array:
+	var b := 0
+	var mv := Vector2.ZERO
+	for e in steps:
+		if t >= float(e[0]) and t < float(e[1]):
+			b |= int(e[2])
+			if e.size() > 3:
+				mv = e[3]
+	return [b, mv]
+
+
+## The host hero's scripted input (sentai_shot_moves): stand 2.2 m from the kaiju, then the move.
+func _move_input() -> Dictionary:
+	var kp := _kp()
+	var me = g._pl(1)
+	var kb = g._pl(kp) if kp != 0 else null
+	if me == null or kb == null:
+		return {}
+	var t: float = g._now - MOVE_T0
+	if t < -0.3:   # (in place: 2.2 m in front of it, facing it)
+		me.global_position = Vector3(kb.global_position.x, me.global_position.y, kb.global_position.z + 2.2)
+		me.linear_velocity = Vector3.ZERO
+		g.K[kp].hp = maxf(float(g.K[kp].hp), 300.0)
+		g.K[kp].grow = 0.0
+	var mv: Array = MOVES.get(_arg("shot-move", "jab"), MOVES.jab)
+	var s := _script_at(mv[0], t)
+	var rig = g.game.get("rig")
+	if rig != null:   # (a windowed host's own input overwrites the aim each frame: point its camera aim at the kaiju)
+		rig.yaw = 0.0
+		rig.pitch = 0.0
+		rig.rotation = Vector3.ZERO
+	if int(s[0]) & 1 and me._air_t <= 0.0:   # (and the jump: the body's own jump may not see the button)
+		me.linear_velocity = Vector3(0, 6.5, -1.5)
+		me.last_v = me.linear_velocity
+	var aim: Vector3 = Vector3(0, 0, -1) if int(s[0]) != 2 else (kb.global_position + Vector3.UP * 0.3 - me.global_position - Vector3.UP * 0.5).normalized()
+	var m: Vector2 = s[1]
+	return {"m": m, "r": m, "a": aim, "b": int(s[0])}
+
+
+## (mech labs) once the robot has stood whole for 2.5 s the lab takes over: the kaiju is put 7.6 m in front of it.
+func _mech_tick() -> void:
+	var s: Dictionary = g.SQ[0]
+	var kp := _kp()
+	if int(s.st) != 2 or kp == 0 or int(g.K[kp].st) != 2:
+		return
+	if _mech_t0 < 0.0:
+		_mech_t0 = g._now + 2.5
+	var fwd := Vector3(-sin(float(s.yaw)), 0, -cos(float(s.yaw)))
+	if not _held:
+		g.K[kp].pos = (s.pos as Vector3) + fwd * 7.6
+		g.K[kp].yaw = float(s.yaw) + PI
+		g.K[kp].hp = maxf(float(g.K[kp].hp), 200.0)
+		g.K[kp].cd = [0.5, 9.0, 9.0]
+	if Net.lab == "sentai_shot_mech" and _arg("shot-move", "punch") == "bust" and g._now < _mech_t0:
+		s.gauge = 1.0
+
+
+func _mech_input(pid: int) -> Dictionary:
+	var s: Dictionary = g.SQ[0]
+	var slot := ""
+	for sl in s.slots:
+		if int(s.slots[sl]) == pid:
+			slot = sl
+	var aim: Vector3 = g._pl(pid).aim_flat
+	if _mech_t0 < 0.0 or g._now < _mech_t0:
+		return {"m": Vector2.ZERO, "a": aim, "b": 0}
+	var t: float = g._now - _mech_t0
+	var plan: Dictionary
+	if Net.lab == "sentai_mech":
+		plan = {"arm_r": [[0.0, 0.05, 4]], "arm_l": [[2.3, 2.8, 2]], "head": [[4.0, 4.05, 8]],
+			"leg_l": [[7.0, 9.0, 0, Vector2(0, -1)]], "leg_r": [[7.0, 9.0, 0, Vector2(0, -1)]]}
+	else:
+		plan = (MECH.get(_arg("shot-move", "punch"), MECH.punch) as Array)[0]
+	var st := _script_at(plan.get(slot, []), t)
+	var mv: Vector2 = st[1]
+	if mv.length() > 0.1:   # (a stick "forward" = the robot's own forward)
+		var f := Vector2(-sin(float(s.yaw)), -cos(float(s.yaw)))
+		mv = f * -mv.y
+	return {"m": mv, "r": mv, "a": aim, "b": int(st[0])}
+
+
+## sentai_mech: checks, every tick after the robot is up.
+func _mech_lab() -> void:
+	_mech_tick()
+	if t > 90.0:
+		finish(false, "the robot never came up")
+		return
+	if _mech_t0 < 0.0 or g._now < _mech_t0:
+		return
+	var tt: float = g._now - _mech_t0
+	var s: Dictionary = g.SQ[0]
+	var kp := _kp()
+	var v = g.view
+	var fwd := Vector3(-sin(float(s.yaw) + float(s.yoff)), 0, -cos(float(s.yaw) + float(s.yoff)))
+	var fist_fwd := func() -> float:   # how far in front of the shoulder the right fist is (the drawn model)
+		var r: Node3D = v.robots[0].node
+		var fist: Vector3 = (r.get_node("Body/Torso/ArmR/Fore") as Node3D).to_global(Vector3(0, -2.1, 0))
+		var sh: Vector3 = (r.get_node("Body/Torso/ArmR") as Node3D).global_position
+		return snappedf((fist - sh).dot(-r.global_basis.z), 0.01)
+	if v != null and not v.robots.is_empty():
+		if not _mech.has("fist_rest") and tt < 0.02:
+			_mech["fist_rest"] = fist_fwd.call()
+		if not _mech.has("fist_wind") and tt >= 0.3:
+			_mech["fist_wind"] = fist_fwd.call()
+		if not _mech.has("fist_punch") and tt >= g.ARM_LAND + 0.2:
+			_mech["fist_punch"] = fist_fwd.call()
+	if tt >= 2.0 and tt < 2.05 and not _mech.has("claw_sent"):   # a claw comes; the left arm guards 0.25 s before it lands
+		_mech["claw_sent"] = true
+		g._wind(kp, 1, g.CLAW_WIND, "claw")
+		_mech["claw_from"] = snappedf(g._now, 0.01)
+	if tt >= 4.0 and not _mech.has("hp_before_bust"):
+		_mech["hp_before_bust"] = float(g.K[kp].hp)
+	if tt >= 3.9 and tt < 4.0:
+		s.gauge = 1.0
+	if tt >= 6.5 and not _mech.has("bust_dmg"):
+		_mech["bust_dmg"] = snappedf(float(_mech.hp_before_bust) - float(g.K[kp].hp), 0.1)
+	if tt >= 7.25 and not _mech.has("v_early"):
+		_mech["v_early"] = snappedf((s.vel as Vector2).length(), 0.01)
+	if tt >= 8.6 and not _mech.has("v_late"):
+		_mech["v_late"] = snappedf((s.vel as Vector2).length(), 0.01)
+	if tt >= 9.0:
+		m.merge(_mech, true)
+		m.erase("claw_sent")
+		m["robot_hp"] = snappedf(float(s.hp), 0.1)
+		var ok: bool = float(_mech.get("fist_punch", 0.0)) > 3.0 and float(_mech.get("fist_punch", 0.0)) > float(_mech.get("fist_rest", 9.0)) + 1.0 \
+			and float(_mech.get("fist_wind", 9.0)) < float(_mech.get("fist_rest", 0.0)) and int(m.get("arm_hits", 0)) >= 1 \
+			and int(m.get("parries", 0)) >= 1 and int(m.get("busts", 0)) >= 1 and float(_mech.get("bust_dmg", 0.0)) >= 20.0 \
+			and float(_mech.get("v_early", 9.0)) < 2.2 and float(_mech.get("v_late", 0.0)) > 3.0
+		finish(ok, "the punch didn't go forward (fist_*), or no hit / parry / EMBLEM BUSTER, or no weight (v_early / v_late)")
+
+
+## (screenshots) the moment: freeze the picture (models, animations, bodies) and frame it from the side.
+func _shot_hold(v) -> void:
+	if _pause_in > 0:
+		_pause_in -= 1
+		if _pause_in == 0:
+			g.get_tree().paused = true   # (every tween too: beams and flashes hold; the screenshot timer still runs)
+	var rig = g.game.get("rig")
+	var freeze_at := -1.0
+	var mid := Vector3.ZERO
+	var cam := Vector3.ZERO
+	if Net.lab == "sentai_shot_moves":
+		var me = g._pl(1)
+		var kb = g._pl(_kp())
+		if me == null or kb == null:
+			return
+		if not _held:   # (framed on the hero, the kaiju 2.2 m beyond it: a side view)
+			_mech["cam"] = me.global_position + Vector3(3.8, 0.5, -1.1)
+			_mech["look"] = me.global_position + Vector3(0, -0.05, -1.1)
+		cam = _mech.cam
+		mid = _mech.look
+		freeze_at = MOVE_T0 + float((MOVES.get(_arg("shot-move", "jab"), MOVES.jab) as Array)[1])
+	else:
+		if v.robots.is_empty() or _mech_t0 < 0.0:
+			return
+		var s: Dictionary = g.SQ[0]
+		var f := Vector3(-sin(float(s.yaw)), 0, -cos(float(s.yaw)))
+		var rt := Vector3(-f.z, 0, f.x)
+		if not _mech.has("cam"):
+			_mech["cam"] = (s.pos as Vector3) + rt * 21.0 + f * 4.5 + Vector3.UP * 15.0   # (above the roofs)
+			_mech["look"] = (s.pos as Vector3) + f * 4.5 + Vector3.UP * 7.0
+		cam = _mech.cam
+		mid = _mech.look
+		freeze_at = _mech_t0 + float((MECH.get(_arg("shot-move", "punch"), MECH.punch) as Array)[1])
+	if rig != null:
+		rig.override_xf = Transform3D(Basis(), cam).looking_at(mid, Vector3.UP)
+		rig.override_look = false
+	var swung := Net.lab == "sentai_shot_moves" and _arg("shot-move", "") == "heavy" and int(g.HR.get(1, {}).get("mv", 0)) == 6
+	if not _held and (g._now >= freeze_at or swung):   # (the heavy: held on the very tick it swings, before its boom covers it)
+		_held = true
+		v.frozen = true
+		v.ui.frozen = true
+		v.ui._caps = []
+		v.ui._cap_next = []
+		v.ui._card = {}
+		v.ui._impacts = []
+		v.ui._flash = [Color.WHITE, 0.0]
+		v.ui.queue_redraw()
+		for p in g.players():
+			var ap = p.get("_anim")
+			if ap is AnimationPlayer:
+				var a: AnimationPlayer = ap
+				var want := str(p.get_meta("anim_override", ""))
+				if p.peer_id == 1 and g.HR.has(1) and g.MV_ANIM.has(int(g.HR[1].mv)):
+					want = str(g.MV_ANIM[int(g.HR[1].mv)][0])   # (the server's move this tick: the screen may be a state behind)
+				if p.peer_id == 1 and want != "" and a.has_animation(want):   # (the host's swing at its apex)
+					a.play(want, 0.0)
+					a.seek(a.current_animation_length * float(SHOT_APEX.get(_arg("shot-move", "jab"), 0.45)), true)
+				a.pause()
+			if not p.freeze:
+				g._park(p, true)
+		_pause_in = 1   # (a few frames on: the helmet's anchor catches up with the held pose first)
+		var me1 = g._pl(1)
+		print("SHOT held at %.2f move=%s anim=%s" % [g._now, g.HR.get(1, {}).get("mv", -1), me1.get_meta("anim_override", "") if me1 else ""])
 
 
 # ================================================================== procedural city (procgen.gd)

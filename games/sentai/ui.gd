@@ -39,8 +39,28 @@ func feed(d: Dictionary, my_id: int, ph := 1) -> void:
 	_fed_at = _t
 
 
+## One title card on screen at a time, ever (owner 2026-12-05: they stacked). A new caption waits until the one up
+## has been readable for CAP_MIN (the newest waiting one wins; the same word again is ignored); it clears a special's
+## cut-in band; nothing shows over the FINAL ATTACK's own cut-in, nor once the match is over (the result is the
+## game's own big announcement).
+const CAP_MIN := 0.8
+var _cap_next: Array = []   # a caption waiting for the one on screen
+
+
 func caption(text: String, sub: String, c: Color) -> void:
-	_caps = [[text, sub, c, 0.0]]   # one telop at a time: the newest replaces the last
+	if frozen or not _final.is_empty() or str(st.get("ph", "play")) == "post":
+		return
+	if not _caps.is_empty() and str(_caps[0][0]) == text and float(_caps[0][3]) < cap_t:
+		return
+	if not _caps.is_empty() and float(_caps[0][3]) < CAP_MIN:
+		_cap_next = [text, sub, c, 0.0]
+		return
+	_show_cap([text, sub, c, 0.0])
+
+
+func _show_cap(e: Array) -> void:
+	_caps = [e]
+	_card = {}
 
 
 func flash(c: Color, a: float) -> void:
@@ -57,12 +77,17 @@ func impact(at: Vector2, c: Color, s: float) -> void:
 
 ## A special move's name: a slanted band across the lower screen in the hero's colour.
 func card(text: String, c: Color, mine: bool) -> void:
+	if not _final.is_empty() or (not _caps.is_empty() and float(_caps[0][3]) < cap_t - 0.3) or not _cap_next.is_empty():
+		return   # (a title card is up: the cut-in would stack on it)
 	_card = {"text": text, "c": c, "age": 0.0, "mine": mine}
 
 
 ## The FINAL ATTACK's cut-in: the squad's colours slash across the screen with the saber's name.
 func final_cut(cols: Array, dur: float) -> void:
 	_final = {"cols": cols, "dur": dur, "age": 0.0}
+	_caps = []
+	_cap_next = []
+	_card = {}
 
 
 ## The freeze frame before the boom: the screen holds, inverted, with a white slash across it.
@@ -78,6 +103,12 @@ func _process(dt: float) -> void:
 	for c in _caps:
 		c[3] = float(c[3]) + dt
 	_caps = _caps.filter(func(c): return float(c[3]) < cap_t)
+	if not _cap_next.is_empty() and (_caps.is_empty() or float(_caps[0][3]) >= CAP_MIN):
+		_show_cap(_cap_next)
+		_cap_next = []
+	if str(st.get("ph", "play")) == "post":
+		_caps = []
+		_cap_next = []
 	_flash[1] = maxf(0.0, float(_flash[1]) - dt * 2.5)
 	for i in _impacts:
 		if not hold:

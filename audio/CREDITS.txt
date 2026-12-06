@@ -2,6 +2,7 @@ Sounds and music: Kenney (www.kenney.nl), Creative Commons Zero (CC0).
 kart_engine, kart_skid, kart_horn, kart_beepback, kart_beep, kart_go: synthesized for SmuckoDome (numpy), CC0.
 pb_* (the COSMIC COOKOUT pinball's 28 sounds): synthesized for SmuckoDome (tools/gen_pinball_sfx.py), CC0.
 st_* except st_vo_* (SENTAI vs KAIJU's sound effects): synthesized for SmuckoDome (games/sentai/gen_sfx.py), CC0, with re-processed layers from Kenney's Impact, Sci-Fi, Foley and Voiceover Fighter packs (www.kenney.nl, CC0). Event-by-event list: docs/designs/sentai_kaiju.md.
+SENTAI vs KAIJU music (audio/music/sentai_street.ogg "Cardboard City Brawl", the street fight; games/sentai/theme.ogg "DAI-YARDOH, Combine!", the giant robot battle): composed for SmuckoDome in code by games/sentai/gen_music.py, CC0, rendered with the FluidR3_GM soundfont (Frank Wen, MIT licence, https://deb.debian.org/debian/pool/main/f/fluid-soundfont/).
 st_vo_* (SENTAI vs KAIJU's voices): made with VOICEVOX (voicevox.hiroshiba.jp) by games/sentai/gen_voices.py, used under each voice's terms. Not CC0: anyone reusing these clips must follow the VOICEVOX terms and each voice's own terms (for 青山龍星 / 白上虎太郎 / 玄野武宏 / 麒ヶ島宗麟: virvoxproject.com "VOICEVOXの利用規約") and keep the credits below.
 VOICEVOX:青山龍星
 VOICEVOX:白上虎太郎
