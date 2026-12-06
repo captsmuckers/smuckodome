@@ -163,6 +163,7 @@ classify() {
     tools/*) why "$f -> nothing (a tool the tests don't run; test runners: try them with --dry-run)" ;;
     audio/*|models/*) core=1; why "$f -> core (an asset: every mode loads assets)" ;;
     ui/levels/*) group "$f" "vote cards: vote vote_random + lobby net smoke" vote vote_random net:lobby ;;
+    ui/clips/*) group "$f" "level preview clips (scripts/ui/level_clip.gd): the map vote labs" pregame_map_kart pregame_map_keys vote ;;
     ui/lunch/*) add_mode lunch "$f" ;;
     server/windows/*|export_presets.cfg) why "$f -> nothing (Windows launcher / export only)" ;;
     *) fall="$fall $f" ;;

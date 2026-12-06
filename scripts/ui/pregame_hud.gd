@@ -11,7 +11,9 @@ extends Control
 ## MAP VOTE (pregame "maps", scripts/map_vote.gd): a row of map cards above the keys: picture, name, the head
 ##   count it suits, a vote count bubble; yours has a yellow frame, the one winning right now a green tag (HOST
 ##   when the host locked it), maps that don't suit the head count are dimmed. {move_left}/{move_right} (A/D,
-##   arrows, left stick) move your vote; the host's {sprint} locks it.
+##   arrows, left stick) move your vote; the host's {sprint} locks it. Over the row, the card you're on (your
+##   vote, else the leader) plays its animated preview (scripts/ui/level_clip.gd; a cup: its four tracks in turn,
+##   named in a chip row with the one showing lit; RANDOM: every card's levels).
 
 const UI = preload("res://scripts/ui/theme.gd")
 const Controls = preload("res://scripts/controls.gd")
@@ -38,6 +40,12 @@ var _maps_sig := ""
 var _maps_on := false
 var _pics := {}                 # path -> Texture2D
 const CARD := Vector2(176, 99)  # a map card's picture
+const LevelClip = preload("res://scripts/ui/level_clip.gd")
+const CLIP := Vector2(352, 198)  # the preview over the card row
+var _clip = null
+var _clip_box: VBoxContainer
+var _clip_names: HBoxContainer
+var _clip_sel := ""
 
 
 func _ready() -> void:
@@ -81,6 +89,34 @@ func _ready() -> void:
 	_maps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_maps.add_theme_constant_override("separation", 10)
 	mc.add_child(_maps)
+	# the selected card's animated preview, above the row
+	var pv := CenterContainer.new()
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	pv.offset_left = -640
+	pv.offset_right = 640
+	pv.offset_top = mc.offset_top - CLIP.y - 52
+	pv.offset_bottom = mc.offset_top + 6
+	add_child(pv)
+	_clip_box = VBoxContainer.new()
+	_clip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip_box.add_theme_constant_override("separation", 4)
+	pv.add_child(_clip_box)
+	var cf := PanelContainer.new()
+	cf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cf.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.9), 10, 4, 3, UI.YELLOW), 4, 4))
+	_clip_box.add_child(cf)
+	_clip = LevelClip.new()
+	_clip.custom_minimum_size = CLIP
+	cf.add_child(_clip)
+	_clip.level_changed.connect(_clip_lit)
+	var cn := CenterContainer.new()
+	cn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip_box.add_child(cn)
+	_clip_names = HBoxContainer.new()
+	_clip_names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip_names.add_theme_constant_override("separation", 6)
+	cn.add_child(_clip_names)
 	_keys_box = PanelContainer.new()
 	_keys_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_keys_box.add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.78), 12, 0, 0), 14, 6))
@@ -169,6 +205,7 @@ func show_hud(h: Dictionary) -> void:
 	_keys_box.get_parent().visible = on
 	_maps_on = on and (h.pregame as Dictionary).has("maps")
 	_maps.get_parent().visible = _maps_on
+	_clip_box.get_parent().visible = _maps_on
 	var prac: bool = not on and h.get("practice") is Dictionary
 	_prow.get_parent().visible = prac
 	if not prac:
@@ -322,6 +359,7 @@ func _show_maps(mv: Dictionary, me: int, host: bool) -> void:
 	var n: Dictionary = mv.get("n", {})
 	var mine := str(votes.get(me, votes.get(str(me), "")))
 	var lead := str(mv.get("lead", ""))
+	_show_clip(cs, mine if mine != "" else lead)
 	var lock := str(mv.get("lock", ""))
 	for id in _map_cards:
 		var k: Dictionary = _map_cards[id]
@@ -333,6 +371,42 @@ func _show_maps(mv: Dictionary, me: int, host: bool) -> void:
 		k.tag.get_child(0).text = "HOST" if lock != "" else ("NOW" if id == str(mv.get("cur", "")) and n.is_empty() else "WINNING")
 		var frame := UI.YELLOW if id == mine else (UI.GREEN if lit else UI.INK)
 		(k.panel as PanelContainer).add_theme_stylebox_override("panel", UI._pad(UI.box(Color(0.08, 0.06, 0.14, 0.88), 10, 4 if id == mine or lit else 2, 3, frame), 4, 4))
+
+
+## The preview over the row: card `id`'s clip (a cup: its tracks in turn, named underneath).
+func _show_clip(cs: Array, id: String) -> void:
+	if id == _clip_sel:
+		return
+	_clip_sel = id
+	var mode_id := ""
+	var levels: Array = []
+	var names: Array = []
+	for c in cs:
+		if not (c as Dictionary).has("clip"):
+			continue
+		mode_id = str(c.clip[0])
+		if c.id == id or id == "random":
+			levels += c.clip[1]
+			if c.id == id:
+				names = c.get("tracks", [])
+	for ch in _clip_names.get_children():
+		_clip_names.remove_child(ch)
+		ch.queue_free()
+	for t in names:
+		_clip_names.add_child(_chip(str(t), Color(0.08, 0.06, 0.14, 0.85), UI.CREAM, 13))
+	_clip_box.visible = mode_id != "" and not levels.is_empty()
+	if _clip_box.visible:
+		_clip.show_levels(mode_id, levels)
+	_clip_lit(_clip.current_index())
+
+
+func _clip_lit(i: int) -> void:
+	var k := 0
+	for ch in _clip_names.get_children():
+		var on := k == i
+		(ch as PanelContainer).add_theme_stylebox_override("panel", UI._pad(UI.box(UI.YELLOW if on else Color(0.08, 0.06, 0.14, 0.85), 10, 3, 4), 14, 3))
+		(ch.get_child(0) as Label).add_theme_color_override("font_color", UI.INK if on else UI.CREAM)
+		k += 1
 
 
 func _card(id: String, title: String, pic: Texture2D, range_txt: String, ok: bool) -> Dictionary:

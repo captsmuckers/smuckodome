@@ -146,6 +146,27 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 	return holder
 
 
+## Recolour the surfaces of a placed model whose material is named in `names` (a per-player body colour).
+static func tint(holder: Node, names: Array, c: Color) -> void:
+	if DisplayServer.get_name() == "headless":
+		return   # (nothing draws; the dummy renderer also errors on freeing the copies)
+	for mi in holder.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for k in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(k)
+			if mat == null or not names.has(mat.resource_name):
+				continue
+			var cur: Material = (mi as MeshInstance3D).get_surface_override_material(k)   # (the house-style copy)
+			var src: Material = cur if cur != null else mat
+			var nm := (src as BaseMaterial3D).duplicate() if src is BaseMaterial3D else null
+			if nm == null:
+				continue
+			nm.albedo_color = c
+			(mi as MeshInstance3D).set_surface_override_material(k, nm)
+
+
 ## The scale place() gives a model with bounds b for `fit` (uniform unless stretch).
 static func fit_scale(b: AABB, fit: Vector3, stretch: bool) -> Vector3:
 	var s := Vector3.ONE

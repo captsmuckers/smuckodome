@@ -155,6 +155,8 @@ func _ready() -> void:
 		_show_menu()
 	if opts.has("screenshot"):
 		_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
+	if opts.has("clip"):   # --clip=OUT.jpg: a level's preview clip sheet (scripts/clip_render.gd, tools/level_clips.sh)
+		add_child(preload("res://scripts/clip_render.gd").new(str(opts["clip"]), float(opts.get("clip-delay", 5.0))))
 
 
 ## Command-line server browser (also how the bot tests find lobbies).

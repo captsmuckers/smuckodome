@@ -243,7 +243,7 @@ func ask(pid: int, what: String) -> void:
 		var parts := what.split(":")
 		if host and parts.size() == 3 and MapVote.has_maps(parts[1]):
 			var mid := parts[2]
-			if mid == "" or MapVote.choices_for(parts[1], 0).any(func(c): return c.id == mid):
+			if mid == "" or MapVote.default_ok(parts[1], mid):
 				MapVote.set_default(parts[1], mid)
 				Net.log_line("Default map (%s): %s" % [parts[1], mid if mid != "" else "rotation"])
 		return
@@ -333,7 +333,7 @@ func before_load(id: String) -> void:
 	if game.replay_level == "" and id != "lobby" and MapVote.has_maps(id):
 		var d := MapVote.default_for(id)
 		var n := Net.players.size()
-		if d != "" and MapVote.choices_for(id, n).any(func(c): return c.id == d and c.ok):
+		if d != "" and MapVote.default_ok(id, d, n):
 			game.replay_level = d
 
 
