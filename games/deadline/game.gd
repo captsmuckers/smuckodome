@@ -40,6 +40,7 @@ const META := {
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Crowd = preload("res://games/deadline/crowd.gd")
 const Grid = preload("res://games/deadline/grid.gd")
 const Fx = preload("res://scripts/fx.gd")
@@ -1717,7 +1718,8 @@ func _headshot(p, d: Dictionary) -> bool:
 	if d.k == Crowd.CEO:
 		return false
 	if not p.has_cam:
-		return randf() < BOT_HEAD if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
+		var share := lerpf(0.1, 0.3, BotBrain.skill(p.peer_id)) if _bot_vary() else BOT_HEAD
+		return randf() < share if not Net.is_peer(p.peer_id) or Net.is_bot(p.peer_id) else false
 	var sc: float = float(Crowd.KINDS[d.k][2])
 	var head := Vector3(d.x, float(d.y) + 1.58 * sc, d.z)   # (the zombie models: the head's middle is ~89% of their 1.78 m)
 	if not bool(d.get("legs", true)):   # a CRAWLER's head is low and out in front (crowd.gd LEAN)
@@ -5292,7 +5294,35 @@ func pname_of(pid: int) -> String:
 # ================================================================== bots
 
 ## Test bots (smoke, labs, --bot clients): revive, fight, fix windows, buy, hang out.
+## Bots have no camera (flat aim, aim assist, a share of headshots: _cam_dir / _headshot). In live play each one
+## also gets a skill (scripts/bot_brain.gd, docs/designs/bots.md): an aim that wanders off the target by up to
+## ~16 degrees for a sloppy one (the assist only catches 10), a beat before it opens fire on a new fight, and a
+## headshot share of 10-30 %. Labs keep the tuned squad (deadline_shift / deadline_squad: the CoD curve)
+## unless --deadline-bot-skill.
 func bot_input(pid: int, t: float) -> Dictionary:
+	var out := _bot_input_raw(pid, t)
+	if out.is_empty() or not _bot_vary():
+		return out
+	var sk := BotBrain.skill(pid)
+	var bm := BotBrain.mem(self, pid)
+	var firing := (int(out.get("b", 0)) & 4) != 0
+	if firing:
+		if _now - float(bm.get("fire_last", -9.0)) > 1.5:
+			bm["fire_from"] = _now + BotBrain.reaction(pid)   # a new fight: a beat to react
+		bm["fire_last"] = _now
+		if _now < float(bm.get("fire_from", 0.0)):
+			out["b"] = int(out.b) & ~4
+		var a: Vector3 = out.get("a", Vector3.ZERO)
+		if a.length() > 0.1:
+			out["a"] = a.rotated(Vector3.UP, sin(_now * 0.9 + float(pid % 97)) * (1.0 - sk) * 0.45)
+	return out
+
+
+func _bot_vary() -> bool:
+	return Net.lab == "" or "--deadline-bot-skill" in OS.get_cmdline_user_args()
+
+
+func _bot_input_raw(pid: int, t: float) -> Dictionary:
 	var p = game.players_by_peer.get(pid)
 	if p == null or not pl.has(pid):
 		return {}
@@ -5363,7 +5393,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if nfarm >= 8 and tp.distance_to(pos) < 10.0:
 			if tp.distance_to(pos) < 1.2:
 				if tick:
-					buttons.press(pid, "m", "trap.0")
+					_bot_press(pid, s, "trap.0")
 			else:
 				_bwhy = "trap"
 				out.m = _bot_go(pos, tp)
@@ -5399,8 +5429,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		var sp := _bot_spot(mine)
 		if sp.distance_to(pos) < 1.1:
 			if tick:
-				_bot_free_hand(s, mine)
-				buttons.press(pid, "m", mine)
+				_bot_press(pid, s, mine)
 		else:
 			_bwhy = "take"
 			out.m = _bot_go(pos, sp)
@@ -5447,8 +5476,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				var gp2: Vector2 = g2[0]
 				if gp2.distance_to(pos) < 1.1:
 					if tick:
-						_bot_free_hand(s, str(g2[1]))
-						buttons.press(pid, "m", str(g2[1]))
+						_bot_press(pid, s, str(g2[1]))
 				else:
 					_bwhy = "goal " + str(g2[1])
 					out.m = _bot_go(pos, gp2)
@@ -5498,8 +5526,7 @@ func bot_input(pid: int, t: float) -> Dictionary:
 			if str(goal[1]) == "slap":
 				out.b = 4 if tick else 0
 			elif tick:
-				_bot_free_hand(s, str(goal[1]))
-				buttons.press(pid, "m", str(goal[1]))   # (the server path: a bot "aims and clicks")
+				_bot_press(pid, s, str(goal[1]))   # (the server path: a bot "aims and clicks")
 		else:
 			_bwhy = "goal " + str(goal[1])
 			out.m = _bot_go(pos, gp)
@@ -5842,6 +5869,46 @@ func _bot_nade_ok(pos: Vector2, zp: Vector2) -> bool:
 
 
 ## Where a bot stands to press a button (flat; 1 m out from its face).
+## A bot presses a world button the way a person would: only when it could work (in reach and sight, enabled,
+## affordable, the box not busy with someone else's spin), and never twice in a row after a refusal (it used to
+## press every other tick, and the server log filled with "refused ... (rate)" / "(sight)" lines).
+func _bot_press(pid: int, s: Dictionary, bid: String) -> void:
+	var bm := BotBrain.mem(self, pid)
+	var key := "press_" + bid
+	if _now < float(bm.get(key, -9.0)):
+		return
+	if not _bot_press_ok(pid, s, bid):
+		bm[key] = _now + 2.0
+		return
+	_bot_free_hand(s, bid)
+	var why: String = buttons.press(pid, "m", bid)
+	bm[key] = _now + (0.6 if why == "" else 3.0)
+
+
+func _bot_press_ok(pid: int, s: Dictionary, bid: String) -> bool:
+	var p = game.players_by_peer.get(pid)
+	if p == null:
+		return false
+	var key := _bkey(bid)
+	var at: Vector3 = buttons.pos_of(key)
+	if not at.is_finite() or p.global_position.distance_to(at) > WorldButtons.REACH - 0.1 or not buttons.sight(p, at, key):
+		return false
+	if not button_enabled(pid, bid):
+		return false
+	if bid.begins_with("box."):
+		var bo := _box_at(int(bid.get_slice(".", 1)))
+		if bo.is_empty():
+			return false
+		match str(bo.state):
+			"offer":
+				return int(bo.owner) == pid   # (my present: take it)
+			"idle":
+				return int(s["$"]) >= box_price() or int(s.get("free_spin", 0)) > 0
+			_:
+				return false   # spinning or moving: busy
+	return true
+
+
 func _bot_spot(bid: String) -> Vector2:
 	var at: Vector3 = buttons.spot_for(_bkey(bid), 1.0)
 	return Vector2(at.x, at.z) if at.is_finite() else Vector2.ZERO

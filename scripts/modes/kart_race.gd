@@ -11,6 +11,7 @@ extends "res://scripts/modes/mode.gd"
 ## human takes it (the race's overtime). Up to 16 karts: four columns on the grid from 9.
 
 const Fx = preload("res://scripts/fx.gd")
+const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Audio = preload("res://scripts/audio.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const KD = preload("res://scripts/modes/kart/kart_drive.gd")   # the arcade handling (server + own-kart prediction)
@@ -732,7 +733,7 @@ func _new_racer(p, cpu: bool) -> Dictionary:
 		"drift": false, "drift_dir": 0.0, "charge": 0.0, "drift_lvl": 0, "drift_fx": 0.0, "spin_t": 0.0, "jet_t": 0.0,
 		"stuck_t": 0.0, "stuck_prog": 0.0, "respawns": 0, "pies_hit": 0, "spun": 0, "drifts": 0, "items": 0,
 		"last_raw": Vector2.ZERO, "last_w": Vector2(99, 99), "surface": "road", "sc": -1, "rank": idx,
-		"lane": randf_range(-2.8, 2.8), "skill": randf_range(0.9, 0.97), "route_i": 0, "route": [], "narrow": [],
+		"lane": randf_range(-2.8, 2.8), "skill": _cpu_pace(p.peer_id), "route_i": 0, "route": [], "narrow": [],
 		"sc_take": [], "bot_t": randf_range(1.0, 3.0), "prev_b": 0, "max_v": 0.0, "shield_t": 0.0, "ring": null,
 		"slick_t": 0.0, "fined_t": 0.0, "bdrift": 0.0, "shortcuts": 0, "lap_times": [],
 		"c": KD.new_state(BASE_SPEED), "inp": {}, "kin_q": [], "kin_seq": 0, "kin_last": [Vector2.ZERO, 0], "kin_t": -9.0,
@@ -1025,7 +1026,7 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 		c.base_top = c.top
 		c.grip_k = 1.0
 		c.steer_k = 1.0
-		if r.cpu:
+		if _ai(r):
 			_bot_drive(r, dt)
 		else:
 			_human_drive(r, dt, false)
@@ -1034,7 +1035,7 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	var n := racers.size()
 	var f := float(r.rank) / float(maxi(1, n - 1)) if n > 1 else 0.5
 	var spd := BASE_SPEED * (1.0 + 0.06 * f)
-	if r.cpu:
+	if _ai(r):   # (a bot in a person's seat races at a CPU's pace too: on a person's speed it won every cup)
 		spd = BASE_SPEED * r.skill * _cpu_band(r)
 	r.fined_t = maxf(0.0, r.fined_t - dt)
 	if r.fined_t > 0.0:
@@ -1068,7 +1069,7 @@ func _racer_tick(r: Dictionary, dt: float) -> void:
 	T.on_kart(r, pos)
 	_pads(r, pos, dt)
 	_draft(r, dt)
-	if r.cpu:
+	if _ai(r):
 		_bot_drive(r, dt)
 	else:
 		_human_drive(r, dt)
@@ -1095,7 +1096,7 @@ func _cpu_band(r: Dictionary) -> float:
 	var best_h := -1e9
 	var worst_h := 1e9
 	for o in racers:
-		if not o.cpu:
+		if not _ai(o):   # (people only: a bot in a seat is rubber-banded like a CPU)
 			best_h = maxf(best_h, o.prog)
 			worst_h = minf(worst_h, o.prog)
 	if best_h < -1e8:
@@ -1744,6 +1745,29 @@ func own_kart():
 
 
 # ------------------------------------------------------------------ CPU neighbours
+## Driven by the CPU brain: the neighbours, and --bot clients / server bots in a person's seat (they used to
+## send random inputs: docs/designs/bots.md).
+func _ai(r: Dictionary) -> bool:
+	return r.cpu or Net.is_bot(int(r.pid))
+
+
+## Skill (scripts/bot_brain.gd) shows in live races; labs keep the tuned CPUs unless --kart-bot-skill.
+func _bot_vary() -> bool:
+	return Net.lab == "" or "--kart-bot-skill" in OS.get_cmdline_user_args()
+
+
+func _bot_sk(r: Dictionary) -> float:
+	if not r.has("_sk"):
+		r["_sk"] = BotBrain.skill(int(r.pid)) if _bot_vary() else 0.75
+	return float(r._sk)
+
+
+## A CPU's top-speed share: 0.89 (sloppy) .. 0.97 (sharp) in live races, the old 0.9-0.97 spread in labs.
+func _cpu_pace(pid: int) -> float:
+	if not _bot_vary():
+		return randf_range(0.9, 0.97)
+	return lerpf(0.89, 0.965, BotBrain.skill(pid)) + randf_range(-0.005, 0.005)
+
 
 ## Decide again (each lap) which shortcuts to take, and build the route.
 func _reroll(r: Dictionary, main_only := false) -> void:
@@ -1754,6 +1778,8 @@ func _reroll(r: Dictionary, main_only := false) -> void:
 			pr = 1.0 if r.lab_sc and pr > 0.0 else 0.0
 		if main_only:
 			pr = 0.0
+		elif not r.has("lab_sc") and _bot_vary():
+			pr = minf(1.0, pr * lerpf(0.4, 1.4, _bot_sk(r)))   # sharp drivers know the shortcuts
 		take.append(randf() < pr)
 	r.sc_take = take
 	var out: Array = []
@@ -1845,7 +1871,7 @@ func _bot_drive(r: Dictionary, dt: float) -> void:
 	r.bot_t -= dt
 	if (r.item != "" and r.bot_t <= 0.0) or (r.item != "" and _bot_item_now(r)):
 		b = 4
-		r.bot_t = randf_range(1.5, 4.0)
+		r.bot_t = randf_range(1.5, 4.0) * (lerpf(0.6, 2.2, _bot_sk(r)) if _bot_vary() else 1.0)   # (sloppy: fire it off; sharp: wait for a shot)
 	if r.has("lab_mv"):
 		to = r.lab_mv
 	# Steer for the aim point (positive angle = it's to our right): a P term on the heading error, damped by
@@ -1853,6 +1879,8 @@ func _bot_drive(r: Dictionary, dt: float) -> void:
 	var err := fw.angle_to(to.normalized()) if to.length() > 0.1 else 0.0
 	var turning := -float(c.yaw_w)   # (+ = turning right)
 	var steer := clampf(err * 2.6 - turning * 0.18, -1.0, 1.0)
+	if _bot_vary():
+		steer = clampf(steer + sin(_clock * 1.7 + float(r.pid)) * (1.0 - _bot_sk(r)) * 0.14, -1.0, 1.0)   # a less tidy line
 	var thr := 1.0
 	if absf(err) > 1.1 and spd > 7.0:
 		thr = 0.3   # way off line (knocked sideways): lift and turn
@@ -1875,6 +1903,9 @@ func _bot_drive(r: Dictionary, dt: float) -> void:
 		if keep:
 			drift_btn = true
 			steer = dir * clampf(into * 4.0 + 0.15, -1.0, 1.0)
+	elif can_hop and absf(ahead) > 0.8 and err * signf(ahead) > 0.08 and float(r.get("bot_hop_cd", 0.0)) <= 0.0 \
+			and _bot_vary() and randf() > 0.25 + 0.75 * _bot_sk(r):
+		r["bot_hop_cd"] = 1.5   # (a sloppy driver just takes the corner, no drift)
 	elif can_hop and absf(ahead) > 0.8 and err * signf(ahead) > 0.08 and float(r.get("bot_hop_cd", 0.0)) <= 0.0:
 		hop = true
 		drift_btn = true
