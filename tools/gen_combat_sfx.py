@@ -444,6 +444,35 @@ def gen_dl():
         write("dl_powerup", i + 1, kenney("Audio/Audio/" + n), -6.0)
 
 
+def gen_dl2():
+    """Deadline 2026-12-06 (pure synthesis, no zip): rebuilding a window, the elevator, the break countdown."""
+    for i in range(3):   # a board hammered home: a woody knock, the nail's ping, a low thump
+        knock = env_exp(bp(noise(0.12), 1500 + 200 * i, 3.0), 0.025, 0.001)
+        ping = env_exp(osc(0.2, 3100 + 170 * i), 0.03, 0.001)
+        thump = env_exp(osc(0.18, lambda tt, i=i: 160 * math.exp(-tt * 18) + 70 + 6 * i), 0.05, 0.001)
+        clack = env_exp(bp(noise(0.08), 900, 2.0), 0.03, 0.001)
+        write("dl_hammer", i + 1, mix((clack, 0, 0.5), (knock, 0.05, 1.0), (ping, 0.05, 0.25), (thump, 0.05, 0.9)), -3.0)
+    # the elevator's here: a rising two-tone ding
+    up = mix((bell(1.4, 880.0, 0.9), 0, 1.0), (bell(1.6, 1318.5, 1.0), 0.32, 1.0))
+    write("dl_el_arrive", 1, up, -5.0)
+    # leaving soon: a falling two-tone and a short buzzer
+    buzz = env_ad(lp(osc(0.5, 220, "square"), 1400), 0.01, 0.5)
+    dn = mix((bell(1.2, 1318.5, 0.8), 0, 1.0), (bell(1.4, 880.0, 0.9), 0.3, 1.0), (buzz, 0.9, 0.35), (buzz, 1.5, 0.35))
+    write("dl_el_leave", 1, dn, -5.0)
+    # the doors: a heavy rumble and a thud at the end
+    rum = swell(lp(noise(1.0), 260), 0.5)
+    thud = env_exp(osc(0.3, lambda tt: 90 * math.exp(-tt * 10) + 45), 0.08, 0.002)
+    write("dl_el_doors", 1, mix((rum, 0, 1.0), (thud, 0.9, 1.2)), -6.0)
+    # the break's last seconds: a clock tick (two variants: tick, tock)
+    for i in range(2):
+        tk = env_exp(bp(noise(0.05), 2600 - 700 * i, 6.0), 0.006, 0.0005)
+        write("dl_tick", i + 1, mix((tk, 0, 1.0), (env_exp(osc(0.06, 1200 - 300 * i), 0.01, 0.0005), 0, 0.4)), -6.0)
+    # the shift bell: a factory bell ringing for a second
+    b = bell(1.6, 1046.5, 0.7, ((1, 1.0), (2.4, 0.6), (3.9, 0.35), (5.6, 0.2)))
+    b = [v * (0.6 + 0.4 * math.sin(2 * math.pi * 22 * (k / SR))) for k, v in enumerate(b)]
+    write("dl_bell", 1, b, -4.0)
+
+
 # ------------------------------------------------------------------ kart, casino
 
 def gen_kart():
@@ -495,5 +524,5 @@ def gen_casino():
 if __name__ == "__main__":
     which = sys.argv[2:] or ["lw", "dl", "kart", "casino"]
     for w in which:
-        {"lw": gen_lw, "dl": gen_dl, "kart": gen_kart, "casino": gen_casino}[w]()
+        {"lw": gen_lw, "dl": gen_dl, "dl2": gen_dl2, "kart": gen_kart, "casino": gen_casino}[w]()
         print("done", w)

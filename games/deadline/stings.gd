@@ -36,6 +36,10 @@ static func get_sound(name: String) -> AudioStreamWAV:
 		"head":
 			total = 0.25
 			notes = [[2600.0, 0.0, 0.22, 0.3, "bell"], [1300.0, 0.0, 0.05, 0.3, "click"]]
+		"headhit":
+			# a headshot that didn't kill: a bright metallic tink over the tick (its own cue, owner 2026-12-06)
+			total = 0.18
+			notes = [[3400.0, 0.0, 0.16, 0.26, "bell"], [1900.0, 0.0, 0.04, 0.3, "click"]]
 		"box":
 			# the Secret Santa's music box, 4 s (the roll's length)
 			total = 4.0

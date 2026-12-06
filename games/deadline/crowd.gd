@@ -789,6 +789,7 @@ func _make_visual(id: int, k: int) -> Dictionary:
 		if not aps.is_empty():
 			v.ap = aps[0]
 			var ap: AnimationPlayer = v.ap
+			strip_root(ap)
 			for logical in ["walk", "run", "idle", "crawl"]:
 				var c := _clip(v, logical)
 				if c != "" and ap.get_animation(c).loop_mode == Animation.LOOP_NONE:
@@ -825,6 +826,27 @@ func _make_visual(id: int, k: int) -> Dictionary:
 			env.add_child(b)
 		v.env = env
 	return v
+
+
+## The zombie clips carry root motion in the hips (the office worker's Walk drifts up to 1.3 m forward, then
+## snaps back; Crawl 2 m): the model wandered ahead of where the coworker IS on the server, so a person aiming at
+## the body they see missed (owner 2026-12-06: "bullets aren't going where I aim"). Flatten the hips' x / z to
+## their first key in every clip but the deaths (once per Animation resource; the models share them).
+static func strip_root(ap: AnimationPlayer) -> void:
+	for nm in ap.get_animation_list():
+		var a: Animation = ap.get_animation(nm)
+		if a == null or a.has_meta("dl_rooted") or str(nm).to_lower().contains("die"):
+			continue
+		a.set_meta("dl_rooted", true)
+		for t in a.get_track_count():
+			if a.track_get_type(t) != Animation.TYPE_POSITION_3D or not str(a.track_get_path(t)).to_lower().ends_with("hips"):
+				continue
+			if a.track_get_key_count(t) == 0:
+				continue
+			var k0: Vector3 = a.track_get_key_value(t, 0)
+			for k in a.track_get_key_count(t):
+				var v: Vector3 = a.track_get_key_value(t, k)
+				a.track_set_key_value(t, k, Vector3(k0.x, v.y, k0.z))
 
 
 ## Shared meshes / materials for the per-coworker bits (eyes, pustules): new ones per coworker were new GPU
