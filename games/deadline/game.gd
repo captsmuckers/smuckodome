@@ -57,8 +57,8 @@ const REGEN_T := 4.0            # no hits for this long = health back
 const BLEED_T := 30.0
 const REVIVE_T := 4.0
 const REVIVE_R := 1.6
-const BREAK_T := 22.0           # (owner 2026-12-06: "more time between levels with a timer": time to buy, rebuild,
-                                # revive and move; was CoD's ~10 s. A countdown by the HUD clock, ticks at 5 s, a bell)
+const BREAK_T := 60.0           # (owner 2026-12-06: "minimum 60 seconds between deadline levels"; was 22 s, before
+                                # that CoD's ~10 s. Time to buy, rebuild, revive and move. A countdown by the HUD clock, ticks at 5 s, a bell)
 const FIRST_BREAK := 12.0
 const BOT_READY_T := 6.0        # a squad of only bots (labs, a solo bot match) starts the next hour this far into it
 const SPAWN_DELAY := 2.0        # (CoD: 2 s between spawns in round 1, x0.95 a round, never under SPAWN_MIN)
