@@ -6,7 +6,9 @@ extends RefCounted
 ##   2. building game.replay_level in its build_static() when that is one of its level ids (paintball,
 ##      kart and hot tub already do: it's the practice round's "same level again" hook),
 ##   3. returning the built id from level_key().
-## Today: Backyard Paintball (5 maps) and Cul-de-sac Cup (3 tracks).
+## Today: Backyard Paintball (5 maps) and Cul-de-sac Cup (its CUPS: 3 cups of 4 tracks; a single track is a
+## host DEFAULT MAP only, default_choices()). Each card also names its animated preview: "clip" = [mode, [levels]]
+## (scripts/ui/level_clip.gd plays them; a cup's card plays its four tracks in turn).
 ## Flow: the mode loads its usual pick (the host's DEFAULT map if set, else its own rotation); the pre-game
 ## shows a row of map cards. {move_left}/{move_right} (A/D, arrows, left stick) move your vote along the
 ## maps that suit the head count plus RANDOM; the host's {sprint} (Shift / LB) LOCKS the host's map for
@@ -54,14 +56,31 @@ static func _base(mode_id: String) -> Array:
 			for id in Maps.ORDER:
 				var r: Array = Maps.range_of(id)
 				out.append({"id": id, "name": str(Maps.make(id).name), "pic": "res://ui/levels/paintball_%s.png" % id,
-					"lo": r[0], "hi": r[1]})
-		"kart":   # Cul-de-sac Cup: its tracks (any head count: the grid takes 16)
-			for id in KartRace.TRACK_IDS:
-				var tr = KartRace.TRACKS[id].new()
-				tr.define()
-				out.append({"id": id, "name": str(tr.title), "pic": "res://ui/levels/kart_%s.png" % id, "lo": 1, "hi": 16})
+					"lo": r[0], "hi": r[1], "clip": ["paintball", [id]]})
+		"kart":   # Cul-de-sac Cup: its cups (any head count: the grid takes 16)
+			for c in KartRace.CUPS:
+				out.append({"id": c.id, "name": str(c.name), "pic": "res://ui/levels/kart_%s.png" % c.id, "lo": 1, "hi": 16,
+					"clip": ["kart", c.tracks.duplicate()], "tracks": c.tracks.map(func(t): return KartRace._title_of(t))})
 	_base_cache[mode_id] = out
 	return out
+
+
+## The host's DEFAULT MAP choices: the vote's cards plus levels only a host can pick (kart: one single track).
+static func default_choices(mode_id: String) -> Array:
+	var out: Array = choices_for(mode_id, 0)
+	if mode_id == "kart":
+		for id in KartRace.TRACK_IDS:
+			out.append({"id": id, "name": KartRace._title_of(id), "pic": "res://ui/levels/kart_%s.png" % id, "lo": 1, "hi": 16,
+				"ok": true, "single": true, "clip": ["kart", [id]]})
+	return out
+
+
+## Is `id` a DEFAULT MAP that suits `players` (0 = any)?
+static func default_ok(mode_id: String, id: String, players := 0) -> bool:
+	for c in default_choices(mode_id):
+		if c.id == id:
+			return players <= 0 or (players >= int(c.lo) and players <= int(c.hi)) or not choices_for(mode_id, players).any(func(x): return x.ok)
+	return false
 
 
 static func has_maps(mode_id: String) -> bool:

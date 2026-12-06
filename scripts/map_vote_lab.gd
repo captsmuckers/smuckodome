@@ -14,7 +14,7 @@ extends RefCounted
 ##     reload loads the default; no votes keeps it.
 ##   pregame_map_6v6: 12 in the roster: the small map is greyed, the big ones open; the vote picks the MALL;
 ##     12 bodies on the MALL after the switch.
-##   pregame_map_kart (in kart): Cul-de-sac Cup's tracks are cards; votes, RANDOM rolls, the host's lock wins.
+##   pregame_map_kart (in kart): Cul-de-sac Cup's cups are cards; votes, RANDOM rolls, the host's lock wins.
 ##   pregame_map_preview: the fly-over follows the vote: SITE leads for 1 s, a tie flips the lead to the CUL-DE-SAC
 ##     (no reload on a flicker), SITE leads again and after 2 s the mode reloads on SITE mid-pre-game: still the
 ##     pre-game, the clock kept running (not reset), ready-ups, votes and teams carried over; the host's start then
@@ -117,10 +117,11 @@ func tick(dt: float) -> void:
 		"pregame_map_shot":   # (not a test: a screenshot run's votes, --screenshot)
 			pg.t = 24.0
 			if clock < 0.1:
-				pg.ask(901, "map:site")
-				pg.ask(902, "map:site")
+				var kart: bool = game.mode_id == "kart"   # (kart: the cup cards and the cup's preview)
+				pg.ask(901, "map:" + ("cup_inferno" if kart else "site"))
+				pg.ask(902, "map:" + ("cup_inferno" if kart else "site"))
 				pg.ask(903, "map:random")
-				pg.ask(1, "map:culdesac")
+				pg.ask(1, "map:" + ("cup_thunder" if kart else "culdesac"))
 				pg.ask(902, "ready")
 
 
@@ -323,7 +324,7 @@ func _kart_lab() -> void:
 		pg.ask(1, "start"))
 	if phase == 2 and game._state == "play" and clock > 2.0:
 		phase = 3
-		var ids := ["court", "park", "alley"]
+		var ids: Array = preload("res://scripts/modes/kart_race.gd").CUPS.map(func(c): return c.id)   # (the cups are the cards)
 		finish(log.cards == ids and not log.names.has("") and log.pics and log.vote_lead_ok
 			and log.rolls.size() >= 2 and log.rolls.all(func(r): return ids.has(r))
 			and log.locked == log.target and pg.cur_map() == log.target and log.get("switched_to", "") == log.target)

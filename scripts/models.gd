@@ -148,6 +148,8 @@ static func place(parent: Node, name: String, pos: Vector3, fit := Vector3.ZERO,
 
 ## Recolour the surfaces of a placed model whose material is named in `names` (a per-player body colour).
 static func tint(holder: Node, names: Array, c: Color) -> void:
+	if DisplayServer.get_name() == "headless":
+		return   # (nothing draws; the dummy renderer also errors on freeing the copies)
 	for mi in holder.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		if mesh == null:

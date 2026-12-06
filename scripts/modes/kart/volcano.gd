@@ -92,14 +92,13 @@ func _ramp() -> void:
 func _volcano() -> void:
 	var c := Vector2(-40, -30) * S
 	claim(c, 34.0)
-	for k in 7:
-		var r := 30.0 - k * 4.0
-		Build.cyl(m, r, 6.0, w3(c, 3.0 + k * 6.0), ROCK.lightened(0.02 * k))
+	Build.cyl(m, 29.0, 4.0, w3(c, 2.0), ROCK)   # (the solid foot; the cone above is out of reach)
+	cone(30.0, 5.0, 42.0, w3(c), ROCK.lightened(0.04))
 	glow(Vector3(5.0, 0.4, 5.0), w3(c, 42.5), Color(1.0, 0.5, 0.1), 45.0, 4.0)
 	light(w3(c, 46.0), Color(1.0, 0.45, 0.15), 40.0, 4.0)
 	for k in 6:
 		var a := k * TAU / 6.0 + 0.4
 		var d := Vector2(cos(a), sin(a))
 		for j in 6:
-			var rr := 7.0 + j * 4.0
+			var rr := 30.0 - 25.0 * (41.0 - j * 6.0) / 42.0 + 0.4   # (on the cone's surface)
 			glow(Vector3(1.2, 0.5, 4.5), w3(c + d * rr, 41.0 - j * 6.0), Color(1.0, 0.35, 0.05), rad_to_deg(yaw_of(d)), 2.5)

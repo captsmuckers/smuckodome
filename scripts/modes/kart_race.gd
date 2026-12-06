@@ -280,8 +280,9 @@ func _apply_look(lk: Dictionary) -> void:
 					sm.set_shader_parameter(keys[k], lk[k])
 		env.ambient_light_energy = float(lk.get("ambient", env.ambient_light_energy))
 		env.fog_light_color = lk.get("fog", env.fog_light_color)
-		env.fog_depth_begin = float(lk.get("fog_begin", env.fog_depth_begin))
-		env.fog_depth_end = float(lk.get("fog_end", env.fog_depth_end))
+		if not OS.get_cmdline_user_args().has("--clear-air"):   # (overview pictures keep the haze pushed back)
+			env.fog_depth_begin = float(lk.get("fog_begin", env.fog_depth_begin))
+			env.fog_depth_end = float(lk.get("fog_end", env.fog_depth_end))
 		env.tonemap_exposure = float(lk.get("exposure", env.tonemap_exposure))
 		_look_saved["env"] = saved
 	for l in get_tree().get_nodes_in_group("main_sun"):
@@ -818,6 +819,8 @@ func server_tick(dt: float) -> void:
 			timed_out = true
 			state = "done"
 			game.announce("TIME", true)
+	if _clock > 3.0 and _clock - dt <= 3.0 and not cup.is_empty() and OS.get_cmdline_user_args().has("--standings-shot"):
+		_standings_shot()   # (screenshots: a made-up race 2 result on the board)
 	if state == "done" and not cup.is_empty() and not practicing:
 		_cup_race_over()
 	elif state == "standings":
@@ -873,6 +876,20 @@ func _cup_race_over() -> void:
 	for pid in Net.audience():
 		if pid != 1:
 			rpc_id(pid, "_c_standings", d)
+
+
+## --standings-shot (with --cup=<id>, --screenshot): the board after a made-up race 2.
+func _standings_shot() -> void:
+	cup.race = 1
+	var gained := {}
+	for i in racers.size():
+		var k := str(racers[i].pid)
+		gained[k] = CUP_POINTS[(i + 2) % racers.size()]
+		cup.pts[k] = int(gained[k]) + CUP_POINTS[i]
+		cup.names[k] = racers[i].name
+		cup.cpu[k] = racers[i].cpu
+		cup.places[k] = [i + 1, (i + 2) % racers.size() + 1]
+	_c_standings(standings(gained))
 
 
 ## The standings board's data: the cup, the race just run, the next track, and a row per racer by points.

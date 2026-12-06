@@ -35,8 +35,8 @@ func define() -> void:
 	lamp_color = Color(0.75, 0.85, 1.0)
 	look = {"top": Color(0.01, 0.01, 0.04), "horizon": Color(0.12, 0.06, 0.2), "haze": Color(0.35, 0.12, 0.3),
 		"ground": Color(0.05, 0.05, 0.07), "clouds": 0.25, "cloud_lit": Color(0.25, 0.15, 0.35), "cloud_shade": Color(0.05, 0.04, 0.1),
-		"sky_energy": 0.6, "ambient": 0.32, "sun": 0.25, "sun_color": Color(0.55, 0.6, 1.0), "sun_rot": Vector3(-50, 120, 0),
-		"fog": Color(0.12, 0.06, 0.18), "fog_begin": 40.0, "fog_end": 240.0, "exposure": 1.25}
+		"sky_energy": 0.7, "ambient": 0.5, "sun": 0.35, "sun_color": Color(0.55, 0.6, 1.0), "sun_rot": Vector3(-50, 120, 0),
+		"fog": Color(0.12, 0.06, 0.18), "fog_begin": 40.0, "fog_end": 240.0, "exposure": 1.4}
 
 
 func _is_ring(i: int) -> bool:
@@ -51,7 +51,7 @@ func build_scene() -> void:
 	rng.seed = 7201
 	var k := [0]
 	# towers both sides, each with a neon sign over the street and lit window strips
-	along_road(W * 0.5 + 10.0, 14.0, func(p: Vector2, face: Vector2, _f: Vector2):
+	along_road(W * 0.5 + CLEAR + 8.5, 14.0, func(p: Vector2, face: Vector2, _f: Vector2):
 		if p.distance_to(RING_C) < RING_R + W + 14.0:
 			return
 		var w := rng.randf_range(10.0, 13.0)

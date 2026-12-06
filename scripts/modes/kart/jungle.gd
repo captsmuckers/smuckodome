@@ -53,7 +53,8 @@ func build_scene() -> void:
 		elif block(p, Vector3(1.3, h, 1.3), RUIN):
 			Build.box(m, Vector3(1.5, 0.3, 1.5), w3(p, h + 0.15), MOSS, Vector3.ZERO, false))
 	# the jungle: tall trees thick round the outside, ferns everywhere
-	scatter(rng, 130, 120)
+	scatter(rng, 160, 140, extent().grow(26.0))   # (thick near the road)
+	scatter(rng, 120, 60)
 	# the stone block's slot in the wall
 	block(Vector2(-16.5, -34), Vector3(12, 5, 3), RUIN, 0.0, true)
 	block(Vector2(-16.5, -22), Vector3(12, 5, 3), RUIN, 0.0, true)

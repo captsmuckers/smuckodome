@@ -48,6 +48,8 @@ var _start_shown := "" # the tile shown when the host last pressed Start now
 var _d_vote: Button = null
 var _mouse_t := -10000         # msec of the last mouse click on a tile (a mouse re-click selects, never votes)
 var _d_img: TextureRect
+var _d_clip = null                    # scripts/ui/level_clip.gd over _d_img (modes with a map vote)
+const LevelClip = preload("res://scripts/ui/level_clip.gd")
 var _d_name: Label
 var _d_tag: Label
 var _d_goal: Label
@@ -316,6 +318,10 @@ func _details() -> Control:
 	_d_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_d_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	v.add_child(_d_img)
+	_d_clip = LevelClip.new()   # a mode with maps: the animated preview of the host's DEFAULT MAP over the picture
+	_d_clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_d_clip.visible = false
+	_d_img.add_child(_d_clip)
 	_d_name = _label("", 26, UI.INK, true)
 	_d_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_d_name)
@@ -425,6 +431,7 @@ func _show(id: String) -> void:
 		_d_how.text = "If Random gets the most votes, the lobby picks a game%s at random that fits this many players. It never picks the game you just played%s." % ["" if f == "all" else " from the %s filter" % _chip_name(f), ", or a LONG game" if f == "all" else ""]
 		_d_votes.text = _voters_text(rid)
 		_d_map.visible = false
+		_d_clip.visible = false
 		return
 	var title := ""
 	var kind := ""
@@ -440,7 +447,9 @@ func _show(id: String) -> void:
 		for b in _d_types.get_children():
 			UI.paint(b, UI.YELLOW if "towers:" + str(b.name) == tv else UI.PAPER, UI.INK, 15)
 	_d_map.visible = Net.i_am_host() and MapVote.has_maps(id)
-	if _d_map.visible:
+	_d_clip.visible = false
+	_d_map_sig = ""
+	if MapVote.has_maps(id):   # (everyone sees the clip; only the host has the button)
 		_paint_default(id, default_map(id))
 	var card: Dictionary = Intros.card(card_id)
 	_d_img.texture = _picture(id)
@@ -597,7 +606,7 @@ var _def_sent_t := 0
 
 ## The next DEFAULT map on a click: ROTATION, then each map in turn.
 func next_default(mode_id: String) -> String:
-	var ids: Array = [""] + MapVote.choices_for(mode_id, 0).map(func(c): return str(c.id))
+	var ids: Array = [""] + MapVote.default_choices(mode_id).map(func(c): return str(c.id))
 	return ids[(ids.find(default_map(mode_id)) + 1) % ids.size()]
 
 
@@ -609,10 +618,15 @@ func _paint_default(mode_id: String, id: String) -> void:
 		return
 	_d_map_sig = mode_id + ":" + id
 	var nm := "ROTATION"
-	for c in MapVote.choices_for(mode_id, 0):
+	var levels: Array = []
+	for c in MapVote.default_choices(mode_id):
 		if c.id == id:
 			nm = str(c.name)
+		if (id == "" and not c.get("single", false)) or c.id == id:
+			levels += c.clip[1]
 	_d_map.text = "MAP: " + nm
+	_d_clip.show_levels(MapVote.choices_for(mode_id, 0)[0].clip[0], levels)   # (the picked map's clip; ROTATION: all of them)
+	_d_clip.visible = true
 	UI.paint(_d_map, UI.YELLOW if id != "" else UI.PAPER, UI.INK, 15)
 
 

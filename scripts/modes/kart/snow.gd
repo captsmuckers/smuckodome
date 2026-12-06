@@ -77,8 +77,9 @@ func build_scene() -> void:
 	for k in 10:
 		var a := k * TAU / 10.0
 		var c := extent().get_center() + Vector2(cos(a), sin(a)) * 260.0
-		Build.cyl(m, 70.0, 60.0, w3(c, 30.0), Color(0.55, 0.58, 0.64), Vector3.ZERO, false)
-		Build.cyl(m, 40.0, 30.0, w3(c, 75.0), SNOW, Vector3.ZERO, false)
+		var h := 70.0 + 30.0 * sin(k * 2.3)
+		cone(75.0, 22.0, h * 0.6, w3(c), Color(0.5, 0.53, 0.6))
+		cone(22.0, 0.0, h * 0.4, w3(c, h * 0.6), SNOW)
 
 
 func _lodge(p: Vector2) -> void:

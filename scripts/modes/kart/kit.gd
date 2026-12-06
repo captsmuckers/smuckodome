@@ -212,6 +212,22 @@ func glow(size: Vector3, pos: Vector3, c: Color, yaw := 0.0, energy := 2.5) -> v
 	m.add_child(mi)
 
 
+## A cone (mountains, volcanoes): visual only (pair it with a collider if karts can reach it).
+func cone(r_bottom: float, r_top: float, h: float, pos: Vector3, c: Color) -> void:
+	if Net.dedicated:
+		return
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.bottom_radius = r_bottom
+	cm.top_radius = r_top
+	cm.height = h
+	cm.radial_segments = 24
+	mi.mesh = cm
+	mi.material_override = Build.mat(c)
+	mi.position = pos + Vector3(0, h * 0.5, 0)
+	m.add_child(mi)
+
+
 ## Glowing letters (neon signs): a Label3D with an emissive-looking colour, shaded off.
 func neon(txt: String, pos: Vector3, yaw: float, c: Color, size := 64, px := 0.02) -> void:
 	var l := Build.label(m, txt, pos, size, c, false)

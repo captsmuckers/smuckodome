@@ -31,8 +31,8 @@ func define() -> void:
 	add_crosser("", Vector3(2.4, 1.0, 5.0), Vector2(-84, 22), Vector2(-67, 24), 84.0, 3.5, 2.0, "", 0.5, Color(0.25, 0.15, 0.1))
 	look = {"top": Color(0.02, 0.03, 0.06), "horizon": Color(0.12, 0.16, 0.2), "haze": Color(0.35, 0.4, 0.35),
 		"ground": Color(0.03, 0.04, 0.04), "clouds": 0.5, "cloud_lit": Color(0.35, 0.38, 0.45), "cloud_shade": Color(0.06, 0.07, 0.1),
-		"sky_energy": 0.7, "ambient": 0.3, "sun": 0.35, "sun_color": Color(0.6, 0.7, 1.0), "sun_rot": Vector3(-40, -40, 0),
-		"fog": Color(0.18, 0.24, 0.22), "fog_begin": 20.0, "fog_end": 160.0, "exposure": 1.25}
+		"sky_energy": 0.75, "ambient": 0.45, "sun": 0.45, "sun_color": Color(0.6, 0.7, 1.0), "sun_rot": Vector3(-40, -40, 0),
+		"fog": Color(0.18, 0.24, 0.22), "fog_begin": 25.0, "fog_end": 170.0, "exposure": 1.35}
 
 
 func build_scene() -> void:
