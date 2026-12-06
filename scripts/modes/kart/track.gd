@@ -37,6 +37,11 @@ var grid_cols := 2          # starting grid columns (4 from 9 karts)
 ## Boost pads (orange chevrons on the road): [centre Vector2, direction Vector2]. A track can list its own in
 ## define(); otherwise auto_pads() puts one on each of the longest straights.
 var pads: Array = []
+## The track's sky and light (kart_race.gd _apply_look, on every peer that draws): any of "top", "horizon",
+## "haze", "ground" (sky colours), "clouds" (cover 0-1), "sky_energy", "ambient", "sun" (energy), "sun_color",
+## "sun_rot", "fog" (colour), "fog_begin", "fog_end", "exposure". {} = the game's usual afternoon.
+var look := {}
+var night := false   # lamps light up (kit.gd lamp: an OmniLight each), neon glows
 const PAD_LEN := 3.4
 const PAD_W := 3.2
 

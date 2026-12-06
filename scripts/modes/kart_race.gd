@@ -18,12 +18,35 @@ const LAPS := 3
 const BASE_SPEED := 13.5
 const CPU_FILL := 4          # CPU neighbours fill the grid up to this many karts
 const FINISH_WINDOW := 30.0  # seconds the rest get once a human crosses the line
-const KART_MODELS := ["car/kart-oodi", "car/kart-ooli", "car/kart-oopi"]
+const KART_MODELS := ["car/kart-oodi", "car/kart-ooli", "car/kart-oopi"]   # (the old toy karts: --kart-compare shots only)
+## The go-kart (owner 2026-12-05: the toy kart looked squished): "Kart" by scaranto, CC0 (models/CREDITS.txt).
+## Drawn at its own proportions, KART_LEN long, over the unchanged physics box (kart_drive.gd fit_body);
+## its body panels take the racer's colour (KART_TINT: the model's material names).
+const KART_MODEL := "car/gokart"
+const KART_LEN := 1.95
+const KART_YAW := 90.0
+const KART_TINT := ["Material.001", "Material.016"]
 const CPU_NAMES := ["Gary Next Door", "Mrs. Henderson", "Coach Dave", "Little Timmy", "Grandpa Lou", "The Paperboy",
 	"Barb (HOA)", "Pool Guy Steve", "Dentist Ron", "Twins (both)", "Mail Carrier Jo"]
 const TRACKS := {"court": preload("res://scripts/modes/kart/court.gd"), "park": preload("res://scripts/modes/kart/park.gd"),
-	"alley": preload("res://scripts/modes/kart/alley.gd")}
-const TRACK_IDS := ["court", "park", "alley"]
+	"alley": preload("res://scripts/modes/kart/alley.gd"), "beach": preload("res://scripts/modes/kart/beach.gd"),
+	"jungle": preload("res://scripts/modes/kart/jungle.gd"), "factory": preload("res://scripts/modes/kart/factory.gd"),
+	"harbour": preload("res://scripts/modes/kart/harbour.gd"), "snow": preload("res://scripts/modes/kart/snow.gd"),
+	"neon": preload("res://scripts/modes/kart/neon.gd"), "haunted": preload("res://scripts/modes/kart/haunted.gd"),
+	"volcano": preload("res://scripts/modes/kart/volcano.gd"), "space": preload("res://scripts/modes/kart/space.gd")}
+## CUPS (Mario Kart style): four tracks in order, points per finishing place, standings between races, a podium
+## and the pay at the end. Easiest first. The pre-game map vote picks a cup (scripts/map_vote.gd); a single
+## track is still there as the host's DEFAULT MAP (or --track=). Cup state lives on the server between the
+## races (static `cup`: each race is its own load of this mode, like the practice round's reload).
+const CUPS := [
+	{"id": "cup_picnic", "name": "PICNIC CUP", "tracks": ["court", "beach", "jungle", "factory"]},
+	{"id": "cup_thunder", "name": "THUNDER CUP", "tracks": ["park", "harbour", "snow", "neon"]},
+	{"id": "cup_inferno", "name": "INFERNO CUP", "tracks": ["alley", "haunted", "volcano", "space"]},
+]
+const CUP_POINTS := [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]   # 1st..12th (13th-16th: 0)
+const STANDINGS_T := 10.0   # seconds of standings between races
+## Every track, in cup order (CUPS above).
+const TRACK_IDS := ["court", "beach", "jungle", "factory", "park", "harbour", "snow", "neon", "alley", "haunted", "volcano", "space"]
 ## Item names as shown to players
 const ITEM_NAMES := {"pie": "FLYING PIE", "sprinkler": "LAWN SPRINKLER", "gnome": "GARDEN GNOME", "coupon": "COUPON",
 	"blower": "LEAF BLOWER", "jet": "BLOWER JETPACK", "cart": "RUNAWAY CART", "lemonade": "LEMONADE SPILL",
@@ -36,6 +59,12 @@ const ITEM_HOW := {"pie": "throw ahead", "sprinkler": "drop a trap", "gnome": "d
 const SPARK_COLORS := [Color(0.85, 0.85, 0.8), Color(0.35, 0.65, 1.0), Color(1.0, 0.55, 0.12), Color(1.0, 0.3, 0.85)]
 
 static var last_track := ""
+## Server: the cup in progress ({} = a single race): {"id", "race" (0-based), "pts": {pid: points},
+## "names": {pid: name}, "cpu": {pid: bool}, "places": {pid: [place per race]}, "play": {pid: seconds}}
+static var cup := {}
+static var last_cup := ""
+var quiet_go := false        # (pregame.gd: no GO! from the pre-game on races 2-4; the grid does its own)
+var _stand_t := 0.0
 static var last_box_seed := 0   # (a practice round's real race on the same track keeps its box rows)
 const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 const Seeded = preload("res://scripts/procgen/seeded.gd")
@@ -96,6 +125,8 @@ func _pick_track() -> String:
 			return "park"
 		"kart_alley":
 			return "alley"
+	if Net.lab.begins_with("kart_track_") and TRACKS.has(Net.lab.substr(11)):   # one race per track (track_lab())
+		return Net.lab.substr(11)
 	if Net.lab.begins_with("hitbox_fit_"):   # the collider fit labs, one per track (scripts/hitbox_audit.gd)
 		return Net.lab.get_slice("_", Net.lab.get_slice_count("_") - 1)
 	var pool: Array = TRACK_IDS.filter(func(t): return t != last_track)
@@ -105,7 +136,7 @@ func _pick_track() -> String:
 func build_static() -> void:
 	if not game.is_server:
 		return   # clients build when the server tells them which track (_c_track)
-	var t: String = game.replay_level if TRACKS.has(game.replay_level) else _pick_track()   # (after a practice round: the same track)
+	var t := _resolve_level(str(game.replay_level))
 	# Box rows: --kart-seed=N / --level-seed=N, 0 in labs, else random; the same again when the same track reloads
 	var bs := LevelSeed.pick(game, "kart")
 	if game.replay_level == t and t == last_track and LevelSeed.forced("kart") < 0 and Net.lab == "":
@@ -116,6 +147,59 @@ func build_static() -> void:
 	for pid in Net.audience():   # (spectators too)
 		if pid != 1:
 			rpc_id(pid, "_c_track", t, T.grid_cols, box_seed)
+
+
+## What this load races: a single track (a track id, --track=, every lab), a cup's first race (a cup id,
+## --cup=, the default when nothing is asked for) or the next race of the cup in progress ("<cup>@<race>").
+## Sets `cup` and returns the track.
+func _resolve_level(want: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--cup=") and cup_of(str(a).substr(6)) != {} and want == "":
+			want = str(a).substr(6)
+	if TRACKS.has(want):
+		cup = {}
+		return want
+	if want.contains("@"):
+		var cid := want.get_slice("@", 0)
+		var k := int(want.get_slice("@", 1))
+		if not cup.is_empty() and cup.id == cid and k > 0 and k < 4:
+			cup.race = k
+			quiet_go = true
+			return cup_of(cid).tracks[k]
+		want = cid   # (a stale key: start that cup over)
+	if want == "" and Net.lab == "kart_cup":
+		want = CUPS[0].id
+	if want == "" and ((Net.lab != "" and not Net.lab.begins_with("pregame")) or _arg_track() != ""):
+		cup = {}
+		return _pick_track()
+	var c := cup_of(want)
+	if c.is_empty():
+		var pool: Array = CUPS.filter(func(x): return x.id != last_cup)
+		c = pool[randi() % pool.size()]
+	cup = {"id": c.id, "race": 0, "pts": {}, "names": {}, "cpu": {}, "places": {}, "play": {}}
+	last_cup = c.id
+	return c.tracks[0]
+
+
+func _arg_track() -> String:
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("--track="):
+			return str(a).substr(8)
+	return ""
+
+
+static func cup_of(id: String) -> Dictionary:
+	for c in CUPS:
+		if c.id == id:
+			return c
+	return {}
+
+
+## The cup in progress' name and race ("" = a single race), for the HUD title and the client's standings.
+func cup_label() -> String:
+	if cup.is_empty():
+		return ""
+	return "%s %d/4" % [cup_of(cup.id).name, int(cup.race) + 1]
 
 
 ## Four grid columns from 9 karts (review 3.8 S2: slots 8+ started 21 m back): humans + the CPU fill.
@@ -144,7 +228,17 @@ func _cpu_fill() -> int:
 			return 2
 		"kart_net":
 			return 0
+		"kart_cup":
+			return 6
+	if track_lab():
+		return 6
 	return CPU_FILL
+
+
+## A one-lap race on one track with 6 karts, everyone on autopilot (half take the shortcuts): kart_court,
+## kart_park, kart_alley and kart_track_<id> (every other track).
+static func track_lab() -> bool:
+	return Net.lab in ["kart_court", "kart_park", "kart_alley"] or (Net.lab.begins_with("kart_track_") and TRACKS.has(Net.lab.substr(11)))
 
 
 func _set_track(t: String, cols := 2, bs := 0) -> void:
@@ -155,10 +249,76 @@ func _set_track(t: String, cols := 2, bs := 0) -> void:
 	T.setup(self)
 	T.apply_rows(bs)   # (before build: the YARD SALE signs stand by the rows)
 	T.build()
+	call_deferred("_apply_look", T.look)   # (after game.gd Lighting.for_mode, which runs right after build_static)
 	wall_in_level()   # hard walls round the whole course (playtest: nobody leaves the map)
 
 
+# ------------------------------------------------------------------ the track's sky and light
+# Each track can bring its own sky (a night city, a volcano's red dusk...): track.gd `look`. Applied to the
+# shared WorldEnvironment / sun after the track is built, put back when the mode goes (_exit_tree), so the next
+# mode's Lighting.for_mode starts from the game's normal look.
+var _look_saved := {}
+
+
+func _apply_look(lk: Dictionary) -> void:
+	if lk.is_empty() or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	for we in get_tree().get_nodes_in_group("look_env"):
+		var env: Environment = (we as WorldEnvironment).environment
+		if env == null:
+			continue
+		var sm := env.sky.sky_material as ShaderMaterial if env.sky else null
+		var saved := {"env": env, "ambient": env.ambient_light_energy, "fog": env.fog_light_color, "fog_begin": env.fog_depth_begin,
+			"fog_end": env.fog_depth_end, "exposure": env.tonemap_exposure, "sm": sm, "sky": {}}
+		if sm:
+			for k in ["top_color", "horizon_color", "haze_color", "ground_color", "cloud_cover", "energy", "cloud_lit", "cloud_shade"]:
+				saved.sky[k] = sm.get_shader_parameter(k)
+			var keys := {"top": "top_color", "horizon": "horizon_color", "haze": "haze_color", "ground": "ground_color",
+				"clouds": "cloud_cover", "sky_energy": "energy", "cloud_lit": "cloud_lit", "cloud_shade": "cloud_shade"}
+			for k in keys:
+				if lk.has(k):
+					sm.set_shader_parameter(keys[k], lk[k])
+		env.ambient_light_energy = float(lk.get("ambient", env.ambient_light_energy))
+		env.fog_light_color = lk.get("fog", env.fog_light_color)
+		env.fog_depth_begin = float(lk.get("fog_begin", env.fog_depth_begin))
+		env.fog_depth_end = float(lk.get("fog_end", env.fog_depth_end))
+		env.tonemap_exposure = float(lk.get("exposure", env.tonemap_exposure))
+		_look_saved["env"] = saved
+	for l in get_tree().get_nodes_in_group("main_sun"):
+		var sun := l as DirectionalLight3D
+		_look_saved["sun"] = {"sun": sun, "energy": sun.light_energy, "color": sun.light_color, "rot": sun.rotation_degrees,
+			"base": sun.get_meta("base_energy", sun.light_energy)}
+		if lk.has("sun"):
+			sun.light_energy = float(lk.sun)
+			sun.set_meta("base_energy", float(lk.sun))
+		sun.light_color = lk.get("sun_color", sun.light_color)
+		sun.rotation_degrees = lk.get("sun_rot", sun.rotation_degrees)
+
+
+func _exit_tree() -> void:
+	var e: Dictionary = _look_saved.get("env", {})
+	if not e.is_empty() and is_instance_valid(e.env):
+		var env: Environment = e.env
+		env.ambient_light_energy = e.ambient
+		env.fog_light_color = e.fog
+		env.fog_depth_begin = e.fog_begin
+		env.fog_depth_end = e.fog_end
+		env.tonemap_exposure = e.exposure
+		if e.sm != null:
+			for k in e.sky:
+				(e.sm as ShaderMaterial).set_shader_parameter(k, e.sky[k])
+	var s: Dictionary = _look_saved.get("sun", {})
+	if not s.is_empty() and is_instance_valid(s.sun):
+		s.sun.light_energy = s.energy
+		s.sun.light_color = s.color
+		s.sun.rotation_degrees = s.rot
+		s.sun.set_meta("base_energy", s.base)
+	_look_saved.clear()
+
+
 func level_key() -> String:
+	if not cup.is_empty():
+		return cup.id if int(cup.race) == 0 else "%s@%d" % [cup.id, int(cup.race)]
 	return track_id
 
 
@@ -538,8 +698,11 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 func server_start() -> void:
 	if Net.lab == "kart_procgen":
 		_lab_procgen()   # (reports and quits)
-	if Net.lab in ["kart_court", "kart_park", "kart_alley"]:
+	if track_lab() or Net.lab == "kart_cup":
 		laps = 1
+	if not cup.is_empty() and int(cup.race) == 3:   # the last race: the cup's play time so far (match_pay)
+		for k in cup.play:
+			play_time[int(k)] = float(cup.play[k])
 	for p in T.box_spots():
 		var bx = game.spawn("prop", p, {"size": Vector3(0.9, 0.9, 0.9), "nocol": true, "frozen": true, "nograb": true,
 			"fragility": 0.0, "color": Color(0.75, 0.58, 0.36), "model": "survival/box", "name": ""})
@@ -550,8 +713,10 @@ func server_start() -> void:
 func _new_racer(p, cpu: bool) -> Dictionary:
 	var idx := racers.size()
 	var g: Vector3 = T.grid_pos(idx)
-	var v = game.spawn("vehicle", Transform3D(Basis(), g), {"kind": "kart", "color": p.color, "no_exit": true,
-		"model": KART_MODELS[idx % KART_MODELS.size()]})
+	var vd := {"kind": "kart", "color": p.color, "no_exit": true, "model": KART_MODEL, "model_len": KART_LEN, "model_yaw": KART_YAW, "tint": KART_TINT}
+	if OS.get_cmdline_user_args().has("--kart-compare") and idx % 2 == 1:   # (screenshots: the old toy kart beside the new one)
+		vd = {"kind": "kart", "color": p.color, "no_exit": true, "model": KART_MODELS[idx % KART_MODELS.size()]}
+	var v = game.spawn("vehicle", Transform3D(Basis(), g), vd)
 	v.locked = state != "race"
 	KD.fit_body(v)
 	for o in racers:
@@ -608,6 +773,7 @@ func server_tick(dt: float) -> void:
 		state = "grid"
 		_grid_t = 3.5
 		_add_cpus(_cpu_fill())
+		_cup_grid()
 	_drop_gone()
 	_lab_tick(dt)
 	T.tick(dt)
@@ -643,7 +809,7 @@ func server_tick(dt: float) -> void:
 			state = "done"
 		var humans_left := false
 		for r in racers:
-			if (not r.cpu or Net.lab in ["kart", "kart_court", "kart_park", "kart_alley"]) and not r.fin:
+			if (not r.cpu or Net.lab in ["kart", "kart_cup"] or track_lab()) and not r.fin:
 				humans_left = true   # (the track labs wait for the CPUs too)
 		if not humans_left and _first_fin_t >= 0.0:
 			state = "done"
@@ -652,6 +818,12 @@ func server_tick(dt: float) -> void:
 			timed_out = true
 			state = "done"
 			game.announce("TIME", true)
+	if state == "done" and not cup.is_empty() and not practicing:
+		_cup_race_over()
+	elif state == "standings":
+		_stand_t -= dt
+		if _stand_t <= 0.0:
+			_next_race()
 	_me_t -= dt
 	if _me_t <= 0.0:
 		_me_t = 0.2
@@ -659,7 +831,113 @@ func server_tick(dt: float) -> void:
 
 
 func is_over() -> bool:
+	if state == "standings" or state == "next":
+		return false
 	return state == "done" or time_left == 0.0
+
+
+# ------------------------------------------------------------------ cups (server)
+
+## A cup race just ended: points by finishing place, the standings for everyone; the last race ends the match
+## (results_text has the podium, match_pay the pay for the whole cup's play time).
+func _cup_race_over() -> void:
+	if cup.has("scored_%d" % int(cup.race)):
+		return
+	cup["scored_%d" % int(cup.race)] = true
+	_rank()
+	var order := racers.duplicate()
+	order.sort_custom(func(x, y): return x.rank < y.rank)
+	var gained := {}
+	for r in order:
+		var k := str(r.pid)
+		var pts: int = CUP_POINTS[r.rank] if r.rank < CUP_POINTS.size() else 0
+		gained[k] = pts
+		cup.pts[k] = int(cup.pts.get(k, 0)) + pts
+		cup.names[k] = r.name
+		cup.cpu[k] = r.cpu
+		if not cup.places.has(k):
+			cup.places[k] = []
+		while (cup.places[k] as Array).size() < int(cup.race):
+			cup.places[k].append(0)   # (joined late: no place in the races before)
+		cup.places[k].append(r.rank + 1)
+	for pid in play_time:
+		cup.play[str(pid)] = float(cup.play.get(str(pid), 0.0)) + float(play_time[pid])
+	lab_m["cup_races"] = int(cup.race) + 1
+	Net.log_line("Cup %s race %d/4 (%s): %s" % [cup.id, int(cup.race) + 1, track_id, str(gained)])
+	if int(cup.race) >= 3:
+		return   # (state stays "done": the match ends here)
+	state = "standings"
+	_stand_t = STANDINGS_T if Net.lab == "" else 3.0
+	var d := standings(gained)
+	_c_standings(d)
+	for pid in Net.audience():
+		if pid != 1:
+			rpc_id(pid, "_c_standings", d)
+
+
+## The standings board's data: the cup, the race just run, the next track, and a row per racer by points.
+func standings(gained: Dictionary) -> Dictionary:
+	var rows: Array = []
+	for k in cup.pts:
+		rows.append({"pid": int(k), "name": str(cup.names.get(k, "?")), "cpu": bool(cup.cpu.get(k, false)),
+			"pts": int(cup.pts[k]), "got": int(gained.get(k, 0)), "places": cup.places.get(k, [])})
+	rows.sort_custom(func(a, b): return a.pts > b.pts if a.pts != b.pts else _last_place(a) < _last_place(b))
+	var c := cup_of(cup.id)
+	var nxt: String = c.tracks[int(cup.race) + 1] if int(cup.race) < 3 else ""
+	return {"cup": c.name, "race": int(cup.race) + 1, "track": T.title if T != null else "", "next": nxt,
+		"next_title": _title_of(nxt), "rows": rows, "final": int(cup.race) >= 3}
+
+
+static func _last_place(row: Dictionary) -> int:
+	var pl: Array = row.places
+	return int(pl.back()) if not pl.is_empty() else 99
+
+
+static func _title_of(t: String) -> String:
+	if not TRACKS.has(t):
+		return ""
+	var tr = TRACKS[t].new()
+	tr.define()
+	return str(tr.title)
+
+
+## The standings have been up long enough: load the cup's next race (the same reload a practice round uses;
+## pregame.gd's `switching` starts it straight away, no second pre-game).
+func _next_race() -> void:
+	state = "next"
+	game.replay_level = "%s@%d" % [cup.id, int(cup.race) + 1]
+	if game._pregame.wanted(game.mode_id):
+		game._pregame.switching = true
+		game._pregame.carry = 0
+	Net.log_line("Cup %s: next race %s" % [cup.id, game.replay_level])
+	game.request_mode(game.mode_id)
+
+
+## Every screen: the standings board (scripts/modes/kart/standings_ui.gd) until the next race loads.
+@rpc("authority", "call_remote", "reliable")
+func _c_standings(d: Dictionary) -> void:
+	last_standings = d
+	if Net.dedicated or DisplayServer.get_name() == "headless":
+		return
+	var b = preload("res://scripts/modes/kart/standings_ui.gd").new()
+	add_child(b)
+	b.show_board(d, Net.my_id() if multiplayer.has_multiplayer_peer() else 1)
+
+
+var last_standings := {}   # (labs, the pre-match screen to come)
+
+
+## Races 2-4: the grid in reverse order of the standings (the leader starts at the back).
+func _cup_grid() -> void:
+	if cup.is_empty() or int(cup.race) == 0:
+		return
+	var order := racers.duplicate()
+	order.sort_custom(func(a, b): return int(cup.pts.get(str(a.pid), 0)) < int(cup.pts.get(str(b.pid), 0)))
+	for i in order.size():
+		var g: Vector3 = T.grid_pos(i)
+		_place(order[i], Vector2(g.x, g.z))
+		order[i].kart.global_transform = Transform3D(Basis(), T.g3(Vector2(g.x, g.z), 0.9))
+		order[i].rank = i
 
 
 func _drop_gone() -> void:
@@ -862,12 +1140,12 @@ func _lap_done(r: Dictionary) -> void:
 		r.item = ""
 		_fin_order.append(r)
 		_clear_effects(r)
-		var track_lab: bool = Net.lab in ["kart", "kart_court", "kart_park", "kart_alley", "kart_grid16"]
+		var tl: bool = Net.lab in ["kart", "kart_grid16", "kart_cup"] or track_lab()
 		if r.cpu:
 			# A CPU first across the line doesn't start the clock or "win" (review 3.8 S3)
 			if not _any_fin:
 				game.announce("%s CROSSES FIRST" % r.name, true)
-			if track_lab and _first_fin_t < 0.0:
+			if tl and _first_fin_t < 0.0:
 				_first_fin_t = race_t
 		elif _fin_order.filter(func(x): return not x.cpu).size() == 1:   # the first human home
 			if _first_fin_t < 0.0:
@@ -2079,7 +2357,10 @@ func hud() -> Dictionary:
 	var center := ""
 	if state == "grid":
 		center = "GET READY" if _grid_t > 3.0 else ""
-	return {"title": "%s: %s" % [title, T.title] if T != null else title, "timer": time_left, "lines": [], "center": center}
+	var tt: String = title if T == null else "%s: %s" % [title, T.title]
+	if cup_label() != "" and T != null:
+		tt = "%s · %s" % [cup_label(), T.title]
+	return {"title": tt, "timer": time_left if state != "standings" else -1.0, "lines": [], "center": center}
 
 
 ## Each player's own kart status (position, lap, item, drift) for the prompt line.
@@ -2143,8 +2424,65 @@ func drive_prompt_for(_p) -> String:
 
 
 func results_text() -> String:
+	if not cup.is_empty() and int(cup.race) >= 3 and not practicing:
+		return _cup_results_text()
+	return _race_results_text()
+
+
+## The end of a cup: the final standings (points, the place in each race), the cup to the best human on points
+## (alone with the CPUs: only 1st overall), podium fame, then this last race's own awards.
+func _cup_results_text() -> String:
+	_cup_race_over()   # (the last race's points, if the clock or the finish window ended it)
+	var d := standings({})
+	var c := cup_of(cup.id)
+	var lines: Array = ["%s: FINAL STANDINGS" % c.name, " · ".join(PackedStringArray(c.tracks.map(func(t): return _title_of(t)))), ""]
+	var rows: Array = d.rows
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var pl := PackedStringArray((r.places as Array).map(func(x): return str(x) if int(x) > 0 else "-"))
+		lines.append("%s  %s%s   %d pts   (%s)" % [_ord(i + 1), r.name, " (CPU)" if r.cpu else "", int(r.pts), " / ".join(pl)])
+	lines.append("")
+	var humans: Array = rows.filter(func(r): return not r.cpu and Net.players.has(int(r.pid)))
+	var w = humans[0] if not humans.is_empty() else null
+	if w != null and humans.size() == 1 and rows[0] != w:
+		w = null   # alone with the CPUs: only 1st on points wins
+	if w != null:
+		lines.append("%s WINS THE %s" % [w.name, c.name])
+		winner_pid = int(w.pid)
+		note(int(w.pid), "Won the " + str(c.name).capitalize(), "win")
+		for k in range(1, mini(3, humans.size())):
+			if rows.find(humans[k]) < 3:
+				note(int(humans[k].pid), "Cup podium", "fame")
+	elif not humans.is_empty():
+		lines.append("%s: %s on points. The neighbours took the cup." % [humans[0].name, _ord(rows.find(humans[0]) + 1)])
+		if rows.find(humans[0]) < 3:
+			note(int(humans[0].pid), "Cup podium", "fame")
+	lines.append("")
+	lines.append(_race_results_text(false))
+	if Net.lab == "kart_cup":
+		lab_m["cup"] = cup.id
+		lab_m["standings"] = rows.map(func(r): return [r.name, r.pts, r.places])
+		var total := 0
+		for r in rows:
+			total += int(r.pts)
+		var n := rows.size()
+		var want := 0
+		for i in n:
+			want += CUP_POINTS[i] if i < CUP_POINTS.size() else 0
+		lab_m["points_total"] = total
+		lab_m["host_play_s"] = float(play_time.get(1, 0.0))
+		lab_m["host_pay"] = Net.Wallet.length_pay(float(play_time.get(1, 0.0)))
+		lab_m["ok"] = int(lab_m.get("cup_races", 0)) == 4 and total == want * 4 and rows.all(func(r): return (r.places as Array).size() == 4) \
+			and float(play_time.get(1, 0.0)) > 120.0 and winner_pid in [0, 1]
+		lab_report()
+	return "\n".join(PackedStringArray(lines))
+
+
+func _race_results_text(full := true) -> String:
 	_rank()
 	var lines: Array = ["CUL-DE-SAC CUP: %s" % (T.title if T != null else ""), LevelSeed.label(box_seed, "Yard sales", "Classic yard sales"), ""]
+	if not full:
+		lines = ["LAST RACE: %s" % (T.title if T != null else "")]
 	var order := racers.duplicate()
 	order.sort_custom(func(x, y): return x.rank < y.rank)
 	for r in order:
@@ -2163,6 +2501,8 @@ func results_text() -> String:
 		w = humans[0]   # finished first among humans, or furthest along when the clock ran out
 	if w != null and solo and w.rank != 0:
 		w = null        # alone with the CPUs: only 1st place overall wins (review 3.8 S1)
+	if not full:
+		w = null   # (the cup's winner is on points, above)
 	if w != null:
 		if timed_out and not w.fin:
 			lines.append("%s WINS THE CUP (furthest along at the bell)" % w.name)
@@ -2173,6 +2513,8 @@ func results_text() -> String:
 		for k in range(1, mini(3, humans.size())):
 			if humans[k].fin:
 				note(humans[k].pid, "Podium", "fame")
+	elif not full:
+		pass
 	elif not humans.is_empty() and humans[0].fin:
 		lines.append("%s: %s. The neighbours took the cup." % [humans[0].name, _ord(humans[0].rank + 1)])
 		if humans[0].rank < 3:
@@ -2208,7 +2550,7 @@ func results_text() -> String:
 	_award_named(lines, cuts, "Knows a shortcut: %s (%d shortcuts taken)", "fame")
 	_award_named(lines, spun, "Gnome magnet: %s (spun out %d times)", "shame")
 	_award_named(lines, swims, "Took the scenic route: %s (%d trips back to a checkpoint)", "shame")
-	if Net.lab.begins_with("kart") and Net.lab != "kart_rules":
+	if Net.lab.begins_with("kart") and Net.lab != "kart_rules" and full:
 		_lab_finish(order)
 	return "\n".join(PackedStringArray(lines))
 
@@ -2307,7 +2649,7 @@ func _lab_tick(dt: float) -> void:
 		return
 	if not me.has("lab_auto") and not Net.lab in ["kart_drift", "kart_feel", "kart_net"]:
 		me["lab_auto"] = true   # the host's kart is on CPU autopilot (_bot_drive): _human_drive leaves its controls alone
-	if Net.lab in ["kart_court", "kart_park", "kart_alley"] and not me.has("lab_sc"):
+	if track_lab() and not me.has("lab_sc"):
 		for k in racers.size():
 			racers[k]["lab_sc"] = k % 2 == 1
 			_reroll(racers[k])
@@ -2672,7 +3014,7 @@ func _lab_finish(order: Array) -> void:
 	lab_m["best_lap"] = best
 	lab_m["lap_len"] = T.lap_len
 	lab_m["race_t"] = race_t
-	if Net.lab in ["kart_court", "kart_park", "kart_alley"]:
+	if track_lab():
 		var sc_t: Array = []
 		var main_t: Array = []
 		for r in racers:
@@ -2791,6 +3133,10 @@ func _lab_procgen() -> void:
 			fails.append("%s: %s" % [id, arrows])
 		if tr.pads.is_empty():
 			fails.append("%s: no boost pads" % id)
+		for sc in tr.shortcuts:   # (a checkpoint a shortcut skips can never be passed: the lap stops counting)
+			for ci in tr.cps:
+				if int(ci) > int(sc.from) and int(ci) < int(sc.to):
+					fails.append("%s: checkpoint %d is inside shortcut %s" % [id, ci, sc.name])
 		if nondet > 0:
 			fails.append("%s: %d layouts differ between two runs" % [id, nondet])
 		if bad > 0:
