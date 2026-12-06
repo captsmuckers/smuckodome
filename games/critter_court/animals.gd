@@ -210,6 +210,42 @@ static func parts(kind: int) -> Array:
 			]
 
 
+## Shared primitive meshes per shape + size (2026-12-05 perf pass: every turn built ~20 new meshes per animal,
+## a dozen animals at a round change at once; the PC run froze 605 ms around Critter Court's round 1 -> 2).
+static var _meshes := {}
+
+
+static func _mesh(p: Dictionary) -> Mesh:
+	var sh := str(p["s"])
+	var key := "%s|%s|%s" % [sh, p.get("r", 0.0), p.get("z", Vector3.ZERO)]
+	if _meshes.has(key):
+		return _meshes[key]
+	var m: Mesh
+	match sh:
+		"sphere":
+			var sm := SphereMesh.new()
+			sm.radius = float(p["r"])
+			sm.height = float(p["r"]) * 2.0
+			sm.radial_segments = 12
+			sm.rings = 6
+			m = sm
+		"cyl", "cone":
+			var z: Vector3 = p["z"]
+			var cm := CylinderMesh.new()
+			cm.top_radius = z.x
+			cm.bottom_radius = z.x if sh == "cyl" else z.z
+			cm.height = z.y
+			cm.radial_segments = 10
+			cm.rings = 1
+			m = cm
+		_:
+			var bm := BoxMesh.new()
+			bm.size = p["z"]
+			m = bm
+	_meshes[key] = m
+	return m
+
+
 ## Builds the look under `parent`. Returns {"root": Node3D, "wing": [...], "leg": [...], "tail": [...], "shell": [...]}.
 static func build(parent: Node3D, kind: int, hat: Color) -> Dictionary:
 	var root := Node3D.new()
@@ -218,27 +254,7 @@ static func build(parent: Node3D, kind: int, hat: Color) -> Dictionary:
 	var out := {"root": root, "wing": [], "leg": [], "tail": [], "shell": []}
 	for p in parts(kind):
 		var mi := MeshInstance3D.new()
-		match str(p["s"]):
-			"sphere":
-				var sm := SphereMesh.new()
-				sm.radius = float(p["r"])
-				sm.height = float(p["r"]) * 2.0
-				sm.radial_segments = 12
-				sm.rings = 6
-				mi.mesh = sm
-			"cyl", "cone":
-				var z: Vector3 = p["z"]
-				var cm := CylinderMesh.new()
-				cm.top_radius = z.x
-				cm.bottom_radius = z.x if str(p["s"]) == "cyl" else z.z
-				cm.height = z.y
-				cm.radial_segments = 10
-				cm.rings = 1
-				mi.mesh = cm
-			_:
-				var bm := BoxMesh.new()
-				bm.size = p["z"]
-				mi.mesh = bm
+		mi.mesh = _mesh(p)
 		mi.position = p.get("o", Vector3.ZERO)
 		mi.rotation_degrees = p.get("rot", Vector3.ZERO)
 		mi.scale = p.get("k", Vector3.ONE)
@@ -253,20 +269,13 @@ static func build(parent: Node3D, kind: int, hat: Color) -> Dictionary:
 	if hat.a > 0.0:
 		var top: float = float(stats(kind)["top"])
 		var hm := MeshInstance3D.new()
-		var hs := SphereMesh.new()
-		hs.radius = 0.16
-		hs.height = 0.32
-		hm.mesh = hs
+		hm.mesh = _mesh({"s": "sphere", "r": 0.16})
 		hm.scale = Vector3(1, 0.6, 1)
 		hm.position = Vector3(0, top + 0.05, -0.15 if kind != 0 else -0.3)
 		hm.material_override = Build.mat(hat)
 		root.add_child(hm)
 		var brim := MeshInstance3D.new()
-		var bc := CylinderMesh.new()
-		bc.top_radius = 0.22
-		bc.bottom_radius = 0.22
-		bc.height = 0.025
-		brim.mesh = bc
+		brim.mesh = _mesh({"s": "cyl", "z": Vector3(0.22, 0.025, 0)})
 		brim.position = hm.position + Vector3(0, -0.03, 0)
 		brim.material_override = Build.mat(hat)
 		root.add_child(brim)

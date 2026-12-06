@@ -1272,9 +1272,11 @@ func _f_roof(k: int) -> void:
 
 # ------------------------------------------------------------------ lava look (client)
 
+# (cull_back, 2026-12-05 PC run: a ghost on a storey under the lava saw its underside as a glowing lava
+# "ceiling" across the room; from below the room's own ceiling shows now)
 const LAVA_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_always;
+render_mode unshaded, cull_back, depth_draw_always;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform float rim = 1.0;
 varying vec3 wpos;

@@ -2120,27 +2120,44 @@ const ZONE_COL := {"juice": Color(1.0, 0.7, 0.25, 0.35), "marbles": Color(0.7, 0
 	"bubble": Color(0.7, 0.9, 1.0, 0.35), "taunt": Color(1.0, 0.35, 0.2, 0.4), "timeout": Color(1.0, 0.85, 0.3, 0.45)}
 
 
+## (2026-12-05 perf pass: shots and zones are many a second in a 6 v 6; a new material + mesh each was a GPU
+## resource per shot. Both are shared now: nothing changes a shot's or a zone's material after it's made.)
+var _mats := {}
+var _spheres := {}
+
+
 func _mat(c: Color) -> StandardMaterial3D:
+	var k := c.to_html()
+	if _mats.has(k):
+		return _mats[k]
 	var mt := StandardMaterial3D.new()
 	mt.albedo_color = c
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if c.a < 1.0:
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[k] = mt
 	return mt
+
+
+func _sphere(r: float, seg: int, rings: int) -> SphereMesh:
+	var k := "%.3f|%d|%d" % [r, seg, rings]
+	if not _spheres.has(k):
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 2.0
+		sm.radial_segments = seg
+		sm.rings = rings
+		_spheres[k] = sm
+	return _spheres[k]
 
 
 func shot(from: Vector3, to: Vector3, dur: float, kind: String) -> void:
 	if _fx == null or _shots.size() > 120:
 		return
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
 	var big := kind in ["rock", "bubble", "bottle", "juice"]
-	sm.radius = 0.18 if big else 0.09
-	sm.height = sm.radius * 2.0
-	sm.radial_segments = 8
-	sm.rings = 4
-	mi.mesh = sm
+	mi.mesh = _sphere(0.18 if big else 0.09, 8, 4)
 	mi.material_override = _mat(SHOT_COL.get(kind, Color.WHITE))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx.add_child(mi)

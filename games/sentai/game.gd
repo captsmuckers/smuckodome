@@ -455,7 +455,9 @@ func _plaza(c: Vector3) -> void:
 		return
 	Look.part(self, Look.cylm(2.2, 2.4, 0.3), c + Vector3(0, 0.2, 0), Color(0.75, 0.75, 0.72))
 	Look.part(self, Look.cylm(1.8, 1.8, 0.05), c + Vector3(0, 0.37, 0), Color(0.35, 0.65, 0.9))
-	Build.paint(self, "YARDRANGER HQ", c + Vector3(0, 0.15, 4.0), 56, Color(1, 0.9, 0.3))
+	# (worn white road paint, not the call-out's yellow: on the 2026-12-05 PC run "YARDRANGER HQ" under the
+	# players read as a faint ghost of the big YARDRANGER!! call-out)
+	Build.paint(self, "YARDRANGER HQ", c + Vector3(0, 0.15, 4.0), 56, Color(0.92, 0.92, 0.88, 0.55))
 
 
 func _park_block(c: Vector3) -> void:

@@ -4736,8 +4736,12 @@ func _build_overlay() -> void:
 	_ov_fx.draw.connect(_draw_fx)
 	_ov.add_child(_ov_fx)
 	# bottom right: points, the squad, the gun
-	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -340, -224)
+	# (a tall box that grows UP from above the +points line: with 12 players the squad list spilled down over the
+	# +points pop, the money and the ammo; 2026-12-05 PC run)
+	_ov_team = _ov_corner_label(18, Color(0.85, 0.9, 0.85), true, -760, -228)
 	_ov_team.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_ov_team.clip_text = true
+	_ov_team.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_ov_money = _ov_corner_label(40, Color(0.6, 1.0, 0.55), true, -185, -135)
 	_ov_weapon = _ov_corner_label(22, Color(1, 1, 1), true, -135, -105)
 	_ov_ammo = _ov_corner_label(36, Color(1, 1, 1), true, -105, -60)
