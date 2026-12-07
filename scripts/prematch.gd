@@ -226,7 +226,9 @@ func ready_people() -> int:
 ## Every person is ready (bots never block).
 func all_ready() -> bool:
 	var hs := humans()
-	return not hs.is_empty() and ready_people() == hs.size()
+	if hs.is_empty():
+		return not roster().is_empty()   # (only --bot clients: they're always ready)
+	return ready_people() == hs.size()
 
 
 func tick(dt: float) -> void:
