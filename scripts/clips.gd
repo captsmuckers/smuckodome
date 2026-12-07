@@ -29,11 +29,14 @@ const BUILTIN := {
 	"lunch": {"rev": 1, "players": 6, "start_at": 60.0},
 	"ltw": {"rev": 1, "players": 4, "start_at": 60.0, "cam": "overview"},
 	"tltw": {"rev": 1, "players": 4, "start_at": 60.0, "cam": "overview"},
-	"elevator": {"rev": 1}, "fire": {"rev": 1}, "bridge": {"rev": 1}, "tug": {"rev": 1}, "siege": {"rev": 1},
+	"elevator": {"rev": 2, "start_at": 10.0}, "fire": {"rev": 1}, "siege": {"rev": 1},
+	"bridge": {"rev": 2, "players": 8, "start_at": 6.0},   # (bots carry the BBQ across in ~21 s: record the crossing)
+	"tug": {"rev": 2, "start_at": 10.0},
 }
 ## Add-on games whose META has no "clip" block yet get these (batch 3 moves them into each META).
 const ADDON := {
-	"floor_is_lava": {"rev": 1, "start_at": 35.0, "args": ["--fil-seed=0"]},
+	"floor_is_lava": {"rev": 2, "start_at": 26.0, "args": ["--fil-seed=0"]},
+	"patio_panic": {"rev": 2, "start_at": 12.0},
 }
 const DIR := "res://clips"
 const EXTS := [".ogv", ".sdclip"]   # (a mode has one; .ogv wins if both are there)
