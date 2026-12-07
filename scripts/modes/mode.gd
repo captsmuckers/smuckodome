@@ -479,6 +479,13 @@ func match_pay() -> Array:
 	return lines
 
 
+## Records (scripts/records.gd; the pre-match screen's MORE): optional. This match's best stats per player,
+## {stat_id: {"label", "fmt": "time"|"int", "low": lower is better, "by": {peer: value}, ...}}; see the top of
+## records.gd for every field. {} = the generic records only (wins, MVP, played, the card's value column).
+func records_stats() -> Dictionary:
+	return {}
+
+
 # ------------------------------------------------------------------ results card (scripts/results.gd)
 ## Hooks for the end-of-match card; the defaults fit most modes:
 ##   results_rank() -> {peer: value}   orders players after the winners (default scores, else credit_by)

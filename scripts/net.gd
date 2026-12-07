@@ -723,3 +723,49 @@ func shop_request_wear(slot: String, id: String) -> void:
 		shop_do(1, "wear", id, slot)
 	else:
 		shop_wear.rpc_id(1, slot, id)
+
+
+# ------------------------------------------------------------------ records (scripts/records.gd)
+## The pre-match screen's MORE: personal bests, the server's records and the last MVP of one game.
+## Any screen calls request_records(mode_id[, level]); the server answers with Records.summary() for that
+## player; it lands in records[mode_id] and fires records_received. (The host gets it at once.)
+const Records = preload("res://scripts/records.gd")
+signal records_received(mode_id: String, summary: Dictionary)
+var records := {}   # client: mode id -> the last summary the server sent
+
+
+func request_records(mode_id: String, level := "") -> void:
+	if multiplayer.is_server():
+		_c_records(mode_id, Records.summary(mode_id, 1, level))
+	elif my_id() != 0:
+		records_ask.rpc_id(1, mode_id, level)
+
+
+## Client -> server.
+@rpc("any_peer", "call_remote", "reliable")
+func records_ask(mode_id: String, level: String) -> void:
+	if not multiplayer.is_server() or mode_id.length() > 64 or level.length() > 64:
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	rpc_id(pid, "_c_records", mode_id, Records.summary(mode_id, pid, level))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_records(mode_id: String, summary: Dictionary) -> void:
+	records[mode_id] = summary
+	records_received.emit(mode_id, summary)
+	if _records_print != "":
+		print("RECORDS %s" % JSON.stringify(summary))
+
+
+## (tests) --records-print=<mode>[@level] on a joined client: ask for that game's records every 5 s and print
+## each answer as one "RECORDS <json>" line (tools and hand checks over the real network).
+var _records_print := ""
+
+
+func records_print(what: String) -> void:
+	_records_print = what
+	while my_id() != 0 and is_inside_tree():
+		var p := what.split("@")
+		request_records(p[0], p[1] if p.size() > 1 else "")
+		await get_tree().create_timer(5.0).timeout

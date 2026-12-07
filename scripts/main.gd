@@ -306,6 +306,8 @@ func _on_connected() -> void:
 	Net.wallet_hello.rpc_id(1, Net.Wallet.local_token(), Net.Wallet.my_copies())
 	if opts.has("bot"):
 		Net.i_am_bot.rpc_id(1)
+	if opts.has("records-print"):
+		Net.records_print(str(opts["records-print"]))   # (tests: the records over the wire, scripts/records.gd)
 
 
 func _on_failed(msg: String) -> void:
