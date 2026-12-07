@@ -553,6 +553,13 @@ func teardown() -> void:
 	btn.inside.clear()
 	fair.teardown()
 	_flush_all()
+	# Every prop the casino spawned (craps dice, bar mugs and scratchers: spawn_prop tags them) goes with it. Since
+	# SMUCKO'S closes mid-lobby (casino_area.gd), they outlived it: asleep ones hung in the air where the floor
+	# was, and the next build's craps table spawned two more dice (v0.25.2 review).
+	for id in game.entities.keys():
+		var e = game.entities.get(id)
+		if e != null and is_instance_valid(e) and not e.has_meta("is_player") and str(e.get_meta("zone", "")) == "casino":
+			game.despawn(id)
 
 
 func on_slap(a, b) -> void:
@@ -1032,6 +1039,11 @@ func _sync(dt: float) -> void:
 			if count_bytes:
 				sent_bytes += (var_to_bytes([d]).size() + 12) / maxi(1, mode.players().size())
 			to_peer(pid, "_c_me", [d])
+	if area != null:
+		for pid in area.loaded:   # spectators watching someone down here: every table's state once (no own state)
+			if not Net.players.has(pid) and not _sent.has(pid) and peers.has(pid):
+				_sent[pid] = {}
+				on_join(pid)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1042,6 +1054,11 @@ func _c_me(d: Dictionary) -> void:
 ## Only the clients that have the casino built get its RPCs (casino_area.gd; part.gd bcast / to_peer).
 func _peer_ok(pid: int) -> bool:
 	return area == null or area.peer_ok(pid)
+
+
+## Spectators who built the casino to watch someone in it get the tables too (v0.25.2 review: an empty casino).
+func _spec_ok(pid: int) -> bool:
+	return area != null and area.loaded.has(pid)
 
 
 ## Server: this client dropped the casino (went up) or is about to build it again: its next _sync sends it

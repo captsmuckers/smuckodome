@@ -25,6 +25,7 @@ extends "res://scripts/lobby/casino/table.gd"
 ## (owner, 2026-11-28; since 2026-12-03 a player at a machine can't be slapped at all: casino/fair.gd).
 
 const Models = preload("res://scripts/models.gd")
+const Store = preload("res://scripts/lobby/casino/store.gd")
 
 const HOTDOG := 0
 const DONUT := 1
@@ -150,6 +151,8 @@ func build() -> void:
 
 func server_start() -> void:
 	_rng.seed = hash(Crypto.new().generate_random_bytes(8))
+	if Store.jackpot >= JACKPOT_SEED:
+		jackpot = Store.jackpot   # (the pot outlives SMUCKO'S closing: it's the players' chips)
 
 
 ## Which machine this position is standing in front of (-1 = none): where you play it from.
@@ -341,6 +344,13 @@ func betting_open() -> bool:
 	return true
 
 
+## The pot, kept in casino/store.gd too: SMUCKO'S closes when it's empty (casino_area.gd) and the pot is the
+## players' 3% cuts, so the next build starts from it (server_start), not from JACKPOT_SEED.
+func set_jackpot(v: int) -> void:
+	jackpot = v
+	Store.jackpot = v
+
+
 func _mine(pid: int) -> int:
 	for i in machines.size():
 		if int(machines[i].pid) == pid:
@@ -364,7 +374,7 @@ func legal(kind: String) -> bool:
 func on_bet(pid: int, _kind: String, amount: int) -> void:
 	var i := _mine(pid)
 	var m: Dictionary = machines[i]
-	jackpot += int(ceil(amount * JACKPOT_CUT))
+	set_jackpot(jackpot + int(ceil(amount * JACKPOT_CUT)))
 	m.spin = true
 	m.t = 0.0
 	m.bet = amount
@@ -477,7 +487,7 @@ func _resolve(i: int) -> void:
 	if mult == -1:
 		st.jackpots += 1
 		var pay := jackpot * bet / MAX_BET
-		jackpot = maxi(JACKPOT_SEED, jackpot - pay)
+		set_jackpot(maxi(JACKPOT_SEED, jackpot - pay))
 		var direct := int(pay * (1.0 - SPRAY))
 		casino.settle(id, pid, bet, direct, true)
 		st.paid += pay

@@ -139,6 +139,10 @@ func _peer_ok(pid: int) -> bool:
 	return casino == null or casino._peer_ok(pid)
 
 
+func _spec_ok(pid: int) -> bool:
+	return casino != null and casino._spec_ok(pid)
+
+
 func pressed(pid: int) -> int:
 	return casino.pressed_of(pid)
 

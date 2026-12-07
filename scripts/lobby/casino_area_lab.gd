@@ -192,6 +192,17 @@ func _host_lab() -> void:
 			c.callout("AREA TEST")
 			c.banned[901] = 300.0
 			c.tables.derby.st["races"] = 7
+			# (v0.25.2 review) the slots' pot must outlive the close; the casino's props (craps dice) must not
+			c.tables.slots.set_jackpot(int(c.tables.slots.jackpot) + 2777)
+			m["jackpot_open"] = int(c.tables.slots.jackpot)
+			m["props_open"] = _casino_props()
+			if c.bar != null:
+				c.bar.buzz[901] = 85.0   # (Cousin, up in the yard, WASTED: the close must not leave a hangover behind)
+			var cr = c.tables.get("craps")
+			if cr != null:   # (a die rolled off: awake or asleep, it must go with the room)
+				var d = game.entities.get(int(cr.dice[0]))
+				if d != null:
+					d.sleeping = true
 			mode().respawn(me, game.mode.casino_area.exit_spot())
 			_next()
 		3:
@@ -218,6 +229,8 @@ func _host_lab() -> void:
 				return
 			m["node_gone"] = game.mode.get_node_or_null("Casino") == null
 			m["banned_kept"] = Store.banned.has(901)
+			m["props_closed"] = _casino_props()
+			m["hangovers"] = game.find_children("CasinoHangover*", "", false, false).size()
 			m["press_in2"] = mode().buttons.press(1, "casino_door", "enter")
 			_next()
 		7:
@@ -230,6 +243,8 @@ func _host_lab() -> void:
 				_report(false)
 				return
 			m["hot_kept"] = c.hot == "AREA TEST"
+			m["jackpot_kept"] = int(c.tables.slots.jackpot)
+			m["props_reopen"] = _casino_props()
 			m["ban_kept"] = c.banned.has(901) and float(c.banned[901]) > 250.0
 			m["derby_kept"] = int(c.tables.derby.st.races) == 7
 			m["chips_kept"] = int(_wallet(1).chips)
@@ -256,11 +271,22 @@ func _host_lab() -> void:
 				and m.still_open_while_held and m.teardowns >= 1 and m.chips_refunded == 500 and m.node_gone and m.banned_kept \
 				and m.press_in2 == "" and m.rebuilt and m.hot_kept and m.ban_kept and m.derby_kept and m.chips_kept == 500 \
 				and m.bet2 == "" and m.held2 == 50 and m.match_refund == 500 and m.back_in_yard and m.closed_after_match \
-				and m.closed_after_s > 3.0 and m.yard_nodes < 3000)
+				and m.closed_after_s > 3.0 and m.yard_nodes < 3000 \
+				and m.jackpot_kept == m.jackpot_open and m.props_closed == 0 and m.props_reopen == m.props_open and m.props_open > 0 \
+				and m.hangovers == 0)
 
 
 func mode():
 	return game.mode
+
+
+## Entities SMUCKO'S spawned (casino.gd spawn_prop tags them zone "casino"; players carry the meta too).
+func _casino_props() -> int:
+	var n := 0
+	for e in game.entities.values():
+		if is_instance_valid(e) and not e.has_meta("is_player") and str(e.get_meta("zone", "")) == "casino":
+			n += 1
+	return n
 
 
 static func _count(n: Node) -> int:
