@@ -20,6 +20,8 @@ const SOLID := 128
 const SOIL := 0
 const ROCK := 1
 const STEEL := 2
+const MAT_MASK := 3
+const SCORCH := 16             # flag: a blast's rim (drawn as bare dirt, no grass)
 const ROCK_K := 0.55           # a blast cuts rock to this share of its radius
 const SEA0 := 6.0              # the sea's starting level (m)
 const HEIGHT_M := 64.0
@@ -124,7 +126,7 @@ func crater_q(qx: int, qy: int, qr: int) -> Array:
 			var cur: int = d[k]
 			if cur == 0:
 				continue
-			var mt: int = m[k]
+			var mt: int = m[k] & MAT_MASK
 			if mt == STEEL:
 				continue
 			var mx := i * 4 + 2 - qx
@@ -133,6 +135,8 @@ func crater_q(qx: int, qy: int, qr: int) -> Array:
 			var f := int(clampf(128.0 + (dist - rr) * 512.0, 0.0, 255.0))
 			if f < cur:
 				d[k] = f
+			if dist < rr + 0.75:
+				m[k] = m[k] | SCORCH
 	return chunks_in(i0, j0, i1, j1)
 
 
@@ -158,7 +162,7 @@ func plate_q(qx: int, qy: int, qhw: int, qhh: int) -> Array:
 			var k := j * w + i
 			if f > d[k]:
 				d[k] = f
-				if f >= SOLID and m[k] == SOIL:
+				if f >= SOLID:
 					m[k] = ROCK
 	return chunks_in(i0, j0, i1, j1)
 
@@ -316,7 +320,7 @@ func gen_island(s: int, n: int) -> void:
 			if depth > 2.5 and y > SEA0 + 1.0:
 				var cn := _vnoise2(cave, x / 5.0, y / 5.0)
 				var wgt := clampf((depth - 2.5) / 1.5, 0.0, 1.0)
-				var cv := clampf(128.0 + (0.42 - cn) * 1400.0, 0.0, 255.0)
+				var cv := clampf(128.0 + (0.7 - cn) * 1400.0, 0.0, 255.0)   # (caves where the noise is high: ~20% of the deep ground)
 				v = minf(v, lerpf(255.0, cv, wgt))
 			var k := j * w + i
 			d[k] = int(v)

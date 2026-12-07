@@ -178,12 +178,12 @@ func units_per_squad(n: int) -> int:
 # ------------------------------------------------------------------ the level (every peer)
 
 func build_static() -> void:
-	# The players' bodies wait in a closed box far below (they don't play: the units do).
-	Build.collider(self, Vector3(12, 1, 12), PARK + Vector3(0, -0.5, 0))
+	# The players' bodies wait in a closed box far below, frozen and spread out (they don't play: the units do).
+	Build.collider(self, Vector3(40, 1, 40), PARK + Vector3(0, -0.5, 0))
 	for s in [-1, 1]:
-		Build.collider(self, Vector3(1, 8, 12), PARK + Vector3(6.5 * s, 4, 0))
-		Build.collider(self, Vector3(12, 8, 1), PARK + Vector3(0, 4, 6.5 * s))
-	Build.collider(self, Vector3(12, 1, 12), PARK + Vector3(0, 8.5, 0))
+		Build.collider(self, Vector3(1, 8, 40), PARK + Vector3(20.5 * s, 4, 0))
+		Build.collider(self, Vector3(40, 8, 1), PARK + Vector3(0, 4, 20.5 * s))
+	Build.collider(self, Vector3(40, 1, 40), PARK + Vector3(0, 8.5, 0))
 	if not Net.dedicated:
 		view = View.new(self)
 		view.name = "View"
@@ -241,7 +241,15 @@ func tab_card() -> Dictionary:
 
 
 func round_spawn(_pid: int, i: int) -> Vector3:
-	return PARK + Vector3((i % 4) * 1.5 - 2.25, 0.5, (i / 4) * 1.5 - 1.5)
+	return PARK + Vector3((i % 4) * 8.0 - 12.0, 0.5, ((i / 4) % 4) * 8.0 - 12.0)
+
+
+## Parked bodies stay frozen (no walking into each other, no grab prompts): the round machine unfreezes
+## everyone after its countdown, so freeze them again after it.
+func _bench_tick() -> void:
+	super()
+	for p in players():
+		p.frozen = true
 
 
 func spawn_point(pid: int, idx: int) -> Vector3:

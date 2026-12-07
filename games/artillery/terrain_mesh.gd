@@ -9,11 +9,12 @@ const Terrain = preload("res://games/artillery/terrain.gd")
 
 const Z_FRONT := 1.0
 const Z_BACK := -5.0
-const SOIL_C := Color(0.47, 0.34, 0.22)
+const SOIL_C := Color(0.6, 0.38, 0.2)
 const ROCK_C := Color(0.46, 0.45, 0.47)
 const STEEL_C := Color(0.36, 0.4, 0.45)
 const GRASS_C := Color(0.34, 0.56, 0.2)
-const CUT_C := Color(0.36, 0.25, 0.16)
+const CUT_C := Color(0.45, 0.28, 0.15)
+const CAVE_C := Color(0.16, 0.1, 0.06)
 
 static var _mat: StandardMaterial3D = null
 
@@ -53,6 +54,15 @@ static func build(t, cid: int) -> ArrayMesh:
 	var col := PackedColorArray()
 	var C: float = Terrain.CELL
 	var thr := float(Terrain.SOLID)
+	# each column's highest solid cell: air below it is a cave or tunnel and gets a dark back wall
+	var tops := PackedInt32Array()
+	for i in range(i0, i1 + 1):
+		var top := -1
+		for jj in range(t.h - 1, -1, -1):
+			if t.d[jj * t.w + i] >= Terrain.SOLID:
+				top = jj
+				break
+		tops.append(top)
 	for j in range(j0, j1):
 		var yb := (j + 0.5) * C
 		var yt := yb + C
@@ -78,11 +88,15 @@ static func build(t, cid: int) -> ArrayMesh:
 				var xr := (i + 0.5) * C
 				var cl := _front_col(t, run_start, j)
 				var cr := _front_col(t, i, j)
-				_quad(v, nrm, col, Vector3(xl, yb, Z_FRONT), Vector3(xr, yb, Z_FRONT), Vector3(xr, yt, Z_FRONT), Vector3(xl, yt, Z_FRONT),
+				_quad(v, nrm, col, Vector3(xl, yt, Z_FRONT), Vector3(xr, yt, Z_FRONT), Vector3(xr, yb, Z_FRONT), Vector3(xl, yb, Z_FRONT),
 					Vector3(0, 0, 1), [cl, cr, cr, cl])
 				run_start = -1
 			if i >= i1:
 				break
+			if j + 1 < mini(tops[i - i0], tops[i + 1 - i0]):
+				var bc := CAVE_C
+				_quad(v, nrm, col, Vector3(i * C + 0.5 * C, yt, Z_BACK), Vector3((i + 1.5) * C, yt, Z_BACK), Vector3((i + 1.5) * C, yb, Z_BACK),
+					Vector3((i + 0.5) * C, yb, Z_BACK), Vector3(0, 0, 1), [bc, bc, bc, bc])
 			var cs := (1 if a >= Terrain.SOLID else 0) | (2 if b >= Terrain.SOLID else 0) | (4 if c >= Terrain.SOLID else 0) | (8 if e >= Terrain.SOLID else 0)
 			if cs == 0:
 				continue
@@ -127,8 +141,8 @@ static func _square(t, v: PackedVector3Array, nrm: PackedVector3Array, col: Pack
 		var p1: Vector2 = pts[k]
 		var p2: Vector2 = pts[k + 1]
 		v.append(Vector3(p0.x, p0.y, Z_FRONT))
-		v.append(Vector3(p1.x, p1.y, Z_FRONT))
 		v.append(Vector3(p2.x, p2.y, Z_FRONT))
+		v.append(Vector3(p1.x, p1.y, Z_FRONT))
 		for n in 3:
 			nrm.append(Vector3(0, 0, 1))
 			col.append(fc)
@@ -145,7 +159,11 @@ static func _square(t, v: PackedVector3Array, nrm: PackedVector3Array, col: Pack
 		var out := Vector2(dd.y, -dd.x).normalized()
 		var n3 := Vector3(out.x, out.y, 0)
 		var up := out.y > 0.45
-		var mt: int = t.mat(i, j)
+		var raw: int = t.mat(i, j) | t.mat(i + 1, j) | t.mat(i, j + 1) | t.mat(i + 1, j + 1)
+		var mt: int = t.mat(i, j) & Terrain.MAT_MASK
+		var scorched := (raw & Terrain.SCORCH) != 0
+		if scorched:
+			up = false   # (a crater's fresh cut: bare dirt, no grass)
 		var cf: Color = GRASS_C if up and mt == Terrain.SOIL else (ROCK_C.darkened(0.2) if mt == Terrain.ROCK else (STEEL_C if mt == Terrain.STEEL else CUT_C))
 		var cb := cf.darkened(0.45)
 		_quad(v, nrm, col, Vector3(p.x, p.y, Z_FRONT), Vector3(q2.x, q2.y, Z_FRONT), Vector3(q2.x, q2.y, Z_BACK), Vector3(p.x, p.y, Z_BACK),
@@ -153,7 +171,7 @@ static func _square(t, v: PackedVector3Array, nrm: PackedVector3Array, col: Pack
 		if up and mt == Terrain.SOIL:   # a grass lip on the front face
 			var g := GRASS_C.darkened(0.12)
 			var z := Z_FRONT + 0.02
-			_quad(v, nrm, col, Vector3(p.x, p.y, z), Vector3(q2.x, q2.y, z), Vector3(q2.x, q2.y - 0.3, z), Vector3(p.x, p.y - 0.3, z),
+			_quad(v, nrm, col, Vector3(p.x, p.y - 0.3, z), Vector3(q2.x, q2.y - 0.3, z), Vector3(q2.x, q2.y, z), Vector3(p.x, p.y, z),
 				Vector3(0, 0, 1), [g, g, g, g])
 
 
@@ -177,7 +195,7 @@ static func _quad(v: PackedVector3Array, nrm: PackedVector3Array, col: PackedCol
 
 ## Front-face colour at a cell: its material, darker deeper down, with a little seeded speckle.
 static func _front_col(t, i: int, j: int) -> Color:
-	var mt: int = t.mat(i, j)
+	var mt: int = t.mat(i, j) & Terrain.MAT_MASK
 	var c: Color = SOIL_C if mt == Terrain.SOIL else (ROCK_C if mt == Terrain.ROCK else STEEL_C)
 	var hsh := ((i * 73856093) ^ (j * 19349663)) & 1023
 	var k := 0.92 + 0.12 * float(hsh) / 1023.0

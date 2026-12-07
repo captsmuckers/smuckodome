@@ -160,8 +160,7 @@ func on_ev(ev: Array, local: bool) -> void:
 					gaps += 1   # (the hash check after the turn heals it)
 				cids = terrain.crater_q(int(ev[2]), int(ev[3]), int(ev[4]))
 				terrain.seq = int(ev[1])
-			for cid in cids:
-				_dirty[cid] = true
+			_mark(cids)
 			var p := Vector3(ev[2] / 16.0, ev[3] / 16.0, 0.3)
 			_hold_p = p
 			_hold_t = HOLD_IMPACT
@@ -181,8 +180,7 @@ func on_ev(ev: Array, local: bool) -> void:
 					gaps += 1
 				cids = terrain.plate_q(int(ev[2]), int(ev[3]), int(ev[4]), int(ev[5]))
 				terrain.seq = int(ev[1])
-			for cid in cids:
-				_dirty[cid] = true
+			_mark(cids)
 			if visual:
 				Audio.at("clunk", Vector3(ev[2] / 16.0, ev[3] / 16.0, 0), 1.0)
 		"m":
@@ -217,6 +215,17 @@ func on_ev(ev: Array, local: bool) -> void:
 		"h":
 			if not local and not shared:
 				_check_hashes(int(ev[1]), ev[3])
+
+
+## Chunks to redraw after a terrain event: the touched ones and every chunk below them (their cave back walls
+## depend on the ground above).
+func _mark(cids: Array) -> void:
+	var cxn: int = terrain.chunks_x()
+	for cid in cids:
+		var c := int(cid)
+		while c >= 0:
+			_dirty[c] = true
+			c -= cxn
 
 
 func _check_hashes(turn: int, theirs: PackedInt32Array) -> void:
@@ -666,7 +675,10 @@ func _build_scenery() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(wm + 600.0, 260.0)
 	water.mesh = pm
-	water.material_override = Build.water_mat(Color(0.22, 0.42, 0.6, 0.85))
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color(0.1, 0.28, 0.4)
+	wmat.roughness = 0.4
+	water.material_override = wmat
 	water.position = Vector3(wm * 0.5, 0, -60.0)
 	_sea_node.add_child(water)
 	var deep := MeshInstance3D.new()
@@ -1006,6 +1018,8 @@ func _camera_tick(dt: float) -> void:
 				lo = Vector3(minf(lo.x, p.x), minf(lo.y, p.y), 0)
 				hi = Vector3(maxf(hi.x, p.x), maxf(hi.y, p.y), 0)
 			want = (lo + hi) * 0.5 + Vector3(0, 1.5, 0)
+			if _shot_dist > 0.0 and _shot_dist < 100.0:
+				want = me + Vector3(0, 1.2, 0)   # (a close screenshot: the shooter in the middle)
 			var aspect := get_viewport().get_visible_rect().size.aspect() if get_viewport() != null else 1.78
 			var half_w := (hi.x - lo.x) * 0.5 + 6.0
 			var half_h := (hi.y - lo.y) * 0.5 + 5.0
