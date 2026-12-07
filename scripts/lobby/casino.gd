@@ -130,7 +130,7 @@ func build_steps() -> Array:
 	out.append(["board+buttons+fair", _build_core])
 	out.append(["cards", _warm_cards])
 	for t in TABLES:
-		out.append([t[0], _build_table.bind(t)])
+		out.append([t[0], _build_table.bind(t, out)])
 	out.append(["vision", _build_vision])
 	out.append(["occluders", _occluders])
 	out.append(["batch", _batch_steps.bind(out)])
@@ -226,7 +226,7 @@ func _warm_cards() -> void:
 		Card.material(st)
 
 
-func _build_table(t: Array) -> void:
+func _build_table(t: Array, out: Array) -> void:
 	var n: Node3D = load(t[1]).new()
 	n.name = t[0]
 	n.casino = self
@@ -234,7 +234,13 @@ func _build_table(t: Array) -> void:
 	n.game = game
 	n.btn = btn
 	add_child(n)
-	n.build()
+	if n.has_method("build_parts"):   # (in parts: the first now, the rest as the next steps)
+		var parts: Array = n.build_parts()
+		for i in range(parts.size() - 1, 0, -1):
+			out.push_front(["%s.%d" % [t[0], i], parts[i]])
+		(parts[0] as Callable).call()
+	else:
+		n.build()
 	tables[n.id] = n
 	if t[0] == "Bar":
 		bar = n
