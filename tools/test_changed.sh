@@ -67,7 +67,7 @@ group() {  # group <file> <what> <job...>
   local f="$1" w="$2"; shift 2
   add "$@"; why "$f -> $w"
 }
-CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote $(labs_where "pregame_*" | tr "\n" " ")shop mirror_looks spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix knock_immune perf_yard perf_return $(labs_where "round_*" | tr "\n" " ")$(labs_where "feel_*" | tr "\n" " ")"
+CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote $(labs_where "pregame_*" | tr "\n" " ")shop mirror_looks spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix knock_immune perf_yard perf_return perf_hud $(labs_where "round_*" | tr "\n" " ")$(labs_where "feel_*" | tr "\n" " ")"
 
 intros() {  # map each changed line of scripts/intros.gd to the mode whose card it's in
   local f=scripts/intros.gd starts lines l m hit=0 mods=""
@@ -141,7 +141,7 @@ classify() {
       group "$f" "chat + voice: chat_* voice_* + lobby net smoke" $(labs_where "chat_*") $(labs_where "voice_*") net:lobby ;;
     scripts/smooth_lab.gd) group "$f" "smooth motion (120 fps client)" smooth_motion ;;
     scripts/mirror_lab.gd) group "$f" "the mirror's Body / Hats / Face / Back buttons on host + a client" mirror_looks ;;
-    scripts/perf_probe.gd) group "$f" "perf labs: the yard's _process + nodes, the return-to-yard freeze" perf_yard perf_return ;;
+    scripts/perf_probe.gd) group "$f" "perf labs: the yard's _process + nodes, the return-to-yard freeze" perf_yard perf_return perf_hud ;;
     scripts/bots.gd|scripts/bots_lab.gd) core=1; group "$f" "bots on / off in every mode: bots_*" $(labs_where "bots_*") ;;
     scripts/feel_lab.gd) group "$f" "the platformer feel in several modes" $(labs_where "feel_*") ;;
     scripts/cam_lab.gd) group "$f" "camera vs collider-less scenery" cam_block ;;

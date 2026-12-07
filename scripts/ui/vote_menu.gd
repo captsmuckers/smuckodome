@@ -577,6 +577,8 @@ func _process(_dt: float) -> void:
 
 func open() -> void:
 	visible = true
+	if _paint_dirty:
+		_refresh_open()
 	_pad_shown = not Controls.using_pad   # force a refresh next frame
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var hint = find_child("PadHint", true, false)
@@ -586,6 +588,20 @@ func open() -> void:
 		cards[my_vote].button.grab_focus.call_deferred()
 	else:
 		_focus_first()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and _paint_dirty and is_node_ready():
+		_refresh_open()   # (shown some other way than open())
+
+
+## Brings a menu that was hidden through HUD updates up to date (show_votes skips the painting while hidden).
+func _refresh_open() -> void:
+	if _shown != "":
+		_d_votes.text = _voters_text(_random_id() if _shown == "random" else _shown)
+	if _d_map.visible and _shown != "":
+		_paint_default(_shown, default_map(_shown))
+	_paint()
 
 
 ## The host's DEFAULT map for a mode, as the server last sent it (HUD key "map_def"; "" = the rotation).
@@ -753,11 +769,10 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 		_paint_practice(_practice_on())
 	if not line.contains(" in ") or _start_shown != _shown:
 		_start.disabled = false   # re-enabled once the countdown is over / reset, or the host picks another tile
-	if _shown != "":
-		_d_votes.text = _voters_text(_random_id() if _shown == "random" else _shown)
-	if _d_map.visible and _shown != "":
-		_paint_default(_shown, default_map(_shown))
-	_paint()
+	if visible:
+		_refresh_open()
+	else:
+		_paint_dirty = true
 
 
 ## "Elevator of Doom 3 · Cul-de-Sac Cup 2" (the HUD uses the short form too).
@@ -816,7 +831,17 @@ static func _title_of(id: String) -> String:
 	return Lobby.random_name(id)
 
 
+## Repaints only what changed, and only while the menu is open (perf 2026-12-07: show_votes runs with every
+## HUD update, 5x a second, menu open or not, and re-styling all 27 cards cost ~5 ms a time on the owner's PC).
+## A hidden menu is marked dirty and painted in open().
+var _paint_dirty := true
+
+
 func _paint() -> void:
+	if not visible:
+		_paint_dirty = true
+		return
+	_paint_dirty = false
 	var n := _humans()
 	if n != _n_shown:
 		_n_shown = n
@@ -826,22 +851,46 @@ func _paint() -> void:
 				tg.text = _tag_text(id, str(cards[id].get("kind", "")))
 	for id in cards:
 		var out: bool = not id.begins_with("random") and Lobby.range_note(id, n) != ""
-		(cards[id].button as Control).modulate = Color(1, 1, 1, 0.45) if out else Color.WHITE
+		var mod := Color(1, 1, 1, 0.45) if out else Color.WHITE
+		if (cards[id].button as Control).modulate != mod:
+			(cards[id].button as Control).modulate = mod
 	for id in cards:
 		var mine: bool = id == my_vote
 		var voted: bool = voted_ids.has(id)
-		UI.paint(cards[id].button, UI.YELLOW if mine else (UI.PAPER if voted else UI.CREAM), UI.INK, 14)
-		_outline(cards[id].button, id == _shown, mine)
-		cards[id].mine.visible = mine
-	UI.paint(_random, UI.YELLOW if my_vote.begins_with("random") else UI.ORANGE, UI.INK, 17)
-	_outline(_random, _shown == "random" or _shown.begins_with("random:"), my_vote.begins_with("random"))
+		_look(cards[id].button, UI.YELLOW if mine else (UI.PAPER if voted else UI.CREAM), 14, id == _shown, mine)
+		if cards[id].mine.visible != mine:
+			cards[id].mine.visible = mine
+	var rmine := my_vote.begins_with("random")
+	_look(_random, UI.YELLOW if rmine else UI.ORANGE, 17, _shown == "random" or _shown.begins_with("random:"), rmine)
 	if _d_vote != null:
 		var sid := _random_id() if _shown == "random" else _shown
 		var is_mine := sid == my_vote or (sid == "towers" and my_vote == "towers")
-		_d_vote.text = "YOUR VOTE" if is_mine else "VOTE"
-		UI.paint(_d_vote, UI.YELLOW if is_mine else UI.GREEN, UI.INK if is_mine else UI.CREAM, 20)
+		var dv := "YOUR VOTE" if is_mine else "VOTE"
+		if _d_vote.text != dv or _d_vote.theme == null or not _d_vote.has_meta("vm_mine") or bool(_d_vote.get_meta("vm_mine")) != is_mine:
+			_d_vote.text = dv
+			_d_vote.set_meta("vm_mine", is_mine)
+			UI.paint(_d_vote, UI.YELLOW if is_mine else UI.GREEN, UI.INK if is_mine else UI.CREAM, 20)
 		var blocked := not sid.begins_with("random") and Lobby.range_note(sid, _humans()) != "" and not Net.i_am_host()
 		_d_vote.disabled = blocked or sid == ""
+
+
+## One shared Theme per card look (colour, font size, selected, mine): a card only gets a new theme when its
+## look changes, and the looks are built once (no StyleBox allocation per repaint).
+static var _looks := {}
+
+
+func _look(b: Button, bg: Color, size: int, selected: bool, mine: bool) -> void:
+	var key := "%s|%d|%d|%d" % [bg.to_html(), size, int(selected), int(mine)]
+	if b.get_meta("vm_look", "") == key:
+		return
+	var t: Theme = _looks.get(key)
+	if t == null:
+		UI.paint(b, bg, UI.INK, size)
+		_outline(b, selected, mine)
+		t = b.theme
+		_looks[key] = t
+	b.theme = t
+	b.set_meta("vm_look", key)
 
 
 ## The look of a card: hovered = a thin yellow outline, selected (the one in the details) = a thick one
