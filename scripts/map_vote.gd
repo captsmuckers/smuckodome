@@ -1,6 +1,6 @@
 extends RefCounted
 ## The pre-game MAP VOTE (owner, 2026-12-03: "for paintball & cul-de-sac we need an option to pick the map").
-## Server side; scripts/pregame.gd owns one. Generic: any mode with several levels can join by
+## Server side; scripts/prematch.gd owns one. Generic: any mode with several levels can join by
 ##   1. listing them in choices() below ({"id", "name", "pic", "lo", "hi"}: a picture path and the head
 ##      count it suits),
 ##   2. building game.replay_level in its build_static() when that is one of its level ids (paintball,
@@ -216,7 +216,7 @@ func winner(voters: Array, current: String) -> String:
 	return w
 
 
-## The HUD's "maps" entry (clients draw the row: scripts/ui/pregame_hud.gd).
+## The HUD's "maps" entry (clients draw the row: scripts/ui/prematch_hud.gd).
 func hud(voters: Array, current: String) -> Dictionary:
 	var mine := {}
 	for pid in votes:

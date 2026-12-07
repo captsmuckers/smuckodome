@@ -133,7 +133,7 @@ func _ask(pid: int, what: String, editor: bool, players: int, cur_map: String) -
 				return "reject: bad value"
 			var v = S.parse(mode_id, r, parts[2])
 			if bool(r.votable):
-				return _vote(pid, r, v, parts[2], players)
+				return _vote(pid, r, v, parts[2], players, cur_map)
 			if not editor:
 				return "reject: not the host"
 			var why := S.check(mode_id, id, v, players, values)
@@ -180,13 +180,13 @@ func _ask(pid: int, what: String, editor: bool, players: int, cur_map: String) -
 
 
 ## A vote on a votable row (MAP: the map vote's own rules, RANDOM included).
-func _vote(pid: int, r: Dictionary, v, txt: String, players: int) -> String:
+func _vote(pid: int, r: Dictionary, v, txt: String, players: int, cur_map := "") -> String:
 	var id := str(r.id)
 	if str(r.type) == "map":
 		if maps == null or not maps.active():
 			return "reject: no map vote"
 		if txt.begins_with("step"):   # "set:map:step+1" / "step-1": move along the cards
-			maps.ask(pid, "map_step:%d" % (1 if txt.ends_with("+1") else -1), false, "")
+			maps.ask(pid, "map_step:%d" % (1 if txt.ends_with("+1") else -1), false, cur_map)
 			return "ok"
 		if not maps._ok(txt):
 			return "reject: doesn't fit"

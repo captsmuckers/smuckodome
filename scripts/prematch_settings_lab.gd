@@ -4,7 +4,7 @@ extends RefCounted
 ## (PrematchSettings.lab_schema: ROUNDS, an int FLOORS, a TYPE + a TEAM SIZE that only shows for teams, a BIG
 ## row that needs 6+) next to the real MAP and BOTS rows.
 ##   prematch_settings_sync: a real --join client (no --bot) readies; the host sets BOTS OFF: the server's value
-##     and mode.setting("bots") change, the client's READY drops (a game-changing row), the client's HUD shows
+##     and mode.setting("bots") change, the client stays READY (nobody is un-readied), the client's HUD shows
 ##     BOTS OFF and the map vote's leader; the host starts: the level reloads once for the BOTS change, the match
 ##     runs with bots off.
 ##   prematch_settings_reject: a guest can't change a host row or lock the map, unknown rows / bad values / an
@@ -92,6 +92,7 @@ func _sync_lab() -> void:
 		_spawn("Sync")
 	if phase == 1:
 		pg.t = 60.0   # (hold the screen)
+		pg.open_t = 0.0
 		var pid := _pid("Sync")
 		if pid != 0 and pg.ready.has(pid) and wall > _w0 + 1.0:
 			phase = 2
@@ -104,6 +105,7 @@ func _sync_lab() -> void:
 			log["client_ready_after"] = pg.ready.has(pid)
 	if phase == 2:
 		pg.t = 60.0
+		pg.open_t = 0.0
 		var txt := _read("Sync")
 		if txt.contains("PM_SET bots=off map=site"):
 			phase = 3
@@ -123,7 +125,7 @@ func _sync_lab() -> void:
 		log["client_errors"] = txt.count("SCRIPT ERROR")
 		_kill()
 		finish(log.rows == ["map", "bots"] and str(log.start.bots) == "yard" and log.client_ready and log.value == "off"
-			and log.mode_setting == "off" and not log.client_ready_after and log.client_saw and not log.bots_on
+			and log.mode_setting == "off" and log.client_ready_after and log.client_saw and not log.bots_on
 			and log.play_setting == "off" and log.reloaded and log.client_errors == 0 and pg.cur_map() == "site")
 	if phase >= 1 and phase < 5 and wall > _w0 + 120.0:
 		log["client_tail"] = _read("Sync").right(500)
@@ -146,7 +148,7 @@ static func client_tick(h: Dictionary) -> void:
 	if not (pm.get("ready", []) as Array).has(me) and not pm.get("set", {}).get("v", {}).get("bots", "") == "off":
 		var g = Engine.get_main_loop().root.get_node_or_null("Main/Game")
 		if g != null:
-			g.pregame_local("ready")
+			g.pregame_local("ready_on")
 
 
 # ------------------------------------------------------------------ reject

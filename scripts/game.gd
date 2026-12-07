@@ -166,10 +166,9 @@ func request_mode(id: String) -> void:
 
 func server_load_mode(id: String) -> void:
 	_state = "play"
-	# After a practice round the same match reloads for real: same teams (scripts/pregame.gd).
-	# (Also when the pre-game's map vote reloads the mode on the winning map, or on the leader for the fly-over.)
-	var keep_plan = mode.team_plan.duplicate() if mode != null and (_pregame.after_practice or _pregame.restarting or _pregame.switching or _pregame.preview) and id == mode_id else null
-	_pregame.before_load(id)   # the host's default map for a mode with a map vote (scripts/map_vote.gd)
+	# Practice in and out, a practice restart, a level setting's switch: the same teams (scripts/prematch.gd).
+	var keep_plan = mode.team_plan.duplicate() if mode != null and prematch.keeps_plan() and id == mode_id else null
+	prematch.before_load(id)   # the pre-match settings: open them, then the level rows (DEFAULT MAP, BOTS)
 	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
 	_bcast("_c_load_mode", [id])
@@ -191,11 +190,9 @@ func server_load_mode(id: String) -> void:
 		spawn_player(pid)
 	Bots.fill(self)   # BOTS ON (the yard's BOTS box): filler for games without their own (scripts/bots.gd)
 	Net.log_line("Mode: %s" % mode.title)
-	# The pre-game first (scripts/pregame.gd): a 30 s clock over a fly-over of the level, ready-up, the practice vote.
-	if _pregame.wanted(id):
-		_pregame.begin()
-	else:
-		_pregame.after_practice = false
+	# The pre-match screen first (scripts/prematch.gd): settings, ready-up, practice.
+	if prematch.wanted(id):
+		prematch.begin()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -357,9 +354,9 @@ func _physics_process(dt: float) -> void:
 	if _state != "results" and mode_id != "lobby":
 		_endvote_tick(dt)
 		_lab_end(dt)
-	_pregame.lab_tick(dt)
+	prematch.lab_tick(dt)
 	if _state == "intro":
-		_pregame.tick(dt)
+		prematch.tick(dt)
 		_check_falls()
 	elif _state == "play":
 		Spectator.drive_net_bots(self, dt)   # --bot clients play with the mode's bot_input()
@@ -369,8 +366,8 @@ func _physics_process(dt: float) -> void:
 		mode.count_play_time(dt)   # match-length pay (mode.gd match_pay)
 		_check_tape(dt)
 		_check_falls()
-		if _pregame.practice_tick(dt):
-			pass   # practice: it never ends on the mode's win (no results, no pay); pregame.gd ends it
+		if prematch.practice_tick(dt):
+			pass   # practice: it never ends on the mode's win (no results, no pay); prematch.gd ends it
 		elif mode_id != "lobby" and mode.is_over():
 			finish_match()
 	elif _state == "results":
@@ -387,17 +384,17 @@ func _physics_process(dt: float) -> void:
 		_hud_t = 0.0
 		var h: Dictionary = mode.hud()
 		if _state == "intro":
-			h["pregame"] = _pregame.hud()
+			h["prematch"] = prematch.hud()
 			h["title"] = mode.title   # (the game's name: some modes put a status line in their title)
 			h["timer"] = -1.0
 			h["lines"] = []
 			h["center"] = ""
 			h.erase("bars")
-		elif _pregame.practicing:
-			h["practice"] = _pregame.practice_hud()   # (the badge, READY n/N, the MATCH IN countdown)
-		h["practice_ok"] = _pregame.allowed
+		elif prematch.practicing:
+			h["practice"] = prematch.practice_hud()   # (the badge, the end-practice vote, BACK IN 3..1)
+		h["practice_ok"] = prematch.allowed
 		if mode_id == "lobby":
-			h["map_def"] = Pregame.MapVote.defaults()   # (the vote menu's host DEFAULT MAP buttons)
+			h["map_def"] = Prematch.MapVote.defaults()   # (the vote menu's host DEFAULT MAP buttons)
 		if _state == "results":
 			h["timer"] = -1.0
 			h["center"] = ""
@@ -451,7 +448,7 @@ func request_end_local() -> void:
 func end_request(pid: int) -> void:
 	if not is_server or mode_id == "lobby" or _state == "results" or not Net.players.has(pid):
 		return
-	# (In practice too: the host's Start match is pregame "start"; this is only ever "back to the yard".)
+	# (In practice too: "Back to the pre-match" is prematch "back"; this is only ever "back to the yard".)
 	if Net.is_host(pid):
 		_end_early("%s (the host) called everyone back to the yard" % Net.players[pid].name, true)
 		return
@@ -465,7 +462,7 @@ func end_request(pid: int) -> void:
 
 ## How to agree: Vote (V / Y) in a match; in practice V / Y is READY, so the pause menu's button.
 func _endvote_how() -> String:
-	return "Esc > Back to the yard" if _pregame.practicing else "press Vote (V / Y)"
+	return "Esc > Back to the yard" if prematch.practicing else "press Vote (V / Y)"
 
 
 func _endvote_voters() -> int:
@@ -501,9 +498,9 @@ func _end_early(why: String, by_host := false) -> void:
 	var yes := _endvote_yes()
 	_endvote_t = -1.0
 	_endvote.clear()
-	var was_practice: bool = _pregame.practicing
+	var was_practice: bool = prematch.practicing
 	if was_practice:   # back to the yard from practice: practice is over, no real match
-		_pregame.abort_practice()
+		prematch.abort_practice()
 	_state = "results"
 	_results_t = 5.0
 	Net.log_line(("Practice ended early: " if was_practice else "Match ended early: ") + why)
@@ -537,20 +534,20 @@ func _lab_end(dt: float) -> void:
 					get_tree().quit()
 
 
-## The pre-game before a match (scripts/pregame.gd): ready-up clock, practice vote, host start.
-const Pregame = preload("res://scripts/pregame.gd")
-var _pregame = Pregame.new(self)
+## The pre-match screen before a match (scripts/prematch.gd): settings, ready-up, practice, host start.
+const Prematch = preload("res://scripts/prematch.gd")
+var prematch = Prematch.new(self)
 var replay_level := ""   # server, while a mode loads: the level key to build again (after a practice round)
 var _shot_cam: Array = (func():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--cam="):
 			return Array(a.substr(6).split_floats(","))
 	return []).call()
-var _intro_t:   # (the pre-game clock; wall_audit.gd holds it up)
+var _intro_t:   # (the pre-match clock; wall_audit.gd holds it up)
 	get:
-		return _pregame.t
+		return prematch.t
 	set(v):
-		_pregame.t = v
+		prematch.t = v
 
 
 ## Once per session, the host's own machine sends its old settings.cfg [host] default maps: the server
@@ -561,22 +558,22 @@ func _prematch_import() -> void:
 	if _import_sent or Net.dedicated or (Net.lab != "" and Net.lab != "prematch_settings_remember"):
 		return
 	_import_sent = true
-	var old: Dictionary = Pregame.PrematchSettings.old_host_values()
+	var old: Dictionary = Prematch.PrematchSettings.old_host_values()
 	if not old.is_empty():
 		pregame_local.call_deferred("import:" + JSON.stringify(old))
 
 
-## Client -> server: a pre-game request ("practice" vote, host "start", host "practice_on" / "practice_off").
+## Client -> server: a pre-match request (scripts/prematch.gd ask(): ready, practice, settings...).
 @rpc("any_peer", "call_remote", "reliable")
 func pregame_ask(what: String) -> void:
 	if is_server:
-		_pregame.ask(multiplayer.get_remote_sender_id(), what)
+		prematch.ask(multiplayer.get_remote_sender_id(), what)
 
 
-## Called by the local HUD (the {vote} key in a pre-game, the vote menu's PRACTICE switch).
+## Called by the local HUD (the pre-match screen's buttons, {vote}, the pause menu, the vote menu).
 func pregame_local(what: String) -> void:
 	if is_server:
-		_pregame.ask(Net.my_id(), what)
+		prematch.ask(Net.my_id(), what)
 	else:
 		rpc_id(1, "pregame_ask", what)
 
@@ -644,8 +641,8 @@ func _send_local_input(dt: float) -> void:
 			b |= 256
 		if mode != null and mode.has_method("local_input_bits"):
 			b = mode.local_input_bits(b)   # (a mode may remap controller buttons, e.g. Lunch Wars' R on pad B)
-		if hud != null and hud.last_hud.has("pregame"):
-			m = Vector2.ZERO   # the pre-game's fly-over owns the camera: you stand still (Jump still readies up)
+		if hud != null and hud.last_hud.has("prematch"):
+			m = Vector2.ZERO   # the pre-match screen is up: you stand still
 			r = Vector2.ZERO
 	elif rig != null:
 		aim = rig.aim()

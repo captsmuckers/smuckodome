@@ -37,7 +37,7 @@ var _search: LineEdit
 var _chips := {}       # filter -> Button
 var _random: Button
 var _start: Button
-var _practice: Button   # host: PRACTICE ON / OFF, the pre-game's practice vote at all (scripts/pregame.gd)
+var _practice: Button   # host: PRACTICE ON / OFF, the pre-game's practice vote at all (scripts/prematch.gd)
 var _by_game := {}
 var _shown := ""       # id in the details panel (= the selected card)
 var _start_shown := "" # the tile shown when the host last pressed Start now
@@ -748,7 +748,7 @@ func show_votes(by_game: Dictionary, line: String) -> void:
 	_tally.text = tally_text(by_game, "   ·   ", 99) if not order.is_empty() else "No votes yet. Pick something!"
 	_status.text = line
 	_start.visible = Net.i_am_host()
-	_practice.visible = Net.i_am_host()
+	_practice.visible = false   # (practice now happens only when the host or a vote on the pre-match screen asks: scripts/prematch.gd; the button goes in the vote board cleanup)
 	if _practice.visible:
 		_paint_practice(_practice_on())
 	if not line.contains(" in ") or _start_shown != _shown:
