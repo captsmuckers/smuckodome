@@ -165,6 +165,38 @@ func _area():
 	return m.get_node_or_null("CasinoArea") if m != null and is_instance_valid(m) else null
 
 
+## What one HUD update (game.gd _c_hud -> hud.set_hud, 5 a second) costs here, with the last HUD the server
+## sent: the average and worst of 50 calls, and the objects (StyleBoxes, Themes...) each call leaves behind.
+func _hud_cost() -> Dictionary:
+	var g := get_tree().root.find_child("Game", true, false)
+	var hud = g.get("hud") if g != null else null
+	if hud == null or not (hud.get("last_hud") is Dictionary) or (hud.last_hud as Dictionary).is_empty():
+		return {}
+	var h: Dictionary = hud.last_hud
+	var vm = hud.get("_vote")
+	hud.set_hud(h)
+	var themes := {}
+	if vm != null and vm.get("cards") is Dictionary:
+		for id in vm.cards:
+			themes[id] = (vm.cards[id].button as Control).theme
+	var o0 := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var tot := 0.0
+	var worst := 0.0
+	for i in 50:
+		var t0 := Time.get_ticks_usec()
+		hud.set_hud(h)
+		var ms := (Time.get_ticks_usec() - t0) / 1000.0
+		tot += ms
+		worst = maxf(worst, ms)
+	var restyled := 0   # vote cards given a new theme (new StyleBoxes) by those 50 identical updates
+	for id in themes:
+		if is_instance_valid(vm.cards[id].button) and (vm.cards[id].button as Control).theme != themes[id]:
+			restyled += 1
+	return {"restyled_cards": restyled, "cards": themes.size(), "ms_avg": snappedf(tot / 50.0, 0.001), "ms_max": snappedf(worst, 0.001),
+		"objects_per_call": snappedf((Performance.get_monitor(Performance.OBJECT_COUNT) - o0) / 50.0, 0.01),
+		"vote_menu_open": vm != null and vm.visible, "has_votes": h.has("votes")}
+
+
 ## The casino entry (--perf-enter): the worst frames in the 6 s after asking, and where the time went.
 func _entry_report() -> Dictionary:
 	if _entry.is_empty():
@@ -241,7 +273,7 @@ func _finish() -> void:
 		"draw_avg": _stats(_draw).avg, "draw_max": _stats(_draw).max, "prims_avg": _stats(_prims).avg,
 		"nodes": nodes_now, "nodes_max": (Array(_nodes).max() if not _nodes.is_empty() else nodes_now),
 		"nodes_ex_casino": nodes_now - _casino_nodes(), "draw_est": _draw_estimate(),
-		"objects_avg": _stats(_objs).avg, "visible": _count_visible(), "entry": _entry_report(),
+		"hud": _hud_cost(), "objects_avg": _stats(_objs).avg, "visible": _count_visible(), "entry": _entry_report(),
 		"processing_nodes": _count_processing(), "classes": _count_classes(), "spikes": _spikes, "slow_frames": _slow, "reloads": _reload_ms}
 	if ablate:
 		d["scripts"] = await _ablate()
@@ -261,6 +293,7 @@ func _finish() -> void:
 	if not d.entry.is_empty():
 		print("PERF entry ", JSON.stringify(d.entry))
 	print("PERF visible ", JSON.stringify(d.visible))
+	print("PERF hud ", JSON.stringify(d.hud))
 	if not keep:
 		get_tree().quit()
 
