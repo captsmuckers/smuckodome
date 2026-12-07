@@ -1,6 +1,6 @@
 extends RefCounted
 ## The pre-game MAP VOTE (owner, 2026-12-03: "for paintball & cul-de-sac we need an option to pick the map").
-## Server side; scripts/pregame.gd owns one. Generic: any mode with several levels can join by
+## Server side; scripts/prematch.gd owns one. Generic: any mode with several levels can join by
 ##   1. listing them in choices() below ({"id", "name", "pic", "lo", "hi"}: a picture path and the head
 ##      count it suits),
 ##   2. building game.replay_level in its build_static() when that is one of its level ids (paintball,
@@ -15,12 +15,11 @@ extends RefCounted
 ## everyone (press again to unlock). When the pre-game ends, the most votes win (a tie keeps the loaded map,
 ## else the earlier card; no votes = the loaded map). RANDOM rolls among the maps that suit. If the winner
 ## isn't the loaded map, the mode reloads on it (same teams) and the match (or practice) starts at once.
-## Host DEFAULT map: the vote menu's details card (host only), saved in the host's settings.cfg [host]
-## map_<mode> ("" = the mode's own rotation).
+## Host DEFAULT map: the vote menu's details card (host only), kept as the MAP setting's remembered value
+## (scripts/prematch_settings.gd, the server's user://prematch.cfg; "" = the mode's own rotation).
 
 const Maps = preload("res://scripts/modes/paintball/maps.gd")
 const KartRace = preload("res://scripts/modes/kart_race.gd")
-const CFG := "user://settings.cfg"
 const RANDOM := "random"
 const MODES := ["paintball", "kart"]   # the modes _base() knows (keep in step)
 
@@ -87,35 +86,15 @@ static func has_maps(mode_id: String) -> bool:
 	return not choices_for(mode_id, 0).is_empty()
 
 
-## The host's DEFAULT map for a mode ("" = the mode's own rotation). Read from settings.cfg once, then
-## kept in memory (the lobby HUD sends them every tick); labs never touch settings.cfg.
-static var _defaults = null
-
-
+## The host's DEFAULT map for a mode ("" = the mode's own rotation): the MAP row's remembered value in the
+## server's user://prematch.cfg (scripts/prematch_settings.gd; the host's old settings.cfg [host] map_<mode> is
+## imported once). Labs keep it in memory only.
 static func default_for(mode_id: String) -> String:
-	if _defaults == null:
-		_defaults = {}
-		if not _lab():
-			var cfg := ConfigFile.new()
-			cfg.load(CFG)
-			for m in MODES:
-				_defaults[m] = str(cfg.get_value("host", "map_" + m, ""))
-	return str(_defaults.get(mode_id, ""))
+	return load("res://scripts/prematch_settings.gd").map_default(mode_id)
 
 
 static func set_default(mode_id: String, id: String) -> void:
-	default_for(mode_id)
-	_defaults[mode_id] = id
-	if _lab():
-		return
-	var cfg := ConfigFile.new()
-	cfg.load(CFG)
-	cfg.set_value("host", "map_" + mode_id, id)
-	cfg.save(CFG)
-
-
-static func _lab() -> bool:
-	return Net.lab != ""
+	load("res://scripts/prematch_settings.gd").set_map_default(mode_id, id)
 
 
 ## Every host default (the HUD's "map_def": the vote menu paints the host's buttons from it).
@@ -237,7 +216,7 @@ func winner(voters: Array, current: String) -> String:
 	return w
 
 
-## The HUD's "maps" entry (clients draw the row: scripts/ui/pregame_hud.gd).
+## The HUD's "maps" entry (clients draw the row: scripts/ui/prematch_hud.gd).
 func hud(voters: Array, current: String) -> Dictionary:
 	var mine := {}
 	for pid in votes:

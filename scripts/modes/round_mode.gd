@@ -360,12 +360,12 @@ func _it_key(pid: int) -> String:
 	return str(Net.players[pid].name) if Net.players.has(pid) else "#%d" % pid
 
 
-## Fewest turns as IT this session first (it_turns), random among equals.
+## Fewest turns as IT this session first (it_turns), random among equals; AWAY people last (scripts/prematch.gd).
 func _pick_its() -> void:
 	var ids := everyone()
 	var want := 2 if ids.size() >= TWO_ITS_FROM else 1
 	ids.shuffle()
-	ids.sort_custom(func(a, b): return int(it_turns.get(_it_key(a), 0)) < int(it_turns.get(_it_key(b), 0)))
+	ids.sort_custom(func(a, b): return int(it_turns.get(_it_key(a), 0)) + (1000 if is_away(a) else 0) < int(it_turns.get(_it_key(b), 0)) + (1000 if is_away(b) else 0))
 	_its = ids.slice(0, mini(want, ids.size()))
 	_was_it.append_array(_its)
 	for pid in _its:
@@ -422,7 +422,7 @@ func server_tick(dt: float) -> void:
 			if _phase_t <= 0.0:
 				if _match_decided():
 					if practicing:
-						_practice_again()   # (practice: the match "win" starts it over, scripts/pregame.gd)
+						_practice_again()   # (practice: the match "win" starts it over, scripts/prematch.gd)
 					elif _wants_tie_round():
 						_start_sudden_death()
 					else:
@@ -510,7 +510,7 @@ func is_over() -> bool:
 	return phase == "done"
 
 
-## Practice (scripts/pregame.gd): a decided match starts over at round 1 (no sudden death, scores cleared).
+## Practice (scripts/prematch.gd): a decided match starts over at round 1 (no sudden death, scores cleared).
 ## A game with its own match-long state resets it in practice_reset().
 func _practice_again() -> void:
 	round_n = 0

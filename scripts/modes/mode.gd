@@ -50,7 +50,7 @@ var tape_flex_deg := 0.0     # >0: tape bends this much
 var tape_snap_load := 0.0   # >0: a piece taped at one point snaps above this much leverage (N*m)...
 var tape_snap_time := 0.4    # ...held for this long
 var teams := {}              # peer -> 0/1 (team modes)
-var practicing := false      # a practice warm-up (scripts/pregame.gd sets it): never ends on the game's own win
+var practicing := false      # a practice warm-up (scripts/prematch.gd sets it): never ends on the game's own win
 ## Interest areas for snapshots (game.gd _send_snapshot): with net_zones on, a body goes only to the peers in
 ## its area: net_zone(body) vs peer_zone(pid), "" = everywhere / everything. The yard uses it for SMUCKO'S
 ## (scripts/lobby/casino_area.gd); every other mode sends everything to everyone.
@@ -90,12 +90,28 @@ func results_text() -> String:
 	return ""
 
 
-# ------------------------------------------------------------------ the pre-game (scripts/pregame.gd, scripts/flyover.gd)
+# ------------------------------------------------------------------ the pre-match (scripts/prematch.gd)
 ## The practice warm-up's cap (seconds of play). Practice ends earlier when everyone is ready or the host
 ## starts; the game's own end (is_over) never ends it: round_mode starts over at round 1, other modes reload
-## the level and practice goes on (scripts/pregame.gd).
+## the level and practice goes on (scripts/prematch.gd).
 func practice_time() -> float:
 	return 300.0
+
+
+## A pre-match setting's value (docs/designs/prematch_screen.md 4.1; rows: the mode's static settings() or META
+## "settings", scripts/prematch_settings.gd). On the server: what the group settled on (the schema default when
+## there was no screen: labs, --no-intro). On a client: the schema default (send what a client must build from).
+func setting(id: String):
+	if game != null and game.is_server and game.get("prematch") != null and game.prematch.store.mode_id == game.mode_id:
+		return game.prematch.value(id)
+	var r: Dictionary = preload("res://scripts/prematch_settings.gd").row(game.mode_id if game != null else "", id)
+	return r.get("default")
+
+
+## AWAY: this person wasn't READY when the match started (scripts/prematch.gd); they're back on their first
+## input. Modes skip AWAY people for roles (round_mode's IT pick does).
+func is_away(pid: int) -> bool:
+	return game != null and game.get("prematch") != null and game.prematch.is_away(pid)
 
 
 ## Which level this match built (a track or map id), so the real match after a practice round builds the
