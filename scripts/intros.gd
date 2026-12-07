@@ -223,7 +223,7 @@ const CARDS := {
 		],
 		"tip": "Clock out with both teams standing: OVERTIME, everyone's paint drips away for 20 s, then the most damage dealt wins the round.",
 		"team": "Teams",
-		"score": "{rounds}: paint their whole team out. Clock runs out: OVERTIME, then most damage wins.",
+		"score": "{rounds}: paint their whole team out. Out of time: OVERTIME, then most damage.",
 		"controls": [["{move}", "Move"], ["{grab}", "Fire"], ["{slap}", "Aim down sights"], ["{reload}", "Reload"],
 			["{crouch}", "Crouch (sprinting: slide)"], ["{sprint}", "Sprint"], ["{jump}", "Jump"], ["{slap}", "Out, on the deck: throw a balloon"]],
 	},

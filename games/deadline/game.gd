@@ -35,7 +35,7 @@ const META := {
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the infected",
-		"score": "Survive hour by hour, CLOCK OUT in the elevator to cash out. Everyone down ends the shift.",
+		"score": "Survive hour by hour; CLOCK OUT in the elevator to cash out. All down: shift over.",
 		"controls": [["{move}", "Move"], ["{grab}", "Fire"], ["{slap|rotate}", "Aim down sights"], ["{reload}", "Reload"],
 			["{rotate|vote}", "Swap guns"], ["{grab|slap}", "Melee (up close)"], ["{vote|sprint}", "Throw a frag"],
 			["{use}", "Buy, board up, revive (hold)"]],

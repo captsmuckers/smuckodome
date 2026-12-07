@@ -115,13 +115,13 @@ func _init() -> void:
 
 ## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. CUP / TRACK is
 ## the map vote (scripts/map_vote.gd: each cup and each single track); YARD SALES is the shared LEVEL row (the box
-## rows' seed, LevelSeed.pick); CPU NEIGHBOURS is the shared BOTS row.
+## rows' seed, LevelSeed.pick); CPU KARTS is the shared BOTS row.
 static func settings() -> Array:
 	return [
 		{"use": "map", "label": "CUP / TRACK"},
 		{"id": "laps", "label": "LAPS", "default": LAPS, "applies": "level", "choices": [[2, "2 LAPS"], [3, "3 LAPS"], [5, "5 LAPS"]],
 			"help": "Laps per race. The race clock grows with them."},
-		{"use": "bots", "label": "CPU NEIGHBOURS", "help": "CPU karts fill the grid."},
+		{"use": "bots", "label": "CPU KARTS", "help": "CPU neighbours fill the grid."},
 		{"use": "level", "label": "YARD SALES", "help": "GENERATED: new item box rows every race. CLASSIC: the hand-placed ones."},
 		{"id": "cpu_fill", "label": "CPU GRID", "default": CPU_FILL, "applies": "level", "choices": [[4, "FILL TO 4"], [8, "FILL TO 8"]],
 			"advanced": true, "help": "How many karts the CPU neighbours fill the grid up to."},
