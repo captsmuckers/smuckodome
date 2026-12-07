@@ -35,6 +35,17 @@ static func desk_d() -> Vector3:
 	return Vector3(0, -sin(deg_to_rad(TILT)), cos(deg_to_rad(TILT)))
 
 
+## The prize models on the ledge (casino_area.gd loads them in the background while you're in the yard: a
+## first load of each in build() was most of the Cage's 24 ms on the owner's PC).
+static func model_names() -> Array:
+	var out: Array = []
+	for k in Cosmetics.ITEMS:
+		if Cosmetics.currency(k) == "chips":
+			var mdl := str(Cosmetics.ITEMS[k].get("model", k))
+			out.append(mdl if "/" in mdl else "wear/" + mdl)
+	return out
+
+
 func build() -> void:
 	for k in Cosmetics.ITEMS:
 		if Cosmetics.currency(k) == "chips":

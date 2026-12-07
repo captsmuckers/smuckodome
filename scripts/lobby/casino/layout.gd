@@ -265,14 +265,16 @@ static func npc(parent: Node, look: String, pos: Vector3, yaw: float, anim := "i
 # ------------------------------------------------------------------ the static room (every peer)
 
 static func build(m: Node3D) -> void:
-	_room(m)
-	_stairs(m)
-	_bar(m)
-	_slots(m)
-	_roulette(m)
-	_corners(m)
-	load("res://scripts/lobby/casino/wing.gd").build(m)   # (THE REC ROOM)
-	load("res://scripts/lobby/casino/back_room.gd").build(m)   # (THE BACK ROOM: craps and the Snail Derby)
+	for st in build_steps(m):
+		(st[1] as Callable).call()
+
+
+## The same, as [name, step] parts a client builds over several frames (casino.gd build_steps).
+static func build_steps(m: Node3D) -> Array:
+	return [["room", _room.bind(m)], ["stairs", _stairs.bind(m)], ["bar", _bar.bind(m)], ["slots", _slots.bind(m)],
+		["roulette", _roulette.bind(m)], ["corners", _corners.bind(m)],
+		["wing", func(): load("res://scripts/lobby/casino/wing.gd").build(m)],   # (THE REC ROOM)
+		["back_room", func(): load("res://scripts/lobby/casino/back_room.gd").build(m)]]   # (THE BACK ROOM: craps and the Snail Derby)
 
 
 ## The cellar doors in the yard, with the neon marquee. Built by the yard's CasinoArea (scripts/lobby/casino_area.gd),

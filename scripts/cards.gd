@@ -72,7 +72,8 @@ static func _atlas_image() -> Image:
 
 
 static func _mat(img: Image) -> StandardMaterial3D:
-	img.generate_mipmaps()
+	if not img.has_mipmaps():
+		img.generate_mipmaps()
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(img)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dim casino
@@ -80,6 +81,53 @@ static func _mat(img: Image) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
+
+
+## The face image for suit s (-1 = the back), mipmapped. Pure image work: safe on a worker thread.
+static func _face_image(src: Image, s: int) -> Image:
+	var img: Image
+	if s < 0:
+		img = src.get_region(Rect2i(0, CELL.y * 4, CELL.x, CELL.y))
+	else:
+		# The ace's cell, emptied (keeps the real border and corners), then its centre pip, bigger, twice.
+		img = src.get_region(Rect2i(0, CELL.y * s, CELL.x, CELL.y))
+		img.fill_rect(Rect2i(4, 10, CELL.x - 8, CELL.y - 20), Color.WHITE)
+		img.fill_rect(Rect2i(10, 4, CELL.x - 20, CELL.y - 8), Color.WHITE)
+		var pip := src.get_region(Rect2i(50, CELL.y * s + 75, 40, 40))
+		var small := pip.duplicate() as Image
+		small.resize(54, 54, Image.INTERPOLATE_LANCZOS)
+		img.blit_rect(small, Rect2i(0, 0, 54, 54), Vector2i(10, 98))
+		pip.resize(64, 64, Image.INTERPOLATE_LANCZOS)
+		img.blit_rect(pip, Rect2i(0, 0, 64, 64), Vector2i(66, 114))
+	img.generate_mipmaps()
+	return img
+
+
+## Compose the faces on a worker thread ahead of time (perf 2026-12-07: done on the first deal it was ~30 ms of
+## the casino's build on the owner's PC, ~100 ms here). material() picks them up when they're ready.
+static var _task := -1
+static var _ready_imgs := {}    # suit -> Image (filled by the worker)
+static var _atlas_src: Image = null
+
+
+static func prepare_async() -> void:
+	if _task >= 0 or _faces.has(-1) or DisplayServer.get_name() == "headless":
+		return
+	_atlas_src = _atlas_image()   # (main thread: reads the texture back)
+	if _atlas_src == null:
+		return
+	_task = WorkerThreadPool.add_task(func():
+		var out := {}
+		for st in [-1, 0, 1, 2, 3]:
+			out[st] = _face_image(_atlas_src, st)
+		_ready_imgs = out)
+
+
+static func _wait_prepared() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_atlas_src = null
 
 
 ## suit 0..3 -> a face with that suit's pips (the rank is drawn on top); -1 -> the card back.
@@ -93,26 +141,19 @@ static func material(s: int, dark := false) -> StandardMaterial3D:
 		return _faces[s + 100]
 	if _faces.has(s):
 		return _faces[s]
-	var src := _atlas_image()
+	_wait_prepared()
 	var m: StandardMaterial3D
-	if src == null:
-		m = StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color(0.75, 0.15, 0.15) if s < 0 else Color.WHITE
-	elif s < 0:
-		m = _mat(src.get_region(Rect2i(0, CELL.y * 4, CELL.x, CELL.y)))
+	if _ready_imgs.has(s):
+		m = _mat(_ready_imgs[s])
+		_ready_imgs.erase(s)
 	else:
-		# The ace's cell, emptied (keeps the real border and corners), then its centre pip, bigger, twice.
-		var img := src.get_region(Rect2i(0, CELL.y * s, CELL.x, CELL.y))
-		img.fill_rect(Rect2i(4, 10, CELL.x - 8, CELL.y - 20), Color.WHITE)
-		img.fill_rect(Rect2i(10, 4, CELL.x - 20, CELL.y - 8), Color.WHITE)
-		var pip := src.get_region(Rect2i(50, CELL.y * s + 75, 40, 40))
-		var small := pip.duplicate() as Image
-		small.resize(54, 54, Image.INTERPOLATE_LANCZOS)
-		img.blit_rect(small, Rect2i(0, 0, 54, 54), Vector2i(10, 98))
-		pip.resize(64, 64, Image.INTERPOLATE_LANCZOS)
-		img.blit_rect(pip, Rect2i(0, 0, 64, 64), Vector2i(66, 114))
-		m = _mat(img)
+		var src := _atlas_image()
+		if src == null:
+			m = StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = Color(0.75, 0.15, 0.15) if s < 0 else Color.WHITE
+		else:
+			m = _mat(_face_image(src, s))
 	_faces[s] = m
 	return m
 
