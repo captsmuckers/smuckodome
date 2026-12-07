@@ -33,7 +33,7 @@ const BUILTIN := {
 }
 ## Add-on games whose META has no "clip" block yet get these (batch 3 moves them into each META).
 const ADDON := {
-	"floor_is_lava": {"rev": 1, "start_at": 25.0, "args": ["--fil-seed=0"]},
+	"floor_is_lava": {"rev": 1, "start_at": 35.0, "args": ["--fil-seed=0"]},
 }
 const DIR := "res://clips"
 const EXTS := [".ogv", ".sdclip"]   # (a mode has one; .ogv wins if both are there)

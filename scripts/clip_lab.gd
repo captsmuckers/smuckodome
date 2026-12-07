@@ -12,7 +12,8 @@ extends Node
 ##     recorded frames cost a render;
 ##   - the DIRECTOR camera: every CUT seconds it follows the busiest body (most others near it, then speed), the
 ##     orbit swinging in behind where it's going; vehicles keep their mode's chase cam. cam "overview" keeps the
-##     mode's own camera (Tower Wars' RTS view). A mode can also offer clip_cam(t) -> Transform3D (or null).
+##     mode's own camera (Tower Wars' RTS view). A mode can also offer clip_cam(t) -> Transform3D (or null),
+##     and clip_skip(pid) -> true for bodies not worth filming (out of play).
 ## Output: <dir>/f0000.png ... (the --clip-size frames) and <dir>/info.json; tools/clip_pack.py packs them.
 
 const Clips = preload("res://scripts/clips.gd")
@@ -150,7 +151,7 @@ func _direct(g, dt: float) -> void:
 	# Cut early when the shot went bad: the body is hidden behind a wall for a moment, or it stopped moving.
 	if p != null and is_instance_valid(p) and _rec:
 		_hidden_t = _hidden_t + dt if _blocked(g, p) else 0.0
-		if _hidden_t > 0.35 or (_moved(_target) < 0.4 and CUT - _cut_t > 1.5):
+		if _hidden_t > 0.35 or (_moved(_target) < 0.4 and CUT - _cut_t > 1.5) or _skip(g, _target):
 			_cut_t = 0.0
 	if _cut_t <= 0.0 or p == null or not is_instance_valid(p):
 		_cut_t = CUT
@@ -165,6 +166,11 @@ func _direct(g, dt: float) -> void:
 	g.rig.dist = 6.5
 	if p != null and is_instance_valid(p):
 		g.rig.yaw = lerp_angle(g.rig.yaw, _heading(p, g.rig.yaw), 1.0 - exp(-1.2 * dt))
+
+
+## A mode can rule bodies out of the clip: clip_skip(pid) -> true (out of play, e.g. a toasted lurker).
+func _skip(g, pid: int) -> bool:
+	return g.mode.has_method("clip_skip") and bool(g.mode.clip_skip(pid))
 
 
 ## Where every body was, every TRACK_STEP s (how far it moved lately: standing still is a dull shot).
@@ -222,7 +228,7 @@ func _busiest(g, avoid: int) -> int:
 	ids.sort()
 	for pid in ids:
 		var p = g.players_by_peer[pid]
-		if not is_instance_valid(p) or p.is_queued_for_deletion() or p.global_position.y < -20.0:
+		if not is_instance_valid(p) or p.is_queued_for_deletion() or p.global_position.y < -20.0 or _skip(g, pid):
 			continue
 		var s := _rng.randf() * 1.0
 		for q in g.players_by_peer.values():
