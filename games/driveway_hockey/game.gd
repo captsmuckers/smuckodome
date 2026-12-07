@@ -35,10 +35,16 @@ const META := {
 			"First to 3 goals takes the round; tied at the clock, next goal wins. Best of 3.",
 		],
 		"tip": "Gary never looks before he backs out. Stand in his lane and blame Gary.",
+		"score": "First to 3 goals takes the round; tied at 70 s, the next goal wins. {rounds}.",
+		"controls": [["{move}", "Move"], ["{slap}", "Shoot / pass where you look"], ["{grab}", "Hold: keep the can at your feet"], ["{sprint}", "Sprint"], ["{jump}", "Jump"]],
 		"team": "Teams",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,17,15,0,0,0.5",
-	"labs": ["hockey_shot", "hockey_goal", "hockey_bots", "hockey_rules"],
+	"labs": ["hockey_shot", "hockey_goal", "hockey_bots", "hockey_rules", "driveway_hockey_settings"],
 }
 
 # ------------------------------------------------------------------ tuning
