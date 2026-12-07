@@ -5934,6 +5934,17 @@ func results_text() -> String:
 	return "\n".join(PackedStringArray(lines))
 
 
+## Records (scripts/records.gd): the latest round the squad reached, and the most kills in one shift.
+func records_stats() -> Dictionary:
+	var rnd := {}
+	var kills := {}
+	for pid in pl:
+		rnd[pid] = round_no
+		kills[pid] = int(pl[pid].kills)
+	return {"round": {"label": "Highest round", "fmt": "int", "prefix": "ROUND ", "by": rnd},
+		"kills": {"label": "Most kills in a shift", "fmt": "int", "suffix": " kills", "by": kills}}
+
+
 func extra_results() -> Array:
 	var lines: Array = []
 	var kills := {}
