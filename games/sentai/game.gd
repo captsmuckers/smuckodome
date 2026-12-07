@@ -45,9 +45,19 @@ const META := {
 		],
 		"tip": "Every building DAI-YARDOH steps on counts for the kaiju. Legs, please talk to each other.",
 		"team": "1 vs All",
+		"score": "Kaiju: flatten 70% of the city. Squad: land the FINAL ATTACK on its FINAL FORM first.",
+		"controls": [["{move}", "Move / walk the giant's legs"], ["{slap}", "Punch (hold: HEAVY)"], ["{grab}", "Blaster / guard"],
+			["{crouch}", "Dodge roll"], ["{jump}", "Jump / land on your feet"], ["{use}", "POSE, GATTAI, FINAL ATTACK"],
+			["{slap}", "Kaiju: claw"], ["{use}", "Kaiju: tail sweep / beam"]],
 	},
+	# Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. (Who plays the
+	# kaiju stays round_mode's fair turns until the shared IT row is wired.)
+	"settings": [
+		{"use": "level", "label": "CITY", "help": "GENERATED: a new city every match. CLASSIC: the hand-built one. SEED: replay one."},
+		{"use": "bots", "label": "FILL SQUAD", "help": "Bots fill the squad up to 6 (1 kaiju + 5 heroes)."},
+	],
 	"shot_cam": "26,22,34,0,2,0",
-	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_mech", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net", "sentai_face"],
+	"labs": ["sentai_city", "sentai_foot", "sentai_hits", "sentai_grow", "sentai_combine", "sentai_robot", "sentai_mech", "sentai_final", "sentai_super", "sentai_finish", "sentai_scale", "sentai_net", "sentai_voices", "sentai_procgen", "sentai_seed_net", "sentai_face", "sentai_settings"],
 }
 
 const Look = preload("res://games/sentai/look.gd")

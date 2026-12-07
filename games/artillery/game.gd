@@ -44,8 +44,11 @@ const META := {
 		],
 		"tip": "A grenade rolling back downhill is still your grenade, and still your fault.",
 		"team": "Free-for-all",
+		"score": "Last squad with a unit standing wins. Water kills; sudden death {sd_rotations}: the sea rises.",
+		"controls": [["{move}", "Walk"], ["{jump}", "Jump (twice quickly: backflip)"], ["[Mouse]", "Aim"],
+			["{grab}", "Hold to charge, let go to fire"], ["{slap}", "Weapons case / grenade fuse"]],
 	},
-	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6"],
+	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6", "artillery_settings"],
 	# Match settings, in the pre-match screen's schema (docs/designs/prematch_screen.md 4.1). Read with opt(id):
 	# the framework's mode.setting(id) once it exists, else `--set=id=value`, else the default here.
 	"settings": [
@@ -53,9 +56,9 @@ const META := {
 			"choices": [["island", "ISLANDS (GENERATED)"], ["test", "TEST RANGE"]], "applies": "level"},
 		{"id": "turn_time", "label": "TURN TIME", "type": "choice", "default": 30,
 			"choices": [[15, "15 S"], [30, "30 S"], [45, "45 S"], [60, "60 S"]]},
-		{"id": "units", "label": "SQUAD SIZE", "type": "choice", "default": 0,
+		{"id": "units", "label": "SQUAD SIZE", "type": "choice", "default": 0, "advanced": true,
 			"choices": [[0, "AUTO"], [2, "2"], [3, "3"], [4, "4"]], "help": "AUTO: 4 each for 2-3 squads, 3 for 4-6."},
-		{"id": "hp", "label": "HEALTH", "type": "choice", "default": 100, "choices": [[50, "50"], [100, "100"], [150, "150"], [200, "200"]]},
+		{"id": "hp", "label": "HEALTH", "type": "choice", "default": 100, "advanced": true, "choices": [[50, "50"], [100, "100"], [150, "150"], [200, "200"]]},
 		{"id": "sd_rotations", "label": "SUDDEN DEATH", "type": "choice", "default": 6, "advanced": true,
 			"choices": [[3, "AFTER 3 ROUNDS"], [6, "AFTER 6 ROUNDS"], [10, "AFTER 10 ROUNDS"]]},
 		{"id": "retreat", "label": "RETREAT TIME", "type": "choice", "default": 3, "advanced": true, "choices": [[2, "2 S"], [3, "3 S"], [5, "5 S"]]},
@@ -63,6 +66,7 @@ const META := {
 			"choices": [["off", "NONE"], ["normal", "NORMAL"], ["lots", "LOTS"]]},
 		{"id": "wind", "label": "WIND", "type": "choice", "default": "normal", "advanced": true,
 			"choices": [["off", "NONE"], ["normal", "NORMAL"], ["strong", "STRONG"]]},
+		{"use": "bots", "help": "Bot squads fill the match up to 4."},
 	],
 }
 
