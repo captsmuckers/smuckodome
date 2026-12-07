@@ -1,29 +1,28 @@
 extends RefCounted
-## Labs for the pre-game MAP VOTE (scripts/map_vote.gd), run in Backyard Paintball (lab.sh: pregame_map_*).
+## Labs for the pre-game MAP VOTE (scripts/map_vote.gd), run in Backyard Paintball (lab.sh: prematch_map_*).
 ## The lab loads the rotation's first pick for 1 player (THE BACKYARD); stand-ins 901-903
 ## join the roster after the load (cards are greyed for 4 players: PINECONE PARK and the MALL don't suit).
-##   pregame_map_keys: the host's vote moves with real input events: D (keyboard), then the left stick right and
-##     left (pad, device -1 binding); stand-ins vote by request, an unfit map (PARK) is refused; the most votes
-##     win; the host's start reloads on that map (same teams, no second pre-game) and the match starts.
-##   pregame_map_host: three stand-ins vote one map, the host another and LOCKS it with Shift, unlocks with LB
-##     (pad), locks again; a practice majority: the practice warm-up runs on the host's map, then (host start)
-##     the real match reloads on the same map.
-##   pregame_map_random: everyone votes RANDOM: it only ever rolls maps that suit, more than one of them, and the
+##   prematch_map_keys: the host's vote moves with real input events on the SETTINGS tab's MAP row: the Right
+##     arrow (keyboard), then the D-pad right and left (pad); stand-ins vote by request, an unfit map (PARK) is
+##     refused; the most votes win; the host's start reloads on that map (same teams) and the match starts.
+##   prematch_map_host: three stand-ins vote one map, the host another and LOCKS it with the row's LOCK button,
+##     unlocks (lock:map), locks again; a practice vote passes: the practice warm-up runs on the host's map, then
+##     (back to the screen, host start) the real match is on the same map.
+##   prematch_map_random: everyone votes RANDOM: it only ever rolls maps that suit, more than one of them, and the
 ##     roll is what loads.
-##   pregame_map_default: the host's DEFAULT map (a guest's request is ignored; an unfit default is ignored); a
+##   prematch_map_default: the host's DEFAULT map (a guest's request is ignored; an unfit default is ignored); a
 ##     reload loads the default; no votes keeps it.
-##   pregame_map_6v6: 12 in the roster: the small map is greyed, the big ones open; the vote picks the MALL;
+##   prematch_map_6v6: 12 in the roster: the small map is greyed, the big ones open; the vote picks the MALL;
 ##     12 bodies on the MALL after the switch.
-##   pregame_map_kart (in kart): Cul-de-sac Cup's cups are cards; votes, RANDOM rolls, the host's lock wins.
-##   pregame_map_preview: the fly-over follows the vote: SITE leads for 1 s, a tie flips the lead to the CUL-DE-SAC
-##     (no reload on a flicker), SITE leads again and after 2 s the mode reloads on SITE mid-pre-game: still the
-##     pre-game, the clock kept running (not reset), ready-ups, votes and teams carried over; the host's start then
-##     plays SITE with no second reload.
-##   pregame_map_shot: not a test: votes for a screenshot of the cards (--screenshot, not in lab.sh).
-##   pregame_map_net: a real --join client votes with D presses over ENet, the host starts; the client builds the
-##     winner; a client joining AFTER the switch builds the winner too (each client's own log).
+##   prematch_map_kart (in kart): Cul-de-sac Cup's cups are cards; votes, RANDOM rolls, the host's lock wins.
+##   prematch_map_nopreview: no fly-over, so no preview reloads: SITE leads, a tie flips the lead, SITE leads
+##     again for seconds and nothing reloads during the screen (ready-ups and votes stay); the host's start then
+##     loads SITE once (same teams).
+##   prematch_map_shot: not a test: votes for a screenshot of the cards (--screenshot, not in lab.sh).
+##   prematch_map_net: a real --join client votes with two Right presses on its MAP row over ENet, the host
+##     starts; the client builds the winner; a client joining AFTER the switch builds the winner too.
 
-var pg   # scripts/pregame.gd
+var pg   # scripts/prematch.gd
 var game
 var clock := 0.0
 var phase := 0
@@ -51,6 +50,7 @@ func _stand_ins(n: int) -> void:
 func _key(code: int, down: bool) -> void:
 	var e := InputEventKey.new()
 	e.physical_keycode = code
+	e.keycode = code
 	e.pressed = down
 	Input.parse_input_event(e)
 
@@ -71,6 +71,13 @@ func _btn(b: int, down: bool) -> void:
 	Input.parse_input_event(e)
 
 
+## The host's START with everyone READY (nobody AWAY: an AWAY re-plan would reload and re-team on its own).
+func _start() -> void:
+	for pid in pg.humans():
+		pg.ask(pid, "ready_on")
+	pg.ask(1, "start")
+
+
 func my_vote(pid := 1) -> String:
 	return str(pg.maps.votes.get(pid, ""))
 
@@ -83,7 +90,7 @@ func tick(dt: float) -> void:
 	clock += dt
 	if phase == 99:
 		return
-	if clock > 150.0 and Net.lab != "pregame_map_net":
+	if clock > 150.0 and Net.lab != "prematch_map_net":
 		finish(false)
 		return
 	if phase == 0:
@@ -91,31 +98,32 @@ func tick(dt: float) -> void:
 		log["start_map"] = pg.cur_map()
 		log["start_state"] = game._state
 		match Net.lab:
-			"pregame_map_6v6":
+			"prematch_map_6v6":
 				_stand_ins(11)
-			"pregame_map_net":
+			"prematch_map_net":
 				pass
 			_:
 				_stand_ins(3)
 	match Net.lab:
-		"pregame_map_keys":
+		"prematch_map_keys":
 			_keys_lab()
-		"pregame_map_host":
+		"prematch_map_host":
 			_host_lab()
-		"pregame_map_random":
+		"prematch_map_random":
 			_random_lab()
-		"pregame_map_default":
+		"prematch_map_default":
 			_default_lab()
-		"pregame_map_6v6":
+		"prematch_map_6v6":
 			_six_lab()
-		"pregame_map_net":
+		"prematch_map_net":
 			_net_lab()
-		"pregame_map_kart":
+		"prematch_map_kart":
 			_kart_lab()
-		"pregame_map_preview":
+		"prematch_map_nopreview":
 			_preview_lab()
-		"pregame_map_shot":   # (not a test: a screenshot run's votes, --screenshot)
+		"prematch_map_shot":   # (not a test: a screenshot run's votes, --screenshot)
 			pg.t = 24.0
+			pg.open_t = 0.0
 			if clock < 0.1:
 				var kart: bool = game.mode_id == "kart"   # (kart: the cup cards and the cup's preview)
 				pg.ask(901, "map:" + ("cup_inferno" if kart else "site"))
@@ -132,18 +140,21 @@ func _keys_lab() -> void:
 		var cs: Array = h.get("maps", {}).get("c", [])
 		log["cards"] = cs.size()
 		log["unfit"] = cs.filter(func(c): return not c.ok).map(func(c): return c.id)
-		_key(KEY_D, true))
-	_at(1.7, func(): _key(KEY_D, false))
+		var ph = game.hud.prematch_hud
+		ph._set_tab("settings")
+		ph._rows["map"].btn.grab_focus()
+		_key(KEY_RIGHT, true))
+	_at(1.7, func(): _key(KEY_RIGHT, false))
 	_at(2.0, func():
-		log["after_d"] = my_vote()
-		_axis(1.0))
-	_at(2.2, func(): _axis(0.0))
+		log["after_right"] = my_vote()
+		_btn(JOY_BUTTON_DPAD_RIGHT, true))
+	_at(2.2, func(): _btn(JOY_BUTTON_DPAD_RIGHT, false))
 	_at(2.5, func():
-		log["after_stick_r"] = my_vote()
-		_axis(-1.0))
-	_at(2.7, func(): _axis(0.0))
+		log["after_pad_r"] = my_vote()
+		_btn(JOY_BUTTON_DPAD_LEFT, true))
+	_at(2.7, func(): _btn(JOY_BUTTON_DPAD_LEFT, false))
 	_at(3.0, func():
-		log["after_stick_l"] = my_vote()
+		log["after_pad_l"] = my_vote()
 		pg.ask(901, "map:site")
 		pg.ask(902, "map:site")
 		pg.ask(903, "map:park")   # doesn't suit 4: refused
@@ -154,44 +165,47 @@ func _keys_lab() -> void:
 		log["guest_lock"] = pg.maps.lock
 		log["lead"] = lead()
 		log["plan"] = game.mode.team_plan.duplicate()
-		pg.ask(1, "start"))
+		_start())
 
 
 func _host_lab() -> void:
 	_at(1.5, func():
 		for pid in [901, 902, 903]:
 			pg.ask(pid, "map:site")
-			pg.ask(pid, "practice")
 		pg.ask(1, "map:culdesac")
 		log["lead_votes"] = lead()
-		_key(KEY_SHIFT, true))
-	_at(1.7, func(): _key(KEY_SHIFT, false))
+		var ph = game.hud.prematch_hud
+		ph._set_tab("settings")
+		ph._rows["map"].lock.pressed.emit())   # the host's LOCK button
 	_at(2.0, func():
 		log["locked"] = pg.maps.lock
 		log["lead_locked"] = lead()
-		_btn(JOY_BUTTON_LEFT_SHOULDER, true))
-	_at(2.2, func(): _btn(JOY_BUTTON_LEFT_SHOULDER, false))
+		pg.ask(1, "lock:map"))   # again: unlock
 	_at(2.5, func():
 		log["unlocked"] = pg.maps.lock
 		log["lead_unlocked"] = lead()
-		_key(KEY_SHIFT, true))
-	_at(2.7, func(): _key(KEY_SHIFT, false))
+		game.hud.prematch_hud._rows["map"].lock.pressed.emit())
 	_at(3.0, func():
 		log["relocked"] = pg.maps.lock
-		log["practice_yes"] = pg.wants_practice()
-		pg.ask(1, "start"))
+		pg.ask(901, "practice")
+		pg.ask(902, "practice_yes")
+		pg.ask(903, "practice_yes")
+		log["practice_yes"] = pg.prac_in_t > 0.0)
 	if phase == 2 and pg.practicing and clock > log.get("switch_t", 0.0) + 1.0:
 		phase = 3
 		log["practice_map"] = pg.cur_map()
-		pg.start_now("host")   # end the practice (MATCH IN 5, then the real match at once)
-	elif phase == 3 and game._state == "play" and not pg.practicing and pg.post_practice:
+		pg.ask(1, "back")   # back to the screen (BACK IN 3)
+	elif phase == 3 and game._state == "intro" and pg.post_practice and not pg.practicing:
 		phase = 4
+		log["screen_map"] = pg.cur_map()
+		_start()
+	elif phase == 4 and game._state == "play" and not pg.practicing and pg.post_practice:
+		phase = 5
 		log["real_map"] = pg.cur_map()
-		log["real_cards"] = pg.maps.active()   # (after practice: no map vote, the same map)
 		finish(log.lead_votes == "site" and log.locked == "culdesac" and log.lead_locked == "culdesac"
 			and log.unlocked == "" and log.lead_unlocked == "site" and log.relocked == "culdesac" and log.practice_yes
 			and log.get("switched_to", "") == "culdesac" and log.get("practice", false) and log.practice_map == "culdesac"
-			and log.real_map == "culdesac" and not log.real_cards)
+			and log.screen_map == "culdesac" and log.real_map == "culdesac")
 
 
 func _random_lab() -> void:
@@ -204,7 +218,7 @@ func _random_lab() -> void:
 		for i in 300:
 			seen[pg.maps.winner(pg.humans(), pg.cur_map())] = true
 		log["rolls"] = seen.keys()
-		pg.ask(1, "start"))
+		_start())
 	if phase == 2 and game._state == "play" and clock > 2.0:
 		phase = 3
 		var ok_ids: Array = pg.MapVote.choices_for("paintball", 4).filter(func(c): return c.ok).map(func(c): return c.id)
@@ -230,7 +244,7 @@ func _default_lab() -> void:
 		phase = 3
 		log["reload_map"] = pg.cur_map()
 		log["cards_cur"] = pg.hud().get("maps", {}).get("cur", "")
-		pg.ask(1, "start")   # no votes: stays
+		_start()   # no votes: stays
 	elif phase == 3 and game._state == "play":
 		phase = 4
 		log["play_map"] = pg.cur_map()
@@ -252,7 +266,7 @@ func _six_lab() -> void:
 		pg.ask(1, "map:culdesac")   # greyed: refused
 		log["host_unfit"] = my_vote()
 		log["lead"] = lead()
-		pg.ask(1, "start"))
+		_start())
 	if phase == 2 and game._state == "play" and clock > 3.0:
 		phase = 3
 		var teams := [0, 0]
@@ -278,24 +292,18 @@ func _preview_lab() -> void:
 	_at(3.0, func():
 		pg.ask(1, "map:site")
 		log["lead3"] = lead())
-	_at(4.8, func():
-		log["map_at_4_8"] = pg.cur_map()
-		log["previews_at_4_8"] = pg.previews)
-	if phase == 1 and clock > 5.0 and game._state == "intro" and pg.cur_map() == "site" and not pg.preview:
+	if phase == 1 and clock > 8.0 and game._state == "intro":
 		phase = 2
-		log["t_after"] = snappedf(pg.t, 0.1)
+		log["map_during"] = pg.cur_map()   # (no preview reload: still the loaded map)
 		log["ready_kept"] = pg.ready.has(902)
 		log["votes_kept"] = my_vote(901) == "site" and my_vote(1) == "site"
-		log["cards"] = pg.maps.active()
 		log["same_plan"] = game.mode.team_plan == log.get("plan", {})
-		log["previews"] = pg.previews
-		pg.ask(1, "start")
+		_start()
 	elif phase == 3 and game._state == "play":
 		phase = 4
-		finish(log.lead1 == "site" and log.lead2 == "culdesac" and log.lead3 == "site" and log.map_at_4_8 == "backyard"
-			and log.previews_at_4_8 == 0 and log.t_after < 25.5 and log.t_after > 20.0 and log.ready_kept and log.votes_kept
-			and log.cards and log.same_plan and log.previews == 1 and not log.has("switched_to")
-			and log.get("went_map", "") == "site" and pg.cur_map() == "site")
+		finish(log.lead1 == "site" and log.lead2 == "culdesac" and log.lead3 == "site" and log.map_during == "backyard"
+			and log.ready_kept and log.votes_kept and log.same_plan and log.get("switched_to", "") == "site"
+			and log.get("went_map", "") == "site" and pg.cur_map() == "site" and game.mode.team_plan == log.plan)
 
 
 ## Cul-de-sac Cup: its tracks are the cards (names, pictures). Two stand-ins vote one other track; the third
@@ -321,7 +329,7 @@ func _kart_lab() -> void:
 		pg.ask(1, "map_lock")
 		log["target"] = others[1]
 		log["locked"] = pg.maps.lock
-		pg.ask(1, "start"))
+		_start())
 	if phase == 2 and game._state == "play" and clock > 2.0:
 		phase = 3
 		var ids: Array = preload("res://scripts/modes/kart_race.gd").CUPS.map(func(c): return c.id)   # (the cups are the cards)
@@ -340,13 +348,14 @@ func _net_lab() -> void:
 		log["_w0"] = wall
 		_spawn("Early")
 	if phase == 2:
-		pg.t = 20.0   # (hold the pre-game)
+		pg.t = 20.0   # (hold the screen)
+		pg.open_t = 0.0
 		var pid := _pid("Early")
 		if pid != 0 and my_vote(pid) == "site":
 			phase = 3
 			log["client_vote"] = "site"
 			log["switch_from"] = pg.cur_map()
-			pg.ask(1, "start")
+			_start()
 	if phase == 4 and game._state == "play":
 		phase = 5
 		_spawn("Late")
@@ -386,7 +395,7 @@ func _spawn(nm: String) -> void:
 	var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=pregame_map_client"])
+	args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=prematch_map_client"])
 	var pid := OS.create_process(OS.get_executable_path(), args)
 	if pid > 0:
 		_kids.append(pid)
@@ -410,19 +419,31 @@ func _kill() -> void:
 	_kids.clear()
 
 
-## Client side (--lab=pregame_map_client, scripts/ui/pregame_hud.gd): press D twice once the cards show.
-static func client_tick(clock: float) -> void:
+## Client side (--lab=prematch_map_client, scripts/ui/prematch_hud.gd _process): once the screen shows, the
+## SETTINGS tab, focus on the MAP row and press Right twice.
+static var _c_t := 0.0
+
+
+static func client_tick(h, dt: float) -> void:
+	if not h.screen.visible or not h._rows.has("map"):
+		return
+	var was := _c_t
+	_c_t += dt
+	if was == 0.0:
+		h._set_tab("settings")
+		h._rows["map"].btn.grab_focus()
 	var steps := [[0.5, true], [0.7, false], [1.0, true], [1.2, false]]
-	for s in steps:
-		if clock - 0.02 < s[0] and clock >= s[0]:
+	for st in steps:
+		if was < st[0] and _c_t >= st[0]:
 			var e := InputEventKey.new()
-			e.physical_keycode = KEY_D
-			e.pressed = s[1]
+			e.physical_keycode = KEY_RIGHT
+			e.keycode = KEY_RIGHT
+			e.pressed = st[1]
 			Input.parse_input_event(e)
 
 
-# ------------------------------------------------------------------ pregame.gd hooks
-## The pre-game just ended (pregame._go): either a switch is on the way or the match started.
+# ------------------------------------------------------------------ prematch.gd hooks
+## The pre-match screen just ended (prematch._go): either a switch is on the way or the match started.
 func went() -> void:
 	if phase == 99:
 		return
@@ -437,18 +458,18 @@ func went() -> void:
 	if pg.switched_from != "":
 		log["switched_to"] = pg.cur_map()
 	match Net.lab:
-		"pregame_map_keys":
+		"prematch_map_keys":
 			var same_plan: bool = game.mode.team_plan == log.get("plan", {})
 			log["same_plan"] = same_plan
-			finish(log.hud_maps and log.cards == 5 and log.unfit == ["park", "mall"] and log.after_d == "culdesac"
-				and log.after_stick_r == "site" and log.after_stick_l == "culdesac" and log.unfit_vote == ""
+			finish(log.hud_maps and log.cards == 5 and log.unfit == ["park", "mall"] and log.after_right == "culdesac"
+				and log.after_pad_r == "site" and log.after_pad_l == "culdesac" and log.unfit_vote == ""
 				and log.step_wrap == "random" and log.guest_lock == "" and log.lead == "site"
 				and log.get("switched_to", "") == "site" and pg.switched_from == "backyard" and same_plan
 				and not pg.practicing and game._state == "play")
-		"pregame_map_net":
+		"prematch_map_net":
 			phase = 4
-		"pregame_map_preview":
-			if phase == 2:
+		"prematch_map_nopreview":
+			if phase == 2 and not pg.switching:
 				phase = 3
 		_:
 			if phase == 1:

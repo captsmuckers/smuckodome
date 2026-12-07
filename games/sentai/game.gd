@@ -417,13 +417,16 @@ func _repick_kaiju() -> void:
 		return
 	var here := everyone()
 	here.sort()
-	if here == _picked_from:
+	# The pre-match screen's AWAY rule (round_mode _pick_its: AWAY people last): a kaiju who turned out AWAY at
+	# the start is drawn again while anyone here isn't AWAY.
+	var away_kaiju := _its.any(func(q): return is_away(q)) and not here.all(func(q): return is_away(q))
+	if here == _picked_from and not away_kaiju:
 		return   # (nobody new since the last pick)
 	# Once picked with the people here, the kaiju stays theirs: a non-kaiju who leaves or joins during the
-	# pre-game only re-deals the heroes (v0.25.2 review: everyone saw "IT: Dave" all pre-game, then GO named
-	# someone else). A new draw only when a kaiju left or the count changes (2 from TWO_ITS_FROM players).
+	# pre-match only re-deals the heroes (v0.25.2 review: everyone saw "IT: Dave" all pre-game, then GO named
+	# someone else). A new draw only when a kaiju left or went AWAY, or the count changes (2 from TWO_ITS_FROM).
 	var keep := not _picked_from.is_empty() and not _its.is_empty() and _its.all(func(q): return here.has(q)) \
-		and _its.size() == (2 if here.size() >= TWO_ITS_FROM else 1)
+		and _its.size() == (2 if here.size() >= TWO_ITS_FROM else 1) and not away_kaiju
 	_picked_from = here
 	var was := _names(_its)
 	if not keep:
@@ -635,8 +638,8 @@ func server_start() -> void:
 				_fill_to(lab_fill())   # (--sentai-fill=N: a smaller squad, for the balance sweeps)
 		if Net.lab.begins_with("sentai_shot") and Net.lab != "sentai_shot_kaiju":
 			it_turns[_it_key(1)] = 9   # (screenshots: the host plays a hero)
-	elif preload("res://scripts/bots.gd").fill_ok() or (Net.lab.begins_with("pregame_sentai") and preload("res://scripts/bots.gd").on()):
-		_fill_to(FILL_TO)   # (a real game with BOTS ON, a bots_ lab, or a pregame_sentai_* lab with bots on: scripts/bots.gd)
+	elif preload("res://scripts/bots.gd").fill_ok() or (Net.lab.begins_with("prematch_sentai") and preload("res://scripts/bots.gd").on()):
+		_fill_to(FILL_TO)   # (a real game with BOTS ON, a bots_ lab, or a prematch_sentai_* lab with bots on: scripts/bots.gd)
 	super.server_start()
 	# The round machine picked the kaiju just now, before game.gd spawned the people's bodies (server_load_mode
 	# spawns them after server_start): it could only pick a filler bot, or nobody with BOTS OFF, and with no

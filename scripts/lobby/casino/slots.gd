@@ -111,6 +111,22 @@ func _init() -> void:
 
 
 func build() -> void:
+	for st in build_parts():
+		(st as Callable).call()
+
+
+## The build in parts (casino.gd runs a table's parts as separate build steps when it has this: a client
+## builds the casino a few ms a frame, and the four machines were ~30-60 ms in one go).
+func build_parts() -> Array:
+	var out: Array = [_build_base]
+	if not Net.dedicated:
+		for i in L.SLOT_N:
+			out.append(func(): _mc.append(_build_machine(i)))
+		out.append(_build_rest)
+	return out
+
+
+func _build_base() -> void:
 	for i in L.SLOT_N:
 		machines.append({"pid": 0, "spin": false, "t": 0.0, "stops": [0, 0, 0], "syms": [], "bet": 0, "bump": 0, "spinner": 0})
 		_owner.append(0)
@@ -131,8 +147,9 @@ func build() -> void:
 	_bulb_off = Build.mat(Color(0.3, 0.2, 0.14))
 	_line_on = L.glow_mat(Color(1.0, 0.25, 0.2), 3.5)
 	_line_off = L.glow_mat(Color(0.8, 0.15, 0.12), 0.8)
-	for i in L.SLOT_N:
-		_mc.append(_build_machine(i))
+
+
+func _build_rest() -> void:
 	_jp_l = L.neon(self, "JACKPOT 5,000", L.at(Vector3(-L.HALF.x + 0.2, 2.5, L.SLOT_MID)), 44, Color(1, 0.85, 0.2), 90.0)
 	_spray_mm = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()

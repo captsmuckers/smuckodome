@@ -11,6 +11,7 @@ extends "res://scripts/modes/mode.gd"
 ## human takes it (the race's overtime). Up to 16 karts: four columns on the grid from 9.
 
 const Fx = preload("res://scripts/fx.gd")
+const Records = preload("res://scripts/records.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Audio = preload("res://scripts/audio.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
@@ -64,7 +65,7 @@ static var last_track := ""
 ## "names": {pid: name}, "cpu": {pid: bool}, "places": {pid: [place per race]}, "play": {pid: seconds}}
 static var cup := {}
 static var last_cup := ""
-var quiet_go := false        # (pregame.gd: no GO! from the pre-game on races 2-4; the grid does its own)
+var quiet_go := false        # (prematch.gd: no GO! from the pre-match on races 2-4; the grid does its own)
 var _stand_t := 0.0
 static var last_box_seed := 0   # (a practice round's real race on the same track keeps its box rows)
 const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
@@ -170,7 +171,7 @@ func _resolve_level(want: String) -> String:
 		want = cid   # (a stale key: start that cup over)
 	if want == "" and Net.lab == "kart_cup":
 		want = CUPS[0].id
-	if want == "" and ((Net.lab != "" and not Net.lab.begins_with("pregame")) or _arg_track() != ""):
+	if want == "" and ((Net.lab != "" and not Net.lab.begins_with("prematch")) or _arg_track() != ""):
 		cup = {}
 		return _pick_track()
 	var c := cup_of(want)
@@ -849,6 +850,8 @@ func _cup_race_over() -> void:
 		return
 	cup["scored_%d" % int(cup.race)] = true
 	_rank()
+	if int(cup.race) < 3 and not practicing:
+		Records.record_stats(game, self)   # (the last race's go in with the match: game.gd finish_match)
 	var order := racers.duplicate()
 	order.sort_custom(func(x, y): return x.rank < y.rank)
 	var gained := {}
@@ -920,13 +923,13 @@ static func _title_of(t: String) -> String:
 
 
 ## The standings have been up long enough: load the cup's next race (the same reload a practice round uses;
-## pregame.gd's `switching` starts it straight away, no second pre-game).
+## prematch.gd's `switching` starts it straight away, no second pre-match screen).
 func _next_race() -> void:
 	state = "next"
 	game.replay_level = "%s@%d" % [cup.id, int(cup.race) + 1]
-	if game._pregame.wanted(game.mode_id):
-		game._pregame.switching = true
-		game._pregame.carry = 0
+	if game.prematch.wanted(game.mode_id):
+		game.prematch.switching = true
+		game.prematch.carry = 0
 	Net.log_line("Cup %s: next race %s" % [cup.id, game.replay_level])
 	game.request_mode(game.mode_id)
 
@@ -1581,7 +1584,7 @@ func _local_kin() -> Array:
 	var raw := Vector2.ZERO
 	var b := 0
 	var hud = game.hud
-	if get_window().has_focus() and not (hud != null and hud.blocking()) and not (hud != null and hud.last_hud.has("pregame")):
+	if get_window().has_focus() and not (hud != null and hud.blocking()) and not (hud != null and hud.last_hud.has("prematch")):
 		raw = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if Input.is_action_pressed("jump"):
 			b |= 1
@@ -2469,6 +2472,26 @@ func drive_prompt_for(_p) -> String:
 	else:
 		parts.append("{sprint} drift")
 	return "    ".join(PackedStringArray(parts))
+
+
+## Records (scripts/records.gd): the fastest lap (any track, the track as its note) and the best race time on
+## this track (a per-level stat: the pre-match screen asks with the track id). Each cup race posts its own
+## (_cup_race_over); the last one, or a single race, goes in at the end of the match.
+func records_stats() -> Dictionary:
+	var lap := {}
+	var race := {}
+	var notes := {}
+	var tt: String = str(T.title) if T != null else track_id
+	for r in racers:
+		if r.cpu:
+			continue
+		if float(r.best_lap) > 0.0:
+			lap[r.pid] = snappedf(float(r.best_lap), 0.1)
+			notes[r.pid] = tt
+		if r.fin:
+			race[r.pid] = snappedf(float(r.fin_t), 0.1)
+	return {"lap": {"label": "Fastest lap", "fmt": "time", "low": true, "by": lap, "notes": notes},
+		"race": {"label": "Best race time", "fmt": "time", "low": true, "level": track_id, "by": race}}
 
 
 func results_text() -> String:

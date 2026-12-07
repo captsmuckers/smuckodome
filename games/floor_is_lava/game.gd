@@ -227,6 +227,8 @@ var splashes := {}
 var splash_hits := {}
 var best := {}                # pid -> highest floor stood on dry (0..NF)
 var best_t := {}              # pid -> when they got there
+var rec_hi := {}              # pid -> highest floor stood on dry in any round (records: 1-based, NF + 1 = the roof)
+var rec_roof := {}            # pid -> fastest round clock to the roof (records)
 var firsts := {}              # pid -> floors they were first up to
 var _first_on := {}           # floor -> pid
 var _bt := 0.0
@@ -1742,7 +1744,9 @@ func _floor_tick() -> void:
 				(_arr[ff] as Array).append(_clock)
 			best[pid] = f
 			best_t[pid] = _clock
+			rec_hi[pid] = maxi(int(rec_hi.get(pid, 0)), f + 1)
 			if f == NF:
+				rec_roof[pid] = minf(float(rec_roof.get(pid, INF)), _clock)
 				game.sfx("fil_roof", p.global_position, 1.4)   # made it to the roof
 			if not _first_on.has(f):
 				_first_on[f] = pid
@@ -1754,6 +1758,7 @@ func _floor_tick() -> void:
 				_send_state()
 		elif not best.has(pid):
 			best[pid] = f
+			rec_hi[pid] = maxi(int(rec_hi.get(pid, 0)), f + 1)
 
 
 ## Landings, mantles and climbing (parkour is this game's only): from the server's bodies, to everyone near.
@@ -2364,6 +2369,12 @@ func results_unit() -> String:
 	return "FLOOR"
 
 
+## Records (scripts/records.gd): the highest floor reached in any round, and the fastest climb to the roof.
+func records_stats() -> Dictionary:
+	return {"floor": {"label": "Highest floor", "fmt": "int", "prefix": "FLOOR ", "names": {NF + 1: "THE ROOF"}, "by": rec_hi},
+		"roof": {"label": "Fastest to the roof", "fmt": "time", "low": true, "by": rec_roof}}
+
+
 func extra_results() -> Array:
 	var lines: Array = []
 	for pid in best:
@@ -2384,6 +2395,11 @@ func extra_results() -> Array:
 
 func on_spectator_joined(pid: int) -> void:
 	LevelSeed.send(self, pid, tower_seed)
+
+
+## The gameplay clip's director (scripts/clip_lab.gd) never follows a toasted lurker down in the lava.
+func clip_skip(pid: int) -> bool:
+	return toast.has(pid)
 
 
 ## "Tower 482913" (the seed: --fil-seed=482913 builds it again) or "Classic tower".

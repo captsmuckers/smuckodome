@@ -5342,7 +5342,7 @@ var _cl_ads_f := -99
 ##   C / F  grab junk, drag a downed friend ({crouch}'s bit; F extra)        B   grab ({crouch}'s bit)
 ##   Q      swap guns                                                        Y   swap ({vote}; not while a vote runs)
 ##                                                                           D-pad right: swap too (practice: Y is READY)
-## In the practice warm-up {vote} (V / Y) is READY (scripts/pregame.gd): G throws, Q / D-pad right swap.
+## In the practice warm-up {vote} (V / Y) votes back to the pre-match (scripts/prematch.gd): G throws, Q / D-pad right swap.
 ##   E      press / revive, R reload                                         X   press / revive / reload
 ##   Shift  sprint                                                           L-stick click: sprint
 ## The extra keys (G, F, the stick click) are Deadline-only actions made here, not in Settings > Controls.
@@ -6093,6 +6093,17 @@ func results_text() -> String:
 	lines.append_array(extra_results())
 	lines.append(LevelSeed.label(level_seed, "Shift"))
 	return "\n".join(PackedStringArray(lines))
+
+
+## Records (scripts/records.gd): the latest round the squad reached, and the most kills in one shift.
+func records_stats() -> Dictionary:
+	var rnd := {}
+	var kills := {}
+	for pid in pl:
+		rnd[pid] = round_no
+		kills[pid] = int(pl[pid].kills)
+	return {"round": {"label": "Highest round", "fmt": "int", "prefix": "ROUND ", "by": rnd},
+		"kills": {"label": "Most kills in a shift", "fmt": "int", "suffix": " kills", "by": kills}}
 
 
 func extra_results() -> Array:
