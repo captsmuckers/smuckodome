@@ -2397,6 +2397,11 @@ func on_spectator_joined(pid: int) -> void:
 	LevelSeed.send(self, pid, tower_seed)
 
 
+## The gameplay clip's director (scripts/clip_lab.gd) never follows a toasted lurker down in the lava.
+func clip_skip(pid: int) -> bool:
+	return toast.has(pid)
+
+
 ## "Tower 482913" (the seed: --fil-seed=482913 builds it again) or "Classic tower".
 func tower_name() -> String:
 	return LevelSeed.label(tower_seed, "Tower")

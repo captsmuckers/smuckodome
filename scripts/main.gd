@@ -67,6 +67,9 @@ func _ready() -> void:
 	Net.local_look = str(opts.get("look", ""))   # --look=character-male-c (tests)
 	if opts.has("spectate"):
 		Net.spectating = true
+	# --clip-rec=DIR: record a mode's gameplay clip (scripts/clip_lab.gd, tools/clips.sh). Made before the game
+	# starts: it sets how many filler bots the match gets.
+	var clip_lab: Node = preload("res://scripts/clip_lab.gd").new(str(opts["clip-rec"]), opts) if opts.has("clip-rec") else null
 	var headless_role: bool = opts.has("server") or opts.has("directory") or opts.has("browse") or opts.has("host") or opts.has("join")
 	if opts.has("server-gui") or (OS.has_feature("server_gui") and not headless_role):
 		# "SmuckoDome Server.exe": the room manager with a window.
@@ -108,6 +111,27 @@ func _ready() -> void:
 		var txt := Controls.text_for("jump")
 		Controls.reset()
 		print("CONTROLS rebind_ok=%s text=%s after_reset=%s pad=%s" % [has_j, txt, Controls.text_for("jump"), Controls.text_for("grab", true)])
+		get_tree().quit()
+		return
+	if opts.has("clip-plan"):   # tools/clips.sh: which modes get a gameplay clip, their rev, stale or not (scripts/clips.gd)
+		preload("res://scripts/clips.gd").print_plan()
+		get_tree().quit()
+		return
+	if opts.has("clip-preview"):   # dev: --clip-preview=paintball,tug [--screenshot=X.png]: the clip player, one tile each
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(row)
+		for id in str(opts["clip-preview"]).split(",", false):
+			var c: Control = preload("res://scripts/ui/level_clip.gd").new()
+			c.custom_minimum_size = Vector2(400, 225)
+			c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(c)
+			Net.log_line("clip preview %s: %s" % [id, "clip" if c.show_mode_clip(id) else "still"])
+		if opts.has("screenshot"):
+			_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
+		return
+	if Net.lab == "clip_present":   # every votable mode has a gameplay clip or a still picture (scripts/clips.gd)
+		preload("res://scripts/clips.gd").lab_present()
 		get_tree().quit()
 		return
 	if opts.has("audio-check"):   # which sounds this build can load
@@ -158,6 +182,8 @@ func _ready() -> void:
 		_screenshot(str(opts["screenshot"]), float(opts.get("shot-delay", 2.0)))
 	if opts.has("perf") or Net.lab.begins_with("perf_"):   # --perf=OUT.json [--perf-warm=S ...]: frame-time probe; labs perf_* (scripts/perf_probe.gd)
 		add_child(preload("res://scripts/perf_probe.gd").new(str(opts.get("perf", "")), opts))
+	if clip_lab != null:
+		add_child(clip_lab)
 	if opts.has("clip"):   # --clip=OUT.jpg: a level's preview clip sheet (scripts/clip_render.gd, tools/level_clips.sh)
 		add_child(preload("res://scripts/clip_render.gd").new(str(opts["clip"]), float(opts.get("clip-delay", 5.0))))
 
