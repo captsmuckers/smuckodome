@@ -66,6 +66,7 @@ var _host_vis := true
 var load_ms := 0.0             # (labs) how long this client's last casino build took
 var loads := 0                 # (labs) builds on this client
 var unloads := 0
+var entry_prof := {}           # (perf probe) where the last entry's time went: preload wait, build, hide yard...
 
 
 ## Labs that set up their scene inside the casino from the first tick: the casino is there from the start.
@@ -173,7 +174,9 @@ func _make():
 	if _dying != null and is_instance_valid(_dying):
 		_dying.free()   # (back down before the old one went: a fresh one, with the server's state)
 		_dying = null
+	var tp := Time.get_ticks_usec()
 	_preload_finish()
+	entry_prof["preload_wait_ms"] = snappedf((Time.get_ticks_usec() - tp) / 1000.0, 0.01)
 	var t0 := Time.get_ticks_usec()
 	var c: Node3D = _casino_script.new()
 	c.name = "Casino"
@@ -190,6 +193,8 @@ func _make():
 		stats.builds += 1
 		Net.log_line("casino: open (%.0f ms)" % ((Time.get_ticks_usec() - t0) / 1000.0))
 	load_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	entry_prof["make_ms"] = snappedf(load_ms, 0.01)
+	entry_prof["build_prof"] = c.build_prof.duplicate()
 	loads += 1
 	stats.build_ms = load_ms
 	return c
@@ -308,8 +313,19 @@ const SMOKE_PATH := "--casino-smoke"
 var SMOKE: bool = OS.get_cmdline_user_args().has(SMOKE_PATH)
 func _smoke_in() -> void:
 	for p in mode.players():
-		if Net.is_bot(p.peer_id) and not zones.has(p.peer_id):
+		if Net.is_bot(p.peer_id) and not zones.has(p.peer_id) and not str(Net.players.get(p.peer_id, {}).get("name", "")).begins_with("Late"):
 			go_in(p)
+
+
+## tools/perf_mode.sh --perf-enter=S: a probed --bot client named Late* stays in the yard until it asks to go
+## down (smoke runs only), so its casino entry is measured apart from its join.
+@rpc("any_peer", "call_remote", "reliable")
+func s_smoke_in() -> void:
+	if not (multiplayer.is_server() and SMOKE):
+		return
+	var p = game.players_by_peer.get(multiplayer.get_remote_sender_id())
+	if p != null and not zones.has(p.peer_id):
+		go_in(p)
 
 
 ## The way down (the door button; bots and labs too). "" = gone down; else why not.
@@ -497,9 +513,14 @@ func _process(dt: float) -> void:
 	_vis_t -= dt
 	if _vis_t <= 0.0:
 		_vis_t = 0.2
+		var tz := Time.get_ticks_usec()
 		_show_zone(want)
+		entry_prof["show_zone_ms"] = maxf(float(entry_prof.get("show_zone_ms", 0.0)), snappedf((Time.get_ticks_usec() - tz) / 1000.0, 0.01))
 	if want != _yard_off and (want == false or casino() != null):
+		var th := Time.get_ticks_usec()
 		_hide_yard(want)
+		if want:
+			entry_prof["hide_yard_ms"] = snappedf((Time.get_ticks_usec() - th) / 1000.0, 0.01)
 	_fade_tick(dt, want)
 
 

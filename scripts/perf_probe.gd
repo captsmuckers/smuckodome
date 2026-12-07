@@ -5,6 +5,10 @@ extends Node
 ##   --perf-ablate    after the sample, time each script's _process by switching its nodes off for a while
 ##                    (how much the frame's _process time drops = what that script costs); listed under "scripts"
 ##   --perf-keep      don't quit after writing (default: quit)
+##   --perf-enter=S   (casino smoke runs, a client named Late*) ask the server to take this client into SMOKO'S at
+##                    S seconds, and report that entry: every frame for 6 s after it ("entry": worst, frames over
+##                    50 ms, the build breakdown from casino_area.gd entry_prof). Set warm past it for the casino's
+##                    steady state.
 ## Every frame: the time all _process callbacks took this frame ("proc_ms": a Stamp node with the lowest
 ## process_priority marks the start, this probe (highest) the end), the whole frame time, node count, draw calls,
 ## primitives. NOTE Performance.TIME_PROCESS is NOT per frame: Godot reports the WORST process step of the last
@@ -23,6 +27,10 @@ var subtrees := false
 ## its own on-demand level; it's 140 m away but in front of the yard camera, so it's drawn from the yard)
 var no_casino := false
 var _exps := ""
+var enter_at := -1.0
+var _entry_t0 := -1.0
+var _entry: Array = []          # [t since the request, frame ms, _process ms]
+var _objs: PackedFloat32Array = []
 
 var _t := 0.0
 var _proc: PackedFloat32Array = []
@@ -81,6 +89,7 @@ func _init(path: String, opts: Dictionary) -> void:
 	no_casino = opts.has("perf-no-casino")
 	_exps = str(opts.get("perf-exp", ""))
 	reloads = int(opts.get("perf-reload", 0))
+	enter_at = float(opts.get("perf-enter", -1.0))
 	still_bodies = int(opts.get("perf-bodies", 0))
 	if still_bodies > 0:
 		lab = "bodies"   # (drives _lab_bodies only; no LAB report: _finish checks for a perf_ lab)
@@ -113,6 +122,13 @@ func _process(_dt: float) -> void:
 		_lab_bodies()
 	if _t >= warm and _t <= warm + secs and _script_ms > 6.0 and _slow.size() < 200:
 		_slow.append([snappedf(_t, 0.01), snappedf(_script_ms, 0.1)])
+	if enter_at >= 0.0 and _t >= enter_at and _entry_t0 < 0.0:
+		var area = _area()
+		if area != null:
+			_entry_t0 = _t
+			area.rpc_id(1, "s_smoke_in")
+	if _entry_t0 >= 0.0 and _t - _entry_t0 <= 6.0:
+		_entry.append([snappedf(_t - _entry_t0, 0.001), snappedf(frame_ms, 0.1), snappedf(_script_ms, 0.1)])
 	if frame_ms > 100.0:   # spikes are noted during the warm-up too (mode changes)
 		_spikes.append({"t": snappedf(_t, 0.01), "ms": snappedf(frame_ms, 0.1), "mode": _mode_name(),
 			"proc_ms": snappedf(_script_ms, 0.1)})
@@ -139,7 +155,56 @@ func _process(_dt: float) -> void:
 	_frame.append(frame_ms)
 	_draw.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	_prims.append(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	_objs.append(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	_nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+
+
+func _area():
+	var g := get_tree().root.find_child("Game", true, false)
+	var m = g.get("mode") if g != null else null
+	return m.get_node_or_null("CasinoArea") if m != null and is_instance_valid(m) else null
+
+
+## The casino entry (--perf-enter): the worst frames in the 6 s after asking, and where the time went.
+func _entry_report() -> Dictionary:
+	if _entry.is_empty():
+		return {}
+	var worst := 0.0
+	var over50 := 0
+	var top: Array = _entry.duplicate()
+	top.sort_custom(func(a, b): return a[1] > b[1])
+	for e in _entry:
+		worst = maxf(worst, float(e[1]))
+		if float(e[1]) > 50.0:
+			over50 += 1
+	var area = _area()
+	return {"worst_ms": worst, "frames_over_50": over50, "top": top.slice(0, 8),
+		"area": area.entry_prof if area != null else {}}
+
+
+## Visible (in tree) geometry by class: all, and SMUCKO'S alone.
+func _count_visible() -> Dictionary:
+	var g := get_tree().root.find_child("Game", true, false)
+	var m = g.get("mode") if g != null else null
+	var cas = m.get_node_or_null("Casino") if m != null and is_instance_valid(m) else null
+	var out := {}
+	var stack: Array = [[get_tree().root, false]]
+	while not stack.is_empty():
+		var e: Array = stack.pop_back()
+		var n: Node = e[0]
+		var in_cas: bool = e[1] or n == cas
+		if n is Node3D and not (n as Node3D).visible:
+			continue
+		if n is CanvasItem and not (n as CanvasItem).visible:
+			continue
+		for ch in n.get_children():
+			stack.append([ch, in_cas])
+		if n is VisualInstance3D:
+			var k := n.get_class()
+			out[k] = int(out.get(k, 0)) + 1
+			if in_cas:
+				out["casino_" + k] = int(out.get("casino_" + k, 0)) + 1
+	return out
 
 
 func _mode_name() -> String:
@@ -176,6 +241,7 @@ func _finish() -> void:
 		"draw_avg": _stats(_draw).avg, "draw_max": _stats(_draw).max, "prims_avg": _stats(_prims).avg,
 		"nodes": nodes_now, "nodes_max": (Array(_nodes).max() if not _nodes.is_empty() else nodes_now),
 		"nodes_ex_casino": nodes_now - _casino_nodes(), "draw_est": _draw_estimate(),
+		"objects_avg": _stats(_objs).avg, "visible": _count_visible(), "entry": _entry_report(),
 		"processing_nodes": _count_processing(), "classes": _count_classes(), "spikes": _spikes, "slow_frames": _slow, "reloads": _reload_ms}
 	if ablate:
 		d["scripts"] = await _ablate()
@@ -190,8 +256,11 @@ func _finish() -> void:
 	if f != null:
 		f.store_string(JSON.stringify(d, "  "))
 		f.close()
-	print("PERF %s proc_avg=%.2f p99=%.2f frame_avg=%.2f engine_max1s=%.2f nodes=%d draw_avg=%.0f spikes=%d -> %s" % [d.mode,
-		proc.avg, proc.p99, fr.avg, d.engine_proc_max1s_avg, nodes_now, d.draw_avg, _spikes.size(), out_path])
+	print("PERF %s proc_avg=%.2f p99=%.2f frame_avg=%.2f p99=%.2f max=%.2f engine_max1s=%.2f nodes=%d draw_avg=%.0f objs=%.0f spikes=%d -> %s" % [d.mode,
+		proc.avg, proc.p99, fr.avg, fr.p99, fr.max, d.engine_proc_max1s_avg, nodes_now, d.draw_avg, d.objects_avg, _spikes.size(), out_path])
+	if not d.entry.is_empty():
+		print("PERF entry ", JSON.stringify(d.entry))
+	print("PERF visible ", JSON.stringify(d.visible))
 	if not keep:
 		get_tree().quit()
 

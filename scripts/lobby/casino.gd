@@ -100,8 +100,27 @@ var _chase_t := 0.0
 var vision = null
 
 
+## Build profile ([part, ms, nodes] per part; scripts/perf_probe.gd reports it).
+var build_prof: Array = []
+var _bp_t := 0
+var _bp_n := 0
+
+
+func _prof(part: String) -> void:
+	var now := Time.get_ticks_usec()
+	var n := get_tree().get_node_count() if is_inside_tree() else 0
+	if _bp_t > 0:
+		build_prof.append([part, snappedf((now - _bp_t) / 1000.0, 0.01), n - _bp_n])
+	_bp_t = now
+	_bp_n = n
+
+
 func build() -> void:
+	build_prof.clear()
+	_bp_t = 0
+	_prof("")
 	L.build(self)
+	_prof("layout")
 	if not Net.dedicated:
 		_board = Build.label(self, "HIGH ROLLERS", L.at(L.HIGH_ROLLERS + Vector3(0, 1.9, 0.1)), 30, Color(0.95, 1.0, 0.85), false)
 		_board.outline_size = 0
@@ -122,6 +141,7 @@ func build() -> void:
 	fair.mode = mode
 	fair.game = game
 	add_child(fair)
+	_prof("board+buttons+fair")
 	for t in TABLES:
 		var n: Node3D = load(t[1]).new()
 		n.name = t[0]
@@ -132,12 +152,14 @@ func build() -> void:
 		add_child(n)
 		n.build()
 		tables[n.id] = n
+		_prof(t[0])
 	bar = get_node_or_null("Bar")
 	if not Net.dedicated:
 		vision = Vision.new()
 		vision.name = "Vision"
 		vision.casino = self
 		add_child(vision)
+	_prof("vision")
 
 
 func _lights() -> void:
