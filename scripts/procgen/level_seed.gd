@@ -41,8 +41,24 @@ const RPC := "_c_seed"
 ##   "seeded_labs": Array of lab names that get a random / forced seed instead of the classic level;
 ##   "classic_labs": String prefix: only labs starting with it default to 0 ("" = every lab, the default).
 static func pick(game, prefix: String, opts := {}) -> int:
+	var ps := setting_seed(game)
+	if ps >= 0:
+		return ps
 	var s := resolve(prefix, context(game, prefix), opts)
 	return s if s >= 0 else Seeded.random_seed()
+
+
+## Rule 0 (pick() only): the pre-match LEVEL row (scripts/prematch_settings.gd, a mode's {"use": "level"}):
+## CLASSIC (0) or a typed SEED wins over everything else; GENERATED (-1, the default) leaves the rules below
+## to decide (the practice round's level again, flags, labs, a random one). -1 when the mode has no LEVEL row.
+static func setting_seed(game) -> int:
+	if game == null or not bool(game.get("is_server")) or game.get("prematch") == null or game.mode == null:
+		return UNKNOWN
+	var st = game.prematch.store
+	if st.mode_id != game.mode_id or not st.has_row("level"):
+		return UNKNOWN
+	var v = game.mode.setting("level")
+	return int(v) if v != null and int(v) >= 0 else UNKNOWN
 
 
 ## Rules 1-4 on an explicit context (see context()); -1 = none of them decided (rule 5: a random seed).

@@ -119,6 +119,10 @@ func _ready() -> void:
 		var bl: Node = load("res://scripts/bots_lab.gd").new()
 		bl.set("game", self)
 		add_child(bl)
+	if Net.lab.ends_with("_settings") and load("res://scripts/mode_settings_lab.gd").handles(Net.lab):   # <mode>_settings: a pre-match setting changes the game
+		var msl: Node = load("res://scripts/mode_settings_lab.gd").new()
+		msl.set("game", self)
+		add_child(msl)
 	if Net.lab.begins_with("feel_"):   # the platformer feel in every mode (scripts/feel_lab.gd)
 		var fl: Node = load("res://scripts/feel_lab.gd").new()
 		fl.set("game", self)

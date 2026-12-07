@@ -149,9 +149,20 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return Vector3(-5.5 + (idx % 3) * 2.0, 1.3, -_f(t) * (4.0 + (idx / 3) * 1.2))
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
+static func settings() -> Array:
+	return [
+		{"id": "round_time", "label": "ROUND TIME", "default": 90, "choices": [[60, "1:00"], [90, "1:30"], [120, "2:00"]],
+			"help": "How long the houses burn. Most house left at the end wins."},
+		{"use": "bots"},
+	]
+
+
 # ------------------------------------------------------------------ level
 
 func build_static() -> void:
+	if game != null and game.is_server:
+		time_left = float(setting("round_time"))   # (here, before game.gd's short-rounds cut)
 	wall_in(Vector3(-24, -3, -26), Vector3(24, 0, 26))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(48, 1, 52), Vector3(0, -0.5, 0), GRASS)
 	Build.box(self, Vector3(48, 0.02, 8), Vector3(0, 0.01, 0), ASPHALT, Vector3.ZERO, false)
