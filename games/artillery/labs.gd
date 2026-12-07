@@ -7,6 +7,9 @@ extends RefCounted
 ##   art_weapons  scripted turns on the test map, no aim noise, fixed wind: a rocket lands where the bot's solve
 ##                said; a grenade goes off on its fuse; the shotgun fires twice in one turn and then the turn ends;
 ##                the airstrike drops 5 bombs; the jump pack lifts the unit.
+##   art_human    a person's turn through the same entry points the network uses (_take_ctl / _take_pick): walks,
+##                jumps, picks the grenade with fuse 2, charges by holding, releases; it flies, goes off ~2 s later and
+##                the turn moves on. Then nothing pressed: the turn clock runs out by itself.
 ##   art_sudden   sudden death after 1 rotation: the sea rises every turn and drowns everyone within 4 rotations.
 ##   art_net      host + a --join client + a late joiner: every client's chunk hashes match the host's after each
 ##                turn; a chunk the first client corrupts on purpose is found and healed; the late joiner (who got the
@@ -69,6 +72,9 @@ func configure() -> void:
 			c.merge({"squads": 2, "turn_time": 15, "hp": 5000, "units": 2, "sd_rotations": 99, "no_drown": true})
 		"art_terrain":
 			c["squads"] = 2
+		"art_human":
+			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "first": 0, "humans": [1], "turn_time": 8,
+				"hazards": "off", "hp": 1000, "sd_rotations": 99})
 
 
 ## Server start (after the round machine): extra bot bodies; art_terrain runs and quits here.
@@ -92,6 +98,8 @@ func on_started() -> void:
 func tick(dt: float) -> void:
 	t += dt
 	match lab():
+		"art_human":
+			_human_tick(dt)
 		"art_ffa_2", "art_ffa_4", "art_ffa_6":
 			if t > 2400.0:
 				_fail("no winner after %.0f s of play (turn %d, rotation %d)" % [t, mode.turn_n, mode.rotation_n])
@@ -123,6 +131,8 @@ func on_event(what: String, d: Dictionary) -> void:
 					_weapons_report()
 		"launch":
 			_launch_t[int(d.id)] = {"t": t, "w": str(d.w), "fuse": float(d.fuse)}
+			m["launched"] = str(d.w)
+			m["power"] = snappedf(float(d.power), 0.01)
 			if lab() == "art_weapons" and str(d.w) == "rocket" and mode._bot != null:
 				m["rocket_pred"] = [snappedf(mode._bot.pred.x, 0.01), snappedf(mode._bot.pred.y, 0.01)]
 		"boom":
@@ -260,6 +270,57 @@ func _weapons_report() -> void:
 	if not bool(m.get("plate_solid", false)) or int(m.get("plate_seq", 0)) != 1 or not bool(m.get("plate_turn_kept", false)):
 		_fail("steel plate: solid %s, events %s, turn kept %s" % [str(m.get("plate_solid")), str(m.get("plate_seq")), str(m.get("plate_turn_kept"))])
 	_report()
+
+
+# ------------------------------------------------------------------ art_human
+
+var _hu := {"t": 0.0, "x0": 0.0}
+
+
+func _human_tick(dt: float) -> void:
+	if mode.active_sq != 0:
+		return
+	var u = mode.unit(mode.active)
+	if u == null:
+		return
+	var turn := int(mode.turn_n)
+	if turn == 1:
+		if mode.tphase != "aim":
+			return
+		_hu.t = float(_hu.t) + dt
+		var tt: float = _hu.t
+		var dir := 0
+		var b := 0
+		if tt < 0.05:
+			_hu.x0 = u.x
+		if tt < 1.0:
+			dir = 1
+		elif tt < 1.05:
+			b = 1   # one jump
+		elif tt > 2.5 and tt < 2.6:
+			mode._take_pick(1, Weapons.index_of("grenade"), 2)
+		elif tt > 2.8 and tt < 3.5:
+			b = 2   # hold to charge, then let go
+		if tt > 1.0 and not m.has("walked_m"):
+			m["walked_m"] = snappedf(absf(u.x - float(_hu.x0)), 0.01)
+		if tt > 1.45 and not m.has("jumped"):   # (a jump waits FLIP_WINDOW for a second press: a backflip)
+			m["jumped"] = not u.ground
+		mode._take_ctl(1, dir, b, mode.muzzle(u) + Vector2(4.0, 3.0))
+		mode._take_ctl(900, 1, 2, Vector2.ZERO)   # (someone else's input: ignored)
+	elif turn == 3 and not m.has("timeout_s"):
+		if mode.tphase == "aim":
+			_hu["t3"] = float(_hu.get("t3", 0.0)) + dt
+		elif mode.tphase == "settle" and _hu.has("t3"):
+			m["timeout_s"] = snappedf(float(_hu.t3), 0.1)
+			if absf(float(m.timeout_s) - 8.0) > 0.2:
+				_fail("an idle turn lasted %s s, turn time 8" % str(m.timeout_s))
+			if not m.has("launched") or not m.has("grenade_fuse_s"):
+				_fail("the grenade wasn't thrown (%s)" % str(m))
+			if float(m.get("walked_m", 0.0)) < 1.0 or not bool(m.get("jumped", false)):
+				_fail("walk %s m, jumped %s" % [str(m.get("walked_m")), str(m.get("jumped"))])
+			if absf(float(m.get("grenade_fuse_s", 0.0)) - 2.0) > 0.1:
+				_fail("fuse 2 picked, went off after %s s" % str(m.get("grenade_fuse_s")))
+			_report()
 
 
 # ------------------------------------------------------------------ art_sudden

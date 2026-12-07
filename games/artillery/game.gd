@@ -45,7 +45,7 @@ const META := {
 		"tip": "A grenade rolling back downhill is still your grenade, and still your fault.",
 		"team": "Free-for-all",
 	},
-	"labs": ["art_terrain", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6"],
+	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6"],
 	# Match settings, in the pre-match screen's schema (docs/designs/prematch_screen.md 4.1). Read with opt(id):
 	# the framework's mode.setting(id) once it exists, else `--set=id=value`, else the default here.
 	"settings": [
@@ -179,11 +179,9 @@ func units_per_squad(n: int) -> int:
 
 func build_static() -> void:
 	# The players' bodies wait in a closed box far below, frozen and spread out (they don't play: the units do).
-	Build.collider(self, Vector3(40, 1, 40), PARK + Vector3(0, -0.5, 0))
-	for s in [-1, 1]:
-		Build.collider(self, Vector3(1, 8, 40), PARK + Vector3(20.5 * s, 4, 0))
-		Build.collider(self, Vector3(40, 8, 1), PARK + Vector3(0, 4, 20.5 * s))
-	Build.collider(self, Vector3(40, 1, 40), PARK + Vector3(0, 8.5, 0))
+	# (hard walls + floor: the wall audit, lab walls_artillery, checks nobody can be flung out of it)
+	wall_in(PARK - Vector3(20, 0, 20), PARK + Vector3(20, 0, 20), 45.0, true, true)
+	Build.collider(self, Vector3(42, 1, 42), PARK + Vector3(0, 45.5, 0))
 	if not Net.dedicated:
 		view = View.new(self)
 		view.name = "View"
