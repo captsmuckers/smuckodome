@@ -14,10 +14,10 @@ signal device_changed
 var _pause: Control
 var _settings: Control = null
 const Intros = preload("res://scripts/intros.gd")
-const PregameHud = preload("res://scripts/ui/pregame_hud.gd")
-var pregame_hud: Control   # the pre-game clock, READY / PRACTICE chips and keys (scripts/ui/pregame_hud.gd)
-var _pregame_on := false
-var _practice_on := false     # a practice warm-up runs (HUD key "practice", scripts/pregame.gd): {vote} = READY
+const PrematchHud = preload("res://scripts/ui/prematch_hud.gd")
+var prematch_hud: Control   # the pre-match screen and the practice badge (scripts/ui/prematch_hud.gd)
+var _pregame_on := false      # the pre-match screen is up (HUD key "prematch"; modes read this name)
+var _practice_on := false     # a practice warm-up runs (HUD key "practice", scripts/prematch.gd): {vote} = back to the pre-match
 var _practice_h := {}
 var _intro: Control
 var _intro_title: Label
@@ -138,10 +138,10 @@ func _ready() -> void:
 	Net.players_updated.connect(_refresh_players)
 	_refresh_players()
 	_build_pause()
-	pregame_hud = PregameHud.new()
-	pregame_hud.hud = self
-	add_child(pregame_hud)
-	move_child(pregame_hud, _pause.get_index())   # under the pause menu (its chips hid Resume / How to play)
+	prematch_hud = PrematchHud.new()
+	prematch_hud.hud = self
+	add_child(prematch_hud)
+	move_child(prematch_hud, _pause.get_index())   # under the pause menu
 	_build_intro()
 	_build_picker()
 	# Smuckbucks: shown in the lobby; a toast when a game pays out.
@@ -369,11 +369,16 @@ func _build_pause() -> void:
 				_settings = null
 				refresh_hint()
 				_pause.find_child("Resume", true, false).grab_focus.call_deferred())],
-		["Start match", UI.GREEN, func():   # practice only: the host starts the real match, everyone else readies
+		["Start match", UI.GREEN, func():   # practice only: the host starts the match (MATCH IN 5), anyone else votes
 			_set_paused(false)
 			var g = get_node_or_null("/root/Main/Game")
 			if g != null:
-				g.pregame_local("start" if Net.i_am_host() else "ready")],   # (READY is also the {vote} key's job)
+				g.pregame_local("start" if Net.i_am_host() else "practice_end")],   # (the vote is also the {vote} key's job)
+		["Back to settings", UI.BLUE, func():   # practice only, the host only: back to the pre-match screen
+			_set_paused(false)
+			var g = get_node_or_null("/root/Main/Game")
+			if g != null:
+				g.pregame_local("back")],
 		["Back to the yard", UI.ORANGE, func():   # practice too: ends practice, no real match
 			_set_paused(false)
 			var g = get_node_or_null("/root/Main/Game")
@@ -398,8 +403,8 @@ func _build_pause() -> void:
 
 func _set_paused(on: bool) -> void:
 	_pause.visible = on
-	if pregame_hud != null:   # the PRACTICE badge, READY chip and key hints step aside while paused
-		pregame_hud.modulate.a = 0.0 if on else 1.0
+	if prematch_hud != null:   # the screen / the PRACTICE badge step aside while paused
+		prematch_hud.modulate.a = 0.0 if on else 1.0
 	# Back to the yard: the host ends the match for everyone, everyone else starts (or joins) a vote.
 	# Hidden in the yard itself (mode "lobby"): you're already there.
 	var eb = _pause.find_child("Backtotheyard", true, false)
@@ -409,20 +414,23 @@ func _set_paused(on: bool) -> void:
 		eb.text = "Back to the yard" if Net.i_am_host() else ("Agree: back to the yard" if _endvote_on else "Vote: back to the yard")
 		eb.tooltip_text = ("Ends %s for everyone (you're the host)" if Net.i_am_host() else "Ends %s if more than half agree") \
 			% ("practice" if _practice_on else "the match")
-	# Practice only: Start match (host: MATCH IN 5, then the real match) / Ready (everyone else), above Back to the yard.
+	# Practice only: Start match (host: MATCH IN 5 now; anyone else: the vote) and the host's Back to settings.
 	var sb = _pause.find_child("Startmatch", true, false)
 	if sb != null:
 		sb.visible = _practice_on and g != null and g.mode_id != "lobby"
-		sb.text = "Start match" if Net.i_am_host() else ("Unready" if practice_ready() else "Ready")
-		sb.tooltip_text = "Ends practice and starts the real match" if Net.i_am_host() else "Ready up for the real match"
+		sb.text = "Start match" if Net.i_am_host() else ("Agree: start the match" if practice_vote_on() else "Vote: start the match")
+		sb.tooltip_text = "Ends practice: MATCH IN 5, then the real match" if Net.i_am_host() else "Ends practice if more than half agree"
+	var bs = _pause.find_child("Backtosettings", true, false)
+	if bs != null:
+		bs.visible = _practice_on and Net.i_am_host() and g != null and g.mode_id != "lobby"
+		bs.tooltip_text = "Ends practice: everyone goes back to the pre-match screen"
 	if on:
 		_pause.find_child("Resume", true, false).grab_focus.call_deferred()
 
 
-## Practice: am I ready (the server's last HUD)?
-func practice_ready() -> bool:
-	var me := Net.my_id() if multiplayer.has_multiplayer_peer() else 1
-	return (_practice_h.get("r", []) as Array).has(me)
+## Practice: is an end-practice vote running (the server's last HUD)?
+func practice_vote_on() -> bool:
+	return not (_practice_h.get("ep", {}) as Dictionary).is_empty()
 
 
 ## True while a menu is open: the game sends no movement then.
@@ -745,10 +753,10 @@ func set_hud(h: Dictionary) -> void:
 		if not _tab_card and not _intro_manual:
 			_intro.visible = false
 		Audio.ui("round_start")
-	pregame_hud.show_hud(h)
-	if _pregame_on and not h.has("pregame"):
+	prematch_hud.show_hud(h)
+	if _pregame_on and not h.has("prematch"):
 		Audio.ui("round_start")
-	_pregame_on = h.has("pregame")
+	_pregame_on = h.has("prematch")
 	_practice_on = h.has("practice") and h.practice is Dictionary
 	_practice_h = h.practice if _practice_on else {}
 	_title.text = title_override if title_override != "" else h.get("title", "")
@@ -916,8 +924,10 @@ func _process(dt: float) -> void:
 	for l in [_title, _timer, _lines, _center]:
 		l.visible = not _vote.visible and not _picker.visible and not card_on()   # (the card has its own title)
 	if _pregame_on:
-		_title.visible = false   # the pre-game draws the game's name and clock itself (they were doubled, 2026-12-03)
+		_title.visible = false   # the pre-match screen draws the game's name and clock itself
 		_timer.visible = false
+		_lines.visible = false
+		_center.visible = false
 	_ann.visible = not card_on()
 	_results_layer.visible = visible and not blocking()
 	if _toast_t > 0.0:
@@ -952,8 +962,8 @@ func _process(dt: float) -> void:
 	# Keep the cursor in the window while playing (Steam's controller-as-mouse can't wander off
 	# to other monitors); free it in menus, on the results screen and when the window isn't focused.
 	var want := Input.MOUSE_MODE_CAPTURED if get_window().has_focus() and not blocking() and not _results.visible else Input.MOUSE_MODE_VISIBLE
-	if _picker.visible or _vote.visible:
-		want = Input.MOUSE_MODE_VISIBLE
+	if _picker.visible or _vote.visible or (_pregame_on and prematch_hud.visible):
+		want = Input.MOUSE_MODE_VISIBLE   # (the pre-match screen is clicked)
 	if gm != null and gm.mode != null and gm.mode.get("cursor_mode") == true:
 		want = Input.MOUSE_MODE_VISIBLE   # an RTS-style mode (Tower Wars): the mouse points, its own UI moves the camera
 	if OS.get_cmdline_user_args().has("--bot") or DisplayServer.get_name() == "headless" or _no_capture:
@@ -977,17 +987,18 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("vote"):
 		var gv = get_node_or_null("/root/Main/Game")
-		if gv != null and _pregame_on:   # the pre-game: vote for (host: decide on) a practice round
-			gv.pregame_local("practice")
-			Audio.ui("click")
+		if gv != null and _pregame_on:   # the pre-match screen: READY / un-ready (scripts/prematch.gd)
+			if not Net.spectating:
+				gv.pregame_local("ready")
+				Audio.ui("click")
 			get_viewport().set_input_as_handled()
 			return
 		if gv != null and gv.mode_id == "lobby":
 			_vote.open()
 			get_viewport().set_input_as_handled()
 			return
-		if gv != null and _practice_on:   # practice warm-up: READY / un-ready (scripts/pregame.gd; before the end vote)
-			gv.pregame_local("ready")
+		if gv != null and _practice_on:   # practice warm-up: vote to start the match (scripts/prematch.gd)
+			gv.pregame_local("practice_end")
 			Audio.ui("click")
 			get_viewport().set_input_as_handled()
 			return

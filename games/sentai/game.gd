@@ -626,8 +626,8 @@ func server_start() -> void:
 				_fill_to(lab_fill())   # (--sentai-fill=N: a smaller squad, for the balance sweeps)
 		if Net.lab.begins_with("sentai_shot") and Net.lab != "sentai_shot_kaiju":
 			it_turns[_it_key(1)] = 9   # (screenshots: the host plays a hero)
-	elif preload("res://scripts/bots.gd").fill_ok() or (Net.lab.begins_with("pregame_sentai") and preload("res://scripts/bots.gd").on()):
-		_fill_to(FILL_TO)   # (a real game with BOTS ON, a bots_ lab, or a pregame_sentai_* lab with bots on: scripts/bots.gd)
+	elif preload("res://scripts/bots.gd").fill_ok() or (Net.lab.begins_with("prematch_sentai") and preload("res://scripts/bots.gd").on()):
+		_fill_to(FILL_TO)   # (a real game with BOTS ON, a bots_ lab, or a prematch_sentai_* lab with bots on: scripts/bots.gd)
 	super.server_start()
 	# The round machine picked the kaiju just now, before game.gd spawned the people's bodies (server_load_mode
 	# spawns them after server_start): it could only pick a filler bot, or nobody with BOTS OFF, and with no
