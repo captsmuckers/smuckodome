@@ -190,6 +190,7 @@ static func _fly(t, u: Unit, thrust: Vector2, dt: float) -> int:
 	var sdt := dt / n
 	var dmg := 0
 	for k in n:
+		var stuck := not fits(t, u.x, u.y)   # (wedged against a steep slope: a move that frees it is allowed)
 		# vertical
 		var ny := u.y + u.vy * sdt
 		if u.vy < 0.0 and (t.solid(u.x, ny) or not fits(t, u.x, ny)):
@@ -197,6 +198,10 @@ static func _fly(t, u: Unit, thrust: Vector2, dt: float) -> int:
 			var sy := surface_below(t, u.x, u.y + 0.45, 1.2)
 			if not is_nan(sy):
 				u.y = sy
+			if u.jet and u.fuel > 0.0:   # (a jump pack touching down: it hovers on, no landing yet)
+				u.vy = 0.0
+				u.vx *= 0.8
+				return dmg
 			if u.flew and impact > 5.0 and absf(u.vx) + impact > 7.0:
 				u.vy = impact * 0.3
 				u.vx *= 0.55
@@ -210,7 +215,7 @@ static func _fly(t, u: Unit, thrust: Vector2, dt: float) -> int:
 				u.flew = false
 				u.jet = false
 				return dmg
-		elif u.vy > 0.0 and not fits(t, u.x, ny):
+		elif u.vy > 0.0 and not fits(t, u.x, ny) and not (stuck and not t.solid(u.x, ny + 1.25)):
 			u.vy = 0.0
 		else:
 			u.y = ny

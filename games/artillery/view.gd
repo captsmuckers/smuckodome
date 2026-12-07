@@ -4,15 +4,15 @@ extends Node3D
 ##   rebuilt. After every turn the server's chunk hashes are compared with ours; differing chunks are asked for.
 ## - Units from the 20 Hz snapshots (smoothed), with a name + HP tag in the squad's colour, a coloured helmet,
 ##   a grave where they fell. The active unit carries the detonator timer (its dial is the turn clock).
-## - Shots are flown here from their launch event with the same integrator; the server's blast event is the truth.
+## - Shots: drawn from the server's 30 Hz snapshots (interpolated); a launch event makes the model, the blast or
+##   splash event removes it. Nothing is simulated here (no float desync can show).
 ## - Wind: windsocks on poles behind the land. The tide gauge post at each end counts rotations to sudden death.
-## - Camera: side-on, long lens (the rig's close-up camera, override_xf), following the shot in flight, else the
-##   active unit. Mouse wheel zooms. Your turn: the mouse aims ({grab} hold/release fires), {slap} opens the case.
+## - Camera: side-on, long lens (the rig's close-up camera, override_xf): frames the active unit and its likely
+##   targets, follows the shot in flight, holds on the blast for a second. Mouse wheel zooms. Your turn: the mouse aims ({grab} hold/release fires), {slap} opens the case.
 ## Headless peers (labs, a --bot client) keep only the data side: terrain, events, hash checks.
 
 const Terrain = preload("res://games/artillery/terrain.gd")
 const TMesh = preload("res://games/artillery/terrain_mesh.gd")
-const Sim = preload("res://games/artillery/sim.gd")
 const Weapons = preload("res://games/artillery/weapons.gd")
 const Models = preload("res://scripts/models.gd")
 const Looks = preload("res://scripts/looks.gd")
@@ -24,7 +24,7 @@ const UI = preload("res://scripts/ui/theme.gd")
 const FOV := 30.0
 const DIST_MIN := 16.0
 const DIST_MAX := 120.0
-const CHUNKS_PER_FRAME := 8
+const CHUNKS_PER_FRAME := 2   # (a chunk rebuild is ~8-10 ms in GDScript: a 4-chunk blast spreads over 2 frames)
 
 var mode
 var terrain = null
@@ -163,9 +163,39 @@ func on_ev(ev: Array, local: bool) -> void:
 			for cid in cids:
 				_dirty[cid] = true
 			var p := Vector3(ev[2] / 16.0, ev[3] / 16.0, 0.3)
+			_hold_p = p
+			_hold_t = HOLD_IMPACT
 			_drop_shot(int(ev[5]))
 			if visual:
 				_boom(p, ev[4] / 16.0)
+		"p":   # a steel plate (a terrain event like a crater)
+			var cids: Array
+			if local or shared:
+				cids = terrain.chunks_in(int(floor((ev[2] - ev[4]) / 4.0)) - 2, int(floor((ev[3] - ev[5]) / 4.0)) - 2,
+					int(ceil((ev[2] + ev[4]) / 4.0)) + 2, int(ceil((ev[3] + ev[5]) / 4.0)) + 2)
+			elif int(ev[1]) <= terrain.seq:
+				skipped += 1
+				cids = []
+			else:
+				if int(ev[1]) != terrain.seq + 1:
+					gaps += 1
+				cids = terrain.plate_q(int(ev[2]), int(ev[3]), int(ev[4]), int(ev[5]))
+				terrain.seq = int(ev[1])
+			for cid in cids:
+				_dirty[cid] = true
+			if visual:
+				Audio.at("clunk", Vector3(ev[2] / 16.0, ev[3] / 16.0, 0), 1.0)
+		"m":
+			if visual and _props.has(int(ev[1])):
+				Audio.at("kart_beep", (_props[int(ev[1])].n as Node3D).position, 0.9, 1.4)
+		"q":
+			var pid := int(ev[1])
+			if _props.has(pid):
+				var pn: Node3D = _props[pid].n
+				if visual and int(ev[2]) == 1:
+					Fx.spawn(self, "splash", Vector3(pn.position.x, _sea, 0.2), 0.8)
+				pn.queue_free()
+				_props.erase(pid)
 		"l":
 			_launch(ev)
 		"s":
@@ -248,11 +278,94 @@ func on_state(a: PackedFloat32Array, s: Dictionary) -> void:
 				(v.l as Label3D).text = "%s\n%d" % [v.name, hp]
 			v.fl = fl
 		i += 5
+	if visual:
+		_props_state(s.get("pr", PackedFloat32Array()))
+	var sp: PackedFloat32Array = s.get("sp", PackedFloat32Array())
+	var k := 0
+	while k + 2 < sp.size():
+		var sid := int(sp[k])
+		if _shots.has(sid):
+			_shots[sid].to = Vector3(sp[k + 1], sp[k + 2], 0.3)
+			_shots[sid].seen = _t
+		k += 3
 	var au := int(s.get("au", -1))
 	if au != was and au >= 0 and visual:
 		_user_zoom = false
 		if int(s.get("pid", 0)) == Net.my_id():
 			Audio.ui("announce", 0.7)
+
+
+# ------------------------------------------------------------------ hazards (mines, fuel drums)
+
+var _props := {}   # id -> {"n": Node3D, "light": MeshInstance3D, "armed": bool}
+
+
+func _props_state(pr: PackedFloat32Array) -> void:
+	var k := 0
+	while k + 4 < pr.size():
+		var id := int(pr[k])
+		if not _props.has(id):
+			_props[id] = _make_prop(int(pr[k + 1]))
+		var d: Dictionary = _props[id]
+		(d.n as Node3D).position = Vector3(pr[k + 2], pr[k + 3], 0)
+		d.armed = int(pr[k + 4]) == 1
+		k += 5
+
+
+func _make_prop(kind: int) -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var light: MeshInstance3D = null
+	if kind == 0:   # a mine: a dark disc with a red lamp
+		var disc := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.34
+		cm.height = 0.14
+		disc.mesh = cm
+		disc.material_override = _mat(Color(0.2, 0.22, 0.18))
+		disc.position.y = 0.06
+		root.add_child(disc)
+		light = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.06
+		sm.height = 0.12
+		light.mesh = sm
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color(1, 0.1, 0.05)
+		lm.emission_enabled = true
+		lm.emission = Color(1, 0.1, 0.05)
+		light.material_override = lm
+		light.position = Vector3(0, 0.16, 0.12)
+		root.add_child(light)
+	else:   # a fuel drum
+		var drum := MeshInstance3D.new()
+		var cm2 := CylinderMesh.new()
+		cm2.top_radius = 0.33
+		cm2.bottom_radius = 0.33
+		cm2.height = 0.95
+		drum.mesh = cm2
+		drum.material_override = _mat(Color(0.75, 0.15, 0.1))
+		drum.position.y = 0.47
+		root.add_child(drum)
+		for y in [0.2, 0.75]:
+			var band := MeshInstance3D.new()
+			var bm := CylinderMesh.new()
+			bm.top_radius = 0.345
+			bm.bottom_radius = 0.345
+			bm.height = 0.06
+			band.mesh = bm
+			band.material_override = _mat(Color(0.3, 0.3, 0.3))
+			band.position.y = y
+			root.add_child(band)
+	return {"n": root, "light": light, "armed": false}
+
+
+func _props_tick() -> void:
+	for d in _props.values():
+		if d.light != null:
+			var on: bool = fmod(_t, 0.25 if d.armed else 1.2) < (0.12 if d.armed else 0.15)
+			(d.light as MeshInstance3D).visible = on
 
 
 # ------------------------------------------------------------------ per frame
@@ -271,6 +384,7 @@ func _process(dt: float) -> void:
 		if n >= CHUNKS_PER_FRAME:
 			break
 	_units_tick(dt)
+	_props_tick()
 	_shots_tick(dt)
 	_sea_tick(dt)
 	_socks_tick()
@@ -407,19 +521,10 @@ func _popup(v: Dictionary, n: int) -> void:
 # ------------------------------------------------------------------ shots
 
 func _launch(ev: Array) -> void:
-	var s := Sim.Shot.new()
-	s.id = int(ev[1])
-	s.w = int(ev[2])
-	s.x = float(ev[3])
-	s.y = float(ev[4])
-	s.vx = float(ev[5])
-	s.vy = float(ev[6])
-	s.fuse = float(ev[7])
-	s.owner = int(ev[9])
-	var w := Weapons.get_w(s.w)
-	s.wind_k = float(w.get("wind", 0.0))
-	s.bounce = float(w.get("bounce", 0.0))
-	s.hits_units = w.kind == "launched"
+	# The server flies every shot and streams it (on_state "sp"); we only draw it between snapshots.
+	var sid := int(ev[1])
+	var w := Weapons.get_w(int(ev[2]))
+	var p := Vector3(float(ev[3]), float(ev[4]), 0.3)
 	var node: Node3D = null
 	if visual:
 		node = Node3D.new()
@@ -440,9 +545,9 @@ func _launch(ev: Array) -> void:
 			mi.rotation_degrees.z = -90.0
 		mi.material_override = mat
 		node.add_child(mi)
-		node.position = Vector3(s.x, s.y, 0.3)
-		Audio.at("dl_rocket" if w.kind == "launched" else ("whoosh" if w.kind == "thrown" else "dl_launcher"), node.position, 0.8)
-	_shots[s.id] = {"s": s, "n": node, "acc": 0.0, "stop": -1.0, "trail": 0.0, "wind": float(ev[8])}
+		node.position = p
+		Audio.at("dl_rocket" if w.kind == "launched" else ("whoosh" if w.kind == "thrown" else "dl_launcher"), p, 0.8)
+	_shots[sid] = {"n": node, "to": p, "kind": str(w.kind), "trail": 0.0, "seen": _t}
 	_last_shot_t = _t
 
 
@@ -455,35 +560,27 @@ func _drop_shot(sid: int) -> void:
 
 
 func _shots_tick(dt: float) -> void:
-	var alive: Array = []
 	for sid in _shots.keys():
 		var d: Dictionary = _shots[sid]
-		var s = d.s
-		if float(d.stop) >= 0.0:
-			d.stop = float(d.stop) + dt
-			if float(d.stop) > 1.5:
-				_drop_shot(sid)   # (the server's event went missing: stop drawing it)
+		if _t - float(d.seen) > 1.5:
+			_drop_shot(sid)   # (no longer in the server's snapshots and its end event went missing)
 			continue
-		d.acc = float(d.acc) + dt
-		while float(d.acc) >= Sim.DT:
-			d.acc = float(d.acc) - Sim.DT
-			var r := Sim.step_shot(terrain, s, float(d.wind), _sea, alive, Sim.DT)
-			if r != "":
-				d.stop = 0.0   # wait for the server's blast where it really went off
-				break
 		_last_shot_t = _t
 		var node: Node3D = d.n
-		if node != null:
-			node.position = Vector3(s.x, s.y, 0.3)
-			var vel := Vector2(s.vx, s.vy)
-			if vel.length() > 0.5:
-				node.rotation.z = vel.angle()
-			if Weapons.get_w(s.w).kind == "thrown":
-				node.rotation.z = _t * 9.0
-			d.trail = float(d.trail) + dt
-			if float(d.trail) > 0.05 and Weapons.get_w(s.w).kind != "thrown":
-				d.trail = 0.0
-				_puff(node.position, Color(0.85, 0.85, 0.85, 0.5), 0.25)
+		if node == null:
+			continue
+		var to: Vector3 = d.to
+		var was := node.position
+		node.position = to if was.distance_to(to) > 12.0 else was.lerp(to, 1.0 - exp(-25.0 * dt))
+		var vel := node.position - was
+		if d.kind == "thrown":
+			node.rotation.z = _t * 9.0
+		elif vel.length() > 0.001:
+			node.rotation.z = atan2(vel.y, vel.x)
+		d.trail = float(d.trail) + dt
+		if float(d.trail) > 0.05 and d.kind != "thrown":
+			d.trail = 0.0
+			_puff(node.position, Color(0.85, 0.85, 0.85, 0.5), 0.25)
 
 
 func _puff(p: Vector3, c: Color, r: float) -> void:
@@ -521,14 +618,15 @@ func _boom(p: Vector3, r: float) -> void:
 		m.albedo_color = TMesh.SOIL_C.darkened(randf_range(0.0, 0.4))
 		mi.material_override = m
 		add_child(mi)
-		mi.position = p
+		mi.position = p - Vector3(0, 0, 0.6)
 		var a := randf_range(0.2, PI - 0.2)
-		var to := p + Vector3(cos(a), sin(a), randf_range(0.2, 1.5)) * r * randf_range(0.8, 1.6)
+		var to := p + Vector3(cos(a) * r, sin(a) * r, -randf_range(0.5, 3.0)) * randf_range(0.8, 1.6)   # (behind the play plane: never between the camera and the units)
 		var tw := mi.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(mi, "position", to, 0.5).set_ease(Tween.EASE_OUT)
-		tw.tween_property(mi, "position:y", to.y - 3.0, 0.5).set_delay(0.5).set_ease(Tween.EASE_IN)
-		tw.tween_property(mi, "rotation", Vector3(randf() * 6, randf() * 6, 0), 1.0)
+		tw.tween_property(mi, "position:y", to.y - 2.0, 0.35).set_delay(0.5).set_ease(Tween.EASE_IN)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.35).set_delay(0.5)
+		tw.tween_property(mi, "rotation", Vector3(randf() * 6, randf() * 6, 0), 0.85)
 		tw.chain().tween_callback(mi.queue_free)
 	for k in 4:
 		_puff(p + Vector3(randf_range(-r, r) * 0.4, randf_range(0, r) * 0.4, 0.4), Color(0.3, 0.27, 0.25, 0.6), r * 0.35)
@@ -868,34 +966,60 @@ func _active_tick() -> void:
 
 # ------------------------------------------------------------------ camera
 
+## The camera: follow the newest shot in flight; hold on a blast for HOLD_IMPACT s; otherwise frame the active
+## unit with its likely targets (the nearest enemies in range), close enough that names and HP read at 1080p.
 func _camera_tick(dt: float) -> void:
 	var g = mode.game
 	if g == null or g.rig == null:
 		return
 	if (g.get("_shot_cam") as Array).size() == 6:
 		return   # (a --cam screenshot owns the view)
+	_hold_t -= dt
 	var want := _focus
+	var want_d := _dist
 	var newest = null
 	for d in _shots.values():
-		if float(d.stop) < 0.0:
-			newest = d
-	if newest != null:
-		want = Vector3(newest.s.x, newest.s.y, 0)
+		newest = d
+	if newest != null and newest.n != null:
+		want = (newest.n as Node3D).position
+		want_d = maxf(_dist, 36.0)
+	elif newest != null:
+		want = newest.to
+	elif _hold_t > 0.0:
+		want = _hold_p
 	else:
 		var au := int(st.get("au", -1))
 		if au >= 0 and _uv.has(au):
-			want = (_uv[au].n as Node3D).position + Vector3(0, 1.5, 0)
-			if not _user_zoom:
-				_dist = lerpf(_dist, 34.0, 1.0 - exp(-1.5 * dt))
-		elif _t - _last_shot_t > 2.5 and str(st.get("ph", "")) in ["", "wait", "settle", "over"] and _uv.is_empty():
-			want = Vector3(terrain.width_m() * 0.5, 22.0, 0)
+			var me: Vector3 = (_uv[au].n as Node3D).position
+			var lo := me
+			var hi := me
+			var sq := int(_sq_of.get(au, -1))
+			var near: Array = []
+			for uid in _uv:
+				if _uv[uid].dead or int(_sq_of.get(uid, -1)) == sq:
+					continue
+				var p: Vector3 = (_uv[uid].n as Node3D).position
+				if absf(p.x - me.x) < FRAME_RANGE:
+					near.append(p)
+			near.sort_custom(func(a, b): return absf(a.x - me.x) < absf(b.x - me.x))
+			for p in near.slice(0, 2):
+				lo = Vector3(minf(lo.x, p.x), minf(lo.y, p.y), 0)
+				hi = Vector3(maxf(hi.x, p.x), maxf(hi.y, p.y), 0)
+			want = (lo + hi) * 0.5 + Vector3(0, 1.5, 0)
+			var aspect := get_viewport().get_visible_rect().size.aspect() if get_viewport() != null else 1.78
+			var half_w := (hi.x - lo.x) * 0.5 + 6.0
+			var half_h := (hi.y - lo.y) * 0.5 + 5.0
+			var tv := tan(deg_to_rad(FOV * 0.5))
+			want_d = clampf(maxf(half_w / (tv * maxf(aspect, 0.5)), half_h / tv), 26.0, 62.0)
 	if _shot_dist > 0.0:
-		_dist = _shot_dist
+		want_d = _shot_dist
 		if _shot_dist >= 100.0:
 			want = Vector3(terrain.width_m() * 0.5, 24.0, 0)
-	want.x = clampf(want.x, 10.0, terrain.width_m() - 10.0)
-	want.y = clampf(want.y, _sea + 6.0, terrain.height_m())
-	_focus = _focus.lerp(want, 1.0 - exp(-3.0 * dt))
+	if not _user_zoom or _shot_dist > 0.0:
+		_dist = lerpf(_dist, want_d, 1.0 - exp(-2.0 * dt))
+	want.x = clampf(want.x, 8.0, terrain.width_m() - 8.0)
+	want.y = clampf(want.y, _sea + 5.0, terrain.height_m())
+	_focus = _focus.lerp(want, 1.0 - exp(-3.5 * dt))
 	var pos := _focus + Vector3(0, _dist * 0.14, _dist)
 	g.rig.override_xf = Transform3D(Basis(), pos).looking_at(_focus + Vector3(0, 0.5, 0), Vector3.UP)
 	if g.rig.close_cam != null:
@@ -903,6 +1027,10 @@ func _camera_tick(dt: float) -> void:
 		g.rig.close_cam.far = 900.0
 
 
+const HOLD_IMPACT := 1.0
+const FRAME_RANGE := 40.0
+var _hold_t := 0.0
+var _hold_p := Vector3.ZERO
 var _shot_dist := 0.0   # (screenshots: --art-dist=N fixes the camera distance)
 
 

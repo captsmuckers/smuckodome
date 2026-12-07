@@ -2,9 +2,10 @@ extends RefCounted
 ## ARTILLERY (working title): one bot's turn (design section 11). Server only; it drives the same controls a person
 ## sends (game.gd ctl: walk dir, buttons, aim point), plus the exact power for a charged shot.
 ## - Think: simulate candidate shots with the real integrator (sim.gd) against the grid, wind included: launched
-##   and thrown weapons over a grid of angles and powers, guns by line of fire, the airstrike over enemy spots.
-##   Each landing is scored (damage to enemies, a kill bonus, minus damage to its own squad). The search is spread
-##   over ticks (BUDGET_US a tick), then the best launched/thrown shot is refined at the full step rate.
+##   and thrown weapons coarse first (8 degree, 20% power steps, half-rate steps), guns by line of fire, the
+##   airstrike over enemy spots. Each landing is scored (damage to enemies, a kill bonus, minus damage to its own
+##   squad). Then the best 3 coarse shots are refined at the server's own step rate (the exact prediction).
+##   The search is spread over ticks (BUDGET_US a tick) and a whole bot turn is capped near TURN_CAP s.
 ## - Skill (scripts/bot_brain.gd, 0.35..1): aim noise in angle and power, and how long it "thinks".
 ## - Walk: no decent shot from here -> walk a bit towards the nearest enemy and think again (once).
 ## - Retreat: after firing, walk away from the target (never off a ledge towards the sea).
@@ -16,6 +17,8 @@ const BotBrain = preload("res://scripts/bot_brain.gd")
 
 const BUDGET_US := 4000
 const COARSE := 1.0 / 30.0
+const THINK_CAP := 4.0       # decide with whatever the search has by then
+const TURN_CAP := 6.0        # aim + charge included: nobody wants to watch a bot think
 
 var mode
 var u
@@ -36,6 +39,10 @@ var _power := 1.0
 var _think_min := 1.0
 var _retreat := 0
 var _alive: Array = []
+var _total := 0.0
+var _coarse: Array = []          # [score, cand] of launched/thrown coarse results
+var _refining := false
+var best_fine := {"score": -INF}
 
 
 func _init(m, unit) -> void:
@@ -43,7 +50,7 @@ func _init(m, unit) -> void:
 	u = unit
 	var pid: int = m.squads[unit.squad].pid
 	skill = float(m.lab_cfg.get("skill", BotBrain.skill(pid)))
-	_think_min = float(m.lab_cfg.get("think", lerpf(1.8, 0.7, skill)))
+	_think_min = float(m.lab_cfg.get("think", lerpf(1.2, 0.5, skill)))
 	_make_cands()
 
 
@@ -54,7 +61,10 @@ func _usable(wi: int) -> bool:
 func _make_cands() -> void:
 	_cands.clear()
 	_ci = 0
+	_coarse.clear()
+	_refining = false
 	best = {"score": -INF}
+	best_fine = {"score": -INF}
 	_alive = mode.units.filter(func(x): return x.alive)
 	var only: String = str(mode.lab_cfg.get("weapon", ""))
 	for wi in Weapons.LIST.size():
@@ -64,14 +74,14 @@ func _make_cands() -> void:
 		match str(w.kind):
 			"launched":
 				for side in [-1, 1]:
-					for a in range(-25, 86, 6):
-						for pk in 8:
-							_cands.append([wi, side, a, 0.35 + pk * 0.093, -1])
+					for a in range(-24, 89, 8):
+						for pk in 5:
+							_cands.append([wi, side, float(a), 0.2 + pk * 0.2, -1, COARSE])
 			"thrown":
 				for side in [-1, 1]:
-					for a in range(-10, 81, 10):
-						for pk in 8:
-							_cands.append([wi, side, a, 0.3 + pk * 0.1, 3])
+					for a in range(-8, 81, 8):
+						for pk in 5:
+							_cands.append([wi, side, float(a), 0.2 + pk * 0.2, 3, COARSE])
 			"hitscan", "strike":
 				for e in _alive:
 					if e.squad != u.squad:
@@ -80,11 +90,14 @@ func _make_cands() -> void:
 
 func tick(dt: float) -> Dictionary:
 	t += dt
+	_total += dt
 	var out := {"dir": 0, "b": 0, "aim": _aim_pt}
 	match st:
 		"think":
 			_search()
-			if _ci >= _cands.size() and t >= _think_min:
+			if _ci >= _cands.size() and not _refining:
+				_start_refine()
+			if (_ci >= _cands.size() and t >= _think_min) or _total > THINK_CAP:
 				_decide()
 		"walk":
 			_walk_t -= dt
@@ -93,9 +106,9 @@ func tick(dt: float) -> Dictionary:
 				_walked = true
 				_make_cands()
 				st = "think"
-				t = _think_min * 0.5
+				t = _think_min
 		"aim":
-			if t >= 0.5:
+			if t >= _aim_wait:
 				st = "fire"
 				_hold = 0.0
 		"fire":
@@ -136,9 +149,15 @@ func _search() -> void:
 		match str(w.kind):
 			"launched", "thrown":
 				var dir := Vector2(cos(deg_to_rad(c[2])) * c[1], sin(deg_to_rad(c[2])))
-				var r := _sim(o, dir, float(c[3]), w, int(c[4]), COARSE)
+				var fine: bool = float(c[5]) < COARSE
+				var r := _sim(o, dir, float(c[3]), w, int(c[4]), float(c[5]))
 				if not r.is_empty():
-					_offer(r.score, {"wi": wi, "dir": dir, "p": float(c[3]), "fuse": int(c[4]), "at": r.p, "tx": r.p.x})
+					var d := {"wi": wi, "dir": dir, "p": float(c[3]), "fuse": int(c[4]), "at": r.p, "tx": r.p.x, "score": r.score}
+					if fine:
+						if float(r.score) > float(best_fine.score):
+							best_fine = d
+					else:
+						_coarse.append([float(r.score), c])
 			"hitscan":
 				var e = mode.unit(c[1])
 				if e == null or not e.alive:
@@ -205,8 +224,23 @@ func _offer(score: float, d: Dictionary) -> void:
 		best = d
 
 
+## Around the best 3 coarse shots, at the server's own step rate: these give the exact prediction (pred).
+func _start_refine() -> void:
+	_refining = true
+	_coarse.sort_custom(func(x, y): return x[0] > y[0])
+	for e in _coarse.slice(0, 3):
+		if float(e[0]) <= 0.0:
+			continue
+		var c: Array = e[1]
+		for da in [-4.0, -2.0, 0.0, 2.0, 4.0]:
+			for dp in [-0.1, -0.05, 0.0, 0.05, 0.1]:
+				_cands.append([c[0], c[1], float(c[2]) + da, clampf(float(c[3]) + dp, 0.05, 1.0), c[4], Sim.DT])
+
+
 func _decide() -> void:
-	if float(best.score) < 12.0 and not _walked:
+	if float(best_fine.score) > float(best.score) or (not best.has("wi") and best_fine.has("wi")):
+		best = best_fine
+	if float(best.score) < 12.0 and not _walked and _total < 1.5:
 		var near = null
 		var nd := INF
 		for v in _alive:
@@ -216,7 +250,7 @@ func _decide() -> void:
 		_walk_dir = 0 if near == null else (1 if near.x > u.x else -1)
 		if _walk_dir != 0 and _safe_ahead(_walk_dir):
 			st = "walk"
-			_walk_t = randf_range(1.2, 2.6)
+			_walk_t = randf_range(0.8, 1.4)
 			return
 		_walked = true
 	if float(best.score) <= 0.0:
@@ -224,10 +258,9 @@ func _decide() -> void:
 		_aim_pt = mode.muzzle(u) + Vector2(u.facing * 4.0, 1.0)
 		st = "fire"
 		return
-	var w: Dictionary = Weapons.LIST[int(best.wi)]
-	if str(w.kind) in ["launched", "thrown"]:
-		_refine(w)
 	mode.pick(int(best.wi), int(best.fuse))
+	if best.has("at") and str(Weapons.LIST[int(best.wi)].kind) in ["launched", "thrown"]:
+		pred = best.at
 	var dir: Vector2 = best.dir
 	_power = float(best.p)
 	# skill noise (a sharp bot barely misses, a sloppy one overshoots)
@@ -239,27 +272,10 @@ func _decide() -> void:
 	_aim_pt = best.get("strike", o + dir * 5.0)
 	st = "aim"
 	t = 0.0
+	_aim_wait = clampf(TURN_CAP - _total - _power * mode.CHARGE_T, 0.1, 0.5)
 
 
-## Around the best coarse shot, at the server's own step rate: the exact prediction (pred).
-func _refine(w: Dictionary) -> void:
-	var o: Vector2 = mode.muzzle(u)
-	var base: Vector2 = best.dir
-	var bp: float = best.p
-	var top := {"score": -INF}
-	for da in [-3.0, -1.5, 0.0, 1.5, 3.0]:
-		for dp in [-0.04, -0.02, 0.0, 0.02, 0.04]:
-			var dir := base.rotated(deg_to_rad(da))
-			var p := clampf(bp + dp, 0.05, 1.0)
-			var r := _sim(o, dir, p, w, int(best.fuse), Sim.DT)
-			if not r.is_empty() and float(r.score) > float(top.score):
-				top = {"score": r.score, "dir": dir, "p": p, "at": r.p}
-	if top.score > -INF:
-		best.dir = top.dir
-		best.p = top.p
-		best.at = top.at
-		best.tx = (top.at as Vector2).x
-	pred = best.at
+var _aim_wait := 0.5
 
 
 func _retarget() -> void:

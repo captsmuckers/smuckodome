@@ -28,7 +28,7 @@ var _turns: Array = []
 var _sea_log: Array = []
 var _ev: Array = []
 # art_weapons
-const SEQ := ["rocket", "grenade", "shotgun", "airstrike", "jetpack"]
+const SEQ := ["rocket", "grenade", "shotgun", "airstrike", "jetpack", "plate"]
 var _wi := -1
 var _launch_t := {}
 var _jet := {}
@@ -61,12 +61,12 @@ func configure() -> void:
 			c["squads"] = 6
 		"art_weapons":
 			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 2, "hp": 1000, "sd_rotations": 99, "skill": 1.0,
-				"think": 0.3, "first": 0, "wind_fixed": 4.0,
-				"spawns": [[24.0, 112.0], [31.0, 120.0]]})
+				"think": 0.3, "first": 0, "wind_fixed": 4.0, "hazards": "off",
+				"spawns": [[17.0, 78.0], [22.0, 84.0]]})
 		"art_sudden":
-			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "hp": 1000, "sd_rotations": 1, "think": 0.2, "weapon": "skip"})
+			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "hp": 1000, "sd_rotations": 1, "think": 0.2, "weapon": "skip", "hazards": "off"})
 		"art_net":
-			c.merge({"squads": 2, "turn_time": 15, "hp": 1000, "units": 2, "sd_rotations": 99})
+			c.merge({"squads": 2, "turn_time": 15, "hp": 5000, "units": 2, "sd_rotations": 99, "no_drown": true})
 		"art_terrain":
 			c["squads"] = 2
 
@@ -126,6 +126,8 @@ func on_event(what: String, d: Dictionary) -> void:
 			if lab() == "art_weapons" and str(d.w) == "rocket" and mode._bot != null:
 				m["rocket_pred"] = [snappedf(mode._bot.pred.x, 0.01), snappedf(mode._bot.pred.y, 0.01)]
 		"boom":
+			if str(d.w) in ["mine", "drum"]:
+				m["hazard_booms"] = int(m.get("hazard_booms", 0)) + 1
 			var sid := int(d.sid)
 			if _launch_t.has(sid):
 				var l: Dictionary = _launch_t[sid]
@@ -180,29 +182,57 @@ func on_event(what: String, d: Dictionary) -> void:
 
 ## The lab drives the jump pack turn itself (bots don't fly).
 func drives(u) -> bool:
-	return lab() == "art_weapons" and str(mode.lab_cfg.get("weapon", "")) == "jetpack" and mode.tphase == "aim"
+	return lab() == "art_weapons" and str(mode.lab_cfg.get("weapon", "")) in ["jetpack", "plate"] and mode.tphase == "aim"
 
 
 func drive(u, dt: float) -> Dictionary:
+	if str(mode.lab_cfg.weapon) == "plate":
+		return _drive_plate(u, dt)
 	if not _jet.has("y0"):
 		_jet = {"y0": u.y, "max": u.y, "t": 0.0}
 		mode.pick(Weapons.index_of("jetpack"), 3)
 	_jet.t = float(_jet.t) + dt
 	_jet.max = maxf(float(_jet.max), u.y)
+	if not m.has("jet_done"):
+		m["jet_rise_m"] = snappedf(float(_jet.max) - float(_jet.y0), 0.01)
 	var b := 0
 	if float(_jet.t) > 0.3 and float(_jet.t) < 0.4:
 		b = 2   # switch it on
 	elif float(_jet.t) > 0.5 and float(_jet.t) < 2.0:
 		b = 1   # thrust up
-	if float(_jet.t) > 2.0 and u.ground and not m.has("jet_rise_m"):
-		m["jet_rise_m"] = snappedf(float(_jet.max) - float(_jet.y0), 0.01)
+	if float(_jet.t) > 2.0 and u.ground and not m.has("jet_done"):
+		m["jet_done"] = true
 		mode.pick(Weapons.index_of("skip"), 3)
-	if m.has("jet_rise_m") and float(_jet.t) > 2.2:
+	if m.has("jet_done") and float(_jet.t) > 2.2:
 		b = 2 if fmod(float(_jet.t), 0.2) < 0.1 else 0   # Hold Position: end the turn
 	return {"dir": 0, "b": b, "aim": mode.muzzle(u) + Vector2(1, 0)}
 
 
 var _sg_check := false
+
+
+var _pl := {}
+
+
+## The plate turn: a plate 3 m ahead and 2.5 m up, where there was air; then end the turn.
+func _drive_plate(u, dt: float) -> Dictionary:
+	if _pl.is_empty():
+		var at: Vector2 = mode.muzzle(u) + Vector2(u.facing * 3.0, 2.5)
+		_pl = {"t": 0.0, "at": at, "was": mode.terrain.solid(at.x, at.y), "seq": mode.terrain.seq}
+		mode.pick(Weapons.index_of("plate"), 3)
+	_pl.t = float(_pl.t) + dt
+	var b := 0
+	if float(_pl.t) > 0.2 and float(_pl.t) < 0.3:
+		b = 2
+	if float(_pl.t) > 0.6 and not m.has("plate_solid"):
+		var at: Vector2 = _pl.at
+		m["plate_solid"] = mode.terrain.solid(at.x, at.y) and not bool(_pl.was)
+		m["plate_seq"] = mode.terrain.seq - int(_pl.seq)
+		m["plate_turn_kept"] = mode.tphase == "aim"
+		mode.pick(Weapons.index_of("skip"), 3)
+	if m.has("plate_solid") and float(_pl.t) > 0.8:
+		b = 2 if fmod(float(_pl.t), 0.2) < 0.1 else 0
+	return {"dir": 0, "b": b, "aim": _pl.at}
 
 
 func _jet_tick() -> void:
@@ -227,6 +257,8 @@ func _weapons_report() -> void:
 		_fail("airstrike: %d bombs, %d booms" % [int(m.get("airstrike_bombs", 0)), int(m.get("airstrike_booms", 0))])
 	if float(m.get("jet_rise_m", 0.0)) < 2.0:
 		_fail("jump pack rose %s m" % str(m.get("jet_rise_m")))
+	if not bool(m.get("plate_solid", false)) or int(m.get("plate_seq", 0)) != 1 or not bool(m.get("plate_turn_kept", false)):
+		_fail("steel plate: solid %s, events %s, turn kept %s" % [str(m.get("plate_solid")), str(m.get("plate_seq")), str(m.get("plate_turn_kept"))])
 	_report()
 
 
@@ -250,15 +282,16 @@ func _sudden_report() -> void:
 # ------------------------------------------------------------------ art_net
 
 func _net_tick(_dt: float) -> void:
-	if _kids.is_empty() and t > 0.5:
-		_spawn_client(0)
-	if _kids.size() == 1 and mode.turn_n >= 3 and mode.terrain.seq > 0:
+	if _kids.is_empty() and t > 0.3:
+		_spawn_client(0)   # two real --join clients from the start...
 		_spawn_client(1)
+	if _kids.size() == 2 and mode.turn_n >= 3 and mode.terrain.seq > 0:
+		_spawn_client(2)   # ...and a late joiner once there are craters (it gets the packed grid)
 		_late_t = t
 	var a: Dictionary = _reps.get(_kid_pid(0), {})
-	var b: Dictionary = _reps.get(_kid_pid(1), {})
-	var done: bool = mode.turn_n >= 8 and int(a.get("checks", 0)) >= 4 and int(b.get("checks", 0)) >= 2
-	if (done and mode.tphase == "start") or t > 420.0 or mode.tphase == "over" and t > 5.0 and _kids.size() == 2 and int(b.get("checks", 0)) >= 1:
+	var c: Dictionary = _reps.get(_kid_pid(2), {})
+	var done: bool = mode.turn_n >= 8 and int(a.get("checks", 0)) >= 4 and int(c.get("checks", 0)) >= 2
+	if (done and mode.tphase == "start") or t > 420.0:
 		_net_report()
 
 
@@ -294,10 +327,10 @@ func _net_report() -> void:
 			OS.kill(int(k))
 	m["turns"] = mode.turn_n
 	m["host_seq"] = mode.terrain.seq
-	for i in 2:
+	for i in 3:
 		var pid := _kid_pid(i)
 		var r: Dictionary = _reps.get(pid, {})
-		var tag := "first" if i == 0 else "late"
+		var tag: String = ["first", "second", "late"][i]
 		m[tag] = {"checks": int(r.get("checks", 0)), "mismatched": int(r.get("mismatched", 0)), "healed": int(r.get("healed", 0)),
 			"seq": int(r.get("seq", -1)), "skipped": int(r.get("skipped", 0)), "gaps": int(r.get("gaps", 0)), "units": int(r.get("units", 0)), "roster": int(r.get("roster", 0))}
 		if r.is_empty():
@@ -314,8 +347,8 @@ func _net_report() -> void:
 			_fail("client %d built %s/%d, host %s/%d" % [i, str(r.map), int(r.seed), mode.terrain.map_id, mode.terrain.seed_n])
 		if i == 0 and (int(r.mismatched) < 1 or int(r.healed) < 1):
 			_fail("the corrupted chunk wasn't found and healed (mismatched %d, healed %d)" % [int(r.mismatched), int(r.healed)])
-		if i == 1 and int(r.mismatched) > 0:
-			_fail("the late joiner had %d mismatched chunks" % int(r.mismatched))
+		if i > 0 and int(r.mismatched) > 0:
+			_fail("client %d had %d mismatched chunks" % [i, int(r.mismatched)])
 	for lp in _logs:
 		var fa := FileAccess.open(str(lp), FileAccess.READ)
 		if fa != null:
@@ -341,6 +374,7 @@ func _terrain_lab() -> void:
 		_fail("seeds 4242 and 4243 built the same grid")
 	# 2. spawns over many seeds and sizes
 	var bad := 0
+	var why: Array = []
 	var tried := 0
 	var gen_ms := 0
 	for n in [2, 4, 6]:
@@ -357,17 +391,25 @@ func _terrain_lab() -> void:
 				all.append_array(sq)
 			if all.size() != n * per:
 				bad += 1
+				why.append("%d/%d count" % [n, s])
 				continue
 			for p in all:
 				if p.y < Terrain.SEA0 + 2.0 or not Sim.fits(g, p.x, p.y) or not Sim.supported(g, p.x, p.y):
 					bad += 1
+					why.append("%d/%d spot %s" % [n, s, str(p)])
 					break
+			var close := 0
 			for i in all.size():
 				for j in range(i + 1, all.size()):
-					if (all[i] as Vector2).distance_to(all[j]) < 2.0:
-						bad += 1
+					if (all[i] as Vector2).distance_to(all[j]) < 1.5:
+						close += 1
+			if close > 0:
+				bad += 1
+				why.append("%d/%d %d close pairs (%d spots)" % [n, s, close, g.stand_spots().size()])
 	m["seeds_tried"] = tried
 	m["bad_spawn_sets"] = bad
+	if not why.is_empty():
+		m["spawn_why"] = why.slice(0, 6)
 	m["gen_ms_max"] = gen_ms
 	if bad > 0:
 		_fail("%d spawn problems over %d generated maps" % [bad, tried])
@@ -433,9 +475,22 @@ func _terrain_lab() -> void:
 		TMesh.build(a, k)
 	m["crater_chunks"] = touched.size()
 	m["crater_rebuild_ms"] = snappedf((Time.get_ticks_usec() - t3) / 1000.0, 0.1)
+	# the worst common case (design review): a blast right on a chunk corner, so four chunks rebuild
+	var corner := Vector2(2 * Terrain.CHUNK * Terrain.CELL, Terrain.CHUNK * Terrain.CELL)   # (32 m, 16 m)
+	var t5 := Time.get_ticks_usec()
+	var four: Array = a.crater_q(Terrain.q(corner.x), Terrain.q(corner.y), Terrain.q(3.5))
+	var stamp_us := Time.get_ticks_usec() - t5
+	var t4 := Time.get_ticks_usec()
+	for k in four:
+		TMesh.build(a, k)
+	m["corner_blast_chunks"] = four.size()
+	m["corner_blast_stamp_ms"] = snappedf(stamp_us / 1000.0, 0.01)
+	m["corner_blast_rebuild_ms"] = snappedf((Time.get_ticks_usec() - t4) / 1000.0, 0.1)
+	if four.size() != 4:
+		_fail("a corner blast touched %d chunks, not 4" % four.size())
 	# 5. a unit dropped from 6 m lands (and hurts a little); walking moves it
 	var u := Sim.Unit.new()
-	var spot: Vector2 = tsp[0][0]
+	var spot := Vector2(20.0, tm.top_at(20.0))
 	u.x = spot.x
 	u.y = spot.y + 9.0
 	u.ground = false

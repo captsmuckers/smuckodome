@@ -136,6 +136,33 @@ func crater_q(qx: int, qy: int, qr: int) -> Array:
 	return chunks_in(i0, j0, i1, j1)
 
 
+## Add a plate of hard ground (a steel plate): centre (qx, qy), half sizes qhw x qhh, all in 1/16 m. Same ints,
+## same bytes on every peer. Returns the chunk ids it touched.
+func plate_q(qx: int, qy: int, qhw: int, qhh: int) -> Array:
+	var cx := qx / 16.0
+	var cy := qy / 16.0
+	var hw := qhw / 16.0
+	var hh := qhh / 16.0
+	var i0 := maxi(0, int(floor((cx - hw - 0.5) * INV)))
+	var i1 := mini(w - 1, int(ceil((cx + hw + 0.5) * INV)))
+	var j0 := maxi(0, int(floor((cy - hh - 0.5) * INV)))
+	var j1 := mini(h - 1, int(ceil((cy + hh + 0.5) * INV)))
+	if i0 > i1 or j0 > j1:
+		return []
+	for j in range(j0, j1 + 1):
+		var my := absi(j * 4 + 2 - qy) / 16.0
+		for i in range(i0, i1 + 1):
+			var mx := absi(i * 4 + 2 - qx) / 16.0
+			var inside := minf(hw - mx, hh - my)
+			var f := int(clampf(128.0 + inside * 512.0, 0.0, 255.0))
+			var k := j * w + i
+			if f > d[k]:
+				d[k] = f
+				if f >= SOLID and m[k] == SOIL:
+					m[k] = ROCK
+	return chunks_in(i0, j0, i1, j1)
+
+
 ## Chunk ids covering the cell box (one cell of margin: marching squares reads the neighbour's first column).
 func chunks_in(i0: int, j0: int, i1: int, j1: int) -> Array:
 	var out: Array = []
@@ -233,9 +260,9 @@ func generate(map: String, s: int, n_squads: int) -> void:
 		gen_island(s, squads)
 
 
-## Width grows with the squads: 140 m for 2, 220 m for 6.
+## Width grows with the squads: 80 m for 2, 100 m for 4, 120 m for 6 (units stay readable: design review 2026-12-07).
 static func island_width(n: int) -> float:
-	return 100.0 + 20.0 * clampi(n, 2, 6)
+	return 60.0 + 10.0 * clampi(n, 2, 6)
 
 
 ## The seeded generator (design 5.4, the base "island" theme): a 1D height profile from a few octaves of value
@@ -245,18 +272,18 @@ func gen_island(s: int, n: int) -> void:
 	setup(int(wm * INV), int(HEIGHT_M * INV))
 	var rng := Seeded.new(s, ["art_land"])
 	var oct: Array = []
-	for o in [[26.0, 9.0], [9.0, 3.5], [3.2, 0.9]]:
+	for o in [[24.0, 7.0], [9.0, 2.8], [3.2, 0.9]]:
 		var pts := PackedFloat32Array()
 		for k in int(wm / o[0]) + 3:
 			pts.append(rng.f(-1.0, 1.0) * o[1])
 		oct.append([o[0], pts])
 	var base := rng.f(18.0, 23.0)
 	# islands: k gaps through the land, roughly evenly spaced
-	var islands := clampi(n / 2 + 1 + rng.i(0, 1), 2, 4)
+	var islands := clampi(n / 2 + rng.i(0, 1), 2, 3)
 	var gaps: Array = []
 	for g in islands - 1:
 		var gx := wm * (g + 1) / islands + rng.f(-0.06, 0.06) * wm
-		gaps.append([gx, rng.f(3.0, 5.5)])
+		gaps.append([gx, rng.f(2.0, 3.5)])
 	var heights := PackedFloat32Array()
 	heights.resize(w)
 	for i in w:
@@ -267,12 +294,12 @@ func gen_island(s: int, n: int) -> void:
 		for g in gaps:
 			var dx := absf(x - float(g[0]))
 			var hw := float(g[1])
-			if dx < hw + 7.0:
-				var t := clampf((dx - hw) / 7.0, 0.0, 1.0)
+			if dx < hw + 4.5:
+				var t := clampf((dx - hw) / 4.5, 0.0, 1.0)
 				hh = lerpf(SEA0 - 4.0, hh, t * t * (3.0 - 2.0 * t))
 		var edge := minf(x, wm - x)
-		if edge < 12.0:
-			var t2 := clampf((edge - 3.0) / 9.0, 0.0, 1.0)
+		if edge < 8.0:
+			var t2 := clampf((edge - 2.0) / 6.0, 0.0, 1.0)
 			hh = lerpf(SEA0 - 4.0, hh, t2 * t2 * (3.0 - 2.0 * t2))
 		heights[i] = clampf(hh, 1.0, HEIGHT_M - 14.0)
 	# 2D noise: caves and rock
@@ -298,11 +325,11 @@ func gen_island(s: int, n: int) -> void:
 
 
 ## The hand-built test map (seed 0): two hills with a tunnel, a sea gap with a bridge over it, a mountain with a
-## cave, a rock pillar. 150 m wide whatever the squad count.
+## cave, a rock pillar. 104 m wide whatever the squad count (sized for ~4 squads, so units read at 1080p).
 func gen_test() -> void:
-	setup(int(150.0 * INV), int(HEIGHT_M * INV))
-	var prof := [[0, -2], [8, 12], [20, 16], [34, 17], [40, 24], [48, 25], [54, 15], [60, 14], [65, 2], [75, 2],
-		[80, 15], [92, 18], [98, 30], [104, 31], [110, 18], [124, 16], [134, 20], [142, 10], [150, -2]]
+	setup(int(104.0 * INV), int(HEIGHT_M * INV))
+	var prof := [[0, -2], [6, 12], [14, 16], [24, 17], [29, 24], [34, 25], [38, 15], [42, 14], [45, 2], [53, 2],
+		[56, 15], [64, 18], [68, 28], [72, 29], [76, 18], [86, 16], [93, 19], [98, 10], [104, -2]]
 	for i in w:
 		var x := (i + 0.5) * CELL
 		var hh := 0.0
@@ -318,15 +345,15 @@ func gen_test() -> void:
 		for j in jt:
 			var y := (j + 0.5) * CELL
 			d[j * w + i] = int(clampf(128.0 + (hh - y) * 512.0, 0.0, 255.0))
-	_add_rect(Rect2(58.0, 20.0, 22.0, 1.5))     # the bridge over the gap
-	_add_rect(Rect2(58.0, 14.0, 2.0, 6.5))      # its piers
-	_add_rect(Rect2(78.0, 14.0, 2.0, 6.5))
-	_add_circle(Vector2(128.0, 18.0), 4.0)
-	for k in 15:   # the tunnel through the first hill
-		_carve_circle(Vector2(20.0 + k, 11.5 + k * 0.08), 1.5)
-	_carve_circle(Vector2(101.0, 22.0), 3.5)     # the cave in the mountain
+	_add_rect(Rect2(41.0, 20.0, 16.0, 1.5))     # the bridge over the gap
+	_add_rect(Rect2(41.0, 14.0, 1.5, 6.5))      # its piers
+	_add_rect(Rect2(55.5, 14.0, 1.5, 6.5))
+	_add_circle(Vector2(89.0, 18.0), 3.5)
+	for k in 11:   # the tunnel through the first hill
+		_carve_circle(Vector2(14.0 + k, 11.5 + k * 0.08), 1.5)
+	_carve_circle(Vector2(70.0, 21.0), 3.0)     # the cave in the mountain
 	for j in range(int(17.0 * INV), int(26.0 * INV)):   # a rock pillar
-		for i in range(int(43.0 * INV), int(46.0 * INV)):
+		for i in range(int(30.0 * INV), int(32.5 * INV)):
 			m[j * w + i] = ROCK
 
 
@@ -427,7 +454,7 @@ func _refine(x: float, y_lo: float, y_hi: float) -> float:
 
 func _flat(x: float, y: float) -> bool:
 	for dx in [-0.5, 0.5]:
-		if solid(x + dx, y + 0.5) or not solid(x + dx, y - 0.6):
+		if solid(x + dx, y + 0.5) or not solid(x + dx, y - 0.9):
 			return false
 	return true
 

@@ -20,8 +20,9 @@ extends "res://scripts/modes/round_mode.gd"
 ## rotations, so every match ends. Last squad with a unit alive wins; squads wiped out in the same settle share it.
 ##
 ## Networking: the server owns everything. Clients get the level as (map, seed, squads) and generate the same
-## grid; craters come as ordered reliable events (`_c_ev`), units as 20 Hz snapshots (`_c_st`), projectiles as
-## launch events the clients fly themselves (the explosion event is the authority). After each turn the server
+## grid; craters come as ordered reliable events (`_c_ev`), units and the shots in flight as 30 Hz snapshots
+## (`_c_st`) that clients only interpolate: no client-side replay or prediction, so float differences between
+## machines can never make a bouncing grenade snap (design review 2026-12-07). After each turn the server
 ## sends a hash per terrain chunk; a client that differs asks for those chunks (`_s_fix` -> `_c_chunks`).
 ## Late joiners get the whole grid compressed (`_c_grid`). Player bodies are parked out of sight (PARK).
 
@@ -58,6 +59,8 @@ const META := {
 		{"id": "sd_rotations", "label": "SUDDEN DEATH", "type": "choice", "default": 6, "advanced": true,
 			"choices": [[3, "AFTER 3 ROUNDS"], [6, "AFTER 6 ROUNDS"], [10, "AFTER 10 ROUNDS"]]},
 		{"id": "retreat", "label": "RETREAT TIME", "type": "choice", "default": 3, "advanced": true, "choices": [[2, "2 S"], [3, "3 S"], [5, "5 S"]]},
+		{"id": "hazards", "label": "MINES & DRUMS", "type": "choice", "default": "normal", "advanced": true,
+			"choices": [["off", "NONE"], ["normal", "NORMAL"], ["lots", "LOTS"]]},
 		{"id": "wind", "label": "WIND", "type": "choice", "default": "normal", "advanced": true,
 			"choices": [["off", "NONE"], ["normal", "NORMAL"], ["strong", "STRONG"]]},
 	],
@@ -94,6 +97,7 @@ var terrain = null                      # Terrain (server: the truth; host view 
 var units: Array = []                   # Sim.Unit
 var squads: Array = []                  # [{pid, name, color, look, units: [uid], next, locker, out, ai}]
 var shots: Array = []                   # Sim.Shot in flight (server)
+var props: Array = []                   # map hazards: [{"id", "kind": "mine"/"drum", "x", "y", "vy", "alive", "fuse"}]
 var wind := 0.0
 var sea := Terrain.SEA0
 var rotation_n := 0                     # rotations completed
@@ -365,11 +369,72 @@ func _start_match() -> void:
 	_settle_t = SETTLE_MAX
 	if lab != null:
 		lab.on_started()
+	_place_hazards()
 	if shot_mode == "crater":   # (screenshot staging: a few real blasts next to the first unit)
 		var u0 = units[0]
 		for dx in [-5.0, 4.0, 9.0]:
 			var x: float = u0.x + dx
 			_explode(Vector2(x, terrain.top_at(x) - 0.4), Weapons.by_id("rocket"), 0, 0)
+
+
+## Mines and fuel drums, dense (design review: hazards and knockback carry the laughs). Seeded by the level.
+func _place_hazards() -> void:
+	var how := str(opt("hazards"))
+	if how == "off":
+		return
+	var k := 2.0 if how == "lots" else 1.0
+	var want := {"mine": int((4 + squads.size()) * k), "drum": int((2 + squads.size() / 2) * k)}
+	var rng := Seeded.new(level_seed, ["art_hazards", squads.size(), how])
+	var spots: Array = rng.shuffled(terrain.stand_spots())
+	var id := 1
+	for kind in ["mine", "drum"]:
+		var n := 0
+		for sp in spots:
+			if n >= int(want[kind]):
+				break
+			var ok := true
+			for u in units:
+				if Vector2(u.x, u.y).distance_to(sp) < 3.5:
+					ok = false
+			for p in props:
+				if Vector2(p.x, p.y).distance_to(sp) < 2.5:
+					ok = false
+			if ok:
+				props.append({"id": id, "kind": kind, "x": sp.x, "y": sp.y, "vy": 0.0, "alive": true, "fuse": -1.0})
+				id += 1
+				n += 1
+
+
+func _props_tick(dt: float) -> void:
+	for p in props:
+		if not p.alive:
+			continue
+		if not terrain.solid(p.x, p.y - 0.08):   # the ground went: it drops
+			p.vy = float(p.vy) + Sim.G * dt
+			var ny: float = p.y + float(p.vy) * dt
+			if terrain.solid(p.x, ny):
+				var sy := Sim.surface_below(terrain, p.x, p.y + 0.3, 1.0)
+				p.y = sy if not is_nan(sy) else ny
+				p.vy = 0.0
+			else:
+				p.y = ny
+		if p.y < sea:
+			p.alive = false
+			_emit(["q", p.id, 1])
+			continue
+		var hz: Dictionary = Weapons.HAZARDS[p.kind]
+		if p.kind == "mine" and float(p.fuse) < 0.0 and tphase != "start":
+			for u in units:
+				if u.alive and Vector2(u.x - p.x, u.y - p.y).length() < float(hz.trigger):
+					p.fuse = float(hz.fuse)
+					_emit(["m", p.id])
+					break
+		if float(p.fuse) >= 0.0:
+			p.fuse = float(p.fuse) - dt
+			if float(p.fuse) <= 0.0:
+				p.alive = false
+				_emit(["q", p.id, 0])
+				_explode(Vector2(p.x, p.y + 0.3), hz, 0, 0)
 
 
 func _roster() -> Array:
@@ -449,10 +514,13 @@ func round_tick(dt: float) -> void:
 			for u in units:
 				if not u.at_rest():
 					rest = false
+			for p in props:
+				if p.alive and (float(p.fuse) >= 0.0 or float(p.vy) != 0.0):
+					rest = false
 			if (rest and _settle_t < SETTLE_MAX - SETTLE_MIN) or _settle_t <= 0.0:
 				_end_turn()
 	_snap_t += 1
-	if _snap_t >= 3:
+	if _snap_t >= 2:   # 30 Hz
 		_snap_t = 0
 		_send_state()
 
@@ -492,6 +560,7 @@ func _step_world(dt: float) -> void:
 			_emit(["f", u.id, fall])
 		if u.y < sea:
 			_drown(u)
+	_props_tick(dt)
 	var alive: Array = units.filter(func(x): return x.alive)
 	for s in shots.duplicate():
 		if shot_mode == "flight" and s.age > 0.75:
@@ -506,6 +575,13 @@ func _step_world(dt: float) -> void:
 
 
 func _drown(u) -> void:
+	if lab_cfg.get("no_drown", false):   # (art_net: the match must outlast the clients' checks)
+		u.x = clampf(u.x, 4.0, terrain.width_m() - 4.0)
+		u.y = terrain.top_at(u.x)
+		u.vx = 0.0
+		u.vy = 0.0
+		u.ground = true
+		return
 	u.alive = false
 	u.drowned = true
 	u.hp = 0
@@ -666,12 +742,28 @@ func _fire(pw := -1.0) -> void:
 			ends_turn = false
 			if lab != null:
 				lab.on_event("jet", {"u": u.id})
+		"plate":
+			var c := aim_pt
+			if c.distance_to(o) > float(w.reach):
+				c = o + (c - o).normalized() * float(w.reach)
+			var hw := float(w.len) * 0.5
+			var hh := float(w.thick) * 0.5
+			for v in units:
+				if v.alive and absf(v.x - c.x) < hw + 0.3 and v.y - 0.2 < c.y + hh and v.y + 1.3 > c.y - hh:
+					return   # (not through a body: nothing used)
+			var qa := [Terrain.q(c.x), Terrain.q(c.y), Terrain.q(hw), Terrain.q(hh)]
+			terrain.plate_q(qa[0], qa[1], qa[2], qa[3])
+			terrain.seq += 1
+			_emit(["p", terrain.seq, qa[0], qa[1], qa[2], qa[3]])
+			ends_turn = false
+			if lab != null:
+				lab.on_event("plate", {"p": c})
 		"skip":
 			_to_settle()
 			return
 	if ammo > 0:
 		sq.locker[weapon] = ammo - 1
-	if str(w.kind) != "jetpack":
+	if not (str(w.kind) in ["jetpack", "plate"]):
 		fired = true
 	if ends_turn:
 		_to_retreat()
@@ -698,6 +790,9 @@ func _explode(c: Vector2, w: Dictionary, owner_uid: int, sid: int, crater := 1.0
 		if int(hit[0]) > 0:
 			_hurt(u, int(hit[0]), by)
 			Sim.knock(u, hit[1])
+	for p in props:   # chain reactions: drums and mines in the blast go off a moment later
+		if p.alive and float(p.fuse) < 0.0 and Vector2(p.x, p.y + 0.3).distance_to(c) < r + 0.6:
+			p.fuse = float(Weapons.HAZARDS[p.kind].fuse) * (0.2 if p.kind == "mine" else 1.0)
 	if lab != null:
 		lab.on_event("boom", {"p": c, "w": w.id, "sid": sid})
 
@@ -869,7 +964,14 @@ func _send_state() -> void:
 	if not sq.is_empty():
 		for i in Weapons.LIST.size():
 			lk.append(int(sq.locker.get(i, -1)))
-	var st := {"ph": tphase, "tl": phase_t, "au": active if tphase in ["start", "aim", "retreat"] else -1, "aim": aim, "ap": aim_pt,
+	var sp := PackedFloat32Array()
+	for s in shots:
+		sp.append_array([s.id, s.x, s.y])
+	var pr := PackedFloat32Array()
+	for p in props:
+		if p.alive:
+			pr.append_array([p.id, 0 if p.kind == "mine" else 1, p.x, p.y, 1 if float(p.fuse) >= 0.0 else 0])
+	var st := {"sp": sp, "pr": pr, "ph": tphase, "tl": phase_t, "au": active if tphase in ["start", "aim", "retreat"] else -1, "aim": aim, "ap": aim_pt,
 		"pw": clampf(charge / CHARGE_T, 0.0, 1.0) if charge >= 0.0 else -1.0, "wp": weapon, "fz": fuse, "wind": wind, "sea": sea,
 		"rot": rotation_n, "sdr": int(opt("sd_rotations")), "sd": sudden, "sh": shots_left, "lk": lk, "fd": fired,
 		"pid": int(sq.get("pid", 0)), "tn": turn_n}
