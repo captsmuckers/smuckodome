@@ -37,7 +37,7 @@ const META := {
 		"team": "Co-op: everyone vs the infected",
 	},
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_human_lag", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -1412,8 +1412,9 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 		"coffee":
 			var end := _shoot_line(p, dmg, float(spec.push), 1, 2, 26.0, _spread(p, s, kind))
 			var r := 2.0 * (1.6 if up else 1.0)
-			crowd.blast(Vector2(end.x, end.z), r, dmg * 0.4, 5.0, p.peer_id, "gun", 0.5)
-			_fx_all("_c_boom", [0, end, "coffee"])
+			_shot_blast(p, end, r, dmg * 0.4, 5.0, "gun", 0.5)
+			if not shot_void:
+				_fx_all("_c_boom", [0, end, "coffee"])
 		"fax":
 			_throw_fax(p, dmg, up)
 		"pellets":
@@ -1439,8 +1440,9 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 			# a hitscan rocket: the warhead bursts on the first thing it meets (a wall, junk or a zombie)
 			var end2 := _shoot_line(p, dmg * 0.35, float(spec.push), 1, 3, 30.0, _spread(p, s, kind))
 			var r2 := 3.6 * (1.4 if up else 1.0)
-			crowd.blast(Vector2(end2.x, end2.z), r2, dmg, float(spec.push), p.peer_id, "boom", 0.9)
-			_fx_all("_c_boom", [0, end2, "rocket"])
+			_shot_blast(p, end2, r2, dmg, float(spec.push), "boom", 0.9)
+			if not shot_void:
+				_fx_all("_c_boom", [0, end2, "rocket"])
 		_:
 			var hip := _spread(p, s, kind)
 			var reach := float(spec.get("rng", 26.0))
@@ -1619,7 +1621,7 @@ func _muzzle(p) -> Vector3:
 ## gun can't) stops the shot (_shoot_line's ray). Bots have no camera: their flat aim.
 func _cam_dir(p, o: Vector3) -> Vector2:
 	var f := Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
-	if not p.has_cam:
+	if _cam_state(p) <= 0:
 		return f
 	var a: Vector3 = (p.aim as Vector3).normalized()
 	var co: Vector3 = p.cam_o
@@ -1658,7 +1660,7 @@ func _cam_dir(p, o: Vector3) -> Vector2:
 ## around where the crosshair points, and a small cone (3 degrees) for someone aiming with a camera.
 func _aim(p, o: Vector3, deg := 10.0, rng := 24.0) -> Vector2:
 	var f := _cam_dir(p, o)
-	if p.has_cam:
+	if _cam_state(p) > 0:
 		deg = minf(deg, 3.0)
 	var best := f
 	var ba := deg_to_rad(deg)
@@ -1699,10 +1701,17 @@ func _player_rids() -> Array:
 
 ## Hitscan line (staples, shirts): hits the first `pierce` coworkers before a wall. Returns the end point.
 func _shoot_line(p, dmg: float, push: float, pierce: int, vis: int, rng := 26.0, spread := 0.0) -> Vector3:
-	if p.has_cam:
+	shot_void = false
+	var cst := _cam_state(p)
+	if cst > 0:
 		return _cam_shot(p, dmg, push, pierce, vis, rng, spread)
 	var o := _muzzle(p)
-	var dir := _aim(p, o)
+	if cst < 0:
+		shot_void = true   # (a camera we can't trust: the shot is blocked, no bot aim to fall back on)
+		if Net.lab != "":
+			last_shot = {"blocked": true}
+		return o
+	var dir := _aim(p, o, 10.0 if _is_bot(p.peer_id) else 0.0)   # (aim assist is the bots'; a person gets none)
 	if spread > 0.0:
 		dir = dir.rotated(randf_range(-spread, spread))
 	p.facing = Vector3(dir.x, 0, dir.y)
@@ -1892,6 +1901,132 @@ func _seen(d: Dictionary, lag: float) -> Dictionary:
 	return d
 
 
+## How far a person's camera may be from their body (the pivot over it) to be trusted: Deadline's rig is at most
+## cam_dist_max (3 m) out plus the shoulder offset (~1 m); the rest is slack for the client drawing the body a
+## packet behind. player.gd trusts input "o" up to 18 m (CAM_ORIGIN_MAX, for zoomed-out modes): far too much
+## here, where a camera in the next room saw (and shot) through any wall more than MUZZLE_BLOCK from the gun.
+const CAM_TRUST := 4.5
+var shot_void := false        # the last _shoot_line went nowhere (a blocked camera): no blast
+var _cam_ok := {}             # pid -> [_now, state] (one check a tick)
+
+
+## A shooter's camera: 1 = a trusted camera (the crosshair ray is the shot), 0 = none (a bot: its flat aim), -1 =
+## a person's camera that can't be trusted (too far from the body, behind a wall from the head, or input "o"
+## sent but dropped by player.gd): the shot is blocked.
+func _cam_state(p) -> int:
+	var pid: int = p.peer_id
+	var c: Array = _cam_ok.get(pid, [])
+	if not c.is_empty() and float(c[0]) == _now:
+		return int(c[1])
+	var st := 0
+	if p.has_cam:
+		var pivot: Vector3 = p.global_position + Vector3.UP * 0.9
+		var co: Vector3 = p.cam_o
+		st = 1
+		if co.distance_to(pivot) > CAM_TRUST:
+			st = -1
+		else:
+			var rq := PhysicsRayQueryParameters3D.create(pivot, co)
+			rq.exclude = _player_rids()
+			rq.collision_mask = 1
+			var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(rq)
+			if not hit.is_empty() and not (hit.collider is RigidBody3D and not hit.collider.freeze) and (hit.position as Vector3).distance_to(co) > 0.3:
+				st = -1   # (a static wall between your head and your camera: the rig never puts it there)
+	elif (game.inputs.get(pid, {}) as Dictionary).has("o") and not _is_bot(pid):
+		st = -1   # (sent one, but player.gd threw it out as too far)
+	_cam_ok[pid] = [_now, st]
+	return st
+
+
+## Where a camera ray (o + a t) first leaves the space it can be in above the walls: the office walls are 2.6 m
+## (Floor.WALL_H) and their ceilings sit on them; the Cubicle Farm (the atrium) goes up to FARM_CEIL with its
+## tall upper walls round it. Those ceilings and upper walls are looks only (no colliders), so a ray aimed over
+## a wall top flew on into the rooms beyond (v0.25.2 review: rocket and coffee blasts through walls). Above
+## WALL_H a ray may only be inside the Farm's box, under its ceiling. Returns the t it stops at (<= t1).
+static func _ceil_clip(o: Vector3, a: Vector3, t0: float, t1: float) -> float:
+	var wh := Floor.WALL_H
+	# the stretch [ha, hb] of the ray that is above the wall tops
+	var ha := -INF
+	var hb := INF
+	if absf(a.y) < 1e-6:
+		if o.y <= wh:
+			return t1
+	else:
+		var tw := (wh - o.y) / a.y
+		if a.y > 0.0:
+			ha = tw
+		else:
+			hb = tw
+	ha = maxf(ha, t0)
+	hb = minf(hb, t1)
+	if ha >= hb:
+		return t1
+	# the stretch [fa, fb] inside the Farm's box, under its ceiling
+	var R: Array = Floor.ROOMS[Floor.FARM]
+	var lo := Vector3(float(R[1]), -1000.0, float(R[3]))
+	var hi := Vector3(float(R[2]), Floor.FARM_CEIL, float(R[4]))
+	var fa := -INF
+	var fb := INF
+	for ax in [0, 1, 2]:
+		if absf(a[ax]) < 1e-6:
+			if o[ax] < lo[ax] or o[ax] > hi[ax]:
+				return ha   # (never in it)
+			continue
+		var u: float = (lo[ax] - o[ax]) / a[ax]
+		var v: float = (hi[ax] - o[ax]) / a[ax]
+		fa = maxf(fa, minf(u, v))
+		fb = minf(fb, maxf(u, v))
+	if fa > ha + 0.001 or fb < ha:
+		return ha            # (over a wall top outside the Farm: an office ceiling)
+	return minf(t1, fb)      # (in the Farm: it stops at its ceiling or its upper walls)
+
+
+## Rocket and coffee: the blast where a shot ended, only on coworkers in sight of its middle (no 2D radius
+## through a wall into the next room) and near its height. None for a shot that went nowhere, or that stopped
+## high in the Farm's ceiling or upper walls (more than BLAST_HIGH over the floor under it).
+const BLAST_HIGH := 2.7
+func _shot_blast(p, end: Vector3, r: float, dmg: float, push: float, how: String, stun: float) -> void:
+	if shot_void:
+		return
+	var floor_y := Floor.BALCONY_Y if end.y >= Floor.BALCONY_Y - 0.2 and _on_balcony(end) else 0.0
+	if end.y - floor_y > BLAST_HIGH:
+		return
+	# the middle, pulled back off whatever it hit toward the gun (the side it went off on)
+	var m := _muzzle(p)
+	var back := m - end
+	var c := end + back.normalized() * minf(0.35, back.length()) if back.length() > 0.01 else end
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	var c2 := Vector2(c.x, c.z)
+	for id in crowd.z.keys():
+		if not crowd.z.has(id):
+			continue
+		var d: Dictionary = crowd.z[id]
+		var q := Vector2(d.x, d.z)
+		var dd := q.distance_to(c2)
+		if dd >= r + float(d.r) or absf(float(d.y) + 0.8 - c.y) > r + 1.0:
+			continue
+		# a wall between (blocked low AND just under the wall tops; a desk or a cubicle partition only blocks low):
+		# the blast stays on its side
+		var walled := true
+		for hy in [clampf(c.y, float(d.y) + 0.3, float(d.y) + 2.2), float(d.y) + Floor.WALL_H - 0.25]:
+			var rq := PhysicsRayQueryParameters3D.create(Vector3(c.x, hy, c.z), Vector3(d.x, float(d.y) + (0.9 if hy < float(d.y) + 2.25 else Floor.WALL_H - 0.25), d.z))
+			rq.exclude = _player_rids()
+			rq.collision_mask = 1
+			var hit := space.intersect_ray(rq)
+			if hit.is_empty() or (hit.collider is RigidBody3D and not hit.collider.freeze):
+				walled = false
+				break
+		if walled:
+			continue
+		var dir := (q - c2).normalized() if dd > 0.01 else Vector2(1, 0)
+		crowd.damage(id, dmg, dir * push * (1.0 - 0.5 * dd / (r + float(d.r))), p.peer_id, how, stun)
+		if Net.lab != "":
+			blast_log.append(id)
+
+
+var blast_log: Array = []   # (labs) coworkers a shot's blast reached
+
+
 func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, spread: float) -> Vector3:
 	var o := _muzzle(p)
 	var co: Vector3 = p.cam_o
@@ -1906,6 +2041,11 @@ func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, sp
 	var wall := t1
 	if not hit.is_empty():
 		wall = co.distance_to(hit.position)
+	var roof := _ceil_clip(co, a, t0, wall)   # (an office ceiling, or the Farm's ceiling / upper walls)
+	var roofed := roof < wall - 0.001
+	if roofed:
+		wall = roof
+		hit = {}
 	var cands: Array = []
 	var lag := _view_lag(p.peer_id)
 	for id in crowd.z:
@@ -1925,10 +2065,12 @@ func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, sp
 		for id in crowd.z:
 			var sd := _seen(crowd.z[id], lag)
 			seen.append([id, str(_head_pos(sd)), str(_ray_zombie(co, a, sd)), str(lag)])
-		last_shot = {"seen": seen, "co": co, "a": a, "wall": snappedf(wall, 0.01), "wall_hit": str(hit.collider.name) if not hit.is_empty() and hit.collider is Node else "", "cands": cands.size(), "t0": snappedf(t0, 0.01),
+		last_shot = {"seen": seen, "co": co, "a": a, "wall": snappedf(wall, 0.01), "roof": roofed, "wall_hit": str(hit.collider.name) if not hit.is_empty() and hit.collider is Node else "", "cands": cands.size(), "t0": snappedf(t0, 0.01),
 			"muzzle": str(mh.position) if not mh.is_empty() else ""}
 	if not mh.is_empty() and o.distance_to(mh.position) < MUZZLE_BLOCK and (mh.position as Vector3).distance_to(tgt) > 0.3:
 		_fx_all("_c_shot", [o, mh.position, vis])
+		if Net.lab != "":
+			last_shot["end"] = mh.position
 		return mh.position
 	var dir3 := tgt - o
 	var dir := Vector2(dir3.x, dir3.z).normalized() if Vector2(dir3.x, dir3.z).length() > 0.05 else Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
@@ -1956,6 +2098,8 @@ func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, sp
 			_hit(p.peer_id, id, dmg, dir * push, "gun", 0.15)
 		n += 1
 	_fx_all("_c_shot", [o, end, vis])
+	if Net.lab != "":
+		last_shot["end"] = end
 	return end
 
 
@@ -2846,6 +2990,23 @@ func on_button(pid: int, bid: String) -> void:
 		"clockout":
 			_clock_out_press(p)
 	_cur_lid = ""
+
+
+## Server (world_buttons.gd take_box): while a gun waits for this player in the box (theirs, or anyone's after
+## 8 s) or in THE AUGMENTOR's tray (theirs), a press on that machine is a take from its pick volume (_taker):
+## reach and sight go to the volume, from any side, not to the OPEN / START button's face. AABB() = not a take.
+func take_box(pid: int, bid: String) -> AABB:
+	var on := false
+	if bid == "copier":
+		on = str(copier.state) == "ready" and int(copier.owner) == pid
+	elif bid.begins_with("box."):
+		var bx := _box_at(int(bid.get_slice(".", 1)))
+		on = not bx.is_empty() and str(bx.state) == "offer" and (int(bx.owner) == pid or float(bx.t) >= 8.0)
+	var cs: CollisionShape3D = _takers.get(bid)
+	if not on or cs == null or not is_instance_valid(cs) or not cs.is_inside_tree():
+		return AABB()
+	var size: Vector3 = (cs.shape as BoxShape3D).size
+	return AABB(cs.global_position - size * 0.5, size)
 
 
 func button_enabled(pid: int, bid: String) -> bool:
@@ -6819,7 +6980,7 @@ func _lab_start() -> void:
 			_lab = {"t": 0.0, "fails": []}
 			_lab_bot(900, "Kevin", Floor.START + Vector3(2.0, 0.5, 0.0), false)
 			_lab_bot(901, "Jess", Floor.START + Vector3(-2.0, 0.5, 0.0), false)
-		"deadline_human":
+		"deadline_human", "deadline_human_lag":
 			stage = "lab"
 			_lab = {"t": 0.0, "kid": 0, "si": HUMAN_STEPS.find_custom(func(x): return str(x[0]) == "aim0") if OS.get_cmdline_user_args().has("--aim-only") else 0, "sent": false, "wait": 2.0, "fails": [], "res": {}, "rep": {}, "rep_t": 0.0}
 		"deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed":
@@ -6866,7 +7027,7 @@ func _lab_tick(dt: float) -> void:
 			_lab_pad(dt)
 		"deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed":
 			_lab_seed_net(dt)
-		"deadline_human":
+		"deadline_human", "deadline_human_lag":
 			_lab_human(dt)
 		"deadline_spectate":
 			_lab_spectate(dt)
@@ -8826,6 +8987,10 @@ const HUMAN_STEPS := [["breaker", "breaker", 0.12, "", "lmb"], ["door", "door.0.
 	["copier2", "copier", 0.12, "", "lmb"], ["unjam1", "copier", 0.12, "", "lmb"], ["unjam2", "copier", 0.12, "", "lmb"],
 	["unjam3", "copier", 0.12, "", "lmb"], ["copier_take2", "copier", 0.12, "copier_gun", "e"],
 	["trap", "trap.0", 0.12, "", "lmb"], ["fix", "win.0", 2.4, "", "lmb"], ["fix_e", "win.0", 2.4, "window", "e"],
+	["box_buy4", "box", 0.12, "", "lmb"], ["box_take_side", "box", 0.12, "box_gun", "lmb"],
+	["box_buy5", "box", 0.12, "", "lmb"], ["box_take_back", "box", 0.12, "box_gun", "e"],
+	["copier3", "copier", 0.12, "", "lmb"], ["copier_take_side", "copier", 0.12, "copier_end_r", "lmb"],
+	["copier4", "copier", 0.12, "", "lmb"], ["copier_take_left", "copier", 0.12, "copier_end_l", "e"],
 	["aim0", "", 0.1, "", "fire"], ["aim1", "", 0.1, "", "fire"], ["aim2", "", 0.1, "", "fire"], ["aim3", "", 0.1, "", "fire"],
 	["aim4", "", 0.1, "", "fire"], ["aim5", "", 0.1, "", "fire"], ["aim6", "", 0.1, "", "fire"], ["aim7", "", 0.1, "", "fire"],
 	["aim8", "", 0.1, "", "fire"]]
@@ -8843,15 +9008,23 @@ func _lab_human(dt: float) -> void:
 	_lab.t = float(_lab.t) + dt
 	if _lab.has("zyaw") and crowd.z.has(int(_lab.get("zid", -1))):
 		crowd.z[int(_lab.zid)].yaw = float(_lab.zyaw)
+	_lab_pin(dt)
+	if Net.lab == "deadline_human_lag":
+		_lab_pace()
+	var steps: Array = LAG_STEPS if Net.lab == "deadline_human_lag" else HUMAN_STEPS
 	var f: Array = _lab.fails
 	if int(_lab.kid) == 0 and float(_lab.t) > 1.0:
 		var path := ProjectSettings.globalize_path("user://lab_dlhuman%s.log" % Net.Wallet.lab_tag())
 		DirAccess.remove_absolute(path)
 		_lab.log = path
-		var args := PackedStringArray(["--headless", "--fixed-fps", "60", "--log-file", path])
+		# (the lag lab's client runs in real time, so the fake lag and the drawn coworkers are a real far
+		# friend's; the server holds its ticks to real time too: _lab_pace)
+		var args := PackedStringArray(["--headless", "--log-file", path] if Net.lab == "deadline_human_lag" else ["--headless", "--fixed-fps", "60", "--log-file", path])
 		if OS.has_feature("editor"):
 			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
 		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=Human", "--lab=deadline_human_client"])
+		if Net.lab == "deadline_human_lag":
+			args.append("--fake-lag=%s" % LAG_SPEC)   # (a far friend: the round trip, jitter, no loss)
 		_lab.kid = OS.create_process(OS.get_executable_path(), args)
 	var pid := 0
 	for k in game.players_by_peer:
@@ -8865,12 +9038,12 @@ func _lab_human(dt: float) -> void:
 	var p = game.players_by_peer[pid]
 	var s: Dictionary = pl[pid]
 	var si := int(_lab.si)
-	if si >= HUMAN_STEPS.size() or float(_lab.t) > 220.0:
-		if si < HUMAN_STEPS.size():
-			f.append("timed out at %s" % HUMAN_STEPS[si][0])
+	if si >= steps.size() or float(_lab.t) > 220.0:
+		if si < steps.size():
+			f.append("timed out at %s (t %.0f, copier %s, box %s)" % [steps[si][0], float(_lab.t), str(copier.get("state")), str(box.get("state"))])
 		_lab_human_end()
 		return
-	var step: Array = HUMAN_STEPS[si]
+	var step: Array = steps[si]
 	var what := str(step[0])
 	if not bool(_lab.sent):
 		if float(_lab.wait) > 0.0:
@@ -8884,25 +9057,32 @@ func _lab_human(dt: float) -> void:
 			"ammo":
 				(s.slots[int(s.cur)] as Dictionary).res = 0
 				(s.slots[int(s.cur)] as Dictionary).mag = 0
-			"box_buy", "box_buy2", "box_buy3":
+			"box_buy", "box_buy2", "box_buy3", "box_buy4", "box_buy5":
 				box.state = "idle"
 				box.uses = 0
 				box.limit = 99
-			"box_take", "box_take_gun", "box_take_crate":
+			"box_take", "box_take_gun", "box_take_crate", "box_take_side", "box_take_back":
 				if str(box.state) != "offer":
 					return   # (still spinning)
-			"copier", "copier2":
+			"copier", "copier2", "copier3", "copier4":
 				(s.slots as Array)[int(s.cur)] = _weapon("KR-45 SMG")
 			"unjam1":
 				copier.state = "jam"   # (a jam, forced: three presses on START clear it)
 				copier.slaps = 0
-			"copier_take", "copier_take2":
+			"copier_take", "copier_take2", "copier_take_side", "copier_take_left":
 				if str(copier.state) != "ready":
 					return
 			"fix", "fix_e":
 				boards[0] = 0
 		if what.begins_with("aim"):
 			_lab_aim_send(pid, p, s, si, int(what.substr(3)))
+			return
+		if what in SHOT_STEPS:
+			_lab_shot_send(pid, p, s, si, what)
+			return
+		if what == "trust":
+			_lab_trust(pid, p, s)
+			_lab_next()
 			return
 		var bid := str(step[1])
 		if bid == "box":
@@ -8915,6 +9095,17 @@ func _lab_human(dt: float) -> void:
 			var g := Floor.window_geo(0)
 			var ins: Vector2 = (g[0] as Vector2) - (g[1] as Vector2) * 1.1
 			stand = Vector3(ins.x, 1.0, ins.y)
+		# takes from the side and from behind (v0.25.2 review): the button's face test used to refuse them
+		var bxy := _box_pos(int(box.spot))
+		match what:
+			"box_take_side":   # beside the crate, level with it (behind the OPEN button's face)
+				stand = Vector3(bxy.x + 1.3, 1.0, bxy.y - 0.1)
+			"box_take_back":   # its back corner (every crate's back is near a wall)
+				stand = Vector3(bxy.x - 1.0, 1.0, bxy.y - 0.5)
+			"copier_take_side":   # off its right end, beside the machine (behind START's face; its back is on the wall)
+				stand = Vector3(Floor.COPIER.x + 1.8, 1.0, -15.4)
+			"copier_take_left":   # off its left end, the same
+				stand = Vector3(Floor.COPIER.x - 1.8, 1.0, -15.5)
 		respawn(p, stand)
 		buttons._rate.erase(pid)
 		buttons.stats.refused = {}
@@ -8926,7 +9117,10 @@ func _lab_human(dt: float) -> void:
 	if float(_lab.get("aim_wait", 0.0)) > 0.0:
 		_lab.aim_wait = float(_lab.aim_wait) - dt
 		if float(_lab.aim_wait) <= 0.0:
-			_lab_aim_fire(pid)
+			if what in SHOT_STEPS:
+				_lab_shot_fire(pid, what)
+			else:
+				_lab_aim_fire(pid)
 		return
 	if (_lab.rep as Dictionary).is_empty():
 		if float(_lab.t) - float(_lab.st) > 20.0:
@@ -8938,6 +9132,10 @@ func _lab_human(dt: float) -> void:
 	var rep: Dictionary = _lab.rep
 	if what.begins_with("aim"):
 		_lab_aim_check(what, rep)
+		_lab_next()
+		return
+	if what in SHOT_STEPS:
+		_lab_shot_check(what, rep)
 		_lab_next()
 		return
 	var a: Dictionary = _lab.before
@@ -8953,28 +9151,27 @@ func _lab_human(dt: float) -> void:
 			ok = _has_gun(s, wb) and (what == "wall" or res_of(_cur_weapon(s)) > 0)
 		"perk":
 			ok = (s.perks as Array).has(perks[0])
-		"box_buy", "box_buy2", "box_buy3":
+		"box_buy", "box_buy2", "box_buy3", "box_buy4", "box_buy5":
 			ok = str(box.state) in ["spin", "offer"] and int(box.owner) == pid
 			_lab.item = str(box.item)
-		"box_take", "box_take_gun", "box_take_crate":
+		"box_take", "box_take_gun", "box_take_crate", "box_take_side", "box_take_back":
 			ok = _has_gun(s, str(_lab.item)) and str(box.state) == "idle"
-		"copier", "copier2":
+		"copier", "copier2", "copier3", "copier4":
 			ok = str(copier.state) in ["copy", "jam", "ready"] and int(copier.owner) == pid
-			if what == "copier" and str(copier.state) == "jam":
+			if what != "copier2" and str(copier.state) == "jam":
 				_copier_done()
-			if what == "copier2":
-				copier.will_jam = false
+			copier.will_jam = false   # (no random jam mid-copy: the unjam steps force their own)
 		"unjam1", "unjam2":
 			ok = str(copier.state) == "jam" and int(copier.slaps) == (1 if what == "unjam1" else 2)
 		"unjam3":
 			ok = str(copier.state) == "ready"
-		"copier_take", "copier_take2":
+		"copier_take", "copier_take2", "copier_take_side", "copier_take_left":
 			ok = str(copier.state) == "idle" and bool(_cur_weapon(s).up)
 		"trap":
 			ok = str(traps[0].state) != "ready"
 		"fix", "fix_e":
 			ok = int(boards[0]) >= 2
-	var line := {"ok": ok, "hover": rep.get("hover", ""), "focus": rep.get("focus"), "refused": buttons.stats.refused.duplicate(), "cash": int(b.cash) - int(a.cash)}
+	var line := {"ok": ok, "hover": rep.get("hover", ""), "focus": rep.get("focus"), "refused": buttons.stats.refused.duplicate(), "cash": int(b.cash) - int(a.cash), "where": rep.get("where", "")}
 	if what.begins_with("fix"):
 		line["boards"] = int(boards[0])
 	(_lab.res as Dictionary)[what] = line
@@ -9151,6 +9348,221 @@ func _lab_elevator(dt: float) -> void:
 		lab_report()
 
 
+## deadline_human_lag (v0.25.2 review: "bots never have a camera, so no bot run touches _cam_shot, _view_lag,
+## _seen"): the same real --join client, through --fake-lag (LAG_SPEC), firing like a person at
+##   mov0 / mov1   a coworker walking across the aisle (hip / aimed): the rewind must still give the hit;
+##   roof0         a rocket over a 2.6 m office wall into the ceiling (Conference Room -> Corner Office): no
+##                 coworker past the wall (under where the old ray would have ended) takes any damage;
+##   roof1         a rocket up into the Cubicle Farm's upper wall over the IT Closet: nothing in the closet hurt;
+##   touch0        a coworker in contact (0.65 m), the P9 at his body: a hit;
+##   trust         server-side (no client): a camera origin 5.5 m out or behind a wall blocks the shot (no
+##                 bot-aim fallback), and a person with no camera gets no aim assist.
+## Plus aim0 / aim2 from AIM_CASES (still coworkers) under the lag.
+const LAG_SPEC := "120,20,0"
+const SHOT_STEPS := ["mov0", "mov1", "roof0", "roof1", "touch0"]
+const LAG_STEPS := [["aim0", "", 0.1, "", "fire"], ["aim2", "", 0.1, "", "fire"], ["mov0", "", 0.1, "", "fire"],
+	["mov1", "", 0.1, "", "fire_ads"], ["touch0", "", 0.1, "", "fire"], ["roof0", "", 0.1, "", "fire_ads"],
+	["roof1", "", 0.1, "", "fire_ads"], ["trust", "", 0.1, "", ""]]
+const ROOF := {"roof0": [Vector3(-7.5, 1.0, -15.0), Vector3(-14.5, 4.2, -15.0), [Vector2(-13.2, -15.0), Vector2(-18.0, -15.0), Vector2(-22.0, -15.0), Vector2(-30.0, -15.0)]],
+	"roof1": [Vector3(14.0, 1.0, -2.0), Vector3(14.0, 5.0, -9.5), [Vector2(14.0, -8.0), Vector2(14.0, -11.0), Vector2(14.5, -14.5)]]}
+
+
+## --fixed-fps runs ticks flat out: hold each to its 60 Hz slot (games/sentai/practice_lab.gd _pace).
+func _lab_pace() -> void:
+	var us := Time.get_ticks_usec()
+	if int(_lab.get("pace_us", 0)) == 0:
+		_lab.pace_us = us
+		_lab.pace_n = 0
+	_lab.pace_n = int(_lab.pace_n) + 1
+	var due: int = int(_lab.pace_us) + int(_lab.pace_n) * 1000000 / 60
+	if due > us:
+		OS.delay_usec(due - us)
+	elif us - due > 200000:
+		_lab.pace_us = us
+		_lab.pace_n = 0
+
+
+## (labs) keep the walking coworker on its line each tick: [id, from, velocity, t0]
+func _lab_pin(_dt: float) -> void:
+	var mv: Array = _lab.get("zmove", [])
+	if mv.is_empty() or not crowd.z.has(int(mv[0])):
+		return
+	var d: Dictionary = crowd.z[int(mv[0])]
+	var k := clampf(float(_lab.t) - float(mv[3]), 0.0, 6.0)
+	var at: Vector2 = (mv[1] as Vector2) + (mv[2] as Vector2) * k
+	d.x = at.x
+	d.z = at.y
+
+
+func _lab_shot_clear() -> void:
+	for tr in traps:
+		tr.state = "ready"
+		tr.t = 0.0
+	_set_wet(false)
+	for id in crowd.z.keys():
+		crowd.kill(id, Vector2.ZERO, 0, "", true)
+	_lab.erase("zmove")
+	_lab.erase("zyaw")
+
+
+func _lab_shot_send(_pid: int, p, s: Dictionary, si: int, what: String) -> void:
+	_lab_shot_clear()
+	s.slots = [_weapon("ROCKET LAUNCHER" if what.begins_with("roof") else "P9 PISTOL")]
+	s.cur = 0
+	s.cd = 0.0
+	s.hp = 99
+	var ids: Array = []
+	if what.begins_with("roof"):
+		var r: Array = ROOF[what]
+		respawn(p, r[0])
+		for at in r[2]:
+			ids.append(crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": at}, 9999.0, 0.0))
+	else:
+		var me := Vector3(-7.0, 1.0, -0.5)
+		respawn(p, me)
+		var zp := Vector2(me.x + 0.65, me.z) if what == "touch0" else Vector2(me.x + 6.0, me.z - 2.6)
+		var id: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": zp}, 9999.0, 0.0)
+		ids.append(id)
+		var d: Dictionary = crowd.z[id]
+		d.yaw = atan2(zp.x - me.x, zp.y - me.z)
+		_lab.zyaw = float(d.yaw)
+		if what.begins_with("mov"):   # (across the aisle at 2.4 m/s, a runner, from 2.6 m left to right: 0.5 m in the lag)
+			_lab.zmove = [id, zp, Vector2(0.0, 2.4), float(_lab.t) + 0.6]
+	_lab.zids = ids
+	_lab.zid = ids[0]
+	_lab.zsi = si
+	_lab.aim_wait = 1.2
+	_lab.sent = true
+	_lab.st = float(_lab.t)
+	_lab.rep = {}
+
+
+func _lab_shot_fire(pid: int, what: String) -> void:
+	_lab.shots0 = shot_log.size()
+	blast_log.clear()
+	last_shot = {}
+	_lab.sent = true
+	_lab.st = float(_lab.t)
+	_lab.rep = {}
+	var aim := "z:%d:0.7" % int(_lab.zid)   # (the client follows where IT draws him: a person aims at what they see)
+	if what.begins_with("roof"):
+		var t: Vector3 = ROOF[what][1]
+		aim = "pt:%f,%f,%f" % [t.x, t.y, t.z]
+	rpc_id(pid, "_lab_hc_go", int(_lab.zsi), aim, "", 0.1, "fire_ads" if what in ["mov1", "roof0", "roof1"] else "fire")
+
+
+func _lab_shot_check(what: String, rep: Dictionary) -> void:
+	var line := {"ads": rep.get("ads", false)}
+	var bad := ""
+	if what.begins_with("roof"):
+		var hurt: Array = []
+		for id in _lab.zids:
+			var d: Dictionary = crowd.z.get(int(id), {})
+			if d.is_empty() or float(d.hp) < float(d.max) or blast_log.has(int(id)):
+				hurt.append(int(id))
+		var end: Vector3 = last_shot.get("end", Vector3.INF)
+		line["roof"] = bool(last_shot.get("roof", false))
+		line["end"] = str(end.snapped(Vector3.ONE * 0.01)) if end.is_finite() else "?"
+		line["hurt"] = hurt
+		var home := end.is_finite() and (Floor.room_at(end.x, end.z) == Floor.CONFERENCE if what == "roof0" else end.z >= -7.02 and end.y > 2.7)
+		if not hurt.is_empty():
+			bad = "hurt behind the wall"
+		elif not bool(line.roof) or not home:
+			bad = "the shot didn't stop at the ceiling / upper wall of its own room"
+	else:
+		var got := ""
+		for i in range(int(_lab.shots0), shot_log.size()):
+			if int(shot_log[i][0]) == int(_lab.zid):
+				got = str(shot_log[i][1])
+				break
+		line["got"] = got if got != "" else "MISS"
+		var d: Dictionary = crowd.z.get(int(_lab.zid), {})
+		if not d.is_empty():
+			line["z"] = str(Vector3(d.x, d.y, d.z).snapped(Vector3.ONE * 0.01))
+		line["lag"] = snappedf(_view_lag(int(_lab_human_pid())), 0.001)
+		if got == "":
+			line["shot"] = str(last_shot).left(400)
+			bad = "missed"
+	(_lab.res as Dictionary)[what] = line
+	if bad != "":
+		(_lab.fails as Array).append("%s: %s %s" % [what, bad, JSON.stringify(line)])
+	_lab_shot_clear()
+
+
+func _lab_human_pid() -> int:
+	for k in game.players_by_peer:
+		if int(k) != 1:
+			return int(k)
+	return 0
+
+
+## (deadline_human_lag) The camera-trust rules, on the real client's body between its packets: a camera 5.5 m
+## out, or behind the Conference Room's wall, blocks the shot (a coworker right in front is NOT hit: no bot aim
+## to fall back on); input "o" that player.gd dropped blocks it too; no camera at all = a flat shot with no aim
+## assist (a coworker 8.5 degrees off isn't snapped to); a camera where the rig puts it is trusted.
+func _lab_trust(pid: int, p, _s: Dictionary) -> void:
+	_lab_shot_clear()
+	var out := {}
+	var f: Array = _lab.fails
+	var inp: Dictionary = (game.inputs.get(pid, {}) as Dictionary).duplicate()
+	var keep_pos: Vector3 = p.global_position
+	p.global_position = Vector3(-10.4, 1.0, -15.0)   # (Conference Room, 1.6 m from its west wall)
+	var fwd := Vector3(1, 0, 0)
+	p.aim_flat = fwd
+	p.facing = fwd
+	var pivot: Vector3 = p.global_position + Vector3.UP * 0.9
+	var zid: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-6.4, -15.0)}, 9999.0, 0.0)
+	var cases := [["near", pivot + Vector3(-1.2, 0.4, 0.7), true, 1], ["far", pivot + Vector3(-5.5, 0.4, 0.0), true, -1],
+		["wall", pivot + Vector3(-2.6, 0.3, 0.0), true, -1], ["dropped", Vector3.ZERO, false, -1], ["none", Vector3.ZERO, false, 0]]
+	for c in cases:
+		_cam_ok.erase(pid)
+		p.has_cam = bool(c[2])
+		p.cam_o = c[1]
+		var gi: Dictionary = inp.duplicate()
+		gi.erase("o")
+		if str(c[0]) == "dropped":
+			gi["o"] = pivot + Vector3(0, 0, 30)   # (sent, but too far for player.gd: has_cam stays false)
+		game.inputs[pid] = gi
+		if bool(c[2]):
+			p.aim = (Vector3(-6.4, 1.0, -15.0) - (c[1] as Vector3)).normalized()
+		var st := _cam_state(p)
+		var hp0: float = float(crowd.z[zid].hp)
+		_shoot_line(p, 5.0, 0.0, 1, 0)
+		var hit: bool = float(crowd.z[zid].hp) < hp0
+		out[c[0]] = {"state": st, "hit": hit}
+		if st != int(c[3]):
+			f.append("trust %s: camera state %d, want %d" % [c[0], st, int(c[3])])
+		if st < 0 and hit:
+			f.append("trust %s: a blocked camera still hit (the bot path?)" % c[0])
+		if str(c[0]) == "near" and not hit:
+			f.append("trust near: a trusted camera's shot missed the coworker in front")
+	# no camera: a person gets no aim assist (a coworker 8.5 degrees off the flat aim stays unhit); the same
+	# shot from a bot's body snaps to him
+	crowd.kill(zid, Vector2.ZERO, 0, "", true)
+	var off := Vector2(5.0 * cos(deg_to_rad(8.5)), 5.0 * sin(deg_to_rad(8.5)))
+	var z2: int = crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(-10.4 + off.x, -15.0 + off.y)}, 9999.0, 0.0)
+	_cam_ok.erase(pid)
+	p.has_cam = false
+	var gi2: Dictionary = inp.duplicate()
+	gi2.erase("o")
+	game.inputs[pid] = gi2
+	var hp1: float = float(crowd.z[z2].hp)
+	var dir := _aim(p, _muzzle(p), 10.0 if _is_bot(pid) else 0.0)
+	_shoot_line(p, 5.0, 0.0, 1, 0)
+	out["assist"] = {"snapped": absf(dir.angle_to(Vector2(1, 0))) > 0.01, "hit": float(crowd.z[z2].hp) < hp1}
+	if bool(out.assist.snapped) or bool(out.assist.hit):
+		f.append("trust: a person with no camera got aim assist %s" % str(out.assist))
+	var bot_dir := _aim(p, _muzzle(p), 10.0)
+	out["bot_snaps"] = absf(bot_dir.angle_to(Vector2(1, 0))) > 0.01
+	if not bool(out.bot_snaps):
+		f.append("trust: the bots' 10 degree assist didn't snap either (bad setup)")
+	crowd.kill(z2, Vector2.ZERO, 0, "", true)
+	game.inputs[pid] = inp
+	_cam_ok.erase(pid)
+	p.global_position = keep_pos
+	(_lab.res as Dictionary)["trust"] = out
+
+
 func _lab_aim_send(pid: int, p, s: Dictionary, si: int, ci: int) -> void:
 	var c: Array = AIM_CASES[ci]
 	for tr in traps:   # (the trap step left the DECON SHOWERS running in the Farm: they shove coworkers about)
@@ -9250,7 +9662,7 @@ func _lab_human_end() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _lab_hc_rep(si: int, v: Dictionary) -> void:
-	if Net.lab == "deadline_human" and multiplayer.is_server() and int(_lab.si) == si:
+	if Net.lab in ["deadline_human", "deadline_human_lag"] and multiplayer.is_server() and int(_lab.si) == si:
 		_lab.rep = v
 		_lab.rep_t = float(_lab.t)
 
@@ -9270,6 +9682,11 @@ func _hc_target() -> Vector3:
 	if str(_hc.aim).begins_with("pt:"):
 		var v := str(_hc.aim).substr(3).split(",")
 		return Vector3(float(v[0]), float(v[1]), float(v[2]))
+	if str(_hc.aim).begins_with("z:"):   # (a coworker where this client draws him, this high over his feet)
+		var zp: Vector3 = crowd.lab_drawn(int(str(_hc.aim).get_slice(":", 1)))
+		if zp.is_finite():
+			return zp + Vector3.UP * float(str(_hc.aim).get_slice(":", 2))
+		return Vector3(0, 1, 0)
 	match str(_hc.aim):
 		"box_gun":   # the offered gun floating over the crate (what a person points at)
 			return Vector3(bs[1], 1.55, bs[2])
@@ -9277,6 +9694,8 @@ func _hc_target() -> Vector3:
 			return Vector3(bs[1] + 0.3, 0.7, bs[2] + 0.2)
 		"copier_gun":   # the upgraded gun over the Augmentor's tray
 			return Vector3(Floor.COPIER.x, 1.25, -14.75)
+		"copier_end_r", "copier_end_l":   # the near end of its front (aimed at from beside the machine)
+			return Vector3(Floor.COPIER.x + (1.0 if str(_hc.aim) == "copier_end_r" else -1.0), 1.6, -14.8)
 		"window":
 			var g := Floor.window_geo(0)
 			return Vector3((g[0] as Vector2).x, 1.2, (g[0] as Vector2).y)
@@ -9305,6 +9724,8 @@ func _hc_tick(dt: float) -> void:
 	if t >= 1.2 and not bool(_hc.down):
 		_hc.down = true
 		_hc.hover = str(_wbtn.hover)
+		var mb = game.players_by_peer.get(_my_id())
+		_hc.where = "cam %s me %s" % [str(cam.global_position.snapped(Vector3.ONE * 0.01)), str(mb.global_position.snapped(Vector3.ONE * 0.01)) if mb != null else "?"]
 		if e_key:
 			_lab_key(KEY_E, true)
 		else:
@@ -9318,4 +9739,4 @@ func _hc_tick(dt: float) -> void:
 		var ads := _cl_ads
 		if _hc.has("rmb"):
 			_lab_mouse(MOUSE_BUTTON_RIGHT, false)
-		rpc_id(1, "_lab_hc_rep", int(_hc.si), {"hover": str(_hc.hover), "focus": get_window().has_focus(), "ads": ads})
+		rpc_id(1, "_lab_hc_rep", int(_hc.si), {"hover": str(_hc.hover), "focus": get_window().has_focus(), "ads": ads, "where": str(_hc.get("where", ""))})

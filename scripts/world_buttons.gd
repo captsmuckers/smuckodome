@@ -470,11 +470,19 @@ func _check(pid: int, tid: String, bid: String, counted: bool) -> String:
 	var p = game.players_by_peer.get(pid) if game != null else null
 	if p == null or not is_instance_valid(p):
 		return "player"
-	var at := pos_of(key)
-	if not at.is_finite() or p.global_position.distance_to(at) > REACH:
-		return "range"
-	if not sight(p, at, key):
-		return "sight"
+	var tb := take_box(pid, key)
+	if tb.size != Vector3.ZERO:
+		# a take from a pick volume round a machine (from any side): reach to the volume, sight into it
+		if p.global_position.distance_to(_closest(tb, p.global_position)) > REACH:
+			return "range"
+		if not sight_box(p, tb):
+			return "sight"
+	else:
+		var at := pos_of(key)
+		if not at.is_finite() or p.global_position.distance_to(at) > REACH:
+			return "range"
+		if not sight(p, at, key):
+			return "sight"
 	var e: Dictionary = all[key]
 	if int(e.team) >= 0 and mode != null and mode.team_of(pid) != int(e.team):
 		return "team"
@@ -503,13 +511,57 @@ func sight(p, at: Vector3, key := "") -> bool:
 	return hit.is_empty() or (hit.position as Vector3).distance_to(at) < 0.2
 
 
+## A take volume (a handler's take_box(pid, bid) -> AABB, size zero = none): a pick-only volume round a whole
+## machine that is that button too while something waits there for this player (Deadline's BLACK BUDGET gun,
+## THE AUGMENTOR's tray). The client lights it from any side (wface false), so the server tests reach and sight
+## to the volume instead of the button's face: no facing test, and a ray that ends inside the volume (the
+## machine's own body) counts as seen. (v0.25.2 review: side and back takes were refused as "sight".)
+func take_box(pid: int, key: String) -> AABB:
+	var e: Dictionary = all.get(key, {})
+	if e.is_empty():
+		return AABB()
+	var h = handlers.get(e.tid)
+	if h == null or not h.has_method("take_box"):
+		return AABB()
+	return h.take_box(pid, e.bid)
+
+
+static func _closest(b: AABB, q: Vector3) -> Vector3:
+	return Vector3(clampf(q.x, b.position.x, b.end.x), clampf(q.y, b.position.y, b.end.y), clampf(q.z, b.position.z, b.end.z))
+
+
+## A clear line from the player's head into a take volume: to its nearest point or to its middle, where a
+## hit inside the volume (grown a little) is the machine itself.
+func sight_box(p, b: AABB) -> bool:
+	var eye: Vector3 = p.global_position + Vector3.UP * EYE
+	var ex: Array = []
+	for o in game.players_by_peer.values():
+		if is_instance_valid(o):
+			ex.append(o.get_rid())
+	var space := get_world_3d().direct_space_state
+	var grown := b.grow(0.25)
+	for at in [_closest(b, eye), b.get_center()]:
+		var q := PhysicsRayQueryParameters3D.create(eye, at)
+		q.collision_mask = 1
+		q.exclude = ex
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit.position as Vector3).distance_to(at) < 0.3 or grown.has_point(hit.position):
+			return true
+	return false
+
+
 ## Is this player aiming at a button in reach right now? (A {grab}/{use} press is the button's then.)
 func hovering(pid: int) -> bool:
 	var k := str(_hover_of.get(pid, ""))
 	if k == "" or game == null:
 		return false
 	var p = game.players_by_peer.get(pid)
-	return p != null and is_instance_valid(p) and p.global_position.distance_to(pos_of(k)) <= REACH + 0.6
+	if p == null or not is_instance_valid(p):
+		return false
+	var tb := take_box(pid, k)
+	if tb.size != Vector3.ZERO:
+		return p.global_position.distance_to(_closest(tb, p.global_position)) <= REACH + 0.6
+	return p.global_position.distance_to(pos_of(k)) <= REACH + 0.6
 
 
 func hover_of(pid: int) -> String:

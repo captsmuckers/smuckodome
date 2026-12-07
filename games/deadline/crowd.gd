@@ -526,6 +526,8 @@ static var _tints := {}   # kind -> its skin overlay
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_crowd(buf: PackedByteArray) -> void:
+	if _headless and Net.lab == "deadline_human_client" and buf.size() >= 4:
+		_lab_track(buf)   # (the real-client lab: where a drawing client would draw them, nothing drawn)
 	if Net.dedicated or buf.size() < 4 or _headless:
 		return   # (headless hosts, e.g. the labs, draw nothing)
 	var now := Time.get_ticks_msec() * 0.001
@@ -593,6 +595,37 @@ func _c_crowd(buf: PackedByteArray) -> void:
 		if not seen.has(id):
 			(_v[id].n as Node3D).queue_free()
 			_v.erase(id)
+
+
+## (labs) A headless --join client draws nothing, but deadline_human_lag aims at coworkers where a person would
+## see them: the same lerp as _process (from where it was drawn to the newest packet over one packet period).
+var lab_pos := {}   # id -> [p0, p1, t0 (s)]
+
+
+func _lab_track(buf: PackedByteArray) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var n := buf.decode_u16(0)
+	var o := 2
+	var seen := {}
+	for j in n:
+		if o + 12 > buf.size():
+			break
+		var id := buf.decode_u16(o)
+		var to := Vector3(buf.decode_s16(o + 3) / 100.0, buf.decode_u8(o + 7) / 10.0, buf.decode_s16(o + 5) / 100.0)
+		o += 12
+		seen[id] = true
+		lab_pos[id] = [lab_drawn(id) if lab_pos.has(id) else to, to, now]
+	for id in lab_pos.keys():
+		if not seen.has(id):
+			lab_pos.erase(id)
+
+
+func lab_drawn(id: int) -> Vector3:
+	var v: Array = lab_pos.get(id, [])
+	if v.is_empty():
+		return Vector3.INF
+	var a := clampf((Time.get_ticks_msec() * 0.001 - float(v[2])) * SEND_HZ, 0.0, 1.25)
+	return (v[0] as Vector3).lerp(v[1], a)
 
 
 ## Client ambience (no network: every peer picks its own): coworkers near your camera groan and mutter now and
