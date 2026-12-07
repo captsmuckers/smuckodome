@@ -102,25 +102,54 @@ var vision = null
 
 ## Build profile ([part, ms, nodes] per part; scripts/perf_probe.gd reports it).
 var build_prof: Array = []
-var _bp_t := 0
-var _bp_n := 0
 
 
-func _prof(part: String) -> void:
-	var now := Time.get_ticks_usec()
-	var n := get_tree().get_node_count() if is_inside_tree() else 0
-	if _bp_t > 0:
-		build_prof.append([part, snappedf((now - _bp_t) / 1000.0, 0.01), n - _bp_n])
-	_bp_t = now
-	_bp_n = n
-
-
+## Build it all now (the server, a host, labs). A client builds it over several frames behind the fade instead
+## (casino_area.gd _build_some, perf 2026-12-07: one 268 ms build froze the PC's frame on the way down).
 func build() -> void:
+	var steps := build_steps()
+	while not steps.is_empty():
+		run_step(steps.pop_front())
+
+
+## Run one build part, noting what it cost (build_prof).
+func run_step(st: Array) -> void:
+	var t0 := Time.get_ticks_usec()
+	var n0 := get_tree().get_node_count() if is_inside_tree() else 0
+	(st[1] as Callable).call()
+	build_prof.append([str(st[0]), snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.01),
+		(get_tree().get_node_count() if is_inside_tree() else 0) - n0])
+
+
+## The build as [name, step] parts, in order: the room's parts, then every table on its own.
+func build_steps() -> Array:
 	build_prof.clear()
-	_bp_t = 0
-	_prof("")
-	L.build(self)
-	_prof("layout")
+	var out: Array = []
+	for st in L.build_steps(self):
+		out.append(["layout." + str(st[0]), st[1]])
+	out.append(["board+buttons+fair", _build_core])
+	out.append(["cards", _warm_cards])
+	for t in TABLES:
+		out.append([t[0], _build_table.bind(t)])
+	out.append(["vision", _build_vision])
+	out.append(["occluders", _occluders])
+	out.append(["batch", _batch_steps.bind(out)])
+	return out
+
+
+## Then the static parts are folded into MultiMeshes (casino/batch.gd), in several steps of their own.
+const Batch = preload("res://scripts/lobby/casino/batch.gd")
+var batcher = null
+
+
+func _batch_steps(out: Array) -> void:
+	var st: Array = Batch.steps_for(self)
+	if not st.is_empty():
+		batcher = get_meta("batch")
+	out.append_array(st)
+
+
+func _build_core() -> void:
 	if not Net.dedicated:
 		_board = Build.label(self, "HIGH ROLLERS", L.at(L.HIGH_ROLLERS + Vector3(0, 1.9, 0.1)), 30, Color(0.95, 1.0, 0.85), false)
 		_board.outline_size = 0
@@ -141,25 +170,83 @@ func build() -> void:
 	fair.mode = mode
 	fair.game = game
 	add_child(fair)
-	_prof("board+buttons+fair")
-	for t in TABLES:
-		var n: Node3D = load(t[1]).new()
-		n.name = t[0]
-		n.casino = self
-		n.mode = mode
-		n.game = game
-		n.btn = btn
-		add_child(n)
-		n.build()
-		tables[n.id] = n
-		_prof(t[0])
+
+
+## Occluders in the main room's south wall (client, perf 2026-12-07): from the main room the Rec Room and the Back
+## Room (~2,800 meshes and labels) are behind it but were drawn anyway, and from either annex the whole main room
+## was. Box occluders a little inside the wall's pieces (the archway, the doorway and the stairs stay open), on
+## while you're down here (_occlusion).
+func _occluders() -> void:
+	if Net.dedicated:
+		return
+	var z := L.HALF.y + 0.2
+	var h := L.CEIL_H
+	var pieces := [[-L.HALF.x, L.BDOOR_X0, 0.0, h], [L.BDOOR_X1, -L.RAMP_X - 0.2, 0.0, h], [L.RAMP_X + 0.2, L.ARCH_X0, 0.0, h],
+		[L.ARCH_X1, L.HALF.x, 0.0, h], [L.BDOOR_X0, L.BDOOR_X1, L.BDOOR_H + 0.3, h], [L.ARCH_X0, L.ARCH_X1, L.ARCH_H + 0.3, h]]
+	for pc in pieces:
+		var x0: float = float(pc[0]) + 0.1
+		var x1: float = float(pc[1]) - 0.1
+		var y0: float = float(pc[2]) + 0.1
+		var y1: float = float(pc[3]) - 0.1
+		if x1 - x0 < 0.3 or y1 - y0 < 0.3:
+			continue
+		var o := OccluderInstance3D.new()
+		var b := BoxOccluder3D.new()
+		b.size = Vector3(x1 - x0, y1 - y0, 0.2)
+		o.occluder = b
+		o.position = L.at(Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z))
+		add_child(o)
+
+
+var _occl_vp: Viewport = null   # the viewport we switched occlusion culling on for (null = off)
+
+
+func _occlusion(on: bool) -> void:
+	if on == (_occl_vp != null):
+		return
+	if on:
+		if not is_inside_tree():
+			return
+		_occl_vp = get_viewport()
+		_occl_vp.use_occlusion_culling = true
+	else:
+		if is_instance_valid(_occl_vp):
+			_occl_vp.use_occlusion_culling = false
+		_occl_vp = null
+
+
+## The playing cards' faces (scripts/cards.gd: cut from the atlas once per process) in a step of their own:
+## made inside whichever table dealt first, they were most of HiLo's 30 ms on the owner's PC (reading the atlas
+## texture back off the GPU).
+func _warm_cards() -> void:
+	if Net.dedicated:
+		return
+	var Card = load("res://scripts/cards.gd")
+	for st in [-1, 0, 1, 2, 3]:
+		Card.material(st)
+
+
+func _build_table(t: Array) -> void:
+	var n: Node3D = load(t[1]).new()
+	n.name = t[0]
+	n.casino = self
+	n.mode = mode
+	n.game = game
+	n.btn = btn
+	add_child(n)
+	n.build()
+	tables[n.id] = n
+	if t[0] == "Bar":
+		bar = n
+
+
+func _build_vision() -> void:
 	bar = get_node_or_null("Bar")
 	if not Net.dedicated:
 		vision = Vision.new()
 		vision.name = "Vision"
 		vision.casino = self
 		add_child(vision)
-	_prof("vision")
 
 
 func _lights() -> void:
@@ -553,6 +640,7 @@ func casino_bet(tid: String, kind: String, amount: int) -> void:
 
 func _exit_tree() -> void:
 	_cam_release()   # (never leave anyone in a casino camera)
+	_occlusion(false)
 	if not Net.am_server() or game == null:
 		return
 	teardown()
@@ -755,6 +843,8 @@ func _smoke_tick(dt: float) -> void:
 		var pid: int = p.peer_id
 		if not Net.is_bot(pid):
 			continue
+		if area != null and not area.zones.has(pid) and str(Net.players.get(pid, {}).get("name", "")).begins_with("Late"):
+			continue   # (tools/perf_mode.sh --perf-enter: comes down when it asks, casino_area.gd s_smoke_in)
 		k += 1
 		if move and not seats.has(pid):
 			mode.respawn(p, L.at(SMOKE_SPOTS[(k * 3 + int(Time.get_ticks_msec() / 4000)) % SMOKE_SPOTS.size()]))
@@ -1135,12 +1225,74 @@ func _process(dt: float) -> void:
 	if game.hud != null and game.hud.get("title_override") != null:
 		game.hud.title_override = "SMUCKO'S" if inside else ""   # (not LOBBY down here; 2026-11-29)
 	_set_env(inside)
+	_occlusion(inside and is_visible_in_tree())
 	_hud_tick(inside)
 	_cam_tick()
 	_card_t -= dt
 	if _card_t <= 0.0:
 		_card_t = 0.1   # (the card's text at 10 Hz; the camera above every frame)
 		_card_tick(inside)
+	_throttle(dt)
+
+
+## Client (perf 2026-12-07: the tables' _process was ~2 ms a frame on the owner's PC, every table every frame):
+## a table more than NEAR_M from the camera, that I'm not playing, runs its _process every FAR_EVERY frames with
+## the time added up (its animations stay where they should be, just updated less often). Not on a host (the
+## tables there are the server's too), and not Blackjack / Poker, which switch their own processing on and off.
+const NEAR_M := 9.0
+const FAR_EVERY := 4
+const SELF_PROCESSING := ["Blackjack", "Poker"]
+var throttle_on := true
+var _far := {}                 # table node -> time since its last _process
+var _centers := {}             # table node -> where it is (the middle of its buttons)
+var _thr_k := 0
+
+
+func _throttle(dt: float) -> void:
+	if game.is_server or not throttle_on:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if _centers.is_empty():
+		_find_centers()
+	var eye := cam.global_position
+	var mine := str(btn.at.get("tid", "")) if btn != null else ""
+	var seat: Array = me.get("seat", [])
+	_thr_k += 1
+	for t in _centers:
+		if not is_instance_valid(t):
+			continue
+		var near: bool = eye.distance_to(_centers[t]) < NEAR_M or str(t.id) == mine or (not seat.is_empty() and str(seat[0]) == str(t.id))
+		if near:
+			if _far.has(t):
+				var left: float = _far[t] + dt
+				_far.erase(t)
+				t.set_process(true)
+				t._process(left - dt)   # (catch up; this frame's own _process gets dt)
+			continue
+		if not _far.has(t):
+			_far[t] = 0.0
+			t.set_process(false)
+		_far[t] += dt
+		if (_thr_k + t.get_index()) % FAR_EVERY == 0:
+			var acc: float = _far[t]
+			_far[t] = 0.0
+			t._process(acc)
+
+
+func _find_centers() -> void:
+	var sum := {}
+	for k in btn.all:
+		var e: Dictionary = btn.all[k]
+		var p: Vector3 = btn.pos_of(k)
+		if p.is_finite():
+			var s: Array = sum.get(str(e.tid), [Vector3.ZERO, 0])
+			sum[str(e.tid)] = [s[0] + p, s[1] + 1]
+	for t in tables.values():
+		if str(t.name) in SELF_PROCESSING or not t.has_method("_process") or not t.is_processing() or not sum.has(str(t.id)):
+			continue
+		_centers[t] = sum[str(t.id)][0] / float(sum[str(t.id)][1])
 
 
 # ------------------------------------------------------------------ the game card (client)
@@ -1639,12 +1791,15 @@ func _hud_tick(inside: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not Net.dedicated:
 		client_leave()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_occlusion(false)   # (a client walking back up hides it at once; a host's is hidden while they're in the yard)
 
 
 ## Client: put back everything the casino changed outside itself (its HUD bits live on the HUD, which outlives
 ## it; the sun, the camera, the title, the wallet card, the drunk screen). When it's freed, and at once when you go
 ## up the stairs (casino_area.gd keeps the node a moment longer for RPCs on the way, hidden and stopped).
 func client_leave() -> void:
+	_occlusion(false)
 	for n in [_card, _leave_ui.get_parent() if _leave_ui != null else null]:
 		if n != null and is_instance_valid(n):
 			n.queue_free()
