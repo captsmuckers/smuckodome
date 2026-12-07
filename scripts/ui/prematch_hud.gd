@@ -899,7 +899,7 @@ static func controls_rows(card: Dictionary, pad: bool) -> Array:
 			while not words.is_empty() and str(words[-1]).to_lower() in ["to", "it", "the", "a", "an", "and", "or", "your", "on", "in", "at", "of", "for"]:
 				words.pop_back()
 			var act := " ".join(PackedStringArray(words)).strip_edges()
-			if act == "" or act.length() > 26:
+			if act == "" or act.length() > 26 or str(words[0]).to_lower() in ["by", "on", "at", "near", "in", "back", "from", "with", "over", "a", "the"]:
 				act = names.get(tok, tok.trim_prefix("{").trim_suffix("}").capitalize())
 			seen[tok] = true
 			out.append([tok, act.substr(0, 1).to_upper() + act.substr(1)])
