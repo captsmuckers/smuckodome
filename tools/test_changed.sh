@@ -159,6 +159,9 @@ classify() {
     scripts/bot_brain.gd) group "$f" "bot helpers (docs/designs/bots.md): every *_bots lab + the add-ons whose bots use it" $(labs_where "*_bots") $(grep -l "bot_brain.gd" games/*/*.gd 2>/dev/null | cut -d/ -f2 | sort -u | sed 's/^/game:/') ;;
     scripts/records.gd|scripts/records_lab.gd) core=1; group "$f" "the records store (pre-match MORE): records + results_card" records results_card ;;
     scripts/registry.gd) core=1; add $(for g in $GAMES; do echo "game:$g"; done); why "$f -> core + every add-on game's check (it registers them)" ;;
+    scripts/clips.gd|scripts/clip_lab.gd|tools/clips.sh|tools/clip_pack.py|clips/*)
+      group "$f" "gameplay clips (scripts/clips.gd): clip_present" clip_present ;;
+    scripts/ui/level_clip.gd) core=1; group "$f" "core + the clip player: clip_present + the map vote's level clips" clip_present pregame_map_kart pregame_map_keys ;;
     scripts/*.gd|scripts/*.gdshader|scripts/entities/*|scripts/ui/*|scripts/modes/mode.gd|main.tscn)
       core=1; why "$f -> core" ;;
     lab.sh) labsh ;;

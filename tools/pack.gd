@@ -63,6 +63,10 @@ func _walk(dir: String, out: Array) -> void:
 		if not (dir == "res://" and SKIP_DIRS.has(sub)):   # top-level only (scripts/server is game code)
 			_walk(dir.path_join(sub), out)
 	for fn in d.get_files():
+		if dir == "res://clips":   # gameplay clips (gitignored; scripts/clips.gd): only when this machine has them
+			if fn.ends_with(".ogv") or fn.ends_with(".sdclip") or fn == "manifest.json":
+				out.append(dir.path_join(fn))
+			continue
 		if (fn.ends_with(".import") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games") or dir.begins_with("res://audio"))) or fn.ends_with(".glb") or (fn.ends_with(".png") and (dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".ogg") or (fn.ends_with(".txt") and (dir.begins_with("res://audio") or dir.begins_with("res://models") or dir.begins_with("res://ui") or dir.begins_with("res://games"))) or fn.ends_with(".gd") or fn.ends_with(".gdshader") or fn.ends_with(".gdshaderinc") or fn.ends_with(".uid") or fn.ends_with(".tscn") or fn.ends_with(".tres") or fn == "project.godot":
 			out.append(dir.path_join(fn))
 

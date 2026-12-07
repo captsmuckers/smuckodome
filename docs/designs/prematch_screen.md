@@ -326,6 +326,23 @@ godot --path . --resolution 640x360 --write-movie clip.ogv --fixed-fps 30 --quit
   handle a second pack; that's a migration item (5.1, batch 3). Until it does, the fallback still picture shows.
 - **Backup:** the VM keeps the clips in `clips/`; a lost clip is just re-recorded.
 
+**As built (batch 2b, 2026-12-07), replacing the spec above:**
+- **640x360, 12 fps, 12 s, no audio, Ogg Theora at a 550 KB budget** (~330 kbit/s): about 0.5 MB a mode, ~14 MB for
+  all 28. The owner asked about flipbooks (like the kart track sheets) to save space; measured on the same paintball
+  frames, a WebP flipbook needs ~1.9 MB per 12 s for the picture Theora gives at ~0.5 MB (it can't go under ~0.85 MB
+  even at its worst quality), because every flipbook frame is a whole picture and video only stores what changed.
+  Comparison: `smuckodome-shots/clips/paintball_format_compare.jpg`. The flipbook format still exists
+  (`clips/<mode>.sdclip`, `tools/clips.sh --format=webp`) and the player plays either.
+- **Core Godot 4.7 still plays only Theora** (docs: "Playing videos"). H.264 / VP9 / AV1 need a GDExtension (a
+  native build per platform); none is worth it at these sizes.
+- **Shipping:** not in git (`clips/` is gitignored), and no separate `clips.pck`: `tools/pack.gd` puts `clips/*` into
+  `content.pck` when the publishing machine has them. ~14 MB next to a ~330 MB pack that friends re-download whole
+  on every release anyway isn't worth a second updater path yet. `tools/release.sh` warns when clips are missing or
+  stale. The client exports also carry them (export filters), so a fresh install has them.
+- **Recording:** every player is an in-process bot (the host and pretend players flagged `bot`, driven by the mode's
+  `bot_input()` / own AI), `--fixed-fps 12` virtual time, drawing off during the warm-up. ~2-4 min a clip on the VM.
+- Clip settings per mode: `scripts/clips.gd` (BUILTIN / ADDON tables, or META `clip` in an add-on), `rev` included.
+
 ### 3.5 The pipeline
 - `tools/clips.sh [mode ...] [--stale] [--all]` runs the **clip lab** per mode: `--lab=clip --mode=<id> --clip-out=...`
   under Movie Maker at the spec size.
