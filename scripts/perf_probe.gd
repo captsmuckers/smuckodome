@@ -57,11 +57,14 @@ var _reload_ms: Array = []
 ##                (SMUCKO'S not counted) under YARD_NODES.
 ##   perf_return  yard -> a match -> back to the yard, twice: the worst switch back (that frame + the next) under
 ##                RETURN_MS (the 2026-12-05 PC run froze ~1.2 s here; ~0.4 s headless on the dev VM, most of it the casino).
+##   perf_hud     the yard, vote menu closed (perf 2026-12-07: the 5 Hz HUD update restyled all 27 vote cards, ~5 ms
+##                each on the owner's PC): one hud.set_hud under HUD_MS, and no vote card restyled by 50 of them.
 ## Thresholds are generous (several times today's numbers on the dev VM: perf labs run alone, on the SERIAL list)
 ## so only a real regression trips them.
 const YARD_PROC_MS := 5.0
 const YARD_NODES := 6000
 const RETURN_MS := 1500.0
+const HUD_MS := 0.5
 const LAB_BODIES := 11
 var lab := ""
 var still_bodies := 0
@@ -97,6 +100,8 @@ func _init(path: String, opts: Dictionary) -> void:
 		lab = Net.lab
 		warm = 8.0
 		secs = 12.0
+		if lab == "perf_hud":
+			secs = 2.0
 		if lab == "perf_return":
 			reloads = 2
 		else:
@@ -557,6 +562,12 @@ func _lab_report(d: Dictionary) -> void:
 		r["limit_proc_ms"] = YARD_PROC_MS
 		r["limit_nodes"] = YARD_NODES
 		ok = d.frames > 100 and float(d.proc_ms_avg) < YARD_PROC_MS and int(d.nodes_ex_casino) < YARD_NODES
+	elif lab == "perf_hud":
+		var hc: Dictionary = d.get("hud", {})
+		r["hud"] = hc
+		r["limit_hud_ms"] = HUD_MS
+		ok = bool(hc.get("has_votes", false)) and not bool(hc.get("vote_menu_open", true)) and int(hc.get("cards", 0)) > 20 \
+			and float(hc.get("ms_avg", 99.0)) < HUD_MS and int(hc.get("restyled_cards", -1)) == 0
 	elif lab == "perf_return":
 		var worst := 0.0
 		var n := 0
@@ -614,8 +625,8 @@ func _draw_estimate() -> Dictionary:
 		var k := 1
 		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 			k = maxi(1, (n as MeshInstance3D).mesh.get_surface_count())
-			if (n as MeshInstance3D).material_overlay != null:
-				k *= 2
+		if gi.material_overlay != null:
+			k *= 2
 		out.total += k
 		if in_cas:
 			out.casino += k
