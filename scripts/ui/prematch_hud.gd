@@ -2,7 +2,7 @@ extends Control
 ## THE PRE-MATCH SCREEN (docs/designs/prematch_screen.md section 2), drawn from the HUD key "prematch"
 ## (scripts/prematch.gd hud()), and the practice badge (HUD key "practice"). A Super Mario Party style screen:
 ##   title bar      the game's name, its tags (type · length · players), the small soft clock, SETTINGS: X chip
-##   left           HOW IT PLAYS: the gameplay clip (scripts/ui/level_clip.gd, ui/clips/<mode>_play.jpg; no clip
+##   left           HOW IT PLAYS: the gameplay clip (scripts/ui/level_clip.gd show_mode_clip, scripts/clips.gd; no clip
 ##                  yet = the vote tile's still picture + CLIP SOON) | THE MAP (kart: the cup / track flipbook;
 ##                  paintball: the map's picture), the goal line (★, card "goal") and the scoring line (●, card
 ##                  "score", else the card's how line that says how you win; {rounds}-style tokens are filled
@@ -920,12 +920,8 @@ func _show_clip(id: String, pm: Dictionary) -> void:
 	_map_pic.visible = false
 	_clip.visible = true
 	_clip_soon.visible = false
-	if _left_view == "play":
-		if LevelClip.has_clip(id, "play"):
-			_clip.show_level(id, "play")
-		else:
-			_clip.show_still(picture(id))
-			_clip_soon.visible = true
+	if _left_view == "play":   # the gameplay clip (scripts/clips.gd); none yet: the still picture + its CLIP SOON tag
+		_clip.show_mode_clip(id)
 		return
 	if id == "kart":   # the cup's four tracks in turn, or one track (RANDOM / ROTATION: every cup)
 		var levels: Array = []
