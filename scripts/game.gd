@@ -25,6 +25,7 @@ const KINDS := {
 const Registry = preload("res://scripts/registry.gd")
 const Teams = preload("res://scripts/teams.gd")
 const Results = preload("res://scripts/results.gd")   # the end-of-match results card data
+const Records = preload("res://scripts/records.gd")   # per-game records (the pre-match screen's MORE)
 const MODES := {
 	"lobby": preload("res://scripts/modes/lobby.gd"),
 	"moving": preload("res://scripts/modes/moving_day.gd"),
@@ -106,6 +107,10 @@ func _ready() -> void:
 			var pl: Node = load("res://scripts/payout_lab.gd").new()
 			pl.set("game", self)
 			add_child(pl)
+		if Net.lab == "records":   # the records store (scripts/records_lab.gd)
+			var rcl: Node = load("res://scripts/records_lab.gd").new()
+			rcl.set("game", self)
+			add_child(rcl)
 		if Net.lab.begins_with("results_card") or Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--results-shot=")):
 			var rl: Node = load("res://scripts/results_lab.gd").new()   # the results card lab / screenshots
 			rl.set("game", self)
@@ -420,7 +425,9 @@ func finish_match() -> void:
 		txt += "\n\n" + "\n".join(PackedStringArray(pay))
 	Net.record_round(mode.awarded)
 	Net.log_line("Round over:\n" + txt + "\n\n" + Net.standings_line())
-	show_card(Results.build(self, mode, txt, Net.last_pay, RESULTS_TIME))
+	var card := Results.build(self, mode, txt, Net.last_pay, RESULTS_TIME)
+	Records.record_match(self, mode, card)   # personal bests, server records, the last MVP (scripts/records.gd)
+	show_card(card)
 
 
 # ------------------------------------------------------------------ ending a match early

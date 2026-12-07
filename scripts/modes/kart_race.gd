@@ -11,6 +11,7 @@ extends "res://scripts/modes/mode.gd"
 ## human takes it (the race's overtime). Up to 16 karts: four columns on the grid from 9.
 
 const Fx = preload("res://scripts/fx.gd")
+const Records = preload("res://scripts/records.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Audio = preload("res://scripts/audio.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
@@ -849,6 +850,8 @@ func _cup_race_over() -> void:
 		return
 	cup["scored_%d" % int(cup.race)] = true
 	_rank()
+	if int(cup.race) < 3 and not practicing:
+		Records.record_stats(game, self)   # (the last race's go in with the match: game.gd finish_match)
 	var order := racers.duplicate()
 	order.sort_custom(func(x, y): return x.rank < y.rank)
 	var gained := {}
@@ -2469,6 +2472,26 @@ func drive_prompt_for(_p) -> String:
 	else:
 		parts.append("{sprint} drift")
 	return "    ".join(PackedStringArray(parts))
+
+
+## Records (scripts/records.gd): the fastest lap (any track, the track as its note) and the best race time on
+## this track (a per-level stat: the pre-match screen asks with the track id). Each cup race posts its own
+## (_cup_race_over); the last one, or a single race, goes in at the end of the match.
+func records_stats() -> Dictionary:
+	var lap := {}
+	var race := {}
+	var notes := {}
+	var tt: String = str(T.title) if T != null else track_id
+	for r in racers:
+		if r.cpu:
+			continue
+		if float(r.best_lap) > 0.0:
+			lap[r.pid] = snappedf(float(r.best_lap), 0.1)
+			notes[r.pid] = tt
+		if r.fin:
+			race[r.pid] = snappedf(float(r.fin_t), 0.1)
+	return {"lap": {"label": "Fastest lap", "fmt": "time", "low": true, "by": lap, "notes": notes},
+		"race": {"label": "Best race time", "fmt": "time", "low": true, "level": track_id, "by": race}}
 
 
 func results_text() -> String:
