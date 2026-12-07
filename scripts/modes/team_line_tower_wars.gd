@@ -592,11 +592,26 @@ func _demo() -> void:
 	team_leaks = [0, 0]
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. FREE-FOR-ALL /
+## TEAMS is still the vote card's pick (ltw / tltw); races stay each player's pick in the match.
+static func settings() -> Array:
+	return [
+		{"id": "gold", "label": "STARTING GOLD", "default": "normal", "choices": [["normal", "NORMAL"], ["rich", "RICH (x2)"]],
+			"help": "RICH: every yard starts with twice the gold, for a faster first maze."},
+		{"use": "bots"},
+	]
+
+
+## The STARTING GOLD setting as a factor (RICH = x2).
+func start_gold_x() -> float:
+	return 2.0 if str(setting("gold")) == "rich" else 1.0
+
+
 func _new_bot_slot(L: int) -> Dictionary:
 	_bot_seq += 1
 	var bid := -_bot_seq
 	teams[bid] = L / MAX_LANES
-	return {"pid": bid, "bot": true, "name": BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()], "L": L, "gold": float(START_GOLD),
+	return {"pid": bid, "bot": true, "name": BOT_NAMES[(_bot_seq - 1) % BOT_NAMES.size()], "L": L, "gold": float(START_GOLD) * start_gold_x(),
 		"inc": BASE_INCOME, "kit": 0, "body": false, "brain": {}, "plan": _plan(), "spent_b": 0.0,
 		"race": -1 if _picking else _forced_race(L, _bot_race() if _bots_pick_races() or _clock > 0.0 else 0), "rnd": false}
 
@@ -723,7 +738,7 @@ func _open_lane(L: int) -> void:
 		game.despawn(id)
 	closed_props[L] = []
 	slots[L] = _new_bot_slot(L)
-	slots[L].gold = float(START_GOLD) + LATE_GOLD * _clock * _pace / 60.0   # (the waves have grown)
+	slots[L].gold = float(START_GOLD) * start_gold_x() + LATE_GOLD * _clock * _pace / 60.0   # (the waves have grown)
 	grid[L].fill(0)
 	dist[L] = _flow(grid[L])
 

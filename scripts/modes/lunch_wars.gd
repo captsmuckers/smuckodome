@@ -304,7 +304,19 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 var ui = null     # client presentation (HUD, floating HP bars, shop); null on a dedicated server
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. (The hero
+## pick stays PICK_TIME: the client's pick chip counts it down itself.)
+static func settings() -> Array:
+	return [
+		{"id": "match_time", "label": "MATCH LENGTH", "default": int(MATCH_TIME), "choices": [[900, "15 MIN"], [1200, "20 MIN"], [1800, "30 MIN"]],
+			"help": "When the bell rings. No LUNCH BOX stolen by then: more walls, then more towers, then more KOs win."},
+		{"use": "bots"},
+	]
+
+
 func build_static() -> void:
+	if game != null and game.is_server:
+		time_left = float(setting("match_time"))   # (here, before game.gd's short-rounds cut and the labs' own clocks)
 	if not Net.dedicated and ui == null:
 		ui = LunchUI.new()
 		ui.name = "LunchUI"
@@ -4793,6 +4805,8 @@ func _lab_tick(dt: float) -> void:
 			_lab_feel(host)
 		"lunch_sound":
 			_lab_sound(host)
+		"lunch_settings":
+			pass   # (scripts/mode_settings_lab.gd)
 		_:
 			lab_m["ok"] = false
 			lab_m["why"] = "unknown lunch lab"

@@ -42,7 +42,7 @@ static func tick(m, dt: float) -> void:
 	if m.pose != "":
 		_pose(m, dt)
 		return
-	if not Net.lab.begins_with("paintball"):
+	if not Net.lab.begins_with("paintball") or Net.lab == "paintball_settings":   # (that one: scripts/mode_settings_lab.gd)
 		return
 	if Net.lab == "paintball_fill":
 		_lab_fill(m, dt)
