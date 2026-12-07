@@ -35,7 +35,7 @@ const META := {
 			"Best of 3. After %d s it speeds up every %.1f s; at the buzzer it's two arms, flat out, until one is dry." % [OVERTIME, OT_STEP],
 		],
 		"tip": "A friendly shove right before the arm arrives is just good lawn care.",
-		"score": "Last one dry takes the round. {rounds}. The arm knocks you flat: soaked, out for the round.",
+		"score": "Last one dry takes the round. {rounds}. One hit by the arm and you're soaked: out.",
 		"controls": [["{move}", "Move"], ["{jump}", "Jump the arm"], ["{slap}", "Shove someone"]],
 		"team": "Free-for-all",
 	},

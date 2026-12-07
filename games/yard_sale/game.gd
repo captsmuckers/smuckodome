@@ -42,7 +42,7 @@ const META := {
 			"Best of 3, %d s rounds. Level at the buzzer: overtime, the next sale on a blanket wins it." % ROUND_T,
 		],
 		"tip": "It's not stealing. It's a very aggressive negotiation.",
-		"score": "Most valuable junk on your blanket at 60 s takes the round. {rounds}. Rain makes junk soggy.",
+		"score": "Richest blanket at 60 s takes the round. {rounds}. Rain makes junk soggy (cheaper).",
 		"controls": [["{move}", "Move"], ["{grab}", "Pick up / snatch junk"], ["{slap}", "Slap a carrier / throw"], ["{jump}", "Jump"]],
 		"team": "Free-for-all",
 	},

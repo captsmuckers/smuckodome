@@ -42,7 +42,7 @@ const META := {
 			"Best of 3, one arena each. The edge crumbles as it goes; at the buzzer the whole floor drops.",
 		],
 		"tip": "Bracing on the edge is a great plan until the edge falls off.",
-		"score": "Last one on takes the round. {rounds}. The edge crumbles; at the buzzer the floor drops.",
+		"score": "{rounds}, one arena each. The edge crumbles; at the buzzer the whole floor drops.",
 		"controls": [["{move}", "Roll"], ["{jump}", "Hop"], ["{slap}", "Dash into people"], ["{grab}", "Hold: brace (heavy, slow)"], ["{slap}", "Knocked off: throw a pie"]],
 		"team": "Free-for-all",
 	},

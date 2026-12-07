@@ -65,7 +65,7 @@ const META := {
 			"Ends when a team has nobody human left. At 75 s: more humans wins, then NEXT HIT WINS.",
 		],
 		"tip": "Hold your teammate up as a shield. They'll understand.",
-		"score": "Turn the whole other team into animals to take the round. {rounds}. A caught rocket backfires.",
+		"score": "Turn the whole other team into animals. {rounds}. A caught rocket backfires on you.",
 		"controls": [["{move}", "Move"], ["{slap}", "Fire a rocket (animal: attack)"], ["{grab}", "Catch a rocket / grab a teammate"], ["{use}", "Dive"], ["{jump}", "Jump (bee, chicken: fly)"]],
 		"team": "Teams",
 	},

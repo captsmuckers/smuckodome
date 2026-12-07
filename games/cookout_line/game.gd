@@ -37,7 +37,7 @@ const META := {
 			"Most points when the clock runs out takes the round. Best of 3.",
 		],
 		"tip": "Any burger in your window is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
-		"score": "Most points at the buzzer takes the round: exact 2, wrong order 1, raw or burnt 0. {rounds}.",
+		"score": "Most points at the buzzer: exact burger 2, wrong order 1, burnt 0. {rounds}.",
 		"controls": [["{move}", "Move"], ["{grab}", "Take a bun, topping or patty"], ["{use}", "Stack it on your tray"], ["{slap}", "Throw (the tray into your window)"], ["{jump}", "Jump"]],
 		"team": "Teams",
 	},

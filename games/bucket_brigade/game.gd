@@ -37,7 +37,7 @@ const META := {
 			"Fill your pool to the brim, or have the fuller pool after 60 s, to take the round. Best of 3.",
 		],
 		"tip": "Spilt water lands somewhere. Trip a carrier over your own pool and say thank you.",
-		"score": "A brim-full pool, or the fuller one at 60 s, takes the round. {rounds}. Sprinting spills.",
+		"score": "Brim-full pool, or the fuller one at 60 s, wins the round. {rounds}. Sprinting spills.",
 		"controls": [["{move}", "Move"], ["{grab}", "Pick up / steal a bucket"], ["{sprint}", "Run (spills water)"], ["{slap}", "Throw: a splash / slosh a pool"], ["{jump}", "Jump"]],
 		"team": "Teams",
 	},

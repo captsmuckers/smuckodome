@@ -66,7 +66,7 @@ const META := {
 			"All found: the hunters win. Anyone hidden when the clock runs out wins. 3 rounds, IT points.",
 		],
 		"tip": "Three identical lamps in a corner is a lamp shop. Four is a hiding spot.",
-		"score": "Hunters find every fake, or the hidden props win at the clock. {rounds}. A wrong grab stuns.",
+		"score": "Hunters: find every fake. Props: hide till the clock ends. {rounds}. Wrong grabs stun.",
 		"controls": [["{move}", "Move"], ["{use}", "Prop: become what you look at"], ["{grab}", "Prop: lock in place (hunter: grab)"], ["{slap}", "Prop: taunt now"], ["{jump}", "Jump"]],
 		"team": "1 vs All",
 	},

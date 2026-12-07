@@ -45,7 +45,7 @@ const META := {
 			"Best of 3. At the buzzer: one safe board per call until one of you is dry.",
 		],
 		"tip": "There's always room on the blue boards. Until you get there.",
-		"score": "Last one dry takes the round. {rounds}. Off the called colour when it drops: in the pool.",
+		"score": "Last one dry takes the round. {rounds}. Not on the called colour? Into the pool.",
 		"controls": [["{move}", "Move"], ["{sprint}", "Sprint"], ["{slap}", "Light bump"], ["{jump}", "Jump"]],
 		"team": "Free-for-all",
 	},
