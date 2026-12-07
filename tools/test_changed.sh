@@ -108,6 +108,7 @@ classify() {
     audio/music.txt|audio/music/*|scripts/music_lab.gd|scripts/ui/credits.gd|tools/add_music.sh) add music_pick; why "$f -> music_pick (music manifest / tracks / credits)" ;;
     *.md|docs/*|jobs/*|LICENSE*|.gitignore|.gitattributes|*.txt) why "$f -> nothing (docs)" ;;
     games/_template/*) why "$f -> nothing (the template only runs once tools/new_game.sh copies it)" ;;
+    games/sentai/*) add_mode sentai "$f"; group "$f" "SENTAI with real clients: pregame_sentai_* (the yard runs them)" $(labs_where "pregame_sentai_*") ;;
     games/*/*) m=${f#games/}; m=${m%%/*}; add_mode "$m" "$f" ;;
     scripts/lobby/casino/*|scripts/lobby/casino.gd|scripts/lobby/casino_lab.gd|scripts/cards.gd) casino "$f" ;;
     scripts/lobby/casino_area.gd|scripts/lobby/casino_area_lab.gd) casino "$f"; group "$f" "the casino's area (yard doors, zones)" perf_yard perf_return unstuck_lobby music_pick ;;

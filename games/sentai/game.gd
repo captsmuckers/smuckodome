@@ -410,6 +410,7 @@ func on_player_spawned(p) -> void:
 ## only: the pre-game, and a person who joins during it, can still change who it is; the fight itself can't.
 var _repick := false
 var repicks := 0   # (labs)
+var kept := 0      # (labs) roster changes that kept the kaiju
 var _picked_from: Array = []
 func _repick_kaiju() -> void:
 	if phase != "countdown" or round_n != 1 or format() != "1 vs All" or players().is_empty():
@@ -418,14 +419,22 @@ func _repick_kaiju() -> void:
 	here.sort()
 	if here == _picked_from:
 		return   # (nobody new since the last pick)
+	# Once picked with the people here, the kaiju stays theirs: a non-kaiju who leaves or joins during the
+	# pre-game only re-deals the heroes (v0.25.2 review: everyone saw "IT: Dave" all pre-game, then GO named
+	# someone else). A new draw only when a kaiju left or the count changes (2 from TWO_ITS_FROM players).
+	var keep := not _picked_from.is_empty() and not _its.is_empty() and _its.all(func(q): return here.has(q)) \
+		and _its.size() == (2 if here.size() >= TWO_ITS_FROM else 1)
 	_picked_from = here
 	var was := _names(_its)
-	for pid in _its:   # the first pick's turn didn't happen
-		var key := _it_key(pid)
-		it_turns[key] = maxi(0, int(it_turns.get(key, 0)) - 1)
-		_was_it.erase(pid)
-	_pick_its()
-	repicks += 1
+	if not keep:
+		for pid in _its:   # the first pick's turn didn't happen
+			var key := _it_key(pid)
+			it_turns[key] = maxi(0, int(it_turns.get(key, 0)) - 1)
+			_was_it.erase(pid)
+		_pick_its()
+		repicks += 1
+	else:
+		kept += 1
 	var i := 0
 	for p in players():
 		respawn(p, round_spawn(p.peer_id, i) + Vector3.UP * 0.5)
@@ -826,6 +835,12 @@ func on_player_left(pid: int) -> void:
 		for slot in s.slots.keys():
 			if int(s.slots[slot]) == pid:
 				s.slots[slot] = 0
+	# the kaiju left during round 1's countdown (after the first play tick's pick): pick again from who's here,
+	# or the round would end at once with no kaiju (v0.25.2 review)
+	if game != null and game.is_server and phase == "countdown" and round_n == 1 and format() == "1 vs All" and _its.has(pid):
+		_its.erase(pid)
+		if _its.is_empty():
+			_repick_kaiju()
 
 
 ## Everyone back to a normal body (match end, mode end).

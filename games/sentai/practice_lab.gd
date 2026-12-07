@@ -14,7 +14,13 @@ extends RefCounted
 ## have a kaiju (a person when BOTS are off), every person in a role, last 30 s, and end on a real win condition
 ## (the city falls: _check_end), then the results.
 
+##   pregame_sentai_leave  4 people, BOTS OFF, no practice (v0.25.2 review): the kaiju is picked from the people
+##                         in the pre-game; a hero (never the kaiju) drops out there and the kaiju must still be
+##                         the same one at GO; then the kaiju drops out during round 1's MATCH IN 3..1 and a new
+##                         kaiju must be picked from who's left, the match playing on (no instant heroes' win).
+
 const Bots = preload("res://scripts/bots.gd")
+const RoundMode = preload("res://scripts/modes/round_mode.gd")
 
 var pg    # scripts/pregame.gd
 var game
@@ -34,8 +40,8 @@ var by_host := true
 func _init(p) -> void:
 	pg = p
 	game = p.game
-	people = 4 if Net.lab.begins_with("pregame_sentai_4") else 2
-	bots_on = not Net.lab.ends_with("_off")
+	people = 4 if Net.lab.begins_with("pregame_sentai_4") or Net.lab == "pregame_sentai_leave" else 2
+	bots_on = not Net.lab.ends_with("_off") and Net.lab != "pregame_sentai_leave"
 	by_host = Net.lab in ["pregame_sentai_2", "pregame_sentai_4_off"]
 	wall0 = Time.get_ticks_msec()
 	log["people"] = people
@@ -50,6 +56,9 @@ func tick(dt: float) -> void:
 	clock += dt
 	_t += dt
 	var m = game.mode
+	if Net.lab == "pregame_sentai_leave":
+		_leave_tick(m)
+		return
 	match step:
 		0:   # the yard: the clients join
 			Bots.set_on(bots_on)
@@ -157,6 +166,85 @@ func _pace() -> void:
 	elif now - due > 200000:
 		_pace_us = now
 		_pace_n = 0
+
+
+## pregame_sentai_leave (see the header). The host plays a hero (it_turns: it can't be the one who drops out).
+var _gone := 0
+func _leave_tick(m) -> void:
+	match step:
+		0:
+			Bots.set_on(false)
+			for k in people - 1:
+				_spawn("Human%d" % (k + 1))
+			step = 1
+			_t = 0.0
+		1:
+			if Net.players.size() >= people and _bodies_in() and _t > 1.0:
+				RoundMode.it_turns[str(Net.players[1].name)] = 9   # (the host is never the kaiju here)
+				game.request_mode("sentai")
+				step = 2
+				_t = 0.0
+		2:   # the pre-game: the kaiju is picked from the people; a hero drops out
+			if game.mode_id == "sentai" and game._state == "intro" and _t > 1.0 and not m._picked_from.is_empty() and not m._its.is_empty():
+				log["pregame_kaiju"] = m._names(m._its)
+				log["k0"] = int(m._its[0])
+				for pid in Net.players:
+					if pid != 1 and pid != int(m._its[0]):
+						_gone = pid
+						break
+				log["hero_left"] = str(Net.players[_gone].name)
+				_drop(_gone)
+				step = 3
+				_t = 0.0
+			elif _t > 20.0:
+				_fail("no kaiju picked in the pre-game")
+		3:
+			if not Net.players.has(_gone):
+				log["kept_after_leave"] = m._its == [int(log.k0)]
+				pg.ask(1, "start")   # the host's Start match: MATCH IN 3..1
+				step = 4
+				_t = 0.0
+			elif _t > 10.0:
+				_fail("the hero never left")
+		4:   # GO's first tick: the same kaiju
+			if game._state == "play" and not m._repick and m.phase == "countdown" and m.round_n == 1:
+				log["kaiju_at_go"] = m._names(m._its)
+				log["kept_at_go"] = m._its == [int(log.k0)]
+				_gone = int(log.k0)
+				_drop(_gone)   # now the kaiju drops out, in the countdown
+				step = 5
+				_t = 0.0
+			elif game._state == "play" and m.phase == "play":
+				_fail("missed the countdown")
+			elif _t > 20.0:
+				_fail("the match never started")
+		5:
+			if not Net.players.has(_gone):
+				log["left_in"] = m.phase
+				log["repicked"] = m._names(m._its)
+				log["kaiju_after"] = m.K.size()
+				step = 6
+				_t = 0.0
+			elif _t > 10.0:
+				_fail("the kaiju never left")
+		6:   # it plays on
+			if game._state == "results" or m._ending > 0.0:
+				log["ended_at"] = snappedf(m._now, 0.1)
+				_fail("the match ended at once after the kaiju left")
+			elif _t > 6.0:
+				log["phase"] = m.phase
+				var ok: bool = bool(log.kept_after_leave) and bool(log.kept_at_go) and str(log.left_in) == "countdown" \
+					and int(log.kaiju_after) == 1 and not m._its.is_empty() and int(m._its[0]) != int(log.k0) and m.phase == "play"
+				_finish(ok)
+	if Time.get_ticks_msec() - wall0 > 170000 and step != 99:
+		_fail("timeout at step %d" % step)
+
+
+## Drop a client the way a quit does: its ENet peer goes (the server hears it once the client answers; its
+## process stops with the lab).
+func _drop(pid: int) -> void:
+	if game.multiplayer.multiplayer_peer != null and game.multiplayer.get_peers().has(pid):
+		game.multiplayer.multiplayer_peer.disconnect_peer(pid)
 
 
 ## A real client: an ENet peer that isn't a --bot (it counts as a person for the vote, READY and roles).
