@@ -65,10 +65,17 @@ const META := {
 			"Ends when a team has nobody human left. At 75 s: more humans wins, then NEXT HIT WINS.",
 		],
 		"tip": "Hold your teammate up as a shield. They'll understand.",
+		"score": "Turn the whole other team into animals to take the round. {rounds}. A caught rocket backfires.",
+		"controls": [["{move}", "Move"], ["{slap}", "Fire a rocket (animal: attack)"], ["{grab}", "Catch a rocket / grab a teammate"], ["{use}", "Dive"], ["{jump}", "Jump (bee, chicken: fly)"]],
 		"team": "Teams",
 	},
+	"settings": [
+		{"use": "level"},
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "-22,15,14,0,0,-6",
-	"labs": ["critter_rocket", "critter_pen", "critter_reload", "critter_ui", "critter_balance", "critter_match", "critter_match_2", "critter_match_3", "critter_match_16", "cc_procgen", "cc_seed_net"],
+	"labs": ["critter_rocket", "critter_pen", "critter_reload", "critter_ui", "critter_balance", "critter_match", "critter_match_2", "critter_match_3", "critter_match_16", "cc_procgen", "cc_seed_net", "critter_court_settings"],
 }
 
 const Animals = preload("res://games/critter_court/animals.gd")
@@ -314,7 +321,7 @@ func build_static() -> void:
 		_build_client_fx()
 	_apply_size(2)
 	if game == null or game.is_server:
-		_set_seed(LevelSeed.pick(game, SEED_PREFIX, {"seeded_labs": SEED_LABS}))
+		_set_seed(level_seed_for(SEED_PREFIX, {"seeded_labs": SEED_LABS}))   # (the pre-match LEVEL row, round_mode.gd)
 		LevelSeed.send_all(self, level_seed)
 	# (a client learns the seed from _c_seed: the cover itself is entities, but the Tab chip shows the seed)
 

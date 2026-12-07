@@ -42,8 +42,15 @@ const META := {
 			"Best of 3, one arena each. The edge crumbles as it goes; at the buzzer the whole floor drops.",
 		],
 		"tip": "Bracing on the edge is a great plan until the edge falls off.",
+		"score": "Last one on takes the round. {rounds}. The edge crumbles; at the buzzer the floor drops.",
+		"controls": [["{move}", "Roll"], ["{jump}", "Hop"], ["{slap}", "Dash into people"], ["{grab}", "Hold: brace (heavy, slow)"], ["{slap}", "Knocked off: throw a pie"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "level"},
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,15,19,0,0,0",
 	"labs": ["bumper_knock", "bumper_pies", "bumper_stages", "bumper_pool", "bumper_tramp", "bumper_deck", "bumper_overtime",
 		"bumper_big", "bumper_procgen"],
@@ -217,7 +224,7 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 
 func build_static() -> void:
 	if game == null or game.is_server:
-		level_seed = LevelSeed.pick(game, PREFIX)   # (here, not in server_start: a practice round's replay_level is still set)
+		level_seed = level_seed_for(PREFIX)   # (the pre-match LEVEL row, round_mode.gd; here, not in server_start: a practice round's replay_level is still set)
 	for id in MAP_IDS:
 		var m: Dictionary = MAPS[id]
 		var c: Vector3 = m.c

@@ -48,10 +48,17 @@ const META := {
 			"The IT wins if the clock (45 s) runs out. 3 rounds, IT points.",
 		],
 		"tip": "The fridge flattens its whole lane. Everyone knows when it's coming. Nobody moves anyway.",
+		"score": "Climbers: one tag on the IT wins the round. IT: last 45 s, worth 2 points. {rounds}.",
+		"controls": [["{move}", "Climb"], ["{slap}", "Tag the IT (IT: roll junk)"], ["{grab}", "Catch junk (IT: drop the fridge)"], ["{use}", "IT: pick the junk"], ["{sprint}", "Climb faster"], ["{jump}", "Jump"]],
 		"team": "1 vs All",
 	},
+	"settings": [
+		{"use": "it", "label": "IT", "applies": "level", "choices": [["fair", "FAIR TURNS"], ["random", "RANDOM"]], "help": "Who stands at the top: fewest turns first, or anyone."},
+		{"use": "rounds", "choices": [[1, "1 ROUND"], [3, "3 ROUNDS"], [5, "5 ROUNDS"]], "help": "Every round has a new IT; points add up over all of them."},
+		{"use": "bots"},
+	],
 	"shot_cam": "13,15,24,0,5,-6",
-	"labs": ["da_hit", "da_top", "da_match", "da_scale", "da_rules"],
+	"labs": ["da_hit", "da_top", "da_match", "da_scale", "da_rules", "driveway_avalanche_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
