@@ -199,6 +199,8 @@ func _chip(text: String, bg: Color, fg: Color, size := 20) -> PanelContainer:
 
 ## From hud.set_hud: the whole HUD dictionary (shows / hides itself).
 func show_hud(h: Dictionary) -> void:
+	if Net.lab == "prematch_settings_client" and h.has("pregame"):   # (scripts/prematch_settings_lab.gd: a real client)
+		preload("res://scripts/prematch_settings_lab.gd").client_tick({"prematch": h.pregame})
 	var on := h.has("pregame")
 	visible = on or h.has("practice")
 	_top.visible = on

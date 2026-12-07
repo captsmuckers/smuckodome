@@ -207,6 +207,7 @@ func _c_load_mode(id: String) -> void:
 	if is_server:
 		spawn_log.clear()
 	mode_id = id
+	_prematch_import()
 	mode = mode_script(id).new()
 	mode.name = "Mode_" + id   # (per mode: a stale unreliable RPC from the last mode can't land on this one's methods)
 	mode.game = self
@@ -550,6 +551,19 @@ var _intro_t:   # (the pre-game clock; wall_audit.gd holds it up)
 		return _pregame.t
 	set(v):
 		_pregame.t = v
+
+
+## Once per session, the host's own machine sends its old settings.cfg [host] default maps: the server
+## imports them for modes it remembers nothing for (scripts/prematch_settings.gd import_old; ignored unless
+## the sender is the host).
+var _import_sent := false
+func _prematch_import() -> void:
+	if _import_sent or Net.dedicated or (Net.lab != "" and Net.lab != "prematch_settings_remember"):
+		return
+	_import_sent = true
+	var old: Dictionary = Pregame.PrematchSettings.old_host_values()
+	if not old.is_empty():
+		pregame_local.call_deferred("import:" + JSON.stringify(old))
 
 
 ## Client -> server: a pre-game request ("practice" vote, host "start", host "practice_on" / "practice_off").

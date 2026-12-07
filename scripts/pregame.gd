@@ -53,6 +53,9 @@ var how := ""                  # how the last pre-game ended: "time", "ready", "
 var post_practice := false     # this match comes right after practice (no pre-game: it started at once)
 var _prev := {}                # peer -> buttons last tick (presses, not holds)
 var maps = MapVote.new()       # the map vote (only modes listed in map_vote.gd)
+const PrematchStore = preload("res://scripts/prematch_store.gd")
+const PrematchSettings = preload("res://scripts/prematch_settings.gd")
+var store = PrematchStore.new(maps)   # the pre-match SETTINGS (scripts/prematch_store.gd; mode.setting() reads it)
 var switching := false         # the vote picked another map: the mode is reloading on it
 var carry := -1                # ...and the practice call to start with (1 practice, 0 the match)
 var switched_from := ""        # the map the vote replaced (labs)
@@ -79,7 +82,7 @@ func _init(g) -> void:
 func wanted(id: String) -> bool:
 	if id == "lobby" or not Intros.has_card(id) or Net.short_rounds or OS.get_cmdline_user_args().has("--no-intro"):
 		return false
-	return Net.lab == "" or Net.lab.begins_with("pregame")
+	return Net.lab == "" or Net.lab.begins_with("pregame") or (Net.lab.begins_with("prematch") and not Net.lab.ends_with("_client"))
 
 
 func begin() -> void:
@@ -189,6 +192,8 @@ func tick(dt: float) -> void:
 		if not Net.players.has(pid):
 			votes.erase(pid)
 	maps.refit(roster().size())
+	store.refit(roster().size())
+	store.tick(dt)
 	for pid in game.players_by_peer:
 		var b: int = int(game.inputs.get(pid, {}).get("b", 0))
 		var pressed: int = b & ~int(_prev.get(pid, 0))
@@ -239,13 +244,23 @@ func ask(pid: int, what: String) -> void:
 			if host:
 				set_allowed(what == "practice_on")
 			return
-	if what.begins_with("map_default:"):   # host: "map_default:<mode>:<map id or empty>"
+	if what.begins_with("map_default:"):   # host: "map_default:<mode>:<map id or empty>" (the vote menu's DEFAULT MAP)
 		var parts := what.split(":")
 		if host and parts.size() == 3 and MapVote.has_maps(parts[1]):
 			var mid := parts[2]
 			if mid == "" or MapVote.default_ok(parts[1], mid):
 				MapVote.set_default(parts[1], mid)
+				if store.mode_id == parts[1]:
+					store.values["map"] = mid if mid != "" else "rotation"
 				Net.log_line("Default map (%s): %s" % [parts[1], mid if mid != "" else "rotation"])
+		return
+	if what.begins_with("import:"):   # the host's client, once: its old settings.cfg [host] map_<mode> (JSON)
+		if host:
+			var old = JSON.parse_string(what.substr(7))
+			if old is Dictionary:
+				var done: Array = PrematchSettings.import_old(old)
+				if not done.is_empty():
+					Net.log_line("Pre-match: imported the host's old default maps for %s" % ", ".join(PackedStringArray(done)))
 		return
 	if practicing and game._state == "play":
 		match what:
@@ -262,6 +277,13 @@ func ask(pid: int, what: String) -> void:
 		return
 	if what.begins_with("map"):
 		maps.ask(pid, what, host, cur_map())
+		return
+	if what.begins_with("set:") or what.begins_with("lock:") or what.begins_with("default:") or what == "reset":
+		var res: String = store.ask(pid, what, editor(pid), roster().size(), cur_map())
+		if res == "game":   # a game-changing change: everyone readies again (1.3)
+			for p in ready.keys():
+				if not Net.is_bot(p):
+					ready.erase(p)
 		return
 	match what:
 		"ready":
@@ -320,6 +342,16 @@ func _go() -> void:
 			game.request_mode(game.mode_id)
 			_lab_go()
 			return
+	var lc: String = store.level_changed(humans())
+	if lc != "":   # a level setting (BOTS...) changed since the level loaded: reload once with it, same teams
+		switching = true
+		carry = 1 if wants_practice() else 0
+		switched_from = cur_map()
+		game.replay_level = cur_map()
+		Net.log_line("Pre-match: %s changed, the level reloads" % lc)
+		game.request_mode(game.mode_id)
+		_lab_go()
+		return
 	_go_now(wants_practice())
 
 
@@ -328,13 +360,26 @@ func cur_map() -> String:
 	return str(game.mode.level_key()) if game.mode != null and game.mode.has_method("level_key") else ""
 
 
-## Server, before a mode loads: the host's DEFAULT map, unless a level is already asked for.
+## Server, before a mode loads: the pre-match settings. A fresh mode opens them (default -> remembered ->
+## command line); a reload of the same mode (practice, the map vote's switch, a cup's next race) keeps them.
+## Then the level rows go in place (scripts/prematch_store.gd apply_level: the DEFAULT MAP, BOTS).
 func before_load(id: String) -> void:
-	if game.replay_level == "" and id != "lobby" and MapVote.has_maps(id):
-		var d := MapVote.default_for(id)
-		var n := Net.players.size()
-		if d != "" and MapVote.default_ok(id, d, n):
-			game.replay_level = d
+	if id == "lobby":
+		return
+	var n := Net.players.size()
+	if not (id == game.mode_id and (after_practice or restarting or switching or preview)) or store.mode_id != id:
+		store.open(id, n)
+	store.apply_level(game, n)
+
+
+## The settled value of a settings row (mode.setting()).
+func value(id: String):
+	return store.value(id, humans(), cur_map())
+
+
+## Is this the person who may change settings? (The host.)
+func editor(pid: int) -> bool:
+	return Net.is_host(pid)
 
 
 func _go_now(practice: bool) -> void:
@@ -478,6 +523,7 @@ func hud() -> Dictionary:
 		"after": false}
 	if maps.active():
 		h["maps"] = maps.hud(humans(), cur_map())
+	h["set"] = store.hud(humans(), cur_map())
 	return h
 
 
@@ -496,7 +542,16 @@ var _lab_log := {}
 var _lab_phase := 0
 
 
+const SettingsLab = preload("res://scripts/prematch_settings_lab.gd")
+var set_lab = null
+
+
 func lab_tick(dt: float) -> void:
+	if Net.lab.begins_with("prematch_settings"):
+		if set_lab == null:
+			set_lab = SettingsLab.new(self)
+		set_lab.tick(dt)   # the settings labs: scripts/prematch_settings_lab.gd
+		return
 	if not Net.lab.begins_with("pregame"):
 		return
 	if Net.lab.begins_with("pregame_map"):
@@ -572,6 +627,9 @@ func get_physics_dt() -> float:
 
 ## The pre-game just ended (_go).
 func _lab_go() -> void:
+	if set_lab != null:
+		set_lab.went()
+		return
 	if not Net.lab.begins_with("pregame"):
 		return
 	if map_lab != null:

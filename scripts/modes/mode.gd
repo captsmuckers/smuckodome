@@ -98,6 +98,16 @@ func practice_time() -> float:
 	return 300.0
 
 
+## A pre-match setting's value (docs/designs/prematch_screen.md 4.1; rows: the mode's static settings() or META
+## "settings", scripts/prematch_settings.gd). On the server: what the group settled on (the schema default when
+## there was no screen: labs, --no-intro). On a client: the schema default (send what a client must build from).
+func setting(id: String):
+	if game != null and game.is_server and game.get("_pregame") != null and game._pregame.store.mode_id == game.mode_id:
+		return game._pregame.value(id)
+	var r: Dictionary = preload("res://scripts/prematch_settings.gd").row(game.mode_id if game != null else "", id)
+	return r.get("default")
+
+
 ## Which level this match built (a track or map id), so the real match after a practice round builds the
 ## same one: a mode that picks levels reads game.replay_level in build_static and builds that one if set.
 func level_key() -> String:
