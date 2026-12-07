@@ -30,6 +30,14 @@ extends "res://scripts/modes/mode.gd"
 ## a crowd win = 1 to each winner, an IT win = IT_WIN_POINTS to each IT + 1 to each helper who made a
 ## tag (call credit_helper(pid))). Who's been IT is remembered for the whole session (it_turns).
 ##
+## Pre-match settings (docs/designs/prematch_screen.md 4.2), opt in from META "settings":
+##   {"use": "rounds"}  ROUNDS: round_count() replaces ROUNDS (best of N for FFA / Teams: a majority ends it early;
+##                      1 vs All plays all N). Without the row a game plays ROUNDS (3), as before.
+##   {"use": "it"}      IT (1 vs All): FAIR TURNS (fewest turns first, the default) or RANDOM. Round 1's IT is picked
+##                      when the level loads, so the row is "applies": "level" (a change reloads the level).
+##   {"use": "level"}   LEVEL (procgen games): build from level_seed_for(prefix, opts) instead of LevelSeed.pick.
+## The <id>_settings lab (scripts/modes/round_settings_lab.gd) proves each non-default value changes the game.
+##
 ## Ties: a FFA match tied on round wins after the last round (or a Teams series level, 1-1 or 0-0) plays ONE
 ## sudden-death round (`sudden_death` true, round_n = ROUNDS + 1, SUDDEN_DEATH_TIME of round_time). FFA: only
 ## the tied players play; everyone else sits out (benched). Still tied: FFA shares, Teams draws. tie_round =
@@ -40,7 +48,7 @@ extends "res://scripts/modes/mode.gd"
 ## p.eliminated and p.benched are set (benched slaps don't knock or shove players) and bench_spot(p) is
 ## used. Use everyone() rather than players() for anything that counts players (targets, chairs, alive).
 
-const ROUNDS := 3
+const ROUNDS := 3              # the default round count; a game with a ROUNDS setting row: round_count()
 const COUNTDOWN := 3.0
 const POST := 3.0
 const SUDDEN_DEATH_TIME := 0.6   # the tie-break round lasts this share of round_time
@@ -79,6 +87,7 @@ var _benched := {}           # peer -> true: we benched them (sitting this round
 var _helper_tags := {}       # 1 vs All: peer -> tags made as a helper this round (credit_helper)
 const RoundLab = preload("res://scripts/modes/round_lab.gd")
 var _rlab = null             # lab.sh round_* / knock_immune (scripts/modes/round_lab.gd)
+var _setlab = null           # <id>_settings (scripts/modes/round_settings_lab.gd)
 var lab_quiet := false       # (labs) the game's round_tick doesn't run; the lab ends the rounds
 var _lab_tw = null           # (labs) what timeout_winners() says
 var _lab_joiners := {}       # (labs) bots that join like people (benched mid-round)
@@ -361,16 +370,52 @@ func _it_key(pid: int) -> String:
 
 
 ## Fewest turns as IT this session first (it_turns), random among equals; AWAY people last (scripts/prematch.gd).
+## The IT setting RANDOM: any order (AWAY people still last).
 func _pick_its() -> void:
-	var ids := everyone()
+	var ids := _it_order(everyone())
 	var want := 2 if ids.size() >= TWO_ITS_FROM else 1
-	ids.shuffle()
-	ids.sort_custom(func(a, b): return int(it_turns.get(_it_key(a), 0)) + (1000 if is_away(a) else 0) < int(it_turns.get(_it_key(b), 0)) + (1000 if is_away(b) else 0))
 	_its = ids.slice(0, mini(want, ids.size()))
 	_was_it.append_array(_its)
 	for pid in _its:
 		var k := _it_key(pid)
 		it_turns[k] = int(it_turns.get(k, 0)) + 1
+
+
+## Who'd be IT first, in order (_pick_its; the settings lab).
+func _it_order(ids: Array) -> Array:
+	ids = ids.duplicate()
+	ids.shuffle()
+	var fair := str(setting("it")) != "random"
+	ids.sort_custom(func(a, b): return _it_rank(a, fair) < _it_rank(b, fair))
+	return ids
+
+
+func _it_rank(pid: int, fair: bool) -> int:
+	return (int(it_turns.get(_it_key(pid), 0)) if fair else 0) + (1000 if is_away(pid) else 0)
+
+
+## How many rounds this match: the ROUNDS setting where the game has the row, else ROUNDS.
+func round_count() -> int:
+	var v = setting("rounds")
+	return maxi(int(v), 1) if v != null else ROUNDS
+
+
+## Round wins that take the match early (FFA / Teams): a majority of round_count() (2 of 3, 3 of 5, 1 of 1).
+func wins_needed() -> int:
+	return round_count() / 2 + 1
+
+
+## The LEVEL setting (procgen games): the seed to build, server side. A typed seed or CLASSIC wins; GENERATED
+## falls through to LevelSeed.pick (a practice round's level again, the command line, labs' classic level, else a
+## random seed), except that a level loaded as CLASSIC and switched to GENERATED on the screen gets a new one.
+func level_seed_for(prefix: String, opts := {}) -> int:
+	var LS = preload("res://scripts/procgen/level_seed.gd")
+	var v = setting("level")
+	if v != null and int(v) >= 0:
+		return int(v)
+	if v != null and Net.lab == "" and game != null and str(game.replay_level) == prefix + ":0" and LS.forced(prefix) < 0:
+		return preload("res://scripts/procgen/seeded.gd").random_seed()
+	return LS.pick(game, prefix, opts)
 
 
 ## Bench anyone here who isn't in the round (joined mid-round); freeze for the countdown.
@@ -396,6 +441,10 @@ func server_tick(dt: float) -> void:
 	_drive_bots(dt)
 	if _rlab != null:
 		_rlab.tick(dt)
+	if _setlab == null and Net.lab != "" and Net.lab == str(_meta().get("id", "")) + "_settings":
+		_setlab = load("res://scripts/modes/round_settings_lab.gd").new(self)
+	if _setlab != null:
+		_setlab.tick(dt)
 	_phase_t -= dt
 	match phase:
 		"countdown":
@@ -497,13 +546,13 @@ func _connected_wins() -> Dictionary:
 
 
 func _match_decided() -> bool:
-	if round_n >= ROUNDS:
+	if round_n >= round_count():
 		return true
 	if format() == "1 vs All":
 		return false   # everyone gets a turn at being IT
 	if format() == "Teams":
-		return team_wins.max() >= 2
-	return not round_wins.is_empty() and round_wins.values().max() >= 2
+		return team_wins.max() >= wins_needed()
+	return not round_wins.is_empty() and round_wins.values().max() >= wins_needed()
 
 
 func is_over() -> bool:
@@ -586,7 +635,7 @@ func team_score() -> Array:
 
 
 func hud() -> Dictionary:
-	var lines: Array = ["SUDDEN DEATH" if sudden_death else "ROUND %d of %d" % [maxi(round_n, 1), ROUNDS]]
+	var lines: Array = ["SUDDEN DEATH" if sudden_death else "ROUND %d of %d" % [maxi(round_n, 1), round_count()]]
 	if format() == "Teams":
 		lines.append("RED %d   BLUE %d" % team_wins)
 	elif not _connected_wins().is_empty():
@@ -658,7 +707,7 @@ func _drive_bots(dt: float) -> void:
 		print("LAB smoke %s" % JSON.stringify(_smoke))
 		_bots.clear()
 		game.get_tree().quit()
-	elif _bot_t > (ROUNDS + 1) * (round_time + COUNTDOWN + POST) + OVERTIME_MAX + 30.0:
+	elif _bot_t > (round_count() + 1) * (round_time + COUNTDOWN + POST) + OVERTIME_MAX + 30.0:
 		print("LAB smoke FAIL: the match never ended (%.0f s)" % _bot_t)
 		_bots.clear()
 		game.get_tree().quit()
@@ -675,5 +724,5 @@ func unstuck_point(p) -> Vector3:
 
 
 func debug_summary(p) -> String:
-	return "round %d/%d, phase %s, %.1f s left, round points %s, it %s" % [round_n, ROUNDS, phase, round_left,
+	return "round %d/%d, phase %s, %.1f s left, round points %s, it %s" % [round_n, round_count(), phase, round_left,
 		str(round_points.get(p.peer_id, 0)), str(is_it(p.peer_id))]
