@@ -596,7 +596,7 @@ func _demo() -> void:
 ## TEAMS is still the vote card's pick (ltw / tltw); races stay each player's pick in the match.
 static func settings() -> Array:
 	return [
-		{"id": "gold", "label": "STARTING GOLD", "default": "normal", "choices": [["normal", "NORMAL"], ["rich", "RICH (x2)"]],
+		{"id": "gold", "label": "STARTING GOLD", "default": "normal", "applies": "level", "choices": [["normal", "NORMAL"], ["rich", "RICH (x2)"]],
 			"help": "RICH: every yard starts with twice the gold, for a faster first maze."},
 		{"use": "bots"},
 	]

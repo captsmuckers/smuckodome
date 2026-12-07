@@ -124,8 +124,8 @@ func build_static() -> void:
 ## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
 static func settings() -> Array:
 	return [
-		{"use": "rounds"},
-		{"id": "round_time", "label": "ROUND TIME", "default": 50, "choices": [[50, "50 S"], [90, "90 S"]],
+		{"use": "rounds", "applies": "level"},
+		{"id": "round_time", "label": "ROUND TIME", "default": 50, "applies": "level", "choices": [[50, "50 S"], [90, "90 S"]],
 			"help": "Each round's clock. In its last 15 s the lines slide in; at 0 the flag's side takes it."},
 		{"use": "bots"},
 	]

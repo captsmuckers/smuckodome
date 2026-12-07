@@ -182,7 +182,7 @@ static func _lab_crew() -> int:
 ## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
 static func settings() -> Array:
 	return [
-		{"id": "floors", "label": "FLOORS", "default": FLOORS, "choices": [[6, "6 FLOORS"], [10, "10 FLOORS"], [14, "14 FLOORS"]],
+		{"id": "floors", "label": "FLOORS", "default": FLOORS, "applies": "level", "choices": [[6, "6 FLOORS"], [10, "10 FLOORS"], [14, "14 FLOORS"]],
 			"help": "How far the elevator falls. Each floor is a little faster than the last."},
 		{"use": "bots"},
 	]

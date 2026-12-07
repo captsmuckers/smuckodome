@@ -119,13 +119,13 @@ func _init() -> void:
 static func settings() -> Array:
 	return [
 		{"use": "map", "label": "CUP / TRACK"},
-		{"id": "laps", "label": "LAPS", "default": LAPS, "choices": [[2, "2 LAPS"], [3, "3 LAPS"], [5, "5 LAPS"]],
+		{"id": "laps", "label": "LAPS", "default": LAPS, "applies": "level", "choices": [[2, "2 LAPS"], [3, "3 LAPS"], [5, "5 LAPS"]],
 			"help": "Laps per race. The race clock grows with them."},
 		{"use": "bots", "label": "CPU NEIGHBOURS", "help": "CPU karts fill the grid."},
 		{"use": "level", "label": "YARD SALES", "help": "GENERATED: new item box rows every race. CLASSIC: the hand-placed ones."},
-		{"id": "cpu_fill", "label": "CPU GRID", "default": CPU_FILL, "choices": [[4, "FILL TO 4"], [8, "FILL TO 8"]],
+		{"id": "cpu_fill", "label": "CPU GRID", "default": CPU_FILL, "applies": "level", "choices": [[4, "FILL TO 4"], [8, "FILL TO 8"]],
 			"advanced": true, "help": "How many karts the CPU neighbours fill the grid up to."},
-		{"id": "items", "label": "ITEMS", "type": "toggle", "default": true, "advanced": true,
+		{"id": "items", "label": "ITEMS", "type": "toggle", "default": true, "applies": "level", "advanced": true,
 			"help": "OFF: no yard sale boxes, just driving."},
 	]
 

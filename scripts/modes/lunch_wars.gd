@@ -308,7 +308,7 @@ var ui = null     # client presentation (HUD, floating HP bars, shop); null on a
 ## pick stays PICK_TIME: the client's pick chip counts it down itself.)
 static func settings() -> Array:
 	return [
-		{"id": "match_time", "label": "MATCH LENGTH", "default": int(MATCH_TIME), "choices": [[900, "15 MIN"], [1200, "20 MIN"], [1800, "30 MIN"]],
+		{"id": "match_time", "label": "MATCH LENGTH", "default": int(MATCH_TIME), "applies": "level", "choices": [[900, "15 MIN"], [1200, "20 MIN"], [1800, "30 MIN"]],
 			"help": "When the bell rings. No LUNCH BOX stolen by then: more walls, then more towers, then more KOs win."},
 		{"use": "bots"},
 	]

@@ -239,7 +239,7 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 ## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
 static func settings() -> Array:
 	return [
-		{"id": "round_time", "label": "ROUND TIME", "default": 180, "choices": [[120, "2:00"], [180, "3:00"], [300, "5:00"]],
+		{"id": "round_time", "label": "ROUND TIME", "default": 180, "applies": "level", "choices": [[120, "2:00"], [180, "3:00"], [300, "5:00"]],
 			"help": "When the bell rings. The tower with more HP wins then."},
 		{"use": "bots"},
 	]
