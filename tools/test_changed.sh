@@ -67,7 +67,7 @@ group() {  # group <file> <what> <job...>
   local f="$1" w="$2"; shift 2
   add "$@"; why "$f -> $w"
 }
-CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote $(labs_where "pregame_*" | tr "\n" " ")shop mirror_looks spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix knock_immune perf_yard perf_return $(labs_where "round_*" | tr "\n" " ")$(labs_where "feel_*" | tr "\n" " ")"
+CORE_EXTRA="vote vote_random vote_window vote_start vote_order endmatch endvote $(labs_where "prematch_*" | tr "\n" " ")shop mirror_looks spectate spectate_teams spectate_rounds spectate_cycle unstuck_all team_mix knock_immune perf_yard perf_return $(labs_where "round_*" | tr "\n" " ")$(labs_where "feel_*" | tr "\n" " ")"
 
 intros() {  # map each changed line of scripts/intros.gd to the mode whose card it's in
   local f=scripts/intros.gd starts lines l m hit=0 mods=""
@@ -157,7 +157,11 @@ classify() {
     scripts/model_hull.gd) add_mode paintball "$f"; group "$f" "fitted colliders in the other modes: hitbox_fit_*" $(labs_where "hitbox_fit_*") ;;   # (colliders from model meshes: paintball maps, houses / cars / trees elsewhere)
     scripts/procgen/*) group "$f" "procgen helpers: procgen_helpers + every procgen mode's seed labs (add yours here)" procgen_helpers lava_procgen lava_seed_net game:floor_is_lava deadline_box_start deadline_perk_shuffle deadline_perk_fixed game:deadline ph_procgen gn_procgen gn_seed_net sentai_procgen sentai_seed_net cc_procgen cc_seed_net game:critter_court bumper_procgen movers_procgen kart_procgen mow_procgen ;;   # (docs/designs/procgen.md)
     scripts/bot_brain.gd) group "$f" "bot helpers (docs/designs/bots.md): every *_bots lab + the add-ons whose bots use it" $(labs_where "*_bots") $(grep -l "bot_brain.gd" games/*/*.gd 2>/dev/null | cut -d/ -f2 | sort -u | sed 's/^/game:/') ;;
+    scripts/records.gd|scripts/records_lab.gd) core=1; group "$f" "the records store (pre-match MORE): records + results_card" records results_card ;;
     scripts/registry.gd) core=1; add $(for g in $GAMES; do echo "game:$g"; done); why "$f -> core + every add-on game's check (it registers them)" ;;
+    scripts/clips.gd|scripts/clip_lab.gd|tools/clips.sh|tools/clip_pack.py|clips/*)
+      group "$f" "gameplay clips (scripts/clips.gd): clip_present" clip_present ;;
+    scripts/ui/level_clip.gd) core=1; group "$f" "core + the clip player: clip_present + the map vote's level clips" clip_present pregame_map_kart pregame_map_keys ;;
     scripts/*.gd|scripts/*.gdshader|scripts/entities/*|scripts/ui/*|scripts/modes/mode.gd|main.tscn)
       core=1; why "$f -> core" ;;
     lab.sh) labsh ;;
@@ -170,7 +174,7 @@ classify() {
     audio/dl_*) add_mode deadline "$f" ;;   # (Deadline's own sounds: only Deadline plays them)
     audio/*|models/*) core=1; why "$f -> core (an asset: every mode loads assets)" ;;
     ui/levels/*) group "$f" "vote cards: vote vote_random + lobby net smoke" vote vote_random net:lobby ;;
-    ui/clips/*) group "$f" "level preview clips (scripts/ui/level_clip.gd): the map vote labs" pregame_map_kart pregame_map_keys vote ;;
+    ui/clips/*) group "$f" "level preview clips (scripts/ui/level_clip.gd): the map vote labs" prematch_map_kart prematch_map_keys vote ;;
     ui/lunch/*) add_mode lunch "$f" ;;
     server/windows/*|export_presets.cfg) why "$f -> nothing (Windows launcher / export only)" ;;
     *) fall="$fall $f" ;;

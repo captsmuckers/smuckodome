@@ -1,5 +1,5 @@
 extends RefCounted
-## The pre-game camera (scripts/pregame.gd): an aerial look at the level while the clock runs.
+## The pre-game camera (scripts/prematch.gd): an aerial look at the level while the clock runs.
 ## camera_rig.gd asks plan(mode) once per mode and at(plan, t) every frame (it eases toward that).
 ##   path:  mode.flyover_path() (kart tracks, hot tub courses): fly along the course, high and behind,
 ##          looking ahead; the whole course takes about PATH_TIME seconds, then it starts over.

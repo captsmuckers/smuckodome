@@ -1040,7 +1040,7 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 	# Y is also the global "vote" button: during the pre-game (practice vote) and the first press of an
 	# end-match vote it's the vote's (the HUD agrees to end); after that it's the ultimate again.
 	if bi == JOY_BUTTON_DPAD_UP and _practice() and not _shop_open:
-		bi = JOY_BUTTON_Y   # practice warm-up: Y is READY (scripts/pregame.gd), the ultimate moves to D-pad up
+		bi = JOY_BUTTON_Y   # practice warm-up: Y votes back to the pre-match (scripts/prematch.gd), the ultimate moves to D-pad up
 	elif bi == JOY_BUTTON_Y and _y_is_vote(e.pressed):
 		return
 	if bi == JOY_BUTTON_Y and not e.pressed:

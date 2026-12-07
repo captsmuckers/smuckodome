@@ -15,9 +15,25 @@ other per-mode option. The yard vote picks **the game only**.
 - **Practice is all or nothing** ("everyone practices or nobody; let the host pick it or a vote"): 1.4.
 - **Decided as designed:** the start rules (1.3), host-only settings plus the everyone-votes MAP row with READY reset
   on game-changing settings (1.2, 1.3), settings remembered per server per mode plus RESET (4.4).
-- **Still open:** what goes in the MORE slot, and the ~30-35 MB clip download (section 6).
+- **Still open:** the ~30-35 MB clip download (section 6). MORE = the how-to-play lines plus a RECORDS panel (owner).
 
-**Status: design only, nothing built.** This is an approved exception to the diegetic-UI rule
+**Owner rule changes after the design review (2026-12-07; review: smuckodome-shots/fable/REVIEW_v0252.md 2a), now
+in this doc and built:**
+- **Repeats are opt-out:** a game already played this session with unchanged settings opens on STARTING IN 10
+  and starts by itself; anyone's HOLD stops it and gives the normal READY flow (1.3). A first play or changed
+  settings use the normal READY flow.
+- **AWAY:** whoever isn't READY when the match starts is AWAY: skipped for IT / kaiju, left out of the team
+  balance, back in on their first input (1.6).
+- **Settings changes never un-ready anyone:** the countdown is cancelled, the row flashes, and the countdown
+  starts again at 10 s if its reason still holds (1.3).
+- **Practice ends straight into the match** (MATCH IN 5); a host-only "Back to settings" goes back to the screen
+  (1.4). The practice vote is a majority of the votes cast with at least 2 yes, one per screen visit (1.4).
+- **The clocks:** soft clock 60 s, at zero the match starts (the not-ready are AWAY); no hard cap. The "most
+  ready" 20 s clock only stops if the ready count falls to a third (1.5).
+- **Visibility:** non-default settings are tags in the title bar; the SETTINGS tab gets a badge when a row
+  changes (2).
+
+**Status (2026-12-07): batch 1 (settings schema + store: scripts/prematch_settings.gd, prematch_store.gd) and batch 2a (the screen and flow: scripts/prematch.gd, scripts/ui/prematch_hud.gd, the RECORDS panel on the records store, scripts/records.gd via Net.request_records) are built; batches 2b, 3 and 4 are not.** Originally: design only. This is an approved exception to the diegetic-UI rule
 (`smuckodome-diegetic-ui`: no screen text lines, info lives on machines). The owner asked for this one menu-style
 screen. Everything else stays diegetic, and the screen keeps text short: a goal line, a scoring line and labels.
 
@@ -33,16 +49,17 @@ Sections: 1 flow, 2 layout, 3 the clip, 4 settings schema and every mode's setti
 ## 1. Flow
 
 ```
-YARD ──vote picks the game──▶ PRE-MATCH SCREEN ◀─────────────────────────────────┐
-                                     │      │                                          │
-                                     │      └─ PRACTICE (host, or a vote passes) ──────┘  everyone goes in together,
-                                     │         on the real level with the settings       everyone comes back together
-                                     ▼                                                    (host, a vote, or the cap)
-                        everyone READY (or host START, or the clock)
-                                     │
-                             MATCH IN 5..1
-                                     ▼
-                 level builds with the final settings ──▶ MATCH ──▶ RESULTS ──▶ YARD
+YARD --vote picks the game--> PRE-MATCH SCREEN <------------- host's "Back to settings" ---------+
+                                 |        |                                                     |
+                                 |        +-- PRACTICE (host, or a vote passes): everyone in ---+
+                                 |              host's Start match / a passed vote / the cap --+
+                                 v                                                             |
+          everyone READY, or host START, or the clock;                                         |
+          a repeat: STARTING IN 10 by itself (HOLD stops it)                                   |
+                                 |                                                             |
+                           MATCH IN 5..1 <-----------------------------------------------------+
+                                 v
+       level builds with the final settings --> MATCH (not READY = AWAY) --> RESULTS --> YARD
 ```
 
 ### 1.1 What replaces what
@@ -61,7 +78,8 @@ YARD ──vote picks the game──▶ PRE-MATCH SCREEN ◀──────�
   when practice or the match starts (the mode still loads as today, so game.gd's state machine doesn't change; a
   different MAP / LEVEL / TYPE is applied by the existing map-switch reload, once). The `PREVIEW_HOLD` preview reload
   goes away.
-- **Bodies:** nobody is spawned while the screen is up. Voice: everyone hears everyone (as on the results screen).
+- **Bodies:** as built (2a), bodies are spawned as before but stand still behind the opaque screen (the modes all
+  expect bodies after server_start; not spawning them would touch every mode). Voice: everyone hears everyone (as on the results screen).
 
 ### 1.2 Who changes settings
 **Decided (owner, 2026-12-05).**
@@ -86,16 +104,22 @@ Each person's portrait shows one of three states:
 | **READY** | {vote} (V / Y), or click READY | green, lit |
 | **Bot** | bots always count as ready | dim, BOT tag |
 
+- **Repeats are opt-out (owner, 2026-12-07):** a game already played this session with the same settings opens on
+  **STARTING IN 10** and starts by itself. Anyone (not a spectator) can press **HOLD**: the countdown stops and the
+  normal READY flow below takes over. Everyone readying during it starts the match in 5. A first play, or any
+  changed setting, uses the normal flow.
 - **Everyone READY** (people only; bots and spectators don't count) starts **MATCH IN 5..1**. An un-ready cancels it.
-- **Most ready:** once more than half the people are READY, the soft clock drops to **20 s** for the rest
-  (shown as "STARTING IN 20" over the ready bar). One slow person can't hold six people on a menu.
+- **Most ready:** once more than half the people are READY, a **20 s** clock starts for the rest (shown as
+  "STARTING IN 20" over the ready bar). One slow person can't hold six people on a menu. Once it runs it only
+  stops if the ready count falls to **a third** (then it starts again the next time more than half are ready).
 - **Host START** (a button only the host sees): MATCH IN 5..1 at once, ready or not.
 - **Keys:** never Space or Enter for READY (the vote menu learned that: accidental presses). {vote} is the ready key, as
   it is in today's practice. Mouse: click. Pad: the menu convention (D-pad / stick moves focus, A presses, B backs out,
   LB / RB switch the right-hand tabs).
-- **Settings changed after you readied:** if the host changes a row that changes the game (map, team mode, rounds,
-  bots), every READY person drops back to not-ready and the row flashes. Cosmetic rows (none yet) wouldn't. This stops
-  "we all readied for best of 3 and the host made it best of 7".
+- **Settings changed after you readied (owner, 2026-12-07):** a game-changing row (map, team mode, rounds, bots)
+  never un-readies anyone. It cancels any running countdown, the row flashes (and the SETTINGS tab gets a badge),
+  and the countdown starts again at **10 s** if its reason still holds (everyone still ready, the host's START,
+  the clock). Anyone who objects un-readies themselves. A repeat's STARTING IN 10 becomes the normal READY flow.
 
 ### 1.4 Practice: everyone or nobody
 Owner: "Everyone practices or nobody. Let the host pick it or a vote." Practice is today's warm-up (the real level and
@@ -105,37 +129,38 @@ rules, the mode's own end restarts it, it pays and records nothing, the 5 min ca
 - **Going in:**
   - **The host** presses PRACTICE: everyone goes in at once (a 3 s "PRACTICE IN 3..1" so nobody is surprised).
   - **Anyone else** pressing PRACTICE starts a **practice vote**: a 15 s banner over the ready bar, "Ann wants
-    PRACTICE", with YES / NO buttons (mouse, or pad focus + A). The caller counts as YES. **More than half of the
-    people** voting yes passes it (bots and spectators don't vote), and everyone goes in. Fewer, or the 15 s run out:
-    it fails, with a 30 s cooldown before that person can call it again. The host pressing PRACTICE during the vote
-    passes it at once. Same rule as today's practice vote (`pregame.wants_practice`: more than half).
+    PRACTICE", with YES / NO buttons (mouse, or pad focus + A). The caller counts as YES. It passes on a **majority
+    of the votes cast with at least 2 yes** (bots and spectators don't vote): at once when more than half of the
+    people say yes, else when the 15 s run out (or everyone voted). It fails early when it can't pass any more.
+    **One practice vote per screen visit** (the host can still call practice). The host pressing PRACTICE during
+    the vote passes it at once. PRACTICE sits next to the portraits, away from READY, so a misclick near READY
+    doesn't raise a banner for everyone.
   - Going in clears every READY: the start decision is made fresh after practice.
 - **In practice:** everyone is in the level, so the mode runs exactly as today's practice does (no benching, no
   partial rosters). The practice HUD keeps PRACTICE m:ss; the READY n/N chips go away (readying happens back on the
   screen), and the {vote} key in practice now means "vote to end practice" (below), so the per-mode {vote}
   give-ups that exist today (Deadline, Lunch Wars, Tower Wars) still apply.
-- **Coming back, together:**
-  - **The host** picks **Back to the pre-match** in the pause menu (it replaces today's practice "Start match"; the
-    rename agent's "Back to the yard" stays).
-  - **Anyone** can call an **end-practice vote** with {vote} (V / Y) or the same pause-menu item: more than half
-    yes ends it. This reuses the end-match vote machinery (`game.end_request`, `_endvote_*`), which already runs in
-    practice.
-  - **The cap** (5 min) ends it.
-  - Every one of these sends the whole group back with a 3 s "BACK TO THE SCREEN" countdown. Bodies are despawned,
-    the screen opens again with the same settings, everyone not ready, and the soft clock reset.
+- **Ending it (owner, 2026-12-07): straight into the match.**
+  - **The host** picks **Start match** in the pause menu; **anyone** can call a **start-the-match vote** with {vote}
+    (V / Y) or the same pause-menu item ("Vote: start the match"; more than half yes); **the cap** (5 min) ends it.
+    Each of these runs **MATCH IN 5..1** in practice, then the same level reloads with the same teams and the real
+    match starts at once (no second screen; everyone has just played the level).
+  - **The host only** has **Back to settings** in the pause menu for the rare case: a 3 s "BACK TO SETTINGS"
+    countdown, then the screen again with the same settings, everyone not ready, the clock reset.
+  - "Back to the yard" stays (it ends practice for good). The vote is its own (prematch.gd `ep_*`), not the
+    yard's end-match vote.
 - **Settings during practice:** the host can't change settings while practice runs (the panel isn't on screen).
   Practice runs the settings that were current when it started; the host can change them back on the screen.
-- **After practice the match goes through the screen again** (unlike today's straight-on start), because that's where
-  READY and START live. Everyone has just seen the level, so in the usual case it's V, V, V and MATCH IN 5.
+- **After practice the match starts straight away** (above); only Back to settings returns to the screen.
 
 ### 1.5 The clock and timeouts
-- **Soft clock:** 90 s from when the screen opens (today's 30 s is too short once there are settings to read). Shown
-  small in the corner, not as a big countdown.
-- **The host touching settings** keeps at least 30 s on the clock (so the host isn't racing it).
-- **Most ready:** 20 s (1.3). **Everyone ready:** MATCH IN 5. **Hard cap:** 4 minutes, then the match starts with
-  the current settings, whoever is ready. The clock pauses during practice (which has its own 5 min cap) and
-  restarts at 90 s when the group comes back.
-- When the clock runs out the match starts; nobody is kicked or benched for not readying.
+- **Soft clock (owner, 2026-12-07): 60 s** from when the screen opens. Shown small in the corner, not as a big
+  countdown. **At zero:** MATCH IN 5, then the match starts with the current settings; whoever isn't READY is
+  **AWAY** (1.6). There is no separate hard cap (the clock can't be extended beyond the host's 30 s, so it would
+  never fire).
+- **The host touching settings** keeps at least 30 s on the clock (and on the 20 s clock) so the host isn't racing it.
+- **Most ready:** 20 s (1.3). **Everyone ready:** MATCH IN 5. **A repeat:** STARTING IN 10. The clock pauses during
+  practice (which has its own 5 min cap) and restarts at 60 s on Back to settings.
 
 ### 1.6 Late joiners and spectators
 - **Joins while the screen is up:** a new grey portrait; the head count re-checks the settings (4.3: a map that no
@@ -146,6 +171,12 @@ rules, the mode's own end restarts it, it pays and records nothing, the 5 min ca
 - **Joins during the match:** the mode's own late-join rules, unchanged (no screen).
 - **Spectators** (the watch menu, `Net` audience that isn't a player) see the whole screen read-only, with no portrait
   and no READY; they are never counted.
+
+- **AWAY (owner, 2026-12-07):** anyone not READY when the match starts is AWAY (`prematch.away`, `mode.is_away()`):
+  - skipped for IT / kaiju (round_mode's IT pick puts AWAY people last; Sentai picks through it);
+  - left out of the team balance: team and 1 vs All games reload the level once with a plan that balances the
+    people who are here, the AWAY ones added last on the smaller side (no bot fill yet);
+  - back on their first input (any button or a move): they just play from there.
 
 ### 1.7 The host is AFK
 - The screen never *needs* the host: everyone READY starts the match, most ready shortens the clock, the hard cap
@@ -203,7 +234,9 @@ Safe-area margins as the HUD uses them.
 ```
 
 - **Title bar:** the mode name (META "name" / lobby GAMES), its tags (type, length, player range: the same tags as the
-  vote tile), and the small soft clock.
+  vote tile), **every non-default setting as a yellow tag** ("BOTS: OFF"; non-hosts sit on CONTROLS and would miss a
+  change otherwise), and the small soft clock. The SETTINGS tab gets a **badge** when a row changes while you're on
+  another tab.
 - **Background:** plain and themed (1.1), no fly-over.
 - **Clip (left, about 55% width):** **HOW IT PLAYS** = the mode's video clip (section 3), always. **THE MAP** is a
   second tab **only where it adds something** (my call): for **kart** it's the kart agent's animated track preview
@@ -228,9 +261,10 @@ Safe-area margins as the HUD uses them.
   - **TEAMS** (team modes only): two columns in team colours with names. The host can drag (pad: pick, then move) a
     person to the other team, or press SHUFFLE; AUTO BALANCE is the default. 1 vs All modes show "IT: ..." here (4.2).
     The artillery mode shows squad names here.
-- **Ready bar (bottom):** portraits (`scripts/ui/portrait.gd`, already used on results) with the state ring (1.3),
-  "n / N ready", PRACTICE (the host: go now; anyone else: call a vote, then the YES / NO banner), READY ({vote}
-  chip), and the host's START.
+- **Ready bar (bottom):** portraits (`scripts/ui/portrait.gd`, already used on results) with the state ring (1.3)
+  and the name on every portrait (so the grey ones holding things up are named), PRACTICE next to the portraits
+  (the host: go now; anyone else: call a vote, then the YES / NO banner), "n / N ready", HOLD (a repeat's STARTING
+  IN 10 only), the host's START, and READY ({vote} chip) at the far right.
 - **Phone-width / small windows:** not a concern (PC game), but at 1280x720 the right panel drops to 40% and the goal
   lines wrap to 2 lines each, no more.
 
@@ -291,6 +325,23 @@ godot --path . --resolution 640x360 --write-movie clip.ogv --fixed-fps 30 --quit
   every release (if it lived inside `content.pck`, every code release would ship +35 MB). This needs the updater to
   handle a second pack; that's a migration item (5.1, batch 3). Until it does, the fallback still picture shows.
 - **Backup:** the VM keeps the clips in `clips/`; a lost clip is just re-recorded.
+
+**As built (batch 2b, 2026-12-07), replacing the spec above:**
+- **640x360, 12 fps, 12 s, no audio, Ogg Theora at a 550 KB budget** (~330 kbit/s): about 0.5 MB a mode, ~14 MB for
+  all 28. The owner asked about flipbooks (like the kart track sheets) to save space; measured on the same paintball
+  frames, a WebP flipbook needs ~1.9 MB per 12 s for the picture Theora gives at ~0.5 MB (it can't go under ~0.85 MB
+  even at its worst quality), because every flipbook frame is a whole picture and video only stores what changed.
+  Comparison: `smuckodome-shots/clips/paintball_format_compare.jpg`. The flipbook format still exists
+  (`clips/<mode>.sdclip`, `tools/clips.sh --format=webp`) and the player plays either.
+- **Core Godot 4.7 still plays only Theora** (docs: "Playing videos"). H.264 / VP9 / AV1 need a GDExtension (a
+  native build per platform); none is worth it at these sizes.
+- **Shipping:** not in git (`clips/` is gitignored), and no separate `clips.pck`: `tools/pack.gd` puts `clips/*` into
+  `content.pck` when the publishing machine has them. ~14 MB next to a ~330 MB pack that friends re-download whole
+  on every release anyway isn't worth a second updater path yet. `tools/release.sh` warns when clips are missing or
+  stale. The client exports also carry them (export filters), so a fresh install has them.
+- **Recording:** every player is an in-process bot (the host and pretend players flagged `bot`, driven by the mode's
+  `bot_input()` / own AI), `--fixed-fps 12` virtual time, drawing off during the warm-up. ~2-4 min a clip on the VM.
+- Clip settings per mode: `scripts/clips.gd` (BUILTIN / ADDON tables, or META `clip` in an add-on), `rev` included.
 
 ### 3.5 The pipeline
 - `tools/clips.sh [mode ...] [--stale] [--all]` runs the **clip lab** per mode: `--lab=clip --mode=<id> --clip-out=...`
@@ -431,11 +482,13 @@ Batch sizes are agents working at once. Each batch ends with `tools/test_changed
      replacing pregame_hud.gd), ready rules, the group practice (host call, practice vote, end-practice vote, the
      cap, everyone back to the screen), soft clock, acting host, joiners, spectators, pad navigation. Coordinate with
      the rename agent's practice pause menu ("Back to the pre-match" replaces "Start match").
-     Labs: `prematch_ready`, `prematch_most_ready`, `prematch_practice_host`, `prematch_practice_vote` (passes with
-     more than half, fails on time, cooldown), `prematch_practice_return` (host, end vote, cap: everyone back, nobody
-     ready), `prematch_join`, `prematch_afk`, `prematch_net` (a real `--join` client: sees a host change, votes
-     practice, comes back, readies), `prematch_pad` (the whole screen with pad events only). The old `pregame_*` labs are renamed or
-     rewritten, not dropped.
+     Labs: `prematch_ready`, `prematch_most_ready`, `prematch_practice_host`, `prematch_practice_vote` (fails early,
+     one per visit, passes on the votes cast with 2 yes), `prematch_practice_return` (Back to settings; the vote
+     straight into the match), `prematch_join`, `prematch_afk`, `prematch_net` (a real `--join` client: sees a host
+     change, readies, votes practice, votes to start), `prematch_pad` (the whole screen with pad events only),
+     `prematch_repeat` (STARTING IN 10, AWAY, back on input), `prematch_hold`, `prematch_away` (team balance without
+     the AWAY), `prematch_restart` (a setting change restarts the countdown at 10, nobody un-readied). The old
+     `pregame_*` labs are renamed or rewritten, not dropped.
    - **2b, the clip pipeline:** `scripts/clip_lab.gd`, `tools/clips.sh` (`--stale`, `--all`, `--sheet`), the ffmpeg
      step, `clips/manifest.json`, `clips.pck` in `tools/pack.gd` + the client loading it + the updater fetching it, the
      VideoStreamPlayer panel with the still-picture fallback. Pilot: 3 clips (paintball, kart, FIL). Lab:

@@ -1825,6 +1825,12 @@ func hud() -> Dictionary:
 	return h
 
 
+## Records (scripts/records.gd): the most eliminations and the most hits in one match.
+func records_stats() -> Dictionary:
+	return {"outs": {"label": "Most outs in a match", "fmt": "int", "suffix": " outs", "by": outs_by},
+		"hits": {"label": "Most hits in a match", "fmt": "int", "suffix": " hits", "by": tags}}
+
+
 func results_text() -> String:
 	var lines: Array = ["BACKYARD PAINTBALL", ""]
 	if _winner == 0 or _winner == 1:

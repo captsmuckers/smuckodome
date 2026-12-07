@@ -1,22 +1,22 @@
 extends RefCounted
-## SENTAI: practice, then the real match, with real --join clients (lab.sh pregame_sentai_*; scripts/pregame.gd
-## lab_tick hands these labs here). Owner playtest 2026-12-06 on the dedicated server: "We tried to play and the
+## SENTAI: practice, then the pre-match screen again, then the real match, with real --join clients (lab.sh
+## prematch_sentai_*; scripts/prematch.gd lab_tick hands these labs here). Owner playtest 2026-12-06 on the dedicated server: "We tried to play and the
 ## game ended immediately. Practice works." The round machine picked the kaiju in server_start, before game.gd
 ## spawned the people's bodies: with BOTS OFF there was nobody to pick (no kaiju = the squad wins at once), with
 ## BOTS ON it was always a filler bot. Practice "worked" because its restart picked again with everyone there.
 ##
-##   pregame_sentai_2      2 people (the host + 1 client), BOTS ON;  practice ends by the host's Start match
-##   pregame_sentai_4      4 people (the host + 3 clients), BOTS ON;  practice ends with everyone READY
-##   pregame_sentai_2_off  2 people, BOTS OFF; everyone READY
-##   pregame_sentai_4_off  4 people, BOTS OFF; the host's Start match
+##   prematch_sentai_2      2 people (the host + 1 client), BOTS ON;  the host's Back to the pre-match, then START
+##   prematch_sentai_4      4 people (the host + 3 clients), BOTS ON;  everyone votes: MATCH IN 5, the match
+##   prematch_sentai_2_off  2 people, BOTS OFF; everyone votes: MATCH IN 5, the match
+##   prematch_sentai_4_off  4 people, BOTS OFF; the host's Back to the pre-match, then START
 ## Each: the yard, the clients join (real ENet peers, not --bot), the yard loads SENTAI (as a vote would), the
-## host calls practice and starts; practice must run (a kaiju, heroes, no restart loop); then the real match must
+## host calls practice; practice must run (a kaiju, heroes, no restart loop); then the real match must
 ## have a kaiju (a person when BOTS are off), every person in a role, last 30 s, and end on a real win condition
 ## (the city falls: _check_end), then the results.
 
 const Bots = preload("res://scripts/bots.gd")
 
-var pg    # scripts/pregame.gd
+var pg    # scripts/prematch.gd
 var game
 var clock := 0.0
 var wall0 := 0
@@ -34,9 +34,9 @@ var by_host := true
 func _init(p) -> void:
 	pg = p
 	game = p.game
-	people = 4 if Net.lab.begins_with("pregame_sentai_4") else 2
+	people = 4 if Net.lab.begins_with("prematch_sentai_4") else 2
 	bots_on = not Net.lab.ends_with("_off")
-	by_host = Net.lab in ["pregame_sentai_2", "pregame_sentai_4_off"]
+	by_host = Net.lab in ["prematch_sentai_2", "prematch_sentai_4_off"]
 	wall0 = Time.get_ticks_msec()
 	log["people"] = people
 	log["bots"] = "on" if bots_on else "off"
@@ -62,10 +62,9 @@ func tick(dt: float) -> void:
 				game.request_mode("sentai")   # (what the yard's vote does)
 				step = 2
 				_t = 0.0
-		2:   # the pre-game: the host calls practice and starts
+		2:   # the pre-match screen: the host calls practice (everyone goes in)
 			if game.mode_id == "sentai" and game._state == "intro" and _t > 1.0:
 				pg.ask(1, "practice")
-				pg.ask(1, "start")
 				step = 3
 				_t = 0.0
 		3:   # practice runs
@@ -76,14 +75,26 @@ func tick(dt: float) -> void:
 					log["practice_restarts"] = pg.restarts
 					log["practice_phase"] = m.phase
 					if by_host:
-						pg.ask(1, "start")   # the pause menu's START MATCH
+						pg.ask(1, "back")   # the pause menu's Back to settings
+						step = 35
 					else:
 						for pid in Net.players:
-							pg.ask(pid, "ready")   # V / Y, everyone
-					step = 4
+							pg.ask(pid, "practice_end")   # V / Y, everyone: MATCH IN 5, then the match
+						step = 4
 					_t = 0.0
 			elif _t > 20.0:
 				_fail("practice never started")
+		35:   # BACK IN 3..1, the screen again: start
+			if game._state == "intro" and not pg.practicing and pg.post_practice and _t > 0.5:
+				if by_host:
+					pg.ask(1, "start")
+				else:
+					for pid in Net.players:
+						pg.ask(pid, "ready")   # V / Y, everyone
+				step = 4
+				_t = 0.0
+			elif _t > 20.0:
+				_fail("never back on the screen")
 		4:   # MATCH IN 5..1, then the same city again for real
 			if pg.post_practice and not pg.practicing and game.mode_id == "sentai" and game._state == "play" and m.phase == "play":
 				log["real_kaiju"] = m.K.size()
@@ -130,7 +141,7 @@ func tick(dt: float) -> void:
 		_fail("timeout at step %d" % step)
 
 
-## (pregame.gd's lab hooks: "go", "countdown", "over", "restart"...)
+## (prematch.gd's lab hooks: "go", "countdown", "over", "restart"...)
 func event(what: String) -> void:
 	var ev: Array = log.get("events", [])
 	ev.append(what)
