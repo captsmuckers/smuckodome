@@ -33,7 +33,7 @@ in this doc and built:**
 - **Visibility:** non-default settings are tags in the title bar; the SETTINGS tab gets a badge when a row
   changes (2).
 
-**Status (2026-12-07): batch 1 (settings schema + store: scripts/prematch_settings.gd, prematch_store.gd) and batch 2a (the screen and flow: scripts/prematch.gd, scripts/ui/prematch_hud.gd, records slot stub scripts/records.gd) are built; batches 2b, 3 and 4 are not.** Originally: design only. This is an approved exception to the diegetic-UI rule
+**Status (2026-12-07): batch 1 (settings schema + store: scripts/prematch_settings.gd, prematch_store.gd) and batch 2a (the screen and flow: scripts/prematch.gd, scripts/ui/prematch_hud.gd, the RECORDS panel on the records store, scripts/records.gd via Net.request_records) are built; batches 2b, 3 and 4 are not.** Originally: design only. This is an approved exception to the diegetic-UI rule
 (`smuckodome-diegetic-ui`: no screen text lines, info lives on machines). The owner asked for this one menu-style
 screen. Everything else stays diegetic, and the screen keeps text short: a goal line, a scoring line and labels.
 

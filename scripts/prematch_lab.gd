@@ -624,6 +624,13 @@ func _shot_lab() -> void:
 			game.hud.prematch_hud._set_left("map")
 		if args.has("--shot-more") and game.hud != null:
 			game.hud.prematch_hud._toggle_more()
+		if args.has("--shot-records"):   # (screenshots only: a made-up summary in the store's shape, to show the layout)
+			Net._c_records(game.mode_id, {"mode": game.mode_id, "level": "",
+				"personal": [{"id": "best", "label": "Highest floor", "value": "FLOOR 6", "note": "", "rank": 2},
+					{"id": "wins", "label": "Wins", "value": "4", "note": "", "rank": 3}],
+				"server": [{"id": "best", "label": "Highest floor", "rows": [{"rank": 1, "name": "Ann", "value": "THE ROOF", "note": "", "you": false},
+					{"rank": 2, "name": "Smucko", "value": "FLOOR 6", "note": "", "you": true}, {"rank": 3, "name": "Bob", "value": "FLOOR 5", "note": "", "you": false}]}],
+				"last_mvp": {"label": "MVP", "name": "Cat", "value": "FLOOR 7", "when": 0, "ago": "2 h ago"}})
 		_next()
 	if pg.pv_t > 0.0:
 		pg.pv_t = maxf(pg.pv_t, 11.0)

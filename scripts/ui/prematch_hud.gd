@@ -7,7 +7,8 @@ extends Control
 ##                  paintball: the map's picture), the goal line (★, card "goal") and the scoring line (●, card
 ##                  "score", else the card's how line that says how you win; {rounds}-style tokens are filled
 ##                  from the settings), MORE: the how-to-play lines + tip and the RECORDS panel
-##                  (scripts/records.gd Records.summary(mode_id, peer)).
+##                  (scripts/records.gd: Net.request_records(mode, level) -> Net.records_received; kart passes
+##                  the selected track as the level, for its per-track times).
 ##   right, tabbed  CONTROLS (card "controls" rows [token, action] / "controls_pad"; else read from the card's
 ##                  lines; KB+M / PAD previews the other device), SETTINGS (scripts/prematch_settings.gd rows: the
 ##                  host / acting host steps ◀ value ▶, everyone else sees the value and can suggest; MAP is
@@ -31,7 +32,6 @@ const LevelClip = preload("res://scripts/ui/level_clip.gd")
 const Portrait = preload("res://scripts/ui/portrait.gd")
 const S = preload("res://scripts/prematch_settings.gd")
 const MapVote = preload("res://scripts/map_vote.gd")
-const Records = preload("res://scripts/records.gd")
 const Registry = preload("res://scripts/registry.gd")
 const DARK := Color(0.08, 0.06, 0.14, 0.92)
 const DARK2 := Color(0.13, 0.1, 0.22, 0.95)
@@ -293,15 +293,21 @@ func _build_left(mid: HBoxContainer) -> void:
 	_more_how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_more_how.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(_more_how)
-	# RECORDS slot (scripts/records.gd: personal best, server record, last match MVP)
+	# RECORDS (scripts/records.gd: your bests, the server's top entries, the last match's MVP)
 	var rp := _panel(DARK2, 10, 2, UI.YELLOW)
 	rp.name = "Records"
 	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mh.add_child(rp)
+	var rsc := ScrollContainer.new()
+	rsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rp.add_child(rsc)
 	_rec_rows = VBoxContainer.new()
-	_rec_rows.add_theme_constant_override("separation", 6)
-	rp.add_child(_rec_rows)
+	_rec_rows.add_theme_constant_override("separation", 4)
+	_rec_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rsc.add_child(_rec_rows)
+	Net.records_received.connect(func(mid, _sum):
+		if mid == _mode:
+			_fill_records())
 	_goal = _label(16, UI.CREAM, true, 6)
 	_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_goal.max_lines_visible = 3
@@ -609,7 +615,8 @@ func _show_screen(h: Dictionary) -> void:
 		_teams_sig = ""
 		_show_adv = false
 		_set_bg(mid)
-		_fill_records()
+		_rec_level = "?"
+		_ask_records()
 	var pm: Dictionary = _h
 	var me := _me()
 	var spect := Net.spectating
@@ -630,6 +637,7 @@ func _show_screen(h: Dictionary) -> void:
 	if not _tab_map.visible and _left_view == "map":
 		_set_left("play")
 	_show_clip(mid, pm)
+	_ask_records()
 	# right
 	_rtabs.teams.visible = pm.has("teams")
 	if _rtab == "teams" and not pm.has("teams"):
@@ -767,11 +775,39 @@ func _toggle_more() -> void:
 		if card.has("tip"):
 			lines.append("\nTIP  " + _fill(str(card.tip), {}))
 		_more_how.text = "\n".join(PackedStringArray(lines))
-		_fill_records()
+		_ask_records(true)
 	_more_btn.text = "BACK TO THE CLIP" if _more.visible else "MORE: HOW TO PLAY & RECORDS"
 
 
-## The RECORDS slot (scripts/records.gd, another agent's store): your best, the server record, last match MVP.
+var _rec_level := "?"
+
+
+## Ask the server for this game's records (scripts/records.gd via Net.request_records). Kart: the selected
+## track (my MAP pick, else the vote's leader; a cup or ROTATION has no single track: "") as the level, so its
+## per-track race times show.
+func _ask_records(force := false) -> void:
+	if _mode == "" or not multiplayer.has_multiplayer_peer():
+		return
+	var level := _records_level()
+	if level == _rec_level and not force:
+		return
+	_rec_level = level
+	Net.request_records(_mode, level)
+	_fill_records()
+
+
+func _records_level() -> String:
+	if _mode != "kart":
+		return ""
+	var mv: Dictionary = _h.get("maps", {})
+	var pick := str(mv.get("v", {}).get(_me(), mv.get("v", {}).get(str(_me()), "")))
+	if pick == "":
+		pick = str(mv.get("lead", mv.get("cur", "")))
+	var KartRace = load("res://scripts/modes/kart_race.gd")
+	return pick if KartRace.TRACK_IDS.has(pick) else ""
+
+
+## The RECORDS panel from the last summary the server sent (Net.records[mode]).
 func _fill_records() -> void:
 	for c in _rec_rows.get_children():
 		_rec_rows.remove_child(c)
@@ -779,18 +815,57 @@ func _fill_records() -> void:
 	var head := _label(15, UI.YELLOW)
 	head.text = "RECORDS"
 	_rec_rows.add_child(head)
-	var rec: Dictionary = Records.summary(_mode, _me())
-	for k in [["best", "YOUR BEST"], ["server", "SERVER RECORD"], ["mvp", "LAST MATCH MVP"]]:
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 0)
-		var a := _label(11, UI.MUTED)
-		a.text = k[1]
-		row.add_child(a)
-		var b := _label(15, UI.CREAM)
-		var val = rec.get(k[0], "")
-		b.text = str(val) if str(val) != "" else "—"
-		row.add_child(b)
-		_rec_rows.add_child(row)
+	var rec: Dictionary = Net.records.get(_mode, {})
+	if rec.is_empty():
+		_rec_rows.add_child(_rec_line("", "—"))
+		return
+	_rec_rows.add_child(_rec_head("YOURS"))
+	var mine: Array = rec.get("personal", [])
+	if mine.is_empty():
+		_rec_rows.add_child(_rec_line("", "—"))
+	for st in mine:
+		var v := str(st.get("value", ""))
+		if str(st.get("note", "")) != "":
+			v += "  " + str(st.note)
+		if int(st.get("rank", 0)) > 0:
+			v += "  #%d" % int(st.rank)
+		_rec_rows.add_child(_rec_line(str(st.get("label", "")), v))
+	for tb in rec.get("server", []):
+		_rec_rows.add_child(_rec_head("SERVER: " + str(tb.get("label", "")).to_upper()))
+		var rows: Array = tb.get("rows", [])
+		for r in rows.slice(0, 3):
+			var l := _rec_line("%d. %s" % [int(r.get("rank", 0)), str(r.get("name", ""))], str(r.get("value", "")) + ("  " + str(r.note) if str(r.get("note", "")) != "" else ""))
+			if bool(r.get("you", false)):
+				l.modulate = UI.YELLOW
+			_rec_rows.add_child(l)
+		if rows.is_empty():
+			_rec_rows.add_child(_rec_line("", "—"))
+	_rec_rows.add_child(_rec_head("LAST MATCH " + str(rec.get("last_mvp", {}).get("label", "MVP"))))
+	var mvp: Dictionary = rec.get("last_mvp", {})
+	if mvp.is_empty():
+		_rec_rows.add_child(_rec_line("", "—"))
+	else:
+		_rec_rows.add_child(_rec_line(str(mvp.get("name", "")), "%s  %s" % [str(mvp.get("value", "")), str(mvp.get("ago", ""))]))
+
+
+func _rec_head(t: String) -> Label:
+	var a := _label(11, UI.MUTED)
+	a.text = t
+	return a
+
+
+func _rec_line(name: String, value: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var a := _label(13, UI.CREAM, false)
+	a.text = name
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	a.clip_text = true
+	h.add_child(a)
+	var b := _label(13, UI.CREAM)
+	b.text = value
+	h.add_child(b)
+	return h
 
 
 # ------------------------------------------------------------------ background and the clip
