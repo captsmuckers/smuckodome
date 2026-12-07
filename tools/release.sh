@@ -14,6 +14,10 @@ rm -rf "$OUT"
 mkdir -p "$OUT/server" "$OUT/client/windows" "$OUT/client/linux"
 printf '%s' "$V" > version.txt
 trap 'rm -f version.txt' EXIT
+# Gameplay clips (scripts/clips.gd) aren't in git: the pack carries whatever clips/ holds here. A warning only.
+STALE=$(godot --headless --path . -- --clip-plan 2>/dev/null | awk '$1=="CLIP" && $4=="1" {printf "%s ", $2}')
+[ -f clips/manifest.json ] || echo "WARNING: no clips/ here: this release ships without gameplay clips (still pictures). tools/clips.sh records them."
+[ -n "$STALE" ] && echo "Clips missing or stale (still pictures until re-recorded: tools/clips.sh --stale): $STALE"
 godot --headless --path . -s tools/pack.gd -- --out="$OUT/server/content.pck" --version="$V" 2>&1 | grep -E "Packed|ERROR"
 godot --headless --path . --export-release "Windows" "$OUT/server/SmuckoDome.exe" 2>&1 | grep -E "ERROR|error" || true
 godot --headless --path . --export-release "Linux" "$OUT/client/linux/SmuckoDome.x86_64" 2>&1 | grep -E "ERROR|error" || true
