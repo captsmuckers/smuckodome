@@ -45,8 +45,7 @@ const META := {
 		"tip": "A grenade rolling back downhill is still your grenade, and still your fault.",
 		"team": "Free-for-all",
 	},
-	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6",
-		"art_guard", "art_practice", "art_empty"],
+	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6", "art_guard", "art_practice", "art_empty"],
 	# Match settings, in the pre-match screen's schema (docs/designs/prematch_screen.md 4.1). Read with opt(id):
 	# the framework's mode.setting(id) once it exists, else `--set=id=value`, else the default here.
 	"settings": [
