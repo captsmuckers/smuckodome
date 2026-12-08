@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ccr741r1eqv7o"
-path="res://.godot/imported/Barrel_C.glb-909f8fd317c5be0badccf39532de289d.scn"
+uid="uid://s16wvm61x5to"
+path="res://.godot/imported/tableCross.glb-2628f805dff571fe3df8fb6bf162ac00.scn"
 
 [deps]
 
-source_file="res://models/kaykit_proto/Barrel_C.glb"
-dest_files=["res://.godot/imported/Barrel_C.glb-909f8fd317c5be0badccf39532de289d.scn"]
+source_file="res://models/furniture/tableCross.glb"
+dest_files=["res://.godot/imported/tableCross.glb-2628f805dff571fe3df8fb6bf162ac00.scn"]
 
 [params]
 

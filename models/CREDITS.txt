@@ -45,7 +45,7 @@ Pack conversions: OBJ+MTL -> .glb (material colours only) and .gltf -> .glb with
 geometry unchanged. Triangles per model in brackets.
 
 models/furniture (new ones): "Furniture Kit" (Furniture Pack 1.0) by Kenney, www.kenney.nl (https://opengameart.org/content/furniture-kit), CC0 1.0, 2026-12-08:
-  bathroomCabinet (64), bathroomSink (316), bear (134), bedBunk (580), bookcaseClosed (372), bookcaseClosedDoors (296), bookcaseOpenLow (184), books (62), cabinetBedDrawer (182), cabinetBedDrawerTable (140), cabinetTelevisionDoors (210), chairCushion (196), deskCorner (250), doorwayFront (156), kitchenBar (76), kitchenCabinet (114), kitchenCabinetDrawer (508), kitchenCabinetUpper (80), kitchenCabinetUpperDouble (234), kitchenCabinetUpperLow (64), kitchenFridgeBuiltIn (268), kitchenFridgeSmall (152), kitchenSink (318), kitchenStoveElectric (338), lampSquareCeiling (60), loungeChairRelax (188), loungeSofaOttoman (84), rugRound (188), rugRounded (204), rugSquare (28), sideTableDrawers (238), tableCloth (144), tableCoffee (124), washerDryerStacked (992)
+  bathroomCabinet (64), bathroomSink (316), bear (134), bedBunk (580), bench (168), benchCushion (196), bookcaseClosed (372), bookcaseClosedDoors (296), bookcaseOpenLow (184), books (62), cabinetBedDrawer (182), cabinetTelevisionDoors (210), deskCorner (250), doorwayFront (156), kitchenBar (76), kitchenBarEnd (152), kitchenCabinet (114), kitchenCabinetDrawer (508), kitchenCabinetUpper (80), kitchenCabinetUpperDouble (234), kitchenCabinetUpperLow (64), kitchenFridgeSmall (152), kitchenSink (318), kitchenStoveElectric (338), lampSquareCeiling (60), loungeChairRelax (188), loungeSofaOttoman (84), rugRound (188), rugRounded (204), rugSquare (28), sideTableDrawers (238), stoolBar (176), tableCloth (144), tableCoffee (124), tableCoffeeGlass (140), tableCoffeeSquare (124), tableCross (178), tableCrossCloth (202), washerDryerStacked (992)
 
 models/house: "Ultimate House Interior Pack" by Quaternius (https://opengameart.org/content/lowpoly-house-interior-pack), CC0 1.0, 2026-12-08:
   Bathroom_Mirror1 (76), Bathroom_Towel (192), Bathroom_WashingMachine (304), Bookshelf (120), Carpet_1 (108), Carpet_2 (98), Carpet_Round (128), Couch_Medium1 (1012), Couch_Medium2 (924), Couch_Small1 (852), Curtains_Single (208), Door_1 (456), Door_4 (920), Door_6 (832), Drawer_1 (404), Drawer_2 (436), Drawer_3 (604), Drawer_4 (464), Drawer_5 (352), Fireplace (360), Houseplant_1 (245), Houseplant_3 (412), Houseplant_4 (316), Houseplant_6 (652), Houseplant_7 (449), Houseplant_8 (310), Kitchen_1Drawers (84), Kitchen_2Drawers (148), Kitchen_3Drawers (212), Kitchen_Cabinet1 (68), Kitchen_Cabinet2 (68), Kitchen_Fridge (404), Kitchen_Oven (524), Kitchen_Sink (444), Light_Ceiling1 (269), Light_Ceiling2 (196), Light_Ceiling3 (820), Light_Ceiling4 (820), Light_Ceiling5 (116), Light_Ceiling6 (112), Light_CeilingSingle (232), Light_Chandelier (972), Light_Floor2 (276), Light_Stand1 (244), Light_Stand2 (244), NightStand_1 (172), NightStand_2 (184), NightStand_3 (272), Shelf_Large (220), Stool (500), Trashcan_Cylindric (380), Trashcan_Large (646), Window_Large1 (252), Window_Large2 (372), Window_Round1 (122), Window_Small1 (112), Window_Small2 (132), Window_Small3 (92)
@@ -66,13 +66,13 @@ models/kaykit_city: "KayKit City Builder Bits 1.0" by Kay Lousberg (https://gith
   car_hatchback (1194), car_sedan (1222), car_stationwagon (1234)
 
 models/kaykit_proto: "KayKit Prototype Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Prototype-Bits-1.0), CC0 1.0, 2026-12-08:
-  Barrel_A (384), Barrel_B (384), Barrel_C (384), Box_A (56), Box_B (80), Box_C (98), Pallet_Large (132), Pallet_Small (132), Pallet_Small_Decorated_A (1668), Pallet_Small_Decorated_B (3130)
+  Box_A (56), Box_B (80), Box_C (98), Pallet_Large (132), Pallet_Small (132)
 
 models/kaykit_halloween: "KayKit Halloween Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0), CC0 1.0, 2026-12-08:
   lantern_hanging (472), lantern_standing (264)
 
 models/survival (new ones): "Survival Kit" by Kenney (https://opengameart.org/content/survival-kit), CC0 1.0, 2026-12-08:
-  bottle-large (96), chest (322), structure-floor (164), structure-metal-floor (352), tool-axe (84), tool-hammer (52), tool-pickaxe (74), tool-shovel (124), workbench-grind (232), workbench (236)
+  bottle-large (96), chest (322), tool-axe (84), tool-hammer (52), tool-pickaxe (74), tool-shovel (124), workbench-grind (232), workbench (236)
 
 models/factory: "Factory Kit" by Kenney (https://opengameart.org/content/factory-kit), CC0 1.0, 2026-12-08:
   door-wide-closed (22), pipe-large-valve (456)

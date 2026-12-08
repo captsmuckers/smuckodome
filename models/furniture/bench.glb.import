@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bv3ccspk257vf"
-path="res://.godot/imported/structure-metal-floor.glb-541759bd0639a62c67c4c6c4487237ed.scn"
+uid="uid://riie73eptm2i"
+path="res://.godot/imported/bench.glb-0476d793bba23b3d73a48abe04a0edb8.scn"
 
 [deps]
 
-source_file="res://models/survival/structure-metal-floor.glb"
-dest_files=["res://.godot/imported/structure-metal-floor.glb-541759bd0639a62c67c4c6c4487237ed.scn"]
+source_file="res://models/furniture/bench.glb"
+dest_files=["res://.godot/imported/bench.glb-0476d793bba23b3d73a48abe04a0edb8.scn"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://byutlweepvt4f"
-path="res://.godot/imported/chairCushion.glb-fa1b0467644f7120fbe6df010419e456.scn"
+uid="uid://duq18ut0wxk2v"
+path="res://.godot/imported/benchCushion.glb-d6fba41a4eea92643a0ce5310d2a3d13.scn"
 
 [deps]
 
-source_file="res://models/furniture/chairCushion.glb"
-dest_files=["res://.godot/imported/chairCushion.glb-fa1b0467644f7120fbe6df010419e456.scn"]
+source_file="res://models/furniture/benchCushion.glb"
+dest_files=["res://.godot/imported/benchCushion.glb-d6fba41a4eea92643a0ce5310d2a3d13.scn"]
 
 [params]
 

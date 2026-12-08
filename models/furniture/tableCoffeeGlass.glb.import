@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bapeqmucu13kw"
-path="res://.godot/imported/Barrel_B.glb-71e4dede49342e4a9e504e91da8915f8.scn"
+uid="uid://doptq0pvlk1pk"
+path="res://.godot/imported/tableCoffeeGlass.glb-46adfce034e68b7271e43c6fbc9ef33c.scn"
 
 [deps]
 
-source_file="res://models/kaykit_proto/Barrel_B.glb"
-dest_files=["res://.godot/imported/Barrel_B.glb-71e4dede49342e4a9e504e91da8915f8.scn"]
+source_file="res://models/furniture/tableCoffeeGlass.glb"
+dest_files=["res://.godot/imported/tableCoffeeGlass.glb-46adfce034e68b7271e43c6fbc9ef33c.scn"]
 
 [params]
 

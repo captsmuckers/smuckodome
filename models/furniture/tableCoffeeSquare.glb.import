@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://fxvwcdl3tewx"
-path="res://.godot/imported/Pallet_Small_Decorated_A.glb-5f02b377fdc0d228ad021613186417ed.scn"
+uid="uid://big5tbdxeumjd"
+path="res://.godot/imported/tableCoffeeSquare.glb-a8a0e988cfb91c4129b293f785943402.scn"
 
 [deps]
 
-source_file="res://models/kaykit_proto/Pallet_Small_Decorated_A.glb"
-dest_files=["res://.godot/imported/Pallet_Small_Decorated_A.glb-5f02b377fdc0d228ad021613186417ed.scn"]
+source_file="res://models/furniture/tableCoffeeSquare.glb"
+dest_files=["res://.godot/imported/tableCoffeeSquare.glb-a8a0e988cfb91c4129b293f785943402.scn"]
 
 [params]
 

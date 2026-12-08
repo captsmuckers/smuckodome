@@ -42,50 +42,75 @@ var _below: Array = []        # [Rect2, top] of floor boxes (a raised box restin
 # ------------------------------------------------------------------ the catalogue
 
 ## What fills a perch box, per room (THEMES order). fill() keeps the ones whose shape fits the box.
+## POOL: against a wall (counter runs, appliances, washers, bookcases, wardrobes, tool chests);
+## MID_POOL: standing free in the room (an island, a table, a trunk, a crate pile): nothing that belongs on a wall.
 const POOL := [
 	# garage
-	["survival/workbench", "survival/workbench-grind", "kaykit_kitchen/kitchentable_A", "house/Kitchen_3Drawers",
-		"house/Kitchen_2Drawers", "props/shelf-tall", "kaykit_dungeon/crates_stacked", "kaykit_dungeon/box_large",
-		"survival/box-large", "kaykit_proto/Box_A", "kaykit_proto/Box_B", "kaykit_proto/Barrel_A", "kaykit_proto/Barrel_B",
-		"props/tires", "kaykit_kitchen/fridge_B", "kaykit_proto/Pallet_Small_Decorated_A", "kaykit_dungeon/barrel_large",
-		"house/Drawer_5", "kaykit_proto/Box_C"],
+	["survival/workbench", "survival/workbench-grind", "house/Kitchen_3Drawers", "house/Kitchen_2Drawers", "props/shelf-tall",
+		"kaykit_dungeon/crates_stacked", "props/tires", "kaykit_kitchen/fridge_B", "house/Drawer_5", "survival/box-large", "survival/barrel"],
 	# kitchen
 	["kaykit_kitchen/kitchencounter_straight_A", "kaykit_kitchen/kitchencounter_straight_B", "kaykit_kitchen/kitchencounter_sink",
 		"furniture/kitchenCabinet", "furniture/kitchenCabinetDrawer", "furniture/kitchenSink", "furniture/kitchenStoveElectric",
-		"kaykit_kitchen/oven", "kaykit_kitchen/stove_multi", "kaykit_kitchen/fridge_A", "furniture/kitchenFridgeLarge",
-		"house/Kitchen_Cabinet1", "house/Kitchen_Cabinet2", "house/Kitchen_2Drawers", "furniture/kitchenBar",
-		"furniture/kitchenFridgeBuiltIn", "kaykit_kitchen/kitchentable_B", "furniture/tableCloth", "kaykit_kitchen/kitchencabinet",
-		"house/Kitchen_Oven", "furniture/bookcaseClosedDoors"],
+		"kaykit_kitchen/oven", "kaykit_kitchen/fridge_A", "furniture/kitchenFridgeLarge", "house/Kitchen_Cabinet1", "house/Kitchen_Cabinet2",
+		"house/Kitchen_2Drawers", "kaykit_kitchen/kitchencabinet", "house/Kitchen_Oven",
+		"furniture/bookcaseClosedDoors"],
 	# kids' room
-	["kaykit_furniture/cabinet_medium", "kaykit_furniture/cabinet_small", "kaykit_furniture/bed_single_A",
-		"kaykit_furniture/bed_single_B", "furniture/cabinetBedDrawer", "furniture/cabinetBedDrawerTable", "furniture/bookcaseOpenLow",
-		"furniture/bookcaseClosed", "furniture/desk", "props/dresser", "survival/chest", "kaykit_furniture/table_small",
-		"furniture/sideTableDrawers", "kaykit_furniture/table_medium", "furniture/bedSingle",
-		"kaykit_proto/Box_B", "kaykit_dungeon/trunk_small_A", "bricks/round-lq-brick-2x2", "bricks/round-lq-brick-2x4"],
+	["kaykit_furniture/cabinet_medium", "kaykit_furniture/cabinet_small", "kaykit_furniture/bed_single_A", "kaykit_furniture/bed_single_B",
+		"furniture/cabinetBedDrawer", "furniture/bookcaseOpenLow", "furniture/bookcaseClosed", "furniture/desk", "props/dresser",
+		"furniture/sideTableDrawers", "furniture/bedSingle", "furniture/bedBunk"],
 	# laundry
-	["furniture/washer", "furniture/dryer", "furniture/washerDryerStacked", "house/Bathroom_WashingMachine",
-		"kaykit_kitchen/kitchentable_sink", "kaykit_kitchen/kitchentable_A", "furniture/kitchenCabinet", "furniture/kitchenCabinetDrawer",
-		"props/shelf-tall", "furniture/bookcaseClosedDoors", "house/Kitchen_Cabinet1", "kaykit_proto/Box_C", "furniture/bathroomSink",
-		"house/Kitchen_1Drawers", "kaykit_kitchen/kitchencabinet", "furniture/cardboardBoxClosed"],
+	["furniture/washer", "furniture/dryer", "furniture/washerDryerStacked", "house/Bathroom_WashingMachine", "kaykit_kitchen/kitchentable_sink",
+		"furniture/kitchenCabinet", "furniture/kitchenCabinetDrawer", "props/shelf-tall", "furniture/bookcaseClosedDoors", "house/Kitchen_Cabinet1",
+		"furniture/bathroomSink", "house/Kitchen_1Drawers", "kaykit_kitchen/kitchencabinet"],
 	# living room
-	["furniture/loungeSofa", "furniture/loungeSofaLong", "furniture/loungeChair", "furniture/loungeChairRelax",
-		"furniture/tableCoffee", "furniture/cabinetTelevision", "furniture/cabinetTelevisionDoors", "furniture/bookcaseClosedWide",
-		"furniture/bookcaseClosedDoors", "kaykit_furniture/couch", "kaykit_furniture/couch_pillows", "kaykit_furniture/armchair",
-		"kaykit_furniture/cabinet_medium_decorated", "kaykit_furniture/table_low", "house/Drawer_1", "house/Drawer_3",
-		"house/NightStand_3", "props/grandfathers-clock", "house/Couch_Medium1", "furniture/sideTableDrawers", "house/Bookshelf"],
+	["furniture/loungeSofa", "furniture/loungeSofaLong", "furniture/cabinetTelevision", "furniture/cabinetTelevisionDoors", "furniture/bookcaseClosedWide",
+		"furniture/bookcaseClosedDoors", "kaykit_furniture/couch", "kaykit_furniture/couch_pillows", "kaykit_furniture/cabinet_medium_decorated",
+		"house/Drawer_1", "house/Drawer_3", "props/grandfathers-clock", "house/Couch_Medium1", "house/Bookshelf", "house/Fireplace"],
 	# library
 	["furniture/bookcaseClosed", "furniture/bookcaseClosedWide", "furniture/bookcaseClosedDoors", "furniture/bookcaseOpen",
-		"furniture/bookcaseOpenLow", "furniture/desk", "furniture/deskCorner", "kaykit_furniture/shelf_B_large_decorated",
-		"house/Bookshelf", "kaykit_dungeon/table_medium", "kaykit_dungeon/table_long", "house/Drawer_2", "house/Drawer_4",
-		"furniture/sideTableDrawers", "props/grandfathers-clock", "kaykit_furniture/cabinet_medium", "furniture/loungeChair",
-		"house/NightStand_1"],
+		"furniture/bookcaseOpenLow", "kaykit_furniture/shelf_B_large_decorated", "house/Bookshelf", "house/Drawer_2", "house/Drawer_4",
+		"props/grandfathers-clock", "kaykit_furniture/cabinet_medium", "furniture/desk"],
 	# attic
-	["kaykit_dungeon/trunk_large_A", "kaykit_dungeon/trunk_large_B", "kaykit_dungeon/trunk_large_C", "kaykit_dungeon/trunk_medium_A",
-		"kaykit_dungeon/trunk_medium_B", "kaykit_dungeon/trunk_medium_C", "kaykit_dungeon/box_large", "kaykit_dungeon/box_stacked",
-		"kaykit_dungeon/crates_stacked", "kaykit_dungeon/barrel_large", "kaykit_dungeon/keg", "survival/chest", "survival/box-large",
-		"furniture/cardboardBoxClosed", "furniture/cardboardBoxOpen", "props/dresser", "house/Drawer_4", "house/NightStand_2",
-		"furniture/bookcaseClosedDoors", "kaykit_proto/Pallet_Small_Decorated_B"],
+	["kaykit_dungeon/trunk_large_A", "kaykit_dungeon/trunk_large_B", "kaykit_dungeon/trunk_medium_A", "kaykit_dungeon/box_stacked",
+		"kaykit_dungeon/crates_stacked", "kaykit_dungeon/barrel_large", "survival/chest", "furniture/cardboardBoxClosed", "props/dresser",
+		"house/Drawer_4", "house/NightStand_2", "furniture/bookcaseClosedDoors", "sheet:house/Drawer_1"],
 ]
+const MID_POOL := [
+	["kaykit_kitchen/kitchentable_A", "survival/workbench", "kaykit_dungeon/crates_stacked", "kaykit_dungeon/box_large", "survival/box-large",
+		"props/tires", "survival/barrel", "kaykit_dungeon/barrel_large", "survival/box", "house/Kitchen_3Drawers"],
+	["kaykit_kitchen/kitchentable_A", "kaykit_kitchen/kitchentable_B", "furniture/kitchenBar", "furniture/tableCloth",
+		"kaykit_kitchen/kitchencounter_straight_A", "kaykit_kitchen/table_round_A", "furniture/table", "furniture/tableCross",
+		"furniture/tableCrossCloth", "furniture/kitchenBarEnd", "kaykit_kitchen/table_round_A_small", "kaykit_kitchen/chair_stool",
+		"furniture/stoolBar", "house/Kitchen_1Drawers", "house/Trashcan_Cylindric"],
+	["kaykit_furniture/table_small", "kaykit_furniture/table_medium", "survival/chest", "kaykit_dungeon/trunk_small_A",
+		"bricks/round-lq-brick-2x2", "bricks/round-lq-brick-2x4", "furniture/bedSingle", "kaykit_furniture/bed_single_A"],
+	["kaykit_kitchen/kitchentable_A", "kaykit_kitchen/kitchentable_B", "furniture/cardboardBoxClosed", "house/Trashcan_Large",
+		"furniture/washer", "furniture/dryer", "furniture/cardboardBoxOpen", "kaykit_proto/Box_C", "house/Trashcan_Cylindric",
+		"house/Kitchen_1Drawers", "kaykit_kitchen/kitchentable_sink", "furniture/bench"],
+	["furniture/tableCoffee", "furniture/tableCoffeeSquare", "furniture/tableCoffeeGlass", "kaykit_furniture/table_low",
+		"furniture/loungeSofaOttoman", "kaykit_furniture/table_medium", "furniture/sideTableDrawers", "furniture/sideTable", "house/NightStand_1",
+		"house/NightStand_3", "house/Drawer_1", "kaykit_furniture/cabinet_small", "furniture/benchCushion", "kaykit_furniture/pillow_B",
+		"furniture/loungeChair", "kaykit_furniture/armchair"],
+	["kaykit_dungeon/table_medium", "kaykit_dungeon/table_long", "furniture/desk", "furniture/table", "furniture/loungeChair",
+		"furniture/bookcaseClosedWide", "furniture/bookcaseClosed", "house/NightStand_2", "house/Drawer_2", "house/Drawer_4",
+		"kaykit_furniture/cabinet_medium", "kaykit_dungeon/stool", "furniture/sideTableDrawers", "house/Bookshelf", "furniture/bench"],
+	["kaykit_dungeon/trunk_large_C", "kaykit_dungeon/trunk_medium_B", "kaykit_dungeon/trunk_medium_C", "kaykit_dungeon/box_large",
+		"kaykit_dungeon/keg", "survival/box-large", "furniture/cardboardBoxOpen", "sheet:kaykit_furniture/couch", "sheet:furniture/tableCoffee"],
+]
+## Tall perches on posts (a platform): one real piece of furniture from the floor up to the top (a shelving rack, a
+## pantry, a bunk bed, a bookcase, a wardrobe), never a deck on sticks.
+const PLAT_POOL := [
+	["props/shelf-tall"],
+	["house/Kitchen_Cabinet1", "house/Kitchen_Cabinet2", "kaykit_kitchen/fridge_A"],
+	["furniture/bedBunk", "furniture/bookcaseClosed", "kaykit_furniture/cabinet_medium", "bricks/round-lq-brick-2x2"],
+	["props/shelf-tall", "furniture/washerDryerStacked", "furniture/bookcaseClosedDoors", "house/Kitchen_Cabinet1"],
+	["furniture/bookcaseClosedWide", "house/Bookshelf", "furniture/bookcaseClosed", "furniture/bookcaseClosedDoors"],
+	["furniture/bookcaseClosed", "furniture/bookcaseClosedWide", "house/Bookshelf", "furniture/bookcaseOpen"],
+	["furniture/bookcaseClosedDoors", "kaykit_dungeon/crates_stacked", "kaykit_dungeon/box_stacked", "kaykit_dungeon/trunk_large_A"],
+]
+## Hung perches: a light fixture you can stand on (small), else a real hanging shelf / rack model on chains.
+const HANG_RACK := ["kaykit_proto/Pallet_Large", "kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_B_large", "kaykit_dungeon/shelf_large",
+	"house/Light_Chandelier", "house/Light_Chandelier", "kaykit_dungeon/shelf_large"]
 ## Small things that sit on another box (a box resting on a perch).
 ## The pieces that say which room this is get picked more often when they fit (garage: benches, tool chests,
 ## shelving, tyres; kitchen: counters and appliances; ...).
@@ -114,7 +139,7 @@ const WALL_UNIT := [
 	["furniture/bathroomCabinet", "furniture/kitchenCabinetUpperLow", "kaykit_furniture/shelf_B_large"],
 	["kaykit_furniture/shelf_B_large", "furniture/cabinetTelevision"],
 	["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big"],
-	["kaykit_dungeon/shelf_large", "kaykit_dungeon/floor_wood_large"],
+	["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_B_large"],
 ]
 ## The hand-made pieces' tags (procgen.gd Ctx.v) -> what they are.
 const TAG := {
@@ -122,11 +147,11 @@ const TAG := {
 	"toolchest": ["house/Kitchen_3Drawers", "house/Kitchen_2Drawers", "house/Drawer_5"],
 	"crate": ["kaykit_dungeon/box_large", "survival/box-large", "kaykit_proto/Box_A", "kaykit_dungeon/box_small"],
 	"tires": ["props/tires"],
-	"rack": ["props/shelf-tall", "kaykit_dungeon/crates_stacked"],
+	"rack": ["props/shelf-tall", "house/Kitchen_3Drawers"],
 	"heater": ["qsurvival/PropaneTank"],
 	"counter": ["kaykit_kitchen/kitchencounter_straight_A", "kaykit_kitchen/kitchencounter_straight_B", "kaykit_kitchen/kitchencounter_sink",
 		"furniture/kitchenCabinet", "furniture/kitchenCabinetDrawer", "furniture/kitchenSink"],
-	"pantry": ["house/Kitchen_Cabinet1", "house/Kitchen_Cabinet2", "furniture/kitchenFridgeBuiltIn", "furniture/bookcaseClosedDoors"],
+	"pantry": ["house/Kitchen_Cabinet1", "house/Kitchen_Cabinet2", "furniture/bookcaseClosedDoors"],
 	"hutch": ["furniture/bookcaseClosedDoors", "house/Kitchen_Cabinet2"],
 	"fridge": ["kaykit_kitchen/fridge_A", "furniture/kitchenFridgeLarge", "house/Kitchen_Fridge", "kaykit_kitchen/fridge_B"],
 	"stove": ["kaykit_kitchen/oven", "kaykit_kitchen/stove_multi", "furniture/kitchenStoveElectric", "house/Kitchen_Oven"],
@@ -158,7 +183,7 @@ const TAG := {
 	"trunk": ["kaykit_dungeon/trunk_large_A", "kaykit_dungeon/trunk_large_B", "kaykit_dungeon/trunk_medium_C", "kaykit_dungeon/trunk_large_C"],
 	"trunks": ["kaykit_dungeon/trunk_medium_A", "kaykit_dungeon/trunk_medium_B", "kaykit_dungeon/trunk_small_B"],
 	"boxes": ["kaykit_dungeon/box_stacked", "kaykit_dungeon/crates_stacked", "furniture/cardboardBoxClosed"],
-	"barrel": ["kaykit_proto/Barrel_A", "kaykit_proto/Barrel_B", "kaykit_proto/Barrel_C", "survival/barrel", "kaykit_dungeon/barrel_large"],
+	"barrel": ["survival/barrel", "kaykit_dungeon/barrel_large", "props/tires"],
 }
 ## Models that read right as several side by side (a run of counters) or stacked (crates, a washer on a washer).
 const ROW := {"kaykit_kitchen/kitchencounter_straight_A": 1, "kaykit_kitchen/kitchencounter_straight_B": 1, "furniture/kitchenCabinet": 1,
@@ -170,7 +195,7 @@ const ROW := {"kaykit_kitchen/kitchencounter_straight_A": 1, "kaykit_kitchen/kit
 	"kaykit_dungeon/box_large": 1, "kaykit_dungeon/trunk_large_A": 1, "kaykit_dungeon/trunk_medium_A": 1,
 	"furniture/cardboardBoxClosed": 1, "kaykit_dungeon/floor_wood_large": 1, "kaykit_dungeon/floor_wood_large_dark": 1,
 	"house/Drawer_2": 1, "house/Drawer_4": 1, "furniture/bookcaseClosedWide": 1, "kaykit_kitchen/kitchentable_A": 1,
-	"kaykit_proto/Barrel_A": 1, "kaykit_proto/Barrel_B": 1, "props/tires": 1}
+	"props/tires": 1}
 ## Shallow things that go back to back when the box is deep (a double-sided bookcase, a kitchen island).
 const PAIR := {"furniture/bookcaseClosed": 1, "furniture/bookcaseClosedWide": 1, "furniture/bookcaseOpen": 1, "furniture/bookcaseOpenLow": 1,
 	"furniture/bookcaseClosedDoors": 1, "house/Bookshelf": 1, "props/shelf-tall": 1, "kaykit_kitchen/kitchencounter_straight_A": 1,
@@ -179,23 +204,16 @@ const PAIR := {"furniture/bookcaseClosed": 1, "furniture/bookcaseClosedWide": 1,
 	"furniture/cabinetTelevision": 1, "furniture/cabinetTelevisionDoors": 1, "kaykit_furniture/cabinet_medium": 1, "house/Drawer_1": 1,
 	"house/Drawer_2": 1, "house/Drawer_3": 1, "house/Drawer_4": 1, "furniture/washer": 1, "furniture/dryer": 1,
 	"props/dresser": 1, "furniture/loungeSofa": 1, "kaykit_furniture/couch": 1}
-const STACK := {"bricks/round-lq-brick-2x2": 1, "bricks/round-lq-brick-2x4": 1, "kaykit_proto/Box_A": 1, "kaykit_proto/Box_B": 1, "kaykit_proto/Box_C": 1, "survival/box-large": 1, "survival/box": 1,
+const STACK := {"house/Kitchen_Cabinet1": 1, "house/Kitchen_Cabinet2": 1, "props/shelf-tall": 1, "furniture/bookcaseClosed": 1, "furniture/bookcaseClosedWide": 1, "house/Bookshelf": 1, "furniture/washerDryerStacked": 1, "bricks/round-lq-brick-2x2": 1, "bricks/round-lq-brick-2x4": 1, "kaykit_proto/Box_A": 1, "kaykit_proto/Box_B": 1, "kaykit_proto/Box_C": 1, "survival/box-large": 1, "survival/box": 1,
 	"kaykit_dungeon/box_large": 1, "kaykit_dungeon/box_small": 1, "furniture/cardboardBoxClosed": 1, "furniture/washer": 1,
 	"furniture/dryer": 1, "props/tires": 1, "kaykit_dungeon/trunk_large_A": 1, "kaykit_dungeon/trunk_large_B": 1,
 	"kaykit_dungeon/trunk_medium_A": 1, "kaykit_dungeon/trunk_medium_B": 1, "kaykit_dungeon/trunk_medium_C": 1,
-	"kaykit_dungeon/trunk_small_B": 1, "kaykit_proto/Barrel_A": 1, "kaykit_proto/Barrel_B": 1, "kaykit_proto/Barrel_C": 1,
+	"kaykit_dungeon/trunk_small_B": 1,
 	"kaykit_dungeon/barrel_large": 1, "house/Drawer_5": 1, "kaykit_dungeon/crates_stacked": 1, "furniture/bookcaseOpenLow": 1,
 	"kaykit_kitchen/crate": 1}
 
-## Platforms on posts (deck + frame in one model), and hung decks, per room.
-const PLAT := ["survival/structure-metal-floor", "survival/structure-floor", "survival/structure-floor", "survival/structure-metal-floor",
-	"survival/structure-floor", "survival/structure-floor", "survival/structure-floor"]
-const POST := ["kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large",
-	"kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large_dark"]
 ## Kenney's furniture is pale pine; the living room and the library stain it dark (its "wood" material).
 const STAIN := [null, null, null, null, Color(0.42, 0.26, 0.16), Color(0.34, 0.2, 0.12), null]
-const DECK := ["kaykit_proto/Pallet_Large", "kaykit_dungeon/floor_wood_small", "kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large",
-	"kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large"]
 ## Lamps you can stand on (small hung perches, the "pendant" / "lamp" pieces).
 const LAMP := [["furniture/lampSquareCeiling"], ["house/Light_Ceiling1", "house/Light_Ceiling3", "house/Light_Ceiling4"],
 	["house/Light_Ceiling2", "house/Light_Ceiling6"], ["furniture/lampSquareCeiling", "house/Light_Ceiling4"],
@@ -249,8 +267,8 @@ const WALL_DECO := [
 ## Floor things along the walls (no collider): [model, width, depth, height].
 const FLOOR_DECO := [
 	[["props/tires", 0.9, 0.9, 0.55], ["props/traffic-cone", 0.45, 0.45, 0.6], ["survival/bottle-large", 0.35, 0.35, 0.55], ["qsurvival/PropaneTank", 0.45, 0.45, 0.8],
-		["survival/barrel", 0.6, 0.6, 0.9], ["props/bucket", 0.4, 0.4, 0.45], ["props/skateboard", 0.3, 0.8, 0.14], ["kaykit_proto/Barrel_C", 0.6, 0.6, 0.9],
-		["survival/tool-shovel", 0.3, 0.1, 1.2], ["qsurvival/Can_Red", 0.3, 0.3, 0.35], ["kaykit_city/car_sedan", 4.2, 1.9, 1.5]],
+		["survival/barrel", 0.6, 0.6, 0.9], ["props/bucket", 0.4, 0.4, 0.45], ["props/skateboard", 0.3, 0.8, 0.14], ["kaykit_dungeon/barrel_large", 0.6, 0.6, 0.9],
+		["survival/tool-shovel", 0.3, 0.1, 1.2], ["qsurvival/Can_Red", 0.3, 0.3, 0.35]],
 	[["house/Trashcan_Cylindric", 0.45, 0.45, 0.75], ["kaykit_kitchen/chair_A", 0.5, 0.5, 0.95], ["kaykit_kitchen/chair_B", 0.5, 0.5, 0.95],
 		["house/Houseplant_4", 0.4, 0.4, 0.9], ["kaykit_kitchen/crate", 0.6, 0.45, 0.35], ["kaykit_kitchen/chair_stool", 0.45, 0.45, 0.7],
 		["furniture/trashcan", 0.4, 0.4, 0.7], ["kaykit_kitchen/table_round_A_small", 1.0, 1.0, 0.8]],
@@ -273,18 +291,54 @@ const FLOOR_DECO := [
 		["sheet:house/Drawer_1", 1.2, 0.5, 0.9], ["kaykit_dungeon/box_stacked", 1.0, 0.8, 1.0]],
 ]
 ## Each room's signature pieces (dressing, placed first): [model, width, depth, height, [set beside it]].
-const HERO_DECO := [
-	[["kaykit_city/car_sedan", 1.9, 4.2, 1.5], ["survival/workbench", 2.0, 0.9, 1.0, [["house/Kitchen_3Drawers", 0.7, 0.6, 1.1], ["props/shelf-tall", 0.9, 0.45, 2.0]]],
-		["props/tires", 0.9, 0.9, 0.8]],
-	[["kaykit_kitchen/table_round_A", 1.5, 1.5, 0.85, [["kaykit_kitchen/chair_A", 0.5, 0.5, 0.95], ["kaykit_kitchen/chair_B", 0.5, 0.5, 0.95]]],
-		["kaykit_kitchen/fridge_A", 1.0, 0.8, 2.0]],
-	[["furniture/bedBunk", 1.1, 2.1, 1.9], ["kaykit_furniture/bed_single_B", 1.2, 2.2, 0.8, [["kaykit_furniture/cabinet_small", 0.6, 0.5, 0.6]]]],
-	[["furniture/washer", 0.8, 0.75, 0.9, [["furniture/dryer", 0.8, 0.75, 0.9], ["house/Trashcan_Large", 0.6, 0.6, 0.8]]]],
-	[["kaykit_furniture/couch_pillows", 2.4, 1.0, 1.0, [["house/Light_Floor2", 0.45, 0.45, 1.6], ["kaykit_furniture/armchair", 1.0, 0.9, 0.9]]],
-		["house/Fireplace", 2.2, 0.7, 1.4]],
-	[["furniture/bookcaseClosedWide", 1.8, 0.45, 2.2, [["house/Bookshelf", 1.1, 0.4, 2.2], ["furniture/bookcaseClosed", 1.0, 0.45, 2.2]]],
-		["furniture/desk", 1.6, 0.8, 0.8, [["furniture/chairCushion", 0.5, 0.5, 0.9], ["house/Light_Stand2", 0.5, 0.5, 1.8]]]],
-	[["sheet:kaykit_furniture/couch", 2.2, 0.9, 0.95], ["props/mannequin", 0.55, 0.45, 1.7, [["kaykit_dungeon/trunk_large_B", 1.0, 0.7, 0.7]]]],
+## Each room's furniture groups (dressing, placed first, against a wall, the way a room is laid out):
+## [width along the wall, depth out from it, [[model, w, d, h, along, out (centre), turn, y], ...]]. "rug:" lies flat.
+const GROUPS := [
+	[   # garage: the car parked nose-in; a workbench with its tool chest and shelving; the tyre corner
+		[2.4, 4.6, [["kaykit_city/car_sedan", 1.9, 4.2, 1.5, 0.0, 2.25, 0.0, 0.0]]],
+		[4.2, 1.0, [["survival/workbench", 2.0, 0.9, 1.0, 0.0, 0.5, 0.0, 0.0], ["house/Kitchen_3Drawers", 0.7, 0.6, 1.1, -1.5, 0.35, 0.0, 0.0],
+			["props/shelf-tall", 1.0, 0.45, 2.0, 1.6, 0.25, 0.0, 0.0], ["props/toolbox", 0.5, 0.25, 0.25, 0.4, 0.5, 15.0, 1.0]]],
+		[2.0, 1.0, [["props/tires", 0.9, 0.9, 0.55, -0.5, 0.5, 0.0, 0.0], ["props/tires", 0.9, 0.9, 0.55, -0.5, 0.5, 40.0, 0.55],
+			["props/tires", 0.9, 0.9, 0.55, 0.5, 0.5, 20.0, 0.0], ["props/traffic-cone", 0.4, 0.4, 0.6, 0.95, 0.3, 0.0, 0.0]]],
+	],
+	[   # kitchen: a counter run with the sink, the stove and the fridge; the dining table
+		[5.2, 0.9, [["kaykit_kitchen/kitchencounter_straight_A", 1.0, 0.85, 0.95, -2.05, 0.45, 0.0, 0.0],
+			["kaykit_kitchen/kitchencounter_sink", 1.0, 0.85, 0.95, -1.05, 0.45, 0.0, 0.0], ["kaykit_kitchen/oven", 1.0, 0.85, 0.95, -0.05, 0.45, 0.0, 0.0],
+			["kaykit_kitchen/kitchencounter_straight_B", 1.0, 0.85, 0.95, 0.95, 0.45, 0.0, 0.0], ["kaykit_kitchen/fridge_A", 1.0, 0.8, 2.0, 2.0, 0.42, 0.0, 0.0]]],
+		[2.6, 2.4, [["kaykit_kitchen/table_round_A", 1.4, 1.4, 0.85, 0.0, 1.3, 0.0, 0.0], ["kaykit_kitchen/chair_A", 0.5, 0.5, 0.95, -1.0, 1.3, 90.0, 0.0],
+			["kaykit_kitchen/chair_B", 0.5, 0.5, 0.95, 1.0, 1.3, -90.0, 0.0], ["rug:kaykit_furniture/rug_rectangle_A", 2.6, 2.4, 0.02, 0.0, 1.2, 0.0, 0.0]]],
+	],
+	[   # kids' room: the bed with its nightstand on a rug; the toy corner
+		[2.6, 2.4, [["kaykit_furniture/bed_single_B", 1.2, 2.2, 0.8, 0.0, 1.1, 0.0, 0.0], ["kaykit_furniture/cabinet_small", 0.6, 0.5, 0.6, 1.0, 0.3, 0.0, 0.0],
+			["rug:kaykit_furniture/rug_oval_A", 2.6, 1.6, 0.02, 0.0, 1.6, 90.0, 0.0]]],
+		[2.4, 1.0, [["survival/chest", 0.9, 0.6, 0.6, 0.0, 0.35, 0.0, 0.0], ["furniture/bear", 0.45, 0.35, 0.55, -0.9, 0.4, 20.0, 0.0],
+			["props/rubber-duck", 0.4, 0.4, 0.4, 0.9, 0.5, -30.0, 0.0], ["lunch/windup-robot", 0.35, 0.3, 0.55, 0.0, 0.85, 10.0, 0.0]]],
+	],
+	[   # laundry: washers and dryers in a row with a hamper; the folding table
+		[3.8, 0.8, [["furniture/washer", 0.8, 0.75, 0.9, -1.35, 0.4, 0.0, 0.0], ["furniture/dryer", 0.8, 0.75, 0.9, -0.45, 0.4, 0.0, 0.0],
+			["furniture/washer", 0.8, 0.75, 0.9, 0.45, 0.4, 0.0, 0.0], ["house/Trashcan_Large", 0.6, 0.6, 0.8, 1.4, 0.35, 0.0, 0.0]]],
+		[2.0, 0.9, [["kaykit_kitchen/kitchentable_A", 1.6, 0.8, 0.9, 0.0, 0.45, 0.0, 0.0], ["props/container-bottle", 0.25, 0.25, 0.4, -0.4, 0.4, 0.0, 0.9],
+			["props/hand-wash-bottle", 0.2, 0.2, 0.35, 0.4, 0.4, 0.0, 0.9]]],
+	],
+	[   # living room: sofa, coffee table and lamp on a rug facing the TV; the fireplace with an armchair
+		[3.4, 3.0, [["rug:house/Carpet_1", 3.2, 2.8, 0.02, 0.0, 1.5, 0.0, 0.0], ["kaykit_furniture/couch_pillows", 2.4, 1.0, 1.0, 0.0, 0.5, 0.0, 0.0],
+			["furniture/tableCoffee", 1.2, 0.7, 0.45, 0.0, 1.6, 0.0, 0.0], ["house/Light_Floor2", 0.45, 0.45, 1.6, 1.5, 0.3, 0.0, 0.0],
+			["furniture/cabinetTelevision", 1.6, 0.5, 0.55, 0.0, 2.75, 180.0, 0.0], ["furniture/televisionModern", 1.3, 0.2, 0.8, 0.0, 2.8, 180.0, 0.55]]],
+		[3.0, 1.6, [["house/Fireplace", 2.0, 0.6, 1.3, 0.0, 0.3, 0.0, 0.0], ["kaykit_furniture/armchair", 0.95, 0.9, 0.9, 1.0, 1.25, -30.0, 0.0],
+			["house/Houseplant_1", 0.5, 0.5, 1.2, -1.3, 0.35, 0.0, 0.0]]],
+	],
+	[   # library: a run of bookcases; the reading corner
+		[4.2, 0.5, [["furniture/bookcaseClosedWide", 1.4, 0.45, 2.2, -1.4, 0.25, 0.0, 0.0], ["house/Bookshelf", 1.3, 0.42, 2.2, 0.0, 0.25, 0.0, 0.0],
+			["furniture/bookcaseClosed", 1.4, 0.45, 2.2, 1.4, 0.25, 0.0, 0.0]]],
+		[2.6, 1.8, [["furniture/loungeChair", 0.9, 0.85, 0.9, -0.4, 0.8, 20.0, 0.0], ["house/Light_Stand2", 0.5, 0.5, 1.8, -1.1, 0.35, 0.0, 0.0],
+			["props/globe", 0.6, 0.6, 1.1, 0.9, 0.6, 0.0, 0.0], ["rug:house/Carpet_Round", 2.0, 1.8, 0.02, 0.0, 0.9, 0.0, 0.0]]],
+	],
+	[   # attic: old furniture under dust sheets round a dress form; a pile of boxes and trunks
+		[3.2, 1.2, [["sheet:kaykit_furniture/couch", 2.0, 0.85, 0.95, -0.5, 0.45, 0.0, 0.0], ["props/mannequin", 0.55, 0.45, 1.7, 1.2, 0.5, -20.0, 0.0],
+			["props/mirror", 0.6, 0.15, 1.3, 1.3, 0.12, 0.0, 0.0]]],
+		[2.6, 1.0, [["kaykit_dungeon/box_stacked", 1.0, 0.9, 1.1, -0.7, 0.5, 0.0, 0.0], ["kaykit_dungeon/trunk_large_B", 1.0, 0.7, 0.7, 0.6, 0.4, 0.0, 0.0],
+			["furniture/cardboardBoxOpen", 0.5, 0.45, 0.4, 0.6, 0.4, 15.0, 0.7]]],
+	],
 ]
 const RUGS := [[], ["kaykit_furniture/rug_rectangle_A"], ["kaykit_furniture/rug_oval_A", "kaykit_furniture/rug_rectangle_stripes_A", "furniture/rugRound"],
 	["furniture/rugSquare"], ["house/Carpet_1", "kaykit_furniture/rug_rectangle_stripes_B", "furniture/rugRounded"],
@@ -293,7 +347,7 @@ const RUGS := [[], ["kaykit_furniture/rug_rectangle_A"], ["kaykit_furniture/rug_
 
 # ------------------------------------------------------------------ set-up
 
-const _EXTRA := ["kaykit_city/car_sedan", "kaykit_city/car_stationwagon", "kaykit_city/car_hatchback", "survival/structure-floor",
+const _EXTRA := ["kaykit_city/car_sedan", "kaykit_city/car_stationwagon", "kaykit_city/car_hatchback",
 	"kaykit_furniture/bed_single_A", "kaykit_furniture/bed_single_B", "furniture/bedSingle", "house/Light_Chandelier", "props/towel",
 	"house/Bathroom_Towel", "bricks/round-lq-brick-2x2", "kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B",
 	"props/wall-corkboard", "props/wrench", "props/screwdriver", "props/hand-saw", "survival/tool-hammer", "survival/tool-axe",
@@ -306,7 +360,11 @@ const _EXTRA := ["kaykit_city/car_sedan", "kaykit_city/car_stationwagon", "kayki
 ## Every model the rooms use, as "kit/name".
 static func all_models() -> Array:
 	var out := {}
-	var stack: Array = [POOL, ON_TOP, WALL_UNIT, TAG.values(), DECK, POST, LAMP, SHELF, LIGHT, WALL_DECO, FLOOR_DECO, HERO_DECO, RUGS, SHELF_FILL, _EXTRA]
+	var stack: Array = [POOL, MID_POOL, PLAT_POOL, HANG_RACK, ON_TOP, WALL_UNIT, TAG.values(), LAMP, SHELF, LIGHT, WALL_DECO, FLOOR_DECO, RUGS, SHELF_FILL, _EXTRA]
+	for g in GROUPS:
+		for gr in g:
+			for it in gr[2]:
+				stack.append(str(it[0]).trim_prefix("rug:"))
 	while not stack.is_empty():
 		var a = stack.pop_back()
 		if a is Array:
@@ -639,18 +697,40 @@ func _box(r: Dictionary, v: String) -> void:
 			elif top - y0 < 0.45:
 				pool = [SHELF[th]]
 			var nm := fill(pool, cx, cz, w, d, y0, top, wall, false)
-			if v == "gallery" or top - y0 < 0.45:
+			if v == "gallery":
+				_gallery_cases(cx, cz, w, d, y0, wall)
+			elif top - y0 < 0.45:
 				_brackets(cx, cz, w, d, y0, wall)
 			elif nm == "":
 				pass
 		else:
 			_hang_deck(cx, cz, w, d, top, top - y0)
 		return
-	var pool2: Array = TAG.get(v, POOL[th])
+	# against a wall: the room's wall furniture; out in the room: what stands free there (an island, a table, a trunk)
+	var wall_d: float = minf(minf(cz - d * 0.5 + HZ, HZ - cz - d * 0.5), minf(cx - w * 0.5 + HX, HX - cx - w * 0.5))
+	var pool2: Array = TAG.get(v, POOL[th] if wall_d < 1.2 else MID_POOL[th])
 	var f := _face(cx, cz, w, d)
 	var got := fill(pool2, cx, cz, w, d, 0.0, top, f)
 	if got == "" and pool2 != POOL[th]:
 		fill(POOL[th], cx, cz, w, d, 0.0, top, f)
+
+
+## The free-standing pool when far from the walls (decor for hand pieces' untagged boxes too).
+func _pool_at(cx: float, cz: float, w: float, d: float) -> Array:
+	var wall_d: float = minf(minf(cz - d * 0.5 + HZ, HZ - cz - d * 0.5), minf(cx - w * 0.5 + HX, HX - cx - w * 0.5))
+	return POOL[th] if wall_d < 1.2 else MID_POOL[th]
+
+
+## Under a library gallery: a run of bookcases up to its walkway, when nothing else stands in that strip of floor
+## (else brackets).
+func _gallery_cases(cx: float, cz: float, w: float, d: float, y0: float, wall: Vector2) -> void:
+	var strip := Rect2(cx - w * 0.5, cz - d * 0.5, w, d)
+	for f in foot:
+		var fr := f as Rect2
+		if fr.intersects(strip.grow(-0.05)) and not fr.is_equal_approx(strip):
+			_brackets(cx, cz, w, d, y0, wall)
+			return
+	fill(["furniture/bookcaseClosed", "house/Bookshelf", "furniture/bookcaseClosedWide"], cx, cz, w, d, 0.0, y0 - 0.02, wall, false)
 
 
 ## Little brackets under a wall shelf or a gallery (looks only).
@@ -675,16 +755,10 @@ func _plat(r: Dictionary, v: String) -> void:
 	var f := _face(cx, cz, w, d)
 	if v == "bunk":
 		# a bunk / loft bed: the frame up to the mattress, the bed on top
-		put("survival/structure-floor", Vector3(cx, 0, cz), Vector3(w, top - 0.45, d), 0.0)
-		fill(["kaykit_furniture/bed_single_A", "kaykit_furniture/bed_single_B", "furniture/bedSingle"], cx, cz, w, d, top - 0.55, top, f, true)
+		fill(["furniture/bedBunk"], cx, cz, w, d, 0.0, top, f, true)
 		return
-	# a deck (the theme's planks, the garage's pallet) on four posts
-	put(DECK[th], Vector3(cx, top - 0.25, cz), Vector3(w if w >= d else d, 0.25, d if w >= d else w), 0.0 if w >= d else 90.0)
-	var post: String = POST[th]
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			put(post, Vector3(cx + sx * (w * 0.5 - 0.1), 0, cz + sz * (d * 0.5 - 0.1)), Vector3(0.16, top - 0.25, 0.16), 0.0)
-	placed[post] = int(placed.get(post, 0)) + 1
+	# one real piece of furniture from the floor up to the platform's top (a shelving rack, a pantry, a bookcase)
+	fill(PLAT_POOL[th], cx, cz, w, d, 0.0, top, f)
 
 
 func _hang(r: Dictionary, v: String) -> void:
@@ -702,10 +776,12 @@ func _hang(r: Dictionary, v: String) -> void:
 		put(lamp, Vector3(cx, top - 0.7, cz), Vector3(w, 0.72, d), 0.0)
 		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.04)
 		return
-	if v == "potrack":
-		_hang_deck(cx, cz, w, d, top, 0.25)
+	if maxf(w, d) <= 1.5 and th not in [0, 3]:
+		# small: a light fixture you can stand on
+		put(_pick(LAMP[th]), Vector3(cx, top - 0.7, cz), Vector3(maxf(w, d), 0.72, minf(w, d)), 0.0 if w >= d else 90.0)
+		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.04)
 		return
-	_hang_deck(cx, cz, w, d, top, 0.25)
+	_hang_deck(cx, cz, w, d, top, 0.35 if HANG_RACK[th].contains("Chandelier") else 0.25)
 	if th == 3 and rng.randf() < 0.7:
 		# laundry: towels drying over the edge
 		var nt := maxi(1, int(w / 0.7))
@@ -715,7 +791,12 @@ func _hang(r: Dictionary, v: String) -> void:
 
 ## A deck (theme's planks / pallet) at top on four chains or ropes from the ceiling.
 func _hang_deck(cx: float, cz: float, w: float, d: float, top: float, thick: float) -> void:
-	put(DECK[th], Vector3(cx, top - minf(thick, 0.25), cz), Vector3(maxf(w, d), minf(thick, 0.25), minf(w, d)), 0.0 if w >= d else 90.0)
+	var rack: String = HANG_RACK[th]
+	if rack.contains("Chandelier"):   # (the living room / library: a big chandelier, its crown the perch)
+		put(rack, Vector3(cx, top - 1.0, cz), Vector3(maxf(w, d), 1.0, minf(w, d)), 0.0 if w >= d else 90.0)
+		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.05)
+		return
+	put(rack, Vector3(cx, top - maxf(thick, 0.25), cz), Vector3(maxf(w, d), maxf(thick, 0.25), minf(w, d)), 0.0 if w >= d else 90.0)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_cable(Vector3(cx + sx * (w * 0.5 - 0.1), top, cz + sz * (d * 0.5 - 0.1)), CLEAR - top, CHAIN[th])
@@ -1038,9 +1119,9 @@ func dress() -> void:
 				_wall_items.append([wn, u, 1.6])
 				break
 	# the room's signature pieces first (the car in the garage, the dining table in the kitchen...), then the rest
-	for e in HERO_DECO[th]:
-		for t in 40:
-			if _floor_thing(e):
+	for g in GROUPS[th]:
+		for t in 60:
+			if _group(g):
 				break
 	# wall decor (flat): up to ~9 things, each where nothing climbs that stretch of wall
 	var deco: Array = WALL_DECO[th]
@@ -1071,7 +1152,7 @@ func dress() -> void:
 	var fd: Array = FLOOR_DECO[th]
 	var nf := 0
 	for t in 120:
-		if nf >= 14:
+		if nf >= 5:
 			break
 		var e2: Array = fd[rng.randi() % fd.size()]
 		if int(placed.get(e2[0], 0)) >= MAX_USE:
@@ -1088,7 +1169,7 @@ func dress() -> void:
 			if not _floor_free(rr2, 2.0):
 				continue
 			var y := 3.0
-			put(DECK[th], Vector3(rc2.x, y, rc2.y), Vector3(rw2, 0.08, rd2), 0.0)
+			put("kaykit_kitchen/towelrail", Vector3(rc2.x, y - 0.15, rc2.y), Vector3(rw2, 0.25, 0.2), 0.0)
 			for sx in [-1.0, 1.0]:
 				_cable(Vector3(rc2.x + sx * 0.8, y + 0.08, rc2.y), CLEAR - y - 0.08, CHAIN[th], 0.02)
 			for i in 4:
@@ -1102,7 +1183,7 @@ func dress() -> void:
 	# rugs: one to three, flat (anywhere but over a hatch in the floor)
 	var rg: Array = RUGS[th]
 	if not rg.is_empty():
-		for i in 1 + rng.randi() % 3:
+		for i in rng.randi() % 2:
 			var rw := rng.randf_range(2.6, 4.4)
 			var rd := rng.randf_range(1.8, 3.0)
 			var rc := Vector2(rng.randf_range(-HX + rw * 0.5 + 0.5, HX - rw * 0.5 - 0.5), rng.randf_range(-HZ + rd * 0.5 + 0.5, HZ - rd * 0.5 - 0.5))
@@ -1144,6 +1225,35 @@ func _floor_thing(e: Array) -> bool:
 			put(x[0], Vector3(px.x, 0, px.y), Vector3(x[1], x[3], x[2]), yaw_to(face) + rng.randf_range(-15.0, 15.0))
 			placed[x[0]] = int(placed.get(x[0], 0)) + 1
 			i += 1
+	dressed.append(rr)
+	return true
+
+
+## A furniture group against a random wall where its whole footprint is clear (0.8 m from every perch, climb
+## and hatch, off the other dressing). -> placed?
+func _group(g: Array) -> bool:
+	var walls := ["n", "e", "w", "s"]
+	var wn: String = walls[rng.randi() % 4]
+	var W := float(g[0])
+	var D := float(g[1])
+	var u := _wall_u(wn, W * 0.5 + 0.2)
+	var pc := _wall_point(wn, u, D * 0.5 + 0.05)
+	var ext := Vector2(W, D) if wn in ["n", "s"] else Vector2(D, W)
+	var rr := Rect2(pc - ext * 0.5, ext)
+	if not _floor_free(rr, 0.8):
+		return false
+	var face := _inward(wn)
+	var along := Vector2(-face.y, face.x)
+	# (models already used MAX_USE times elsewhere on the floor are left out of the group)
+	for it in g[2]:
+		var name := str(it[0])
+		var rug := name.begins_with("rug:")
+		name = name.trim_prefix("rug:")
+		if not rug and int(placed.get(name, 0)) >= MAX_USE:
+			continue
+		var q := _wall_point(wn, u, 0.05 + float(it[5])) + along * float(it[4])
+		put(name, Vector3(q.x, float(it[7]) + (0.015 if rug else 0.0), q.y), Vector3(float(it[1]), float(it[3]), float(it[2])), yaw_to(face) + float(it[6]))
+		placed[name] = int(placed.get(name, 0)) + 1
 	dressed.append(rr)
 	return true
 

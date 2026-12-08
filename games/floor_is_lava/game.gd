@@ -178,6 +178,12 @@ const KINDS := {
 	"crate": {"name": "Crate", "size": Vector3(0.8, 0.6, 0.8), "mass": 9.0, "lift": 140.0, "burn": 11.0, "color": Color(0.62, 0.46, 0.28)},
 }
 
+## Floaters' looks: per room (THEMES index) for the garage, and a model for the kinds that were plain boxes.
+const RAFT_LOOK := {0: {"sofa": "kaykit_proto/Pallet_Large", "loveseat": "kaykit_proto/Pallet_Large", "armchair": "survival/box-large",
+	"side": "survival/box", "cushion": "props/tires", "ctable": "kaykit_proto/Pallet_Large"}}
+const RAFT_MODEL := {"tyre": "props/tires", "crate": "kaykit_dungeon/box_large", "cushion": "kaykit_furniture/pillow_A",
+	"towels": "house/Bathroom_Towel"}
+
 ## Furniture per floor, most important first: [kind, x, z, yaw (deg), lift]. The first 4/6/8/10 by head count.
 ## Pieces that would land in a fixture or over a hatch below are skipped (_spawn_floor).
 const FURN := [
@@ -1627,7 +1633,12 @@ func _spawn_piece(kind: String, lp: Vector3, yaw: float, k := 0):
 	var pos := Vector3(lp.x, s.y * 0.5 + 0.02 + lp.y, lp.z)
 	var data := {"parts": [{"size": s, "color": d.get("color", WOOD)}], "mass": d.mass, "fragility": 0.0,
 		"friction": 0.9, "damp": 0.1, "adamp": 0.6, "bounce": 0.0}
-	if d.has("model"):
+	# (the look only: the garage's floaters are its own junk, not living-room furniture; the kinds that had no
+	# model get one; the physics stays the kind's box)
+	var mdl: String = (RAFT_LOOK.get(int(order[k]) if k < order.size() else -1, {}) as Dictionary).get(kind, d.get("model", RAFT_MODEL.get(kind, "")))
+	if mdl != "" and not OLD_LOOK:
+		data["model"] = mdl
+	elif d.has("model"):
 		data["model"] = d.model
 	if d.has("status"):
 		data["status"] = d.status
@@ -2752,9 +2763,12 @@ func _bubbles_tick(dt: float) -> void:
 			"scale": [0.04, 0.08], "blend": "add", "box": Vector3(HX - 0.3, 0.05, HZ - 0.3),
 			"colors": [[0.0, Color(1, 0.85, 0.4, 0)], [0.15, Color(1, 0.7, 0.25, 1)], [0.7, Color(1, 0.35, 0.05, 0.8)], [1.0, Color(0.8, 0.15, 0, 0)]]})
 		add_child(_embers)
-	_embers.emitting = _cl_y > -0.5
+	# (no embers or fire puffs while the lava is just under a floor: they rose through the boards as soft
+	# yellow blobs on the floor above)
+	var under_floor := fposmod(_cl_y, FH) > FH - 1.3
+	_embers.emitting = _cl_y > -0.5 and not under_floor
 	_embers.global_position = Vector3(0, _cl_y + 0.05, 0)
-	if _cl_y <= -0.5:
+	if _cl_y <= -0.5 or under_floor:
 		return
 	_bub_t -= dt
 	if _bub_t > 0.0:
