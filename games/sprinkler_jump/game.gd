@@ -35,10 +35,16 @@ const META := {
 			"Best of 3. After %d s it speeds up every %.1f s; at the buzzer it's two arms, flat out, until one is dry." % [OVERTIME, OT_STEP],
 		],
 		"tip": "A friendly shove right before the arm arrives is just good lawn care.",
+		"score": "Last one dry takes the round. {rounds}. One hit by the arm and you're soaked: out.",
+		"controls": [["{move}", "Move"], ["{jump}", "Jump the arm"], ["{slap}", "Shove someone"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,11,13,0,0,0",
-	"labs": ["sj_jump", "sj_hit", "sj_duck", "sj_match", "sj_grace", "sj_overtime", "sj_big"],
+	"labs": ["sj_jump", "sj_hit", "sj_duck", "sj_match", "sj_grace", "sj_overtime", "sj_big", "sprinkler_jump_settings"],
 }
 
 const ARM_R := 7.0          # arm reach from the hub

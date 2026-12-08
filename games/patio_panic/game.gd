@@ -45,10 +45,16 @@ const META := {
 			"Best of 3. At the buzzer: one safe board per call until one of you is dry.",
 		],
 		"tip": "There's always room on the blue boards. Until you get there.",
+		"score": "Last one dry takes the round. {rounds}. Not on the called colour? Into the pool.",
+		"controls": [["{move}", "Move"], ["{sprint}", "Sprint"], ["{slap}", "Light bump"], ["{jump}", "Jump"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,15,15,0,-1,0",
-	"labs": ["pp_call", "pp_match", "pp_shove", "pp_judge", "pp_overtime", "pp_big"],
+	"labs": ["pp_call", "pp_match", "pp_shove", "pp_judge", "pp_overtime", "pp_big", "patio_panic_settings"],
 }
 
 const T := 2.0               # board size

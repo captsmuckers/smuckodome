@@ -42,10 +42,16 @@ const META := {
 			"Best of 3. Two players: first to %d seats. At the buzzer: one chair left, a last scramble." % POINTS_TO_WIN,
 		],
 		"tip": "The radio doesn't always mean it. Neither does Biscuit.",
+		"score": "Last one sitting takes the round. {rounds}. No seat: out. Sit on a fake-out: launched.",
+		"controls": [["{move}", "Keep moving"], ["{use}", "Sit (when the music stops)"], ["{grab}", "Drag a sitter / a chair / Biscuit"], ["{slap}", "Slap (back)"], ["{jump}", "Stand up"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,15,14,0,0,0",
-	"labs": ["lc_sit", "lc_tug", "lc_twists", "lc_small", "lc_round12", "lc_three", "lc_check", "lc_overtime", "lc_big"],
+	"labs": ["lc_sit", "lc_tug", "lc_twists", "lc_small", "lc_round12", "lc_three", "lc_check", "lc_overtime", "lc_big", "lawn_chairs_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")

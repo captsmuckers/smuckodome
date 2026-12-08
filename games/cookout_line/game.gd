@@ -37,10 +37,16 @@ const META := {
 			"Most points when the clock runs out takes the round. Best of 3.",
 		],
 		"tip": "Any burger in your window is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
+		"score": "Most points at the buzzer: exact burger 2, wrong order 1, burnt 0. {rounds}.",
+		"controls": [["{move}", "Move"], ["{grab}", "Take a bun, topping or patty"], ["{use}", "Stack it on your tray"], ["{slap}", "Throw (the tray into your window)"], ["{jump}", "Jump"]],
 		"team": "Teams",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,21,20,0,0,0.5",
-	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd", "cookout_hands", "cookout_rules"],
+	"labs": ["cookout_judge", "cookout_grill", "cookout_topple", "cookout_window", "cookout_bots", "cookout_crowd", "cookout_hands", "cookout_rules", "cookout_line_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")

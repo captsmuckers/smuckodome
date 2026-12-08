@@ -40,10 +40,17 @@ const META := {
 			"Biggest share of the lawn after 60 s takes the round. Best of 3.",
 		],
 		"tip": "Their stripes look so much better in your colour.",
+		"score": "Biggest share of the lawn at 60 s takes the round. {rounds}. A rammed mower stalls.",
+		"controls": [["{drive}", "Mow"], ["{jump}", "Quick boost"], ["{slap}", "Lunge into a mower"]],
 		"team": "Teams",
 	},
+	"settings": [
+		{"use": "level"},
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,21,19,0,0,1.5",
-	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules", "mow_spawn", "mow_procgen"],
+	"labs": ["mow_paint", "mow_ram", "mow_bots", "mow_rules", "mow_spawn", "mow_procgen", "mow_your_stripes_settings"],
 }
 
 # ------------------------------------------------------------------ tuning
@@ -173,7 +180,7 @@ static func cell_at(pos: Vector3) -> int:
 
 func build_static() -> void:
 	if game == null or game.is_server:
-		level_seed = LevelSeed.pick(game, "mow")   # (here: a practice round's replay_level is still set)
+		level_seed = level_seed_for("mow")   # (the pre-match LEVEL row, round_mode.gd; here: a practice round's replay_level is still set)
 	wall_in(Vector3(-45, -3, -45), Vector3(45, 0, 45))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(90, 1, 90), Vector3(0, -0.5, 0), GRASS)
 	Build.surround(self, Vector3.ZERO, Vector2(HX + 4.0, HZ + 4.0), 37)

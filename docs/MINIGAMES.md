@@ -68,8 +68,16 @@ const META := {
 		"goal": "One sentence: what wins.",
 		"how": ["Three short lines.", "Use placeholders for buttons: {grab} {slap}.", "..."],
 		"tip": "One funny line about ruining it for your friends.",
+		"score": "Last one sitting takes the round. {rounds}. No seat: you're out.",   # pre-match scoring line
+		                           # (~90 chars; {rounds} = the ROUNDS setting's label, BEST OF 3)
+		"controls": [["{move}", "Keep moving"], ["{use}", "Sit"]],   # pre-match CONTROLS rows
+		                           # ("controls_pad": the same for a pad, only if its layout differs)
 		"team": "Free-for-all",
 	},
+	"settings": [                  # pre-match SETTINGS rows (docs/designs/prematch_screen.md 4.1); read with setting(id)
+		{"use": "rounds"},         # ROUNDS 1 / 3 / 5 (round_mode round_count()); 1 vs All: also {"use": "it"};
+		{"use": "bots"},           # procgen: {"use": "level"} + level_seed_for(prefix) (scripts/modes/round_mode.gd)
+	],                             # left out: BOTS only. Add "<id>_settings" to labs (scripts/modes/round_settings_lab.gd)
 	"shot_cam": "0,14,16,0,0,0",   # camera for level.png
 	"labs": [],                    # extra headless tests you wrote (see Testing)
 }

@@ -56,10 +56,16 @@ const META := {
 			"Best of 3. Clock out with 2+ left: OVERTIME, panels come back with %d switches." % OT_SW,
 		],
 		"tip": "Heckling through the glass is encouraged. It's the only thing you can do.",
+		"score": "Last one un-zapped takes the round. {rounds}. Wait 5 s and the panel flips one for you.",
+		"controls": [["{grab}", "Flip the switch you look at"], ["{move}", "Move (behind the glass)"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,8.5,11,0,1,-2",
-	"labs": ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns", "fb_match", "fb_big", "fb_buttons", "fb_overtime", "fb_double"],
+	"labs": ["fb_zap", "fb_safe", "fb_noslap", "fb_wall", "fb_turns", "fb_match", "fb_big", "fb_buttons", "fb_overtime", "fb_double", "fuse_box_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")

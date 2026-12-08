@@ -34,10 +34,16 @@ const META := {
 			"Win: AWAKE to 0 (last bite: 2-4 of you carry the cake to his lap). Lose: DESSERT's clock runs out.",
 		],
 		"tip": "If he grabs your friend, you could save them. Or throw another friend in: %d damage." % int(SNACK_DMG),
+		"score": "Co-op: drain the AWAKE bar to 0 over three courses. DESSERT's clock running out loses.",
+		"controls": [["{move}", "Move"], ["{grab}", "Pick up food / a hose / the PUMP"], ["{slap}", "Hold: wind up, let go: throw"], ["{slap}", "Revive a friend who's DOWN"], ["{use}", "Put the hose down"], ["{jump}", "Jump; grabbed: mash to wriggle free"]],
 		"team": "Co-op",
 	},
+	"settings": [
+		{"use": "bots"},
+		{"id": "difficulty", "label": "DIFFICULTY", "applies": "level", "default": "normal", "choices": [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]], "help": "How much food Big Rick takes: EASY 70%, HARD 135%."},
+	],
 	"shot_cam": "0,9,22,0,4.5,-4",
-	"labs": ["boss_mouth", "boss_mouth_reach", "boss_keg", "boss_tells", "boss_snack", "boss_run", "boss_scale", "boss_scale_16", "boss_leave"],
+	"labs": ["boss_mouth", "boss_mouth_reach", "boss_keg", "boss_tells", "boss_snack", "boss_run", "boss_scale", "boss_scale_16", "boss_leave", "big_rick_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -55,6 +61,7 @@ const WIDE_R := 2.0                       # ... during a WIDE OPEN window (and t
 const HEAD_R := 1.9                       # a hit inside this (but not the mouth) is a boop
 const BOOP := 0.5
 const HP_SCALE := 1.0                     # tune here (boss_run / boss_scale)
+const DIFFICULTY_HP := {"easy": 0.7, "normal": 1.0, "hard": 1.35}   # the pre-match DIFFICULTY row: AWAKE x this
 const ASSIST_R := 1.8                     # a throw whose path passes this close to the mouth gets nudged in
 const ASSIST_K := 0.85
 const FLIP_EVERY := [6.0, 8.0]
@@ -702,8 +709,9 @@ func pname_of(pid: int) -> String:
 ## AWAKE units for a crew of n (a burger is 4 units). The design's 30 + 22 n^0.85 burgers was too much for
 ## 2 players and about right for 4; boss_run / boss_scale (bots) settled on 50 * (n/2)^0.76 burgers:
 ## 2p = 200 units (50 burgers), 4p = 339, 8p = 575, 12p = 780. Bots then win about half their matches.
-static func _hp_for(n: float) -> float:
-	return HP_SCALE * 200.0 * pow(maxf(n, 2.0) / 2.0, 0.76)
+## The DIFFICULTY setting scales it (DIFFICULTY_HP; a change on the pre-match screen reloads the level).
+func _hp_for(n: float) -> float:
+	return HP_SCALE * float(DIFFICULTY_HP.get(str(setting("difficulty")), 1.0)) * 200.0 * pow(maxf(n, 2.0) / 2.0, 0.76)
 
 
 ## Course 1: people still joining (or bots spawning late) raise his HP, keeping the damage already done.

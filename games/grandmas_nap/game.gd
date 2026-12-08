@@ -55,10 +55,18 @@ const META := {
 			"Grandma: you're blind but hear creaks, toys and crashes. {use} opens your eyes, {jump} fakes a snort, {slap} pokes the cane. The clock runs out: you win.",
 		],
 		"tip": "Standing perfectly still in front of Grandma is legal. Being slapped into motion by your cousin is not your fault. The hallway is long, but she can't see it.",
+		"score": "Kids fill the FORT, or Grandma wins at 90 s. {rounds}. Moving in her sight: back to bed.",
+		"controls": [["{move}", "Sneak"], ["{grab}", "Hold at the jar: take a cookie"], ["{sprint}", "Run (noisy)"], ["{use}", "Grandma: open / close your eyes"], ["{jump}", "Grandma: fake snort"], ["{slap}", "Grandma: poke the cane"]],
 		"team": "1 vs All",
 	},
+	"settings": [
+		{"use": "level"},
+		{"use": "it", "label": "GRANDMA", "applies": "level", "choices": [["fair", "FAIR TURNS"], ["random", "RANDOM"]], "help": "Who plays Grandma: fewest turns first, or anyone."},
+		{"use": "rounds", "choices": [[1, "1 ROUND"], [3, "3 ROUNDS"], [5, "5 ROUNDS"]], "help": "Every round has a new IT; points add up over all of them."},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,34,14,0,0,-2",
-	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net", "gn_bots"],
+	"labs": ["gn_seat", "gn_catch", "gn_noise", "gn_run", "gn_win", "gn_scale", "gn_rules", "gn_procgen", "gn_seed_net", "gn_bots", "grandmas_nap_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -284,7 +292,7 @@ func build_static() -> void:
 	Build.hint(self, "KITCHEN", Vector3(14.5, 2.8, -1.5), 34, sign_c, 14.0)
 	Build.hint(self, "HALLWAY", Vector3(-6.0, 2.6, 2.5), 30, sign_c, 12.0)
 	if game == null or game.is_server:
-		_build_level(LevelSeed.pick(game, "gn", {"seeded_labs": PROCGEN_LABS}))
+		_build_level(level_seed_for("gn", {"seeded_labs": PROCGEN_LABS}))   # (the pre-match LEVEL row, round_mode.gd)
 		LevelSeed.send_all(self, level_seed)
 	# (a client builds the seed's parts when the server says which seed: _c_seed)
 

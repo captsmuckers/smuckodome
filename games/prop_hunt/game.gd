@@ -66,10 +66,19 @@ const META := {
 			"All found: the hunters win. Anyone hidden when the clock runs out wins. 3 rounds, IT points.",
 		],
 		"tip": "Three identical lamps in a corner is a lamp shop. Four is a hiding spot.",
+		"score": "Hunters: find every fake. Props: hide till the clock ends. {rounds}. Wrong grabs stun.",
+		"controls": [["{move}", "Move"], ["{use}", "Prop: become what you look at"], ["{grab}", "Prop: lock in place (hunter: grab)"], ["{slap}", "Prop: taunt now"], ["{jump}", "Jump"]],
 		"team": "1 vs All",
 	},
+	"settings": [
+		{"use": "level"},
+		{"use": "it", "label": "HUNTER", "applies": "level", "choices": [["fair", "FAIR TURNS"], ["random", "RANDOM"]], "help": "Who hunts first: fewest turns first, or anyone."},
+		{"use": "rounds", "choices": [[1, "1 ROUND"], [3, "3 ROUNDS"], [5, "5 ROUNDS"]], "help": "Every round has a new IT; points add up over all of them."},
+		{"id": "round_time", "label": "ROUND TIME", "applies": "level", "default": 90, "choices": [[90, "90 S"], [120, "120 S"]], "help": "Each round, with the hunter's head start."},
+		{"use": "bots", "advanced": true},
+	],
 	"shot_cam": "2,24,20,-2,0,-4",
-	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen", "ph_step", "ph_bots"],
+	"labs": ["ph_disguise", "ph_wrong", "ph_tag", "ph_taunt", "ph_hide", "ph_match", "ph_rules", "ph_procgen", "ph_step", "ph_bots", "prop_hunt_settings"],
 }
 
 const Audio = preload("res://scripts/audio.gd")
@@ -564,6 +573,7 @@ func use_target(pos: Vector3, aim: Vector3):
 # ================================================================== round machine hooks
 
 func server_start() -> void:
+	round_time = float(setting("round_time"))   # the pre-match ROUND TIME row (90 / 120 s; labs below may shorten it)
 	match Net.lab:
 		"ph_disguise", "ph_wrong", "ph_tag", "ph_hide", "ph_step": _lab_bots(1)
 		"ph_taunt": _lab_bots(2)
@@ -702,7 +712,7 @@ static func round_seed(match_seed: int, n: int) -> int:
 
 func _new_layout(n: int) -> void:
 	if ph_seed < 0:
-		ph_seed = LevelSeed.pick(game, "ph", {"seeded_labs": PROCGEN_LABS})
+		ph_seed = level_seed_for("ph", {"seeded_labs": PROCGEN_LABS})   # (the pre-match LEVEL row, round_mode.gd)
 	var s := round_seed(ph_seed, n)
 	var g: Dictionary = procgen().generate(s)
 	layout = g["rows"]

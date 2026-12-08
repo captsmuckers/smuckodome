@@ -42,10 +42,16 @@ const META := {
 			"Best of 3, %d s rounds. Level at the buzzer: overtime, the next sale on a blanket wins it." % ROUND_T,
 		],
 		"tip": "It's not stealing. It's a very aggressive negotiation.",
+		"score": "Richest blanket at 60 s takes the round. {rounds}. Rain makes junk soggy (cheaper).",
+		"controls": [["{move}", "Move"], ["{grab}", "Pick up / snatch junk"], ["{slap}", "Slap a carrier / throw"], ["{jump}", "Jump"]],
 		"team": "Free-for-all",
 	},
+	"settings": [
+		{"use": "rounds"},
+		{"use": "bots"},
+	],
 	"shot_cam": "0,15,15,0,0,1",
-	"labs": ["ys_bank", "ys_steal", "ys_match", "ys_check", "ys_overtime", "ys_big"],
+	"labs": ["ys_bank", "ys_steal", "ys_match", "ys_check", "ys_overtime", "ys_big", "yard_sale_settings"],
 }
 
 const ROUND_T := 60.0
