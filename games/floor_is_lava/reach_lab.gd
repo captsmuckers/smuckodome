@@ -12,10 +12,12 @@ extends RefCounted
 ##   side_leap  on a climbing wall: a leap along the wall catches the next panel across how wide a gap
 ##   top_up     at the top of a rope: the highest ledge beside it you get onto (top-out, or lunge and catch)
 ##   top_out_*  at the top of a rope: leaping off, the furthest block you get onto, level / 1 m lower / 1 m up
-## Report only (no gate but "every search found something"): the generator reads the numbers from reach.gd,
-## where they are copied with the date they were measured.
+## Gate: every search finds something, and reach.gd best() is never under what was measured (the generator's
+## dead-end proof). REACH_FULL=1 runs every row (walking too, every run-up): that is how reach.gd MEASURED was
+## taken (copied there with the date).
 
 const PlayerScript = preload("res://scripts/entities/player.gd")
+const Reach = preload("res://scripts/procgen/reach.gd")
 const Build = preload("res://scripts/build.gd")
 const DT := 1.0 / 60.0
 const H := 6.0            # the runway's top (high enough that a miss can't climb back from the ground)
@@ -238,12 +240,15 @@ func _top_out_trial(g: float, u: float) -> Dictionary:
 
 
 func _searches() -> Array:
+	if not OS.has_environment("REACH_FULL"):
+		return _gate_searches()
+	# REACH_FULL=1: every row, walking and sprinting (how reach.gd MEASURED was taken; ~600 trials, half an hour)
 	var out: Array = []
 	for sp in [false, true]:
 		var w := "sprint" if sp else "walk"
 		# a catch counts ("any"); the take-off with the centre over the edge, or a 0.25 m coyote jump past it
 		# (the report keeps the better of the two: near the limit success isn't always monotone in the gap)
-		for dy in [-2.0, -1.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]:
+		for dy in [-2.0, -1.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]:
 			for jx in [0.0, 0.25]:
 				var name := "gap_%s_any_%+.1f/%+.2f" % [w, dy, jx]
 				out.append({"name": name, "lo": 1.0 if dy > 0.0 else 0.3, "hi": 13.0, "make": func(g): return _gap_trial(g, dy, sp, "any", 9.0, jx)})
@@ -251,7 +256,7 @@ func _searches() -> Array:
 		for dy in [-2.0, -1.0, 0.0]:
 			var name2 := "gap_%s_feet_%+.1f" % [w, dy]
 			out.append({"name": name2, "lo": 0.3, "hi": 13.0, "make": func(g): return _gap_trial(g, dy, sp, "feet", 9.0, 0.0)})
-		out.append({"name": "rope_%s" % w, "lo": 0.5, "hi": 9.0, "make": func(g): return _rope_trial(g, sp)})
+		out.append({"name": "rope_%s" % w, "lo": 0.5, "hi": 12.0, "make": func(g): return _rope_trial(g, sp)})
 	# a standing jump off a 1.2 m perch (from its middle, walking)
 	out.append({"name": "stand_feet_+0.0", "lo": 0.3, "hi": 8.0, "make": func(g): return _gap_trial(g, 0.0, false, "feet", 0.6)})
 	out.append({"name": "stand_any_+1.0", "lo": 1.0, "hi": 8.0, "make": func(g): return _gap_trial(g, 1.0, false, "any", 0.6)})
@@ -265,7 +270,27 @@ func _searches() -> Array:
 		out.append({"name": "top_out_%+.0f" % u, "lo": 0.5, "hi": 8.0, "make": func(g): return _top_out_trial(g, u)})
 	if OS.has_environment("REACH_ONLY"):
 		var only := OS.get_environment("REACH_ONLY")
-		out = out.filter(func(x): return str(x.name).begins_with(only))
+		out = out.filter(func(x): return Array(only.split(",")).any(func(o): return str(x.name).begins_with(o)))
+	return out
+
+
+## The gate (the default; check_game runs it): the rows that set best(), each searched in a bracket round the
+## value reach.gd MEASURED holds (6 halvings: ~4 cm), so a movement change that reaches further fails it.
+func _gate_searches() -> Array:
+	var M: Dictionary = Reach.MEASURED
+	var out: Array = []
+	var br := func(name: String, v: float, make: Callable) -> void:
+		out.append({"name": name, "lo": v * 0.8, "hi": v * 1.2 + 0.2, "make": make, "steps": 6})
+	for dy in [-2.0, 0.0, 1.5, 3.0]:
+		br.call("gap_sprint_any_%+.1f" % dy, float(M.sprint_any[dy]), func(g): return _gap_trial(g, dy, true, "any", 5.0, 0.0))
+	# (3.5 m up: never caught; a 1 m gap there must fail too)
+	out.append({"name": "gap_sprint_any_+3.5", "lo": 1.0, "hi": 1.05, "make": func(g): return _gap_trial(g, 3.5, true, "any", 5.0, 0.0), "steps": 0})
+	br.call("gap_walk_feet_+0.0", float(M.walk_feet[0.0]), func(g): return _gap_trial(g, 0.0, false, "feet", 5.0, 0.0))
+	br.call("rope_sprint", float(M.rope_sprint), func(g): return _rope_trial(g, true))
+	br.call("lunge_rope", float(M.lunge_rope), func(d): return _lunge_trial(d, true))
+	br.call("side_leap", float(M.side_leap), func(g): return _side_trial(g))
+	br.call("top_out_+0", float(M.top_out[0.0]), func(g): return _top_out_trial(g, 0.0))
+	br.call("top_up", float(M.top_up), func(u): return _top_up_trial(u))
 	return out
 
 
@@ -342,7 +367,7 @@ func _done(host, ok: bool) -> void:
 		else:
 			c.hi = mid
 		c.step = int(c.step) + 1
-	if int(c.step) >= STEPS:
+	if int(c.step) >= int(c.get("steps", STEPS)):
 		_res[str(c.name)] = snappedf(float(c.lo), 0.01)
 		print("REACH %s %.2f (%d trials)" % [c.name, float(c.lo), _n_trials])
 		_cur = {}
@@ -360,9 +385,37 @@ func _report() -> void:
 		m.lab_m[key] = maxf(float(m.lab_m.get(key, -1.0)), float(_res[k]))
 	var miss: Array = []
 	for k in m.lab_m:
-		if float(m.lab_m[k]) < 0.0 and not str(k).ends_with("_+3.0"):
+		if float(m.lab_m[k]) < 0.0 and not str(k).ends_with("_+3.5"):
 			miss.append(str(k))
 	m.lab_m["trials"] = _n_trials
+	var f: Array = []
 	if not miss.is_empty():
-		m.lab_m["FAIL"] = "nothing found (even the easy end failed): " + ", ".join(PackedStringArray(miss))
+		f.append("nothing found (even the easy end failed): " + ", ".join(PackedStringArray(miss)))
+	# scripts/procgen/reach.gd best() proves dead ends: it must never be under what a player does today (a change to
+	# the movement or the climb table that reaches further shows up here: measure again with REACH_FULL=1 and
+	# update reach.gd MEASURED)
+	var B := Reach.best()
+	var R: Dictionary = m.lab_m
+	for k in R:
+		var key := str(k)
+		var v := float(R[k])
+		if v < 0.0 or not key.begins_with("gap_"):
+			continue
+		var dy := float(key.substr(key.rfind("_") + 1))
+		var allowed := Reach.jump_gap(B, dy)
+		if v > allowed + 0.05:
+			f.append("%s %.2f m: best() allows %.2f" % [key, v, allowed])
+	var lun := maxf(float(R.get("lunge_rope", 0.0)), float(R.get("lunge_wall", 0.0)))
+	if lun > float(B.hop_up) + 0.05:
+		f.append("a lunge catches %.2f m up: best() hop_up %.2f" % [lun, float(B.hop_up)])
+	if float(R.get("side_leap", 0.0)) > float(B.hop) + 0.05:
+		f.append("a side leap crosses %.2f m: best() hop %.2f" % [float(R.side_leap), float(B.hop)])
+	if float(R.get("rope_sprint", 0.0)) > float(B.grab_far) + 0.05:
+		f.append("a rope caught %.2f m out: best() grab_far %.2f" % [float(R.rope_sprint), float(B.grab_far)])
+	if float(R.get("top_out_+0", 0.0)) > float(B.off_gap) + 0.05:
+		f.append("off a rope's top %.2f m: best() off %.2f" % [float(R["top_out_+0"]), float(B.off_gap)])
+	if float(R.get("top_up", 0.0)) > float(B.off_up) + 0.05:
+		f.append("off a rope's top %.2f m up: best() off_up %.2f" % [float(R.top_up), float(B.off_up)])
+	if not f.is_empty():
+		m.lab_m["FAIL"] = "; ".join(PackedStringArray(f))
 	m.lab_report()

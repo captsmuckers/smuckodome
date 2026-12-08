@@ -77,7 +77,8 @@ const HARD_MIN := [0, 0, 1, 1, 1, 2, 2]
 const FAST_GAIN := 0.3        # the fast way is at least this much quicker (estimated) than the safe one
 const JUMP_TOP := 5.3         # the highest take-off for a jump (higher, the head hits the 8.7 m ceiling at the top of the arc)
 const ISO := 3.0              # nothing whose top is less than ISO_UP under a perch past a long jump comes this close to it
-const ISO_UP := 3.0           # (Reach.best() step 2.75: from lower than that nothing reaches up onto it)
+const ISO_UP := 3.5           # (Reach.best() step 3.46: from lower than that nothing reaches up onto it)
+const ROPE_UP := 3.3          # (Reach.best() grab_up 3.26: a rope whose foot is higher over you than this you can't jump to)
 const BAND_DY := 1.0          # the forbidden band (Reach.designed().band) between surfaces this close in height
 const MIN_DECOYS := 3         # dead ends a floor keeps (hand decoys and false chains)
 const ELEV := 1.2             # surfaces under this are floor clutter (you walk over them): not in the band rule
@@ -878,7 +879,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		if c0 > Ctx.CLEAR - 0.6:
 			return {}
 		var rr := Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
-		if not _free(rr.grow(0.45), used, reserved, 0.5, [], INF) or not _iso_clear(rr, b0 - 3.3):
+		if not _free(rr.grow(0.45), used, reserved, 0.5, [], INF) or not _iso_clear(rr, b0 - ROPE_UP):
 			return {}
 		var st: Vector2 = hc + (mid.call(hc) as Vector2) * 1.3
 		if not _free(Rect2(st - Vector2(0.3, 0.3), Vector2(0.6, 0.6)), used, reserved, 0.2):
@@ -928,7 +929,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		var st: Vector2 = rp - d * 1.3
 		if not _free(Rect2(st - Vector2(0.3, 0.3), Vector2(0.6, 0.6)), used, reserved, 0.2):
 			return {}
-		if not _iso_clear(rr, b0 - 3.3) or not _iso_clear(ra, hR - ISO_UP) or not _iso_clear(rb, hL - ISO_UP) or not _iso_clear(rh, hL + 0.1 - 3.3):
+		if not _iso_clear(rr, b0 - ROPE_UP) or not _iso_clear(ra, hR - ISO_UP) or not _iso_clear(rb, hL - ISO_UP) or not _iso_clear(rh, hL + 0.4 - ROPE_UP):
 			return {}
 		if not _band_clear(ra, hR, []) or not _band_clear(rb, hL, [{"r": ra, "top": hR}]):
 			return {}

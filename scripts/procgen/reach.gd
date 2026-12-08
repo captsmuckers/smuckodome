@@ -29,16 +29,16 @@ const HARD := ["long", "band", "lunge"]
 ## 8.5 m/s) and the climb table of that day. Gaps are edge to edge (m), from a 10 m runway unless said;
 ## "any" = landed or caught by the hands and pulled up; rises are the far top over the near one.
 const MEASURED := {
-	"walk_feet": {-2.0: 6.33, -1.0: 5.83, 0.0: 5.24},
-	"sprint_feet": {-2.0: 9.07, -1.0: 8.39, 0.0: 7.57},
-	"walk_any": {-2.0: 6.9, -1.0: 6.3, 0.0: 6.42, 0.5: 6.41, 1.0: 6.41, 1.5: 6.11, 2.0: 5.68, 2.5: 5.3},
-	"sprint_any": {-2.0: 9.6, -1.0: 9.1, 0.0: 8.9, 0.5: 8.73, 1.0: 8.73, 1.5: 8.48, 2.0: 7.92, 2.5: 7.32},
-	"rise_max": 2.5,         # the highest top caught at any gap (3.0 never)
-	"stand_feet": 5.25,      # walking off a 1.2 m perch from its middle
+	"walk_feet": {-2.0: 6.45, -1.0: 5.96, 0.0: 5.31},
+	"sprint_feet": {-2.0: 9.23, -1.0: 8.54, 0.0: 7.69},
+	"walk_any": {-2.0: 6.65, -1.0: 6.15, 0.0: 6.7, 0.5: 6.72, 1.0: 6.72, 1.5: 6.39, 2.0: 6.02, 2.5: 5.59, 3.0: 4.89},
+	"sprint_any": {-2.0: 9.23, -1.0: 8.54, 0.0: 8.88, 0.5: 8.88, 1.0: 8.88, 1.5: 8.59, 2.0: 8.03, 2.5: 7.47, 3.0: 6.62},
+	"rise_max": 3.0,         # the highest top caught (3.5 never); theory: 0.85 + 1.61 + 0.95 = 3.41
+	"stand_feet": 5.26,      # walking off a 1.2 m perch from its middle
 	"run_0.3": 5.13,         # sprinting from a standstill 0.3 m behind the edge
 	"run_1.0": 7.67,         # ... 1 m behind it (the crisp controller is at full sprint in 0.2 s)
-	"rope_walk": 7.15,       # the furthest rope (edge to its axis) caught with a jump
-	"rope_sprint": 7.97,
+	"rope_walk": 7.14,       # the furthest rope (edge to its axis) caught with a jump (the rope down to 0.3 m)
+	"rope_sprint": 9.96,     # (the full run capped it at 9 m; the gate found 9.96)
 	"lunge_rope": 1.94,      # a lunge up from the top of a climb catches the next one this far over its top
 	"lunge_wall": 1.81,
 	"side_leap": 4.1,        # a leap along a climbing wall catches the next panel across this gap
@@ -137,13 +137,15 @@ static func best() -> Dictionary:
 	var M := MEASURED
 	var rows: Array = []
 	var any: Dictionary = M.sprint_any
-	for dy in [-2.0, -1.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5]:
+	for dy in [-2.0, -1.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]:
 		var gmax := maxf(float(any[dy]), float((M.walk_any as Dictionary)[dy]))
 		if (M.sprint_feet as Dictionary).has(dy):
 			gmax = maxf(gmax, float(M.sprint_feet[dy]))
 		rows.append([dy, snappedf(gmax * MARGIN, 0.01)])
-	var top := float(M.rise_max) + 0.25   # (3.0 m was never caught: half-way, rounded up)
-	rows.append([top, snappedf(float(rows[rows.size() - 1][1]) * 0.5, 0.01)])
+	# over the highest rise measured, up to what the arc and the hands allow on paper (+ 5 cm): a short way off
+	var top := maxf(float(M.rise_max), float(theory().mantle_max)) + 0.05
+	rows.append([snappedf(top, 0.01), 1.0])
+	var hands := snappedf(FEET_TO_CENTRE + float(theory().sprint_rise) + 0.25 + 0.45 + 0.1, 0.01)   # the climb-catch sphere at the top of a sprint jump
 	# off a climb's top: [rise of the surface over the climb's top, gap from the climb's box]
 	var to: Dictionary = M.top_out
 	var off: Array = [[-1.0, snappedf(float(to[-1.0]) * MARGIN, 0.01)], [0.0, snappedf(float(to[0.0]) * MARGIN, 0.01)],
@@ -151,15 +153,15 @@ static func best() -> Dictionary:
 	var lunge := maxf(float(M.lunge_rope), float(M.lunge_wall)) * MARGIN
 	return {
 		"name": "best",
-		"step": top,
+		"step": snappedf(top, 0.01),
 		"mantle_gap": 0.8,
 		"jump": rows,
 		# x this off a surface shorter than [m] (lava_pk_reach run_0.3: a sprint from 0.3 m behind the edge goes
 		# 5.13 m, from 1 m 7.67: the crisp controller needs under a metre to be at full speed)
 		"runup": [[0.7, snappedf(float(M["run_0.3"]) / float(M["run_1.0"]) * MARGIN, 0.01)]],
 		"drop_bonus": 0.6,                # past the lowest row (-2 m), per metre
-		"grab_near": 1.0, "grab_up": snappedf(top + 0.45, 0.01),   # the hands-sphere at the top of a held jump
-		"grab_far": snappedf(maxf(float(M.rope_walk), float(M.rope_sprint)) * MARGIN, 0.01), "grab_far_up": snappedf(top + 0.45, 0.01),
+		"grab_near": 1.0, "grab_up": hands,
+		"grab_far": snappedf(maxf(float(M.rope_walk), float(M.rope_sprint)) * MARGIN, 0.01), "grab_far_up": hands,
 		"off": off, "off_gap": float(off[1][1]), "off_up": float(off[3][0]),
 		"hop": snappedf(float(M.side_leap) * MARGIN, 0.01),
 		"hop_up": snappedf(lunge, 0.01),
