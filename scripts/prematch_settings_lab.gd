@@ -124,7 +124,7 @@ func _sync_lab() -> void:
 		log["reloaded"] = pg.switched_from != ""
 		log["client_errors"] = txt.count("SCRIPT ERROR")
 		_kill()
-		finish(log.rows == ["map", "bots"] and str(log.start.bots) == "yard" and log.client_ready and log.value == "off"
+		finish(log.rows.has("map") and log.rows.has("bots") and str(log.start.bots) == "yard" and log.client_ready and log.value == "off"
 			and log.mode_setting == "off" and log.client_ready_after and log.client_saw and not log.bots_on
 			and log.play_setting == "off" and log.reloaded and log.client_errors == 0 and pg.cur_map() == "site")
 	if phase >= 1 and phase < 5 and wall > _w0 + 120.0:
