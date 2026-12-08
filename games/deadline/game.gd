@@ -48,7 +48,7 @@ const META := {
 		{"use": "bots", "label": "FILL SQUAD", "help": "Filler coworkers top the squad up to 4."},
 	],
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_human_lag", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap", "deadline_settings"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_human_lag", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap", "deadline_settings", "deadline_gunfeel"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -60,6 +60,10 @@ const Audio = preload("res://scripts/audio.gd")
 const Models = preload("res://scripts/models.gd")
 const Interp = preload("res://scripts/interp.gd")   # where bodies are drawn (physics interpolation)
 const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
+const WF = preload("res://scripts/feel/weapon_feel.gd")         # shooter handling tables (recoil, classes, stages, spread)
+const Recoil = preload("res://scripts/feel/recoil.gd")
+const Hitmarker = preload("res://scripts/feel/hitmarker.gd")
+const LocalShot = preload("res://scripts/feel/local_shot.gd")
 
 # ------------------------------------------------------------------ tuning
 const START_MONEY := 500
@@ -87,10 +91,11 @@ const BOT_HEAD := 0.2           # bots (no camera): this share of their shots ar
 ## dmg, cooldown, mag (-1 = never runs out: melee, the chainsaw), res (reserve; 0 = no reloads: throwables),
 ## rl (reload seconds), kind, price (wall), refill (ammo at the same wall), rng (hitscan reach, default 26 m).
 ## Adult re-theme (owner, 2026-12-05): real firearms, generic designations (no brand names). Zombie HP is
-## 100 + 60 a round, so: the pistol is a 4-shot body kill at round 1, wall guns carry rounds 3-8, the box
+## 100 + 60 a round, so: the pistol is a 3-shot body kill at round 1 (game feel guide 2026-12-07: 1-3 hits early;
+## dmg 30 -> 34, it was 4), wall guns carry rounds 3-8, the box
 ## heavies and the wonder weapons carry the late game; an upgrade (THE AUGMENTOR) doubles the damage.
 const WEAPONS := {
-	"P9 PISTOL": {"dmg": 30.0, "cd": 0.22, "mag": 12, "res": 84, "rl": 1.3, "kind": "line", "push": 1.5},
+	"P9 PISTOL": {"dmg": 34.0, "cd": 0.22, "mag": 12, "res": 84, "rl": 1.3, "kind": "line", "push": 1.5},
 	# wall guns
 	"KR-45 SMG": {"dmg": 38.0, "cd": 0.075, "mag": 30, "res": 180, "rl": 1.9, "kind": "line", "push": 1.0, "rng": 22.0, "price": 500, "refill": 250},
 	"BR-3 BURST": {"dmg": 70.0, "cd": 0.42, "mag": 30, "res": 180, "rl": 2.2, "kind": "burst", "push": 1.5, "price": 750, "refill": 375},
@@ -270,6 +275,11 @@ func build_static() -> void:
 	room_open[Floor.FARM] = true
 	if not Net.dedicated:
 		_build_overlay()
+	if Net.lab.begins_with("deadline_gunfeel"):   # (the gun-feel lab: on both peers, so its RPCs line up)
+		_gunlab = load("res://games/deadline/gunfeel_lab.gd").new()
+		_gunlab.name = "GunFeelLab"
+		_gunlab.m = self
+		add_child(_gunlab)
 	if game == null or game.is_server:
 		perk_shuffle = _perks_shuffled()
 		var sd := LevelSeed.pick(game, SEED_PREFIX, {"seeded_labs": SEED_LABS})
@@ -1201,8 +1211,11 @@ func _players_tick(dt: float) -> void:
 		var inp: Dictionary = game.inputs.get(pid, {})
 		var b: int = int(inp.get("b", 0))
 		var pressed: int = b & ~int(s.prev)
+		var released: int = int(s.prev) & ~b
 		s.prev = b
 		s.cd = maxf(0.0, float(s.cd) - dt)
+		if (released & 4) and int(s.st) in [UP, DOWN]:
+			_tell_count(p, s)
 		s.hit_t = float(s.hit_t) + dt
 		match int(s.st):
 			UP:
@@ -1212,22 +1225,30 @@ func _players_tick(dt: float) -> void:
 				if (s.perks as Array).has("ADRENAL SHOT") and (b & 16) and not bool(s.get("ads", false)) and p.grab_target == null and p.knocked <= 0.0:
 					var mv: Vector2 = inp.get("m", Vector2.ZERO)
 					p.apply_central_force(Vector3(mv.x, 0, mv.y) * p.mass * 9.0)
-				if (pressed & 64) and p.grab_target == null and (s.slots as Array).size() > 1:
-					s.cur = (int(s.cur) + 1) % (s.slots as Array).size()   # {rotate}: next gun (a swap cancels a reload)
-					s.rl = 0.0
-				if pressed & MELEE_BIT:
-					_melee_press(p, s)
-				_ads_tick(p, s, b)
+				# (the input buffer, weapon_feel.gd BUFFER_T: a press a moment too early still happens)
+				var buf: Dictionary = s.get_or_add("buf", {})
+				for bp in [[4, "fire"], [128, "reload"], [64, "swap"], [MELEE_BIT, "melee"]]:
+					if pressed & int(bp[0]):
+						WF.buf_press(buf, bp[1], _now)
+				if WF.buf_want(buf, "swap", _now) and p.grab_target == null and (s.slots as Array).size() > 1:
+					WF.buf_take(buf, "swap")
+					_swap(p, s)
+				if WF.buf_want(buf, "melee", _now) and _melee_press(p, s):
+					WF.buf_take(buf, "melee")
+				_ads_tick(p, s, b, dt)
+				_sprint_tick(p, s, inp, b, dt)
 				if pressed & NADE_BIT:
 					_nade_press(p, s)
 				_reload_tick(p, s, pressed, dt)
 				_fire_tick(p, s, b, pressed, dt)
 				_use_tick(p, s, b, pressed, dt)
 			DOWN:
-				_ads_tick(p, s, 0)   # (no aiming down sights in last stand)
+				_ads_tick(p, s, 0, dt)   # (no aiming down sights in last stand)
+				if pressed & 4:
+					WF.buf_press(s.get_or_add("buf", {}), "fire", _now)
 				_down_tick(p, s, inp, b, pressed, dt)
 			BENCH, HIRE:
-				_ads_tick(p, s, 0)
+				_ads_tick(p, s, 0, dt)
 				if p.global_position.y < Floor.BALCONY_Y - 1.0:
 					_to_balcony(p)
 			OUT:
@@ -1239,26 +1260,73 @@ func _players_tick(dt: float) -> void:
 ## Aim down sights (CoD): hold {slap|rotate} (RMB / LT). Walk at ADS_SPEED, face where you aim, and the
 ## hip-fire spread goes (HIP_SPREAD). Last stand: you can aim (no speed change: you crawl anyway).
 ## Not while carrying, knocked or in a vehicle.
+## (game feel 2026-12-07) The blend into the sights (s.ads_k, 0..1) takes the weapon class's ads_in and comes
+## back in ads_out (weapon_feel.gd CLASSES): the spread and the kick shrink with it, the client's view zooms
+## on the same curve. Aiming or firing ends a sprint: {sprint}'s bit is masked off the body (button_mask)
+## while you aim and for a moment after a shot, so the run stops and the gun comes up.
 const ADS_SPEED := 0.6
-func _ads_tick(p, s: Dictionary, b: int) -> void:
+func _ads_tick(p, s: Dictionary, b: int, dt := 0.0) -> void:
 	var ads: bool = (b & ADS_BIT) != 0 and p.grab_target == null and p.knocked <= 0.0 and p.vehicle == null
 	s.ads = ads
+	s.ads_k = WF.ads_step(float(s.get("ads_k", 0.0)), ads and int(s.st) == UP, WF.DEADLINE, str(_held(s).w), dt)
 	var slow := ads and int(s.st) == UP
 	if slow and float(p.mods.get("speed", 1.0)) != ADS_SPEED:
 		p.mods = {"speed": ADS_SPEED}
 	elif not slow and p.mods.has("speed"):
 		p.mods = {}
 	p.face_aim = ads
+	var no_run: bool = int(s.st) == UP and (ads or _now < float(s.get("nosprint", 0.0)))
+	p.button_mask = ~16 if no_run else -1
+
+
+## Sprinting (weapon_feel.gd: the gun is down while you run). Pulling the trigger ends the run; the first shot
+## after a run waits for the gun to come up (the class's "raise": 0.15 s light .. 0.3 s heavy; the press is
+## buffered, so it fires then). Starting a run cancels what's left of a reload.
+func _sprint_tick(p, s: Dictionary, inp: Dictionary, b: int, dt: float) -> void:
+	var mv: Vector2 = inp.get("m", Vector2.ZERO)
+	if b & 4:
+		s.nosprint = _now + 0.35
+	var run: bool = (b & 16) != 0 and mv.length() > 0.3 and not bool(s.get("ads", false)) and _now >= float(s.get("nosprint", 0.0)) and p.grab_target == null
+	if bool(s.get("sprint", false)) and not run:
+		s.raise = maxf(float(s.get("raise", 0.0)), float(WF.cls(WF.DEADLINE, str(_held(s).w)).raise))
+	elif run and not bool(s.get("sprint", false)) and float(s.get("rl", 0.0)) > 0.0:
+		_cancel_reload(s)
+	s.sprint = run
+	s.raise = maxf(0.0, float(s.get("raise", 0.0)) - dt)
+	s.bloom = float(s.get("bloom", 0.0))
+	if _now - float(s.get("bt", -9.0)) > WF.DL_BLOOM_HOLD:
+		s.bloom = maxf(0.0, float(s.bloom) - WF.DL_BLOOM_DECAY * dt)
+
+
+## {rotate}: the next gun. Cancels a reload (what's in already stays in); the new gun fires after its class's
+## swap time (weapon_feel.gd: 0.3 s light, 0.45 medium, 0.65 heavy).
+func _swap(p, s: Dictionary) -> void:
+	s.cur = (int(s.cur) + 1) % (s.slots as Array).size()
+	_cancel_reload(s)
+	var w := _cur_weapon(s)
+	s.cd = maxf(float(s.cd), float(WF.cls(WF.DEADLINE, str(w.w)).swap))
+	s.swaps = int(s.get("swaps", 0)) + 1
+
+
+## Stop a reload where it is (sprint, swap, melee, throw): rounds already in stay in (weapon_feel.gd STAGES).
+static func _cancel_reload(s: Dictionary) -> void:
+	s.rl = 0.0
 
 
 ## Hip fire spreads (radians either side), aiming down sights doesn't (CoD). Bots have no camera and keep
 ## their old aim: they count as aiming. Shotguns stay a cone, tighter aimed.
+## (game feel 2026-12-07) A person's cone is weapon_feel.gd dl_spread: the hip base (HIP_SPREAD), wider while
+## moving, in the air and over sustained fire (bloom), blending to none as the sights come up (ads_k). The
+## client's crosshair ticks draw this same number.
 const HIP_SPREAD := 0.018   # (radians, ~1 degree: owner 2026-12-06, shots go where the crosshair is; was 0.05)
 func _spread(p, s: Dictionary, kind: String) -> float:
-	var aimed: bool = bool(s.get("ads", false)) or not p.has_cam
+	if not p.has_cam:
+		return 0.06 if kind == "pellets" else 0.0   # (bots: no camera, they count as aiming)
+	var ak := float(s.get("ads_k", 1.0 if bool(s.get("ads", false)) else 0.0))
 	if kind == "pellets":
-		return 0.06 if aimed else 0.1   # (a cone round the crosshair)
-	return 0.0 if aimed else HIP_SPREAD
+		return lerpf(0.1, 0.06, ak)   # (a cone round the crosshair)
+	var hv := Vector2(p.linear_velocity.x, p.linear_velocity.z).length()
+	return WF.dl_spread(str(_held(s).w), ak, hv, absf(p.linear_velocity.y) > 2.5, float(s.get("bloom", 0.0)))
 
 
 ## TONER GRENADES (CoD's lethal): their own key ({vote|sprint}: V or G / LB), not a gun slot. You start with
@@ -1302,19 +1370,27 @@ func _held(s: Dictionary) -> Dictionary:
 
 
 ## {reload}: magazine from the reserve (DRIVE-THRU FRIES: twice as fast). An empty magazine reloads by itself
-## when you pull the trigger.
+## when you pull the trigger. Staged (game feel 2026-12-07, weapon_feel.gd STAGES): the magazine goes in at
+## the "in" share of the time and the rounds count from then; the rest is chambering. Sprinting, swapping,
+## a melee or a throw cancels the rest (_cancel_reload): rounds already in stay in. The press is buffered.
 func _reload_tick(p, s: Dictionary, pressed: int, dt: float) -> void:
 	var w := _held(s)
+	var buf: Dictionary = s.get_or_add("buf", {})
+	if pressed & 128:
+		WF.buf_press(buf, "reload", _now)
 	if float(s.get("rl", 0.0)) > 0.0:
 		s.rl = float(s.rl) - dt
-		if float(s.rl) <= 0.0:
-			s.rl = 0.0
+		if not bool(s.get("rl_in_done", true)) and float(s.rl_max) - float(s.rl) >= float(s.get("rl_in", 0.0)):
+			s.rl_in_done = true
 			var take := mini(mag_of(w) - int(w.ammo), int(w.res))
 			w.ammo = int(w.ammo) + take
 			w.res = int(w.res) - take
-			_fx_all("_c_sound", ["dl_reload_done", p.global_position + Vector3.UP * 0.5, 0.6, 1.0])
+			_fx_skip(p.peer_id, "_c_sound", ["dl_reload_done", p.global_position + Vector3.UP * 0.5, 0.6, 1.0])
+		if float(s.rl) <= 0.0:
+			s.rl = 0.0
 		return
-	if (pressed & 128) and _can_reload(w):
+	if WF.buf_want(buf, "reload", _now) and _can_reload(w):
+		WF.buf_take(buf, "reload")
 		_start_reload(p, s, w)
 
 
@@ -1324,10 +1400,13 @@ static func _can_reload(w: Dictionary) -> bool:
 
 func _start_reload(p, s: Dictionary, w: Dictionary) -> void:
 	var t: float = float(WEAPONS[str(w.w)].rl) * (0.5 if (s.perks as Array).has("QUICKDRAW RYE") else 1.0)
+	var plan := WF.reload_plan(WF.DEADLINE, str(w.w), t)
 	s.rl = t
 	s.rl_max = t
+	s.rl_in = float(plan["in"])
+	s.rl_in_done = false
 	s.reloads = int(s.get("reloads", 0)) + 1
-	_fx_all("_c_sound", ["dl_reload_start", p.global_position + Vector3.UP * 0.5, 0.7, 1.0])
+	_fx_skip(p.peer_id, "_c_sound", ["dl_reload_start", p.global_position + Vector3.UP * 0.5, 0.7, 1.0])
 	# OFFICE BURRITO (CoD's Electric Cherry): reloading an empty magazine lets out a little stink blast
 	if int(w.ammo) == 0 and (s.perks as Array).has("SHOCKWAVE SCHNAPPS"):
 		var at := Vector2(p.global_position.x, p.global_position.z)
@@ -1335,37 +1414,117 @@ func _start_reload(p, s: Dictionary, w: Dictionary) -> void:
 		_fx_all("_c_boom", [0, p.global_position, "stink"])
 
 
+## The trigger. A press is buffered (weapon_feel.gd BUFFER_T): a tap a moment before the gun is ready (its
+## cooldown, the swap, raising it after a sprint) still fires; a buffered press counts as a fresh pull.
+## A pull the server can't honour (reloading, empty, knocked) is told to the shooter's client (_refuse), which
+## cut its own predicted flash / sound / tracer short.
 func _fire_tick(p, s: Dictionary, b: int, pressed: int, _dt: float) -> void:
+	var buf: Dictionary = s.get_or_add("buf", {})
+	var fresh: bool = (pressed & 4) != 0 or WF.buf_want(buf, "fire", _now)
 	if p.grab_target != null or p.knocked > 0.0 or p.vehicle != null:
+		if pressed & 4:
+			_refuse(p, s, 1)
 		return
-	if not (b & 4) or float(s.cd) > 0.0:
+	if not ((b & 4) or fresh) or float(s.cd) > 0.0 or float(s.get("raise", 0.0)) > 0.0:
 		return
+	WF.buf_take(buf, "fire")
 	# a coworker right in front of you: the slap is a shove (melee) instead of a shot (it cancels a reload, like a knife)
-	if pressed & 4:
+	if fresh:
 		var m := _melee_target(p)
 		if m > 0:
-			s.rl = 0.0
+			_cancel_reload(s)
 			_melee(p, s, m)
+			_refuse(p, s, 3)   # (the client may have drawn a shot: no shot left the gun)
 			return
 	if float(s.get("rl", 0.0)) > 0.0:
+		if fresh:
+			_refuse(p, s, 2)
 		return
 	var w := _cur_weapon(s)
-	_fire(p, s, w, pressed)
+	_fire(p, s, w, pressed | (4 if fresh else 0))
+
+
+## A people's client draws its own shots on the press (game feel tier 1): the server's echo of those (the
+## gunshot, the tracer, the dry click, the reload sounds) goes to everyone else. Bots and headless hosts have
+## no client drawing for them, so they get the echo as before.
+const LOCAL_KINDS := ["line", "burst", "pellets", "rocket", "coffee"]
+var _echo_skip := 0          # the shooter whose echo the current shot skips (set round a shot)
+var _fired_note := false     # the shot's first tracer also tells its shooter the count (_c_fired)
+var refusals := 0            # (labs)
+
+
+func _predicts(pid: int) -> bool:
+	if pid <= 0 or _is_bot(pid):
+		return false
+	var p = game.players_by_peer.get(pid)
+	if p == null or not p.has_cam:
+		return false
+	return pid != 1 or (not Net.dedicated and not _headless)
+
+
+## _fx_all without the peer whose client already played it.
+func _fx_skip(pid: int, method: String, args: Array) -> void:
+	if not _predicts(pid):
+		_fx_all(method, args)
+		return
+	if method == "_c_sound" and Net.lab != "":
+		snd_log[args[0]] = int(snd_log.get(args[0], 0)) + 1
+	if pid != 1 and not Net.dedicated and not _headless:
+		callv(method, args)
+	for q in Net.players.keys():
+		if q != 1 and q != pid and multiplayer.get_peers().has(q):
+			callv("rpc_id", [q, method] + args)
+	if method == "_c_shot" and _fired_note and pid == _echo_skip:
+		_fired_note = false
+		var n := int((pl.get(pid, {}) as Dictionary).get("fired", 0))
+		if pid == 1:
+			_c_fired(n, args[1], args[2])
+		elif multiplayer.get_peers().has(pid):
+			rpc_id(pid, "_c_fired", n, args[1], args[2])
+
+
+## The trigger came up: tell a predicting shooter's client how many shots it really got (a held trigger can
+## end a tick apart on the two sides; the client cuts a shot it drew that the server never fired).
+func _tell_count(p, s: Dictionary) -> void:
+	var pid: int = p.peer_id
+	if not _predicts(pid):
+		return
+	if pid == 1:
+		_c_refuse(0, int(_held(s).ammo), int(s.get("fired", 0)))
+	elif multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_refuse", 0, int(_held(s).ammo), int(s.get("fired", 0)))
+
+
+## Tell a shooter's client its pull didn't fire (why: 1 knocked / carrying, 2 reloading, 3 a melee instead,
+## 4 empty), with how many shots the server has fired for it in all: the client stops every shot it drew past
+## that count (later pulls in flight would be refused too; one that wasn't shows late through _c_fired).
+func _refuse(p, s: Dictionary, why: int) -> void:
+	var pid: int = p.peer_id
+	if not _predicts(pid) or _now - float(s.get("ref_t", -9.0)) < 0.15:
+		return
+	s.ref_t = _now if why != 4 else _now - 0.1   # (a dry trigger: still told again soon)
+	refusals += 1
+	var w := _held(s)
+	if pid == 1:
+		_c_refuse(why, int(w.ammo), int(s.get("fired", 0)))
+	elif multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_refuse", why, int(w.ammo), int(s.get("fired", 0)))
 
 
 ## The controller's RB (MELEE_BIT, local_input_bits): a shove (the core slap: coworkers, the copier jam, the
 ## radios) and a melee hit on the nearest one in reach. It never fires.
-func _melee_press(p, s: Dictionary) -> void:
+func _melee_press(p, s: Dictionary) -> bool:
 	if p.grab_target != null or p.knocked > 0.0 or p.vehicle != null:
-		return
+		return false
 	if float(p.slap_cd) <= 0.0:
 		p._slap()
 	if float(s.cd) > 0.0:
-		return
+		return false   # (buffered: tried again until BUFFER_T runs out)
 	var m := _melee_target(p)
 	if m > 0:
-		s.rl = 0.0
+		_cancel_reload(s)
 		_melee(p, s, m)
+	return true
 
 
 func _melee_target(p) -> int:
@@ -1398,7 +1557,8 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 		# empty: reload if there's a reserve, else click (the gun stays yours until a wall or a SUPPLY ORDER fills it)
 		# (owner 2026-12-05: no LOW AMMO text; an empty gun dry-fires with a click, then reloads if it can)
 		if pressed & 4:
-			_fx_all("_c_sound", ["dl_dryfire", _muzzle(p), 0.55, 1.0])
+			_fx_skip(p.peer_id, "_c_sound", ["dl_dryfire", _muzzle(p), 0.55, 1.0])
+		_refuse(p, s, 4)   # (a held trigger too: the client may have counted one more round than there was)
 		if _can_reload(w):
 			_start_reload(p, s, w)
 		else:
@@ -1413,9 +1573,21 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	if int(w.ammo) > 0:
 		w.ammo = int(w.ammo) - 1
 	stats.shots += 1
+	s.fired = int(s.get("fired", 0)) + 1
+	if Net.lab != "":
+		shots_by[p.peer_id] = int(shots_by.get(p.peer_id, 0)) + 1
 	var up := bool(w.up)
 	var dmg: float = float(spec.dmg) * (2.0 if up else 1.0)
+	_echo_skip = p.peer_id if kind in LOCAL_KINDS and _predicts(p.peer_id) else 0
+	_fired_note = _echo_skip != 0
+	s.bloom = minf(WF.DL_SPREAD.bloom_max, float(s.get("bloom", 0.0)) + WF.dl_bloom_add(str(w.w)))
+	s.bt = _now
 	_gun_sound(p, str(w.w), up)
+	_fire_kind(p, s, w, spec, kind, up, dmg)
+	_echo_skip = 0
+
+
+func _fire_kind(p, s: Dictionary, w: Dictionary, spec: Dictionary, kind: String, up: bool, dmg: float) -> void:
 	match kind:
 		"cone":
 			_cone(p, 6.0, 30.0, dmg, float(spec.push), 0.3 if not up else 1.0, "gun", 3)
@@ -1477,7 +1649,7 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 func _gun_sound(p, wname: String, up: bool) -> void:
 	var g: Array = GUN_SFX.get(wname, [])
 	if not g.is_empty():
-		_fx_all("_c_sound", [g[0], _muzzle(p), float(g[2]) * (1.25 if up else 1.0), float(g[1]) * (0.85 if up else 1.0)])
+		_fx_skip(_echo_skip, "_c_sound", [g[0], _muzzle(p), float(g[2]) * (1.25 if up else 1.0), float(g[1]) * (0.85 if up else 1.0)])
 
 
 ## A cone in front of you (extinguisher foam, speakerphone): pushes coworkers (and friends) away.
@@ -1771,7 +1943,7 @@ func _shoot_line(p, dmg: float, push: float, pierce: int, vis: int, rng := 26.0,
 		else:
 			_hit(p.peer_id, c[1], dmg, dir * push, "gun", 0.15)
 		n += 1
-	_fx_all("_c_shot", [o, end, vis])
+	_fx_skip(_echo_skip, "_c_shot", [o, end, vis])
 	return end
 
 
@@ -2089,7 +2261,7 @@ func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, sp
 		last_shot = {"seen": seen, "co": co, "a": a, "wall": snappedf(wall, 0.01), "roof": roofed, "wall_hit": str(hit.collider.name) if not hit.is_empty() and hit.collider is Node else "", "cands": cands.size(), "t0": snappedf(t0, 0.01),
 			"muzzle": str(mh.position) if not mh.is_empty() else ""}
 	if not mh.is_empty() and o.distance_to(mh.position) < MUZZLE_BLOCK and (mh.position as Vector3).distance_to(tgt) > 0.3:
-		_fx_all("_c_shot", [o, mh.position, vis])
+		_fx_skip(_echo_skip, "_c_shot", [o, mh.position, vis])
 		if Net.lab != "":
 			last_shot["end"] = mh.position
 		return mh.position
@@ -2118,7 +2290,7 @@ func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, sp
 		else:
 			_hit(p.peer_id, id, dmg, dir * push, "gun", 0.15)
 		n += 1
-	_fx_all("_c_shot", [o, end, vis])
+	_fx_skip(_echo_skip, "_c_shot", [o, end, vis])
 	if Net.lab != "":
 		last_shot["end"] = end
 	return end
@@ -3551,6 +3723,12 @@ func _hurt(pid: int, n: int, from: Vector2, knock := 0.35, push := 4.0) -> void:
 	p.apply_central_impulse(Vector3(away.x, 0.3, away.y) * push * p.mass)
 	p.knock(knock)
 	_fx_all("_c_sound", ["oof", p.global_position, 0.8, 1.0])
+	# (game feel: the one hit sees an arc pointing at what hit them, and their view is nudged)
+	var from3 := Vector3(from.x, 1.0, from.y)
+	if pid == 1 and not Net.dedicated:
+		_c_hurt(from3)
+	elif Net.is_peer(pid) and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_hurt", from3)
 	# whoever was reviving someone gets interrupted
 	for q in pl:
 		if int(pl[q].rev_by) == pid:
@@ -3623,18 +3801,31 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 	# fire the stapler from the floor (it reloads too)
 	_reload_tick(p, s, pressed, dt)
 	var w := _held(s)
-	if (b & 4) and float(s.cd) <= 0.0 and float(s.get("rl", 0.0)) <= 0.0:
+	var fbuf: Dictionary = s.get_or_add("buf", {})
+	var trig: bool = (b & 4) != 0 or WF.buf_want(fbuf, "fire", _now)
+	if trig and float(s.cd) <= 0.0 and float(s.get("rl", 0.0)) <= 0.0:
+		WF.buf_take(fbuf, "fire")
 		if int(w.ammo) == 0:
 			if _can_reload(w):
 				_start_reload(p, s, w)
 			s.cd = 0.3
+			if pressed & 4:
+				_refuse(p, s, 4)
 		else:
 			w.ammo = int(w.ammo) - 1
 			s.cd = WEAPONS["P9 PISTOL"].cd
 			stats.shots += 1
+			s.fired = int(s.get("fired", 0)) + 1
+			if Net.lab != "":
+				shots_by[p.peer_id] = int(shots_by.get(p.peer_id, 0)) + 1
 			s.down_shots = int(s.get("down_shots", 0)) + 1
+			_echo_skip = p.peer_id if _predicts(p.peer_id) else 0
+			_fired_note = _echo_skip != 0
 			_gun_sound(p, "P9 PISTOL", bool(w.up))
 			_shoot_line(p, WEAPONS["P9 PISTOL"].dmg * DOWN_DMG, 1.0, 1, 0, 26.0, _spread(p, s, "line"))
+			_echo_skip = 0
+	elif (pressed & 4) and float(s.get("rl", 0.0)) > 0.0:
+		_refuse(p, s, 2)
 	# a revive that stopped being held fades
 	if int(s.rev_by) != 0 and _now - float(s.get("rev_held", 0.0)) > 0.25:
 		s.rev = 0.0
@@ -4013,14 +4204,18 @@ func _send_marks() -> void:
 
 var _hm_t := 0.0
 var _hm_k := 0
+var shots_by := {}   # (labs) pid -> shots the server fired for them
 
 
+## The server's word on my hit (k: 1 hit, 2 kill, 3 headshot kill, 4 headshot): it confirms the marker my own
+## ray predicted on the frame of the shot (scripts/feel/hitmarker.gd), or shows one if nothing was predicted
+## (a pellet, a pierce, a blast). The sounds: _gf_sound.
 @rpc("authority", "call_remote", "unreliable")
 func _c_mark(k: int) -> void:
-	_hm_t = 0.28 if k == 1 else 0.45
 	_hm_k = k
-	if not _headless:
-		_c_sting(["", "hit", "kill", "head", "headhit"][clampi(k, 1, 4)], Vector3.INF, -4.0 if k == 1 else -1.0)
+	_gf_ready()
+	if _ghm != null:
+		_ghm.confirm(clampi(k, 1, 4))
 
 
 func crowd_died(d: Dictionary, by: int, how: String, _push: Vector2) -> void:
@@ -4169,7 +4364,12 @@ func _c_private(text: String) -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _c_sound(event: String, pos: Vector3, size: float, pitch: float) -> void:
+	if event.begins_with("dl_") and (event.begins_with("dl_reload") or event == "dl_dryfire" or _GUN_EVENTS.has(event)):
+		_gf_echo_check(pos)
 	Audio.at(event, pos, size, pitch)
+
+
+static var _GUN_EVENTS := {}   # GUN_SFX's events (my own echo of them is a doubled shot: labs count it)
 
 
 const Stings = preload("res://games/deadline/stings.gd")
@@ -4582,7 +4782,15 @@ func _c_earn(n: int) -> void:
 func _c_shot(from: Vector3, to: Vector3, vis: int) -> void:
 	if Net.dedicated or not is_inside_tree():
 		return
-	# vis: 0 a bullet tracer, 2 THE MELTDOWN's green bolt, 3 a rocket
+	_gf_echo_check(from)
+	if _headless:
+		return
+	_shot_vis(from, to, vis)
+
+
+## A tracer from `from` to `to` (vis: 0 a bullet tracer, 2 THE MELTDOWN's green bolt, 3 a rocket) with a muzzle
+## flash at `from` (flash = false: none). Returns the tracer node.
+func _shot_vis(from: Vector3, to: Vector3, vis: int, flash := true) -> Node3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = [Vector3(0.025, 0.025, 1.1), Vector3(0.25, 0.25, 0.25), Vector3(0.22, 0.22, 0.22), Vector3(0.12, 0.12, 0.7)][clampi(vis, 0, 3)]
@@ -4596,13 +4804,15 @@ func _c_shot(from: Vector3, to: Vector3, vis: int) -> void:
 	mi.global_position = from
 	if from.distance_to(to) > 0.05:
 		mi.look_at(to, Vector3.UP)
-	_flash(from, Color(1.0, 0.75, 0.35) if vis != 2 else Color(0.5, 1.0, 0.4), 0.35 if vis == 0 else 0.6)
+	if flash:
+		_flash(from, Color(1.0, 0.75, 0.35) if vis != 2 else Color(0.5, 1.0, 0.4), 0.35 if vis == 0 else 0.6)
 	var t := maxf(0.04, from.distance_to(to) / (90.0 if vis == 0 else (22.0 if vis == 3 else 45.0)))
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "global_position", to, t)
 	tw.tween_callback(func():
 		Fx.spawn(self, "poof", to, 0.1 if vis == 0 else 0.3)
 		mi.queue_free())
+	return mi
 
 
 ## Client: a muzzle flash (a short-lived light and a bright blob) at `at`.
@@ -5418,6 +5628,7 @@ func local_input_bits(b: int) -> int:
 		b |= 2
 	_cl_ads = (b & ADS_BIT) != 0
 	_cl_ads_f = Engine.get_physics_frames()
+	_gun_local(b)   # (game feel tier 1: my shot's flash / sound / tracer / kick on this very frame)
 	return b
 
 
@@ -5731,14 +5942,16 @@ func _ads_cam(me: Array) -> void:
 	rig.extra_fov = FOV_TRIM
 	var on: bool = _cl_ads and Engine.get_physics_frames() - _cl_ads_f < 6 and st == UP   # (no ADS in last stand)
 	_ads_was = on
+	# (game feel: the zoom follows the weapon class's aim-down-sights curve, weapon_feel.gd, the same one the
+	# server's spread uses; its own blend is set too, so the rig doesn't ease it a second time)
+	var wn: String = _WKEYS[int((me[13] as Array)[0]) % 100] if int((me[13] as Array)[0]) >= 0 else ""
+	rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
+	rig.zoom = float(_g.get("ads", 1.0 if on else 0.0)) if st == UP else 0.0
+	rig.set("_zm", rig.zoom)
 	if on:
-		var wn: String = _WKEYS[int((me[13] as Array)[0]) % 100] if int((me[13] as Array)[0]) >= 0 else ""
-		rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
 		rig.shoulder = Vector2(SHOULDER_ADS.x * _side, SHOULDER_ADS.y)
-		rig.zoom = 1.0
 	else:
 		rig.shoulder = Vector2(SHOULDER.x * _side, SHOULDER.y if st != DOWN else -0.5)
-		rig.zoom = 0.0
 
 
 ## The tally: rounds 1-5 as chalk strokes (the fifth across the four), a numeral from 6 on (that's the label).
@@ -5831,6 +6044,7 @@ func _process(dt: float) -> void:
 	_held_guns(dt)
 	var me := _me()
 	_ads_cam(me)
+	_gun_frame(dt, me)
 	_ov_nades.queue_redraw()
 	if me.size() < 14 or Net.spectating:
 		_ov_money.text = ""
@@ -5963,8 +6177,8 @@ func _held_guns(dt: float) -> void:
 			g[2].active = shown and not knocked
 			var want := 0.0
 			if pid == _my_id() and game.rig != null and game.rig.cam != null:
-				want = asin(clampf(-game.rig.cam.global_basis.z.y, -1.0, 1.0))
-			g[2].pitch = lerpf(float(g[2].pitch), want, clampf(dt * 14.0, 0.0, 1.0))
+				want = asin(clampf(-game.rig.cam.global_basis.z.y, -1.0, 1.0)) + _gf_gun_pitch()
+			g[2].pitch = lerpf(float(g[2].pitch), want, clampf(dt * (30.0 if pid == _my_id() else 14.0), 0.0, 1.0))
 
 
 ## The two-handed hold for a character (pb_grip.gd under its skeleton); null for a body with no skeleton.
@@ -5986,18 +6200,7 @@ func _make_grip(p):
 ## you're down, the bleed-out ring (red, running out) with the revive progress (white) inside it.
 func _draw_fx() -> void:
 	var c := _ov_fx.size * 0.5
-	if _hm_t > 0.0:
-		var col := Color(1, 1, 1) if _hm_k == 1 else (Color(1.0, 0.2, 0.15) if _hm_k == 2 else Color(1.0, 0.8, 0.2))
-		col.a = clampf(_hm_t / 0.2, 0.0, 1.0)
-		var r0 := 7.0
-		var r1 := 17.0 if _hm_k == 1 else 21.0
-		if _hm_k in [3, 4]:   # a headshot: a small gold diamond in the middle of the X
-			var q := 4.0
-			_ov_fx.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -q), c + Vector2(q, 0), c + Vector2(0, q), c + Vector2(-q, 0)]), col)
-		for k in 4:
-			var d := Vector2.from_angle(PI * 0.25 + k * PI * 0.5)
-			_ov_fx.draw_line(c + d * r0, c + d * r1, Color(0, 0, 0, col.a * 0.5), 5.0, true)
-			_ov_fx.draw_line(c + d * r0, c + d * r1, col, 2.5, true)
+	# (the hit marker moved to scripts/feel/hitmarker.gd: predicted on the shot, confirmed by _c_mark)
 	if _bleed > 0.0:
 		var at := c
 		var f := clampf(_bleed / BLEED_T, 0.0, 1.0)
@@ -6008,6 +6211,493 @@ func _draw_fx() -> void:
 		# a first-aid cross in the middle
 		_ov_fx.draw_rect(Rect2(at - Vector2(3, 9), Vector2(6, 18)), Color(1, 1, 1, 0.9))
 		_ov_fx.draw_rect(Rect2(at - Vector2(9, 3), Vector2(18, 6)), Color(1, 1, 1, 0.9))
+
+
+# ------------------------------------------------------------------ the gun in my hands (game feel, client)
+
+## Client: tier-1 local feedback (docs/designs/game_feel_guide.md). On the physics frame my trigger press is
+## read (local_input_bits: the same frame that input goes out), this client plays the muzzle flash, the shot,
+## the tracer from the muzzle to what the crosshair is on, the recoil kick (weapon_feel.gd patterns) and the
+## crosshair's jump, and a predicted hit marker if its own ray meets a coworker it draws; reloads and swaps
+## start their sound and the gun's dip at once. It runs the server's gun timers itself (cooldown, magazine,
+## staged reload, swap and raise times, the input buffer: WEAPONS + weapon_feel.gd) so it fires when the server
+## will. The server still decides hits, damage and ammo. It skips my own echo (_fx_skip), tells me when a pull
+## didn't fire (_c_refuse: the predicted shots it never fired are cut, local_shot.gd), and tells me about a
+## shot I didn't predict (_c_fired: shown late rather than never).
+var _g := {}                 # predicted gun state
+var _grc = null              # recoil.gd
+var _ghm: Control = null     # hitmarker.gd
+var _gls: Node = null        # local_shot.gd
+var gf_echo := 0             # (labs) echoes of my own shots / reload / dry click that reached me anyway (must stay 0)
+var gf_late := 0             # (labs) shots the server fired that I hadn't predicted (shown late)
+var gf_refused := 0          # (labs) refusals received
+var gf_press := {}           # (labs) the press being timed: {"us": usec, "f": physics frame}
+var gf_delays: Array = []    # (labs) [usec from the press to the flash + sound, physics frames]
+
+
+func _gf_ready() -> void:
+	if _ghm != null or Net.dedicated:
+		return
+	if _GUN_EVENTS.is_empty():
+		for k in GUN_SFX:
+			_GUN_EVENTS[str(GUN_SFX[k][0])] = true
+	_grc = Recoil.new()
+	_gls = LocalShot.new()
+	_gls.name = "GunFeelShots"
+	add_child(_gls)
+	_ghm = Hitmarker.attach(self, 3)
+	_ghm.ticks_on = true
+	_ghm.sound_cb = _gf_sound
+
+
+## The marker sounds (stings.gd): a tick for a hit (also the predicted one), and their own for a headshot, a
+## kill and a headshot kill.
+func _gf_sound(kind: int) -> void:
+	var nm: String = ["hit", "hit", "kill", "head", "headhit"][clampi(kind, 0, 4)]
+	if Audio.tallying:
+		Audio.tally["sting_" + nm] = int(Audio.tally.get("sting_" + nm, 0)) + 1
+	if not _headless:
+		_c_sting(nm, Vector3.INF, -5.0 if kind <= 1 else -1.0)
+
+
+## (labs) an echo of mine arrived: something at my own gun the server sent me anyway.
+func _gf_echo_check(at: Vector3) -> void:
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		return
+	var me = game.players_by_peer.get(_my_id())
+	if me != null and is_instance_valid(me) and Interp.drawn_pos(me).distance_to(at) < 2.0:
+		gf_echo += 1
+
+
+func _gf_rtt() -> float:
+	var mp = multiplayer.multiplayer_peer
+	if multiplayer.is_server() or not (mp is ENetMultiplayerPeer):
+		return 0.0
+	var pp: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(1)
+	return pp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) * 0.001 if pp != null else 0.0   # (the fake-lag proxy is inside it)
+
+
+func _gun_local(b: int) -> void:
+	if Net.dedicated or Net.spectating or not multiplayer.has_multiplayer_peer() or _watch != 0 or game == null:
+		return
+	var me := _me()
+	var body = game.players_by_peer.get(_my_id())
+	if me.size() < 14 or body == null or not is_instance_valid(body):
+		return
+	_gf_ready()
+	var g := _g
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	g.t = float(g.get("t", 0.0)) + dt
+	var t: float = g.t
+	var pressed := b & ~int(g.get("prev", 0))
+	if (int(g.get("prev", 0)) & 4) and not (b & 4):
+		var rels: Array = g.get_or_add("rels", [])
+		rels.append(Time.get_ticks_usec())
+		if rels.size() > 8:
+			rels.pop_front()
+	g.prev = b
+	if not is_same(g.get("cl"), _cl):
+		g.cl = _cl
+		_gf_reconcile(me, t)
+	var st := int(me[3])
+	if st != UP and st != DOWN:
+		g.rl = 0.0
+		g.ads = 0.0
+		return
+	var code := int(g.get("code", int((me[13] as Array)[0])))
+	var wname: String = _WKEYS[code % 100] if code >= 0 else ""
+	var spec: Dictionary = WEAPONS.get(wname, {})
+	var fl := int(body.net_flags)
+	var carrying := (fl & 1) != 0
+	var knocked := (fl & 2) != 0 and st == UP   # (down: always knocked on the server, and you still shoot)
+	var buf: Dictionary = g.get_or_add("buf", {})
+	for bp in [[4, "fire"], [128, "reload"], [64, "swap"], [MELEE_BIT, "melee"]]:
+		if pressed & int(bp[0]):
+			WF.buf_press(buf, bp[1], t)
+	if pressed & 4 and not gf_press.is_empty() and int(gf_press.get("f", -1)) < 0:
+		gf_press.f = Engine.get_physics_frames()
+	g.cd = maxf(0.0, float(g.get("cd", 0.0)) - dt)
+	var ads_on := (b & ADS_BIT) != 0 and st == UP and not knocked and not carrying
+	g.ads = WF.ads_step(float(g.get("ads", 0.0)), ads_on, WF.DEADLINE, wname, dt)
+	# sprinting, as the server's _sprint_tick
+	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if b & 4:
+		g.nosprint = t + 0.35
+	var run: bool = st == UP and (b & 16) != 0 and mv.length() > 0.3 and not ads_on and t >= float(g.get("nosprint", 0.0)) and not carrying
+	if bool(g.get("run", false)) and not run:
+		g.raise = maxf(float(g.get("raise", 0.0)), float(WF.cls(WF.DEADLINE, wname).raise))
+	elif run and not bool(g.get("run", false)) and float(g.get("rl", 0.0)) > 0.0:
+		_gf_stop_reload(t)
+	g.run = run
+	g.raise = maxf(0.0, float(g.get("raise", 0.0)) - dt)
+	if t - float(g.get("bt", -9.0)) > WF.DL_BLOOM_HOLD:
+		g.bloom = maxf(0.0, float(g.get("bloom", 0.0)) - WF.DL_BLOOM_DECAY * dt)
+	# swap
+	var ring: Array = g.get("ring", [])
+	if WF.buf_want(buf, "swap", t) and st == UP and not carrying and ring.size() > 1:
+		WF.buf_take(buf, "swap")
+		ring.push_back(ring.pop_front())
+		g.code = int(ring[0])
+		g.mag = -1
+		g.res = -1
+		_gf_stop_reload(t)
+		var sw := float(WF.cls(WF.DEADLINE, _WKEYS[int(g.code) % 100]).swap)
+		g.cd = maxf(float(g.cd), sw)
+		g.swap_until = t + 0.75
+		g.anim = ["swap", Time.get_ticks_msec() * 0.001, sw]
+		return
+	# melee (RB / its buffered press): a coworker in reach takes it, the reload stops
+	if WF.buf_want(buf, "melee", t) and st == UP and float(g.cd) <= 0.0:
+		WF.buf_take(buf, "melee")
+		if _gf_melee_near(body):
+			_gf_stop_reload(t)
+			g.cd = 0.45
+	# reload (staged: the rounds count when the magazine goes in)
+	if float(g.get("rl", 0.0)) > 0.0:
+		g.rl = float(g.rl) - dt
+		if not bool(g.get("rl_in_done", true)) and float(g.rl_max) - float(g.rl) >= float(g.rl_in):
+			g.rl_in_done = true
+			var full := _full_mag(code)
+			var take := mini(full - maxi(0, int(g.get("mag", 0))), maxi(0, int(g.get("res", 0))))
+			g.mag = maxi(0, int(g.get("mag", 0))) + take
+			g.res = int(g.get("res", 0)) - take
+			_gls.end()
+			_gls.sound("dl_reload_done", 0.6)
+		if float(g.rl) <= 0.0:
+			g.rl = 0.0
+			g.rl_end = t
+	elif WF.buf_want(buf, "reload", t) and _gf_can_reload(code, spec):
+		WF.buf_take(buf, "reload")
+		_gf_reload(wname, t, me)
+	# the trigger
+	var kind := str(spec.get("kind", ""))
+	var fresh: bool = (pressed & 4) != 0 or WF.buf_want(buf, "fire", t)
+	var srv_rl: bool = bool(g.get("srv_rl", false)) and t - float(g.get("rl_end", -9.0)) > 0.7 and float(g.get("rl", 0.0)) <= 0.0
+	if not ((b & 4) or fresh) or float(g.cd) > 0.0 or float(g.raise) > 0.0 or knocked or carrying:
+		return
+	WF.buf_take(buf, "fire")
+	if fresh and st == UP and _gf_melee_near(body):
+		_gf_stop_reload(t)
+		g.cd = 0.45   # (the server shoves instead of shooting)
+		return
+	if float(g.get("rl", 0.0)) > 0.0 or srv_rl:
+		return
+	if st == UP and kind in ["nade", "fax", "trophy"] and not fresh:
+		return
+	var mag := int(g.get("mag", -1))
+	if mag == 0:
+		# known empty: no shot at all, the click (and the reload, if there's a reserve)
+		if fresh and st == UP:
+			_gls.end()
+			_gls.sound("dl_dryfire", 0.55)
+		if int(g.get("res", 0)) != 0 and _gf_can_reload(code, spec):
+			_gf_reload(wname, t, me)
+		else:
+			g.cd = 0.4 if st == UP else 0.3
+		return
+	var perks := _perk_list(me[5])
+	g.cd = float(spec.get("cd", 0.2)) * (0.77 if perks.has("TRIGGER TONIC") and st == UP else 1.0)
+	if st == DOWN:
+		g.cd = float(WEAPONS["P9 PISTOL"].cd)
+		kind = "line"
+	if kind in LOCAL_KINDS:
+		_gf_shoot(body, wname, code, spec, kind, t)
+	elif mag > 0:
+		g.mag = mag - 1
+
+
+## Client: one shot of mine, right now (see _gun_local).
+func _gf_shoot(body, wname: String, code: int, spec: Dictionary, kind: String, t: float) -> void:
+	var g := _g
+	var up := code >= 100
+	var rig = game.rig
+	var cam: Camera3D = rig.cam if rig != null else null
+	if cam == null:
+		return
+	var mag := int(g.get("mag", -1))
+	var rounds := 1
+	if kind == "burst":
+		rounds = 1 + mini(2, maxi(0, mag - 1)) if mag > 0 else 3
+	if mag > 0:
+		g.mag = maxi(0, mag - rounds)
+	_gls.begin()
+	var co := cam.global_position
+	var a: Vector3 = rig.aim()
+	var mz := _gf_muzzle(body, a)
+	var v: Vector3 = body.get("_snd_v") if body.get("_snd_v") is Vector3 else Vector3.ZERO
+	var spread := lerpf(0.1, 0.06, float(g.ads)) if kind == "pellets" else WF.dl_spread(wname, float(g.ads), Vector2(v.x, v.z).length(), absf(v.y) > 2.5, float(g.get("bloom", 0.0)))
+	var rays := rounds
+	var reach := float(spec.get("rng", 26.0))
+	if kind == "pellets":
+		rays = int(spec.get("pellets", 6)) * (2 if up else 1)
+		reach = 11.0
+	elif kind == "rocket":
+		reach = 30.0
+	elif wname == "KR-45 SMG" and up:
+		rays = 2
+	var vis := 2 if kind == "coffee" else (3 if kind == "rocket" else 0)
+	var hit := false
+	var drawn := _gf_drawn()
+	for k in rays:
+		var sp := spread + (0.012 * k if kind == "burst" else 0.0) + (0.05 if rays == 2 and kind == "line" else 0.0)
+		var r := _gf_ray(co, _wobble(a, sp), mz, reach, drawn)
+		hit = hit or bool(r[1])
+		_gls.track(null if _headless else _shot_vis(mz, r[0], vis, k == 0), "tracer", 0.2)
+	var sfx: Array = GUN_SFX.get(wname, [])
+	if not sfx.is_empty():
+		_gls.sound(str(sfx[0]), float(sfx[2]) * (1.25 if up else 1.0), float(sfx[1]) * (0.85 if up else 1.0))
+	_gls.end()
+	if not gf_press.is_empty() and not gf_press.has("done"):
+		gf_press.done = true
+		gf_delays.append([Time.get_ticks_usec() - int(gf_press.us), Engine.get_physics_frames() - int(gf_press.get("f", Engine.get_physics_frames()))])
+	if hit:
+		_ghm.predict()
+	_ghm.pulse()
+	_grc.shot(rig, WF.DEADLINE, wname, Time.get_ticks_msec() * 0.001, lerpf(1.0, WF.ADS_RECOIL, float(g.ads)))
+	g.bloom = minf(WF.DL_SPREAD.bloom_max, float(g.get("bloom", 0.0)) + WF.dl_bloom_add(wname))
+	g.bt = t
+	g.kick = Time.get_ticks_msec() * 0.001
+
+
+func _gf_can_reload(code: int, spec: Dictionary) -> bool:
+	var mag := int(_g.get("mag", -1))
+	return float(spec.get("rl", 0.0)) > 0.0 and int(_g.get("res", 0)) != 0 and (mag < 0 or mag < _full_mag(code))
+
+
+func _gf_reload(wname: String, t: float, me: Array) -> void:
+	var g := _g
+	var total := float(WEAPONS[wname].rl) * (0.5 if _perk_list(me[5]).has("QUICKDRAW RYE") else 1.0)
+	var plan := WF.reload_plan(WF.DEADLINE, wname, total)
+	g.rl = total
+	g.rl_max = total
+	g.rl_in = float(plan["in"])
+	g.rl_in_done = false
+	g.rl_seen_by = t + 0.6 + _gf_rtt()
+	g.anim = ["reload", Time.get_ticks_msec() * 0.001, total, float(plan["in"])]
+	_gls.end()
+	_gls.sound("dl_reload_start", 0.7)
+
+
+func _gf_stop_reload(t: float) -> void:
+	if float(_g.get("rl", 0.0)) > 0.0:
+		_g.rl = 0.0
+		_g.rl_end = t
+		_g.anim = []
+
+
+## The state packet: take the server's weapon / magazine / reserve where mine can't be better.
+func _gf_reconcile(me: Array, t: float) -> void:
+	var g := _g
+	var codes: Array = me[13]
+	var ring: Array = []
+	for c in codes:
+		if int(c) >= 0:
+			ring.append(int(c))
+	if t < float(g.get("swap_until", 0.0)) and not ring.is_empty() and int(ring[0]) != int(g.get("code", -1)):
+		return   # (my swap hasn't reached the state yet)
+	g.ring = ring
+	var real_mag := int(me[7])
+	var real_res := int(me[11])
+	g.srv_rl = bool(me[12])
+	if int(codes[0]) != int(g.get("code", -999)):
+		g.code = int(codes[0])
+		g.mag = real_mag
+		g.res = real_res
+		g.rl = 0.0
+		return
+	var quiet: bool = t - float(g.get("bt", -9.0)) > 0.45 and float(g.get("rl", 0.0)) <= 0.0
+	if int(g.get("mag", -1)) < 0 or real_mag < int(g.mag) or quiet:
+		g.mag = real_mag
+	if int(g.get("res", -1)) < 0 or quiet:
+		g.res = real_res
+	# a reload of mine the server never started (refused): stop it
+	if not bool(me[12]) and float(g.get("rl", 0.0)) > 0.0 and t > float(g.get("rl_seen_by", 0.0)) and not bool(g.get("rl_in_done", false)):
+		_gf_stop_reload(t)
+
+
+## Where my gun's muzzle is drawn (the held gun's tip; else the shoulder).
+func _gf_muzzle(body, aim: Vector3) -> Vector3:
+	var hg: Array = _hguns.get(_my_id(), [])
+	if not hg.is_empty() and is_instance_valid(hg[0]) and (hg[0] as Node3D).is_visible_in_tree():
+		var gn: Node3D = hg[0]
+		return gn.global_position - gn.global_basis.z.normalized() * 0.45
+	var f := Vector3(aim.x, 0, aim.z).normalized()
+	return Interp.drawn_pos(body) + Vector3.UP * 0.35 + f * 0.45
+
+
+## The coworkers as this client draws them, in the server's dictionary shape (for _ray_zombie / reach tests).
+func _gf_drawn() -> Array:
+	var out: Array = []
+	if not crowd._v.is_empty():
+		for id in crowd._v:
+			var v: Dictionary = crowd._v[id]
+			if not is_instance_valid(v.n):
+				continue
+			var p: Vector3 = (v.n as Node3D).position - (v.get("off", Vector3.ZERO) as Vector3)
+			var k := int(v.k)
+			out.append({"x": p.x, "y": p.y, "z": p.z, "k": k, "r": float(Crowd.KINDS[k][1]), "yaw": float(v.get("yaw", 0.0)), "legs": not bool(v.get("legless", false))})
+	else:
+		for id in crowd.lab_pos:   # (a headless lab client: where a person would see them)
+			var p: Vector3 = crowd.lab_drawn(id)
+			if p.is_finite():
+				out.append({"x": p.x, "y": p.y, "z": p.z, "k": Crowd.INTERN, "r": float(Crowd.KINDS[Crowd.INTERN][1]), "yaw": 0.0, "legs": true})
+	return out
+
+
+## My own camera ray, as the server's _cam_shot runs it: [where it ends, a coworker on it?].
+func _gf_ray(co: Vector3, a: Vector3, mz: Vector3, reach: float, drawn: Array) -> Array:
+	var t0 := maxf(0.0, (mz - co).dot(a) - 0.2)
+	var wall := t0 + reach
+	var rids: Array = []
+	for q in players():
+		rids.append(q.get_rid())
+	var rq := PhysicsRayQueryParameters3D.create(co + a * t0, co + a * wall)
+	rq.exclude = rids
+	rq.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(rq)
+	if not hit.is_empty():
+		wall = co.distance_to(hit.position)
+	wall = minf(wall, _ceil_clip(co, a, t0, wall))
+	var best := wall
+	var on := false
+	for d in drawn:
+		var zr := _ray_zombie(co, a, d)
+		if not zr.is_empty() and float(zr[0]) >= t0 and float(zr[0]) < best:
+			best = float(zr[0])
+			on = true
+	return [co + a * best, on]
+
+
+## A coworker within shove reach in front of me (as the server's _melee_target, on the drawn ones).
+func _gf_melee_near(body) -> bool:
+	var o := Interp.drawn_pos(body)
+	var a: Vector3 = game.rig.aim() if game.rig != null else Vector3.FORWARD
+	var f := Vector2(a.x, a.z).normalized()
+	for d in _gf_drawn():
+		var rel := Vector2(d.x - o.x, d.z - o.z)
+		var dist := rel.length()
+		if dist < 1.35 + float(d.r) and dist > 0.01 and f.angle_to(rel / dist) < deg_to_rad(70.0):
+			return true
+	return false
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_refuse(why: int, mag: int, fired: int) -> void:
+	_gf_ready()
+	if _gls == null:
+		return
+	var cut := 0
+	if why == 0:
+		# the trigger-up count: everything I drew before the release it answers was seen by the server
+		# (the release it answers is at least a few frames old; a fresher one it can't have seen yet. 0.3 x the
+		# round trip: ENet's estimate runs high on a busy machine, and a too-strict cut-off would miss the release)
+		var lim := Time.get_ticks_usec() - int(maxf(0.012, _gf_rtt() * 0.3) * 1e6)
+		var at := 0
+		for r in _g.get("rels", []):
+			if int(r) <= lim:
+				at = int(r)
+		if at > 0:
+			cut = _gls.refuse_at(fired, at)
+	else:
+		gf_refused += 1
+		cut = _gls.refuse(fired, 0.0)   # (shots after a refused pull would be refused too: all past its count go)
+		_g.mag = mag
+	if cut > 0 and _ghm != null:
+		_ghm.cancel_pending()
+	if why == 2:
+		_g.srv_rl = true
+
+
+## A shot of mine the server fired that I didn't predict (n = its count): its tracer shows now, late, not
+## never (no sound: a late bang would read as a second shot).
+@rpc("authority", "call_remote", "unreliable")
+func _c_fired(n: int, to: Vector3, vis: int) -> void:
+	_gf_ready()
+	if _gls == null or n <= int(_gls.n):
+		return
+	_gls.n = n
+	gf_late += 1
+	var body = game.players_by_peer.get(_my_id())
+	if body == null or _headless or game.rig == null:
+		return
+	_shot_vis(_gf_muzzle(body, game.rig.aim()), to, vis)
+
+
+## Hit (by a coworker): the arc at the crosshair points at him, the view is nudged.
+@rpc("authority", "call_remote", "reliable")
+func _c_hurt(from: Vector3) -> void:
+	_gf_ready()
+	if _ghm == null:
+		return
+	_ghm.hurt(from)
+	var me = game.players_by_peer.get(_my_id())
+	if me != null and is_instance_valid(me) and game.rig != null:
+		_grc.nudge(game.rig, Interp.drawn_pos(me), from)
+
+
+## Client, every frame: recoil recovery, the hit nudge, the crosshair ticks (the real spread, projected),
+## the view's aim-down-sights curve, the held gun's dip (reload / swap) and kick, controller aim slowdown.
+func _gun_frame(dt: float, me: Array) -> void:
+	_gf_ready()
+	if _ghm == null or game.rig == null:
+		return
+	var rig = game.rig
+	var now := Time.get_ticks_msec() * 0.001
+	_grc.tick(rig, dt, now)
+	var body = game.players_by_peer.get(_my_id())
+	var st := int(me[3]) if me.size() >= 14 else -1
+	var alive: bool = body != null and is_instance_valid(body) and (st == UP or st == DOWN) and _watch == 0 and not Net.spectating
+	_ghm.set_shown(alive and _ov.visible)
+	if not alive or rig.cam == null:
+		return
+	_ghm.view_cam = rig.cam
+	_ghm.view_me = Interp.drawn_pos(body)
+	var code := int(_g.get("code", 0))
+	var wname: String = _WKEYS[maxi(0, code) % 100]
+	var v: Vector3 = body.get("_snd_v") if body.get("_snd_v") is Vector3 else Vector3.ZERO
+	var sp := WF.dl_spread(wname, float(_g.get("ads", 0.0)), Vector2(v.x, v.z).length(), absf(v.y) > 2.5, float(_g.get("bloom", 0.0)))
+	if str(WEAPONS.get(wname, {}).get("kind", "")) == "pellets":
+		sp = lerpf(0.1, 0.06, float(_g.get("ads", 0.0)))
+	_ghm.spread_px = tan(sp) / tan(deg_to_rad(rig.cam.fov * 0.5)) * _ghm.get_viewport_rect().size.y * 0.5
+	_ghm.dim = float(_g.get("rl", 0.0)) > 0.0 or float(_g.get("raise", 0.0)) > 0.0 or float(_g.get("cd", 0.0)) > 0.3
+	if _Controls.using_pad:
+		Recoil.aim_slowdown(rig, dt, _gf_over_target())
+
+
+## The held gun's pitch offset (radians) for my own body: a reload dips it until the magazine is in, a swap
+## dips it and brings the new one up, a shot kicks it up a hair. All on the frame of the press.
+func _gf_gun_pitch() -> float:
+	var now := Time.get_ticks_msec() * 0.001
+	var off := 0.12 * clampf(1.0 - (now - float(_g.get("kick", -9.0))) / 0.09, 0.0, 1.0)
+	var an: Array = _g.get("anim", [])
+	if not an.is_empty():
+		var age := now - float(an[1])
+		if str(an[0]) == "reload":
+			var tin := float(an[3])
+			if age < tin:
+				off -= 0.7 * clampf(age / 0.12, 0.0, 1.0)
+			elif age < float(an[2]):
+				off -= 0.7 * clampf(1.0 - (age - tin) / maxf(0.05, float(an[2]) - tin), 0.0, 1.0)
+		elif str(an[0]) == "swap":
+			var half := float(an[2]) * 0.5
+			if age < half:
+				off -= 1.0 * clampf(age / 0.08, 0.0, 1.0)
+			elif age < float(an[2]):
+				off -= 1.0 * (1.0 - (age - half) / half)
+	return off
+
+
+func _gf_over_target() -> bool:
+	var rig = game.rig
+	if rig == null or rig.cam == null:
+		return false
+	var co: Vector3 = rig.cam.global_position
+	var a: Vector3 = rig.aim()
+	for d in _gf_drawn():
+		var zr := _ray_zombie(co, a, d)
+		if not zr.is_empty() and float(zr[0]) < 30.0:
+			return true
+	return false
 
 
 ## A perk icon: the snack machine's colour with its letter (rebuilt only when your perks change).
@@ -7016,6 +7706,8 @@ func _lab_start() -> void:
 			_lab = {"t": 0.0, "fails": []}
 			_lab_bot(900, "Kevin", Floor.START + Vector3(2.0, 0.5, 0.0), false)
 			_lab_bot(901, "Jess", Floor.START + Vector3(-2.0, 0.5, 0.0), false)
+		"deadline_gunfeel":
+			stage = "lab"
 		"deadline_human", "deadline_human_lag":
 			stage = "lab"
 			_lab = {"t": 0.0, "kid": 0, "si": HUMAN_STEPS.find_custom(func(x): return str(x[0]) == "aim0") if OS.get_cmdline_user_args().has("--aim-only") else 0, "sent": false, "wait": 2.0, "fails": [], "res": {}, "rep": {}, "rep_t": 0.0}
@@ -7035,8 +7727,13 @@ func _lab_start() -> void:
 				"chunks": 0, "snaps": 0, "bytes": 0, "counts": {}, "bad_counts": [], "last": {}}
 
 
+var _gunlab: Node = null   # games/deadline/gunfeel_lab.gd (deadline_gunfeel)
+
+
 func _lab_tick(dt: float) -> void:
 	match Net.lab:
+		"deadline_gunfeel":
+			_gunlab.tick(dt)
 		"deadline_down":
 			_lab_down(dt)
 		"deadline_scale":

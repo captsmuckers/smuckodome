@@ -526,7 +526,7 @@ static var _tints := {}   # kind -> its skin overlay
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _c_crowd(buf: PackedByteArray) -> void:
-	if _headless and Net.lab == "deadline_human_client" and buf.size() >= 4:
+	if _headless and Net.lab in ["deadline_human_client", "deadline_gunfeel_client"] and buf.size() >= 4:
 		_lab_track(buf)   # (the real-client lab: where a drawing client would draw them, nothing drawn)
 	if Net.dedicated or buf.size() < 4 or _headless:
 		return   # (headless hosts, e.g. the labs, draw nothing)

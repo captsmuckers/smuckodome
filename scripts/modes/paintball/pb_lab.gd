@@ -259,6 +259,8 @@ static func _mechanic(m, dt: float) -> void:
 			_lab_sfx(m, L, host, dt)
 		"paintball_sfx_net":
 			_lab_sfx_net(m, L, host, dt)
+		"paintball_gunfeel":
+			m.get_node("PbFeelLab").tick(m, L, host, dt)   # (pb_feel_lab.gd: a --join client with fake lag)
 		_:
 			if Net.lab.begins_with("paintball_tramp_"):
 				_lab_tramp(m, L, host, dt)
@@ -1100,6 +1102,7 @@ static func _shot_at(m, p, w: String, pt: Vector3) -> void:
 	s.cd = 0.0
 	s.bloom = 0.0
 	s.ads = true
+	s.ads_k = 1.0   # (fully aimed: the sights blend in over time since the game-feel pass)
 	var ca := _cam_at(p, pt)
 	m.game.inputs[p.peer_id] = {"m": Vector2.ZERO, "a": (ca[1] as Vector3).normalized(), "b": 0, "o": ca[0]}
 	m._fire(p, s, Guns.w(w))

@@ -198,20 +198,7 @@ func _draw_crosshair(vs: Vector2, me, st: Dictionary) -> void:
 		var f: float = st.rl
 		_c.draw_arc(c, 16.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(0, 0, 0, 0.5), 5.0, true)
 		_c.draw_arc(c, 16.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(1, 0.9, 0.4), 2.5, true)
-	# Hit marker
-	if not _hm.is_empty():
-		var age: float = _now() - float(_hm[0])
-		var kill: bool = _hm[2]
-		var dur := 0.45 if kill else 0.26
-		if age < dur:
-			var hc := Color(1.0, 0.22, 0.2) if kill else (Color(1.0, 0.85, 0.2) if _hm[1] else Color.WHITE)
-			hc.a = 1.0 - age / dur
-			var r0 := 9.0 + (6.0 if kill else 0.0) + age * 24.0
-			var r1 := r0 + (14.0 if kill else 10.0)
-			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-				var dn: Vector2 = d.normalized()
-				_c.draw_line(c + dn * r0, c + dn * r1, Color(0, 0, 0, hc.a * 0.6), 5.0 if kill else 4.0, true)
-				_c.draw_line(c + dn * r0, c + dn * r1, hc, 3.0 if kill else 2.2, true)
+	# (the hit marker X: scripts/feel/hitmarker.gd, predicted on the shot and confirmed by paintball.gd _c_hm)
 
 
 ## Is an enemy under the crosshair? (the camera ray against their bodies, before any wall)
