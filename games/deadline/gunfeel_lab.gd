@@ -8,13 +8,19 @@ extends Node
 ##              (delay: wall-clock us from the press to the effect, and physics frames: must be <= 1), one local
 ##              shot = one server shot, no echo of it reached the client, a predicted hit marker, confirmed
 ##   miss       at the wall beside him: a shot, no prediction, nothing cancelled
-##   head       at his head: confirmed as a headshot (its own mark and sound on top of the predicted tick)
+##   head       at his head, aimed down sights: confirmed as a headshot (its own mark and sound on top of the predicted tick)
 ##   refuse     the server empties the gun just before the press (the client can't know): the client plays
 ##              its shot, the server refuses, the client cuts it (its effects gone at once, the marker cancelled)
 ##   known      empty, and the client knows it: no shot at all (the dry click only), nothing to cut
 ##   hold       1.2 s of held trigger: the client's shots = the server's, no echo
 ##   reload     R: the reload starts locally on the press (its sound), the server's echo of it stays away
 ##   hurt       a coworker hits the client: one damage arc
+##   spread     0.5 s of hip fire with the SMG: every round's deviation from the crosshair is the same on the client
+##              (its own tracer / ray) and on the server (the real shot): the spread is seeded per shot (review 3)
+##   wrong      the client's ray hits a coworker the server doesn't have (one drawn only on the client): the thin
+##              predicted marker is cancelled within the round trip + margin, well before a marker's 0.28 s
+##   down       last stand while holding the LMG: the client predicts the loaner P9 (its sound and cadence), the
+##              drawn shots = the server's, no rifle sound
 ## Also prints the time-to-kill table from the live numbers (weapon_feel.gd's comment must match it).
 
 const WF = preload("res://scripts/feel/weapon_feel.gd")
@@ -22,11 +28,12 @@ const Crowd = preload("res://games/deadline/crowd.gd")
 const Audio = preload("res://scripts/audio.gd")
 const DL = preload("res://games/deadline/game.gd")
 const LAG := "60,10,0"
-const STEPS := ["fire", "miss", "head", "refuse", "known", "hold", "reload", "hurt"]
+const STEPS := ["fire", "miss", "head", "refuse", "known", "hold", "reload", "hurt", "spread", "wrong", "down"]
 
 var m                       # the mode (games/deadline/game.gd)
 var L := {"t": 0.0, "kid": 0, "si": 0, "phase": "", "wait": 0.0, "rep": {}, "res": {}, "fails": [], "join_ms": 0}
 var _cl := {}               # client: the step it's doing
+const PHANTOM := 65000      # (wrong) the id of the coworker only the client draws
 
 
 func tick(dt: float) -> void:
@@ -54,8 +61,11 @@ func tick(dt: float) -> void:
 		return
 	var p = m.game.players_by_peer[pid]
 	var s: Dictionary = m.pl[pid]
-	s.st = DL.UP
+	if not bool(L.get("downed", false)):
+		s.st = DL.UP
 	s.hp = 99
+	if bool(L.get("downed", false)):
+		s.bleed = 30.0   # (last stand lasts the step)
 	m.crowd.targets = []
 	var zid := int(L.get("zid", -1))
 	if m.crowd.z.has(zid):   # (he stands still, facing the gunner)
@@ -94,11 +104,24 @@ func tick(dt: float) -> void:
 					m._st_t = 1.5
 			var how := "lmb"
 			match step:
+				"head":
+					how = "ads"   # (aimed down sights: no cone, so the head (small at 6 m) can't be grazed by a hair
+					              # of spread that each side sizes from its own velocity)
 				"reload":
 					how = "r"
 				"hurt":
 					how = "none"
-			rpc_id(pid, "_go", si, step, tgt, 1.2 if step == "hold" else 0.08, how)
+				"spread":
+					m.dev_log.clear()
+			var hold := 0.08
+			match step:
+				"hold":
+					hold = 1.2
+				"spread":
+					hold = 0.5
+				"down":
+					hold = 0.8
+			rpc_id(pid, "_go", si, step, tgt, hold, how)
 		"wait":
 			if step == "hurt" and not L.has("hurt_done") and float(L.t) - float(L.st) > 1.0:
 				L.hurt_done = true
@@ -121,16 +144,27 @@ func _setup(p, s: Dictionary, step: String) -> void:
 		L.zid = m.crowd.spawn(Crowd.INTERN, {"kind": "stairs", "pos": Vector2(0.0, -0.5)}, 1e7, 0.0)
 	m.respawn(p, Vector3(-6.0, 1.0, -0.5))
 	s.slots = [m._weapon("P9 PISTOL")]
+	match step:
+		"spread":
+			s.slots = [m._weapon("KR-45 SMG")]
+		"down":
+			s.slots = [m._weapon("MK-40 LMG")]
 	s.cur = 0
 	s.cd = 0.0
 	s.rl = 0.0
 	s.ads = false
+	s.bloom = 0.0
 	var w: Dictionary = m._cur_weapon(s)
+	w.ammo = m.mag_of(w)
 	if step == "known":
 		w.ammo = 0
 		w.res = 0
 	if step == "reload":
 		w.ammo = 3
+	if step == "down":
+		L.downed = true
+		m._go_down(p.peer_id)   # (last stand: the loaner P9, whatever you held)
+		s.bleed = 30.0
 	m._st_t = 0.0   # (a fresh state goes out now)
 	L.wait = 1.0 if step == "known" else 0.6
 
@@ -140,10 +174,12 @@ func _target(step: String) -> Vector3:
 	if d.is_empty():
 		return Vector3(0, 1, -0.5)
 	match step:
-		"miss":
+		"miss", "spread":
 			return Vector3(d.x, 1.0, d.z + 3.5)
 		"head":
 			return m._head_pos(d)
+		"wrong":
+			return Vector3(d.x - 2.0, 0.75, d.z + 2.0)   # (open floor: only the client's phantom stands there)
 	return Vector3(d.x, 0.75, d.z)
 
 
@@ -208,9 +244,33 @@ func _check(step: String, pid: int, s: Dictionary, rep: Dictionary) -> void:
 		"hurt":
 			if int(hm.get("hurt", 0)) != 1:
 				f.append("hurt: damage arcs %d (want 1)" % int(hm.get("hurt", 0)))
+		"spread":
+			var dv := WF.dev_match(m.dev_log, pid, rep.get("dev", []))
+			line["dev"] = dv
+			if int(dv.matched) < 3 or int(dv.wide) < 1 or int(dv.bad) != 0:
+				f.append("spread: client vs server deviations %s (want >= 3 matched, some wide, none off)" % str(dv))
+		"wrong":
+			if int(hm.get("pred", 0)) != 1 or int(hm.get("confirmed", 0)) != 0 or int(hm.get("cancelled", 0)) != 1 or int(hm.get("late", 0)) != 0:
+				f.append("wrong: hit marker %s (want 1 predicted, cancelled, never confirmed)" % str(hm))
+			var cms := int(rep.get("cancel_ms", -1))
+			if cms < 0 or cms >= 280:
+				f.append("wrong: the wrong marker went after %d ms (want under a marker's 280 ms)" % cms)
+			if str(rep.get("showing", "x")) != "":
+				f.append("wrong: a marker still showing after the cancel (%s)" % str(rep.get("showing", "")))
+			if shots != 1 or srv != 1:
+				f.append("wrong: local shots %d, server shots %d (want 1 / 1)" % [shots, srv])
+		"down":
+			var kept := shots - int(rep.get("cut_shots", 0))
+			if int(s.st) != DL.DOWN:
+				f.append("down: the client wasn't down on the server (state %d)" % int(s.st))
+			if srv < 2 or kept != srv:
+				f.append("down: local shots %d (%d cut), server shots %d (want drawn - cut = fired, >= 2)" % [shots, int(rep.get("cut_shots", 0)), srv])
+			if int(rep.get("p9_snd", 0)) != shots or int(rep.get("lmg_snd", 0)) != 0:
+				f.append("down: local P9 sounds %d / LMG sounds %d for %d shots (want the P9 for every one)" % [int(rep.get("p9_snd", 0)), int(rep.get("lmg_snd", 0)), shots])
 
 
 func _next() -> void:
+	L.downed = false
 	L.si = int(L.si) + 1
 	L.phase = ""
 	L.wait = 0.3
@@ -285,6 +345,9 @@ func _go(si: int, step: String, tgt: Vector3, hold: float, how: String) -> void:
 		"dry": int(Audio.tally.get("dl_dryfire", 0)), "rl": int(Audio.tally.get("dl_reload_start", 0)), "delays": m.gf_delays.size()}
 	if step == "refuse":
 		_cl.watch = true
+	_cl.base.p9 = int(Audio.tally.get(str(DL.GUN_SFX["P9 PISTOL"][0]), 0))
+	_cl.base.lmg = int(Audio.tally.get(str(DL.GUN_SFX["MK-40 LMG"][0]), 0))
+	m.gf_dev.clear()
 
 
 func _process(dt: float) -> void:
@@ -302,6 +365,11 @@ func _process(dt: float) -> void:
 			rig.yaw = atan2(-d.x, -d.z)
 			rig.pitch = clampf(rad_to_deg(asin(clampf(d.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 	var t: float = _cl.t
+	if str(_cl.how) == "ads" and not _cl.has("rmb"):
+		_cl.rmb = true
+		_mouse(MOUSE_BUTTON_RIGHT, true)
+	if str(_cl.step) == "wrong" and t >= 0.5 and t < 1.6:
+		_phantom()
 	if t >= 1.0 and not bool(_cl.down):
 		_cl.down = true
 		m.gf_press = {"us": Time.get_ticks_usec(), "f": -1}
@@ -309,6 +377,8 @@ func _process(dt: float) -> void:
 	if bool(_cl.down) and not bool(_cl.up) and t >= 1.0 + float(_cl.hold):
 		_cl.up = true
 		_btn(str(_cl.how), false)
+		if _cl.has("rmb"):
+			_mouse(MOUSE_BUTTON_RIGHT, false)
 	# refuse: watch the predicted shot's effects until the refusal cuts them
 	if bool(_cl.get("watch", false)) and m._gls != null:
 		var a: int = m._gls.alive()
@@ -331,8 +401,29 @@ func _process(dt: float) -> void:
 		if _cl.has("alive_before"):
 			rep["alive_before"] = int(_cl.alive_before)
 			rep["alive_after"] = int(_cl.get("alive_after", -1))
+		match str(_cl.step):
+			"spread":
+				rep["dev"] = m.gf_dev.duplicate()
+			"wrong":
+				rep["cancel_ms"] = int(m._ghm.last_cancel_ms) if m._ghm != null else -1
+				rep["showing"] = str(m._ghm.showing()) if m._ghm != null else "x"
+			"down":
+				rep["p9_snd"] = int(Audio.tally.get(str(DL.GUN_SFX["P9 PISTOL"][0]), 0)) - int(b.p9)
+				rep["lmg_snd"] = int(Audio.tally.get(str(DL.GUN_SFX["MK-40 LMG"][0]), 0)) - int(b.lmg)
 		m.gf_press = {}
 		rpc_id(1, "_rep", int(_cl.si), rep)
+
+
+## (wrong) A coworker only this client draws, where it aims (the headless client's drawn crowd is lab_pos):
+## its ray hits him, the server's finds nobody. Put back every frame (a crowd packet drops unknown ids).
+func _phantom() -> void:
+	var y0 := 0.0
+	for id in m.crowd.lab_pos:
+		if int(id) != PHANTOM:
+			y0 = (m.crowd.lab_pos[id][1] as Vector3).y
+			break
+	var at := Vector3((_cl.tgt as Vector3).x, y0, (_cl.tgt as Vector3).z)
+	m.crowd.lab_pos[PHANTOM] = [at, at, Time.get_ticks_msec() * 0.001]
 
 
 func _btn(how: String, down: bool) -> void:
@@ -347,5 +438,12 @@ func _btn(how: String, down: bool) -> void:
 		return
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = down
+	Input.parse_input_event(mb)
+
+
+func _mouse(button: MouseButton, down: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
 	mb.pressed = down
 	Input.parse_input_event(mb)

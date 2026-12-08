@@ -14,12 +14,17 @@ extends Node
 ##   hold     1 s of held trigger: the client's shots = the server's
 ##   reload   R: the hopper rattle on the press (local), not echoed
 ##   hurt     the enemy paints the client: its splat arrow + a camera nudge
+##   spread   0.6 s of hip fire: every ball's deviation from the crosshair is the same on the client (the ball
+##            it draws) and on the server (the real one): the spread is seeded per shot (review 3)
+##   wrong    the client's ball hits an enemy the server has already counted out (the client isn't told yet):
+##            the thin predicted marker is cancelled within the round trip + margin, well before 0.28 s
 ## Plus the time-to-kill table from guns.gd's live numbers.
 
 const Guns = preload("res://scripts/modes/paintball/guns.gd")
 const AudioS = preload("res://scripts/audio.gd")
 const LAG := "60,10,0"
-const STEPS := ["fire", "miss", "head", "refuse", "known", "hold", "reload", "hurt"]
+const STEPS := ["fire", "miss", "head", "refuse", "known", "hold", "reload", "hurt", "spread", "wrong"]
+const WF = preload("res://scripts/feel/weapon_feel.gd")
 const ME := Vector3(-4, 1.0, 6)
 const ENEMY := Vector3(4, 1.0, 6)
 
@@ -44,7 +49,8 @@ func tick(mm, PL: Dictionary, host, dt: float) -> void:
 			ds[i].global_basis = Basis()
 			m.game.inputs[ds[i].peer_id] = {}
 			m._ps(ds[i].peer_id).hp = 100.0
-			m.out.erase(ds[i].peer_id)
+			if not (i == 0 and bool(L.get("ghost", false))):
+				m.out.erase(ds[i].peer_id)
 	if int(L.kid) == 0 and float(L.t) > 1.0:
 		var path := ProjectSettings.globalize_path("user://lab_pbgunfeel%s.log" % Net.Wallet.lab_tag())
 		DirAccess.remove_absolute(path)
@@ -116,12 +122,20 @@ func tick(mm, PL: Dictionary, host, dt: float) -> void:
 				s.mag = 0   # (no state goes out until the client has pressed)
 				s.res = 0
 				m._sync_t = 1.6
+			if step == "wrong":
+				L.ghost = true
+				m.out[e1.peer_id] = true   # (out on the server; no state goes out until the client has pressed)
+				m._sync_t = 1.6
+			if step == "spread":
+				m.dev_log.clear()
 			var tgt: Vector3 = e1.global_position
 			match step:
 				"miss":
 					tgt = cp.global_position + Vector3(2, 30, 0)
 				"head":
 					tgt = e1.global_position + Vector3.UP * 0.68
+				"spread":
+					tgt = Vector3(ENEMY.x, 1.0, ENEMY.z + 8.0)   # (level, away from everyone)
 			var how := "lmb"
 			if step == "head":
 				how = "ads"   # (aimed down sights: the cone is 0.4 degrees, the head is small at 8 m)
@@ -129,7 +143,7 @@ func tick(mm, PL: Dictionary, host, dt: float) -> void:
 				how = "r"
 			elif step == "hurt":
 				how = "none"
-			rpc_id(pid, "_go", si, step, tgt, 1.0 if step == "hold" else 0.08, how)
+			rpc_id(pid, "_go", si, step, tgt, 1.0 if step == "hold" else (0.6 if step == "spread" else 0.08), how)
 		"wait":
 			if step == "hurt" and not L.has("hurt_done") and float(L.t) - float(L.st) > 1.0:
 				L.hurt_done = true
@@ -204,9 +218,27 @@ func _check(step: String, s: Dictionary, rep: Dictionary) -> void:
 		"hurt":
 			if int(hm.get("hurt", 0)) != 1:
 				f.append("hurt: hits felt %d (want 1)" % int(hm.get("hurt", 0)))
+		"spread":
+			var dv := WF.dev_match(m.dev_log, int(rep.get("pid", 0)), rep.get("dev", []))
+			line["dev"] = dv
+			if int(dv.matched) < 3 or int(dv.wide) < 1 or int(dv.bad) != 0:
+				f.append("spread: client vs server deviations %s (want >= 3 matched, some wide, none off)" % str(dv))
+		"wrong":
+			if int(hm.get("pred", 0)) != 1 or int(hm.get("confirmed", 0)) != 0 or int(hm.get("cancelled", 0)) != 1 or int(hm.get("late", 0)) != 0:
+				f.append("wrong: hit marker %s (want 1 predicted, cancelled, never confirmed)" % str(hm))
+			var cms := int(rep.get("cancel_ms", -1))
+			if cms < 0 or cms >= 280:
+				f.append("wrong: the wrong marker went after %d ms (want under a marker's 280 ms)" % cms)
+			if str(rep.get("showing", "x")) != "":
+				f.append("wrong: a marker still showing after the cancel (%s)" % str(rep.get("showing", "")))
+			if shots != 1 or srv != 1:
+				f.append("wrong: local shots %d, server shots %d (want 1 / 1)" % [shots, srv])
 
 
 func _next() -> void:
+	if bool(L.get("ghost", false)):
+		L.ghost = false
+		m._sync_t = 0.0
 	L.si = int(L.si) + 1
 	L.phase = ""
 	L.wait = 0.3
@@ -275,6 +307,7 @@ func _go(si: int, step: String, tgt: Vector3, hold: float, how: String) -> void:
 		"hm": (m._ghm.stats as Dictionary).duplicate(), "balls": _own_balls(), "snd": _tal(Guns.IDS),
 		"empty": int(AudioS.tally.get("pnt_empty", 0)), "rl": int(AudioS.tally.get("pnt_reload", 0)), "delays": m.gf_delays.size()}
 	_cl.watch = step == "refuse"
+	m.gf_dev.clear()
 
 
 ## (my own balls the server's copies drew visibly: _flying entries of look 0 from my muzzle are late shows,
@@ -345,6 +378,13 @@ func _process(dt: float) -> void:
 		if _cl.has("alive_before"):
 			rep["alive_before"] = int(_cl.alive_before)
 			rep["alive_after"] = int(_cl.get("alive_after", -1))
+		match str(_cl.step):
+			"spread":
+				rep["dev"] = m.gf_dev.duplicate()
+				rep["pid"] = Net.my_id()
+			"wrong":
+				rep["cancel_ms"] = int(m._ghm.last_cancel_ms)
+				rep["showing"] = str(m._ghm.showing())
 		m.gf_press = {}
 		rpc_id(1, "_rep", int(_cl.si), rep)
 

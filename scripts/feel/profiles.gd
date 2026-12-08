@@ -13,7 +13,8 @@ extends RefCounted
 ## Movement. Speeds in m/s, times in seconds.
 ##   walk       walk speed
 ##   sprint     sprint speed x (sprint = walk x this)
-##   accel      party only: the old spring, force = (want - v) x accel x mass (about 0.4 s to full speed)
+##   accel      party: the old spring, force = (want - v) x accel x mass (about 0.4 s to full speed); crisp
+##              rows: how fast drift from outside (a blast, a shove, a steady force) dies away, per second
 ##   t_full     > 0: the crisp controller instead of the spring: from standing to walk speed in this long,
 ##              and a ground direction change is instant (the speed turns to the stick, no coasting through 0)
 ##   t_stop     crisp: from walk speed to standing in this long (letting go of the stick)

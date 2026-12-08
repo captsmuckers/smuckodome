@@ -162,7 +162,10 @@ var _hand_on := false
 var vehicle = null
 ## Movement modifiers a mode can set on the server (the casino's drunk buzz; reusable for "dizzy",
 ## "slippery"...): {"sway": 0..0.35 stick wander, "lag": 0..0.2 s input delay, "grip": accel x,
-## "upright": self-righting x, "turn": yaw x, "jitter": degrees of aim noise, "speed": walk speed x}. Empty = normal.
+## "upright": self-righting x, "turn": yaw x, "jitter": degrees of aim noise, "speed": walk speed x,
+## "boost": a second walk speed x for a mode's effects (a perk, a stink cloud), kept apart from "speed" so two
+## systems can each own one}. Empty = normal. Prefer a speed x to a force on a walking body: the crisp
+## controller (shooter / platformer) holds your own speed to the profile, so a steady force only drifts you.
 var mods := {}
 ## A mode can set these on the server: buttons (input "b" bits) this script ignores, so the mode can use
 ## them itself (paintball: grab fires, slap aims, so no grabbing or slapping while your marker is out),
@@ -194,6 +197,9 @@ var _up_own := false             # the upright lock is ours (on); a mode's own a
 var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0, "steps": 0}   # labs (steps: knee-high step-ups)
 var face_aim := false
 var _crisp_dv := Vector3.ZERO   # the velocity change crisp control asked for last tick (the knock check leaves it out)
+var _crisp_own := Vector3.ZERO  # crisp control: the part of your ground velocity that is your own walking...
+var _crisp_nv := Vector3.ZERO   # ...the velocity it set last tick (own + outside drift)...
+var _crisp_frame := -10         # ...and that tick (a gap = start over from the body's velocity)
 var _mod_buf: Array = []
 var _mod_t := 0.0
 var prev_buttons := 0
@@ -417,7 +423,7 @@ func _server_step(dt: float) -> void:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
 			var tm: float = pf.turn_max
 			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * float(pf.turn_gain), -tm, tm), 0.5 * float(mods.get("turn", 1.0))), av.z)
-		var spd: float = float(pf.walk) * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0))
+		var spd: float = float(pf.walk) * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0)) * float(mods.get("boost", 1.0))
 		if (b & 16) and (grab_target == null or carry_sprint()) and ground != null:
 			spd *= float(pf.sprint)
 		if (float(pf.strafe) < 1.0 or float(pf.back) < 1.0) and mv.length_squared() > 0.01 and inp.has("a"):
@@ -472,8 +478,12 @@ func _server_step(dt: float) -> void:
 				elif not pk_ground or takeoff or (crisp and linear_velocity.y < -1.5):   # (crisp: no braking until the feet are down)
 					push = _pk_air(mv, hv, spd, dt)   # (from the take-off tick on: no ground braking)
 					_crisp_dv = Vector3.ZERO
+					_crisp_frame = -10
 				elif ground == null:
-					push = _crisp_push(mv, hv, spd, pf, dt) if crisp else (mv * spd - hv) * float(pf.accel) * float(mods.get("grip", 1.0)) * mass
+					# (on the feet rays only, e.g. running off an edge: crisp keeps your sprint, it used to brake you to
+					# walk speed for the last ticks on the edge; party keeps its spring as it was)
+					var run_k: float = float(pf.sprint) if crisp and (b & 16) and (grab_target == null or carry_sprint()) else 1.0
+					push = _crisp_push(mv, hv, spd * run_k, pf, dt) if crisp else (mv * spd - hv) * float(pf.accel) * float(mods.get("grip", 1.0)) * mass
 				# Variable height: human input always; bots and lab scripts (no "r") only in parkour (Floor is
 				# Lava's bots hold jump to the top; every other mode's bots tap it and keep their full jump).
 				_pk_vertical(b if (parkour or inp.has("r")) else (b | 1), pk_ground, dt)
@@ -966,19 +976,46 @@ func prof() -> Dictionary:
 
 
 ## Crisp ground control (server; shooter / platformer profiles): the force that takes you this tick to the
-## velocity the profile wants. Holding the stick, your speed turns to it at once (a reversal doesn't coast
-## through zero) and grows to `spd` in t_full; over it (sprint let go, aiming) or letting go of the stick, it
-## drops at walk speed per t_stop.
+## velocity the profile wants. Your ground velocity is two parts:
+##  - your own walking: holding the stick, it turns to the stick at once (a reversal doesn't coast through
+##    zero) and grows to `spd` in t_full; over it (sprint let go, aiming) or letting go of the stick, it drops
+##    at walk speed per t_stop. Something that slows you (a wall, a hit from the front) eats it first.
+##  - drift from outside (a blast, a shove, a body pushing you, a mode's steady force): it keeps its own
+##    direction and dies away like the old spring did (pf.accel per second), so a push still pushes, a
+##    standing body can be shoved, and a steady force drifts you as much as it did on the party body.
+## Only speed up to the target is ever turned to the stick: on the first tick (after a jump, a knock) your
+## velocity up to `spd` counts as your own, the rest is drift. The controller never makes you faster than
+## the larger of the target and the speed you already have.
 func _crisp_push(mv: Vector3, hv: Vector3, spd: float, pf: Dictionary, dt: float) -> Vector3:
 	var stop_rate: float = float(pf.walk) / float(pf.t_stop)
-	var nv: Vector3
 	var want := mv * spd
-	if want.length_squared() > 0.0001:
-		var s := hv.length()
-		nv = want.normalized() * s
-		nv = nv.move_toward(want, (spd / float(pf.t_full) if s < want.length() else stop_rate) * dt)
+	var tgt := want.length()
+	var own: Vector3
+	var frame := Engine.get_physics_frames()
+	if frame - _crisp_frame == 1:
+		own = _crisp_own
+		var ol := own.length()
+		if ol > 0.0001:
+			# what the world did to the velocity we set: the part against your walking eats your own speed
+			var d_along := (hv - _crisp_nv).dot(own / ol)
+			if d_along < 0.0:
+				own = own / ol * maxf(ol + d_along, 0.0)
 	else:
-		nv = hv.move_toward(Vector3.ZERO, stop_rate * dt)
+		own = hv.limit_length(spd)
+	var ext := hv - own
+	if tgt > 0.0001:
+		var s := own.length()
+		own = want.normalized() * s
+		own = own.move_toward(want, (spd / float(pf.t_full) if s < tgt else stop_rate) * dt)
+	else:
+		own = own.move_toward(Vector3.ZERO, stop_rate * dt)
+	ext *= maxf(1.0 - float(pf.accel) * dt, 0.0)
+	if ext.length_squared() < 0.0025:
+		ext = Vector3.ZERO
+	var nv := (own + ext).limit_length(maxf(tgt, hv.length()))
+	_crisp_own = own
+	_crisp_nv = nv
+	_crisp_frame = frame
 	_crisp_dv = nv - hv
 	return (nv - hv) * mass / dt
 
@@ -1179,7 +1216,8 @@ func _mantle_tick(dt: float) -> bool:
 	var out_dir := held.normalized() if hold and held.normalized().dot(dir) > -0.2 else dir
 	var out_v := 0.0
 	if hold:
-		var walk := SPEED * (SPRINT if _pk_sprint else 1.0) * clampf(held.length(), 0.0, 1.0)
+		var pf := prof()   # (the mode's profile row: party is SPEED / SPRINT)
+		var walk := float(pf.walk) * (float(pf.sprint) if _pk_sprint else 1.0) * clampf(held.length(), 0.0, 1.0)
 		out_v = clampf(maxf(float(_mantle.hs), walk), float(Climb.T.mantle_fwd_min), float(Climb.T.mantle_exit_max))
 	var past := -flat.dot(dir)   # how far your centre is past the stand spot (top is 0.15 m in from the lip)
 	var up_done := pos.y >= want_y - 0.08

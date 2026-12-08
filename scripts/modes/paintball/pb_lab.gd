@@ -30,7 +30,8 @@ const MATCH := ["paintball", "paintball_1v1", "paintball_3v3", "paintball_bots",
 
 ## Mechanic labs run without problems (no sprinklers knocking the host over) and without a round end.
 static func quiet() -> bool:
-	return Net.lab.begins_with("paintball") and not _is_match() and Net.lab != "paintball_overtime"
+	# (profile_paintball too: the leaf blower's gust pushes walking bodies again, scripts/feel/profile_lab.gd)
+	return (Net.lab.begins_with("paintball") and not _is_match() and Net.lab != "paintball_overtime") or Net.lab == "profile_paintball"
 
 
 ## paintball_map_<id> (4v4) / paintball_map_<id>_6v6: a whole match on that map.

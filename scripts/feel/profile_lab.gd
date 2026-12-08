@@ -126,12 +126,16 @@ func _run() -> void:
 		if Net.lab == "profile_lobby":
 			game.mode.set("move_profile", row)
 		var r: Dictionary = await _measure(a)
+		r.merge(await _pushes(a))
 		m[row] = r
 		if row == "party":
 			_party_checks(Profiles.MOVE.party, r)
 		else:
 			_crisp_checks(row, Profiles.MOVE[row], r)
+			_push_checks(row, r)
 	game.mode.set("move_profile", keep)
+	if Net.lab == "profile_deadline":
+		await _deadline_speed_fx(a)
 	_finish()
 
 
@@ -186,6 +190,75 @@ func _crisp_checks(pn: String, pf: Dictionary, r: Dictionary) -> void:
 		_check("shooter_ads_table", is_equal_approx(float(pf.ads), 0.55), pf.ads)
 
 
+## Outside pushes on a walking / standing body (review 3, 1b): a blast backwards while running, a shove
+## sideways while running, a shove while standing. Distance along the push in the 0.4 s after it (m).
+func _pushes(a) -> Dictionary:
+	var r := {}
+	for k in ["back", "side", "stand"]:
+		_place(a, _spot + Vector3(-12, 0.9, 0))
+		var aim := Vector3(1, 0, 0)
+		var st := Vector2.ZERO if k == "stand" else Vector2(1, 0)
+		inp[A] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "b": 0, "a": aim}
+		await _wait(0.5)
+		var t := 0.0
+		while t < 0.9:
+			inp[A] = {"m": st, "r": st, "b": 0, "a": aim}
+			await ticked
+			t += DT
+		var dir: Vector3 = {"back": Vector3(-1, 0, 0), "side": Vector3(0, 0, 1), "stand": Vector3(0, 0, 1)}[k]
+		var kick: float = {"back": 8.0, "side": 5.0, "stand": 3.0}[k]
+		var p0: Vector3 = a.global_position
+		var v0: float = a.linear_velocity.x   # (the run it had: where it would be without the blast)
+		a.apply_central_impulse(dir * kick * a.mass)
+		t = 0.0
+		while t < 0.4:
+			await ticked
+			t += DT
+		r["push_" + k] = snappedf((a.global_position - p0).dot(dir), 0.01)
+		if k == "back":
+			r["push_back_lost"] = snappedf(v0 * 0.4 + float(r.push_back), 0.01)   # (metres behind an unhit run)
+	inp[A] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "b": 0, "a": Vector3(1, 0, 0)}
+	return r
+
+
+func _push_checks(pn: String, r: Dictionary) -> void:
+	# a blast backwards while running throws you back (it used to be turned to the stick: 0.07 m lost)
+	_check(pn + "_push_back_keeps_dir", float(r.push_back_lost) >= 0.3, r.push_back_lost)
+	# a shove from the side while running carries you sideways (it used to be turned to the stick at once)
+	_check(pn + "_push_side_keeps_dir", float(r.push_side) >= 0.25, r.push_side)
+	# a standing body can be shoved (the stop brake only brakes your own walking)
+	_check(pn + "_push_stand_moves", float(r.push_stand) >= 0.15, r.push_stand)
+
+
+## Deadline's speed effects, on the real mode code (review 3, 1b: they were forces the crisp controller
+## cancelled): ADRENAL SHOT's sprint bonus (about the old +0.64 m/s) and the NERVE GAS cloud's slow (about x0.8).
+func _deadline_speed_fx(a) -> void:
+	var dm = game.mode
+	var s: Dictionary = dm._pstate(A)
+	s.st = dm.UP
+	var aim := Vector3(1, 0, 0)
+	var base: Dictionary = await _trial(a, Vector2(1, 0), aim, 1.5, 0.3, true)
+	(s.perks as Array).append("ADRENAL SHOT")
+	var adr: Dictionary = await _trial(a, Vector2(1, 0), aim, 1.5, 0.3, true)
+	(s.perks as Array).erase("ADRENAL SHOT")
+	var gain := float(adr.steady) - float(base.steady)
+	m["adrenal_sprint"] = [base.steady, adr.steady]
+	_check("adrenal_bonus", gain >= 0.5 and gain <= 0.85, snappedf(gain, 0.01))
+	# the gas cloud: the platform moved over the cloud (its test is flat distance), the trap switched on
+	var tr: Array = dm.Floor.TRAPS[1]
+	var c := Vector3(float(tr[4]), _spot.y, float(tr[5]))
+	_plat.global_position = c + Vector3(0, -0.25, 0)
+	var from := c + Vector3(-2.4, 0.9, 0)
+	var walk: Dictionary = await _trial(a, Vector2(1, 0), aim, 1.0, 0.3, false, from)
+	var keep: Dictionary = dm.traps[1]
+	dm.traps[1] = {"state": "on", "t": 99.0, "by": 1}
+	var gas: Dictionary = await _trial(a, Vector2(1, 0), aim, 1.0, 0.3, false, from)
+	dm.traps[1] = keep
+	var k := float(gas.steady) / maxf(float(walk.steady), 0.01)
+	m["gas_walk"] = [walk.steady, gas.steady]
+	_check("gas_slows", k >= 0.75 and k <= 0.85, snappedf(k, 0.01))
+
+
 func _make_plat(at: Vector3) -> void:
 	_plat = StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -219,8 +292,8 @@ func _hs(p) -> float:
 ## Stick `st` (world x, z) for `on` s (aim `aim`, sprint if `spr`), then let go for `off` s.
 ## Returns steady speed (mean of the last 0.3 s held), time to 95 % of it, time from letting go to < 0.25 m/s,
 ## and the angle between the body's forward and the aim at the end of the held part (degrees).
-func _trial(p, st: Vector2, aim: Vector3, on: float, off: float, spr: bool) -> Dictionary:
-	_place(p, _spot + Vector3(-st.x, 0.0, -st.y) * 12.0 + Vector3(0, 0.9, 0))
+func _trial(p, st: Vector2, aim: Vector3, on: float, off: float, spr: bool, at = null) -> Dictionary:
+	_place(p, at if at != null else _spot + Vector3(-st.x, 0.0, -st.y) * 12.0 + Vector3(0, 0.9, 0))
 	inp[A] = {"m": Vector2.ZERO, "r": Vector2.ZERO, "b": 0, "a": aim}
 	await _wait(0.5)
 	var hs: Array = []
