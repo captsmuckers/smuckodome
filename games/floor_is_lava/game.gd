@@ -367,7 +367,7 @@ func build_static() -> void:
 	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), ROOF_Y + 14.0)
 	if Net.lab.begins_with("lava_"):
 		Build.box(self, Vector3(8, 1, 8), BENCH + Vector3(0, -0.5, 0), Color(0.5, 0.6, 0.45))   # the labs' bench
-	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client"]:
+	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client", "lava_climbshot"]:
 		_build_moves_rig()
 	# The lava: one big plane that rises through the tower and over the neighbourhood (looks only).
 	if not Net.dedicated:
@@ -1455,7 +1455,7 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab == "lava_climbshot" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net":
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
@@ -1665,6 +1665,9 @@ func round_tick(dt: float) -> void:
 		return
 	if Net.lab == "lava_moves":
 		_lab_moves_tick(dt)
+		return
+	if Net.lab == "lava_climbshot":
+		_lab_climbshot_tick(dt)
 		return
 	if Net.lab == "lava_jump_feel":
 		_lab_feel_tick(dt)
@@ -3504,6 +3507,59 @@ func _build_moves_rig() -> void:
 	_climb_vol(RIG + Vector3(30, 2.6, -1.3), Vector3(0.3, 2.8, 0.3), Vector3.ZERO, 4.8)
 	Build.box(self, Vector3(3, 6.0, 1), RIG + Vector3(35, 3.0, -3), WHITE)           # wall-stick wall
 	Build.box(self, Vector3(0.6, 0.12, 0.6), RIG + Vector3(40, 1.4, -1.6), WOOD)     # a small perch to land on
+	if Net.lab == "lava_climbshot":
+		Build.box(self, Vector3(3, 6.0, 1), RIG + Vector3(50, 3.0, -3), WHITE)       # climbing-holds wall
+		_holds(0, RIG + Vector3(50, 0, -2.5), Vector3(0, 0, 1), 2.2, 0.1, Color(0.55, 0.7, 0.85), 6.3)
+		Build.box(self, Vector3(3, 0.3, 0.3), RIG + Vector3(50, 8.8, 8), WOOD)          # a beam with a rope (nothing round it)
+		_rope(0, RIG.x + 50, 8.0, 0.1, 6.5)
+		Build.box(self, Vector3(3, 2.6, 1), RIG + Vector3(50, 1.3, 16), WHITE)         # a 2.6 m ledge on its own
+
+
+## Screenshots of the climbing / mantle poses (climb_pose.gd; not a gated lab): the host climbs the holds wall,
+## the rope and pulls up onto the 2.6 m ledge while a side camera follows and frames are saved to
+## $CLIMB_SHOTS (a directory) at the times below. Run windowed: see docs/designs/floor_is_lava.md.
+var _cs_i := -1
+var _cs_t := 0.0
+func _lab_climbshot_tick(dt: float) -> void:
+	var host = game.players_by_peer.get(1)
+	if host == null:
+		return
+	_lab_safe[1] = true
+	lava_y = -20.0
+	var up := Vector2(0, -1)
+	# [name, start, seconds, input(t), shot times, camera offset from the body (side view)]
+	var seqs := [
+		["wall", RIG + Vector3(50, 0.95, -1.4), 2.6, func(t): return [up if t > 0.2 and t < 2.0 else Vector2.ZERO, 0], [1.0, 1.06, 1.12, 1.18, 1.24, 1.3, 2.5], Vector3(2.9, 0.8, 2.4)],
+		["rope", RIG + Vector3(50, 0.95, 9.0), 2.4, func(t): return [up if t > 0.2 and t < 1.5 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0], [1.0, 1.06, 1.12, 1.18, 1.24, 1.3, 2.3], Vector3(3.2, 0.5, -1.0)],
+		["wall_back", RIG + Vector3(50, 0.95, -1.4), 1.6, func(t): return [up if t > 0.2 else Vector2.ZERO, 0], [1.0, 1.06, 1.12, 1.18, 1.24, 1.3], Vector3(0.8, 0.7, 2.7)],
+		["rope_front", RIG + Vector3(50, 0.95, 9.0), 1.5, func(t): return [up if t > 0.2 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0], [1.0, 1.06, 1.12, 1.18, 1.24, 1.3], Vector3(1.4, 0.4, -2.8)],
+		["mantle", RIG + Vector3(50, 0.95, 17.9), 1.6, func(t): return [up if t > 0.2 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0], [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1], Vector3(3.8, 0.2, 0.3)],
+	]
+	if _cs_i < 0 or _cs_t > float(seqs[_cs_i][2]):
+		_cs_i += 1
+		_cs_t = 0.0
+		if _cs_i >= seqs.size():
+			game.get_tree().quit()
+			return
+		host._parkour_off()
+		respawn(host, seqs[_cs_i][1])
+		host.global_basis = Basis()
+		return
+	var S: Array = seqs[_cs_i]
+	var t0 := _cs_t
+	_cs_t += dt
+	var io: Array = (S[3] as Callable).call(_cs_t)
+	game.inputs[1] = {"m": io[0], "b": io[1]}
+	var at: Vector3 = host.global_position
+	var o: Vector3 = S[5]
+	game._shot_cam = [at.x + o.x, at.y + o.y, at.z + o.z, at.x, at.y + 0.3, at.z]
+	var dir := OS.get_environment("CLIMB_SHOTS")
+	for k in (S[4] as Array).size():
+		var ts: float = S[4][k]
+		if dir != "" and not Net.dedicated and t0 < ts and _cs_t >= ts:
+			var img: Image = game.get_viewport().get_texture().get_image()
+			img.save_png("%s/%s_%d.png" % [dir, S[0], k + 1])
+			print("climbshot %s_%d t=%.2f y=%.2f climbing=%s mantle=%s" % [S[0], k + 1, ts, at.y, host.climbing != null, not host._mantle.is_empty()])
 
 
 ## [name, parkour, start, seconds, input(t) -> [move Vector2, buttons]]

@@ -66,6 +66,7 @@ var _host_vis := true
 var load_ms := 0.0             # (labs) how long this client's last casino build took
 var loads := 0                 # (labs) builds on this client
 var unloads := 0
+var entry_prof := {}           # (perf probe) where the last entry's time went: preload wait, build, hide yard...
 
 
 ## Labs that set up their scene inside the casino from the first tick: the casino is there from the start.
@@ -102,14 +103,48 @@ func _preload_poll() -> void:
 		if st == ResourceLoader.THREAD_LOAD_LOADED:
 			_scripts[p] = ResourceLoader.load_threaded_get(p)
 			_loading.erase(p)
+			if _model_paths.has(p):
+				Models._cache[_model_paths[p]] = _scripts[p] as PackedScene   # (Models.spawn uses it from now on)
 		elif st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			_loading.erase(p)   # (failed: the casino's own load() will say why)
+	if _loading.is_empty() and not _models_asked and not Net.dedicated:
+		_models_asked = true
+		_preload_models()
+		load("res://scripts/cards.gd").prepare_async()   # (the card faces, composed on a worker thread)
+
+
+## Then the models the tables place (the slot symbols, the Cage's prizes), once their scripts are here: a model's
+## first load is a disk read and a mesh upload, a few ms each inside the build.
+const Models = preload("res://scripts/models.gd")
+static var _models_asked := false
+var _model_paths := {}         # path -> model name, loading
+
+
+func _preload_models() -> void:
+	var names: Array = []
+	var sl = _scripts.get("res://scripts/lobby/casino/slots.gd")
+	var cg = _scripts.get("res://scripts/lobby/casino/cage.gd")
+	if sl != null:
+		names.append_array(sl.MODEL)
+	if cg != null:
+		names.append_array(cg.model_names())
+	for nm in names:
+		var p := Models.path_of(str(nm))
+		if Models._cache.has(nm) or not ResourceLoader.exists(p):
+			continue
+		if ResourceLoader.has_cached(p):
+			Models._cache[nm] = load(p)
+		elif ResourceLoader.load_threaded_request(p) == OK:
+			_loading.append(p)
+			_model_paths[p] = str(nm)
 
 
 ## Before a build: whatever is still loading in the background, wait for it here.
 func _preload_finish() -> void:
 	for p in _loading:
 		_scripts[p] = ResourceLoader.load_threaded_get(p)
+		if _model_paths.has(p) and _scripts[p] is PackedScene:
+			Models._cache[_model_paths[p]] = _scripts[p]
 	_loading.clear()
 
 
@@ -173,7 +208,9 @@ func _make():
 	if _dying != null and is_instance_valid(_dying):
 		_dying.free()   # (back down before the old one went: a fresh one, with the server's state)
 		_dying = null
+	var tp := Time.get_ticks_usec()
 	_preload_finish()
+	entry_prof["preload_wait_ms"] = snappedf((Time.get_ticks_usec() - tp) / 1000.0, 0.01)
 	var t0 := Time.get_ticks_usec()
 	var c: Node3D = _casino_script.new()
 	c.name = "Casino"
@@ -190,9 +227,92 @@ func _make():
 		stats.builds += 1
 		Net.log_line("casino: open (%.0f ms)" % ((Time.get_ticks_usec() - t0) / 1000.0))
 	load_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	entry_prof["make_ms"] = snappedf(load_ms, 0.01)
+	entry_prof["build_prof"] = c.build_prof.duplicate()
 	loads += 1
 	stats.build_ms = load_ms
 	return c
+
+
+## Client: build the Casino a part at a time, BUILD_BUDGET_MS of work a frame, behind the fade (perf 2026-12-07:
+## the whole build in one frame was 268 ms on the owner's PC, and the next frame ~270 ms more for first-time
+## draws). It's drawn as it goes (the fade is black over it), so each new part's materials are set up in its own
+## frame instead of all at once. It's mode.casino (casino()) only when it's done: until then no table processes
+## and the server isn't told we're ready.
+const BUILD_BUDGET_MS := 6.0
+var _building = null
+var _steps: Array = []
+var _build_t0 := 0
+var _build_frames := 0
+var _wait_frames := 0
+
+
+func _make_async() -> void:
+	if casino() != null or _building != null:
+		return
+	if _dying != null and is_instance_valid(_dying):
+		_dying.free()
+		_dying = null
+	if not _loading.is_empty():   # (still loading in the background: wait for it behind the fade, don't block on it)
+		_preload_poll()
+		if not _loading.is_empty():
+			_load_in = 0
+			_hold_t = maxf(_hold_t, 0.5)
+			_wait_frames += 1
+			return
+	entry_prof = {"preload_wait_frames": _wait_frames}
+	_wait_frames = 0
+	var c: Node3D = _casino_script.new()
+	c.name = "Casino"
+	c.mode = mode
+	c.game = game
+	c.area = self
+	c.process_mode = Node.PROCESS_MODE_DISABLED
+	mode.add_child(c)
+	_building = c
+	_steps = c.build_steps()
+	_build_t0 = Time.get_ticks_usec()
+	_build_frames = 0
+
+
+func _build_some() -> void:
+	if _building == null:
+		return
+	if not is_instance_valid(_building):
+		_building = null
+		_steps.clear()
+		return
+	var t0 := Time.get_ticks_usec()
+	while not _steps.is_empty():
+		_building.run_step(_steps.pop_front())
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= BUILD_BUDGET_MS:
+			break
+	_build_frames += 1
+	if not _steps.is_empty():
+		return
+	var c = _building
+	_building = null
+	c.process_mode = Node.PROCESS_MODE_INHERIT
+	mode.casino = c
+	var work := 0.0
+	for e in c.build_prof:
+		work += float(e[1])
+	load_ms = work
+	loads += 1
+	stats.build_ms = load_ms
+	entry_prof["make_ms"] = snappedf(work, 0.01)
+	entry_prof["build_frames"] = _build_frames
+	entry_prof["build_wall_ms"] = snappedf((Time.get_ticks_usec() - _build_t0) / 1000.0, 0.1)
+	entry_prof["build_prof"] = c.build_prof.duplicate()
+
+
+## A half-built casino we no longer want (back up before it was done, the lobby going away).
+func _drop_building() -> void:
+	if _building != null and is_instance_valid(_building):
+		_building.get_parent().remove_child(_building)
+		_building.queue_free()
+	_building = null
+	_steps.clear()
 
 
 # ------------------------------------------------------------------ server
@@ -208,7 +328,7 @@ func server_start() -> void:
 
 
 func tick(dt: float) -> void:
-	if not _loading.is_empty():
+	if not _loading.is_empty() or (not _models_asked and not Net.dedicated):
 		_preload_poll()
 	for pid in Store.banned.keys():
 		Store.banned[pid] = float(Store.banned[pid]) - dt
@@ -308,8 +428,19 @@ const SMOKE_PATH := "--casino-smoke"
 var SMOKE: bool = OS.get_cmdline_user_args().has(SMOKE_PATH)
 func _smoke_in() -> void:
 	for p in mode.players():
-		if Net.is_bot(p.peer_id) and not zones.has(p.peer_id):
+		if Net.is_bot(p.peer_id) and not zones.has(p.peer_id) and not str(Net.players.get(p.peer_id, {}).get("name", "")).begins_with("Late"):
 			go_in(p)
+
+
+## tools/perf_mode.sh --perf-enter=S: a probed --bot client named Late* stays in the yard until it asks to go
+## down (smoke runs only), so its casino entry is measured apart from its join.
+@rpc("any_peer", "call_remote", "reliable")
+func s_smoke_in() -> void:
+	if not (multiplayer.is_server() and SMOKE):
+		return
+	var p = game.players_by_peer.get(multiplayer.get_remote_sender_id())
+	if p != null and not zones.has(p.peer_id):
+		go_in(p)
 
 
 ## The way down (the door button; bots and labs too). "" = gone down; else why not.
@@ -457,7 +588,7 @@ func _host_watching() -> bool:
 
 
 func _process(dt: float) -> void:
-	if not _loading.is_empty() and game != null and not game.is_server:
+	if (not _loading.is_empty() or not _models_asked) and game != null and not game.is_server:
 		_preload_poll()
 	if Net.dedicated or game == null or game.mode != mode:
 		return
@@ -472,17 +603,22 @@ func _process(dt: float) -> void:
 		if c != null and c.visible != want:
 			c.visible = want
 	else:
-		if want and c == null and _load_in < 0:
+		if want and c == null and _load_in < 0 and _building == null:
 			_c_fade()
-			_load_in = 2   # (two frames: the black is on screen before the build stalls this one)
+			_load_in = 2   # (two frames: the black is on screen before the build starts)
 			_ready_sent = false
 		elif not want and c != null:
 			_leave_local(c)
+		elif not want and _building != null:
+			_drop_building()
 		if _load_in >= 0:
 			_load_in -= 1
 			if _load_in < 0 and viewer_in():
-				_make()
+				_make_async()
 				_ready_sent = false
+		if _building != null:
+			_build_some()
+			_hold_t = maxf(_hold_t, 0.5)   # (the fade stays black until it's built)
 		if want and casino() != null and not _ready_sent and zones.has(Net.my_id()):
 			_ready_sent = true
 			rpc_id(1, "s_ready")
@@ -497,9 +633,14 @@ func _process(dt: float) -> void:
 	_vis_t -= dt
 	if _vis_t <= 0.0:
 		_vis_t = 0.2
+		var tz := Time.get_ticks_usec()
 		_show_zone(want)
+		entry_prof["show_zone_ms"] = maxf(float(entry_prof.get("show_zone_ms", 0.0)), snappedf((Time.get_ticks_usec() - tz) / 1000.0, 0.01))
 	if want != _yard_off and (want == false or casino() != null):
+		var th := Time.get_ticks_usec()
 		_hide_yard(want)
+		if want:
+			entry_prof["hide_yard_ms"] = snappedf((Time.get_ticks_usec() - th) / 1000.0, 0.01)
 	_fade_tick(dt, want)
 
 
@@ -621,6 +762,8 @@ func send_ban(pid: int) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		if _building != null and is_instance_valid(_building):
+			_building.queue_free()
 		if _fade != null and is_instance_valid(_fade):
 			_fade.queue_free()
 		if _dying != null and is_instance_valid(_dying):

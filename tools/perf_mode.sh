@@ -5,6 +5,7 @@
 #   MODE "casino" = --mode=lobby --casino-smoke (the bots are taken into SMUCKO'S).
 #   PERF_WINDOW=1: the probed client renders (xvfb-run) so draw calls are counted; else it's headless.
 #   PERF_SERVER_ARGS="--short": extra server args.
+#   PERF_NAME=LateViewer with --perf-enter=S (casino): the probed client stays in the yard until S, then goes down.
 # The probed client quits after writing OUT.json; everything this script started is stopped by PID.
 set -u
 cd "$(dirname "$0")/.."
@@ -26,7 +27,7 @@ for i in $(seq 1 "$BOTS"); do
 	pids+=($!)
 	sleep 0.3
 done
-PROBE=(-- --join=127.0.0.1 --port="$PORT" --name=Viewer --bot --bot-vote=none "${SEXTRA[@]}" --perf="$OUT" --perf-warm="$WARM" --perf-secs="$SECS" "$@")
+PROBE=(-- --join=127.0.0.1 --port="$PORT" --name="${PERF_NAME:-Viewer}" --bot --bot-vote=none "${SEXTRA[@]}" --perf="$OUT" --perf-warm="$WARM" --perf-secs="$SECS" "$@")
 if [[ ${PERF_WINDOW:-0} == 1 ]]; then
 	timeout $(( WARM + SECS + ${PERF_TIMEOUT:-400} )) xvfb-run -a godot --path . --resolution ${PERF_RES:-1920x1080} "${PROBE[@]}" >"$LOGD/viewer.log" 2>&1
 else
