@@ -1004,6 +1004,7 @@ func _parkour_step(mv: Vector3, hv: Vector3, ground, dt: float) -> bool:
 		if c != null and flat.dot(-_climb_n(c)) > (0.35 if ground != null else -0.1):
 			climbing = c
 			pk_stats.climbs += 1
+			_jump_buf = 0.0   # (the jump that carried you onto it isn't a climb jump off it)
 			return _climb_tick(mv)
 	if ground == null and _air_t > 0.0:
 		_push_t = 0.0
@@ -1142,6 +1143,12 @@ func _mantle_tick(dt: float) -> bool:
 		_mantle.clear()
 		_jump_cd = maxf(_jump_cd, 0.1)
 		if hold:
+			# a narrow perch (a beam, a lamp): no floor a step ahead = you stop on it instead of running off
+			var ahead := global_position + out_dir * float(Climb.T.mantle_edge_look)
+			var q := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 1.2, 1)
+			q.exclude = [get_rid()]
+			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				out_v = minf(out_v, float(Climb.T.mantle_edge_v))
 			linear_velocity = out_dir * out_v
 			last_v = linear_velocity
 		return false
@@ -1292,7 +1299,7 @@ func _top_out(flat: Vector3, n: Vector3) -> Array:
 	for k in 8:
 		dirs.append(Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)))
 	for d in dirs:
-		var top = _ledge(d, -1.0, MANTLE_UP + 0.2, [0.55, 0.85, 1.1])
+		var top = _ledge(d, -1.0, MANTLE_UP + 0.2, Climb.T.topout_reach)
 		if top != null:
 			return [top, d]
 	return []

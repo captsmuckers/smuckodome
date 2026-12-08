@@ -2843,7 +2843,9 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		b |= 1
 	# standing with jump still held (after a mantle or a landing) never jumps again: let go for a tick so the
 	# next one is a fresh press (not while rising: that would cut the jump short)
-	if grounded and (b & 1) and (int(game.inputs.get(pid, {}).get("b", 0)) & 1) and p.climbing == null and p.linear_velocity.y < 0.5:
+	# (not while a jump is still pending: one pressed during a mantle goes off as it ends, and letting go then
+	# would cut it to a hop)
+	if grounded and (b & 1) and (int(game.inputs.get(pid, {}).get("b", 0)) & 1) and p.climbing == null and p.linear_velocity.y < 0.5 and p._jump_buf <= 0.0:
 		b &= ~1
 	# stuck on one waypoint: start the route again (or try another)
 	if float(pl.t) > (8.0 if str(w.a) == "climb" else 6.0):

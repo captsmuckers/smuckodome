@@ -123,7 +123,11 @@ speed; waist-high is vaulted at once when you run at it (3 m/s+), else after a 0
 reaches further and lower (the chest brushing the lip; not higher, so 3.4 m stays out of reach), up to 10 m/s falling, and the last stick
 direction counts for 0.1 s. Landing: while coming down fast you stay frictionless till the feet are down (the
 ground ray sees the floor a tick early and the impact's friction stopped you dead). Knee steps count as
-`pk_stats.steps`, not mantles (no mantle sound, no climb pose).
+`pk_stats.steps`, not mantles (no mantle sound, no climb pose). Onto a narrow perch (no floor 0.6 m ahead at the
+end: a beam, a lamp) you come out at 1 m/s and stay on it instead of running off. The top of a climb looks for a
+place to stand up to 1.5 m out (was 1.1: from the far side of a rope the library's balcony was out of reach), and
+the jump that carries you onto a climb no longer fires again as a climb jump. Bots don't let go of a jump that is
+still pending (one pressed during a mantle goes off as it ends): lava_routes 22 of 22, every route 2.1-3.9 s.
 
 **Jump feel (2026-12-04, "smooth as a platformer").** Owner: "can you sprint jump like other platformers? ...
 This needs to feel as smooth as a platformer for this game to work." Also: the character "falls over or tilts

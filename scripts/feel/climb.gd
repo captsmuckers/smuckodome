@@ -27,6 +27,8 @@ const T := {
 	"mantle_up_max": 9.0,         # m/s cap up the face
 	"mantle_fwd_min": 3.2,        # m/s over the lip at least (the old MANTLE_FWD), else your speed coming in
 	"mantle_exit_max": 8.5,       # m/s at most out of a mantle (sprint speed)
+	"mantle_edge_look": 0.6,      # m: no floor this far ahead at the end of a mantle (a beam, a lamp) ...
+	"mantle_edge_v": 1.0,         # m/s ... = you come out this slowly and stay on it, instead of running off
 	"mantle_max_t": 0.75,         # s: a mantle never takes longer than this (then you're let go)
 	# --- step-up on the ground ---
 	"step_knee": 0.5,             # m over your feet: anything up to this you walk up at once, at speed
@@ -45,4 +47,6 @@ const T := {
 	"leap_side": Vector2(5.0, 4.6),   # stick sideways = a leap along the wall across a gap: along (m/s), up (m/s)
 	"regrab": 0.35,               # s after a leap away: no grabbing a climb volume (a lunge / side leap: lunge_regrab)
 	"lunge_regrab": 0.12,
+	"topout_reach": [0.55, 0.85, 1.1, 1.3, 1.5],   # m out from your centre where the top of a climb looks for a place to stand
+	                                          # (1.3, 1.5: from the far side of a rope, FIL library route C's balcony)
 }
