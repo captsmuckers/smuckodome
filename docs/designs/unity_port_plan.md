@@ -195,3 +195,8 @@ Before planning the full schedule, run five phase 1 cards of different sizes (ab
 1. Which modes are in scope for the first Unity release?
 2. Is the art overhaul happening during the port or after it? Doing both at once makes it hard to tell a port bug from an art change.
 3. Will the dedicated server stay on the Windows box, and do friends' machines include anything other than Windows?
+
+### Owner answers (2026-12-07)
+1. Scope: leave the parked modes behind. Port the smaller games first; the large ones (Deadline, Lunch Wars, both Tower Wars, kart) last.
+2. Port first, art overhaul second.
+3. The owner's dedicated server stays where it is (Windows). The server build should support Windows, Linux and Docker. Players are on Windows and Linux, so the client must ship for both (this also rules out H.264-only video: use VP8/WebM, which Unity decodes on every platform).
