@@ -176,8 +176,14 @@ func _build_core() -> void:
 ## Room (~2,800 meshes and labels) are behind it but were drawn anyway, and from either annex the whole main room
 ## was. Box occluders a little inside the wall's pieces (the archway, the doorway and the stairs stay open), on
 ## while you're down here (_occlusion).
+## OFF (2026-12-07): on the owner's PC (Arch Godot linking system embree 4.4.1, Zen 5) the occlusion raycaster
+## crashed the client (SIGSEGV in rtcIntersect16) in 5 of 8 runs, and it gained nothing measurable. --casino-occlusion turns it on.
+static func occlusion_enabled() -> bool:
+	return "--casino-occlusion" in OS.get_cmdline_user_args()
+
+
 func _occluders() -> void:
-	if Net.dedicated:
+	if Net.dedicated or not occlusion_enabled():
 		return
 	var z := L.HALF.y + 0.2
 	var h := L.CEIL_H
@@ -202,6 +208,8 @@ var _occl_vp: Viewport = null   # the viewport we switched occlusion culling on 
 
 
 func _occlusion(on: bool) -> void:
+	if on and not occlusion_enabled():
+		on = false
 	if on == (_occl_vp != null):
 		return
 	if on:
