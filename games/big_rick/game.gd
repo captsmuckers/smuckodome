@@ -35,7 +35,7 @@ const META := {
 		],
 		"tip": "If he grabs your friend, you could save them. Or throw another friend in: %d damage." % int(SNACK_DMG),
 		"score": "Co-op: drain the AWAKE bar to 0 over three courses. DESSERT's clock running out loses.",
-		"controls": [["{move}", "Move"], ["{grab}", "Pick up food / a hose / the PUMP"], ["{slap}", "Hold: wind up, let go: throw"], ["{slap}", "Revive a friend who's DOWN"], ["{jump}", "Jump (the trampoline!)"]],
+		"controls": [["{move}", "Move"], ["{grab}", "Pick up food / a hose / the PUMP"], ["{slap}", "Hold: wind up, let go: throw"], ["{slap}", "Revive a friend who's DOWN"], ["{use}", "Put the hose down"], ["{jump}", "Jump; grabbed: mash to wriggle free"]],
 		"team": "Co-op",
 	},
 	"settings": [

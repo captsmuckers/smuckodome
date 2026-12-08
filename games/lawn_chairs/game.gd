@@ -42,7 +42,7 @@ const META := {
 			"Best of 3. Two players: first to %d seats. At the buzzer: one chair left, a last scramble." % POINTS_TO_WIN,
 		],
 		"tip": "The radio doesn't always mean it. Neither does Biscuit.",
-		"score": "Last one sitting takes the round. {rounds}. No seat when the music stops: you're out.",
+		"score": "Last one sitting takes the round. {rounds}. No seat: out. Sit on a fake-out: launched.",
 		"controls": [["{move}", "Keep moving"], ["{use}", "Sit (when the music stops)"], ["{grab}", "Drag a sitter / a chair / Biscuit"], ["{slap}", "Slap (back)"], ["{jump}", "Stand up"]],
 		"team": "Free-for-all",
 	},
