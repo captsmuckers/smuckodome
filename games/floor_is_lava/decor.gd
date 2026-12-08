@@ -469,12 +469,12 @@ func _choose(pool: Array, W: float, H: float, D: float, turn_ok: bool) -> Array:
 			best = minf(best, float(sh[0]))
 	if opts.is_empty():
 		return []
-	# (models used MAX_USE times already only when no fresh one fits within 2.2)
+	# (models used MAX_USE times already only when no fresh one fits within 2.8)
 	var fresh := INF
 	for o in opts:
 		if int(placed.get(o[0], 0)) < MAX_USE:
 			fresh = minf(fresh, float(o[4]))
-	if fresh <= 2.2:
+	if fresh <= 2.8:
 		best = fresh
 	var lim := maxf(best + 0.35, minf(best * 1.25, 1.9))
 	var tot := 0.0
@@ -482,7 +482,7 @@ func _choose(pool: Array, W: float, H: float, D: float, turn_ok: bool) -> Array:
 	for o in opts:
 		var w := 0.0
 		var u := int(placed.get(o[0], 0))
-		if float(o[4]) <= lim and (u < MAX_USE or fresh > 2.2):
+		if float(o[4]) <= lim and (u < MAX_USE or fresh > 2.8):
 			w = (1.0 if u == 0 else (0.5 if u < MAX_USE else 0.02)) / pow(float(o[4]), 3.0) * float(HERO.get(o[0], 1.0))
 			if o[3] != 0:
 				w *= 0.6   # (sideways to the wall only when that fits clearly better)
@@ -715,9 +715,7 @@ func _hang(r: Dictionary, v: String) -> void:
 
 ## A deck (theme's planks / pallet) at top on four chains or ropes from the ceiling.
 func _hang_deck(cx: float, cz: float, w: float, d: float, top: float, thick: float) -> void:
-	put(DECK[th], Vector3(cx, top - minf(thick, 0.25), cz), Vector3(w, minf(thick, 0.25), d), 0.0 if w >= d else 90.0)
-	if w < d:
-		pass
+	put(DECK[th], Vector3(cx, top - minf(thick, 0.25), cz), Vector3(maxf(w, d), minf(thick, 0.25), minf(w, d)), 0.0 if w >= d else 90.0)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_cable(Vector3(cx + sx * (w * 0.5 - 0.1), top, cz + sz * (d * 0.5 - 0.1)), CLEAR - top, CHAIN[th])
