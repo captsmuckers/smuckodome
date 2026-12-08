@@ -9067,7 +9067,7 @@ func _lab_human(dt: float) -> void:
 		if int(k) != 1:
 			pid = int(k)
 	if pid == 0 or not pl.has(pid):
-		if float(_lab.t) > 90.0:
+		if float(_lab.t) > 90.0 and Time.get_ticks_msec() > 90000:   # (wall clock: the spawned client loads in real time)
 			f.append("the client never joined")
 			_lab_human_end()
 		return

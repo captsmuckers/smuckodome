@@ -3943,7 +3943,7 @@ func _lab_jnet_tick(dt: float) -> void:
 				if held:
 					c["held_s"] = float(c["held_s"]) + dt
 	var done: bool = (_jn.jumps as Array).size() >= JN_SEQ.size() - 1 and not (_jn.cur as Dictionary).is_empty() and float(_jn.t) - float(_jn.get("t_j", 0.0)) > 1.4
-	if done or float(_jn.t) > 200.0:   # (a fresh headless client can take a minute to load the tower)
+	if done or (float(_jn.t) > 200.0 and Time.get_ticks_msec() > 200000):   # (a fresh headless client can take a minute to load the tower)
 		if not (_jn.cur as Dictionary).is_empty():
 			(_jn.jumps as Array).append(_jn.cur)
 		if int(_jn.kid) > 0:

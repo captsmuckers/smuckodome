@@ -161,7 +161,7 @@ func _s_client(d: Dictionary) -> void:
 func _report_tick() -> void:
 	if _step == 0:
 		if not _client.get("_in", false):
-			if _t > 60.0:
+			if _t > 60.0 and Time.get_ticks_msec() > 60000:   # (wall clock: the spawned client loads in real time)
 				_fail.append("the client never reported back")
 				_done()
 			return
@@ -228,7 +228,7 @@ func _switch_tick() -> void:
 	match _step:
 		0:
 			if not _client.get("_in", false):
-				if _t > 90.0:
+				if _t > 90.0 and Time.get_ticks_msec() > 90000:   # (wall clock: the spawned client loads in real time)
 					_fail.append("client never reported")
 					_done()
 				return

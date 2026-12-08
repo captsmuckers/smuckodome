@@ -154,6 +154,8 @@ func _after_reload(later: Dictionary) -> void:
 		var s = rm.get("level_seed")
 		if s == null:
 			s = rm.get("ph_seed")
+		if s == null:
+			s = rm.get("tower_seed")
 		_check("level_seed_4242", s != null and int(s) == SEED, s)
 	if later.has("difficulty"):
 		_check("hard_rick_bigger", float(rm.get("total")) > float(later.total) * 1.1, "%.0f vs %.0f" % [float(rm.get("total")), float(later.total)])
