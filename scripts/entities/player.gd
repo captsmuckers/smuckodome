@@ -11,6 +11,7 @@ const Teams = preload("res://scripts/teams.gd")
 const HandFx = preload("res://scripts/entities/hand_fx.gd")
 const Aim = preload("res://scripts/aim.gd")
 const Interp = preload("res://scripts/interp.gd")
+const ClimbPose = preload("res://scripts/entities/climb_pose.gd")
 var look := ""
 var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
@@ -1959,6 +1960,7 @@ var _shadow: MeshInstance3D = null
 static var _shadow_mat: StandardMaterial3D = null
 var _anim: AnimationPlayer = null
 var _cur_anim := ""
+var _climb_pose = null   # climbing / mantling limbs (climb_pose.gd), on the character's skeleton
 
 
 ## Kenney character (picked from the player's name, so friends keep their look), a ring in the
@@ -1983,6 +1985,11 @@ func _build_model() -> bool:
 		for n in ["idle", "walk", "sprint", "holding-both", "holding-walk", "sit", "drive", "fall", "crouch", "crouch-walk"]:
 			if _anim.has_animation(n):
 				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	var sks := holder.find_children("*", "Skeleton3D", true, false)
+	if not sks.is_empty():
+		_climb_pose = ClimbPose.new()
+		_climb_pose.body = self
+		sks[0].add_child(_climb_pose)
 	var ring := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.42
@@ -2123,6 +2130,9 @@ func _animate(dt: float) -> void:
 		_speed = 0.0
 	_vstill = _vstill + dt if absf(_snd_v.y) < 0.3 else 0.0
 	_shadow_tick()
+	if _climb_pose != null:
+		_climb_pose.want = (net_flags & 32) != 0 and not ko and not seated and not has_meta("anim_override")
+		_climb_pose.tick()
 	if _char != null:
 		_animate_model(grabbing, ko, slapping, seated, out)
 		return
@@ -2255,8 +2265,9 @@ func _animate_model(grabbing: bool, ko: bool, slapping: bool, seated: bool, out:
 	elif slapping:
 		_play("attack-melee-right", 1.6)
 	elif net_flags & 32:
-		# climbing or mantling (parkour): arms up front, legs going while you move
-		_play("holding-walk" if absf(vy) > 0.5 and _anim != null and _anim.has_animation("holding-walk") else "holding-both", 1.4)
+		# climbing or mantling (parkour): climb_pose.gd poses the limbs over this (arms-forward base: its IK
+		# turns each bone the short way from here)
+		_play("holding-both")
 	elif net_flags & 128 and air != "":
 		_play(air)   # platformer feel: one jump pose for the whole hop; "fall" only on a long drop
 	elif vy > 1.8 and not (net_flags & 128):
