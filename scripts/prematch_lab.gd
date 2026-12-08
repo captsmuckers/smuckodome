@@ -7,7 +7,8 @@ extends RefCounted
 ##   prematch_most_ready: 2 of 4 ready: no 20 s clock; 3 of 4: 20 s; down to 2 of 4 it keeps running; the host
 ##     touching a setting puts it back to 30 (nobody un-readied); down to 1 of 4 (a third) it stops; 3 again:
 ##     it starts again; then it runs out: the match ("time").
-##   prematch_force: a guest's START does nothing; the host's START: MATCH IN 5 that an un-ready can't stop.
+##   prematch_force: a guest's START does nothing; the host's START: MATCH IN 5 that an un-ready can't stop;
+##     nobody is AWAY after a host START.
 ##   prematch_off: --no-practice: PRACTICE asks are ignored, the HUD offers none; the host starts.
 ##   prematch_practice_host: a guest calls a practice vote, the host's PRACTICE passes it at once: PRACTICE IN 3,
 ##     everyone in, every READY cleared, practice runs on the real level.
@@ -18,17 +19,24 @@ extends RefCounted
 ##     the same level and teams); practice again; the start-the-match vote (1 of 3 doesn't, 2 of 3 does):
 ##     MATCH IN 5 and the match straight away, on the same level and teams (no screen in between).
 ##   prematch_repeat: a game played this session, same settings: the screen opens on STARTING IN 10 and starts
-##     by itself; nobody readied, so everyone is AWAY; a stand-in's first input brings them back; a changed
-##     setting: the normal READY flow again.
+##     by itself; nobody readied, but a repeat's start means everyone is here (nobody AWAY); the next repeat:
+##     everyone READY shortens it to MATCH IN 5; the one after: a changed setting: the normal READY flow again.
 ##   prematch_hold: a repeat; a stand-in's HOLD stops STARTING IN 10: the normal READY flow, then the match.
-##   prematch_away (tug): 2 of 4 ready at the host's START: the other 2 are AWAY; the level reloads once with
-##     the 2 who are here on different teams and the AWAY ones added last (2 v 2).
+##   prematch_away (tug): 2 of 4 ready when the soft clock runs out: the other 2 are AWAY; the level reloads once
+##     with the 2 who are here on different teams and the AWAY ones added last (2 v 2); an AWAY stand-in's first
+##     input brings them back.
+##   prematch_cap: the soft clock runs during MATCH IN 5; un-readying after it ran out can't hold the screen (the
+##     clock's MATCH IN 5 follows, and toggling READY can't stop that one); next visit: the hard cap (180 s up)
+##     starts MATCH IN 5 whatever the clock says, a host setting change doesn't restart it, no practice vote.
+##   prematch_pv_settle: a practice vote is running when the clock's countdown starts: it's settled on the votes
+##     cast (2 yes, 0 no: practice); Back to the yard from practice puts 1 vs All IT turns back.
 ##   prematch_restart: everyone READY, MATCH IN 5; the host changes BOTS: nobody is un-readied, the countdown
 ##     starts again at 10, the row flashes; the match starts ("ready").
 ##   prematch_join: a person joins during MATCH IN (it goes on); a person joins during practice (they come back
 ##     with everyone); a spectator is never counted.
 ##   prematch_afk: a guest's change is refused and becomes a suggestion; the host idle 45 s: the guest gets "take
-##     over?", takes over, changes settings (the HUD names the acting host); the host touches anything: back.
+##     over?", takes over, changes settings (the HUD names the acting host) but gets no 30 s top-up and no RESET;
+##     the host touches anything: back; a READY host counts as here (no offer however long they're idle).
 ##   prematch_pad: the host's screen with pad events only: LB / RB switch the tabs, the D-pad reaches a settings
 ##     row and steps it, Y readies, A on the focused READY un-readies, Enter on it does nothing.
 ##   prematch_shot: not a test (screenshots, not in lab.sh): three people + a bot, one ready, the screen held open;
@@ -114,6 +122,10 @@ func tick(dt: float) -> void:
 			_away_lab()
 		"prematch_restart":
 			_restart_lab()
+		"prematch_cap":
+			_cap_lab()
+		"prematch_pv_settle":
+			_pv_settle_lab()
 		"prematch_shot":
 			_shot_lab()
 			return
@@ -218,8 +230,9 @@ func _force_lab() -> void:
 		_next()
 	elif phase == 2 and game._state == "play":
 		log["after"] = snappedf(clock - _mark, 0.1)
+		log["away"] = pg.away.keys()
 		finish(log.guest_start < 0.0 and log.host_start == "host" and log.kept and pg.how == "host"
-			and log.after >= 4.5 and log.after <= 5.6 and not pg.practicing)
+			and log.after >= 4.5 and log.after <= 5.6 and not pg.practicing and pg.away.is_empty())
 
 
 func _off_lab() -> void:
@@ -395,12 +408,28 @@ func _afk_lab() -> void:
 		log["acting"] = pg.acting_host == 901 and pg.hud().acting == 901 and pg.editor(901)
 		pg.ask(901, "set:bots:off")
 		log["acting_set"] = str(pg.store.values.bots) == "off"
+		pg.t = 10.0
+		pg.ask(901, "set:bots:on")   # the acting host's change: no 30 s top-up
+		log["acting_no_topup"] = str(pg.store.values.bots) == "on" and pg.t < 11.0
+		pg.ask(901, "set:bots:off")
+		pg.ask(901, "reset")   # RESET (forgets the remembered settings): the host only
+		log["acting_no_reset"] = str(pg.store.values.bots) == "off"
+		pg.t = pg.CLOCK
 		pg.ask(1, "ready")   # the host touches anything: takes it back
 		log["host_back"] = pg.acting_host == 0 and not pg.editor(901)
 		pg.ask(901, "set:bots:on")
 		log["refused_again"] = str(pg.store.values.bots) == "off"
+		_next()
+	elif phase == 2 and _since(0.2):
+		pg.host_idle = pg.AFK + 1.0   # (idle a long time, but READY: here)
+		_next()
+	elif phase == 3 and _since(0.2):
+		log["ready_host_here"] = pg.host_idle < 1.0
+		pg.ask(901, "set:bots:on")
+		log["no_offer_ready_host"] = not pg.take.has(901)
 		finish(log.early_take == 0 and log.guest_refused and log.suggest and log.no_offer_yet and log.cooldown and log.offer
-			and log.acting and log.acting_set and log.host_back and log.refused_again and events.has("acting"))
+			and log.acting and log.acting_set and log.acting_no_topup and log.acting_no_reset and log.host_back
+			and log.refused_again and log.ready_host_here and log.no_offer_ready_host and events.has("acting"))
 
 
 # ------------------------------------------------------------------ a pad only (the host's own screen)
@@ -513,20 +542,28 @@ func _repeat_lab() -> void:
 			_next()
 	elif phase == 3 and game._state == "play" and not pg.practicing:
 		log["after"] = snappedf(clock - _mark, 0.1)
-		log["away"] = pg.away.keys()
+		log["away"] = pg.away.keys()   # (a repeat's start: everyone is here, nobody AWAY)
 		log["host_ready_none"] = pg.how == "auto"
-		game.inputs[901] = {"m": Vector2(1, 0), "b": 0}   # Stand0's first input
-		_next()
-	elif phase == 4 and _since(0.2):
-		log["back"] = not pg.away.has(901) and pg.away.has(1) and game.mode.is_away(1) and not game.mode.is_away(901)
 		game.request_mode(game.mode_id)   # a third play, same settings: a repeat again
 		_next()
-	elif phase == 5 and _on_screen() and _since(0.3):
+	elif phase == 4 and _on_screen() and _since(0.3):
+		log["auto_3"] = pg.auto and pg.go_why == "auto" and pg.go_t > pg.COUNTDOWN + 1.0
+		pg.ask(1, "ready")
+		log["one_ready_waits"] = pg.go_why == "auto"
+		pg.ask(901, "ready")   # everyone READY on a repeat: MATCH IN 5 now
+		log["all_ready_5"] = pg.go_why == "ready" and pg.go_t <= pg.COUNTDOWN
+		_next()
+	elif phase == 5 and game._state == "play" and not pg.practicing:
+		log["after_ready"] = snappedf(clock - _mark, 0.1)
+		game.request_mode(game.mode_id)   # a fourth play, same settings: a repeat again
+		_next()
+	elif phase == 6 and _on_screen() and _since(0.3):
 		log["auto_again"] = pg.auto
 		pg.ask(1, "set:bots:off")   # a changed setting: the normal READY flow (nobody ready: no countdown)
 		log["changed_no_auto"] = not pg.auto and pg.go_t < 0.0 and log.auto_again
-		finish(log.first_auto and log.auto and log.after >= 9.0 and log.after <= 11.5 and log.away.size() == 2
-			and log.host_ready_none and log.back and log.changed_no_auto and events.has("away_back"))
+		finish(log.first_auto and log.auto and log.after >= 9.0 and log.after <= 11.5 and log.away.is_empty()
+			and log.host_ready_none and log.auto_3 and log.one_ready_waits and log.all_ready_5 and log.after_ready <= 5.6
+			and log.changed_no_auto)
 
 
 func _hold_lab() -> void:
@@ -553,9 +590,13 @@ func _away_lab() -> void:
 		pg.ask(1, "ready")
 		pg.ask(901, "ready")
 		log["plan_before"] = game.mode.team_plan.duplicate()
-		pg.ask(1, "start")
+		pg.t = 0.2   # the soft clock runs out: the 2 who aren't READY are AWAY
 		_next()
-	elif phase == 2 and game._state == "play" and not pg.practicing:
+	elif phase == 2 and game._state == "play" and not pg.practicing and log.has("split") and clock - float(log._in_t) > 0.3:
+		log["back"] = not pg.away.has(902) and pg.away.has(903) and not game.mode.is_away(902) and game.mode.is_away(903)
+		finish(log.away.size() == 2 and log.away.has(902) and log.away.has(903) and log.split and log.even
+			and pg.how == "time" and log.back and events.has("away_back"))
+	elif phase == 2 and game._state == "play" and not pg.practicing and not log.has("split"):
 		var plan: Dictionary = game.mode.team_plan
 		var n := [0, 0]
 		for pid in plan:
@@ -564,7 +605,8 @@ func _away_lab() -> void:
 		log["split"] = plan.has(1) and plan.has(901) and int(plan[1]) != int(plan[901])
 		log["even"] = n == [2, 2]
 		log["reloaded"] = pg.switched_from != "" or events.count("go") >= 1
-		finish(log.away.size() == 2 and log.away.has(902) and log.away.has(903) and log.split and log.even)
+		game.inputs[902] = {"m": Vector2(1, 0), "b": 0}   # Stand1's first input: back
+		log["_in_t"] = clock
 
 
 func _restart_lab() -> void:
@@ -586,6 +628,74 @@ func _restart_lab() -> void:
 		log["after"] = snappedf(clock - _mark, 0.1)
 		finish(log.was[0] == "ready" and log.kept_ready and log.restarted and log.flash and pg.how == "ready"
 			and log.after >= 9.0 and log.after <= 11.5 and events.has("cd_restart"))
+
+
+## The soft clock runs during a countdown; no hard-cap dodging by toggling READY (one player can't hold the screen).
+func _cap_lab() -> void:
+	if phase == 0 and _on_screen():
+		_stand_ins(1)
+		_next()
+	elif phase == 1 and _since(0.5):
+		pg.ask(1, "ready")
+		pg.ask(901, "ready")   # everyone: MATCH IN 5
+		log["t0"] = pg.t
+		_next()
+	elif phase == 2 and _since(1.0):
+		log["clock_runs"] = pg.go_why == "ready" and pg.t < float(log.t0) - 0.8
+		pg.t = 0.3
+		_next()
+	elif phase == 3 and _since(0.5):
+		log["ran_out_in_cd"] = pg.t <= 0.0 and pg.go_why == "ready"
+		pg.ask(901, "ready")   # un-ready: the ready countdown stops; the clock already ran out: its MATCH IN 5
+		_next()
+	elif phase == 4 and _since(0.2):
+		log["time_took"] = pg.go_why == "time" and pg.go_t > 0.0
+		pg.ask(901, "ready")
+		pg.ask(901, "ready")   # toggling can't stop the clock's countdown
+		log["toggle_kept"] = pg.go_why == "time" and pg.go_t > 0.0
+		_next()
+	elif phase == 5 and game._state == "play" and not pg.practicing:
+		log["how1"] = pg.how
+		pg.played.erase(game.mode_id)   # (not a repeat: the normal screen)
+		game.request_mode(game.mode_id)
+		_next()
+	elif phase == 6 and _on_screen() and _since(0.3):
+		pg.open_t = pg.HARD_CAP - 0.3   # (the screen has been up nearly 3 minutes)
+		pg.t = 50.0
+		_next()
+	elif phase == 7 and _since(0.6):
+		log["cap"] = pg.go_why == "time" and pg.go_t > 0.0 and pg.t > 40.0
+		var was: float = pg.go_t
+		pg.ask(1, "set:bots:off")   # a host change past the cap: the countdown goes on (no restart at 10)
+		log["cap_kept"] = pg.go_why == "time" and pg.go_t <= was + 0.01
+		pg.ask(901, "practice")   # no new practice vote past the cap
+		log["no_vote"] = pg.pv_t < 0.0
+		_next()
+	elif phase == 8 and game._state == "play" and not pg.practicing:
+		finish(log.clock_runs and log.ran_out_in_cd and log.time_took and log.toggle_kept and log.how1 == "time"
+			and log.cap and log.cap_kept and log.no_vote and pg.how == "time")
+
+
+## A practice vote running when a countdown starts is settled on the votes cast; Back to the yard from practice
+## puts the 1 vs All IT turns back.
+func _pv_settle_lab() -> void:
+	if phase == 0 and _on_screen():
+		_stand_ins(3)
+		_next()
+	elif phase == 1 and _since(0.5):
+		pg.ask(901, "practice")
+		pg.ask(902, "practice_yes")   # 2 yes of 4, 2 not voted: still open
+		log["vote_open"] = pg.pv_t > 0.0 and pg.prac_in_t < 0.0
+		pg.t = 0.2   # the clock runs out with the vote open
+		_next()
+	elif phase == 2 and _since(0.5):
+		log["settled"] = pg.pv_last == "passed" and (pg.prac_in_t > 0.0 or pg.practicing) and pg.go_t < 0.0
+		_next()
+	elif phase == 3 and pg.practicing and game._state == "play" and _since(0.5):
+		pg.RoundMode.it_turns[4242] = 3   # (an IT turn counted during practice)
+		pg.abort_practice()
+		log["it_restored"] = not pg.RoundMode.it_turns.has(4242)
+		finish(log.vote_open and log.settled and log.it_restored)
 
 
 # ------------------------------------------------------------------ screenshots
@@ -645,6 +755,7 @@ func _net_lab() -> void:
 	var wall := Time.get_ticks_msec() / 1000.0
 	if game._state == "intro":
 		pg.t = maxf(pg.t, 50.0)
+		pg.open_t = 0.0
 	if pg.practicing:
 		pg.practice_t = maxf(pg.practice_t, 200.0)
 	if phase == 0 and _on_screen():

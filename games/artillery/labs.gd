@@ -15,6 +15,13 @@ extends RefCounted
 ##                turn; a chunk the first client corrupts on purpose is found and healed; the late joiner (who got the
 ##                packed grid) matches; no script errors on the clients. (Terrain determinism + the net smoke.)
 ##   art_ffa_2/4/6  a full bots-only match with 2, 4, 6 squads ends with a winner.
+##   art_guard    two people's squads (1, 900): a NaN / INF aim packet is dropped, a far one is clamped to the map;
+##                a chunk repair list is de-duplicated and capped, and a second one the same turn gets nothing;
+##                900 is AWAY: the bot plays their turn; 1 presses nothing for a whole turn: the bot plays their
+##                next one, and a press during it hands it back.
+##   art_practice a bots-only match in practice: when it's decided it starts over (practice_reset): a fresh grid
+##                equal to the first, no squads until the next round, then squads and turns again.
+##   art_empty    nobody to play at the start: the round ends at once (no squads, no stuck match).
 
 const Terrain = preload("res://games/artillery/terrain.gd")
 const TMesh = preload("res://games/artillery/terrain_mesh.gd")
@@ -75,6 +82,14 @@ func configure() -> void:
 		"art_human":
 			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "first": 0, "humans": [1], "turn_time": 8,
 				"hazards": "off", "hp": 1000, "sd_rotations": 99})
+		"art_guard":
+			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "first": 0, "humans": [1, 900], "turn_time": 3,
+				"hazards": "off", "hp": 5000, "sd_rotations": 99, "think": 0.3})
+		"art_practice":
+			c.merge({"squads": 2, "map": "test", "seed": 0, "units": 1, "hp": 1000, "sd_rotations": 1, "think": 0.2,
+				"weapon": "skip", "hazards": "off"})
+		"art_empty":
+			c.merge({"squads": 2, "order": []})
 
 
 ## Server start (after the round machine): extra bot bodies; art_terrain runs and quits here.
@@ -86,9 +101,14 @@ func start() -> void:
 	for k in n - 1:
 		var pid := 900 + k
 		mode.game.spawn("player", mode.round_spawn(pid, k + 1), {"peer": pid, "name": "Bot%d" % k, "color": Color.from_hsv(k * 0.27, 0.6, 0.9)})
+	if lab() == "art_practice":
+		mode.practicing = true   # (as the pre-match screen's practice sets it)
 
 
 func on_started() -> void:
+	if lab() == "art_practice":
+		_prac_started()
+		return
 	m["squads"] = mode.squads.size()
 	m["units"] = mode.units.size()
 	m["map"] = mode.terrain.map_id
@@ -100,6 +120,15 @@ func tick(dt: float) -> void:
 	match lab():
 		"art_human":
 			_human_tick(dt)
+		"art_guard":
+			_guard_tick(dt)
+			if t > 300.0:
+				_fail("stuck: %s" % str(_g))
+				_report()
+		"art_practice":
+			if t > 1800.0:
+				_fail("practice didn't start over (%s)" % str(m))
+				_report()
 		"art_ffa_2", "art_ffa_4", "art_ffa_6":
 			if t > 2400.0:
 				_fail("no winner after %.0f s of play (turn %d, rotation %d)" % [t, mode.turn_n, mode.rotation_n])
@@ -166,6 +195,11 @@ func on_event(what: String, d: Dictionary) -> void:
 			m["drowned"] = int(m.get("drowned", 0)) + 1
 		"turn_end":
 			_hash_at[mode.terrain.seq] = mode.terrain.full_hash()
+		"practice_reset":
+			m["resets"] = int(m.get("resets", 0)) + 1
+			m["reset_clean"] = not mode._started and mode.squads.is_empty() and mode.units.is_empty() and mode.shots.is_empty() \
+				and mode.props.is_empty() and mode.terrain.seq == 0 and mode.terrain.full_hash() == int(m.get("_hash0", -1)) \
+				and mode.turn_n == 0 and mode.rotation_n == 0 and not mode.sudden and is_equal_approx(mode.sea, Terrain.SEA0)
 		"over":
 			m["winners"] = (d.squads as Array).size()
 			m["turns"] = mode.turn_n
@@ -174,6 +208,13 @@ func on_event(what: String, d: Dictionary) -> void:
 			m["game_s"] = snappedf(t, 0.1)
 			m["wall_s"] = snappedf((Time.get_ticks_msec() - _t0) / 1000.0, 0.1)
 			match lab():
+				"art_empty":
+					m["phase"] = str(mode.phase)
+					if not (d.squads as Array).is_empty() or not mode.squads.is_empty() or str(mode.phase) != "post":
+						_fail("an empty match didn't end at once (%s)" % str(m))
+					_report()
+				"art_practice":
+					m["overs"] = int(m.get("overs", 0)) + 1
 				"art_ffa_2", "art_ffa_4", "art_ffa_6":
 					if int(m.winners) < 1 or int(m.winners) > 2:
 						_fail("%d winners" % int(m.winners))
@@ -321,6 +362,83 @@ func _human_tick(dt: float) -> void:
 			if absf(float(m.get("grenade_fuse_s", 0.0)) - 2.0) > 0.1:
 				_fail("fuse 2 picked, went off after %s s" % str(m.get("grenade_fuse_s")))
 			_report()
+
+
+# ------------------------------------------------------------------ art_guard
+
+var _g := {}
+
+
+func _guard_tick(dt: float) -> void:
+	var turn := int(mode.turn_n)
+	var u = mode.unit(mode.active)
+	if u == null:
+		return
+	if turn == 1 and mode.tphase == "aim" and not _g.has("t1"):
+		_g["t1"] = true
+		mode.game.prematch.away[900] = true   # (900 wasn't READY when the match started)
+		mode.ctl.erase(1)
+		mode._take_ctl(1, 0, 0, Vector2(INF, 3.0))
+		mode._take_ctl(1, 0, 0, Vector2(NAN, NAN))
+		m["nonfinite_dropped"] = not mode.ctl.has(1)
+		mode._take_ctl(1, 0, 0, Vector2(1e9, -1e9))
+		var ap: Vector2 = mode.ctl.get(1, {}).get("aim", Vector2.INF)
+		m["far_clamped"] = ap.is_finite() and ap.x <= mode.terrain.width_m() + mode.AIM_MARGIN + 0.01 \
+			and ap.y >= -mode.AIM_MARGIN - 0.01
+		var n: int = mode.terrain.chunks_x() * mode.terrain.chunks_y()
+		var ask := PackedInt32Array([0, 0, 0, 1, 1, -5, n, n + 99])
+		for k in n * 3:
+			ask.append(k % n)
+		var got: PackedInt32Array = mode.fix_list(55, ask)
+		var uniq := {}
+		for c in got:
+			uniq[c] = true
+		m["fix_n"] = got.size()
+		m["fix_ok"] = got.size() == n and uniq.size() == n and got[0] == 0 and got[1] == 1
+		m["fix_again"] = mode.fix_list(55, PackedInt32Array([2])).size()
+		# then nothing pressed: the turn clock runs out (idle)
+	elif turn == 2 and mode.tphase == "aim" and not _g.has("t2"):
+		_g["t2"] = true
+		m["idle_marked"] = mode._idle.has(1)
+		m["away_is_ai"] = mode._is_ai(900)
+	elif turn == 2 and mode.tphase == "aim" and mode._bot != null:
+		m["away_bot_played"] = true
+	elif turn == 3 and mode.tphase == "aim" and not _g.has("t3"):
+		_g["t3"] = true
+		_g["t3_t"] = t
+	elif turn == 3 and mode.tphase == "aim" and _g.has("t3_t") and t - float(_g.t3_t) > 0.2 and not _g.has("woke"):
+		m["idle_bot_played"] = mode._bot != null and mode._is_ai(1)
+		_g["woke"] = true
+		mode._take_ctl(1, 1, 0, mode.muzzle(u) + Vector2(4.0, 3.0))   # a press: back in control
+		m["woke_up"] = not mode._idle.has(1) and not mode._is_ai(1)
+		m["ctl_taken"] = mode.ctl.has(1) and int(mode.ctl[1].dir) == 1
+		mode.game.prematch.away[900] = true
+		mode.active_sq = 1   # (a press from the AWAY owner while it's their squad's turn wakes them too)
+		mode._take_ctl(900, 0, 1, Vector2(10, 10))
+		m["away_woke"] = not mode.is_away(900)
+		mode.active_sq = 0
+		for k in ["nonfinite_dropped", "far_clamped", "fix_ok", "idle_marked", "away_is_ai", "away_bot_played",
+				"idle_bot_played", "woke_up", "ctl_taken", "away_woke"]:
+			if not bool(m.get(k, false)):
+				_fail(k)
+		if int(m.get("fix_again", -1)) != 0:
+			_fail("a second repair request in one turn got %s chunks" % str(m.get("fix_again")))
+		_report()
+
+
+# ------------------------------------------------------------------ art_practice
+
+func _prac_started() -> void:
+	m["starts"] = int(m.get("starts", 0)) + 1
+	if int(m.starts) == 1:
+		m["_hash0"] = mode.terrain.full_hash()
+		m["squads"] = mode.squads.size()
+		return
+	m["squads_again"] = mode.squads.size()
+	if int(m.get("overs", 0)) < 1 or int(m.get("resets", 0)) < 1 or not bool(m.get("reset_clean", false)) \
+			or int(m.squads_again) != int(m.squads):
+		_fail("practice restart: %s" % str(m))
+	_report()
 
 
 # ------------------------------------------------------------------ art_sudden

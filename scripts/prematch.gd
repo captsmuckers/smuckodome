@@ -13,15 +13,18 @@ extends RefCounted
 ##                                      to a third
 ##     the host's START              -> MATCH IN 5..1 at once (nothing cancels it)
 ##     the soft clock (60 s; the host touching a setting keeps 30 s on it) -> MATCH IN 5..1
-##   Anyone not READY when the match starts is AWAY (prematch.away): skipped for IT / kaiju (round_mode), left
-##     out of the team balance (team and 1 vs All games reload once with a plan that balances the people who are
-##     here; the AWAY ones are added last), and back on their first input.
+##   The soft clock keeps running during a countdown (toggling READY can't hold it), and HARD_CAP (180 s) after
+##     the screen opened the match starts whatever a guest does (only the host's START / PRACTICE still act).
+##   Anyone not READY when the match starts ON THE CLOCK ("time"; a repeat's or the host's start: everyone is here)
+##     is AWAY (prematch.away): skipped for IT / kaiju (round_mode), left out of the team balance (team and 1 vs
+##     All games reload once with a plan that balances the people who are here; the AWAY ones are added last),
+##     a bot plays their artillery turns, and they're back on their first input.
 ##   SETTINGS (scripts/prematch_store.gd): the host (or the ACTING HOST) edits, everyone sees; the MAP row is
 ##     everyone's vote (scripts/map_vote.gd). A game-changing change never un-readies anyone: it cancels a
 ##     running countdown, the row flashes, and the countdown starts again at 10 s if its reason still holds.
 ##     A non-host's change is a SUGGESTION (a chip on the host's panel, 10 s cooldown); if the host hasn't
-##     touched the screen for 45 s it also offers that player "take over settings?" (acting host for this
-##     screen only; the host touching anything takes it back).
+##     touched the screen for 45 s (a READY host counts as here) it also offers that player "take over settings?"
+##     (acting host for this screen only, no RESET, no 30 s top-up; the host touching anything takes it back).
 ##   PRACTICE, everyone or nobody (owner, 2026-12-05): the host's PRACTICE sends everyone in (PRACTICE IN 3..1);
 ##     anyone else's starts a 15 s vote (YES / NO; the caller is YES), one per screen visit: it passes on a
 ##     majority of the votes cast with at least 2 yes (at once when more than half of the people say yes);
@@ -43,6 +46,7 @@ const RoundMode = preload("res://scripts/modes/round_mode.gd")
 const PrematchStore = preload("res://scripts/prematch_store.gd")
 const PrematchSettings = preload("res://scripts/prematch_settings.gd")
 const CLOCK := 60.0            # the soft clock: at zero the match starts (anyone not ready is AWAY)
+const HARD_CAP := 180.0        # the screen is up this long at most: then MATCH IN 5..1 ("time"; only the host acts)
 const MOST := 20.0             # more than half ready: a 20 s clock
 const HOST_KEEP := 30.0        # the host touching settings keeps at least this much on it
 const COUNTDOWN := 5.0         # MATCH IN 5..1
@@ -264,20 +268,26 @@ func tick(dt: float) -> void:
 			_pv_settle()
 		else:
 			_pv_check()
+	if Net.host_id != 0 and ready.has(Net.host_id):
+		host_idle = 0.0   # (a READY host is here: nobody is offered the take-over)
 	if prac_in_t >= 0.0:
 		prac_in_t -= dt
 		if prac_in_t <= 0.0:
 			prac_in_t = -1.0
 			_go(true)
 		return
+	open_t += dt
+	t -= dt   # (the soft clock runs during a countdown too: toggling READY can't hold the screen)
 	if go_t >= 0.0:
+		_ready_upgrade()
 		go_t -= dt
 		if go_t <= 0.0:
 			go_t = -1.0
 			_go(false)
 		return
-	open_t += dt
-	t -= dt
+	if open_t >= HARD_CAP:
+		_countdown("time")   # the hard cap: nothing a guest does stops this one
+		return
 	var hs := humans().size()
 	var rp := ready_people()
 	if most:
@@ -304,6 +314,13 @@ func _countdown(why: String, secs := COUNTDOWN) -> void:
 			auto = false
 			go_t = minf(go_t, COUNTDOWN)
 		return
+	if pv_t >= 0.0:   # a practice vote is running: settle it on the votes cast so far (the host's START: it fails)
+		if why == "host":
+			_pv_fail()
+		else:
+			_pv_settle()
+			if prac_in_t >= 0.0:
+				return   # (it passed: PRACTICE IN 3..1 instead)
 	go_t = secs
 	go_why = why
 	how = why
@@ -319,8 +336,8 @@ func _countdown(why: String, secs := COUNTDOWN) -> void:
 func _settings_changed() -> void:
 	var why := go_why if go_t >= 0.0 else ""
 	auto = false
-	if why == "":
-		return
+	if why == "" or open_t >= HARD_CAP:
+		return   # (past the hard cap nothing restarts the countdown)
 	go_t = -1.0
 	go_why = ""
 	how = ""
@@ -407,9 +424,10 @@ func ask(pid: int, what: String) -> void:
 			_offer_take(pid)
 			if what.begins_with("set:"):
 				_suggest(pid, what.substr(4))
-		var res: String = store.ask(pid, what, editor(pid), roster().size(), cur_map())
+		var ed := host if what == "reset" else editor(pid)   # (RESET forgets the remembered settings: the host only)
+		var res: String = store.ask(pid, what, ed, roster().size(), cur_map())
 		if res == "game" or res == "ok":
-			if editor(pid):   # (the host isn't racing the clock)
+			if host:   # (the host isn't racing the clock; an acting host gets no top-up)
 				t = maxf(t, HOST_KEEP)
 				if most:
 					most_t = maxf(most_t, HOST_KEEP)
@@ -428,8 +446,10 @@ func ask(pid: int, what: String) -> void:
 				_cancel_ready_countdown()
 			else:
 				ready[pid] = true
+				_ready_upgrade()
 		"ready_on":
 			ready[pid] = true
+			_ready_upgrade()
 		"hold":   # a repeat's STARTING IN 10: stop it, the normal READY flow
 			if go_t >= 0.0 and go_why == "auto" and not Net.is_bot(pid):
 				go_t = -1.0
@@ -465,6 +485,12 @@ func ask(pid: int, what: String) -> void:
 				_lab_event("acting")
 
 
+## Everyone READY during a repeat's STARTING IN 10: MATCH IN 5 now.
+func _ready_upgrade() -> void:
+	if go_t >= 0.0 and go_why == "auto" and all_ready():
+		_countdown("ready")
+
+
 func _offer_take(pid: int) -> void:
 	if host_idle >= AFK and acting_host != pid and not Net.is_host(pid):
 		take[pid] = TAKE_OFFER
@@ -495,7 +521,7 @@ func _pv_vote(pid: int, yes: bool) -> void:
 	if prac_in_t >= 0.0 or go_t >= 0.0 and go_why == "host":
 		return
 	if pv_t < 0.0:
-		if not yes or pv_used or Net.is_bot(pid):
+		if not yes or pv_used or Net.is_bot(pid) or open_t >= HARD_CAP:
 			return   # (one practice vote per screen visit; the host can still call practice)
 		pv_used = true
 		pv_t = PVOTE
@@ -603,9 +629,10 @@ func _go(practice: bool) -> void:
 		why = lc + " changed"
 	if not practice:
 		away.clear()
-		for pid in humans():
-			if not ready.has(pid):
-				away[pid] = true
+		if how == "time":   # (only the clock running out leaves people behind; a repeat's or the host's start:
+			for pid in humans():   # everyone is here)
+				if not ready.has(pid):
+					away[pid] = true
 		played[game.mode_id] = _sig()
 		if not away.is_empty():
 			Net.log_line("Pre-match: AWAY at the start: %s" % ", ".join(PackedStringArray(away.keys().map(func(p): return str(Net.players[p].name)))))
@@ -846,6 +873,7 @@ func abort_practice() -> void:
 	returning = false
 	after_practice = false
 	restarting = false
+	RoundMode.it_turns = _it_turns   # (1 vs All: practice IT turns don't count)
 	if game.mode != null:
 		game.mode.practicing = false
 	Net.log_line("Practice: back to the yard")

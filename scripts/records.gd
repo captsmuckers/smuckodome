@@ -53,6 +53,9 @@ const SKIP_MODES := ["lobby", "lab"]
 
 static var _cache := {}   # mode id -> its data (as in the file)
 static var lab_keys := {}  # (labs) peer -> key for fake players with no wallet
+static var _match_keys := {}  # peer -> [wallet key, name], everyone seen in this game's matches: a player who
+							  # leaves before the results still gets them (match_start, Net's disconnect)
+static var _match_mode := ""
 
 
 static func dir() -> String:
@@ -93,6 +96,11 @@ static func data(mode_id: String) -> Dictionary:
 		for k in ["defs", "players", "last_mvp"]:
 			if d.get(k) is Dictionary:
 				out[k] = d[k]
+	else:   # a file is there but can't be read: keep it aside (.bad) so the next save can't write over it
+		for p in [_path(mode_id), _path(mode_id) + ".tmp"]:
+			if FileAccess.file_exists(p):
+				DirAccess.rename_absolute(p, p + ".bad")
+				push_warning("Records: %s can't be read; kept as %s.bad" % [p, p])
 	_cache[mode_id] = out
 	return out
 
@@ -134,7 +142,37 @@ static func key_of(pid: int) -> String:
 		return ""
 	if lab_keys.has(pid):
 		return str(lab_keys[pid])
-	return str(Net._wallets.get(pid, {}).get("key", ""))
+	var live := str(Net._wallets.get(pid, {}).get("key", ""))
+	if live != "":
+		return live
+	return str(_match_keys.get(pid, ["", ""])[0])   # (left during the match: the key they had)
+
+
+## A mode loaded (game.gd server_load_mode): remember everyone's wallet key for this game (a new game forgets
+## the last one's), so a player who leaves before the results is still recorded.
+static func match_start(mode_id: String) -> void:
+	if mode_id != _match_mode:
+		_match_keys.clear()
+		_match_mode = mode_id
+	for pid in Net.players:
+		remember(pid)
+
+
+## Keep this player's key (Net calls it when they leave, before their wallet is dropped).
+static func remember(pid: int) -> void:
+	var k := ""
+	if lab_keys.has(pid):
+		k = str(lab_keys[pid])
+	elif not Net.is_bot(pid):
+		k = str(Net._wallets.get(pid, {}).get("key", ""))
+	if k != "":
+		_match_keys[pid] = [k, str(Net.players.get(pid, {}).get("name", ""))]
+
+
+static func _name_of(pid: int) -> String:
+	if Net.players.has(pid):
+		return str(Net.players[pid].get("name", ""))
+	return str(_match_keys.get(pid, ["", ""])[1])
 
 
 # ------------------------------------------------------------------ recording (server)
@@ -160,13 +198,15 @@ static func record_match(game, mode, card: Dictionary) -> void:
 		stats = {"score": {"label": "Best score" if unit == "PTS" else "Best (%s)" % unit,
 			"fmt": "int", "prefix": "$" if unit == "$" else "", "suffix": "" if unit in ["PTS", "$"] else " " + unit, "by": by}}
 	var mvps: Array = []
+	var done := {}   # (a player who left and came back has two rows with one key: count them once)
 	for r in rows:
 		var pid := int(r.pid)
 		if bool(r.get("bot", false)):
 			continue
 		var key := key_of(pid)
-		if key == "":
+		if key == "" or done.has(key):
 			continue
+		done[key] = true
 		var e := _player(d, key, str(r.name))
 		_add(e, "played", 1)
 		if bool(r.win):
@@ -245,9 +285,9 @@ static func _apply(d: Dictionary, stats: Dictionary) -> void:
 		var notes: Dictionary = s.get("notes", {})
 		for pid in by:
 			var key := key_of(int(pid))
-			if key == "" or not Net.players.has(int(pid)):
+			if key == "":
 				continue
-			var e := _player(d, key, str(Net.players[int(pid)].get("name", "")))
+			var e := _player(d, key, _name_of(int(pid)))
 			if bool(def.get("add", false)):
 				_add(e, id, int(by[pid]))
 				continue

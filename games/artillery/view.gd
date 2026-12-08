@@ -101,6 +101,24 @@ func set_terrain(t, is_shared: bool) -> void:
 	_rebuild_all()
 
 
+## Practice starts over (game.gd practice_reset): drop every unit, hazard and shot drawn so far.
+func reset_match() -> void:
+	for v in _uv.values():
+		(v.n as Node3D).queue_free()
+	_uv.clear()
+	_upos.clear()
+	_sq_of.clear()
+	_roster = []
+	for d in _props.values():
+		(d.n as Node3D).queue_free()
+	_props.clear()
+	for sid in _shots.keys():
+		_drop_shot(sid)
+	_pending_fix.clear()
+	_sea = Terrain.SEA0
+	st = {}
+
+
 func on_level(d: Dictionary) -> void:
 	if terrain != null and terrain.map_id == str(d.map) and terrain.seed_n == int(d.seed) and terrain.squads == int(d.squads):
 		return

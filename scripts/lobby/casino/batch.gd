@@ -290,6 +290,12 @@ func _fold(anchor: Node3D, d: Dictionary, mis: Array) -> void:
 	mmi.visibility_range_begin_margin = mi0.visibility_range_begin_margin
 	mmi.visibility_range_end_margin = mi0.visibility_range_end_margin
 	mmi.visibility_range_fade_mode = mi0.visibility_range_fade_mode
+	if Net.lab == "casino_area_batch_client":   # (the batching lab: headless MultiMeshes keep no data to read back)
+		var lab_parts: Array = []
+		for i in mis.size():
+			lab_parts.append([inv * (mis[i] as MeshInstance3D).global_transform,
+				((mis[i] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color])
+		mmi.set_meta("lab_parts", lab_parts)
 	anchor.add_child(mmi)
 	stats.multimeshes += 1
 	stats.batched += mis.size()

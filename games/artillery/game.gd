@@ -45,7 +45,7 @@ const META := {
 		"tip": "A grenade rolling back downhill is still your grenade, and still your fault.",
 		"team": "Free-for-all",
 	},
-	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6"],
+	"labs": ["art_terrain", "art_human", "art_weapons", "art_sudden", "art_net", "art_ffa_2", "art_ffa_4", "art_ffa_6", "art_guard", "art_practice", "art_empty"],
 	# Match settings, in the pre-match screen's schema (docs/designs/prematch_screen.md 4.1). Read with opt(id):
 	# the framework's mode.setting(id) once it exists, else `--set=id=value`, else the default here.
 	"settings": [
@@ -82,6 +82,7 @@ const SEED_PREFIX := "artillery"
 const SEEDED_LABS := ["art_ffa_4", "art_ffa_6", "art_net"]
 const PARK := Vector3(0, -300, 40)      # player bodies wait here (out of sight; the units play)
 const START_T := 1.5
+const AIM_MARGIN := 20.0                # a client's aim point is clamped to the map plus this
 const SETTLE_MIN := 0.6
 const SETTLE_MAX := 10.0
 const CHARGE_T := 1.4                   # seconds of holding {grab} for full power
@@ -133,6 +134,11 @@ var view = null                         # View (non-dedicated peers)
 var lab = null                          # Labs (server, --lab=art_*)
 var lab_cfg := {}                       # labs override settings / squad counts here
 var _started := false
+var _idle := {}                         # pid -> true: their last turn passed with nothing pressed: the bot plays
+										# their turns until they press anything (and while they're AWAY)
+var _turn_input := false                # the active squad's owner pressed something this turn
+var _fixed := {}                        # pid -> turn_n of their last chunk repair request (one per turn)
+var watching: Array = []                # people beyond the 6th squad: they watch on the shared follow-cam
 var shot_mode := ""                     # --art-shot=map|crater|flight|timer: screenshot staging (never in play)
 
 
@@ -304,6 +310,51 @@ func server_start() -> void:
 		rpc_id(pid, "_c_level", {"map": terrain.map_id, "seed": terrain.seed_n, "squads": terrain.squads})
 
 
+## Practice (scripts/prematch.gd): the decided match starts over: a fresh island (the same seed), no squads,
+## units, hazards or shots, the sea back down; the next round_tick makes the squads again.
+func practice_reset() -> void:
+	var sq_n: int = terrain.squads if terrain != null else _expected_squads()
+	terrain = Terrain.new()
+	terrain.generate(str(opt("map")), level_seed, sq_n)
+	squads.clear()
+	units.clear()
+	shots.clear()
+	props.clear()
+	stats.clear()
+	sea = Terrain.SEA0
+	rotation_n = 0
+	sudden = false
+	sd_rate = 0.0
+	_sd_start_sea = 0.0
+	turn_n = 0
+	tphase = "wait"
+	active = -1
+	active_sq = -1
+	weapon = 0
+	fuse = 3
+	shots_left = 0
+	fired = false
+	charge = -1.0
+	ctl.clear()
+	_prev_b.clear()
+	_jump_wait = -1.0
+	_settle_t = 0.0
+	_rot_had.clear()
+	_bot = null
+	_alive_at_settle = []
+	_alive_turn_start = []
+	_fixed.clear()
+	watching = []
+	_started = false
+	if view != null:
+		view.reset_match()
+		view.set_terrain(terrain, true)
+	for pid in _audience():
+		rpc_id(pid, "_c_reset", terrain.pack())
+	if lab != null:
+		lab.on_event("practice_reset", {})
+
+
 func _audience() -> Array:
 	var out: Array = []
 	if not multiplayer.has_multiplayer_peer():
@@ -333,7 +384,18 @@ func _start_match() -> void:
 	ids.sort()
 	if lab_cfg.has("order"):
 		ids = lab_cfg.order
+	if ids.is_empty():   # nobody here (everyone dropped during the pre-match screen): no match to play
+		tphase = "over"
+		Net.log_line("Artillery: nobody to play, the match ends")
+		end_round([])
+		if lab != null:
+			lab.on_event("over", {"squads": []})
+		return
 	var n := clampi(ids.size(), 1, 6)
+	watching = ids.slice(n)   # (2-6 squads: a 7th+ person, via the host's pick or a join, watches)
+	if not watching.is_empty():
+		game.announce("SQUADS FULL (6): %s WATCH%s" % [", ".join(PackedStringArray(watching.map(func(p): return pname_of(int(p))))),
+			"ES" if watching.size() == 1 else ""], true)
 	var per := units_per_squad(maxi(n, 2))
 	var hp := int(opt("hp"))
 	var spots: Array = terrain.spawns(level_seed, maxi(n, 2), per)
@@ -455,13 +517,23 @@ func _roster() -> Array:
 	return out
 
 
-## AI-driven squads: bots (--bot clients, filler bodies), players who left, and everyone in the labs.
+## AI-driven squads: bots (--bot clients, filler bodies), players who left, everyone in the labs, and a person
+## who is AWAY (pre-match) or let their last turn pass without pressing anything (until they press something).
 func _is_ai(pid: int) -> bool:
 	if shot_mode != "" and not (shot_mode == "timer" and pid == 1):
 		return true
 	if Net.lab == "smoke" or (Net.lab.begins_with("art_") and not lab_cfg.get("humans", []).has(pid)):
 		return true
-	return is_bot_id(pid) or not game.players_by_peer.has(pid)
+	return is_bot_id(pid) or not game.players_by_peer.has(pid) or _idle.has(pid) or is_away(pid)
+
+
+## The active squad's owner pressed something: they're here (not idle, not AWAY any more).
+func _wake(pid: int) -> void:
+	_turn_input = true
+	if _idle.erase(pid):
+		Net.log_line("Artillery: %s is back (their squad was on autopilot)" % pname_of(pid))
+	if is_away(pid):
+		game.prematch.away.erase(pid)
 
 
 func unit(id: int):
@@ -538,6 +610,11 @@ func _to_retreat() -> void:
 
 
 func _to_settle() -> void:
+	if tphase in ["aim", "retreat"] and active_sq >= 0 and active_sq < squads.size():
+		var opid := int(squads[active_sq].pid)
+		if phase_t <= 0.0 and not _turn_input and not _is_ai(opid):   # (the turn clock ran out)
+			_idle[opid] = true   # a whole turn with nothing pressed: the bot plays their turns until they press
+			Net.log_line("Artillery: %s pressed nothing this turn: their squad is on autopilot" % pname_of(opid))
 	tphase = "settle"
 	_settle_t = SETTLE_MAX
 	charge = -1.0
@@ -863,6 +940,7 @@ func _next_turn() -> void:
 	tphase = "start"
 	phase_t = START_T
 	fired = false
+	_turn_input = false
 	shots_left = 0
 	charge = -1.0
 	_jump_wait = -1.0
@@ -910,8 +988,14 @@ func _s_ctl(dir: int, b: int, ap: Vector2) -> void:
 
 ## The host's own view calls this directly.
 func _take_ctl(pid: int, dir: int, b: int, ap: Vector2) -> void:
-	if active_sq < 0 or active_sq >= squads.size() or int(squads[active_sq].pid) != pid or _is_ai(pid):
+	if not ap.is_finite() or active_sq < 0 or active_sq >= squads.size() or int(squads[active_sq].pid) != pid:
+		return   # (a NaN / INF aim point would make a shot that never ends)
+	if dir != 0 or b & 15 != 0:
+		_wake(pid)
+	if _is_ai(pid):
 		return
+	# the aim point stays near the map (strikes and plates use it directly)
+	ap = Vector2(clampf(ap.x, -AIM_MARGIN, terrain.width_m() + AIM_MARGIN), clampf(ap.y, -AIM_MARGIN, terrain.height_m() + AIM_MARGIN))
 	ctl[pid] = {"dir": clampi(dir, -1, 1), "b": b & 15, "aim": ap}
 
 
@@ -921,7 +1005,10 @@ func _s_pick(w: int, fz: int) -> void:
 
 
 func _take_pick(pid: int, w: int, fz: int) -> void:
-	if active_sq < 0 or int(squads[active_sq].pid) != pid or _is_ai(pid) or tphase != "aim" or fired or charge >= 0.0:
+	if active_sq < 0 or active_sq >= squads.size() or int(squads[active_sq].pid) != pid:
+		return
+	_wake(pid)
+	if _is_ai(pid) or tphase != "aim" or fired or charge >= 0.0:
 		return
 	pick(w, fz)
 
@@ -936,11 +1023,31 @@ func pick(w: int, fz: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _s_fix(cids: PackedInt32Array) -> void:
 	var pid := multiplayer.get_remote_sender_id()
+	var ok := fix_list(pid, cids)
+	if ok.is_empty():
+		return
 	var data: Array = []
+	for cid in ok:
+		data.append(terrain.chunk_bytes(cid))
+	rpc_id(pid, "_c_chunks", ok, data, terrain.seq)
+
+
+## The chunks a repair request may get: valid ids, each once, at most the chunk count; one request per peer
+## per turn (a client asks once, after the turn's hashes).
+func fix_list(pid: int, cids: PackedInt32Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if terrain == null or int(_fixed.get(pid, -1)) == turn_n:
+		return out
+	_fixed[pid] = turn_n
+	var n: int = terrain.chunks_x() * terrain.chunks_y()
+	var seen := {}
 	for cid in cids:
-		if cid >= 0 and cid < terrain.chunks_x() * terrain.chunks_y():
-			data.append(terrain.chunk_bytes(cid))
-	rpc_id(pid, "_c_chunks", cids, data, terrain.seq)
+		if out.size() >= n:
+			break
+		if cid >= 0 and cid < n and not seen.has(cid):
+			seen[cid] = true
+			out.append(cid)
+	return out
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -996,6 +1103,13 @@ func _c_level(d: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _c_grid(p: Dictionary) -> void:
 	if view != null:
+		view.on_grid(p)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_reset(p: Dictionary) -> void:   # practice starts over: a fresh island, no units, props or shots
+	if view != null:
+		view.reset_match()
 		view.on_grid(p)
 
 

@@ -688,6 +688,8 @@ func _start_round() -> void:
 		s.nades = mini(NADE_MAX, int(s.get("nades", 0)) + 2)
 		if int(s.st) == UP:
 			s.rounds += 1
+		if int(s.st) in [UP, DOWN]:
+			s["best"] = round_no   # (records: the highest round this player was alive in)
 	game.announce("%s  ·  ROUND %d" % [clock_text(round_no), round_no], true)
 	_fx_all("_c_sting", ["round_start", Vector3.INF, 0.0])   # (CoD) the round's music sting, with the tally flashing
 	if round_no == 1 and n >= 9:
@@ -6099,8 +6101,12 @@ func results_text() -> String:
 func records_stats() -> Dictionary:
 	var rnd := {}
 	var kills := {}
-	for pid in pl:
-		rnd[pid] = round_no
+	for pid in pl:   # the highest round each player was alive in (not the last round for everyone present)
+		var best := int(pl[pid].get("best", 0))
+		if int(pl[pid].st) in [UP, DOWN]:
+			best = maxi(best, round_no)   # (still in it at the end: a mid-round joiner too)
+		if best > 0:
+			rnd[pid] = best
 		kills[pid] = int(pl[pid].kills)
 	return {"round": {"label": "Highest round", "fmt": "int", "prefix": "ROUND ", "by": rnd},
 		"kills": {"label": "Most kills in a shift", "fmt": "int", "suffix": " kills", "by": kills}}

@@ -174,6 +174,7 @@ func server_load_mode(id: String) -> void:
 	# Practice in and out, a practice restart, a level setting's switch: the same teams (scripts/prematch.gd).
 	var keep_plan = mode.team_plan.duplicate() if mode != null and prematch.keeps_plan() and id == mode_id else null
 	prematch.before_load(id)   # the pre-match settings: open them, then the level rows (DEFAULT MAP, BOTS)
+	Records.match_start(id)   # (everyone's wallet key now: a player who leaves before the results keeps them)
 	if mode != null and mode_id != "lobby" and keep_plan == null:
 		Teams.remember_teams(mode.teams, Net.players)   # so the next team game mixes people up
 	_bcast("_c_load_mode", [id])
@@ -555,6 +556,7 @@ var _intro_t:   # (the pre-match clock; wall_audit.gd holds it up)
 		return prematch.t
 	set(v):
 		prematch.t = v
+		prematch.open_t = 0.0   # (holding it holds the hard cap too)
 
 
 ## Once per session, the host's own machine sends its old settings.cfg [host] default maps: the server

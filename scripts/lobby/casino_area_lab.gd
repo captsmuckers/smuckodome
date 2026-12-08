@@ -15,6 +15,8 @@ extends Node
 ##                    hidden; the casino's RPCs go to Gambler only; proximity voice doesn't cross. Gambler votes
 ##                    from the casino (the vote menu's own RPC) and the match pulls everyone in, Gambler's chips
 ##                    on a table paid back; after the match both are in the yard and nobody has a casino.
+##   casino_area_batch  static batching vs --no-batch on two real clients: nothing drawn goes missing
+##                    (scripts/lobby/casino_batch_lab.gd).
 
 const L = preload("res://scripts/lobby/casino/layout.gd")
 const Store = preload("res://scripts/lobby/casino/store.gd")
@@ -31,6 +33,7 @@ var _done := false
 var _reports := {}             # tag -> {name: report}
 var _ids := {}                 # name -> pid
 var _far := Vector3(20, 1.0, 3)
+var _batch = null              # casino_area_batch (scripts/lobby/casino_batch_lab.gd)
 
 
 static func handles(lab: String) -> bool:
@@ -56,7 +59,9 @@ func base() -> String:
 
 func _ready() -> void:
 	process_physics_priority = -50
-	if base() == "casino_area_net" and not is_client():
+	if base() == "casino_area_batch":
+		_batch = load("res://scripts/lobby/casino_batch_lab.gd").new(self)
+	if base() in ["casino_area_net", "casino_area_batch"] and not is_client():
 		_spawn_kids.call_deferred()
 
 
@@ -64,11 +69,16 @@ func _spawn_kids() -> void:
 	if Net._port == 0:
 		get_tree().create_timer(0.2).timeout.connect(_spawn_kids)
 		return
-	for nm in ["Yardie", "Gambler"]:
+	if _batch != null:
+		_batch.prepare()
+	for nm in (_batch.NAMES if _batch != null else ["Yardie", "Gambler"]):
 		var args := PackedStringArray(["--headless"])
+		var extra: Array = _batch.client_args(nm) if _batch != null else [PackedStringArray(), PackedStringArray()]
+		args.append_array(extra[0])
 		if OS.has_feature("editor"):
 			args.append_array(["--path", ProjectSettings.globalize_path("res://")])
 		args.append_array(["--", "--join=127.0.0.1", "--port=%d" % Net._port, "--name=" + nm, "--lab=" + Net.lab + "_client"])
+		args.append_array(extra[1])
 		var pid := OS.create_process(OS.get_executable_path(), args)
 		if pid > 0:
 			_kids.append(pid)
@@ -97,17 +107,21 @@ func since() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	if _batch != null and is_client() and game != null:
+		_batch.client_tick()
 	if is_client() or _done or game == null:
 		return
 	_prev = t
 	t += dt
-	var limit := 140.0 if base() == "casino_area_net" else 60.0
+	var limit := 140.0 if base() == "casino_area_net" else (240.0 if _batch != null else 60.0)
 	if t > limit:
 		m["timeout_step"] = step
 		_report(false)
 		return
 	if base() == "casino_area":
 		_host_lab()
+	elif _batch != null:
+		_batch.host_tick()
 	else:
 		_net_lab()
 
