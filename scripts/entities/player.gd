@@ -480,7 +480,10 @@ func _server_step(dt: float) -> void:
 					_crisp_dv = Vector3.ZERO
 					_crisp_frame = -10
 				elif ground == null:
-					push = _crisp_push(mv, hv, spd, pf, dt) if crisp else (mv * spd - hv) * float(pf.accel) * float(mods.get("grip", 1.0)) * mass
+					# (on the feet rays only, e.g. running off an edge: crisp keeps your sprint, it used to brake you to
+					# walk speed for the last ticks on the edge; party keeps its spring as it was)
+					var run_k: float = float(pf.sprint) if crisp and (b & 16) and (grab_target == null or carry_sprint()) else 1.0
+					push = _crisp_push(mv, hv, spd * run_k, pf, dt) if crisp else (mv * spd - hv) * float(pf.accel) * float(mods.get("grip", 1.0)) * mass
 				# Variable height: human input always; bots and lab scripts (no "r") only in parkour (Floor is
 				# Lava's bots hold jump to the top; every other mode's bots tap it and keep their full jump).
 				_pk_vertical(b if (parkour or inp.has("r")) else (b | 1), pk_ground, dt)
