@@ -109,6 +109,8 @@ var _out_t := {}
 var _prev_b := {}
 var _hist := {}               # pid -> lag-comp history (guns.gd hist_push)
 var _rng := RandomNumberGenerator.new()
+var _roll: Array = []         # the shot being fired: [pid, its number (s.fired)] (seeds its spread, WF.shot_rng)
+var dev_log: Array = []       # (labs) [pid, shot number, pellet, WF.dev_of offset] of the seeded shots
 var _tr := PackedByteArray()  # this tick's tracers, sent once per tick
 var _lab_rtt := {}            # labs: pid -> fake round trip (ms)
 var lag_comp := true          # labs: off to show the miss
@@ -429,7 +431,8 @@ func _fresh(pid: int) -> Dictionary:
 	var d := Guns.w("marker")
 	var s := {"hp": float(Guns.HP), "w": "marker", "mag": int(d.mag), "res": int(d.reserve), "rl": 0.0, "cd": 0.0, "bloom": 0.0,
 		"bt": -10.0, "hurt": -10.0, "crouch": false, "ads": false, "slide": 0.0, "slide_cd": 0.0, "dive_cd": 0.0, "sprint": false,
-		"regen": false, "rf": 0.0}
+		"regen": false, "rf": 0.0,
+		"fired": int((pl.get(pid, {}) as Dictionary).get("fired", 0))}   # (the shot count goes on: the client's never resets)
 	pl[pid] = s
 	return s
 
@@ -862,7 +865,9 @@ func _fire(p, s: Dictionary, wd: Dictionary) -> void:
 	s.bloom = minf(float(wd.bloom_max), float(s.bloom) + float(wd.bloom))
 	s.bt = _clock
 	shots_fired += 1
+	_roll = [pid, int(s.fired)]
 	var res := shoot(p, spread_deg, wd, _clock - (Guns.rewind_for(rtt_ms(pid)) if lag_comp else 0.0))
+	_roll = []
 	p.apply_central_impulse(-p.aim_flat * float(wd.push) * 4.0)
 	var total := 0.0
 	var kill := false
@@ -931,8 +936,14 @@ func shoot(p, spread_deg: float, wd: Dictionary, t_at: float) -> Dictionary:
 	var out_res := {}
 	var rng_range: float = wd.range
 	var wname := _wname(p)
+	var seeded := not _roll.is_empty() and int(_roll[0]) == int(p.peer_id)
 	for k in int(wd.pellets):
-		var d := Guns.cone(aim, spread_deg, _rng)
+		# (the shot's own seeded roll: the shooter's client draws its ball down the same line, _pb_shoot)
+		var d := Guns.cone(aim, spread_deg, WF.shot_rng(int(_roll[0]), int(_roll[1]), k) if seeded else _rng)
+		if Net.lab != "" and seeded:
+			dev_log.append([int(p.peer_id), int(_roll[1]), k, WF.dev_of(aim, d)])
+			if dev_log.size() > 256:
+				dev_log.pop_front()
 		if wind != Vector3.ZERO:
 			d = (d + wind * 0.004).normalized()   # the leaf blower makes paint drift
 		# 1) the camera ray: what's under the crosshair (skip anything between the camera and you)
@@ -1994,6 +2005,12 @@ func _on_my_state(mine) -> void:
 	if pred_mag < 0 or quiet or (real < pred_mag and not local_rl):
 		pred_mag = real
 		_g.res = int(mine.res)
+	else:
+		# more paint than my balls still on their way can explain: a refill mid-burst (a pickup), take it now
+		var fly := _pb_in_flight()
+		if real > pred_mag + fly:
+			pred_mag = real - fly
+			_g.res = int(mine.res)
 	if not rl and float(_g.get("rl", 0.0)) > 0.0 and t > float(_g.get("rl_seen_by", 0.0)) and not bool(_g.get("rl_in_done", false)):
 		_g.rl = 0.0   # (a reload of mine the server never started)
 	var me = _me()
@@ -2533,6 +2550,7 @@ var _ghm: Control = null      # hitmarker.gd
 var _gls: Node = null         # local_shot.gd
 var gf_echo := 0              # (labs) my own balls drawn twice
 var gf_late := 0              # (labs) my own balls the server fired that I hadn't drawn (shown late)
+var gf_dev: Array = []        # (labs) [shot number, pellet, WF.dev_of offset] of my own predicted balls
 var gf_refused := 0           # (labs)
 var gf_press := {}            # (labs) the press being timed: {"us", "f"}
 var gf_delays: Array = []     # (labs) [usec from the press to the shot's puff + sound, physics frames]
@@ -2662,12 +2680,26 @@ func _pb_local(b: int) -> void:
 		WF.buf_take(buf, "fire")
 		g.cd = float(g.cd) + float(wd.cd)
 		pred_mag -= 1
+		var fl: Array = g.get_or_add("fly", [])
+		fl.append(Time.get_ticks_msec())
+		if fl.size() > 24:
+			fl.pop_front()
 		_pb_shoot(me, st, wid, wd, t)
 	elif int(g.get("res", 0)) <= 0:
 		WF.buf_take(buf, "fire")
 		g.cd = 0.4
 		_gls.end()
 		_gls.sound("pnt_empty", 0.7)
+
+
+## Balls of mine on their way to the server (fired within the last round trip): a state can't show them yet.
+func _pb_in_flight() -> int:
+	var lim := Time.get_ticks_msec() - int((_gf_rtt() + 0.05) * 1000.0)
+	var n := 0
+	for ms in _g.get("fly", []):
+		if int(ms) > lim:
+			n += 1
+	return n
 
 
 ## One shot of mine, right now: the same two rays as the server's shoot() (camera ray through my cone to
@@ -2677,7 +2709,7 @@ func _pb_shoot(me, st: Dictionary, wid: String, wd: Dictionary, t: float) -> voi
 	var rig = game.rig
 	if rig == null or rig.cam == null:
 		return
-	_gls.begin()
+	var sn: int = _gls.begin()
 	var cam: Vector3 = rig.cam.global_position
 	var aim: Vector3 = rig.aim()
 	var vel: Vector3 = me.get("_snd_v") if me.get("_snd_v") is Vector3 else Vector3.ZERO
@@ -2690,11 +2722,14 @@ func _pb_shoot(me, st: Dictionary, wid: String, wd: Dictionary, t: float) -> voi
 	for q in game.players_by_peer.values():
 		if is_instance_valid(q):
 			rids.append(q.get_rid())
-	var rng := RandomNumberGenerator.new()
 	var hit := false
 	var widx := Guns.IDS.find(wid)
 	for k in int(wd.pellets):
-		var d := Guns.cone(aim, spread_deg, rng)
+		var d := Guns.cone(aim, spread_deg, WF.shot_rng(Net.my_id(), sn, k))   # (the server rolls the same: shoot())
+		if Net.lab != "":
+			gf_dev.append([sn, k, WF.dev_of(aim, d)])
+			if gf_dev.size() > 128:
+				gf_dev.pop_front()
 		if _cl_wind != Vector3.ZERO:
 			d = (d + _cl_wind * 0.004).normalized()
 		var skip := maxf(0.0, (me.global_position - cam).dot(d) - 0.6)
@@ -2730,7 +2765,7 @@ func _pb_shoot(me, st: Dictionary, wid: String, wd: Dictionary, t: float) -> voi
 		gf_press.done = true
 		gf_delays.append([Time.get_ticks_usec() - int(gf_press.us), Engine.get_physics_frames() - int(gf_press.get("f", Engine.get_physics_frames()))])
 	if hit:
-		_ghm.predict()
+		_ghm.predict(Hitmarker.window_for(_gf_rtt()))
 	_ghm.pulse()
 	_grc.shot(rig, WF.PAINTBALL, wid, Time.get_ticks_msec() * 0.001, lerpf(1.0, WF.ADS_RECOIL, float(g.ads)))
 	g.bloom = minf(float(wd.bloom_max), float(g.get("bloom", 0.0)) + float(wd.bloom))

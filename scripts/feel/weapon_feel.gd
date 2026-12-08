@@ -145,3 +145,50 @@ static func buf_want(buf: Dictionary, action: String, now: float) -> bool:
 
 static func buf_take(buf: Dictionary, action: String) -> void:
 	buf.erase(action)
+
+
+## Hip-fire spread is rolled from the shot itself (review 3, finding 1): the server and the shooter's own client
+## seed the same generator from the shooter's peer id, the shot's number (the server's s.fired, the client's
+## local_shot.gd n: the trigger-up / refusal counts keep the two in step) and the ray within the shot (k: a
+## burst round, a pellet), so the tracer and the predicted marker show the shot the server really fired.
+static func shot_rng(pid: int, n: int, k: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = (pid * 73856093) ^ (n * 19349663) ^ ((k + 1) * 83492791)
+	return r
+
+
+## (labs) How far `d` points off `aim`, in the aim's own frame (x sideways, y up; tan of the angle): comparable
+## between the client and the server even when their aims differ a hair.
+static func dev_of(aim: Vector3, d: Vector3) -> Vector2:
+	aim = aim.normalized()
+	var side := aim.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(aim).normalized()
+	var f := maxf(0.001, d.dot(aim))
+	return Vector2(d.dot(side), d.dot(up)) / f
+
+
+## (labs) The client's own predicted rays against the server's real ones, shot number and ray matched: the same
+## direction off the crosshair (its size may differ a hair: each side measures its own velocity / bloom).
+static func dev_match(srv_log: Array, pid: int, cl: Array) -> Dictionary:
+	var sv := {}
+	for e in srv_log:
+		if int(e[0]) == pid:
+			sv["%d:%d" % [int(e[1]), int(e[2])]] = e[3]
+	var out := {"matched": 0, "wide": 0, "bad": 0, "client": cl.size(), "server": sv.size(), "worst": 0.0}
+	for e in cl:
+		var key := "%d:%d" % [int(e[0]), int(e[1])]
+		if not sv.has(key):
+			continue
+		var a: Vector2 = sv[key]
+		var c: Vector2 = e[2]
+		out.matched = int(out.matched) + 1
+		if a.length() > 0.004:
+			out.wide = int(out.wide) + 1
+		var err := (a - c).length()
+		out.worst = maxf(float(out.worst), snappedf(err, 0.0001))
+		if err > 0.3 * maxf(a.length(), c.length()) + 0.002:
+			out.bad = int(out.bad) + 1
+	return out
