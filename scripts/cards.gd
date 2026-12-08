@@ -111,7 +111,7 @@ static var _atlas_src: Image = null
 
 
 static func prepare_async() -> void:
-	if _task >= 0 or _faces.has(-1) or DisplayServer.get_name() == "headless":
+	if _task >= 0 or _faces.has(-1) or not _ready_imgs.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	_atlas_src = _atlas_image()   # (main thread: reads the texture back)
 	if _atlas_src == null:

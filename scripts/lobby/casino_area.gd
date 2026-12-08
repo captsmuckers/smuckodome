@@ -794,6 +794,7 @@ func send_ban(pid: int) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		load("res://scripts/cards.gd")._wait_prepared()   # join the card-face worker: an un-waited task aborted the client on quit (PC bisect 2026-12-07)
 		if _building != null and is_instance_valid(_building):
 			_building.queue_free()
 		if _fade != null and is_instance_valid(_fade):
