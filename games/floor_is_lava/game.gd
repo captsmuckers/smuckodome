@@ -406,7 +406,7 @@ func build_static() -> void:
 		add_child(mi)
 		mi.position = Vector3(0, LAVA0, 0)
 		_lava_node = mi
-	if not Net.dedicated and not OLD_LOOK:
+	if not Net.dedicated and not OLD_LOOK and DisplayServer.get_name() != "headless":
 		Decor.warm()   # (the rooms' models load on worker threads while the tower is generated / the seed comes)
 	if game == null or game.is_server:
 		_build_layout(_pick_seed())
