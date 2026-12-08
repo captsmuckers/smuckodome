@@ -81,8 +81,18 @@ just after a jump, and no walk force into static walls (that push's friction kil
 3.4 m), **step up** (walk into something up to 1.15 m high and you climb onto it), **climb volumes** (StaticBody3D
 on `CLIMB_LAYER`, meta `climb_n` = the outward normal or zero for a rope, `climb_top`): push toward it to go up
 (2.7 m/s), away to go down, sideways along ladders and climbing walls, {jump} leaps off toward where you push, and
-at the top you're put onto whatever is there; air control 7.5 (3 elsewhere). Climbing/mantling bodies show the
-holding animation (net flag 32).
+at the top you're put onto whatever is there; air control 7.5 (3 elsewhere). Climbing/mantling bodies (net flag 32)
+are posed by `scripts/entities/climb_pose.gd` (2026-12-07; owner: the old holding pose looked "like a mummy with the
+arms forward"): a SkeletonModifier3D on the character's skeleton with two-bone IK per limb. Walls (ladders, holds,
+pipes): hand over hand, one hand reaching above the head while the other pulls down past the shoulder, the opposite
+foot stepping up with it (knees out), head up; the cycle is driven by how far the drawn body moved (up = forward,
+down = backward, still = both hands on + a hang sway). Ropes: hand over hand on the rope's axis, legs wrapped and
+pulling together, a gentle swing when still. Mantle: both hands planted on the ledge (rays when it starts), the body
+rises past them, the legs kick, then a knee swings up onto the top. Every peer works it out from flag 32, the drawn
+body and the static level (climb volumes are on every peer): nothing extra on the network. Blends in/out over 0.15 s.
+Screenshots: `CLIMB_SHOTS=<dir> xvfb-run -a godot --path . --resolution 1280x720 --fixed-fps 60 -- --host
+--port=<lab port> --mode=floor_is_lava --no-intro --lab=lava_climbshot` saves wall / rope / mantle sequences
+(side, back and front cameras) and quits.
 
 **Jump feel (2026-12-04, "smooth as a platformer").** Owner: "can you sprint jump like other platformers? ...
 This needs to feel as smooth as a platformer for this game to work." Also: the character "falls over or tilts
