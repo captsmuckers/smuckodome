@@ -11,15 +11,18 @@ extends RefCounted
 ## mag / reserve = paint, reload seconds, hip / ads = base spread (degrees, cone half-angle), move = extra
 ## spread at full walking speed, bloom = added per shot (decays), range + falloff (full damage to fall0,
 ## down to fall_k x at fall1), recoil = camera kick (degrees), zoom = ADS FOV multiplier, push = shove per hit.
+## (game feel 2026-12-07: the camera kick is now a fixed pattern per weapon, scripts/feel/weapon_feel.gd
+## PAINTBALL, and bloom is a little on top: marker 0.45 -> 0.2 a ball (cap 3 -> 1.2), slugger 2.4 -> 1.0
+## (cap 4 -> 2), splatter 0.8 -> 0.4 (cap 1.6 -> 0.8). "recoil" stays as the bots' / labs' reference.)
 const WEAPONS := {
 	"marker": {"name": "MARKER", "dmg": 20, "head": 1.6, "pellets": 1, "cd": 0.12, "mag": 20, "reserve": 60, "reload": 1.5,
-		"hip": 2.0, "ads": 0.4, "move": 1.6, "bloom": 0.45, "bloom_max": 3.0, "range": 60.0, "fall0": 24.0, "fall1": 48.0,
+		"hip": 2.0, "ads": 0.4, "move": 1.6, "bloom": 0.2, "bloom_max": 1.2, "range": 60.0, "fall0": 24.0, "fall1": 48.0,
 		"fall_k": 0.7, "recoil": 0.55, "zoom": 0.7, "push": 1.6, "speed": 70.0},
 	"slugger": {"name": "SLUGGER", "dmg": 55, "head": 1.65, "pellets": 1, "cd": 0.75, "mag": 5, "reserve": 15, "reload": 2.1,
-		"hip": 3.2, "ads": 0.12, "move": 3.0, "bloom": 2.4, "bloom_max": 4.0, "range": 80.0, "fall0": 40.0, "fall1": 80.0,
+		"hip": 3.2, "ads": 0.12, "move": 3.0, "bloom": 1.0, "bloom_max": 2.0, "range": 80.0, "fall0": 40.0, "fall1": 80.0,
 		"fall_k": 0.8, "recoil": 3.0, "zoom": 0.5, "push": 5.0, "speed": 85.0},
 	"splatter": {"name": "SPLATTER", "dmg": 13, "head": 1.25, "pellets": 8, "cd": 0.8, "mag": 6, "reserve": 18, "reload": 1.9,
-		"hip": 5.5, "ads": 4.2, "move": 0.8, "bloom": 0.8, "bloom_max": 1.6, "range": 22.0, "fall0": 6.0, "fall1": 18.0,
+		"hip": 5.5, "ads": 4.2, "move": 0.8, "bloom": 0.4, "bloom_max": 0.8, "range": 22.0, "fall0": 6.0, "fall1": 18.0,
 		"fall_k": 0.3, "recoil": 2.4, "zoom": 0.85, "push": 0.9, "speed": 55.0},
 }
 const IDS := ["marker", "slugger", "splatter"]   # index = the weapon number on the wire
