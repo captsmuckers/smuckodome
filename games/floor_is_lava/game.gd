@@ -284,8 +284,9 @@ const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/d
 
 func _init() -> void:
 	round_time = ROUND_SECS
-	cam_dist = 7.5
-	cam_pitch = -10.0
+	move_profile = "platformer"   # crisp starts / stops, the leading camera (scripts/feel/profiles.gd)
+	cam_dist = float(preload("res://scripts/feel/profiles.gd").CAM.platformer.dist)
+	cam_pitch = float(preload("res://scripts/feel/profiles.gd").CAM.platformer.pitch)
 	spawn_center = Vector3(0, 1.0, 4.5)
 	kill_y = -6.0
 	tie_round = false
@@ -1212,7 +1213,7 @@ func _f_library(k: int) -> void:
 	# C: footstool -> a rope up to the reading balcony -> the balcony's holds sideways into the hatch.
 	_blk(k, 3.4, 5.6, 0.8, 0.8, 0.6, Color(0.5, 0.25, 0.2))                            # footstool
 	_rope(k, 2.4, 6.0, 1.8, 4.5)
-	_wshelf(k, "s", 0.9, 1.8, 0.9, 4.2, DARK_WOOD)                                      # reading balcony
+	_wshelf(k, "s", 1.2, 2.4, 0.9, 4.2, DARK_WOOD)                                      # reading balcony (to x 2.4: you top out from either side of the rope)
 	var xc := _x_holds(k, 2, "s", 4.4, 1.6, 5.2, 4.2, Vector2(1.0, 7.0), Color(0.3, 0.2, 0.12))
 	_route(k, [_go(k, 3.4, 0.6, 5.6), _clmb(k, 2.4, 0.6, 6.0, Vector3.ZERO, 1.8, 4.5), _go(k, 1.0, 4.2, 7.0), xc])
 	# Decoys: the other gallery with its rolling ladder, a loft over the reading nook, a bell rope.

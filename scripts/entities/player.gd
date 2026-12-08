@@ -12,11 +12,12 @@ const HandFx = preload("res://scripts/entities/hand_fx.gd")
 const Aim = preload("res://scripts/aim.gd")
 const Interp = preload("res://scripts/interp.gd")
 const ClimbPose = preload("res://scripts/entities/climb_pose.gd")
+const Profiles = preload("res://scripts/feel/profiles.gd")
 const Climb = preload("res://scripts/feel/climb.gd")   # climb / mantle / step-up numbers
 var look := ""
 var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
-const SPEED := 5.5
+const SPEED := 5.5      # (SPEED, SPRINT, ACCEL, PK_AIR_STEER: the party movement profile; every profile: scripts/feel/profiles.gd)
 const ACCEL := 14.0
 const AIR_ACCEL := 3.0
 const STRENGTH := 420.0  # max grab force (N): ~40 kg alone, heavier stuff needs friends
@@ -192,6 +193,7 @@ var _own_air_t := 0.0            # > 0: in the air from your own jump / drop, or
 var _up_own := false             # the upright lock is ours (on); a mode's own axis lock is left alone
 var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0, "steps": 0}   # labs (steps: knee-high step-ups)
 var face_aim := false
+var _crisp_dv := Vector3.ZERO   # the velocity change crisp control asked for last tick (the knock check leaves it out)
 var _mod_buf: Array = []
 var _mod_t := 0.0
 var prev_buttons := 0
@@ -374,7 +376,8 @@ func _server_step(dt: float) -> void:
 		return
 
 	# Getting hit hard (car, piano, thrown fridge) knocks you over.
-	var dvv := linear_velocity - last_v
+	var dvv := linear_velocity - last_v - _crisp_dv   # (crisp control's own turn last tick isn't a hit)
+	_crisp_dv = Vector3.ZERO
 	var rise_dv := dvv.y   # (launch check below)
 	_own_air_t = maxf(_own_air_t - dt, 0.0)
 	if dvv.y > 0.0 and not (game.mode != null and game.mode.get("fall_knock") == true):
@@ -392,6 +395,7 @@ func _server_step(dt: float) -> void:
 	var ground = _ground()
 	_upright()
 	if knocked <= 0.0:
+		var pf := prof()
 		var av := angular_velocity
 		# Self-righting spring on pitch/roll only. Loose on purpose: the wobble is the game.
 		apply_torque(global_basis.y.cross(Vector3.UP) * 1400.0 * float(mods.get("upright", 1.0)) - Vector3(av.x, 0, av.z) * 140.0)
@@ -402,8 +406,8 @@ func _server_step(dt: float) -> void:
 			to.y = 0.0
 			if to.length() > 0.1:
 				facing = to.normalized()
-		elif (face_aim or (grab_target != null and is_instance_valid(grab_target))) and inp.has("a"):
-			facing = aim_flat   # carrying: face where you aim, walk any direction
+		elif (face_aim or pf.turn == "aim" or (grab_target != null and is_instance_valid(grab_target))) and inp.has("a"):
+			facing = aim_flat   # carrying (or a shooter profile): face where you aim, walk any direction
 		elif mv.length_squared() > 0.01:
 			facing = mv.normalized()
 		# Yaw is driven directly so turning feels instant.
@@ -411,30 +415,42 @@ func _server_step(dt: float) -> void:
 		fwd.y = 0.0
 		if fwd.length_squared() > 0.01:
 			var err := fwd.normalized().signed_angle_to(facing, Vector3.UP)
-			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * 14.0, -16.0, 16.0), 0.5 * float(mods.get("turn", 1.0))), av.z)
-		var spd := SPEED * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0))
+			var tm: float = pf.turn_max
+			angular_velocity = Vector3(av.x, lerpf(av.y, clampf(err * float(pf.turn_gain), -tm, tm), 0.5 * float(mods.get("turn", 1.0))), av.z)
+		var spd: float = float(pf.walk) * (carry_speed() if grab_target else 1.0) * float(mods.get("speed", 1.0))
 		if (b & 16) and (grab_target == null or carry_sprint()) and ground != null:
-			spd *= SPRINT
+			spd *= float(pf.sprint)
+		if (float(pf.strafe) < 1.0 or float(pf.back) < 1.0) and mv.length_squared() > 0.01 and inp.has("a"):
+			# shooter: slower sideways and backwards to where you aim (blended by angle)
+			var fa := mv.normalized().dot(aim_flat)
+			spd *= lerpf(float(pf.strafe), 1.0, fa) if fa >= 0.0 else lerpf(float(pf.strafe), float(pf.back), -fa)
 		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
 		# Standing on something that moves (a truck bed): move relative to it, so you ride along.
 		if ground is RigidBody3D and not ground.has_meta("is_player"):
 			var gb: RigidBody3D = ground
 			var base: Vector3 = gb.linear_velocity + gb.angular_velocity.cross(global_position - gb.global_position)
 			hv -= Vector3(base.x, 0, base.z)
-		var accel := ACCEL * float(mods.get("grip", 1.0))
+		var accel: float = float(pf.accel) * float(mods.get("grip", 1.0))
+		# crisp ground control (shooter / platformer profiles): exact start / stop times, instant turns. Not on
+		# slippery ground or with a mode's grip mod (paintball's slide coasts on it): the spring as always.
+		var crisp: bool = float(pf.t_full) > 0.0 and float(mods.get("grip", 1.0)) >= 1.0
 		if ground == null:
 			accel = PK_AIR_ACCEL if parkour else AIR_ACCEL   # (launched; own jumps and falls: _pk_air)
 		elif ground.get_meta("slippery", false):
 			accel = 0.8
+			crisp = false
 		# Jumping: the feet rays (edges, small perches), coyote time and the jump buffer.
 		_jump_cd = maxf(_jump_cd - dt, 0.0)
 		_jump_buf = maxf(_jump_buf - dt, 0.0)
 		if pressed & 1:
 			_jump_buf = JUMP_BUFFER_T
 		_air_t = 0.0 if (ground != null or _feet_ground() != null) else _air_t + dt
+		var slick: bool = (ground == null and _air_t > 0.05) or _jump_cd > 0.0 or (parkour and linear_velocity.y < -2.0)   # airborne or just jumped: no friction (see _set_slick)
 		# (parkour: still slick while coming down fast: the ground ray sees the floor a tick before the feet touch,
 		# and friction on that impact killed your run: no landing stun, lava_pk_feel drop_land)
-		_set_slick((ground == null and _air_t > 0.05) or _jump_cd > 0.0 or (parkour and linear_velocity.y < -2.0))   # airborne or just jumped: no friction (see _set_slick)
+		if crisp and ground != null and (mv.length_squared() > 0.01 or hv.length() > 0.3):
+			slick = true   # (crisp control sets the ground speed itself: friction would only eat it; standing still keeps it)
+		_set_slick(slick)
 		_pk_sprint = (b & 16) != 0
 		if parkour and _parkour_step(mv, hv, ground, dt):
 			_air_cap = 0.0   # climbing or mantling moved you this tick
@@ -442,7 +458,7 @@ func _server_step(dt: float) -> void:
 			_air_kind = AIR_JUMP   # (a leap off a rope flies the platformer arc, as before)
 			_jump_frame = Engine.get_physics_frames()
 		else:
-			var push := (mv * spd - hv) * accel * mass
+			var push := _crisp_push(mv, hv, spd, pf, dt) if crisp and ground != null else (mv * spd - hv) * accel * mass
 			# on the ground = the centre ray, or a foot ray (perched on an edge: walk off it with full grip,
 			# no extra gravity pressing you onto the edge; the axis lock means you don't roll off it)
 			var pk_ground: bool = (ground != null or _air_t <= 0.0) and not _pk_rise
@@ -451,10 +467,13 @@ func _server_step(dt: float) -> void:
 				var takeoff := _jump_buf > 0.0 and _jump_cd <= 0.0 and _air_t <= COYOTE_T
 				if pk_ground:
 					_air_cap = hv.length()
-				if not pk_ground or takeoff:
+				if takeoff and pk_ground and crisp and ground != null and mv.length_squared() > 0.01:
+					pass   # (crisp, stick held: the take-off tick still turns you on the ground: a jump while reversing goes the new way)
+				elif not pk_ground or takeoff or (crisp and linear_velocity.y < -1.5):   # (crisp: no braking until the feet are down)
 					push = _pk_air(mv, hv, spd, dt)   # (from the take-off tick on: no ground braking)
+					_crisp_dv = Vector3.ZERO
 				elif ground == null:
-					push = (mv * spd - hv) * ACCEL * float(mods.get("grip", 1.0)) * mass
+					push = _crisp_push(mv, hv, spd, pf, dt) if crisp else (mv * spd - hv) * float(pf.accel) * float(mods.get("grip", 1.0)) * mass
 				# Variable height: human input always; bots and lab scripts (no "r") only in parkour (Floor is
 				# Lava's bots hold jump to the top; every other mode's bots tap it and keep their full jump).
 				_pk_vertical(b if (parkour or inp.has("r")) else (b | 1), pk_ground, dt)
@@ -845,7 +864,8 @@ func _jump(coyote: bool) -> void:
 		linear_velocity.y = 0.0   # a coyote jump off an edge you're already falling from is a full jump
 	var up := JUMP
 	if feel("jump"):
-		var run := clampf((Vector2(linear_velocity.x, linear_velocity.z).length() - SPEED) / (SPEED * (SPRINT - 1.0)), 0.0, 1.0)
+		var pf := prof()
+		var run := clampf((Vector2(linear_velocity.x, linear_velocity.z).length() - float(pf.walk)) / (float(pf.walk) * (float(pf.sprint) - 1.0)), 0.0, 1.0)
 		up = PK_JUMP + PK_JUMP_RUN * run
 		_pk_rise = true
 	_air_kind = AIR_JUMP
@@ -930,13 +950,37 @@ func _upright() -> void:
 ## PK_AIR_STEER, never past the take-off speed (at least walk speed, at most sprint speed); pulling back slows
 ## you; no stick = you carry on (light drag). Returns the force to apply.
 func _pk_air(mv: Vector3, hv: Vector3, walk: float, dt: float) -> Vector3:   # walk: your walk speed (no sprint in the air)
-	var cap := clampf(_air_cap, walk, walk * SPRINT)
+	var pf := prof()
+	var cap := clampf(_air_cap, walk, walk * float(pf.sprint))
 	var want: Vector3
 	if mv.length_squared() > 0.01:
-		want = hv.move_toward(mv * cap, PK_AIR_STEER * dt)
+		want = hv.move_toward(mv * cap, float(pf.air_steer) * dt)
 	else:
 		want = hv.move_toward(Vector3.ZERO, PK_AIR_DRAG * dt)
 	return (want - hv) * mass / dt
+
+
+## This mode's movement profile row (scripts/feel/profiles.gd; party unless the mode picks another).
+func prof() -> Dictionary:
+	return Profiles.move(game.mode if game != null else null)
+
+
+## Crisp ground control (server; shooter / platformer profiles): the force that takes you this tick to the
+## velocity the profile wants. Holding the stick, your speed turns to it at once (a reversal doesn't coast
+## through zero) and grows to `spd` in t_full; over it (sprint let go, aiming) or letting go of the stick, it
+## drops at walk speed per t_stop.
+func _crisp_push(mv: Vector3, hv: Vector3, spd: float, pf: Dictionary, dt: float) -> Vector3:
+	var stop_rate: float = float(pf.walk) / float(pf.t_stop)
+	var nv: Vector3
+	var want := mv * spd
+	if want.length_squared() > 0.0001:
+		var s := hv.length()
+		nv = want.normalized() * s
+		nv = nv.move_toward(want, (spd / float(pf.t_full) if s < want.length() else stop_rate) * dt)
+	else:
+		nv = hv.move_toward(Vector3.ZERO, stop_rate * dt)
+	_crisp_dv = nv - hv
+	return (nv - hv) * mass / dt
 
 
 ## Platformer gravity and jump height (server): heavier going up, a short hang at the top while you hold jump,

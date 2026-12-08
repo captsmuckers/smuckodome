@@ -52,7 +52,7 @@ const REGEN_DELAY := 4.5        # seconds without a hit before paint health come
 const REGEN_RATE := 14.0        # ...at this many HP per second
 const POOL_HEAL := 25.0         # HP per second in the kiddie pool
 const WASH_HEAL := 30.0         # a sprinkler soak / a friendly water balloon
-const ADS_SPEED := 0.6          # walk speed x while aiming down sights
+const ADS_SPEED: float = preload("res://scripts/feel/profiles.gd").MOVE.shooter.ads   # walk speed x while aiming down sights
 const CROUCH_SPEED := 0.5
 const SLIDE_TIME := 0.65
 const SLIDE_CD := 0.9
@@ -217,6 +217,7 @@ var bot_mem := {}             # pid -> pb_bots.gd memory
 func _init() -> void:
 	title = "BACKYARD PAINTBALL"
 	blurb = "LMB fire, RMB aim, R reload. 100 paint health.\nBest of 3. Every round, something goes wrong."
+	move_profile = "shooter"   # crisp starts / stops, faces the aim, strafe / backpedal speeds (scripts/feel/profiles.gd)
 	cam_dist = 4.4
 	cam_pitch = -12.0
 	kill_y = -8.0
@@ -728,7 +729,7 @@ func _tick_players(dt: float) -> void:
 			if crouch_held:
 				k *= CROUCH_SPEED
 			if (b & 16) and (s.ads or crouch_held or fired_recently):
-				k /= PlayerScript.SPRINT
+				k /= float(p.prof().sprint)
 				s.sprint = false
 			if absf(k - 1.0) < 0.001:
 				if p.mods.has("speed") or p.mods.has("grip"):
@@ -2487,8 +2488,7 @@ func _local_shooter(dt: float) -> void:
 	rig.zoom_fov = float(wd.zoom)
 	if pose_b != 0 or not _g.has("ads"):   # (screenshot poses: no input frames, the button is the zoom)
 		_g.ads = 1.0 if (b & (4 | 64)) != 0 and not (int(me.net_flags) & 2) else 0.0
-	rig.zoom = float(_g.ads)
-	rig.set("_zm", rig.zoom)   # (the class's aim-down-sights curve, weapon_feel.gd: the rig doesn't ease it again)
+	rig.zoom_now(float(_g.ads))   # (the class's aim-down-sights curve, weapon_feel.gd: the rig doesn't ease it again)
 	if _grc != null:
 		_grc.tick(rig, dt, Time.get_ticks_msec() * 0.001)
 	if Controls.using_pad and ui != null:
