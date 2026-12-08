@@ -80,7 +80,7 @@ just after a jump, and no walk force into static walls (that push's friction kil
 **mantle** (jump at a ledge your hands reach, up to 0.95 m over your centre: a 2.6 m ledge from the floor, not
 3.4 m), **step up** (walk into something up to 1.15 m high and you climb onto it), **climb volumes** (StaticBody3D
 on `CLIMB_LAYER`, meta `climb_n` = the outward normal or zero for a rope, `climb_top`): push toward it to go up
-(2.7 m/s), away to go down, sideways along ladders and climbing walls, {jump} leaps off toward where you push, and
+(3.5 m/s, sprint 5; was 2.7), away to go down, sideways along ladders and climbing walls, {jump} leaps off toward where you push, and
 at the top you're put onto whatever is there; air control 7.5 (3 elsewhere). Climbing/mantling bodies (net flag 32)
 are posed by `scripts/entities/climb_pose.gd` (2026-12-07; owner: the old holding pose looked "like a mummy with the
 arms forward"): a SkeletonModifier3D on the character's skeleton with two-bone IK per limb. Walls (ladders, holds,
@@ -93,6 +93,41 @@ body and the static level (climb volumes are on every peer): nothing extra on th
 Screenshots: `CLIMB_SHOTS=<dir> xvfb-run -a godot --path . --resolution 1280x720 --fixed-fps 60 -- --host
 --port=<lab port> --mode=floor_is_lava --no-intro --lab=lava_climbshot` saves wall / rope / mantle sequences
 (side, back and front cameras) and quits.
+(`CLIMB_ONLY=mantle` for one sequence.)
+
+**Climbing feel (2026-12-07, game_feel_guide.md step 4).** All climb / mantle / step-up numbers now live in one
+table, `scripts/feel/climb.gd` (the old `MANTLE_*` / `CLIMB_*` / `STEP_*` names in player.gd read it; the level
+generator's `MANTLE_UP` 0.95 is unchanged, so towers and their validator are the same). Still parkour-only (this
+game). Lab `lava_pk_feel` traces every tick of each move on a row of test pieces; `lava_pk_net` runs a real
+`--join` client with `--fake-lag=60,10,0` through vault -> rope (sprint gear) -> pull-up and checks it draws itself
+where the server has it (0.00 m off at rest, largest drawn step 0.19 m, no snaps). Before -> after:
+
+| | before | after |
+|---|---|---|
+| waist-high (1.0 m) vault, walking / sprinting | 0.40 s, speed to 0, costs 0.44 / 0.49 s | 0.22 / 0.20 s, out at 5.5 / 8.0 m/s, costs 0.02 / 0.07 s |
+| head-high (1.8 m) pull-up from standing | 0.48 s | 0.35 s |
+| 2.6 m pull-up standing / running jump | 0.55 / 0.58 s, out at 2.8 m/s | 0.40 / 0.37 s, out at 5.5 m/s (sprint 8.0) |
+| knee-high (0.4 m) step | stops dead, 0.12 s push, costs 0.32 s | at once, never under 4.4 m/s, costs nothing |
+| 0.7 m step pushing slowly | 0.17 s | 0.12 s (running at it: at once) |
+| hands reach (out / over centre / under centre) | 0.73 / 0.95 / -0.55 m | in the air 0.93 / 0.95 / -0.75 m (not higher: 3.4 m walls stay out of reach, even sprint-jumping) |
+| catch after letting go of the stick | lost | kept for 0.1 s |
+| climb up / sprint-climb / sideways | 2.7 / 2.7 / 1.6 m/s | 3.5 / 5.0 / 2.2 (3.1 sprinting) m/s |
+| climb jump, stick toward the wall | a leap out | a lunge 1.56 m up the climb, caught again at the top |
+| climb jump sideways | 3.6 m/s along | 5.0 m/s along: crosses a 2 m gap to the next wall |
+| landing from 3 m, holding forward | speed 5.5 -> 0 on touch | keeps 5.0 m/s (no stun), answers the stick the next frame |
+
+How: a mantle's time scales with how far you rise (0.2 s waist-high to 0.4 s head-high), you move forward as soon
+as your feet near the lip, and it ends past the lip at your run-up speed (the take-off speed for a jump into a wall,
+at least a walk) the way you hold. On the ground, anything under knee height (0.5 m) is stepped up at once at
+speed; waist-high is vaulted at once when you run at it (3 m/s+), else after a 0.08 s push. In the air the catch
+reaches further and lower (the chest brushing the lip; not higher, so 3.4 m stays out of reach), up to 10 m/s falling, and the last stick
+direction counts for 0.1 s. Landing: while coming down fast you stay frictionless till the feet are down (the
+ground ray sees the floor a tick early and the impact's friction stopped you dead). Knee steps count as
+`pk_stats.steps`, not mantles (no mantle sound, no climb pose). Onto a narrow perch (no floor 0.6 m ahead at the
+end: a beam, a lamp) you come out at 1 m/s and stay on it instead of running off. The top of a climb looks for a
+place to stand up to 1.5 m out (was 1.1: from the far side of a rope the library's balcony was out of reach), and
+the jump that carries you onto a climb no longer fires again as a climb jump. Bots don't let go of a jump that is
+still pending (one pressed during a mantle goes off as it ends): lava_routes 22 of 22, every route 2.1-3.9 s.
 
 **Jump feel (2026-12-04, "smooth as a platformer").** Owner: "can you sprint jump like other platformers? ...
 This needs to feel as smooth as a platformer for this game to work." Also: the character "falls over or tilts
