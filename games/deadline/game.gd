@@ -1220,14 +1220,12 @@ func _players_tick(dt: float) -> void:
 		if (released & 4) and int(s.st) in [UP, DOWN]:
 			_tell_count(p, s)
 		s.hit_t = float(s.hit_t) + dt
+		_speed_fx(p, s, b)
 		match int(s.st):
 			UP:
 				s.max = 5 if (s.perks as Array).has("BULWARK BITTERS") else HITS
 				if int(s.hp) < int(s.max) and float(s.hit_t) > REGEN_T:
 					s.hp = s.max
-				if (s.perks as Array).has("ADRENAL SHOT") and (b & 16) and not bool(s.get("ads", false)) and p.grab_target == null and p.knocked <= 0.0:
-					var mv: Vector2 = inp.get("m", Vector2.ZERO)
-					p.apply_central_force(Vector3(mv.x, 0, mv.y) * p.mass * 9.0)
 				# (the input buffer, weapon_feel.gd BUFFER_T: a press a moment too early still happens)
 				var buf: Dictionary = s.get_or_add("buf", {})
 				for bp in [[4, "fire"], [128, "reload"], [64, "swap"], [MELEE_BIT, "melee"]]:
@@ -1256,6 +1254,26 @@ func _players_tick(dt: float) -> void:
 					_to_balcony(p)
 			OUT:
 				pass
+
+
+## Speed effects on a walking body, as a speed x (the body's mods "boost"; mods "speed" is aiming's, _ads_tick),
+## not a force: the shooter profile's crisp controller holds your own speed to the profile, so a force on a
+## walking body only drifts it. ADRENAL SHOT: sprinting x ADRENAL_K (the old 9 m/s^2 push settled at about
+## +0.64 m/s on the old body: 6.8 x 1.1 is +0.68). MICROWAVED FISH: x STINK_K inside the cloud (the old drag of
+## 3 x your speed against the old spring's 14 left about 0.82).
+const ADRENAL_K := 1.1
+const STINK_K := 0.8
+func _speed_fx(p, s: Dictionary, b: int) -> void:
+	var k := 1.0
+	if int(s.st) == UP and (s.perks as Array).has("ADRENAL SHOT") and (b & 16) and (p.button_mask & 16) \
+			and not bool(s.get("ads", false)) and p.grab_target == null and p.knocked <= 0.0:
+		k *= ADRENAL_K
+	if _now - float(s.get("stink_t", -9.0)) < 0.1:
+		k *= STINK_K
+	if k != 1.0:
+		p.mods["boost"] = k
+	elif p.mods.has("boost"):
+		p.mods.erase("boost")
 
 
 # ------------------------------------------------------------------ weapons
@@ -2828,8 +2846,8 @@ func _trap_effect(i: int, by: int, dt: float) -> void:
 				if crowd.z.has(id) and Vector2(crowd.z[id].x, crowd.z[id].z).distance_to(c) < float(t[6]):
 					_hit_trap(by, id, 160.0 * dt, Vector2.ZERO)
 			for q in players():
-				if Vector2(q.global_position.x, q.global_position.z).distance_to(c) < float(t[6]):
-					q.apply_central_force(-Vector3(q.linear_velocity.x, 0, q.linear_velocity.z) * q.mass * 3.0)
+				if Vector2(q.global_position.x, q.global_position.z).distance_to(c) < float(t[6]) and pl.has(q.peer_id):
+					pl[q.peer_id].stink_t = _now   # (slows you: _speed_fx)
 		2:   # SHAFT DOORS: an open shaft. Anything shoved in drops.
 			var sc := (Floor.SHAFT_LO + Floor.SHAFT_HI) * 0.5
 			for id in crowd.z.keys():
