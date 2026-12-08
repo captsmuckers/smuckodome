@@ -236,7 +236,18 @@ func spawn_point(pid: int, idx: int) -> Vector3:
 	return _yard(t, Vector2(5.0 + (idx % 2) * 1.3, 3.8 + (idx / 2 % 3) * 1.3), 1.3)
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
+static func settings() -> Array:
+	return [
+		{"id": "round_time", "label": "ROUND TIME", "default": 180, "applies": "level", "choices": [[120, "2:00"], [180, "3:00"], [300, "5:00"]],
+			"help": "When the bell rings. The tower with more HP wins then."},
+		{"use": "bots"},
+	]
+
+
 func build_static() -> void:
+	if game != null and game.is_server:
+		time_left = float(setting("round_time"))   # (here, before game.gd's short-rounds cut)
 	wall_in(Vector3(-21, -3, -12), Vector3(21, 0, 12))   # hard walls: nobody leaves the map (playtest 2026-11-28)
 	Build.box(self, Vector3(42, 1, 24), Vector3(0, -0.5, 0), GRASS)
 	# The fence. Props hit it, players can never get past it on foot.
@@ -1954,6 +1965,8 @@ func _lab_siege(dt: float) -> void:
 			_lab_upgrade(me)
 		"siege_catch":
 			_lab_catch()
+		"siege_settings":
+			pass   # (scripts/mode_settings_lab.gd)
 		_:
 			_lab_shot(me)
 

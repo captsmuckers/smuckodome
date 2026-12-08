@@ -35,9 +35,20 @@ const META := {
 		],
 		"tip": "The elevator leaves at 5. Nobody said you had to wait for Kevin.",
 		"team": "Co-op: everyone vs the infected",
+		"score": "Survive hour by hour; CLOCK OUT in the elevator to cash out. All down: shift over.",
+		"controls": [["{move}", "Move"], ["{grab}", "Fire"], ["{slap|rotate}", "Aim down sights"], ["{reload}", "Reload"],
+			["{rotate|vote}", "Swap guns"], ["{grab|slap}", "Melee (up close)"], ["{vote|sprint}", "Throw a frag"],
+			["{use}", "Buy, board up, revive (hold)"]],
 	},
+	# Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
+	"settings": [
+		{"id": "perks", "label": "PERKS", "default": "shuffle", "choices": [["shuffle", "SHUFFLED"], ["fixed", "CLASSIC"]], "applies": "level",
+			"help": "SHUFFLED: the perk machines swap spots every shift. CLASSIC: the same spots every time."},
+		{"use": "level", "help": "GENERATED: a new seed every shift (where the box starts, the perk spots). CLASSIC: the classic floor."},
+		{"use": "bots", "label": "FILL SQUAD", "help": "Filler coworkers top the squad up to 4."},
+	],
 	"shot_cam": "0,62,36,0,0,-8",
-	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_human_lag", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap"],
+	"labs": ["deadline_down", "deadline_scale", "deadline_path", "deadline_box", "deadline_trap", "deadline_shift", "deadline_egg", "deadline_buttons", "deadline_cod", "deadline_pad", "deadline_human", "deadline_human_lag", "deadline_spectate", "deadline_elevator", "deadline_box_start", "deadline_perk_shuffle", "deadline_perk_fixed", "deadline_minimap", "deadline_settings"],
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
@@ -260,7 +271,7 @@ func build_static() -> void:
 	if not Net.dedicated:
 		_build_overlay()
 	if game == null or game.is_server:
-		perk_shuffle = perk_shuffle_on()
+		perk_shuffle = _perks_shuffled()
 		var sd := LevelSeed.pick(game, SEED_PREFIX, {"seeded_labs": SEED_LABS})
 		if Net.lab == "deadline_box_start" and LevelSeed.forced(SEED_PREFIX) < 0:
 			while Floor.box_start(sd) == 0:
@@ -268,6 +279,14 @@ func build_static() -> void:
 		_set_seed(sd, perk_shuffle)
 		_send_seed(-1)
 	# (a client keeps the classic machines until the server says which seed: _c_seed / _c_seed_shuffle)
+
+
+## The pre-match PERKS row (META.settings; --deadline-perks= is its alias): SHUFFLED (the default) / CLASSIC.
+## DEADLINE_PERKS=... and the deadline_perk_* labs still decide through perk_shuffle_on().
+func _perks_shuffled() -> bool:
+	if game == null or Net.lab.begins_with("deadline_perk") or OS.get_environment("DEADLINE_PERKS") != "":
+		return perk_shuffle_on()
+	return str(setting("perks")) != "fixed"
 
 
 ## The perk shuffle (server): on by default (Floor.PERK_SHUFFLE). --deadline-perks=fixed, else DEADLINE_PERKS=fixed,

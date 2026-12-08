@@ -59,6 +59,7 @@ const BEAM_TIME := 3.4
 
 var grid := 4
 var half := 2.6
+var floors := FLOORS        # the ride (pre-match FLOORS row: 6 / 10 / 14; clients learn it from the HUD)
 var floor_n := FLOORS
 var floor_t := START_DELAY
 var platform_xf := Transform3D()
@@ -100,6 +101,7 @@ var first_off := 0
 var balance_s := {}          # peer -> seconds spent counter-balancing the crowd
 var tile_drops := {}         # peer -> tiles that fell out from under them
 var _stripes: Array = []
+var _dial: Array = []        # the floor dial's number labels (_dial_marks)
 var _cw_node = null          # client: the counterweight puppet
 var _vis_speed := 4.0
 # safety demo
@@ -175,6 +177,15 @@ static func _lab_crew() -> int:
 		"elev_heckle", "elev_ot":
 			return 3
 	return 4
+
+
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
+static func settings() -> Array:
+	return [
+		{"id": "floors", "label": "FLOORS", "default": FLOORS, "applies": "level", "choices": [[6, "6 FLOORS"], [10, "10 FLOORS"], [14, "14 FLOORS"]],
+			"help": "How far the elevator falls. Each floor is a little faster than the last."},
+		{"use": "bots"},
+	]
 
 
 func _init() -> void:
@@ -271,11 +282,10 @@ func build_static() -> void:
 	Build.label(self, "LEAN", GAUGE_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
 	Build.cyl(self, GAUGE_R, 0.1, DIAL_POS, Color(0.12, 0.12, 0.14), Vector3(90, 0, 0), false)
 	Build.label(self, "FLOOR", DIAL_POS + Vector3(0, -GAUGE_R - 0.35, 0.1), 34, Color(0.7, 1, 0.7), false)
-	for f in range(FLOORS, -1, -1):
-		var a := PI * float(f) / FLOORS
-		var txt := "G" if f == 0 else str(f)
-		Build.label(self, txt, DIAL_POS + Vector3(cos(a), sin(a), 0) * GAUGE_R * 0.82 + Vector3(0, 0, 0.1),
-			26 if f > 0 else 44, Color(0.4, 1, 0.4) if f == 0 else Color(1, 1, 1), false)
+	if game == null or game.is_server:
+		floors = int(setting("floors")) if game != null else FLOORS
+		floor_n = floors
+	_dial_marks()
 	# Floor stripes that scroll upward so it feels like falling (visual only, every peer animates its own,
 	# at the speed the counterweight's spin reports).
 	if not Net.dedicated:
@@ -285,9 +295,26 @@ func build_static() -> void:
 			_stripes.append(Build.box(self, Vector3(19, 0.25, 0.1), Vector3(0, -20 + i * 4.0 + 2.0, -13.7), Color(0.75, 0.6, 0.15), Vector3.ZERO, false))
 
 
+## The floor dial's numbers (G .. floors). A client builds them for the default ride, then again when the HUD
+## says the server's FLOORS setting is another one (elev_fl).
+func _dial_marks() -> void:
+	for n in _dial:
+		if is_instance_valid(n):
+			n.queue_free()
+	_dial.clear()
+	for f in range(floors, -1, -1):
+		var a := PI * float(f) / floors
+		var txt := "G" if f == 0 else str(f)
+		_dial.append(Build.label(self, txt, DIAL_POS + Vector3(cos(a), sin(a), 0) * GAUGE_R * 0.82 + Vector3(0, 0, 0.1),
+			26 if f > 0 else 44, Color(0.4, 1, 0.4) if f == 0 else Color(1, 1, 1), false))
+
+
 func _process(dt: float) -> void:
 	if Net.dedicated:
 		return
+	if not game.is_server and game.hud != null and int(game.hud.last_hud.get("elev_fl", floors)) != floors:
+		floors = int(game.hud.last_hud.elev_fl)
+		_dial_marks()
 	# Riders get the fixed overview (no crosshair); hecklers aim pies and DOOM buttons, so they get one.
 	var me = game.players_by_peer.get(Net.my_id()) if multiplayer.has_multiplayer_peer() else null
 	cam_fixed = not (me != null and is_instance_valid(me) and (int(me.net_flags) & 8) != 0)
@@ -482,13 +509,13 @@ func _tick(dt: float) -> void:
 		return
 	# no slapping on the first floor (the start / the safety demo): the fight starts when it goes down
 	for p in players():
-		p.button_mask = (-1 & ~4) if (floor_n == FLOORS and alive.has(p.peer_id)) else -1
+		p.button_mask = (-1 & ~4) if (floor_n == floors and alive.has(p.peer_id)) else -1
 
 	_move_platform(dt)
 	_tick_tiles(dt)
 	_tick_hazards(dt)
 	_tick_hecklers(dt)
-	if demo and floor_n == FLOORS:
+	if demo and floor_n == floors:
 		_tick_demo()
 
 	# Hecklers get pies.
@@ -515,7 +542,7 @@ func _tick(dt: float) -> void:
 	floor_t -= dt
 	if floor_t <= 0.0:
 		floor_n -= 1
-		var k := FLOORS - floor_n   # floors passed: 1..FLOORS
+		var k := floors - floor_n   # floors passed: 1..floors
 		speed = 4.0 + k * 1.6
 		if floor_n <= 0:
 			_start_freefall()
@@ -658,7 +685,7 @@ func _send_dummy_to_balcony() -> void:
 		"color": Color(1, 0.85, 0.2), "model": "characters/character-male-c", "mass": 110.0, "fragility": 0.0,
 		"name": "", "nograb": true, "frozen": true})
 	if Net.lab == "elev_demo":
-		lab_m["dummy_on_balcony_t"] = DEMO_TIME - floor_t if floor_n == FLOORS else 99.0
+		lab_m["dummy_on_balcony_t"] = DEMO_TIME - floor_t if floor_n == floors else 99.0
 
 
 ## Platform motion: rattle that grows as it speeds up, event tilts, and the tilt toward the weight.
@@ -701,16 +728,16 @@ func _move_platform(dt: float) -> void:
 	dot.global_transform = platform_xf * Transform3D(Basis(), Vector3(lean.x * (half - 0.35), 0.18, lean.y * (half - 0.35)))
 	gauge_ball.global_position = GAUGE_POS + Vector3(lean.x * GAUGE_R * 0.85, -lean.y * GAUGE_R * 0.85, 0.15)
 	# the floor dial: the needle creeps from this floor toward the next one, G at the end
-	var fdur := floor_time(FLOORS - floor_n) if floor_n < FLOORS else (DEMO_TIME if demo and _begun else START_DELAY)
+	var fdur := floor_time(floors - floor_n) if floor_n < floors else (DEMO_TIME if demo and _begun else START_DELAY)
 	var dial_f := float(floor_n - 1) + clampf(floor_t / maxf(fdur, 0.1), 0.0, 1.0)
 	if freefall_t > 0.0 or landed:
 		dial_f = 0.0
-	var ang := PI * clampf(dial_f, 0.0, FLOORS) / FLOORS
+	var ang := PI * clampf(dial_f, 0.0, floors) / floors
 	needle.global_transform = Transform3D(Basis(Vector3.BACK, ang - PI / 2), DIAL_POS)
 	norail_t = maxf(0.0, norail_t - dt)
 	for i in 4:
 		var want := 3.0 if (norail_t > 0.0 or i == rail_gone) else 0.0
-		if not (demo and floor_n == FLOORS and i == 3 and _demo_step == 3):
+		if not (demo and floor_n == floors and i == 3 and _demo_step == 3):
 			rail_drop[i] = move_toward(rail_drop[i], want, dt * 6.0)
 		rails[i].global_transform = platform_xf * Transform3D(Basis(), rail_def[i][1] + Vector3.DOWN * rail_drop[i])
 	counterweight.global_transform = Transform3D(Basis(Vector3.UP, minf(speed, 60.0) / 20.0), CW_POS + Vector3(0, 8.0 + sin(_t * 0.3) * 3.0, 0))
@@ -719,7 +746,7 @@ func _move_platform(dt: float) -> void:
 	var downhill := Vector3.DOWN - up * up.dot(Vector3.DOWN)
 	# the safety demo only teaches: riders slide a little while it tips, not at all while the railing is down
 	var slide := 0.0 if grease_t > 0.0 or settle_t > 0.0 else SLIDE
-	if demo and floor_n == FLOORS:
+	if demo and floor_n == floors:
 		slide *= 0.4 if _demo_step < 3 else 0.0
 	for p in _riders():
 		if _on_platform(p.global_position) and p.vehicle == null:
@@ -1145,7 +1172,7 @@ func _active_events() -> int:
 
 
 func doom_ready() -> bool:
-	return _begun and floor_n < FLOORS and floor_n > 0 and freefall_t < 0.0 and not landed
+	return _begun and floor_n < floors and floor_n > 0 and freefall_t < 0.0 and not landed
 
 
 func doom_free(i: int) -> bool:
@@ -1271,7 +1298,7 @@ func hud() -> Dictionary:
 		if comeback_open(pid):
 			back[pid] = comeback_hits[pid]
 	return {"title": title, "timer": ot_t if overtime else -1.0, "lines": [], "center": center,
-		"chips": "FLOOR %s  ·  %d ON" % [fl, alive.size()], "elev_back": back}
+		"chips": "FLOOR %s  ·  %d ON" % [fl, alive.size()], "elev_back": back, "elev_fl": floors}
 
 
 func prompt_for(p) -> String:
@@ -1468,7 +1495,7 @@ func _lab_tick_elev(dt: float) -> void:
 			lab_m["max_lean"] = maxf(lab_m.get("max_lean", 0.0), lean)
 			lab_m["events"] = _lab_events
 			lab_m["t"] = _t
-			if floor_n == FLOORS:
+			if floor_n == floors:
 				lab_m["demo_falls"] = started_with - alive.size()
 		"elev_demo":
 			# first-timers: everyone stands still and watches
@@ -1587,7 +1614,7 @@ func _lab_bots(skip = null, shove := false) -> void:
 ## Seconds from the first floor to the end of the round, by the floor schedule.
 func schedule_s() -> float:
 	var s := (DEMO_TIME if demo else START_DELAY) + FREEFALL_TIME + SETTLE_TIME
-	for k in range(1, FLOORS):
+	for k in range(1, floors):
 		s += floor_time(k)
 	return s
 

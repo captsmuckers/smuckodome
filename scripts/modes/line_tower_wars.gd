@@ -643,11 +643,26 @@ func _demo() -> void:
 		L.gold = 120.0
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. FREE-FOR-ALL /
+## TEAMS is still the vote card's pick (ltw / tltw); races stay each player's pick in the match.
+static func settings() -> Array:
+	return [
+		{"id": "gold", "label": "STARTING GOLD", "default": "normal", "applies": "level", "choices": [["normal", "NORMAL"], ["rich", "RICH (x2)"]],
+			"help": "RICH: every yard starts with twice the gold, for a faster first maze."},
+		{"use": "bots"},
+	]
+
+
+## The STARTING GOLD setting as a factor (RICH = x2).
+func start_gold_x() -> float:
+	return 2.0 if str(setting("gold")) == "rich" else 1.0
+
+
 func _new_lane(i: int) -> Dictionary:
 	var kinds := PackedByteArray()
 	kinds.resize(COLS * ROWS)
 	var dist := compute_dist(kinds)
-	return {"i": i, "pid": -(i + 1), "bot": true, "name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "gold": START_GOLD, "inc": 0.0,
+	return {"i": i, "pid": -(i + 1), "bot": true, "name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "gold": START_GOLD * start_gold_x(), "inc": 0.0,
 		"lives": START_LIVES, "alive": true, "kinds": kinds, "lvls": kinds.duplicate(), "towers": {}, "dist": dist,
 		"nxt": compute_next(kinds, dist), "queue": [], "rq": [], "q_t": 0.0, "out_at": -1.0, "threat": 0.0, "worth": 0.0, "lost_at": -100.0,
 		"brain": {}, "body": false, "count": 0, "stock": _full_stock(), "st_t": _zeros(CREEPS.size()), "stolen": 0,

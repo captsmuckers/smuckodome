@@ -113,6 +113,23 @@ func _init() -> void:
 	cam_focus = Vector3(0, 0, 8)
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. CUP / TRACK is
+## the map vote (scripts/map_vote.gd: each cup and each single track); YARD SALES is the shared LEVEL row (the box
+## rows' seed, LevelSeed.pick); CPU KARTS is the shared BOTS row.
+static func settings() -> Array:
+	return [
+		{"use": "map", "label": "CUP / TRACK"},
+		{"id": "laps", "label": "LAPS", "default": LAPS, "applies": "level", "choices": [[2, "2 LAPS"], [3, "3 LAPS"], [5, "5 LAPS"]],
+			"help": "Laps per race. The race clock grows with them."},
+		{"use": "bots", "label": "CPU KARTS", "help": "CPU neighbours fill the grid."},
+		{"use": "level", "label": "YARD SALES", "help": "GENERATED: new item box rows every race. CLASSIC: the hand-placed ones."},
+		{"id": "cpu_fill", "label": "CPU GRID", "default": CPU_FILL, "applies": "level", "choices": [[4, "FILL TO 4"], [8, "FILL TO 8"]],
+			"advanced": true, "help": "How many karts the CPU neighbours fill the grid up to."},
+		{"id": "items", "label": "ITEMS", "type": "toggle", "default": true, "applies": "level", "advanced": true,
+			"help": "OFF: no yard sale boxes, just driving."},
+	]
+
+
 # ------------------------------------------------------------------ the track (server picks, every peer builds)
 
 func _pick_track() -> String:
@@ -141,7 +158,7 @@ func build_static() -> void:
 	var t := _resolve_level(str(game.replay_level))
 	# Box rows: --kart-seed=N / --level-seed=N, 0 in labs, else random; the same again when the same track reloads
 	var bs := LevelSeed.pick(game, "kart")
-	if game.replay_level == t and t == last_track and LevelSeed.forced("kart") < 0 and Net.lab == "":
+	if game.replay_level == t and t == last_track and LevelSeed.forced("kart") < 0 and LevelSeed.setting_seed(game) < 0 and Net.lab == "":
 		bs = last_box_seed
 	last_track = t
 	last_box_seed = bs
@@ -234,7 +251,7 @@ func _cpu_fill() -> int:
 			return 6
 	if track_lab():
 		return 6
-	return CPU_FILL if preload("res://scripts/bots.gd").on() else 0   # BOTS OFF (the yard's BOTS box): no CPU karts
+	return int(setting("cpu_fill")) if preload("res://scripts/bots.gd").on() else 0   # BOTS OFF (the yard's BOTS box): no CPU karts
 
 
 ## A one-lap race on one track with 6 karts, everyone on autopilot (half take the shortcuts): kart_court,
@@ -701,12 +718,15 @@ func spawn_point(_pid: int, idx: int) -> Vector3:
 func server_start() -> void:
 	if Net.lab == "kart_procgen":
 		_lab_procgen()   # (reports and quits)
+	laps = int(setting("laps"))
+	if time_left > 0.0 and laps != LAPS and not Net.short_rounds:   # (the race clock grows with the laps)
+		time_left *= float(laps) / LAPS
 	if track_lab() or Net.lab == "kart_cup":
 		laps = 1
 	if not cup.is_empty() and int(cup.race) == 3:   # the last race: the cup's play time so far (match_pay)
 		for k in cup.play:
 			play_time[int(k)] = float(cup.play[k])
-	for p in T.box_spots():
+	for p in (T.box_spots() if bool(setting("items")) else []):
 		var bx = game.spawn("prop", p, {"size": Vector3(0.9, 0.9, 0.9), "nocol": true, "frozen": true, "nograb": true,
 			"fragility": 0.0, "color": Color(0.75, 0.58, 0.36), "model": "survival/box", "name": ""})
 		boxes.append([bx, p, 0.0])
@@ -2846,7 +2866,7 @@ func _lab_rules(_dt: float) -> void:
 	lab_m["hits_from_slip_and_fine"] = me.pies_hit - hits0
 	lab_m["spun_from_slip"] = other.spun - spun0
 	var card := JSON.stringify(load("res://scripts/intros.gd").card("kart"))
-	lab_m["card_numbers"] = ("%d laps" % LAPS) in card and ("%d s" % int(FINISH_WINDOW)) in card
+	lab_m["card_numbers"] = (("%d laps" % LAPS) in card or "{laps}" in card) and ("%d s" % int(FINISH_WINDOW)) in card
 	# S1 + overtime: the clock runs out with the lone human behind a CPU -> no human win; then ahead -> wins
 	time_left = 0.0
 	timed_out = true

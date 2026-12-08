@@ -58,9 +58,18 @@ const META := {
 		],
 		"tip": "Look around while you wait: the lava stops for a few seconds when it reaches your floor. Your pants go out when you reach a new floor.",
 		"team": "Free-for-all",
+		"score": "Last one dry wins. Touch the lava once: pants on fire. Twice: toast, you lurk in it.",
+		"controls": [["{move}", "Move; push into a ladder to climb"], ["{jump}", "Jump; leap off a climb"],
+			["{grab}", "Lurker: drag furniture under"], ["{slap}", "Lurker: splash"]],
 	},
+	# Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. (No FLOORS row
+	# yet: the tower is 7 floors + the roof everywhere in this file, NF; a 10-floor tower comes first.)
+	"settings": [
+		{"use": "level", "label": "TOWER", "help": "GENERATED: a new house every match. CLASSIC: the hand-built one. SEED: replay one."},
+		{"use": "bots"},
+	],
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings"],
 }
 
 # ------------------------------------------------------------------ the tower

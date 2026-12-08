@@ -58,6 +58,7 @@ var stumps: Array = []
 var _tape := [{}, {}]     # team -> {"seg", "anchor", "hp"} while taped
 var round_left := ROUND_TIME
 var round_time := ROUND_TIME
+var wins_needed := 2       # round wins that take the match (pre-match ROUNDS: best of 1 / 3 / 5)
 var _countdown := COUNTDOWN
 var _round_beats := [0, 0] # on-beat heaves per team this round (a dead-centre flag at the clock)
 var win_lines: Array = []  # the two win-line markers (synced kinematics that slide in during sudden death)
@@ -120,7 +121,20 @@ func build_static() -> void:
 	Build.surround(self, Vector3(0, 0, 0), Vector2(20, 10), 16, "nwe")
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server.
+static func settings() -> Array:
+	return [
+		{"use": "rounds", "applies": "level"},
+		{"id": "round_time", "label": "ROUND TIME", "default": 50, "applies": "level", "choices": [[50, "50 S"], [90, "90 S"]],
+			"help": "Each round's clock. In its last 15 s the lines slide in; at 0 the flag's side takes it."},
+		{"use": "bots"},
+	]
+
+
 func server_start() -> void:
+	round_time = float(setting("round_time"))
+	round_left = round_time
+	wins_needed = (int(setting("rounds")) + 1) / 2
 	for t in 2:
 		stumps.append(game.spawn("prop", STUMPS[t], {"shape": "cyl", "radius": 0.6, "height": 1.0, "color": DARK_WOOD, "model": "nature/stump_round",
 			"frozen": true, "nograb": true, "fragility": 0.0, "mass": 500.0, "name": "%s stump" % TEAM_NAMES[t]}))
@@ -507,7 +521,7 @@ func server_tick(dt: float) -> void:
 			game.announce("%s TAKES ROUND %d" % [TEAM_NAMES[t], round_n], true)
 			game.fx("boom", flag.global_position, 0.8)
 			round_n += 1
-			if points[t] >= 2:
+			if points[t] >= wins_needed:
 				_winner = t
 			else:
 				_pause = 2.0

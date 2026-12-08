@@ -241,6 +241,23 @@ func _deck_point(side: float) -> Vector3:
 	return map.deck_point(side)
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2), read with setting(id) on the server. MAP is the
+## map vote (scripts/map_vote.gd).
+static func settings() -> Array:
+	return [
+		{"use": "map"},
+		{"use": "rounds"},
+		{"id": "round_time", "label": "ROUND TIME", "default": 0, "choices": [[0, "MAP'S OWN"], [60, "1:00"], [90, "1:30"], [120, "2:00"]],
+			"help": "Each round's clock. MAP'S OWN: bigger maps run longer (80-120 s)."},
+		{"use": "bots"},
+	]
+
+
+## Round wins that take the match (pre-match ROUNDS: best of 1 / 3 / 5).
+func wins_needed() -> int:
+	return (int(setting("rounds")) + 1) / 2
+
+
 # ------------------------------------------------------------------ the map (server picks, every peer builds)
 
 func build_static() -> void:
@@ -494,9 +511,10 @@ func _end_round(t: int, why: String) -> void:
 			survived[p.peer_id] = survived.get(p.peer_id, 0) + 1
 	if t >= 0:
 		points[t] += 1
-	if points[0] >= 2 or points[1] >= 2:
+	var need := wins_needed()
+	if points[0] >= need or points[1] >= need:
 		_winner = 0 if points[0] > points[1] else 1
-	elif round_n >= 5:
+	elif round_n >= need * 2 + 1:   # (draws: best of 3 stops after 5 rounds, as before)
 		_winner = 2 if points[0] == points[1] else (0 if points[0] > points[1] else 1)
 	Net.log_line("Paintball round %d: %s (%s)" % [round_n, TEAM_NAMES[t] if t >= 0 else "draw", why])
 	_board_dirty = true
@@ -515,6 +533,8 @@ func alive_of(t: int) -> int:
 ## The map's round length (bigger maps run longer); labs: short rounds, a bit longer on bigger maps.
 func round_time() -> float:
 	var rt: float = map.round_time if map != null else ROUND_TIME
+	if int(setting("round_time")) > 0:   # (pre-match ROUND TIME; MAP'S OWN = 0)
+		return float(setting("round_time"))
 	if Net.lab.begins_with("paintball_map_"):
 		return rt * 0.5
 	return rt if not Net.lab.begins_with("paintball") else 35.0

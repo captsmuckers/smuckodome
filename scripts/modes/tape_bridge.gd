@@ -219,6 +219,12 @@ func _close_wall() -> void:
 	game.announce("WALL UP", true)
 
 
+## Pre-match SETTINGS (docs/designs/prematch_screen.md 4.2). Only BOTS: the 4:00 clock and the 2:30 flood are
+## tuned together (FLOOD_AT, the wall cycle), so there's no ROUND TIME row.
+static func settings() -> Array:
+	return [{"use": "bots"}]
+
+
 # ------------------------------------------------------------------ the yard (every peer)
 
 func build_static() -> void:
