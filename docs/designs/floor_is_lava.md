@@ -416,6 +416,117 @@ Bots know their route and still take 15-23 s a floor from floor 3 up (was ~8 s),
 people who have to find the way first get caught when they dither. 6 of 24 matches lost 3-4 of 8 bots on one
 floor (mostly floors 1-2, where everyone starts together).
 
+## 0d. Designed moves, a safe and a fast way, the lava from the route times (2026-12-08)
+
+Fable review 3 (`docs/reviews/fable_review_3_game_feel.md`, 1c findings 1-2 and Part 2). Since the platformer
+profile (walk 6.0 / sprint 8.5 m/s) and the new climbing, the generator's idea of a great player was stale, and
+the owner had already found the tower too easy. Seed 0 (the classic tower) keeps its rooms and its lava.
+
+**Measured limits** (lab `lava_pk_reach`, `games/floor_is_lava/reach_lab.gd`: binary searches on pieces built
+for each trial, 10 m runway unless said; gaps edge to edge; "catch" = landed or caught by the hands and pulled
+up). `scripts/procgen/reach.gd` `MEASURED` holds them; `best()` is them + 5%:
+
+| Gap you clear (m), from a 10 m runway | walking (6.0 m/s) | sprinting (8.5 m/s) |
+|---|---|---|
+| level, landed on your feet | 5.31 | 7.69 |
+| level, caught | 6.70 | 8.88 |
+| 1 m / 2 m down, landed | 5.96 / 6.45 | 8.54 / 9.23 |
+| 0.5 / 1.0 m up, caught | 6.72 / 6.72 | 8.88 / 8.88 |
+| 1.5 / 2.0 / 2.5 / 3.0 m up, caught | 6.39 / 6.02 / 5.59 / 4.89 | 8.59 / 8.03 / 7.47 / 6.62 |
+| 3.5 m up | never | never |
+| a rope (edge to its axis) | 7.14 | 9.96 |
+
+Also: off a 1.2 m perch from its middle 5.26 m; a jump rises 1.42 m standing, 1.55 m sprinting, 0.80-0.83 s
+in the air (`lava_jump_feel`); hands catch 0.93 m out and 0.95 m over your centre (`lava_pk_feel`); a lunge from
+the top of a climb catches the next one 1.94 m (rope) / 1.81 m (wall) over its top; a leap along a climbing wall
+crosses 4.10 m; leaping off a rope's top you land 5.19 m out level (4.22 m 1 m down, 4.10 m 1 m up) and get onto
+a ledge beside it 2.24 m over its top. `best()` rows: 9.69 9.32 9.32 9.32 9.02 8.43 7.84 6.95 m at -2 0 0.5 1
+1.5 2 2.5 3 m up, nothing over 3.46 m (the arc and the hands on paper); a rope 10.46 m out; off a rope's top
+5.45 m; a lunge 2.04 m; a side leap 4.31 m. The lab's default run (the gate in check_game) searches the rows
+best() rests on in a bracket round these numbers and fails if anything reaches further than best() allows (it
+found the rope at 9.96 m, past the full run's 9 m cap); `REACH_FULL=1` runs every row (~600 trials).
+
+A sprint needs well under a metre of run-up (the crisp controller is at full speed in 0.2 s): 5.13 m from 0.3 m
+behind the edge, 7.67 m from 1 m. The catch is very generous: falling past a ledge at 9 m/s you still catch it
+with the lip at your chest, so a sprint jump reaches a ledge level with you 8.9 m away and one 2.5 m higher
+7.3 m away. `theory()` now reads the platformer row of `scripts/feel/profiles.gd` and `scripts/feel/climb.gd`.
+
+**The three designed moves** (`Reach.designed()`), about 3/4 of the measured limits, tolerance 0.25 m:
+
+| Move | Gap / rise | Lands on feet up to | Catches up to | Needs |
+|---|---|---|---|---|
+| short (walking or standing jump) | 2.5 m edge to edge | +1.0 m | +2.2 m | nothing |
+| long (sprint jump) | 5.75 m | +0.5 m | +1.5 m | a 3 m runway (3.2-3.6 m perch) in line |
+| lunge (between climbs) | 1.4 m up (a gap in a rope); 3.0 m sideways on a wall | | | a climb on both sides |
+
+The band between 3.0 and 5.5 m is forbidden: no perch of a way up has another surface over 1.2 m at about its
+height (within 1 m) a band gap away. (The review proposed long 5.0 m and the band 3.0-4.5 m from estimated
+limits; measured, a walking jump lands 5.24 m, so a 5.0 m gap needs no run: long went to 5.75 m and the band
+up to 5.5 m.) Every generated link is one of these or a pull-up / a climb; every graph link is tagged with its
+move (`Reach.move_of`: walk, mantle, short, long, band, climb, lunge).
+
+**Ways up** (`procgen.gd` `WAYS`, `_way_try`, `_fast_try`): per floor three hatches.
+
+| Floors | Ways | Hard moves on every way (designed / great jumper) |
+|---|---|---|
+| 1-2 | safe, safe (a hand piece or a generated chain of short jumps, pull-ups, ropes), fast | 0 / 0 |
+| 3-5 | long1 (a safe chain to a runway, a long jump onto a small 1.0-1.2 m landing, then the hatch), fast, fast | 1 / 1 |
+| 6-7 | long2 (two long jumps; the middle runway square so the second can turn), fast, fast | 2 / 1 |
+
+Fast: a rope column under the hatch (three ropes, a 1.3-1.5 m gap between each that only a lunge crosses), or a
+rope with a lunge up to a second rope onto a runway, a long jump onto a landing and the rope through the hatch.
+What a long jump lands on stands alone (ISO: nothing whose top is less than 3 m lower within 3 m). Jumps take off
+at 5.3 m at most (higher, the head hits the 8.7 m ceiling at the top of the arc; a pull-up takes you to the
+hatch shelf). Two long ways in one room almost never fit, so from floor 3 the third way is a second fast way.
+Hand route pieces are safe ways: they now only appear on floors 1-2 (`pieces_retired` lists the rest).
+
+Validation adds, on top of section 0c: every way to every hatch has `HARD_MIN` hard moves (0 0 1 1 1 2 2) by
+the designed moves (`Reach.route()`) and at least min(HARD_MIN, 1) for a great jumper (`Reach.best()`, decoys'
+tops counted); a safe way (the quickest with at most HARD_MIN hard moves and no lunge, walking) and a fast way
+(two or more hard moves, sprinting) exist from the worst place people arrive (`Reach.fastest`), the fast one at
+least 30% quicker; the band rule. Every decoy (hand decoys are droppable extras now; a floor keeps 3) is a dead
+end: from its top no hatch without going 1.02 m back down or a hard move, for a great jumper.
+
+*Not proven:* that a great jumper needs two hard moves on floors 6-7, and that a decoy is a dead end even with a
+hard move. With the measured reach (an 8-9 m sprint-and-catch) no room of 25 x 15 m with three ways in it has a
+place far enough from everything 4 m up; the labs report how many decoys a great jumper leaves with one leap
+(`decoys_left_by_a_hard_move`: most of them, on the classic tower too).
+
+**Route times and the lava** (`procgen.gd` `timings`, `Reach.fastest`/`link_time`, `game.gd` `surge_for`):
+the safe and fast ways are timed from the worst arrival (walking for safe, sprinting for fast; moves cost their
+air / pull-up / climb time plus a beat to line up, calibrated so a player who knows the way takes about 1.25 x
+the lab bots). Each generated floor's surge is set so the lava reaches the top of the safe way 15% after that
+time: `surge = (h + 0.15) / (t / 0.85 - pause)`, clamped 0.35-2.0 m/s. The fast way, 30%+ quicker, has ~40%+.
+
+Numbers (100 seeds, `lava_procgen` / `gen` sweep; estimated times for a person who knows the way):
+
+| floor | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| ways | safe safe fast | safe safe fast | long1 fast fast | long1 fast fast | long1 fast fast | long2 fast fast | long2 fast fast |
+| safe way (s) | 6.2 | 6.6 | 8.5 | 8.5 | 8.5 | 10.4 | 10.6 |
+| fast way (s) | 3.4 | 3.7 | 3.4 | 3.4 | 3.4 | 3.4 | 3.5 |
+| surge (m/s; was 0.40 + 0.03 a floor) | 1.93 | 1.87 | 1.36 | 1.43 | 1.40 | 0.95 | 0.93 |
+| hatches open -> lava at the safe way's top (s) | 8.1 | 8.3 | 10.1 | 10.1 | 10.1 | 12.2 | 12.3 |
+| window to the next floor (s; classic 30.0 .. 23.8) | 14.2 | 14.3 | 16.5 | 16.1 | 16.1 | 19.0 | 18.7 |
+| fast way's spare | 62% | 59% | 68% | 67% | 67% | 74% | 72% |
+| things to stand on (0c: 45 52 56 59 61 62 55) | 38 | 42 | 40 | 41 | 43 | 41 | 42 |
+| mean attempts / fell back | 2.6 / 0 | 4.7 / 0 | 1.6 / 0 | 1.5 / 0 | 1.4 / 0 | 4.4 / 0 | 6.9 / 1 of 100 |
+
+The safe way has 15% to spare by its estimate, more on floors 1-2 where the surge hits SURGE_MAX (2 m/s). The
+bots (`lava_routes --level-seed=N`, 6 towers): every way climbed, from where people arrive, 1.9-8.3 s; per floor
+the quicker safe way had 8-61% to spare against the lava (the bots are ~1.25x quicker than the estimate) and the
+fast way 43-91%. The lab fails if the lava catches a floor's quicker safe way or the fast way has under 25%.
+Generation: 0.9 s a tower (slowest 1.6 s).
+
+Bots: a long jump waypoint (`"long"`: back to the end of the runway, sprint, jump at the edge, held to the top),
+lunges at a climb's top ("lunge"), a light stick toward a rope in the air, "jd" (where to take off for a 2.5 m
+gap), "hs" (the perch's size). Bots on fast ways sprint all the way. Every bot jump is now held to the top of its
+arc (the feet rays used to cut it to a hop the tick after take-off), a bot wedged between clutter hops, bots
+walk round ropes hanging to the floor and step off one they walked into.
+
+*Not built:* planks that drop a second after you land (review Part 2, "use things that change"): a synced
+collider per plank, its reset, and the bots' and the validator's view of a way that breaks for the next player.
+
 ---
 
 Add-on game `games/floor_is_lava/`, Free-for-all, quick, 2-12 players, best of 3. Written 2026-11-28 by a

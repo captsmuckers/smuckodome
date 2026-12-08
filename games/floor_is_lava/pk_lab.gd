@@ -13,9 +13,11 @@ extends RefCounted
 const PlayerScript = preload("res://scripts/entities/player.gd")
 const Build = preload("res://scripts/build.gd")
 const Interp = preload("res://scripts/interp.gd")
+const ReachLab = preload("res://games/floor_is_lava/reach_lab.gd")
 const DT := 1.0 / 60.0
 
 var m        # the Floor Is Lava mode
+var _reach = null   # lava_pk_reach (reach_lab.gd): the real jump / climb limits the tower generator is set from
 var rig: Vector3
 
 # lanes (local to rig: x = 0 is the face of each piece, you run +x at it)
@@ -60,10 +62,17 @@ func build() -> void:
 	Build.box(m, Vector3(3, 1.0, 1), rig + Vector3(NET_X, 0.5, 36.5), WOOD)
 	Build.box(m, Vector3(2, 4.5, 8), rig + NET_TOWER, W)
 	m._climb_vol(rig + NET_ROPE, Vector3(0.3, 2.8, 0.3), Vector3.ZERO, 4.8)
+	if Net.lab == "lava_pk_reach":
+		_reach = ReachLab.new(m)
+		_reach.build()
 
 
 func tick(dt: float) -> void:
-	if Net.lab == "lava_pk_feel":
+	if Net.lab == "lava_pk_reach":
+		if _reach == null:
+			_reach = ReachLab.new(m)
+		_reach.tick(dt)
+	elif Net.lab == "lava_pk_feel":
 		_feel_tick(dt)
 	elif Net.lab == "lava_pk_net":
 		_net_tick(dt)
