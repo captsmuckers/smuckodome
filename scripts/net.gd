@@ -492,8 +492,10 @@ func _on_peer_disconnected(id: int) -> void:
 	if not multiplayer.is_server() or not players.has(id):
 		return
 	log_line("%s left." % players[id].name)
+	Records.remember(id)   # (their records for this match still count: scripts/records.gd)
 	players.erase(id)
 	_wallets.erase(id)
+	_records_asked.erase(id)
 	_pick_host()
 	_sync()
 	player_left.emit(id)
@@ -732,6 +734,8 @@ func shop_request_wear(slot: String, id: String) -> void:
 const Records = preload("res://scripts/records.gd")
 signal records_received(mode_id: String, summary: Dictionary)
 var records := {}   # client: mode id -> the last summary the server sent
+var _records_asked := {}   # server: peer -> when (msec) they were last answered (one a second)
+var _records_late := {}    # server: peer -> [mode, level] waiting for that second to pass
 
 
 func request_records(mode_id: String, level := "") -> void:
@@ -746,8 +750,34 @@ func request_records(mode_id: String, level := "") -> void:
 func records_ask(mode_id: String, level: String) -> void:
 	if not multiplayer.is_server() or mode_id.length() > 64 or level.length() > 64:
 		return
-	var pid := multiplayer.get_remote_sender_id()
-	rpc_id(pid, "_c_records", mode_id, Records.summary(mode_id, pid, level))
+	records_ask_from(multiplayer.get_remote_sender_id(), mode_id, level)
+
+
+## (Its own function so the records lab can call it without a network peer.)
+func records_ask_from(pid: int, mode_id: String, level: String) -> void:
+	var g = get_tree().root.get_node_or_null("Main/Game")
+	if g == null or not g.has_mode(mode_id) or mode_id in Records.SKIP_MODES:
+		return   # (a made-up id would cost two file opens and a cache entry)
+	var wait := 0
+	if _records_asked.has(pid):
+		wait = 1000 - (Time.get_ticks_msec() - int(_records_asked[pid]))
+	if wait > 0:   # one answer per peer per second: the latest ask waits its turn (the kart track can change fast)
+		if not _records_late.has(pid):
+			get_tree().create_timer(wait / 1000.0).timeout.connect(_records_send.bind(pid))
+		_records_late[pid] = [mode_id, level]
+		return
+	_records_late[pid] = [mode_id, level]
+	_records_send(pid)
+
+
+func _records_send(pid: int) -> void:
+	var q = _records_late.get(pid)
+	_records_late.erase(pid)
+	if q == null or not (players.has(pid) or spectators.has(pid)):
+		return
+	_records_asked[pid] = Time.get_ticks_msec()
+	if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(pid):
+		rpc_id(pid, "_c_records", q[0], Records.summary(q[0], pid, q[1]))
 
 
 @rpc("authority", "call_remote", "reliable")

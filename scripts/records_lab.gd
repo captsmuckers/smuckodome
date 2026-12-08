@@ -5,6 +5,9 @@ extends Node
 ##   MVP; the file is read back from disk (a restart), and from the temp file when a swap was cut short; Ann
 ##   reconnects with a new peer id and the same key and keeps her bests; a late joiner gets an empty personal
 ##   list; a worse value never replaces a best, a better one does; Net.request_records reaches the host.
+##   Dee leaves before the results: her best still counts (the key remembered when she left); an unreadable file
+##   is kept as .bad, not written over; a request for a made-up mode id gets nothing, and a second request in
+##   the same second waits its turn.
 
 const Records = preload("res://scripts/records.gd")
 
@@ -37,8 +40,12 @@ func _process(dt: float) -> void:
 		_fake(902, "Bob", "lab_key_bob")
 		for pid in [901, 902]:
 			game.spawn_player(pid)
+		_fake(903, "Dee", "lab_key_dee")   # Dee leaves before the results (Net's disconnect: Records.remember)
+		Records.remember(903)
+		Net.players.erase(903)
+		Records.lab_keys.erase(903)
 		var m = game.mode
-		m.outs_by = {901: 5, 902: 2, 1: 3}
+		m.outs_by = {901: 5, 902: 2, 1: 3, 903: 1}
 		m.tags = {901: 9, 902: 12}
 		m.play_time = {1: 200.0, 901: 210.0, 902: 220.0}
 	elif _phase == 1 and _t > 2.0:
@@ -65,7 +72,7 @@ func _verify() -> void:
 	_check("ann_hits_rank", int(_row(s.personal, "hits").get("rank", 0)), 2)
 	var top: Dictionary = _row(s.server, "outs")
 	_check("top_outs", (top.get("rows", []) as Array).map(func(r): return [r.name, r.value, r.you]),
-		[["Ann", "5 outs", true], ["Lab", "3 outs", false], ["Bob", "2 outs", false]])
+		[["Ann", "5 outs", true], ["Lab", "3 outs", false], ["Bob", "2 outs", false], ["Dee", "1 outs", false]])
 	_check("mvp_set", str(s.last_mvp.get("name", "")) != "" and str(s.last_mvp.get("ago", "")) == "just now", true)
 	_check("order", s.personal.map(func(e): return e.id).slice(0, 2), ["outs", "hits"])
 	var played := 0
@@ -109,6 +116,27 @@ func _verify() -> void:
 	_check("fmt_time", [Records.fmt({"fmt": "time"}, 41.23), Records.fmt({"fmt": "time"}, 83.4)], ["41.2 s", "1:23.4"])
 	_check("fmt_names", Records.fmt({"fmt": "int", "prefix": "FLOOR ", "names": {"8": "THE ROOF"}}, 8.0), "THE ROOF")
 	_check("clean_id", Records.clean_id("../../etc/x"), "etcx")
+	# an unreadable file: kept aside as .bad, the next save doesn't write over it
+	var kp := Records.dir() + "kart.json"
+	DirAccess.remove_absolute(kp + ".bad")
+	var f := FileAccess.open(kp, FileAccess.WRITE)
+	f.store_string("{not json")
+	f.close()
+	Records.forget()
+	Records.data("kart")
+	Records.save("kart")
+	var bad := FileAccess.get_file_as_string(kp + ".bad")
+	_check("bad_kept", bad == "{not json" and FileAccess.file_exists(kp), true)
+	# requests: a made-up mode id gets nothing (no cache entry); one answer per peer per second
+	Records.forget()
+	Net._records_asked.erase(912)
+	Net._records_late.erase(912)
+	Net.records_ask_from(912, "no_such_game", "")
+	_check("bogus_ignored", not Net._records_asked.has(912) and not Records._cache.has("no_such_game"), true)
+	Net.records_ask_from(912, "paintball", "")
+	var first := Net._records_asked.has(912) and not Net._records_late.has(912)
+	Net.records_ask_from(912, "paintball", "")
+	_check("rate_limited", first and Net._records_late.has(912), true)
 	for pid in [902, 911, 912]:
 		Net.players.erase(pid)
 		Records.lab_keys.erase(pid)
