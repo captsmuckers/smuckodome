@@ -109,7 +109,7 @@ where the server has it (0.00 m off at rest, largest drawn step 0.19 m, no snaps
 | 2.6 m pull-up standing / running jump | 0.55 / 0.58 s, out at 2.8 m/s | 0.40 / 0.37 s, out at 5.5 m/s (sprint 8.0) |
 | knee-high (0.4 m) step | stops dead, 0.12 s push, costs 0.32 s | at once, never under 4.4 m/s, costs nothing |
 | 0.7 m step pushing slowly | 0.17 s | 0.12 s (running at it: at once) |
-| hands reach (out / over centre / under centre) | 0.73 / 0.95 / -0.55 m | in the air 0.93 / 1.05 / -0.75 m (3.4 m walls stay out of reach) |
+| hands reach (out / over centre / under centre) | 0.73 / 0.95 / -0.55 m | in the air 0.93 / 0.95 / -0.75 m (not higher: 3.4 m walls stay out of reach, even sprint-jumping) |
 | catch after letting go of the stick | lost | kept for 0.1 s |
 | climb up / sprint-climb / sideways | 2.7 / 2.7 / 1.6 m/s | 3.5 / 5.0 / 2.2 (3.1 sprinting) m/s |
 | climb jump, stick toward the wall | a leap out | a lunge 1.56 m up the climb, caught again at the top |
@@ -120,7 +120,7 @@ How: a mantle's time scales with how far you rise (0.2 s waist-high to 0.4 s hea
 as your feet near the lip, and it ends past the lip at your run-up speed (the take-off speed for a jump into a wall,
 at least a walk) the way you hold. On the ground, anything under knee height (0.5 m) is stepped up at once at
 speed; waist-high is vaulted at once when you run at it (3 m/s+), else after a 0.08 s push. In the air the catch
-reaches further, a little higher and lower (the chest brushing the lip), up to 10 m/s falling, and the last stick
+reaches further and lower (the chest brushing the lip; not higher, so 3.4 m stays out of reach), up to 10 m/s falling, and the last stick
 direction counts for 0.1 s. Landing: while coming down fast you stay frictionless till the feet are down (the
 ground ray sees the floor a tick early and the impact's friction stopped you dead). Knee steps count as
 `pk_stats.steps`, not mantles (no mantle sound, no climb pose).

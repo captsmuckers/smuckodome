@@ -12,7 +12,9 @@ const T := {
 	"mantle_low": -0.55,          # lowest ledge top that counts (below that it's a step: walk or hop)
 	"mantle_reach": [0.5, 0.75],  # how far in front of your centre the ledge is looked for (ground / climb top-outs)
 	# in the air (a jump or a fall) the catch is wider (guide: "widen the catch window by ~0.2 m and ~0.1 s")
-	"catch_up": 1.05,             # + 0.1 m over the hands (a 3.4 m wall stays out of reach: 0.85 + 1.42 + 1.05 = 3.32)
+	"catch_up": 0.95,             # no higher than the hands (the ray starts 5 cm over this): a sprint jump (1.52 m) reaches
+	                              # 0.85 + 1.52 + 1.0 = 3.37 m, so 3.4 m walls and FIL's hung teaser shelves (3.4 m+) stay
+	                              # out of reach (lab lava_pk_feel no_34_sprint; 1.0 here caught a 3.4 m wall)
 	"catch_low": -0.75,           # chest / belly brushing the lip still catches (- 0.2 m)
 	"catch_reach": [0.45, 0.7, 0.95],   # + 0.2 m further out
 	"catch_grace": 0.1,           # s: the direction you last held toward still counts this long after you let go

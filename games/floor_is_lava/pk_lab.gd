@@ -141,6 +141,11 @@ func _tests() -> Array:
 				s["jt"] = t
 			var mv := FWD if t < 1.0 else (Vector2.ZERO if t < 1.55 else (SIDE if t < 1.7 else Vector2(0.45, 0.9)))
 			return [mv, J if t >= 1.6 and t < 1.9 else 0]],
+		# a sprint jump at the lava_moves rig's 3.4 m wall (face z = -2.5) must NOT catch (that wall is "too high")
+		["no_34_sprint", Vector3(10, 0.95, 5), 2.6, func(t, s, h):
+			if not s.has("jt") and h.global_position.z - rig.z < -0.6:
+				s["jt"] = t
+			return [Vector2(0, -1), S | (J if s.has("jt") and t < float(s.jt) + 0.6 else 0)]],
 		# the net lab's course on the host (what lava_pk_net's client does): vault, jump to the rope, sprint up, pull up
 		["course", NET_START, 4.5, func(t, s, h):
 			var z: float = h.global_position.z - rig.z
@@ -443,6 +448,8 @@ func _report() -> void:
 		for k in ["vault_walk", "vault_sprint", "head_run", "l26_run", "l26_sprint", "knee_walk", "step7_walk"]:
 			if R.has(k) and not R[k].get("on_top", false):
 				f.append("%s: never got on top" % k)
+		if R.has("no_34_sprint") and int(R.no_34_sprint.mantles) > 0:
+			f.append("a sprint jump caught the 3.4 m wall (too high)")
 		if R.has("course") and not R.course.top:
 			f.append("the net course (vault, rope, pull-up) doesn't get to the top on the host")
 		if R.has("l26_far") and int(R.l26_far.mantles) < 1:
