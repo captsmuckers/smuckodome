@@ -34,6 +34,8 @@ extends "res://scripts/modes/round_mode.gd"
 ##   ends that really are dead ends), lava_cam (the camera never leaves the room), lava_pace (the schedule),
 ##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel, lava_jump_net.
 ##   lava_sfx / lava_sfx_net (the sounds: on the host, and on a real --join client).
+##   lava_pk_feel / lava_pk_net (climbing feel: mantle times, catch window, climb gears and jumps, landing; a real
+##   --join client with 60 ms lag climbing and mantling: pk_lab.gd).
 ##   Not gated: lava_shot_f<k> (lava pinned on floor k, bots climbing its routes) and lava_shot_tower (cutaway).
 
 const Interp = preload("res://scripts/interp.gd")
@@ -69,7 +71,7 @@ const META := {
 		{"use": "bots"},
 	],
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -367,8 +369,10 @@ func build_static() -> void:
 	wall_in(Vector3(-HX, -2.0, -HZ), Vector3(HX, 0, HZ), ROOF_Y + 14.0)
 	if Net.lab.begins_with("lava_"):
 		Build.box(self, Vector3(8, 1, 8), BENCH + Vector3(0, -0.5, 0), Color(0.5, 0.6, 0.45))   # the labs' bench
-	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client", "lava_climbshot"]:
+	if Net.lab in ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_jump_client", "lava_climbshot"] or PkLab.wants(Net.lab):
 		_build_moves_rig()
+		if PkLab.wants(Net.lab):
+			_pk_lab().build()
 	# The lava: one big plane that rises through the tower and over the neighbourhood (looks only).
 	if not Net.dedicated:
 		var mi := MeshInstance3D.new()
@@ -1455,7 +1459,7 @@ func setup_round(n: int) -> void:
 		_reset_player(p)
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
-	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab == "lava_climbshot" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net":
+	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab == "lava_climbshot" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net" or PkLab.wants(Net.lab):
 		round_time = 999.0
 		if Net.lab == "lava_float":
 			_lab_float_setup()
@@ -1484,7 +1488,7 @@ func on_player_spawned(p) -> void:
 	if Net.players.has(pid):
 		LevelSeed.send(self, pid, tower_seed)   # late joiners build the same tower (a second copy is ignored)
 	p.parkour = Net.lab != "lava_moves"
-	if round_n > 0 and phase == "play" and Net.lab != "lava_jump_net":
+	if round_n > 0 and phase == "play" and Net.lab != "lava_jump_net" and Net.lab != "lava_pk_net":
 		toast[p.peer_id] = true
 		_to_lurker(p, p.global_position)
 
@@ -1674,6 +1678,9 @@ func round_tick(dt: float) -> void:
 		return
 	if Net.lab == "lava_jump_net":
 		_lab_jnet_tick(dt)
+		return
+	if PkLab.wants(Net.lab):
+		_pk_lab().tick(dt)
 		return
 	if Net.lab == "lava_routes" or Net.lab == "lava_procgen":
 		_lab_routes_tick(dt)
@@ -2471,6 +2478,8 @@ func _process(dt: float) -> void:
 		_seed_client_tick()
 	if Net.lab == "lava_jump_client":
 		_jnet_client(dt)
+	if Net.lab == "lava_pk_client":
+		_pk_lab().client(dt)
 	if Net.lab == "lava_sfx_client" and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		_lab_rep_t -= dt
 		if _lab_rep_t <= 0.0:
@@ -3535,6 +3544,8 @@ func _lab_climbshot_tick(dt: float) -> void:
 		["rope_front", RIG + Vector3(50, 0.95, 9.0), 1.5, func(t): return [up if t > 0.2 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0], [1.0, 1.06, 1.12, 1.18, 1.24, 1.3], Vector3(1.4, 0.4, -2.8)],
 		["mantle", RIG + Vector3(50, 0.95, 17.9), 1.6, func(t): return [up if t > 0.2 else Vector2.ZERO, 1 if t > 0.3 and t < 0.9 else 0], [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1], Vector3(3.8, 0.2, 0.3)],
 	]
+	if OS.has_environment("CLIMB_ONLY"):   # (one sequence: CLIMB_ONLY=mantle)
+		seqs = seqs.filter(func(q): return str(q[0]) in OS.get_environment("CLIMB_ONLY").split(","))
 	if _cs_i < 0 or _cs_t > float(seqs[_cs_i][2]):
 		_cs_i += 1
 		_cs_t = 0.0
@@ -3890,6 +3901,15 @@ func _feel_report() -> void:
 	if not f.is_empty():
 		lab_m["FAIL"] = "; ".join(PackedStringArray(f))
 	lab_report()
+
+
+# ------------------------------------------------------------------ lava_pk_feel / lava_pk_net: climbing feel (pk_lab.gd)
+const PkLab = preload("res://games/floor_is_lava/pk_lab.gd")
+var _pk = null
+func _pk_lab():
+	if _pk == null:
+		_pk = PkLab.new(self)
+	return _pk
 
 
 # ------------------------------------------------------------------ lava_jump_net: a real --join client

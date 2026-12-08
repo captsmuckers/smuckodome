@@ -12,6 +12,7 @@ const HandFx = preload("res://scripts/entities/hand_fx.gd")
 const Aim = preload("res://scripts/aim.gd")
 const Interp = preload("res://scripts/interp.gd")
 const ClimbPose = preload("res://scripts/entities/climb_pose.gd")
+const Climb = preload("res://scripts/feel/climb.gd")   # climb / mantle / step-up numbers
 var look := ""
 var outfit := {}   # bought wearables: {"head": id, "face": id, "back": id}
 const BODY_H := 1.7   # capsule height: feet at -0.85
@@ -96,19 +97,20 @@ const AIR_NONE := 0              # _air_kind: on the ground
 const AIR_JUMP := 1              # your own jump (or a climb leap): the platformer arc
 const AIR_FALL := 2              # walked off an edge: the platformer fall
 const AIR_LAUNCH := 3            # something else threw you up (or a knock-down): plain physics, old air control
-const MANTLE_UP := 0.95          # highest ledge top your hands catch, above your centre
-const MANTLE_LOW := -0.55        # lowest ledge top that counts (below that it's a step: walk or hop)
-const MANTLE_REACH := [0.5, 0.75]  # how far in front of your centre the ledge is looked for
-const MANTLE_SPEED := 5.5        # m/s up the ledge face, then MANTLE_FWD onto the top
-const MANTLE_FWD := 3.2
-const MANTLE_MAX_T := 0.75       # a mantle never takes longer than this (then you're let go)
-const STEP_PUSH_T := 0.12        # on the ground: push into something waist-high this long and you climb onto it
-const STEP_MAX := 1.15           # ... if its top is at most this far above your feet
+# Climb / mantle / step-up numbers: one table, scripts/feel/climb.gd (game_feel_guide.md step 4). The names
+# below stay (scripts/procgen/reach.gd and the labs read them).
+const MANTLE_UP: float = Climb.T.mantle_up          # highest ledge top your hands catch, above your centre
+const MANTLE_LOW: float = Climb.T.mantle_low        # lowest ledge top that counts (below that it's a step: walk or hop)
+const MANTLE_REACH: Array = Climb.T.mantle_reach    # how far in front of your centre the ledge is looked for
+const MANTLE_FWD: float = Climb.T.mantle_fwd_min
+const MANTLE_MAX_T: float = Climb.T.mantle_max_t    # a mantle never takes longer than this (then you're let go)
+const STEP_PUSH_T: float = Climb.T.step_push_t      # on the ground: push into something waist-high this long and you climb onto it
+const STEP_MAX: float = Climb.T.step_max            # ... if its top is at most this far above your feet
 const CLIMB_LAYER := 1 << 23     # climb volumes: StaticBody3D on this layer only (never solid), meta "climb_n"
-const CLIMB_SPEED := 2.7         # up / down a ladder or rope
-const CLIMB_SIDE := 1.6          # sideways along a ladder or climbing wall
-const CLIMB_LEAP := Vector2(3.6, 5.0)   # jump off: out (m/s), up (m/s)
-const CLIMB_REGRAB := 0.35       # after jumping off, no grabbing a climb volume for this long
+const CLIMB_SPEED: float = Climb.T.climb_speed      # up / down a ladder or rope (sprint: climb_sprint)
+const CLIMB_SIDE: float = Climb.T.climb_side        # sideways along a ladder or climbing wall
+const CLIMB_LEAP: Vector2 = Climb.T.leap            # jump off: out (m/s), up (m/s)
+const CLIMB_REGRAB: float = Climb.T.regrab          # after jumping off, no grabbing a climb volume for this long
 ## Labs: use the real multiplayer grab strength even when playing alone.
 static var party_strength := false
 
@@ -174,6 +176,13 @@ var _jump_buf := 0.0             # a jump press waiting for the ground
 var _jump_cd := 0.0
 var _push_t := 0.0               # seconds pushing into something on the ground (step-mantle)
 var _regrab := 0.0               # climb volumes ignored for this long (just leapt off)
+var _leap_from = null            # ... and the one you leapt / lunged off, for CLIMB_REGRAB (a side leap catches the next one sooner)
+var _leap_from_t := 0.0
+var _lunge := false              # rising from a climb lunge: no catching a climb volume till the top of it
+var _pk_mv := Vector3.ZERO       # the stick this tick (parkour: mantle exits go where you hold)
+var _pk_sprint := false          # sprint held (parkour: the fast climb gear, mantle exit speed)
+var _catch_dir := Vector3.ZERO   # the way you last held toward (in the air: still catches for catch_grace)
+var _catch_t := 0.0
 var _air_slick := false          # the zero-friction material is on (airborne)
 var _air_cap := 0.0              # horizontal speed when you left the ground (the air speed cap)
 var _pk_rise := false            # rising from your own jump (letting go of jump cuts it short)
@@ -181,7 +190,7 @@ var _air_kind := AIR_NONE        # how you got into the air (see AIR_*)
 var _jump_frame := -10           # physics frame of your last own jump (its impulse isn't a launch)
 var _own_air_t := 0.0            # > 0: in the air from your own jump / drop, or just landed from one (landing isn't a hit)
 var _up_own := false             # the upright lock is ours (on); a mode's own axis lock is left alone
-var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0}   # labs
+var pk_stats := {"jumps": 0, "mantles": 0, "climbs": 0, "tops": 0, "steps": 0}   # labs (steps: knee-high step-ups)
 var face_aim := false
 var _mod_buf: Array = []
 var _mod_t := 0.0
@@ -291,7 +300,7 @@ func _physics_process(dt: float) -> void:
 		global_basis = Basis(global_basis.get_rotation_quaternion().slerp(_tgt_rot, a))
 	else:
 		_server_step(dt)
-		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0) | (32 if climbing != null or not _mantle.is_empty() else 0) | (64 if feel("shadow") else 0) | (128 if feel("jump") else 0)
+		net_flags = (1 if grab_target else 0) | (2 if knocked > 0 else 0) | (4 if slap_anim > 0 else 0) | (8 if eliminated else 0) | (16 if vehicle != null else 0) | (32 if climbing != null or (not _mantle.is_empty() and not _mantle.get("step", false)) else 0) | (64 if feel("shadow") else 0) | (128 if feel("jump") else 0)
 		# High bits: what you're holding (while holding) or what you'd grab. Modes read it client-side.
 		var shown = grab_target if is_instance_valid(grab_target) else grab_cand
 		if shown == grab_cand and game.mode and game.mode.get("_wbtn") != null and game.mode._wbtn.hovering(peer_id):
@@ -423,7 +432,10 @@ func _server_step(dt: float) -> void:
 		if pressed & 1:
 			_jump_buf = JUMP_BUFFER_T
 		_air_t = 0.0 if (ground != null or _feet_ground() != null) else _air_t + dt
-		_set_slick((ground == null and _air_t > 0.05) or _jump_cd > 0.0)   # airborne or just jumped: no friction (see _set_slick)
+		# (parkour: still slick while coming down fast: the ground ray sees the floor a tick before the feet touch,
+		# and friction on that impact killed your run: no landing stun, lava_pk_feel drop_land)
+		_set_slick((ground == null and _air_t > 0.05) or _jump_cd > 0.0 or (parkour and linear_velocity.y < -2.0))   # airborne or just jumped: no friction (see _set_slick)
+		_pk_sprint = (b & 16) != 0
 		if parkour and _parkour_step(mv, hv, ground, dt):
 			_air_cap = 0.0   # climbing or mantling moved you this tick
 			_pk_rise = false
@@ -959,8 +971,12 @@ static var _climb_shape: SphereShape3D = null
 
 
 ## Climbing and mantling (server, parkour on). True = it moved you this tick (no walk force, no jump).
+## Numbers: scripts/feel/climb.gd. Measured: lab lava_pk_feel (games/floor_is_lava/pk_lab.gd).
 func _parkour_step(mv: Vector3, hv: Vector3, ground, dt: float) -> bool:
 	_regrab = maxf(_regrab - dt, 0.0)
+	_leap_from_t = maxf(_leap_from_t - dt, 0.0)
+	_catch_t = maxf(_catch_t - dt, 0.0)
+	_pk_mv = mv
 	if grab_target != null or eliminated:
 		_parkour_off()
 		return false
@@ -969,13 +985,21 @@ func _parkour_step(mv: Vector3, hv: Vector3, ground, dt: float) -> bool:
 			return true
 	if climbing != null:
 		return _climb_tick(mv)
+	if _lunge and (linear_velocity.y <= 0.5 or ground != null):
+		_lunge = false
 	var flat := Vector3(mv.x, 0, mv.z)
-	if flat.length() < 0.3:
+	var dir: Vector3
+	if flat.length() >= 0.3:
+		dir = flat.normalized()
+		_catch_dir = dir
+		_catch_t = float(Climb.T.catch_grace)
+	elif ground == null and _air_t > 0.0 and _catch_t > 0.0:
+		dir = _catch_dir   # (let go of the stick a moment ago: the catch still goes that way)
+	else:
 		_push_t = 0.0
 		return false
-	var dir := flat.normalized()
-	if _regrab <= 0.0:
-		var c = _climb_find()
+	if _regrab <= 0.0 and not _lunge and flat.length() >= 0.3:
+		var c = _climb_find(_leap_from if _leap_from_t > 0.0 else null)
 		# on the ground you push into it; in the air anything but pushing away grabs it
 		if c != null and flat.dot(-_climb_n(c)) > (0.35 if ground != null else -0.1):
 			climbing = c
@@ -983,25 +1007,38 @@ func _parkour_step(mv: Vector3, hv: Vector3, ground, dt: float) -> bool:
 			return _climb_tick(mv)
 	if ground == null and _air_t > 0.0:
 		_push_t = 0.0
-		if linear_velocity.y > -7.0:
-			var top = _ledge(dir, MANTLE_LOW, MANTLE_UP, MANTLE_REACH)
+		if linear_velocity.y > -float(Climb.T.catch_fall_max):
+			var top = _air_ledge(dir)
 			if top != null:
 				_start_mantle(top, dir)
 				return _mantle_tick(0.0)
 	elif ground != null:
-		# Walking into something waist-high: climb onto it (no jump needed).
-		_push_t = _push_t + dt if hv.length() < 1.2 else 0.0
-		if _push_t >= STEP_PUSH_T and _jump_buf <= 0.0:
+		# Walking into something: under the knee you're up it at once, at speed; waist-high (to STEP_MAX) at once
+		# when you run at it (a vault), else after pushing into it for STEP_PUSH_T (you might not mean to climb).
+		var feet := global_position.y - 0.85
+		var top = _ledge(dir, float(Climb.T.step_low) - 0.85, STEP_MAX - 0.85, MANTLE_REACH)
+		if top == null:
 			_push_t = 0.0
-			var top = _ledge(dir, -0.55, STEP_MAX - 0.85, MANTLE_REACH)
-			if top != null:
-				_start_mantle(top, dir)
-				return _mantle_tick(0.0)
+			return false
+		var h: float = top.y - feet
+		var run: bool = hv.dot(dir) >= float(Climb.T.step_run_v)
+		_push_t = _push_t + dt if hv.length() < 1.2 else 0.0
+		if (h <= float(Climb.T.step_knee) or run or _push_t >= STEP_PUSH_T) and _jump_buf <= 0.0:
+			_push_t = 0.0
+			_start_mantle(top, dir, h <= float(Climb.T.step_knee))
+			return _mantle_tick(0.0)
 	return false
+
+
+## In the air (a jump or a fall): the wider catch (catch_* in climb.gd): further out, a little higher, and
+## down to the chest brushing the lip. Labs (pk_lab.gd) call it to measure the window.
+func _air_ledge(dir: Vector3):
+	return _ledge(dir, float(Climb.T.catch_low), float(Climb.T.catch_up), Climb.T.catch_reach)
 
 
 func _parkour_off() -> void:
 	climbing = null
+	_lunge = false
 	_mantle.clear()
 	_push_t = 0.0
 	_set_slick(false)
@@ -1058,28 +1095,67 @@ func _fits(c: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
-func _start_mantle(top: Vector3, dir: Vector3) -> void:
-	_mantle = {"top": top, "dir": dir, "t": 0.0}
+## step: a knee-high step-up (no climb pose, no mantle sound: pk_stats.steps, not .mantles).
+func _start_mantle(top: Vector3, dir: Vector3, step := false) -> void:
+	# how long it takes scales with how far you rise: waist-high ~0.2 s, head-high ~0.4 s (climb.gd)
+	var rise := top.y + 0.9 - global_position.y
+	var C: Dictionary = Climb.T
+	var k := clampf((rise - float(C.mantle_rise_waist)) / (float(C.mantle_rise_head) - float(C.mantle_rise_waist)), 0.0, 1.0)
+	var T := lerpf(float(C.mantle_t_waist), float(C.mantle_t_head), k)
+	if rise < float(C.mantle_rise_waist):
+		T *= maxf(rise / float(C.mantle_rise_waist), 0.35)   # a knee-high step: a quick hop up
+	var hs := Vector2(linear_velocity.x, linear_velocity.z).length()
+	if _air_t > 0.0:
+		hs = maxf(hs, _air_cap)   # (a jump into a wall: the speed you took off with, not what the wall left you)
+	_mantle = {"top": top, "dir": dir, "t": 0.0, "T": T, "rise": maxf(rise, 0.05), "hs": hs, "step": step}
 	climbing = null
+	_lunge = false
 	_jump_buf = 0.0
-	pk_stats.mantles += 1
+	if step:
+		pk_stats.steps += 1
+	else:
+		pk_stats.mantles += 1
 	_set_slick(true)
 
 
-## Up the face, then onto the top. False = done (or gave up after MANTLE_MAX_T): normal movement this tick.
+## Up the face, then over the lip and out at the speed you came in, the way you hold (momentum carries
+## through: no mantle ends standing still while you hold a direction). False = done (or gave up after
+## MANTLE_MAX_T): normal movement this tick.
 func _mantle_tick(dt: float) -> bool:
 	_mantle.t = float(_mantle.t) + dt
 	var top: Vector3 = _mantle.top
+	var dir: Vector3 = _mantle.dir
 	var pos := global_position
 	var want_y := top.y + 0.9
 	var flat := Vector3(top.x - pos.x, 0, top.z - pos.z)
-	var v: Vector3
-	if float(_mantle.t) > MANTLE_MAX_T or (pos.y >= want_y - 0.05 and flat.length() < 0.1):
+	var held := Vector3(_pk_mv.x, 0, _pk_mv.z)
+	var hold := held.length() >= 0.3
+	# out of the mantle: the way you hold (if it's not back off the ledge), at your run-up speed (at least a walk)
+	var out_dir := held.normalized() if hold and held.normalized().dot(dir) > -0.2 else dir
+	var out_v := 0.0
+	if hold:
+		var walk := SPEED * (SPRINT if _pk_sprint else 1.0) * clampf(held.length(), 0.0, 1.0)
+		out_v = clampf(maxf(float(_mantle.hs), walk), float(Climb.T.mantle_fwd_min), float(Climb.T.mantle_exit_max))
+	var past := -flat.dot(dir)   # how far your centre is past the stand spot (top is 0.15 m in from the lip)
+	var up_done := pos.y >= want_y - 0.08
+	if float(_mantle.t) > MANTLE_MAX_T or (up_done and (past >= -0.12 if hold else flat.length() < 0.1)):
 		_mantle.clear()
 		_jump_cd = maxf(_jump_cd, 0.1)
+		if hold:
+			linear_velocity = out_dir * out_v
+			last_v = linear_velocity
 		return false
-	if pos.y < want_y - 0.05:
-		v = Vector3.UP * minf(MANTLE_SPEED, (want_y - pos.y) * 14.0 + 1.0)
+	var v: Vector3
+	if not up_done:
+		var vy := minf(float(_mantle.rise) / float(_mantle.T) * 1.2, float(Climb.T.mantle_up_max))
+		vy = minf(vy, (want_y - pos.y) * 20.0 + 1.0)
+		# over the lip already (feet near the top): carry on forward while you finish rising
+		# (the rounded feet ride over a lip they're within ~0.3 m of: full speed from there, a gentle press before)
+		var clear := clampf(1.0 - (top.y - 0.3 - (pos.y - 0.85)) / 0.5, 0.25, 1.0)
+		var fwd := (out_v if hold else MANTLE_FWD) * clear
+		v = dir * fwd + Vector3.UP * vy
+	elif hold:
+		v = (dir * 0.5 + out_dir * 0.5).normalized() * out_v + Vector3.UP * 0.2
 	else:
 		v = flat.normalized() * minf(MANTLE_FWD, flat.length() * 14.0 + 0.4) + Vector3.UP * 0.2
 	linear_velocity = v
@@ -1088,8 +1164,8 @@ func _mantle_tick(dt: float) -> bool:
 	return true
 
 
-## The climb volume round your chest (CLIMB_LAYER), or null.
-func _climb_find():
+## The climb volume round your chest (CLIMB_LAYER), or null. `skip`: one you just leapt off (not yet).
+func _climb_find(skip = null):
 	if _climb_shape == null:
 		_climb_shape = SphereShape3D.new()
 		_climb_shape.radius = 0.45
@@ -1100,10 +1176,13 @@ func _climb_find():
 	var hits := get_world_3d().direct_space_state.intersect_shape(q, 4)
 	if hits.is_empty():
 		return null
+	var first = null
 	for h in hits:
 		if h["collider"] == climbing:
 			return climbing
-	return hits[0]["collider"]
+		if first == null and h["collider"] != skip:
+			first = h["collider"]
+	return first
 
 
 ## Outward normal of a climb volume: its meta "climb_n" (ladders, climbing walls), or away from its axis (ropes).
@@ -1133,13 +1212,33 @@ func _climb_tick(mv: Vector3) -> bool:
 	climbing = cur
 	var n := _climb_n(cur)
 	if _jump_buf > 0.0:
-		var out := n
-		if flat.length() > 0.3 and flat.dot(-n) < 0.5:
-			out = flat.normalized()
-		linear_velocity = out * CLIMB_LEAP.x + Vector3.UP * CLIMB_LEAP.y
+		# Climb jumps (game_feel_guide.md): stick toward the climb (up) = a lunge up it (you catch it again at the
+		# top, or the ledge over it); sideways along a wall = a leap across a gap (the next climb catches you
+		# sooner than this one); away or no stick = the wall leap out, with full air control after.
+		var j_side := n.cross(Vector3.UP)
+		var j_rope: bool = cur.get_meta("climb_n", Vector3.ZERO) == Vector3.ZERO
+		var toward_j := flat.dot(-n) if flat.length() > 0.3 else 0.0
+		var side_j := flat.dot(j_side) if flat.length() > 0.3 and not j_rope else 0.0
+		_leap_from = cur
+		_leap_from_t = CLIMB_REGRAB
+		if toward_j > 0.5 and toward_j >= absf(side_j):
+			var g := get_gravity().length() * gravity_scale
+			linear_velocity = Vector3.UP * sqrt(2.0 * g * PK_G_UP * float(Climb.T.lunge_rise)) - n * 0.4
+			_lunge = true
+			_regrab = float(Climb.T.lunge_regrab)
+			_leap_from_t = 0.0   # (the same climb catches you again at the top of the lunge)
+		elif absf(side_j) > 0.5:
+			var ls: Vector2 = Climb.T.leap_side
+			linear_velocity = j_side * signf(side_j) * ls.x + Vector3.UP * ls.y
+			_regrab = float(Climb.T.lunge_regrab)
+		else:
+			var out := n
+			if flat.length() > 0.3 and flat.dot(-n) < 0.5:
+				out = flat.normalized()
+			linear_velocity = out * CLIMB_LEAP.x + Vector3.UP * CLIMB_LEAP.y
+			_regrab = CLIMB_REGRAB
 		last_v = linear_velocity
 		climbing = null
-		_regrab = CLIMB_REGRAB
 		_jump_buf = 0.0
 		_jump_cd = JUMP_CD
 		_air_t = COYOTE_T + 1.0
@@ -1147,14 +1246,15 @@ func _climb_tick(mv: Vector3) -> bool:
 		return true
 	var toward := flat.dot(-n)
 	var vy := 0.0
+	var climb_v: float = Climb.T.climb_sprint if _pk_sprint else CLIMB_SPEED   # two gears: sprint = the fast one
 	if toward > 0.3:
-		vy = CLIMB_SPEED * clampf(toward * 1.3, 0.0, 1.0)
+		vy = climb_v * clampf(toward * 1.3, 0.0, 1.0)
 	elif toward < -0.3:
 		if _air_t <= 0.0:
 			climbing = null
 			_regrab = 0.3
 			return false   # at the bottom: step off
-		vy = -CLIMB_SPEED
+		vy = -climb_v
 	var top_y: float = float(cur.get_meta("climb_top", INF))
 	if vy > 0.0 and global_position.y + 0.25 >= top_y:
 		var t: Array = _top_out(flat, n)
@@ -1166,7 +1266,7 @@ func _climb_tick(mv: Vector3) -> bool:
 	var rope: bool = cur.get_meta("climb_n", Vector3.ZERO) == Vector3.ZERO
 	if not rope:
 		var side_dir := n.cross(Vector3.UP)
-		v += side_dir * flat.dot(side_dir) * CLIMB_SIDE
+		v += side_dir * flat.dot(side_dir) * (float(Climb.T.climb_side_sprint) if _pk_sprint else CLIMB_SIDE)
 		v += -n * 0.3   # hug the ladder
 	else:
 		var d := Vector2(global_position.x - cur.global_position.x, global_position.z - cur.global_position.z).length()
