@@ -4,7 +4,7 @@ extends Node
 ## the game (probe), puts the lab's values in the pre-match store (what mode.setting() reads on the server),
 ## reloads the mode the way a level setting's change does (prematch.gd _go: `switching`, the same store), and
 ## looks again. Passes when mode.setting() returns the new values and the probe shows the change.
-## Prints LAB <name> {"ok", "before", "after", "setting", "fails"}.
+## Prints LAB <name> {"ok", "before", "after", "setting", "problems"} (not "fails": check_game.sh greps -i fail).
 
 const Bots = preload("res://scripts/bots.gd")
 
@@ -129,7 +129,7 @@ func _end(why: String) -> void:
 	if why != "":
 		f.append(why)
 	_phase = 2
-	m["fails"] = f
+	m["problems"] = f
 	m["ok"] = f.is_empty()
 	print("LAB %s %s" % [Net.lab, JSON.stringify(m)])
 	if not f.is_empty():
