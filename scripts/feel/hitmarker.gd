@@ -9,15 +9,20 @@ extends Control
 enum { PRED = 0, HIT = 1, KILL = 2, HEAD_KILL = 3, HEAD = 4 }
 
 var sound_cb := Callable()       # func(kind: int)
-var confirm_window := 0.35       # s: a prediction the server hasn't confirmed by then is cancelled (mode: rtt + margin)
+var confirm_window := 0.35       # s: a prediction the server hasn't confirmed by then is cancelled (when the mode
+                                 # passes none to predict(); the shooters pass window_for(their round trip))
+const MARGIN := 0.08             # s past the round trip a confirmation may take (jitter); window_for adds a tick
+const LATE_OK := 0.6             # s: a confirmation this late for a prediction already given up still counts
 var ticks_on := false            # draw the four spread ticks (a mode without its own crosshair)
 var spread_px := 0.0             # gap of the ticks from the centre (the real spread, projected)
 var dim := false                 # ticks greyed (reloading, raising the gun)
 var view_cam: Camera3D = null    # for the hurt arcs
 var view_me := Vector3.INF
-var stats := {"pred": 0, "confirmed": 0, "cancelled": 0, "server": 0, "hurt": 0, "upgraded": 0}
-var _pending: Array = []         # clocks of predictions waiting for the server
-var _mk := []                    # [t0, kind, state] state: "pred", "ok", "cancel"
+var stats := {"pred": 0, "confirmed": 0, "cancelled": 0, "server": 0, "hurt": 0, "upgraded": 0, "late": 0}
+var last_cancel_ms := -1         # (labs) how old the last cancelled prediction was when it went
+var _pending: Array = []         # [clock, deadline] of predictions waiting for the server
+var _gave_up: Array = []         # clocks of predictions given up on (a late confirmation takes one: no 2nd tick)
+var _mk := []                    # [t0, kind, state] state: "pred" (thin, waiting for the server), "ok"
 var _arcs: Array = []            # [from, t0]
 var _pulse := -10.0
 var _layer: CanvasLayer = null
@@ -50,10 +55,17 @@ func set_shown(on: bool) -> void:
 		_layer.visible = on
 
 
-## The client's own ray hit something it may damage: show a marker now, tick.
-func predict() -> void:
+## How long to wait for the server's word on a prediction: the measured round trip plus MARGIN and one server
+## tick (review 3: a fixed 0.35 s outlived the 0.28 s marker, so a wrong one played to the end).
+static func window_for(rtt: float) -> float:
+	return maxf(0.0, rtt) + MARGIN + 1.0 / float(Engine.physics_ticks_per_second)
+
+
+## The client's own ray hit something it may damage: show a marker now (thin and dim until the server confirms
+## it; a cancel removes it), tick. window: seconds to wait for the server (< 0: confirm_window).
+func predict(window := -1.0) -> void:
 	var t := now()
-	_pending.append(t)
+	_pending.append([t, t + (window if window >= 0.0 else confirm_window)])
 	_mk = [t, HIT, "pred"]
 	stats.pred = int(stats.pred) + 1
 	_snd(PRED)
@@ -64,11 +76,20 @@ func confirm(kind: int) -> void:
 	var t := now()
 	_expire(t)
 	stats.server = int(stats.server) + 1
-	if not _pending.is_empty():
+	var had := not _pending.is_empty()
+	if had:
 		_pending.pop_front()
 		stats.confirmed = int(stats.confirmed) + 1
-		var was_pred: bool = not _mk.is_empty() and str(_mk[2]) == "pred"
-		_mk = [t if kind != HIT or not was_pred else float(_mk[0]), kind, "ok"]
+	else:
+		# a prediction given up on a moment ago: this is its confirmation, late (its tick already played)
+		while not _gave_up.is_empty() and t - float(_gave_up[0]) > LATE_OK:
+			_gave_up.pop_front()
+		if not _gave_up.is_empty():
+			_gave_up.pop_front()
+			stats.late = int(stats.late) + 1
+			had = true
+	if had:
+		_mk = [t, kind, "ok"]   # (the full marker from now: the thin predicted one turns solid)
 		if kind != HIT:
 			stats.upgraded = int(stats.upgraded) + 1
 			_snd(kind)   # (the predicted tick already played; a headshot / kill gets its own sound on top)
@@ -82,9 +103,10 @@ func cancel_pending() -> void:
 	if _pending.is_empty():
 		return
 	stats.cancelled = int(stats.cancelled) + _pending.size()
+	last_cancel_ms = int((now() - float(_pending[-1][0])) * 1000.0)
 	_pending.clear()
 	if not _mk.is_empty() and str(_mk[2]) == "pred":
-		_mk = [now(), HIT, "cancel"]
+		_mk = []
 
 
 ## Hit from `from` (world): an arc points at it for a second.
@@ -111,11 +133,15 @@ func showing() -> String:
 
 
 func _expire(t: float) -> void:
-	while not _pending.is_empty() and t - float(_pending[0]) > confirm_window:
-		_pending.pop_front()
+	while not _pending.is_empty() and t > float(_pending[0][1]):
+		var p: Array = _pending.pop_front()
 		stats.cancelled = int(stats.cancelled) + 1
-		if not _mk.is_empty() and str(_mk[2]) == "pred":
-			_mk = [t, HIT, "cancel"]
+		last_cancel_ms = int((t - float(p[0])) * 1000.0)
+		_gave_up.append(t)
+		if _gave_up.size() > 8:
+			_gave_up.pop_front()
+		if _pending.is_empty() and not _mk.is_empty() and str(_mk[2]) == "pred":
+			_mk = []   # (no hit on the server: the marker goes)
 
 
 func _snd(kind: int) -> void:
@@ -177,8 +203,8 @@ func _draw() -> void:
 		var kill := kind == KILL or kind == HEAD_KILL
 		var head := kind == HEAD or kind == HEAD_KILL
 		var dur := 0.45 if kill else (0.38 if head else 0.28)
-		if st == "cancel":
-			dur = 0.09
+		if st == "pred":
+			dur = LATE_OK   # (it stays, thin, until the server's word: confirmed, or gone at the window's end)
 		if age < dur:
 			var a := 1.0 - age / dur
 			var col := Color(1.0, 0.22, 0.18) if kill else (Color(1.0, 0.82, 0.2) if head else Color.WHITE)
@@ -187,11 +213,9 @@ func _draw() -> void:
 			var r1 := r0 + (15.0 if kill else 10.0)
 			if st == "pred":
 				col = Color(1, 1, 1)
-				w = 1.8
-				a *= 0.85
-			elif st == "cancel":
-				col = Color(0.7, 0.7, 0.7)
-				r1 = r0 + 10.0 * a   # (shrinks away)
+				w = 1.2
+				a = 0.5   # (thin and dim: only the server's confirmation makes it solid)
+				r1 = r0 + 7.0
 			col.a = a
 			for k in 4:
 				var d := Vector2.from_angle(PI * 0.25 + k * PI * 0.5)

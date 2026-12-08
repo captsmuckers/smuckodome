@@ -1530,13 +1530,17 @@ func _melee_press(p, s: Dictionary) -> bool:
 	return true
 
 
+## (A person's client decides "shove or shoot" on the coworkers as it draws them (_gf_melee_near): for them the
+## server decides on the same view, rewound by the lag the hit test uses (_view_lag / _seen), so a coworker
+## stepping into reach during the ping doesn't make the two sides disagree.)
 func _melee_target(p) -> int:
 	var o := Vector2(p.global_position.x, p.global_position.z)
 	var f := Vector2(p.aim_flat.x, p.aim_flat.z).normalized()
 	var best := 0
 	var bd := 1e9
+	var lag := _view_lag(p.peer_id) if _predicts(p.peer_id) else 0.0
 	for id in crowd.z:
-		var d: Dictionary = crowd.z[id]
+		var d: Dictionary = _seen(crowd.z[id], lag)
 		var rel := Vector2(d.x, d.z) - o
 		var dist := rel.length()
 		if dist < 1.35 + float(d.r) and dist > 0.01 and f.angle_to(rel / dist) < deg_to_rad(70.0) and dist < bd:
@@ -1586,7 +1590,9 @@ func _fire(p, s: Dictionary, w: Dictionary, pressed: int) -> void:
 	s.bloom = minf(WF.DL_SPREAD.bloom_max, float(s.get("bloom", 0.0)) + WF.dl_bloom_add(str(w.w)))
 	s.bt = _now
 	_gun_sound(p, str(w.w), up)
+	_sroll = [int(p.peer_id), int(s.fired), 0]
 	_fire_kind(p, s, w, spec, kind, up, dmg)
+	_sroll = []
 	_echo_skip = 0
 
 
@@ -2034,8 +2040,9 @@ func _ray_zombie(o: Vector3, a: Vector3, d: Dictionary) -> Array:
 	return []
 
 
-## A random direction within `spread` radians of `a` (hip fire's wobble, a shotgun's pellets).
-static func _wobble(a: Vector3, spread: float) -> Vector3:
+## A random direction within `spread` radians of `a` (hip fire's wobble, a shotgun's pellets). `rng`: the
+## shot's own seeded roll (WF.shot_rng), so the shooter's client and the server draw the same deviation.
+static func _wobble(a: Vector3, spread: float, rng: RandomNumberGenerator = null) -> Vector3:
 	if spread <= 0.0:
 		return a
 	var side := a.cross(Vector3.UP)
@@ -2043,8 +2050,8 @@ static func _wobble(a: Vector3, spread: float) -> Vector3:
 		side = Vector3.RIGHT
 	side = side.normalized()
 	var up := side.cross(a).normalized()
-	var ang := randf() * TAU
-	var mag := tan(spread * sqrt(randf()))
+	var ang := (rng.randf() if rng != null else randf()) * TAU
+	var mag := tan(spread * sqrt(rng.randf() if rng != null else randf()))
 	return (a + (side * cos(ang) + up * sin(ang)) * mag).normalized()
 
 
@@ -2221,12 +2228,23 @@ func _shot_blast(p, end: Vector3, r: float, dmg: float, push: float, how: String
 
 
 var blast_log: Array = []   # (labs) coworkers a shot's blast reached
+var _sroll: Array = []      # the shot being fired: [pid, its number (s.fired), next ray] (seeds its spread)
+var dev_log: Array = []     # (labs) [pid, shot number, ray, WF.dev_of offset] of the people's seeded shots
 
 
 func _cam_shot(p, dmg: float, push: float, pierce: int, vis: int, rng: float, spread: float) -> Vector3:
 	var o := _muzzle(p)
 	var co: Vector3 = p.cam_o
-	var a := _wobble((p.aim as Vector3).normalized(), spread)
+	var roll: RandomNumberGenerator = null
+	if not _sroll.is_empty() and int(_sroll[0]) == int(p.peer_id):
+		roll = WF.shot_rng(int(_sroll[0]), int(_sroll[1]), int(_sroll[2]))
+		_sroll[2] = int(_sroll[2]) + 1
+	var a0 := (p.aim as Vector3).normalized()
+	var a := _wobble(a0, spread, roll)
+	if Net.lab != "" and roll != null:
+		dev_log.append([int(p.peer_id), int(_sroll[1]), int(_sroll[2]) - 1, WF.dev_of(a0, a)])
+		if dev_log.size() > 256:
+			dev_log.pop_front()
 	var t0 := maxf(0.0, (o - co).dot(a) - 0.2)   # (nothing between the camera and you counts)
 	var t1 := t0 + rng
 	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
@@ -3825,7 +3843,9 @@ func _down_tick(p, s: Dictionary, inp: Dictionary, b: int, pressed: int, dt: flo
 			_echo_skip = p.peer_id if _predicts(p.peer_id) else 0
 			_fired_note = _echo_skip != 0
 			_gun_sound(p, "P9 PISTOL", bool(w.up))
+			_sroll = [int(p.peer_id), int(s.fired), 0]
 			_shoot_line(p, WEAPONS["P9 PISTOL"].dmg * DOWN_DMG, 1.0, 1, 0, 26.0, _spread(p, s, "line"))
+			_sroll = []
 			_echo_skip = 0
 	elif (pressed & 4) and float(s.get("rl", 0.0)) > 0.0:
 		_refuse(p, s, 2)
@@ -6235,6 +6255,7 @@ var gf_late := 0             # (labs) shots the server fired that I hadn't predi
 var gf_refused := 0          # (labs) refusals received
 var gf_press := {}           # (labs) the press being timed: {"us": usec, "f": physics frame}
 var gf_delays: Array = []    # (labs) [usec from the press to the flash + sound, physics frames]
+var gf_dev: Array = []       # (labs) [shot number, ray, WF.dev_of offset] of my own predicted rays
 
 
 func _gf_ready() -> void:
@@ -6307,6 +6328,9 @@ func _gun_local(b: int) -> void:
 		g.ads = 0.0
 		return
 	var code := int(g.get("code", int((me[13] as Array)[0])))
+	if st == DOWN:
+		code = 0   # (last stand: the loaner P9 throughout (sound, recoil, cooldown, reload), even while a swap of
+		           # mine is still on its way and _gf_reconcile hasn't taken the state's code yet)
 	var wname: String = _WKEYS[code % 100] if code >= 0 else ""
 	var spec: Dictionary = WEAPONS.get(wname, {})
 	var fl := int(body.net_flags)
@@ -6406,6 +6430,25 @@ func _gun_local(b: int) -> void:
 		_gf_shoot(body, wname, code, spec, kind, t)
 	elif mag > 0:
 		g.mag = mag - 1
+		_gf_flew(1)
+
+
+## Rounds of mine on their way to the server (drawn within the last round trip): a state packet can't show them
+## yet (_gf_reconcile).
+func _gf_flew(n: int) -> void:
+	var fly: Array = _g.get_or_add("fly", [])
+	fly.append([Time.get_ticks_msec(), n])
+	if fly.size() > 24:
+		fly.pop_front()
+
+
+func _gf_in_flight() -> int:
+	var lim := Time.get_ticks_msec() - int((_gf_rtt() + 0.05) * 1000.0)
+	var n := 0
+	for f in _g.get("fly", []):
+		if int(f[0]) > lim:
+			n += int(f[1])
+	return n
 
 
 ## Client: one shot of mine, right now (see _gun_local).
@@ -6422,7 +6465,9 @@ func _gf_shoot(body, wname: String, code: int, spec: Dictionary, kind: String, t
 		rounds = 1 + mini(2, maxi(0, mag - 1)) if mag > 0 else 3
 	if mag > 0:
 		g.mag = maxi(0, mag - rounds)
-	_gls.begin()
+		_gf_flew(mini(mag, rounds))
+	var sn: int = _gls.begin()
+	var me_id := _my_id()
 	var co := cam.global_position
 	var a: Vector3 = rig.aim()
 	var mz := _gf_muzzle(body, a)
@@ -6442,7 +6487,12 @@ func _gf_shoot(body, wname: String, code: int, spec: Dictionary, kind: String, t
 	var drawn := _gf_drawn()
 	for k in rays:
 		var sp := spread + (0.012 * k if kind == "burst" else 0.0) + (0.05 if rays == 2 and kind == "line" else 0.0)
-		var r := _gf_ray(co, _wobble(a, sp), mz, reach, drawn)
+		var wa := _wobble(a, sp, WF.shot_rng(me_id, sn, k))   # (the server rolls the same: _cam_shot)
+		if Net.lab != "":
+			gf_dev.append([sn, k, WF.dev_of(a, wa)])
+			if gf_dev.size() > 128:
+				gf_dev.pop_front()
+		var r := _gf_ray(co, wa, mz, reach, drawn)
 		hit = hit or bool(r[1])
 		_gls.track(null if _headless else _shot_vis(mz, r[0], vis, k == 0), "tracer", 0.2)
 	var sfx: Array = GUN_SFX.get(wname, [])
@@ -6453,7 +6503,7 @@ func _gf_shoot(body, wname: String, code: int, spec: Dictionary, kind: String, t
 		gf_press.done = true
 		gf_delays.append([Time.get_ticks_usec() - int(gf_press.us), Engine.get_physics_frames() - int(gf_press.get("f", Engine.get_physics_frames()))])
 	if hit:
-		_ghm.predict()
+		_ghm.predict(Hitmarker.window_for(_gf_rtt()))
 	_ghm.pulse()
 	_grc.shot(rig, WF.DEADLINE, wname, Time.get_ticks_msec() * 0.001, lerpf(1.0, WF.ADS_RECOIL, float(g.ads)))
 	g.bloom = minf(WF.DL_SPREAD.bloom_max, float(g.get("bloom", 0.0)) + WF.dl_bloom_add(wname))
@@ -6510,6 +6560,11 @@ func _gf_reconcile(me: Array, t: float) -> void:
 	var quiet: bool = t - float(g.get("bt", -9.0)) > 0.45 and float(g.get("rl", 0.0)) <= 0.0
 	if int(g.get("mag", -1)) < 0 or real_mag < int(g.mag) or quiet:
 		g.mag = real_mag
+	else:
+		# more than my rounds still on their way can explain: a refill mid-burst (a SUPPLY ORDER), take it now
+		var fly := _gf_in_flight()
+		if real_mag > int(g.mag) + fly:
+			g.mag = real_mag - fly
 	if int(g.get("res", -1)) < 0 or quiet:
 		g.res = real_res
 	# a reload of mine the server never started (refused): stop it
