@@ -8,7 +8,7 @@ extends Node
 ##              (delay: wall-clock us from the press to the effect, and physics frames: must be <= 1), one local
 ##              shot = one server shot, no echo of it reached the client, a predicted hit marker, confirmed
 ##   miss       at the wall beside him: a shot, no prediction, nothing cancelled
-##   head       at his head: confirmed as a headshot (its own mark and sound on top of the predicted tick)
+##   head       at his head, aimed down sights: confirmed as a headshot (its own mark and sound on top of the predicted tick)
 ##   refuse     the server empties the gun just before the press (the client can't know): the client plays
 ##              its shot, the server refuses, the client cuts it (its effects gone at once, the marker cancelled)
 ##   known      empty, and the client knows it: no shot at all (the dry click only), nothing to cut
@@ -104,6 +104,9 @@ func tick(dt: float) -> void:
 					m._st_t = 1.5
 			var how := "lmb"
 			match step:
+				"head":
+					how = "ads"   # (aimed down sights: no cone, so the head (small at 6 m) can't be grazed by a hair
+					              # of spread that each side sizes from its own velocity)
 				"reload":
 					how = "r"
 				"hurt":
@@ -362,6 +365,9 @@ func _process(dt: float) -> void:
 			rig.yaw = atan2(-d.x, -d.z)
 			rig.pitch = clampf(rad_to_deg(asin(clampf(d.y, -1.0, 1.0))), rig.PITCH_MIN, rig.PITCH_MAX)
 	var t: float = _cl.t
+	if str(_cl.how) == "ads" and not _cl.has("rmb"):
+		_cl.rmb = true
+		_mouse(MOUSE_BUTTON_RIGHT, true)
 	if str(_cl.step) == "wrong" and t >= 0.5 and t < 1.6:
 		_phantom()
 	if t >= 1.0 and not bool(_cl.down):
@@ -371,6 +377,8 @@ func _process(dt: float) -> void:
 	if bool(_cl.down) and not bool(_cl.up) and t >= 1.0 + float(_cl.hold):
 		_cl.up = true
 		_btn(str(_cl.how), false)
+		if _cl.has("rmb"):
+			_mouse(MOUSE_BUTTON_RIGHT, false)
 	# refuse: watch the predicted shot's effects until the refusal cuts them
 	if bool(_cl.get("watch", false)) and m._gls != null:
 		var a: int = m._gls.alive()
@@ -430,5 +438,12 @@ func _btn(how: String, down: bool) -> void:
 		return
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = down
+	Input.parse_input_event(mb)
+
+
+func _mouse(button: MouseButton, down: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
 	mb.pressed = down
 	Input.parse_input_event(mb)
