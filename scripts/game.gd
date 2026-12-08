@@ -127,6 +127,11 @@ func _ready() -> void:
 		var fl: Node = load("res://scripts/feel_lab.gd").new()
 		fl.set("game", self)
 		add_child(fl)
+	if Net.lab.begins_with("profile_"):   # movement / camera profiles (scripts/feel/profile_lab.gd)
+		var pfl: Node = load("res://scripts/feel/profile_lab.gd").new()
+		pfl.name = "ProfileLab"
+		pfl.set("game", self)
+		add_child(pfl)
 	if Net.lab in ["smooth_motion", "smooth_client"]:   # 120 fps render vs 60 Hz physics (scripts/smooth_lab.gd)
 		var sl: Node = load("res://scripts/smooth_lab.gd").new()
 		sl.name = "SmoothLab"

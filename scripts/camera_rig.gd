@@ -13,6 +13,7 @@ const DIST_MAX := 16.0
 const CFG := "user://settings.cfg"
 const Interp = preload("res://scripts/interp.gd")
 const Build = preload("res://scripts/build.gd")
+const Profiles = preload("res://scripts/feel/profiles.gd")
 
 var game
 var cam: Camera3D
@@ -47,6 +48,14 @@ var _zm := 0.0
 ## the on-screen cursor). reset_for() clears them.
 var focus_offset := Vector3.ZERO
 var dist_max := DIST_MAX
+## Camera profile (scripts/feel/profiles.gd, from the mode's move_profile): base FOV, how tight the pivot
+## follows, a few degrees wider at speed, and (platformer) a pivot that leads your travel and sinks while you
+## fall. Rotation is never smoothed in any profile; only these positions and the FOV ease. Party: as before.
+var _body_prev := Vector3.INF
+var _body_v := Vector3.ZERO   # your body's drawn velocity, smoothed
+var _lead := Vector3.ZERO
+var _drop := 0.0
+var _sfov := 0.0
 
 
 func _ready() -> void:
@@ -92,6 +101,10 @@ func reset_for(mode) -> void:
 	_sh = Vector2.ZERO
 	_zm = 0.0
 	focus_offset = Vector3.ZERO
+	_body_prev = Vector3.INF
+	_lead = Vector3.ZERO
+	_drop = 0.0
+	_sfov = 0.0
 	# a mode's own "watch a teammate" (Deadline's bled-out view) ends with the mode: back on your own body.
 	# A spectator's follow target is kept (spectator.gd sets it again every frame anyway).
 	if not Net.spectating:
@@ -142,10 +155,14 @@ func _process(dt: float) -> void:
 	var me = game.players_by_peer.get(watch_peer if watch_peer != 0 else Net.my_id()) if connected else null   # (not after a disconnect)
 	var focus: Vector3 = game.mode.cam_focus
 	var excl: Array = []
+	var pc: Dictionary = Profiles.cam(game.mode)
 	if me != null and is_instance_valid(me):
-		focus = Interp.drawn_pos(me) + Vector3.UP * (0.9 + UP_RAISE * _up())
+		var bp: Vector3 = Interp.drawn_pos(me)
+		focus = bp + Vector3.UP * (0.9 + UP_RAISE * _up())
 		excl.append(me.get_rid())
 		var v = _vehicle_of(me)
+		_profile_follow(bp, pc, v == null, dt)
+		focus += _lead + Vector3.DOWN * _drop
 		if v != null:
 			excl.append(v.get_rid())
 			# Chase cam: drift behind the vehicle unless you're looking around. A mode can run its own
@@ -165,7 +182,7 @@ func _process(dt: float) -> void:
 	arm.clear_excluded_objects()
 	for r in excl:
 		arm.add_excluded_object(r)
-	global_position = global_position.lerp(focus, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(focus) < 12.0 else focus
+	global_position = global_position.lerp(focus, 1.0 - exp(-float(pc.follow) * dt)) if global_position.distance_to(focus) < 12.0 else focus
 	if cam_room.size != Vector3.ZERO:
 		global_position = room_clamp(global_position, cam_room, ROOM_MARGIN)
 	if override_xf != null:
@@ -198,12 +215,30 @@ func _process(dt: float) -> void:
 		arm.position = global_basis.inverse() * side.normalized() * minf(room, _sh.length())
 	else:
 		arm.position = Vector3.ZERO
-	cam.fov = (62.0 + extra_fov) * lerpf(1.0, zoom_fov, _zm)
+	cam.fov = (float(pc.fov) + extra_fov + _sfov) * lerpf(1.0, zoom_fov, _zm)
 	var want := dist * lerpf(1.0, UP_SHORTEN, _up()) * lerpf(1.0, 0.72, _zm)
 	# Scenery with no collider (the houses and trees round a level, Build.cam_block) stops the arm too.
 	arm.spring_length = Build.cam_clear(arm.global_position, arm.global_basis.z.normalized(), want)
 	if cam_room.size != Vector3.ZERO:
 		arm.spring_length = minf(arm.spring_length, room_exit(arm.global_position, arm.global_basis.z.normalized(), cam_room, ROOM_MARGIN))
+
+
+## The profile's moving parts (on foot only; party has none of them): the body's drawn velocity, the lead
+## ahead of travel (platformer), the drop while falling (platformer) and the speed FOV (sprinting, sliding).
+func _profile_follow(bp: Vector3, pc: Dictionary, on_foot: bool, dt: float) -> void:
+	if _body_prev == Vector3.INF or bp.distance_to(_body_prev) > 3.0 or dt <= 0.0:
+		_body_prev = bp   # (first frame, or a teleport: no velocity spike)
+		return
+	_body_v = _body_v.lerp((bp - _body_prev) / dt, 1.0 - exp(-10.0 * dt))
+	_body_prev = bp
+	var hv := Vector3(_body_v.x, 0, _body_v.z)
+	var lead_want := hv * 0.15 if on_foot else Vector3.ZERO
+	_lead = _lead.lerp(lead_want.limit_length(float(pc.lead)), 1.0 - exp(-4.0 * dt))
+	var fall := clampf((-_body_v.y - 2.0) / 6.0, 0.0, 1.0) if on_foot else 0.0
+	_drop = lerpf(_drop, float(pc.fall_drop) * fall, 1.0 - exp(-4.0 * dt))
+	var walk := float(Profiles.move(game.mode).walk)
+	var fast := clampf((hv.length() - walk * 1.1) / (walk * 0.25), 0.0, 1.0) if on_foot else 0.0
+	_sfov = lerpf(_sfov, float(pc.speed_fov) * fast, 1.0 - exp(-6.0 * dt))
 
 
 const ROOM_MARGIN := 0.35   # the camera keeps this far inside a mode's cam_bounds room (its sphere is 0.25)
@@ -230,6 +265,14 @@ static func room_exit(o: Vector3, d: Vector3, box: AABB, m: float) -> float:
 ## 0 at level or below, 1 looking up at PITCH_MAX.
 func _up() -> float:
 	return clampf(pitch / PITCH_MAX, 0.0, 1.0)
+
+
+## Aim down sights on the caller's own curve (the shooters' weapon classes, scripts/feel/weapon_feel.gd): zoom
+## 0..1 this frame, used as is (the rig doesn't ease it a second time). The camera profile's speed FOV adds on
+## top and is multiplied down with it like the base FOV.
+func zoom_now(z: float) -> void:
+	zoom = clampf(z, 0.0, 1.0)
+	_zm = zoom
 
 
 ## Labs and bots: [camera position, aim] this rig gives following a body at `body_pos` (open ground: no

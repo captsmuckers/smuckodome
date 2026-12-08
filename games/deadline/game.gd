@@ -52,6 +52,7 @@ const META := {
 }
 
 const Floor = preload("res://games/deadline/floor.gd")
+const Profiles = preload("res://scripts/feel/profiles.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
 const Crowd = preload("res://games/deadline/crowd.gd")
 const Grid = preload("res://games/deadline/grid.gd")
@@ -249,8 +250,10 @@ func _init() -> void:
 	title = "DEADLINE"
 	# third person, over the shoulder (owner, 2026-12-05: "not the top down view"): a short arm, nearly level;
 	# _ads_cam sets the shoulder offset every frame and cam_bounds keeps the camera under the ceilings
-	cam_dist = 2.1     # (2026-12-05 v2: The Division 2 framing: close, the body in the lower-left third)
-	cam_pitch = -5.0
+	# (2026-12-05 v2: The Division 2 framing: close, the body in the lower-left third: the shooter camera row)
+	move_profile = "shooter"   # crisp starts / stops, faces the aim, strafe / backpedal speeds (scripts/feel/profiles.gd)
+	cam_dist = float(Profiles.CAM.shooter.dist)
+	cam_pitch = float(Profiles.CAM.shooter.pitch)
 	spawn_center = Floor.START
 	kill_y = -8.0
 	allow_place = true
@@ -1264,7 +1267,7 @@ func _players_tick(dt: float) -> void:
 ## back in ads_out (weapon_feel.gd CLASSES): the spread and the kick shrink with it, the client's view zooms
 ## on the same curve. Aiming or firing ends a sprint: {sprint}'s bit is masked off the body (button_mask)
 ## while you aim and for a moment after a shot, so the run stops and the gun comes up.
-const ADS_SPEED := 0.6
+const ADS_SPEED: float = Profiles.MOVE.shooter.ads
 func _ads_tick(p, s: Dictionary, b: int, dt := 0.0) -> void:
 	var ads: bool = (b & ADS_BIT) != 0 and p.grab_target == null and p.knocked <= 0.0 and p.vehicle == null
 	s.ads = ads
@@ -5913,8 +5916,8 @@ var _swap_was := false
 ## (The Division 2 reference, owner 2026-12-05: well off the right shoulder at about head height, so the
 ## body sits lower-left and the crosshair is clear of it; a slightly narrower view. Low enough for the
 ## 2.6 m office ceilings: cam_bounds keeps the camera under them, the arm pushes in near walls.)
-const SHOULDER := Vector2(0.78, -0.22)
-const SHOULDER_ADS := Vector2(0.95, -0.1)
+const SHOULDER: Vector2 = Profiles.CAM.shooter.shoulder
+const SHOULDER_ADS: Vector2 = Profiles.CAM.shooter.shoulder_ads
 const FOV_TRIM := -8.0          # degrees off the rig's 62
 func _ads_cam(me: Array) -> void:
 	var rig = game.rig
@@ -5946,8 +5949,7 @@ func _ads_cam(me: Array) -> void:
 	# server's spread uses; its own blend is set too, so the rig doesn't ease it a second time)
 	var wn: String = _WKEYS[int((me[13] as Array)[0]) % 100] if int((me[13] as Array)[0]) >= 0 else ""
 	rig.zoom_fov = float(ADS_ZOOM.get(wn, 0.68))
-	rig.zoom = float(_g.get("ads", 1.0 if on else 0.0)) if st == UP else 0.0
-	rig.set("_zm", rig.zoom)
+	rig.zoom_now(float(_g.get("ads", 1.0 if on else 0.0)) if st == UP else 0.0)
 	if on:
 		rig.shoulder = Vector2(SHOULDER_ADS.x * _side, SHOULDER_ADS.y)
 	else:

@@ -25,6 +25,9 @@ var cam_fixed := false
 var cam_dist := 7.5
 var cam_pitch := -22.0
 var cam_yaw := 0.0
+## Movement + camera profile (scripts/feel/profiles.gd): "party" (default: the body as it always was),
+## "shooter" or "platformer". Set it in _init; every peer reads it (server body, client camera).
+var move_profile := "party"
 var cam_focus := Vector3.ZERO
 var spawn_center := Vector3(0, 1.5, 0)
 var time_left := -1.0
