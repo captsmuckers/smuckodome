@@ -66,8 +66,8 @@ func bcast(method: String, args: Array) -> void:
 	if not Net.dedicated:
 		callv(method, args)
 	var peers := multiplayer.get_peers()
-	for pid in Net.players.keys():
-		if pid != 1 and peers.has(pid) and _peer_ok(pid):
+	for pid in Net.audience():
+		if pid != 1 and peers.has(pid) and _peer_ok(pid) and (Net.players.has(pid) or _spec_ok(pid)):
 			callv("rpc_id", [pid, method] + args)
 
 
@@ -84,6 +84,12 @@ func to_peer(pid: int, method: String, args: Array) -> void:
 ## nodes only on the clients down there (casino.gd, casino/table.gd and casino/buttons.gd: casino_area.gd).
 func _peer_ok(_pid: int) -> bool:
 	return true
+
+
+## Do spectators (not in Net.players) get this part's broadcasts too? The yard's parts: no, as always. The
+## casino's nodes: the ones that built it to watch someone down there (casino_area.gd s_ready).
+func _spec_ok(_pid: int) -> bool:
+	return false
 
 
 ## A sound for everyone (no visual).

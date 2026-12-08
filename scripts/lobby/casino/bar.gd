@@ -903,11 +903,27 @@ func teardown() -> void:
 	for pid in buzz:
 		if level_of(pid) >= 3:
 			ids.append(pid)
+	# Only the bodies the bar changed (a drink's mods, moon milk's low gravity): since 2026-12-05 this also runs
+	# mid-lobby when SMUCKO'S closes, and it used to reset everyone in the yard (v0.25.2 review).
 	for p in mode.players():
-		p.mods = {}
-		p.gravity_scale = 1.0
+		var pid: int = p.peer_id
+		if buzz.has(pid) or _lvl.has(pid):
+			p.mods = {}
+		if floaty.has(pid):
+			p.gravity_scale = 1.0
 	buzz.clear()
-	if not ids.is_empty() and game != null:
+	_lvl.clear()
+	floaty.clear()
+	# The hangover is for the next match: not when the casino just closes with the yard still up (casino_area.gd
+	# _free sets mode.casino to null first), and only one (closes used to stack them)
+	var closing: bool = mode != null and is_instance_valid(mode) and mode.get("casino") == null
+	if not ids.is_empty() and game != null and not closing:
+		var old = game.get_node_or_null("CasinoHangover")
+		if old != null and not old.is_queued_for_deletion():
+			for pid in ids:
+				if not old.ids.has(pid):
+					old.ids.append(pid)
+			return
 		var h := Hangover.new()
 		h.name = "CasinoHangover"
 		h.game = game

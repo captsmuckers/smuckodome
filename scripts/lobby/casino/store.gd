@@ -9,6 +9,8 @@ extends RefCounted
 ##   hot      the High Rollers board's latest callout, and until when (unix time)
 ##   derby    the Snail Derby's tally (races run, wins per snail) and the next race number
 ##   night    the night's High Rollers rows (the file casino/chips.gd writes is the real copy; this saves a reload)
+##   jackpot  the slots' progressive pot (slots.gd: read in server_start, written on every bet and win; -1 = never
+##            built yet, the seed). It is the players' 3% cuts, so it must not reset when the room closes.
 ## Chips themselves never live here: they are in the server wallets (Net._wallets, saved to the wallet files),
 ## and a bet's chips sit in the Casino node's escrow only while a table holds them. casino.gd teardown() pays
 ## every escrow back (or settles it) before the node goes.
@@ -19,5 +21,6 @@ static var hot := ""
 static var hot_until := 0.0
 static var derby := {}
 static var night := {}
+static var jackpot := -1
 static var builds := 0          # (labs) how many times the server built SMUCKO'S in this process
 static var teardowns := 0       # (labs) and freed it

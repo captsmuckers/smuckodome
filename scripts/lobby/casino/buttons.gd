@@ -89,6 +89,11 @@ func _peer_ok(pid: int) -> bool:
 	return a == null or a.peer_ok(pid)
 
 
+func _spec_ok(pid: int) -> bool:
+	var a = mode.get("casino_area") if mode != null else null
+	return a != null and a.loaded.has(pid)
+
+
 ## A pose for a button (or a label) on a face: +Y out of the face along `normal`, text reading up along
 ## `text_up` (on the face), +X to the text's right.
 static func face(pos: Vector3, normal: Vector3, text_up: Vector3) -> Transform3D:

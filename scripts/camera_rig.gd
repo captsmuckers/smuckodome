@@ -92,6 +92,10 @@ func reset_for(mode) -> void:
 	_sh = Vector2.ZERO
 	_zm = 0.0
 	focus_offset = Vector3.ZERO
+	# a mode's own "watch a teammate" (Deadline's bled-out view) ends with the mode: back on your own body.
+	# A spectator's follow target is kept (spectator.gd sets it again every frame anyway).
+	if not Net.spectating:
+		watch_peer = 0
 	dist_max = float(mode.get("cam_dist_max")) if mode.get("cam_dist_max") != null else DIST_MAX
 	dist = float(mode.get("cam_dist")) if mode.get("cam_dist") != null else 7.5
 	pitch = float(mode.get("cam_pitch")) if mode.get("cam_pitch") != null else -22.0

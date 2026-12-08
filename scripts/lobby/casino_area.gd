@@ -57,7 +57,9 @@ var _hold_t := -1.0            # > 0: the fade stays black (loading / unloading)
 var _load_in := -1             # frames until the build (so the black frame is on screen first)
 var _dying = null              # a casino we left, freed at _dying_t
 var _dying_t := 0.0
-var _ready_sent := false
+var _ready_t := 0.0             # > 0: seconds before s_ready goes again (resent every READY_RESEND until _ready_ok)
+var _ready_ok := false          # the server took my s_ready (_c_ready_ok)
+const READY_RESEND := 1.0
 var _chasers: Array = []
 var _arrow: Node3D = null
 var _chase_t := 0.0
@@ -360,6 +362,8 @@ func tick(dt: float) -> void:
 		if not Net.audience().has(pid):
 			_told.erase(pid)
 	for pid in loaded.keys():
+		if Net.spectators.has(pid) and not zones.is_empty():
+			continue   # (a spectator watching someone down there: until they say they've dropped it, s_unready)
 		if not zones.has(pid) or not Net.players.has(pid):
 			_unloaded(int(pid))
 	if not zones.is_empty() and c == null:
@@ -492,12 +496,30 @@ func s_ready() -> void:
 	if not multiplayer.is_server():
 		return
 	var pid := multiplayer.get_remote_sender_id()
-	if not zones.has(pid) or not Net.players.has(pid):
+	var watcher: bool = Net.spectators.has(pid) and not zones.is_empty()   # (a spectator watching someone inside)
+	if not watcher and (not zones.has(pid) or not Net.players.has(pid)):
 		return
 	var c = casino() if casino() != null else _make()
 	loaded[pid] = true
 	stats.ready += 1
 	c.forget_peer(pid)   # (its next _sync sends everything: on_join + my state)
+	to_any(pid, "_c_ready_ok", [])
+
+
+## Client -> server: a spectator's casino is gone (they watch someone in the yard now): no more table RPCs.
+@rpc("any_peer", "call_remote", "reliable")
+func s_unready() -> void:
+	if not multiplayer.is_server():
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	if Net.spectators.has(pid):
+		_unloaded(pid)
+
+
+## Server -> client: s_ready landed (the client stops resending it).
+@rpc("authority", "call_remote", "reliable")
+func _c_ready_ok() -> void:
+	_ready_ok = true
 
 
 # ------------------------------------------------------------------ world buttons (server)
@@ -606,7 +628,8 @@ func _process(dt: float) -> void:
 		if want and c == null and _load_in < 0 and _building == null:
 			_c_fade()
 			_load_in = 2   # (two frames: the black is on screen before the build starts)
-			_ready_sent = false
+			_ready_t = 0.0
+			_ready_ok = false
 		elif not want and c != null:
 			_leave_local(c)
 		elif not want and _building != null:
@@ -615,13 +638,19 @@ func _process(dt: float) -> void:
 			_load_in -= 1
 			if _load_in < 0 and viewer_in():
 				_make_async()
-				_ready_sent = false
+				_ready_t = 0.0
+				_ready_ok = false
 		if _building != null:
 			_build_some()
 			_hold_t = maxf(_hold_t, 0.5)   # (the fade stays black until it's built)
-		if want and casino() != null and not _ready_sent and zones.has(Net.my_id()):
-			_ready_sent = true
-			rpc_id(1, "s_ready")
+		# "my casino is built" (casino() is set once the last part is in): again every READY_RESEND s until the
+		# server says it took it (one dropped or early s_ready used to leave you in a casino that never got a
+		# table: v0.25.2 review). A spectator watching someone down there sends it too (they got an empty casino).
+		if want and casino() != null and not _ready_ok and (zones.has(Net.my_id()) or Net.spectating):
+			_ready_t -= dt
+			if _ready_t <= 0.0:
+				_ready_t = READY_RESEND
+				rpc_id(1, "s_ready")
 	if _dying != null:
 		_dying_t -= dt
 		if _dying_t <= 0.0:
@@ -647,6 +676,9 @@ func _process(dt: float) -> void:
 ## Back up the stairs: the casino goes from the screen and from processing now, from memory a moment later.
 func _leave_local(c) -> void:
 	mode.casino = null
+	_ready_ok = false
+	if Net.spectating and multiplayer.has_multiplayer_peer():
+		rpc_id(1, "s_unready")
 	c.visible = false
 	c.process_mode = Node.PROCESS_MODE_DISABLED
 	c.client_leave()
