@@ -9773,7 +9773,7 @@ func _lab_human(dt: float) -> void:
 	var p = game.players_by_peer[pid]
 	var s: Dictionary = pl[pid]
 	var si := int(_lab.si)
-	if si >= steps.size() or float(_lab.t) > 220.0:
+	if si >= steps.size() or (float(_lab.t) > 220.0 and Time.get_ticks_msec() > 220000):   # (wall clock too: --fixed-fps time runs ahead of the real client)
 		if si < steps.size():
 			f.append("timed out at %s (t %.0f, copier %s, box %s)" % [steps[si][0], float(_lab.t), str(copier.get("state")), str(box.get("state"))])
 		_lab_human_end()

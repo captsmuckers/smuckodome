@@ -2503,7 +2503,7 @@ func _lab_seed_tick(dt: float) -> void:
 		kids.append(OS.create_process(OS.get_executable_path(), args))
 		if i == 1:
 			_sn["late_t"] = _sn["t"]
-	if rep.size() >= 2 or float(_sn["t"]) > 300.0:
+	if rep.size() >= 2 or (float(_sn["t"]) > 300.0 and Time.get_ticks_msec() > 300000):   # (wall clock too: spawned clients load in real time)
 		for kid in kids:
 			if int(kid) > 0:
 				OS.kill(int(kid))
