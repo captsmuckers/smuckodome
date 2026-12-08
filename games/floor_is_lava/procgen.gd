@@ -1067,7 +1067,7 @@ func _thing(c: Ctx, rng: Seeded, what: String, cc: Vector2, sz: Vector2, top: fl
 				c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top * 0.5, cc.y), cl.darkened(0.35))
 				c.deco(Vector3(sz.x + 0.04, 0.06, sz.y + 0.04), Vector3(cc.x, top - 0.05, cc.y), cl.darkened(0.35))
 		"barrel":
-			c.recs.append({"f": "blk", "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "col": cl, "hide": true})
+			c.recs.append({"f": "blk", "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "col": cl, "hide": true, "v": "barrel"})
 			c.cyl(minf(sz.x, sz.y) * 0.5, top, Vector3(cc.x, top * 0.5, cc.y), cl)
 			c.cyl(minf(sz.x, sz.y) * 0.5 + 0.02, 0.06, Vector3(cc.x, top * 0.75, cc.y), cl.darkened(0.4))
 		"stack":
@@ -1415,6 +1415,7 @@ class Ctx:
 	var ext_b := Vector2(INF, -INF)
 	var home := "n"
 	var wall := "n"
+	var v := ""   # a look for the records made next (decor.gd: "car", "fridge", ...); never read by the generator
 	var m := 1.0
 	var du := 0.0
 	var db := 0.0
@@ -1517,7 +1518,13 @@ class Ctx:
 		var p := P(x, z)
 		var sz := Sz(w, d)
 		recs.append({"f": f, "x": p.x, "z": p.y, "w": sz.x, "d": sz.y, "top": top, "y0": y0, "col": col})
+		_look()
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
+
+	## (the tag `v` on the record just made, for decor.gd)
+	func _look() -> void:
+		if v != "":
+			recs[recs.size() - 1]["v"] = v
 
 	# ---- building blocks (native coordinates, y local to the floor; the same as game.gd's builders)
 	func blk(x: float, z: float, w: float, d: float, top: float, col: Color, y0 := 0.0) -> void:
@@ -1543,6 +1550,7 @@ class Ctx:
 		var p := P(c.x, c.z)
 		var n := V(r[1])
 		recs.append({"f": "wshelf", "c": Vector3(p.x, 0, p.y), "n": n, "w": w, "d": d, "top": top, "col": col})
+		_look()
 		var sz := Sz(w if ax else d, d if ax else w)
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
 
@@ -1556,6 +1564,7 @@ class Ctx:
 		var p := P(c.x, c.z)
 		var sz := Sz(size.x, size.z)
 		recs.append({"f": f, "size": Vector3(sz.x, size.y, sz.y), "c": Vector3(p.x, c.y, p.y), "col": col})
+		_look()
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
 
 	## A cylinder (looks only). rot (90, 0, 0) = lying along z (natively); turned with the piece.
@@ -1565,6 +1574,7 @@ class Ctx:
 		if swap and rot == Vector3(90, 0, 0):
 			rr = Vector3(0, 0, 90)
 		recs.append({"f": "cyl", "r": r, "h": h, "c": Vector3(p.x, c.y, p.y), "col": col, "rot": rr})
+		_look()
 
 	func ladder(at: Vector3, n: Vector3, y0: float, col: Color, y1 := FH + 0.3) -> void:
 		var p := P(at.x, at.z)
@@ -1763,11 +1773,19 @@ const G_RED := Color(0.78, 0.16, 0.14)
 
 ## Workbench -> tool cabinet -> pallet rack -> a ladder up the wall into the hatch (classic route A).
 func _r_garage_rack(c: Ctx) -> void:
+	c.v = "workbench"
 	c.blk(-6.0, -6.9, 3.0, 1.2, 1.0, WOOD)
+	c.v = ""
+	c.v = "pegboard"
 	c.deco(Vector3(3.0, 1.6, 0.05), Vector3(-6.0, 2.2, -Ctx.HZ + 0.06), Color(0.75, 0.62, 0.42))
+	c.v = ""
+	c.v = "toolchest"
 	c.blk(-8.2, -6.95, 1.2, 1.1, 2.6, G_RED)
+	c.v = ""
 	c.plat(-10.8, -6.0, 3.0, 3.0, 4.4, G_METAL)
+	c.v = "crate"
 	c.solid(Vector3(1.0, 0.9, 1.0), Vector3(-11.4, 4.85, -5.2), Color(0.75, 0.6, 0.4))
+	c.v = ""
 	c.hatch(-10.6, -6.8, 1.6, 1.4)
 	var x := c.x_ladder("n", 4.4, 4.4, G_METAL)
 	c.route([c.go(-6.0, 1.0, -6.6), c.go(-8.2, 2.6, -6.8), c.go(-10.0, 4.4, -6.3), x])
@@ -1775,11 +1793,17 @@ func _r_garage_rack(c: Ctx) -> void:
 
 ## The car -> two hanging storage lofts -> the rope in the hatch (classic route B).
 func _r_garage_car(c: Ctx) -> void:
+	c.v = "car"
 	c.blk(-5.8, -2.0, 4.4, 2.0, 1.1, G_RED, 0.3)
+	c.v = ""
+	c.v = "carcab"
 	c.blk(-5.8, -2.0, 2.2, 1.8, 1.7, Color(0.7, 0.82, 0.92), 1.1)
+	c.v = ""
+	c.v = "wheel"
 	for wx in [-7.2, -4.4]:
 		for wz in [-2.9, -1.1]:
 			c.cyl(0.34, 0.26, Vector3(wx, 0.34, wz), Color(0.1, 0.1, 0.1), Vector3(90, 0, 0))
+	c.v = ""
 	c.hang(-2.6, -2.0, 3.0, 2.0, 3.4, WOOD)
 	c.hang(0.95, -2.0, 2.9, 2.0, 5.0, WOOD)
 	c.hatch(3.4, -2.0, 1.6, 1.6)
@@ -1790,9 +1814,15 @@ func _r_garage_car(c: Ctx) -> void:
 ## Tyres -> steel shelving -> the drain pipe -> a hung shelf under the hatch (classic route C; the shelf
 ## hangs on chains now, so it stands anywhere).
 func _r_garage_pipe(c: Ctx) -> void:
+	c.v = "tires"
 	c.blk(6.0, 6.2, 1.0, 1.0, 1.0, Color(0.12, 0.12, 0.13))
+	c.v = ""
+	c.v = "rack"
 	c.blk(7.8, 6.6, 1.6, 1.0, 2.6, G_METAL)
+	c.v = ""
+	c.v = "rack"
 	c.blk(9.9, 6.6, 1.6, 1.0, 4.4, G_METAL)
+	c.v = ""
 	c.rope(11.3, 5.5, 4.2, Ctx.TOPP + 0.3, true)
 	c.hang(11.3, 4.1, 2.4, 1.8, Ctx.TOPP, G_METAL)
 	c.hatch(10.9, 4.0, 1.4, 1.6)
@@ -1802,9 +1832,15 @@ func _r_garage_pipe(c: Ctx) -> void:
 
 ## (new) Workbench -> steel cabinet -> a wall storage loft -> pegboard holds sideways into the hatch.
 func _r_garage_loft(c: Ctx) -> void:
+	c.v = "workbench"
 	c.blk(4.5, -6.9, 2.4, 1.2, 1.0, WOOD)
+	c.v = ""
+	c.v = "pegboard"
 	c.deco(Vector3(2.4, 1.2, 0.05), Vector3(4.5, 2.0, -Ctx.HZ + 0.06), Color(0.75, 0.62, 0.42))
+	c.v = ""
+	c.v = "toolchest"
 	c.blk(2.6, -7.0, 1.2, 1.0, 2.6, G_METAL)
+	c.v = ""
 	c.wshelf("n", 0.6, 2.0, 1.2, 4.2, WOOD)
 	c.hatch(-2.0, -6.8, 1.6, 1.4)
 	var x := c.x_holds("n", 3.0, -0.8, 3.9, 4.2, Vector2(-0.2, -7.0), Color(0.7, 0.58, 0.4))
@@ -1814,7 +1850,9 @@ func _r_garage_loft(c: Ctx) -> void:
 func _d_garage_paint(c: Ctx) -> void:
 	c.ladder(Vector3(-Ctx.HX + 0.05, 0, 1.6), Vector3(1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.3)
 	c.wshelf("w", 3.0, 1.6, 0.9, 4.0, WOOD)
+	c.v = "paint"
 	c.deco(Vector3(0.5, 0.4, 1.0), Vector3(-12.1, 4.2, 3.0), Color(0.3, 0.5, 0.8))
+	c.v = ""
 	c.decoy("paint shelf", Vector3(-12.0, 4.0, 3.0))
 
 
@@ -1830,7 +1868,9 @@ func _d_garage_peg(c: Ctx) -> void:
 
 
 func _d_garage_heater(c: Ctx) -> void:
+	c.v = "heater"
 	c.blk(-11.6, 6.6, 1.1, 1.1, 2.2, WHITE)
+	c.v = ""
 	c.rope(-11.6, 6.6, 2.2, 6.4, true)
 	c.decoy("flue pipe", Vector3(-11.6, 6.4, 6.6))
 
@@ -1842,12 +1882,22 @@ const K_TOP := Color(0.35, 0.35, 0.38)
 
 ## Counter -> pantry -> upper cabinets (a gap) -> the top shelf under the hatch (classic A).
 func _r_kitchen_cab(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(-7.9, -7.0, 1.8, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(1.8, 0.05, 1.0), Vector3(-7.9, 1.02, -7.0), K_TOP)
+	c.v = "pantry"
 	c.blk(-6.4, -7.0, 1.2, 1.0, 2.6, K_CAB)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-5.1, -7.15, 1.4, 0.7, 4.2, K_CAB, 3.6)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-2.6, -7.15, 1.6, 0.7, 5.6, K_CAB, 5.0)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-0.2, -6.9, 2.0, 1.2, Ctx.TOPP, K_CAB, Ctx.TOPP - 0.3)
+	c.v = ""
 	c.hatch(-0.2, -6.8, 1.6, 1.4)
 	c.route([c.go(-7.9, 1.0, -7.0), c.go(-6.4, 2.6, -7.0), c.go(-5.1, 4.2, -7.15), c.jp(-2.6, 5.6, -7.15),
 		c.go(-0.2, Ctx.TOPP, -6.9), c.up(-0.2, -5.2)])
@@ -1856,7 +1906,9 @@ func _r_kitchen_cab(c: Ctx) -> void:
 ## Bench -> china hutch -> tile climbing wall sideways into the hatch (classic B).
 func _r_kitchen_hutch(c: Ctx) -> void:
 	c.blk(-10.2, 4.4, 1.4, 0.8, 1.0, WOOD)
+	c.v = "hutch"
 	c.blk(-11.8, 4.4, 1.4, 1.6, 2.4, DARK_WOOD)
+	c.v = ""
 	c.hatch(-11.9, 1.5, 1.2, 1.6)
 	var x := c.x_holds("w", 4.0, 1.2, 3.4, 2.4, Vector2(-11.8, 4.4), K_TILE)
 	c.route([c.go(-10.2, 1.0, 4.4), c.go(-11.6, 2.4, 4.4), x])
@@ -1864,12 +1916,20 @@ func _r_kitchen_hutch(c: Ctx) -> void:
 
 ## The island -> baker's rack -> the hanging pot rack -> the chain in the hatch (classic C).
 func _r_kitchen_pots(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(2.5, 5.0, 4.0, 2.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(4.1, 0.06, 2.1), Vector3(2.5, 1.03, 5.0), K_TOP)
+	c.v = "rack"
 	c.blk(5.4, 6.2, 1.2, 1.2, 2.6, Color(0.2, 0.2, 0.22))
+	c.v = ""
+	c.v = "potrack"
 	c.hang(7.4, 5.8, 2.0, 1.6, 4.2, Color(0.55, 0.35, 0.2))
+	c.v = ""
+	c.v = "pot"
 	for i in 3:
 		c.cyl(0.18, 0.2, Vector3(6.8 + i * 0.6, 3.8, 5.8), Color(0.75, 0.45, 0.25))
+	c.v = ""
 	c.hatch(6.0, 3.5, 1.6, 1.6)
 	var x := c.x_rope(5.0, 4.2)
 	c.route([c.go(3.8, 1.0, 5.0), c.go(5.4, 2.6, 6.2), c.go(7.2, 4.2, 5.8), x])
@@ -1877,39 +1937,59 @@ func _r_kitchen_pots(c: Ctx) -> void:
 
 ## (new) Counter -> the fridge -> the pantry tower -> an upper cabinet (a gap) -> a jump to the ladder.
 func _r_kitchen_fridge(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(4.0, -7.0, 2.0, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(2.0, 0.05, 1.0), Vector3(4.0, 1.02, -7.0), K_TOP)
+	c.v = "fridge"
 	c.blk(6.0, -6.95, 1.4, 1.1, 2.4, WHITE)                                           # fridge
+	c.v = ""
 	c.deco(Vector3(0.06, 0.9, 0.06), Vector3(5.5, 1.4, -6.37), Color(0.6, 0.6, 0.62))   # its handle
+	c.v = "pantry"
 	c.blk(7.6, -7.0, 1.0, 1.0, 4.0, K_CAB)                                            # pantry tower
+	c.v = ""
+	c.v = "upper"
 	c.blk(9.6, -7.15, 1.4, 0.7, 5.4, K_CAB, 4.8)                                      # upper cabinet
+	c.v = ""
 	c.hatch(11.6, -6.8, 1.4, 1.4)
 	var x := c.x_ladder("n", 5.6, 5.4, Color(0.8, 0.8, 0.82))
 	c.route([c.go(4.0, 1.0, -7.0), c.go(6.0, 2.4, -6.95), c.go(7.6, 4.0, -7.0), c.jp(9.6, 5.4, -7.15), x])
 
 
 func _d_kitchen_tall(c: Ctx) -> void:
+	c.v = "pantry"
 	c.blk(12.0, -3.5, 1.0, 3.0, 3.5, K_CAB)
+	c.v = ""
 	c.ladder(Vector3(11.5, 0, -3.5), Vector3(-1, 0, 0), 0.0, Color(0.8, 0.8, 0.82), 3.8)
 	c.decoy("cabinet top", Vector3(12.0, 3.5, -3.5))
 
 
 func _d_kitchen_hood(c: Ctx) -> void:
+	c.v = "stove"
 	c.blk(9.0, -6.9, 1.4, 1.2, 1.0, Color(0.2, 0.2, 0.22))
+	c.v = ""
+	c.v = "hood"
 	c.blk(9.0, -7.1, 1.6, 0.8, 2.8, Color(0.75, 0.75, 0.78), 2.2)
+	c.v = ""
 	c.rope(9.0, -7.2, 2.8, 7.5, true)
 	c.decoy("hood duct", Vector3(9.0, 7.5, -7.2))
 
 
 func _d_kitchen_pendants(c: Ctx) -> void:
+	c.v = "pendant"
 	c.hang(-1.2, 2.5, 0.9, 0.9, 2.9, Color(0.95, 0.85, 0.5))
+	c.v = ""
+	c.v = "pendant"
 	c.hang(-3.5, 2.0, 0.9, 0.9, 4.4, Color(0.95, 0.85, 0.5))
+	c.v = ""
 	c.decoy("pendant lamp", Vector3(-3.5, 4.4, 2.0))
 
 
 ## (new) Open shelving: a step ladder up to the top shelf (spices and nothing else).
 func _d_kitchen_shelves(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(0.0, -7.0, 2.0, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(2.0, 0.05, 1.0), Vector3(0.0, 1.02, -7.0), K_TOP)
 	c.wshelf("n", 0.0, 2.0, 0.6, 2.6, WOOD)
 	c.wshelf("n", 0.0, 2.0, 0.6, 4.1, WOOD)
@@ -1918,7 +1998,9 @@ func _d_kitchen_shelves(c: Ctx) -> void:
 
 
 func _p_kitchen_fridge(c: Ctx) -> void:
+	c.v = "fridge"
 	c.solid(Vector3(1.6, 3.4, 1.4), Vector3(-8.5, 1.7, -6.8), WHITE)   # the big fridge (nothing on it)
+	c.v = ""
 
 
 # ---- KIDS' ROOM
@@ -1926,9 +2008,15 @@ const TOY := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0
 
 ## Toy chest -> bunk -> top bunk -> the ladder up the wall (classic A).
 func _r_kids_bunk(c: Ctx) -> void:
+	c.v = "toychest"
 	c.blk(9.1, -0.3, 1.0, 1.0, 0.8, TOY[1])
+	c.v = ""
+	c.v = "bunk"
 	c.plat(11.15, -0.6, 2.7, 2.0, 2.2, Color(0.95, 0.6, 0.5))
+	c.v = ""
+	c.v = "bunk"
 	c.plat(11.4, -3.7, 2.2, 2.6, 4.0, Color(0.5, 0.75, 0.95))
+	c.v = ""
 	c.deco(Vector3(2.0, 0.25, 2.4), Vector3(11.4, 4.12, -3.7), Color(0.95, 0.95, 0.85))
 	c.hatch(11.9, -3.6, 1.2, 1.6)
 	var x := c.x_ladder("e", 4.0, 4.0, WOOD)
@@ -1947,8 +2035,12 @@ func _r_kids_blocks(c: Ctx) -> void:
 
 ## Dresser -> wardrobe -> the climbing frame -> the rope in the hatch (classic C).
 func _r_kids_frame(c: Ctx) -> void:
+	c.v = "dresser"
 	c.blk(5.5, -7.1, 1.8, 0.8, 1.2, Color(0.95, 0.95, 0.9))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(3.5, -7.0, 1.8, 1.0, 2.8, Color(0.6, 0.8, 0.6))
+	c.v = ""
 	c.plat(2.5, -5.6, 1.8, 1.2, 4.4, TOY[0])
 	c.hatch(2.5, -4.0, 1.4, 1.4)
 	var x := c.x_rope(5.2, 4.4)
@@ -1957,9 +2049,15 @@ func _r_kids_frame(c: Ctx) -> void:
 
 ## (new) Beanbag -> desk -> toy shelf -> the kids' climbing wall sideways into the hatch.
 func _r_kids_wall(c: Ctx) -> void:
+	c.v = "beanbag"
 	c.blk(-9.8, -4.0, 1.0, 1.0, 0.6, Color(0.95, 0.6, 0.25))                           # beanbag
+	c.v = ""
+	c.v = "desk"
 	c.blk(-11.7, -4.0, 1.6, 1.4, 1.2, Color(0.95, 0.95, 0.9))                          # desk
+	c.v = ""
+	c.v = "toyshelf"
 	c.blk(-12.0, -6.0, 1.0, 1.4, 2.8, TOY[2])                                          # toy shelf
+	c.v = ""
 	c.hatch(-11.9, -3.0, 1.2, 1.4)
 	var x := c.x_holds("w", 4.0, -1.5, 3.4, 2.8, Vector2(-12.0, -5.8), Color(0.6, 0.85, 0.95))
 	c.route([c.go(-9.8, 0.6, -4.0), c.go(-11.7, 1.2, -4.0), c.go(-12.0, 2.8, -5.8), x])
@@ -1967,12 +2065,16 @@ func _r_kids_wall(c: Ctx) -> void:
 
 func _d_kids_swing(c: Ctx) -> void:
 	c.rope(-8.0, -2.0, 1.0, 6.0)
+	c.v = "swing"
 	c.deco(Vector3(0.9, 0.08, 0.35), Vector3(-8.0, 1.0, -2.0), TOY[0])
+	c.v = ""
 	c.decoy("swing rope", Vector3(-8.0, 6.0, -2.0))
 
 
 func _d_kids_bookshelf(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(-12.0, -4.5, 1.0, 3.0, 4.6, Color(0.95, 0.85, 0.5))
+	c.v = ""
 	c.ladder(Vector3(-11.5, 0, -4.5), Vector3(1, 0, 0), 0.0, WOOD, 4.9)
 	c.decoy("bookshelf top", Vector3(-12.0, 4.6, -4.5))
 
@@ -1995,12 +2097,18 @@ const L_APPL := Color(0.95, 0.96, 0.97)
 
 ## Washer -> washer + dryer -> wall shelves (a gap) -> the top shelf under the hatch (classic A).
 func _r_laundry_shelves(c: Ctx) -> void:
+	c.v = "washer"
 	c.blk(-2.3, -7.05, 1.0, 0.9, 1.0, L_APPL)
+	c.v = ""
+	c.v = "washerdryer"
 	c.blk(-3.5, -7.05, 1.0, 0.9, 2.6, L_APPL)
+	c.v = ""
 	c.deco(Vector3(0.6, 0.6, 0.05), Vector3(-3.5, 1.9, -6.58), Color(0.3, 0.35, 0.4))
 	c.wshelf("n", -5.3, 1.8, 0.8, 4.2, WOOD)
 	c.wshelf("n", -7.3, 0.8, 0.8, 5.6, WOOD)
+	c.v = "upper"
 	c.blk(-9.0, -6.9, 1.8, 1.2, Ctx.TOPP, WOOD, Ctx.TOPP - 0.25)
+	c.v = ""
 	c.hatch(-9.0, -6.8, 1.6, 1.4)
 	c.route([c.go(-2.3, 1.0, -7.0), c.go(-3.5, 2.6, -7.0), c.go(-5.3, 4.2, -7.1), c.jp(-7.3, 5.6, -7.1),
 		c.go(-9.0, Ctx.TOPP, -6.8), c.up(-9.0, -5.2)])
@@ -2008,13 +2116,19 @@ func _r_laundry_shelves(c: Ctx) -> void:
 
 ## Sink -> tall cabinet -> the drying loft -> its ladder up into the hatch (classic B).
 func _r_laundry_loft(c: Ctx) -> void:
+	c.v = "sink"
 	c.blk(8.2, 7.05, 1.6, 0.9, 1.0, L_APPL)
+	c.v = ""
+	c.v = "cupboard"
 	c.blk(6.6, 7.0, 1.2, 1.0, 2.6, Color(0.7, 0.85, 0.85))
+	c.v = ""
 	c.plat(4.0, 6.65, 2.4, 1.7, 4.2, WOOD)
 	c.deco(Vector3(2.6, 0.03, 0.03), Vector3(3.9, 3.58, 5.9), WHITE)   # the washing line
 	var wc := [Color(0.95, 0.5, 0.5), Color(0.5, 0.7, 0.95), WHITE, Color(0.95, 0.85, 0.4)]
+	c.v = "clothes"
 	for i in 4:
 		c.deco(Vector3(0.5, 0.7, 0.04), Vector3(3.0 + i * 0.6, 3.2, 5.9), wc[i])
+	c.v = ""
 	c.hatch(4.0, 6.8, 1.6, 1.4)
 	var x := c.x_ladder("s", 4.2, 4.2, Color(0.7, 0.7, 0.72))
 	c.route([c.go(8.2, 1.0, 7.0), c.go(6.6, 2.6, 7.0), c.go(4.9, 4.2, 6.4), x])
@@ -2022,8 +2136,12 @@ func _r_laundry_loft(c: Ctx) -> void:
 
 ## Laundry baskets -> the boiler -> the drain pipe through the hatch (classic C).
 func _r_laundry_boiler(c: Ctx) -> void:
+	c.v = "basket"
 	c.blk(6.0, 4.4, 1.0, 1.0, 1.0, Color(0.85, 0.85, 0.9))
+	c.v = ""
+	c.v = "boiler"
 	c.blk(7.5, 2.7, 1.4, 1.4, 2.4, Color(0.75, 0.3, 0.2))
+	c.v = ""
 	c.hatch(9.0, 1.0, 1.4, 1.4)
 	var x := c.x_rope(4.2, 2.4, true)
 	c.route([c.go(6.0, 1.0, 4.4), c.go(7.5, 2.4, 2.7), x])
@@ -2031,8 +2149,12 @@ func _r_laundry_boiler(c: Ctx) -> void:
 
 ## (new) Folding table -> stacked dryers -> a shelf -> tiled holds sideways into the hatch.
 func _r_laundry_tiles(c: Ctx) -> void:
+	c.v = "foldtable"
 	c.blk(10.8, 3.0, 1.2, 2.4, 1.0, WHITE)                                             # folding table
+	c.v = ""
+	c.v = "washerdryer"
 	c.blk(11.9, 0.8, 1.2, 1.0, 2.6, L_APPL)                                            # stacked dryers
+	c.v = ""
 	c.deco(Vector3(0.05, 0.6, 0.6), Vector3(11.28, 1.9, 0.8), Color(0.3, 0.35, 0.4))
 	c.wshelf("e", -1.4, 1.6, 0.8, 4.2, WOOD)
 	c.hatch(11.9, -4.0, 1.2, 1.6)
@@ -2042,12 +2164,16 @@ func _r_laundry_tiles(c: Ctx) -> void:
 
 func _d_laundry_sheet(c: Ctx) -> void:
 	c.rope(-10.0, 0.0, 1.6, 6.5)
+	c.v = "sheet"
 	c.deco(Vector3(1.2, 2.0, 0.05), Vector3(-10.0, 4.0, 0.15), Color(0.95, 0.95, 1.0))
+	c.v = ""
 	c.decoy("bed-sheet rope", Vector3(-10.0, 6.5, 0.0))
 
 
 func _d_laundry_corner(c: Ctx) -> void:
+	c.v = "shelving"
 	c.blk(12.1, -6.75, 0.8, 1.5, 4.6, Color(0.7, 0.85, 0.85))
+	c.v = ""
 	c.ladder(Vector3(11.7, 0, -6.75), Vector3(-1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.9)
 	c.decoy("corner shelving", Vector3(12.1, 4.6, -6.75))
 
@@ -2060,7 +2186,9 @@ func _d_laundry_det(c: Ctx) -> void:
 
 ## (new) The airing cupboard, a ladder up its front.
 func _d_laundry_airing(c: Ctx) -> void:
+	c.v = "cupboard"
 	c.blk(0.0, -6.9, 1.6, 1.2, 4.4, WHITE)
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.3), Vector3(0, 0, 1), 0.0, Color(0.7, 0.7, 0.72), 4.7)
 	c.decoy("airing cupboard", Vector3(0.0, 4.4, -6.9))
 
@@ -2068,8 +2196,12 @@ func _d_laundry_airing(c: Ctx) -> void:
 # ---- LIVING ROOM
 ## Sofa -> the low bookcase -> the bookcase wall (holds) sideways into the hatch (classic A).
 func _r_living_holds(c: Ctx) -> void:
+	c.v = "sofa"
 	c.blk(6.3, -6.0, 2.6, 1.0, 1.0, Color(0.35, 0.5, 0.78))
+	c.v = ""
+	c.v = "bookcase"
 	c.blk(5.6, -7.1, 2.4, 0.8, 2.6, DARK_WOOD)
+	c.v = ""
 	c.hatch(3.0, -6.8, 1.4, 1.4)
 	var x := c.x_holds("n", 4.2, -1.5, 3.6, 2.6, Vector2(5.6, -7.1), Color(0.4, 0.25, 0.16))
 	c.route([c.go(6.3, 1.0, -6.0), c.go(5.6, 2.6, -7.0), x])
@@ -2077,10 +2209,16 @@ func _r_living_holds(c: Ctx) -> void:
 
 ## Piano -> cabinet -> curtain rope -> the chandelier under the hatch (classic B).
 func _r_living_chandelier(c: Ctx) -> void:
+	c.v = "piano"
 	c.blk(-9.0, 2.4, 2.0, 1.2, 1.4, Color(0.1, 0.1, 0.12))
+	c.v = ""
+	c.v = "cabinet"
 	c.blk(-7.2, 2.3, 1.2, 1.4, 3.0, DARK_WOOD)
+	c.v = ""
 	c.rope(-5.4, 1.2, 3.4, Ctx.TOPP + 0.3)
+	c.v = "chandelier"
 	c.hang(-4.0, 0.5, 2.2, 2.2, Ctx.TOPP, Color(0.95, 0.8, 0.35))
+	c.v = ""
 	c.hatch(-4.0, 0.5, 1.6, 1.6)
 	c.route([c.go(-9.0, 1.4, 2.4), c.go(-7.2, 3.0, 2.3), c.clmb(-5.4, 3.0, 1.2, Vector3.ZERO, 3.4, Ctx.TOPP + 0.3),
 		c.go(-4.0, Ctx.TOPP, 0.5), c.up(-4.0, -1.2)])
@@ -2089,10 +2227,16 @@ func _r_living_chandelier(c: Ctx) -> void:
 ## Armchair -> the mantelpiece -> the niche -> the iron ladder up the chimney into the hatch (classic C).
 func _r_living_chimney(c: Ctx) -> void:
 	var brick := Color(0.62, 0.32, 0.25)
+	c.v = "armchair"
 	c.blk(10.4, 4.5, 1.0, 1.0, 1.0, Color(0.6, 0.55, 0.4))
+	c.v = ""
+	c.v = "fireplace"
 	c.blk(11.85, 4.5, 1.3, 2.2, 2.4, brick)
+	c.v = ""
 	c.deco(Vector3(0.05, 0.9, 1.2), Vector3(11.18, 0.6, 4.5), Color(0.12, 0.08, 0.06))
+	c.v = "chimney"
 	c.blk(12.0, 2.4, 1.0, 1.4, 4.0, brick)
+	c.v = ""
 	c.hatch(11.8, 4.5, 1.4, 1.6)
 	var x := c.x_ladder("e", 5.6, 4.0, Color(0.25, 0.25, 0.27))
 	c.route([c.go(10.4, 1.0, 4.5), c.go(11.8, 2.4, 4.6), c.go(12.0, 4.0, 2.6), x])
@@ -2100,9 +2244,15 @@ func _r_living_chimney(c: Ctx) -> void:
 
 ## (new) Armchair -> sideboard -> a high shelf -> the bell-pull rope through the hatch.
 func _r_living_bell(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(-2.0, 6.2, 1.0, 1.0, 1.0, Color(0.6, 0.55, 0.4))                              # armchair
+	c.v = ""
+	c.v = "cabinet"
 	c.blk(0.0, 7.0, 2.0, 1.0, 2.4, DARK_WOOD)                                          # sideboard
+	c.v = ""
+	c.v = "painting"
 	c.deco(Vector3(1.4, 1.0, 0.05), Vector3(0.0, 3.6, Ctx.HZ - 0.06), Color(0.85, 0.7, 0.3))   # a painting
+	c.v = ""
 	c.wshelf("s", 2.4, 1.6, 0.8, 4.0, DARK_WOOD)
 	c.hatch(4.4, 5.6, 1.4, 1.4)
 	var x := c.x_rope(4.6, 4.0)
@@ -2112,12 +2262,16 @@ func _r_living_bell(c: Ctx) -> void:
 func _d_living_curtains(c: Ctx) -> void:
 	for x in [-10.0, -8.6]:
 		c.rope(x, 7.1, 0.8, 6.0)
+		c.v = "curtain"
 		c.deco(Vector3(1.1, 6.0, 0.08), Vector3(x, 4.0, 7.3), Color(0.75, 0.2, 0.25))
+		c.v = ""
 	c.decoy("curtain", Vector3(-10.0, 6.0, 7.1))
 
 
 func _d_living_bookcase(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(-12.0, -1.5, 1.0, 3.0, 4.4, DARK_WOOD)
+	c.v = ""
 	c.ladder(Vector3(-11.5, 0, -1.5), Vector3(1, 0, 0), 0.0, WOOD, 4.7)
 	c.decoy("tall bookcase", Vector3(-12.0, 4.4, -1.5))
 
@@ -2130,8 +2284,12 @@ func _d_living_picture(c: Ctx) -> void:
 
 ## (new) A display cabinet with a library ladder hooked on it, a mirror over it.
 func _d_living_display(c: Ctx) -> void:
+	c.v = "cabinet"
 	c.blk(0.0, -6.9, 1.6, 1.2, 3.6, DARK_WOOD)
+	c.v = ""
+	c.v = "mirror"
 	c.deco(Vector3(1.2, 1.4, 0.05), Vector3(0.0, 5.0, -Ctx.HZ + 0.06), Color(0.75, 0.85, 0.9))
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.3), Vector3(0, 0, 1), 0.0, WOOD, 3.9)
 	c.decoy("display cabinet", Vector3(0.0, 3.6, -6.9))
 
@@ -2141,9 +2299,15 @@ const BOOKS := [Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.
 
 ## Desk -> filing cabinet -> the gallery along the wall -> the library ladder into the hatch (classic A).
 func _r_library_gallery(c: Ctx) -> void:
+	c.v = "desk"
 	c.blk(-8.7, -0.5, 1.8, 1.0, 0.8, WOOD)
+	c.v = ""
+	c.v = "filing"
 	c.blk(-10.4, -0.8, 0.8, 0.8, 2.6, Color(0.5, 0.52, 0.55))
+	c.v = ""
+	c.v = "gallery"
 	c.blk(-12.05, -2.5, 0.9, 7.0, 4.4, DARK_WOOD, 4.1)
+	c.v = ""
 	c.hatch(-11.8, -3.0, 1.4, 1.6)
 	var x := c.x_ladder("w", 4.4, 4.4, WOOD)
 	c.route([c.go(-8.7, 0.8, -0.5), c.go(-10.4, 2.6, -0.8), c.go(-12.0, 4.4, -1.0), x])
@@ -2151,11 +2315,15 @@ func _r_library_gallery(c: Ctx) -> void:
 
 ## Reading chair -> book stacks, each higher, with gaps -> the last stack under the hatch (classic B).
 func _r_library_stacks(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(-1.1, -1.5, 1.0, 1.0, 1.0, Color(0.5, 0.25, 0.2))
+	c.v = ""
 	var stacks := [[0.4, 0.8, 1.8, 2.4], [2.3, 0.6, 1.4, 3.8], [4.1, 0.6, 1.4, 5.4], [6.4, 1.2, 1.4, Ctx.TOPP]]
+	c.v = "bookcase"
 	for i in stacks.size():
 		var st: Array = stacks[i]
 		c.blk(st[0], -1.5, st[1], st[2], st[3], BOOKS[i % BOOKS.size()])
+	c.v = ""
 	c.hatch(6.4, -1.5, 1.4, 1.4)
 	c.route([c.go(-1.1, 1.0, -1.5), c.go(0.4, 2.4, -1.5), c.jp(2.3, 3.8, -1.5), c.jp(4.1, 5.4, -1.5),
 		c.jp(6.4, Ctx.TOPP, -1.5), c.up(6.4, -3.1)])
@@ -2163,7 +2331,9 @@ func _r_library_stacks(c: Ctx) -> void:
 
 ## Footstool -> a rope up to the reading balcony -> its holds sideways into the hatch (classic C).
 func _r_library_balcony(c: Ctx) -> void:
+	c.v = "stool"
 	c.blk(3.4, 5.6, 0.8, 0.8, 0.6, Color(0.5, 0.25, 0.2))
+	c.v = ""
 	c.rope(2.4, 6.0, 1.8, 4.5)
 	c.wshelf("s", 0.9, 1.8, 0.9, 4.2, DARK_WOOD)
 	c.hatch(-2.0, 6.8, 1.4, 1.4)
@@ -2173,17 +2343,27 @@ func _r_library_balcony(c: Ctx) -> void:
 
 ## (new) Armchair -> card catalogue -> bookcase -> a jump to the hanging reading lamp -> the rope.
 func _r_library_lamp(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(10.0, -3.0, 1.0, 1.0, 1.0, Color(0.5, 0.25, 0.2))                            # armchair
+	c.v = ""
+	c.v = "filing"
 	c.blk(11.8, -3.0, 1.4, 1.2, 2.4, WOOD)                                             # card catalogue
+	c.v = ""
+	c.v = "bookcase"
 	c.blk(12.05, -0.5, 0.9, 2.4, 4.2, DARK_WOOD)                                       # bookcase
+	c.v = ""
+	c.v = "lamp"
 	c.hang(9.8, 0.8, 1.2, 1.2, 5.6, Color(0.85, 0.7, 0.3))                             # reading lamp
+	c.v = ""
 	c.hatch(8.0, 2.4, 1.4, 1.4)
 	var x := c.x_rope(6.2, 5.6)
 	c.route([c.go(10.0, 1.0, -3.0), c.go(11.8, 2.4, -3.0), c.go(12.0, 4.2, -0.5), c.jp(9.8, 5.6, 0.8), x])
 
 
 func _d_library_gallery2(c: Ctx) -> void:
+	c.v = "gallery"
 	c.blk(12.05, -4.0, 0.9, 4.0, 4.4, DARK_WOOD, 4.1)
+	c.v = ""
 	c.ladder(Vector3(11.55, 0, -4.0), Vector3(-1, 0, 0), 0.0, WOOD, 4.7)
 	c.decoy("right gallery", Vector3(12.0, 4.4, -4.0))
 
@@ -2201,13 +2381,17 @@ func _d_library_bell(c: Ctx) -> void:
 
 ## (new) A tall stack of books against the wall, library steps up its front.
 func _d_library_steps(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(0.0, -7.0, 1.2, 1.0, 4.8, BOOKS[1])
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.5), Vector3(0, 0, 1), 0.0, WOOD, 5.1)
 	c.decoy("book tower", Vector3(0.0, 4.8, -7.0))
 
 
 func _p_library_globe(c: Ctx) -> void:
+	c.v = "globe"
 	c.solid(Vector3(1.0, 1.6, 1.0), Vector3(-5.0, 0.8, 4.5), Color(0.4, 0.3, 0.2))
+	c.v = ""
 
 
 # ---- ATTIC
@@ -2215,12 +2399,22 @@ const BEAM := Color(0.5, 0.36, 0.22)
 
 ## Trunk -> box pile -> wardrobe -> the collar beam (on two posts) -> the rope through the roof hatch (classic A).
 func _r_attic_beam(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-3.4, -7.0, 1.2, 0.8, 0.8, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "boxes"
 	c.blk(-5.0, -7.0, 1.2, 1.0, 2.2, Color(0.75, 0.6, 0.4))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(-6.8, -7.05, 1.2, 0.9, 3.6, Color(0.4, 0.3, 0.22))
+	c.v = ""
+	c.v = "beam"
 	c.blk(-7.0, -5.55, 6.0, 0.9, 5.2, BEAM, 4.9)   # (0.9 deep, not 0.6: bots stopped on it)
+	c.v = ""
+	c.v = "post"
 	for x in [-10.15, -3.85]:
 		c.solid(Vector3(0.3, Ctx.CLEAR, 0.3), Vector3(x, Ctx.CLEAR * 0.5, -5.6), BEAM)
+	c.v = ""
 	c.hatch(-6.0, -3.8, 1.4, 1.4)   # (0.2 m nearer the beam than the classic one)
 	var x := c.x_rope(6.0, 5.2)
 	c.route([c.go(-3.4, 0.8, -7.0), c.go(-5.0, 2.2, -7.0), c.go(-6.8, 3.6, -7.05), c.go(-6.8, 5.2, -5.6), x])
@@ -2228,10 +2422,18 @@ func _r_attic_beam(c: Ctx) -> void:
 
 ## Crate -> dresser -> old wardrobe -> the beam from the wall -> a crate on a hanging shelf under the hatch (classic B).
 func _r_attic_shelf(c: Ctx) -> void:
+	c.v = "crate"
 	c.blk(1.5, 3.5, 1.0, 1.0, 1.0, Color(0.62, 0.46, 0.28))
+	c.v = ""
+	c.v = "dresser"
 	c.blk(3.4, 3.5, 1.2, 1.2, 2.4, Color(0.55, 0.42, 0.3))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(5.2, 5.4, 1.0, 1.2, 4.0, Color(0.4, 0.3, 0.22))
+	c.v = ""
+	c.v = "beam"
 	c.blk(6.4, 6.05, 0.6, 2.9, 5.6, BEAM, 5.3)
+	c.v = ""
 	c.hang(8.0, 3.5, 2.0, 2.0, Ctx.TOPP, Color(0.62, 0.46, 0.28))
 	c.hatch(8.0, 3.5, 1.4, 1.4)
 	c.route([c.go(1.5, 1.0, 3.5), c.go(3.4, 2.4, 3.5), c.jp(5.2, 4.0, 5.4), c.go(6.4, 5.6, 5.4),
@@ -2240,10 +2442,18 @@ func _r_attic_shelf(c: Ctx) -> void:
 
 ## Steamer trunks in the corner -> a hanging lamp -> the iron rungs up the chimney into the hatch (classic C).
 func _r_attic_chimney(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(9.5, -7.05, 1.0, 0.9, 1.2, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "trunks"
 	c.blk(10.8, -7.1, 0.8, 0.8, 2.8, Color(0.5, 0.35, 0.25))
+	c.v = ""
+	c.v = "lamp"
 	c.hang(10.4, -5.0, 0.8, 0.8, 4.2, Color(0.95, 0.85, 0.5))
+	c.v = ""
+	c.v = "chimneywall"
 	c.deco(Vector3(0.04, Ctx.CLEAR, 2.4), Vector3(Ctx.HX - 0.06, Ctx.CLEAR * 0.5, -5.0), Color(0.62, 0.32, 0.25))
+	c.v = ""
 	c.hatch(11.8, -5.0, 1.4, 1.6)
 	var x := c.x_ladder("e", 6.2, 4.2, Color(0.25, 0.25, 0.27))
 	c.route([c.go(9.5, 1.2, -7.0), c.go(10.8, 2.8, -7.1), c.jp(10.4, 4.2, -5.0), x])
@@ -2251,9 +2461,15 @@ func _r_attic_chimney(c: Ctx) -> void:
 
 ## (new) Suitcase -> crate stack -> an old dresser -> holds on the gable wall into the hatch.
 func _r_attic_gable(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-9.8, 1.0, 1.0, 1.4, 0.8, Color(0.45, 0.3, 0.2))                             # suitcase
+	c.v = ""
+	c.v = "boxes"
 	c.blk(-11.5, 1.0, 1.4, 1.4, 2.2, Color(0.62, 0.46, 0.28))                          # crates
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(-11.9, -1.2, 1.2, 1.4, 3.8, DARK_WOOD)                                       # dresser
+	c.v = ""
 	c.hatch(-11.9, -4.6, 1.2, 1.4)
 	var x := c.x_holds("w", 4.4, 1.5, 4.4, 3.8, Vector2(-12.0, -1.2), Color(0.55, 0.45, 0.35))
 	c.route([c.go(-9.8, 0.8, 1.0), c.go(-11.5, 2.2, 1.0), c.go(-11.9, 3.8, -1.2), x])
@@ -2278,7 +2494,11 @@ func _d_attic_rafter(c: Ctx) -> void:
 
 ## (new) Trunks stacked up to a dormer ledge.
 func _d_attic_dormer(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-1.0, -7.05, 1.2, 0.9, 1.0, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "trunks"
 	c.blk(0.4, -7.05, 1.0, 0.9, 2.4, Color(0.5, 0.35, 0.25))
+	c.v = ""
 	c.wshelf("n", 2.2, 1.6, 0.8, 3.8, BEAM)
 	c.decoy("dormer ledge", Vector3(2.2, 3.8, -7.1))
