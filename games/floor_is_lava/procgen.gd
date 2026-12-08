@@ -55,8 +55,36 @@ const JUNK_N := [18, 20, 22, 24, 26, 28, 30]  # floor clutter up to 1.1 m (you w
 const MANTLE_P := [0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3]   # a chain link is a pull-up (else a jump across a gap)
 const ROPE_P := [0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.3]      # ... or a rope to climb (from 2 m up)
 const DROP_P := [0.0, 0.0, 0.06, 0.08, 0.1, 0.12, 0.14]    # ... or a jump down to a lower perch (a longer way)
-const REACH_CD := [2.15, 2.2, 2.25, 2.3, 2.35, 2.35, 2.4]  # longest centre-to-centre jump between chain perches
 const FALSE_AWAY := 2.8       # a false chain's perches over 2.5 m stay this far from the real ways up
+## The ways up (fable review 3, Part 2; 2026-12-08). Every generated link is one of the designed moves
+## (Reach.designed(): a short jump 2.5 m, a long sprint jump 5.75 m off a 3 m runway, a lunge 1.4 m up between
+## two ropes) or a pull-up / climb. Per floor, the kinds of its three ways up:
+##   safe  short jumps, pull-ups and ropes (or a hand piece)
+##   long1 / long2  the same up to a runway, then one / two long jumps to the top (what comes after a long jump
+##         stands alone: nothing else within ISO of it, so there is no way round it)
+##   fast  a rope column with two lunges into the hatch, or a lunge and a long jump: quick, for the skilled
+## HARD_MIN: every way up from the floor takes at least this many hard moves (long jumps, lunges) even for a
+## great jumper (Reach.best()). Floors 1-2 have a fully safe way; from the middle the safe way has one long
+## jump; the top floors have no way with fewer than two. Every floor also has a fast way (>= 2 hard moves, at
+## least FAST_GAIN quicker than the safe way by Reach.fastest()).
+## (Two long-jump ways in one room almost never fit: each needs its landings ISO clear and a runway in line,
+## and the room is 25 x 15 m. So from the middle up the third way is a second fast way: both still take the
+## hard moves the floor asks for.)
+const WAYS := [["safe", "safe", "fast"], ["safe", "safe", "fast"], ["long1", "fast", "fast"], ["long1", "fast", "fast"],
+	["long1", "fast", "fast"], ["long2", "fast", "fast"], ["long2", "fast", "fast"]]
+const WAY_ORDER := {"long2": 0, "long1": 1, "fast": 2, "safe": 3}   # placed in this order (the biggest first)
+const HARD_MIN := [0, 0, 1, 1, 1, 2, 2]
+const FAST_GAIN := 0.3        # the fast way is at least this much quicker (estimated) than the safe one
+const JUMP_TOP := 5.3         # the highest take-off for a jump (higher, the head hits the 8.7 m ceiling at the top of the arc)
+const ISO := 3.0              # nothing whose top is less than ISO_UP under a perch past a long jump comes this close to it
+const ISO_UP := 3.0           # (Reach.best() step 2.75: from lower than that nothing reaches up onto it)
+const BAND_DY := 1.0          # the forbidden band (Reach.designed().band) between surfaces this close in height
+const MIN_DECOYS := 3         # dead ends a floor keeps (hand decoys and false chains)
+const ELEV := 1.2             # surfaces under this are floor clutter (you walk over them): not in the band rule
+
+var _iso: Array = []          # the perches past a long jump (and the fast way's high ropes) on the floor being made: {"r", "top"}
+var _wayp: Array = []         # every perch of the generated ways up: {"r", "top"} (the band rule)
+var _elev: Array = []         # every surface / climb of the ways up placed so far: {"r", "top"} (the iso rule for new perches)
 const ROOM_IN := Rect2(-12.2, -7.2, 24.4, 14.4)   # where free-standing things go (0.3 m off the walls)
 
 const WOOD := Color(0.55, 0.38, 0.22)
@@ -116,6 +144,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	var reserved: Array = []
 	for h in below:
 		reserved.append(hole_rect(h).grow(1.0))   # people come up there: keep the column clear
+	for a: Vector2 in arrivals(k, below):
+		reserved.append(Rect2(a - Vector2(0.7, 0.7), Vector2(1.4, 1.4)))   # (and where they step off it)
 	if k == 0:
 		reserved.append(SPAWN)
 	var used: Array = []
@@ -125,32 +155,48 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	var routes: Array = []
 	var decoys: Array = []
 	var ids: Array = []
-	var nc := 0
-	for s in 3:
-		if rng.chance(float(CHAIN_P[k])):
-			nc += 1
-	var hand := _pick_routes(rng, L.routes, k, 3 - nc)
-	nc = 3 - hand.size()   # (too few hand pieces long enough for this floor: chains instead)
-	for pc in hand:
-		var c := _place(rng, pc, k, used, reserved, holes, route_rects)
-		if c == null:
-			return {"why": "no room for a route"}
-		used.append(c.rect)
-		route_rects.append(c.rect)
-		holes.append(c.holes[0])
-		recs.append_array(c.recs)
-		routes.append_array(c.routes)
-		ids.append(pc.id)
-	for j in nc:
-		var it := _chain(rng, k, theme, "real", used, reserved, holes, route_rects)
+	var ways: Array = []   # per hatch: the kind of way up to it (WAYS)
+	_iso = []
+	_wayp = []
+	_elev = []
+	# The ways up (WAYS): the big ones first (a fast way, the long-jump ways), the safe ones after. A safe way on
+	# a floor that allows one is a hand piece unless CHAIN_P says a generated chain.
+	var kinds: Array = (WAYS[k] as Array).duplicate()
+	kinds.sort_custom(func(a, b): return int(WAY_ORDER[a]) < int(WAY_ORDER[b]))
+	var hand_n := 0
+	for kd in kinds:
+		if kd == "safe" and not rng.chance(float(CHAIN_P[k])):
+			hand_n += 1
+	var hand := _pick_routes(rng, L.routes, k, hand_n) if hand_n > 0 else []
+	for kd in kinds:
+		if kd == "safe" and not hand.is_empty():
+			var pc: Dictionary = hand.pop_front()
+			var c := _place(rng, pc, k, used, reserved, holes, route_rects)
+			if c == null:
+				return {"why": "no room for a route"}
+			used.append(c.rect)
+			route_rects.append(c.rect)
+			holes.append(c.holes[0])
+			recs.append_array(c.recs)
+			for rt in c.routes:
+				(rt[0] as Dictionary)["way"] = "hand"
+			routes.append_array(c.routes)
+			ids.append(pc.id)
+			ways.append("hand")
+			continue
+		var it := _way(rng, k, theme, kd, used, reserved, holes, route_rects)
 		if it.is_empty():
-			return {"why": "no room for a chain"}
+			return {"why": "no room for a %s way" % kd}
 		used.append_array(it.rects)
 		route_rects.append_array(it.rects)
 		holes.append(it.hole)
 		recs.append_array(it.recs)
 		routes.append_array(it.routes)
-		ids.append("chain")
+		ids.append("way." + kd)
+		ways.append(kd)
+	# The hand decoys: extras like the rest since 2026-12-08 (a decoy that a great jumper can leave for a hatch,
+	# Reach.best(), goes; the floor needs MIN_DECOYS dead ends in the end, these and the false chains)
+	var extra: Array = []
 	var want: int = RAMP_DECOYS[k]
 	var got := 0
 	for pc in rng.shuffled(L.decoys):
@@ -160,12 +206,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		if c == null:
 			continue
 		used.append(c.rect)
-		recs.append_array(c.recs)
-		decoys.append_array(c.decoys)
-		ids.append(pc.id)
+		extra.append({"kind": "decoy", "recs": c.recs, "rects": [c.rect], "routes": [], "decoys": c.decoys, "id": pc.id})
 		got += 1
-	if got < 3:
-		return {"why": "no room for decoys"}
 	for pc in L.props:
 		if rng.chance(0.7):
 			var c := _place(rng, pc, k, used, reserved, [], route_rects)
@@ -175,9 +217,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 				ids.append(pc.id)
 	# The extras (2026-12-05): false chains, furniture, hung shelves, floor clutter. Each is one item that the
 	# validator may throw out again (below) without rerolling the floor.
-	var extra: Array = []
 	for j in int(FALSE_N[k]):
-		var it := _chain(rng, k, theme, "false", used, reserved, holes, route_rects)
+		var it := _way(rng, k, theme, "false", used, reserved, holes, route_rects)
 		if not it.is_empty():
 			used.append_array(it.rects)
 			extra.append(it)
@@ -200,7 +241,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	# own decoy leaks), else (a shortcut, a walled-in corner) the risky kinds go a kind at a time.
 	var core_ok := false
 	var dropped := 0
-	for pass_i in 12:
+	for pass_i in 40:
 		var all_recs := recs.duplicate()
 		var all_dec := decoys.duplicate()
 		var own: Array = []
@@ -211,14 +252,21 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 			for d in extra[x].decoys:
 				all_dec.append(d)
 				own.append(x)
-		var rep := validate(k, all_recs, holes, routes, all_dec)
+		var rep := validate(k, all_recs, holes, routes, all_dec, ways, arrivals(k, below))
 		if not rep.has("why"):
 			var wk := _walk_check(k, all_recs, routes, below)
 			if wk.has("why"):
 				rep = wk
+		if not rep.has("why") and all_dec.size() < MIN_DECOYS:
+			return {"why": "too few dead ends (%d)" % all_dec.size()}
 		if not rep.has("why"):
+			for it in extra:
+				if it.has("id"):
+					ids.append(it.id)
 			return {"theme": theme, "fallback": false, "holes": holes, "recs": all_recs, "routes": routes, "decoys": all_dec,
-				"moves": rep.moves, "best": rep.best, "pieces": ids, "extras": extra.size(), "dropped": dropped}
+				"moves": rep.moves, "best": rep.best, "pieces": ids, "extras": extra.size(), "dropped": dropped, "ways": ways,
+				"hard": rep.hard, "hard_route": rep.hard_route, "decoys_open": rep.decoys_open, "t_safe": rep.t_safe, "t_fast": rep.t_fast, "h_safe": rep.h_safe, "h_fast": rep.h_fast,
+				"safe_moves": rep.safe_moves, "fast_moves": rep.fast_moves}
 		if extra.is_empty():
 			return {"why": rep.why}
 		if rep.has("decoy") and int(own[int(rep.decoy)]) >= 0:
@@ -226,7 +274,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 			dropped += 1
 			continue
 		if not core_ok:
-			var rc := validate(k, recs, holes, routes, decoys)
+			var rc := validate(k, recs, holes, routes, decoys, ways, arrivals(k, below))
 			if not rc.has("why"):
 				rc = _walk_check(k, recs, routes, below)
 			if rc.has("why"):
@@ -234,7 +282,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 			core_ok = true
 		# the core is fine: throw out the riskiest kind still there
 		var gone := false
-		for kind in ["tease", "mid", "false", "junk"]:
+		for kind in ["tease", "mid", "false", "decoy", "junk"]:
 			var keep: Array = []
 			for it in extra:
 				if str(it.kind) != kind:
@@ -356,6 +404,8 @@ func _place(rng: Seeded, pc: Dictionary, k: int, used: Array, reserved: Array, h
 		for u in reserved:
 			if ok and r.intersects(u):
 				ok = false
+		if ok and not _clear_of_ways(r, _top_of(c2.recs)):
+			ok = false
 		if ok and is_route:
 			var hr := hole_rect(c2.holes[0])
 			var hc := hr.get_center()
@@ -376,6 +426,19 @@ func _place(rng: Seeded, pc: Dictionary, k: int, used: Array, reserved: Array, h
 		if ok:
 			return c2
 	return null
+
+
+## The highest point of a piece's records (surfaces and climbs).
+static func _top_of(recs: Array) -> float:
+	var t := 0.0
+	for r in recs:
+		if r.has("top"):
+			t = maxf(t, float(r.top))
+		if r.has("y1"):
+			t = maxf(t, minf(float(r.y1), Ctx.CLEAR))
+		if str(r.f) == "solid":
+			t = maxf(t, float(r.c.y) + float(r.size.y) * 0.5)
+	return t
 
 
 static func hole_rect(h: Array) -> Rect2:
@@ -401,7 +464,10 @@ static func _ident() -> Ctx:
 
 
 ## r is free: inside the room, off the reserved areas, `margin` clear of everything in used (and of `more`).
-static func _free(r: Rect2, used: Array, reserved: Array, margin: float, more: Array = []) -> bool:
+## r is free: inside the room, off the reserved areas, `margin` clear of everything in used (and of `more`);
+## top (its highest point; INF = unknown, treated as tall): ISO clear of the perches past a long jump unless
+## it is ISO_UP lower, and not in the forbidden band from a perch of a way up at about the same height.
+func _free(r: Rect2, used: Array, reserved: Array, margin: float, more: Array = [], top := INF) -> bool:
 	if not ROOM_IN.encloses(r):
 		return false
 	for u in reserved:
@@ -413,6 +479,21 @@ static func _free(r: Rect2, used: Array, reserved: Array, margin: float, more: A
 	for u in more:
 		if r.grow(margin).intersects(u):
 			return false
+	return _clear_of_ways(r, top)
+
+
+## The iso and band rules alone (see _free).
+func _clear_of_ways(r: Rect2, top: float) -> bool:
+	for e in _iso:
+		if top > float(e.top) - ISO_UP and Reach.rect_gap(r, e.r) < ISO:
+			return false
+	if top >= ELEV and top < INF:
+		var band: Array = Reach.designed().band
+		for w in _wayp:
+			if absf(top - float(w.top)) <= BAND_DY:
+				var g := Reach.rect_gap(r, w.r)
+				if g > float(band[0]) and g < float(band[1]):
+					return false
 	return true
 
 
@@ -444,17 +525,48 @@ static func _hatch_ok(c: Vector2, k: int, holes: Array) -> bool:
 const DIRS := [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1)]
 
 
-## A chain of perches. kind "real": ends in a new hatch; "false": ends in the air (a soft decoy).
-func _chain(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
-	var real := kind == "real"
-	for t in 30:
-		var r := _chain_try(rng, k, theme, real, used, reserved, holes, route_rects)
+## A way up (kind: a WAYS kind: "safe", "long1", "long2", "fast") ending in a new hatch, or a "false" chain built
+## the same way that ends in the air (a soft decoy). Each link is a designed move (Reach.designed()) or a
+## pull-up / rope. {} when it found no room.
+func _way(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+	for t in 40:
+		var r := _fast_try(rng, k, theme, used, reserved, holes) if kind == "fast" else _way_try(rng, k, theme, kind, used, reserved, holes, route_rects)
 		if not r.is_empty():
+			if kind != "false":
+				_wayp.append_array(r.perches)
+				_iso.append_array(r.iso)
+			_elev.append_array(r.elev)
 			return r
 	return {}
 
 
-func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+## No surface or climb placed so far reaches r: nothing whose top is over `low` within ISO of it.
+func _iso_clear(r: Rect2, low: float, mine: Array = []) -> bool:
+	for e in _elev:
+		if float(e.top) > low and Reach.rect_gap(r, e.r) < ISO:
+			return false
+	for e in mine:
+		if float(e.top) > low and Reach.rect_gap(r, e.r) < ISO:
+			return false
+	return true
+
+
+## The band rule for a new perch of a way up (r, top) against everything placed so far and its own perches.
+func _band_clear(r: Rect2, top: float, mine: Array) -> bool:
+	if top < ELEV:
+		return true
+	var band: Array = Reach.designed().band
+	for e in _elev + mine:
+		if float(e.top) >= ELEV and absf(top - float(e.top)) <= BAND_DY:
+			var g := Reach.rect_gap(r, e.r)
+			if g > float(band[0]) and g < float(band[1]):
+				return false
+	return true
+
+
+func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+	var real := kind != "false"
+	var D := Reach.designed()
 	var exit := "none"
 	var goal := 0.0
 	if real:
@@ -462,48 +574,74 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 		goal = Ctx.TOPP if exit == "rim" else snappedf(rng.f(4.6, 5.4), 0.1)
 	else:
 		goal = snappedf(rng.f(4.0, 6.3), 0.1)
+	var nlong := 1 if kind == "long1" else (2 if kind == "long2" else 0)
+	if not real and k >= 2 and rng.chance(0.5):
+		nlong = 1   # (a false chain looks like the real ones: a long jump to nowhere)
+	# the long jumps near the top, from the top down (each rises 0 .. the designed rise). They land at JUMP_TOP
+	# at most (a jump from higher hits the ceiling); then the exit: a pull-up onto the shelf under the hatch
+	# (rim: the landing 1.8 m under it at most) or the rope down through the hatch next to the landing.
+	var tail: Array = []
+	var target := goal
+	if nlong > 0:
+		var hl := snappedf(rng.f(Ctx.TOPP - 1.75, JUMP_TOP) if exit == "rim" else rng.f(minf(goal, JUMP_TOP) - 0.6, minf(goal, JUMP_TOP)), 0.1)
+		if exit == "rim":
+			tail.append(["mantle", goal])
+		target = hl
+		for i in nlong:
+			tail.push_front(["long", target])
+			target = snappedf(target - rng.f(0.0, float(D.long.rise)), 0.1)
+		if target < ISO_UP + 0.6:
+			return {}   # (what's past a long jump must be out of reach from the floor)
 	# the climb, as links: [kind, top]
 	var h0 := float(rng.pick([0.8, 1.0, 1.2]))
 	var h := h0
 	var links: Array = []
 	var last_max := 1.5
-	while goal - h > last_max and links.size() < 10:
+	while target - h > last_max and links.size() < 10:
 		var x := rng.f(0.0, 1.0)
 		var lk := "jump"
-		var rise := snappedf(rng.f(0.2, 0.9), 0.1)
-		if x < float(ROPE_P[k]) and h >= 2.0 and goal - h >= 2.6:
+		# (a real way climbs at least 0.6 m a jump: then a perch two links back is always over BAND_DY lower, so a
+		# turn never leaves two of its own perches a band gap apart at one height; no drops on a real way for that)
+		var rise := snappedf(rng.f(0.6, 0.9) if real else rng.f(0.2, 0.9), 0.1)
+		if x < float(ROPE_P[k]) and h >= 2.0 and target - h >= 2.6:
 			lk = "rope"
 			rise = snappedf(rng.f(2.0, 2.4), 0.1)
-		elif x < float(ROPE_P[k]) + float(DROP_P[k]) and h >= 3.0 and links.size() >= 2 and str(links[-1][0]) != "drop":
+		elif not real and x < float(ROPE_P[k]) + float(DROP_P[k]) and h >= 3.0 and links.size() >= 2 and str(links[-1][0]) != "drop":
 			lk = "drop"
-			rise = -snappedf(rng.f(0.4, 0.7), 0.1)
-		elif rng.chance(float(MANTLE_P[k])):
-			lk = "mantle"
+			rise = -snappedf(rng.f(0.4, 0.9), 0.1)
+		elif rng.chance(float(MANTLE_P[k])) or h > JUMP_TOP:
+			lk = "mantle"   # (over JUMP_TOP a jump hits the ceiling: pull-ups only)
 			rise = snappedf(rng.f(1.1, 1.5), 0.1)
 		h = snappedf(h + rise, 0.1)
 		links.append([lk, h])
-	if goal - h > last_max:
+	if target - h > last_max:
 		return {}
 	var plain := true   # (pull-ups only would be a staircase: the validator throws that out)
 	for l in links:
 		if str(l[0]) != "mantle":
 			plain = false
-	if plain and real:
+	if plain and real and nlong == 0:
 		return {}
-	var fin := goal - h
-	if real and exit == "rim" or fin > 0.05:
-		links.append(["mantle" if fin >= 1.0 else "jump", goal])
+	var fin := target - h
+	if fin > 0.05 or (real and exit == "rim" and nlong == 0):
+		if fin < 1.0 and h > JUMP_TOP:
+			return {}
+		links.append(["mantle" if fin >= 1.0 else "jump", target])
+	links.append_array(tail)
 	if real and links.size() < int(RAMP_MIN[k]) - 1:
-		return {}   # (too short for this floor: a real chain is at least as long as the floor's minimum + 1)
+		return {}   # (too short for this floor: a real way is at least as long as the floor's minimum + 1)
+	var iso_from := links.size() - tail.size()   # from here on: the long jumps (and the pull-up onto the hatch shelf after them): what they land on stands alone
 	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others
 	var col: Array = PAL[theme]
-	var pr: Array = []      # perches: {"r": Rect2, "top"}
-	var ropes: Array = []   # mid-chain ropes: {"p": Vector2, "y0", "y1", "at": link index}
+	var pr: Array = []      # perches: {"r": Rect2, "top", "how", "d", "gap", "run_d"}
+	var ropes: Array = []   # mid-way ropes: {"p": Vector2, "y0", "y1", "at": link index}
 	var sz0 := rng.f(1.0, 1.5) - 0.04 * k
 	var s0 := Vector2(snappedf(sz0, 0.1), snappedf(sz0 + rng.f(-0.2, 0.3), 0.1))
 	var c0 := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
 	var r0 := Rect2(c0 - s0 * 0.5, s0)
-	if not _free(r0, used, reserved, 0.5) or not _chain_away(real, r0, h0, route_rects):
+	if not _free(r0, used, reserved, 0.5, [], h0) or not _chain_away(real, r0, h0, route_rects):
+		return {}
+	if real and not _band_clear(r0, h0, []):
 		return {}
 	pr.append({"r": r0, "top": h0})
 	var dir: Vector2 = DIRS[rng.i(0, 3)]
@@ -512,17 +650,39 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 		var top := float(links[li][1])
 		var a: Rect2 = pr[-1].r
 		var last := li == links.size() - 1
+		var nxt := str(links[li + 1][0]) if li + 1 < links.size() else ""
+		var iso := real and li >= iso_from
 		var ok := false
-		var cand: Array = [dir]
-		var turn: Array = [Vector2(dir.y, -dir.x), Vector2(-dir.y, dir.x)]
-		if rng.chance(0.35):
-			cand = rng.shuffled(turn) + [dir]
+		var cand: Array = [dir, Vector2(dir.y, -dir.x), Vector2(-dir.y, dir.x)]
+		if lk == "long" and pr[-1].get("run_d") != null:
+			cand = [pr[-1].run_d]   # straight on off the runway's far end
 		else:
-			cand += rng.shuffled(turn)
+			# on, left or right (never back), the way toward the middle of the room first (a way of 2.5 m jumps
+			# and long jumps leaves the room fast), with some chance in it
+			var mid := -a.get_center() / Vector2(Ctx.HX, Ctx.HZ)
+			var sc := {}
+			for q: Vector2 in cand:
+				sc[q] = q.dot(mid) + rng.f(-0.6, 0.6) + (0.25 if q == dir else 0.0)
+			cand.sort_custom(func(x, y): return float(sc[x]) > float(sc[y]))
 		for d: Vector2 in cand:
+			# this perch: a runway when a long jump leaves from it (along d; square when a long jump also lands on
+			# it, so the next one may turn), a small landing past a long jump on the upper floors, else 1.0-1.5 m
 			var bs := Vector2(snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1), snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1))
+			var run_d = null
+			if nxt == "long":
+				if lk == "long":
+					var q := snappedf(rng.f(3.2, 3.5), 0.1)
+					bs = Vector2(q, q)
+				else:
+					var ln := snappedf(rng.f(3.2, 3.6), 0.1)
+					var wd := snappedf(rng.f(0.9, 1.3), 0.1)
+					bs = Vector2(absf(d.x) * ln + absf(d.y) * wd, absf(d.y) * ln + absf(d.x) * wd)
+					run_d = d
+			elif lk == "long" and k >= 2:
+				bs = Vector2(snappedf(rng.f(1.0, 1.2), 0.1), snappedf(rng.f(1.0, 1.2), 0.1))   # (smaller landings up high)
 			if last and real and exit == "rim":
-				bs = Vector2(2.0, 2.0)
+				var rs := 2.0 if k < 5 else 1.6
+				bs = Vector2(rs, rs)
 			var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
 			var hb := absf(d.x) * bs.x * 0.5 + absf(d.y) * bs.y * 0.5
 			var gap := 0.0
@@ -531,14 +691,11 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 				"mantle":
 					gap = 0.0
 				"jump", "drop":
-					var cd_max := float(REACH_CD[k]) - (0.25 if top - float(pr[-1].top) > 0.6 else 0.0)
-					var g_hi := cd_max - ha - hb
-					if g_hi < 0.5:
-						continue
-					gap = snappedf(rng.f(0.5, g_hi), 0.1)
+					gap = snappedf(rng.f(float(D.short.gap) - 0.2, float(D.short.gap) + 0.2), 0.1)
+				"long":
+					gap = snappedf(rng.f(float(D.long.gap) - 0.2, float(D.long.gap) + 0.2), 0.1)
 				"rope":
 					gap = snappedf(rng.f(0.7, 0.9), 0.1) + 0.3 + 0.35
-			var lat := a.get_center()
 			var la := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
 			var lb := absf(d.y) * bs.x * 0.5 + absf(d.x) * bs.y * 0.5
 			var off_max := minf(la, lb) - 0.35
@@ -547,16 +704,33 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 			var bc := a.get_center() + d * (ha + gap + hb) + side * off
 			bc = Vector2(snappedf(bc.x, 0.05), snappedf(bc.y, 0.05))
 			var b := Rect2(bc - bs * 0.5, bs)
-			# clear of everything else, and of this chain's perches but the one it comes from
+			if run_d != null and not ROOM_IN.has_point(bc + d * (hb + float(D.long.gap) + 1.2)):
+				continue   # (no room past this runway for the long jump and its landing)
+			if nxt == "long" and run_d == null:
+				# a square runway between two long jumps: the next one goes on or turns; one of them must fit
+				var fits := false
+				for d2: Vector2 in [d, Vector2(d.y, -d.x), Vector2(-d.y, d.x)]:
+					if ROOM_IN.has_point(bc + d2 * (bs.x * 0.5 + float(D.long.gap) + 1.2)):
+						fits = true
+				if not fits:
+					continue
+			# clear of everything else, and of this way's perches but the one it comes from
 			var mine: Array = []
+			var mine_t: Array = []
 			for q in pr.size() - 1:
 				mine.append(pr[q].r)
-			if not _free(b, used, reserved, 0.5, mine) or not _chain_away(real, b, top, route_rects):
+			for q in pr.size():
+				mine_t.append({"r": pr[q].r, "top": float(pr[q].top)})
+			if not _free(b, used, reserved, 0.5, mine, top) or not _chain_away(real, b, top, route_rects):
+				continue
+			if real and not _band_clear(b, top, mine_t.slice(0, mine_t.size() - 1)):
+				continue
+			if iso and not _iso_clear(b, top - ISO_UP, mine_t.slice(0, mine_t.size() - 1)):   # (but the perch it comes from by design)
 				continue
 			if lk == "rope":
 				rope_c = a.get_center() + d * (ha + gap - 0.35 - 0.15) + side * off * 0.5
 				var rr := Rect2(rope_c - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
-				if not _free(rr, used, reserved, 0.4, mine):
+				if not _free(rr, used, reserved, 0.4, mine, top + 0.3):
 					continue
 				ropes.append({"p": rope_c, "y0": snappedf(float(pr[-1].top) + rng.f(0.0, 0.4), 0.1), "y1": top + 0.3, "at": li})
 			if last and real:
@@ -567,7 +741,7 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 					var rr2 := Rect2(hc - Vector2(0.6, 0.6), Vector2(1.2, 1.2))
 					if not _free(rr2, used, reserved, 0.3, mine) or rr2.intersects(b):
 						continue
-			pr.append({"r": b, "top": top, "how": lk, "d": d})
+			pr.append({"r": b, "top": top, "how": lk, "d": d, "gap": gap, "run_d": run_d, "iso": iso})
 			dir = d
 			ok = true
 			break
@@ -583,13 +757,23 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 	var c := _ident()
 	var wps: Array = []
 	var rects: Array = []
+	var perches: Array = []
+	var isos: Array = []
+	var elev: Array = []
 	for i in pr.size():
 		var p: Dictionary = pr[i]
 		var r: Rect2 = p.r
 		var top := float(p.top)
 		var cc := r.get_center()
+		var n0 := c.recs.size()
 		_perch(c, rng, cc, r.size, top, col, real and i == pr.size() - 1 and exit == "rim")
+		if real:
+			c.recs[n0]["way"] = true   # (the perch's own box, not its bands)
 		rects.append(r)
+		perches.append({"r": r, "top": top})
+		elev.append({"r": r, "top": top})
+		if bool(p.get("iso", false)):
+			isos.append({"r": r, "top": top})
 		var how := str(p.get("how", "mantle"))
 		if how == "rope":
 			var rp: Dictionary = {}
@@ -597,13 +781,20 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 				if int(q.at) == i - 1:
 					rp = q
 			c.rope(rp.p.x, rp.p.y, float(rp.y0), float(rp.y1))
-			rects.append(Rect2(rp.p - Vector2(0.15, 0.15), Vector2(0.3, 0.3)))
+			var rrect := Rect2(rp.p - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+			rects.append(rrect)
+			elev.append({"r": rrect, "top": float(rp.y1)})
 			wps.append(c.clmb(rp.p.x, float(pr[i - 1].top), rp.p.y, Vector3.ZERO, float(rp.y0), float(rp.y1)))
-			wps.append(c.go(cc.x, top, cc.y))
+			wps.append(_hs(c.go(cc.x, top, cc.y), r))
 		elif i == 0 or how == "mantle":
-			wps.append(c.go(cc.x, top, cc.y))
+			wps.append(_hs(c.go(cc.x, top, cc.y), r))
+		elif how == "long":
+			wps.append(_hs(_long_wp(c, pr[i - 1], p), r))
 		else:
-			wps.append(c.jp(cc.x, top, cc.y))
+			var w := _hs(c.jp(cc.x, top, cc.y), r)
+			var dd: Vector2 = p.d
+			w["jd"] = snappedf(absf(dd.x) * r.size.x * 0.5 + absf(dd.y) * r.size.y * 0.5 + float(p.gap) + 0.2, 0.01)
+			wps.append(w)
 	var hole: Array = []
 	if real:
 		var lp: Dictionary = pr[-1]
@@ -622,13 +813,150 @@ func _chain_try(rng: Seeded, k: int, theme: int, real: bool, used: Array, reserv
 		else:
 			var y0 := snappedf(float(lp.top) + 0.4, 0.1)
 			c.rope(hc.x, hc.y, y0, Ctx.FH + 0.3)
-			rects.append(Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3)))
+			var hr := Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+			rects.append(hr)
+			elev.append({"r": hr, "top": Ctx.FH})
+			if nlong > 0:
+				isos.append({"r": hr, "top": y0 - 0.3})   # (the hatch rope: nothing tall next to it either)
 			wps.append(c.clmb(hc.x, float(lp.top), hc.y, Vector3.ZERO, y0, Ctx.FH + 0.3, Vector3(hc.x, Ctx.FH, hc.y)))
+		(wps[0] as Dictionary)["way"] = kind
 		c.route(wps)
 	else:
 		var tp2: Rect2 = pr[-1].r
 		c.decoys.append({"what": "false chain", "p": Vector3(tp2.get_center().x, float(pr[-1].top), tp2.get_center().y), "soft": true})
-	return {"kind": "real" if real else "false", "recs": c.recs, "rects": rects, "routes": c.routes, "decoys": c.decoys, "hole": hole}
+	return {"kind": kind if real else "false", "recs": c.recs, "rects": rects, "routes": c.routes, "decoys": c.decoys, "hole": hole,
+		"perches": perches, "iso": isos, "elev": elev}
+
+
+## A bot waypoint onto a perch, with the perch's half size ("hs": bots see when they're on it, or next to it).
+static func _hs(w: Dictionary, r: Rect2) -> Dictionary:
+	w["hs"] = r.size * 0.5
+	return w
+
+
+## The bot waypoint of a long jump from runway `a` (a perch dict) onto `b`: "p" the landing, "e" the take-off
+## edge, "rb" the back of the runway (a bot walks back there, then sprints off the edge).
+func _long_wp(c: Ctx, a: Dictionary, b: Dictionary) -> Dictionary:
+	var ra: Rect2 = a.r
+	var rb: Rect2 = b.r
+	var d: Vector2 = b.d
+	var ha := absf(d.x) * ra.size.x * 0.5 + absf(d.y) * ra.size.y * 0.5
+	var ac := ra.get_center()
+	var e := ac + d * (ha - 0.05)
+	var back := ac - d * maxf(ha - 0.45, 0.0)
+	var w := c.go(rb.get_center().x, float(b.top), rb.get_center().y)
+	w.a = "long"
+	w["e"] = Vector3(e.x, float(a.top), e.y)
+	w["rb"] = Vector3(back.x, float(a.top), back.y)
+	return w
+
+
+## The fast way (WAYS "fast"): two hard moves. Either a rope column under the hatch, three ropes with a gap
+## between each that only a lunge crosses, or a rope with a lunge up to a second rope that leaves you on a runway,
+## and a long jump from it onto the shelf under the hatch.
+func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, holes: Array) -> Dictionary:
+	var D := Reach.designed()
+	var col: Array = PAL[theme]
+	var c := _ident()
+	var lunge := func() -> float:
+		return snappedf(rng.f(float(D.lunge.up) - 0.15, float(D.lunge.up) + 0.15), 0.1)
+	var wps: Array = []
+	var rects: Array = []
+	var isos: Array = []
+	var elev: Array = []
+	var perches: Array = []
+	var mid := func(p: Vector2) -> Vector2:   # a step toward the middle of the room from p
+		return Vector2(-signf(p.x), 0.0) if absf(p.x) / Ctx.HX > absf(p.y) / Ctx.HZ else Vector2(0.0, -signf(p.y))
+	if rng.chance(0.5):
+		var hc := Vector2(rng.on_grid(-Ctx.HX + 1.6, Ctx.HX - 1.6, 0.1), rng.on_grid(-Ctx.HZ + 1.6, Ctx.HZ - 1.6, 0.1))
+		if not _hatch_ok(hc, k, holes):
+			return {}
+		var a1 := snappedf(rng.f(2.6, 3.2), 0.1)
+		var b0 := snappedf(a1 + float(lunge.call()), 0.1)
+		var b1 := snappedf(b0 + rng.f(1.2, 1.7), 0.1)
+		var c0 := snappedf(b1 + float(lunge.call()), 0.1)
+		if c0 > Ctx.CLEAR - 0.6:
+			return {}
+		var rr := Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+		if not _free(rr.grow(0.45), used, reserved, 0.5, [], INF) or not _iso_clear(rr, b0 - 3.3):
+			return {}
+		var st: Vector2 = hc + (mid.call(hc) as Vector2) * 1.3
+		if not _free(Rect2(st - Vector2(0.3, 0.3), Vector2(0.6, 0.6)), used, reserved, 0.2):
+			return {}
+		c.rope(hc.x, hc.y, 0.4, a1)
+		c.rope(hc.x, hc.y, b0, b1)
+		c.rope(hc.x, hc.y, c0, Ctx.FH + 0.3)
+		c.hatch(hc.x, hc.y, 1.4, 1.4)
+		rects.append_array([rr, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])   # (and where the bots set off: kept clear)
+		elev.append({"r": rr, "top": Ctx.FH})
+		isos.append({"r": rr, "top": b0 - 0.3})
+		var wa := c.clmb(hc.x, 0.0, hc.y, Vector3.ZERO, 0.4, a1)
+		wa["lunge"] = true
+		var wb := c.clmb(hc.x, a1, hc.y, Vector3.ZERO, b0, b1)
+		wb["lunge"] = true
+		wps = [c.go(st.x, 0.0, st.y), wa, wb, c.clmb(hc.x, b1, hc.y, Vector3.ZERO, c0, Ctx.FH + 0.3, Vector3(hc.x, Ctx.FH, hc.y))]
+	else:
+		# a rope, a lunge up to a second rope that leaves you on a runway (JUMP_TOP at most: no room for the arc
+		# higher), a long jump onto a small landing, and the rope down through the hatch beside it
+		var d: Vector2 = DIRS[rng.i(0, 3)]
+		var hR := snappedf(rng.f(4.4, JUMP_TOP - 0.1), 0.1)
+		var hL := snappedf(minf(hR + rng.f(0.0, float(D.long.rise)), JUMP_TOP), 0.1)
+		var ln := snappedf(rng.f(3.2, 3.6), 0.1)
+		var wd := snappedf(rng.f(1.0, 1.3), 0.1)
+		var ls := snappedf(rng.f(1.0, 1.2) if k >= 2 else rng.f(1.2, 1.5), 0.1)
+		var gap := snappedf(rng.f(float(D.long.gap) - 0.2, float(D.long.gap) + 0.2), 0.1)
+		# the runway's middle, then the rope behind its back end, the landing past its front end, the hatch past that
+		var ac := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
+		var asz := Vector2(absf(d.x) * ln + absf(d.y) * wd, absf(d.y) * ln + absf(d.x) * wd)
+		var ra := Rect2(ac - asz * 0.5, asz)
+		var bc := ac + d * (ln * 0.5 + gap + ls * 0.5)
+		var rb := Rect2(bc - Vector2(ls, ls) * 0.5, Vector2(ls, ls))
+		var hc := bc + d * (ls * 0.5 + 1.15)
+		var rp := ac - d * (ln * 0.5 + 0.5)
+		var rr := Rect2(rp - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+		var rh := Rect2(hc - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+		if not _hatch_ok(hc, k, holes):
+			return {}
+		var b0 := snappedf(rng.f(3.5, hR - 0.8), 0.1)
+		var a1 := snappedf(b0 - float(lunge.call()), 0.1)
+		if a1 < 2.0:
+			return {}
+		if not _free(ra, used, reserved, 0.5, [], hR) or not _free(rb, used, reserved, 0.5, [ra], hL) or not _free(rr.grow(0.3), used, reserved, 0.4, [rb], INF):
+			return {}
+		if not _free(Rect2(hc - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), used, reserved, 0.3, [ra], INF):
+			return {}
+		var st: Vector2 = rp - d * 1.3
+		if not _free(Rect2(st - Vector2(0.3, 0.3), Vector2(0.6, 0.6)), used, reserved, 0.2):
+			return {}
+		if not _iso_clear(rr, b0 - 3.3) or not _iso_clear(ra, hR - ISO_UP) or not _iso_clear(rb, hL - ISO_UP) or not _iso_clear(rh, hL + 0.1 - 3.3):
+			return {}
+		if not _band_clear(ra, hR, []) or not _band_clear(rb, hL, [{"r": ra, "top": hR}]):
+			return {}
+		var y0 := snappedf(hL + 0.4, 0.1)
+		c.rope(rp.x, rp.y, 0.4, a1)
+		c.rope(rp.x, rp.y, b0, hR + 0.3)
+		c.rope(hc.x, hc.y, y0, Ctx.FH + 0.3)
+		var n0 := c.recs.size()
+		_perch(c, rng, ac, asz, hR, col, false)
+		c.recs[n0]["way"] = true
+		n0 = c.recs.size()
+		_perch(c, rng, bc, Vector2(ls, ls), hL, col, false)
+		c.recs[n0]["way"] = true
+		c.hatch(hc.x, hc.y, 1.4, 1.4)
+		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])
+		perches.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}])
+		elev.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rr, "top": hR + 0.3}, {"r": rh, "top": Ctx.FH}])
+		isos.append_array([{"r": rr, "top": b0 - 0.3}, {"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rh, "top": y0 - 0.3}])
+		var wa := c.clmb(rp.x, 0.0, rp.y, Vector3.ZERO, 0.4, a1)
+		wa["lunge"] = true
+		var wb := c.clmb(rp.x, a1, rp.y, Vector3.ZERO, b0, hR + 0.3)
+		wps = [c.go(st.x, 0.0, st.y), wa, wb, c.go(ac.x - d.x * (ln * 0.5 - 0.6), hR, ac.y - d.y * (ln * 0.5 - 0.6)),
+			_hs(_long_wp(c, {"r": ra, "top": hR}, {"r": rb, "top": hL, "d": d}), rb),
+			c.clmb(hc.x, hL, hc.y, Vector3.ZERO, y0, Ctx.FH + 0.3, Vector3(hc.x, Ctx.FH, hc.y))]
+	(wps[0] as Dictionary)["way"] = "fast"
+	c.route(wps)
+	return {"kind": "fast", "recs": c.recs, "rects": rects, "routes": c.routes, "decoys": [], "hole": c.holes[0],
+		"perches": perches, "iso": isos, "elev": elev}
 
 
 ## A false chain's perches over 2.5 m keep FALSE_AWAY from the real ways up (so its top is a dead end).
@@ -676,7 +1004,7 @@ func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved:
 					d = tmp
 				var cc := Vector2(rng.on_grid(-Ctx.HX + 0.8, Ctx.HX - 0.8, 0.1), rng.on_grid(-Ctx.HZ + 0.8, Ctx.HZ - 0.8, 0.1))
 				r = Rect2(cc - Vector2(w, d) * 0.5, Vector2(w, d))
-				if not _free(r, used, reserved, 0.3) or not _away(r, route_rects, 0.6):
+				if not _free(r, used, reserved, 0.3, [], top) or not _away(r, route_rects, 0.6):
 					continue
 				var yaw := (90.0 if turn else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
 				_thing(c, rng, str(pick[0]), cc, Vector2(w, d), top, yaw, col)
@@ -705,7 +1033,7 @@ func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved:
 						_:
 							cc2.y = ROOM_IN.end.y - d2 * 0.5
 				r = Rect2(cc2 - Vector2(w2, d2) * 0.5, Vector2(w2, d2))
-				if not _free(r, used, reserved, 0.5) or not _away(r, route_rects, 1.8):
+				if not _free(r, used, reserved, 0.5, [], top2) or not _away(r, route_rects, 1.8):
 					continue
 				var yaw2 := (90.0 if turn2 else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
 				_thing(c, rng, str(pick2[0]), cc2, Vector2(w2, d2), top2, yaw2, col)
@@ -713,7 +1041,8 @@ func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved:
 				var ts := Vector2(snappedf(rng.f(1.2, 2.0), 0.1), snappedf(rng.f(1.0, 1.6), 0.1))
 				var cc3 := Vector2(rng.on_grid(-Ctx.HX + 1.5, Ctx.HX - 1.5, 0.1), rng.on_grid(-Ctx.HZ + 1.5, Ctx.HZ - 1.5, 0.1))
 				r = Rect2(cc3 - ts * 0.5, ts)
-				if not _free(r, used, reserved, 0.8) or not _away(r, route_rects, 2.5):
+				var th := snappedf(rng.f(3.4, 5.4), 0.1)
+				if not _free(r, used, reserved, 0.8, [], th) or not _away(r, route_rects, 2.5):
 					continue
 				var near := false
 				for h in holes:
@@ -721,7 +1050,7 @@ func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved:
 						near = true
 				if near:
 					continue
-				c.hang(cc3.x, cc3.y, ts.x, ts.y, snappedf(rng.f(3.4, 5.4), 0.1), col[rng.i(0, col.size() - 1)])
+				c.hang(cc3.x, cc3.y, ts.x, ts.y, th, col[rng.i(0, col.size() - 1)])
 		return {"kind": kind, "recs": c.recs, "rects": [r], "routes": [], "decoys": []}
 	return {}
 
@@ -796,7 +1125,7 @@ static func reach_input(recs: Array, holes: Array) -> Dictionary:
 		match str(r.f):
 			"blk", "plat", "hang", "mdl":
 				S.append({"r": Rect2(float(r.x) - float(r.w) * 0.5, float(r.z) - float(r.d) * 0.5, r.w, r.d), "y": float(r.top),
-					"y0": float(r.y0) if str(r.f) in ["blk", "mdl"] else float(r.top) - 0.25})
+					"y0": float(r.y0) if str(r.f) in ["blk", "mdl"] else float(r.top) - 0.25, "way": bool(r.get("way", false))})
 			"tower":
 				S.append({"r": Rect2(float(r.x) - float(r.s) * 0.5, float(r.z) - float(r.s) * 0.5, r.s, r.s), "y": float(r.top), "y0": 0.0})
 			"wshelf":
@@ -823,38 +1152,79 @@ static func reach_input(recs: Array, holes: Array) -> Dictionary:
 	return {"s": S, "c": C, "g": G}
 
 
-## Why a floor is no good ({"why": ...}) or its numbers ({"moves": per hatch, "best": per hatch, "kinds"}).
-func validate(k: int, recs: Array, holes: Array, routes: Array, decoys: Array) -> Dictionary:
-	return check(k, reach_input(recs, holes), holes, routes, decoys)
+## Why a floor is no good ({"why": ...}) or its numbers (check()). ways: the kind of way up to each hatch
+## (WAYS; "hand" for a hand piece); arrive: where people come onto the floor (the route times start there).
+func validate(k: int, recs: Array, holes: Array, routes: Array, decoys: Array, ways: Array = [], arrive: Array = []) -> Dictionary:
+	var rep := check(k, reach_input(recs, holes), holes, routes, decoys, ways, arrive)
+	if rep.has("why"):
+		return rep
+	var band := band_pairs(reach_input(recs, holes))
+	if band > 0:
+		return {"why": "a gap in the forbidden band (%d)" % band}
+	return rep
 
 
-## The same on any Reach input (game.gd also runs it on the colliders it built: lab lava_procgen).
-static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, decoys_raw: Array) -> Dictionary:
+## Where people come onto floor k: the garage's spawn rows, else beside the hatches of the floor below (1.7 m
+## off toward the middle of the room, where a climb through one leaves you: the bots' "up" waypoints).
+static func arrivals(k: int, below: Array) -> Array:
+	if k == 0:
+		return [SPAWN.get_center()]
+	var out: Array = []
+	for h in below:
+		var hc := Vector2(float(h[0]), float(h[1]))
+		out.append(hc + (Vector2(-signf(hc.x), 0.0) if absf(hc.x) / Ctx.HX > absf(hc.y) / Ctx.HZ else Vector2(0.0, -signf(hc.y))) * 1.7)
+	return out
+
+
+## Surfaces of the ways up (recs marked "way") and anything else over ELEV at about the same height (BAND_DY)
+## whose gap is in Reach.designed()'s forbidden band: a jump there is neither clearly a hop nor clearly a sprint.
+static func band_pairs(inp: Dictionary) -> int:
+	var band: Array = Reach.designed().band
+	var S: Array = inp.s
+	var n := 0
+	for i in S.size():
+		if not bool(S[i].get("way", false)):
+			continue
+		for j in S.size():
+			if i == j or float(S[j].y) < ELEV or bool(S[j].get("way", false)) and j < i:
+				continue
+			if absf(float(S[i].y) - float(S[j].y)) > BAND_DY:
+				continue
+			var g := Reach.rect_gap(S[i].r, S[j].r)
+			if g > float(band[0]) and g < float(band[1]):
+				n += 1
+	return n
+
+
+## The same on any Reach input (game.gd also runs it on the colliders it built: labs lava_procgen, lava_decoys).
+## Numbers: "moves" (fewest moves to each hatch, Reach.route()), "best" (Reach.best()), "kinds", "hard" (the
+## fewest hard moves on any way to each hatch, Reach.best()), "t_safe" / "t_fast" (s, Reach.fastest() from the
+## worst place to arrive: the safe way with at most HARD_MIN hard moves, walking; the fast way with 2+,
+## sprinting), "h_safe" / "h_fast" (the highest surface on each), "safe_moves" / "fast_moves".
+static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, decoys_raw: Array, ways: Array = [], arrive: Array = []) -> Dictionary:
 	# Everything to the millimetre first: the generator works in doubles, the built colliders come back as
 	# float32 (Vector3 / AABB), and a decoy 1.0 m over a perch sat exactly on the "no going back down" line
 	# (seed 103613: accepted when generated, a leak when built). Snapped, both see the same numbers.
 	var inp := _snap_input(inp_raw)
 	var decoys: Array = []
-	var soft: Array = []   # indices of the soft decoys (generated false chains: a dead end for the moves anyone makes)
-	var hard: Array = []   # the hand-made ones: a dead end even for a great jumper
 	for d in decoys_raw:
 		var dd: Dictionary = (d as Dictionary).duplicate()
 		dd["p"] = (d.p as Vector3).snapped(Vector3.ONE * 0.001)
-		(soft if bool(dd.get("soft", false)) else hard).append(decoys.size())
 		decoys.append(dd)
 	var S: Array = inp.s
 	var nS := S.size()
 	var nC: int = (inp.c as Array).size()
-	# 1. every hatch can be climbed to (the moves a bot always makes), and none too easily
-	var g := Reach.build(S, inp.c, inp.g, Reach.safe())
+	# 1. every hatch can be climbed to with the designed moves (Reach.route(): what the bots do, sprinting the
+	# long jumps), and none too easily (the fast way is quick on purpose: it's left out of the move counts)
+	var g := Reach.build(S, inp.c, inp.g, Reach.route())
 	var res := Reach.search(g, [0])
 	if OS.get_environment("FIL_DEBUG") == "1":
-		_debug(k, inp, g, res, "safe")
+		_debug(k, inp, g, res, "route")
 		var g2 := Reach.build(S, inp.c, inp.g, Reach.best())
 		_debug(k, inp, g2, Reach.search(g2, [0]), "best")
 	var moves: Array = []
 	var kinds: Array = []
-	var tot := 0
+	var slow: Array = []
 	for i in holes.size():
 		var d: int = res.dist[nS + nC + i]
 		if d < 0:
@@ -864,43 +1234,20 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 			return {"why": "a staircase"}
 		moves.append(d)
 		kinds.append(pk)
-		tot += d
-	if moves.min() < int(RAMP_MIN[k]):
-		return {"why": "too easy (a hatch in %d moves)" % moves.min()}
-	if tot < int(RAMP_SUM[k]):
+		if i >= ways.size() or str(ways[i]) != "fast":
+			slow.append(d)
+	var tot := 0
+	for m in slow:
+		tot += int(m)
+	if slow.min() < int(RAMP_MIN[k]):
+		return {"why": "too easy (a hatch in %d moves)" % slow.min()}
+	if tot * 3 < int(RAMP_SUM[k]) * slow.size():
 		return {"why": "too easy (%d moves in all)" % tot}
-	# 1b. a soft decoy is a dead end for Reach.safe(): from the surface it is the top of (or, the top of a rope
-	# or a ladder, a 0.6 m perch there) no hatch without going more than DROP_BACK back down
-	var air: Array = []
-	for j in soft:
-		var P: Vector3 = decoys[j].p
-		var on := -1
-		for i in nS:
-			if absf(float(S[i].y) - P.y) < 0.01 and (S[i].r as Rect2).grow(0.01).has_point(Vector2(P.x, P.z)):
-				on = i
-				break
-		if on < 0:
-			air.append(j)
-			continue
-		var rs := Reach.search(g, [on], P.y - DROP_BACK)
-		for i in holes.size():
-			if int(rs.dist[nS + nC + i]) >= 0:
-				return {"why": "a decoy that isn't a dead end", "decoy": j}
-	if not air.is_empty():
-		var S3 := S.duplicate()
-		for j in air:
-			var P: Vector3 = decoys[j].p
-			S3.append({"r": Rect2(P.x - 0.3, P.z - 0.3, 0.6, 0.6), "y": P.y, "y0": P.y})
-		var g3 := Reach.build(S3, inp.c, inp.g, Reach.safe())
-		for jj in air.size():
-			var j: int = air[jj]
-			var rs3 := Reach.search(g3, [nS + jj], float(decoys[j].p.y) - DROP_BACK)
-			for i in holes.size():
-				if int(rs3.dist[S3.size() + nC + i]) >= 0:
-					return {"why": "a decoy that isn't a dead end", "decoy": j}
-	# 2. a great jumper: no hatch within two moves of the floor; every hand-made decoy a dead end
+	# 2. a great jumper (Reach.best(); every decoy's top a surface too): no hatch within two moves of the floor,
+	# every way up takes HARD_MIN hard moves, and every decoy is a dead end (no hatch from its top without going
+	# more than DROP_BACK back down)
 	var S2 := S.duplicate()
-	for j in hard:
+	for j in decoys.size():
 		var P: Vector3 = decoys[j].p
 		S2.append({"r": Rect2(P.x - 0.3, P.z - 0.3, 0.6, 0.6), "y": P.y, "y0": P.y})
 	var gb := Reach.build(S2, inp.c, inp.g, Reach.best())
@@ -912,10 +1259,35 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 		best.append(d)
 		if d >= 0 and d <= 2:
 			return {"why": "a hatch two moves from the floor"}
-	for jj in hard.size():
-		var j: int = hard[jj]
+	# (HARD_MIN 2, the top floors: proven for the designed moves (Reach.route(), below); for a great jumper one
+	# hard move at least. A 7-9 m sprint-and-catch onto a hatch shelf from anything 4 m up stands in for both long
+	# jumps of a way, and a 25 x 15 m room with three ways in it has no place 9 m from everything that high.)
+	var hc := Reach.hard_count(gb, [0])
+	var hr := Reach.hard_count(g, [0])
+	var hard_n: Array = []
+	for i in holes.size():
+		var hn := int(hc[nS2 + nC + i])
+		hard_n.append(hn)
+		if int(hr[nS + nC + i]) < int(HARD_MIN[k]):
+			return {"why": "a way up with %d designed hard moves (want %d)" % [int(hr[nS + nC + i]), int(HARD_MIN[k])]}
+		if hn < mini(int(HARD_MIN[k]), 1):
+			if OS.get_environment("FIL_DEBUG") != "":
+				var fp := Reach.fastest(gb, 0, Vector3.ZERO, false, 0, int(HARD_MIN[k]) - 1)
+				var parts: Array = []
+				for v in fp.get("nodes", []):
+					var pv: Vector3 = gb.pos[v]
+					parts.append("%s%d(%.1f,%.1f,%.1f)" % ["S" if v < nS2 else ("C" if v < nS2 + nC else "G"), v, pv.x, pv.y, pv.z])
+				print("F%d hatch %d (%s): %d hard moves (want %d): %s %s" % [k + 1, i, str(ways[i]) if i < ways.size() else "?", hn, int(HARD_MIN[k]), " ".join(PackedStringArray(parts)), str(fp.get("moves", []))])
+			return {"why": "a way up with %d hard moves (want %d)" % [hn, int(HARD_MIN[k])]}
+	# A decoy is a dead end: from its top no hatch without going more than DROP_BACK back down or making a hard
+	# move. (Measured 2026-12-08, a great jumper catches a ledge 8.9 m off with a sprint and leaves a rope's top
+	# 5.2 m sideways: in these rooms practically every decoy reaches something with such a leap, so "no exit at
+	# all" can't hold; "no exit without a long jump or a lunge" can, and with the decoys' tops counted every way
+	# up from the floor still takes HARD_MIN hard moves (above). "open" counts the decoys a great jumper leaves.)
+	var open := 0
+	for j in decoys.size():
 		var P2: Vector3 = decoys[j].p
-		var rd := Reach.search(gb, [nS + jj], P2.y - DROP_BACK)
+		var rd := Reach.search(gb, [nS + j], P2.y - DROP_BACK, Reach.HARD)
 		for i in holes.size():
 			if int(rd.dist[nS2 + nC + i]) >= 0:
 				if OS.get_environment("FIL_DEBUG") == "1":
@@ -923,10 +1295,19 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 					print("F%d decoy %s at %s leaks:" % [k + 1, str(decoys[j].get("what", j)), str(P2)])
 					_debug(k, inp2, gb, rd, "decoy")
 				return {"why": "a decoy that isn't a dead end", "decoy": j}
-	# 3. the bots' waypoints stand on something
+		var ro := Reach.search(gb, [nS + j], P2.y - DROP_BACK)
+		for i in holes.size():
+			if int(ro.dist[nS2 + nC + i]) >= 0:
+				open += 1
+				break
+	# 3. a safe way and a fast way, timed (the lava is set from these: game.gd)
+	var tm := timings(k, g, arrive)
+	if tm.has("why"):
+		return tm
+	# 4. the bots' waypoints stand on something
 	for rt in routes:
 		for w in rt:
-			if str(w.a) in ["go", "jump"]:
+			if str(w.a) in ["go", "jump", "long"]:
 				var p: Vector3 = w.p
 				var on := false
 				for s in S:
@@ -935,7 +1316,48 @@ static func check(k: int, inp_raw: Dictionary, holes: Array, routes: Array, deco
 						break
 				if not on:
 					return {"why": "a bot waypoint in the air"}
-	return {"moves": moves, "best": best, "kinds": kinds}
+	var hard_r: Array = []
+	for i in holes.size():
+		hard_r.append(int(hr[nS + nC + i]))
+	var out := {"moves": moves, "best": best, "kinds": kinds, "hard": hard_n, "hard_route": hard_r, "decoys_open": open}
+	out.merge(tm)
+	return out
+
+
+## The safe way (the quickest with at most HARD_MIN[k] hard moves and no lunges, walking) and the fast way (the quickest with
+## two or more, sprinting) from the worst of the places people arrive (Reach.fastest() on a Reach.route() graph).
+## {"why"} when one is missing, or the fast way isn't FAST_GAIN quicker.
+static func timings(k: int, g: Dictionary, arrive: Array) -> Dictionary:
+	var pts: Array = arrive if not arrive.is_empty() else [Vector2.ZERO]
+	var out := {"t_safe": 0.0, "t_fast": 0.0, "h_safe": 0.0, "h_fast": 0.0, "safe_moves": [], "fast_moves": []}
+	for a: Vector2 in pts:
+		var at := Vector3(a.x, 0.0, a.y)
+		var sp := Reach.fastest(g, 0, at, false, 0, int(HARD_MIN[k]), ["lunge"])
+		if sp.is_empty():
+			return {"why": "no safe way up"}
+		var fp := Reach.fastest(g, 0, at, true, 2, 99)
+		if fp.is_empty():
+			return {"why": "no fast way up"}
+		if float(fp.t) > (1.0 - FAST_GAIN) * float(sp.t):
+			return {"why": "the fast way isn't fast (%.1f vs %.1f s)" % [float(fp.t), float(sp.t)]}
+		if float(sp.t) > float(out.t_safe):
+			out.t_safe = snappedf(float(sp.t), 0.01)
+			out.h_safe = _top_level(g, sp.nodes)
+			out.safe_moves = sp.moves
+		if float(fp.t) > float(out.t_fast):
+			out.t_fast = snappedf(float(fp.t), 0.01)
+			out.h_fast = _top_level(g, fp.nodes)
+			out.fast_moves = fp.moves
+	return out
+
+
+## The highest surface or climb bottom on a way (not the hatch): the lava has to get there to catch you on it.
+static func _top_level(g: Dictionary, nodes: Array) -> float:
+	var h := 0.0
+	for v in nodes:
+		if int(v) < int(g.S) + int(g.C):
+			h = maxf(h, float(g.lo[v]))
+	return snappedf(h, 0.01)
 
 
 ## A dead-end check may go this far back down (a little over 1 m, so a perch exactly 1 m lower counts).
@@ -947,7 +1369,7 @@ static func _snap_input(inp: Dictionary) -> Dictionary:
 		return Rect2(snappedf(r.position.x, 0.001), snappedf(r.position.y, 0.001), snappedf(r.size.x, 0.001), snappedf(r.size.y, 0.001))
 	var out := {"s": [], "c": [], "g": []}
 	for x in inp.s:
-		out.s.append({"r": sn.call(x.r), "y": snappedf(float(x.y), 0.001), "y0": snappedf(float(x.y0), 0.001)})
+		out.s.append({"r": sn.call(x.r), "y": snappedf(float(x.y), 0.001), "y0": snappedf(float(x.y0), 0.001), "way": bool(x.get("way", false))})
 	for x in inp.c:
 		out.c.append({"r": sn.call(x.r), "y0": snappedf(float(x.y0), 0.001), "y1": snappedf(float(x.y1), 0.001)})
 	for x in inp.g:

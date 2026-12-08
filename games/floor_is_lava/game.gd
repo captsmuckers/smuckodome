@@ -35,7 +35,12 @@ extends "res://scripts/modes/round_mode.gd"
 ##   lava_climb / lava_climb_16 (whole matches), lava_float, lava_touch, lava_unstuck, lava_jump_feel, lava_jump_net.
 ##   lava_sfx / lava_sfx_net (the sounds: on the host, and on a real --join client).
 ##   lava_pk_feel / lava_pk_net (climbing feel: mantle times, catch window, climb gears and jumps, landing; a real
-##   --join client with 60 ms lag climbing and mantling: pk_lab.gd).
+##   --join client with 60 ms lag climbing and mantling: pk_lab.gd). lava_pk_reach (reach_lab.gd: the real jump,
+##   catch, lunge and leap limits the tower generator's scripts/procgen/reach.gd best() / designed() come from).
+## - Generated towers (2026-12-08, fable review 3 Part 2): every floor has a safe way (short jumps, pull-ups,
+##   ropes; one or two long jumps from the middle floors up) and a fast way (lunges between ropes, long jumps),
+##   the lava's surge per floor is set from their times (surge_k, procgen.gd timings), bots sprint long jumps
+##   (waypoint "long") and lunge between ropes. lava_routes on a generated tower (--level-seed) times them.
 ##   Not gated: lava_shot_f<k> (lava pinned on floor k, bots climbing its routes) and lava_shot_tower (cutaway).
 
 const Interp = preload("res://scripts/interp.gd")
@@ -71,7 +76,7 @@ const META := {
 		{"use": "bots"},
 	],
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net", "lava_pk_reach"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -116,7 +121,13 @@ const CREEP := 0.2
 # + 0.025 a floor; the windows went from 41-29 s to 30-24 s)
 const PAUSES := [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0]   # ... it stops this long when floor k's hatches open, then surges up through the floor
 const SURGE0 := 0.4           # m/s from a hatch opening to the next creep zone, on the garage ...
-const SURGE_STEP := 0.03      # ... + this per floor up
+const SURGE_STEP := 0.03      # ... + this per floor up (the classic tower, and a floor that fell back to its classic room)
+## A generated tower (2026-12-08, fable review 3 Part 2): each floor's surge comes from its ways up (procgen.gd
+## timings): the lava reaches the top of the safe way SPARE_SAFE later than a player who knows it gets there
+## from where they came in, walking (the fast way, sprinting, has ~40% to spare: it is 30%+ quicker).
+const SPARE_SAFE := 0.15
+const SURGE_MIN := 0.35       # m/s, clamped (a slow floor)
+const SURGE_MAX := 2.0        # (a floor whose safe way is quick)
 const FAST := 1.2             # m/s when nobody dry is still below the next floor
 const ROOF_RISE := 0.12       # on the roof: no hatches, it just keeps coming
 const LAVA_TOP := ROOF_Y + 10.0
@@ -208,6 +219,7 @@ var order: Array = [0, 1, 2, 3, 4, 5, 6, 7]   # the theme (room) on each floor; 
 var holes: Array = []         # per floor (0..NF-1): its hatches [x, z, w, d] (HOLES[theme] on a classic floor)
 var layout := {}              # procgen.gd generate(seed) (empty for the classic tower)
 var layout_hash := ""         # md5 of what was generated (lab lava_seed_net compares peers)
+var surge_k: Array = []       # per floor (0..NF-1): the lava's surge through it (m/s), from the ways up; [] = SURGE0 + SURGE_STEP k
 var built_hash := ""          # md5 of the colliders it made (fixtures, climb volumes, hatches)
 
 # ------------------------------------------------------------------ server state
@@ -429,8 +441,11 @@ func _build_layout(s: int) -> void:
 		floors = layout.floors
 		order = (layout.order as Array) + [NF]
 		holes = []
-		for f in floors:
+		surge_k = []
+		for k in floors.size():
+			var f: Dictionary = floors[k]
 			holes.append(f.holes)
+			surge_k.append(-1.0 if bool(f.fallback) else surge_for(float(f.t_safe), float(f.h_safe), float(PAUSES[k])))
 	for k in NF:
 		_par = self
 		_slab(k, _B(k) + FH, holes[k], FLOOR_COLS[int(order[k + 1])])
@@ -538,13 +553,22 @@ func _commit(k: int, f: Dictionary) -> void:
 		for w in rt:
 			var p: Vector3 = w.p
 			match str(w.a):
-				"go", "jump":
+				"go", "jump", "long":
 					wps.append(_wp(k, p.x, p.y, p.z, w.a))
 				"climb":
 					var c: Vector3 = w.c
 					wps.append(_clmb(k, p.x, p.y, p.z, w.n, w.b, w.t, Vector3(c.x, B + c.y, c.z)))
 				"up":
 					wps.append(_up(k, p.x, p.z))
+			# (the generated ways' extras: "jd" where to take off for a jump, "e" / "rb" a long jump's take-off
+			# edge and the back of its runway, "lunge" a climb you lunge off at its top, "way" the kind of way)
+			var nw: Dictionary = wps[wps.size() - 1]
+			for key in ["jd", "lunge", "way", "hs"]:
+				if w.has(key):
+					nw[key] = w[key]
+			for key in ["e", "rb"]:
+				if w.has(key):
+					nw[key] = (w[key] as Vector3) + Vector3(0, B, 0)
 		_route(k, wps)
 	for d in f.decoys:
 		_decoy(k, d.what, d.p, bool(d.get("soft", false)))
@@ -1599,10 +1623,32 @@ func lava_rate(y: float, below: bool) -> float:
 		return CREEP * speed
 	if n == 0:
 		return START_RISE
-	var r := (SURGE0 + SURGE_STEP * (n - 1)) * speed
+	var r := surge_of(n - 1) * speed
 	if not below:
 		r = maxf(r, FAST)   # everyone's already up there: don't make them wait (it creeps again near the floor)
 	return r
+
+
+## The lava's surge through floor k (m/s, before the head-count speed-up).
+func surge_of(k: int) -> float:
+	if k >= 0 and k < surge_k.size() and float(surge_k[k]) > 0.0:
+		return float(surge_k[k])
+	return SURGE0 + SURGE_STEP * k
+
+
+## The surge that gets the lava to height h (local, the top of the safe way) SPARE_SAFE after the safe way's
+## time t: the hatches open with the lava OPEN_H under the floor, it pauses `pause`, then surges.
+static func surge_for(t: float, h: float, pause: float) -> float:
+	var d := t / (1.0 - SPARE_SAFE)
+	if d - pause <= 0.1:
+		return SURGE_MAX
+	return clampf((h - OPEN_H) / (d - pause), SURGE_MIN, SURGE_MAX)
+
+
+## When the lava reaches height h (local) on floor k after its hatches open (s): the deadline of a way whose
+## top is at h. (Ignores the head-count speed-up: 1.0 up to 4 players.)
+func deadline(k: int, h: float) -> float:
+	return float(PAUSES[k]) + (h - OPEN_H) / surge_of(k)
 
 
 ## The next floor whose hatches the lava hasn't opened yet at height y (NF = the roof).
@@ -2713,9 +2759,18 @@ func _bot_sloppy() -> bool:
 func _wait_i(route: Array) -> int:
 	var wi := 0
 	for j in route.size() - 1:
-		if str(route[j].a) in ["go", "jump"]:
+		if str(route[j].a) in ["go", "jump", "long"]:
 			wi = j
 	return wi
+
+
+## How far pos is from a waypoint's perch (its rect, "hs" = half size; else its middle), flat.
+static func _wp_gap(w: Dictionary, pos: Vector3) -> float:
+	var p: Vector3 = w.p
+	if not w.has("hs"):
+		return Vector2(p.x - pos.x, p.z - pos.z).length()
+	var hs: Vector2 = w.hs
+	return Vector2(maxf(absf(pos.x - p.x) - hs.x, 0.0), maxf(absf(pos.z - p.z) - hs.y, 0.0)).length()
 
 
 func bot_input(pid: int, t: float) -> Dictionary:
@@ -2780,11 +2835,11 @@ func bot_input(pid: int, t: float) -> Dictionary:
 	var b := 0
 	# already up on a later perch of the route (a jump that carried on into a pull-up, on the generated chains
 	# where perches stand close): carry on from there
-	if str(w.a) in ["go", "jump"] and grounded:
+	if str(w.a) in ["go", "jump", "long"] and grounded:
 		var j := i + 1
-		while j < route.size() and str(route[j].a) in ["go", "jump"] and (open or j <= _wait_i(route)):
+		while j < route.size() and str(route[j].a) in ["go", "jump", "long"] and (open or j <= _wait_i(route)):
 			var pj: Vector3 = route[j].p
-			if absf(pj.y - feet) < 0.3 and Vector2(pj.x - pos.x, pj.z - pos.z).length() < 1.0:
+			if absf(pj.y - feet) < 0.3 and (_wp_gap(route[j], pos) < 0.2 if route[j].has("hs") else Vector2(pj.x - pos.x, pj.z - pos.z).length() < 1.0):
 				i = j
 				pl.i = j
 				pl.t = 0.0
@@ -2793,6 +2848,10 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				to = Vector3(target.x - pos.x, 0, target.z - pos.z)
 				dist = to.length()
 			j += 1
+	if p.climbing != null and str(w.a) != "climb":
+		# on a climb that isn't on the way (walked into a rope): down it and off
+		var cn: Vector3 = p._climb_n(p.climbing)
+		return {"m": Vector2(cn.x, cn.z), "a": cn, "b": 0}
 	match str(w.a):
 		"go", "jump":
 			var on_it := dist < 0.35 and absf(target.y - feet) < 0.3
@@ -2807,14 +2866,77 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				mv = to.normalized() * clampf(dist * 1.6, 0.3, 1.0)
 				if feet - _B(k) < 0.4 and dist > 1.6:
 					mv = _nav_dir(pid, k, pos, target, mv)   # on the floor, far off: round the furniture
-				if grounded and (str(w.a) == "jump" and dist < float(pl.get("jd", 2.6)) and dist > 0.4 or target.y > feet + 0.3 and dist < 1.6):
+				# (a generated way's jump says where to take off: "jd" from the far perch's middle, just short of the
+				# near edge (procgen.gd: its gaps are 2.3-2.7 m); a sloppy bot misjudges it by its own jd's error)
+				var jd := float(w.jd) + (float(pl.get("jd", 2.6)) - 2.6) * 0.5 if w.has("jd") else float(pl.get("jd", 2.6))
+				var near := _wp_gap(w, pos) < 0.9 if w.has("hs") else dist < 1.6
+				if grounded and (str(w.a) == "jump" and dist < jd and dist > 0.4 or target.y > feet + 0.3 and near):
 					b |= 1
+		"long":
+			# a long jump (procgen.gd _long_wp): back to the far end of the runway, then a sprint off its edge "e",
+			# jump held to the top
+			var e: Vector3 = w.e
+			var rbk: Vector3 = w.rb
+			var fwd := Vector3(target.x - e.x, 0, target.z - e.z).normalized()
+			var on_land := absf(target.y - feet) < 0.3 and (_wp_gap(w, pos) < 0.05 if w.has("hs") else dist < 0.6)
+			if grounded and on_land and p.linear_velocity.y <= 0.5:
+				pl.erase("lr")
+				pl.erase("lj")
+				if dist < 0.35:
+					if (open and float(pl.wait) <= 0.0 or not open and i < _wait_i(route)) and i + 1 < route.size():
+						pl.i = i + 1
+						pl.t = 0.0
+						pl.wait = randf() * (1.0 - sk) * 1.4
+				else:
+					mv = to.normalized() * clampf(dist * 1.6, 0.3, 1.0)   # landed: on to its middle
+			elif grounded and not pl.has("lj") and absf(feet - e.y) < 0.3:
+				if not pl.get("lr", false):
+					var tb := Vector3(rbk.x - pos.x, 0, rbk.z - pos.z)
+					if tb.length() > 0.3:
+						mv = tb.normalized() * clampf(tb.length() * 2.0, 0.3, 1.0)
+					else:
+						pl["lr"] = true
+				if pl.get("lr", false):
+					var aim_at := e + fwd * 2.0
+					mv = Vector3(aim_at.x - pos.x, 0, aim_at.z - pos.z).normalized()
+					b |= 16
+					# (sloppy bots take off a little early or late)
+					if Vector3(pos.x - e.x, 0, pos.z - e.z).dot(fwd) > -0.2 - (1.0 - sk) * randf_range(-0.3, 0.5):
+						b |= 1
+						pl["lj"] = true
+			else:
+				# in the air (or a tick after the take-off, the feet rays still on the edge): at the landing, jump held
+				# while rising, still sprinting (air steering keeps the run's speed)
+				mv = to.normalized() if dist > 0.05 else Vector3.ZERO
+				b |= 16
+				if pl.has("lj") and p.linear_velocity.y > 0.0:
+					b |= 1
+				if grounded and p.linear_velocity.y <= 0.0 and not on_land and absf(feet - e.y) >= 0.3:
+					pl.erase("lj")   # (came down somewhere else: the stuck timer starts the way again)
+					pl.erase("lr")
 		"climb":
 			var n: Vector3 = w.n
 			var c: Vector3 = w.c
-			if p.climbing == null and p._mantle.is_empty() and grounded and feet > float(w.t) - 0.6 and i + 1 < route.size():
+			if bool(w.get("lunge", false)) and pl.has("lunged") and p.climbing == null and not grounded:
+				pl.erase("lunged")   # lunged off the top of this one: on to the next climb (it catches in the air)
+				pl.i = i + 1
+				pl.t = 0.0
+			elif p.climbing == null and p._mantle.is_empty() and grounded and feet > float(w.t) - 0.6 and i + 1 < route.size():
 				pl.i = i + 1   # topped out onto the perch it leads to
 				pl.t = 0.0
+			elif p.climbing != null and bool(w.get("lunge", false)) and pos.y + 0.25 >= float(w.t) - 0.08:
+				# at the top of a climb with a gap over it: a lunge up (stick toward it, a fresh jump)
+				var ax2 := Vector3(c.x - pos.x, 0, c.z - pos.z)
+				mv = ax2.normalized() if ax2.length() > 0.02 else p.facing
+				if n != Vector3.ZERO:
+					mv = -n
+				if not (int(game.inputs.get(pid, {}).get("b", 0)) & 1):
+					b |= 1
+					pl["lunged"] = true
+			elif p.climbing == null and not grounded and n == Vector3.ZERO and Vector2(target.x - pos.x, target.z - pos.z).length() < 1.2 and pos.y > float(w.b) - 0.5:
+				# in the air by a rope (after a lunge): a light touch toward it (a full stick carries you past it)
+				var ax3 := Vector3(target.x - pos.x, 0, target.z - pos.z)
+				mv = (ax3.normalized() if ax3.length() > 0.02 else p.facing) * clampf(ax3.length() * 3.0, 0.32, 1.0)
 			elif p.climbing != null:
 				if n == Vector3.ZERO:
 					var ax := Vector3(target.x - pos.x, 0, target.z - pos.z)
@@ -2856,6 +2978,16 @@ func bot_input(pid: int, t: float) -> Dictionary:
 		if int(pl.tries) >= 2:
 			pl.r = (int(pl.r) + 1) % rs.size()
 			pl.tries = 0
+	# wedged (pushing, not moving, on the ground: between two pieces of clutter, against a lip): hop
+	if grounded and p.climbing == null and mv.length() > 0.5 and Vector2(p.linear_velocity.x, p.linear_velocity.z).length() < 0.5:
+		pl["stall"] = float(pl.get("stall", 0.0)) + dt
+		if float(pl.stall) > 0.4 and not (int(game.inputs.get(pid, {}).get("b", 0)) & 1):
+			b |= 1
+			pl.stall = 0.0
+	else:
+		pl["stall"] = 0.0
+	if str(route[0].get("way", "")) == "fast":
+		b |= 16   # (the fast way: sprinting, climbing in the fast gear)
 	var aim := mv if mv.length() > 0.01 else Vector3.FORWARD
 	# shove a neighbour now and then (not while climbing)
 	if p.slap_cd <= 0.0 and grounded and phase == "play" and _hash01(floor(t * 1.5) + pid * 1.7) < 0.08 and not Net.lab in ["lava_routes", "lava_procgen"]:
@@ -2867,6 +2999,15 @@ func bot_input(pid: int, t: float) -> Dictionary:
 				aim = Vector3(d.x, 0, d.z).normalized()
 				b |= 4
 				break
+	# a fresh jump is held while rising even the tick or two the feet rays still see the edge it left (else it was
+	# cut to a hop: the generated ways' 2.5 m and 5.75 m jumps need the whole arc)
+	var held := int(game.inputs.get(pid, {}).get("b", 0)) & 1
+	if (b & 1) and not held:
+		pl["jh"] = 0.35
+	elif float(pl.get("jh", 0.0)) > 0.0:
+		pl.jh = float(pl.jh) - dt
+		if p.linear_velocity.y > 0.0 and p.climbing == null and held:
+			b |= 1
 	return {"m": Vector2(mv.x, mv.z).limit_length(1.0), "a": aim, "b": b}
 
 
@@ -2898,6 +3039,19 @@ func _nav_grid(k: int) -> PackedByteArray:
 		for cx in NAV_W:
 			for cz in NAV_H:
 				if r.has_point(Vector2(-HX + (cx + 0.5) * NAV_CELL, -HZ + (cz + 0.5) * NAV_CELL)):
+					g[cz * NAV_W + cx] = 1
+	# and round the ropes / ladders that hang down to the floor (walking into one, you climb it: 2026-12-08, the
+	# generated fast ways' rope columns stand in the open)
+	for c in climbs:
+		if int(c.k) != k:
+			continue
+		var cb: AABB = c.box
+		if cb.position.y - B > 1.0:
+			continue
+		var cr := Rect2(cb.position.x, cb.position.z, cb.size.x, cb.size.z).grow(0.35)
+		for cx in NAV_W:
+			for cz in NAV_H:
+				if cr.has_point(Vector2(-HX + (cx + 0.5) * NAV_CELL, -HZ + (cz + 0.5) * NAV_CELL)):
 					g[cz * NAV_W + cx] = 1
 	_nav[k] = g
 	return g
@@ -3212,9 +3366,19 @@ func _lab_routes_setup() -> void:
 			var pid: int = bots[i]
 			var b = game.players_by_peer.get(pid)
 			var w0: Dictionary = routes[k][r][0]
-			respawn(b, (w0.p as Vector3) + Vector3.UP * 0.95)
+			var at: Vector3 = (w0.p as Vector3) + Vector3.UP * 0.95
+			var way := str(w0.get("way", ""))
+			if way != "" and k < NF:
+				# a generated way: from where people come onto the floor (beside a hatch of the floor below, or the
+				# garage's spawn rows), the way the lava is timed (procgen.gd timings)
+				var ar: Array = Procgen.arrivals(k, holes[k - 1] if k > 0 else [])
+				var a: Vector2 = ar[r % ar.size()]
+				if k == 0:
+					a += Vector2((r - 1) * 1.2, 0.0)
+				at = Vector3(a.x, _B(k) + 0.95, a.y)
+			respawn(b, at)
 			_bot_plan[pid] = {"k": k, "r": r, "i": 0, "t": 0.0, "wait": 0.6, "tries": 0}
-			_lr[pid] = {"k": k, "r": r, "done": -1.0}
+			_lr[pid] = {"k": k, "r": r, "done": -1.0, "way": way, "from": Vector2(at.x, at.z)}
 			_lab_safe[pid] = true
 			i += 1
 
@@ -3232,7 +3396,17 @@ func _lab_routes_tick(_dt: float) -> void:
 			continue
 		var k := int(e.k)
 		var feet: float = p.global_position.y - 0.85
-		if OS.get_environment("LAVA_TRACE") == "F%dr%d" % [k + 1, int(e.r)] and fmod(_clock, 0.2) < _dt:
+		if OS.get_environment("LAVA_TRACE") == "F%dr%d" % [k + 1, int(e.r)] and not e.has("_shown"):
+			e["_shown"] = true
+			for w in routes[k][int(e.r)]:
+				print("  wp %s p%s %s" % [str(w.a), str((w.p as Vector3) - Vector3(0, _B(k), 0)), str(w.get("jd", "")) + " " + str(w.get("e", "")) + " " + str(w.get("lunge", ""))])
+			if OS.has_environment("LAVA_TRACE_NEAR"):
+				var nr: PackedStringArray = OS.get_environment("LAVA_TRACE_NEAR").split(",")
+				var np := Vector2(float(nr[0]), float(nr[1]))
+				for fx in fixtures:
+					if int(fx.k) == k and Vector2(fx.p.x, fx.p.z).distance_to(np) < 3.0:
+						print("  fixture top %.2f at %s size %s" % [float(fx.p.y) - _B(k), str(fx.p), str(fx.s)])
+		if OS.get_environment("LAVA_TRACE") == "F%dr%d" % [k + 1, int(e.r)] and fmod(_clock, float(OS.get_environment("LAVA_TRACE_DT")) if OS.has_environment("LAVA_TRACE_DT") else 0.2) < _dt:
 			var pl0: Dictionary = _bot_plan.get(pid, {})
 			print("t%.1f pos(%.2f,%.2f,%.2f) v(%.1f,%.1f,%.1f) clb%s mant%s plan i%s t%.1f in%s" % [_clock, p.global_position.x, feet - k * FH, p.global_position.z,
 				p.linear_velocity.x, p.linear_velocity.y, p.linear_velocity.z, p.climbing != null, not p._mantle.is_empty(), str(pl0.get("i")), float(pl0.get("t", 0.0)), str(game.inputs.get(pid, {}))] + " kn%.1f lock%s g%s rise%s tilt%.2f" % [p.knocked, p.axis_lock_angular_x, p._ground() != null, p._pk_rise, p.global_basis.y.angle_to(Vector3.UP)])
@@ -3274,6 +3448,9 @@ func _lab_routes_tick(_dt: float) -> void:
 		lab_m["worst_s"] = worst
 		if not fails.is_empty():
 			lab_m["FAIL"] = "a bot couldn't climb: " + ", ".join(PackedStringArray(fails))
+		var tf := _lab_way_times()
+		if tf != "":
+			lab_m["FAIL"] = (str(lab_m.FAIL) + "; " if lab_m.has("FAIL") else "") + tf
 		if Net.lab == "lava_procgen":
 			lab_m.merge(_sweep_m, true)
 			var sf: Array = []
@@ -3287,6 +3464,64 @@ func _lab_routes_tick(_dt: float) -> void:
 		lab_report()
 
 
+## lava_routes / lava_procgen on a generated tower: the bots on its ways, timed from where people come onto each
+## floor, against the lava (deadline(): when it reaches the top of the way) and the estimate it was set from
+## (procgen.gd timings). The safe ways are climbed by the normal bot (it sprints only the long jumps), the fast
+## ways by a bot that sprints all the way. Per floor: the quicker safe way beats the lava (it has ~15% to spare
+## when you know it); the quicker fast way has at least FAST_SPARE to spare. "" or why not.
+const FAST_SPARE := 0.25
+
+
+func _lab_way_times() -> String:
+	if tower_seed == 0 or layout.is_empty():
+		return ""
+	var per := {}   # floor -> {"safe": [t, est, deadline, way], "fast": [...]}
+	var rows: Array = []
+	for pid in _lr:
+		var e: Dictionary = _lr[pid]
+		var k := int(e.k)
+		var way := str(e.get("way", ""))
+		if way == "" or k >= NF or float(e.done) < 0.0:
+			continue
+		var f: Dictionary = layout.floors[k]
+		if bool(f.fallback):
+			continue
+		var inp := Procgen.reach_input(f.recs, f.holes)
+		var g := Reach.build(inp.s, inp.c, inp.g, Reach.route())
+		var fa: Vector2 = e.from
+		var fast := way == "fast"
+		var est := Reach.fastest(g, 0, Vector3(fa.x, 0.0, fa.y), fast, 2 if fast else 0, 99 if fast else int(Procgen.HARD_MIN[k]), [] if fast else ["lunge"], int(e.r))
+		var h := Procgen._top_level(g, est.get("nodes", [0]))
+		var t := float(e.done) - 0.6   # (the bots wait 0.6 s before they set off)
+		var dl := deadline(k, h)
+		var key := "fast" if fast else ("hand" if way == "hand" else "safe")
+		rows.append("F%d r%d %s %.1fs est %.1fs lava %.1fs" % [k + 1, int(e.r), way, t, float(est.get("t", -1.0)), dl])
+		if key == "hand":
+			continue
+		var pf: Dictionary = per.get(k, {})
+		if not pf.has(key) or t < float(pf[key][0]):
+			pf[key] = [t, float(est.get("t", -1.0)), dl, way]
+		per[k] = pf
+	lab_m["ways"] = rows
+	var spare: Array = []
+	var fails: Array = []
+	for k in NF:
+		var pf: Dictionary = per.get(k, {})
+		if not pf.has("safe") or not pf.has("fast"):
+			spare.append("-")
+			continue
+		var ss := 1.0 - float(pf.safe[0]) / float(pf.safe[2])
+		var fs := 1.0 - float(pf.fast[0]) / float(pf.fast[2])
+		spare.append("%d%%/%d%%" % [int(round(ss * 100.0)), int(round(fs * 100.0))])
+		if ss < 0.0:
+			fails.append("F%d: the lava catches the safe way (%.1f s, lava %.1f s)" % [k + 1, float(pf.safe[0]), float(pf.safe[2])])
+		if fs < FAST_SPARE:
+			fails.append("F%d: the fast way has %d%% to spare (want %d%%+)" % [k + 1, int(round(fs * 100.0)), int(FAST_SPARE * 100.0)])
+	lab_m["spare_safe_fast"] = spare
+	lab_m["surge"] = surge_k.map(func(x): return snappedf(float(x), 0.01))
+	return "; ".join(PackedStringArray(fails))
+
+
 ## lava_decoys: every floor has at least three climbables that lead nowhere, and each really is a dead end:
 ## from the top of it no exit and no higher perch or climb of a real route is in reach (pure geometry, with
 ## generous reach: a running jump clears 5.5 m on the flat, 1.8 m less per metre up, nothing over 2.8 m up;
@@ -3295,6 +3530,7 @@ func _lab_decoys() -> void:
 	var fails: Array = []
 	var per: Array = []
 	var ways: Array = []
+	var opened: Array = []   # per generated floor: decoys a great jumper leaves for a hatch with a long jump or a lunge
 	for k in NF:
 		var ds: Array = decoys[k]
 		per.append(ds.size())
@@ -3308,18 +3544,53 @@ func _lab_decoys() -> void:
 			var dec: Array = []
 			for d in ds:
 				dec.append({"p": (d.p as Vector3) - Vector3(0, _B(k), 0), "what": d.what, "soft": d.get("soft", false)})
-			var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
+			var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec, _ways_of(k), Procgen.arrivals(k, holes[k - 1] if k > 0 else []))
 			if rep.has("why"):
 				fails.append("F%d %s" % [k + 1, rep.why])
+			else:
+				opened.append(int(rep.get("decoys_open", 0)))
 			continue
 		for d in ds:
 			var why := _decoy_leak(k, d.p)
 			if why != "":
 				fails.append("F%d %s: %s" % [k + 1, d.what, why])
+		# and the generator's rule (2026-12-08): from its top no hatch for a great jumper (Reach.best(), measured)
+		# without going back down or a hard move (a long jump, a lunge)
+		var inp := _reach_input_built(k)
+		var S2: Array = (inp.s as Array).duplicate()
+		var nS: int = S2.size()
+		for d in ds:
+			var P: Vector3 = (d.p as Vector3) - Vector3(0, _B(k), 0)
+			S2.append({"r": Rect2(P.x - 0.3, P.z - 0.3, 0.6, 0.6), "y": P.y, "y0": P.y})
+		var gb := Reach.build(S2, inp.c, inp.g, Reach.best())
+		var base := S2.size() + (inp.c as Array).size()
+		var op := 0
+		for j in ds.size():
+			var Py: float = float(ds[j].p.y) - _B(k)
+			var rs := Reach.search(gb, [nS + j], Py - Procgen.DROP_BACK, Reach.HARD)
+			var ro := Reach.search(gb, [nS + j], Py - Procgen.DROP_BACK)
+			for i in (inp.g as Array).size():
+				if int(rs.dist[base + i]) >= 0:
+					fails.append("F%d %s: a great jumper leaves it for hatch %d without a long jump or a lunge" % [k + 1, ds[j].what, i])
+					break
+			for i in (inp.g as Array).size():
+				if int(ro.dist[base + i]) >= 0:
+					op += 1
+					break
+		opened.append(op)
 	lab_m = {"decoys": per, "routes": ways, "tower": tower_seed}
+	if not opened.is_empty():
+		lab_m["decoys_left_by_a_hard_move"] = opened
 	if not fails.is_empty():
 		lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
 	lab_report()
+
+
+## The kind of way up to each hatch of generated floor k (procgen.gd WAYS), [] on the classic tower.
+func _ways_of(k: int) -> Array:
+	if layout.is_empty() or k >= (layout.floors as Array).size():
+		return []
+	return layout.floors[k].get("ways", [])
 
 
 static func _reach(gap: float, dy: float) -> bool:
@@ -4190,6 +4461,9 @@ func _sweep() -> void:
 	var fb: Array = []
 	var mv_min: Array = []
 	var mv_sum: Array = []
+	var ts_sum: Array = []   # the safe and the fast way's estimated times (procgen.gd timings), and the fewest
+	var tf_sum: Array = []   # designed hard moves on any way up (HARD_MIN)
+	var hmin: Array = []
 	var shapes: Array = []
 	for k in NF:
 		first.append(0)
@@ -4197,6 +4471,9 @@ func _sweep() -> void:
 		fb.append(0)
 		mv_min.append(0)
 		mv_sum.append(0)
+		ts_sum.append(0.0)
+		tf_sum.append(0.0)
+		hmin.append(99)
 		shapes.append({})
 	var why := {}
 	var pieces := {}
@@ -4233,9 +4510,13 @@ func _sweep() -> void:
 			for d in f.decoys:
 				var dp: Vector3 = d.p
 				dec32.append({"p": Vector3(dp.x, float(Vector3(0, dp.y + _B(k), 0).y) - _B(k), dp.z), "soft": d.get("soft", false)})
-			if Procgen.check(k, rt, f.holes, [], dec32).has("why"):
+			var below: Array = L.floors[k - 1].holes if k > 0 else []
+			if Procgen.check(k, rt, f.holes, [], dec32, f.get("ways", []), Procgen.arrivals(k, below)).has("why"):
 				f32_bad.append("%d F%d" % [s, k + 1])
 			mv_min[k] += int((f.moves as Array).min())
+			ts_sum[k] += float(f.t_safe)
+			tf_sum[k] += float(f.t_fast)
+			hmin[k] = mini(int(hmin[k]), int((f.hard_route as Array).min()) if f.has("hard_route") else 0)
 			var tot := 0
 			for m in f.moves:
 				tot += int(m)
@@ -4268,6 +4549,18 @@ func _sweep() -> void:
 	m["fallbacks"] = fb
 	m["moves_min"] = mmin
 	m["moves_sum"] = msum
+	var tsm: Array = []
+	var tfm: Array = []
+	for k in NF:
+		var okn := maxi(n - int(fb[k]), 1)
+		tsm.append(snappedf(float(ts_sum[k]) / okn, 0.1))
+		tfm.append(snappedf(float(tf_sum[k]) / okn, 0.1))
+	m["t_safe_mean"] = tsm
+	m["t_fast_mean"] = tfm
+	m["hard_moves_min"] = hmin
+	m["reach_best"] = Reach.best().jump
+	m["designed"] = Reach.designed()
+	m["this_tower_surge"] = surge_k.map(func(x): return snappedf(float(x), 0.01))
 	m["hatch_layouts"] = variety
 	m["orders"] = orders.size()
 	var top: Array = why.keys()
@@ -4277,19 +4570,24 @@ func _sweep() -> void:
 		whys[w] = why[w]
 	m["rerolls"] = whys
 	var unused: Array = []
-	var retired: Array = []   # route pieces shorter than every floor's minimum (procgen.gd RAMP_MIN): classic only
+	var retired: Array = []   # route pieces no generated floor uses (classic only): shorter than the floor's RAMP_MIN, or
+	# their room is only ever on floors whose ways all need a hard move (procgen.gd HARD_MIN: hand pieces are safe ways)
 	for ti in gen.lib.size():
 		var th: Dictionary = gen.lib[ti]
 		# the floors this room can be on: the garage the first, the attic the last, the others between
-		var fl: Array = (Procgen.RAMP_MIN as Array).slice(0, 1) if ti == 0 else ((Procgen.RAMP_MIN as Array).slice(Procgen.NF - 1) if ti == Procgen.NF - 1 else (Procgen.RAMP_MIN as Array).slice(1, Procgen.NF - 1))
+		var fk: Array = [0] if ti == 0 else ([Procgen.NF - 1] if ti == Procgen.NF - 1 else range(1, Procgen.NF - 1))
+		var lo := 99
+		for k in fk:
+			if int(Procgen.HARD_MIN[k]) == 0:
+				lo = mini(lo, int(Procgen.RAMP_MIN[k]))
 		for pc in (th.routes as Array) + (th.decoys as Array):
-			if str(pc.kind) == "route" and int(pc.moves) < fl.min():
+			if str(pc.kind) == "route" and int(pc.moves) < lo:
 				retired.append(pc.id)
 			elif not pieces.has(pc.id):
 				unused.append(pc.id)
 	m["pieces_used"] = pieces.size()
 	m["pieces_retired"] = retired
-	m["chains"] = int(pieces.get("chain", 0))
+	m["way_kinds"] = {"safe": int(pieces.get("way.safe", 0)), "long1": int(pieces.get("way.long1", 0)), "long2": int(pieces.get("way.long2", 0)), "fast": int(pieces.get("way.fast", 0))}
 	m["pieces_never"] = unused
 	# the colliders this run built, through the same rules
 	var built: Array = []
@@ -4299,7 +4597,7 @@ func _sweep() -> void:
 		var dec: Array = []
 		for d in decoys[k]:
 			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what, "soft": d.get("soft", false)})
-		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec)
+		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec, _ways_of(k), Procgen.arrivals(k, holes[k - 1] if k > 0 else []))
 		if rep.has("why"):
 			built_fail.append("F%d %s" % [k + 1, rep.why])
 			built.append(-1)
