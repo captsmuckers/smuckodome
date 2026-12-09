@@ -9,6 +9,7 @@ using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Input;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.Snapshots;
+using SmuckoDome.Game.WorldButtons;
 using SmuckoDome.Game.Space;
 using SmuckoDome.Net;
 using UnityEngine;
@@ -78,6 +79,8 @@ namespace SmuckoDome.Game
             if (net.IsServer)
             {
                 _subs.Add(net.OnServer<InputMsg>(OnInputMsg));
+                _subs.Add(net.OnServer<ButtonMsg>(OnButtonMsg));
+                _subs.Add(net.OnServer<VoteMsg>((pid, m) => VoteIn?.Invoke(pid, m)));
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
             }
@@ -87,6 +90,12 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<SpawnMsg>(OnSpawnMsg));
                 _subs.Add(net.OnClient<DespawnMsg>(m => ClientDespawn(m.Eid)));
                 _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
+                _subs.Add(net.OnClient<LedMsg>(m =>
+                {
+                    if (Buttons == null) return;
+                    if (m.Secs > 0) Buttons.ClientFlash(m.Key, m.Text, m.Secs);
+                    else Buttons.ClientLed(m.Key, m.Text);
+                }));
             }
         }
 
@@ -99,6 +108,9 @@ namespace SmuckoDome.Game
             net.Register<SnapshotMsg>(MessageIds.Snapshot);
             net.Register<InputMsg>(MessageIds.Input);
             net.Register<OwnStateMsg>(MessageIds.OwnState);
+            net.Register<ButtonMsg>(MessageIds.ButtonPress);
+            net.Register<LedMsg>(MessageIds.ButtonLed);
+            net.Register<VoteMsg>(MessageIds.Lobby);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -130,6 +142,7 @@ namespace SmuckoDome.Game
             PreTick?.Invoke();
             if (!_net.IsServer)
                 Snaps.ClientTick(dt);   // game.gd:356-359 _apply_jumps, _apply_ramps
+            Buttons?.ClientTick(dt);
             if (_net.IsServer)
             {
                 _roster.ServerTick(dt);
@@ -144,8 +157,11 @@ namespace SmuckoDome.Game
                 if (Mode != null)
                 {
                     TakeInputs();
+                    Buttons?.Filter(Inputs);   // (mode.gd:826-844 wb_pre)
+                    Buttons?.Tick(dt);
                     if (State == "play")
-                        Mode.ServerTick(dt);   // (bots, world buttons, falls, tape: later steps)
+                        Mode.ServerTick(dt);
+                    Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)   // (bots, world buttons, falls, tape: later steps)
                     Snaps.ServerTick(dt);      // game.gd:393-396
                     // (HUD every 0.2 s, game.gd:397-422: a later step)
                 }
@@ -247,6 +263,26 @@ namespace SmuckoDome.Game
                     }
                 }
             }
+        }
+
+        // ------------------------------------------------------------------ world buttons + vote messages (step 8)
+
+        /// <summary>This mode load's world buttons (every peer).</summary>
+        public WorldButtonsNode? Buttons { get; private set; }
+        /// <summary>Server: a client's vote / Start now (the lobby listens).</summary>
+        public event Action<int, VoteMsg>? VoteIn;
+
+        void OnButtonMsg(int pid, ButtonMsg m)
+        {
+            if (Buttons == null || !_roster.Players.ContainsKey(pid))
+                return;
+            if (m.Kind == 0)
+            {
+                Buttons.AimAt(pid, WorldButtonsNode.Key(m.A, m.B));   // (the press says what you aim at)
+                Buttons.Press(pid, m.A, m.B);
+            }
+            else
+                Buttons.AimAt(pid, m.A);
         }
 
         // ------------------------------------------------------------------ prediction (PHASE2 1.7, step 7)
@@ -371,6 +407,13 @@ namespace SmuckoDome.Game
             SceneManager.MoveGameObjectToScene(_modeGo, _scene);
             Mode = _modes.Create(id, _modeGo);
             Mode.Game = this;
+            var mode = Mode;
+            Buttons = new WorldButtonsNode(this, () => _phys, pid => mode.TeamOf(pid))
+            {
+                SendLed = (key, text) => Bcast(new LedMsg { Key = key, Text = text }, Delivery.Reliable),
+                SendFlash = (pid, key, text, secs) => { if (pid != 1) _net.ToPeer(pid, new LedMsg { Key = key, Text = text, Secs = secs }, Delivery.Reliable); },
+            };
+            Mode.Btns = Buttons;
             Mode.Configure();
             Mode.BuildStatic();
             RigImpl?.ResetFor(Mode);
@@ -515,6 +558,8 @@ namespace SmuckoDome.Game
         public IHud? Hud => null;
         public IPrematch? Prematch => null;
         public IPhysicsQuery Physics { get; }
+        /// <summary>The modes this build has (the lobby's vote lists them).</summary>
+        public IModeRegistry Modes => _modes;
         /// <summary>The session's own PhysX scene (the kinematic mover casts against it).</summary>
         public PhysicsScene PhysicsScene => _phys;
         public Bots.IBotDriver Bots => throw new NotImplementedException("bots: phase 2 step 9");

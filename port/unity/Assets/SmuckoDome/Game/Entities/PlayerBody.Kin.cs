@@ -78,6 +78,14 @@ namespace SmuckoDome.Game.Entities
             Place(s);
         }
 
+        /// <summary>mode.gd:215 last_v = 0 after a respawn; a kinematic body's mover starts over there.</summary>
+        public void ResetMotion(Vec3 pos)
+        {
+            LastV = Vec3.Zero;
+            if (Mover != null)
+                Mover.S = new PlayerMoveState { Pos = pos, Crisp = CrispState.Fresh, Frame = Mover.S.Frame };
+        }
+
         /// <summary>Horizontal speed of the mover (labs).</summary>
         public double MoverHSpeed => Mover == null ? 0.0 : new Vec2(Mover.S.Vel.X, Mover.S.Vel.Z).Length();
     }

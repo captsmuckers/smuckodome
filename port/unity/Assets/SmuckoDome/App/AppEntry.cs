@@ -208,7 +208,7 @@ namespace SmuckoDome.App
         static readonly Dictionary<string, Type> Modes = new Dictionary<string, Type>
         {
             { "template", typeof(SmuckoDome.Modes.Template.TemplateMode) },
-            { "lobby", typeof(LobbyStandIn) },   // TODO-L2: the real yard (PHASE2 step 8)
+            { "lobby", typeof(LobbyMode) },   // the yard, slice subset (step 8)
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);

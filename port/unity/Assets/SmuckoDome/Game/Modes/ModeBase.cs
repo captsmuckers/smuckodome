@@ -147,7 +147,17 @@ namespace SmuckoDome.Game.Modes
         // ------------------------------------------------------------------ helpers (mode.gd:207-299)
         /// <summary>mode.gd:207-215 respawn: leave the vehicle, teleport to `where` (default a random spawn point + 0.5 up),
         /// zero velocities. The random index uses the global generator (randi() % 4).</summary>
-        public void Respawn(IPlayer p, Vec3? where = null) => throw new NotImplementedException();
+        /// <summary>mode.gd:207-215 respawn (vehicles: phase 3).</summary>
+        public void Respawn(IPlayer p, Vec3? where = null)
+        {
+            var pos = where ?? SpawnPoint(p.PeerId, (int)(Game.Rng.Randi() % 4)) + new Vec3(0, 0.5f, 0);
+            p.Position = pos;
+            p.Rotation = System.Numerics.Quaternion.Identity;
+            p.Velocity = Vec3.Zero;
+            p.AngularVelocity = Vec3.Zero;
+            if (p is PlayerBody pb)
+                pb.ResetMotion(pos);
+        }
         /// <summary>mode.gd:227-244 wall_in: invisible player walls round lo..hi (call from BuildStatic).</summary>
         public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false) => throw new NotImplementedException();
         /// <summary>mode.gd:248-250.</summary>
@@ -209,7 +219,9 @@ namespace SmuckoDome.Game.Modes
 
         // ------------------------------------------------------------------ world buttons (mode.gd:801-844)
         /// <summary>The mode's world buttons (made on first use; create them in BuildStatic so every peer has them).</summary>
-        public IWorldButtons WorldBtns => throw new NotImplementedException();
+        /// <summary>This mode load's world buttons (GameSession makes one before BuildStatic, every peer).</summary>
+        public IWorldButtons WorldBtns => Btns ?? throw new InvalidOperationException("no world buttons before the mode loads");
+        public IWorldButtons? Btns;
         public bool ButtonHover(int pid) => throw new NotImplementedException();
         string IButtonHandler.HandlerId => "m";
         public virtual void OnButton(int pid, string bid) { }
