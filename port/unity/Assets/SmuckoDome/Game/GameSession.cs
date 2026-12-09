@@ -157,6 +157,10 @@ namespace SmuckoDome.Game
 
         /// <summary>The local player's sampler (null on a dedicated server and in labs).</summary>
         public InputSampler? Sampler;
+        /// <summary>--bot: the local player's input comes from this instead of the sampler (pid, seconds since the
+        /// first bot frame). AppEntry sets it to the mode's BotInput, else Core Bots.Wander.</summary>
+        public Func<int, double, InputFrame>? LocalBot;
+        double _botT;
         /// <summary>The local camera rig (null on a dedicated server).</summary>
         public CameraRig? RigImpl;
         readonly Dictionary<int, ServerInputQueue> _queues = new Dictionary<int, ServerInputQueue>();
@@ -168,9 +172,17 @@ namespace SmuckoDome.Game
         /// the two before it (Core InputMsg; unreliable, the server's queue drops stale and duplicate frames).</summary>
         void SendLocalInput()
         {
-            if (Sampler == null || !_net.HasLocalPlayer || Mode == null)
+            if ((Sampler == null && LocalBot == null) || !_net.HasLocalPlayer || Mode == null)
                 return;
-            var f = Sampler.Sample(RigImpl, Mode, false, false, _net.Tick);
+            InputFrame f;
+            if (LocalBot != null)
+            {
+                f = LocalBot(_net.MyId, _botT);   // (main.gd --bot: this process plays itself, Bots.Wander or the mode's BotInput)
+                _botT += Dt;
+                f.Seq = _net.Tick;
+            }
+            else
+                f = Sampler!.Sample(RigImpl, Mode, false, false, _net.Tick);
             if (_net.IsServer)
             {
                 Inputs[1] = f;
