@@ -200,3 +200,8 @@ Before planning the full schedule, run five phase 1 cards of different sizes (ab
 1. Scope: leave the parked modes behind. Port the smaller games first; the large ones (Deadline, Lunch Wars, both Tower Wars, kart) last.
 2. Port first, art overhaul second.
 3. The owner's dedicated server stays where it is (Windows). The server build should support Windows, Linux and Docker. Players are on Windows and Linux, so the client must ship for both (this also rules out H.264-only video: use VP8/WebM, which Unity decodes on every platform).
+
+### Owner answers (2026-12-08)
+4. Networking library: **FishNet** (built-in client prediction, dedicated server builds), pulled in through the package manager, not copied into the repo.
+5. Unity editor on **both** machines: the VM builds and runs tests headless, the gaming PC play-tests. The owner logs in to Unity Hub once on each.
+6. Pure logic (phase 1) is written as a plain C# library (netstandard2.1) that Unity references, tested with `dotnet test` against results exported from the Godot build, so the local model can run overnight with automatic checks.
