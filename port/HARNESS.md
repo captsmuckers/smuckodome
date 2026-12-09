@@ -1,0 +1,286 @@
+# Port test harness: GDScript logic -> C#, checked against the Godot build
+
+The Godot game is the specification. A small GDScript file runs the real game code with fixed inputs and
+writes what it returned to JSON ("golden data"). The C# port must return the same thing. A test compares the two
+and, on a mismatch, names the file, the item, the exact place that differs, and the inputs.
+
+## Files
+
+| Path | What |
+| --- | --- |
+| `port/core/<Area>/*.cs` | The C# port. Namespace `SmuckoDome.Core.<Area>`. Plain C#: no `UnityEngine`, no `Godot`. |
+| `port/tests/<Area>/*Tests.cs` | NUnit tests, one class per ported file. |
+| `port/tests/Harness/` | The harness (`Golden`, `Compare`, `Tol`, `JsonInput`). Do not edit it in a port task. |
+| `port/golden/<area>/<case>.json` | Golden data. Generated. Never edit by hand. |
+| `tools/port_export/<area>.gd` | The GDScript that writes the golden data for one area. |
+| `tools/port_export.gd`, `tools/port_export.sh` | The export runner. |
+| `port/run_checks.sh` | The gate: static check + build + all tests. |
+| `port/dotnet/*.csproj`, `port/SmuckoDome.Port.sln` | Build files (bin/obj go to `port/dotnet/`, never into `port/core`). |
+
+## Commands
+
+```sh
+tools/port_export.sh                 # regenerate ALL golden data (needs `godot`; about 1 s)
+tools/port_export.sh blackjack       # one area
+port/run_checks.sh                   # THE GATE: exit 0 = everything passes
+port/run_checks.sh Blackjack         # quick loop: only test classes whose name contains "Blackjack"
+port/run_checks.sh --locked          # also fail if port/golden or port/tests/Harness changed (overnight runner)
+```
+
+`.NET 8 SDK` is at `~/.dotnet/dotnet` (`run_checks.sh` finds it). The first build downloads NUnit from NuGet,
+later builds work offline.
+
+`run_checks.sh` prints one line per test class, then the first failures in full, then `RESULT: PASS` or
+`RESULT: FAIL`:
+
+```
+PASS  static: port/core is engine-free
+PASS  build (0 warnings)
+FAIL  Blackjack.BlackjackRulesTests  4/5  failed: Payout
+PASS  Rng.GodotRngTests  9/9
+
+---- Blackjack.BlackjackRulesTests.Payout (Failed)
+6 of 1515 items differ in blackjack/payout.json. First one:
+GOLDEN MISMATCH blackjack/payout.json item #343 id="pay#343 [AS 10S] v [2H 6C KC 10D 5H]"
+  at out.payout: expected 757 (int), got 758 (Int32)
+  input: {"bet":303,"cards":[0,9],"dealer":[14,44,51,35,17],"from_split":false,"hot":false}
+
+RESULT: FAIL (21/22 tests in 4 classes)
+```
+
+Read it like this: in `payout.json`, item 343, the C# `payout` was 758 but Godot said 757, for a bet of 303 on
+ace + ten. (3:2 on 303 is 454.5; GDScript integer division rounds toward zero, so 454 + 303 = 757.)
+
+## A golden file
+
+One item per line. `in` = the inputs, `out` = what the GDScript returned. `id` is a readable name.
+
+```json
+{"area":"blackjack","case":"payout","count":1515,"generator":"tools/port_export/blackjack.gd","source":"games/blackjack/rules.gd","items":[
+{"id":"pay#0 [JD 3H 7S 2S] v [7H AH QD]","in":{"bet":23,"cards":[36,15,6,1],"dealer":[19,13,37],"from_split":false,"hot":false},"out":{"insurance_cost":11,"insurance_payout":0,"payout":0}},
+...
+]}
+```
+
+Ints are written as `5`, GDScript floats always with a `.` or an exponent (`5.0`, `1e-09`), so the test can tell
+them apart. Floats are written with full precision (they read back bit-exact).
+
+## Step 1: add golden cases (GDScript side)
+
+Create or extend `tools/port_export/<area>.gd`. It must have `func run(w) -> void` and call
+`w.write_case(case_name, source_path, items)` once per case. Rules:
+
+- `preload` the real game script and call its real functions. Never re-implement the logic here.
+- Every random input comes from a `RandomNumberGenerator` with a fixed seed, and is written into `in`, so the C#
+  test never needs to regenerate it.
+- Cover: every branch, edges (empty, zero, negative, max), and a few hundred random inputs. Thousands of items is
+  fine; keep one area under about 1 MB.
+- Results go into `out` in plain JSON shapes: ints, floats, strings, bools, Arrays, Dictionaries with String keys.
+  Convert a `Vector3` to `[x, y, z]` yourself.
+- Never use `randf()`, `shuffle()` or anything unseeded, and iterate Arrays (not Dictionaries) when order matters.
+- Then run `tools/port_export.sh <area>` (it must end with `exit 0`) and run it twice: `git diff port/golden`
+  must stay empty.
+
+## Step 2: write the test (C# side)
+
+`port/tests/<Area>/<Thing>Tests.cs`, one `[Test]` per golden case:
+
+```csharp
+[Test]
+public void Payout() => Golden.Run("blackjack", "payout", item =>
+{
+    var mine = item.In.IntList("cards");          // read inputs by key
+    int bet = item.In.Int("bet");
+    return new                                     // member names = the keys of "out", exactly
+    {
+        payout = BlackjackRules.Payout(mine, item.In.Bool("from_split"), bet, item.In.IntList("dealer"), item.In.Bool("hot")),
+        insurance_cost = BlackjackRules.InsuranceCost(bet),
+        insurance_payout = BlackjackRules.InsurancePayout(BlackjackRules.InsuranceCost(bet), item.In.IntList("dealer")),
+    };
+});                                                // optional 4th argument: a tolerance (see below)
+```
+
+`Golden.Run` calls the lambda for every item and compares the returned value with `out`:
+
+- an anonymous object, a class or a `Dictionary<string, T>` matches a JSON object (same keys, no extras);
+- any list/array, or a value tuple like `(int Total, bool Soft)`, matches a JSON array;
+- C# ints of any size match JSON ints exactly; strings and bools match exactly; floats use the tolerance.
+
+Input readers (`using SmuckoDome.Core.Tests.Harness;`): `item.In.Int("k")`, `.Long`, `.Double`, `.Float`, `.Bool`,
+`.Str`, `.IntList`, `.LongList`, `.DoubleList`, `.StrList`, `.List("k")` (raw elements), `.Get("k")`, `.Has("k")`,
+by index for op lists: `op.Str(0)`, `op.Int(1)`, and `.ToObject()` (any JSON as long/double/string/bool/null/
+`List<object?>`/`Dictionary<string, object?>`). To compare only part of `out`: `Golden.Check(item, value, "draws")`.
+
+## Step 3: write the port (C#)
+
+`port/core/<Area>/<Thing>.cs`. Port behaviour, keep every number, keep the order of random draws.
+These GDScript habits matter for an exact match:
+
+| GDScript | C# |
+| --- | --- |
+| `int` is 64-bit | `long` where values can be big (seeds, hashes, money totals); `int` is fine for cards, counts |
+| `float` is 64-bit | `double` |
+| `a / b` on ints truncates toward zero | same in C# for `int`/`long` |
+| `a % b` keeps the sign of `a` | same in C# (`posmod(a, b)` is `((a % b) + b) % b`) |
+| `round(x)` rounds half away from zero | `Math.Round(x, MidpointRounding.AwayFromZero)` (plain `Math.Round` rounds half to even!) |
+| `int(x)` on a float truncates | `(long)x` (not `Convert.ToInt64`, which rounds) |
+| `str(2.0)` is `"2.0"`, `"%d" % x`, `"%.2f" % x` | check each format by hand; `x.ToString(CultureInfo.InvariantCulture)` |
+| `Dictionary` keeps insertion order | use `List` for anything ordered; `Dictionary` order in C# is not guaranteed |
+| `String.length()`, `unicode_at(i)` count code points | C# strings are UTF-16: use `char.ConvertToUtf32` for non-ASCII |
+| `x in [2, 3, 4]` | `x == 2 \|\| x == 3 \|\| x == 4` |
+| `match` with fall-through lists `1, 8:` | `case 1: case 8:` |
+
+### Random numbers (port/core/Rng, bit-exact with Godot 4.7.2)
+
+| GDScript | C# |
+| --- | --- |
+| `var rng := RandomNumberGenerator.new(); rng.seed = s` | `var rng = new GodotRng(s);` |
+| `rng.seed = s` again / `rng.state` | `rng.Seed = s;` / `rng.State` (both `long`) |
+| `rng.randi()` | `rng.Randi()` (`uint`) |
+| `rng.randf()` | `rng.Randf()` (`float`; 2 draws) |
+| `rng.randf_range(a, b)` | `rng.RandfRange((float)a, (float)b)` (`float` math, 2 draws) |
+| `rng.randi_range(a, b)` | `rng.RandiRange((int)a, (int)b)` (inclusive, either order, may draw more than once) |
+| `rng.rand_weighted(w)` | `rng.RandWeighted(floats)` |
+| `rng.randfn(m, d)` | `rng.Randfn(m, d)` (close, not bit-exact: test with `Tol.Float32`) |
+| `Seeded.new(seed, ["floor", k])` (scripts/procgen/seeded.gd) | `new Seeded(seed, new object[] { "floor", k })` (`SmuckoDome.Core.Procgen`) |
+| `sd.f / i / chance / on_grid / pick / pick_weighted / shuffled` | `sd.F / I / Chance / OnGrid / Pick / PickWeighted / Shuffled` |
+| global `seed(s)`, `randi()`, `randf()`, `randf_range()`, `randi_range()` | one `GodotGlobalRandom g` passed around: `g.Seed(s)`, `g.Randi()`, ... |
+| `arr.shuffle()`, `arr.pick_random()` | `g.Shuffle(list)`, `g.PickRandom(list)` |
+
+Traps:
+- Global `randf()` is NOT `rng.randf()`: different math, 1 draw instead of 2. Global `randf_range` uses 64-bit math
+  and 3 draws. Use `GodotGlobalRandom` for globals and `GodotRng` for `RandomNumberGenerator`.
+- `arr.shuffle()` picks `j = rand() % (i+1)`; `Seeded.shuffled()` and blackjack's `new_shoe` pick
+  `j = randi_range(0, i)`. Same seed, different order. Port the one the code uses.
+- One extra or missing draw shifts every later number. If a test shows the first N values right and the rest
+  wrong, look for a draw you added, dropped or reordered (`a if cond else b` only evaluates one side; `and`/`or`
+  short-circuit, same as C#).
+- Unseeded GDScript (`randf()` without `seed()`, `shuffle()` in game code) cannot have golden data. Those calls
+  only need a `GodotGlobalRandom`; the tests check properties instead (or seed it in the export).
+- `RandomNumberGenerator.new()` in Godot starts randomized. Our `GodotRng` always takes a seed.
+
+## Tolerance rules
+
+| Kind of value | Tolerance |
+| --- | --- |
+| ints, strings, bools, array lengths, dictionary keys | always exact |
+| random draws, anything replayed on several peers (procgen, layouts, hashes) | `Tol.Exact` |
+| double math ported as double math (the default) | `Tol.Default`: 1e-9 absolute or relative |
+| values Godot computes in 32-bit float (`Vector3`, `Transform3D`, `randf_range` results used in further math) when the C# uses double | `Tol.Float32`: 1e-5 absolute or 1e-6 relative |
+| `sin`/`cos`/`log`/`pow` chains | `Tol.Default`; if it still fails by ~1e-15 relative, `Tol.Relative(1e-12)` |
+| anything looser | ask a human: it usually means the logic differs |
+
+A tolerance is the 4th argument of `Golden.Run` / `Golden.Check`. Never loosen a tolerance to make a test pass.
+
+## Worked example: games/blackjack/rules.gd
+
+The real GDScript (excerpt):
+
+```gdscript
+static func payout(cards: Array, from_split: bool, bet: int, dealer: Array, hot := false) -> int:
+	var mine := points(cards)
+	var bj := is_blackjack(cards, from_split)
+	var dbj := is_blackjack(dealer)
+	var profit := 0
+	if mine > 21:
+		return 0
+	if dbj:
+		return bet if bj else 0
+	if bj:
+		profit = bet * 3 / 2
+	...
+
+static func new_shoe(rng: RandomNumberGenerator, decks := DECKS) -> Array:
+	...
+	for i in range(shoe.size() - 1, 0, -1):   # Fisher-Yates
+		var j := rng.randi_range(0, i)
+```
+
+**1. Golden cases**, `tools/port_export/blackjack.gd` (excerpt):
+
+```gdscript
+extends RefCounted
+const Rules = preload("res://games/blackjack/rules.gd")
+const SRC := "games/blackjack/rules.gd"
+
+func run(w) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = 2112                       # picks random inputs; they are written into "in"
+	var items: Array = []
+	for k in 1500:
+		var mine: Array = _deal(g, g.randi_range(2, 5))
+		var dealer: Array = _deal(g, g.randi_range(2, 5))
+		var bet := g.randi_range(1, 500)
+		var from_split := g.randf() < 0.25
+		var hot := g.randf() < 0.2
+		items.append({"id": "pay#%d" % k,
+			"in": {"cards": mine, "from_split": from_split, "bet": bet, "dealer": dealer, "hot": hot},
+			"out": {"payout": Rules.payout(mine, from_split, bet, dealer, hot),
+				"insurance_cost": Rules.insurance_cost(bet),
+				"insurance_payout": Rules.insurance_payout(Rules.insurance_cost(bet), dealer)}})
+	w.write_case("payout", SRC, items)
+
+	items = []                          # the shoe: the RNG itself is an input, so record the seed
+	for s in [1, 7, 42]:
+		for decks in [1, 6]:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = s
+			items.append({"id": "shoe seed=%d decks=%d" % [s, decks], "in": {"seed": s, "decks": decks},
+				"out": {"shoe": Rules.new_shoe(rng, decks), "state": rng.state}})
+	w.write_case("shoe", SRC, items)
+```
+
+`tools/port_export.sh blackjack` writes `port/golden/blackjack/payout.json` and `shoe.json`.
+
+**2. Test**, `port/tests/Blackjack/BlackjackRulesTests.cs`: the `Payout` test shown in step 2, and:
+
+```csharp
+[Test]
+public void Shoe() => Golden.Run("blackjack", "shoe", item =>
+{
+    var rng = new GodotRng(item.In.Long("seed"));
+    var shoe = BlackjackRules.NewShoe(rng, item.In.Int("decks"));
+    return new { shoe, state = rng.State };   // the state proves the number of draws matched too
+});
+```
+
+**3. Port**, `port/core/Blackjack/BlackjackRules.cs` (excerpt):
+
+```csharp
+namespace SmuckoDome.Core.Blackjack
+{
+    public static class BlackjackRules
+    {
+        public static int Payout(IReadOnlyList<int> cards, bool fromSplit, int bet, IReadOnlyList<int> dealer, bool hot = false)
+        {
+            int mine = Points(cards);
+            bool bj = IsBlackjack(cards, fromSplit);
+            bool dbj = IsBlackjack(dealer);
+            int profit;
+            if (mine > 21)
+                return 0;
+            if (dbj)
+                return bj ? bet : 0;
+            if (bj)
+                profit = bet * 3 / 2;   // int division truncates, like GDScript
+            ...
+        }
+
+        public static List<int> NewShoe(GodotRng rng, int decks = Decks)
+        {
+            ...
+            for (int i = shoe.Count - 1; i > 0; i--)
+            {
+                int j = rng.RandiRange(0, i);
+                ...
+```
+
+**4. Check**: `port/run_checks.sh Blackjack`, then `port/run_checks.sh`. Done when it ends with `RESULT: PASS`.
+
+## Ported so far
+
+| GDScript | C# | Tests | Golden items |
+| --- | --- | --- | --- |
+| Godot `RandomNumberGenerator`, global `seed`/`rand*`, `Array.shuffle`/`pick_random` | `Rng/Pcg32.cs`, `Rng/GodotRng.cs`, `Rng/GodotGlobalRandom.cs` | `tests/Rng/GodotRngTests.cs` (9) | 8 cases, 516 items, about 24,000 draws over 64 seeds |
+| `scripts/procgen/seeded.gd` (draw helpers, `mix`, `derive`, `layout_hash`; not the symmetry helpers yet) | `Procgen/Seeded.cs` | `tests/Procgen/SeededTests.cs` (4) | 4 cases, 833 items |
+| `games/blackjack/rules.gd` (all but `self_test`) | `Blackjack/BlackjackRules.cs` | `tests/Blackjack/BlackjackRulesTests.cs` (5) | 5 cases, 2,473 items |

@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmuckoDome.Core", "dotnet\SmuckoDome.Core.csproj", "{DCC07DF1-3C2B-4C6F-8E35-932668970FEB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmuckoDome.Core.Tests", "dotnet\SmuckoDome.Core.Tests.csproj", "{9DF48BA1-2A66-4E8F-91E0-8BA976001FA6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DCC07DF1-3C2B-4C6F-8E35-932668970FEB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DCC07DF1-3C2B-4C6F-8E35-932668970FEB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DCC07DF1-3C2B-4C6F-8E35-932668970FEB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DCC07DF1-3C2B-4C6F-8E35-932668970FEB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9DF48BA1-2A66-4E8F-91E0-8BA976001FA6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9DF48BA1-2A66-4E8F-91E0-8BA976001FA6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9DF48BA1-2A66-4E8F-91E0-8BA976001FA6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9DF48BA1-2A66-4E8F-91E0-8BA976001FA6}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
