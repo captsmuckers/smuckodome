@@ -16,6 +16,8 @@ namespace SmuckoDome.Game.Entities
         public double Health { get; set; } = 1.0;
         public double Value { get; private set; }
         public bool Dead { get; private set; }
+        /// <summary>prop.gd:23 radius: rough size (Build.parts_radius, build.gd:688-701), used by grab and tape.</summary>
+        public double Radius { get; private set; } = 0.5;
         /// <summary>prop.gd:19 state: mode-defined status, sent in the flags' second byte.</summary>
         public int State;
         double _life = -1.0;
@@ -37,9 +39,18 @@ namespace SmuckoDome.Game.Entities
                 Meta["nograb"] = true;
             if (d.TryGetValue("frozen", out var fz) && fz is bool frozen && frozen)
                 Freeze = true;
-            double size = d.TryGetValue("size", out var sz) ? GdVar.Float(sz) : 0.5;
+            // "size": a number (a cube) or [x, y, z] (Godot's Vector3 size), default 0.5
+            var size = new Vector3(0.5f, 0.5f, 0.5f);
+            if (d.TryGetValue("size", out var sz))
+            {
+                if (sz is System.Collections.IList sl && sl.Count >= 3)
+                    size = new Vector3((float)GdVar.Float(sl[0]), (float)GdVar.Float(sl[1]), (float)GdVar.Float(sl[2]));
+                else
+                    size = Vector3.one * (float)GdVar.Float(sz);
+            }
             var box = gameObject.AddComponent<BoxCollider>();
-            box.size = new Vector3((float)size, (float)size, (float)size);
+            box.size = size;
+            Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces
             float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 0.7);
             box.sharedMaterial = new PhysicsMaterial("prop")

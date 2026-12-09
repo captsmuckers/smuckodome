@@ -76,6 +76,7 @@ namespace SmuckoDome.Game.Input
                 ThrowFrames = _press.Td,
                 CamOrigin = o,
                 Seq = seq,
+                Human = true,   // the local player's own frame (player.gd: inp.has("r"))
             };
         }
     }

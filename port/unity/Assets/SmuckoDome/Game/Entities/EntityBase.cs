@@ -1,3 +1,4 @@
+using System;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game.Space;
@@ -140,6 +141,29 @@ namespace SmuckoDome.Game.Entities
             if (!Rb.isKinematic)
                 Rb.AddTorque(new Vector3(-t.X, -t.Y, t.Z), ForceMode.Force);
         }
+
+        /// <summary>apply_force(force, position): a force at a WORLD point (Godot: the offset from the body origin in
+        /// global coordinates; here the point itself), Godot space.</summary>
+        public void ApplyForceAt(Vec3 force, Vec3 worldPoint)
+        {
+            if (!Rb.isKinematic)
+                Rb.AddForceAtPosition(force.ToUnity(), worldPoint.ToUnity(), ForceMode.Force);
+        }
+
+        /// <summary>The largest entry of the inverse inertia (player.gd's max row length of
+        /// get_inverse_inertia_tensor()): 1 / the smallest principal moment.</summary>
+        public double MaxInverseInertia
+        {
+            get
+            {
+                var i = Rb.inertiaTensor;
+                double mn = Math.Min(i.x, Math.Min(i.y, i.z));
+                return mn > 1e-9 ? 1.0 / mn : 1e9;
+            }
+        }
+
+        /// <summary>linear_damp (the body's own; Godot adds the project default 0.1 on top).</summary>
+        public double LinearDamp => Math.Max(0.0, Rb.linearDamping - 0.1);
 
         public void ApplyCentralForce(Vec3 force)
         {

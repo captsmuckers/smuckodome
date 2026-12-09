@@ -92,7 +92,7 @@ namespace SmuckoDome.Tests.PlayMode
             go.transform.SetParent(Srv.Session.ModeRoot!.transform, false);
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(size, 0.5f, size);
-            box.sharedMaterial = SessionPhysics.StaticDefault;
+            // (no material: the project default, GodotDefault.physicMaterial, friction 1.0 like a Godot StaticBody)
             go.transform.position = SmuckoDome.Game.Space.GdSpace.ToUnity(at + new Vec3(0, -0.25f, 0));
             return go;
         }

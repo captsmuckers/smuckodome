@@ -37,14 +37,19 @@ namespace SmuckoDome.Tests.PlayMode
         public readonly GameSession Session;
         /// <summary>Runs after the session's tick on this peer (test probes).</summary>
         public event Action? AfterTick;
+        /// <summary>Labs: the test ticks the session itself (Session.Tick() in a loop, faster than real time) and
+        /// FishNet's ticks are ignored.</summary>
+        public bool Manual;
 
-        public SessionPeer(NetNode node, Roster roster)
+        public SessionPeer(NetNode node, Roster roster, IModeRegistry? modes = null)
         {
             Node = node;
             Roster = roster;
-            Session = new GameSession(node.Root.name, node.Facade, roster, new TestModes());
+            Session = new GameSession(node.Root.name, node.Facade, roster, modes ?? new TestModes());
             node.OnTick += () =>
             {
+                if (Manual)
+                    return;
                 Session.Tick();
                 AfterTick?.Invoke();
             };
@@ -58,13 +63,13 @@ namespace SmuckoDome.Tests.PlayMode
             GameSession.RegisterMessages(f);
         }
 
-        public static SessionPeer Server(ushort port)
+        public static SessionPeer Server(ushort port, bool dedicated = true, IModeRegistry? modes = null)
         {
-            var node = NetNode.Server("srv", port, dedicated: true, allowMultiple: true);
+            var node = NetNode.Server("srv", port, dedicated, allowMultiple: true);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade);
-            r.StartServer(true, src => node.Facade.AudienceSource = src);
-            var p = new SessionPeer(node, r);
+            var r = new Roster(node.Facade) { LocalName = "Lab" };
+            r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
+            var p = new SessionPeer(node, r, modes);
             Assert.IsTrue(node.StartServer(port), "server start");
             return p;
         }

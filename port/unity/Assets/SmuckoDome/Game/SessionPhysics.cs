@@ -4,6 +4,7 @@ using SmuckoDome.Game.Space;
 using SmuckoDome.Game.World;
 using UnityEngine;
 using Vec3 = System.Numerics.Vector3;
+using Quat = System.Numerics.Quaternion;
 
 namespace SmuckoDome.Game
 {
@@ -20,18 +21,6 @@ namespace SmuckoDome.Game
         readonly Collider[] _cols = new Collider[64];
         readonly List<ShapeHit> _shapeOut = new List<ShapeHit>();
         readonly HashSet<Rigidbody> _seen = new HashSet<Rigidbody>();
-
-        /// <summary>Godot's default surface for static bodies (StaticBody3D with no material: friction 1.0, bounce 0).
-        /// Unity's built-in default is 0.6: every static collider the port builds uses this one (the level builder,
-        /// lab platforms).</summary>
-        public static readonly PhysicsMaterial StaticDefault = new PhysicsMaterial("godot_static")
-        {
-            dynamicFriction = 1f,
-            staticFriction = 1f,
-            bounciness = 0f,
-            frictionCombine = PhysicsMaterialCombine.Average,
-            bounceCombine = PhysicsMaterialCombine.Average,
-        };
 
         public SessionPhysics(PhysicsScene scene)
         {
@@ -86,6 +75,36 @@ namespace SmuckoDome.Game
                     best = _hits[i].distance;
             }
             return best;
+        }
+
+        /// <summary>Is anything (outside the excluded entities) overlapping this box? (cast_motion's "starts inside").</summary>
+        public bool OverlapBox(Vec3 center, Vec3 halfExtents, Quat rot, uint godotMask, IReadOnlyList<int>? excludeEids = null)
+        {
+            int n = _scene.OverlapBox(center.ToUnity(), halfExtents.ToUnitySize(), _cols, rot.ToUnity(), PhysicsLayers.UnityMaskOf(godotMask), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (!Excluded(EntityOf(_cols[i]), excludeEids))
+                    return true;
+            return false;
+        }
+
+        /// <summary>A box swept along <paramref name="motion"/> (Godot cast_motion): the safe fraction 0..1 of the motion
+        /// (1 = nothing hit). Call <see cref="OverlapBox"/> first: a sweep doesn't report what it starts inside.</summary>
+        public float BoxCast(Vec3 center, Vec3 halfExtents, Quat rot, Vec3 motion, uint godotMask, IReadOnlyList<int>? excludeEids = null)
+        {
+            float len = motion.Length();
+            if (len < 1e-6f)
+                return 1f;
+            int n = _scene.BoxCast(center.ToUnity(), halfExtents.ToUnitySize(), (motion / len).ToUnity(), _hits, rot.ToUnity(), len,
+                PhysicsLayers.UnityMaskOf(godotMask), QueryTriggerInteraction.Ignore);
+            float best = len;
+            for (int i = 0; i < n; i++)
+            {
+                if (Excluded(EntityOf(_hits[i].collider), excludeEids))
+                    continue;
+                if (_hits[i].distance < best)
+                    best = _hits[i].distance;
+            }
+            return best / len;
         }
 
         public IReadOnlyList<ShapeHit> Capsule(Vec3 center, float radius, float height, uint godotMask, IReadOnlyList<int>? excludeEids = null, int max = 8)

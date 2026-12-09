@@ -33,8 +33,6 @@ namespace SmuckoDome.Game.Entities
         public const float FeetR = 0.26f;
         public const double PkAirAccel = 7.5;
         public const double PkAirDrag = 0.8;
-        /// <summary>player.gd:85 PK_FALL_MAX (not in Core PlayerConsts).</summary>
-        public const double PkFallMax = 15.0;
         public const int AirNone = 0, AirJump = 1, AirFall = 2, AirLaunch = 3;
         /// <summary>player.gd:262 collision_mask = 3 (layers 1 and 2: the world and player-only barriers).</summary>
         public const uint CollisionMask = 3;
@@ -302,7 +300,7 @@ namespace SmuckoDome.Game.Entities
                         push = PkAir(mv, hv, spd, dt);
                     else if (ground == null)
                         push = (mv * (float)spd - hv) * (float)(pf.Accel * Mod("grip") * Rb.mass);
-                    PkVertical(Parkour || inp.Raw != Vec2.Zero || (inp.PressCounters != 0) ? b : (b | 1), pkGround, dt);
+                    PkVertical(Parkour || inp.Human ? b : (b | 1), pkGround, dt);
                 }
                 if (mv.LengthSquared() > 0.01f)
                     push = Unwall(push);
@@ -323,7 +321,7 @@ namespace SmuckoDome.Game.Entities
         int Edges(InputFrame inp, bool hasInput, int b)
         {
             int raw = b & ~_prevButtons;
-            bool hasPc = hasInput && inp.PressCounters != 0;
+            bool hasPc = HasPc(inp, hasInput);
             if (!hasPc)
             {
                 _lastPc = -1;
@@ -546,7 +544,7 @@ namespace SmuckoDome.Game.Entities
                 k = PlayerConsts.PkGApex;
             else if (vy < 0.0)
                 k = PlayerConsts.PkGFall;
-            double nvy = Math.Max(vy - g * k * dt, -PkFallMax);
+            double nvy = Math.Max(vy - g * k * dt, -PlayerConsts.PkFallMax);
             ApplyCentralForce(new Vec3(0, (float)(((nvy - vy) / dt + g) * Rb.mass), 0));
         }
 
