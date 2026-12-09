@@ -24,6 +24,7 @@ const HX := 12.5
 const HZ := 7.5
 const WALL_GAP := 0.04        # furniture against a wall stands this far off it
 const MAX_USE := 3            # a model at most this many times on a floor (while another one fits)
+const PERCH_DEPTH := 0.58     # a way's furniture perch is at least this deep (a shelving unit isn't: you miss it)
 const MAX_USE_SHELF := 5      # (the library's walls of bookcases: three kinds of tall bookcase, five each)
 ## The highest furniture per room (garage .. attic): a way's perch up to this stands on the floor as a piece of
 ## furniture; higher, it hangs from the ceiling or is fixed to a wall (procgen.gd).
@@ -76,6 +77,10 @@ func perch_pick(lo: float, hi: float) -> Dictionary:
 			continue
 		if cap_left(it) < 1:
 			continue
+		if float(it.r[1]) * b < PERCH_DEPTH:
+			continue   # (too shallow to land a jump on, even at its tallest here)
+		if float(it.r[1]) * a < PERCH_DEPTH:
+			a = PERCH_DEPTH / float(it.r[1])
 		var w := float(HERO.get(it.id, 1.0)) / (1.0 + 1.5 * float(idn.get(it.id, 0)))
 		opts.append([it, a, b])
 		ws.append(w)
@@ -96,7 +101,7 @@ func alts(h: float, not_id: String, no_vehicle: bool) -> Array:
 			continue
 		if str(it.id) in VEHICLES and (no_vehicle or _veh() >= 1):
 			continue
-		if _fresh(it) == "":
+		if _fresh(it) == "" or float(it.r[1]) * h < PERCH_DEPTH:
 			continue
 		out.append({"it": it, "h": h})
 	return rng.shuffled(out)

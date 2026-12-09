@@ -494,7 +494,7 @@ static func _ident() -> Ctx:
 ## top (its highest point; INF = unknown, treated as tall): ISO clear of the perches past a long jump unless
 ## it is ISO_UP lower, and not in the forbidden band from a perch of a way up at about the same height.
 ## _free() for the room's furniture: it may stand under a thing hung over it with HEAD_ROOM to spare.
-const HEAD_ROOM := 2.0
+const HEAD_ROOM := 2.4
 
 
 func _free_under(r: Rect2, used: Array, reserved: Array, margin: float, top: float) -> bool:
@@ -584,7 +584,7 @@ func _way(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: 
 				_wayp.append_array(r.perches)
 				_iso.append_array(r.iso)
 			_elev.append_array(r.elev)
-			for pp in r.get("perches", []):
+			for pp in (r.get("perches", []) if kind == "false" else []):   # (not under the ways up: a body climbing beside one hits it)
 				if float(pp.top) >= HUNG_MIN:
 					_high[pp.r] = float(pp.top)
 			return r
@@ -714,7 +714,7 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 			return {}
 		links.append(["mantle" if fin >= 1.0 else "jump", target, {}])
 	links.append_array(tail)
-	if real and links.size() < int(RAMP_MIN[k]) - 1:
+	if real and links.size() < int(RAMP_MIN[k]) - (1 if k < 2 else 0):   # (from the 3rd floor one more: the room layouts made the long ways a little shorter)
 		return {}   # (too short for this floor: a real way is at least as long as the floor's minimum + 1)
 	var iso_from := links.size() - tail.size()   # from here on: the long jumps (and the pull-up onto the hatch shelf after them): what they land on stands alone
 	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others. The
@@ -772,7 +772,7 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 			var gap := 0.0
 			match lk:
 				"mantle":
-					gap = 0.0
+					gap = 0.45 if alt.is_empty() and pr[-1].has("it") else 0.0   # (furniture -> a hung shelf: off its edge, not over a head on it)
 				"jump", "drop":
 					gap = snappedf(rng.f(float(D.short.gap) - 0.2, float(D.short.gap) + 0.2), 0.1)
 				"long":
@@ -869,6 +869,9 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 		if real:
 			c.recs[n0]["way"] = true   # (the perch's own box, not its bands)
 		rects.append(r)
+		if i > 0 and str(p.get("how", "")) in ["jump", "long", "drop", "rope"]:
+			# the air between the two perches stays clear too (no counter or wall cabinet under the arc)
+			rects.append((pr[i - 1].r as Rect2).merge(r).grow(0.2))
 		perches.append({"r": r, "top": top})
 		elev.append({"r": r, "top": top})
 		if bool(p.get("iso", false)):
@@ -1211,7 +1214,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		_upper(c, rng, bc, Vector2(ls, ls), hL, col, false, Vector2.ZERO)
 		c.recs[n0]["way"] = true
 		c.hatch(hc.x, hc.y, 1.4, 1.4)
-		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])
+		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), ra.merge(rb).grow(0.2), rr.merge(ra).grow(0.2)])
 		perches.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}])
 		elev.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rr, "top": hR + 0.3}, {"r": rh, "top": Ctx.FH}])
 		isos.append_array([{"r": rr, "top": b0 - 0.3}, {"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rh, "top": y0 - 0.3}])
