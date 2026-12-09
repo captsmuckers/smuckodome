@@ -1,0 +1,3 @@
+{"area":"casino_craps","case":"consts","count":1,"generator":"tools/port_export/casino_craps.gd","source":"scripts/lobby/casino/craps.gd","items":[
+{"id":"consts","in":{},"out":{"cocked":15.0,"limit":500,"max_bet":100,"min_bet":10,"shooter_idle":25.0,"start_bet":25}}
+]}
