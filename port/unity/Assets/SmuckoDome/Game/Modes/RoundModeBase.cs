@@ -45,7 +45,7 @@ namespace SmuckoDome.Game.Modes
         // ---- hooks a game overrides (round_mode.gd:117-196)
         public virtual void SetupRound(int n) { }
         public virtual void RoundTick(double dt) { }
-        public virtual List<int> TimeoutWinners() => Rounds.DefaultTimeoutWinners(TeamOf, TeamIds);
+        public virtual List<int> TimeoutWinners() => Rounds.DefaultTimeoutWinners();
         public virtual bool OvertimeBegin(List<int> tied) => false;
         /// <summary>round_mode.gd:153-165: the tied player closest to OvertimeCenter() on the floor plane.</summary>
         public virtual List<int> OvertimePick(List<int> tied) => throw new NotImplementedException();
@@ -83,7 +83,7 @@ namespace SmuckoDome.Game.Modes
         public override void ServerTick(double dt) => throw new NotImplementedException();
         public override void OnPlayerLeft(int pid) => Rounds.OnPlayerLeft(pid);
         public override bool IsOver() => Rounds.IsOver;
-        public override string ResultsText() => Rounds.ResultsText(ExtraResults(), TeamOf);
+        public override string ResultsText() => Rounds.ResultsText(ExtraResults());
         public override GdDict<int, double> MvpTiebreak() => !Rounds.MatchPoints.IsEmpty ? Rounds.MatchPoints : base.MvpTiebreak();
         public override GdDict<int, double> ResultsRank() => throw new NotImplementedException();
         public override string ResultsUnit() => Rounds.ResultsUnit();
@@ -103,6 +103,7 @@ namespace SmuckoDome.Game.Modes
         void IRoundHost.SetBenched(int pid, bool benched) => throw new NotImplementedException();
         bool IRoundHost.ShortRounds => Game.Roster.ShortRounds;
         string IRoundHost.Lab => Game.Roster.Lab;
+        // IRoundHost.TeamOf / TeamIds: ModeBase.TeamOf(pid) and ModeBase.TeamIds(t) implement them.
         bool Core.Modes.IRosterView.IsBotClient(int pid) => Game.Roster.IsBot(pid);
         bool Core.Modes.IRosterView.InRoster(int pid) => Game.Roster.Players.Has(pid);
         bool Core.Modes.IRosterView.HasBody(int pid) => Game.PlayersByPeer.Has(pid);
