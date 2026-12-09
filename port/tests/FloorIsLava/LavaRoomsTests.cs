@@ -56,6 +56,9 @@ namespace SmuckoDome.Core.Tests.FloorIsLava
             if (r.Parts != null) d["parts"] = r.Parts.Select(Part).ToList();
             if (r.G.HasValue) d["_g"] = r.G.Value;
             if (r.Hung.HasValue) d["hung"] = r.Hung.Value;
+            if (r.Way.HasValue) d["way"] = r.Way.Value;
+            if (r.Y1.HasValue) d["y1"] = r.Y1.Value;
+            if (r.Pipe.HasValue) d["pipe"] = r.Pipe.Value;
             return d;
         }
 

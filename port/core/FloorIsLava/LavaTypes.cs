@@ -102,6 +102,11 @@ namespace SmuckoDome.Core.FloorIsLava
         public List<Part>? Parts;
         public int? G;          // "_g": which unit / optional group it goes with
         public bool? Hung;
+        /// <summary>"way": the perch's own box on a way up (procgen.gd).</summary>
+        public bool? Way;
+        /// <summary>rope records (procgen.gd Ctx.rope): "y1" (its top) and "pipe".</summary>
+        public double? Y1;
+        public bool? Pipe;
 
         /// <summary>duplicate(true).</summary>
         public Rec Clone()
@@ -142,4 +147,46 @@ namespace SmuckoDome.Core.FloorIsLava
 
     /// <summary>rooms.gd upper_pick: {"o", "w", "d", "t", "lh", "n", "s"}.</summary>
     public sealed record UpperSel(UpperDef O, double W, double D, double T, double Lh, int N, double S);
+
+    /// <summary>procgen.gd Ctx go / jp / clmb / up and the extras added by _hs / _long_wp / _fast_try: a bot waypoint
+    /// {"a", "p"} + "n", "c", "t", "b" (climb), "hs", "jd", "lunge", "e", "rb", "way".</summary>
+    public sealed class Waypoint
+    {
+        public string A = "";
+        public Vector3 P;
+        public Vector3? N, C, E, Rb;
+        public double? T, B, Jd;
+        public Vector2? Hs;
+        public bool? Lunge;
+        public string? Way;
+    }
+
+    /// <summary>A dead end: {"what", "p", "soft"}.</summary>
+    public sealed class LavaDecoy
+    {
+        public string What = "";
+        public Vector3 P;
+        public bool Soft = true;
+    }
+
+    /// <summary>A rect with a height ({"r", "top"}: perches, iso, elev).</summary>
+    public sealed record RectTop(Rect2 R, double Top);
+
+    /// <summary>procgen.gd: one placed thing (a way up, a false chain, a room group, a wall fill, a tease):
+    /// {"kind", "recs", "rects", "routes", "decoys", "hole", "perches", "iso", "elev"}.</summary>
+    public sealed class LavaItem
+    {
+        public string Kind = "";
+        public List<Rec> Recs = new List<Rec>();
+        public List<Rect2> Rects = new List<Rect2>();
+        public List<List<Waypoint>> Routes = new List<List<Waypoint>>();
+        public List<LavaDecoy> Decoys = new List<LavaDecoy>();
+        /// <summary>[x, z, w, d] of the new hatch (ways up); empty otherwise.</summary>
+        public List<double> Hole = new List<double>();
+        public List<RectTop> Perches = new List<RectTop>();
+        public List<RectTop> Iso = new List<RectTop>();
+        public List<RectTop> Elev = new List<RectTop>();
+        /// <summary>Which keys the GDScript dict has: ways up and false chains have hole/perches/iso/elev.</summary>
+        public bool IsWay;
+    }
 }
