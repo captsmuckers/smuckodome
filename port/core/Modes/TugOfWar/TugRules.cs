@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Rng;
+
+namespace SmuckoDome.Core.Modes.TugOfWar
+{
+    /// <summary>
+    /// scripts/modes/tug_of_war.gd, the pure parts (cards 84 and 85): win lines, the drum beat, heaves and crews,
+    /// the rope's yanks (impulses), tapes, the round clock and scoring.
+    /// Engine side (phase 4, on ModeBase): build_static, the rope (_make_rope: segments + pin joints; a "rope" call),
+    /// stumps, drum and mallet (_swing_mallet, MalletAngle gives the pose), win-line markers (at +-WinX), balloons
+    /// (_stock_balloons, on_splat's knock and soak credit, _on_rope_t), _leash (legs-to-rope spring forces),
+    /// _freeze_round (a "freeze" call), settings() rows, server_start (setting values into RoundTimeSetting /
+    /// RoundLeft / WinsNeeded, stumps, drum), on_player_fell / on_prop_fell, on_tape / on_untape credits,
+    /// results_text (award lines), the client beat bar and prompt_for, labs.
+    /// </summary>
+    public static class TugRules
+    {
+        /// <summary>tug_of_war.gd:12</summary>
+        public const int Segs = 25;
+        /// <summary>tug_of_war.gd:13</summary>
+        public const double SegLen = 0.8;
+        /// <summary>tug_of_war.gd:14</summary>
+        public const double WinX0 = 5.0;
+        /// <summary>tug_of_war.gd:15 the win lines slide in to here by the end of a round...</summary>
+        public const double SdWinX = 2.5;
+        /// <summary>tug_of_war.gd:16 ...starting this many seconds before its end.</summary>
+        public const double SdFrom = 15.0;
+        /// <summary>tug_of_war.gd:17 per round.</summary>
+        public const double RoundTime = 50.0;
+        /// <summary>tug_of_war.gd:18 before every round: players and rope frozen.</summary>
+        public const double Countdown = 3.0;
+        /// <summary>tug_of_war.gd:19 rope to stump for a tape.</summary>
+        public const double TapeReach = 3.0;
+        /// <summary>tug_of_war.gd:20 mud from -3 to +3: no footing, heaves count half.</summary>
+        public const double MudHalf = 3.0;
+        /// <summary>tug_of_war.gd:21 the stumps beside the rope.</summary>
+        public static readonly Vector3[] Stumps = { new Vector3(-11.5f, 0.5f, -1.6f), new Vector3(11.5f, 0.5f, -1.6f) };
+        /// <summary>tug_of_war.gd:22</summary>
+        public static readonly Vector3 Drum = new Vector3(0f, 0f, -6.5f);
+        /// <summary>tug_of_war.gd:23 seconds per drum beat (75 BPM).</summary>
+        public const double Beat = 0.8;
+        /// <summary>tug_of_war.gd:24 a heave this early still counts as on the beat...</summary>
+        public const double Early = 0.12;
+        /// <summary>tug_of_war.gd:25 ...or this late.</summary>
+        public const double Late = 0.2;
+        /// <summary>tug_of_war.gd:26 share of an on-beat heave that lands at once.</summary>
+        public const double HeaveNow = 0.4;
+        /// <summary>tug_of_war.gd:27 off-beat heave: a feeble tug.</summary>
+        public const double OffBeat = 0.08;
+        /// <summary>tug_of_war.gd:28 the whole team (2+) on the beat: x1.3 on top.</summary>
+        public const double FullCrew = 1.3;
+        /// <summary>tug_of_war.gd:29 metres a full beat moves an evenly-pulled rope.</summary>
+        public const double Yank0 = 1.0;
+        /// <summary>tug_of_war.gd:30</summary>
+        public const double YankTime = 0.25;
+        /// <summary>tug_of_war.gd:31 N per m/s: how hard a player's legs resist being dragged.</summary>
+        public const double LegDamp = 840.0;
+        /// <summary>tug_of_war.gd:32 N/m: legs-to-rope spring...</summary>
+        public const double LeashK = 5000.0;
+        /// <summary>tug_of_war.gd:33</summary>
+        public const double LeashSlack = 0.5;
+        /// <summary>tug_of_war.gd:34 ...capped above what legs can push.</summary>
+        public const double Grip = 4000.0;
+        /// <summary>tug_of_war.gd:35 rope tension tops out at this many pullers a side.</summary>
+        public const double BigCrew = 3.0;
+        /// <summary>tug_of_war.gd:36 on-beat heaves (per enemy player) it takes to tear a tape loose.</summary>
+        public const int TapeHp = 3;
+        /// <summary>tug_of_war.gd:37 balloons kept in each team's pile.</summary>
+        public const int Balloons = 3;
+        /// <summary>tug_of_war.gd:38 balloon splash radius.</summary>
+        public const double Splash = 1.8;
+        /// <summary>tug_of_war.gd:39 mallet swing (radians).</summary>
+        public const double MalletUp = 1.2;
+        /// <summary>tug_of_war.gd:43 flag_idx = SEGS / 2.</summary>
+        public const int FlagIdx = Segs / 2;
+        /// <summary>tug_of_war.gd:77 title.</summary>
+        public const string Title = "TUG OF WAR";
+
+        // ------------------------------------------------------------------ card 84 (A)
+
+        /// <summary>tug_of_war.gd:154-155 _side: RED pulls to -x, BLUE to +x.</summary>
+        public static double Side(int t) => throw new NotImplementedException();
+
+        /// <summary>tug_of_war.gd:159-160 win_x: WIN_X, sliding in to SD_WIN_X over the last SD_FROM s.</summary>
+        public static double WinX(double roundLeft) => throw new NotImplementedException();
+
+        /// <summary>tug_of_war.gd:186-190 mallet_angle: up over 70% of the beat, then down.</summary>
+        public static double MalletAngle(double ph)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:236-237 _pile_spot: balloon n of team t's pile.</summary>
+        public static Vector3 PileSpot(int t, int n) => throw new NotImplementedException();
+
+        /// <summary>tug_of_war.gd:89-94 spawn_point: pairs along the rope; one randf_range draw for the jitter.</summary>
+        public static Vector3 SpawnPoint(int team, int idx, GodotGlobalRandom g)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>mode.gd:651-656 team_players: the players of team t, in players() order.</summary>
+        public static List<TgBody> TeamPlayers(IReadOnlyList<TgBody> players, int t)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:279-281 _slot_of: twice your place among your team.</summary>
+        public static int SlotOf(IReadOnlyList<TgBody> players, TgBody p) => throw new NotImplementedException();
+
+        /// <summary>tug_of_war.gd:452-457 _anchor_near: team t's stump if it exists (<paramref name="stumps"/> =
+        /// how many) and is within TAPE_REACH (flat) of at; -1 = none.</summary>
+        public static int AnchorNear(int t, Vector3 at, int stumps)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:318-320 _yank: queue a lurch toward team t (power &gt; 0 only).</summary>
+        public static void Yank(TgState s, int t, double power)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:323-351 _apply_yanks: this tick's share of every queued yank, as one x impulse
+        /// per segment then per holder ("imp" calls: dv * mass, float).</summary>
+        public static void ApplyYanks(TgState s, double dt, TgRope rope, IReadOnlyList<TgBody> players)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:354-383 _resolve_crews: when a beat's window has closed, the crew bonus (share
+        /// squared, x FULL_CREW for the whole team) lands, tears at the other team's tape, credits full crews.</summary>
+        public static void ResolveCrews(TgState s, IReadOnlyList<TgBody> players)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:410-421 _tear_tape: n on-beat heaves tear at team t's tape; at 0 it rips.</summary>
+        public static void TearTape(TgState s, int t, int n, int by)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:424-449 _use: holding a taped bit rips it off; next to their stump rips theirs;
+        /// near your stump tapes the held segment there (hp TAPE_HP per enemy player). <paramref name="stumps"/> = how
+        /// many stumps exist.</summary>
+        public static void Use(TgState s, TgBody p, int seg, Vector3 segPos, IReadOnlyList<TgBody> players, int stumps)
+        {
+            throw new NotImplementedException();
+        }
+
+        // ------------------------------------------------------------------ card 85 (B)
+
+        /// <summary>tug_of_war.gd:266-276 _start_round: a new rope ("rope" call; tapes gone: _make_rope:212), everyone
+        /// back to their slot (SpawnPoint draws, players() order), the beat bookkeeping and clock reset, the countdown,
+        /// a "freeze" true call, "ROUND n".</summary>
+        public static void StartRound(TgState s, IReadOnlyList<TgBody> players, GodotGlobalRandom g)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:293-315 _heave: one heave per beat; on the beat (EARLY..LATE) it counts for the crew
+        /// and lands HEAVE_NOW at once, off the beat a feeble tug. Half in the mud. Per head of the team.</summary>
+        public static void Heave(TgState s, TgBody p, IReadOnlyList<TgBody> players)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:462-527 server_tick without the mallet, labs, win-line markers, _leash and balloon
+        /// stocking: the pause and next round, the countdown, the clock, heaves ({slap} presses) and Use ({use}) by
+        /// whoever holds the rope, crews, yanks, then scoring by the flag segment (past a win line, or at 0 the flag's
+        /// side / more on-beat heaves / a randi() coin).</summary>
+        public static void ServerTick(TgState s, double dt, IReadOnlyList<TgBody> players, Func<int, int> buttonsOf, TgRope rope, int stumps, GodotGlobalRandom g)
+        {
+            throw new NotImplementedException();
+        }
+
+        /// <summary>tug_of_war.gd:590-594 hud: the countdown number in the centre, the round clock, the score chips.
+        /// Returns (center, timer, chips); title TITLE, no lines.</summary>
+        public static (string Center, double Timer, string Chips) Hud(TgState s)
+        {
+            throw new NotImplementedException();
+        }
+    }
+}
