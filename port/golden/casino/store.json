@@ -1,0 +1,3 @@
+{"area":"casino","case":"store","count":1,"generator":"tools/port_export/casino.gd","source":"scripts/lobby/casino/store.gd","items":[
+{"id":"store defaults","in":{},"out":{"banned":0,"builds":0,"derby":0,"hot":"","hot_until":0.0,"jackpot":-1,"keys":0,"night":0,"teardowns":0}}
+]}
