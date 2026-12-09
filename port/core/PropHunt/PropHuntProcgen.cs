@@ -165,52 +165,407 @@ namespace SmuckoDome.Core.PropHunt
         /// <summary>:166-177 _init. layout = game.gd LAYOUT rows (4 or 5 numbers: kind, x, z, yaw[, base_y]);
         /// kindSizes = game.gd KINDS[k]["size"]; pts = game.gd walk_points().</summary>
         public PropHuntProcgen(IReadOnlyList<IReadOnlyList<double>> layout, IReadOnlyList<Vector3> kindSizes, IReadOnlyList<Vector3> pts)
-            => throw new NotImplementedException();
+        {
+            foreach (var row in layout)
+                Classic.Add(new PieceRow((int)row[0], row[1], row[2], row[3], row.Count > 4 ? row[4] : 0.0));
+            foreach (var s in kindSizes)
+                Sizes.Add(new Vector2(s.X, s.Z));
+            WalkPoints = new List<Vector3>(pts);
+            IndexHomes();
+            MakeClusters();
+            SpotsClassic = CountSpots(Classic);
+            UsePlan(ClassicPlan);
+        }
 
         /// <summary>:180-185 room_of.</summary>
-        public static string RoomOf(double x, double z) => throw new NotImplementedException();
+        public static string RoomOf(double x, double z)
+        {
+            if (z >= ZF)
+                return "yard";
+            if (x < -7.0)
+                return x < -13.0 && z < -9.0 ? "bath" : "living";
+            return x < 3.0 ? "kitchen" : "garage";
+        }
 
         /// <summary>:188-190 region_of.</summary>
-        public static string RegionOf(double x, double z) => throw new NotImplementedException();
+        public static string RegionOf(double x, double z)
+        {
+            string r = RoomOf(x, z);
+            return r == "yard" && z < 4.5 ? "patio" : r;
+        }
+
+        /// <summary>:193-252 _make_clusters.</summary>
+        void MakeClusters()
+        {
+            int n = Classic.Count;
+            var parent = new List<int>();
+            for (int i = 0; i < n; i++)
+                parent.Add(i);
+            for (int a = 0; a < n; a++)
+            {
+                for (int b = a + 1; b < n; b++)
+                {
+                    var ra = Classic[a];
+                    var rb = Classic[b];
+                    if (ra.K != rb.K || RoomOf(ra.X, ra.Z) != RoomOf(rb.X, rb.Z) || (ra.BaseY > 0.0) != (rb.BaseY > 0.0))
+                        continue;
+                    if (new Vector2((float)(ra.X - rb.X), (float)(ra.Z - rb.Z)).LengthGd() < Link)
+                    {
+                        int pa = Root(parent, a);
+                        int pb = Root(parent, b);
+                        if (pa != pb)
+                            parent[Math.Max(pa, pb)] = Math.Min(pa, pb);
+                    }
+                }
+            }
+            var byRoot = new Dictionary<int, PieceCluster>();
+            for (int i = 0; i < n; i++)
+            {
+                int r = Root(parent, i);
+                if (!byRoot.TryGetValue(r, out var c))
+                {
+                    c = new PieceCluster();
+                    byRoot[r] = c;
+                    Clusters.Add(c);
+                }
+                c.M.Add(i);
+            }
+            foreach (var c in Clusters)
+            {
+                var m = c.M;
+                string mode = "free";
+                foreach (int i in m)
+                    if (Classic[i].BaseY > 0.0)
+                        mode = "top";
+                var r0 = Classic[m[0]];
+                if (mode == "free" && r0.K == Chair)
+                {
+                    foreach (var t in Tables)
+                        if (new Vector2((float)r0.X, (float)r0.Z).DistanceTo(t) < 1.8)
+                            mode = "table";
+                }
+                if (mode == "free")
+                {
+                    int best = -1;
+                    double bd = WallD;
+                    for (int li = 0; li < Lines.Length; li++)
+                    {
+                        var l = Lines[li];
+                        double worst = 0.0;
+                        foreach (int i in m)
+                        {
+                            double along = l.Axis == 0 ? Classic[i].X : Classic[i].Z;
+                            double across = l.Axis == 0 ? Classic[i].Z : Classic[i].X;
+                            double d = Math.Abs(across - l.At);
+                            if (along < l.Lo - 0.5 || along > l.Hi + 0.5)
+                                d = double.PositiveInfinity;
+                            worst = Math.Max(worst, d);
+                        }
+                        if (worst <= bd)
+                        {
+                            bd = worst;
+                            best = li;
+                        }
+                    }
+                    if (best >= 0)
+                    {
+                        mode = "wall";
+                        c.Line = best;
+                    }
+                }
+                c.Mode = mode;
+                c.Group = -1;
+                var p0 = new Vector2((float)r0.X, (float)r0.Z);
+                for (int gi = 0; gi < Groups.Length; gi++)
+                {
+                    foreach (int fi in Groups[gi].Fix)
+                    {
+                        var f = Fixtures[fi];
+                        var r = R(f.X - f.SizeX * 0.5, f.Z - f.SizeZ * 0.5, f.SizeX, f.SizeZ);
+                        if (mode == "top" && r.HasPoint(p0) || mode == "table" && r.Grow(1.6f).HasPoint(p0))
+                            c.Group = gi;
+                    }
+                }
+            }
+        }
+
+        /// <summary>:255-258 _root.</summary>
+        static int Root(List<int> parent, int i)
+        {
+            while (parent[i] != i)
+                i = parent[i];
+            return i;
+        }
 
         /// <summary>:266-292 gen_plan (leaves this plan in use, like the GDScript). Empty = a group fits nowhere.</summary>
-        public List<int> GenPlan(long s, int att) => throw new NotImplementedException();
+        public List<int> GenPlan(long s, int att)
+        {
+            var r = new Seeded(s, new object[] { "ph_plan", att });
+            var output = new List<int>();
+            for (int g = 0; g < Groups.Length; g++)
+                output.Add(0);
+            for (int k = 0; k < InnerX.Length; k++)
+                output.Add(r.Chance(DoorP) ? r.Pick(new[] { 0, 2 }) : 1);
+            output.Add(r.I(0, NCarpet - 1));
+            output.Add(r.I(0, NTile - 1));
+            output.Add(r.I(0, NWall - 1));
+            UsePlan(output);   // (the doorways: keep_strict, walls)
+            var taken = new List<Foot>();
+            for (int gi = 0; gi < Groups.Length; gi++)
+            {
+                int n = Groups[gi].Opts.Length;
+                var rest = new List<int>();
+                for (int o = 1; o < n; o++)
+                    rest.Add(o);
+                var order = r.Chance(GroupP) ? r.Shuffled(rest) : new List<int>();
+                order.Add(0);
+                bool ok = false;
+                foreach (int o in order)
+                {
+                    output[gi] = o;
+                    var fp = GroupFoot(output, gi);
+                    if (GroupFits(fp, taken, o == 0))
+                    {
+                        taken.AddRange(fp);
+                        ok = true;
+                        break;
+                    }
+                }
+                if (!ok)
+                    return new List<int>();
+            }
+            return output;
+        }
 
         /// <summary>:296-311 group_foot.</summary>
-        public List<Foot> GroupFoot(IReadOnlyList<int> plan, int gi) => throw new NotImplementedException();
+        public List<Foot> GroupFoot(IReadOnlyList<int> plan, int gi)
+        {
+            var output = new List<Foot>();
+            var xf = GroupXf(plan, gi);
+            var fx = PlanFixtures(plan);
+            foreach (int fi in Groups[gi].Fix)
+            {
+                var f = fx[fi];
+                var c0 = Fixtures[fi];
+                output.Add(new Foot { C = new Vector2((float)f.X, (float)f.Z), Half = new Vector2((float)f.SizeX, (float)f.SizeZ) * 0.5f, Yaw = 0.0, Room = RoomOf(c0.X, c0.Z) });
+            }
+            foreach (var c in Clusters)
+            {
+                if (c.Group != gi || c.Mode == "top")
+                    continue;
+                foreach (int i in c.M)
+                {
+                    var row = Classic[i];
+                    var q = MovePt(xf, new Vector2((float)row.X, (float)row.Z));
+                    output.Add(new Foot { C = q, Half = Sizes[row.K] * 0.5f, Yaw = GdMath.DegToRad(row.Yaw + xf.Turn), Room = RoomOf(row.X, row.Z) });
+                }
+            }
+            return output;
+        }
 
         /// <summary>:317-340 group_fits.</summary>
-        public bool GroupFits(IReadOnlyList<Foot> fp, IReadOnlyList<Foot> taken, bool home = false) => throw new NotImplementedException();
+        public bool GroupFits(IReadOnlyList<Foot> fp, IReadOnlyList<Foot> taken, bool home = false)
+        {
+            var moving = new List<int>();
+            foreach (var g in Groups)
+                moving.AddRange(g.Fix);
+            var keeps = new List<Rect2>(KeepStrict);
+            if (!home)
+                keeps.AddRange(Keep);
+            foreach (var a in fp)
+            {
+                var p = a.C;
+                if (RoomOf(p.X, p.Y) != a.Room || p.X < X0 + 0.2 || p.X > X1 - 0.2 || p.Y < ZB + 0.2 || p.Y > ZY - 0.2)
+                    return false;
+                foreach (var w in CurWalls)
+                    if (!home && ObbOverlap(p, a.Half, a.Yaw, w.GetCenter(), w.Size * 0.5f, 0.0, WallGap))
+                        return false;
+                foreach (var r in keeps)
+                    if (ObbOverlap(p, a.Half, a.Yaw, r.GetCenter(), r.Size * 0.5f, 0.0, 0.0))
+                        return false;
+                for (int fi = 0; fi < Fixtures.Length; fi++)
+                {
+                    if (moving.Contains(fi))
+                        continue;
+                    var f = Fixtures[fi];
+                    if (ObbOverlap(p, a.Half, a.Yaw, new Vector2((float)f.X, (float)f.Z), new Vector2((float)f.SizeX, (float)f.SizeZ) * 0.5f, 0.0, Gap))
+                        return false;
+                }
+                foreach (var b in taken)
+                    if (ObbOverlap(p, a.Half, a.Yaw, b.C, b.Half, b.Yaw, Gap))
+                        return false;
+            }
+            return true;
+        }
 
         /// <summary>:344-353 plan_ok (null = not an Array).</summary>
-        public static bool PlanOk(IReadOnlyList<int>? plan) => throw new NotImplementedException();
+        public static bool PlanOk(IReadOnlyList<int>? plan)
+        {
+            if (plan == null || plan.Count != ClassicPlan.Length)
+                return false;
+            for (int gi = 0; gi < Groups.Length; gi++)
+                if (plan[gi] < 0 || plan[gi] >= Groups[gi].Opts.Length)
+                    return false;
+            for (int k = 0; k < InnerX.Length; k++)
+                if (plan[PDoor + k] < 0 || plan[PDoor + k] >= DoorZ.Length)
+                    return false;
+            return plan[PColor] >= 0 && plan[PColor] < NCarpet && plan[PColor + 1] >= 0 && plan[PColor + 1] < NTile
+                && plan[PColor + 2] >= 0 && plan[PColor + 2] < NWall;
+        }
 
         /// <summary>:357-360 group_xf.</summary>
-        public static GroupTransform GroupXf(IReadOnlyList<int> plan, int gi) => throw new NotImplementedException();
+        public static GroupTransform GroupXf(IReadOnlyList<int> plan, int gi)
+        {
+            var g = Groups[gi];
+            var o = g.Opts[plan[gi]];
+            return new GroupTransform { Pivot = g.Pivot, To = new Vector2((float)o[0], (float)o[1]), Turn = o[2] };
+        }
 
         /// <summary>:363-366 move_pt.</summary>
-        public static Vector2 MovePt(GroupTransform xf, Vector2 p) => throw new NotImplementedException();
+        public static Vector2 MovePt(GroupTransform xf, Vector2 p)
+        {
+            Vector2 d = p - xf.Pivot;
+            var v = new Vector3(d.X, 0, d.Y).Rotated(GdVec.Up, GdMath.DegToRad(xf.Turn));
+            return xf.To + new Vector2(v.X, v.Z);
+        }
 
         /// <summary>:370-381 plan_fixtures.</summary>
-        public static List<FixtureBox> PlanFixtures(IReadOnlyList<int> plan) => throw new NotImplementedException();
+        public static List<FixtureBox> PlanFixtures(IReadOnlyList<int> plan)
+        {
+            var output = new List<FixtureBox>(Fixtures);
+            for (int gi = 0; gi < Groups.Length; gi++)
+            {
+                if (plan[gi] == 0)
+                    continue;
+                var xf = GroupXf(plan, gi);
+                bool quarter = GdMath.RoundI(Math.Abs(xf.Turn) / 90.0) % 2 == 1;
+                foreach (int fi in Groups[gi].Fix)
+                {
+                    var f = Fixtures[fi];
+                    var c = MovePt(xf, new Vector2((float)f.X, (float)f.Z));
+                    output[fi] = new FixtureBox(c.X, c.Y, quarter ? f.SizeZ : f.SizeX, quarter ? f.SizeX : f.SizeZ);
+                }
+            }
+            return output;
+        }
 
         /// <summary>:385-391 inner_walls.</summary>
-        public static List<InnerWallSpan> InnerWalls(IReadOnlyList<int> plan) => throw new NotImplementedException();
+        public static List<InnerWallSpan> InnerWalls(IReadOnlyList<int> plan)
+        {
+            var output = new List<InnerWallSpan>();
+            for (int k = 0; k < InnerX.Length; k++)
+            {
+                double dz = DoorZ[plan[PDoor + k]];
+                output.Add(new InnerWallSpan(InnerX[k], ZB, dz - DoorW * 0.5));
+                output.Add(new InnerWallSpan(InnerX[k], dz + DoorW * 0.5, ZF));
+            }
+            return output;
+        }
 
         /// <summary>:395-399 doors.</summary>
-        public static List<Vector2> Doors(IReadOnlyList<int> plan) => throw new NotImplementedException();
+        public static List<Vector2> Doors(IReadOnlyList<int> plan)
+        {
+            var output = new List<Vector2>();
+            for (int k = 0; k < InnerX.Length; k++)
+                output.Add(new Vector2((float)InnerX[k], (float)DoorZ[plan[PDoor + k]]));
+            return output;
+        }
 
         /// <summary>:402-412 _use_plan (public for the tests).</summary>
-        public void UsePlan(IReadOnlyList<int> plan) => throw new NotImplementedException();
+        public void UsePlan(IReadOnlyList<int> plan)
+        {
+            CurFixtures = PlanFixtures(plan);
+            CurWalls = new List<Rect2>();
+            for (int i = 0; i < Walls.Length; i++)
+                if (i < 7 || i >= 11)   // (WALLS 7..10 are the classic inner walls)
+                    CurWalls.Add(Walls[i]);
+            foreach (var w in InnerWalls(plan))
+                CurWalls.Add(R(w.X - T * 0.5, w.Z0, T, w.Z1 - w.Z0));
+            KeepStrict = new List<Rect2>();
+            Points = new List<Vector3>(WalkPoints);
+            foreach (var d in Doors(plan))
+            {
+                KeepStrict.Add(R(d.X - 1.3, d.Y - 1.2, 2.6, 2.4));
+                Points.Add(new Vector3((float)(d.X - 0.9), 0, d.Y));
+                Points.Add(new Vector3((float)(d.X + 0.9), 0, d.Y));
+            }
+        }
 
         /// <summary>:724-728 is_home (uses the index built by _index_homes :731-739).</summary>
-        public bool IsHome(double x, double z) => throw new NotImplementedException();
+        public bool IsHome(double x, double z)
+        {
+            if (!_homes.TryGetValue((GdMath.RoundI(x), GdMath.RoundI(z)), out var list))
+                return false;
+            foreach (var c in list)
+                if (Math.Abs(c.X - x) < HomeEps && Math.Abs(c.Z - z) < HomeEps)
+                    return true;
+            return false;
+        }
 
-        /// <summary>:778-795 obb_overlap.</summary>
+        /// <summary>:731 _homes: Vector2i(round x, round z) -&gt; LAYOUT rows near there (only looked up).</summary>
+        readonly Dictionary<(long, long), List<PieceRow>> _homes = new Dictionary<(long, long), List<PieceRow>>();
+
+        /// <summary>:732-739 _index_homes.</summary>
+        void IndexHomes()
+        {
+            foreach (var c in Classic)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        var k = (GdMath.RoundI(c.X) + dx, GdMath.RoundI(c.Z) + dz);
+                        if (!_homes.TryGetValue(k, out var list))
+                        {
+                            list = new List<PieceRow>();
+                            _homes[k] = list;
+                        }
+                        list.Add(c);
+                    }
+                }
+            }
+        }
+
+        /// <summary>:778-795 obb_overlap. Godot math: Vector2 ops (dot, length, distance_squared_to) are 32-bit float;
+        /// cos/sin and the sums of their results are double.</summary>
         public static bool ObbOverlap(Vector2 c1, Vector2 h1, double y1, Vector2 c2, Vector2 h2, double y2, double gap = 0.0)
-            => throw new NotImplementedException();
+        {
+            float dx = c1.X - c2.X, dy = c1.Y - c2.Y;
+            double ds = dx * dx + dy * dy;                       // distance_squared_to: float math
+            double rr = (double)h1.LengthGd() + h2.LengthGd();   // length(): float, the sum in double
+            if (ds > rr * rr)
+                return false;   // (far apart: the bounding circles don't touch)
+            var axes = new Vector2[]
+            {
+                new Vector2((float)Math.Cos(y1), (float)-Math.Sin(y1)), new Vector2((float)Math.Sin(y1), (float)Math.Cos(y1)),
+                new Vector2((float)Math.Cos(y2), (float)-Math.Sin(y2)), new Vector2((float)Math.Sin(y2), (float)Math.Cos(y2)),
+            };
+            Vector2 u1 = axes[0], v1 = axes[1], u2 = axes[2], v2 = axes[3];
+            Vector2 d = c2 - c1;
+            foreach (var a in axes)
+            {
+                double r1 = h1.X * Math.Abs((double)u1.Dot(a)) + h1.Y * Math.Abs((double)v1.Dot(a));
+                double r2 = h2.X * Math.Abs((double)u2.Dot(a)) + h2.Y * Math.Abs((double)v2.Dot(a));
+                if (Math.Abs((double)d.Dot(a)) >= r1 + r2 - gap)
+                    return false;
+            }
+            return true;
+        }
 
         /// <summary>:801-810 count_spots.</summary>
-        public static int CountSpots(IReadOnlyList<PieceRow> rows) => throw new NotImplementedException();
+        public static int CountSpots(IReadOnlyList<PieceRow> rows)
+        {
+            int n = 0;
+            foreach (var a in rows)
+            {
+                int near = 0;
+                foreach (var b in rows)
+                    if (!a.SameAs(b) && a.K == b.K && new Vector2((float)(a.X - b.X), (float)(a.Z - b.Z)).LengthGd() < SpotR)
+                        near++;
+                if (near >= 2)
+                    n++;
+            }
+            return n;
+        }
     }
 }
