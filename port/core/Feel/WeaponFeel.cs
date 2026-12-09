@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
 
 namespace SmuckoDome.Core.Feel
@@ -124,42 +125,113 @@ namespace SmuckoDome.Core.Feel
         };
 
         /// <summary>weapon_feel.gd:92-93 row(table, wname): the row, or {"class": "medium", "pattern": []} for an unknown name.</summary>
-        public static FeelRow Row(IReadOnlyDictionary<string, FeelRow> table, string wname) => throw new NotImplementedException();
+        public static FeelRow Row(IReadOnlyDictionary<string, FeelRow> table, string wname)
+        {
+            if (table.TryGetValue(wname, out FeelRow? row))
+                return row;
+            return new FeelRow { Class = "medium", Pattern = Array.Empty<double[]>() };
+        }
 
         /// <summary>weapon_feel.gd:96-97 cls(table, wname): the row's weight class.</summary>
-        public static WeightClass Cls(IReadOnlyDictionary<string, FeelRow> table, string wname) => throw new NotImplementedException();
+        public static WeightClass Cls(IReadOnlyDictionary<string, FeelRow> table, string wname)
+            => Classes[Row(table, wname).Class];
 
         /// <summary>weapon_feel.gd:101-109 kick(table, wname, i): shot i's kick as Vector2(up, right) degrees (float32, as Godot's Vector2).</summary>
-        public static Vector2 Kick(IReadOnlyDictionary<string, FeelRow> table, string wname, int i) => throw new NotImplementedException();
+        public static Vector2 Kick(IReadOnlyDictionary<string, FeelRow> table, string wname, int i)
+        {
+            double[][] pat = Row(table, wname).Pattern;
+            if (pat.Length == 0)
+                return Vector2.Zero;
+            int k = i;
+            if (k >= pat.Length)
+            {
+                int lp = Math.Min(Loop, pat.Length);
+                k = pat.Length - lp + (i - pat.Length) % lp;   // GDScript % keeps the sign of the dividend; i >= pat.Length here
+            }
+            return new Vector2((float)pat[k][0], (float)pat[k][1]);
+        }
 
         /// <summary>weapon_feel.gd:113-115 reload_plan(table, wname, total).</summary>
-        public static ReloadPlan ReloadPlanFor(IReadOnlyDictionary<string, FeelRow> table, string wname, double total) => throw new NotImplementedException();
+        public static ReloadPlan ReloadPlanFor(IReadOnlyDictionary<string, FeelRow> table, string wname, double total)
+        {
+            ReloadStages st = Row(table, wname).Stages ?? Stages;
+            return new ReloadPlan(total, total * st.In, total * st.Out);
+        }
 
         /// <summary>weapon_feel.gd:119-123 ads_step(k, want, table, wname, dt): one step of the ADS blend (0 hip .. 1 aimed).</summary>
-        public static double AdsStep(double k, bool want, IReadOnlyDictionary<string, FeelRow> table, string wname, double dt) => throw new NotImplementedException();
+        public static double AdsStep(double k, bool want, IReadOnlyDictionary<string, FeelRow> table, string wname, double dt)
+        {
+            WeightClass c = Cls(table, wname);
+            if (want)
+                return Math.Min(1.0, k + dt / Math.Max(0.01, c.AdsIn));
+            return Math.Max(0.0, k - dt / Math.Max(0.01, c.AdsOut));
+        }
 
         /// <summary>weapon_feel.gd:128-130 dl_spread(wname, ads, speed, air, bloom): Deadline's cone (radians).</summary>
-        public static double DlSpread(string wname, double ads, double speed, bool air, double bloom) => throw new NotImplementedException();
+        public static double DlSpread(string wname, double ads, double speed, bool air, double bloom)
+        {
+            double s = DlSpreadK.Hip + GdMath.Clamp(speed / 5.5, 0.0, 1.5) * DlSpreadK.Move + (air ? DlSpreadK.Air : 0.0) + bloom;
+            return GdMath.Lerp(s, s * DlSpreadK.Ads, GdMath.Clamp(ads, 0.0, 1.0));
+        }
 
         /// <summary>weapon_feel.gd:133-134 dl_bloom_add(wname).</summary>
-        public static double DlBloomAdd(string wname) => throw new NotImplementedException();
+        public static double DlBloomAdd(string wname) => Row(Deadline, wname).Bloom ?? DlSpreadK.Bloom;
 
         /// <summary>weapon_feel.gd:138-139 buf_press(buf, action, now). The buffer is only looked up, never iterated.</summary>
-        public static void BufPress(Dictionary<string, double> buf, string action, double now) => throw new NotImplementedException();
+        public static void BufPress(Dictionary<string, double> buf, string action, double now) => buf[action] = now;
 
         /// <summary>weapon_feel.gd:142-143 buf_want(buf, action, now).</summary>
-        public static bool BufWant(Dictionary<string, double> buf, string action, double now) => throw new NotImplementedException();
+        public static bool BufWant(Dictionary<string, double> buf, string action, double now)
+            => buf.TryGetValue(action, out double t) && now - t <= BufferT;
 
         /// <summary>weapon_feel.gd:146-147 buf_take(buf, action).</summary>
-        public static void BufTake(Dictionary<string, double> buf, string action) => throw new NotImplementedException();
+        public static void BufTake(Dictionary<string, double> buf, string action) => buf.Remove(action);
 
         /// <summary>weapon_feel.gd:154-157 shot_rng(pid, n, k): a GodotRng seeded from the shot (64-bit int math, wraps).</summary>
-        public static GodotRng ShotRng(long pid, long n, long k) => throw new NotImplementedException();
+        public static GodotRng ShotRng(long pid, long n, long k)
+        {
+            long seed = unchecked((pid * 73856093) ^ (n * 19349663) ^ ((k + 1) * 83492791));
+            return new GodotRng(seed);
+        }
 
         /// <summary>weapon_feel.gd:162-170 dev_of(aim, d): how far d points off aim, in the aim's frame (Godot float32 vector math).</summary>
-        public static Vector2 DevOf(Vector3 aim, Vector3 d) => throw new NotImplementedException();
+        public static Vector2 DevOf(Vector3 aim, Vector3 d)
+        {
+            Vector3 a = aim.Normalized();
+            Vector3 side = a.Cross(GdVec.Up);
+            if (side.LengthGd() < 0.01)
+                side = GdVec.Right;
+            side = side.Normalized();
+            Vector3 up = side.Cross(a).Normalized();
+            double f = Math.Max(0.001, (double)d.Dot(a));
+            return new Vector2(d.Dot(side) / (float)f, d.Dot(up) / (float)f);
+        }
 
         /// <summary>weapon_feel.gd:175-194 dev_match(srv_log, pid, cl).</summary>
-        public static DevMatchResult DevMatch(IReadOnlyList<ServerRay> srvLog, int pid, IReadOnlyList<ClientRay> cl) => throw new NotImplementedException();
+        public static DevMatchResult DevMatch(IReadOnlyList<ServerRay> srvLog, int pid, IReadOnlyList<ClientRay> cl)
+        {
+            var sv = new Dictionary<string, Vector2>();
+            foreach (ServerRay e in srvLog)
+            {
+                if (e.Pid == pid)
+                    sv[GdFormat.F("%d:%d", e.N, e.K)] = e.Dev;   // a later entry overwrites an earlier one
+            }
+            int matched = 0, wide = 0, bad = 0;
+            double worst = 0.0;
+            foreach (ClientRay e in cl)
+            {
+                if (!sv.TryGetValue(GdFormat.F("%d:%d", e.N, e.K), out Vector2 a))
+                    continue;
+                Vector2 c = e.Dev;
+                matched++;
+                if (a.LengthGd() > 0.004)
+                    wide++;
+                float err = (a - c).LengthGd();
+                worst = Math.Max(worst, GdMath.Snapped(err, 0.0001));
+                if (err > 0.3 * Math.Max((double)a.LengthGd(), (double)c.LengthGd()) + 0.002)
+                    bad++;
+            }
+            return new DevMatchResult(matched, wide, bad, cl.Count, sv.Count, worst);
+        }
     }
 }
