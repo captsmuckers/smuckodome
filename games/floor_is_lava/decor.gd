@@ -18,6 +18,11 @@ extends RefCounted
 const Models = preload("res://scripts/models.gd")
 const Build = preload("res://scripts/build.gd")
 const Procgen = preload("res://games/floor_is_lava/procgen.gd")
+const Cat = preload("res://games/floor_is_lava/catalogue.gd")
+## Models rooms.gd uses outside the catalogue (upper cabinets, rugs, the TV, stools ...).
+const _ROOM_EXTRA := ["furniture/kitchenCabinetUpper", "furniture/kitchenCabinetUpperDouble", "kaykit_kitchen/kitchencabinet", "house/Carpet_Round",
+	"house/Carpet_1", "house/Carpet_2", "kaykit_furniture/rug_rectangle_A", "kaykit_furniture/rug_rectangle_B", "kaykit_furniture/rug_oval_A",
+	"kaykit_furniture/rug_rectangle_stripes_A", "kaykit_furniture/rug_rectangle_stripes_B", "furniture/rugRound", "kaykit_kitchen/pan_B"]
 
 const HX := 12.5
 const HZ := 7.5
@@ -38,6 +43,7 @@ var placed := {}              # model -> placements (a row of 3 counters is one)
 var foot: Array = []          # Rect2s of everything that stands, climbs or opens (dressing keeps clear)
 var dressed: Array = []       # Rect2s of floor dressing already placed
 var _below: Array = []        # [Rect2, top] of floor boxes (a raised box resting on one is "on top")
+var _has_rugs := false        # rooms.gd laid rugs under its sets (no random ones then)
 
 # ------------------------------------------------------------------ the catalogue
 
@@ -110,7 +116,7 @@ const PLAT_POOL := [
 ]
 ## Hung perches: a light fixture you can stand on (small), else a real hanging shelf / rack model on chains.
 const HANG_RACK := ["kaykit_proto/Pallet_Large", "kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_B_large", "kaykit_dungeon/shelf_large",
-	"house/Light_Chandelier", "house/Light_Chandelier", "kaykit_dungeon/shelf_large"]
+	"kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large"]
 ## Small things that sit on another box (a box resting on a perch).
 ## The pieces that say which room this is get picked more often when they fit (garage: benches, tool chests,
 ## shelving, tyres; kitchen: counters and appliances; ...).
@@ -360,7 +366,10 @@ const _EXTRA := ["kaykit_city/car_sedan", "kaykit_city/car_stationwagon", "kayki
 ## Every model the rooms use, as "kit/name".
 static func all_models() -> Array:
 	var out := {}
-	var stack: Array = [POOL, MID_POOL, PLAT_POOL, HANG_RACK, ON_TOP, WALL_UNIT, TAG.values(), LAMP, SHELF, LIGHT, WALL_DECO, FLOOR_DECO, RUGS, SHELF_FILL, _EXTRA]
+	var stack: Array = [POOL, MID_POOL, PLAT_POOL, HANG_RACK, ON_TOP, WALL_UNIT, TAG.values(), LAMP, SHELF, LIGHT, WALL_DECO, FLOOR_DECO, RUGS, SHELF_FILL, _EXTRA, Cat.DRESS.keys(), _ROOM_EXTRA]
+	for th_cat in Cat.CAT:
+		for it in th_cat:
+			stack.append(it.v)
 	for g in GROUPS:
 		for gr in g:
 			for it in gr[2]:
@@ -399,6 +408,12 @@ func _init(parent: Node3D, floor_k: int, theme: int, base_y: float, floor_recs: 
 			_below.append([s.r, float(s.y)])
 	for c in inp.c:
 		foot.append(c.r)
+	for r in recs:
+		if str(r.f) == "prop" and float(r.y) < 2.0:
+			var s := Vector2(float(r.w), float(r.d))
+			foot.append(Rect2(Vector2(float(r.x), float(r.z)) - Vector2(maxf(s.x, s.y), maxf(s.x, s.y)) * 0.5, Vector2(maxf(s.x, s.y), maxf(s.x, s.y))))
+			if str(r.m).begins_with("rug:"):
+				_has_rugs = true
 	for h in holes_up + holes_dn:
 		foot.append(Procgen.hole_rect(h))
 
@@ -406,7 +421,12 @@ func _init(parent: Node3D, floor_k: int, theme: int, base_y: float, floor_recs: 
 ## One record's look (game.gd _commit calls this for every record on a generated floor).
 func piece(r: Dictionary) -> void:
 	var v := str(r.get("v", ""))
+	if r.has("parts"):
+		_parts(r)   # (rooms.gd furniture: the models it was laid out with, at their real size)
+		return
 	match str(r.f):
+		"prop":
+			_prop(r)
 		"blk", "mdl":
 			_box(r, v)
 		"plat":
@@ -430,6 +450,133 @@ func piece(r: Dictionary) -> void:
 			_ladder(r)
 		"holds":
 			_holds(r)
+
+
+## rooms.gd furniture: each part is a model at its real size (scaled the same on every axis, to fit its
+## footprint; a little taller is fine: a tap over a sink), tinted when the piece says so (a red tool chest).
+func _parts(r: Dictionary) -> void:
+	for p in r.parts:
+		if p.has("toy"):
+			_brick = int(p.toy)
+		var n := put(str(p.m), Vector3(float(p.x), float(p.y), float(p.z)), Vector3(float(p.w), float(p.h) * 1.3, float(p.d)), float(p.yaw), false)
+		if n != null and p.has("tint"):
+			_tint(n, p.tint)
+		if n != null and SHELVES.has(str(p.m)):
+			var yw := float(p.yaw)
+			var fw := Vector3(sin(deg_to_rad(yw)), 0, cos(deg_to_rad(yw)))
+			_books(str(p.m), Vector3(float(p.x), float(p.y), float(p.z)) + fw * float(p.d) * 0.1, float(p.w), float(p.h), float(p.d), yw)
+
+
+## Dressing from rooms.gd (no collider): a model standing at its spot, a rug, the pegboard over a workbench, a
+## light hung out of reach.
+func _prop(r: Dictionary) -> void:
+	var m := str(r.m)
+	var p := Vector3(float(r.x), float(r.y), float(r.z))
+	var yaw := float(r.yaw)
+	if m.begins_with("rug:"):
+		put(m.substr(4), p + Vector3(0, 0.012, 0), Vector3(float(r.w), 0.02, float(r.d)), yaw)
+		return
+	if m == "pegboard":
+		var f := Vector2(sin(deg_to_rad(yaw)), cos(deg_to_rad(yaw)))
+		_pegboard(p + Vector3(0, float(r.h) * 0.5, 0), float(r.w), float(r.h), f)
+		return
+	if m.begins_with("hang:"):
+		var look := m.substr(5)
+		var lamp: String = _pick(LAMP[th]) if look != "lantern" else "kaykit_halloween/lantern_hanging"
+		put(lamp, p, Vector3(float(r.w), float(r.h), float(r.d)), yaw)
+		_cable(p + Vector3(0, float(r.h), 0), CLEAR - p.y - float(r.h), CHAIN[th], 0.02)
+		return
+	var n := put(m, p, Vector3(float(r.w), float(r.h) * 1.2, float(r.d)), yaw, false)
+	if n != null and r.has("tint"):
+		_tint(n, r.tint)
+
+
+static var _tints := {}
+
+
+## Every surface of a placed model multiplied by colour c (one shared material per source material and colour).
+func _tint(n: Node, c: Color) -> void:
+	for node in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var cur := mi.get_surface_override_material(i)
+			var base: Material = cur if cur != null else mi.mesh.surface_get_material(i)
+			if not base is BaseMaterial3D:
+				continue
+			var key := [base.get_instance_id(), c]
+			if not _tints.has(key):
+				var m := (base as BaseMaterial3D).duplicate() as BaseMaterial3D
+				var a: Color = m.albedo_color
+				var lum := a.r * 0.3 + a.g * 0.59 + a.b * 0.11
+				m.albedo_color = Build.grade(Color(c.r, c.g, c.b) * clampf(lum * 1.6, 0.35, 1.25)) if m.albedo_texture == null else Build.grade(c.lightened(0.35))
+				_tints[key] = m
+			mi.set_surface_override_material(i, _tints[key])
+
+
+## A perch fixed to the wall it stands against (procgen.gd "wall"): a deep shelf of the room's planks on brackets
+## (the library's: a gallery walkway with its railing posts).
+func _wall_deck(r: Dictionary) -> void:
+	var cx := float(r.x)
+	var cz := float(r.z)
+	var w := float(r.w)
+	var d := float(r.d)
+	var top := float(r.top)
+	var wn: Vector2 = r.get("wn", _near_wall(cx, cz, w, d, 0.3))
+	if wn == Vector2.ZERO:
+		wn = Vector2(0, 1)
+	var along_x := absf(wn.y) > 0.5
+	var len := w if along_x else d
+	var dep := d if along_x else w
+	var deck: String = ["kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large", "kaykit_dungeon/floor_wood_large",
+		"kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large_dark", "kaykit_dungeon/floor_wood_large"][th]
+	put(deck, Vector3(cx, top - 0.15, cz), Vector3(len, 0.15, dep), yaw_to(wn))
+	# a beam along the front edge and brackets under it, to the wall
+	var front := Vector3(cx, 0, cz) + Vector3(wn.x, 0, wn.y) * (dep * 0.5 - 0.06)
+	put("kaykit_dungeon/floor_wood_large_dark" if th != 0 else "kaykit_dungeon/floor_wood_large", Vector3(front.x, top - 0.33, front.z), Vector3(len, 0.18, 0.12), yaw_to(wn))
+	_brackets(cx, cz, w, d, top - 0.15, wn)
+	if th == 5:
+		var t := Vector3(-wn.y, 0, wn.x)
+		var np := maxi(2, int(len / 0.9) + 1)
+		for i in np:
+			var pp := front + t * (-len * 0.5 + 0.06 + (len - 0.12) * i / (np - 1))
+			_cable(Vector3(pp.x, top, pp.z), 0.9, Color(0.3, 0.2, 0.12), 0.03)
+		put("kaykit_dungeon/floor_wood_large_dark", Vector3(front.x, top + 0.86, front.z), Vector3(len, 0.06, 0.08), yaw_to(wn))
+
+
+## Things hung from the ceiling out of reach (procgen.gd teases): the garage's storage rack with boxes and tyres
+## on it, the kitchen's pot rack, the laundry's drying rack, a swing in the kids' room.
+func _tease_look(r: Dictionary, v: String) -> void:
+	var cx := float(r.x)
+	var cz := float(r.z)
+	var w := float(r.w)
+	var d := float(r.d)
+	var top := float(r.top)
+	_hang_deck(cx, cz, w, d, top, 0.2)
+	var long_x := w >= d
+	var L := maxf(w, d)
+	var ax := Vector3(1, 0, 0) if long_x else Vector3(0, 0, 1)
+	match v:
+		"rack":
+			var things := ["kaykit_proto/Box_A", "props/tires", "survival/box", "kaykit_proto/Box_C", "qsurvival/Can_Red"]
+			var nt := maxi(2, int(L / 0.7))
+			for i in nt:
+				if rng.randf() < 0.25:
+					continue
+				var q := Vector3(cx, top, cz) + ax * (-L * 0.5 + (i + 0.5) * L / nt)
+				put(_pick(things), q, Vector3(0.55, 0.45, 0.55), rng.randf_range(-20, 20), false)
+		"potrack":
+			var np := maxi(2, int(L / 0.4))
+			for i in np:
+				var q := Vector3(cx, top - 0.65, cz) + ax * (-L * 0.5 + (i + 0.5) * L / np)
+				put(_pick(["kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B", "kaykit_kitchen/pan_B"]), q, Vector3(0.34, 0.3, 0.34), rng.randf_range(0, 360), false)
+				_cable(q + Vector3(0, 0.3, 0), 0.15, CHAIN[th], 0.012)
+		"dryrack":
+			var nt2 := maxi(2, int(L / 0.5))
+			for i in nt2:
+				var q := Vector3(cx, top - 0.95, cz) + ax * (-L * 0.5 + (i + 0.5) * L / nt2)
+				put(_pick(["props/towel", "house/Bathroom_Towel"]), q, Vector3(0.42, 0.75, 0.06), 0.0 if long_x else 90.0)
 
 
 # ------------------------------------------------------------------ placing models
@@ -767,6 +914,12 @@ func _hang(r: Dictionary, v: String) -> void:
 	var w := float(r.w)
 	var d := float(r.d)
 	var top := float(r.top)
+	if v == "wall":
+		_wall_deck(r)
+		return
+	if v in ["rack", "potrack", "dryrack", "swing"]:
+		_tease_look(r, v)
+		return
 	if v == "chandelier":
 		put("house/Light_Chandelier", Vector3(cx, top - 1.0, cz), Vector3(w, 1.05, d), 0.0)
 		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.05)
@@ -776,7 +929,7 @@ func _hang(r: Dictionary, v: String) -> void:
 		put(lamp, Vector3(cx, top - 0.7, cz), Vector3(w, 0.72, d), 0.0)
 		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.04)
 		return
-	if maxf(w, d) <= 1.5 and th not in [0, 3]:
+	if maxf(w, d) <= 1.5 and v == "lamp_perch":   # (lamps you stand on: none since 2026-12-08, they read oddly)
 		# small: a light fixture you can stand on
 		put(_pick(LAMP[th]), Vector3(cx, top - 0.7, cz), Vector3(maxf(w, d), 0.72, minf(w, d)), 0.0 if w >= d else 90.0)
 		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.04)
@@ -787,6 +940,16 @@ func _hang(r: Dictionary, v: String) -> void:
 		var nt := maxi(1, int(w / 0.7))
 		for i in nt:
 			put(_pick(["props/towel", "house/Bathroom_Towel"]), Vector3(cx - w * 0.5 + (i + 0.5) * w / nt, top - 0.95, cz + d * 0.5 - 0.05), Vector3(0.5, 0.7, 0.08), 0.0)
+	elif th == 1 and rng.randf() < 0.6:
+		# kitchen: pots and pans hung under the rack
+		var lx := w >= d
+		var L := maxf(w, d)
+		var np := maxi(2, int(L / 0.45))
+		for i in np:
+			var u := -L * 0.5 + (i + 0.5) * L / np
+			var q := Vector3(cx + (u if lx else 0.0), top - 0.6, cz + (0.0 if lx else u))
+			put(_pick(["kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B", "kaykit_kitchen/pan_B"]), q, Vector3(0.32, 0.28, 0.32), rng.randf_range(0, 360), false)
+			_cable(q + Vector3(0, 0.28, 0), 0.08, CHAIN[th], 0.01)
 
 
 ## A deck (theme's planks / pallet) at top on four chains or ropes from the ceiling.
@@ -797,16 +960,35 @@ func _hang_deck(cx: float, cz: float, w: float, d: float, top: float, thick: flo
 		_cable(Vector3(cx, top, cz), CLEAR - top, CHAIN[th], 0.05)
 		return
 	put(rack, Vector3(cx, top - maxf(thick, 0.25), cz), Vector3(maxf(w, d), maxf(thick, 0.25), minf(w, d)), 0.0 if w >= d else 90.0)
+	# two chains (a bar across each end) on the small ones, four on the big
+	if maxf(w, d) < 2.4:
+		var lx := w >= d
+		for s in [-1.0, 1.0]:
+			var e := Vector3(cx + (s * (w * 0.5 - 0.12) if lx else 0.0), top, cz + (0.0 if lx else s * (d * 0.5 - 0.12)))
+			_cable(e, CLEAR - top, CHAIN[th])
+		return
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_cable(Vector3(cx + sx * (w * 0.5 - 0.1), top, cz + sz * (d * 0.5 - 0.1)), CLEAR - top, CHAIN[th])
 
 
 ## A chain / rope / cable from p (local) up h metres (a thin rod: what a chain or a rope is).
-func _cable(p: Vector3, h: float, col: Color, r := 0.025) -> void:
+func _cable(p: Vector3, h: float, col: Color, r := 0.018) -> void:
 	if h <= 0.05:
 		return
-	Build.cyl(par, r, h, Vector3(p.x, B + p.y + h * 0.5, p.z), col, Vector3.ZERO, false)
+	# (no ink outline: on a thin rod it reads as a pole)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 6
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = Build.mat(col)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	par.add_child(mi)
+	mi.position = Vector3(p.x, B + p.y + h * 0.5, p.z)
 
 
 func _tower(r: Dictionary) -> void:
@@ -1118,11 +1300,7 @@ func dress() -> void:
 				_on_wall(_pick(["house/Door_1", "house/Door_4", "house/Door_6", "furniture/doorwayFront"]), wn, u, 0.0, 1.1, 2.2, 0.08)
 				_wall_items.append([wn, u, 1.6])
 				break
-	# the room's signature pieces first (the car in the garage, the dining table in the kitchen...), then the rest
-	for g in GROUPS[th]:
-		for t in 60:
-			if _group(g):
-				break
+	# (the room's furniture groups are procgen.gd's now, with colliders: rooms.gd PLAN; GROUPS stays for reference)
 	# wall decor (flat): up to ~9 things, each where nothing climbs that stretch of wall
 	var deco: Array = WALL_DECO[th]
 	var nd := 0
@@ -1181,7 +1359,7 @@ func dress() -> void:
 			dressed.append(rr2)
 			break
 	# rugs: one to three, flat (anywhere but over a hatch in the floor)
-	var rg: Array = RUGS[th]
+	var rg: Array = RUGS[th] if not _has_rugs else []
 	if not rg.is_empty():
 		for i in rng.randi() % 2:
 			var rw := rng.randf_range(2.6, 4.4)

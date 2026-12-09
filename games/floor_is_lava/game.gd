@@ -4651,7 +4651,7 @@ func _sweep() -> void:
 			if int(Procgen.HARD_MIN[k]) == 0:
 				lo = mini(lo, int(Procgen.RAMP_MIN[k]))
 		for pc in (th.routes as Array) + (th.decoys as Array):
-			if str(pc.kind) == "route" and int(pc.moves) < lo:
+			if not Procgen.USE_LIB or str(pc.kind) == "route" and int(pc.moves) < lo:   # (USE_LIB off: no hand pieces on generated floors)
 				retired.append(pc.id)
 			elif not pieces.has(pc.id):
 				unused.append(pc.id)
