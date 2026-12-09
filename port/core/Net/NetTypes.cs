@@ -1,5 +1,9 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Numerics;
+using System.Text;
+using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.Net
 {
@@ -52,7 +56,13 @@ namespace SmuckoDome.Core.Net
 
         /// <summary>A bot / lab input: Move = move, Held = held, Aim (0,0,-1), CamOrigin all float.PositiveInfinity
         /// ("no camera"), everything else zero (Raw, PressCounters, GrabFrames, ThrowFrames, Seq).</summary>
-        public static InputFrame Of(Vector2 move, Buttons held) => throw new NotImplementedException();
+        public static InputFrame Of(Vector2 move, Buttons held) => new InputFrame
+        {
+            Move = move,
+            Held = held,
+            Aim = new Vector3(0, 0, -1),
+            CamOrigin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity),
+        };
     }
 
     /// <summary>
@@ -103,27 +113,192 @@ namespace SmuckoDome.Core.Net
     /// The writer grows its buffer as needed; you may add private fields.</summary>
     public sealed class NetWriter
     {
-        public void Bool(bool v) => throw new NotImplementedException();
-        public void Byte(byte v) => throw new NotImplementedException();
-        public void Int(int v) => throw new NotImplementedException();
+        byte[] _buf = new byte[64];
+        int _len;
+
+        void Ensure(int n)
+        {
+            if (_len + n > _buf.Length)
+            {
+                int cap = _buf.Length;
+                while (cap < _len + n) cap *= 2;
+                Array.Resize(ref _buf, cap);
+            }
+        }
+
+        public void Bool(bool v)
+        {
+            Ensure(1);
+            _buf[_len++] = v ? (byte)1 : (byte)0;
+        }
+
+        public void Byte(byte v)
+        {
+            Ensure(1);
+            _buf[_len++] = v;
+        }
+
+        public void Int(int v)
+        {
+            Ensure(4);
+            _buf[_len++] = (byte)v;
+            _buf[_len++] = (byte)(v >> 8);
+            _buf[_len++] = (byte)(v >> 16);
+            _buf[_len++] = (byte)(v >> 24);
+        }
+
         /// <summary>Zig-zag varint (small ids and counts cost 1 byte).</summary>
-        public void VarInt(long v) => throw new NotImplementedException();
-        public void Long(long v) => throw new NotImplementedException();
-        public void Float(float v) => throw new NotImplementedException();
-        public void Double(double v) => throw new NotImplementedException();
-        public void String(string v) => throw new NotImplementedException();
-        public void Vec2(Vector2 v) => throw new NotImplementedException();
-        public void Vec3(Vector3 v) => throw new NotImplementedException();
-        public void Quat(Quaternion q) => throw new NotImplementedException();
-        public void Color(Gd.Rgba c) => throw new NotImplementedException();
+        public void VarInt(long v)
+        {
+            ulong z = (ulong)((v << 1) ^ (v >> 63));
+            while (z >= 0x80)
+            {
+                Ensure(1);
+                _buf[_len++] = (byte)(z | 0x80);
+                z >>= 7;
+            }
+            Ensure(1);
+            _buf[_len++] = (byte)z;
+        }
+
+        public void Long(long v)
+        {
+            Ensure(8);
+            _buf[_len++] = (byte)v;
+            _buf[_len++] = (byte)(v >> 8);
+            _buf[_len++] = (byte)(v >> 16);
+            _buf[_len++] = (byte)(v >> 24);
+            _buf[_len++] = (byte)(v >> 32);
+            _buf[_len++] = (byte)(v >> 40);
+            _buf[_len++] = (byte)(v >> 48);
+            _buf[_len++] = (byte)(v >> 56);
+        }
+
+        public void Float(float v) => Int(BitConverter.SingleToInt32Bits(v));
+
+        public void Double(double v) => Long(BitConverter.DoubleToInt64Bits(v));
+
+        public void String(string v)
+        {
+            int bytes = Encoding.UTF8.GetByteCount(v);
+            VarInt(bytes);
+            Ensure(bytes);
+            Encoding.UTF8.GetBytes(v, 0, v.Length, _buf, _len);
+            _len += bytes;
+        }
+
+        public void Vec2(Vector2 v)
+        {
+            Float(v.X);
+            Float(v.Y);
+        }
+
+        public void Vec3(Vector3 v)
+        {
+            Float(v.X);
+            Float(v.Y);
+            Float(v.Z);
+        }
+
+        public void Quat(Quaternion q)
+        {
+            Float(q.X);
+            Float(q.Y);
+            Float(q.Z);
+            Float(q.W);
+        }
+
+        public void Color(Gd.Rgba c)
+        {
+            Float(c.R);
+            Float(c.G);
+            Float(c.B);
+            Float(c.A);
+        }
+
         /// <summary>A loose value (long/double/string/bool/null/List/GdDict) with a type tag: only for the few
         /// messages that carry free-form data (settings values, lab reports).</summary>
-        public void Var(object? v) => throw new NotImplementedException();
+        public void Var(object? v)
+        {
+            switch (v)
+            {
+                case null:
+                    Byte(0);
+                    break;
+                case bool b:
+                    Byte(1);
+                    Bool(b);
+                    break;
+                case sbyte x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case byte x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case short x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case ushort x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case int x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case uint x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case long x:
+                    Byte(2);
+                    VarInt(x);
+                    break;
+                case ulong x:
+                    Byte(2);
+                    VarInt(unchecked((long)x));
+                    break;
+                case float f:
+                    Byte(3);
+                    Double(f);
+                    break;
+                case double d:
+                    Byte(3);
+                    Double(d);
+                    break;
+                case string s:
+                    Byte(4);
+                    String(s);
+                    break;
+                case GdDict<string, object?> dict:
+                    Byte(6);
+                    VarInt(dict.Count);
+                    foreach (var kv in dict)
+                    {
+                        String(kv.Key);
+                        Var(kv.Value);
+                    }
+                    break;
+                case IList list:
+                    Byte(5);
+                    VarInt(list.Count);
+                    foreach (var item in list)
+                        Var(item);
+                    break;
+                default:
+                    throw new ArgumentException("Var: unsupported type " + v.GetType(), nameof(v));
+            }
+        }
+
         /// <summary>The bytes written since construction or the last <see cref="Reset"/> (offset 0, count = length).
         /// Valid until the next write.</summary>
-        public ArraySegment<byte> ToSegment() => throw new NotImplementedException();
+        public ArraySegment<byte> ToSegment() => new ArraySegment<byte>(_buf, 0, _len);
+
         /// <summary>Forget everything written (length 0); keeps the buffer for reuse (no allocation per tick).</summary>
-        public void Reset() => throw new NotImplementedException();
+        public void Reset() => _len = 0;
     }
 
     /// <summary>Reader matching <see cref="NetWriter"/> (same layout, see there). Reads from the segment's Offset
@@ -132,21 +307,132 @@ namespace SmuckoDome.Core.Net
     /// List&lt;object?&gt; / GdDict&lt;string, object?&gt;. You may add private fields.</summary>
     public sealed class NetReader
     {
-        public NetReader(ArraySegment<byte> data) => throw new NotImplementedException();
-        public bool Bool() => throw new NotImplementedException();
-        public byte Byte() => throw new NotImplementedException();
-        public int Int() => throw new NotImplementedException();
-        public long VarInt() => throw new NotImplementedException();
-        public long Long() => throw new NotImplementedException();
-        public float Float() => throw new NotImplementedException();
-        public double Double() => throw new NotImplementedException();
-        public string String() => throw new NotImplementedException();
-        public Vector2 Vec2() => throw new NotImplementedException();
-        public Vector3 Vec3() => throw new NotImplementedException();
-        public Quaternion Quat() => throw new NotImplementedException();
-        public Gd.Rgba Color() => throw new NotImplementedException();
-        public object? Var() => throw new NotImplementedException();
+        readonly byte[] _buf;
+        int _pos;
+        readonly int _end;
+
+        public NetReader(ArraySegment<byte> data)
+        {
+            _buf = data.Array ?? throw new ArgumentException("NetReader: null buffer", nameof(data));
+            _pos = data.Offset;
+            _end = data.Offset + data.Count;
+        }
+
+        void Need(int n)
+        {
+            if (_pos + n > _end)
+                throw new InvalidOperationException("NetReader: buffer overrun (need " + n + " bytes)");
+        }
+
+        public bool Bool()
+        {
+            Need(1);
+            return _buf[_pos++] != 0;
+        }
+
+        public byte Byte()
+        {
+            Need(1);
+            return _buf[_pos++];
+        }
+
+        public int Int()
+        {
+            Need(4);
+            int v = _buf[_pos] | (_buf[_pos + 1] << 8) | (_buf[_pos + 2] << 16) | (_buf[_pos + 3] << 24);
+            _pos += 4;
+            return v;
+        }
+
+        public long VarInt()
+        {
+            ulong z = 0;
+            int shift = 0;
+            while (true)
+            {
+                byte b = Byte();
+                z |= (ulong)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+                if (shift > 63)
+                    throw new InvalidOperationException("NetReader: VarInt too long");
+            }
+            return (long)(z >> 1) ^ -(long)(z & 1);
+        }
+
+        public long Long()
+        {
+            Need(8);
+            long v = unchecked((long)((ulong)_buf[_pos] | ((ulong)_buf[_pos + 1] << 8) | ((ulong)_buf[_pos + 2] << 16)
+                   | ((ulong)_buf[_pos + 3] << 24) | ((ulong)_buf[_pos + 4] << 32) | ((ulong)_buf[_pos + 5] << 40)
+                   | ((ulong)_buf[_pos + 6] << 48) | ((ulong)_buf[_pos + 7] << 56)));
+            _pos += 8;
+            return v;
+        }
+
+        public float Float() => BitConverter.Int32BitsToSingle(Int());
+
+        public double Double() => BitConverter.Int64BitsToDouble(Long());
+
+        public string String()
+        {
+            long len = VarInt();
+            if (len < 0 || len > _end - _pos)
+                throw new InvalidOperationException("NetReader: bad string length " + len);
+            string s = Encoding.UTF8.GetString(_buf, _pos, (int)len);
+            _pos += (int)len;
+            return s;
+        }
+
+        public Vector2 Vec2() => new Vector2(Float(), Float());
+
+        public Vector3 Vec3() => new Vector3(Float(), Float(), Float());
+
+        public Quaternion Quat() => new Quaternion(Float(), Float(), Float(), Float());
+
+        public Gd.Rgba Color() => new Gd.Rgba(Float(), Float(), Float(), Float());
+
+        public object? Var()
+        {
+            byte tag = Byte();
+            switch (tag)
+            {
+                case 0:
+                    return null;
+                case 1:
+                    return Bool();
+                case 2:
+                    return VarInt();
+                case 3:
+                    return Double();
+                case 4:
+                    return String();
+                case 5:
+                {
+                    long count = VarInt();
+                    if (count < 0)
+                        throw new InvalidOperationException("NetReader: bad list count " + count);
+                    var list = new List<object?>((int)count);
+                    for (long i = 0; i < count; i++)
+                        list.Add(Var());
+                    return list;
+                }
+                case 6:
+                {
+                    long count = VarInt();
+                    if (count < 0)
+                        throw new InvalidOperationException("NetReader: bad dictionary count " + count);
+                    var dict = new GdDict<string, object?>();
+                    for (long i = 0; i < count; i++)
+                        dict[String()] = Var();
+                    return dict;
+                }
+                default:
+                    throw new InvalidOperationException("NetReader: unknown Var tag " + tag);
+            }
+        }
+
         /// <summary>True when every byte of the segment has been read.</summary>
-        public bool AtEnd => throw new NotImplementedException();
+        public bool AtEnd => _pos >= _end;
     }
 }
