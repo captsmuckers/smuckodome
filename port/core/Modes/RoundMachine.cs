@@ -81,7 +81,7 @@ namespace SmuckoDome.Core.Modes
         /// <summary>round_mode.gd:61 static it_turns: name (or "#pid") -> times IT this server session, all games.</summary>
         public static GdDict<string, long> ItTurns = new GdDict<string, long>();
 
-        public RoundMachine(IRoundHost host, IRoundGame game, ModeScoring scoring, string format, string title, GodotRng rng)
+        public RoundMachine(IRoundHost host, IRoundGame game, ModeScoring scoring, string format, string title, SmuckoDome.Core.Rng.GodotGlobalRandom rng)
             => throw new NotImplementedException();
 
         public string Format { get; }
