@@ -32,6 +32,8 @@ const HX := 12.5
 const HZ := 7.5
 const CLEAR := 8.7
 const MAX_USE := 3
+const Rooms = preload("res://games/floor_is_lava/rooms.gd")
+const RK: float = Rooms.K     # the room's scale (rooms.gd K): walls, doors and windows are as big as the furniture
 const SPAWN := Rect2(-8.0, 3.4, 14.0, 4.1)
 
 var par: Node3D
@@ -462,7 +464,8 @@ func _parts(r: Dictionary) -> void:
 	for p in r.parts:
 		if p.has("toy"):
 			_brick = int(p.toy)
-		var n := put(str(p.m), Vector3(float(p.x), float(p.y), float(p.z)), Vector3(float(p.w), float(p.h) * 1.3, float(p.d)), float(p.yaw), false)
+		var flat := str(p.get("fit", "")) == "stretch"   # (a plank or a rack fitted to its slab)
+		var n := put(str(p.m), Vector3(float(p.x), float(p.y), float(p.z)), Vector3(float(p.w), float(p.h) * (1.0 if flat else 1.3), float(p.d)), float(p.yaw), flat)
 		if n != null and p.has("tint"):
 			_tint(n, p.tint)
 		if n != null and SHELVES.has(str(p.m)):
@@ -479,6 +482,9 @@ func _prop(r: Dictionary) -> void:
 	var yaw := float(r.yaw)
 	if m.begins_with("rug:"):
 		put(m.substr(4), p + Vector3(0, 0.012, 0), Vector3(float(r.w), 0.02, float(r.d)), yaw)
+		return
+	if m == "cord" or m == "chain":
+		_cable(p, float(r.h), CHAIN[th] if m == "chain" else Color(0.15, 0.15, 0.16), 0.025 if m == "cord" else 0.045)
 		return
 	if m == "pegboard":
 		var f := Vector2(sin(deg_to_rad(yaw)), cos(deg_to_rad(yaw)))
@@ -1165,7 +1171,7 @@ static func surf(name: String) -> Material:
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_triplanar_sharpness = 8.0
-	m.uv1_scale = Vector3.ONE / float(SURF_M.get(name, 2.0))
+	m.uv1_scale = Vector3.ONE / (float(SURF_M.get(name, 2.0)) * RK)   # (the room's scale: tiles, boards and paper as big as the furniture)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.roughness = 0.85
 	Build.toon(m)
@@ -1223,7 +1229,7 @@ func shell(g) -> void:
 	for r in strips(holes_up):
 		_panel(Vector3(r.size.x, 0.02, r.size.y), Vector3(r.get_center().x, CLEAR - 0.012, r.get_center().y), surf(sh[4]))
 	# walls: the lower finish up to the band, the upper above it, a skirting board and (with a band) a rail
-	var band: float = sh[3]
+	var band: float = minf(float(sh[3]) * 1.5, 5.0)
 	var lo: Material = surf(sh[1])
 	var hi: Material = surf(sh[2])
 	for s in [-1.0, 1.0]:
@@ -1235,15 +1241,16 @@ func shell(g) -> void:
 	var trim := Build.mat([Color(0.35, 0.36, 0.38), Color(0.95, 0.95, 0.92), Color(0.98, 0.98, 0.98), Color(0.95, 0.95, 0.95),
 		Color(0.4, 0.25, 0.15), Color(0.28, 0.17, 0.1), Color(0.45, 0.32, 0.2)][th])
 	for s in [-1.0, 1.0]:
-		_panel(Vector3(0.06, 0.16, HZ * 2), Vector3(s * (HX - 0.05), 0.08, 0), trim)
-		_panel(Vector3(HX * 2, 0.16, 0.06), Vector3(0, 0.08, s * (HZ - 0.05)), trim)
+		var sk := 0.11 * RK   # (a skirting board and a rail at the room's scale)
+		_panel(Vector3(0.05 * RK, sk, HZ * 2), Vector3(s * (HX - 0.025 * RK), sk * 0.5, 0), trim)
+		_panel(Vector3(HX * 2, sk, 0.05 * RK), Vector3(0, sk * 0.5, s * (HZ - 0.025 * RK)), trim)
 		if band > 0.0:
-			_panel(Vector3(0.07, 0.07, HZ * 2), Vector3(s * (HX - 0.05), band, 0), trim)
-			_panel(Vector3(HX * 2, 0.07, 0.07), Vector3(0, band, s * (HZ - 0.05)), trim)
+			_panel(Vector3(0.04 * RK, 0.05 * RK, HZ * 2), Vector3(s * (HX - 0.02 * RK), band, 0), trim)
+			_panel(Vector3(HX * 2, 0.05 * RK, 0.04 * RK), Vector3(0, band, s * (HZ - 0.02 * RK)), trim)
 	# ceiling lights (where game.gd _room hangs its spot lights)
 	var L: Array = LIGHT[th]
 	for x in [-7.0, 0.0, 7.0]:
-		var sz: Vector3 = L[1]
+		var sz: Vector3 = L[1] * RK * 0.7
 		put(L[0], Vector3(x, CLEAR - sz.y - 0.01, 0.0), sz, 0.0)
 	if th == 6:
 		_attic_roof(g)
@@ -1269,7 +1276,7 @@ func _attic_roof(g) -> void:
 
 ## The garage's roll-up door on the front wall, clear of the spawn rows (it's high: you see it over everyone).
 func _garage_door() -> void:
-	put("factory/door-wide-closed", Vector3(-1.0, 0.0, HZ - 0.08), Vector3(6.0, 3.6, 0.12), 180.0)
+	put("factory/door-wide-closed", Vector3(-1.0, 0.0, HZ - 0.08), Vector3(2.4 * RK, 2.1 * RK, 0.12), 180.0)
 
 
 ## No climb, perch or hatch along wall `wn` between u0 and u1 (u = x on n/s, z on e/w), within 1.2 m of it.
@@ -1300,8 +1307,8 @@ func dress() -> void:
 		for t in 12:
 			var wn: String = walls[rng.randi() % 3]
 			var u := _wall_u(wn, 1.2)
-			if _wall_free(wn, u - 0.8, u + 0.8, 1.6):
-				_on_wall(_pick(["house/Door_1", "house/Door_4", "house/Door_6", "furniture/doorwayFront"]), wn, u, 0.0, 1.1, 2.2, 0.08)
+			if _wall_free(wn, u - 0.5 * RK, u + 0.5 * RK, 1.6):
+				_on_wall(_pick(["house/Door_1", "house/Door_4", "house/Door_6", "furniture/doorwayFront"]), wn, u, 0.0, 0.9 * RK, 2.05 * RK, 0.08)
 				_wall_items.append([wn, u, 1.6])
 				break
 	# (the room's furniture groups are procgen.gd's now, with colliders: rooms.gd PLAN; GROUPS stays for reference)
@@ -1311,9 +1318,12 @@ func dress() -> void:
 	for t in 90:
 		if nd >= 13:
 			break
-		var e: Array = deco[rng.randi() % deco.size()]
-		if int(placed.get(e[0], 0)) >= MAX_USE:
+		var e0: Array = deco[rng.randi() % deco.size()]
+		if int(placed.get(e0[0], 0)) >= MAX_USE:
 			continue
+		# (at the room's scale: a window, a picture, a mirror as big as they are next to the furniture)
+		var eh := float(e0[2]) * RK * 0.8
+		var e := [e0[0], float(e0[1]) * RK * 0.8, eh, clampf(float(e0[3]) * 1.4, eh * 0.5 + 0.8, CLEAR - eh * 0.5 - 0.3)]
 		var wn: String = walls[rng.randi() % (4 if th != 0 else 3)]
 		var u := _wall_u(wn, float(e[1]) * 0.5 + 0.4)
 		if not _wall_free(wn, u - float(e[1]) * 0.5 - 0.3, u + float(e[1]) * 0.5 + 0.3, 1.0 if float(e[3]) < 4.0 else 0.6):
@@ -1336,13 +1346,9 @@ func dress() -> void:
 	for t in 120:
 		if nf >= 5:
 			break
-		var e2: Array = fd[rng.randi() % fd.size()]
-		if int(placed.get(e2[0], 0)) >= MAX_USE:
-			continue
-		if _floor_thing(e2):
-			nf += 1
+		break   # (no loose floor things: at the room's scale they're as big as furniture, and procgen.gd's have colliders)
 	# kitchen / laundry: a rack hung from the ceiling over clear floor, 2 m from anything you climb (pots / washing)
-	if th in [1, 3]:
+	if false:   # (the pot rack / airer over the floor: procgen.gd hangs real ones now, rooms.gd UPPER)
 		for t in 30:
 			var rw2 := 1.8
 			var rd2 := 0.7

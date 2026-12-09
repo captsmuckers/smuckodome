@@ -25,10 +25,16 @@ const HZ := 7.5
 const WALL_GAP := 0.04        # furniture against a wall stands this far off it
 const MAX_USE := 3            # a model at most this many times on a floor (while another one fits)
 const PERCH_DEPTH := 0.58     # a way's furniture perch is at least this deep (a shelving unit isn't: you miss it)
+const PILE_W := 1.6          # how often a pile is a way's step next to a piece of furniture that fits (weight)
+const PERCH_MAX := 4.3       # ... and no longer than this (a car or a sofa at the room's scale is a set, not a step)
 const MAX_USE_SHELF := 5      # (the library's walls of bookcases: three kinds of tall bookcase, five each)
-## The highest furniture per room (garage .. attic): a way's perch up to this stands on the floor as a piece of
-## furniture; higher, it hangs from the ceiling or is fixed to a wall (procgen.gd).
-const FMAX := [2.3, 2.15, 2.0, 2.35, 2.2, 3.0, 2.2]
+## SHRUNK-PLAYER ROOMS (owner, 2026-12-08): every room is a real room scaled up by K, so the players are toy-
+## sized in it. The catalogue holds real heights; a piece stands at K times a real one, give or take PIECE_VAR
+## (the same scale on every axis). The 8.7 m room is a real room 2.6 m high. Critters and anything else that
+## should match the furniture scale by room_scale(theme).
+const K := 2.6
+const PIECE_VAR := 0.12
+const TOP_MAX := 7.4          # (nothing standing reaches higher: the ceiling is at 8.7)
 const VEHICLES := ["car", "truck", "van"]
 ## Pieces that say which room this is: picked more often for a way's perch when they fit.
 const HERO := {"bench": 3.0, "toolchest": 2.5, "car": 2.0, "truck": 1.5, "van": 1.5, "tank": 1.2, "fridge": 1.5,
@@ -50,8 +56,23 @@ func _init(theme: int, r: Seeded) -> void:
 	rng = r
 
 
+## How much bigger than real this room is (the same for every room now; per room so a room may differ later).
+static func room_scale(_theme: int) -> float:
+	return K
+
+
+## The heights a piece stands at in the room: [lo, hi] (real heights times K, PIECE_VAR either way).
+static func hr(it: Dictionary) -> Array:
+	return [float(it.h[0]) * K * (1.0 - PIECE_VAR), minf(float(it.h[1]) * K * (1.0 + PIECE_VAR), TOP_MAX)]
+
+
+## The highest furniture perch this room has: over it a way's perch hangs or is fixed to a wall (procgen.gd).
 func fmax() -> float:
-	return float(FMAX[th])
+	var m := 0.0
+	for it in Cat.CAT[th]:
+		if bool(it.perch):
+			m = maxf(m, float(hr(it)[1]))
+	return minf(m, 6.9)
 
 
 func item(id: String) -> Dictionary:
@@ -63,19 +84,22 @@ func item(id: String) -> Dictionary:
 
 ## A piece of furniture for a way's perch with its top in [lo, hi]: {"it", "h"} or {}. wall / free: may it
 ## stand against a wall / out in the room (the way's layout tries both when it can).
-func perch_pick(lo: float, hi: float) -> Dictionary:
+func perch_pick(lo: float, hi: float, maxlen := PERCH_MAX) -> Dictionary:
 	var opts: Array = []
 	var ws: Array = []
 	for it in Cat.CAT[th]:
 		if not bool(it.perch):
 			continue
-		var a := maxf(lo, float(it.h[0]))
-		var b := minf(hi, float(it.h[1]))
+		var a := maxf(lo, float(hr(it)[0]))
+		var b := minf(hi, float(hr(it)[1]))
 		if b < a - 0.001:
 			continue
 		if str(it.id) in VEHICLES and _veh() >= 1:
 			continue
 		if cap_left(it) < 1:
+			continue
+		b = minf(b, maxlen / maxf(float(it.r[0]), float(it.r[1])))   # (a way's perch no longer than PERCH_MAX)
+		if b < a - 0.001:
 			continue
 		if float(it.r[1]) * b < PERCH_DEPTH:
 			continue   # (too shallow to land a jump on, even at its tallest here)
@@ -84,6 +108,10 @@ func perch_pick(lo: float, hi: float) -> Dictionary:
 		var w := float(HERO.get(it.id, 1.0)) / (1.0 + 1.5 * float(idn.get(it.id, 0)))
 		opts.append([it, a, b])
 		ws.append(w)
+	# piles of small things: a step of any height up to STACK_MAX
+	for pl in piles(lo, hi):
+		opts.append([pl.it, float(pl.h), float(pl.h)])
+		ws.append(PILE_W)
 	if opts.is_empty():
 		return {}
 	var o: Array = opts[rng.pick_weighted(ws)]
@@ -97,13 +125,18 @@ func perch_pick(lo: float, hi: float) -> Dictionary:
 func alts(h: float, not_id: String, no_vehicle: bool) -> Array:
 	var out: Array = []
 	for it in Cat.CAT[th]:
-		if not bool(it.perch) or str(it.id) == not_id or h < float(it.h[0]) - 0.001 or h > float(it.h[1]) + 0.001:
+		if not bool(it.perch) or str(it.id) == not_id or h < float(hr(it)[0]) - 0.001 or h > float(hr(it)[1]) + 0.001:
 			continue
 		if str(it.id) in VEHICLES and (no_vehicle or _veh() >= 1):
 			continue
-		if _fresh(it) == "" or float(it.r[1]) * h < PERCH_DEPTH:
+		if _fresh(it) == "" or float(it.r[1]) * h < PERCH_DEPTH or maxf(float(it.r[0]), float(it.r[1])) * h > PERCH_MAX:
 			continue
 		out.append({"it": it, "h": h})
+	for st in STACKS[th]:
+		if h <= STACK_MAX:
+			var pit := stack_item(st, h)
+			if not pit.is_empty() and float(pit.r[1]) * h >= PERCH_DEPTH and _fresh(pit) != "":
+				out.append({"it": pit, "h": h})
 	return rng.shuffled(out)
 
 
@@ -297,8 +330,9 @@ const FILL := [
 ## front facing +z (into the room); procgen.gd turns and moves it (place()). run groups: their length along the
 ## wall in "len". {} when the room has run out of a piece (variety) or the recipe can't be made.
 func layout(g: Array, col: Color) -> Dictionary:
-	var out := _layout(g, col)
+	var out := _layout(g, col)   # (in real metres)
 	if not out.is_empty():
+		_scale_lay(out, K * (1.0 + rng.f(-PIECE_VAR, PIECE_VAR)))
 		out.recs = (out.recs as Array).filter(func(r): return str(r.f) != "skip")
 		var solid := false
 		for r in out.recs:
@@ -621,6 +655,48 @@ static func _rug(recs: Array, pieces: Array, c: Vector2, s: Vector2, m: String) 
 	recs.append({"f": "prop", "m": "rug:" + m, "x": c.x, "z": c.y, "y": 0.0, "w": s.x, "h": 0.02, "d": s.y, "yaw": 0.0, "_g": 9})
 	pieces.append({"rect": Rect2(c - s * 0.5, s), "top": 0.0, "g": 9})
 
+## A group laid out in real metres made f times bigger (about the origin: every position and size), and the
+## small things in it that are now big enough to stand on made solid (a chair, a microwave, a bucket: a box
+## collider over the model, which is still drawn at its size); rugs, the pegboard and lamps hung out of reach stay
+## dressing.
+func _scale_lay(lay: Dictionary, f: float) -> void:
+	for r in lay.recs:
+		for key in ["x", "z", "w", "d", "y", "h", "top", "y0"]:
+			if r.has(key):
+				r[key] = snappedf(float(r[key]) * f, 0.001)
+		if r.has("parts"):
+			for q in r.parts:
+				for key in ["x", "z", "y", "w", "h", "d"]:
+					q[key] = snappedf(float(q[key]) * f, 0.001)
+	for pc in lay.pieces:
+		var rr: Rect2 = pc.rect
+		pc.rect = Rect2(rr.position * f, rr.size * f)
+		pc.top = float(pc.top) * f
+	if lay.has("len"):
+		lay.len = float(lay.len) * f
+	var out: Array = []
+	for r in lay.recs:
+		var m := str(r.get("m", ""))
+		if str(r.f) == "prop" and float(r.h) >= SOLID_PROP and not m.begins_with("rug:") and not m.begins_with("hang:") and m != "pegboard":
+			var yaw := float(r.yaw)
+			var side := absf(sin(deg_to_rad(yaw)))
+			var cs := absf(cos(deg_to_rad(yaw)))
+			var ex := Vector2(float(r.w) * cs + float(r.d) * side, float(r.w) * side + float(r.d) * cs) * 0.9
+			var b := {"f": "blk", "x": r.x, "z": r.z, "w": snappedf(ex.x, 0.001), "d": snappedf(ex.y, 0.001), "top": snappedf(float(r.y) + float(r.h), 0.001),
+				"y0": r.y, "col": Color(0.6, 0.5, 0.4), "fur": "prop", "parts": [{"m": m, "x": r.x, "z": r.z, "y": r.y, "w": r.w, "h": r.h, "d": r.d, "yaw": yaw}]}
+			if r.has("_g"):
+				b["_g"] = r._g
+			out.append(b)
+			lay.pieces.append({"rect": Rect2(Vector2(float(r.x), float(r.z)) - ex * 0.5, ex), "top": float(b.top), "g": int(r.get("_g", 0)), "prop": true})
+		else:
+			out.append(r)
+	lay.recs = out
+
+
+## Dressing this tall or more (in the room) is solid.
+const SOLID_PROP := 0.5
+
+
 static func _shift(r: Dictionary, d: Vector2) -> void:
 	r.x = snappedf(float(r.x) + d.x, 0.001)
 	r.z = snappedf(float(r.z) + d.y, 0.001)
@@ -665,3 +741,213 @@ static func place(lay: Dictionary, c: Vector2, f: Vector2) -> Dictionary:
 		var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + c
 		pieces.append({"rect": Rect2(lo, hi - lo), "top": pc.top, "g": int(pc.get("g", 0))})
 	return {"recs": recs, "pieces": pieces}
+
+
+# ------------------------------------------------------------------ things on the walls and hung from the ceiling
+
+## A way's perch higher up that isn't furniture: something fixed to a wall (a wall cabinet, a shelf) or hung from
+## the ceiling (a pendant lamp, a chandelier, the pot rack, a drying rack), at its real size times K (the same
+## scale on every axis; PIECE_VAR either way). No decks on chains: a perch in mid-air is only ever a thing that
+## really hangs in that room, and one that doesn't fit moves to the wall. Per room: [id, "hang" / "wall", models,
+## real width, real depth, real collider thickness (its top), real look height (a lamp hangs below its top), cord
+## ("cord" / "chain" / "" none), roles it can play: "any" (a perch), "land" (a small landing past a long jump),
+## "run" (a runway for a long jump: 3.2 m+ long), "square" (a runway between two long jumps: 3.2 m+ both ways),
+## "rim" (the perch under a hatch: 1.6 m+ both ways; on a wall 2 m+ deep, the hatch must clear the wall)].
+const UPPER := [
+	[   # garage
+		["striplight", "hang", ["furniture/lampSquareCeiling"], 1.3, 0.3, 0.12, 0.2, "chain", ["run", "any"]],
+		["shade", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.38, 0.38, 0.12, 0.45, "cord", ["land", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+		["loft", "wall", ["kaykit_dungeon/floor_wood_large"], 1.0, 0.66, 0.1, 0.1, "", ["rim", "any"]],
+	],
+	[   # kitchen
+		["pendant", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.42, 0.42, 0.12, 0.45, "cord", ["land", "any"]],
+		["potrack", "hang", ["kaykit_kitchen/towelrail"], 1.3, 0.45, 0.1, 0.12, "chain", ["run", "any"]],
+		["potrack_sq", "hang", ["kaykit_kitchen/towelrail"], 1.32, 1.32, 0.1, 0.1, "chain", ["square", "rim"]],
+		["upper", "wall", ["furniture/kitchenCabinetUpper", "furniture/kitchenCabinetUpperDouble", "kaykit_kitchen/kitchencabinet"], 0.8, 0.36, 0.7, 0.7, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+	],
+	[   # kids' room
+		["paperlamp", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.5, 0.5, 0.15, 0.5, "cord", ["land", "any", "rim"]],
+		["bigpaperlamp", "hang", ["house/Light_Ceiling4"], 1.32, 1.32, 0.2, 0.9, "cord", ["square", "rim"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+		["wallcube", "wall", ["kaykit_furniture/cabinet_small"], 0.45, 0.45, 0.45, 0.45, "", ["any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+	],
+	[   # laundry
+		["airer", "hang", ["kaykit_kitchen/towelrail"], 1.3, 0.42, 0.08, 0.16, "cord", ["run", "any"]],
+		["airer_sq", "hang", ["kaykit_kitchen/towelrail"], 1.32, 1.32, 0.08, 0.08, "cord", ["square", "rim"]],
+		["bulb", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.4, 0.4, 0.12, 0.45, "cord", ["land", "any"]],
+		["striplight", "hang", ["furniture/lampSquareCeiling"], 1.3, 0.3, 0.12, 0.2, "chain", ["run"]],
+		["upper", "wall", ["furniture/kitchenCabinetUpper", "kaykit_kitchen/kitchencabinet"], 0.8, 0.36, 0.7, 0.7, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+	],
+	[   # living room
+		["chandelier", "hang", ["house/Light_Chandelier"], 0.8, 0.8, 0.12, 0.55, "chain", ["any", "rim"]],
+		["bigchandelier", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.65, "chain", ["square", "rim"]],
+		["pendant", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.45, 0.45, 0.1, 0.15, "cord", ["land", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+	],
+	[   # library
+		["chandelier", "hang", ["house/Light_Chandelier"], 0.8, 0.8, 0.12, 0.55, "chain", ["any", "rim"]],
+		["bigchandelier", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.65, "chain", ["square", "rim"]],
+		["lantern", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.32, 0.32, 0.12, 0.6, "chain", ["land", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.32, 0.08, 0.25, "chain", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+	],
+	[   # attic
+		["lantern", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.32, 0.32, 0.12, 0.6, "cord", ["land", "any"]],
+		["wheel", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.6, "chain", ["square", "rim", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+	],
+]
+
+
+## A thing for a perch playing `role` ("any", "land", "run", "square", "rim"), hung (wall false) or on a wall:
+## {"o": entry, "w": width along its front, "d": depth, "t": collider thickness, "lh": look height, "n": units side
+## by side (a run of wall cabinets)} in the room's metres, or {} when the room has none for it.
+func upper_pick(role: String, wall: bool) -> Dictionary:
+	var opts: Array = []
+	for o in UPPER[th]:
+		if (str(o[1]) == "wall") != wall or not (o[8] as Array).has(role):
+			continue
+		var free_m := false
+		for m in o[2]:
+			free_m = free_m or int(uses.get(m, 0)) < MAX_USE
+		if not free_m and role in ["any", "land", "run"]:
+			continue   # (every model of it used MAX_USE times on this floor already)
+		opts.append(o)
+	if opts.is_empty():
+		return {}
+	var o: Array = opts[rng.i(0, opts.size() - 1)]
+	var rw := float(o[3])
+	var rd := float(o[4])
+	var s := K * (1.0 + rng.f(-PIECE_VAR, PIECE_VAR))
+	var n := 1
+	match role:
+		"run":
+			if not wall:
+				s = maxf(s, 3.25 / rw)   # (a hung thing: one, a little bigger; a wall: a row of cabinets)
+			while rw * s * n < 3.2 and n < 3:
+				n += 1
+			if rw * s * n < 3.2:
+				s = 3.25 / (rw * n)
+		"square":
+			s = maxf(s, 3.25 / minf(rw, rd))
+		"rim":
+			if wall:
+				s = maxf(s, 2.08 / rd)
+			else:
+				s = maxf(s, 1.65 / minf(rw, rd))
+	if s > K * (1.0 + 2.0 * PIECE_VAR) or s < K * (1.0 - 2.0 * PIECE_VAR):
+		return {}   # (it would have to be far bigger or smaller than its scale)
+	var w := maxf(rw * s * n, 0.9)
+	var d := maxf(rd * s, 0.9)
+	return {"o": o, "w": snappedf(w, 0.05), "d": snappedf(d, 0.05), "t": maxf(float(o[5]) * s, 0.3), "lh": float(o[6]) * s, "n": n, "s": s}
+
+
+## The records of one such thing centred on c, its top at `top`, facing f (the room side of its wall, or for a
+## hung one the way its long side runs across: f is then the direction of its depth): a collider over it (a
+## wall cabinet is solid down to its bottom; a hung thing is a slab its own thickness), its model(s), the cord or
+## chain up to the ceiling, the pans under the pot rack, the washing on the airer.
+func emit_upper(sel: Dictionary, c: Vector2, top: float, f: Vector2, col: Color) -> Array:
+	var o: Array = sel.o
+	var w := float(sel.w)
+	var d := float(sel.d)
+	var n := int(sel.n)
+	var t := float(sel.t)
+	var lh := float(sel.lh)
+	var s := Vector2(d, w) if absf(f.x) > 0.5 else Vector2(w, d)
+	var along := Vector2(-f.y, f.x)
+	var parts: Array = []
+	var models: Array = o[2]
+	for i in n:
+		var p := c + along * ((i + 0.5) * w / n - w * 0.5)
+		var m: String = models[rng.i(0, models.size() - 1)]
+		for mm in rng.shuffled(models):
+			if int(uses.get(mm, 0)) < int(uses.get(m, 0)):
+				m = mm
+		uses[m] = int(uses.get(m, 0)) + 1
+		parts.append({"m": m, "x": snappedf(p.x, 0.001), "z": snappedf(p.y, 0.001), "y": snappedf(top - lh, 0.001), "w": snappedf(w / n, 0.001),
+			"h": snappedf(lh, 0.001), "d": snappedf(d, 0.001), "yaw": yaw_of(f), "fit": "stretch" if str(o[0]) in STRETCH_OK else "uniform"})
+	var out: Array = [{"f": "blk", "x": snappedf(c.x, 0.001), "z": snappedf(c.y, 0.001), "w": snappedf(s.x, 0.001), "d": snappedf(s.y, 0.001),
+		"top": top, "y0": snappedf(top - t, 0.001), "col": col, "fur": str(o[0]), "parts": parts, "hung": str(o[1]) == "hang"}]
+	var ch := 8.7 - top
+	match str(o[7]):
+		"cord":
+			out.append({"f": "prop", "m": "cord", "x": c.x, "z": c.y, "y": top, "w": 0.06, "h": ch, "d": 0.06, "yaw": 0.0})
+		"chain":
+			for e in ([-0.4, 0.4] if w > 1.6 else [0.0]):
+				var q: Vector2 = c + along * w * float(e)
+				out.append({"f": "prop", "m": "chain", "x": q.x, "z": q.y, "y": top, "w": 0.08, "h": ch, "d": 0.08, "yaw": 0.0})
+	match str(o[0]):
+		"potrack", "potrack_sq":
+			var np := maxi(2, int(w / 1.3))
+			for i in np:
+				var q := c + along * ((i + 0.5) * w / np - w * 0.5)
+				var pm: String = ["kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B", "kaykit_kitchen/pan_B"][rng.i(0, 3)]
+				out.append({"f": "prop", "m": pm, "x": q.x, "z": q.y, "y": top - t - 1.3, "w": 1.0, "h": 0.9, "d": 1.0, "yaw": rng.f(0, 360)})
+				out.append({"f": "prop", "m": "cord", "x": q.x, "z": q.y, "y": top - t - 0.4, "w": 0.04, "h": 0.4, "d": 0.04, "yaw": 0.0})
+		"airer", "airer_sq":
+			var nt := maxi(2, int(w / 1.4))
+			for i in nt:
+				var q := c + along * ((i + 0.5) * w / nt - w * 0.5)
+				out.append({"f": "prop", "m": ["props/towel", "house/Bathroom_Towel"][rng.i(0, 1)], "x": q.x, "z": q.y, "y": top - t - 2.2, "w": 1.2,
+					"h": 2.2, "d": 0.15, "yaw": yaw_of(f)})
+	return out
+
+
+## Flat things whose model may be fitted to their slab (a plank, a rack): the rest keep their proportions.
+const STRETCH_OK := ["loft", "potrack_sq", "airer_sq", "striplight"]
+
+
+# ------------------------------------------------------------------ piles (the small things, stacked)
+
+## Small real things piled up: at the room's scale a pile is a step of any height up to STACK_MAX (one more
+## or one fewer in it, each a little bigger or smaller), the size a tiny person climbs: tyres and boxes in the
+## garage, crates in the kitchen, toy bricks and floor cushions in the kids' room, books... Per room: [id, models,
+## real height of one, [width, depth] per metre of that height (the model's own proportions)].
+const STACKS := [
+	[["tires", ["props/tires"], 0.3, [1.614, 1.051]], ["boxes", ["kaykit_proto/Box_C"], 0.3, [1.99, 1.508]]],
+	[["crates", ["kaykit_kitchen/crate"], 0.25, [2.5, 2.5]], ["boxes", ["kaykit_proto/Box_A"], 0.35, [0.896, 0.91]]],
+	[["bricks", ["bricks/round-lq-brick-2x4"], 0.25, [2.789, 1.386]], ["cushions", ["kaykit_furniture/pillow_A", "kaykit_furniture/pillow_B"], 0.15, [3.25, 2.5]]],
+	[["boxes", ["kaykit_proto/Box_C"], 0.3, [1.99, 1.508]], ["crates", ["kaykit_kitchen/crate"], 0.25, [2.5, 2.5]]],
+	[["cushions", ["kaykit_furniture/pillow_A", "kaykit_furniture/pillow_B"], 0.15, [3.25, 2.5]], ["books", ["furniture/books"], 0.3, [1.448, 0.909]]],
+	[["books", ["furniture/books"], 0.3, [1.448, 0.909]], ["boxes", ["kaykit_proto/Box_A"], 0.35, [0.896, 0.91]]],
+	[["boxes", ["kaykit_dungeon/box_large"], 0.45, [1.0, 1.0]], ["trunks", ["kaykit_dungeon/trunk_small_A", "kaykit_dungeon/trunk_small_B"], 0.4, [1.395, 1.205]]],
+]
+const STACK_MAX := 3.6
+## The most of each in one pile (a pile of cushions stays a pile of cushions).
+const STACK_N := {"tires": 6, "boxes": 4, "crates": 5, "bricks": 5, "cushions": 5, "books": 4, "trunks": 3}
+
+
+## A pile for a perch `top` high: an item (the same shape as the catalogue's, "stack" units of it) or {}.
+func stack_item(st: Array, top: float) -> Dictionary:
+	var u := float(st[2]) * K
+	var n := maxi(1, int(round(top / u)))
+	var most := int(STACK_N.get(str(st[0]), 4))
+	for tries in 3:
+		var s := top / (n * u)
+		if absf(s - 1.0) <= 0.16 and n <= most:
+			var r: Array = st[3]
+			return {"id": "pile_" + str(st[0]), "v": st[1], "h": [top / K / 1.1, top / K / 0.9], "r": [float(r[0]) / n, float(r[1]) / n],
+				"wall": 1, "n": 1, "pair": false, "perch": true, "tint": null, "stack": n}
+		n += 1 if s > 1.0 else -1
+		if n < 1:
+			return {}
+	return {}
+
+
+## Piles that make a perch with its top in [lo, hi] (at most STACK_MAX): [{"it", "h"}].
+func piles(lo: float, hi: float) -> Array:
+	var out: Array = []
+	if lo > STACK_MAX:
+		return out
+	for st in STACKS[th]:
+		var top := snappedf(rng.f(lo, minf(hi, STACK_MAX)), 0.05)
+		var it := stack_item(st, top)
+		if not it.is_empty() and float(it.r[1]) * top >= PERCH_DEPTH and _fresh(it) != "":
+			out.append({"it": it, "h": top})
+	return out
