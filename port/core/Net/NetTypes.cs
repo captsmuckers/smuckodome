@@ -51,6 +51,10 @@ namespace SmuckoDome.Core.Net
         public Vector3 CamOrigin;
         /// <summary>NEW (not in Godot): client tick number of this input, for movement prediction (feel guide tier 2). 0 = unused.</summary>
         public uint Seq;
+        /// <summary>Godot <c>inp.has("r")</c>: input from a person's client (stick/WASD present), not a bot or lab script
+        /// (player.gd:156, :489, :510 <c>scripted = not inp.has("r")</c>). Not on the wire: every frame that arrives over
+        /// the network is human (InputSanitize.FromWire sets it); a client's own InputSampler sets it; bots leave it false.</summary>
+        public bool Human;
 
         public bool Has(Buttons b) => (Held & b) != 0;
 

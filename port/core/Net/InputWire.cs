@@ -76,6 +76,7 @@ namespace SmuckoDome.Core.Net
             f.GrabFrames = w.GrabFrames & 255;
             f.ThrowFrames = w.ThrowFrames & 255;
             f.CamOrigin = w.CamOrigin.IsFinite() ? w.CamOrigin : GdVec.Inf;
+            f.Human = true;   // only clients send input: the GDScript dict always had "r" here
             return f;
         }
     }

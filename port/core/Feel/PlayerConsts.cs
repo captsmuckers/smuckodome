@@ -19,6 +19,8 @@ namespace SmuckoDome.Core.Feel
         public const double PkGApex = 1.0;
         /// <summary>player.gd:92 PK_APEX_V.</summary>
         public const double PkApexV = 0.8;
+        /// <summary>player.gd:94 PK_FALL_MAX: fall speed cap (m/s), player.gd:1046.</summary>
+        public const double PkFallMax = 15.0;
         /// <summary>player.gd:93 PK_G_FALL: gravity x falling.</summary>
         public const double PkGFall = 2.4;
     }
