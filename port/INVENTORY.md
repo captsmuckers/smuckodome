@@ -80,6 +80,15 @@ Already done on master (HARNESS.md "Ported so far"): Godot RNG, seeded.gd draw h
 | L1-38 | `scripts/modes/mode.gd` (844)<br>`scripts/modes/round_mode.gd` (728) | global rand*<br>Array.shuffle<br>**PROPERTY TESTS** | Core/Modes/Scoring.cs, Core/Modes/RoundMachine.cs | GdDict, GdSort, GdFormat, WalletRules | scenario tests with a fake IRoundHost, cases from docs/port/core_round_mode.md and the round_* labs (no golden: needs a running game) | PHASE 1b: Claude reviews every line (it is the base of 22 games). Array.shuffle in _it_order: GodotGlobalRandom. |
 | L1-39 | (Core compat layer) | - | Core/Casino/<Table>Rules.cs, one per casino table | ChipsRules | golden per table: odds, payouts, outcome tables | Only the functions listed for each casino file in the pure-function appendix. Order: roulette, craps, keno, wheel, hilo, slots, derby, pachinko, pegdrop, balloon, climb, cross, wing_machine, bar, cashier, cigars, lounge, cage, blackjack (casino), poker (casino). |
 
+Status 2026-12-08 night (cards L1-00a..L1-18): done (ported, tests pass): L1-00a, L1-00b, L1-01, L1-02, L1-03, L1-05a/b,
+L1-06a/b, L1-11a, L1-13, L1-16, L1-17, L1-18 (+ Core/Feel/PlayerConsts.cs). Cards for the local model (smuckodome-llm-runner/cards):
+12 L1-00c, 17 L1-04, 22 L1-08a (Terrain.Grid.cs), 23 L1-08b (Terrain.Gen.cs), 24 L1-07 (after terrain: Sim needs it),
+27 L1-10, 29 L1-11b + 30 L1-11c (TowerWars/RaceParts.cs), 31 L1-12 (class LunchItems in LunchWars/LunchItems.cs),
+34 L1-14, 35 L1-15a (Poker/Cards.cs) + 36 L1-15b (Poker/CardsPots.cs). Moved out of phase 1: L1-09 artillery bot.gd
+(stateful, reads the mode, wall-clock think budget, global randfn: port with the Artillery mode), guns.gd capsule_hit
+(:97-123, Godot geometry helpers: engine side), lunch_items.gd buy/sell/use/tick (:129-243, with the mode),
+terrain.gd pack/unpack (network).
+
 Phase 1 whole-file total: **37 files, 13,095 lines** (the P rows above, plus the mode.gd / round_mode.gd / net.gd ledger and
 casino-rule extractions, which port only the functions listed). games/blackjack/rules.gd and the seeded.gd draw helpers are
 already done. Suggested calibration set (unity_port_plan.md "Calibrate"): L1-01 (~40 lines), L1-10 (152), L1-07 (339),

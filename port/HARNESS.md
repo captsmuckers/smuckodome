@@ -294,6 +294,7 @@ namespace SmuckoDome.Core.Blackjack
 | `scripts/procgen/seeded.gd` symmetry helpers (L1-16) | `Procgen/Seeded.Symmetry.cs` | `tests/Procgen/SymmetryTests.cs` (3) | 3 cases, 685 items |
 | `scripts/procgen/walk.gd` (L1-17) | `Procgen/Walk.cs` | `tests/Procgen/WalkTests.cs` (2) | 2 cases, 200 items |
 | `scripts/procgen/reach.gd` (L1-18) + player.gd PK_* constants | `Procgen/Reach*.cs`, `Feel/PlayerConsts.cs` | `tests/Procgen/ReachLimitsTests.cs` (6), `ReachGraphTests.cs` (3), `tests/Feel/PlayerConstsTests.cs` (1) | 10 cases, 2,000 items |
+| `games/artillery/weapons.gd`, `names.gd` (L1-06) | `Artillery/Weapons.cs`, `Artillery/Names.cs` | `tests/Artillery/WeaponsTests.cs` (3), `NamesTests.cs` (3) | about 2,300 items |
 
 Export notes: `scripts/entities/player.gd` does not compile under `--script` (it names the Net/Boot autoloads);
 `tools/port_export/reach.gd` shows the workaround (compile the real source with that preload swapped for an inner
