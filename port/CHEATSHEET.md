@@ -203,7 +203,7 @@ The Godot build has four channels; the port keeps all four (`Net/INetFacade.cs`,
 | `rpc_id(pid, "_c_snap", ...)` per zone (game.gd:760-771) | `Net.ToSome(pid => zoneOf(pid) == z, msg, ...)` |
 | `if not Net.dedicated: Audio.ui(...)` (game.gd:1093-1095) | `if (Net.HasLocalPlayer) ...` |
 
-Own-player prediction (feel guide tier 2) is `IPrediction` / `IPredictedMover`: off by default
+Own-player prediction (feel guide tier 2) is `IPrediction` / `Core.Net.IPredictedMover<TState>` (port/PHASE2.md): off by default
 (`ModeBase.PredictMovement`), Floor Is Lava first, designed in phase 2. Modes do not implement it.
 
 ## Lessons from review
