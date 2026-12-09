@@ -1,0 +1,5 @@
+{"area":"casino_wheel","case":"weights","count":3,"generator":"tools/port_export/casino_wheel.gd","source":"scripts/lobby/casino/wheel.gd","items":[
+{"id":"lab_weights n=1","in":{"n":1},"out":{"ok":false,"share":[0.4,0.26,0.18,0.06,0.1],"spins":50}},
+{"id":"lab_weights n=20","in":{"n":20},"out":{"ok":true,"share":[0.461,0.23800000000000002,0.17200000000000001,0.083,0.046],"spins":1000}},
+{"id":"lab_weights n=200","in":{"n":200},"out":{"ok":true,"share":[0.47700000000000004,0.24,0.157,0.08600000000000001,0.04],"spins":10000}}
+]}

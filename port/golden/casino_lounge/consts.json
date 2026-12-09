@@ -1,0 +1,3 @@
+{"area":"casino_lounge","case":"consts","count":1,"generator":"tools/port_export/casino_lounge.gd","source":"scripts/lobby/casino/lounge.gd","items":[
+{"id":"consts","in":{},"out":{"juke_gap":6.0,"seat_count":19,"seat_h":[0.8,0.45,0.48],"seats":[["stool",-90.0,0.8],["stool",-90.0,0.8],["stool",-90.0,0.8],["stool",-90.0,0.8],["stool",-90.0,0.8],["stool",180.0,0.8],["stool",180.0,0.8],["stool",180.0,0.8],["booth",180.0,0.48],["booth",0.0,0.48],["booth",180.0,0.48],["booth",0.0,0.48],["club",180.0,0.45],["club",0.0,0.45],["club",-90.0,0.45],["club",56.659292323402696,0.45],["club",36.44444284456332,0.45],["club",-127.75813642384179,0.45],["club",-116.7871318191937,0.45]],"sit_back":0.04,"sit_up":0.32,"stand_out":0.95}}
+]}

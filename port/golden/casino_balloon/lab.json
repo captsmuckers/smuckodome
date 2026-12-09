@@ -1,0 +1,18 @@
+{"area":"casino_balloon","case":"lab","count":16,"generator":"tools/port_export/casino_balloon.gd","source":"scripts/lobby/casino/balloon.gd","items":[
+{"id":"lab_rtp(1, 71)","in":{"n":1,"seed":71},"out":{"instant":0.0,"rounds":1,"rtp":1.5052631578947369,"won":1.0}},
+{"id":"lab_rtp(7, 71)","in":{"n":7,"seed":71},"out":{"instant":0.14285714285714285,"rounds":7,"rtp":0.286,"won":0.14285714285714285}},
+{"id":"lab_rtp(100, 71)","in":{"n":100,"seed":71},"out":{"instant":0.08,"rounds":100,"rtp":1.0870646766169154,"won":0.34}},
+{"id":"lab_rtp(2000, 71)","in":{"n":2000,"seed":71},"out":{"instant":0.0575,"rounds":2000,"rtp":0.9606495603804055,"won":0.3075}},
+{"id":"lab_rtp(1, 1)","in":{"n":1,"seed":1},"out":{"instant":0.0,"rounds":1,"rtp":2.066666666666667,"won":1.0}},
+{"id":"lab_rtp(7, 1)","in":{"n":7,"seed":1},"out":{"instant":0.0,"rounds":7,"rtp":0.6338983050847458,"won":0.2857142857142857}},
+{"id":"lab_rtp(100, 1)","in":{"n":100,"seed":1},"out":{"instant":0.09,"rounds":100,"rtp":1.26845513413506,"won":0.36}},
+{"id":"lab_rtp(2000, 1)","in":{"n":2000,"seed":1},"out":{"instant":0.0625,"rounds":2000,"rtp":0.9735470026936949,"won":0.3025}},
+{"id":"lab_rtp(1, 2)","in":{"n":1,"seed":2},"out":{"instant":1.0,"rounds":1,"rtp":0.0,"won":0.0}},
+{"id":"lab_rtp(7, 2)","in":{"n":7,"seed":2},"out":{"instant":0.2857142857142857,"rounds":7,"rtp":0.0,"won":0.0}},
+{"id":"lab_rtp(100, 2)","in":{"n":100,"seed":2},"out":{"instant":0.06,"rounds":100,"rtp":1.2379130434782608,"won":0.28}},
+{"id":"lab_rtp(2000, 2)","in":{"n":2000,"seed":2},"out":{"instant":0.064,"rounds":2000,"rtp":0.9157629371590961,"won":0.2975}},
+{"id":"lab_rtp(1, 99)","in":{"n":1,"seed":99},"out":{"instant":0.0,"rounds":1,"rtp":0.0,"won":0.0}},
+{"id":"lab_rtp(7, 99)","in":{"n":7,"seed":99},"out":{"instant":0.14285714285714285,"rounds":7,"rtp":1.58,"won":0.5714285714285714}},
+{"id":"lab_rtp(100, 99)","in":{"n":100,"seed":99},"out":{"instant":0.09,"rounds":100,"rtp":0.46847335140018065,"won":0.18}},
+{"id":"lab_rtp(2000, 99)","in":{"n":2000,"seed":99},"out":{"instant":0.0635,"rounds":2000,"rtp":0.8627385215065948,"won":0.291}}
+]}

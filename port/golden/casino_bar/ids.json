@@ -1,0 +1,16 @@
+{"area":"casino_bar","case":"ids","count":14,"generator":"tools/port_export/casino_bar.gd","source":"scripts/lobby/casino/bar.gd","items":[
+{"id":"drink_of \"d0\"","in":{"bid":"d0"},"out":{"drink":0}},
+{"id":"drink_of \"d3\"","in":{"bid":"d3"},"out":{"drink":3}},
+{"id":"drink_of \"d10\"","in":{"bid":"d10"},"out":{"drink":10}},
+{"id":"drink_of \"d11\"","in":{"bid":"d11"},"out":{"drink":11}},
+{"id":"drink_of \"d-1\"","in":{"bid":"d-1"},"out":{"drink":-1}},
+{"id":"drink_of \"k0.r4\"","in":{"bid":"k0.r4"},"out":{"drink":4}},
+{"id":"drink_of \"k0.r\"","in":{"bid":"k0.r"},"out":{"drink":0}},
+{"id":"drink_of \"k0.rx\"","in":{"bid":"k0.rx"},"out":{"drink":0}},
+{"id":"drink_of \"k1.r2\"","in":{"bid":"k1.r2"},"out":{"drink":-1}},
+{"id":"drink_of \"bell\"","in":{"bid":"bell"},"out":{"drink":-1}},
+{"id":"drink_of \"\"","in":{"bid":""},"out":{"drink":-1}},
+{"id":"drink_of \"dx\"","in":{"bid":"dx"},"out":{"drink":0}},
+{"id":"drink_of \"d07\"","in":{"bid":"d07"},"out":{"drink":7}},
+{"id":"drink_of \"k0.r10\"","in":{"bid":"k0.r10"},"out":{"drink":10}}
+]}
