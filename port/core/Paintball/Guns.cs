@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
 
 namespace SmuckoDome.Core.Paintball
@@ -84,25 +85,106 @@ namespace SmuckoDome.Core.Paintball
         public const double RewindMax = 0.25;      // :50
 
         /// <summary>guns.gd:53-54 w(id): the row, or the marker's for an unknown id.</summary>
-        public static GunStats W(string id) => throw new NotImplementedException();
+        public static GunStats W(string id) => Weapons.TryGetValue(id, out GunStats? row) ? row! : Weapons["marker"];
 
         /// <summary>guns.gd:58-68 spread(wid, ads, crouch, speed, air, sprint, bloom): cone half-angle (degrees) right now.</summary>
-        public static double Spread(string wid, double ads, bool crouch, double speed, bool air, bool sprint, double bloom) => throw new NotImplementedException();
+        public static double Spread(string wid, double ads, bool crouch, double speed, bool air, bool sprint, double bloom)
+        {
+            GunStats d = W(wid);
+            double s = GdMath.Lerp(d.Hip, d.Ads, Math.Clamp(ads, 0.0, 1.0));
+            s += Math.Clamp(speed / 5.5, 0.0, 1.5) * d.Move * GdMath.Lerp(1.0, 0.45, ads);
+            if (crouch)
+            {
+                s *= CrouchK;
+            }
+            if (air)
+            {
+                s += AirSpread;
+            }
+            if (sprint)
+            {
+                s += SprintSpread;
+            }
+            return s + bloom;
+        }
 
         /// <summary>guns.gd:72-83 cone(dir, deg, rng): a random direction inside the cone of half-angle deg round dir
         /// (Godot float32 vectors; draws exactly as the GDScript: none when deg &lt;= 0.001, else two rng.Randf()).</summary>
-        public static Vector3 Cone(Vector3 dir, double deg, GodotRng rng) => throw new NotImplementedException();
+        public static Vector3 Cone(Vector3 dir, double deg, GodotRng rng)
+        {
+            dir = dir.Normalized();
+            if (deg <= 0.001)
+            {
+                return dir;
+            }
+            Vector3 side = dir.Cross(GdVec.Up);
+            if (side.LengthGd() < 0.01)
+            {
+                side = dir.Cross(GdVec.Right);
+            }
+            side = side.Normalized();
+            Vector3 up = side.Cross(dir).Normalized();
+            double r = Math.Tan(GdMath.DegToRad(deg)) * Math.Sqrt(rng.Randf());
+            double a = rng.Randf() * GdMath.TAU;
+            return (dir + side * (float)Math.Cos(a) * (float)r + up * (float)Math.Sin(a) * (float)r).Normalized();
+        }
 
         /// <summary>guns.gd:87-92 damage(wid, dist, head): damage of one ball that travelled dist metres.</summary>
-        public static double Damage(string wid, double dist, bool head) => throw new NotImplementedException();
+        public static double Damage(string wid, double dist, bool head)
+        {
+            GunStats d = W(wid);
+            double k = 1.0;
+            if (dist > d.Fall0)
+            {
+                k = GdMath.Lerp(1.0, d.FallK, Math.Clamp((dist - d.Fall0) / Math.Max(d.Fall1 - d.Fall0, 0.1), 0.0, 1.0));
+            }
+            return d.Dmg * k * (head ? d.Head : 1.0);
+        }
 
         /// <summary>guns.gd:126-129 hist_push(h, t, pos, up, crouch): append, drop the oldest past HIST_LEN.</summary>
-        public static void HistPush(List<HistSample> h, double t, Vector3 pos, Vector3 up, bool crouch) => throw new NotImplementedException();
+        public static void HistPush(List<HistSample> h, double t, Vector3 pos, Vector3 up, bool crouch)
+        {
+            h.Add(new HistSample(t, pos, up, crouch));
+            if (h.Count > HistLen)
+            {
+                h.RemoveAt(0);
+            }
+        }
 
         /// <summary>guns.gd:133-146 hist_at(h, t): where a body was at time t; null when h is empty (GDScript []).</summary>
-        public static HistPose? HistAt(IReadOnlyList<HistSample> h, double t) => throw new NotImplementedException();
+        public static HistPose? HistAt(IReadOnlyList<HistSample> h, double t)
+        {
+            if (h.Count == 0)
+            {
+                return null;
+            }
+            HistSample newest = h[h.Count - 1];
+            if (t >= newest.T)
+            {
+                return new HistPose(newest.Pos, newest.Up, newest.Crouch);
+            }
+            for (int i = h.Count - 1; i >= 1; i--)
+            {
+                HistSample a = h[i - 1];
+                HistSample b = h[i];
+                if (t >= a.T)
+                {
+                    double k = (t - a.T) / Math.Max(b.T - a.T, 0.0001);
+                    return new HistPose(a.Pos.Lerp(b.Pos, k), a.Up.Lerp(b.Up, k).Normalized(), k > 0.5 ? b.Crouch : a.Crouch);
+                }
+            }
+            HistSample first = h[0];
+            return new HistPose(first.Pos, first.Up, first.Crouch);
+        }
 
         /// <summary>guns.gd:149-152 rewind_for(rtt_ms): seconds to rewind for a shooter with that round trip.</summary>
-        public static double RewindFor(double rttMs) => throw new NotImplementedException();
+        public static double RewindFor(double rttMs)
+        {
+            if (rttMs <= 0.0)
+            {
+                return 0.0;
+            }
+            return Math.Clamp(rttMs * 0.001 + InterpDelay, 0.0, RewindMax);
+        }
     }
 }

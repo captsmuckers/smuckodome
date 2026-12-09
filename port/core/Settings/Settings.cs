@@ -97,57 +97,584 @@ namespace SmuckoDome.Core.Settings
     /// </summary>
     public sealed class SettingsSchema
     {
-        public SettingsSchema(ISettingsModeHooks hooks, ISettingsMemory? memory, Platform.IRunInfo run) => throw new NotImplementedException();
+        readonly ISettingsModeHooks _hooks;
+        readonly ISettingsMemory? _memory;
+        readonly Platform.IRunInfo _run;
+        readonly Dictionary<string, IReadOnlyList<SettingRow>> _cache = new Dictionary<string, IReadOnlyList<SettingRow>>();
+        readonly Dictionary<string, string> _labDefaults = new Dictionary<string, string>();   // :423 (labs without a file)
+
+        public SettingsSchema(ISettingsModeHooks hooks, ISettingsMemory? memory, Platform.IRunInfo run)
+        {
+            _hooks = hooks;
+            _memory = memory;
+            _run = run;
+        }
 
         /// <summary>prematch_settings.gd:37-50 SHARED rows by id (map, level, bots, rounds, teams, it).</summary>
-        public static IReadOnlyDictionary<string, SettingRow> Shared => throw new NotImplementedException();
+        public static IReadOnlyDictionary<string, SettingRow> Shared => SharedRows;
         /// <summary>:56 NO_SCREEN = lobby, lab.</summary>
         public static readonly string[] NoScreen = { "lobby", "lab" };
 
         /// <summary>:66-100 schema (cached per mode id).</summary>
-        public IReadOnlyList<SettingRow> Schema(string modeId) => throw new NotImplementedException();
+        public IReadOnlyList<SettingRow> Schema(string modeId)
+        {
+            if (_cache.TryGetValue(modeId, out var cached))
+                return cached;
+            var raw = new List<GdDict<string, object?>>();
+            if (Array.IndexOf(NoScreen, modeId) < 0)   // :72 (NO_SCREEN: no rows, hooks not called)
+            {
+                var rows = _hooks.RawRows(modeId);
+                if (rows != null)
+                    raw.AddRange(rows);
+                else
+                    raw.AddRange(DefaultRows(modeId));   // :81 (no settings(): default_rows)
+            }
+            var outRows = new List<SettingRow>();
+            foreach (var r in raw)
+            {
+                var row = Expand(r);   // :83-97
+                if (row != null)
+                    outRows.Add(row);
+            }
+            _cache[modeId] = outRows;
+            return outRows;
+        }
+
         /// <summary>:103-108 default_rows.</summary>
-        public IReadOnlyList<GdDict<string, object?>> DefaultRows(string modeId) => throw new NotImplementedException();
-        public void ClearCache() => throw new NotImplementedException();
+        public IReadOnlyList<GdDict<string, object?>> DefaultRows(string modeId)
+        {
+            var outList = new List<GdDict<string, object?>>();
+            if (_hooks.HasMaps(modeId))
+                outList.Add(new GdDict<string, object?> { ["use"] = "map" });
+            outList.Add(new GdDict<string, object?> { ["use"] = "bots" });
+            return outList;
+        }
+
+        public void ClearCache() => _cache.Clear();
+
         /// <summary>:132-136 row (null when missing; GDScript returned {}).</summary>
-        public SettingRow? Row(string modeId, string id) => throw new NotImplementedException();
+        public SettingRow? Row(string modeId, string id)
+        {
+            foreach (var r in Schema(modeId))
+                if (r.Id == id)
+                    return r;
+            return null;
+        }
+
         /// <summary>:139-143 defaults.</summary>
-        public GdDict<string, object?> Defaults(string modeId) => throw new NotImplementedException();
+        public GdDict<string, object?> Defaults(string modeId)
+        {
+            var d = new GdDict<string, object?>();
+            foreach (var r in Schema(modeId))
+                d[r.Id] = r.Default;
+            return d;
+        }
+
         /// <summary>:146-160 _first_choice.</summary>
-        public static object? FirstChoice(SettingRow r) => throw new NotImplementedException();
+        public static object? FirstChoice(SettingRow r)
+        {
+            if (r.Choices.Count > 0)
+                return r.Choices[0].Value;
+            switch (r.Type)
+            {
+                case "toggle": return false;
+                case "int": return r.Min;
+                case "seed": return -1L;
+                case "map": return "rotation";
+                default: return "";
+            }
+        }
+
         /// <summary>:166-197 choices: (value, label, whyNot).</summary>
-        public IReadOnlyList<(object? Value, string Label, string WhyNot)> Choices(string modeId, SettingRow r, int players = 0) => throw new NotImplementedException();
+        public IReadOnlyList<(object? Value, string Label, string WhyNot)> Choices(string modeId, SettingRow r, int players = 0)
+        {
+            var outList = new List<(object? Value, string Label, string WhyNot)>();
+            switch (r.Type)
+            {
+                case "map":
+                {
+                    outList.Add(("rotation", "ROTATION", ""));
+                    var cards = _hooks.MapCardsFor(modeId, players);   // MapVote.choices_for (:173)
+                    bool anyOk = false;
+                    foreach (var c in cards)
+                        if (c.Ok) { anyOk = true; break; }
+                    foreach (var c in _hooks.MapDefaultChoices(modeId))   // MapVote.default_choices (:171)
+                    {
+                        bool ok = players <= 0 || (players >= c.Lo && players <= c.Hi);
+                        if (!ok && !anyOk)
+                            ok = true;
+                        outList.Add((c.Id, c.Name, ok ? "" : GdFormat.F("FITS %d-%d", (long)c.Lo, (long)c.Hi)));
+                    }
+                    outList.Add(("random", "RANDOM", ""));   // MapVote.RANDOM
+                    break;
+                }
+                case "toggle":
+                    outList.Add((false, "OFF", ""));
+                    outList.Add((true, "ON", ""));
+                    break;
+                case "int":
+                {
+                    long st = Math.Max(r.Step, 1);
+                    long v = r.Min;
+                    while (v <= r.Max && outList.Count < 200)
+                    {
+                        outList.Add((v, GdFormat.Str(v), ""));
+                        v += st;
+                    }
+                    break;
+                }
+                case "seed":
+                    outList.Add((-1L, "GENERATED", ""));
+                    outList.Add((0L, "CLASSIC", ""));
+                    break;
+                default:
+                    foreach (var c in r.Choices)
+                        outList.Add((c.Value, c.Label, ""));
+                    break;
+            }
+            if (r.Fits != "" && players > 0)   // :192 (r.has("fits") is r.Fits != "")
+            {
+                for (int i = 0; i < outList.Count; i++)
+                {
+                    var c = outList[i];
+                    if (c.Item3 == "")
+                        outList[i] = (c.Item1, c.Item2, FitReason(modeId, r, c.Item1, players));
+                }
+            }
+            return outList;
+        }
+
         /// <summary>:200-217 fit_reason.</summary>
-        public string FitReason(string modeId, SettingRow r, object? value, int players) => throw new NotImplementedException();
+        public string FitReason(string modeId, SettingRow r, object? value, int players)
+        {
+            if (r.Type == "map")
+            {
+                string vs = GdFormat.Str(value);
+                if (vs == "rotation" || vs == "random")   // MapVote.RANDOM
+                    return "";
+                foreach (var c in Choices(modeId, r, players))
+                    if (GdFormat.Str(c.Value) == vs)
+                        return c.WhyNot;
+                return "UNKNOWN";
+            }
+            if (r.Fits == "" || players <= 0)   // :209 (f == null is r.Fits == "")
+                return "";
+            return _hooks.Fits(modeId, r.Fits, value, players);
+        }
+
         /// <summary>:220-227 label_of.</summary>
-        public string LabelOf(string modeId, SettingRow r, object? value) => throw new NotImplementedException();
+        public string LabelOf(string modeId, SettingRow r, object? value)
+        {
+            if (r.Type == "seed")
+            {
+                long s = GdVar.Int(value);
+                return s < 0 ? "GENERATED" : (s == 0 ? "CLASSIC" : GdFormat.F("SEED %d", s));
+            }
+            foreach (var c in Choices(modeId, r))
+                if (Same(c.Value, value))
+                    return c.Label;
+            return GdFormat.Str(value).ToUpperInvariant();
+        }
+
         /// <summary>:230-236 _same (3 == 3.0, "3" != 3).</summary>
-        public static bool Same(object? a, object? b) => throw new NotImplementedException();
+        public static bool Same(object? a, object? b)
+        {
+            if (a is string || b is string)
+                return GdFormat.Str(a) == GdFormat.Str(b);
+            if (IsNumber(a) && IsNumber(b))
+                return GdMath.IsEqualApprox(GdVar.Float(a), GdVar.Float(b));
+            return Equals(a, b);
+        }
+
         /// <summary>:239-268 parse a typed value from text (command line, requests); null when invalid.</summary>
-        public object? Parse(string modeId, SettingRow r, string text) => throw new NotImplementedException();
+        public object? Parse(string modeId, SettingRow r, string text)
+        {
+            text = GdStrings.StripEdges(text);
+            switch (r.Type)
+            {
+                case "toggle":
+                {
+                    string t = text.ToLowerInvariant();
+                    if (t == "1" || t == "true" || t == "on" || t == "yes")
+                        return true;
+                    if (t == "0" || t == "false" || t == "off" || t == "no")
+                        return false;
+                    return null;
+                }
+                case "int":
+                {
+                    if (!IsValidInt(text))
+                        return null;
+                    long v = GdVar.Int(text);
+                    if (v < r.Min || v > r.Max || (v - r.Min) % Math.Max(r.Step, 1) != 0)
+                        return null;
+                    return v;
+                }
+                case "seed":
+                {
+                    string t = text.ToLowerInvariant();
+                    if (t == "generated" || t == "random" || t == "-1")
+                        return -1L;
+                    if (t == "classic" || t == "0")
+                        return 0L;
+                    if (IsValidInt(text))
+                    {
+                        long v = GdVar.Int(text);
+                        if (v > 0 && v <= 999999)
+                            return v;
+                    }
+                    return null;
+                }
+            }
+            foreach (var c in Choices(modeId, r))
+            {
+                if (GdFormat.Str(c.Value) == text || c.Label.ToLowerInvariant() == text.ToLowerInvariant())
+                    return c.Value;
+            }
+            return null;
+        }
+
         /// <summary>:271-280 shown (show_if).</summary>
-        public static bool Shown(SettingRow r, GdDict<string, object?> values) => throw new NotImplementedException();
+        public static bool Shown(SettingRow r, GdDict<string, object?> values)
+        {
+            foreach (var kv in r.ShowIf)
+            {
+                object? cur;
+                values.TryGetValue(kv.Key, out cur);   // values.get(k): null when missing
+                if (!Same(cur, kv.Value))
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>:283-303 check: "" or why the value is refused.</summary>
-        public string Check(string modeId, string id, object? value, int players, GdDict<string, object?> values) => throw new NotImplementedException();
+        public string Check(string modeId, string id, object? value, int players, GdDict<string, object?> values)
+        {
+            var r = Row(modeId, id);
+            if (r == null)
+                return "unknown row";
+            if (value == null)
+                return "bad value";
+            if (!Shown(r, values))
+                return "hidden";
+            if (r.Type == "seed")
+                return GdVar.Int(value) >= -1 && GdVar.Int(value) <= 999999 ? "" : "bad value";
+            bool known = false;
+            foreach (var c in Choices(modeId, r))
+                if (Same(c.Value, value))
+                {
+                    known = true;
+                    break;
+                }
+            if (!known)
+                return "bad value";
+            string why = FitReason(modeId, r, value, players);
+            return why != "" ? "doesn't fit: " + why : "";
+        }
+
         /// <summary>:306-336 cmdline: --set=id=value plus the old ALIASES (:54-55).</summary>
-        public GdDict<string, object?> Cmdline(string modeId, string[]? args = null) => throw new NotImplementedException();
+        public GdDict<string, object?> Cmdline(string modeId, string[]? args = null)
+        {
+            var argv = args ?? _run.UserArgs;
+            var outDict = new GdDict<string, object?>();
+            foreach (var a in argv)
+            {
+                string s = a;
+                string id = "";
+                string txt = "";
+                if (s.StartsWith("--set=", StringComparison.Ordinal))
+                {
+                    string kv = s.Substring(6);
+                    if (!kv.Contains("=", StringComparison.Ordinal))
+                        continue;
+                    id = GdStrings.GetSlice(kv, "=", 0);
+                    txt = GdStrings.Substr(kv, id.Length + 1);
+                }
+                else
+                {
+                    foreach (var al in Aliases)
+                    {
+                        if (s.StartsWith(al.Prefix, StringComparison.Ordinal))
+                        {
+                            id = al.Id;
+                            txt = GdStrings.Substr(s, al.Prefix.Length);
+                        }
+                    }
+                }
+                if (id.Length == 0)
+                    continue;
+                var r = Row(modeId, id);
+                if (r == null)
+                    continue;
+                var v = Parse(modeId, r, txt);
+                if (v == null)
+                    continue;   // (GDScript logged it; no ILog here)
+                outDict[id] = v;
+            }
+            return outDict;
+        }
+
         /// <summary>:339-355 resolve: default -&gt; remembered (not in labs) -&gt; command line (Cmdline with the run's
         /// UserArgs). The remembered values are text (memory.Remembered) and go through Parse.</summary>
-        public GdDict<string, object?> Resolve(string modeId, int players = 0) => throw new NotImplementedException();
+        public GdDict<string, object?> Resolve(string modeId, int players = 0)
+        {
+            var v = Defaults(modeId);
+            if (UseRemembered() && _memory != null)
+            {
+                var mem = _memory.Remembered(modeId);
+                foreach (var kv in mem)
+                {
+                    var r = Row(modeId, kv.Key);
+                    if (r == null || !r.Remember)
+                        continue;
+                    var x = Parse(modeId, r, GdFormat.Str(kv.Value));
+                    if (x != null)
+                        v[kv.Key] = x;
+                }
+            }
+            if (v.Has("map"))
+            {
+                string mapDef = MapDefault(modeId);   // (labs: the host DEFAULT MAP lives in memory)
+                if (mapDef != "")
+                    v["map"] = mapDef;
+            }
+            foreach (var kv in Cmdline(modeId))
+                v[kv.Key] = kv.Value;
+            return v;
+        }
 
         /// <summary>:361-362 use_remembered: run.Lab == "" or run.Lab == "prematch_settings_remember".</summary>
-        public bool UseRemembered() => throw new NotImplementedException();
+        public bool UseRemembered() => _run.Lab == "" || _run.Lab == "prematch_settings_remember";
+
         /// <summary>:391-401 remember: stores GdFormat.Str(value) via memory.Remember (a seed &gt; 0 is stored as -1).
         /// No-op when !UseRemembered(), the row is missing or remember is false. memory null = nothing stored.</summary>
-        public void Remember(string modeId, string id, object? value) => throw new NotImplementedException();
+        public void Remember(string modeId, string id, object? value)
+        {
+            if (!UseRemembered())
+                return;
+            var r = Row(modeId, id);
+            if (r == null || !r.Remember)
+                return;
+            if (r.Type == "seed" && GdVar.Int(value) > 0)
+                value = -1L;
+            _memory?.Remember(modeId, id, GdFormat.Str(value));
+        }
+
         /// <summary>:405-411 forget (memory.Forget; no-op when !UseRemembered()).</summary>
-        public void Forget(string modeId) => throw new NotImplementedException();
+        public void Forget(string modeId)
+        {
+            if (!UseRemembered())
+                return;
+            _memory?.Forget(modeId);
+        }
+
         /// <summary>:416-420 map_default: !UseRemembered() -&gt; this instance's lab defaults (in memory only, :423);
         /// else the remembered "map" text, with "rotation" read as "".</summary>
-        public string MapDefault(string modeId) => throw new NotImplementedException();
+        public string MapDefault(string modeId)
+        {
+            if (!UseRemembered())
+                return _labDefaults.TryGetValue(modeId, out var v) ? v : "";
+            string val = _memory != null ? GdFormat.Str(_memory.Remembered(modeId).Get("map", (object?)"")) : "";
+            return val == "rotation" ? "" : val;
+        }
+
         /// <summary>:426-432 set_map_default: !UseRemembered() -&gt; lab defaults; else memory.Remember(mode, "map",
         /// id != "" ? id : "rotation"). (ISettingsMemory.MapDefault/SetMapDefault are not used by the schema.)</summary>
-        public void SetMapDefault(string modeId, string id) => throw new NotImplementedException();
+        public void SetMapDefault(string modeId, string id)
+        {
+            if (!UseRemembered())
+            {
+                _labDefaults[modeId] = id;
+                return;
+            }
+            _memory?.Remember(modeId, "map", id != "" ? id : "rotation");
+        }
+
+        // ---- private: ROW_DEFAULTS (:51-52), SHARED (:37-50), ALIASES (:54-55) and the row expansion (:83-97)
+
+        static readonly GdDict<string, object?> RowDefaults = new GdDict<string, object?>
+        {
+            ["type"] = "choice",
+            ["applies"] = "match",
+            ["remember"] = true,
+            ["votable"] = false,
+            ["advanced"] = false,
+            ["cosmetic"] = false,
+            ["help"] = "",
+            ["min"] = 0L,
+            ["max"] = 0L,
+            ["step"] = 1L,
+        };
+
+        static readonly GdDict<string, GdDict<string, object?>> SharedLoose = new GdDict<string, GdDict<string, object?>>
+        {
+            ["map"] = new GdDict<string, object?>
+            {
+                ["id"] = "map", ["label"] = "MAP", ["type"] = "map", ["default"] = "rotation",
+                ["applies"] = "level", ["remember"] = true, ["votable"] = true,
+                ["help"] = "Everyone votes. The host can lock it.",
+            },
+            ["level"] = new GdDict<string, object?>
+            {
+                ["id"] = "level", ["label"] = "LEVEL", ["type"] = "seed", ["default"] = -1L,
+                ["applies"] = "level", ["remember"] = true,
+                ["help"] = "GENERATED builds a new level, CLASSIC the hand-built one.",
+            },
+            ["bots"] = new GdDict<string, object?>
+            {
+                ["id"] = "bots", ["label"] = "BOTS", ["type"] = "choice", ["default"] = "yard",
+                ["applies"] = "level", ["remember"] = true,
+                ["choices"] = new List<object?>
+                {
+                    new List<object?> { "yard", "FOLLOW YARD" },
+                    new List<object?> { "on", "ON" },
+                    new List<object?> { "off", "OFF" },
+                },
+                ["help"] = "Fill empty places with bots.",
+            },
+            ["rounds"] = new GdDict<string, object?>
+            {
+                ["id"] = "rounds", ["label"] = "ROUNDS", ["type"] = "choice", ["default"] = 3L,
+                ["applies"] = "match", ["remember"] = true,
+                ["choices"] = new List<object?>
+                {
+                    new List<object?> { 1L, "ONE ROUND" },
+                    new List<object?> { 3L, "BEST OF 3" },
+                    new List<object?> { 5L, "BEST OF 5" },
+                },
+                ["help"] = "How many round wins take the match.",
+            },
+            ["teams"] = new GdDict<string, object?>
+            {
+                ["id"] = "teams", ["label"] = "TEAMS", ["type"] = "team_mode", ["default"] = "auto",
+                ["applies"] = "level", ["remember"] = true,
+                ["choices"] = new List<object?>
+                {
+                    new List<object?> { "auto", "AUTO BALANCE" },
+                    new List<object?> { "shuffle", "SHUFFLE" },
+                    new List<object?> { "host", "HOST PICKS" },
+                },
+                ["help"] = "How the teams are made.",
+            },
+            ["it"] = new GdDict<string, object?>
+            {
+                ["id"] = "it", ["label"] = "IT", ["type"] = "choice", ["default"] = "fair",
+                ["applies"] = "match", ["remember"] = true,
+                ["choices"] = new List<object?>
+                {
+                    new List<object?> { "fair", "FAIR TURNS" },
+                    new List<object?> { "random", "RANDOM" },
+                    new List<object?> { "volunteers", "VOLUNTEERS" },
+                },
+                ["help"] = "Who is IT each round.",
+            },
+        };
+
+        static readonly (string Prefix, string Id)[] Aliases =
+        {
+            ("--pb-map=", "map"),
+            ("--track=", "map"),
+            ("--cup=", "map"),
+            ("--deadline-perks=", "perks"),
+            ("--fil-seed=", "level"),
+            ("--level-seed=", "level"),
+            ("--team-size=", "team_size"),
+        };
+
+        static readonly Dictionary<string, SettingRow> SharedRows = BuildShared();
+
+        static Dictionary<string, SettingRow> BuildShared()
+        {
+            var d = new Dictionary<string, SettingRow>();
+            foreach (var kv in SharedLoose)
+                d[kv.Key] = Expand(kv.Value)!;
+            return d;
+        }
+
+        /// <summary>Expand one raw row (:83-97): ROW_DEFAULTS, then the shared row when "use" names one, then the raw
+        /// row; "use" is dropped; a row without an id is skipped; label defaults to the id upper case; default to the
+        /// first choice. null when the row has no id.</summary>
+        static SettingRow? Expand(GdDict<string, object?> r)
+        {
+            var row = new GdDict<string, object?>(RowDefaults);
+            if (r.Has("use") && SharedLoose.Has(GdFormat.Str(r["use"])))
+                row.Merge(SharedLoose[GdFormat.Str(r["use"])], overwrite: true);
+            row.Merge(r, overwrite: true);
+            row.Remove("use");
+            if (!row.Has("id") || GdFormat.Str(row["id"]) == "")
+                return null;
+            if (!row.Has("label"))
+                row["label"] = GdFormat.Str(row["id"]).ToUpperInvariant();
+            if (!row.Has("default"))
+                row["default"] = FirstChoiceOf(row);
+            return BuildRow(row);
+        }
+
+        static SettingRow BuildRow(GdDict<string, object?> row)
+        {
+            var choices = new List<SettingChoice>();
+            if (row.Has("choices") && row["choices"] is List<object?> cl)
+            {
+                foreach (var pair in cl)
+                    if (pair is List<object?> p && p.Count >= 2)
+                        choices.Add(new SettingChoice(p[0], GdFormat.Str(p[1])));
+            }
+            var showIf = new Dictionary<string, object?>();
+            if (row.Has("show_if") && row["show_if"] is GdDict<string, object?> si)
+                foreach (var kv in si)
+                    showIf[kv.Key] = kv.Value;
+            return new SettingRow
+            {
+                Id = GdFormat.Str(row["id"]),
+                Label = GdFormat.Str(row["label"]),
+                Type = GdFormat.Str(row["type"]),
+                Choices = choices,
+                Min = GdVar.Int(row["min"]),
+                Max = GdVar.Int(row["max"]),
+                Step = GdVar.Int(row["step"]),
+                Default = row["default"],
+                Help = GdFormat.Str(row["help"]),
+                Applies = GdFormat.Str(row["applies"]),
+                Remember = GdVar.Truthy(row["remember"]),
+                Votable = GdVar.Truthy(row["votable"]),
+                Advanced = GdVar.Truthy(row["advanced"]),
+                Cosmetic = GdVar.Truthy(row["cosmetic"]),
+                ShowIf = showIf,
+                Fits = row.Has("fits") ? GdFormat.Str(row["fits"]) : "",
+            };
+        }
+
+        /// <summary>:146-159 _first_choice on a loose (not yet typed) row.</summary>
+        static object? FirstChoiceOf(GdDict<string, object?> row)
+        {
+            if (row.Has("choices") && row["choices"] is List<object?> cs && cs.Count > 0 && cs[0] is List<object?> first && first.Count > 0)
+                return first[0];
+            string type = row.Has("type") ? GdFormat.Str(row["type"]) : "";
+            switch (type)
+            {
+                case "toggle": return false;
+                case "int": return row.Has("min") ? GdVar.Int(row["min"]) : 0L;
+                case "seed": return -1L;
+                case "map": return "rotation";
+                default: return "";
+            }
+        }
+
+        static bool IsNumber(object? v) => v is long || v is int || v is double || v is float;
+
+        /// <summary>Godot String.is_valid_int(): an optional + or - then one or more digits, nothing else.</summary>
+        static bool IsValidInt(string s)
+        {
+            int i = 0;
+            if (i < s.Length && (s[i] == '+' || s[i] == '-'))
+                i++;
+            if (i >= s.Length)
+                return false;
+            for (; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
+        }
     }
 
     /// <summary>
