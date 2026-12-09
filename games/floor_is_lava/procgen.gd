@@ -95,7 +95,7 @@ const BAND_DY := 1.0          # the forbidden band (Reach.designed().band) betwe
 const MIN_DECOYS := 3         # dead ends a floor keeps (hand decoys and false chains)
 const ELEV := 1.2             # surfaces under this are floor clutter (you walk over them): not in the band rule
 const HUNG_MIN := 3.0         # a perch over the room's furniture hangs at least this high (head room under it)
-const FILL_MAX := 10          # runs lining the walls' free stretches at most (_fill_walls)
+const FILL_MAX := 16          # runs lining the walls' free stretches at most (_fill_walls)
 
 var _iso: Array = []          # the perches past a long jump (and the fast way's high ropes) on the floor being made: {"r", "top"}
 var _wayp: Array = []         # every perch of the generated ways up: {"r", "top"} (the band rule)
@@ -1355,7 +1355,7 @@ func _fill_walls(rng: Seeded, theme: int, used: Array, reserved: Array, route_re
 			used.append_array(res.rects)
 			out.append(res)
 			var all: Rect2 = res.rects[0]
-			u = (all.end.y if absf(f.x) > 0.5 else all.end.x) + rng.f(0.4, 1.4)
+			u = (all.end.y if absf(f.x) > 0.5 else all.end.x) + rng.f(0.2, 0.9)
 	return out
 
 

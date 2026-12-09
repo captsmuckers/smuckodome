@@ -14,6 +14,10 @@ extends RefCounted
 ##  - set dressing (dress()): flat on the walls where nothing climbs, and floor things in the clear spots along
 ##    the walls, away from every perch, climb and hatch. None of it has a collider: routes and reach are untouched.
 ## Variety: a model is placed at most MAX_USE times on a floor while another one fits (used / placed).
+## Since the room layouts (2026-12-08, rooms.gd) the furniture records carry their own models ("parts": each at
+## its real size, _parts()) and the dressing comes as "prop" records (_prop()): fill() and the groups below are
+## only for records without them. Things over the furniture are hung decks ("hung", "rim"), decks fixed to the
+## wall ("wall", _wall_deck()) and the teases' looks (_tease_look()).
 
 const Models = preload("res://scripts/models.gd")
 const Build = preload("res://scripts/build.gd")
