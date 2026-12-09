@@ -60,10 +60,10 @@ namespace SmuckoDome.Core.Tests.Gd
         public void NullAndContainersThrow()
         {
             // int(null) / float(null) / int([]) are script errors in GDScript.
-            Assert.That(() => GdVar.Int(null), Throws.InstanceOf<Exception>());
-            Assert.That(() => GdVar.Float(null), Throws.InstanceOf<Exception>());
-            Assert.That(() => GdVar.Int(new List<object?>()), Throws.InstanceOf<Exception>());
-            Assert.That(() => GdVar.Int(new GdDict<string, object?>()), Throws.InstanceOf<Exception>());
+            Assert.That(() => GdVar.Int(null), Throws.InstanceOf<Exception>().And.Not.InstanceOf<NotImplementedException>());
+            Assert.That(() => GdVar.Float(null), Throws.InstanceOf<Exception>().And.Not.InstanceOf<NotImplementedException>());
+            Assert.That(() => GdVar.Int(new List<object?>()), Throws.InstanceOf<Exception>().And.Not.InstanceOf<NotImplementedException>());
+            Assert.That(() => GdVar.Int(new GdDict<string, object?>()), Throws.InstanceOf<Exception>().And.Not.InstanceOf<NotImplementedException>());
         }
 
         [Test]
