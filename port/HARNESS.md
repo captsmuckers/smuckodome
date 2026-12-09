@@ -297,6 +297,13 @@ namespace SmuckoDome.Core.Blackjack
 | `games/artillery/weapons.gd`, `names.gd` (L1-06) | `Artillery/Weapons.cs`, `Artillery/Names.cs` | `tests/Artillery/WeaponsTests.cs` (3), `NamesTests.cs` (3) | about 2,300 items |
 
 | `games/prop_hunt/procgen.gd` (all; walk.gd subset as a private `WalkGrid`) | `PropHunt/PropHuntProcgen.cs` + `.Generate.cs`, `PropHuntTypes.cs` | `tests/PropHunt/PropHuntProcgenATests.cs` (10), `...BTests.cs` (3) | 13 cases, ~2,100 items, 40 seeded houses (Tol.Exact) |
+| L1-39 casino rules: `scripts/lobby/casino/hilo.gd`, `cross.gd`, `lounge.gd`, `cage.gd` (rules only) | `Casino/HiloRules.cs`, `CrossRules.cs`, `LoungeRules.cs`, `CageRules.cs` | `tests/Casino/<Table>RulesTests.cs` | areas `casino_hilo`, `casino_cross`, `casino_lounge`, `casino_cage` |
+
+L1-39 casino tables prepared as cards (golden + tests + stubs; reference ports pass): roulette, craps, keno, wheel, slots,
+derby, pachinko, pegdrop, balloon, climb, wing_machine, bar, cashier, cigars (areas `casino_<table>`, classes
+`Casino/<Table>Rules.cs`, gates `Casino.<Table>RulesTests`). Casino blackjack and casino poker are not prepared yet.
+Casino export pattern: instance methods run on `<Table>.new()` off the scene tree with small fake casino/mode/game
+objects (bcast and sfx do nothing off-tree); free the node after.
 
 Export notes: `scripts/entities/player.gd` does not compile under `--script` (it names the Net/Boot autoloads);
 `tools/port_export/reach.gd` shows the workaround (compile the real source with that preload swapped for an inner
