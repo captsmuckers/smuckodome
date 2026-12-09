@@ -1,0 +1,8 @@
+{"area":"sprinkler_jump","case":"arms","count":6,"generator":"tools/port_export/sprinkler_jump.gd","source":"games/sprinkler_jump/game.gd","items":[
+{"id":"arms low","in":{"arms":"low","has":true,"round_n":4},"out":{"arms":[[0.0,false]],"banner":"ROUND 4  ·  Nlow"}},
+{"id":"arms low2","in":{"arms":"low2","has":true,"round_n":5},"out":{"arms":[[0.0,false],[3.141592653589793,false]],"banner":"ROUND 5  ·  Nlow2"}},
+{"id":"arms lowhigh","in":{"arms":"lowhigh","has":true,"round_n":8},"out":{"arms":[[0.0,false],[3.141592653589793,true]],"banner":"ROUND 8  ·  Nlowhigh"}},
+{"id":"arms high","in":{"arms":"high","has":true,"round_n":5},"out":{"arms":[[0.0,true]],"banner":"ROUND 5  ·  Nhigh"}},
+{"id":"arms ","in":{"arms":"","has":false,"round_n":1},"out":{"arms":[[0.0,false]],"banner":"ROUND 1  ·  "}},
+{"id":"arms bogus","in":{"arms":"bogus","has":true,"round_n":6},"out":{"arms":[[0.0,false]],"banner":"ROUND 6  ·  Nbogus"}}
+]}
