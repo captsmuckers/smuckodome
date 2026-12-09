@@ -138,9 +138,11 @@ namespace SmuckoDome.Core.Net
         /// game.gd:718-757: one 30 Hz snapshot. <paramref name="entities"/> in game.gd `entities` order;
         /// <paramref name="zoned"/> = <c>mode.net_zones</c>. Every chunk to send is passed to <paramref name="output"/>
         /// in the GDScript's order (a bucket that reaches 32 rows at once, then the rest by zone, first seen first).
+        /// <paramref name="chunk"/>: rows per packet, min(32, SnapshotCodec.RowsFor(mtu)) (PHASE2 1.5); 32 = game.gd.
         /// </summary>
-        public void Send(IReadOnlyList<SnapEntity> entities, bool zoned, Action<SnapChunk> output)
+        public void Send(IReadOnlyList<SnapEntity> entities, bool zoned, Action<SnapChunk> output, int chunk = SnapshotRules.Chunk)
         {
+            if (chunk < 1 || chunk > SnapshotRules.Chunk) throw new ArgumentOutOfRangeException(nameof(chunk));
             SnapN += 1;
             bool full = SnapN % SnapshotRules.FullEvery == 0;
             _buckets.Clear();
@@ -162,7 +164,7 @@ namespace SmuckoDome.Core.Net
                 if (!_buckets.TryGetValue(z, out var b))
                     b = Rent(z);
                 b.Rows.Add(new SnapRow(n.Eid, origin, q, n.Flags));
-                if (b.Rows.Count >= SnapshotRules.Chunk)
+                if (b.Rows.Count >= chunk)
                 {
                     output(b);
                     _buckets[z] = Rent(z);
