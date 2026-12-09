@@ -528,3 +528,13 @@ player.gd (via subclasses and duck-typed stand-ins; nothing enters a scene tree 
 Interface changes made for phase 2: `IPredictedMover` moved to Core.Net as `IPredictedMover<TState>`;
 `IPrediction.ServerState` takes an `OwnStateMsg`; `SnapshotRow` / `SnapshotRules` moved to Core.Net
 (`SnapRow`, `SnapshotRules`); MessageIds 17-19 added.
+
+## Owner answers (2026-12-09)
+1. **Slice game:** Sprinkler Jump is fine.
+2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:
+   - Ship the full client per release as a zip on GitHub Releases, for Windows and Linux.
+   - At startup the client checks the latest release version, the same way the server's room manager already checks GitHub.
+   - If its build is older, it shows a symbol and a sound (no text notice) and offers to download and replace itself.
+   - No separate launcher. Steam replaces this once approved.
+   - New mini-games ship inside client releases (no code content packs).
+3. **Room manager:** port it. Going forward the project is Unity only. The Godot work in progress now (the Floor Is Lava rooms and critters) is the last Godot work; everything after it is built in Unity.
