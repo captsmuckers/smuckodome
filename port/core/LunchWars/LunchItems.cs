@@ -64,39 +64,200 @@ namespace SmuckoDome.Core.LunchWars
         public const int BotBandaidsUntil = 3;   // :259 keep a BAND-AIDS stack until this many finished items
 
         /// <summary>lunch_items.gd:55-56 idx(key): position in ORDER, -1 if not there.</summary>
-        public static int Idx(string key) => throw new NotImplementedException();
+        public static int Idx(string key) => Array.IndexOf(Order, key);
 
         /// <summary>lunch_items.gd:59-64 total(key): fee plus the totals of its parts (recursive).</summary>
-        public static long Total(string key) => throw new NotImplementedException();
+        public static long Total(string key)
+        {
+            LunchItem it = Items[key];
+            long c = it.Fee;
+            foreach (string pk in it.Parts)
+                c += Total(pk);
+            return c;
+        }
 
         /// <summary>lunch_items.gd:67-82 chips(key): stat chips for tooltips, e.g. ["+22 DMG", "+40% VS TOYS"].</summary>
-        public static List<string> Chips(string key) => throw new NotImplementedException();
+        public static List<string> Chips(string key)
+        {
+            var outList = new List<string>();
+            GdDict<string, double> st = Items[key].Stats;
+            foreach (var kv in st)
+            {
+                string s = kv.Key;
+                double v = kv.Value;
+                string f = StatNames.Get(s, s);
+                if (s == "sour")
+                    outList.Add(f);   // the format string is added AS IS: the text keeps its literal %% ("HITS: -50%% HEALS 3 s")
+                else if (s == "spd" || s == "cdr" || s == "toys" || s == "armor" || s == "apow" || s == "aspd" || s == "crit" || s == "cleave" || s == "thorns")
+                    outList.Add(GdFormat.F(f, (long)GdMath.Round(v * 100.0)));
+                else if (s == "hpreg" || s == "enreg" || s == "reach")
+                    outList.Add(GdFormat.F(f, GdFormat.Str(GdMath.Snapped(v, 0.1))));
+                else
+                    outList.Add(GdFormat.F(f, (long)v));
+            }
+            return outList;
+        }
 
         /// <summary>lunch_items.gd:85-90 stat(d, key): the sum of one stat over the filled slots (0.0 if none has it).</summary>
-        public static double Stat(IReadOnlyList<ItemSlot?> items, string key) => throw new NotImplementedException();
+        public static double Stat(IReadOnlyList<ItemSlot?> items, string key)
+        {
+            double v = 0.0;
+            foreach (ItemSlot? sl in items)
+                if (sl != null)
+                    v += Items[sl.K].Stats.Get(key, 0.0);
+            return v;
+        }
 
         /// <summary>lunch_items.gd:93-98 count(d): filled slots.</summary>
-        public static int Count(IReadOnlyList<ItemSlot?> items) => throw new NotImplementedException();
+        public static int Count(IReadOnlyList<ItemSlot?> items)
+        {
+            int n = 0;
+            foreach (ItemSlot? sl in items)
+                if (sl != null)
+                    n++;
+            return n;
+        }
 
         /// <summary>lunch_items.gd:101-105 has(d, key): the first slot holding key, -1 if none.</summary>
-        public static int Has(IReadOnlyList<ItemSlot?> items, string key) => throw new NotImplementedException();
+        public static int Has(IReadOnlyList<ItemSlot?> items, string key)
+        {
+            for (int i = 0; i < Slots; i++)
+            {
+                ItemSlot? sl = items[i];
+                if (sl != null && sl.K == key)
+                    return i;
+            }
+            return -1;
+        }
 
         /// <summary>lunch_items.gd:108-126 price(d, key): what buying key costs this kid now, and the slots its owned parts free.</summary>
-        public static ShopPrice Price(IReadOnlyList<ItemSlot?> items, string key) => throw new NotImplementedException();
+        public static ShopPrice Price(IReadOnlyList<ItemSlot?> items, string key)
+        {
+            LunchItem it = Items[key];
+            if (it.Parts.Length == 0)
+                return new ShopPrice(it.Fee, new List<int>());
+            var used = new List<int>();
+            long cost = it.Fee;
+            foreach (string pk in it.Parts)
+            {
+                int found = -1;
+                for (int i = 0; i < Slots; i++)
+                {
+                    ItemSlot? sl = items[i];
+                    if (sl != null && sl.K == pk && !used.Contains(i))
+                    {
+                        found = i;
+                        break;
+                    }
+                }
+                if (found >= 0)
+                    used.Add(found);
+                else
+                    cost += Total(pk);
+            }
+            return new ShopPrice(cost, used);
+        }
 
         /// <summary>lunch_items.gd:262-273 bot_plan(hero_id, fed): the finished items this bot builds, in order (GOALIE PADS
         /// moved up to the third buy against a fed enemy). Unknown hero: kev's build. Returns a new list.</summary>
-        public static List<string> BotPlan(string heroId, bool fed = false) => throw new NotImplementedException();
+        public static List<string> BotPlan(string heroId, bool fed = false)
+        {
+            var plan = new List<string>(BotBuilds.Get(heroId, BotBuilds["kev"]));
+            if (fed)
+            {
+                int i = plan.IndexOf("pads");
+                if (i < 0)
+                {
+                    plan[plan.Count - 1] = "pads";
+                    i = plan.Count - 1;
+                }
+                if (i > 2)
+                {
+                    plan.RemoveAt(i);
+                    plan.Insert(2, "pads");
+                }
+            }
+            return plan;
+        }
 
         /// <summary>lunch_items.gd:276-281 _finished_owned(d, plan).</summary>
-        static int FinishedOwned(IReadOnlyList<ItemSlot?> items, List<string> plan) => throw new NotImplementedException();
+        static int FinishedOwned(IReadOnlyList<ItemSlot?> items, List<string> plan)
+        {
+            int n = 0;
+            foreach (string k in plan)
+                if (Has(items, k) >= 0)
+                    n++;
+            return n;
+        }
 
         /// <summary>lunch_items.gd:284-289 bot_next(d, hero_id, fed): the next finished item on the plan this bot doesn't
         /// have, or "" (build done).</summary>
-        public static string BotNext(IReadOnlyList<ItemSlot?> items, string heroId, bool fed = false) => throw new NotImplementedException();
+        public static string BotNext(IReadOnlyList<ItemSlot?> items, string heroId, bool fed = false)
+        {
+            foreach (string k in BotPlan(heroId, fed))
+                if (Has(items, k) < 0)
+                    return k;
+            return "";
+        }
 
         /// <summary>lunch_items.gd:292-337 bot_step(d, hero_id, wallet, fed): the bot's next shop step.</summary>
-        public static BotShopStep BotStep(IReadOnlyList<ItemSlot?> items, string heroId, double wallet, bool fed = false) => throw new NotImplementedException();
+        public static BotShopStep BotStep(IReadOnlyList<ItemSlot?> items, string heroId, double wallet, bool fed = false)
+        {
+            List<string> plan = BotPlan(heroId, fed);
+            int nfin = FinishedOwned(items, plan);
+            int bj = Has(items, "bandaids");
+            bool bandLow = bj < 0;
+            if (bj >= 0)
+            {
+                ItemSlot? sl = items[bj];   // Has() only returns an index for a filled slot
+                bandLow = sl != null && sl.N <= 1;
+            }
+            if (nfin < BotBandaidsUntil && bandLow && Count(items) < Slots)
+                return wallet >= (double)Items["bandaids"].Fee ? BotShopStep.Buy("bandaids") : BotShopStep.None;
+            string target = BotNext(items, heroId, fed);
+            if (target == "")
+                return BotShopStep.None;
+            // Parts of the target still missing (a recipe may need the same part twice).
+            var missing = new List<string>();
+            var want = new GdDict<string, long>();
+            foreach (string pk in Items[target].Parts)
+            {
+                want[pk] = want.Get(pk, 0) + 1;
+                int have = 0;
+                foreach (ItemSlot? sl in items)
+                    if (sl != null && sl.K == pk)
+                        have++;
+                if (have < want[pk])
+                    missing.Add(pk);
+            }
+            int free = Slots - Count(items);
+            if (missing.Count > 0 && free >= missing.Count)
+            {
+                // The cheapest missing part (SNEAKERS first: boots early).
+                string best = missing[0];
+                foreach (string pk in missing)
+                    if (best != "sneakers" && (pk == "sneakers" || Total(pk) < Total(best)))
+                        best = pk;
+                return wallet >= (double)Total(best) ? BotShopStep.Buy(best) : BotShopStep.None;
+            }
+            ShopPrice pr = Price(items, target);
+            if (wallet < (double)pr.Cost)
+                return BotShopStep.None;
+            // Room for the finished item? (its owned parts free their slots)
+            if (Count(items) - pr.Used.Count < Slots)
+                return BotShopStep.Buy(target);
+            // No room: sell something that isn't on the plan and isn't a part of the target (BAND-AIDS first).
+            int junk = -1;
+            for (int i = 0; i < Slots; i++)
+            {
+                ItemSlot? sl = items[i];
+                if (sl == null || plan.Contains(sl.K) || Array.IndexOf(Items[target].Parts, sl.K) >= 0)
+                    continue;
+                if (junk < 0 || sl.K == "bandaids")
+                    junk = i;
+            }
+            return junk >= 0 ? BotShopStep.Sell(junk) : BotShopStep.None;
+        }
 
         // ------------------------------------------------------------------ tables (data, filled in)
 
